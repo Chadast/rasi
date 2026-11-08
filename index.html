@@ -19,9 +19,9 @@
   html, body { margin: 0; height: 100%; }
   body {
     display: grid;
-    grid-template-rows: auto 1fr;
-    grid-template-columns: 180px 1fr 300px;
-    grid-template-areas: "top top top" "nav map panel";
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr 300px;
+    grid-template-areas: "top top" "map panel" "nav nav";
     background: var(--bg);
     color: var(--ink);
     font: 14px/1.4 Georgia, "Times New Roman", serif;
@@ -48,7 +48,7 @@
   .stat .label { font-size: 11px; color: #b8ad9b; text-transform: uppercase; letter-spacing: 0.05em; }
   .stat b { font-variant-numeric: tabular-nums; }
   .stat small { color: #b8ad9b; }
-  .speeds { display: flex; gap: 4px; }
+  .speeds, #speeds { display: flex; gap: 4px; }
   .menu { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; }
   .pos { color: #9fd49f; }
   .neg { color: #f0a29b; }
@@ -56,12 +56,12 @@
   /* Navigation des bureaux */
   #bureaus {
     grid-area: nav;
-    padding: 10px; border-right: 1px solid var(--line); overflow-y: auto;
-    display: flex; flex-direction: column; gap: 4px;
+    padding: 8px 14px; border-top: 1px solid var(--line); background: var(--paper);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
   }
-  #bureaus h4 { margin: 10px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  #bureaus h4:first-child { margin-top: 0; }
-  #bureaus button { text-align: left; }
+  #bureaus h4 { margin: 0 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  #bureaus h4 + button { margin-left: 0; }
+  #bureaus button + h4 { margin-left: 18px; }
 
   /* Carte */
   #mapwrap { grid-area: map; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -99,11 +99,10 @@
       height: auto;
       grid-template-columns: 1fr;
       grid-template-rows: auto auto auto auto;
-      grid-template-areas: "top" "map" "panel" "nav";
+      grid-template-areas: "top" "map" "nav" "panel";
     }
     #mapbox { height: calc(100vw - 16px); }
-    #bureaus { border-right: none; border-top: 1px solid var(--line); flex-direction: row; flex-wrap: wrap; }
-    #bureaus h4 { width: 100%; }
+    #bureaus h4 { width: 100%; margin: 4px 0 0 !important; }
     #panel { border-left: none; }
     .menu { margin-left: 0; }
   }
@@ -113,11 +112,9 @@
   <header id="topbar">
     <div class="brand">Rasi</div>
     <div class="stat"><span class="label">Date</span><b id="date"></b><small id="week"></small></div>
-    <div class="speeds" title="Espace : pause ou reprise · 1 et 4 : vitesses">
-      <button data-speed="0" title="Pause">❚❚</button>
-      <button data-speed="1" title="Une semaine par seconde">×1</button>
-      <button data-speed="4" title="Quatre semaines par seconde">×4</button>
-      <button id="step" title="Avancer d’une semaine">+1 sem.</button>
+    <div class="speeds" title="Espace : pause ou reprise · + et − : accélérer ou ralentir">
+      <span id="speeds"></span>
+      <button id="step" title="Avancer jusqu’à la semaine suivante">+1 sem.</button>
     </div>
     <div class="stat"><span class="label">Trésorerie</span><b id="treasury"></b></div>
     <div class="stat"><span class="label">Solde mensuel</span><b id="balance"></b></div>

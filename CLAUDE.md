@@ -46,7 +46,7 @@ docs/        cahier des charges v2 (référence, non exécuté)
 
 ## Boucle de simulation (sim.js)
 
-Un tick = **une semaine de jeu**. Vitesses : pause, ×1, ×4. Ordre fixe à chaque tick :
+Un tick = **une semaine de jeu**. L’horloge avance **jour par jour** et le tick part tous les 7 jours. Vitesse ×1 = **100 ans en 40 h** (≈ 4 s par jour) ; vitesses : pause, ×½, ×1, ×4, ×16. Ordre fixe à chaque tick :
 
 1. Avancer la date.
 2. Faire avancer les **navires d’importation** (commande → traversée en semaines → arrivée au port).
@@ -115,7 +115,7 @@ Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-su
 ## Interface (index.html)
 
 - **Barre du haut** : date, pause et vitesses, trésorerie, solde mensuel, population, couverture.
-- **Navigation à gauche : un bureau par institution et par ministère.**
+- **Navigation en bas : un bureau par institution et par ministère.**
   - Institutions : Gouverneur, Conseil, Commission (cahier des charges du mandat).
   - Ministères : Finances, Intérieur, Travaux publics, Santé, Agriculture, Défense, Relations extérieures.
 - **Carte au centre**, avec ses calques et les marqueurs de chantiers.

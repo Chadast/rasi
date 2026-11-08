@@ -75,7 +75,10 @@ const FOREST_THRESHOLD = { ridge: 0.45, plain: 0.6, mountain: 0.68, pass: 0.62, 
 const DEPOSITS = { limestone: 'Calcaire', clay: 'Argile', iron: 'Fer', coal: 'Charbon', sulfur: 'Soufre' };
 
 // ---------- Interface ----------
-const SPEEDS = [0, 1, 4]; // semaines de jeu par seconde
+// L'horloge avance jour par jour ; la simulation tourne chaque semaine (tous les 7 jours).
+// ×1 = 100 ans de jeu en 40 heures réelles, soit environ 4 s par jour.
+const BASE_DAYS_PER_SECOND = 36525 / (40 * 3600);
+const SPEEDS = [0, 0.5, 1, 4, 16]; // multiplicateurs de la vitesse de base (0 = pause)
 
 const LAYERS = [
   { id: 'relief', name: 'Relief' },

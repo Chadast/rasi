@@ -257,9 +257,15 @@ function weeklyAccounts() {
 }
 
 // ================= Boucle hebdomadaire =================
+// L'horloge avance d'un jour ; tous les 7 jours, le tick hebdomadaire s'exécute
+function advanceDay() {
+  state.day += 1;
+  if (state.day % 7 === 0) tick();
+  else renderHud();
+}
+
 function tick() {
-  state.day += 7;      // 1. avancer la date
-  state.week += 1;
+  state.week += 1;     // 1. la date a avancé jour par jour : compter la semaine
   advanceShips();      // 2. navires d'importation        (jalon 2)
   unloadPort();        // 3. déchargement au port          (jalon 2)
   transportGoods();    // 4. transport vers chantiers      (jalon 2)
@@ -297,8 +303,8 @@ function frame(now) {
   lastFrame = now;
   if (speed > 0) {
     acc += dt;
-    const interval = 1000 / speed;
-    while (acc >= interval) { acc -= interval; tick(); }
+    const interval = 1000 / (speed * BASE_DAYS_PER_SECOND); // ms par jour de jeu
+    while (acc >= interval) { acc -= interval; advanceDay(); }
   }
   requestAnimationFrame(frame);
 }
@@ -594,8 +600,17 @@ function importGame(file) {
 
 // ================= Interface =================
 function setupUi() {
-  document.querySelectorAll('[data-speed]').forEach(b => b.addEventListener('click', () => setSpeed(Number(b.dataset.speed))));
-  document.getElementById('step').addEventListener('click', () => { setSpeed(0); tick(); });
+  // Vitesses
+  const speeds = document.getElementById('speeds');
+  for (const m of SPEEDS) {
+    const dps = m * BASE_DAYS_PER_SECOND;
+    const label = m === 0 ? '❚❚' : '×' + (m === 0.5 ? '½' : m);
+    const title = m === 0 ? 'Pause' :
+      dps < 1 ? `1 jour toutes les ${fmt(1 / dps)} s` : `${fmt(dps)} jour${Math.round(dps) > 1 ? 's' : ''} par seconde`;
+    speeds.insertAdjacentHTML('beforeend', `<button data-speed="${m}" title="${title}">${label}</button>`);
+  }
+  speeds.addEventListener('click', e => { if (e.target.dataset.speed) setSpeed(Number(e.target.dataset.speed)); });
+  document.getElementById('step').addEventListener('click', () => { setSpeed(0); do advanceDay(); while (state.day % 7); });
   document.getElementById('save').addEventListener('click', saveGame);
   document.getElementById('load').addEventListener('click', loadGame);
   document.getElementById('export').addEventListener('click', exportGame);
@@ -656,13 +671,13 @@ function setupUi() {
     renderPanel();
   });
 
-  // Clavier : espace = pause/reprise, 1 et 4 = vitesses
+  // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
+    const i = SPEEDS.indexOf(speed);
     if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
-    else if (e.key === '1') setSpeed(1);
-    else if (e.key === '4') setSpeed(4);
-    else if (e.key === '0') setSpeed(0);
+    else if (e.key === '+') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]);
+    else if (e.key === '-') setSpeed(SPEEDS[Math.max(0, i - 1)]);
   });
 
   window.addEventListener('resize', resizeCanvas);
