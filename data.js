@@ -64,6 +64,30 @@ const PROJECTS = {
     labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
     effect: { unloadTPerWeek: 150 },
   },
+  // La piste n'a pas de quantités fixes : chaque segment est chiffré d'après le terrain traversé (ROAD)
+  road: {
+    name: 'Piste nord-sud',
+    ministry: 'works',
+    description: 'Piste charretière du port à la frontière nord, par segments d’une journée de marche. Chaque segment a son camp, qui avance avec le front ; chaque fin de segment est une étape, site possible d’un futur bourg.',
+    kind: 'road',
+  },
+};
+
+// ---------- Pistes ----------
+// Valeurs de départ, à calibrer
+const ROAD = {
+  segmentKm: 30,          // un segment = une journée de marche
+  minLastKm: 10,          // un dernier bout plus court est rattaché au segment précédent
+  speed: 1.25,            // vitesse sur piste (1 = marche en plaine hors piste)
+  mountainSpeed: 0.75,    // piste de montagne, en lacets
+  laborNPerKm: 1.5,       // mois-hommes N par km en terrain dégagé
+  laborQPerKm: 0.1,       // mois-hommes Q par km (tracé, ouvrages)
+  sawnWoodPerKm: 1,       // t de bois scié par km (ponceaux, soutènements)
+  toolsPerKm: 0.5,        // caisses d'outils par km
+  terrainFactor: { plain: 1, plateau: 1, ridge: 1.2, beach: 1.3, lagoon: 3, mountain: 3, pass: 2 },
+  forestFactor: 2,        // défrichement
+  riverCrossing: { N: 10, Q: 3, sawnWood: 20 }, // gué aménagé ou bac à chaque traversée du fleuve
+  maxWorkers: { N: 25, Q: 2 },
 };
 
 // Valeurs de départ, à calibrer

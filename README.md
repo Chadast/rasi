@@ -7,7 +7,7 @@ Prototype d’un jeu de gestion d’État dans le navigateur, en HTML, CSS et Ja
 - `docs/cahier_des_charges_v2.docx` : même document, version Word.
 
 Objectif de la v1 : une partie de 20 ans qui tienne debout (1860-1880).
-État : jalon 3 (construction, chantier du port) réalisé, en attente de validation.
-Prochaine étape : jalon 4 (routes et camps).
+État : jalon 4 (routes et camps) réalisé, en attente de validation.
+Prochaine étape : jalon 5 (bureaux et budget).
 
 Lancer en local : ouvrir `index.html` dans un navigateur.

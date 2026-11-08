@@ -182,6 +182,7 @@ function newGame(seed = MAP.seed) {
     shipCount: 0,
     workforce: { ...START_WORKFORCE }, // ouvriers disponibles pour les chantiers publics
     projects: [],
+    stages: [],     // étapes de piste : sites possibles de futurs bourgs
     weekWages: 0,
     history: [],    // une ligne par semaine pour l'Institut des statistiques
     nextId: 2,
@@ -220,7 +221,7 @@ function addLog(msg) {
 function afterMapChange() {
   for (const c of state.cells) {
     const speed = TERRAINS[c.terrain].speed * (c.forest ? FOREST_SPEED : 1);
-    c.cross = speed > 0 ? MAP.cellKm / (WALK_KM_PER_DAY * speed) : Infinity;
+    c.cross = c.road ? roadCross(c) : speed > 0 ? MAP.cellKm / (WALK_KM_PER_DAY * speed) : Infinity;
   }
   rebuildTravelCache();
   computeCoverage();
@@ -392,13 +393,15 @@ function checkThresholds() {}
 
 // ================= Chantiers =================
 const projectById = id => state.projects.find(p => p.id === id);
-const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.status !== 'draft');
+const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued');
+const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // les segments s'affichent dans la fiche de leur piste
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
 const isCoast = c => isLandCell(c) && neighbors4(c).some(n => n.terrain === 'sea');
 const hasFreshWater = c => c.terrain === 'river' || neighbors4(c).some(n => n.terrain === 'river');
-const maxWorkers = tpl => Object.values(tpl.labor).reduce((s, l) => s + l.max, 0);
-const needsCamp = p => travelDays(homeCell(), cellAt(p.x, p.y)) > CAMP.commuteMaxDays;
+const maxWorkers = p => Object.values(p.labor).reduce((s, l) => s + l.max, 0);
+// Les équipes de piste logent toujours au camp, qui suit le front
+const needsCamp = p => p.type === 'segment' || travelDays(homeCell(), cellAt(p.x, p.y)) > CAMP.commuteMaxDays;
 const campNeeds = p => [['food', CAMP.foodTPerWorkerWeek], ['water', p.camp && p.camp.water ? CAMP.waterTPerWorkerWeek : 0]].filter(n => n[1] > 0);
 const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
 // « de bois scié », « d’outils »
@@ -408,39 +411,66 @@ function siteError(tpl, c) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
   if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
-  if (state.projects.some(p => p.status === 'active' && p.x === c.x && p.y === c.y)) return 'Un chantier occupe déjà cette case.';
+  if (state.projects.some(p => p.status === 'active' && p.type !== 'segment' && p.type !== 'road' && p.x === c.x && p.y === c.y)) return 'Un chantier occupe déjà cette case.';
   return null;
+}
+
+// Fiche vierge commune à tous les projets : chacun porte ses propres quantités
+function newProjectRecord(fields) {
+  const p = {
+    id: state.nextId++, status: 'draft', ministry: 'works',
+    materials: {}, labor: {}, sources: {}, consumed: {}, laborDone: {}, workers: {},
+    progress: 0, working: false, limiting: null, blockers: [], eta: null, etaReason: null,
+    depotId: null, camp: null, spent: 0, startDay: null, endDay: null, history: [],
+    ...fields,
+  };
+  for (const m in p.materials) p.consumed[m] = 0;
+  for (const q in p.labor) { p.laborDone[q] = 0; p.workers[q] = 0; }
+  return p;
 }
 
 // Projet en préparation : emplacement et sources à choisir avant le lancement
 function createProject(type) {
   const tpl = PROJECTS[type];
-  const p = {
-    id: state.nextId++, type, name: tpl.name, ministry: tpl.ministry, status: 'draft',
-    x: state.landing.x, y: state.landing.y,
-    sources: {}, consumed: {}, laborDone: {}, workers: {},
-    progress: 0, working: false, limiting: null, blockers: [], eta: null, etaReason: null,
-    depotId: null, camp: null, spent: 0, startDay: null, endDay: null, history: [],
-  };
-  for (const m in tpl.materials) { p.sources[m] = (portDepot().stock[m] || 0) >= tpl.materials[m] ? 'local' : 'import'; p.consumed[m] = 0; }
-  for (const q in tpl.labor) { p.laborDone[q] = 0; p.workers[q] = 0; }
+  const port = portDepot();
+  let p;
+  if (tpl.kind === 'road') {
+    const end = defaultRoadEnd();
+    p = newProjectRecord({ type, name: tpl.name, ministry: tpl.ministry, x: port.x, y: port.y,
+      dest: { x: end.x, y: end.y }, sources: { sawnWood: 'import', tools: 'import' }, segments: [], plan: [], route: [] });
+    planRoad(p);
+  } else {
+    p = newProjectRecord({ type, name: tpl.name, ministry: tpl.ministry, x: state.landing.x, y: state.landing.y,
+      materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
+    for (const m in p.materials) p.sources[m] = (port.stock[m] || 0) >= p.materials[m] ? 'local' : 'import';
+  }
   state.projects.push(p);
   return p;
 }
 
 // Coûts prévus : matériaux importés (fret compris), salaires, vivres du camp
 function projectPlan(p) {
-  const tpl = PROJECTS[p.type];
+  if (p.type === 'road') {
+    // Somme des segments (prévus, ou lancés)
+    const segs = p.segments.length ? p.segments.map(projectById)
+      : p.plan.map(s => ({ type: 'segment', materials: s.materials, labor: s.labor, sources: p.sources }));
+    const sum = { lines: {}, materials: 0, labor: 0, camp: 0, total: 0, minWeeks: 0 };
+    for (const s of segs) {
+      const q = projectPlan(s);
+      for (const k of ['materials', 'labor', 'camp', 'total', 'minWeeks']) sum[k] += q[k];
+    }
+    return sum;
+  }
   const lines = {};
   let materials = 0;
-  for (const m in tpl.materials) {
-    lines[m] = p.sources[m] === 'import' ? importQuote(m, tpl.materials[m]).cost : 0;
+  for (const m in p.materials) {
+    lines[m] = p.sources[m] === 'import' ? importQuote(m, p.materials[m]).cost : 0;
     materials += lines[m];
   }
   let labor = 0;
-  for (const q in tpl.labor) labor += tpl.labor[q].monthMen * WAGES[q];
-  const minWeeks = Math.max(...Object.values(tpl.labor).map(l => l.monthMen / l.max)) * WEEKS_PER_MONTH;
-  const camp = needsCamp(p) ? maxWorkers(tpl) * CAMP.foodTPerWorkerWeek * minWeeks * GOODS.food.importPrice : 0;
+  for (const q in p.labor) labor += p.labor[q].monthMen * WAGES[q];
+  const minWeeks = Math.max(...Object.values(p.labor).map(l => l.monthMen / l.max)) * WEEKS_PER_MONTH;
+  const camp = needsCamp(p) ? maxWorkers(p) * CAMP.foodTPerWorkerWeek * minWeeks * GOODS.food.importPrice : 0;
   return { lines, materials, labor, camp, total: materials + labor + camp, minWeeks };
 }
 
@@ -451,20 +481,28 @@ function addTransport(good, qty, from, to, project = null) {
 }
 
 function launchProject(p) {
-  const tpl = PROJECTS[p.type];
+  if (p.type === 'road') return launchRoad(p);
   const site = cellAt(p.x, p.y);
-  const err = siteError(tpl, site);
+  const err = p.type === 'segment' ? (isLandCell(site) ? null : 'Le chantier doit être à terre.') : siteError(PROJECTS[p.type], site);
   if (err) return err;
   const plan = projectPlan(p);
-  if (plan.materials > state.treasury - state.pendingImports) return 'Trésorerie insuffisante pour les importations du chantier.';
-  let d = depotAt(site);
-  if (!d) { d = { id: state.nextId++, name: 'Chantier du ' + p.name.toLowerCase(), x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
-  p.depotId = d.id;
-  for (const m in tpl.materials) {
-    if (p.sources[m] === 'import') placeImport(m, tpl.materials[m]);
-    if (d.id !== state.port.depotId) addTransport(m, tpl.materials[m], state.port.depotId, d.id, p.id);
+  if (!p.preordered && plan.materials > state.treasury - state.pendingImports) return 'Trésorerie insuffisante pour les importations du chantier.';
+  let d;
+  if (p.type === 'segment') {
+    // Le camp de piste reprend le dépôt du segment précédent (et ce qu'il reste dedans)
+    const prev = p.index > 0 && projectById(projectById(p.parent).segments[p.index - 1]);
+    d = prev && depotById(prev.depotId);
+    if (!d) { d = { id: state.nextId++, name: 'Camp de la piste', x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
+  } else {
+    d = depotAt(site);
+    if (!d) { d = { id: state.nextId++, name: 'Chantier du ' + p.name.toLowerCase(), x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
   }
-  p.spent = plan.materials;
+  p.depotId = d.id;
+  for (const m in p.materials) {
+    if (p.sources[m] === 'import' && !p.preordered) placeImport(m, p.materials[m]);
+    if (d.id !== state.port.depotId) addTransport(m, p.materials[m], state.port.depotId, d.id, p.id);
+  }
+  if (!p.preordered) p.spent = plan.materials;
   p.status = 'active';
   p.startDay = state.day;
   if (needsCamp(p)) {
@@ -480,7 +518,7 @@ function launchProject(p) {
 
 // Ravitaillement du camp : maintient une réserve de vivres (et d'eau s'il n'y a pas d'eau douce)
 function supplyCamp(p, d) {
-  const workers = maxWorkers(PROJECTS[p.type]);
+  const workers = maxWorkers(p);
   for (const [good, rate] of campNeeds(p)) {
     const coming = sumQty(state.transports, o => o.to === d.id && o.good === good) + sumQty(state.inTransit, t => t.to === d.id && t.good === good);
     const missing = workers * rate * (CAMP.bufferWeeks + 1) - (d.stock[good] || 0) - coming;
@@ -504,15 +542,14 @@ function workSites() {
   state.weekWages = 0;
   const free = { ...state.workforce };
   for (const p of state.projects) {
-    if (p.status !== 'active') continue;
-    const tpl = PROJECTS[p.type];
+    if (p.status !== 'active' || p.type === 'road') continue;
     const d = depotById(p.depotId);
     const blockers = [];
 
     const present = {};
-    for (const q in tpl.labor) {
-      const needed = p.laborDone[q] < tpl.labor[q].monthMen - 1e-9;
-      p.workers[q] = needed ? Math.min(tpl.labor[q].max, Math.max(0, free[q] || 0)) : 0;
+    for (const q in p.labor) {
+      const needed = p.laborDone[q] < p.labor[q].monthMen - 1e-9;
+      p.workers[q] = needed ? Math.min(p.labor[q].max, Math.max(0, free[q] || 0)) : 0;
       free[q] = (free[q] || 0) - p.workers[q];
       present[q] = p.workers[q];
       if (needed && !p.workers[q]) blockers.push(`aucun ouvrier ${q} disponible`);
@@ -526,7 +563,11 @@ function workSites() {
       for (const [good, rate] of campNeeds(p)) {
         if (!total) break;
         const share = (d.stock[good] || 0) / (total * rate);
-        if (share < 1) blockers.push(`camp : ${GOODS[good].name.toLowerCase()} insuffisante${good === 'food' ? 's' : ''} (${fmt((d.stock[good] || 0) * 1000)} kg pour ${fmt(total * rate * 1000)} kg)`);
+        if (share < 1) {
+          const w = materialWhere(good, d);
+          const none = good === 'food' && w.road + w.port + w.sea < 0.5 ? ' ; plus aucun vivre au port ni en mer : en commander au Commerce' : '';
+          blockers.push(`camp : ${GOODS[good].name.toLowerCase()} insuffisante${good === 'food' ? 's' : ''} (${fmt((d.stock[good] || 0) * 1000)} kg pour ${fmt(total * rate * 1000)} kg)${none}`);
+        }
         fed = Math.min(fed, share);
       }
       for (const q in present) present[q] = Math.floor(present[q] * Math.min(1, fed));
@@ -536,16 +577,16 @@ function workSites() {
     }
 
     let laborCap = 1;
-    for (const q in tpl.labor) laborCap = Math.min(laborCap, (p.laborDone[q] + present[q] / WEEKS_PER_MONTH) / tpl.labor[q].monthMen);
+    for (const q in p.labor) laborCap = Math.min(laborCap, (p.laborDone[q] + present[q] / WEEKS_PER_MONTH) / p.labor[q].monthMen);
     let matCap = 1;
     const capOf = {};
-    for (const m in tpl.materials) {
-      capOf[m] = (p.consumed[m] + (d.stock[m] || 0)) / tpl.materials[m];
+    for (const m in p.materials) {
+      capOf[m] = (p.consumed[m] + (d.stock[m] || 0)) / p.materials[m];
       matCap = Math.min(matCap, capOf[m]);
     }
     const next = Math.max(p.progress, Math.min(laborCap, matCap, 1));
     if (matCap < Math.min(laborCap, 1) - 1e-9) {
-      for (const m in tpl.materials) {
+      for (const m in p.materials) {
         if (capOf[m] > matCap + 1e-9) continue;
         const w = materialWhere(m, d);
         const u = GOODS[m].unit;
@@ -555,11 +596,11 @@ function workSites() {
     }
     const before = p.progress;
     const advanced = next > before + 1e-9;
-    for (const m in tpl.materials) {
-      const use = next * tpl.materials[m] - p.consumed[m];
+    for (const m in p.materials) {
+      const use = next * p.materials[m] - p.consumed[m];
       if (use > 0) { d.stock[m] = Math.max(0, (d.stock[m] || 0) - use); p.consumed[m] += use; }
     }
-    for (const q in tpl.labor) p.laborDone[q] = next * tpl.labor[q].monthMen;
+    for (const q in p.labor) p.laborDone[q] = next * p.labor[q].monthMen;
     p.progress = next;
     p.limiting = matCap < laborCap ? 'matériaux' : 'ouvriers';
 
@@ -578,9 +619,11 @@ function workSites() {
     p.working = advanced;
     p.blockers = blockers;
 
+    if (p.type === 'segment') moveFront(p, d);
     if (p.progress >= 1 - 1e-9) completeProject(p);
     else estimateEta(p, d);
   }
+  for (const r of state.projects) if (r.type === 'road' && r.status === 'active') updateRoad(r);
 }
 
 // ETA : le plus lent des ouvriers (au rythme actuel possible) et de l'acheminement des matériaux manquants
@@ -588,18 +631,18 @@ function estimateEta(p, d) {
   const tpl = PROJECTS[p.type];
   let weeks = 0;
   p.etaReason = null;
-  for (const q in tpl.labor) {
-    const left = tpl.labor[q].monthMen - p.laborDone[q];
+  for (const q in p.labor) {
+    const left = p.labor[q].monthMen - p.laborDone[q];
     if (left <= 1e-9) continue;
-    const rate = Math.min(tpl.labor[q].max, state.workforce[q] || 0) / WEEKS_PER_MONTH;
+    const rate = Math.min(p.labor[q].max, state.workforce[q] || 0) / WEEKS_PER_MONTH;
     if (rate <= 0) { p.eta = null; p.etaReason = `aucun ouvrier ${q}`; return; }
     weeks = Math.max(weeks, left / rate);
   }
   const port = portDepot();
   const trip = Math.max(0.25, travelDays(cellOf(port), cellOf(d)));
   const atPort = d.id === port.id;
-  for (const m in tpl.materials) {
-    const missing = tpl.materials[m] - p.consumed[m] - (d.stock[m] || 0);
+  for (const m in p.materials) {
+    const missing = p.materials[m] - p.consumed[m] - (d.stock[m] || 0);
     if (missing <= 1e-6) continue;
     const w = materialWhere(m, d);
     let have = w.road + w.port, shipWeeks = 0;
@@ -627,7 +670,8 @@ function completeProject(p) {
   p.endDay = state.day;
   p.eta = state.day;
   for (const q in p.workers) p.workers[q] = 0;
-  if (tpl.effect.unloadTPerWeek) buildPort(p, tpl.effect.unloadTPerWeek);
+  if (tpl && tpl.effect && tpl.effect.unloadTPerWeek) buildPort(p, tpl.effect.unloadTPerWeek);
+  if (p.type === 'segment') finishSegment(p);
   if (p.camp) p.camp.status = 'pending';
   const msg = 'Chantier achevé.' + (p.camp ? ' Le camp attend une décision : démonter ou laisser.' : '');
   p.history.unshift({ day: state.day, msg });
@@ -653,7 +697,7 @@ function decideCamp(p, keep) {
   const c = cellAt(p.x, p.y);
   if (keep) {
     const home = homeCell();
-    const settlers = Math.min(home.pop, Math.round(maxWorkers(PROJECTS[p.type]) * CAMP.settleShare));
+    const settlers = Math.min(home.pop, Math.round(maxWorkers(p) * CAMP.settleShare));
     home.pop -= settlers;
     c.pop += settlers;
     c.hamlet = true;
@@ -664,6 +708,183 @@ function decideCamp(p, keep) {
     addLog(`Le camp du ${p.name.toLowerCase()} est démonté.`);
   }
   p.history.unshift({ day: state.day, msg: keep ? 'Camp laissé : il devient un hameau.' : 'Camp démonté.' });
+}
+
+// ================= Pistes =================
+const stepKm = (a, b) => (a[0] !== b[0] && a[1] !== b[1] ? Math.SQRT2 : 1) * MAP.cellKm;
+const isMountain = c => c.bank === 'mountain' || c.bank === 'pass';
+// Temps de traversée d'une case si elle avait une piste
+const roadCross = c => MAP.cellKm / (WALK_KM_PER_DAY * Math.max(TERRAINS[c.terrain].speed * (c.forest ? FOREST_SPEED : 1), isMountain(c) ? ROAD.mountainSpeed : ROAD.speed));
+
+// Plus court chemin à pied entre deux cases (Dijkstra avec prédécesseurs)
+function shortestPath(a, b) {
+  const N = S * S, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const src = idx(a.x, a.y), dst = idx(b.x, b.y);
+  dist[src] = 0;
+  for (;;) {
+    let u = -1, best = Infinity;
+    for (let i = 0; i < N; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+    if (u < 0 || u === dst) break;
+    done[u] = 1;
+    const ux = u % S, uy = (u / S) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const v = (dx || dy) && cellAt(ux + dx, uy + dy);
+        if (!isLandCell(v)) continue;
+        const vi = idx(v.x, v.y);
+        const step = (state.cells[u].cross + v.cross) / 2 * (dx && dy ? Math.SQRT2 : 1);
+        if (best + step < dist[vi]) { dist[vi] = best + step; prev[vi] = u; }
+      }
+    }
+  }
+  if (!isFinite(dist[dst])) return null;
+  const path = [];
+  for (let i = dst; i !== -1; i = prev[i]) path.unshift([i % S, (i / S) | 0]);
+  return path;
+}
+
+// Destination par défaut : la case de la frontière nord la plus proche du port
+function defaultRoadEnd() {
+  const port = cellOf(portDepot());
+  return state.cells.filter(c => c.y === 0 && isLandCell(c)).sort((a, b) => travelDays(port, a) - travelDays(port, b))[0];
+}
+
+// Tracé le plus rapide du port à la destination, coupé en segments d'environ une journée de marche
+function planRoad(p) {
+  const path = shortestPath(cellOf(portDepot()), cellAt(p.dest.x, p.dest.y)) || [];
+  p.route = path;
+  p.plan = [];
+  if (path.length < 2) return;
+  const cuts = [0];
+  let km = 0;
+  for (let i = 1; i < path.length; i++) {
+    km += stepKm(path[i - 1], path[i]);
+    if (km >= ROAD.segmentKm && i < path.length - 1) { cuts.push(i); km = 0; }
+  }
+  if (cuts.length > 1 && km < ROAD.minLastKm) cuts.pop();
+  cuts.push(path.length - 1);
+  for (let s = 0; s < cuts.length - 1; s++) p.plan.push(segmentSpec(path.slice(cuts[s], cuts[s + 1] + 1)));
+}
+
+// Chiffrage d'un segment d'après le terrain traversé (les cases déjà pourvues d'une piste ne coûtent rien)
+function segmentSpec(path) {
+  let km = 0, N = 0, Q = 0, wood = 0, tools = 0, crossings = 0;
+  for (let i = 1; i < path.length; i++) {
+    const c = cellAt(path[i][0], path[i][1]);
+    const k = stepKm(path[i - 1], path[i]);
+    km += k;
+    if (c.road) continue;
+    const f = (ROAD.terrainFactor[c.bank] || 1) * (c.forest ? ROAD.forestFactor : 1);
+    N += k * ROAD.laborNPerKm * f;
+    Q += k * ROAD.laborQPerKm * f;
+    wood += k * ROAD.sawnWoodPerKm;
+    tools += k * ROAD.toolsPerKm;
+    if (c.terrain === 'river') { crossings++; N += ROAD.riverCrossing.N; Q += ROAD.riverCrossing.Q; wood += ROAD.riverCrossing.sawnWood; }
+  }
+  return {
+    path, km, crossings,
+    materials: { sawnWood: Math.ceil(wood), tools: Math.ceil(tools) },
+    labor: { N: { monthMen: Math.max(1, Math.ceil(N)), max: ROAD.maxWorkers.N }, Q: { monthMen: Math.max(1, Math.ceil(Q)), max: ROAD.maxWorkers.Q } },
+  };
+}
+
+// Temps de trajet le long du tracé une fois la piste faite
+function routeDaysWithRoad(path) {
+  let t = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = cellAt(path[i - 1][0], path[i - 1][1]), b = cellAt(path[i][0], path[i][1]);
+    t += (roadCross(a) + roadCross(b)) / 2 * (stepKm(path[i - 1], path[i]) / MAP.cellKm);
+  }
+  return t;
+}
+
+// Lancement : un sous-chantier par segment, lancés l'un après l'autre
+function launchRoad(p) {
+  if (!p.plan.length) return 'Aucun tracé possible jusqu’à la destination.';
+  const n = p.plan.length;
+  p.travelBefore = travelDays(cellOf(portDepot()), cellAt(p.dest.x, p.dest.y));
+  p.segments = p.plan.map((s, i) => {
+    const seg = newProjectRecord({
+      type: 'segment', parent: p.id, index: i, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued',
+      path: s.path, km: s.km, crossings: s.crossings, x: s.path[0][0], y: s.path[0][1],
+      materials: s.materials, labor: s.labor, sources: { ...p.sources },
+    });
+    state.projects.push(seg);
+    return seg.id;
+  });
+  const err = launchProject(projectById(p.segments[0]));
+  if (err) {
+    state.projects = state.projects.filter(x => x.parent !== p.id);
+    p.segments = [];
+    return err;
+  }
+  p.status = 'active';
+  p.startDay = state.day;
+  updateRoad(p);
+  const msg = `Lancement de la piste vers ${cellName(p.dest)} : ${fmt(p.plan.reduce((s, x) => s + x.km, 0))} km en ${n} segments.`;
+  p.history.unshift({ day: state.day, msg });
+  addLog(`${p.name} : ${msg}`);
+  return null;
+}
+
+function preorderSegment(s) {
+  const cost = projectPlan(s).materials;
+  if (cost > state.treasury - state.pendingImports) return;
+  for (const m in s.materials) if (s.sources[m] === 'import') placeImport(m, s.materials[m]);
+  s.preordered = true;
+  s.spent += cost;
+  s.history.unshift({ day: state.day, msg: 'Importations commandées par anticipation.' });
+}
+
+// Le camp et le dépôt du segment suivent le front des travaux
+function moveFront(p, d) {
+  const i = Math.min(p.path.length - 1, Math.floor(p.progress * (p.path.length - 1) + 1e-9));
+  const [x, y] = p.path[i];
+  p.x = d.x = x;
+  p.y = d.y = y;
+  if (p.camp) p.camp.water = !hasFreshWater(cellAt(x, y));
+}
+
+// Segment achevé : la piste existe, les trajets raccourcissent, la fin du segment devient une étape
+function finishSegment(p) {
+  for (const [x, y] of p.path) cellAt(x, y).road = true;
+  const [ex, ey] = p.path[p.path.length - 1];
+  p.x = ex;
+  p.y = ey;
+  if (!state.stages.some(s => s.x === ex && s.y === ey)) state.stages.push({ x: ex, y: ey, n: state.stages.length + 1 });
+  afterMapChange();
+}
+
+// Avancement de la piste entière, lancement du segment suivant, ETA
+function updateRoad(r) {
+  const segs = r.segments.map(projectById);
+  const weight = s => s.labor.N.monthMen + s.labor.Q.monthMen;
+  r.progress = segs.reduce((t, s) => t + s.progress * weight(s), 0) / segs.reduce((t, s) => t + weight(s), 0);
+  let active = segs.find(s => s.status === 'active');
+  const next = segs.find(s => s.status === 'queued');
+  r.blockers = [];
+  if (!active && next) {
+    const err = launchProject(next);
+    if (err) r.blockers = [`segment ${next.index + 1} en attente : ${err}`];
+    else active = next;
+  }
+  if (active) r.blockers = active.blockers;
+  r.working = !!(active && active.working);
+  // À mi-segment, le ministère commande déjà les importations du segment suivant
+  const following = segs.find(s => s.status === 'queued');
+  if (active && following && !following.preordered && active.progress >= 0.5) preorderSegment(following);
+  if (segs.every(s => s.status === 'done')) {
+    r.status = 'done';
+    r.endDay = r.eta = state.day;
+    const after = travelDays(cellOf(portDepot()), cellAt(r.dest.x, r.dest.y));
+    const msg = `Piste achevée. Trajet du port à ${cellName(r.dest)} : ${formatTravel(r.travelBefore)} avant, ${formatTravel(after)} maintenant.`;
+    r.history.unshift({ day: state.day, msg });
+    addLog(`${r.name} : ${msg}`);
+    return;
+  }
+  const queuedWeeks = segs.filter(s => s.status === 'queued').reduce((t, s) => t + projectPlan(s).minWeeks, 0);
+  r.eta = active && active.eta ? active.eta + Math.ceil(queuedWeeks) * 7 : null;
+  r.etaReason = active ? active.etaReason : r.blockers[0] || null;
 }
 
 // Une ligne de statistiques par semaine (Institut des statistiques)
@@ -853,6 +1074,43 @@ function renderMap() {
   ctx.lineTo((mx + 0.5) * k, (my + 1) * k);
   ctx.stroke();
 
+  // Pistes : faites (trait plein), en travaux jusqu'au front, prévues (tirets)
+  const line = (path, from, to, color, dash) => {
+    if (to - from < 1) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, k * 0.16);
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    for (let i = from; i <= to; i++) ctx[i === from ? 'moveTo' : 'lineTo']((path[i][0] + 0.5) * k, (path[i][1] + 0.5) * k);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  for (const p of state.projects) {
+    if (p.type === 'segment') {
+      const last = p.path.length - 1;
+      const front = p.status === 'done' ? last : p.status === 'active' ? Math.floor(p.progress * last + 1e-9) : 0;
+      line(p.path, 0, front, '#6b4423', []);
+      line(p.path, front, last, 'rgba(107, 68, 35, 0.7)', [k * 0.2, k * 0.15]);
+    } else if (p.type === 'road' && p.status === 'draft' && (ui.project === p.id || (pick && pick.projectId === p.id))) {
+      line(p.route, 0, p.route.length - 1, '#d9a400', [k * 0.25, k * 0.15]);
+    }
+  }
+  // Étapes : sites possibles de futurs bourgs
+  for (const s of state.stages) {
+    ctx.fillStyle = '#f3ede0';
+    ctx.strokeStyle = '#6b4423';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc((s.x + 0.5) * k, (s.y + 0.5) * k, k * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6b4423';
+    ctx.font = `bold ${Math.max(8, k * 0.24) | 0}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(s.n, (s.x + 0.5) * k, (s.y + 0.52) * k);
+  }
+
   // Quadrillage
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.07)';
   ctx.lineWidth = 1;
@@ -971,6 +1229,7 @@ function renderMap() {
   // Calque chantiers : cadre, barre d'avancement, camp ou hameau
   if (layersOn.sites) {
     for (const p of state.projects) {
+      if (p.type === 'road' || p.status === 'queued') continue;
       if (p.status === 'draft' && !(pick && pick.projectId === p.id) && ui.project !== p.id) continue;
       const x = p.x * k, y = p.y * k;
       if (p.status !== 'done') {
@@ -1120,6 +1379,9 @@ function renderHoverInfo() {
     if (pick.kind === 'transport') {
       const dest = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de trajet` : '';
       el.innerHTML = `<b>Destination du transport</b> (${qtyLabel(pick.good, pick.qty)} ${ofGood(pick.good)}) : cliquez une case · Échap pour annuler${dest}`;
+    } else if (pick.kind === 'roadEnd') {
+      const info = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de marche depuis le port${c.y === 0 ? ' (frontière nord)' : ''}` : '';
+      el.innerHTML = `<b>Destination de la piste</b> : cliquez une case · Échap pour annuler${info}`;
     } else {
       const p = projectById(pick.projectId);
       const err = hover ? siteError(PROJECTS[p.type], hover) : null;
@@ -1145,7 +1407,7 @@ const note = t => `<p class="note">${t}</p>`;
 const bar = (v, label = '') => `<div class="bar"><span style="width:${clamp(v * 100, 0, 100)}%"></span><b>${label || fmt(v * 100) + ' %'}</b></div>`;
 const button = (action, label, attrs = '') => `<button data-action="${action}" ${attrs}>${label}</button>`;
 const etaText = p => p.status === 'done' ? 'achevé le ' + shortDate(p.endDay) : p.eta ? shortDate(p.eta) : 'indéterminée' + (p.etaReason ? ` : ${p.etaReason}` : '');
-const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'done' ? 'achevé' : p.working ? 'en cours' : 'arrêté';
+const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.working ? 'en cours' : 'arrêté';
 
 const stockRows = stock => {
   const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
@@ -1212,6 +1474,9 @@ function cellHtml(c) {
   }
   html += '</table>';
   if (c.x === state.landing.x && c.y === state.landing.y) html += note('Site de débarquement des colons, près de l’embouchure du fleuve. Ils y logent ; une préfecture provisoire y siège.');
+  if (c.road) html += note('Une piste traverse cette case.');
+  const stage = state.stages.find(s => s.x === c.x && s.y === c.y);
+  if (stage) html += note(`Étape n° ${stage.n} de la piste : site possible d’un futur bourg.`);
   return html;
 }
 
@@ -1268,7 +1533,7 @@ function bureauTabHtml(id, tab) {
 function alerts() {
   const list = [];
   for (const p of state.projects) {
-    if (p.status === 'active' && !p.working) list.push(`${p.name} arrêté : ${p.blockers.join(' ; ') || 'cause inconnue'}.`);
+    if (p.type !== 'road' && p.status === 'active' && !p.working) list.push(`${p.name} arrêté : ${p.blockers.join(' ; ') || 'cause inconnue'}.`);
     if (p.camp && p.camp.status === 'pending') list.push(`${p.name} : décider du sort du camp (démonter ou laisser).`);
   }
   for (const o of state.transports) if (o.blocked && !o.project) list.push(`Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`);
@@ -1293,7 +1558,7 @@ function governorSummary() {
   ]);
   const al = alerts();
   html += '<div class="cols"><div><h3>Alertes</h3>' + (al.length ? `<ul class="list warnlist">${al.map(a => `<li>${a}</li>`).join('')}</ul>` : note('Aucune alerte.')) + '</div>';
-  html += '<div><h3>Projets</h3>' + (state.projects.length ? projectList(state.projects) : note('Aucun projet. Les Travaux publics en préparent depuis leur onglet CAPEX.')) + '</div>';
+  html += '<div><h3>Projets</h3>' + (topProjects().length ? projectList(topProjects()) : note('Aucun projet. Les Travaux publics en préparent depuis leur onglet CAPEX.')) + '</div>';
   html += '<div><h3>Journal</h3><ul class="journal">' + state.log.slice(0, 10).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div></div>';
   return html;
 }
@@ -1413,14 +1678,14 @@ function workforceTable() {
 }
 
 function worksSummary() {
-  const active = state.projects.filter(p => p.status !== 'draft');
+  const active = topProjects().filter(p => p.status !== 'draft');
   return `<div class="cols"><div><h3>Chantiers</h3>${active.length ? projectList(active) : note('Aucun chantier lancé. Voir l’onglet CAPEX.')}</div>
     <div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
 }
 
 function worksCapex() {
   let html = '<div class="cols"><div><h3>Projets</h3>';
-  html += state.projects.length ? projectList(state.projects) : note('Aucun projet.');
+  html += topProjects().length ? projectList(topProjects()) : note('Aucun projet.');
   html += '</div><div><h3>Projets possibles</h3><ul class="list">';
   for (const type in PROJECTS) {
     const tpl = PROJECTS[type];
@@ -1430,17 +1695,86 @@ function worksCapex() {
   return html + '</ul></div></div>';
 }
 
+// ---------- Fiche de la piste : tracé et segments ----------
+function roadSheetHtml(p) {
+  const draft = p.status === 'draft';
+  const port = cellOf(portDepot()), dest = cellAt(p.dest.x, p.dest.y);
+  const plan = projectPlan(p);
+  const segs = draft ? p.plan : p.segments.map(projectById);
+  const km = segs.reduce((s, x) => s + x.km, 0);
+  const spent = draft ? 0 : segs.reduce((s, x) => s + x.spent, 0);
+  let html = `
+    <div class="bureau-head">
+      ${button('back', '← CAPEX des Travaux publics')}
+      <h2>${p.name}</h2><span class="sub">Travaux publics · montage public · ${cellName(port)} → ${cellName(dest)} · ${statusText(p)}</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">`;
+  const now = travelDays(port, dest);
+  html += kpis([
+    ['Longueur', fmt(km) + ' km'],
+    ['Segments', fmt(segs.length)],
+    ['Trajet port → destination', draft ? `${formatTravel(now)} → ≈ ${formatTravel(routeDaysWithRoad(p.route))}` : `${formatTravel(now)} (avant : ${formatTravel(p.travelBefore)})`],
+    ['Avancement', fmt(p.progress * 100) + ' %'],
+    ['ETA', draft ? `≥ ${fmt(plan.minWeeks)} sem.` : etaText(p)],
+  ]);
+  if (!draft) html += bar(p.progress);
+  if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
+  if (draft) {
+    html += `<p>${PROJECTS.road.description}</p>`;
+    html += `<p>Destination : <b>${cellName(dest)}</b>${dest.y === 0 ? ' (frontière nord)' : ''} ${button('pick-road-end', 'Choisir sur la carte…', `data-id="${p.id}"`)} · Sources : `
+      + ['sawnWood', 'tools'].map(m => `${GOODS[m].name} <select data-source="${m}" data-id="${p.id}"><option value="local" ${p.sources[m] === 'local' ? 'selected' : ''}>locale</option><option value="import" ${p.sources[m] === 'import' ? 'selected' : ''}>importation</option></select>`).join(' ')
+      + '</p>';
+    if (!segs.length) html += '<p class="warn">Aucun tracé possible jusqu’à cette destination.</p>';
+  }
+
+  html += '<h3>Segments</h3><table class="grid"><tr><th>#</th><th>De → à</th><th>km</th><th>Gués</th><th>N</th><th>Q</th><th>Bois scié</th><th>Outils</th><th>État</th><th>Avancement</th><th>ETA</th><th>Camp</th><th></th></tr>';
+  segs.forEach((s, i) => {
+    const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
+    const camp = !s.camp ? '—' : { active: `${fmt(s.camp.occupants)} au front`, pending: 'à décider', hamlet: 'hameau', dismantled: 'démonté' }[s.camp.status];
+    html += `<tr><td>${i + 1}</td><td>${cellName(a)} → ${cellName(b)}</td><td>${fmt(s.km)}</td><td>${fmt(s.crossings)}</td>`
+      + `<td>${fmt(s.labor.N.monthMen)} m-h</td><td>${fmt(s.labor.Q.monthMen)} m-h</td><td>${fmt(s.materials.sawnWood)} t</td><td>${fmt(s.materials.tools)}</td>`
+      + `<td>${draft ? 'prévu' : statusText(s)}</td><td>${draft ? '' : fmt(s.progress * 100) + ' %'}</td><td>${draft ? '' : s.status === 'queued' ? '' : etaText(s)}</td><td>${draft ? '' : camp}</td>`
+      + `<td>${draft ? '' : button('open-project', 'Fiche', `data-id="${s.id}"`)}</td></tr>`;
+  });
+  html += '</table>';
+  if (!draft) {
+    const pending = segs.filter(s => s.camp && s.camp.status === 'pending');
+    for (const s of pending) html += `<p>Camp du segment ${s.index + 1} (étape en ${cellName(s)}) : ${button('camp-remove', 'Démonter', `data-id="${s.id}"`)} ${button('camp-keep', 'Laisser (hameau)', `data-id="${s.id}"`)}</p>`;
+  }
+
+  html += '<div class="cols"><div><h3>Coûts</h3><table>';
+  html += row('Matériaux importés (prévu)', fmt(plan.materials));
+  html += row('Salaires (prévu)', fmt(plan.labor));
+  html += row('Vivres des camps (valeur prévue)', fmt(plan.camp));
+  html += row('<b>Total prévu</b>', `<b>${fmt(plan.total)}</b>`);
+  if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(spent)}</b>`);
+  html += '</table>';
+  if (draft) {
+    const first = segs[0] ? projectPlan({ type: 'segment', materials: segs[0].materials, labor: segs[0].labor, sources: p.sources }).materials : 0;
+    const short = first > state.treasury - state.pendingImports;
+    html += note('Les segments sont lancés l’un après l’autre ; les importations de chacun sont commandées à son lancement.');
+    html += `<p>${button('launch', 'Lancer la piste', `data-id="${p.id}" ${short || !segs.length ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+    if (short) html += '<p class="warn">Trésorerie insuffisante pour le premier segment.</p>';
+  }
+  html += '</div>';
+  if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  return html + '</div></div>';
+}
+
 // ---------- Fiche de suivi de projet ----------
 function projectSheetHtml(p) {
+  if (p.type === 'road') return roadSheetHtml(p);
   const tpl = PROJECTS[p.type];
   const site = cellAt(p.x, p.y);
   const d = p.depotId ? depotById(p.depotId) : null;
   const plan = projectPlan(p);
   const draft = p.status === 'draft';
+  const seg = p.type === 'segment';
   let html = `
     <div class="bureau-head">
-      ${button('back', '← CAPEX des Travaux publics')}
-      <h2>${p.name}</h2><span class="sub">Travaux publics · montage public · ${cellName(site)} · ${statusText(p)}</span>
+      ${seg ? button('open-project', '← Piste entière', `data-id="${p.parent}"`) : button('back', '← CAPEX des Travaux publics')}
+      <h2>${p.name}</h2><span class="sub">Travaux publics · montage public · ${seg ? `${fmt(p.km)} km, ${cellName(cellAt(...p.path[0]))} → ${cellName(cellAt(...p.path[p.path.length - 1]))} · front en ${cellName(site)}` : cellName(site)} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">`;
@@ -1464,12 +1798,12 @@ function projectSheetHtml(p) {
 
   // Matériaux
   html += '<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>Sur place</th><th>En route</th><th>Au port</th><th>En mer</th><th>Source</th></tr>';
-  for (const m in tpl.materials) {
+  for (const m in p.materials) {
     const w = materialWhere(m, d);
     const src = draft
       ? `<select data-source="${m}" data-id="${p.id}"><option value="local" ${p.sources[m] === 'local' ? 'selected' : ''}>locale</option><option value="import" ${p.sources[m] === 'import' ? 'selected' : ''}>importation</option></select>`
       : (p.sources[m] === 'import' ? 'importation' : 'locale');
-    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, tpl.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(draft ? portDepot().stock[m] || 0 : w.port)}</td><td>${fmt(w.sea)}</td><td>${src}</td></tr>`;
+    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(draft ? portDepot().stock[m] || 0 : w.port)}</td><td>${fmt(w.sea)}</td><td>${src}</td></tr>`;
   }
   html += '</table>';
   if (draft) html += note('Locale : pris sur le stock du port (rien ne se produit encore sur place). Importation : commandé à ' + IMPORT.origin + ' au lancement, arrive par navire.');
@@ -1477,8 +1811,8 @@ function projectSheetHtml(p) {
 
   // Ouvriers et logement
   html += '<div><h3>Ouvriers et logement</h3><table class="grid"><tr><th></th><th>Travail</th><th>Fait</th><th>Présents</th><th>Plafond</th></tr>';
-  for (const q in tpl.labor) {
-    const l = tpl.labor[q];
+  for (const q in p.labor) {
+    const l = p.labor[q];
     html += `<tr><td>${q}</td><td>${fmt(l.monthMen)} mois-h.</td><td>${fmt(p.laborDone[q])}</td><td>${fmt(p.workers[q])}</td><td>${fmt(l.max)}</td></tr>`;
   }
   html += '</table>';
@@ -1511,7 +1845,7 @@ function projectSheetHtml(p) {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 3; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 4; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -1592,6 +1926,7 @@ function onAction(btn) {
     case 'back': ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'prepare': ui.project = createProject(btn.dataset.type).id; break;
     case 'pick-site': return startPick({ kind: 'site', projectId: id });
+    case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
     case 'launch': { const err = launchProject(projectById(id)); toast(err || 'Chantier lancé'); break; }
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
@@ -1612,6 +1947,14 @@ function onMapClick(c) {
     const err = placeTransport(pick.good, pick.qty, c);
     if (err) return toast(err);
     toast('Transport ordonné');
+    cancelPick();
+  } else if (pick && pick.kind === 'roadEnd') {
+    const p = projectById(pick.projectId);
+    const port = portDepot();
+    if (!isLandCell(c) || (c.x === port.x && c.y === port.y)) return toast('Choisissez une case à terre, hors du port.');
+    p.dest = { x: c.x, y: c.y };
+    planRoad(p);
+    if (!p.plan.length) return toast('Aucun tracé possible jusqu’à cette case.');
     cancelPick();
   } else if (pick && pick.kind === 'site') {
     const p = projectById(pick.projectId);
