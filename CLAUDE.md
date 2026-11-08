@@ -1,0 +1,149 @@
+# CLAUDE.md – Prototype du jeu « Rasi » (État sous tutelle, 1860-1960)
+
+## Ce qu’on construit
+
+Un jeu de gestion d’État dans le navigateur. Le joueur gouverne **Rasi**, un territoire vierge en forme de cap, sous tutelle internationale, à partir de 1860. Il ne pose pas les bâtiments un par un : il gouverne par des projets, des budgets, des règles et des décisions de ministères. Les flux (matériaux, ouvriers, vivres) sont physiques, à la manière de Workers & Resources.
+
+**Objectif de ce prototype : valider la boucle centrale** (temps, flux, chantiers, budget, bureaux des ministères) avant d’élargir au périmètre complet de la v1 (une partie de 20 ans, 1860-1880).
+
+Le document de référence est le **cahier des charges v2** (dans `docs/`). En cas de doute ou de contradiction, **demander avant de décider**.
+
+## Règles de travail (obligatoires)
+
+- **HTML, CSS et JavaScript vanilla uniquement.** Aucun framework, aucune bibliothèque, aucune étape de build. Si une dépendance semble nécessaire, demander d’abord.
+- **Trois fichiers de code seulement** : `index.html` (interface et CSS), `data.js` (valeurs et définitions), `sim.js` (simulation et rendu). Ne créer un fichier supplémentaire que s’il devient vraiment trop volumineux, et le signaler.
+- **Pas de sur-ingénierie** : pas de couches d’abstraction, pas de classes génériques inutiles, pas de système de plugins, pas de configuration multiple.
+- **Site statique**, déployable tel quel (Vercel). Ne jamais versionner `node_modules`, `dist`, `build`, `.next`.
+- **Une étape à la fois** : terminer et faire valider un jalon avant de passer au suivant. Mettre en ligne dès que la première version fonctionne, puis itérer.
+- Identifiants du code en anglais ; **tout le texte visible en français**.
+- Tout nombre affiché est arrondi.
+
+## Structure des fichiers
+
+```
+index.html   interface : barre du haut, navigation des bureaux, carte, panneaux, CSS
+data.js      constantes : étalon, salaires, prix, recettes, gabarits de projets, carte
+sim.js       état du jeu, boucle hebdomadaire, systèmes, rendu, sauvegarde
+docs/        cahier des charges v2 (référence, non exécuté)
+```
+
+## Constantes de base (data.js)
+
+- **Étalon** : revenu d’un travailleur non qualifié (N) = **100 par mois**. Montant hebdomadaire = mensuel ÷ 4,33.
+- **Salaires** : N 100, Q 160, T 250, D 400 par mois.
+- **Départ (1860)** : 400 colons, trésorerie 150 000, dotation de la commission 40 000 par an (années 1 à 5).
+- **Coûts de fonctionnement indicatifs** : préfecture ~1 750 par mois, poste de police ~900 par mois.
+- **Prix de référence** (par kg sauf mention) : céréales 0,25 ; poisson 1 ; bois brut 8/t ; bois scié 28/t ; calcaire 5/t ; briques 30 les 1 000.
+- **Temps de trajet** : 30 km par jour de marche.
+
+## Carte
+
+- **100 × 100 km**, grille de **20 × 20 cases de 5 km**.
+- Pour le prototype, la carte est produite par une fonction déterministe à partir d’une graine, en suivant ce gabarit du sud au nord : mer et plage, lagune, **dos d’âne côtier** (30-80 m) percé par le fleuve, **fleuve d’est en ouest**, **plaine** (80-250 m), **chaîne de montagnes** avec un col central (500-1 000 m), **plateau nord** (300-500 m). Mer à l’ouest, au sud et à l’est ; frontière au nord.
+- Chaque case stocke : altitude, type de terrain, forêt (oui/non), gisement (caché), population, couverture administrative, temps de traversée.
+- **Temps de trajet entre cases** calculé une fois et mis en cache ; recalculé seulement quand une route change. Pas de pathfinding par véhicule.
+- Rendu sur un `<canvas>`, avec des calques activables : relief, couverture, population, flux, chantiers.
+
+## Boucle de simulation (sim.js)
+
+Un tick = **une semaine de jeu**. Vitesses : pause, ×1, ×4. Ordre fixe à chaque tick :
+
+1. Avancer la date.
+2. Faire avancer les **navires d’importation** (commande → traversée en semaines → arrivée au port).
+3. **Décharger** au port, dans la limite de sa capacité hebdomadaire.
+4. **Transporter** les stocks vers les chantiers et les camps (selon le temps de trajet et la capacité de transport).
+5. **Produire** dans les exploitations existantes (bois brut, calcaire) et la scierie si elle existe.
+6. **Faire travailler les chantiers** (voir plus bas).
+7. **Payer** les dépenses (OPEX, salaires des chantiers, importations) et **encaisser** les recettes (impôt, dotation).
+8. **Vérifier les seuils** et générer les dossiers des ministères.
+9. Redessiner l’interface.
+
+Sauvegarde et chargement de l’état complet en JSON (localStorage, plus export et import d’un fichier).
+
+## Règle fondamentale : rien n’arrive par magie
+
+- **Acheter, c’est importer.** Une commande à l’étranger crée une cargaison sur un navire, avec un délai de traversée, puis un déchargement limité par la capacité du port, puis un transport jusqu’au chantier. Même les équipes d’ouvriers étrangers arrivent par bateau.
+- Le choix pour chaque matériau d’un projet est **source locale** ou **importation**. Les deux passent par les flux.
+- Tout blocage doit être lisible : la fiche de projet dit ce qui manque et pourquoi.
+
+## Système de construction
+
+Chaque projet a :
+
+- **une liste de matériaux** : requis, livrés, en route, source (locale ou importée) ;
+- **un travail par qualification**, en mois-hommes, avec un **effectif maximal simultané** ;
+- un emplacement, un ministère porteur, un montage (public pour le prototype).
+
+Règles :
+
+- **Durée minimale = travail ÷ effectif maximal.** Plus d’ouvriers que le plafond ne sert à rien.
+- L’avancement de la semaine suit le **facteur le plus limitant** : matériaux disponibles sur place ou ouvriers présents.
+- **ETA** recalculée chaque semaine.
+- **Accès** : un chantier sans liaison au réseau reçoit ses matériaux par portage, lent et limité en volume.
+- **Camp d’ouvriers** obligatoire au-delà du rayon de trajet quotidien. Il a une capacité et consomme vivres et eau, livrés par les flux. Sans ravitaillement, le chantier s’arrête. À la fin du chantier, le camp peut être démonté ou laissé : s’il reste habité, il devient un **hameau non officiel** (germe de ville).
+- **Routes par segments d’une journée de marche (30 km).** Chaque segment est un sous-chantier avec son camp, qui avance avec le front. Un segment achevé réduit le temps de trajet. La fin de chaque segment est une **étape**, site possible d’un futur bourg.
+
+### Chantier de test : le port initial
+
+| Poste | Quantité |
+|---|---|
+| Bois scié | 300 t |
+| Calcaire | 600 t |
+| Outils | petite quantité |
+| Travail N | 60 mois-hommes, 15 simultanés maximum |
+| Travail Q | 20 mois-hommes, 5 simultanés maximum |
+
+En 1860, il n’existe ni scierie ni carrière : le bois scié doit être importé au départ.
+
+**Le port est validé quand les six points suivants fonctionnent** :
+
+1. les matériaux arrivent au chantier par les flux (y compris par navire) ;
+2. les ouvriers sont affectés dans la limite du plafond ;
+3. chaque matériau peut être sourcé localement ou importé ;
+4. le chantier s’arrête quand un matériau manque, et reprend quand il arrive ;
+5. l’ETA s’affiche et se recalcule ;
+6. le camp de chantier fonctionne si le site est loin des logements.
+
+Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-sud (4 segments), avant-poste nord, premier urbanisme.
+
+## Budget (version prototype)
+
+- Trésorerie, recettes (impôt simple sur les revenus, dotation), dépenses (OPEX des bureaux, chantiers, importations), solde mensuel affiché.
+- **Réserve des entreprises** suivie. Le marché de la dette locale ne s’ouvre que lorsque cette réserve atteint **trois mois de dépenses de l’État** ; il émet alors automatiquement des obligations à 5 ans en cas de déficit.
+- Avant ce seuil, si la trésorerie tombe à zéro : **arrêt des chantiers, ministère par ministère**, selon une hiérarchie par défaut.
+
+## Interface (index.html)
+
+- **Barre du haut** : date, pause et vitesses, trésorerie, solde mensuel, population, couverture.
+- **Navigation à gauche : un bureau par institution et par ministère.**
+  - Institutions : Gouverneur, Conseil, Commission (cahier des charges du mandat).
+  - Ministères : Finances, Intérieur, Travaux publics, Santé, Agriculture, Défense, Relations extérieures.
+- **Carte au centre**, avec ses calques et les marqueurs de chantiers.
+- **Chaque bureau a les mêmes quatre onglets** (un seul gabarit de code, les ministères n’apportent que leurs données) :
+  - **Résumé exécutif** : indicateurs clés, alertes, dossiers en attente ;
+  - **OPEX** : fonctionnement, budget alloué face au consommé, curseur de budget ;
+  - **CAPEX** : liste des projets avec avancement, flux, ETA, blocages ;
+  - **Réformes** : lois et règles du ministère (vide ou désactivé dans le prototype).
+- **Fiche de suivi de projet**, ouverte depuis le CAPEX ou depuis la carte : en-tête, matériaux, ouvriers et logement, avancement et ETA, blocages, coûts engagés face aux prévus, historique.
+- **Dossiers des ministères** : déclenchés par des seuils réels, avec coût, délai, effet et conséquence du refus. Boutons : accepter, reporter, refuser. Un refus fait baisser la **loyauté du ministère** et monter le **mécontentement** des groupes touchés (valeurs simples dans le prototype).
+
+Pour le prototype, **Travaux publics** et **Finances** sont complets ; les autres bureaux affichent seulement leur résumé exécutif.
+
+## Jalons (dans l’ordre, un à la fois)
+
+1. **Squelette** : `index.html`, boucle hebdomadaire, vitesses, carte générée et affichée avec ses calques. Mise en ligne.
+2. **Stocks et importations** : commandes, navires, déchargement au port, transport vers un point de la carte.
+3. **Construction** : fiche de projet, chantier du port, les six points de validation.
+4. **Routes et camps** : piste nord-sud en segments d’une journée de marche, camps mobiles, hameaux.
+5. **Bureaux et budget** : navigation, quatre onglets, OPEX, CAPEX, dossiers, cascade d’arrêt des chantiers.
+6. **Production locale minimale** : exploitation forestière, carrière, scierie, pour remplacer les importations.
+
+À la fin de chaque jalon : vérifier dans le navigateur, résumer ce qui marche et ce qui ne marche pas, puis attendre la validation.
+
+## Hors du prototype
+
+Population détaillée en groupes, démographie, politique et conseil, lois à clauses, organisations, no man’s land, diplomatie et missions, recherche, guerre civile, dette bilatérale, génération procédurale complète de la carte. Ces systèmes sont décrits dans le cahier des charges v2 et viendront après.
+
+## Noms du jeu
+
+États : Rasi (le joueur), Bahari (puissance maritime), Irin (puissance sidérurgique), Agba (ancien État, ouest), Aarin (pays du milieu), Miji (confédération de l’est), Visiwani (nation insulaire).
