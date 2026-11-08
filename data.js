@@ -27,6 +27,7 @@ const START_STOCK = { food: 30, tools: 10 };
 // well : disponible sans limite au port (puits), jamais importé
 // workers : l'unité est une équipe d'ouvriers étrangers qui rejoint la main-d'œuvre au débarquement
 const GOODS = {
+  rawWood:   { name: 'Bois brut',          unit: 't',          tons: 1,    importPrice: 8 },
   sawnWood:  { name: 'Bois scié',          unit: 't',          tons: 1,    importPrice: 28 },
   limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
@@ -64,6 +65,35 @@ const PROJECTS = {
     labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
     effect: { unloadTPerWeek: 150 },
   },
+  // Exploitations : construites par les Travaux publics, exploitées en régie par l'Économie (FACILITIES)
+  // site : 'forest' = case boisée ; 'limestone' = gisement de calcaire reconnu par prospection ; 'land' = toute case de terre
+  logging: {
+    name: 'Exploitation forestière',
+    ministry: 'works',
+    description: 'Coupe et débardage : du bois brut sur une case boisée.',
+    site: 'forest', repeatable: true,
+    materials: { tools: 10, sawnWood: 5 },
+    labor: { N: { monthMen: 6, max: 6 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'logging' },
+  },
+  quarry: {
+    name: 'Carrière de calcaire',
+    ministry: 'works',
+    description: 'Extraction de calcaire sur un gisement reconnu par prospection.',
+    site: 'limestone', repeatable: true,
+    materials: { tools: 15, sawnWood: 10 },
+    labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 2, max: 2 } },
+    effect: { facility: 'quarry' },
+  },
+  sawmill: {
+    name: 'Scierie',
+    ministry: 'works',
+    description: 'Transforme le bois brut en bois scié : de quoi ne plus importer le bois des chantiers.',
+    site: 'land',
+    materials: { sawnWood: 30, limestone: 20, tools: 20 },
+    labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 6, max: 3 } },
+    effect: { facility: 'sawmill' },
+  },
   // La piste n'a pas de quantités fixes : chaque segment est chiffré d'après le terrain traversé (ROAD)
   road: {
     name: 'Piste nord-sud',
@@ -72,6 +102,20 @@ const PROJECTS = {
     kind: 'road',
   },
 };
+
+// ---------- Exploitations en régie (production locale) ----------
+// Rendements du cahier des charges (§14.1) ; calcaire réglé pour que 1 N couvre son salaire au prix de 5/t
+// perWorkerMonth : production par ouvrier N et par mois ; crew : équipe type d'une ligne de transformation
+// start : effectif demandé à l'ouverture (5 bûcherons = 70 t de bois brut, de quoi nourrir une équipe de scierie)
+const FACILITIES = {
+  logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 14, max: { N: 10 }, start: { N: 5 } },
+  quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 20, max: { N: 10 }, start: { N: 5 } },
+  sawmill: { name: 'Scierie', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.5,
+             crew: { N: 4, Q: 1 }, crewOutputMonth: 40, max: { N: 8, Q: 2 }, start: { N: 4, Q: 1 } },
+};
+
+// Prospection : une équipe de géologues reconnaît le sous-sol d'une case
+const SURVEY = { cost: 150, weeks: 2 };
 
 // ---------- Pistes ----------
 // Valeurs de départ, à calibrer

@@ -192,6 +192,10 @@ function newGame(seed = MAP.seed) {
     workforce: { ...START_WORKFORCE }, // ouvriers disponibles pour les chantiers publics
     projects: [],
     stages: [],     // étapes de piste : sites possibles de futurs bourgs
+    facilities: [], // exploitations en régie : forêt, carrière, scierie
+    surveys: [],    // prospections en cours
+    facilityWorkers: { N: 0, Q: 0 },
+    weekProdWages: 0,
     weekWages: 0,
     history: [],    // une ligne par semaine pour l'Institut des statistiques
     nextId: 2,
@@ -325,8 +329,9 @@ function weeklyAccounts() {
   const endowment = currentEndowment() / WEEKS_PER_YEAR;
   const opex = Object.keys(MINISTRY_OPEX).reduce((s, id) => s + opexConsumed(id), 0) / WEEKS_PER_MONTH;
   const works = state.weekWages; // salaires des chantiers de la semaine
+  const prod = state.weekProdWages; // salaires des exploitations en régie
   const interest = debtInterestWeek();
-  return { tax, endowment, opex, works, interest, net: tax + endowment - opex - works - interest };
+  return { tax, endowment, opex, works, prod, interest, net: tax + endowment - opex - works - prod - interest };
 }
 
 // Dépenses mensuelles moyennes de l'État (13 dernières semaines)
@@ -445,7 +450,7 @@ function deliverArrivals() {
     d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
     const order = state.transports.find(o => o.id === t.order);
     const stillMoving = state.inTransit.some(x => x.order === t.order);
-    if (!order && !stillMoving && !t.project) addLog(`Livraison terminée : ${qtyLabel(t.good, t.total)} ${ofGood(t.good)} à ${d.name}.`);
+    if (!order && !stillMoving && !t.project && !t.facility) addLog(`Livraison terminée : ${qtyLabel(t.good, t.total)} ${ofGood(t.good)} à ${d.name}.`);
   }
 }
 
@@ -463,7 +468,7 @@ function tick() {
   advanceShips();      // 2. navires d'importation        (jalon 2)
   unloadPort();        // 3. déchargement au port          (jalon 2)
   transportGoods();    // 4. transport vers chantiers      (jalon 2)
-  produce();           // 5. production locale             (jalon 6)
+  produce();           // 5. production locale et prospections
   workSites();         // 6. chantiers
   payAndCollect();     // 7. dépenses et recettes, dette, arrêt en cascade
   recordStats();       //    statistiques de la semaine
@@ -473,7 +478,97 @@ function tick() {
   render();            // 9. redessiner
 }
 
-function produce() {}
+// ================= Production locale (exploitations en régie) =================
+const facilityById = id => state.facilities.find(f => f.id === id);
+const facilitiesAt = c => state.facilities.filter(f => f.x === c.x && f.y === c.y);
+const facilityName = f => `${FACILITIES[f.type].name} ${cellName(f)}`;
+
+// Le chantier achevé devient une exploitation : son dépôt garde ce qui reste du chantier
+function openFacility(p, type) {
+  const def = FACILITIES[type];
+  const d = depotById(p.depotId);
+  const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [] };
+  for (const q in def.max) f.workers[q] = 0;
+  // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
+  const shared = state.facilities.some(o => o.depotId === d.id);
+  if (d.id !== state.port.depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
+  state.facilities.push(f);
+  addLog(`${facilityName(f)} ouverte : l’Économie l’exploite en régie.`);
+}
+
+// Où va la production : le bois brut vers la scierie la plus proche s'il y en a une, le reste au port
+function outputDestination(f) {
+  const def = FACILITIES[f.type];
+  const here = cellOf(f);
+  if (def.output === 'rawWood') {
+    const mills = state.facilities.filter(m => m.type === 'sawmill').sort((a, b) => travelDays(here, cellOf(a)) - travelDays(here, cellOf(b)));
+    if (mills.length) return depotById(mills[0].depotId);
+  }
+  return portDepot();
+}
+
+// 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
+function produce() {
+  state.weekProdWages = 0;
+  state.facilityWorkers = { N: 0, Q: 0 };
+  const free = { ...state.workforce };
+  for (const f of state.facilities) {
+    const def = FACILITIES[f.type];
+    const d = depotById(f.depotId);
+    f.blockers = [];
+    for (const q in def.max) {
+      f.workers[q] = Math.max(0, Math.min(f.wanted[q] || 0, def.max[q], free[q] || 0));
+      free[q] -= f.workers[q];
+      state.facilityWorkers[q] += f.workers[q];
+      if ((f.wanted[q] || 0) > f.workers[q]) f.blockers.push(`${fmt((f.wanted[q] || 0) - f.workers[q])} ouvriers ${q} manquent`);
+    }
+    let out;
+    if (def.input) {
+      // Transformation : par équipe type, dans la limite de l'intrant disponible sur place
+      const crews = Math.min(...Object.keys(def.crew).map(q => f.workers[q] / def.crew[q]));
+      const byLabor = crews * def.crewOutputMonth / WEEKS_PER_MONTH;
+      const byInput = (d.stock[def.input] || 0) / def.inputPerOutput;
+      out = Math.min(byLabor, byInput);
+      if (byInput < byLabor - 1e-9) f.blockers.push(`manque ${ofGood(def.input)} (${fmt(d.stock[def.input] || 0)} t sur place)`);
+      d.stock[def.input] = (d.stock[def.input] || 0) - out * def.inputPerOutput;
+    } else {
+      out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH;
+    }
+    d.stock[def.output] = (d.stock[def.output] || 0) + out;
+    f.lastOutput = out;
+    f.totalOutput += out;
+    // Salaires : on paie les ouvriers présents ; sans intrant, ceux qui n'ont rien à faire rentrent chez eux
+    const busy = def.input ? (out > 0 ? out / Math.max(1e-9, Math.min(...Object.keys(def.crew).map(q => f.workers[q] / def.crew[q])) * def.crewOutputMonth / WEEKS_PER_MONTH) : 0) : 1;
+    for (const q in f.workers) state.weekProdWages += f.workers[q] * WAGES[q] / WEEKS_PER_MONTH * clamp(busy, 0, 1);
+    // Expédition de tout le stock produit, par charrettes, vers sa destination
+    const dest = outputDestination(f);
+    const pending = sumQty(state.transports, o => o.facility === f.id && o.good === def.output) + sumQty(state.inTransit, t => t.facility === f.id && t.good === def.output);
+    const toShip = (d.stock[def.output] || 0) - pending;
+    if (dest.id !== d.id && toShip >= 1) addTransport(def.output, toShip, d.id, dest.id, null, f.id);
+  }
+  progressSurveys();
+}
+
+// Prospection : quelques semaines plus tard, le gisement de la case est connu (ou l'absence de gisement)
+function startSurvey(c) {
+  if (!isLandCell(c)) return 'Seule la terre se prospecte.';
+  if (c.surveyed) return 'Case déjà prospectée.';
+  if (state.surveys.some(s => s.x === c.x && s.y === c.y)) return 'Prospection déjà en cours.';
+  if (SURVEY.cost > state.treasury - state.pendingImports - state.pendingOther) return 'Trésorerie insuffisante.';
+  state.pendingOther += SURVEY.cost;
+  state.surveys.push({ x: c.x, y: c.y, doneDay: state.day + SURVEY.weeks * 7 });
+  addLog(`Prospection lancée en ${cellName(c)} (${fmt(SURVEY.cost)}, ${fmt(SURVEY.weeks)} semaines).`);
+  return null;
+}
+
+function progressSurveys() {
+  for (const s of state.surveys.filter(x => x.doneDay <= state.day)) {
+    const c = cellAt(s.x, s.y);
+    c.surveyed = true;
+    addLog(`Prospection en ${cellName(c)} : ${c.deposit ? 'gisement de ' + DEPOSITS[c.deposit].toLowerCase() + ' reconnu' : 'aucun gisement'}.`);
+  }
+  state.surveys = state.surveys.filter(x => x.doneDay > state.day);
+}
 // ================= Dossiers des ministères =================
 // Chaque type : un ministère, un seuil réel (check), une proposition chiffrée, et ce que fait l'acceptation.
 // Refuser coûte de la loyauté au ministère et du mécontentement aux groupes touchés (groups).
@@ -515,6 +610,35 @@ const DOSSIER_TYPES = {
       };
     },
     accept: () => placeImport('teamQ', 1),
+  },
+  missing: {
+    ministry: 'works',
+    check() {
+      // Un chantier attend un matériau qui n'est nulle part : ni sur place, ni en route, ni au port, ni en mer
+      for (const p of state.projects) {
+        if (p.status !== 'active' || !p.depotId) continue;
+        const d = depotById(p.depotId);
+        for (const m in p.materials) {
+          const need = p.materials[m] - p.consumed[m];
+          const w = materialWhere(m, d);
+          const missing = need - w.site - w.road - w.port - w.sea - sumQty(state.transports, o => o.to === d.id && o.good === m && o.from !== state.port.depotId);
+          if (missing < 0.5 || p.working) continue;
+          if (state.facilities.some(f => FACILITIES[f.type].output === m && f.lastOutput > 0)) continue; // la production locale suit
+          const qty = Math.ceil(missing);
+          const q = importQuote(m, qty);
+          return {
+            title: `${GOODS[m].name} introuvable pour un chantier`,
+            text: `${p.name} attend ${qtyLabel(m, qty)} ${ofGood(m)} : il n’y en a ni sur place, ni au port, ni en mer${p.sources[m] === 'local' ? ' (la source locale a été prise par d’autres chantiers ou ne produit pas assez)' : ''}.`,
+            cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
+            effect: `Commander ${qtyLabel(m, qty)} ${ofGood(m)} à ${IMPORT.origin}.`,
+            refusal: 'Le chantier reste arrêté jusqu’à ce que le matériau se trouve.',
+            groups: { ouvriers: 5 }, data: { good: m, qty },
+          };
+        }
+      }
+      return null;
+    },
+    accept: d => placeImport(d.data.good, d.data.qty),
   },
   carts: {
     ministry: 'commerce',
@@ -635,9 +759,25 @@ const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' 
 function siteError(tpl, c) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
+  if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
+  if (tpl.site === 'limestone' && !(c.surveyed && c.deposit === 'limestone')) return 'Il faut un gisement de calcaire reconnu : faire prospecter d’abord.';
+  // Une exploitation de chaque type par case (une case fait 5 km de côté)
+  const kind = tpl.effect && tpl.effect.facility;
+  if (kind && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y) ||
+      state.projects.some(p => p.status === 'active' && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility === kind && p.x === c.x && p.y === c.y)))
+    return `Il y a déjà une ${FACILITIES[kind].name.toLowerCase()} sur cette case.`;
   if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
   if (state.projects.some(p => p.status === 'active' && p.type !== 'segment' && p.type !== 'road' && p.x === c.x && p.y === c.y)) return 'Un chantier occupe déjà cette case.';
   return null;
+}
+
+// Emplacement proposé : le débarquement s'il convient, sinon la case valide la plus proche du port
+function defaultSite(tpl) {
+  const home = homeCell();
+  if (!siteError(tpl, home)) return home;
+  const port = cellOf(portDepot());
+  const ok = state.cells.filter(c => isLandCell(c) && !siteError(tpl, c)).sort((a, b) => travelDays(port, a) - travelDays(port, b));
+  return ok[0] || home;
 }
 
 // Fiche vierge commune à tous les projets : chacun porte ses propres quantités
@@ -665,7 +805,8 @@ function createProject(type) {
       dest: { x: end.x, y: end.y }, sources: { sawnWood: 'import', tools: 'import' }, segments: [], plan: [], route: [] });
     planRoad(p);
   } else {
-    p = newProjectRecord({ type, name: tpl.name, ministry: tpl.ministry, x: state.landing.x, y: state.landing.y,
+    const site = defaultSite(tpl);
+    p = newProjectRecord({ type, name: tpl.name, ministry: tpl.ministry, x: site.x, y: site.y,
       materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
     for (const m in p.materials) p.sources[m] = (port.stock[m] || 0) >= p.materials[m] ? 'local' : 'import';
   }
@@ -699,10 +840,10 @@ function projectPlan(p) {
   return { lines, materials, labor, camp, total: materials + labor + camp, minWeeks };
 }
 
-function addTransport(good, qty, from, to, project = null) {
-  const open = state.transports.find(o => o.good === good && o.from === from && o.to === to && o.project === project);
+function addTransport(good, qty, from, to, project = null, facility = null) {
+  const open = state.transports.find(o => o.good === good && o.from === from && o.to === to && o.project === project && (o.facility || null) === facility);
   if (open) { open.qty += qty; open.total += qty; return; }
-  state.transports.push({ id: state.nextId++, good, qty, total: qty, from, to, project, blocked: null });
+  state.transports.push({ id: state.nextId++, good, qty, total: qty, from, to, project, facility, blocked: null });
 }
 
 function launchProject(p) {
@@ -720,7 +861,7 @@ function launchProject(p) {
     if (!d) { d = { id: state.nextId++, name: 'Camp de la piste', x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
   } else {
     d = depotAt(site);
-    if (!d) { d = { id: state.nextId++, name: 'Chantier du ' + p.name.toLowerCase(), x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
+    if (!d) { d = { id: state.nextId++, name: 'Chantier : ' + p.name, x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
   }
   p.depotId = d.id;
   for (const m in p.materials) {
@@ -765,7 +906,9 @@ function materialWhere(m, d) {
 // 6. Chantiers : ouvriers dans la limite du plafond, avancement selon le facteur le plus limitant
 function workSites() {
   state.weekWages = 0;
-  const free = { ...state.workforce };
+  // Les exploitations ont pris leurs ouvriers à l'étape 5 ; les chantiers se partagent le reste
+  const free = {};
+  for (const q in state.workforce) free[q] = state.workforce[q] - (state.facilityWorkers[q] || 0);
   for (const p of state.projects) {
     if (p.status !== 'active' || p.type === 'road') continue;
     const d = depotById(p.depotId);
@@ -910,6 +1053,7 @@ function completeProject(p) {
   p.eta = state.day;
   for (const q in p.workers) p.workers[q] = 0;
   if (tpl && tpl.effect && tpl.effect.unloadTPerWeek) buildPort(p, tpl.effect.unloadTPerWeek);
+  if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (p.type === 'segment') finishSegment(p);
   if (p.camp) p.camp.status = 'pending';
   const msg = 'Chantier achevé.' + (p.camp ? ' Le camp attend une décision : démonter ou laisser.' : '');
@@ -1197,7 +1341,7 @@ function transportGoods() {
     if (!well) from.stock[o.good] = available - sent;
     o.qty -= sent;
     o.blocked = null;
-    state.inTransit.push({ order: o.id, project: o.project, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
+    state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
   }
   state.cartsUsed = cartsInService() - free;
   state.cartsBlockedWeeks = cartsShort ? (state.cartsBlockedWeeks || 0) + 1 : 0;
@@ -1218,7 +1362,7 @@ function payAndCollect() {
     return false;
   });
   a.net -= a.imports + a.other + a.repay;
-  a.expenses = a.opex + a.works + a.interest + a.imports + a.other + a.repay;
+  a.expenses = a.opex + a.works + a.prod + a.interest + a.imports + a.other + a.repay;
   state.treasury += a.net;
   // L'épargne des ménages alimente la réserve (pas encore d'entreprises dans le prototype)
   state.debt.reserve += totalPopulation() * DEBT.savingsPerPersonMonth / WEEKS_PER_MONTH;
@@ -1430,7 +1574,7 @@ function renderMap() {
 
   // Dépôts hors du port : une caisse
   for (const d of state.depots) {
-    if (d.id === state.port.depotId) continue;
+    if (d.id === state.port.depotId || state.facilities.some(f => f.depotId === d.id)) continue;
     const x = d.x * k + k * 0.2, y = d.y * k + k * 0.45;
     ctx.fillStyle = '#9a6a35';
     ctx.strokeStyle = '#2a2620';
@@ -1525,6 +1669,45 @@ function renderMap() {
     ctx.lineTo((hover.x + 0.5) * k, (hover.y + 0.5) * k);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+
+  // Gisements reconnus : petit losange dans le coin bas gauche
+  for (const c of state.cells) {
+    if (!c.surveyed || !c.deposit) continue;
+    const x = (c.x + 0.2) * k, y = (c.y + 0.8) * k, s = k * 0.12;
+    ctx.fillStyle = { limestone: '#e8e4d8', clay: '#b5651d', iron: '#7a2e1f', coal: '#222', sulfur: '#d8c21a' }[c.deposit];
+    ctx.strokeStyle = '#2a2620';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Prospections en cours : un point d'interrogation
+  ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const s of state.surveys) {
+    ctx.fillStyle = '#f3ede0';
+    ctx.fillText('?', (s.x + 0.25) * k, (s.y + 0.75) * k);
+  }
+  // Exploitations : rond de couleur avec leur initiale
+  const facilitySpot = { logging: [0.32, 0.5], quarry: [0.68, 0.5], sawmill: [0.5, 0.36] }; // plusieurs sur une case
+  for (const f of state.facilities) {
+    const def = FACILITIES[f.type];
+    const [ox, oy] = facilitySpot[f.type];
+    const x = (f.x + ox) * k, y = (f.y + oy) * k;
+    ctx.fillStyle = def.color;
+    ctx.strokeStyle = '#f3ede0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, k * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f3ede0';
+    ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
+    ctx.fillText(def.short, x, y + 1);
   }
 
   // Bureaux
@@ -1658,6 +1841,7 @@ function renderHoverInfo() {
   if (d) t += ` · ${d.name}`;
   const p = projectAt(c);
   if (p) t += ` · ${p.name} ${fmt(p.progress * 100)} %`;
+  if (c.surveyed && c.deposit) t += ` · gisement de ${DEPOSITS[c.deposit].toLowerCase()}`;
   el.textContent = t;
 }
 
@@ -1677,6 +1861,7 @@ function transportLine(o) {
   const inRoad = sumQty(state.inTransit, t => t.order === o.id);
   let html = `<li><b>${qtyLabel(o.good, o.total)} ${ofGood(o.good)}</b> → ${depotById(o.to).name}`;
   if (o.project) html += ` <small>(${projectById(o.project).name})</small>`;
+  if (o.facility) html += ` <small>(production de ${facilityName(facilityById(o.facility))})</small>`;
   html += `<br>${qtyLabel(o.good, o.qty)} à expédier · ${qtyLabel(o.good, inRoad)} en route · ${formatTravel(tripDays(o))} de trajet`;
   if (o.blocked) html += `<br><span class="warn">Bloqué : ${o.blocked}.</span>`;
   return html + '</li>';
@@ -1711,6 +1896,16 @@ function renderPanel() {
     if (p.blockers.length && p.status === 'active' && !p.working) html += `<p class="warn">${p.blockers.join(' ; ')}</p>`;
     html += button('open-project', 'Ouvrir la fiche du projet', `data-id="${p.id}" class="wide"`);
   }
+  const here = facilitiesAt(c);
+  for (const f of here) {
+    const def = FACILITIES[f.type];
+    html += `<h3>${def.name}</h3><table>${row('Ouvriers', Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · '))}${row('Production', `${fmt(f.lastOutput)} t / semaine`)}${row('Expédiée vers', outputDestination(f).name)}</table>`;
+    if (f.blockers.length) html += `<p class="warn">${f.blockers.join(' ; ')}</p>`;
+  }
+  if (here.length) html += button('open-bureau', 'Exploitations : ministère de l’Économie', 'data-id="economy" class="wide"');
+  if (isLandCell(c) && !c.surveyed && !state.surveys.some(s => s.x === c.x && s.y === c.y)) {
+    html += button('survey', `Prospecter cette case (${fmt(SURVEY.cost)}, ${fmt(SURVEY.weeks)} sem.)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`);
+  }
   if (state.log.length) {
     html += '<h3>Journal</h3><ul class="journal">' +
       state.log.slice(0, 8).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>';
@@ -1725,7 +1920,8 @@ function cellHtml(c) {
   html += row('Terrain', TERRAINS[c.terrain].name + (c.forest ? ', boisé' : ''));
   if (isLandCell(c)) {
     html += row('Altitude', fmt(c.alt) + ' m');
-    html += row('Gisement', 'inconnu (non prospecté)');
+    const surveying = state.surveys.find(s => s.x === c.x && s.y === c.y);
+    html += row('Gisement', c.surveyed ? (c.deposit ? DEPOSITS[c.deposit] : 'aucun') : surveying ? `prospection, résultat le ${shortDate(surveying.doneDay)}` : 'inconnu (non prospecté)');
     html += row('Population', fmt(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
     html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
     html += row('Traversée', formatTravel(c.cross));
@@ -1961,9 +2157,10 @@ function financeSummary() {
   html += row('Dotation de la commission', fmtSigned(a.endowment));
   html += row('Fonctionnement des ministères', fmtSigned(-a.opex));
   html += row('Salaires des chantiers', fmtSigned(-(a.works || 0)));
+  html += row('Salaires des exploitations', fmtSigned(-(a.prod || 0)));
   html += row('Intérêts de la dette', fmtSigned(-(a.interest || 0)));
   if (a.imports) html += row('Importations', fmtSigned(-a.imports));
-  if (a.other) html += row('Dépenses des dossiers', fmtSigned(-a.other));
+  if (a.other) html += row('Prospections et dossiers', fmtSigned(-a.other));
   if (a.repay) html += row('Remboursement d’obligations', fmtSigned(-a.repay));
   html += row('<b>Solde</b>', `<b>${fmtSigned(a.net)}</b>`);
   if (a.borrowed) html += row('Obligations émises', fmtSigned(a.borrowed));
@@ -1985,8 +2182,40 @@ function financeSummary() {
 function economySummary() {
   const a = weeklyAccounts();
   const own = a.tax / (a.tax + a.endowment || 1);
-  return kpis([['Recettes propres', fmt(own * 100) + ' %'], ['Dotation', fmt((1 - own) * 100) + ' %'], ['Main-d’œuvre des chantiers', `${fmt(state.workforce.N)} N · ${fmt(state.workforce.Q)} Q`]])
-    + note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10. Les grands choix économiques (production locale, concessions, offres d’amorçage) arriveront avec les jalons suivants.');
+  // Production de la semaine, et ce qu'elle aurait coûté importée (fret compris)
+  const made = {};
+  for (const f of state.facilities) made[FACILITIES[f.type].output] = (made[FACILITIES[f.type].output] || 0) + f.lastOutput;
+  const avoided = Object.entries(made).filter(([g]) => g !== 'rawWood' || !state.facilities.some(f => f.type === 'sawmill'))
+    .reduce((s, [g, q]) => s + q * (GOODS[g].importPrice + IMPORT.freightPerTon * GOODS[g].tons), 0);
+  let html = kpis([
+    ['Recettes propres', fmt(own * 100) + ' %'],
+    ['Exploitations', fmt(state.facilities.length)],
+    ['Salaires des exploitations', fmt((a.prod || 0) * WEEKS_PER_MONTH) + ' / mois'],
+    ['Importations évitées', fmt(avoided * WEEKS_PER_MONTH) + ' / mois'],
+    ['Main-d’œuvre', `${fmt(state.workforce.N)} N · ${fmt(state.workforce.Q)} Q`],
+  ]);
+
+  html += '<h3>Exploitations en régie</h3>';
+  if (!state.facilities.length) html += note('Aucune exploitation. Les Travaux publics les construisent (onglet CAPEX) : exploitation forestière sur une case boisée, carrière sur un gisement de calcaire reconnu, scierie n’importe où (près de la forêt, c’est mieux).');
+  else {
+    html += '<table class="grid"><tr><th>Exploitation</th><th>Effectif voulu</th><th>Présents</th><th>Production / sem.</th><th>Stock sur place</th><th>Expédiée vers</th><th>Blocages</th></tr>';
+    for (const f of state.facilities) {
+      const def = FACILITIES[f.type];
+      const d = depotById(f.depotId);
+      const wanted = Object.keys(def.max).map(q => `${q} <input type="number" min="0" max="${def.max[q]}" step="1" value="${f.wanted[q] || 0}" data-staff="${f.id}" data-q="${q}" class="small">`).join(' ');
+      const present = Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · ');
+      const stock = [def.input, def.output].filter(Boolean).map(g => `${fmt(d.stock[g] || 0)} t ${ofGood(g).replace(/^de |^d’/, '')}`).join(', ');
+      html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${present}</td><td>${fmt(f.lastOutput)} t ${ofGood(def.output).replace(/^de |^d’/, '')}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
+    }
+    html += '</table>';
+    html += note('Les exploitations prennent leurs ouvriers avant les chantiers. Le bois brut va à la scierie la plus proche s’il y en a une ; le reste part au port, où les chantiers en « source locale » se servent.');
+  }
+
+  const known = state.cells.filter(c => c.surveyed && c.deposit);
+  html += '<div class="cols"><div><h3>Gisements reconnus</h3>' + (known.length ? '<ul class="list">' + known.map(c => `<li>${DEPOSITS[c.deposit]} en ${cellName(c)}</li>`).join('') + '</ul>' : note('Aucun. Cliquez une case puis « Prospecter » : ' + fmt(SURVEY.cost) + ', ' + fmt(SURVEY.weeks) + ' semaines. Le calcaire affleure sur le dos d’âne côtier.'));
+  html += '</div><div><h3>Prospections en cours</h3>' + (state.surveys.length ? '<ul class="list">' + state.surveys.map(s => `<li>${cellName(s)} · résultat le ${shortDate(s.doneDay)}</li>`).join('') + '</ul>' : note('Aucune.')) + '</div></div>';
+  html += note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10.');
+  return html;
 }
 
 // Commerce : port, navires, commandes et flux
@@ -2046,8 +2275,8 @@ function workforceTable() {
   const used = {};
   for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
   return '<table>' + Object.keys(state.workforce).map(q =>
-    row(QUALIFICATIONS[q], `${fmt(used[q] || 0)} sur chantier / ${fmt(state.workforce[q])}`)).join('') + '</table>'
-    + note('Pour plus d’ouvriers, le Commerce peut faire venir des équipes étrangères par navire.');
+    row(QUALIFICATIONS[q], `${fmt(state.facilityWorkers[q] || 0)} aux exploitations · ${fmt(used[q] || 0)} sur chantier / ${fmt(state.workforce[q])}`)).join('') + '</table>'
+    + note('Les exploitations prennent leurs ouvriers en premier (effectifs réglés à l’Économie). Pour plus d’ouvriers, le Commerce peut faire venir des équipes étrangères par navire.');
 }
 
 function worksSummary() {
@@ -2062,7 +2291,7 @@ function worksCapex() {
   html += '</div><div><h3>Projets possibles</h3><ul class="list">';
   for (const type in PROJECTS) {
     const tpl = PROJECTS[type];
-    const taken = state.projects.some(p => p.type === type);
+    const taken = !tpl.repeatable && state.projects.some(p => p.type === type);
     html += `<li><b>${tpl.name}</b><br>${tpl.description}<br>${taken ? '<small>Déjà engagé.</small>' : button('prepare', 'Préparer le projet', `data-type="${type}"`)}</li>`;
   }
   return html + '</ul></div></div>';
@@ -2179,7 +2408,7 @@ function projectSheetHtml(p) {
     html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(draft ? portDepot().stock[m] || 0 : w.port)}</td><td>${fmt(w.sea)}</td><td>${src}</td></tr>`;
   }
   html += '</table>';
-  if (draft) html += note('Locale : pris sur le stock du port (rien ne se produit encore sur place). Importation : commandé à ' + IMPORT.origin + ' au lancement, arrive par navire.');
+  if (draft) html += note('Locale : pris sur le stock du port, que remplissent les exploitations (forêt, carrière, scierie). Importation : commandé à ' + IMPORT.origin + ' au lancement, arrive par navire.');
   html += '</div>';
 
   // Ouvriers et logement
@@ -2218,7 +2447,7 @@ function projectSheetHtml(p) {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 5; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 6; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -2304,6 +2533,7 @@ function onAction(btn) {
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'dossier-accept': { const err = decideDossier(id, 'accept'); if (err) toast(err); break; }
     case 'dossier-postpone': decideDossier(id, 'postpone'); break;
+    case 'survey': { const err = startSurvey(cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); toast(err || 'Prospection lancée'); break; }
     case 'dossier-refuse': decideDossier(id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
@@ -2399,6 +2629,13 @@ function setupUi() {
   });
   drawer.addEventListener('change', e => {
     if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
+    if (e.target.dataset.staff) {
+      const f = facilityById(Number(e.target.dataset.staff)), q = e.target.dataset.q;
+      f.wanted[q] = clamp(Math.floor(Number(e.target.value) || 0), 0, FACILITIES[f.type].max[q]);
+      e.target.blur();
+      render();
+      return;
+    }
     if (!e.target.dataset.source) return;
     projectById(Number(e.target.dataset.id)).sources[e.target.dataset.source] = e.target.value;
     e.target.blur();
