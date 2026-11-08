@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rasi – 1860</title>
+<style>
+  :root {
+    --bg: #f3ede0;
+    --paper: #fbf8f1;
+    --ink: #2a2620;
+    --muted: #6f665a;
+    --line: #d8cfbd;
+    --accent: #8b2c2c;
+    --pos: #2f6b35;
+    --neg: #a3302b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    grid-template-columns: 180px 1fr 300px;
+    grid-template-areas: "top top top" "nav map panel";
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.4 Georgia, "Times New Roman", serif;
+  }
+  button {
+    font: inherit; color: inherit; background: var(--paper);
+    border: 1px solid var(--line); border-radius: 3px; padding: 3px 9px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--ink); }
+  button.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  button:disabled { color: var(--muted); cursor: default; }
+
+  /* Barre du haut */
+  #topbar {
+    grid-area: top;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px;
+    padding: 8px 14px;
+    background: var(--ink); color: var(--bg);
+  }
+  #topbar button { background: transparent; color: var(--bg); border-color: #5a5248; }
+  #topbar button.active { background: var(--bg); color: var(--ink); }
+  .brand { font-size: 20px; letter-spacing: 0.08em; font-variant: small-caps; }
+  .stat { display: flex; flex-direction: column; line-height: 1.15; }
+  .stat .label { font-size: 11px; color: #b8ad9b; text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat b { font-variant-numeric: tabular-nums; }
+  .stat small { color: #b8ad9b; }
+  .speeds { display: flex; gap: 4px; }
+  .menu { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; }
+  .pos { color: #9fd49f; }
+  .neg { color: #f0a29b; }
+
+  /* Navigation des bureaux */
+  #bureaus {
+    grid-area: nav;
+    padding: 10px; border-right: 1px solid var(--line); overflow-y: auto;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  #bureaus h4 { margin: 10px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  #bureaus h4:first-child { margin-top: 0; }
+  #bureaus button { text-align: left; }
+
+  /* Carte */
+  #mapwrap { grid-area: map; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  #layers {
+    display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 12px;
+    border-bottom: 1px solid var(--line); font-size: 13px;
+  }
+  #layers::before { content: "Calques"; color: var(--muted); }
+  #layers label { cursor: pointer; }
+  #mapbox { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 4px; }
+  #map { display: block; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); cursor: crosshair; }
+
+  /* Panneau de droite */
+  #panel { grid-area: panel; padding: 12px 14px; border-left: 1px solid var(--line); overflow-y: auto; background: var(--paper); }
+  #panel h2 { margin: 0; font-size: 18px; }
+  #panel h3 { margin: 18px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  #panel .sub { margin: 2px 0 10px; color: var(--muted); font-size: 12px; }
+  #panel table { width: 100%; border-collapse: collapse; }
+  #panel th { text-align: left; font-weight: normal; color: var(--muted); padding: 3px 8px 3px 0; vertical-align: top; }
+  #panel td { text-align: right; padding: 3px 0; font-variant-numeric: tabular-nums; }
+  #panel tr + tr { border-top: 1px solid var(--line); }
+  #panel .note { font-size: 13px; color: var(--muted); font-style: italic; }
+  #panel .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  #panel .link { border: none; background: none; padding: 0; color: var(--accent); }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); padding: 6px 14px; border-radius: 3px;
+    opacity: 0; transition: opacity 0.2s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+
+  @media (max-width: 900px) {
+    body {
+      height: auto;
+      grid-template-columns: 1fr;
+      grid-template-rows: auto auto auto auto;
+      grid-template-areas: "top" "map" "panel" "nav";
+    }
+    #mapbox { height: calc(100vw - 16px); }
+    #bureaus { border-right: none; border-top: 1px solid var(--line); flex-direction: row; flex-wrap: wrap; }
+    #bureaus h4 { width: 100%; }
+    #panel { border-left: none; }
+    .menu { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">Rasi</div>
+    <div class="stat"><span class="label">Date</span><b id="date"></b><small id="week"></small></div>
+    <div class="speeds" title="Espace : pause ou reprise · 1 et 4 : vitesses">
+      <button data-speed="0" title="Pause">❚❚</button>
+      <button data-speed="1" title="Une semaine par seconde">×1</button>
+      <button data-speed="4" title="Quatre semaines par seconde">×4</button>
+      <button id="step" title="Avancer d’une semaine">+1 sem.</button>
+    </div>
+    <div class="stat"><span class="label">Trésorerie</span><b id="treasury"></b></div>
+    <div class="stat"><span class="label">Solde mensuel</span><b id="balance"></b></div>
+    <div class="stat"><span class="label">Population</span><b id="population"></b></div>
+    <div class="stat"><span class="label">Couverture</span><b id="coverage"></b></div>
+    <div class="menu">
+      <button id="save">Sauvegarder</button>
+      <button id="load">Charger</button>
+      <button id="export">Exporter</button>
+      <button id="import">Importer</button>
+      <button id="new">Nouvelle partie</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <nav id="bureaus" aria-label="Bureaux"></nav>
+
+  <main id="mapwrap">
+    <div id="layers"></div>
+    <div id="mapbox"><canvas id="map" aria-label="Carte de Rasi"></canvas></div>
+  </main>
+
+  <aside id="panel"></aside>
+  <div id="toast" role="status"></div>
+
+  <script src="data.js"></script>
+  <script src="sim.js"></script>
+</body>
+</html>
