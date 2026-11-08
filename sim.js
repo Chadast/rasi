@@ -161,7 +161,7 @@ function newGame(seed = MAP.seed) {
   const landing = findLanding(cells, riverPath);
   cells[idx(landing.x, landing.y)].pop = START.colonists;
   state = {
-    version: 1,
+    version: SAVE_VERSION,
     seed,
     day: 0,
     week: 0,
@@ -171,9 +171,45 @@ function newGame(seed = MAP.seed) {
     landing,
     // Hypothèse du prototype : une préfecture provisoire au site de débarquement
     offices: [{ type: 'prefecture', x: landing.x, y: landing.y }],
+    depots: [{ id: 1, name: PORT.name, x: landing.x, y: landing.y, stock: { ...START_STOCK } }],
+    port: { depotId: 1, unloadTPerWeek: PORT.beachUnloadTPerWeek, anchorage: findAnchorage(cells, landing), lastUnloadedT: 0 },
+    carts: TRANSPORT.startCarts,
+    cartsUsed: 0,
+    ships: [],      // navires commandés : en mer, puis au mouillage
+    transports: [], // ordres de transport du port vers un dépôt
+    inTransit: [],  // chargements sur la route
+    pendingImports: 0,
+    shipCount: 0,
+    nextId: 2,
+    log: [],
     lastWeek: null,
   };
   afterMapChange();
+  addLog(`Débarquement de ${fmt(START.colonists)} colons. Le navire a laissé ${fmt(START_STOCK.food)} t de vivres, ${fmt(START_STOCK.tools)} caisses d’outils et ${fmt(TRANSPORT.startCarts)} charrettes.`);
+}
+
+// Mouillage : la case de mer la plus proche du débarquement
+function findAnchorage(cells, landing) {
+  let best = null, bestD = Infinity;
+  for (const c of cells) {
+    if (c.terrain !== 'sea') continue;
+    const d = Math.hypot(c.x - landing.x, c.y - landing.y) + (c.y < landing.y ? 0.5 : 0); // préférer le large au sud
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return { x: best.x, y: best.y };
+}
+
+const depotById = id => state.depots.find(d => d.id === id);
+const portDepot = () => depotById(state.port.depotId);
+const depotAt = c => state.depots.find(d => d.x === c.x && d.y === c.y);
+const cellOf = o => cellAt(o.x, o.y);
+const dateOf = day => new Date(Date.UTC(START.year, 0, 1 + day));
+const shortDate = day => dateOf(day).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+const qtyLabel = (good, q) => `${fmt(q)} ${GOODS[good].unit}`;
+
+function addLog(msg) {
+  state.log.unshift({ day: state.day, msg });
+  if (state.log.length > 40) state.log.length = 40;
 }
 
 // À appeler quand le terrain, les routes ou les bureaux changent
@@ -234,7 +270,7 @@ function computeCoverage() {
 }
 
 const totalPopulation = () => state.cells.reduce((s, c) => s + c.pop, 0);
-const gameDate = () => new Date(Date.UTC(START.year, 0, 1 + state.day));
+const gameDate = () => dateOf(state.day);
 const mandateYear = () => gameDate().getUTCFullYear() - START.year + 1;
 
 function coverageShare() {
@@ -248,20 +284,88 @@ function currentEndowment() {
   return tier ? tier.amount : 0;
 }
 
-// Comptes d'une semaine (montants hebdomadaires = mensuels ÷ 4,33)
+// Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors importations
 function weeklyAccounts() {
   const tax = totalPopulation() * WAGES.N * START.taxRate / WEEKS_PER_MONTH;
   const endowment = currentEndowment() / WEEKS_PER_YEAR;
   const opex = state.offices.reduce((s, o) => s + OFFICE_TYPES[o.type].opexMonth, 0) / WEEKS_PER_MONTH;
-  return { tax, endowment, opex, net: tax + endowment - opex };
+  const transport = state.carts * TRANSPORT.driverWageMonth / WEEKS_PER_MONTH;
+  return { tax, endowment, opex, transport, net: tax + endowment - opex - transport };
+}
+
+// ================= Importations =================
+function importQuote(good, qty) {
+  const g = GOODS[good];
+  const tons = qty * g.tons;
+  return {
+    tons,
+    ships: Math.max(1, Math.ceil(tons / IMPORT.shipCapacityT)),
+    freight: tons * IMPORT.freightPerTon,
+    cost: qty * g.importPrice + tons * IMPORT.freightPerTon,
+    arriveDay: state.day + (IMPORT.loadingWeeks + IMPORT.crossingWeeks) * 7,
+  };
+}
+
+// Commande à l'étranger : une ou plusieurs cargaisons, payées au prochain tick (étape 7)
+function placeImport(good, qty) {
+  qty = Math.floor(qty);
+  if (!(qty > 0)) return 'Quantité invalide.';
+  const g = GOODS[good];
+  const q = importQuote(good, qty);
+  if (q.cost > state.treasury - state.pendingImports) return 'Trésorerie insuffisante pour cette commande.';
+  const perShip = IMPORT.shipCapacityT / g.tons;
+  for (let left = qty; left > 0; left -= perShip) {
+    const name = IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length];
+    state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: 'sea' });
+  }
+  state.pendingImports += q.cost;
+  addLog(`Commande à ${IMPORT.origin} : ${qtyLabel(good, qty)} de ${g.name.toLowerCase()} pour ${fmt(q.cost)}, ${q.ships} navire${q.ships > 1 ? 's' : ''}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
+  return null;
+}
+
+// ================= Transport à terre =================
+// Ordre de transport du port vers une case : crée le dépôt de destination s'il n'existe pas
+function placeTransport(good, qty, cell) {
+  qty = Math.floor(qty);
+  if (!(qty > 0)) return 'Quantité invalide.';
+  if (!isLandCell(cell)) return 'La destination doit être à terre.';
+  if (cell.x === state.landing.x && cell.y === state.landing.y) return 'La destination doit être hors du port.';
+  if (!isFinite(travelDays(cellOf(portDepot()), cell))) return 'Destination inaccessible à pied.';
+  let d = depotAt(cell);
+  if (!d) {
+    d = { id: state.nextId++, name: 'Dépôt ' + cellName(cell), x: cell.x, y: cell.y, stock: {} };
+    state.depots.push(d);
+  }
+  state.transports.push({ id: state.nextId++, good, qty, total: qty, from: state.port.depotId, to: d.id, blocked: null });
+  addLog(`Ordre de transport : ${qtyLabel(good, qty)} de ${GOODS[good].name.toLowerCase()} du port vers ${d.name}.`);
+  return null;
+}
+
+const tripDays = o => Math.max(0.25, travelDays(cellOf(depotById(o.from)), cellOf(depotById(o.to))));
+// Tonnes qu'une charrette transporte par semaine sur ce trajet (aller et retour)
+const cartTonsPerWeek = o => TRANSPORT.cartTons * 7 / (2 * tripDays(o));
+
+// Livraison des chargements arrivés (vérifiée chaque jour)
+function deliverArrivals() {
+  const arrived = state.inTransit.filter(t => t.arriveDay <= state.day);
+  if (!arrived.length) return;
+  state.inTransit = state.inTransit.filter(t => t.arriveDay > state.day);
+  for (const t of arrived) {
+    const d = depotById(t.to);
+    d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
+    const order = state.transports.find(o => o.id === t.order);
+    const stillMoving = state.inTransit.some(x => x.order === t.order);
+    if (!order && !stillMoving) addLog(`Livraison terminée : ${qtyLabel(t.good, t.total)} de ${GOODS[t.good].name.toLowerCase()} à ${d.name}.`);
+  }
 }
 
 // ================= Boucle hebdomadaire =================
 // L'horloge avance d'un jour ; tous les 7 jours, le tick hebdomadaire s'exécute
 function advanceDay() {
   state.day += 1;
+  deliverArrivals();
   if (state.day % 7 === 0) tick();
-  else renderHud();
+  else { renderHud(); renderMap(); }
 }
 
 function tick() {
@@ -276,15 +380,69 @@ function tick() {
   render();            // 9. redessiner
 }
 
-function advanceShips() {}
-function unloadPort() {}
-function transportGoods() {}
 function produce() {}
 function workSites() {}
 function checkThresholds() {}
 
+// 2. Les navires arrivés mouillent devant le port
+function advanceShips() {
+  for (const s of state.ships) {
+    if (s.status !== 'sea' || state.day < s.arriveDay) continue;
+    s.status = 'anchor';
+    addLog(`Le navire ${s.name} mouille devant le port avec ${qtyLabel(s.good, s.qty)} de ${GOODS[s.good].name.toLowerCase()}.`);
+  }
+}
+
+// 3. Déchargement dans la limite de la capacité du port, navires servis dans l'ordre d'arrivée
+function unloadPort() {
+  let cap = state.port.unloadTPerWeek;
+  const port = portDepot();
+  for (const s of state.ships) {
+    if (s.status !== 'anchor' || cap <= 1e-9) continue;
+    const g = GOODS[s.good];
+    const n = Math.min(s.qty, g.fleet ? Math.floor(cap / g.tons) : cap / g.tons); // une charrette se décharge entière
+    if (n <= 0) continue;
+    s.qty -= n;
+    cap -= n * g.tons;
+    if (g.fleet) state.carts += n;
+    else port.stock[s.good] = (port.stock[s.good] || 0) + n;
+    if (s.qty <= 1e-6) {
+      s.status = 'done';
+      addLog(`Le navire ${s.name} a fini de décharger.`);
+    }
+  }
+  state.ships = state.ships.filter(s => s.status !== 'done');
+  state.port.lastUnloadedT = state.port.unloadTPerWeek - cap;
+}
+
+// 4. Expédition par charrettes : chaque ordre prend les charrettes libres, dans l'ordre
+function transportGoods() {
+  let free = state.carts;
+  for (const o of state.transports) {
+    const from = depotById(o.from);
+    const available = from.stock[o.good] || 0;
+    const want = Math.min(o.qty, available);
+    if (want <= 1e-9) { o.blocked = `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
+    if (free <= 1e-9) { o.blocked = 'toutes les charrettes sont occupées'; continue; }
+    const unitsPerCart = cartTonsPerWeek(o) / GOODS[o.good].tons;
+    const carts = Math.min(free, want / unitsPerCart);
+    const sent = carts * unitsPerCart;
+    free -= carts;
+    from.stock[o.good] = available - sent;
+    o.qty -= sent;
+    o.blocked = null;
+    state.inTransit.push({ order: o.id, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
+  }
+  state.cartsUsed = state.carts - free;
+  state.transports = state.transports.filter(o => o.qty > 1e-6);
+}
+
+// 7. Dépenses et recettes de la semaine, importations commandées comprises
 function payAndCollect() {
   const a = weeklyAccounts();
+  a.imports = state.pendingImports;
+  a.net -= a.imports;
+  state.pendingImports = 0;
   state.treasury += a.net;
   state.lastWeek = a;
 }
@@ -313,8 +471,10 @@ function frame(now) {
 const canvas = document.getElementById('map');
 const ctx = canvas.getContext('2d');
 const view = { cell: 30 };
-const layersOn = { relief: true, coverage: false, population: true, flows: false, sites: false };
+const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: false };
 let hover = null, selected = null, openBureau = null;
+let pickTransport = null; // { good, qty } pendant le choix de la destination sur la carte
+let formsFor = null;      // case pour laquelle les formulaires du panneau sont construits
 
 function resizeCanvas() {
   const box = canvas.parentElement;
@@ -343,6 +503,7 @@ function render() {
   renderHud();
   renderMap();
   renderPanel();
+  renderHoverInfo();
 }
 
 function renderMap() {
@@ -449,7 +610,71 @@ function renderMap() {
     }
   }
 
-  // Calques flux et chantiers : rien à dessiner avant les jalons 2 et 3
+  // Dépôts hors du port : une caisse
+  for (const d of state.depots) {
+    if (d.id === state.port.depotId) continue;
+    const x = d.x * k + k * 0.2, y = d.y * k + k * 0.45;
+    ctx.fillStyle = '#9a6a35';
+    ctx.strokeStyle = '#2a2620';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(x, y, k * 0.6, k * 0.4);
+    ctx.strokeRect(x, y, k * 0.6, k * 0.4);
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + k * 0.6, y + k * 0.4);
+    ctx.moveTo(x + k * 0.6, y); ctx.lineTo(x, y + k * 0.4);
+    ctx.stroke();
+  }
+
+  // Calque flux : ordres de transport en cours, chargements sur la route, navires
+  if (layersOn.flows) {
+    const active = new Map();
+    for (const o of state.transports) active.set(o.from + '>' + o.to, [o.from, o.to]);
+    for (const t of state.inTransit) active.set(state.port.depotId + '>' + t.to, [state.port.depotId, t.to]);
+    ctx.strokeStyle = '#7a3e12';
+    ctx.lineWidth = Math.max(2, k * 0.1);
+    ctx.setLineDash([k * 0.25, k * 0.15]);
+    for (const [a, b] of active.values()) {
+      const A = depotById(a), B = depotById(b);
+      ctx.beginPath();
+      ctx.moveTo((A.x + 0.5) * k, (A.y + 0.5) * k);
+      ctx.lineTo((B.x + 0.5) * k, (B.y + 0.5) * k);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // Chargements sur la route : un point qui avance du départ vers l'arrivée
+    ctx.fillStyle = '#7a3e12';
+    for (const t of state.inTransit) {
+      const A = portDepot(), B = depotById(t.to);
+      const days = Math.max(1, travelDays(cellOf(A), cellOf(B)));
+      const p = clamp(1 - (t.arriveDay - state.day) / Math.ceil(days), 0, 1);
+      ctx.beginPath();
+      ctx.arc((A.x + 0.5 + (B.x - A.x) * p) * k, (A.y + 0.5 + (B.y - A.y) * p) * k, k * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Navires : visibles en approche (4 derniers jours) puis au mouillage
+    const anc = state.port.anchorage;
+    let n = 0;
+    for (const s of state.ships) {
+      const left = s.arriveDay - state.day;
+      if (s.status === 'sea' && left > 4) continue;
+      const p = s.status === 'anchor' ? 1 : clamp(1 - left / 4, 0, 1);
+      const off = (n++ % 3 - 1) * 0.3;
+      drawShip((anc.x + 0.5 + off) * k, (anc.y + 0.5 + (S + 1 - anc.y) * (1 - p)) * k, k);
+    }
+  }
+
+  // Choix de la destination d'un transport
+  if (pickTransport && hover && isLandCell(hover)) {
+    const P = portDepot();
+    ctx.strokeStyle = '#d9a400';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo((P.x + 0.5) * k, (P.y + 0.5) * k);
+    ctx.lineTo((hover.x + 0.5) * k, (hover.y + 0.5) * k);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   // Bureaux
   for (const o of state.offices) {
@@ -489,6 +714,28 @@ function renderMap() {
   ctx.fillText('N ↑', W - k * 0.8, W - k * 0.5);
 }
 
+function drawShip(x, y, k) {
+  ctx.fillStyle = '#3b2a1a';
+  ctx.beginPath();
+  ctx.moveTo(x - k * 0.32, y);
+  ctx.lineTo(x + k * 0.32, y);
+  ctx.lineTo(x + k * 0.2, y + k * 0.14);
+  ctx.lineTo(x - k * 0.2, y + k * 0.14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f3ede0';
+  ctx.beginPath();
+  ctx.moveTo(x - k * 0.02, y - k * 0.04);
+  ctx.lineTo(x - k * 0.02, y - k * 0.42);
+  ctx.lineTo(x - k * 0.26, y - k * 0.04);
+  ctx.closePath();
+  ctx.moveTo(x + k * 0.04, y - k * 0.04);
+  ctx.lineTo(x + k * 0.04, y - k * 0.36);
+  ctx.lineTo(x + k * 0.22, y - k * 0.04);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function renderHud() {
   const d = gameDate();
   document.getElementById('date').textContent =
@@ -511,11 +758,38 @@ function formatTravel(days) {
 
 function row(label, value) { return `<tr><th>${label}</th><td>${value}</td></tr>`; }
 
+// Ligne d'information sur la case survolée, au-dessus de la carte
+function renderHoverInfo() {
+  const el = document.getElementById('hoverinfo');
+  if (pickTransport) {
+    const dest = hover && isLandCell(hover) ? ` · ${cellName(hover)} : ${formatTravel(travelDays(cellOf(portDepot()), hover))} de trajet` : '';
+    el.innerHTML = `<b>Destination du transport</b> (${qtyLabel(pickTransport.good, pickTransport.qty)} de ${GOODS[pickTransport.good].name.toLowerCase()}) : cliquez une case · Échap pour annuler${dest}`;
+    return;
+  }
+  const c = hover;
+  if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour l’ouvrir.'; return; }
+  let t = `${cellName(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}`;
+  if (isLandCell(c)) t += ` · ${fmt(c.alt)} m · ${formatTravel(travelDays(cellOf(portDepot()), c))} du port`;
+  if (c.pop) t += ` · ${fmt(c.pop)} hab.`;
+  const d = depotAt(c);
+  if (d) t += ` · ${d.name}`;
+  el.textContent = t;
+}
+
 function renderPanel() {
   const panel = document.getElementById('panel');
-  if (openBureau) { panel.innerHTML = bureauHtml(openBureau); return; }
+  const c = selected || cellAt(state.landing.x, state.landing.y);
+  if (formsFor !== c) {
+    panel.innerHTML = '<div id="liveTop"></div><div id="forms"></div><div id="liveBottom"></div>';
+    document.getElementById('forms').innerHTML = formsHtml(c);
+    formsFor = c;
+    updateQuotes();
+  }
+  document.getElementById('liveTop').innerHTML = cellHtml(c) + depotHtml(c);
+  document.getElementById('liveBottom').innerHTML = accountsHtml() + journalHtml();
+}
 
-  const c = hover || selected || cellAt(state.landing.x, state.landing.y);
+function cellHtml(c) {
   let html = `<h2>Case ${cellName(c)}</h2>`;
   html += `<p class="sub">${fmt(c.x * MAP.cellKm)}–${fmt((c.x + 1) * MAP.cellKm)} km est · ${fmt(c.y * MAP.cellKm)}–${fmt((c.y + 1) * MAP.cellKm)} km sud de la frontière</p>`;
   html += '<table>';
@@ -526,32 +800,135 @@ function renderPanel() {
     html += row('Population', fmt(c.pop));
     html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
     html += row('Traversée', formatTravel(c.cross));
-    html += row('Depuis le débarquement', formatTravel(travelDays(cellAt(state.landing.x, state.landing.y), c)));
+    html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
   }
   html += '</table>';
   if (c.x === state.landing.x && c.y === state.landing.y) html += '<p class="note">Site de débarquement des colons, près de l’embouchure du fleuve. Une préfecture provisoire y siège.</p>';
+  return html;
+}
 
+const stockRows = stock => {
+  const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
+  return goods.length ? goods.map(g => row(GOODS[g].name, qtyLabel(g, stock[g]))).join('') : row('Vide', '');
+};
+
+function transportLine(o) {
+  const inRoad = state.inTransit.filter(t => t.order === o.id).reduce((s, t) => s + t.qty, 0);
+  let html = `<li><b>${qtyLabel(o.good, o.total)} de ${GOODS[o.good].name.toLowerCase()}</b> → ${depotById(o.to).name}<br>`;
+  html += `${qtyLabel(o.good, o.qty)} à expédier · ${qtyLabel(o.good, inRoad)} en route · ${formatTravel(tripDays(o))} de trajet`;
+  if (o.blocked) html += `<br><span class="warn">Bloqué : ${o.blocked}.</span>`;
+  return html + '</li>';
+}
+
+function depotHtml(c) {
+  const d = depotAt(c);
+  if (!d) return '';
+  const isPort = d.id === state.port.depotId;
+  let html = `<h3>${isPort ? 'Stock du port' : d.name}</h3><table>${stockRows(d.stock)}</table>`;
+
+  if (!isPort) {
+    const coming = {};
+    for (const o of state.transports) if (o.to === d.id) coming[o.good] = (coming[o.good] || 0) + o.qty;
+    for (const t of state.inTransit) if (t.to === d.id) coming[t.good] = (coming[t.good] || 0) + t.qty;
+    const goods = Object.keys(coming).filter(g => coming[g] >= 0.5);
+    if (goods.length) html += `<h3>Attendu à ce dépôt</h3><table>${goods.map(g => row(GOODS[g].name, qtyLabel(g, coming[g]))).join('')}</table>`;
+    return html;
+  }
+
+  html += '<h3>Port</h3><table>';
+  html += row('Déchargement', `${fmt(state.port.unloadTPerWeek)} t / semaine<br><small>à la plage, sans quai</small>`);
+  html += row('Déchargé la semaine passée', fmt(state.port.lastUnloadedT) + ' t');
+  html += row('Charrettes', `${fmt(state.carts)} (${fmt(state.cartsUsed)} occupées)`);
+  html += '</table>';
+
+  html += '<h3>Navires</h3>';
+  if (!state.ships.length) html += '<p class="note">Aucun navire attendu.</p>';
+  else {
+    html += '<ul class="list">';
+    for (const s of state.ships) {
+      const what = `${qtyLabel(s.good, s.qty)} de ${GOODS[s.good].name.toLowerCase()}`;
+      html += s.status === 'anchor'
+        ? `<li><b>${s.name}</b> · au mouillage<br>reste ${what} à décharger</li>`
+        : `<li><b>${s.name}</b> · en mer<br>${what}, arrivée le ${shortDate(s.arriveDay)}</li>`;
+    }
+    html += '</ul>';
+  }
+
+  const orders = state.transports.filter(o => o.from === d.id);
+  html += '<h3>Transports en cours</h3>';
+  html += orders.length ? `<ul class="list">${orders.map(transportLine).join('')}</ul>` : '<p class="note">Aucun transport en cours.</p>';
+  return html;
+}
+
+// Formulaires du port : reconstruits seulement quand la case sélectionnée change
+function formsHtml(c) {
+  const d = depotAt(c);
+  if (!d || d.id !== state.port.depotId) return '';
+  const opts = goods => goods.map(g => `<option value="${g}">${GOODS[g].name} (${GOODS[g].unit})</option>`).join('');
+  const all = Object.keys(GOODS), stockable = all.filter(g => !GOODS[g].fleet);
+  return `
+    <h3>Commander à l’étranger</h3>
+    <div class="form"><select id="impGood">${opts(all)}</select><input id="impQty" type="number" min="1" step="1" value="50"><button id="impBtn">Commander</button></div>
+    <p class="quote" id="impQuote"></p>
+    <h3>Transporter depuis le port</h3>
+    <div class="form"><select id="trGood">${opts(stockable)}</select><input id="trQty" type="number" min="1" step="1" value="20"><button id="trBtn">Destination…</button></div>
+    <p class="quote" id="trQuote">Choisissez ensuite la case de destination sur la carte.</p>`;
+}
+
+function updateQuotes() {
+  const el = document.getElementById('impQuote');
+  if (!el) return;
+  const good = document.getElementById('impGood').value;
+  const qty = Math.floor(Number(document.getElementById('impQty').value));
+  if (!(qty > 0)) { el.textContent = 'Quantité invalide.'; return; }
+  const q = importQuote(good, qty);
+  const short = q.cost > state.treasury - state.pendingImports;
+  el.innerHTML = `Coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}) · ${fmt(q.tons)} t · ${q.ships} navire${q.ships > 1 ? 's' : ''} · arrivée le ${shortDate(q.arriveDay)}`
+    + ` · déchargement ≈ ${fmt(Math.ceil(q.tons / state.port.unloadTPerWeek))} sem.`
+    + (short ? '<br><span class="warn">Trésorerie insuffisante.</span>' : '');
+}
+
+function accountsHtml() {
   const a = state.lastWeek || weeklyAccounts();
-  html += `<h3>${state.lastWeek ? 'Comptes de la semaine écoulée' : 'Comptes prévus par semaine'}</h3><table>`;
+  let html = `<h3>${state.lastWeek ? 'Comptes de la semaine écoulée' : 'Comptes prévus par semaine'}</h3><table>`;
   html += row('Impôt sur les revenus', fmtSigned(a.tax));
   html += row('Dotation de la commission', fmtSigned(a.endowment));
   html += row('Fonctionnement des bureaux', fmtSigned(-a.opex));
+  html += row('Charretiers', fmtSigned(-a.transport));
+  if (a.imports) html += row('Importations', fmtSigned(-a.imports));
   html += row('<b>Solde</b>', `<b>${fmtSigned(a.net)}</b>`);
   html += '</table>';
-  panel.innerHTML = html;
+  if (state.pendingImports) html += `<p class="note">Commandes à payer au prochain tick : ${fmt(state.pendingImports)}</p>`;
+  return html;
 }
 
-function bureauHtml(id) {
-  const b = BUREAUS.find(x => x.id === id);
-  let html = `<h2>${b.name}</h2><p class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'}</p>`;
-  html += '<div class="tabs">' + BUREAU_TABS.map(t => `<button disabled>${t}</button>`).join('') + '</div>';
-  html += '<p class="note">Les bureaux et leurs quatre onglets arrivent au jalon 5.</p>';
-  html += '<button class="link" id="closeBureau">← Retour à la carte</button>';
-  return html;
+function journalHtml() {
+  if (!state.log.length) return '';
+  return '<h3>Journal</h3><ul class="journal">' +
+    state.log.slice(0, 12).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>';
+}
+
+// Contenu d'un bureau : volet en bas de l'écran, sous la carte
+function renderBureau() {
+  const el = document.getElementById('bureau');
+  el.hidden = !openBureau;
+  document.body.classList.toggle('bureau-open', !!openBureau);
+  document.querySelectorAll('#bureaus button').forEach(b => b.classList.toggle('active', b.dataset.bureau === openBureau));
+  requestAnimationFrame(resizeCanvas); // la carte cède de la place au volet
+  if (!openBureau) return;
+  const b = BUREAUS.find(x => x.id === openBureau);
+  el.innerHTML = `
+    <div class="bureau-head">
+      <h2>${b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'}</span>
+      <div class="tabs">${BUREAU_TABS.map((t, i) => `<button ${i ? 'disabled' : 'class="active"'}>${t}</button>`).join('')}</div>
+      <button class="close" id="closeBureau" title="Fermer">✕</button>
+    </div>
+    <p class="note">Les quatre onglets des bureaux arrivent au jalon 5.</p>`;
 }
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
+const SAVE_VERSION = 2; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -563,8 +940,10 @@ function toast(msg) {
 
 function applyState(s) {
   if (!s || !Array.isArray(s.cells) || s.cells.length !== S * S || !s.landing) throw new Error('format');
+  if (s.version !== SAVE_VERSION) throw new Error('version');
   state = s;
   hover = selected = null;
+  cancelPick();
   afterMapChange();
   render();
 }
@@ -580,7 +959,7 @@ function loadGame() {
     if (!raw) return toast('Aucune sauvegarde');
     applyState(JSON.parse(raw));
     toast('Partie chargée');
-  } catch (e) { toast('Sauvegarde illisible'); }
+  } catch (e) { toast(e.message === 'version' ? 'Sauvegarde d’une version antérieure du jeu' : 'Sauvegarde illisible'); }
 }
 
 function exportGame() {
@@ -599,6 +978,12 @@ function importGame(file) {
 }
 
 // ================= Interface =================
+function cancelPick() {
+  pickTransport = null;
+  canvas.classList.remove('picking');
+  renderHoverInfo();
+}
+
 function setupUi() {
   // Vitesses
   const speeds = document.getElementById('speeds');
@@ -619,7 +1004,7 @@ function setupUi() {
   file.addEventListener('change', () => { if (file.files[0]) importGame(file.files[0]); file.value = ''; });
   document.getElementById('new').addEventListener('click', () => {
     if (!confirm('Commencer une nouvelle partie ? La partie en cours sera perdue si elle n’est pas sauvegardée.')) return;
-    setSpeed(0); newGame(); hover = selected = null; render();
+    setSpeed(0); newGame(); hover = selected = null; cancelPick(); render();
   });
 
   // Bureaux
@@ -633,14 +1018,28 @@ function setupUi() {
     const id = e.target.dataset && e.target.dataset.bureau;
     if (!id) return;
     openBureau = openBureau === id ? null : id;
-    nav.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.bureau === openBureau));
-    renderPanel();
+    renderBureau();
   });
-  document.getElementById('panel').addEventListener('click', e => {
-    if (e.target.id !== 'closeBureau') return;
-    openBureau = null;
-    nav.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-    renderPanel();
+  document.getElementById('bureau').addEventListener('click', e => {
+    if (e.target.id === 'closeBureau') { openBureau = null; renderBureau(); }
+  });
+
+  // Formulaires du port (délégation : le panneau est reconstruit)
+  const panel = document.getElementById('panel');
+  panel.addEventListener('input', updateQuotes);
+  panel.addEventListener('click', e => {
+    if (e.target.id === 'impBtn') {
+      const err = placeImport(document.getElementById('impGood').value, Number(document.getElementById('impQty').value));
+      toast(err || 'Commande passée');
+      render();
+      updateQuotes();
+    } else if (e.target.id === 'trBtn') {
+      const qty = Math.floor(Number(document.getElementById('trQty').value));
+      if (!(qty > 0)) return toast('Quantité invalide.');
+      pickTransport = { good: document.getElementById('trGood').value, qty };
+      canvas.classList.add('picking');
+      renderHoverInfo();
+    }
   });
 
   // Calques
@@ -660,22 +1059,30 @@ function setupUi() {
     if (c === hover) return;
     hover = c;
     renderMap();
-    if (!openBureau) renderPanel();
+    renderHoverInfo();
   });
-  canvas.addEventListener('mouseleave', () => { hover = null; renderMap(); if (!openBureau) renderPanel(); });
+  canvas.addEventListener('mouseleave', () => { hover = null; renderMap(); renderHoverInfo(); });
   canvas.addEventListener('click', e => {
-    selected = cellFromEvent(e);
-    openBureau = null;
-    nav.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-    renderMap();
-    renderPanel();
+    const c = cellFromEvent(e);
+    if (!c) return;
+    if (pickTransport) {
+      const err = placeTransport(pickTransport.good, pickTransport.qty, c);
+      if (err) return toast(err);
+      toast('Transport ordonné');
+      cancelPick();
+      render();
+      return;
+    }
+    selected = c;
+    render();
   });
 
   // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
     const i = SPEEDS.indexOf(speed);
-    if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
+    if (e.key === 'Escape') { cancelPick(); renderMap(); }
+    else if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
     else if (e.key === '+') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]);
     else if (e.key === '-') setSpeed(SPEEDS[Math.max(0, i - 1)]);
   });
@@ -687,5 +1094,6 @@ newGame();
 setupUi();
 setSpeed(0);
 render();
+renderBureau();
 resizeCanvas();
 requestAnimationFrame(frame);

@@ -115,7 +115,7 @@ Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-su
 ## Interface (index.html)
 
 - **Barre du haut** : date, pause et vitesses, trésorerie, solde mensuel, population, couverture.
-- **Navigation en bas : un bureau par institution et par ministère.**
+- **Navigation à gauche : un bureau par institution et par ministère.** Le contenu d’un bureau s’ouvre dans un **volet en bas**, sous la carte.
   - Institutions : Gouverneur, Conseil, Commission (cahier des charges du mandat).
   - Ministères : Finances, Intérieur, Travaux publics, Santé, Agriculture, Défense, Relations extérieures.
 - **Carte au centre**, avec ses calques et les marqueurs de chantiers.

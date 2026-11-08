@@ -18,6 +18,37 @@ const START = {
   taxRate: 0.10, // impôt simple sur les revenus (cahier des charges §8.1)
 };
 
+// Ce que le premier navire a débarqué avec les colons (au port)
+const START_STOCK = { food: 30, tools: 10 };
+
+// ---------- Marchandises et importations ----------
+// tons : poids d'une unité ; importPrice : prix d'achat à l'étranger par unité (hors fret)
+// fleet : l'unité rejoint la flotte de transport au lieu d'aller en stock
+const GOODS = {
+  sawnWood:  { name: 'Bois scié',         unit: 't',          tons: 1,    importPrice: 28 },
+  limestone: { name: 'Calcaire',          unit: 't',          tons: 1,    importPrice: 5 },
+  tools:     { name: 'Outils',            unit: 'caisses',    tons: 0.05, importPrice: 25 },
+  food:      { name: 'Vivres',            unit: 't',          tons: 1,    importPrice: 250 },
+  cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
+};
+
+// Valeurs de départ, à calibrer
+const IMPORT = {
+  origin: 'Bahari',
+  freightPerTon: 5,    // fret maritime par tonne
+  shipCapacityT: 150,  // cargaison maximale d'un navire
+  loadingWeeks: 1,     // chargement au port d'origine
+  crossingWeeks: 3,    // traversée
+  shipNames: ['Albatros', 'Mouette', 'Étoile du Sud', 'Fortune', 'Hirondelle', 'Alcyon',
+              'Persévérance', 'Cormoran', 'Vigilante', 'Espérance', 'Goéland', 'Concorde'],
+};
+
+// Sans quai, on décharge à la plage par chaloupes : capacité faible
+const PORT = { name: 'Port de débarquement', beachUnloadTPerWeek: 25 };
+
+// Transport à terre hors route : charrettes à bœufs à la vitesse de marche
+const TRANSPORT = { startCarts: 10, cartTons: 1, driverWageMonth: WAGES.N };
+
 // Dotation annuelle de la commission selon l'année de mandat
 const ENDOWMENT = [
   { upToYear: 5, amount: 40000 },
@@ -84,7 +115,7 @@ const LAYERS = [
   { id: 'relief', name: 'Relief' },
   { id: 'coverage', name: 'Couverture' },
   { id: 'population', name: 'Population' },
-  { id: 'flows', name: 'Flux' },
+  { id: 'flows', name: 'Flux et navires' },
   { id: 'sites', name: 'Chantiers' },
 ];
 
