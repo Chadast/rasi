@@ -104,7 +104,7 @@ En 1860, il n’existe ni scierie ni carrière : le bois scié doit être import
 5. l’ETA s’affiche et se recalcule ;
 6. le camp de chantier fonctionne si le site est loin des logements.
 
-Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-sud (4 segments), avant-poste nord, premier urbanisme.
+Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-sud (segments de 30 km : 3 sur la carte actuelle, le nombre suit la longueur du tracé), avant-poste nord, premier urbanisme.
 
 ## Budget (version prototype)
 
