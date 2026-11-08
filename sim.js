@@ -179,6 +179,15 @@ function newGame(seed = MAP.seed) {
     transports: [], // ordres de transport du port vers un dépôt
     inTransit: [],  // chargements sur la route
     pendingImports: 0,
+    pendingOther: 0,  // dépenses ponctuelles (dossiers acceptés)
+    taxRate: START.taxRate,
+    budgets: {},      // curseur d'OPEX par ministère (1 = besoin couvert)
+    loyalty: {},      // loyauté par ministère
+    discontent: { colons: 0, ouvriers: 0, habitants: 0 },
+    suspended: [],    // ministères dont les chantiers sont arrêtés faute de trésorerie
+    debt: { reserve: 0, open: false, bonds: [] },
+    dossiers: [],
+    cooldown: {},
     shipCount: 0,
     workforce: { ...START_WORKFORCE }, // ouvriers disponibles pour les chantiers publics
     projects: [],
@@ -270,7 +279,7 @@ function computeCoverage() {
         best = Math.max(best, v);
       }
     }
-    c.coverage = best;
+    c.coverage = best * funded('interior'); // couverture × capacité du bureau (son budget)
   }
 }
 
@@ -289,14 +298,88 @@ function currentEndowment() {
   return tier ? tier.amount : 0;
 }
 
-// Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors importations
+// ================= Budget de fonctionnement (OPEX) =================
+const budgetShare = id => state.budgets[id] ?? 1;          // curseur : part du besoin allouée
+const funded = id => Math.min(1, budgetShare(id));          // part du besoin effectivement financée
+const bureauName = id => BUREAUS.find(b => b.id === id).name;
+
+// Besoin mensuel de fonctionnement d'un ministère
+function opexNeed(id) {
+  const o = MINISTRY_OPEX[id];
+  if (!o) return 0;
+  let m = 0;
+  if (o.staff) for (const q in o.staff) m += o.staff[q] * WAGES[q];
+  if (o.offices) m += state.offices.reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0);
+  if (o.carts) m += state.carts * TRANSPORT.driverWageMonth;
+  return m;
+}
+const opexConsumed = id => opexNeed(id) * funded(id);
+// Effet du financement : 1 si tout est payé, jusqu'au plancher du ministère sinon
+const efficiency = id => { const o = MINISTRY_OPEX[id]; return o ? o.floor + (1 - o.floor) * funded(id) : 1; };
+const cartsInService = () => Math.floor(state.carts * funded('commerce') + 1e-9);
+const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal * b.rate / WEEKS_PER_YEAR, 0);
+
+// Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors dépenses ponctuelles
 function weeklyAccounts() {
-  const tax = totalPopulation() * WAGES.N * START.taxRate / WEEKS_PER_MONTH;
+  const tax = totalPopulation() * WAGES.N * state.taxRate / WEEKS_PER_MONTH * efficiency('finance');
   const endowment = currentEndowment() / WEEKS_PER_YEAR;
-  const opex = state.offices.reduce((s, o) => s + OFFICE_TYPES[o.type].opexMonth, 0) / WEEKS_PER_MONTH;
-  const transport = state.carts * TRANSPORT.driverWageMonth / WEEKS_PER_MONTH;
+  const opex = Object.keys(MINISTRY_OPEX).reduce((s, id) => s + opexConsumed(id), 0) / WEEKS_PER_MONTH;
   const works = state.weekWages; // salaires des chantiers de la semaine
-  return { tax, endowment, opex, transport, works, net: tax + endowment - opex - transport - works };
+  const interest = debtInterestWeek();
+  return { tax, endowment, opex, works, interest, net: tax + endowment - opex - works - interest };
+}
+
+// Dépenses mensuelles moyennes de l'État (13 dernières semaines)
+function monthlyExpenses() {
+  const h = state.history.slice(-13).filter(r => r.expenses !== undefined);
+  if (!h.length) { const a = weeklyAccounts(); return (a.opex + a.works + a.interest) * WEEKS_PER_MONTH; }
+  return h.reduce((s, r) => s + r.expenses, 0) / h.length * WEEKS_PER_MONTH;
+}
+
+// Déficit : dette locale si elle est ouverte, sinon arrêt des chantiers ministère par ministère
+function financeDeficit(a) {
+  const monthExp = monthlyExpenses();
+  if (!state.debt.open && state.debt.reserve >= DEBT.reserveMonths * monthExp) {
+    state.debt.open = true;
+    addLog(`La réserve des entreprises atteint ${fmt(state.debt.reserve)}, trois mois de dépenses de l’État : le marché de la dette locale s’ouvre.`);
+  }
+  if (state.treasury < 0 && state.debt.open) {
+    const amount = Math.min(-state.treasury, state.debt.reserve);
+    if (amount >= 1) {
+      state.debt.bonds.push({ id: state.nextId++, principal: amount, rate: DEBT.ratePerYear, issueDay: state.day, maturityDay: state.day + Math.round(DEBT.maturityYears * 365.25) });
+      state.debt.reserve -= amount;
+      state.treasury += amount;
+      a.borrowed = amount;
+      addLog(`Émission automatique d’obligations à ${fmt(DEBT.maturityYears)} ans : ${fmt(amount)} à ${fmt(DEBT.ratePerYear * 100)} %.`);
+    }
+  }
+  if (state.treasury < 0) {
+    const id = STOP_ORDER.find(m => !state.suspended.includes(m) && state.projects.some(p => p.ministry === m && p.status === 'active'));
+    if (id) {
+      state.suspended.push(id);
+      addLog(`Trésorerie vide : les chantiers du ministère ${bureauName(id)} sont arrêtés.`);
+    }
+  } else if (state.suspended.length && state.treasury >= monthExp * BUDGET.resumeMonths) {
+    const id = state.suspended.pop();
+    addLog(`La trésorerie se reconstitue : les chantiers du ministère ${bureauName(id)} reprennent.`);
+  }
+}
+
+// Loyauté : un ministère sous-financé se lasse ; le mécontentement retombe lentement
+function updateMorale() {
+  for (const id in MINISTRY_OPEX) {
+    if (funded(id) < BUDGET.underfundedBelow) changeLoyalty(id, -BUDGET.loyaltyLossPerWeek);
+  }
+  for (const g in state.discontent) state.discontent[g] = Math.max(0, state.discontent[g] - 0.2);
+}
+const loyaltyOf = id => state.loyalty[id] ?? LOYALTY.start;
+function changeLoyalty(id, delta) {
+  const before = loyaltyOf(id);
+  state.loyalty[id] = clamp(before + delta, 0, 100);
+  if (before >= LOYALTY.warnBelow && state.loyalty[id] < LOYALTY.warnBelow) addLog(`Le ministère ${bureauName(id)} est au bord de la rupture (loyauté ${fmt(state.loyalty[id])}).`);
+}
+function addDiscontent(groups) {
+  for (const g in groups || {}) state.discontent[g] = clamp((state.discontent[g] || 0) + groups[g], 0, 100);
 }
 
 // ================= Importations =================
@@ -382,14 +465,156 @@ function tick() {
   transportGoods();    // 4. transport vers chantiers      (jalon 2)
   produce();           // 5. production locale             (jalon 6)
   workSites();         // 6. chantiers
-  payAndCollect();     // 7. dépenses et recettes
+  payAndCollect();     // 7. dépenses et recettes, dette, arrêt en cascade
   recordStats();       //    statistiques de la semaine
-  checkThresholds();   // 8. seuils et dossiers            (jalon 5)
+  computeCoverage();   //    la couverture suit le budget de l'Intérieur
+  updateMorale();      //    loyauté des ministères, mécontentement
+  checkThresholds();   // 8. seuils et dossiers des ministères
   render();            // 9. redessiner
 }
 
 function produce() {}
-function checkThresholds() {}
+// ================= Dossiers des ministères =================
+// Chaque type : un ministère, un seuil réel (check), une proposition chiffrée, et ce que fait l'acceptation.
+// Refuser coûte de la loyauté au ministère et du mécontentement aux groupes touchés (groups).
+const DOSSIER_TYPES = {
+  food: {
+    ministry: 'commerce',
+    check() {
+      const camps = state.projects.filter(p => p.status === 'active' && p.camp && p.camp.status === 'active');
+      if (!camps.length) return null;
+      const weekly = camps.reduce((s, p) => s + maxWorkers(p) * CAMP.foodTPerWorkerWeek, 0);
+      const available = (portDepot().stock.food || 0) + sumQty(state.ships, s => s.good === 'food');
+      if (available >= weekly * 8) return null;
+      const qty = Math.max(10, Math.ceil(weekly * 16));
+      const q = importQuote('food', qty);
+      return {
+        title: 'Vivres des camps : stock bas',
+        text: `Les camps consomment ${fmt(weekly * 1000)} kg de vivres par semaine ; le port et les navires n’en ont plus que ${fmt(available)} t, moins de huit semaines.`,
+        cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
+        effect: `Commander ${fmt(qty)} t de vivres à ${IMPORT.origin} (seize semaines de camp).`,
+        refusal: 'Les camps risquent la disette : les chantiers s’arrêteront faute de vivres.',
+        groups: { ouvriers: 10 }, data: { qty },
+      };
+    },
+    accept: d => placeImport('food', d.data.qty),
+  },
+  teamQ: {
+    ministry: 'works',
+    check() {
+      const p = state.projects.find(x => x.status === 'active' && (x.qBlockedWeeks || 0) >= 2);
+      if (!p || state.ships.some(s => s.good === 'teamQ')) return null;
+      const q = importQuote('teamQ', 1);
+      return {
+        title: 'Ouvriers qualifiés introuvables',
+        text: `${p.name} attend des ouvriers qualifiés depuis ${fmt(p.qBlockedWeeks)} semaines : les ${fmt(state.workforce.Q)} Q du territoire sont tous pris.`,
+        cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
+        effect: `Faire venir une équipe de 5 ouvriers qualifiés de ${IMPORT.origin}.`,
+        refusal: 'Le chantier reste bloqué jusqu’à ce qu’un autre libère ses ouvriers.',
+        groups: { colons: 5 },
+      };
+    },
+    accept: () => placeImport('teamQ', 1),
+  },
+  carts: {
+    ministry: 'commerce',
+    check() {
+      if ((state.cartsBlockedWeeks || 0) < 2 || state.ships.some(s => s.good === 'cart')) return null;
+      const q = importQuote('cart', 5);
+      return {
+        title: 'Charrettes saturées',
+        text: `Depuis ${fmt(state.cartsBlockedWeeks)} semaines, des transports attendent : les ${fmt(cartsInService())} charrettes en service sont toutes occupées.`,
+        cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
+        effect: `Acheter 5 charrettes à bœufs (et leurs charretiers : ${fmt(5 * TRANSPORT.driverWageMonth)} par mois).`,
+        refusal: 'Les marchandises s’entassent au port ; chantiers et camps attendent.',
+        groups: { ouvriers: 5 },
+      };
+    },
+    accept: () => placeImport('cart', 5),
+  },
+  tax: {
+    ministry: 'finance',
+    check() {
+      const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
+      if (monthly >= 0 || state.treasury / -monthly > 6 || state.taxRate >= 0.12) return null;
+      const gain = totalPopulation() * WAGES.N * 0.02 * efficiency('finance');
+      return {
+        title: 'Moins de six mois de trésorerie',
+        text: `Au rythme actuel (${fmtSigned(monthly)} par mois), la trésorerie sera vide dans ${fmt(state.treasury / -monthly)} mois.`,
+        cost: 0, delay: 'immédiat',
+        effect: `Relever l’impôt sur les revenus de 10 % à 12 % : environ +${fmt(gain)} par mois. Les colons s’en plaindront.`,
+        refusal: 'Le déficit continue ; à trésorerie vide, les chantiers s’arrêtent ministère par ministère.',
+        groups: {}, acceptGroups: { colons: 10 },
+      };
+    },
+    accept() { state.taxRate = 0.12; return null; },
+  },
+  police: {
+    ministry: 'interior',
+    check() {
+      const c = state.cells.find(x => x.hamlet && x.coverage <= 0.5 && !state.offices.some(o => o.x === x.x && o.y === x.y));
+      if (!c) return null;
+      return {
+        title: `Hameau non administré en ${cellName(c)}`,
+        text: `${fmt(c.pop)} habitants vivent en ${cellName(c)}, hors de toute administration.`,
+        cost: 500, delay: 'immédiat',
+        effect: `Ouvrir un poste de police (${fmt(OFFICE_TYPES.police.opexMonth)} par mois) : couverture pleine dans un rayon de ${fmt(OFFICE_TYPES.police.fullKm)} km.`,
+        refusal: 'Le hameau vit comme si l’État n’existait pas ; ses habitants s’en détournent.',
+        groups: { habitants: 15 }, data: { x: c.x, y: c.y },
+      };
+    },
+    accept(d) {
+      state.pendingOther += 500;
+      state.offices.push({ type: 'police', x: d.data.x, y: d.data.y });
+      computeCoverage();
+      return null;
+    },
+  },
+};
+
+// 8. Seuils : un dossier par type au plus, en attente ou reporté ; les dossiers devenus sans objet disparaissent
+function checkThresholds() {
+  for (const type in DOSSIER_TYPES) {
+    const t = DOSSIER_TYPES[type];
+    const open = state.dossiers.find(d => d.type === type);
+    if (open) {
+      if (open.until <= state.day && !t.check()) state.dossiers = state.dossiers.filter(d => d !== open);
+      continue;
+    }
+    if ((state.cooldown[type] || 0) > state.day) continue;
+    const made = t.check();
+    if (!made) continue;
+    state.dossiers.push({ id: state.nextId++, type, ministry: t.ministry, day: state.day, until: 0, ...made });
+    addLog(`Dossier du ministère ${bureauName(t.ministry)} : ${made.title.toLowerCase()}.`);
+  }
+}
+
+const visibleDossiers = ministry => state.dossiers.filter(d => d.until <= state.day && (!ministry || d.ministry === ministry));
+
+function decideDossier(id, choice) {
+  const d = state.dossiers.find(x => x.id === id);
+  if (!d) return null;
+  if (choice === 'accept') {
+    if (d.cost > state.treasury - state.pendingImports - state.pendingOther) return 'Trésorerie insuffisante.';
+    const err = DOSSIER_TYPES[d.type].accept(d);
+    if (err) return err;
+    addDiscontent(d.acceptGroups);
+    state.cooldown[d.type] = state.day + DOSSIER.cooldownAcceptWeeks * 7;
+    addLog(`Dossier accepté : ${d.title.toLowerCase()}.`);
+  } else if (choice === 'postpone') {
+    d.until = state.day + DOSSIER.postponeWeeks * 7;
+    changeLoyalty(d.ministry, -LOYALTY.postpone);
+    addLog(`Dossier reporté de ${fmt(DOSSIER.postponeWeeks)} semaines : ${d.title.toLowerCase()}.`);
+    return null;
+  } else {
+    changeLoyalty(d.ministry, -LOYALTY.refuse);
+    addDiscontent(d.groups);
+    state.cooldown[d.type] = state.day + DOSSIER.cooldownRefuseWeeks * 7;
+    addLog(`Dossier refusé : ${d.title.toLowerCase()}. Le ministère ${bureauName(d.ministry)} le prend mal.`);
+  }
+  state.dossiers = state.dossiers.filter(x => x !== d);
+  return null;
+}
 
 // ================= Chantiers =================
 const projectById = id => state.projects.find(p => p.id === id);
@@ -546,6 +771,18 @@ function workSites() {
     const d = depotById(p.depotId);
     const blockers = [];
 
+    // Arrêt en cascade : trésorerie vide, les chantiers du ministère sont suspendus
+    if (state.suspended.includes(p.ministry)) {
+      for (const q in p.workers) p.workers[q] = 0;
+      const msg = 'chantier suspendu : trésorerie vide (arrêt en cascade)';
+      if (p.working || p.blockers[0] !== msg) p.history.unshift({ day: state.day, msg: 'Arrêt : ' + msg + '.' });
+      p.working = false;
+      p.blockers = [msg];
+      p.eta = null;
+      p.etaReason = 'chantier suspendu';
+      continue;
+    }
+
     const present = {};
     for (const q in p.labor) {
       const needed = p.laborDone[q] < p.labor[q].monthMen - 1e-9;
@@ -577,7 +814,8 @@ function workSites() {
     }
 
     let laborCap = 1;
-    for (const q in p.labor) laborCap = Math.min(laborCap, (p.laborDone[q] + present[q] / WEEKS_PER_MONTH) / p.labor[q].monthMen);
+    const prod = efficiency(p.ministry); // un bureau des ingénieurs sous-financé ralentit les chantiers
+    for (const q in p.labor) laborCap = Math.min(laborCap, (p.laborDone[q] + present[q] * prod / WEEKS_PER_MONTH) / p.labor[q].monthMen);
     let matCap = 1;
     const capOf = {};
     for (const m in p.materials) {
@@ -618,6 +856,7 @@ function workSites() {
     }
     p.working = advanced;
     p.blockers = blockers;
+    p.qBlockedWeeks = blockers.some(b => b.includes('ouvrier Q')) ? (p.qBlockedWeeks || 0) + 1 : 0;
 
     if (p.type === 'segment') moveFront(p, d);
     if (p.progress >= 1 - 1e-9) completeProject(p);
@@ -634,7 +873,7 @@ function estimateEta(p, d) {
   for (const q in p.labor) {
     const left = p.labor[q].monthMen - p.laborDone[q];
     if (left <= 1e-9) continue;
-    const rate = Math.min(p.labor[q].max, state.workforce[q] || 0) / WEEKS_PER_MONTH;
+    const rate = Math.min(p.labor[q].max, state.workforce[q] || 0) * efficiency(p.ministry) / WEEKS_PER_MONTH;
     if (rate <= 0) { p.eta = null; p.etaReason = `aucun ouvrier ${q}`; return; }
     weeks = Math.max(weeks, left / rate);
   }
@@ -658,7 +897,7 @@ function estimateEta(p, d) {
       const queueT = state.ships.filter(s => s.arriveDay <= last.arriveDay).reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
       shipWeeks = Math.max(0, last.arriveDay - state.day) / 7 + queueT / state.port.unloadTPerWeek;
     }
-    const cartWeeks = atPort ? 0 : missing * GOODS[m].tons / Math.max(1e-6, state.carts * TRANSPORT.cartTons * 7 / (2 * trip)) + trip / 7;
+    const cartWeeks = atPort ? 0 : missing * GOODS[m].tons / Math.max(1e-6, cartsInService() * TRANSPORT.cartTons * 7 / (2 * trip)) + trip / 7;
     weeks = Math.max(weeks, shipWeeks + (atPort ? 0 : trip / 7), cartWeeks);
   }
   p.eta = state.day + Math.ceil(weeks) * 7;
@@ -893,7 +1132,8 @@ function recordStats() {
   const used = state.projects.filter(p => p.status === 'active').reduce((s, p) => s + Object.values(p.workers).reduce((a, n) => a + n, 0), 0);
   const a = state.lastWeek;
   state.history.push({
-    day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, wages: a.works,
+    day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, wages: a.works, expenses: a.expenses,
+    debt: state.debt.bonds.reduce((s, b) => s + b.principal, 0), reserve: state.debt.reserve,
     pop: totalPopulation(), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
   });
@@ -941,14 +1181,15 @@ function unloadPort() {
 
 // 4. Expédition par charrettes : chaque ordre prend les charrettes libres, dans l'ordre
 function transportGoods() {
-  let free = state.carts;
+  let free = cartsInService(); // budget du Commerce : charretiers payés
+  let cartsShort = false;
   for (const o of state.transports) {
     const from = depotById(o.from);
     const well = GOODS[o.good].well && from.id === state.port.depotId; // le puits du port ne tarit pas
     const available = well ? Infinity : from.stock[o.good] || 0;
     const want = Math.min(o.qty, available);
     if (want <= 1e-9) { o.blocked = `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
-    if (free <= 1e-9) { o.blocked = 'toutes les charrettes sont occupées'; continue; }
+    if (free <= 1e-9) { o.blocked = 'toutes les charrettes sont occupées'; cartsShort = true; continue; }
     const unitsPerCart = cartTonsPerWeek(o) / GOODS[o.good].tons;
     const carts = Math.min(free, want / unitsPerCart);
     const sent = carts * unitsPerCart;
@@ -958,17 +1199,31 @@ function transportGoods() {
     o.blocked = null;
     state.inTransit.push({ order: o.id, project: o.project, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
   }
-  state.cartsUsed = state.carts - free;
+  state.cartsUsed = cartsInService() - free;
+  state.cartsBlockedWeeks = cartsShort ? (state.cartsBlockedWeeks || 0) + 1 : 0;
   state.transports = state.transports.filter(o => o.qty > 1e-6);
 }
 
-// 7. Dépenses et recettes de la semaine, importations commandées comprises
+// 7. Dépenses et recettes de la semaine, importations et dépenses ponctuelles comprises
 function payAndCollect() {
   const a = weeklyAccounts();
   a.imports = state.pendingImports;
-  a.net -= a.imports;
-  state.pendingImports = 0;
+  a.other = state.pendingOther;
+  state.pendingImports = state.pendingOther = 0;
+  // Obligations arrivées à échéance : remboursement du principal
+  a.repay = 0;
+  state.debt.bonds = state.debt.bonds.filter(b => {
+    if (state.day < b.maturityDay) return true;
+    a.repay += b.principal;
+    return false;
+  });
+  a.net -= a.imports + a.other + a.repay;
+  a.expenses = a.opex + a.works + a.interest + a.imports + a.other + a.repay;
   state.treasury += a.net;
+  // L'épargne des ménages alimente la réserve (pas encore d'entreprises dans le prototype)
+  state.debt.reserve += totalPopulation() * DEBT.savingsPerPersonMonth / WEEKS_PER_MONTH;
+  a.borrowed = 0;
+  financeDeficit(a);
   state.lastWeek = a;
 }
 
@@ -1361,6 +1616,10 @@ function renderHud() {
   bal.className = monthly < 0 ? 'neg' : 'pos';
   document.getElementById('population').textContent = fmt(totalPopulation());
   document.getElementById('coverage').textContent = fmt(coverageShare() * 100) + ' %';
+  const n = visibleDossiers().length;
+  const btn = document.getElementById('dossiersBtn');
+  btn.hidden = !n;
+  btn.textContent = `${fmt(n)} dossier${n > 1 ? 's' : ''} en attente`;
 }
 
 function formatTravel(days) {
@@ -1502,43 +1761,129 @@ function bureauHtml(id) {
   const b = BUREAUS.find(x => x.id === id);
   const tabs = BUREAU_TABS.map((t, i) =>
     `<button data-action="tab" data-tab="${i}" ${i === 3 ? 'disabled title="Pas de réforme dans le prototype"' : ''} class="${i === ui.tab ? 'active' : ''}">${t}</button>`).join('');
+  const n = visibleDossiers(id === 'governor' ? null : id).length;
   return `
     <div class="bureau-head">
       <h2>${b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
       <div class="tabs">${tabs}</div>
+      ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">${bureauTabHtml(id, ui.tab)}</div>`;
 }
 
+// Un seul gabarit pour tous les bureaux : chaque bureau n'apporte que ses données.
+// Résumé exécutif = en-tête commun (indicateurs, dossiers) + vue propre au bureau.
 const BUREAU_VIEWS = {
-  governor: [governorSummary],
-  stats: [statsSummary],
-  finance: [financeSummary],
-  economy: [economySummary],
-  commerce: [commerceSummary],
-  works: [worksSummary, null, worksCapex],
+  governor: governorSummary,
+  stats: statsSummary,
+  finance: financeSummary,
+  economy: economySummary,
+  commerce: commerceSummary,
+  works: worksSummary,
 };
+const isMinistry = id => BUREAUS.find(b => b.id === id).group === 'Ministères';
 
 function bureauTabHtml(id, tab) {
-  const view = (BUREAU_VIEWS[id] || [])[tab];
-  if (view) return view();
-  if (tab === 1) return note('Budget de fonctionnement, alloué face au consommé : arrive au jalon 5.');
-  if (tab === 2) return note('Aucun projet porté par ce bureau pour l’instant.');
-  if (tab === 3) return note('Pas de réforme dans le prototype.');
-  return note('Ce bureau n’a pas encore d’activité.');
+  if (tab === 0) {
+    const view = BUREAU_VIEWS[id];
+    return (isMinistry(id) ? ministryHeader(id) + dossiersHtml(id) : '') + (view ? view() : note('Ce bureau n’a pas encore d’activité.'));
+  }
+  if (tab === 1) return opexHtml(id);
+  if (tab === 2) return id === 'works' ? worksCapex() : capexHtml(id);
+  return note('Pas de réforme dans le prototype.');
 }
 
-// Gouverneur : vue d'ensemble et alertes
+// En-tête commun des ministères : loyauté, budget, chantiers, dossiers
+function ministryHeader(id) {
+  const loyal = loyaltyOf(id);
+  const need = opexNeed(id);
+  const items = [
+    ['Loyauté', fmt(loyal), loyal < LOYALTY.warnBelow ? 'neg' : ''],
+    ['Fonctionnement', need ? `${fmt(opexConsumed(id))} / mois (${fmt(funded(id) * 100)} %)` : 'aucun service', need && funded(id) < 1 ? 'neg' : ''],
+    ['Chantiers', fmt(topProjects().filter(p => p.ministry === id && p.status === 'active').length)],
+  ];
+  if (state.suspended.includes(id)) items.push(['Chantiers', 'suspendus', 'neg']);
+  return kpis(items);
+}
+
+// Dossiers en attente : coût, délai, effet, conséquence du refus ; accepter, reporter, refuser
+function dossiersHtml(ministry) {
+  const list = visibleDossiers(ministry);
+  if (!list.length) return ministry ? '' : note('Aucun dossier en attente.');
+  return '<h3>Dossiers en attente</h3><div class="dossiers">' + list.map(d => `
+    <div class="dossier">
+      <b>${d.title}</b> <small>· ${bureauName(d.ministry)} · ${shortDate(d.day)}</small>
+      <p>${d.text}</p>
+      <table>
+        ${row('Proposition', d.effect)}
+        ${row('Coût', d.cost ? fmt(d.cost) : 'aucun')}
+        ${row('Délai', d.delay)}
+        ${row('Si refus', d.refusal + (Object.keys(d.groups || {}).length ? ` Mécontentement : ${Object.entries(d.groups).map(([g, v]) => `${GROUPS[g].toLowerCase()} +${fmt(v)}`).join(', ')}.` : '') + ` Loyauté du ministère −${fmt(LOYALTY.refuse)}.`)}
+      </table>
+      <p>${button('dossier-accept', 'Accepter', `data-id="${d.id}"`)} ${button('dossier-postpone', `Reporter (${fmt(DOSSIER.postponeWeeks)} sem.)`, `data-id="${d.id}"`)} ${button('dossier-refuse', 'Refuser', `data-id="${d.id}"`)}</p>
+    </div>`).join('') + '</div>';
+}
+
+// OPEX : besoin, alloué (curseur), consommé, effet du financement
+function opexLine(id) {
+  const o = MINISTRY_OPEX[id];
+  const need = opexNeed(id);
+  const share = budgetShare(id);
+  let detail = '';
+  if (o.staff) detail = Object.entries(o.staff).map(([q, n]) => `${fmt(n)} ${q}`).join(', ');
+  if (o.offices) detail = state.offices.map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
+  if (o.carts) detail = `${fmt(state.carts)} charretiers`;
+  const effect = id === 'commerce' ? `${fmt(cartsInService())} / ${fmt(state.carts)} charrettes` : `${fmt(efficiency(id) * 100)} %`;
+  return `<tr>
+    <td><b>${bureauName(id)}</b><br><small>${o.label} : ${detail}</small></td>
+    <td>${fmt(need)}</td>
+    <td><input type="range" min="0" max="${BUDGET.maxShare * 100}" step="5" value="${Math.round(share * 100)}" data-budget="${id}"> <span>${fmt(share * 100)} %</span><br><small>${fmt(need * share)} / mois</small></td>
+    <td>${fmt(opexConsumed(id))}</td>
+    <td>${o.effect} : ${effect}</td></tr>`;
+}
+
+function opexHtml(id) {
+  const ids = id === 'finance' ? Object.keys(MINISTRY_OPEX) : MINISTRY_OPEX[id] ? [id] : [];
+  if (!ids.length) return note('Ce bureau n’a pas encore de service à faire fonctionner : rien à financer.');
+  let html = '<table class="grid opex"><tr><th>Service</th><th>Besoin / mois</th><th>Alloué</th><th>Consommé</th><th>Effet</th></tr>';
+  html += ids.map(opexLine).join('');
+  if (ids.length > 1) {
+    const need = ids.reduce((s, x) => s + opexNeed(x), 0), used = ids.reduce((s, x) => s + opexConsumed(x), 0);
+    html += `<tr><td><b>Total</b></td><td><b>${fmt(need)}</b></td><td></td><td><b>${fmt(used)}</b></td><td></td></tr>`;
+  }
+  html += '</table>';
+  html += note(`Au-delà de 100 %, le surplus n’est pas dépensé. Sous ${fmt(BUDGET.underfundedBelow * 100)} %, la loyauté du ministère baisse chaque semaine.`);
+  return html;
+}
+
+// CAPEX : projets du bureau, coûts prévus face aux engagés (Finances : tous les projets)
+function capexHtml(id) {
+  const list = topProjects().filter(p => id === 'finance' || p.ministry === id);
+  if (!list.length) return note('Aucun projet porté par ce bureau pour l’instant.');
+  let html = '<table class="grid"><tr><th>Projet</th><th>Ministère</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th></tr>';
+  for (const p of list) {
+    const spent = p.type === 'road' ? p.segments.reduce((s, x) => s + projectById(x).spent, 0) : p.spent;
+    html += `<tr><td><a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a></td><td>${bureauName(p.ministry)}</td><td>${statusText(p)}</td><td>${fmt(p.progress * 100)} %</td><td>${p.status === 'active' ? etaText(p) : ''}</td><td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td></tr>`;
+  }
+  return html + '</table>';
+}
+
+// Gouverneur : vue d'ensemble, alertes, dossiers de tous les ministères
 function alerts() {
   const list = [];
+  for (const id of state.suspended) list.push(`Trésorerie vide : chantiers du ministère ${bureauName(id)} arrêtés.`);
   for (const p of state.projects) {
-    if (p.type !== 'road' && p.status === 'active' && !p.working) list.push(`${p.name} arrêté : ${p.blockers.join(' ; ') || 'cause inconnue'}.`);
+    if (p.type !== 'road' && p.status === 'active' && !p.working && !state.suspended.includes(p.ministry)) list.push(`${p.name} arrêté : ${p.blockers.join(' ; ') || 'cause inconnue'}.`);
     if (p.camp && p.camp.status === 'pending') list.push(`${p.name} : décider du sort du camp (démonter ou laisser).`);
   }
   for (const o of state.transports) if (o.blocked && !o.project) list.push(`Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`);
   const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
-  if (monthly < 0 && state.treasury / -monthly < 12) list.push(`Trésorerie : moins d’un an de réserve au rythme actuel (${fmt(state.treasury / -monthly)} mois).`);
+  if (monthly < 0 && state.treasury / -monthly < 12) list.push(`Trésorerie : moins d’un an de réserve au rythme actuel (${fmt(Math.max(0, state.treasury) / -monthly)} mois).`);
+  for (const id in MINISTRY_OPEX) {
+    if (loyaltyOf(id) < LOYALTY.warnBelow) list.push(`Ministère ${bureauName(id)} : loyauté ${fmt(loyaltyOf(id))}, au bord de la rupture.`);
+    if (funded(id) < BUDGET.underfundedBelow) list.push(`Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`);
+  }
   return list;
 }
 
@@ -1549,15 +1894,19 @@ function kpis(items) {
 function governorSummary() {
   const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
   let html = kpis([
-    ['Trésorerie', fmt(state.treasury)],
+    ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
     ['Solde mensuel', fmtSigned(monthly), monthly < 0 ? 'neg' : 'pos'],
     ['Population', fmt(totalPopulation())],
     ['Couverture', fmt(coverageShare() * 100) + ' %'],
-    ['Chantiers actifs', fmt(state.projects.filter(p => p.status === 'active').length)],
+    ['Chantiers actifs', fmt(topProjects().filter(p => p.status === 'active').length)],
     ['Navires attendus', fmt(state.ships.length)],
+    ['Dossiers', fmt(visibleDossiers().length), visibleDossiers().length ? 'neg' : ''],
   ]);
+  html += dossiersHtml(null);
   const al = alerts();
   html += '<div class="cols"><div><h3>Alertes</h3>' + (al.length ? `<ul class="list warnlist">${al.map(a => `<li>${a}</li>`).join('')}</ul>` : note('Aucune alerte.')) + '</div>';
+  html += '<div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
+    + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div>';
   html += '<div><h3>Projets</h3>' + (topProjects().length ? projectList(topProjects()) : note('Aucun projet. Les Travaux publics en préparent depuis leur onglet CAPEX.')) + '</div>';
   html += '<div><h3>Journal</h3><ul class="journal">' + state.log.slice(0, 10).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div></div>';
   return html;
@@ -1576,35 +1925,59 @@ function statsSummary() {
   if (!h.length) return note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');
   const last = h.slice(-52);
   const series = [
-    ['Trésorerie', r => r.treasury], ['Solde de la semaine', r => r.net], ['Population', r => r.pop],
-    ['Couverture (%)', r => r.coverage * 100], ['Stocks à terre (t)', r => r.stockT], ['Cargaisons en mer (t)', r => r.sea],
-    ['Ouvriers sur les chantiers', r => r.workers],
+    ['Trésorerie', r => r.treasury], ['Solde de la semaine', r => r.net], ['Dépenses de la semaine', r => r.expenses || 0],
+    ['Population', r => r.pop], ['Couverture (%)', r => r.coverage * 100], ['Stocks à terre (t)', r => r.stockT],
+    ['Cargaisons en mer (t)', r => r.sea], ['Ouvriers sur les chantiers', r => r.workers],
+    ['Réserve des entreprises', r => r.reserve || 0], ['Dette locale', r => r.debt || 0],
   ];
   let html = `<p class="sub">${fmt(last.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="stats">`;
   for (const [label, f] of series) {
     const v = last.map(f);
     html += `<div><span>${label}</span><b>${fmt(v[v.length - 1])}</b>${sparkline(v)}</div>`;
   }
-  html += '</div><h3>Dernières semaines</h3><table class="grid"><tr><th>Semaine du</th><th>Trésorerie</th><th>Solde</th><th>Importations</th><th>Salaires chantiers</th><th>Stocks (t)</th><th>En mer (t)</th></tr>';
+  html += '</div><h3>Dernières semaines</h3><table class="grid"><tr><th>Semaine du</th><th>Trésorerie</th><th>Solde</th><th>Dépenses</th><th>Importations</th><th>Salaires chantiers</th><th>Stocks (t)</th><th>En mer (t)</th></tr>';
   for (const r of h.slice(-8).reverse()) {
-    html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmt(r.treasury)}</td><td>${fmtSigned(r.net)}</td><td>${fmt(r.imports || 0)}</td><td>${fmt(r.wages || 0)}</td><td>${fmt(r.stockT)}</td><td>${fmt(r.sea)}</td></tr>`;
+    html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmt(r.treasury)}</td><td>${fmtSigned(r.net)}</td><td>${fmt(r.expenses || 0)}</td><td>${fmt(r.imports || 0)}</td><td>${fmt(r.wages || 0)}</td><td>${fmt(r.stockT)}</td><td>${fmt(r.sea)}</td></tr>`;
   }
   return html + '</table>';
 }
 
-// Finances : comptes de la semaine
+// Finances : comptes, réserve des entreprises, dette locale, arrêt en cascade
 function financeSummary() {
   const a = state.lastWeek || weeklyAccounts();
-  let html = kpis([['Trésorerie', fmt(state.treasury)], ['Solde mensuel prévu', fmtSigned(weeklyAccounts().net * WEEKS_PER_MONTH)], ['Commandes à payer', fmt(state.pendingImports)]]);
+  const monthExp = monthlyExpenses();
+  const threshold = DEBT.reserveMonths * monthExp;
+  const debt = state.debt.bonds.reduce((s, b) => s + b.principal, 0);
+  let html = kpis([
+    ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
+    ['Solde mensuel prévu', fmtSigned(weeklyAccounts().net * WEEKS_PER_MONTH)],
+    ['Dépenses mensuelles', fmt(monthExp)],
+    ['Impôt sur les revenus', fmt(state.taxRate * 100) + ' %'],
+    ['Réserve des entreprises', fmt(state.debt.reserve)],
+    ['Dette locale', fmt(debt)],
+  ]);
   html += `<div class="cols"><div><h3>${state.lastWeek ? 'Comptes de la semaine écoulée' : 'Comptes prévus par semaine'}</h3><table>`;
-  html += row('Impôt sur les revenus (10 %)', fmtSigned(a.tax));
+  html += row(`Impôt sur les revenus (${fmt(state.taxRate * 100)} %)`, fmtSigned(a.tax));
   html += row('Dotation de la commission', fmtSigned(a.endowment));
-  html += row('Fonctionnement des bureaux', fmtSigned(-a.opex));
-  html += row('Charretiers', fmtSigned(-a.transport));
+  html += row('Fonctionnement des ministères', fmtSigned(-a.opex));
   html += row('Salaires des chantiers', fmtSigned(-(a.works || 0)));
-  html += row('Importations', fmtSigned(-(a.imports || 0)));
+  html += row('Intérêts de la dette', fmtSigned(-(a.interest || 0)));
+  if (a.imports) html += row('Importations', fmtSigned(-a.imports));
+  if (a.other) html += row('Dépenses des dossiers', fmtSigned(-a.other));
+  if (a.repay) html += row('Remboursement d’obligations', fmtSigned(-a.repay));
   html += row('<b>Solde</b>', `<b>${fmtSigned(a.net)}</b>`);
-  html += '</table></div><div>' + note('Dette locale, réserve des entreprises et arrêt des chantiers par ministère en cas de trésorerie vide : jalon 5.') + '</div></div>';
+  if (a.borrowed) html += row('Obligations émises', fmtSigned(a.borrowed));
+  html += '</table>';
+  if (state.pendingImports || state.pendingOther) html += note(`À payer au prochain tick : ${fmt(state.pendingImports + state.pendingOther)}.`);
+  html += '</div><div><h3>Dette locale</h3>';
+  html += state.debt.open
+    ? note(`Marché ouvert : en cas de déficit, des obligations à ${fmt(DEBT.maturityYears)} ans à ${fmt(DEBT.ratePerYear * 100)} % sont émises chaque semaine sur la réserve des entreprises.`)
+    : `<p>Fermé : la réserve des entreprises doit atteindre trois mois de dépenses de l’État.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
+  if (state.debt.bonds.length) html += '<table class="grid"><tr><th>Émise le</th><th>Montant</th><th>Taux</th><th>Échéance</th></tr>' + state.debt.bonds.map(b => `<tr><td>${shortDate(b.issueDay)}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>${shortDate(b.maturityDay)}</td></tr>`).join('') + '</table>';
+  html += '<h3>Trésorerie vide : arrêt des chantiers</h3>';
+  html += `<p>${state.suspended.length ? `<span class="warn">Arrêtés : ${state.suspended.map(bureauName).join(', ')}.</span>` : 'Aucun chantier arrêté.'}</p>`;
+  html += note('Avant l’ouverture de la dette locale, une trésorerie négative arrête les chantiers d’un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + '. Ils reprennent quand la trésorerie couvre un mois de dépenses.');
+  html += '</div></div>';
   return html;
 }
 
@@ -1626,7 +1999,7 @@ function commerceSummary() {
   let html = kpis([
     ['Déchargement', `${fmt(state.port.unloadTPerWeek)} t / sem.`],
     ['Déchargé la semaine passée', fmt(state.port.lastUnloadedT) + ' t'],
-    ['Charrettes', `${fmt(state.carts)} (${fmt(state.cartsUsed)} occupées)`],
+    ['Charrettes', `${fmt(cartsInService())} en service sur ${fmt(state.carts)} (${fmt(state.cartsUsed)} occupées)`],
     ['Cargaisons en mer', fmt(state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0)) + ' t'],
   ]);
   html += `<p class="sub">${port.name} en ${cellName(port)} · ${state.port.built ? 'à quai' : 'à la plage, par chaloupes, sans quai'}</p>`;
@@ -1845,7 +2218,7 @@ function projectSheetHtml(p) {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 4; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 5; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -1929,6 +2302,9 @@ function onAction(btn) {
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
     case 'launch': { const err = launchProject(projectById(id)); toast(err || 'Chantier lancé'); break; }
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
+    case 'dossier-accept': { const err = decideDossier(id, 'accept'); if (err) toast(err); break; }
+    case 'dossier-postpone': decideDossier(id, 'postpone'); break;
+    case 'dossier-refuse': decideDossier(id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
     case 'import': toast(placeImport(ui.impGood, Number(ui.impQty)) || 'Commande passée'); break;
@@ -1978,6 +2354,7 @@ function setupUi() {
   }
   speeds.addEventListener('click', e => { if (e.target.dataset.speed) setSpeed(Number(e.target.dataset.speed)); });
   document.getElementById('step').addEventListener('click', () => { setSpeed(0); do advanceDay(); while (state.day % 7); });
+  document.getElementById('dossiersBtn').addEventListener('click', () => openBureau('governor'));
   document.getElementById('save').addEventListener('click', saveGame);
   document.getElementById('load').addEventListener('click', loadGame);
   document.getElementById('export').addEventListener('click', exportGame);
@@ -2014,8 +2391,14 @@ function setupUi() {
   drawer.addEventListener('input', e => {
     const k = { impGood: 'impGood', impQty: 'impQty', trGood: 'trGood', trQty: 'trQty' }[e.target.id];
     if (k) { ui[k] = e.target.value; updateQuotes(); }
+    // Curseur de budget : la valeur s'affiche en direct, l'effet s'applique au relâchement
+    if (e.target.dataset.budget) {
+      state.budgets[e.target.dataset.budget] = Number(e.target.value) / 100;
+      e.target.nextElementSibling.textContent = fmt(Number(e.target.value)) + ' %';
+    }
   });
   drawer.addEventListener('change', e => {
+    if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
     if (!e.target.dataset.source) return;
     projectById(Number(e.target.dataset.id)).sources[e.target.dataset.source] = e.target.value;
     e.target.blur();

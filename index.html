@@ -109,6 +109,17 @@
   #bureau .form input { width: 70px; }
   #bureau select, #bureau input { font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
   #bureau .quote { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+  #topbar .dossiers-btn { background: #c98a2b; color: var(--ink); border-color: #c98a2b; font-weight: bold; }
+  #topbar .dossiers-btn[hidden] { display: none; }
+  .badge { background: #c98a2b; color: var(--ink); border-radius: 10px; padding: 1px 9px; font-size: 12px; font-weight: bold; }
+  .dossiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; margin-bottom: 8px; }
+  .dossier { border: 1px solid var(--line); border-left: 4px solid #c98a2b; padding: 8px 10px; background: var(--bg); }
+  .dossier p { margin: 4px 0; font-size: 13px; }
+  .dossier small { color: var(--muted); }
+  .meter { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 8px; font-size: 13px; }
+  .meter span { color: var(--muted); }
+  #bureau .opex input[type=range] { width: 120px; vertical-align: middle; }
+  #bureau .opex td { vertical-align: top; }
 
   /* Carte */
   #mapwrap { grid-area: map; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -172,6 +183,7 @@
     <div class="stat"><span class="label">Solde mensuel</span><b id="balance"></b></div>
     <div class="stat"><span class="label">Population</span><b id="population"></b></div>
     <div class="stat"><span class="label">Couverture</span><b id="coverage"></b></div>
+    <button id="dossiersBtn" class="dossiers-btn" hidden></button>
     <div class="menu">
       <button id="save">Sauvegarder</button>
       <button id="load">Charger</button>

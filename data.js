@@ -120,6 +120,37 @@ const OFFICE_TYPES = {
   police: { name: 'Poste de police', short: 'G', opexMonth: 900, fullKm: 5, zeroKm: 10 },
 };
 
+// ---------- Budget de fonctionnement des ministères (OPEX) ----------
+// staff : postes permanents payés au salaire de référence ; offices : bureaux sur le territoire ; carts : charretiers
+// effect : ce qu'un budget insuffisant dégrade (part financée f entre 0 et 1)
+const MINISTRY_OPEX = {
+  finance:  { label: 'Trésor et perception de l’impôt', staff: { D: 1, Q: 1 }, effect: 'Perception de l’impôt', floor: 0.7 },
+  works:    { label: 'Bureau des ingénieurs', staff: { D: 1, Q: 2 }, effect: 'Productivité des chantiers', floor: 0.5 },
+  interior: { label: 'Préfecture et postes de police', offices: true, effect: 'Portée de l’administration', floor: 0 },
+  commerce: { label: 'Charretiers', carts: true, effect: 'Charrettes en service', floor: 0 },
+};
+const BUDGET = {
+  maxShare: 1.5,              // curseur : de 0 à 150 % du besoin
+  underfundedBelow: 0.8,      // sous ce seuil, la loyauté du ministère baisse chaque semaine
+  loyaltyLossPerWeek: 0.5,
+  resumeMonths: 1,            // les chantiers arrêtés reprennent quand la trésorerie couvre un mois de dépenses
+};
+// Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
+const STOP_ORDER = ['economy', 'agriculture', 'health', 'commerce', 'foreign', 'works', 'defense', 'interior', 'finance'];
+
+// ---------- Dette locale ----------
+const DEBT = {
+  reserveMonths: 3,           // ouverture quand la réserve des entreprises atteint 3 mois de dépenses de l'État
+  savingsPerPersonMonth: 5,   // épargne du panier N, versée à la réserve (pas encore d'entreprises)
+  ratePerYear: 0.06,          // à calibrer : plafond 1,5 × productivité du capital
+  maturityYears: 5,
+};
+
+// ---------- Loyauté des ministères et mécontentement ----------
+const LOYALTY = { start: 70, refuse: 10, postpone: 2, warnBelow: 30 };
+const GROUPS = { colons: 'Colons fondateurs', ouvriers: 'Ouvriers des chantiers', habitants: 'Habitants des hameaux' };
+const DOSSIER = { postponeWeeks: 4, cooldownAcceptWeeks: 8, cooldownRefuseWeeks: 12 };
+
 // Prix de référence
 const PRICES = {
   grain: 0.25, fish: 1,                   // par kg
