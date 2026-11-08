@@ -180,6 +180,10 @@ function newGame(seed = MAP.seed) {
     inTransit: [],  // chargements sur la route
     pendingImports: 0,
     shipCount: 0,
+    workforce: { ...START_WORKFORCE }, // ouvriers disponibles pour les chantiers publics
+    projects: [],
+    weekWages: 0,
+    history: [],    // une ligne par semaine pour l'Institut des statistiques
     nextId: 2,
     log: [],
     lastWeek: null,
@@ -290,7 +294,8 @@ function weeklyAccounts() {
   const endowment = currentEndowment() / WEEKS_PER_YEAR;
   const opex = state.offices.reduce((s, o) => s + OFFICE_TYPES[o.type].opexMonth, 0) / WEEKS_PER_MONTH;
   const transport = state.carts * TRANSPORT.driverWageMonth / WEEKS_PER_MONTH;
-  return { tax, endowment, opex, transport, net: tax + endowment - opex - transport };
+  const works = state.weekWages; // salaires des chantiers de la semaine
+  return { tax, endowment, opex, transport, works, net: tax + endowment - opex - transport - works };
 }
 
 // ================= Importations =================
@@ -319,7 +324,7 @@ function placeImport(good, qty) {
     state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: 'sea' });
   }
   state.pendingImports += q.cost;
-  addLog(`Commande à ${IMPORT.origin} : ${qtyLabel(good, qty)} de ${g.name.toLowerCase()} pour ${fmt(q.cost)}, ${q.ships} navire${q.ships > 1 ? 's' : ''}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
+  addLog(`Commande à ${IMPORT.origin} : ${qtyLabel(good, qty)} ${ofGood(good)} pour ${fmt(q.cost)}, ${q.ships} navire${q.ships > 1 ? 's' : ''}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
   return null;
 }
 
@@ -329,15 +334,16 @@ function placeTransport(good, qty, cell) {
   qty = Math.floor(qty);
   if (!(qty > 0)) return 'Quantité invalide.';
   if (!isLandCell(cell)) return 'La destination doit être à terre.';
-  if (cell.x === state.landing.x && cell.y === state.landing.y) return 'La destination doit être hors du port.';
+  const port = portDepot();
+  if (cell.x === port.x && cell.y === port.y) return 'La destination doit être hors du port.';
   if (!isFinite(travelDays(cellOf(portDepot()), cell))) return 'Destination inaccessible à pied.';
   let d = depotAt(cell);
   if (!d) {
     d = { id: state.nextId++, name: 'Dépôt ' + cellName(cell), x: cell.x, y: cell.y, stock: {} };
     state.depots.push(d);
   }
-  state.transports.push({ id: state.nextId++, good, qty, total: qty, from: state.port.depotId, to: d.id, blocked: null });
-  addLog(`Ordre de transport : ${qtyLabel(good, qty)} de ${GOODS[good].name.toLowerCase()} du port vers ${d.name}.`);
+  addTransport(good, qty, state.port.depotId, d.id);
+  addLog(`Ordre de transport : ${qtyLabel(good, qty)} ${ofGood(good)} du port vers ${d.name}.`);
   return null;
 }
 
@@ -355,7 +361,7 @@ function deliverArrivals() {
     d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
     const order = state.transports.find(o => o.id === t.order);
     const stillMoving = state.inTransit.some(x => x.order === t.order);
-    if (!order && !stillMoving) addLog(`Livraison terminée : ${qtyLabel(t.good, t.total)} de ${GOODS[t.good].name.toLowerCase()} à ${d.name}.`);
+    if (!order && !stillMoving && !t.project) addLog(`Livraison terminée : ${qtyLabel(t.good, t.total)} ${ofGood(t.good)} à ${d.name}.`);
   }
 }
 
@@ -374,22 +380,311 @@ function tick() {
   unloadPort();        // 3. déchargement au port          (jalon 2)
   transportGoods();    // 4. transport vers chantiers      (jalon 2)
   produce();           // 5. production locale             (jalon 6)
-  workSites();         // 6. chantiers                     (jalon 3)
+  workSites();         // 6. chantiers
   payAndCollect();     // 7. dépenses et recettes
+  recordStats();       //    statistiques de la semaine
   checkThresholds();   // 8. seuils et dossiers            (jalon 5)
   render();            // 9. redessiner
 }
 
 function produce() {}
-function workSites() {}
 function checkThresholds() {}
+
+// ================= Chantiers =================
+const projectById = id => state.projects.find(p => p.id === id);
+const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.status !== 'draft');
+const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
+const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
+const isCoast = c => isLandCell(c) && neighbors4(c).some(n => n.terrain === 'sea');
+const hasFreshWater = c => c.terrain === 'river' || neighbors4(c).some(n => n.terrain === 'river');
+const maxWorkers = tpl => Object.values(tpl.labor).reduce((s, l) => s + l.max, 0);
+const needsCamp = p => travelDays(homeCell(), cellAt(p.x, p.y)) > CAMP.commuteMaxDays;
+const campNeeds = p => [['food', CAMP.foodTPerWorkerWeek], ['water', p.camp && p.camp.water ? CAMP.waterTPerWorkerWeek : 0]].filter(n => n[1] > 0);
+const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
+// « de bois scié », « d’outils »
+const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' : 'de ') + GOODS[g].name.toLowerCase();
+
+function siteError(tpl, c) {
+  if (!isLandCell(c)) return 'Le chantier doit être à terre.';
+  if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
+  if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
+  if (state.projects.some(p => p.status === 'active' && p.x === c.x && p.y === c.y)) return 'Un chantier occupe déjà cette case.';
+  return null;
+}
+
+// Projet en préparation : emplacement et sources à choisir avant le lancement
+function createProject(type) {
+  const tpl = PROJECTS[type];
+  const p = {
+    id: state.nextId++, type, name: tpl.name, ministry: tpl.ministry, status: 'draft',
+    x: state.landing.x, y: state.landing.y,
+    sources: {}, consumed: {}, laborDone: {}, workers: {},
+    progress: 0, working: false, limiting: null, blockers: [], eta: null, etaReason: null,
+    depotId: null, camp: null, spent: 0, startDay: null, endDay: null, history: [],
+  };
+  for (const m in tpl.materials) { p.sources[m] = (portDepot().stock[m] || 0) >= tpl.materials[m] ? 'local' : 'import'; p.consumed[m] = 0; }
+  for (const q in tpl.labor) { p.laborDone[q] = 0; p.workers[q] = 0; }
+  state.projects.push(p);
+  return p;
+}
+
+// Coûts prévus : matériaux importés (fret compris), salaires, vivres du camp
+function projectPlan(p) {
+  const tpl = PROJECTS[p.type];
+  const lines = {};
+  let materials = 0;
+  for (const m in tpl.materials) {
+    lines[m] = p.sources[m] === 'import' ? importQuote(m, tpl.materials[m]).cost : 0;
+    materials += lines[m];
+  }
+  let labor = 0;
+  for (const q in tpl.labor) labor += tpl.labor[q].monthMen * WAGES[q];
+  const minWeeks = Math.max(...Object.values(tpl.labor).map(l => l.monthMen / l.max)) * WEEKS_PER_MONTH;
+  const camp = needsCamp(p) ? maxWorkers(tpl) * CAMP.foodTPerWorkerWeek * minWeeks * GOODS.food.importPrice : 0;
+  return { lines, materials, labor, camp, total: materials + labor + camp, minWeeks };
+}
+
+function addTransport(good, qty, from, to, project = null) {
+  const open = state.transports.find(o => o.good === good && o.from === from && o.to === to && o.project === project);
+  if (open) { open.qty += qty; open.total += qty; return; }
+  state.transports.push({ id: state.nextId++, good, qty, total: qty, from, to, project, blocked: null });
+}
+
+function launchProject(p) {
+  const tpl = PROJECTS[p.type];
+  const site = cellAt(p.x, p.y);
+  const err = siteError(tpl, site);
+  if (err) return err;
+  const plan = projectPlan(p);
+  if (plan.materials > state.treasury - state.pendingImports) return 'Trésorerie insuffisante pour les importations du chantier.';
+  let d = depotAt(site);
+  if (!d) { d = { id: state.nextId++, name: 'Chantier du ' + p.name.toLowerCase(), x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
+  p.depotId = d.id;
+  for (const m in tpl.materials) {
+    if (p.sources[m] === 'import') placeImport(m, tpl.materials[m]);
+    if (d.id !== state.port.depotId) addTransport(m, tpl.materials[m], state.port.depotId, d.id, p.id);
+  }
+  p.spent = plan.materials;
+  p.status = 'active';
+  p.startDay = state.day;
+  if (needsCamp(p)) {
+    p.camp = { status: 'active', water: !hasFreshWater(site), occupants: 0 };
+    supplyCamp(p, d);
+  }
+  estimateEta(p, d);
+  const msg = `Lancement du chantier en ${cellName(site)}${p.camp ? ', avec camp d’ouvriers' : ''}.`;
+  p.history.unshift({ day: state.day, msg });
+  addLog(`${p.name} : ${msg}`);
+  return null;
+}
+
+// Ravitaillement du camp : maintient une réserve de vivres (et d'eau s'il n'y a pas d'eau douce)
+function supplyCamp(p, d) {
+  const workers = maxWorkers(PROJECTS[p.type]);
+  for (const [good, rate] of campNeeds(p)) {
+    const coming = sumQty(state.transports, o => o.to === d.id && o.good === good) + sumQty(state.inTransit, t => t.to === d.id && t.good === good);
+    const missing = workers * rate * (CAMP.bufferWeeks + 1) - (d.stock[good] || 0) - coming;
+    if (missing > 0.05) addTransport(good, missing, state.port.depotId, d.id, p.id);
+  }
+}
+
+// Où se trouve un matériau manquant : sur place, en route, au port, en mer
+function materialWhere(m, d) {
+  const port = portDepot();
+  return {
+    site: d ? d.stock[m] || 0 : 0,
+    road: d ? sumQty(state.inTransit, t => t.to === d.id && t.good === m) : 0,
+    port: d && d.id === port.id ? 0 : port.stock[m] || 0,
+    sea: sumQty(state.ships, s => s.good === m),
+  };
+}
+
+// 6. Chantiers : ouvriers dans la limite du plafond, avancement selon le facteur le plus limitant
+function workSites() {
+  state.weekWages = 0;
+  const free = { ...state.workforce };
+  for (const p of state.projects) {
+    if (p.status !== 'active') continue;
+    const tpl = PROJECTS[p.type];
+    const d = depotById(p.depotId);
+    const blockers = [];
+
+    const present = {};
+    for (const q in tpl.labor) {
+      const needed = p.laborDone[q] < tpl.labor[q].monthMen - 1e-9;
+      p.workers[q] = needed ? Math.min(tpl.labor[q].max, Math.max(0, free[q] || 0)) : 0;
+      free[q] = (free[q] || 0) - p.workers[q];
+      present[q] = p.workers[q];
+      if (needed && !p.workers[q]) blockers.push(`aucun ouvrier ${q} disponible`);
+    }
+
+    // Camp : sans ravitaillement, les ouvriers ne peuvent pas rester
+    if (p.camp) {
+      supplyCamp(p, d);
+      const total = Object.values(present).reduce((s, n) => s + n, 0);
+      let fed = 1;
+      for (const [good, rate] of campNeeds(p)) {
+        if (!total) break;
+        const share = (d.stock[good] || 0) / (total * rate);
+        if (share < 1) blockers.push(`camp : ${GOODS[good].name.toLowerCase()} insuffisante${good === 'food' ? 's' : ''} (${fmt((d.stock[good] || 0) * 1000)} kg pour ${fmt(total * rate * 1000)} kg)`);
+        fed = Math.min(fed, share);
+      }
+      for (const q in present) present[q] = Math.floor(present[q] * Math.min(1, fed));
+      const stay = Object.values(present).reduce((s, n) => s + n, 0);
+      for (const [good, rate] of campNeeds(p)) d.stock[good] = Math.max(0, (d.stock[good] || 0) - stay * rate);
+      p.camp.occupants = stay;
+    }
+
+    let laborCap = 1;
+    for (const q in tpl.labor) laborCap = Math.min(laborCap, (p.laborDone[q] + present[q] / WEEKS_PER_MONTH) / tpl.labor[q].monthMen);
+    let matCap = 1;
+    const capOf = {};
+    for (const m in tpl.materials) {
+      capOf[m] = (p.consumed[m] + (d.stock[m] || 0)) / tpl.materials[m];
+      matCap = Math.min(matCap, capOf[m]);
+    }
+    const next = Math.max(p.progress, Math.min(laborCap, matCap, 1));
+    if (matCap < Math.min(laborCap, 1) - 1e-9) {
+      for (const m in tpl.materials) {
+        if (capOf[m] > matCap + 1e-9) continue;
+        const w = materialWhere(m, d);
+        const u = GOODS[m].unit;
+        const where = [w.road >= 0.5 && `${fmt(w.road)} ${u} en route`, w.port >= 0.5 && `${fmt(w.port)} ${u} au port`, w.sea >= 0.5 && `${fmt(w.sea)} ${u} en mer`].filter(Boolean);
+        blockers.push(`manque ${ofGood(m)} sur le chantier` + (where.length ? ` (${where.join(', ')})` : ' : ni en stock ni commandé'));
+      }
+    }
+    const before = p.progress;
+    const advanced = next > before + 1e-9;
+    for (const m in tpl.materials) {
+      const use = next * tpl.materials[m] - p.consumed[m];
+      if (use > 0) { d.stock[m] = Math.max(0, (d.stock[m] || 0) - use); p.consumed[m] += use; }
+    }
+    for (const q in tpl.labor) p.laborDone[q] = next * tpl.labor[q].monthMen;
+    p.progress = next;
+    p.limiting = matCap < laborCap ? 'matériaux' : 'ouvriers';
+
+    // Salaires : on paie le travail fait ; sans matériaux, les ouvriers retournent à leurs affaires
+    const possible = Math.min(laborCap, 1) - before; // ce que les ouvriers présents pouvaient faire
+    const used = possible > 1e-9 ? clamp((next - before) / possible, 0, 1) : 0;
+    let wages = 0;
+    for (const q in present) wages += present[q] * WAGES[q] / WEEKS_PER_MONTH * used;
+    p.spent += wages;
+    state.weekWages += wages;
+
+    if (advanced !== p.working || (!advanced && blockers.join() !== p.blockers.join())) {
+      p.history.unshift({ day: state.day, msg: advanced ? 'Le chantier avance.' : 'Arrêt : ' + (blockers.join(' ; ') || 'cause inconnue') + '.' });
+      if (p.history.length > 30) p.history.length = 30;
+    }
+    p.working = advanced;
+    p.blockers = blockers;
+
+    if (p.progress >= 1 - 1e-9) completeProject(p);
+    else estimateEta(p, d);
+  }
+}
+
+// ETA : le plus lent des ouvriers (au rythme actuel possible) et de l'acheminement des matériaux manquants
+function estimateEta(p, d) {
+  const tpl = PROJECTS[p.type];
+  let weeks = 0;
+  p.etaReason = null;
+  for (const q in tpl.labor) {
+    const left = tpl.labor[q].monthMen - p.laborDone[q];
+    if (left <= 1e-9) continue;
+    const rate = Math.min(tpl.labor[q].max, state.workforce[q] || 0) / WEEKS_PER_MONTH;
+    if (rate <= 0) { p.eta = null; p.etaReason = `aucun ouvrier ${q}`; return; }
+    weeks = Math.max(weeks, left / rate);
+  }
+  const port = portDepot();
+  const trip = Math.max(0.25, travelDays(cellOf(port), cellOf(d)));
+  const atPort = d.id === port.id;
+  for (const m in tpl.materials) {
+    const missing = tpl.materials[m] - p.consumed[m] - (d.stock[m] || 0);
+    if (missing <= 1e-6) continue;
+    const w = materialWhere(m, d);
+    let have = w.road + w.port, shipWeeks = 0;
+    if (have < missing) {
+      let last = null;
+      for (const s of [...state.ships].sort((a, b) => a.arriveDay - b.arriveDay)) {
+        if (s.good !== m) continue;
+        have += s.qty;
+        last = s;
+        if (have >= missing) break;
+      }
+      if (have < missing - 1e-6) { p.eta = null; p.etaReason = `${qtyLabel(m, missing - have)} ${ofGood(m)} ni en stock ni commandés`; return; }
+      const queueT = state.ships.filter(s => s.arriveDay <= last.arriveDay).reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
+      shipWeeks = Math.max(0, last.arriveDay - state.day) / 7 + queueT / state.port.unloadTPerWeek;
+    }
+    const cartWeeks = atPort ? 0 : missing * GOODS[m].tons / Math.max(1e-6, state.carts * TRANSPORT.cartTons * 7 / (2 * trip)) + trip / 7;
+    weeks = Math.max(weeks, shipWeeks + (atPort ? 0 : trip / 7), cartWeeks);
+  }
+  p.eta = state.day + Math.ceil(weeks) * 7;
+}
+
+function completeProject(p) {
+  const tpl = PROJECTS[p.type];
+  p.status = 'done';
+  p.endDay = state.day;
+  p.eta = state.day;
+  for (const q in p.workers) p.workers[q] = 0;
+  if (tpl.effect.unloadTPerWeek) buildPort(p, tpl.effect.unloadTPerWeek);
+  if (p.camp) p.camp.status = 'pending';
+  const msg = 'Chantier achevé.' + (p.camp ? ' Le camp attend une décision : démonter ou laisser.' : '');
+  p.history.unshift({ day: state.day, msg });
+  addLog(`${p.name} : ${msg}`);
+}
+
+// Le port achevé devient le point de déchargement des navires
+function buildPort(p, unloadTPerWeek) {
+  const d = depotById(p.depotId);
+  if (d.id !== state.port.depotId) {
+    portDepot().name = 'Plage de débarquement';
+    state.port.depotId = d.id;
+    state.port.anchorage = findAnchorage(state.cells, d);
+  }
+  d.name = PORT.builtName;
+  state.port.unloadTPerWeek = unloadTPerWeek;
+  state.port.built = true;
+}
+
+// À la fin du chantier : démonter le camp, ou le laisser habité (hameau non officiel)
+function decideCamp(p, keep) {
+  if (!p.camp || p.camp.status !== 'pending') return;
+  const c = cellAt(p.x, p.y);
+  if (keep) {
+    const home = homeCell();
+    const settlers = Math.min(home.pop, Math.round(maxWorkers(PROJECTS[p.type]) * CAMP.settleShare));
+    home.pop -= settlers;
+    c.pop += settlers;
+    c.hamlet = true;
+    p.camp.status = 'hamlet';
+    addLog(`Le camp du ${p.name.toLowerCase()} reste habité : hameau non officiel de ${fmt(settlers)} habitants en ${cellName(c)}.`);
+  } else {
+    p.camp.status = 'dismantled';
+    addLog(`Le camp du ${p.name.toLowerCase()} est démonté.`);
+  }
+  p.history.unshift({ day: state.day, msg: keep ? 'Camp laissé : il devient un hameau.' : 'Camp démonté.' });
+}
+
+// Une ligne de statistiques par semaine (Institut des statistiques)
+function recordStats() {
+  const stockT = state.depots.reduce((s, d) => s + Object.entries(d.stock).reduce((t, [g, q]) => t + q * GOODS[g].tons, 0), 0);
+  const used = state.projects.filter(p => p.status === 'active').reduce((s, p) => s + Object.values(p.workers).reduce((a, n) => a + n, 0), 0);
+  const a = state.lastWeek;
+  state.history.push({
+    day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, wages: a.works,
+    pop: totalPopulation(), coverage: coverageShare(), stockT, workers: used,
+    sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
+  });
+  if (state.history.length > 520) state.history.shift();
+}
 
 // 2. Les navires arrivés mouillent devant le port
 function advanceShips() {
   for (const s of state.ships) {
     if (s.status !== 'sea' || state.day < s.arriveDay) continue;
     s.status = 'anchor';
-    addLog(`Le navire ${s.name} mouille devant le port avec ${qtyLabel(s.good, s.qty)} de ${GOODS[s.good].name.toLowerCase()}.`);
+    addLog(`Le navire ${s.name} mouille devant le port avec ${qtyLabel(s.good, s.qty)} ${ofGood(s.good)}.`);
   }
 }
 
@@ -400,11 +695,19 @@ function unloadPort() {
   for (const s of state.ships) {
     if (s.status !== 'anchor' || cap <= 1e-9) continue;
     const g = GOODS[s.good];
-    const n = Math.min(s.qty, g.fleet ? Math.floor(cap / g.tons) : cap / g.tons); // une charrette se décharge entière
+    const whole = g.fleet || g.workers; // une charrette ou une équipe débarque entière
+    const n = Math.min(s.qty, whole ? Math.floor(cap / g.tons) : cap / g.tons);
     if (n <= 0) continue;
     s.qty -= n;
     cap -= n * g.tons;
     if (g.fleet) state.carts += n;
+    else if (g.workers) {
+      // Les équipes étrangères débarquent : elles rejoignent la main-d'œuvre et logent au port
+      for (const q in g.workers) {
+        state.workforce[q] = (state.workforce[q] || 0) + g.workers[q] * n;
+        cellOf(port).pop += g.workers[q] * n;
+      }
+    }
     else port.stock[s.good] = (port.stock[s.good] || 0) + n;
     if (s.qty <= 1e-6) {
       s.status = 'done';
@@ -420,7 +723,8 @@ function transportGoods() {
   let free = state.carts;
   for (const o of state.transports) {
     const from = depotById(o.from);
-    const available = from.stock[o.good] || 0;
+    const well = GOODS[o.good].well && from.id === state.port.depotId; // le puits du port ne tarit pas
+    const available = well ? Infinity : from.stock[o.good] || 0;
     const want = Math.min(o.qty, available);
     if (want <= 1e-9) { o.blocked = `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
     if (free <= 1e-9) { o.blocked = 'toutes les charrettes sont occupées'; continue; }
@@ -428,10 +732,10 @@ function transportGoods() {
     const carts = Math.min(free, want / unitsPerCart);
     const sent = carts * unitsPerCart;
     free -= carts;
-    from.stock[o.good] = available - sent;
+    if (!well) from.stock[o.good] = available - sent;
     o.qty -= sent;
     o.blocked = null;
-    state.inTransit.push({ order: o.id, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
+    state.inTransit.push({ order: o.id, project: o.project, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
   }
   state.cartsUsed = state.carts - free;
   state.transports = state.transports.filter(o => o.qty > 1e-6);
@@ -471,10 +775,10 @@ function frame(now) {
 const canvas = document.getElementById('map');
 const ctx = canvas.getContext('2d');
 const view = { cell: 30 };
-const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: false };
-let hover = null, selected = null, openBureau = null;
-let pickTransport = null; // { good, qty } pendant le choix de la destination sur la carte
-let formsFor = null;      // case pour laquelle les formulaires du panneau sont construits
+const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: true };
+let hover = null, selected = null;
+// Choix sur la carte : { kind: 'transport', good, qty } ou { kind: 'site', projectId }
+let pick = null;
 
 function resizeCanvas() {
   const box = canvas.parentElement;
@@ -503,6 +807,7 @@ function render() {
   renderHud();
   renderMap();
   renderPanel();
+  renderDrawer();
   renderHoverInfo();
 }
 
@@ -663,8 +968,40 @@ function renderMap() {
     }
   }
 
+  // Calque chantiers : cadre, barre d'avancement, camp ou hameau
+  if (layersOn.sites) {
+    for (const p of state.projects) {
+      if (p.status === 'draft' && !(pick && pick.projectId === p.id) && ui.project !== p.id) continue;
+      const x = p.x * k, y = p.y * k;
+      if (p.status !== 'done') {
+        ctx.strokeStyle = p.status === 'draft' ? '#d9a400' : p.working ? '#c46a00' : '#a3302b';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash(p.status === 'draft' ? [4, 3] : []);
+        ctx.strokeRect(x + 3, y + 3, k - 6, k - 6);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(x + 3, y + k - 8, k - 6, 5);
+        ctx.fillStyle = '#ffb000';
+        ctx.fillRect(x + 3, y + k - 8, (k - 6) * p.progress, 5);
+      }
+      if (p.camp && p.camp.status !== 'dismantled') drawCamp(x, y, k, p.camp.status === 'hamlet');
+    }
+  }
+  if (state.port.built) {
+    const P = portDepot();
+    ctx.fillStyle = '#2a2620';
+    ctx.beginPath();
+    ctx.arc((P.x + 0.22) * k, (P.y + 0.22) * k, k * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f3ede0';
+    ctx.font = `${Math.max(9, k * 0.26) | 0}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚓', (P.x + 0.22) * k, (P.y + 0.24) * k);
+  }
+
   // Choix de la destination d'un transport
-  if (pickTransport && hover && isLandCell(hover)) {
+  if (pick && pick.kind === 'transport' && hover && isLandCell(hover)) {
     const P = portDepot();
     ctx.strokeStyle = '#d9a400';
     ctx.lineWidth = 3;
@@ -714,6 +1051,23 @@ function renderMap() {
   ctx.fillText('N ↑', W - k * 0.8, W - k * 0.5);
 }
 
+// Tente (camp) ou maison (hameau) dans le coin de la case
+function drawCamp(x, y, k, hamlet) {
+  const cx = x + k * 0.78, cy = y + k * 0.3, s = k * 0.18;
+  ctx.fillStyle = hamlet ? '#7a4b2a' : '#e8dcc0';
+  ctx.strokeStyle = '#2a2620';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  if (hamlet) {
+    ctx.moveTo(cx - s, cy + s); ctx.lineTo(cx - s, cy); ctx.lineTo(cx, cy - s); ctx.lineTo(cx + s, cy); ctx.lineTo(cx + s, cy + s);
+  } else {
+    ctx.moveTo(cx - s, cy + s); ctx.lineTo(cx, cy - s); ctx.lineTo(cx + s, cy + s);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
 function drawShip(x, y, k) {
   ctx.fillStyle = '#3b2a1a';
   ctx.beginPath();
@@ -761,32 +1115,86 @@ function row(label, value) { return `<tr><th>${label}</th><td>${value}</td></tr>
 // Ligne d'information sur la case survolée, au-dessus de la carte
 function renderHoverInfo() {
   const el = document.getElementById('hoverinfo');
-  if (pickTransport) {
-    const dest = hover && isLandCell(hover) ? ` · ${cellName(hover)} : ${formatTravel(travelDays(cellOf(portDepot()), hover))} de trajet` : '';
-    el.innerHTML = `<b>Destination du transport</b> (${qtyLabel(pickTransport.good, pickTransport.qty)} de ${GOODS[pickTransport.good].name.toLowerCase()}) : cliquez une case · Échap pour annuler${dest}`;
+  if (pick) {
+    const c = hover && isLandCell(hover) ? hover : null;
+    if (pick.kind === 'transport') {
+      const dest = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de trajet` : '';
+      el.innerHTML = `<b>Destination du transport</b> (${qtyLabel(pick.good, pick.qty)} ${ofGood(pick.good)}) : cliquez une case · Échap pour annuler${dest}`;
+    } else {
+      const p = projectById(pick.projectId);
+      const err = hover ? siteError(PROJECTS[p.type], hover) : null;
+      const info = hover ? ` · ${cellName(hover)} : ${err || 'possible, ' + formatTravel(travelDays(homeCell(), hover)) + ' des logements' + (travelDays(homeCell(), hover) > CAMP.commuteMaxDays ? ', camp nécessaire' : '')}` : '';
+      el.innerHTML = `<b>Emplacement du ${p.name.toLowerCase()}</b> : cliquez une case · Échap pour annuler${info}`;
+    }
     return;
   }
   const c = hover;
   if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour l’ouvrir.'; return; }
   let t = `${cellName(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}`;
   if (isLandCell(c)) t += ` · ${fmt(c.alt)} m · ${formatTravel(travelDays(cellOf(portDepot()), c))} du port`;
-  if (c.pop) t += ` · ${fmt(c.pop)} hab.`;
+  if (c.pop) t += ` · ${fmt(c.pop)} hab.${c.hamlet ? ' (hameau)' : ''}`;
   const d = depotAt(c);
   if (d) t += ` · ${d.name}`;
+  const p = projectAt(c);
+  if (p) t += ` · ${p.name} ${fmt(p.progress * 100)} %`;
   el.textContent = t;
 }
 
+// ---------- Petits gabarits HTML ----------
+const note = t => `<p class="note">${t}</p>`;
+const bar = (v, label = '') => `<div class="bar"><span style="width:${clamp(v * 100, 0, 100)}%"></span><b>${label || fmt(v * 100) + ' %'}</b></div>`;
+const button = (action, label, attrs = '') => `<button data-action="${action}" ${attrs}>${label}</button>`;
+const etaText = p => p.status === 'done' ? 'achevé le ' + shortDate(p.endDay) : p.eta ? shortDate(p.eta) : 'indéterminée' + (p.etaReason ? ` : ${p.etaReason}` : '');
+const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'done' ? 'achevé' : p.working ? 'en cours' : 'arrêté';
+
+const stockRows = stock => {
+  const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
+  return goods.length ? goods.map(g => row(GOODS[g].name, qtyLabel(g, stock[g]))).join('') : row('Vide', '');
+};
+
+function transportLine(o) {
+  const inRoad = sumQty(state.inTransit, t => t.order === o.id);
+  let html = `<li><b>${qtyLabel(o.good, o.total)} ${ofGood(o.good)}</b> → ${depotById(o.to).name}`;
+  if (o.project) html += ` <small>(${projectById(o.project).name})</small>`;
+  html += `<br>${qtyLabel(o.good, o.qty)} à expédier · ${qtyLabel(o.good, inRoad)} en route · ${formatTravel(tripDays(o))} de trajet`;
+  if (o.blocked) html += `<br><span class="warn">Bloqué : ${o.blocked}.</span>`;
+  return html + '</li>';
+}
+
+function shipsHtml() {
+  if (!state.ships.length) return note('Aucun navire attendu.');
+  return '<ul class="list">' + state.ships.map(s => {
+    const what = `${qtyLabel(s.good, s.qty)} ${ofGood(s.good)}`;
+    return s.status === 'anchor'
+      ? `<li><b>${s.name}</b> · au mouillage<br>reste ${what} à décharger</li>`
+      : `<li><b>${s.name}</b> · en mer<br>${what}, arrivée le ${shortDate(s.arriveDay)}</li>`;
+  }).join('') + '</ul>';
+}
+
+// ---------- Panneau de droite : la case sélectionnée ----------
 function renderPanel() {
-  const panel = document.getElementById('panel');
-  const c = selected || cellAt(state.landing.x, state.landing.y);
-  if (formsFor !== c) {
-    panel.innerHTML = '<div id="liveTop"></div><div id="forms"></div><div id="liveBottom"></div>';
-    document.getElementById('forms').innerHTML = formsHtml(c);
-    formsFor = c;
-    updateQuotes();
+  const c = selected || cellOf(portDepot());
+  let html = cellHtml(c);
+  const d = depotAt(c);
+  if (d) {
+    const isPort = d.id === state.port.depotId;
+    html += `<h3>${isPort ? 'Stock du port' : d.name}</h3><table>${stockRows(d.stock)}</table>`;
+    if (isPort) {
+      html += `<table>${row('Déchargement', `${fmt(state.port.unloadTPerWeek)} t / semaine`)}${row('Navires attendus', fmt(state.ships.length))}</table>`;
+      html += button('open-bureau', 'Port et flux : ministère du Commerce', 'data-id="commerce" class="wide"');
+    }
   }
-  document.getElementById('liveTop').innerHTML = cellHtml(c) + depotHtml(c);
-  document.getElementById('liveBottom').innerHTML = accountsHtml() + journalHtml();
+  const p = projectAt(c);
+  if (p) {
+    html += `<h3>${p.name}</h3>${bar(p.progress)}<table>${row('État', statusText(p))}${row('ETA', etaText(p))}</table>`;
+    if (p.blockers.length && p.status === 'active' && !p.working) html += `<p class="warn">${p.blockers.join(' ; ')}</p>`;
+    html += button('open-project', 'Ouvrir la fiche du projet', `data-id="${p.id}" class="wide"`);
+  }
+  if (state.log.length) {
+    html += '<h3>Journal</h3><ul class="journal">' +
+      state.log.slice(0, 8).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>';
+  }
+  document.getElementById('panel').innerHTML = html;
 }
 
 function cellHtml(c) {
@@ -797,138 +1205,313 @@ function cellHtml(c) {
   if (isLandCell(c)) {
     html += row('Altitude', fmt(c.alt) + ' m');
     html += row('Gisement', 'inconnu (non prospecté)');
-    html += row('Population', fmt(c.pop));
+    html += row('Population', fmt(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
     html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
     html += row('Traversée', formatTravel(c.cross));
     html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
   }
   html += '</table>';
-  if (c.x === state.landing.x && c.y === state.landing.y) html += '<p class="note">Site de débarquement des colons, près de l’embouchure du fleuve. Une préfecture provisoire y siège.</p>';
+  if (c.x === state.landing.x && c.y === state.landing.y) html += note('Site de débarquement des colons, près de l’embouchure du fleuve. Ils y logent ; une préfecture provisoire y siège.');
   return html;
 }
 
-const stockRows = stock => {
-  const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
-  return goods.length ? goods.map(g => row(GOODS[g].name, qtyLabel(g, stock[g]))).join('') : row('Vide', '');
+// ---------- Volet du bas : bureaux et fiches de projet ----------
+const ui = { bureau: null, tab: 0, project: null, impGood: 'sawnWood', impQty: 50, trGood: 'food', trQty: 20 };
+let drawerWasOpen = false;
+
+function renderDrawer() {
+  const el = document.getElementById('bureau');
+  const open = !!(ui.bureau || ui.project);
+  el.hidden = !open;
+  document.querySelectorAll('#bureaus button').forEach(b => b.classList.toggle('active', b.dataset.bureau === ui.bureau));
+  if (open !== drawerWasOpen) { drawerWasOpen = open; requestAnimationFrame(resizeCanvas); }
+  if (!open) return;
+  // Ne pas reconstruire le volet pendant que le joueur saisit une valeur
+  const f = document.activeElement;
+  if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT')) return;
+  el.innerHTML = ui.project ? projectSheetHtml(projectById(ui.project)) : bureauHtml(ui.bureau);
+  updateQuotes();
+}
+
+function bureauHtml(id) {
+  const b = BUREAUS.find(x => x.id === id);
+  const tabs = BUREAU_TABS.map((t, i) =>
+    `<button data-action="tab" data-tab="${i}" ${i === 3 ? 'disabled title="Pas de réforme dans le prototype"' : ''} class="${i === ui.tab ? 'active' : ''}">${t}</button>`).join('');
+  return `
+    <div class="bureau-head">
+      <h2>${b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
+      <div class="tabs">${tabs}</div>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">${bureauTabHtml(id, ui.tab)}</div>`;
+}
+
+const BUREAU_VIEWS = {
+  governor: [governorSummary],
+  stats: [statsSummary],
+  finance: [financeSummary],
+  economy: [economySummary],
+  commerce: [commerceSummary],
+  works: [worksSummary, null, worksCapex],
 };
 
-function transportLine(o) {
-  const inRoad = state.inTransit.filter(t => t.order === o.id).reduce((s, t) => s + t.qty, 0);
-  let html = `<li><b>${qtyLabel(o.good, o.total)} de ${GOODS[o.good].name.toLowerCase()}</b> → ${depotById(o.to).name}<br>`;
-  html += `${qtyLabel(o.good, o.qty)} à expédier · ${qtyLabel(o.good, inRoad)} en route · ${formatTravel(tripDays(o))} de trajet`;
-  if (o.blocked) html += `<br><span class="warn">Bloqué : ${o.blocked}.</span>`;
-  return html + '</li>';
+function bureauTabHtml(id, tab) {
+  const view = (BUREAU_VIEWS[id] || [])[tab];
+  if (view) return view();
+  if (tab === 1) return note('Budget de fonctionnement, alloué face au consommé : arrive au jalon 5.');
+  if (tab === 2) return note('Aucun projet porté par ce bureau pour l’instant.');
+  if (tab === 3) return note('Pas de réforme dans le prototype.');
+  return note('Ce bureau n’a pas encore d’activité.');
 }
 
-function depotHtml(c) {
-  const d = depotAt(c);
-  if (!d) return '';
-  const isPort = d.id === state.port.depotId;
-  let html = `<h3>${isPort ? 'Stock du port' : d.name}</h3><table>${stockRows(d.stock)}</table>`;
-
-  if (!isPort) {
-    const coming = {};
-    for (const o of state.transports) if (o.to === d.id) coming[o.good] = (coming[o.good] || 0) + o.qty;
-    for (const t of state.inTransit) if (t.to === d.id) coming[t.good] = (coming[t.good] || 0) + t.qty;
-    const goods = Object.keys(coming).filter(g => coming[g] >= 0.5);
-    if (goods.length) html += `<h3>Attendu à ce dépôt</h3><table>${goods.map(g => row(GOODS[g].name, qtyLabel(g, coming[g]))).join('')}</table>`;
-    return html;
+// Gouverneur : vue d'ensemble et alertes
+function alerts() {
+  const list = [];
+  for (const p of state.projects) {
+    if (p.status === 'active' && !p.working) list.push(`${p.name} arrêté : ${p.blockers.join(' ; ') || 'cause inconnue'}.`);
+    if (p.camp && p.camp.status === 'pending') list.push(`${p.name} : décider du sort du camp (démonter ou laisser).`);
   }
+  for (const o of state.transports) if (o.blocked && !o.project) list.push(`Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`);
+  const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
+  if (monthly < 0 && state.treasury / -monthly < 12) list.push(`Trésorerie : moins d’un an de réserve au rythme actuel (${fmt(state.treasury / -monthly)} mois).`);
+  return list;
+}
 
-  html += '<h3>Port</h3><table>';
-  html += row('Déchargement', `${fmt(state.port.unloadTPerWeek)} t / semaine<br><small>à la plage, sans quai</small>`);
-  html += row('Déchargé la semaine passée', fmt(state.port.lastUnloadedT) + ' t');
-  html += row('Charrettes', `${fmt(state.carts)} (${fmt(state.cartsUsed)} occupées)`);
-  html += '</table>';
+function kpis(items) {
+  return '<div class="kpis">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
+}
 
-  html += '<h3>Navires</h3>';
-  if (!state.ships.length) html += '<p class="note">Aucun navire attendu.</p>';
-  else {
-    html += '<ul class="list">';
-    for (const s of state.ships) {
-      const what = `${qtyLabel(s.good, s.qty)} de ${GOODS[s.good].name.toLowerCase()}`;
-      html += s.status === 'anchor'
-        ? `<li><b>${s.name}</b> · au mouillage<br>reste ${what} à décharger</li>`
-        : `<li><b>${s.name}</b> · en mer<br>${what}, arrivée le ${shortDate(s.arriveDay)}</li>`;
-    }
-    html += '</ul>';
-  }
-
-  const orders = state.transports.filter(o => o.from === d.id);
-  html += '<h3>Transports en cours</h3>';
-  html += orders.length ? `<ul class="list">${orders.map(transportLine).join('')}</ul>` : '<p class="note">Aucun transport en cours.</p>';
+function governorSummary() {
+  const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
+  let html = kpis([
+    ['Trésorerie', fmt(state.treasury)],
+    ['Solde mensuel', fmtSigned(monthly), monthly < 0 ? 'neg' : 'pos'],
+    ['Population', fmt(totalPopulation())],
+    ['Couverture', fmt(coverageShare() * 100) + ' %'],
+    ['Chantiers actifs', fmt(state.projects.filter(p => p.status === 'active').length)],
+    ['Navires attendus', fmt(state.ships.length)],
+  ]);
+  const al = alerts();
+  html += '<div class="cols"><div><h3>Alertes</h3>' + (al.length ? `<ul class="list warnlist">${al.map(a => `<li>${a}</li>`).join('')}</ul>` : note('Aucune alerte.')) + '</div>';
+  html += '<div><h3>Projets</h3>' + (state.projects.length ? projectList(state.projects) : note('Aucun projet. Les Travaux publics en préparent depuis leur onglet CAPEX.')) + '</div>';
+  html += '<div><h3>Journal</h3><ul class="journal">' + state.log.slice(0, 10).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div></div>';
   return html;
 }
 
-// Formulaires du port : reconstruits seulement quand la case sélectionnée change
-function formsHtml(c) {
-  const d = depotAt(c);
-  if (!d || d.id !== state.port.depotId) return '';
-  const opts = goods => goods.map(g => `<option value="${g}">${GOODS[g].name} (${GOODS[g].unit})</option>`).join('');
-  const all = Object.keys(GOODS), stockable = all.filter(g => !GOODS[g].fleet);
-  return `
-    <h3>Commander à l’étranger</h3>
-    <div class="form"><select id="impGood">${opts(all)}</select><input id="impQty" type="number" min="1" step="1" value="50"><button id="impBtn">Commander</button></div>
-    <p class="quote" id="impQuote"></p>
-    <h3>Transporter depuis le port</h3>
-    <div class="form"><select id="trGood">${opts(stockable)}</select><input id="trQty" type="number" min="1" step="1" value="20"><button id="trBtn">Destination…</button></div>
-    <p class="quote" id="trQuote">Choisissez ensuite la case de destination sur la carte.</p>`;
+// Institut des statistiques : séries hebdomadaires
+function sparkline(values, color = 'var(--ink)') {
+  if (values.length < 2) return '<svg class="spark"></svg>';
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  const pts = values.map((v, i) => `${(i / (values.length - 1) * 200).toFixed(1)},${(38 - (v - min) / span * 34).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function statsSummary() {
+  const h = state.history;
+  if (!h.length) return note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');
+  const last = h.slice(-52);
+  const series = [
+    ['Trésorerie', r => r.treasury], ['Solde de la semaine', r => r.net], ['Population', r => r.pop],
+    ['Couverture (%)', r => r.coverage * 100], ['Stocks à terre (t)', r => r.stockT], ['Cargaisons en mer (t)', r => r.sea],
+    ['Ouvriers sur les chantiers', r => r.workers],
+  ];
+  let html = `<p class="sub">${fmt(last.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="stats">`;
+  for (const [label, f] of series) {
+    const v = last.map(f);
+    html += `<div><span>${label}</span><b>${fmt(v[v.length - 1])}</b>${sparkline(v)}</div>`;
+  }
+  html += '</div><h3>Dernières semaines</h3><table class="grid"><tr><th>Semaine du</th><th>Trésorerie</th><th>Solde</th><th>Importations</th><th>Salaires chantiers</th><th>Stocks (t)</th><th>En mer (t)</th></tr>';
+  for (const r of h.slice(-8).reverse()) {
+    html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmt(r.treasury)}</td><td>${fmtSigned(r.net)}</td><td>${fmt(r.imports || 0)}</td><td>${fmt(r.wages || 0)}</td><td>${fmt(r.stockT)}</td><td>${fmt(r.sea)}</td></tr>`;
+  }
+  return html + '</table>';
+}
+
+// Finances : comptes de la semaine
+function financeSummary() {
+  const a = state.lastWeek || weeklyAccounts();
+  let html = kpis([['Trésorerie', fmt(state.treasury)], ['Solde mensuel prévu', fmtSigned(weeklyAccounts().net * WEEKS_PER_MONTH)], ['Commandes à payer', fmt(state.pendingImports)]]);
+  html += `<div class="cols"><div><h3>${state.lastWeek ? 'Comptes de la semaine écoulée' : 'Comptes prévus par semaine'}</h3><table>`;
+  html += row('Impôt sur les revenus (10 %)', fmtSigned(a.tax));
+  html += row('Dotation de la commission', fmtSigned(a.endowment));
+  html += row('Fonctionnement des bureaux', fmtSigned(-a.opex));
+  html += row('Charretiers', fmtSigned(-a.transport));
+  html += row('Salaires des chantiers', fmtSigned(-(a.works || 0)));
+  html += row('Importations', fmtSigned(-(a.imports || 0)));
+  html += row('<b>Solde</b>', `<b>${fmtSigned(a.net)}</b>`);
+  html += '</table></div><div>' + note('Dette locale, réserve des entreprises et arrêt des chantiers par ministère en cas de trésorerie vide : jalon 5.') + '</div></div>';
+  return html;
+}
+
+// Économie : stratégie et grands choix
+function economySummary() {
+  const a = weeklyAccounts();
+  const own = a.tax / (a.tax + a.endowment || 1);
+  return kpis([['Recettes propres', fmt(own * 100) + ' %'], ['Dotation', fmt((1 - own) * 100) + ' %'], ['Main-d’œuvre des chantiers', `${fmt(state.workforce.N)} N · ${fmt(state.workforce.Q)} Q`]])
+    + note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10. Les grands choix économiques (production locale, concessions, offres d’amorçage) arriveront avec les jalons suivants.');
+}
+
+// Commerce : port, navires, commandes et flux
+function commerceSummary() {
+  const port = portDepot();
+  const opts = (goods, cur) => goods.map(g => `<option value="${g}" ${g === cur ? 'selected' : ''}>${GOODS[g].name} (${GOODS[g].unit})</option>`).join('');
+  const importable = Object.keys(GOODS).filter(g => !GOODS[g].well);
+  const movable = Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].workers);
+  const manual = state.transports.filter(o => !o.project), projectOrders = state.transports.filter(o => o.project);
+  let html = kpis([
+    ['Déchargement', `${fmt(state.port.unloadTPerWeek)} t / sem.`],
+    ['Déchargé la semaine passée', fmt(state.port.lastUnloadedT) + ' t'],
+    ['Charrettes', `${fmt(state.carts)} (${fmt(state.cartsUsed)} occupées)`],
+    ['Cargaisons en mer', fmt(state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0)) + ' t'],
+  ]);
+  html += `<p class="sub">${port.name} en ${cellName(port)} · ${state.port.built ? 'à quai' : 'à la plage, par chaloupes, sans quai'}</p>`;
+  html += `<div class="cols">
+    <div><h3>Stock du port</h3><table>${stockRows(port.stock)}</table></div>
+    <div><h3>Navires</h3>${shipsHtml()}</div>
+    <div>
+      <h3>Commander à l’étranger (${IMPORT.origin})</h3>
+      <div class="form"><select id="impGood">${opts(importable, ui.impGood)}</select><input id="impQty" type="number" min="1" step="1" value="${ui.impQty}">${button('import', 'Commander')}</div>
+      <p class="quote" id="impQuote"></p>
+      <h3>Transporter depuis le port</h3>
+      <div class="form"><select id="trGood">${opts(movable, ui.trGood)}</select><input id="trQty" type="number" min="1" step="1" value="${ui.trQty}">${button('transport', 'Destination…')}</div>
+      <p class="quote">Choisissez ensuite la case de destination sur la carte.</p>
+    </div>
+    <div><h3>Transports ordonnés</h3>${manual.length ? `<ul class="list">${manual.map(transportLine).join('')}</ul>` : note('Aucun.')}
+      <h3>Approvisionnement des chantiers</h3>${projectOrders.length ? `<ul class="list">${projectOrders.map(transportLine).join('')}</ul>` : note('Aucun.')}</div>
+  </div>`;
+  return html;
 }
 
 function updateQuotes() {
   const el = document.getElementById('impQuote');
   if (!el) return;
-  const good = document.getElementById('impGood').value;
-  const qty = Math.floor(Number(document.getElementById('impQty').value));
+  const qty = Math.floor(Number(ui.impQty));
   if (!(qty > 0)) { el.textContent = 'Quantité invalide.'; return; }
-  const q = importQuote(good, qty);
+  const q = importQuote(ui.impGood, qty);
   const short = q.cost > state.treasury - state.pendingImports;
   el.innerHTML = `Coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}) · ${fmt(q.tons)} t · ${q.ships} navire${q.ships > 1 ? 's' : ''} · arrivée le ${shortDate(q.arriveDay)}`
     + ` · déchargement ≈ ${fmt(Math.ceil(q.tons / state.port.unloadTPerWeek))} sem.`
     + (short ? '<br><span class="warn">Trésorerie insuffisante.</span>' : '');
 }
 
-function accountsHtml() {
-  const a = state.lastWeek || weeklyAccounts();
-  let html = `<h3>${state.lastWeek ? 'Comptes de la semaine écoulée' : 'Comptes prévus par semaine'}</h3><table>`;
-  html += row('Impôt sur les revenus', fmtSigned(a.tax));
-  html += row('Dotation de la commission', fmtSigned(a.endowment));
-  html += row('Fonctionnement des bureaux', fmtSigned(-a.opex));
-  html += row('Charretiers', fmtSigned(-a.transport));
-  if (a.imports) html += row('Importations', fmtSigned(-a.imports));
-  html += row('<b>Solde</b>', `<b>${fmtSigned(a.net)}</b>`);
-  html += '</table>';
-  if (state.pendingImports) html += `<p class="note">Commandes à payer au prochain tick : ${fmt(state.pendingImports)}</p>`;
-  return html;
+// Travaux publics : chantiers en cours et main-d'œuvre
+function projectList(list) {
+  return '<ul class="list">' + list.map(p => `<li>
+      <a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a> · ${statusText(p)}${p.status !== 'draft' ? ' · ' + cellName(p) : ''}
+      ${p.status === 'draft' ? '' : bar(p.progress)}
+      ${p.status === 'active' ? `ETA : ${etaText(p)}` : ''}
+      ${p.status === 'active' && !p.working && p.blockers.length ? `<br><span class="warn">${p.blockers.join(' ; ')}</span>` : ''}
+    </li>`).join('') + '</ul>';
 }
 
-function journalHtml() {
-  if (!state.log.length) return '';
-  return '<h3>Journal</h3><ul class="journal">' +
-    state.log.slice(0, 12).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>';
+function workforceTable() {
+  const used = {};
+  for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
+  return '<table>' + Object.keys(state.workforce).map(q =>
+    row(QUALIFICATIONS[q], `${fmt(used[q] || 0)} sur chantier / ${fmt(state.workforce[q])}`)).join('') + '</table>'
+    + note('Pour plus d’ouvriers, le Commerce peut faire venir des équipes étrangères par navire.');
 }
 
-// Contenu d'un bureau : volet en bas de l'écran, sous la carte
-function renderBureau() {
-  const el = document.getElementById('bureau');
-  el.hidden = !openBureau;
-  document.body.classList.toggle('bureau-open', !!openBureau);
-  document.querySelectorAll('#bureaus button').forEach(b => b.classList.toggle('active', b.dataset.bureau === openBureau));
-  requestAnimationFrame(resizeCanvas); // la carte cède de la place au volet
-  if (!openBureau) return;
-  const b = BUREAUS.find(x => x.id === openBureau);
-  el.innerHTML = `
+function worksSummary() {
+  const active = state.projects.filter(p => p.status !== 'draft');
+  return `<div class="cols"><div><h3>Chantiers</h3>${active.length ? projectList(active) : note('Aucun chantier lancé. Voir l’onglet CAPEX.')}</div>
+    <div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
+}
+
+function worksCapex() {
+  let html = '<div class="cols"><div><h3>Projets</h3>';
+  html += state.projects.length ? projectList(state.projects) : note('Aucun projet.');
+  html += '</div><div><h3>Projets possibles</h3><ul class="list">';
+  for (const type in PROJECTS) {
+    const tpl = PROJECTS[type];
+    const taken = state.projects.some(p => p.type === type);
+    html += `<li><b>${tpl.name}</b><br>${tpl.description}<br>${taken ? '<small>Déjà engagé.</small>' : button('prepare', 'Préparer le projet', `data-type="${type}"`)}</li>`;
+  }
+  return html + '</ul></div></div>';
+}
+
+// ---------- Fiche de suivi de projet ----------
+function projectSheetHtml(p) {
+  const tpl = PROJECTS[p.type];
+  const site = cellAt(p.x, p.y);
+  const d = p.depotId ? depotById(p.depotId) : null;
+  const plan = projectPlan(p);
+  const draft = p.status === 'draft';
+  let html = `
     <div class="bureau-head">
-      <h2>${b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'}</span>
-      <div class="tabs">${BUREAU_TABS.map((t, i) => `<button ${i ? 'disabled' : 'class="active"'}>${t}</button>`).join('')}</div>
-      <button class="close" id="closeBureau" title="Fermer">✕</button>
+      ${button('back', '← CAPEX des Travaux publics')}
+      <h2>${p.name}</h2><span class="sub">Travaux publics · montage public · ${cellName(site)} · ${statusText(p)}</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
-    <p class="note">Les quatre onglets des bureaux arrivent au jalon 5.</p>`;
+    <div class="bureau-body">`;
+
+  // En-tête : avancement et ETA
+  if (!draft) {
+    html += kpis([
+      ['Avancement', fmt(p.progress * 100) + ' %'],
+      ['ETA', etaText(p)],
+      ['Durée minimale', fmt(plan.minWeeks) + ' sem.'],
+      ['Facteur limitant', p.status === 'active' ? p.limiting : '—'],
+    ]) + bar(p.progress);
+    if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
+  } else {
+    const err = siteError(tpl, site);
+    html += `<p>${tpl.description}</p><p>Emplacement : <b>${cellName(site)}</b> · ${formatTravel(travelDays(homeCell(), site))} des logements · ${needsCamp(p) ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'} ${button('pick-site', 'Choisir sur la carte…', `data-id="${p.id}"`)}</p>`;
+    if (err) html += `<p class="warn">${err}</p>`;
+  }
+
+  html += '<div class="cols">';
+
+  // Matériaux
+  html += '<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>Sur place</th><th>En route</th><th>Au port</th><th>En mer</th><th>Source</th></tr>';
+  for (const m in tpl.materials) {
+    const w = materialWhere(m, d);
+    const src = draft
+      ? `<select data-source="${m}" data-id="${p.id}"><option value="local" ${p.sources[m] === 'local' ? 'selected' : ''}>locale</option><option value="import" ${p.sources[m] === 'import' ? 'selected' : ''}>importation</option></select>`
+      : (p.sources[m] === 'import' ? 'importation' : 'locale');
+    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, tpl.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(draft ? portDepot().stock[m] || 0 : w.port)}</td><td>${fmt(w.sea)}</td><td>${src}</td></tr>`;
+  }
+  html += '</table>';
+  if (draft) html += note('Locale : pris sur le stock du port (rien ne se produit encore sur place). Importation : commandé à ' + IMPORT.origin + ' au lancement, arrive par navire.');
+  html += '</div>';
+
+  // Ouvriers et logement
+  html += '<div><h3>Ouvriers et logement</h3><table class="grid"><tr><th></th><th>Travail</th><th>Fait</th><th>Présents</th><th>Plafond</th></tr>';
+  for (const q in tpl.labor) {
+    const l = tpl.labor[q];
+    html += `<tr><td>${q}</td><td>${fmt(l.monthMen)} mois-h.</td><td>${fmt(p.laborDone[q])}</td><td>${fmt(p.workers[q])}</td><td>${fmt(l.max)}</td></tr>`;
+  }
+  html += '</table>';
+  if (p.camp) {
+    const cs = { active: 'en service', pending: 'chantier fini, à démonter ou laisser', hamlet: 'laissé : hameau non officiel', dismantled: 'démonté' }[p.camp.status];
+    html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmt(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}${p.camp.water ? row('Eau sur place', fmt(d.stock.water || 0) + ' t') : row('Eau', 'fleuve à côté')}</table>`;
+    if (p.camp.status === 'pending') html += `<p>${button('camp-remove', 'Démonter le camp', `data-id="${p.id}"`)} ${button('camp-keep', 'Laisser le camp (hameau)', `data-id="${p.id}"`)}</p>`;
+  } else html += note(draft && needsCamp(p) ? 'Un camp sera monté au lancement.' : 'Site dans le rayon de trajet quotidien des logements : pas de camp.');
+  html += '</div>';
+
+  // Coûts
+  html += '<div><h3>Coûts</h3><table>';
+  html += row('Matériaux importés (prévu)', fmt(plan.materials));
+  html += row('Salaires (prévu)', fmt(plan.labor));
+  if (plan.camp) html += row('Vivres du camp (valeur prévue)', fmt(plan.camp));
+  html += row('<b>Total prévu</b>', `<b>${fmt(plan.total)}</b>`);
+  if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(p.spent)}</b>`);
+  html += '</table>';
+  if (draft) {
+    const short = plan.materials > state.treasury - state.pendingImports;
+    html += `<p>${button('launch', 'Lancer le chantier', `data-id="${p.id}" ${short || siteError(tpl, site) ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+    if (short) html += '<p class="warn">Trésorerie insuffisante pour les importations.</p>';
+  }
+  html += '</div>';
+
+  // Historique
+  if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  return html + '</div></div>';
 }
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 2; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 3; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -943,6 +1526,7 @@ function applyState(s) {
   if (s.version !== SAVE_VERSION) throw new Error('version');
   state = s;
   hover = selected = null;
+  ui.project = null;
   cancelPick();
   afterMapChange();
   render();
@@ -979,9 +1563,64 @@ function importGame(file) {
 
 // ================= Interface =================
 function cancelPick() {
-  pickTransport = null;
+  pick = null;
   canvas.classList.remove('picking');
   renderHoverInfo();
+}
+
+function startPick(p) {
+  pick = p;
+  canvas.classList.add('picking');
+  renderHoverInfo();
+  renderMap();
+}
+
+function openBureau(id) {
+  ui.project = null;
+  if (ui.bureau !== id) { ui.bureau = id; ui.tab = 0; }
+  render();
+}
+
+// Actions des boutons du panneau et du volet (attribut data-action)
+function onAction(btn) {
+  const id = Number(btn.dataset.id);
+  switch (btn.dataset.action) {
+    case 'close': ui.bureau = null; ui.project = null; break;
+    case 'tab': ui.tab = Number(btn.dataset.tab); break;
+    case 'open-bureau': return openBureau(btn.dataset.id);
+    case 'open-project': ui.project = id; break;
+    case 'back': ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
+    case 'prepare': ui.project = createProject(btn.dataset.type).id; break;
+    case 'pick-site': return startPick({ kind: 'site', projectId: id });
+    case 'launch': { const err = launchProject(projectById(id)); toast(err || 'Chantier lancé'); break; }
+    case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
+    case 'camp-keep': decideCamp(projectById(id), true); break;
+    case 'camp-remove': decideCamp(projectById(id), false); break;
+    case 'import': toast(placeImport(ui.impGood, Number(ui.impQty)) || 'Commande passée'); break;
+    case 'transport': {
+      const qty = Math.floor(Number(ui.trQty));
+      if (!(qty > 0)) return toast('Quantité invalide.');
+      return startPick({ kind: 'transport', good: ui.trGood, qty });
+    }
+  }
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  render();
+}
+
+function onMapClick(c) {
+  if (pick && pick.kind === 'transport') {
+    const err = placeTransport(pick.good, pick.qty, c);
+    if (err) return toast(err);
+    toast('Transport ordonné');
+    cancelPick();
+  } else if (pick && pick.kind === 'site') {
+    const p = projectById(pick.projectId);
+    const err = siteError(PROJECTS[p.type], c);
+    if (err) return toast(err);
+    p.x = c.x; p.y = c.y;
+    cancelPick();
+  } else selected = c;
+  render();
 }
 
 function setupUi() {
@@ -1004,10 +1643,10 @@ function setupUi() {
   file.addEventListener('change', () => { if (file.files[0]) importGame(file.files[0]); file.value = ''; });
   document.getElementById('new').addEventListener('click', () => {
     if (!confirm('Commencer une nouvelle partie ? La partie en cours sera perdue si elle n’est pas sauvegardée.')) return;
-    setSpeed(0); newGame(); hover = selected = null; cancelPick(); render();
+    setSpeed(0); newGame(); hover = selected = null; ui.project = null; cancelPick(); render();
   });
 
-  // Bureaux
+  // Menu des bureaux, à gauche
   const nav = document.getElementById('bureaus');
   let group = '';
   for (const b of BUREAUS) {
@@ -1017,37 +1656,35 @@ function setupUi() {
   nav.addEventListener('click', e => {
     const id = e.target.dataset && e.target.dataset.bureau;
     if (!id) return;
-    openBureau = openBureau === id ? null : id;
-    renderBureau();
-  });
-  document.getElementById('bureau').addEventListener('click', e => {
-    if (e.target.id === 'closeBureau') { openBureau = null; renderBureau(); }
+    if (ui.bureau === id && !ui.project) { ui.bureau = null; render(); } else openBureau(id);
   });
 
-  // Formulaires du port (délégation : le panneau est reconstruit)
-  const panel = document.getElementById('panel');
-  panel.addEventListener('input', updateQuotes);
-  panel.addEventListener('click', e => {
-    if (e.target.id === 'impBtn') {
-      const err = placeImport(document.getElementById('impGood').value, Number(document.getElementById('impQty').value));
-      toast(err || 'Commande passée');
-      render();
-      updateQuotes();
-    } else if (e.target.id === 'trBtn') {
-      const qty = Math.floor(Number(document.getElementById('trQty').value));
-      if (!(qty > 0)) return toast('Quantité invalide.');
-      pickTransport = { good: document.getElementById('trGood').value, qty };
-      canvas.classList.add('picking');
-      renderHoverInfo();
-    }
+  // Boutons du panneau et du volet
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn || btn.disabled) return;
+    e.preventDefault();
+    onAction(btn);
+  });
+  // Saisies du volet : valeurs gardées dans ui, sources des matériaux dans le projet
+  const drawer = document.getElementById('bureau');
+  drawer.addEventListener('input', e => {
+    const k = { impGood: 'impGood', impQty: 'impQty', trGood: 'trGood', trQty: 'trQty' }[e.target.id];
+    if (k) { ui[k] = e.target.value; updateQuotes(); }
+  });
+  drawer.addEventListener('change', e => {
+    if (!e.target.dataset.source) return;
+    projectById(Number(e.target.dataset.id)).sources[e.target.dataset.source] = e.target.value;
+    e.target.blur();
+    render();
   });
 
   // Calques
-  const bar = document.getElementById('layers');
+  const layerBar = document.getElementById('layers');
   for (const l of LAYERS) {
-    bar.insertAdjacentHTML('beforeend', `<label><input type="checkbox" data-layer="${l.id}" ${layersOn[l.id] ? 'checked' : ''}> ${l.name}</label>`);
+    layerBar.insertAdjacentHTML('beforeend', `<label><input type="checkbox" data-layer="${l.id}" ${layersOn[l.id] ? 'checked' : ''}> ${l.name}</label>`);
   }
-  bar.addEventListener('change', e => { layersOn[e.target.dataset.layer] = e.target.checked; renderMap(); });
+  layerBar.addEventListener('change', e => { layersOn[e.target.dataset.layer] = e.target.checked; renderMap(); });
 
   // Carte
   const cellFromEvent = e => {
@@ -1062,24 +1699,11 @@ function setupUi() {
     renderHoverInfo();
   });
   canvas.addEventListener('mouseleave', () => { hover = null; renderMap(); renderHoverInfo(); });
-  canvas.addEventListener('click', e => {
-    const c = cellFromEvent(e);
-    if (!c) return;
-    if (pickTransport) {
-      const err = placeTransport(pickTransport.good, pickTransport.qty, c);
-      if (err) return toast(err);
-      toast('Transport ordonné');
-      cancelPick();
-      render();
-      return;
-    }
-    selected = c;
-    render();
-  });
+  canvas.addEventListener('click', e => { const c = cellFromEvent(e); if (c) onMapClick(c); });
 
-  // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir
+  // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir, Échap = annuler un choix
   document.addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const i = SPEEDS.indexOf(speed);
     if (e.key === 'Escape') { cancelPick(); renderMap(); }
     else if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
@@ -1094,6 +1718,5 @@ newGame();
 setupUi();
 setSpeed(0);
 render();
-renderBureau();
 resizeCanvas();
 requestAnimationFrame(frame);

@@ -116,8 +116,8 @@ Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-su
 
 - **Barre du haut** : date, pause et vitesses, trésorerie, solde mensuel, population, couverture.
 - **Navigation à gauche : un bureau par institution et par ministère.** Le contenu d’un bureau s’ouvre dans un **volet en bas**, sous la carte.
-  - Institutions : Gouverneur, Conseil, Commission (cahier des charges du mandat).
-  - Ministères : Finances, Intérieur, Travaux publics, Santé, Agriculture, Défense, Relations extérieures.
+  - Institutions : Gouverneur (résumé exécutif = vue d’ensemble), Conseil, Commission (cahier des charges du mandat), Institut des statistiques (séries chiffrées).
+  - Ministères : Finances, Économie (stratégie et grands choix), Commerce (port, navires, importations, flux), Intérieur, Travaux publics, Santé, Agriculture, Défense, Relations extérieures.
 - **Carte au centre**, avec ses calques et les marqueurs de chantiers.
 - **Chaque bureau a les mêmes quatre onglets** (un seul gabarit de code, les ministères n’apportent que leurs données) :
   - **Résumé exécutif** : indicateurs clés, alertes, dossiers en attente ;

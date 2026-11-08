@@ -24,12 +24,46 @@ const START_STOCK = { food: 30, tools: 10 };
 // ---------- Marchandises et importations ----------
 // tons : poids d'une unité ; importPrice : prix d'achat à l'étranger par unité (hors fret)
 // fleet : l'unité rejoint la flotte de transport au lieu d'aller en stock
+// well : disponible sans limite au port (puits), jamais importé
+// workers : l'unité est une équipe d'ouvriers étrangers qui rejoint la main-d'œuvre au débarquement
 const GOODS = {
-  sawnWood:  { name: 'Bois scié',         unit: 't',          tons: 1,    importPrice: 28 },
-  limestone: { name: 'Calcaire',          unit: 't',          tons: 1,    importPrice: 5 },
-  tools:     { name: 'Outils',            unit: 'caisses',    tons: 0.05, importPrice: 25 },
-  food:      { name: 'Vivres',            unit: 't',          tons: 1,    importPrice: 250 },
+  sawnWood:  { name: 'Bois scié',          unit: 't',          tons: 1,    importPrice: 28 },
+  limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
+  tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
+  food:      { name: 'Vivres',             unit: 't',          tons: 1,    importPrice: 250 },
+  water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
+  teamN:     { name: 'Équipe de 15 manœuvres (N)',         unit: 'équipes', tons: 5, importPrice: 400, workers: { N: 15 } },
+  teamQ:     { name: 'Équipe de 5 ouvriers qualifiés (Q)', unit: 'équipes', tons: 2, importPrice: 300, workers: { Q: 5 } },
+};
+
+// ---------- Main-d'œuvre des chantiers publics ----------
+// Colons disponibles pour les chantiers au départ ; le reste vit de son propre travail
+const START_WORKFORCE = { N: 40, Q: 3 };
+const QUALIFICATIONS = { N: 'Non qualifiés (N)', Q: 'Qualifiés (Q)', T: 'Techniciens (T)', D: 'Diplômés (D)' };
+
+// Camp de chantier : obligatoire quand le site est hors du rayon de trajet quotidien des logements
+const CAMP = {
+  commuteMaxDays: 0.2,        // ≈ 6 km, 2 h de marche ; au-delà, les ouvriers logent au camp
+  foodTPerWorkerWeek: 0.025,  // 25 kg de vivres par ouvrier et par semaine
+  waterTPerWorkerWeek: 0.1,   // 100 l d'eau par semaine, à livrer s'il n'y a pas d'eau douce à côté
+  bufferWeeks: 2,             // réserve visée au camp
+  settleShare: 0.3,           // part des ouvriers qui restent si le camp est laissé (hameau)
+};
+
+// ---------- Gabarits de projets ----------
+// labor : mois-hommes par qualification et effectif maximal simultané
+// site : 'coast' = case de terre au bord de la mer
+const PROJECTS = {
+  port: {
+    name: 'Port initial',
+    ministry: 'works',
+    description: 'Quai, appontement et entrepôt : multiplie la capacité de déchargement des navires.',
+    site: 'coast',
+    materials: { sawnWood: 300, limestone: 600, tools: 20 },
+    labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
+    effect: { unloadTPerWeek: 150 },
+  },
 };
 
 // Valeurs de départ, à calibrer
@@ -44,7 +78,7 @@ const IMPORT = {
 };
 
 // Sans quai, on décharge à la plage par chaloupes : capacité faible
-const PORT = { name: 'Port de débarquement', beachUnloadTPerWeek: 25 };
+const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPerWeek: 25 };
 
 // Transport à terre hors route : charrettes à bœufs à la vitesse de marche
 const TRANSPORT = { startCarts: 10, cartTons: 1, driverWageMonth: WAGES.N };
@@ -116,19 +150,23 @@ const LAYERS = [
   { id: 'coverage', name: 'Couverture' },
   { id: 'population', name: 'Population' },
   { id: 'flows', name: 'Flux et navires' },
-  { id: 'sites', name: 'Chantiers' },
+  { id: 'sites', name: 'Chantiers et camps' },
 ];
 
+// role : ce que fait le bureau, affiché en tête de son volet
 const BUREAUS = [
-  { id: 'governor', name: 'Gouverneur', group: 'Institutions' },
-  { id: 'council', name: 'Conseil', group: 'Institutions' },
-  { id: 'commission', name: 'Commission', group: 'Institutions' },
-  { id: 'finance', name: 'Finances', group: 'Ministères' },
-  { id: 'interior', name: 'Intérieur', group: 'Ministères' },
-  { id: 'works', name: 'Travaux publics', group: 'Ministères' },
-  { id: 'health', name: 'Santé', group: 'Ministères' },
-  { id: 'agriculture', name: 'Agriculture', group: 'Ministères' },
-  { id: 'defense', name: 'Défense', group: 'Ministères' },
-  { id: 'foreign', name: 'Relations extérieures', group: 'Ministères' },
+  { id: 'governor', name: 'Gouverneur', group: 'Institutions', role: 'Vue d’ensemble du territoire et alertes.' },
+  { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Conseil des locaux.' },
+  { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Cahier des charges du mandat.' },
+  { id: 'stats', name: 'Institut des statistiques', group: 'Institutions', role: 'Séries chiffrées du territoire, semaine par semaine.' },
+  { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
+  { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Stratégie économique et grands choix.' },
+  { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Port, navires, importations et flux de marchandises.' },
+  { id: 'interior', name: 'Intérieur', group: 'Ministères', role: 'Administration du territoire.' },
+  { id: 'works', name: 'Travaux publics', group: 'Ministères', role: 'Chantiers publics : projets, ouvriers, matériaux.' },
+  { id: 'health', name: 'Santé', group: 'Ministères', role: 'Santé publique.' },
+  { id: 'agriculture', name: 'Agriculture', group: 'Ministères', role: 'Terres et production agricole.' },
+  { id: 'defense', name: 'Défense', group: 'Ministères', role: 'Milice et sécurité.' },
+  { id: 'foreign', name: 'Relations extérieures', group: 'Ministères', role: 'Missions et relations avec les voisins.' },
 ];
 const BUREAU_TABS = ['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
