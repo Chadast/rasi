@@ -358,11 +358,12 @@ function recentExportsWeek() {
 // Solde mensuel prévu : recettes et dépenses régulières, plus les exportations récentes
 const monthlyBalance = () => (weeklyAccounts().net + recentExportsWeek()) * WEEKS_PER_MONTH;
 
-// Dépenses mensuelles moyennes de l'État (13 dernières semaines)
+// Dépenses récurrentes mensuelles moyennes de l'État (13 dernières semaines) : les dépenses en capital n'y entrent pas
 function monthlyExpenses() {
   const h = state.history.slice(-13).filter(r => r.expenses !== undefined);
-  if (!h.length) { const a = weeklyAccounts(); return (a.opex + a.works + a.interest) * WEEKS_PER_MONTH; }
-  return h.reduce((s, r) => s + r.expenses, 0) / h.length * WEEKS_PER_MONTH;
+  const recurring = r => r.recurring ?? r.expenses;
+  if (!h.length) { const a = weeklyAccounts(); return (a.opex + a.prod + a.interest) * WEEKS_PER_MONTH; }
+  return h.reduce((s, r) => s + recurring(r), 0) / h.length * WEEKS_PER_MONTH;
 }
 
 // Déficit : dette locale si elle est ouverte, sinon arrêt des chantiers ministère par ministère
@@ -370,7 +371,7 @@ function financeDeficit(a) {
   const monthExp = monthlyExpenses();
   if (!state.debt.open && state.debt.reserve >= DEBT.reserveMonths * monthExp) {
     state.debt.open = true;
-    addLog(`La réserve des entreprises atteint ${fmt(state.debt.reserve)}, trois mois de dépenses de l’État : le marché de la dette locale s’ouvre.`);
+    addLog(`La réserve des entreprises atteint ${fmt(state.debt.reserve)}, trois mois de dépenses récurrentes de l’État : le marché de la dette locale s’ouvre.`);
   }
   if (state.treasury < 0 && state.debt.open) {
     const amount = Math.min(-state.treasury, state.debt.reserve);
@@ -673,7 +674,17 @@ function produce() {
     f.totalOutput += out;
     // Salaires : on paie les ouvriers présents ; sans intrant, ceux qui n'ont rien à faire rentrent chez eux
     const busy = def.input ? (out > 0 ? out / Math.max(1e-9, Math.min(...Object.keys(def.crew).map(q => f.workers[q] / def.crew[q])) * def.crewOutputMonth / WEEKS_PER_MONTH) : 0) : 1;
-    for (const q in f.workers) state.weekProdWages += f.workers[q] * WAGES[q] / WEEKS_PER_MONTH * clamp(busy, 0, 1);
+    let wages = 0;
+    for (const q in f.workers) wages += f.workers[q] * WAGES[q] / WEEKS_PER_MONTH * clamp(busy, 0, 1);
+    state.weekProdWages += wages;
+    // Comptes de gestion du site : chiffre d'affaires, salaires, intrants (au prix de référence)
+    const revenue = out * GOODS[def.output].importPrice;
+    const inputs = def.input ? out * def.inputPerOutput * GOODS[def.input].importPrice : 0;
+    f.week = { output: out, revenue, wages, inputs };
+    f.cum = f.cum || { revenue: 0, wages: 0, inputs: 0 };
+    f.cum.revenue += revenue;
+    f.cum.wages += wages;
+    f.cum.inputs += inputs;
     // Expédition de tout le stock produit, par charrettes, vers sa destination
     const dest = outputDestination(f);
     const pending = sumQty(state.transports, o => o.facility === f.id && o.good === def.output) + sumQty(state.inTransit, t => t.facility === f.id && t.good === def.output);
@@ -682,6 +693,19 @@ function produce() {
   }
   progressSurveys();
 }
+
+// Une entreprise publique par type : ses sites, et la somme de leurs comptes (semaine et cumul)
+function enterpriseAccounts(type) {
+  const sites = state.facilities.filter(f => f.type === type);
+  const sum = (part, k) => sites.reduce((t, f) => t + ((f[part] || {})[k] || 0), 0);
+  const week = { output: sum('week', 'output'), revenue: sum('week', 'revenue'), wages: sum('week', 'wages'), inputs: sum('week', 'inputs') };
+  const cum = { revenue: sum('cum', 'revenue'), wages: sum('cum', 'wages'), inputs: sum('cum', 'inputs') };
+  week.margin = week.revenue - week.wages - week.inputs;
+  cum.margin = cum.revenue - cum.wages - cum.inputs;
+  const workers = { N: sites.reduce((t, f) => t + (f.workers.N || 0), 0), Q: sites.reduce((t, f) => t + (f.workers.Q || 0), 0) };
+  return { sites, week, cum, workers };
+}
+const enterprisesMarginWeek = () => Object.keys(ENTERPRISES).reduce((t, k) => t + enterpriseAccounts(k).week.margin, 0);
 
 // Prospection : quelques semaines plus tard, le gisement de la case est connu (ou l'absence de gisement)
 function startSurvey(c) {
@@ -1379,7 +1403,7 @@ function recordStats() {
   const used = state.projects.filter(p => p.status === 'active').reduce((s, p) => s + Object.values(p.workers).reduce((a, n) => a + n, 0), 0);
   const a = state.lastWeek;
   state.history.push({
-    day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, exports: a.exports, wages: a.works, expenses: a.expenses,
+    day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, exports: a.exports, wages: a.works, expenses: a.expenses, recurring: a.recurring,
     debt: state.debt.bonds.reduce((s, b) => s + b.principal, 0), reserve: state.debt.reserve,
     pop: totalPopulation(), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
@@ -1478,6 +1502,8 @@ function payAndCollect() {
   });
   a.net += a.exports - a.imports - a.other - a.repay;
   a.expenses = a.opex + a.works + a.prod + a.interest + a.imports + a.other + a.repay;
+  // Dépenses récurrentes : fonctionnement, entreprises publiques, intérêts (hors chantiers, importations, ponctuel, remboursements)
+  a.recurring = a.opex + a.prod + a.interest;
   state.treasury += a.net;
   // L'épargne des ménages alimente la réserve (pas encore d'entreprises dans le prototype)
   state.debt.reserve += totalPopulation() * DEBT.savingsPerPersonMonth / WEEKS_PER_MONTH;
@@ -2316,7 +2342,7 @@ function financeSummary() {
   let html = kpis([
     ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
     ['Solde mensuel prévu', fmtSigned(monthlyBalance())],
-    ['Dépenses mensuelles', fmt(monthExp)],
+    ['Dépenses récurrentes / mois', fmt(monthExp)],
     ['Impôt sur les revenus', fmt(state.taxRate * 100) + ' %'],
     ['Réserve des entreprises', fmt(state.debt.reserve)],
     ['Dette locale', fmt(debt)],
@@ -2326,7 +2352,7 @@ function financeSummary() {
   html += row('Dotation de la commission', fmtSigned(a.endowment));
   html += row('Fonctionnement des ministères', fmtSigned(-a.opex));
   html += row('Salaires des chantiers', fmtSigned(-(a.works || 0)));
-  html += row('Salaires des exploitations', fmtSigned(-(a.prod || 0)));
+  html += row('Entreprises publiques (salaires)', fmtSigned(-(a.prod || 0)));
   html += row('Intérêts de la dette', fmtSigned(-(a.interest || 0)));
   if (a.exports) html += row('Exportations', fmtSigned(a.exports));
   if (a.imports) html += row('Importations', fmtSigned(-a.imports));
@@ -2339,7 +2365,7 @@ function financeSummary() {
   html += '</div><div><h3>Dette locale</h3>';
   html += state.debt.open
     ? note(`Marché ouvert : en cas de déficit, des obligations à ${fmt(DEBT.maturityYears)} ans à ${fmt(DEBT.ratePerYear * 100)} % sont émises chaque semaine sur la réserve des entreprises.`)
-    : `<p>Fermé : la réserve des entreprises doit atteindre trois mois de dépenses de l’État.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
+    : `<p>Fermé : la réserve des entreprises doit atteindre trois mois de dépenses <b>récurrentes</b> de l’État (fonctionnement, entreprises publiques, intérêts). Les dépenses en capital (chantiers, importations) n’entrent pas dans le calcul.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
   if (state.debt.bonds.length) html += '<table class="grid"><tr><th>Émise le</th><th>Montant</th><th>Taux</th><th>Échéance</th></tr>' + state.debt.bonds.map(b => `<tr><td>${shortDate(b.issueDay)}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>${shortDate(b.maturityDay)}</td></tr>`).join('') + '</table>';
   html += '<h3>Trésorerie vide : arrêt des chantiers</h3>';
   html += `<p>${state.suspended.length ? `<span class="warn">Arrêtés : ${state.suspended.map(bureauName).join(', ')}.</span>` : 'Aucun chantier arrêté.'}</p>`;
@@ -2389,12 +2415,29 @@ function economySummary() {
   let html = kpis([
     ['Recettes propres', fmt(own * 100) + ' %'],
     ['Exploitations', fmt(state.facilities.length)],
-    ['Salaires des exploitations', fmt((a.prod || 0) * WEEKS_PER_MONTH) + ' / mois'],
+    ['Marge des entreprises publiques', fmtSigned(enterprisesMarginWeek() * WEEKS_PER_MONTH) + ' / mois', enterprisesMarginWeek() < 0 ? 'neg' : 'pos'],
     ['Importations évitées', fmt(avoided * WEEKS_PER_MONTH) + ' / mois'],
     ['Main-d’œuvre', `${fmt(state.workforce.N)} N · ${fmt(state.workforce.Q)} Q`],
   ]);
 
-  html += '<h3>Exploitations en régie</h3>';
+  // Entreprises publiques : comptes de gestion (par mois, d'après la semaine écoulée ; et en cumul)
+  const types = Object.keys(ENTERPRISES).filter(t => state.facilities.some(f => f.type === t));
+  if (types.length) {
+    const m = WEEKS_PER_MONTH;
+    html += '<h3>Entreprises publiques</h3><table class="grid"><tr><th>Entreprise</th><th>Sites</th><th>Ouvriers</th><th>Production / mois</th><th>Chiffre d’affaires / mois</th><th>Salaires / mois</th><th>Intrants / mois</th><th>Marge / mois</th><th>Taux de marge</th><th>Marge cumulée</th></tr>';
+    const tot = { revenue: 0, wages: 0, inputs: 0, margin: 0, cum: 0 };
+    for (const t of types) {
+      const e = enterpriseAccounts(t);
+      const rate = e.week.revenue > 0 ? e.week.margin / e.week.revenue : 0;
+      tot.revenue += e.week.revenue; tot.wages += e.week.wages; tot.inputs += e.week.inputs; tot.margin += e.week.margin; tot.cum += e.cum.margin;
+      html += `<tr><td><b>${ENTERPRISES[t].name}</b></td><td>${fmt(e.sites.length)}</td><td>${fmt(e.workers.N)} N${e.workers.Q ? ' · ' + fmt(e.workers.Q) + ' Q' : ''}</td>`
+        + `<td>${cargo(FACILITIES[t].output, e.week.output * m)}</td><td>${fmt(e.week.revenue * m)}</td><td>${fmtSigned(-e.week.wages * m)}</td><td>${fmtSigned(-e.week.inputs * m)}</td>`
+        + `<td class="${e.week.margin < 0 ? 'warn' : ''}">${fmtSigned(e.week.margin * m)}</td><td>${fmt(rate * 100)} %</td><td>${fmtSigned(e.cum.margin)}</td></tr>`;
+    }
+    html += `<tr><td><b>Total</b></td><td></td><td></td><td></td><td><b>${fmt(tot.revenue * m)}</b></td><td><b>${fmtSigned(-tot.wages * m)}</b></td><td><b>${fmtSigned(-tot.inputs * m)}</b></td><td><b>${fmtSigned(tot.margin * m)}</b></td><td>${fmt(tot.revenue > 0 ? tot.margin / tot.revenue * 100 : 0)} %</td><td><b>${fmtSigned(tot.cum)}</b></td></tr></table>`;
+    html += note('Comptes de gestion : la production est valorisée au prix de référence (ce que l’État paierait à l’import), les intrants aussi. Seuls les salaires et les intrants importés sortent réellement du Trésor ; la marge mesure ce que chaque entreprise fait gagner au pays.');
+  }
+  html += '<h3>Sites de production</h3>';
   if (!state.facilities.length) html += note('Aucune exploitation. On les lance depuis « Chantiers » : exploitation forestière sur une case boisée, carrière sur un gisement de calcaire reconnu, scierie n’importe où (près de la forêt, c’est mieux).');
   else {
     html += '<table class="grid"><tr><th>Exploitation</th><th>Effectif voulu</th><th>Présents</th><th>Production / sem.</th><th>Stock sur place</th><th>Expédiée vers</th><th>Blocages</th></tr>';

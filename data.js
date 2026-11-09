@@ -182,6 +182,17 @@ const PROJECTS = {
 // Rendements du cahier des charges (§14.1) ; calcaire réglé pour que 1 N couvre son salaire au prix de 5/t
 // perWorkerMonth : production par ouvrier N et par mois ; crew : équipe type d'une ligne de transformation
 // start : effectif demandé à l'ouverture (5 bûcherons = 70 t de bois brut, de quoi nourrir une équipe de scierie)
+// Entreprises publiques : chaque type d'exploitation est regroupé sous une entreprise, avec ses comptes de gestion.
+// Chiffre d'affaires = production au prix de cession (prix de référence = ce que l'État paierait à l'import) ;
+// coûts = salaires + intrants (achetés à l'autre entreprise ou importés, au même prix de référence).
+const ENTERPRISES = {
+  logging:   { name: 'Régie des forêts' },
+  quarry:    { name: 'Carrières publiques' },
+  sawmill:   { name: 'Scieries publiques' },
+  farm:      { name: 'Fermes publiques' },
+  toolworks: { name: 'Ateliers d’outillage publics' },
+};
+
 const FACILITIES = {
   logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 14, max: { N: 10 }, start: { N: 5 } },
   quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 20, max: { N: 10 }, start: { N: 5 } },

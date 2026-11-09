@@ -111,7 +111,8 @@ Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-su
 ## Budget (version prototype)
 
 - Trésorerie, recettes (impôt simple sur les revenus, dotation), dépenses (OPEX des bureaux, chantiers, importations), solde mensuel affiché.
-- **Réserve des entreprises** suivie. Le marché de la dette locale ne s’ouvre que lorsque cette réserve atteint **trois mois de dépenses de l’État** ; il émet alors automatiquement des obligations à 5 ans en cas de déficit.
+- **Réserve des entreprises** suivie. Le marché de la dette locale ne s’ouvre que lorsque cette réserve atteint **trois mois de dépenses récurrentes de l’État** (fonctionnement, entreprises publiques, intérêts ; jamais les dépenses en capital : chantiers, importations, ponctuel, remboursements) ; il émet alors automatiquement des obligations à 5 ans en cas de déficit.
+- **Entreprises publiques** : les bâtiments productifs sont regroupés par type sous une entreprise publique (Régie des forêts, Carrières, Scieries, Fermes, Ateliers d’outillage), avec leurs comptes de gestion : chiffre d’affaires au prix de référence, salaires, intrants, marge et taux de marge, à la semaine et en cumul.
 - Avant ce seuil, si la trésorerie tombe à zéro : **arrêt des chantiers, ministère par ministère**, selon une hiérarchie par défaut.
 
 ## Interface (index.html)
