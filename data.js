@@ -29,6 +29,7 @@ const START_STOCK = { food: 30, tools: 10 };
 const GOODS = {
   rawWood:   { name: 'Bois brut',          unit: 't',          tons: 1,    importPrice: 8 },
   sawnWood:  { name: 'Bois scié',          unit: 't',          tons: 1,    importPrice: 28 },
+  iron:      { name: 'Fer en barres',      unit: 't',          tons: 1,    importPrice: 150 },
   limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
   food:      { name: 'Vivres',             unit: 't',          tons: 1,    importPrice: 250 },
@@ -54,8 +55,8 @@ const PORT_RESERVES = { food: 20, tools: 10 };
 // ---------- Commerce extérieur ----------
 // Importations : chez la puissance de tutelle (IMPORT.origin), sans contrat.
 // Exportations : seulement vers un pays qui achète le produit, et avec un contrat de commerce signé.
-// buys : volumes achetés au plus, en unités par mois ; prix payé = prix mondial (importPrice × premium) moins le fret
-const EXPORT = { premium: 1.3 };   // cahier des charges : export 20 à 40 % au-dessus du coût local
+// buys : volumes achetés au plus, en unités par mois ; prix payé = prix mondial FOB (importPrice × premium), fret à la charge de l'acheteur
+const EXPORT = { premium: 1.3 };   // cahier des charges : export 20 à 40 % au-dessus du coût local ; prix FOB, fret à la charge de l'acheteur
 const TRADE_PARTNERS = {
   bahari:   { name: 'Bahari',   role: 'puissance maritime, tutelle', buys: { sawnWood: 60, rawWood: 150 } },
   visiwani: { name: 'Visiwani', role: 'nation insulaire',            buys: { sawnWood: 40, limestone: 120, food: 20 } },
@@ -112,6 +113,15 @@ const PROJECTS = {
     materials: { tools: 15, sawnWood: 10 },
     labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 2, max: 2 } },
     effect: { facility: 'quarry' },
+  },
+  toolworks: {
+    name: 'Atelier d’outillage',
+    ministry: 'economy',
+    description: 'Forge et atelier : des outils faits sur place avec du fer en barres importé, environ deux fois moins chers qu’importés.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 20, limestone: 15, tools: 5 },
+    labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } },
+    effect: { facility: 'toolworks' },
   },
   farm: {
     name: 'Ferme vivrière',
@@ -177,6 +187,9 @@ const FACILITIES = {
   quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 20, max: { N: 10 }, start: { N: 5 } },
   // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
   farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.45, max: { N: 20 }, start: { N: 8 } },
+  // Outils : 2 N + 2 Q → 60 caisses par mois, 30 kg de fer par caisse (≈ 13 la caisse faite ici, contre 25 importée)
+  toolworks: { name: 'Atelier d’outillage', short: 'O', color: '#4a4a5a', output: 'tools', input: 'iron', inputPerOutput: 0.03,
+             crew: { N: 2, Q: 2 }, crewOutputMonth: 60, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
   sawmill: { name: 'Scierie', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.5,
              crew: { N: 4, Q: 1 }, crewOutputMonth: 40, max: { N: 8, Q: 2 }, start: { N: 4, Q: 1 } },
 };

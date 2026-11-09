@@ -350,6 +350,14 @@ function weeklyAccounts() {
   return { tax, endowment, opex, works, prod, interest, net: tax + endowment - opex - works - prod - interest };
 }
 
+// Recettes d'exportation moyennes par semaine (4 dernières semaines)
+function recentExportsWeek() {
+  const h = state.history.slice(-4);
+  return h.length ? h.reduce((t, r) => t + (r.exports || 0), 0) / h.length : 0;
+}
+// Solde mensuel prévu : recettes et dépenses régulières, plus les exportations récentes
+const monthlyBalance = () => (weeklyAccounts().net + recentExportsWeek()) * WEEKS_PER_MONTH;
+
 // Dépenses mensuelles moyennes de l'État (13 dernières semaines)
 function monthlyExpenses() {
   const h = state.history.slice(-13).filter(r => r.expenses !== undefined);
@@ -462,7 +470,7 @@ const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.go
 const promisedFrom = (d, g) => sumQty(state.transports, o => o.from === d.id && o.good === g);
 const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));
 const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
-const exportPrice = g => GOODS[g].importPrice * EXPORT.premium - IMPORT.freightPerTon * GOODS[g].tons;
+const exportPrice = g => GOODS[g].importPrice * EXPORT.premium; // prix FOB : l'acheteur paie le fret
 const localOutput = g => state.facilities.filter(f => FACILITIES[f.type].output === g).reduce((s, f) => s + f.lastOutput, 0);
 
 // Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
@@ -546,12 +554,20 @@ function exportSurplus(held) {
     const surplus = (port.stock[g] || 0) - (held[g] || 0) - promisedFrom(port, g);
     const qty = Math.min(surplus, c.monthly / WEEKS_PER_MONTH, cap / GOODS[g].tons);
     c.lastQty = 0;
-    if (qty < 0.5) continue;
+    c.lastRevenue = 0;
+    c.reason = null;
+    if (qty < 0.5) {
+      c.reason = surplus < 0.5
+        ? `rien à vendre : ${cargo(g, port.stock[g] || 0)} au port, dont ${fmt((held[g] || 0) + promisedFrom(port, g))} gardés pour les réserves et les chantiers`
+        : 'quai occupé par les déchargements cette semaine';
+      continue;
+    }
     port.stock[g] -= qty;
     cap -= qty * GOODS[g].tons;
     c.lastQty = qty;
     c.total += qty;
-    state.pendingExports += qty * exportPrice(g);
+    c.lastRevenue = qty * exportPrice(g);
+    state.pendingExports += c.lastRevenue;
     state.trade.exports[g] = (state.trade.exports[g] || 0) + qty;
   }
 }
@@ -647,7 +663,7 @@ function produce() {
       const byLabor = crews * def.crewOutputMonth / WEEKS_PER_MONTH;
       const byInput = (d.stock[def.input] || 0) / def.inputPerOutput;
       out = Math.min(byLabor, byInput);
-      if (byInput < byLabor - 1e-9) f.blockers.push(`manque ${ofGood(def.input)} (${fmt(d.stock[def.input] || 0)} t sur place)`);
+      if (byInput < byLabor - 1e-9) f.blockers.push(`manque ${ofGood(def.input)} (${qtyLabel(def.input, d.stock[def.input] || 0)} sur place)`);
       d.stock[def.input] = (d.stock[def.input] || 0) - out * def.inputPerOutput;
     } else {
       out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH;
@@ -727,7 +743,7 @@ const DOSSIER_TYPES = {
   tax: {
     ministry: 'finance',
     check() {
-      const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
+      const monthly = monthlyBalance();
       if (monthly >= 0 || state.treasury / -monthly > 6 || state.taxRate >= 0.12) return null;
       const gain = totalPopulation() * WAGES.N * 0.02 * efficiency('finance');
       return {
@@ -1363,7 +1379,7 @@ function recordStats() {
   const used = state.projects.filter(p => p.status === 'active').reduce((s, p) => s + Object.values(p.workers).reduce((a, n) => a + n, 0), 0);
   const a = state.lastWeek;
   state.history.push({
-    day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, wages: a.works, expenses: a.expenses,
+    day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, exports: a.exports, wages: a.works, expenses: a.expenses,
     debt: state.debt.bonds.reduce((s, b) => s + b.principal, 0), reserve: state.debt.reserve,
     pop: totalPopulation(), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
@@ -1824,7 +1840,7 @@ function renderMap() {
     ctx.fillText('?', (s.x + 0.25) * k, (s.y + 0.75) * k);
   }
   // Exploitations : rond de couleur avec leur initiale
-  const facilitySpot = { logging: [0.32, 0.5], quarry: [0.68, 0.5], sawmill: [0.5, 0.36], farm: [0.5, 0.66] }; // plusieurs sur une case
+  const facilitySpot = { logging: [0.32, 0.5], quarry: [0.68, 0.5], sawmill: [0.5, 0.36], farm: [0.5, 0.66], toolworks: [0.74, 0.74] }; // plusieurs sur une case
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
     const [ox, oy] = facilitySpot[f.type];
@@ -1940,7 +1956,7 @@ function renderHud() {
     d.toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
   document.getElementById('week').textContent = 'semaine ' + fmt(state.week);
   document.getElementById('treasury').textContent = fmt(state.treasury);
-  const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
+  const monthly = monthlyBalance();
   const bal = document.getElementById('balance');
   bal.textContent = fmtSigned(monthly);
   bal.className = monthly < 0 ? 'neg' : 'pos';
@@ -2045,7 +2061,7 @@ function renderPanel() {
   const here = facilitiesAt(c);
   for (const f of here) {
     const def = FACILITIES[f.type];
-    html += `<h3>${def.name}</h3><table>${row('Ouvriers', Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · '))}${row('Production', `${fmt(f.lastOutput)} t / semaine`)}${row('Expédiée vers', outputDestination(f).name)}</table>`;
+    html += `<h3>${def.name}</h3><table>${row('Ouvriers', Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · '))}${row('Production', `${cargo(def.output, f.lastOutput)} / semaine`)}${row('Expédiée vers', outputDestination(f).name)}</table>`;
     if (f.blockers.length) html += `<p class="warn">${f.blockers.join(' ; ')}</p>`;
   }
   if (here.length) html += button('open-bureau', 'Exploitations : ministère de l’Économie', 'data-id="economy" class="wide"');
@@ -2227,7 +2243,7 @@ function alerts() {
   for (const o of state.transports) if (o.blocked && !o.project) list.push(`Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`);
   for (const [g, e] of Object.entries(state.importBlocked || {})) list.push(`Commerce : importation ${ofGood(g)} bloquée (${e.toLowerCase().replace(/.$/, '')}).`);
   if (!foundationDone('outpost') && mandateYear() >= 4) list.push(`Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`);
-  const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
+  const monthly = monthlyBalance();
   if (monthly < 0 && state.treasury / -monthly < 12) list.push(`Trésorerie : moins d’un an de réserve au rythme actuel (${fmt(Math.max(0, state.treasury) / -monthly)} mois).`);
   for (const id in MINISTRY_OPEX) {
     if (loyaltyOf(id) < LOYALTY.warnBelow) list.push(`Ministère ${bureauName(id)} : loyauté ${fmt(loyaltyOf(id))}, au bord de la rupture.`);
@@ -2241,7 +2257,7 @@ function kpis(items) {
 }
 
 function governorSummary() {
-  const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
+  const monthly = monthlyBalance();
   let html = kpis([
     ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
     ['Solde mensuel', fmtSigned(monthly), monthly < 0 ? 'neg' : 'pos'],
@@ -2299,7 +2315,7 @@ function financeSummary() {
   const debt = state.debt.bonds.reduce((s, b) => s + b.principal, 0);
   let html = kpis([
     ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
-    ['Solde mensuel prévu', fmtSigned(weeklyAccounts().net * WEEKS_PER_MONTH)],
+    ['Solde mensuel prévu', fmtSigned(monthlyBalance())],
     ['Dépenses mensuelles', fmt(monthExp)],
     ['Impôt sur les revenus', fmt(state.taxRate * 100) + ' %'],
     ['Réserve des entreprises', fmt(state.debt.reserve)],
@@ -2387,8 +2403,8 @@ function economySummary() {
       const d = depotById(f.depotId);
       const wanted = Object.keys(def.max).map(q => `${q} <input type="number" min="0" max="${def.max[q]}" step="1" value="${f.wanted[q] || 0}" data-staff="${f.id}" data-q="${q}" class="small">`).join(' ');
       const present = Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · ');
-      const stock = [def.input, def.output].filter(Boolean).map(g => `${fmt(d.stock[g] || 0)} t ${ofGood(g).replace(/^de |^d’/, '')}`).join(', ');
-      html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${present}</td><td>${fmt(f.lastOutput)} t ${ofGood(def.output).replace(/^de |^d’/, '')}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
+      const stock = [def.input, def.output].filter(Boolean).map(g => cargo(g, d.stock[g] || 0)).join(', ');
+      html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }
     html += '</table>';
     html += note('Les exploitations prennent leurs ouvriers avant les chantiers. Le bois brut va à la scierie la plus proche s’il y en a une ; le reste part au port, où les chantiers en « source locale » se servent.');
@@ -2434,8 +2450,8 @@ function commerceSummary() {
   // Contrats de commerce : l'export n'existe que vers un pays qui achète, sous contrat
   html += '<div class="cols"><div><h3>Contrats de commerce</h3>';
   if (state.contracts.length) {
-    html += '<table class="grid"><tr><th>Pays</th><th>Bien</th><th>Au plus / mois</th><th>Prix</th><th>Vendu la semaine</th><th></th></tr>';
-    for (const c of state.contracts) html += `<tr><td>${TRADE_PARTNERS[c.partner].name}</td><td>${GOODS[c.good].name}</td><td>${fmt(c.monthly)}</td><td>${fmt(exportPrice(c.good))}</td><td>${fmt(c.lastQty)}</td><td>${button('end-contract', 'Résilier', `data-id="${c.id}"`)}</td></tr>`;
+    html += '<table class="grid"><tr><th>Pays</th><th>Bien</th><th>Au plus / mois</th><th>Prix (FOB)</th><th>Vendu la semaine</th><th>Recette</th><th></th></tr>';
+    for (const c of state.contracts) html += `<tr><td>${TRADE_PARTNERS[c.partner].name}</td><td>${GOODS[c.good].name}</td><td>${fmt(c.monthly)}</td><td>${fmt(exportPrice(c.good))}</td><td>${fmt(c.lastQty)}${c.reason ? `<br><small class="warn">${c.reason}</small>` : ''}</td><td>${fmt(c.lastRevenue || 0)}</td><td>${button('end-contract', 'Résilier', `data-id="${c.id}"`)}</td></tr>`;
     html += '</table>';
   } else html += note('Aucun contrat : rien ne s’exporte, le surplus reste au port.');
   html += '<h3>Pays acheteurs</h3><table class="grid"><tr><th>Pays</th><th>Achète</th><th></th></tr>';
