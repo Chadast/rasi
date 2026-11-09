@@ -65,6 +65,9 @@ const TRADE_PARTNERS = {
 // ---------- Main-d'œuvre des chantiers publics ----------
 // Colons disponibles pour les chantiers au départ ; le reste vit de son propre travail
 const START_WORKFORCE = { N: 40, Q: 3 };
+// Corps des ouvriers de chantier, employé par les Travaux publics : effectif voulu au départ.
+// Il est payé en entier ; dans la limite des capacités disponibles (colons et équipes, hors exploitations).
+const CORPS_START = { N: 25, Q: 3 };
 const QUALIFICATIONS = { N: 'Non qualifiés (N)', Q: 'Qualifiés (Q)', T: 'Techniciens (T)', D: 'Diplômés (D)' };
 
 // Camp de chantier : obligatoire quand le site est hors du rayon de trajet quotidien des logements
@@ -109,6 +112,15 @@ const PROJECTS = {
     materials: { tools: 15, sawnWood: 10 },
     labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 2, max: 2 } },
     effect: { facility: 'quarry' },
+  },
+  farm: {
+    name: 'Ferme vivrière',
+    ministry: 'agriculture',
+    description: 'Champs de céréales et potagers en plaine : des vivres pour les camps et les colons, au lieu de les importer.',
+    site: 'plain', repeatable: true,
+    materials: { tools: 10, sawnWood: 10 },
+    labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'farm' },
   },
   sawmill: {
     name: 'Scierie',
@@ -163,6 +175,8 @@ const PROJECTS = {
 const FACILITIES = {
   logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 14, max: { N: 10 }, start: { N: 5 } },
   quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 20, max: { N: 10 }, start: { N: 5 } },
+  // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
+  farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.45, max: { N: 20 }, start: { N: 8 } },
   sawmill: { name: 'Scierie', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.5,
              crew: { N: 4, Q: 1 }, crewOutputMonth: 40, max: { N: 8, Q: 2 }, start: { N: 4, Q: 1 } },
 };
@@ -245,7 +259,7 @@ const OFFICE_TYPES = {
 // effect : ce qu'un budget insuffisant dégrade (part financée f entre 0 et 1)
 const MINISTRY_OPEX = {
   finance:  { label: 'Trésor et perception de l’impôt', staff: { D: 1, Q: 1 }, effect: 'Perception de l’impôt', floor: 0.7 },
-  works:    { label: 'Bureau des ingénieurs', staff: { D: 1, Q: 2 }, effect: 'Productivité des chantiers', floor: 0.5 },
+  works:    { label: 'Bureau des ingénieurs et corps des ouvriers', staff: { D: 1, Q: 2 }, corps: true, effect: 'Productivité des chantiers', floor: 0.5 },
   interior: { label: 'Préfecture et postes de police', offices: true, effect: 'Portée de l’administration', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Charretiers', carts: true, effect: 'Charrettes en service', floor: 0 },

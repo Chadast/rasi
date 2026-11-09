@@ -193,7 +193,8 @@ function newGame(seed = MAP.seed) {
     dossiers: [],
     cooldown: {},
     shipCount: 0,
-    workforce: { ...START_WORKFORCE }, // ouvriers disponibles pour les chantiers publics
+    workforce: { ...START_WORKFORCE }, // capacités disponibles : colons employables et équipes venues par bateau
+    corps: { ...CORPS_START },         // corps des ouvriers voulu par les Travaux publics
     projects: [],
     stages: [],     // étapes de piste : sites possibles de futurs bourgs
     facilities: [], // exploitations en régie : forêt, carrière, scierie
@@ -315,12 +316,18 @@ const budgetShare = id => state.budgets[id] ?? 1;          // curseur : part du 
 const funded = id => Math.min(1, budgetShare(id));          // part du besoin effectivement financée
 const bureauName = id => BUREAUS.find(b => b.id === id).name;
 
+// Capacités disponibles pour le corps : colons et équipes, moins les ouvriers des exploitations
+const availableLabor = q => Math.max(0, (state.workforce[q] || 0) - (state.facilityWorkers[q] || 0));
+const corpsHired = q => Math.min(state.corps[q] || 0, availableLabor(q));          // embauchés (payés)
+const corpsSize = q => Math.floor(corpsHired(q) * funded('works') + 1e-9);          // présents si le budget suit
+
 // Besoin mensuel de fonctionnement d'un ministère
 function opexNeed(id) {
   const o = MINISTRY_OPEX[id];
   if (!o) return 0;
   let m = 0;
   if (o.staff) for (const q in o.staff) m += o.staff[q] * WAGES[q];
+  if (o.corps) for (const q in state.corps) m += corpsHired(q) * WAGES[q];
   if (o.offices) m += state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0);
   if (o.carts) m += state.carts * TRANSPORT.driverWageMonth;
   return m;
@@ -335,7 +342,8 @@ const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal
 function weeklyAccounts() {
   const tax = totalPopulation() * WAGES.N * state.taxRate / WEEKS_PER_MONTH * efficiency('finance');
   const endowment = currentEndowment() / WEEKS_PER_YEAR;
-  const opex = Object.keys(MINISTRY_OPEX).reduce((s, id) => s + opexConsumed(id), 0) / WEEKS_PER_MONTH;
+  // Le corps est payé dans l'OPEX des Travaux publics, sauf la part imputée aux chantiers (salaires des chantiers)
+  const opex = Math.max(0, Object.keys(MINISTRY_OPEX).reduce((s, id) => s + opexConsumed(id), 0) / WEEKS_PER_MONTH - state.weekWages);
   const works = state.weekWages; // salaires des chantiers de la semaine
   const prod = state.weekProdWages; // salaires des exploitations en régie
   const interest = debtInterestWeek();
@@ -687,11 +695,11 @@ const DOSSIER_TYPES = {
     ministry: 'works',
     check() {
       const p = state.projects.find(x => x.status === 'active' && (x.qBlockedWeeks || 0) >= 2);
-      if (!p || state.ships.some(s => s.good === 'teamQ')) return null;
+      if (!p || state.ships.some(s => s.good === 'teamQ') || (state.corps.Q || 0) < availableLabor('Q')) return null;
       const q = importQuote('teamQ', 1);
       return {
         title: 'Ouvriers qualifiés introuvables',
-        text: `${p.name} attend des ouvriers qualifiés depuis ${fmt(p.qBlockedWeeks)} semaines : les ${fmt(state.workforce.Q)} Q du territoire sont tous pris.`,
+        text: `${p.name} attend des ouvriers qualifiés depuis ${fmt(p.qBlockedWeeks)} semaines : les ${fmt(availableLabor('Q'))} Q disponibles du territoire sont déjà tous au corps.`,
         cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
         effect: `Faire venir une équipe de 5 ouvriers qualifiés de ${IMPORT.origin}.`,
         refusal: 'Le chantier reste bloqué jusqu’à ce qu’un autre libère ses ouvriers.',
@@ -822,6 +830,7 @@ function siteError(tpl, c) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
   if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
+  if (tpl.site === 'plain' && !(c.terrain === 'plain' && !c.forest)) return 'Il faut une case de plaine non boisée.';
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   if (tpl.effect && tpl.effect.warehouse && warehouses().some(w => w.x === c.x && w.y === c.y)) return 'Il y a déjà un entrepôt ici.';
@@ -961,7 +970,7 @@ function workSites() {
   state.weekWages = 0;
   // Les exploitations ont pris leurs ouvriers à l'étape 5 ; les chantiers se partagent le reste
   const free = {};
-  for (const q in state.workforce) free[q] = state.workforce[q] - (state.facilityWorkers[q] || 0);
+  for (const q in state.workforce) free[q] = corpsSize(q); // le corps des Travaux publics, dans la limite des capacités
   for (const p of state.projects) {
     if (p.status !== 'active' || p.type === 'road') continue;
     const d = depotById(p.depotId);
@@ -985,7 +994,7 @@ function workSites() {
       p.workers[q] = needed ? Math.min(p.labor[q].max, Math.max(0, free[q] || 0)) : 0;
       free[q] = (free[q] || 0) - p.workers[q];
       present[q] = p.workers[q];
-      if (needed && !p.workers[q]) blockers.push(`aucun ouvrier ${q} disponible`);
+      if (needed && !p.workers[q]) blockers.push(corpsSize(q) ? `les ouvriers ${q} du corps sont tous pris` : `aucun ouvrier ${q} dans le corps des Travaux publics`);
     }
 
     // Camp : sans ravitaillement, les ouvriers ne peuvent pas rester
@@ -1068,8 +1077,8 @@ function estimateEta(p, d) {
   for (const q in p.labor) {
     const left = p.labor[q].monthMen - p.laborDone[q];
     if (left <= 1e-9) continue;
-    const rate = Math.min(p.labor[q].max, state.workforce[q] || 0) * efficiency('works') / WEEKS_PER_MONTH;
-    if (rate <= 0) { p.eta = null; p.etaReason = `aucun ouvrier ${q}`; return; }
+    const rate = Math.min(p.labor[q].max, corpsSize(q)) * efficiency('works') / WEEKS_PER_MONTH;
+    if (rate <= 0) { p.eta = null; p.etaReason = `aucun ouvrier ${q} dans le corps`; return; }
     weeks = Math.max(weeks, left / rate);
   }
   const port = portDepot();
@@ -1815,7 +1824,7 @@ function renderMap() {
     ctx.fillText('?', (s.x + 0.25) * k, (s.y + 0.75) * k);
   }
   // Exploitations : rond de couleur avec leur initiale
-  const facilitySpot = { logging: [0.32, 0.5], quarry: [0.68, 0.5], sawmill: [0.5, 0.36] }; // plusieurs sur une case
+  const facilitySpot = { logging: [0.32, 0.5], quarry: [0.68, 0.5], sawmill: [0.5, 0.36], farm: [0.5, 0.66] }; // plusieurs sur une case
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
     const [ox, oy] = facilitySpot[f.type];
@@ -2169,6 +2178,7 @@ function opexLine(id) {
   const share = budgetShare(id);
   let detail = '';
   if (o.staff) detail = Object.entries(o.staff).map(([q, n]) => `${fmt(n)} ${q}`).join(', ');
+  if (o.corps) detail += '<br>corps des ouvriers : ' + Object.keys(state.corps).map(q => `${q} <input type="number" min="0" step="1" value="${state.corps[q]}" data-corps="${q}" class="small"> <small>(${fmt(corpsSize(q))} présents, ${fmt(availableLabor(q))} disponibles)</small>`).join(' ');
   if (o.offices) detail = state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
   if (o.carts) detail = `${fmt(state.carts)} charretiers`;
   const effect = id === 'commerce' ? `${fmt(cartsInService())} / ${fmt(state.carts)} charrettes` : `${fmt(efficiency(id) * 100)} %`;
@@ -2447,8 +2457,8 @@ function commerceSummary() {
     html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${stock}</td><td>${reserves}</td></tr>`;
   }
   html += '</table>' + note('D’autres entrepôts se lancent depuis « Chantiers », dans un bourg ou à une étape de piste.');
-  const special = Object.keys(GOODS).filter(g => GOODS[g].fleet || GOODS[g].workers);
-  html += `<h3>Commande spéciale</h3>
+  const special = Object.keys(GOODS).filter(g => !GOODS[g].well);
+  html += `<h3>Commande spéciale (sans attendre le Commerce)</h3>
     <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>
     <p class="quote" id="spQuote"></p></div></div>`;
 
@@ -2481,9 +2491,9 @@ function projectList(list) {
 function workforceTable() {
   const used = {};
   for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
-  return '<table>' + Object.keys(state.workforce).map(q =>
-    row(QUALIFICATIONS[q], `${fmt(state.facilityWorkers[q] || 0)} aux exploitations · ${fmt(used[q] || 0)} sur chantier / ${fmt(state.workforce[q])}`)).join('') + '</table>'
-    + note('Les exploitations prennent leurs ouvriers en premier (effectifs réglés à l’Économie). Pour plus d’ouvriers, le Commerce peut faire venir des équipes étrangères par navire.');
+  return '<table class="grid"><tr><th></th><th>Capacités</th><th>Exploitations</th><th>Corps voulu</th><th>Corps présent</th><th>Sur chantier</th></tr>' + Object.keys(state.workforce).map(q =>
+    `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(state.workforce[q])}</td><td>${fmt(state.facilityWorkers[q] || 0)}</td><td>${fmt(state.corps[q] || 0)}</td><td>${fmt(corpsSize(q))}</td><td>${fmt(used[q] || 0)}</td></tr>`).join('') + '</table>'
+    + note('Le corps des ouvriers appartient aux Travaux publics : son effectif se règle dans leur onglet OPEX, dans la limite des capacités (colons et équipes, moins les exploitations). Il est payé en entier ; ses salaires sur un chantier sont imputés au projet. Pour plus de capacités : équipes étrangères par commande spéciale.');
 }
 
 function worksSummary() {
@@ -2520,8 +2530,8 @@ function constructionHtml() {
     ['Arrêtés', fmt(count(p => p.status === 'active' && !p.working)), count(p => p.status === 'active' && !p.working) ? 'neg' : ''],
     ['En préparation', fmt(count(p => p.status === 'draft'))],
     ['Achevés', fmt(count(p => p.status === 'done'))],
-    ['Ouvriers N', `${fmt(used.N || 0)} / ${fmt((state.workforce.N || 0) - (state.facilityWorkers.N || 0))}`],
-    ['Ouvriers Q', `${fmt(used.Q || 0)} / ${fmt((state.workforce.Q || 0) - (state.facilityWorkers.Q || 0))}`],
+    ['Ouvriers N sur chantier', `${fmt(used.N || 0)} / ${fmt(corpsSize('N'))} du corps`],
+    ['Ouvriers Q sur chantier', `${fmt(used.Q || 0)} / ${fmt(corpsSize('Q'))} du corps`],
     ['Salaires des chantiers', fmt((a.works || 0) * WEEKS_PER_MONTH) + ' / mois'],
     ['Productivité', fmt(efficiency('works') * 100) + ' %', efficiency('works') < 1 ? 'neg' : ''],
   ]);
@@ -2697,7 +2707,7 @@ function projectSheetHtml(p) {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 8; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 9; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -2871,6 +2881,12 @@ function setupUi() {
   });
   drawer.addEventListener('change', e => {
     if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
+    if (e.target.dataset.corps) {
+      state.corps[e.target.dataset.corps] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      e.target.blur();
+      render();
+      return;
+    }
     if (e.target.dataset.staff) {
       const f = facilityById(Number(e.target.dataset.staff)), q = e.target.dataset.q;
       f.wanted[q] = clamp(Math.floor(Number(e.target.value) || 0), 0, FACILITIES[f.type].max[q]);

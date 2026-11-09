@@ -63,7 +63,7 @@ Sauvegarde et chargement de l’état complet en JSON (localStorage, plus export
 ## Règle fondamentale : rien n’arrive par magie
 
 - **Acheter, c’est importer.** Une commande à l’étranger crée une cargaison sur un navire, avec un délai de traversée, puis un déchargement limité par la capacité du port, puis un transport jusqu’au chantier. Même les équipes d’ouvriers étrangers arrivent par bateau.
-- **Logistique automatique (façon Victoria 3).** Le joueur ne commande ni ne transporte rien à la main : chaque semaine, chantiers, camps et ateliers sont servis depuis l’entrepôt le plus proche qui a du stock (flux tendus, 8 semaines de besoins), les entrepôts se remplissent depuis le port jusqu’à leurs **réserves** (réglées par le joueur), et le Commerce importe ce qui manque au pays après stocks, cargaisons en mer et production locale attendue. Les entrepôts hors du port se construisent (bourg ou étape). Restent manuelles : les réserves et les commandes spéciales (charrettes, équipes d’ouvriers).
+- **Logistique automatique (façon Victoria 3).** Le joueur ne commande ni ne transporte rien à la main : chaque semaine, chantiers, camps et ateliers sont servis depuis l’entrepôt le plus proche qui a du stock (flux tendus, 8 semaines de besoins), les entrepôts se remplissent depuis le port jusqu’à leurs **réserves** (réglées par le joueur), et le Commerce importe ce qui manque au pays après stocks, cargaisons en mer et production locale attendue. Les entrepôts hors du port se construisent (bourg ou étape). Restent manuelles : les réserves, et les commandes spéciales de n’importe quel bien pour ne pas attendre.
 - **Export seulement sous contrat** : le surplus au-delà des réserves part vers un pays qui achète ce produit et avec qui un contrat de commerce est signé, dans la limite du contrat et du quai.
 - Tout blocage doit être lisible : la fiche de projet dit ce qui manque et pourquoi.
 
@@ -77,7 +77,8 @@ Chaque projet a :
 
 Règles :
 
-- **Durée minimale = travail ÷ effectif maximal.** Plus d’ouvriers que le plafond ne sert à rien.
+- **Corps des ouvriers** : les Travaux publics emploient un corps d’ouvriers de chantier dont l’effectif se règle dans leur OPEX, dans la limite des capacités disponibles (colons et équipes venues par bateau, moins les ouvriers des exploitations). Il est payé en entier ; les salaires des ouvriers à l’œuvre sur un chantier sont imputés au projet (CAPEX du porteur), le reste à l’OPEX des Travaux publics. Tous les chantiers puisent dans ce corps.
+- **Durée minimale = travail ÷ effectif maximal** (plafond technique par projet). Plus d’ouvriers que le plafond ne sert à rien.
 - L’avancement de la semaine suit le **facteur le plus limitant** : matériaux disponibles sur place ou ouvriers présents.
 - **ETA** recalculée chaque semaine.
 - **Accès** : un chantier sans liaison au réseau reçoit ses matériaux par portage, lent et limité en volume.
