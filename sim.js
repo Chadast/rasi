@@ -171,7 +171,11 @@ function newGame(seed = MAP.seed) {
     landing,
     // Hypothèse du prototype : une préfecture provisoire au site de débarquement
     offices: [{ type: 'prefecture', x: landing.x, y: landing.y }],
-    depots: [{ id: 1, name: PORT.name, x: landing.x, y: landing.y, stock: { ...START_STOCK } }],
+    depots: [{ id: 1, name: PORT.name, x: landing.x, y: landing.y, stock: { ...START_STOCK }, warehouse: true, reserve: { ...PORT_RESERVES } }],
+    contracts: [],      // contrats de commerce signés (exportations)
+    trade: { imports: {}, exports: {} }, // ce qui est entré et sorti la semaine passée
+    importBlocked: {},  // biens que le Commerce n'a pas pu importer (trésorerie)
+    pendingExports: 0,  // recettes d'exportation à encaisser au prochain tick
     port: { depotId: 1, unloadTPerWeek: PORT.beachUnloadTPerWeek, anchorage: findAnchorage(cells, landing), lastUnloadedT: 0 },
     carts: TRANSPORT.startCarts,
     cartsUsed: 0,
@@ -405,7 +409,7 @@ function importQuote(good, qty) {
 }
 
 // Commande à l'étranger : une ou plusieurs cargaisons, payées au prochain tick (étape 7)
-function placeImport(good, qty) {
+function placeImport(good, qty, auto = false) {
   qty = Math.floor(qty);
   if (!(qty > 0)) return 'Quantité invalide.';
   const g = GOODS[good];
@@ -417,29 +421,12 @@ function placeImport(good, qty) {
     state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: 'sea' });
   }
   state.pendingImports += q.cost;
-  addLog(`Commande à ${IMPORT.origin} : ${cargo(good, qty)} pour ${fmt(q.cost)}, ${q.ships} navire${q.ships > 1 ? 's' : ''}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
+  addLog(`${auto ? 'Importation automatique' : 'Commande spéciale'} à ${IMPORT.origin} : ${cargo(good, qty)} pour ${fmt(q.cost)}, ${q.ships} navire${q.ships > 1 ? 's' : ''}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
   return null;
 }
+
 
 // ================= Transport à terre =================
-// Ordre de transport du port vers une case : crée le dépôt de destination s'il n'existe pas
-function placeTransport(good, qty, cell) {
-  qty = Math.floor(qty);
-  if (!(qty > 0)) return 'Quantité invalide.';
-  if (!isLandCell(cell)) return 'La destination doit être à terre.';
-  const port = portDepot();
-  if (cell.x === port.x && cell.y === port.y) return 'La destination doit être hors du port.';
-  if (!isFinite(travelDays(cellOf(portDepot()), cell))) return 'Destination inaccessible à pied.';
-  let d = depotAt(cell);
-  if (!d) {
-    d = { id: state.nextId++, name: 'Dépôt ' + cellName(cell), x: cell.x, y: cell.y, stock: {} };
-    state.depots.push(d);
-  }
-  addTransport(good, qty, state.port.depotId, d.id);
-  addLog(`Ordre de transport : ${cargo(good, qty)} du port vers ${d.name}.`);
-  return null;
-}
-
 const tripDays = o => Math.max(0.25, travelDays(cellOf(depotById(o.from)), cellOf(depotById(o.to))));
 // Tonnes qu'une charrette transporte par semaine sur ce trajet (aller et retour)
 const cartTonsPerWeek = o => TRANSPORT.cartTons * 7 / (2 * tripDays(o));
@@ -458,6 +445,124 @@ function deliverArrivals() {
   }
 }
 
+// ================= Logistique automatique =================
+// Personne ne dit « transférer ceci là » : chaque semaine, les besoins des sites sont servis depuis
+// l'entrepôt le plus proche qui a du stock, les entrepôts se remplissent depuis le port, et le Commerce
+// importe ce qui manque au pays (après stocks, cargaisons en mer et production locale attendue).
+const warehouses = () => state.depots.filter(d => d.warehouse);
+const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g);
+const promisedFrom = (d, g) => sumQty(state.transports, o => o.from === d.id && o.good === g);
+const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));
+const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
+const exportPrice = g => GOODS[g].importPrice * EXPORT.premium - IMPORT.freightPerTon * GOODS[g].tons;
+const localOutput = g => state.facilities.filter(f => FACILITIES[f.type].output === g).reduce((s, f) => s + f.lastOutput, 0);
+
+// Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
+function stockTargets() {
+  const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
+  const add = (depot, good, qty, project = null, isReserve = false) => {
+    if (qty <= 0) return;
+    const k = depot.id + ':' + good;
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project };
+    t.qty += qty;
+    if (isReserve) t.reserve += qty;
+    targets.set(k, t);
+  };
+  const port = portDepot();
+  for (const p of state.projects) {
+    if (p.status !== 'active' || p.type === 'road' || !p.depotId || state.suspended.includes(p.ministry)) continue;
+    const d = depotById(p.depotId);
+    const weeksLeft = Math.max(1, projectPlan(p).minWeeks * (1 - p.progress));
+    const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / weeksLeft);
+    for (const m in p.materials) add(d, m, (p.materials[m] - p.consumed[m]) * share, p.id);
+    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id);
+  }
+  // Piste : passé la moitié d'un segment, les matériaux du suivant sont attendus au port
+  for (const r of state.projects.filter(x => x.type === 'road' && x.status === 'active')) {
+    const segs = r.segments.map(projectById);
+    const active = segs.find(s => s.status === 'active'), next = segs.find(s => s.status === 'queued');
+    if (active && next && active.progress >= LOGISTICS.nextSegmentAt) for (const m in next.materials) add(port, m, next.materials[m]);
+  }
+  for (const f of state.facilities) {
+    const def = FACILITIES[f.type];
+    if (!def.input) continue;
+    const crews = Math.min(...Object.keys(def.crew).map(q => (f.wanted[q] || 0) / def.crew[q]));
+    add(depotById(f.depotId), def.input, crews * def.crewOutputMonth / WEEKS_PER_MONTH * def.inputPerOutput * LOGISTICS.inputBufferWeeks);
+  }
+  for (const w of warehouses()) for (const g in w.reserve || {}) add(w, g, w.reserve[g], null, true);
+  return [...targets.values()];
+}
+
+// 4 a. Logistique : ordres de transport automatiques, importations, exportations
+function logistics() {
+  state.trade = { imports: {}, exports: {} };
+  state.importBlocked = {};
+  const port = portDepot();
+  const shortfall = {};
+  const held = {}; // ce que le port doit garder (réserves et besoins sur place) : non exportable
+  for (const t of stockTargets()) {
+    if (t.depot.id === port.id) held[t.good] = (held[t.good] || 0) + t.qty;
+    let left = t.qty - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good);
+    if (left <= 0.01) continue;
+    if (t.depot.id !== port.id) {
+      // Les entrepôts se remplissent depuis le port ; les chantiers et camps, depuis l'entrepôt le plus proche
+      const sources = t.depot.warehouse ? [port] : byDistanceFrom(t.depot, warehouses().filter(w => w.id !== t.depot.id));
+      for (const w of sources) {
+        const take = Math.min(left, freeStock(w, t.good));
+        if (take > 0.01) { addTransport(t.good, take, w.id, t.depot.id, t.project); left -= take; }
+        if (left <= 0.01) break;
+      }
+    }
+    if (left > 0.01) shortfall[t.good] = (shortfall[t.good] || 0) + left;
+  }
+  // Importations : le manque du pays, moins ce qui est en mer et ce que produiront les exploitations
+  for (const g in shortfall) {
+    if (GOODS[g].well) continue;
+    const qty = Math.ceil(shortfall[g] - sumQty(state.ships, s => s.good === g) - localOutput(g) * LOGISTICS.importLeadWeeks);
+    if (qty <= 0) continue;
+    // Petite commande : inutile si un navire apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
+    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g)) continue;
+    const err = placeImport(g, qty, true);
+    if (err) state.importBlocked[g] = err;
+    else state.trade.imports[g] = qty;
+  }
+  exportSurplus(held);
+}
+
+// 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai
+function exportSurplus(held) {
+  const port = portDepot();
+  let cap = Math.max(0, state.port.unloadTPerWeek - state.port.lastUnloadedT); // le quai sert aussi au chargement
+  for (const c of state.contracts) {
+    const g = c.good;
+    const surplus = (port.stock[g] || 0) - (held[g] || 0) - promisedFrom(port, g);
+    const qty = Math.min(surplus, c.monthly / WEEKS_PER_MONTH, cap / GOODS[g].tons);
+    c.lastQty = 0;
+    if (qty < 0.5) continue;
+    port.stock[g] -= qty;
+    cap -= qty * GOODS[g].tons;
+    c.lastQty = qty;
+    c.total += qty;
+    state.pendingExports += qty * exportPrice(g);
+    state.trade.exports[g] = (state.trade.exports[g] || 0) + qty;
+  }
+}
+
+function signContract(partner, good) {
+  if (state.contracts.some(c => c.partner === partner && c.good === good)) return 'Contrat déjà signé.';
+  const monthly = TRADE_PARTNERS[partner].buys[good];
+  state.contracts.push({ id: state.nextId++, partner, good, monthly, since: state.day, total: 0, lastQty: 0 });
+  addLog(`Contrat de commerce signé avec ${TRADE_PARTNERS[partner].name} : jusqu’à ${cargo(good, monthly)} par mois, à ${fmt(exportPrice(good))} l’unité (fret déduit).`);
+  return null;
+}
+
+function endContract(id) {
+  const c = state.contracts.find(x => x.id === id);
+  if (!c) return;
+  state.contracts = state.contracts.filter(x => x !== c);
+  addLog(`Contrat avec ${TRADE_PARTNERS[c.partner].name} résilié (${GOODS[c.good].name.toLowerCase()}).`);
+}
+
 // ================= Boucle hebdomadaire =================
 // L'horloge avance d'un jour ; tous les 7 jours, le tick hebdomadaire s'exécute
 function advanceDay() {
@@ -471,7 +576,8 @@ function tick() {
   state.week += 1;     // 1. la date a avancé jour par jour : compter la semaine
   advanceShips();      // 2. navires d'importation        (jalon 2)
   unloadPort();        // 3. déchargement au port          (jalon 2)
-  transportGoods();    // 4. transport vers chantiers      (jalon 2)
+  logistics();         // 4. logistique automatique : besoins, entrepôts, importations, exportations
+  transportGoods();    //    les charrettes partent
   produce();           // 5. production locale et prospections
   workSites();         // 6. chantiers
   payAndCollect();     // 7. dépenses et recettes, dette, arrêt en cascade
@@ -508,7 +614,7 @@ function outputDestination(f) {
     const mills = state.facilities.filter(m => m.type === 'sawmill').sort((a, b) => travelDays(here, cellOf(a)) - travelDays(here, cellOf(b)));
     if (mills.length) return depotById(mills[0].depotId);
   }
-  return portDepot();
+  return byDistanceFrom(depotById(f.depotId), warehouses())[0];
 }
 
 // 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
@@ -577,27 +683,6 @@ function progressSurveys() {
 // Chaque type : un ministère, un seuil réel (check), une proposition chiffrée, et ce que fait l'acceptation.
 // Refuser coûte de la loyauté au ministère et du mécontentement aux groupes touchés (groups).
 const DOSSIER_TYPES = {
-  food: {
-    ministry: 'commerce',
-    check() {
-      const camps = state.projects.filter(p => p.status === 'active' && p.camp && p.camp.status === 'active');
-      if (!camps.length) return null;
-      const weekly = camps.reduce((s, p) => s + maxWorkers(p) * CAMP.foodTPerWorkerWeek, 0);
-      const available = (portDepot().stock.food || 0) + sumQty(state.ships, s => s.good === 'food');
-      if (available >= weekly * 8) return null;
-      const qty = Math.max(10, Math.ceil(weekly * 16));
-      const q = importQuote('food', qty);
-      return {
-        title: 'Vivres des camps : stock bas',
-        text: `Les camps consomment ${fmt(weekly * 1000)} kg de vivres par semaine ; le port et les navires n’en ont plus que ${fmt(available)} t, moins de huit semaines.`,
-        cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
-        effect: `Commander ${fmt(qty)} t de vivres à ${IMPORT.origin} (seize semaines de camp).`,
-        refusal: 'Les camps risquent la disette : les chantiers s’arrêteront faute de vivres.',
-        groups: { ouvriers: 10 }, data: { qty },
-      };
-    },
-    accept: d => placeImport('food', d.data.qty),
-  },
   teamQ: {
     ministry: 'works',
     check() {
@@ -614,35 +699,6 @@ const DOSSIER_TYPES = {
       };
     },
     accept: () => placeImport('teamQ', 1),
-  },
-  missing: {
-    ministry: 'works',
-    check() {
-      // Un chantier attend un matériau qui n'est nulle part : ni sur place, ni en route, ni au port, ni en mer
-      for (const p of state.projects) {
-        if (p.status !== 'active' || !p.depotId) continue;
-        const d = depotById(p.depotId);
-        for (const m in p.materials) {
-          const need = p.materials[m] - p.consumed[m];
-          const w = materialWhere(m, d);
-          const missing = need - w.site - w.road - w.port - w.sea - sumQty(state.transports, o => o.to === d.id && o.good === m && o.from !== state.port.depotId);
-          if (missing < 0.5 || p.working) continue;
-          if (state.facilities.some(f => FACILITIES[f.type].output === m && f.lastOutput > 0)) continue; // la production locale suit
-          const qty = Math.ceil(missing);
-          const q = importQuote(m, qty);
-          return {
-            title: `${GOODS[m].name} introuvable pour un chantier`,
-            text: `${p.name} attend ${cargo(m, qty)} : il n’y en a ni sur place, ni au port, ni en mer${p.sources[m] === 'local' ? ' (la source locale a été prise par d’autres chantiers ou ne produit pas assez)' : ''}.`,
-            cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
-            effect: `Commander ${cargo(m, qty)} à ${IMPORT.origin}.`,
-            refusal: 'Le chantier reste arrêté jusqu’à ce que le matériau se trouve.',
-            groups: { ouvriers: 5 }, data: { good: m, qty },
-          };
-        }
-      }
-      return null;
-    },
-    accept: d => placeImport(d.data.good, d.data.qty),
   },
   carts: {
     ministry: 'commerce',
@@ -767,6 +823,8 @@ function siteError(tpl, c) {
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
   if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
+  if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
+  if (tpl.effect && tpl.effect.warehouse && warehouses().some(w => w.x === c.x && w.y === c.y)) return 'Il y a déjà un entrepôt ici.';
   if (tpl.effect && tpl.effect.town && state.towns.some(t => t.x === c.x && t.y === c.y)) return 'Cette case est déjà un bourg officiel.';
   if (tpl.site === 'limestone' && !(c.surveyed && c.deposit === 'limestone')) return 'Il faut un gisement de calcaire reconnu : faire prospecter d’abord.';
   // Une exploitation de chaque type par case (une case fait 5 km de côté)
@@ -792,7 +850,7 @@ function defaultSite(tpl) {
 function newProjectRecord(fields) {
   const p = {
     id: state.nextId++, status: 'draft', ministry: 'works',
-    materials: {}, labor: {}, sources: {}, consumed: {}, laborDone: {}, workers: {},
+    materials: {}, labor: {}, consumed: {}, laborDone: {}, workers: {},
     progress: 0, working: false, limiting: null, blockers: [], eta: null, etaReason: null,
     depotId: null, camp: null, spent: 0, startDay: null, endDay: null, history: [],
     ...fields,
@@ -802,7 +860,7 @@ function newProjectRecord(fields) {
   return p;
 }
 
-// Projet en préparation : emplacement et sources à choisir avant le lancement
+// Projet en préparation : emplacement à choisir avant le lancement (les matériaux viennent tout seuls)
 function createProject(type) {
   const tpl = PROJECTS[type];
   const port = portDepot();
@@ -810,7 +868,7 @@ function createProject(type) {
   if (tpl.kind === 'road') {
     const end = defaultRoadEnd();
     p = newProjectRecord({ type, name: tpl.name, ministry: tpl.ministry, x: port.x, y: port.y,
-      dest: { x: end.x, y: end.y }, sources: { sawnWood: 'import', tools: 'import' }, segments: [], plan: [], route: [] });
+      dest: { x: end.x, y: end.y }, segments: [], plan: [], route: [] });
     planRoad(p);
   } else {
     const site = defaultSite(tpl);
@@ -818,7 +876,6 @@ function createProject(type) {
     const name = tpl.laterName && state.projects.some(x => x.type === type) ? tpl.laterName : tpl.name;
     p = newProjectRecord({ type, name, ministry: tpl.ministry, x: site.x, y: site.y,
       materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
-    for (const m in p.materials) p.sources[m] = (port.stock[m] || 0) >= p.materials[m] ? 'local' : 'import';
   }
   state.projects.push(p);
   return p;
@@ -829,7 +886,7 @@ function projectPlan(p) {
   if (p.type === 'road') {
     // Somme des segments (prévus, ou lancés)
     const segs = p.segments.length ? p.segments.map(projectById)
-      : p.plan.map(s => ({ type: 'segment', materials: s.materials, labor: s.labor, sources: p.sources }));
+      : p.plan.map(s => ({ type: 'segment', materials: s.materials, labor: s.labor }));
     const sum = { lines: {}, materials: 0, labor: 0, camp: 0, total: 0, minWeeks: 0 };
     for (const s of segs) {
       const q = projectPlan(s);
@@ -840,7 +897,7 @@ function projectPlan(p) {
   const lines = {};
   let materials = 0;
   for (const m in p.materials) {
-    lines[m] = p.sources[m] === 'import' ? importQuote(m, p.materials[m]).cost : 0;
+    lines[m] = importQuote(m, p.materials[m]).cost;
     materials += lines[m];
   }
   let labor = 0;
@@ -862,28 +919,23 @@ function launchProject(p) {
   const err = p.type === 'segment' ? (isLandCell(site) ? null : 'Le chantier doit être à terre.') : siteError(PROJECTS[p.type], site);
   if (err) return err;
   const plan = projectPlan(p);
-  if (!p.preordered && plan.materials > state.treasury - state.pendingImports) return 'Trésorerie insuffisante pour les importations du chantier.';
   let d;
   if (p.type === 'segment') {
     // Le camp de piste reprend le dépôt du segment précédent (et ce qu'il reste dedans)
     const prev = p.index > 0 && projectById(projectById(p.parent).segments[p.index - 1]);
     d = prev && depotById(prev.depotId);
-    if (!d) { d = { id: state.nextId++, name: 'Camp de la piste', x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
+    if (!d) { d = { id: state.nextId++, name: 'Camp de la piste', x: site.x, y: site.y, stock: {}, mobile: true }; state.depots.push(d); }
   } else {
-    d = depotAt(site);
+    d = state.depots.find(x => x.x === site.x && x.y === site.y && !x.mobile);
     if (!d) { d = { id: state.nextId++, name: 'Chantier : ' + p.name, x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
   }
   p.depotId = d.id;
   for (const m in p.materials) {
-    if (p.sources[m] === 'import' && !p.preordered) placeImport(m, p.materials[m]);
-    if (d.id !== state.port.depotId) addTransport(m, p.materials[m], state.port.depotId, d.id, p.id);
   }
-  if (!p.preordered) p.spent = plan.materials;
   p.status = 'active';
   p.startDay = state.day;
   if (needsCamp(p)) {
     p.camp = { status: 'active', water: !hasFreshWater(site), occupants: 0 };
-    supplyCamp(p, d);
   }
   estimateEta(p, d);
   const msg = `Lancement du chantier en ${cellName(site)}${p.camp ? ', avec camp d’ouvriers' : ''}.`;
@@ -892,15 +944,6 @@ function launchProject(p) {
   return null;
 }
 
-// Ravitaillement du camp : maintient une réserve de vivres (et d'eau s'il n'y a pas d'eau douce)
-function supplyCamp(p, d) {
-  const workers = maxWorkers(p);
-  for (const [good, rate] of campNeeds(p)) {
-    const coming = sumQty(state.transports, o => o.to === d.id && o.good === good) + sumQty(state.inTransit, t => t.to === d.id && t.good === good);
-    const missing = workers * rate * (CAMP.bufferWeeks + 1) - (d.stock[good] || 0) - coming;
-    if (missing > 0.05) addTransport(good, missing, state.port.depotId, d.id, p.id);
-  }
-}
 
 // Où se trouve un matériau manquant : sur place, en route, au port, en mer
 function materialWhere(m, d) {
@@ -908,7 +951,7 @@ function materialWhere(m, d) {
   return {
     site: d ? d.stock[m] || 0 : 0,
     road: d ? sumQty(state.inTransit, t => t.to === d.id && t.good === m) : 0,
-    port: d && d.id === port.id ? 0 : port.stock[m] || 0,
+    port: warehouses().filter(w => !d || w.id !== d.id).reduce((s, w) => s + (w.stock[m] || 0), 0),
     sea: sumQty(state.ships, s => s.good === m),
   };
 }
@@ -947,7 +990,6 @@ function workSites() {
 
     // Camp : sans ravitaillement, les ouvriers ne peuvent pas rester
     if (p.camp) {
-      supplyCamp(p, d);
       const total = Object.values(present).reduce((s, n) => s + n, 0);
       let fed = 1;
       for (const [good, rate] of campNeeds(p)) {
@@ -981,7 +1023,7 @@ function workSites() {
         if (capOf[m] > matCap + 1e-9) continue;
         const w = materialWhere(m, d);
         const u = GOODS[m].unit;
-        const where = [w.road >= 0.5 && `${fmt(w.road)} ${u} en route`, w.port >= 0.5 && `${fmt(w.port)} ${u} au port`, w.sea >= 0.5 && `${fmt(w.sea)} ${u} en mer`].filter(Boolean);
+        const where = [w.road >= 0.5 && `${fmt(w.road)} ${u} en route`, w.port >= 0.5 && `${fmt(w.port)} ${u} en entrepôt`, w.sea >= 0.5 && `${fmt(w.sea)} ${u} en mer`].filter(Boolean);
         blockers.push(`manque ${ofGood(m)} sur le chantier` + (where.length ? ` (${where.join(', ')})` : ' : ni en stock ni commandé'));
       }
     }
@@ -989,7 +1031,7 @@ function workSites() {
     const advanced = next > before + 1e-9;
     for (const m in p.materials) {
       const use = next * p.materials[m] - p.consumed[m];
-      if (use > 0) { d.stock[m] = Math.max(0, (d.stock[m] || 0) - use); p.consumed[m] += use; }
+      if (use > 0) { d.stock[m] = Math.max(0, (d.stock[m] || 0) - use); p.consumed[m] += use; p.spent += use * (GOODS[m].importPrice + IMPORT.freightPerTon * GOODS[m].tons); }
     }
     for (const q in p.labor) p.laborDone[q] = next * p.labor[q].monthMen;
     p.progress = next;
@@ -1046,7 +1088,7 @@ function estimateEta(p, d) {
         last = s;
         if (have >= missing) break;
       }
-      if (have < missing - 1e-6) { p.eta = null; p.etaReason = `${cargo(m, missing - have)} ni en stock ni commandés`; return; }
+      if (have < missing - 1e-6) { p.eta = null; p.etaReason = `${cargo(m, missing - have)} ni en stock ni commandés${state.importBlocked[m] ? ' (importation bloquée : ' + state.importBlocked[m].toLowerCase().replace(/.$/, '') + ')' : ''}`; return; }
       // Pas de navire retenu : le stock en route et au port suffit (à un arrondi près)
       const queueT = !last ? 0 : state.ships.filter(s => s.arriveDay <= last.arriveDay).reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
       shipWeeks = !last ? 0 : Math.max(0, last.arriveDay - state.day) / 7 + queueT / state.port.unloadTPerWeek;
@@ -1067,6 +1109,13 @@ function completeProject(p) {
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
   if (tpl && tpl.effect && tpl.effect.town) foundTown(p);
+  if (tpl && tpl.effect && tpl.effect.warehouse) {
+    const d = depotById(p.depotId);
+    d.warehouse = true;
+    d.reserve = d.reserve || {};
+    if (d.id !== state.port.depotId) d.name = `Entrepôt ${cellName(d)}`;
+    addLog(`${d.name} ouvert : les chantiers voisins s’y servent ; ses réserves se règlent au Commerce.`);
+  }
   if (p.type === 'segment') finishSegment(p);
   if (p.camp) p.camp.status = 'pending';
   const msg = 'Chantier achevé.' + (p.camp ? ' Le camp attend une décision : démonter ou laisser.' : '');
@@ -1223,7 +1272,7 @@ function launchRoad(p) {
     const seg = newProjectRecord({
       type: 'segment', parent: p.id, index: i, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued',
       path: s.path, km: s.km, crossings: s.crossings, x: s.path[0][0], y: s.path[0][1],
-      materials: s.materials, labor: s.labor, sources: { ...p.sources },
+      materials: s.materials, labor: s.labor,
     });
     state.projects.push(seg);
     return seg.id;
@@ -1243,14 +1292,6 @@ function launchRoad(p) {
   return null;
 }
 
-function preorderSegment(s) {
-  const cost = projectPlan(s).materials;
-  if (cost > state.treasury - state.pendingImports) return;
-  for (const m in s.materials) if (s.sources[m] === 'import') placeImport(m, s.materials[m]);
-  s.preordered = true;
-  s.spent += cost;
-  s.history.unshift({ day: state.day, msg: 'Importations commandées par anticipation.' });
-}
 
 // Le camp et le dépôt du segment suivent le front des travaux
 function moveFront(p, d) {
@@ -1286,9 +1327,6 @@ function updateRoad(r) {
   }
   if (active) r.blockers = active.blockers;
   r.working = !!(active && active.working);
-  // À mi-segment, le ministère commande déjà les importations du segment suivant
-  const following = segs.find(s => s.status === 'queued');
-  if (active && following && !following.preordered && active.progress >= 0.5) preorderSegment(following);
   if (segs.every(s => s.status === 'done')) {
     r.status = 'done';
     r.endDay = r.eta = state.day;
@@ -1386,7 +1424,8 @@ function payAndCollect() {
   const a = weeklyAccounts();
   a.imports = state.pendingImports;
   a.other = state.pendingOther;
-  state.pendingImports = state.pendingOther = 0;
+  a.exports = state.pendingExports;
+  state.pendingImports = state.pendingOther = state.pendingExports = 0;
   // Obligations arrivées à échéance : remboursement du principal
   a.repay = 0;
   state.debt.bonds = state.debt.bonds.filter(b => {
@@ -1394,7 +1433,7 @@ function payAndCollect() {
     a.repay += b.principal;
     return false;
   });
-  a.net -= a.imports + a.other + a.repay;
+  a.net += a.exports - a.imports - a.other - a.repay;
   a.expenses = a.opex + a.works + a.prod + a.interest + a.imports + a.other + a.repay;
   state.treasury += a.net;
   // L'épargne des ménages alimente la réserve (pas encore d'entreprises dans le prototype)
@@ -1430,7 +1469,7 @@ const ctx = canvas.getContext('2d');
 const view = { cell: 30 };
 const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: true };
 let hover = null, selected = null;
-// Choix sur la carte : { kind: 'transport', good, qty } ou { kind: 'site', projectId }
+// Choix sur la carte : { kind: 'site' | 'roadEnd', projectId }
 let pick = null;
 
 function resizeCanvas() {
@@ -1691,18 +1730,6 @@ function renderMap() {
     ctx.fillText('⚓', (P.x + 0.22) * k, (P.y + 0.24) * k);
   }
 
-  // Choix de la destination d'un transport
-  if (pick && pick.kind === 'transport' && hover && isLandCell(hover)) {
-    const P = portDepot();
-    ctx.strokeStyle = '#d9a400';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo((P.x + 0.5) * k, (P.y + 0.5) * k);
-    ctx.lineTo((hover.x + 0.5) * k, (hover.y + 0.5) * k);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
 
   // Bourgs officiels : un plan de rues dans la case, et leur nom
   for (const t of state.towns) {
@@ -1759,6 +1786,19 @@ function renderMap() {
     ctx.fillStyle = '#f3ede0';
     ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
     ctx.fillText(def.short, x, y + 1);
+  }
+
+  // Entrepôts construits (hors port) : un carré « E »
+  for (const w of warehouses()) {
+    if (w.id === state.port.depotId) continue;
+    const x = (w.x + 0.06) * k, y = (w.y + 0.06) * k, s = k * 0.3;
+    ctx.fillStyle = '#6b4423';
+    ctx.fillRect(x, y, s, s);
+    ctx.fillStyle = '#f3ede0';
+    ctx.font = `bold ${Math.max(8, k * 0.22) | 0}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('E', x + s / 2, y + s / 2 + 1);
   }
 
   // Bureaux
@@ -1869,10 +1909,7 @@ function renderHoverInfo() {
   const el = document.getElementById('hoverinfo');
   if (pick) {
     const c = hover && isLandCell(hover) ? hover : null;
-    if (pick.kind === 'transport') {
-      const dest = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de trajet` : '';
-      el.innerHTML = `<b>Destination du transport</b> (${cargo(pick.good, pick.qty)}) : cliquez une case · Échap pour annuler${dest}`;
-    } else if (pick.kind === 'roadEnd') {
+    if (pick.kind === 'roadEnd') {
       const info = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de marche depuis le port${c.y === 0 ? ' (frontière nord)' : ''}` : '';
       el.innerHTML = `<b>Destination de la piste</b> : cliquez une case · Échap pour annuler${info}`;
     } else {
@@ -1940,7 +1977,7 @@ function renderPanel() {
     html += `<h3>${isPort ? 'Stock du port' : d.name}</h3><table>${stockRows(d.stock)}</table>`;
     if (isPort) {
       html += `<table>${row('Déchargement', `${fmt(state.port.unloadTPerWeek)} t / semaine`)}${row('Navires attendus', fmt(state.ships.length))}</table>`;
-      html += button('open-bureau', 'Port et flux : ministère du Commerce', 'data-id="commerce" class="wide"');
+      html += button('open-bureau', 'Port, marchandises et contrats : Commerce', 'data-id="commerce" class="wide"');
     }
   }
   const p = projectAt(c);
@@ -1991,7 +2028,7 @@ function cellHtml(c) {
 }
 
 // ---------- Volet du bas : bureaux et fiches de projet ----------
-const ui = { bureau: null, tab: 0, project: null, impGood: 'sawnWood', impQty: 50, trGood: 'food', trQty: 20 };
+const ui = { bureau: null, tab: 0, project: null, spGood: 'teamQ', spQty: 1 };
 let drawerWasOpen = false;
 
 function renderDrawer() {
@@ -2130,6 +2167,7 @@ function alerts() {
     if (p.camp && p.camp.status === 'pending') list.push(`${p.name} : décider du sort du camp (démonter ou laisser).`);
   }
   for (const o of state.transports) if (o.blocked && !o.project) list.push(`Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`);
+  for (const [g, e] of Object.entries(state.importBlocked || {})) list.push(`Commerce : importation ${ofGood(g)} bloquée (${e.toLowerCase().replace(/.$/, '')}).`);
   if (!foundationDone('outpost') && mandateYear() >= 4) list.push(`Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`);
   const monthly = weeklyAccounts().net * WEEKS_PER_MONTH;
   if (monthly < 0 && state.treasury / -monthly < 12) list.push(`Trésorerie : moins d’un an de réserve au rythme actuel (${fmt(Math.max(0, state.treasury) / -monthly)} mois).`);
@@ -2216,6 +2254,7 @@ function financeSummary() {
   html += row('Salaires des chantiers', fmtSigned(-(a.works || 0)));
   html += row('Salaires des exploitations', fmtSigned(-(a.prod || 0)));
   html += row('Intérêts de la dette', fmtSigned(-(a.interest || 0)));
+  if (a.exports) html += row('Exportations', fmtSigned(a.exports));
   if (a.imports) html += row('Importations', fmtSigned(-a.imports));
   if (a.other) html += row('Prospections et dossiers', fmtSigned(-a.other));
   if (a.repay) html += row('Remboursement d’obligations', fmtSigned(-a.repay));
@@ -2304,47 +2343,81 @@ function economySummary() {
   return html;
 }
 
-// Commerce : port, navires, commandes et flux
+// Commerce : marchandises, réserves, importations et exportations automatiques, contrats, entrepôts
+const stockGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].workers && !GOODS[g].well);
+const nationalStock = g => warehouses().reduce((s, w) => s + (w.stock[g] || 0), 0);
+
 function commerceSummary() {
   const port = portDepot();
-  const opts = (goods, cur) => goods.map(g => `<option value="${g}" ${g === cur ? 'selected' : ''}>${GOODS[g].name} (${GOODS[g].unit})</option>`).join('');
-  const importable = Object.keys(GOODS).filter(g => !GOODS[g].well);
-  const movable = Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].workers);
-  const manual = state.transports.filter(o => !o.project), projectOrders = state.transports.filter(o => o.project);
+  const sea = state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
+  const exportsWeek = Object.entries(state.trade.exports || {}).reduce((s, [g, q]) => s + q * exportPrice(g), 0);
   let html = kpis([
-    ['Déchargement', `${fmt(state.port.unloadTPerWeek)} t / sem.`],
+    ['Quai', `${fmt(state.port.unloadTPerWeek)} t / sem. ${state.port.built ? '(à quai)' : '(plage, sans quai)'}`],
     ['Déchargé la semaine passée', fmt(state.port.lastUnloadedT) + ' t'],
+    ['Cargaisons en mer', fmt(sea) + ' t'],
     ['Charrettes', `${fmt(cartsInService())} en service sur ${fmt(state.carts)} (${fmt(state.cartsUsed)} occupées)`],
-    ['Cargaisons en mer', fmt(state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0)) + ' t'],
+    ['Exportations', fmt(exportsWeek * WEEKS_PER_MONTH) + ' / mois'],
   ]);
-  html += `<p class="sub">${port.name} en ${cellName(port)} · ${state.port.built ? 'à quai' : 'à la plage, par chaloupes, sans quai'}</p>`;
-  html += `<div class="cols">
-    <div><h3>Stock du port</h3><table>${stockRows(port.stock)}</table></div>
-    <div><h3>Navires</h3>${shipsHtml()}</div>
-    <div>
-      <h3>Commander à l’étranger (${IMPORT.origin})</h3>
-      <div class="form"><select id="impGood">${opts(importable, ui.impGood)}</select><input id="impQty" type="number" min="1" step="1" value="${ui.impQty}">${button('import', 'Commander')}</div>
-      <p class="quote" id="impQuote"></p>
-      <h3>Transporter depuis le port</h3>
-      <div class="form"><select id="trGood">${opts(movable, ui.trGood)}</select><input id="trQty" type="number" min="1" step="1" value="${ui.trQty}">${button('transport', 'Destination…')}</div>
-      <p class="quote">Choisissez ensuite la case de destination sur la carte.</p>
-    </div>
-    <div><h3>Transports ordonnés</h3>${manual.length ? `<ul class="list">${manual.map(transportLine).join('')}</ul>` : note('Aucun.')}
-      <h3>Approvisionnement des chantiers</h3>${projectOrders.length ? `<ul class="list">${projectOrders.map(transportLine).join('')}</ul>` : note('Aucun.')}</div>
-  </div>`;
+  const blocked = Object.entries(state.importBlocked || {});
+  if (blocked.length) html += `<p class="warn">Importations bloquées : ${blocked.map(([g, e]) => `${GOODS[g].name.toLowerCase()} (${e.toLowerCase().replace(/\.$/, '')})`).join(', ')}.</p>`;
+
+  // Marchandises : stock, réserve du port (réglable), besoins, production, mer, entrées et sorties de la semaine
+  const targets = stockTargets();
+  html += '<h3>Marchandises</h3><table class="grid"><tr><th>Bien</th><th>En entrepôts</th><th>Réserve du port</th><th>Besoins des sites</th><th>Production / sem.</th><th>En mer</th><th>Importé</th><th>Exporté</th></tr>';
+  for (const g of stockGoods()) {
+    const need = targets.filter(t => t.good === g).reduce((s, t) => s + t.qty - t.reserve, 0);
+    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit})</small></td><td>${fmt(nationalStock(g))}</td>`
+      + `<td><input type="number" min="0" step="5" value="${fmt(port.reserve[g] || 0).replace(/\s/g, '')}" data-reserve="${port.id}" data-good="${g}" class="small"></td>`
+      + `<td>${fmt(need)}</td><td>${fmt(localOutput(g))}</td><td>${fmt(sumQty(state.ships, s => s.good === g))}</td>`
+      + `<td>${fmt(state.trade.imports[g] || 0)}</td><td>${fmt(state.trade.exports[g] || 0)}</td></tr>`;
+  }
+  html += '</table>' + note(`Le Commerce importe seul de ${IMPORT.origin} ce qui manque au pays, une fois comptés les stocks, les cargaisons en mer et ce que les exploitations produiront dans les ${fmt(LOGISTICS.importLeadWeeks)} semaines. La réserve du port est ce qu’il garde en plus, et ne vend pas.`);
+
+  // Contrats de commerce : l'export n'existe que vers un pays qui achète, sous contrat
+  html += '<div class="cols"><div><h3>Contrats de commerce</h3>';
+  if (state.contracts.length) {
+    html += '<table class="grid"><tr><th>Pays</th><th>Bien</th><th>Au plus / mois</th><th>Prix</th><th>Vendu la semaine</th><th></th></tr>';
+    for (const c of state.contracts) html += `<tr><td>${TRADE_PARTNERS[c.partner].name}</td><td>${GOODS[c.good].name}</td><td>${fmt(c.monthly)}</td><td>${fmt(exportPrice(c.good))}</td><td>${fmt(c.lastQty)}</td><td>${button('end-contract', 'Résilier', `data-id="${c.id}"`)}</td></tr>`;
+    html += '</table>';
+  } else html += note('Aucun contrat : rien ne s’exporte, le surplus reste au port.');
+  html += '<h3>Pays acheteurs</h3><table class="grid"><tr><th>Pays</th><th>Achète</th><th></th></tr>';
+  for (const id in TRADE_PARTNERS) {
+    const tp = TRADE_PARTNERS[id];
+    for (const g in tp.buys) {
+      const signed = state.contracts.some(c => c.partner === id && c.good === g);
+      html += `<tr><td>${tp.name} <small>(${tp.role})</small></td><td>${GOODS[g].name} : ${fmt(tp.buys[g])} ${GOODS[g].unit} / mois à ${fmt(exportPrice(g))}</td><td>${signed ? '<small>sous contrat</small>' : button('sign-contract', 'Signer', `data-partner="${id}" data-good="${g}"`)}</td></tr>`;
+    }
+  }
+  html += '</table></div>';
+
+  // Entrepôts et leurs réserves ; commandes spéciales (matériel, équipes)
+  html += '<div><h3>Entrepôts</h3><table class="grid"><tr><th>Entrepôt</th><th>Stock</th><th>Réserves</th></tr>';
+  for (const w of warehouses()) {
+    const stock = stockGoods().filter(g => (w.stock[g] || 0) >= 0.5).map(g => `${fmt(w.stock[g])} ${GOODS[g].unit} ${GOODS[g].name.toLowerCase()}`).join(', ') || 'vide';
+    const reserves = w.id === port.id ? '<small>voir Marchandises</small>' : ['food', 'tools', 'sawnWood', 'limestone'].map(g =>
+      `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ');
+    html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${stock}</td><td>${reserves}</td></tr>`;
+  }
+  html += '</table>' + note('D’autres entrepôts se construisent (Travaux publics, CAPEX) dans un bourg ou à une étape de piste.');
+  const special = Object.keys(GOODS).filter(g => GOODS[g].fleet || GOODS[g].workers);
+  html += `<h3>Commande spéciale</h3>
+    <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>
+    <p class="quote" id="spQuote"></p></div></div>`;
+
+  // Navires et flux en cours (automatiques)
+  const flows = state.transports;
+  html += `<div class="cols"><div><h3>Navires</h3>${shipsHtml()}</div><div><h3>Flux en cours</h3>${flows.length ? `<ul class="list">${flows.slice(0, 12).map(transportLine).join('')}</ul>${flows.length > 12 ? note(`… et ${fmt(flows.length - 12)} autres.`) : ''}` : note('Aucun.')}</div></div>`;
   return html;
 }
 
 function updateQuotes() {
-  const el = document.getElementById('impQuote');
+  const el = document.getElementById('spQuote');
   if (!el) return;
-  const qty = Math.floor(Number(ui.impQty));
+  const qty = Math.floor(Number(ui.spQty));
   if (!(qty > 0)) { el.textContent = 'Quantité invalide.'; return; }
-  const q = importQuote(ui.impGood, qty);
+  const q = importQuote(ui.spGood, qty);
   const short = q.cost > state.treasury - state.pendingImports;
-  el.innerHTML = `Coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}) · ${fmt(q.tons)} t · ${q.ships} navire${q.ships > 1 ? 's' : ''} · arrivée le ${shortDate(q.arriveDay)}`
-    + ` · déchargement ≈ ${fmt(Math.ceil(q.tons / state.port.unloadTPerWeek))} sem.`
-    + (short ? '<br><span class="warn">Trésorerie insuffisante.</span>' : '');
+  el.innerHTML = `Coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}) · arrivée le ${shortDate(q.arriveDay)}` + (short ? '<br><span class="warn">Trésorerie insuffisante.</span>' : '');
 }
 
 // Travaux publics : chantiers en cours et main-d'œuvre
@@ -2410,9 +2483,7 @@ function roadSheetHtml(p) {
   if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
   if (draft) {
     html += `<p>${PROJECTS.road.description}</p>`;
-    html += `<p>Destination : <b>${cellName(dest)}</b>${dest.y === 0 ? ' (frontière nord)' : ''} ${button('pick-road-end', 'Choisir sur la carte…', `data-id="${p.id}"`)} · Sources : `
-      + ['sawnWood', 'tools'].map(m => `${GOODS[m].name} <select data-source="${m}" data-id="${p.id}"><option value="local" ${p.sources[m] === 'local' ? 'selected' : ''}>locale</option><option value="import" ${p.sources[m] === 'import' ? 'selected' : ''}>importation</option></select>`).join(' ')
-      + '</p>';
+    html += `<p>Destination : <b>${cellName(dest)}</b>${dest.y === 0 ? ' (frontière nord)' : ''} ${button('pick-road-end', 'Choisir sur la carte…', `data-id="${p.id}"`)}</p>`;
     if (!segs.length) html += '<p class="warn">Aucun tracé possible jusqu’à cette destination.</p>';
   }
 
@@ -2439,11 +2510,8 @@ function roadSheetHtml(p) {
   if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(spent)}</b>`);
   html += '</table>';
   if (draft) {
-    const first = segs[0] ? projectPlan({ type: 'segment', materials: segs[0].materials, labor: segs[0].labor, sources: p.sources }).materials : 0;
-    const short = first > state.treasury - state.pendingImports;
-    html += note('Les segments sont lancés l’un après l’autre ; les importations de chacun sont commandées à son lancement.');
-    html += `<p>${button('launch', 'Lancer la piste', `data-id="${p.id}" ${short || !segs.length ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
-    if (short) html += '<p class="warn">Trésorerie insuffisante pour le premier segment.</p>';
+    html += note('Les segments sont lancés l’un après l’autre ; le Commerce fournit les matériaux de chacun, et prépare ceux du suivant à mi-parcours.');
+    html += `<p>${button('launch', 'Lancer la piste', `data-id="${p.id}" ${!segs.length ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
   }
   html += '</div>';
   if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
@@ -2485,16 +2553,13 @@ function projectSheetHtml(p) {
   html += '<div class="cols">';
 
   // Matériaux
-  html += '<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>Sur place</th><th>En route</th><th>Au port</th><th>En mer</th><th>Source</th></tr>';
+  html += '<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>Sur place</th><th>En route</th><th>En entrepôt</th><th>En mer</th></tr>';
   for (const m in p.materials) {
     const w = materialWhere(m, d);
-    const src = draft
-      ? `<select data-source="${m}" data-id="${p.id}"><option value="local" ${p.sources[m] === 'local' ? 'selected' : ''}>locale</option><option value="import" ${p.sources[m] === 'import' ? 'selected' : ''}>importation</option></select>`
-      : (p.sources[m] === 'import' ? 'importation' : 'locale');
-    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(draft ? portDepot().stock[m] || 0 : w.port)}</td><td>${fmt(w.sea)}</td><td>${src}</td></tr>`;
+    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(w.port)}</td><td>${fmt(w.sea)}</td></tr>`;
   }
   html += '</table>';
-  if (draft) html += note('Locale : pris sur le stock du port, que remplissent les exploitations (forêt, carrière, scierie). Importation : commandé à ' + IMPORT.origin + ' au lancement, arrive par navire.');
+  html += note('Provenance automatique : l’entrepôt le plus proche, puis la production locale, et le Commerce importe le reste de ' + IMPORT.origin + '.');
   html += '</div>';
 
   // Ouvriers et logement
@@ -2520,9 +2585,7 @@ function projectSheetHtml(p) {
   if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(p.spent)}</b>`);
   html += '</table>';
   if (draft) {
-    const short = plan.materials > state.treasury - state.pendingImports;
-    html += `<p>${button('launch', 'Lancer le chantier', `data-id="${p.id}" ${short || siteError(tpl, site) ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
-    if (short) html += '<p class="warn">Trésorerie insuffisante pour les importations.</p>';
+    html += `<p>${button('launch', 'Lancer le chantier', `data-id="${p.id}" ${siteError(tpl, site) ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
   }
   html += '</div>';
 
@@ -2533,7 +2596,7 @@ function projectSheetHtml(p) {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 7; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 8; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -2623,24 +2686,16 @@ function onAction(btn) {
     case 'dossier-refuse': decideDossier(id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
-    case 'import': toast(placeImport(ui.impGood, Number(ui.impQty)) || 'Commande passée'); break;
-    case 'transport': {
-      const qty = Math.floor(Number(ui.trQty));
-      if (!(qty > 0)) return toast('Quantité invalide.');
-      return startPick({ kind: 'transport', good: ui.trGood, qty });
-    }
+    case 'special-order': toast(placeImport(ui.spGood, Number(ui.spQty)) || 'Commande passée'); break;
+    case 'sign-contract': toast(signContract(btn.dataset.partner, btn.dataset.good) || 'Contrat signé'); break;
+    case 'end-contract': endContract(id); break;
   }
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   render();
 }
 
 function onMapClick(c) {
-  if (pick && pick.kind === 'transport') {
-    const err = placeTransport(pick.good, pick.qty, c);
-    if (err) return toast(err);
-    toast('Transport ordonné');
-    cancelPick();
-  } else if (pick && pick.kind === 'roadEnd') {
+  if (pick && pick.kind === 'roadEnd') {
     const p = projectById(pick.projectId);
     const port = portDepot();
     if (!isLandCell(c) || (c.x === port.x && c.y === port.y)) return toast('Choisissez une case à terre, hors du port.');
@@ -2702,10 +2757,10 @@ function setupUi() {
     e.preventDefault();
     onAction(btn);
   });
-  // Saisies du volet : valeurs gardées dans ui, sources des matériaux dans le projet
+  // Saisies du volet : valeurs gardées dans ui ; réserves des entrepôts dans l'état
   const drawer = document.getElementById('bureau');
   drawer.addEventListener('input', e => {
-    const k = { impGood: 'impGood', impQty: 'impQty', trGood: 'trGood', trQty: 'trQty' }[e.target.id];
+    const k = { spGood: 'spGood', spQty: 'spQty' }[e.target.id];
     if (k) { ui[k] = e.target.value; updateQuotes(); }
     // Curseur de budget : la valeur s'affiche en direct, l'effet s'applique au relâchement
     if (e.target.dataset.budget) {
@@ -2722,10 +2777,13 @@ function setupUi() {
       render();
       return;
     }
-    if (!e.target.dataset.source) return;
-    projectById(Number(e.target.dataset.id)).sources[e.target.dataset.source] = e.target.value;
-    e.target.blur();
-    render();
+    if (e.target.dataset.reserve) {
+      const w = depotById(Number(e.target.dataset.reserve));
+      w.reserve = w.reserve || {};
+      w.reserve[e.target.dataset.good] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      e.target.blur();
+      render();
+    }
   });
 
   // Calques

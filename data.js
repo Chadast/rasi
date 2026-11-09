@@ -38,6 +38,30 @@ const GOODS = {
   teamQ:     { name: 'Équipe de 5 ouvriers qualifiés (Q)', unit: 'équipes', tons: 2, importPrice: 300, workers: { Q: 5 } },
 };
 
+// ---------- Logistique automatique (façon Victoria 3) ----------
+// Chaque semaine : chantiers, camps et ateliers sont servis depuis l'entrepôt le plus proche qui a du stock ;
+// les entrepôts se réapprovisionnent depuis le port jusqu'à leurs réserves ; le Commerce importe ce qui manque au pays.
+const LOGISTICS = {
+  importLeadWeeks: 6,     // la production locale attendue sur ce délai compte avant d'importer
+  inputBufferWeeks: 4,    // stock d'intrant visé dans un atelier (bois brut d'une scierie)
+  minImportValue: 100,    // en dessous de cette valeur, on n'affrète pas de navire
+  supplyHorizonWeeks: 8,  // flux tendus : un chantier ne réclame que ce qu'il consommera dans ces semaines
+  nextSegmentAt: 0.5,     // à mi-segment, les besoins du segment suivant de la piste comptent déjà
+};
+// Réserves du port par défaut : ce que le Commerce garde en stock, en plus des besoins des chantiers
+const PORT_RESERVES = { food: 20, tools: 10 };
+
+// ---------- Commerce extérieur ----------
+// Importations : chez la puissance de tutelle (IMPORT.origin), sans contrat.
+// Exportations : seulement vers un pays qui achète le produit, et avec un contrat de commerce signé.
+// buys : volumes achetés au plus, en unités par mois ; prix payé = prix mondial (importPrice × premium) moins le fret
+const EXPORT = { premium: 1.3 };   // cahier des charges : export 20 à 40 % au-dessus du coût local
+const TRADE_PARTNERS = {
+  bahari:   { name: 'Bahari',   role: 'puissance maritime, tutelle', buys: { sawnWood: 60, rawWood: 150 } },
+  visiwani: { name: 'Visiwani', role: 'nation insulaire',            buys: { sawnWood: 40, limestone: 120, food: 20 } },
+  miji:     { name: 'Miji',     role: 'confédération de l’est',      buys: { rawWood: 200, limestone: 80 } },
+};
+
 // ---------- Main-d'œuvre des chantiers publics ----------
 // Colons disponibles pour les chantiers au départ ; le reste vit de son propre travail
 const START_WORKFORCE = { N: 40, Q: 3 };
@@ -93,6 +117,15 @@ const PROJECTS = {
     materials: { sawnWood: 30, limestone: 20, tools: 20 },
     labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 6, max: 3 } },
     effect: { facility: 'sawmill' },
+  },
+  warehouse: {
+    name: 'Entrepôt',
+    ministry: 'works',
+    description: 'Entrepôt dans un bourg ou à une étape de piste : les chantiers et camps voisins s’y servent, et il se réapprovisionne seul depuis le port selon ses réserves.',
+    site: 'settlement', repeatable: true,
+    materials: { sawnWood: 40, limestone: 30, tools: 5 },
+    labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },
+    effect: { warehouse: true },
   },
   // Socle obligatoire du mandat
   outpost: {

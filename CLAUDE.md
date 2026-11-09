@@ -63,7 +63,8 @@ Sauvegarde et chargement de l’état complet en JSON (localStorage, plus export
 ## Règle fondamentale : rien n’arrive par magie
 
 - **Acheter, c’est importer.** Une commande à l’étranger crée une cargaison sur un navire, avec un délai de traversée, puis un déchargement limité par la capacité du port, puis un transport jusqu’au chantier. Même les équipes d’ouvriers étrangers arrivent par bateau.
-- Le choix pour chaque matériau d’un projet est **source locale** ou **importation**. Les deux passent par les flux.
+- **Logistique automatique (façon Victoria 3).** Le joueur ne commande ni ne transporte rien à la main : chaque semaine, chantiers, camps et ateliers sont servis depuis l’entrepôt le plus proche qui a du stock (flux tendus, 8 semaines de besoins), les entrepôts se remplissent depuis le port jusqu’à leurs **réserves** (réglées par le joueur), et le Commerce importe ce qui manque au pays après stocks, cargaisons en mer et production locale attendue. Les entrepôts hors du port se construisent (bourg ou étape). Restent manuelles : les réserves et les commandes spéciales (charrettes, équipes d’ouvriers).
+- **Export seulement sous contrat** : le surplus au-delà des réserves part vers un pays qui achète ce produit et avec qui un contrat de commerce est signé, dans la limite du contrat et du quai.
 - Tout blocage doit être lisible : la fiche de projet dit ce qui manque et pourquoi.
 
 ## Système de construction
@@ -99,7 +100,7 @@ En 1860, il n’existe ni scierie ni carrière : le bois scié doit être import
 
 1. les matériaux arrivent au chantier par les flux (y compris par navire) ;
 2. les ouvriers sont affectés dans la limite du plafond ;
-3. chaque matériau peut être sourcé localement ou importé ;
+3. chaque matériau vient automatiquement du stock, de la production locale ou de l’importation ;
 4. le chantier s’arrête quand un matériau manque, et reprend quand il arrive ;
 5. l’ETA s’affiche et se recalcule ;
 6. le camp de chantier fonctionne si le site est loin des logements.
