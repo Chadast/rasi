@@ -625,10 +625,11 @@ const incomingTons = d => state.transports.filter(o => o.to === d.id).reduce((t,
 const freeSpace = d => Math.max(0, capacityOf(d) - stockTons(d) - incomingTons(d));
 // La flotte qui fait un trajet : celle de l'entrepôt de départ, sinon de l'entrepôt d'arrivée, sinon de l'entrepôt le plus proche
 function haulerOf(o) { return haulersOf(o)[0]; }
-// Les flottes qui peuvent faire ce trajet, dans l'ordre : l'entrepôt de départ, puis celui d'arrivée, sinon le plus proche
+// Les flottes qui peuvent faire ce trajet, dans l'ordre. L'entrepôt qui reçoit envoie ses charrettes chercher la marchandise
+// (collecte vers l'entrepôt régional ou central) ; vers un chantier, un camp ou un atelier, c'est l'entrepôt qui livre.
 function haulersOf(o) {
   const f = depotById(o.from), t = depotById(o.to);
-  const list = [f, t].filter(w => w.warehouse);
+  const list = [t, f].filter(w => w.warehouse);
   return list.length ? list : [byDistanceFrom(f, warehouses().filter(w => w.carts))[0] || portDepot()];
 }
 const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g);
@@ -1148,18 +1149,23 @@ function produce() {
     buyInput(ent, 'tools', toolsUsed, 'wear');
     const toolFactor = wear > 0 && toolsUsed < wear - 1e-9 ? ENTERPRISE.noToolsOutput + (1 - ENTERPRISE.noToolsOutput) * toolsUsed / wear : 1;
     if (toolFactor < 1) f.blockers.push(`outils usés : rendement à ${fmt(toolFactor * 100)} %`);
+    // Le site n'a qu'un petit stockage : plein, il attend que les charrettes de l'entrepôt viennent chercher
+    const room = d.warehouse ? Infinity : Math.max(0, SITE_STORAGE_T - stockTons(d)) / GOODS[def.output].tons;
+    const full = () => f.blockers.push(`stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`);
     let out;
     if (def.input) {
       // Transformation : par équipe type, dans la limite de l'intrant disponible sur place
       const crews = Math.min(...Object.keys(def.crew).map(q => f.workers[q] / def.crew[q]));
       const byLabor = crews * def.crewOutputMonth / WEEKS_PER_MONTH * toolFactor;
       const byInput = (d.stock[def.input] || 0) / def.inputPerOutput;
-      out = Math.min(byLabor, byInput);
+      out = Math.min(byLabor, byInput, room);
+      if (room < Math.min(byLabor, byInput) - 1e-9) full();
       if (byInput < byLabor - 1e-9) f.blockers.push(`manque ${ofGood(def.input)} (${qtyLabel(def.input, d.stock[def.input] || 0)} sur place)`);
       d.stock[def.input] = (d.stock[def.input] || 0) - out * def.inputPerOutput;
       buyInput(ent, def.input, out * def.inputPerOutput);
     } else {
       out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH * toolFactor;
+      if (out > room + 1e-9) { full(); out = room; }
     }
     d.stock[def.output] = (d.stock[def.output] || 0) + out;
     ent.unsold[def.output] = (ent.unsold[def.output] || 0) + out; // à l'entreprise tant qu'il n'est pas vendu
@@ -2589,7 +2595,7 @@ function transportGoods() {
     const available = well ? Infinity : from.stock[o.good] || 0;
     const want = Math.min(o.qty, available);
     if (want <= 1e-9) { o.blocked = `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
-    // Les charrettes de l'entrepôt de départ d'abord, puis celles de l'entrepôt d'arrivée
+    // Les charrettes de l'entrepôt qui reçoit d'abord (il vient chercher), puis celles de l'entrepôt de départ
     const unitsPerCart = cartTonsPerWeek(o) / GOODS[o.good].tons;
     let sent = 0;
     const hs = haulersOf(o);

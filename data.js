@@ -425,6 +425,8 @@ const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPer
 const TRANSPORT = { startCarts: 10, cartTons: 1, driverWageMonth: WAGES.N };
 // Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
 const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, portCapacityT: 3000, startCartsBorder: 0 };
+// Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte
+const SITE_STORAGE_T = 60;
 // Avance du Trésor : une entreprise publique à court de trésorerie reçoit une avance, remboursée sur ses ventes futures
 // quand sa trésorerie dépasse un mois de salaires. Pas de dividende tant que l'avance n'est pas remboursée.
 const ADVANCE = { keepMonths: 1 };
