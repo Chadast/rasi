@@ -117,6 +117,7 @@ Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-su
 
 - **Barre du haut** : date, pause et vitesses, trésorerie, solde mensuel, population, couverture.
 - **Navigation à gauche : un bureau par institution et par ministère.** Le contenu d’un bureau s’ouvre dans un **volet en bas**, sous la carte.
+  - **Chantiers** (en tête du menu) : vue globale de toute la construction — projets, avancement, ETA, blocages, main-d’œuvre, catalogue pour lancer un projet. Chaque projet a un **ministère porteur** (port et entrepôts : Commerce ; avant-poste : Défense ; urbanisme : Intérieur ; exploitations : Économie ; piste : Travaux publics) qui en porte les coûts et le suivi dans son CAPEX ; les Travaux publics sont maître d’œuvre de tout (leur budget fait la productivité des chantiers).
   - Institutions : Gouverneur (résumé exécutif = vue d’ensemble), Conseil, Commission (cahier des charges du mandat), Institut des statistiques (séries chiffrées).
   - Ministères : Finances, Économie (stratégie et grands choix), Commerce (port, navires, importations, flux), Intérieur, Travaux publics, Santé, Agriculture, Défense, Relations extérieures.
 - **Carte au centre**, avec ses calques et les marqueurs de chantiers.

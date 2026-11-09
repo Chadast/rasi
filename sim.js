@@ -1009,7 +1009,7 @@ function workSites() {
     }
 
     let laborCap = 1;
-    const prod = efficiency(p.ministry); // un bureau des ingénieurs sous-financé ralentit les chantiers
+    const prod = efficiency('works'); // maître d'œuvre : un bureau des ingénieurs sous-financé ralentit tous les chantiers
     for (const q in p.labor) laborCap = Math.min(laborCap, (p.laborDone[q] + present[q] * prod / WEEKS_PER_MONTH) / p.labor[q].monthMen);
     let matCap = 1;
     const capOf = {};
@@ -1068,7 +1068,7 @@ function estimateEta(p, d) {
   for (const q in p.labor) {
     const left = p.labor[q].monthMen - p.laborDone[q];
     if (left <= 1e-9) continue;
-    const rate = Math.min(p.labor[q].max, state.workforce[q] || 0) * efficiency(p.ministry) / WEEKS_PER_MONTH;
+    const rate = Math.min(p.labor[q].max, state.workforce[q] || 0) * efficiency('works') / WEEKS_PER_MONTH;
     if (rate <= 0) { p.eta = null; p.etaReason = `aucun ouvrier ${q}`; return; }
     weeks = Math.max(weeks, left / rate);
   }
@@ -1088,10 +1088,17 @@ function estimateEta(p, d) {
         last = s;
         if (have >= missing) break;
       }
-      if (have < missing - 1e-6) { p.eta = null; p.etaReason = `${cargo(m, missing - have)} ni en stock ni commandés${state.importBlocked[m] ? ' (importation bloquée : ' + state.importBlocked[m].toLowerCase().replace(/.$/, '') + ')' : ''}`; return; }
+      if (have < missing - 1e-6) {
+        if (state.importBlocked[m]) { p.eta = null; p.etaReason = `importation ${ofGood(m)} bloquée : ${state.importBlocked[m].toLowerCase().replace(/\.$/, '')}`; return; }
+        // Le reste sera importé à son tour : traversée, puis déchargement de toute la file
+        const rest = (missing - have) * GOODS[m].tons;
+        const seaT = state.ships.reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
+        shipWeeks = Math.max(shipWeeks, IMPORT.loadingWeeks + IMPORT.crossingWeeks + (seaT + rest) / state.port.unloadTPerWeek);
+        last = null;
+      }
       // Pas de navire retenu : le stock en route et au port suffit (à un arrondi près)
       const queueT = !last ? 0 : state.ships.filter(s => s.arriveDay <= last.arriveDay).reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
-      shipWeeks = !last ? 0 : Math.max(0, last.arriveDay - state.day) / 7 + queueT / state.port.unloadTPerWeek;
+      if (last) shipWeeks = Math.max(shipWeeks, Math.max(0, last.arriveDay - state.day) / 7 + queueT / state.port.unloadTPerWeek);
     }
     const cartWeeks = atPort ? 0 : missing * GOODS[m].tons / Math.max(1e-6, cartsInService() * TRANSPORT.cartTons * 7 / (2 * trip)) + trip / 7;
     weeks = Math.max(weeks, shipWeeks + (atPort ? 0 : trip / 7), cartWeeks);
@@ -1270,7 +1277,7 @@ function launchRoad(p) {
   p.travelBefore = travelDays(cellOf(portDepot()), cellAt(p.dest.x, p.dest.y));
   p.segments = p.plan.map((s, i) => {
     const seg = newProjectRecord({
-      type: 'segment', parent: p.id, index: i, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued',
+      type: 'segment', parent: p.id, index: i, ministry: p.ministry, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued',
       path: s.path, km: s.km, crossings: s.crossings, x: s.path[0][0], y: s.path[0][1],
       materials: s.materials, labor: s.labor,
     });
@@ -1365,11 +1372,22 @@ function advanceShips() {
 }
 
 // 3. Déchargement dans la limite de la capacité du port, navires servis dans l'ordre d'arrivée
+// Un bien manque-t-il sur un chantier en cours (ni sur place, ni en route) ?
+function blocksASite(g) {
+  return state.projects.some(p => {
+    if (p.status !== 'active' || !p.materials || !(g in p.materials) || p.consumed[g] >= p.materials[g] - 1e-6) return false;
+    const d = depotById(p.depotId);
+    return d && (d.stock[g] || 0) + incomingTo(d, g) < 1;
+  });
+}
+
 function unloadPort() {
   let cap = state.port.unloadTPerWeek;
   const port = portDepot();
-  for (const s of state.ships) {
-    if (s.status !== 'anchor' || cap <= 1e-9) continue;
+  const rank = s => (blocksASite(s.good) ? 0 : GOODS[s.good].workers || GOODS[s.good].fleet ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
+  const queue = state.ships.filter(s => s.status === 'anchor').sort((a, b) => rank(a) - rank(b));
+  for (const s of queue) {
+    if (cap <= 1e-9) break;
     const g = GOODS[s.good];
     const whole = g.fleet || g.workers; // une charrette ou une équipe débarque entière
     const n = Math.min(s.qty, whole ? Math.floor(cap / g.tons) : cap / g.tons);
@@ -2075,6 +2093,7 @@ function renderDrawer() {
 }
 
 function bureauHtml(id) {
+  if (id === 'construction') return constructionHtml();
   const b = BUREAUS.find(x => x.id === id);
   const tabs = BUREAU_TABS.map((t, i) =>
     `<button data-action="tab" data-tab="${i}" ${i === 3 ? 'disabled title="Pas de réforme dans le prototype"' : ''} class="${i === ui.tab ? 'active' : ''}">${t}</button>`).join('');
@@ -2108,7 +2127,7 @@ function bureauTabHtml(id, tab) {
     return (isMinistry(id) ? ministryHeader(id) + dossiersHtml(id) : '') + (view ? view() : note('Ce bureau n’a pas encore d’activité.'));
   }
   if (tab === 1) return opexHtml(id);
-  if (tab === 2) return id === 'works' ? worksCapex() : capexHtml(id);
+  if (tab === 2) return capexHtml(id);
   return note('Pas de réforme dans le prototype.');
 }
 
@@ -2178,7 +2197,7 @@ function opexHtml(id) {
 // CAPEX : projets du bureau, coûts prévus face aux engagés (Finances : tous les projets)
 function capexHtml(id) {
   const list = topProjects().filter(p => id === 'finance' || p.ministry === id);
-  if (!list.length) return note('Aucun projet porté par ce bureau pour l’instant.');
+  if (!list.length) return note('Aucun projet porté par ce bureau pour l’instant.') + button('open-bureau', 'Lancer un projet : Chantiers', 'data-id="construction"');
   let html = '<table class="grid"><tr><th>Projet</th><th>Ministère</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th></tr>';
   for (const p of list) {
     const spent = p.type === 'road' ? p.segments.reduce((s, x) => s + projectById(x).spent, 0) : p.spent;
@@ -2227,7 +2246,7 @@ function governorSummary() {
   html += '<div class="cols"><div><h3>Alertes</h3>' + (al.length ? `<ul class="list warnlist">${al.map(a => `<li>${a}</li>`).join('')}</ul>` : note('Aucune alerte.')) + '</div>';
   html += '<div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
     + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div>';
-  html += '<div><h3>Projets</h3>' + (topProjects().length ? projectList(topProjects()) : note('Aucun projet. Les Travaux publics en préparent depuis leur onglet CAPEX.')) + '</div>';
+  html += '<div><h3>Projets</h3>' + (topProjects().length ? projectList(topProjects()) : note('Aucun projet. On les lance depuis « Chantiers », en haut du menu.')) + '</div>';
   html += '<div><h3>Journal</h3><ul class="journal">' + state.log.slice(0, 10).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div></div>';
   return html;
 }
@@ -2320,7 +2339,7 @@ function commissionSummary() {
     const p = topProjects().find(x => x.type === type);
     html += `<tr><td>${p ? `<a href="#" data-action="open-project" data-id="${p.id}">${PROJECTS[type].name}</a>` : PROJECTS[type].name}</td><td>${p ? statusText(p) : 'pas lancé'}</td><td>${p && p.status !== 'draft' ? fmt(p.progress * 100) + ' %' : ''}</td></tr>`;
   }
-  html += '</table>' + note('Les projets du socle se préparent dans l’onglet CAPEX des Travaux publics.') + '</div>';
+  html += '</table>' + note('Les projets du socle se lancent depuis « Chantiers », en haut du menu.') + '</div>';
   html += '<div><h3>Cahier des charges (1860-1885)</h3><table class="grid"><tr><th>Échéance</th><th>Obligation</th><th>État</th></tr>';
   for (const o of MANDATE) {
     let st = '<small>hors prototype</small>';
@@ -2350,7 +2369,7 @@ function economySummary() {
   ]);
 
   html += '<h3>Exploitations en régie</h3>';
-  if (!state.facilities.length) html += note('Aucune exploitation. Les Travaux publics les construisent (onglet CAPEX) : exploitation forestière sur une case boisée, carrière sur un gisement de calcaire reconnu, scierie n’importe où (près de la forêt, c’est mieux).');
+  if (!state.facilities.length) html += note('Aucune exploitation. On les lance depuis « Chantiers » : exploitation forestière sur une case boisée, carrière sur un gisement de calcaire reconnu, scierie n’importe où (près de la forêt, c’est mieux).');
   else {
     html += '<table class="grid"><tr><th>Exploitation</th><th>Effectif voulu</th><th>Présents</th><th>Production / sem.</th><th>Stock sur place</th><th>Expédiée vers</th><th>Blocages</th></tr>';
     for (const f of state.facilities) {
@@ -2427,7 +2446,7 @@ function commerceSummary() {
       `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ');
     html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${stock}</td><td>${reserves}</td></tr>`;
   }
-  html += '</table>' + note('D’autres entrepôts se construisent (Travaux publics, CAPEX) dans un bourg ou à une étape de piste.');
+  html += '</table>' + note('D’autres entrepôts se lancent depuis « Chantiers », dans un bourg ou à une étape de piste.');
   const special = Object.keys(GOODS).filter(g => GOODS[g].fleet || GOODS[g].workers);
   html += `<h3>Commande spéciale</h3>
     <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>
@@ -2468,21 +2487,74 @@ function workforceTable() {
 }
 
 function worksSummary() {
-  const active = topProjects().filter(p => p.status !== 'draft');
-  return `<div class="cols"><div><h3>Chantiers</h3>${active.length ? projectList(active) : note('Aucun chantier lancé. Voir l’onglet CAPEX.')}</div>
+  const active = topProjects().filter(p => p.status === 'active');
+  return `<div class="cols"><div><h3>Maître d’œuvre de tous les chantiers</h3>${active.length ? projectList(active) : note('Aucun chantier en cours.')}
+    ${note(`Productivité des chantiers : ${fmt(efficiency('works') * 100)} % (budget du bureau des ingénieurs).`)}${button('open-bureau', 'Tous les chantiers', 'data-id="construction"')}</div>
     <div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
 }
 
-function worksCapex() {
-  let html = '<div class="cols"><div><h3>Projets</h3>';
-  html += topProjects().length ? projectList(topProjects()) : note('Aucun projet.');
-  html += '</div><div><h3>Projets possibles</h3><ul class="list">';
+// ---------- Vue « Chantiers » : toute la construction, quel que soit le ministère porteur ----------
+// Coût indicatif d'un gabarit : matériaux au prix d'importation (au plus) et salaires
+function templateEstimate(tpl) {
+  if (!tpl.materials) return null;
+  const materials = Object.entries(tpl.materials).reduce((t, [m, q]) => t + importQuote(m, q).cost, 0);
+  const labor = Object.values(tpl.labor).reduce((t, l, i) => t + l.monthMen * WAGES[Object.keys(tpl.labor)[i]], 0);
+  const weeks = Math.max(...Object.values(tpl.labor).map(l => l.monthMen / l.max)) * WEEKS_PER_MONTH;
+  return { cost: materials + labor, weeks };
+}
+
+function constructionHtml() {
+  const list = topProjects();
+  const used = {};
+  for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
+  const a = state.lastWeek || weeklyAccounts();
+  const count = st => list.filter(p => st(p)).length;
+  let html = `
+    <div class="bureau-head">
+      <h2>Chantiers</h2><span class="sub">Toute la construction du territoire. Coûts et suivi restent au ministère porteur ; les Travaux publics sont maître d’œuvre.</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">`;
+  html += kpis([
+    ['En cours', fmt(count(p => p.status === 'active' && p.working))],
+    ['Arrêtés', fmt(count(p => p.status === 'active' && !p.working)), count(p => p.status === 'active' && !p.working) ? 'neg' : ''],
+    ['En préparation', fmt(count(p => p.status === 'draft'))],
+    ['Achevés', fmt(count(p => p.status === 'done'))],
+    ['Ouvriers N', `${fmt(used.N || 0)} / ${fmt((state.workforce.N || 0) - (state.facilityWorkers.N || 0))}`],
+    ['Ouvriers Q', `${fmt(used.Q || 0)} / ${fmt((state.workforce.Q || 0) - (state.facilityWorkers.Q || 0))}`],
+    ['Salaires des chantiers', fmt((a.works || 0) * WEEKS_PER_MONTH) + ' / mois'],
+    ['Productivité', fmt(efficiency('works') * 100) + ' %', efficiency('works') < 1 ? 'neg' : ''],
+  ]);
+
+  html += '<h3>Projets</h3>';
+  if (!list.length) html += note('Aucun projet. Choisissez-en un ci-dessous.');
+  else {
+    html += '<table class="grid"><tr><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Blocage</th><th>Prévu</th><th>Engagé</th></tr>';
+    const order = { active: 0, draft: 1, done: 2 };
+    for (const p of [...list].sort((x, y) => order[x.status] - order[y.status])) {
+      const spent = p.type === 'road' ? p.segments.reduce((t, x) => t + projectById(x).spent, 0) : p.spent;
+      const where = p.type === 'road' ? `${cellName(cellOf(portDepot()))} → ${cellName(p.dest)}` : cellName(p);
+      const block = p.status === 'active' && !p.working && p.blockers.length ? `<span class="warn">${p.blockers[0]}</span>` : '';
+      html += `<tr><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${bureauName(p.ministry)}</td><td>${where}</td>`
+        + `<td>${statusText(p)}</td><td>${p.status === 'draft' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : p.status === 'done' ? shortDate(p.endDay) : ''}</td>`
+        + `<td>${block}</td><td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td></tr>`;
+    }
+    html += '</table>';
+  }
+
+  html += '<div class="cols"><div><h3>Lancer un projet</h3><div class="catalog">';
   for (const type in PROJECTS) {
     const tpl = PROJECTS[type];
     const taken = !tpl.repeatable && state.projects.some(p => p.type === type);
-    html += `<li><b>${tpl.name}</b><br>${tpl.description}<br>${taken ? '<small>Déjà engagé.</small>' : button('prepare', 'Préparer le projet', `data-type="${type}"`)}</li>`;
+    const est = templateEstimate(tpl);
+    html += `<div class="card"><b>${tpl.name}</b> <small>· porteur : ${bureauName(tpl.ministry)}${FOUNDATION.includes(type) ? ' · socle obligatoire' : ''}</small>
+      <p>${tpl.description}</p>
+      <small>${est ? `≈ ${fmt(est.cost)} · au moins ${fmt(est.weeks)} semaines` : 'Coût et durée selon le tracé'}</small>
+      <p>${taken ? '<small>Déjà engagé.</small>' : button('prepare', 'Préparer', `data-type="${type}"`)}</p></div>`;
   }
-  return html + '</ul></div></div>';
+  html += '</div></div>';
+  html += `<div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
+  return html + '</div>';
 }
 
 // ---------- Fiche de la piste : tracé et segments ----------
@@ -2495,8 +2567,8 @@ function roadSheetHtml(p) {
   const spent = draft ? 0 : segs.reduce((s, x) => s + x.spent, 0);
   let html = `
     <div class="bureau-head">
-      ${button('back', '← CAPEX des Travaux publics')}
-      <h2>${p.name}</h2><span class="sub">Travaux publics · montage public · ${cellName(port)} → ${cellName(dest)} · ${statusText(p)}</span>
+      ${button('back', '← Chantiers')}
+      <h2>${p.name}</h2><span class="sub">Porteur : ${bureauName(p.ministry)} · maître d’œuvre : Travaux publics · montage public · ${cellName(port)} → ${cellName(dest)} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">`;
@@ -2558,8 +2630,8 @@ function projectSheetHtml(p) {
   const seg = p.type === 'segment';
   let html = `
     <div class="bureau-head">
-      ${seg ? button('open-project', '← Piste entière', `data-id="${p.parent}"`) : button('back', '← CAPEX des Travaux publics')}
-      <h2>${p.name}</h2><span class="sub">Travaux publics · montage public · ${seg ? `${fmt(p.km)} km, ${cellName(cellAt(...p.path[0]))} → ${cellName(cellAt(...p.path[p.path.length - 1]))} · front en ${cellName(site)}` : cellName(site)} · ${statusText(p)}</span>
+      ${seg ? button('open-project', '← Piste entière', `data-id="${p.parent}"`) : button('back', '← Chantiers')}
+      <h2>${p.name}</h2><span class="sub">Porteur : ${bureauName(p.ministry)} · maître d’œuvre : Travaux publics · montage public · ${seg ? `${fmt(p.km)} km, ${cellName(cellAt(...p.path[0]))} → ${cellName(cellAt(...p.path[p.path.length - 1]))} · front en ${cellName(site)}` : cellName(site)} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">`;
@@ -2703,7 +2775,7 @@ function onAction(btn) {
     case 'tab': ui.tab = Number(btn.dataset.tab); break;
     case 'open-bureau': return openBureau(btn.dataset.id);
     case 'open-project': ui.project = id; break;
-    case 'back': ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
+    case 'back': ui.project = null; ui.bureau = 'construction'; break;
     case 'prepare': ui.project = createProject(btn.dataset.type).id; break;
     case 'pick-site': return startPick({ kind: 'site', projectId: id });
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });

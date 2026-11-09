@@ -121,6 +121,10 @@
   #bureau .opex input[type=range] { width: 120px; vertical-align: middle; }
   #bureau .opex td { vertical-align: top; }
   #bureau input.small { width: 48px; }
+  .catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .catalog .card { border: 1px solid var(--line); padding: 7px 9px; background: var(--bg); font-size: 13px; }
+  .catalog .card p { margin: 4px 0; }
+  .catalog .card small { color: var(--muted); }
 
   /* Carte */
   #mapwrap { grid-area: map; display: flex; flex-direction: column; min-width: 0; min-height: 0; }

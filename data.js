@@ -77,12 +77,13 @@ const CAMP = {
 };
 
 // ---------- Gabarits de projets ----------
+// ministry : ministère porteur (coûts et suivi dans son CAPEX) ; les Travaux publics sont maître d'œuvre de tout
 // labor : mois-hommes par qualification et effectif maximal simultané
 // site : 'coast' = case de terre au bord de la mer
 const PROJECTS = {
   port: {
     name: 'Port initial',
-    ministry: 'works',
+    ministry: 'commerce',
     description: 'Quai, appontement et entrepôt : multiplie la capacité de déchargement des navires.',
     site: 'coast',
     materials: { sawnWood: 300, limestone: 600, tools: 20 },
@@ -93,7 +94,7 @@ const PROJECTS = {
   // site : 'forest' = case boisée ; 'limestone' = gisement de calcaire reconnu par prospection ; 'land' = toute case de terre
   logging: {
     name: 'Exploitation forestière',
-    ministry: 'works',
+    ministry: 'economy',
     description: 'Coupe et débardage : du bois brut sur une case boisée.',
     site: 'forest', repeatable: true,
     materials: { tools: 10, sawnWood: 5 },
@@ -102,7 +103,7 @@ const PROJECTS = {
   },
   quarry: {
     name: 'Carrière de calcaire',
-    ministry: 'works',
+    ministry: 'economy',
     description: 'Extraction de calcaire sur un gisement reconnu par prospection.',
     site: 'limestone', repeatable: true,
     materials: { tools: 15, sawnWood: 10 },
@@ -111,7 +112,7 @@ const PROJECTS = {
   },
   sawmill: {
     name: 'Scierie',
-    ministry: 'works',
+    ministry: 'economy',
     description: 'Transforme le bois brut en bois scié : de quoi ne plus importer le bois des chantiers.',
     site: 'land',
     materials: { sawnWood: 30, limestone: 20, tools: 20 },
@@ -120,7 +121,7 @@ const PROJECTS = {
   },
   warehouse: {
     name: 'Entrepôt',
-    ministry: 'works',
+    ministry: 'commerce',
     description: 'Entrepôt dans un bourg ou à une étape de piste : les chantiers et camps voisins s’y servent, et il se réapprovisionne seul depuis le port selon ses réserves.',
     site: 'settlement', repeatable: true,
     materials: { sawnWood: 40, limestone: 30, tools: 5 },
@@ -130,7 +131,7 @@ const PROJECTS = {
   // Socle obligatoire du mandat
   outpost: {
     name: 'Avant-poste nord',
-    ministry: 'works',
+    ministry: 'defense',
     description: 'Poste fortifié sur la frontière nord, tenu par la Défense : il administre ses environs et surveille la frontière. Exigé par la commission en l’an 5.',
     site: 'border',
     materials: { sawnWood: 60, limestone: 40, tools: 10 },
@@ -139,7 +140,7 @@ const PROJECTS = {
   },
   town: {
     name: 'Premier urbanisme',
-    ministry: 'works',
+    ministry: 'interior',
     description: 'Trace un bourg officiel : rues, lots à bâtir, puits et place. Les ouvriers peuvent y loger ; un hameau ainsi aménagé devient officiel.',
     site: 'land', repeatable: true, laterName: 'Urbanisme d’un bourg',
     materials: { sawnWood: 80, limestone: 120, tools: 15 },
@@ -330,6 +331,7 @@ const LAYERS = [
 
 // role : ce que fait le bureau, affiché en tête de son volet
 const BUREAUS = [
+  { id: 'construction', name: 'Chantiers', group: 'Construction', role: 'Toute la construction du territoire.' },
   { id: 'governor', name: 'Gouverneur', group: 'Institutions', role: 'Vue d’ensemble du territoire et alertes.' },
   { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Conseil des locaux.' },
   { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Cahier des charges du mandat.' },
