@@ -205,13 +205,22 @@ function newGame(seed = MAP.seed) {
     month: 0,           // mois de la date courante (pour les dividendes)
     budgets: {},      // curseur d'OPEX par ministère (1 = besoin couvert)
     loyalty: {},      // loyauté par ministère
-    discontent: { colons: 0, ouvriers: 0, habitants: 0 },
+    discontent: { founders: 0, contract: 0, migrants: 0 },
+    groups: JSON.parse(JSON.stringify(START_GROUPS)), // population par groupe : actifs, personnes à charge, épargne
+    channels: {          // canaux d'immigration (Intérieur, onglet Réformes)
+      bahari: { open: false, subsidized: false, next: 0 },
+      visiwani: { open: false, quotaPerYear: IMMIGRATION.visiwani.quotaPerYear, years: IMMIGRATION.visiwani.years, wage: IMMIGRATION.visiwani.wage, renew: false, next: 0 },
+      continent: { open: false, acc: 0 },
+    },
+    laborContracts: [],  // lots de travailleurs sous contrat : effectif et fin du contrat
+    labor: null,         // postes de l'administration et taux de pourvoi
+    vacancyWeeks: 0,
     suspended: [],    // ministères dont les chantiers sont arrêtés faute de trésorerie
     debt: { reserve: 0, open: false, bonds: [] },
     dossiers: [],
     cooldown: {},
     shipCount: 0,
-    workforce: { ...START_WORKFORCE }, // capacités disponibles : colons employables et équipes venues par bateau
+    workforce: {},                     // actifs libres après l'administration, par qualification (recalculé chaque semaine)
     corps: { ...CORPS_START },         // corps des ouvriers voulu par les Travaux publics
     projects: [],
     stages: [],     // étapes de piste : sites possibles de futurs bourgs
@@ -249,7 +258,7 @@ const dateOf = day => new Date(Date.UTC(START.year, 0, 1 + day));
 const shortDate = day => dateOf(day).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const qtyLabel = (good, q) => `${fmt(q)} ${GOODS[good].unit}`;
 // « 300 t de bois scié », mais « 5 charrettes à bœufs » et « 1 équipe de 5 ouvriers qualifiés (Q) »
-const cargo = (good, q) => GOODS[good].fleet || GOODS[good].workers ? `${fmt(q)} × ${GOODS[good].name.charAt(0).toLowerCase() + GOODS[good].name.slice(1)}` : `${qtyLabel(good, q)} ${ofGood(good)}`;
+const cargo = (good, q) => GOODS[good].fleet || GOODS[good].migrants ? `${fmt(q)} × ${GOODS[good].name.charAt(0).toLowerCase() + GOODS[good].name.slice(1)}` : `${qtyLabel(good, q)} ${ofGood(good)}`;
 
 function addLog(msg) {
   state.log.unshift({ day: state.day, msg });
@@ -263,6 +272,7 @@ function afterMapChange() {
     c.cross = c.road ? roadCross(c) : speed > 0 ? MAP.cellKm / (WALK_KM_PER_DAY * speed) : Infinity;
   }
   rebuildTravelCache();
+  updateLabor();
   computeCoverage();
 }
 
@@ -307,7 +317,7 @@ function computeCoverage() {
         if (t.noCoverage) continue;
         const d = Math.hypot(c.x - o.x, c.y - o.y) * MAP.cellKm;
         // couverture × capacité du bureau (le budget du ministère qui le tient)
-        const v = (d <= t.fullKm ? 1 : d >= t.zeroKm ? 0 : 1 - (d - t.fullKm) / (t.zeroKm - t.fullKm)) * funded(t.ministry);
+        const v = (d <= t.fullKm ? 1 : d >= t.zeroKm ? 0 : 1 - (d - t.fullKm) / (t.zeroKm - t.fullKm)) * funded(t.ministry) * staffed(t.ministry);
         best = Math.max(best, v);
       }
     }
@@ -335,7 +345,40 @@ const budgetShare = id => state.budgets[id] ?? 1;          // curseur : part du 
 const funded = id => Math.min(1, budgetShare(id));          // part du besoin effectivement financée
 const bureauName = id => BUREAUS.find(b => b.id === id).name;
 
-// Capacités disponibles pour le corps : colons et équipes, moins les ouvriers des exploitations
+// ---------- Marché du travail (jalon 8) ----------
+// Réserve de main-d'œuvre : les actifs de chaque qualification, tous groupes confondus.
+// L'administration y puise d'abord, puis les exploitations, puis le corps des Travaux publics.
+const QS = ['N', 'Q', 'T', 'D'];
+const groupActives = g => QS.reduce((s, q) => s + (g.actives[q] || 0), 0);
+const groupPop = g => groupActives(g) + g.dependents;
+const laborPool = q => Object.values(state.groups).reduce((s, g) => s + (g.actives[q] || 0), 0);
+const immigrationOpen = () => Object.values(state.channels).some(c => c.open);
+// Postes de l'administration, par ministère : personnel des ministères, des bureaux, de l'immigration, charretiers
+function adminPosts() {
+  const by = {};
+  const add = (id, q, n) => { by[id] = by[id] || {}; by[id][q] = (by[id][q] || 0) + n; };
+  for (const id in MINISTRY_OPEX) for (const q in MINISTRY_OPEX[id].staff || {}) add(id, q, MINISTRY_OPEX[id].staff[q]);
+  for (const o of state.offices) for (const q in OFFICE_TYPES[o.type].staff || {}) add(OFFICE_TYPES[o.type].ministry, q, OFFICE_TYPES[o.type].staff[q]);
+  if (immigrationOpen()) for (const q in IMMIGRATION.officeStaff) add('interior', q, IMMIGRATION.officeStaff[q]);
+  add('commerce', 'N', state.carts);
+  return by;
+}
+// Postes pourvus (part par qualification) et actifs libres pour les exploitations et le corps
+function updateLabor() {
+  const posts = adminPosts(), total = {}, fill = {};
+  for (const id in posts) for (const q in posts[id]) total[q] = (total[q] || 0) + posts[id][q];
+  state.workforce = {};
+  for (const q of QS) {
+    const pool = laborPool(q);
+    fill[q] = total[q] ? Math.min(1, pool / total[q]) : 1;
+    state.workforce[q] = Math.max(0, pool - (total[q] || 0));
+  }
+  state.labor = { posts, total, fill };
+}
+// Part des postes d'un ministère qui sont pourvus (la plus faible de ses qualifications)
+const staffed = id => { const p = (state.labor && state.labor.posts[id]) || {}; return Math.min(1, ...Object.keys(p).map(q => state.labor.fill[q])); };
+const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - laborPool(q)) : 0;
+// Actifs libres pour le corps : après l'administration et les exploitations
 const availableLabor = q => Math.max(0, (state.workforce[q] || 0) - (state.facilityWorkers[q] || 0));
 const corpsHired = q => Math.min(state.corps[q] || 0, availableLabor(q));          // embauchés (payés)
 const corpsSize = q => Math.floor(corpsHired(q) * funded('works') + 1e-9);          // présents si le budget suit
@@ -350,8 +393,11 @@ function opexNeed(id) {
   if (o.offices) m += state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0);
   if (o.carts) m += state.carts * TRANSPORT.driverWageMonth;
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
+  if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
   return m;
 }
+// Supplément de salaire promis aux travailleurs sous contrat, payé par l'Intérieur
+const contractPremiumMonth = () => (state.groups.contract.actives.N || 0) * Math.max(0, state.channels.visiwani.wage - 1) * WAGES.N;
 // Camps laissés habités, hors des bourgs officiels : la commune n'existe pas encore, les Travaux publics les entretiennent
 const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === 'hamlet' && !townAt(cellAt(p.x, p.y)));
 // Flux de la semaine en cours (douane, quai, dividendes, ventes de l'État, or…)
@@ -359,8 +405,9 @@ const flow = (k, v) => { state.wk[k] = (state.wk[k] || 0) + v; };
 const lastFlow = k => (state.lastWk || {})[k] || 0;
 const opexConsumed = id => opexNeed(id) * funded(id);
 // Effet du financement : 1 si tout est payé, jusqu'au plancher du ministère sinon
-const efficiency = id => { const o = MINISTRY_OPEX[id]; return o ? o.floor + (1 - o.floor) * funded(id) : 1; };
-const cartsInService = () => Math.floor(state.carts * funded('commerce') + 1e-9);
+// Postes vacants : un ministère à moitié pourvu travaille à moitié
+const efficiency = id => { const o = MINISTRY_OPEX[id]; return o ? (o.floor + (1 - o.floor) * funded(id)) * staffed(id) : 1; };
+const cartsInService = () => Math.floor(state.carts * funded('commerce') * staffed('commerce') + 1e-9);
 const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal * b.rate / WEEKS_PER_YEAR, 0);
 
 // Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors dépenses ponctuelles
@@ -700,12 +747,15 @@ function tick() {
   state.wk = {};       //    flux de la semaine (douane, quai, ventes…)
   for (const t in state.enterprises) state.enterprises[t].week = emptyAccounts();
   openScheduledAdmin(); //   administration prévue par le cahier des charges
+  updateLabor();       //    marché du travail : postes de l'administration, actifs libres
   advanceShips();      // 2. navires et caravanes d'importation
+  immigrate();         //    canaux d'immigration, fins de contrat
   unloadPort();        // 3. déchargement au port          (jalon 2)
   logistics();         // 4. logistique automatique : besoins, entrepôts, importations, exportations
   transportGoods();    //    les charrettes partent
   produce();           // 5. production locale et prospections
   households();        //    ménages et commerçants : revenus, panier, achats, importations privées
+  state.vacancyWeeks = vacancies().total >= 5 ? (state.vacancyWeeks || 0) + 1 : 0;
   workSites();         // 6. chantiers
   settleStateUse();    //    l'État paie aux entreprises publiques ce que ses chantiers ont pris dans leur stock
   payDividends();      //    dividendes du mois
@@ -905,27 +955,77 @@ function adminShare() {
   for (const c of state.cells) if (c.pop > 0) { p += c.pop; a += c.pop * Math.min(1, c.coverage); }
   return p ? a / p : 0;
 }
-// Actifs, salariés (État, entreprises publiques, charretiers, corps), indépendants
-function laborCounts() {
-  const pop = totalPopulation();
-  const actives = Math.round(pop * HOUSEHOLDS.activeShare);
-  let employed = state.carts + Object.values(state.facilityWorkers).reduce((s, n) => s + n, 0);
-  for (const id in MINISTRY_OPEX) for (const q in MINISTRY_OPEX[id].staff || {}) employed += MINISTRY_OPEX[id].staff[q];
-  for (const q in state.corps) employed += corpsHired(q);
-  employed += state.offices.reduce((s, o) => s + Math.round(OFFICE_TYPES[o.type].opexMonth / 150), 0); // agents des bureaux
-  employed = Math.min(actives, employed);
-  return { pop, actives, employed, independents: actives - employed };
+// Travail indépendant : les terres et ateliers autour de la capitale, des bourgs et des hameaux
+const independentSlots = () => INDEPENDENT_SLOTS.capital + state.towns.length * INDEPENDENT_SLOTS.perTown
+  + state.cells.filter(c => c.hamlet).length * INDEPENDENT_SLOTS.perHamlet;
+const GROUP_ORDER_JOBS = ['contract', 'founders', 'migrants'];   // les contractuels viennent pour un emploi
+const GROUP_ORDER_LAND = ['founders', 'migrants'];               // les fondateurs ont les terres
+// Répartition des actifs de chaque groupe : salariés (par qualification), indépendants, chômeurs
+function allocateLabor() {
+  const out = {};
+  for (const k in state.groups) out[k] = { salaried: {}, salariedN: 0, indep: 0, unemployed: 0, actives: groupActives(state.groups[k]), pop: groupPop(state.groups[k]), wages: 0 };
+  const left = {};
+  for (const k in state.groups) left[k] = { ...state.groups[k].actives };
+  for (const q of QS) {
+    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + (state.corps[q] ? corpsHired(q) : 0);
+    for (const k of GROUP_ORDER_JOBS) {
+      const n = Math.min(jobs, left[k][q] || 0);
+      out[k].salaried[q] = n;
+      out[k].salariedN += n;
+      out[k].wages += n * WAGES[q] / WEEKS_PER_MONTH;
+      left[k][q] -= n;
+      jobs -= n;
+    }
+  }
+  // Supplément des contractuels, versé par l'Intérieur
+  out.contract.wages += (out.contract.salaried.N || 0) * Math.max(0, state.channels.visiwani.wage - 1) * WAGES.N / WEEKS_PER_MONTH;
+  let slots = independentSlots();
+  for (const k of GROUP_ORDER_LAND) {
+    const free = QS.reduce((s, q) => s + (left[k][q] || 0), 0);
+    out[k].indep = Math.min(slots, free);
+    slots -= out[k].indep;
+  }
+  for (const k in out) out[k].unemployed = out[k].actives - out[k].salariedN - out[k].indep;
+  return out;
 }
-// Revenus de la semaine : salaires versés, revenu des indépendants, bénéfices privés de la semaine passée (loyers, charroi, marges)
-function householdEstimate() {
+// Revenus de la semaine par groupe : salaires, revenu des indépendants, et pour les fondateurs (propriétaires et commerçants)
+// les bénéfices privés de la semaine passée (loyers, charroi, marges). L'impôt porte sur les salaires et les bénéfices.
+function groupIncomes() {
+  const A = allocateLabor();
   const carry = state.hh ? state.hh.carry : { rent: 0, mobility: 0, margin: 0 };
-  const L = laborCounts();
-  const wages = Object.keys(MINISTRY_OPEX).reduce((s, id) => s + opexConsumed(id), 0) / WEEKS_PER_MONTH + state.weekProdWages;
-  const independent = L.independents * HOUSEHOLDS.independentIncomeMonth / WEEKS_PER_MONTH;
-  const profits = carry.rent + carry.mobility + carry.margin;
-  const taxable = wages + profits; // salaires et bénéfices privés ; le revenu des indépendants est informel
-  const tax = taxable * state.taxRate * adminShare() * efficiency('finance');
-  return { ...L, wages, independent, profits, income: wages + independent + profits, taxable, tax };
+  const rate = state.taxRate * adminShare() * efficiency('finance');
+  const out = {};
+  for (const k in A) {
+    const a = A[k];
+    const profits = k === 'founders' ? carry.rent + carry.mobility + carry.margin : 0;
+    const independent = a.indep * HOUSEHOLDS.independentIncomeMonth / WEEKS_PER_MONTH;
+    const taxable = a.wages + profits;
+    out[k] = { ...a, profits, independent, income: a.wages + independent + profits, taxable, tax: taxable * rate };
+  }
+  return out;
+}
+function householdEstimate() {
+  const G = groupIncomes();
+  const sum = f => Object.values(G).reduce((s, x) => s + f(x), 0);
+  return { groups: G, pop: sum(x => x.pop), actives: sum(x => x.actives), employed: sum(x => x.salariedN), independents: sum(x => x.indep),
+    unemployed: sum(x => x.unemployed), wages: sum(x => x.wages), independent: sum(x => x.independent), profits: sum(x => x.profits),
+    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax) };
+}
+// Logement : cases du débarquement, bourgs, camps (en service ou laissés). Les derniers arrivés logent les derniers.
+function housingState() {
+  const capacity = HOUSING.capitalStart + state.towns.reduce((s, t) => s + t.housing, 0)
+    + state.projects.reduce((s, p) => s + (!p.camp ? 0 : p.camp.status === 'hamlet' ? maxWorkers(p) : p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0);
+  let left = capacity;
+  const precarious = {};
+  let pop = 0;
+  for (const k of ['founders', 'contract', 'migrants']) {
+    const n = groupPop(state.groups[k]);
+    pop += n;
+    precarious[k] = Math.max(0, n - left);
+    left = Math.max(0, left - n);
+  }
+  const total = Object.values(precarious).reduce((s, n) => s + n, 0);
+  return { capacity, pop, free: Math.max(0, capacity - pop), precarious, total, risk: pop ? total / pop : 0 };
 }
 const retailPrice = g => marketPrice(g) * (1 + TRADERS.margin);
 // Les commerçants achètent à une entreprise publique, dans les entrepôts, au prix du marché
@@ -955,19 +1055,37 @@ function takeMarket(g, qty) {
 function households() {
   const B = HOUSEHOLDS.basket;
   const h = householdEstimate();
-  const disposable = Math.max(0, h.income - h.tax);
+  const hs = housingState();
   // Besoin alimentaire : les ouvriers des camps mangent au camp
   const inCamps = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0);
-  const needT = Math.max(0, h.pop - inCamps) * HOUSEHOLDS.foodNeedTPerPersonMonth / WEEKS_PER_MONTH;
-  const needCost = needT * retailPrice('food');
-  let food = disposable * B.food, mobility = disposable * B.mobility, energy = disposable * B.energy;
-  let goods = disposable * B.goods, savings = disposable * B.savings;
-  const rent = disposable * B.rent;
-  // Cascade de compression : la mobilité, puis l'énergie, cèdent à l'alimentation ; au-delà du besoin, le reste va au divers
-  let gap = needCost - food;
-  const cutMobility = Math.max(0, Math.min(gap, mobility)); mobility -= cutMobility; food += cutMobility; gap -= cutMobility;
-  const cutEnergy = Math.max(0, Math.min(gap, energy)); energy -= cutEnergy; food += cutEnergy;
-  if (food > needCost) { goods += food - needCost; food = needCost; }
+  const atHome = h.pop > 0 ? Math.max(0, 1 - inCamps / h.pop) : 1;
+  // Chaque groupe fait son budget (le panier) ; les inactifs et les chômeurs vivent sur l'épargne du groupe tant qu'elle existe
+  const G = {};
+  const total = { disposable: 0, food: 0, rent: 0, energy: 0, goods: 0, mobility: 0, savings: 0, cutMobility: 0, cutEnergy: 0, needT: 0, drawn: 0 };
+  for (const k in h.groups) {
+    const x = h.groups[k], grp = state.groups[k];
+    const disposable = Math.max(0, x.income - x.tax);
+    const needT = x.pop * atHome * HOUSEHOLDS.foodNeedTPerPersonMonth / WEEKS_PER_MONTH;
+    const needCost = needT * retailPrice('food');
+    let food = disposable * B.food, mobility = disposable * B.mobility, energy = disposable * B.energy;
+    let goods = disposable * B.goods, savings = disposable * B.savings;
+    const rent = disposable * B.rent;
+    // Cascade de compression : la mobilité, puis l'énergie, cèdent à l'alimentation ; puis l'épargne du groupe
+    let gap = needCost - food;
+    const cutMobility = Math.max(0, Math.min(gap, mobility)); mobility -= cutMobility; food += cutMobility; gap -= cutMobility;
+    const cutEnergy = Math.max(0, Math.min(gap, energy)); energy -= cutEnergy; food += cutEnergy; gap -= cutEnergy;
+    const drawn = Math.max(0, Math.min(gap, grp.savings));
+    grp.savings -= drawn;
+    food += drawn;
+    if (food > needCost) { goods += food - needCost; food = needCost; }
+    G[k] = { disposable, needT, food, savings, drawn };
+    for (const [key, v] of Object.entries({ disposable, food, rent, energy, goods, mobility, savings, cutMobility, cutEnergy, needT, drawn })) total[key] += v;
+  }
+  state.debt.reserve = Math.max(0, state.debt.reserve - total.drawn); // l'épargne retirée quitte la réserve privée
+  const needT = total.needT;
+  let food = total.food, energy = total.energy, goods = total.goods, savings = total.savings;
+  const rent = total.rent, mobility = total.mobility, disposable = total.disposable;
+  const cutMobility = total.cutMobility, cutEnergy = total.cutEnergy;
 
   let traderSales = 0;
   // Alimentation : vivres des indépendants, puis des fermes publiques, puis importées par les commerçants
@@ -990,6 +1108,24 @@ function households() {
   // Biens importés introuvables : les ménages se rabattent sur l'artisanat local (revenu des indépendants, sans sortie d'argent)
   state.debt.reserve += savings; // l'épargne alimente la réserve privée (dette locale)
 
+  // Par groupe : vivres obtenus (au prorata), épargne, mécontentement (chômage, faim, habitat précaire)
+  const served = wantT > 0 ? gotT / wantT : 1;
+  for (const k in G) {
+    const x = h.groups[k], g = G[k], grp = state.groups[k];
+    const gotK = g.food / retailPrice('food') * served;
+    g.coverage = g.needT > 0 ? Math.min(1, gotK / g.needT) : 1;
+    const saved = g.savings + g.food * (1 - served);
+    grp.savings += saved;
+    g.unemployment = x.actives ? x.unemployed / x.actives : 0;
+    g.precarious = hs.precarious[k];
+    if (x.pop > 0) {
+      // Le mécontentement monte vers un niveau fixé par la situation du groupe ; il retombe lentement quand elle s'améliore
+      const target = Math.min(100, DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop));
+      const d = state.discontent[k] || 0;
+      if (target > d) state.discontent[k] = d + (target - d) * DISCONTENT.rate;
+    }
+  }
+
   // Les commerçants réassortissent : ce qu'ils vendent, plus ce qui a manqué, sur le délai de livraison et quelques semaines
   for (const [g, sold, missing] of [['food', importT, Math.max(0, wantT - gotT)], ['consumerGoods', goodsGot, Math.max(0, goodsWant - goodsGot)]]) {
     const b = bestRoute(g);
@@ -1002,13 +1138,125 @@ function households() {
 
   const traderMargin = traderSales * TRADERS.margin / (1 + TRADERS.margin);
   state.hh = {
-    ...h, disposable, needT, gotT, coverage: needT > 0 ? Math.min(1, gotT / needT) : 1,
+    ...h, disposable, needT, gotT, coverage: needT > 0 ? Math.min(1, gotT / needT) : 1, byGroup: G, housing: hs,
     spent: { rent, food: gotT * retailPrice('food'), energy, goods, mobility, savings },
     cuts: { mobility: cutMobility, energy: cutEnergy },
     supply: { indepT, farmT, importT, regieT, palm, goodsGot },
     traderSales, traderMargin,
     carry: { rent, mobility, margin: traderMargin },
   };
+}
+
+// ================= Immigration (jalon 8) =================
+// Postes vacants : administration, exploitations, corps des Travaux publics
+function vacancies() {
+  const admin = QS.reduce((s, q) => s + adminVacant(q), 0);
+  const sites = state.facilities.reduce((s, f) => s + Object.keys(f.wanted).reduce((t, q) => t + Math.max(0, (f.wanted[q] || 0) - (f.workers[q] || 0)), 0), 0);
+  const corps = Object.keys(state.corps).reduce((s, q) => s + Math.max(0, (state.corps[q] || 0) - corpsHired(q)), 0);
+  return { admin, sites, corps, total: admin + sites + corps };
+}
+// Attractivité pour un pays d'origine : postes vacants, salaire comparé à celui de l'origine, logement, sécurité.
+// Chaque composante entre 0 et 1 ; le total va de 0 à 2 (1 = moyen).
+function attractiveness(origin) {
+  const h = state.hh || householdEstimate();
+  const v = vacancies().total;
+  const jobs = clamp(0.5 + (v - (h.unemployed || 0)) / 60, 0, 1);
+  const hs = housingState();
+  const housing = clamp(0.5 + (hs.free - hs.total) / 200, 0, 1);
+  const avgDiscontent = Object.values(state.discontent).reduce((s, d) => s + d, 0) / Object.keys(state.discontent).length;
+  const security = clamp(adminShare() * (1 - avgDiscontent / 100), 0, 1);
+  const pay = WAGES.N * (origin === 'visiwani' ? state.channels.visiwani.wage : 1);
+  const wage = clamp(pay / IMMIGRATION.originWage[origin] / 2, 0, 1);
+  return { total: (jobs + housing + security + wage) / 2, parts: { jobs, wage, housing, security } };
+}
+// Des passagers embarquent : ils voyagent comme une cargaison (quai, délai de la route)
+function sendPassengers(good, n, route) {
+  state.ships.push({ id: state.nextId++, name: IMMIGRATION_SHIP[route] + ' ' + IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length],
+    good, qty: n, orderDay: state.day, arriveDay: state.day + leadWeeks(route) * 7, status: 'sea', route, owner: 'state' });
+}
+const IMMIGRATION_SHIP = { bahari: 'Navire de colons', visiwani: 'Navire de Visiwani' };
+// Arrivée : les nouveaux venus rejoignent leur groupe et s'installent sur la case d'arrivée
+function arrive(groupKey, n, cell) {
+  const g = state.groups[groupKey];
+  let people = n;
+  if (groupKey === 'founders') {
+    const C = IMMIGRATION.bahari;
+    const actives = Math.round(n * C.activeShare);
+    let given = 0;
+    for (const [q, share] of Object.entries(C.mix)) { const k = q === 'N' ? 0 : Math.round(actives * share); g.actives[q] = (g.actives[q] || 0) + k; given += k; }
+    g.actives.N += actives - given;
+    g.dependents += n - actives;
+    g.savings += n * C.savingsPerHead;
+    addLog(`${fmt(n)} colons de Bahari débarquent (${fmt(actives)} actifs) et rejoignent les fondateurs.`);
+  } else if (groupKey === 'contract') {
+    const deps = Math.round(n * IMMIGRATION.visiwani.dependentsPerWorker);
+    g.actives.N += n;
+    g.dependents += deps;
+    people = n + deps;
+    const ch = state.channels.visiwani;
+    state.laborContracts.push({ id: state.nextId++, n, deps, arriveDay: state.day, endDay: state.day + Math.round(ch.years * 365) });
+    addLog(`${fmt(n)} travailleurs sous contrat de Visiwani débarquent, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * WAGES.N)} par mois.`);
+  } else {
+    const C = IMMIGRATION.continent;
+    const actives = Math.round(n * C.activeShare);
+    g.actives.N += actives;
+    g.dependents += n - actives;
+    g.savings += n * C.savingsPerHead;
+  }
+  cell.pop += people;
+}
+// Des habitants s'en vont : on les retire d'abord de la capitale, puis des autres cases habitées
+function removePeople(n) {
+  for (const c of [homeCell(), ...state.cells.filter(x => x.pop > 0)]) {
+    const k = Math.min(n, c.pop);
+    c.pop -= k;
+    n -= k;
+    if (n <= 0) break;
+  }
+}
+function immigrate() {
+  const C = state.channels;
+  if (C.bahari.open && state.week >= C.bahari.next) {
+    C.bahari.next = state.week + IMMIGRATION.bahari.everyWeeks;
+    const n = Math.round(IMMIGRATION.bahari.baseShip * attractiveness('bahari').total * (C.bahari.subsidized ? IMMIGRATION.bahari.subsidyBoost : 1));
+    if (n > 0) {
+      if (C.bahari.subsidized) state.pendingOther += n * IMMIGRATION.bahari.subsidyPerHead;
+      sendPassengers('colonists', n, 'bahari');
+      addLog(`Un navire de ${fmt(n)} colons quitte Bahari${C.bahari.subsidized ? ` (passage subventionné : ${fmt(n * IMMIGRATION.bahari.subsidyPerHead)})` : ''}.`);
+    }
+  }
+  if (C.visiwani.open && state.week >= C.visiwani.next) {
+    C.visiwani.next = state.week + IMMIGRATION.visiwani.everyWeeks;
+    const quarter = C.visiwani.quotaPerYear / 4;
+    const n = Math.round(Math.min(quarter, quarter * attractiveness('visiwani').total));
+    if (n > 0) sendPassengers('contractWorkers', n, 'visiwani');
+  }
+  // Migrants du continent : spontanés, à pied, par le poste frontière
+  if (C.continent.open && borderDepot()) {
+    C.continent.acc += IMMIGRATION.continent.basePerWeek * attractiveness('continent').total;
+    const n = Math.floor(C.continent.acc);
+    if (n > 0) {
+      C.continent.acc -= n;
+      arrive('migrants', n, cellOf(borderDepot()));
+      C.continent.total = (C.continent.total || 0) + n;
+    }
+  }
+  // Fin des contrats : retour à Visiwani, sauf renouvellement (seulement pour ceux qui ont un emploi)
+  for (const lc of state.laborContracts.filter(x => x.endDay <= state.day)) {
+    const g = state.groups.contract;
+    const employed = state.hh ? (state.hh.groups.contract.salaried.N || 0) : 0;
+    if (C.visiwani.renew && employed >= g.actives.N) {
+      lc.endDay = state.day + Math.round(C.visiwani.years * 365);
+      addLog(`${fmt(lc.n)} contrats de travailleurs de Visiwani sont renouvelés pour ${fmt(C.visiwani.years)} ans.`);
+      continue;
+    }
+    g.actives.N = Math.max(0, g.actives.N - lc.n);
+    g.dependents = Math.max(0, g.dependents - lc.deps);
+    removePeople(lc.n + lc.deps);
+    lc.gone = true;
+    addLog(`Fin de contrat : ${fmt(lc.n)} travailleurs repartent à Visiwani.`);
+  }
+  state.laborContracts = state.laborContracts.filter(x => !x.gone);
 }
 
 // Administration prévue par le cahier des charges : cadastre en an 2, état civil et dispensaire en an 3
@@ -1045,22 +1293,22 @@ function progressSurveys() {
 // Chaque type : un ministère, un seuil réel (check), une proposition chiffrée, et ce que fait l'acceptation.
 // Refuser coûte de la loyauté au ministère et du mécontentement aux groupes touchés (groups).
 const DOSSIER_TYPES = {
-  teamQ: {
-    ministry: 'works',
+  // Des postes restent vacants depuis un mois et aucun canal d'immigration n'est ouvert : l'Intérieur propose les colons de Bahari
+  immigration: {
+    ministry: 'interior',
     check() {
-      const p = state.projects.find(x => x.status === 'active' && (x.qBlockedWeeks || 0) >= 2);
-      if (!p || state.ships.some(s => s.good === 'teamQ') || (state.corps.Q || 0) < availableLabor('Q')) return null;
-      const q = importQuote('teamQ', 1);
+      if ((state.vacancyWeeks || 0) < 4 || state.channels.bahari.open) return null;
+      const v = vacancies();
       return {
-        title: 'Ouvriers qualifiés introuvables',
-        text: `${p.name} attend des ouvriers qualifiés depuis ${fmt(p.qBlockedWeeks)} semaines : les ${fmt(availableLabor('Q'))} Q disponibles du territoire sont déjà tous au corps.`,
-        cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
-        effect: `Faire venir une équipe de 5 ouvriers qualifiés de Bahari.`,
-        refusal: 'Le chantier reste bloqué jusqu’à ce qu’un autre libère ses ouvriers.',
-        groups: { colons: 5 },
+        title: 'Des postes restent vacants',
+        text: `Depuis ${fmt(state.vacancyWeeks)} semaines, ${fmt(v.total)} postes ne trouvent personne (administration ${fmt(v.admin)}, exploitations ${fmt(v.sites)}, corps ${fmt(v.corps)}) : il manque surtout des actifs qualifiés.`,
+        cost: 0, delay: `premier navire dans ${fmt(leadWeeks('bahari'))} semaines`,
+        effect: 'Ouvrir le canal des colons de Bahari (onglet Réformes de l’Intérieur) : un navire de colons tous les trois mois, dont des Q et des D.',
+        refusal: 'Les postes restent vacants ; chantiers et services tournent au ralenti.',
+        groups: { founders: 5 },
       };
     },
-    accept: () => placeImport('teamQ', 1),
+    accept() { state.channels.bahari.open = true; return null; },
   },
   carts: {
     ministry: 'commerce',
@@ -1073,7 +1321,7 @@ const DOSSIER_TYPES = {
         cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
         effect: `Acheter 5 charrettes à bœufs (et leurs charretiers : ${fmt(5 * TRANSPORT.driverWageMonth)} par mois).`,
         refusal: 'Les marchandises s’entassent au port ; chantiers et camps attendent.',
-        groups: { ouvriers: 5 },
+        groups: { founders: 5 },
       };
     },
     accept: () => placeImport('cart', 5),
@@ -1090,7 +1338,7 @@ const DOSSIER_TYPES = {
         cost: 0, delay: 'immédiat',
         effect: `Relever l’impôt sur les revenus de 10 % à 12 % : environ +${fmt(gain)} par mois. Les colons s’en plaindront.`,
         refusal: 'Le déficit continue ; à trésorerie vide, les chantiers s’arrêtent ministère par ministère.',
-        groups: {}, acceptGroups: { colons: 10 },
+        groups: {}, acceptGroups: { founders: 10 },
       };
     },
     accept() { state.taxRate = 0.12; return null; },
@@ -1109,7 +1357,7 @@ const DOSSIER_TYPES = {
         cost, delay: 'immédiat',
         effect: `Verser ${fmt(cost)} : la dette de l’entreprise et trois mois de salaires.`,
         refusal: 'Les salaires ne sont plus payés : les ouvriers de ses sites partent.',
-        groups: { colons: 5 }, data: { type: ent.type },
+        groups: { founders: 5 }, data: { type: ent.type },
       };
     },
     accept(d) {
@@ -1136,7 +1384,7 @@ const DOSSIER_TYPES = {
         cost: 500, delay: 'immédiat',
         effect: `Ouvrir un poste de police (${fmt(OFFICE_TYPES.police.opexMonth)} par mois) : couverture pleine dans un rayon de ${fmt(OFFICE_TYPES.police.fullKm)} km.`,
         refusal: 'Le hameau vit comme si l’État n’existait pas ; ses habitants s’en détournent.',
-        groups: { habitants: 15 }, data: { x: c.x, y: c.y },
+        groups: { founders: 10, migrants: 10 }, data: { x: c.x, y: c.y },
       };
     },
     accept(d) {
@@ -1396,7 +1644,9 @@ function workSites() {
       p.workers[q] = needed ? Math.min(p.labor[q].max, Math.max(0, free[q] || 0)) : 0;
       free[q] = (free[q] || 0) - p.workers[q];
       present[q] = p.workers[q];
-      if (needed && !p.workers[q]) blockers.push(corpsSize(q) ? `les ouvriers ${q} du corps sont tous pris` : `aucun ouvrier ${q} dans le corps des Travaux publics`);
+      if (needed && !p.workers[q]) blockers.push(corpsSize(q) ? `les ouvriers ${q} du corps sont tous pris`
+        : (state.corps[q] || 0) > corpsHired(q) ? `postes vacants au corps : aucun actif ${q} libre sur le marché du travail`
+        : `aucun ouvrier ${q} dans le corps des Travaux publics`);
     }
 
     // Camp : sans ravitaillement, les ouvriers ne peuvent pas rester
@@ -1807,7 +2057,7 @@ function recordStats() {
   state.history.push({
     day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, exports: a.exports, wages: a.works, expenses: a.expenses, recurring: a.recurring,
     debt: state.debt.bonds.reduce((s, b) => s + b.principal, 0), reserve: state.debt.reserve,
-    customs: a.customs, own: a.own, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
+    customs: a.customs, own: a.own, unemployment: unemploymentRate(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
     goldOut: a.goldOut, goldIn: a.goldIn, entCash: Object.values(state.enterprises).reduce((s, e) => s + e.cash, 0),
     pop: totalPopulation(), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
@@ -1849,12 +2099,12 @@ function unloadPort() {
   let cap = state.port.unloadTPerWeek;
   const port = portDepot();
   // Priorité : ce qui bloque un chantier, puis les équipes, les charrettes et les vivres des commerçants, puis les petites cargaisons
-  const rank = s => (blocksASite(s.good) && s.owner !== 'private' ? 0 : GOODS[s.good].workers || GOODS[s.good].fleet || (s.owner === 'private' && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
+  const rank = s => (blocksASite(s.good) && s.owner !== 'private' ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || (s.owner === 'private' && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
   const queue = state.ships.filter(s => s.status === 'anchor').sort((a, b) => rank(a) - rank(b));
   for (const s of queue) {
     if (cap <= 1e-9) break;
     const g = GOODS[s.good];
-    const whole = g.fleet || g.workers; // une charrette ou une équipe débarque entière
+    const whole = g.fleet || g.migrants; // une charrette ou une personne débarque entière
     const n = Math.min(s.qty, whole ? Math.floor(cap / g.tons) : cap / g.tons);
     if (n <= 0) continue;
     s.qty -= n;
@@ -1864,13 +2114,7 @@ function unloadPort() {
     if (s.owner !== 'private') flow('quayState', n * g.tons * TRADE_TAX.quayPerTon);
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
     else if (g.fleet) state.carts += n;
-    else if (g.workers) {
-      // Les équipes étrangères débarquent : elles rejoignent la main-d'œuvre et logent au port
-      for (const q in g.workers) {
-        state.workforce[q] = (state.workforce[q] || 0) + g.workers[q] * n;
-        cellOf(port).pop += g.workers[q] * n;
-      }
-    }
+    else if (g.migrants) arrive(g.migrants, n, cellOf(port)); // les passagers rejoignent leur groupe au port
     else port.stock[s.good] = (port.stock[s.good] || 0) + n;
     if (s.qty <= 1e-6) {
       s.status = 'done';
@@ -2569,7 +2813,7 @@ function cellHtml(c) {
 }
 
 // ---------- Volet du bas : bureaux et fiches de projet ----------
-const ui = { bureau: null, tab: 0, project: null, spGood: 'teamQ', spQty: 1, journalFilter: '' };
+const ui = { bureau: null, tab: 0, project: null, spGood: 'tools', spQty: 10, journalFilter: '' };
 let drawerWasOpen = false;
 
 function renderDrawer() {
@@ -2590,7 +2834,7 @@ function bureauHtml(id) {
   if (id === 'construction') return constructionHtml();
   const b = BUREAUS.find(x => x.id === id);
   const tabs = BUREAU_TABS.map((t, i) =>
-    `<button data-action="tab" data-tab="${i}" ${i === 3 ? 'disabled title="Pas de réforme dans le prototype"' : ''} class="${i === ui.tab ? 'active' : ''}">${t}</button>`).join('');
+    `<button data-action="tab" data-tab="${i}" ${i === 3 && !BUREAU_REFORMS[id] ? 'disabled title="Pas de réforme dans le prototype"' : ''} class="${i === ui.tab ? 'active' : ''}">${t}</button>`).join('');
   const n = visibleDossiers(id === 'governor' ? null : id).length;
   return `
     <div class="bureau-head">
@@ -2612,7 +2856,9 @@ const BUREAU_VIEWS = {
   economy: economySummary,
   commerce: commerceSummary,
   works: worksSummary,
+  interior: interiorSummary,
 };
+const BUREAU_REFORMS = { interior: immigrationReforms };
 const isMinistry = id => BUREAUS.find(b => b.id === id).group === 'Ministères';
 
 function bureauTabHtml(id, tab) {
@@ -2622,7 +2868,7 @@ function bureauTabHtml(id, tab) {
   }
   if (tab === 1) return opexHtml(id);
   if (tab === 2) return capexHtml(id);
-  return note('Pas de réforme dans le prototype.');
+  return BUREAU_REFORMS[id] ? BUREAU_REFORMS[id]() : note('Pas de réforme dans le prototype.');
 }
 
 // En-tête commun des ministères : loyauté, budget, chantiers, dossiers
@@ -2666,6 +2912,11 @@ function opexLine(id) {
   if (o.corps) detail += '<br>corps des ouvriers : ' + Object.keys(state.corps).map(q => `${q} <input type="number" min="0" step="1" value="${state.corps[q]}" data-corps="${q}" class="small"> <small>(${fmt(corpsSize(q))} présents, ${fmt(availableLabor(q))} disponibles)</small>`).join(' ');
   if (o.offices) detail = state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
   if (o.carts) detail = `${fmt(state.carts)} charretiers`;
+  if (o.immigration && immigrationOpen()) detail += `, bureau de l’immigration${contractPremiumMonth() ? ` et supplément des contractuels (${fmt(contractPremiumMonth())})` : ''}`;
+  // Postes vacants du ministère
+  const posts = (state.labor && state.labor.posts[id]) || {};
+  const vac = Object.keys(posts).filter(q => state.labor.fill[q] < 1).map(q => `${fmt(posts[q] * (1 - state.labor.fill[q]))} ${q}`);
+  if (vac.length) detail += `<br><span class="warn">Postes vacants : ${vac.join(', ')} (service à ${fmt(staffed(id) * 100)} %)</span>`;
   const effect = id === 'commerce' ? `${fmt(cartsInService())} / ${fmt(state.carts)} charrettes` : `${fmt(efficiency(id) * 100)} %`;
   return `<tr>
     <td><b>${bureauName(id)}</b><br><small>${o.label} : ${detail}</small></td>
@@ -2733,6 +2984,7 @@ function governorSummary() {
     ['Population', fmt(totalPopulation())],
     ['Couverture', fmt(coverageShare() * 100) + ' %'],
     ['Couverture alimentaire', state.hh ? fmt(state.hh.coverage * 100) + ' %' : '—', state.hh && state.hh.coverage < 0.9 ? 'neg' : ''],
+    ['Chômage', state.hh ? fmt(unemploymentRate() * 100) + ' %' : '—', unemploymentRate() > 0.05 ? 'neg' : ''],
     ['Chantiers actifs', fmt(topProjects().filter(p => p.status === 'active').length)],
     ['Navires attendus', fmt(state.ships.length)],
     ['Dossiers', fmt(visibleDossiers().length), visibleDossiers().length ? 'neg' : ''],
@@ -2763,7 +3015,7 @@ function statsSummary() {
     ['Trésorerie', r => r.treasury], ['Solde de la semaine', r => r.net], ['Dépenses de la semaine', r => r.expenses || 0],
     ['Population', r => r.pop], ['Couverture (%)', r => r.coverage * 100], ['Stocks à terre (t)', r => r.stockT],
     ['Cargaisons en mer (t)', r => r.sea], ['Ouvriers sur les chantiers', r => r.workers],
-    ['Revenu des ménages / sem.', r => r.income || 0], ['Couverture alimentaire (%)', r => (r.food ?? 1) * 100],
+    ['Revenu des ménages / sem.', r => r.income || 0], ['Chômage (%)', r => (r.unemployment || 0) * 100], ['Habitat précaire', r => r.precarious || 0], ['Couverture alimentaire (%)', r => (r.food ?? 1) * 100],
     ['Recettes propres / sem.', r => r.own || 0], ['Douane / sem.', r => r.customs || 0],
     ['Sortie d’or / sem.', r => r.goldOut || 0], ['Entrée d’or / sem.', r => r.goldIn || 0],
     ['Trésorerie des entreprises', r => r.entCash || 0],
@@ -2974,7 +3226,7 @@ function economySummary() {
 }
 
 // Commerce : marchandises, réserves, importations et exportations automatiques, contrats, entrepôts
-const stockGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].workers && !GOODS[g].well);
+const stockGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].migrants && !GOODS[g].well);
 const nationalStock = g => warehouses().reduce((s, w) => s + (w.stock[g] || 0), 0);
 
 function commerceSummary() {
@@ -3038,7 +3290,7 @@ function commerceSummary() {
     html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${stock}</td><td>${reserves}</td></tr>`;
   }
   html += '</table>' + note('D’autres entrepôts se lancent depuis « Chantiers », dans un bourg ou à une étape de piste.');
-  const special = Object.keys(GOODS).filter(g => !GOODS[g].well);
+  const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly);
   html += `<h3>Commande spéciale (sans attendre le Commerce)</h3>
     <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>
     <p class="quote" id="spQuote"></p></div></div>`;
@@ -3072,9 +3324,74 @@ function projectList(list) {
 function workforceTable() {
   const used = {};
   for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
-  return '<table class="grid"><tr><th></th><th>Capacités</th><th>Exploitations</th><th>Corps voulu</th><th>Corps présent</th><th>Sur chantier</th></tr>' + Object.keys(state.workforce).map(q =>
-    `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(state.workforce[q])}</td><td>${fmt(state.facilityWorkers[q] || 0)}</td><td>${fmt(state.corps[q] || 0)}</td><td>${fmt(corpsSize(q))}</td><td>${fmt(used[q] || 0)}</td></tr>`).join('') + '</table>'
-    + note('Le corps des ouvriers appartient aux Travaux publics : son effectif se règle dans leur onglet OPEX, dans la limite des capacités (colons et équipes, moins les exploitations). Il est payé en entier ; ses salaires sur un chantier sont imputés au projet. Pour plus de capacités : équipes étrangères par commande spéciale.');
+  return '<table class="grid"><tr><th></th><th>Actifs</th><th>Administration</th><th>Exploitations</th><th>Corps voulu</th><th>Corps présent</th><th>Sur chantier</th></tr>' + QS.map(q =>
+    `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(laborPool(q))}</td><td>${fmt(Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0))}${adminVacant(q) ? ` <small class="warn">(${fmt(adminVacant(q))} vacants)</small>` : ''}</td><td>${fmt(state.facilityWorkers[q] || 0)}</td><td>${q in state.corps ? fmt(state.corps[q]) : '—'}</td><td>${q in state.corps ? fmt(corpsSize(q)) : '—'}</td><td>${fmt(used[q] || 0)}</td></tr>`).join('') + '</table>'
+    + note('Réserve de main-d’œuvre : les actifs de tous les groupes. L’administration y puise d’abord, puis les exploitations, puis le corps des ouvriers des Travaux publics (effectif réglé dans leur OPEX, payé en entier, salaires imputés aux chantiers). Pour plus d’actifs : les canaux d’immigration de l’Intérieur.');
+}
+
+// ---------- Intérieur : population, chômage, logement, immigration ----------
+const unemploymentRate = () => state.hh && state.hh.actives ? state.hh.unemployed / state.hh.actives : 0;
+
+function interiorSummary() {
+  const h = state.hh || householdEstimate();
+  const hs = housingState();
+  const v = vacancies();
+  let html = kpis([
+    ['Population', fmt(totalPopulation())],
+    ['Actifs', fmt(h.actives)],
+    ['Chômage', fmt(unemploymentRate() * 100) + ' %', unemploymentRate() > 0.05 ? 'neg' : ''],
+    ['Postes vacants', fmt(v.total), v.total ? 'neg' : ''],
+    ['Logements', `${fmt(hs.pop)} / ${fmt(hs.capacity)}`, hs.total ? 'neg' : ''],
+    ['Habitat précaire', fmt(hs.total), hs.total ? 'neg' : ''],
+    ['Risque sanitaire', hs.risk > 0.15 ? 'élevé' : hs.risk > 0.03 ? 'moyen' : 'faible', hs.risk > 0.03 ? 'neg' : ''],
+  ]);
+  // Groupes
+  html += '<h3>Groupes de population</h3><table class="grid"><tr><th>Groupe</th><th>Effectif</th><th>Actifs (N · Q · T · D)</th><th>À charge</th><th>Salariés</th><th>Indépendants</th><th>Chômeurs</th><th>Revenu / mois</th><th>Épargne</th><th>Alimentation</th><th>Habitat précaire</th><th>Mécontentement</th></tr>';
+  for (const k in state.groups) {
+    const g = state.groups[k], x = h.groups ? h.groups[k] : null, b = state.hh && state.hh.byGroup ? state.hh.byGroup[k] : null;
+    const pop = groupPop(g);
+    html += `<tr><td><b>${GROUP_DEFS[k].name}</b><br><small>${GROUP_DEFS[k].ethnicity} · ${GROUP_DEFS[k].note}</small></td><td>${fmt(pop)}</td><td>${QS.map(q => fmt(g.actives[q] || 0)).join(' · ')}</td><td>${fmt(g.dependents)}</td>`
+      + `<td>${x ? fmt(x.salariedN) : '—'}</td><td>${x ? fmt(x.indep) : '—'}</td><td class="${x && x.unemployed ? 'warn' : ''}">${x ? fmt(x.unemployed) : '—'}${x && x.actives ? ` <small>(${fmt(x.unemployed / x.actives * 100)} %)</small>` : ''}</td>`
+      + `<td>${x ? fmt(x.income * WEEKS_PER_MONTH) : '—'}</td><td>${fmt(g.savings)}</td><td>${b && pop ? fmt(b.coverage * 100) + ' %' : '—'}</td><td>${fmt(hs.precarious[k] || 0)}</td><td>${bar((state.discontent[k] || 0) / 100, fmt(state.discontent[k] || 0))}</td></tr>`;
+  }
+  html += '</table>' + note(`Les salariés travaillent pour l’administration, les entreprises publiques ou le corps des Travaux publics ; les contractuels passent en premier, ils viennent pour un emploi. Les indépendants vivent des terres et ateliers autour des lieux habités (${fmt(independentSlots())} places : capitale, bourgs, hameaux). Les autres actifs sont au chômage : ni salaire, ni impôt ; ils vivent sur l’épargne de leur groupe.`);
+  // Attractivité
+  html += '<div class="cols"><div><h3>Attractivité</h3><table class="grid"><tr><th>Origine</th><th>Postes vacants</th><th>Salaire</th><th>Logement</th><th>Sécurité</th><th>Total</th></tr>';
+  for (const [o, label] of [['bahari', 'Bahari (colons)'], ['visiwani', 'Visiwani (contrats)'], ['continent', 'Continent (migrants)']]) {
+    const a = attractiveness(o);
+    html += `<tr><td>${label}</td>${['jobs', 'wage', 'housing', 'security'].map(k => `<td>${fmt(a.parts[k] * 100)} %</td>`).join('')}<td><b>${fmt(a.total * 100)} %</b></td></tr>`;
+  }
+  html += '</table>' + note('100 % : attractivité moyenne. Postes vacants face aux chômeurs ; salaire d’un manœuvre ici face à son pays ; logements libres face à l’habitat précaire ; couverture administrative et calme des groupes.') + '</div>';
+  // Canaux et contrats
+  const C = state.channels;
+  html += '<div><h3>Canaux d’immigration</h3><table>';
+  html += row('Colons de Bahari', C.bahari.open ? `ouvert${C.bahari.subsidized ? ', passage subventionné' : ''} · prochain départ dans ${fmt(Math.max(0, C.bahari.next - state.week))} sem.` : 'fermé');
+  html += row('Contrats de Visiwani', C.visiwani.open ? `ouvert · ${fmt(C.visiwani.quotaPerYear)} par an, ${fmt(C.visiwani.years)} ans, ${fmt(C.visiwani.wage * WAGES.N)} par mois` : 'fermé');
+  html += row('Migrants du continent', C.continent.open ? (borderDepot() ? `ouvert · ${fmt(C.continent.total || 0)} arrivés` : '<span class="warn">ouvert, mais pas de poste frontière</span>') : 'fermé');
+  html += '</table>';
+  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmt(c.n)} travailleurs</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
+  html += button('tab', 'Régler les canaux (Réformes)', 'data-tab="3"') + '</div></div>';
+  return html;
+}
+
+// Onglet Réformes de l'Intérieur : ouvrir et régler les canaux d'immigration
+function immigrationReforms() {
+  const C = state.channels;
+  const chk = (ch, field, label) => `<label><input type="checkbox" data-channel="${ch}" data-field="${field}" ${C[ch][field] ? 'checked' : ''}> ${label}</label>`;
+  const num = (ch, field, min, max, step, value) => `<input type="number" min="${min}" max="${max}" step="${step}" value="${value}" data-channel="${ch}" data-field="${field}" class="small">`;
+  const a = o => fmt(attractiveness(o).total * 100) + ' %';
+  let html = '<h3>Canaux d’immigration</h3><p class="sub">Les travailleurs n’arrivent que par ces canaux : par navire au port, ou à pied au poste frontière.</p><div class="catalog">';
+  html += `<div class="card"><b>Colons de Bahari</b> <small>· attractivité ${a('bahari')}</small>
+    <p>Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmt(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.</p>
+    <p>${chk('bahari', 'open', 'Canal ouvert')}<br>${chk('bahari', 'subsidized', `Passage subventionné : ${fmt(IMMIGRATION.bahari.subsidyPerHead)} par personne, ${fmt((IMMIGRATION.bahari.subsidyBoost - 1) * 100)} % de colons en plus`)}</p></div>`;
+  html += `<div class="card"><b>Travailleurs sous contrat de Visiwani</b> <small>· attractivité ${a('visiwani')}</small>
+    <p>Des hommes seuls, N, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur.</p>
+    <p>${chk('visiwani', 'open', 'Canal ouvert')}<br>Quota ${num('visiwani', 'quotaPerYear', 0, 400, 10, C.visiwani.quotaPerYear)} par an · durée ${num('visiwani', 'years', 2, 3, 1, C.visiwani.years)} ans · salaire ${num('visiwani', 'wage', 100, 200, 5, Math.round(C.visiwani.wage * 100))} % de l’étalon<br>${chk('visiwani', 'renew', 'Renouveler les contrats de ceux qui ont un emploi')}</p></div>`;
+  html += `<div class="card"><b>Migrants du continent</b> <small>· attractivité ${a('continent')}</small>
+    <p>Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmt(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}</p>
+    <p>${chk('continent', 'open', 'Frontière ouverte aux migrants')}</p></div>`;
+  html += '</div>' + note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
+  return html;
 }
 
 function worksSummary() {
@@ -3306,7 +3623,7 @@ function projectSheetHtml(p) {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 10; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 11; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -3481,6 +3798,17 @@ function setupUi() {
   drawer.addEventListener('change', e => {
     if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
     if (e.target.id === 'journalFilter') { ui.journalFilter = e.target.value; render(); return; }
+    if (e.target.dataset.channel) {
+      const ch = state.channels[e.target.dataset.channel], f = e.target.dataset.field;
+      if (e.target.type === 'checkbox') ch[f] = e.target.checked;
+      else if (f === 'wage') ch.wage = clamp(Number(e.target.value) || 100, 100, 200) / 100;
+      else if (f === 'years') ch.years = clamp(Math.round(Number(e.target.value) || 2), 2, 3);
+      else ch[f] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      if (f === 'open' && ch.open) addLog(`L’Intérieur ouvre le canal : ${{ bahari: 'colons de Bahari', visiwani: 'travailleurs sous contrat de Visiwani', continent: 'migrants du continent' }[e.target.dataset.channel]}.`);
+      updateLabor();
+      render();
+      return;
+    }
     if (e.target.dataset.rate) {
       const v = Math.max(0, Number(e.target.value) || 0) / 100;
       if (e.target.dataset.rate === 'customs') state.customsRate = Math.min(TRADE_TAX.customsMax, v);

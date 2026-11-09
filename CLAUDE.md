@@ -62,7 +62,7 @@ Sauvegarde et chargement de l’état complet en JSON (localStorage, plus export
 
 ## Règle fondamentale : rien n’arrive par magie
 
-- **Acheter, c’est importer.** Une commande à l’étranger crée une cargaison sur un navire, avec un délai de traversée, puis un déchargement limité par la capacité du port, puis un transport jusqu’au chantier. Même les équipes d’ouvriers étrangers arrivent par bateau.
+- **Acheter, c’est importer.** Une commande à l’étranger crée une cargaison sur un navire, avec un délai de traversée, puis un déchargement limité par la capacité du port, puis un transport jusqu’au chantier. Les travailleurs ne s’achètent pas : ils arrivent par les canaux d’immigration de l’Intérieur, par navire au port ou à pied au poste frontière.
 - **Logistique automatique (façon Victoria 3).** Le joueur ne commande ni ne transporte rien à la main : chaque semaine, chantiers, camps et ateliers sont servis depuis l’entrepôt le plus proche qui a du stock (flux tendus, 8 semaines de besoins), les entrepôts se remplissent depuis le port jusqu’à leurs **réserves** (réglées par le joueur), et le Commerce importe ce qui manque au pays après stocks, cargaisons en mer et production locale attendue. Les entrepôts hors du port se construisent (bourg ou étape). Restent manuelles : les réserves, et les commandes spéciales de n’importe quel bien pour ne pas attendre.
 - **Export seulement sous contrat** : le surplus au-delà des réserves part vers un pays qui achète ce produit et avec qui un contrat de commerce est signé, dans la limite du contrat et du quai.
 - Tout blocage doit être lisible : la fiche de projet dit ce qui manque et pourquoi.
@@ -77,7 +77,7 @@ Chaque projet a :
 
 Règles :
 
-- **Corps des ouvriers** : les Travaux publics emploient un corps d’ouvriers de chantier dont l’effectif se règle dans leur OPEX, dans la limite des capacités disponibles (colons et équipes venues par bateau, moins les ouvriers des exploitations). Il est payé en entier ; les salaires des ouvriers à l’œuvre sur un chantier sont imputés au projet (CAPEX du porteur), le reste à l’OPEX des Travaux publics. Tous les chantiers puisent dans ce corps.
+- **Corps des ouvriers** : les Travaux publics emploient un corps d’ouvriers de chantier dont l’effectif se règle dans leur OPEX, dans la limite des actifs libres du marché du travail (après l’administration et les exploitations). Il est payé en entier ; les salaires des ouvriers à l’œuvre sur un chantier sont imputés au projet (CAPEX du porteur), le reste à l’OPEX des Travaux publics. Tous les chantiers puisent dans ce corps.
 - **Durée minimale = travail ÷ effectif maximal** (plafond technique par projet). Plus d’ouvriers que le plafond ne sert à rien.
 - L’avancement de la semaine suit le **facteur le plus limitant** : matériaux disponibles sur place ou ouvriers présents.
 - **ETA** recalculée chaque semaine.
@@ -145,7 +145,8 @@ Pour le prototype, **Travaux publics** et **Finances** sont complets ; les autre
 5. **Bureaux et budget** : navigation, quatre onglets, OPEX, CAPEX, dossiers, cascade d’arrêt des chantiers.
 6. **Production locale minimale** : exploitation forestière, carrière, scierie, pour remplacer les importations.
 7. **L’économie hors État** : ménages, commerçants, prix et routes, entreprises à trésorerie propre, sciage de long, palmeraies, administration minimale, journal des chantiers, dossier du camp.
-8. **Travail et immigration**, puis 9. **Missions commerciales et export** : voir `docs/JALONS_7-9.md`, qui fait foi pour ces jalons.
+8. **Travail et immigration** : trois groupes (Fondateurs Adjedji, contractuels Wavisiwani, migrants Wakulima) avec actifs, personnes à charge, épargne, budget et mécontentement ; marché du travail (administration, puis exploitations, puis corps ; postes vacants), indépendants dans la limite des terres, chômage ; canaux d’immigration de l’Intérieur (onglet Réformes), attractivité, contrats qui finissent, logement et habitat précaire.
+9. **Missions commerciales et export** : voir `docs/JALONS_7-9.md`, qui fait foi pour les jalons 7 à 9.
 
 À la fin de chaque jalon : vérifier dans le navigateur, résumer ce qui marche et ce qui ne marche pas, puis attendre la validation.
 

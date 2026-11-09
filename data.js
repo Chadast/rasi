@@ -37,8 +37,9 @@ const GOODS = {
   palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
-  teamN:     { name: 'Équipe de 15 manœuvres (N)',         unit: 'équipes', tons: 5, importPrice: 400, workers: { N: 15 } },
-  teamQ:     { name: 'Équipe de 5 ouvriers qualifiés (Q)', unit: 'équipes', tons: 2, importPrice: 300, workers: { Q: 5 } },
+  // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
+  colonists: { name: 'Colons de Bahari',   unit: 'personnes',  tons: 0.05, importPrice: 0, migrants: 'founders' },
+  contractWorkers: { name: 'Travailleurs sous contrat de Visiwani', unit: 'personnes', tons: 0.05, importPrice: 0, migrants: 'contract' },
 };
 
 // ---------- Logistique automatique (façon Victoria 3) ----------
@@ -102,12 +103,40 @@ const TRADERS = {
 // Ce que les colons ont apporté en 1860 : le premier stock des commerçants
 const START_MARKET = { food: 40, consumerGoods: 150 };
 
-// ---------- Main-d'œuvre des chantiers publics ----------
-// Colons disponibles pour les chantiers au départ ; le reste vit de son propre travail
-const START_WORKFORCE = { N: 40, Q: 3 };
+// ---------- Population en groupes et marché du travail (jalon 8) ----------
+// Chaque groupe : actifs par qualification, personnes à charge, épargne, mécontentement.
+const GROUP_DEFS = {
+  founders: { name: 'Fondateurs', ethnicity: 'Adjedji', note: 'surtout N et Q, quelques D' },
+  contract: { name: 'Travailleurs sous contrat', ethnicity: 'Wavisiwani', note: 'N, hommes seuls' },
+  migrants: { name: 'Migrants du continent', ethnicity: 'Wakulima', note: 'N, familles nombreuses' },
+};
+// Les 400 colons de 1860 : 240 actifs, 160 personnes à charge, et l'épargne apportée
+const START_GROUPS = {
+  founders: { actives: { N: 211, Q: 20, T: 2, D: 7 }, dependents: 160, savings: 30000 },
+  contract: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
+  migrants: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
+};
+// Travail indépendant : les terres et ateliers autour des lieux habités. Au-delà, les actifs sans emploi sont au chômage.
+const INDEPENDENT_SLOTS = { capital: 200, perTown: 100, perHamlet: 25 };
 // Corps des ouvriers de chantier, employé par les Travaux publics : effectif voulu au départ.
-// Il est payé en entier ; dans la limite des capacités disponibles (colons et équipes, hors exploitations).
+// Il est payé en entier ; dans la limite des actifs libres (après l'administration et les exploitations).
 const CORPS_START = { N: 25, Q: 3 };
+// Mécontentement : niveau visé selon le taux de chômage, la part du besoin alimentaire non couverte et la part en habitat précaire ;
+// il s'en approche de 5 % par semaine (les refus de dossiers s'y ajoutent, et tout retombe de 0,2 par semaine)
+const DISCONTENT = { unemployment: 80, hunger: 100, precarious: 40, rate: 0.05 };
+
+// ---------- Immigration : canaux ouverts et réglés par l'Intérieur (onglet Réformes) ----------
+// Rien n'arrive par magie : navire au port, ou à pied au poste frontière.
+const IMMIGRATION = {
+  originWage: { bahari: 130, visiwani: 80, continent: 60 }, // salaire d'un manœuvre au pays d'origine
+  bahari: { everyWeeks: 13, baseShip: 50, subsidyPerHead: 40, subsidyBoost: 1.6,
+            activeShare: 0.6, mix: { N: 0.85, Q: 0.12, D: 0.03 }, savingsPerHead: 20 },
+  visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1 },
+  continent: { basePerWeek: 2.5, activeShare: 0.4, savingsPerHead: 3 },
+  officeStaff: { Q: 1 },  // bureau de l'immigration, dès qu'un canal est ouvert
+};
+// Logement : les cases d'habitation des colons au débarquement, puis les bourgs (urbanisme) et les camps laissés
+const HOUSING = { capitalStart: 450 };
 const QUALIFICATIONS = { N: 'Non qualifiés (N)', Q: 'Qualifiés (Q)', T: 'Techniciens (T)', D: 'Diplômés (D)' };
 
 // Camp de chantier : obligatoire quand le site est hors du rayon de trajet quotidien des logements
@@ -334,16 +363,17 @@ const ENDOWMENT = [
 ];
 
 // Bureaux administratifs : coût mensuel et portée de couverture (km)
+// staff : postes de chaque bureau, pourvus sur le marché du travail (sinon postes vacants)
 const OFFICE_TYPES = {
-  prefecture: { name: 'Préfecture', short: 'P', ministry: 'interior', opexMonth: 1750, fullKm: 8, zeroKm: 15 },
-  police: { name: 'Poste de police', short: 'G', ministry: 'interior', opexMonth: 900, fullKm: 5, zeroKm: 10 },
+  prefecture: { name: 'Préfecture', short: 'P', ministry: 'interior', opexMonth: 1750, staff: { D: 1, Q: 3, N: 5 }, fullKm: 8, zeroKm: 15 },
+  police: { name: 'Poste de police', short: 'G', ministry: 'interior', opexMonth: 900, staff: { Q: 1, N: 6 }, fullKm: 5, zeroKm: 10 },
   // Avant-poste : un chef Q, six miliciens N, entretien ; tenu par la Défense
-  outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 1200, fullKm: 5, zeroKm: 10 },
+  outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 1200, staff: { Q: 1, N: 6 }, fullKm: 5, zeroKm: 10 },
   // Services sans portée de couverture (administration minimale du cahier des charges)
-  customs: { name: 'Douane du port', short: 'D', ministry: 'finance', opexMonth: 560, noCoverage: true },     // 1 Q, 4 N
-  cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, noCoverage: true }, // 1 D, 2 Q
-  civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, noCoverage: true },          // 1 Q, 1 N
-  dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, noCoverage: true },      // 1 T, 2 N
+  customs: { name: 'Douane du port', short: 'D', ministry: 'finance', opexMonth: 560, staff: { Q: 1, N: 4 }, noCoverage: true },
+  cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
+  civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true },
+  dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, noCoverage: true },
 };
 // Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
 const START_OFFICES = ['prefecture', 'police', 'customs'];
@@ -359,7 +389,7 @@ const ADMIN_SCHEDULE = [
 const MINISTRY_OPEX = {
   finance:  { label: 'Trésor, perception de l’impôt et douane', staff: { D: 1, Q: 1 }, offices: true, effect: 'Perception de l’impôt', floor: 0.7 },
   works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
-  interior: { label: 'Préfecture, postes de police, cadastre et état civil', offices: true, effect: 'Portée de l’administration', floor: 0 },
+  interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Charretiers', carts: true, effect: 'Charrettes en service', floor: 0 },
@@ -382,7 +412,7 @@ const DEBT = {
 
 // ---------- Loyauté des ministères et mécontentement ----------
 const LOYALTY = { start: 70, refuse: 10, postpone: 2, warnBelow: 30 };
-const GROUPS = { colons: 'Colons fondateurs', ouvriers: 'Ouvriers des chantiers', habitants: 'Habitants des hameaux' };
+const GROUPS = { founders: 'Fondateurs (Adjedji)', contract: 'Travailleurs sous contrat (Wavisiwani)', migrants: 'Migrants du continent (Wakulima)' };
 const DOSSIER = { postponeWeeks: 4, cooldownAcceptWeeks: 8, cooldownRefuseWeeks: 12 };
 
 // Prix de référence
