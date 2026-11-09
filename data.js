@@ -33,6 +33,8 @@ const GOODS = {
   limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
   food:      { name: 'Vivres',             unit: 't',          tons: 1,    importPrice: 250 },
+  consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
+  palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
   teamN:     { name: 'Équipe de 15 manœuvres (N)',         unit: 'équipes', tons: 5, importPrice: 400, workers: { N: 15 } },
@@ -52,16 +54,53 @@ const LOGISTICS = {
 // Réserves du port par défaut : ce que le Commerce garde en stock, en plus des besoins des chantiers
 const PORT_RESERVES = { food: 20, tools: 10 };
 
-// ---------- Commerce extérieur ----------
-// Importations : chez la puissance de tutelle (IMPORT.origin), sans contrat.
-// Exportations : seulement vers un pays qui achète le produit, et avec un contrat de commerce signé.
-// buys : volumes achetés au plus, en unités par mois ; prix payé = prix mondial FOB (importPrice × premium), fret à la charge de l'acheteur
-const EXPORT = { premium: 1.3 };   // cahier des charges : export 20 à 40 % au-dessus du coût local ; prix FOB, fret à la charge de l'acheteur
-const TRADE_PARTNERS = {
-  bahari:   { name: 'Bahari',   role: 'puissance maritime, tutelle', buys: { sawnWood: 60, rawWood: 150 } },
-  visiwani: { name: 'Visiwani', role: 'nation insulaire',            buys: { sawnWood: 40, limestone: 120, food: 20 } },
-  miji:     { name: 'Miji',     role: 'confédération de l’est',      buys: { rawWood: 200, limestone: 80 } },
+// ---------- Commerce extérieur (jalon 7) ----------
+// importPrice des biens = prix mondial. Chaque route a son délai et son fret par tonne (frais fixes + distance).
+// sells : ce que le pays vend, avec un facteur de prix ('all' = la tutelle vend de tout, sauf ce qui ne s'exporte que de Rasi).
+// Routes de terre : seulement par un poste frontière (l'avant-poste nord) ; fret jusqu'à la frontière, puis transport terrestre.
+const ROUTES = {
+  visiwani: { name: 'Visiwani',        mode: 'sea',  weeks: 1, freightPerTon: 6,  sells: { consumerGoods: 1 } },
+  bahari:   { name: 'Bahari',          mode: 'sea',  weeks: 4, freightPerTon: 22, sells: 'all' },
+  irin:     { name: 'Irin',            mode: 'sea',  weeks: 6, freightPerTon: 28, sells: { iron: 0.85, tools: 0.85 } },
+  far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { consumerGoods: 0.9 } },
+  agba:     { name: 'Agba',            mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
+  aarin:    { name: 'Aarin',           mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
+  miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { consumerGoods: 1, food: 1 } },
 };
+// Transport terrestre en charrette, compté dans les prix et dans les comptes des entreprises
+const LAND = { costPerTonKm: 0.7 };
+// Droits : douane à l'importation (réglable aux Finances), droit de sortie sur les produits de valeur, droit de quai
+const TRADE_TAX = { customs: 0.08, customsMax: 0.20, exportDuty: 0.03, exportDutyGoods: ['palmOil'], quayPerTon: 1 };
+// Exportations : prix « départ port » (FOB). L'acheteur paie ce bien au prix mondial plus son fret habituel (refFreightPerTon),
+// moins le fret depuis Rasi : un produit lourd et bon marché ne s'exporte qu'à courte distance.
+const EXPORT = { refFreightPerTon: 22 };
+// Pays acheteurs (avant les missions du jalon 9) : buys = volumes achetés au plus, en unités par mois. La route porte le même nom.
+const TRADE_PARTNERS = {
+  bahari:   { name: 'Bahari',          role: 'puissance maritime, tutelle', buys: { sawnWood: 60, rawWood: 150, palmOil: 20 } },
+  visiwani: { name: 'Visiwani',        role: 'nation insulaire',            buys: { sawnWood: 40, rawWood: 120, limestone: 120, food: 20 } },
+  irin:     { name: 'Irin',            role: 'puissance sidérurgique',      buys: { palmOil: 15 } },
+  far:      { name: 'Marché lointain', role: 'au-delà des mers',            buys: { palmOil: 40 } },
+  miji:     { name: 'Miji',            role: 'confédération de l’est, par la frontière', buys: { rawWood: 200, limestone: 80 } },
+};
+
+// ---------- Ménages et commerçants (agrégés) ----------
+// Les actifs sans emploi salarié sont des cultivateurs et artisans indépendants : revenu proche de l'étalon,
+// en partie des vivres vendues au marché ; ce revenu informel n'est pas imposé (l'impôt porte sur les salaires et les bénéfices privés).
+const HOUSEHOLDS = {
+  activeShare: 0.6,               // part d'actifs dans la population
+  independentIncomeMonth: 100,    // revenu d'un indépendant
+  independentFoodTMonth: 0.1,     // vivres qu'un indépendant vend au marché (t par mois)
+  foodNeedTPerPersonMonth: 0.09,  // besoin alimentaire par personne
+  basket: { rent: 0.30, food: 0.45, energy: 0.05, goods: 0.10, mobility: 0.05, savings: 0.05 },
+  palmShareOfGoods: 0.02,         // une petite part du « divers » va à l'huile de palme locale
+};
+const TRADERS = {
+  margin: 0.08,                   // marge des commerçants sur ce qu'ils revendent
+  stockWeeks: 4,                  // stock visé par les commerçants (semaines de ventes)
+  minImportValue: 300,            // pas de navire pour moins que cela
+};
+// Ce que les colons ont apporté en 1860 : le premier stock des commerçants
+const START_MARKET = { food: 40, consumerGoods: 150 };
 
 // ---------- Main-d'œuvre des chantiers publics ----------
 // Colons disponibles pour les chantiers au départ ; le reste vit de son propre travail
@@ -78,6 +117,9 @@ const CAMP = {
   waterTPerWorkerWeek: 0.1,   // 100 l d'eau par semaine, à livrer s'il n'y a pas d'eau douce à côté
   bufferWeeks: 2,             // réserve visée au camp
   settleShare: 0.3,           // part des ouvriers qui restent si le camp est laissé (hameau)
+  kitPerPlace: { sawnWood: 0.4, tools: 0.1 }, // baraques et outillage du camp, livrés avec les matériaux du chantier
+  recoverShare: 0.5,          // part du matériel récupérée quand on démonte le camp
+  upkeepPerPlaceMonth: 3,     // entretien d'un camp laissé, payé par les Travaux publics tant qu'il n'est pas un bourg
 };
 
 // ---------- Gabarits de projets ----------
@@ -117,7 +159,7 @@ const PROJECTS = {
   toolworks: {
     name: 'Atelier d’outillage',
     ministry: 'economy',
-    description: 'Forge et atelier : des outils faits sur place avec du fer en barres importé, environ deux fois moins chers qu’importés.',
+    description: 'Forge et atelier de forgerons : des outils faits sur place avec du fer en barres importé. Encore plus chers qu’importés tant que la main-d’œuvre est peu productive.',
     site: 'land', repeatable: true,
     materials: { sawnWood: 20, limestone: 15, tools: 5 },
     labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } },
@@ -132,14 +174,24 @@ const PROJECTS = {
     labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 1, max: 1 } },
     effect: { facility: 'farm' },
   },
-  sawmill: {
-    name: 'Scierie',
+  palm: {
+    name: 'Palmeraie',
+    ministry: 'agriculture',
+    description: 'Cueillette des régimes et pressage : de l’huile de palme, produit d’exportation, sur une case à palmiers des basses terres humides.',
+    site: 'palm', repeatable: true,
+    materials: { tools: 10, sawnWood: 5 },
+    labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'palm' },
+  },
+  // Sciage artisanal : des scieurs de long en fosse (la scierie mécanique reviendra par un PPP ou la technologie)
+  sawpit: {
+    name: 'Fosse de sciage de long',
     ministry: 'economy',
-    description: 'Transforme le bois brut en bois scié : de quoi ne plus importer le bois des chantiers.',
-    site: 'land',
-    materials: { sawnWood: 30, limestone: 20, tools: 20 },
-    labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 6, max: 3 } },
-    effect: { facility: 'sawmill' },
+    description: 'Scieurs de long en fosse : du bois scié à partir du bois brut, à la main. Mieux vaut l’ouvrir près de la forêt.',
+    site: 'land', repeatable: true,
+    materials: { tools: 5, sawnWood: 2 },
+    labor: { N: { monthMen: 3, max: 3 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'sawpit' },
   },
   warehouse: {
     name: 'Entrepôt',
@@ -185,24 +237,37 @@ const PROJECTS = {
 // Entreprises publiques : chaque type d'exploitation est regroupé sous une entreprise, avec ses comptes de gestion.
 // Chiffre d'affaires = production au prix de cession (prix de référence = ce que l'État paierait à l'import) ;
 // coûts = salaires + intrants (achetés à l'autre entreprise ou importés, au même prix de référence).
+// Jalon 7 : chaque entreprise a sa trésorerie, un capital de départ versé par le Trésor (trois mois de salaires de ses sites),
+// paie ses salaires sur ses recettes, vend au prix du marché (à l'État, aux commerçants, à l'export) et verse un dividende.
 const ENTERPRISES = {
   logging:   { name: 'Régie des forêts' },
   quarry:    { name: 'Carrières publiques' },
-  sawmill:   { name: 'Scieries publiques' },
+  sawpit:    { name: 'Scieurs de long publics' },
   farm:      { name: 'Fermes publiques' },
+  palm:      { name: 'Palmeraies publiques' },
   toolworks: { name: 'Ateliers d’outillage publics' },
+};
+const ENTERPRISE = {
+  capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
+  dividendRate: 0.5,            // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
+  toolWearPerWorkerMonth: 0.05, // caisses d'outils usées par ouvrier et par mois
+  toolBufferWeeks: 4,           // réserve d'outils visée sur chaque site
+  noToolsOutput: 0.5,           // rendement sans outils
 };
 
 const FACILITIES = {
-  logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 14, max: { N: 10 }, start: { N: 5 } },
-  quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 20, max: { N: 10 }, start: { N: 5 } },
+  logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 9, max: { N: 10 }, start: { N: 5 } },
+  quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10 }, start: { N: 5 } },
   // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
   farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.45, max: { N: 20 }, start: { N: 8 } },
-  // Outils : 2 N + 2 Q → 60 caisses par mois, 30 kg de fer par caisse (≈ 13 la caisse faite ici, contre 25 importée)
+  // Huile de palme : cueillette et pressage, 60 kg par ouvrier et par mois
+  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.06, max: { N: 20 }, start: { N: 10 } },
+  // Outils : 2 N + 2 Q → 20 caisses par mois, 30 kg de fer par caisse (plus cher qu'importé au départ)
   toolworks: { name: 'Atelier d’outillage', short: 'O', color: '#4a4a5a', output: 'tools', input: 'iron', inputPerOutput: 0.03,
-             crew: { N: 2, Q: 2 }, crewOutputMonth: 60, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
-  sawmill: { name: 'Scierie', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.5,
-             crew: { N: 4, Q: 1 }, crewOutputMonth: 40, max: { N: 8, Q: 2 }, start: { N: 4, Q: 1 } },
+             crew: { N: 2, Q: 2 }, crewOutputMonth: 20, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
+  // Sciage de long : 1 N + 1 Q → 10 t de bois scié par mois, 1,5 t de bois brut par tonne
+  sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.5,
+             crew: { N: 1, Q: 1 }, crewOutputMonth: 10, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
 };
 
 // Prospection : une équipe de géologues reconnaît le sous-sol d'une case
@@ -216,8 +281,8 @@ const MANDATE = [
   { when: '6 mois', what: 'Liste des 12 membres du conseil' },
   { when: 'Tous les 6 mois', what: 'Renouvellement du conseil par tiers' },
   { when: 'Chaque année', what: 'Rapport financier' },
-  { when: 'An 2', what: 'Bureau du cadastre ouvert' },
-  { when: 'An 3', what: 'État civil et dispensaire dans la capitale' },
+  { when: 'An 2', what: 'Bureau du cadastre ouvert', offices: ['cadastre'] },
+  { when: 'An 3', what: 'État civil et dispensaire dans la capitale', offices: ['civil', 'dispensary'] },
   { when: 'An 5', what: 'Avant-poste nord opérationnel', check: 'outpost', year: 5 },
   { when: 'An 5', what: 'Surveillance côtière du détroit' },
   { when: 'An 5', what: 'La moitié des terres agricoles des zones administrées titrées' },
@@ -247,12 +312,10 @@ const ROAD = {
 };
 
 // Valeurs de départ, à calibrer
+// Le fret et la traversée dépendent de la route (ROUTES) ; la route la moins chère, rendu au dépôt, est choisie
 const IMPORT = {
-  origin: 'Bahari',
-  freightPerTon: 5,    // fret maritime par tonne
   shipCapacityT: 150,  // cargaison maximale d'un navire
   loadingWeeks: 1,     // chargement au port d'origine
-  crossingWeeks: 3,    // traversée
   shipNames: ['Albatros', 'Mouette', 'Étoile du Sud', 'Fortune', 'Hirondelle', 'Alcyon',
               'Persévérance', 'Cormoran', 'Vigilante', 'Espérance', 'Goéland', 'Concorde'],
 };
@@ -276,15 +339,28 @@ const OFFICE_TYPES = {
   police: { name: 'Poste de police', short: 'G', ministry: 'interior', opexMonth: 900, fullKm: 5, zeroKm: 10 },
   // Avant-poste : un chef Q, six miliciens N, entretien ; tenu par la Défense
   outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 1200, fullKm: 5, zeroKm: 10 },
+  // Services sans portée de couverture (administration minimale du cahier des charges)
+  customs: { name: 'Douane du port', short: 'D', ministry: 'finance', opexMonth: 560, noCoverage: true },     // 1 Q, 4 N
+  cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, noCoverage: true }, // 1 D, 2 Q
+  civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, noCoverage: true },          // 1 Q, 1 N
+  dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, noCoverage: true },      // 1 T, 2 N
 };
+// Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
+const START_OFFICES = ['prefecture', 'police', 'customs'];
+const ADMIN_SCHEDULE = [
+  { year: 2, type: 'cadastre' },
+  { year: 3, type: 'civil' },
+  { year: 3, type: 'dispensary' },
+];
 
 // ---------- Budget de fonctionnement des ministères (OPEX) ----------
 // staff : postes permanents payés au salaire de référence ; offices : bureaux sur le territoire ; carts : charretiers
 // effect : ce qu'un budget insuffisant dégrade (part financée f entre 0 et 1)
 const MINISTRY_OPEX = {
-  finance:  { label: 'Trésor et perception de l’impôt', staff: { D: 1, Q: 1 }, effect: 'Perception de l’impôt', floor: 0.7 },
-  works:    { label: 'Bureau des ingénieurs et corps des ouvriers', staff: { D: 1, Q: 2 }, corps: true, effect: 'Productivité des chantiers', floor: 0.5 },
-  interior: { label: 'Préfecture et postes de police', offices: true, effect: 'Portée de l’administration', floor: 0 },
+  finance:  { label: 'Trésor, perception de l’impôt et douane', staff: { D: 1, Q: 1 }, offices: true, effect: 'Perception de l’impôt', floor: 0.7 },
+  works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
+  interior: { label: 'Préfecture, postes de police, cadastre et état civil', offices: true, effect: 'Portée de l’administration', floor: 0 },
+  health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Charretiers', carts: true, effect: 'Charrettes en service', floor: 0 },
 };
@@ -299,8 +375,7 @@ const STOP_ORDER = ['economy', 'agriculture', 'health', 'commerce', 'foreign', '
 
 // ---------- Dette locale ----------
 const DEBT = {
-  reserveMonths: 3,           // ouverture quand la réserve des entreprises atteint 3 mois de dépenses de l'État
-  savingsPerPersonMonth: 5,   // épargne du panier N, versée à la réserve (pas encore d'entreprises)
+  reserveMonths: 3,           // ouverture quand la réserve privée (épargne des ménages) atteint 3 mois de dépenses récurrentes
   ratePerYear: 0.06,          // à calibrer : plafond 1,5 × productivité du capital
   maturityYears: 5,
 };
@@ -349,6 +424,9 @@ const TERRAINS = {
 const FOREST_SPEED = 0.6;
 // Seuil de bruit au-dessus duquel une case est boisée (plus bas = plus de forêt)
 const FOREST_THRESHOLD = { ridge: 0.45, plain: 0.6, mountain: 0.68, pass: 0.62, plateau: 0.78 };
+
+// Palmeraies naturelles : basses terres humides (bords de lagune, vallée du fleuve), hors forêt
+const PALMS = { maxAlt: 120, chance: 0.55 };
 
 // Gisements possibles (cachés tant qu'ils ne sont pas prospectés)
 const DEPOSITS = { limestone: 'Calcaire', clay: 'Argile', iron: 'Fer', coal: 'Charbon', sulfur: 'Soufre' };

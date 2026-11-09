@@ -112,7 +112,10 @@ Ensuite, **tous les autres projets réutilisent la même fiche** : piste nord-su
 
 - Trésorerie, recettes (impôt simple sur les revenus, dotation), dépenses (OPEX des bureaux, chantiers, importations), solde mensuel affiché.
 - **Réserve des entreprises** suivie. Le marché de la dette locale ne s’ouvre que lorsque cette réserve atteint **trois mois de dépenses récurrentes de l’État** (fonctionnement, entreprises publiques, intérêts ; jamais les dépenses en capital : chantiers, importations, ponctuel, remboursements) ; il émet alors automatiquement des obligations à 5 ans en cas de déficit.
-- **Entreprises publiques** : les bâtiments productifs sont regroupés par type sous une entreprise publique (Régie des forêts, Carrières, Scieries, Fermes, Ateliers d’outillage), avec leurs comptes de gestion : chiffre d’affaires au prix de référence, salaires, intrants, marge et taux de marge, à la semaine et en cumul.
+- **Entreprises publiques** (jalon 7) : les sites d’un même type forment une entreprise publique (Régie des forêts, Carrières, Scieurs de long, Fermes, Palmeraies, Ateliers d’outillage) avec **sa propre trésorerie** : capital de départ versé par le Trésor (trois mois de salaires du site), salaires payés sur ses recettes, ventes au **prix du marché** (à l’État quand ses chantiers prennent le stock, aux commerçants, à l’export), stock invendu qui n’est pas un revenu, transport et usure des outils à sa charge, **dividende** mensuel réglable (50 %), dossier de **subvention** si la trésorerie est vide (refus : les ouvriers partent).
+- **Ménages et commerçants** (agrégés, jalon 7) : revenus (salaires, indépendants, loyers, charroi, marges), panier (loyer 30 %, alimentation 45 %, énergie 5 %, divers 10 %, mobilité 5 %, épargne 5 %) avec cascade de compression et couverture alimentaire ; l’épargne forme la **réserve privée** de la dette locale. Les commerçants importent (douane payée) et revendent avec 8 % de marge. Les actifs non salariés sont des indépendants : revenu informel, non imposé.
+- **Recettes** : impôt sur les salaires et bénéfices privés des cases administrées, douane (8 %, réglable 0-20 %, aussi sur les importations de l’État), droit de sortie (huile de palme, 3 %), droit de quai, dividendes, dotation. Vue consolidée Trésor + entreprises avec sortie et entrée d’or.
+- **Prix et routes** : prix du marché = parité importation (prix mondial, fret de la route, douane) ; fret par route (Visiwani, Bahari, Irin, marché lointain par mer ; Agba, Aarin, Miji par la frontière nord, seulement avec l’avant-poste) et transport terrestre 0,7 par tonne et par km ; export au prix FOB (fret payé par l’acheteur).
 - Avant ce seuil, si la trésorerie tombe à zéro : **arrêt des chantiers, ministère par ministère**, selon une hiérarchie par défaut.
 
 ## Interface (index.html)
@@ -141,6 +144,8 @@ Pour le prototype, **Travaux publics** et **Finances** sont complets ; les autre
 4. **Routes et camps** : piste nord-sud en segments d’une journée de marche, camps mobiles, hameaux.
 5. **Bureaux et budget** : navigation, quatre onglets, OPEX, CAPEX, dossiers, cascade d’arrêt des chantiers.
 6. **Production locale minimale** : exploitation forestière, carrière, scierie, pour remplacer les importations.
+7. **L’économie hors État** : ménages, commerçants, prix et routes, entreprises à trésorerie propre, sciage de long, palmeraies, administration minimale, journal des chantiers, dossier du camp.
+8. **Travail et immigration**, puis 9. **Missions commerciales et export** : voir `docs/JALONS_7-9.md`, qui fait foi pour ces jalons.
 
 À la fin de chaque jalon : vérifier dans le navigateur, résumer ce qui marche et ce qui ne marche pas, puis attendre la validation.
 
