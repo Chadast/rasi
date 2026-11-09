@@ -199,6 +199,7 @@ function newGame(seed = MAP.seed) {
     market: { stock: { ...START_MARKET } }, // stock des commerçants (privé, hors des dépôts de l'État)
     hh: null,           // comptes des ménages et des commerçants de la semaine écoulée
     enterprises: {},    // entreprises publiques par type : trésorerie, invendus, comptes
+    gw: {}, goodsHist: [], // bilan des biens de la semaine, et des quatre dernières
     wk: {},             // flux de la semaine en cours (douane, quai, dividendes…)
     gold: { outState: 0, outPrivate: 0, in: 0 }, // or sorti (importations payées à l'étranger) et entré (exportations), en cumul
     pendingCapital: 0,  // capital versé aux entreprises, payé au prochain tick
@@ -426,6 +427,8 @@ const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === '
 // Flux de la semaine en cours (douane, quai, dividendes, ventes de l'État, or…)
 const flow = (k, v) => { state.wk[k] = (state.wk[k] || 0) + v; };
 const lastFlow = k => (state.lastWk || {})[k] || 0;
+// Bilan d'un bien dans la semaine : production, consommations, échanges (pour le bilan des ressources de l'Économie)
+const gflow = (g, k, v) => { if (!(v > 0)) return; const x = state.gw[g] = state.gw[g] || {}; x[k] = (x[k] || 0) + v; };
 const opexConsumed = id => opexNeed(id) * funded(id);
 // Effet du financement : 1 si tout est payé, jusqu'au plancher du ministère sinon
 // Postes vacants : un ministère à moitié pourvu travaille à moitié
@@ -581,6 +584,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
     state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: 'sea', route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId });
   }
   flow('customs', q.customs);
+  if (!g.migrants) gflow(good, owner === 'private' ? 'importPrivate' : 'importState', qty);
   if (owner === 'state') { state.pendingImports += q.cost; flow('goldOutState', q.value + q.freight); }
   else flow('goldOutPrivate', q.value + q.freight);
   const who = owner === 'state' ? (auto ? 'Importation automatique' : 'Commande spéciale') : 'Les commerçants importent';
@@ -620,11 +624,12 @@ const incomingTons = d => state.transports.filter(o => o.to === d.id).reduce((t,
   + state.inTransit.filter(x => x.to === d.id).reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
 const freeSpace = d => Math.max(0, capacityOf(d) - stockTons(d) - incomingTons(d));
 // La flotte qui fait un trajet : celle de l'entrepôt de départ, sinon de l'entrepôt d'arrivée, sinon de l'entrepôt le plus proche
-function haulerOf(o) {
+function haulerOf(o) { return haulersOf(o)[0]; }
+// Les flottes qui peuvent faire ce trajet, dans l'ordre : l'entrepôt de départ, puis celui d'arrivée, sinon le plus proche
+function haulersOf(o) {
   const f = depotById(o.from), t = depotById(o.to);
-  if (f.warehouse) return f;
-  if (t.warehouse) return t;
-  return byDistanceFrom(f, warehouses().filter(w => w.carts))[0] || portDepot();
+  const list = [f, t].filter(w => w.warehouse);
+  return list.length ? list : [byDistanceFrom(f, warehouses().filter(w => w.carts))[0] || portDepot()];
 }
 const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g);
 const promisedFrom = (d, g) => sumQty(state.transports, o => o.from === d.id && o.good === g);
@@ -637,7 +642,7 @@ function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
   const add = (depot, good, qty, project = null, isReserve = false, noImport = false) => {
     if (qty <= 0) return;
-    const k = depot.id + ':' + good;
+    const k = depot.id + ':' + good + (noImport ? ':export' : ''); // le volume à exporter est un besoin à part, jamais importé
     const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
@@ -670,9 +675,13 @@ function stockTargets() {
     add(depotById(f.depotId), def.input, crews * def.crewOutputMonth / WEEKS_PER_MONTH * def.inputPerOutput * weeks);
   }
   for (const w of warehouses()) for (const g in w.reserve || {}) add(w, g, w.reserve[g], null, true);
-  // Contrats de vente par la frontière : le volume d'un mois est acheminé au poste frontière (jamais importé pour être revendu)
+  // Contrats de vente : le volume d'un mois est acheminé des entrepôts vers le port (par mer) ou le poste frontière (par terre),
+  // jamais importé pour être revendu
   const border = borderDepot();
-  if (border) for (const c of state.contracts) if (ROUTES[c.partner].mode === 'land') add(border, c.good, c.monthly, null, false, true);
+  for (const c of state.contracts) {
+    const at = ROUTES[c.partner].mode === 'land' ? border : portDepot();
+    if (at) add(at, c.good, c.monthly, null, false, true);
+  }
   return [...targets.values()];
 }
 
@@ -685,21 +694,29 @@ function logistics() {
   const held = {}; // ce que chaque dépôt doit garder (réserves et besoins sur place) : non exportable, clé « dépôt:bien »
   const targets = stockTargets();
   for (const t of targets) if (!t.noImport) held[t.depot.id + ':' + t.good] = (held[t.depot.id + ':' + t.good] || 0) + t.qty; // ce qu'on achemine pour l'export reste vendable
+  // Pour l'export, seuls les besoins des chantiers, camps et ateliers sont gardés : les contrats peuvent puiser dans les réserves
+  const heldExport = {};
+  for (const t of targets) if (!t.noImport) heldExport[t.depot.id + ':' + t.good] = (heldExport[t.depot.id + ':' + t.good] || 0) + t.qty - t.reserve;
   for (const t of targets) {
     let left = t.qty - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good);
     if (left <= 0.01) continue;
-    if (t.depot.id !== port.id) {
-      // Chantiers, camps et ateliers : depuis l'entrepôt le plus proche qui a du stock.
-      // Entrepôts : depuis l'entrepôt voisin le plus proche qui a plus que ses propres besoins, dans la limite de la place libre.
+    {
+      // Tout besoin, au port compris, se sert d'abord dans le pays, au plus proche, avant d'importer :
+      // chantiers, camps et ateliers prennent dans les entrepôts (avant leurs réserves) ; un entrepôt prend chez ses voisins
+      // ce qui dépasse leurs propres besoins, dans la limite de sa place. Les stocks restés dans les dépôts de chantiers finis
+      // ou de sites sont repris aussi.
       const isW = t.depot.warehouse;
       if (isW) left = Math.min(left, freeSpace(t.depot) / GOODS[t.good].tons);
-      for (const w of byDistanceFrom(t.depot, warehouses().filter(w => w.id !== t.depot.id))) {
-        const spare = isW ? freeStock(w, t.good) - (held[w.id + ':' + t.good] || 0) : freeStock(w, t.good);
-        const take = Math.min(left, spare);
+      const sources = state.depots.filter(w => w.id !== t.depot.id && !w.mobile && freeStock(w, t.good) > 0.01);
+      for (const w of byDistanceFrom(t.depot, sources)) {
+        const keep = !w.warehouse ? held[w.id + ':' + t.good] || 0                         // un dépôt de site garde ses besoins
+          : isW ? (t.noImport ? heldExport : held)[w.id + ':' + t.good] || 0              // un contrat d'export prend aussi les réserves
+          : 0;
+        const take = Math.min(left, freeStock(w, t.good) - keep);
         if (take > 0.01) { addTransport(t.good, take, w.id, t.depot.id, t.project); left -= take; }
         if (left <= 0.01) break;
       }
-      if (isW && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
+      if (isW && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
     if (left > 0.01 && !GOODS[t.good].well && !t.noImport) {
       // Par la route la moins chère jusqu'à ce dépôt : la mer et le port, ou la terre et le poste frontière
@@ -726,7 +743,7 @@ function logistics() {
     if (err) state.importBlocked[g] = err;
     else state.trade.imports[g] = (state.trade.imports[g] || 0) + qty;
   }
-  exportSurplus(held);
+  exportSurplus(heldExport);
 }
 
 // 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai
@@ -751,7 +768,7 @@ function exportSurplus(held) {
     const qty = Math.min(surplus, c.monthly / WEEKS_PER_MONTH, sea ? cap / GOODS[g].tons : Infinity);
     if (qty < 0.5) {
       c.reason = surplus < 0.5
-        ? `rien à vendre : ${cargo(g, from.stock[g] || 0)} ${sea ? 'au port' : 'au poste frontière'}, dont ${fmt(keep)} gardés pour les réserves et les chantiers`
+        ? `rien à vendre : ${cargo(g, from.stock[g] || 0)} ${sea ? 'au port' : 'au poste frontière'}, dont ${fmt(keep)} gardés pour les chantiers, camps et ateliers ; le reste arrive des entrepôts`
         : 'quai occupé par les déchargements cette semaine';
       continue;
     }
@@ -775,6 +792,7 @@ function exportSurplus(held) {
     }
     state.pendingExports += (qty - fromEnt) * price - (qty - fromEnt) / qty * duty;
     state.trade.exports[g] = (state.trade.exports[g] || 0) + qty;
+    gflow(g, 'export', qty);
   }
 }
 
@@ -965,6 +983,8 @@ function advanceDay() {
 function tick() {
   state.week += 1;     // 1. la date a avancé jour par jour : compter la semaine
   state.wk = {};       //    flux de la semaine (douane, quai, ventes…)
+  if (state.gw && Object.keys(state.gw).length) state.goodsHist = [state.gw, ...(state.goodsHist || [])].slice(0, 4);
+  state.gw = {};
   for (const t in state.enterprises) state.enterprises[t].week = emptyAccounts();
   for (const x of state.firms) x.week = emptyAccounts();
   openScheduledAdmin(); //   administration prévue par le cahier des charges
@@ -1076,6 +1096,7 @@ function cessionPrice(g) {
 }
 function buyInput(ent, g, qty, kind = 'inputs') {
   if (qty <= 0) return;
+  gflow(g, 'inputs', qty);
   // Chez une entreprise publique : prix de cession ; chez une société privée : prix du marché
   let fromEnt = 0, paid = 0;
   const market = marketPrice(g);
@@ -1142,6 +1163,7 @@ function produce() {
     }
     d.stock[def.output] = (d.stock[def.output] || 0) + out;
     ent.unsold[def.output] = (ent.unsold[def.output] || 0) + out; // à l'entreprise tant qu'il n'est pas vendu
+    gflow(def.output, 'prod', out);
     f.lastOutput = out;
     f.totalOutput += out;
     // Salaires, payés par l'entreprise : on paie les ouvriers présents ; sans intrant, ceux qui n'ont rien à faire rentrent chez eux
@@ -1509,10 +1531,15 @@ function households() {
   const woodT = energy / retailPrice('rawWood');
   const regieT = buyFromEnterprise('rawWood', woodT);
   traderSales += regieT * retailPrice('rawWood');
+  gflow('food', 'indep', indepT);
+  gflow('food', 'households', gotT);
+  gflow('rawWood', 'households', regieT);
   // Divers : un peu d'huile de palme locale, des biens de consommation importés
   const palm = buyFromEnterprise('palmOil', goods * HOUSEHOLDS.palmShareOfGoods / retailPrice('palmOil'));
   const goodsWant = (goods - palm * retailPrice('palmOil')) / retailPrice('consumerGoods');
   const goodsGot = takeMarket('consumerGoods', goodsWant);
+  gflow('consumerGoods', 'households', goodsGot);
+  gflow('palmOil', 'households', palm);
   traderSales += palm * retailPrice('palmOil') + goodsGot * retailPrice('consumerGoods');
   // Biens importés introuvables : les ménages se rabattent sur l'artisanat local (revenu des indépendants, sans sortie d'argent)
   state.debt.reserve += savings; // l'épargne alimente la réserve privée (dette locale)
@@ -2054,7 +2081,7 @@ function workSites() {
       }
       for (const q in present) present[q] = Math.floor(present[q] * Math.min(1, fed));
       const stay = Object.values(present).reduce((s, n) => s + n, 0);
-      for (const [good, rate] of campNeeds(p)) d.stock[good] = Math.max(0, (d.stock[good] || 0) - stay * rate);
+      for (const [good, rate] of campNeeds(p)) { gflow(good, 'state', Math.min(d.stock[good] || 0, stay * rate)); d.stock[good] = Math.max(0, (d.stock[good] || 0) - stay * rate); }
       p.camp.occupants = stay;
     }
 
@@ -2083,6 +2110,7 @@ function workSites() {
       const use = next * p.materials[m] - p.consumed[m];
       if (use > 0) {
         d.stock[m] = Math.max(0, (d.stock[m] || 0) - use); p.consumed[m] += use; p.spent += use * marketPrice(m);
+        gflow(m, p.private ? 'private' : 'state', use);
         // Chantier privé : la société paie à l'État les matériaux qu'il a fait venir
         if (p.private) { const x = firmById(p.firmId); x.cash -= use * marketPrice(m); flow('stateSales', use * marketPrice(m)); }
       }
@@ -2561,13 +2589,24 @@ function transportGoods() {
     const available = well ? Infinity : from.stock[o.good] || 0;
     const want = Math.min(o.qty, available);
     if (want <= 1e-9) { o.blocked = `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
-    const h = haulerOf(o);
-    const f = free.get(h.id) || 0;
-    if (f <= 1e-9) { o.blocked = h.carts ? `toutes les charrettes de ${h.name} sont occupées` : `${h.name} n’a aucune charrette (à affecter au Commerce)`; short.add(h.id); continue; }
+    // Les charrettes de l'entrepôt de départ d'abord, puis celles de l'entrepôt d'arrivée
     const unitsPerCart = cartTonsPerWeek(o) / GOODS[o.good].tons;
-    const carts = Math.min(f, want / unitsPerCart);
-    const sent = carts * unitsPerCart;
-    free.set(h.id, f - carts);
+    let sent = 0;
+    const hs = haulersOf(o);
+    for (const h of hs) {
+      const f = free.get(h.id) || 0;
+      if (f <= 1e-9) continue;
+      const carts = Math.min(f, (want - sent) / unitsPerCart);
+      sent += carts * unitsPerCart;
+      free.set(h.id, f - carts);
+      if (want - sent <= 1e-9) break;
+    }
+    if (sent <= 1e-9) {
+      const h = hs[0];
+      o.blocked = h.carts ? `toutes les charrettes de ${hs.map(x => x.name).join(' et de ')} sont occupées` : `${h.name} n’a aucune charrette (à affecter au Commerce)`;
+      hs.forEach(x => short.add(x.id));
+      continue;
+    }
     if (!well) from.stock[o.good] = available - sent;
     o.qty -= sent;
     o.blocked = null;
@@ -3720,6 +3759,25 @@ function economySummary() {
     html += note('Montants par mois, d’après la semaine écoulée. La valeur produite (théorique, au prix du marché) n’est pas un revenu : seules comptent les ventes encaissées, à l’État quand ses chantiers prennent le stock, aux commerçants, à l’export. Le stock invendu reste à l’entreprise. Les salaires sont payés sur sa trésorerie ; à court, le Trésor lui fait une avance, remboursée sur ses ventes. Une part des bénéfices du mois remonte au Trésor (réglage aux Finances), une fois l’avance remboursée. Entre entreprises publiques, les intrants se cèdent au coût de revient plus 12 %.');
   }
 
+  // Bilan des ressources : d'où vient chaque bien et où il va (moyenne des quatre dernières semaines, par mois)
+  const hist = state.goodsHist || [];
+  if (hist.length) {
+    const m = WEEKS_PER_MONTH / hist.length;
+    const avg = (g, k) => hist.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
+    html += '<h3>Bilan des ressources (par mois)</h3><table class="grid"><tr><th>Bien</th><th>Production</th><th>Consommation intermédiaire</th><th>Chantiers et camps</th><th>Ménages</th><th>Importé (État · commerçants)</th><th>Exporté</th><th>Production − consommation</th><th>Stock</th></tr>';
+    for (const g of stockGoods().filter(x => !GOODS[x].well)) {
+      const prod = avg(g, 'prod') + avg(g, 'indep');
+      const inter = avg(g, 'inputs'), site = avg(g, 'state') + avg(g, 'private'), hh = avg(g, 'households');
+      const impS = avg(g, 'importState'), impP = avg(g, 'importPrivate'), exp = avg(g, 'export');
+      if (prod + inter + site + hh + impS + impP + exp < 0.05) continue;
+      const bal = prod - inter - site - hh - exp;
+      const stock = nationalStock(g) + (state.market.stock[g] || 0);
+      html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit})</small></td><td>${fmt(prod)}${avg(g, 'indep') >= 0.5 ? ` <small>(dont indépendants ${fmt(avg(g, 'indep'))})</small>` : ''}</td><td>${fmt(inter)}</td><td>${fmt(site)}</td><td>${fmt(hh)}</td>`
+        + `<td>${fmt(impS)} · ${fmt(impP)}</td><td>${fmt(exp)}</td><td class="${bal < -0.5 ? 'warn' : bal > 0.5 ? 'pos' : ''}">${fmtSigned(bal)}</td><td>${fmt(stock)}</td></tr>`;
+    }
+    html += '</table>' + note('Production − consommation : positif, le pays a de quoi exporter (il faut un contrat, par une mission) ; négatif, il importe. Les contrats d’export puisent dans tous les entrepôts, réserves comprises, et la logistique achemine le volume du mois au port ou au poste frontière. Quand la population grandit, sa consommation absorbe d’abord la production.');
+  }
+
   // Prix du marché intérieur : parité importation
   html += '<h3>Prix du marché (au port)</h3><table class="grid"><tr><th>Bien</th><th>Prix mondial</th><th>Meilleure route</th><th>Fret</th><th>Douane</th><th>Prix du marché</th></tr>';
   for (const g of stockGoods().filter(x => !GOODS[x].exportOnly)) {
@@ -4299,7 +4357,7 @@ function projectSheetHtml(p) {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 14; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 15; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   const t = document.getElementById('toast');

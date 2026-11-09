@@ -162,6 +162,8 @@ Pour le prototype, **Travaux publics** et **Finances** sont complets ; les autre
 - **Missions avec mandat** : prospection libre, vendre un bien (volume, prix) ou acheter un bien (prix visé) ; le pays accepte, fait une contre-offre ou refuse en disant pourquoi ; comptes rendus aux Relations extérieures.
 - **Secteur privé** : un investisseur emprunte à la réserve privée quand une demande n'est pas servie (importations, contrats non tenus), bâtit et embauche lui-même, paie l'impôt sur les sociétés (15 %, réglable), rembourse son prêt, verse le reste aux propriétaires (revenu des fondateurs), recommence ; faillite après six mois de pertes.
 - **Vue d'une case** : double-clic sur la carte pour voir en grand tout ce qu'elle contient.
+- **Stocks utilisés avant d'importer** : tout besoin (au port compris) se sert d'abord dans les entrepôts et dépôts du pays, au plus proche ; un contrat d'export puise dans tous les entrepôts, réserves comprises, et la logistique achemine le volume du mois au port ou au poste frontière ; un transfert entre entrepôts prend les charrettes des deux.
+- **Bilan des ressources** (Économie) : par bien et par mois, production, consommation intermédiaire, chantiers et camps, ménages, importations (État, commerçants), exportations, solde et stock.
 
 ## Hors du prototype
 
