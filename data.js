@@ -94,6 +94,25 @@ const PROJECTS = {
     labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 6, max: 3 } },
     effect: { facility: 'sawmill' },
   },
+  // Socle obligatoire du mandat
+  outpost: {
+    name: 'Avant-poste nord',
+    ministry: 'works',
+    description: 'Poste fortifié sur la frontière nord, tenu par la Défense : il administre ses environs et surveille la frontière. Exigé par la commission en l’an 5.',
+    site: 'border',
+    materials: { sawnWood: 60, limestone: 40, tools: 10 },
+    labor: { N: { monthMen: 20, max: 10 }, Q: { monthMen: 6, max: 3 } },
+    effect: { office: 'outpost' },
+  },
+  town: {
+    name: 'Premier urbanisme',
+    ministry: 'works',
+    description: 'Trace un bourg officiel : rues, lots à bâtir, puits et place. Les ouvriers peuvent y loger ; un hameau ainsi aménagé devient officiel.',
+    site: 'land', repeatable: true, laterName: 'Urbanisme d’un bourg',
+    materials: { sawnWood: 80, limestone: 120, tools: 15 },
+    labor: { N: { monthMen: 40, max: 15 }, Q: { monthMen: 10, max: 4 } },
+    effect: { town: true },
+  },
   // La piste n'a pas de quantités fixes : chaque segment est chiffré d'après le terrain traversé (ROAD)
   road: {
     name: 'Piste nord-sud',
@@ -116,6 +135,27 @@ const FACILITIES = {
 
 // Prospection : une équipe de géologues reconnaît le sous-sol d'une case
 const SURVEY = { cost: 150, weeks: 2 };
+
+// Bourg officiel issu du premier urbanisme : lots à bâtir pour les futurs arrivants
+const TOWN = { housing: 600 };
+
+// Cahier des charges du mandat (1860-1885) ; check : clé d'un état calculé par le jeu, sinon hors prototype
+const MANDATE = [
+  { when: '6 mois', what: 'Liste des 12 membres du conseil' },
+  { when: 'Tous les 6 mois', what: 'Renouvellement du conseil par tiers' },
+  { when: 'Chaque année', what: 'Rapport financier' },
+  { when: 'An 2', what: 'Bureau du cadastre ouvert' },
+  { when: 'An 3', what: 'État civil et dispensaire dans la capitale' },
+  { when: 'An 5', what: 'Avant-poste nord opérationnel', check: 'outpost', year: 5 },
+  { when: 'An 5', what: 'Surveillance côtière du détroit' },
+  { when: 'An 5', what: 'La moitié des terres agricoles des zones administrées titrées' },
+  { when: 'An 10', what: 'Recettes propres couvrant 70 % du budget ordinaire', check: 'ownRevenue', year: 10 },
+  { when: 'Permanent', what: 'Neutralité dans les conflits voisins ; milice seulement' },
+  { when: 'Dès 1869', what: 'Accueil des réfugiés selon un quota de la commission' },
+  { when: '1880', what: 'Lancement de la constituante' },
+];
+// Socle obligatoire : les quatre projets d'ancrage du territoire
+const FOUNDATION = ['port', 'road', 'outpost', 'town'];
 
 // ---------- Pistes ----------
 // Valeurs de départ, à calibrer
@@ -160,8 +200,10 @@ const ENDOWMENT = [
 
 // Bureaux administratifs : coût mensuel et portée de couverture (km)
 const OFFICE_TYPES = {
-  prefecture: { name: 'Préfecture', short: 'P', opexMonth: 1750, fullKm: 8, zeroKm: 15 },
-  police: { name: 'Poste de police', short: 'G', opexMonth: 900, fullKm: 5, zeroKm: 10 },
+  prefecture: { name: 'Préfecture', short: 'P', ministry: 'interior', opexMonth: 1750, fullKm: 8, zeroKm: 15 },
+  police: { name: 'Poste de police', short: 'G', ministry: 'interior', opexMonth: 900, fullKm: 5, zeroKm: 10 },
+  // Avant-poste : un chef Q, six miliciens N, entretien ; tenu par la Défense
+  outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 1200, fullKm: 5, zeroKm: 10 },
 };
 
 // ---------- Budget de fonctionnement des ministères (OPEX) ----------
@@ -171,6 +213,7 @@ const MINISTRY_OPEX = {
   finance:  { label: 'Trésor et perception de l’impôt', staff: { D: 1, Q: 1 }, effect: 'Perception de l’impôt', floor: 0.7 },
   works:    { label: 'Bureau des ingénieurs', staff: { D: 1, Q: 2 }, effect: 'Productivité des chantiers', floor: 0.5 },
   interior: { label: 'Préfecture et postes de police', offices: true, effect: 'Portée de l’administration', floor: 0 },
+  defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Charretiers', carts: true, effect: 'Charrettes en service', floor: 0 },
 };
 const BUDGET = {
