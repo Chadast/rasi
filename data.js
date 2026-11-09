@@ -266,8 +266,8 @@ const PROJECTS = {
   warehouse: {
     name: 'Entrepôt',
     ministry: 'commerce',
-    description: 'Entrepôt dans un bourg ou à une étape de piste : les chantiers et camps voisins s’y servent, et il se réapprovisionne seul depuis le port selon ses réserves.',
-    site: 'settlement', repeatable: true,
+    description: 'Entrepôt intermédiaire, n’importe où à terre : il reçoit la production voisine, sert les chantiers, camps et ateliers de son rayon, se réapprovisionne auprès des autres entrepôts selon ses réserves, et a sa propre flotte de charrettes.',
+    site: 'land', repeatable: true,
     materials: { sawnWood: 40, limestone: 30, tools: 5 },
     labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },
     effect: { warehouse: true },
@@ -323,6 +323,7 @@ const ENTERPRISE = {
   toolWearPerWorkerMonth: 0.05, // caisses d'outils usées par ouvrier et par mois
   toolBufferWeeks: 4,           // réserve d'outils visée sur chaque site
   noToolsOutput: 0.5,           // rendement sans outils
+  transferMarkup: 0.12,         // prix de cession entre entreprises publiques : coût de revient + 12 % (au plus le prix du marché)
 };
 
 const FACILITIES = {
@@ -330,14 +331,15 @@ const FACILITIES = {
   quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10 }, start: { N: 5 } },
   // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
   farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.45, max: { N: 20 }, start: { N: 8 } },
-  // Huile de palme : cueillette et pressage, 60 kg par ouvrier et par mois
-  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.06, max: { N: 20 }, start: { N: 10 } },
-  // Outils : 2 N + 2 Q → 20 caisses par mois, 30 kg de fer par caisse (plus cher qu'importé au départ)
+  // Huile de palme : cueillette et pressage, 70 kg par ouvrier et par mois (juste rentable, à calibrer)
+  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20 }, start: { N: 10 } },
+  // Outils : 2 N + 2 Q → 28 caisses par mois, 30 kg de fer par caisse (juste rentable, à calibrer)
   toolworks: { name: 'Atelier d’outillage', short: 'O', color: '#4a4a5a', output: 'tools', input: 'iron', inputPerOutput: 0.03,
-             crew: { N: 2, Q: 2 }, crewOutputMonth: 20, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
-  // Sciage de long : 1 N + 1 Q → 10 t de bois scié par mois, 1,5 t de bois brut par tonne
-  sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.5,
-             crew: { N: 1, Q: 1 }, crewOutputMonth: 10, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
+             crew: { N: 2, Q: 2 }, crewOutputMonth: 28, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
+  // Sciage de long : 1 N + 1 Q → 15 t de bois scié par mois, 1,25 t de bois brut par tonne
+  // (juste rentable près de la forêt, à perte si le bois brut vient de loin ; à calibrer)
+  sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,
+             crew: { N: 1, Q: 1 }, crewOutputMonth: 15, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
 };
 
 // Prospection : une équipe de géologues reconnaît le sous-sol d'une case
@@ -395,6 +397,11 @@ const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPer
 
 // Transport à terre hors route : charrettes à bœufs à la vitesse de marche
 const TRANSPORT = { startCarts: 10, cartTons: 1, driverWageMonth: WAGES.N };
+// Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
+const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, portCapacityT: 3000, startCartsBorder: 0 };
+// Avance du Trésor : une entreprise publique à court de trésorerie reçoit une avance, remboursée sur ses ventes futures
+// quand sa trésorerie dépasse un mois de salaires. Pas de dividende tant que l'avance n'est pas remboursée.
+const ADVANCE = { keepMonths: 1 };
 
 // Dotation annuelle de la commission selon l'année de mandat
 const ENDOWMENT = [

@@ -77,6 +77,12 @@
   .bureau-head .close { margin-left: auto; }
   #bureau .note { font-size: 13px; color: var(--muted); font-style: italic; }
   #bureau h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  #bureau h3.fold { cursor: pointer; user-select: none; }
+  #bureau h3.fold::before { content: '▾ '; }
+  #bureau h3.fold.closed::before { content: '▸ '; }
+  #bureau h3.fold:hover { color: var(--ink); }
+  #bureau button.more { display: block; margin: 4px 0 8px; padding: 2px 8px; font-size: 12px; background: none; border: 1px dashed var(--line); color: var(--muted); cursor: pointer; }
+  #bureau button.more:hover { color: var(--ink); }
   #bureau table { border-collapse: collapse; width: 100%; font-size: 13px; }
   #bureau th { text-align: left; font-weight: normal; color: var(--muted); padding: 2px 8px 2px 0; }
   #bureau td { padding: 2px 8px 2px 0; font-variant-numeric: tabular-nums; }
