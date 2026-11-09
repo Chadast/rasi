@@ -154,6 +154,15 @@ Pour le prototype, **Travaux publics** et **Finances** sont complets ; les autre
 
 À la fin de chaque jalon : vérifier dans le navigateur, résumer ce qui marche et ce qui ne marche pas, puis attendre la validation.
 
+## Ajouts après le jalon 9
+
+- **Pistes** : les charrettes roulent 2,5 fois plus vite sur piste (1,5 en montagne) ; hors piste, elles vont au pas. Deux caches de trajets : à pied et en charrette.
+- **Ports multiples** : le port se construit plusieurs fois ; chaque port a son quai, son mouillage et ses navires ; les importations de l'État arrivent au port le plus proche du dépôt servi.
+- **Fiche d'entreprise publique** (depuis l'Économie ou la carte) : comptes, sites, effectifs ; **agrandissement par niveaux** d'un site (+50 % de postes par niveau, jusqu'au niveau 3, chantier à 60 % du coût d'origine × niveau).
+- **Missions avec mandat** : prospection libre, vendre un bien (volume, prix) ou acheter un bien (prix visé) ; le pays accepte, fait une contre-offre ou refuse en disant pourquoi ; comptes rendus aux Relations extérieures.
+- **Secteur privé** : un investisseur emprunte à la réserve privée quand une demande n'est pas servie (importations, contrats non tenus), bâtit et embauche lui-même, paie l'impôt sur les sociétés (15 %, réglable), rembourse son prêt, verse le reste aux propriétaires (revenu des fondateurs), recommence ; faillite après six mois de pertes.
+- **Vue d'une case** : double-clic sur la carte pour voir en grand tout ce qu'elle contient.
+
 ## Hors du prototype
 
 Population détaillée en groupes, démographie, politique et conseil, lois à clauses, organisations, no man’s land, diplomatie et missions, recherche, guerre civile, dette bilatérale, génération procédurale complète de la carte. Ces systèmes sont décrits dans le cahier des charges v2 et viendront après.

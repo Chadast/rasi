@@ -164,6 +164,15 @@
   #panel .wide { width: 100%; margin-top: 8px; }
   #panel p.warn { font-size: 13px; }
 
+  #cellview { position: absolute; inset: 12px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0,0,0,0.25); display: flex; flex-direction: column; z-index: 5; overflow: hidden; }
+  #cellview[hidden] { display: none; }
+  #cellview .cv-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  #cellview .cv-head .close { margin-left: auto; }
+  #cellview .cv-body { display: flex; gap: 12px; padding: 10px; overflow: auto; flex: 1; min-height: 0; }
+  #cellview svg { width: min(360px, 55%); height: auto; flex: none; align-self: flex-start; border: 1px solid var(--line); }
+  #cellview .list { flex: 1; min-width: 0; }
+  @media (max-width: 700px) { #cellview .cv-body { flex-direction: column; } #cellview svg { width: 100%; } }
+
   #toast {
     position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
     background: var(--ink); color: var(--bg); padding: 6px 14px; border-radius: 3px;
@@ -222,6 +231,7 @@
         <button id="zoomOut" aria-label="Dézoomer">−</button>
         <button id="zoomReset" aria-label="Vue d’ensemble">⤢</button>
       </div>
+      <div id="cellview" hidden></div>
     </div>
   </main>
 

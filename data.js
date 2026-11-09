@@ -200,8 +200,8 @@ const PROJECTS = {
   port: {
     name: 'Port initial',
     ministry: 'commerce',
-    description: 'Quai, appontement et entrepôt : multiplie la capacité de déchargement des navires.',
-    site: 'coast',
+    description: 'Quai, appontement et entrepôt : multiplie la capacité de déchargement des navires. On peut en bâtir plusieurs : chaque port reçoit les importations destinées à sa région.',
+    site: 'coast', repeatable: true, laterName: 'Port secondaire',
     materials: { sawnWood: 300, limestone: 600, tools: 20 },
     labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
     effect: { unloadTPerWeek: 150 },
@@ -272,6 +272,13 @@ const PROJECTS = {
     labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },
     effect: { warehouse: true },
   },
+  // Agrandissement d'un site de production (depuis la fiche de son entreprise) : chiffré d'après le gabarit du site
+  expand: {
+    name: 'Agrandissement',
+    ministry: 'economy',
+    description: 'Agrandit un site de production sur sa case : plus de postes, donc plus de production, sans chercher une nouvelle case.',
+    site: 'land', repeatable: true, hidden: true, kind: 'expand',
+  },
   // Socle obligatoire du mandat
   outpost: {
     name: 'Avant-poste nord',
@@ -317,6 +324,23 @@ const ENTERPRISES = {
   palm:      { name: 'Palmeraies publiques' },
   toolworks: { name: 'Ateliers d’outillage publics' },
 };
+// ---------- Secteur privé (investisseurs) ----------
+// Un entrepreneur emprunte à l'épargne du pays (réserve privée), bâtit un site, le fait tourner, paie l'impôt sur les sociétés,
+// rembourse son prêt sur ses bénéfices et verse le reste à ses propriétaires (revenu des ménages). Une fois remboursé, il recommence.
+const PRIVATE = {
+  corporateTax: 0.15,        // impôt sur les sociétés : part du bénéfice du mois (réglable aux Finances)
+  loanRate: 0.06,            // intérêt annuel du prêt, versé à l'épargne
+  repayShare: 0.6,           // part du bénéfice après impôt qui rembourse le prêt
+  keepReserveMonths: 1,      // l'épargne garde au moins un mois de dépenses récurrentes de l'État
+  maxProjects: 2,            // chantiers privés en même temps
+  workingCapitalMonths: 2,   // fonds de roulement emprunté avec le chantier (mois de salaires)
+  minSignal: 300,            // valeur mensuelle de la demande non servie qui décide un investisseur
+  types: ['farm', 'logging', 'quarry', 'palm', 'sawpit'],
+  bankruptMonths: 6,         // mois de pertes d'affilée avant la faillite
+};
+
+// Agrandissement des sites : chaque niveau ajoute 50 % de postes ; il coûte 60 % du chantier d'origine par niveau atteint
+const EXPAND = { maxLevel: 3, perLevel: 0.5, costFactor: 0.6 };
 const ENTERPRISE = {
   capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
   dividendRate: 0.5,            // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
@@ -371,7 +395,9 @@ const FOUNDATION = ['port', 'road', 'outpost', 'town'];
 const ROAD = {
   segmentKm: 30,          // un segment = une journée de marche
   minLastKm: 10,          // un dernier bout plus court est rattaché au segment précédent
-  speed: 1.25,            // vitesse sur piste (1 = marche en plaine hors piste)
+  speed: 1.25,            // vitesse à pied sur piste (1 = marche en plaine hors piste)
+  cartSpeed: 2.5,         // charrettes sur piste : elles roulent, hors piste elles vont au pas
+  cartMountainSpeed: 1.5, // charrettes sur piste de montagne
   mountainSpeed: 0.75,    // piste de montagne, en lacets
   laborNPerKm: 1.5,       // mois-hommes N par km en terrain dégagé
   laborQPerKm: 0.1,       // mois-hommes Q par km (tracé, ouvrages)
