@@ -200,6 +200,7 @@ function newGame(seed = MAP.seed) {
     hh: null,           // comptes des ménages et des commerçants de la semaine écoulée
     enterprises: {},    // entreprises publiques par type : trésorerie, invendus, comptes
     gw: {}, goodsHist: [], // bilan des biens de la semaine, et des quatre dernières
+    choices: [],        // journal des choix du joueur (et bilans annuels), téléchargeable pour l'audit
     wk: {},             // flux de la semaine en cours (douane, quai, dividendes…)
     gold: { outState: 0, outPrivate: 0, in: 0 }, // or sorti (importations payées à l'étranger) et entré (exportations), en cumul
     pendingCapital: 0,  // capital versé aux entreprises, payé au prochain tick
@@ -985,6 +986,9 @@ function advanceDay() {
 
 function tick() {
   state.week += 1;     // 1. la date a avancé jour par jour : compter la semaine
+  const year = gameDate().getUTCFullYear();
+  if (state.lastYear && year > state.lastYear) yearlyChoiceReview(state.lastYear);
+  state.lastYear = year;
   state.wk = {};       //    flux de la semaine (douane, quai, ventes…)
   if (state.gw && Object.keys(state.gw).length) state.goodsHist = [state.gw, ...(state.goodsHist || [])].slice(0, 4);
   state.gw = {};
@@ -4391,11 +4395,93 @@ function projectSheetHtml(p) {
   return html + '</div></div>';
 }
 
+// ================= Journal des choix (audit et équilibrage) =================
+// Chaque choix du joueur est noté avec la date et l'état du pays ; chaque 1er janvier, une ligne de bilan.
+function recordChoice(category, choice, result = '') {
+  const a = weeklyAccounts();
+  const hs = state.hh;
+  state.choices = state.choices || [];
+  state.choices.push({
+    day: state.day, category, choice, result,
+    treasury: Math.round(state.treasury), monthly: Math.round(monthlyBalance()), ownMonth: Math.round(a.own * WEEKS_PER_MONTH),
+    pop: totalPopulation(), coverage: Math.round(coverageShare() * 100), unemployment: Math.round(unemploymentRate() * 100),
+    food: hs ? Math.round(hs.coverage * 100) : 100, reserve: Math.round(state.debt.reserve),
+    debt: Math.round(state.debt.bonds.reduce((t, b) => t + b.principal, 0)),
+    entCash: Math.round(Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0)),
+    firms: (state.firms || []).filter(x => !x.closed).length,
+  });
+}
+const offerText = o => !o ? 'offre' : o.kind === 'buyer'
+  ? `${MARKETS[o.country].name} achète ${cargo(o.good, o.monthly)} / mois à ${fmt(o.price)}`
+  : `${MARKETS[o.country].name} vend ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * 100)} % du prix mondial`;
+// Ce que dit un bouton d'action, avant qu'il ne change l'état (catégorie, choix) ; rien pour la navigation
+function describeAction(b) {
+  const id = Number(b.dataset.id), p = projectById(id), d = state.dossiers.find(x => x.id === id), o = state.offers.find(x => x.id === id);
+  switch (b.dataset.action) {
+    case 'prepare': return ['Chantiers', `préparer : ${PROJECTS[b.dataset.type].name}`];
+    case 'launch': return p && ['Chantiers', `lancer : ${p.name} en ${cellName(p)}`];
+    case 'cancel-project': return p && ['Chantiers', `abandonner : ${p.name}`];
+    case 'dossier-accept': return d && [bureauName(d.ministry), `dossier ${d.acceptLabel ? d.acceptLabel.toLowerCase() : 'accepté'} : ${d.title}`];
+    case 'dossier-postpone': return d && [bureauName(d.ministry), `dossier reporté : ${d.title}`];
+    case 'dossier-refuse': return d && [bureauName(d.ministry), `dossier ${d.refuseLabel ? d.refuseLabel.toLowerCase() : 'refusé'} : ${d.title}`];
+    case 'survey': return ['Économie', `prospection en ${cellName(cellAt(Number(b.dataset.x), Number(b.dataset.y)))}`];
+    case 'camp-keep': return p && ['Travaux publics', `garder le camp : ${p.name}`];
+    case 'camp-remove': return p && ['Travaux publics', `démonter le camp : ${p.name}`];
+    case 'special-order': return ['Commerce', `commande spéciale : ${cargo(ui.spGood, Math.floor(Number(ui.spQty)) || 0)}`];
+    case 'launch-mission': return ['Relations extérieures', `mission vers ${MARKETS[ui.mission.country].name} : ${ui.mission.kind === 'explore' ? 'prospection libre' : ui.mission.kind === 'sell' ? `vendre ${cargo(ui.mission.good, ui.mission.monthly)} / mois${ui.mission.price ? ' à ' + fmt(ui.mission.price) : ''}` : `acheter ${GOODS[ui.mission.good].name.toLowerCase()} à ${fmt((ui.mission.factor || 0.9) * 100)} %`}`];
+    case 'accept-offer': return ['Relations extérieures', `offre retenue : ${offerText(o)}`];
+    case 'reject-offer': return ['Relations extérieures', `offre écartée : ${offerText(o)}`];
+    case 'recruit-diplomat': return ['Relations extérieures', 'recruter un envoyé'];
+    case 'end-contract': { const c = state.contracts.find(x => x.id === id); return c && ['Commerce', `résilier le contrat : ${MARKETS[c.partner].name}, ${GOODS[c.good].name.toLowerCase()}`]; }
+    case 'expand-site': { const f = facilityById(id); return f && ['Économie', `agrandir : ${facilityName(f)}`]; }
+    case 'expand-warehouse': { const w = depotById(id); return w && ['Commerce', `agrandir : ${w.name}`]; }
+  }
+  return null;
+}
+// Ce que dit une saisie du volet (curseur, réglage, effectif) ; rien pour les filtres et les brouillons
+function describeInput(t) {
+  const v = t.type === 'checkbox' ? (t.checked ? 'oui' : 'non') : t.value;
+  const ds = t.dataset;
+  if (ds.budget) return ['Finances', `budget de fonctionnement ${bureauName(ds.budget)} : ${v} %`];
+  if (ds.rate) return ['Finances', `${{ customs: 'douane à l’importation', dividend: 'dividende des entreprises publiques', corporate: 'impôt sur les sociétés' }[ds.rate]} : ${v} %`];
+  if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
+  if (ds.carts) return ['Commerce', `charrettes de ${depotById(Number(ds.carts)).name} : ${v}`];
+  if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
+  if (ds.staff) return ['Économie', `effectif ${ds.q} de ${facilityName(facilityById(Number(ds.staff)))} : ${v}`];
+  if (ds.reserve) return ['Commerce', `réserve de ${GOODS[ds.good].name.toLowerCase()} à ${depotById(Number(ds.reserve)).name} : ${v}`];
+  return null;
+}
+// Bilan de l'année, le 1er janvier ; rappel en 1865, après cinq ans de mandat
+function yearlyChoiceReview(prevYear) {
+  recordChoice('Bilan annuel', `fin de l’année ${prevYear}`);
+  if (prevYear === 1864) {
+    setSpeed(0);
+    addLog('1865 : cinq ans de mandat. Le journal des choix est prêt à télécharger (bouton « Journal des choix »).');
+    toast('1865 : journal des choix prêt à télécharger');
+  }
+}
+// Téléchargement : un CSV lisible par un tableur (séparateur « ; »), avec l'état du pays à chaque choix
+function exportChoices() {
+  const cols = [['Date', r => shortDate(r.day)], ['Semaine', r => Math.floor(r.day / 7)], ['Catégorie', r => r.category], ['Choix', r => r.choice], ['Résultat', r => r.result],
+    ['Trésorerie', r => r.treasury], ['Solde mensuel prévu', r => r.monthly], ['Recettes propres / mois', r => r.ownMonth], ['Population', r => r.pop],
+    ['Couverture (%)', r => r.coverage], ['Chômage (%)', r => r.unemployment], ['Couverture alimentaire (%)', r => r.food],
+    ['Réserve privée', r => r.reserve], ['Dette locale', r => r.debt], ['Trésorerie des entreprises publiques', r => r.entCash], ['Sociétés privées', r => r.firms]];
+  const cell = v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const lines = [cols.map(c => c[0]).join(';'), ...(state.choices || []).map(r => cols.map(c => cell(c[1](r))).join(';'))];
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `rasi-journal-des-choix-${gameDate().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
 const SAVE_VERSION = 15; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
+  ui.lastToast = msg;
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -4467,6 +4553,8 @@ function openBureau(id) {
 // Actions des boutons du panneau et du volet (attribut data-action)
 function onAction(btn) {
   const id = Number(btn.dataset.id);
+  const choice = describeAction(btn);
+  ui.lastToast = null;
   switch (btn.dataset.action) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; break;
     case 'tab': ui.tab = Number(btn.dataset.tab); break;
@@ -4505,6 +4593,7 @@ function onAction(btn) {
     case 'recruit-diplomat': state.diplomats += 1; updateLabor(); addLog(`Les Relations extérieures recrutent un envoyé (${fmt(WAGES.D)} par mois).`); break;
     case 'end-contract': endContract(id); break;
   }
+  if (choice) recordChoice(choice[0], choice[1], ui.lastToast || '');
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   render();
 }
@@ -4544,6 +4633,7 @@ function setupUi() {
   document.getElementById('save').addEventListener('click', saveGame);
   document.getElementById('load').addEventListener('click', loadGame);
   document.getElementById('export').addEventListener('click', exportGame);
+  document.getElementById('choices').addEventListener('click', exportChoices);
   const file = document.getElementById('importFile');
   document.getElementById('import').addEventListener('click', () => file.click());
   file.addEventListener('change', () => { if (file.files[0]) importGame(file.files[0]); file.value = ''; });
@@ -4584,6 +4674,8 @@ function setupUi() {
     }
   });
   drawer.addEventListener('change', e => {
+    const choice = describeInput(e.target);
+    if (choice) recordChoice(choice[0], choice[1]);
     if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
     if (e.target.id === 'journalFilter') { ui.journalFilter = e.target.value; render(); return; }
     if (e.target.dataset.mission) {
