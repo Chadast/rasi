@@ -9,6 +9,6 @@ Prototype d’un jeu de gestion d’État dans le navigateur, en HTML, CSS et Ja
 
 Objectif de la v1 : une partie de 20 ans qui tienne debout (1860-1880).
 État : jalon 6 réalisé, plus l’avant-poste nord, l’urbanisme des bourgs et la vue de la Commission (socle obligatoire).
-Les six jalons du prototype sont faits, ainsi que les jalons 7 (économie hors État) et 8 (travail et immigration). Prochaine étape : jalon 9 (missions commerciales et export).
+Les six jalons du prototype sont faits, ainsi que les jalons 7 (économie hors État), 8 (travail et immigration) et 9 (missions commerciales et export). Prochaine étape : calibrer en jouant, puis le jalon 10 (ports et logistique).
 
 Lancer en local : ouvrir `index.html` dans un navigateur.

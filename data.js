@@ -75,13 +75,54 @@ const TRADE_TAX = { customs: 0.08, customsMax: 0.20, exportDuty: 0.03, exportDut
 // Exportations : prix « départ port » (FOB). L'acheteur paie ce bien au prix mondial plus son fret habituel (refFreightPerTon),
 // moins le fret depuis Rasi : un produit lourd et bon marché ne s'exporte qu'à courte distance.
 const EXPORT = { refFreightPerTon: 22 };
-// Pays acheteurs (avant les missions du jalon 9) : buys = volumes achetés au plus, en unités par mois. La route porte le même nom.
-const TRADE_PARTNERS = {
-  bahari:   { name: 'Bahari',          role: 'puissance maritime, tutelle', buys: { sawnWood: 60, rawWood: 150, palmOil: 20 } },
-  visiwani: { name: 'Visiwani',        role: 'nation insulaire',            buys: { sawnWood: 40, rawWood: 120, limestone: 120, food: 20 } },
-  irin:     { name: 'Irin',            role: 'puissance sidérurgique',      buys: { palmOil: 15 } },
-  far:      { name: 'Marché lointain', role: 'au-delà des mers',            buys: { palmOil: 40 } },
-  miji:     { name: 'Miji',            role: 'confédération de l’est, par la frontière', buys: { rawWood: 200, limestone: 80 } },
+// ---------- Missions commerciales (jalon 9) ----------
+// Tables cachées : ce que chaque pays achète (volume par mois, facteur sur le prix FOB) et vend (facteur sur le prix mondial).
+// Une mission en révèle une à trois lignes, jamais toute la table. Sans mission, pas de contrat ;
+// sans fournisseur trouvé, on n'achète qu'à Bahari (la tutelle vend de tout, au prix mondial).
+const MARKETS = {
+  visiwani: { name: 'Visiwani', role: 'nation insulaire, importe presque tout',
+    buys: { rawWood: [60, 150, 0.95, 1.1], sawnWood: [20, 60, 0.95, 1.1], limestone: [60, 150, 0.95, 1.1], food: [10, 30, 0.95, 1.05] },
+    sells: { consumerGoods: [0.9, 1] } },
+  bahari: { name: 'Bahari', role: 'puissance maritime, tutelle',
+    buys: { palmOil: [10, 30, 0.95, 1.05] },
+    sells: { tools: [0.85, 0.95], consumerGoods: [0.9, 1], iron: [0.9, 1] } },
+  irin: { name: 'Irin', role: 'puissance sidérurgique',
+    buys: { palmOil: [10, 25, 1, 1.1] },
+    sells: { iron: [0.75, 0.85], tools: [0.75, 0.85] } },
+  miji: { name: 'Miji', role: 'confédération de l’est, par la frontière',
+    buys: { rawWood: [50, 150, 0.9, 1.05], limestone: [30, 80, 0.9, 1.05] },
+    sells: { consumerGoods: [0.95, 1.05], food: [0.85, 0.95] } },
+  agba: { name: 'Agba', role: 'ancien État de l’ouest, par la frontière',
+    buys: { sawnWood: [5, 15, 0.9, 1], tools: [5, 20, 0.9, 1] },
+    sells: { food: [0.8, 0.9] } },
+  aarin: { name: 'Aarin', role: 'pays du milieu, par la frontière',
+    buys: { limestone: [10, 30, 0.9, 1], palmOil: [1, 4, 0.9, 1] },
+    sells: { food: [0.8, 0.95] } },
+  far: { name: 'Marché lointain', role: 'au-delà des mers',
+    buys: { palmOil: [20, 60, 1, 1.15] },
+    sells: { consumerGoods: [0.8, 0.9] } },
+};
+// Durée (mois) et coût total (envoyé D, deux assistants Q, voyage, frais de représentation) selon la destination
+const MISSIONS = {
+  visiwani: { months: [1, 2], cost: [1500, 2500] },
+  agba: { months: [1, 2], cost: [1500, 3000] },
+  aarin: { months: [1, 2], cost: [1500, 3000] },
+  miji: { months: [1, 2], cost: [1500, 3000] },
+  bahari: { months: [4, 6], cost: [6000, 9000] },
+  irin: { months: [4, 6], cost: [6000, 9000] },
+  far: { months: [5, 7], cost: [8000, 10000] },
+};
+const DIPLOMACY = {
+  startDiplomats: 1,       // un seul envoyé au départ ; chaque autre coûte un salaire D permanent
+  relationStart: 50,       // relation de départ avec chaque pays (0 à 100)
+  offerMonths: [12, 36],   // durée des contrats proposés
+  offerValidWeeks: 26,     // une offre non acceptée expire
+  exclusiveChance: 0.2, preferenceChance: 0.3,
+  preferenceBonus: 1.05,   // une clause de préférence améliore le prix de 5 % et la relation
+  penaltyShare: 0.25,      // pénalité : 25 % de la valeur non livrée
+  deliveredOk: 0.9,        // livrer au moins 90 % du volume du mois
+  relationLossMax: 10,     // relation perdue pour un mois sans rien livrer
+  relationGain: 1,         // relation gagnée pour un mois bien livré
 };
 
 // ---------- Ménages et commerçants (agrégés) ----------
@@ -391,6 +432,7 @@ const MINISTRY_OPEX = {
   works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
   interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
+  foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Charretiers', carts: true, effect: 'Charrettes en service', floor: 0 },
 };

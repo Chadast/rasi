@@ -64,7 +64,7 @@ Sauvegarde et chargement de l’état complet en JSON (localStorage, plus export
 
 - **Acheter, c’est importer.** Une commande à l’étranger crée une cargaison sur un navire, avec un délai de traversée, puis un déchargement limité par la capacité du port, puis un transport jusqu’au chantier. Les travailleurs ne s’achètent pas : ils arrivent par les canaux d’immigration de l’Intérieur, par navire au port ou à pied au poste frontière.
 - **Logistique automatique (façon Victoria 3).** Le joueur ne commande ni ne transporte rien à la main : chaque semaine, chantiers, camps et ateliers sont servis depuis l’entrepôt le plus proche qui a du stock (flux tendus, 8 semaines de besoins), les entrepôts se remplissent depuis le port jusqu’à leurs **réserves** (réglées par le joueur), et le Commerce importe ce qui manque au pays après stocks, cargaisons en mer et production locale attendue. Les entrepôts hors du port se construisent (bourg ou étape). Restent manuelles : les réserves, et les commandes spéciales de n’importe quel bien pour ne pas attendre.
-- **Export seulement sous contrat** : le surplus au-delà des réserves part vers un pays qui achète ce produit et avec qui un contrat de commerce est signé, dans la limite du contrat et du quai.
+- **Export seulement sous contrat** : le surplus au-delà des réserves part vers un pays avec qui un contrat est signé, dans la limite du contrat et du quai. Les contrats naissent des offres rapportées par les missions commerciales (jalon 9).
 - Tout blocage doit être lisible : la fiche de projet dit ce qui manque et pourquoi.
 
 ## Système de construction
@@ -146,7 +146,9 @@ Pour le prototype, **Travaux publics** et **Finances** sont complets ; les autre
 6. **Production locale minimale** : exploitation forestière, carrière, scierie, pour remplacer les importations.
 7. **L’économie hors État** : ménages, commerçants, prix et routes, entreprises à trésorerie propre, sciage de long, palmeraies, administration minimale, journal des chantiers, dossier du camp.
 8. **Travail et immigration** : trois groupes (Fondateurs Adjedji, contractuels Wavisiwani, migrants Wakulima) avec actifs, personnes à charge, épargne, budget et mécontentement ; marché du travail (administration, puis exploitations, puis corps ; postes vacants), indépendants dans la limite des terres, chômage ; canaux d’immigration de l’Intérieur (onglet Réformes), attractivité, contrats qui finissent, logement et habitat précaire.
-9. **Missions commerciales et export** : voir `docs/JALONS_7-9.md`, qui fait foi pour les jalons 7 à 9.
+9. **Missions commerciales et export** : missions des Relations extérieures (envoyés limités, durée et coût par destination), tables cachées par pays, une à trois offres par mission (acheteurs et fournisseurs, préférence, exclusivité) ; sans mission, pas de contrat ni de fournisseur hors de Bahari ; expéditions régulières, pénalité et relation dégradée en cas de livraison manquée.
+
+`docs/JALONS_7-9.md` fait foi pour les jalons 7 à 9.
 
 À la fin de chaque jalon : vérifier dans le navigateur, résumer ce qui marche et ce qui ne marche pas, puis attendre la validation.
 
