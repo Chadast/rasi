@@ -133,6 +133,11 @@
   #mapbox { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 4px; }
   #map { display: block; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); cursor: crosshair; }
   #map.picking { cursor: cell; }
+  #map.zoomed { cursor: grab; }
+  #map.dragging { cursor: grabbing; }
+  #mapbox { position: relative; }
+  .zoombar { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .zoombar button { width: 30px; height: 30px; padding: 0; font-size: 17px; line-height: 1; background: var(--paper); box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
   #hoverinfo { padding: 4px 12px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); min-height: 26px; }
 
   /* Panneau de droite */
@@ -200,7 +205,14 @@
   <main id="mapwrap">
     <div id="layers"></div>
     <div id="hoverinfo"></div>
-    <div id="mapbox"><canvas id="map" aria-label="Carte de Rasi"></canvas></div>
+    <div id="mapbox">
+      <canvas id="map" aria-label="Carte de Rasi"></canvas>
+      <div class="zoombar" title="Molette : zoomer · glisser : se déplacer">
+        <button id="zoomIn" aria-label="Zoomer">+</button>
+        <button id="zoomOut" aria-label="Dézoomer">−</button>
+        <button id="zoomReset" aria-label="Vue d’ensemble">⤢</button>
+      </div>
+    </div>
   </main>
 
   <aside id="panel"></aside>

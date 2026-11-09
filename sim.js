@@ -1466,7 +1466,26 @@ function frame(now) {
 // ================= Rendu =================
 const canvas = document.getElementById('map');
 const ctx = canvas.getContext('2d');
-const view = { cell: 30 };
+const view = { cell: 30, zoom: 1, ox: 0, oy: 0, dpr: 1 };
+const ZOOM = { min: 1, max: 6, step: 1.25 };
+
+// Le décalage reste dans les bords : la carte ne sort jamais du cadre
+function clampView() {
+  const W = view.cell * S;
+  view.ox = clamp(view.ox, W - W * view.zoom, 0);
+  view.oy = clamp(view.oy, W - W * view.zoom, 0);
+}
+
+// Zoom autour d'un point de l'écran (le point sous le curseur ne bouge pas)
+function zoomAt(mx, my, factor) {
+  const z = clamp(view.zoom * factor, ZOOM.min, ZOOM.max);
+  view.ox = mx - (mx - view.ox) * z / view.zoom;
+  view.oy = my - (my - view.oy) * z / view.zoom;
+  view.zoom = z;
+  clampView();
+  canvas.classList.toggle('zoomed', z > 1);
+  renderMap();
+}
 const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: true };
 let hover = null, selected = null;
 // Choix sur la carte : { kind: 'site' | 'roadEnd', projectId }
@@ -1476,13 +1495,18 @@ function resizeCanvas() {
   const box = canvas.parentElement;
   const size = Math.max(200, Math.min(box.clientWidth, box.clientHeight) - 8);
   const dpr = window.devicePixelRatio || 1;
+  const before = view.cell;
+  view.dpr = dpr;
   view.cell = Math.floor(size / S);
+  // Garder le même endroit en vue si la taille change
+  view.ox *= view.cell / before;
+  view.oy *= view.cell / before;
   const px = view.cell * S;
   canvas.style.width = px + 'px';
   canvas.style.height = px + 'px';
   canvas.width = px * dpr;
   canvas.height = px * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  clampView();
   renderMap();
 }
 
@@ -1505,8 +1529,10 @@ function render() {
 
 function renderMap() {
   if (!state) return;
-  const k = view.cell, W = k * S;
+  const k = view.cell, W = k * S, z = view.zoom, dpr = view.dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, W);
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * view.ox, dpr * view.oy);
 
   // Terrain
   for (const c of state.cells) {
@@ -1823,18 +1849,21 @@ function renderMap() {
   if (selected) { ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5; ctx.strokeRect(selected.x * k + 1, selected.y * k + 1, k - 2, k - 2); }
   if (hover) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(hover.x * k + 1, hover.y * k + 1, k - 2, k - 2); }
 
-  // Échelle et nord
+  // Échelle et nord, fixes à l'écran ; la barre d'échelle suit le zoom
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const km = z >= 3 ? 2 : z >= 1.5 ? 5 : 10;
+  const len = km / MAP.cellKm * k * z;
   ctx.fillStyle = ctx.strokeStyle = '#f3ede0';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(k * 0.5, W - k * 0.5); ctx.lineTo(k * 2.5, W - k * 0.5);
+  ctx.moveTo(k * 0.5, W - k * 0.5); ctx.lineTo(k * 0.5 + len, W - k * 0.5);
   ctx.moveTo(k * 0.5, W - k * 0.65); ctx.lineTo(k * 0.5, W - k * 0.35);
-  ctx.moveTo(k * 2.5, W - k * 0.65); ctx.lineTo(k * 2.5, W - k * 0.35);
+  ctx.moveTo(k * 0.5 + len, W - k * 0.65); ctx.lineTo(k * 0.5 + len, W - k * 0.35);
   ctx.stroke();
   ctx.font = `${Math.max(9, k * 0.32) | 0}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
-  ctx.fillText('10 km', k * 1.5, W - k * 0.6);
+  ctx.fillText(`${km} km`, k * 0.5 + len / 2, W - k * 0.6);
   ctx.textBaseline = 'middle';
   ctx.fillText('N ↑', W - k * 0.8, W - k * 0.5);
 }
@@ -2796,9 +2825,32 @@ function setupUi() {
   // Carte
   const cellFromEvent = e => {
     const r = canvas.getBoundingClientRect();
-    return cellAt(Math.floor((e.clientX - r.left) / view.cell), Math.floor((e.clientY - r.top) / view.cell));
+    const mx = (e.clientX - r.left - view.ox) / view.zoom, my = (e.clientY - r.top - view.oy) / view.zoom;
+    return cellAt(Math.floor(mx / view.cell), Math.floor(my / view.cell));
   };
+  // Molette : zoom centré sur le curseur
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? ZOOM.step : 1 / ZOOM.step);
+  }, { passive: false });
+  // Glisser : déplacer la carte (un clic sans déplacement reste un clic sur une case)
+  let drag = null;
+  canvas.addEventListener('mousedown', e => { if (e.button === 0) drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: false }; });
+  window.addEventListener('mouseup', () => { if (drag) { canvas.classList.remove('dragging'); setTimeout(() => { drag = null; }, 0); } });
   canvas.addEventListener('mousemove', e => {
+    if (drag && e.buttons === 1) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (drag.moved || Math.abs(dx) + Math.abs(dy) > 4) {
+        drag.moved = true;
+        canvas.classList.add('dragging');
+        view.ox = drag.ox + dx;
+        view.oy = drag.oy + dy;
+        clampView();
+        renderMap();
+        return;
+      }
+    }
     const c = cellFromEvent(e);
     if (c === hover) return;
     hover = c;
@@ -2806,7 +2858,12 @@ function setupUi() {
     renderHoverInfo();
   });
   canvas.addEventListener('mouseleave', () => { hover = null; renderMap(); renderHoverInfo(); });
-  canvas.addEventListener('click', e => { const c = cellFromEvent(e); if (c) onMapClick(c); });
+  canvas.addEventListener('click', e => { if (drag && drag.moved) return; const c = cellFromEvent(e); if (c) onMapClick(c); });
+  // Boutons de zoom
+  const center = () => [view.cell * S / 2, view.cell * S / 2];
+  document.getElementById('zoomIn').addEventListener('click', () => zoomAt(...center(), ZOOM.step * ZOOM.step));
+  document.getElementById('zoomOut').addEventListener('click', () => zoomAt(...center(), 1 / (ZOOM.step * ZOOM.step)));
+  document.getElementById('zoomReset').addEventListener('click', () => zoomAt(0, 0, ZOOM.min / view.zoom));
 
   // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir, Échap = annuler un choix
   document.addEventListener('keydown', e => {
