@@ -618,7 +618,7 @@ function deliverArrivals() {
 // importe ce qui manque au pays (après stocks, cargaisons en mer et production locale attendue).
 const warehouses = () => state.depots.filter(d => d.warehouse);
 // Capacité et place libre d'un entrepôt (en tonnes)
-const capacityOf = d => isPortDepot(d) ? WAREHOUSE.portCapacityT : d.capacity || WAREHOUSE.capacityT;
+const capacityOf = d => (isPortDepot(d) ? WAREHOUSE.portCapacityT : d.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * ((d.level || 1) - 1));
 const stockTons = d => Object.entries(d.stock).reduce((t, [g, q]) => t + (GOODS[g].well ? 0 : Math.max(0, q) * GOODS[g].tons), 0);
 const incomingTons = d => state.transports.filter(o => o.to === d.id).reduce((t, o) => t + o.qty * GOODS[o.good].tons, 0)
   + state.inTransit.filter(x => x.to === d.id).reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
@@ -707,17 +707,19 @@ function logistics() {
       // ce qui dépasse leurs propres besoins, dans la limite de sa place. Les stocks restés dans les dépôts de chantiers finis
       // ou de sites sont repris aussi.
       const isW = t.depot.warehouse;
-      if (isW) left = Math.min(left, freeSpace(t.depot) / GOODS[t.good].tons);
+      // Un chantier, un camp ou un atelier installé dans un entrepôt reste un besoin de site, servi en priorité
+      const refill = isW && !t.project && !t.noImport;
+      if (isW) left = Math.min(left, freeSpace(t.depot) / GOODS[t.good].tons + (GOODS[t.good].well ? Infinity : 0));
       const sources = state.depots.filter(w => w.id !== t.depot.id && !w.mobile && freeStock(w, t.good) > 0.01);
       for (const w of byDistanceFrom(t.depot, sources)) {
-        const keep = !w.warehouse ? held[w.id + ':' + t.good] || 0                         // un dépôt de site garde ses besoins
-          : isW ? (t.noImport ? heldExport : held)[w.id + ':' + t.good] || 0              // un contrat d'export prend aussi les réserves
-          : 0;
+        // Chaque source garde ce que ses propres chantiers, camps et ateliers attendent. Un entrepôt qui se remplit ne prend
+        // que le surplus des autres (réserves comprises) ; un chantier, un camp, un atelier ou un contrat d'export peut prendre les réserves.
+        const keep = (!w.warehouse || refill ? held : heldExport)[w.id + ':' + t.good] || 0;
         const take = Math.min(left, freeStock(w, t.good) - keep);
         if (take > 0.01) { addTransport(t.good, take, w.id, t.depot.id, t.project); left -= take; }
         if (left <= 0.01) break;
       }
-      if (isW && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
+      if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
     if (left > 0.01 && !GOODS[t.good].well && !t.noImport) {
       // Par la route la moins chère jusqu'à ce dépôt : la mer et le port, ou la terre et le poste frontière
@@ -1019,6 +1021,21 @@ const facilityName = f => `${FACILITIES[f.type].name} ${cellName(f)}`;
 // Postes d'un site selon son niveau d'agrandissement
 const maxOf = (f, q) => Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * ((f.level || 1) - 1)));
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
+// Agrandir un entrepôt : le chantier d'un entrepôt, × 0,6 × niveau atteint ; la capacité de départ s'ajoute à chaque niveau
+function expandWarehouse(w) {
+  const lvl = w.level || 1;
+  if (lvl >= WAREHOUSE_EXPAND.maxLevel) return 'Cet entrepôt est déjà à son niveau maximal.';
+  if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && p.status === 'active')) return 'Un agrandissement de cet entrepôt est déjà en cours.';
+  const tpl = PROJECTS.warehouse;
+  const k = WAREHOUSE_EXPAND.costFactor * lvl;
+  const materials = Object.fromEntries(Object.entries(tpl.materials).map(([g, q]) => [g, Math.ceil(q * k)]));
+  const labor = Object.fromEntries(Object.entries(tpl.labor).map(([q, l]) => [q, { monthMen: Math.ceil(l.monthMen * k), max: l.max }]));
+  const p = newProjectRecord({ type: 'expand', name: `Agrandissement : ${w.name} (niveau ${lvl + 1})`, ministry: tpl.ministry, x: w.x, y: w.y, materials, labor, warehouseId: w.id });
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  return null;
+}
 // Chantier d'agrandissement : les matériaux et le travail du chantier d'origine, × 0,6 × niveau atteint
 function createExpansion(f) {
   const lvl = f.level || 1;
@@ -2203,7 +2220,11 @@ function completeProject(p) {
   for (const q in p.workers) p.workers[q] = 0;
   if (tpl && tpl.effect && tpl.effect.unloadTPerWeek) buildPort(p, tpl.effect.unloadTPerWeek);
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
-  if (p.type === 'expand') {
+  if (p.type === 'expand' && p.warehouseId) {
+    const w = depotById(p.warehouseId);
+    if (w) { w.level = (w.level || 1) + 1; addLog(`${w.name} agrandi : niveau ${fmt(w.level)}, ${fmt(capacityOf(w))} t.`); }
+  }
+  if (p.type === 'expand' && p.facilityId) {
     const f = facilityById(p.facilityId);
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmt(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
@@ -3898,6 +3919,15 @@ function enterpriseSheetHtml(only) {
 const stockGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].migrants && !GOODS[g].well);
 const nationalStock = g => warehouses().reduce((s, w) => s + (w.stock[g] || 0), 0);
 
+// Niveau d'un entrepôt et bouton d'agrandissement (le port garde sa grande capacité)
+function warehouseExpandCell(w) {
+  if (isPortDepot(w)) return '';
+  const lvl = w.level || 1;
+  const busy = state.projects.find(p => p.type === 'expand' && p.warehouseId === w.id && p.status === 'active');
+  if (busy) return `<small>niveau ${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a></small>`;
+  if (lvl >= WAREHOUSE_EXPAND.maxLevel) return `<small>niveau ${fmt(lvl)} (maximum)</small>`;
+  return `<small>niveau ${fmt(lvl)}</small> ${button('expand-warehouse', `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t)`, `data-id="${w.id}"`)}`;
+}
 function commerceSummary() {
   const port = portDepot();
   const sea = state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
@@ -3953,7 +3983,7 @@ function commerceSummary() {
     const carts = w.id === port.id ? `${fmt(w.carts || 0)} <small>(réserve de flotte)</small>`
       : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`;
     html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${bar(Math.min(1, stockTons(w) / capacityOf(w)), `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t`)}</td>`
-      + `<td>${carts}<br><small>${fmt(w.cartsUsed || 0)} occupées${w.blockedWeeks ? ' · <span class="warn">saturé</span>' : ''}</small></td><td>${stock}</td><td>${reserves}</td></tr>`;
+      + `<td>${carts}<br><small>${fmt(w.cartsUsed || 0)} occupées${w.blockedWeeks ? ' · <span class="warn">saturé</span>' : ''}</small></td><td>${stock}</td><td>${reserves}<br>${warehouseExpandCell(w)}</td></tr>`;
   }
   html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
   const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly);
@@ -4445,6 +4475,7 @@ function onAction(btn) {
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
     case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;
+    case 'expand-warehouse': toast(expandWarehouse(depotById(id)) || 'Agrandissement de l’entrepôt lancé'); break;
     case 'back': ui.project = null; ui.bureau = 'construction'; break;
     case 'prepare': ui.project = createProject(btn.dataset.type).id; break;
     case 'pick-site': return startPick({ kind: 'site', projectId: id });

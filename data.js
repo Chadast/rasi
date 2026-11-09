@@ -341,6 +341,8 @@ const PRIVATE = {
 
 // Agrandissement des sites : chaque niveau ajoute 50 % de postes ; il coûte 60 % du chantier d'origine par niveau atteint
 const EXPAND = { maxLevel: 3, perLevel: 0.5, costFactor: 0.6 };
+// Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
+const WAREHOUSE_EXPAND = { maxLevel: 3, perLevel: 1, costFactor: 0.6 };
 const ENTERPRISE = {
   capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
   dividendRate: 0.5,            // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
