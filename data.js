@@ -340,7 +340,8 @@ const PRIVATE = {
 };
 
 // Agrandissement des sites : chaque niveau ajoute 50 % de postes ; il coûte 60 % du chantier d'origine par niveau atteint
-const EXPAND = { maxLevel: 3, perLevel: 0.5, costFactor: 0.6 };
+// Agrandissement des sites (publics et privés) : +50 % de postes par niveau, jusqu'au niveau 5
+const EXPAND = { maxLevel: 5, perLevel: 0.5, costFactor: 0.6 };
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
 const WAREHOUSE_EXPAND = { maxLevel: 3, perLevel: 1, costFactor: 0.6 };
 const ENTERPRISE = {
@@ -487,6 +488,10 @@ const DEBT = {
   reserveMonths: 3,           // ouverture quand la réserve privée (épargne des ménages) atteint 3 mois de dépenses récurrentes
   ratePerYear: 0.06,          // à calibrer : plafond 1,5 × productivité du capital
   maturityYears: 5,
+  // Crédit de trésorerie : avant l'ouverture du marché obligataire, l'État emprunte quand même à l'épargne privée
+  // pour payer ses urgences (importations, missions, dossiers), à court terme et plus cher
+  creditRate: 0.08,
+  creditYears: 1,
 };
 
 // ---------- Loyauté des ministères et mécontentement ----------

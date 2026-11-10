@@ -11,6 +11,8 @@
     --ink: #2a2620;
     --muted: #6f665a;
     --line: #d8cfbd;
+    --folder: #f2e3bd;
+    --folder-edge: #cdb27a;
     --accent: #8b2c2c;
     --pos: #2f6b35;
     --neg: #a3302b;
@@ -77,6 +79,28 @@
   .bureau-head .close { margin-left: auto; }
   #bureau .note { font-size: 13px; color: var(--muted); font-style: italic; }
   #bureau h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  /* Dossiers : chaque section du volet est une chemise cartonnée, posée côte à côte avec les autres */
+  .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 24px 14px; align-items: start; margin-top: 22px; }
+  .folder { position: relative; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 10px 12px 12px; box-shadow: 0 1px 0 var(--folder-edge), 0 2px 6px rgba(0,0,0,0.08); min-width: 0; overflow-x: auto; }
+  .folder.wide { grid-column: span 2; }
+  .folder.closed { padding-bottom: 0; background: transparent; box-shadow: none; border-color: transparent; }
+  #bureau .folder > h3 { position: absolute; top: -17px; left: -1px; margin: 0; padding: 2px 12px 1px; background: var(--folder); border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 5px 5px 0 0;
+    font-family: 'Courier New', Courier, monospace; font-weight: bold; color: var(--ink); letter-spacing: 0.03em; white-space: nowrap; max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; }
+  #bureau .folder.closed > h3 { position: static; display: inline-block; opacity: 0.75; }
+  .folder.flash { outline: 2px solid #c98a2b; }
+  .folder-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+  .folder-tabs button { font-family: 'Courier New', Courier, monospace; font-size: 12px; padding: 1px 8px; background: var(--folder); border-color: var(--folder-edge); border-radius: 4px 4px 0 0; }
+  .folder-tabs button.closed { background: transparent; color: var(--muted); }
+  @media (max-width: 760px) { .folder.wide { grid-column: auto; } }
+  /* Panneau de droite : le dossier de la case et le journal général */
+  .case-file { background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; margin-top: 26px; position: relative; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+  .case-file:first-child { margin-top: 20px; }
+  .case-file .file-tabs { position: absolute; top: -21px; left: -1px; display: flex; gap: 3px; max-width: calc(100% + 2px); }
+  .case-file .file-tabs button, .case-file .file-label { font-family: 'Courier New', Courier, monospace; font-size: 11px; font-weight: bold; padding: 2px 7px; white-space: nowrap; background: var(--paper); border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 5px 5px 0 0; color: var(--muted); }
+  .case-file .file-tabs button.active, .case-file .file-label { background: var(--folder); color: var(--ink); }
+  .case-file .file-body { padding: 10px 12px; }
+  .journal-file .file-body { max-height: 260px; overflow-y: auto; }
+  #panel .case-file h2 { font-family: 'Courier New', Courier, monospace; }
   #bureau h3.fold { cursor: pointer; user-select: none; }
   #bureau h3.fold::before { content: '▾ '; }
   #bureau h3.fold.closed::before { content: '▸ '; }

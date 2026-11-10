@@ -437,6 +437,9 @@ const efficiency = id => { const o = MINISTRY_OPEX[id]; return o ? (o.floor + (1
 const totalCarts = () => state.depots.reduce((s, d) => s + (d.carts || 0), 0);
 // Charrettes en service : d'un entrepôt, ou de tout le pays ; le budget et les postes du Commerce font rouler les charretiers
 const cartsInService = w => w ? Math.floor((w.carts || 0) * funded('commerce') * staffed('commerce') + 1e-9) : warehouses().reduce((s, x) => s + cartsInService(x), 0);
+// Ce que l'État peut engager : sa trésorerie, moins ce qui est déjà commandé, plus l'épargne privée qu'il peut emprunter
+const spendable = () => state.treasury - state.pendingImports - state.pendingOther + Math.max(0, state.debt.reserve);
+const NO_MONEY = 'Trésorerie et crédit épuisés : l’épargne privée ne peut plus rien prêter.';
 const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal * b.rate / WEEKS_PER_YEAR, 0);
 
 // Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors dépenses ponctuelles
@@ -480,14 +483,23 @@ function financeDeficit(a) {
     state.debt.open = true;
     addLog(`La réserve privée (épargne des ménages) atteint ${fmt(state.debt.reserve)}, trois mois de dépenses récurrentes de l’État : le marché de la dette locale s’ouvre.`);
   }
-  if (state.treasury < 0 && state.debt.open) {
+  // Trésorerie négative : obligations si le marché est ouvert, sinon crédit de trésorerie à court terme, toujours sur l'épargne privée
+  if (state.treasury < 0) {
     const amount = Math.min(-state.treasury, state.debt.reserve);
     if (amount >= 1) {
-      state.debt.bonds.push({ id: state.nextId++, principal: amount, rate: DEBT.ratePerYear, issueDay: state.day, maturityDay: state.day + Math.round(DEBT.maturityYears * 365.25) });
+      const bond = state.debt.open
+        ? { rate: DEBT.ratePerYear, years: DEBT.maturityYears, kind: 'obligation' }
+        : { rate: DEBT.creditRate, years: DEBT.creditYears, kind: 'crédit de trésorerie' };
+      // Les emprunts d'un même mois s'ajoutent à la même ligne
+      const last = state.debt.bonds[state.debt.bonds.length - 1];
+      if (last && (last.kind || 'obligation') === bond.kind && dateOf(last.issueDay).getUTCMonth() === gameDate().getUTCMonth() && state.day - last.issueDay < 31) last.principal += amount;
+      else state.debt.bonds.push({ id: state.nextId++, principal: amount, rate: bond.rate, kind: bond.kind, issueDay: state.day, maturityDay: state.day + Math.round(bond.years * 365.25) });
       state.debt.reserve -= amount;
       state.treasury += amount;
       a.borrowed = amount;
-      addLog(`Émission automatique d’obligations à ${fmt(DEBT.maturityYears)} ans : ${fmt(amount)} à ${fmt(DEBT.ratePerYear * 100)} %.`);
+      if (!(last && state.day - last.issueDay < 31 && last.principal > amount)) addLog(state.debt.open
+        ? `Émission automatique d’obligations à ${fmt(DEBT.maturityYears)} ans : ${fmt(amount)} à ${fmt(DEBT.ratePerYear * 100)} %.`
+        : `Crédit de trésorerie sur l’épargne privée : ${fmt(amount)} à ${fmt(DEBT.creditRate * 100)} %, remboursable dans ${fmt(DEBT.creditYears)} an.`);
     }
   }
   if (state.treasury < 0) {
@@ -576,7 +588,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   if (!(qty > 0)) return 'Quantité invalide.';
   const g = GOODS[good];
   const q = importQuote(good, qty, route);
-  if (owner === 'state' && q.cost > state.treasury - state.pendingImports) return 'Trésorerie insuffisante pour cette commande.';
+  if (owner === 'state' && q.cost > spendable()) return NO_MONEY;
   const R = ROUTES[q.route];
   const land = R.mode === 'land';
   const perShip = IMPORT.shipCapacityT / g.tons;
@@ -815,7 +827,7 @@ function launchMission(country, mandate = { kind: 'explore' }) {
   const weeks = Math.max(1, Math.round(months * WEEKS_PER_MONTH));
   // L'envoyé est déjà payé par le corps diplomatique : la mission coûte en plus les assistants, le voyage et la représentation
   const extra = Math.max(0, cost - months * WAGES.D);
-  if (extra > state.treasury - state.pendingImports - state.pendingOther) return 'Trésorerie insuffisante pour cette mission.';
+  if (extra > spendable()) return NO_MONEY;
   state.missions.push({ id: state.nextId++, country, startDay: state.day, endDay: state.day + weeks * 7, cost, weekly: extra / weeks, spent: 0, mandate });
   addLog(`Mission commerciale vers ${MARKETS[country].name} (${mandateText(mandate)}) : ${fmt(months)} mois, environ ${fmt(cost)}.`);
   return null;
@@ -1051,6 +1063,7 @@ function createExpansion(f) {
   const labor = Object.fromEntries(Object.entries(tpl.labor).map(([q, l]) => [q, { monthMen: Math.ceil(l.monthMen * k), max: l.max }]));
   const p = newProjectRecord({ type: 'expand', name: `Agrandissement : ${facilityName(f)} (niveau ${lvl + 1})`, ministry: tpl.ministry,
     x: f.x, y: f.y, materials, labor, facilityId: f.id });
+  if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; }
   state.projects.push(p);
   const err = launchProject(p);
   if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
@@ -1373,6 +1386,25 @@ function privateSignals() {
 function privateInvest() {
   if (privateProjects().length >= PRIVATE.maxProjects) return;
   const sig = privateSignals();
+  // Une société rentable, à plein effectif, dont la demande n'est pas servie : elle emprunte pour agrandir son site
+  for (const x of state.firms.filter(f => !f.closed && f.facilityId && (f.lastProfit || 0) > 0 && f.loan < f.borrowed * 0.5)) {
+    const f = facilityById(x.facilityId);
+    if (!f || (f.level || 1) >= EXPAND.maxLevel || (sig[x.type] || 0) < PRIVATE.minSignal) continue;
+    if (Object.keys(FACILITIES[f.type].max).some(q => (f.wanted[q] || 0) < maxOf(f, q))) {
+      // Avant d'agrandir, elle embauche jusqu'au plafond de son site
+      for (const q in FACILITIES[f.type].max) f.wanted[q] = maxOf(f, q);
+      return;
+    }
+    const before = state.projects.length;
+    if (createExpansion(f)) continue;
+    const p = state.projects[before];
+    const cost = projectPlan(p).total;
+    if (state.debt.reserve - cost < PRIVATE.keepReserveMonths * monthlyExpenses()) { state.projects = state.projects.filter(y => y !== p); continue; }
+    state.debt.reserve -= cost;
+    x.loan += cost; x.borrowed += cost; x.cash += 0; x.repaid = false;
+    addLog(`${x.name} emprunte ${fmt(cost)} à l’épargne pour agrandir son site (niveau ${fmt((f.level || 1) + 1)}).`);
+    return;
+  }
   const type = PRIVATE.types.filter(t => sig[t] >= PRIVATE.minSignal).sort((a, b) => sig[b] - sig[a])
     .find(t => { const tpl = PROJECTS[facilityTemplate(t)]; return !siteError(tpl, privateSite(tpl)); });
   if (!type) return;
@@ -1737,7 +1769,7 @@ function startSurvey(c) {
   if (!isLandCell(c)) return 'Seule la terre se prospecte.';
   if (c.surveyed) return 'Case déjà prospectée.';
   if (state.surveys.some(s => s.x === c.x && s.y === c.y)) return 'Prospection déjà en cours.';
-  if (SURVEY.cost > state.treasury - state.pendingImports - state.pendingOther) return 'Trésorerie insuffisante.';
+  if (SURVEY.cost > spendable()) return NO_MONEY;
   state.pendingOther += SURVEY.cost;
   state.surveys.push({ x: c.x, y: c.y, doneDay: state.day + SURVEY.weeks * 7 });
   addLog(`Prospection lancée en ${cellName(c)} (${fmt(SURVEY.cost)}, ${fmt(SURVEY.weeks)} semaines).`);
@@ -1860,7 +1892,7 @@ function decideDossier(id, choice) {
   }
   const t = DOSSIER_TYPES[d.type];
   if (choice === 'accept') {
-    if (d.cost > state.treasury - state.pendingImports - state.pendingOther) return 'Trésorerie insuffisante.';
+    if (d.cost > spendable()) return NO_MONEY;
     const err = t.accept(d);
     if (err) return err;
     addDiscontent(d.acceptGroups);
@@ -2230,6 +2262,7 @@ function completeProject(p) {
   }
   if (p.type === 'expand' && p.facilityId) {
     const f = facilityById(p.facilityId);
+    if (f && f.firm) for (const q in f.wanted) f.wanted[q] = maxOf({ ...f, level: (f.level || 1) + 1 }, q); // la société embauche aux nouveaux postes
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmt(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
   if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
@@ -3361,11 +3394,30 @@ function renderPanel() {
   if (isLandCell(c) && !c.surveyed && !state.surveys.some(s => s.x === c.x && s.y === c.y)) {
     html += button('survey', `Prospecter cette case (${fmt(SURVEY.cost)}, ${fmt(SURVEY.weeks)} sem.)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`);
   }
-  if (state.log.length) {
-    html += '<h3>Journal</h3><ul class="journal">' +
-      state.log.slice(0, 8).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>';
-  }
-  document.getElementById('panel').innerHTML = html;
+  // Trois dossiers : le rapport de la case, ce qui s'y est passé, et le journal général (toujours là)
+  const cellLog = cellJournal(c);
+  const tab = ui.panelTab || 'report';
+  const journal = state.log.slice(0, 14).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('');
+  document.getElementById('panel').innerHTML = `
+    <div class="case-file">
+      <div class="file-tabs">
+        <button data-action="panel-tab" data-tab="report" class="${tab === 'report' ? 'active' : ''}">Rapport de la case</button>
+        <button data-action="panel-tab" data-tab="log" class="${tab === 'log' ? 'active' : ''}">Journal de la case${cellLog.length ? ` (${fmt(cellLog.length)})` : ''}</button>
+      </div>
+      <div class="file-body">${tab === 'report' ? html : (cellLog.length ? '<ul class="journal">' + cellLog.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>' : '<p class="note">Rien ne s’est encore passé sur cette case.</p>')}</div>
+    </div>
+    <div class="case-file journal-file">
+      <div class="file-tabs"><span class="file-label">Journal général</span></div>
+      <div class="file-body"><ul class="journal">${journal || '<li>Rien encore.</li>'}</ul></div>
+    </div>`;
+}
+// Ce qui s'est passé sur une case : le journal qui la nomme, et l'historique de ses chantiers
+function cellJournal(c) {
+  const name = cellName(c);
+  const re = new RegExp(`(^|[^A-Z0-9])${name}([^0-9]|$)`);
+  const list = state.log.filter(e => re.test(e.msg)).map(e => ({ day: e.day, msg: e.msg }));
+  for (const p of state.projects.filter(p => p.x === c.x && p.y === c.y)) for (const e of p.history) list.push({ day: e.day, msg: `${p.name} : ${e.msg}` });
+  return list.sort((a, b) => b.day - a.day).slice(0, 30);
 }
 
 function cellHtml(c) {
@@ -3424,6 +3476,7 @@ ui.expanded = ui.expanded || {};
 const saveUiPrefs = () => { try { localStorage.setItem('rasi-interface', JSON.stringify({ folds: ui.folds, expanded: ui.expanded })); } catch (e) { /* rien */ } };
 
 function foldDrawer(el, scope) {
+  const folders = [];
   for (const h of el.querySelectorAll('h3')) {
     const title = h.textContent.trim();
     const key = scope.split(':')[0] + '|' + title;
@@ -3431,14 +3484,36 @@ function foldDrawer(el, scope) {
     body.className = 'fold-body';
     let n = h.nextSibling;
     while (n && !(n.nodeType === 1 && n.tagName === 'H3')) { const next = n.nextSibling; body.appendChild(n); n = next; }
-    h.after(body);
+    // Chaque section est un dossier : un onglet (le titre) et son contenu
+    const folder = document.createElement('section');
+    folder.className = 'folder';
+    folder.id = 'dossier-' + folders.length;
+    h.before(folder);
+    folder.append(h, body);
     const closed = key in ui.folds ? ui.folds[key] : FOLDED_BY_DEFAULT.includes(title);
     h.classList.add('fold');
     h.classList.toggle('closed', closed);
+    folder.classList.toggle('closed', closed);
     h.dataset.action = 'fold';
     h.dataset.key = key;
-    h.title = closed ? 'Déplier' : 'Replier';
+    h.title = closed ? 'Ouvrir le dossier' : 'Refermer le dossier';
     body.hidden = closed;
+    // Un grand tableau prend la largeur de deux dossiers
+    if ([...body.querySelectorAll('table')].some(t => t.rows[0] && t.rows[0].cells.length > 6)) folder.classList.add('wide');
+    folders.push({ folder, title, closed });
+  }
+  // Les dossiers sont posés côte à côte, sous les indicateurs ; une barre d'onglets permet d'aller à chacun
+  const body = el.querySelector('.bureau-body');
+  if (body && folders.length > 1) {
+    const shelf = document.createElement('div');
+    shelf.className = 'folders';
+    for (const f of folders) shelf.append(f.folder);
+    const tabs = document.createElement('nav');
+    tabs.className = 'folder-tabs';
+    tabs.innerHTML = folders.map((f, i) => `<button data-action="goto-folder" data-target="dossier-${i}" class="${f.closed ? 'closed' : ''}">${f.title}</button>`).join('');
+    body.append(tabs, shelf);
+    for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
+    for (const c of body.querySelectorAll('.cols > div')) if (!c.textContent.trim()) c.remove();
   }
   [...el.querySelectorAll('table.grid, ul.list, ul.journal')].forEach((t, i) => {
     const rows = t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children];
@@ -3607,6 +3682,7 @@ function governorSummary() {
     ['Couverture', fmt(coverageShare() * 100) + ' %'],
     ['Couverture alimentaire', state.hh ? fmt(state.hh.coverage * 100) + ' %' : '—', state.hh && state.hh.coverage < 0.9 ? 'neg' : ''],
     ['Chômage', state.hh ? fmt(unemploymentRate() * 100) + ' %' : '—', unemploymentRate() > 0.05 ? 'neg' : ''],
+    ['Postes vacants', fmt(vacancies().total), vacancies().total ? 'neg' : ''],
     ['Chantiers actifs', fmt(topProjects().filter(p => p.status === 'active').length)],
     ['Navires attendus', fmt(state.ships.length)],
     ['Dossiers', fmt(visibleDossiers().length), visibleDossiers().length ? 'neg' : ''],
@@ -3716,8 +3792,8 @@ function financeSummary() {
   html += '<h3>Dette locale</h3>';
   html += state.debt.open
     ? note(`Marché ouvert : en cas de déficit, des obligations à ${fmt(DEBT.maturityYears)} ans à ${fmt(DEBT.ratePerYear * 100)} % sont émises chaque semaine sur la réserve privée.`)
-    : `<p>Fermé : la réserve privée (épargne des ménages) doit atteindre trois mois de dépenses <b>récurrentes</b> de l’État (fonctionnement, subventions, intérêts). Les dépenses en capital (chantiers, achats, importations, capital des entreprises) n’entrent pas dans le calcul.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
-  if (state.debt.bonds.length) html += '<table class="grid"><tr><th>Émise le</th><th>Montant</th><th>Taux</th><th>Échéance</th></tr>' + state.debt.bonds.map(b => `<tr><td>${shortDate(b.issueDay)}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>${shortDate(b.maturityDay)}</td></tr>`).join('') + '</table>';
+    : `<p>Crédit de trésorerie seulement (${fmt(DEBT.creditRate * 100)} %, ${fmt(DEBT.creditYears)} an) : en cas de besoin, l’État emprunte à court terme à l’épargne privée. Le marché des obligations à ${fmt(DEBT.maturityYears)} ans, moins cher, ouvre quand la réserve privée (épargne des ménages) atteint trois mois de dépenses <b>récurrentes</b> de l’État (fonctionnement, subventions, intérêts). Les dépenses en capital (chantiers, achats, importations, capital des entreprises) n’entrent pas dans le calcul.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
+  if (state.debt.bonds.length) html += '<table class="grid"><tr><th>Émise le</th><th>Montant</th><th>Taux</th><th>Échéance</th></tr>' + state.debt.bonds.map(b => `<tr><td>${shortDate(b.issueDay)}${b.kind === 'crédit de trésorerie' ? ' <small>(crédit de trésorerie)</small>' : ''}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>${shortDate(b.maturityDay)}</td></tr>`).join('') + '</table>';
   html += '<h3>Trésorerie vide : arrêt des chantiers</h3>';
   html += `<p>${state.suspended.length ? `<span class="warn">Arrêtés : ${state.suspended.map(bureauName).join(', ')}.</span>` : 'Aucun chantier arrêté.'}</p>`;
   html += note('Avant l’ouverture de la dette locale, une trésorerie négative arrête les chantiers d’un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + '. Ils reprennent quand la trésorerie couvre un mois de dépenses.');
@@ -4007,8 +4083,9 @@ function updateQuotes() {
   const qty = Math.floor(Number(ui.spQty));
   if (!(qty > 0)) { el.textContent = 'Quantité invalide.'; return; }
   const q = importQuote(ui.spGood, qty);
-  const short = q.cost > state.treasury - state.pendingImports;
-  el.innerHTML = `De ${ROUTES[q.route].name} : coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}, douane ${fmt(q.customs)}) · arrivée le ${shortDate(q.arriveDay)}` + (short ? '<br><span class="warn">Trésorerie insuffisante.</span>' : '');
+  const short = q.cost > spendable();
+  const onCredit = !short && q.cost > state.treasury - state.pendingImports - state.pendingOther;
+  el.innerHTML = `De ${ROUTES[q.route].name} : coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}, douane ${fmt(q.customs)}) · arrivée le ${shortDate(q.arriveDay)}` + (short ? `<br><span class="warn">${NO_MONEY}</span>` : onCredit ? '<br><small>Payé en partie à crédit sur l’épargne privée.</small>' : '');
 }
 
 // Travaux publics : chantiers en cours et main-d'œuvre
@@ -4029,6 +4106,45 @@ function workforceTable() {
     + note('Réserve de main-d’œuvre : les actifs de tous les groupes. L’administration y puise d’abord, puis les exploitations, puis le corps des ouvriers des Travaux publics (effectif réglé dans leur OPEX, payé en entier, salaires imputés aux chantiers). Pour plus d’actifs : les canaux d’immigration de l’Intérieur.');
 }
 
+// ---------- Marché du travail : offre, demande, postes vacants, par qualification ----------
+// Demande = postes de l'administration + effectifs voulus des sites + corps voulu + ouvriers des chantiers privés.
+function laborMarket() {
+  const rows = {};
+  for (const q of QS) {
+    const pool = laborPool(q);
+    const admin = state.labor ? state.labor.total[q] || 0 : 0;
+    const sitesWanted = state.facilities.reduce((t, f) => t + (f.wanted[q] || 0), 0);
+    const sitesHave = state.facilityWorkers[q] || 0;
+    const corpsWanted = state.corps[q] || 0;
+    const corpsHave = q in state.corps ? corpsHired(q) : 0;
+    const priv = (state.privateBuilders || {})[q] || 0;
+    const demand = admin + sitesWanted + corpsWanted + priv;
+    const filled = Math.min(pool, admin) + sitesHave + corpsHave + priv;
+    const vac = { admin: adminVacant(q), sites: Math.max(0, sitesWanted - sitesHave), corps: Math.max(0, corpsWanted - corpsHave) };
+    rows[q] = { pool, demand, filled, vac, vacant: vac.admin + vac.sites + vac.corps, free: Math.max(0, pool - filled) };
+  }
+  return rows;
+}
+function laborMarketHtml() {
+  const L = laborMarket();
+  let html = '<h3>Marché du travail</h3><table class="grid"><tr><th></th><th>Actifs</th><th>Demande</th><th>Postes pourvus</th><th>Postes vacants</th><th>Actifs sans poste salarié</th></tr>';
+  for (const q of QS) {
+    const r = L[q];
+    if (!r.pool && !r.demand) continue;
+    const detail = [r.vac.admin && `administration ${fmt(r.vac.admin)}`, r.vac.sites && `sites ${fmt(r.vac.sites)}`, r.vac.corps && `corps ${fmt(r.vac.corps)}`].filter(Boolean).join(', ');
+    html += `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(r.pool)}</td><td>${fmt(r.demand)}</td><td>${fmt(r.filled)}</td>`
+      + `<td class="${r.vacant ? 'warn' : ''}">${fmt(r.vacant)}${detail ? `<br><small>${detail}</small>` : ''}</td><td>${fmt(r.free)}</td></tr>`;
+  }
+  html += '</table>';
+  // Diagnostic en une phrase : où la demande de travail n'est pas remplie
+  const short = QS.filter(q => L[q].vacant > 0).sort((a, b) => L[b].vacant - L[a].vacant);
+  const h = state.hh || householdEstimate();
+  const sent = short.length
+    ? `Il manque surtout des ${QUALIFICATIONS[short[0]].toLowerCase()} : ${fmt(L[short[0]].vacant)} postes vacants, et plus aucun actif ${short[0]} libre. Pour en avoir : un canal d’immigration (Intérieur, Réformes), ou moins de postes demandés.`
+    : (h.unemployed || 0) > 0 ? `Tous les postes sont pourvus ; ${fmt(h.unemployed)} actifs n’ont ni emploi ni terre : de la main-d’œuvre pour de nouveaux sites ou le corps.` : 'Tous les postes sont pourvus ; les actifs restants vivent de leurs terres (indépendants).';
+  return html + `<p class="${short.length ? 'warn' : 'note'}">${sent}</p>`;
+}
+
 // ---------- Intérieur : population, chômage, logement, immigration ----------
 const unemploymentRate = () => state.hh && state.hh.actives ? state.hh.unemployed / state.hh.actives : 0;
 
@@ -4045,6 +4161,7 @@ function interiorSummary() {
     ['Habitat précaire', fmt(hs.total), hs.total ? 'neg' : ''],
     ['Risque sanitaire', hs.risk > 0.15 ? 'élevé' : hs.risk > 0.03 ? 'moyen' : 'faible', hs.risk > 0.03 ? 'neg' : ''],
   ]);
+  html += laborMarketHtml();
   // Groupes
   html += '<h3>Groupes de population</h3><table class="grid"><tr><th>Groupe</th><th>Effectif</th><th>Actifs (N · Q · T · D)</th><th>À charge</th><th>Salariés</th><th>Indépendants</th><th>Chômeurs</th><th>Revenu / mois</th><th>Épargne</th><th>Alimentation</th><th>Habitat précaire</th><th>Mécontentement</th></tr>';
   for (const k in state.groups) {
@@ -4236,6 +4353,7 @@ function constructionHtml() {
   }
   html += '</div></div>';
   html += `<div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
+  html += laborMarketHtml();
   html += journalHtml();
   return html + '</div>';
 }
@@ -4562,6 +4680,7 @@ function onAction(btn) {
     case 'open-project': ui.project = id; ui.enterprise = null; break;
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
+    case 'panel-tab': ui.panelTab = btn.dataset.tab; break;
     case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;
     case 'expand-warehouse': toast(expandWarehouse(depotById(id)) || 'Agrandissement de l’entrepôt lancé'); break;
     case 'back': ui.project = null; ui.bureau = 'construction'; break;
@@ -4578,6 +4697,14 @@ function onAction(btn) {
     case 'camp-remove': decideCamp(projectById(id), false); break;
     case 'special-order': toast(placeImport(ui.spGood, Number(ui.spQty)) || 'Commande passée'); break;
     case 'fold': ui.folds[btn.dataset.key] = !btn.classList.contains('closed'); saveUiPrefs(); break;
+    case 'goto-folder': {
+      // Ouvrir le dossier s'il est refermé, puis l'amener sous les yeux
+      const f = document.getElementById(btn.dataset.target), h3 = f && f.querySelector('h3');
+      if (h3 && h3.classList.contains('closed')) { ui.folds[h3.dataset.key] = false; saveUiPrefs(); render(); }
+      const g = document.getElementById(btn.dataset.target);
+      if (g) { g.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 800); }
+      return;
+    }
     case 'more': ui.expanded[btn.dataset.key] = !ui.expanded[btn.dataset.key]; saveUiPrefs(); break;
     case 'pick-mission': ui.mission.country = btn.dataset.country; break;
     case 'launch-mission': {
