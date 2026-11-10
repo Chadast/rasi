@@ -3582,48 +3582,41 @@ const LIST_LIMIT = 8;
 try { Object.assign(ui, JSON.parse(localStorage.getItem('rasi-interface') || '{}')); } catch (e) { /* stockage indisponible */ }
 ui.folds = ui.folds || {};
 ui.expanded = ui.expanded || {};
-const saveUiPrefs = () => { try { localStorage.setItem('rasi-interface', JSON.stringify({ folds: ui.folds, expanded: ui.expanded })); } catch (e) { /* rien */ } };
+ui.pages = ui.pages || {}; // page ouverte du dossier de chaque bureau
+const saveUiPrefs = () => { try { localStorage.setItem('rasi-interface', JSON.stringify({ folds: ui.folds, expanded: ui.expanded, pages: ui.pages })); } catch (e) { /* rien */ } };
 
 function foldDrawer(el, scope) {
-  const folders = [];
+  // Chaque section du volet est une page du dossier ; l'onglet qui dépasse en haut ouvre sa page, une seule à la fois
+  const pages = [];
   for (const h of el.querySelectorAll('h3')) {
     const title = h.textContent.trim();
-    const key = scope.split(':')[0] + '|' + title;
     const body = document.createElement('div');
     body.className = 'fold-body';
     let n = h.nextSibling;
     while (n && !(n.nodeType === 1 && n.tagName === 'H3')) { const next = n.nextSibling; body.appendChild(n); n = next; }
-    // Chaque section est un dossier : un onglet (le titre) et son contenu
-    const folder = document.createElement('section');
-    folder.className = 'folder';
-    folder.id = 'dossier-' + folders.length;
-    h.before(folder);
-    folder.append(h, body);
-    const closed = key in ui.folds ? ui.folds[key] : FOLDED_BY_DEFAULT.includes(title);
-    h.classList.add('fold');
-    h.classList.toggle('closed', closed);
-    folder.classList.toggle('closed', closed);
-    h.dataset.action = 'fold';
-    h.dataset.key = key;
-    h.title = closed ? 'Ouvrir le dossier' : 'Refermer le dossier';
-    body.hidden = closed;
-    // Un grand tableau prend la largeur de deux dossiers
-    if ([...body.querySelectorAll('table')].some(t => t.rows[0] && t.rows[0].cells.length > 6)) folder.classList.add('wide');
-    folders.push({ folder, title, closed });
+    const page = document.createElement('section');
+    page.className = 'folder';
+    h.before(page);
+    page.append(h, body);
+    pages.push({ page, title });
   }
-  // Les dossiers sont posés côte à côte, sous les indicateurs ; une barre d'onglets permet d'aller à chacun
   const body = el.querySelector('.bureau-body');
-  if (body && folders.length > 1) {
-    const shelf = document.createElement('div');
-    shelf.className = 'folders';
-    for (const f of folders) shelf.append(f.folder);
-    const tabs = document.createElement('nav');
-    tabs.className = 'folder-tabs';
-    tabs.innerHTML = folders.map((f, i) => `<button data-action="goto-folder" data-target="dossier-${i}" class="${f.closed ? 'closed' : ''}">${f.title}</button>`).join('');
-    body.append(tabs, shelf);
-    for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
-    for (const c of body.querySelectorAll('.cols > div')) if (!c.textContent.trim()) c.remove();
-  }
+  if (!body || !pages.length) return listLimits(el, scope);
+  const key = scope.split(':')[0];
+  const active = pages.find(p => p.title === ui.pages[key]) || pages[0];
+  const tabs = document.createElement('nav');
+  tabs.className = 'folder-tabs';
+  tabs.innerHTML = pages.map(p => `<button data-action="folder-page" data-key="${key}" data-title="${p.title.replace(/"/g, '&quot;')}" class="${p === active ? 'active' : ''}">${p.title}</button>`).join('');
+  const file = document.createElement('div');
+  file.className = 'folders';
+  for (const p of pages) { p.page.hidden = p !== active; file.append(p.page); }
+  body.append(tabs, file);
+  for (const c of body.querySelectorAll('.cols > div')) if (!c.textContent.trim()) c.remove();
+  for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
+  listLimits(el, scope);
+}
+// Les longues listes ne montrent que leurs premières lignes
+function listLimits(el, scope) {
   [...el.querySelectorAll('table.grid, ul.list, ul.journal')].forEach((t, i) => {
     const rows = t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children];
     if (rows.length <= LIST_LIMIT + 2) return;
@@ -4844,7 +4837,7 @@ function onAction(btn) {
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
     case 'special-order': toast(placeImport(ui.spGood, Number(ui.spQty), false, GOODS[ui.spGood].fleet ? 'state' : 'snd') || 'Commande passée'); break;
-    case 'fold': ui.folds[btn.dataset.key] = !btn.classList.contains('closed'); saveUiPrefs(); break;
+    case 'folder-page': ui.pages[btn.dataset.key] = btn.dataset.title; saveUiPrefs(); break;
     case 'goto-folder': {
       // Ouvrir le dossier s'il est refermé, puis l'amener sous les yeux
       const f = document.getElementById(btn.dataset.target), h3 = f && f.querySelector('h3');
