@@ -3021,14 +3021,20 @@ function setSpeed(s) {
 }
 
 function frame(now) {
+  requestAnimationFrame(frame); // l'image suivante est demandée d'abord : une erreur ne peut plus arrêter l'horloge
   const dt = Math.min(now - lastFrame, 250);
   lastFrame = now;
-  if (speed > 0) {
-    acc += dt;
-    const interval = 1000 / (speed * BASE_DAYS_PER_SECOND); // ms par jour de jeu
+  if (speed <= 0) return;
+  acc += dt;
+  const interval = 1000 / (speed * BASE_DAYS_PER_SECOND); // ms par jour de jeu
+  try {
     while (acc >= interval) { acc -= interval; advanceDay(); }
+  } catch (e) {
+    acc = 0;
+    setSpeed(0);
+    console.error(e);
+    toast('Erreur pendant la simulation : partie en pause. Rechargez la page (Ctrl+F5) ; si cela revient, exportez la partie.');
   }
-  requestAnimationFrame(frame);
 }
 
 // ================= Rendu =================
@@ -3573,11 +3579,9 @@ function renderHud() {
   document.getElementById('treasury').textContent = fmt(state.treasury);
   const cur = currentBalance(), need = financingNeed();
   const bal = document.getElementById('balance');
-  bal.textContent = fmtSigned(cur);
-  bal.className = cur < 0 ? 'neg' : 'pos';
+  if (bal) { bal.textContent = fmtSigned(cur); bal.className = cur < 0 ? 'neg' : 'pos'; }
   const nd = document.getElementById('need');
-  nd.textContent = fmtSigned(need);
-  nd.className = need < 0 ? 'neg' : 'pos';
+  if (nd) { nd.textContent = fmtSigned(need); nd.className = need < 0 ? 'neg' : 'pos'; }
   document.getElementById('population').textContent = fmt(totalPopulation());
   document.getElementById('coverage').textContent = fmt(coverageShare() * 100) + ' %';
   const n = visibleDossiers().length;
@@ -5147,7 +5151,8 @@ function setupUi() {
   document.getElementById('save').addEventListener('click', saveGame);
   document.getElementById('load').addEventListener('click', loadGame);
   document.getElementById('export').addEventListener('click', exportGame);
-  document.getElementById('choices').addEventListener('click', exportChoices);
+  const choicesBtn = document.getElementById('choices');
+  if (choicesBtn) choicesBtn.addEventListener('click', exportChoices);
   const file = document.getElementById('importFile');
   document.getElementById('import').addEventListener('click', () => file.click());
   file.addEventListener('change', () => { if (file.files[0]) importGame(file.files[0]); file.value = ''; });
@@ -5324,9 +5329,10 @@ function setupUi() {
   window.addEventListener('resize', resizeCanvas);
 }
 
+// Démarrage : l'horloge part en premier, pour qu'aucune erreur d'interface ne puisse l'empêcher de tourner
+requestAnimationFrame(frame);
 newGame();
-setupUi();
+try { setupUi(); } catch (e) { console.error(e); toast('Page incomplète : rechargez-la (Ctrl+F5).'); }
 setSpeed(0);
 render();
 resizeCanvas();
-requestAnimationFrame(frame);
