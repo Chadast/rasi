@@ -340,6 +340,17 @@ const PRIVATE = {
 };
 
 // Agrandissement des sites : chaque niveau ajoute 50 % de postes ; il coûte 60 % du chantier d'origine par niveau atteint
+// ---------- Société nationale de distribution (entreprise publique) ----------
+// Elle importe ce que l'État commande, détient les stocks du port et des entrepôts (biens d'équipement, intermédiaires,
+// matériaux, vivres des camps) et les revend au coût rendu plus sa marge à qui en a besoin : chantiers de l'État,
+// entreprises publiques, sociétés privées. Les commerçants privés gardent les biens de consommation des ménages.
+const DISTRIBUTION = {
+  name: 'Société nationale de distribution',
+  capital: 30000,        // capital de départ versé par le Trésor (les stocks de l'État s'y ajoutent, à leur valeur)
+  margin: 0.05,          // marge de distribution sur le coût rendu
+  recapital: 10000,      // recapitalisation par le Trésor, à la demande du joueur
+};
+
 // Agrandissement des sites (publics et privés) : +50 % de postes par niveau, jusqu'au niveau 5
 const EXPAND = { maxLevel: 5, perLevel: 0.5, costFactor: 0.6 };
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
@@ -350,7 +361,6 @@ const ENTERPRISE = {
   toolWearPerWorkerMonth: 0.05, // caisses d'outils usées par ouvrier et par mois
   toolBufferWeeks: 4,           // réserve d'outils visée sur chaque site
   noToolsOutput: 0.5,           // rendement sans outils
-  transferMarkup: 0.12,         // prix de cession entre entreprises publiques : coût de revient + 12 % (au plus le prix du marché)
 };
 
 const FACILITIES = {
