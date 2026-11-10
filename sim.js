@@ -438,9 +438,13 @@ const efficiency = id => { const o = MINISTRY_OPEX[id]; return o ? (o.floor + (1
 const totalCarts = () => state.depots.reduce((s, d) => s + (d.carts || 0), 0);
 // Charrettes en service : d'un entrepôt, ou de tout le pays ; le budget et les postes du Commerce font rouler les charretiers
 const cartsInService = w => w ? Math.floor((w.carts || 0) * funded('commerce') * staffed('commerce') + 1e-9) : warehouses().reduce((s, x) => s + cartsInService(x), 0);
-// Ce que l'État peut engager : sa trésorerie, moins ce qui est déjà commandé, plus l'épargne privée qu'il peut emprunter
+// Ce que l'État peut engager. Une dépense courante (mission, fonctionnement) peut passer à crédit de trésorerie ;
+// une dépense en capital (chantier, matériaux, prospection, dossier d'équipement, recapitalisation) ne se finance que par
+// la trésorerie, les obligations quand le marché local est ouvert, ou un crédit bilatéral déjà encaissé. Pas de court pour du long.
 const spendable = () => state.treasury - state.pendingImports - state.pendingOther + Math.max(0, state.debt.reserve);
+const spendableCapital = () => state.treasury - state.pendingImports - state.pendingOther + (state.debt.open ? Math.max(0, state.debt.reserve) : 0);
 const NO_MONEY = 'Trésorerie et crédit épuisés : l’épargne privée ne peut plus rien prêter.';
+const NO_CAPITAL = 'Dépense en capital impossible : la trésorerie ne suffit pas, et le crédit de trésorerie ne finance que le fonctionnement. Il faut le marché des obligations (encore fermé), un crédit bilatéral (mission « crédit ») ou de la trésorerie.';
 const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal * b.rate / WEEKS_PER_YEAR, 0);
 
 // Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors dépenses ponctuelles
@@ -461,13 +465,17 @@ function weeklyAccounts(F = state.lastWk || {}, actual = false) {
   const opex = Math.max(0, Object.keys(MINISTRY_OPEX).reduce((s, id) => s + opexConsumed(id), 0) / WEEKS_PER_MONTH - state.weekWages);
   const works = state.weekWages; // salaires des chantiers de la semaine
   const interest = debtInterestWeek();
-  const own = tax + customs + quay + exportDuty + dividends + cartage + stateSales + corporateTax;
-  return { tax, customs, quay, exportDuty, dividends, cartage, stateSales, corporateTax, own, endowment, opex, works, interest,
-           net: own + endowment - opex - works - interest };
+  // Pénalités commerciales et mensualités des prêts bilatéraux : charges courantes, payées une fois par mois (lissées en prévision)
+  const penalties = actual ? F.penalties || 0 : (state.lastPenalties || 0) / WEEKS_PER_MONTH;
+  const loanPaid = actual ? F.loanPaid || 0 : loanDueMonth() / WEEKS_PER_MONTH;
+  const guarantee = F.guaranteeSeized || 0; // part de la douane saisie par un prêteur
+  const own = tax + customs + quay + exportDuty + dividends + cartage + stateSales + corporateTax - guarantee;
+  return { tax, customs, quay, exportDuty, dividends, cartage, stateSales, corporateTax, guarantee, own, endowment, opex, works, interest, penalties, loanPaid,
+           net: own + endowment - opex - works - interest - penalties - loanPaid };
 }
 
 // Solde courant (par mois) : recettes moins dépenses de fonctionnement (OPEX et intérêts)
-const currentBalance = () => { const a = weeklyAccounts(); return (a.own + a.endowment - a.opex - a.interest) * WEEKS_PER_MONTH; };
+const currentBalance = () => { const a = weeklyAccounts(); return (a.own + a.endowment - a.opex - a.interest - a.penalties - a.loanPaid) * WEEKS_PER_MONTH; };
 // Dépenses en capital des quatre dernières semaines, par mois : chantiers, achats de matériaux, importations, missions et dossiers, capital et avances
 function capexMonth() {
   const h = state.history.slice(-4).filter(r => r.capex !== undefined);
@@ -498,9 +506,11 @@ function financeDeficit(a) {
     state.debt.open = true;
     addLog(`La réserve privée (épargne des ménages) atteint ${fmt(state.debt.reserve)}, trois mois de dépenses récurrentes de l’État : le marché de la dette locale s’ouvre.`);
   }
-  // Trésorerie négative : obligations si le marché est ouvert, sinon crédit de trésorerie à court terme, toujours sur l'épargne privée
+  // Trésorerie négative : obligations si le marché est ouvert (elles financent tout) ; sinon crédit de trésorerie,
+  // mais seulement à hauteur du déficit courant de la semaine (fonctionnement, intérêts, pénalités, mensualités)
+  const currentDeficit = Math.max(0, -(a.own + a.endowment - a.opex - a.interest - (a.penalties || 0) - (a.loanPaid || 0)));
   if (state.treasury < 0) {
-    const amount = Math.min(-state.treasury, state.debt.reserve);
+    const amount = Math.min(-state.treasury, state.debt.reserve, state.debt.open ? Infinity : currentDeficit);
     if (amount >= 1) {
       const bond = state.debt.open
         ? { rate: DEBT.ratePerYear, years: DEBT.maturityYears, kind: 'obligation' }
@@ -511,7 +521,7 @@ function financeDeficit(a) {
       else state.debt.bonds.push({ id: state.nextId++, principal: amount, rate: bond.rate, kind: bond.kind, issueDay: state.day, maturityDay: state.day + Math.round(bond.years * 365.25) });
       state.debt.reserve -= amount;
       state.treasury += amount;
-      a.borrowed = amount;
+      a.borrowed += amount;
       if (!(last && state.day - last.issueDay < 31 && last.principal > amount)) addLog(state.debt.open
         ? `Émission automatique d’obligations à ${fmt(DEBT.maturityYears)} ans : ${fmt(amount)} à ${fmt(DEBT.ratePerYear * 100)} %.`
         : `Crédit de trésorerie sur l’épargne privée : ${fmt(amount)} à ${fmt(DEBT.creditRate * 100)} %, remboursable dans ${fmt(DEBT.creditYears)} an.`);
@@ -521,7 +531,7 @@ function financeDeficit(a) {
     const id = STOP_ORDER.find(m => !state.suspended.includes(m) && state.projects.some(p => p.ministry === m && p.status === 'active'));
     if (id) {
       state.suspended.push(id);
-      addLog(`Trésorerie vide : les chantiers du ministère ${bureauName(id)} sont arrêtés.`);
+      addLog(`Trésorerie vide : les chantiers du ministère ${bureauName(id)} sont arrêtés. Les dépenses en capital ne se financent pas à court terme : il faut ${state.debt.open ? 'que l’épargne privée se reconstitue' : 'le marché des obligations (encore fermé)'}, un crédit bilatéral (mission « crédit » aux Relations extérieures) ou des recettes.`);
     }
   } else if (state.suspended.length && state.treasury >= monthExp * BUDGET.resumeMonths) {
     const id = state.suspended.pop();
@@ -603,7 +613,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   if (!(qty > 0)) return 'Quantité invalide.';
   const g = GOODS[good];
   const q = importQuote(good, qty, route);
-  if (owner === 'state' && q.cost > spendable()) return NO_MONEY;
+  if (owner === 'state' && q.cost > spendableCapital()) return NO_CAPITAL;
   // La Société de distribution n'importe que si sa trésorerie le permet : sinon, la pénurie s'affiche
   if (owner === 'snd' && q.cost > state.snd.cash) return `pénurie : la ${DISTRIBUTION.name} n’a que ${fmt(Math.max(0, state.snd.cash))} en caisse pour ${fmt(q.cost)}`;
   const R = ROUTES[q.route];
@@ -812,6 +822,8 @@ function exportSurplus(held) {
     c.total += qty;
     c.monthDelivered = (c.monthDelivered || 0) + qty;
     c.lastRevenue = qty * price;
+    const gl = c.guaranteeLoan && (state.loans || []).find(l => l.id === c.guaranteeLoan && l.stage === 9 && l.arrears > 0);
+    if (gl) { const k = Math.min(gl.arrears, c.lastRevenue); gl.arrears -= k; flow('guaranteeSeized', k); } // le prêteur se paie sur la vente
     // Le vendeur : l'entreprise publique qui a produit ce bien (son invendu), sinon l'État (stock importé)
     const duty = c.lastRevenue * exportDutyRate(g);
     flow('exportDuty', duty);
@@ -895,7 +907,7 @@ function makeOffers(country) {
   }
   return made;
 }
-const mandateText = m => !m || m.kind === 'explore' ? 'prospection libre'
+const mandateText = m => m && m.kind === 'credit' ? `obtenir un crédit de ${fmt(m.amount)}` : !m || m.kind === 'explore' ? 'prospection libre'
   : m.kind === 'sell' ? `vendre ${cargo(m.good, m.monthly)} par mois à ${fmt(m.price)} l’unité`
   : `acheter ${GOODS[m.good].name.toLowerCase()} à ${fmt(m.price * 100)} % du prix mondial`;
 // Mission avec mandat : le pays répond à notre proposition. Il accepte, fait une contre-offre (volume, prix),
@@ -907,7 +919,11 @@ function negotiate(country, M) {
   const base = { id: 0, country, months, condition: null, day: state.day, expiresDay: state.day + DIPLOMACY.offerValidWeeks * 7 };
   const made = [];
   let report;
-  if (M.kind === 'sell') {
+  if (M.kind === 'credit') {
+    const offers = loanOffers(country, M.amount, r);
+    made.push(...offers);
+    report = offers.length ? `${name} propose ${fmt(offers.length)} prêt${offers.length > 1 ? 's' : ''} : ${offers.map(o => `${fmt(o.amount)} sur ${fmt(o.years)} ans`).join(', ')}.` : `${name} ne prêtera pas pour l’instant${LENDERS[country] ? '' : ' : ce pays ne prête pas'}.`;
+  } else if (M.kind === 'sell') {
     const line = T.buys[M.good];
     if (!line) report = `${name} n’achète pas ${ofGood(M.good)} : aucune offre sur ce bien.`;
     else {
@@ -947,6 +963,130 @@ function negotiate(country, M) {
   return made;
 }
 
+// Offres de prêt d'un pays : 0 à 2, selon la relation ; mensualité fixe ; garantie sur la douane ou sur un contrat d'exportation
+function loanOffers(country, asked, r) {
+  const L = LENDERS[country];
+  if (!L) return [];
+  const rel = state.relations[country] ?? DIPLOMACY.relationStart;
+  const n = (r() < rel / 80 ? 1 : 0) + (r() < rel / 160 ? 1 : 0);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const amount = Math.round(Math.min(asked || L.max, L.max * between(r, [0.5, 1])) / 500) * 500;
+    const years = Math.round(between(r, L.years));
+    const rate = L.rate * between(r, [0.9, 1.2]) * (1.3 - rel / 200);
+    const months = years * 12, i_ = rate / 12;
+    const monthly = amount * i_ / (1 - Math.pow(1 + i_, -months));
+    // Garantie : la douane, ou un contrat d'exportation à prix réduit sur un bien que ce pays achète
+    const buys = Object.keys(MARKETS[country].buys);
+    const g = buys[Math.floor(r() * buys.length)];
+    const guarantee = r() < 0.5 || !g
+      ? { kind: 'customs', share: between(r, LOANS.customsShare) }
+      : { kind: 'export', good: g, monthly: Math.max(1, Math.round(MARKETS[country].buys[g][0])), price: exportPrice(g, country) * LOANS.exportDiscount };
+    const o = { id: state.nextId++, country, kind: 'loan', amount, years, rate, monthly, guarantee, day: state.day, expiresDay: state.day + DIPLOMACY.offerValidWeeks * 7, months: years * 12, condition: null };
+    state.offers.push(o);
+    out.push(o);
+  }
+  return out;
+}
+const guaranteeText = g => g.kind === 'customs' ? `${fmt(g.share * 100)} % des droits de douane affectés au prêteur en cas de retard`
+  : `contrat d’exportation de ${cargo(g.good, g.monthly)} par mois à ${fmt(g.price)} (prix réduit), saisi en cas de retard`;
+// Accepter un prêt : l'argent entre au Trésor ; la mensualité est une charge courante
+function acceptLoan(o) {
+  const name = MARKETS[o.country].name;
+  const loan = { id: state.nextId++, lender: o.country, amount: o.amount, principal: o.amount, rate: o.rate, monthly: o.monthly, monthsLeft: o.years * 12,
+    guarantee: o.guarantee, arrears: 0, late: 0, stage: 0, day: state.day, defaulted: false, paid: 0 };
+  state.loans = state.loans || [];
+  state.loans.push(loan);
+  state.treasury += o.amount;
+  state.wk.loanIn = (state.wk.loanIn || 0) + o.amount;
+  if (o.guarantee.kind === 'export') {
+    const startDay = state.day + Math.round(DIPLOMACY.noticeMonths * 30.44);
+    state.contracts.push({ id: state.nextId++, partner: o.country, good: o.guarantee.good, monthly: o.guarantee.monthly, price: o.guarantee.price, since: state.day, startDay,
+      endDay: startDay + Math.round(o.years * 365.25), exclusive: false, total: 0, lastQty: 0, monthDelivered: 0, guaranteeLoan: loan.id });
+  }
+  addLog(`Prêt de ${name} : ${fmt(o.amount)} sur ${fmt(o.years)} ans à ${fmt(o.rate * 100)} %, mensualité ${fmt(o.monthly)}. Garantie : ${guaranteeText(o.guarantee)}.`);
+}
+const activeLoans = () => (state.loans || []).filter(l => !l.defaulted && l.monthsLeft > 0);
+const loanDueMonth = () => activeLoans().reduce((t, l) => t + l.monthly, 0);
+// Chaque mois : la mensualité se paie si on peut (trésorerie, ou crédit de trésorerie : c'est une charge courante) ;
+// sinon les arriérés s'accumulent, avec des étapes lentes : notification, pénalité, garantie activée, défaut.
+function loansMonth() {
+  for (const l of activeLoans()) {
+    const name = MARKETS[l.lender].name;
+    const due = l.monthly + l.arrears;
+    if (due <= spendable()) {
+      flow('loanPaid', due);
+      const interest = l.principal * l.rate / 12;
+      l.principal = Math.max(0, l.principal - (l.monthly - interest));
+      l.paid += due;
+      l.arrears = 0;
+      if (l.late) addLog(`Les arriérés envers ${name} sont réglés.`);
+      l.late = 0; l.stage = 0;
+      l.monthsLeft -= 1;
+      if (l.monthsLeft <= 0) addLog(`Le prêt de ${name} est entièrement remboursé.`);
+      continue;
+    }
+    l.arrears += l.monthly;
+    l.late += 1;
+    for (const st of [LOANS.lateNotice, LOANS.latePenalty, LOANS.lateGuarantee, LOANS.lateDefault]) {
+      if (l.late !== st) continue;
+      changeRelation(l.lender, LOANS.relation[st]);
+      if (st === LOANS.lateNotice) addLog(`${name} signale une mensualité impayée (${fmt(l.arrears)} d’arriérés).`);
+      if (st === LOANS.latePenalty) { const p = l.arrears * LOANS.penaltyShare; l.arrears += p; addLog(`Trois mois de retard envers ${name} : pénalité de ${fmt(p)} ajoutée aux arriérés.`); }
+      if (st === LOANS.lateGuarantee) { l.stage = 9; addLog(`Neuf mois de retard : ${name} active sa garantie (${guaranteeText(l.guarantee)}).`); }
+      if (st === LOANS.lateDefault) { l.defaulted = true; addLog(`Dix-huit mois de retard : défaut de paiement envers ${name}. La relation est gravement atteinte.`); }
+    }
+  }
+}
+
+// Missions étrangères spontanées : des pays viennent proposer un prêt, un achat ou une vente, selon la relation,
+// ce que Rasi a découvert ou produit, et ses infrastructures (port, poste frontière). Elles arrivent comme dossiers.
+function foreignVisits() {
+  const r = makeRng(state.seed * 31 + state.week * 7919);
+  const countries = Object.keys(MARKETS);
+  const discoveries = state.cells.filter(c => c.surveyed && c.deposit).length + state.facilities.length;
+  for (const c of countries) {
+    const land = ROUTES[c].mode === 'land';
+    const infra = land ? (borderDepot() ? 1.5 : 0.2) : (state.port.built ? 1.5 : 0.6);
+    const rel = state.relations[c] ?? DIPLOMACY.relationStart;
+    const chance = VISITS.perYear / WEEKS_PER_YEAR / countries.length * infra * (rel / 50) * (1 + Math.min(1, discoveries / 10));
+    if (r() >= chance || state.dossiers.some(d => d.type === 'visit' && d.data.country === c)) continue;
+    // Une proposition qui existe : un prêt, l'achat d'un bien que Rasi produit, ou la vente d'un bien
+    const T = MARKETS[c], options = [];
+    if (LENDERS[c]) options.push('loan');
+    const buys = Object.keys(T.buys).filter(g => localOutput(g) > 0 || nationalStock(g) > 1);
+    if (buys.length) options.push('buyer');
+    if (Object.keys(T.sells).length) options.push('supplier');
+    const kind = options[Math.floor(r() * options.length)];
+    if (!kind) continue;
+    const months = Math.round(between(r, DIPLOMACY.offerMonths) / 6) * 6;
+    let o;
+    if (kind === 'loan') {
+      let first = true;
+      const offers = loanOffers(c, 0, () => (first ? (first = false, 0) : r())); // au moins une offre ; on garde la première
+      o = offers[0];
+      state.offers = state.offers.filter(x => !offers.includes(x));
+    } else if (kind === 'buyer') {
+      const g = buys[Math.floor(r() * buys.length)], [vMin, vMax, pMin, pMax] = T.buys[g];
+      o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, monthly: Math.max(1, Math.round(between(r, [vMin, vMax]))), price: exportPrice(g, c) * between(r, [pMin, pMax]) };
+    } else {
+      const gs = Object.keys(T.sells), g = gs[Math.floor(r() * gs.length)];
+      o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, factor: between(r, T.sells[g]) };
+    }
+    if (!o) continue;
+    o.day = state.day;
+    o.expiresDay = state.day + DIPLOMACY.offerValidWeeks * 7;
+    const detail = o.kind === 'loan' ? `Garantie : ${guaranteeText(o.guarantee)}.`
+      : o.kind === 'buyer' ? `Préavis de ${fmt(DIPLOMACY.noticeMonths)} mois avant la première livraison exigée ; ${needsText(o.good, o.monthly)}.`
+      : `Prix rendu à Rasi : ${fmt((GOODS[o.good].importPrice * o.factor + ROUTES[c].freightPerTon * GOODS[o.good].tons) * (1 + customsRate()))}, contre ${fmt(marketPrice(o.good))} aujourd’hui.`;
+    state.dossiers.push({ id: state.nextId++, type: 'visit', ministry: 'foreign', day: state.day, until: 0,
+      title: `Une mission de ${T.name} à Rasi`, text: `Une délégation de ${T.name} (${T.role}) est arrivée avec une proposition.`,
+      effect: `${offerText(o)} pendant ${fmt(o.months)} mois. ${detail}`, cost: 0, delay: 'immédiat',
+      refusal: 'La délégation repart ; la relation baisse un peu.', acceptLabel: o.kind === 'loan' ? 'Emprunter' : 'Signer', noPenalty: true, groups: {}, data: { country: c, offer: o } });
+    addLog(`Une mission de ${T.name} arrive à Rasi avec une proposition (Relations extérieures).`);
+  }
+}
+
 // Coût de revient local d'une unité (entreprise publique) : salaires, intrants, transport, usure, sur ses ventes ou sa production
 function localUnitCost(g) {
   const t = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g);
@@ -955,17 +1095,39 @@ function localUnitCost(g) {
   return (e.cum.wages + e.cum.inputs + e.cum.transport + e.cum.wear) / e.cum.output;
 }
 // Accepter une offre : un contrat de vente (expéditions régulières) ou un fournisseur
+// Volume exigé d'un contrat à une date : rien pendant le préavis, la moitié le premier trimestre, tout ensuite
+const contractStart = c => c.startDay ?? c.since ?? 0;
+function requiredVolume(c, day = state.day) {
+  const months = (day - contractStart(c)) / 30.44;
+  if (months < 0) return 0;
+  return months < DIPLOMACY.rampMonths ? c.monthly * DIPLOMACY.rampShare : c.monthly;
+}
+// Ce qu'il faut pour honorer un contrat : production du pays, part couverte, ouvriers nécessaires
+function contractNeeds(g, monthly) {
+  const prod = localOutput(g) * WEEKS_PER_MONTH;
+  const t = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g);
+  let perWorker = 0;
+  if (t) { const def = FACILITIES[t]; perWorker = def.input ? def.crewOutputMonth / Object.values(def.crew).reduce((a, b) => a + b, 0) : def.perWorkerMonth; }
+  return { prod, cover: monthly > 0 ? prod / monthly : 1, workers: perWorker ? Math.ceil(monthly / perWorker) : null, site: t ? FACILITIES[t].name.toLowerCase() : null };
+}
+const needsText = (g, monthly) => {
+  const n = contractNeeds(g, monthly);
+  return `production actuelle ${cargo(g, n.prod)} / mois, soit ${fmt(Math.min(9.99, n.cover) * 100)} % du contrat`
+    + (n.workers ? ` ; il faut environ ${fmt(n.workers)} ouvriers (${n.site})` : ' ; rien ne le produit ici');
+};
 function acceptOffer(id) {
   const o = state.offers.find(x => x.id === id);
   if (!o) return null;
+  if (o.kind === 'loan') { acceptLoan(o); state.offers = state.offers.filter(x => x !== o); return null; }
   const name = MARKETS[o.country].name;
   const endDay = state.day + Math.round(o.months * 30.44);
   if (o.kind === 'buyer') {
     const excl = state.contracts.find(c => c.good === o.good && (c.exclusive || o.condition === 'exclusivité'));
     if (excl) return `Impossible : ${GOODS[o.good].name.toLowerCase()} est déjà vendu en exclusivité, ou cette offre l’exige.`;
-    state.contracts.push({ id: state.nextId++, partner: o.country, good: o.good, monthly: o.monthly, price: o.price, since: state.day, endDay,
-      exclusive: o.condition === 'exclusivité', total: 0, lastQty: 0, monthDelivered: 0, firstMonth: true });
-    addLog(`Contrat signé avec ${name} : ${cargo(o.good, o.monthly)} par mois pendant ${fmt(o.months)} mois, à ${fmt(o.price)} l’unité départ Rasi.`);
+    const startDay = state.day + Math.round(DIPLOMACY.noticeMonths * 30.44);
+    state.contracts.push({ id: state.nextId++, partner: o.country, good: o.good, monthly: o.monthly, price: o.price, since: state.day, startDay, endDay: endDay + (startDay - state.day),
+      exclusive: o.condition === 'exclusivité', total: 0, lastQty: 0, monthDelivered: 0, guaranteeLoan: o.guaranteeLoan || null });
+    addLog(`Contrat signé avec ${name} : ${cargo(o.good, o.monthly)} par mois pendant ${fmt(o.months)} mois, à ${fmt(o.price)} l’unité départ Rasi. Première livraison exigée le ${shortDate(startDay)} (${fmt(DIPLOMACY.rampShare * 100)} % du volume le premier trimestre). ${needsText(o.good, o.monthly)}.`);
   } else {
     state.suppliers[o.country] = state.suppliers[o.country] || {};
     state.suppliers[o.country][o.good] = { factor: o.factor, endDay, exclusive: o.condition === 'exclusivité' };
@@ -980,19 +1142,25 @@ function changeRelation(country, delta) {
 }
 // Chaque mois : livraisons tenues ou non (pénalité, relation), contrats et fournisseurs arrivés à terme
 function checkContractsMonth() {
+  let penaltiesMonth = 0;
   for (const c of state.contracts) {
-    if (c.firstMonth) { c.firstMonth = false; c.monthDelivered = 0; continue; } // le premier mois est entamé
-    const short = Math.max(0, c.monthly - c.monthDelivered);
-    if (c.monthDelivered < c.monthly * DIPLOMACY.deliveredOk) {
+    c.lastPenalty = 0;
+    const req = requiredVolume(c, state.day - 15); // le mois qui vient de finir
+    if (!req) { c.monthDelivered = 0; continue; }  // préavis : rien n'est encore exigé
+    const short = Math.max(0, req - c.monthDelivered);
+    if (c.monthDelivered < req * DIPLOMACY.deliveredOk) {
       const penalty = short * c.price * DIPLOMACY.penaltyShare;
-      state.pendingOther += penalty;
+      flow('penalties', penalty); // charge courante, payée cette semaine
+      penaltiesMonth += penalty;
       c.penalties = (c.penalties || 0) + penalty;
-      const loss = DIPLOMACY.relationLossMax * short / c.monthly;
+      c.lastPenalty = penalty;
+      const loss = DIPLOMACY.relationLossMax * short / req;
       changeRelation(c.partner, -loss);
-      addLog(`Livraison manquée pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered)} sur ${fmt(c.monthly)} promis. Pénalité de ${fmt(penalty)} ; la relation se dégrade (−${fmt(loss)}).`);
+      addLog(`Livraison manquée pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered)} sur ${fmt(req)} exigés. Pénalité de ${fmt(penalty)} ; la relation se dégrade (−${fmt(loss)}).`);
     } else changeRelation(c.partner, DIPLOMACY.relationGain);
     c.monthDelivered = 0;
   }
+  state.lastPenalties = penaltiesMonth;
   for (const c of state.contracts.filter(x => x.endDay <= state.day)) addLog(`Contrat avec ${MARKETS[c.partner].name} arrivé à terme (${GOODS[c.good].name.toLowerCase()}).`);
   state.contracts = state.contracts.filter(x => x.endDay > state.day);
   for (const country in state.suppliers) for (const g in state.suppliers[country]) {
@@ -1036,6 +1204,7 @@ function tick() {
   advanceShips();      // 2. navires et caravanes d'importation
   immigrate();         //    canaux d'immigration, fins de contrat
   progressMissions();  //    missions commerciales : coût, retour avec des offres
+  foreignVisits();     //    missions étrangères venues d'elles-mêmes
   unloadPort();        // 3. déchargement au port          (jalon 2)
   logistics();         // 4. logistique automatique : besoins, entrepôts, importations, exportations
   transportGoods();    //    les charrettes partent
@@ -1376,6 +1545,7 @@ function payDividends() {
   if (m === state.month) return;
   state.month = m;
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme
+  loansMonth();          // mensualités des prêts bilatéraux, retards
   let total = 0;
   for (const t in state.enterprises) {
     const ent = state.enterprises[t];
@@ -1858,7 +2028,7 @@ function startSurvey(c) {
   if (!isLandCell(c)) return 'Seule la terre se prospecte.';
   if (c.surveyed) return 'Case déjà prospectée.';
   if (state.surveys.some(s => s.x === c.x && s.y === c.y)) return 'Prospection déjà en cours.';
-  if (SURVEY.cost > spendable()) return NO_MONEY;
+  if (SURVEY.cost > spendableCapital()) return NO_CAPITAL;
   state.pendingOther += SURVEY.cost;
   state.surveys.push({ x: c.x, y: c.y, doneDay: state.day + SURVEY.weeks * 7 });
   addLog(`Prospection lancée en ${cellName(c)} (${fmt(SURVEY.cost)}, ${fmt(SURVEY.weeks)} semaines).`);
@@ -1963,20 +2133,28 @@ function checkThresholds() {
     if ((state.cooldown[type] || 0) > state.day) continue;
     const made = t.check();
     if (!made) continue;
-    if (made.cost && made.cost > spendable()) continue; // pas de dossier qu'on ne pourrait pas payer
+    if (made.cost && made.cost > spendableCapital()) continue; // pas de dossier qu'on ne pourrait pas payer
     state.dossiers.push({ id: state.nextId++, type, ministry: t.ministry, day: state.day, until: 0, ...made });
     addLog(`Dossier du ministère ${bureauName(t.ministry)} : ${made.title.toLowerCase()}.`);
   }
 }
 
 // Un dossier qu'on ne peut pas payer (trésorerie et crédit épuisés) attend, sans revenir à l'écran, jusqu'à ce qu'il le soit
-const payable = d => !d.cost || d.cost <= spendable();
+const payable = d => !d.cost || d.cost <= spendableCapital();
 const visibleDossiers = ministry => state.dossiers.filter(d => d.until <= state.day && payable(d) && (!ministry || d.ministry === ministry));
 const waitingDossiers = () => state.dossiers.filter(d => d.until <= state.day && !payable(d));
 
 function decideDossier(id, choice) {
   const d = state.dossiers.find(x => x.id === id);
   if (!d) return null;
+  // Mission étrangère venue à Rasi : signer (ou emprunter), reporter, ou refuser (la relation baisse un peu)
+  if (d.type === 'visit' && choice !== 'postpone') {
+    if (choice === 'accept') { state.offers.push(d.data.offer); acceptOffer(d.data.offer.id); }
+    else changeRelation(d.data.country, -3);
+    state.dossiers = state.dossiers.filter(x => x !== d);
+    addLog(`Mission de ${MARKETS[d.data.country].name} : proposition ${choice === 'accept' ? 'acceptée' : 'refusée'}.`);
+    return null;
+  }
   // Le camp d'un chantier fini : deux choix sans pénalité (garder ou démonter)
   if (d.type === 'camp' && choice !== 'postpone') {
     decideCamp(projectById(d.data.projectId), choice === 'accept');
@@ -1985,7 +2163,7 @@ function decideDossier(id, choice) {
   }
   const t = DOSSIER_TYPES[d.type];
   if (choice === 'accept') {
-    if (d.cost > spendable()) { d.until = state.day + DOSSIER.postponeWeeks * 7; return NO_MONEY + ' Le dossier attendra.'; }
+    if (d.cost > spendableCapital()) { d.until = state.day + DOSSIER.postponeWeeks * 7; return NO_CAPITAL + ' Le dossier attendra.'; }
     const err = t.accept(d);
     if (err) return err;
     addDiscontent(d.acceptGroups);
@@ -2793,6 +2971,12 @@ function transportGoods() {
 
 // 7. Dépenses et recettes de la semaine, importations et dépenses ponctuelles comprises
 function payAndCollect() {
+  // Garantie activée : une part de la douane de la semaine va au prêteur, jusqu'à apurer les arriérés
+  for (const l of (state.loans || []).filter(x => x.stage === 9 && !x.defaulted && x.arrears > 0 && x.guarantee.kind === 'customs')) {
+    const seized = Math.min(l.arrears, (state.wk.customs || 0) * l.guarantee.share);
+    l.arrears -= seized;
+    flow('guaranteeSeized', seized);
+  }
   const a = weeklyAccounts(state.wk, true);
   a.imports = state.pendingImports;
   a.other = state.pendingOther;
@@ -2811,9 +2995,9 @@ function payAndCollect() {
     return false;
   });
   a.net += a.exports + a.advanceRepaid - a.imports - a.other - a.repay - a.stateBuys - a.capital - a.subsidies - a.advances;
-  a.expenses = a.opex + a.works + a.interest + a.imports + a.other + a.repay + a.stateBuys + a.capital + a.subsidies + a.advances;
+  a.expenses = a.opex + a.works + a.interest + a.penalties + a.loanPaid + a.imports + a.other + a.repay + a.stateBuys + a.capital + a.subsidies + a.advances;
   // Dépenses récurrentes : fonctionnement, subventions aux entreprises publiques, intérêts (hors chantiers, achats, importations, capital, remboursements)
-  a.recurring = a.opex + a.subsidies + a.interest;
+  a.recurring = a.opex + a.subsidies + a.interest + a.penalties + a.loanPaid;
   state.treasury += a.net;
   // Or : importations payées à l'étranger (État et commerçants), exportations encaissées
   a.goldOut = (state.wk.goldOutState || 0) + (state.wk.goldOutPrivate || 0);
@@ -2821,7 +3005,7 @@ function payAndCollect() {
   state.gold.outState += state.wk.goldOutState || 0;
   state.gold.outPrivate += state.wk.goldOutPrivate || 0;
   state.gold.in += a.goldIn;
-  a.borrowed = 0;
+  a.borrowed = state.wk.loanIn || 0; // prêts bilatéraux encaissés cette semaine
   financeDeficit(a);
   state.lastWeek = a;
   state.lastWk = state.wk;
@@ -3561,6 +3745,9 @@ let drawerWasOpen = false;
 function renderDrawer() {
   const el = document.getElementById('bureau');
   const open = !!(ui.bureau || ui.project || ui.enterprise);
+  document.body.classList.toggle('bureau-full', open && !!ui.fullscreen);
+  const top = document.getElementById('topbar');
+  if (top) document.documentElement.style.setProperty('--topbar-h', top.offsetHeight + 'px');
   el.hidden = !open;
   document.querySelectorAll('#bureaus button').forEach(b => b.classList.toggle('active', b.dataset.bureau === ui.bureau));
   if (open !== drawerWasOpen) { drawerWasOpen = open; requestAnimationFrame(resizeCanvas); }
@@ -3604,6 +3791,16 @@ function foldDrawer(el, scope) {
   if (!body || !pages.length) return listLimits(el, scope);
   const key = scope.split(':')[0];
   const active = pages.find(p => p.title === ui.pages[key]) || pages[0];
+  // Plein écran : toutes les pages à la fois, côte à côte, chacune avec son titre
+  if (ui.fullscreen) {
+    const file = document.createElement('div');
+    file.className = 'folders all';
+    for (const p of pages) { p.page.hidden = false; file.append(p.page); }
+    body.append(file);
+    for (const c of body.querySelectorAll('.cols > div')) if (!c.textContent.trim()) c.remove();
+    for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
+    return listLimits(el, scope);
+  }
   const tabs = document.createElement('nav');
   tabs.className = 'folder-tabs';
   tabs.innerHTML = pages.map(p => `<button data-action="folder-page" data-key="${key}" data-title="${p.title.replace(/"/g, '&quot;')}" class="${p === active ? 'active' : ''}">${p.title}</button>`).join('');
@@ -3638,6 +3835,7 @@ function bureauHtml(id) {
       <h2>${b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
       <div class="tabs">${tabs}</div>
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
+      ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Ouvrir le bureau en plein écran, toutes les pages à la fois"')}
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">${bureauTabHtml(id, ui.tab)}</div>`;
@@ -3686,7 +3884,7 @@ function ministryHeader(id) {
 function dossiersHtml(ministry) {
   const list = visibleDossiers(ministry);
   if (!list.length) return ministry ? '' : note('Aucun dossier en attente.');
-  return '<h3>Dossiers en attente</h3><div class="dossiers">' + list.map(d => `
+  return '<p class="dossiers-title">Dossiers en attente</p><div class="dossiers">' + list.map(d => `
     <div class="dossier">
       <b>${d.title}</b> <small>· ${bureauName(d.ministry)} · ${shortDate(d.day)}</small>
       <p>${d.text}</p>
@@ -3838,72 +4036,112 @@ function statsSummary() {
 // Finances : comptes, réserve des entreprises, dette locale, arrêt en cascade
 function financeSummary() {
   const a = state.lastWeek || weeklyAccounts();
+  const m = WEEKS_PER_MONTH;
   const monthExp = monthlyExpenses();
   const threshold = DEBT.reserveMonths * monthExp;
-  const debt = state.debt.bonds.reduce((s, b) => s + b.principal, 0);
+  const bonds = state.debt.bonds.reduce((t, b) => t + b.principal, 0);
+  const loans = activeLoans().reduce((t, l) => t + l.principal + l.arrears, 0);
+  const cf = cashFlow4w();
   let html = kpis([
     ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
     ['Solde courant / mois', fmtSigned(currentBalance()), currentBalance() < 0 ? 'neg' : 'pos'],
     ['Besoin de financement / mois', fmtSigned(financingNeed()), financingNeed() < 0 ? 'neg' : 'pos'],
-    ['Flux réel (4 sem.)', `${fmtSigned(cashFlow4w().flow)}${cashFlow4w().borrowed >= 1 ? ` dont emprunts ${fmtSigned(cashFlow4w().borrowed)}` : ''}`, cashFlow4w().flow < 0 ? 'neg' : 'pos'],
-    ['Dépenses récurrentes / mois', fmt(monthExp)],
-    ['Recettes propres / mois', fmt(a.own * WEEKS_PER_MONTH)],
+    ['Flux réel (4 sem.)', `${fmtSigned(cf.flow)}${cf.borrowed >= 1 ? ` dont emprunts ${fmtSigned(cf.borrowed)}` : ''}`, cf.flow < 0 ? 'neg' : 'pos'],
+    ['Dette', fmt(bonds + loans)],
     ['Réserve privée', fmt(state.debt.reserve)],
-    ['Dette locale', fmt(debt)],
   ]);
-  // Réglages : impôt, douane, dividende
   html += `<div class="form">Impôt sur les revenus <b>${fmt(state.taxRate * 100)} %</b> · Douane à l’importation <input type="number" min="0" max="${fmt(TRADE_TAX.customsMax * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
-  html += `<div class="cols"><div><h3>${state.lastWeek ? 'Comptes de la semaine écoulée' : 'Comptes prévus par semaine'}</h3><table>`;
-  html += row(`Impôt sur les revenus (${fmt(state.taxRate * 100)} %, cases administrées)`, fmtSigned(a.tax));
-  html += row(`Douane (${fmt(customsRate() * 100)} %)`, fmtSigned(a.customs || 0));
-  html += row('Droits de quai (commerçants)', fmtSigned(a.quay || 0));
-  if (a.exportDuty) html += row('Droits à l’exportation', fmtSigned(a.exportDuty));
-  html += row('Dividendes des entreprises publiques', fmtSigned(a.dividends || 0));
-  html += row(`Impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %)`, fmtSigned(a.corporateTax || 0));
-  if (a.cartage) html += row('Charroi facturé aux entreprises', fmtSigned(a.cartage));
-  html += row('Dotation de la commission', fmtSigned(a.endowment));
-  html += row('Fonctionnement des ministères', fmtSigned(-a.opex));
-  html += row('Salaires des chantiers', fmtSigned(-(a.works || 0)));
-  html += row('Intérêts de la dette', fmtSigned(-(a.interest || 0)));
-  if (a.exports) html += row('Exportations du stock de l’État', fmtSigned(a.exports));
-  if (a.imports) html += row('Importations de l’État (douane comprise)', fmtSigned(-a.imports));
-  if (a.stateBuys) html += row('Achats de matériaux et de vivres (producteurs, Société de distribution)', fmtSigned(-a.stateBuys));
-  if (a.capital) html += row('Capital versé aux entreprises', fmtSigned(-a.capital));
-  if (a.subsidies) html += row('Subventions aux entreprises', fmtSigned(-a.subsidies));
-  if (a.advances) html += row('Avances aux entreprises publiques', fmtSigned(-a.advances));
-  if (a.advanceRepaid) html += row('Remboursements d’avances', fmtSigned(a.advanceRepaid));
-  if (a.other) html += row('Prospections et dossiers', fmtSigned(-a.other));
-  if (a.repay) html += row('Remboursement d’obligations', fmtSigned(-a.repay));
-  html += row('<b>Solde</b>', `<b>${fmtSigned(a.net)}</b>`);
-  if (a.borrowed) html += row('Obligations émises', fmtSigned(a.borrowed));
-  html += '</table>';
-  if (state.pendingImports || state.pendingOther) html += note(`À payer au prochain tick : ${fmt(state.pendingImports + state.pendingOther)}.`);
-  html += note('Solde courant : recettes moins fonctionnement et intérêts. Besoin de financement : le solde courant moins les dépenses en capital des quatre dernières semaines (chantiers, achats de matériaux, importations, missions et dossiers, capital et avances aux entreprises). Flux réel : ce que la trésorerie a vraiment gagné ou perdu en quatre semaines, emprunts compris.');
-  html += note('La douane frappe aussi les importations de l’État : il la paie et l’encaisse, ce qui renchérit ses chantiers sans changer sa trésorerie.');
+  const line = (label, v, cls = '') => row(label, `<span class="${cls}">${fmtSigned(v * m)}</span>`);
 
-  // Vue consolidée : Trésor et entreprises publiques, or sorti et entré
-  const ents = Object.values(state.enterprises);
-  const entCash = ents.reduce((s, e) => s + e.cash, 0) + state.snd.cash;
-  const g = state.gold;
-  html += '</div><div><h3>Vue consolidée</h3><table>';
-  html += row('Trésor', fmt(state.treasury));
-  html += row('Trésorerie des entreprises publiques', fmt(entCash));
-  html += row('<b>Ensemble</b>', `<b>${fmt(state.treasury + entCash)}</b>`);
-  html += row('Sortie d’or : importations de l’État (cumul)', fmtSigned(-g.outState));
-  html += row('Sortie d’or : importations des commerçants (cumul)', fmtSigned(-g.outPrivate));
-  html += row('Entrée d’or : exportations (cumul)', fmtSigned(g.in));
-  html += row('<b>Balance commerciale (cumul)</b>', `<b>${fmtSigned(g.in - g.outState - g.outPrivate)}</b>`);
-  if (state.lastWeek) html += row('Balance de la semaine', fmtSigned((state.lastWeek.goldIn || 0) - (state.lastWeek.goldOut || 0)));
-  html += '</table>' + note('L’or sort quand on paie l’étranger (prix et fret, hors douane) et entre avec les exportations.');
-  html += '<h3>Dette locale</h3>';
+  // Synthèse
+  const pa = weeklyAccounts(); // même base que le solde courant de la barre du haut
+  const rec = pa.own + pa.endowment, cur = pa.opex + pa.interest + pa.penalties + pa.loanPaid;
+  const capex = (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0);
+  html += '<h3>Synthèse</h3><table>';
+  html += row('Recettes courantes / mois', fmt(rec * m));
+  html += row('Dépenses courantes / mois', fmtSigned(-cur * m));
+  html += row('<b>Solde courant / mois</b>', `<b>${fmtSigned(currentBalance())}</b>`);
+  html += row('Dépenses en capital / mois (4 sem.)', fmtSigned(-capexMonth()));
+  html += row('<b>Besoin de financement / mois</b>', `<b>${fmtSigned(financingNeed())}</b>`);
+  html += row('Flux de trésorerie réel (4 semaines)', fmtSigned(cf.flow));
+  html += row('dont emprunts', fmtSigned(cf.borrowed));
+  html += '</table>' + note('Solde courant : recettes moins fonctionnement, intérêts, pénalités commerciales et mensualités. Besoin de financement : le solde courant moins les dépenses en capital (chantiers, matériaux, importations, missions et dossiers, capital et avances aux entreprises). Le crédit de trésorerie ne finance que le déficit courant ; les dépenses en capital demandent de la trésorerie, des obligations ou un crédit bilatéral.');
+
+  // Recettes par source
+  html += '<h3>Recettes</h3><table>';
+  html += line(`Impôt sur les revenus (${fmt(state.taxRate * 100)} %, cases administrées)`, a.tax);
+  html += line(`Douane (${fmt(customsRate() * 100)} %)`, a.customs || 0);
+  if (a.guarantee) html += line('Douane saisie par un prêteur (garantie)', -a.guarantee, 'warn');
+  html += line('Droits de quai (commerçants)', a.quay || 0);
+  html += line('Droits à l’exportation', a.exportDuty || 0);
+  html += line('Dividendes des entreprises publiques', a.dividends || 0);
+  html += line(`Impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %)`, a.corporateTax || 0);
+  if (a.cartage) html += line('Charroi facturé aux entreprises', a.cartage);
+  html += line('Dotation de la commission', a.endowment);
+  html += row('<b>Total / mois</b>', `<b>${fmt(rec * m)}</b>`) + '</table>' + note('Montants par mois, d’après la semaine écoulée (dividendes et impôt sur les sociétés lissés sur le mois).');
+
+  // Dépenses par poste
+  html += '<h3>Dépenses</h3><table>';
+  html += row('<i>Courantes</i>', '');
+  for (const id in MINISTRY_OPEX) if (opexConsumed(id)) html += row(`Fonctionnement : ${bureauName(id)}`, fmtSigned(-opexConsumed(id)));
+  html += line('Intérêts de la dette', -(a.interest || 0));
+  html += line('Pénalités commerciales', -(a.penalties || 0), a.penalties ? 'warn' : '');
+  html += line('Mensualités des prêts bilatéraux', -(a.loanPaid || 0));
+  html += row('<i>En capital</i>', '');
+  html += line('Salaires des chantiers', -(a.works || 0));
+  html += line('Achats de matériaux et de vivres', -(a.stateBuys || 0));
+  html += line('Importations de l’État (charrettes)', -(a.imports || 0));
+  html += line('Missions, prospections, dossiers', -(a.other || 0));
+  html += line('Capital et avances aux entreprises', -((a.capital || 0) + (a.advances || 0)));
+  if (a.repay) html += line('Remboursement d’obligations', -a.repay);
+  html += '</table>' + note('Le fonctionnement des Travaux publics ne compte pas les salaires du corps à l’œuvre sur les chantiers : ils sont imputés aux chantiers.');
+
+  // Dette : encours, échéances, taux
+  html += '<h3>Dette</h3>';
   html += state.debt.open
-    ? note(`Marché ouvert : en cas de déficit, des obligations à ${fmt(DEBT.maturityYears)} ans à ${fmt(DEBT.ratePerYear * 100)} % sont émises chaque semaine sur la réserve privée.`)
-    : `<p>Crédit de trésorerie seulement (${fmt(DEBT.creditRate * 100)} %, ${fmt(DEBT.creditYears)} an) : en cas de besoin, l’État emprunte à court terme à l’épargne privée. Le marché des obligations à ${fmt(DEBT.maturityYears)} ans, moins cher, ouvre quand la réserve privée (épargne des ménages) atteint trois mois de dépenses <b>récurrentes</b> de l’État (fonctionnement, subventions, intérêts). Les dépenses en capital (chantiers, achats, importations, capital des entreprises) n’entrent pas dans le calcul.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
-  if (state.debt.bonds.length) html += '<table class="grid"><tr><th>Émise le</th><th>Montant</th><th>Taux</th><th>Échéance</th></tr>' + state.debt.bonds.map(b => `<tr><td>${shortDate(b.issueDay)}${b.kind === 'crédit de trésorerie' ? ' <small>(crédit de trésorerie)</small>' : ''}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>${shortDate(b.maturityDay)}</td></tr>`).join('') + '</table>';
-  html += '<h3>Trésorerie vide : arrêt des chantiers</h3>';
+    ? note(`Marché des obligations ouvert : ${fmt(DEBT.maturityYears)} ans à ${fmt(DEBT.ratePerYear * 100)} %, sur la réserve privée.`)
+    : `<p>Marché des obligations fermé : il ouvre quand la réserve privée atteint trois mois de dépenses récurrentes. En attendant, crédit de trésorerie (${fmt(DEBT.creditRate * 100)} %, ${fmt(DEBT.creditYears)} an) pour le seul déficit courant.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
+  if (state.debt.bonds.length || (state.loans || []).length) {
+    html += '<table class="grid"><tr><th>Dette</th><th>Encours</th><th>Taux</th><th>Mensualité</th><th>Échéance</th><th>État</th></tr>';
+    for (const b of state.debt.bonds) html += `<tr><td>${b.kind === 'crédit de trésorerie' ? 'Crédit de trésorerie' : 'Obligations'} du ${shortDate(b.issueDay)}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>—</td><td>${shortDate(b.maturityDay)}</td><td>${b.maturityDay - state.day < 120 ? '<span class="warn">bientôt due</span>' : ''}</td></tr>`;
+    for (const l of state.loans || []) {
+      const st = l.defaulted ? '<span class="warn">défaut</span>' : l.monthsLeft <= 0 ? 'remboursé' : l.late ? `<span class="warn">${fmt(l.late)} mois de retard (arriérés ${fmt(l.arrears)})${l.stage === 9 ? ', garantie activée' : ''}</span>` : 'à jour';
+      html += `<tr><td>Prêt de ${MARKETS[l.lender].name}<br><small>${guaranteeText(l.guarantee)}</small></td><td>${fmt(l.principal)}</td><td>${fmt(l.rate * 100)} %</td><td>${fmt(l.monthly)}</td><td>${shortDate(l.day + Math.round(l.monthsLeft * 30.44) + (state.day - l.day))}</td><td>${st}</td></tr>`;
+    }
+    html += '</table>';
+  } else html += note('Aucune dette.');
+  html += note('Un prêt bilatéral s’obtient par une mission « crédit » des Relations extérieures, ou quand un pays vient le proposer. Retards : notification à 1 mois, pénalité à 3, garantie activée à 9, défaut à 18 ; la relation se dégrade à chaque étape.');
+
+  // Entreprises publiques
+  const ents = Object.keys(state.enterprises);
+  html += '<h3>Entreprises publiques</h3><table class="grid"><tr><th>Entreprise</th><th>Trésorerie</th><th>Avance du Trésor</th><th>Dividendes versés</th></tr>';
+  html += `<tr><td>${DISTRIBUTION.name}</td><td>${fmt(state.snd.cash)}</td><td>${fmt(state.snd.advance || 0)}</td><td>${fmt(state.snd.dividends)}</td></tr>`;
+  for (const t of ents) { const e = state.enterprises[t]; html += `<tr><td>${ENTERPRISES[t].name}</td><td class="${e.cash < 0 ? 'warn' : ''}">${fmt(e.cash)}</td><td>${fmt(e.advance || 0)}</td><td>${fmt(e.dividends)}</td></tr>`; }
+  const entCash = ents.reduce((t, k) => t + state.enterprises[k].cash, 0) + state.snd.cash;
+  html += `<tr><td><b>Trésor et entreprises ensemble</b></td><td><b>${fmt(state.treasury + entCash)}</b></td><td></td><td></td></tr></table>`;
+  const g = state.gold;
+  html += `<p class="note">Or : sorti ${fmt(g.outState + g.outPrivate)} (État ${fmt(g.outState)}, commerçants ${fmt(g.outPrivate)}), entré ${fmt(g.in)} ; balance commerciale ${fmtSigned(g.in - g.outState - g.outPrivate)} depuis 1860.</p>`;
+
+  // Pénalités commerciales, par contrat
+  const pen = state.contracts.filter(c => c.penalties);
+  html += '<h3>Pénalités commerciales</h3>';
+  html += pen.length ? '<table class="grid"><tr><th>Contrat</th><th>Dernier mois</th><th>Depuis la signature</th></tr>'
+    + pen.map(c => `<tr><td>${MARKETS[c.partner].name} · ${GOODS[c.good].name.toLowerCase()}</td><td>${fmt(c.lastPenalty || 0)}</td><td>${fmt(c.penalties)}</td></tr>`).join('') + '</table>'
+    : note('Aucune pénalité : tous les contrats sont livrés.');
+
+  // Flux de trésorerie des quatre dernières semaines
+  const hist = state.history.slice(-4);
+  html += '<h3>Flux de trésorerie (4 semaines)</h3>';
+  if (hist.length) {
+    html += '<table class="grid"><tr><th>Semaine du</th><th>Solde de la semaine</th><th>dont capital</th><th>Emprunts</th><th>Trésorerie en fin</th></tr>';
+    for (const r of hist) html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmtSigned(r.net)}</td><td>${fmtSigned(-(r.capex || 0))}</td><td>${fmtSigned(r.borrowed || 0)}</td><td>${fmt(r.treasury)}</td></tr>`;
+    html += '</table>';
+  } else html += note('Pas encore de semaine écoulée.');
+
+  // Arrêt des chantiers
+  html += '<h3>Arrêt des chantiers</h3>';
   html += `<p>${state.suspended.length ? `<span class="warn">Arrêtés : ${state.suspended.map(bureauName).join(', ')}.</span>` : 'Aucun chantier arrêté.'}</p>`;
-  html += note('Avant l’ouverture de la dette locale, une trésorerie négative arrête les chantiers d’un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + '. Ils reprennent quand la trésorerie couvre un mois de dépenses.');
-  html += '</div></div>';
+  html += note('Quand la trésorerie est vide et que rien ne finance les dépenses en capital, les chantiers s’arrêtent un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + '. Ils reprennent quand la trésorerie couvre un mois de dépenses.');
   return html;
 }
 
@@ -4173,8 +4411,9 @@ function commerceSummary() {
   // Contrats de commerce : l'export n'existe que vers un pays qui achète, sous contrat
   html += '<div class="cols"><div><h3>Contrats de commerce</h3>';
   if (state.contracts.length) {
-    html += '<table class="grid"><tr><th>Pays</th><th>Bien</th><th>Promis / mois</th><th>Livré ce mois</th><th>Prix (FOB)</th><th>Vendu la semaine</th><th>Recette</th><th>Fin</th><th></th></tr>';
-    for (const c of state.contracts) html += `<tr><td>${MARKETS[c.partner].name}${c.exclusive ? ' <small>(exclusivité)</small>' : ''}</td><td>${GOODS[c.good].name}</td><td>${fmt(c.monthly)}</td><td>${fmt(c.monthDelivered || 0)}</td><td>${fmt(c.price)}</td><td>${fmt(c.lastQty)}${c.reason ? `<br><small class="warn">${c.reason}</small>` : ''}</td><td>${fmt(c.lastRevenue || 0)}</td><td>${shortDate(c.endDay)}</td><td>${button('end-contract', 'Résilier', `data-id="${c.id}"`)}</td></tr>`;
+    html += '<table class="grid"><tr><th>Pays</th><th>Bien</th><th>Début</th><th>Exigé ce mois</th><th>Livré ce mois</th><th>Couverture</th><th>Prix (FOB)</th><th>Vendu la semaine</th><th>Recette</th><th>Fin</th><th></th></tr>';
+    for (const c of state.contracts) html += `<tr><td>${MARKETS[c.partner].name}${c.exclusive ? ' <small>(exclusivité)</small>' : ''}${c.guaranteeLoan ? ' <small>(garantie d’un prêt)</small>' : ''}</td><td>${GOODS[c.good].name}<br><small>${fmt(c.monthly)} / mois au plein</small></td>`
+      + `<td>${shortDate(contractStart(c))}</td><td>${fmt(requiredVolume(c))}</td><td>${fmt(c.monthDelivered || 0)}</td><td><small>${needsText(c.good, c.monthly)}</small></td><td>${fmt(c.price)}</td><td>${fmt(c.lastQty)}${c.reason ? `<br><small class="warn">${c.reason}</small>` : ''}</td><td>${fmt(c.lastRevenue || 0)}</td><td>${shortDate(c.endDay)}</td><td>${button('end-contract', 'Résilier', `data-id="${c.id}"`)}</td></tr>`;
     html += '</table>' + note(`Livrer moins de ${fmt(DIPLOMACY.deliveredOk * 100)} % du volume promis dans le mois coûte une pénalité (${fmt(DIPLOMACY.penaltyShare * 100)} % de la valeur manquante) et dégrade la relation.`);
   } else html += note('Aucun contrat : rien ne s’exporte, le surplus reste au port.');
   html += note('Sans mission, pas de contrat : les acheteurs et les fournisseurs se trouvent par les missions des Relations extérieures.') + button('open-bureau', 'Relations extérieures', 'data-id="foreign"');
@@ -4333,6 +4572,11 @@ function foreignSummary() {
     html += '<table class="grid"><tr><th>Pays</th><th>Offre</th><th>Volume</th><th>Prix</th><th>Rentabilité</th><th>Durée</th><th>Conditions</th><th>Expire</th><th></th></tr>';
     for (const o of state.offers) {
       let what, vol, price, gain;
+      if (o.kind === 'loan') {
+        html += `<tr><td>${MARKETS[o.country].name}</td><td>prête ${fmt(o.amount)}</td><td>${fmt(o.years)} ans</td><td>${fmt(o.rate * 100)} % · mensualité ${fmt(o.monthly)}</td><td><small>${guaranteeText(o.guarantee)}</small></td><td>${fmt(o.years * 12)} mois</td><td>—</td><td>${shortDate(o.expiresDay)}</td>`
+          + `<td>${button('accept-offer', 'Emprunter', `data-id="${o.id}"`)} ${button('reject-offer', 'Écarter', `data-id="${o.id}"`)}</td></tr>`;
+        continue;
+      }
       if (o.kind === 'buyer') {
         // Coût de revient local, plus le transport du port au poste frontière pour un pays voisin
         const land = ROUTES[o.country].mode === 'land';
@@ -4341,7 +4585,7 @@ function foreignSummary() {
         const cost = unit === null ? null : unit + toBorder;
         const local = marketPrice(o.good);
         what = `achète ${GOODS[o.good].name.toLowerCase()}`;
-        vol = `${cargo(o.good, o.monthly)} / mois<br><small>production locale : ${fmt(localOutput(o.good) * WEEKS_PER_MONTH)} / mois</small>`;
+        vol = `${cargo(o.good, o.monthly)} / mois<br><small>première livraison exigée dans ${fmt(DIPLOMACY.noticeMonths)} mois ; ${needsText(o.good, o.monthly)}</small>`;
         price = `${fmt(o.price)} départ Rasi <small>(marché intérieur ${fmt(local)})</small>`;
         const why = land ? ` (dont ${fmt(toBorder)} de transport jusqu’à la frontière)` : '';
         gain = cost === null ? '<small>pas de production locale</small>' : o.price > cost ? `<span class="pos">rentable : coût de revient ${fmt(cost)}${why}</span>` : `<span class="warn">à perte : coût de revient ${fmt(cost)}${why}</span>`;
@@ -4368,8 +4612,9 @@ function foreignSummary() {
   const ref = md.kind === 'sell' ? Math.round(exportPrice(md.good, md.country)) : 100;
   html += `<h3>Préparer une mission</h3><div class="form">
     Destination <select data-mission="country">${Object.keys(MISSIONS).map(c => `<option value="${c}" ${c === md.country ? 'selected' : ''}>${MARKETS[c].name}</option>`).join('')}</select>
-    Mandat <select data-mission="kind">${[['explore', 'Prospection libre'], ['sell', 'Vendre un bien'], ['buy', 'Acheter un bien']].map(([k, l]) => `<option value="${k}" ${k === md.kind ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    ${md.kind === 'explore' ? '' : `Bien <select data-mission="good">${goodsFor.map(g => `<option value="${g}" ${g === md.good ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select>`}
+    Mandat <select data-mission="kind">${[['explore', 'Prospection libre'], ['sell', 'Vendre un bien'], ['buy', 'Acheter un bien'], ['credit', 'Obtenir un crédit']].map(([k, l]) => `<option value="${k}" ${k === md.kind ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${md.kind === 'credit' ? `Montant demandé <input type="text" inputmode="numeric" value="${md.amount || 20000}" data-mission="amount" class="small">` : ''}
+    ${md.kind === 'explore' || md.kind === 'credit' ? '' : `Bien <select data-mission="good">${goodsFor.map(g => `<option value="${g}" ${g === md.good ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select>`}
     ${md.kind === 'sell' ? `Volume <input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> ${GOODS[md.good].unit} / mois · prix demandé <input type="number" min="0" step="1" value="${md.price || ref}" data-mission="price" class="small"> <small>(départ Rasi ; repère : ${fmt(ref)})</small>` : ''}
     ${md.kind === 'buy' ? `Prix visé <input type="number" min="50" max="150" step="5" value="${Math.round((md.factor || 0.9) * 100)}" data-mission="factor" class="small"> % du prix mondial` : ''}
     ${button('launch-mission', 'Envoyer la mission', `data-country="${md.country}" ${freeDiplomats() <= 0 || state.missions.some(m => m.country === md.country) ? 'disabled' : ''}`)}
@@ -4655,7 +4900,7 @@ function recordChoice(category, choice, result = '') {
     firms: (state.firms || []).filter(x => !x.closed).length,
   });
 }
-const offerText = o => !o ? 'offre' : o.kind === 'buyer'
+const offerText = o => !o ? 'offre' : o.kind === 'loan' ? `prêt de ${MARKETS[o.country].name} : ${fmt(o.amount)} sur ${fmt(o.years)} ans, mensualité ${fmt(o.monthly)}` : o.kind === 'buyer'
   ? `${MARKETS[o.country].name} achète ${cargo(o.good, o.monthly)} / mois à ${fmt(o.price)}`
   : `${MARKETS[o.country].name} vend ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * 100)} % du prix mondial`;
 // Ce que dit un bouton d'action, avant qu'il ne change l'état (catégorie, choix) ; rien pour la navigation
@@ -4672,11 +4917,11 @@ function describeAction(b) {
     case 'camp-keep': return p && ['Travaux publics', `garder le camp : ${p.name}`];
     case 'camp-remove': return p && ['Travaux publics', `démonter le camp : ${p.name}`];
     case 'special-order': return ['Commerce', `commande spéciale : ${cargo(ui.spGood, Math.floor(Number(ui.spQty)) || 0)}`];
-    case 'launch-mission': return ['Relations extérieures', `mission vers ${MARKETS[ui.mission.country].name} : ${ui.mission.kind === 'explore' ? 'prospection libre' : ui.mission.kind === 'sell' ? `vendre ${cargo(ui.mission.good, ui.mission.monthly)} / mois${ui.mission.price ? ' à ' + fmt(ui.mission.price) : ''}` : `acheter ${GOODS[ui.mission.good].name.toLowerCase()} à ${fmt((ui.mission.factor || 0.9) * 100)} %`}`];
+    case 'launch-mission': return ['Relations extérieures', `mission vers ${MARKETS[ui.mission.country].name} : ${ui.mission.kind === 'credit' ? `crédit de ${fmt(ui.mission.amount || 20000)}` : ui.mission.kind === 'explore' ? 'prospection libre' : ui.mission.kind === 'sell' ? `vendre ${cargo(ui.mission.good, ui.mission.monthly)} / mois${ui.mission.price ? ' à ' + fmt(ui.mission.price) : ''}` : `acheter ${GOODS[ui.mission.good].name.toLowerCase()} à ${fmt((ui.mission.factor || 0.9) * 100)} %`}`];
     case 'accept-offer': return ['Relations extérieures', `offre retenue : ${offerText(o)}`];
     case 'reject-offer': return ['Relations extérieures', `offre écartée : ${offerText(o)}`];
     case 'recapitalize': {
-      if (DISTRIBUTION.recapital > spendable()) { toast(NO_MONEY); break; }
+      if (DISTRIBUTION.recapital > spendableCapital()) { toast(NO_CAPITAL); break; }
       state.snd.cash += DISTRIBUTION.recapital; state.snd.capital += DISTRIBUTION.recapital; state.snd.recapitalized += DISTRIBUTION.recapital;
       state.pendingCapital += DISTRIBUTION.recapital;
       addLog(`Le Trésor recapitalise la ${DISTRIBUTION.name} : +${fmt(DISTRIBUTION.recapital)}.`);
@@ -4815,7 +5060,8 @@ function onAction(btn) {
   const choice = describeAction(btn);
   ui.lastToast = null;
   switch (btn.dataset.action) {
-    case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; break;
+    case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; ui.fullscreen = false; break;
+    case 'fullscreen': ui.fullscreen = !ui.fullscreen; break;
     case 'tab': ui.tab = Number(btn.dataset.tab); break;
     case 'open-bureau': return openBureau(btn.dataset.id);
     case 'open-project': ui.project = id; ui.enterprise = null; break;
@@ -4850,7 +5096,7 @@ function onAction(btn) {
     case 'pick-mission': ui.mission.country = btn.dataset.country; break;
     case 'launch-mission': {
       const md = ui.mission;
-      const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'sell'
+      const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
         ? { kind: 'sell', good: md.good, monthly: Math.max(1, md.monthly), price: md.price || Math.round(exportPrice(md.good, md.country)) }
         : { kind: 'buy', good: md.good, price: md.factor || 0.9 };
       toast(launchMission(md.country, mandate) || 'Mission partie');
@@ -4949,6 +5195,7 @@ function setupUi() {
     if (e.target.dataset.mission) {
       const k = e.target.dataset.mission, v = e.target.value;
       if (k === 'monthly') ui.mission.monthly = Math.max(1, Math.floor(Number(v) || 1));
+      else if (k === 'amount') ui.mission.amount = Math.max(500, Math.floor(Number(String(v).replace(/\s/g, '')) || 0));
       else if (k === 'price') ui.mission.price = Math.max(0, Number(v) || 0);
       else if (k === 'factor') ui.mission.factor = clamp(Number(v) || 90, 50, 150) / 100;
       else { ui.mission[k] = v; if (k !== 'kind' || v !== 'sell') ui.mission.price = 0; }

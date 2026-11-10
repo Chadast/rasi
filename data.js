@@ -112,6 +112,26 @@ const MISSIONS = {
   irin: { months: [4, 6], cost: [6000, 9000] },
   far: { months: [5, 7], cost: [8000, 10000] },
 };
+// Crédit bilatéral : ce que chaque pays peut prêter (montant au plus), à quel taux annuel, sur combien d'années.
+// Garanties possibles : une part des droits de douane affectée au prêteur, ou un contrat d'exportation à prix réduit envers lui.
+const LENDERS = {
+  bahari:   { max: 60000, rate: 0.05, years: [5, 10] },
+  irin:     { max: 40000, rate: 0.055, years: [4, 8] },
+  far:      { max: 30000, rate: 0.06, years: [3, 6] },
+  visiwani: { max: 15000, rate: 0.07, years: [2, 5] },
+  miji:     { max: 10000, rate: 0.08, years: [2, 4] },
+  agba:     { max: 5000, rate: 0.09, years: [2, 3] },
+  aarin:    { max: 5000, rate: 0.09, years: [2, 3] },
+};
+const LOANS = {
+  customsShare: [0.15, 0.3],   // part des droits de douane affectée au prêteur si la garantie est activée
+  exportDiscount: 0.8,         // contrat d'exportation garanti : 80 % du prix habituel
+  lateNotice: 1, latePenalty: 3, lateGuarantee: 9, lateDefault: 18, // retards (mois) : notification, pénalité, garantie, défaut
+  penaltyShare: 0.1,           // pénalité de retard : 10 % des arriérés
+  relation: { 1: -2, 3: -5, 9: -10, 18: -30 },
+};
+// Missions étrangères spontanées : un à deux pays par an au début, selon la relation, les ressources et les infrastructures
+const VISITS = { perYear: 1.5 };
 const DIPLOMACY = {
   startDiplomats: 1,       // un seul envoyé au départ ; chaque autre coûte un salaire D permanent
   relationStart: 50,       // relation de départ avec chaque pays (0 à 100)
@@ -123,6 +143,9 @@ const DIPLOMACY = {
   deliveredOk: 0.9,        // livrer au moins 90 % du volume du mois
   relationLossMax: 10,     // relation perdue pour un mois sans rien livrer
   relationGain: 1,         // relation gagnée pour un mois bien livré
+  noticeMonths: 3,         // préavis : aucune livraison exigée pendant les 3 premiers mois
+  rampMonths: 3,           // puis 50 % du volume pendant un trimestre, 100 % ensuite
+  rampShare: 0.5,
 };
 
 // ---------- Ménages et commerçants (agrégés) ----------
