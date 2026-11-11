@@ -98,6 +98,7 @@ function render() {
   renderHud();
   renderMap();
   renderPanel();
+  tidyPage(document.getElementById('panel'));
   renderDrawer();
   renderHoverInfo();
   renderCellView();
@@ -672,21 +673,15 @@ function renderHud() {
   setHud('date', DATE_LONG.format(gameDate()));
   setHud('mandate', `État sous tutelle · an ${fmt(gameDate().getUTCFullYear() - 1859)}`);
   setHud('week', 'semaine ' + fmt(state.week));
-  setHud('treasury', fmt(state.treasury));
-  const cur = currentBalance(), need = financingNeed();
-  setHud('balance', fmtSigned(cur), cur < 0 ? 'neg' : 'pos');
-  setHud('need', fmtSigned(need), need < 0 ? 'neg' : 'pos');
+  // Signaux équilibrés : population, vivres, chômage, couverture administrative, et un seul indicateur financier
+  setHud('population', fmt(totalPopulation()));
+  const food = state.hh ? state.hh.coverage : 1;
+  setHud('food', fmt(food * 100) + ' %', food < HEALTH.famineBelow ? 'neg' : food < 1 ? '' : 'pos');
+  const u = unemploymentRate();
+  setHud('unemp', fmt(u * 100) + ' %', u > 0.1 ? 'neg' : u > 0.05 ? '' : 'pos');
+  setHud('coverage', fmt(coverageShare() * 100) + ' %');
   const m = autonomyMonths();
   setHud('autonomy', autonomyText(m), m < 6 ? 'neg' : m < 12 ? '' : 'pos');
-  const pop = totalPopulation();
-  setHud('population', fmt(pop));
-  const y = gdpYear();
-  const gdpEl = setHud('gdp', fmt(y));
-  if (gdpEl) {
-    const title = `Produit intérieur brut des 12 derniers mois (somme des valeurs ajoutées ; annualisé la première année) : ${fmt(pop ? y / pop : 0)} par habitant ; ${fmt(gdpMonth())} le dernier mois. Détail aux Finances et à l’Institut des statistiques.`;
-    if (gdpEl.parentElement.title !== title) gdpEl.parentElement.title = title;
-  }
-  setHud('coverage', fmt(coverageShare() * 100) + ' %');
   const n = visibleDossiers().length;
   const btn = setHud('dossiersBtn', `${fmt(n)} dossier${n > 1 ? 's' : ''} en attente`);
   if (btn.hidden !== !n) btn.hidden = !n;
@@ -733,12 +728,42 @@ function renderHoverInfo() {
 }
 
 // ---------- Petits gabarits HTML ----------
-const note = t => `<p class="note">${t}</p>`;
+// Une note courte (« Aucun projet. ») reste dans la page ; une explication devient l'infobulle d'une phrase du titre
+// de sa section, souligné en pointillé (le futur wiki)
+const firstSentence = t => { const x = String(t).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(); const m = x.match(/^.+?[.!?…](?=\s|$)/); return (m ? m[0] : x).slice(0, 220); };
+const note = t => String(t).replace(/<[^>]+>/g, '').length <= 90 ? `<p class="note">${t}</p>` : `<span class="explain" hidden data-tip="${firstSentence(t).replace(/"/g, '&quot;')}"></span>`;
+// Après le rendu : les explications vont aux titres, les zéros deviennent des tirets, les lignes vides disparaissent
+function tidyPage(el) {
+  const heads = [...el.querySelectorAll('h3, h2')];
+  for (const x of el.querySelectorAll('.explain')) {
+    const h = heads.filter(h => h.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+    if (h && !h.title) { h.title = x.dataset.tip; h.classList.add('kw'); }
+    x.remove();
+  }
+  const ZERO = /^[−-]?0([,.]0+)?(\s?(%|t|kg|caisses?|sem\.|mois|[NQTD]|\/ mois|par mois|t \/ mois))?$/;
+  for (const td of el.querySelectorAll('td')) {
+    if (td.querySelector('input, select, button, svg, .bar')) continue;
+    if (ZERO.test(td.textContent.trim())) td.textContent = '—';
+  }
+  for (const tr of el.querySelectorAll('tr')) {
+    const cells = [...tr.children];
+    if (cells.length < 2 || tr.querySelector('th, input, select, button, .bar')) continue;
+    if (cells.slice(1).every(c => /^(—|)$/.test(c.textContent.trim()))) tr.hidden = true;
+  }
+}
 const bar = (v, label = '') => `<div class="bar"><span style="width:${clamp(v * 100, 0, 100)}%"></span><b>${label || fmt(v * 100) + ' %'}</b></div>`;
 const button = (action, label, attrs = '') => `<button data-action="${action}" ${attrs}>${label}</button>`;
 const etaText = p => p.status === 'done' ? 'achevé le ' + shortDate(p.endDay) : p.eta ? shortDate(p.eta) : 'indéterminée' + (p.etaReason ? ` : ${p.etaReason}` : '');
 // Chantier commandé, en attente aux Travaux publics : son rang dans la file, et ce qui le retient
 const queuedLine = p => { const i = worksOrder().indexOf(p); return `<p><span class="stamp">En file d’attente</span> rang ${fmt(i + 1)} aux Travaux publics${p.blockers[0] ? ' : ' + p.blockers[0] : ''}. ${button('cancel-project', 'Annuler la commande', `data-id="${p.id}"`)}</p>`; };
+// Une alerte en tampon rouge, en quelques mots ; le détail au survol
+function blockStamp(list) {
+  const b = list[0] || '', m = b.match(/^manque (d’|de )(.+?)( \(| sur | :|$)/);
+  const word = /suspendu/.test(b) ? 'Suspendu' : /file d’attente/.test(b) ? 'En attente' : /chômage technique/.test(b) ? 'Chômage technique'
+    : m ? 'Manque ' + m[2] : /camp/.test(b) ? 'Camp à court' : /ouvriers?|actif/.test(b) ? 'Sans ouvriers' : /outils/.test(b) ? 'Outils usés'
+    : /stockage/.test(b) ? 'Stock plein' : /salaires/.test(b) ? 'Salaires impayés' : /friche/.test(b) ? 'Friche' : 'Arrêté';
+  return `<span class="stamp" title="${list.join(' ; ').replace(/"/g, '&quot;')}">${word}</span>`;
+}
 const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.working ? 'en cours' : 'arrêté';
 
 const stockRows = stock => {
@@ -783,14 +808,14 @@ function renderPanel() {
   const p = projectAt(c);
   if (p) {
     html += `<h3>${p.name}</h3>${bar(p.progress)}<table>${row('État', statusText(p))}${row('ETA', etaText(p))}</table>`;
-    if (p.blockers.length && p.status === 'active' && !p.working) html += `<p class="warn">${p.blockers.join(' ; ')}</p>`;
+    if (p.blockers.length && p.status === 'active' && !p.working) html += `<p>${blockStamp(p.blockers)}</p>`;
     html += button('open-project', 'Ouvrir la fiche du projet', `data-id="${p.id}" class="wide"`);
   }
   const here = facilitiesAt(c);
   for (const f of here) {
     const def = FACILITIES[f.type];
     html += `<h3>${def.name}</h3><table>${row('Ouvriers', Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · '))}${row('Production', `${cargo(def.output, f.lastOutput)} / semaine`)}${row('Expédiée vers', outputDestination(f).name)}</table>`;
-    if (f.blockers.length) html += `<p class="warn">${f.blockers.join(' ; ')}</p>`;
+    if (f.blockers.length) html += `<p>${f.techIdle ? '<span class="stamp">Chômage technique</span>' : blockStamp(f.blockers)}</p>`;
   }
   if (here.length) html += button('open-enterprise', `Ouvrir l’entreprise : ${ENTERPRISES[here[0].type].name}`, `data-type="${here[0].type}" class="wide"`);
   if (isLandCell(c)) {
@@ -860,6 +885,8 @@ function renderDrawer() {
   const el = document.getElementById('bureau');
   const open = !!(ui.bureau || ui.project || ui.enterprise);
   document.body.classList.toggle('bureau-full', open && !!ui.fullscreen);
+  document.body.classList.toggle('drawer-open', open);
+  document.body.classList.toggle('picking', !!pick);
   // Hauteur de la barre du haut (pour le plein écran) : suivie par un observateur, sans relire la mise en page à chaque semaine
   const top = document.getElementById('topbar');
   if (top && !top.dataset.observed) {
@@ -874,6 +901,7 @@ function renderDrawer() {
   const f = document.activeElement;
   if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT')) return;
   el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
+  tidyPage(el);
   foldDrawer(el, ui.project ? 'fiche' : ui.enterprise ? 'entreprise' : `${ui.bureau}:${ui.tab}`);
   markCutCards(el);
   updateQuotes();
@@ -894,6 +922,13 @@ const saveUiPrefs = () => { try { localStorage.setItem('rasi-interface', JSON.st
 
 function foldDrawer(el, scope) {
   if (el.querySelector('.binder')) return listLimits(el, scope); // ministère : les secrétariats sont déjà des pages
+  // Ce qui précède le premier titre (indicateurs, en-tête) est une page à part, « Résumé » : jamais un bloc posé au-dessus des autres
+  const bb = el.querySelector('.bureau-body');
+  if (bb && bb.querySelector('h3')) {
+    const lead = [];
+    for (const n of [...bb.childNodes]) { if (n.nodeType === 1 && (n.tagName === 'H3' || n.querySelector('h3'))) break; lead.push(n); }
+    if (lead.some(n => (n.textContent || '').trim())) { const h = document.createElement('h3'); h.textContent = 'Résumé'; bb.insertBefore(h, bb.firstChild); }
+  }
   // Chaque section du volet est une page du dossier ; l'onglet qui dépasse en haut ouvre sa page, une seule à la fois
   const pages = [];
   for (const h of el.querySelectorAll('h3')) {
@@ -933,15 +968,17 @@ function foldDrawer(el, scope) {
   for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
   listLimits(el, scope);
 }
-// Les longues listes ne montrent que leurs premières lignes
+// Les longues listes sont paginées (huit lignes par page) ; « Tout voir » les montre en entier
 function listLimits(el, scope) {
+  if (ui.fullscreen) return;
+  ui.listPage = ui.listPage || {};
   [...el.querySelectorAll('table.grid, ul.list, ul.journal')].forEach((t, i) => {
-    const rows = t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children];
-    if (rows.length <= LIST_LIMIT + 2) return;
-    const key = scope + '|' + i;
-    const open = !!ui.expanded[key];
-    if (!open) rows.slice(LIST_LIMIT).forEach(r => { r.hidden = true; });
-    t.insertAdjacentHTML('afterend', `<button class="more" data-action="more" data-key="${key}">${open ? 'Réduire la liste' : `Voir les ${fmt(rows.length - LIST_LIMIT)} autres lignes`}</button>`);
+    const rows = (t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children]).filter(r => !r.hidden);
+    if (rows.length <= LIST_LIMIT) return;
+    const key = scope + '|' + i, pages = Math.ceil(rows.length / LIST_LIMIT);
+    const pg = Math.min(pages - 1, ui.listPage[key] || 0);
+    rows.forEach((r, j) => { r.hidden = Math.floor(j / LIST_LIMIT) !== pg; });
+    t.insertAdjacentHTML('afterend', `<div class="pager">${button('list-page', '‹', `data-key="${key}" data-page="${pg - 1}" ${pg ? '' : 'disabled'}`)} page ${fmt(pg + 1)} sur ${fmt(pages)} · ${fmt(rows.length)} lignes ${button('list-page', '›', `data-key="${key}" data-page="${pg + 1}" ${pg < pages - 1 ? '' : 'disabled'}`)}</div>`);
   });
 }
 
@@ -962,8 +999,21 @@ function directionPages(m, d) {
   ];
 }
 const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].find(x => x.id === id); };
-// Une direction : une seule page (liste d'éléments) ou plusieurs pages ([[page, éléments], …])
-const dirPages = entry => Array.isArray(entry[1][0]) ? entry[1] : [[entry[0], entry[1]]];
+// Une direction : une seule page (liste d'éléments) ou plusieurs pages ([[page, éléments], …]).
+// Une page qui assemble plusieurs sections est découpée : une page par section (chaque page tient en un écran) ;
+// les indicateurs et les dossiers forment le « Résumé ».
+const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
+  '@fn:customs': 'Douane par produit', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
+  '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
+  '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage' };
+const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
+function splitPage(name, parts) {
+  const head = parts.filter(p => p === '@kpis' || p === '@dossiers');
+  const rest = parts.filter(p => !head.includes(p));
+  if (rest.length + (head.length ? 1 : 0) <= 1) return [[name, parts]];
+  return [...(head.length ? [['Résumé', head]] : []), ...rest.map(p => [partName(p), [p]])];
+}
+const dirPages = entry => (Array.isArray(entry[1][0]) ? entry[1] : [[entry[0], entry[1]]]).flatMap(([n, parts]) => splitPage(n, parts));
 // Recherche d'une filière : une échelle d'améliorations, une ligne chacune (état, effet, moteur, ETA, action)
 function techState_(k) {
   const T = TECHS[k], R = R_(), prog = R.programs.find(p => p.tech === k);
@@ -1005,7 +1055,7 @@ function nextStepsHtml(types) {
 const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Ministères';
 const SECRETARIATS = {
   finance: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Synthèse', 'PIB et ratios']],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['PIB et ratios', ['PIB et ratios']]]],
     ['Trésor', ['Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Arrêt des chantiers']],
     ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
     ['Budget', ['Recettes', 'Dépenses', '@opex', '@capex']],
@@ -1038,7 +1088,7 @@ const SECRETARIATS = {
     ['Accords commerciaux', ['Accords commerciaux', 'Contrats de commerce']],
   ],
   works: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Maître d’œuvre de tous les chantiers']],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Maître d’œuvre', ['Maître d’œuvre de tous les chantiers']]]],
     ['File des chantiers', ['@fn:worksQueue']],
     ['Projets', ['@capex', 'construction:Journal des chantiers']],
     ['Routes', ['@fn:roads']],
@@ -1064,7 +1114,7 @@ const SECRETARIATS = {
     ['Police', ['@fn:police']],
   ],
   foreign: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Comptes rendus des missions']],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Comptes rendus', ['Comptes rendus des missions']]]],
     ['Missions', ['Préparer une mission', 'Destinations', 'Missions en cours']],
     ['Offres', ['Offres rapportées par les missions']],
     ['Contrats', ['@fn:stateContracts']],
@@ -1078,11 +1128,11 @@ const SECRETARIATS = {
     ...DIRECTIONS.agriculture.map(d => [d.name, directionPages('agriculture', d)]),
   ],
   research: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Programmes en cours', 'Améliorations au point']],
-    ['Filières', ['@fn:researchAll']],
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
+    ['Filières', [['Prochaine marche', ['@fn:researchNext']], ...Object.keys(DIRECTIONS).filter(m => DIRECTIONS[m].some(d => d.sites)).flatMap(m => DIRECTIONS[m].filter(d => d.sites).map(d => [d.name, ['@fn:researchDir:' + m + ':' + d.id]]))]],
   ],
-  health: [['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Santé publique', '@opex', '@capex']]],
-  defense: [['Secrétariat général', ['@kpis', '@dossiers', '@totals', '@opex', '@capex']]],
+  health: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Santé publique', ['Santé publique']], ['Budget', ['@opex', '@capex']]]]],
+  defense: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Budget', ['@opex', '@capex']]]]],
 };
 // Chaque ministère (sauf la Recherche elle-même) a un onglet « Veille technologique »
 // (l'Économie et l'Agriculture ont la recherche de chaque filière dans la direction qui gère ses sites)
@@ -1112,7 +1162,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['researchAll', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
+const WIDE_FN = new Set(['researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
 const SEC_FN = {
   customs: () => `<h3>Douane par produit</h3><table class="grid"><tr><th>Bien</th><th>Route la moins chère</th><th>Taux</th></tr>`
     + stockGoods().filter(g => !GOODS[g].exportOnly).map(g => { const b = bestRoute(g); return b ? `<tr><td>${GOODS[g].name}</td><td>${ROUTES[b.route].name}</td><td>${fmt(customsFor(b.route, g) * 100)} %</td></tr>` : ''; }).join('') + '</table>'
@@ -1134,7 +1184,7 @@ const SEC_FN = {
       const def = FACILITIES[f.type], firm = f.firm && firmById(f.firm);
       const who = firm ? firm.name : `<a href="#" data-action="open-enterprise" data-type="${f.type}">${ENTERPRISES[f.type].name}</a>`;
       const staff = Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)}/${fmt(maxOf(f, q))} ${q}`).join(' · ');
-      const state_ = f.ruin ? '<span class="stamp">Friche</span>' : f.techIdle ? '<span class="stamp">Chômage technique</span>' : f.blockers.length ? `<span class="warn">${f.blockers[0]}</span>` : 'en activité';
+      const state_ = f.ruin ? '<span class="stamp">Friche</span>' : f.techIdle ? '<span class="stamp">Chômage technique</span>' : f.blockers.length ? blockStamp(f.blockers) : 'en activité';
       html += `<tr><td>${facilityName(f)}</td><td>${who}</td><td>${staff}</td><td>${f.lastOutput >= 0.005 ? qtyLabel(def.output, f.lastOutput * WEEKS_PER_MONTH) : '—'}</td><td>${state_}</td></tr>`;
     }
     return html + '</table>';
@@ -1167,7 +1217,7 @@ const SEC_FN = {
     html += '<table class="grid"><tr><th>Rang</th><th>Projet</th><th>Maître d’ouvrage</th><th>État</th><th>Avancement</th><th>ETA</th><th></th></tr>';
     list.forEach((p, i) => {
       html += `<tr><td>${i + 1}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${bureauName(p.ministry)}</td>`
-        + `<td>${statusText(p)}${p.status === 'active' && !p.working && p.blockers[0] ? ` <small class="warn">${p.blockers[0]}</small>` : ''}</td>`
+        + `<td>${statusText(p)}${p.status === 'active' && !p.working && p.blockers[0] ? ' ' + blockStamp(p.blockers) : ''}</td>`
         + `<td>${p.status === 'active' ? bar(p.progress) : '—'}</td><td>${p.status === 'active' ? etaText(p) : '—'}</td>`
         + `<td>${button('prio-up', '↑', `data-id="${p.id}" title="Monter" ${i === 0 ? 'disabled' : ''}`)} ${button('prio-down', '↓', `data-id="${p.id}" title="Descendre" ${i === list.length - 1 ? 'disabled' : ''}`)}</td></tr>`;
     });
@@ -1227,6 +1277,8 @@ const SEC_FN = {
       + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmt(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
   },
   stateContracts: () => stateContractsHtml(),
+  researchNext: () => nextStepsHtml([...new Set(Object.values(TECHS).map(T => T.type))]) + (ministryActive('research') ? '' : note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`)),
+  researchDir: (id, k) => { const d = directionOf(k); return `<h3>${d.name}</h3>` + d.sites.map(techLadder).join(''); },
   // Recherche : pas d'arbre, une échelle par type de site ; en tête, la prochaine marche de chaque filière
   researchAll: () => {
     const types = [...new Set(Object.values(TECHS).map(T => T.type))];
@@ -1317,13 +1369,15 @@ function bureauHtml(id) {
   if (id === 'construction') return constructionHtml();
   if (SECRETARIATS[id]) return ministryHtml(id);
   const b = BUREAUS.find(x => x.id === id);
-  const tabs = BUREAU_TABS.map((t, i) =>
+  // Une institution : un dossier dont chaque section est une page (pas d'OPEX ni de CAPEX propres)
+  const tabs = b.group === 'Institutions' ? '' : BUREAU_TABS.map((t, i) =>
     `<button data-action="tab" data-tab="${i}" ${i === 3 && !BUREAU_REFORMS[id] ? 'disabled title="Pas de réforme dans le prototype"' : ''} class="${i === ui.tab ? 'active' : ''}">${t}</button>`).join('');
+  if (b.group === 'Institutions') ui.tab = 0;
   const n = visibleDossiers(id === 'governor' ? null : id).length;
   return `
     <div class="bureau-head">
       <h2>${b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
-      <div class="tabs">${tabs}</div>
+      ${tabs ? `<div class="tabs">${tabs}</div>` : ''}
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
       ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Ouvrir le bureau en plein écran, toutes les pages à la fois"')}
       ${button('close', '✕', 'class="close" title="Fermer"')}
@@ -1551,7 +1605,7 @@ function statsSummary() {
     ['Trésorerie des entreprises', r => r.entCash || 0],
     ['Réserve privée', r => r.reserve || 0], ['Dette locale', r => r.debt || 0],
   ];
-  let html = `<p class="sub">${fmt(last.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="stats">`;
+  let html = `<h3>Séries</h3><p class="sub">${fmt(last.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="stats">`;
   for (const [label, f] of series) {
     const v = last.map(f);
     html += `<div><span>${label}</span><b>${fmt(v[v.length - 1])}</b>${sparkline(v)}</div>`;
@@ -2338,7 +2392,7 @@ function projectList(list) {
       <a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a> · ${statusText(p)}${p.status !== 'draft' ? ' · ' + cellName(p) : ''}
       ${p.status === 'draft' ? '' : bar(p.progress)}
       ${p.status === 'active' ? `ETA : ${etaText(p)}` : ''}
-      ${p.status === 'active' && !p.working && p.blockers.length ? `<br><span class="warn">${p.blockers.join(' ; ')}</span>` : ''}
+      ${p.status === 'active' && !p.working && p.blockers.length ? ' ' + blockStamp(p.blockers) : ''}
     </li>`).join('') + '</ul>';
 }
 
@@ -2741,7 +2795,7 @@ function constructionHtml() {
     for (const p of [...list].sort((x, y) => order[x.status] - order[y.status])) {
       const spent = p.type === 'road' ? p.segments.reduce((t, x) => t + projectById(x).spent, 0) : p.spent;
       const where = p.type === 'road' ? `${cellName(cellOf(portDepot()))} → ${cellName(p.dest)}` : cellName(p);
-      const block = p.status === 'active' && !p.working && p.blockers.length ? `<span class="warn">${p.blockers[0]}</span>` : '';
+      const block = p.status === 'active' && !p.working && p.blockers.length ? blockStamp(p.blockers) : '';
       html += `<tr><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${ownerName(p)}</td><td>${where}</td>`
         + `<td>${statusText(p)}</td><td>${p.status === 'draft' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : p.status === 'done' ? shortDate(p.endDay) : ''}</td>`
         + `<td>${block}</td><td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td></tr>`;
@@ -2921,12 +2975,16 @@ function projectSheetHtml(p) {
 // ================= Interface =================
 function cancelPick() {
   pick = null;
+  document.body.classList.remove('picking');
+  requestAnimationFrame(resizeCanvas);
   canvas.classList.remove('picking');
   renderHoverInfo();
 }
 
 function startPick(p) {
   pick = p;
+  document.body.classList.add('picking');
+  requestAnimationFrame(resizeCanvas);
   canvas.classList.add('picking');
   renderHoverInfo();
   renderMap();
@@ -2953,6 +3011,7 @@ function onAction(btn) {
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
     case 'open-sec': ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
+    case 'list-page': ui.listPage = ui.listPage || {}; ui.listPage[btn.dataset.key] = Math.max(0, Number(btn.dataset.page)); break;
     case 'open-sub': ui.subs = ui.subs || {}; ui.subs[btn.dataset.key] = btn.dataset.sub; saveUiPrefs(); break;
     case 'panel-tab': ui.panelTab = btn.dataset.tab; break;
     case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;

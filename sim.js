@@ -2085,9 +2085,7 @@ function researchSummary() {
     ['Dépense des programmes', fmt(spentMonth) + ' / mois'],
     ['Sites modernisés', fmt(state.facilities.filter(f => Object.keys(f.techs || {}).length).length)],
   ]);
-  html += '<h3>Programmes en cours</h3>' + (R.programs.length ? researchRunningTable(R.programs.map(p => p.tech), true)
-    : note('Aucun programme. Lancez-en un depuis « Toutes les améliorations », ou depuis la veille technologique du ministère de tutelle.'));
-  html += '<h3>Améliorations au point</h3>' + (done.length ? researchDoneTable(done, true) : note('Aucune pour l’instant.'));
+  // Programmes et améliorations au point : sur la page « Filières » (une information n'apparaît qu'une fois)
   return html;
 }
 

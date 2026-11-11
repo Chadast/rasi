@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rasi – 1860</title>
-<!-- Charte « carte d'état-major » : Libre Caslon (titres, valeurs, texte) et Archivo Narrow (interface, étiquettes) -->
+<!-- Charte « dossier papier » : une seule famille à empattements, Libre Caslon (Display pour les grands titres) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Archivo+Narrow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
   :root {
     /* Couleurs lithographiques */
@@ -32,8 +32,9 @@
     /* Typographies */
     --display: 'Libre Caslon Display', Georgia, 'Times New Roman', serif;
     --serif: 'Libre Caslon Text', Georgia, 'Times New Roman', serif;
-    --sans: 'Archivo Narrow', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
-    --typed: 'Courier New', Courier, monospace;
+    /* une seule famille : les étiquettes et les onglets sont des variantes (petites capitales, tailles) du même caractère */
+    --sans: var(--serif);
+    --typed: var(--serif);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -108,11 +109,16 @@
   #bureaus button { text-align: left; border: 0; font-weight: 500; font-size: 15px; letter-spacing: 0.02em; padding: 3px 8px; }
 
   /* Volet d'un bureau, en bas sous la carte */
+  /* Un bureau ouvert prend la place de la carte, avec toute la hauteur qu'il lui faut : pas de cadre à défilement */
   #bureau {
     grid-area: bureau;
-    height: 44vh; overflow-y: auto;
-    padding: 10px 16px; border-top: 3px double var(--ink); background: var(--paper);
+    padding: 10px 16px; background: var(--paper);
   }
+  body.drawer-open { grid-template-areas: "top top top" "nav bureau panel"; grid-template-rows: auto 1fr; height: auto; min-height: 100%; }
+  body.drawer-open #mapwrap { display: none; }
+  body.drawer-open.picking { grid-template-areas: "top top top" "nav map panel"; height: 100%; }
+  body.drawer-open.picking #mapwrap { display: flex; }
+  body.drawer-open.picking #bureau { display: none; }
   #bureau[hidden] { display: none; }
   .bureau-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
   .bureau-head h2 { margin: 0; font: 400 24px/1.2 var(--display); letter-spacing: 0.04em; }
@@ -145,7 +151,7 @@
   .sec-content { flex: 1; min-width: 0; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 12px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
   .sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 22px; align-items: start; }
   .sec-grid > .sec-wide { grid-column: 1 / -1; }
-  .sec-grid > div { min-width: 0; overflow-x: auto; }
+  .sec-grid > div { min-width: 0; }
   .sec-page.all { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 2px dashed var(--folder-edge); }
   .sec-title { font-family: var(--typed); font-size: 15px; margin: 4px 0 8px; }
   #bureau .binder h3 { display: block; }
@@ -154,8 +160,9 @@
   .folders.all .folder { border-radius: 0 4px 4px 4px; }
   #bureau .folders.all .folder > h3 { display: block; position: absolute; top: -18px; left: -1px; margin: 0; padding: 2px 10px 1px; background: var(--folder); border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 5px 5px 0 0; color: var(--ink); }
   /* Plein écran : le bureau prend toute la place sous la barre du haut */
-  body.bureau-full #bureau { position: fixed; top: var(--topbar-h, 54px); left: 0; right: 0; bottom: 0; z-index: 20; height: auto; max-height: none; overflow-y: auto; }
-  .folder { position: relative; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 12px 14px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); min-width: 0; overflow-x: auto; }
+  body.bureau-full { grid-template-areas: "top top top" "bureau bureau bureau"; }
+  body.bureau-full #bureaus, body.bureau-full #panel { display: none; }
+  .folder { position: relative; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 12px 14px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); min-width: 0; }
   #bureau .folder > h3 { display: none; }
   .folder.wide { grid-column: span 2; }
   .folder.closed { padding-bottom: 0; background: transparent; box-shadow: none; border-color: transparent; }
@@ -175,7 +182,6 @@
   .case-file .file-tabs button, .case-file .file-label { font-family: var(--typed); font-size: 11px; font-weight: bold; letter-spacing: 0; padding: 2px 7px; white-space: nowrap; background: var(--paper); border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 5px 5px 0 0; color: var(--muted); }
   .case-file .file-tabs button.active, .case-file .file-label { background: var(--folder); color: var(--ink); }
   .case-file .file-body { padding: 10px 12px; }
-  .journal-file .file-body { max-height: 260px; overflow-y: auto; }
   #panel .case-file h2 { font-family: var(--typed); }
   #bureau h3.fold { cursor: pointer; user-select: none; }
   #bureau h3.fold::before { content: '▾ '; }
@@ -209,6 +215,12 @@
   a { color: var(--accent); }
   a:hover { color: var(--ink); }
   .warn, .warnlist li { color: var(--neg); }
+  /* Une alerte en paragraphe : encre rouge dans un cadre de tampon */
+  p.warn { border: 2px solid var(--accent); padding: 3px 8px; display: inline-block; font-weight: 700; }
+  #bureau table { table-layout: auto; }
+  #bureau td { overflow-wrap: break-word; }
+  .pager { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 12px; color: var(--muted); }
+  .pager button { padding: 0 8px; }
   .journal { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
   .journal li { padding: 3px 0; border-top: 1px solid var(--line); }
   .journal span { font-family: var(--sans); color: var(--muted); white-space: nowrap; }
@@ -218,7 +230,7 @@
   select, input[type=text], input[type=number], input:not([type]) { font: 13px var(--sans); padding: 2px 4px; border: 1px solid var(--ink); border-radius: 0; background: #fbf8f1; color: var(--ink); }
   #bureau .quote { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
   /* Tampon à l'encre rouge : une alerte en quelques mots */
-  .stamp { display: inline-block; border: 2px solid var(--accent); color: var(--accent); padding: 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; transform: rotate(-2deg); }
+  .stamp { display: inline-block; border: 2px solid var(--accent); color: var(--accent); padding: 0 6px; font-weight: 700; font-variant: small-caps; letter-spacing: 0.08em; font-size: 13px; transform: rotate(-2deg); white-space: nowrap; opacity: 0.88; }
   /* Courbes (chômage) */
   svg.chart { width: 100%; max-width: 640px; height: auto; display: block; font-size: 10px; fill: var(--muted); }
   svg.chart .grid { stroke: var(--line); stroke-width: 1; }
@@ -329,6 +341,14 @@
   }
   #toast.show { opacity: 1; }
 
+  /* Lecture en demi-écran : un bureau ouvert prend aussi la place du panneau de la case */
+  body.drawer-open { grid-template-columns: 180px 1fr 280px; }
+  @media (max-width: 1150px) {
+    body.drawer-open { grid-template-areas: "top top" "nav bureau"; grid-template-columns: 170px 1fr; }
+    body.drawer-open #panel { display: none; }
+    body.drawer-open.picking { grid-template-areas: "top top top" "nav map panel"; grid-template-columns: 196px 1fr 330px; }
+    body.drawer-open.picking #panel { display: block; }
+  }
   @media (max-width: 900px) {
     body {
       height: auto;
@@ -339,6 +359,9 @@
     #topbar { padding: 6px 14px; }
     #mapbox { height: calc(100vw - 16px); }
     #bureau { height: auto; }
+    body.drawer-open { grid-template-areas: "top" "bureau" "panel" "nav"; grid-template-rows: auto; }
+    body.drawer-open.picking { grid-template-areas: "top" "map" "panel" "nav"; }
+    body.bureau-full { grid-template-areas: "top" "bureau"; }
     #bureaus { border-right: none; border-top: 1px solid var(--ink); flex-direction: row; flex-wrap: wrap; }
     #bureaus h4 { width: 100%; }
     #panel { border-left: none; }
@@ -353,13 +376,11 @@
     </div>
     <div class="hud">
       <div class="stat date"><span class="label">Date</span><b id="date"></b><small id="week"></small></div>
-      <div class="stat"><span class="label">Trésorerie</span><b id="treasury"></b></div>
-      <div class="stat" title="Recettes moins fonctionnement (OPEX) et intérêts, par mois"><span class="label">Solde courant</span><b id="balance"></b></div>
-      <div class="stat" title="Solde courant moins chantiers, importations, missions et autres dépenses en capital (moyenne des 4 dernières semaines), par mois"><span class="label">Besoin de financement</span><b id="need"></b></div>
-      <div class="stat" title="Trésorerie divisée par le besoin de financement mensuel : combien de mois la trésorerie tient si rien ne change"><span class="label">Autonomie</span><b id="autonomy"></b></div>
-      <div class="stat"><span class="label">PIB / an</span><b id="gdp"></b></div>
       <div class="stat"><span class="label">Population</span><b id="population"></b></div>
-      <div class="stat"><span class="label">Couverture</span><b id="coverage"></b></div>
+      <div class="stat" title="Part du besoin alimentaire des ménages couverte"><span class="label">Vivres</span><b id="food"></b></div>
+      <div class="stat" title="Actifs sans emploi ni terre"><span class="label">Chômage</span><b id="unemp"></b></div>
+      <div class="stat" title="Part des habitants administrés"><span class="label">Couverture</span><b id="coverage"></b></div>
+      <div class="stat" title="Combien de mois la trésorerie tient si rien ne change (le détail est aux Finances)"><span class="label">Autonomie</span><b id="autonomy"></b></div>
     </div>
     <div class="speeds" title="Espace : pause ou reprise · + et − : accélérer ou ralentir">
       <span id="speeds"></span>
