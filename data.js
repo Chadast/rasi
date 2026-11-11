@@ -215,6 +215,16 @@ const INDEPENDENT_SLOTS = { capital: 200, perTown: 100, perHamlet: 25 };
 // Corps des ouvriers de chantier, employé par les Travaux publics : effectif voulu au départ.
 // Il est payé en entier ; dans la limite des actifs libres (après l'administration et les exploitations).
 const CORPS_START = { N: 25, Q: 3 };
+// Travaux publics, maître d'œuvre de tous les chantiers de l'État : une seule file d'attente, réglée par le joueur.
+// Chantiers simultanés : selon le bâtiment (siège ou non), le budget, et les ouvriers (un chantier par équipe de 8 N du corps).
+// Personnel de chantier renvoyé : il retourne dans la réserve ; au rappel, ne reviennent que ceux encore disponibles
+// (10 % de moins chaque semaine), le reste se recrute peu à peu (15 % de l'écart par semaine, au moins 2).
+const WORKS = { slots: { limited: 2, hq: 5 }, crewPerSite: 8, recruitShare: 0.15, recruitMin: 2, recallDecay: 0.1 };
+// Pas d'intrants, pas de production : après 2 semaines sans intrants, les ouvriers d'un atelier passent au chômage technique
+const TECH_IDLE_WEEKS = 2;
+// Licences d'importation (contrôle des changes) : la Société nationale de distribution est la seule importatrice ;
+// une entreprise qui a besoin d'une nouvelle importation la demande au Commerce, pour 3 mois de besoins (4 si la traversée est longue)
+const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 4 };
 // Mécontentement : niveau visé selon le taux de chômage, la part du besoin alimentaire non couverte et la part en habitat précaire ;
 // il s'en approche de 5 % par semaine (les refus de dossiers s'y ajoutent, et tout retombe de 0,2 par semaine)
 const DISCONTENT = { unemployment: 80, hunger: 100, precarious: 40, rate: 0.05 };

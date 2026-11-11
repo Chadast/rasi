@@ -522,12 +522,78 @@ const ministryLimited = id => !!MINISTRY_HQ.essential[id] && !hqBuilt(id);
 const hqFactor = id => ministryLimited(id) ? MINISTRY_HQ.limitedEfficiency : 1;
 const hqStatus = id => !hqType(id) ? '' : hqBuilt(id) ? `${PROJECTS[hqType(id)].name} : bâti.`
   : MINISTRY_HQ.peripheral[id] ? `Ministère inactif tant que son bâtiment (${PROJECTS[hqType(id)].name.toLowerCase()}) n’est pas construit : ni dossiers, ni ${id === 'foreign' ? 'missions' : 'action'}. Le lancer depuis les Chantiers.`
-  : `Action limitée tant que son bâtiment (${PROJECTS[hqType(id)].name.toLowerCase()}) n’est pas construit : effet à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %, ${fmt(MINISTRY_HQ.limitedProjects)} chantiers à la fois.`;
+  : `Action limitée tant que son bâtiment (${PROJECTS[hqType(id)].name.toLowerCase()}) n’est pas construit : effet à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${id === 'works' ? `, ${fmt(WORKS.slots.limited)} chantiers à la fois (${fmt(WORKS.slots.hq)} avec le siège)` : ''}.`;
 const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - laborPool(q)) : 0;
 // Actifs libres pour le corps : après l'administration et les exploitations
 const availableLabor = q => Math.max(0, (state.workforce[q] || 0) - (state.facilityWorkers[q] || 0));
-const corpsHired = q => Math.min(state.corps[q] || 0, availableLabor(q));          // embauchés (payés)
+const corpsHired = q => Math.min((state.corpsStaff || state.corps)[q] || 0, availableLabor(q)); // embauchés (payés)
 const corpsSize = q => Math.floor(corpsHired(q) * funded('works') + 1e-9);          // présents si le budget suit
+// Corps des ouvriers : le personnel de chantier embauché (state.corpsStaff) suit l'effectif maximal voulu (state.corps),
+// par rappel des renvoyés encore disponibles, puis par recrutement, avec un délai. Le personnel administratif est à part (OPEX).
+function corpsWeek() {
+  const S = state.corpsStaff, R = state.corpsRecall;
+  for (const q in state.corps) {
+    const avail = availableLabor(q);
+    S[q] = Math.min(S[q] || 0, avail); // pris par d'autres employeurs (administration, exploitations)
+    if (state.corpsDismissed) { S[q] = 0; continue; }
+    const target = state.corps[q] || 0;
+    if (S[q] > target) { R[q] = (R[q] || 0) + S[q] - target; S[q] = target; continue; }
+    let gap = target - S[q], room = Math.max(0, avail - S[q]);
+    const back = Math.min(gap, room, Math.floor(R[q] || 0));
+    S[q] += back; R[q] = (R[q] || 0) - back; gap -= back; room -= back;
+    S[q] += Math.min(gap, room, Math.max(WORKS.recruitMin, Math.ceil(target * WORKS.recruitShare)));
+  }
+  for (const q in R) R[q] = R[q] * (1 - WORKS.recallDecay) < 0.5 ? 0 : R[q] * (1 - WORKS.recallDecay);
+}
+const corpsBusy = () => worksOrder().some(p => p.status === 'active');
+// Renvoyer le personnel de chantier quand il n'y a plus de chantier : il retourne dans la réserve de main-d'œuvre
+function dismissCorps() {
+  if (corpsBusy()) return 'Des chantiers sont en cours : le personnel de chantier ne peut pas être renvoyé.';
+  const n = Object.values(state.corpsStaff).reduce((t, x) => t + x, 0);
+  for (const q in state.corpsStaff) { state.corpsRecall[q] = (state.corpsRecall[q] || 0) + state.corpsStaff[q]; state.corpsStaff[q] = 0; }
+  state.corpsDismissed = true;
+  addLog(`Travaux publics : ${fmt(n)} ouvriers de chantier renvoyés ; ils retournent dans la réserve de main-d’œuvre (autre emploi ou chômage).`);
+  return null;
+}
+function recallCorps() {
+  if (!state.corpsDismissed) return 'Le personnel de chantier n’est pas renvoyé.';
+  state.corpsDismissed = false;
+  const back = Object.entries(state.corpsRecall).map(([q, n]) => `${fmt(Math.min(n, availableLabor(q)))} ${q}`).join(', ');
+  addLog(`Travaux publics : rappel du personnel de chantier. Reviennent ceux encore disponibles (${back || 'aucun'}) ; le reste se recrute peu à peu.`);
+  return null;
+}
+// ---------- File des chantiers des Travaux publics (maître d'œuvre) ----------
+// Les ministères commandent (maîtres d'ouvrage) ; les Travaux publics exécutent, dans l'ordre de priorité réglé par le joueur
+const publicWork = p => !selfBuilt(p) && p.type !== 'segment';
+const prioOf = p => p.priority ?? p.id;
+const worksOrder = () => state.projects.filter(p => publicWork(p) && (p.status === 'active' || p.status === 'queued')).sort((a, b) => prioOf(a) - prioOf(b));
+function worksSlots() {
+  const building = hqBuilt('works') ? WORKS.slots.hq : WORKS.slots.limited;
+  const budget = Math.max(1, Math.round(building * funded('works')));
+  const crews = Math.max(1, Math.floor((state.corps.N || 0) / WORKS.crewPerSite));
+  return { building, budget, crews, n: Math.min(building, budget, crews) };
+}
+// Lance les chantiers en attente tant qu'il reste de la place, dans l'ordre de priorité
+function startQueued() {
+  const slots = worksSlots();
+  let running = worksOrder().filter(p => p.status === 'active').length;
+  for (const p of worksOrder()) {
+    if (p.status !== 'queued') continue;
+    if (running >= slots.n) { p.blockers = [`en file d’attente : les Travaux publics mènent ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois`]; continue; }
+    const err = launchProject(p, true);
+    if (err) { p.blockers = [err]; continue; }
+    running++;
+  }
+}
+// Changer l'ordre de la file : monter ou descendre d'un rang
+function moveInQueue(p, dir) {
+  const list = worksOrder();
+  list.forEach((x, i) => { x.priority = i + 1; });
+  const i = list.indexOf(p), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return 'Déjà en tête ou en fin de file.';
+  [list[i].priority, list[j].priority] = [list[j].priority, list[i].priority];
+  return null;
+}
 
 // Besoin mensuel de fonctionnement d'un ministère
 function opexNeed(id) {
@@ -776,7 +842,7 @@ function importQuote(good, qty, route = null, portId = null) {
 
 // Commande à l'étranger : une ou plusieurs cargaisons (navires, ou caravanes par la frontière).
 // L'État paie au prochain tick, douane comprise (la douane revient au Trésor) ; les commerçants paient sur leurs ventes.
-function placeImport(good, qty, auto = false, owner = 'state', route = null, forDepot = null, toPort = null) {
+function placeImport(good, qty, auto = false, owner = 'state', route = null, forDepot = null, toPort = null, extra = null) {
   qty = Math.floor(qty);
   if (!(qty > 0)) return 'Quantité invalide.';
   const g = GOODS[good];
@@ -789,10 +855,10 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   const perShip = IMPORT.shipCapacityT / g.tons;
   for (let left = qty; left > 0; left -= perShip) {
     const name = land ? `Caravane de ${R.name}` : IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length];
-    state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: 'sea', route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty });
+    state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: 'sea', route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty, ...(extra || {}) });
   }
   flow('customs', q.customs);
-  if (!g.migrants) gflow(good, owner === 'private' ? 'importPrivate' : 'importState', qty);
+  if (!g.migrants) gflow(good, owner === 'private' || (extra && extra.forTraders) ? 'importPrivate' : 'importState', qty);
   if (owner === 'state') { state.pendingImports += q.cost; flow('goldOutState', q.value + q.freight); }
   else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); }
   else if (owner === 'snt') { state.snt.cash -= q.cost; flow('goldOutState', q.value + q.freight); }
@@ -804,11 +870,97 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
     flow('goldOutPrivate', q.value + q.freight);
   }
   extOut('imports', q.value + q.freight);
-  const who = owner === 'private' ? 'Les commerçants importent' : (auto ? 'Importation automatique' : 'Commande spéciale') + (owner === 'snd' ? ' de la Société de distribution' : '');
+  const who = owner === 'private' ? 'Les commerçants importent' : extra && extra.license ? 'Importation sous licence de la Société de distribution' : (auto ? 'Importation automatique' : 'Commande spéciale') + (owner === 'snd' ? ' de la Société de distribution' : '');
   if (owner !== 'private') addLog(`${who} de ${R.name} : ${cargo(good, qty)} pour ${fmt(q.cost)} (douane ${fmt(q.customs)}), ${land ? 'par la frontière' : q.ships + ' navire' + (q.ships > 1 ? 's' : '')}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
   return null;
 }
 
+
+// ================= Licences d'importation (contrôle des changes) =================
+// La Société nationale de distribution est la seule importatrice. Une entreprise (publique ou privée) ou les commerçants
+// qui ont besoin d'une importation nouvelle la demandent au Commerce : produit, volume, mois de couverture. Le Commerce
+// accorde, refuse ou accorde en partie ; alors seulement la Société importe, livre et facture. Ce qui est déjà en stock
+// s'achète sans licence ; les chantiers de l'État passent sans demande (licence automatique).
+const licKeyOf = f => f.firm ? 'firm:' + f.firm : 'ent:' + f.type;
+const licKeyOfProject = p => p.private ? 'firm:' + p.firmId : p.entType ? 'ent:' + p.entType : null;
+function licName(key) {
+  if (key === 'traders') return 'Commerçants';
+  const [k, id] = key.split(':');
+  if (k === 'firm') return (firmById(Number(id)) || firmById(id) || {}).name || 'Société privée';
+  return (ENTERPRISES[id] || {}).name || id;
+}
+// Besoin mensuel d'un bien pour une entreprise : intrants de ses ateliers, usure des outils de ses sites
+function licMonthly(key, g) {
+  let m = 0;
+  for (const f of state.facilities) {
+    if (f.ruin || licKeyOf(f) !== key) continue;
+    const def = FACILITIES[f.type];
+    if (g === 'tools') m += Object.values(f.wanted).reduce((s, n) => s + n, 0) * ENTERPRISE.toolWearPerWorkerMonth;
+    const per = isWorkshop(def) && inputsOf(def)[g];
+    if (per) m += crewsOf(def, f.wanted) * def.crewOutputMonth * per;
+  }
+  return m;
+}
+const licMonths = g => { const b = bestRoute(g); return b && leadWeeks(b.route) > LICENSE.longLeadWeeks ? LICENSE.longMonths : LICENSE.months; };
+// Une licence encore ouverte pour ce demandeur et ce bien : en attente, à expédier, ou en mer
+const licOpen = (key, g) => (state.licenses || []).find(l => l.key === key && l.good === g
+  && (l.status === 'pending' || l.toShip > 0.5 || state.ships.some(s => s.license === l.id)));
+const licPending = () => (state.licenses || []).filter(l => l.status === 'pending');
+function requestLicense(key, g, minQty, monthly, depotId = null) {
+  if (licOpen(key, g)) return;
+  if (state.licenses.some(l => l.key === key && l.good === g && l.status === 'refused' && state.day - l.decidedDay < LICENSE.refusedWaitWeeks * 7)) return;
+  const months = licMonths(g);
+  const qty = Math.ceil(Math.max(minQty, monthly * months));
+  if (!(qty > 0)) return;
+  const l = { id: state.nextId++, key, name: licName(key), good: g, qty, months, monthly, day: state.day, status: 'pending', granted: 0, toShip: 0, depotId };
+  state.licenses.unshift(l);
+  // On garde toutes les demandes en attente et les 40 dernières décisions
+  let kept = 0;
+  state.licenses = state.licenses.filter(x => x.status === 'pending' || x.toShip > 0.5 || kept++ < 40);
+  addLog(`Commerce : demande de licence d’importation (${l.name}) : ${cargo(g, qty)}, ${fmt(months)} mois de besoins.`);
+}
+// Décision du Commerce : share = 1 (accorder), 0,5 (accorder en partie), 0 (refuser)
+function decideLicense(id, share) {
+  const l = (state.licenses || []).find(x => x.id === id);
+  if (!l || l.status !== 'pending') return 'Cette demande n’est plus en attente.';
+  l.decidedDay = state.day;
+  if (!(share > 0)) {
+    l.status = 'refused';
+    addLog(`Commerce : licence refusée (${l.name}, ${cargo(l.good, l.qty)}). Nouvelle demande possible dans ${fmt(LICENSE.refusedWaitWeeks)} semaines.`);
+    return null;
+  }
+  l.granted = Math.ceil(l.qty * Math.min(1, share));
+  l.toShip = l.granted;
+  l.status = share >= 1 ? 'granted' : 'partial';
+  addLog(`Commerce : licence ${share >= 1 ? 'accordée' : 'accordée en partie'} (${l.name}) : ${cargo(l.good, l.granted)}.`);
+  shipLicenses();
+  return null;
+}
+// La Société importe ce que les licences accordent (si sa trésorerie le permet ; sinon elle réessaie chaque semaine)
+function shipLicenses() {
+  for (const l of state.licenses || []) {
+    if (!(l.toShip > 0.5)) continue;
+    const d = depotById(l.depotId) || portDepot();
+    const b = l.key === 'traders' ? bestRoute(l.good) : bestRoute(l.good, d);
+    if (!b) { l.blocked = 'aucun pays ne vend ce bien'; continue; }
+    const toPort = ROUTES[b.route].mode === 'sea' ? b.entry.id : null;
+    const err = placeImport(l.good, l.toShip, true, 'snd', b.route, null, toPort, { license: l.id, forTraders: l.key === 'traders' });
+    l.blocked = err || null;
+    if (!err) l.toShip = 0;
+  }
+}
+// Cargaison importée par la Société pour les commerçants : livrée à leurs magasins, facturée au coût rendu plus la marge de la Société
+function tradersReceive(s, n) {
+  state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
+  const unit = s.unitCost || marketPrice(s.good);
+  const amount = n * unit * (1 + DISTRIBUTION.margin);
+  const T = state.traders;
+  T.cash -= amount;
+  if (T.cash < 0) { const lent = Math.min(-T.cash, state.debt.reserve); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }
+  const snd = state.snd;
+  snd.cash += amount;
+  for (const k of ['week', 'cum']) { snd[k].sales += amount; snd[k].cogs += n * unit; }
+}
 
 // ================= Transport à terre =================
 const tripDays = o => Math.max(0.25, cartDays(cellOf(depotById(o.from)), cellOf(depotById(o.to))));
@@ -859,10 +1011,11 @@ const localOutput = g => state.facilities.filter(f => FACILITIES[f.type].output 
 // Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
-  const add = (depot, good, qty, project = null, isReserve = false, noImport = false) => {
+  // lic : l'entreprise (publique ou privée) dont c'est le besoin ; une importation nouvelle lui demande une licence du Commerce
+  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null) => {
     if (qty <= 0) return;
-    const k = depot.id + ':' + good + (noImport ? ':export' : ''); // le volume à exporter est un besoin à part, jamais importé
-    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport };
+    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : ''); // le volume à exporter est un besoin à part, jamais importé
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
     targets.set(k, t);
@@ -873,8 +1026,9 @@ function stockTargets() {
     const d = depotById(p.depotId);
     const weeksLeft = Math.max(1, projectPlan(p).minWeeks * (1 - p.progress));
     const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / weeksLeft);
-    for (const m in p.materials) add(d, m, (p.materials[m] - p.consumed[m]) * share, p.id);
-    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id);
+    const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
+    for (const m in p.materials) add(d, m, (p.materials[m] - p.consumed[m]) * share, p.id, false, false, lic);
+    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic);
   }
   // Piste : passé la moitié d'un segment, les matériaux du suivant sont attendus au port
   for (const r of state.projects.filter(x => x.type === 'road' && x.status === 'active')) {
@@ -886,13 +1040,13 @@ function stockTargets() {
     const def = FACILITIES[f.type];
     // Outils : l'usure de quelques semaines, livrée sur le site
     const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
-    add(depotById(f.depotId), 'tools', crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks);
+    add(depotById(f.depotId), 'tools', crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, null, false, false, licKeyOf(f));
     if (!isWorkshop(def) || f.ruin) continue;
     const crews = crewsOf(def, f.wanted);
     for (const [g, per] of Object.entries(inputsOf(def))) {
       // Intrant importé : de quoi tenir aussi pendant la traversée du prochain navire
       const weeks = LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks);
-      add(depotById(f.depotId), g, crews * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks);
+      add(depotById(f.depotId), g, crews * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks, null, false, false, licKeyOf(f));
     }
   }
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
@@ -959,6 +1113,7 @@ function logistics() {
   state.importBlocked = {};
   const port = portDepot();
   const shortfall = {}; // « bien|route » → quantité à importer
+  const licNeeds = {};  // « entreprise|bien » → ce qui manque, à importer sous licence
   const held = {}; // ce que chaque dépôt doit garder (réserves et besoins sur place) : non exportable, clé « dépôt:bien »
   const targets = stockTargets();
   for (const t of targets) if (!t.noImport) held[t.depot.id + ':' + t.good] = (held[t.depot.id + ':' + t.good] || 0) + t.qty; // ce qu'on achemine pour l'export reste vendable
@@ -995,6 +1150,14 @@ function logistics() {
       }
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
+    if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic) {
+      if (!bestRoute(t.good, t.depot)) continue; // ne s'importe pas (charbon, minerai, argile…) : pas de licence possible
+      // Besoin d'une entreprise : la Société nationale n'importe que sous licence du Commerce
+      const k = t.lic + '|' + t.good;
+      const x = licNeeds[k] = licNeeds[k] || { lic: t.lic, good: t.good, left: 0, depot: t.depot };
+      x.left += left;
+      continue;
+    }
     if (left > 0.01 && !GOODS[t.good].well && !t.noImport) {
       // Par la route la moins chère jusqu'à ce dépôt : la mer et le port, ou la terre et le poste frontière
       const b = bestRoute(t.good, t.depot);
@@ -1015,18 +1178,28 @@ function logistics() {
     if (!(g in localLeft)) localLeft[g] = localOutput(g) * LOGISTICS.importLeadWeeks;
     const local = Math.min(localLeft[g], shortfall[k]);
     localLeft[g] -= local;
-    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
+    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !s.license && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
     let qty = Math.ceil(shortfall[k] - coming - local);
     // Jamais plus de 100 t d'un même bien en mer à la fois : les gros chantiers sont servis par cargaisons successives
-    const atSeaT = sumQty(state.ships, s => s.good === g && s.owner !== 'private') * GOODS[g].tons;
+    const atSeaT = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !s.license) * GOODS[g].tons;
     qty = Math.min(qty, Math.floor((LOGISTICS.maxAtSeaT - atSeaT) / GOODS[g].tons));
     if (qty <= 0) continue;
     // Petite commande : inutile si une cargaison apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
-    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private')) continue;
+    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !x.license)) continue;
     const err = placeImport(g, qty, true, 'snd', r, null, toPort);
     if (err) state.importBlocked[g] = err;
     else state.trade.imports[g] = (state.trade.imports[g] || 0) + qty;
   }
+  // Licences : une entreprise qui a besoin d'une importation nouvelle la demande au Commerce. Ce qui reste libre
+  // dans les entrepôts du pays s'achète sans licence : on attend qu'il soit acheminé.
+  for (const k in licNeeds) {
+    const x = licNeeds[k];
+    if (freeInCountry(x.good) >= LOGISTICS.minNationalStock) continue;
+    const open = licOpen(x.lic, x.good);
+    if (open) { if (open.status === 'pending') state.importBlocked[x.good] = state.importBlocked[x.good] || `licence d’importation en attente au Commerce (${open.name})`; continue; }
+    requestLicense(x.lic, x.good, x.left, licMonthly(x.lic, x.good), x.depot.id);
+  }
+  shipLicenses();
   exportSurplus(heldExport, held, targets);
 }
 
@@ -2213,6 +2386,8 @@ function tick() {
   const steps = [
     ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
+    ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
+    ['startQueued', startQueued],         //    file des Travaux publics : les chantiers en attente démarrent s'il y a de la place
     ['advanceShips', advanceShips],       // 2. navires et caravanes d'importation
     ['immigrate', immigrate],             //    canaux d'immigration, fins de contrat
     ['progressMissions', progressMissions], //  missions commerciales : coût, retour avec des offres
@@ -2264,7 +2439,7 @@ const siteMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = 
 // Agrandir un port initial : un chantier sur le port même
 function expandPort(P) {
   if (portLevel(P) !== 'port') return portLevel(P) === 'extended' ? 'Ce port est déjà agrandi.' : 'Il faut d’abord un port initial (le chantier « Port »).';
-  if (state.projects.some(p => p.type === 'portExpand' && p.depotId === P.depotId && p.status === 'active')) return 'Un agrandissement de ce port est déjà en cours.';
+  if (state.projects.some(p => p.type === 'portExpand' && p.x === depotById(P.depotId).x && p.y === depotById(P.depotId).y && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce port est déjà en cours.';
   const d = depotById(P.depotId), tpl = PROJECTS.portExpand;
   const p = newProjectRecord({ type: 'portExpand', name: `Agrandissement : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
     materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
@@ -2277,7 +2452,7 @@ function expandPort(P) {
 function expandWarehouse(w) {
   const lvl = w.level || 1;
   if (lvl >= WAREHOUSE_EXPAND.maxLevel) return 'Cet entrepôt est déjà à son niveau maximal.';
-  if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && p.status === 'active')) return 'Un agrandissement de cet entrepôt est déjà en cours.';
+  if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de cet entrepôt est déjà en cours.';
   const tpl = PROJECTS.warehouse;
   const k = WAREHOUSE_EXPAND.costFactor * lvl;
   const materials = Object.fromEntries(Object.entries(tpl.materials).map(([g, q]) => [g, Math.ceil(q * k)]));
@@ -2294,7 +2469,7 @@ function createExpansion(f) {
   const lvl = f.level || 1;
   if (lvl >= EXPAND.maxLevel) return 'Ce site est déjà à son niveau maximal.';
   if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
-  if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && p.status === 'active')) return 'Un agrandissement de ce site est déjà en cours.';
+  if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce site est déjà en cours.';
   const tpl = PROJECTS[facilityTemplate(f.type)];
   const k = EXPAND.costFactor * lvl;
   const materials = Object.fromEntries(Object.entries(tpl.materials).map(([g, q]) => [g, Math.ceil(q * k)]));
@@ -2478,6 +2653,7 @@ function outputDestination(f) {
 function produce() {
   state.weekProdWages = 0;
   state.facilityWorkers = { N: 0, Q: 0 };
+  state.techIdle = {};
   const free = { ...state.workforce };
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
@@ -2488,6 +2664,18 @@ function produce() {
     // Salaires impayés (subvention refusée) : les ouvriers sont partis
     if (ent.unpaid && ent.cash <= 0) f.blockers.push('salaires impayés : les ouvriers sont partis (subvention refusée)');
     if (ent.unpaid && ent.cash > 0) ent.unpaid = false;
+    // Chômage technique : un atelier sans intrants depuis 2 semaines a renvoyé ses ouvriers dans la réserve ;
+    // ils reviennent quand une semaine d'intrants est sur place, s'ils sont encore disponibles
+    const insMonth = isWorkshop(def) ? Object.entries(inputsOf(def)) : [];
+    const weekNeed = siteOutputMonth(def, f.wanted) / WEEKS_PER_MONTH;
+    const inputWeeks = insMonth.length && weekNeed > 0 ? Math.min(...insMonth.map(([g, per]) => (d.stock[g] || 0) / per)) / weekNeed : Infinity;
+    if (f.techIdle && inputWeeks >= 1) { f.techIdle = false; f.noInputWeeks = 0; addLog(`${facilityName(f)} : les intrants sont là, les ouvriers en chômage technique sont rappelés.`); }
+    if (f.techIdle) {
+      for (const q in def.max) { f.workers[q] = 0; state.techIdle[q] = (state.techIdle[q] || 0) + Math.min(f.wanted[q] || 0, maxOf(f, q)); }
+      f.blockers.push(`chômage technique : pas d’intrants (${insMonth.map(([g]) => ofGood(g).replace(/^d(e |’)/, '')).join(', ')})`);
+      f.lastOutput = 0;
+      continue;
+    }
     for (const q in def.max) {
       f.workers[q] = ent.unpaid ? 0 : Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q), free[q] || 0));
       free[q] -= f.workers[q];
@@ -2536,6 +2724,13 @@ function produce() {
     recordOutput(def.output, out);
     f.lastOutput = out;
     f.totalOutput += out;
+    if (insMonth.length && weekNeed > 0) {
+      f.noInputWeeks = out > 1e-9 || inputWeeks >= 0.05 ? 0 : (f.noInputWeeks || 0) + 1; // à l'arrêt faute d'intrants (pas faute d'ouvriers)
+      if (f.noInputWeeks >= TECH_IDLE_WEEKS) {
+        f.techIdle = true;
+        addLog(`${facilityName(f)} : ${fmt(TECH_IDLE_WEEKS)} semaines sans intrants, les ouvriers passent au chômage technique et retournent dans la réserve de main-d’œuvre.`);
+      }
+    }
     // Salaires, payés par l'entreprise : on paie les ouvriers présents ; sans intrant, ceux qui n'ont rien à faire rentrent chez eux
     const busy = isWorkshop(def) ? (out > 0 ? out / Math.max(1e-9, crewsOf(def, f.workers) * def.crewOutputMonth / WEEKS_PER_MONTH * tk.output) : 0) : 1;
     practiceTechs(f, out > 0);
@@ -3270,7 +3465,8 @@ function households() {
   const gotT = kindT + boughtT;
   gflow('fish', 'households', fishT);
   traderSales += (farmT + importT) * retailPrice('food') + fishT * retailPrice('fish');
-  savings += Math.max(0, money - importT * retailPrice('food')); // vivres introuvables : l'argent reste
+  const unspentFood = Math.max(0, money - importT * retailPrice('food'));
+  savings += unspentFood; // vivres introuvables : l'argent reste
   const indepPaid = { food: indepT * retailPrice('food') }; // surplus vendu par les indépendants : leur revenu
   // Énergie : bois de chauffe de la Régie des forêts ; à défaut, ramassé et vendu par les indépendants
   const woodT = energy / retailPrice('rawWood');
@@ -3281,6 +3477,7 @@ function households() {
   gflow('food', 'households', gotT);
   gflow('rawWood', 'households', regieT);
   // Divers : du savon local (santé), un peu d'huile de palme locale, des biens de consommation importés
+  const goodsBudget = goods; // tout le poste « divers » est dépensé (savon, huile, biens importés, artisanat)
   const soapNeed = h.pop * HEALTH.soapKgPerPersonMonth / 1000 / WEEKS_PER_MONTH;
   const soap = buyFromEnterprise('soap', Math.min(soapNeed, goods * 0.5 / retailPrice('soap')));
   traderSales += soap * retailPrice('soap');
@@ -3324,11 +3521,12 @@ function households() {
     const b = bestRoute(g);
     if (!b) continue;
     const weekly = sold + missing;
-    const coming = sumQty(state.ships, s => s.good === g && s.owner === 'private');
+    const coming = sumQty(state.ships, s => s.good === g && (s.owner === 'private' || s.forTraders));
     let qty = Math.floor(weekly * (TRADERS.stockWeeks + leadWeeks(b.route)) - (state.market.stock[g] || 0) - coming);
     const can = Math.max(0, state.traders.cash) + state.debt.reserve; // pas d'importation sans de quoi la payer
     if (qty > 0) qty = Math.min(qty, Math.floor(can / Math.max(1e-9, importQuote(g, 1, b.route).cost)));
-    if (qty * GOODS[g].importPrice >= TRADERS.minImportValue) placeImport(g, qty, true, 'private', b.route);
+    // Monopole de la Société nationale : les commerçants demandent une licence au Commerce, la Société importe pour eux
+    if (qty * GOODS[g].importPrice >= TRADERS.minImportValue) requestLicense('traders', g, qty, weekly * WEEKS_PER_MONTH);
   }
 
   // Les commerçants versent leur marge aux propriétaires ; à court, ils empruntent à l'épargne, et remboursent ensuite
@@ -3342,7 +3540,8 @@ function households() {
   state.hh = {
     ...h, disposable, needT, gotT, coverage: needT > 0 ? Math.min(1, gotT / needT) : 1, byGroup: G, housing: hs, week: state.week, taxPending: true,
     indepPaid, kindT, kindValue: kindT * marketPrice('food'), remitted,
-    spent: { rent, food: gotT * retailPrice('food'), energy, goods, mobility, savings },
+    // Dépenses en monnaie : leur somme = revenu disponible + épargne puisée. La récolte mangée en nature n'y est pas.
+    spent: { rent, food: food - unspentFood, energy, goods: goodsBudget, mobility, savings }, drawn: total.drawn,
     cuts: { mobility: cutMobility, energy: cutEnergy },
     supply: { indepT, farmT, fishT, importT, regieT, palm, goodsGot },
     traderSales, traderMargin,
@@ -3721,7 +3920,7 @@ const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
 // « de bois scié », « d’outils »
 const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' : 'de ') + GOODS[g].name.toLowerCase();
 
-function siteError(tpl, c) {
+function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
   if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
@@ -3742,15 +3941,15 @@ function siteError(tpl, c) {
   if (tpl.site === 'forestEdge' && !(c.forest || neighbors4(c).some(n => n.forest))) return 'Il faut une case boisée ou en lisière de forêt.';
   if (tpl.site === 'town' && !townAt(c) && !(c.x === state.landing.x && c.y === state.landing.y)) return 'Il faut un bourg officiel (ou la capitale, au débarquement).';
   if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
-  if (tpl.hq && state.projects.some(p => p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
+  if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
   if (tpl.effect && tpl.effect.office && !tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
   // Une exploitation de chaque type par case (une case fait 5 km de côté)
   const kind = tpl.effect && tpl.effect.facility;
   if (kind && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y && !f.ruin) ||
-      state.projects.some(p => p.status === 'active' && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility === kind && p.x === c.x && p.y === c.y)))
+      state.projects.some(p => p !== self && ['active', 'queued'].includes(p.status) && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility === kind && p.x === c.x && p.y === c.y)))
     return `Il y a déjà une ${FACILITIES[kind].name.toLowerCase()} sur cette case.`;
   if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
-  if (state.projects.some(p => p.status === 'active' && PROJECTS[p.type] === tpl && p.x === c.x && p.y === c.y)) return 'Un chantier du même type occupe déjà cette case.';
+  if (state.projects.some(p => p !== self && ['active', 'queued'].includes(p.status) && PROJECTS[p.type] === tpl && p.x === c.x && p.y === c.y)) return 'Un chantier du même type occupe déjà cette case.';
   return null;
 }
 
@@ -3833,18 +4032,27 @@ function addTransport(good, qty, from, to, project = null, facility = null) {
   state.transports.push({ id: state.nextId++, good, qty, total: qty, from, to, project, facility, blocked: null });
 }
 
-function launchProject(p) {
+// Un ministère commande un chantier : il entre dans la file des Travaux publics, qui le lancent dès qu'ils ont de la place.
+// promote : le lancement effectif, par la file (ou un chantier d'entreprise ou privé, qui ne passe pas par la file).
+function launchProject(p, promote = false) {
   const tplL = PROJECTS[p.type];
   if (!selfBuilt(p) && p.type !== 'segment' && p.ministry) {
     if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${bureauName(p.ministry)} n’existe pas encore : bâtir d’abord ${PROJECTS[hqType(p.ministry)].name.toLowerCase()}.`;
-    if (ministryLimited(p.ministry) && !(tplL && tplL.hq)) {
-      const n = topProjects().filter(x => x !== p && x.ministry === p.ministry && x.status === 'active' && !selfBuilt(x) && !(PROJECTS[x.type] || {}).hq).length;
-      if (n >= MINISTRY_HQ.limitedProjects) return `Le ministère ${bureauName(p.ministry)} n’a pas encore son bâtiment (${PROJECTS[hqType(p.ministry)].name.toLowerCase()}) : ${fmt(MINISTRY_HQ.limitedProjects)} chantiers à la fois au plus.`;
-    }
+  }
+  if (!promote && publicWork(p)) {
+    const err0 = p.type === 'road' ? (p.plan.length ? null : 'Aucun tracé possible jusqu’à la destination.') : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
+    if (err0) return err0;
+    p.status = 'queued';
+    p.priority = Math.max(0, ...worksOrder().map(prioOf)) + 1;
+    p.blockers = [];
+    p.history.unshift({ day: state.day, msg: `Commandé par ${bureauName(p.ministry)} aux Travaux publics : en file d’attente.` });
+    if (state.corpsDismissed) recallCorps();
+    startQueued();
+    return null;
   }
   if (p.type === 'road') return launchRoad(p);
   const site = cellAt(p.x, p.y);
-  const err = p.type === 'segment' ? (isLandCell(site) ? null : 'Le chantier doit être à terre.') : siteError(PROJECTS[p.type], site);
+  const err = p.type === 'segment' ? (isLandCell(site) ? null : 'Le chantier doit être à terre.') : siteError(PROJECTS[p.type], site, p);
   if (err) return err;
   const plan = projectPlan(p);
   let d;
@@ -3899,7 +4107,9 @@ function workSites() {
   const pfree = {};
   for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsHired(q));
   state.privateBuilders = {};
-  for (const p of state.projects) {
+  // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
+  const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
+  for (const p of [...state.projects].sort((a, b) => rank(a) - rank(b))) {
     if (p.status !== 'active' || p.type === 'road') continue;
     const d = depotById(p.depotId);
     const blockers = [];
@@ -4540,6 +4750,15 @@ function budgetProjection(years = 5) {
 // Dépenses publiques des 52 dernières semaines (fonctionnement, chantiers, achats, importations, intérêts…), annualisées avant un an
 const publicSpendingYear = () => gdpSum(WEEKS_PER_YEAR, 'expenses');
 // Une ligne de statistiques par semaine (Institut des statistiques)
+// Parts du chômage (en taux) dues au chômage technique (ateliers sans intrants) et aux renvois des chantiers
+function unemploymentParts() {
+  const h = state.hh;
+  if (!h || !h.actives) return { unempTech: 0, unempLayoff: 0 };
+  const sum = o => Object.values(o || {}).reduce((t, n) => t + n, 0);
+  const tech = Math.min(sum(state.techIdle), h.unemployed);
+  const layoff = Math.min(sum(state.corpsRecall), Math.max(0, h.unemployed - tech));
+  return { unempTech: tech / h.actives, unempLayoff: layoff / h.actives };
+}
 function recordStats() {
   const gdp = gdpWeek();
   state.gdpParts = gdp.parts;
@@ -4551,7 +4770,7 @@ function recordStats() {
     day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, exports: a.exports, wages: a.works, expenses: a.expenses, recurring: a.recurring,
     debt: state.debt.bonds.reduce((s, b) => s + b.principal, 0), reserve: state.debt.reserve,
     capex: (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0), borrowed: a.borrowed || 0,
-    customs: a.customs, own: a.own, unemployment: unemploymentRate(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
+    customs: a.customs, own: a.own, unemployment: unemploymentRate(), ...unemploymentParts(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
     goldOut: a.goldOut, goldIn: a.goldIn, entCash: Object.values(state.enterprises).reduce((s, e) => s + e.cash, 0) + state.snd.cash,
     pop: totalPopulation(), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
@@ -4572,6 +4791,7 @@ function advanceShips() {
       const d = borderDepot();
       if (!d) continue;
       if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
+      else if (s.forTraders) tradersReceive(s, s.qty);
       else { d.stock[s.good] = (d.stock[s.good] || 0) + s.qty; sndReceive(s.good, s.qty, s.unitCost || marketPrice(s.good)); }
       s.status = 'done';
       if (s.owner !== 'private') addLog(`${s.name} arrive au poste frontière avec ${cargo(s.good, s.qty)}.`);
@@ -4603,13 +4823,13 @@ function unloadAt(P) {
   const port = depotById(P.depotId);
   let room = Math.max(0, capacityOf(port) - stockTons(port)); // un entrepôt de port plein : les navires attendent au mouillage
   // Priorité : ce qui bloque un chantier, puis les équipes, les charrettes et les vivres des commerçants, puis les petites cargaisons
-  const rank = s => (blocksASite(s.good) && s.owner !== 'private' ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || (s.owner === 'private' && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
+  const rank = s => (blocksASite(s.good) && s.owner !== 'private' && !s.forTraders ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
   const queue = state.ships.filter(s => s.status === 'anchor' && (s.portId || state.port.depotId) === P.depotId).sort((a, b) => rank(a) - rank(b));
   for (const s of queue) {
     if (cap <= 1e-9) break;
     const g = GOODS[s.good];
     const whole = g.fleet || g.migrants; // une charrette ou une personne débarque entière
-    const stored = !whole && s.owner !== 'private';
+    const stored = !whole && s.owner !== 'private' && !s.forTraders;
     const limit = stored ? Math.min(cap, room) : cap;
     const n = Math.min(s.qty, whole ? Math.floor(limit / g.tons) : limit / g.tons);
     if (n <= 0) { if (stored && room <= 1e-9) P.full = true; continue; }
@@ -4623,6 +4843,7 @@ function unloadAt(P) {
     if (s.owner === 'private') state.traders.cash -= n * g.tons * TRADE_TAX.quayPerTon; // les commerçants paient le leur
     if (s.owner === 'snt') state.snt.cash -= n * g.tons * TRADE_TAX.quayPerTon; // la société de transport aussi (ses charrettes)
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
+    else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
     else if (g.migrants) arrive(g.migrants, n, cellOf(port)); // les passagers rejoignent leur groupe au port
     else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || marketPrice(s.good)); }
@@ -4809,6 +5030,11 @@ function ensureMoneyState() {
   if (state.arrears === undefined) state.arrears = 0;
   if (state.pendingForeign === undefined) state.pendingForeign = 0;
   if (!state.ext) state.ext = { in: {}, out: {} };
+  // Mise à jour « qualité de vie » : personnel de chantier embauché, renvoyés rappelables, licences, chômage technique
+  if (!state.corpsStaff) state.corpsStaff = Object.fromEntries(Object.keys(state.corps).map(q => [q, state.corps[q]]));
+  if (!state.corpsRecall) state.corpsRecall = {};
+  if (!state.licenses) state.licenses = [];
+  if (!state.techIdle) state.techIdle = {};
   for (const x of state.firms || []) if (x.closed) { const f = facilityById(x.facilityId); if (f && !f.ruin) f.ruin = { since: state.day, firmName: x.name }; }
   // Phase 2 : gisements déjà reconnus, taille des gisements, sièges des ministères hérités d'une partie antérieure
   for (const c of state.cells) {
@@ -4950,6 +5176,10 @@ function describeAction(b) {
       break;
     }
     case 'recruit-diplomat': return ['Relations extérieures', 'recruter un envoyé'];
+    case 'prio-up': case 'prio-down': return p && ['Travaux publics', `priorité ${b.dataset.action === 'prio-up' ? 'relevée' : 'abaissée'} : ${p.name}`];
+    case 'corps-dismiss': return ['Travaux publics', 'renvoyer le personnel de chantier'];
+    case 'corps-recall': return ['Travaux publics', 'rappeler le personnel de chantier'];
+    case 'license': { const l = (state.licenses || []).find(x => x.id === id); const sh = Number(b.dataset.share); return l && ['Commerce', `licence ${sh >= 1 ? 'accordée' : sh > 0 ? 'accordée en partie' : 'refusée'} : ${l.name}, ${cargo(l.good, l.qty)}`]; }
     case 'end-contract': { const c = state.contracts.find(x => x.id === id); return c && ['Commerce', `résilier le contrat : ${MARKETS[c.partner].name}, ${GOODS[c.good].name.toLowerCase()}`]; }
     case 'staff-max': { const f = facilityById(id); for (const q in FACILITIES[f.type].max) f.wanted[q] = maxOf(f, q); break; }
     case 'expand-site': { const f = facilityById(id); return f && ['Économie', `agrandir : ${facilityName(f)}`]; }
@@ -5004,7 +5234,7 @@ function exportChoices() {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 18; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 19; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
