@@ -3199,8 +3199,41 @@ function updateRoad(r) {
   r.etaReason = active ? active.etaReason : r.blockers[0] || null;
 }
 
+// PIB : somme des valeurs ajoutées produites dans la semaine, aux prix du marché (optique de la production).
+// Valeur ajoutée = production moins consommations intermédiaires, par branche :
+// - exploitations (entreprises publiques et sociétés privées) : production valorisée au prix du marché, vendue ou non,
+//   moins intrants, transport et usure des outils ;
+// - indépendants : leur revenu (cultures vivrières et petits métiers, sans intrants comptés) ;
+// - construction : salaires des ouvriers sur les chantiers (les matériaux sont des consommations intermédiaires) ;
+// - services publics : fonctionnement des ministères, évalué au coût (administration, police, dockers, charroi, corps au repos) ;
+// - commerce : marge des commerçants et de la Société de distribution ;
+// - logement : loyers payés par les ménages ;
+// - impôts sur les produits : douane et droit de sortie (passage du prix de base au prix du marché).
+const GDP_PARTS = { production: 'Exploitations', independents: 'Indépendants', construction: 'Construction', publicServices: 'Services publics',
+  trade: 'Commerce', housing: 'Logement', taxes: 'Impôts sur les produits' };
+function gdpWeek() {
+  const prod = [...Object.values(state.enterprises), ...(state.firms || [])];
+  const a = state.lastWeek || {}, hh = state.hh || {};
+  const parts = {
+    production: prod.reduce((t, e) => t + (e.week.valued || 0) - (e.week.inputs || 0) - (e.week.transport || 0) - (e.week.wear || 0), 0),
+    independents: hh.independent || 0,
+    construction: state.weekWages || 0,
+    publicServices: a.opex || 0,
+    trade: (hh.traderMargin || 0) + Math.max(0, state.snd.week.sales - state.snd.week.cogs),
+    housing: hh.spent ? hh.spent.rent || 0 : 0,
+    taxes: (a.customs || 0) + (a.exportDuty || 0),
+  };
+  return { parts, total: Object.values(parts).reduce((t, v) => t + v, 0) };
+}
+// PIB annuel : moyenne des quatre dernières semaines relevées, sur un an
+function gdpYear() {
+  const h = state.history.slice(-4).filter(r => r.gdp !== undefined);
+  return h.length ? h.reduce((t, r) => t + r.gdp, 0) / h.length * WEEKS_PER_YEAR : 0;
+}
 // Une ligne de statistiques par semaine (Institut des statistiques)
 function recordStats() {
+  const gdp = gdpWeek();
+  state.gdpParts = gdp.parts;
   const stockT = state.depots.reduce((s, d) => s + Object.entries(d.stock).reduce((t, [g, q]) => t + q * GOODS[g].tons, 0), 0);
   const used = state.projects.filter(p => p.status === 'active').reduce((s, p) => s + Object.values(p.workers).reduce((a, n) => a + n, 0), 0);
   const a = state.lastWeek;
@@ -3212,6 +3245,7 @@ function recordStats() {
     goldOut: a.goldOut, goldIn: a.goldIn, entCash: Object.values(state.enterprises).reduce((s, e) => s + e.cash, 0) + state.snd.cash,
     pop: totalPopulation(), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
+    gdp: gdp.total,
   });
   if (state.history.length > 520) state.history.shift();
 }
@@ -3954,6 +3988,12 @@ function renderHud() {
   const nd = document.getElementById('need');
   if (nd) { nd.textContent = fmtSigned(need); nd.className = need < 0 ? 'neg' : 'pos'; }
   document.getElementById('population').textContent = fmt(totalPopulation());
+  const gdpEl = document.getElementById('gdp');
+  if (gdpEl) {
+    const y = gdpYear(), pop = totalPopulation();
+    gdpEl.textContent = fmt(y);
+    gdpEl.parentElement.title = `Produit intérieur brut sur un an (somme des valeurs ajoutées, moyenne des 4 dernières semaines) : ${fmt(pop ? y / pop : 0)} par habitant. Détail à l’Institut des statistiques.`;
+  }
   document.getElementById('coverage').textContent = fmt(coverageShare() * 100) + ' %';
   const n = visibleDossiers().length;
   const btn = document.getElementById('dossiersBtn');
@@ -4567,6 +4607,7 @@ function statsSummary() {
   if (!h.length) return note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');
   const last = h.slice(-52);
   const series = [
+    ['PIB / sem.', r => r.gdp || 0], ['PIB par habitant / an', r => r.pop ? (r.gdp || 0) * WEEKS_PER_YEAR / r.pop : 0],
     ['Trésorerie', r => r.treasury], ['Solde de la semaine', r => r.net], ['Dépenses de la semaine', r => r.expenses || 0],
     ['Population', r => r.pop], ['Couverture (%)', r => r.coverage * 100], ['Stocks à terre (t)', r => r.stockT],
     ['Cargaisons en mer (t)', r => r.sea], ['Ouvriers sur les chantiers', r => r.workers],
@@ -4581,7 +4622,16 @@ function statsSummary() {
     const v = last.map(f);
     html += `<div><span>${label}</span><b>${fmt(v[v.length - 1])}</b>${sparkline(v)}</div>`;
   }
-  html += '</div><h3>Dernières semaines</h3><table class="grid"><tr><th>Semaine du</th><th>Trésorerie</th><th>Solde</th><th>Dépenses</th><th>Importations</th><th>Salaires chantiers</th><th>Stocks (t)</th><th>En mer (t)</th></tr>';
+  html += '</div>';
+  // PIB par branche : valeurs ajoutées de la dernière semaine, par mois
+  if (state.gdpParts) {
+    const P = state.gdpParts, tot = Object.values(P).reduce((t, v) => t + v, 0) || 1;
+    html += `<h3>Produit intérieur brut</h3><table class="grid"><tr><th>Branche</th><th>Valeur ajoutée / mois</th><th>Part</th></tr>`;
+    for (const k in GDP_PARTS) html += `<tr><td>${GDP_PARTS[k]}</td><td>${fmt(P[k] * WEEKS_PER_MONTH)}</td><td>${fmt(P[k] / tot * 100)} %</td></tr>`;
+    html += `<tr><td><b>PIB</b></td><td><b>${fmt(tot * WEEKS_PER_MONTH)}</b></td><td>100 %</td></tr></table>`
+      + note(`PIB sur un an (moyenne des 4 dernières semaines) : ${fmt(gdpYear())}, soit ${fmt(totalPopulation() ? gdpYear() / totalPopulation() : 0)} par habitant. C’est la somme des valeurs ajoutées produites : production des exploitations au prix du marché moins leurs intrants, transport et usure ; revenu des indépendants ; salaires des chantiers ; fonctionnement des services publics (au coût) ; marges des commerçants et de la Société de distribution ; loyers ; plus douane et droit de sortie. Les importations et la dotation de la commission n’en font pas partie.`);
+  }
+  html += '<h3>Dernières semaines</h3><table class="grid"><tr><th>Semaine du</th><th>Trésorerie</th><th>Solde</th><th>Dépenses</th><th>Importations</th><th>Salaires chantiers</th><th>Stocks (t)</th><th>En mer (t)</th></tr>';
   for (const r of h.slice(-8).reverse()) {
     html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmt(r.treasury)}</td><td>${fmtSigned(r.net)}</td><td>${fmt(r.expenses || 0)}</td><td>${fmt(r.imports || 0)}</td><td>${fmt(r.wages || 0)}</td><td>${fmt(r.stockT)}</td><td>${fmt(r.sea)}</td></tr>`;
   }
