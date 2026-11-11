@@ -1029,6 +1029,8 @@ const viewCache = {};
 const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'construction' ? constructionHtml() : BUREAU_VIEWS[id] ? BUREAU_VIEWS[id]() : ''));
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
+// Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
+const WIDE_FN = new Set(['researchAll', 'stateContracts']);
 const SEC_FN = {
   customs: () => `<h3>Douane par produit</h3><table class="grid"><tr><th>Bien</th><th>Route la moins chère</th><th>Taux</th></tr>`
     + stockGoods().filter(g => !GOODS[g].exportOnly).map(g => { const b = bestRoute(g); return b ? `<tr><td>${GOODS[g].name}</td><td>${ROUTES[b.route].name}</td><td>${fmt(customsFor(b.route, g) * 100)} %</td></tr>` : ''; }).join('') + '</table>'
@@ -1100,7 +1102,7 @@ function secretariatPage(id, name, parts, all) {
     if (part === '@opex') { out.push(`<div class="sec-wide"><h3>Fonctionnement (OPEX)</h3>${opexHtml(id)}</div>`); continue; }
     if (part === '@capex') { out.push(`<div class="sec-wide"><h3>Chantiers portés (CAPEX)</h3>${capexHtml(id)}</div>`); continue; }
     if (part === '@reforms') { if (BUREAU_REFORMS[id]) out.push(`<div class="sec-wide">${BUREAU_REFORMS[id]()}</div>`); continue; }
-    if (part.startsWith('@fn:')) { out.push(`<div>${SEC_FN[part.slice(4)](id)}</div>`); continue; }
+    if (part.startsWith('@fn:')) { const fn = part.slice(4); out.push(`<div${WIDE_FN.has(fn) ? ' class="sec-wide"' : ''}>${SEC_FN[fn](id)}</div>`); continue; }
     if (part === '@watch') { out.push(`<div class="sec-wide">${watchHtml(id)}</div>`); continue; }
     const [src, title] = part.includes(':') ? part.split(/:(.+)/) : [id, part];
     const sec = viewOf(src).sections.get(title);
@@ -2632,6 +2634,7 @@ function onAction(btn) {
     }
     case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
     case 'catalog-filter': ui.catalogFilter = btn.dataset.filter; break;
+    case 'research-filter': ui.researchFilter = btn.dataset.filter; break;
     case 'pick-site': return startPick({ kind: 'site', projectId: id });
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
     case 'launch': { const err = launchProject(projectById(id)); toast(err || 'Chantier lancé'); break; }

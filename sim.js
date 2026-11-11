@@ -1894,38 +1894,89 @@ function researchSummary() {
     ['Dépense des programmes', fmt(spentMonth) + ' / mois'],
     ['Sites modernisés', fmt(state.facilities.filter(f => Object.keys(f.techs || {}).length).length)],
   ]);
-  html += '<h3>Programmes en cours</h3>' + (R.programs.length ? '<table class="grid"><tr><th>Amélioration</th><th>Tutelle</th><th>Réglage</th><th>Dépensé</th><th>Avancement</th><th>Fin</th></tr>'
-    + R.programs.map(p => `<tr><td>${TECHS[p.tech].name}</td><td>${bureauName(techMinistry(p.tech))}</td><td>${p.mode === 'delay' ? `délai ${fmt(p.months)} mois (coût ${fmt(p.cost)})` : `crédit ${fmt(p.amount)}`}</td><td>${fmt(p.spent)}</td><td>${bar(Math.min(1, techState(p.tech).points / TECHS[p.tech].effort))}</td><td>${etaWeeksText(techEtaWeeks(p.tech, p))}${p.paused ? ` <span class="warn">(${p.paused})</span>` : ''}</td></tr>`).join('') + '</table>'
+  html += '<h3>Programmes en cours</h3>' + (R.programs.length ? researchRunningTable(R.programs.map(p => p.tech), true)
     : note('Aucun programme. Lancez-en un depuis « Toutes les améliorations », ou depuis la veille technologique du ministère de tutelle.'));
-  html += '<h3>Améliorations au point</h3>' + (done.length ? '<ul class="list">' + done.map(k => { const s = state.facilities.filter(f => f.type === TECHS[k].type && !f.ruin); return `<li>${TECHS[k].name} (${FACILITIES[TECHS[k].type].name.toLowerCase()}) : au point le ${shortDate(techState(k).doneDay)} · adoptée par ${fmt(s.filter(f => (f.techs || {})[k]).length)} site${s.length > 1 ? 's' : ''} sur ${fmt(s.length)}</li>`; }).join('') + '</ul>' : note('Aucune pour l’instant.'));
+  html += '<h3>Améliorations au point</h3>' + (done.length ? researchDoneTable(done, true) : note('Aucune pour l’instant.'));
   return html;
 }
-// Page « Recherche » d'un ministère de tutelle : améliorations proposées, programmes, adoption
+
+// Ce qui avance, comme la liste des chantiers : programmes payés et apprentissage seul
+function researchRunningTable(keys, showTutelle) {
+  const R = R_();
+  let html = `<table class="grid"><tr><th>Amélioration</th>${showTutelle ? '<th>Tutelle</th>' : ''}<th>État</th><th>Avancement</th><th>Fin</th><th>Apprentissage</th><th>Dépensé</th><th></th></tr>`;
+  for (const k of keys) {
+    const T = TECHS[k], t = techState(k), prog = R.programs.find(p => p.tech === k);
+    const status = prog ? (prog.paused ? `<span class="warn">arrêté : ${prog.paused}</span>` : prog.mode === 'delay' ? `programme, délai ${fmt(prog.months)} mois` : `programme, crédit ${fmt(prog.amount)}`) : 'apprentissage seul';
+    html += `<tr><td><b>${T.name}</b><br><small>${FACILITIES[T.type].name} · ${techEffectText(T.effect)}</small></td>${showTutelle ? `<td>${bureauName(techMinistry(k))}</td>` : ''}`
+      + `<td>${status}</td><td>${bar(Math.min(1, t.points / T.effort))}</td><td>${etaWeeksText(techEtaWeeks(k, prog || null))}</td>`
+      + `<td>${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois</td><td>${prog ? `${fmt(prog.spent)}${prog.mode === 'delay' ? ` sur ${fmt(prog.cost)}` : ` sur ${fmt(prog.amount)}`}` : '—'}</td>`
+      + `<td>${prog ? button('research-stop', 'Arrêter', `data-tech="${k}"`) : ''}</td></tr>`;
+  }
+  return html + '</table>';
+}
+
+// Améliorations au point : adoption site par site
+function researchDoneTable(keys, showTutelle) {
+  let html = `<table class="grid"><tr><th>Amélioration</th>${showTutelle ? '<th>Tutelle</th>' : ''}<th>Au point le</th><th>Sites</th><th>Rendement</th><th></th></tr>`;
+  for (const k of keys) {
+    const T = TECHS[k], sites = state.facilities.filter(f => f.type === T.type && !f.ruin), adopted = sites.filter(f => (f.techs || {})[k]);
+    const canAdopt = publicSites(T.type).some(f => !f.ruin && !(f.techs || {})[k]);
+    html += `<tr><td><b>${T.name}</b><br><small>${FACILITIES[T.type].name} · ${techEffectText(T.effect)}</small></td>${showTutelle ? `<td>${bureauName(techMinistry(k))}</td>` : ''}`
+      + `<td>${shortDate(techState(k).doneDay)}</td><td>${fmt(adopted.length)} sur ${fmt(sites.length)}</td>`
+      + `<td>${adopted.length ? adopted.map(f => fmt(f.techs[k].practice * 100) + ' %').join(', ') : '—'}</td>`
+      + `<td>${canAdopt ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau)`, `data-type="${T.type}"`) : ''}</td></tr>`;
+  }
+  return html + '</table>';
+}
+
+// Page « Recherche » : comme les Chantiers, ce qui est en cours, un catalogue pour lancer un programme, ce qui est au point
 function researchHtml(ministry, title = ministry ? 'Veille technologique' : 'Toutes les améliorations') {
   const R = R_();
   const keys = Object.keys(TECHS).filter(k => !ministry || techMinistry(k) === ministry);
-  let html = `<h3>${title}</h3>`;
-  if (ministry && !ministryActive(ministry)) return html + note('Le ministère n’existe pas encore.');
-  if (!keys.length) return html;
-  html += `<table class="grid"><tr><th>Amélioration</th><th>Secteur</th>${ministry ? '' : '<th>Tutelle</th>'}<th>Effet</th><th>Avancement</th><th>Apprentissage</th><th>Programme</th><th>Sites</th></tr>`;
-  for (const k of keys) {
-    const T = TECHS[k], t = techState(k), prog = R.programs.find(p => p.tech === k);
-    const sites = state.facilities.filter(f => f.type === T.type && !f.ruin), adopted = sites.filter(f => (f.techs || {})[k]);
-    let progCell;
-    if (t.done) progCell = `au point le ${shortDate(t.doneDay)}`;
-    else if (prog) progCell = `${prog.mode === 'delay' ? `délai ${fmt(prog.months)} mois, coût ${fmt(prog.cost)}` : `crédit ${fmt(prog.amount)}`} · dépensé ${fmt(prog.spent)} · fin ${etaWeeksText(techEtaWeeks(k, prog))}${prog.paused ? ` <span class="warn">(${prog.paused})</span>` : ''} ${button('research-stop', 'Arrêter', `data-tech="${k}"`)}`;
-    else if (!techAvailable(k)) progCell = `<small>après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}</small>`;
-    else if (!ministryActive('research')) progCell = `<small>programme impossible : le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti</small>`;
-    else {
-      const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
-      const est = f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
-      progCell = `<select data-rs="${k}" data-rsf="mode"><option value="delay" ${f.mode === 'delay' ? 'selected' : ''}>délai (mois)</option><option value="budget" ${f.mode === 'budget' ? 'selected' : ''}>somme</option></select> <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> <small>${est}</small> ${button('research-start', 'Lancer', `data-tech="${k}"`)}`;
+  if (ministry && !ministryActive(ministry)) return `<h3>${title}</h3>` + note('Le ministère n’existe pas encore.');
+  if (!keys.length) return `<h3>${title}</h3>`;
+  const showTutelle = !ministry;
+  const running = keys.filter(k => !techDone(k) && (R.programs.some(p => p.tech === k) || (learnsNow(k) && learnRate(k) > 0)));
+  const done = keys.filter(techDone);
+  const open = keys.filter(k => !techDone(k) && !R.programs.some(p => p.tech === k));
+
+  let html = kpis([
+    ['En cours', fmt(running.length)],
+    ['À lancer', fmt(open.filter(techAvailable).length)],
+    ['Au point', `${fmt(done.length)} sur ${fmt(keys.length)}`],
+  ]);
+  html += '<h3>En cours</h3>' + (running.length ? researchRunningTable(running, showTutelle)
+    : note('Rien n’avance : aucun programme, et aucun secteur ne produit assez pour apprendre seul.'));
+
+  // Catalogue : une carte par amélioration à lancer, filtrable par secteur
+  html += '<h3>Lancer un programme</h3>';
+  if (!open.length) html += note('Toutes les améliorations sont lancées ou au point.');
+  else {
+    const sectors = [...new Set(open.map(k => TECHS[k].type))];
+    const filter = sectors.includes(ui.researchFilter) ? ui.researchFilter : '';
+    html += `<div class="form">Secteur ${button('research-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${sectors.map(t => button('research-filter', FACILITIES[t].name, `data-filter="${t}" class="${filter === t ? 'active' : ''}"`)).join(' ')}</div>`;
+    if (!ministryActive('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; l’apprentissage continue.`);
+    html += '<div class="catalog">';
+    for (const k of open.filter(k => !filter || TECHS[k].type === filter).sort((a, b) => techAvailable(b) - techAvailable(a))) {
+      const T = TECHS[k], t = techState(k);
+      let action;
+      if (!techAvailable(k)) action = `<small class="warn">Après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}.</small>`;
+      else if (!ministryActive('research')) action = '<small>Programme impossible pour l’instant.</small>';
+      else {
+        const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
+        const est = f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
+        action = `<select data-rs="${k}" data-rsf="mode"><option value="delay" ${f.mode === 'delay' ? 'selected' : ''}>délai (mois)</option><option value="budget" ${f.mode === 'budget' ? 'selected' : ''}>somme</option></select> <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> <small>${est}</small><br>${button('research-start', 'Lancer le programme', `data-tech="${k}"`)}`;
+      }
+      const learning = learnsNow(k) && learnRate(k) > 0 ? `apprentissage ${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois, seul : fin ${etaWeeksText(techEtaWeeks(k, null))}` : 'pas d’apprentissage pour l’instant (une amélioration à la fois par secteur, et il faut des sites qui produisent)';
+      html += `<div class="card"><b>${T.name}</b> <small>· ${FACILITIES[T.type].name}${showTutelle ? ` · tutelle : ${bureauName(techMinistry(k))}` : ''}</small>
+        <p>${techEffectText(T.effect)}</p>
+        <small>${bar(Math.min(1, t.points / T.effort), `${fmt(t.points)} / ${fmt(T.effort)}`)}Rythme normal : ${fmt(T.months)} mois<br>${learning}</small>
+        <p>${action}</p></div>`;
     }
-    html += `<tr><td><b>${T.name}</b>${(T.requires || []).length ? `<br><small>après ${T.requires.map(j => TECHS[j].name).join(', ')}</small>` : ''}</td><td>${FACILITIES[T.type].name}</td>${ministry ? '' : `<td>${bureauName(techMinistry(k))}</td>`}<td>${techEffectText(T.effect)}</td><td>${bar(Math.min(1, t.points / T.effort), `${fmt(t.points)} / ${fmt(T.effort)}`)}</td>`
-      + `<td>${t.done ? '—' : `${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois${!prog && learnsNow(k) && learnRate(k) > 0 ? ` · seul : fin ${etaWeeksText(techEtaWeeks(k, null))}` : !learnsNow(k) ? ' <small>(pas encore : une amélioration à la fois)</small>' : ''}`}</td><td>${progCell}</td>`
-      + `<td>${t.done ? `${fmt(adopted.length)} sur ${fmt(sites.length)} adoptée${adopted.length > 1 ? 's' : ''}${adopted.length ? ` · rendement ${adopted.map(f => fmt(f.techs[k].practice * 100) + ' %').join(', ')}` : ''}${publicSites(T.type).some(f => !f.ruin && !(f.techs || {})[k]) ? ' ' + button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau)`, `data-type="${T.type}"`) : ''}` : '—'}</td></tr>`;
+    html += '</div>';
   }
-  html += '</table>';
+
+  html += '<h3>Au point</h3>' + (done.length ? researchDoneTable(done, showTutelle) : note('Aucune pour l’instant.'));
   return html + note(`Pas de points de recherche communs : chaque amélioration avance par l’apprentissage (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par son secteur va à la première amélioration disponible) et par un programme. Délai fixé : le jeu donne le coût (plus cher si plus court que le rythme normal) ; somme fixée : le jeu donne la date de fin, recalculée chaque semaine. Une amélioration au point s’adopte site par site (modernisation, payée par l’entreprise ; les sociétés privées le font d’elles-mêmes) ; son rendement part de ${fmt(RESEARCH.startYield * 100)} % et monte à 100 % en ${fmt(RESEARCH.practiceMonths)} mois d’activité (adaptation au climat tropical).`);
 }
 
