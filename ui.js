@@ -1,0 +1,2872 @@
+'use strict';
+// Rasi – interface : horloge, rendu de la carte, volets des bureaux, fiches, actions du joueur.
+// Chargé après data.js et sim.js (même portée globale).
+
+// ================= Vitesse et horloge =================
+let speed = 0, acc = 0, lastFrame = performance.now();
+
+function setSpeed(s) {
+  speed = s;
+  acc = 0;
+  document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === s));
+}
+
+function frame(now) {
+  requestAnimationFrame(frame); // l'image suivante est demandée d'abord : une erreur ne peut plus arrêter l'horloge
+  const dt = Math.min(now - lastFrame, 250);
+  lastFrame = now;
+  if (speed <= 0) return;
+  acc += dt;
+  const interval = 1000 / (speed * BASE_DAYS_PER_SECOND); // ms par jour de jeu
+  try {
+    while (acc >= interval) { acc -= interval; advanceDay(); }
+  } catch (e) {
+    acc = 0;
+    setSpeed(0);
+    // Une semaine interrompue laisserait l'état à moitié mis à jour : on revient au début de la semaine
+    const step = tickStep, backup = tickBackup;
+    tickStep = tickBackup = null;
+    const where = step ? ` à l’étape « ${AUDIT_STEPS[step] || step} »` : '';
+    console.error(`Erreur pendant la simulation${where}`, e);
+    let restored = false;
+    if (step && backup) { try { applyState(JSON.parse(backup)); restored = true; } catch (e2) { console.error(e2); } }
+    toast(`Erreur pendant la simulation${where} : partie en pause${restored ? ', remise au début de la semaine' : ''}. Si cela revient, exportez la partie.`);
+  }
+}
+
+// ================= Rendu =================
+const canvas = document.getElementById('map');
+const ctx = canvas.getContext('2d');
+const view = { cell: 30, zoom: 1, ox: 0, oy: 0, dpr: 1 };
+const ZOOM = { min: 1, max: 6, step: 1.25 };
+
+// Le décalage reste dans les bords : la carte ne sort jamais du cadre
+function clampView() {
+  const W = view.cell * S;
+  view.ox = clamp(view.ox, W - W * view.zoom, 0);
+  view.oy = clamp(view.oy, W - W * view.zoom, 0);
+}
+
+// Zoom autour d'un point de l'écran (le point sous le curseur ne bouge pas)
+function zoomAt(mx, my, factor) {
+  const z = clamp(view.zoom * factor, ZOOM.min, ZOOM.max);
+  view.ox = mx - (mx - view.ox) * z / view.zoom;
+  view.oy = my - (my - view.oy) * z / view.zoom;
+  view.zoom = z;
+  clampView();
+  canvas.classList.toggle('zoomed', z > 1);
+  renderMap();
+}
+const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: true };
+let hover = null, selected = null;
+// Choix sur la carte : { kind: 'site' | 'roadEnd', projectId }
+let pick = null;
+
+function resizeCanvas() {
+  const box = canvas.parentElement;
+  const size = Math.max(200, Math.min(box.clientWidth, box.clientHeight) - 8);
+  const dpr = window.devicePixelRatio || 1;
+  const before = view.cell;
+  view.dpr = dpr;
+  view.cell = Math.floor(size / S);
+  // Garder le même endroit en vue si la taille change
+  view.ox *= view.cell / before;
+  view.oy *= view.cell / before;
+  const px = view.cell * S;
+  canvas.style.width = px + 'px';
+  canvas.style.height = px + 'px';
+  canvas.width = px * dpr;
+  canvas.height = px * dpr;
+  clampView();
+  renderMap();
+}
+
+const rgb = (c, k = 1) => `rgb(${clamp(c[0] * k, 0, 255) | 0},${clamp(c[1] * k, 0, 255) | 0},${clamp(c[2] * k, 0, 255) | 0})`;
+
+// Ombrage simple : lumière venant du nord-ouest
+function hillshade(c) {
+  const alt = (dx, dy) => { const n = cellAt(c.x + dx, c.y + dy); return isLandCell(n) ? n.alt : c.alt; };
+  const slope = (alt(1, 0) - alt(-1, 0)) + (alt(0, 1) - alt(0, -1));
+  return clamp(1 + slope * 0.00025, 0.85, 1.15);
+}
+
+function render() {
+  renderHud();
+  renderMap();
+  renderPanel();
+  renderDrawer();
+  renderHoverInfo();
+  renderCellView();
+}
+
+// ---------- Vue d'une case (double-clic) : tout ce qu'elle contient, en grand ----------
+// Les éléments de la case, chacun avec son icône, sa couleur, une ligne d'état et l'action qui ouvre sa fiche
+function cellElements(c) {
+  const els = [];
+  const atC = o => o.x === c.x && o.y === c.y;
+  for (const P of allPorts()) {
+    const d = depotById(P.depotId);
+    if (atC(d)) els.push({ icon: '⚓', color: '#2a2620', name: P === state.port ? (P.built ? 'Port' : 'Débarquement (plage)') : d.name,
+      info: `quai ${fmt(P.unloadTPerWeek)} t / sem. · ${fmt(state.ships.filter(sh => sh.status === 'anchor' && (sh.portId || state.port.depotId) === P.depotId).length)} navire(s) au mouillage`, action: 'open-bureau', attrs: 'data-id="commerce"' });
+  }
+  const d = depotAt(c);
+  if (d && d.warehouse) els.push({ icon: '▣', color: '#6b5a3a', name: isPortDepot(d) ? 'Entrepôt du port' : d.name,
+    info: `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t · ${fmt(d.carts || 0)} charrettes`, fill: stockTons(d) / capacityOf(d), action: 'open-bureau', attrs: 'data-id="commerce"' });
+  else if (d && Object.values(d.stock).some(q => q >= 0.5)) els.push({ icon: '▤', color: '#8a7a5a', name: d.name, info: Object.entries(d.stock).filter(([g, q]) => q >= 0.5 && !GOODS[g].well).map(([g, q]) => cargo(g, q)).slice(0, 3).join(', ') });
+  for (const o of state.offices.filter(atC)) {
+    const t = OFFICE_TYPES[o.type];
+    els.push({ icon: t.short, color: '#3b4a6b', name: t.name, info: `${bureauName(t.ministry)} · ${fmt(t.opexMonth)} par mois`, action: 'open-bureau', attrs: `data-id="${t.ministry}"` });
+  }
+  for (const f of facilitiesAt(c)) {
+    const def = FACILITIES[f.type];
+    if (f.ruin) {
+      els.push({ icon: '×', color: '#7a7a7a', name: `Friche (${def.name.toLowerCase()})`, info: `${f.ruin.firmName}, en faillite depuis le ${shortDate(f.ruin.since)} · reprise ${fmt(takeoverPrice(f))} ou démolition (Économie)`, warn: true,
+        action: 'open-bureau', attrs: 'data-id="economy"' });
+      continue;
+    }
+    const owner = f.firm ? (firmById(f.firm) || {}).name : ENTERPRISES[f.type].name;
+    els.push({ icon: def.short, color: def.color, name: `${def.name}${(f.level || 1) > 1 ? ` (niveau ${fmt(f.level)})` : ''}`,
+      info: `${owner} · ${cargo(def.output, f.lastOutput * WEEKS_PER_MONTH)} / mois · ${salesBrief(def.output)}${f.blockers.length ? ' · ' + f.blockers[0] : ''}`, warn: f.blockers.length > 0,
+      action: f.firm ? 'open-bureau' : 'open-enterprise', attrs: f.firm ? 'data-id="economy"' : `data-type="${f.type}"` });
+  }
+  for (const p of state.projects.filter(p => atC(p) && p.status === 'active' && p.type !== 'road')) {
+    els.push({ icon: '⚒', color: '#b07a1a', name: p.name, info: `${fmt(p.progress * 100)} % · ${p.working ? 'en cours' : 'arrêté' + (p.blockers[0] ? ' : ' + p.blockers[0] : '')}`, fill: p.progress, warn: !p.working, action: 'open-project', attrs: `data-id="${p.type === 'segment' ? p.parent : p.id}"` });
+  }
+  for (const p of state.projects.filter(p => atC(p) && p.camp && p.camp.status !== 'dismantled')) {
+    els.push({ icon: '⛺', color: '#7a5a3a', name: p.camp.status === 'hamlet' ? 'Camp laissé (hameau)' : 'Camp d’ouvriers', info: p.camp.status === 'active' ? `${fmt(p.camp.occupants)} occupants` : p.camp.status === 'pending' ? 'sort à décider' : `${fmt(maxWorkers(p))} places` });
+  }
+  const town = townAt(c);
+  if (town) els.push({ icon: '⌗', color: '#5a4a3a', name: town.name, info: `${fmt(placesAt(c))} places bâties sur ${fmt(town.housing)} lots · ${fmt(c.pop)} habitants` });
+  else if (c.pop > 0) els.push({ icon: '⌂', color: '#5a4a3a', name: c.hamlet ? 'Hameau non officiel' : 'Habitations', info: `${fmt(c.pop)} habitants` });
+  const stage = state.stages.find(atC);
+  if (stage) els.push({ icon: '◈', color: '#6b5a3a', name: `Étape n° ${fmt(stage.n)} de la piste`, info: 'site possible d’un futur bourg' });
+  if (c.found) els.push({ icon: '◆', color: '#4a4a4a', name: `Gisement de ${DEPOSITS[c.found].toLowerCase()}`, info: `${DEPOSIT_SIZES[c.foundSize || 'medium'].name}, confirmé par étude détaillée` });
+  else if (c.hints && Object.keys(c.hints).length) els.push({ icon: '?', color: '#6a6a6a', name: 'Indices de gisement', info: hintsText(c) });
+  return els;
+}
+
+function renderCellView() {
+  const el = document.getElementById('cellview');
+  if (!el) return;
+  if (!ui.cellView) { el.hidden = true; return; }
+  const c = cellAt(ui.cellView.x, ui.cellView.y);
+  const els = cellElements(c);
+  const W = 360;
+  const base = rgb(TERRAINS[c.bank].color, 1.08);
+  let svg = `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="Vue de la case ${cellName(c)}"><rect width="${W}" height="${W}" fill="${base}"/>`;
+  // Décor : forêt, palmiers, fleuve, piste, rues du bourg
+  const r = makeRng(c.x * 977 + c.y * 131 + 7);
+  if (c.forest) for (let i = 0; i < 26; i++) svg += `<circle cx="${(r() * W).toFixed(0)}" cy="${(r() * W).toFixed(0)}" r="${(8 + r() * 8).toFixed(0)}" fill="rgba(52,86,44,0.55)"/>`;
+  if (c.palm) for (let i = 0; i < 14; i++) { const x = r() * W, y = r() * W; svg += `<path d="M${x} ${y} l-10 -6 M${x} ${y} l10 -6 M${x} ${y} l-6 -11 M${x} ${y} l6 -11 M${x} ${y} l0 12" stroke="rgba(70,110,40,0.8)" stroke-width="2" fill="none"/>`; }
+  if (c.terrain === 'river') svg += `<path d="M0 ${W * 0.45} C ${W * 0.3} ${W * 0.3}, ${W * 0.6} ${W * 0.7}, ${W} ${W * 0.55}" stroke="#3d7bab" stroke-width="34" fill="none" opacity="0.85"/>`;
+  if (c.road) svg += `<path d="M${W * 0.5} 0 L${W * 0.5} ${W}" stroke="#a08458" stroke-width="10" stroke-dasharray="2 0" opacity="0.9"/>`;
+  if (townAt(c)) for (const f of [0.33, 0.66]) svg += `<path d="M${W * f} 8 V${W - 8} M8 ${W * f} H${W - 8}" stroke="#5a4a3a" stroke-width="3" opacity="0.6"/>`;
+  // Les éléments, posés sur une grille
+  const n = els.length, cols = n <= 4 ? 2 : 3, cell = W / cols;
+  els.forEach((e, i) => {
+    const cx = (i % cols + 0.5) * cell, cy = (Math.floor(i / cols) + 0.5) * (W / Math.max(cols, Math.ceil(n / cols)));
+    svg += `<g ${e.action ? `data-action="${e.action}" ${e.attrs} style="cursor:pointer"` : ''}><circle cx="${cx}" cy="${cy - 8}" r="24" fill="${e.color}" stroke="${e.warn ? '#b23b2a' : '#f3ede0'}" stroke-width="3"/>`
+      + `<text x="${cx}" y="${cy - 1}" text-anchor="middle" font-size="22" fill="#f3ede0">${e.icon}</text>`
+      + (e.fill !== undefined ? `<rect x="${cx - 26}" y="${cy + 20}" width="52" height="5" fill="rgba(0,0,0,0.35)"/><rect x="${cx - 26}" y="${cy + 20}" width="${(52 * clamp(e.fill, 0, 1)).toFixed(0)}" height="5" fill="#ffb000"/>` : '')
+      + `<text x="${cx}" y="${cy + 38}" text-anchor="middle" font-size="11" fill="#2a2620" font-weight="600">${e.name.length > (cols === 2 ? 26 : 17) ? e.name.slice(0, cols === 2 ? 25 : 16) + '…' : e.name}</text></g>`;
+  });
+  if (!n) svg += `<text x="${W / 2}" y="${W / 2}" text-anchor="middle" font-size="14" fill="#2a2620">Rien de bâti sur cette case</text>`;
+  svg += '</svg>';
+  const list = els.map(e => `<li>${e.action ? `<a href="#" data-action="${e.action}" ${e.attrs}><b>${e.name}</b></a>` : `<b>${e.name}</b>`}<br><small class="${e.warn ? 'warn' : ''}">${e.info || ''}</small></li>`).join('');
+  el.innerHTML = `<div class="cv-head"><b>Case ${cellName(c)}</b> <small>${TERRAINS[c.terrain].name}${c.forest ? ', boisée' : ''}${c.palm ? ', palmiers' : ''} · ${fmt(c.alt)} m · couverture ${fmt(c.coverage * 100)} %</small>${button('close-cell', '✕', 'class="close" title="Fermer (Échap)"')}</div>`
+    + `<div class="cv-body">${svg}<ul class="list">${list || '<li><small>Aucun élément.</small></li>'}</ul></div>`;
+  el.hidden = false;
+}
+
+// Fond de carte : il ne change qu'avec le relief affiché, les forêts, la taille et le zoom.
+// Au-delà de 4 096 pixels de côté, on le dessine directement (trop gros pour un cache).
+let baseCache = null;
+function mapBase(k, z, dpr) {
+  const px = Math.round(k * S * dpr * z);
+  if (px > 4096) return null;
+  let sig = `${k}|${z}|${dpr}|${layersOn.relief}|`;
+  for (const c of state.cells) sig += (c.forest ? 1 : 0) + (c.palm ? 2 : 0);
+  if (baseCache && baseCache.sig === sig) return baseCache.canvas;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = px;
+  const g = cv.getContext('2d');
+  g.setTransform(px / (k * S), 0, 0, px / (k * S), 0, 0);
+  drawBase(g, k);
+  baseCache = { sig, canvas: cv };
+  return cv;
+}
+function drawBase(ctx, k) {
+  // Terrain
+  for (const c of state.cells) {
+    let color;
+    if (c.terrain === 'sea') {
+      const shallow = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isLandCell(cellAt(c.x + dx, c.y + dy)));
+      color = shallow ? [72, 124, 152] : TERRAINS.sea.color;
+      ctx.fillStyle = rgb(color);
+    } else {
+      color = TERRAINS[c.bank].color;
+      ctx.fillStyle = rgb(color, layersOn.relief ? hillshade(c) : 1);
+    }
+    ctx.fillRect(c.x * k, c.y * k, k, k);
+  }
+
+  // Forêts
+  ctx.fillStyle = 'rgba(52, 86, 44, 0.85)';
+  for (const c of state.cells) {
+    if (!c.forest) continue;
+    for (const [fx, fy] of [[0.3, 0.35], [0.68, 0.3], [0.5, 0.7], [0.22, 0.75], [0.8, 0.68]]) {
+      ctx.beginPath();
+      ctx.arc((c.x + fx) * k, (c.y + fy) * k, k * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Palmeraies naturelles : petites palmes
+  ctx.strokeStyle = 'rgba(70, 110, 40, 0.9)';
+  ctx.lineWidth = Math.max(1, k * 0.05);
+  for (const c of state.cells) {
+    if (!c.palm) continue;
+    for (const [fx, fy] of [[0.3, 0.4], [0.7, 0.35], [0.5, 0.75]]) {
+      const px = (c.x + fx) * k, py = (c.y + fy) * k, r = k * 0.12;
+      ctx.beginPath();
+      for (const a of [-2.4, -1.6, -0.8, 0]) { ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r * 0.7); }
+      ctx.moveTo(px, py); ctx.lineTo(px - Math.cos(-0.8) * r, py + Math.sin(-0.8) * r * 0.7);
+      ctx.stroke();
+    }
+  }
+
+  // Fleuve
+  const path = state.riverPath;
+  ctx.strokeStyle = '#3d7bab';
+  ctx.lineWidth = Math.max(2, k * 0.2);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo((path[0][0] + 0.5) * k, 0);
+  for (const [x, y] of path) ctx.lineTo((x + 0.5) * k, (y + 0.5) * k);
+  const [mx, my] = path[path.length - 1];
+  ctx.lineTo((mx + 0.5) * k, (my + 1) * k);
+  ctx.stroke();
+}
+
+function renderMap() {
+  if (!state) return;
+  const k = view.cell, W = k * S, z = view.zoom, dpr = view.dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, W);
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * view.ox, dpr * view.oy);
+
+  // Fond de carte (terrain, forêts, palmeraies, fleuve) : dessiné une fois, recopié ensuite
+  const base = mapBase(k, z, dpr);
+  if (base) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(base, dpr * view.ox, dpr * view.oy, W * dpr * z, W * dpr * z);
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * view.ox, dpr * view.oy);
+  } else drawBase(ctx, k);
+  ctx.lineJoin = ctx.lineCap = 'round';
+
+  // Pistes : faites (trait plein), en travaux jusqu'au front, prévues (tirets)
+  const line = (path, from, to, color, dash) => {
+    if (to - from < 1) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, k * 0.16);
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    for (let i = from; i <= to; i++) ctx[i === from ? 'moveTo' : 'lineTo']((path[i][0] + 0.5) * k, (path[i][1] + 0.5) * k);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  for (const p of state.projects) {
+    if (p.type === 'segment') {
+      const last = p.path.length - 1;
+      const front = p.status === 'done' ? last : p.status === 'active' ? Math.floor(p.progress * last + 1e-9) : 0;
+      line(p.path, 0, front, '#6b4423', []);
+      line(p.path, front, last, 'rgba(107, 68, 35, 0.7)', [k * 0.2, k * 0.15]);
+    } else if (p.type === 'road' && p.status === 'draft' && (ui.project === p.id || (pick && pick.projectId === p.id))) {
+      line(p.route, 0, p.route.length - 1, '#d9a400', [k * 0.25, k * 0.15]);
+    }
+  }
+  // Étapes : sites possibles de futurs bourgs
+  for (const s of state.stages) {
+    ctx.fillStyle = '#f3ede0';
+    ctx.strokeStyle = '#6b4423';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc((s.x + 0.5) * k, (s.y + 0.5) * k, k * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6b4423';
+    ctx.font = `bold ${Math.max(8, k * 0.24) | 0}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(s.n, (s.x + 0.5) * k, (s.y + 0.52) * k);
+  }
+
+  // Quadrillage
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.07)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 1; i < S; i++) {
+    ctx.moveTo(i * k + 0.5, 0); ctx.lineTo(i * k + 0.5, W);
+    ctx.moveTo(0, i * k + 0.5); ctx.lineTo(W, i * k + 0.5);
+  }
+  ctx.stroke();
+
+  // Frontière nord
+  const north = state.cells.filter(c => c.y === 0 && isLandCell(c));
+  if (north.length) {
+    ctx.strokeStyle = '#8b2c2c';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(north[0].x * k, 2);
+    ctx.lineTo((north[north.length - 1].x + 1) * k, 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Calque couverture
+  if (layersOn.coverage) {
+    for (const c of state.cells) {
+      if (c.coverage <= 0) continue;
+      ctx.fillStyle = `rgba(36, 84, 168, ${0.12 + 0.4 * c.coverage})`;
+      ctx.fillRect(c.x * k, c.y * k, k, k);
+    }
+    ctx.strokeStyle = '#1d3f80';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const admin = c => c && c.coverage > 0.5;
+    for (const c of state.cells) {
+      if (!admin(c)) continue;
+      const x0 = c.x * k, y0 = c.y * k;
+      if (!admin(cellAt(c.x, c.y - 1))) { ctx.moveTo(x0, y0); ctx.lineTo(x0 + k, y0); }
+      if (!admin(cellAt(c.x, c.y + 1))) { ctx.moveTo(x0, y0 + k); ctx.lineTo(x0 + k, y0 + k); }
+      if (!admin(cellAt(c.x - 1, c.y))) { ctx.moveTo(x0, y0); ctx.lineTo(x0, y0 + k); }
+      if (!admin(cellAt(c.x + 1, c.y))) { ctx.moveTo(x0 + k, y0); ctx.lineTo(x0 + k, y0 + k); }
+    }
+    ctx.stroke();
+  }
+
+  // Calque population
+  if (layersOn.population) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const c of state.cells) {
+      if (c.pop <= 0) continue;
+      const r = k * (0.15 + Math.sqrt(c.pop) * 0.018);
+      ctx.fillStyle = 'rgba(140, 36, 36, 0.8)';
+      ctx.beginPath();
+      ctx.arc((c.x + 0.5) * k, (c.y + 0.5) * k, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
+      ctx.fillText(fmt(c.pop), (c.x + 0.5) * k, (c.y + 0.5) * k);
+    }
+  }
+
+  // Dépôts hors du port : une caisse
+  for (const d of state.depots) {
+    if (d.id === state.port.depotId || state.facilities.some(f => f.depotId === d.id)) continue;
+    const x = d.x * k + k * 0.2, y = d.y * k + k * 0.45;
+    ctx.fillStyle = '#9a6a35';
+    ctx.strokeStyle = '#2a2620';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(x, y, k * 0.6, k * 0.4);
+    ctx.strokeRect(x, y, k * 0.6, k * 0.4);
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + k * 0.6, y + k * 0.4);
+    ctx.moveTo(x + k * 0.6, y); ctx.lineTo(x, y + k * 0.4);
+    ctx.stroke();
+  }
+
+  // Calque flux : ordres de transport en cours, chargements sur la route, navires
+  if (layersOn.flows) {
+    const active = new Map();
+    for (const o of state.transports) active.set(o.from + '>' + o.to, [o.from, o.to]);
+    for (const t of state.inTransit) active.set(state.port.depotId + '>' + t.to, [state.port.depotId, t.to]);
+    ctx.lineWidth = Math.max(2, k * 0.1);
+    ctx.setLineDash([k * 0.25, k * 0.15]);
+    for (const [a, b] of active.values()) {
+      const A = depotById(a), B = depotById(b);
+      ctx.strokeStyle = (A.blockedWeeks || B.blockedWeeks) ? '#b02a1a' : '#7a3e12'; // saturé : rouge
+      ctx.beginPath();
+      ctx.moveTo((A.x + 0.5) * k, (A.y + 0.5) * k);
+      ctx.lineTo((B.x + 0.5) * k, (B.y + 0.5) * k);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // Chargements sur la route : un point qui avance du départ vers l'arrivée
+    ctx.fillStyle = '#7a3e12';
+    for (const t of state.inTransit) {
+      const A = portDepot(), B = depotById(t.to);
+      const days = Math.max(1, travelDays(cellOf(A), cellOf(B)));
+      const p = clamp(1 - (t.arriveDay - state.day) / Math.ceil(days), 0, 1);
+      ctx.beginPath();
+      ctx.arc((A.x + 0.5 + (B.x - A.x) * p) * k, (A.y + 0.5 + (B.y - A.y) * p) * k, k * 0.12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Navires : visibles en approche (4 derniers jours) puis au mouillage
+    const count = {};
+    for (const s of state.ships) {
+      const left = s.arriveDay - state.day;
+      if (s.land || (s.status === 'sea' && left > 4)) continue;
+      const P = portOf(s.portId || state.port.depotId);
+      const anc = P.anchorage;
+      const n = count[P.depotId] = (count[P.depotId] || 0) + 1;
+      const p = s.status === 'anchor' ? 1 : clamp(1 - left / 4, 0, 1);
+      const off = ((n - 1) % 3 - 1) * 0.3;
+      drawShip((anc.x + 0.5 + off) * k, (anc.y + 0.5 + (S + 1 - anc.y) * (1 - p)) * k, k);
+    }
+  }
+
+  // Calque chantiers : cadre, barre d'avancement, camp ou hameau
+  if (layersOn.sites) {
+    for (const p of state.projects) {
+      if (p.type === 'road' || p.status === 'queued') continue;
+      if (p.status === 'draft' && !(pick && pick.projectId === p.id) && ui.project !== p.id) continue;
+      const x = p.x * k, y = p.y * k;
+      if (p.status !== 'done') {
+        ctx.strokeStyle = p.status === 'draft' ? '#d9a400' : p.working ? '#c46a00' : '#a3302b';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash(p.status === 'draft' ? [4, 3] : []);
+        ctx.strokeRect(x + 3, y + 3, k - 6, k - 6);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(x + 3, y + k - 8, k - 6, 5);
+        ctx.fillStyle = '#ffb000';
+        ctx.fillRect(x + 3, y + k - 8, (k - 6) * p.progress, 5);
+      }
+      if (p.camp && p.camp.status !== 'dismantled') drawCamp(x, y, k, p.camp.status === 'hamlet');
+    }
+  }
+  for (const PP of allPorts().filter(x => x.built)) {
+    const P = depotById(PP.depotId);
+    ctx.fillStyle = '#2a2620';
+    ctx.beginPath();
+    ctx.arc((P.x + 0.22) * k, (P.y + 0.22) * k, k * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f3ede0';
+    ctx.font = `${Math.max(9, k * 0.26) | 0}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚓', (P.x + 0.22) * k, (P.y + 0.24) * k);
+  }
+
+
+  // Bourgs officiels : un plan de rues dans la case, et leur nom
+  for (const t of state.towns) {
+    const x = t.x * k, y = t.y * k;
+    ctx.fillStyle = 'rgba(243, 237, 224, 0.55)';
+    ctx.fillRect(x + 2, y + 2, k - 4, k - 4);
+    ctx.strokeStyle = '#5a4a3a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (const f of [0.33, 0.66]) {
+      ctx.moveTo(x + k * f, y + 3); ctx.lineTo(x + k * f, y + k - 3);
+      ctx.moveTo(x + 3, y + k * f); ctx.lineTo(x + k - 3, y + k * f);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#2a2620';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 2, y + 2, k - 4, k - 4);
+  }
+
+  // Gisements confirmés : petit losange dans le coin bas gauche ; indices moyens ou forts : un point pâle
+  for (const c of state.cells) {
+    const hint = !c.found && c.hints && Object.entries(c.hints).filter(([, l]) => l !== 'weak').sort((a, b) => hintRank[b[1]] - hintRank[a[1]])[0];
+    if (hint) {
+      ctx.fillStyle = { limestone: '#e8e4d8', clay: '#b5651d', iron: '#7a2e1f', coal: '#222', sulfur: '#d8c21a' }[hint[0]];
+      ctx.globalAlpha = hint[1] === 'strong' ? 0.9 : 0.5;
+      ctx.beginPath(); ctx.arc((c.x + 0.2) * k, (c.y + 0.8) * k, k * 0.07, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (!c.found) continue;
+    const x = (c.x + 0.2) * k, y = (c.y + 0.8) * k, s = k * 0.12;
+    ctx.fillStyle = { limestone: '#e8e4d8', clay: '#b5651d', iron: '#7a2e1f', coal: '#222', sulfur: '#d8c21a' }[c.found];
+    ctx.strokeStyle = '#2a2620';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Prospections en cours : un point d'interrogation
+  ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const s of state.surveys) {
+    ctx.fillStyle = '#f3ede0';
+    ctx.fillText('?', (s.x + 0.25) * k, (s.y + 0.75) * k);
+  }
+  // Exploitations : rond de couleur avec leur initiale
+  const facilitySpot = { logging: [0.32, 0.5], quarry: [0.68, 0.5], sawpit: [0.5, 0.36], farm: [0.5, 0.66], toolworks: [0.74, 0.74], palm: [0.26, 0.74], fishery: [0.74, 0.26],
+    charcoal: [0.26, 0.26], ironMine: [0.5, 0.5], soapworks: [0.14, 0.5], bloomery: [0.32, 0.86], clayPit: [0.68, 0.14], brickworks: [0.86, 0.5] }; // plusieurs sur une case
+  for (const f of state.facilities) {
+    const def = FACILITIES[f.type];
+    const [ox, oy] = facilitySpot[f.type] || [0.5, 0.5];
+    const x = (f.x + ox) * k, y = (f.y + oy) * k;
+    ctx.fillStyle = def.color;
+    ctx.strokeStyle = '#f3ede0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, k * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f3ede0';
+    ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
+    ctx.fillText(def.short, x, y + 1);
+  }
+
+  // Entrepôts construits (hors port) : un carré « E »
+  for (const w of warehouses()) {
+    if (w.id === state.port.depotId) continue;
+    const x = (w.x + 0.06) * k, y = (w.y + 0.06) * k, s = k * 0.3;
+    ctx.fillStyle = '#6b4423';
+    ctx.fillRect(x, y, s, s);
+    ctx.fillStyle = '#f3ede0';
+    ctx.font = `bold ${Math.max(8, k * 0.22) | 0}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('E', x + s / 2, y + s / 2 + 1);
+  }
+
+  // Bureaux
+  for (const o of state.offices) {
+    const x = (o.x + 1) * k - k * 0.36, y = o.y * k + 2;
+    ctx.fillStyle = '#2a2620';
+    ctx.fillRect(x, y, k * 0.34, k * 0.34);
+    ctx.fillStyle = '#f3ede0';
+    ctx.font = `bold ${Math.max(8, k * 0.24) | 0}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(OFFICE_TYPES[o.type].short, x + k * 0.17, y + k * 0.18);
+  }
+
+  // Débarquement
+  const L = state.landing;
+  ctx.strokeStyle = '#2a2620';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(L.x * k + 2, L.y * k + 2, k - 4, k - 4);
+
+  // Survol et sélection
+  if (selected) { ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5; ctx.strokeRect(selected.x * k + 1, selected.y * k + 1, k - 2, k - 2); }
+  if (hover) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(hover.x * k + 1, hover.y * k + 1, k - 2, k - 2); }
+
+  // Échelle et nord, fixes à l'écran ; la barre d'échelle suit le zoom
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const km = z >= 3 ? 2 : z >= 1.5 ? 5 : 10;
+  const len = km / MAP.cellKm * k * z;
+  ctx.fillStyle = ctx.strokeStyle = '#f3ede0';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(k * 0.5, W - k * 0.5); ctx.lineTo(k * 0.5 + len, W - k * 0.5);
+  ctx.moveTo(k * 0.5, W - k * 0.65); ctx.lineTo(k * 0.5, W - k * 0.35);
+  ctx.moveTo(k * 0.5 + len, W - k * 0.65); ctx.lineTo(k * 0.5 + len, W - k * 0.35);
+  ctx.stroke();
+  ctx.font = `${Math.max(9, k * 0.32) | 0}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(`${km} km`, k * 0.5 + len / 2, W - k * 0.6);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('N ↑', W - k * 0.8, W - k * 0.5);
+}
+
+// Tente (camp) ou maison (hameau) dans le coin de la case
+function drawCamp(x, y, k, hamlet) {
+  const cx = x + k * 0.78, cy = y + k * 0.3, s = k * 0.18;
+  ctx.fillStyle = hamlet ? '#7a4b2a' : '#e8dcc0';
+  ctx.strokeStyle = '#2a2620';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  if (hamlet) {
+    ctx.moveTo(cx - s, cy + s); ctx.lineTo(cx - s, cy); ctx.lineTo(cx, cy - s); ctx.lineTo(cx + s, cy); ctx.lineTo(cx + s, cy + s);
+  } else {
+    ctx.moveTo(cx - s, cy + s); ctx.lineTo(cx, cy - s); ctx.lineTo(cx + s, cy + s);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawShip(x, y, k) {
+  ctx.fillStyle = '#3b2a1a';
+  ctx.beginPath();
+  ctx.moveTo(x - k * 0.32, y);
+  ctx.lineTo(x + k * 0.32, y);
+  ctx.lineTo(x + k * 0.2, y + k * 0.14);
+  ctx.lineTo(x - k * 0.2, y + k * 0.14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f3ede0';
+  ctx.beginPath();
+  ctx.moveTo(x - k * 0.02, y - k * 0.04);
+  ctx.lineTo(x - k * 0.02, y - k * 0.42);
+  ctx.lineTo(x - k * 0.26, y - k * 0.04);
+  ctx.closePath();
+  ctx.moveTo(x + k * 0.04, y - k * 0.04);
+  ctx.lineTo(x + k * 0.04, y - k * 0.36);
+  ctx.lineTo(x + k * 0.22, y - k * 0.04);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Barre du haut : on ne touche au DOM que si la valeur change (évite de relancer la mise en page chaque jour)
+const hudEls = {};
+const hudEl = id => hudEls[id] || (hudEls[id] = document.getElementById(id));
+function setHud(id, text, cls) {
+  const el = hudEl(id);
+  if (!el) return null;
+  if (el.textContent !== text) el.textContent = text;
+  if (cls !== undefined && el.className !== cls) el.className = cls;
+  return el;
+}
+function renderHud() {
+  setHud('date', DATE_LONG.format(gameDate()));
+  setHud('week', 'semaine ' + fmt(state.week));
+  setHud('treasury', fmt(state.treasury));
+  const cur = currentBalance(), need = financingNeed();
+  setHud('balance', fmtSigned(cur), cur < 0 ? 'neg' : 'pos');
+  setHud('need', fmtSigned(need), need < 0 ? 'neg' : 'pos');
+  const m = autonomyMonths();
+  setHud('autonomy', autonomyText(m), m < 6 ? 'neg' : m < 12 ? '' : 'pos');
+  const pop = totalPopulation();
+  setHud('population', fmt(pop));
+  const y = gdpYear();
+  const gdpEl = setHud('gdp', fmt(y));
+  if (gdpEl) {
+    const title = `Produit intérieur brut des 12 derniers mois (somme des valeurs ajoutées ; annualisé la première année) : ${fmt(pop ? y / pop : 0)} par habitant ; ${fmt(gdpMonth())} le dernier mois. Détail aux Finances et à l’Institut des statistiques.`;
+    if (gdpEl.parentElement.title !== title) gdpEl.parentElement.title = title;
+  }
+  setHud('coverage', fmt(coverageShare() * 100) + ' %');
+  const n = visibleDossiers().length;
+  const btn = setHud('dossiersBtn', `${fmt(n)} dossier${n > 1 ? 's' : ''} en attente`);
+  if (btn.hidden !== !n) btn.hidden = !n;
+}
+
+function formatTravel(days) {
+  if (!isFinite(days)) return 'inaccessible à pied';
+  if (days < 1) { const h = Math.round(days * 24); return h ? h + ' h' : 'sur place'; }
+  return fmt(days) + ' j';
+}
+
+function row(label, value) { return `<tr><th>${label}</th><td>${value}</td></tr>`; }
+
+// Ligne d'information sur la case survolée, au-dessus de la carte
+function renderHoverInfo() {
+  const el = document.getElementById('hoverinfo');
+  if (pick) {
+    const c = hover && isLandCell(hover) ? hover : null;
+    if (pick.kind === 'roadEnd') {
+      const info = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de marche depuis le port${c.y === 0 ? ' (frontière nord)' : ''}` : '';
+      el.innerHTML = `<b>Destination de la piste</b> : cliquez une case · Échap pour annuler${info}`;
+    } else {
+      const p = projectById(pick.projectId);
+      const err = hover ? siteError(PROJECTS[p.type], hover) : null;
+      const info = hover ? ` · ${cellName(hover)} : ${err || 'possible, ' + formatTravel(homeDays(hover)) + ' des logements' + (homeDays(hover) > CAMP.commuteMaxDays ? ', camp nécessaire' : '')}` : '';
+      el.innerHTML = `<b>Emplacement du ${p.name.toLowerCase()}</b> : cliquez une case · Échap pour annuler${info}`;
+    }
+    return;
+  }
+  const c = hover;
+  if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour l’ouvrir, double-cliquez pour la voir en grand.'; return; }
+  let t = `${cellName(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}${c.palm ? ', palmiers' : ''}`;
+  if (isLandCell(c)) t += ` · ${fmt(c.alt)} m · ${formatTravel(travelDays(cellOf(portDepot()), c))} du port`;
+  if (c.pop) t += ` · ${fmt(c.pop)} hab.${c.hamlet ? ' (hameau)' : ''}`;
+  const town = townAt(c);
+  if (town) t += ` · ${town.name}`;
+  const d = depotAt(c);
+  if (d) t += ` · ${d.name}`;
+  const p = projectAt(c);
+  if (p) t += ` · ${p.name} ${fmt(p.progress * 100)} %`;
+  if (c.found) t += ` · gisement de ${DEPOSITS[c.found].toLowerCase()}`;
+  else if (c.hints && Object.keys(c.hints).length) t += ` · indices : ${hintsText(c)}`;
+  el.textContent = t;
+}
+
+// ---------- Petits gabarits HTML ----------
+const note = t => `<p class="note">${t}</p>`;
+const bar = (v, label = '') => `<div class="bar"><span style="width:${clamp(v * 100, 0, 100)}%"></span><b>${label || fmt(v * 100) + ' %'}</b></div>`;
+const button = (action, label, attrs = '') => `<button data-action="${action}" ${attrs}>${label}</button>`;
+const etaText = p => p.status === 'done' ? 'achevé le ' + shortDate(p.endDay) : p.eta ? shortDate(p.eta) : 'indéterminée' + (p.etaReason ? ` : ${p.etaReason}` : '');
+const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.working ? 'en cours' : 'arrêté';
+
+const stockRows = stock => {
+  const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
+  return goods.length ? goods.map(g => row(GOODS[g].name, qtyLabel(g, stock[g]))).join('') : row('Vide', '');
+};
+
+function transportLine(o) {
+  const inRoad = sumQty(state.inTransit, t => t.order === o.id);
+  let html = `<li><b>${cargo(o.good, o.total)}</b> → ${depotById(o.to).name}`;
+  if (o.project) html += ` <small>(${projectById(o.project).name})</small>`;
+  if (o.facility) html += ` <small>(production de ${facilityName(facilityById(o.facility))})</small>`;
+  html += `<br>${qtyLabel(o.good, o.qty)} à expédier · ${qtyLabel(o.good, inRoad)} en route · ${formatTravel(tripDays(o))} de trajet`;
+  if (o.blocked) html += `<br><span class="warn">Bloqué : ${o.blocked}.</span>`;
+  return html + '</li>';
+}
+
+function shipsHtml() {
+  if (!state.ships.length) return note('Aucun navire attendu.');
+  return '<ul class="list">' + state.ships.map(s => {
+    const what = `${cargo(s.good, s.qty)}${tonsNote(s.good, s.qty)}${s.owner === 'private' ? ' <small>(commerçants)</small>' : ''}`;
+    const from = ROUTES[s.route || 'bahari'].name;
+    return s.status === 'anchor'
+      ? `<li><b>${s.name}</b> · au mouillage<br>reste ${what} à décharger</li>`
+      : `<li><b>${s.name}</b> · ${s.land ? 'en route depuis' : 'en mer depuis'} ${from}<br>${what}, arrivée le ${shortDate(s.arriveDay)}${s.land && !borderDepot() ? ' <span class="warn">(attend un poste frontière)</span>' : ''}</li>`;
+  }).join('') + '</ul>';
+}
+
+// ---------- Panneau de droite : la case sélectionnée ----------
+function renderPanel() {
+  const c = selected || cellOf(portDepot());
+  let html = cellHtml(c);
+  const d = depotAt(c);
+  if (d) {
+    const isPort = d.id === state.port.depotId;
+    html += `<h3>${isPort ? 'Stock du port' : d.name}</h3><table>${stockRows(d.stock)}</table>`;
+    if (isPort) {
+      html += `<table>${row('Déchargement', `${fmt(state.port.unloadTPerWeek)} t / semaine`)}${row('Navires attendus', fmt(state.ships.length))}</table>`;
+      html += button('open-bureau', 'Port, marchandises et contrats : Commerce', 'data-id="commerce" class="wide"');
+    }
+  }
+  const p = projectAt(c);
+  if (p) {
+    html += `<h3>${p.name}</h3>${bar(p.progress)}<table>${row('État', statusText(p))}${row('ETA', etaText(p))}</table>`;
+    if (p.blockers.length && p.status === 'active' && !p.working) html += `<p class="warn">${p.blockers.join(' ; ')}</p>`;
+    html += button('open-project', 'Ouvrir la fiche du projet', `data-id="${p.id}" class="wide"`);
+  }
+  const here = facilitiesAt(c);
+  for (const f of here) {
+    const def = FACILITIES[f.type];
+    html += `<h3>${def.name}</h3><table>${row('Ouvriers', Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · '))}${row('Production', `${cargo(def.output, f.lastOutput)} / semaine`)}${row('Expédiée vers', outputDestination(f).name)}</table>`;
+    if (f.blockers.length) html += `<p class="warn">${f.blockers.join(' ; ')}</p>`;
+  }
+  if (here.length) html += button('open-enterprise', `Ouvrir l’entreprise : ${ENTERPRISES[here[0].type].name}`, `data-type="${here[0].type}" class="wide"`);
+  if (isLandCell(c)) {
+    const inRecon = state.surveys.some(s => s.kind === 'recon' && Math.abs(s.x - c.x) <= 1 && Math.abs(s.y - c.y) <= 1);
+    const inStudy = state.surveys.some(s => s.kind !== 'recon' && s.x === c.x && s.y === c.y);
+    if (!inRecon) html += button('recon', `Reconnaissance de la zone 3 × 3 (${fmt(SURVEY.recon.cost)}, ~${fmt(SURVEY.recon.weeks)} sem., 1 T + 4 N)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`);
+    if (!c.found && !inStudy) { const q = studyCost(c); html += button('survey', `Étude détaillée de la case (${fmt(q.cost)}, ${fmt(q.weeks)} sem., 1 D + 1 T + 4 N)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`); }
+  }
+  // Trois dossiers : le rapport de la case, ce qui s'y est passé, et le journal général (toujours là)
+  const cellLog = cellJournal(c);
+  const tab = ui.panelTab || 'report';
+  const journal = state.log.slice(0, 14).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('');
+  document.getElementById('panel').innerHTML = `
+    <div class="case-file">
+      <div class="file-tabs">
+        <button data-action="panel-tab" data-tab="report" class="${tab === 'report' ? 'active' : ''}">Rapport de la case</button>
+        <button data-action="panel-tab" data-tab="log" class="${tab === 'log' ? 'active' : ''}">Journal de la case${cellLog.length ? ` (${fmt(cellLog.length)})` : ''}</button>
+      </div>
+      <div class="file-body">${tab === 'report' ? html : (cellLog.length ? '<ul class="journal">' + cellLog.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>' : '<p class="note">Rien ne s’est encore passé sur cette case.</p>')}</div>
+    </div>
+    <div class="case-file journal-file">
+      <div class="file-tabs"><span class="file-label">Journal général</span></div>
+      <div class="file-body"><ul class="journal">${journal || '<li>Rien encore.</li>'}</ul></div>
+    </div>`;
+}
+// Ce qui s'est passé sur une case : le journal qui la nomme, et l'historique de ses chantiers
+function cellJournal(c) {
+  const name = cellName(c);
+  const re = new RegExp(`(^|[^A-Z0-9])${name}([^0-9]|$)`);
+  const list = state.log.filter(e => re.test(e.msg)).map(e => ({ day: e.day, msg: e.msg }));
+  for (const p of state.projects.filter(p => p.x === c.x && p.y === c.y)) for (const e of p.history) list.push({ day: e.day, msg: `${p.name} : ${e.msg}` });
+  return list.sort((a, b) => b.day - a.day).slice(0, 30);
+}
+
+function cellHtml(c) {
+  let html = `<h2>Case ${cellName(c)}</h2>`;
+  html += `<p class="sub">${fmt(c.x * MAP.cellKm)}–${fmt((c.x + 1) * MAP.cellKm)} km est · ${fmt(c.y * MAP.cellKm)}–${fmt((c.y + 1) * MAP.cellKm)} km sud de la frontière</p>`;
+  html += '<table>';
+  html += row('Terrain', TERRAINS[c.terrain].name + (c.forest ? ', boisé' : '') + (c.palm ? ', palmeraie naturelle' : ''));
+  if (isLandCell(c)) {
+    html += row('Altitude', fmt(c.alt) + ' m');
+    const surveying = state.surveys.find(s => s.kind !== 'recon' ? s.x === c.x && s.y === c.y : Math.abs(s.x - c.x) <= 1 && Math.abs(s.y - c.y) <= 1);
+    html += row('Gisement', c.found ? `${DEPOSITS[c.found]} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), confirmé` : surveying ? `${surveying.kind === 'recon' ? 'reconnaissance' : 'étude détaillée'}, résultat le ${shortDate(surveying.doneDay)}` : c.studied ? 'aucun trouvé par l’étude détaillée' : 'inconnu');
+    if (c.hints && Object.keys(c.hints).length && !c.found) html += row('Indices', hintsText(c));
+    html += row('Population', fmt(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
+    html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
+    html += row('Traversée', formatTravel(c.cross));
+    html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
+  }
+  html += '</table>';
+  if (c.x === state.landing.x && c.y === state.landing.y) html += note('Site de débarquement des colons, près de l’embouchure du fleuve. Ils y logent ; la préfecture, la police et la douane y siègent.');
+  if (c.road) html += note('Une piste traverse cette case.');
+  const stage = state.stages.find(s => s.x === c.x && s.y === c.y);
+  if (stage) html += note(`Étape n° ${stage.n} de la piste : site possible d’un futur bourg.`);
+  const town = townAt(c);
+  if (town) html += `<h3>${town.name}</h3><table>${row('Fondé le', shortDate(town.day))}${row('Lots', fmt(town.housing))}${row('Places bâties', fmt(placesAt(c)))}${row('Habitants', fmt(c.pop))}</table>` + note('Bourg officiel : les ouvriers des chantiers proches y logent, sans camp ; les ménages y bâtissent leurs places sur les lots tracés.');
+  else if (c.pop > 0 && isLandCell(c)) html += `<p>Logement : ${fmt(placesAt(c))} places bâties pour ${fmt(c.pop)} habitants (${fmt(lotsAt(c))} lots)${statePresent(c) ? '' : ' — l’État n’est pas présent : les ménages n’y bâtissent pas'}.</p>`;
+  return html;
+}
+
+// ---------- Volet du bas : bureaux et fiches de projet ----------
+const ui = { bureau: null, tab: 0, project: null, spGood: 'tools', spQty: 10, journalFilter: '',
+  mission: { country: 'far', kind: 'sell', good: 'palmOil', monthly: 5, price: 0, factor: 0.9 } }; // mandat de la prochaine mission
+let drawerWasOpen = false;
+
+function renderDrawer() {
+  const el = document.getElementById('bureau');
+  const open = !!(ui.bureau || ui.project || ui.enterprise);
+  document.body.classList.toggle('bureau-full', open && !!ui.fullscreen);
+  // Hauteur de la barre du haut (pour le plein écran) : suivie par un observateur, sans relire la mise en page à chaque semaine
+  const top = document.getElementById('topbar');
+  if (top && !top.dataset.observed) {
+    top.dataset.observed = '1';
+    new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', top.offsetHeight + 'px')).observe(top);
+  }
+  el.hidden = !open;
+  document.querySelectorAll('#bureaus button').forEach(b => b.classList.toggle('active', b.dataset.bureau === ui.bureau));
+  if (open !== drawerWasOpen) { drawerWasOpen = open; requestAnimationFrame(resizeCanvas); }
+  if (!open) return;
+  // Ne pas reconstruire le volet pendant que le joueur saisit une valeur
+  const f = document.activeElement;
+  if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT')) return;
+  el.innerHTML = ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau);
+  foldDrawer(el, ui.project ? 'fiche' : ui.enterprise ? 'entreprise' : `${ui.bureau}:${ui.tab}`);
+  updateQuotes();
+}
+
+// Sections repliables et listes courtes : chaque titre replie ce qui le suit jusqu'au titre suivant,
+// et une longue liste ne montre que ses premières lignes. Les choix du joueur sont gardés (et retenus par ce navigateur).
+const FOLDED_BY_DEFAULT = ['Lancer un projet', 'Journal des chantiers', 'Prix du marché (au port)', 'Routes', 'Dernières semaines',
+  'Lancer une mission commerciale', 'Commande spéciale (sans attendre le Commerce)', 'Gisements reconnus', 'Prospections en cours',
+  'Attractivité', 'Ménages', 'Commerçants', 'Navires', 'Flux en cours', 'Historique'];
+const LIST_LIMIT = 8;
+try { Object.assign(ui, JSON.parse(localStorage.getItem('rasi-interface') || '{}')); } catch (e) { /* stockage indisponible */ }
+ui.folds = ui.folds || {};
+ui.expanded = ui.expanded || {};
+ui.pages = ui.pages || {}; // page ouverte du dossier de chaque bureau
+ui.secs = ui.secs || {};   // secrétariat ouvert de chaque ministère
+const saveUiPrefs = () => { try { localStorage.setItem('rasi-interface', JSON.stringify({ folds: ui.folds, expanded: ui.expanded, pages: ui.pages, secs: ui.secs })); } catch (e) { /* rien */ } };
+
+function foldDrawer(el, scope) {
+  if (el.querySelector('.binder')) return listLimits(el, scope); // ministère : les secrétariats sont déjà des pages
+  // Chaque section du volet est une page du dossier ; l'onglet qui dépasse en haut ouvre sa page, une seule à la fois
+  const pages = [];
+  for (const h of el.querySelectorAll('h3')) {
+    const title = h.textContent.trim();
+    const body = document.createElement('div');
+    body.className = 'fold-body';
+    let n = h.nextSibling;
+    while (n && !(n.nodeType === 1 && n.tagName === 'H3')) { const next = n.nextSibling; body.appendChild(n); n = next; }
+    const page = document.createElement('section');
+    page.className = 'folder';
+    h.before(page);
+    page.append(h, body);
+    pages.push({ page, title });
+  }
+  const body = el.querySelector('.bureau-body');
+  if (!body || !pages.length) return listLimits(el, scope);
+  const key = scope.split(':')[0];
+  const active = pages.find(p => p.title === ui.pages[key]) || pages[0];
+  // Plein écran : toutes les pages à la fois, côte à côte, chacune avec son titre
+  if (ui.fullscreen) {
+    const file = document.createElement('div');
+    file.className = 'folders all';
+    for (const p of pages) { p.page.hidden = false; file.append(p.page); }
+    body.append(file);
+    for (const c of body.querySelectorAll('.cols > div')) if (!c.textContent.trim()) c.remove();
+    for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
+    return listLimits(el, scope);
+  }
+  const tabs = document.createElement('nav');
+  tabs.className = 'folder-tabs';
+  tabs.innerHTML = pages.map(p => `<button data-action="folder-page" data-key="${key}" data-title="${p.title.replace(/"/g, '&quot;')}" class="${p === active ? 'active' : ''}">${p.title}</button>`).join('');
+  const file = document.createElement('div');
+  file.className = 'folders';
+  for (const p of pages) { p.page.hidden = p !== active; file.append(p.page); }
+  body.append(tabs, file);
+  for (const c of body.querySelectorAll('.cols > div')) if (!c.textContent.trim()) c.remove();
+  for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
+  listLimits(el, scope);
+}
+// Les longues listes ne montrent que leurs premières lignes
+function listLimits(el, scope) {
+  [...el.querySelectorAll('table.grid, ul.list, ul.journal')].forEach((t, i) => {
+    const rows = t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children];
+    if (rows.length <= LIST_LIMIT + 2) return;
+    const key = scope + '|' + i;
+    const open = !!ui.expanded[key];
+    if (!open) rows.slice(LIST_LIMIT).forEach(r => { r.hidden = true; });
+    t.insertAdjacentHTML('afterend', `<button class="more" data-action="more" data-key="${key}">${open ? 'Réduire la liste' : `Voir les ${fmt(rows.length - LIST_LIMIT)} autres lignes`}</button>`);
+  });
+}
+
+// ================= Ministères en secrétariats =================
+// Chaque ministère est un classeur : des intercalaires sur le bord gauche, une page complète par secrétariat.
+// Une page assemble des éléments existants : sections des vues (par leur titre, « bureau:titre » pour une autre vue),
+// '@kpis' (en-tête de la vue), '@dossiers', '@totals' (OPEX et CAPEX), '@opex', '@capex', '@reforms', ou une fonction '@fn:nom'.
+// Rien n'est perdu : une section de la vue qui n'est rangée nulle part va au Secrétariat général.
+const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Ministères';
+const SECRETARIATS = {
+  finance: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Synthèse', 'PIB et ratios']],
+    ['Trésor', ['Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Arrêt des chantiers']],
+    ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
+    ['Budget', ['Recettes', 'Dépenses', '@opex', '@capex']],
+    ['Dette', ['Dette', 'Pénalités commerciales']],
+    ['Fiscalité et douanes', ['Taux et droits', '@fn:customs']],
+    ['Entreprises publiques', ['Politique du capital', 'Entreprises publiques']],
+  ],
+  economy: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Bilan des ressources (par mois)', 'Ménages', 'Panier (par mois)', 'Alimentation']],
+    ['Sites de production', ['Entreprises publiques', 'Sites de production', 'Secteur privé', 'Friches']],
+    ['Agrandissements', ['@fn:expansions']],
+    ['Prospection', ['Gisements reconnus', 'Indices', 'Prospections en cours']],
+    ['Coûts de production', ['Coûts de production comparés']],
+
+  ],
+  commerce: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
+    ['Ports et navires', ['Ports', 'Navires']],
+    ['Importations', ['Marchandises', 'Commande spéciale (sans attendre le Commerce)', 'Routes']],
+    ['Stocks et entrepôts', [DISTRIBUTION.name, 'Entrepôts']],
+    ['Transport', ['@fn:transport', '@fn:carts', 'Flux en cours']],
+    ['Marché intérieur', ['Ventes par produit', 'economy:Prix du marché (au port)', 'economy:Commerçants']],
+    ['Accords commerciaux', ['Accords commerciaux', 'Contrats de commerce']],
+  ],
+  works: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Maître d’œuvre de tous les chantiers']],
+    ['Projets', ['@capex', 'construction:Journal des chantiers']],
+    ['Routes', ['@fn:roads']],
+    ['Camps', ['@fn:camps']],
+    ['Corps des ouvriers', ['@opex', 'Main-d’œuvre', '@fn:labor']],
+  ],
+  interior: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Groupes de population', 'Marché du travail']],
+    ['Logement', ['Logement']],
+    ['Immigration', ['Attractivité', 'Canaux d’immigration', '@reforms']],
+    ['Administration territoriale', ['@fn:offices', '@opex']],
+    ['Police', ['@fn:police']],
+  ],
+  foreign: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Comptes rendus des missions']],
+    ['Missions', ['Préparer une mission', 'Destinations', 'Missions en cours']],
+    ['Offres', ['Offres rapportées par les missions']],
+    ['Contrats', ['@fn:stateContracts']],
+    ['Relations par pays', ['@fn:relations', 'Fournisseurs trouvés']],
+  ],
+  agriculture: [['Secrétariat général', ['@kpis', '@dossiers', '@totals', '@opex', '@capex']]],
+  research: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Programmes en cours', 'Améliorations au point']],
+    ['Toutes les améliorations', ['@fn:researchAll']],
+  ],
+  health: [['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Santé publique', '@opex', '@capex']]],
+  defense: [['Secrétariat général', ['@kpis', '@dossiers', '@totals', '@opex', '@capex']]],
+};
+// Chaque ministère (sauf la Recherche elle-même) a un onglet « Veille technologique »
+for (const id in SECRETARIATS) if (id !== 'research' && isMinistryId(id)) SECRETARIATS[id].push(['Veille technologique', ['@watch']]);
+// Le secrétariat qui traite chaque type de dossier
+const DOSSIER_SEC = { camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
+
+// Découpe une vue en sections : { head, sections: Map(titre → html) }
+function viewSections(html) {
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  const sections = new Map();
+  for (const h3 of [...box.querySelectorAll('h3')]) {
+    const wrap = document.createElement('div');
+    const parts = [h3];
+    let n = h3.nextSibling;
+    while (n && !(n.nodeType === 1 && (n.tagName === 'H3' || (n.querySelector && n.querySelector('h3'))))) { parts.push(n); n = n.nextSibling; }
+    for (const p of parts) wrap.appendChild(p);
+    sections.set(h3.textContent.trim(), wrap.innerHTML);
+  }
+  for (const c of [...box.querySelectorAll('.cols > div, .cols')]) if (!c.textContent.trim()) c.remove();
+  return { head: box.innerHTML, sections };
+}
+const viewCache = {};
+const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'construction' ? constructionHtml() : BUREAU_VIEWS[id] ? BUREAU_VIEWS[id]() : ''));
+
+// Pages faites pour les secrétariats, à partir de ce qui existe déjà
+const SEC_FN = {
+  customs: () => `<h3>Douane par produit</h3><table class="grid"><tr><th>Bien</th><th>Route la moins chère</th><th>Taux</th></tr>`
+    + stockGoods().filter(g => !GOODS[g].exportOnly).map(g => { const b = bestRoute(g); return b ? `<tr><td>${GOODS[g].name}</td><td>${ROUTES[b.route].name}</td><td>${fmt(customsFor(b.route, g) * 100)} %</td></tr>` : ''; }).join('') + '</table>'
+    + note('Un accord commercial avec baisse réciproque réduit la douane sur ses produits.'),
+  expansions: () => {
+    const sites = state.facilities.filter(f => !f.firm);
+    if (!sites.length) return '<h3>Agrandissements</h3>' + note('Aucun site de production à agrandir.');
+    return '<h3>Agrandissements</h3><table class="grid"><tr><th>Site</th><th>Postes</th><th>Niveau</th></tr>'
+      + sites.map(f => `<tr><td>${facilityName(f)}</td><td>${Object.keys(FACILITIES[f.type].max).map(q => `${fmt(maxOf(f, q))} ${q}`).join(' · ')}</td><td>${expandCell(f)}</td></tr>`).join('') + '</table>'
+      + note(`Chaque niveau ajoute ${fmt(EXPAND.perLevel * 100)} % de postes, jusqu’au niveau ${fmt(EXPAND.maxLevel)}.`);
+  },
+  carts: () => '<h3>Charrettes par entrepôt</h3><table class="grid"><tr><th>Entrepôt</th><th>Charrettes</th><th>En service</th><th>Occupées</th></tr>'
+    + warehouses().map(w => `<tr><td>${w.name}</td><td>${w.id === state.port.depotId ? fmt(w.carts || 0) : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`}</td><td>${fmt(cartsInService(w))}</td><td>${fmt(w.cartsUsed || 0)}${w.blockedWeeks ? ' <span class="warn">saturé</span>' : ''}</td></tr>`).join('') + '</table>'
+    + note('Surfaces : hors piste ~12 km par jour et 0,5 t par charrette ; piste ~20 km et 1 t ; route empierrée ~27 km et 1,5 t.'),
+  roads: () => {
+    const roads = topProjects().filter(p => p.type === 'road');
+    let html = `<h3>Routes</h3><p>${fmt(state.cells.filter(c => c.road && !c.paved).length * MAP.cellKm)} km de piste · ${fmt(pavedKm())} km de route empierrée (cantonniers : ${fmt(pavedKm() * ROAD.pavedUpkeepPerKmMonth)} par mois)</p>`;
+    html += roads.length ? projectList(roads) : note('Aucune route. On la lance depuis « Chantiers », entre deux entrepôts, bourgs ou l’avant-poste.');
+    return html + button('prepare', 'Préparer une route', 'data-type="road"');
+  },
+  camps: () => {
+    const list = state.projects.filter(p => p.camp && p.camp.status !== 'dismantled');
+    return '<h3>Camps</h3>' + (list.length ? '<table class="grid"><tr><th>Chantier</th><th>Case</th><th>État</th><th>Occupants</th></tr>'
+      + list.map(p => `<tr><td>${p.name}</td><td>${cellName(p)}</td><td>${{ active: 'en service', pending: 'sort à décider', hamlet: 'laissé (hameau)' }[p.camp.status]}</td><td>${fmt(p.camp.occupants || 0)}</td></tr>`).join('') + '</table>' : note('Aucun camp.'))
+      + note(`Un camp laissé coûte ${fmt(CAMP.upkeepPerPlaceMonth)} par place et par mois tant qu’il n’est pas un bourg.`);
+  },
+  labor: () => laborMarketHtml(),
+  offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
+    + state.offices.map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(OFFICE_TYPES[o.type].opexMonth)}</td></tr>`).join('') + '</table>'
+    + `<p>Couverture du territoire : ${fmt(coverageShare() * 100)} % ; population administrée : ${fmt(adminShare() * 100)} %.</p>`,
+  police: () => {
+    const posts = state.offices.filter(o => o.type === 'police');
+    const unadmin = state.cells.filter(c => c.pop > 0 && c.coverage <= 0.5);
+    return '<h3>Police</h3>' + (posts.length ? '<ul class="list">' + posts.map(o => `<li>Poste de police en ${cellName(o)}</li>`).join('') + '</ul>' : note('Aucun poste.'))
+      + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmt(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
+  },
+  stateContracts: () => stateContractsHtml(),
+  researchAll: () => researchHtml(null),
+  transport: () => transportHtml(),
+  loans: () => {
+    const loans = state.loans || [];
+    return '<h3>Prêts bilatéraux</h3>' + (loans.length ? '<table class="grid"><tr><th>Prêteur</th><th>Encours</th><th>Mensualité</th><th>État</th></tr>'
+      + loans.map(l => `<tr><td>${MARKETS[l.lender].name}</td><td>${fmt(l.principal)}</td><td>${fmt(l.monthly)}</td><td>${l.defaulted ? '<span class="warn">défaut</span>' : l.monthsLeft <= 0 ? 'remboursé' : l.late ? `<span class="warn">${fmt(l.late)} mois de retard</span>` : 'à jour'}</td></tr>`).join('') + '</table>' : note('Aucun prêt.'));
+  },
+  relations: () => '<h3>Relations par pays</h3><table class="grid"><tr><th>Pays</th><th>Relation</th><th>Accord</th><th>Contrats</th><th>Prêts</th></tr>'
+    + Object.keys(MARKETS).map(c => `<tr><td>${MARKETS[c].name} <small>(${MARKETS[c].role})</small></td><td>${bar((state.relations[c] ?? 50) / 100, fmt(state.relations[c] ?? 50))}</td>`
+      + `<td>${activeAgreements().some(a => a.country === c) ? 'oui' : '—'}</td><td>${fmt(state.contracts.filter(x => x.partner === c).length)}</td><td>${fmt((state.loans || []).filter(l => l.lender === c && !l.defaulted && l.monthsLeft > 0).length)}</td></tr>`).join('') + '</table>',
+};
+// Totaux d'OPEX et de CAPEX d'un ministère
+function totalsHtml(id) {
+  const projs = topProjects().filter(p => p.ministry === id && !selfBuilt(p));
+  const active = projs.filter(p => p.status === 'active');
+  const spent = projs.reduce((t, p) => t + (p.type === 'road' ? p.segments.reduce((u, x) => u + projectById(x).spent, 0) : p.spent), 0);
+  return `<h3>OPEX et CAPEX</h3><table>${row('Fonctionnement : besoin / mois', fmt(opexNeed(id)))}${row('Fonctionnement : consommé / mois', fmt(opexConsumed(id)))}`
+    + `${row('Chantiers en cours', fmt(active.length))}${row('Coût prévu des chantiers', fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0)))}${row('Engagé à ce jour', fmt(spent))}</table>`;
+}
+// Une page de secrétariat : les éléments rangés là, côte à côte
+function secretariatPage(id, name, parts, all) {
+  const v = viewOf(id);
+  const out = [];
+  for (const part of parts) {
+    if (part === '@kpis') { out.push(`<div class="sec-wide">${ministryHeader(id)}${v.head}</div>`); continue; }
+    if (part === '@dossiers') {
+      const mine = visibleDossiers(id).filter(d => name === 'Secrétariat général' || DOSSIER_SEC[d.type] === name);
+      if (mine.length) out.push(`<div class="sec-wide">${dossiersHtml(id, mine)}</div>`);
+      continue;
+    }
+    if (part === '@totals') { out.push(`<div>${totalsHtml(id)}</div>`); continue; }
+    if (part === '@opex') { out.push(`<div class="sec-wide"><h3>Fonctionnement (OPEX)</h3>${opexHtml(id)}</div>`); continue; }
+    if (part === '@capex') { out.push(`<div class="sec-wide"><h3>Chantiers portés (CAPEX)</h3>${capexHtml(id)}</div>`); continue; }
+    if (part === '@reforms') { if (BUREAU_REFORMS[id]) out.push(`<div class="sec-wide">${BUREAU_REFORMS[id]()}</div>`); continue; }
+    if (part.startsWith('@fn:')) { out.push(`<div>${SEC_FN[part.slice(4)](id)}</div>`); continue; }
+    if (part === '@watch') { out.push(`<div class="sec-wide">${watchHtml(id)}</div>`); continue; }
+    const [src, title] = part.includes(':') ? part.split(/:(.+)/) : [id, part];
+    const sec = viewOf(src).sections.get(title);
+    if (sec) out.push(`<div class="${/table class="grid"/.test(sec) ? 'sec-wide' : ''}">${sec}</div>`);
+  }
+  // Secrétariat général : tout ce que la vue contient et qui n'est rangé nulle part
+  if (name === 'Secrétariat général') {
+    // rangé ici, ou dans le secrétariat d'un autre ministère (« bureau:titre »)
+    const placed = new Set([...SECRETARIATS[id].flatMap(([, p]) => p), ...Object.values(SECRETARIATS).flatMap(x => x.flatMap(([, p]) => p)).filter(t => t.startsWith(id + ':')).map(t => t.slice(id.length + 1))]);
+    for (const [t, sec] of v.sections) if (!placed.has(t)) out.push(`<div>${sec}</div>`);
+  }
+  return `<section class="sec-page${all ? ' all' : ''}">${all ? `<h2 class="sec-title">${name}</h2>` : ''}<div class="sec-grid">${out.join('') || note('Rien pour l’instant.')}</div></section>`;
+}
+function ministryHtml(id) {
+  for (const k in viewCache) delete viewCache[k];
+  const b = BUREAUS.find(x => x.id === id), secs = SECRETARIATS[id];
+  const cur = secs.find(([n]) => n === ui.secs[id]) ? ui.secs[id] : secs[0][0];
+  const n = visibleDossiers(id).length;
+  const tabs = secs.map(([name]) => {
+    const k = visibleDossiers(id).filter(d => DOSSIER_SEC[d.type] === name).length;
+    return `<button data-action="open-sec" data-id="${id}" data-sec="${name}" class="${name === cur ? 'active' : ''}">${name}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`;
+  }).join('');
+  const body = ui.fullscreen ? secs.map(([name, parts]) => secretariatPage(id, name, parts, true)).join('') : secretariatPage(id, cur, secs.find(([x]) => x === cur)[1]);
+  return `
+    <div class="bureau-head">
+      <h2>${b.name}</h2><span class="sub">Ministère · ${b.role}</span>
+      ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
+      ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Le ministère en plein écran, tous les secrétariats"')}
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body binder">${ui.fullscreen ? '' : `<nav class="sec-tabs">${tabs}</nav>`}<div class="sec-content">${body}</div></div>`;
+}
+
+function bureauHtml(id) {
+  if (id === 'construction') return constructionHtml();
+  if (SECRETARIATS[id]) return ministryHtml(id);
+  const b = BUREAUS.find(x => x.id === id);
+  const tabs = BUREAU_TABS.map((t, i) =>
+    `<button data-action="tab" data-tab="${i}" ${i === 3 && !BUREAU_REFORMS[id] ? 'disabled title="Pas de réforme dans le prototype"' : ''} class="${i === ui.tab ? 'active' : ''}">${t}</button>`).join('');
+  const n = visibleDossiers(id === 'governor' ? null : id).length;
+  return `
+    <div class="bureau-head">
+      <h2>${b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
+      <div class="tabs">${tabs}</div>
+      ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
+      ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Ouvrir le bureau en plein écran, toutes les pages à la fois"')}
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">${bureauTabHtml(id, ui.tab)}</div>`;
+}
+
+// Un seul gabarit pour tous les bureaux : chaque bureau n'apporte que ses données.
+// Résumé exécutif = en-tête commun (indicateurs, dossiers) + vue propre au bureau.
+const BUREAU_VIEWS = {
+  governor: governorSummary,
+  commission: commissionSummary,
+  stats: statsSummary,
+  finance: financeSummary,
+  economy: economySummary,
+  commerce: commerceSummary,
+  works: worksSummary,
+  interior: interiorSummary,
+  foreign: foreignSummary,
+  research: researchSummary,
+  health: healthSummary,
+};
+const BUREAU_REFORMS = { interior: immigrationReforms };
+const isMinistry = id => BUREAUS.find(b => b.id === id).group === 'Ministères';
+
+function bureauTabHtml(id, tab) {
+  if (tab === 0) {
+    const view = BUREAU_VIEWS[id];
+    return (isMinistry(id) ? ministryHeader(id) + dossiersHtml(id) : '') + (view ? view() : note('Ce bureau n’a pas encore d’activité.'));
+  }
+  if (tab === 1) return opexHtml(id);
+  if (tab === 2) return capexHtml(id);
+  return BUREAU_REFORMS[id] ? BUREAU_REFORMS[id]() : note('Pas de réforme dans le prototype.');
+}
+
+// En-tête commun des ministères : loyauté, budget, chantiers, dossiers
+function ministryHeader(id) {
+  const hq = hqStatus(id);
+  const head = ministryHeader_(id);
+  return hq ? head + `<p class="${hqBuilt(id) ? 'note' : 'warn'}">${hq}</p>` : head;
+}
+function ministryHeader_(id) {
+  const loyal = loyaltyOf(id);
+  const need = opexNeed(id);
+  const items = [
+    ['Loyauté', fmt(loyal), loyal < LOYALTY.warnBelow ? 'neg' : ''],
+    ['Fonctionnement', need ? `${fmt(opexConsumed(id))} / mois (${fmt(funded(id) * 100)} %)` : 'aucun service', need && funded(id) < 1 ? 'neg' : ''],
+    ['Chantiers', fmt(topProjects().filter(p => p.ministry === id && p.status === 'active').length)],
+  ];
+  if (state.suspended.includes(id)) items.push(['Chantiers', 'suspendus', 'neg']);
+  return kpis(items);
+}
+
+// Dossiers en attente : coût, délai, effet, conséquence du refus ; accepter, reporter, refuser
+function dossiersHtml(ministry, only = null) {
+  const list = only || visibleDossiers(ministry);
+  if (!list.length) return ministry ? '' : note('Aucun dossier en attente.');
+  return '<p class="dossiers-title">Dossiers en attente</p><div class="dossiers">' + list.map(d => `
+    <div class="dossier">
+      <b>${d.title}</b> <small>· ${bureauName(d.ministry)} · ${shortDate(d.day)}</small>
+      <p>${d.text}</p>
+      <table>
+        ${row('Proposition', d.effect)}
+        ${row('Coût', d.cost ? fmt(d.cost) : 'aucun')}
+        ${row('Délai', d.delay)}
+        ${row(d.noPenalty ? 'Autre choix' : 'Si refus', d.refusal + (Object.keys(d.groups || {}).length ? ` Mécontentement : ${Object.entries(d.groups).map(([g, v]) => `${GROUPS[g].toLowerCase()} +${fmt(v)}`).join(', ')}.` : '') + (d.noPenalty ? '' : ` Loyauté du ministère −${fmt(LOYALTY.refuse)}.`))}
+      </table>
+      <p>${button('dossier-accept', d.acceptLabel || 'Accepter', `data-id="${d.id}"`)} ${button('dossier-postpone', `Reporter (${fmt(DOSSIER.postponeWeeks)} sem.)`, `data-id="${d.id}"`)} ${button('dossier-refuse', d.refuseLabel || 'Refuser', `data-id="${d.id}"`)}${SECRETARIATS[d.ministry] ? ' ' + button('open-sec', `Ouvrir : ${bureauName(d.ministry)} › ${DOSSIER_SEC[d.type] || 'Secrétariat général'}`, `data-id="${d.ministry}" data-sec="${DOSSIER_SEC[d.type] || 'Secrétariat général'}"`) : ''}</p>
+    </div>`).join('') + '</div>';
+}
+
+// OPEX : besoin, alloué (curseur), consommé, effet du financement
+function opexLine(id) {
+  const o = MINISTRY_OPEX[id];
+  const need = opexNeed(id);
+  const share = budgetShare(id);
+  let detail = '';
+  if (o.staff) detail = Object.entries(o.staff).map(([q, n]) => `${fmt(n)} ${q}`).join(', ');
+  if (o.corps) detail += '<br>corps des ouvriers : ' + Object.keys(state.corps).map(q => `${q} <input type="number" min="0" step="1" value="${state.corps[q]}" data-corps="${q}" class="small"> <small>(${fmt(corpsSize(q))} présents, ${fmt(availableLabor(q))} disponibles)</small>`).join(' ');
+  if (o.offices) detail = state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
+  if (o.carts) detail = `${fmt(totalCarts())} charretiers, rattachés aux entrepôts`;
+  if (o.diplomats) detail = `${fmt(state.diplomats)} envoyé${state.diplomats > 1 ? 's' : ''} (D) ${button('recruit-diplomat', 'Recruter un envoyé')}`;
+  if (o.immigration && immigrationOpen()) detail += `, bureau de l’immigration${contractPremiumMonth() ? ` et supplément des contractuels (${fmt(contractPremiumMonth())})` : ''}`;
+  // Postes vacants du ministère
+  const posts = (state.labor && state.labor.posts[id]) || {};
+  const vac = Object.keys(posts).filter(q => state.labor.fill[q] < 1).map(q => `${fmt(posts[q] * (1 - state.labor.fill[q]))} ${q}`);
+  if (vac.length) detail += `<br><span class="warn">Postes vacants : ${vac.join(', ')} (service à ${fmt(staffed(id) * 100)} %)</span>`;
+  const effect = id === 'commerce' ? `${fmt(cartsInService())} / ${fmt(totalCarts())} charrettes` : `${fmt(efficiency(id) * 100)} %`;
+  return `<tr>
+    <td><b>${bureauName(id)}</b><br><small>${o.label} : ${detail}</small></td>
+    <td>${fmt(need)}</td>
+    <td><input type="range" min="0" max="${BUDGET.maxShare * 100}" step="5" value="${Math.round(share * 100)}" data-budget="${id}"> <span>${fmt(share * 100)} %</span><br><small>${fmt(need * share)} / mois</small></td>
+    <td>${fmt(opexConsumed(id))}</td>
+    <td>${o.effect} : ${effect}</td></tr>`;
+}
+
+function opexHtml(id) {
+  const ids = id === 'finance' ? Object.keys(MINISTRY_OPEX) : MINISTRY_OPEX[id] ? [id] : [];
+  if (!ids.length) return note('Ce bureau n’a pas encore de service à faire fonctionner : rien à financer.');
+  let html = '<table class="grid opex"><tr><th>Service</th><th>Besoin / mois</th><th>Alloué</th><th>Consommé</th><th>Effet</th></tr>';
+  html += ids.map(opexLine).join('');
+  if (ids.length > 1) {
+    const need = ids.reduce((s, x) => s + opexNeed(x), 0), used = ids.reduce((s, x) => s + opexConsumed(x), 0);
+    html += `<tr><td><b>Total</b></td><td><b>${fmt(need)}</b></td><td></td><td><b>${fmt(used)}</b></td><td></td></tr>`;
+  }
+  html += '</table>';
+  html += note(`Au-delà de 100 %, le surplus n’est pas dépensé. Sous ${fmt(BUDGET.underfundedBelow * 100)} %, la loyauté du ministère baisse chaque semaine.`);
+  return html;
+}
+
+// CAPEX : projets du bureau, coûts prévus face aux engagés (Finances : tous les projets)
+function capexHtml(id) {
+  const list = topProjects().filter(p => !selfBuilt(p) && (id === 'finance' || p.ministry === id));
+  if (!list.length) return note('Aucun projet porté par ce bureau pour l’instant.') + button('open-bureau', 'Lancer un projet : Chantiers', 'data-id="construction"');
+  let html = '<table class="grid"><tr><th>Projet</th><th>Ministère</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th></tr>';
+  for (const p of list) {
+    const spent = p.type === 'road' ? p.segments.reduce((s, x) => s + projectById(x).spent, 0) : p.spent;
+    html += `<tr><td><a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a></td><td>${bureauName(p.ministry)}</td><td>${statusText(p)}</td><td>${fmt(p.progress * 100)} %</td><td>${p.status === 'active' ? etaText(p) : ''}</td><td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td></tr>`;
+  }
+  return html + '</table>';
+}
+
+// Gouverneur : vue d'ensemble, alertes, dossiers de tous les ministères
+function alerts() {
+  const list = [];
+  for (const id of state.suspended) list.push(`Trésorerie vide : chantiers du ministère ${bureauName(id)} arrêtés.`);
+  if (waitingDossiers().length) list.push(`${fmt(waitingDossiers().length)} dossier(s) en attente de financement : ils reviendront quand la dépense sera payable.`);
+  for (const p of state.projects) {
+    if (p.type !== 'road' && p.status === 'active' && !p.working && !state.suspended.includes(p.ministry)) list.push(`${p.name} arrêté : ${p.blockers.join(' ; ') || 'cause inconnue'}.`);
+    if (p.camp && p.camp.status === 'pending') list.push(`${p.name} : décider du sort du camp (démonter ou laisser).`);
+  }
+  for (const o of state.transports) if (o.blocked && !o.project) list.push(`Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`);
+  for (const [g, e] of Object.entries(state.importBlocked || {})) list.push(`Commerce : importation ${ofGood(g)} bloquée (${e.toLowerCase().replace(/.$/, '')}).`);
+  if (!foundationDone('outpost') && mandateYear() >= 4) list.push(`Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`);
+  const monthly = monthlyBalance();
+  if (monthly < 0 && state.treasury / -monthly < 12) list.push(`Trésorerie : moins d’un an de réserve au rythme actuel (${fmt(Math.max(0, state.treasury) / -monthly)} mois).`);
+  for (const id in MINISTRY_OPEX) {
+    if (loyaltyOf(id) < LOYALTY.warnBelow) list.push(`Ministère ${bureauName(id)} : loyauté ${fmt(loyaltyOf(id))}, au bord de la rupture.`);
+    if (funded(id) < BUDGET.underfundedBelow) list.push(`Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`);
+  }
+  return list;
+}
+
+function kpis(items) {
+  return '<div class="kpis">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
+}
+
+function governorSummary() {
+  const monthly = monthlyBalance();
+  let html = kpis([
+    ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
+    ['Solde courant / mois', fmtSigned(currentBalance()), currentBalance() < 0 ? 'neg' : 'pos'],
+    ['Besoin de financement / mois', fmtSigned(monthly), monthly < 0 ? 'neg' : 'pos'],
+    ['Population', fmt(totalPopulation())],
+    ['Couverture', fmt(coverageShare() * 100) + ' %'],
+    ['Couverture alimentaire', state.hh ? fmt(state.hh.coverage * 100) + ' %' : '—', state.hh && state.hh.coverage < 0.9 ? 'neg' : ''],
+    ['Chômage', state.hh ? fmt(unemploymentRate() * 100) + ' %' : '—', unemploymentRate() > 0.05 ? 'neg' : ''],
+    ['Postes vacants', fmt(vacancies().total), vacancies().total ? 'neg' : ''],
+    ['Chantiers actifs', fmt(topProjects().filter(p => p.status === 'active').length)],
+    ['Navires attendus', fmt(state.ships.length)],
+    ['Dossiers', fmt(visibleDossiers().length), visibleDossiers().length ? 'neg' : ''],
+  ]);
+  html += dossiersHtml(null);
+  const al = alerts();
+  html += '<div class="cols"><div><h3>Alertes</h3>' + (al.length ? `<ul class="list warnlist">${al.map(a => `<li>${a}</li>`).join('')}</ul>` : note('Aucune alerte.')) + '</div>';
+  html += '<div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
+    + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div>';
+  html += '<div><h3>Projets</h3>' + (topProjects().length ? projectList(topProjects()) : note('Aucun projet. On les lance depuis « Chantiers », en haut du menu.')) + '</div>';
+  html += '<div><h3>Journal</h3><ul class="journal">' + state.log.slice(0, 10).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div></div>';
+  return html;
+}
+
+// Institut des statistiques : séries hebdomadaires
+function sparkline(values, color = 'var(--ink)') {
+  if (values.length < 2) return '<svg class="spark"></svg>';
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  const pts = values.map((v, i) => `${(i / (values.length - 1) * 200).toFixed(1)},${(38 - (v - min) / span * 34).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function statsSummary() {
+  const h = state.history;
+  if (!h.length) return note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');
+  const last = h.slice(-52);
+  const series = [
+    ['PIB / sem.', r => r.gdp || 0], ['PIB par habitant / an', r => r.pop ? (r.gdp || 0) * WEEKS_PER_YEAR / r.pop : 0],
+    ['Trésorerie', r => r.treasury], ['Solde de la semaine', r => r.net], ['Dépenses de la semaine', r => r.expenses || 0],
+    ['Population', r => r.pop], ['Couverture (%)', r => r.coverage * 100], ['Stocks à terre (t)', r => r.stockT],
+    ['Cargaisons en mer (t)', r => r.sea], ['Ouvriers sur les chantiers', r => r.workers],
+    ['Revenu des ménages / sem.', r => r.income || 0], ['Chômage (%)', r => (r.unemployment || 0) * 100], ['Habitat précaire', r => r.precarious || 0], ['Couverture alimentaire (%)', r => (r.food ?? 1) * 100],
+    ['Recettes propres / sem.', r => r.own || 0], ['Douane / sem.', r => r.customs || 0],
+    ['Sortie d’or / sem.', r => r.goldOut || 0], ['Entrée d’or / sem.', r => r.goldIn || 0],
+    ['Trésorerie des entreprises', r => r.entCash || 0],
+    ['Réserve privée', r => r.reserve || 0], ['Dette locale', r => r.debt || 0],
+  ];
+  let html = `<p class="sub">${fmt(last.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="stats">`;
+  for (const [label, f] of series) {
+    const v = last.map(f);
+    html += `<div><span>${label}</span><b>${fmt(v[v.length - 1])}</b>${sparkline(v)}</div>`;
+  }
+  html += '</div>';
+  // PIB par branche : valeurs ajoutées de la dernière semaine, par mois
+  if (state.gdpParts) {
+    const P = state.gdpParts, tot = Object.values(P).reduce((t, v) => t + v, 0) || 1;
+    html += `<h3>Produit intérieur brut</h3><table class="grid"><tr><th>Branche</th><th>Valeur ajoutée / mois</th><th>Part</th></tr>`;
+    for (const k in GDP_PARTS) html += `<tr><td>${GDP_PARTS[k]}</td><td>${fmt(P[k] * WEEKS_PER_MONTH)}</td><td>${fmt(P[k] / tot * 100)} %</td></tr>`;
+    html += `<tr><td><b>PIB</b></td><td><b>${fmt(tot * WEEKS_PER_MONTH)}</b></td><td>100 %</td></tr></table>`
+      + note(`PIB des 12 derniers mois (annualisé la première année) : ${fmt(gdpYear())}, soit ${fmt(totalPopulation() ? gdpYear() / totalPopulation() : 0)} par habitant ; vérifié par les revenus aux Finances. C’est la somme des valeurs ajoutées produites : production des exploitations au prix du marché moins leurs intrants, transport et usure ; revenu des indépendants ; salaires des chantiers ; fonctionnement des services publics (au coût) ; marges des commerçants et de la Société de distribution ; loyers ; plus douane et droit de sortie. Les importations et la dotation de la commission n’en font pas partie.`);
+  }
+  html += '<h3>Dernières semaines</h3><table class="grid"><tr><th>Semaine du</th><th>Trésorerie</th><th>Solde</th><th>Dépenses</th><th>Importations</th><th>Salaires chantiers</th><th>Stocks (t)</th><th>En mer (t)</th></tr>';
+  for (const r of h.slice(-8).reverse()) {
+    html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmt(r.treasury)}</td><td>${fmtSigned(r.net)}</td><td>${fmt(r.expenses || 0)}</td><td>${fmt(r.imports || 0)}</td><td>${fmt(r.wages || 0)}</td><td>${fmt(r.stockT)}</td><td>${fmt(r.sea)}</td></tr>`;
+  }
+  return html + '</table>';
+}
+
+// Finances : comptes, réserve des entreprises, dette locale, arrêt en cascade
+function financeSummary() {
+  const a = state.lastWeek || weeklyAccounts();
+  const m = WEEKS_PER_MONTH;
+  const monthExp = monthlyExpenses();
+  const threshold = DEBT.reserveMonths * monthExp;
+  const bonds = state.debt.bonds.reduce((t, b) => t + b.principal, 0);
+  const loans = activeLoans().reduce((t, l) => t + l.principal + l.arrears, 0);
+  const cf = cashFlow4w();
+  let html = kpis([
+    ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
+    ['Solde courant / mois', fmtSigned(currentBalance()), currentBalance() < 0 ? 'neg' : 'pos'],
+    ['Besoin de financement / mois', fmtSigned(financingNeed()), financingNeed() < 0 ? 'neg' : 'pos'],
+    ['Flux réel (4 sem.)', `${fmtSigned(cf.flow)}${cf.borrowed >= 1 ? ` dont emprunts ${fmtSigned(cf.borrowed)}` : ''}`, cf.flow < 0 ? 'neg' : 'pos'],
+    ['Dette', fmt(bonds + loans)],
+    ['Réserve privée', fmt(state.debt.reserve)],
+    ['Autonomie', autonomyText(autonomyMonths()), autonomyMonths() < 6 ? 'neg' : ''],
+    ['PIB (12 mois)', fmt(gdpYear())],
+    ['Audit de la monnaie', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'écart' : 'juste', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'neg' : 'pos'],
+  ]);
+  html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <b>${fmt(state.taxRate * 100)} %</b> · Douane à l’importation <input type="number" min="0" max="${fmt(TRADE_TAX.customsMax * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
+  const line = (label, v, cls = '') => row(label, `<span class="${cls}">${fmtSigned(v * m)}</span>`);
+
+  // Synthèse
+  const pa = weeklyAccounts(); // même base que le solde courant de la barre du haut
+  const rec = pa.own + pa.endowment, cur = pa.opex + pa.interest + pa.penalties + pa.loanPaid;
+  const capex = (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0);
+  html += '<h3>Synthèse</h3><table>';
+  html += row('Recettes courantes / mois', fmt(rec * m));
+  html += row('Dépenses courantes / mois', fmtSigned(-cur * m));
+  html += row('<b>Solde courant / mois</b>', `<b>${fmtSigned(currentBalance())}</b>`);
+  html += row('Dépenses en capital / mois (4 sem.)', fmtSigned(-capexMonth()));
+  html += row('<b>Besoin de financement / mois</b>', `<b>${fmtSigned(financingNeed())}</b>`);
+  html += row('Flux de trésorerie réel (4 semaines)', fmtSigned(cf.flow));
+  html += row('dont emprunts', fmtSigned(cf.borrowed));
+  if (state.arrears > 0.5) html += row('<span class="warn">Arriérés de salaires et de fonctionnement</span>', `<span class="warn">${fmt(state.arrears)}</span>`);
+  if (state.penaltiesDue > 0.5) html += row('<span class="warn">Pénalités commerciales dues</span>', `<span class="warn">${fmt(state.penaltiesDue)}</span>`);
+  html += '</table>' + note('Solde courant : recettes moins fonctionnement, intérêts, pénalités commerciales et mensualités. Besoin de financement : le solde courant moins les dépenses en capital (chantiers, matériaux, importations, missions et dossiers, capital et avances aux entreprises). Le crédit de trésorerie ne finance que le déficit courant ; les dépenses en capital demandent de la trésorerie, des obligations ou un crédit bilatéral.');
+
+  // Recettes par source
+  html += '<h3>Recettes</h3><table>';
+  html += line(`Impôt sur les revenus (${fmt(state.taxRate * 100)} %, cases administrées)`, a.tax);
+  html += line(`Douane (${fmt(customsRate() * 100)} %)`, a.customs || 0);
+  if (a.guarantee) html += line('Douane saisie par un prêteur (garantie)', -a.guarantee, 'warn');
+  html += line('Droits de quai (commerçants)', a.quay || 0);
+  html += line('Droits à l’exportation', a.exportDuty || 0);
+  html += line('Dividendes des entreprises publiques', a.dividends || 0);
+  html += line(`Impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %)`, a.corporateTax || 0);
+  if (a.cartage) html += line('Charroi facturé aux entreprises', a.cartage);
+  html += line('Dotation de la commission', a.endowment);
+  html += row('<b>Total / mois</b>', `<b>${fmt(rec * m)}</b>`) + '</table>' + note('Montants par mois, d’après la semaine écoulée (dividendes et impôt sur les sociétés lissés sur le mois).');
+
+  // Dépenses par poste
+  html += '<h3>Dépenses</h3><table>';
+  html += row('<i>Courantes</i>', '');
+  for (const id in MINISTRY_OPEX) if (opexConsumed(id)) html += row(`Fonctionnement : ${bureauName(id)}`, fmtSigned(-opexConsumed(id)));
+  html += line('Intérêts de la dette', -(a.interest || 0));
+  html += line('Pénalités commerciales', -(a.penalties || 0), a.penalties ? 'warn' : '');
+  html += line('Mensualités des prêts bilatéraux', -(a.loanPaid || 0));
+  html += row('<i>En capital</i>', '');
+  html += line('Salaires des chantiers', -(a.works || 0));
+  html += line('Achats de matériaux et de vivres', -(a.stateBuys || 0));
+  html += line('Importations de l’État (charrettes)', -(a.imports || 0));
+  html += line('Prospections, dossiers (payés dans le pays)', -(a.other || 0));
+  html += line('Missions et passages subventionnés (payés à l’étranger)', -(a.foreign || 0));
+  html += line('Capital et avances aux entreprises', -((a.capital || 0) + (a.advances || 0)));
+  if (a.repay) html += line('Remboursement d’obligations', -a.repay);
+  html += '</table>' + note('Le fonctionnement des Travaux publics ne compte pas les salaires du corps à l’œuvre sur les chantiers : ils sont imputés aux chantiers.');
+
+  // Dette : encours, échéances, taux
+  html += '<h3>Dette</h3>';
+  html += state.debt.open
+    ? note(`Marché des obligations ouvert : ${fmt(DEBT.maturityYears)} ans à ${fmt(DEBT.ratePerYear * 100)} %, sur la réserve privée.`)
+    : `<p>Marché des obligations fermé : il ouvre quand la réserve privée atteint trois mois de dépenses récurrentes. En attendant, crédit de trésorerie (${fmt(DEBT.creditRate * 100)} %, ${fmt(DEBT.creditYears)} an) pour le seul déficit courant.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
+  if (state.debt.bonds.length || (state.loans || []).length) {
+    html += '<table class="grid"><tr><th>Dette</th><th>Encours</th><th>Taux</th><th>Mensualité</th><th>Échéance</th><th>État</th></tr>';
+    for (const b of state.debt.bonds) html += `<tr><td>${b.kind === 'crédit de trésorerie' ? 'Crédit de trésorerie' : 'Obligations'} du ${shortDate(b.issueDay)}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>—</td><td>${shortDate(b.maturityDay)}</td><td>${b.maturityDay - state.day < 120 ? '<span class="warn">bientôt due</span>' : ''}</td></tr>`;
+    for (const l of state.loans || []) {
+      const st = l.defaulted ? '<span class="warn">défaut</span>' : l.monthsLeft <= 0 ? 'remboursé' : l.late ? `<span class="warn">${fmt(l.late)} mois de retard (arriérés ${fmt(l.arrears)})${l.stage === 9 ? ', garantie activée' : ''}</span>` : 'à jour';
+      html += `<tr><td>Prêt de ${MARKETS[l.lender].name}<br><small>${guaranteeText(l.guarantee)}</small></td><td>${fmt(l.principal)}</td><td>${fmt(l.rate * 100)} %</td><td>${fmt(l.monthly)}</td><td>${shortDate(l.day + Math.round(l.monthsLeft * 30.44) + (state.day - l.day))}</td><td>${st}</td></tr>`;
+    }
+    html += '</table>';
+  } else html += note('Aucune dette.');
+  html += note('Un prêt bilatéral s’obtient par une mission « crédit » des Relations extérieures, ou quand un pays vient le proposer. Retards : notification à 1 mois, pénalité à 3, garantie activée à 9, défaut à 18 ; la relation se dégrade à chaque étape.');
+
+  html += gdpHtml();
+  html += bopHtml();
+  html += projectionHtml();
+  html += auditHtml();
+  html += capitalPolicyHtml();
+  // Entreprises publiques
+  const ents = Object.keys(state.enterprises);
+  html += '<h3>Entreprises publiques</h3><table class="grid"><tr><th>Entreprise</th><th>Trésorerie</th><th>Avance du Trésor</th><th>Dividendes versés</th></tr>';
+  html += `<tr><td>${DISTRIBUTION.name}</td><td>${fmt(state.snd.cash)}</td><td>${fmt(state.snd.advance || 0)}</td><td>${fmt(state.snd.dividends)}</td></tr>`;
+  for (const t of ents) { const e = state.enterprises[t]; html += `<tr><td>${ENTERPRISES[t].name}</td><td class="${e.cash < 0 ? 'warn' : ''}">${fmt(e.cash)}</td><td>${fmt(e.advance || 0)}</td><td>${fmt(e.dividends)}</td></tr>`; }
+  const entCash = ents.reduce((t, k) => t + state.enterprises[k].cash, 0) + state.snd.cash;
+  html += `<tr><td><b>Trésor et entreprises ensemble</b></td><td><b>${fmt(state.treasury + entCash)}</b></td><td></td><td></td></tr></table>`;
+  const g = state.gold;
+  html += `<p class="note">Or : sorti ${fmt(g.outState + g.outPrivate)} (État ${fmt(g.outState)}, commerçants ${fmt(g.outPrivate)}), entré ${fmt(g.in)} ; balance commerciale ${fmtSigned(g.in - g.outState - g.outPrivate)} depuis 1860.</p>`;
+
+  // Pénalités commerciales, par contrat
+  const pen = state.contracts.filter(c => c.penalties);
+  html += '<h3>Pénalités commerciales</h3>';
+  html += pen.length ? '<table class="grid"><tr><th>Contrat</th><th>Dernier mois</th><th>Depuis la signature</th></tr>'
+    + pen.map(c => `<tr><td>${MARKETS[c.partner].name} · ${GOODS[c.good].name.toLowerCase()}</td><td>${fmt(c.lastPenalty || 0)}</td><td>${fmt(c.penalties)}</td></tr>`).join('') + '</table>'
+    : note('Aucune pénalité : tous les contrats sont livrés.');
+
+  // Flux de trésorerie des quatre dernières semaines
+  const hist = state.history.slice(-4);
+  html += '<h3>Flux de trésorerie (4 semaines)</h3>';
+  if (hist.length) {
+    html += '<table class="grid"><tr><th>Semaine du</th><th>Solde de la semaine</th><th>dont capital</th><th>Emprunts</th><th>Trésorerie en fin</th></tr>';
+    for (const r of hist) html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmtSigned(r.net)}</td><td>${fmtSigned(-(r.capex || 0))}</td><td>${fmtSigned(r.borrowed || 0)}</td><td>${fmt(r.treasury)}</td></tr>`;
+    html += '</table>';
+  } else html += note('Pas encore de semaine écoulée.');
+
+  // Arrêt des chantiers
+  html += '<h3>Arrêt des chantiers</h3>';
+  html += `<p>${state.suspended.length ? `<span class="warn">Arrêtés : ${state.suspended.map(bureauName).join(', ')}.</span>` : 'Aucun chantier arrêté.'}</p>`;
+  html += note('Quand la trésorerie est vide et que rien ne finance les dépenses en capital, les chantiers s’arrêtent un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + '. Ils reprennent quand la trésorerie couvre un mois de dépenses.');
+  return html;
+}
+
+// Ventes d'un bien en une ligne (fiche de site, case) : le mois écoulé, l'invendu
+function salesBrief(g) {
+  const x = salesOf(g), M = Object.keys(x.lastMonth).length ? x.lastMonth : x.month;
+  const dom = M.domesticQ || 0, exp = M.exportQ || 0, unsold = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
+  return `vendu ${qtyLabel(g, dom + exp)} ${Object.keys(x.lastMonth).length ? 'le mois dernier' : 'ce mois-ci'}${exp > 0.5 ? ` (dont ${qtyLabel(g, exp)} exportés)` : ''}, recette ${fmt((M.domesticV || 0) + (M.exportV || 0))} ; ${qtyLabel(g, unsold)} invendus${x.piling ? ' — le stock s’accumule' : ''}`;
+}
+const producedGoods = () => [...new Set(Object.values(FACILITIES).map(f => f.output))].filter(g => sellersOf(g).length || state.sales && state.sales[g]);
+// Ventes par produit (Commerce) : production, ventes intérieures, exportations par pays, stock, prix obtenu, recettes
+function salesTableHtml() {
+  const goods = producedGoods();
+  if (!goods.length) return '<h3>Ventes par produit</h3>' + note('Aucune production locale pour l’instant.');
+  let html = '<h3>Ventes par produit</h3><table class="grid"><tr><th>Produit</th><th>Production (mois)</th><th>Ventes intérieures (mois)</th><th>Exportations (mois)</th><th>Stock invendu</th><th>Prix obtenu</th><th>Recette (semaine)</th><th>Recette (mois)</th></tr>';
+  for (const g of goods) {
+    const x = salesOf(g), done = Object.keys(x.lastMonth).length > 0, M = done ? x.lastMonth : x.month, W = x.lastWeek;
+    const q = (M.domesticQ || 0) + (M.exportQ || 0), v = (M.domesticV || 0) + (M.exportV || 0);
+    const to = Object.entries(M.by || {}).map(([c, n]) => `${MARKETS[c] ? MARKETS[c].name : c} ${qtyLabel(g, n)}`).join(', ');
+    const unsold = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
+    html += `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, M.prodQ || 0)}</td><td>${qtyLabel(g, M.domesticQ || 0)}</td><td>${qtyLabel(g, M.exportQ || 0)}${to ? `<br><small>${to}</small>` : ''}</td>`
+      + `<td class="${x.piling ? 'warn' : ''}">${qtyLabel(g, unsold)}${x.piling ? '<br><small>s’accumule sans se vendre</small>' : ''}</td><td>${q > 0 ? fmt(v / q) + ' / ' + GOODS[g].unit.replace(/s$/, '') : '—'}</td>`
+      + `<td>${fmt((W.domesticV || 0) + (W.exportV || 0))}</td><td>${fmt(v)}</td></tr>`;
+  }
+  html += '</table>' + note('Ventes des producteurs (entreprises publiques et sociétés privées) : à l’intérieur (chantiers de l’État, Société de distribution, entreprises, commerçants) et à l’étranger. Mois écoulé, ou mois en cours avant la première fin de mois. Une alerte s’affiche (et s’inscrit au journal) quand l’invendu monte six semaines de suite sans presque rien vendre.');
+  return html;
+}
+// Audit de la monnaie (Finances) : comptes, entrées et sorties d'or, écarts mois par mois avec leur cause probable
+function auditHtml() {
+  const A = state.audit;
+  if (!A) return '<h3>Audit de la monnaie</h3>' + note('Pas encore d’audit.');
+  const acc = moneyAccounts();
+  let html = '<h3>Audit de la monnaie</h3>';
+  const last = A.rows[0];
+  const bad = A.rows.filter(r => Math.abs(r.gap) > AUDIT.tolerance);
+  html += `<p>${bad.length ? `<span class="warn">Écart constaté sur ${fmt(bad.length)} mois (cumul ${fmtSigned(A.totalGap)}) : de la monnaie apparaît ou disparaît sans contrepartie. Détail ci-dessous et dans la console.</span>` : `Aucun écart : chaque mois, la somme des comptes = mois précédent + or entré − or sorti${last ? ` (dernier mois contrôlé : ${last.label})` : ''}.`}</p>`;
+  html += '<table class="grid"><tr><th>Compte</th><th>Solde</th></tr>' + Object.entries(acc).map(([k, v]) => `<tr><td>${MONEY_LABELS[k]}</td><td class="${v < -0.5 ? 'warn' : ''}">${fmt(v)}</td></tr>`).join('')
+    + `<tr><td><b>Monnaie du pays</b></td><td><b>${fmt(moneyTotal())}</b></td></tr></table>`;
+  const neg = Object.entries(acc).filter(([, v]) => v < -0.5);
+  if (neg.length) html += `<p class="warn">Solde négatif : ${neg.map(([k, v]) => `${MONEY_LABELS[k]} ${fmt(v)}`).join(', ')}. Un solde négatif est une dette envers les autres comptes : il doit être couvert (avance, crédit, arriérés).</p>`;
+  html += `<p>Créances entre agents du pays (pas de la monnaie) : obligations et crédit de trésorerie ${fmt(state.debt.bonds.reduce((t, b) => t + b.principal, 0))} · arriérés de l’État ${fmt(state.arrears || 0)} · prêts aux sociétés ${fmt((state.firms || []).reduce((t, x) => t + (x.loan || 0), 0))} · crédit aux commerçants ${fmt(state.traders.loan || 0)} · avances du Trésor ${fmt(Object.values(state.enterprises).reduce((t, e) => t + (e.advance || 0), 0) + (state.snd.advance || 0))}.</p>`;
+  const ext = state.ext;
+  html += '<table class="grid"><tr><th>Or entré depuis l’ouverture de l’audit</th><th></th><th>Or sorti</th><th></th></tr>';
+  const ins = Object.entries(ext.in), outs = Object.entries(ext.out);
+  for (let i = 0; i < Math.max(ins.length, outs.length); i++) {
+    const a = ins[i], b = outs[i];
+    html += `<tr><td>${a ? EXT_LABELS[a[0]] || a[0] : ''}</td><td>${a ? fmt(a[1]) : ''}</td><td>${b ? EXT_LABELS[b[0]] || b[0] : ''}</td><td>${b ? fmt(b[1]) : ''}</td></tr>`;
+  }
+  html += '</table>';
+  if (A.rows.length) {
+    html += '<table class="grid"><tr><th>Mois</th><th>Comptes au début</th><th>Or entré</th><th>Or sorti</th><th>Comptes à la fin</th><th>Écart</th><th>Cause probable</th></tr>';
+    for (const r of A.rows) html += `<tr><td>${r.label}</td><td>${fmt(r.start)}</td><td>${fmt(r.inflow)}</td><td>${fmt(r.outflow)}</td><td>${fmt(r.end)}</td>`
+      + `<td class="${Math.abs(r.gap) > AUDIT.tolerance ? 'warn' : ''}">${fmtSigned(r.gap)}</td><td>${Math.abs(r.gap) > AUDIT.tolerance ? r.steps.slice(0, 3).map(([k, v]) => `${AUDIT_STEPS[k] || k} ${fmtSigned(v)}`).join(' ; ') : '—'}</td></tr>`;
+    html += '</table>';
+  }
+  return html + note('Monnaie du pays : Trésor, entreprises publiques, Société de distribution, sociétés privées, commerçants, ménages (épargne thésaurisée, réserve privée, revenus de la semaine) et propriétaires. Elle ne change que par l’or qui entre (dotation, exportations, prêts étrangers, épargne des immigrants) ou qui sort (importations, mensualités, pénalités, missions, épargne emportée). Les comptes du mois incluent ce que le Trésor a engagé ou gagné sans l’avoir encore réglé.');
+}
+// PIB et ratios (Finances)
+function gdpHtml() {
+  const y = gdpYear(), mo = gdpMonth(), pop = totalPopulation(), yi = gdpYear('gdpIncome');
+  const debt = publicDebt(), spend = publicSpendingYear();
+  const weeks = state.history.filter(r => r.gdp !== undefined).length;
+  let html = '<h3>PIB et ratios</h3><table>';
+  html += row('PIB du mois (4 dernières semaines)', fmt(mo));
+  html += row(`PIB annuel (${weeks >= WEEKS_PER_YEAR ? '12 derniers mois' : `annualisé sur ${fmt(weeks)} semaines`})`, `<b>${fmt(y)}</b>`);
+  html += row('PIB par habitant', fmt(pop ? y / pop : 0) + ' par an');
+  html += row('Vérification par les revenus', `${fmt(yi)} <small>(écart ${fmtSigned(yi - y)} : salaires dus non payés, ou arriérés payés)</small>`);
+  html += row('Dette publique', `${fmt(debt)} · ${y > 0 ? fmt(debt / y * 100) : '—'} % du PIB`);
+  html += row('Dépenses publiques (12 mois)', `${fmt(spend)} · ${y > 0 ? fmt(spend / y * 100) : '—'} % du PIB`);
+  html += '</table>';
+  if (state.gdpParts && state.gdpIncome) {
+    const P = state.gdpParts, I = state.gdpIncome, m = WEEKS_PER_MONTH;
+    const pk = Object.keys(GDP_PARTS), ik = Object.keys(GDP_INCOME);
+    html += '<table class="grid"><tr><th>Par la production (semaine × 4,33)</th><th>Par mois</th><th>Par les revenus</th><th>Par mois</th></tr>';
+    for (let i = 0; i < Math.max(pk.length, ik.length); i++) {
+      html += `<tr><td>${pk[i] ? GDP_PARTS[pk[i]] : ''}</td><td>${pk[i] ? fmt(P[pk[i]] * m) : ''}</td><td>${ik[i] ? GDP_INCOME[ik[i]] : ''}</td><td>${ik[i] ? fmt(I[ik[i]] * m) : ''}</td></tr>`;
+    }
+    html += `<tr><td><b>Total</b></td><td><b>${fmt(Object.values(P).reduce((t, v) => t + v, 0) * m)}</b></td><td><b>Total</b></td><td><b>${fmt(Object.values(I).reduce((t, v) => t + v, 0) * m)}</b></td></tr></table>`;
+  }
+  return html + note('Production : valeur de la production au prix du marché moins les achats d’intrants, de transport et d’outils ; salaires des chantiers ; services publics au coût ; marges ; loyers ; transport privé ; plus douane, droit de sortie et droits de quai. Revenus : salaires réellement reçus, revenu des indépendants (récolte mangée en nature et ventes), excédent des entreprises, marges, loyers et services, impôts sur les produits. Dette publique : obligations, crédit de trésorerie, prêts étrangers, arriérés et pénalités dues.');
+}
+// Balance des paiements (Finances), tirée des mêmes flux d'or que l'audit de la monnaie : le total est la variation de l'or du pays
+const BOP_LINES = [
+  ['Exportations', r => r.inK.exports || 0],
+  ['Importations', r => -(r.outK.imports || 0)],
+  ['Dotation de la commission', r => r.inK.endowment || 0],
+  ['Épargne apportée par les immigrants', r => r.inK.immigrants || 0],
+  ['Envois des travailleurs sous contrat', r => -(r.outK.remittances || 0)],
+  ['Épargne emportée au départ', r => -(r.outK.departures || 0)],
+  ['Prêts étrangers reçus', r => r.inK.loans || 0],
+  ['Prêts étrangers remboursés', r => -(r.outK.loanPaid || 0)],
+  ['Intérêts payés à l’étranger', r => -(r.outK.loanInterest || 0)],
+  ['Pénalités et garanties', r => -((r.outK.penalties || 0) + (r.outK.guarantee || 0))],
+  ['Missions et passages subventionnés', r => -(r.outK.foreign || 0)],
+];
+function bopHtml() {
+  const rows = ((state.audit || {}).rows || []).filter(r => r.inK).slice(0, 6);
+  const acc = moneyAccounts();
+  let html = '<h3>Balance des paiements</h3>';
+  html += `<p>Or du pays : <b>${fmt(moneyTotal())}</b> — Trésor ${fmt(acc.treasury)} · entreprises publiques ${fmt(acc.enterprises + acc.snd)} · ménages ${fmt(acc.households + acc.owners)} · commerçants ${fmt(acc.traders)} · sociétés privées ${fmt(acc.firms)}.</p>`;
+  if (!rows.length) return html + note('Première balance à la fin du premier mois.');
+  html += '<table class="grid"><tr><th></th>' + rows.map(r => `<th>${r.label}</th>`).join('') + '</tr>';
+  const lines = [...BOP_LINES.slice(0, 2), ['<i>Solde commercial</i>', r => (r.inK.exports || 0) - (r.outK.imports || 0)], ...BOP_LINES.slice(2)];
+  for (const [label, f] of lines) {
+    if (!rows.some(r => Math.abs(f(r)) >= 0.5) && !label.startsWith('<i>')) continue;
+    html += `<tr><td>${label}</td>` + rows.map(r => `<td class="${f(r) < 0 ? 'warn' : ''}">${fmtSigned(f(r))}</td>`).join('') + '</tr>';
+  }
+  html += '<tr><td><b>Variation de l’or du pays</b></td>' + rows.map(r => `<td><b>${fmtSigned(r.inflow - r.outflow)}</b></td>`).join('') + '</tr>';
+  html += '<tr><td><small>Contrôle : variation des comptes</small></td>' + rows.map(r => `<td><small>${fmtSigned(r.end - r.start)}</small></td>`).join('') + '</tr></table>';
+  return html + note('Par mois. La douane payée sur les importations reste dans le pays (elle va au Trésor) : seuls la valeur et le fret sortent. La variation de l’or doit égaler la variation des comptes ; sinon, l’audit de la monnaie signale l’écart.');
+}
+// Or payé à l'étranger pour une unité importée : valeur et fret, sans la douane (qui reste au Trésor)
+const goldPrice = g => { const b = bestRoute(g); if (!b) return GOODS[g].importPrice; const q = importQuote(g, 1, b.route); return q.value + q.freight; };
+// Délai de retour en or d'un investissement : ce qu'il coûte en importations (matériaux que le pays n'a ni en stock ni en
+// production), comparé à ce qu'il rapporte chaque année en exportations ou évite en importations (moins ses intrants importés)
+function goldReturn(materials, tpl) {
+  let cost = 0;
+  for (const [m, q] of Object.entries(materials || {})) {
+    const local = physicalStock(m) + localOutput(m) * WEEKS_PER_MONTH * 3;
+    cost += Math.max(0, q - local) * goldPrice(m);
+  }
+  const fac = tpl && tpl.effect && tpl.effect.facility;
+  if (!fac) return { cost, gain: 0, years: null, text: `coût en or ≈ ${fmt(cost)} ; ne rapporte pas d’or directement` };
+  const def = FACILITIES[fac], g = def.output;
+  const out = siteOutputMonth(def);
+  const unit = GOODS[g].exportOnly ? GOODS[g].importPrice : goldPrice(g); // exporté au prix mondial, ou importation évitée
+  const crew = Object.values(def.start).reduce((s, n) => s + n, 0);
+  let inputs = crew * ENTERPRISE.toolWearPerWorkerMonth * goldPrice('tools');
+  for (const [gi, per] of Object.entries(inputsOf(def))) if (!GOODS[gi].localOnly && localOutput(gi) * WEEKS_PER_MONTH < out * per) inputs += out * per * goldPrice(gi);
+  const gain = (out * unit - inputs) * 12;
+  const years = gain > 0 ? cost / gain : null;
+  const how = GOODS[g].exportOnly ? 'en exportations' : 'en importations évitées';
+  return { cost, gain, years, text: `coût en or ≈ ${fmt(cost)} ; rapporte ≈ ${fmt(gain)} par an ${how} ; retour en or ${years === null ? 'jamais' : years < 0.1 ? 'immédiat' : `en ${years < 10 ? years.toFixed(1).replace('.', ',') : fmt(years)} an${years >= 2 ? 's' : ''}`}` };
+}
+
+// Projection sur cinq ans (Finances)
+function projectionHtml() {
+  const P = budgetProjection();
+  const m = autonomyMonths();
+  let html = `<h3>Projection sur 5 ans</h3><p>Autonomie de trésorerie : <b>${autonomyText(m)}</b> (trésorerie ${fmt(state.treasury)} ÷ besoin de financement ${fmtSigned(financingNeed())} par mois). `
+    + (P.trouble ? `<span class="warn">Si rien ne change, la trésorerie serait épuisée en ${P.trouble}.</span>` : 'Si rien ne change, la trésorerie tient sur les cinq ans.') + '</p>';
+  html += '<table class="grid"><tr><th>Année</th><th>Recettes propres</th><th>Dotation</th><th>Fonctionnement et intérêts</th><th>Investissements engagés</th><th>Échéances de dette</th><th>Solde</th><th>Trésorerie en fin d’année</th></tr>';
+  for (const r of P.rows) html += `<tr><td>${r.year}${r === P.rows[0] ? ' <small>(reste de l’année)</small>' : ''}</td><td>${fmt(r.own)}</td><td>${fmt(r.endowment)}</td><td>${fmtSigned(-r.opex)}</td><td>${fmtSigned(-r.invest)}</td><td>${fmtSigned(-r.debt)}</td>`
+    + `<td class="${r.balance < 0 ? 'warn' : ''}">${fmtSigned(r.balance)}</td><td class="${r.cash < 0 ? 'warn' : ''}">${fmt(r.cash)}</td></tr>`;
+  html += '</table>';
+  return html + note('Hypothèses : recettes propres et fonctionnement au rythme de la semaine écoulée ; dotation selon le calendrier de la commission (' + ENDOWMENT.map(e => `${fmt(e.amount)} jusqu’à l’an ${e.upToYear}`).join(', ') + ', puis rien) ; investissements engagés : le reste à payer des chantiers publics en cours, réparti jusqu’à leur fin prévue ; échéances : obligations, crédit de trésorerie et mensualités des prêts étrangers. Les nouveaux chantiers, emprunts et réformes n’y sont pas.');
+}
+// Politique du capital des entreprises publiques (Finances) : dividende, réserve de sécurité, agrandissements automatiques
+function capitalPolicyHtml() {
+  const ents = Object.keys(state.enterprises);
+  const entCash = ents.reduce((t, k) => t + state.enterprises[k].cash, 0) + state.snd.cash;
+  let html = '<h3>Politique du capital</h3>';
+  html += `<div class="form">Dividende <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices du mois · Réserve de sécurité <input type="number" min="0" max="24" step="1" value="${entReserveMonths()}" data-rate="entReserve" class="small"> mois de salaires</div>`;
+  html += `<table class="grid"><tr><th>Trésor</th><th>Entreprises publiques (Société comprise)</th><th>Ensemble</th></tr><tr><td>${fmt(state.treasury)}</td><td>${fmt(entCash)}</td><td><b>${fmt(state.treasury + entCash)}</b></td></tr></table>`;
+  if (ents.length) {
+    html += '<table class="grid"><tr><th>Entreprise</th><th>Trésorerie</th><th>Réserve de sécurité</th><th>Disponible pour investir</th><th>Marge (3 derniers mois)</th><th>Agrandissement automatique</th></tr>';
+    for (const t of ents) {
+      const e = state.enterprises[t], res = entSafetyReserve(t);
+      const busy = state.projects.find(p => p.entType === t && p.status === 'active');
+      html += `<tr><td>${ENTERPRISES[t].name}</td><td>${fmt(e.cash)}</td><td>${fmt(res)}</td><td>${fmt(Math.max(0, e.cash - res))}</td><td>${(e.marginHist || []).slice(0, 3).map(v => fmtSigned(v)).join(' · ') || '—'}</td>`
+        + `<td>${busy ? `en chantier : ${busy.name} (${fmt(busy.progress * 100)} %)` : e.investWhy ? `<small>${e.investWhy}</small>` : 'possible au prochain mois'}</td></tr>`;
+    }
+    html += '</table>';
+  }
+  return html + note(`Chaque mois, chaque entreprise publique verse le dividende au Trésor, garde sa réserve de sécurité, et le reste de ses bénéfices finance automatiquement l’agrandissement d’un site, aux mêmes conditions que le privé : marge positive depuis ${fmt(ENTERPRISE.investMonths)} mois, invendu sous ${fmt(ENTERPRISE.maxStockMonths)} mois de production, actifs libres pour les nouveaux postes, matériaux présents dans le pays. L’agrandissement reste un chantier : l’entreprise achète les matériaux et embauche elle-même.`);
+}
+// Friches (Économie)
+function frichesHtml() {
+  const list = friches();
+  let html = '<h3>Friches</h3>';
+  if (!list.length) return html + note('Aucune friche. Quand une société privée fait faillite, son site devient une friche : ses ouvriers retournent au marché du travail, ses stocks sont rachetés à prix réduit, et la case n’est plus bloquée.');
+  html += '<table class="grid"><tr><th>Site</th><th>Société en faillite</th><th>Depuis</th><th>Ruine le</th><th>Reprise</th><th>Démolition</th></tr>';
+  for (const f of list) {
+    html += `<tr><td>${facilityName(f)}</td><td>${f.ruin.firmName}</td><td>${shortDate(f.ruin.since)}</td><td>${shortDate(f.ruin.since + Math.round(FRICHE.decayMonths * 30.44))}</td>`
+      + `<td>${button('friche-takeover', `Reprendre en régie (${fmt(takeoverPrice(f))})`, `data-id="${f.id}"`)}</td><td>${button('friche-demolish', `Démolir (${fmt(FRICHE.demolishCost)})`, `data-id="${f.id}"`)}</td></tr>`;
+  }
+  return html + '</table>' + note(`Reprise à ${fmt(FRICHE.takeoverShare * 100)} % du coût de construction d’origine, versés aux créanciers (l’épargne) ; un investisseur privé reprend d’abord une friche du type qu’il cherche. Sans repreneur, la friche tombe en ruine au bout de ${fmt(FRICHE.decayMonths)} mois et la case se libère.`);
+}
+
+// Coût de revient local d'un bien, d'après les paramètres des sites (effectif de départ, intrants produits sur place quand
+// une chaîne locale existe dans le jeu) : salaires + usure des outils + intrants, par unité produite. Pas de marge.
+function designUnitCost(g, chain = true, seen = new Set()) {
+  const type = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g);
+  if (!type || seen.has(g)) return marketPrice(g);
+  seen.add(g);
+  const def = FACILITIES[type], out = siteOutputMonth(def);
+  const crew = Object.values(def.start).reduce((t, n) => t + n, 0);
+  const wages = Object.entries(def.start).reduce((t, [q, n]) => t + n * WAGES[q], 0);
+  const tools = crew * ENTERPRISE.toolWearPerWorkerMonth * marketPrice('tools');
+  let inputs = 0;
+  for (const [gi, per] of Object.entries(inputsOf(def))) inputs += per * (chain ? designUnitCost(gi, true, new Set(seen)) : marketPrice(gi));
+  return (wages + tools) / out + inputs;
+}
+// Le nord : le poste frontière s'il existe, sinon la case de terre la plus au nord sur l'axe du col
+function northCell() {
+  if (borderDepot()) return cellOf(borderDepot());
+  return state.cells.filter(c => isLandCell(c) && isFinite(travelDays(homeCell(), c))).sort((a, b) => a.y - b.y || Math.abs(a.x - state.landing.x) - Math.abs(b.x - state.landing.x))[0];
+}
+const LAND_RATE = 0.7; // transport terrestre de référence : par tonne et par km
+const kmCells = (a, b) => travelDays(a, b) * WALK_KM_PER_DAY;
+function costReport() {
+  const port = cellOf(portDepot()), north = northCell();
+  const ironCell = state.cells.find(c => c.found === 'iron') || state.cells.filter(c => c.deposit === 'iron').sort((a, b) => b.alt - a.alt)[0];
+  const kmPN = kmCells(port, north), kmMN = ironCell ? kmCells(ironCell, north) : kmPN, kmMP = ironCell ? kmCells(ironCell, port) : 0;
+  const rows = [];
+  const add = (label, g, local, from) => {
+    const t = GOODS[g].tons, imp = marketPrice(g);
+    const kmLocalNorth = from === 'mine' ? kmMN : kmPN, kmLocalPort = from === 'mine' ? kmMP : 0;
+    rows.push({ label, g, local, importPort: imp, importNorth: imp + t * kmPN * LAND_RATE, localPort: local + t * kmLocalPort * LAND_RATE, localNorth: local + t * kmLocalNorth * LAND_RATE });
+  };
+  add('Charbon de bois (lisière de forêt)', 'charcoal', designUnitCost('charcoal'), 'mine');
+  add('Minerai de fer (à la mine)', 'ironOre', designUnitCost('ironOre'), 'mine');
+  add('Fer en barre, filière locale (bas fourneau près de la mine)', 'iron', designUnitCost('iron'), 'mine');
+  add('Outils, forge avec du fer local', 'tools', designUnitCost('tools'), 'port');
+  add('Outils, forge avec du fer importé', 'tools', (() => { const def = FACILITIES.toolworks, out = siteOutputMonth(def); const w = Object.entries(def.start).reduce((t, [q, n]) => t + n * WAGES[q], 0) + Object.values(def.start).reduce((t, n) => t + n, 0) * ENTERPRISE.toolWearPerWorkerMonth * marketPrice('tools'); return w / out + def.inputs.iron * marketPrice('iron') + def.inputs.charcoal * designUnitCost('charcoal'); })(), 'port');
+  add('Briques (briqueterie près de l’argile)', 'bricks', designUnitCost('bricks'), 'port');
+  // Le bas fourneau : d'où vient le coût
+  const bl = FACILITIES.bloomery, out = siteOutputMonth(bl);
+  const parts = { labor: Object.entries(bl.start).reduce((t, [q, n]) => t + n * WAGES[q], 0) / out, ore: bl.inputs.ironOre * designUnitCost('ironOre'), charcoal: bl.inputs.charcoal * designUnitCost('charcoal') };
+  return { rows, kmPN, kmMN, north, ironCell, parts };
+}
+function costReportHtml() {
+  const R = costReport();
+  let html = `<h3>Coûts de production comparés</h3><table class="grid"><tr><th>Bien (unité)</th><th>Coût local</th><th>Local rendu au port</th><th>Local rendu au nord</th><th>Importé, au port</th><th>Importé, rendu au nord</th></tr>`;
+  for (const r of R.rows) {
+    const better = r.localNorth < r.importNorth;
+    html += `<tr><td>${r.label} <small>(${GOODS[r.g].unit.replace(/s$/, '')})</small></td><td>${fmt(r.local)}</td><td>${fmt(r.localPort)}</td><td class="${better ? '' : 'warn'}">${fmt(r.localNorth)}</td><td>${GOODS[r.g].localOnly ? '<small>ne s’importe pas</small>' : fmt(r.importPort)}</td><td>${GOODS[r.g].localOnly ? '—' : fmt(r.importNorth)}</td></tr>`;
+  }
+  html += '</table>';
+  html += `<p>Au bas fourneau, une tonne de fer coûte ${fmt(R.parts.labor)} de main-d’œuvre, ${fmt(R.parts.ore)} de minerai et ${fmt(R.parts.charcoal)} de charbon de bois (6 t, soit 36 t de bois coupé et 6 mois d’ouvrier charbonnier).</p>`;
+  html += note(`Coût local : salaires de l’effectif de départ, usure des outils et intrants (eux-mêmes au coût local quand la chaîne existe), sans marge. Importé : prix du marché au port (prix mondial, fret, douane). Transport terrestre de référence : 0,7 par tonne et par km ; port → nord ${fmt(R.kmPN)} km${R.ironCell ? `, gisement de fer ${cellName(R.ironCell)} → nord ${fmt(R.kmMN)} km` : ''}. Chiffres non retouchés : si le fer local n’est compétitif que loin des ports, ou pas du tout, c’est ce que disent les paramètres.`);
+  return html;
+}
+const hintsText = c => Object.entries(c.hints || {}).sort((a, b) => hintRank[b[1]] - hintRank[a[1]]).map(([t, l]) => `${DEPOSITS[t].toLowerCase()} ${HINT_NAMES[l]}`).join(', ');
+
+// Logement (Intérieur)
+function housingHtml() {
+  const hs = housingState(), W = state.housingWk || {}, M = state.lastHousingMonth || state.housingMonth || {};
+  const placesT = Object.values(state.places || {}).reduce((t, n) => t + n, 0);
+  let html = '<h3>Logement</h3><table>';
+  html += row('Places bâties (bois)', fmt(placesT));
+  html += row('Logés en camp', fmt(hs.capacity - placesT));
+  html += row('Population', fmt(hs.pop));
+  html += row('Habitat précaire', `<span class="${hs.total > 0 ? 'warn' : ''}">${fmt(hs.total)}</span>`);
+  html += row('Bâties la semaine dernière', `${fmt(W.built || 0)} places (${fmt(W.cost || 0)})`);
+  html += row(`Mois ${state.lastHousingMonth ? 'écoulé' : 'en cours'}`, `${fmt(M.built || 0)} places bâties, ${fmt(M.cost || 0)} de bois achetés${M.decayed >= 0.5 ? `, ${fmt(M.decayed)} places dégradées` : ''}`);
+  html += row('Entretien (par mois)', `${fmt((W.upkeep || 0) * WEEKS_PER_MONTH)} places refaites (${fmt((W.upkeepCost || 0) * WEEKS_PER_MONTH)})`);
+  html += row('Coût d’une place', `${fmt(placeCost())} (${Object.entries(HOUSING.perPlace).map(([g, q]) => `${fmt(q * 1000)} kg ${ofGood(g)}`).join(' et ')})`);
+  if (W.why) html += row('Blocage', `<span class="warn">${W.why}</span>`);
+  html += '</table>';
+  const cells = state.cells.filter(c => c.pop > 0 || placesAt(c) > 0);
+  if (cells.length) html += '<table class="grid"><tr><th>Case</th><th>Habitants</th><th>Places</th><th>Lots</th><th>État présent</th></tr>'
+    + cells.map(c => `<tr><td>${cellName(c)}${townAt(c) ? ' · ' + townAt(c).name : isCapital(c) ? ' · capitale' : c.hamlet ? ' · hameau' : ''}</td><td>${fmt(c.pop)}</td><td>${fmt(placesAt(c))}</td><td>${fmt(lotsAt(c))}</td><td>${statePresent(c) ? 'oui' : '<span class="warn">non</span>'}</td></tr>`).join('') + '</table>';
+  const ports = allPorts().filter(P => QUAY_SHEDS[portLevel(P)]);
+  if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(QUAY_SHEDS[portLevel(P)])} t de bois scié par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
+  return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent en bois sur leur épargne (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
+}
+
+// Commission : cahier des charges du mandat et socle obligatoire
+const ordinaryCoverage = () => { const a = weeklyAccounts(); return a.opex > 0 ? a.own / a.opex : 1; }; // recettes propres / budget ordinaire
+const mandateDeadline = year => `1er janvier ${START.year + year}`;
+
+function commissionSummary() {
+  const year = mandateYear();
+  let html = kpis([
+    ['Année du mandat', `${fmt(year)} sur 25`],
+    ['Dotation', `${fmt(currentEndowment())} / an`],
+    ['Recettes propres / budget ordinaire', fmt(ordinaryCoverage() * 100) + ' %', ordinaryCoverage() < 0.7 ? 'neg' : 'pos'],
+    ['Socle obligatoire', `${fmt(FOUNDATION.filter(foundationDone).length)} sur ${fmt(FOUNDATION.length)}`],
+  ]);
+  html += '<div class="cols"><div><h3>Socle obligatoire</h3><table class="grid"><tr><th>Projet</th><th>État</th><th>Avancement</th></tr>';
+  for (const type of FOUNDATION) {
+    const p = topProjects().find(x => x.type === type);
+    html += `<tr><td>${p ? `<a href="#" data-action="open-project" data-id="${p.id}">${PROJECTS[type].name}</a>` : PROJECTS[type].name}</td><td>${p ? statusText(p) : 'pas lancé'}</td><td>${p && p.status !== 'draft' ? fmt(p.progress * 100) + ' %' : ''}</td></tr>`;
+  }
+  html += '</table>' + note('Les projets du socle se lancent depuis « Chantiers », en haut du menu.') + '</div>';
+  html += '<div><h3>Cahier des charges (1860-1885)</h3><table class="grid"><tr><th>Échéance</th><th>Obligation</th><th>État</th></tr>';
+  for (const o of MANDATE) {
+    let st = '<small>hors prototype</small>';
+    if (o.check === 'outpost') st = foundationDone('outpost') ? '<b class="pos">fait</b>' : year > o.year ? '<span class="warn">en retard</span>' : `à faire avant le ${mandateDeadline(o.year)}`;
+    if (o.offices) st = o.offices.every(t => state.offices.some(x => x.type === t)) ? '<b class="pos">fait</b>' : 'ouverture automatique à l’échéance';
+    if (o.check === 'ownRevenue') st = `${fmt(ordinaryCoverage() * 100)} % aujourd’hui (objectif 70 % au ${mandateDeadline(o.year)})`;
+    html += `<tr><td>${o.when}</td><td>${o.what}</td><td>${st}</td></tr>`;
+  }
+  html += '</table>' + note('Sanctions en cas de manquement : avertissement, réduction de la dotation de 25 %, commissaire résident, destitution.') + '</div></div>';
+  return html;
+}
+
+// Économie : stratégie et grands choix
+function economySummary() {
+  const a = weeklyAccounts();
+  const own = a.own / (a.own + a.endowment || 1);
+  const hh = state.hh;
+  let html = kpis([
+    ['Recettes propres', fmt(own * 100) + ' % des recettes'],
+    ['Exploitations', fmt(state.facilities.length)],
+    ['Marge réalisée des entreprises', fmtSigned(enterprisesMarginWeek() * WEEKS_PER_MONTH) + ' / mois', enterprisesMarginWeek() < 0 ? 'neg' : 'pos'],
+    ['Revenu des ménages', hh ? fmt(hh.income * WEEKS_PER_MONTH) + ' / mois' : '—'],
+    ['Couverture alimentaire', hh ? fmt(hh.coverage * 100) + ' %' : '—', hh && hh.coverage < 0.9 ? 'neg' : ''],
+  ]);
+
+  // Entreprises publiques : comptes (par mois, d'après la semaine écoulée ; et en cumul)
+  const types = Object.keys(ENTERPRISES).filter(t => state.enterprises[t]);
+  if (types.length) {
+    const m = WEEKS_PER_MONTH;
+    html += '<h3>Entreprises publiques</h3><table class="grid"><tr><th>Entreprise</th><th>Sites · ouvriers</th><th>Production / mois</th><th>Valeur produite</th><th>Ventes encaissées</th><th>Salaires</th><th>Intrants</th><th>Transport</th><th>Usure des outils</th><th>Marge réalisée</th><th>Stock invendu</th><th>Trésorerie</th><th>Dividendes versés</th></tr>';
+    const tot = { valued: 0, sales: 0, wages: 0, inputs: 0, transport: 0, wear: 0, unsold: 0, cash: 0, div: 0 };
+    for (const t of types) {
+      const e = enterpriseAccounts(t);
+      const w = e.week, mg = margin(w);
+      for (const k of ['valued', 'sales', 'wages', 'inputs', 'transport', 'wear']) tot[k] += w[k];
+      tot.unsold += e.unsoldValue; tot.cash += e.ent.cash; tot.div += e.ent.dividends;
+      html += `<tr><td><a href="#" data-action="open-enterprise" data-type="${t}"><b>${ENTERPRISES[t].name}</b></a>${e.ent.advance > 0 ? `<br><small class="warn">avance du Trésor : ${fmt(e.ent.advance)}</small>` : ''}</td><td>${fmt(e.sites.length)} · ${fmt(e.workers.N)} N${e.workers.Q ? ' ' + fmt(e.workers.Q) + ' Q' : ''}</td>`
+        + `<td>${cargo(FACILITIES[t].output, w.output * m)}</td><td><small>${fmt(w.valued * m)}</small></td><td>${fmt(w.sales * m)}</td>`
+        + `<td>${fmtSigned(-w.wages * m)}</td><td>${fmtSigned(-w.inputs * m)}</td><td>${fmtSigned(-w.transport * m)}</td><td>${fmtSigned(-w.wear * m)}</td>`
+        + `<td class="${mg < 0 ? 'warn' : ''}"><b>${fmtSigned(mg * m)}</b><br><small>cumul ${fmtSigned(margin(e.cum))}</small></td>`
+        + `<td>${cargo(FACILITIES[t].output, e.unsold)}<br><small>${fmt(e.unsoldValue)}</small></td><td class="${e.ent.cash < 0 ? 'warn' : ''}">${fmt(e.ent.cash)}</td><td>${fmt(e.ent.dividends)}</td></tr>`;
+    }
+    const tm = tot.sales - tot.wages - tot.inputs - tot.transport - tot.wear;
+    html += `<tr><td><b>Total</b></td><td></td><td></td><td><small>${fmt(tot.valued * m)}</small></td><td><b>${fmt(tot.sales * m)}</b></td><td>${fmtSigned(-tot.wages * m)}</td><td>${fmtSigned(-tot.inputs * m)}</td><td>${fmtSigned(-tot.transport * m)}</td><td>${fmtSigned(-tot.wear * m)}</td><td><b>${fmtSigned(tm * m)}</b></td><td>${fmt(tot.unsold)}</td><td><b>${fmt(tot.cash)}</b></td><td>${fmt(tot.div)}</td></tr></table>`;
+    html += note('Montants par mois, d’après la semaine écoulée. La valeur produite (théorique, au prix du marché) n’est pas un revenu : seules comptent les ventes encaissées, à l’État quand ses chantiers prennent le stock, aux commerçants, à l’export. Le stock invendu reste à l’entreprise. Les salaires sont payés sur sa trésorerie ; à court, le Trésor lui fait une avance, remboursée sur ses ventes. Une part des bénéfices du mois remonte au Trésor (réglage aux Finances), une fois l’avance remboursée. Entre entreprises publiques, les intrants se cèdent au coût de revient plus 12 %.');
+  }
+
+  // Bilan des ressources : d'où vient chaque bien et où il va (moyenne des quatre dernières semaines, par mois)
+  const hist = state.goodsHist || [];
+  if (hist.length) {
+    const m = WEEKS_PER_MONTH / hist.length;
+    const avg = (g, k) => hist.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
+    html += '<h3>Bilan des ressources (par mois)</h3><table class="grid"><tr><th>Bien</th><th>Production</th><th>Consommation intermédiaire</th><th>Chantiers et camps</th><th>Ménages</th><th>Importé (État · commerçants)</th><th>Exporté</th><th>Production − consommation</th><th>Stock</th></tr>';
+    for (const g of stockGoods().filter(x => !GOODS[x].well)) {
+      const prod = avg(g, 'prod') + avg(g, 'indep');
+      const inter = avg(g, 'inputs'), site = avg(g, 'state') + avg(g, 'private'), hh = avg(g, 'households');
+      const impS = avg(g, 'importState'), impP = avg(g, 'importPrivate'), exp = avg(g, 'export');
+      if (prod + inter + site + hh + impS + impP + exp < 0.05) continue;
+      const bal = prod - inter - site - hh - exp;
+      const stock = nationalStock(g) + (state.market.stock[g] || 0);
+      html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit})</small></td><td>${fmt(prod)}${avg(g, 'indep') >= 0.5 ? ` <small>(dont indépendants ${fmt(avg(g, 'indep'))})</small>` : ''}</td><td>${fmt(inter)}</td><td>${fmt(site)}</td><td>${fmt(hh)}</td>`
+        + `<td>${fmt(impS)} · ${fmt(impP)}</td><td>${fmt(exp)}</td><td class="${bal < -0.5 ? 'warn' : bal > 0.5 ? 'pos' : ''}">${fmtSigned(bal)}</td><td>${fmt(stock)}</td></tr>`;
+    }
+    html += '</table>' + note('Production − consommation : positif, le pays a de quoi exporter (il faut un contrat, par une mission) ; négatif, il importe. Les contrats d’export puisent dans tous les entrepôts, réserves comprises, et la logistique achemine le volume du mois au port ou au poste frontière. Quand la population grandit, sa consommation absorbe d’abord la production.');
+  }
+
+  // Prix du marché intérieur : parité importation
+  html += '<h3>Prix du marché (au port)</h3><table class="grid"><tr><th>Bien</th><th>Prix mondial</th><th>Meilleure route</th><th>Fret</th><th>Douane</th><th>Prix du marché</th></tr>';
+  for (const g of stockGoods().filter(x => !GOODS[x].exportOnly)) {
+    const b = bestRoute(g);
+    if (!b) continue;
+    const cif = cifAt(b.route, g);
+    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit === 't' ? 'la t' : 'la caisse'})</small></td><td>${fmt(GOODS[g].importPrice * sellsAt(b.route, g))}</td><td>${ROUTES[b.route].name}</td><td>${fmt(ROUTES[b.route].freightPerTon * GOODS[g].tons)}</td><td>${fmt(cif * customsRate())}</td><td><b>${fmt(b.cost)}</b></td></tr>`;
+  }
+  html += '</table>' + note(`Les entreprises publiques vendent à ce prix au port ; elles paient le transport jusque-là (${fmt(LAND.costPerTonKm)} par tonne et par km). Un site mal relié au port peut donc perdre de l’argent.`);
+
+  // Ménages et commerçants
+  if (hh) {
+    const m = WEEKS_PER_MONTH;
+    html += '<div class="cols"><div><h3>Ménages</h3><table>';
+    html += row('Actifs', `${fmt(hh.actives)} dont ${fmt(hh.employed)} salariés et ${fmt(hh.independents)} indépendants`);
+    html += row('Salaires reçus', fmt(hh.wages * m) + ' / mois');
+    html += row('Revenu des indépendants', fmt(hh.independent * m) + ' / mois');
+    html += row('Loyers, charroi et marges', fmt(hh.profits * m) + ' / mois');
+    html += row('Impôt payé', fmtSigned(-hh.tax * m) + ' / mois');
+    html += '</table><h3>Panier (par mois)</h3><table>';
+    for (const [k, label] of [['rent', 'Loyer'], ['food', 'Alimentation'], ['energy', 'Énergie (bois de chauffe)'], ['goods', 'Vêtements, savon, divers'], ['mobility', 'Mobilité'], ['savings', 'Épargne']]) {
+      html += row(label, fmt(hh.spent[k] * m) + (hh.disposable > 0 ? ` <small>(${fmt(hh.spent[k] / hh.disposable * 100)} %)</small>` : ''));
+    }
+    html += '</table>';
+    if (hh.cuts.mobility + hh.cuts.energy > 0.5) html += `<p class="warn">Revenu trop juste : ${fmt((hh.cuts.mobility + hh.cuts.energy) * m)} par mois pris sur la mobilité et l’énergie pour manger.</p>`;
+    html += '</div><div><h3>Alimentation</h3><table>';
+    html += row('Besoin', `${fmt(hh.needT * m)} t / mois`);
+    html += row('Vivres des indépendants', `${fmt(hh.supply.indepT * m)} t`);
+    html += row('Fermes publiques', `${fmt(hh.supply.farmT * m)} t`);
+    html += row('Pêcheries', `${fmt((hh.supply.fishT || 0) * m)} t de poisson`);
+    html += row('Importées par les commerçants', `${fmt(hh.supply.importT * m)} t`);
+    html += row('<b>Couverture</b>', `<b>${fmt(hh.coverage * 100)} %</b>`);
+    html += '</table><h3>Commerçants</h3><table>';
+    html += row('Ventes', fmt(hh.traderSales * m) + ' / mois');
+    html += row(`Marge (${fmt(TRADERS.margin * 100)} %)`, fmt(hh.traderMargin * m) + ' / mois');
+    html += row('Stock', ['food', 'consumerGoods'].map(g => cargo(g, state.market.stock[g] || 0)).join(', '));
+    html += '</table>' + note('Les commerçants achètent aux entreprises publiques au prix du marché et importent le reste en payant la douane ; leur marge est un revenu privé, imposable.') + '</div></div>';
+  }
+  html += '<h3>Sites de production</h3>';
+  if (state.facilities.length) html += '<ul class="list">' + Object.keys(ENTERPRISES).filter(t => publicSites(t).length).map(t => {
+    const sites = publicSites(t);
+    const blocked = sites.filter(f => f.blockers.length).length;
+    return `<li><a href="#" data-action="open-enterprise" data-type="${t}"><b>${ENTERPRISES[t].name}</b></a> · ${fmt(sites.length)} site${sites.length > 1 ? 's' : ''}${blocked ? ` · <span class="warn">${fmt(blocked)} bloqué${blocked > 1 ? 's' : ''}</span>` : ''}</li>`;
+  }).join('') + '</ul>' + note('Ouvrez une entreprise pour régler les effectifs de ses sites et les agrandir.');
+  if (!state.facilities.length) html += note('Aucune exploitation. On les lance depuis « Chantiers » : exploitation forestière sur une case boisée, carrière sur un gisement de calcaire reconnu, palmeraie sur une case à palmiers, fosse de sciage n’importe où (près de la forêt, c’est mieux).');
+
+  // Secteur privé : sociétés financées par l'épargne
+  html += frichesHtml();
+  html += '<h3>Secteur privé</h3>';
+  const sig = privateSignals();
+  if (state.firms.length) {
+    const m = WEEKS_PER_MONTH;
+    html += '<table class="grid"><tr><th>Société</th><th>État</th><th>Production / mois</th><th>Marge / mois</th><th>Prêt restant</th><th>Trésorerie</th><th>Impôt payé</th><th>Versé aux propriétaires</th></tr>';
+    for (const x of state.firms) {
+      const f = x.facilityId ? facilityById(x.facilityId) : null;
+      const proj = state.projects.find(p => p.firmId === x.id && p.status === 'active');
+      const st = x.closed ? '<span class="warn">en faillite</span>' : proj ? `chantier ${fmt(proj.progress * 100)} %` : f ? (f.blockers.length ? `<span class="warn">${f.blockers[0]}</span>` : 'en activité') : '—';
+      html += `<tr><td><b>${x.name}</b></td><td>${st}</td><td>${f ? cargo(FACILITIES[x.type].output, x.week.output * m) : '—'}</td><td>${fmtSigned(margin(x.week) * m)}</td><td>${fmt(x.loan)}</td><td>${fmt(x.cash)}</td><td>${fmt(x.taxPaid || 0)}</td><td>${fmt(x.paidOut || 0)}</td></tr>`;
+    }
+    html += '</table>';
+  }
+  html += note(`Un investisseur emprunte à l’épargne (réserve privée : ${fmt(state.debt.reserve)}) quand une demande n’est pas servie par la production locale et que l’épargne garde au moins un mois de dépenses de l’État ; il bâtit, embauche, paie l’impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %), rembourse son prêt et verse le reste à ses propriétaires. Demande non servie ce mois : `
+    + PRIVATE.types.map(t => `${FACILITIES[t].name.toLowerCase()} ${fmt(sig[t] || 0)}`).join(', ') + '.');
+
+  const known = state.cells.filter(c => c.found);
+  const hinted = state.cells.filter(c => !c.found && c.hints && Object.values(c.hints).some(l => l !== 'weak'));
+  html += '<div class="cols"><div><h3>Gisements reconnus</h3>' + (known.length ? '<ul class="list">' + known.map(c => `<li>${DEPOSITS[c.found]} en ${cellName(c)} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name})</li>`).join('') + '</ul>' : note(`Aucun confirmé. Cliquez une case : une reconnaissance (zone de 3 × 3 cases, ${fmt(SURVEY.recon.cost)}, un mois, 1 T et 4 N) donne des indices ; une étude détaillée (3 000 à 5 000, 2 à 3 mois, un géologue D) confirme. Le calcaire affleure sur le dos d’âne côtier, l’argile dans la plaine du fleuve, le fer dans la chaîne de montagnes.`));
+  if (hinted.length) html += '<h3>Indices</h3><ul class="list">' + hinted.map(c => `<li>${cellName(c)} : ${hintsText(c)}</li>`).join('') + '</ul>';
+  html += '</div><div><h3>Prospections en cours</h3>' + (state.surveys.length ? '<ul class="list">' + state.surveys.map(s => `<li>${s.kind === 'recon' ? 'Reconnaissance autour de' : 'Étude détaillée en'} ${cellName(s)} · résultat le ${shortDate(s.doneDay)}</li>`).join('') + '</ul>' : note('Aucune.')) + '</div></div>';
+  html += costReportHtml();
+  html += note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10.');
+  return html;
+}
+
+// ---------- Fiche d'une entreprise publique : ses comptes, ses sites, leurs effectifs et leurs agrandissements ----------
+function expandCell(f) {
+  const lvl = f.level || 1;
+  const busy = state.projects.find(p => p.type === 'expand' && p.facilityId === f.id && p.status === 'active');
+  if (busy) return `${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a>`;
+  if (lvl >= EXPAND.maxLevel) return `${fmt(lvl)} (maximum)`;
+  return `${fmt(lvl)} ${button('expand-site', `Agrandir (niveau ${fmt(lvl + 1)})`, `data-id="${f.id}"`)}`;
+}
+function enterpriseSheetHtml(only) {
+  const e = enterpriseAccounts(only), m = WEEKS_PER_MONTH, w = e.week;
+  let html = `
+    <div class="bureau-head">
+      ${button('open-bureau', '← Économie', 'data-id="economy"')}
+      <h2>${ENTERPRISES[only].name}</h2><span class="sub">Entreprise publique · ${fmt(e.sites.length)} site${e.sites.length > 1 ? 's' : ''} · ${FACILITIES[only].name.toLowerCase()}</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">`;
+  html += kpis([
+    ['Ouvriers', `${fmt(e.workers.N)} N${e.workers.Q ? ' · ' + fmt(e.workers.Q) + ' Q' : ''}`],
+    ['Production', cargo(FACILITIES[only].output, w.output * m) + ' / mois'],
+    ['Ventes', fmt(w.sales * m) + ' / mois'],
+    ['Marge réalisée', fmtSigned(margin(w) * m) + ' / mois', margin(w) < 0 ? 'neg' : 'pos'],
+    ['Stock invendu', cargo(FACILITIES[only].output, e.unsold)],
+    ['Trésorerie', fmt(e.ent.cash), e.ent.cash < 0 ? 'neg' : ''],
+    ['Avance du Trésor', fmt(e.ent.advance || 0), e.ent.advance > 0 ? 'neg' : ''],
+  ]);
+  html += `<p>Chef : ${leaderText(e.ent.leader)}.</p>`;
+  html += `<p>Ventes ${ofGood(FACILITIES[only].output)} : ${salesBrief(FACILITIES[only].output)}. ${button('open-sec', 'Détail au Commerce', `data-id="commerce" data-sec="Marché intérieur"`)}</p>`;
+  html += `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; agrandissement automatique : ${e.ent.investWhy ? e.ent.investWhy : state.projects.some(p => p.entType === only && p.status === 'active') ? 'en chantier' : 'possible au prochain mois'}.</p>`;
+  html += '<h3>Sites</h3>';
+    html += '<table class="grid"><tr><th>Exploitation</th><th>Effectif voulu</th><th>Présents</th><th>Production / sem.</th><th>Stock sur place</th><th>Expédiée vers</th><th>Niveau</th><th>Blocages</th></tr>';
+    for (const f of publicSites(only)) {
+      const def = FACILITIES[f.type];
+      const d = depotById(f.depotId);
+      const wanted = Object.keys(def.max).map(q => `${q} <input type="text" inputmode="numeric" value="${f.wanted[q] || 0}" data-staff="${f.id}" data-q="${q}" class="small" title="Tapez un effectif, puis Entrée"> <small>/ ${fmt(maxOf(f, q))}</small>`).join(' ')
+        + ` ${button('staff-max', 'maximum', `data-id="${f.id}"`)}`;
+      const present = Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · ');
+      const stock = [...Object.keys(inputsOf(def)), def.output].map(g => cargo(g, d.stock[g] || 0)).join(', ');
+      html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
+    }
+    html += '</table>';
+    html += note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (jusqu’au niveau ${fmt(EXPAND.maxLevel)}), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
+  return html + '</div>';
+}
+
+// Commerce : marchandises, réserves, importations et exportations automatiques, contrats, entrepôts
+const stockGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].migrants && !GOODS[g].well);
+const nationalStock = g => warehouses().reduce((s, w) => s + (w.stock[g] || 0), 0);
+
+// Niveau d'un entrepôt et bouton d'agrandissement (le port garde sa grande capacité)
+function warehouseExpandCell(w) {
+  if (isPortDepot(w)) return '';
+  const lvl = w.level || 1;
+  const busy = state.projects.find(p => p.type === 'expand' && p.warehouseId === w.id && p.status === 'active');
+  if (busy) return `<small>niveau ${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a></small>`;
+  if (lvl >= WAREHOUSE_EXPAND.maxLevel) return `<small>niveau ${fmt(lvl)} (maximum)</small>`;
+  return `<small>niveau ${fmt(lvl)}</small> ${button('expand-warehouse', `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t)`, `data-id="${w.id}"`)}`;
+}
+// Suivi d'un contrat : départ, stock au départ, en route, acheminé ce mois et d'où, reste à livrer, cause du manque
+function contractTrack(c) {
+  const g = c.good;
+  const from = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot() : exportPort(g));
+  if (!from) return '<span class="warn">Route de terre fermée : il faut un poste frontière (avant-poste nord).</span>';
+  const req = requiredVolume(c), left = Math.max(0, req - (c.monthDelivered || 0));
+  const enRoute = sumQty(state.transports, o => o.to === from.id && o.good === g);
+  const src = feedText(g);
+  const parts = [
+    `Départ : ${from.name} (${cargo(g, from.stock[g] || 0)} sur place)`,
+    `en route vers lui : ${cargo(g, enRoute)}`,
+    `acheminé ce mois : ${src || 'rien encore'}`,
+    req ? `reste à livrer ce mois : <b>${cargo(g, left)}</b>` : `préavis jusqu’au ${shortDate(contractStart(c))}`,
+  ];
+  let html = parts.join(' · ');
+  if (left > 0.5 && c.reason) html += ` · <span class="warn">${c.reason}</span>`;
+  if (c.lastMonth) html += `<br>Mois dernier : ${cargo(g, c.lastMonth.delivered)} livrés sur ${fmt(c.lastMonth.required)} exigés${c.lastMonth.from ? `, venus de ${c.lastMonth.from}` : ''}.`;
+  return html;
+}
+function commerceSummary() {
+  const port = portDepot();
+  const sea = state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
+  const exportsWeek = state.contracts.reduce((s, c) => s + (c.lastRevenue || 0), 0) + Object.values(state.agreementWeek || {}).reduce((s, r) => s + (r.revenue || 0), 0);
+  let html = kpis([
+    ['Quai', allPorts().length > 1 ? allPorts().map(P => `${depotById(P.depotId).name} ${fmt(P.unloadTPerWeek)} t`).join(' · ') + ' / sem.' : `${fmt(state.port.unloadTPerWeek)} t / sem. ${state.port.built ? '(à quai)' : '(plage, sans quai)'}`],
+    ['Déchargé la semaine passée', fmt(allPorts().reduce((t, P) => t + (P.lastUnloadedT || 0), 0)) + ' t'],
+    ['Cargaisons en mer', fmt(sea) + ' t'],
+    ['Charrettes', `${fmt(cartsInService())} en service sur ${fmt(totalCarts())} (${fmt(state.cartsUsed)} occupées)`],
+    ['Exportations', fmt(exportsWeek * WEEKS_PER_MONTH) + ' / mois'],
+  ]);
+  const blocked = Object.entries(state.importBlocked || {});
+  if (blocked.length) html += `<p class="warn">Importations bloquées : ${blocked.map(([g, e]) => `${GOODS[g].name.toLowerCase()} (${e.toLowerCase().replace(/\.$/, '')})`).join(', ')}.</p>`;
+
+  // Marchandises : stock, réserve du port (réglable), besoins, production, mer, entrées et sorties de la semaine
+  const targets = stockTargets();
+  html += '<h3>Marchandises</h3><table class="grid"><tr><th>Bien</th><th>En entrepôts</th><th>Réserve du port</th><th>Besoins des sites</th><th>Production / sem.</th><th>En mer</th><th>Importé</th><th>Exporté</th></tr>';
+  for (const g of stockGoods()) {
+    const need = targets.filter(t => t.good === g).reduce((s, t) => s + t.qty - t.reserve, 0);
+    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit})</small></td><td>${fmt(nationalStock(g))}</td>`
+      + `<td><input type="number" min="0" step="5" value="${fmt(port.reserve[g] || 0).replace(/\s/g, '')}" data-reserve="${port.id}" data-good="${g}" class="small"></td>`
+      + `<td>${fmt(need)}</td><td>${fmt(localOutput(g))}</td><td>${fmt(sumQty(state.ships, s => s.good === g))}</td>`
+      + `<td>${fmt(state.trade.imports[g] || 0)}</td><td>${fmt(state.trade.exports[g] || 0)}</td></tr>`;
+  }
+  html += '</table>' + note(`Le Commerce importe seul ce qui manque à l’État, par la route la moins chère jusqu’au dépôt qui en a besoin, une fois comptés les stocks, les cargaisons en route et ce que les exploitations produiront dans les ${fmt(LOGISTICS.importLeadWeeks)} semaines. La réserve du port est ce qu’il garde en plus, et ne vend pas. Les commerçants importent à part ce que consomment les ménages.`);
+
+  // Société nationale de distribution : trésorerie, stocks, ventes, pénuries
+  {
+    const snd = state.snd, m = WEEKS_PER_MONTH;
+    const stockValue = Object.entries(snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (snd.avg[g] || marketPrice(g)), 0);
+    const short = Object.entries(state.importBlocked || {}).filter(([, e]) => /pénurie/.test(e));
+    html += `<h3>${DISTRIBUTION.name}</h3><table>`
+      + row('Trésorerie', `<b class="${snd.cash < 1000 ? 'warn' : ''}">${fmt(snd.cash)}</b>${snd.advance > 0 ? ` <small class="warn">(avance du Trésor : ${fmt(snd.advance)})</small>` : ''}`)
+      + row('Stocks (au coût)', fmt(stockValue))
+      + row('Ventes / mois', fmt(snd.week.sales * m))
+      + row('Marge / mois', fmtSigned((snd.week.sales - snd.week.cogs) * m))
+      + row('Importations commandées (cumul)', fmt(snd.cum.purchases))
+      + row('Dividendes versés', fmt(snd.dividends))
+      + row('Capital', `${fmt(snd.capital)}${snd.inKind ? ` <small>(dont stocks apportés ${fmt(snd.inKind)})</small>` : ''}`)
+      + '</table>';
+    if (short.length) html += `<p class="warn">Pénurie : ${short.map(([g]) => GOODS[g].name.toLowerCase()).join(', ')} ne peuvent pas être importés, faute de trésorerie de la Société.</p>`;
+    html += `<p>${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)}</p>`;
+    html += note(`Elle importe ce que l’État commande et ce qui manque sous les réserves des entrepôts (seuils minimaux), détient les stocks du port et des entrepôts, et les revend au coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} % : aux chantiers de l’État, aux entreprises publiques, aux sociétés privées. Sans trésorerie, elle n’importe plus. Les commerçants gardent les biens de consommation des ménages.`);
+  }
+
+  // Accords commerciaux : les produits couverts s'échangent directement
+  html += salesTableHtml();
+  html += '<h3>Accords commerciaux</h3>';
+  const ags = (state.agreements || []).filter(a => !a.ended || a.endDay > state.day);
+  if (!ags.length) html += note('Aucun accord. Une mission « accord commercial » aux Relations extérieures en négocie un : ensuite, plus besoin de mission pour échanger les produits couverts.');
+  else html += note(`Produits que le pays achète : chaque semaine, l’excédent par rapport à la demande intérieure (besoins des chantiers, camps et ateliers, réserves des entrepôts, un mois de vivres des ménages) part seul au prix de l’accord, dans la limite du plafond et du quai. Seuls les producteurs vendent (entreprises publiques, sociétés privées), sur leur invendu et jamais sous leur coût de revient ; la ${DISTRIBUTION.name} ne vend qu’à l’intérieur ; le journal annonce la première vente et fait le bilan de chaque mois. Rien n’est exigé, donc pas de pénalité. Un « contrat ferme » garantit au contraire un volume chaque mois (préavis, pénalités si la livraison manque) et prend alors la place de la vente automatique.`);
+  for (const a of ags) {
+    html += `<p><b>${MARKETS[a.country].name}</b> · jusqu’au ${shortDate(a.endDay)}${a.customsCut ? ` · douane réduite de ${fmt(a.customsCut * 100)} %` : ''}${a.endDay <= state.day ? ' <span class="warn">(expiré)</span>' : ''}</p><table class="grid"><tr><th>Produit</th><th>Sens</th><th>Prix</th><th>Plafond / mois</th><th></th></tr>`;
+    for (const l of a.lines) {
+      let act;
+      if (l.side !== 'buy') act = '<small>importé à ce prix automatiquement</small>';
+      else if (state.contracts.some(c => c.partner === a.country && c.good === l.good)) act = '<small>servi par un contrat ferme (voir Contrats de commerce)</small>';
+      else {
+        const key = a.id + '|' + l.good, wk = (state.agreementWeek || {})[key];
+        const month = (state.agreementSold || {})[key] || 0;
+        act = `<small>Vente automatique de l’excédent : <b>${cargo(l.good, month)}</b> ce mois`
+          + (wk && wk.qty >= 0.5 ? `, ${cargo(l.good, wk.qty)} la semaine passée` : '')
+          + (l.lastMonth ? ` · mois dernier ${cargo(l.good, l.lastMonth)}` : '')
+          + (wk && wk.reason ? `<br><span class="warn">${wk.reason}</span>` : '')
+          + (!routeOpen(a.country) ? '<br><span class="warn">route de terre fermée : il faut un poste frontière</span>' : '')
+          + `</small><br>${button('agreement-contract', 'Contrat ferme', `data-id="${a.id}" data-good="${l.good}" title="Volume garanti chaque mois, préavis de ${fmt(DIPLOMACY.noticeMonths)} mois, pénalités si la livraison manque"`)}`;
+      }
+      html += `<tr><td>${GOODS[l.good].name}</td><td>${l.side === 'buy' ? `${MARKETS[a.country].name} achète` : `${MARKETS[a.country].name} vend`}</td><td>${l.side === 'buy' ? fmt(l.price) : fmt(l.factor * 100) + ' % du prix mondial'}</td><td>${l.monthly ? cargo(l.good, l.monthly) : 'sans plafond'}</td><td>${act}</td></tr>`;
+    }
+    html += '</table>';
+  }
+
+  // Ports : niveau, quai, entrepôt, fonctionnement, agrandissement
+  html += '<h3>Ports</h3><table class="grid"><tr><th>Port</th><th>Niveau</th><th>Quai effectif</th><th>Entrepôt du port</th><th>Fonctionnement</th><th></th></tr>';
+  for (const P of allPorts()) {
+    const d = depotById(P.depotId), L = PORT_LEVELS[portLevel(P)];
+    const busy = state.projects.find(x => x.type === 'portExpand' && x.depotId === P.depotId && x.status === 'active');
+    const act = portLevel(P) === 'port' ? (busy ? `<small>agrandissement ${fmt(busy.progress * 100)} %</small>` : button('expand-port', 'Agrandir (400 t / sem., 2 000 t)', `data-id="${P.depotId}"`))
+      : portLevel(P) === 'extended' ? '<small>niveau maximal</small>' : '<small>quai sauvage ou port à bâtir aux Chantiers</small>';
+    html += `<tr><td>${d.name} <small>(${cellName(d)})</small></td><td>${L.name}</td><td>${fmt(quayCapacity(P))} t / sem. <small>sur ${fmt(P.unloadTPerWeek)}</small></td>`
+      + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${fmt(L.opexMonth)} / mois</td><td>${act}</td></tr>`;
+  }
+  html += '</table>' + note('Niveaux : plage (25 t par semaine, 300 t), quai sauvage (60 t, 300 t), port initial (150 t, 600 t), port agrandi (400 t, 2 000 t). Dockers et entretien sont payés par le Commerce : un budget ou des postes insuffisants ralentissent le quai. Un entrepôt de port plein laisse les navires au mouillage. Chaque région importe par le port le moins cher (fret selon le côté d’où vient la route) ; entre deux ports, les marchandises passent par cabotage quand c’est moins cher que la charrette.');
+
+  // Routes : délai et fret
+  html += '<h3>Routes</h3><table class="grid"><tr><th>Route</th><th>Mode</th><th>Délai</th><th>Fret par tonne</th><th>Vend à Rasi</th><th>État</th></tr>';
+  for (const r in ROUTES) {
+    const R = ROUTES[r];
+    const found = Object.keys(state.suppliers[r] || {}).map(g => `${GOODS[g].name.toLowerCase()} (${fmt(state.suppliers[r][g].factor * 100)} %)`);
+    const sells = R.sells === 'all' ? 'de tout, au prix mondial' + (found.length ? ' ; ' + found.join(', ') : '') : found.length ? found.join(', ') : '<small>rien : aucun fournisseur trouvé</small>';
+    html += `<tr><td>${R.name}</td><td>${R.mode === 'sea' ? 'mer, par le port' : 'terre, par le poste frontière'}</td><td>${fmt(leadWeeks(r))} sem.</td><td>${fmt(R.freightPerTon)}${R.mode === 'land' ? ' + transport terrestre' : ''}</td><td>${sells}</td><td>${routeOpen(r) ? 'ouverte' : '<span class="warn">fermée : pas de poste frontière</span>'}</td></tr>`;
+  }
+  html += '</table>' + note(`Transport terrestre : ${fmt(LAND.costPerTonKm)} par tonne et par km. Pour un site du nord, la frontière est souvent moins chère que le port.`);
+
+  // Contrats de commerce : l'export n'existe que vers un pays qui achète, sous contrat
+  html += '<div class="cols"><div><h3>Contrats de commerce</h3>';
+  if (state.contracts.length) {
+    html += '<table class="grid"><tr><th>Pays</th><th>Bien</th><th>Début</th><th>Exigé ce mois</th><th>Livré ce mois</th><th>Couverture</th><th>Prix (FOB)</th><th>Vendu la semaine</th><th>Recette</th><th>Fin</th><th></th></tr>';
+    for (const c of state.contracts) html += `<tr><td>${MARKETS[c.partner].name}${c.exclusive ? ' <small>(exclusivité)</small>' : ''}${c.guaranteeLoan ? ' <small>(garantie d’un prêt)</small>' : ''}</td><td>${GOODS[c.good].name}<br><small>${fmt(c.monthly)} / mois au plein</small></td>`
+      + `<td>${shortDate(contractStart(c))}</td><td>${fmt(requiredVolume(c))}</td><td>${fmt(c.monthDelivered || 0)}</td><td><small>${needsText(c.good, c.monthly)}</small></td><td>${fmt(c.price)}</td><td>${fmt(c.lastQty)}${c.reason ? `<br><small class="warn">${c.reason}</small>` : ''}</td><td>${fmt(c.lastRevenue || 0)}</td><td>${shortDate(c.endDay)}</td><td>${button('end-contract', 'Résilier', `data-id="${c.id}"`)}</td></tr>`
+      + `<tr><td colspan="11"><small>${contractTrack(c)}</small></td></tr>`;
+    html += '</table>' + note(`Livrer moins de ${fmt(DIPLOMACY.deliveredOk * 100)} % du volume promis dans le mois coûte une pénalité (${fmt(DIPLOMACY.penaltyShare * 100)} % de la valeur manquante) et dégrade la relation.`);
+    html += note('Chaque contrat se remplit seul : la logistique prend le volume du mois dans tous les entrepôts du pays (réserves comprises, après les chantiers, camps et ateliers) et l’achemine au port de départ ou au poste frontière, d’où il part chaque semaine. La ligne sous chaque contrat dit d’où vient la marchandise, ce qui reste à livrer et ce qui bloque.');
+  } else html += note('Aucun contrat : rien ne s’exporte, le surplus reste au port.');
+  html += note('Sans mission, pas de contrat : les acheteurs et les fournisseurs se trouvent par les missions des Relations extérieures.') + button('open-bureau', 'Relations extérieures', 'data-id="foreign"');
+  html += '</table></div>';
+
+  // Entrepôts et leurs réserves ; commandes spéciales (matériel, équipes)
+  html += '<div><h3>Entrepôts</h3><table class="grid"><tr><th>Entrepôt</th><th>Rempli</th><th>Charrettes</th><th>Stock</th><th>Réserves</th></tr>';
+  for (const w of warehouses()) {
+    const stock = stockGoods().filter(g => (w.stock[g] || 0) >= 0.5).map(g => `${fmt(w.stock[g])} ${GOODS[g].unit} ${GOODS[g].name.toLowerCase()}`).join(', ') || 'vide';
+    const reserves = w.id === port.id ? '<small>voir Marchandises</small>' : ['food', 'tools', 'sawnWood', 'limestone'].map(g =>
+      `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ');
+    const carts = w.id === port.id ? `${fmt(w.carts || 0)} <small>(réserve de flotte)</small>`
+      : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`;
+    html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${bar(Math.min(1, stockTons(w) / capacityOf(w)), `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t`)}</td>`
+      + `<td>${carts}<br><small>${fmt(w.cartsUsed || 0)} occupées${w.blockedWeeks ? ' · <span class="warn">saturé</span>' : ''}</small></td><td>${stock}</td><td>${reserves}<br>${warehouseExpandCell(w)}</td></tr>`;
+  }
+  html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
+  const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly);
+  html += `<h3>Commande spéciale (sans attendre le Commerce)</h3>
+    <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>
+    <p class="quote" id="spQuote"></p></div></div>`;
+
+  // Navires et flux en cours (automatiques)
+  const flows = state.transports;
+  html += `<div class="cols"><div><h3>Navires</h3>${shipsHtml()}</div><div><h3>Flux en cours</h3>${flows.length ? `<ul class="list">${flows.slice(0, 12).map(transportLine).join('')}</ul>${flows.length > 12 ? note(`… et ${fmt(flows.length - 12)} autres.`) : ''}` : note('Aucun.')}</div></div>`;
+  return html;
+}
+
+function updateQuotes() {
+  const el = document.getElementById('spQuote');
+  if (!el) return;
+  const qty = Math.floor(Number(ui.spQty));
+  if (!(qty > 0)) { el.textContent = 'Quantité invalide.'; return; }
+  const q = importQuote(ui.spGood, qty);
+  const short = q.cost > spendable();
+  const onCredit = !short && q.cost > state.treasury - state.pendingImports - state.pendingOther;
+  el.innerHTML = `${cargo(ui.spGood, qty)}${tonsNote(ui.spGood, qty)} · de ${ROUTES[q.route].name} : coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}, douane ${fmt(q.customs)}) · arrivée le ${shortDate(q.arriveDay)}` + (short ? `<br><span class="warn">${NO_MONEY}</span>` : onCredit ? '<br><small>Payé en partie à crédit sur l’épargne privée.</small>' : '');
+}
+
+// Travaux publics : chantiers en cours et main-d'œuvre
+function projectList(list) {
+  return '<ul class="list">' + list.map(p => `<li>
+      <a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a> · ${statusText(p)}${p.status !== 'draft' ? ' · ' + cellName(p) : ''}
+      ${p.status === 'draft' ? '' : bar(p.progress)}
+      ${p.status === 'active' ? `ETA : ${etaText(p)}` : ''}
+      ${p.status === 'active' && !p.working && p.blockers.length ? `<br><span class="warn">${p.blockers.join(' ; ')}</span>` : ''}
+    </li>`).join('') + '</ul>';
+}
+
+function workforceTable() {
+  const used = {};
+  for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
+  return '<table class="grid"><tr><th></th><th>Actifs</th><th>Administration</th><th>Exploitations</th><th>Corps voulu</th><th>Corps présent</th><th>Sur chantier</th></tr>' + QS.map(q =>
+    `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(laborPool(q))}</td><td>${fmt(Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0))}${adminVacant(q) ? ` <small class="warn">(${fmt(adminVacant(q))} vacants)</small>` : ''}</td><td>${fmt(state.facilityWorkers[q] || 0)}</td><td>${q in state.corps ? fmt(state.corps[q]) : '—'}</td><td>${q in state.corps ? fmt(corpsSize(q)) : '—'}</td><td>${fmt(used[q] || 0)}</td></tr>`).join('') + '</table>'
+    + note('Réserve de main-d’œuvre : les actifs de tous les groupes. L’administration y puise d’abord, puis les exploitations, puis le corps des ouvriers des Travaux publics (effectif réglé dans leur OPEX, payé en entier, salaires imputés aux chantiers). Pour plus d’actifs : les canaux d’immigration de l’Intérieur.');
+}
+
+// ---------- Marché du travail : offre, demande, postes vacants, par qualification ----------
+// Demande = postes de l'administration + effectifs voulus des sites + corps voulu + ouvriers des chantiers privés.
+function laborMarket() {
+  const rows = {};
+  for (const q of QS) {
+    const pool = laborPool(q);
+    const admin = state.labor ? state.labor.total[q] || 0 : 0;
+    const sitesWanted = state.facilities.reduce((t, f) => t + (f.wanted[q] || 0), 0);
+    const sitesHave = state.facilityWorkers[q] || 0;
+    const corpsWanted = state.corps[q] || 0;
+    const corpsHave = q in state.corps ? corpsHired(q) : 0;
+    const priv = (state.privateBuilders || {})[q] || 0;
+    const demand = admin + sitesWanted + corpsWanted + priv;
+    const filled = Math.min(pool, admin) + sitesHave + corpsHave + priv;
+    const vac = { admin: adminVacant(q), sites: Math.max(0, sitesWanted - sitesHave), corps: Math.max(0, corpsWanted - corpsHave) };
+    rows[q] = { pool, demand, filled, vac, vacant: vac.admin + vac.sites + vac.corps, free: Math.max(0, pool - filled) };
+  }
+  return rows;
+}
+function laborMarketHtml() {
+  const L = laborMarket();
+  let html = '<h3>Marché du travail</h3><table class="grid"><tr><th></th><th>Actifs</th><th>Demande</th><th>Postes pourvus</th><th>Postes vacants</th><th>Actifs sans poste salarié</th></tr>';
+  for (const q of QS) {
+    const r = L[q];
+    if (!r.pool && !r.demand) continue;
+    const detail = [r.vac.admin && `administration ${fmt(r.vac.admin)}`, r.vac.sites && `sites ${fmt(r.vac.sites)}`, r.vac.corps && `corps ${fmt(r.vac.corps)}`].filter(Boolean).join(', ');
+    html += `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(r.pool)}</td><td>${fmt(r.demand)}</td><td>${fmt(r.filled)}</td>`
+      + `<td class="${r.vacant ? 'warn' : ''}">${fmt(r.vacant)}${detail ? `<br><small>${detail}</small>` : ''}</td><td>${fmt(r.free)}</td></tr>`;
+  }
+  html += '</table>';
+  // Diagnostic en une phrase : où la demande de travail n'est pas remplie
+  const short = QS.filter(q => L[q].vacant > 0).sort((a, b) => L[b].vacant - L[a].vacant);
+  const h = state.hh || householdEstimate();
+  const sent = short.length
+    ? `Il manque surtout des ${QUALIFICATIONS[short[0]].toLowerCase()} : ${fmt(L[short[0]].vacant)} postes vacants, et plus aucun actif ${short[0]} libre. Pour en avoir : un canal d’immigration (Intérieur, Réformes), ou moins de postes demandés.`
+    : (h.unemployed || 0) > 0 ? `Tous les postes sont pourvus ; ${fmt(h.unemployed)} actifs n’ont ni emploi ni terre : de la main-d’œuvre pour de nouveaux sites ou le corps.` : 'Tous les postes sont pourvus ; les actifs restants vivent de leurs terres (indépendants).';
+  return html + `<p class="${short.length ? 'warn' : 'note'}">${sent}</p>`;
+}
+
+// ---------- Intérieur : population, chômage, logement, immigration ----------
+const unemploymentRate = () => state.hh && state.hh.actives ? state.hh.unemployed / state.hh.actives : 0;
+
+function interiorSummary() {
+  const h = state.hh || householdEstimate();
+  const hs = housingState();
+  const v = vacancies();
+  let html = kpis([
+    ['Population', fmt(totalPopulation())],
+    ['Actifs', fmt(h.actives)],
+    ['Chômage', fmt(unemploymentRate() * 100) + ' %', unemploymentRate() > 0.05 ? 'neg' : ''],
+    ['Postes vacants', fmt(v.total), v.total ? 'neg' : ''],
+    ['Logements', `${fmt(hs.pop)} / ${fmt(hs.capacity)}`, hs.total ? 'neg' : ''],
+    ['Habitat précaire', fmt(hs.total), hs.total ? 'neg' : ''],
+    ['Risque sanitaire', hs.risk > 0.15 ? 'élevé' : hs.risk > 0.03 ? 'moyen' : 'faible', hs.risk > 0.03 ? 'neg' : ''],
+  ]);
+  html += laborMarketHtml();
+  // Groupes
+  html += '<h3>Groupes de population</h3><table class="grid"><tr><th>Groupe</th><th>Effectif</th><th>Actifs (N · Q · T · D)</th><th>À charge</th><th>Salariés</th><th>Indépendants</th><th>Chômeurs</th><th>Revenu / mois</th><th>Épargne</th><th>Alimentation</th><th>Habitat précaire</th><th>Mécontentement</th></tr>';
+  for (const k in state.groups) {
+    const g = state.groups[k], x = h.groups ? h.groups[k] : null, b = state.hh && state.hh.byGroup ? state.hh.byGroup[k] : null;
+    const pop = groupPop(g);
+    html += `<tr><td><b>${GROUP_DEFS[k].name}</b><br><small>${GROUP_DEFS[k].ethnicity} · ${GROUP_DEFS[k].note}</small></td><td>${fmt(pop)}</td><td>${QS.map(q => fmt(g.actives[q] || 0)).join(' · ')}</td><td>${fmt(g.dependents)}</td>`
+      + `<td>${x ? fmt(x.salariedN) : '—'}</td><td>${x ? fmt(x.indep) : '—'}</td><td class="${x && x.unemployed ? 'warn' : ''}">${x ? fmt(x.unemployed) : '—'}${x && x.actives ? ` <small>(${fmt(x.unemployed / x.actives * 100)} %)</small>` : ''}</td>`
+      + `<td>${x ? fmt(x.income * WEEKS_PER_MONTH) : '—'}</td><td>${fmt(g.savings)}</td><td>${b && pop ? fmt(b.coverage * 100) + ' %' : '—'}</td><td>${fmt(hs.precarious[k] || 0)}</td><td>${bar((state.discontent[k] || 0) / 100, fmt(state.discontent[k] || 0))}</td></tr>`;
+  }
+  html += '</table>' + note(`Les salariés travaillent pour l’administration, les entreprises publiques ou le corps des Travaux publics ; les contractuels passent en premier, ils viennent pour un emploi. Les indépendants vivent des terres et ateliers autour des lieux habités (${fmt(independentSlots())} places : capitale, bourgs, hameaux). Les autres actifs sont au chômage : ni salaire, ni impôt ; ils vivent sur l’épargne de leur groupe.`);
+  // Attractivité
+  html += '<div class="cols"><div><h3>Attractivité</h3><table class="grid"><tr><th>Origine</th><th>Postes vacants</th><th>Salaire</th><th>Logement</th><th>Sécurité</th><th>Total</th></tr>';
+  for (const [o, label] of [['bahari', 'Bahari (colons)'], ['visiwani', 'Visiwani (contrats)'], ['continent', 'Continent (migrants)']]) {
+    const a = attractiveness(o);
+    html += `<tr><td>${label}</td>${['jobs', 'wage', 'housing', 'security'].map(k => `<td>${fmt(a.parts[k] * 100)} %</td>`).join('')}<td><b>${fmt(a.total * 100)} %</b></td></tr>`;
+  }
+  html += '</table>' + note('100 % : attractivité moyenne. Postes vacants face aux chômeurs ; salaire d’un manœuvre ici face à son pays ; logements libres face à l’habitat précaire ; couverture administrative et calme des groupes.') + '</div>';
+  // Canaux et contrats
+  const C = state.channels;
+  html += '<div><h3>Canaux d’immigration</h3><table>';
+  html += row('Colons de Bahari', C.bahari.open ? `ouvert${C.bahari.subsidized ? ', passage subventionné' : ''} · prochain départ dans ${fmt(Math.max(0, C.bahari.next - state.week))} sem.` : 'fermé');
+  html += row('Contrats de Visiwani', C.visiwani.open ? `ouvert · ${fmt(C.visiwani.quotaPerYear)} par an, ${fmt(C.visiwani.years)} ans, ${fmt(C.visiwani.wage * WAGES.N)} par mois` : 'fermé');
+  html += row('Migrants du continent', C.continent.open ? (borderDepot() ? `ouvert · ${fmt(C.continent.total || 0)} arrivés` : '<span class="warn">ouvert, mais pas de poste frontière</span>') : 'fermé');
+  html += '</table>';
+  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmt(c.n)} travailleurs</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
+  html += button('tab', 'Régler les canaux (Réformes)', 'data-tab="3"') + '</div></div>';
+  html += housingHtml();
+  return html;
+}
+
+// ---------- Relations extérieures : missions, offres, relations ----------
+function foreignSummary() {
+  let html = kpis([
+    ['Envoyés', `${fmt(freeDiplomats())} libres sur ${fmt(state.diplomats)}`, freeDiplomats() ? '' : 'neg'],
+    ['Missions en cours', fmt(state.missions.length)],
+    ['Offres en attente', fmt(state.offers.length), state.offers.length ? 'pos' : ''],
+    ['Contrats de vente', fmt(state.contracts.length)],
+    ['Fournisseurs', fmt(Object.values(state.suppliers).reduce((s, x) => s + Object.keys(x).length, 0))],
+  ]);
+  // Offres
+  html += '<h3>Offres rapportées par les missions</h3>';
+  if (!state.offers.length) html += note('Aucune offre en attente. Une mission rapporte une à trois offres : véridiques, mais jamais toute la table du pays.');
+  else {
+    html += '<table class="grid"><tr><th>Pays</th><th>Offre</th><th>Volume</th><th>Prix</th><th>Rentabilité</th><th>Durée</th><th>Conditions</th><th>Expire</th><th></th></tr>';
+    for (const o of state.offers) {
+      let what, vol, price, gain;
+      if (o.kind === 'agreement') {
+        html += `<tr><td>${MARKETS[o.country].name}</td><td>accord commercial</td><td colspan="3"><small>${agreementText(o)}</small></td><td>${fmt(o.years)} ans</td><td>${o.customsCut ? 'douane réduite' : '—'}</td><td>${shortDate(o.expiresDay)}</td>`
+          + `<td>${button('accept-offer', 'Signer l’accord', `data-id="${o.id}"`)} ${counterButton(o)} ${button('reject-offer', 'Écarter', `data-id="${o.id}"`)}</td></tr>`;
+        if (ui.counter === o.id) html += counterFormHtml(o);
+        continue;
+      }
+      if (o.kind === 'loan') {
+        html += `<tr><td>${MARKETS[o.country].name}</td><td>prête ${fmt(o.amount)}</td><td>${fmt(o.years)} ans</td><td>${fmt(o.rate * 100)} % · mensualité ${fmt(o.monthly)}</td><td><small>${guaranteeText(o.guarantee)}</small></td><td>${fmt(o.years * 12)} mois</td><td>—</td><td>${shortDate(o.expiresDay)}</td>`
+          + `<td>${button('accept-offer', 'Emprunter', `data-id="${o.id}"`)} ${counterButton(o)} ${button('reject-offer', 'Écarter', `data-id="${o.id}"`)}</td></tr>`;
+        if (ui.counter === o.id) html += counterFormHtml(o);
+        continue;
+      }
+      if (o.kind === 'buyer') {
+        // Coût de revient local, plus le transport du port au poste frontière pour un pays voisin
+        const land = ROUTES[o.country].mode === 'land';
+        const unit = localUnitCost(o.good);
+        const toBorder = land ? (borderDepot() ? landCost(o.good, portDepot(), borderDepot()) : LAND.costPerTonKm * GOODS[o.good].tons * 90) : 0;
+        const cost = unit === null ? null : unit + toBorder;
+        const local = marketPrice(o.good);
+        what = `achète ${GOODS[o.good].name.toLowerCase()}`;
+        vol = `${cargo(o.good, o.monthly)} / mois<br><small>première livraison exigée dans ${fmt(o.notice ?? DIPLOMACY.noticeMonths)} mois ; ${needsText(o.good, o.monthly)}</small>`;
+        price = `${fmt(o.price)} départ Rasi <small>(marché intérieur ${fmt(local)})</small>`;
+        const why = land ? ` (dont ${fmt(toBorder)} de transport jusqu’à la frontière)` : '';
+        gain = cost === null ? '<small>pas de production locale</small>' : o.price > cost ? `<span class="pos">rentable : coût de revient ${fmt(cost)}${why}</span>` : `<span class="warn">à perte : coût de revient ${fmt(cost)}${why}</span>`;
+      } else {
+        const R = ROUTES[o.country];
+        const landed = (GOODS[o.good].importPrice * o.factor + R.freightPerTon * GOODS[o.good].tons) * (1 + customsRate());
+        const now = marketPrice(o.good);
+        what = `vend ${GOODS[o.good].name.toLowerCase()}`;
+        vol = 'selon nos besoins';
+        price = `${fmt(o.factor * 100)} % du prix mondial`;
+        gain = landed < now - 0.5 ? `<span class="pos">rendu ${fmt(landed)}, contre ${fmt(now)} aujourd’hui</span>` : `<span class="warn">rendu ${fmt(landed)}, pas mieux que ${fmt(now)}</span>`;
+      }
+      html += `<tr><td>${MARKETS[o.country].name}${o.counter || o.round ? '<br><small class="warn">contre-offre</small>' : ''}${o.locked ? '<br><small>négociation close</small>' : ''}</td><td>${what}</td><td>${vol}</td><td>${price}</td><td>${gain}</td><td>${fmt(o.months)} mois</td><td>${o.condition || '—'}</td><td>${shortDate(o.expiresDay)}</td>`
+        + `<td>${button('accept-offer', o.kind === 'buyer' ? 'Signer' : 'Retenir', `data-id="${o.id}"`)} ${counterButton(o)} ${button('reject-offer', 'Écarter', `data-id="${o.id}"`)}</td></tr>`;
+      if (ui.counter === o.id) html += counterFormHtml(o);
+    }
+    html += '</table>' + note('Un contrat de vente crée des expéditions régulières par la route du pays ; une livraison manquée coûte une pénalité et la relation. Exclusivité : on ne vend ce bien qu’à ce pays (ou on ne l’achète qu’à lui). Préférence : prix un peu meilleur et relation renforcée.');
+  }
+  // Comptes rendus des dernières missions
+  if ((state.reports || []).length) html += '<h3>Comptes rendus des missions</h3><ul class="journal">' + state.reports.map(x => `<li><span>${shortDate(x.day)}</span> ${x.text}</li>`).join('') + '</ul>';
+  // Mandat de la prochaine mission
+  const md = ui.mission;
+  const goodsFor = md.kind === 'buy' ? stockGoods().filter(g => !GOODS[g].exportOnly) : stockGoods();
+  if (!goodsFor.includes(md.good)) md.good = goodsFor[0];
+  const ref = md.kind === 'sell' ? Math.round(exportPrice(md.good, md.country)) : 100;
+  html += `<h3>Préparer une mission</h3><div class="form">
+    Destination <select data-mission="country">${Object.keys(MISSIONS).map(c => `<option value="${c}" ${c === md.country ? 'selected' : ''}>${MARKETS[c].name}</option>`).join('')}</select>
+    Mandat <select data-mission="kind">${[['explore', 'Prospection libre'], ['sell', 'Vendre un bien'], ['buy', 'Acheter un bien'], ['credit', 'Obtenir un crédit'], ['agreement', 'Accord commercial']].map(([k, l]) => `<option value="${k}" ${k === md.kind ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${md.kind === 'credit' ? `Montant demandé <input type="text" inputmode="numeric" value="${md.amount || 20000}" data-mission="amount" class="small">` : ''}
+    ${md.kind === 'explore' || md.kind === 'credit' || md.kind === 'agreement' ? '' : `Bien <select data-mission="good">${goodsFor.map(g => `<option value="${g}" ${g === md.good ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select>`}
+    ${md.kind === 'sell' ? `Volume <input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> ${GOODS[md.good].unit} / mois · prix demandé <input type="number" min="0" step="1" value="${md.price || ref}" data-mission="price" class="small"> <small>(départ Rasi ; repère : ${fmt(ref)})</small>` : ''}
+    ${md.kind === 'buy' ? `Prix visé <input type="number" min="50" max="150" step="5" value="${Math.round((md.factor || 0.9) * 100)}" data-mission="factor" class="small"> % du prix mondial` : ''}
+    ${button('launch-mission', 'Envoyer la mission', `data-country="${md.country}" ${freeDiplomats() <= 0 ? 'disabled' : ''}`)}
+  </div>` + note('Avec un mandat, le pays répond à votre proposition : il accepte, fait une contre-offre (volume, prix) ou refuse s’il n’achète ou ne vend pas ce bien. En prospection libre, l’envoyé rapporte une à trois offres choisies par le pays.');
+  // Destinations
+  html += '<div class="cols"><div><h3>Destinations</h3><table class="grid"><tr><th>Destination</th><th>Durée</th><th>Coût</th><th>Relation</th><th></th></tr>';
+  for (const c in MISSIONS) {
+    const M = MISSIONS[c], busy = state.missions.find(m => m.country === c);
+    html += `<tr><td>${MARKETS[c].name} <small>(${MARKETS[c].role})</small></td><td>${fmt(M.months[0])} à ${fmt(M.months[1])} mois</td><td>${fmt(M.cost[0])} à ${fmt(M.cost[1])}</td><td>${bar((state.relations[c] ?? 50) / 100, fmt(state.relations[c] ?? 50))}</td>`
+      + `<td>${busy ? `<small>en mission (${mandateText(busy.mandate)}), retour le ${shortDate(busy.endDay)}</small><br>` : ''}${button('pick-mission', 'Préparer', `data-country="${c}"`)}</td></tr>`;
+  }
+  html += '</table>' + note(`Une mission : un envoyé (D, ${fmt(WAGES.D)} par mois, déjà payé par le corps diplomatique), deux assistants Q, le voyage et les frais de représentation. Le nombre d’envoyés limite les missions : en recruter un autre coûte un salaire D permanent.`) + button('recruit-diplomat', `Recruter un envoyé (${fmt(WAGES.D)} par mois)`) + '</div>';
+  // Missions en cours et fournisseurs
+  html += '<div><h3>Missions en cours</h3>' + (state.missions.length ? '<ul class="list">' + state.missions.map(m => `<li><b>${MARKETS[m.country].name}</b> · partie le ${shortDate(m.startDay)}, retour le ${shortDate(m.endDay)} · ${fmt(m.spent)} dépensés</li>`).join('') + '</ul>' : note('Aucune.'));
+  html += '<h3>Fournisseurs trouvés</h3>';
+  const sup = Object.entries(state.suppliers).flatMap(([c, x]) => Object.entries(x).map(([g, s]) => `<li>${MARKETS[c].name} : ${GOODS[g].name.toLowerCase()} à ${fmt(s.factor * 100)} % du prix mondial${s.exclusive ? ' (exclusivité)' : ''}, jusqu’au ${shortDate(s.endDay)}</li>`));
+  html += (sup.length ? `<ul class="list">${sup.join('')}</ul>` : note('Aucun : on n’achète qu’à Bahari, la tutelle, au prix mondial.')) + '</div></div>';
+  return html;
+}
+
+// Onglet Réformes de l'Intérieur : ouvrir et régler les canaux d'immigration
+function immigrationReforms() {
+  const C = state.channels;
+  const chk = (ch, field, label) => `<label><input type="checkbox" data-channel="${ch}" data-field="${field}" ${C[ch][field] ? 'checked' : ''}> ${label}</label>`;
+  const num = (ch, field, min, max, step, value) => `<input type="number" min="${min}" max="${max}" step="${step}" value="${value}" data-channel="${ch}" data-field="${field}" class="small">`;
+  const a = o => fmt(attractiveness(o).total * 100) + ' %';
+  let html = '<h3>Canaux d’immigration</h3><p class="sub">Les travailleurs n’arrivent que par ces canaux : par navire au port, ou à pied au poste frontière.</p><div class="catalog">';
+  html += `<div class="card"><b>Colons de Bahari</b> <small>· attractivité ${a('bahari')}</small>
+    <p>Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmt(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.</p>
+    <p>${chk('bahari', 'open', 'Canal ouvert')}<br>${chk('bahari', 'subsidized', `Passage subventionné : ${fmt(IMMIGRATION.bahari.subsidyPerHead)} par personne, ${fmt((IMMIGRATION.bahari.subsidyBoost - 1) * 100)} % de colons en plus`)}</p></div>`;
+  html += `<div class="card"><b>Travailleurs sous contrat de Visiwani</b> <small>· attractivité ${a('visiwani')}</small>
+    <p>Des hommes seuls, N, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur.</p>
+    <p>${chk('visiwani', 'open', 'Canal ouvert')}<br>Quota ${num('visiwani', 'quotaPerYear', 0, 400, 10, C.visiwani.quotaPerYear)} par an · durée ${num('visiwani', 'years', 2, 3, 1, C.visiwani.years)} ans · salaire ${num('visiwani', 'wage', 100, 200, 5, Math.round(C.visiwani.wage * 100))} % de l’étalon<br>${chk('visiwani', 'renew', 'Renouveler les contrats de ceux qui ont un emploi')}</p></div>`;
+  html += `<div class="card"><b>Migrants du continent</b> <small>· attractivité ${a('continent')}</small>
+    <p>Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmt(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}</p>
+    <p>${chk('continent', 'open', 'Frontière ouverte aux migrants')}</p></div>`;
+  html += '</div>' + note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
+  return html;
+}
+
+function worksSummary() {
+  const active = topProjects().filter(p => p.status === 'active');
+  return `<div class="cols"><div><h3>Maître d’œuvre de tous les chantiers</h3>${active.length ? projectList(active) : note('Aucun chantier en cours.')}
+    ${note(`Productivité des chantiers : ${fmt(efficiency('works') * 100)} % (budget du bureau des ingénieurs).`)}${button('open-bureau', 'Tous les chantiers', 'data-id="construction"')}</div>
+    <div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
+}
+
+// ---------- Vue « Chantiers » : toute la construction, quel que soit le ministère porteur ----------
+// Coût indicatif d'un gabarit : matériaux au prix d'importation (au plus) et salaires
+function templateEstimate(tpl) {
+  if (!tpl.materials) return null;
+  const materials = Object.entries(tpl.materials).reduce((t, [m, q]) => t + q * marketPrice(m), 0);
+  const labor = Object.values(tpl.labor).reduce((t, l, i) => t + l.monthMen * WAGES[Object.keys(tpl.labor)[i]], 0);
+  const weeks = Math.max(...Object.values(tpl.labor).map(l => l.monthMen / l.max)) * WEEKS_PER_MONTH;
+  return { cost: materials + labor, weeks };
+}
+
+// Catalogue des chantiers : par famille ou par ministère de tutelle ; seulement ce qui est possible sur la case choisie
+function catalogHtml() {
+  const mode = ui.catalogMode || 'cat', filter = ui.catalogFilter || '';
+  const here = ui.catalogHere && selected && isLandCell(selected) ? selected : null;
+  const groups = mode === 'cat' ? Object.entries(PROJECT_CATS) : [...new Set(Object.values(PROJECTS).map(t => t.ministry))].map(m => [m, bureauName(m)]);
+  let html = `<div class="form">Parcourir ${button('catalog-mode', 'par type', `data-mode="cat" class="${mode === 'cat' ? 'active' : ''}"`)} ${button('catalog-mode', 'par ministère', `data-mode="ministry" class="${mode === 'ministry' ? 'active' : ''}"`)}
+    · ${button('catalog-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${groups.map(([k, l]) => button('catalog-filter', l, `data-filter="${k}" class="${filter === k ? 'active' : ''}"`)).join(' ')}
+    · <label><input type="checkbox" data-catalog-here ${ui.catalogHere ? 'checked' : ''}> seulement la case ${selected ? cellName(selected) : 'choisie sur la carte'}</label></div>`;
+  html += '<div class="catalog">';
+  let shown = 0;
+  for (const type in PROJECTS) {
+    const tpl = PROJECTS[type];
+    if (tpl.hidden) continue;
+    if (filter && (mode === 'cat' ? tpl.cat : tpl.ministry) !== filter) continue;
+    if (here && tpl.kind !== 'road' && siteError(tpl, here)) continue;
+    const taken = !tpl.repeatable && state.projects.some(p => p.type === type);
+    const est = templateEstimate(tpl);
+    const site = here || (tpl.kind === 'road' ? null : defaultSite(tpl));
+    const mats = tpl.materials ? Object.entries(tpl.materials).map(([g, q]) => cargo(g, q)).join(', ') : 'selon le tracé';
+    let access = '';
+    if (site && tpl.kind !== 'road') {
+      const near = byDistanceFrom(site, warehouses())[0];
+      const err = siteError(tpl, site);
+      access = err ? `<span class="warn">${err}</span>` : `${cellName(site)} : ${formatTravel(cartDays(cellOf(near), site))} en charrette depuis ${near.name}, ${homeDays(site) > CAMP.commuteMaxDays ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'}`;
+    }
+    shown++;
+    html += `<div class="card"><b>${tpl.name}</b> <small>· ${PROJECT_CATS[tpl.cat] || ''} · porteur : ${bureauName(tpl.ministry)}${FOUNDATION.includes(type) ? ' · socle obligatoire' : ''}</small>
+      <p>${tpl.description}</p>
+      <small>${est ? `≈ ${fmt(est.cost)} · au moins ${fmt(est.weeks)} semaines` : 'Coût et durée selon le tracé'}<br>Matériaux : ${mats}${tpl.materials ? `<br>Or : ${goldReturn(tpl.materials, tpl).text}` : ''}${access ? `<br>Accès : ${access}` : ''}</small>
+      <p>${taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`)}</p></div>`;
+  }
+  if (!shown) html += note(here ? 'Aucun projet possible sur cette case.' : 'Aucun projet dans cette famille.');
+  return html + '</div>';
+}
+function constructionHtml() {
+  const list = topProjects();
+  const used = {};
+  for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
+  const a = state.lastWeek || weeklyAccounts();
+  const count = st => list.filter(p => st(p)).length;
+  let html = `
+    <div class="bureau-head">
+      <h2>Chantiers</h2><span class="sub">Toute la construction du territoire. Coûts et suivi restent au ministère porteur ; les Travaux publics sont maître d’œuvre.</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">`;
+  html += kpis([
+    ['En cours', fmt(count(p => p.status === 'active' && p.working))],
+    ['Arrêtés', fmt(count(p => p.status === 'active' && !p.working)), count(p => p.status === 'active' && !p.working) ? 'neg' : ''],
+    ['En préparation', fmt(count(p => p.status === 'draft'))],
+    ['Achevés', fmt(count(p => p.status === 'done'))],
+    ['Ouvriers N sur chantier', `${fmt(used.N || 0)} / ${fmt(corpsSize('N'))} du corps`],
+    ['Ouvriers Q sur chantier', `${fmt(used.Q || 0)} / ${fmt(corpsSize('Q'))} du corps`],
+    ['Salaires des chantiers', fmt((a.works || 0) * WEEKS_PER_MONTH) + ' / mois'],
+    ['Productivité', fmt(efficiency('works') * 100) + ' %', efficiency('works') < 1 ? 'neg' : ''],
+  ]);
+
+  html += '<h3>Projets</h3>';
+  if (!list.length) html += note('Aucun projet. Choisissez-en un ci-dessous.');
+  else {
+    html += '<table class="grid"><tr><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Blocage</th><th>Prévu</th><th>Engagé</th></tr>';
+    const order = { active: 0, draft: 1, done: 2 };
+    for (const p of [...list].sort((x, y) => order[x.status] - order[y.status])) {
+      const spent = p.type === 'road' ? p.segments.reduce((t, x) => t + projectById(x).spent, 0) : p.spent;
+      const where = p.type === 'road' ? `${cellName(cellOf(portDepot()))} → ${cellName(p.dest)}` : cellName(p);
+      const block = p.status === 'active' && !p.working && p.blockers.length ? `<span class="warn">${p.blockers[0]}</span>` : '';
+      html += `<tr><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${ownerName(p)}</td><td>${where}</td>`
+        + `<td>${statusText(p)}</td><td>${p.status === 'draft' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : p.status === 'done' ? shortDate(p.endDay) : ''}</td>`
+        + `<td>${block}</td><td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td></tr>`;
+    }
+    html += '</table>';
+  }
+
+  html += '<div class="cols"><div><h3>Lancer un projet</h3>' + catalogHtml() + '</div>';
+  html += `<div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
+  html += laborMarketHtml();
+  html += journalHtml();
+  return html + '</div>';
+}
+
+// Journal des chantiers : tous les événements datés, filtrables par projet (les segments comptent pour leur piste)
+function journalHtml() {
+  const tops = topProjects().filter(p => p.status !== 'draft');
+  if (!tops.length) return '';
+  const owner = p => p.type === 'segment' ? projectById(p.parent) : p;
+  const entries = [];
+  for (const p of state.projects) {
+    const o = owner(p);
+    if (!o || o.status === 'draft' || (ui.journalFilter && String(o.id) !== ui.journalFilter)) continue;
+    for (const e of p.history) entries.push({ day: e.day, name: p.type === 'segment' ? `${o.name}, segment ${p.index + 1}` : p.name, msg: e.msg });
+  }
+  entries.sort((a, b) => b.day - a.day);
+  let html = `<h3>Journal des chantiers</h3><div class="form"><select id="journalFilter"><option value="">Tous les projets</option>${tops.map(p => `<option value="${p.id}" ${String(p.id) === ui.journalFilter ? 'selected' : ''}>${p.name}</option>`).join('')}</select></div>`;
+  html += entries.length ? '<ul class="journal">' + entries.slice(0, 60).map(e => `<li><span>${shortDate(e.day)}</span> <b>${e.name}</b> : ${e.msg}</li>`).join('') + '</ul>' : note('Rien encore.');
+  return html;
+}
+
+// ---------- Fiche de la piste : tracé et segments ----------
+function roadSheetHtml(p) {
+  const draft = p.status === 'draft';
+  const port = p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot()), dest = cellAt(p.dest.x, p.dest.y);
+  const plan = projectPlan(p);
+  const segs = draft ? p.plan : p.segments.map(projectById);
+  const km = segs.reduce((s, x) => s + x.km, 0);
+  const spent = draft ? 0 : segs.reduce((s, x) => s + x.spent, 0);
+  let html = `
+    <div class="bureau-head">
+      ${button('back', '← Chantiers')}
+      <h2>${p.name}</h2><span class="sub">Porteur : ${bureauName(p.ministry)} · maître d’œuvre : Travaux publics · montage public · ${cellName(port)} → ${cellName(dest)} · ${statusText(p)}</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">`;
+  const now = travelDays(port, dest);
+  html += kpis([
+    ['Longueur', fmt(km) + ' km'],
+    ['Segments', fmt(segs.length)],
+    ['En charrette, départ → arrivée', draft ? `${formatTravel(cartDays(port, dest))} aujourd’hui` : `${formatTravel(cartDays(port, dest))} (avant : ${formatTravel(p.travelBefore)})`],
+    ['Avancement', fmt(p.progress * 100) + ' %'],
+    ['ETA', draft ? `≥ ${fmt(plan.minWeeks)} sem.` : etaText(p)],
+  ]);
+  if (!draft) html += bar(p.progress);
+  if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
+  if (draft) {
+    html += `<p>${PROJECTS.road.description}</p>`;
+    const pts = roadPoints();
+    const sel = (key, cur) => `<select data-road="${key}" data-id="${p.id}">${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${q.name} (${cellName(q)})</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
+    html += `<div class="form">De ${sel('from', p.from || cellOf(portDepot()))} à ${sel('dest', p.dest)} · revêtement <select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste (charrettes 20 km/j, 1 t)</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée (27 km/j, 1,5 t, calcaire et cantonniers)</option></select> ${button('pick-road-end', 'Arrivée sur la carte…', `data-id="${p.id}"`)}</div>`;
+    html += note('On ne relie que des entrepôts (ports compris), des bourgs ou l’avant-poste ; les exploitations rejoignent le point relié le plus proche hors piste. Une route empierrée se paie en calcaire et en cantonniers ; sans entretien, elle redevient piste.');
+    if (!segs.length) html += '<p class="warn">Aucun tracé possible jusqu’à cette destination.</p>';
+  }
+
+  html += '<h3>Segments</h3><table class="grid"><tr><th>#</th><th>De → à</th><th>km</th><th>Gués</th><th>N</th><th>Q</th><th>Bois scié</th><th>Calcaire</th><th>Outils</th><th>État</th><th>Avancement</th><th>ETA</th><th>Camp</th><th></th></tr>';
+  segs.forEach((s, i) => {
+    const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
+    const camp = !s.camp ? '—' : { active: `${fmt(s.camp.occupants)} au front`, pending: 'à décider', hamlet: 'hameau', dismantled: 'démonté' }[s.camp.status];
+    html += `<tr><td>${i + 1}</td><td>${cellName(a)} → ${cellName(b)}</td><td>${fmt(s.km)}</td><td>${fmt(s.crossings)}</td>`
+      + `<td>${fmt(s.labor.N.monthMen)} m-h</td><td>${fmt(s.labor.Q.monthMen)} m-h</td><td>${fmt(s.materials.sawnWood)} t</td><td>${fmt(s.materials.limestone || 0)} t</td><td>${fmt(s.materials.tools)}</td>`
+      + `<td>${draft ? 'prévu' : statusText(s)}</td><td>${draft ? '' : fmt(s.progress * 100) + ' %'}</td><td>${draft ? '' : s.status === 'queued' ? '' : etaText(s)}</td><td>${draft ? '' : camp}</td>`
+      + `<td>${draft ? '' : button('open-project', 'Fiche', `data-id="${s.id}"`)}</td></tr>`;
+  });
+  html += '</table>';
+  if (!draft) {
+    const pending = segs.filter(s => s.camp && s.camp.status === 'pending');
+    for (const s of pending) html += `<p>Camp du segment ${s.index + 1} (étape en ${cellName(s)}) : ${button('camp-remove', 'Démonter', `data-id="${s.id}"`)} ${button('camp-keep', 'Laisser (hameau)', `data-id="${s.id}"`)}</p>`;
+  }
+
+  html += '<div class="cols"><div><h3>Coûts</h3><table>';
+  html += row('Matériaux importés (prévu)', fmt(plan.materials));
+  html += row('Salaires (prévu)', fmt(plan.labor));
+  html += row('Vivres des camps (valeur prévue)', fmt(plan.camp));
+  html += row('<b>Total prévu</b>', `<b>${fmt(plan.total)}</b>`);
+  if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(spent)}</b>`);
+  html += '</table>';
+  if (draft) {
+    html += note('Les segments sont lancés l’un après l’autre ; le Commerce fournit les matériaux de chacun, et prépare ceux du suivant à mi-parcours.');
+    html += `<p>${button('launch', p.paved ? 'Lancer la route empierrée' : 'Lancer la piste', `data-id="${p.id}" ${!segs.length ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+  }
+  html += '</div>';
+  if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  return html + '</div></div>';
+}
+
+// ---------- Fiche de suivi de projet ----------
+function projectSheetHtml(p) {
+  if (p.type === 'road') return roadSheetHtml(p);
+  const tpl = PROJECTS[p.type];
+  const site = cellAt(p.x, p.y);
+  const d = p.depotId ? depotById(p.depotId) : null;
+  const plan = projectPlan(p);
+  const draft = p.status === 'draft';
+  const seg = p.type === 'segment';
+  let html = `
+    <div class="bureau-head">
+      ${seg ? button('open-project', '← Piste entière', `data-id="${p.parent}"`) : button('back', '← Chantiers')}
+      <h2>${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.private ? 'montage privé, ouvriers embauchés par la société, matériaux achetés à l’État' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${seg ? `${fmt(p.km)} km, ${cellName(cellAt(...p.path[0]))} → ${cellName(cellAt(...p.path[p.path.length - 1]))} · front en ${cellName(site)}` : cellName(site)} · ${statusText(p)}</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">`;
+
+  // En-tête : avancement et ETA
+  if (!draft) {
+    html += kpis([
+      ['Avancement', fmt(p.progress * 100) + ' %'],
+      ['ETA', etaText(p)],
+      ['Durée minimale', fmt(plan.minWeeks) + ' sem.'],
+      ['Facteur limitant', p.status === 'active' ? p.limiting : '—'],
+    ]) + bar(p.progress);
+    if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
+  } else {
+    const err = siteError(tpl, site);
+    html += `<p>${tpl.description}</p><p>Emplacement : <b>${cellName(site)}</b> · ${formatTravel(homeDays(site))} des logements · ${needsCamp(p) ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'} ${button('pick-site', 'Choisir sur la carte…', `data-id="${p.id}"`)}</p>`;
+    if (err) html += `<p class="warn">${err}</p>`;
+    if (p.materials && p.type !== 'road') html += `<p>Retour en or : ${goldReturn(p.materials, tpl).text}.</p>`;
+  }
+
+  html += '<div class="cols">';
+
+  // Matériaux
+  html += '<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>Sur place</th><th>En route</th><th>En entrepôt</th><th>En mer</th></tr>';
+  for (const m in p.materials) {
+    const w = materialWhere(m, d);
+    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(w.port)}</td><td>${fmt(w.sea)}</td></tr>`;
+  }
+  html += '</table>';
+  html += note('Provenance automatique : l’entrepôt le plus proche, puis la production locale, et le Commerce importe le reste par la route la moins chère (prix au marché, douane comprise).');
+  html += '</div>';
+
+  // Ouvriers et logement
+  html += '<div><h3>Ouvriers et logement</h3><table class="grid"><tr><th></th><th>Travail</th><th>Fait</th><th>Présents</th><th>Plafond</th></tr>';
+  for (const q in p.labor) {
+    const l = p.labor[q];
+    html += `<tr><td>${q}</td><td>${fmt(l.monthMen)} mois-h.</td><td>${fmt(p.laborDone[q])}</td><td>${fmt(p.workers[q])}</td><td>${fmt(l.max)}</td></tr>`;
+  }
+  html += '</table>';
+  if (p.camp) {
+    const cs = { active: 'en service', pending: 'chantier fini, à démonter ou laisser', hamlet: 'laissé : hameau non officiel', dismantled: 'démonté' }[p.camp.status];
+    html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmt(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}${p.camp.water ? row('Eau sur place', fmt(d.stock.water || 0) + ' t') : row('Eau', 'fleuve à côté')}</table>`;
+    if (p.camp.status === 'pending') html += `<p>Décision en attente au dossier des Travaux publics. ${button('camp-keep', 'Garder le camp', `data-id="${p.id}"`)} ${button('camp-remove', 'Démonter', `data-id="${p.id}"`)}</p>`;
+  } else html += note(draft && needsCamp(p) ? 'Un camp sera monté au lancement.' : 'Site dans le rayon de trajet quotidien des logements : pas de camp.');
+  html += '</div>';
+
+  // Coûts
+  html += '<div><h3>Coûts</h3><table>';
+  html += row('Matériaux importés (prévu)', fmt(plan.materials));
+  html += row('Salaires (prévu)', fmt(plan.labor));
+  if (plan.camp) html += row('Vivres du camp (valeur prévue)', fmt(plan.camp));
+  html += row('<b>Total prévu</b>', `<b>${fmt(plan.total)}</b>`);
+  if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(p.spent)}</b>`);
+  html += '</table>';
+  if (draft) {
+    html += `<p>${button('launch', 'Lancer le chantier', `data-id="${p.id}" ${siteError(tpl, site) ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+  }
+  html += '</div>';
+
+  // Historique
+  if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  return html + '</div></div>';
+}
+
+
+// ================= Interface =================
+function cancelPick() {
+  pick = null;
+  canvas.classList.remove('picking');
+  renderHoverInfo();
+}
+
+function startPick(p) {
+  pick = p;
+  canvas.classList.add('picking');
+  renderHoverInfo();
+  renderMap();
+}
+
+function openBureau(id) {
+  ui.project = null;
+  ui.enterprise = null;
+  if (ui.bureau !== id) { ui.bureau = id; ui.tab = 0; }
+  render();
+}
+
+// Actions des boutons du panneau et du volet (attribut data-action)
+function onAction(btn) {
+  const id = Number(btn.dataset.id);
+  const choice = describeAction(btn);
+  ui.lastToast = null;
+  switch (btn.dataset.action) {
+    case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; ui.fullscreen = false; break;
+    case 'fullscreen': ui.fullscreen = !ui.fullscreen; break;
+    case 'tab': ui.tab = Number(btn.dataset.tab); break;
+    case 'open-bureau': return openBureau(btn.dataset.id);
+    case 'open-project': ui.project = id; ui.enterprise = null; break;
+    case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
+    case 'close-cell': ui.cellView = null; break;
+    case 'open-sec': ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
+    case 'panel-tab': ui.panelTab = btn.dataset.tab; break;
+    case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;
+    case 'friche-takeover': toast(takeOverPublic(facilityById(id)) || 'Friche reprise en régie'); break;
+    case 'friche-demolish': toast(demolish(facilityById(id)) || 'Friche démolie'); break;
+    case 'expand-warehouse': toast(expandWarehouse(depotById(id)) || 'Agrandissement de l’entrepôt lancé'); break;
+    case 'back': ui.project = null; ui.bureau = 'construction'; break;
+    case 'prepare': {
+      const p = createProject(btn.dataset.type);
+      if (ui.catalogHere && selected && p.type !== 'road' && !siteError(PROJECTS[p.type], selected)) { p.x = selected.x; p.y = selected.y; }
+      ui.project = p.id;
+      break;
+    }
+    case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
+    case 'catalog-filter': ui.catalogFilter = btn.dataset.filter; break;
+    case 'pick-site': return startPick({ kind: 'site', projectId: id });
+    case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
+    case 'launch': { const err = launchProject(projectById(id)); toast(err || 'Chantier lancé'); break; }
+    case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
+    case 'dossier-accept': { const err = decideDossier(id, 'accept'); if (err) toast(err); break; }
+    case 'dossier-postpone': decideDossier(id, 'postpone'); break;
+    case 'survey': { const err = startStudy(cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); toast(err || 'Étude détaillée lancée'); break; }
+    case 'recon': { const err = startRecon(cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); toast(err || 'Reconnaissance lancée'); break; }
+    case 'dossier-refuse': decideDossier(id, 'refuse'); break;
+    case 'camp-keep': decideCamp(projectById(id), true); break;
+    case 'camp-remove': decideCamp(projectById(id), false); break;
+    case 'special-order': toast(placeImport(ui.spGood, Number(ui.spQty), false, GOODS[ui.spGood].fleet ? 'state' : 'snd') || 'Commande passée'); break;
+    case 'folder-page': ui.pages[btn.dataset.key] = btn.dataset.title; saveUiPrefs(); break;
+    case 'goto-folder': {
+      // Ouvrir le dossier s'il est refermé, puis l'amener sous les yeux
+      const f = document.getElementById(btn.dataset.target), h3 = f && f.querySelector('h3');
+      if (h3 && h3.classList.contains('closed')) { ui.folds[h3.dataset.key] = false; saveUiPrefs(); render(); }
+      const g = document.getElementById(btn.dataset.target);
+      if (g) { g.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 800); }
+      return;
+    }
+    case 'more': ui.expanded[btn.dataset.key] = !ui.expanded[btn.dataset.key]; saveUiPrefs(); break;
+    case 'pick-mission': ui.mission.country = btn.dataset.country; break;
+    case 'launch-mission': {
+      const md = ui.mission;
+      const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'agreement' ? { kind: 'agreement' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
+        ? { kind: 'sell', good: md.good, monthly: Math.max(1, md.monthly), price: md.price || Math.round(exportPrice(md.good, md.country)) }
+        : { kind: 'buy', good: md.good, price: md.factor || 0.9 };
+      toast(launchMission(md.country, mandate) || 'Mission partie');
+      break;
+    }
+    case 'accept-offer': toast(acceptOffer(id) || 'Offre acceptée'); break;
+    case 'reject-offer': state.offers = state.offers.filter(o => o.id !== id); break;
+    case 'counter-open': ui.counter = ui.counter === id ? null : id; break;
+    case 'research-start': { const k = btn.dataset.tech, f = (ui.rs || {})[k] || { mode: 'delay', value: TECHS[k].months }; toast(startProgram(k, f.mode, Number(f.value)) || 'Programme lancé'); break; }
+    case 'research-stop': { const k = btn.dataset.tech; R_().programs = R_().programs.filter(p => p.tech !== k); addLog(`Programme de recherche « ${TECHS[k].name} » arrêté.`); break; }
+    case 'modernize': toast(modernize(btn.dataset.type) || 'Sites modernisés'); break;
+    case 'counter-close': ui.counter = null; break;
+    case 'send-counter': { const o = state.offers.find(x => x.id === id); if (o) { const msg = counterOffer(id, readCounterForm(o)); toast(msg); if (!state.offers.includes(o) || o.locked) ui.counter = null; } break; }
+    case 'recruit-diplomat': state.diplomats += 1; updateLabor(); addLog(`Les Relations extérieures recrutent un envoyé (${fmt(WAGES.D)} par mois).`); break;
+    case 'end-contract': endContract(id); break;
+  }
+  if (choice) recordChoice(choice[0], choice[1], ui.lastToast || '');
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  render();
+}
+
+function onMapClick(c) {
+  if (pick && pick.kind === 'roadEnd') {
+    const p = projectById(pick.projectId);
+    const port = portDepot();
+    if (!roadPoints().some(q => q.x === c.x && q.y === c.y)) return toast('Une route ne relie que des entrepôts (ports compris), des bourgs ou l’avant-poste.');
+    p.dest = { x: c.x, y: c.y };
+    planRoad(p);
+    if (!p.plan.length) return toast('Aucun tracé possible jusqu’à cette case.');
+    cancelPick();
+  } else if (pick && pick.kind === 'site') {
+    const p = projectById(pick.projectId);
+    const err = siteError(PROJECTS[p.type], c);
+    if (err) return toast(err);
+    p.x = c.x; p.y = c.y;
+    cancelPick();
+  } else selected = c;
+  render();
+}
+
+function setupUi() {
+  // Vitesses
+  const speeds = document.getElementById('speeds');
+  for (const m of SPEEDS) {
+    const dps = m * BASE_DAYS_PER_SECOND;
+    const label = m === 0 ? '❚❚' : '×' + (m === 0.5 ? '½' : m);
+    const title = m === 0 ? 'Pause' :
+      dps < 1 ? `1 jour toutes les ${fmt(1 / dps)} s` : `${fmt(dps)} jour${Math.round(dps) > 1 ? 's' : ''} par seconde`;
+    speeds.insertAdjacentHTML('beforeend', `<button data-speed="${m}" title="${title}">${label}</button>`);
+  }
+  speeds.addEventListener('click', e => { if (e.target.dataset.speed) setSpeed(Number(e.target.dataset.speed)); });
+  document.getElementById('step').addEventListener('click', () => { setSpeed(0); do advanceDay(); while (state.day % 7); });
+  document.getElementById('dossiersBtn').addEventListener('click', () => openBureau('governor'));
+  document.getElementById('save').addEventListener('click', saveGame);
+  document.getElementById('load').addEventListener('click', loadGame);
+  document.getElementById('savesBody')?.addEventListener('click', savesClick);
+  document.getElementById('savesClose')?.addEventListener('click', () => document.getElementById('savesDialog').close());
+  document.getElementById('export').addEventListener('click', exportGame);
+  const choicesBtn = document.getElementById('choices');
+  if (choicesBtn) choicesBtn.addEventListener('click', exportChoices);
+  const file = document.getElementById('importFile');
+  document.getElementById('import').addEventListener('click', () => file.click());
+  file.addEventListener('change', () => { if (file.files[0]) importGame(file.files[0]); file.value = ''; });
+  document.getElementById('new').addEventListener('click', () => {
+    if (!confirm('Commencer une nouvelle partie ? La partie en cours sera perdue si elle n’est pas sauvegardée.')) return;
+    setSpeed(0); newGame(); hover = selected = null; ui.project = null; cancelPick(); render();
+  });
+
+  // Menu des bureaux, à gauche
+  const nav = document.getElementById('bureaus');
+  let group = '';
+  for (const b of BUREAUS) {
+    if (b.group !== group) { group = b.group; nav.insertAdjacentHTML('beforeend', `<h4>${group}</h4>`); }
+    nav.insertAdjacentHTML('beforeend', `<button data-bureau="${b.id}">${b.name}</button>`);
+  }
+  nav.addEventListener('click', e => {
+    const id = e.target.dataset && e.target.dataset.bureau;
+    if (!id) return;
+    if (ui.bureau === id && !ui.project) { ui.bureau = null; render(); } else openBureau(id);
+  });
+
+  // Boutons du panneau et du volet
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn || btn.disabled) return;
+    e.preventDefault();
+    onAction(btn);
+  });
+  // Saisies du volet : valeurs gardées dans ui ; réserves des entrepôts dans l'état
+  const drawer = document.getElementById('bureau');
+  drawer.addEventListener('input', e => {
+    const k = { spGood: 'spGood', spQty: 'spQty' }[e.target.id];
+    if (k) { ui[k] = e.target.value; updateQuotes(); }
+    // Curseur de budget : la valeur s'affiche en direct, l'effet s'applique au relâchement
+    if (e.target.dataset.budget) {
+      state.budgets[e.target.dataset.budget] = Number(e.target.value) / 100;
+      e.target.nextElementSibling.textContent = fmt(Number(e.target.value)) + ' %';
+    }
+  });
+  drawer.addEventListener('change', e => {
+    const choice = describeInput(e.target);
+    if (choice) recordChoice(choice[0], choice[1]);
+    if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
+    if (e.target.id === 'journalFilter') { ui.journalFilter = e.target.value; render(); return; }
+    if ('catalogHere' in e.target.dataset) { ui.catalogHere = e.target.checked; render(); return; }
+    if (e.target.dataset.road) {
+      const p = projectById(Number(e.target.dataset.id)), k = e.target.dataset.road;
+      if (k === 'paved') p.paved = e.target.value === '1';
+      else { const [x, y] = e.target.value.split(',').map(Number); p[k] = { x, y }; }
+      planRoad(p);
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.mission) {
+      const k = e.target.dataset.mission, v = e.target.value;
+      if (k === 'monthly') ui.mission.monthly = Math.max(1, Math.floor(Number(v) || 1));
+      else if (k === 'amount') ui.mission.amount = Math.max(500, Math.floor(Number(String(v).replace(/\s/g, '')) || 0));
+      else if (k === 'price') ui.mission.price = Math.max(0, Number(v) || 0);
+      else if (k === 'factor') ui.mission.factor = clamp(Number(v) || 90, 50, 150) / 100;
+      else { ui.mission[k] = v; if (k !== 'kind' || v !== 'sell') ui.mission.price = 0; }
+      if (k === 'good' || k === 'country') ui.mission.price = 0;
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.channel) {
+      const ch = state.channels[e.target.dataset.channel], f = e.target.dataset.field;
+      if (e.target.type === 'checkbox') ch[f] = e.target.checked;
+      else if (f === 'wage') ch.wage = clamp(Number(e.target.value) || 100, 100, 200) / 100;
+      else if (f === 'years') ch.years = clamp(Math.round(Number(e.target.value) || 2), 2, 3);
+      else ch[f] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      if (f === 'open' && ch.open) addLog(`L’Intérieur ouvre le canal : ${{ bahari: 'colons de Bahari', visiwani: 'travailleurs sous contrat de Visiwani', continent: 'migrants du continent' }[e.target.dataset.channel]}.`);
+      updateLabor();
+      render();
+      return;
+    }
+    if (e.target.dataset.rs) {
+      const k = e.target.dataset.rs, f = (ui.rs = ui.rs || {})[k] = ui.rs[k] || { mode: 'delay', value: TECHS[k].months };
+      if (e.target.dataset.rsf === 'mode') { f.mode = e.target.value; f.value = f.mode === 'delay' ? TECHS[k].months : Math.round(TECHS[k].effort); }
+      else f.value = Math.max(1, Number(e.target.value) || 1);
+      render();
+      return;
+    }
+    if (e.target.dataset.rate) {
+      const v = Math.max(0, Number(e.target.value) || 0) / 100;
+      if (e.target.dataset.rate === 'customs') state.customsRate = Math.min(TRADE_TAX.customsMax, v);
+      else if (e.target.dataset.rate === 'corporate') state.corporateTaxRate = Math.min(0.5, v);
+      else if (e.target.dataset.rate === 'entReserve') state.entReserveMonths = clamp(Math.round(v * 100), 0, 24);
+      else state.dividendRate = Math.min(1, v);
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.carts) {
+      // Affecter des charrettes à un entrepôt : prises à la flotte du port, ou rendues au port
+      const w = depotById(Number(e.target.dataset.carts)), port = portDepot();
+      const want = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      const delta = Math.min(want - (w.carts || 0), port.carts || 0);
+      w.carts = (w.carts || 0) + delta;
+      port.carts -= delta;
+      if (delta) addLog(`${fmt(Math.abs(delta))} charrettes ${delta > 0 ? `quittent le port pour ${w.name}` : `reviennent de ${w.name} au port`}.`);
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.corps) {
+      state.corps[e.target.dataset.corps] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.staff) {
+      const f = facilityById(Number(e.target.dataset.staff)), q = e.target.dataset.q;
+      f.wanted[q] = clamp(Math.floor(Number(e.target.value) || 0), 0, maxOf(f, q));
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.reserve) {
+      const w = depotById(Number(e.target.dataset.reserve));
+      w.reserve = w.reserve || {};
+      w.reserve[e.target.dataset.good] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      e.target.blur();
+      render();
+    }
+  });
+
+  // Calques
+  const layerBar = document.getElementById('layers');
+  for (const l of LAYERS) {
+    layerBar.insertAdjacentHTML('beforeend', `<label><input type="checkbox" data-layer="${l.id}" ${layersOn[l.id] ? 'checked' : ''}> ${l.name}</label>`);
+  }
+  layerBar.addEventListener('change', e => { layersOn[e.target.dataset.layer] = e.target.checked; renderMap(); });
+
+  // Carte
+  const cellFromEvent = e => {
+    const r = canvas.getBoundingClientRect();
+    const mx = (e.clientX - r.left - view.ox) / view.zoom, my = (e.clientY - r.top - view.oy) / view.zoom;
+    return cellAt(Math.floor(mx / view.cell), Math.floor(my / view.cell));
+  };
+  // Molette : zoom centré sur le curseur
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? ZOOM.step : 1 / ZOOM.step);
+  }, { passive: false });
+  // Glisser : déplacer la carte (un clic sans déplacement reste un clic sur une case)
+  let drag = null;
+  canvas.addEventListener('mousedown', e => { if (e.button === 0) drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: false }; });
+  window.addEventListener('mouseup', () => { if (drag) { canvas.classList.remove('dragging'); setTimeout(() => { drag = null; }, 0); } });
+  canvas.addEventListener('mousemove', e => {
+    if (drag && e.buttons === 1) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (drag.moved || Math.abs(dx) + Math.abs(dy) > 4) {
+        drag.moved = true;
+        canvas.classList.add('dragging');
+        view.ox = drag.ox + dx;
+        view.oy = drag.oy + dy;
+        clampView();
+        renderMap();
+        return;
+      }
+    }
+    const c = cellFromEvent(e);
+    if (c === hover) return;
+    hover = c;
+    renderMap();
+    renderHoverInfo();
+  });
+  canvas.addEventListener('mouseleave', () => { hover = null; renderMap(); renderHoverInfo(); });
+  canvas.addEventListener('click', e => { if (drag && drag.moved) return; const c = cellFromEvent(e); if (c) onMapClick(c); });
+  // Double-clic : la case en grand, avec tout ce qu'elle contient
+  canvas.addEventListener('dblclick', e => { const c = cellFromEvent(e); if (c && !pick) { ui.cellView = { x: c.x, y: c.y }; renderCellView(); } });
+  // Boutons de zoom
+  const center = () => [view.cell * S / 2, view.cell * S / 2];
+  document.getElementById('zoomIn').addEventListener('click', () => zoomAt(...center(), ZOOM.step * ZOOM.step));
+  document.getElementById('zoomOut').addEventListener('click', () => zoomAt(...center(), 1 / (ZOOM.step * ZOOM.step)));
+  document.getElementById('zoomReset').addEventListener('click', () => zoomAt(0, 0, ZOOM.min / view.zoom));
+
+  // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir, Échap = annuler un choix
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && ui.cellView) { ui.cellView = null; renderCellView(); return; }
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const i = SPEEDS.indexOf(speed);
+    if (e.key === 'Escape') { cancelPick(); renderMap(); }
+    else if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
+    else if (e.key === '+') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]);
+    else if (e.key === '-') setSpeed(SPEEDS[Math.max(0, i - 1)]);
+  });
+
+  window.addEventListener('resize', resizeCanvas);
+}
+
+// Démarrage : l'horloge part en premier, pour qu'aucune erreur d'interface ne puisse l'empêcher de tourner
+requestAnimationFrame(frame);
+newGame();
+try { setupUi(); } catch (e) { console.error(e); toast('Page incomplète : rechargez-la (Ctrl+F5).'); }
+setSpeed(0);
+render();
+resizeCanvas();

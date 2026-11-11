@@ -11,7 +11,7 @@ Le document de référence est le **cahier des charges v2** (dans `docs/`). En c
 ## Règles de travail (obligatoires)
 
 - **HTML, CSS et JavaScript vanilla uniquement.** Aucun framework, aucune bibliothèque, aucune étape de build. Si une dépendance semble nécessaire, demander d’abord.
-- **Trois fichiers de code seulement** : `index.html` (interface et CSS), `data.js` (valeurs et définitions), `sim.js` (simulation et rendu). Ne créer un fichier supplémentaire que s’il devient vraiment trop volumineux, et le signaler.
+- **Trois fichiers de code seulement** : `index.html` (interface et CSS), `data.js` (valeurs et définitions), `sim.js` (simulation et sauvegarde), `ui.js` (horloge, rendu et interface, séparé de `sim.js` devenu trop volumineux). Ne créer un fichier supplémentaire que s’il devient vraiment trop volumineux, et le signaler. La version des scripts se règle à un seul endroit (`VERSION` dans `index.html`) ; en local, ils sont toujours rechargés.
 - **Pas de sur-ingénierie** : pas de couches d’abstraction, pas de classes génériques inutiles, pas de système de plugins, pas de configuration multiple.
 - **Site statique**, déployable tel quel (Vercel). Ne jamais versionner `node_modules`, `dist`, `build`, `.next`.
 - **Une étape à la fois** : terminer et faire valider un jalon avant de passer au suivant. Mettre en ligne dès que la première version fonctionne, puis itérer.
@@ -23,7 +23,8 @@ Le document de référence est le **cahier des charges v2** (dans `docs/`). En c
 ```
 index.html   interface : barre du haut, navigation des bureaux, carte, panneaux, CSS
 data.js      constantes : étalon, salaires, prix, recettes, gabarits de projets, carte
-sim.js       état du jeu, boucle hebdomadaire, systèmes, rendu, sauvegarde
+sim.js       état du jeu, boucle hebdomadaire, systèmes, journal des choix, sauvegarde
+ui.js        horloge, rendu de la carte, volets des bureaux, fiches, actions du joueur
 docs/        cahier des charges v2 (référence, non exécuté)
 ```
 
@@ -240,5 +241,7 @@ Population détaillée en groupes, démographie, politique et conseil, lois à c
 - **Le stock du pays d'abord** : pas d'importation automatique d'un bien tant qu'il en reste au moins une unité libre quelque part (1 t, 1 caisse, 1 millier) au-delà des besoins propres de chaque dépôt ; jamais plus de 100 t d'un même bien en mer à la fois (les gros chantiers sont servis par cargaisons successives).
 - **Tarif du charroi** : aller et retour, une demi-journée de manutention, 10 % d'usure (4,2 par charrette et par jour) ; il sert aussi aux prix rendus.
 - **Signal d'investissement privé** : seulement ce qui s'importe faute de stock (ou manque aux ateliers), moins l'invendu des producteurs locaux.
-- Plus tard : cession d'entreprises publiques au privé, conglomérats, optimisation des routes par la Société de transport (recherche), société de transport maritime, autres produits d'export.
+- Plus tard : cession d'entreprises publiques au privé, conglomérats, optimisation des routes par la Société de transport (recherche), société de transport maritime, autres produits d'export (palmistes, sous-produit de la palmeraie).
+- **Industries en perte au départ (voulu)** : fer (bas fourneau au charbon de bois), outils au fer local et savon coûtent plus que l'importation en 1860. C'est assumé : il faut de la technologie (améliorations de la recherche, plus tard charbon minéral) pour les rendre viables. Les rendements et prix de référence se rééquilibreront avec le temps, à la calibration, sans les rendre rentables d'emblée.
+- **V3** : l'élevage (vaches).
 
