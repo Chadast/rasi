@@ -871,8 +871,9 @@ function renderDrawer() {
   // Ne pas reconstruire le volet pendant que le joueur saisit une valeur
   const f = document.activeElement;
   if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT')) return;
-  el.innerHTML = ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau);
+  el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
   foldDrawer(el, ui.project ? 'fiche' : ui.enterprise ? 'entreprise' : `${ui.bureau}:${ui.tab}`);
+  markCutCards(el);
   updateQuotes();
 }
 
@@ -2345,6 +2346,124 @@ function templateEstimate(tpl) {
   return { cost: materials + labor, weeks };
 }
 
+// ---------- Cartes des catalogues (chantiers, recherche) ----------
+// Toutes de la même taille : en-tête, texte central coupé (« Voir plus » s'il dépasse), pied avec l'action.
+// « Voir plus » ouvre la même carte en grand, centrée, le reste de l'écran flou derrière.
+function catalogCard(key, head, text, foot, full) {
+  return `<div class="card">${full ? button('card-close', '✕', 'class="close" title="Fermer (Échap)"') : ''}<div class="card-head">${head}</div>`
+    + `<div class="card-text">${text}</div>${full ? '' : button('card-open', 'Voir plus', `data-card="${key}" class="card-more"`)}<div class="card-foot">${foot}</div></div>`;
+}
+function cardModalHtml() {
+  if (!ui.cardOpen) return '';
+  const [kind, id] = ui.cardOpen.split(':');
+  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, null, true) : '';
+  if (!html) { ui.cardOpen = null; return ''; }
+  return `<div class="card-modal">${html}</div>`;
+}
+// Montre « Voir plus » sur les cartes dont le texte central dépasse
+function markCutCards(root) {
+  for (const t of root.querySelectorAll('.catalog .card-text')) {
+    if (!t.clientHeight) continue; // page cachée : « Voir plus » reste affiché, on mesurera quand elle s'ouvrira
+    const cut = t.scrollHeight > t.clientHeight + 2;
+    t.classList.toggle('cut', cut);
+    const more = t.nextElementSibling;
+    if (more && more.classList.contains('card-more')) more.hidden = !cut;
+  }
+}
+
+// Une équipe en clair : « 5 N », « 1 Q + 1 N »
+const crewText = staff => Object.entries(staff).filter(([, n]) => n).map(([q, n]) => `${fmt(n)} ${q}`).join(' + ') || 'aucun poste';
+const wagesOf = staff => Object.entries(staff).reduce((t, [q, n]) => t + n * WAGES[q], 0);
+// Ce que fait le bâtiment une fois achevé : production, équipe, intrants pour un site ; capacité pour un port ou un entrepôt ;
+// portée pour un bureau ; effet sur le ministère pour un siège ; lots pour un bourg ; vitesse et charge pour une piste
+function buildingSpecs(type) {
+  const tpl = PROJECTS[type], eff = tpl.effect || {}, out = [];
+  if (eff.facility) {
+    const F = FACILITIES[eff.facility], g = F.output;
+    const maxStaff = F.max, startOut = siteOutputMonth(F, F.start), maxOut = siteOutputMonth(F, maxStaff);
+    out.push(`<b>Production</b> : ${cargo(g, startOut)} par mois à l’ouverture (${crewText(F.start)}), jusqu’à ${cargo(g, maxOut)} (${crewText(maxStaff)}) au niveau 1`);
+    out.push(isWorkshop(F) ? `<b>Équipe type</b> : ${crewText(F.crew)} pour ${cargo(g, F.crewOutputMonth)} par mois` : `<b>Rendement</b> : ${cargo(g, F.perWorkerMonth)} par ouvrier et par mois`);
+    const ins = inputsOf(F);
+    if (Object.keys(ins).length) out.push(`<b>Intrants</b> pour ${qtyLabel(g, 1)} ${ofGood(g)} : ${Object.entries(ins).map(([i, q]) => cargo(i, q)).join(', ')}`);
+    out.push(`<b>Valeur produite</b> : environ ${fmt(startOut * marketPrice(g))} par mois au prix du marché, pour ${fmt(wagesOf(F.start))} de salaires`);
+    out.push(`<b>Usure des outils</b> : ${NUM_FR.format(ENTERPRISE.toolWearPerWorkerMonth)} caisse par ouvrier et par mois`);
+    out.push(`<b>Stockage</b> : ${fmt(SITE_STORAGE_T)} t sur place sans entrepôt ; plein, le site s’arrête jusqu’à la collecte`);
+    out.push(`<b>Agrandissement</b> : +${fmt(EXPAND.perLevel * 100)} % de postes par niveau, jusqu’au niveau ${fmt(EXPAND.maxLevel)}${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' (selon la taille du gisement)' : ''}`);
+    if (ENTERPRISES[eff.facility]) out.push(`<b>Exploitant</b> : ${ENTERPRISES[eff.facility].name}, avec sa propre trésorerie`);
+  }
+  const portKey = eff.portLevel || (eff.jetty ? 'jetty' : eff.unloadTPerWeek ? 'port' : null);
+  if (portKey) {
+    const L = PORT_LEVELS[portKey];
+    out.push(`<b>Déchargement</b> : ${fmt(L.unload)} t par semaine (plage : ${fmt(PORT_LEVELS.beach.unload)} t)`);
+    out.push(`<b>Entrepôt du port</b> : ${fmt(L.capacityT)} t ; plein, les navires attendent au mouillage`);
+    out.push(`<b>Fonctionnement</b> : ${fmt(L.opexMonth)} par mois (Commerce), ${crewText(L.staff)} de dockers et d’entretien`);
+    if (QUAY_SHEDS[portKey]) out.push(`<b>Abris du quai</b> : ${fmt(QUAY_SHEDS[portKey])} t de bois scié par mois ; sans eux, le quai tourne à ${fmt(QUAY_SHEDS.shortQuay * 100)} %`);
+  }
+  if (eff.warehouse) {
+    out.push(`<b>Capacité</b> : ${fmt(WAREHOUSE.capacityT)} t, agrandissable jusqu’à ${fmt(WAREHOUSE.capacityT * WAREHOUSE_EXPAND.maxLevel)} t (en briques)`);
+    out.push('<b>Rôle</b> : reçoit la production voisine, sert les chantiers, camps et ateliers les plus proches, garde ses réserves');
+    out.push('<b>Charrettes</b> : sa propre flotte, louée à la Société nationale de transport');
+  }
+  if (eff.office && OFFICE_TYPES[eff.office]) {
+    const O = OFFICE_TYPES[eff.office];
+    out.push(O.noCoverage ? '<b>Portée</b> : service sans couverture du territoire' : `<b>Couverture</b> : pleine à ${fmt(O.fullKm)} km, nulle au-delà de ${fmt(O.zeroKm)} km`);
+    if (eff.office === 'dispensary') out.push(`<b>Soins</b> : pleins à ${fmt(HEALTH.fullKm)} km, nuls au-delà de ${fmt(HEALTH.zeroKm)} km ; fièvres −${fmt(HEALTH.healthCut * 100)} % ; ${fmt(HEALTH.dispensarySoapKgMonth)} kg de savon par mois`);
+    out.push(`<b>Fonctionnement</b> : ${fmt(O.opexMonth)} par mois (${bureauName(O.ministry)}), ${crewText(O.staff)}`);
+  }
+  if (tpl.hq) {
+    const m = tpl.ministry;
+    if (MINISTRY_HQ.peripheral[m]) out.push(`<b>Effet</b> : le ministère ${bureauName(m)} n’existe qu’avec ce bâtiment`);
+    else out.push(`<b>Effet</b> : sans lui, le ministère ${bureauName(m)} agit à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} % et ne mène que ${fmt(MINISTRY_HQ.limitedProjects)} chantiers à la fois`);
+  }
+  if (eff.town) {
+    out.push(`<b>Lots à bâtir</b> : ${fmt(TOWN.housing)} places de logement (un hameau sans urbanisme : ${fmt(HOUSING.unplannedLots)})`);
+    out.push(`<b>Logement</b> : les ménages y bâtissent leurs places en bois (${Object.entries(HOUSING.perPlace).map(([g, q]) => cargo(g, q)).join(' et ')} par place)`);
+    out.push('<b>Ouvriers</b> : les chantiers voisins n’ont plus besoin de camp');
+  }
+  if (tpl.kind === 'road') {
+    out.push(`<b>Segments</b> : ${fmt(ROAD.segmentKm)} km chacun (une journée de marche), chacun avec son camp`);
+    out.push(`<b>Charrettes</b> : ${Object.values(CART_SURFACE).map(S => `${S.name} ${fmt(S.speed * 30)} km par jour et ${NUM_FR.format(S.load)} t`).join(' ; ')}`);
+    out.push(`<b>Coût par km</b> : ${NUM_FR.format(ROAD.laborNPerKm)} mois-homme N, ${cargo('sawnWood', ROAD.sawnWoodPerKm)}, ${cargo('tools', ROAD.toolsPerKm)} en terrain dégagé`);
+  }
+  return out;
+}
+function projectCardHtml(type, info, full = false) {
+  const tpl = PROJECTS[type];
+  if (!info) {
+    const est = templateEstimate(tpl);
+    info = { here: null, taken: !tpl.repeatable && state.projects.some(p => p.type === type), est,
+      mats: tpl.materials ? Object.entries(tpl.materials).map(([g, q]) => cargo(g, q)).join(', ') : 'selon le tracé', access: '' };
+  }
+  const { here, taken, est, mats, access } = info;
+  const specs = buildingSpecs(type);
+  const head = `<b>${tpl.name}</b> <small>· ${PROJECT_CATS[tpl.cat] || ''} · porteur : ${bureauName(tpl.ministry)}${FOUNDATION.includes(type) ? ' · socle obligatoire' : ''}</small>`;
+  const text = `<p>${tpl.description}</p>${specs.length ? `<ul class="specs">${specs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`
+    + `<small>Matériaux : ${mats}${tpl.materials ? `<br>Or : ${goldReturn(tpl.materials, tpl).text}` : ''}${access ? `<br>Accès : ${access}` : ''}</small>`;
+  const foot = `<small>${est ? `≈ ${fmt(est.cost)} · au moins ${fmt(est.weeks)} semaines` : 'Coût et durée selon le tracé'}</small><br>`
+    + (taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`));
+  return catalogCard('project:' + type, head, text, foot, full);
+}
+// Carte d'une amélioration (catalogue de la recherche)
+function techCardHtml(k, full = false, showTutelle = true) {
+  const T = TECHS[k], t = techState(k);
+  let action;
+  if (techDone(k)) action = `<small>Au point le ${shortDate(t.doneDay)}.</small>`;
+  else if (R_().programs.some(p => p.tech === k)) action = '<small>Programme en cours.</small>';
+  else if (!techAvailable(k)) action = `<small class="warn">Après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}.</small>`;
+  else if (!ministryActive('research')) action = '<small>Programme impossible pour l’instant.</small>';
+  else {
+    const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
+    const est = f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
+    action = `<select data-rs="${k}" data-rsf="mode"><option value="delay" ${f.mode === 'delay' ? 'selected' : ''}>délai (mois)</option><option value="budget" ${f.mode === 'budget' ? 'selected' : ''}>somme</option></select> <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> <small>${est}</small><br>${button('research-start', 'Lancer le programme', `data-tech="${k}"`)}`;
+  }
+  const learning = learnsNow(k) && learnRate(k) > 0 ? `Apprentissage : ${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois ; seul, fin ${etaWeeksText(techEtaWeeks(k, null))}` : 'Pas d’apprentissage pour l’instant : une amélioration à la fois par secteur, et il faut des sites qui produisent.';
+  const head = `<b>${T.name}</b> <small>· ${FACILITIES[T.type].name}${showTutelle ? ` · tutelle : ${bureauName(techMinistry(k))}` : ''}</small>`;
+  const text = `<p><b>${techEffectText(T.effect)}</b></p><p>${T.description || ''}</p>`
+    + `<small>Rythme normal : ${fmt(T.months)} mois, soit ${fmt(T.effort)} d’effort${(T.requires || []).length ? `<br>Prérequis : ${T.requires.map(j => TECHS[j].name).join(', ')}` : ''}<br>${learning}</small>`;
+  const foot = bar(Math.min(1, t.points / T.effort), `${fmt(t.points)} / ${fmt(T.effort)}`) + action;
+  return catalogCard('tech:' + k, head, text, foot, full);
+}
+
 // Catalogue des chantiers : par famille ou par ministère de tutelle ; seulement ce qui est possible sur la case choisie
 function catalogHtml() {
   const mode = ui.catalogMode || 'cat', filter = ui.catalogFilter || '';
@@ -2371,10 +2490,7 @@ function catalogHtml() {
       access = err ? `<span class="warn">${err}</span>` : `${cellName(site)} : ${formatTravel(cartDays(cellOf(near), site))} en charrette depuis ${near.name}, ${homeDays(site) > CAMP.commuteMaxDays ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'}`;
     }
     shown++;
-    html += `<div class="card"><b>${tpl.name}</b> <small>· ${PROJECT_CATS[tpl.cat] || ''} · porteur : ${bureauName(tpl.ministry)}${FOUNDATION.includes(type) ? ' · socle obligatoire' : ''}</small>
-      <p>${tpl.description}</p>
-      <small>${est ? `≈ ${fmt(est.cost)} · au moins ${fmt(est.weeks)} semaines` : 'Coût et durée selon le tracé'}<br>Matériaux : ${mats}${tpl.materials ? `<br>Or : ${goldReturn(tpl.materials, tpl).text}` : ''}${access ? `<br>Accès : ${access}` : ''}</small>
-      <p>${taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`)}</p></div>`;
+    html += projectCardHtml(type, { here, taken, est, mats, access });
   }
   if (!shown) html += note(here ? 'Aucun projet possible sur cette case.' : 'Aucun projet dans cette famille.');
   return html + '</div>';
@@ -2635,6 +2751,8 @@ function onAction(btn) {
     case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
     case 'catalog-filter': ui.catalogFilter = btn.dataset.filter; break;
     case 'research-filter': ui.researchFilter = btn.dataset.filter; break;
+    case 'card-open': ui.cardOpen = btn.dataset.card; break;
+    case 'card-close': ui.cardOpen = null; break;
     case 'pick-site': return startPick({ kind: 'site', projectId: id });
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
     case 'launch': { const err = launchProject(projectById(id)); toast(err || 'Chantier lancé'); break; }
@@ -2744,6 +2862,7 @@ function setupUi() {
 
   // Boutons du panneau et du volet
   document.addEventListener('click', e => {
+    if (e.target.classList && e.target.classList.contains('card-modal')) { ui.cardOpen = null; render(); return; }
     const btn = e.target.closest('[data-action]');
     if (!btn || btn.disabled) return;
     e.preventDefault();
@@ -2904,6 +3023,7 @@ function setupUi() {
   // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir, Échap = annuler un choix
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && ui.cellView) { ui.cellView = null; renderCellView(); return; }
+    if (e.key === 'Escape' && ui.cardOpen) { ui.cardOpen = null; render(); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const i = SPEEDS.indexOf(speed);
     if (e.key === 'Escape') { cancelPick(); renderMap(); }

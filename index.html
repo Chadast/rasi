@@ -217,7 +217,18 @@
   #bureau .opex td { vertical-align: top; }
   #bureau input.small { width: 48px; }
   .catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
-  .catalog .card { border: 1px solid var(--ink); padding: 7px 9px; background: var(--paper); font-size: 13px; }
+  .catalog .card { border: 1px solid var(--ink); padding: 7px 9px; background: var(--paper); font-size: 13px; height: 330px; display: flex; flex-direction: column; overflow: hidden; }
+  .catalog .card .card-text { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+  .catalog .card .card-text.cut::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 28px; background: linear-gradient(transparent, var(--paper)); }
+  .catalog .card .card-foot { flex: none; padding-top: 4px; border-top: 1px dotted var(--line); }
+  .card .card-more { background: none; border: none; padding: 0; margin: 2px 0; color: var(--accent); text-decoration: underline; cursor: pointer; font-size: 12px; }
+  .card ul.specs { margin: 4px 0; padding-left: 16px; }
+  .card ul.specs li { margin: 1px 0; }
+  /* Une carte en grand : centrée, tout le reste derrière flou */
+  .card-modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(40, 32, 20, 0.25); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+  .card-modal .card { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; border: 1.5px solid var(--ink); padding: 14px 16px; background: var(--paper); font-size: 14px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); position: relative; }
+  .card-modal .card .close { position: absolute; top: 6px; right: 8px; }
   .catalog .card p { margin: 4px 0; }
   .catalog .card small { color: var(--muted); }
 

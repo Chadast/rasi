@@ -1957,22 +1957,7 @@ function researchHtml(ministry, title = ministry ? 'Veille technologique' : 'Tou
     html += `<div class="form">Secteur ${button('research-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${sectors.map(t => button('research-filter', FACILITIES[t].name, `data-filter="${t}" class="${filter === t ? 'active' : ''}"`)).join(' ')}</div>`;
     if (!ministryActive('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; l’apprentissage continue.`);
     html += '<div class="catalog">';
-    for (const k of open.filter(k => !filter || TECHS[k].type === filter).sort((a, b) => techAvailable(b) - techAvailable(a))) {
-      const T = TECHS[k], t = techState(k);
-      let action;
-      if (!techAvailable(k)) action = `<small class="warn">Après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}.</small>`;
-      else if (!ministryActive('research')) action = '<small>Programme impossible pour l’instant.</small>';
-      else {
-        const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
-        const est = f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
-        action = `<select data-rs="${k}" data-rsf="mode"><option value="delay" ${f.mode === 'delay' ? 'selected' : ''}>délai (mois)</option><option value="budget" ${f.mode === 'budget' ? 'selected' : ''}>somme</option></select> <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> <small>${est}</small><br>${button('research-start', 'Lancer le programme', `data-tech="${k}"`)}`;
-      }
-      const learning = learnsNow(k) && learnRate(k) > 0 ? `apprentissage ${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois, seul : fin ${etaWeeksText(techEtaWeeks(k, null))}` : 'pas d’apprentissage pour l’instant (une amélioration à la fois par secteur, et il faut des sites qui produisent)';
-      html += `<div class="card"><b>${T.name}</b> <small>· ${FACILITIES[T.type].name}${showTutelle ? ` · tutelle : ${bureauName(techMinistry(k))}` : ''}</small>
-        <p>${techEffectText(T.effect)}</p>
-        <small>${bar(Math.min(1, t.points / T.effort), `${fmt(t.points)} / ${fmt(T.effort)}`)}Rythme normal : ${fmt(T.months)} mois<br>${learning}</small>
-        <p>${action}</p></div>`;
-    }
+    for (const k of open.filter(k => !filter || TECHS[k].type === filter).sort((a, b) => techAvailable(b) - techAvailable(a))) html += techCardHtml(k, false, showTutelle);
     html += '</div>';
   }
 
