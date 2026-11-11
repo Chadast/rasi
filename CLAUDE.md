@@ -190,3 +190,55 @@ Population détaillée en groupes, démographie, politique et conseil, lois à c
 ## Noms du jeu
 
 États : Rasi (le joueur), Bahari (puissance maritime), Irin (puissance sidérurgique), Agba (ancien État, ouest), Aarin (pays du milieu), Miji (confédération de l’est), Visiwani (nation insulaire).
+
+## Mise à jour v2 – phase 1 (fiabilité)
+
+- **Monnaie cohérente** : aucun paiement sans payeur ni receveur. Comptes : Trésor, entreprises publiques, Société de distribution, sociétés privées, commerçants (caisse propre, crédit sur l'épargne), ménages (réserve privée, revenus de la semaine à dépenser), propriétaires. Les ménages ne dépensent que ce qu'ils ont reçu (salaires payés, ventes des indépendants, loyers, marges, dividendes) ; la famille d'un indépendant mange sa récolte en nature. Intérêts et remboursements des obligations reviennent à l'épargne. Audit chaque semaine et chaque mois (Finances, console) : somme des comptes = mois précédent + or entré − or sorti, écart attribué à l'étape de la semaine.
+- **Pas de solde négatif sans contrepartie** : crédit de trésorerie plafonné (3 mois de dépenses récurrentes) ; au-delà, salaires et fonctionnement deviennent des arriérés, pénalités commerciales dues au partenaire.
+- **PIB** mensuel et sur 12 mois, par la production et vérifié par les revenus ; dette et dépenses publiques en % du PIB ; colonne au journal des choix.
+- **Ventes par produit** (Commerce) avec alerte d'invendu ; rappel dans la fiche d'entreprise et la case.
+- **Friches** après faillite (rachat des stocks à 50 %, reprise à 40 % du coût, démolition 300, ruine après 6 mois).
+- **Politique du capital** : dividende et réserve de sécurité (3 mois de salaires) aux Finances ; au-delà, agrandissement automatique financé et mené par l'entreprise.
+- **Autonomie** de trésorerie (barre du haut) et **projection sur 5 ans** (Finances).
+- **Or et balance des paiements** : épargne apportée par actif (colons 300, migrants 100, contractuels rien et 30 % du salaire renvoyés) ; fondateurs 240 × 300 = 72 000 ; balance mensuelle tirée des mêmes flux que l'audit ; délai de retour en or au catalogue et sur la fiche de projet en préparation.
+
+## Mise à jour v2 – phase 2 (prospection et nouvelles chaînes)
+
+- **Prospection en deux étapes** : reconnaissance d'une zone 3 × 3 (1 T + 4 N, ~1 mois, 600) → indices faible/moyen/fort, avec fausses pistes ; étude détaillée d'une case (1 D + 1 T + 4 N, 2-3 mois, 3 000-5 000) → gisement confirmé avec sa taille (petit, moyen, grand : niveau maximal du site 2, 3, 5), 10 % de chances de passer à côté. Les équipes sont prises sur le marché du travail. Fer dans la chaîne de montagnes.
+- **Énergie** : bois de feu pour les ménages ; charbon de bois pour le bas fourneau, la forge (et plus tard la savonnerie). Charbon, minerai et argile ne s'importent pas (`localOnly`).
+- **Chaînes** : charbonnerie (lisière), mine de fer, bas fourneau, forge (remplace l'atelier d'outillage), carrière d'argile, briqueterie ; ateliers à plusieurs intrants (`inputs`). Rapport des coûts comparés (local, importé, rendus au port et au nord) à l'Économie, chiffres non retouchés.
+- **Briques et sièges** : bureaux (cadastre, état civil, dispensaire), sièges des ministères, entrepôts agrandis, port agrandi et avant-poste se bâtissent en briques. Ministères essentiels (Finances, Intérieur, Travaux publics, Commerce, Économie, Agriculture) limités avant leur siège (effet 75 %, 2 chantiers à la fois) ; périphériques (Relations extérieures, Santé, Défense) inactifs avant le leur. Les parties antérieures gardent leurs ministères.
+
+## Mise à jour v2 – phase 3 (logement)
+
+- Chaque habitant a besoin d'une place. Les ménages bâtissent des places en bois (500 kg de bois brut et 50 kg de bois scié, achetés aux producteurs) sur leur épargne (celle de la semaine et 1 % de la réserve privée au plus), jusqu'à 40 par semaine, là où l'État est présent (bâtiment public ou couverture), dans la limite des lots (capitale 1 500, bourg 600, ailleurs 150). Bois pris dans les entrepôts à moins de 2 jours de charrette ; le Commerce l'importe s'il manque.
+- Entretien : 5 % du stock par an ; sans bois ni épargne, les places se dégradent. Sans place : habitat précaire.
+- Zone du quai : abris en bois scié payés par le Commerce (quai sauvage 1 t, port 3 t, port agrandi 8 t par mois) ; sans eux, le quai tourne à 85 %.
+- Page « Logement » à l'Intérieur.
+
+## Mise à jour v2 – phase 4 (contrats entre États et négociation)
+
+- Un cadre unique (Relations extérieures, secrétariat Contrats) lit tous les engagements envers l'étranger : livraisons, achats à un fournisseur, accords commerciaux, prêts. Pour chacun : parties, objet, préavis, début, fin, renégociation, prix ou taux, volumes, produits couverts, garanties, pénalités, état (en préavis, actif, en retard, expiré, en défaut).
+- Négociation : sur chaque offre, une contre-proposition (prix, volume, durée, préavis ; pour un prêt : montant, taux, durée, garantie). Le partenaire juge selon ses besoins et ses surplus (MARKETS, LENDERS), l'écart avec ce qu'il accepte et la relation : il accepte (contrat signé), revient à ses limites, ou refuse au-delà de 20 % d'écart. Trois tours au plus ; un refus clôt la négociation (il maintient sa dernière offre) et coûte 2 points de relation.
+- Contrat mixte : prêt remboursé en nature (un bien que le prêteur achète, compté à 90 % de son prix habituel) ; les producteurs livrent, l'État leur paie le bien, le reste de la mensualité se paie en monnaie. Le prêt gagé sur la douane existait déjà.
+
+## Mise à jour v2 – phase 5 (recherche, première tranche)
+
+- Deux ou trois améliorations par type de site (TECHS dans data.js), avec prérequis : plus de production par ouvrier, ou moins d'intrants.
+- Pas de points communs : chaque amélioration avance par l'apprentissage (2 % de la valeur produite par son secteur, versés à sa première amélioration disponible) et par un programme, lancé depuis le **ministère de la Recherche** (ministère périphérique : inactif tant que le Bureau de la recherche n'est pas bâti ; sans lui, pas de programme, l'apprentissage continue ; toutes les améliorations, programmes en cours, améliorations au point) ou depuis l'onglet **Veille technologique** du ministère de tutelle (chaque ministère a cet onglet : ses améliorations, ou ce qui aboutit dans le pays) : délai fixé → coût (plus cher si plus court que le rythme normal), ou somme fixée → date de fin recalculée chaque semaine. Les programmes sont payés par le Trésor à des gens du pays.
+- Une amélioration au point s'adopte site par site (modernisation : 150 par site et par niveau, payée par l'entreprise ; les sociétés privées le font seules) ; rendement 70 % à l'adoption, 100 % après 12 mois d'activité.
+
+## Mise à jour v2 – phase 6 (santé et acteurs)
+
+- **Santé** : ministère actif avec le premier dispensaire (briques) ; dispensaires de district ensuite. Soins pleins à 5 km, nuls au-delà de 10 km (budget et postes de la Santé ; sans savon, à moitié). Famine sous 80 % de couverture alimentaire : productivité (jusqu'à 50 %), morts, départs des contractuels et migrants, mécontentement. Fièvres dans les camps et les hameaux : risque mensuel 15 %, réduit par un dispensaire (−70 %) et le savon (−50 %) ; productivité à 70 % pendant 6 semaines, 2 % de morts. Page « Santé publique ».
+- **Savonnerie** (dans un bourg, 1 Q + 2 N, ~150 kg par mois ; huile de palme, bois brut, charbon de bois) : savon des ménages (poste divers) et des dispensaires ; le savon ne s'importe pas.
+- **Chefs d'entreprise** : chaque entreprise publique, la Société de distribution, la Société de transport et chaque société privée ont un chef (nom selon l'ethnie Adjedji, Wavisiwani ou Wakulima, âge, compétence 1-5 qui joue ±4 % par point sur la production, fortune, orientation étatisme ↔ anarchisme). Données seulement.
+- **Société nationale de transport** (entreprise publique) : possède les charrettes, embauche ses charretiers à la semaine (seule entité à le faire : seules les charrettes qui roulent sont payées), facture chaque trajet (4,2 par charrette et par jour) aux entreprises et à la Société de distribution, dividende au Trésor, avance du Trésor si sa caisse est vide ; déplace ses charrettes oisives vers un entrepôt saturé, puis en achète si sa caisse le permet. Secrétariat « Transport » au Commerce ; flux en rouge sur la carte quand l'entrepôt est saturé.
+
+## Après la phase 6
+
+- **Le stock du pays d'abord** : pas d'importation automatique d'un bien tant qu'il en reste au moins une unité libre quelque part (1 t, 1 caisse, 1 millier) au-delà des besoins propres de chaque dépôt ; jamais plus de 100 t d'un même bien en mer à la fois (les gros chantiers sont servis par cargaisons successives).
+- **Tarif du charroi** : aller et retour, une demi-journée de manutention, 10 % d'usure (4,2 par charrette et par jour) ; il sert aussi aux prix rendus.
+- **Signal d'investissement privé** : seulement ce qui s'importe faute de stock (ou manque aux ateliers), moins l'invendu des producteurs locaux.
+- Plus tard : cession d'entreprises publiques au privé, conglomérats, optimisation des routes par la Société de transport (recherche), société de transport maritime, autres produits d'export.
+

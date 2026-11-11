@@ -36,6 +36,13 @@ const GOODS = {
   consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
   fish:      { name: 'Poisson',            unit: 't',          tons: 1,    importPrice: 1000 }, // prix de référence : 1 le kg
   palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
+  // Phase 2 : énergie et nouvelles chaînes. localOnly : ne voyage pas par mer (trop pondéreux ou trop fragile pour son prix) ;
+  // importPrice sert alors de prix de référence intérieur. Briques : prix de référence 30 les 1 000 (cahier des charges).
+  charcoal:  { name: 'Charbon de bois',    unit: 't',          tons: 1,    importPrice: 150, localOnly: true },
+  ironOre:   { name: 'Minerai de fer',     unit: 't',          tons: 1,    importPrice: 40,  localOnly: true },
+  clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4,   localOnly: true },
+  bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30 },
+  soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600, localOnly: true }, // savon local, prix de référence 0,6 le kg
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
   // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
@@ -52,6 +59,10 @@ const LOGISTICS = {
   minImportValue: 100,    // en dessous de cette valeur, on n'affrète pas de navire
   supplyHorizonWeeks: 8,  // flux tendus : un chantier ne réclame que ce qu'il consommera dans ces semaines
   nextSegmentAt: 0.5,     // à mi-segment, les besoins du segment suivant de la piste comptent déjà
+  // Le stock du pays d'abord : tant qu'il reste au moins une unité libre d'un bien quelque part (1 t, 1 caisse, 1 millier),
+  // pas d'importation automatique de ce bien ; et jamais plus de 100 t d'un même bien en mer à la fois
+  minNationalStock: 1,
+  maxAtSeaT: 100,
 };
 // Réserves du port par défaut : ce que le Commerce garde en stock, en plus des besoins des chantiers
 const PORT_RESERVES = { food: 20, tools: 10 };
@@ -136,6 +147,20 @@ const VISITS = { perYear: 1.5 };
 // Accords commerciaux : une liste de produits, 5 ans puis renégociation, volumes plafonnés ou non ;
 // clause facultative : baisse réciproque de moitié des droits de douane sur les produits couverts
 const AGREEMENTS = { years: 5, lines: [2, 4], capChance: 0.5, cutChance: 0.5, cut: 0.5 };
+// Négociation (phase 4) : au lieu d'accepter ou refuser, une contre-proposition (prix, volume, durée, préavis, garanties).
+// Le partenaire juge selon son intérêt (ses besoins et ses surplus : tables MARKETS et LENDERS), l'écart avec ce qu'il accepte
+// et la relation. Il accepte, revient avec une autre offre, ou refuse. Trois tours au plus ; un échec fait baisser la relation.
+const NEGOTIATION = {
+  rounds: 3,
+  tolerance: 0.2,          // au-delà de 20 % d'écart avec ce qu'il accepte, le partenaire refuse
+  relationEffect: 0.004,   // chaque point de relation au-dessus de 50 élargit ses limites de 0,4 % (et les resserre en dessous)
+  failRelation: -2,        // relation perdue sur un échec
+  noticeMonths: [1, 6],    // préavis acceptés
+  months: [12, 60],        // durées de contrat acceptées (mois)
+  agreementYears: [3, 10], // durées d'accord acceptées (ans)
+  loanExtraYears: 2,       // un prêteur accepte d'allonger un peu la durée
+  inKindPrice: 0.9,        // prêt remboursé en nature : le bien est compté à 90 % du prix que le prêteur paie d'habitude
+};
 const DIPLOMACY = {
   startDiplomats: 1,       // un seul envoyé au départ ; chaque autre coûte un salaire D permanent
   relationStart: 50,       // relation de départ avec chaque pays (0 à 100)
@@ -167,6 +192,7 @@ const TRADERS = {
   margin: 0.08,                   // marge des commerçants sur ce qu'ils revendent
   stockWeeks: 4,                  // stock visé par les commerçants (semaines de ventes)
   minImportValue: 300,            // pas de navire pour moins que cela
+  startCash: 5000,                // fonds de roulement des commerçants en 1860 (apporté avec les colons)
 };
 // Ce que les colons ont apporté en 1860 : le premier stock des commerçants
 const START_MARKET = { food: 40, consumerGoods: 150 };
@@ -180,7 +206,7 @@ const GROUP_DEFS = {
 };
 // Les 400 colons de 1860 : 240 actifs, 160 personnes à charge, et l'épargne apportée
 const START_GROUPS = {
-  founders: { actives: { N: 211, Q: 20, T: 2, D: 7 }, dependents: 160, savings: 30000 },
+  founders: { actives: { N: 211, Q: 20, T: 2, D: 7 }, dependents: 160, savings: 240 * 300 }, // règle des colons : 300 par actif
   contract: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
   migrants: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
 };
@@ -198,13 +224,30 @@ const DISCONTENT = { unemployment: 80, hunger: 100, precarious: 40, rate: 0.05 }
 const IMMIGRATION = {
   originWage: { bahari: 130, visiwani: 80, continent: 60 }, // salaire d'un manœuvre au pays d'origine
   bahari: { everyWeeks: 13, baseShip: 50, subsidyPerHead: 40, subsidyBoost: 1.6,
-            activeShare: 0.6, mix: { N: 0.85, Q: 0.12, D: 0.03 }, savingsPerHead: 20 },
-  visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1 },
-  continent: { basePerWeek: 2.5, activeShare: 0.4, savingsPerHead: 3 },
+            activeShare: 0.6, mix: { N: 0.85, Q: 0.12, D: 0.03 }, savingsPerActive: 300 }, // épargne apportée : 3 mois de salaire de base par actif
+  // Contractuels : ils n'apportent rien et renvoient chez eux une part de leur salaire (sortie d'or)
+  visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1, savingsPerActive: 0, remitShare: 0.3 },
+  continent: { basePerWeek: 2.5, activeShare: 0.4, savingsPerActive: 100 },  // 1 mois de salaire de base par actif
   officeStaff: { Q: 1 },  // bureau de l'immigration, dès qu'un canal est ouvert
 };
 // Logement : les cases d'habitation des colons au débarquement, puis les bourgs (urbanisme) et les camps laissés
-const HOUSING = { capitalStart: 450 };
+// Phase 3 : le logement léger en bois est une demande intérieure de matériaux, financée par l'épargne des ménages.
+// Chaque habitant a besoin d'une place ; une place se bâtit avec du bois brut et un peu de bois scié, achetés aux producteurs ;
+// l'entretien consomme environ 5 % du stock par an. On ne bâtit que là où l'État est présent (bâtiment public ou couverture),
+// dans la limite des lots : ceux de la capitale, ceux d'un bourg (urbanisme), quelques-uns ailleurs.
+const HOUSING = {
+  capitalStart: 450,             // places déjà bâties au débarquement (1860)
+  capitalLots: 1500,             // lots de la capitale
+  unplannedLots: 150,            // lots d'un hameau ou d'une étape sans urbanisme
+  perPlace: { rawWood: 0.5, sawnWood: 0.05 }, // matériaux d'une place (t)
+  upkeepYear: 0.05,              // entretien : part du stock refaite chaque année
+  maxPlacesPerWeek: 40,          // ce que les ménages bâtissent au plus en une semaine
+  vacancy: 0.05,                 // marge de places libres visée pour les arrivants
+  reserveShareWeek: 0.01,        // part de la réserve privée que les ménages engagent au plus chaque semaine (en plus de l'épargne de la semaine)
+  reachCartDays: 2,              // matériaux pris dans les entrepôts à moins de 2 jours de charrette
+};
+// Zone du quai : entrepôts et abris en bois scié, entretenus par le Commerce (t par mois selon le niveau du port)
+const QUAY_SHEDS = { beach: 0, jetty: 1, port: 3, extended: 8, shortQuay: 0.85 };
 const QUALIFICATIONS = { N: 'Non qualifiés (N)', Q: 'Qualifiés (Q)', T: 'Techniciens (T)', D: 'Diplômés (D)' };
 
 // Camp de chantier : obligatoire quand le site est hors du rayon de trajet quotidien des logements
@@ -232,7 +275,7 @@ const PROJECTS = {
     ministry: 'commerce', cat: 'ports',
     description: 'Nouveaux quais, grues à bras, magasins : 400 t par semaine à quai et un entrepôt de 2 000 t.',
     site: 'coast', repeatable: true, hidden: true,
-    materials: { sawnWood: 400, limestone: 1200, tools: 40 },
+    materials: { sawnWood: 300, limestone: 1000, bricks: 120, tools: 40 },
     labor: { N: { monthMen: 120, max: 25 }, Q: { monthMen: 40, max: 8 } },
     effect: { portLevel: 'extended' },
   },
@@ -281,13 +324,78 @@ const PROJECTS = {
   },
   toolworks: {
     cat: 'production',
-    name: 'Atelier d’outillage',
+    name: 'Forge',
     ministry: 'economy',
-    description: 'Forge et atelier de forgerons : des outils faits sur place avec du fer en barres importé. Encore plus chers qu’importés tant que la main-d’œuvre est peu productive.',
-    site: 'land', repeatable: true,
-    materials: { sawnWood: 20, limestone: 15, tools: 5 },
-    labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } },
+    description: 'Un forgeron et son aide : des outils faits avec du fer en barre (importé ou du bas fourneau) et du charbon de bois. Dans un bourg ou au débarquement, près de ses clients.',
+    site: 'town', repeatable: true,
+    materials: { sawnWood: 10, bricks: 4, tools: 3 },
+    labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 2, max: 1 } },
     effect: { facility: 'toolworks' },
+  },
+  charcoal: {
+    cat: 'production',
+    name: 'Charbonnerie',
+    ministry: 'economy',
+    description: 'Meules de charbonniers en lisière de forêt : 6 t de bois brut pour 1 t de charbon de bois, l’énergie du bas fourneau, de la forge et plus tard de la savonnerie. On transforme près de l’intrant le plus lourd.',
+    site: 'forestEdge', repeatable: true,
+    materials: { tools: 6, sawnWood: 2 },
+    labor: { N: { monthMen: 4, max: 4 } },
+    effect: { facility: 'charcoal' },
+  },
+  ironMine: {
+    cat: 'production',
+    name: 'Mine de fer',
+    ministry: 'economy',
+    description: 'Galeries et boisages sur un gisement de fer confirmé par une étude détaillée : du minerai pour le bas fourneau.',
+    site: 'iron', repeatable: true,
+    materials: { tools: 20, sawnWood: 25 },
+    labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 3, max: 2 } },
+    effect: { facility: 'ironMine' },
+  },
+  bloomery: {
+    cat: 'production',
+    name: 'Bas fourneau',
+    ministry: 'economy',
+    description: 'Fourneau de terre et de briques : 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre. Près de la mine ou de la forêt (le charbon est l’intrant le plus lourd).',
+    site: 'land', repeatable: true,
+    materials: { bricks: 15, clay: 20, tools: 8, sawnWood: 5 },
+    labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } },
+    effect: { facility: 'bloomery' },
+  },
+  soapworks: {
+    cat: 'production',
+    name: 'Savonnerie',
+    ministry: 'economy',
+    description: 'Chaudrons et cendre de bois : du savon d’huile de palme pour les ménages et les dispensaires. Il réduit le risque de fièvres. Dans un bourg ou au débarquement.',
+    site: 'town', repeatable: true,
+    materials: { bricks: 4, sawnWood: 6, tools: 3 },
+    labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'soapworks' },
+  },
+  dispensaryExtra: {
+    cat: 'administration', name: 'Dispensaire de district', ministry: 'health', repeatable: true,
+    description: 'Un dispensaire de plus, en briques : soins pleins à 5 km, rien au-delà de 10 km. Il faut d’abord le premier dispensaire (le ministère de la Santé).',
+    site: 'land', materials: { bricks: 12, sawnWood: 8, limestone: 8, tools: 3 }, labor: { N: { monthMen: 8, max: 5 }, Q: { monthMen: 3, max: 2 } }, effect: { office: 'dispensary' },
+  },
+  clayPit: {
+    cat: 'production',
+    name: 'Carrière d’argile',
+    ministry: 'economy',
+    description: 'Extraction d’argile sur un gisement reconnu : la matière de la briqueterie.',
+    site: 'clay', repeatable: true,
+    materials: { tools: 6, sawnWood: 3 },
+    labor: { N: { monthMen: 4, max: 4 } },
+    effect: { facility: 'clayPit' },
+  },
+  brickworks: {
+    cat: 'production',
+    name: 'Briqueterie',
+    ministry: 'economy',
+    description: 'Moules, aire de séchage et four : 20 000 briques par mois pour 40 t d’argile et 15 t de bois. Près de l’argile. Les briques bâtissent les bureaux, les entrepôts durables et les ports agrandis.',
+    site: 'land', repeatable: true,
+    materials: { tools: 6, sawnWood: 10, limestone: 10 },
+    labor: { N: { monthMen: 8, max: 5 }, Q: { monthMen: 2, max: 1 } },
+    effect: { facility: 'brickworks' },
   },
   farm: {
     cat: 'production',
@@ -348,6 +456,47 @@ const PROJECTS = {
     description: 'Agrandit un site de production sur sa case : plus de postes, donc plus de production, sans chercher une nouvelle case.',
     site: 'land', repeatable: true, hidden: true, kind: 'expand',
   },
+  // Bureaux de l'administration : en briques (phase 2)
+  cadastre: {
+    cat: 'administration', name: 'Bureau du cadastre', ministry: 'interior',
+    description: 'Bureau en briques pour le cadastre : levés des terres, titres de propriété. Exigé par la commission en l’an 2.',
+    site: 'town', materials: { bricks: 12, sawnWood: 10, limestone: 10, tools: 3 },
+    labor: { N: { monthMen: 8, max: 5 }, Q: { monthMen: 3, max: 2 } }, effect: { office: 'cadastre' },
+  },
+  civil: {
+    cat: 'administration', name: 'Bureau de l’état civil', ministry: 'interior',
+    description: 'Bureau en briques pour l’état civil : naissances, mariages, décès. Exigé par la commission en l’an 3.',
+    site: 'town', materials: { bricks: 8, sawnWood: 6, limestone: 6, tools: 2 },
+    labor: { N: { monthMen: 6, max: 4 }, Q: { monthMen: 2, max: 2 } }, effect: { office: 'civil' },
+  },
+  // Sièges des ministères (MINISTRY_HQ) : les essentiels agissent de façon limitée avant, les périphériques n'existent pas avant
+  hqFinance: { cat: 'administration', name: 'Hôtel des finances', ministry: 'finance', site: 'town', hq: true,
+    description: 'Trésor, perception et douane en dur : sans lui, l’impôt et la douane ne rentrent qu’en partie.',
+    materials: { bricks: 20, sawnWood: 15, limestone: 15, tools: 4 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 5, max: 3 } } },
+  hqInterior: { cat: 'administration', name: 'Préfecture en dur', ministry: 'interior', site: 'town', hq: true,
+    description: 'La préfecture quitte ses baraques de bois : l’administration du territoire porte plus loin.',
+    materials: { bricks: 20, sawnWood: 15, limestone: 15, tools: 4 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 5, max: 3 } } },
+  hqWorks: { cat: 'administration', name: 'Bureau des ingénieurs', ministry: 'works', site: 'town', hq: true,
+    description: 'Salles de dessin et magasins des Travaux publics : les chantiers publics tournent à plein.',
+    materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  hqCommerce: { cat: 'administration', name: 'Bureau du commerce et capitainerie', ministry: 'commerce', site: 'coast', hq: true,
+    description: 'Capitainerie et bureau du commerce : quais et charrettes à plein régime.',
+    materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  hqEconomy: { cat: 'administration', name: 'Bureau de l’économie et des mines', ministry: 'economy', site: 'town', hq: true,
+    description: 'Service des mines et de l’économie : plus de deux chantiers de production à la fois.',
+    materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqAgriculture: { cat: 'administration', name: 'Bureau de l’agriculture', ministry: 'agriculture', site: 'town', hq: true,
+    description: 'Service des terres et des cultures : plus de deux chantiers agricoles à la fois.',
+    materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqForeign: { cat: 'administration', name: 'Bureau des relations extérieures', ministry: 'foreign', site: 'town', hq: true,
+    description: 'Chancellerie et archives : sans elle, aucune mission ne part et aucune offre n’est reçue.',
+    materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqResearch: { cat: 'administration', name: 'Bureau de la recherche', ministry: 'research', site: 'town', hq: true,
+    description: 'Laboratoire d’essais, bibliothèque et parcelles d’expérience : il centralise la recherche. Sans lui, aucun programme ne se lance (l’apprentissage des secteurs continue).',
+    materials: { bricks: 15, sawnWood: 12, limestone: 10, tools: 6 }, labor: { N: { monthMen: 12, max: 6 }, Q: { monthMen: 4, max: 2 } } },
+  dispensary: { cat: 'administration', name: 'Dispensaire', ministry: 'health', site: 'town', hq: true,
+    description: 'Le premier dispensaire, en briques : le ministère de la Santé n’existe qu’avec lui. Exigé par la commission en l’an 3.',
+    materials: { bricks: 15, sawnWood: 10, limestone: 10, tools: 4 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } }, effect: { office: 'dispensary' } },
   // Socle obligatoire du mandat
   outpost: {
     cat: 'administration',
@@ -355,7 +504,7 @@ const PROJECTS = {
     ministry: 'defense',
     description: 'Poste fortifié sur la frontière nord, tenu par la Défense : il administre ses environs et surveille la frontière. Exigé par la commission en l’an 5.',
     site: 'border',
-    materials: { sawnWood: 60, limestone: 40, tools: 10 },
+    materials: { sawnWood: 50, limestone: 30, bricks: 15, tools: 10 },
     labor: { N: { monthMen: 20, max: 10 }, Q: { monthMen: 6, max: 3 } },
     effect: { office: 'outpost' },
   },
@@ -395,7 +544,13 @@ const ENTERPRISES = {
   farm:      { name: 'Fermes publiques' },
   palm:      { name: 'Palmeraies publiques' },
   fishery:   { name: 'Pêcheries publiques' },
-  toolworks: { name: 'Ateliers d’outillage publics' },
+  toolworks: { name: 'Forges publiques' },
+  charcoal:  { name: 'Charbonnages publics' },
+  ironMine:  { name: 'Mines de fer publiques' },
+  bloomery:  { name: 'Fonderies publiques' },
+  clayPit:   { name: 'Argilières publiques' },
+  brickworks: { name: 'Briqueteries publiques' },
+  soapworks: { name: 'Savonneries publiques' },
 };
 // ---------- Secteur privé (investisseurs) ----------
 // Un entrepreneur emprunte à l'épargne du pays (réserve privée), bâtit un site, le fait tourner, paie l'impôt sur les sociétés,
@@ -408,8 +563,17 @@ const PRIVATE = {
   maxProjects: 2,            // chantiers privés en même temps
   workingCapitalMonths: 2,   // fonds de roulement emprunté avec le chantier (mois de salaires)
   minSignal: 300,            // valeur mensuelle de la demande non servie qui décide un investisseur
-  types: ['farm', 'logging', 'quarry', 'palm', 'sawpit', 'fishery'],
+  types: ['farm', 'logging', 'quarry', 'palm', 'sawpit', 'fishery', 'charcoal', 'clayPit', 'brickworks'],
   bankruptMonths: 6,         // mois de pertes d'affilée avant la faillite
+};
+
+// Friches : le site d'une société en faillite. Ses stocks sont rachetés à prix réduit, son bâtiment ne bloque plus la case ;
+// il peut être repris (privé ou régie publique) à prix réduit, démoli pour un petit coût, ou abandonné : sans repreneur, il se dégrade.
+const FRICHE = {
+  liquidationShare: 0.5,   // stocks rachetés par la Société nationale (les vivres par les commerçants) à 50 % du prix du marché
+  takeoverShare: 0.4,      // reprise : 40 % du coût de construction d'origine (par niveau), versés aux créanciers (l'épargne)
+  demolishCost: 300,       // démolition (équipe locale, payée par le Trésor)
+  decayMonths: 6,          // sans repreneur, la friche tombe en ruine et la case se libère
 };
 
 // Agrandissement des sites : chaque niveau ajoute 50 % de postes ; il coûte 60 % du chantier d'origine par niveau atteint
@@ -424,6 +588,82 @@ const DISTRIBUTION = {
   recapital: 10000,      // recapitalisation par le Trésor, à la demande du joueur
 };
 
+// ---------- Recherche, première tranche (phase 5) ----------
+// Pas de points communs : chaque amélioration avance par l'apprentissage (la production cumulée de son secteur) et par des
+// programmes de recherche proposés par le ministère de tutelle (délai fixé → coût ; somme fixée → ETA).
+// effort : en monnaie, au rythme normal (months) ; output : production par ouvrier ; inputs : intrants par unité produite.
+// Une amélioration acquise s'adopte site par site (modernisation) ; son rendement part de 70 % et monte à 100 % avec la pratique.
+const RESEARCH = {
+  learnShare: 0.02,       // apprentissage : 2 % de la valeur produite par le secteur compte comme effort de recherche
+  rushExponent: 0.5,      // programme plus court que le rythme normal : coût × (rythme normal ÷ délai)^0,5
+  adoptCost: 150,         // modernisation d'un site, par niveau du site (payée par son entreprise)
+  startYield: 0.7,        // rendement d'une amélioration à l'adoption
+  practiceMonths: 12,     // mois d'activité pour atteindre 100 %
+};
+const TECHS = {
+  axes:        { type: 'logging',   name: 'Haches et coins de qualité', effect: { output: 0.15 }, effort: 1500, months: 6 },
+  oxSkidding:  { type: 'logging',   name: 'Débardage par bœufs', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['axes'] },
+  rotation:    { type: 'logging',   name: 'Coupes réglées', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['oxSkidding'] },
+  blasting:    { type: 'quarry',    name: 'Poudre de mine', effect: { output: 0.25 }, effort: 2500, months: 9 },
+  winches:     { type: 'quarry',    name: 'Treuils et plans inclinés', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['blasting'] },
+  seeds:       { type: 'farm',      name: 'Semences adaptées au climat', effect: { output: 0.15 }, effort: 2000, months: 12 },
+  plough:      { type: 'farm',      name: 'Charrue attelée', effect: { output: 0.25 }, effort: 3500, months: 18, requires: ['seeds'] },
+  fallow:      { type: 'farm',      name: 'Rotation et jachère', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['plough'] },
+  cottonNets:  { type: 'fishery',   name: 'Filets de coton', effect: { output: 0.2 }, effort: 1200, months: 6 },
+  sailCanoe:   { type: 'fishery',   name: 'Pirogue à voile', effect: { output: 0.25 }, effort: 2500, months: 12, requires: ['cottonNets'] },
+  screwPress:  { type: 'palm',      name: 'Pressoir à vis', effect: { output: 0.25 }, effort: 2500, months: 12 },
+  clarifying:  { type: 'palm',      name: 'Clarification de l’huile', effect: { output: 0.1 }, effort: 1500, months: 9, requires: ['screwPress'] },
+  temperedSaws: { type: 'sawpit',   name: 'Scies trempées', effect: { output: 0.15 }, effort: 1500, months: 9 },
+  cuttingPlan: { type: 'sawpit',    name: 'Débit rationnel des grumes', effect: { inputs: { rawWood: -0.15 } }, effort: 2000, months: 12, requires: ['temperedSaws'] },
+  coveredKilns: { type: 'charcoal', name: 'Meules couvertes', effect: { inputs: { rawWood: -0.2 } }, effort: 1500, months: 9 },
+  brickKilns:  { type: 'charcoal',  name: 'Fours à charbon en briques', effect: { output: 0.15, inputs: { rawWood: -0.15 } }, effort: 3000, months: 12, requires: ['coveredKilns'] },
+  bellows:     { type: 'bloomery',  name: 'Soufflets à double effet', effect: { output: 0.2 }, effort: 2500, months: 12, requires: ['coveredKilns'] },
+  roasting:    { type: 'bloomery',  name: 'Grillage du minerai', effect: { inputs: { ironOre: -0.15, charcoal: -0.1 } }, effort: 3000, months: 12, requires: ['bellows'] },
+  dies:        { type: 'toolworks', name: 'Étampes et gabarits', effect: { output: 0.2 }, effort: 1500, months: 9 },
+  scrap:       { type: 'toolworks', name: 'Récupération des chutes', effect: { inputs: { iron: -0.15 } }, effort: 1500, months: 9, requires: ['dies'] },
+  moulds:      { type: 'brickworks', name: 'Moules multiples', effect: { output: 0.2 }, effort: 1200, months: 6 },
+  continuousKiln: { type: 'brickworks', name: 'Four à feu continu', effect: { inputs: { rawWood: -0.3 } }, effort: 3000, months: 12, requires: ['moulds'] },
+};
+
+// ---------- Santé (phase 6) ----------
+// Couverture des dispensaires comme celle des bureaux : pleine à 5 km, nulle au-delà de 10 km.
+// Famine : sous 80 % de couverture alimentaire, productivité, mortalité, départs et mécontentement (déjà compté par la faim).
+// Fièvres dans les camps et les hameaux : risque mensuel réduit par les dispensaires et par le savon.
+const HEALTH = {
+  fullKm: 5, zeroKm: 10,
+  famineBelow: 0.8,           // seuil de couverture alimentaire
+  famineProductivity: 0.5,    // productivité au pire de la famine (couverture nulle)
+  famineDeathMonth: 0.02,     // part de la population qui meurt par mois au pire
+  famineLeaveMonth: 0.04,     // part des contractuels et migrants qui repartent par mois au pire
+  feverRiskMonth: 0.15,       // risque mensuel de fièvre dans un camp ou un hameau sans soins ni savon
+  healthCut: 0.7,             // un dispensaire à portée réduit le risque de 70 %
+  soapCut: 0.5,               // du savon pour tous le réduit de 50 %
+  feverProductivity: 0.7,     // productivité pendant une fièvre
+  feverWeeks: 6,
+  feverDeaths: 0.02,          // part des habitants du lieu emportée par une fièvre
+  soapKgPerPersonMonth: 0.15, // savon voulu par habitant et par mois
+  dispensarySoapKgMonth: 20,  // savon d'un dispensaire par mois (sans lui, ses soins comptent à moitié)
+};
+// ---------- Chefs d'entreprise (phase 6) : des données, sans comportement politique pour l'instant ----------
+const LEADERS = {
+  competenceEffect: 0.04,     // chaque point de compétence au-dessus (au-dessous) de 3 : +4 % (−4 %) de production
+  names: {
+    Adjedji: { first: ['Kossi', 'Afi', 'Edem', 'Yawo', 'Akossiwa', 'Komla', 'Dodji', 'Mawuli', 'Ablavi', 'Senyo', 'Elikem', 'Dzifa'], last: ['Agbéko', 'Dossou', 'Amégan', 'Kpodar', 'Adjovi', 'Ahlonsou', 'Tété', 'Gbéklé', 'Afanou', 'Sodji'] },
+    Wavisiwani: { first: ['Juma', 'Bakari', 'Amina', 'Rehema', 'Hamisi', 'Mwanaisha', 'Salma', 'Omari', 'Zuhura', 'Faraji'], last: ['Mbaraka', 'Salim', 'Kombo', 'Shamte', 'Mzee', 'Hamadi', 'Bwana', 'Makame'] },
+    Wakulima: { first: ['Wanjiru', 'Otieno', 'Achieng', 'Mwangi', 'Njeri', 'Kiprono', 'Atieno', 'Kamande', 'Wairimu', 'Ochieng'], last: ['Kamau', 'Odhiambo', 'Wekesa', 'Mutua', 'Njoroge', 'Chepkoech', 'Barasa', 'Owino'] },
+  },
+};
+// ---------- Société nationale de transport (phase 6) ----------
+// Les charrettes passent à une entreprise publique : trésorerie propre, charroi facturé à qui le demande (État, Société de
+// distribution, entreprises publiques, privé), salaires des charretiers à sa charge, achats de charrettes comme investissements.
+const NATIONAL_TRANSPORT = {
+  name: 'Société nationale de transport',
+  capitalMonths: 3,           // capital de départ : trois mois de salaires des charretiers, versés par le Trésor
+  saturatedWeeks: 3,          // un entrepôt saturé depuis 3 semaines : elle achète des charrettes
+  buyCarts: 3,                // charrettes achetées à la fois
+  keepMonths: 1,              // elle garde un mois de salaires avant d'investir
+};
+
 // Agrandissement des sites (publics et privés) : +50 % de postes par niveau, jusqu'au niveau 5
 const EXPAND = { maxLevel: 5, perLevel: 0.5, costFactor: 0.6 };
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
@@ -434,6 +674,11 @@ const ENTERPRISE = {
   toolWearPerWorkerMonth: 0.05, // caisses d'outils usées par ouvrier et par mois
   toolBufferWeeks: 4,           // réserve d'outils visée sur chaque site
   noToolsOutput: 0.5,           // rendement sans outils
+  // Politique du capital (réglable aux Finances) : réserve de sécurité gardée en caisse ; au-delà, les bénéfices non distribués
+  // financent l'agrandissement automatique d'un site, aux mêmes conditions que le privé
+  reserveMonths: 3,             // réserve de sécurité : mois de salaires des sites
+  investMonths: 3,              // mois de marge positive d'affilée avant d'agrandir
+  maxStockMonths: 2,            // invendu au-delà duquel on n'agrandit pas (mois de production)
 };
 
 const FACILITIES = {
@@ -445,17 +690,59 @@ const FACILITIES = {
   // Poisson : 4 pêcheurs et une barque → environ 450 kg par mois
   fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 0.1125, max: { N: 8 }, start: { N: 4 } },
   palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20 }, start: { N: 10 } },
-  // Outils : 2 N + 2 Q → 28 caisses par mois, 30 kg de fer par caisse (juste rentable, à calibrer)
-  toolworks: { name: 'Atelier d’outillage', short: 'O', color: '#4a4a5a', output: 'tools', input: 'iron', inputPerOutput: 0.03,
-             crew: { N: 2, Q: 2 }, crewOutputMonth: 28, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
+  // Forge (remplace l'atelier d'outillage) : 1 Q + 1 N → 14 caisses d'outils par mois ; 30 kg de fer en barre par caisse,
+  // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
+  toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.03, charcoal: 0.03 },
+             crew: { N: 1, Q: 1 }, crewOutputMonth: 14, max: { N: 4, Q: 4 }, start: { N: 1, Q: 1 } },
+  // Charbonnerie en meules, en lisière de forêt : 6 t de bois brut pour 1 t de charbon, environ 1 t par ouvrier et par mois
+  charcoal: { name: 'Charbonnerie', short: 'K', color: '#2b2b2b', output: 'charcoal', inputs: { rawWood: 6 },
+             crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12 }, start: { N: 4 } },
+  // Mine de fer sur un gisement confirmé par étude détaillée : environ 3 t de minerai par ouvrier et par mois
+  ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 12 }, start: { N: 6 } },
+  // Bas fourneau : 2 Q + 4 N, 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre, environ 1,5 t par mois
+  bloomery: { name: 'Bas fourneau', short: 'F', color: '#9a3b1b', output: 'iron', inputs: { ironOre: 2.5, charcoal: 6 },
+             crew: { N: 4, Q: 2 }, crewOutputMonth: 1.5, max: { N: 8, Q: 4 }, start: { N: 4, Q: 2 } },
+  // Carrière d'argile : environ 10 t par ouvrier et par mois
+  clayPit: { name: 'Carrière d’argile', short: 'A', color: '#b5651d', output: 'clay', perWorkerMonth: 10, max: { N: 8 }, start: { N: 4 } },
+  // Briqueterie : 1 Q + 4 N, 20 000 briques par mois pour environ 40 t d'argile et 15 t de bois brut (combustible)
+  brickworks: { name: 'Briqueterie', short: 'Q', color: '#a0442a', output: 'bricks', inputs: { clay: 2, rawWood: 0.75 },
+             crew: { N: 4, Q: 1 }, crewOutputMonth: 20, max: { N: 8, Q: 2 }, start: { N: 4, Q: 1 } },
+  // Savonnerie (phase 6) : 1 Q + 2 N, environ 150 kg de savon par mois ; huile de palme, bois brut (la cendre se fait sur place),
+  // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
+  soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3 },
+             crew: { N: 2, Q: 1 }, crewOutputMonth: 0.15, max: { N: 6, Q: 3 }, start: { N: 2, Q: 1 } },
   // Sciage de long : 1 N + 1 Q → 15 t de bois scié par mois, 1,25 t de bois brut par tonne
   // (juste rentable près de la forêt, à perte si le bois brut vient de loin ; à calibrer)
   sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,
              crew: { N: 1, Q: 1 }, crewOutputMonth: 15, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
 };
 
-// Prospection : une équipe de géologues reconnaît le sous-sol d'une case
-const SURVEY = { cost: 150, weeks: 2 };
+// Prospection (phase 2) : deux étapes.
+// Reconnaissance : une zone de 3 × 3 cases, 1 T et 4 N, environ un mois : des indices par case (faible, moyen, fort), sans certitude.
+// Étude détaillée : une case, 1 D (géologue), 1 T et 4 N, 2 à 3 mois : gisement confirmé (type et taille) ou absence,
+// avec une petite probabilité de passer à côté. Coûts payés à l'équipe (dans le pays) au lancement.
+const SURVEY = {
+  recon: { cost: 600, weeks: 4, team: { T: 1, N: 4 } },
+  study: { cost: [3000, 5000], weeks: [9, 13], team: { D: 1, T: 1, N: 4 }, miss: 0.1 },
+  // Indice selon qu'il y a un gisement ou non : probabilités de fort, moyen, faible (le reste : rien)
+  hintIfDeposit: { strong: 0.55, medium: 0.3, weak: 0.1 },
+  hintIfNone: { strong: 0.02, medium: 0.08, weak: 0.2 },
+};
+// Taille d'un gisement : niveau maximal du site qui l'exploite
+const DEPOSIT_SIZES = { small: { name: 'petit', maxLevel: 2 }, medium: { name: 'moyen', maxLevel: 3 }, large: { name: 'grand', maxLevel: 5 } };
+// Terrains où chaque gisement est géologiquement possible (les fausses pistes aussi)
+const DEPOSIT_TERRAINS = { limestone: ['ridge'], clay: ['plain', 'river', 'lagoon'], iron: ['mountain', 'pass'], coal: ['plateau'], sulfur: ['mountain', 'pass'] };
+
+// Sièges des ministères (phase 2) : les ministères essentiels agissent de façon limitée tant que leur bâtiment n'est pas bâti
+// (OPEX à 75 % d'effet, deux chantiers à la fois) ; les ministères périphériques n'existent qu'une fois le leur bâti.
+const MINISTRY_HQ = {
+  limitedEfficiency: 0.75,
+  limitedProjects: 2,
+  essential: { finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', economy: 'hqEconomy', agriculture: 'hqAgriculture' },
+  peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
+};
+// Entrepôts durables : chaque agrandissement d'un entrepôt se bâtit en briques (milliers par niveau atteint)
+const WAREHOUSE_BRICKS = 10;
 
 // Bourg officiel issu du premier urbanisme : lots à bâtir pour les futurs arrivants
 const TOWN = { housing: 600 };
@@ -538,6 +825,9 @@ const CART_SURFACE = {
 };
 // Coût d'une charrette (attelage et charretier) par jour de route : hors piste, 0,5 t à 12 km/j → 0,7 par tonne et par km
 const CART_DAY_COST = 4.2;
+// Tarif du charroi : l'aller et le retour de la charrette, une demi-journée de chargement et de déchargement,
+// et 10 % pour l'usure de l'attelage et de la charrette
+const CART_TARIFF = { roundTrip: 2, handlingDays: 0.5, wear: 0.1 };
 // Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
 const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 // Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte
@@ -604,7 +894,12 @@ const DEBT = {
   // pour payer ses urgences (importations, missions, dossiers), à court terme et plus cher
   creditRate: 0.08,
   creditYears: 1,
+  creditCapMonths: 3,         // plafond de l'encours du crédit de trésorerie : 3 mois de dépenses récurrentes
 };
+
+// ---------- Audit de la monnaie (Finances) ----------
+// Chaque semaine et chaque mois : somme des comptes = somme précédente + or entré − or sorti. Au-delà de la tolérance, l'écart s'affiche.
+const AUDIT = { tolerance: 1, months: 24 };
 
 // ---------- Loyauté des ministères et mécontentement ----------
 const LOYALTY = { start: 70, refuse: 10, postpone: 2, warnBelow: 30 };
@@ -687,5 +982,6 @@ const BUREAUS = [
   { id: 'agriculture', name: 'Agriculture', group: 'Ministères', role: 'Terres et production agricole.' },
   { id: 'defense', name: 'Défense', group: 'Ministères', role: 'Milice et sécurité.' },
   { id: 'foreign', name: 'Relations extérieures', group: 'Ministères', role: 'Missions et relations avec les voisins.' },
+  { id: 'research', name: 'Recherche', group: 'Ministères', role: 'Toutes les améliorations techniques et les programmes de recherche.' },
 ];
 const BUREAU_TABS = ['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
