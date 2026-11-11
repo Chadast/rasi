@@ -220,6 +220,9 @@
   #cellview .list { flex: 1; min-width: 0; }
   @media (max-width: 700px) { #cellview .cv-body { flex-direction: column; } #cellview svg { width: 100%; } }
 
+  #savesDialog { max-width: 820px; width: 92vw; border: 1px solid var(--line, #999); border-radius: 6px; padding: 16px; }
+  #savesDialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+  #savesDialog input[type=text] { width: 260px; }
   #toast {
     position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
     background: var(--ink); color: var(--bg); padding: 6px 14px; border-radius: 3px;
@@ -258,8 +261,8 @@
     <div class="stat"><span class="label">Couverture</span><b id="coverage"></b></div>
     <button id="dossiersBtn" class="dossiers-btn" hidden></button>
     <div class="menu">
-      <button id="save">Sauvegarder</button>
-      <button id="load">Charger</button>
+      <button id="save" title="Sauvegarder la partie sous un nom ; plusieurs parties possibles">Sauvegarder</button>
+      <button id="load" title="Charger une partie sauvegardée (dont la sauvegarde automatique de chaque mois)">Charger</button>
       <button id="export">Exporter</button>
       <button id="choices" title="Télécharger le journal de tous vos choix, avec l’état du pays à chaque choix (CSV, pour un tableur)">Journal des choix</button>
       <button id="import">Importer</button>
@@ -288,7 +291,8 @@
   <section id="bureau" hidden></section>
   <div id="toast" role="status"></div>
 
-  <script src="data.js?v=20261113"></script>
-  <script src="sim.js?v=20261113"></script>
+  <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
+  <script src="data.js?v=20261114"></script>
+  <script src="sim.js?v=20261114"></script>
 </body>
 </html>

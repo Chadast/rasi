@@ -817,7 +817,7 @@ function stockTargets() {
   // Accords commerciaux : l'excédent par rapport à la demande intérieure part seul vers le pays qui achète
   const surplusLeft = {};
   for (const x of agreementSales()) {
-    if (!(x.good in surplusLeft)) surplusLeft[x.good] = nationalSurplus(x.good, [...targets.values()]);
+    if (!(x.good in surplusLeft)) surplusLeft[x.good] = Math.min(nationalSurplus(x.good, [...targets.values()]), exportableStock(x.good, x.price));
     const q = Math.min(surplusLeft[x.good], x.left);
     const at = x.sea ? exportPort(x.good) : border;
     if (at && q > 0.5) { add(at, x.good, q, null, false, true); surplusLeft[x.good] -= q; }
@@ -834,6 +834,12 @@ function nationalSurplus(g, targets) {
   const kept = targets.filter(t => t.good === g && !t.noImport).reduce((t, x) => t + x.qty, 0);
   return stock - kept - householdKeep(g);
 }
+// Qui peut exporter : les producteurs (entreprises publiques et sociétés privées), sur leur invendu.
+// La Société de distribution ne vend qu'à l'intérieur (chantiers, entreprises, sociétés) : ses stocks importés ne s'exportent pas.
+// Avec un prix plancher (vente sous accord), un producteur ne vend pas en dessous de son coût de revient.
+const sellerUnitCost = e => e.cum && e.cum.output >= 1 ? (e.cum.wages + e.cum.inputs + e.cum.transport + e.cum.wear) / e.cum.output : 0;
+const exportSellers = (g, price = null) => sellersOf(g).filter(e => price === null || sellerUnitCost(e) <= price);
+const exportableStock = (g, price = null) => exportSellers(g, price).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
 // Les lignes « le pays achète » des accords en vigueur, du meilleur prix au moins bon, avec ce qu'elles prennent encore ce mois
 // (plafond de l'accord, ou sans limite). Une ligne déjà servie par un contrat ferme est laissée au contrat.
 function agreementSales() {
@@ -944,10 +950,12 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const surplus = (from.stock[g] || 0) - keep;
     const sea = ROUTES[c.partner].mode === 'sea';
     const pid = from.id;
-    const qty = Math.min(surplus, c.monthly / WEEKS_PER_MONTH, sea ? (quayLeft[pid] ?? 0) / GOODS[g].tons : Infinity);
+    const owned = exportableStock(g);
+    const qty = Math.min(surplus, owned, c.monthly / WEEKS_PER_MONTH, sea ? (quayLeft[pid] ?? 0) / GOODS[g].tons : Infinity);
     c.fromId = from.id;
     if (qty < 0.5) {
-      c.reason = surplus < 0.5 ? contractShortReason(c, from, held) : 'quai occupé par les déchargements cette semaine';
+      c.reason = owned < 0.5 ? `aucun stock de producteur à vendre : ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui ne vend qu’à l’intérieur`
+        : surplus < 0.5 ? contractShortReason(c, from, held) : 'quai occupé par les déchargements cette semaine';
       continue;
     }
     from.stock[g] -= qty;
@@ -973,7 +981,13 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const from = x.sea ? exportPort(g) : borderDepot();
     if (!from) { rec.reason = 'route de terre fermée : il faut un poste frontière'; continue; }
     const avail = (from.stock[g] || 0) - (heldAll[from.id + ':' + g] || 0) - promisedFrom(from, g);
-    const qty = Math.min(avail, surplusLeft[g], x.left, x.sea ? (quayLeft[from.id] ?? 0) / GOODS[g].tons : Infinity);
+    const owned = exportableStock(g, x.price);
+    if (owned < 0.5) {
+      rec.reason = exportableStock(g) >= 0.5 ? `prix de l’accord (${fmt(x.price)}) sous le coût de revient des producteurs : rien n’est vendu à perte`
+        : `aucun stock de producteur : l’excédent appartient à la ${DISTRIBUTION.name}, qui ne vend qu’à l’intérieur`;
+      continue;
+    }
+    const qty = Math.min(avail, owned, surplusLeft[g], x.left, x.sea ? (quayLeft[from.id] ?? 0) / GOODS[g].tons : Infinity);
     if (qty < 0.5) {
       const enRoute = sumQty(state.transports, o => o.to === from.id && o.good === g);
       rec.reason = avail < 0.5 ? (enRoute > 0.5 ? `${cargo(g, enRoute)} en route vers ${from.name}` : `excédent pas encore acheminé vers ${from.name}`) : 'quai occupé par les déchargements cette semaine';
@@ -993,30 +1007,25 @@ function exportSurplus(held, heldAll = held, targets = []) {
       addLog(`Accord avec ${MARKETS[x.a.country].name} : l’excédent de ${GOODS[g].name.toLowerCase()} part désormais automatiquement (${cargo(g, qty)} cette semaine, à ${fmt(x.price)} l’unité, depuis ${from.name}).`);
       toast(`Vente sous accord : ${GOODS[g].name.toLowerCase()} vers ${MARKETS[x.a.country].name}`);
     }
-    sellExport(g, qty, x.price);
+    sellExport(g, qty, x.price, true);
   }
 }
 // Une vente à l'étranger : le vendeur est l'entreprise qui a produit ce bien (son invendu), sinon la Société de distribution
-function sellExport(g, qty, price) {
+function sellExport(g, qty, price, floor = false) {
   {
     const revenue = qty * price;
     const duty = revenue * exportDutyRate(g);
     flow('exportDuty', duty);
     flow('goldIn', revenue);
     let fromEnt = 0;
-    for (const ent of sellersOf(g)) {
+    // Les moins chers d'abord : chaque producteur vend son invendu ; la Société de distribution n'exporte jamais
+    const sellers = exportSellers(g, floor ? price : null).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b));
+    for (const ent of sellers) {
       const take = Math.min(qty - fromEnt, ent.unsold[g] || 0);
       if (take <= 0) continue;
       ent.unsold[g] -= take;
       entSale(ent, take * price - take / qty * duty);
       fromEnt += take;
-    }
-    if (qty - fromEnt > 1e-9) {
-      const k = Math.min(qty - fromEnt, state.snd.stock[g] || 0);
-      const amount = (qty - fromEnt) * price - (qty - fromEnt) / qty * duty;
-      state.snd.stock[g] = (state.snd.stock[g] || 0) - k;
-      state.snd.cash += amount;
-      for (const w of ['week', 'cum']) { state.snd[w].sales += amount; state.snd[w].cogs += k * (state.snd.avg[g] || marketPrice(g)); }
     }
     state.trade.exports[g] = (state.trade.exports[g] || 0) + qty;
     gflow(g, 'export', qty);
@@ -1812,6 +1821,7 @@ function payDividends() {
   if (m === state.month) return;
   state.month = m;
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme
+  setTimeout(autoSave, 0); // sauvegarde automatique du mois, après la fin du tick
   loansMonth();          // mensualités des prêts bilatéraux, retards
   // Accord arrivé à échéance : un dossier de renégociation (renouveler, ou laisser expirer)
   for (const a of state.agreements || []) {
@@ -4967,7 +4977,7 @@ function commerceSummary() {
   html += '<h3>Accords commerciaux</h3>';
   const ags = (state.agreements || []).filter(a => !a.ended || a.endDay > state.day);
   if (!ags.length) html += note('Aucun accord. Une mission « accord commercial » aux Relations extérieures en négocie un : ensuite, plus besoin de mission pour échanger les produits couverts.');
-  else html += note('Produits que le pays achète : chaque semaine, l’excédent par rapport à la demande intérieure (besoins des chantiers, camps et ateliers, réserves des entrepôts, un mois de vivres des ménages) part seul au prix de l’accord, dans la limite du plafond et du quai ; le journal annonce la première vente et fait le bilan de chaque mois. Rien n’est exigé, donc pas de pénalité. Un « contrat ferme » garantit au contraire un volume chaque mois (préavis, pénalités si la livraison manque) et prend alors la place de la vente automatique.');
+  else html += note(`Produits que le pays achète : chaque semaine, l’excédent par rapport à la demande intérieure (besoins des chantiers, camps et ateliers, réserves des entrepôts, un mois de vivres des ménages) part seul au prix de l’accord, dans la limite du plafond et du quai. Seuls les producteurs vendent (entreprises publiques, sociétés privées), sur leur invendu et jamais sous leur coût de revient ; la ${DISTRIBUTION.name} ne vend qu’à l’intérieur ; le journal annonce la première vente et fait le bilan de chaque mois. Rien n’est exigé, donc pas de pénalité. Un « contrat ferme » garantit au contraire un volume chaque mois (préavis, pénalités si la livraison manque) et prend alors la place de la vente automatique.`);
   for (const a of ags) {
     html += `<p><b>${MARKETS[a.country].name}</b> · jusqu’au ${shortDate(a.endDay)}${a.customsCut ? ` · douane réduite de ${fmt(a.customsCut * 100)} %` : ''}${a.endDay <= state.day ? ' <span class="warn">(expiré)</span>' : ''}</p><table class="grid"><tr><th>Produit</th><th>Sens</th><th>Prix</th><th>Plafond / mois</th><th></th></tr>`;
     for (const l of a.lines) {
@@ -5631,8 +5641,11 @@ function toast(msg) {
 
 function applyState(s) {
   if (!s || !Array.isArray(s.cells) || s.cells.length !== S * S || !s.landing) throw new Error('format');
-  if (s.version !== SAVE_VERSION) throw new Error('version');
+  if (s.version > SAVE_VERSION) throw new Error('version');
+  const older = s.version !== SAVE_VERSION;
   state = s;
+  state.version = SAVE_VERSION;
+  if (older) setTimeout(() => toast('Partie d’une version antérieure : chargée, mais certains éléments récents peuvent manquer'), 2100);
   if (!state.snd) {
     const inKind = createDistribution();
     addLog(`Création de la ${DISTRIBUTION.name} : ${fmt(DISTRIBUTION.capital)} de capital versé par le Trésor, et les stocks de l’État apportés (${fmt(inKind)}).`);
@@ -5644,19 +5657,83 @@ function applyState(s) {
   render();
 }
 
-function saveGame() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); toast('Partie sauvegardée'); }
-  catch (e) { toast('Sauvegarde impossible'); }
+// Plusieurs parties sauvegardées dans le navigateur : une liste (nom, date de jeu, date d'enregistrement),
+// chaque partie sous sa propre clé ; une sauvegarde automatique chaque mois de jeu, toujours au même emplacement.
+const SLOTS_KEY = 'rasi-parties';
+const slotKey = id => 'rasi-partie-' + id;
+function slotList() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(SLOTS_KEY) || '[]'); } catch (e) { list = []; }
+  // L'ancienne sauvegarde unique reste chargeable
+  try { if (localStorage.getItem(SAVE_KEY) && !list.some(x => x.id === 'old')) list.push({ id: 'old', name: 'Ancienne sauvegarde', saved: null, game: '' }); } catch (e) { /* rien */ }
+  return list;
 }
-
-function loadGame() {
+function writeSlot(id, name) {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return toast('Aucune sauvegarde');
-    applyState(JSON.parse(raw));
-    toast('Partie chargée');
-  } catch (e) { toast(e.message === 'version' ? 'Sauvegarde d’une version antérieure du jeu' : 'Sauvegarde illisible'); }
+    localStorage.setItem(slotKey(id), JSON.stringify(state));
+    const list = slotList().filter(x => x.id !== id && x.id !== 'old');
+    list.unshift({ id, name, saved: Date.now(), game: shortDate(state.day), treasury: Math.round(state.treasury), pop: Math.round(totalPopulation()) });
+    localStorage.setItem(SLOTS_KEY, JSON.stringify(list));
+    return null;
+  } catch (e) { return 'Mémoire du navigateur pleine : supprimez une sauvegarde, ou exportez la partie en fichier.'; }
 }
+function readSlot(id) {
+  const raw = localStorage.getItem(id === 'old' ? SAVE_KEY : slotKey(id));
+  if (!raw) throw new Error('vide');
+  applyState(JSON.parse(raw));
+}
+function deleteSlot(id) {
+  try {
+    localStorage.removeItem(id === 'old' ? SAVE_KEY : slotKey(id));
+    localStorage.setItem(SLOTS_KEY, JSON.stringify(slotList().filter(x => x.id !== id && x.id !== 'old')));
+  } catch (e) { /* rien */ }
+}
+// Chaque mois de jeu : la sauvegarde automatique (écrasée à chaque fois)
+function autoSave() { writeSlot('auto', 'Sauvegarde automatique (chaque mois)'); }
+function savesHtml() {
+  const list = slotList();
+  let html = `<p><input id="saveName" type="text" maxlength="40" placeholder="Nom de la partie" value="Partie du ${shortDate(state.day)}"> <button data-slot-action="new">Sauvegarder la partie en cours</button></p>`;
+  if (!list.length) return html + '<p><small>Aucune partie sauvegardée dans ce navigateur.</small></p>';
+  html += '<table class="grid"><tr><th>Partie</th><th>Date de jeu</th><th>Trésorerie</th><th>Population</th><th>Enregistrée le</th><th></th></tr>';
+  for (const x of list) {
+    const when = x.saved ? new Date(x.saved).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+    html += `<tr><td>${x.name}</td><td>${x.game || '—'}</td><td>${x.treasury != null ? fmt(x.treasury) : '—'}</td><td>${x.pop != null ? fmt(x.pop) : '—'}</td><td>${when}</td>`
+      + `<td><button data-slot-action="load" data-slot="${x.id}">Charger</button>`
+      + (x.id === 'old' ? '' : ` <button data-slot-action="overwrite" data-slot="${x.id}">Écraser</button>`)
+      + ` <button data-slot-action="delete" data-slot="${x.id}">Supprimer</button></td></tr>`;
+  }
+  return html + '</table><p><small>Les sauvegardes restent dans ce navigateur. Pour les garder ailleurs ou changer d’ordinateur : Exporter (fichier), puis Importer.</small></p>';
+}
+function openSaves() {
+  const d = document.getElementById('savesDialog');
+  if (!d) return;
+  document.getElementById('savesBody').innerHTML = savesHtml();
+  if (!d.open) d.showModal();
+}
+function savesClick(e) {
+  const b = e.target.closest('[data-slot-action]');
+  if (!b) return;
+  const id = b.dataset.slot, act = b.dataset.slotAction;
+  const name = (slotList().find(x => x.id === id) || {}).name;
+  if (act === 'new') {
+    const n = (document.getElementById('saveName').value || '').trim() || `Partie du ${shortDate(state.day)}`;
+    const err = writeSlot('p' + Date.now(), n);
+    toast(err || 'Partie sauvegardée : ' + n);
+  } else if (act === 'overwrite') {
+    if (!confirm(`Remplacer « ${name} » par la partie en cours ?`)) return;
+    toast(writeSlot(id, name) || 'Partie sauvegardée : ' + name);
+  } else if (act === 'delete') {
+    if (!confirm(`Supprimer « ${name} » ? C’est définitif.`)) return;
+    deleteSlot(id);
+    toast('Sauvegarde supprimée');
+  } else if (act === 'load') {
+    try { readSlot(id); toast('Partie chargée : ' + name); document.getElementById('savesDialog').close(); return; }
+    catch (err) { toast(err.message === 'version' ? 'Sauvegarde d’une version plus récente du jeu' : 'Sauvegarde illisible'); }
+  }
+  openSaves();
+}
+function saveGame() { openSaves(); }
+function loadGame() { openSaves(); }
 
 function exportGame() {
   const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
@@ -5794,6 +5871,8 @@ function setupUi() {
   document.getElementById('dossiersBtn').addEventListener('click', () => openBureau('governor'));
   document.getElementById('save').addEventListener('click', saveGame);
   document.getElementById('load').addEventListener('click', loadGame);
+  document.getElementById('savesBody')?.addEventListener('click', savesClick);
+  document.getElementById('savesClose')?.addEventListener('click', () => document.getElementById('savesDialog').close());
   document.getElementById('export').addEventListener('click', exportGame);
   const choicesBtn = document.getElementById('choices');
   if (choicesBtn) choicesBtn.addEventListener('click', exportChoices);
