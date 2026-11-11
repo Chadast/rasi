@@ -814,7 +814,39 @@ function stockTargets() {
     const at = ROUTES[c.partner].mode === 'land' ? border : exportPort(c.good);
     if (at) add(at, c.good, c.monthly, null, false, true);
   }
+  // Accords commerciaux : l'excédent par rapport à la demande intérieure part seul vers le pays qui achète
+  const surplusLeft = {};
+  for (const x of agreementSales()) {
+    if (!(x.good in surplusLeft)) surplusLeft[x.good] = nationalSurplus(x.good, [...targets.values()]);
+    const q = Math.min(surplusLeft[x.good], x.left);
+    const at = x.sea ? exportPort(x.good) : border;
+    if (at && q > 0.5) { add(at, x.good, q, null, false, true); surplusLeft[x.good] -= q; }
+  }
   return [...targets.values()];
+}
+// ---------- Ventes sous accord commercial ----------
+// Vivres : un mois de besoin des ménages reste au pays
+const householdKeep = g => (g === 'food' || g === 'fish') && state.hh ? state.hh.needT * WEEKS_PER_MONTH : 0;
+// Excédent national par rapport à la demande intérieure : stocks des dépôts, moins les besoins des chantiers, camps et ateliers,
+// les réserves des entrepôts et un mois de vivres des ménages
+function nationalSurplus(g, targets) {
+  const stock = state.depots.filter(d => !d.mobile).reduce((t, d) => t + Math.max(0, d.stock[g] || 0), 0);
+  const kept = targets.filter(t => t.good === g && !t.noImport).reduce((t, x) => t + x.qty, 0);
+  return stock - kept - householdKeep(g);
+}
+// Les lignes « le pays achète » des accords en vigueur, du meilleur prix au moins bon, avec ce qu'elles prennent encore ce mois
+// (plafond de l'accord, ou sans limite). Une ligne déjà servie par un contrat ferme est laissée au contrat.
+function agreementSales() {
+  const list = [];
+  for (const a of activeAgreements()) for (const l of a.lines) {
+    if (l.side !== 'buy' || !(l.price > 0)) continue;
+    if (state.contracts.some(c => c.partner === a.country && c.good === l.good)) continue;
+    const key = a.id + '|' + l.good;
+    const sold = ((state.agreementSold || {})[key] || 0);
+    list.push({ a, l, key, good: l.good, price: l.price, sea: ROUTES[a.country].mode === 'sea', open: routeOpen(a.country),
+      left: l.monthly ? Math.max(0, l.monthly - sold) : Infinity, sold });
+  }
+  return list.filter(x => x.open).sort((p, q) => q.price - p.price);
 }
 
 // 4 a. Logistique : ordres de transport automatiques, importations, exportations
@@ -847,7 +879,14 @@ function logistics() {
         // que le surplus des autres (réserves comprises) ; un chantier, un camp, un atelier ou un contrat d'export peut prendre les réserves.
         const keep = (!w.warehouse || refill ? held : heldExport)[w.id + ':' + t.good] || 0;
         const take = Math.min(left, freeStock(w, t.good) - keep);
-        if (take > 0.01) { addTransport(t.good, take, w.id, t.depot.id, t.project); left -= take; }
+        if (take > 0.01) {
+          addTransport(t.good, take, w.id, t.depot.id, t.project);
+          left -= take;
+          if (t.noImport) { // volume d'un contrat : on note d'où il part, pour la fiche du contrat
+            const f = (state.exportFeed = state.exportFeed || {})[t.good] = state.exportFeed[t.good] || {};
+            f[w.id] = (f[w.id] || 0) + take;
+          }
+        }
         if (left <= 0.01) break;
       }
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
@@ -877,7 +916,7 @@ function logistics() {
     if (err) state.importBlocked[g] = err;
     else state.trade.imports[g] = (state.trade.imports[g] || 0) + qty;
   }
-  exportSurplus(heldExport);
+  exportSurplus(heldExport, held, targets);
 }
 
 // 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai
@@ -890,7 +929,7 @@ function exportPort(g) {
 }
 const exportDutyRate = g => TRADE_TAX.exportDutyGoods.includes(g) ? TRADE_TAX.exportDuty : 0;
 
-function exportSurplus(held) {
+function exportSurplus(held, heldAll = held, targets = []) {
   const quayLeft = {}; for (const P of allPorts()) quayLeft[P.depotId] = Math.max(0, quayCapacity(P) - (P.lastUnloadedT || 0)); // le quai sert aussi au chargement
   for (const c of state.contracts) {
     const g = c.good;
@@ -906,10 +945,9 @@ function exportSurplus(held) {
     const sea = ROUTES[c.partner].mode === 'sea';
     const pid = from.id;
     const qty = Math.min(surplus, c.monthly / WEEKS_PER_MONTH, sea ? (quayLeft[pid] ?? 0) / GOODS[g].tons : Infinity);
+    c.fromId = from.id;
     if (qty < 0.5) {
-      c.reason = surplus < 0.5
-        ? `rien à vendre : ${cargo(g, from.stock[g] || 0)} ${sea ? 'au port' : 'au poste frontière'}, dont ${fmt(keep)} gardés pour les chantiers, camps et ateliers ; le reste arrive des entrepôts`
-        : 'quai occupé par les déchargements cette semaine';
+      c.reason = surplus < 0.5 ? contractShortReason(c, from, held) : 'quai occupé par les déchargements cette semaine';
       continue;
     }
     from.stock[g] -= qty;
@@ -920,10 +958,51 @@ function exportSurplus(held) {
     c.lastRevenue = qty * price;
     const gl = c.guaranteeLoan && (state.loans || []).find(l => l.id === c.guaranteeLoan && l.stage === 9 && l.arrears > 0);
     if (gl) { const k = Math.min(gl.arrears, c.lastRevenue); gl.arrears -= k; flow('guaranteeSeized', k); } // le prêteur se paie sur la vente
-    // Le vendeur : l'entreprise publique qui a produit ce bien (son invendu), sinon l'État (stock importé)
-    const duty = c.lastRevenue * exportDutyRate(g);
+    sellExport(g, qty, price);
+  }
+  // Accords commerciaux : l'excédent part chaque semaine, au prix de l'accord, dans la limite du plafond et du quai
+  state.agreementSold = state.agreementSold || {};
+  state.agreementWeek = {};
+  const surplusLeft = {};
+  for (const x of agreementSales()) {
+    const g = x.good;
+    const rec = state.agreementWeek[x.key] = { qty: 0, reason: null };
+    if (x.left < 0.5) { rec.reason = 'plafond du mois atteint'; continue; }
+    if (!(g in surplusLeft)) surplusLeft[g] = nationalSurplus(g, targets);
+    if (surplusLeft[g] < 0.5) { rec.reason = 'pas d’excédent : la demande intérieure (chantiers, ateliers, réserves' + (householdKeep(g) ? ', vivres des ménages' : '') + ') prend tout'; continue; }
+    const from = x.sea ? exportPort(g) : borderDepot();
+    if (!from) { rec.reason = 'route de terre fermée : il faut un poste frontière'; continue; }
+    const avail = (from.stock[g] || 0) - (heldAll[from.id + ':' + g] || 0) - promisedFrom(from, g);
+    const qty = Math.min(avail, surplusLeft[g], x.left, x.sea ? (quayLeft[from.id] ?? 0) / GOODS[g].tons : Infinity);
+    if (qty < 0.5) {
+      const enRoute = sumQty(state.transports, o => o.to === from.id && o.good === g);
+      rec.reason = avail < 0.5 ? (enRoute > 0.5 ? `${cargo(g, enRoute)} en route vers ${from.name}` : `excédent pas encore acheminé vers ${from.name}`) : 'quai occupé par les déchargements cette semaine';
+      continue;
+    }
+    from.stock[g] -= qty;
+    if (x.sea) quayLeft[from.id] -= qty * GOODS[g].tons;
+    surplusLeft[g] -= qty;
+    rec.qty = qty;
+    rec.revenue = qty * x.price;
+    state.agreementSold[x.key] = (state.agreementSold[x.key] || 0) + qty;
+    const rev = (state.agreementRevenue = state.agreementRevenue || {});
+    rev[x.key] = (rev[x.key] || 0) + qty * x.price;
+    // Notification : la première vente d'une ligne d'accord
+    if (!x.l.started) {
+      x.l.started = true;
+      addLog(`Accord avec ${MARKETS[x.a.country].name} : l’excédent de ${GOODS[g].name.toLowerCase()} part désormais automatiquement (${cargo(g, qty)} cette semaine, à ${fmt(x.price)} l’unité, depuis ${from.name}).`);
+      toast(`Vente sous accord : ${GOODS[g].name.toLowerCase()} vers ${MARKETS[x.a.country].name}`);
+    }
+    sellExport(g, qty, x.price);
+  }
+}
+// Une vente à l'étranger : le vendeur est l'entreprise qui a produit ce bien (son invendu), sinon la Société de distribution
+function sellExport(g, qty, price) {
+  {
+    const revenue = qty * price;
+    const duty = revenue * exportDutyRate(g);
     flow('exportDuty', duty);
-    flow('goldIn', c.lastRevenue);
+    flow('goldIn', revenue);
     let fromEnt = 0;
     for (const ent of sellersOf(g)) {
       const take = Math.min(qty - fromEnt, ent.unsold[g] || 0);
@@ -1231,6 +1310,24 @@ function contractUnderAgreement(agreementId, g) {
   state.offers.push(o);
   return acceptOffer(o.id);
 }
+// Pourquoi rien ne part pour un contrat : marchandise en route, excédent non pris en charge, ou pas d'excédent du tout
+function contractShortReason(c, from, held) {
+  const g = c.good, where = from.name;
+  const moving = state.transports.filter(o => o.to === from.id && o.good === g && o.qty > 0.01);
+  const enRoute = moving.reduce((t, o) => t + o.qty, 0);
+  if (enRoute > 0.5) {
+    const blocked = moving.find(o => o.blocked);
+    return `${cargo(g, enRoute)} en route vers ${where}` + (blocked ? ` ; bloqué : ${blocked.blocked}` : ', livrés dès l’arrivée des charrettes');
+  }
+  const free = state.depots.filter(d => !d.mobile && d.id !== from.id).reduce((t, d) => t + Math.max(0, (d.stock[g] || 0) - (held[d.id + ':' + g] || 0) - promisedFrom(d, g)), 0);
+  if (free > 0.5) return `${cargo(g, free)} d’excédent dans les entrepôts, pas encore acheminés vers ${where} (charrettes occupées ?)`;
+  const left = Math.max(0, requiredVolume(c) - (c.monthDelivered || 0));
+  const prod = localOutput(g) * WEEKS_PER_MONTH;
+  return `pas d’excédent : le pays produit ${cargo(g, prod)} par mois, et les chantiers, camps et ateliers passent avant ; il manque ${cargo(g, left)} ce mois`;
+}
+// Provenance du mois pour un bien exporté : « Entrepôt A 80 t, Carrière 40 t »
+const feedText = g => Object.entries((state.exportFeed || {})[g] || {}).filter(([, q]) => q >= 0.5)
+  .map(([id, q]) => `${(depotById(Number(id)) || { name: 'dépôt fermé' }).name} ${cargo(g, q)}`).join(', ');
 // Volume exigé d'un contrat à une date : rien pendant le préavis, la moitié le premier trimestre, tout ensuite
 const contractStart = c => c.startDay ?? c.since ?? 0;
 function requiredVolume(c, day = state.day) {
@@ -1299,11 +1396,25 @@ function checkContractsMonth() {
       c.lastPenalty = penalty;
       const loss = DIPLOMACY.relationLossMax * short / req;
       changeRelation(c.partner, -loss);
-      addLog(`Livraison manquée pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered)} sur ${fmt(req)} exigés. Pénalité de ${fmt(penalty)} ; la relation se dégrade (−${fmt(loss)}).`);
-    } else changeRelation(c.partner, DIPLOMACY.relationGain);
+      addLog(`Livraison manquée pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered)} sur ${fmt(req)} exigés${c.reason ? ` (${c.reason})` : ''}. Pénalité de ${fmt(penalty)} ; la relation se dégrade (−${fmt(loss)}).`);
+    } else {
+      changeRelation(c.partner, DIPLOMACY.relationGain);
+      const src = feedText(c.good);
+      addLog(`Contrat ${MARKETS[c.partner].name} tenu : ${cargo(c.good, c.monthDelivered)} livrés sur ${fmt(req)} exigés${src ? `, venus de ${src}` : ''}.`);
+    }
+    c.lastMonth = { required: req, delivered: c.monthDelivered, from: feedText(c.good) };
     c.monthDelivered = 0;
   }
   state.lastPenalties = penaltiesMonth;
+  state.exportFeed = {}; // la provenance repart de zéro chaque mois
+  for (const a of activeAgreements()) {
+    const sold = a.lines.filter(l => l.side === 'buy' && (state.agreementSold || {})[a.id + '|' + l.good] >= 0.5)
+      .map(l => `${cargo(l.good, state.agreementSold[a.id + '|' + l.good])} (recette ${fmt((state.agreementRevenue || {})[a.id + '|' + l.good] || 0)})`);
+    if (sold.length) addLog(`Accord avec ${MARKETS[a.country].name} : excédent vendu ce mois : ${sold.join(', ')}.`);
+    for (const l of a.lines) l.lastMonth = (state.agreementSold || {})[a.id + '|' + l.good] || 0;
+  }
+  state.agreementSold = {};
+  state.agreementRevenue = {};
   for (const c of state.contracts.filter(x => x.endDay <= state.day)) addLog(`Contrat avec ${MARKETS[c.partner].name} arrivé à terme (${GOODS[c.good].name.toLowerCase()}).`);
   state.contracts = state.contracts.filter(x => x.endDay > state.day);
   for (const country in state.suppliers) for (const g in state.suppliers[country]) {
@@ -4788,10 +4899,29 @@ function warehouseExpandCell(w) {
   if (lvl >= WAREHOUSE_EXPAND.maxLevel) return `<small>niveau ${fmt(lvl)} (maximum)</small>`;
   return `<small>niveau ${fmt(lvl)}</small> ${button('expand-warehouse', `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t)`, `data-id="${w.id}"`)}`;
 }
+// Suivi d'un contrat : départ, stock au départ, en route, acheminé ce mois et d'où, reste à livrer, cause du manque
+function contractTrack(c) {
+  const g = c.good;
+  const from = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot() : exportPort(g));
+  if (!from) return '<span class="warn">Route de terre fermée : il faut un poste frontière (avant-poste nord).</span>';
+  const req = requiredVolume(c), left = Math.max(0, req - (c.monthDelivered || 0));
+  const enRoute = sumQty(state.transports, o => o.to === from.id && o.good === g);
+  const src = feedText(g);
+  const parts = [
+    `Départ : ${from.name} (${cargo(g, from.stock[g] || 0)} sur place)`,
+    `en route vers lui : ${cargo(g, enRoute)}`,
+    `acheminé ce mois : ${src || 'rien encore'}`,
+    req ? `reste à livrer ce mois : <b>${cargo(g, left)}</b>` : `préavis jusqu’au ${shortDate(contractStart(c))}`,
+  ];
+  let html = parts.join(' · ');
+  if (left > 0.5 && c.reason) html += ` · <span class="warn">${c.reason}</span>`;
+  if (c.lastMonth) html += `<br>Mois dernier : ${cargo(g, c.lastMonth.delivered)} livrés sur ${fmt(c.lastMonth.required)} exigés${c.lastMonth.from ? `, venus de ${c.lastMonth.from}` : ''}.`;
+  return html;
+}
 function commerceSummary() {
   const port = portDepot();
   const sea = state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
-  const exportsWeek = state.contracts.reduce((s, c) => s + (c.lastRevenue || 0), 0);
+  const exportsWeek = state.contracts.reduce((s, c) => s + (c.lastRevenue || 0), 0) + Object.values(state.agreementWeek || {}).reduce((s, r) => s + (r.revenue || 0), 0);
   let html = kpis([
     ['Quai', allPorts().length > 1 ? allPorts().map(P => `${depotById(P.depotId).name} ${fmt(P.unloadTPerWeek)} t`).join(' · ') + ' / sem.' : `${fmt(state.port.unloadTPerWeek)} t / sem. ${state.port.built ? '(à quai)' : '(plage, sans quai)'}`],
     ['Déchargé la semaine passée', fmt(allPorts().reduce((t, P) => t + (P.lastUnloadedT || 0), 0)) + ' t'],
@@ -4837,12 +4967,23 @@ function commerceSummary() {
   html += '<h3>Accords commerciaux</h3>';
   const ags = (state.agreements || []).filter(a => !a.ended || a.endDay > state.day);
   if (!ags.length) html += note('Aucun accord. Une mission « accord commercial » aux Relations extérieures en négocie un : ensuite, plus besoin de mission pour échanger les produits couverts.');
+  else html += note('Produits que le pays achète : chaque semaine, l’excédent par rapport à la demande intérieure (besoins des chantiers, camps et ateliers, réserves des entrepôts, un mois de vivres des ménages) part seul au prix de l’accord, dans la limite du plafond et du quai ; le journal annonce la première vente et fait le bilan de chaque mois. Rien n’est exigé, donc pas de pénalité. Un « contrat ferme » garantit au contraire un volume chaque mois (préavis, pénalités si la livraison manque) et prend alors la place de la vente automatique.');
   for (const a of ags) {
     html += `<p><b>${MARKETS[a.country].name}</b> · jusqu’au ${shortDate(a.endDay)}${a.customsCut ? ` · douane réduite de ${fmt(a.customsCut * 100)} %` : ''}${a.endDay <= state.day ? ' <span class="warn">(expiré)</span>' : ''}</p><table class="grid"><tr><th>Produit</th><th>Sens</th><th>Prix</th><th>Plafond / mois</th><th></th></tr>`;
     for (const l of a.lines) {
-      const act = l.side === 'buy'
-        ? (state.contracts.some(c => c.partner === a.country && c.good === l.good) ? '<small>contrat signé</small>' : button('agreement-contract', 'Vendre (contrat)', `data-id="${a.id}" data-good="${l.good}"`))
-        : '<small>importé à ce prix automatiquement</small>';
+      let act;
+      if (l.side !== 'buy') act = '<small>importé à ce prix automatiquement</small>';
+      else if (state.contracts.some(c => c.partner === a.country && c.good === l.good)) act = '<small>servi par un contrat ferme (voir Contrats de commerce)</small>';
+      else {
+        const key = a.id + '|' + l.good, wk = (state.agreementWeek || {})[key];
+        const month = (state.agreementSold || {})[key] || 0;
+        act = `<small>Vente automatique de l’excédent : <b>${cargo(l.good, month)}</b> ce mois`
+          + (wk && wk.qty >= 0.5 ? `, ${cargo(l.good, wk.qty)} la semaine passée` : '')
+          + (l.lastMonth ? ` · mois dernier ${cargo(l.good, l.lastMonth)}` : '')
+          + (wk && wk.reason ? `<br><span class="warn">${wk.reason}</span>` : '')
+          + (!routeOpen(a.country) ? '<br><span class="warn">route de terre fermée : il faut un poste frontière</span>' : '')
+          + `</small><br>${button('agreement-contract', 'Contrat ferme', `data-id="${a.id}" data-good="${l.good}" title="Volume garanti chaque mois, préavis de ${fmt(DIPLOMACY.noticeMonths)} mois, pénalités si la livraison manque"`)}`;
+      }
       html += `<tr><td>${GOODS[l.good].name}</td><td>${l.side === 'buy' ? `${MARKETS[a.country].name} achète` : `${MARKETS[a.country].name} vend`}</td><td>${l.side === 'buy' ? fmt(l.price) : fmt(l.factor * 100) + ' % du prix mondial'}</td><td>${l.monthly ? cargo(l.good, l.monthly) : 'sans plafond'}</td><td>${act}</td></tr>`;
     }
     html += '</table>';
@@ -4875,8 +5016,10 @@ function commerceSummary() {
   if (state.contracts.length) {
     html += '<table class="grid"><tr><th>Pays</th><th>Bien</th><th>Début</th><th>Exigé ce mois</th><th>Livré ce mois</th><th>Couverture</th><th>Prix (FOB)</th><th>Vendu la semaine</th><th>Recette</th><th>Fin</th><th></th></tr>';
     for (const c of state.contracts) html += `<tr><td>${MARKETS[c.partner].name}${c.exclusive ? ' <small>(exclusivité)</small>' : ''}${c.guaranteeLoan ? ' <small>(garantie d’un prêt)</small>' : ''}</td><td>${GOODS[c.good].name}<br><small>${fmt(c.monthly)} / mois au plein</small></td>`
-      + `<td>${shortDate(contractStart(c))}</td><td>${fmt(requiredVolume(c))}</td><td>${fmt(c.monthDelivered || 0)}</td><td><small>${needsText(c.good, c.monthly)}</small></td><td>${fmt(c.price)}</td><td>${fmt(c.lastQty)}${c.reason ? `<br><small class="warn">${c.reason}</small>` : ''}</td><td>${fmt(c.lastRevenue || 0)}</td><td>${shortDate(c.endDay)}</td><td>${button('end-contract', 'Résilier', `data-id="${c.id}"`)}</td></tr>`;
+      + `<td>${shortDate(contractStart(c))}</td><td>${fmt(requiredVolume(c))}</td><td>${fmt(c.monthDelivered || 0)}</td><td><small>${needsText(c.good, c.monthly)}</small></td><td>${fmt(c.price)}</td><td>${fmt(c.lastQty)}${c.reason ? `<br><small class="warn">${c.reason}</small>` : ''}</td><td>${fmt(c.lastRevenue || 0)}</td><td>${shortDate(c.endDay)}</td><td>${button('end-contract', 'Résilier', `data-id="${c.id}"`)}</td></tr>`
+      + `<tr><td colspan="11"><small>${contractTrack(c)}</small></td></tr>`;
     html += '</table>' + note(`Livrer moins de ${fmt(DIPLOMACY.deliveredOk * 100)} % du volume promis dans le mois coûte une pénalité (${fmt(DIPLOMACY.penaltyShare * 100)} % de la valeur manquante) et dégrade la relation.`);
+    html += note('Chaque contrat se remplit seul : la logistique prend le volume du mois dans tous les entrepôts du pays (réserves comprises, après les chantiers, camps et ateliers) et l’achemine au port de départ ou au poste frontière, d’où il part chaque semaine. La ligne sous chaque contrat dit d’où vient la marchandise, ce qui reste à livrer et ce qui bloque.');
   } else html += note('Aucun contrat : rien ne s’exporte, le surplus reste au port.');
   html += note('Sans mission, pas de contrat : les acheteurs et les fournisseurs se trouvent par les missions des Relations extérieures.') + button('open-bureau', 'Relations extérieures', 'data-id="foreign"');
   html += '</table></div>';
