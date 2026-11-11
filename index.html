@@ -81,6 +81,21 @@
   #bureau h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
   /* Dossiers : chaque section du volet est une chemise cartonnée, posée côte à côte avec les autres */
   .folders { margin-top: 0; }
+  /* Ministère : un classeur, des intercalaires qui dépassent sur le bord gauche, une page par secrétariat */
+  .binder { display: flex; gap: 0; align-items: flex-start; }
+  .sec-tabs { display: flex; flex-direction: column; gap: 3px; flex: none; width: 170px; padding-top: 6px; position: sticky; top: 0; }
+  .sec-tabs button { text-align: left; font-family: 'Courier New', Courier, monospace; font-size: 12px; font-weight: bold; padding: 6px 8px; background: #e6d3a3; color: var(--muted);
+    border: 1px solid var(--folder-edge); border-right: none; border-radius: 6px 0 0 6px; margin-right: -1px; }
+  .sec-tabs button.active { background: var(--folder); color: var(--ink); position: relative; z-index: 1; }
+  .sec-tabs .badge { font-size: 10px; padding: 0 6px; }
+  .sec-content { flex: 1; min-width: 0; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 12px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+  .sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 22px; align-items: start; }
+  .sec-grid > .sec-wide { grid-column: 1 / -1; }
+  .sec-grid > div { min-width: 0; overflow-x: auto; }
+  .sec-page.all { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 2px dashed var(--folder-edge); }
+  .sec-title { font-family: 'Courier New', Courier, monospace; font-size: 15px; margin: 4px 0 8px; }
+  #bureau .binder h3 { display: block; }
+  @media (max-width: 760px) { .binder { flex-direction: column; } .sec-tabs { flex-direction: row; flex-wrap: wrap; width: auto; } .sec-tabs button { border-radius: 6px 6px 0 0; border-right: 1px solid var(--folder-edge); } }
   .dossiers-title { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: bold; }
   .folders.all { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 26px 14px; align-items: start; margin-top: 22px; }
   .folders.all .folder { border-radius: 0 4px 4px 4px; }
@@ -273,7 +288,7 @@
   <section id="bureau" hidden></section>
   <div id="toast" role="status"></div>
 
-  <script src="data.js?v=20261111"></script>
-  <script src="sim.js?v=20261111"></script>
+  <script src="data.js?v=20261112"></script>
+  <script src="sim.js?v=20261112"></script>
 </body>
 </html>

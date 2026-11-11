@@ -34,6 +34,7 @@ const GOODS = {
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
   food:      { name: 'Vivres',             unit: 't',          tons: 1,    importPrice: 250 },
   consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
+  fish:      { name: 'Poisson',            unit: 't',          tons: 1,    importPrice: 1000 }, // prix de référence : 1 le kg
   palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
@@ -81,7 +82,7 @@ const EXPORT = { refFreightPerTon: 22 };
 // sans fournisseur trouvé, on n'achète qu'à Bahari (la tutelle vend de tout, au prix mondial).
 const MARKETS = {
   visiwani: { name: 'Visiwani', role: 'nation insulaire, importe presque tout',
-    buys: { rawWood: [60, 150, 0.95, 1.1], sawnWood: [20, 60, 0.95, 1.1], limestone: [60, 150, 0.95, 1.1], food: [10, 30, 0.95, 1.05] },
+    buys: { rawWood: [60, 150, 0.95, 1.1], sawnWood: [20, 60, 0.95, 1.1], limestone: [60, 150, 0.95, 1.1], food: [10, 30, 0.95, 1.05], fish: [2, 8, 0.95, 1.05] },
     sells: { consumerGoods: [0.9, 1] } },
   bahari: { name: 'Bahari', role: 'puissance maritime, tutelle',
     buys: { palmOil: [10, 30, 0.95, 1.05] },
@@ -90,7 +91,7 @@ const MARKETS = {
     buys: { palmOil: [10, 25, 1, 1.1] },
     sells: { iron: [0.75, 0.85], tools: [0.75, 0.85] } },
   miji: { name: 'Miji', role: 'confédération de l’est, par la frontière',
-    buys: { rawWood: [50, 150, 0.9, 1.05], limestone: [30, 80, 0.9, 1.05] },
+    buys: { rawWood: [50, 150, 0.9, 1.05], limestone: [30, 80, 0.9, 1.05], fish: [2, 6, 0.9, 1.05] },
     sells: { consumerGoods: [0.95, 1.05], food: [0.85, 0.95] } },
   agba: { name: 'Agba', role: 'ancien État de l’ouest, par la frontière',
     buys: { sawnWood: [5, 15, 0.9, 1], tools: [5, 20, 0.9, 1] },
@@ -132,6 +133,9 @@ const LOANS = {
 };
 // Missions étrangères spontanées : un à deux pays par an au début, selon la relation, les ressources et les infrastructures
 const VISITS = { perYear: 1.5 };
+// Accords commerciaux : une liste de produits, 5 ans puis renégociation, volumes plafonnés ou non ;
+// clause facultative : baisse réciproque de moitié des droits de douane sur les produits couverts
+const AGREEMENTS = { years: 5, lines: [2, 4], capChance: 0.5, cutChance: 0.5, cut: 0.5 };
 const DIPLOMACY = {
   startDiplomats: 1,       // un seul envoyé au départ ; chaque autre coûte un salaire D permanent
   relationStart: 50,       // relation de départ avec chaque pays (0 à 100)
@@ -219,9 +223,22 @@ const CAMP = {
 // ministry : ministère porteur (coûts et suivi dans son CAPEX) ; les Travaux publics sont maître d'œuvre de tout
 // labor : mois-hommes par qualification et effectif maximal simultané
 // site : 'coast' = case de terre au bord de la mer
+// Familles de chantiers, pour parcourir le catalogue
+const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 'Ports', administration: 'Administration', urbanisme: 'Urbanisme' };
 const PROJECTS = {
+  // Agrandissement d'un port initial : 400 t par semaine à quai, entrepôt de 2 000 t
+  portExpand: {
+    name: 'Agrandissement du port',
+    ministry: 'commerce', cat: 'ports',
+    description: 'Nouveaux quais, grues à bras, magasins : 400 t par semaine à quai et un entrepôt de 2 000 t.',
+    site: 'coast', repeatable: true, hidden: true,
+    materials: { sawnWood: 400, limestone: 1200, tools: 40 },
+    labor: { N: { monthMen: 120, max: 25 }, Q: { monthMen: 40, max: 8 } },
+    effect: { portLevel: 'extended' },
+  },
   // Quai sauvage : un appontement de bois sur pilotis, sans maçonnerie, en attendant le port moderne
   jetty: {
+    cat: 'ports',
     name: 'Quai sauvage',
     ministry: 'commerce',
     description: 'Appontement de bois sur pilotis, sans maçonnerie : 60 t par semaine au lieu de 25 sur la plage, pour un dixième du prix d’un port. Sur la plage du débarquement, il accélère le débarquement ; ailleurs sur la côte, il ouvre un petit point d’arrivée. Un port moderne pourra ensuite s’y bâtir.',
@@ -231,6 +248,7 @@ const PROJECTS = {
     effect: { jetty: 60 },
   },
   port: {
+    cat: 'ports',
     name: 'Port initial',
     ministry: 'commerce',
     description: 'Quai, appontement et entrepôt : multiplie la capacité de déchargement des navires. On peut en bâtir plusieurs : chaque port reçoit les importations destinées à sa région.',
@@ -242,6 +260,7 @@ const PROJECTS = {
   // Exploitations : construites par les Travaux publics, exploitées en régie par l'Économie (FACILITIES)
   // site : 'forest' = case boisée ; 'limestone' = gisement de calcaire reconnu par prospection ; 'land' = toute case de terre
   logging: {
+    cat: 'production',
     name: 'Exploitation forestière',
     ministry: 'economy',
     description: 'Coupe et débardage : du bois brut sur une case boisée.',
@@ -251,6 +270,7 @@ const PROJECTS = {
     effect: { facility: 'logging' },
   },
   quarry: {
+    cat: 'production',
     name: 'Carrière de calcaire',
     ministry: 'economy',
     description: 'Extraction de calcaire sur un gisement reconnu par prospection.',
@@ -260,6 +280,7 @@ const PROJECTS = {
     effect: { facility: 'quarry' },
   },
   toolworks: {
+    cat: 'production',
     name: 'Atelier d’outillage',
     ministry: 'economy',
     description: 'Forge et atelier de forgerons : des outils faits sur place avec du fer en barres importé. Encore plus chers qu’importés tant que la main-d’œuvre est peu productive.',
@@ -269,6 +290,7 @@ const PROJECTS = {
     effect: { facility: 'toolworks' },
   },
   farm: {
+    cat: 'production',
     name: 'Ferme vivrière',
     ministry: 'agriculture',
     description: 'Champs de céréales et potagers en plaine : des vivres pour les camps et les colons, au lieu de les importer.',
@@ -277,7 +299,19 @@ const PROJECTS = {
     labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 1, max: 1 } },
     effect: { facility: 'farm' },
   },
+  // Pêche : une barque et quatre pêcheurs sur une plage accostable ou dans un port
+  fishery: {
+    cat: 'production',
+    name: 'Pêcherie',
+    ministry: 'agriculture',
+    description: 'Une barque, des filets et quatre pêcheurs : du poisson pour les ménages, à vendre ou à exporter, sur une plage accostable ou dans un port.',
+    site: 'fishing', repeatable: true,
+    materials: { sawnWood: 6, tools: 3 },
+    labor: { N: { monthMen: 4, max: 4 }, Q: { monthMen: 0.5, max: 1 } },
+    effect: { facility: 'fishery' },
+  },
   palm: {
+    cat: 'production',
     name: 'Palmeraie',
     ministry: 'agriculture',
     description: 'Cueillette des régimes et pressage : de l’huile de palme, produit d’exportation, sur une case à palmiers des basses terres humides.',
@@ -288,6 +322,7 @@ const PROJECTS = {
   },
   // Sciage artisanal : des scieurs de long en fosse (la scierie mécanique reviendra par un PPP ou la technologie)
   sawpit: {
+    cat: 'production',
     name: 'Fosse de sciage de long',
     ministry: 'economy',
     description: 'Scieurs de long en fosse : du bois scié à partir du bois brut, à la main. Mieux vaut l’ouvrir près de la forêt.',
@@ -297,6 +332,7 @@ const PROJECTS = {
     effect: { facility: 'sawpit' },
   },
   warehouse: {
+    cat: 'transport',
     name: 'Entrepôt',
     ministry: 'commerce',
     description: 'Entrepôt intermédiaire, n’importe où à terre : il reçoit la production voisine, sert les chantiers, camps et ateliers de son rayon, se réapprovisionne auprès des autres entrepôts selon ses réserves, et a sa propre flotte de charrettes.',
@@ -314,6 +350,7 @@ const PROJECTS = {
   },
   // Socle obligatoire du mandat
   outpost: {
+    cat: 'administration',
     name: 'Avant-poste nord',
     ministry: 'defense',
     description: 'Poste fortifié sur la frontière nord, tenu par la Défense : il administre ses environs et surveille la frontière. Exigé par la commission en l’an 5.',
@@ -323,6 +360,7 @@ const PROJECTS = {
     effect: { office: 'outpost' },
   },
   town: {
+    cat: 'urbanisme',
     name: 'Premier urbanisme',
     ministry: 'interior',
     description: 'Trace un bourg officiel : rues, lots à bâtir, puits et place. Les ouvriers peuvent y loger ; un hameau ainsi aménagé devient officiel.',
@@ -333,6 +371,7 @@ const PROJECTS = {
   },
   // La piste n'a pas de quantités fixes : chaque segment est chiffré d'après le terrain traversé (ROAD)
   road: {
+    cat: 'transport',
     name: 'Piste nord-sud',
     ministry: 'works',
     description: 'Piste charretière du port à la frontière nord, par segments d’une journée de marche. Chaque segment a son camp, qui avance avec le front ; chaque fin de segment est une étape, site possible d’un futur bourg.',
@@ -355,6 +394,7 @@ const ENTERPRISES = {
   sawpit:    { name: 'Scieurs de long publics' },
   farm:      { name: 'Fermes publiques' },
   palm:      { name: 'Palmeraies publiques' },
+  fishery:   { name: 'Pêcheries publiques' },
   toolworks: { name: 'Ateliers d’outillage publics' },
 };
 // ---------- Secteur privé (investisseurs) ----------
@@ -368,7 +408,7 @@ const PRIVATE = {
   maxProjects: 2,            // chantiers privés en même temps
   workingCapitalMonths: 2,   // fonds de roulement emprunté avec le chantier (mois de salaires)
   minSignal: 300,            // valeur mensuelle de la demande non servie qui décide un investisseur
-  types: ['farm', 'logging', 'quarry', 'palm', 'sawpit'],
+  types: ['farm', 'logging', 'quarry', 'palm', 'sawpit', 'fishery'],
   bankruptMonths: 6,         // mois de pertes d'affilée avant la faillite
 };
 
@@ -402,6 +442,8 @@ const FACILITIES = {
   // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
   farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.45, max: { N: 20 }, start: { N: 8 } },
   // Huile de palme : cueillette et pressage, 70 kg par ouvrier et par mois (juste rentable, à calibrer)
+  // Poisson : 4 pêcheurs et une barque → environ 450 kg par mois
+  fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 0.1125, max: { N: 8 }, start: { N: 4 } },
   palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20 }, start: { N: 10 } },
   // Outils : 2 N + 2 Q → 28 caisses par mois, 30 kg de fer par caisse (juste rentable, à calibrer)
   toolworks: { name: 'Atelier d’outillage', short: 'O', color: '#4a4a5a', output: 'tools', input: 'iron', inputPerOutput: 0.03,
@@ -453,6 +495,11 @@ const ROAD = {
   forestFactor: 2,        // défrichement
   riverCrossing: { N: 10, Q: 3, sawnWood: 20 }, // gué aménagé ou bac à chaque traversée du fleuve
   maxWorkers: { N: 25, Q: 2 },
+  // Route empierrée : calcaire et travail en plus de la piste, cantonniers payés par les Travaux publics
+  pavedLimestonePerKm: 25, pavedLaborFactor: 1.5,
+  pavedUpkeepPerKmMonth: 4,    // cantonniers : environ 1 N pour 25 km
+  pavedDecayPerWeek: 0.02,     // sans entretien, l'empierrement s'use (de 1 à 0 en un an à budget nul) puis redevient piste
+  coverageKm: 5,               // le long d'une route, l'administration porte 5 km plus loin
 };
 
 // Valeurs de départ, à calibrer
@@ -466,11 +513,33 @@ const IMPORT = {
 
 // Sans quai, on décharge à la plage par chaloupes : capacité faible
 const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPerWeek: 25 };
+// Niveaux d'un port : déchargement (t par semaine), entrepôt du port (t), fonctionnement (dockers, entretien) et postes
+const PORT_LEVELS = {
+  beach:    { name: 'Débarquement sur la plage', unload: 25,  capacityT: 300,  opexMonth: 0,    staff: {} },
+  jetty:    { name: 'Quai sauvage',              unload: 60,  capacityT: 300,  opexMonth: 250,  staff: { N: 2 } },
+  port:     { name: 'Port initial',              unload: 150, capacityT: 600,  opexMonth: 800,  staff: { Q: 1, N: 6 } },
+  extended: { name: 'Port agrandi',              unload: 400, capacityT: 2000, opexMonth: 1800, staff: { Q: 2, N: 14 } },
+};
+// Fret selon le port d'arrivée : un port proche du côté d'où vient le navire paie moins de fret et attend moins
+// (côté de la carte par route maritime ; jusqu'à ±15 % de fret, une semaine de plus pour le côté opposé)
+const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west', far: 'south' };
+const PORT_FREIGHT = { near: 0.85, far: 1.15, extraWeekBeyond: 0.6 };
+// Cabotage : petit navire côtier entre deux ports, fret bas par tonne
+const CABOTAGE = { freightPerTon: 3, weeks: 1 };
 
 // Transport à terre hors route : charrettes à bœufs à la vitesse de marche
 const TRANSPORT = { startCarts: 10, cartTons: 1, driverWageMonth: WAGES.N };
+// Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).
+// Le gain des routes vient surtout de la charge et de la régularité.
+const CART_SURFACE = {
+  offroad: { name: 'hors piste',      speed: 0.4, load: 0.5 },  // ~12 km par jour, sur terrain plat
+  track:   { name: 'piste',           speed: 0.7, load: 1 },    // ~20 km par jour
+  paved:   { name: 'route empierrée', speed: 0.9, load: 1.5 },  // ~27 km par jour, praticable toute l'année
+};
+// Coût d'une charrette (attelage et charretier) par jour de route : hors piste, 0,5 t à 12 km/j → 0,7 par tonne et par km
+const CART_DAY_COST = 4.2;
 // Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
-const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, portCapacityT: 3000, startCartsBorder: 0 };
+const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 // Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte
 const SITE_STORAGE_T = 60;
 // Avance du Trésor : une entreprise publique à court de trésorerie reçoit une avance, remboursée sur ses ventes futures
@@ -515,7 +584,7 @@ const MINISTRY_OPEX = {
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
-  commerce: { label: 'Charretiers', carts: true, effect: 'Charrettes en service', floor: 0 },
+  commerce: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service', floor: 0 },
 };
 const BUDGET = {
   maxShare: 1.5,              // curseur : de 0 à 150 % du besoin
