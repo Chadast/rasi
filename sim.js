@@ -1840,6 +1840,24 @@ function ensureLeaders() {
   for (const x of state.firms || []) if (!x.leader) x.leader = makeLeader(false);
   if (state.snd && !state.snd.leader) state.snd.leader = makeLeader(true);
   if (state.snt && !state.snt.leader) state.snt.leader = makeLeader(true);
+  // Personnalités de l'État : le gouverneur, un ministre par ministère, un directeur par direction
+  const P = state.people = state.people || { ministers: {}, directors: {} };
+  const fresh = () => { state.nextId++; return makeLeader(true); }; // chaque tirage a sa graine
+  if (!P.governor) P.governor = fresh();
+  for (const b of BUREAUS) if (b.group === 'Ministères' && !P.ministers[b.id]) P.ministers[b.id] = fresh();
+  for (const m in DIRECTIONS) for (const d of DIRECTIONS[m]) if (!P.directors[m + ':' + d.id]) P.directors[m + ':' + d.id] = fresh();
+}
+// L'annuaire des personnalités du pays : fonction et fiche de chacun
+function personalities() {
+  const P = state.people || { ministers: {}, directors: {} }, list = [];
+  if (P.governor) list.push({ group: 'Gouvernement', role: 'Gouverneur de Rasi', L: P.governor });
+  for (const b of BUREAUS) if (b.group === 'Ministères' && P.ministers[b.id]) list.push({ group: 'Gouvernement', role: `Ministre : ${b.name}`, L: P.ministers[b.id] });
+  for (const m in DIRECTIONS) for (const d of DIRECTIONS[m]) if (P.directors[m + ':' + d.id]) list.push({ group: 'Directeurs', role: `${d.name} (${bureauName(m)})`, L: P.directors[m + ':' + d.id] });
+  for (const t in state.enterprises) if (state.enterprises[t].leader) list.push({ group: 'Entreprises publiques', role: ENTERPRISES[t].name, L: state.enterprises[t].leader });
+  if (state.snd && state.snd.leader) list.push({ group: 'Entreprises publiques', role: DISTRIBUTION.name, L: state.snd.leader });
+  if (state.snt && state.snt.leader) list.push({ group: 'Entreprises publiques', role: 'Société nationale de transport', L: state.snt.leader });
+  for (const x of state.firms || []) if (x.leader && !x.closed) list.push({ group: 'Sociétés privées', role: x.name, L: x.leader });
+  return list;
 }
 
 // ---------- Société nationale de transport (phase 6) ----------

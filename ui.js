@@ -890,7 +890,7 @@ ui.folds = ui.folds || {};
 ui.expanded = ui.expanded || {};
 ui.pages = ui.pages || {}; // page ouverte du dossier de chaque bureau
 ui.secs = ui.secs || {};   // secrétariat ouvert de chaque ministère
-const saveUiPrefs = () => { try { localStorage.setItem('rasi-interface', JSON.stringify({ folds: ui.folds, expanded: ui.expanded, pages: ui.pages, secs: ui.secs })); } catch (e) { /* rien */ } };
+const saveUiPrefs = () => { try { localStorage.setItem('rasi-interface', JSON.stringify({ folds: ui.folds, expanded: ui.expanded, pages: ui.pages, secs: ui.secs, subs: ui.subs })); } catch (e) { /* rien */ } };
 
 function foldDrawer(el, scope) {
   if (el.querySelector('.binder')) return listLimits(el, scope); // ministère : les secrétariats sont déjà des pages
@@ -950,6 +950,58 @@ function listLimits(el, scope) {
 // Une page assemble des éléments existants : sections des vues (par leur titre, « bureau:titre » pour une autre vue),
 // '@kpis' (en-tête de la vue), '@dossiers', '@totals' (OPEX et CAPEX), '@opex', '@capex', '@reforms', ou une fonction '@fn:nom'.
 // Rien n'est perdu : une section de la vue qui n'est rangée nulle part va au Secrétariat général.
+// Les pages d'une direction qui gère des sites : sites, projets, recherche, statistiques (et la prospection pour les mines)
+function directionPages(m, d) {
+  const k = m + ':' + d.id;
+  return [
+    ['Sites', ['@fn:dirSites:' + k]],
+    ['Projets', ['@fn:dirProjects:' + k]],
+    ...(d.prospection ? [['Prospection', ['Gisements reconnus', 'Indices', 'Prospections en cours']]] : []),
+    ['Recherche', ['@fn:dirResearch:' + k]],
+    ['Statistiques', ['@fn:dirStats:' + k]],
+  ];
+}
+const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].find(x => x.id === id); };
+// Une direction : une seule page (liste d'éléments) ou plusieurs pages ([[page, éléments], …])
+const dirPages = entry => Array.isArray(entry[1][0]) ? entry[1] : [[entry[0], entry[1]]];
+// Recherche d'une filière : une échelle d'améliorations, une ligne chacune (état, effet, moteur, ETA, action)
+function techState_(k) {
+  const T = TECHS[k], R = R_(), prog = R.programs.find(p => p.tech === k);
+  const sites = state.facilities.filter(f => f.type === T.type && !f.ruin), adopted = sites.filter(f => (f.techs || {})[k]);
+  if (techDone(k)) return { label: adopted.length ? `adoptée par ${fmt(adopted.length)} site${adopted.length > 1 ? 's' : ''} sur ${fmt(sites.length)}` : 'acquise', cls: 'pos' };
+  const learning = learnsNow(k) && learnRate(k) > 0;
+  if (prog || learning) return { label: 'en cours', cls: '', prog, learning };
+  return techAvailable(k) ? { label: 'disponible', cls: '' } : { label: 'indisponible', cls: 'muted' };
+}
+function techLadder(type) {
+  const keys = Object.keys(TECHS).filter(k => TECHS[k].type === type);
+  if (!keys.length) return '';
+  let html = `<table class="grid ladder"><tr><th colspan="6">${FACILITIES[type].name}</th></tr>`;
+  for (const k of keys) {
+    const T = TECHS[k], st = techState_(k), R = R_(), prog = R.programs.find(p => p.tech === k);
+    const motor = techDone(k) ? '—' : [prog && (prog.paused ? `<span class="warn">programme arrêté (${prog.paused})</span>` : 'programme'), learnsNow(k) && learnRate(k) > 0 && 'pratique'].filter(Boolean).join(' + ') || 'rien';
+    const eta = techDone(k) ? shortDate(techState(k).doneDay) : !techAvailable(k) ? `<small>après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}</small>` : motor === 'rien' ? '—' : etaWeeksText(techEtaWeeks(k, prog || null));
+    let action = '';
+    if (prog) action = button('research-stop', 'Arrêter', `data-tech="${k}"`);
+    else if (techDone(k)) action = publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site)`, `data-type="${type}"`) : '';
+    else if (techAvailable(k) && ministryActive('research')) {
+      const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
+      action = `<input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small" title="${f.mode === 'delay' ? 'délai en mois' : 'somme'}"> <small>${f.mode === 'delay' ? 'mois' : ''}</small> ${button('research-start', 'Programme', `data-tech="${k}" title="${f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : ''}"`)}`;
+    }
+    html += `<tr><td><b class="kw" title="${(T.description || '').replace(/"/g, '&quot;')}">${T.name}</b></td><td class="${st.cls}">${st.label}</td><td>${techEffectText(T.effect)}</td><td>${motor}</td><td>${eta}</td><td>${action}</td></tr>`;
+  }
+  return html + '</table>';
+}
+// La prochaine marche de chaque filière : la première amélioration qui n'est pas encore au point
+const nextStep = type => Object.keys(TECHS).find(k => TECHS[k].type === type && !techDone(k));
+function nextStepsHtml(types) {
+  const rows = types.filter(t => Object.keys(TECHS).some(k => TECHS[k].type === t)).map(t => {
+    const k = nextStep(t);
+    const st = k && techState_(k);
+    return `<li><b>${FACILITIES[t].name}</b> : ${k ? `${TECHS[k].name} — ${st.label}${st.label === 'en cours' ? ', ' + etaWeeksText(techEtaWeeks(k, R_().programs.find(p => p.tech === k) || null)) : ''}` : 'tout est au point'}</li>`;
+  });
+  return rows.length ? `<h3>Prochaine marche</h3><ul class="list">${rows.join('')}</ul>` : '';
+}
 const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Ministères';
 const SECRETARIATS = {
   finance: [
@@ -962,12 +1014,18 @@ const SECRETARIATS = {
     ['Entreprises publiques', ['Politique du capital', 'Entreprises publiques']],
   ],
   economy: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Bilan des ressources (par mois)', 'Ménages', 'Panier (par mois)', 'Alimentation']],
-    ['Sites de production', ['Entreprises publiques', 'Sites de production', 'Secteur privé', 'Friches']],
-    ['Agrandissements', ['@fn:expansions']],
-    ['Prospection', ['Gisements reconnus', 'Indices', 'Prospections en cours']],
-    ['Coûts de production', ['Coûts de production comparés']],
-
+    ['Secrétariat général', [
+      ['Résumé', ['@kpis', '@dossiers', '@totals']],
+      ['Ménages', ['Ménages', 'Panier (par mois)', 'Alimentation']],
+      ['Bilan des ressources', ['Bilan des ressources (par mois)']],
+      ['Coûts de production', ['Coûts de production comparés']],
+    ]],
+    ...DIRECTIONS.economy.map(d => [d.name, directionPages('economy', d)]),
+    ['Entreprises', [
+      ['Entreprises publiques', ['Entreprises publiques', 'Sites de production']],
+      ['Secteur privé', ['Secteur privé', 'Friches']],
+      ['Agrandissements', ['@fn:expansions']],
+    ]],
   ],
   commerce: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
@@ -988,11 +1046,21 @@ const SECRETARIATS = {
     ['Corps des ouvriers', ['@fn:corps', '@opex', 'Main-d’œuvre', '@fn:labor']],
   ],
   interior: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Groupes de population', 'Marché du travail']],
-    ['Chômage', ['@fn:unemployment']],
-    ['Logement', ['Logement']],
-    ['Immigration', ['Attractivité', 'Canaux d’immigration', '@reforms']],
-    ['Administration territoriale', ['@fn:offices', '@opex']],
+    ['Secrétariat général', [
+      ['Résumé', ['@kpis', '@dossiers', '@totals']],
+      ['Population', ['Groupes de population']],
+      ['Marché du travail', ['Marché du travail']],
+      ['Chômage', ['@fn:unemployment']],
+    ]],
+    ['Immigration', [
+      ['Attractivité', ['Attractivité']],
+      ['Canaux', ['Canaux d’immigration', '@reforms']],
+    ]],
+    ['Administration territoriale', [
+      ['Bureaux', ['@fn:offices']],
+      ['Logement', ['Logement']],
+      ['Fonctionnement', ['@opex']],
+    ]],
     ['Police', ['@fn:police']],
   ],
   foreign: [
@@ -1002,16 +1070,24 @@ const SECRETARIATS = {
     ['Contrats', ['@fn:stateContracts']],
     ['Relations par pays', ['@fn:relations', 'Fournisseurs trouvés']],
   ],
-  agriculture: [['Secrétariat général', ['@kpis', '@dossiers', '@totals', '@opex', '@capex']]],
+  agriculture: [
+    ['Secrétariat général', [
+      ['Résumé', ['@kpis', '@dossiers', '@totals']],
+      ['Budget', ['@opex', '@capex']],
+    ]],
+    ...DIRECTIONS.agriculture.map(d => [d.name, directionPages('agriculture', d)]),
+  ],
   research: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Programmes en cours', 'Améliorations au point']],
-    ['Toutes les améliorations', ['@fn:researchAll']],
+    ['Filières', ['@fn:researchAll']],
   ],
   health: [['Secrétariat général', ['@kpis', '@dossiers', '@totals', 'Santé publique', '@opex', '@capex']]],
   defense: [['Secrétariat général', ['@kpis', '@dossiers', '@totals', '@opex', '@capex']]],
 };
 // Chaque ministère (sauf la Recherche elle-même) a un onglet « Veille technologique »
-for (const id in SECRETARIATS) if (id !== 'research' && isMinistryId(id)) SECRETARIATS[id].push(['Veille technologique', ['@watch']]);
+// (l'Économie et l'Agriculture ont la recherche de chaque filière dans la direction qui gère ses sites)
+for (const id in SECRETARIATS) if (id !== 'research' && !DIRECTIONS[id] && isMinistryId(id)) SECRETARIATS[id].push(['Veille technologique', ['@watch']]);
+if (!SECRETARIATS.interior.some(([n]) => n === 'Veille technologique')) SECRETARIATS.interior.push(['Veille technologique', ['@watch']]);
 // Le secrétariat qui traite chaque type de dossier
 const DOSSIER_SEC = { camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
@@ -1036,7 +1112,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['researchAll', 'stateContracts']);
+const WIDE_FN = new Set(['researchAll', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
 const SEC_FN = {
   customs: () => `<h3>Douane par produit</h3><table class="grid"><tr><th>Bien</th><th>Route la moins chère</th><th>Taux</th></tr>`
     + stockGoods().filter(g => !GOODS[g].exportOnly).map(g => { const b = bestRoute(g); return b ? `<tr><td>${GOODS[g].name}</td><td>${ROUTES[b.route].name}</td><td>${fmt(customsFor(b.route, g) * 100)} %</td></tr>` : ''; }).join('') + '</table>'
@@ -1047,6 +1123,41 @@ const SEC_FN = {
     return '<h3>Agrandissements</h3><table class="grid"><tr><th>Site</th><th>Postes</th><th>Niveau</th></tr>'
       + sites.map(f => `<tr><td>${facilityName(f)}</td><td>${Object.keys(FACILITIES[f.type].max).map(q => `${fmt(maxOf(f, q))} ${q}`).join(' · ')}</td><td>${expandCell(f)}</td></tr>`).join('') + '</table>'
       + note(`Chaque niveau ajoute ${fmt(EXPAND.perLevel * 100)} % de postes, jusqu’au niveau ${fmt(EXPAND.maxLevel)}.`);
+  },
+  // Directions : les sites qu'elles gèrent (publics et privés)
+  dirSites: (id, k) => {
+    const d = directionOf(k), sites = state.facilities.filter(f => d.sites.includes(f.type));
+    let html = `<h3>Sites</h3>`;
+    if (!sites.length) return html + note('Aucun site.');
+    html += '<table class="grid"><tr><th>Site</th><th>Exploitant</th><th>Ouvriers</th><th>Production / mois</th><th>État</th></tr>';
+    for (const f of sites) {
+      const def = FACILITIES[f.type], firm = f.firm && firmById(f.firm);
+      const who = firm ? firm.name : `<a href="#" data-action="open-enterprise" data-type="${f.type}">${ENTERPRISES[f.type].name}</a>`;
+      const staff = Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)}/${fmt(maxOf(f, q))} ${q}`).join(' · ');
+      const state_ = f.ruin ? '<span class="stamp">Friche</span>' : f.techIdle ? '<span class="stamp">Chômage technique</span>' : f.blockers.length ? `<span class="warn">${f.blockers[0]}</span>` : 'en activité';
+      html += `<tr><td>${facilityName(f)}</td><td>${who}</td><td>${staff}</td><td>${f.lastOutput >= 0.005 ? qtyLabel(def.output, f.lastOutput * WEEKS_PER_MONTH) : '—'}</td><td>${state_}</td></tr>`;
+    }
+    return html + '</table>';
+  },
+  // Directions : les chantiers de leurs sites, et de quoi en préparer de nouveaux
+  dirProjects: (id, k) => {
+    const d = directionOf(k), tpls = d.sites.map(facilityTemplate);
+    const list = topProjects().filter(p => tpls.includes(p.type) || (p.type === 'expand' && p.facilityId && d.sites.includes((facilityById(p.facilityId) || {}).type)));
+    let html = '<h3>Projets</h3>' + (list.length ? projectList(list) : note('Aucun projet.'));
+    return html + `<p>${tpls.map(t => button('prepare', `Préparer : ${PROJECTS[t].name.toLowerCase()}`, `data-type="${t}"`)).join(' ')}</p>`;
+  },
+  dirResearch: (id, k) => { const d = directionOf(k); return nextStepsHtml(d.sites) + '<h3>Améliorations</h3>' + d.sites.map(techLadder).join(''); },
+  // Directions : production, ventes, invendus et stocks des biens de leurs sites (le mois écoulé)
+  dirStats: (id, k) => {
+    const d = directionOf(k);
+    let html = '<h3>Statistiques (mois écoulé)</h3><table class="grid"><tr><th>Bien</th><th>Sites</th><th>Production</th><th>Ventes au pays</th><th>Exportations</th><th>Invendu</th><th>Stock du pays</th></tr>';
+    for (const t of d.sites) {
+      const g = FACILITIES[t].output, x = salesOf(g).lastMonth || {}, n = state.facilities.filter(f => f.type === t && !f.ruin).length;
+      const unsold = sellersOf(g).reduce((s, e) => s + Math.max(0, e.unsold[g] || 0), 0);
+      const c = v => v >= 0.5 ? qtyLabel(g, v) : '—';
+      html += `<tr><td>${GOODS[g].name}</td><td>${n || '—'}</td><td>${c(x.prodQ || 0)}</td><td>${c(x.domesticQ || 0)}</td><td>${c(x.exportQ || 0)}</td><td>${c(unsold)}</td><td>${c(physicalStock(g))}</td></tr>`;
+    }
+    return html + '</table>';
   },
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
   worksQueue: () => {
@@ -1116,7 +1227,16 @@ const SEC_FN = {
       + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmt(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
   },
   stateContracts: () => stateContractsHtml(),
-  researchAll: () => researchHtml(null),
+  // Recherche : pas d'arbre, une échelle par type de site ; en tête, la prochaine marche de chaque filière
+  researchAll: () => {
+    const types = [...new Set(Object.values(TECHS).map(T => T.type))];
+    let html = nextStepsHtml(types);
+    if (!ministryActive('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`);
+    for (const m of [...new Set(types.map(t => PROJECTS[facilityTemplate(t)].ministry))]) {
+      html += `<h3>${bureauName(m)}</h3>` + types.filter(t => PROJECTS[facilityTemplate(t)].ministry === m).map(techLadder).join('');
+    }
+    return html;
+  },
   transport: () => transportHtml(),
   loans: () => {
     const loans = state.loans || [];
@@ -1136,13 +1256,13 @@ function totalsHtml(id) {
     + `${row('Chantiers en cours', fmt(active.length))}${row('Coût prévu des chantiers', fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0)))}${row('Engagé à ce jour', fmt(spent))}</table>`;
 }
 // Une page de secrétariat : les éléments rangés là, côte à côte
-function secretariatPage(id, name, parts, all) {
+function secretariatPage(id, name, parts, all, general = name === 'Secrétariat général', title = name) {
   const v = viewOf(id);
   const out = [];
   for (const part of parts) {
     if (part === '@kpis') { out.push(`<div class="sec-wide">${ministryHeader(id)}${v.head}</div>`); continue; }
     if (part === '@dossiers') {
-      const mine = visibleDossiers(id).filter(d => name === 'Secrétariat général' || DOSSIER_SEC[d.type] === name);
+      const mine = visibleDossiers(id).filter(d => general || DOSSIER_SEC[d.type] === name);
       if (mine.length) out.push(`<div class="sec-wide">${dossiersHtml(id, mine)}</div>`);
       continue;
     }
@@ -1150,19 +1270,20 @@ function secretariatPage(id, name, parts, all) {
     if (part === '@opex') { out.push(`<div class="sec-wide"><h3>Fonctionnement (OPEX)</h3>${opexHtml(id)}</div>`); continue; }
     if (part === '@capex') { out.push(`<div class="sec-wide"><h3>Chantiers portés (CAPEX)</h3>${capexHtml(id)}</div>`); continue; }
     if (part === '@reforms') { if (BUREAU_REFORMS[id]) out.push(`<div class="sec-wide">${BUREAU_REFORMS[id]()}</div>`); continue; }
-    if (part.startsWith('@fn:')) { const fn = part.slice(4); out.push(`<div${WIDE_FN.has(fn) ? ' class="sec-wide"' : ''}>${SEC_FN[fn](id)}</div>`); continue; }
+    if (part.startsWith('@fn:')) { const [fn, ...arg] = part.slice(4).split(':'); out.push(`<div${WIDE_FN.has(fn) ? ' class="sec-wide"' : ''}>${SEC_FN[fn](id, arg.join(':'))}</div>`); continue; }
     if (part === '@watch') { out.push(`<div class="sec-wide">${watchHtml(id)}</div>`); continue; }
     const [src, title] = part.includes(':') ? part.split(/:(.+)/) : [id, part];
     const sec = viewOf(src).sections.get(title);
     if (sec) out.push(`<div class="${/table class="grid"/.test(sec) ? 'sec-wide' : ''}">${sec}</div>`);
   }
   // Secrétariat général : tout ce que la vue contient et qui n'est rangé nulle part
-  if (name === 'Secrétariat général') {
+  if (general) {
     // rangé ici, ou dans le secrétariat d'un autre ministère (« bureau:titre »)
-    const placed = new Set([...SECRETARIATS[id].flatMap(([, p]) => p), ...Object.values(SECRETARIATS).flatMap(x => x.flatMap(([, p]) => p)).filter(t => t.startsWith(id + ':')).map(t => t.slice(id.length + 1))]);
+    const partsOf = x => x.flatMap(e => dirPages(e).flatMap(([, p]) => p));
+    const placed = new Set([...partsOf(SECRETARIATS[id]), ...Object.values(SECRETARIATS).flatMap(partsOf).filter(t => t.startsWith(id + ':')).map(t => t.slice(id.length + 1))]);
     for (const [t, sec] of v.sections) if (!placed.has(t)) out.push(`<div>${sec}</div>`);
   }
-  return `<section class="sec-page${all ? ' all' : ''}">${all ? `<h2 class="sec-title">${name}</h2>` : ''}<div class="sec-grid">${out.join('') || note('Rien pour l’instant.')}</div></section>`;
+  return `<section class="sec-page${all ? ' all' : ''}">${all ? `<h2 class="sec-title">${title}</h2>` : ''}<div class="sec-grid">${out.join('') || note('Rien pour l’instant.')}</div></section>`;
 }
 function ministryHtml(id) {
   for (const k in viewCache) delete viewCache[k];
@@ -1173,7 +1294,15 @@ function ministryHtml(id) {
     const k = visibleDossiers(id).filter(d => DOSSIER_SEC[d.type] === name).length + (name === 'Licences d’importation' ? licPending().length : 0);
     return `<button data-action="open-sec" data-id="${id}" data-sec="${name}" class="${name === cur ? 'active' : ''}">${name}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`;
   }).join('');
-  const body = ui.fullscreen ? secs.map(([name, parts]) => secretariatPage(id, name, parts, true)).join('') : secretariatPage(id, cur, secs.find(([x]) => x === cur)[1]);
+  // Seconde rangée : les pages de la direction ouverte (s'il y en a plusieurs)
+  const pages = dirPages(secs.find(([x]) => x === cur));
+  const subKey = id + '|' + cur;
+  const page = pages.find(([x]) => x === (ui.subs || {})[subKey]) || pages[0];
+  const pageTitle = (dir, pg, list) => list.length > 1 ? `${dir} › ${pg}` : dir;
+  const subTabs = pages.length > 1 ? `<nav class="sub-tabs">${pages.map(([pn]) => `<button data-action="open-sub" data-key="${subKey}" data-sub="${pn}" class="${pn === page[0] ? 'active' : ''}">${pn}</button>`).join('')}</nav>` : '';
+  const body = ui.fullscreen
+    ? secs.flatMap(e => dirPages(e).map(([pn, parts], i, list) => secretariatPage(id, e[0], parts, true, e[0] === 'Secrétariat général' && i === 0, pageTitle(e[0], pn, list)))).join('')
+    : secretariatPage(id, cur, page[1], false, cur === 'Secrétariat général' && page === pages[0]);
   return `
     <div class="bureau-head">
       <h2>${b.name}</h2><span class="sub">Ministère · ${b.role}</span>
@@ -1181,7 +1310,7 @@ function ministryHtml(id) {
       ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Le ministère en plein écran, tous les secrétariats"')}
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
-    <div class="bureau-body binder">${ui.fullscreen ? '' : `<nav class="sec-tabs">${tabs}</nav>`}<div class="sec-content">${body}</div></div>`;
+    <div class="bureau-body binder">${ui.fullscreen ? '' : `<nav class="sec-tabs">${tabs}</nav>${subTabs}`}<div class="sec-content">${body}</div></div>`;
 }
 
 function bureauHtml(id) {
@@ -1204,7 +1333,21 @@ function bureauHtml(id) {
 
 // Un seul gabarit pour tous les bureaux : chaque bureau n'apporte que ses données.
 // Résumé exécutif = en-tête commun (indicateurs, dossiers) + vue propre au bureau.
+// Le Conseil, comme annuaire : toutes les personnalités du pays, une petite fiche chacune (sans visage pour l'instant)
+function councilHtml() {
+  const list = personalities();
+  let html = '';
+  for (const g of ['Gouvernement', 'Directeurs', 'Entreprises publiques', 'Sociétés privées']) {
+    const xs = list.filter(x => x.group === g);
+    if (!xs.length) continue;
+    html += `<h3>${g}</h3><div class="people">` + xs.map(({ role, L }) => `<div class="person"><b>${L.name}</b><span class="role">${role}</span><br>`
+      + `${L.ethnicity} · ${fmt(L.age)} ans · compétence ${'●'.repeat(L.competence)}${'○'.repeat(5 - L.competence)}<br>`
+      + `fortune ${fmt(L.fortune)} · <span class="kw" title="Axe étatisme ↔ anarchisme : ${fmtSigned(L.politics)}">${politicsText(L.politics)}</span></div>`).join('') + '</div>';
+  }
+  return html;
+}
 const BUREAU_VIEWS = {
+  council: councilHtml,
   governor: governorSummary,
   commission: commissionSummary,
   stats: statsSummary,
@@ -2810,6 +2953,7 @@ function onAction(btn) {
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
     case 'open-sec': ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
+    case 'open-sub': ui.subs = ui.subs || {}; ui.subs[btn.dataset.key] = btn.dataset.sub; saveUiPrefs(); break;
     case 'panel-tab': ui.panelTab = btn.dataset.tab; break;
     case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;
     case 'friche-takeover': toast(takeOverPublic(facilityById(id)) || 'Friche reprise en régie'); break;

@@ -124,12 +124,24 @@
   /* Dossiers : chaque section du volet est une chemise cartonnée, posée côte à côte avec les autres */
   .folders { margin-top: 0; }
   /* Ministère : un classeur, des intercalaires qui dépassent sur le bord gauche, une page par secrétariat */
-  .binder { display: flex; gap: 0; align-items: flex-start; }
-  .sec-tabs { display: flex; flex-direction: column; gap: 3px; flex: none; width: 170px; padding-top: 6px; position: sticky; top: 0; }
-  .sec-tabs button { text-align: left; font-family: var(--typed); font-size: 12px; font-weight: bold; letter-spacing: 0; padding: 6px 8px; background: #e6d3a3; color: var(--muted);
-    border: 1px solid var(--folder-edge); border-right: none; border-radius: 6px 0 0 6px; margin-right: -1px; }
+  /* Classeur : les directions en intercalaires sur le bord du haut, les pages de la direction en seconde rangée */
+  .binder { display: flex; flex-direction: column; gap: 0; align-items: stretch; }
+  .sec-tabs { display: flex; flex-wrap: wrap; gap: 3px; padding-left: 8px; }
+  .sec-tabs button { font-family: var(--typed); font-size: 12px; font-weight: bold; letter-spacing: 0; padding: 6px 10px; background: #e6d3a3; color: var(--muted);
+    border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 6px 6px 0 0; margin-bottom: -1px; }
   .sec-tabs button.active { background: var(--folder); color: var(--ink); position: relative; z-index: 1; }
   .sec-tabs .badge { font-size: 10px; padding: 0 6px; }
+  .sub-tabs { display: flex; flex-wrap: wrap; gap: 2px 14px; background: var(--folder); border: 1px solid var(--folder-edge); border-bottom: 1px dashed var(--folder-edge); padding: 6px 14px 4px; }
+  .sub-tabs button { background: none; border: none; padding: 2px 0; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .sub-tabs button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: bold; }
+  .sub-tabs + .sec-content { border-top: none; border-radius: 0 0 4px 4px; }
+  .ladder td.muted { color: var(--dis-text); }
+  .ladder td.pos { color: var(--pos); }
+  .kw { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  .person { border: 1px solid var(--folder-edge); background: var(--paper); padding: 6px 9px; font-size: 13px; }
+  .person b { display: block; font-size: 14px; }
+  .person .role { color: var(--muted); font-size: 12px; }
   .sec-content { flex: 1; min-width: 0; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 12px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
   .sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 22px; align-items: start; }
   .sec-grid > .sec-wide { grid-column: 1 / -1; }
@@ -137,7 +149,6 @@
   .sec-page.all { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 2px dashed var(--folder-edge); }
   .sec-title { font-family: var(--typed); font-size: 15px; margin: 4px 0 8px; }
   #bureau .binder h3 { display: block; }
-  @media (max-width: 760px) { .binder { flex-direction: column; } .sec-tabs { flex-direction: row; flex-wrap: wrap; width: auto; } .sec-tabs button { border-radius: 6px 6px 0 0; border-right: 1px solid var(--folder-edge); } }
   .dossiers-title { margin: 10px 0 4px; font: 600 12px var(--sans); text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
   .folders.all { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 26px 14px; align-items: start; margin-top: 22px; }
   .folders.all .folder { border-radius: 0 4px 4px 4px; }

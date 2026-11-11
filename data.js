@@ -315,7 +315,7 @@ const PROJECTS = {
   logging: {
     cat: 'production',
     name: 'Exploitation forestière',
-    ministry: 'economy',
+    ministry: 'agriculture',
     description: 'Coupe et débardage : du bois brut sur une case boisée.',
     site: 'forest', repeatable: true,
     materials: { tools: 10, sawnWood: 5 },
@@ -609,6 +609,26 @@ const RESEARCH = {
   adoptCost: 150,         // modernisation d'un site, par niveau du site (payée par son entreprise)
   startYield: 0.7,        // rendement d'une amélioration à l'adoption
   practiceMonths: 12,     // mois d'activité pour atteindre 100 %
+};
+// Directions des ministères (mise à jour qualité de vie) : chacune gère des types de sites, avec leurs projets,
+// leur recherche et leurs statistiques ; un directeur à sa tête
+const DIRECTIONS = {
+  economy: [
+    { id: 'light', name: 'Industrie légère', sites: ['sawpit', 'brickworks', 'soapworks'] },
+    { id: 'heavy', name: 'Industrie lourde', sites: ['charcoal', 'bloomery', 'toolworks'] },
+    { id: 'mining', name: 'Secteur minier', sites: ['quarry', 'clayPit', 'ironMine'], prospection: true },
+  ],
+  agriculture: [
+    { id: 'farms', name: 'Fermes', sites: ['farm'] },
+    { id: 'palms', name: 'Palmeraies', sites: ['palm'] },
+    { id: 'fisheries', name: 'Pêcheries', sites: ['fishery'] },
+    { id: 'forests', name: 'Forêts', sites: ['logging'] },
+  ],
+  interior: [
+    { id: 'immigration', name: 'Immigration' },
+    { id: 'territory', name: 'Administration territoriale' },
+    { id: 'police', name: 'Police' },
+  ],
 };
 const TECHS = {
   axes:        { type: 'logging',   name: 'Haches et coins de qualité', description: 'Des haches d’acier trempé et des coins de fer au lieu des outils de traite : l’abattage va plus vite et les manches cassent moins.', effect: { output: 0.15 }, effort: 1500, months: 6 },
