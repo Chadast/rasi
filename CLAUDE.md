@@ -157,6 +157,7 @@ Pour le prototype, **Travaux publics** et **Finances** sont complets ; les autre
 ## Ajouts après le jalon 9
 
 - **Pistes** : les charrettes roulent 2,5 fois plus vite sur piste (1,5 en montagne) ; hors piste, elles vont au pas. Deux caches de trajets : à pied et en charrette.
+- **Quai sauvage** (Commerce) : appontement de bois sur la côte, 60 t par semaine au lieu de 25 sur la plage, pour un dixième du prix d'un port ; au débarquement il accélère la plage, ailleurs il ouvre un petit point d'arrivée ; un port moderne (150 t) peut ensuite s'y bâtir. Les biens en caisses (outils, biens de consommation : 50 kg la caisse) affichent leur poids en tonnes dans les devis et les navires.
 - **Ports multiples** : le port se construit plusieurs fois ; chaque port a son quai, son mouillage et ses navires ; les importations de l'État arrivent au port le plus proche du dépôt servi.
 - **Fiche d'entreprise publique** (depuis l'Économie ou la carte) : comptes, sites, effectifs ; **agrandissement par niveaux** d'un site (+50 % de postes par niveau, jusqu'au niveau 5, aussi pour les sociétés privées, chantier à 60 % du coût d'origine × niveau).
 - **Missions avec mandat** : prospection libre, vendre un bien (volume, prix) ou acheter un bien (prix visé) ; le pays accepte, fait une contre-offre ou refuse en disant pourquoi ; comptes rendus aux Relations extérieures.

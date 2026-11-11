@@ -273,6 +273,8 @@ const cellOf = o => cellAt(o.x, o.y);
 const dateOf = day => new Date(Date.UTC(START.year, 0, 1 + day));
 const shortDate = day => dateOf(day).toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const qtyLabel = (good, q) => `${fmt(q)} ${GOODS[good].unit}`;
+// Poids d'une cargaison quand le bien ne se compte pas en tonnes (outils, biens de consommation : caisses de 50 kg)
+const tonsNote = (good, q) => GOODS[good].unit === 't' || GOODS[good].migrants ? '' : ` (${fmt(q * GOODS[good].tons)} t)`;
 // « 300 t de bois scié », mais « 5 charrettes à bœufs » et « 1 équipe de 5 ouvriers qualifiés (Q) »
 const cargo = (good, q) => GOODS[good].fleet || GOODS[good].migrants ? `${fmt(q)} × ${GOODS[good].name.charAt(0).toLowerCase() + GOODS[good].name.slice(1)}` : `${qtyLabel(good, q)} ${ofGood(good)}`;
 
@@ -2214,7 +2216,9 @@ function siteError(tpl, c) {
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   if (tpl.effect && tpl.effect.warehouse && warehouses().some(w => w.x === c.x && w.y === c.y)) return 'Il y a déjà un entrepôt ici.';
-  if (tpl.effect && tpl.effect.unloadTPerWeek && state.port.built && allPorts().some(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; })) return 'Il y a déjà un port ici.';
+  const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
+  if (tpl.effect && tpl.effect.unloadTPerWeek && portHere && portHere.built) return 'Il y a déjà un port ici.';
+  if (tpl.effect && tpl.effect.jetty && portHere && portHere.unloadTPerWeek >= tpl.effect.jetty) return 'Il y a déjà un quai ici.';
   if (tpl.effect && tpl.effect.town && state.towns.some(t => t.x === c.x && t.y === c.y)) return 'Cette case est déjà un bourg officiel.';
   if (tpl.site === 'limestone' && !(c.surveyed && c.deposit === 'limestone')) return 'Il faut un gisement de calcaire reconnu : faire prospecter d’abord.';
   // Une exploitation de chaque type par case (une case fait 5 km de côté)
@@ -2535,6 +2539,7 @@ function completeProject(p) {
   p.eta = state.day;
   for (const q in p.workers) p.workers[q] = 0;
   if (tpl && tpl.effect && tpl.effect.unloadTPerWeek) buildPort(p, tpl.effect.unloadTPerWeek);
+  if (tpl && tpl.effect && tpl.effect.jetty) buildJetty(p, tpl.effect.jetty);
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (p.type === 'expand' && p.warehouseId) {
     const w = depotById(p.warehouseId);
@@ -2601,8 +2606,36 @@ function campDossier(p) {
 }
 
 // Le port achevé devient le point de déchargement des navires
+// Quai sauvage achevé : au débarquement, il accélère la plage ; ailleurs, il ouvre un petit point d'arrivée
+function buildJetty(p, tons) {
+  const d = depotById(p.depotId);
+  const P = allPorts().find(x => x.depotId === d.id);
+  if (P) {
+    P.unloadTPerWeek = Math.max(P.unloadTPerWeek, tons);
+    P.jetty = true;
+    if (!P.built && P === state.port) d.name = 'Quai sauvage du débarquement';
+    addLog(`${d.name} : quai sauvage achevé, ${fmt(P.unloadTPerWeek)} t par semaine.`);
+    return;
+  }
+  d.warehouse = true;
+  d.reserve = d.reserve || {};
+  d.carts = d.carts || 0;
+  d.name = `Quai sauvage ${cellName(d)}`;
+  state.extraPorts.push({ depotId: d.id, unloadTPerWeek: tons, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: false, jetty: true });
+  addLog(`${d.name} ouvert : ${fmt(tons)} t par semaine. Les importations destinées à sa région y arrivent ; affectez-lui des charrettes au Commerce.`);
+}
 function buildPort(p, unloadTPerWeek) {
   const d = depotById(p.depotId);
+  // Un port moderne sur un quai sauvage qui n'est pas le débarquement : le quai devient un port
+  const jettyHere = (state.extraPorts || []).find(x => x.depotId === d.id);
+  if (jettyHere && state.port.built) {
+    jettyHere.unloadTPerWeek = unloadTPerWeek;
+    jettyHere.built = true;
+    d.name = `Port ${cellName(d)}`;
+    addLog(`${d.name} : le quai sauvage devient un port moderne (${fmt(unloadTPerWeek)} t par semaine).`);
+    return;
+  }
+  if (jettyHere) state.extraPorts = state.extraPorts.filter(x => x !== jettyHere); // il devient le port principal
   if (state.port.built) {
     // Un port de plus : son quai, son mouillage ; il sert les chantiers et entrepôts de sa région
     d.warehouse = true;
@@ -3654,7 +3687,7 @@ function transportLine(o) {
 function shipsHtml() {
   if (!state.ships.length) return note('Aucun navire attendu.');
   return '<ul class="list">' + state.ships.map(s => {
-    const what = `${cargo(s.good, s.qty)}${s.owner === 'private' ? ' <small>(commerçants)</small>' : ''}`;
+    const what = `${cargo(s.good, s.qty)}${tonsNote(s.good, s.qty)}${s.owner === 'private' ? ' <small>(commerçants)</small>' : ''}`;
     const from = ROUTES[s.route || 'bahari'].name;
     return s.status === 'anchor'
       ? `<li><b>${s.name}</b> · au mouillage<br>reste ${what} à décharger</li>`
@@ -4454,7 +4487,7 @@ function updateQuotes() {
   const q = importQuote(ui.spGood, qty);
   const short = q.cost > spendable();
   const onCredit = !short && q.cost > state.treasury - state.pendingImports - state.pendingOther;
-  el.innerHTML = `De ${ROUTES[q.route].name} : coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}, douane ${fmt(q.customs)}) · arrivée le ${shortDate(q.arriveDay)}` + (short ? `<br><span class="warn">${NO_MONEY}</span>` : onCredit ? '<br><small>Payé en partie à crédit sur l’épargne privée.</small>' : '');
+  el.innerHTML = `${cargo(ui.spGood, qty)}${tonsNote(ui.spGood, qty)} · de ${ROUTES[q.route].name} : coût ${fmt(q.cost)} (dont fret ${fmt(q.freight)}, douane ${fmt(q.customs)}) · arrivée le ${shortDate(q.arriveDay)}` + (short ? `<br><span class="warn">${NO_MONEY}</span>` : onCredit ? '<br><small>Payé en partie à crédit sur l’épargne privée.</small>' : '');
 }
 
 // Travaux publics : chantiers en cours et main-d'œuvre

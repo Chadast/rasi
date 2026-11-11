@@ -220,6 +220,16 @@ const CAMP = {
 // labor : mois-hommes par qualification et effectif maximal simultané
 // site : 'coast' = case de terre au bord de la mer
 const PROJECTS = {
+  // Quai sauvage : un appontement de bois sur pilotis, sans maçonnerie, en attendant le port moderne
+  jetty: {
+    name: 'Quai sauvage',
+    ministry: 'commerce',
+    description: 'Appontement de bois sur pilotis, sans maçonnerie : 60 t par semaine au lieu de 25 sur la plage, pour un dixième du prix d’un port. Sur la plage du débarquement, il accélère le débarquement ; ailleurs sur la côte, il ouvre un petit point d’arrivée. Un port moderne pourra ensuite s’y bâtir.',
+    site: 'coast', repeatable: true,
+    materials: { sawnWood: 30, tools: 5 },
+    labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 2, max: 2 } },
+    effect: { jetty: 60 },
+  },
   port: {
     name: 'Port initial',
     ministry: 'commerce',
