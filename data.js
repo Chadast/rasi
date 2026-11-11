@@ -931,16 +931,17 @@ const MAP = {
 };
 
 // speed : vitesse de marche relative à 30 km/jour (0 = infranchissable à pied)
+// color : teintes de relief de la charte « carte d'état-major » (haute mer rayée au rendu)
 const TERRAINS = {
-  sea:      { name: 'Mer',              color: [52, 98, 130],   speed: 0 },
-  beach:    { name: 'Plage',            color: [228, 212, 160], speed: 1 },
-  lagoon:   { name: 'Lagune',           color: [120, 170, 172], speed: 0.3 },
-  ridge:    { name: 'Dos d’âne côtier', color: [168, 176, 110], speed: 0.9 },
-  river:    { name: 'Fleuve',           color: [70, 130, 170],  speed: 0.4 },
-  plain:    { name: 'Plaine',           color: [180, 198, 124], speed: 1 },
-  mountain: { name: 'Montagne',         color: [150, 128, 104], speed: 0.35 },
-  pass:     { name: 'Col',              color: [176, 154, 120], speed: 0.6 },
-  plateau:  { name: 'Plateau',          color: [208, 190, 132], speed: 0.9 },
+  sea:      { name: 'Mer',              color: [95, 136, 164],  speed: 0 },   // haute mer #5F88A4 (eaux côtières #93B3C6)
+  beach:    { name: 'Plage',            color: [239, 220, 161], speed: 1 },   // côte sableuse #EFDCA1
+  lagoon:   { name: 'Lagune',           color: [167, 203, 207], speed: 0.3 }, // #A7CBCF
+  ridge:    { name: 'Dos d’âne côtier', color: [199, 156, 109], speed: 0.9 }, // collines #C79C6D
+  river:    { name: 'Fleuve',           color: [47, 90, 122],   speed: 0.4 }, // bleu de Prusse #2F5A7A
+  plain:    { name: 'Plaine',           color: [184, 199, 140], speed: 1 },   // #B8C78C (plaine humide #9EAE70 au bord du fleuve)
+  mountain: { name: 'Montagne',         color: [172, 127, 86],  speed: 0.35 },// collines hautes #AC7F56
+  pass:     { name: 'Col',              color: [190, 146, 100], speed: 0.6 },
+  plateau:  { name: 'Plateau',          color: [228, 207, 153], speed: 0.9 }, // savane sèche #E4CF99
 };
 const FOREST_SPEED = 0.6;
 // Seuil de bruit au-dessus duquel une case est boisée (plus bas = plus de forêt)
@@ -959,11 +960,11 @@ const BASE_DAYS_PER_SECOND = 36525 / (40 * 3600);
 const SPEEDS = [0, 0.5, 1, 4, 16]; // multiplicateurs de la vitesse de base (0 = pause)
 
 const LAYERS = [
-  { id: 'relief', name: 'Relief' },
-  { id: 'coverage', name: 'Couverture' },
-  { id: 'population', name: 'Population' },
-  { id: 'flows', name: 'Flux et navires' },
-  { id: 'sites', name: 'Chantiers et camps' },
+  { id: 'relief', name: 'Relief', key: '#C79C6D' },
+  { id: 'coverage', name: 'Couverture', key: '#2F5A7A' },
+  { id: 'population', name: 'Population', key: '#B23A2E' },
+  { id: 'flows', name: 'Flux et navires', key: '#9A6A45' },
+  { id: 'sites', name: 'Chantiers et camps', key: '#C9A25A' },
 ];
 
 // role : ce que fait le bureau, affiché en tête de son volet

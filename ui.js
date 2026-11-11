@@ -62,9 +62,12 @@ let hover = null, selected = null;
 // Choix sur la carte : { kind: 'site' | 'roadEnd', projectId }
 let pick = null;
 
+// Marge autour de la carte pour le cadre de feuille (filet, bande d'échelle) et les repères A–T, 1–20
+const MAP_MARGIN = 40;
+const MAP_FONT = "'Archivo Narrow', 'Arial Narrow', sans-serif";
 function resizeCanvas() {
-  const box = canvas.parentElement;
-  const size = Math.max(200, Math.min(box.clientWidth, box.clientHeight) - 8);
+  const box = document.getElementById('mapbox');
+  const size = Math.max(200, Math.min(box.clientWidth, box.clientHeight) - 2 * MAP_MARGIN);
   const dpr = window.devicePixelRatio || 1;
   const before = view.cell;
   view.dpr = dpr;
@@ -75,6 +78,7 @@ function resizeCanvas() {
   const px = view.cell * S;
   canvas.style.width = px + 'px';
   canvas.style.height = px + 'px';
+  canvas.parentElement.style.setProperty('--k', view.cell + 'px');
   canvas.width = px * dpr;
   canvas.height = px * dpr;
   clampView();
@@ -106,7 +110,7 @@ function cellElements(c) {
   const atC = o => o.x === c.x && o.y === c.y;
   for (const P of allPorts()) {
     const d = depotById(P.depotId);
-    if (atC(d)) els.push({ icon: '⚓', color: '#2a2620', name: P === state.port ? (P.built ? 'Port' : 'Débarquement (plage)') : d.name,
+    if (atC(d)) els.push({ icon: '⚓', color: '#1E2430', name: P === state.port ? (P.built ? 'Port' : 'Débarquement (plage)') : d.name,
       info: `quai ${fmt(P.unloadTPerWeek)} t / sem. · ${fmt(state.ships.filter(sh => sh.status === 'anchor' && (sh.portId || state.port.depotId) === P.depotId).length)} navire(s) au mouillage`, action: 'open-bureau', attrs: 'data-id="commerce"' });
   }
   const d = depotAt(c);
@@ -158,19 +162,19 @@ function renderCellView() {
   const r = makeRng(c.x * 977 + c.y * 131 + 7);
   if (c.forest) for (let i = 0; i < 26; i++) svg += `<circle cx="${(r() * W).toFixed(0)}" cy="${(r() * W).toFixed(0)}" r="${(8 + r() * 8).toFixed(0)}" fill="rgba(52,86,44,0.55)"/>`;
   if (c.palm) for (let i = 0; i < 14; i++) { const x = r() * W, y = r() * W; svg += `<path d="M${x} ${y} l-10 -6 M${x} ${y} l10 -6 M${x} ${y} l-6 -11 M${x} ${y} l6 -11 M${x} ${y} l0 12" stroke="rgba(70,110,40,0.8)" stroke-width="2" fill="none"/>`; }
-  if (c.terrain === 'river') svg += `<path d="M0 ${W * 0.45} C ${W * 0.3} ${W * 0.3}, ${W * 0.6} ${W * 0.7}, ${W} ${W * 0.55}" stroke="#3d7bab" stroke-width="34" fill="none" opacity="0.85"/>`;
+  if (c.terrain === 'river') svg += `<path d="M0 ${W * 0.45} C ${W * 0.3} ${W * 0.3}, ${W * 0.6} ${W * 0.7}, ${W} ${W * 0.55}" stroke="#2F5A7A" stroke-width="34" fill="none" opacity="0.85"/>`;
   if (c.road) svg += `<path d="M${W * 0.5} 0 L${W * 0.5} ${W}" stroke="#a08458" stroke-width="10" stroke-dasharray="2 0" opacity="0.9"/>`;
   if (townAt(c)) for (const f of [0.33, 0.66]) svg += `<path d="M${W * f} 8 V${W - 8} M8 ${W * f} H${W - 8}" stroke="#5a4a3a" stroke-width="3" opacity="0.6"/>`;
   // Les éléments, posés sur une grille
   const n = els.length, cols = n <= 4 ? 2 : 3, cell = W / cols;
   els.forEach((e, i) => {
     const cx = (i % cols + 0.5) * cell, cy = (Math.floor(i / cols) + 0.5) * (W / Math.max(cols, Math.ceil(n / cols)));
-    svg += `<g ${e.action ? `data-action="${e.action}" ${e.attrs} style="cursor:pointer"` : ''}><circle cx="${cx}" cy="${cy - 8}" r="24" fill="${e.color}" stroke="${e.warn ? '#b23b2a' : '#f3ede0'}" stroke-width="3"/>`
-      + `<text x="${cx}" y="${cy - 1}" text-anchor="middle" font-size="22" fill="#f3ede0">${e.icon}</text>`
+    svg += `<g ${e.action ? `data-action="${e.action}" ${e.attrs} style="cursor:pointer"` : ''}><circle cx="${cx}" cy="${cy - 8}" r="24" fill="${e.color}" stroke="${e.warn ? '#B23A2E' : '#F1ECDF'}" stroke-width="3"/>`
+      + `<text x="${cx}" y="${cy - 1}" text-anchor="middle" font-size="22" fill="#F1ECDF">${e.icon}</text>`
       + (e.fill !== undefined ? `<rect x="${cx - 26}" y="${cy + 20}" width="52" height="5" fill="rgba(0,0,0,0.35)"/><rect x="${cx - 26}" y="${cy + 20}" width="${(52 * clamp(e.fill, 0, 1)).toFixed(0)}" height="5" fill="#ffb000"/>` : '')
-      + `<text x="${cx}" y="${cy + 38}" text-anchor="middle" font-size="11" fill="#2a2620" font-weight="600">${e.name.length > (cols === 2 ? 26 : 17) ? e.name.slice(0, cols === 2 ? 25 : 16) + '…' : e.name}</text></g>`;
+      + `<text x="${cx}" y="${cy + 38}" text-anchor="middle" font-size="12" fill="#1E2430" font-weight="600" font-family="Archivo Narrow, Arial Narrow, sans-serif">${e.name.length > (cols === 2 ? 26 : 17) ? e.name.slice(0, cols === 2 ? 25 : 16) + '…' : e.name}</text></g>`;
   });
-  if (!n) svg += `<text x="${W / 2}" y="${W / 2}" text-anchor="middle" font-size="14" fill="#2a2620">Rien de bâti sur cette case</text>`;
+  if (!n) svg += `<text x="${W / 2}" y="${W / 2}" text-anchor="middle" font-size="14" fill="#1E2430">Rien de bâti sur cette case</text>`;
   svg += '</svg>';
   const list = els.map(e => `<li>${e.action ? `<a href="#" data-action="${e.action}" ${e.attrs}><b>${e.name}</b></a>` : `<b>${e.name}</b>`}<br><small class="${e.warn ? 'warn' : ''}">${e.info || ''}</small></li>`).join('');
   el.innerHTML = `<div class="cv-head"><b>Case ${cellName(c)}</b> <small>${TERRAINS[c.terrain].name}${c.forest ? ', boisée' : ''}${c.palm ? ', palmiers' : ''} · ${fmt(c.alt)} m · couverture ${fmt(c.coverage * 100)} %</small>${button('close-cell', '✕', 'class="close" title="Fermer (Échap)"')}</div>`
@@ -197,32 +201,40 @@ function mapBase(k, z, dpr) {
 }
 function drawBase(ctx, k) {
   // Terrain
+  // Teintes de la charte : haute mer rayée, eaux côtières claires, plaine humide au bord du fleuve ;
+  // sans le relief, les terres passent en papier uni et l'eau reste teintée
+  const nearRiver = c => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const n = cellAt(c.x + dx, c.y + dy); return n && n.terrain === 'river'; });
+  const stripe = Math.max(1, k / 10.5);
   for (const c of state.cells) {
-    let color;
     if (c.terrain === 'sea') {
       const shallow = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isLandCell(cellAt(c.x + dx, c.y + dy)));
-      color = shallow ? [72, 124, 152] : TERRAINS.sea.color;
-      ctx.fillStyle = rgb(color);
-    } else {
-      color = TERRAINS[c.bank].color;
-      ctx.fillStyle = rgb(color, layersOn.relief ? hillshade(c) : 1);
+      ctx.fillStyle = shallow ? '#93B3C6' : '#6B92AD';
+      ctx.fillRect(c.x * k, c.y * k, k, k);
+      if (!shallow) {
+        ctx.fillStyle = '#5F88A4';
+        for (let x = 0; x < k; x += stripe) ctx.fillRect(c.x * k + x, c.y * k, Math.max(0.6, stripe / 4), k);
+      }
+      continue;
     }
+    if (c.bank === 'lagoon') ctx.fillStyle = rgb(TERRAINS.lagoon.color);
+    else if (!layersOn.relief) ctx.fillStyle = '#F1ECDF';
+    else ctx.fillStyle = rgb(c.bank === 'plain' && nearRiver(c) ? [158, 174, 112] : TERRAINS[c.bank].color, hillshade(c));
     ctx.fillRect(c.x * k, c.y * k, k, k);
   }
 
-  // Forêts
-  ctx.fillStyle = 'rgba(52, 86, 44, 0.85)';
+  // Forêts : trois points, celui du milieu remonté
+  ctx.fillStyle = '#3E5A34';
   for (const c of state.cells) {
     if (!c.forest) continue;
-    for (const [fx, fy] of [[0.3, 0.35], [0.68, 0.3], [0.5, 0.7], [0.22, 0.75], [0.8, 0.68]]) {
+    for (const [fx, fy] of [[0.24, 0.57], [0.5, 0.43], [0.76, 0.57]]) {
       ctx.beginPath();
-      ctx.arc((c.x + fx) * k, (c.y + fy) * k, k * 0.11, 0, Math.PI * 2);
+      ctx.arc((c.x + fx) * k, (c.y + fy) * k, k * 0.095, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   // Palmeraies naturelles : petites palmes
-  ctx.strokeStyle = 'rgba(70, 110, 40, 0.9)';
+  ctx.strokeStyle = '#56703F';
   ctx.lineWidth = Math.max(1, k * 0.05);
   for (const c of state.cells) {
     if (!c.palm) continue;
@@ -237,8 +249,8 @@ function drawBase(ctx, k) {
 
   // Fleuve
   const path = state.riverPath;
-  ctx.strokeStyle = '#3d7bab';
-  ctx.lineWidth = Math.max(2, k * 0.2);
+  ctx.strokeStyle = '#2F5A7A';
+  ctx.lineWidth = Math.max(2.5, k * 0.12);
   ctx.lineJoin = ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo((path[0][0] + 0.5) * k, 0);
@@ -287,7 +299,7 @@ function renderMap() {
   }
   // Étapes : sites possibles de futurs bourgs
   for (const s of state.stages) {
-    ctx.fillStyle = '#f3ede0';
+    ctx.fillStyle = '#F1ECDF';
     ctx.strokeStyle = '#6b4423';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -295,14 +307,14 @@ function renderMap() {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#6b4423';
-    ctx.font = `bold ${Math.max(8, k * 0.24) | 0}px sans-serif`;
+    ctx.font = `bold ${Math.max(8, k * 0.24) | 0}px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(s.n, (s.x + 0.5) * k, (s.y + 0.52) * k);
   }
 
   // Quadrillage
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.07)';
+  ctx.strokeStyle = 'rgba(30, 36, 48, 0.2)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let i = 1; i < S; i++) {
@@ -314,9 +326,9 @@ function renderMap() {
   // Frontière nord
   const north = state.cells.filter(c => c.y === 0 && isLandCell(c));
   if (north.length) {
-    ctx.strokeStyle = '#8b2c2c';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([7, 5]);
+    ctx.strokeStyle = '#B23A2E';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
     ctx.beginPath();
     ctx.moveTo(north[0].x * k, 2);
     ctx.lineTo((north[north.length - 1].x + 1) * k, 2);
@@ -328,10 +340,10 @@ function renderMap() {
   if (layersOn.coverage) {
     for (const c of state.cells) {
       if (c.coverage <= 0) continue;
-      ctx.fillStyle = `rgba(36, 84, 168, ${0.12 + 0.4 * c.coverage})`;
+      ctx.fillStyle = `rgba(47, 90, 122, ${0.12 + 0.4 * c.coverage})`;
       ctx.fillRect(c.x * k, c.y * k, k, k);
     }
-    ctx.strokeStyle = '#1d3f80';
+    ctx.strokeStyle = '#2F5A7A';
     ctx.lineWidth = 2;
     ctx.beginPath();
     const admin = c => c && c.coverage > 0.5;
@@ -352,13 +364,17 @@ function renderMap() {
     ctx.textBaseline = 'middle';
     for (const c of state.cells) {
       if (c.pop <= 0) continue;
-      const r = k * (0.15 + Math.sqrt(c.pop) * 0.018);
-      ctx.fillStyle = 'rgba(140, 36, 36, 0.8)';
-      ctx.beginPath();
-      ctx.arc((c.x + 0.5) * k, (c.y + 0.5) * k, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
+      // Carré carmin, halo crème et filet d'encre
+      const r = Math.min(k * 0.42, k * (0.15 + Math.sqrt(c.pop) * 0.018));
+      const cx = (c.x + 0.5) * k, cy = (c.y + 0.5) * k;
+      ctx.fillStyle = '#1E2430';
+      ctx.fillRect(cx - r - 3, cy - r - 3, 2 * r + 6, 2 * r + 6);
+      ctx.fillStyle = '#F1ECDF';
+      ctx.fillRect(cx - r - 2, cy - r - 2, 2 * r + 4, 2 * r + 4);
+      ctx.fillStyle = '#B23A2E';
+      ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      ctx.fillStyle = '#F1ECDF';
+      ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px ${MAP_FONT}`;
       ctx.fillText(fmt(c.pop), (c.x + 0.5) * k, (c.y + 0.5) * k);
     }
   }
@@ -368,7 +384,7 @@ function renderMap() {
     if (d.id === state.port.depotId || state.facilities.some(f => f.depotId === d.id)) continue;
     const x = d.x * k + k * 0.2, y = d.y * k + k * 0.45;
     ctx.fillStyle = '#9a6a35';
-    ctx.strokeStyle = '#2a2620';
+    ctx.strokeStyle = '#1E2430';
     ctx.lineWidth = 1.5;
     ctx.fillRect(x, y, k * 0.6, k * 0.4);
     ctx.strokeRect(x, y, k * 0.6, k * 0.4);
@@ -425,14 +441,14 @@ function renderMap() {
       if (p.status === 'draft' && !(pick && pick.projectId === p.id) && ui.project !== p.id) continue;
       const x = p.x * k, y = p.y * k;
       if (p.status !== 'done') {
-        ctx.strokeStyle = p.status === 'draft' ? '#d9a400' : p.working ? '#c46a00' : '#a3302b';
+        ctx.strokeStyle = p.status === 'draft' ? '#C9A25A' : p.working ? '#9A6A45' : '#B23A2E';
         ctx.lineWidth = 2.5;
         ctx.setLineDash(p.status === 'draft' ? [4, 3] : []);
         ctx.strokeRect(x + 3, y + 3, k - 6, k - 6);
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.fillRect(x + 3, y + k - 8, k - 6, 5);
-        ctx.fillStyle = '#ffb000';
+        ctx.fillStyle = '#C9A25A';
         ctx.fillRect(x + 3, y + k - 8, (k - 6) * p.progress, 5);
       }
       if (p.camp && p.camp.status !== 'dismantled') drawCamp(x, y, k, p.camp.status === 'hamlet');
@@ -440,12 +456,12 @@ function renderMap() {
   }
   for (const PP of allPorts().filter(x => x.built)) {
     const P = depotById(PP.depotId);
-    ctx.fillStyle = '#2a2620';
+    ctx.fillStyle = '#1E2430';
     ctx.beginPath();
     ctx.arc((P.x + 0.22) * k, (P.y + 0.22) * k, k * 0.18, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#f3ede0';
-    ctx.font = `${Math.max(9, k * 0.26) | 0}px sans-serif`;
+    ctx.fillStyle = '#F1ECDF';
+    ctx.font = `${Math.max(9, k * 0.26) | 0}px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('⚓', (P.x + 0.22) * k, (P.y + 0.24) * k);
@@ -465,7 +481,7 @@ function renderMap() {
       ctx.moveTo(x + 3, y + k * f); ctx.lineTo(x + k - 3, y + k * f);
     }
     ctx.stroke();
-    ctx.strokeStyle = '#2a2620';
+    ctx.strokeStyle = '#1E2430';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x + 2, y + 2, k - 4, k - 4);
   }
@@ -482,7 +498,7 @@ function renderMap() {
     if (!c.found) continue;
     const x = (c.x + 0.2) * k, y = (c.y + 0.8) * k, s = k * 0.12;
     ctx.fillStyle = { limestone: '#e8e4d8', clay: '#b5651d', iron: '#7a2e1f', coal: '#222', sulfur: '#d8c21a' }[c.found];
-    ctx.strokeStyle = '#2a2620';
+    ctx.strokeStyle = '#1E2430';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y);
@@ -491,11 +507,11 @@ function renderMap() {
     ctx.stroke();
   }
   // Prospections en cours : un point d'interrogation
-  ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
+  ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px ${MAP_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const s of state.surveys) {
-    ctx.fillStyle = '#f3ede0';
+    ctx.fillStyle = '#F1ECDF';
     ctx.fillText('?', (s.x + 0.25) * k, (s.y + 0.75) * k);
   }
   // Exploitations : rond de couleur avec leur initiale
@@ -506,14 +522,14 @@ function renderMap() {
     const [ox, oy] = facilitySpot[f.type] || [0.5, 0.5];
     const x = (f.x + ox) * k, y = (f.y + oy) * k;
     ctx.fillStyle = def.color;
-    ctx.strokeStyle = '#f3ede0';
+    ctx.strokeStyle = '#F1ECDF';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(x, y, k * 0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#f3ede0';
-    ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px sans-serif`;
+    ctx.fillStyle = '#F1ECDF';
+    ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px ${MAP_FONT}`;
     ctx.fillText(def.short, x, y + 1);
   }
 
@@ -523,8 +539,8 @@ function renderMap() {
     const x = (w.x + 0.06) * k, y = (w.y + 0.06) * k, s = k * 0.3;
     ctx.fillStyle = '#6b4423';
     ctx.fillRect(x, y, s, s);
-    ctx.fillStyle = '#f3ede0';
-    ctx.font = `bold ${Math.max(8, k * 0.22) | 0}px sans-serif`;
+    ctx.fillStyle = '#F1ECDF';
+    ctx.font = `bold ${Math.max(8, k * 0.22) | 0}px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('E', x + s / 2, y + s / 2 + 1);
@@ -533,10 +549,10 @@ function renderMap() {
   // Bureaux
   for (const o of state.offices) {
     const x = (o.x + 1) * k - k * 0.36, y = o.y * k + 2;
-    ctx.fillStyle = '#2a2620';
+    ctx.fillStyle = '#1E2430';
     ctx.fillRect(x, y, k * 0.34, k * 0.34);
-    ctx.fillStyle = '#f3ede0';
-    ctx.font = `bold ${Math.max(8, k * 0.24) | 0}px sans-serif`;
+    ctx.fillStyle = '#F1ECDF';
+    ctx.font = `bold ${Math.max(8, k * 0.24) | 0}px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(OFFICE_TYPES[o.type].short, x + k * 0.17, y + k * 0.18);
@@ -544,38 +560,70 @@ function renderMap() {
 
   // Débarquement
   const L = state.landing;
-  ctx.strokeStyle = '#2a2620';
+  ctx.strokeStyle = '#1E2430';
   ctx.lineWidth = 2;
   ctx.strokeRect(L.x * k + 2, L.y * k + 2, k - 4, k - 4);
 
   // Survol et sélection
-  if (selected) { ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5; ctx.strokeRect(selected.x * k + 1, selected.y * k + 1, k - 2, k - 2); }
-  if (hover) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(hover.x * k + 1, hover.y * k + 1, k - 2, k - 2); }
+  if (selected) {
+    ctx.strokeStyle = '#1E2430'; ctx.lineWidth = 3; ctx.strokeRect(selected.x * k + 1.5, selected.y * k + 1.5, k - 3, k - 3);
+    ctx.strokeStyle = '#F1ECDF'; ctx.lineWidth = 2; ctx.strokeRect(selected.x * k + 4, selected.y * k + 4, k - 8, k - 8);
+  }
+  if (hover) { ctx.strokeStyle = '#F1ECDF'; ctx.lineWidth = 2; ctx.strokeRect(hover.x * k + 1, hover.y * k + 1, k - 2, k - 2); }
 
   // Échelle et nord, fixes à l'écran ; la barre d'échelle suit le zoom
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const km = z >= 3 ? 2 : z >= 1.5 ? 5 : 10;
   const len = km / MAP.cellKm * k * z;
-  ctx.fillStyle = ctx.strokeStyle = '#f3ede0';
+  ctx.fillStyle = ctx.strokeStyle = '#F1ECDF';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(k * 0.5, W - k * 0.5); ctx.lineTo(k * 0.5 + len, W - k * 0.5);
   ctx.moveTo(k * 0.5, W - k * 0.65); ctx.lineTo(k * 0.5, W - k * 0.35);
   ctx.moveTo(k * 0.5 + len, W - k * 0.65); ctx.lineTo(k * 0.5 + len, W - k * 0.35);
   ctx.stroke();
-  ctx.font = `${Math.max(9, k * 0.32) | 0}px sans-serif`;
+  ctx.font = `600 ${Math.max(9, k * 0.34) | 0}px ${MAP_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
-  ctx.fillText(`${km} km`, k * 0.5 + len / 2, W - k * 0.6);
+  ctx.fillText(`${km} KM`, k * 0.5 + len / 2, W - k * 0.6);
   ctx.textBaseline = 'middle';
+  ctx.font = `700 ${Math.max(10, k * 0.45) | 0}px ${MAP_FONT}`;
   ctx.fillText('N ↑', W - k * 0.8, W - k * 0.5);
+  updateMapRefs();
+}
+
+// Les polices de la charte arrivent après le premier dessin : on redessine la carte une fois chargées
+if (document.fonts) document.fonts.ready.then(() => { if (typeof state !== 'undefined' && state) renderMap(); });
+
+// Repères de la feuille : colonnes A–T au-dessus, lignes 1–20 à gauche ; ils suivent le zoom et le déplacement
+let mapRefsSig = '';
+function updateMapRefs() {
+  const k = view.cell, z = view.zoom, W = k * S;
+  const sig = `${k}|${z}|${view.ox}|${view.oy}`;
+  if (sig === mapRefsSig) return;
+  mapRefsSig = sig;
+  const cols = document.getElementById('mapcols'), rows = document.getElementById('maprows');
+  if (!cols || !rows) return;
+  if (!cols.children.length) {
+    for (let i = 0; i < S; i++) {
+      cols.insertAdjacentHTML('beforeend', `<span class="map-ref">${'ABCDEFGHIJKLMNOPQRST'[i]}</span>`);
+      rows.insertAdjacentHTML('beforeend', `<span class="map-ref">${i + 1}</span>`);
+    }
+  }
+  const step = k * z < 18 ? 2 : 1; // carte petite : un repère sur deux, pour qu'ils ne se chevauchent pas
+  for (let i = 0; i < S; i++) {
+    const x = view.ox + (i + 0.5) * k * z, y = view.oy + (i + 0.5) * k * z;
+    const cx = cols.children[i], ry = rows.children[i];
+    cx.style.left = x + 'px'; cx.hidden = x < 0 || x > W || i % step;
+    ry.style.top = y + 'px'; ry.hidden = y < 0 || y > W || i % step;
+  }
 }
 
 // Tente (camp) ou maison (hameau) dans le coin de la case
 function drawCamp(x, y, k, hamlet) {
   const cx = x + k * 0.78, cy = y + k * 0.3, s = k * 0.18;
   ctx.fillStyle = hamlet ? '#7a4b2a' : '#e8dcc0';
-  ctx.strokeStyle = '#2a2620';
+  ctx.strokeStyle = '#1E2430';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   if (hamlet) {
@@ -597,7 +645,7 @@ function drawShip(x, y, k) {
   ctx.lineTo(x - k * 0.2, y + k * 0.14);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#f3ede0';
+  ctx.fillStyle = '#F1ECDF';
   ctx.beginPath();
   ctx.moveTo(x - k * 0.02, y - k * 0.04);
   ctx.lineTo(x - k * 0.02, y - k * 0.42);
@@ -622,6 +670,7 @@ function setHud(id, text, cls) {
 }
 function renderHud() {
   setHud('date', DATE_LONG.format(gameDate()));
+  setHud('mandate', `État sous tutelle · an ${fmt(gameDate().getUTCFullYear() - 1859)}`);
   setHud('week', 'semaine ' + fmt(state.week));
   setHud('treasury', fmt(state.treasury));
   const cur = currentBalance(), need = financingNeed();
@@ -2654,7 +2703,7 @@ function setupUi() {
   const speeds = document.getElementById('speeds');
   for (const m of SPEEDS) {
     const dps = m * BASE_DAYS_PER_SECOND;
-    const label = m === 0 ? '❚❚' : '×' + (m === 0.5 ? '½' : m);
+    const label = m === 0 ? '‖' : '×' + (m === 0.5 ? '0,5' : m);
     const title = m === 0 ? 'Pause' :
       dps < 1 ? `1 jour toutes les ${fmt(1 / dps)} s` : `${fmt(dps)} jour${Math.round(dps) > 1 ? 's' : ''} par seconde`;
     speeds.insertAdjacentHTML('beforeend', `<button data-speed="${m}" title="${title}">${label}</button>`);
@@ -2800,7 +2849,7 @@ function setupUi() {
   // Calques
   const layerBar = document.getElementById('layers');
   for (const l of LAYERS) {
-    layerBar.insertAdjacentHTML('beforeend', `<label><input type="checkbox" data-layer="${l.id}" ${layersOn[l.id] ? 'checked' : ''}> ${l.name}</label>`);
+    layerBar.insertAdjacentHTML('beforeend', `<label><span class="key" style="background:${l.key}"></span>${l.name}<input type="checkbox" role="switch" data-layer="${l.id}" ${layersOn[l.id] ? 'checked' : ''}></label>`);
   }
   layerBar.addEventListener('change', e => { layersOn[e.target.dataset.layer] = e.target.checked; renderMap(); });
 
