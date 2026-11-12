@@ -137,6 +137,11 @@
     border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 6px 6px 0 0; margin-bottom: -1px; }
   .sec-tabs button.active { background: var(--folder); color: var(--ink); position: relative; z-index: 1; }
   .sec-tabs .badge { font-size: 10px; padding: 0 6px; }
+  /* Grand ministère fusionné : une rangée de portefeuilles au-dessus du classeur */
+  .portfolios { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 8px 0 10px; font-family: var(--sans); }
+  .portfolios > span { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.14em; margin-right: 6px; }
+  .portfolios > small { color: var(--muted); margin-left: 8px; }
+  .portfolio-note { margin: 0 0 10px; font-size: 13px; }
   .sub-tabs { display: flex; flex-wrap: wrap; gap: 2px 14px; background: var(--folder); border: 1px solid var(--folder-edge); border-bottom: 1px dashed var(--folder-edge); padding: 6px 14px 4px; }
   .sub-tabs button { background: none; border: none; padding: 2px 0; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
   .sub-tabs button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: bold; }
@@ -432,7 +437,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261121';
+    const VERSION = '20261122';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     for (const f of ['data.js', 'sim.js', 'ui.js']) {
       const s = document.createElement('script');

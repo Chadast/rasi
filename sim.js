@@ -520,13 +520,21 @@ const hqBuilt = id => !hqType(id) || (state.hqGranted || []).includes(id) || sta
   || (id === 'health' && state.offices.some(o => o.type === 'dispensary'));
 const ministryActive = id => !MINISTRY_HQ.peripheral[id] || hqBuilt(id);
 const ministryLimited = id => !!MINISTRY_HQ.essential[id] && !hqBuilt(id);
-const hqFactor = id => ministryLimited(id) ? MINISTRY_HQ.limitedEfficiency : 1;
+// Grand ministère fusionné : chaque portefeuille en plus le déborde ; tous ses portefeuilles tournent à la même efficacité
+const portfoliosOf = host => [host, ...Object.keys(MINISTRY_HQ.hosts).filter(id => ministryHost(id) === host)];
+const overload = host => 1 / (1 + MINISTRY_HQ.overloadPerPortfolio * (portfoliosOf(host).length - 1));
+const hqFactor = id => { const h = ministryHost(id); return h === 'governor' ? MINISTRY_HQ.limitedEfficiency : overload(h || id); };
 const hqStatus = id => !hqType(id) ? '' : hqBuilt(id) ? `${PROJECTS[hqType(id)].name} : bâti.`
-  : MINISTRY_HQ.peripheral[id] ? `Ministère inactif tant que son bâtiment (${PROJECTS[hqType(id)].name.toLowerCase()}) n’est pas construit : ni dossiers, ni ${id === 'foreign' ? 'missions' : 'action'}. Le lancer depuis les Chantiers.`
-  : `Le ministère n’existe pas encore : ses dossiers vont au Gouverneur et ses tâches de base tournent à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${id === 'works' ? ` (${fmt(WORKS.slots.limited)} chantiers à la fois, ${fmt(WORKS.slots.hq)} avec le siège)` : ''}. Bâtir ${PROJECTS[hqType(id)].name.toLowerCase()} pour l’ouvrir.`;
-// Ministère sans siège : il n'a aucune page ; ce qu'on ne peut pas laisser en suspens va au Gouverneur (dossiers, licences,
-// mission de prospection) ou aux Chantiers (file des chantiers, corps des ouvriers). Le bureau apparaît une fois son siège bâti.
-const ministryHost = id => hqType(id) && !hqBuilt(id) ? 'governor' : null;
+  : ministryHost(id) === 'governor' ? `Portefeuille du Gouverneur, à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %. Bâtir le ${PROJECTS[hqType(id)].name.toLowerCase()} pour en faire un ministère à part.`
+  : `Portefeuille des ${bureauName(ministryHost(id))}, qui en portent ${fmt(portfoliosOf(ministryHost(id)).length)} : efficacité ${fmt(hqFactor(id) * 100)} %. Bâtir ${PROJECTS[hqType(id)].name.toLowerCase()} pour en faire un ministère à part.`;
+// Ministère sans siège : un portefeuille de son hôte (Finances, Intérieur, ou le Gouverneur pour les Relations extérieures) ;
+// si l'hôte n'existe pas non plus, on remonte au sien. Le bureau apparaît dans le menu une fois son siège bâti.
+const ministryHost = id => {
+  if (!hqType(id) || hqBuilt(id)) return null;
+  let h = MINISTRY_HQ.hosts[id];
+  while (h && hqType(h) && !hqBuilt(h)) h = MINISTRY_HQ.hosts[h];
+  return h || 'governor';
+};
 const deskOf = id => ministryHost(id) || id;
 const ministryShown = id => !hqType(id) || hqBuilt(id);
 const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - laborPool(q)) : 0;
@@ -3903,7 +3911,7 @@ function checkThresholds() {
 
 // Un dossier qu'on ne peut pas payer (trésorerie et crédit épuisés) attend, sans revenir à l'écran, jusqu'à ce qu'il le soit
 const payable = d => !d.cost || d.cost <= spendableCapital();
-const visibleDossiers = ministry => state.dossiers.filter(d => d.until <= state.day && payable(d) && (ministryActive(d.ministry) || ministryHost(d.ministry)) && (!ministry || deskOf(d.ministry) === ministry));
+const visibleDossiers = ministry => state.dossiers.filter(d => d.until <= state.day && payable(d) && (ministryActive(d.ministry) || ministryHost(d.ministry)) && (!ministry || d.ministry === ministry));
 const waitingDossiers = () => state.dossiers.filter(d => d.until <= state.day && !payable(d));
 
 function decideDossier(id, choice) {

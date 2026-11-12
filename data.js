@@ -773,15 +773,18 @@ const DEPOSIT_SIZES = { small: { name: 'petit', maxLevel: 2 }, medium: { name: '
 // Terrains où chaque gisement est géologiquement possible (les fausses pistes aussi)
 const DEPOSIT_TERRAINS = { limestone: ['ridge'], clay: ['plain', 'river', 'lagoon'], iron: ['mountain', 'pass'], coal: ['plateau'], sulfur: ['mountain', 'pass'] };
 
-// Sièges des ministères : Finances (le Trésor) et Intérieur existent dès 1860. Les autres ministères n'existent qu'avec leur
-// siège : avant, aucune page ; leurs dossiers vont au Gouverneur, qui décide aussi les licences d'importation et envoie une
-// mission de prospection à la fois ; la file des chantiers et le corps des ouvriers sont aux Chantiers. Les tâches de base
-// tournent à 50 % d'effet (Travaux publics : deux chantiers à la fois, 15 N et 3 Q de personnel de chantier).
+// Sièges des ministères : Finances et Intérieur existent dès 1860, en grands ministères fusionnés. Un ministère sans siège est
+// un portefeuille de son hôte (hosts), avec toutes ses pages ; l'hôte est débordé : chaque portefeuille en plus fait baisser
+// l'efficacité de tous les siens (overloadPerPortfolio). Bâtir un siège détache le portefeuille et allège l'hôte.
+// Les Relations extérieures sont au Gouverneur (une mission de prospection à la fois, effet 50 %).
 const MINISTRY_HQ = {
-  limitedEfficiency: 0.5,
+  limitedEfficiency: 0.5,      // portefeuille tenu par le Gouverneur
+  overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
   limitedProjects: 2,
   interimCorps: { N: 15, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   essential: { works: 'hqWorks', commerce: 'hqCommerce', economy: 'hqEconomy', agriculture: 'hqAgriculture' },
+  // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances)
+  hosts: { works: 'finance', commerce: 'finance', economy: 'finance', agriculture: 'finance', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
   peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
 };
 // Entrepôts durables : chaque agrandissement d'un entrepôt se bâtit en briques (milliers par niveau atteint)
@@ -795,6 +798,7 @@ const MANDATE = [
   { when: '6 mois', what: 'Liste des 12 membres du conseil' },
   { when: 'Tous les 6 mois', what: 'Renouvellement du conseil par tiers' },
   { when: 'Chaque année', what: 'Rapport financier' },
+  { when: 'Mois 3 à 18', what: 'Installation de l’administration : un siège de ministère tous les 3 mois', check: 'admin' },
   { when: 'An 2', what: 'Bureau du cadastre ouvert', offices: ['cadastre'] },
   { when: 'An 3', what: 'État civil et dispensaire dans la capitale', offices: ['civil', 'dispensary'] },
   { when: 'An 5', what: 'Avant-poste nord opérationnel', check: 'outpost', year: 5 },
@@ -910,7 +914,19 @@ const ADMIN_SCHEDULE = [
 // une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
 const DISTRICT = { minPop: 1000, radius: 2 };
 // Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)
-const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' }];
+// Installation de l'administration exigée par la commission : un siège de ministère tous les 3 mois (mois depuis le débarquement)
+const ADMIN_PLAN = [
+  { months: 3, ministry: 'works' }, { months: 6, ministry: 'commerce' }, { months: 9, ministry: 'economy' },
+  { months: 12, ministry: 'agriculture' }, { months: 15, ministry: 'foreign' }, { months: 18, ministry: 'research' },
+];
+const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' },
+  ...ADMIN_PLAN.map(a => ({ months: a.months, ministry: a.ministry }))];
+// Ce qu'un ministère fusionné ne peut pas faire tant que son portefeuille n'a pas de siège (les fonctions bloquées)
+const BLOCKED_WITHOUT_HQ = {
+  works: 'plus de 2 chantiers à la fois ; plus de 15 N et 3 Q de personnel de chantier',
+  foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
+  research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
+};
 
 // ---------- Budget de fonctionnement des ministères (OPEX) ----------
 // staff : postes permanents payés au salaire de référence ; offices : bureaux sur le territoire ; carts : charretiers

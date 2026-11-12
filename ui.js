@@ -912,10 +912,10 @@ function renderDrawer() {
     new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', top.offsetHeight + 'px')).observe(top);
   }
   if (ui.bureau && !ui.project && !ui.enterprise && !ministryShown(ui.bureau)) {
-    const id = ui.bureau;
-    ui.bureau = id === 'works' ? 'construction' : 'governor';
-    if (id === 'works') ui.pages.construction = 'File des chantiers';
-    else ui.pages.governor = id === 'commerce' ? 'Licences d’importation' : id === 'foreign' ? 'Mission de prospection' : 'Missions urgentes';
+    const id = ui.bureau, host = ministryHost(id);
+    ui.bureau = host;
+    if (host === 'governor') ui.pages.governor = 'Mission de prospection';
+    else { ui.portfolio = ui.portfolio || {}; ui.portfolio[host] = id; }
   }
   el.hidden = !open;
   document.querySelectorAll('#bureaus button').forEach(b => {
@@ -1257,7 +1257,7 @@ const SEC_FN = {
     const o = MINISTRY_OPEX.works, fill = q => state.labor ? state.labor.fill[q] ?? 1 : 1;
     let html = '<h3>Personnel des Travaux publics</h3><table class="grid"><tr><th>Personnel</th><th>Qualif.</th><th>Effectif maximal</th><th>Embauchés</th><th>Présents</th><th>Renvoyés rappelables</th></tr>';
     for (const q in o.staff || {}) html += `<tr><td>Administratif (permanent)</td><td>${q}</td><td>${fmt(o.staff[q])}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>—</td></tr>`;
-    for (const q in state.corps) html += `<tr><td>Chantier</td><td>${q}</td><td><input type="number" min="0" step="1" ${isFinite(corpsCap(q)) ? `max="${corpsCap(q)}"` : ''} value="${Math.min(state.corps[q], corpsCap(q))}" data-corps="${q}" class="small">${isFinite(corpsCap(q)) ? ` <small>plafond ${fmt(corpsCap(q))} sans le bureau des ingénieurs</small>` : ''}</td>`
+    for (const q in state.corps) html += `<tr><td>Chantier</td><td>${q}</td><td><input type="number" min="0" step="1" ${isFinite(corpsCap(q)) ? `max="${corpsCap(q)}"` : ''} value="${Math.min(state.corps[q], corpsCap(q))}" data-corps="${q}" class="small">${isFinite(corpsCap(q)) ? ` <small>plafond ${fmt(corpsCap(q))} tant que les Travaux publics sont un portefeuille</small>` : ''}</td>`
       + `<td>${fmt(corpsHired(q))}</td><td>${fmt(corpsSize(q))}</td><td>${(state.corpsRecall || {})[q] >= 1 ? fmt(state.corpsRecall[q]) : '—'}</td></tr>`;
     html += '</table>';
     if (state.corpsDismissed) html += `<p><span class="stamp">Personnel renvoyé</span> ${button('corps-recall', 'Rappeler le personnel de chantier')}</p>`;
@@ -1389,11 +1389,24 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
   }
   return `<section class="sec-page${all ? ' all' : ''}">${all ? `<h2 class="sec-title">${title}</h2>` : ''}<div class="sec-grid">${out.join('') || note('Rien pour l’instant.')}</div></section>`;
 }
-function ministryHtml(id) {
+function ministryHtml(host) {
   for (const k in viewCache) delete viewCache[k];
-  const b = BUREAUS.find(x => x.id === id), secs = SECRETARIATS[id];
+  // Grand ministère fusionné : ses portefeuilles (le sien, puis ceux des ministères sans siège qu'il porte), chacun avec ses pages
+  const ports = portfoliosOf(host);
+  ui.portfolio = ui.portfolio || {};
+  const id = ports.includes(ui.portfolio[host]) ? ui.portfolio[host] : host;
+  const b = BUREAUS.find(x => x.id === host), secs = SECRETARIATS[id];
   const cur = secs.find(([n]) => n === ui.secs[id]) ? ui.secs[id] : secs[0][0];
-  const n = visibleDossiers(id).length;
+  const n = ports.reduce((t, p) => t + visibleDossiers(p).length, 0);
+  const portTabs = ports.length > 1 ? `<nav class="portfolios"><span>Portefeuilles</span>${ports.map(p => { const k = visibleDossiers(p).length + (p === 'commerce' || (p === host && host === 'commerce') ? licPending().length : 0);
+    return `<button data-action="open-portfolio" data-id="${host}" data-pid="${p}" class="${p === id ? 'active' : ''}">${bureauName(p)}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`; }).join('')}`
+    + `<small>${fmt(ports.length)} portefeuilles : efficacité ${fmt(overload(host) * 100)} %. Bâtir un siège en détache un.</small></nav>` : '';
+  let portNote = '';
+  if (id !== host) {
+    const type = hqType(id), p = topProjects().find(x => x.type === type);
+    portNote = `<p class="portfolio-note">${hqStatus(id)}${BLOCKED_WITHOUT_HQ[id] ? ` <b>Bloqué sans siège :</b> ${BLOCKED_WITHOUT_HQ[id]}.` : ''} `
+      + (p ? `${PROJECTS[type].name} : <a href="#" data-action="open-project" data-id="${p.id}">${statusText(p)}</a>` : button('prepare', `Préparer : ${PROJECTS[type].name.toLowerCase()}`, `data-type="${type}"`)) + '</p>';
+  }
   const tabs = secs.map(([name]) => {
     const k = visibleDossiers(id).filter(d => DOSSIER_SEC[d.type] === name).length + (name === 'Licences d’importation' ? licPending().length : 0);
     return `<button data-action="open-sec" data-id="${id}" data-sec="${name}" class="${name === cur ? 'active' : ''}">${name}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`;
@@ -1411,9 +1424,9 @@ function ministryHtml(id) {
     <div class="bureau-head">
       <h2>${b.name}</h2><span class="sub">Ministère · ${b.role}</span>
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
-      ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Le ministère en plein écran, tous les secrétariats"')}
+      ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Le portefeuille en plein écran, tous les secrétariats"')}
       ${button('close', '✕', 'class="close" title="Fermer"')}
-    </div>
+    </div>${portTabs}${portNote}
     <div class="bureau-body binder">${ui.fullscreen ? '' : `<nav class="sec-tabs">${tabs}</nav>${subTabs}`}<div class="sec-content">${body}</div></div>`;
 }
 
@@ -1593,16 +1606,28 @@ function kpis(items) {
 
 // Missions urgentes : les bâtiments exigés par la commission (feuille de route de la tutelle) et les sièges des ministères
 function urgentMissionsHtml() {
-  const roadmapTypes = ROADMAP.map(r => r.project);
-  const items = ROADMAP.filter(r => !state.offices.some(o => o.type === r.office)).map(r => {
+  const roadmapTypes = ROADMAP.map(r => r.project || hqType(r.ministry));
+  const portfolioOf = id => ministryHost(id) === 'governor' ? 'du Gouverneur' : 'des ' + bureauName(ministryHost(id));
+  const items = [];
+  for (const r of ROADMAP) {
+    if (r.ministry) {
+      // Siège d'un ministère : échéance en mois depuis le débarquement
+      if (hqBuilt(r.ministry)) continue;
+      const dueDay = Math.round(r.months * 30.44), left = dueDay - state.day;
+      items.push({ type: hqType(r.ministry), why: `Exigé par la commission avant le ${shortDate(dueDay)} ; détache le ministère ${bureauName(r.ministry)} (aujourd’hui un portefeuille ${portfolioOf(r.ministry)})`,
+        stamp: left < 0 ? 'En retard' : left <= 61 ? 'Bientôt' : '', due: dueDay });
+      continue;
+    }
+    if (state.offices.some(o => o.type === r.office)) continue;
     const late = mandateYear() > r.year, due = mandateYear() >= r.year;
     const m = Object.keys(MINISTRY_HQ.peripheral).find(k => MINISTRY_HQ.peripheral[k] === r.project);
-    return { type: r.project, why: `Exigé par la commission en ${START.year + r.year - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '' };
-  });
+    items.push({ type: r.project, why: `Exigé par la commission en ${START.year + r.year - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: (r.year) * 365 });
+  }
+  items.sort((a, b) => a.due - b.due);
   for (const id of [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)]) {
     const type = hqType(id);
     if (hqBuilt(id) || roadmapTypes.includes(type)) continue;
-    items.push({ type, why: `Ouvre le ministère ${bureauName(id)}`, stamp: '' });
+    items.push({ type, why: `Détache le ministère ${bureauName(id)} (aujourd’hui un portefeuille ${portfolioOf(id)})`, stamp: '' });
   }
   let html = '<h3>Missions urgentes</h3>';
   if (!items.length) return html + note('Tout est bâti.');
@@ -1629,12 +1654,10 @@ function governorSummary() {
     ['Chantiers actifs', fmt(topProjects().filter(p => p.status === 'active').length)],
     ['Navires attendus', fmt(state.ships.length)],
     ['Dossiers', fmt(visibleDossiers().length), visibleDossiers().length ? 'neg' : ''],
-    ...(ministryShown('commerce') ? [] : [['Licences en attente', fmt(licPending().length), licPending().length ? 'neg' : '']]),
   ]);
   html += dossiersHtml(null);
   html += urgentMissionsHtml();
-  // Sans Commerce, les licences d'importation se décident ici ; sans Relations extérieures, une mission de prospection à la fois
-  if (!ministryShown('commerce')) html += SEC_FN.licenses().replace('<h3>Demandes en attente</h3>', '<h3>Licences d’importation</h3>');
+  // Sans Relations extérieures, une mission de prospection à la fois
   if (!ministryShown('foreign')) {
     delete viewCache.foreign;
     const v = viewOf('foreign').sections;
@@ -2112,7 +2135,11 @@ function commissionSummary() {
   for (const o of MANDATE) {
     let st = '<small>hors prototype</small>';
     if (o.check === 'outpost') st = foundationDone('outpost') ? '<b class="pos">fait</b>' : year > o.year ? '<span class="warn">en retard</span>' : `à faire avant le ${mandateDeadline(o.year)}`;
-    if (o.offices) st = o.offices.every(t => state.offices.some(x => x.type === t)) ? '<b class="pos">fait</b>' : 'ouverture automatique à l’échéance';
+    if (o.offices) st = o.offices.every(t => state.offices.some(x => x.type === t)) ? '<b class="pos">fait</b>' : year > Number(o.when.replace(/\D/g, '')) ? '<span class="warn">en retard</span>' : 'à bâtir (Gouverneur, missions urgentes)';
+    if (o.check === 'admin') {
+      const done = ADMIN_PLAN.filter(a => hqBuilt(a.ministry)).length, late = ADMIN_PLAN.filter(a => !hqBuilt(a.ministry) && state.day > a.months * 30.44).length;
+      st = `${fmt(done)} siège${done > 1 ? 's' : ''} sur ${fmt(ADMIN_PLAN.length)}${late ? ` · <span class="warn">${fmt(late)} en retard</span>` : ''}`;
+    }
     if (o.check === 'ownRevenue') st = `${fmt(ordinaryCoverage() * 100)} % aujourd’hui (objectif 70 % au ${mandateDeadline(o.year)})`;
     html += `<tr><td>${o.when}</td><td>${o.what}</td><td>${st}</td></tr>`;
   }
@@ -2892,7 +2919,6 @@ function constructionHtml() {
 
   html += '<div class="cols"><div><h3>Lancer un projet</h3>' + catalogHtml() + '</div>';
   html += `<div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
-  if (!ministryShown('works')) html += SEC_FN.worksQueue() + SEC_FN.corps().replace('<h3>Personnel des Travaux publics</h3>', '<h3>Corps des ouvriers</h3>');
   html += laborMarketHtml();
   html += journalHtml();
   return html + '</div>';
@@ -3100,6 +3126,7 @@ function onAction(btn) {
     case 'close-cell': ui.cellView = null; break;
     case 'open-sec': ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
     case 'list-page': ui.listPage = ui.listPage || {}; ui.listPage[btn.dataset.key] = Math.max(0, Number(btn.dataset.page)); break;
+    case 'open-portfolio': ui.portfolio = ui.portfolio || {}; ui.portfolio[btn.dataset.id] = btn.dataset.pid; break;
     case 'open-sub': ui.subs = ui.subs || {}; ui.subs[btn.dataset.key] = btn.dataset.sub; saveUiPrefs(); break;
     case 'panel-tab': ui.panelTab = btn.dataset.tab; break;
     case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;
