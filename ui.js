@@ -1062,6 +1062,7 @@ function techLadder(type) {
     let action = '';
     if (prog) action = button('research-stop', 'Arrêter', `data-tech="${k}"`);
     else if (techDone(k)) action = publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site)`, `data-type="${type}"`) : '';
+    else if (techAvailable(k) && ministryActive('research') && !ministryShown(techMinistry(k))) action = `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
     else if (techAvailable(k) && ministryActive('research')) {
       const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
       action = `<input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small" title="${f.mode === 'delay' ? 'délai en mois' : 'somme'}"> <small>${f.mode === 'delay' ? 'mois' : ''}</small> ${button('research-start', 'Programme', `data-tech="${k}" title="${f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : ''}"`)}`;
@@ -2077,6 +2078,7 @@ function costReport() {
   return { rows, kmPN, kmMN, north, ironCell, parts };
 }
 function costReportHtml() {
+  if (!ministryShown('economy')) return `<h3>Coûts de production comparés</h3><p><span class="stamp">Bloqué</span> Pas d’étude des coûts tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
   const R = costReport();
   let html = `<h3>Coûts de production comparés</h3><table class="grid"><tr><th>Bien (unité)</th><th>Coût local</th><th>Local rendu au port</th><th>Local rendu au nord</th><th>Importé, au port</th><th>Importé, rendu au nord</th></tr>`;
   for (const r of R.rows) {
@@ -2184,7 +2186,8 @@ function economySummary() {
 
   // Bilan des ressources : d'où vient chaque bien et où il va (moyenne des quatre dernières semaines, par mois)
   const hist = state.goodsHist || [];
-  if (hist.length) {
+  if (!ministryShown('economy')) html += `<h3>Bilan des ressources (par mois)</h3><p><span class="stamp">Bloqué</span> Pas de bilan des ressources tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
+  else if (hist.length) {
     const m = WEEKS_PER_MONTH / hist.length;
     const avg = (g, k) => hist.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
     html += '<h3>Bilan des ressources (par mois)</h3><table class="grid"><tr><th>Bien</th><th>Production</th><th>Consommation intermédiaire</th><th>Chantiers et camps</th><th>Ménages</th><th>Importé (État · commerçants)</th><th>Exporté</th><th>Production − consommation</th><th>Stock</th></tr>';
@@ -2478,7 +2481,8 @@ function commerceSummary() {
   }
   html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
   const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly);
-  html += `<h3>Commande spéciale (sans attendre le Commerce)</h3>
+  if (!ministryShown('commerce')) html += `<h3>Commande spéciale (sans attendre le Commerce)</h3><p><span class="stamp">Bloqué</span> Pas de commande spéciale tant que le Commerce n’a pas son siège (${PROJECTS[hqType('commerce')].name.toLowerCase()}) : pas de stock de précaution.</p></div></div>`;
+  else html += `<h3>Commande spéciale (sans attendre le Commerce)</h3>
     <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>
     <p class="quote" id="spQuote"></p></div></div>`;
 
@@ -2833,6 +2837,7 @@ function techCardHtml(k, full = false, showTutelle = true) {
   else if (R_().programs.some(p => p.tech === k)) action = '<small>Programme en cours.</small>';
   else if (!techAvailable(k)) action = `<small class="warn">Après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}.</small>`;
   else if (!ministryActive('research')) action = '<small>Programme impossible pour l’instant.</small>';
+  else if (!ministryShown(techMinistry(k))) action = `<small>Programme impossible tant que ${bureauName(techMinistry(k))} n’a pas son siège.</small>`;
   else {
     const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
     const est = f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
@@ -3160,7 +3165,7 @@ function onAction(btn) {
     case 'dossier-refuse': decideDossier(id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
-    case 'special-order': toast(placeImport(ui.spGood, Number(ui.spQty), false, GOODS[ui.spGood].fleet ? 'state' : 'snd') || 'Commande passée'); break;
+    case 'special-order': if (!ministryShown('commerce')) { toast('Pas de commande spéciale tant que le Commerce n’a pas son siège.'); break; } toast(placeImport(ui.spGood, Number(ui.spQty), false, GOODS[ui.spGood].fleet ? 'state' : 'snd') || 'Commande passée'); break;
     case 'folder-page': ui.pages[btn.dataset.key] = btn.dataset.title; saveUiPrefs(); break;
     case 'goto-folder': {
       // Ouvrir le dossier s'il est refermé, puis l'amener sous les yeux

@@ -2000,7 +2000,7 @@ function startProgram(k, mode, value) {
   if (!TECHS[k] || !techAvailable(k)) return 'Amélioration indisponible (déjà acquise, ou prérequis manquant).';
   if (R_().programs.some(p => p.tech === k)) return 'Un programme est déjà en cours sur cette amélioration.';
   if (!ministryActive('research')) return `Le ministère de la Recherche n’existe pas encore : bâtir d’abord le ${PROJECTS.hqResearch.name.toLowerCase()} (il centralise la recherche).`;
-  if (!ministryActive(techMinistry(k))) return 'Le ministère de tutelle n’existe pas encore.';
+  if (!ministryShown(techMinistry(k))) return `Le ministère de tutelle (${bureauName(techMinistry(k))}) n’a pas encore son siège : pas de programme pour cette filière.`;
   const p = { id: state.nextId++, tech: k, mode, startDay: state.day, spent: 0 };
   if (mode === 'delay') {
     const months = Math.max(1, Math.round(value));

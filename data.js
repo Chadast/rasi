@@ -926,7 +926,11 @@ const BLOCKED_WITHOUT_HQ = {
   works: 'plus de 2 chantiers à la fois ; plus de 15 N et 3 Q de personnel de chantier',
   foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
   research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
+  commerce: 'les commandes spéciales (pas de stock de précaution : on reste fragile) ; les accords commerciaux attendent aussi les Relations extérieures',
+  economy: 'le bilan des ressources et les coûts de production comparés (on avance à l’aveugle) ; les programmes de recherche de ses filières',
+  agriculture: 'les programmes de recherche de ses filières (fermes, palmeraies, pêcheries, forêts)',
 };
+// Un programme de recherche demande le ministère de la Recherche ET le siège du ministère de tutelle de la filière
 
 // ---------- Budget de fonctionnement des ministères (OPEX) ----------
 // staff : postes permanents payés au salaire de référence ; offices : bureaux sur le territoire ; carts : charretiers
