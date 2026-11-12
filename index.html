@@ -268,12 +268,17 @@
 
   /* Carte */
   #mapwrap { grid-area: map; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  /* Calques : un panneau sur le côté droit de la carte, à gauche des boutons, ouvert par ☰ */
   #layers {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 7px 14px;
-    border-bottom: 1px solid var(--ink); background: var(--paper); font: 15px var(--sans);
+    position: absolute; top: 10px; right: 48px; z-index: 3;
+    display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+    border: 1px solid var(--ink); background: var(--paper); font: 15px var(--sans);
   }
-  #layers::before { content: "Calques"; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.18em; }
-  #layers label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  #layers[hidden] { display: none; }
+  #layersToggle { font-family: 'Segoe UI Symbol', 'Apple Symbols', system-ui, sans-serif; }
+  #layers::before { content: "Calques"; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.18em; padding-bottom: 5px; border-bottom: 1px solid var(--ink); }
+  #layers label { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+  #layers label input { margin-left: auto; }
   #layers .key { width: 12px; height: 12px; flex: none; }
   /* Interrupteur : piste bleu de Prusse et curseur crème à droite, sinon curseur encre à gauche */
   #layers input {
@@ -306,6 +311,7 @@
   .zoombar { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
   .zoombar button { width: 30px; height: 30px; padding: 0; font-size: 17px; line-height: 1; background: var(--paper); }
   .zoombar button:hover:not(:disabled) { background: var(--bg); }
+  .zoombar button.active, .zoombar button.active:hover:not(:disabled) { background: var(--prussian); color: var(--paper); }
   #hoverinfo { padding: 4px 14px; font: 14px var(--sans); color: var(--muted); border-bottom: 1px solid var(--ink); background: var(--paper); min-height: 27px; }
 
   /* Panneau de droite */
@@ -401,9 +407,9 @@
   <nav id="bureaus" aria-label="Bureaux"></nav>
 
   <main id="mapwrap">
-    <div id="layers"></div>
     <div id="hoverinfo"></div>
     <div id="mapbox">
+      <div id="layers" hidden></div>
       <div id="mapframe">
         <canvas id="map" aria-label="Carte de Rasi"></canvas>
         <div id="mapcols" aria-hidden="true"></div>
@@ -413,6 +419,7 @@
         <button id="zoomIn" aria-label="Zoomer">+</button>
         <button id="zoomOut" aria-label="Dézoomer">−</button>
         <button id="zoomReset" aria-label="Vue d’ensemble">⤢</button>
+        <button id="layersToggle" aria-label="Calques" title="Afficher ou cacher les calques" aria-expanded="false">☰</button>
       </div>
       <div id="cellview" hidden></div>
     </div>
@@ -425,7 +432,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261118';
+    const VERSION = '20261121';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     for (const f of ['data.js', 'sim.js', 'ui.js']) {
       const s = document.createElement('script');

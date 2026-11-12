@@ -475,15 +475,22 @@ const PROJECTS = {
   },
   civil: {
     cat: 'administration', name: 'Bureau de l’état civil', ministry: 'interior',
-    description: 'Bureau en briques pour l’état civil : naissances, mariages, décès. Exigé par la commission en l’an 3.',
-    site: 'town', materials: { bricks: 8, sawnWood: 6, limestone: 6, tools: 2 },
+    description: 'Bureau en briques pour l’état civil : naissances, mariages, décès. Il enregistre la population à 10 km alentour, que l’on suit alors dans les statistiques. Le premier est exigé par la commission en l’an 3.',
+    site: 'town', repeatable: true, materials: { bricks: 8, sawnWood: 6, limestone: 6, tools: 2 },
     labor: { N: { monthMen: 6, max: 4 }, Q: { monthMen: 2, max: 2 } }, effect: { office: 'civil' },
   },
-  // Sièges des ministères (MINISTRY_HQ) : les essentiels agissent de façon limitée avant, les périphériques n'existent pas avant
-  hqFinance: { cat: 'administration', name: 'Hôtel des finances', ministry: 'finance', site: 'town', hq: true,
+  police: {
+    cat: 'administration', name: 'Poste de police', ministry: 'interior',
+    description: 'Un poste en bois tenu par un brigadier et six agents : l’État est présent, couverture pleine à 5 km, rien au-delà de 10 km.',
+    site: 'land', repeatable: true, materials: { sawnWood: 4, tools: 1 },
+    labor: { N: { monthMen: 3, max: 3 }, Q: { monthMen: 1, max: 1 } }, effect: { office: 'police' },
+  },
+  // Sièges des ministères (MINISTRY_HQ) : avant le leur, un ministère n'existe pas ; ses tâches de base sont reprises par un hôte.
+  // Finances et Intérieur existent dès 1860 : leurs sièges ne se proposent plus (gardés pour les parties antérieures).
+  hqFinance: { cat: 'administration', name: 'Hôtel des finances', ministry: 'finance', site: 'town', hq: true, hidden: true,
     description: 'Trésor, perception et douane en dur : sans lui, l’impôt et la douane ne rentrent qu’en partie.',
     materials: { bricks: 20, sawnWood: 15, limestone: 15, tools: 4 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 5, max: 3 } } },
-  hqInterior: { cat: 'administration', name: 'Préfecture en dur', ministry: 'interior', site: 'town', hq: true,
+  hqInterior: { cat: 'administration', name: 'Préfecture en dur', ministry: 'interior', site: 'town', hq: true, hidden: true,
     description: 'La préfecture quitte ses baraques de bois : l’administration du territoire porte plus loin.',
     materials: { bricks: 20, sawnWood: 15, limestone: 15, tools: 4 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 5, max: 3 } } },
   hqWorks: { cat: 'administration', name: 'Bureau des ingénieurs', ministry: 'works', site: 'town', hq: true,
@@ -532,7 +539,10 @@ const PROJECTS = {
   road: {
     cat: 'transport',
     name: 'Piste nord-sud',
+    laterName: 'Route',
     ministry: 'works',
+    repeatable: true,
+    laterDescription: 'Piste ou route empierrée entre deux points reliables (entrepôts et ports, bourgs, avant-poste), par segments d’une journée de marche, chacun avec son camp. Les deux bouts se choisissent sur la carte.',
     description: 'Piste charretière du port à la frontière nord, par segments d’une journée de marche. Chaque segment a son camp, qui avance avec le front ; chaque fin de segment est une étape, site possible d’un futur bourg.',
     kind: 'road',
   },
@@ -763,12 +773,15 @@ const DEPOSIT_SIZES = { small: { name: 'petit', maxLevel: 2 }, medium: { name: '
 // Terrains où chaque gisement est géologiquement possible (les fausses pistes aussi)
 const DEPOSIT_TERRAINS = { limestone: ['ridge'], clay: ['plain', 'river', 'lagoon'], iron: ['mountain', 'pass'], coal: ['plateau'], sulfur: ['mountain', 'pass'] };
 
-// Sièges des ministères (phase 2) : les ministères essentiels agissent de façon limitée tant que leur bâtiment n'est pas bâti
-// (OPEX à 75 % d'effet, deux chantiers à la fois) ; les ministères périphériques n'existent qu'une fois le leur bâti.
+// Sièges des ministères : Finances (le Trésor) et Intérieur existent dès 1860. Les autres ministères n'existent qu'avec leur
+// siège : avant, aucune page ; leurs dossiers vont au Gouverneur, qui décide aussi les licences d'importation et envoie une
+// mission de prospection à la fois ; la file des chantiers et le corps des ouvriers sont aux Chantiers. Les tâches de base
+// tournent à 50 % d'effet (Travaux publics : deux chantiers à la fois, 15 N et 3 Q de personnel de chantier).
 const MINISTRY_HQ = {
-  limitedEfficiency: 0.75,
+  limitedEfficiency: 0.5,
   limitedProjects: 2,
-  essential: { finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', economy: 'hqEconomy', agriculture: 'hqAgriculture' },
+  interimCorps: { N: 15, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
+  essential: { works: 'hqWorks', commerce: 'hqCommerce', economy: 'hqEconomy', agriculture: 'hqAgriculture' },
   peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
 };
 // Entrepôts durables : chaque agrandissement d'un entrepôt se bâtit en briques (milliers par niveau atteint)
@@ -883,7 +896,7 @@ const OFFICE_TYPES = {
   // Services sans portée de couverture (administration minimale du cahier des charges)
   customs: { name: 'Douane du port', short: 'D', ministry: 'finance', opexMonth: 560, staff: { Q: 1, N: 4 }, noCoverage: true },
   cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
-  civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true },
+  civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
   dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, noCoverage: true },
 };
 // Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
@@ -893,6 +906,11 @@ const ADMIN_SCHEDULE = [
   { year: 3, type: 'civil' },
   { year: 3, type: 'dispensary' },
 ];
+// Districts : un bourg (ou la capitale) de 1 000 habitants devient un district, qui tient les cases à 2 cases (10 km) autour ;
+// une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
+const DISTRICT = { minPop: 1000, radius: 2 };
+// Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)
+const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' }];
 
 // ---------- Budget de fonctionnement des ministères (OPEX) ----------
 // staff : postes permanents payés au salaire de référence ; offices : bureaux sur le territoire ; carts : charretiers

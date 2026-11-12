@@ -337,6 +337,22 @@ function renderMap() {
     ctx.setLineDash([]);
   }
 
+  // Districts : leur carré de 10 km, en tireté d'encre, et leur nom en haut à gauche
+  for (const d of state.districts || []) {
+    const R = DISTRICT.radius;
+    const x0 = Math.max(0, d.x - R), y0 = Math.max(0, d.y - R), x1 = Math.min(S, d.x + R + 1), y1 = Math.min(S, d.y + R + 1);
+    ctx.strokeStyle = '#1E2430';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 3, 1, 3]);
+    ctx.strokeRect(x0 * k + 1, y0 * k + 1, (x1 - x0) * k - 2, (y1 - y0) * k - 2);
+    ctx.setLineDash([]);
+    ctx.font = `600 ${Math.max(9, k * 0.28) | 0}px ${MAP_FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#1E2430';
+    ctx.fillText(d.name.toUpperCase(), x0 * k + 4, y0 * k + 4);
+  }
+
   // Calque couverture
   if (layersOn.coverage) {
     for (const c of state.cells) {
@@ -862,6 +878,8 @@ function cellHtml(c) {
     if (c.hints && Object.keys(c.hints).length && !c.found) html += row('Indices', hintsText(c));
     html += row('Population', fmt(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
     html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
+    const dist = districtOf(c);
+    if (dist) html += row('District', `${dist.name} (chef : ${dist.chief.name})`);
     html += row('Traversée', formatTravel(c.cross));
     html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
   }
@@ -893,8 +911,18 @@ function renderDrawer() {
     top.dataset.observed = '1';
     new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', top.offsetHeight + 'px')).observe(top);
   }
+  if (ui.bureau && !ui.project && !ui.enterprise && !ministryShown(ui.bureau)) {
+    const id = ui.bureau;
+    ui.bureau = id === 'works' ? 'construction' : 'governor';
+    if (id === 'works') ui.pages.construction = 'File des chantiers';
+    else ui.pages.governor = id === 'commerce' ? 'Licences d’importation' : id === 'foreign' ? 'Mission de prospection' : 'Missions urgentes';
+  }
   el.hidden = !open;
-  document.querySelectorAll('#bureaus button').forEach(b => b.classList.toggle('active', b.dataset.bureau === ui.bureau));
+  document.querySelectorAll('#bureaus button').forEach(b => {
+    b.classList.toggle('active', b.dataset.bureau === ui.bureau);
+    const shown = ministryShown(b.dataset.bureau);
+    if (b.hidden === shown) b.hidden = !shown;
+  });
   if (open !== drawerWasOpen) { drawerWasOpen = open; requestAnimationFrame(resizeCanvas); }
   if (!open) return;
   // Ne pas reconstruire le volet pendant que le joueur saisit une valeur
@@ -1108,6 +1136,7 @@ const SECRETARIATS = {
     ]],
     ['Administration territoriale', [
       ['Bureaux', ['@fn:offices']],
+      ['Districts', ['@fn:districts']],
       ['Logement', ['Logement']],
       ['Fonctionnement', ['@opex']],
     ]],
@@ -1228,7 +1257,7 @@ const SEC_FN = {
     const o = MINISTRY_OPEX.works, fill = q => state.labor ? state.labor.fill[q] ?? 1 : 1;
     let html = '<h3>Personnel des Travaux publics</h3><table class="grid"><tr><th>Personnel</th><th>Qualif.</th><th>Effectif maximal</th><th>Embauchés</th><th>Présents</th><th>Renvoyés rappelables</th></tr>';
     for (const q in o.staff || {}) html += `<tr><td>Administratif (permanent)</td><td>${q}</td><td>${fmt(o.staff[q])}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>—</td></tr>`;
-    for (const q in state.corps) html += `<tr><td>Chantier</td><td>${q}</td><td><input type="number" min="0" step="1" value="${state.corps[q]}" data-corps="${q}" class="small"></td>`
+    for (const q in state.corps) html += `<tr><td>Chantier</td><td>${q}</td><td><input type="number" min="0" step="1" ${isFinite(corpsCap(q)) ? `max="${corpsCap(q)}"` : ''} value="${Math.min(state.corps[q], corpsCap(q))}" data-corps="${q}" class="small">${isFinite(corpsCap(q)) ? ` <small>plafond ${fmt(corpsCap(q))} sans le bureau des ingénieurs</small>` : ''}</td>`
       + `<td>${fmt(corpsHired(q))}</td><td>${fmt(corpsSize(q))}</td><td>${(state.corpsRecall || {})[q] >= 1 ? fmt(state.corpsRecall[q]) : '—'}</td></tr>`;
     html += '</table>';
     if (state.corpsDismissed) html += `<p><span class="stamp">Personnel renvoyé</span> ${button('corps-recall', 'Rappeler le personnel de chantier')}</p>`;
@@ -1290,6 +1319,29 @@ const SEC_FN = {
     return html;
   },
   transport: () => transportHtml(),
+  // Gouverneur (sans Relations extérieures) : une mission de prospection libre à la fois, n'importe où
+  govMission: () => {
+    const busy = state.missions[0];
+    let html = '<h3>Mission de prospection</h3>';
+    if (busy) return html + `<p>Mission en cours vers <b>${MARKETS[busy.country].name}</b>, partie le ${shortDate(busy.startDay)}, retour le ${shortDate(busy.endDay)} (${fmt(busy.spent)} dépensés). Une seule à la fois.</p>`;
+    const c = MISSIONS[ui.mission.country] ? ui.mission.country : Object.keys(MISSIONS)[0];
+    html += `<div class="form">Destination <select data-mission="country">${Object.keys(MISSIONS).map(k => `<option value="${k}" ${k === c ? 'selected' : ''}>${MARKETS[k].name}</option>`).join('')}</select> `
+      + `<small>${fmt(MISSIONS[c].months[0])} à ${fmt(MISSIONS[c].months[1])} mois · ${fmt(MISSIONS[c].cost[0])} à ${fmt(MISSIONS[c].cost[1])}</small> `
+      + button('gov-mission', 'Envoyer la mission', `data-country="${c}"`) + '</div>';
+    return html + '<p>Prospection libre : l’envoyé rapporte une à trois offres choisies par le pays.</p>';
+  },
+  // Intérieur : les districts, leur chef, et la population enregistrée à l'état civil
+  districts: () => {
+    const D = state.districts || [], pop = totalPopulation(), reg = registeredPop();
+    let html = `<h3>Districts</h3><p>Un bourg (ou la capitale) de ${fmt(DISTRICT.minPop)} habitants devient un district : il tient les cases à ${fmt(DISTRICT.radius)} cases autour de lui (${fmt(DISTRICT.radius * MAP.cellKm)} km).</p>`;
+    html += D.length ? '<table class="grid"><tr><th>District</th><th>Siège</th><th>Depuis</th><th>Habitants</th><th>Bourgs</th><th>Chef de district</th></tr>'
+      + D.map(d => {
+        const cells = state.cells.filter(c => districtOf(c) === d);
+        return `<tr><td>${d.name}</td><td>${cellName(d)}</td><td>${shortDate(d.day)}</td><td>${fmt(cells.reduce((t, c) => t + c.pop, 0))}</td><td>${fmt(state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length)}</td><td>${d.chief.name}, ${fmt(d.chief.age)} ans, ${d.chief.ethnicity}</td></tr>`;
+      }).join('') + '</table>' : '<p>Aucun district pour l’instant.</p>';
+    html += `<h3>État civil</h3><p>Population enregistrée : <b>${fmt(reg)}</b> sur ${fmt(pop)} (${fmt(pop ? reg / pop * 100 : 0)} %), à ${fmt(OFFICE_TYPES.civil.registerCells * MAP.cellKm)} km d’un bureau de l’état civil.</p>`;
+    return html;
+  },
   loans: () => {
     const loans = state.loans || [];
     return '<h3>Prêts bilatéraux</h3>' + (loans.length ? '<table class="grid"><tr><th>Prêteur</th><th>Encours</th><th>Mensualité</th><th>État</th></tr>'
@@ -1391,7 +1443,7 @@ function bureauHtml(id) {
 function councilHtml() {
   const list = personalities();
   let html = '';
-  for (const g of ['Gouvernement', 'Directeurs', 'Entreprises publiques', 'Sociétés privées']) {
+  for (const g of ['Gouvernement', 'Directeurs', 'Chefs de district', 'Entreprises publiques', 'Sociétés privées']) {
     const xs = list.filter(x => x.group === g);
     if (!xs.length) continue;
     html += `<h3>${g}</h3><div class="people">` + xs.map(({ role, L }) => `<div class="person"><b>${L.name}</b><span class="role">${role}</span><br>`
@@ -1539,6 +1591,30 @@ function kpis(items) {
   return '<div class="kpis">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
 }
 
+// Missions urgentes : les bâtiments exigés par la commission (feuille de route de la tutelle) et les sièges des ministères
+function urgentMissionsHtml() {
+  const roadmapTypes = ROADMAP.map(r => r.project);
+  const items = ROADMAP.filter(r => !state.offices.some(o => o.type === r.office)).map(r => {
+    const late = mandateYear() > r.year, due = mandateYear() >= r.year;
+    const m = Object.keys(MINISTRY_HQ.peripheral).find(k => MINISTRY_HQ.peripheral[k] === r.project);
+    return { type: r.project, why: `Exigé par la commission en ${START.year + r.year - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '' };
+  });
+  for (const id of [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)]) {
+    const type = hqType(id);
+    if (hqBuilt(id) || roadmapTypes.includes(type)) continue;
+    items.push({ type, why: `Ouvre le ministère ${bureauName(id)}`, stamp: '' });
+  }
+  let html = '<h3>Missions urgentes</h3>';
+  if (!items.length) return html + note('Tout est bâti.');
+  html += '<table class="grid"><tr><th>Bâtiment</th><th>Pourquoi</th><th>État</th><th></th></tr>';
+  for (const it of items) {
+    const p = topProjects().find(x => x.type === it.type);
+    const etat = !p ? 'à lancer' : p.status === 'active' ? `${bar(p.progress)} ${etaText(p)}` : statusText(p);
+    const action = p ? `<a href="#" data-action="open-project" data-id="${p.id}">Fiche</a>` : button('prepare', 'Préparer', `data-type="${it.type}"`);
+    html += `<tr><td><b>${PROJECTS[it.type].name}</b>${it.stamp ? ` <span class="stamp">${it.stamp}</span>` : ''}</td><td>${it.why}</td><td>${etat}</td><td>${action}</td></tr>`;
+  }
+  return html + '</table>';
+}
 function governorSummary() {
   const monthly = monthlyBalance();
   let html = kpis([
@@ -1553,12 +1629,22 @@ function governorSummary() {
     ['Chantiers actifs', fmt(topProjects().filter(p => p.status === 'active').length)],
     ['Navires attendus', fmt(state.ships.length)],
     ['Dossiers', fmt(visibleDossiers().length), visibleDossiers().length ? 'neg' : ''],
+    ...(ministryShown('commerce') ? [] : [['Licences en attente', fmt(licPending().length), licPending().length ? 'neg' : '']]),
   ]);
   html += dossiersHtml(null);
+  html += urgentMissionsHtml();
+  // Sans Commerce, les licences d'importation se décident ici ; sans Relations extérieures, une mission de prospection à la fois
+  if (!ministryShown('commerce')) html += SEC_FN.licenses().replace('<h3>Demandes en attente</h3>', '<h3>Licences d’importation</h3>');
+  if (!ministryShown('foreign')) {
+    delete viewCache.foreign;
+    const v = viewOf('foreign').sections;
+    html += SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
+    if (state.contracts.length || (state.loans || []).length || activeAgreements().length) html += SEC_FN.stateContracts();
+  }
   const al = alerts();
   html += '<div class="cols"><div><h3>Alertes</h3>' + (al.length ? `<ul class="list warnlist">${al.map(a => `<li>${a}</li>`).join('')}</ul>` : note('Aucune alerte.')) + '</div>';
   html += '<div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
-    + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div>';
+    + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).filter(ministryShown).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div>';
   html += '<div><h3>Projets</h3>' + (topProjects().length ? projectList(topProjects()) : note('Aucun projet. On les lance depuis « Chantiers », en haut du menu.')) + '</div>';
   html += '<div><h3>Journal</h3><ul class="journal">' + state.log.slice(0, 10).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div></div>';
   return html;
@@ -2704,8 +2790,9 @@ function projectCardHtml(type, info, full = false) {
   }
   const { here, taken, est, mats, access } = info;
   const specs = buildingSpecs(type);
-  const head = `<b>${tpl.name}</b> <small>· ${PROJECT_CATS[tpl.cat] || ''} · porteur : ${bureauName(tpl.ministry)}${FOUNDATION.includes(type) ? ' · socle obligatoire' : ''}</small>`;
-  const text = `<p>${tpl.description}</p>${specs.length ? `<ul class="specs">${specs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`
+  const again = tpl.laterName && state.projects.some(p => p.type === type); // une deuxième route n'est plus la piste nord-sud
+  const head = `<b>${again ? tpl.laterName : tpl.name}</b> <small>· ${PROJECT_CATS[tpl.cat] || ''} · porteur : ${bureauName(tpl.ministry)}${FOUNDATION.includes(type) && !again ? ' · socle obligatoire' : ''}</small>`;
+  const text = `<p>${again && tpl.laterDescription ? tpl.laterDescription : tpl.description}</p>${specs.length ? `<ul class="specs">${specs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`
     + `<small>Matériaux : ${mats}${tpl.materials ? `<br>Or : ${goldReturn(tpl.materials, tpl).text}` : ''}${access ? `<br>Accès : ${access}` : ''}</small>`;
   const foot = `<small>${est ? `≈ ${fmt(est.cost)} · au moins ${fmt(est.weeks)} semaines` : 'Coût et durée selon le tracé'}</small><br>`
     + (taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`));
@@ -2805,6 +2892,7 @@ function constructionHtml() {
 
   html += '<div class="cols"><div><h3>Lancer un projet</h3>' + catalogHtml() + '</div>';
   html += `<div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
+  if (!ministryShown('works')) html += SEC_FN.worksQueue() + SEC_FN.corps().replace('<h3>Personnel des Travaux publics</h3>', '<h3>Corps des ouvriers</h3>');
   html += laborMarketHtml();
   html += journalHtml();
   return html + '</div>';
@@ -3057,6 +3145,7 @@ function onAction(btn) {
     }
     case 'more': ui.expanded[btn.dataset.key] = !ui.expanded[btn.dataset.key]; saveUiPrefs(); break;
     case 'pick-mission': ui.mission.country = btn.dataset.country; break;
+    case 'gov-mission': toast(launchMission(btn.dataset.country, { kind: 'explore' }) || 'Mission partie'); break;
     case 'launch-mission': {
       const md = ui.mission;
       const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'agreement' ? { kind: 'agreement' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
@@ -3255,6 +3344,20 @@ function setupUi() {
     layerBar.insertAdjacentHTML('beforeend', `<label><span class="key" style="background:${l.key}"></span>${l.name}<input type="checkbox" role="switch" data-layer="${l.id}" ${layersOn[l.id] ? 'checked' : ''}></label>`);
   }
   layerBar.addEventListener('change', e => { layersOn[e.target.dataset.layer] = e.target.checked; renderMap(); });
+  // La barre des calques est cachée ; le bouton ☰ de la carte l'affiche ou la cache (choix retenu par le navigateur)
+  const layersBtn = document.getElementById('layersToggle');
+  const showLayers = on => {
+    layerBar.hidden = !on;
+    layersBtn.classList.toggle('active', on);
+    layersBtn.setAttribute('aria-expanded', on);
+    try { localStorage.setItem('rasi.layers', on ? '1' : ''); } catch (e) { /* stockage indisponible */ }
+    requestAnimationFrame(resizeCanvas);
+  };
+  let layersPref = false;
+  try { layersPref = localStorage.getItem('rasi.layers') === '1'; } catch (e) { /* stockage indisponible */ }
+  layerBar.hidden = !layersPref;
+  layersBtn.classList.toggle('active', layersPref);
+  layersBtn.addEventListener('click', () => showLayers(layerBar.hidden));
 
   // Carte
   const cellFromEvent = e => {

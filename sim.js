@@ -325,6 +325,7 @@ function newGame(seed = MAP.seed) {
     stages: [],     // étapes de piste : sites possibles de futurs bourgs
     facilities: [], // exploitations en régie : forêt, carrière, scierie
     towns: [],      // bourgs officiels (premier urbanisme)
+    districts: [],  // districts : bourgs de 1 000 habitants et leur carré de 10 km
     surveys: [],    // prospections en cours
     facilityWorkers: { N: 0, Q: 0 },
     weekProdWages: 0,
@@ -522,7 +523,12 @@ const ministryLimited = id => !!MINISTRY_HQ.essential[id] && !hqBuilt(id);
 const hqFactor = id => ministryLimited(id) ? MINISTRY_HQ.limitedEfficiency : 1;
 const hqStatus = id => !hqType(id) ? '' : hqBuilt(id) ? `${PROJECTS[hqType(id)].name} : bâti.`
   : MINISTRY_HQ.peripheral[id] ? `Ministère inactif tant que son bâtiment (${PROJECTS[hqType(id)].name.toLowerCase()}) n’est pas construit : ni dossiers, ni ${id === 'foreign' ? 'missions' : 'action'}. Le lancer depuis les Chantiers.`
-  : `Action limitée tant que son bâtiment (${PROJECTS[hqType(id)].name.toLowerCase()}) n’est pas construit : effet à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${id === 'works' ? `, ${fmt(WORKS.slots.limited)} chantiers à la fois (${fmt(WORKS.slots.hq)} avec le siège)` : ''}.`;
+  : `Le ministère n’existe pas encore : ses dossiers vont au Gouverneur et ses tâches de base tournent à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${id === 'works' ? ` (${fmt(WORKS.slots.limited)} chantiers à la fois, ${fmt(WORKS.slots.hq)} avec le siège)` : ''}. Bâtir ${PROJECTS[hqType(id)].name.toLowerCase()} pour l’ouvrir.`;
+// Ministère sans siège : il n'a aucune page ; ce qu'on ne peut pas laisser en suspens va au Gouverneur (dossiers, licences,
+// mission de prospection) ou aux Chantiers (file des chantiers, corps des ouvriers). Le bureau apparaît une fois son siège bâti.
+const ministryHost = id => hqType(id) && !hqBuilt(id) ? 'governor' : null;
+const deskOf = id => ministryHost(id) || id;
+const ministryShown = id => !hqType(id) || hqBuilt(id);
 const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - laborPool(q)) : 0;
 // Actifs libres pour le corps : après l'administration et les exploitations
 const availableLabor = q => Math.max(0, (state.workforce[q] || 0) - (state.facilityWorkers[q] || 0));
@@ -536,7 +542,7 @@ function corpsWeek() {
     const avail = availableLabor(q);
     S[q] = Math.min(S[q] || 0, avail); // pris par d'autres employeurs (administration, exploitations)
     if (state.corpsDismissed) { S[q] = 0; continue; }
-    const target = state.corps[q] || 0;
+    const target = corpsWanted(q);
     if (S[q] > target) { R[q] = (R[q] || 0) + S[q] - target; S[q] = target; continue; }
     let gap = target - S[q], room = Math.max(0, avail - S[q]);
     const back = Math.min(gap, room, Math.floor(R[q] || 0));
@@ -546,6 +552,9 @@ function corpsWeek() {
   for (const q in R) R[q] = R[q] * (1 - WORKS.recallDecay) < 0.5 ? 0 : R[q] * (1 - WORKS.recallDecay);
 }
 const corpsBusy = () => worksOrder().some(p => p.status === 'active');
+// Tant que les Travaux publics n'ont pas leur siège, le personnel de chantier engageable est plafonné
+const corpsCap = q => ministryHost('works') ? (MINISTRY_HQ.interimCorps[q] ?? Infinity) : Infinity;
+const corpsWanted = q => Math.min(state.corps[q] || 0, corpsCap(q));
 // Renvoyer le personnel de chantier quand il n'y a plus de chantier : il retourne dans la réserve de main-d'œuvre
 function dismissCorps() {
   if (corpsBusy()) return 'Des chantiers sont en cours : le personnel de chantier ne peut pas être renvoyé.';
@@ -1320,17 +1329,20 @@ const between = (r, [a, b]) => a + (b - a) * r();
 // Une mission part : un envoyé et deux assistants, pour une durée et un coût tirés dans la fourchette de la destination
 // mandate : { kind: 'explore' | 'sell' | 'buy', good, monthly, price } — ce que l'envoyé doit obtenir
 function launchMission(country, mandate = { kind: 'explore' }) {
-  if (!ministryActive('foreign')) return `Les Relations extérieures n’existent pas encore : bâtir d’abord le ${PROJECTS.hqForeign.name.toLowerCase()}.`;
-  if (freeDiplomats() <= 0) return 'Aucun envoyé libre : recrutez-en un (salaire D permanent) ou attendez un retour.';
+  const byGovernor = !ministryActive('foreign');
+  if (byGovernor && mandate.kind !== 'explore') return `Le Gouverneur n’envoie que des missions de prospection libre : bâtir le ${PROJECTS.hqForeign.name.toLowerCase()} pour les autres mandats.`;
+  if (byGovernor && state.missions.length) return 'Le Gouverneur n’envoie qu’une mission à la fois : attendre son retour.';
+  if (!byGovernor && freeDiplomats() <= 0) return 'Aucun envoyé libre : recrutez-en un (salaire D permanent) ou attendez un retour.';
   const r = makeRng(state.seed * 7919 + state.nextId);
   const M = MISSIONS[country];
   const months = Math.round(between(r, M.months));
   const cost = Math.round(between(r, M.cost) / 100) * 100;
   const weeks = Math.max(1, Math.round(months * WEEKS_PER_MONTH));
   // L'envoyé est déjà payé par le corps diplomatique : la mission coûte en plus les assistants, le voyage et la représentation
-  const extra = Math.max(0, cost - months * WAGES.D);
+  // (le Gouverneur n'a pas de corps diplomatique : il paie tout)
+  const extra = byGovernor ? cost : Math.max(0, cost - months * WAGES.D);
   if (extra > spendable()) return NO_MONEY;
-  state.missions.push({ id: state.nextId++, country, startDay: state.day, endDay: state.day + weeks * 7, cost, weekly: extra / weeks, spent: 0, mandate });
+  state.missions.push({ id: state.nextId++, country, startDay: state.day, endDay: state.day + weeks * 7, cost, weekly: extra / weeks, spent: 0, mandate, byGovernor });
   addLog(`Mission commerciale vers ${MARKETS[country].name} (${mandateText(mandate)}) : ${fmt(months)} mois, environ ${fmt(cost)}.`);
   return null;
 }
@@ -1343,7 +1355,7 @@ function progressMissions() {
     if (state.day < m.endDay) continue;
     m.done = true;
     const offers = m.mandate && m.mandate.kind !== 'explore' ? negotiate(m.country, m.mandate) : makeOffers(m.country);
-    addLog(`Retour de la mission de ${MARKETS[m.country].name} : ${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} (Relations extérieures).`);
+    addLog(`Retour de la mission de ${MARKETS[m.country].name} : ${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} (${ministryActive('foreign') ? 'Relations extérieures' : 'Gouverneur'}).`);
   }
   state.missions = state.missions.filter(m => !m.done);
   // Offres non retenues : elles expirent
@@ -1583,7 +1595,8 @@ function deliverInKind(l, maxValue) {
 // Missions étrangères spontanées : des pays viennent proposer un prêt, un achat ou une vente, selon la relation,
 // ce que Rasi a découvert ou produit, et ses infrastructures (port, poste frontière). Elles arrivent comme dossiers.
 function foreignVisits() {
-  if (!ministryActive('foreign')) return;
+  // Sans le bureau des relations extérieures, le Gouverneur reçoit les missions, deux fois moins souvent
+  const hosted = !ministryActive('foreign') ? MINISTRY_HQ.limitedEfficiency : 1;
   const r = makeRng(state.seed * 31 + state.week * 7919);
   const countries = Object.keys(MARKETS);
   const discoveries = state.cells.filter(c => c.found).length + state.facilities.length;
@@ -1591,7 +1604,7 @@ function foreignVisits() {
     const land = ROUTES[c].mode === 'land';
     const infra = land ? (borderDepot() ? 1.5 : 0.2) : (state.port.built ? 1.5 : 0.6);
     const rel = state.relations[c] ?? DIPLOMACY.relationStart;
-    const chance = VISITS.perYear / WEEKS_PER_YEAR / countries.length * infra * (rel / 50) * (1 + Math.min(1, discoveries / 10));
+    const chance = VISITS.perYear / WEEKS_PER_YEAR / countries.length * infra * (rel / 50) * (1 + Math.min(1, discoveries / 10)) * hosted;
     if (r() >= chance || state.dossiers.some(d => d.type === 'visit' && d.data.country === c)) continue;
     // Une proposition qui existe : un prêt, l'achat d'un bien que Rasi produit, ou la vente d'un bien
     const T = MARKETS[c], options = [];
@@ -1851,7 +1864,8 @@ function ensureLeaders() {
 function personalities() {
   const P = state.people || { ministers: {}, directors: {} }, list = [];
   if (P.governor) list.push({ group: 'Gouvernement', role: 'Gouverneur de Rasi', L: P.governor });
-  for (const b of BUREAUS) if (b.group === 'Ministères' && P.ministers[b.id]) list.push({ group: 'Gouvernement', role: `Ministre : ${b.name}`, L: P.ministers[b.id] });
+  for (const b of BUREAUS) if (b.group === 'Ministères' && P.ministers[b.id] && ministryShown(b.id)) list.push({ group: 'Gouvernement', role: `Ministre : ${b.name}`, L: P.ministers[b.id] });
+  for (const d of state.districts || []) list.push({ group: 'Chefs de district', role: d.name, L: d.chief });
   for (const m in DIRECTIONS) for (const d of DIRECTIONS[m]) if (P.directors[m + ':' + d.id]) list.push({ group: 'Directeurs', role: `${d.name} (${bureauName(m)})`, L: P.directors[m + ':' + d.id] });
   for (const t in state.enterprises) if (state.enterprises[t].leader) list.push({ group: 'Entreprises publiques', role: ENTERPRISES[t].name, L: state.enterprises[t].leader });
   if (state.snd && state.snd.leader) list.push({ group: 'Entreprises publiques', role: DISTRIBUTION.name, L: state.snd.leader });
@@ -2401,6 +2415,7 @@ function tick() {
   // Chaque étape est suivie par l'audit de la monnaie : un écart dit où l'argent apparaît ou disparaît
   const steps = [
     ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
+    ['updateDistricts', updateDistricts], //    districts : un bourg de 1 000 habitants prend les cases autour de lui
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
     ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
     ['startQueued', startQueued],         //    file des Travaux publics : les chantiers en attente démarrent s'il y a de la place
@@ -3569,7 +3584,7 @@ function households() {
 function vacancies() {
   const admin = QS.reduce((s, q) => s + adminVacant(q), 0);
   const sites = state.facilities.reduce((s, f) => s + Object.keys(f.wanted).reduce((t, q) => t + Math.max(0, (f.wanted[q] || 0) - (f.workers[q] || 0)), 0), 0);
-  const corps = Object.keys(state.corps).reduce((s, q) => s + Math.max(0, (state.corps[q] || 0) - corpsHired(q)), 0);
+  const corps = Object.keys(state.corps).reduce((s, q) => s + Math.max(0, corpsWanted(q) - corpsHired(q)), 0);
   return { admin, sites, corps, total: admin + sites + corps };
 }
 // Attractivité pour un pays d'origine : postes vacants, salaire comparé à celui de l'origine, logement, sécurité.
@@ -3681,6 +3696,29 @@ function immigrate() {
     addLog(`Fin de contrat : ${fmt(lc.n)} travailleurs repartent à Visiwani.`);
   }
   state.laborContracts = state.laborContracts.filter(x => !x.gone);
+}
+
+// Districts : un bourg officiel (ou la capitale) qui atteint 1 000 habitants devient un district ; il tient le carré de
+// 2 cases autour de lui (10 km). Une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
+const districtOf = c => c && (state.districts || []).find(d => Math.abs(d.x - c.x) <= DISTRICT.radius && Math.abs(d.y - c.y) <= DISTRICT.radius);
+function updateDistricts() {
+  state.districts = state.districts || [];
+  const seats = state.towns.map(t => ({ x: t.x, y: t.y, name: isCapital(cellAt(t.x, t.y)) ? 'la capitale' : cellName(t) }));
+  if (!townAt(homeCell())) seats.unshift({ x: state.landing.x, y: state.landing.y, name: 'la capitale' });
+  for (const s of seats) {
+    const c = cellAt(s.x, s.y);
+    if (c.pop < DISTRICT.minPop || districtOf(c)) continue;
+    state.nextId++;
+    const d = { id: state.nextId++, x: s.x, y: s.y, name: `District de ${s.name}`, day: state.day, chief: makeLeader(true) };
+    state.districts.push(d);
+    const towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
+    addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt((2 * DISTRICT.radius + 1) ** 2)} cases autour, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district : ${d.chief.name}.`);
+  }
+}
+// État civil : la population enregistrée, à 2 cases (10 km) d'un bureau de l'état civil
+function registeredPop() {
+  const offices = state.offices.filter(o => o.type === 'civil'), r = OFFICE_TYPES.civil.registerCells;
+  return state.cells.filter(c => offices.some(o => Math.abs(o.x - c.x) <= r && Math.abs(o.y - c.y) <= r)).reduce((t, c) => t + c.pop, 0);
 }
 
 // Administration prévue par le cahier des charges : cadastre en an 2, état civil et dispensaire en an 3
@@ -3865,7 +3903,7 @@ function checkThresholds() {
 
 // Un dossier qu'on ne peut pas payer (trésorerie et crédit épuisés) attend, sans revenir à l'écran, jusqu'à ce qu'il le soit
 const payable = d => !d.cost || d.cost <= spendableCapital();
-const visibleDossiers = ministry => state.dossiers.filter(d => d.until <= state.day && payable(d) && ministryActive(d.ministry) && (!ministry || d.ministry === ministry));
+const visibleDossiers = ministry => state.dossiers.filter(d => d.until <= state.day && payable(d) && (ministryActive(d.ministry) || ministryHost(d.ministry)) && (!ministry || deskOf(d.ministry) === ministry));
 const waitingDossiers = () => state.dossiers.filter(d => d.until <= state.day && !payable(d));
 
 function decideDossier(id, choice) {
@@ -3959,6 +3997,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
   if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
   if (tpl.effect && tpl.effect.office && !tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
+  if (tpl.effect && tpl.effect.office && tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
   // Une exploitation de chaque type par case (une case fait 5 km de côté)
   const kind = tpl.effect && tpl.effect.facility;
   if (kind && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y && !f.ruin) ||
@@ -4152,7 +4191,7 @@ function workSites() {
       present[q] = p.workers[q];
       if (needed && !p.workers[q] && selfBuilt(p)) blockers.push(`aucun actif ${q} libre à embaucher`);
       else if (needed && !p.workers[q]) blockers.push(corpsSize(q) ? `les ouvriers ${q} du corps sont tous pris`
-        : (state.corps[q] || 0) > corpsHired(q) ? `postes vacants au corps : aucun actif ${q} libre sur le marché du travail`
+        : corpsWanted(q) > corpsHired(q) ? `postes vacants au corps : aucun actif ${q} libre sur le marché du travail`
         : `aucun ouvrier ${q} dans le corps des Travaux publics`);
     }
 
@@ -5027,7 +5066,7 @@ const EXT_LABELS = {
 };
 const AUDIT_STEPS = {
   between: 'Décisions du joueur entre deux semaines (commandes, dossiers, prêts, recapitalisations)',
-  openScheduledAdmin: 'Ouverture des bureaux', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
+  openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
   immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', foreignVisits: 'Missions étrangères',
   roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', logistics: 'Logistique, importations et exportations',
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société nationale de transport (salaires, charrettes)', produce: 'Production (salaires, intrants, charroi des entreprises)',
@@ -5285,6 +5324,7 @@ function applyState(s) {
     addLog(`Création de la ${DISTRIBUTION.name} : ${fmt(DISTRIBUTION.capital)} de capital versé par le Trésor, et les stocks de l’État apportés (${fmt(inKind)}).`);
   }
   ensureMoneyState();
+  state.districts = state.districts || [];
   // Une partie d'avant la phase 2 garde ses ministères tels quels (bâtiments considérés comme existants)
   if (fromVersion < 17 && !state.hqGranted) state.hqGranted = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
   hover = selected = null;
