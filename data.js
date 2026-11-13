@@ -230,6 +230,35 @@ const WORKS = {
   recruitMin: 2,         // au moins 2 recrues par semaine
   recallDecay: 0.1,      // renvoyés encore rappelables : −10 % par semaine
 };
+// Alertes du bureau du Gouverneur (lot 2 de la v2 finale)
+const ALERTS = {
+  eventWeeks: 4,            // un événement (reconnaissance, recherche, friche…) reste une alerte 4 semaines
+  muteDays: 30,             // « masquer » : un mois
+  shortageWeeks: 2,         // pénurie imminente : un intrant couvre moins de 2 semaines de besoin
+  pileWeeks: 8,             // accumulation : un stock dépasse 8 semaines de consommation
+  pileFill: 0.8,            // … ou 80 % de la capacité de l'entrepôt
+  unsoldMonths: 1,          // excédent invendu : plus d'un mois de production en stock chez un producteur
+  lateFromDay: 15,          // contrat : en retard à partir de la troisième semaine du mois…
+  lateShare: 0.9,           // … si le cumul expédié est sous 90 % de l'exigé au prorata
+  offerWeeks: 4,            // offre qui expire dans moins de 4 semaines
+  relationBelow: 30,        // relation basse
+  quayFill: 0.9,            // quai saturé : déchargements + chargements au-delà de 90 % de la capacité…
+  quayWeeks: 2,             // … 2 semaines de suite
+  lossMonths: 3,            // société privée : 3 mois de pertes d'affilée
+  fricheRuinMonths: 2,      // friche qui tombera en ruine dans moins de 2 mois
+  cashMonths: 3,            // trésorerie couvrant moins de 3 mois de dépenses courantes
+  negativeMonths: 3,        // solde courant négatif 3 mois de suite
+  housingFull: 0.9,         // logements pleins à 90 %
+};
+const ALERT_LEVELS = ['Urgent', 'À surveiller', 'Information'];
+// Étapes d'une recherche : quarts de l'effort (alerte « étape franchie »)
+const RESEARCH_STAGES = [
+  { share: 0.25, name: 'Relevés et premiers essais', where: 'sur un site de la filière, dans le pays', what: 'on observe le travail tel qu’il se fait et on essaie la nouvelle méthode sur une petite parcelle ou un atelier' },
+  { share: 0.5, name: 'Essais comparés', where: 'sur deux sites de la filière', what: 'la nouvelle méthode tourne à côté de l’ancienne ; on compte ce qu’elle rapporte et ce qu’elle coûte' },
+  { share: 0.75, name: 'Mise au point', where: 'au bureau de la recherche (ou au siège du ministère de tutelle)', what: 'on corrige ce qui casse ou ne tient pas au climat, on écrit la méthode' },
+  { share: 1, name: 'Au point', where: 'partout où un site de la filière existe', what: 'l’amélioration est prête : chaque site l’adopte (modernisation) et monte en rendement avec la pratique' },
+];
+
 // Pas d'intrants, pas de production : après 2 semaines sans intrants, les ouvriers d'un atelier passent au chômage technique
 const TECH_IDLE_WEEKS = 2;
 // Licences d'importation (contrôle des changes) : la Société nationale de distribution est la seule importatrice ;

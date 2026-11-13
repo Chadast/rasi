@@ -1145,8 +1145,8 @@ const SECRETARIATS = {
   ],
   foreign: [
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Comptes rendus', ['Comptes rendus des missions']]]],
-    ['Missions', ['Préparer une mission', 'Destinations', 'Missions en cours']],
-    ['Offres', ['Offres rapportées par les missions']],
+    ['Missions', [['En cours', ['Préparer une mission', 'Destinations', 'Missions en cours']], ['Archive', ['@fn:archiveMissions']]]],
+    ['Offres', [['En cours', ['Offres rapportées par les missions']], ['Archive', ['@fn:archiveOffers']]]],
     ['Contrats', ['@fn:stateContracts']],
     ['Relations par pays', ['@fn:relations', 'Fournisseurs trouvés']],
   ],
@@ -1194,6 +1194,8 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
 const WIDE_FN = new Set(['researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
 const SEC_FN = {
+  archiveOffers: () => archivedOffersHtml() || '<h3>Archive des offres</h3>' + note('Aucune offre archivée.'),
+  archiveMissions: () => archivedMissionsHtml() || '<h3>Archive des missions</h3>' + note('Aucune mission revenue.'),
   customs: () => `<h3>Douane par produit</h3><table class="grid"><tr><th>Bien</th><th>Route la moins chère</th><th>Taux</th></tr>`
     + stockGoods().filter(g => !GOODS[g].exportOnly).map(g => { const b = bestRoute(g); return b ? `<tr><td>${GOODS[g].name}</td><td>${ROUTES[b.route].name}</td><td>${fmt(customsFor(b.route, g) * 100)} %</td></tr>` : ''; }).join('') + '</table>'
     + note('Un accord commercial avec baisse réciproque réduit la douane sur ses produits.'),
@@ -1584,26 +1586,6 @@ function capexHtml(id) {
 }
 
 // Gouverneur : vue d'ensemble, alertes, dossiers de tous les ministères
-function alerts() {
-  const list = [];
-  for (const id of state.suspended) list.push(`Trésorerie vide : chantiers du ministère ${bureauName(id)} arrêtés.`);
-  if (waitingDossiers().length) list.push(`${fmt(waitingDossiers().length)} dossier(s) en attente de financement : ils reviendront quand la dépense sera payable.`);
-  for (const p of state.projects) {
-    if (p.type !== 'road' && p.status === 'active' && !p.working && !state.suspended.includes(p.ministry)) list.push(`${p.name} arrêté : ${p.blockers.join(' ; ') || 'cause inconnue'}.`);
-    if (p.camp && p.camp.status === 'pending') list.push(`${p.name} : décider du sort du camp (démonter ou laisser).`);
-  }
-  for (const o of state.transports) if (o.blocked && !o.project) list.push(`Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`);
-  for (const [g, e] of Object.entries(state.importBlocked || {})) list.push(`Commerce : importation ${ofGood(g)} bloquée (${e.toLowerCase().replace(/.$/, '')}).`);
-  if (!foundationDone('outpost') && mandateYear() >= 4) list.push(`Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`);
-  const monthly = monthlyBalance();
-  if (monthly < 0 && state.treasury / -monthly < 12) list.push(`Trésorerie : moins d’un an de réserve au rythme actuel (${fmt(Math.max(0, state.treasury) / -monthly)} mois).`);
-  for (const id in MINISTRY_OPEX) {
-    if (loyaltyOf(id) < LOYALTY.warnBelow) list.push(`Ministère ${bureauName(id)} : loyauté ${fmt(loyaltyOf(id))}, au bord de la rupture.`);
-    if (funded(id) < BUDGET.underfundedBelow) list.push(`Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`);
-  }
-  return list;
-}
-
 function kpis(items) {
   return '<div class="kpis">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
 }
@@ -1644,21 +1626,26 @@ function urgentMissionsHtml() {
   }
   return html + '</table>';
 }
+// Une alerte : un lien qui mène là où l'on agit, et « masquer un mois »
+function alertLink(a) {
+  const g = a.go || {};
+  const attrs = Object.entries({ id: g.id, sec: g.sec, sub: g.sub, page: g.page }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  return `<a href="#" data-action="${g.action || 'goto'}" ${attrs}>${a.text}</a>`;
+}
+function alertsHtml() {
+  const al = computeAlerts();
+  let html = '<h3>Alertes</h3>';
+  if (!al.length) return html + note('Aucune alerte : tout va bien, ou rien n’a encore été lancé.');
+  for (let lv = 0; lv < ALERT_LEVELS.length; lv++) {
+    const xs = al.filter(a => a.level === lv);
+    if (!xs.length) continue;
+    html += `<p class="alert-level"><span class="stamp${lv === 0 ? '' : lv === 1 ? ' amber' : ' blue'}">${ALERT_LEVELS[lv]}</span> ${fmt(xs.length)}</p><ul class="list alerts">`
+      + xs.map(a => `<li>${alertLink(a)} ${button('mute-alert', 'Masquer un mois', `data-key="${esc(a.key)}" class="small"`)}</li>`).join('') + '</ul>';
+  }
+  return html;
+}
 function governorSummary() {
-  const monthly = monthlyBalance();
-  let html = kpis([
-    ['Trésorerie', fmt(state.treasury), state.treasury < 0 ? 'neg' : ''],
-    ['Solde courant / mois', fmtSigned(currentBalance()), currentBalance() < 0 ? 'neg' : 'pos'],
-    ['Besoin de financement / mois', fmtSigned(monthly), monthly < 0 ? 'neg' : 'pos'],
-    ['Population', fmt(totalPopulation())],
-    ['Couverture', fmt(coverageShare() * 100) + ' %'],
-    ['Couverture alimentaire', state.hh ? fmt(state.hh.coverage * 100) + ' %' : '—', state.hh && state.hh.coverage < 0.9 ? 'neg' : ''],
-    ['Chômage', state.hh ? fmt(unemploymentRate() * 100) + ' %' : '—', unemploymentRate() > 0.05 ? 'neg' : ''],
-    ['Postes vacants', fmt(vacancies().total), vacancies().total ? 'neg' : ''],
-    ['Chantiers actifs', fmt(topProjects().filter(p => p.status === 'active').length)],
-    ['Navires attendus', fmt(state.ships.length)],
-    ['Dossiers', fmt(visibleDossiers().length), visibleDossiers().length ? 'neg' : ''],
-  ]);
+  let html = alertsHtml();
   html += dossiersHtml(null);
   html += urgentMissionsHtml();
   // Sans Relations extérieures, une mission de prospection à la fois
@@ -1668,12 +1655,8 @@ function governorSummary() {
     html += SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
     if (state.contracts.length || (state.loans || []).length || activeAgreements().length) html += SEC_FN.stateContracts();
   }
-  const al = alerts();
-  html += '<div class="cols"><div><h3>Alertes</h3>' + (al.length ? `<ul class="list warnlist">${al.map(a => `<li>${a}</li>`).join('')}</ul>` : note('Aucune alerte.')) + '</div>';
-  html += '<div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
-    + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).filter(ministryShown).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div>';
-  html += '<div><h3>Projets</h3>' + (topProjects().length ? projectList(topProjects()) : note('Aucun projet. On les lance depuis « Chantiers », en haut du menu.')) + '</div>';
-  html += '<div><h3>Journal</h3><ul class="journal">' + state.log.slice(0, 10).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div></div>';
+  html += '<div class="cols"><div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
+    + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).filter(ministryShown).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div></div>';
   return html;
 }
 
@@ -1816,7 +1799,7 @@ function financeSummary() {
   if (state.debt.bonds.length || (state.loans || []).length) {
     html += '<table class="grid"><tr><th>Dette</th><th>Encours</th><th>Taux</th><th>Mensualité</th><th>Échéance</th><th>État</th></tr>';
     for (const b of state.debt.bonds) html += `<tr><td>${b.kind === 'crédit de trésorerie' ? 'Crédit de trésorerie' : 'Obligations'} du ${shortDate(b.issueDay)}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>—</td><td>${shortDate(b.maturityDay)}</td><td>${b.maturityDay - state.day < 120 ? '<span class="warn">bientôt due</span>' : ''}</td></tr>`;
-    for (const l of state.loans || []) {
+    for (const l of (state.loans || []).filter(x => x.monthsLeft > 0 || x.defaulted)) {
       const st = l.defaulted ? '<span class="warn">défaut</span>' : l.monthsLeft <= 0 ? 'remboursé' : l.late ? `<span class="warn">${fmt(l.late)} mois de retard (arriérés ${fmt(l.arrears)})${l.stage === 9 ? ', garantie activée' : ''}</span>` : 'à jour';
       html += `<tr><td>Prêt de ${MARKETS[l.lender].name}<br><small>${guaranteeText(l.guarantee)}</small></td><td>${fmt(l.principal)}</td><td>${fmt(l.rate * 100)} %</td><td>${fmt(l.monthly)}</td><td>${shortDate(l.day + Math.round(l.monthsLeft * 30.44) + (state.day - l.day))}</td><td>${st}</td></tr>`;
     }
@@ -2507,7 +2490,16 @@ function updateQuotes() {
 }
 
 // Travaux publics : chantiers en cours et main-d'œuvre
-function projectList(list) {
+// Archive des chantiers : les achevés, à part des chantiers en cours
+function archiveProjectsHtml(doneList) {
+  if (!doneList.length) return '';
+  return '<h3>Archive des chantiers</h3><table class="grid"><tr><th>Projet</th><th>Porteur</th><th>Lieu</th><th>Achevé le</th><th>Coût engagé</th></tr>'
+    + [...doneList].sort((a, b) => (b.endDay || 0) - (a.endDay || 0)).map(p => `<tr><td><a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a></td><td>${ownerName(p)}</td><td>${p.type === 'road' ? cellName(p.dest) : cellName(p)}</td><td>${p.endDay ? shortDate(p.endDay) : '—'}</td><td>${fmt(p.type === 'road' ? p.segments.reduce((t, x) => t + (projectById(x) || { spent: 0 }).spent, 0) : p.spent)}</td></tr>`).join('') + '</table>';
+}
+function projectList(list, withArchive = true) {
+  const done = list.filter(p => p.status === 'done');
+  if (withArchive && done.length) return projectList(list.filter(p => p.status !== 'done'), false) + archiveProjectsHtml(done);
+  if (!list.length) return note('Aucun chantier en cours.');
   return '<ul class="list">' + list.map(p => `<li>
       <a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a> · ${statusText(p)}${p.status !== 'draft' ? ' · ' + cellName(p) : ''}
       ${p.status === 'draft' ? '' : bar(p.progress)}
@@ -2910,11 +2902,12 @@ function constructionHtml() {
   ]);
 
   html += '<h3>Projets</h3>';
-  if (!list.length) html += note('Aucun projet. Choisissez-en un ci-dessous.');
+  const live = list.filter(p => p.status !== 'done'), doneList = list.filter(p => p.status === 'done');
+  if (!live.length) html += note('Aucun projet en cours. Choisissez-en un ci-dessous.');
   else {
     html += '<table class="grid"><tr><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Blocage</th><th>Prévu</th><th>Engagé</th></tr>';
     const order = { active: 0, queued: 1, draft: 2, done: 3 };
-    for (const p of [...list].sort((x, y) => order[x.status] - order[y.status])) {
+    for (const p of [...live].sort((x, y) => order[x.status] - order[y.status])) {
       const spent = p.type === 'road' ? p.segments.reduce((t, x) => t + projectById(x).spent, 0) : p.spent;
       const where = p.type === 'road' ? `${cellName(cellOf(portDepot()))} → ${cellName(p.dest)}` : cellName(p);
       const block = p.status === 'active' && !p.working && p.blockers.length ? blockStamp(p.blockers) : '';
@@ -2924,6 +2917,7 @@ function constructionHtml() {
     }
     html += '</table>';
   }
+  html += archiveProjectsHtml(doneList);
 
   html += '<div class="cols"><div><h3>Lancer un projet</h3>' + catalogHtml() + '</div>';
   html += `<div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
@@ -3190,7 +3184,17 @@ function onAction(btn) {
       break;
     }
     case 'accept-offer': toast(acceptOffer(id) || 'Offre acceptée'); break;
-    case 'reject-offer': state.offers = state.offers.filter(o => o.id !== id); break;
+    case 'reject-offer': { const o = state.offers.find(x => x.id === id); if (o) archive('offers', o, 'écartée'); state.offers = state.offers.filter(o => o.id !== id); break; }
+    case 'goto': {
+      const m = btn.dataset.id;
+      ui.project = null; ui.enterprise = null; ui.cellView = null;
+      ui.bureau = m; ui.tab = 0;
+      if (btn.dataset.sec) { ui.secs[m] = btn.dataset.sec; if (btn.dataset.sub) { ui.subs = ui.subs || {}; ui.subs[m + '|' + btn.dataset.sec] = btn.dataset.sub; } }
+      if (btn.dataset.page) ui.pages[m] = btn.dataset.page;
+      saveUiPrefs();
+      break;
+    }
+    case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;
     case 'counter-open': ui.counter = ui.counter === id ? null : id; break;
     case 'research-start': { const k = btn.dataset.tech, f = (ui.rs || {})[k] || { mode: 'delay', value: TECHS[k].months }; toast(startProgram(k, f.mode, Number(f.value)) || 'Programme lancé'); break; }
     case 'research-stop': { const k = btn.dataset.tech; R_().programs = R_().programs.filter(p => p.tech !== k); addLog(`Programme de recherche « ${TECHS[k].name} » arrêté.`); break; }
