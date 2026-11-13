@@ -3459,7 +3459,7 @@ function adminShare() {
 // Travail indépendant : les terres et ateliers autour de la capitale, des bourgs et des hameaux
 // Places d'indépendants : les hectares libres des cases habitées (capitale, bourgs, hameaux), 1 ha chacun
 const independentSlots = () => Math.floor(settlementCells().reduce((t, c) => t + freeHa(c) / SPACE.independentHa, 0));
-const GROUP_ORDER_JOBS = ['contract', 'founders', 'migrants'];   // les contractuels viennent pour un emploi
+const GROUP_ORDER_JOBS = ['founders', 'migrants', 'contract'];   // les résidents d'abord (fondateurs, puis migrants), les contractuels ensuite
 const GROUP_ORDER_LAND = ['founders', 'migrants'];               // les fondateurs ont les terres
 // Répartition des actifs de chaque groupe : salariés (par qualification), indépendants, chômeurs
 function allocateLabor() {
@@ -3895,6 +3895,29 @@ function removePeople(n) {
     if (n <= 0) break;
   }
 }
+// Garde-fou : le quota annuel de Visiwani (ouvriers N et techniciens T) ne dépasse pas 10 % de la population
+const visiwaniQuotaMax = () => Math.floor(IMMIGRATION.visiwani.quotaMaxShare * totalPopulation());
+function visiwaniQuota() {
+  const C = state.channels.visiwani, max = visiwaniQuotaMax();
+  const n = Math.min(C.quotaPerYear, max);
+  return { n, t: Math.min(C.techPerYear || 0, max - n), max, capped: (C.quotaPerYear + (C.techPerYear || 0)) > max };
+}
+// Regroupement familial : au 2e renouvellement, le contractuel fait venir sa famille (3 personnes à charge), devient résident
+// (groupe des migrants) et n'envoie plus de part de son salaire au pays. Sa famille a besoin d'un logement et de vivres.
+function reuniteFamily(lc) {
+  const C = state.groups.contract, M = state.groups.migrants, V = IMMIGRATION.visiwani;
+  const nT = lc.t || 0, nN = lc.n - nT;
+  const share = Math.min(1, (lc.n + lc.deps) / Math.max(1, groupPop(C)));
+  const sav = C.savings * share; C.savings -= sav; M.savings += sav; // son épargne le suit
+  C.actives.N = Math.max(0, C.actives.N - nN); C.actives.T = Math.max(0, (C.actives.T || 0) - nT);
+  M.actives.N = (M.actives.N || 0) + nN; M.actives.T = (M.actives.T || 0) + nT;
+  C.dependents = Math.max(0, C.dependents - lc.deps);
+  const deps = lc.n * V.familyDependents, arriving = Math.max(0, deps - lc.deps);
+  M.dependents += deps;
+  homeCell().pop += arriving;
+  lc.gone = true;
+  return arriving;
+}
 function immigrate() {
   const C = state.channels;
   if (C.bahari.open && state.week >= C.bahari.next) {
@@ -3908,7 +3931,7 @@ function immigrate() {
   }
   if (C.visiwani.open && state.week >= C.visiwani.next) {
     C.visiwani.next = state.week + IMMIGRATION.visiwani.everyWeeks;
-    const quarter = C.visiwani.quotaPerYear / 4, techQuarter = (C.visiwani.techPerYear || 0) / 4, at = attractiveness('visiwani').total;
+    const Q = visiwaniQuota(), quarter = Q.n / 4, techQuarter = Q.t / 4, at = attractiveness('visiwani').total;
     const n = Math.round(Math.min(quarter, quarter * at)), nt = Math.round(Math.min(techQuarter, techQuarter * at));
     if (n + nt > 0) { sendPassengers('contractWorkers', n + nt, 'visiwani'); state.ships[state.ships.length - 1].techsLeft = nt; }
   }
@@ -3923,13 +3946,36 @@ function immigrate() {
     }
   }
   // Fin des contrats : retour à Visiwani, sauf renouvellement (seulement pour ceux qui ont un emploi)
-  for (const lc of state.laborContracts.filter(x => x.endDay <= state.day)) {
+  // Les plus anciens gardent leur poste : les postes tenus par des contractuels vont d'abord aux lots arrivés les premiers
+  let reunited = 0, families = 0;
+  const held = new Map();
+  {
+    const sal = state.hh ? QS.reduce((t, q) => t + (state.hh.groups.contract.salaried[q] || 0), 0) : 0;
+    let jobs = Math.floor(sal + 1e-6);
+    for (const lc of [...state.laborContracts].sort((a, b) => a.arriveDay - b.arriveDay)) { const k = Math.min(lc.n, jobs); held.set(lc, k); jobs -= k; }
+  }
+  for (const lc0 of state.laborContracts.filter(x => x.endDay <= state.day)) {
     const g = state.groups.contract;
-    const employed = state.hh ? (state.hh.groups.contract.salaried.N || 0) : 0;
-    if (C.visiwani.renew && employed >= g.actives.N) {
-      lc.endDay = state.day + Math.round(C.visiwani.years * 365);
-      addLog(`${fmt(lc.n)} contrats de travailleurs de Visiwani sont renouvelés pour ${fmt(C.visiwani.years)} ans.`);
-      continue;
+    let lc = lc0;
+    const k = C.visiwani.renew ? held.get(lc0) || 0 : 0;
+    if (k > 0) {
+      // Ceux qui ont un emploi renouvellent ; s'ils ne sont qu'une partie du lot, le lot se scinde
+      let r = lc0;
+      if (k < lc0.n) {
+        const t = Math.min(lc0.t || 0, Math.round((lc0.t || 0) * k / lc0.n)), deps = Math.round(lc0.deps * k / lc0.n);
+        r = { ...lc0, id: state.nextId++, n: k, t, deps };
+        lc0.n -= k; lc0.t = (lc0.t || 0) - t; lc0.deps -= deps;
+        state.laborContracts.push(r);
+      }
+      r.renewals = (r.renewals || 0) + 1;
+      if (r.renewals >= IMMIGRATION.visiwani.familyAtRenewal) {
+        families += reuniteFamily(r); reunited += r.n;
+        addLog(`${fmt(r.n)} contrats de Visiwani renouvelés une ${r.renewals === 2 ? 'deuxième' : 'nouvelle'} fois : ces travailleurs font venir leur famille et deviennent résidents.`);
+      } else {
+        r.endDay = state.day + Math.round(C.visiwani.years * 365);
+        addLog(`${fmt(r.n)} contrats de travailleurs de Visiwani sont renouvelés pour ${fmt(C.visiwani.years)} ans (ceux qui ont un emploi).`);
+      }
+      if (r === lc0) continue;
     }
     const share = Math.min(1, (lc.n + lc.deps) / Math.max(1, groupPop(g)));
     const taken = Math.min(g.savings * share, state.hoard + state.debt.reserve);
@@ -3944,6 +3990,10 @@ function immigrate() {
     addLog(`Fin de contrat : ${fmt(lc.n)} travailleurs repartent à Visiwani.`);
   }
   state.laborContracts = state.laborContracts.filter(x => !x.gone);
+  if (reunited) {
+    state.reunitedTotal = (state.reunitedTotal || 0) + reunited;
+    pushEvent('reunion:' + state.day, 2, `Regroupement familial : ${fmt(reunited)} contractuels de Visiwani font venir leur famille (${fmt(families)} personnes arrivent) ; ils deviennent résidents (migrants) et n’envoient plus de part de leur salaire au pays. Il faut ${fmt(families)} places de logement et des vivres en plus.`, goTo('interior', 'Immigration'));
+  }
 }
 
 // Districts : un bourg officiel (ou la capitale) qui atteint 1 000 habitants devient un district ; il tient le carré de
