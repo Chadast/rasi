@@ -385,7 +385,7 @@ const isPortDepot = d => allPorts().some(P => P.depotId === d.id);
 // Niveau d'un port (anciennes parties : déduit du quai)
 const portLevel = P => P.level || (P.unloadTPerWeek >= 400 ? 'extended' : P.built ? 'port' : P.jetty ? 'jetty' : 'beach');
 // Quai effectif : il faut payer et pourvoir les dockers du Commerce
-const quayCapacity = P => P.unloadTPerWeek * (portLevel(P) === 'beach' ? 1 : Math.max(0.3, funded('commerce') * staffed('commerce'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
+const quayCapacity = P => P.unloadTPerWeek * (portLevel(P) === 'beach' ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
 const nearestPort = d => allPorts().slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
 const depotAt = c => state.depots.find(d => d.x === c.x && d.y === c.y);
 const cellOf = o => cellAt(o.x, o.y);
@@ -497,8 +497,8 @@ function adminPosts() {
   for (const id in MINISTRY_OPEX) for (const q in MINISTRY_OPEX[id].staff || {}) add(id, q, MINISTRY_OPEX[id].staff[q]);
   for (const o of state.offices) for (const q in OFFICE_TYPES[o.type].staff || {}) add(OFFICE_TYPES[o.type].ministry, q, OFFICE_TYPES[o.type].staff[q]);
   if (immigrationOpen()) for (const q in IMMIGRATION.officeStaff) add('interior', q, IMMIGRATION.officeStaff[q]);
-  add('commerce', 'N', totalCarts());
-  for (const P of allPorts()) for (const [q, n] of Object.entries(PORT_LEVELS[portLevel(P)].staff)) add('commerce', q, n);
+  add('transport', 'N', totalCarts());
+  for (const P of allPorts()) for (const [q, n] of Object.entries(PORT_LEVELS[portLevel(P)].staff)) add('transport', q, n);
   add('foreign', 'D', state.diplomats);
   add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
   return by;
@@ -669,7 +669,7 @@ const opexConsumed = id => opexNeed(id) * funded(id);
 const efficiency = id => { const o = MINISTRY_OPEX[id]; return o ? (o.floor + (1 - o.floor) * funded(id)) * staffed(id) : 1; };
 const totalCarts = () => state.depots.reduce((s, d) => s + (d.carts || 0), 0);
 // Charrettes en service : d'un entrepôt, ou de tout le pays ; le budget et les postes du Commerce font rouler les charretiers
-const cartsInService = w => w ? Math.floor((w.carts || 0) * (state.snt ? 1 : funded('commerce') * staffed('commerce')) + 1e-9) : warehouses().reduce((s, x) => s + cartsInService(x), 0);
+const cartsInService = w => w ? Math.floor((w.carts || 0) * (state.snt ? 1 : funded('transport') * staffed('transport')) + 1e-9) : warehouses().reduce((s, x) => s + cartsInService(x), 0);
 // Ce que l'État peut engager. Une dépense courante (mission, fonctionnement) peut passer à crédit de trésorerie ;
 // une dépense en capital (chantier, matériaux, prospection, dossier d'équipement, recapitalisation) ne se finance que par
 // la trésorerie, les obligations quand le marché local est ouvert, ou un crédit bilatéral déjà encaissé. Pas de court pour du long.
@@ -1245,6 +1245,8 @@ function exportSurplus(held, heldAll = held, targets = []) {
   state.quayLoaded = {}; // tonnage chargé cette semaine, par port (alerte de quai saturé)
   for (const c of state.contracts) {
     const g = c.good;
+    c.weeks = [{ day: state.day - 7, qty: c.lastQty || 0, reason: (c.lastQty || 0) < c.monthly / WEEKS_PER_MONTH * 0.9 ? c.reason : null }, ...(c.weeks || [])].slice(0, 6);
+    if (c.reason) c.lastShort = { day: state.day - 7, reason: c.reason };
     c.lastQty = 0;
     c.lastRevenue = 0;
     c.reason = null;
@@ -3933,6 +3935,8 @@ function archive(kind, item, outcome) {
 }
 // Suivis hebdomadaires des alertes : quai saturé, solde courant négatif plusieurs mois
 function alertsWeek() {
+  // Historique des stocks de chaque entrepôt (tendance sur 4 semaines)
+  for (const d of warehouses()) d.hist = [{ ...d.stock }, ...(d.hist || [])].slice(0, 5);
   for (const P of allPorts()) {
     const cap = quayCapacity(P) || 1, used = (P.lastUnloadedT || 0) + ((state.quayLoaded || {})[P.depotId] || 0);
     P.quayUse = used / cap;
@@ -3943,6 +3947,18 @@ function alertsWeek() {
     state.alertMonth = m;
     state.negMonths = currentBalance() < 0 ? (state.negMonths || 0) + 1 : 0;
   }
+}
+// Consommation hebdomadaire d'un bien dans le pays (moyenne des 4 dernières semaines) : ateliers, État, ménages, logement, export
+function weeklyUse(g) {
+  const h = state.goodsHist || [];
+  if (!h.length) return 0;
+  return h.reduce((t, w) => { const x = w[g] || {}; return t + (x.inputs || 0) + (x.state || 0) + (x.households || 0) + (x.housing || 0) + (x.export || 0); }, 0) / h.length;
+}
+// Propriétaire du stock d'un bien : part des producteurs (exportable) et de la Société nationale (non exportable)
+function stockOwners(g) {
+  const prod = sellersOf(g).reduce((t, e) => t + Math.max(0, (e.unsold || {})[g] || 0), 0), snd = Math.max(0, (state.snd.stock || {})[g] || 0);
+  const tot = prod + snd;
+  return { prod, snd, prodShare: tot > 0 ? prod / tot : 0 };
 }
 // Besoin hebdomadaire d'un intrant pour un site (à l'effectif voulu)
 function siteInputWeek(f, g) {
@@ -3963,7 +3979,7 @@ function computeAlerts() {
       const need = siteInputWeek(f, g);
       if (need <= 1e-6) continue;
       const have = physicalStock(g), weeks = have / need;
-      if (weeks < ALERTS.shortageWeeks) add(`short:${f.id}:${g}`, weeks < 0.5 ? 0 : 1, `Pénurie imminente : ${GOODS[g].name.toLowerCase()} pour ${facilityName(f)} (${fmt(weeks)} semaine${weeks >= 2 ? 's' : ''} de besoin en stock).`, goTo('commerce', 'Stocks et entrepôts'));
+      if (weeks < ALERTS.shortageWeeks) add(`short:${f.id}:${g}`, weeks < 0.5 ? 0 : 1, `Pénurie imminente : ${GOODS[g].name.toLowerCase()} pour ${facilityName(f)} (${fmt(weeks)} semaine${weeks >= 2 ? 's' : ''} de besoin en stock).`, goTo('transport', 'Entrepôts'));
     }
   }
   for (const p of state.projects) {
@@ -3979,12 +3995,12 @@ function computeAlerts() {
   // Accumulation en entrepôt
   for (const d of warehouses()) {
     const fill = stockTons(d) / (capacityOf(d) || 1);
-    if (fill > ALERTS.pileFill) add('pile:' + d.id, 1, `Entrepôt ${d.name} plein à ${fmt(fill * 100)} %.`, goTo('commerce', 'Stocks et entrepôts'));
+    if (fill > ALERTS.pileFill) add('pile:' + d.id, 1, `Entrepôt ${d.name} plein à ${fmt(fill * 100)} %.`, goTo('transport', 'Entrepôts'));
     for (const g in d.stock) {
       const q = d.stock[g] || 0;
       if (q < 1 || GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
-      const m = salesOf(g).lastMonth || {}, use = ((m.domesticQ || 0) + (m.exportQ || 0) + (m.stateQ || 0)) / WEEKS_PER_MONTH;
-      if (use > 0 && q > use * ALERTS.pileWeeks) add(`pileg:${d.id}:${g}`, 2, `Accumulation à ${d.name} : ${cargo(g, q)} de ${GOODS[g].name.toLowerCase()}, plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation.`, goTo('commerce', 'Stocks et entrepôts'));
+      const use = weeklyUse(g);
+      if (use > 0 && q > use * ALERTS.pileWeeks) add(`pileg:${d.id}:${g}`, 2, `Accumulation à ${d.name} : ${cargo(g, q)}, plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation.`, goTo('transport', 'Entrepôts'));
     }
   }
   // Excédent invendu chez un producteur
@@ -4007,7 +4023,7 @@ function computeAlerts() {
     add('offer:' + o.id, 1, `Offre de ${MARKETS[o.country].name} : expire le ${shortDate(o.expiresDay)} (${offerText(o)}).`, goTo('foreign', 'Offres'));
   for (const k in state.relations) if (state.relations[k] < ALERTS.relationBelow) add('rel:' + k, 1, `Relation avec ${MARKETS[k].name} à ${fmt(state.relations[k])} : ses offres se resserrent.`, goTo('foreign', 'Relations par pays'));
   // Port : quai saturé
-  for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('commerce', 'Ports et navires'));
+  for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('transport', 'Ports et navires'));
   // Chantiers
   for (const id of state.suspended) add('susp:' + id, 0, `Trésorerie vide : chantiers du ministère ${bureauName(id)} arrêtés.`, fin);
   for (const p of state.projects) {
@@ -4016,7 +4032,7 @@ function computeAlerts() {
   }
   const queued = worksOrder().filter(p => p.status === 'queued'), sl = worksSlots();
   if (queued.length && sl.why) add('queue', 1, `${fmt(queued.length)} chantier${queued.length > 1 ? 's' : ''} en attente (${sl.why}).`, works);
-  for (const o of state.transports) if (o.blocked && !o.project) add('tr:' + o.to, 1, `Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`, goTo('commerce', 'Transport'));
+  for (const o of state.transports) if (o.blocked && !o.project) add('tr:' + o.to, 1, `Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`, goTo('transport', 'Transport'));
   for (const [g, e] of Object.entries(state.importBlocked || {})) add('imp:' + g, 1, `Importation ${ofGood(g)} bloquée (${e.toLowerCase().replace(/.$/, '')}).`, goTo('commerce', 'Importations'));
   // Économie
   for (const x of state.firms) if (!x.closed && (x.lossMonths || 0) >= ALERTS.lossMonths) add('loss:' + x.id, 1, `${x.name} : ${fmt(x.lossMonths)} mois de pertes d’affilée (faillite à ${fmt(PRIVATE.bankruptMonths)}).`, goTo('economy', 'Entreprises', 'Secteur privé'));
@@ -4954,7 +4970,7 @@ function updateRoad(r) {
 // - commerce : marge des commerçants et de la Société de distribution ;
 // - logement : loyers payés par les ménages ;
 // - impôts sur les produits : douane et droit de sortie (passage du prix de base au prix du marché).
-const GDP_PARTS = { production: 'Exploitations', independents: 'Indépendants', construction: 'Construction', publicServices: 'Services publics',
+const GDP_PARTS = { production: 'Sites de production (primaire et secondaire)', independents: 'Indépendants', construction: 'Construction', publicServices: 'Services publics',
   trade: 'Commerce', transport: 'Transport privé (charroi, cabotage)', housing: 'Logement', taxes: 'Impôts sur les produits' };
 const GDP_INCOME = { wages: 'Salaires reçus', mixed: 'Revenu des indépendants (en nature et en monnaie)', surplus: 'Excédent des entreprises',
   margins: 'Marges des commerçants et de la Société', rents: 'Loyers et services privés', taxes: 'Impôts sur les produits' };
@@ -5062,10 +5078,54 @@ function unemploymentParts() {
   const layoff = Math.min(sum(state.corpsRecall), Math.max(0, h.unemployed - tech));
   return { unempTech: tech / h.actives, unempLayoff: layoff / h.actives };
 }
+// Vues du PIB de la semaine : public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle
+const siteMinistry = t => (Object.keys(DIRECTIONS).find(m => DIRECTIONS[m].some(d => (d.sites || []).includes(t)))) || 'economy';
+function gdpViews(gdp) {
+  const a = state.lastWeek || {}, hh = state.hh || {}, F = state.lastWk || {};
+  const va = e => (e.week.valued || 0) - (e.week.inputs || 0) - (e.week.transport || 0) - (e.week.wear || 0);
+  const E = [];
+  const add = (name, value, sector, owner, ministry) => { if (Math.abs(value) > 1e-6) E.push({ name, value, sector, owner, ministry }); };
+  for (const t in state.enterprises) add(ENTERPRISES[t].name, va(state.enterprises[t]), SITE_SECTOR[t] || 'secondary', 'public', siteMinistry(t));
+  for (const x of state.firms || []) if (!x.closed) add(x.name, va(x), SITE_SECTOR[x.type] || 'secondary', 'private', siteMinistry(x.type));
+  add('Indépendants (cultures vivrières)', (hh.independent || 0) + (hh.kindValue || 0), 'primary', 'private', 'agriculture');
+  add('Chantiers de l’État', state.weekWages || 0, 'secondary', 'public', 'works');
+  add('Chantiers privés', F.privateBuildWages || 0, 'secondary', 'private', 'works');
+  // Services publics au coût, répartis par ministère selon leur fonctionnement
+  const opex = (a.opex || 0) + (a.other || 0), need = Object.keys(MINISTRY_OPEX).reduce((t, id) => t + opexConsumed(id), 0);
+  for (const id of Object.keys(MINISTRY_OPEX)) if (need > 0) add(`Services publics : ${bureauName(id)}`, opex * opexConsumed(id) / need, 'tertiary', 'public', id);
+  add('Commerçants (marges)', hh.traderMargin || 0, 'tertiary', 'private', 'commerce');
+  add(DISTRIBUTION.name, Math.max(0, state.snd.week.sales - state.snd.week.cogs), 'tertiary', 'public', 'commerce');
+  const services = F.hh_services || 0, rent = hh.spent ? hh.spent.rent || 0 : 0;
+  add('Charroi et cabotage privés', Math.max(0, services - rent), 'tertiary', 'private', 'transport');
+  if (state.snt && state.snt.lastWeek) add('Société nationale de transport', state.snt.lastWeek.revenue || 0, 'tertiary', 'public', 'transport');
+  add('Logement (loyers)', rent, 'tertiary', 'private', 'interior');
+  add('Douane, droit de sortie, droits de quai', gdp.parts.taxes || 0, 'taxes', 'public', 'finance');
+  const sum = f => E.filter(f).reduce((t, e) => t + e.value, 0);
+  const sectors = {}, ministries = {};
+  for (const e of E) {
+    const s = sectors[e.sector] = sectors[e.sector] || { total: 0, items: [] };
+    s.total += e.value; s.items.push([e.name, e.value]);
+    ministries[e.ministry] = (ministries[e.ministry] || 0) + e.value;
+  }
+  // Emplois : où va la production (approximation, l'écart est affiché)
+  const ext = state.ext || { in: {}, out: {} }, prev = state.gdpExtPrev || { x: ext.in.exports || 0, m: ext.out.imports || 0 };
+  const exportsW = (ext.in.exports || 0) - prev.x, importsW = (ext.out.imports || 0) - prev.m;
+  state.gdpExtPrev = { x: ext.in.exports || 0, m: ext.out.imports || 0 };
+  const sp = hh.spent || {};
+  const uses = {
+    current: (sp.food || 0) + (sp.energy || 0) + (sp.goods || 0) + (sp.mobility || 0) + (sp.rent || 0) + (a.opex || 0) + (a.other || 0),
+    capital: (state.weekWages || 0) + (a.stateBuys || 0),
+    interest: a.interest || 0,
+    investment: F.privateBuildWages || 0,
+    netExports: exportsW - importsW,
+  };
+  return { owner: { public: sum(e => e.owner === 'public'), private: sum(e => e.owner === 'private') }, sectors, ministries, uses, total: sum(() => true) };
+}
 function recordStats() {
   const gdp = gdpWeek();
   state.gdpParts = gdp.parts;
   state.gdpIncome = gdp.income;
+  state.gdpViews = gdpViews(gdp);
   const stockT = state.depots.reduce((s, d) => s + Object.entries(d.stock).reduce((t, [g, q]) => t + q * GOODS[g].tons, 0), 0);
   const used = state.projects.filter(p => p.status === 'active').reduce((s, p) => s + Object.values(p.workers).reduce((a, n) => a + n, 0), 0);
   const a = state.lastWeek;
@@ -5594,6 +5654,9 @@ function migrateFinale(fromVersion) {
   state.alertMute = state.alertMute || {};
   state.archive = state.archive || {};
   state.bankruptcies = state.bankruptcies ?? state.firms.filter(x => x.closed).length;
+  // Lot 3 : les Transports se détachent du Commerce ; la capitainerie était dans le bureau du commerce
+  if (fromVersion < 20 && hqBuilt('commerce') && !(state.hqGranted || []).includes('transport')) state.hqGranted = [...(state.hqGranted || []), 'transport'];
+  if (fromVersion < 20 && state.budgets.commerce !== undefined && state.budgets.transport === undefined) state.budgets.transport = state.budgets.commerce;
 }
 
 // Plusieurs parties sauvegardées dans le navigateur : une liste (nom, date de jeu, date d'enregistrement),

@@ -230,6 +230,10 @@ const WORKS = {
   recruitMin: 2,         // au moins 2 recrues par semaine
   recallDecay: 0.1,      // renvoyés encore rappelables : −10 % par semaine
 };
+// Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
+const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', clayPit: 'primary',
+  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', brickworks: 'secondary', soapworks: 'secondary' };
+const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', taxes: 'Impôts sur les produits' };
 // Alertes du bureau du Gouverneur (lot 2 de la v2 finale)
 const ALERTS = {
   eventWeeks: 4,            // un événement (reconnaissance, recherche, friche…) reste une alerte 4 semaines
@@ -321,7 +325,7 @@ const PROJECTS = {
   // Agrandissement d'un port initial : 400 t par semaine à quai, entrepôt de 2 000 t
   portExpand: {
     name: 'Agrandissement du port',
-    ministry: 'commerce', cat: 'ports',
+    ministry: 'transport', cat: 'ports',
     description: 'Nouveaux quais, grues à bras, magasins : 400 t par semaine à quai et un entrepôt de 2 000 t.',
     site: 'coast', repeatable: true, hidden: true,
     materials: { sawnWood: 300, limestone: 1000, bricks: 120, tools: 40 },
@@ -332,7 +336,7 @@ const PROJECTS = {
   jetty: {
     cat: 'ports',
     name: 'Quai sauvage',
-    ministry: 'commerce',
+    ministry: 'transport',
     description: 'Appontement de bois sur pilotis, sans maçonnerie : 60 t par semaine au lieu de 25 sur la plage, pour un dixième du prix d’un port. Sur la plage du débarquement, il accélère le débarquement ; ailleurs sur la côte, il ouvre un petit point d’arrivée. Un port moderne pourra ensuite s’y bâtir.',
     site: 'coast', repeatable: true,
     materials: { sawnWood: 30, tools: 5 },
@@ -342,7 +346,7 @@ const PROJECTS = {
   port: {
     cat: 'ports',
     name: 'Port initial',
-    ministry: 'commerce',
+    ministry: 'transport',
     description: 'Quai, appontement et entrepôt : multiplie la capacité de déchargement des navires. On peut en bâtir plusieurs : chaque port reçoit les importations destinées à sa région.',
     site: 'coast', repeatable: true, laterName: 'Port secondaire',
     materials: { sawnWood: 300, limestone: 600, tools: 20 },
@@ -491,7 +495,7 @@ const PROJECTS = {
   warehouse: {
     cat: 'transport',
     name: 'Entrepôt',
-    ministry: 'commerce',
+    ministry: 'transport',
     description: 'Entrepôt intermédiaire, n’importe où à terre : il reçoit la production voisine, sert les chantiers, camps et ateliers de son rayon, se réapprovisionne auprès des autres entrepôts selon ses réserves, et a sa propre flotte de charrettes.',
     site: 'land', repeatable: true,
     materials: { sawnWood: 40, limestone: 30, tools: 5 },
@@ -535,8 +539,11 @@ const PROJECTS = {
   hqWorks: { cat: 'administration', name: 'Bureau des ingénieurs', ministry: 'works', site: 'town', hq: true,
     description: 'Salles de dessin et magasins des Travaux publics : les chantiers publics tournent à plein.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
-  hqCommerce: { cat: 'administration', name: 'Bureau du commerce et capitainerie', ministry: 'commerce', site: 'coast', hq: true,
-    description: 'Capitainerie et bureau du commerce : quais et charrettes à plein régime.',
+  hqCommerce: { cat: 'administration', name: 'Bureau du commerce', ministry: 'commerce', site: 'coast', hq: true,
+    description: 'Bureau du commerce : licences, commerçants, marchés et commandes spéciales.',
+    materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  hqTransport: { cat: 'administration', name: 'Capitainerie et bureau des transports', ministry: 'transport', site: 'coast', hq: true,
+    description: 'Capitainerie et bureau des transports : quais et charrettes à plein régime.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
   hqEconomy: { cat: 'administration', name: 'Bureau de l’économie et des mines', ministry: 'economy', site: 'town', hq: true,
     description: 'Service des mines et de l’économie : plus de deux chantiers de production à la fois.',
@@ -821,9 +828,9 @@ const MINISTRY_HQ = {
   overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
   limitedProjects: 2,
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
-  essential: { works: 'hqWorks', commerce: 'hqCommerce', economy: 'hqEconomy', agriculture: 'hqAgriculture' },
+  essential: { works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', agriculture: 'hqAgriculture' },
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances)
-  hosts: { works: 'finance', commerce: 'finance', economy: 'finance', agriculture: 'finance', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
+  hosts: { works: 'finance', commerce: 'finance', transport: 'finance', economy: 'finance', agriculture: 'finance', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
   peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
 };
 // Entrepôts durables : chaque agrandissement d'un entrepôt se bâtit en briques (milliers par niveau atteint)
@@ -981,7 +988,8 @@ const MINISTRY_OPEX = {
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
-  commerce: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service', floor: 0 },
+  commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
+  transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service (multiplicateur du quai)', floor: 0 },
 };
 const BUDGET = {
   maxShare: 1.5,              // curseur : de 0 à 150 % du besoin
@@ -990,7 +998,7 @@ const BUDGET = {
   resumeMonths: 1,            // les chantiers arrêtés reprennent quand la trésorerie couvre un mois de dépenses
 };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
-const STOP_ORDER = ['economy', 'agriculture', 'health', 'commerce', 'foreign', 'works', 'defense', 'interior', 'finance'];
+const STOP_ORDER = ['economy', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'interior', 'finance'];
 
 // ---------- Dette locale ----------
 const DEBT = {
@@ -1083,7 +1091,9 @@ const BUREAUS = [
   { id: 'stats', name: 'Institut des statistiques', group: 'Institutions', role: 'Séries chiffrées du territoire, semaine par semaine.' },
   { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Stratégie économique et grands choix.' },
-  { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Port, navires, importations et flux de marchandises.' },
+  { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Licences, commerçants, marchés et commandes spéciales auprès de la Société nationale.' },
+  { id: 'transport', name: 'Transports', group: 'Ministères', role: 'Transport, logistique, port et quais, entrepôts, société de transport.' },
+  { id: 'holdings', name: 'Participations publiques', group: 'Ministères', role: 'Toutes les entreprises publiques sur une page, avec leurs leviers.' },
   { id: 'interior', name: 'Intérieur', group: 'Ministères', role: 'Administration du territoire.' },
   { id: 'works', name: 'Travaux publics', group: 'Ministères', role: 'Chantiers publics : projets, ouvriers, matériaux.' },
   { id: 'health', name: 'Santé', group: 'Ministères', role: 'Santé publique.' },
