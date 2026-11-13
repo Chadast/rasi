@@ -3277,22 +3277,33 @@ function foreignSummary() {
 }
 
 // Onglet Réformes de l'Intérieur : ouvrir et régler les canaux d'immigration
+// Un canal d'immigration en carte (format du catalogue des chantiers) : titre, attractivité, résumé court.
+// Un clic l'ouvre en grand, sur fond flou, avec le détail et les réglages (case à cocher, champs).
+function channelCardHtml(ch, full = false) {
+  const C = state.channels[ch];
+  const chk = (field, label) => `<label><input type="checkbox" data-channel="${ch}" data-field="${field}" ${C[field] ? 'checked' : ''}> ${label}</label>`;
+  const num = (field, min, max, step, value) => `<input type="number" min="${min}" max="${max}" step="${step}" value="${value}" data-channel="${ch}" data-field="${field}" class="small">`;
+  const att = fmt(attractiveness(ch).total * 100) + ' %';
+  const names = { bahari: 'Colons de Bahari', visiwani: 'Travailleurs sous contrat de Visiwani', continent: 'Migrants du continent' };
+  const head = `<b>${names[ch]}</b><br><small>attractivité ${att} · ${C.open ? 'canal ouvert' : '<span class="warn">fermé</span>'}</small>`;
+  let desc, controls;
+  if (ch === 'bahari') {
+    desc = `Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmtP(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.`;
+    controls = `${chk('open', 'Canal ouvert')}<br>${chk('subsidized', `Passage subventionné : ${fmt(IMMIGRATION.bahari.subsidyPerHead)} par personne, ${fmt((IMMIGRATION.bahari.subsidyBoost - 1) * 100)} % de colons en plus`)}`;
+  } else if (ch === 'visiwani') {
+    desc = `Des hommes seuls, N, et si vous le demandez des techniciens T, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur. Ils sont embauchés après les résidents (fondateurs, puis migrants). À leur ${fmt(IMMIGRATION.visiwani.familyAtRenewal)}e renouvellement, ils font venir leur famille (${fmt(IMMIGRATION.visiwani.familyDependents)} personnes à charge chacun), deviennent résidents et n’envoient plus rien au pays.${state.reunitedTotal ? ` Déjà ${fmtP(state.reunitedTotal)} regroupés.` : ''}`;
+    controls = `${chk('open', 'Canal ouvert')}<br>Quota ${num('quotaPerYear', 0, 400, 10, C.quotaPerYear)} ouvriers N par an · techniciens T ${num('techPerYear', 0, IMMIGRATION.visiwani.techPerYearMax, 1, C.techPerYear || 0)} par an · durée ${num('years', 2, 3, 1, C.years)} ans · salaire ${num('wage', 100, 200, 5, Math.round(C.wage * 100))} % de l’étalon<br>${chk('renew', 'Renouveler les contrats de ceux qui ont un emploi')}<br><small class="${visiwaniQuota().capped ? 'warn' : ''}">Quota total (N et T) plafonné à ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population : ${fmtP(visiwaniQuota().max)} par an aujourd’hui${visiwaniQuota().capped ? ` ; arrivées ramenées à ${fmtP(visiwaniQuota().n)} N et ${fmtP(visiwaniQuota().t)} T` : ''}.</small>`;
+  } else {
+    desc = `Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmtP(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}`;
+    controls = chk('open', 'Frontière ouverte aux migrants');
+  }
+  const text = `<p>${desc}</p>` + (full ? `<p>${controls}</p>` : '');
+  const card = catalogCard('channel:' + ch, head, text, '', full);
+  return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="channel:${ch}" title="Cliquer pour régler ce canal">`);
+}
 function immigrationReforms() {
-  const C = state.channels;
-  const chk = (ch, field, label) => `<label><input type="checkbox" data-channel="${ch}" data-field="${field}" ${C[ch][field] ? 'checked' : ''}> ${label}</label>`;
-  const num = (ch, field, min, max, step, value) => `<input type="number" min="${min}" max="${max}" step="${step}" value="${value}" data-channel="${ch}" data-field="${field}" class="small">`;
-  const a = o => fmt(attractiveness(o).total * 100) + ' %';
-  let html = '<h3>Canaux d’immigration</h3><p class="sub">Les travailleurs n’arrivent que par ces canaux : par navire au port, ou à pied au poste frontière.</p><div class="catalog">';
-  html += `<div class="card"><b>Colons de Bahari</b> <small>· attractivité ${a('bahari')}</small>
-    <p>Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmtP(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.</p>
-    <p>${chk('bahari', 'open', 'Canal ouvert')}<br>${chk('bahari', 'subsidized', `Passage subventionné : ${fmt(IMMIGRATION.bahari.subsidyPerHead)} par personne, ${fmt((IMMIGRATION.bahari.subsidyBoost - 1) * 100)} % de colons en plus`)}</p></div>`;
-  html += `<div class="card"><b>Travailleurs sous contrat de Visiwani</b> <small>· attractivité ${a('visiwani')}</small>
-    <p>Des hommes seuls, N, et si vous le demandez des techniciens T, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur.</p>
-    <p>Ils sont embauchés après les résidents (fondateurs, puis migrants). À leur ${fmt(IMMIGRATION.visiwani.familyAtRenewal)}e renouvellement, ils font venir leur famille (${fmt(IMMIGRATION.visiwani.familyDependents)} personnes à charge chacun), deviennent résidents et n’envoient plus rien au pays.${state.reunitedTotal ? ` Déjà ${fmtP(state.reunitedTotal)} regroupés.` : ''}</p>
-    <p>${chk('visiwani', 'open', 'Canal ouvert')}<br>Quota ${num('visiwani', 'quotaPerYear', 0, 400, 10, C.visiwani.quotaPerYear)} ouvriers N par an · techniciens T ${num('visiwani', 'techPerYear', 0, IMMIGRATION.visiwani.techPerYearMax, 1, C.visiwani.techPerYear || 0)} par an · durée ${num('visiwani', 'years', 2, 3, 1, C.visiwani.years)} ans · salaire ${num('visiwani', 'wage', 100, 200, 5, Math.round(C.visiwani.wage * 100))} % de l’étalon<br>${chk('visiwani', 'renew', 'Renouveler les contrats de ceux qui ont un emploi')}<br><small class="${visiwaniQuota().capped ? 'warn' : ''}">Quota total (N et T) plafonné à ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population : ${fmtP(visiwaniQuota().max)} par an aujourd’hui${visiwaniQuota().capped ? ` ; arrivées ramenées à ${fmtP(visiwaniQuota().n)} N et ${fmtP(visiwaniQuota().t)} T` : ''}.</small></p></div>`;
-  html += `<div class="card"><b>Migrants du continent</b> <small>· attractivité ${a('continent')}</small>
-    <p>Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmtP(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}</p>
-    <p>${chk('continent', 'open', 'Frontière ouverte aux migrants')}</p></div>`;
+  let html = '<h3>Canaux d’immigration</h3><p class="sub">Les travailleurs n’arrivent que par ces canaux : par navire au port, ou à pied au poste frontière. Cliquez une carte pour la régler.</p><div class="catalog">';
+  html += ['bahari', 'visiwani', 'continent'].map(ch => channelCardHtml(ch)).join('');
   html += '</div>' + note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
   return html;
 }
@@ -3325,7 +3336,8 @@ function cardModalHtml() {
   if (!ui.cardOpen) return '';
   const [kind, id] = ui.cardOpen.split(':');
   const rec = kind === 'rec' && (state.recs || []).find(r => r.id === Number(id));
-  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, null, true) : rec ? recCardHtml(rec, true) : '';
+  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, null, true) : rec ? recCardHtml(rec, true)
+    : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true) : '';
   if (!html) { ui.cardOpen = null; return ''; }
   return `<div class="card-modal">${html}</div>`;
 }
