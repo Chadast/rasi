@@ -2820,7 +2820,8 @@ function openFacility(p, type) {
   const def = FACILITIES[type];
   for (const r of friches().filter(x => x.type === type && x.x === p.x && x.y === p.y)) removeFacility(r); // la friche est déblayée
   const d = depotById(p.depotId);
-  const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [], openDay: state.day };
+  const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [], openDay: state.day,
+    staffMin: p.firmId ? 0 : Object.values(def.start).reduce((t, n) => t + n, 0) }; // un site public part avec son effectif de départ comme minimum (l'ajustement automatique ne descend pas en dessous)
   for (const q in def.max) f.workers[q] = 0;
   // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
   const shared = state.facilities.some(o => o.depotId === d.id);
@@ -4912,12 +4913,13 @@ function staffAdjustMonth() {
     const minU = Math.ceil(staffMin(f) / size - 1e-9);
     const maxU = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => maxOf(f, q) / k)) + 1e-9);
     let n2 = n;
-    if (cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step)));
+    if (cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step))); // baisse : 10 % de l'effectif actuel
     else if (cover < S.coverLow) {
       const c = recentUnitCost(e);
       if (c !== null && marketPrice(g) - c <= 0) continue; // marge unitaire négative : on n'embauche pas
       const room = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => (free[q] || 0) / k)) + 1e-9);
-      n2 = Math.min(Math.max(n, maxU), n + Math.min(room, Math.max(1, Math.round(n * S.step))));
+      // Hausse : 10 % du maximum du site (pas de l'effectif actuel, qui part parfois de presque rien) ; jusqu'au maximum, selon les actifs libres
+      n2 = Math.min(Math.max(n, maxU), n + Math.min(room, Math.max(1, Math.round(maxU * S.step))));
       n2 = Math.min(n2, Math.max(n, maxU));
     }
     if (n2 === n) continue;
@@ -6846,6 +6848,8 @@ function ensureMoneyState() {
   if (!state.licenses) state.licenses = [];
   if (!state.techIdle) state.techIdle = {};
   for (const x of state.firms || []) if (x.closed) { const f = facilityById(x.facilityId); if (f && !f.ruin) f.ruin = { since: state.day, firmName: x.name }; }
+  // Patch 2, lot 6 (ajout) : les sites publics d'une partie antérieure reçoivent leur effectif de départ comme minimum
+  for (const f of state.facilities) if (!f.firm && f.staffMin === undefined) f.staffMin = Object.values(FACILITIES[f.type].start).reduce((t, n) => t + n, 0);
   // Phase 2 : gisements déjà reconnus, taille des gisements, sièges des ministères hérités d'une partie antérieure
   for (const c of state.cells) {
     if (c.surveyed && c.deposit && !c.found) { c.found = c.deposit; c.studied = true; }

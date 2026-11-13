@@ -963,7 +963,8 @@ const WAREHOUSE_EXPAND = { maxLevel: Infinity, // plus de plafond : 1 ha de terr
 const STAFFING = {
   coverLow: 2,               // sous 2 semaines de ventes en stock, avec une marge unitaire positive : l'effectif monte…
   coverHigh: 6,              // … au-delà de 6 semaines : il baisse ; entre les deux, il ne bouge pas
-  step: 0.1,                 // de 10 % (au moins une personne ; une équipe type pour un atelier), dans la limite du maximum et des actifs libres
+  step: 0.1,                 // baisse : 10 % de l'effectif actuel ; hausse : 10 % du maximum du site (pas de l'actuel, pour ne pas stagner en partant de peu)
+                             // (au moins une personne ; une équipe type pour un atelier), dans la limite du maximum et des actifs libres
   salesWeeks: 4,             // ventes moyennes : sur les 4 dernières semaines
   graceWeeks: 8,             // un site ouvert depuis moins de 8 semaines n'est pas ajusté (pas encore de ventes)
 };
