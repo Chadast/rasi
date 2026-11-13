@@ -866,6 +866,22 @@ function cellJournal(c) {
   return list.sort((a, b) => b.day - a.day).slice(0, 30);
 }
 
+// L'espace d'une case : surface utile, occupée, libre ; forêt, côte, poisson, palmeraie ; places d'indépendants
+function spaceHtml(c) {
+  let html = '<h3>Espace</h3><table>';
+  html += row('Surface utile', `${fmt(usefulHa(c))} ha sur ${fmt(SPACE.cellHa)} (${fmt(usefulHa(c) / SPACE.cellHa * 100)} %)`);
+  const parts = occupiedParts(c);
+  html += row('Occupée', parts.length ? `${fmt(occupiedHa(c))} ha <small>(${parts.map(([l, h]) => `${l} ${fmt(h)} ha`).join(' ; ')})</small>` : '—');
+  html += row('Libre', `<b>${fmt(freeHa(c))} ha</b>${settlementCells().includes(c) ? ' <small>(places d’indépendants : 1 ha chacun)</small>' : ''}`);
+  if (forestHa0(c) > 0) html += row('Forêt', `${fmt(forestHa(c))} ha sur ${fmt(forestHa0(c))} (${fmt(forestHa0(c) - forestHa(c))} ha défrichés)`);
+  if (palmHa(c)) html += row('Palmeraie naturelle', `${fmt(palmHa(c))} ha · ${fmt(palmMaxWorkers(c))} cueilleurs au plus`);
+  if (seaSides(c)) {
+    const F = fishOf(c);
+    html += row('Côte accostable', `${fmt(coastM(c))} m · ${fmt(fisheriesAt(c))} pêcherie${fisheriesAt(c) > 1 ? 's' : ''} (${fmt(Math.floor(shoreFreeM(c) / SPACE.fisheryShoreM))} de plus possibles)`);
+    html += row('Stock de poisson', `${fmt(F.stock)} t sur ${fmt(F.K)} à l’équilibre · prise soutenable ${fmt(fishMsyMonth(c))} t par mois`);
+  }
+  return html + '</table>';
+}
 function cellHtml(c) {
   let html = `<h2>Case ${cellName(c)}</h2>`;
   html += `<p class="sub">${fmt(c.x * MAP.cellKm)}–${fmt((c.x + 1) * MAP.cellKm)} km est · ${fmt(c.y * MAP.cellKm)}–${fmt((c.y + 1) * MAP.cellKm)} km sud de la frontière</p>`;
@@ -884,6 +900,7 @@ function cellHtml(c) {
     html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
   }
   html += '</table>';
+  if (isLandCell(c)) html += spaceHtml(c);
   if (c.x === state.landing.x && c.y === state.landing.y) html += note('Site de débarquement des colons, près de l’embouchure du fleuve. Ils y logent ; la préfecture, la police et la douane y siègent.');
   if (c.road) html += note('Une piste traverse cette case.');
   const stage = state.stages.find(s => s.x === c.x && s.y === c.y);

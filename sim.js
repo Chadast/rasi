@@ -323,7 +323,8 @@ function newGame(seed = MAP.seed) {
     shipCount: 0,
     workforce: {},                     // actifs libres après l'administration, par qualification (recalculé chaque semaine)
     worksTechs: WORKS.techStart,       // techniciens permanents des Travaux publics (un par chantier)
-    corps: { ...CORPS_START },         // corps des ouvriers voulu par les Travaux publics
+    corps: { ...CORPS_START },
+    indepLast: 0,                       // indépendants de la semaine passée (alerte quand on les chasse)         // corps des ouvriers voulu par les Travaux publics
     projects: [],
     stages: [],     // étapes de piste : sites possibles de futurs bourgs
     facilities: [], // exploitations en régie : forêt, carrière, scierie
@@ -1977,7 +1978,7 @@ const techMinistry = k => PROJECTS[facilityTemplate(TECHS[k].type)].ministry;
 const techLeft = k => Math.max(0, TECHS[k].effort - techState(k).points);
 // L'apprentissage d'un secteur va à sa première amélioration disponible
 const learnsNow = k => Object.keys(TECHS).find(j => TECHS[j].type === TECHS[k].type && techAvailable(j)) === k;
-const techEffectText = e => [e.output ? `+${fmt(e.output * 100)} % de production par ouvrier` : '', ...Object.entries(e.inputs || {}).map(([g, v]) => `${fmt(v * 100)} % ${ofGood(g)} par unité`)].filter(Boolean).join(', ');
+const techEffectText = e => e.regrowth ? 'la forêt se régénère (rotation de 30 ans) ; bûcherons limités à ce qu’elle rend' : [e.output ? `+${fmt(e.output * 100)} % de production par ouvrier` : '', ...Object.entries(e.inputs || {}).map(([g, v]) => `${fmt(v * 100)} % ${ofGood(g)} par unité`)].filter(Boolean).join(', ');
 // Effet des améliorations adoptées par un site, au rendement atteint par la pratique (70 % → 100 %)
 function techEffects(f) {
   const r = { output: 1, inputs: {} };
@@ -2540,6 +2541,7 @@ function tick() {
     ['transportWeek', transportWeek],     //    société de transport : charretiers, achats de charrettes
     ['produce', produce],                 // 5. production locale et prospections
     ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
+    ['landWeek', landWeek],               //    espace : poisson qui se reconstitue, indépendants chassés
     ['households', households],           //    ménages et commerçants : revenus, panier, achats, importations privées
     ['housingWeek', housingWeek],         //    logement : places bâties et entretenues sur l'épargne, abris du quai
     ['vacancies', () => { state.vacancyWeeks = vacancies().total >= 5 ? (state.vacancyWeeks || 0) + 1 : 0; }],
@@ -2574,7 +2576,7 @@ const siteOutputMonth = (def, staff = def.start) => isWorkshop(def) ? def.crewOu
 const facilitiesAt = c => state.facilities.filter(f => f.x === c.x && f.y === c.y);
 const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLowerCase() : FACILITIES[f.type].name} ${cellName(f)}`;
 // Postes d'un site selon son niveau d'agrandissement
-const maxOf = (f, q) => Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * ((f.level || 1) - 1)));
+const maxOf = (f, q) => landCap(f, q, Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * ((f.level || 1) - 1))));
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
 // Un site sur gisement ne grandit pas au-delà de ce que la taille du gisement permet
 const siteMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : EXPAND.maxLevel; };
@@ -2612,6 +2614,7 @@ function createExpansion(f) {
   if (lvl >= EXPAND.maxLevel) return 'Ce site est déjà à son niveau maximal.';
   if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
   if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce site est déjà en cours.';
+  { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.`; }
   const tpl = PROJECTS[facilityTemplate(f.type)];
   const k = EXPAND.costFactor * lvl;
   const materials = Object.fromEntries(Object.entries(tpl.materials).map(([g, q]) => [g, Math.ceil(q * k)]));
@@ -2818,6 +2821,19 @@ function produce() {
       f.lastOutput = 0;
       continue;
     }
+    // Un poste est pourvu par les habitants de la case ou des 8 voisines ; au-delà, il faut un bourg, un hameau ou un camp
+    if (!housedNear(cellOf(f))) {
+      for (const q in def.max) f.workers[q] = 0;
+      f.blockers.push('personne n’habite à moins d’une case : garder le camp du chantier (hameau) ou bâtir un bourg à côté');
+      f.lastOutput = 0;
+      continue;
+    }
+    if (f.type === 'logging' && forestHa(cellOf(f)) < 0.01) {
+      for (const q in def.max) f.workers[q] = 0;
+      f.blockers.push('forêt épuisée : la case est défrichée (la sylviculture la fait repousser)');
+      f.lastOutput = 0;
+      continue;
+    }
     for (const q in def.max) {
       f.workers[q] = ent.unpaid ? 0 : Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q), free[q] || 0));
       free[q] -= f.workers[q];
@@ -2858,7 +2874,13 @@ function produce() {
       }
     } else {
       out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
+      const cf = cellOf(f);
+      if (f.type === 'fishery') { const y = fishYield(cf); if (y < 0.99) f.blockers.push(`poisson raréfié : la pêche rend ${fmt(y * 100)} % (surpêche)`); out *= y; }
+      if (f.type === 'logging') out = Math.min(out, forestHa(cf) * SPACE.forestTPerHa / GOODS.rawWood.tons);
       if (out > room + 1e-9) { full(); out = room; }
+      // La ressource : les hectares coupés disparaissent (sans sylviculture), le poisson pris sort du stock
+      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa; if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
+      if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); }
     }
     d.stock[def.output] = (d.stock[def.output] || 0) + out;
     ent.unsold[def.output] = (ent.unsold[def.output] || 0) + out; // à l'entreprise tant qu'il n'est pas vendu
@@ -3325,8 +3347,8 @@ function adminShare() {
   return p ? a / p : 0;
 }
 // Travail indépendant : les terres et ateliers autour de la capitale, des bourgs et des hameaux
-const independentSlots = () => INDEPENDENT_SLOTS.capital + state.towns.length * INDEPENDENT_SLOTS.perTown
-  + state.cells.filter(c => c.hamlet).length * INDEPENDENT_SLOTS.perHamlet;
+// Places d'indépendants : les hectares libres des cases habitées (capitale, bourgs, hameaux), 1 ha chacun
+const independentSlots = () => Math.floor(settlementCells().reduce((t, c) => t + freeHa(c) / SPACE.independentHa, 0));
 const GROUP_ORDER_JOBS = ['contract', 'founders', 'migrants'];   // les contractuels viennent pour un emploi
 const GROUP_ORDER_LAND = ['founders', 'migrants'];               // les fondateurs ont les terres
 // Répartition des actifs de chaque groupe : salariés (par qualification), indépendants, chômeurs
@@ -3354,6 +3376,7 @@ function allocateLabor() {
     out[k].indep = Math.min(slots, free);
     slots -= out[k].indep;
   }
+  state.indepLast = Object.values(out).reduce((t, x) => t + x.indep, 0);
   for (const k in out) out[k].unemployed = out[k].actives - out[k].salariedN - out[k].indep;
   return out;
 }
@@ -3394,7 +3417,7 @@ function householdEstimate() {
 // Places bâties par case (state.places) ; les lots disent combien on peut en bâtir sur la case
 const placesAt = c => (state.places || {})[idx(c.x, c.y)] || 0;
 const isCapital = c => c.x === state.landing.x && c.y === state.landing.y;
-const lotsAt = c => isCapital(c) ? HOUSING.capitalLots : townAt(c) ? townAt(c).housing : HOUSING.unplannedLots;
+const lotsAt = c => (isCapital(c) ? HOUSING.capitalLots : 0) + townsAt(c).reduce((t, x) => t + x.housing, 0) || HOUSING.unplannedLots;
 // L'État est présent : un bâtiment public sur la case (bureau, entrepôt, port, site public, chantier public, bourg) ou une couverture non nulle
 const statePresent = c => c.coverage > 0 || isCapital(c) || !!townAt(c) || state.offices.some(o => o.x === c.x && o.y === c.y)
   || state.depots.some(d => d.x === c.x && d.y === c.y && d.warehouse) || state.facilities.some(f => f.x === c.x && f.y === c.y && !f.firm && !f.ruin)
@@ -3919,6 +3942,106 @@ function progressSurveys() {
   }
   state.surveys = state.surveys.filter(x => x.doneDay > state.day);
 }
+// ================= Espace (v2 finale, lot 4) =================
+// Surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies ; places des indépendants ; logement à une case
+const forestHa0 = c => c.forestHa0 ?? (c.forest ? SPACE.cellHa * (1 - SPACE.forestUseful) : 0);
+const forestHa = c => Math.max(0, c.forestHa ?? forestHa0(c));
+function usefulHa(c) {
+  if (!isLandCell(c)) return 0;
+  if (forestHa0(c) > 0) return SPACE.cellHa * SPACE.forestUseful + (forestHa0(c) - forestHa(c)); // défriché : devient utile
+  return SPACE.cellHa * (SPACE.usefulShare[c.terrain] ?? 0.5);
+}
+const townHa = places => SPACE.townHa * places / SPACE.townPlaces;
+const townsAt = c => state.towns.filter(t => t.x === c.x && t.y === c.y);
+const levelFactor = lvl => 1 + SPACE.levelShare * ((lvl || 1) - 1);
+// Emprise d'un site (ha utiles) : la ferme selon ses postes, les autres selon leur base et leur niveau
+function siteHa(type, level = 1) {
+  if (type === 'farm') return Math.round(FACILITIES.farm.max.N * (1 + EXPAND.perLevel * ((level || 1) - 1))) * SPACE.farmHaPerWorker;
+  return (SPACE.footprint[type] ?? 1) * levelFactor(level);
+}
+// Ce qu'un chantier en cours ou en attente réserve déjà sur sa case
+function projectHa(p) {
+  const tpl = PROJECTS[p.type];
+  if (!tpl || !tpl.effect) return 0;
+  if (tpl.effect.facility) return siteHa(tpl.effect.facility);
+  if (tpl.effect.town) return townHa(TOWN.housing);
+  if (tpl.effect.warehouse) return SPACE.warehouseHa * 2;
+  if (tpl.effect.unloadTPerWeek || tpl.effect.jetty) return SPACE.portHa;
+  if (tpl.effect.office) return SPACE.officeHa;
+  return 0;
+}
+function occupiedParts(c) {
+  const at = o => o.x === c.x && o.y === c.y;
+  const parts = [];
+  const add = (label, ha) => { if (ha > 0) parts.push([label, ha]); };
+  if (isCapital(c)) add('capitale', townHa(HOUSING.capitalLots));
+  for (const t of townsAt(c)) add(t.name, townHa(t.housing));
+  if (c.hamlet) add('hameau', townHa(HOUSING.unplannedLots));
+  for (const f of state.facilities.filter(at)) add(facilityName(f), siteHa(f.type, f.level));
+  for (const d of state.depots.filter(at)) {
+    if (allPorts().some(P => P.depotId === d.id)) add(d.name, SPACE.portHa);
+    else if (d.warehouse) add(d.name, SPACE.warehouseHa * (1 + (d.level || 1)));
+    else if (state.border && state.border.depotId === d.id) add(d.name, SPACE.outpostHa);
+  }
+  const inTown = isCapital(c) || townsAt(c).length > 0;
+  for (const o of state.offices.filter(at)) if (!inTown) add(OFFICE_TYPES[o.type].name, SPACE.officeHa);
+  if (c.road || c.paved) add(c.paved ? 'route empierrée' : 'piste', SPACE.roadHaPerKm * MAP.cellKm);
+  for (const p of state.projects.filter(p => at(p) && ['active', 'queued'].includes(p.status) && p.type !== 'expand')) add(`chantier : ${p.name}`, projectHa(p));
+  return parts;
+}
+const occupiedHa = c => occupiedParts(c).reduce((t, [, ha]) => t + ha, 0);
+const freeHa = c => Math.max(0, usefulHa(c) - occupiedHa(c));
+// Côte : 5 km par côté bordé par la mer, part accostable selon la bande de terrain
+const seaSides = c => isLandCell(c) ? neighbors4(c).filter(n => n.terrain === 'sea').length : 0;
+const coastM = c => seaSides(c) * SPACE.coastKmPerSide * 1000 * (SPACE.coastShare[c.terrain] ?? 0.1);
+const fisheriesAt = c => state.facilities.filter(f => f.type === 'fishery' && f.x === c.x && f.y === c.y && !f.ruin).length
+  + state.projects.filter(p => p.type === 'fishery' && p.x === c.x && p.y === c.y && ['active', 'queued'].includes(p.status)).length;
+const shoreFreeM = c => Math.max(0, coastM(c) - fisheriesAt(c) * SPACE.fisheryShoreM);
+// Stock de poisson d'une case côtière : il a une prise maximale soutenable ; la surpêche le fait baisser, il se reconstitue lentement
+function fishOf(c) {
+  if (!seaSides(c)) return null;
+  const K = seaSides(c) * SPACE.coastKmPerSide * SPACE.fishKPerCoastKm;
+  if (!c.fish) c.fish = { stock: K, K, catchMonth: 0, rest: false }; // rest : repos biologique (politique à venir)
+  c.fish.K = K;
+  return c.fish;
+}
+const fishMsyMonth = c => { const F = fishOf(c); return F ? F.K * SPACE.fishGrowthMonth / 4 : 0; };
+const fishYield = c => { const F = fishOf(c); return F ? Math.min(1, F.stock / (F.K / 2)) : 0; }; // à moitié plein, la pêche rend tout
+// Palmeraie naturelle : 30 % d'une case de plage (et les basses terres humides à palmiers)
+const palmHa = c => isLandCell(c) && (c.terrain === 'beach' || c.palm) ? SPACE.cellHa * SPACE.palmShare : 0;
+const palmMaxWorkers = c => Math.floor(palmHa(c) * SPACE.palmTPerHaYear / SPACE.palmTPerWorkerYear);
+// Forêt : ha coupés par bûcheron et par an (la productivité les augmente)
+const haPerLogger = f => (FACILITIES.logging.perWorkerMonth * 12 / SPACE.forestTPerHa) * techEffects(f).output;
+const hasRegrowth = f => Object.keys(f.techs || {}).some(k => TECHS[k].effect.regrowth);
+const sustainableLoggers = f => Math.floor(forestHa(cellOf(f)) / SPACE.forestRotationYears / Math.max(1e-9, haPerLogger(f)));
+// Plafond d'un site selon la terre : palmiers de la case, forêt durable avec la sylviculture
+function landCap(f, q, n) {
+  if (q !== 'N') return n;
+  if (f.type === 'palm') return Math.min(n, palmMaxWorkers(cellOf(f)));
+  if (f.type === 'logging' && hasRegrowth(f)) return Math.min(n, sustainableLoggers(f));
+  return n;
+}
+// Où l'on habite : la capitale, un bourg, un hameau, un camp en service (habités)
+const dwelling = c => c.pop > 0 && (isCapital(c) || townsAt(c).length > 0 || c.hamlet || state.projects.some(p => p.camp && p.camp.status === 'active' && p.x === c.x && p.y === c.y));
+function housedNear(c) {
+  const r = SPACE.neighborRadius;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const n = cellAt(c.x + dx, c.y + dy); if (n && dwelling(n)) return true; }
+  return false;
+}
+// Cases où vivent des indépendants : capitale, bourgs, hameaux ; une place par hectare libre
+const settlementCells = () => state.cells.filter(c => isLandCell(c) && (isCapital(c) || townsAt(c).length || c.hamlet));
+// Chaque semaine : la forêt recule (sans sylviculture), le poisson se reconstitue
+function landWeek() {
+  for (const c of state.cells) {
+    if (!c.fish) continue;
+    const F = fishOf(c), g = SPACE.fishGrowthMonth / WEEKS_PER_MONTH;
+    F.stock = Math.max(0, Math.min(F.K, F.stock + g * F.stock * (1 - F.stock / F.K) + (F.stock < 1 ? g * F.K * 0.01 : 0)));
+  }
+  // Indépendants chassés : quand un bourg, une ferme ou un chantier prend leurs hectares
+  const slots = independentSlots(), before = state.indepLast || 0;
+  if (before > slots + 0.5) addLog(`${fmt(before - slots)} indépendants chassés de leurs terres : un bourg, une ferme ou un chantier a pris les hectares qu’ils cultivaient.`);
+}
+
 // ================= Alertes du Gouverneur (v2 finale, lot 2) =================
 // Un événement devient une alerte pendant quelques semaines ; les autres alertes suivent une condition vraie aujourd'hui.
 // level : 0 urgent, 1 à surveiller, 2 information ; go : où agir ({ action, id, sec, sub })
@@ -4061,9 +4184,13 @@ function computeAlerts() {
 }
 // Logement : un bourg plein à 90 % (le détail par bourg vient avec le modèle de l'espace)
 function housingAlerts() {
-  const h = housingState();
-  if (!h.capacity || h.pop < h.capacity * ALERTS.housingFull) return [];
-  return [{ key: 'housing', level: 1, text: `Logements pleins à ${fmt(h.pop / h.capacity * 100)} % : il faut un nouveau bourg.`, go: goTo('construction') }];
+  const out = [];
+  for (const c of state.cells) {
+    if (!(isCapital(c) || townsAt(c).length)) continue;
+    const lots = lotsAt(c);
+    if (lots > 0 && c.pop >= lots * ALERTS.housingFull) out.push({ key: 'housing:' + c.x + ':' + c.y, level: 1, text: `Logements de ${isCapital(c) ? 'la capitale' : townsAt(c)[0].name} pleins à ${fmt(c.pop / lots * 100)} % (${fmt(c.pop)} habitants pour ${fmt(lots)} lots) : il faut un nouveau bourg (${fmt(freeHa(c))} ha libres sur la case).`, go: goTo('construction') });
+  }
+  return out;
 }
 // Marchés et commerçants (lot 6)
 const marketAlerts = () => [];
@@ -4231,7 +4358,7 @@ const maxWorkers = p => Object.values(p.labor).reduce((s, l) => s + l.max, 0);
 // Les équipes de piste logent toujours au camp, qui suit le front
 // Logements : le débarquement et les bourgs officiels ; temps de marche jusqu'au plus proche
 const homeDays = c => Math.min(travelDays(homeCell(), c), ...state.towns.map(t => travelDays(cellOf(t), c)));
-const needsCamp = p => p.type === 'segment' || homeDays(cellAt(p.x, p.y)) > CAMP.commuteMaxDays;
+const needsCamp = p => p.type === 'segment' || !housedNear(cellAt(p.x, p.y));
 const campKit = p => Object.fromEntries(Object.entries(CAMP.kitPerPlace).map(([g, q]) => [g, Math.ceil(q * maxWorkers(p))]));
 const campNeeds = p => [['food', CAMP.foodTPerWorkerWeek], ['water', p.camp && p.camp.water ? CAMP.waterTPerWorkerWeek : 0]].filter(n => n[1] > 0);
 const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
@@ -4242,9 +4369,13 @@ function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
   if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
-  if (tpl.site === 'plain' && !(c.terrain === 'plain' && !c.forest)) return 'Il faut une case de plaine non boisée.';
-  if (tpl.site === 'fishing' && !(isCoast(c) && (c.terrain === 'beach' || allPorts().some(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; })))) return 'Il faut une plage accostable ou un port.';
-  if (tpl.site === 'palm' && !c.palm) return 'Il faut une case à palmiers (basses terres humides, au bord de la lagune ou du fleuve).';
+  if (tpl.site === 'plain' && !['plain', 'plateau', 'river'].includes(c.terrain)) return 'Il faut une terre plate (plaine, plateau ou vallée du fleuve).';
+  if (tpl.site === 'fishing' && !isCoast(c)) return 'Il faut une case au bord de la mer.';
+  if (tpl.site === 'fishing' && shoreFreeM(c) < SPACE.fisheryShoreM) return `Plus de rivage accostable libre ici (${fmt(shoreFreeM(c))} m ; il en faut ${fmt(SPACE.fisheryShoreM)} par pêcherie).`;
+  if (tpl.site === 'palm' && !palmHa(c)) return 'Il faut une case de plage ou une case à palmiers (basses terres humides).';
+  if (tpl.site === 'forest' && forestHa(c) < 1) return 'La forêt de cette case est entièrement coupée.';
+  { const need = PROJECTS[Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl)] && projectHa({ type: Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) });
+    if (need > 0 && freeHa(c) + (self ? projectHa(self) : 0) < need) return `Pas assez de terre libre : ${fmt(freeHa(c))} ha utiles libres sur la case, il en faut ${fmt(need)}.`; }
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   if (tpl.effect && tpl.effect.warehouse && warehouses().some(w => w.x === c.x && w.y === c.y)) return 'Il y a déjà un entrepôt ici.';
@@ -4252,7 +4383,6 @@ function siteError(tpl, c, self = null) {
   if (tpl.effect && tpl.effect.unloadTPerWeek && portHere && portHere.built) return 'Il y a déjà un port ici.';
   if (tpl.effect && tpl.effect.portLevel && !(portHere && portLevel(portHere) === 'port')) return 'Il faut un port initial sur cette case.';
   if (tpl.effect && tpl.effect.jetty && portHere && portHere.unloadTPerWeek >= tpl.effect.jetty) return 'Il y a déjà un quai ici.';
-  if (tpl.effect && tpl.effect.town && state.towns.some(t => t.x === c.x && t.y === c.y)) return 'Cette case est déjà un bourg officiel.';
   if (tpl.site === 'limestone' && c.found !== 'limestone') return 'Il faut un gisement de calcaire confirmé : faire une étude détaillée d’abord.';
   if (tpl.site === 'iron' && c.found !== 'iron') return 'Il faut un gisement de fer confirmé par une étude détaillée.';
   if (tpl.site === 'clay' && c.found !== 'clay') return 'Il faut un gisement d’argile confirmé par une étude détaillée.';
@@ -4264,7 +4394,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.effect && tpl.effect.office && tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
   // Une exploitation de chaque type par case (une case fait 5 km de côté)
   const kind = tpl.effect && tpl.effect.facility;
-  if (kind && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y && !f.ruin) ||
+  if (kind && kind !== 'farm' && kind !== 'fishery' && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y && !f.ruin) ||
       state.projects.some(p => p !== self && ['active', 'queued'].includes(p.status) && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility === kind && p.x === c.x && p.y === c.y)))
     return `Il y a déjà une ${FACILITIES[kind].name.toLowerCase()} sur cette case.`;
   if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
@@ -4736,7 +4866,8 @@ function buildPort(p, unloadTPerWeek) {
 function foundTown(p) {
   const c = cellAt(p.x, p.y);
   const atLanding = c.x === state.landing.x && c.y === state.landing.y;
-  const name = atLanding ? 'Bourg du débarquement' : c.hamlet ? `Bourg de ${cellName(c)} (ancien hameau)` : `Bourg de ${cellName(c)}`;
+  const n = townsAt(c).length;
+  const name = (atLanding ? 'Bourg du débarquement' : c.hamlet ? `Bourg de ${cellName(c)} (ancien hameau)` : `Bourg de ${cellName(c)}`) + (n ? ` (${n + 1})` : '');
   const wasHamlet = !!c.hamlet;
   c.hamlet = false;
   state.towns.push({ x: c.x, y: c.y, name, housing: TOWN.housing, day: state.day });
@@ -5376,7 +5507,7 @@ const EXT_LABELS = {
 const AUDIT_STEPS = {
   between: 'Décisions du joueur entre deux semaines (commandes, dossiers, prêts, recapitalisations)',
   openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
-  immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
+  immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', landWeek: 'Espace (forêt, poisson, terres)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
   roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', logistics: 'Logistique, importations et exportations',
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société nationale de transport (salaires, charrettes)', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
@@ -5654,6 +5785,9 @@ function migrateFinale(fromVersion) {
   state.alertMute = state.alertMute || {};
   state.archive = state.archive || {};
   state.bankruptcies = state.bankruptcies ?? state.firms.filter(x => x.closed).length;
+  // Lot 4 : forêt en hectares ; un site sans logement à moins d'une case : ses ouvriers vivaient sur place (hameau)
+  for (const c of state.cells) if (c.forest && c.forestHa === undefined) { c.forestHa0 = forestHa0(c); c.forestHa = c.forestHa0; }
+  if (fromVersion < 20) for (const f of state.facilities) { const c = cellOf(f); if (!f.ruin && !housedNear(c)) { c.hamlet = true; c.pop = Math.max(c.pop || 0, Object.values(f.wanted || {}).reduce((t, n) => t + n, 0)); } }
   // Lot 3 : les Transports se détachent du Commerce ; la capitainerie était dans le bureau du commerce
   if (fromVersion < 20 && hqBuilt('commerce') && !(state.hqGranted || []).includes('transport')) state.hqGranted = [...(state.hqGranted || []), 'transport'];
   if (fromVersion < 20 && state.budgets.commerce !== undefined && state.budgets.transport === undefined) state.budgets.transport = state.budgets.commerce;

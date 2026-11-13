@@ -213,7 +213,7 @@ const START_GROUPS = {
   migrants: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
 };
 // Travail indépendant : les terres et ateliers autour des lieux habités. Au-delà, les actifs sans emploi sont au chômage.
-const INDEPENDENT_SLOTS = { capital: 200, perTown: 100, perHamlet: 25 };
+// (lot 4 : les places d'indépendants sont les hectares libres des cases habitées, voir SPACE)
 // Corps des ouvriers de chantier, employé par les Travaux publics : effectif voulu au départ.
 // Il est payé en entier ; dans la limite des actifs libres (après l'administration et les exploitations).
 const CORPS_START = { N: 25, Q: 3 };
@@ -230,6 +230,38 @@ const WORKS = {
   recruitMin: 2,         // au moins 2 recrues par semaine
   recallDecay: 0.1,      // renvoyés encore rappelables : −10 % par semaine
 };
+// ---------- Espace (v2 finale, lot 4) ----------
+// Une case fait 5 × 5 km, soit 2 500 ha. Surface utile : part de la case où l'on peut bâtir, cultiver ou loger.
+const SPACE = {
+  cellHa: 2500,              // hectares d'une case
+  usefulShare: { plain: 0.85, plateau: 0.8, river: 0.7, ridge: 0.6, beach: 0.5, pass: 0.4, lagoon: 0.3, mountain: 0.25 }, // part utile par terrain
+  forestUseful: 0.3,         // case boisée : 30 % utile, le reste est de la forêt (en hectares)
+  levelShare: 0.5,           // un agrandissement ajoute la moitié de l'emprise de base par niveau
+  farmHaPerWorker: 1,        // ferme vivrière : 1 ha par ouvrier (20 ha au niveau 1)
+  footprint: { charcoal: 2, quarry: 5, clayPit: 3, ironMine: 5, fishery: 0.5, sawpit: 0.5, toolworks: 0.1, bloomery: 1, brickworks: 2, soapworks: 0.2, logging: 0, palm: 0 }, // ha au niveau 1
+  warehouseHa: 1,            // entrepôt : 1 ha, plus 1 ha par niveau
+  portHa: 5,                 // port
+  officeHa: 0.4,             // bureaux, dispensaire, police : sur la réserve administrative d'un bourg, sinon 0,4 ha
+  outpostHa: 1,              // avant-poste
+  roadHaPerKm: 1,            // piste ou route : 1 ha par km traversé
+  townHa: 18.5,              // bourg de 600 places : 18,5 ha (65 % de lots, 20 % de voirie, 10 % de réserve administrative, 5 % de marché)
+  townPlaces: 600,           // places d'un bourg
+  townShares: { lots: 0.65, roads: 0.2, admin: 0.1, market: 0.05 }, // découpage d'un bourg
+  lotM2PerPerson: 200,       // 200 m² de lot par habitant
+  independentHa: 1,          // un indépendant cultive 1 ha, sur la case où il habite
+  neighborRadius: 1,         // un poste est pourvu par les habitants de sa case ou des 8 cases voisines
+  coastKmPerSide: 5,         // 5 km de côte par côté bordé par la mer
+  coastShare: { beach: 0.6, plain: 0.6, ridge: 0.3, lagoon: 0.3, river: 0.3, plateau: 0.1, mountain: 0.1, pass: 0.1 }, // part accostable
+  fisheryShoreM: 200,        // une pêcherie prend 200 m de rivage accostable
+  palmShare: 0.3,            // une case de plage porte une palmeraie naturelle sur 30 % de sa surface (750 ha)
+  palmTPerHaYear: 0.35,      // huile de palme par hectare et par an
+  palmTPerWorkerYear: 0.84,  // un cueilleur récolte 0,84 t par an (≈ 2,4 ha)
+  forestTPerHa: 108,         // bois brut par hectare coupé (1 ha par bûcheron et par an = 9 t par mois)
+  forestRotationYears: 30,   // avec la sylviculture, la forêt se régénère sur 30 ans
+  fishKPerCoastKm: 24,       // stock de poisson à l'équilibre, par km de côte (t)
+  fishGrowthMonth: 0.1,      // reconstitution : 10 % par mois au plus (logistique) ; prise soutenable = 2,4 t par mois et par 4 km
+};
+
 // Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
 const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', clayPit: 'primary',
   charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', brickworks: 'secondary', soapworks: 'secondary' };
@@ -689,6 +721,7 @@ const DIRECTIONS = {
 const TECHS = {
   axes:        { type: 'logging',   name: 'Haches et coins de qualité', description: 'Des haches d’acier trempé et des coins de fer au lieu des outils de traite : l’abattage va plus vite et les manches cassent moins.', effect: { output: 0.15 }, effort: 1500, months: 6 },
   oxSkidding:  { type: 'logging',   name: 'Débardage par bœufs', description: 'Des attelages de bœufs tirent les grumes jusqu’à la piste au lieu de les rouler à bras : moins d’hommes au débardage, plus au front de coupe.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['axes'] },
+  silviculture: { type: 'logging', name: 'Sylviculture', description: 'Pépinières, plantations et coupes réglées sur une rotation de 30 ans : la forêt se régénère au lieu de reculer. Le nombre de bûcherons se règle sur ce que la forêt rend chaque année.', effect: { regrowth: true }, effort: 3000, months: 12, requires: ['axes'] },
   rotation:    { type: 'logging',   name: 'Coupes réglées', description: 'Des parcelles coupées à tour de rôle, les beaux arbres gardés comme semenciers : la forêt se renouvelle et le bois reste proche.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['oxSkidding'] },
   blasting:    { type: 'quarry',    name: 'Poudre de mine', description: 'La poudre noire fend le banc de calcaire en gros blocs au lieu du pic et de la masse : beaucoup plus de pierre par journée.', effect: { output: 0.25 }, effort: 2500, months: 9 },
   winches:     { type: 'quarry',    name: 'Treuils et plans inclinés', description: 'Des treuils à bras et des plans inclinés remontent les blocs du fond de la carrière : on exploite plus profond sans perdre d’hommes au portage.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['blasting'] },
