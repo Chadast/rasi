@@ -730,9 +730,9 @@ function renderHoverInfo() {
   const el = document.getElementById('hoverinfo');
   if (pick) {
     const c = hover && isLandCell(hover) ? hover : null;
-    if (pick.kind === 'roadEnd') {
+    if (pick.kind === 'roadEnd' || pick.kind === 'roadStart') {
       const info = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de marche depuis le port${c.y === 0 ? ' (frontière nord)' : ''}` : '';
-      el.innerHTML = `<b>Destination de la piste</b> : cliquez une case · Échap pour annuler${info}`;
+      el.innerHTML = `<b>${pick.kind === 'roadEnd' ? 'Arrivée' : 'Départ'} de la route</b> : cliquez n’importe quelle case à terre · Échap pour annuler${info}`;
     } else {
       const p = projectById(pick.projectId);
       const err = hover ? siteError(PROJECTS[p.type], hover) : null;
@@ -3307,8 +3307,8 @@ function roadSheetHtml(p) {
     html += `<p>${PROJECTS.road.description}</p>`;
     const pts = roadPoints();
     const sel = (key, cur) => `<select data-road="${key}" data-id="${p.id}">${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${q.name} (${cellName(q)})</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
-    html += `<div class="form">De ${sel('from', p.from || cellOf(portDepot()))} à ${sel('dest', p.dest)} · revêtement <select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste (charrettes 20 km/j, 1 t)</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée (27 km/j, 1,5 t, calcaire et cantonniers)</option></select> ${button('pick-road-end', 'Arrivée sur la carte…', `data-id="${p.id}"`)}</div>`;
-    html += note('On ne relie que des entrepôts (ports compris), des bourgs ou l’avant-poste ; les exploitations rejoignent le point relié le plus proche hors piste. Une route empierrée se paie en calcaire et en cantonniers ; sans entretien, elle redevient piste.');
+    html += `<div class="form">De ${sel('from', p.from || cellOf(portDepot()))} à ${sel('dest', p.dest)} · revêtement <select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste (charrettes 20 km/j, 1 t)</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée (27 km/j, 1,5 t, calcaire et cantonniers)</option></select> ${button('pick-road-start', 'Départ sur la carte…', `data-id="${p.id}"`)} ${button('pick-road-end', 'Arrivée sur la carte…', `data-id="${p.id}"`)}</div>`;
+    html += note('Le départ et l’arrivée se choisissent dans les listes (capitale, ports et entrepôts, bourgs, hameaux, étapes, sites, chantiers, avant-poste) ou n’importe où à terre sur la carte. Une route empierrée se paie en calcaire et en cantonniers ; sans entretien, elle redevient piste.');
     if (!segs.length) html += '<p class="warn">Aucun tracé possible jusqu’à cette destination.</p>';
   }
 
@@ -3483,6 +3483,7 @@ function onAction(btn) {
     case 'card-close': ui.cardOpen = null; break;
     case 'pick-site': return startPick({ kind: 'site', projectId: id });
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
+    case 'pick-road-start': return startPick({ kind: 'roadStart', projectId: id });
     case 'launch': { const p = projectById(id), err = launchProject(p); toast(err || (p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics')); break; }
     case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1); if (err) toast(err); break; }
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
@@ -3546,13 +3547,13 @@ function onAction(btn) {
 }
 
 function onMapClick(c) {
-  if (pick && pick.kind === 'roadEnd') {
+  if (pick && (pick.kind === 'roadEnd' || pick.kind === 'roadStart')) {
     const p = projectById(pick.projectId);
-    const port = portDepot();
-    if (!roadPoints().some(q => q.x === c.x && q.y === c.y)) return toast('Une route ne relie que des entrepôts (ports compris), des bourgs ou l’avant-poste.');
-    p.dest = { x: c.x, y: c.y };
+    if (!isLandCell(c)) return toast('Une route se trace à terre.');
+    const key = pick.kind === 'roadEnd' ? 'dest' : 'from', was = p[key];
+    p[key] = { x: c.x, y: c.y };
     planRoad(p);
-    if (!p.plan.length) return toast('Aucun tracé possible jusqu’à cette case.');
+    if (!p.plan.length) { p[key] = was; planRoad(p); return toast('Aucun tracé possible jusqu’à cette case (même case, ou inaccessible à pied).'); }
     cancelPick();
   } else if (pick && pick.kind === 'site') {
     const p = projectById(pick.projectId);

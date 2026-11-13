@@ -290,7 +290,7 @@ const GROUP_DEFS = {
 };
 // Les 400 colons de 1860 : 240 actifs, 160 personnes à charge, et l'épargne apportée
 const START_GROUPS = {
-  founders: { actives: { N: 71, Q: 20, T: 2, D: 7 }, dependents: 300, savings: 240 * 300 }, // 100 actifs pour 400 colons ; les cadres restent ; épargne apportée inchangée (72 000)
+  founders: { actives: { N: 68, Q: 20, T: 5, D: 7 }, dependents: 300, savings: 240 * 300 }, // 100 actifs pour 400 colons ; les cadres restent ; épargne apportée inchangée (72 000)
   contract: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
   migrants: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
 };
@@ -391,7 +391,7 @@ const DISCONTENT = { unemployment: 80, hunger: 100, precarious: 40, rate: 0.05 }
 const IMMIGRATION = {
   originWage: { bahari: 130, visiwani: 80, continent: 60 }, // salaire d'un manœuvre au pays d'origine
   bahari: { everyWeeks: 13, baseShip: 50, subsidyPerHead: 40, subsidyBoost: 1.6,
-            activeShare: 0.25, mix: { N: 0.85, Q: 0.12, D: 0.03 }, savingsPerActive: 300 }, // épargne apportée : 3 mois de salaire de base par actif
+            activeShare: 0.25, mix: { N: 0.79, Q: 0.12, T: 0.06, D: 0.03 }, savingsPerActive: 300 }, // 6 % de techniciens (T) // épargne apportée : 3 mois de salaire de base par actif
   // Contractuels : ils n'apportent rien et renvoient chez eux une part de leur salaire (sortie d'or)
   visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1, savingsPerActive: 0, remitShare: 0.3 },
   continent: { basePerWeek: 2.5, activeShare: 0.25, savingsPerActive: 100 },  // 1 mois de salaire de base par actif
@@ -711,7 +711,7 @@ const PROJECTS = {
     laterName: 'Route',
     ministry: 'works',
     repeatable: true,
-    laterDescription: 'Piste ou route empierrée entre deux points reliables (entrepôts et ports, bourgs, avant-poste), par segments d’une journée de marche, chacun avec son camp. Les deux bouts se choisissent sur la carte.',
+    laterDescription: 'Piste ou route empierrée entre deux cases au choix (capitale, port, entrepôt, bourg, hameau, site, ou n’importe quelle case à terre), par segments d’une journée de marche, chacun avec son camp. Les deux bouts se choisissent dans la liste ou sur la carte.',
     description: 'Piste charretière du port à la frontière nord, par segments d’une journée de marche. Chaque segment a son camp, qui avance avec le front ; chaque fin de segment est une étape, site possible d’un futur bourg.',
     kind: 'road',
   },
@@ -772,7 +772,8 @@ const FRICHE = {
 // entreprises publiques, sociétés privées. Les commerçants privés gardent les biens de consommation des ménages.
 const DISTRIBUTION = {
   name: 'Société nationale de distribution',
-  capital: 30000,        // capital de départ versé par le Trésor (les stocks de l'État s'y ajoutent, à leur valeur)
+  capitalShare: 0.5,     // capital de départ : la moitié du Trésor à son lancement (tout l'approvisionnement passe par elle)
+  capital: 30000,        // capital d'une partie ancienne (la Société existait avant cette règle)
   margin: 0.05,          // marge de distribution sur le coût rendu
   recapital: 10000,      // recapitalisation par le Trésor, à la demande du joueur
 };

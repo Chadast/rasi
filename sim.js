@@ -985,7 +985,7 @@ function shipLicenses() {
     // La Société expédie ce que sa caisse permet ; le reste partira avec la caisse des semaines suivantes
     const unit = importQuote(l.good, 1, b.route).cost;
     // (pour les commerçants, elle garde un cinquième de son capital pour les besoins de l'État)
-    const floor = l.key === 'traders' ? DISTRIBUTION.capital * 0.2 : 0;
+    const floor = l.key === 'traders' ? (state.snd.capital || DISTRIBUTION.capital) * 0.2 : 0;
     const qty = Math.min(l.toShip, Math.floor(Math.max(0, state.snd.cash - floor) / Math.max(1e-9, unit)));
     if (qty * GOODS[l.good].importPrice < TRADERS.minImportValue && qty < l.toShip) { l.blocked = `pénurie : la ${DISTRIBUTION.name} n’a que ${fmt(Math.max(0, state.snd.cash))} en caisse ; la cargaison partira par morceaux`; continue; }
     const err = placeImport(l.good, qty, true, 'snd', b.route, null, toPort, { license: l.id, forTraders: l.key === 'traders' });
@@ -2796,7 +2796,7 @@ function buyGoods(g, qty, d = null, buyer = null) {
 // Création de la Société : capital en argent versé par le Trésor, et apport des stocks que l'État détenait déjà
 function createDistribution() {
   state.snd = sndNew();
-  const cash = DISTRIBUTION.capital;
+  const cash = Math.round(Math.max(0, state.treasury) * DISTRIBUTION.capitalShare);
   state.snd.cash = cash;
   state.snd.capital = cash;
   state.treasury -= cash;
@@ -3027,8 +3027,8 @@ function treasuryAdvances() {
     const adv = -snd.cash;
     if (!snd.advance) addLog(`Le Trésor fait une avance à la ${DISTRIBUTION.name}.`);
     snd.cash = 0; snd.advance += adv; state.pendingAdvances = (state.pendingAdvances || 0) + adv;
-  } else if (snd.advance > 0 && snd.cash > DISTRIBUTION.capital / 3) {
-    const repay = Math.min(snd.advance, snd.cash - DISTRIBUTION.capital / 3);
+  } else if (snd.advance > 0 && snd.cash > (snd.capital || DISTRIBUTION.capital) / 3) {
+    const repay = Math.min(snd.advance, snd.cash - (snd.capital || DISTRIBUTION.capital) / 3);
     snd.cash -= repay; snd.advance -= repay; flow('advanceRepaid', repay);
   }
   const T = state.snt;
@@ -5444,6 +5444,11 @@ function roadPoints() {
   for (const w of warehouses()) add(cellOf(w), w.name);
   for (const t of state.towns) add(cellAt(t.x, t.y), t.name);
   for (const p of state.projects.filter(p => p.type === 'outpost' && p.status !== 'draft')) add(cellAt(p.x, p.y), `Avant-poste ${cellName(p)}`);
+  add(cellAt(state.landing.x, state.landing.y), 'Capitale');
+  for (const c of state.cells.filter(c => c.hamlet)) add(c, `Hameau ${cellName(c)}`);
+  for (const s of state.stages || []) add(cellAt(s.x, s.y), `Étape n° ${s.n} (${cellName(s)})`);
+  for (const f of state.facilities.filter(f => !f.ruin)) add(cellOf(f), facilityName(f));
+  for (const p of state.projects.filter(p => p.type !== 'road' && p.type !== 'segment' && ['active', 'queued'].includes(p.status))) add(cellAt(p.x, p.y), `Chantier : ${p.name}`);
   return pts;
 }
 // Destination par défaut : le point reliable le plus éloigné du départ, sinon la frontière nord
@@ -6257,7 +6262,7 @@ function applyState(s) {
   if (older) setTimeout(() => toast('Partie d’une version antérieure : chargée, mais certains éléments récents peuvent manquer'), 2100);
   if (!state.snd) {
     const inKind = createDistribution();
-    addLog(`Création de la ${DISTRIBUTION.name} : ${fmt(DISTRIBUTION.capital)} de capital versé par le Trésor, et les stocks de l’État apportés (${fmt(inKind)}).`);
+    addLog(`Création de la ${DISTRIBUTION.name} : ${fmt(state.snd.capital)} de capital versé par le Trésor, et les stocks de l’État apportés (${fmt(inKind)}).`);
   }
   ensureMoneyState();
   state.districts = state.districts || [];
