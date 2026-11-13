@@ -1065,7 +1065,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage' };
+  '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers');
@@ -1277,6 +1277,8 @@ const SECRETARIATS = {
   health: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Santé publique', ['Santé publique']], ['Budget', ['@opex', '@capex']]]]],
   defense: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Budget', ['@opex', '@capex']]]]],
 };
+// Chaque ministère a un onglet « Recommandations » : les rapports spontanés de son ministre (ou de celui qui porte le portefeuille)
+for (const id in SECRETARIATS) if (isMinistryId(id)) SECRETARIATS[id].splice(1, 0, ['Recommandations', ['@fn:recs']]);
 // Chaque ministère (sauf la Recherche elle-même) a un onglet « Veille technologique »
 // (l'Économie et l'Agriculture ont la recherche de chaque filière dans la direction qui gère ses sites)
 for (const id in SECRETARIATS) if (id !== 'research' && id !== 'holdings' && !DIRECTIONS[id] && isMinistryId(id)) SECRETARIATS[id].push(['Veille technologique', ['@watch']]);
@@ -1305,8 +1307,9 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
+const WIDE_FN = new Set(['recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
 const SEC_FN = {
+  recs: id => recsHtml(id),
   countries: () => countriesHtml(),
   marketFiles: () => marketFilesHtml(),
   transit: () => transitHtml(),
@@ -1754,6 +1757,33 @@ function alertLink(a) {
   const attrs = Object.entries({ id: g.id, sec: g.sec, sub: g.sub, page: g.page }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
   return `<a href="#" data-action="${g.action || 'goto'}" ${attrs}>${a.text}</a>`;
 }
+// Recommandations des ministres : celles d'un portefeuille (ou toutes, chez le Gouverneur), avec le rythme de leur auteur
+function recCadenceText(desk) {
+  const c = recCadence(desk), L = c.author;
+  if (!L) return '';
+  const who = desk === 'governor' ? `Le Gouverneur, ${L.name}` : `Le ministre ${desk === 'finance' ? 'des Finances' : desk === 'interior' ? 'de l’Intérieur' : `(${bureauName(desk)})`}, ${L.name}`;
+  if (!c.days) return `${who}, compétence ${fmt(L.competence)}/5 : incompétent, il n’écrit aucune recommandation.`;
+  const others = portfoliosOf(desk).length - 1;
+  return `${who}, compétence ${fmt(L.competence)}/5 : un rapport tous les ${fmt(c.days)} jours`
+    + (c.eff < 1 ? ` (${fmt(c.base)} s’il n’avait que son ministère ; ${others ? `il porte ${fmt(others)} portefeuille${others > 1 ? 's' : ''} de plus` : 'portefeuille tenu à titre provisoire'}, efficacité ${fmt(c.eff * 100)} %)` : '')
+    + (state.recNext && state.recNext[desk] !== undefined ? `, prochain vers le ${shortDate(state.recNext[desk])}.` : '.');
+}
+function recsHtml(ministry) {
+  const all = ministry === null, R = (state.recs || []).filter(r => all || r.ministry === ministry);
+  let html = `<h3>Recommandations${all ? ' des ministres' : ''}</h3>`;
+  if (all) html += '<ul class="list">' + recDesks().map(d => `<li>${recCadenceText(d)}</li>`).join('') + '</ul>';
+  else html += `<p>${recCadenceText(deskOf(ministry))}</p>`;
+  if (!R.length) return html + note('Aucune recommandation pour l’instant.');
+  const unread = R.filter(r => r.status === 'new').length;
+  if (unread) html += `<p>${button('rec-read', 'Tout marquer comme lu', all ? '' : `data-ministry="${ministry}"`)}</p>`;
+  html += '<table class="grid recs"><tr><th>Date</th>' + (all ? '<th>Ministère</th>' : '') + '<th>Recommandation</th><th></th></tr>';
+  for (const r of R) {
+    html += `<tr><td>${shortDate(r.day)}</td>${all ? `<td>${bureauName(r.ministry)}</td>` : ''}`
+      + `<td>${r.status === 'new' ? '<span class="stamp blue">Nouveau</span> ' : ''}<b>${r.title}</b><br>${r.text}<br><small>${r.author}, compétence ${fmt(r.competence)}/5</small></td>`
+      + `<td>${alertLink({ text: 'Y aller', go: r.go })}<br>${button('rec-done', 'Suivie', `data-id="${r.id}" data-outcome="suivie" class="small"`)} ${button('rec-done', 'Classer', `data-id="${r.id}" data-outcome="classée" class="small"`)}</td></tr>`;
+  }
+  return html + '</table>';
+}
 function alertsHtml() {
   const al = computeAlerts();
   let html = '<h3>Alertes</h3>';
@@ -1778,6 +1808,7 @@ function governorSummary() {
   let html = alertsHtml();
   html += '<h3>Demandes des ministères</h3>' + dossiersHtml(null) + governorLicensesHtml();
   html += urgentMissionsHtml();
+  html += recsHtml(null);
   // Sans Relations extérieures, une mission de prospection à la fois
   if (!ministryShown('foreign')) {
     delete viewCache.foreign;
@@ -1808,6 +1839,25 @@ function unemploymentChart(h) {
     + `<p class="legend"><span class="k a-other"></span> autre chômage <span class="k a-tech"></span> chômage technique <span class="k a-layoff"></span> renvois des chantiers · aujourd’hui ${fmt(tot[last])} % (technique ${fmt(tech[last])} %, renvois ${fmt(lay[last])} %)</p>`;
 }
 
+// Une ou plusieurs séries sur un même graphique, au dessin de la courbe du chômage : aire sous la première, filets de grille,
+// axe à gauche (zéro compris), dates aux deux bouts, dernière valeur de chaque série dans la légende
+function seriesChart(h, lines) {
+  if (h.length < 2) return note('La courbe se dessine après deux semaines.');
+  const W = 600, H = 180, pad = 54, cls = ['s0', 's1', 's2'];
+  const vals = lines.map(([, f]) => h.map(r => Number(f(r)) || 0));
+  const all = vals.flat(), lo = Math.min(0, ...all), hi = Math.max(...all, lo + 1);
+  const max = hi + (hi - lo) * 0.08, min = lo < 0 ? lo - (hi - lo) * 0.08 : 0;
+  const x = i => pad + i / (h.length - 1) * (W - pad - 4), y = v => H - 18 - (v - min) / (max - min) * (H - 30);
+  const pts = v => v.map((u, i) => `${x(i).toFixed(1)},${y(u).toFixed(1)}`).join(' ');
+  const ticks = [min, (min + max) / 2, max].map(v => `<text x="${pad - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text><line x1="${pad}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`).join('')
+    + (min < 0 ? `<line x1="${pad}" x2="${W - 4}" y1="${y(0)}" y2="${y(0)}" class="zero"/>` : '');
+  const base = Math.max(min, 0), last = h.length - 1;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${lines.map(l => l[0]).join(', ')}">${ticks}`
+    + `<polygon points="${pts(vals[0])} ${x(last).toFixed(1)},${y(base).toFixed(1)} ${x(0).toFixed(1)},${y(base).toFixed(1)}" class="fill"/>`
+    + vals.map((v, k) => `<polyline points="${pts(v)}" class="line ${cls[k]}"/>`).join('')
+    + `<text x="${pad}" y="${H - 3}">${shortDate(h[0].day)}</text><text x="${W - 4}" y="${H - 3}" text-anchor="end">${shortDate(h[last].day)}</text></svg>`
+    + `<p class="legend">${lines.map(([l], k) => `<span class="k ${cls[k]}"></span> ${l} : <b>${fmt(vals[k][last])}</b>`).join(' ')}</p>`;
+}
 // Institut des statistiques : séries hebdomadaires
 function sparkline(values, color = 'var(--ink)') {
   if (values.length < 2) return '<svg class="spark"></svg>';
@@ -1819,24 +1869,43 @@ function sparkline(values, color = 'var(--ink)') {
 function statsSummary() {
   const h = state.history;
   if (!h.length) return note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');
-  const last = h.slice(-52);
-  const series = [
-    ['PIB / sem.', r => r.gdp || 0], ['PIB par habitant / an', r => r.pop ? (r.gdp || 0) * WEEKS_PER_YEAR / r.pop : 0],
-    ['Trésorerie', r => r.treasury], ['Solde de la semaine', r => r.net], ['Dépenses de la semaine', r => r.expenses || 0],
-    ['Population', r => r.pop], ['Couverture (%)', r => r.coverage * 100], ['Stocks à terre (t)', r => r.stockT],
-    ['Cargaisons en mer (t)', r => r.sea], ['Ouvriers sur les chantiers', r => r.workers],
-    ['Revenu des ménages / sem.', r => r.income || 0], ['Chômage (%)', r => (r.unemployment || 0) * 100], ['Habitat précaire', r => r.precarious || 0], ['Couverture alimentaire (%)', r => (r.food ?? 1) * 100],
-    ['Recettes propres / sem.', r => r.own || 0], ['Douane / sem.', r => r.customs || 0],
-    ['Sortie d’or / sem.', r => r.goldOut || 0], ['Entrée d’or / sem.', r => r.goldIn || 0],
-    ['Trésorerie des entreprises', r => r.entCash || 0],
-    ['Réserve privée', r => r.reserve || 0], ['Dette locale', r => r.debt || 0],
+  const H2 = h.slice(-104);
+  const M = WEEKS_PER_MONTH;
+  // Séries par thème : chaque graphique reprend le dessin de la courbe du chômage (aire sous la première série, filets de grille)
+  const THEMES = [
+    ['Production et revenus', [
+      ['PIB (par mois)', [['PIB', r => (r.gdp || 0) * M]]],
+      ['PIB par habitant (par an)', [['PIB par habitant', r => r.pop ? (r.gdp || 0) * WEEKS_PER_YEAR / r.pop : 0]]],
+      ['Revenu des ménages (par mois)', [['Revenu', r => (r.income || 0) * M]]],
+    ]],
+    ['Finances publiques', [
+      ['Trésorerie', [['Trésorerie', r => r.treasury]]],
+      ['Recettes et dépenses (par mois)', [['Dépenses', r => (r.expenses || 0) * M], ['Recettes propres', r => (r.own || 0) * M], ['dont douane', r => (r.customs || 0) * M]]],
+      ['Solde de la semaine', [['Solde', r => r.net]]],
+      ['Dette locale', [['Dette', r => r.debt || 0]]],
+    ]],
+    ['Or, épargne et entreprises', [
+      ['Or (par mois)', [['Sortie d’or', r => (r.goldOut || 0) * M], ['Entrée d’or', r => (r.goldIn || 0) * M]]],
+      ['Réserve privée (épargne)', [['Réserve', r => r.reserve || 0]]],
+      ['Trésorerie des entreprises publiques', [['Trésorerie', r => r.entCash || 0]]],
+    ]],
+    ['Population et conditions de vie', [
+      ['Population', [['Habitants', r => r.pop]]],
+      ['Couvertures (%)', [['Alimentaire', r => (r.food ?? 1) * 100], ['Administrative', r => r.coverage * 100]]],
+      ['Habitat précaire', [['Sans place', r => r.precarious || 0]]],
+    ]],
+    ['Logistique et chantiers', [
+      ['Stocks (t)', [['À terre', r => r.stockT], ['En mer', r => r.sea]]],
+      ['Ouvriers sur les chantiers', [['Ouvriers', r => r.workers]]],
+    ]],
   ];
-  let html = `<h3>Séries</h3><p class="sub">${fmt(last.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="stats">`;
-  for (const [label, f] of series) {
-    const v = last.map(f);
-    html += `<div><span>${label}</span><b>${fmt(v[v.length - 1])}</b>${sparkline(v)}</div>`;
+  let html = '';
+  for (const [theme, charts] of THEMES) {
+    html += `<h3>${theme}</h3><p class="sub">${fmt(H2.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="charts">`;
+    if (theme === 'Population et conditions de vie') html += `<div class="chart-card"><p class="chart-title"><b>Chômage (%)</b></p>${unemploymentChart(H2)}</div>`;
+    for (const [title, lines] of charts) html += `<div class="chart-card"><p class="chart-title"><b>${title}</b></p>${seriesChart(H2, lines)}</div>`;
+    html += '</div>';
   }
-  html += '</div>';
   // PIB par branche : valeurs ajoutées de la dernière semaine, par mois
   if (state.gdpParts) {
     const P = state.gdpParts, tot = Object.values(P).reduce((t, v) => t + v, 0) || 1;
@@ -1879,7 +1948,7 @@ function financeSummary() {
     ['Audit de la monnaie', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'écart' : 'juste', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'neg' : 'pos'],
   ]);
   html += priceIndexHtml();
-  html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <b>${fmt(state.taxRate * 100)} %</b> · Douane à l’importation <input type="number" min="0" max="${fmt(TRADE_TAX.customsMax * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
+  html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <input type="number" min="0" max="${fmt(TAX.incomeMax * 100)}" step="1" value="${Math.round(state.taxRate * 100)}" data-rate="income" class="small"> % · Douane à l’importation <input type="number" min="0" max="${fmt(TRADE_TAX.customsMax * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
   const line = (label, v, cls = '') => row(label, `<span class="${cls}">${fmtSigned(v * m)}</span>`);
 
   // Synthèse
@@ -2075,7 +2144,12 @@ function gdpHtml() {
   const weeks = state.history.filter(r => r.gdp !== undefined).length;
   let html = '<h3>PIB et ratios</h3><table>';
   html += row('PIB du mois (4 dernières semaines)', fmt(mo));
-  html += row(`PIB annuel (${weeks >= WEEKS_PER_YEAR ? '12 derniers mois' : `annualisé sur ${fmt(weeks)} semaines`})`, `<b>${fmt(y)}</b>`);
+  const F = gdpFiscal(), pct = v => `${fmtSigned(v * 100)} %`;
+  html += row(`PIB en glissement annuel (${weeks >= WEEKS_PER_YEAR ? '12 derniers mois' : `annualisé sur ${fmt(weeks)} semaines`})`,
+    `<b>${fmt(y)}</b>${F.yoy !== null ? ` <small>(${pct(F.yoy)} sur les 12 mois d’avant)</small>` : ''}`);
+  html += row(`PIB de l’année fiscale ${F.year - 1} (close)`, F.prevTotal !== null ? fmt(F.prevTotal) : '<small>pas encore connu</small>');
+  html += row(`Année fiscale ${F.year} à ce jour (${fmt(F.weeks)} semaines)`, `${fmt(F.ytd)}${F.prevSame !== null ? ` <small>· même période en ${F.year - 1} : ${fmt(F.prevSame)}${F.growth !== null ? `, soit ${pct(F.growth)}` : ''}</small>` : ''}`);
+  html += row(`Projection de l’année fiscale ${F.year}`, `<b>${fmt(F.projection)}</b> <small>${F.growth !== null ? `(${F.year - 1} × la croissance à période égale)` : '(annualisée : pas d’année close pour comparer)'}</small>`);
   html += row('PIB par habitant', fmt(pop ? y / pop : 0) + ' par an');
   html += row('Vérification par les revenus', `${fmt(yi)} <small>(écart ${fmtSigned(yi - y)} : salaires dus non payés, ou arriérés payés)</small>`);
   html += row('Dette publique', `${fmt(debt)} · ${y > 0 ? fmt(debt / y * 100) : '—'} % du PIB`);
@@ -3591,6 +3665,8 @@ function onAction(btn) {
     }
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
     case 'tech-open': ui.techOpen = ui.techOpen === btn.dataset.tech ? null : btn.dataset.tech; break;
+    case 'rec-done': { const r = (state.recs || []).find(x => x.id === Number(btn.dataset.id)); if (r) { state.recs = state.recs.filter(x => x !== r); archive('recs', r, btn.dataset.outcome || 'classée'); } break; }
+    case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
     case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;
     case 'counter-open': ui.counter = ui.counter === id ? null : id; break;
     case 'research-start': { const k = btn.dataset.tech, f = (ui.rs || {})[k] || { mode: 'delay', value: TECHS[k].months }; toast(startProgram(k, f.mode, Number(f.value)) || 'Programme lancé'); break; }
@@ -3741,7 +3817,13 @@ function setupUi() {
     }
     if (e.target.dataset.rate) {
       const v = Math.max(0, Number(e.target.value) || 0) / 100;
-      if (e.target.dataset.rate === 'customs') state.customsRate = Math.min(TRADE_TAX.customsMax, v);
+      if (e.target.dataset.rate === 'income') {
+        const nv = Math.min(TAX.incomeMax, v), up = nv - state.taxRate;
+        // relever l'impôt mécontente les ménages qui le paient (fondateurs d'abord) ; le baisser les apaise un peu
+        if (up) addDiscontent({ founders: up * 100 * (up > 0 ? TAX.discontentPerPoint : TAX.reliefPerPoint), migrants: up * 100 * (up > 0 ? TAX.discontentPerPoint / 2 : TAX.reliefPerPoint / 2) });
+        state.taxRate = nv;
+      }
+      else if (e.target.dataset.rate === 'customs') state.customsRate = Math.min(TRADE_TAX.customsMax, v);
       else if (e.target.dataset.rate === 'corporate') state.corporateTaxRate = Math.min(0.5, v);
       else if (e.target.dataset.rate === 'entReserve') state.entReserveMonths = clamp(Math.round(v * 100), 0, 24);
       else state.dividendRate = Math.min(1, v);

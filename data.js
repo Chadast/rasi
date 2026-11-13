@@ -373,6 +373,21 @@ const ALERTS = {
   housingFull: 0.9,         // logements pleins à 90 %
 };
 const ALERT_LEVELS = ['Urgent', 'À surveiller', 'Information'];
+// Impôt sur les revenus : réglable aux Finances (0-30 %) ; chaque point de hausse mécontente, chaque point de baisse apaise un peu
+const TAX = { incomeMax: 0.3, discontentPerPoint: 2, reliefPerPoint: 1 };
+// Recommandations des ministres : un rapport spontané, une recommandation, selon la compétence du ministre
+// (1/5 : incompétent, jamais ; 2/5 : tous les 30 jours ; 3/5 : 15 ; 4/5 : 10 ; 5/5 : 6). Un ministère qui porte
+// des portefeuilles écrit pour tous, mais moins souvent : délai ÷ efficacité (Finances à 67 % : 45 jours au lieu de 30).
+const RECOMMENDATIONS = {
+  periodDays: { 1: 0, 2: 30, 3: 15, 4: 10, 5: 6 },
+  repeatDays: 90,        // la même recommandation ne revient pas avant 3 mois
+  keep: 60,              // recommandations gardées (les plus anciennes partent à l'archive)
+  importValueMonth: 300, // une importation compte au-delà de 300 par mois
+  warehouseFill: 0.7,    // entrepôt plein à 70 % : l'agrandir
+  unemployment: 0.08,    // chômage au-delà de 8 %
+  autonomyMonths: 6,     // moins de 6 mois d'autonomie de trésorerie
+  idleTreasuryMonths: 24, // plus de 2 ans de dépenses courantes qui dorment au Trésor
+};
 // Étapes d'une recherche : quarts de l'effort (alerte « étape franchie »)
 const RESEARCH_STAGES = [
   { share: 0.25, name: 'Relevés et premiers essais', where: 'sur un site de la filière, dans le pays', what: 'on observe le travail tel qu’il se fait et on essaie la nouvelle méthode sur une petite parcelle ou un atelier' },
