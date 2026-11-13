@@ -72,13 +72,13 @@ const PORT_RESERVES = { food: 200, tools: 10 }; // 200 sacs (20 t)
 // sells : ce que le pays vend, avec un facteur de prix ('all' = la tutelle vend de tout, sauf ce qui ne s'exporte que de Rasi).
 // Routes de terre : seulement par un poste frontière (l'avant-poste nord) ; fret jusqu'à la frontière, puis transport terrestre.
 const ROUTES = {
-  visiwani: { name: 'Visiwani',        mode: 'sea',  weeks: 1, freightPerTon: 6,  sells: { consumerGoods: 1 } },
+  visiwani: { name: 'Visiwani',        mode: 'sea',  weeks: 1, freightPerTon: 6,  sells: { consumerGoods: 1, palmOil: 1 } },
   bahari:   { name: 'Bahari',          mode: 'sea',  weeks: 4, freightPerTon: 22, sells: 'all' },
-  irin:     { name: 'Irin',            mode: 'sea',  weeks: 6, freightPerTon: 28, sells: { iron: 0.85, tools: 0.85 } },
+  irin:     { name: 'Irin',            mode: 'land', weeks: 4, freightPerTon: 20, sells: { iron: 0.85, tools: 0.85 }, transit: true }, // par la terre, à travers le col : seulement avec un accord de transit
   far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { consumerGoods: 0.9 } },
   agba:     { name: 'Agba',            mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
   aarin:    { name: 'Aarin',           mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
-  miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { consumerGoods: 1, food: 1 } },
+  miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { consumerGoods: 1, fish: 1, tools: 1 } },
 };
 // Transport terrestre en charrette, compté dans les prix et dans les comptes des entreprises
 const LAND = { costPerTonKm: 0.7 };
@@ -94,7 +94,7 @@ const EXPORT = { refFreightPerTon: 22 };
 const MARKETS = {
   visiwani: { name: 'Visiwani', role: 'nation insulaire, importe presque tout',
     buys: { rawWood: [60, 150, 0.95, 1.1], sawnWood: [20, 60, 0.95, 1.1], limestone: [60, 150, 0.95, 1.1], food: [100, 300, 0.95, 1.05], fish: [2000, 8000, 0.95, 1.05] },
-    sells: { consumerGoods: [0.9, 1] } },
+    sells: { consumerGoods: [0.9, 1], palmOil: [0.95, 1.05] } },
   bahari: { name: 'Bahari', role: 'puissance maritime, tutelle',
     buys: { palmOil: [10, 30, 0.95, 1.05] },
     sells: { tools: [0.85, 0.95], consumerGoods: [0.9, 1], iron: [0.9, 1] } },
@@ -103,7 +103,7 @@ const MARKETS = {
     sells: { iron: [0.75, 0.85], tools: [0.75, 0.85] } },
   miji: { name: 'Miji', role: 'confédération de l’est, par la frontière',
     buys: { rawWood: [50, 150, 0.9, 1.05], limestone: [30, 80, 0.9, 1.05], fish: [2000, 6000, 0.9, 1.05] },
-    sells: { consumerGoods: [0.95, 1.05], food: [0.85, 0.95] } },
+    sells: { consumerGoods: [0.95, 1.05], fish: [0.85, 0.95], tools: [0.9, 1] } },
   agba: { name: 'Agba', role: 'ancien État de l’ouest, par la frontière',
     buys: { sawnWood: [5, 15, 0.9, 1], tools: [5, 20, 0.9, 1] },
     sells: { food: [0.8, 0.9] } },
@@ -114,6 +114,51 @@ const MARKETS = {
     buys: { palmOil: [20, 60, 1, 1.15] },
     sells: { consumerGoods: [0.8, 0.9] } },
 };
+// ---------- Pays voisins et marchés extérieurs (v2 finale, lot 8) ----------
+// Le relief fait bouchon : des chaînes de montagnes longent les côtes, de vastes plaines à l'intérieur. Rasi : 10 000 km², au bout d'un cap.
+const COUNTRIES = {
+  visiwani: { position: 'en face, île de 40 km de long', role: 'plantations', areaKm2: 2500, pop1860: 175000 },
+  agba:     { position: 'ouest (terre)', role: 'ancien État, s’élargit vers l’intérieur', areaKm2: 90000, pop1860: 1800000 },
+  miji:     { position: 'est (terre)', role: 'nation commerciale, longue bande côtière', areaKm2: 55000, pop1860: 830000 },
+  aarin:    { position: 'milieu (terre)', role: 'nation bipolaire, en guerre, sur la plaine', areaKm2: 50000, pop1860: 1500000 },
+  irin:     { position: 'col du milieu, grande nation du nord', role: 'puissance sidérurgique', areaKm2: 300000, pop1860: 6000000 },
+};
+const DEMAND = {
+  popGrowthYear: 0.01,      // la population de chaque pays croît d'environ 1 % par an
+  // Consommation par habitant et par an (t ; briques en milliers, outils en caisses)
+  perCapitaYear: { food: 0.2, rawWood: 0.5, sawnWood: 0.02, fish: 0.008, limestone: 0.03, bricks: 0.01, soap: 0.002, charcoal: 0.03, palmOil: 0.003, tools: 0.05 },
+  countedInUnits: ['bricks', 'tools'],
+  // Part produite sur place (1 = autosuffisant ou vendeur)
+  selfShare: {
+    visiwani: { food: 0.4, rawWood: 0.3, sawnWood: 0.2, fish: 0.8, limestone: 0.2, bricks: 0.3, soap: 0.2, charcoal: 0.3, palmOil: 1, tools: 0 },
+    agba:     { food: 1, rawWood: 0.9, sawnWood: 0.8, fish: 0.9, limestone: 0.9, bricks: 0.9, soap: 0.7, charcoal: 0.9, palmOil: 0.5, tools: 0.5 },
+    miji:     { food: 0.5, rawWood: 0.6, sawnWood: 0.6, fish: 1, limestone: 0.7, bricks: 0.6, soap: 0.6, charcoal: 0.6, palmOil: 0.5, tools: 1 },
+    aarin:    { food: 1, rawWood: 0.5, sawnWood: 0.4, fish: 0.3, limestone: 0.5, bricks: 0.5, soap: 0.4, charcoal: 0.5, palmOil: 0.5, tools: 0.3 },
+    irin:     { food: 0.4, rawWood: 0.5, sawnWood: 0.6, fish: 0.5, limestone: 0.6, bricks: 0.8, soap: 0.6, charcoal: 0.5, palmOil: 0.3, tools: 1 },
+  },
+  // Demande industrielle d'Irin : 20 000 t de fer par an (par tonne de fer)
+  irinIronTYear: 20000,
+  irinPerIronT: { charcoal: 6, limestone: 0.5, ironOre: 0.5, clay: 0.2, rawWood: 0.3 },
+  irinIndustryShare: 0.10,  // part de base de Rasi dans la demande industrielle d'Irin
+  baseShare: { visiwani: 0.20, miji: 0.10, aarin: 0.10, agba: 0.05, irin: 0.02 }, // part captable de base
+  shareCapMult: 3,          // la part est plafonnée à 3 fois la part de base
+  minOfferShare: 0.02,      // une offre propose au moins 2 % du débouché
+  unlimited: 100000,        // Bahari et le marché lointain : sans limite pratique (le quai de Rasi limite)
+  unlimitedGoods: ['palmOil', 'fish', 'soap'],
+  priceRange: [0.9, 1.05],  // prix offerts, en part du prix départ Rasi
+};
+// Accord de transit (nécessaire pour Irin) : poste frontière, puis accord avec un pays de passage
+const TRANSIT = {
+  via: ['agba', 'miji', 'aarin'],
+  feeRange: [0.05, 0.15],   // droit de transit : 5 à 15 % de la valeur, payé au pays de passage
+  years: [3, 10],           // durée
+  colWeeks: 2,              // plus 2 semaines pour le col
+  colFreightPerTon: 10,     // fret du tronçon du col
+  aarinCloseChance: 0.15,   // la guerre ferme la route d'Aarin d'un mois à l'autre
+  aarinReopenChance: 0.4,
+};
+// Étude de marché : un dossier du pays, qui vieillit (une nouvelle mission le met à jour)
+const MARKET_STUDY = { staleMonths: 12 };
 // Durée (mois) et coût total (envoyé D, deux assistants Q, voyage, frais de représentation) selon la destination
 const MISSIONS = {
   visiwani: { months: [1, 2], cost: [1500, 2500] },

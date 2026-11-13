@@ -1260,7 +1260,7 @@ const SECRETARIATS = {
     ['Missions', [['En cours', ['Préparer une mission', 'Destinations', 'Missions en cours']], ['Archive', ['@fn:archiveMissions']]]],
     ['Offres', [['En cours', ['Offres rapportées par les missions']], ['Archive', ['@fn:archiveOffers']]]],
     ['Contrats', ['@fn:stateContracts']],
-    ['Relations par pays', ['@fn:relations', 'Fournisseurs trouvés']],
+    ['Relations par pays', [['Relations', ['@fn:relations', 'Fournisseurs trouvés']], ['Pays voisins', ['@fn:countries']], ['Dossiers de marché', ['@fn:marketFiles']], ['Transit vers Irin', ['@fn:transit']]]],
   ],
   agriculture: [
     ['Secrétariat général', [
@@ -1304,8 +1304,11 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
+const WIDE_FN = new Set(['countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
 const SEC_FN = {
+  countries: () => countriesHtml(),
+  marketFiles: () => marketFilesHtml(),
+  transit: () => transitHtml(),
   merchants: () => merchantsHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
@@ -2473,6 +2476,41 @@ function enterpriseSheetHtml(only) {
   return html + '</div>';
 }
 
+// Pays voisins : position, rôle, population, ce qu'ils achètent (débouché pour Rasi) et vendent, route
+function countriesHtml() {
+  let html = '<h3>Pays voisins et marchés extérieurs</h3><table class="grid"><tr><th>Pays</th><th>Position et rôle</th><th>Superficie</th><th>Population</th><th>Part captable</th><th>Route</th></tr>';
+  for (const c in COUNTRIES) {
+    const C = COUNTRIES[c], cap = captureShare(c);
+    html += `<tr><td><b>${MARKETS[c].name}</b></td><td>${C.position} ; ${C.role}</td><td>${fmt(C.areaKm2)} km²</td><td>${fmt(countryPop(c))}</td><td>${fmt(cap.share * 100)} % <small>(base ${fmt(cap.base * 100)} %)</small></td><td>${routeOpen(c) ? 'ouverte' : '<span class="warn">fermée</span>'}${c === 'aarin' && !aarinOpen() ? ' <small>(guerre)</small>' : ''}${c === 'irin' ? ' <small>(par la terre, avec un accord de transit)</small>' : ''}</td></tr>`;
+  }
+  html += `<tr><td><b>Bahari</b></td><td>hors carte (mer) ; puissance maritime, tutelle</td><td>—</td><td>—</td><td>huile de palme, poisson, savon sans limite pratique</td><td>ouverte</td></tr><tr><td><b>Marché lointain</b></td><td>hors carte (mer) ; débouché lointain</td><td>—</td><td>—</td><td>huile de palme, poisson, savon sans limite pratique</td><td>ouverte</td></tr></table>`;
+  html += note('Rasi, 10 000 km² au bout d’un cap, est le plus petit pays. Le relief fait bouchon : des chaînes de montagnes longent les côtes, de vastes plaines s’étendent à l’intérieur. Débouché d’un pays pour un bien = population × consommation par habitant × (1 − part produite sur place) ÷ 12 × part captable par Rasi (relation, régularité des livraisons, prix, route ; au plus 3 fois la part de base). Le détail par bien vient d’une étude de marché.');
+  return html;
+}
+// Dossiers de marché rapportés par les missions « étude de marché »
+function marketFilesHtml() {
+  const F = state.marketFiles || {};
+  let html = '<h3>Dossiers de marché</h3>';
+  if (!Object.keys(F).length) return html + note('Aucun dossier. Une mission « étude de marché » rapporte celui du pays visité : tous les biens qu’il achète et vend, les volumes, les prix, les concurrents, la part de Rasi et les leviers pour la monter.');
+  for (const [c, f] of Object.entries(F)) {
+    const age = (state.day - f.day) / 30.44;
+    html += `<div class="card"><h4>${MARKETS[c].name} ${age > MARKET_STUDY.staleMonths ? '<span class="stamp amber">Dossier ancien</span>' : ''}<small>étude du ${shortDate(f.day)} (il y a ${fmt(Math.round(age))} mois) · population ${fmt(f.pop)} · part de Rasi ${fmt(f.share * 100)} % (base ${fmt(f.base * 100)} %)</small></h4>`;
+    html += '<table class="grid"><tr><th>Il achète</th><th>Importation par mois</th><th>Débouché pour Rasi</th><th>Prix départ Rasi</th></tr>'
+      + f.buys.map(b => `<tr><td>${GOODS[b.good].name}</td><td>${DEMAND.countedInUnits.includes(b.good) ? qtyLabel(b.good, b.importsT) : fmt(b.importsT) + ' t'}</td><td>${b.outlet ? cargo(b.good, b.outlet) : '—'}</td><td>${fmt(b.price[0])} à ${fmt(b.price[1])}</td></tr>`).join('') + '</table>';
+    html += `<p>Il vend : ${f.sells.length ? f.sells.map(s => `${GOODS[s.good].name.toLowerCase()} (${Array.isArray(s.factor) ? `${fmt(s.factor[0] * 100)} à ${fmt(s.factor[1] * 100)} %` : fmt(s.factor * 100) + ' %'} du prix mondial)`).join(', ') : 'rien à Rasi'}. Concurrents en place : ${f.competitors.join(', ')}.</p>`;
+    html += '<table>' + f.levers.map(([l, t]) => row(l, t)).join('') + '</table></div>';
+  }
+  return html + note(`Un dossier vieillit : au-delà de ${fmt(MARKET_STUDY.staleMonths)} mois, une nouvelle mission le met à jour.`);
+}
+// Transit vers Irin
+function transitHtml() {
+  const t = activeTransit();
+  let html = '<h3>Transit vers Irin</h3>';
+  html += t ? `<table>${row('Pays de passage', MARKETS[t.via].name)}${row('Droit de transit', fmt(t.fee * 100) + ' % de la valeur, payé au pays de passage')}${row('Jusqu’au', shortDate(t.endDay))}${row('Plafond mensuel', t.cap ? fmt(t.cap) + ' t' : 'aucun')}${row('Route', `${fmt(ROUTES.irin.weeks)} semaines, fret ${fmt(ROUTES.irin.freightPerTon)} par tonne (deux tronçons)${routeOpen('irin') ? '' : ' — <span class="warn">fermée (guerre d’Aarin)</span>'}`)}</table>`
+    : note('Aucun accord : Irin n’est joignable que par la terre, à travers le col. Il faut un poste frontière ouvert (avant-poste nord), puis une mission « accord de transit » vers Agba, Miji ou Aarin.');
+  html += '<table class="grid"><tr><th>Par</th><th>Semaines jusqu’à Irin</th><th>Stabilité</th></tr>' + TRANSIT.via.map(v => `<tr><td>${MARKETS[v].name}</td><td>${fmt(ROUTES[v].weeks + TRANSIT.colWeeks)}</td><td>${v === 'aarin' ? `plus court, mais la guerre ferme la route certains mois${aarinOpen() ? '' : ' (fermée en ce moment)'}` : 'plus long, mais stable'}</td></tr>`).join('') + '</table>';
+  return html + note(`Termes : droit de ${fmt(TRANSIT.feeRange[0] * 100)} à ${fmt(TRANSIT.feeRange[1] * 100)} % de la valeur, ${fmt(TRANSIT.years[0])} à ${fmt(TRANSIT.years[1])} ans, plafond de tonnage facultatif. La route sert dans les deux sens : exportations vers Irin, importations de fer et d’outils.`);
+}
 // Marchés et commerçants : places, file d'attente, demande non servie ; chaque commerçant, sa caisse, son stock, sa marge, ses prix
 function merchantsHtml() {
   let html = '<h3>Marchés</h3>';
@@ -2869,6 +2907,7 @@ function interiorSummary() {
 // ---------- Relations extérieures : missions, offres, relations ----------
 // L'état actuel d'une offre, en clair
 function offerState(o) {
+  if (o.kind === 'transit') return `accord de transit vers Irin : droit de ${fmt(o.fee * 100)} % de la valeur, ${fmt(o.years)} ans${o.cap ? `, au plus ${fmt(o.cap)} t par mois` : ''}`;
   if (o.kind === 'agreement') return `accord commercial : ${agreementText(o)} ; ${fmt(o.years)} ans${o.customsCut ? ', douane réduite' : ''}`;
   if (o.kind === 'loan') return `prête ${fmt(o.amount)} sur ${fmt(o.years)} ans à ${pct1(o.rate)} % (mensualité ${fmt(o.monthly)}) ; garantie : ${guaranteeText(o.guarantee)}`;
   if (o.kind === 'buyer') return `achète ${cargo(o.good, o.monthly)} par mois à ${fmt(o.price)} départ Rasi, ${fmt(o.months)} mois, préavis ${fmt(o.notice ?? DIPLOMACY.noticeMonths)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
@@ -2897,13 +2936,14 @@ function knownLimitsText(o) {
   if (k.minRate) out.push(`taux au moins ${pct1(k.minRate)} %`);
   if (k.maxAmount) out.push(`montant au plus ${fmt(k.maxAmount)}`);
   if (k.maxYears) out.push(`durée au plus ${fmt(k.maxYears)} ans`);
+  if (k.minFee) out.push(`droit de transit au moins ${fmt(k.minFee * 100)} %`);
   return out.length ? out.join(' ; ') : 'rien encore : un refus ou une contre-offre les révèle';
 }
 function offerCard(o) {
   const name = MARKETS[o.country].name, rel = state.relations[o.country] ?? DIPLOMACY.relationStart, b = relationBoost(o.country);
   const [a1, a2] = NEGOTIATION.answerWeeks;
   const status = o.pending ? `<span class="stamp amber">En attente</span> réponse vers le ${shortDate(o.pending.dueDay)}` : o.locked ? '<span class="stamp">Négociation close</span>' : o.round ? '<span class="stamp blue">Contre-offre</span>' : '<span class="stamp blue">Offre</span>';
-  let html = `<div class="card offer"><h4>${name} · ${o.kind === 'buyer' ? 'achat' : o.kind === 'supplier' ? 'vente' : o.kind === 'loan' ? 'prêt' : 'accord'}${o.good ? ' · ' + GOODS[o.good].name.toLowerCase() : ''} ${status}</h4><table>`;
+  let html = `<div class="card offer"><h4>${name} · ${o.kind === 'buyer' ? 'achat' : o.kind === 'supplier' ? 'vente' : o.kind === 'loan' ? 'prêt' : o.kind === 'transit' ? 'transit' : 'accord'}${o.good ? ' · ' + GOODS[o.good].name.toLowerCase() : ''} ${status}</h4><table>`;
   html += row('Offre actuelle', offerState(o));
   const gain = offerGain(o);
   if (gain) html += row('Rentabilité', gain);
@@ -2916,7 +2956,7 @@ function offerCard(o) {
   const log = o.log || [];
   if (log.length) html += '<table class="grid"><tr><th>Tour</th><th>Rasi demande</th><th>Réponse</th></tr>' + log.map(e => `<tr><td>${fmt(e.round)}<br><small>${shortDate(e.day)}</small></td><td>${e.ask}</td><td>${e.answer ? `${name} ${e.answer}${e.answerDay ? ` <small>(${shortDate(e.answerDay)})</small>` : ''}` : '<small>en attente</small>'}</td></tr>`).join('') + '</table>';
   else if (o.history && o.history.length) html += `<p><small>${o.history.join(' ')}</small></p>`;
-  html += `<p>${button('accept-offer', o.kind === 'loan' ? 'Emprunter' : o.kind === 'agreement' ? 'Signer l’accord' : o.kind === 'buyer' ? 'Signer' : 'Retenir', `data-id="${o.id}"`)} ${counterButton(o)} ${button('reject-offer', 'Écarter', `data-id="${o.id}"`)}</p>`;
+  html += `<p>${button('accept-offer', o.kind === 'loan' ? 'Emprunter' : o.kind === 'agreement' || o.kind === 'transit' ? 'Signer l’accord' : o.kind === 'buyer' ? 'Signer' : 'Retenir', `data-id="${o.id}"`)} ${counterButton(o)} ${button('reject-offer', 'Écarter', `data-id="${o.id}"`)}</p>`;
   if (ui.counter === o.id && !o.pending && !o.locked) html += `<table>${counterFormHtml(o)}</table>`;
   return html + '</div>';
 }
@@ -2941,9 +2981,9 @@ function foreignSummary() {
   const ref = md.kind === 'sell' ? Math.round(exportPrice(md.good, md.country)) : 100;
   html += `<h3>Préparer une mission</h3><div class="form">
     Destination <select data-mission="country">${Object.keys(MISSIONS).map(c => `<option value="${c}" ${c === md.country ? 'selected' : ''}>${MARKETS[c].name}</option>`).join('')}</select>
-    Mandat <select data-mission="kind">${[['explore', 'Prospection libre'], ['sell', 'Vendre un bien'], ['buy', 'Acheter un bien'], ['credit', 'Obtenir un crédit'], ['agreement', 'Accord commercial']].map(([k, l]) => `<option value="${k}" ${k === md.kind ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    Mandat <select data-mission="kind">${[['explore', 'Prospection libre'], ['study', 'Étude de marché'], ['sell', 'Vendre un bien'], ['buy', 'Acheter un bien'], ['credit', 'Obtenir un crédit'], ['agreement', 'Accord commercial'], ['transit', 'Accord de transit (vers Irin)']].map(([k, l]) => `<option value="${k}" ${k === md.kind ? 'selected' : ''}>${l}</option>`).join('')}</select>
     ${md.kind === 'credit' ? `Montant demandé <input type="text" inputmode="numeric" value="${md.amount || 20000}" data-mission="amount" class="small">` : ''}
-    ${md.kind === 'explore' || md.kind === 'credit' || md.kind === 'agreement' ? '' : `Bien <select data-mission="good">${goodsFor.map(g => `<option value="${g}" ${g === md.good ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select>`}
+    ${md.kind === 'explore' || md.kind === 'credit' || md.kind === 'agreement' || md.kind === 'study' || md.kind === 'transit' ? '' : `Bien <select data-mission="good">${goodsFor.map(g => `<option value="${g}" ${g === md.good ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select>`}
     ${md.kind === 'sell' ? `Volume <input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> ${GOODS[md.good].unit} / mois · prix demandé <input type="number" min="0" step="1" value="${md.price || ref}" data-mission="price" class="small"> <small>(départ Rasi ; repère : ${fmt(ref)})</small>` : ''}
     ${md.kind === 'buy' ? `Prix visé <input type="number" min="50" max="150" step="5" value="${Math.round((md.factor || 0.9) * 100)}" data-mission="factor" class="small"> % du prix mondial` : ''}
     ${button('launch-mission', 'Envoyer la mission', `data-country="${md.country}" ${freeDiplomats() <= 0 ? 'disabled' : ''}`)}
@@ -3452,7 +3492,7 @@ function onAction(btn) {
     case 'gov-mission': toast(launchMission(btn.dataset.country, { kind: 'explore' }) || 'Mission partie'); break;
     case 'launch-mission': {
       const md = ui.mission;
-      const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'agreement' ? { kind: 'agreement' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
+      const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'study' ? { kind: 'study' } : md.kind === 'transit' ? { kind: 'transit' } : md.kind === 'agreement' ? { kind: 'agreement' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
         ? { kind: 'sell', good: md.good, monthly: Math.max(1, md.monthly), price: md.price || Math.round(exportPrice(md.good, md.country)) }
         : { kind: 'buy', good: md.good, price: md.factor || 0.9 };
       toast(launchMission(md.country, mandate) || 'Mission partie');
