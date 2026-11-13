@@ -2878,20 +2878,76 @@ function warehouseGoodsHtml() {
   }
   return html + note(`Couverture : stock du pays divisé par la consommation de la semaine (moyenne des 4 dernières). Accumulation : plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation dans l’entrepôt ; pénurie : moins de ${fmt(ALERTS.shortageWeeks)} semaines dans le pays. Seul le stock des producteurs s’exporte.`);
 }
-function contractCard(c) {
-  const g = c.good, req = requiredVolume(c), dom = gameDate().getUTCDate(), due = req * Math.min(1, dom / 30.44), sent = c.monthDelivered || 0;
+// ---------- Contrats entre États, en cartes (3 par ligne, aucun défilement interne) ----------
+// Un en-tête commun : partenaire, bien, drapeaux, état et renégociation.
+const contractBadge = st => `<span class="stamp${st === 'late' || st === 'default' ? '' : st === 'notice' ? ' amber' : ' blue'}">${CONTRACT_STATES[st]}</span>`;
+// Livraison (contrat ferme d'export) : le plus détaillé, façon journal de bord — départ, en route, provenance du mois,
+// reste à livrer, ce qui bloque, et les dernières semaines expédiées.
+function contractCardDelivery(x) {
+  const c = x.raw, g = c.good, req = requiredVolume(c), dom = gameDate().getUTCDate(), due = req * Math.min(1, dom / 30.44), sent = c.monthDelivered || 0;
   const late = req && dom >= ALERTS.lateFromDay && sent < due * ALERTS.lateShare;
   const weeks = (c.weeks || []).slice(0, 5).reverse();
-  let html = `<div class="card"><h4>${MARKETS[c.partner].name} · ${GOODS[g].name}${c.exclusive ? ' <small>(exclusivité)</small>' : ''}${c.guaranteeLoan ? ' <small>(garantie d’un prêt)</small>' : ''} ${button('end-contract', 'Résilier', `data-id="${c.id}" class="small"`)}</h4>`;
-  html += `<p class="rule">Compté au départ du quai de Rasi ; prix départ Rasi (${fmt(c.price)} l’unité) ; le transit n’est pas compté.</p><table>`;
+  let html = `<div class="card"><h4>${MARKETS[c.partner].name} · ${GOODS[g].name}${c.exclusive ? ' <small>(exclusivité)</small>' : ''}${c.guaranteeLoan ? ' <small>(garantie d’un prêt)</small>' : ''}</h4>`;
+  html += `<p class="rule">${contractBadge(x.state)} · Rasi livre ${cargo(g, c.monthly)} par mois, à ${fmt(c.price)} l’unité, départ Rasi, jusqu’au ${x.endText}.</p><table>`;
   html += row('Phase', contractPhase(c));
-  html += row('Ce mois', req ? `<b class="${late ? 'warn' : ''}">${cargo(g, sent)}</b> expédiés jusqu’ici, pour ${cargo(g, due)} exigés au prorata (${cargo(g, req)} sur le mois)` : 'rien n’est exigé (préavis)');
+  html += row('Ce mois', req ? `<b class="${late ? 'warn' : ''}">${cargo(g, sent)}</b> expédiés, pour ${cargo(g, due)} exigés au prorata (${cargo(g, req)} sur le mois)` : 'rien n’est exigé (préavis)');
   html += row('Expéditions par semaine', weeks.length ? weeks.map(w => `${shortDate(w.day)} : ${cargo(g, w.qty)}`).join(' · ') : 'aucune encore');
   html += row('Dernier manque', c.lastShort ? `<span class="warn">${c.lastShort.reason}</span> <small>(semaine du ${shortDate(c.lastShort.day)})</small>` : 'aucun');
   html += row('Acheminement', `<small>${contractTrack(c)}</small>`);
+  html += row('Renégociation', `<small>${x.renegotiation}</small>`);
   html += row('Pour honorer', `<small>${needsText(g, c.monthly)}</small>`);
-  html += '</table>' + note('Seul le stock des producteurs s’exporte ; ce que la Société nationale de distribution a importé ne repart pas.') + '</div>';
+  html += '</table>' + note('Seul le stock des producteurs s’exporte ; ce que la Société nationale de distribution a importé ne repart pas.')
+    + button('end-contract', 'Résilier', `data-id="${c.id}" class="small"`) + '</div>';
   return html;
+}
+// Achat (fournisseur trouvé par une mission) : la Société nationale importe depuis lui selon les besoins du pays
+function contractCardSupplier(x) {
+  const s = x.raw, g = x.good;
+  let html = `<div class="card"><h4>${MARKETS[x.partner].name} · ${GOODS[g].name}${s.exclusive ? ' <small>(exclusivité)</small>' : ''}</h4>`;
+  html += `<p class="rule">${contractBadge(x.state)} · fournisseur jusqu’au ${x.endText}.</p><table>`;
+  html += row('Prix', `${fmt(s.factor * 100)} % du prix mondial`);
+  html += row('Volume', `selon les besoins du pays, importé par la ${DISTRIBUTION.name}`);
+  html += row('Renégociation', `<small>${x.renegotiation}</small>`);
+  html += '</table>' + note('Ce que le pays manque de ce bien s’importe ici en priorité, au lieu du prix mondial de référence.') + '</div>';
+  return html;
+}
+// Accord commercial : une ligne par produit, avec pour l'export (ce que le partenaire achète) le même détail de
+// provenance et de blocage qu'une livraison ferme.
+function contractCardAgreement(x) {
+  const a = x.raw;
+  let html = `<div class="card"><h4>${MARKETS[a.country].name} · accord commercial</h4>`;
+  html += `<p class="rule">${contractBadge(x.state)} · ${fmt(a.years)} ans, jusqu’au ${x.endText}${a.customsCut ? `, douane réduite de ${fmt(a.customsCut * 100)} %` : ''}.</p>`;
+  for (const l of a.lines) {
+    const g = l.good;
+    html += `<p><b>${GOODS[g].name}</b> : ${l.side === 'buy' ? `${MARKETS[a.country].name} achète à Rasi à ${fmt(l.price)} l’unité` : `Rasi achète à ${fmt(l.factor * 100)} % du prix mondial`}${l.monthly ? `, au plus ${cargo(g, l.monthly)} par mois` : ', sans plafond'}.</p>`;
+    if (l.side === 'buy') {
+      const week = (state.agreementWeek || {})[a.id + '|' + g];
+      const left = l.monthly ? Math.max(0, l.monthly - ((state.agreementSold || {})[a.id + '|' + g] || 0)) : null;
+      html += `<p><small>Cette semaine : ${week ? (week.qty > 0.5 ? `${cargo(g, week.qty)} partis` : `<span class="warn">${week.reason || 'rien parti'}</span>`) : 'pas encore évalué cette semaine'}`
+        + `${left !== null ? ` · reste ce mois : ${cargo(g, left)}` : ''} · mois dernier : ${cargo(g, l.lastMonth || 0)}</small></p>`;
+    }
+  }
+  html += note('Le produit couvert par l’accord s’échange seul, chaque semaine, sans mission : l’excédent sur la demande intérieure, dans la limite du plafond et du quai.') + '</div>';
+  return html;
+}
+// Prêt bilatéral : encours, retard éventuel (étapes), garantie, et le contrat mixte (remboursement en nature) s'il y en a un
+function contractCardLoan(x) {
+  const l = x.raw;
+  let html = `<div class="card"><h4>${MARKETS[x.partner].name} · prêt${l.inKind ? ' (contrat mixte)' : ''}</h4>`;
+  html += `<p class="rule">${contractBadge(x.state)} · emprunté ${fmt(l.amount)} à ${pct1(l.rate)} %, mensualité ${fmt(l.monthly)}.</p><table>`;
+  html += row('Encours', fmt(l.principal) + (l.arrears ? ` · arriérés <span class="warn">${fmt(l.arrears)}</span>` : ''));
+  if (l.late) html += row('Retard', `${fmt(l.late)} mois d’arriérés${l.stage >= 9 ? ' · garantie activée' : ''}`);
+  if (l.paidKind) html += row('Remboursé en nature', `${fmt(l.paidKind)}${l.lastKind ? ` <small>(${fmt(l.lastKind)} ce mois)</small>` : ''}`);
+  html += row('Garantie', guaranteeText(l.guarantee));
+  html += '</table>' + note(`Pénalité à ${fmt(LOANS.latePenalty)} mois de retard, garantie à ${fmt(LOANS.lateGuarantee)}, défaut à ${fmt(LOANS.lateDefault)}.`) + '</div>';
+  return html;
+}
+// La carte d'un engagement, selon son genre
+function contractCard(x) {
+  if (x.kind === 'Livraison') return contractCardDelivery(x);
+  if (x.kind === 'Achat') return contractCardSupplier(x);
+  if (x.kind === 'Accord commercial') return contractCardAgreement(x);
+  return contractCardLoan(x);
 }
 function contractTrack(c) {
   const g = c.good;

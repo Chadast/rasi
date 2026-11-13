@@ -2378,38 +2378,38 @@ function stateContracts() {
     out.push({ kind: 'Livraison', partner: c.partner, object: `Rasi livre ${cargo(c.good, c.monthly)} par mois`, notice: `${fmt((start - (c.since ?? start)) / 30.44)} mois`,
       start, end: c.endDay, renegotiation: renewalText(c.renewalOffered, c.endDay) + (c.dueMonths ? ` · ${fmt((c.okMonths || 0) / c.dueMonths * 100)} % des mois bien livrés` : ''), price: `${fmt(c.price)} l’unité, départ Rasi`,
       volumes: `${fmt(c.monthly)} / mois · livré ${fmt(c.total || 0)}${last ? ` · dernier mois ${fmt(last.delivered)} sur ${fmt(last.required)}` : ''}`, goods: GOODS[c.good].name,
-      guarantees: c.guaranteeLoan ? 'garantie d’un prêt (prix réduit)' : c.exclusive ? 'exclusivité' : '—', penalties: c.penalties ? `${fmt(c.penalties)} payées` : `${fmt(DIPLOMACY.penaltyShare * 100)} % du manquant`, state: st, id: c.id });
+      guarantees: c.guaranteeLoan ? 'garantie d’un prêt (prix réduit)' : c.exclusive ? 'exclusivité' : '—', penalties: c.penalties ? `${fmt(c.penalties)} payées` : `${fmt(DIPLOMACY.penaltyShare * 100)} % du manquant`, state: st, id: c.id, raw: c });
   }
   for (const country in state.suppliers) for (const g in state.suppliers[country]) {
     const x = state.suppliers[country][g];
     out.push({ kind: 'Achat', partner: country, object: `${MARKETS[country].name} vend ${GOODS[g].name.toLowerCase()} à Rasi`, notice: '—', start: null, end: x.endDay,
       renegotiation: renewalText(x.renewalOffered, x.endDay), price: `${fmt(x.factor * 100)} % du prix mondial`, volumes: 'selon nos besoins', goods: GOODS[g].name,
-      guarantees: x.exclusive ? 'exclusivité' : '—', penalties: '—', state: x.endDay <= day ? 'expired' : 'active' });
+      guarantees: x.exclusive ? 'exclusivité' : '—', penalties: '—', state: x.endDay <= day ? 'expired' : 'active', raw: x, good: g });
   }
   for (const a of state.agreements || []) {
     out.push({ kind: 'Accord commercial', partner: a.country, object: `accord sur ${a.lines.length} produit${a.lines.length > 1 ? 's' : ''}`, notice: '—', start: a.startDay, end: a.endDay,
       renegotiation: renewalText(a.renewalOffered, a.endDay), price: a.lines.map(l => l.side === 'buy' ? `${GOODS[l.good].name.toLowerCase()} ${fmt(l.price)}` : `${GOODS[l.good].name.toLowerCase()} ${fmt(l.factor * 100)} %`).join(' · '),
       volumes: a.lines.map(l => l.monthly ? `${GOODS[l.good].name.toLowerCase()} ≤ ${fmt(l.monthly)} / mois` : `${GOODS[l.good].name.toLowerCase()} sans plafond`).join(' · '),
-      goods: a.lines.map(l => GOODS[l.good].name).join(', '), guarantees: a.customsCut ? `douane réduite de ${fmt(a.customsCut * 100)} %` : '—', penalties: 'aucune', state: a.endDay <= day ? 'expired' : 'active' });
+      goods: a.lines.map(l => GOODS[l.good].name).join(', '), guarantees: a.customsCut ? `douane réduite de ${fmt(a.customsCut * 100)} %` : '—', penalties: 'aucune', state: a.endDay <= day ? 'expired' : 'active', raw: a });
   }
   for (const l of state.loans || []) {
     const st = l.defaulted ? 'default' : l.monthsLeft <= 0 ? 'expired' : l.late ? 'late' : 'active';
     out.push({ kind: l.inKind ? 'Prêt (contrat mixte)' : 'Prêt', partner: l.lender, object: `${MARKETS[l.lender].name} prête ${fmt(l.amount)}`, notice: '—', start: l.day, end: Math.round(state.day + l.monthsLeft * 30.44),
-      renegotiation: '—', price: `${pct1(l.rate)} % · mensualité ${fmt(l.monthly)}`, volumes: `encours ${fmt(l.principal)}${l.arrears ? ` · arriérés ${fmt(l.arrears)}` : ''}${l.paidKind ? ` · payé en nature ${fmt(l.paidKind)}` : ''}`,
+      renegotiation: '—', price: `${pct1(l.rate)} % · mensualité ${fmt(l.monthly)}`, volumes: `encours ${fmt(l.principal)}${l.arrears ? ` · arriérés ${fmt(l.arrears)}` : ''}${l.paidKind ? ` · payé en nature ${fmt(l.paidKind)}` : ''}`, raw: l,
       goods: l.inKind ? GOODS[l.inKind.good].name : '—', guarantees: guaranteeText(l.guarantee), penalties: `pénalité à ${fmt(LOANS.latePenalty)} mois de retard, garantie à ${fmt(LOANS.lateGuarantee)}, défaut à ${fmt(LOANS.lateDefault)}`, state: st });
   }
   return out.map(x => ({ ...x, startText: rename(x.start), endText: rename(x.end) }));
 }
+// En cartes, 3 par ligne : une par engagement, sans défilement interne (la carte grandit avec son contenu).
+// Les plus urgents d'abord (en retard ou en défaut, puis en préavis, puis actifs).
 function stateContractsHtml() {
   const all = stateContracts(), list = all.filter(x => x.state !== 'expired');
   let html = '<h3>Contrats entre États</h3>';
   const arch = archivedContractsHtml(all.filter(x => x.state === 'expired'));
   if (!list.length) return html + note('Aucun contrat en cours. Les missions rapportent des offres (livraison, achat, accord, prêt) ; on peut les signer telles quelles ou contre-proposer.') + arch;
   const order = { late: 0, default: 0, notice: 1, active: 2, expired: 3 };
-  html += '<table class="grid"><tr><th>Type</th><th>Partie</th><th>Objet</th><th>Préavis</th><th>Début</th><th>Fin</th><th>Renégociation</th><th>Prix ou taux</th><th>Volumes</th><th>Produits</th><th>Garanties</th><th>Pénalités</th><th>État</th></tr>';
-  for (const x of list.sort((a, b) => order[a.state] - order[b.state])) html += `<tr><td>${x.kind}</td><td>Rasi · ${MARKETS[x.partner].name}</td><td>${x.object}</td><td>${x.notice}</td><td>${x.startText}</td><td>${x.endText}</td><td><small>${x.renegotiation}</small></td><td>${x.price}</td><td><small>${x.volumes}</small></td><td>${x.goods}</td><td><small>${x.guarantees}</small></td><td><small>${x.penalties}</small></td>`
-    + `<td class="${x.state === 'late' || x.state === 'default' ? 'warn' : ''}">${CONTRACT_STATES[x.state]}</td></tr>`;
-  return html + '</table>' + note('Un seul écran pour tous les engagements de Rasi envers l’étranger. Le détail des livraisons (provenance du mois, ce qui reste, ce qui bloque) est au Commerce.') + arch;
+  html += '<div class="cards contracts">' + list.sort((a, b) => order[a.state] - order[b.state]).map(contractCard).join('') + '</div>';
+  return html + note('Un seul écran pour tous les engagements de Rasi envers l’étranger : livraisons, fournisseurs, accords commerciaux et prêts.') + arch;
 }
 // Archive : contrats arrivés à terme ou résiliés, fournisseurs, accords et prêts terminés, obligations remboursées
 function archivedContractsHtml(expired) {
