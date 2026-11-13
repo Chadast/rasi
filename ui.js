@@ -1065,7 +1065,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers');
@@ -1189,7 +1189,7 @@ const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Min
 const SECRETARIATS = {
   finance: [
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['PIB et ratios', ['PIB et ratios']], ['Indice des prix', ['Indice des prix']]]],
-    ['Trésor', ['Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Arrêt des chantiers']],
+    ['Trésor', ['Salaires et prix', 'Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Arrêt des chantiers']],
     ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
     ['Budget', ['Recettes', 'Dépenses', '@opex', '@capex']],
     ['Dette', ['Dette', 'Pénalités commerciales']],
@@ -1215,7 +1215,7 @@ const SECRETARIATS = {
     ['Importations', ['Marchandises', 'Commande spéciale (sans attendre le Commerce)', 'Routes']],
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
-    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
+    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Prix intérieurs', ['@fn:domesticPrices']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
     ['Accords commerciaux', ['Accords commerciaux', 'Contrats de commerce']],
   ],
   transport: [
@@ -1307,13 +1307,14 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
+const WIDE_FN = new Set(['domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
 const SEC_FN = {
   recs: id => recsHtml(id),
   countries: () => countriesHtml(),
   marketFiles: () => marketFilesHtml(),
   transit: () => transitHtml(),
   merchants: () => merchantsHtml(),
+  domesticPrices: () => domesticPricesHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
   holdingsFriches: () => holdingsFrichesHtml(),
@@ -1926,7 +1927,44 @@ function statsSummary() {
 function priceIndexHtml() {
   const h = state.cpiHist || [];
   return `<h3>Indice des prix</h3><table>${row('Indice du panier', `<b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small>`)}${row('Coût du panier de référence', fmt(basketCost()) + ' par mois')}${row('Indice des salaires', fmt((state.wageIndex || 1) * 100) + ` · salaire N ${fmt(WAGES.N)}`)}</table>`
-    + (h.length > 1 ? sparkline(h.map(x => x.v * 100)) : '') + note('Panier de référence d’un ménage par mois : vivres, bois de chauffe, biens de consommation, savon, aux prix de détail. Les salaires sont indexés chaque janvier sur cet indice.');
+    + (h.length > 1 ? sparkline(h.map(x => x.v * 100)) : '') + note(`Panier de référence d’un ménage par mois : vivres, bois de chauffe, biens de consommation, savon, aux prix de détail. Chaque janvier, les salaires suivent ${fmt(HOUSEHOLDS.wageIndexShare * 100)} % de la hausse de cet indice sur l’année, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} %, et ne baissent jamais.`);
+}
+// Trésor : salaire réel (salaire ÷ indice des prix) et inflation sur un an
+function wagesPricesHtml() {
+  const inf = inflationYear(), inf1 = inflationYear(1), L = state.lastIndexation;
+  const H = (state.cpiHist || []).slice(-25);
+  let html = `<h3>Salaires et prix</h3><table>`
+    + row('Salaire N (indexé)', `${fmt(WAGES.N)} par mois <small>(indice des salaires ${fmt((state.wageIndex || 1) * 100)})</small>`)
+    + row('Indice des prix', fmt(priceIndex() * 100) + ' <small>(100 au départ)</small>')
+    + row('Salaire réel N', `<b>${fmt(realWage('N'))}</b> par mois <small>(salaire ÷ indice des prix, aux prix de 1860)</small>`)
+    + row('Inflation sur un an', inf === null ? '<small>après un an de relevés</small>' : `<b class="${inf > HOUSEHOLDS.inflationAlert ? 'warn' : ''}">${fmtSigned(inf * 100)} %</b>${inf1 !== null ? ` <small>(l’année d’avant : ${fmtSigned(inf1 * 100)} %)</small>` : ''}`)
+    + row('Dernière indexation', L ? `${shortDate(L.day)} : prix ${fmtSigned(L.inflation * 100)} %, salaires ${fmtSigned(L.rise * 100)} %` : 'aucune encore (chaque 1er janvier)')
+    + '</table>';
+  if (H.length > 1) html += `<div class="chart-card"><p class="chart-title"><b>Salaire réel et salaire indexé (N, par mois)</b></p>${seriesChart(H, [['Salaire réel', r => WAGES_BASE.N * (r.w || state.wageIndex || 1) / (r.v || 1)], ['Salaire indexé', r => WAGES_BASE.N * (r.w || state.wageIndex || 1)]])}</div>`;
+  return html + note(`Les salaires ne suivent que ${fmt(HOUSEHOLDS.wageIndexShare * 100)} % de la hausse des prix de l’année, une fois par an, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} %, et ne baissent jamais : une hausse des prix ne relance pas les coûts en boucle, et une baisse (gain de productivité) devient du pouvoir d’achat.`);
+}
+// Commerce : prix intérieurs des biens produits à Rasi, dans leur bande (plancher : parité export ; plafond : parité import)
+function domesticPricesHtml() {
+  const goods = Object.keys(state.prices || {});
+  if (!goods.length) return '<h3>Prix intérieurs</h3>' + note('Aucun bien produit dans le pays : tout se vend à la parité import.');
+  let html = '<h3>Prix intérieurs</h3><table class="grid"><tr><th>Bien</th><th>Prix intérieur</th><th>Plancher</th><th>Plafond (parité import)</th><th>Coût de revient moyen</th><th>Marge unitaire</th><th>Offre ÷ demande (sem.)</th><th>Sur un an</th></tr>';
+  for (const g of goods) {
+    const I = (state.priceInfo || {})[g] || priceBand(g), p = marketPrice(g), c = avgUnitCost(g), r = priceYearAgo(g);
+    const ratio = I.ratio === undefined ? '—' : I.ratio === Infinity ? 'sans demande' : fmt(I.ratio);
+    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit === 't' ? 'la t' : GOODS[g].unit === 'sacs' ? 'le sac' : 'l’unité'})</small></td><td><b>${fmt(p)}</b></td>`
+      + `<td>${fmt(I.floor)} <small>${I.export > 0 ? '(parité export)' : `(${fmt(DOMESTIC_PRICE.floorNoExport * 100)} % du plafond)`}</small></td><td>${fmt(I.ceil)}</td>`
+      + `<td>${c === null ? '—' : fmt(c)}</td><td class="${c !== null && p < c ? 'warn' : ''}">${c === null ? '—' : fmtSigned(p - c)}</td><td>${ratio}</td>`
+      + `<td>${r ? fmtSigned((p / r.p[g] - 1) * 100) + ' %' : '—'}</td></tr>`;
+  }
+  html += '</table>';
+  const H = (state.priceHist || []).slice(-DOMESTIC_PRICE.histMonths - 1);
+  html += '<div class="charts">';
+  for (const g of goods) {
+    const h = H.filter(x => x.p[g]);
+    html += `<div class="chart-card"><p class="chart-title"><b>${GOODS[g].name} : prix intérieur sur 2 ans</b></p>${seriesChart(h, [['Prix intérieur', r => r.p[g]], ['Plafond', r => r.ceil[g]], ['Coût de revient', r => r.c[g] || 0]])}</div>`;
+  }
+  html += '</div>';
+  return html + note(`Chaque semaine, l’offre locale (invendus des producteurs et production de la semaine) est comparée à la demande intérieure (commerçants, chantiers, camps, entreprises, logement). Au-delà de ${fmt(DOMESTIC_PRICE.downRatio)}, le prix baisse de ${fmt(DOMESTIC_PRICE.step * 100)} % ; sous ${fmt(DOMESTIC_PRICE.upRatio)}, il monte d’autant ; il reste entre le plancher et le plafond. Le coût de revient n’est pas un plancher : un producteur qui vend en dessous perd de l’argent, réduit ou ferme. Les biens que Rasi ne produit pas gardent la parité import ; les importations de la ${DISTRIBUTION.name} restent vendues à la parité import.`);
 }
 function financeSummary() {
   const a = state.lastWeek || weeklyAccounts();
@@ -1947,7 +1985,7 @@ function financeSummary() {
     ['PIB (12 mois)', fmt(gdpYear())],
     ['Audit de la monnaie', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'écart' : 'juste', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'neg' : 'pos'],
   ]);
-  html += priceIndexHtml();
+  html += priceIndexHtml() + wagesPricesHtml();
   html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <input type="number" min="0" max="${fmt(TAX.incomeMax * 100)}" step="1" value="${Math.round(state.taxRate * 100)}" data-rate="income" class="small"> % · Douane à l’importation <input type="number" min="0" max="${fmt(TRADE_TAX.customsMax * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
   const line = (label, v, cls = '') => row(label, `<span class="${cls}">${fmtSigned(v * m)}</span>`);
 
@@ -2292,7 +2330,7 @@ function costReport() {
   const kmPN = kmCells(port, north), kmMN = ironCell ? kmCells(ironCell, north) : kmPN, kmMP = ironCell ? kmCells(ironCell, port) : 0;
   const rows = [];
   const add = (label, g, local, from) => {
-    const t = GOODS[g].tons, imp = marketPrice(g);
+    const t = GOODS[g].tons, imp = importParity(g);
     const kmLocalNorth = from === 'mine' ? kmMN : kmPN, kmLocalPort = from === 'mine' ? kmMP : 0;
     rows.push({ label, g, local, importPort: imp, importNorth: imp + t * kmPN * LAND_RATE, localPort: local + t * kmLocalPort * LAND_RATE, localNorth: local + t * kmLocalNorth * LAND_RATE });
   };
@@ -2435,14 +2473,14 @@ function economySummary() {
   }
 
   // Prix du marché intérieur : parité importation
-  html += '<h3>Prix du marché (au port)</h3><table class="grid"><tr><th>Bien</th><th>Prix mondial</th><th>Meilleure route</th><th>Fret</th><th>Douane</th><th>Prix du marché</th></tr>';
+  html += '<h3>Prix du marché (au port)</h3><table class="grid"><tr><th>Bien</th><th>Prix mondial</th><th>Meilleure route</th><th>Fret</th><th>Douane</th><th>Parité import</th><th>Prix du marché</th></tr>';
   for (const g of stockGoods().filter(x => !GOODS[x].exportOnly)) {
     const b = bestRoute(g);
     if (!b) continue;
     const cif = cifAt(b.route, g);
-    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit === 't' ? 'la t' : 'la caisse'})</small></td><td>${fmt(GOODS[g].importPrice * sellsAt(b.route, g))}</td><td>${ROUTES[b.route].name}</td><td>${fmt(ROUTES[b.route].freightPerTon * GOODS[g].tons)}</td><td>${fmt(cif * customsRate())}</td><td><b>${fmt(b.cost)}</b></td></tr>`;
+    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit === 't' ? 'la t' : 'la caisse'})</small></td><td>${fmt(GOODS[g].importPrice * sellsAt(b.route, g))}</td><td>${ROUTES[b.route].name}</td><td>${fmt(ROUTES[b.route].freightPerTon * GOODS[g].tons)}</td><td>${fmt(cif * customsRate())}</td><td>${fmt(b.cost)}</td><td><b>${fmt(marketPrice(g))}</b>${state.prices && state.prices[g] ? ' <small>(prix intérieur)</small>' : ''}</td></tr>`;
   }
-  html += '</table>' + note(`Les entreprises publiques vendent à ce prix au port ; elles paient le transport jusque-là (${fmt(LAND.costPerTonKm)} par tonne et par km). Un site mal relié au port peut donc perdre de l’argent.`);
+  html += '</table>' + note(`Les producteurs vendent au prix du marché : le prix intérieur pour un bien produit à Rasi (Commerce, « Prix intérieurs »), sinon la parité import ; elles paient le transport jusque-là (${fmt(LAND.costPerTonKm)} par tonne et par km). Un site mal relié au port peut donc perdre de l’argent.`);
 
   // Ménages et commerçants
   if (hh) {
@@ -2538,6 +2576,7 @@ function enterpriseSheetHtml(only) {
     ['Ventes', fmt(w.sales * m) + ' / mois'],
     ['Marge réalisée', fmtSigned(margin(w) * m) + ' / mois', margin(w) < 0 ? 'neg' : 'pos'],
     ['Stock invendu', cargo(FACILITIES[only].output, e.unsold)],
+    ...(() => { const g = FACILITIES[only].output, c = recentUnitCost(e.ent), p = marketPrice(g); return c === null ? [] : [['Marge unitaire', `${fmtSigned(p - c)} <small>(prix ${fmt(p)} − coût ${fmt(c)})</small>`, p < c ? 'neg' : 'pos']]; })(),
     ['Trésorerie', fmt(e.ent.cash), e.ent.cash < 0 ? 'neg' : ''],
     ['Avance du Trésor', fmt(e.ent.advance || 0), e.ent.advance > 0 ? 'neg' : ''],
   ]);

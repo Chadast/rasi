@@ -235,6 +235,9 @@ const HOUSEHOLDS = {
   fishShare: 0.12,                // cuisine côtière : les ménages veulent 12 % de leur besoin en poisson, même un peu plus cher (s'il y en a)
   independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
   wageIndexMonth: 0,              // les salaires sont indexés une fois par an (janvier) sur l'indice des prix du panier
+  wageIndexShare: 0.5,            // indexation partielle : les salaires ne suivent que 50 % de la hausse de l'indice des prix sur l'année
+  wageIndexCap: 0.05,             // au plus +5 % par an ; jamais à la baisse (le gain de productivité devient du pouvoir d'achat)
+  inflationAlert: 0.05,           // alerte « À surveiller » au-delà de 5 % d'inflation sur un an
   cpiBasket: { food: 0.467, rawWood: 0.1, consumerGoods: 1, soap: 0.002 }, // panier de référence d'un ménage par mois (unités de chaque bien)
   independentIncomeMonth: 100,    // revenu d'un indépendant
   independentFoodTMonth: 0.1,     // vivres qu'un indépendant vend au marché (t par mois)
@@ -266,6 +269,19 @@ const MERCHANTS = {
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
   specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood'] },
   specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
+};
+// Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine entre deux bornes.
+// Plafond : la parité import (coût de l'importation rendue). Plancher : la parité export (le meilleur prix net départ Rasi
+// d'un contrat, d'un accord ou d'un acheteur trouvé par une mission), ou 30 % du plafond sans débouché. Le coût de revient
+// n'est pas un plancher : un producteur qui vend sous son coût perd de l'argent, réduit ou ferme, et l'offre baisse.
+const DOMESTIC_PRICE = {
+  downRatio: 1.05,           // offre locale ÷ demande intérieure au-dessus de 1,05 : le prix baisse…
+  upRatio: 0.95,             // … sous 0,95 : il monte ; entre les deux, il ne bouge pas
+  step: 0.02,                // de 2 % par semaine
+  floorNoExport: 0.3,        // sans débouché à l'export, plancher à 30 % du plafond
+  dropAlert: 0.10,           // alerte « Information » quand le prix baisse de plus de 10 % sur un an
+  histMonths: 24,            // courbe sur 2 ans (un point par mois)
+  costWeeks: 8,              // coût de revient moyen des producteurs : sur les 8 dernières semaines
 };
 // Marchés : propriété publique du district ; places louées à la semaine ; boutiques (5 t) et dépôts (50 t)
 const MARKET = {

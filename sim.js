@@ -326,7 +326,10 @@ function newGame(seed = MAP.seed) {
     worksTechs: WORKS.techStart,       // techniciens permanents des Travaux publics (un par chantier)
     corps: { ...CORPS_START },
     indepLast: 0,                       // indépendants de la semaine passée (alerte quand on les chasse)
-    wageIndex: 1,                       // indice des salaires (indexés chaque janvier sur le prix du panier)
+    wageIndex: 1,                       // indice des salaires (indexés chaque janvier, à 50 % de la hausse des prix)
+    cpiAtIndex: 1,                      // indice des prix à la dernière indexation
+    prices: {},                         // prix intérieurs des biens produits à Rasi
+    priceHist: [],                      // courbe mensuelle des prix intérieurs (2 ans)
     housingPurse: 0,                    // poste logement des ménages de la semaine, dépensé par housingWeek         // corps des ouvriers voulu par les Travaux publics
     projects: [],
     stages: [],     // étapes de piste : sites possibles de futurs bourgs
@@ -858,8 +861,11 @@ function bestRoute(g, d = portDepot()) {
   }
   return best;
 }
-// Prix du marché intérieur, au port : parité importation (l'huile de palme, qui ne s'importe pas, au prix mondial)
-const marketPrice = g => { if (GOODS[g].exportOnly) return GOODS[g].importPrice; const b = bestRoute(g); return b ? b.cost : GOODS[g].importPrice; };
+// Parité importation : le coût de l'importation la moins chère, rendue au port (l'huile de palme, qui ne s'importe pas, au prix mondial)
+const importParity = g => { if (GOODS[g].exportOnly) return GOODS[g].importPrice; const b = bestRoute(g); return b ? b.cost : GOODS[g].importPrice; };
+// Prix du marché intérieur : pour un bien produit à Rasi, le prix intérieur (jamais au-dessus de la parité import) ;
+// pour les autres, la parité import
+const marketPrice = g => { const p = state.prices && state.prices[g]; const imp = importParity(g); return p ? Math.min(p, imp) : imp; };
 const leadWeeks = (r, P = state.port) => IMPORT.loadingWeeks + ROUTES[r].weeks + (ROUTES[r].mode === 'sea' && sideDistance(r, P) > PORT_FREIGHT.extraWeekBeyond ? 1 : 0);
 
 function importQuote(good, qty, route = null, portId = null) {
@@ -998,10 +1004,10 @@ function tradersReceive(s, n) {
   // Commande groupée des commerçants : la Société l'a importée et payée ; elle la garde et la leur revend (cession au prix de la Société)
   const at = s.land ? borderDepot() : (depotById(s.portId) || portDepot());
   at.stock[s.good] = (at.stock[s.good] || 0) + n;
-  sndReceive(s.good, n, s.unitCost || marketPrice(s.good));
+  sndReceive(s.good, n, s.unitCost || importParity(s.good));
   return;
   state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
-  const unit = s.unitCost || marketPrice(s.good);
+  const unit = s.unitCost || importParity(s.good);
   const amount = n * unit * (1 + DISTRIBUTION.margin);
   const T = state.traders;
   T.cash -= amount;
@@ -2573,7 +2579,7 @@ function tick() {
   const year = gameDate().getUTCFullYear();
   if (state.lastYear && year > state.lastYear) { yearlyChoiceReview(state.lastYear); indexWages(); }
   if (!state.cpiBase) state.cpiBase = basketCost();
-  if (gameDate().getUTCDate() <= 7) state.cpiHist = [...(state.cpiHist || []), { day: state.day, v: priceIndex() }].slice(-120);
+  if (gameDate().getUTCDate() <= 7) state.cpiHist = [...(state.cpiHist || []), { day: state.day, v: priceIndex(), w: state.wageIndex || 1 }].slice(-120);
   state.lastYear = year;
   //    les flux de la semaine (douane, quai, ventes…) ont été remis à zéro au dernier paiement
   if (state.gw && Object.keys(state.gw).length) state.goodsHist = [state.gw, ...(state.goodsHist || [])].slice(0, 4);
@@ -2600,6 +2606,7 @@ function tick() {
     ['transportGoods', transportGoods],   //    les charrettes partent
     ['transportWeek', transportWeek],     //    société de transport : charretiers, achats de charrettes
     ['produce', produce],                 // 5. production locale et prospections
+    ['domesticPricesWeek', domesticPricesWeek], // prix intérieurs : l'offre locale face à la demande intérieure
     ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
     ['landWeek', landWeek],               //    espace : poisson qui se reconstitue, indépendants chassés
     ['merchantsWeek', merchantsWeek],     //    commerçants : places, entrées et sorties, réassort, prix
@@ -2617,6 +2624,7 @@ function tick() {
   for (const [name, fn] of steps) { tickStep = name; fn(); auditMark(name); cash0 = ledgerMark(name, cash0); }
   for (const [name, fn] of [
     ['auditWeek', auditWeek],             //    audit de la monnaie : la semaine, et le mois quand il change
+    ['producerCostsWeek', producerCostsWeek], // coût de revient des producteurs (8 dernières semaines) ; courbe des prix
     ['recordStats', recordStats],         //    statistiques de la semaine
     ['alertsWeek', alertsWeek],           //    suivis des alertes (quai saturé, solde négatif)
     ['computeCoverage', computeCoverage], //    la couverture suit le budget de l'Intérieur
@@ -2777,6 +2785,7 @@ function sndReceive(g, qty, unitCost) {
 // puis à la Société (son prix). Aucun transfert n'est gratuit. Renvoie ce que l'acheteur paie.
 function buyGoods(g, qty, d = null, buyer = null) {
   if (qty <= 0 || GOODS[g].well) return 0;
+  addDomesticDemand(g, qty);
   let left = qty, paid = 0;
   for (const seller of sellersOf(g)) {
     if (seller === buyer || left <= 1e-9) continue;
@@ -2930,7 +2939,7 @@ function produce() {
       for (const [g, per] of ins) {
         if ((d.stock[g] || 0) / per < byLabor - 1e-9) {
           f.blockers.push(`manque ${ofGood(g)} (${qtyLabel(g, d.stock[g] || 0)} sur place)`);
-          const sh = state.wk.short = state.wk.short || {}; sh[g] = (sh[g] || 0) + (byLabor - (d.stock[g] || 0) / per) * per;
+          const sh = state.wk.short = state.wk.short || {}; sh[g] = (sh[g] || 0) + (byLabor - (d.stock[g] || 0) / per) * per; addDomesticDemand(g, (byLabor - (d.stock[g] || 0) / per) * per);
         }
       }
       for (const [g, per] of ins) {
@@ -4247,6 +4256,7 @@ function merchantWeek(x, m, orders) {
   const cash0 = x.cash; x.cash = Math.max(0, x.cash - keep); const kept = cash0 - x.cash;
   for (const g of goods) {
     const demand = (x.lastSold[g] || 0) + (x.lastUnserved[g] || 0);
+    addDomesticDemand(g, demand);
     const seed = x.lastSalesWeek ? 0 : merchantCapT(x) / goods.length / 2 / GOODS[g].tons; // première semaine : la moitié des boutiques
     let want = Math.max(0, Math.max(demand * weeks, seed) - Math.max(0, x.stock[g] || 0));
     want = Math.min(want, room / GOODS[g].tons);
@@ -4450,13 +4460,104 @@ const basketCost = () => Object.entries(HOUSEHOLDS.cpiBasket).reduce((t, [g, q])
 // Indice des prix du panier : 1 au départ de la partie
 const priceIndex = () => state.cpiBase ? basketCost() / state.cpiBase : 1;
 function applyWages() { for (const q in WAGES_BASE) WAGES[q] = WAGES_BASE[q] * (state.wageIndex || 1); }
-// Une fois par an : les salaires suivent le prix du panier
+// Une fois par an, au bilan : les salaires suivent la moitié de la hausse de l'indice des prix sur l'année écoulée,
+// au plus +5 %, jamais à la baisse (pas de boucle prix-salaires ; une baisse des prix devient du pouvoir d'achat)
 function indexWages() {
-  const was = state.wageIndex || 1, now = Math.max(0.5, priceIndex());
-  state.wageIndex = now;
+  const H = HOUSEHOLDS, cpi = priceIndex(), ref = state.cpiAtIndex || 1;
+  const inflation = cpi / ref - 1;
+  const rise = clamp(inflation * H.wageIndexShare, 0, H.wageIndexCap);
+  state.cpiAtIndex = cpi;
+  state.lastIndexation = { day: state.day, inflation, rise };
+  if (rise <= 0.0005) { addLog(`Indexation annuelle : prix ${fmtSigned(inflation * 100)} % sur l'année ; les salaires ne bougent pas (salaire N ${fmt(WAGES.N)} par mois).`); return; }
+  state.wageIndex = (state.wageIndex || 1) * (1 + rise);
   applyWages();
-  if (Math.abs(now - was) > 0.005) addLog(`Indexation annuelle : les salaires suivent le prix du panier (${fmtSigned((now / was - 1) * 100)} %) ; salaire N ${fmt(WAGES.N)} par mois.`);
+  addLog(`Indexation annuelle : prix ${fmtSigned(inflation * 100)} % sur l'année, salaires ${fmtSigned(rise * 100)} % (${fmt(H.wageIndexShare * 100)} % de la hausse, au plus ${fmt(H.wageIndexCap * 100)} %) ; salaire N ${fmt(WAGES.N)} par mois.`);
 }
+// Inflation sur un an (indice relevé chaque mois) ; null tant qu'il n'y a pas un an de relevés. back : années en arrière
+function inflationYear(back = 0) {
+  const H = state.cpiHist || [], i = H.length - 1 - back * 12;
+  return i - 12 >= 0 && H[i - 12].v ? H[i].v / H[i - 12].v - 1 : null;
+}
+const realWage = (q = 'N') => WAGES[q] / Math.max(1e-9, priceIndex());
+
+// ================= Prix intérieurs (patch « prix intérieurs ») =================
+// Demande intérieure de la semaine : achats voulus par les commerçants (pour leurs clients), les chantiers, les camps,
+// les entreprises et le logement
+function addDomesticDemand(g, q) { if (q > 0) { const D = state.pdemand = state.pdemand || {}; D[g] = (D[g] || 0) + q; } }
+// Biens produits à Rasi (un site en activité, hors friches) : ils ont un prix intérieur
+const domesticGoods = () => [...new Set(state.facilities.filter(f => !f.ruin).map(f => FACILITIES[f.type].output))].filter(g => !GOODS[g].exportOnly);
+// Parité export : le meilleur prix net départ Rasi qu'un acheteur étranger paierait (contrat, accord, acheteur d'une mission), droit de sortie déduit
+function exportParity(g) {
+  let best = 0;
+  for (const c of state.contracts || []) if (c.good === g) best = Math.max(best, c.price ?? exportPrice(g, c.partner));
+  for (const x of agreementSales()) if (x.good === g) best = Math.max(best, x.price);
+  for (const o of state.offers || []) if (o.kind === 'buyer' && o.good === g && o.price > 0) best = Math.max(best, o.price);
+  return best * (1 - exportDutyRate(g));
+}
+// Bande du prix intérieur : plancher (parité export, ou 30 % du plafond sans débouché) et plafond (parité import)
+function priceBand(g) {
+  const ceil = importParity(g), exp = exportParity(g);
+  return { ceil, floor: Math.min(ceil, exp > 0 ? exp : ceil * DOMESTIC_PRICE.floorNoExport), export: exp };
+}
+// Chaque semaine, après la production : l'offre locale (invendus des producteurs, production de la semaine comprise)
+// face à la demande intérieure de la semaine écoulée ; le prix baisse ou monte de 2 %, dans sa bande
+function domesticPricesWeek() {
+  const D = DOMESTIC_PRICE, dem = state.pdemand || {};
+  state.pdemand = {};
+  state.prices = state.prices || {};
+  state.priceInfo = {};
+  const goods = domesticGoods();
+  for (const g of Object.keys(state.prices)) if (!goods.includes(g)) delete state.prices[g]; // plus produit : retour à la parité import
+  for (const g of goods) {
+    const b = priceBand(g);
+    const supply = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
+    const demand = dem[g] || 0;
+    const ratio = demand > 1e-6 ? supply / demand : supply > 1e-6 ? Infinity : 1;
+    let p = state.prices[g] ?? b.ceil;
+    if (ratio > D.downRatio) p *= 1 - D.step; else if (ratio < D.upRatio) p *= 1 + D.step;
+    state.prices[g] = clamp(p, b.floor, b.ceil);
+    state.priceInfo[g] = { supply, demand, ratio, floor: b.floor, ceil: b.ceil, export: b.export };
+  }
+}
+// Coût de revient d'un producteur : salaires, intrants, transport, usure, sur ses 8 dernières semaines
+const recentUnitCost = e => { const H = e.ucHist || []; const q = H.reduce((t, x) => t + x.q, 0); return q >= 1e-6 ? H.reduce((t, x) => t + x.c, 0) / q : null; };
+// Coût de revient moyen des producteurs d'un bien (pondéré par la production)
+function avgUnitCost(g) {
+  let c = 0, q = 0;
+  for (const e of sellersOf(g)) for (const x of e.ucHist || []) { c += x.c; q += x.q; }
+  return q >= 1e-6 ? c / q : null;
+}
+// Fin de semaine : les comptes de la semaine de chaque producteur entrent dans son coût de revient ; chaque mois, un point de courbe
+function producerCostsWeek() {
+  for (const e of [...Object.values(state.enterprises), ...(state.firms || [])]) {
+    const w = e.week; if (!w) continue;
+    e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
+  }
+  if (gameDate().getUTCDate() <= 7) {
+    const p = {}, c = {}, floor = {}, ceil = {};
+    for (const g of Object.keys(state.prices || {})) {
+      const I = (state.priceInfo || {})[g] || priceBand(g);
+      p[g] = marketPrice(g); c[g] = avgUnitCost(g); floor[g] = I.floor; ceil[g] = I.ceil;
+    }
+    state.priceHist = [...(state.priceHist || []), { day: state.day, p, c, floor, ceil }].slice(-DOMESTIC_PRICE.histMonths - 1);
+  }
+}
+// Producteurs d'un bien, au pluriel (« fermes » pour les vivres)
+const producersName = g => { const t = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g); return t && ENTERPRISES[t] ? ENTERPRISES[t].name.replace(/ publi(que|c)s$/, '').toLowerCase() : 'producteurs'; };
+// Alertes « Information » : un prix intérieur qui a baissé de plus de 10 % en un an, avec la raison
+function priceDropAlerts() {
+  const out = [];
+  for (const g of Object.keys(state.prices || {})) {
+    const r = priceYearAgo(g), now = marketPrice(g);
+    if (!r || now > r.p[g] * (1 - DOMESTIC_PRICE.dropAlert)) continue;
+    const c0 = r.c[g], c1 = avgUnitCost(g), I = (state.priceInfo || {})[g] || {};
+    const why = [c0 && c1 && c1 < c0 * 0.98 ? `productivité des ${producersName(g)} en hausse` : null, I.ratio > DOMESTIC_PRICE.downRatio || I.ratio === undefined ? 'offre supérieure à la demande' : null].filter(Boolean).join(', ') || 'offre supérieure à la demande';
+    out.push({ key: 'pdrop:' + g, text: `${GOODS[g].name} : prix intérieur ${fmtSigned((now / r.p[g] - 1) * 100)} % en un an (${fmt(r.p[g])} → ${fmt(now)}) ; ${why}.` });
+  }
+  return out;
+}
+// Le relevé du prix intérieur d'il y a un an (courbe mensuelle)
+function priceYearAgo(g) { const H = state.priceHist || []; const r = H.length >= 13 ? H[H.length - 13] : null; return r && r.p[g] ? r : null; }
 
 // ================= Espace (v2 finale, lot 4) =================
 // Surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies ; places des indépendants ; logement à une case
@@ -4927,6 +5028,10 @@ function computeAlerts() {
   if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Secrétariat général', 'Ménages'));
   for (const a of housingAlerts()) add(a.key, a.level, a.text, a.go);
   for (const a of marketAlerts()) add(a.key, a.level, a.text, a.go);
+  // Prix et salaires : inflation sur un an, prix intérieurs qui baissent
+  { const inf = inflationYear();
+    if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires n’en suivent que la moitié, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} % par an.`, goTo('finance', 'Trésor'));
+    for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix intérieurs')); }
   const mute = state.alertMute || {};
   return A.filter(a => !(mute[a.key] > state.day)).sort((a, b) => a.level - b.level);
 }
@@ -6090,7 +6195,7 @@ function advanceShips() {
       if (!d) continue;
       if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
       else if (s.forTraders) tradersReceive(s, s.qty);
-      else { d.stock[s.good] = (d.stock[s.good] || 0) + s.qty; sndReceive(s.good, s.qty, s.unitCost || marketPrice(s.good)); }
+      else { d.stock[s.good] = (d.stock[s.good] || 0) + s.qty; sndReceive(s.good, s.qty, s.unitCost || importParity(s.good)); }
       s.status = 'done';
       if (s.owner !== 'private') addLog(`${s.name} arrive au poste frontière avec ${cargo(s.good, s.qty)}.`);
       continue;
@@ -6144,7 +6249,7 @@ function unloadAt(P) {
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
     else if (g.migrants) arrive(g.migrants, n, cellOf(port), s); // les passagers rejoignent leur groupe au port
-    else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || marketPrice(s.good)); }
+    else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || importParity(s.good)); }
     if (s.qty <= 1e-6) {
       s.status = 'done';
       if (s.owner !== 'private') addLog(`Le navire ${s.name} a fini de décharger.`);
@@ -6535,7 +6640,7 @@ function exportChoices() {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 20; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 21; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -6701,6 +6806,10 @@ function migrateFinale(fromVersion) {
   // Lot 5 : vivres en sacs de 100 kg, poisson en kg ; salaires indexés
   if (fromVersion < 20) convertFoodUnits({ food: 10, fish: 1000 });
   state.wageIndex = state.wageIndex || 1;
+  // Patch « prix intérieurs » : la dernière indexation suivait l'indice en entier ; les prix intérieurs partent de la parité import
+  if (state.cpiAtIndex === undefined) state.cpiAtIndex = state.wageIndex;
+  state.prices = state.prices || {};
+  state.priceHist = state.priceHist || [];
   applyWages();
   // Lot 4 : forêt en hectares ; un site sans logement à moins d'une case : ses ouvriers vivaient sur place (hameau)
   for (const c of state.cells) if (c.forest && c.forestHa === undefined) { c.forestHa0 = forestHa0(c); c.forestHa = c.forestHa0; }
