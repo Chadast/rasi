@@ -901,6 +901,7 @@ function cellHtml(c) {
   }
   html += '</table>';
   if (isLandCell(c)) html += spaceHtml(c);
+  { const m = (state.markets || {})[idx(c.x, c.y)]; if (m) { const neg = merchantsAt(m).filter(x => x.negociant); html += `<p>${marketName(m)} : ${fmt(merchantsAt(m).length)} commerçant${merchantsAt(m).length > 1 ? 's' : ''}, ${fmt(placesUsed(m))} places sur ${fmt(placesTotal(m))}${neg.length ? `. Négociant${neg.length > 1 ? 's' : ''} : ${neg.map(x => `<b>${x.name}</b>`).join(', ')}` : ''}.</p>`; } }
   if (c.x === state.landing.x && c.y === state.landing.y) html += note('Site de débarquement des colons, près de l’embouchure du fleuve. Ils y logent ; la préfecture, la police et la douane y siègent.');
   if (c.road) html += note('Une piste traverse cette case.');
   const stage = state.stages.find(s => s.x === c.x && s.y === c.y);
@@ -1200,7 +1201,7 @@ const SECRETARIATS = {
     ['Importations', ['Marchandises', 'Commande spéciale (sans attendre le Commerce)', 'Routes']],
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
-    ['Marché intérieur', ['Ventes par produit', 'economy:Prix du marché (au port)', 'economy:Commerçants', 'finance:Indice des prix']],
+    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
     ['Accords commerciaux', ['Accords commerciaux', 'Contrats de commerce']],
   ],
   transport: [
@@ -1289,8 +1290,10 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
+const WIDE_FN = new Set(['merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
 const SEC_FN = {
+  merchants: () => merchantsHtml(),
+  merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
   holdingsFriches: () => holdingsFrichesHtml(),
   archiveOffers: () => archivedOffersHtml() || '<h3>Archive des offres</h3>' + note('Aucune offre archivée.'),
@@ -1561,7 +1564,7 @@ function bureauHtml(id) {
 function councilHtml() {
   const list = personalities();
   let html = '';
-  for (const g of ['Gouvernement', 'Directeurs', 'Chefs de district', 'Entreprises publiques', 'Sociétés privées']) {
+  for (const g of ['Gouvernement', 'Directeurs', 'Chefs de district', 'Entreprises publiques', 'Sociétés privées', 'Négociants']) {
     const xs = list.filter(x => x.group === g);
     if (!xs.length) continue;
     html += `<h3>${g}</h3><div class="people">` + xs.map(({ role, L }) => `<div class="person"><b>${L.name}</b><span class="role">${role}</span><br>`
@@ -2323,7 +2326,7 @@ function economySummary() {
       const impS = avg(g, 'importState'), impP = avg(g, 'importPrivate'), exp = avg(g, 'export');
       if (prod + inter + site + hh + impS + impP + exp < 0.05) continue;
       const bal = prod - inter - site - hh - exp;
-      const stock = nationalStock(g) + (state.market.stock[g] || 0);
+      const stock = nationalStock(g) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
       html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit})</small></td><td>${fmt(prod)}${avg(g, 'indep') >= 0.5 ? ` <small>(dont indépendants ${fmt(avg(g, 'indep'))})</small>` : ''}</td><td>${fmt(inter)}</td><td>${fmt(site)}</td><td>${fmt(hh)}</td>`
         + `<td>${fmt(impS)} · ${fmt(impP)}</td><td>${fmt(exp)}</td><td class="${bal < -0.5 ? 'warn' : bal > 0.5 ? 'pos' : ''}">${fmtSigned(bal)}</td><td>${fmt(stock)}</td></tr>`;
     }
@@ -2370,10 +2373,10 @@ function economySummary() {
     html += row('Importées par les commerçants', `${fmt(hh.supply.importT * m)} t`);
     html += row('<b>Couverture</b>', `<b>${fmt(hh.coverage * 100)} %</b>`);
     html += '</table><h3>Commerçants</h3><table>';
-    html += row('Ventes', fmt(hh.traderSales * m) + ' / mois');
-    html += row(`Marge (${fmt(TRADERS.margin * 100)} %)`, fmt(hh.traderMargin * m) + ' / mois');
-    html += row('Stock', ['food', 'consumerGoods'].map(g => cargo(g, state.market.stock[g] || 0)).join(', '));
-    html += '</table>' + note('Les commerçants achètent aux entreprises publiques au prix du marché et importent le reste en payant la douane ; leur marge est un revenu privé, imposable.') + '</div></div>';
+    html += row('Ventes aux ménages', fmt(hh.traderSales * m) + ' / mois');
+    html += row('Marge', fmt(hh.traderMargin * m) + ' / mois');
+    html += row('Commerçants', `${fmt(merchantCount())} dont ${fmt(negociantCount())} négociant${negociantCount() > 1 ? 's' : ''}`);
+    html += '</table>' + note('Le détail (marchés, places, prix de chacun) est au Commerce, page « Marché intérieur ».') + '</div></div>';
   }
   html += '<h3>Sites de production</h3>';
   if (state.facilities.length) html += '<ul class="list">' + Object.keys(ENTERPRISES).filter(t => publicSites(t).length).map(t => {
@@ -2456,6 +2459,27 @@ function enterpriseSheetHtml(only) {
   return html + '</div>';
 }
 
+// Marchés et commerçants : places, file d'attente, demande non servie ; chaque commerçant, sa caisse, son stock, sa marge, ses prix
+function merchantsHtml() {
+  let html = '<h3>Marchés</h3>';
+  const ms = Object.values(state.markets || {});
+  if (!ms.length) return html + note('Aucun marché.');
+  html += '<table class="grid"><tr><th>Marché</th><th>Places louées</th><th>Commerçants</th><th>Candidats en attente</th><th>Demande non servie (mois)</th><th>Comptoir de dépannage</th></tr>';
+  for (const m of ms) html += `<tr><td>${marketName(m)}</td><td>${fmt(placesUsed(m))} / ${fmt(placesTotal(m))} <small>(${fmt(m.shops)} boutiques, ${fmt(m.depots)} dépôts)</small></td><td>${fmt(merchantsAt(m).length)}</td><td>${m.queue.length ? m.queue.map(c => `${c.name} (${MERCHANTS.specialtyNames[c.specialty]})`).join(', ') : '—'}</td>`
+    + `<td class="${m.unservedMonth > MERCHANTS.entryUnservedMonth ? 'warn' : ''}">${fmt(m.unservedMonth || 0)}</td><td>${merchantsAt(m).length ? '—' : `<span class="warn">la Société vend à +${fmt((MARKET.rushRelief - 1) * 100)} %</span>`}</td></tr>`;
+  html += '</table>' + note(`Places louées ${fmt(MARKET.placeRentWeek)} par semaine au district. Un candidat se présente quand la demande non servie d’un marché dépasse ${fmt(MERCHANTS.entryUnservedMonth)} par mois (licence ${fmt(MERCHANTS.license)}, capital ${fmt(MERCHANTS.startCapital)}). Places libres : d’abord les commerçants installés saturés, solvables et à jour (le plus ancien d’abord, une par semaine, ${fmt(MARKET.maxShare * 100)} % du marché au plus), puis la file d’attente. Une extension de marché (Chantiers) ajoute 10 boutiques ou 2 dépôts.`);
+  html += '<h3>Commerçants</h3>';
+  const xs = state.merchants || [];
+  if (!xs.length) return html + note('Aucun commerçant.');
+  html += '<table class="grid"><tr><th>Commerçant</th><th>Spécialité</th><th>Places</th><th>Caisse</th><th>Stock</th><th>Épargne</th><th>Marge</th><th>Prix</th><th>Ventes / sem.</th><th></th></tr>';
+  for (const x of [...xs].sort((a, b) => merchantWealth(b) - merchantWealth(a))) {
+    const prices = Object.entries(x.price).filter(([g]) => MERCHANTS.specialties[x.specialty].includes(g)).map(([g, p]) => `${GOODS[g].name.toLowerCase()} ${fmt(p)} / ${GOODS[g].unit.replace(/s$/, '')}`).join(' · ');
+    html += `<tr><td>${x.name}<br><small>${marketName(state.markets[x.market])}, depuis le ${shortDate(x.since)}</small></td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${fmt(x.shops)} boutique${x.shops > 1 ? 's' : ''}${x.depots ? `, ${fmt(x.depots)} dépôt${x.depots > 1 ? 's' : ''}` : ''}${x.unpaid ? ` <span class="warn">${fmt(x.unpaid)} sem. impayées</span>` : ''}</td>`
+      + `<td class="${x.cash < 100 ? 'warn' : ''}">${fmt(x.cash)}</td><td>${fmt(merchantStockValue(x))}<br><small>${fmt(merchantStockT(x))} / ${fmt(merchantCapT(x))} t</small></td><td>${fmt(x.savings || 0)}</td><td>${fmt(x.margin * 100)} %</td><td><small>${prices || '—'}</small></td><td>${fmt(x.lastSalesWeek || 0)}</td><td>${x.negociant ? '<span class="stamp blue">Négociant</span>' : ''}</td></tr>`;
+  }
+  html += '</table>' + note(`Chaque semaine, un commerçant paie sa place, ses vendeurs, se réassortit (à la ${DISTRIBUTION.name} et aux producteurs, dans la limite de sa caisse et de ses boutiques ; il n’importe jamais : ce qui manque part en commande groupée vers la Société), paie le transport jusqu’au marché, garde le reste en épargne, puis fixe son prix (coût et transport, plus sa marge, qui monte quand le stock part trop vite et baisse quand il en reste). Les ménages achètent chez le moins cher d’abord. Il sort sous ${fmt(MERCHANTS.exitBelow)} de patrimoine ; il devient négociant à ${fmt(negociantThreshold())} (une ferme privée neuve et son fonds de roulement).`);
+  return html;
+}
 // Participations publiques : toutes les entreprises publiques sur une page ; les leviers sur la ligne de chaque site
 function holdingsHtml() {
   let html = '<h3>Entreprises publiques</h3>';

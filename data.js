@@ -202,6 +202,37 @@ const TRADERS = {
   minImportValue: 300,            // pas de navire pour moins que cela
   startCash: 5000,                // fonds de roulement des commerçants en 1860 (apporté avec les colons)
 };
+// Commerçants individuels (v2 finale, lot 6) : chacun sa caisse, ses boutiques, sa marge ; ils achètent à la Société nationale et aux producteurs
+const MERCHANTS = {
+  startCount: 10,            // les 5 000 apportés en 1860 : 10 commerçants à 500, installés au marché de la capitale
+  startCapital: 500,         // capital de départ d'un commerçant
+  license: 100,              // licence demandée au Commerce
+  entryUnservedMonth: 300,   // un candidat se présente quand la demande non servie d'un marché dépasse 300 par mois
+  marginRange: [0.10, 0.14], // marge visée, tirée au hasard
+  marginRef: 0.12,           // marge de référence
+  marginStep: 0.005,         // la marge monte si le stock part trop vite, baisse s'il en reste
+  marginBounds: [0.03, 0.25],
+  stockWeeksRange: [2, 6],   // semaines de stock visées, tirées au hasard
+  refSalesPerPostMonth: 2500,// ventes de référence par poste (commerçant ou vendeur)
+  exitBelow: 250,            // sort de la course sous la moitié de son capital de départ (caisse et stock)
+  exitBuyback: 0.5,          // son stock est racheté à 50 % du prix du marché (par la Société nationale)
+  ownerDrawQ: 1,             // le commerçant vit de sa marge : la moitié de la marge de la semaine, au plus un salaire Q
+  negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
+  specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood'] },
+  specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
+};
+// Marchés : propriété publique du district ; places louées à la semaine ; boutiques (5 t) et dépôts (50 t)
+const MARKET = {
+  placeRentWeek: 10,         // loyer d'une place, par semaine
+  capitalShops: 20,          // marché de départ : 20 places à la capitale
+  townShops: 0,              // un nouveau bourg a son terrain de marché, à aménager (extension)
+  shopT: 5, depotT: 50,      // capacité d'une boutique (12 m², 25 m² avec les allées) et d'un dépôt de bois (100 m², 300 m²)
+  maxShare: 0.25,            // un commerçant ne tient pas plus de 25 % des places d'un marché
+  unpaidWeeks: 4,            // une place impayée 4 semaines est reprise
+  rushRelief: 1.25,          // comptoir de dépannage : dans un bourg sans commerçant, la Société vend directement à +25 %
+  // Ordre d'attribution des places libres (réforme future du Commerce : 'queue', 'seniority', 'auction')
+  allocation: ['incumbents', 'queue'],
+};
 // Ce que les colons ont apporté en 1860 : le premier stock des commerçants
 const START_MARKET = { food: 400, consumerGoods: 150 };
 
@@ -580,6 +611,12 @@ const PROJECTS = {
   hqCommerce: { cat: 'administration', name: 'Bureau du commerce', ministry: 'commerce', site: 'coast', hq: true,
     description: 'Bureau du commerce : licences, commerçants, marchés et commandes spéciales.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  marketShops: { cat: 'urbanisme', name: 'Extension de marché (10 boutiques)', ministry: 'commerce', site: 'market', repeatable: true,
+    description: 'Dix boutiques de 12 m² sous auvent, sur le terrain de marché d’un bourg ou de la capitale : des places à louer aux commerçants.',
+    materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { shops: 10 } } },
+  marketDepots: { cat: 'urbanisme', name: 'Extension de marché (2 dépôts)', ministry: 'commerce', site: 'market', repeatable: true,
+    description: 'Deux dépôts de bois et de matériaux de 100 m² : les marchands de bois y tiennent 50 t chacun.',
+    materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { depots: 2 } } },
   hqTransport: { cat: 'administration', name: 'Capitainerie et bureau des transports', ministry: 'transport', site: 'coast', hq: true,
     description: 'Capitainerie et bureau des transports : quais et charrettes à plein régime.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },

@@ -348,7 +348,9 @@ function newGame(seed = MAP.seed) {
   state.hoard = 0;
   state.debt.reserve = Object.values(START_GROUPS).reduce((t, g) => t + g.savings, 0);
   state.places = { [idx(landing.x, landing.y)]: HOUSING.capitalStart }; // les cabanes des colons au débarquement
-  state.traders = { cash: TRADERS.startCash, loan: 0 };
+  state.traders = { cash: 0, loan: 0 }; // l'ancienne caisse commune : remplacée par les commerçants individuels
+  createMerchants(TRADERS.startCash, START_MARKET);
+  state.market.stock = {};
   ensureMoneyState(); // crée aussi la société de transport (capital versé par le Trésor) et les chefs d'entreprise
   addLog(`Débarquement de ${fmt(START.colonists)} colons. Le navire a laissé ${cargo('food', START_STOCK.food)}, ${fmt(START_STOCK.tools)} caisses d’outils et ${fmt(TRANSPORT.startCarts)} charrettes. Préfecture, poste de police et douane ouvrent au débarquement.`);
 }
@@ -978,13 +980,24 @@ function shipLicenses() {
     const b = l.key === 'traders' ? bestRoute(l.good) : bestRoute(l.good, d);
     if (!b) { l.blocked = 'aucun pays ne vend ce bien'; continue; }
     const toPort = ROUTES[b.route].mode === 'sea' ? b.entry.id : null;
-    const err = placeImport(l.good, l.toShip, true, 'snd', b.route, null, toPort, { license: l.id, forTraders: l.key === 'traders' });
-    l.blocked = err || null;
-    if (!err) l.toShip = 0;
+    // La Société expédie ce que sa caisse permet ; le reste partira avec la caisse des semaines suivantes
+    const unit = importQuote(l.good, 1, b.route).cost;
+    // (pour les commerçants, elle garde un cinquième de son capital pour les besoins de l'État)
+    const floor = l.key === 'traders' ? DISTRIBUTION.capital * 0.2 : 0;
+    const qty = Math.min(l.toShip, Math.floor(Math.max(0, state.snd.cash - floor) / Math.max(1e-9, unit)));
+    if (qty * GOODS[l.good].importPrice < TRADERS.minImportValue && qty < l.toShip) { l.blocked = `pénurie : la ${DISTRIBUTION.name} n’a que ${fmt(Math.max(0, state.snd.cash))} en caisse ; la cargaison partira par morceaux`; continue; }
+    const err = placeImport(l.good, qty, true, 'snd', b.route, null, toPort, { license: l.id, forTraders: l.key === 'traders' });
+    l.blocked = err || (qty < l.toShip ? `expédiée par morceaux : ${cargo(l.good, l.toShip - qty)} attendent la caisse de la Société` : null);
+    if (!err) l.toShip -= qty;
   }
 }
 // Cargaison importée par la Société pour les commerçants : livrée à leurs magasins, facturée au coût rendu plus la marge de la Société
 function tradersReceive(s, n) {
+  // Commande groupée des commerçants : la Société l'a importée et payée ; elle la garde et la leur revend (cession au prix de la Société)
+  const at = s.land ? borderDepot() : (depotById(s.portId) || portDepot());
+  at.stock[s.good] = (at.stock[s.good] || 0) + n;
+  sndReceive(s.good, n, s.unitCost || marketPrice(s.good));
+  return;
   state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
   const unit = s.unitCost || marketPrice(s.good);
   const amount = n * unit * (1 + DISTRIBUTION.margin);
@@ -1903,6 +1916,8 @@ function personalities() {
   if (state.snd && state.snd.leader) list.push({ group: 'Entreprises publiques', role: DISTRIBUTION.name, L: state.snd.leader });
   if (state.snt && state.snt.leader) list.push({ group: 'Entreprises publiques', role: 'Société nationale de transport', L: state.snt.leader });
   for (const x of state.firms || []) if (x.leader && !x.closed) list.push({ group: 'Sociétés privées', role: x.name, L: x.leader });
+  for (const x of (state.merchants || []).filter(y => y.negociant)) list.push({ group: 'Négociants', role: `Négociant en ${MERCHANTS.specialtyNames[x.specialty]}, ${marketName(state.markets[x.market])}`,
+    L: { name: x.name, ethnicity: x.ethnicity, age: x.age, competence: 3, fortune: Math.round(merchantWealth(x)), politics: 30 } });
   return list;
 }
 
@@ -2550,7 +2565,8 @@ function tick() {
     ['produce', produce],                 // 5. production locale et prospections
     ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
     ['landWeek', landWeek],               //    espace : poisson qui se reconstitue, indépendants chassés
-    ['households', households],           //    ménages et commerçants : revenus, panier, achats, importations privées
+    ['merchantsWeek', merchantsWeek],     //    commerçants : places, entrées et sorties, réassort, prix
+    ['households', households],           //    ménages : revenus, panier, achats chez les commerçants
     ['housingWeek', housingWeek],         //    logement : places bâties et entretenues sur l'épargne, abris du quai
     ['vacancies', () => { state.vacancyWeeks = vacancies().total >= 5 ? (state.vacancyWeeks || 0) + 1 : 0; }],
     ['workSites', workSites],             // 6. chantiers
@@ -3171,8 +3187,8 @@ function liquidateFirm(x) {
     const q = Math.max(0, x.unsold[g] || 0);
     if (q < 1e-6) continue;
     const price = marketPrice(g) * FRICHE.liquidationShare;
-    const food = g === 'food';
-    const buyerCash = food ? state.traders.cash : state.snd.cash;
+    const food = false; // les commerçants ne rachètent plus en commun : la Société nationale rachète tout
+    const buyerCash = state.snd.cash;
     const take = Math.min(q, Math.max(0, buyerCash) / Math.max(1e-9, price));
     if (take <= 1e-6) continue;
     if (food) {
@@ -3366,7 +3382,7 @@ function allocateLabor() {
   const left = {};
   for (const k in state.groups) left[k] = { ...state.groups[k].actives };
   for (const q of QS) {
-    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + (state.corps[q] ? corpsHired(q) : 0) + ((state.privateBuilders || {})[q] || 0) + surveyTeam(q);
+    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsHired(q) : 0) + ((state.privateBuilders || {})[q] || 0) + surveyTeam(q);
     for (const k of GROUP_ORDER_JOBS) {
       const n = Math.min(jobs, left[k][q] || 0);
       out[k].salaried[q] = n;
@@ -3555,7 +3571,7 @@ function buyFromEnterprise(g, qty) {
   for (const ent of sellersOf(g)) if (got < qty) got += buyFromSeller(ent, g, qty - got);
   return got;
 }
-function buyFromSeller(ent, g, qty) {
+function buyFromSeller(ent, g, qty, payer = null) {
   if (!ent || qty <= 0) return 0;
   let left = Math.min(qty, ent.unsold[g] || 0);
   let got = 0;
@@ -3569,7 +3585,7 @@ function buyFromSeller(ent, g, qty) {
   }
   ent.unsold[g] -= got;
   entSale(ent, got * marketPrice(g));
-  state.traders.cash -= got * marketPrice(g); // payé par les commerçants, qui revendent aux ménages
+  if (payer) payer.cash -= got * marketPrice(g); else state.traders.cash -= got * marketPrice(g); // payé par le commerçant, qui revend aux ménages
   recordSale(g, got, got * marketPrice(g), 'domestic');
   return got;
 }
@@ -3635,57 +3651,58 @@ function households() {
   const cutMobility = 0, cutEnergy = 0;
 
   let traderSales = 0;
-  // Alimentation achetée (en tonnes) : le surplus des indépendants, les fermes, le poisson, puis les vivres importés
+  // Alimentation achetée chez les commerçants (en tonnes) : vivres (sacs) et poisson (kg), le moins cher à la tonne d'abord.
+  // Le surplus des indépendants passe par les commerçants de vivres (ils le leur achètent).
   const kindT = total.kindT;
+  state.indepSurplus = qOf('food', total.surplusT);
   const wantT = food / pT('food');
-  const indepT = Math.min(wantT, total.surplusT);
-  const farmT = tOf('food', buyFromEnterprise('food', qOf('food', Math.max(0, wantT - indepT))));
-  let money = food - (indepT + farmT) * pT('food');
-  const fishT = tOf('fish', buyFromEnterprise('fish', qOf('fish', Math.max(0, Math.min(wantT - indepT - farmT, money / pT('fish'))))));
-  money -= fishT * pT('fish');
-  const importT = tOf('food', takeMarket('food', qOf('food', Math.max(0, money / pT('food')))));
-  const boughtT = indepT + farmT + fishT + importT;
-  const gotT = kindT + boughtT;
-  gflow('fish', 'households', qOf('fish', fishT));
-  traderSales += (farmT + importT) * pT('food') + fishT * pT('fish');
-  const unspentFood = Math.max(0, money - importT * pT('food'));
+  const F = shop(['food', 'fish'], food, { food: wantT }, true, 'food');
+  const farmT = tOf('food', F.got.food || 0), fishT = tOf('fish', F.got.fish || 0), indepT = 0, importT = 0;
+  const unspentFood = Math.max(0, food - F.spent);
   savings += unspentFood; // vivres introuvables : l'argent reste
-  const indepPaid = { food: indepT * pT('food') }; // surplus vendu par les indépendants : leur revenu
-  // Énergie : bois de chauffe de la Régie des forêts ; à défaut, ramassé et vendu par les indépendants
-  const woodT = energy / retailPrice('rawWood');
-  const regieT = buyFromEnterprise('rawWood', woodT);
-  traderSales += regieT * retailPrice('rawWood');
-  indepPaid.wood = Math.max(0, energy - regieT * retailPrice('rawWood'));
-  gflow('food', 'indep', qOf('food', indepT + kindT));
-  gflow('food', 'households', qOf('food', kindT + indepT + farmT + importT));
+  traderSales += F.spent;
+  const boughtT = farmT + fishT;
+  const gotT = kindT + boughtT;
+  gflow('fish', 'households', F.got.fish || 0);
+  gflow('food', 'indep', qOf('food', kindT));
+  gflow('food', 'households', qOf('food', kindT) + (F.got.food || 0));
+  // L'indépendant non vendu : sa famille le mange ou le garde (rien ne disparaît en monnaie)
+  state.indepSurplus = 0;
+  const indepPaid = { food: 0 };
+  // Énergie : bois de chauffe chez les marchands de bois ; à défaut, ramassé et vendu par les indépendants
+  const E = shop(['rawWood'], energy, null, false, 'materials');
+  const regieT = E.got.rawWood || 0;
+  traderSales += E.spent;
+  indepPaid.wood = Math.max(0, energy - E.spent);
   gflow('rawWood', 'households', regieT);
-  // Divers : du savon local (santé), un peu d'huile de palme locale, des biens de consommation importés
-  const goodsBudget = goods; // tout le poste « biens » est dépensé (savon, huile, biens importés, artisanat)
+  // Biens : savon (santé), un peu d'huile de palme, biens de consommation
+  const goodsBudget = goods;
   const soapNeed = h.pop * HEALTH.soapKgPerPersonMonth / 1000 / WEEKS_PER_MONTH;
-  const soap = buyFromEnterprise('soap', Math.min(soapNeed, goods * 0.5 / retailPrice('soap')));
-  traderSales += soap * retailPrice('soap');
-  goods -= soap * retailPrice('soap');
+  const S1 = shop(['soap'], goods * 0.5, { soap: soapNeed }, false, 'goods');
+  const soap = S1.got.soap || 0;
+  goods -= S1.spent; traderSales += S1.spent;
   gflow('soap', 'households', soap);
   state.soapCoverage = soapNeed > 0 ? Math.min(1, soap / soapNeed) : 0;
-  const palm = buyFromEnterprise('palmOil', goods * HOUSEHOLDS.palmShareOfGoods / retailPrice('palmOil'));
-  const goodsWant = (goods - palm * retailPrice('palmOil')) / retailPrice('consumerGoods');
-  const goodsGot = takeMarket('consumerGoods', goodsWant);
+  const S2 = shop(['palmOil'], goods * HOUSEHOLDS.palmShareOfGoods, null, false, 'goods');
+  const palm = S2.got.palmOil || 0; goods -= S2.spent; traderSales += S2.spent;
+  const S3 = shop(['consumerGoods'], goods, null, false, 'goods');
+  const goodsGot = S3.got.consumerGoods || 0; traderSales += S3.spent;
+  const goodsWant = goods / marketRetail('consumerGoods');
   gflow('consumerGoods', 'households', goodsGot);
   gflow('palmOil', 'households', palm);
-  traderSales += palm * retailPrice('palmOil') + goodsGot * retailPrice('consumerGoods');
-  indepPaid.crafts = Math.max(0, goods - palm * retailPrice('palmOil') - goodsGot * retailPrice('consumerGoods'));
+  // Biens introuvables : les ménages se rabattent sur l'artisanat local (revenu des indépendants)
+  indepPaid.crafts = Math.max(0, goods - S3.spent);
   state.debt.reserve += savings; // l'épargne alimente la réserve privée (dette locale)
   // Le poste logement va à la bourse du logement : entretien, construction, puis loyer des locataires (housingWeek)
   state.housingPurse = (state.housingPurse || 0) + rent;
   toHH('profits', mobility, 'services');
   toHH('indep', indepPaid.food + indepPaid.wood + indepPaid.crafts);
-  state.traders.cash += traderSales;
 
   // Par groupe : vivres obtenus (au prorata), épargne, mécontentement (chômage, faim, habitat précaire)
   const served = wantT > 0 ? Math.min(1, boughtT / wantT) : 1;
   for (const k in G) {
     const x = h.groups[k], g = G[k], grp = state.groups[k];
-    const gotK = g.kindT + g.food / (retailPrice('food') / GOODS.food.tons) * served;
+    const gotK = g.kindT + g.food / (marketRetail('food') / GOODS.food.tons) * served;
     g.coverage = g.needT > 0 ? Math.min(1, gotK / g.needT) : 1;
     const saved = g.savings + g.food * (1 - served);
     grp.savings += saved;
@@ -3699,27 +3716,7 @@ function households() {
     }
   }
 
-  // Les commerçants réassortissent : ce qu'ils vendent, plus ce qui a manqué, sur le délai de livraison et quelques semaines
-  for (const [g, sold, missing] of [['food', qOf('food', importT), qOf('food', Math.max(0, wantT - boughtT))], ['consumerGoods', goodsGot, Math.max(0, goodsWant - goodsGot)]]) {
-    const b = bestRoute(g);
-    if (!b) continue;
-    const weekly = sold + missing;
-    const coming = sumQty(state.ships, s => s.good === g && (s.owner === 'private' || s.forTraders));
-    let qty = Math.floor(weekly * (TRADERS.stockWeeks + leadWeeks(b.route)) - (state.market.stock[g] || 0) - coming);
-    const can = Math.max(0, state.traders.cash) + state.debt.reserve; // pas d'importation sans de quoi la payer
-    if (qty > 0) qty = Math.min(qty, Math.floor(can / Math.max(1e-9, importQuote(g, 1, b.route).cost)));
-    // Monopole de la Société nationale : les commerçants demandent une licence au Commerce, la Société importe pour eux
-    if (qty * GOODS[g].importPrice >= TRADERS.minImportValue) requestLicense('traders', g, qty, weekly * WEEKS_PER_MONTH);
-  }
-
-  // Les commerçants versent leur marge aux propriétaires ; à court, ils empruntent à l'épargne, et remboursent ensuite
-  const traderMargin = traderSales * TRADERS.margin / (1 + TRADERS.margin);
-  const T = state.traders;
-  const payout = Math.max(0, Math.min(traderMargin, T.cash));
-  T.cash -= payout;
-  toHH('profits', payout, 'margin');
-  if (T.cash < 0) { const lent = Math.min(-T.cash, state.debt.reserve); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }
-  else if (T.loan > 0 && T.cash > TRADERS.startCash) { const back = Math.min(T.loan, T.cash - TRADERS.startCash); T.cash -= back; T.loan -= back; state.debt.reserve += back; }
+  const traderMargin = (state.merchants || []).reduce((t, x) => t + x.salesWeek * x.margin / (1 + x.margin), 0);
   state.hh = {
     ...h, disposable, needT, gotT, coverage: needT > 0 ? Math.min(1, gotT / needT) : 1, byGroup: G, housing: hs, week: state.week, taxPending: true,
     indepPaid, kindT, kindValue: kindT * marketPrice('food'), remitted,
@@ -3958,6 +3955,313 @@ function progressSurveys() {
   }
   state.surveys = state.surveys.filter(x => x.doneDay > state.day);
 }
+// ================= Commerçants individuels et marchés (v2 finale, lot 6) =================
+const marketKey = c => idx(c.x, c.y);
+function ensureMarket(c, shops = MARKET.townShops) {
+  state.markets = state.markets || {};
+  const k = marketKey(c);
+  return state.markets[k] = state.markets[k] || { key: k, x: c.x, y: c.y, shops, depots: 0, queue: [], unservedWeek: 0, unservedMonth: 0, unservedHist: [], salesWeek: 0 };
+}
+const marketCell = m => cellAt(m.x, m.y);
+const marketName = m => isCapital(marketCell(m)) ? 'marché de la capitale' : `marché de ${(townsAt(marketCell(m))[0] || { name: cellName(marketCell(m)) }).name}`;
+const merchantsAt = m => (state.merchants || []).filter(x => x.market === m.key);
+const placesUsed = m => merchantsAt(m).reduce((t, x) => t + x.shops + x.depots, 0);
+const placesTotal = m => m.shops + m.depots;
+const merchantCapT = x => x.shops * MARKET.shopT + x.depots * MARKET.depotT;
+const merchantStockT = x => Object.entries(x.stock).reduce((t, [g, q]) => t + Math.max(0, q) * GOODS[g].tons, 0);
+const merchantStockValue = x => Object.entries(x.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (x.cost[g] || marketPrice(g)), 0);
+const merchantWealth = x => x.cash + merchantStockValue(x) + (x.savings || 0); // caisse, stock et épargne placée
+const negociantThreshold = () => siteBuildCost('farm') + FACILITIES.farm.start.N * WAGES.N * 3; // une ferme privée neuve et son fonds de roulement
+const merchantCount = () => (state.merchants || []).length;
+const traderCount = merchantCount;
+const negociantCount = () => (state.merchants || []).filter(x => x.negociant).length;
+const merchantJobs = q => q === 'Q' ? merchantCount() : q === 'N' ? (state.merchants || []).reduce((t, x) => t + Math.max(0, x.shops + x.depots - 1), 0) : 0;
+// Prix de détail moyen d'un bien chez les commerçants qui en ont (indice des prix) ; à défaut, le prix de référence
+function marketRetail(g) {
+  const xs = (state.merchants || []).filter(x => (x.stock[g] || 0) > 1e-6 && x.price[g]);
+  if (!xs.length) return retailPrice(g);
+  const w = xs.reduce((t, x) => t + x.stock[g], 0);
+  return xs.reduce((t, x) => t + x.price[g] * x.stock[g], 0) / w;
+}
+function newMerchant(m, specialty, cash, r) {
+  const L = makeLeader(false);
+  const [a, b] = MERCHANTS.marginRange, [w1, w2] = MERCHANTS.stockWeeksRange;
+  return { id: state.nextId++, name: L.name, ethnicity: L.ethnicity, age: L.age, market: m.key, specialty, cash, capital0: cash,
+    margin: a + r() * (b - a), targetWeeks: Math.round(w1 + r() * (w2 - w1)), shops: 0, depots: 0, stock: {}, cost: {}, price: {},
+    sold: {}, lastSold: {}, unserved: {}, lastUnserved: {}, satHist: [], unpaid: 0, since: state.day, negociant: false, salesWeek: 0, lastSalesWeek: 0 };
+}
+// Départ de partie : les fonds des commerçants deviennent 10 commerçants de la capitale, avec leur licence ; le stock apporté est réparti
+function createMerchants(cash, stock) {
+  const cap = ensureMarket(cellAt(state.landing.x, state.landing.y), MARKET.capitalShops);
+  const r = makeRng(state.seed * 4241 + 17);
+  const n = Math.max(1, Math.min(MERCHANTS.startCount, Math.floor(cash / MERCHANTS.startCapital) || 1));
+  const specs = ['food', 'food', 'food', 'food', 'goods', 'goods', 'goods', 'materials', 'food', 'goods'];
+  state.merchants = [];
+  for (let i = 0; i < n; i++) {
+    const x = newMerchant(cap, specs[i % specs.length], cash / n, r);
+    x.shops = 1;
+    state.merchants.push(x);
+  }
+  // Le stock apporté : à ceux de la spécialité, au prix du marché
+  for (const [g, q] of Object.entries(stock || {})) {
+    const owners = state.merchants.filter(x => MERCHANTS.specialties[x.specialty].includes(g));
+    for (const x of owners) { x.stock[g] = (x.stock[g] || 0) + q / owners.length; x.cost[g] = marketPrice(g); x.price[g] = marketPrice(g) * (1 + x.margin); }
+  }
+}
+// Transport du dépôt jusqu'au marché, au tarif des charrettes (le dépôt le plus proche)
+function haulCostPerT(m) {
+  const c = marketCell(m), w = byDistanceFrom(c, warehouses())[0];
+  return w ? kmBetween(w, c) * LAND.costPerTonKm : 0;
+}
+// Achat chez un producteur, payé par le commerçant (le stock sort des entrepôts)
+function merchantBuyFromProducers(x, g, qty) {
+  let got = 0;
+  for (const ent of sellersOf(g)) {
+    if (got >= qty - 1e-9) break;
+    const can = Math.min(qty - got, x.cash / Math.max(1e-9, marketPrice(g)));
+    got += buyFromSeller(ent, g, can, x);
+  }
+  return got;
+}
+function merchantBuyFromSnd(x, g, qty) {
+  const unit = sndPrice(g);
+  const k = Math.min(qty, state.snd.stock[g] || 0, x.cash / Math.max(1e-9, unit));
+  if (k <= 1e-9) return 0;
+  // Le stock de la Société sort de ses entrepôts (le plus proche du port d'abord)
+  let left = k;
+  for (const w of byDistanceFrom(portDepot(), warehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
+  const got = k - left;
+  x.cash -= sndSell(g, got);
+  return got;
+}
+function addToStock(x, g, q, unitCost) {
+  if (q <= 1e-9) return;
+  const had = Math.max(0, x.stock[g] || 0);
+  x.cost[g] = (had * (x.cost[g] || unitCost) + q * unitCost) / (had + q);
+  x.stock[g] = had + q;
+}
+// La semaine d'un commerçant : place, vendeurs, son salaire, réassort, transport, prix
+function merchantWeek(x, m, orders) {
+  // 1. La place (au district, c'est-à-dire au Trésor)
+  const rent = (x.shops + x.depots) * MARKET.placeRentWeek;
+  if (x.cash >= rent) { x.cash -= rent; state.treasury += rent; state.wk.marketRent = (state.wk.marketRent || 0) + rent; x.unpaid = 0; }
+  else x.unpaid = (x.unpaid || 0) + 1;
+  // 2. Les vendeurs (un par boutique en plus de la première), puis le commerçant lui-même
+  const vendors = Math.max(0, x.shops + x.depots - 1), wages = vendors * WAGES.N / WEEKS_PER_MONTH;
+  const paid = Math.min(Math.max(0, x.cash), wages); x.cash -= paid; toHH('wages', paid);
+  // Le commerçant vit de sa marge : la moitié de la marge de la semaine passée, au plus un salaire Q
+  const lastMargin = (x.lastSalesWeek || 0) * x.margin / (1 + x.margin);
+  const draw = Math.min(Math.max(0, x.cash - 50), lastMargin * 0.5, MERCHANTS.ownerDrawQ * WAGES.Q / WEEKS_PER_MONTH); x.cash -= draw; toHH('profits', draw, 'margin');
+  // 3. Le réassort : ce qui s'est vendu et ce qui a manqué, sur les semaines de stock visées, dans la limite de la caisse et des boutiques
+  const goods = MERCHANTS.specialties[x.specialty];
+  const haul = haulCostPerT(m);
+  let room = Math.max(0, merchantCapT(x) - merchantStockT(x));
+  const weeks = x.targetWeeks + (x.negociant ? MERCHANTS.negociantExtraWeeks : 0);
+  const keep = 4 * (rent + wages + MERCHANTS.ownerDrawQ * WAGES.Q / WEEKS_PER_MONTH); // fonds de roulement gardé en caisse
+  const cash0 = x.cash; x.cash = Math.max(0, x.cash - keep); const kept = cash0 - x.cash;
+  for (const g of goods) {
+    const demand = (x.lastSold[g] || 0) + (x.lastUnserved[g] || 0);
+    const seed = x.lastSalesWeek ? 0 : merchantCapT(x) / goods.length / 2 / GOODS[g].tons; // première semaine : la moitié des boutiques
+    let want = Math.max(0, Math.max(demand * weeks, seed) - Math.max(0, x.stock[g] || 0));
+    want = Math.min(want, room / GOODS[g].tons);
+    if (want <= 1e-6) continue;
+    // Le surplus des indépendants (vivres), puis les producteurs, puis la Société nationale
+    let got = 0, value = 0;
+    if (g === 'food' && state.indepSurplus > 1e-6) {
+      const k = Math.min(want, state.indepSurplus, x.cash / Math.max(1e-9, marketPrice('food')));
+      state.indepSurplus -= k; x.cash -= k * marketPrice('food'); toHH('indep', k * marketPrice('food'));
+      got += k; value += k * marketPrice('food');
+      gflow('food', 'indep', k);
+    }
+    const p = merchantBuyFromProducers(x, g, want - got); got += p; value += p * marketPrice(g);
+    const s = merchantBuyFromSnd(x, g, want - got); got += s; value += s * sndPrice(g);
+    orders[g] = (orders[g] || 0) + Math.max(0, want - got); // ce qui manque : la commande groupée part vers la Société nationale
+    // 4. Le transport du dépôt jusqu'au marché, au tarif des charrettes
+    const tr = Math.min(Math.max(0, x.cash), got * GOODS[g].tons * haul);
+    x.cash -= tr; toHH('profits', tr, 'services');
+    addToStock(x, g, got, got > 0 ? (value + tr) / got : 0);
+    room -= got * GOODS[g].tons;
+  }
+  x.cash += kept;
+  // Il garde le reste en épargne : ce qui dépasse son fonds de roulement (capital de départ, ou deux semaines de ventes) va à l'épargne privée
+  const work = Math.max(x.capital0, 2 * (x.lastSalesWeek || 0)) + keep;
+  if (x.cash > work) { const k = x.cash - work; x.cash -= k; state.debt.reserve += k; x.savings = (x.savings || 0) + k; }
+  // 5. Le prix : coût d'achat et transport, plus la marge ; la marge monte si le stock part trop vite, baisse s'il en reste
+  for (const g of goods) {
+    const sold = x.lastSold[g] || 0, st = Math.max(0, x.stock[g] || 0);
+    if (sold > 0 && (x.lastUnserved[g] || 0) > 0) x.margin += MERCHANTS.marginStep;
+    else if (sold > 0 && st > sold * weeks * 1.5) x.margin -= MERCHANTS.marginStep;
+    x.margin = clamp(x.margin, ...MERCHANTS.marginBounds);
+    if (x.cost[g]) x.price[g] = x.cost[g] * (1 + x.margin);
+  }
+  x.satHist = [merchantStockT(x) >= merchantCapT(x) * 0.95 || Object.values(x.lastUnserved).some(v => v > 1e-6), ...(x.satHist || [])].slice(0, 4);
+}
+// Chaque semaine : sorties, places, entrées, puis la semaine de chaque commerçant ; les commandes manquantes vont à la Société nationale
+function merchantsWeek() {
+  state.merchants = state.merchants || [];
+  state.markets = state.markets || {};
+  for (const t of state.towns) ensureMarket(cellOf(t));
+  const r = makeRng(state.seed * 6131 + state.week);
+  // Sortie : moins de la moitié du capital de départ ; stock racheté à 50 % par la Société, place libérée
+  for (const x of [...state.merchants]) {
+    if (merchantWealth(x) >= MERCHANTS.exitBelow && !x.lostPlace) continue;
+    let back = 0;
+    for (const [g, q] of Object.entries(x.stock)) {
+      if (q <= 1e-9) continue;
+      const v = q * marketPrice(g) * MERCHANTS.exitBuyback;
+      const k = Math.min(v, Math.max(0, state.snd.cash));
+      state.snd.cash -= k; x.cash += k; back += k;
+      sndReceive(g, q * (k / Math.max(1e-9, v)), marketPrice(g) * MERCHANTS.exitBuyback);
+      portDepot().stock[g] = (portDepot().stock[g] || 0) + q * (k / Math.max(1e-9, v));
+    }
+    state.debt.reserve += Math.max(0, x.cash); // ce qui reste retourne à l'épargne de sa famille
+    if (x.cash < 0) state.debt.reserve += x.cash;
+    archive('merchants', x, 'sorti de la course');
+    state.merchants = state.merchants.filter(y => y !== x);
+    addLog(`${x.name}, commerçant en ${MERCHANTS.specialtyNames[x.specialty]}, quitte le ${marketName(state.markets[x.market])} : la moitié de son capital est perdue ; stock racheté ${fmt(back)} par la Société nationale.`);
+    pushEvent('mexit:' + x.id, 2, `${x.name} sort de la course (${marketName(state.markets[x.market])}) : sa place est libre.`, goTo('commerce', 'Marché intérieur'));
+  }
+  for (const m of Object.values(state.markets)) {
+    // Reprise d'une place impayée 4 semaines
+    for (const x of merchantsAt(m)) if ((x.unpaid || 0) >= MARKET.unpaidWeeks && x.shops + x.depots > 0) {
+      if (x.depots) x.depots--; else x.shops--;
+      x.unpaid = 0;
+      if (x.shops + x.depots === 0) x.lostPlace = true;
+      addLog(`${marketName(m)} : une place impayée depuis ${fmt(MARKET.unpaidWeeks)} semaines est reprise à ${x.name}.`);
+    }
+    // Entrée : la demande non servie du mois dépasse 300 → un candidat demande une licence (100) avec 500 de capital
+    m.unservedHist = [m.unservedWeek || 0, ...(m.unservedHist || [])].slice(0, 4);
+    m.unservedMonth = m.unservedHist.reduce((t, v) => t + v, 0);
+    m.unservedWeek = 0;
+    const need = MERCHANTS.startCapital + MERCHANTS.license;
+    if (m.unservedMonth > MERCHANTS.entryUnservedMonth && m.queue.length < 3 && state.debt.reserve > need * 2 && !m.queue.some(q => state.day - q.day < 28)) {
+      const byCat = m.unservedBy || {};
+      const spec = Object.keys(MERCHANTS.specialties).sort((a, b) => (byCat[b] || 0) - (byCat[a] || 0))[0];
+      const cand = newMerchant(m, spec, MERCHANTS.startCapital, r);
+      state.debt.reserve -= need; state.treasury += MERCHANTS.license; state.wk.licenses = (state.wk.licenses || 0) + MERCHANTS.license;
+      cand.day = state.day;
+      m.queue.push(cand);
+      addLog(`${marketName(m)} : demande non servie de ${fmt(m.unservedMonth)} par mois ; ${cand.name} prend une licence de commerçant (${MERCHANTS.specialtyNames[spec]}) et attend une place.`);
+    }
+    m.unservedBy = {};
+    allocatePlaces(m);
+  }
+  // La semaine de chaque commerçant
+  const orders = {};
+  for (const x of state.merchants) { const m = state.markets[x.market]; if (m && x.shops + x.depots > 0) merchantWeek(x, m, orders); }
+  // Les commandes groupées : ce qui manque à la Société nationale passe par une licence d'importation (les commerçants n'importent pas)
+  for (const [g, q] of Object.entries(orders)) {
+    if (q <= 0 || GOODS[g].localOnly || !bestRoute(g)) continue;
+    const coming = sumQty(state.ships, s => s.good === g && s.forTraders);
+    const qty = Math.floor(q - coming);
+    if (qty * GOODS[g].importPrice >= TRADERS.minImportValue) requestLicense('traders', g, qty, q * WEEKS_PER_MONTH);
+  }
+  // Négociants : le patrimoine atteint la valeur d'une ferme privée neuve et de son fonds de roulement
+  const th = negociantThreshold();
+  for (const x of state.merchants) {
+    const was = x.negociant;
+    x.negociant = merchantWealth(x) >= th;
+    if (x.negociant && !was) { addLog(`${x.name} devient négociant (${marketName(state.markets[x.market])}) : patrimoine de ${fmt(merchantWealth(x))}.`); pushEvent('nego:' + x.id, 2, `${x.name} devient négociant : il passe de plus grosses commandes et peut investir.`, goTo('commerce', 'Marché intérieur')); }
+    x.lastSold = x.sold; x.sold = {}; x.lastUnserved = x.unserved; x.unserved = {}; x.lastSalesWeek = x.salesWeek; x.salesWeek = 0;
+  }
+}
+// Attribution des places libres d'un marché, chaque semaine (ordre réglable dans MARKET.allocation)
+function allocatePlaces(m) {
+  let free = placesTotal(m) - placesUsed(m);
+  const cap = Math.max(1, Math.floor(placesTotal(m) * MARKET.maxShare));
+  const give = x => {
+    if (free <= 0 || x.shops + x.depots >= cap) return false;
+    if (x.specialty === 'materials' && placesUsedDepots(m) < m.depots) x.depots++; else if (placesUsedShops(m) < m.shops) x.shops++; else if (placesUsedDepots(m) < m.depots) x.depots++; else return false;
+    free--;
+    return true;
+  };
+  for (const rule of MARKET.allocation) {
+    if (rule === 'incumbents') {
+      // Les commerçants déjà installés : saturés, solvables, à jour ; le plus ancien d'abord, une place au plus par semaine
+      for (const x of merchantsAt(m).filter(x => x.shops + x.depots > 0).sort((a, b) => a.since - b.since)) {
+        const saturated = (x.satHist || []).filter(Boolean).length >= 3 || merchantStockT(x) >= merchantCapT(x) * 0.95;
+        const solvent = x.cash >= MARKET.shopT / GOODS[MERCHANTS.specialties[x.specialty][0]].tons * marketPrice(MERCHANTS.specialties[x.specialty][0]) * 0.2 + MARKET.placeRentWeek * WEEKS_PER_MONTH + WAGES.N;
+        if (saturated && solvent && !x.unpaid) give(x);
+      }
+    }
+    if (rule === 'queue') {
+      // Les candidats en file d'attente, dans l'ordre de dépôt de leur licence
+      while (free > 0 && m.queue.length) {
+        const c = m.queue.shift();
+        c.since = state.day;
+        if (!give(c)) { m.queue.unshift(c); break; }
+        state.merchants.push(c);
+        addLog(`${c.name} s’installe au ${marketName(m)} (${MERCHANTS.specialtyNames[c.specialty]}).`);
+      }
+    }
+  }
+}
+const placesUsedShops = m => merchantsAt(m).reduce((t, x) => t + x.shops, 0);
+const placesUsedDepots = m => merchantsAt(m).reduce((t, x) => t + x.depots, 0);
+// Le marché d'une case habitée : le plus proche (la case et ses 8 voisines d'abord)
+function marketOf(c) {
+  const ms = Object.values(state.markets || {});
+  if (!ms.length) return null;
+  return ms.reduce((b, m) => { const d = Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y)); return !b || d < b.d ? { m, d } : b; }, null).m;
+}
+// Part de la population servie par chaque marché
+function marketShares() {
+  const pop = {}, tot = state.cells.reduce((t, c) => t + (c.pop || 0), 0) || 1;
+  for (const c of state.cells) if (c.pop > 0) { const m = marketOf(c); if (m) pop[m.key] = (pop[m.key] || 0) + c.pop; }
+  return Object.entries(pop).map(([k, n]) => [state.markets[k], n / tot]);
+}
+// Les ménages achètent : chez le moins cher d'abord ; un bourg sans commerçant a le comptoir de dépannage de la Société (+25 %).
+// want : { g: unités voulues } (ou Infinity) ; money : budget ; perT : comparer les prix à la tonne (vivres et poisson)
+function shop(goods, money, want = null, perT = false, cat = null) {
+  const got = {}; let spent = 0;
+  for (const [m, share] of marketShares()) {
+    let budget = money * share;
+    const wantLeft = want ? Object.fromEntries(Object.entries(want).map(([g, q]) => [g, q * share])) : null;
+    const sellers = merchantsAt(m).filter(x => x.shops + x.depots > 0);
+    if (!sellers.length) {
+      // Comptoir de dépannage : la Société nationale vend directement, à +25 %
+      for (const g of goods) {
+        if (budget <= 1e-6) break;
+        const unit = sndPrice(g) * MARKET.rushRelief;
+        let q = Math.min(budget / unit, wantLeft ? wantLeft[g] ?? 0 : Infinity, state.snd.stock[g] || 0);
+        if (perT) q = Math.min(q, (wantLeft ? Infinity : Infinity));
+        if (q <= 1e-9) continue;
+        let left = q;
+        for (const w of byDistanceFrom(portDepot(), warehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
+        q -= left;
+        const paid = sndSell(g, q) * MARKET.rushRelief; state.snd.cash += paid - paid / MARKET.rushRelief; state.snd.week.sales += paid - paid / MARKET.rushRelief;
+        budget -= paid; spent += paid; got[g] = (got[g] || 0) + q;
+        if (wantLeft) wantLeft[g] -= q;
+        m.comptoir = (m.comptoir || 0) + paid;
+      }
+      continue;
+    }
+    // Offres des commerçants, moins cher d'abord
+    const offers = [];
+    for (const x of sellers) for (const g of goods) if ((x.stock[g] || 0) > 1e-9 && x.price[g]) offers.push({ x, g, unit: x.price[g], key: perT ? x.price[g] / GOODS[g].tons : x.price[g] });
+    offers.sort((a, b) => a.key - b.key);
+    for (const o of offers) {
+      if (budget <= 1e-6) break;
+      const wl = wantLeft ? (perT ? Object.values(wantLeft)[0] / GOODS[o.g].tons : wantLeft[o.g] ?? 0) : Infinity;
+      const q = Math.min(o.x.stock[o.g], budget / o.unit, wl);
+      if (q <= 1e-9) continue;
+      o.x.stock[o.g] -= q; o.x.cash += q * o.unit; o.x.sold[o.g] = (o.x.sold[o.g] || 0) + q; o.x.salesWeek += q * o.unit;
+      budget -= q * o.unit; spent += q * o.unit; got[o.g] = (got[o.g] || 0) + q;
+      if (wantLeft) { if (perT) { const k = Object.keys(wantLeft)[0]; wantLeft[k] -= q * GOODS[o.g].tons; } else wantLeft[o.g] -= q; }
+    }
+    // Ce qui n'a pas trouvé de vendeur : la demande non servie du marché (signal d'entrée) et des commerçants de la spécialité
+    const left = wantLeft ? Math.max(0, ...Object.values(wantLeft)) : budget;
+    if (budget > 1e-6 && left > 1e-6) {
+      const unserved = budget;
+      m.unservedWeek = (m.unservedWeek || 0) + unserved;
+      if (cat) { m.unservedBy = m.unservedBy || {}; m.unservedBy[cat] = (m.unservedBy[cat] || 0) + unserved; }
+      const spec = sellers.filter(x => goods.some(g => MERCHANTS.specialties[x.specialty].includes(g)));
+      for (const x of spec) for (const g of goods) if (MERCHANTS.specialties[x.specialty].includes(g)) x.unserved[g] = (x.unserved[g] || 0) + unserved / Math.max(1e-9, x.price[g] || marketPrice(g)) / spec.length / goods.length;
+    }
+  }
+  return { got, spent };
+}
+
 // ================= Prix du panier et salaires (v2 finale, lot 5) =================
 const WAGES_BASE = { ...WAGES };
 const basketCost = () => Object.entries(HOUSEHOLDS.cpiBasket).reduce((t, [g, q]) => t + q * (typeof marketRetail === 'function' ? marketRetail(g) : retailPrice(g)), 0);
@@ -4223,7 +4527,14 @@ function housingAlerts() {
   return out;
 }
 // Marchés et commerçants (lot 6)
-const marketAlerts = () => [];
+function marketAlerts() {
+  const out = [];
+  for (const m of Object.values(state.markets || {})) {
+    if (m.queue.length && placesUsed(m) >= placesTotal(m)) out.push({ key: 'mfull:' + m.key, level: 1, text: `${marketName(m)} plein : ${fmt(m.queue.length)} candidat${m.queue.length > 1 ? 's' : ''} en file d’attente (bâtir une extension de marché).`, go: goTo('construction') });
+    if (!merchantsAt(m).length && (marketCell(m).pop || 0) > 0) out.push({ key: 'mnone:' + m.key, level: 1, text: `${marketName(m)} sans commerçant${placesTotal(m) ? '' : ' ni place aménagée'} : la Société nationale y tient un comptoir de dépannage (+${fmt((MARKET.rushRelief - 1) * 100)} %).`, go: goTo('commerce', 'Marché intérieur') });
+  }
+  return out;
+}
 
 // ================= Dossiers des ministères =================
 // Chaque type : un ministère, un seuil réel (check), une proposition chiffrée, et ce que fait l'acceptation.
@@ -4407,6 +4718,7 @@ function siteError(tpl, c, self = null) {
   { const need = PROJECTS[Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl)] && projectHa({ type: Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) });
     if (need > 0 && freeHa(c) + (self ? projectHa(self) : 0) < need) return `Pas assez de terre libre : ${fmt(freeHa(c))} ha utiles libres sur la case, il en faut ${fmt(need)}.`; }
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
+  if (tpl.site === 'market' && !(isCapital(c) || townsAt(c).length)) return 'Il faut le terrain de marché d’un bourg officiel ou de la capitale.';
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   if (tpl.effect && tpl.effect.warehouse && warehouses().some(w => w.x === c.x && w.y === c.y)) return 'Il y a déjà un entrepôt ici.';
   const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
@@ -4775,6 +5087,7 @@ function completeProject(p) {
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmt(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
   if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
+  if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
   // L'avant-poste nord est aussi le poste frontière : les routes de terre (Agba, Aarin, Miji) s'ouvrent, son dépôt devient un entrepôt
   if (tpl && tpl.effect && tpl.effect.office === 'outpost' && !state.border) {
     const d = depotById(p.depotId);
@@ -5537,7 +5850,7 @@ const EXT_LABELS = {
 const AUDIT_STEPS = {
   between: 'Décisions du joueur entre deux semaines (commandes, dossiers, prêts, recapitalisations)',
   openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
-  immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', landWeek: 'Espace (forêt, poisson, terres)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
+  immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', merchantsWeek: 'Commerçants (places, réassort)', landWeek: 'Espace (forêt, poisson, terres)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
   roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', logistics: 'Logistique, importations et exportations',
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société nationale de transport (salaires, charrettes)', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
@@ -5595,7 +5908,8 @@ function moneyAccounts() {
     snd: state.snd.cash,
     snt: state.snt ? state.snt.cash : 0,
     firms: (state.firms || []).reduce((t, x) => t + x.cash, 0),
-    traders: (state.traders || {}).cash || 0,
+    traders: ((state.traders || {}).cash || 0) + (state.merchants || []).reduce((t, x) => t + x.cash, 0)
+      + Object.values(state.markets || {}).reduce((t, m) => t + m.queue.reduce((s, c) => s + c.cash, 0), 0),
     households: (state.hoard || 0) + state.debt.reserve + (P.wages || 0) + (P.profits || 0) + (P.indep || 0) + (state.housingPurse || 0),
     owners: state.ownersCash || 0,
   };
@@ -5834,6 +6148,15 @@ function migrateFinale(fromVersion) {
   state.alertMute = state.alertMute || {};
   state.archive = state.archive || {};
   state.bankruptcies = state.bankruptcies ?? state.firms.filter(x => x.closed).length;
+  // Lot 6 : la caisse commune et son stock deviennent des commerçants individuels au marché de la capitale
+  if (!state.merchants) {
+    state.markets = {};
+    const T = state.traders || { cash: 0, loan: 0 };
+    createMerchants(Math.max(MERCHANTS.startCapital, T.cash), { ...((state.market || {}).stock || {}) });
+    if (T.cash < MERCHANTS.startCapital) state.debt.reserve -= MERCHANTS.startCapital - Math.max(0, T.cash); // le complément vient de l'épargne
+    T.cash = 0;
+    if (state.market) state.market.stock = {};
+  }
   // Lot 5 : vivres en sacs de 100 kg, poisson en kg ; salaires indexés
   if (fromVersion < 20) convertFoodUnits({ food: 10, fish: 1000 });
   state.wageIndex = state.wageIndex || 1;
