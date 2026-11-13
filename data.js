@@ -256,7 +256,8 @@ const MERCHANTS = {
   startCount: 10,            // les 5 000 apportés en 1860 : 10 commerçants à 500, installés au marché de la capitale
   startCapital: 500,         // capital de départ d'un commerçant
   license: 100,              // licence demandée au Commerce
-  entryUnservedMonth: 300,   // un candidat se présente quand la demande non servie d'un marché dépasse 300 par mois
+  entryUnservedMonth: 300,   // un candidat se présente quand la demande non servie d'un marché dépasse 300 par mois…
+  entryMarginCover: 2,       // … et que la marge de référence sur sa part attendue (ventes de la spécialité et ce qui manque, partagées entre les places) paie deux fois sa place (il vit de l'autre moitié)
   marginRange: [0.10, 0.14], // marge visée, tirée au hasard
   marginRef: 0.12,           // marge de référence
   marginStep: 0.005,         // la marge monte si le stock part trop vite, baisse s'il en reste
@@ -267,6 +268,8 @@ const MERCHANTS = {
   exitBuyback: 0.5,          // son stock est racheté à 50 % du prix du marché (par la Société nationale) ; le test de sortie le compte à ce prix
   exitNoSalesWeeks: 8,       // un commerçant qui n'a rien vendu pendant 8 semaines d'affilée sort de la course, quel que soit son patrimoine
   ownerDrawQ: 1,             // le commerçant vit de sa marge : la moitié de la marge de la semaine, au plus un salaire Q
+  keepWeeks: 1,              // fonds de roulement gardé en caisse avant le réassort : une semaine de frais fixes (place, vendeurs, son salaire)
+  expandStockShare: 0.5,     // pour prendre une place de plus, il faut de quoi en remplir la moitié, plus 4 semaines de frais fixes
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
   specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood'] },
   specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
@@ -293,6 +296,10 @@ const MARKET = {
   maxShare: 0.25,            // un commerçant ne tient pas plus de 25 % des places d'un marché
   unpaidWeeks: 4,            // une place impayée 4 semaines est reprise
   rushRelief: 1.25,          // comptoir de dépannage : dans un bourg sans commerçant, la Société vend directement à +25 %
+  // Parts de marché : chaque commerçant attire une part de la demande = ses places × (prix le plus bas ÷ son prix)^4.
+  // Il ne vend pas plus que son stock : ce qu'il ne peut pas servir se reporte sur les autres. 10 % plus cher : 68 % du poids.
+  priceElasticity: 4,
+  shareRounds: 8,            // tours de report de la demande d'un commerçant en rupture vers les autres
   // Ordre d'attribution des places libres (réforme future du Commerce : 'queue', 'seniority', 'auction')
   allocation: ['incumbents', 'queue'],
 };
