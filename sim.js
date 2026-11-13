@@ -2752,7 +2752,7 @@ function rollSalesMonth() { for (const g in state.sales || {}) { const x = state
 const sndNew = () => ({ cash: 0, capital: 0, stock: {}, avg: {}, week: { sales: 0, cogs: 0, purchases: 0 }, cum: { sales: 0, cogs: 0, purchases: 0 },
   monthMargin: 0, dividends: 0, advance: 0, recapitalized: 0 });
 // Prix de vente de la Société : coût rendu au dépôt (prix mondial, fret, douane, transport terrestre) plus sa marge
-const sndPrice = (g, d = null) => { const b = !GOODS[g].exportOnly && bestRoute(g, d || portDepot()); return (b ? b.cost : marketPrice(g)) * (1 + DISTRIBUTION.margin); };
+const sndPrice = (g, d = null) => { const b = !GOODS[g].exportOnly && bestRoute(g, d || portDepot()); return (b ? b.cost : marketPrice(g)) * (1 + DISTRIBUTION.margin) * (1 - ((((state.snd && state.snd.clearance) || {})[g]) || 0)); };
 // La Société vend une quantité de son stock : encaisse, sort le coût moyen du stock
 function sndSell(g, qty, d = null) {
   const snd = state.snd;
@@ -3693,7 +3693,8 @@ function households() {
     const kindShare = x.actives > 0 ? Math.min(1, x.indep / x.actives) : 0; // ménages d'indépendants
     const kindT = Math.min(needT * kindShare, x.indep * harvestWeek);
     const surplusT = Math.max(0, x.indep * harvestWeek - kindT);
-    const needCost = Math.max(0, needT - kindT) * pT('food');
+    const fishPT = typeof marketRetail === 'function' ? marketRetail('fish') / GOODS.fish.tons : pT('fish');
+    const needCost = Math.max(0, needT - kindT) * ((1 - HOUSEHOLDS.fishShare) * pT('food') + HOUSEHOLDS.fishShare * fishPT); // une part en poisson
     let food = Math.min(disposable, needCost);
     // Revenu trop juste : l'épargne du groupe (thésaurisée, puis la réserve privée) paie le reste des vivres
     const gap = needCost - food;
@@ -3703,7 +3704,7 @@ function households() {
     const rest = Math.max(0, disposable - Math.min(disposable, needCost));
     const rent = rest * B.rent, energy = rest * B.energy, goods = rest * B.goods, savings = rest * B.savings, mobility = rest * B.mobility;
     G[k] = { disposable, needT, food, savings, drawn, kindShare, kindT, uc };
-    for (const [key, v] of Object.entries({ disposable, food, rent, energy, goods, mobility, savings, needT, drawn, kindT, surplusT })) total[key] = (total[key] || 0) + v;
+    for (const [key, v] of Object.entries({ disposable, food, rent, energy, goods, mobility, savings, needT, drawn, kindT, surplusT, needCost })) total[key] = (total[key] || 0) + v;
   }
   { const fromHoard = Math.min(state.hoard, total.drawn); state.hoard -= fromHoard; state.debt.reserve -= total.drawn - fromHoard; } // l'épargne retirée
   extOut('remittances', remitted);
@@ -3717,8 +3718,13 @@ function households() {
   // Le surplus des indépendants passe par les commerçants de vivres (ils le leur achètent).
   const kindT = total.kindT;
   state.indepSurplus = qOf('food', total.surplusT);
-  const wantT = food / pT('food');
-  const F = shop(['food', 'fish'], food, { food: wantT }, true, 'food');
+  // Ce qu'il faut acheter (en tonnes), à proportion de l'argent qu'on y met
+  const wantT = Math.max(0, total.needT - total.kindT) * (total.needCost > 0 ? Math.min(1, food / total.needCost) : 1);
+  // D'abord la part de poisson (s'il y en a sur le marché), puis le reste au moins cher à la tonne
+  const fishWantT = wantT * HOUSEHOLDS.fishShare;
+  const F1 = shop(['fish'], Math.min(food, fishWantT * marketRetail('fish') / GOODS.fish.tons * 1.2), { fish: qOf('fish', fishWantT) }, false, null);
+  const F2 = shop(['food', 'fish'], food - F1.spent, { food: Math.max(0, wantT - tOf('fish', F1.got.fish || 0)) }, true, 'food');
+  const F = { spent: F1.spent + F2.spent, got: { food: F2.got.food || 0, fish: (F1.got.fish || 0) + (F2.got.fish || 0) } };
   const farmT = tOf('food', F.got.food || 0), fishT = tOf('fish', F.got.fish || 0), indepT = 0, importT = 0;
   const unspentFood = Math.max(0, food - F.spent);
   savings += unspentFood; // vivres introuvables : l'argent reste
@@ -6371,8 +6377,19 @@ function sndForecastImports() {
   snd.soldWeek = {};
   snd.forecast = {};
   const goods = new Set([...snd.salesHist.flatMap(h => Object.keys(h)), ...Object.keys(missed)]);
+  // Soldes : ce qui dort se vend moins cher, pour libérer la caisse
+  // (seulement ce qui dépasse les réserves des entrepôts et les besoins des chantiers, camps et ateliers : cela, l'État l'attend)
+  snd.clearance = {};
+  const reserved = {};
+  for (const t of stockTargets()) reserved[t.good] = (reserved[t.good] || 0) + t.qty;
+  for (const [g, q] of Object.entries(snd.stock)) {
+    if (q <= 0.01 || GOODS[g].well) continue;
+    const free = q - (reserved[g] || 0);
+    const weekly = snd.salesHist.reduce((t, h) => t + (h[g] || 0), 0) / Math.max(1, snd.salesHist.length);
+    if (snd.salesHist.length >= D.forecastWeeks && free > 0 && free > weekly * D.clearanceWeeks) snd.clearance[g] = D.clearanceDiscount;
+  }
   for (const g of goods) {
-    if (GOODS[g].localOnly || GOODS[g].exportOnly) continue;
+    if (GOODS[g].localOnly || GOODS[g].exportOnly || D.noForecastImport.includes(g)) continue;
     const b = bestRoute(g);
     if (!b) continue;
     const weekly = snd.salesHist.reduce((t, h) => t + (h[g] || 0), 0) / Math.max(1, snd.salesHist.length) + (missed[g] || 0);

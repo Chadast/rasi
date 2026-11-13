@@ -232,6 +232,7 @@ const HOUSEHOLDS = {
   ucActive: 1,                    // unités de consommation : 1 pour l'actif
   ucDependent: 0.6,               // … 0,8 pour la femme et 0,5 par enfant : 1,8 pour 3 personnes à charge (2,8 par ménage)
   foodNeedTPerUCMonth: 0.0167,    // besoin alimentaire : 0,0167 t par unité et par mois (200 kg par an)
+  fishShare: 0.12,                // cuisine côtière : les ménages veulent 12 % de leur besoin en poisson, même un peu plus cher (s'il y en a)
   independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
   wageIndexMonth: 0,              // les salaires sont indexés une fois par an (janvier) sur l'indice des prix du panier
   cpiBasket: { food: 0.467, rawWood: 0.1, consumerGoods: 1, soap: 0.002 }, // panier de référence d'un ménage par mois (unités de chaque bien)
@@ -783,6 +784,10 @@ const DISTRIBUTION = {
   forecastWeeks: 4,      // prévision de la demande : moyenne des ventes des 4 dernières semaines
   coverWeeks: 3,         // elle importe de quoi couvrir le délai de livraison plus 3 semaines de ventes
   keepCashShare: 0.2,    // elle garde un cinquième de son capital en caisse pour les besoins de l'État
+  noForecastImport: ['fish'], // le poisson vient des pêcheries du pays : la Société n'en importe pas sur prévision
+  // 2. Soldes : un stock qui dort (plus de 26 semaines de ventes, ou rien ne se vend) est vendu 30 % moins cher
+  clearanceWeeks: 26,
+  clearanceDiscount: 0.3,
 };
 
 // ---------- Recherche, première tranche (phase 5) ----------
