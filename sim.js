@@ -1376,6 +1376,7 @@ function sellExport(g, qty, price, floor = false, partner = null) {
       const take = Math.min(qty - fromEnt, ent.unsold[g] || 0);
       if (take <= 0) continue;
       ent.unsold[g] -= take;
+      noteSold(ent, g, take);
       entSale(ent, take * price - take / qty * duty);
       fromEnt += take;
     }
@@ -1664,7 +1665,7 @@ function deliverInKind(l, maxValue) {
   for (const e of exportSellers(g).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b))) {
     const k = Math.min(left, Math.max(0, e.unsold[g] || 0));
     if (k <= 0) continue;
-    e.unsold[g] -= k; entSale(e, k * price); left -= k; value += k * price;
+    e.unsold[g] -= k; noteSold(e, g, k); entSale(e, k * price); left -= k; value += k * price;
   }
   if (value <= 0) return 0;
   flow('stateBuys', value);
@@ -2751,7 +2752,7 @@ function openFacility(p, type) {
   const def = FACILITIES[type];
   for (const r of friches().filter(x => x.type === type && x.x === p.x && x.y === p.y)) removeFacility(r); // la friche est déblayée
   const d = depotById(p.depotId);
-  const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [] };
+  const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [], openDay: state.day };
   for (const q in def.max) f.workers[q] = 0;
   // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
   const shared = state.facilities.some(o => o.depotId === d.id);
@@ -2839,6 +2840,7 @@ function buyGoods(g, qty, d = null, buyer = null) {
     const take = Math.min(left, seller.unsold[g] || 0);
     if (take <= 0) continue;
     seller.unsold[g] -= take;
+    noteSold(seller, g, take);
     entSale(seller, take * marketPrice(g));
     recordSale(g, take, take * marketPrice(g), 'domestic');
     paid += take * marketPrice(g);
@@ -2888,6 +2890,8 @@ const entOf = f => f.firm ? firmById(f.firm) : enterpriseFor(f.type);
 const publicSites = type => state.facilities.filter(f => f.type === type && !f.firm);
 const margin = a => a.sales - a.wages - a.inputs - a.transport - a.wear;
 // Une vente encaissée par l'entreprise
+// Ventes en quantité d'un producteur (marché intérieur, État, commerçants, exportations), pour sa couverture
+const noteSold = (e, g, q) => { if (!e || !(q > 0)) return; const w = e.soldWk = e.soldWk || {}; w[g] = (w[g] || 0) + q; };
 function entSale(ent, amount) {
   ent.cash += amount;
   ent.week.sales += amount;
@@ -3707,6 +3711,7 @@ function buyFromSeller(ent, g, qty, payer = null) {
     if (left <= 1e-9) break;
   }
   ent.unsold[g] -= got;
+  noteSold(ent, g, got);
   entSale(ent, got * marketPrice(g));
   if (payer) payer.cash -= got * marketPrice(g); else state.traders.cash -= got * marketPrice(g); // payé par le commerçant, qui revend aux ménages
   recordSale(g, got, got * marketPrice(g), 'domestic');
@@ -4779,9 +4784,11 @@ function avgUnitCost(g) {
 // Fin de semaine : les comptes de la semaine de chaque producteur entrent dans son coût de revient ; chaque mois, un point de courbe
 function producerCostsWeek() {
   for (const e of [...Object.values(state.enterprises), ...(state.firms || [])]) {
+    e.soldHist = [e.soldWk || {}, ...(e.soldHist || [])].slice(0, STAFFING.salesWeeks); e.soldWk = {};
     const w = e.week; if (!w) continue;
     e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
   }
+  if (gameDate().getUTCDate() <= 7) staffAdjustMonth();
   if (gameDate().getUTCDate() <= 7) {
     const p = {}, c = {}, floor = {}, ceil = {};
     for (const g of Object.keys(state.prices || {})) {
@@ -4789,6 +4796,61 @@ function producerCostsWeek() {
       p[g] = marketPrice(g); c[g] = avgUnitCost(g); floor[g] = I.floor; ceil[g] = I.ceil;
     }
     state.priceHist = [...(state.priceHist || []), { day: state.day, p, c, floor, ceil }].slice(-DOMESTIC_PRICE.histMonths - 1);
+  }
+}
+// ================= Ajustement des effectifs (patch 2, lot 6) =================
+// Ventes hebdomadaires moyennes d'un producteur (4 semaines), exportations comprises
+const avgWeeklySales = (e, g) => { const H = e.soldHist || []; return H.length ? H.reduce((t, h) => t + (h[g] || 0), 0) / H.length : 0; };
+// Couverture : invendus ÷ ventes hebdomadaires moyennes, en semaines (null : ni stock ni ventes)
+function producerCover(e, g) {
+  const u = Math.max(0, e.unsold[g] || 0), s = avgWeeklySales(e, g);
+  return s > 1e-6 ? u / s : u > 1e-6 ? Infinity : null;
+}
+// L'unité d'ajustement : une équipe type pour un atelier, un ouvrier N pour une exploitation (le contremaître ne bouge pas)
+const staffUnit = f => FACILITIES[f.type].crew || { N: 1 };
+const unitsOf = (f, staff) => Math.floor(Math.min(...Object.entries(staffUnit(f)).map(([q, n]) => (staff[q] || 0) / n)) + 1e-9);
+const unitSize = f => Object.values(staffUnit(f)).reduce((t, n) => t + n, 0);
+const adjStaff = f => Object.keys(staffUnit(f)).reduce((t, q) => t + (f.wanted[q] || 0), 0);
+// Sites publics : mode automatique (par défaut) ou fixe, et effectif minimal (en personnes) ; les sociétés privées sont toujours en automatique
+const staffMode = f => f.firm ? 'auto' : f.staffMode || 'auto';
+const staffMin = f => f.firm ? 0 : f.staffMin || 0;
+const freeActives = q => Math.max(0, freeForResearch(q) - ((state.researchStaff || {})[q] || 0));
+const siteOwnerName = f => f.firm ? (firmById(f.firm) || {}).name || 'Société privée' : ENTERPRISES[f.type].name;
+const coverText = c => c === null || c === undefined ? '—' : c === Infinity || c > 99 ? 'plus de 99 sem.' : `${fmt(c)} sem.`;
+function staffAdjustMonth() {
+  const S = STAFFING, done = [];
+  const free = Object.fromEntries(QS.map(q => [q, Math.floor(freeActives(q) + 1e-9)]));
+  for (const f of state.facilities) {
+    if (f.ruin) continue;
+    const e = entOf(f);
+    if (!e || e.closed) continue;
+    const g = FACILITIES[f.type].output, cover = producerCover(e, g);
+    f.cover = cover;
+    if (staffMode(f) !== 'auto' || cover === null || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
+    const U = staffUnit(f), n = unitsOf(f, f.wanted), size = unitSize(f);
+    const minU = Math.ceil(staffMin(f) / size - 1e-9);
+    const maxU = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => maxOf(f, q) / k)) + 1e-9);
+    let n2 = n;
+    if (cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step)));
+    else if (cover < S.coverLow) {
+      const c = recentUnitCost(e);
+      if (c !== null && marketPrice(g) - c <= 0) continue; // marge unitaire négative : on n'embauche pas
+      const room = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => (free[q] || 0) / k)) + 1e-9);
+      n2 = Math.min(Math.max(n, maxU), n + Math.min(room, Math.max(1, Math.round(n * S.step))));
+      n2 = Math.min(n2, Math.max(n, maxU));
+    }
+    if (n2 === n) continue;
+    const before = adjStaff(f);
+    for (const [q, k] of Object.entries(U)) { if (n2 > n) free[q] -= (n2 - n) * k; f.wanted[q] = n2 * k; }
+    const after = adjStaff(f);
+    done.push({ id: f.id, name: `${siteOwnerName(f)} ${cellName(f)}`, before, after, cover });
+    addLog(`${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)}, stock de ${coverText(cover).replace(' sem.', ' semaines')}${n2 > n ? ' de ventes, marge positive' : ''}.`);
+  }
+  state.staffAdj = { day: state.day, list: done };
+  if (done.length) {
+    const down = done.filter(x => x.after < x.before), up = done.filter(x => x.after > x.before);
+    const sum = xs => xs.reduce((t, x) => t + Math.abs(x.after - x.before), 0);
+    pushEvent('staffadj', 2, `Effectifs ajustés ce mois : ${[down.length && `${fmtP(down.length)} site${down.length > 1 ? 's' : ''} réduit${down.length > 1 ? 's' : ''} (−${fmtP(sum(down))} personnes, stocks invendus)`, up.length && `${fmtP(up.length)} augmenté${up.length > 1 ? 's' : ''} (+${fmtP(sum(up))}, ventes qui vident les stocks)`].filter(Boolean).join(', ')} : ${done.map(x => `${x.name} ${fmtP(x.before)} → ${fmtP(x.after)}`).join(' ; ')}.`, goTo('holdings'));
   }
 }
 // Producteurs d'un bien, au pluriel (« fermes » pour les vivres)
@@ -6882,6 +6944,8 @@ function describeInput(t) {
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];
   if (ds.prospectTeams) return ['Économie', `équipes de prospection : ${v}`];
   if (ds.staff) return ['Économie', `effectif ${ds.q} de ${facilityName(facilityById(Number(ds.staff)))} : ${v}`];
+  if (ds.staffMode) return ['Économie', `effectif de ${facilityName(facilityById(Number(ds.staffMode)))} : ${v === 'fixed' ? 'fixe' : 'automatique'}`];
+  if (ds.staffMin) return ['Économie', `effectif minimal de ${facilityName(facilityById(Number(ds.staffMin)))} : ${v}`];
   if (ds.reserve) return ['Commerce', `réserve de ${GOODS[ds.good].name.toLowerCase()} à ${depotById(Number(ds.reserve)).name} : ${v}`];
   return null;
 }

@@ -2661,7 +2661,7 @@ function enterpriseSheetHtml(only) {
   html += `<p>Ventes ${ofGood(FACILITIES[only].output)} : ${salesBrief(FACILITIES[only].output)}. ${button('open-sec', 'Détail au Commerce', `data-id="commerce" data-sec="Marché intérieur"`)}</p>`;
   html += `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; agrandissement automatique : ${e.ent.investWhy ? e.ent.investWhy : state.projects.some(p => p.entType === only && p.status === 'active') ? 'en chantier' : 'possible au prochain mois'}.</p>`;
   html += '<h3>Sites</h3>';
-    html += '<table class="grid"><tr><th>Exploitation</th><th>Effectif voulu</th><th>Présents</th><th>Production / sem.</th><th>Stock sur place</th><th>Expédiée vers</th><th>Niveau</th><th>Blocages</th></tr>';
+    html += '<table class="grid"><tr><th>Exploitation</th><th>Effectif voulu</th><th>Ajustement</th><th>Présents</th><th>Production / sem.</th><th>Stock sur place</th><th>Expédiée vers</th><th>Niveau</th><th>Blocages</th></tr>';
     for (const f of publicSites(only)) {
       const def = FACILITIES[f.type];
       const d = depotById(f.depotId);
@@ -2669,11 +2669,15 @@ function enterpriseSheetHtml(only) {
         + ` ${button('staff-max', 'maximum', `data-id="${f.id}"`)}`;
       const present = Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)} ${q}`).join(' · ');
       const stock = [...Object.keys(inputsOf(def)), def.output].map(g => cargo(g, d.stock[g] || 0)).join(', ');
-      html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
+      const adj = `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`
+        + `<br><small>minimum</small> <input type="text" inputmode="numeric" value="${f.staffMin || 0}" data-staff-min="${f.id}" class="small" title="Effectif minimal (personnes) que l’ajustement ne franchit jamais">`
+        + `<br><small>couverture ${coverText(f.cover ?? producerCover(entOf(f), def.output))}</small>`;
+      html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${adj}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }
     html += '</table>';
     html += ledgerHtml(e.ent);
-    html += note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
+    html += note(`Ajustement automatique, chaque mois : couverture = invendus ÷ ventes hebdomadaires moyennes (${fmt(STAFFING.salesWeeks)} semaines, exportations comprises). Au-delà de ${fmt(STAFFING.coverHigh)} semaines, l’effectif baisse de ${fmt(STAFFING.step * 100)} % (au moins une personne, ou une équipe d’atelier) ; sous ${fmt(STAFFING.coverLow)} semaines, avec une marge unitaire positive, il monte d’autant, jusqu’au maximum, s’il y a des actifs libres. En mode fixe, l’effectif voulu ne bouge pas ; le minimum n’est jamais franchi (sécurité alimentaire, par exemple).`)
+      + note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
 }
 
@@ -3986,6 +3990,19 @@ function setupUi() {
     }
     if (e.target.dataset.corps) {
       state.corps[e.target.dataset.corps] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.staffMode) {
+      const f = facilityById(Number(e.target.dataset.staffMode));
+      f.staffMode = e.target.value === 'fixed' ? 'fixed' : 'auto';
+      render();
+      return;
+    }
+    if (e.target.dataset.staffMin) {
+      const f = facilityById(Number(e.target.dataset.staffMin));
+      f.staffMin = Math.max(0, Math.floor(Number(e.target.value) || 0));
       e.target.blur();
       render();
       return;

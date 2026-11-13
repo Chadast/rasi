@@ -947,6 +947,15 @@ const EXPAND = { maxLevel: Infinity, // plus de plafond : la terre libre de la c
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
 const WAREHOUSE_EXPAND = { maxLevel: Infinity, // plus de plafond : 1 ha de terre par niveau
   perLevel: 1, costFactor: 0.6 };
+// Patch 2, lot 6 : une fois par mois, chaque site (public ou privé) ajuste son effectif selon ses ventes.
+// Couverture = invendus ÷ ventes hebdomadaires moyennes sur 4 semaines, exportations comprises.
+const STAFFING = {
+  coverLow: 2,               // sous 2 semaines de ventes en stock, avec une marge unitaire positive : l'effectif monte…
+  coverHigh: 6,              // … au-delà de 6 semaines : il baisse ; entre les deux, il ne bouge pas
+  step: 0.1,                 // de 10 % (au moins une personne ; une équipe type pour un atelier), dans la limite du maximum et des actifs libres
+  salesWeeks: 4,             // ventes moyennes : sur les 4 dernières semaines
+  graceWeeks: 8,             // un site ouvert depuis moins de 8 semaines n'est pas ajusté (pas encore de ventes)
+};
 const ENTERPRISE = {
   capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
   dividendRate: 0.5,            // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
