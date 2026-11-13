@@ -1323,11 +1323,14 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const g = x.good;
     const rec = state.agreementWeek[x.key] = { qty: 0, reason: null };
     if (x.left < 0.5) { rec.reason = 'plafond du mois atteint'; continue; }
-    if (!(g in surplusLeft)) surplusLeft[g] = nationalSurplus(g, targets);
+    // L'acheteur étranger paie plus que le marché intérieur : les producteurs lui vendent d'abord (seuls les besoins des
+    // chantiers, camps et ateliers restent gardés) ; sinon, seul l'excédent sur la demande intérieure part
+    const first = state.prices && state.prices[g] && marketPrice(g) < x.price;
+    if (!(g in surplusLeft)) surplusLeft[g] = first ? Infinity : nationalSurplus(g, targets);
     if (surplusLeft[g] < 0.5) { rec.reason = 'pas d’excédent : la demande intérieure (chantiers, ateliers, réserves' + (householdKeep(g) ? ', vivres des ménages' : '') + ') prend tout'; continue; }
     const from = x.sea ? exportPort(g) : borderDepot();
     if (!from) { rec.reason = 'route de terre fermée : il faut un poste frontière'; continue; }
-    const avail = (from.stock[g] || 0) - (heldAll[from.id + ':' + g] || 0) - promisedFrom(from, g);
+    const avail = (from.stock[g] || 0) - ((first ? held : heldAll)[from.id + ':' + g] || 0) - promisedFrom(from, g);
     const owned = exportableStock(g, x.price);
     if (owned < 0.5) {
       rec.reason = exportableStock(g) >= 0.5 ? `prix de l’accord (${fmt(x.price)}) sous le coût de revient des producteurs : rien n’est vendu à perte`
@@ -3537,11 +3540,14 @@ function housingSites() {
 // Matériaux à portée d'une case : les entrepôts à moins de quelques jours de charrette, les plus proches d'abord
 const reachableWarehouses = c => byDistanceFrom(c, warehouses().filter(w => cartDays(cellOf(w), c) <= HOUSING.reachCartDays));
 const placeCost = () => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * sndPrice(g), 0);
-// Prend des matériaux dans les entrepôts à portée et les achète à leurs propriétaires ; renvoie ce qui a été payé
-function takeMaterials(c, g, qty) {
+// Le prix le plus haut auquel un bien s'achète à portée d'une case : aux producteurs (prix du marché) ou à la Société (prix rendu au dépôt)
+const priceNear = (c, g) => Math.max(marketPrice(g), sndPrice(g), ...reachableWarehouses(c).map(w => sndPrice(g, w)));
+const placeCostAt = c => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * priceNear(c, g), 0);
+// Prend des matériaux dans les entrepôts à portée et les achète à leurs propriétaires, dans la limite d'un budget ; renvoie ce qui a été payé
+function takeMaterials(c, g, qty, budget = Infinity) {
   let left = qty, paid = 0;
   for (const w of reachableWarehouses(c)) {
-    const k = Math.min(left, freeStock(w, g));
+    const k = Math.min(left, freeStock(w, g), Math.max(0, budget - paid) / Math.max(1e-9, marketPrice(g), sndPrice(g, w)));
     if (k <= 1e-9) continue;
     w.stock[g] -= k;
     paid += buyGoods(g, k, w);
@@ -3570,8 +3576,8 @@ function housingWeek() {
       const need = n * share;
       let ok = 1;
       for (const [g, q] of Object.entries(H.perPlace)) {
-        const want = need * q, can = Math.min(want, availableNear(c, g), budget / Math.max(1e-9, sndPrice(g)));
-        const r = can > 1e-9 ? takeMaterials(c, g, can) : { got: 0, paid: 0 };
+        const want = need * q, can = Math.min(want, availableNear(c, g), budget / Math.max(1e-9, priceNear(c, g)));
+        const r = can > 1e-9 ? takeMaterials(c, g, can, budget) : { got: 0, paid: 0 };
         spend(r.paid); rec.upkeepCost += r.paid;
         gflow(g, 'housing', r.got);
         ok = Math.min(ok, want > 0 ? r.got / want : 1);
@@ -3586,9 +3592,9 @@ function housingWeek() {
   // 2. Construction : les places qui manquent (avec une petite marge pour les arrivants), là où l'État est présent
   const hs = housingState();
   let want = Math.min(H.maxPlacesPerWeek, Math.max(0, Math.ceil(hs.pop * (1 + H.vacancy) - hs.capacity)));
-  const unit = placeCost();
   for (const x of housingSites()) {
     if (want <= 0) break;
+    const unit = placeCostAt(x.c); // au prix le plus haut à portée : les ménages ne dépensent jamais plus que leur poste logement
     let n = Math.min(want, x.deficit + Math.ceil(x.c.pop * H.vacancy), x.room);
     n = Math.min(n, Math.floor(budget / Math.max(1e-9, unit)));
     for (const [g, q] of Object.entries(H.perPlace)) n = Math.min(n, Math.floor(availableNear(x.c, g) / q));
@@ -3597,7 +3603,7 @@ function housingWeek() {
       continue;
     }
     for (const [g, q] of Object.entries(H.perPlace)) {
-      const r = takeMaterials(x.c, g, n * q);
+      const r = takeMaterials(x.c, g, n * q, budget);
       spend(r.paid); rec.cost += r.paid;
       gflow(g, 'housing', r.got);
     }
@@ -4564,16 +4570,18 @@ function exportParity(g) {
   for (const o of state.offers || []) if (o.kind === 'buyer' && o.good === g && o.price > 0) best = Math.max(best, o.price);
   return best * (1 - exportDutyRate(g));
 }
-// Bande du prix intérieur : plancher (parité export, ou 30 % du plafond sans débouché) et plafond (parité import)
+// Bande du prix intérieur : plafond (parité import) ; pas de plancher économique, seulement une borne technique (5 % du plafond).
+// La parité export est gardée pour l'affichage : sous ce prix, les producteurs vendent d'abord à l'étranger
 function priceBand(g) {
   const ceil = importParity(g), exp = exportParity(g);
-  return { ceil, floor: Math.min(ceil, exp > 0 ? exp : ceil * DOMESTIC_PRICE.floorNoExport), export: exp };
+  return { ceil, floor: ceil * DOMESTIC_PRICE.techFloor, export: exp };
 }
-// Chaque semaine, après la production : l'offre locale (invendus des producteurs, production de la semaine comprise)
-// face à la demande intérieure de la semaine écoulée ; le prix baisse ou monte de 2 %, dans sa bande
+// Chaque semaine, après la production : la couverture (invendus des producteurs ÷ demande hebdomadaire moyenne sur 4 semaines).
+// Entre 2 et 6 semaines, le prix ne bouge pas ; au-delà, il baisse, en deçà, il monte, d'au plus 1 % par semaine selon l'écart
 function domesticPricesWeek() {
   const D = DOMESTIC_PRICE, dem = state.pdemand || {};
   state.pdemand = {};
+  state.pdemandHist = [dem, ...(state.pdemandHist || [])].slice(0, D.demandWeeks);
   state.prices = state.prices || {};
   state.priceInfo = {};
   const goods = domesticGoods();
@@ -4581,12 +4589,13 @@ function domesticPricesWeek() {
   for (const g of goods) {
     const b = priceBand(g);
     const supply = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
-    const demand = dem[g] || 0;
-    const ratio = demand > 1e-6 ? supply / demand : supply > 1e-6 ? Infinity : 1;
+    const demand = state.pdemandHist.reduce((t, h) => t + (h[g] || 0), 0) / state.pdemandHist.length;
+    const cover = demand > 1e-6 ? supply / demand : supply > 1e-6 ? Infinity : (D.coverLow + D.coverHigh) / 2;
     let p = state.prices[g] ?? b.ceil;
-    if (ratio > D.downRatio) p *= 1 - D.step; else if (ratio < D.upRatio) p *= 1 + D.step;
+    if (cover > D.coverHigh) p *= 1 - D.maxStep * Math.min(1, (cover - D.coverHigh) / D.coverHigh);
+    else if (cover < D.coverLow) p *= 1 + D.maxStep * Math.min(1, (D.coverLow - cover) / D.coverLow);
     state.prices[g] = clamp(p, b.floor, b.ceil);
-    state.priceInfo[g] = { supply, demand, ratio, floor: b.floor, ceil: b.ceil, export: b.export };
+    state.priceInfo[g] = { supply, demand, cover, floor: b.floor, ceil: b.ceil, export: b.export };
   }
 }
 // Coût de revient d'un producteur : salaires, intrants, transport, usure, sur ses 8 dernières semaines
@@ -4621,7 +4630,7 @@ function priceDropAlerts() {
     const r = priceYearAgo(g), now = marketPrice(g);
     if (!r || now > r.p[g] * (1 - DOMESTIC_PRICE.dropAlert)) continue;
     const c0 = r.c[g], c1 = avgUnitCost(g), I = (state.priceInfo || {})[g] || {};
-    const why = [c0 && c1 && c1 < c0 * 0.98 ? `productivité des ${producersName(g)} en hausse` : null, I.ratio > DOMESTIC_PRICE.downRatio || I.ratio === undefined ? 'offre supérieure à la demande' : null].filter(Boolean).join(', ') || 'offre supérieure à la demande';
+    const why = [c0 && c1 && c1 < c0 * 0.98 ? `productivité des ${producersName(g)} en hausse` : null, I.cover > DOMESTIC_PRICE.coverHigh || I.cover === undefined ? `stocks invendus de ${fmt(Math.min(99, I.cover ?? 99))} semaines de demande` : null].filter(Boolean).join(', ') || 'offre supérieure à la demande';
     out.push({ key: 'pdrop:' + g, text: `${GOODS[g].name} : prix intérieur ${fmtSigned((now / r.p[g] - 1) * 100)} % en un an (${fmt(r.p[g])} → ${fmt(now)}) ; ${why}.` });
   }
   return out;

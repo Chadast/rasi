@@ -274,15 +274,16 @@ const MERCHANTS = {
   specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood'] },
   specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
 };
-// Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine entre deux bornes.
-// Plafond : la parité import (coût de l'importation rendue). Plancher : la parité export (le meilleur prix net départ Rasi
-// d'un contrat, d'un accord ou d'un acheteur trouvé par une mission), ou 30 % du plafond sans débouché. Le coût de revient
-// n'est pas un plancher : un producteur qui vend sous son coût perd de l'argent, réduit ou ferme, et l'offre baisse.
+// Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine sous la parité import (plafond).
+// Il suit la couverture : invendus des producteurs ÷ demande hebdomadaire moyenne (4 semaines). Pas de plancher : quand
+// l'offre grandit (gains de productivité), le prix baisse librement. Ce qui l'arrête, c'est la réaction des producteurs :
+// ils réduisent leurs effectifs, une société en perte fait faillite, et sous le prix d'un acheteur étranger, ils exportent d'abord.
 const DOMESTIC_PRICE = {
-  downRatio: 1.05,           // offre locale ÷ demande intérieure au-dessus de 1,05 : le prix baisse…
-  upRatio: 0.95,             // … sous 0,95 : il monte ; entre les deux, il ne bouge pas
-  step: 0.02,                // de 2 % par semaine
-  floorNoExport: 0.3,        // sans débouché à l'export, plancher à 30 % du plafond
+  coverLow: 2,               // couverture sous 2 semaines de demande : le prix monte…
+  coverHigh: 6,              // … au-delà de 6 semaines : il baisse ; entre les deux, il ne bouge pas
+  maxStep: 0.01,             // pas = 1 % × min(1, écart relatif à la borne) : au plus 1 % par semaine
+  demandWeeks: 4,            // demande hebdomadaire moyenne : sur les 4 dernières semaines
+  techFloor: 0.05,           // borne technique (jamais sous 5 % du plafond, contre un prix nul) : ne sert pas dans une partie normale
   dropAlert: 0.10,           // alerte « Information » quand le prix baisse de plus de 10 % sur un an
   histMonths: 24,            // courbe sur 2 ans (un point par mois)
   costWeeks: 8,              // coût de revient moyen des producteurs : sur les 8 dernières semaines
