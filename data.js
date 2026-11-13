@@ -393,7 +393,8 @@ const IMMIGRATION = {
   bahari: { everyWeeks: 13, baseShip: 50, subsidyPerHead: 40, subsidyBoost: 1.6,
             activeShare: 0.25, mix: { N: 0.79, Q: 0.12, T: 0.06, D: 0.03 }, savingsPerActive: 300 }, // 6 % de techniciens (T) // épargne apportée : 3 mois de salaire de base par actif
   // Contractuels : ils n'apportent rien et renvoient chez eux une part de leur salaire (sortie d'or)
-  visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1, savingsPerActive: 0, remitShare: 0.3 },
+  visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1, savingsPerActive: 0, remitShare: 0.3,
+              techPerYearMax: 40 }, // techniciens (T) sous contrat : un quota à part, réglé par l'Intérieur (0 à 40 par an)
   continent: { basePerWeek: 2.5, activeShare: 0.25, savingsPerActive: 100 },  // 1 mois de salaire de base par actif
   officeStaff: { Q: 1 },  // bureau de l'immigration, dès qu'un canal est ouvert
 };

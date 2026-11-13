@@ -306,7 +306,7 @@ function newGame(seed = MAP.seed) {
     groups: JSON.parse(JSON.stringify(START_GROUPS)), // population par groupe : actifs, personnes à charge, épargne
     channels: {          // canaux d'immigration (Intérieur, onglet Réformes)
       bahari: { open: false, subsidized: false, next: 0 },
-      visiwani: { open: false, quotaPerYear: IMMIGRATION.visiwani.quotaPerYear, years: IMMIGRATION.visiwani.years, wage: IMMIGRATION.visiwani.wage, renew: false, next: 0 },
+      visiwani: { open: false, quotaPerYear: IMMIGRATION.visiwani.quotaPerYear, techPerYear: 0, years: IMMIGRATION.visiwani.years, wage: IMMIGRATION.visiwani.wage, renew: false, next: 0 },
       continent: { open: false, acc: 0 },
     },
     laborContracts: [],  // lots de travailleurs sous contrat : effectif et fin du contrat
@@ -663,7 +663,7 @@ function roadsWeek() {
   if (lost) { addLog(`Faute d’entretien, ${fmt(lost * MAP.cellKm)} km de route empierrée redeviennent piste.`); afterMapChange(); }
 }
 // Supplément de salaire promis aux travailleurs sous contrat, payé par l'Intérieur
-const contractPremiumMonth = () => (state.groups.contract.actives.N || 0) * Math.max(0, state.channels.visiwani.wage - 1) * WAGES.N;
+const contractPremiumMonth = () => ((state.groups.contract.actives.N || 0) * WAGES.N + (state.groups.contract.actives.T || 0) * WAGES.T) * Math.max(0, state.channels.visiwani.wage - 1);
 // Camps laissés habités, hors des bourgs officiels : la commune n'existe pas encore, les Travaux publics les entretiennent
 const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === 'hamlet' && !townAt(cellAt(p.x, p.y)));
 // Flux de la semaine en cours (douane, quai, dividendes, ventes de l'État, or…)
@@ -3430,7 +3430,7 @@ function allocateLabor() {
     }
   }
   // Supplément des contractuels, versé par l'Intérieur
-  out.contract.wages += (out.contract.salaried.N || 0) * Math.max(0, state.channels.visiwani.wage - 1) * WAGES.N / WEEKS_PER_MONTH;
+  out.contract.wages += ((out.contract.salaried.N || 0) * WAGES.N + (out.contract.salaried.T || 0) * WAGES.T) * Math.max(0, state.channels.visiwani.wage - 1) / WEEKS_PER_MONTH;
   let slots = independentSlots();
   for (const k of GROUP_ORDER_LAND) {
     const free = QS.reduce((s, q) => s + (left[k][q] || 0), 0);
@@ -3794,7 +3794,7 @@ function sendPassengers(good, n, route) {
 }
 const IMMIGRATION_SHIP = { bahari: 'Navire de colons', visiwani: 'Navire de Visiwani' };
 // Arrivée : les nouveaux venus rejoignent leur groupe et s'installent sur la case d'arrivée
-function arrive(groupKey, n, cell) {
+function arrive(groupKey, n, cell, ship = null) {
   const g = state.groups[groupKey];
   let people = n;
   if (groupKey === 'founders') {
@@ -3809,12 +3809,15 @@ function arrive(groupKey, n, cell) {
     addLog(`${fmt(n)} colons de Bahari débarquent (${fmt(actives)} actifs) et rejoignent les fondateurs.`);
   } else if (groupKey === 'contract') {
     const deps = Math.round(n * IMMIGRATION.visiwani.dependentsPerWorker);
-    g.actives.N += n;
+    const t = ship ? Math.min(n, ship.techsLeft || 0) : 0; // les techniciens du navire débarquent d'abord
+    if (ship) ship.techsLeft = (ship.techsLeft || 0) - t;
+    g.actives.N += n - t;
+    g.actives.T = (g.actives.T || 0) + t;
     g.dependents += deps;
     people = n + deps;
     const ch = state.channels.visiwani;
-    state.laborContracts.push({ id: state.nextId++, n, deps, arriveDay: state.day, endDay: state.day + Math.round(ch.years * 365) });
-    addLog(`${fmt(n)} travailleurs sous contrat de Visiwani débarquent, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * WAGES.N)} par mois.`);
+    state.laborContracts.push({ id: state.nextId++, n, t, deps, arriveDay: state.day, endDay: state.day + Math.round(ch.years * 365) });
+    addLog(`${fmt(n)} travailleurs sous contrat de Visiwani débarquent${t ? ` (dont ${fmt(t)} technicien${t > 1 ? 's' : ''} T)` : ''}, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * 100)} % du salaire de référence.`);
   } else {
     const C = IMMIGRATION.continent;
     const actives = Math.round(n * C.activeShare);
@@ -3847,9 +3850,9 @@ function immigrate() {
   }
   if (C.visiwani.open && state.week >= C.visiwani.next) {
     C.visiwani.next = state.week + IMMIGRATION.visiwani.everyWeeks;
-    const quarter = C.visiwani.quotaPerYear / 4;
-    const n = Math.round(Math.min(quarter, quarter * attractiveness('visiwani').total));
-    if (n > 0) sendPassengers('contractWorkers', n, 'visiwani');
+    const quarter = C.visiwani.quotaPerYear / 4, techQuarter = (C.visiwani.techPerYear || 0) / 4, at = attractiveness('visiwani').total;
+    const n = Math.round(Math.min(quarter, quarter * at)), nt = Math.round(Math.min(techQuarter, techQuarter * at));
+    if (n + nt > 0) { sendPassengers('contractWorkers', n + nt, 'visiwani'); state.ships[state.ships.length - 1].techsLeft = nt; }
   }
   // Migrants du continent : spontanés, à pied, par le poste frontière
   if (C.continent.open && borderDepot()) {
@@ -3875,7 +3878,8 @@ function immigrate() {
     g.savings -= taken;
     { const h = Math.min(state.hoard, taken); state.hoard -= h; state.debt.reserve -= taken - h; }
     extOut('departures', taken);
-    g.actives.N = Math.max(0, g.actives.N - lc.n);
+    g.actives.T = Math.max(0, (g.actives.T || 0) - (lc.t || 0));
+    g.actives.N = Math.max(0, g.actives.N - (lc.n - (lc.t || 0)));
     g.dependents = Math.max(0, g.dependents - lc.deps);
     removePeople(lc.n + lc.deps);
     lc.gone = true;
@@ -5838,7 +5842,7 @@ function unloadAt(P) {
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
-    else if (g.migrants) arrive(g.migrants, n, cellOf(port)); // les passagers rejoignent leur groupe au port
+    else if (g.migrants) arrive(g.migrants, n, cellOf(port), s); // les passagers rejoignent leur groupe au port
     else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || marketPrice(s.good)); }
     if (s.qty <= 1e-6) {
       s.status = 'done';
@@ -6195,7 +6199,7 @@ function describeInput(t) {
   const ds = t.dataset;
   if (ds.budget) return ['Finances', `budget de fonctionnement ${bureauName(ds.budget)} : ${v} %`];
   if (ds.rate) return ['Finances', `${{ customs: 'douane à l’importation', dividend: 'dividende des entreprises publiques', corporate: 'impôt sur les sociétés' }[ds.rate]} : ${v} %`];
-  if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
+  if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', techPerYear: 'techniciens par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
   if (ds.carts) return ['Commerce', `charrettes de ${depotById(Number(ds.carts)).name} : ${v}`];
   if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];

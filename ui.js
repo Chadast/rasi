@@ -2917,7 +2917,7 @@ function interiorSummary() {
   html += row('Contrats de Visiwani', C.visiwani.open ? `ouvert · ${fmt(C.visiwani.quotaPerYear)} par an, ${fmt(C.visiwani.years)} ans, ${fmt(C.visiwani.wage * WAGES.N)} par mois` : 'fermé');
   html += row('Migrants du continent', C.continent.open ? (borderDepot() ? `ouvert · ${fmt(C.continent.total || 0)} arrivés` : '<span class="warn">ouvert, mais pas de poste frontière</span>') : 'fermé');
   html += '</table>';
-  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmt(c.n)} travailleurs</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
+  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmt(c.n)} travailleurs${c.t ? ` (dont ${fmt(c.t)} techniciens T)` : ''}</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
   html += button('tab', 'Régler les canaux (Réformes)', 'data-tab="3"') + '</div></div>';
   html += housingHtml();
   return html;
@@ -3034,8 +3034,8 @@ function immigrationReforms() {
     <p>Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmt(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.</p>
     <p>${chk('bahari', 'open', 'Canal ouvert')}<br>${chk('bahari', 'subsidized', `Passage subventionné : ${fmt(IMMIGRATION.bahari.subsidyPerHead)} par personne, ${fmt((IMMIGRATION.bahari.subsidyBoost - 1) * 100)} % de colons en plus`)}</p></div>`;
   html += `<div class="card"><b>Travailleurs sous contrat de Visiwani</b> <small>· attractivité ${a('visiwani')}</small>
-    <p>Des hommes seuls, N, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur.</p>
-    <p>${chk('visiwani', 'open', 'Canal ouvert')}<br>Quota ${num('visiwani', 'quotaPerYear', 0, 400, 10, C.visiwani.quotaPerYear)} par an · durée ${num('visiwani', 'years', 2, 3, 1, C.visiwani.years)} ans · salaire ${num('visiwani', 'wage', 100, 200, 5, Math.round(C.visiwani.wage * 100))} % de l’étalon<br>${chk('visiwani', 'renew', 'Renouveler les contrats de ceux qui ont un emploi')}</p></div>`;
+    <p>Des hommes seuls, N, et si vous le demandez des techniciens T, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur.</p>
+    <p>${chk('visiwani', 'open', 'Canal ouvert')}<br>Quota ${num('visiwani', 'quotaPerYear', 0, 400, 10, C.visiwani.quotaPerYear)} ouvriers N par an · techniciens T ${num('visiwani', 'techPerYear', 0, IMMIGRATION.visiwani.techPerYearMax, 1, C.visiwani.techPerYear || 0)} par an · durée ${num('visiwani', 'years', 2, 3, 1, C.visiwani.years)} ans · salaire ${num('visiwani', 'wage', 100, 200, 5, Math.round(C.visiwani.wage * 100))} % de l’étalon<br>${chk('visiwani', 'renew', 'Renouveler les contrats de ceux qui ont un emploi')}</p></div>`;
   html += `<div class="card"><b>Migrants du continent</b> <small>· attractivité ${a('continent')}</small>
     <p>Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmt(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}</p>
     <p>${chk('continent', 'open', 'Frontière ouverte aux migrants')}</p></div>`;
@@ -3664,6 +3664,7 @@ function setupUi() {
       if (e.target.type === 'checkbox') ch[f] = e.target.checked;
       else if (f === 'wage') ch.wage = clamp(Number(e.target.value) || 100, 100, 200) / 100;
       else if (f === 'years') ch.years = clamp(Math.round(Number(e.target.value) || 2), 2, 3);
+      else if (f === 'techPerYear') ch.techPerYear = clamp(Math.floor(Number(e.target.value) || 0), 0, IMMIGRATION.visiwani.techPerYearMax);
       else ch[f] = Math.max(0, Math.floor(Number(e.target.value) || 0));
       if (f === 'open' && ch.open) addLog(`L’Intérieur ouvre le canal : ${{ bahari: 'colons de Bahari', visiwani: 'travailleurs sous contrat de Visiwani', continent: 'migrants du continent' }[e.target.dataset.channel]}.`);
       updateLabor();
