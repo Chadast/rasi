@@ -4568,7 +4568,7 @@ function landWeek() {
 const recAuthor = desk => { const P = state.people || { ministers: {} }; return desk === 'governor' ? P.governor : P.ministers[desk]; };
 function recCadence(desk) {
   const L = recAuthor(desk), base = L ? RECOMMENDATIONS.periodDays[L.competence] || 0 : 0;
-  const eff = desk === 'governor' ? MINISTRY_HQ.limitedEfficiency : overload(desk);
+  const eff = 1; // la charge du ministère ne ralentit pas ses rapports : la compétence seule fixe le rythme
   return { author: L, base, eff, days: base ? Math.round(base / eff) : 0 };
 }
 const recDesks = () => [...new Set(BUREAUS.filter(b => b.group === 'Ministères').map(b => deskOf(b.id)))];

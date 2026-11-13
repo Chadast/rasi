@@ -377,7 +377,7 @@ const ALERT_LEVELS = ['Urgent', 'À surveiller', 'Information'];
 const TAX = { incomeMax: 0.3, discontentPerPoint: 2, reliefPerPoint: 1 };
 // Recommandations des ministres : un rapport spontané, une recommandation, selon la compétence du ministre
 // (1/5 : incompétent, jamais ; 2/5 : tous les 30 jours ; 3/5 : 15 ; 4/5 : 10 ; 5/5 : 6). Un ministère qui porte
-// des portefeuilles écrit pour tous, mais moins souvent : délai ÷ efficacité (Finances à 67 % : 45 jours au lieu de 30).
+// des portefeuilles écrit pour tous, au même rythme (sa charge ne le ralentit pas).
 const RECOMMENDATIONS = {
   periodDays: { 1: 0, 2: 30, 3: 15, 4: 10, 5: 6 },
   repeatDays: 90,        // la même recommandation ne revient pas avant 3 mois
