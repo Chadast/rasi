@@ -264,7 +264,8 @@ const MERCHANTS = {
   stockWeeksRange: [2, 6],   // semaines de stock visées, tirées au hasard
   refSalesPerPostMonth: 2500,// ventes de référence par poste (commerçant ou vendeur)
   exitBelow: 250,            // sort de la course sous la moitié de son capital de départ (caisse et stock)
-  exitBuyback: 0.5,          // son stock est racheté à 50 % du prix du marché (par la Société nationale)
+  exitBuyback: 0.5,          // son stock est racheté à 50 % du prix du marché (par la Société nationale) ; le test de sortie le compte à ce prix
+  exitNoSalesWeeks: 8,       // un commerçant qui n'a rien vendu pendant 8 semaines d'affilée sort de la course, quel que soit son patrimoine
   ownerDrawQ: 1,             // le commerçant vit de sa marge : la moitié de la marge de la semaine, au plus un salaire Q
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
   specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood'] },
