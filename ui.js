@@ -94,7 +94,21 @@ function hillshade(c) {
   return clamp(1 + slope * 0.00025, 0.85, 1.15);
 }
 
+// Un district vient d'apparaître : le joueur le nomme et nomme son gouverneur (la partie est en pause)
+function renderDistrictDialog() {
+  const dlg = document.getElementById('districtDialog');
+  if (!dlg || !state.namingDistrict || dlg.open) return;
+  const d = (state.districts || []).find(x => x.id === state.namingDistrict);
+  if (!d) { state.namingDistrict = null; return; }
+  if (typeof setSpeed === 'function') setSpeed(0);
+  const c = cellAt(d.x, d.y);
+  document.getElementById('districtBody').innerHTML = `<p>${isCapital(c) ? 'La capitale' : cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants : un district naît autour d’elle (${fmt((2 * DISTRICT.radius + 1) ** 2)} cases).</p>`
+    + `<p><label>Nom du district<br><input id="districtName" type="text" maxlength="60" value="${esc(d.name)}"></label></p>`
+    + `<p><label>Gouverneur du district<br><input id="districtGov" type="text" maxlength="60" value="${esc(d.chief.name)}"></label><br><small>${esc(d.chief.ethnicity)}, ${fmt(d.chief.age)} ans, compétence ${fmt(d.chief.competence)}/5 · ${politicsText(d.chief.politics)}</small></p>`;
+  dlg.showModal();
+}
 function render() {
+  renderDistrictDialog();
   renderHud();
   renderMap();
   renderPanel();
@@ -895,7 +909,7 @@ function cellHtml(c) {
     html += row('Population', fmt(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
     html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
     const dist = districtOf(c);
-    if (dist) html += row('District', `${dist.name} (chef : ${dist.chief.name})`);
+    if (dist) html += row('District', `${esc(dist.name)} (gouverneur : ${esc(dist.chief.name)})`);
     html += row('Traversée', formatTravel(c.cross));
     html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
   }
@@ -1442,7 +1456,7 @@ const SEC_FN = {
   districts: () => {
     const D = state.districts || [], pop = totalPopulation(), reg = registeredPop();
     let html = `<h3>Districts</h3><p>Un bourg (ou la capitale) de ${fmt(DISTRICT.minPop)} habitants devient un district : il tient les cases à ${fmt(DISTRICT.radius)} cases autour de lui (${fmt(DISTRICT.radius * MAP.cellKm)} km).</p>`;
-    html += D.length ? '<table class="grid"><tr><th>District</th><th>Siège</th><th>Depuis</th><th>Habitants</th><th>Bourgs</th><th>Chef de district</th></tr>'
+    html += D.length ? '<table class="grid"><tr><th>District</th><th>Siège</th><th>Depuis</th><th>Habitants</th><th>Bourgs</th><th>Gouverneur</th></tr>'
       + D.map(d => {
         const cells = state.cells.filter(c => districtOf(c) === d);
         return `<tr><td>${d.name}</td><td>${cellName(d)}</td><td>${shortDate(d.day)}</td><td>${fmt(cells.reduce((t, c) => t + c.pop, 0))}</td><td>${fmt(state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length)}</td><td>${d.chief.name}, ${fmt(d.chief.age)} ans, ${d.chief.ethnicity}</td></tr>`;
@@ -1564,7 +1578,7 @@ function bureauHtml(id) {
 function councilHtml() {
   const list = personalities();
   let html = '';
-  for (const g of ['Gouvernement', 'Directeurs', 'Chefs de district', 'Entreprises publiques', 'Sociétés privées', 'Négociants']) {
+  for (const g of ['Gouvernement', 'Directeurs', 'Gouverneurs de district', 'Entreprises publiques', 'Sociétés privées', 'Négociants']) {
     const xs = list.filter(x => x.group === g);
     if (!xs.length) continue;
     html += `<h3>${g}</h3><div class="people">` + xs.map(({ role, L }) => `<div class="person"><b>${L.name}</b><span class="role">${role}</span><br>`
@@ -3508,6 +3522,13 @@ function setupUi() {
   document.getElementById('load').addEventListener('click', loadGame);
   document.getElementById('savesBody')?.addEventListener('click', savesClick);
   document.getElementById('savesClose')?.addEventListener('click', () => document.getElementById('savesDialog').close());
+  document.getElementById('districtOk')?.addEventListener('click', e => {
+    e.preventDefault();
+    nameDistrict(state.namingDistrict, document.getElementById('districtName').value, document.getElementById('districtGov').value);
+    document.getElementById('districtDialog').close();
+    render();
+  });
+  document.getElementById('districtDialog')?.addEventListener('cancel', e => e.preventDefault()); // il faut nommer le district
   document.getElementById('export').addEventListener('click', exportGame);
   const choicesBtn = document.getElementById('choices');
   if (choicesBtn) choicesBtn.addEventListener('click', exportChoices);

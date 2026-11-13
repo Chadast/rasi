@@ -810,7 +810,7 @@ const HEALTH = {
 const LEADERS = {
   competenceEffect: 0.04,     // chaque point de compétence au-dessus (au-dessous) de 3 : +4 % (−4 %) de production
   names: {
-    Adjedji: { first: ['Kossi', 'Afi', 'Edem', 'Yawo', 'Akossiwa', 'Komla', 'Dodji', 'Mawuli', 'Ablavi', 'Senyo', 'Elikem', 'Dzifa'], last: ['Agbéko', 'Dossou', 'Amégan', 'Kpodar', 'Adjovi', 'Ahlonsou', 'Tété', 'Gbéklé', 'Afanou', 'Sodji'] },
+    Adjedji: { first: ['Ayodé', 'Folami', 'Kemi', 'Tundé', 'Awa', 'Binta', 'Aliou', 'Ifé', 'Oumi', 'Sipho', 'Nandi', 'Amadou', 'Lindiwe', 'Oyé'], last: ['Adéola', 'Bamidé', 'Ndiayé', 'Sowané', 'Kaïré', 'Balo', 'Oyéla', 'Sékou', 'Ayéni', 'Mthembé', 'Dialo', 'Omolé'] },
     Wavisiwani: { first: ['Juma', 'Bakari', 'Amina', 'Rehema', 'Hamisi', 'Mwanaisha', 'Salma', 'Omari', 'Zuhura', 'Faraji'], last: ['Mbaraka', 'Salim', 'Kombo', 'Shamte', 'Mzee', 'Hamadi', 'Bwana', 'Makame'] },
     Wakulima: { first: ['Wanjiru', 'Otieno', 'Achieng', 'Mwangi', 'Njeri', 'Kiprono', 'Atieno', 'Kamande', 'Wairimu', 'Ochieng'], last: ['Kamau', 'Odhiambo', 'Wekesa', 'Mutua', 'Njoroge', 'Chepkoech', 'Barasa', 'Owino'] },
   },
@@ -1034,7 +1034,9 @@ const ADMIN_SCHEDULE = [
 ];
 // Districts : un bourg (ou la capitale) de 1 000 habitants devient un district, qui tient les cases à 2 cases (10 km) autour ;
 // une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
-const DISTRICT = { minPop: 1000, radius: 2 };
+const DISTRICT = { minPop: 1000, radius: 2,
+  // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa
+  syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };
 // Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)
 // Installation de l'administration exigée par la commission : un siège de ministère tous les 3 mois (mois depuis le débarquement)
 const ADMIN_PLAN = [

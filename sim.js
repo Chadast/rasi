@@ -1910,7 +1910,7 @@ function personalities() {
   const P = state.people || { ministers: {}, directors: {} }, list = [];
   if (P.governor) list.push({ group: 'Gouvernement', role: 'Gouverneur de Rasi', L: P.governor });
   for (const b of BUREAUS) if (b.group === 'Ministères' && P.ministers[b.id] && ministryShown(b.id)) list.push({ group: 'Gouvernement', role: `Ministre : ${b.name}`, L: P.ministers[b.id] });
-  for (const d of state.districts || []) list.push({ group: 'Chefs de district', role: d.name, L: d.chief });
+  for (const d of state.districts || []) list.push({ group: 'Gouverneurs de district', role: `Gouverneur du ${d.name.replace(/^District/, 'district')}`, L: d.chief });
   for (const m in DIRECTIONS) for (const d of DIRECTIONS[m]) if (P.directors[m + ':' + d.id]) list.push({ group: 'Directeurs', role: `${d.name} (${bureauName(m)})`, L: P.directors[m + ':' + d.id] });
   for (const t in state.enterprises) if (state.enterprises[t].leader) list.push({ group: 'Entreprises publiques', role: ENTERPRISES[t].name, L: state.enterprises[t].leader });
   if (state.snd && state.snd.leader) list.push({ group: 'Entreprises publiques', role: DISTRIBUTION.name, L: state.snd.leader });
@@ -3858,11 +3858,36 @@ function updateDistricts() {
     const c = cellAt(s.x, s.y);
     if (c.pop < DISTRICT.minPop || districtOf(c)) continue;
     state.nextId++;
-    const d = { id: state.nextId++, x: s.x, y: s.y, name: `District de ${s.name}`, day: state.day, chief: makeLeader(true) };
+    const d = { id: state.nextId++, x: s.x, y: s.y, name: suggestDistrictName(d0 => d0, s), day: state.day, chief: makeLeader(true), naming: true };
     state.districts.push(d);
+    state.namingDistrict = d.id; // le joueur nomme le district et son gouverneur (fenêtre ; la partie se met en pause)
     const towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
-    addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt((2 * DISTRICT.radius + 1) ** 2)} cases autour, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district : ${d.chief.name}.`);
+    addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt((2 * DISTRICT.radius + 1) ** 2)} cases autour, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Gouverneur proposé : ${d.chief.name}.`);
   }
+}
+// Une suggestion de nom de district (le joueur la change librement)
+function suggestDistrictName(_, s) {
+  const r = makeRng(state.seed * 911 + state.nextId * 7 + s.x * 31 + s.y);
+  const S = DISTRICT.syllables, pick = a => a[Math.floor(r() * a.length)];
+  for (let i = 0; i < 20; i++) {
+    const n = pick(S.start) + pick(S.end);
+    const name = `District d${/^[AEIOUÉ]/.test(n) ? '’' : 'e '}${n}`;
+    if (!(state.districts || []).some(d => d.name === name)) return name;
+  }
+  return `District de ${s.name}`;
+}
+// Le joueur nomme le district et son gouverneur
+function nameDistrict(id, name, governor) {
+  const d = (state.districts || []).find(x => x.id === id);
+  if (!d) return;
+  const clean = v => String(v || '').replace(/[<>&"]/g, '').trim().slice(0, 60); // texte libre : jamais du HTML
+  const n = clean(name), g = clean(governor);
+  if (n) d.name = n;
+  if (g) d.chief.name = g;
+  d.naming = false;
+  state.namingDistrict = null;
+  addLog(`${d.name} : ${d.chief.name} est nommé gouverneur du district.`);
+  recordChoice('Intérieur', `district nommé : ${d.name}, gouverneur ${d.chief.name}`);
 }
 // État civil : la population enregistrée, à 2 cases (10 km) d'un bureau de l'état civil
 function registeredPop() {
