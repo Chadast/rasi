@@ -541,9 +541,10 @@ function renderMap() {
   ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px ${MAP_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const s of state.surveys) {
+  const surveyed = [...prospectState().studies.map(s => [s.x, s.y]), ...liveCampaigns().filter(c => c.done < c.cells.length).map(c => { const z = state.cells[c.cells[c.done]]; return [z.x, z.y]; })];
+  for (const [sx, sy] of surveyed) {
     ctx.fillStyle = '#F1ECDF';
-    ctx.fillText('?', (s.x + 0.25) * k, (s.y + 0.75) * k);
+    ctx.fillText('?', (sx + 0.25) * k, (sy + 0.75) * k);
   }
   // Exploitations : rond de couleur avec leur initiale
   const facilitySpot = { logging: [0.32, 0.5], quarry: [0.68, 0.5], sawpit: [0.5, 0.36], farm: [0.5, 0.66], toolworks: [0.74, 0.74], palm: [0.26, 0.74], fishery: [0.74, 0.26],
@@ -848,12 +849,7 @@ function renderPanel() {
     if (f.blockers.length) html += `<p>${f.techIdle ? '<span class="stamp">Chômage technique</span>' : blockStamp(f.blockers)}</p>`;
   }
   if (here.length) html += button('open-enterprise', `Ouvrir l’entreprise : ${ENTERPRISES[here[0].type].name}`, `data-type="${here[0].type}" class="wide"`);
-  if (isLandCell(c)) {
-    const inRecon = state.surveys.some(s => s.kind === 'recon' && Math.abs(s.x - c.x) <= 1 && Math.abs(s.y - c.y) <= 1);
-    const inStudy = state.surveys.some(s => s.kind !== 'recon' && s.x === c.x && s.y === c.y);
-    if (!inRecon) html += button('recon', `Reconnaissance de la zone 3 × 3 (${fmt(SURVEY.recon.cost)}, ~${fmt(SURVEY.recon.weeks)} sem., 1 T + 4 N)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`);
-    if (!c.found && !inStudy) { const q = studyCost(c); html += button('survey', `Étude détaillée de la case (${fmt(q.cost)}, ${fmt(q.weeks)} sem., 1 D + 1 T + 4 N)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`); }
-  }
+  if (isLandCell(c)) html += prospectCellHtml(c);
   // Trois dossiers : le rapport de la case, ce qui s'y est passé, et le journal général (toujours là)
   const cellLog = cellJournal(c);
   const tab = ui.panelTab || 'report';
@@ -903,8 +899,8 @@ function cellHtml(c) {
   html += row('Terrain', TERRAINS[c.terrain].name + (c.forest ? ', boisé' : '') + (c.palm ? ', palmeraie naturelle' : ''));
   if (isLandCell(c)) {
     html += row('Altitude', fmt(c.alt) + ' m');
-    const surveying = state.surveys.find(s => s.kind !== 'recon' ? s.x === c.x && s.y === c.y : Math.abs(s.x - c.x) <= 1 && Math.abs(s.y - c.y) <= 1);
-    html += row('Gisement', c.found ? `${DEPOSITS[c.found]} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), confirmé` : surveying ? `${surveying.kind === 'recon' ? 'reconnaissance' : 'étude détaillée'}, résultat le ${shortDate(surveying.doneDay)}` : c.studied ? 'aucun trouvé par l’étude détaillée' : 'inconnu');
+    const st = studyOf(c), camp = !c.reconned && liveCampaigns().find(k => k.cells.slice(k.done).includes(idx(c.x, c.y)));
+    html += row('Gisement', c.found ? `${DEPOSITS[c.found]} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), confirmé` : st ? `étude détaillée : ${fmt(st.weeksDone)} semaines sur ${fmt(st.weeks)}${st.why ? ` (${st.why})` : ''}` : camp ? `dans la campagne ${camp.name}` : c.studied ? 'aucun trouvé par l’étude détaillée' : c.reconned && !bestHint(c) ? 'reconnue : aucun indice' : 'inconnu');
     if (c.hints && Object.keys(c.hints).length && !c.found) html += row('Indices', hintsText(c));
     html += row('Population', fmt(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
     html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
@@ -970,7 +966,7 @@ function renderDrawer() {
 // Sections repliables et listes courtes : chaque titre replie ce qui le suit jusqu'au titre suivant,
 // et une longue liste ne montre que ses premières lignes. Les choix du joueur sont gardés (et retenus par ce navigateur).
 const FOLDED_BY_DEFAULT = ['Lancer un projet', 'Journal des chantiers', 'Prix du marché (au port)', 'Routes', 'Dernières semaines',
-  'Lancer une mission commerciale', 'Commande spéciale (sans attendre le Commerce)', 'Gisements reconnus', 'Prospections en cours',
+  'Lancer une mission commerciale', 'Commande spéciale (sans attendre le Commerce)',
   'Attractivité', 'Ménages', 'Commerçants', 'Navires', 'Flux en cours', 'Historique'];
 const LIST_LIMIT = 8;
 try { Object.assign(ui, JSON.parse(localStorage.getItem('rasi-interface') || '{}')); } catch (e) { /* stockage indisponible */ }
@@ -1053,7 +1049,7 @@ function directionPages(m, d) {
   return [
     ['Sites', ['@fn:dirSites:' + k]],
     ['Projets', ['@fn:dirProjects:' + k]],
-    ...(d.prospection ? [['Prospection', ['Gisements reconnus', 'Indices', 'Prospections en cours']]] : []),
+    ...(d.prospection ? [['Prospection', ['@fn:prospectTeam', '@fn:prospectCampaigns', '@fn:prospectStudies', 'Gisements reconnus']]] : []),
     ['Recherche', ['@fn:dirResearch:' + k]],
     ['Statistiques', ['@fn:dirStats:' + k]],
   ];
@@ -1065,7 +1061,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Équipe de prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers');
@@ -1307,7 +1303,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
+const WIDE_FN = new Set(['prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
 const SEC_FN = {
   recs: id => recsHtml(id),
   countries: () => countriesHtml(),
@@ -1315,6 +1311,9 @@ const SEC_FN = {
   transit: () => transitHtml(),
   merchants: () => merchantsHtml(),
   domesticPrices: () => domesticPricesHtml(),
+  prospectTeam: () => prospectTeamHtml(),
+  prospectCampaigns: () => prospectCampaignsHtml(),
+  prospectStudies: () => prospectStudiesHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
   holdingsFriches: () => holdingsFrichesHtml(),
@@ -1953,6 +1952,64 @@ function wagesPricesHtml() {
   if (H.length > 1) html += `<div class="chart-card"><p class="chart-title"><b>Salaire réel et salaire indexé (N, par mois)</b></p>${seriesChart(H, [['Salaire réel', r => WAGES_BASE.N * (r.w || state.wageIndex || 1) / (r.v || 1)], ['Salaire indexé', r => WAGES_BASE.N * (r.w || state.wageIndex || 1)]])}</div>`;
   return html + note(`Les salaires ne suivent que ${fmt(HOUSEHOLDS.wageIndexShare * 100)} % de la hausse des prix de l’année, une fois par an, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} %, et ne baissent jamais : une hausse des prix ne relance pas les coûts en boucle, et une baisse (gain de productivité) devient du pouvoir d’achat.`);
 }
+// ---------- Prospection (patch 2, lot 3) : l'équipe permanente, les campagnes, les cases à étudier ----------
+const targetSelect = () => `<select data-camp-target><option value="">toutes ressources</option>${Object.keys(DEPOSIT_TERRAINS).map(t => `<option value="${t}">${DEPOSITS[t].toLowerCase()} d’abord</option>`).join('')}</select>`;
+const campaignForm = c => `<p data-camp-box>Campagne de reconnaissance autour de ${cellName(c)} : rayon <select data-camp-radius>${Array.from({ length: SURVEY.radiusMax + 1 }, (_, r) => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${r} (${2 * r + 1} × ${2 * r + 1})</option>`).join('')}</select> · ${targetSelect()} ${button('camp-start', 'Lancer', `data-x="${c.x}" data-y="${c.y}"`)}</p>`;
+// Panneau de la case : lancer une campagne autour d'elle ; l'étude détaillée de la case
+function prospectCellHtml(c) {
+  let html = '';
+  if (!c.reconned && !inCampaign(c)) html += campaignForm(c);
+  if (!c.found && !studyOf(c) && !(c.studied && !bestHint(c))) { const q = studyCost(c); html += button('survey', `Étude détaillée de la case (${fmt(q.cost)} de frais, ${fmt(q.weeks)} semaines d’une équipe)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`); }
+  return html;
+}
+function prospectTeamHtml() {
+  const P = prospectState(), active = prospectTeams();
+  let html = '<h3>Équipe de prospection</h3><table>';
+  html += row('Équipes', `<input type="number" min="0" max="${SURVEY.maxTeams}" step="1" value="${P.teams || 0}" data-prospect-teams="1" class="small"> <small>(1 T et 4 N chacune, ${fmt(teamWageMonth())} par mois chacune, sur le budget de l’Économie)</small>`);
+  html += row('Au travail', `${fmt(active)} sur ${fmt(P.teams || 0)}${P.teams && active < P.teams ? ' <span class="warn">(postes vacants ou budget de l’Économie insuffisant)</span>' : ''}`);
+  html += row('Occupées', `${fmt(P.studies.filter(s => !s.why).length)} par des études, ${fmt(Math.max(0, active - (P.idleTeams ?? active) - P.studies.filter(s => !s.why).length))} par des campagnes, ${fmt(P.idleTeams ?? active)} libres`);
+  html += row('Coût par mois', fmt((P.teams || 0) * teamWageMonth()));
+  html += '</table>';
+  return html + note(`Le personnel des équipes est permanent : il est pourvu comme l’administration (avant les exploitations), payé même sans campagne, et jamais licencié. Une équipe reconnaît une case en ${fmt(SURVEY.reconWeeksPerCell * 7)} jours (frais de terrain : ${fmt(SURVEY.reconCostPerCell)} par case) ; une étude détaillée l’occupe 2 à 3 mois. Les études passent avant les campagnes.`);
+}
+function prospectCampaignsHtml() {
+  const P = prospectState(), live = liveCampaigns();
+  let html = '<h3>Campagnes</h3>';
+  if (live.length) {
+    html += '<table class="grid"><tr><th>Zone</th><th>Cible</th><th>Avancement</th><th>Indices</th><th>Coût engagé</th><th>Coût restant estimé</th><th>État</th><th></th></tr>';
+    for (const k of live) {
+      const c = campaignCost(k);
+      const st = k.status === 'paused' ? '<span class="stamp">En pause</span>' : k.why ? blockStamp([k.why]) : 'en cours';
+      html += `<tr><td>${k.name}</td><td>${k.target ? DEPOSITS[k.target] : 'toutes'}</td><td>${fmt(k.done)} / ${fmt(k.cells.length)} cases ${bar(k.done / k.cells.length)}</td>`
+        + `<td>${fmt(k.hints)}${k.strong ? ` <small>(${fmt(k.strong)} fort${k.strong > 1 ? 's' : ''})</small>` : ''}</td><td>${fmt(c.spent)}</td><td>${fmt(c.left)}</td><td>${st}</td>`
+        + `<td>${k.status === 'paused' ? button('camp', 'Reprendre', `data-id="${k.id}" data-op="resume"`) : button('camp', 'Pause', `data-id="${k.id}" data-op="pause"`)} ${button('camp', 'Arrêter', `data-id="${k.id}" data-op="stop"`)}</td></tr>`;
+    }
+    html += '</table>';
+  } else html += note('Aucune campagne en cours.');
+  html += '<h4>Lancer une campagne</h4>';
+  for (const d of state.districts || []) html += `<p data-camp-box>${esc(d.name)} : ${targetSelect()} ${button('camp-start', 'Campagne sur le district', `data-district="${d.id}"`)}</p>`;
+  html += selected && isLandCell(selected) ? campaignForm(selected) : note('Choisissez une case sur la carte : la campagne se lance autour d’elle (ou depuis le panneau de la case).');
+  const ended = P.campaigns.filter(k => k.status === 'done' || k.status === 'stopped').slice(-8).reverse();
+  if (ended.length) html += '<h4>Campagnes terminées</h4><table class="grid"><tr><th>Zone</th><th>Fin</th><th>Cases</th><th>Indices</th><th>Coût</th></tr>'
+    + ended.map(k => `<tr><td>${k.name}${k.status === 'stopped' ? ' <small>(arrêtée)</small>' : ''}</td><td>${shortDate(k.endDay)}</td><td>${fmt(k.done)} / ${fmt(k.cells.length)}</td><td>${fmt(k.hints)}${k.strong ? ` (${fmt(k.strong)} forts)` : ''}</td><td>${fmt(campaignCost(k).spent)}</td></tr>`).join('') + '</table>';
+  return html + note(`Les équipes passent d’elles-mêmes de case en case : les terrains de la ressource cible d’abord (calcaire sur le dos d’âne, argile dans la plaine et au bord du fleuve, fer et soufre dans la montagne, charbon sur le plateau), puis les plus proches. Le coût engagé compte les frais de terrain et le temps des équipes (déjà payé par le budget de l’Économie).`);
+}
+function prospectStudiesHtml() {
+  const P = prospectState(), list = studyCandidates();
+  let html = '<h3>Cases à étudier</h3>';
+  if (list.length) {
+    html += '<table class="grid"><tr><th></th><th>Case</th><th>Ressource</th><th>Indice</th><th>Taille probable</th><th>Frais</th><th>Durée</th><th></th></tr>';
+    for (const c of list) {
+      const [t, l] = bestHint(c), q = studyCost(c), others = Object.keys(c.hints).filter(x => x !== t);
+      html += `<tr><td><input type="checkbox" data-study-pick="${idx(c.x, c.y)}"></td><td>${cellName(c)}</td><td>${DEPOSITS[t]}${others.length ? ` <small>(et ${others.map(x => DEPOSITS[x].toLowerCase()).join(', ')})</small>` : ''}</td>`
+        + `<td>${HINT_NAMES[l]}</td><td>${(c.hintSize && c.hintSize[t]) ? DEPOSIT_SIZES[c.hintSize[t]].name : '—'}</td><td>${fmt(q.cost)}</td><td>${fmt(q.weeks)} sem.</td><td>${button('survey', 'Étudier', `data-x="${c.x}" data-y="${c.y}"`)}</td></tr>`;
+    }
+    html += '</table>' + button('study-checked', 'Étudier les cases cochées');
+  } else html += note('Aucune case à étudier : une campagne de reconnaissance en trouvera.');
+  html += '<h4>Études en cours</h4>' + (P.studies.length ? '<table class="grid"><tr><th>Case</th><th>Indice</th><th>Avancement</th><th>Frais engagés</th><th>État</th></tr>'
+    + P.studies.map(s => { const c = cellAt(s.x, s.y), h = bestHint(c); return `<tr><td>${cellName(c)}</td><td>${h ? `${DEPOSITS[h[0]].toLowerCase()} ${HINT_NAMES[h[1]]}` : '—'}</td><td>${fmt(s.weeksDone)} / ${fmt(s.weeks)} sem. ${bar(s.weeksDone / s.weeks)}</td><td>${fmt(s.spent)}</td><td>${s.why ? blockStamp([s.why]) : 'en cours'}</td></tr>`; }).join('') + '</table>' : note('Aucune.'));
+  return html + note(`L’étude détaillée d’une case occupe une équipe 2 à 3 mois ; elle confirme le gisement et sa taille (petit, moyen, grand), avec ${fmt(SURVEY.study.miss * 100)} % de chances de passer à côté. La taille probable annoncée par la reconnaissance n’est qu’une estimation.`);
+}
 // Commerce : prix intérieurs des biens produits à Rasi, sous la parité import ; couverture en semaines de demande
 const coverLabel = I => I.cover === undefined ? '—' : I.cover === Infinity ? 'sans demande' : `${fmt(I.cover)} sem.`;
 function domesticPricesHtml() {
@@ -2556,10 +2613,7 @@ function economySummary() {
     + PRIVATE.types.map(t => `${FACILITIES[t].name.toLowerCase()} ${fmt(sig[t] || 0)}`).join(', ') + '.');
 
   const known = state.cells.filter(c => c.found);
-  const hinted = state.cells.filter(c => !c.found && c.hints && Object.values(c.hints).some(l => l !== 'weak'));
-  html += '<div class="cols"><div><h3>Gisements reconnus</h3>' + (known.length ? '<ul class="list">' + known.map(c => `<li>${DEPOSITS[c.found]} en ${cellName(c)} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name})</li>`).join('') + '</ul>' : note(`Aucun confirmé. Cliquez une case : une reconnaissance (zone de 3 × 3 cases, ${fmt(SURVEY.recon.cost)}, un mois, 1 T et 4 N) donne des indices ; une étude détaillée (3 000 à 5 000, 2 à 3 mois, un géologue D) confirme. Le calcaire affleure sur le dos d’âne côtier, l’argile dans la plaine du fleuve, le fer dans la chaîne de montagnes.`));
-  if (hinted.length) html += '<h3>Indices</h3><ul class="list">' + hinted.map(c => `<li>${cellName(c)} : ${hintsText(c)}</li>`).join('') + '</ul>';
-  html += '</div><div><h3>Prospections en cours</h3>' + (state.surveys.length ? '<ul class="list">' + state.surveys.map(s => `<li>${s.kind === 'recon' ? 'Reconnaissance autour de' : 'Étude détaillée en'} ${cellName(s)} · résultat le ${shortDate(s.doneDay)}</li>`).join('') + '</ul>' : note('Aucune.')) + '</div></div>';
+  html += '<h3>Gisements reconnus</h3>' + (known.length ? '<ul class="list">' + known.map(c => `<li>${DEPOSITS[c.found]} en ${cellName(c)} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name})</li>`).join('') + '</ul>' : note('Aucun confirmé. Une campagne de reconnaissance donne des indices ; une étude détaillée, par la même équipe, confirme. Le calcaire affleure sur le dos d’âne côtier, l’argile dans la plaine du fleuve, le fer dans la chaîne de montagnes.'));
   html += costReportHtml();
   html += note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10.');
   return html;
@@ -3678,8 +3732,14 @@ function onAction(btn) {
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'dossier-accept': { const err = decideDossier(id, 'accept'); if (err) toast(err); break; }
     case 'dossier-postpone': decideDossier(id, 'postpone'); break;
-    case 'survey': { const err = startStudy(cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); toast(err || 'Étude détaillée lancée'); break; }
-    case 'recon': { const err = startRecon(cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); toast(err || 'Reconnaissance lancée'); break; }
+    case 'survey': { const err = startStudy(cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); toast(err || 'Étude détaillée prévue'); break; }
+    case 'study-checked': { const err = startStudies([...document.querySelectorAll('[data-study-pick]:checked')].map(x => state.cells[Number(x.dataset.studyPick)])); toast(err || 'Études détaillées prévues'); break; }
+    case 'camp-start': {
+      const box = btn.closest('[data-camp-box]'); const r = box && box.querySelector('[data-camp-radius]'), t = box && box.querySelector('[data-camp-target]');
+      const err = startCampaign(Number(btn.dataset.x), Number(btn.dataset.y), r ? Number(r.value) : 1, t && t.value ? t.value : null, btn.dataset.district ? Number(btn.dataset.district) : null);
+      toast(err || 'Campagne de reconnaissance lancée'); break;
+    }
+    case 'camp': { const err = setCampaign(id, btn.dataset.op); if (err) toast(err); break; }
     case 'dossier-refuse': decideDossier(id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
@@ -3891,6 +3951,13 @@ function setupUi() {
       w.carts = (w.carts || 0) + delta;
       port.carts -= delta;
       if (delta) addLog(`${fmt(Math.abs(delta))} charrettes ${delta > 0 ? `quittent le port pour ${w.name}` : `reviennent de ${w.name} au port`}.`);
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.prospectTeams) {
+      prospectState().teams = clamp(Math.floor(Number(e.target.value) || 0), 0, SURVEY.maxTeams);
+      updateLabor();
       e.target.blur();
       render();
       return;

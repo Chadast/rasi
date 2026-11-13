@@ -989,9 +989,15 @@ const FACILITIES = {
 // Reconnaissance : une zone de 3 × 3 cases, 1 T et 4 N, environ un mois : des indices par case (faible, moyen, fort), sans certitude.
 // Étude détaillée : une case, 1 D (géologue), 1 T et 4 N, 2 à 3 mois : gisement confirmé (type et taille) ou absence,
 // avec une petite probabilité de passer à côté. Coûts payés à l'équipe (dans le pays) au lancement.
+// Prospection en campagnes (patch 2, lot 3) : l'Économie a une équipe permanente, réglée en nombre d'équipes
 const SURVEY = {
-  recon: { cost: 600, weeks: 4, team: { T: 1, N: 4 } },
-  study: { cost: [3000, 5000], weeks: [9, 13], team: { D: 1, T: 1, N: 4 }, miss: 0.1 },
+  team: { T: 1, N: 4 },      // une équipe : 1 technicien et 4 ouvriers, postes de l'administration, payés sur le budget de l'Économie
+  maxTeams: 10,              // équipes au plus
+  reconWeeksPerCell: 0.5,    // une équipe reconnaît une case en une demi-semaine (une zone de 3 × 3 en un mois environ)
+  reconCostPerCell: 25,      // frais de terrain par case reconnue (porteurs, vivres, échantillons), payés case par case
+  radiusMax: 4,              // campagne autour d'une case : rayon de 0 à 4 cases (de 1 case à 9 × 9)
+  study: { cost: [1500, 2500], weeks: [9, 13], miss: 0.1 }, // étude détaillée : une équipe pendant 2 à 3 mois, frais de forage et de laboratoire
+  sizeHintAccuracy: 0.7,     // la taille probable annoncée par la reconnaissance est juste 7 fois sur 10
   // Indice selon qu'il y a un gisement ou non : probabilités de fort, moyen, faible (le reste : rien)
   hintIfDeposit: { strong: 0.55, medium: 0.3, weak: 0.1 },
   hintIfNone: { strong: 0.02, medium: 0.08, weak: 0.2 },
@@ -1173,6 +1179,7 @@ const MINISTRY_OPEX = {
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
+  economy:  { label: 'Équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
   holdings: { label: 'Bureau des participations de l’État', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
   transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service (multiplicateur du quai)', floor: 0 },
 };
