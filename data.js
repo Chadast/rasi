@@ -980,6 +980,17 @@ const ENTERPRISE = {
   investMonths: 3,              // mois de marge positive d'affilée avant d'agrandir
   maxStockMonths: 2,            // invendu au-delà duquel on n'agrandit pas (mois de production)
 };
+// Patch v2 : répartition annuelle de l'excédent des sociétés publiques, au bilan (le dividende et l'agrandissement
+// automatique ci-dessus restent mensuels ; ceci vide une fois par an la trésorerie qui dort au-delà de la réserve).
+// Une seule fonction de répartition (enterpriseAnnualPayout) ; ces pourcentages en paramètres pour revoir la politique.
+const ANNUAL_PAYOUT = {
+  reserveMonths: 3,     // seuil de sécurité : mois de charges (salaires, intrants, transport, usure) gardés sans ponction
+  dividendShare: 0.5,   // part de l'excédent versée en dividende au Trésor
+  reserveShare: 0.2,    // part qui reste en réserve dans la société
+  expansionShare: 0.3,  // part réservée au programme d'expansion de l'année suivante (dividendShare + reserveShare + expansionShare = 1)
+  minSurplus: 200,      // sous ce seuil, rien ne bouge (évite une répartition pour une poignée d'unités)
+  maxNewSites: 3,       // nouvelles exploitations proposées au programme, en plus des agrandissements des sites existants
+};
 
 // Patch 2, lot 5 : les sites qui n'emploient que des N ont un poste facultatif de contremaître (Q : 1, non pourvu au départ) ;
 // il faut un Q ou un T dans l'effectif d'un site pour qu'il adopte une amélioration.

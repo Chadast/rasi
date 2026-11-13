@@ -2738,6 +2738,7 @@ function tick() {
     ['treasuryAdvances', treasuryAdvances], //  avances du Trésor aux entreprises à court de trésorerie, et remboursements
     ['firmsOverdraft', firmsOverdraft],   //    les sociétés privées à court empruntent à l'épargne
     ['payDividends', payDividends],       //    dividendes du mois
+    ['expansionProgramsWeek', expansionProgramsWeek], //  chantiers programmés par les répartitions annuelles, à leur échéance
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
   ];
   let cash0 = publicCash();
@@ -3272,7 +3273,8 @@ function entInvestStatus(t) {
   }
   const cost = Object.entries(tpl.materials).reduce((s, [m, q]) => s + Math.ceil(q * k) * sndPrice(m), 0)
     + Object.entries(tpl.labor).reduce((s, [q, l]) => s + Math.ceil(l.monthMen * k) * WAGES[q], 0);
-  const free = ent.cash - entSafetyReserve(t);
+  const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
+  const free = ent.cash - entSafetyReserve(t) - locked;
   if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
   return { ok: true, site: f, cost };
 }
@@ -3289,6 +3291,116 @@ function enterpriseInvest() {
     p.name += ' (sur ses bénéfices)';
     addLog(`${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ).`);
   }
+}
+
+// ================= Répartition annuelle de l'excédent des sociétés publiques (patch v2) =================
+// Au bilan annuel, l'excédent de trésorerie d'une société au-delà d'un seuil de sécurité (mois de charges) se répartit en
+// dividende au Trésor, réserve dans la société, et budget d'expansion programmé sur l'année suivante.
+// Charges mensuelles d'une société : moyenne des coûts hebdomadaires (salaires, intrants, transport, usure) déjà suivis pour
+// le coût de revient (ucHist, patch « prix intérieurs »). null tant qu'il n'y a pas un historique (société toute jeune).
+function entChargesMonth(t) {
+  const h = (state.enterprises[t] || {}).ucHist || [];
+  if (!h.length) return null;
+  return h.reduce((s, x) => s + x.c, 0) / h.length * WEEKS_PER_MONTH;
+}
+// Coût de l'agrandissement du niveau lvl au suivant (k = EXPAND.costFactor × lvl), aux mêmes intrants que le gabarit du
+// projet (une nouvelle exploitation, k = 1, reprend le coût de base déjà calculé par siteBuildCost)
+const expandBuildCost = (tpl, k) => Object.entries(tpl.materials).reduce((s, [m, q]) => s + Math.ceil(q * k) * sndPrice(m), 0)
+  + Object.entries(tpl.labor).reduce((s, [q, l]) => s + Math.ceil(l.monthMen * k) * WAGES[q], 0);
+// Chantiers possibles pour une société, du moins cher au plus cher : agrandir chaque site existant sous son maximum
+// (niveau par niveau), puis de nouvelles exploitations (coût de base, répétable ; la place sur la carte se vérifie au lancement)
+function expansionCandidates(t) {
+  const tpl = PROJECTS[facilityTemplate(t)];
+  if (!tpl) return [];
+  const out = [];
+  for (const f of publicSites(t).filter(x => !x.ruin)) {
+    let lvl = f.level || 1, freeLeft = freeHa(cellOf(f)); // sans gisement, le niveau maximal n'est borné que par la terre libre
+    while (lvl < siteMaxLevel(f) && lvl < EXPAND.maxLevel) {
+      const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl);
+      if (extra > freeLeft + 1e-9) break; // plus de terre libre sur la case : s'arrête ici, comme createExpansion
+      freeLeft -= extra;
+      out.push({ kind: 'expand', facilityId: f.id, cost: expandBuildCost(tpl, EXPAND.costFactor * lvl) });
+      lvl++;
+    }
+  }
+  for (let i = 0; i < ANNUAL_PAYOUT.maxNewSites; i++) out.push({ kind: 'new', cost: siteBuildCost(t) });
+  return out.sort((a, b) => a.cost - b.cost);
+}
+// La répartition d'une société : excédent, dividende, réserve, et le programme d'expansion (combien de chantiers le budget
+// couvre, programmés à intervalles réguliers sur l'année qui vient). Renvoie le détail pour le bilan, ou null si rien à répartir.
+function enterpriseAnnualPayout(t) {
+  const ent = state.enterprises[t], charges = entChargesMonth(t);
+  if (charges === null) return null; // pas encore d'historique : société toute jeune, on ne la ponctionne pas
+  const threshold = ANNUAL_PAYOUT.reserveMonths * charges;
+  const surplus = Math.max(0, ent.cash - threshold);
+  if (surplus < ANNUAL_PAYOUT.minSurplus) return null;
+  const dividend = surplus * ANNUAL_PAYOUT.dividendShare;
+  ent.cash -= dividend;
+  ent.dividends += dividend;
+  let budget = surplus * ANNUAL_PAYOUT.expansionShare;
+  const candidates = expansionCandidates(t), picked = [];
+  let left = budget;
+  for (const c of candidates) { if (c.cost > left) break; picked.push(c); left -= c.cost; }
+  const spent = budget - left; // ce que le budget couvre vraiment (le reste, faute de chantier assez bon marché, va en réserve)
+  const reserve = surplus - dividend - spent;
+  const n = picked.length;
+  const prog = ent.expansion = ent.expansion || { total: 0, spent: 0, schedule: [] };
+  prog.total += spent;
+  const schedule = n ? picked.map((c, i) => ({ ...c, dueDay: state.day + Math.round((i + 1) * 365.25 / n), status: 'pending' })) : [];
+  prog.schedule.push(...schedule);
+  addLog(`${ENTERPRISES[t].name} : bilan annuel — excédent de ${fmt(surplus)} (trésorerie ${fmt(ent.cash + dividend)}, seuil ${fmt(threshold)}) réparti en ${fmt(dividend)} de dividende, ${fmt(reserve)} en réserve, ${fmt(spent)} pour ${fmt(n)} chantier${n > 1 ? 's' : ''} programmé${n > 1 ? 's' : ''} sur l’année qui vient.`);
+  recordChoice('Entreprises publiques', `répartition annuelle : ${ENTERPRISES[t].name}`,
+    `excédent ${fmt(surplus)} → dividende ${fmt(dividend)}, réserve ${fmt(reserve)}, expansion ${fmt(spent)} (${fmt(n)} chantier${n > 1 ? 's' : ''})`);
+  return { type: t, charges, threshold, surplus, dividend, reserve, budget: spent, n, schedule };
+}
+// Chaque année (au bilan) : la répartition de chaque société, un seul versement de dividende au Trésor
+function annualEnterprisePayouts() {
+  const list = [];
+  let totalDiv = 0;
+  for (const t in state.enterprises) { const info = enterpriseAnnualPayout(t); if (info) { list.push(info); totalDiv += info.dividend; } }
+  if (list.length) { state.lastPayouts = { year: state.lastYear, list }; flow('dividends', totalDiv); }
+}
+// Chaque semaine : les chantiers programmés par les programmes d'expansion, à leur échéance
+function expansionProgramsWeek() {
+  for (const t in state.enterprises) {
+    const prog = state.enterprises[t].expansion;
+    if (!prog) continue;
+    for (const s of prog.schedule) { if (s.status === 'pending' && s.dueDay <= state.day) unlockExpansionSlot(t, s); }
+  }
+}
+function unlockExpansionSlot(t, s) {
+  const ent = state.enterprises[t];
+  const before = state.projects.length;
+  let err;
+  if (s.kind === 'expand') {
+    const f = facilityById(s.facilityId);
+    err = f ? createExpansion(f) : 'le site n’existe plus';
+  } else {
+    const p0 = createProject(facilityTemplate(t));
+    err = launchProject(p0);
+    if (err) state.projects = state.projects.filter(x => x !== p0);
+  }
+  if (err) {
+    s.status = 'impossible'; s.why = err;
+    recordChoice('Entreprises publiques', `programme d’expansion : ${ENTERPRISES[t].name}`, `chantier impossible (${err}) ; la somme reste bloquée`);
+    pushEvent('expimp:' + t + ':' + (s.facilityId || s.dueDay), 1, `${ENTERPRISES[t].name} : un chantier du programme d’expansion est impossible (${err}) ; la somme reste bloquée.`, goTo('finance', 'Entreprises publiques'));
+    addLog(`${ENTERPRISES[t].name} : chantier du programme d’expansion impossible (${err}). La somme reste bloquée.`);
+    return;
+  }
+  const p = state.projects[before];
+  p.entType = t;
+  p.name += ' (programme d’expansion)';
+  // Dépassement : si le coût réel dépasse la somme débloquée (le prix a monté), le Trésor complète
+  const real = projectPlan(p).total;
+  if (real > s.cost + 0.5) {
+    const over = real - s.cost;
+    if (over <= spendableCapital()) { ent.cash += over; ent.capital += over; state.pendingCapital += over; addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
+    else addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu ; le Trésor ne peut pas compléter pour l’instant.`);
+  }
+  s.status = 'launched'; s.projectId = p.id; s.realCost = real;
+  ent.expansion.spent += s.cost;
+  recordChoice('Entreprises publiques', `programme d’expansion : ${ENTERPRISES[t].name}`, `chantier débloqué (${fmt(s.cost)}${real > s.cost + 0.5 ? `, +${fmt(real - s.cost)} du Trésor` : ''}) — ${p.name}`);
+  addLog(`${ENTERPRISES[t].name} : chantier du programme d’expansion débloqué (${fmt(s.cost)}) — ${p.name}.`);
 }
 
 // ================= Secteur privé =================
@@ -7077,6 +7189,7 @@ function describeInput(t) {
 // Bilan de l'année, le 1er janvier ; rappel en 1865, après cinq ans de mandat
 function yearlyChoiceReview(prevYear) {
   recordChoice('Bilan annuel', `fin de l’année ${prevYear}`);
+  annualEnterprisePayouts();
   if (prevYear === 1864) {
     setSpeed(0);
     addLog('1865 : cinq ans de mandat. Le journal des choix est prêt à télécharger (bouton « Journal des choix »).');
@@ -7122,7 +7235,7 @@ function exportChoices() {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 22; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 23; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;

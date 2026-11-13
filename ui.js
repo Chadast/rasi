@@ -1077,7 +1077,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Équipe de prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Équipe de prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers');
@@ -1206,7 +1206,7 @@ const SECRETARIATS = {
     ['Budget', ['Recettes', 'Dépenses', '@opex', '@capex']],
     ['Dette', ['Dette', 'Pénalités commerciales']],
     ['Fiscalité et douanes', ['Taux et droits', '@fn:customs']],
-    ['Entreprises publiques', ['Politique du capital', 'Entreprises publiques']],
+    ['Entreprises publiques', ['Politique du capital', 'Entreprises publiques', '@fn:annualPayouts']],
   ],
   economy: [
     ['Secrétariat général', [
@@ -1319,9 +1319,10 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council']);
+const WIDE_FN = new Set(['prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council', 'annualPayouts']);
 const SEC_FN = {
   recs: id => recsHtml(id),
+  annualPayouts: () => annualPayoutsHtml(),
   countries: () => countriesHtml(),
   marketFiles: () => marketFilesHtml(),
   transit: () => transitHtml(),
@@ -2367,6 +2368,33 @@ function capitalPolicyHtml() {
     html += '</table>';
   }
   return html + note(`Chaque mois, chaque entreprise publique verse le dividende au Trésor, garde sa réserve de sécurité, et le reste de ses bénéfices finance automatiquement l’agrandissement d’un site, aux mêmes conditions que le privé : marge positive depuis ${fmt(ENTERPRISE.investMonths)} mois, invendu sous ${fmt(ENTERPRISE.maxStockMonths)} mois de production, actifs libres pour les nouveaux postes, matériaux présents dans le pays. L’agrandissement reste un chantier : l’entreprise achète les matériaux et embauche elle-même.`);
+}
+// Répartition annuelle de l'excédent des sociétés publiques (patch v2, Finances) : au bilan, par société, l'excédent de
+// trésorerie au-delà d'un seuil de sécurité (mois de charges) se répartit en dividende, réserve, et programme d'expansion.
+function annualPayoutsHtml() {
+  const explain = note(`Au bilan annuel, l’excédent de trésorerie d’une société publique au-delà de ${fmt(ANNUAL_PAYOUT.reserveMonths)} mois de charges se répartit en dividende (${fmt(ANNUAL_PAYOUT.dividendShare * 100)} % au Trésor), réserve (${fmt(ANNUAL_PAYOUT.reserveShare * 100)} % gardée dans la société) et programme d’expansion (${fmt(ANNUAL_PAYOUT.expansionShare * 100)} %). Le budget d’expansion est bloqué aussitôt et finance autant de chantiers que possible (agrandissements d’abord, puis de nouvelles exploitations), programmés à intervalles réguliers sur l’année qui vient. Si le coût réel d’un chantier dépasse la somme prévue (le prix a monté), le Trésor complète ; si un chantier devient impossible (case indisponible), sa somme reste bloquée.`);
+  const P = state.lastPayouts;
+  let html = '<h3>Répartition annuelle</h3>';
+  if (!P || !P.list.length) { html += note('Rien réparti pour l’instant : au prochain bilan, le 1er janvier.'); }
+  else {
+    html += `<p class="sub">Bilan de ${P.year}.</p>`;
+    html += '<table class="grid"><tr><th>Société</th><th>Charges mensuelles</th><th>Seuil de sécurité</th><th>Excédent</th><th>Dividende</th><th>Réserve</th><th>Budget d’expansion</th><th>Chantiers programmés</th></tr>';
+    for (const info of P.list) html += `<tr><td>${ENTERPRISES[info.type].name}</td><td>${fmt(info.charges)}</td><td>${fmt(info.threshold)}</td><td>${fmt(info.surplus)}</td><td>${fmt(info.dividend)}</td><td>${fmt(info.reserve)}</td><td>${fmt(info.budget)}</td><td>${fmt(info.n)}</td></tr>`;
+    html += '</table>';
+  }
+  // Calendrier des chantiers programmés : toutes les sociétés, tant qu'il reste un programme en cours
+  const items = [];
+  for (const t in state.enterprises) for (const s of ((state.enterprises[t].expansion || {}).schedule || [])) items.push({ t, ...s });
+  html += '<h4>Calendrier des chantiers programmés</h4>';
+  if (!items.length) html += note('Aucun programme d’expansion en cours.');
+  else {
+    html += '<table class="grid"><tr><th>Société</th><th>Échéance</th><th>Genre</th><th>Somme débloquée</th><th>État</th></tr>';
+    for (const s of items.sort((a, b) => a.dueDay - b.dueDay)) html += `<tr><td>${ENTERPRISES[s.t].name}</td><td>${shortDate(s.dueDay)}</td><td>${s.kind === 'expand' ? 'agrandissement' : 'nouvelle exploitation'}</td>`
+      + `<td>${fmt(s.cost)}${s.realCost && s.realCost > s.cost + 0.5 ? ` <small>(réel ${fmt(s.realCost)}, Trésor +${fmt(s.realCost - s.cost)})</small>` : ''}</td>`
+      + `<td>${s.status === 'launched' ? '<span class="stamp blue">Lancé</span>' : s.status === 'impossible' ? `<span class="stamp">Impossible</span> <small>${s.why || ''}</small>` : 'en attente'}</td></tr>`;
+    html += '</table>';
+  }
+  return html + explain;
 }
 // Friches (Économie)
 function frichesHtml() {
