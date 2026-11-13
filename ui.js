@@ -854,7 +854,7 @@ function cellBriefHtml(c) {
   html += '</table>';
   const els = cellElements(c).filter(e => !['◈', '◆', '?'].includes(e.icon));
   html += '<h3>Bâtiments</h3>' + (els.length ? '<ul class="list">' + els.map(e => `<li>${e.action ? `<a href="#" data-action="${e.action}" ${e.attrs}>${e.name}</a>` : e.name}`
-    + `${e.icon === '⚒' && e.fill !== undefined ? ` <small>${fmt(e.fill * 100)} %</small>` : ''}${e.warn ? ' <span class="stamp">Arrêt</span>' : ''}</li>`).join('') + '</ul>' : note('Rien de bâti sur cette case.'));
+    + `${e.icon === '⚒' && e.fill !== undefined ? ` <small>${fmt(e.fill * 100)} %</small>` : ''}${e.warn ? ' <span class="stamp">Alerte</span>' : ''}</li>`).join('') + '</ul>' : note('Rien de bâti sur cette case.'));
   return html + button('cell-detail', 'Tout voir sur cette case', `data-x="${c.x}" data-y="${c.y}" class="wide"`) + '<p class="sub">Ou cliquez de nouveau sur la case.</p>';
 }
 // Fiche détaillée, partie « Production » : sites, chantier, stocks du dépôt
@@ -1143,8 +1143,8 @@ function techDetail(k) {
     const opts = [T.months, Math.max(1, Math.round(T.months / 2)), Math.max(1, Math.round(T.months / 4))].filter((v, i, a) => a.indexOf(v) === i);
     html += '<table class="grid"><tr><th>Programme : finir en</th><th>Coût</th><th>Semaines gagnées</th></tr>' + opts.map(m => {
       const w = m * WEEKS_PER_MONTH, gained = base === Infinity ? 'sans programme, pas de date' : fmt(Math.round(Math.max(0, base - w))) + ' sem.';
-      return `<tr><td>${fmt(m)} mois</td><td>${fmt(delayCost(k, m))}</td><td>${gained}</td></tr>`;
-    }).join('') + '</table>' + note(`L’argent paie des chercheurs et des essais dans le pays. Plus le délai visé est court par rapport au rythme normal (${fmt(T.months)} mois), plus chaque point coûte cher. Avec une somme fixée, la date se recalcule chaque semaine.`);
+      return `<tr><td>${fmt(m)} mois</td><td>${fmt(programCost(k, m))}</td><td>${gained}</td></tr>`;
+    }).join('') + '</table>' + note(`L’argent paie des essais dans le pays et l’équipe du programme : ${Object.entries(RESEARCH.programTeam).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ')}, pris sur le marché du travail et payés par le ministère de tutelle (${fmt(programTeamWageWeek() * WEEKS_PER_MONTH)} par mois) ; s’il en manque un, le programme se met en pause. Plus le délai visé est court par rapport au rythme normal (${fmt(T.months)} mois), plus chaque point coûte cher. Avec une somme fixée, la date se recalcule chaque semaine.`);
   }
   html += `<p>${techAction(k)}</p></div>`;
   return html;
@@ -1153,11 +1153,11 @@ function techDetail(k) {
 function techAction(k) {
   const T = TECHS[k], type = T.type, prog = R_().programs.find(p => p.tech === k);
   if (prog) return button('research-stop', 'Arrêter le programme', `data-tech="${k}"`);
-  if (techDone(k)) return publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site)`, `data-type="${type}"`) : '';
+  if (techDone(k)) return publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
   if (techAvailable(k) && ministryActive('research') && !ministryShown(techMinistry(k))) return `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
   if (techAvailable(k) && ministryActive('research')) {
     const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
-    return `Délai visé <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> mois ${button('research-start', 'Lancer un programme', `data-tech="${k}" title="coût ${fmt(delayCost(k, f.value))}"`)}`;
+    return `Délai visé <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> mois ${button('research-start', 'Lancer un programme', `data-tech="${k}" title="coût ${fmt(programCost(k, f.value))}, équipe comprise"`)}`;
   }
   return !ministryActive('research') ? `<small>Programme : il faut le ${PROJECTS.hqResearch.name.toLowerCase()}</small>` : '';
 }
@@ -1177,11 +1177,11 @@ function techLadderTable(type) {
     const eta = techDone(k) ? shortDate(techState(k).doneDay) : !techAvailable(k) ? `<small>après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}</small>` : motor === 'rien' ? '—' : etaWeeksText(techEtaWeeks(k, prog || null));
     let action = '';
     if (prog) action = button('research-stop', 'Arrêter', `data-tech="${k}"`);
-    else if (techDone(k)) action = publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site)`, `data-type="${type}"`) : '';
+    else if (techDone(k)) action = publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
     else if (techAvailable(k) && ministryActive('research') && !ministryShown(techMinistry(k))) action = `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
     else if (techAvailable(k) && ministryActive('research')) {
       const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
-      action = `<input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small" title="${f.mode === 'delay' ? 'délai en mois' : 'somme'}"> <small>${f.mode === 'delay' ? 'mois' : ''}</small> ${button('research-start', 'Programme', `data-tech="${k}" title="${f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : ''}"`)}`;
+      action = `<input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small" title="${f.mode === 'delay' ? 'délai en mois' : 'somme'}"> <small>${f.mode === 'delay' ? 'mois' : ''}</small> ${button('research-start', 'Programme', `data-tech="${k}" title="${f.mode === 'delay' ? `coût ${fmt(programCost(k, f.value))}, équipe comprise` : ''}"`)}`;
     }
     html += `<tr><td><b class="kw" title="${(T.description || '').replace(/"/g, '&quot;')}">${T.name}</b></td><td class="${st.cls}">${st.label}</td><td>${techEffectText(T.effect)}</td><td>${motor}</td><td>${eta}</td><td>${action}</td></tr>`;
   }
@@ -2657,7 +2657,7 @@ function enterpriseSheetHtml(only) {
   ]);
   html += `<p>Chef : ${leaderText(e.ent.leader)}.</p>`;
   { const techs = [...new Set(publicSites(only).filter(f => !f.ruin).flatMap(f => adoptableTechs(f)))];
-    html += `<p>Modernisation : ${techs.length ? techs.map(k => TECHS[k].name).join(', ') + ' ' + button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site)`, `data-type="${only}"`) : 'rien à adopter pour l’instant'}.</p>`; }
+    html += `<p>Modernisation : ${techs.length ? techs.map(k => TECHS[k].name).join(', ') + ' ' + button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${only}"`) : 'rien à adopter pour l’instant'}.</p>`; }
   html += `<p>Ventes ${ofGood(FACILITIES[only].output)} : ${salesBrief(FACILITIES[only].output)}. ${button('open-sec', 'Détail au Commerce', `data-id="commerce" data-sec="Marché intérieur"`)}</p>`;
   html += `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; agrandissement automatique : ${e.ent.investWhy ? e.ent.investWhy : state.projects.some(p => p.entType === only && p.status === 'active') ? 'en chantier' : 'possible au prochain mois'}.</p>`;
   html += '<h3>Sites</h3>';
@@ -3419,7 +3419,7 @@ function techCardHtml(k, full = false, showTutelle = true) {
   else if (!ministryShown(techMinistry(k))) action = `<small>Programme impossible tant que ${bureauName(techMinistry(k))} n’a pas son siège.</small>`;
   else {
     const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
-    const est = f.mode === 'delay' ? `coût ${fmt(delayCost(k, f.value))}` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
+    const est = f.mode === 'delay' ? `coût ${fmt(programCost(k, f.value))}, équipe comprise` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
     action = `<select data-rs="${k}" data-rsf="mode"><option value="delay" ${f.mode === 'delay' ? 'selected' : ''}>délai (mois)</option><option value="budget" ${f.mode === 'budget' ? 'selected' : ''}>somme</option></select> <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> <small>${est}</small><br>${button('research-start', 'Lancer le programme', `data-tech="${k}"`)}`;
   }
   const learning = learnsNow(k) && learnRate(k) > 0 ? `Apprentissage : ${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois ; seul, fin ${etaWeeksText(techEtaWeeks(k, null))}` : 'Pas d’apprentissage pour l’instant : une amélioration à la fois par secteur, et il faut des sites qui produisent.';

@@ -838,10 +838,19 @@ const DISTRIBUTION = {
 // programmes de recherche proposés par le ministère de tutelle (délai fixé → coût ; somme fixée → ETA).
 // effort : en monnaie, au rythme normal (months) ; output : production par ouvrier ; inputs : intrants par unité produite.
 // Une amélioration acquise s'adopte site par site (modernisation) ; son rendement part de 70 % et monte à 100 % avec la pratique.
+// Patch 2, lot 5 : ces techniques existent ailleurs en 1860, mais les adapter à Rasi (climat, sols, bêtes de trait, matériaux
+// locaux) demande des spécialistes, des essais ratés et plusieurs années. La recherche mobilise des gens et coûte cher.
 const RESEARCH = {
-  learnShare: 0.02,       // apprentissage : 2 % de la valeur produite par le secteur compte comme effort de recherche
-  rushExponent: 0.5,      // programme plus court que le rythme normal : coût × (rythme normal ÷ délai)^0,5
-  adoptCost: 150,         // modernisation d'un site, par niveau du site (payée par son entreprise)
+  learnShare: 0.005,      // apprentissage : 0,5 % de la valeur produite par le secteur compte comme effort de recherche
+  rushExponent: 1,        // programme plus court que le rythme normal : coût × (rythme normal ÷ délai)^1
+  effortFactor: 4,        // effort d'une amélioration : 4 fois sa valeur de base (la charrue attelée : 3 500 → 14 000)
+  monthsFactor: 2,        // rythme normal : 2 fois sa durée de base (6 à 18 mois deviennent 12 à 36)
+  programTeam: { D: 1, T: 2, N: 4 }, // chaque programme emploie 1 diplômé, 2 techniciens et 4 ouvriers, pris sur le marché du travail,
+                          // payés par le ministère de tutelle (en plus de l'effort) ; s'il en manque un, le programme se met en pause
+  adoptCost: 500,         // modernisation d'un site, par niveau du site (payée par son entreprise)
+  trainingWeeks: 4,       // à l'adoption, 4 semaines de formation des ouvriers…
+  trainingCut: 0.25,      // … pendant lesquelles le site produit 25 % de moins
+  adoptNeeds: ['T', 'Q'], // pour adopter, le site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
   startYield: 0.5,        // rendement d'une amélioration à l'adoption (50 % de l'effet), puis 100 % après 12 mois d'activité
   practiceMonths: 12,     // mois d'activité pour atteindre 100 %
 };
@@ -890,6 +899,8 @@ const TECHS = {
   moulds:      { type: 'brickworks', name: 'Moules multiples', description: 'Des moules à plusieurs briques et une aire de séchage couverte : plus de briques moulées par ouvrier.', effect: { output: 0.2 }, effort: 1200, months: 6 },
   continuousKiln: { type: 'brickworks', name: 'Four à feu continu', description: 'Un four où le feu avance de chambre en chambre sans s’éteindre : la cuisson demande bien moins de bois.', effect: { inputs: { rawWood: -0.3 } }, effort: 3000, months: 12, requires: ['moulds'] },
 };
+// Adapter une technique à Rasi : effort × 4, rythme normal × 2 (RESEARCH.effortFactor, RESEARCH.monthsFactor)
+for (const T of Object.values(TECHS)) { T.effort *= RESEARCH.effortFactor; T.months *= RESEARCH.monthsFactor; }
 
 // ---------- Santé (phase 6) ----------
 // Couverture des dispensaires comme celle des bureaux : pleine à 5 km, nulle au-delà de 10 km.
@@ -949,29 +960,31 @@ const ENTERPRISE = {
   maxStockMonths: 2,            // invendu au-delà duquel on n'agrandit pas (mois de production)
 };
 
+// Patch 2, lot 5 : les sites qui n'emploient que des N ont un poste facultatif de contremaître (Q : 1, non pourvu au départ) ;
+// il faut un Q ou un T dans l'effectif d'un site pour qu'il adopte une amélioration.
 const FACILITIES = {
-  logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 9, max: { N: 10 }, start: { N: 5 } },
-  quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10 }, start: { N: 5 } },
+  logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 9, max: { N: 10, Q: 1 }, start: { N: 5 } },
+  quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10, Q: 1 }, start: { N: 5 } },
   // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
-  farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.833, max: { N: 20 }, start: { N: 8 } },
+  farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.833, max: { N: 20, Q: 1 }, start: { N: 8 } },
   // Huile de palme : cueillette et pressage, 70 kg par ouvrier et par mois (juste rentable, à calibrer)
   // Poisson : 4 pêcheurs et une barque → environ 450 kg par mois
-  fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 112.5, max: { N: 8 }, start: { N: 4 } },
-  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20 }, start: { N: 10 } },
+  fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 112.5, max: { N: 8, Q: 1 }, start: { N: 4 } },
+  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20, Q: 1 }, start: { N: 10 } },
   // Forge (remplace l'atelier d'outillage) : 1 Q + 1 N → 14 caisses d'outils par mois ; 30 kg de fer en barre par caisse,
   // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
   toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.03, charcoal: 0.03 },
              crew: { N: 1, Q: 1 }, crewOutputMonth: 14, max: { N: 4, Q: 4 }, start: { N: 1, Q: 1 } },
   // Charbonnerie en meules, en lisière de forêt : 6 t de bois brut pour 1 t de charbon, environ 1 t par ouvrier et par mois
   charcoal: { name: 'Charbonnerie', short: 'K', color: '#2b2b2b', output: 'charcoal', inputs: { rawWood: 6 },
-             crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12 }, start: { N: 4 } },
+             crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12, Q: 1 }, start: { N: 4 } },
   // Mine de fer sur un gisement confirmé par étude détaillée : environ 3 t de minerai par ouvrier et par mois
-  ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 12 }, start: { N: 6 } },
+  ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 12, Q: 1 }, start: { N: 6 } },
   // Bas fourneau : 2 Q + 4 N, 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre, environ 1,5 t par mois
   bloomery: { name: 'Bas fourneau', short: 'F', color: '#9a3b1b', output: 'iron', inputs: { ironOre: 2.5, charcoal: 6 },
              crew: { N: 4, Q: 2 }, crewOutputMonth: 1.5, max: { N: 8, Q: 4 }, start: { N: 4, Q: 2 } },
   // Carrière d'argile : environ 10 t par ouvrier et par mois
-  clayPit: { name: 'Carrière d’argile', short: 'A', color: '#b5651d', output: 'clay', perWorkerMonth: 10, max: { N: 8 }, start: { N: 4 } },
+  clayPit: { name: 'Carrière d’argile', short: 'A', color: '#b5651d', output: 'clay', perWorkerMonth: 10, max: { N: 8, Q: 1 }, start: { N: 4 } },
   // Briqueterie : 1 Q + 4 N, 20 000 briques par mois pour environ 40 t d'argile et 15 t de bois brut (combustible)
   brickworks: { name: 'Briqueterie', short: 'Q', color: '#a0442a', output: 'bricks', inputs: { clay: 2, rawWood: 0.75 },
              crew: { N: 4, Q: 1 }, crewOutputMonth: 20, max: { N: 8, Q: 2 }, start: { N: 4, Q: 1 } },

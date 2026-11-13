@@ -2066,6 +2066,8 @@ function practiceTechs(f, active) {
 const nominalWeeks = k => TECHS[k].months * WEEKS_PER_MONTH;
 const rushPremium = (k, weeks) => Math.pow(Math.max(1, nominalWeeks(k) / Math.max(1, weeks)), RESEARCH.rushExponent);
 const delayCost = (k, months) => techLeft(k) * rushPremium(k, months * WEEKS_PER_MONTH);
+// Coût total d'un programme à délai fixé : l'effort et l'équipe (1 D, 2 T, 4 N) pendant toute sa durée
+const programCost = (k, months) => delayCost(k, months) + Object.entries(RESEARCH.programTeam).reduce((t, [q, n]) => t + n * WAGES[q], 0) * months;
 const learnRate = k => (R_().learn[TECHS[k].type] || 0); // points d'apprentissage par semaine (moyenne récente)
 // ETA d'un programme (ou de l'apprentissage seul), en semaines
 function techEtaWeeks(k, prog = R_().programs.find(p => p.tech === k)) {
@@ -2091,7 +2093,7 @@ function startProgram(k, mode, value) {
   const p = { id: state.nextId++, tech: k, mode, startDay: state.day, spent: 0 };
   if (mode === 'delay') {
     const months = Math.max(1, Math.round(value));
-    p.months = months; p.deadline = state.day + Math.round(months * 30.44); p.cost = delayCost(k, months);
+    p.months = months; p.deadline = state.day + Math.round(months * 30.44); p.cost = programCost(k, months);
   } else {
     p.amount = Math.max(100, Math.round(value));
   }
@@ -2101,6 +2103,10 @@ function startProgram(k, mode, value) {
 }
 const etaWeeksText = w => !isFinite(w) ? 'jamais à ce rythme' : `le ${shortDate(state.day + Math.round(w * 7))}`;
 // Chaque semaine : l'apprentissage (production du secteur) et les programmes font avancer les améliorations
+// Actifs libres pour l'équipe d'un programme : après l'administration, les exploitations, le corps, les chantiers privés et les commerçants
+const freeForResearch = q => Math.max(0, availableLabor(q) - corpsHired(q) - ((state.privateBuilders || {})[q] || 0) - merchantJobs(q));
+const programTeamWageWeek = () => Object.entries(RESEARCH.programTeam).reduce((t, [q, n]) => t + n * WAGES[q], 0) / WEEKS_PER_MONTH;
+const QNAMES_FREE = { D: 'pas de diplômé (D) libre', T: 'pas de technicien (T) libre', Q: 'pas d’ouvrier qualifié (Q) libre', N: 'pas d’ouvrier (N) libre' };
 function researchWeek() {
   const R = R_();
   // Apprentissage : une part de la valeur produite par chaque secteur cette semaine
@@ -2110,11 +2116,16 @@ function researchWeek() {
   for (const k in TECHS) {
     if (techDone(k)) continue;
     // L'apprentissage profite d'abord à la première amélioration disponible du secteur
-    if (learnsNow(k)) techState(k).points += learn[TECHS[k].type] || 0;
+    if (learnsNow(k)) { const v = learn[TECHS[k].type] || 0; techState(k).points += v; techState(k).learned = (techState(k).learned || 0) + v; }
   }
+  // Chaque programme emploie son équipe (1 D, 2 T, 4 N), prise sur les actifs libres ; s'il en manque un, il se met en pause
+  const staff = state.researchStaff = {};
+  const free = Object.fromEntries(QS.map(q => [q, Math.floor(freeForResearch(q) + 1e-9)]));
   for (const p of R.programs) {
     const k = p.tech, left = techLeft(k);
     if (left <= 0) continue;
+    const miss = Object.entries(RESEARCH.programTeam).find(([q, n]) => (free[q] || 0) < n);
+    if (miss) { p.paused = QNAMES_FREE[miss[0]]; p.staffed = false; continue; }
     let spend, points;
     if (p.mode === 'delay') {
       const weeks = Math.max(1, (p.deadline - state.day) / 7);
@@ -2126,14 +2137,21 @@ function researchWeek() {
       spend = Math.min(pace, p.amount - p.spent, left);
       points = spend;
     }
-    if (spend <= 0) { p.paused = p.mode === 'budget' ? 'crédit épuisé' : null; continue; }
-    if (spend > spendableCapital()) { p.paused = 'trésorerie insuffisante'; continue; }
+    if (spend <= 0) { p.paused = p.mode === 'budget' ? 'crédit épuisé' : null; p.staffed = false; continue; }
+    const wages = programTeamWageWeek();
+    if (spend + wages > spendableCapital()) { p.paused = 'trésorerie insuffisante'; p.staffed = false; continue; }
     p.paused = null;
-    state.pendingOther += spend;  // chercheurs et essais : des gens du pays
+    p.staffed = true;
+    for (const [q, n] of Object.entries(RESEARCH.programTeam)) { free[q] -= n; staff[q] = (staff[q] || 0) + n; }
+    state.pendingOther += spend + wages;  // essais et équipe du programme (payée par le ministère de tutelle) : des gens du pays
     p.spent += spend;
+    p.wagesPaid = (p.wagesPaid || 0) + wages;
     p.lastSpend = spend;
     techState(k).points += points;
+    techState(k).funded = (techState(k).funded || 0) + points;
   }
+  // Statistique : diplômés et techniciens mobilisés par la recherche (moyenne sur l'année)
+  R.staffHist = [{ D: staff.D || 0, T: staff.T || 0 }, ...(R.staffHist || [])].slice(0, 52);
   for (const k in TECHS) {
     const t = techState(k);
     if (t.done) continue;
@@ -2146,14 +2164,22 @@ function researchWeek() {
     addLog(`Recherche : « ${TECHS[k].name} » est au point (${techEffectText(TECHS[k].effect)}). Chaque ${FACILITIES[TECHS[k].type].name.toLowerCase()} doit maintenant l’adopter (modernisation).`);
   }
   // Les sociétés privées modernisent d'elles-mêmes quand leur caisse le permet
+  // (il leur faut un ouvrier qualifié ou un technicien : elles embauchent un contremaître si le site n'en a pas)
   for (const f of state.facilities.filter(x => x.firm && !x.ruin)) {
     const x = firmById(f.firm);
+    if (!adoptableTechs(f).length || !x || x.closed) continue;
+    if (!canAdopt(f)) { if ('Q' in FACILITIES[f.type].max && !(f.wanted.Q >= 1)) f.wanted.Q = 1; continue; }
     for (const k of adoptableTechs(f)) {
       const c = adoptCost(f);
-      if (x && !x.closed && x.cash > c + (x.wagesMonth || 0)) { x.cash -= c; toHH('wages', c); adoptTech(f, k); }
+      if (x.cash > c + (x.wagesMonth || 0)) { x.cash -= c; toHH('wages', c); adoptTech(f, k); }
     }
   }
 }
+// Pour adopter une amélioration, un site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
+const canAdopt = f => RESEARCH.adoptNeeds.some(q => (f.workers[q] || 0) >= 1);
+// Formation des ouvriers : pendant 4 semaines après une adoption, le site produit 25 % de moins
+const trainingUntil = f => Math.max(0, ...Object.values(f.techs || {}).map(a => a.since + RESEARCH.trainingWeeks * 7));
+const trainingFactor = f => state.day < trainingUntil(f) ? 1 - RESEARCH.trainingCut : 1;
 const adoptableTechs = f => Object.keys(TECHS).filter(k => TECHS[k].type === f.type && techDone(k) && !(f.techs || {})[k]);
 const adoptCost = f => RESEARCH.adoptCost * (f.level || 1);
 function adoptTech(f, k) {
@@ -2163,8 +2189,9 @@ function adoptTech(f, k) {
 // Modernisation des sites publics d'une entreprise : son entreprise paie les artisans du pays
 function modernize(type) {
   const ent = enterpriseFor(type);
-  let n = 0, cost = 0;
+  let n = 0, cost = 0, noForeman = 0;
   for (const f of publicSites(type)) {
+    if (adoptableTechs(f).length && !canAdopt(f)) { noForeman++; continue; }
     for (const k of adoptableTechs(f)) {
       const c = adoptCost(f);
       if (ent.cash < c) return n ? `${fmtP(n)} adoptions faites ; la trésorerie de l’entreprise ne suffit pas pour la suite.` : `Trésorerie de l’entreprise insuffisante (${fmt(c)} par site).`;
@@ -2172,8 +2199,9 @@ function modernize(type) {
       adoptTech(f, k);
     }
   }
-  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} modernisation${n > 1 ? 's' : ''} de site (${fmt(cost)}) ; rendement à ${fmt(RESEARCH.startYield * 100)} %, puis 100 % avec la pratique.`);
-  return n ? null : 'Rien à moderniser.';
+  const why = noForeman ? `${fmtP(noForeman)} site${noForeman > 1 ? 's' : ''} sans ouvrier qualifié (Q) ni technicien (T) : y embaucher un contremaître (effectif du site), puis moderniser.` : '';
+  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} modernisation${n > 1 ? 's' : ''} de site (${fmt(cost)}) ; ${fmt(RESEARCH.trainingWeeks)} semaines de formation à −${fmt(RESEARCH.trainingCut * 100)} %, puis rendement à ${fmt(RESEARCH.startYield * 100)} %, et 100 % avec la pratique.${why ? ' ' + why : ''}`);
+  return n ? null : why || 'Rien à moderniser.';
 }
 // Veille technologique d'un ministère : les améliorations dont il a la tutelle (lancement des programmes ici aussi),
 // et ce qui vient d'aboutir ailleurs dans le pays
@@ -2946,7 +2974,8 @@ function produce() {
     const full = () => f.blockers.push(`stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`);
     let out;
     const tk = techEffects(f);
-    tk.output *= leaderFactor(ent) * healthFactorAt(cellOf(f));
+    tk.output *= leaderFactor(ent) * healthFactorAt(cellOf(f)) * trainingFactor(f);
+    if (trainingFactor(f) < 1) f.blockers.push(`formation des ouvriers (modernisation) : production −${fmt(RESEARCH.trainingCut * 100)} % jusqu’au ${shortDate(trainingUntil(f))}`);
     if (isWorkshop(def)) {
       // Transformation : par équipe type, dans la limite du plus rare des intrants disponibles sur place
       const crews = crewsOf(def, f.workers);
@@ -3473,7 +3502,7 @@ function allocateLabor() {
   const left = {};
   for (const k in state.groups) left[k] = { ...state.groups[k].actives };
   for (const q of QS) {
-    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsHired(q) : 0) + ((state.privateBuilders || {})[q] || 0);
+    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsHired(q) : 0) + ((state.privateBuilders || {})[q] || 0) + ((state.researchStaff || {})[q] || 0);
     for (const k of GROUP_ORDER_JOBS) {
       const n = Math.min(jobs, left[k][q] || 0);
       out[k].salaried[q] = n;
