@@ -195,6 +195,17 @@ const AGREEMENTS = { years: 5, lines: [2, 4], capChance: 0.5, cutChance: 0.5, cu
 // Négociation (phase 4) : au lieu d'accepter ou refuser, une contre-proposition (prix, volume, durée, préavis, garanties).
 // Le partenaire juge selon son intérêt (ses besoins et ses surplus : tables MARKETS et LENDERS), l'écart avec ce qu'il accepte
 // et la relation. Il accepte, revient avec une autre offre, ou refuse. Trois tours au plus ; un échec fait baisser la relation.
+// Patch 2, lot 8 : renégociation automatique. 3 mois avant la fin d'un contrat de vente, d'un fournisseur ou d'un accord
+// commercial, le partenaire envoie une délégation (sans frais pour Rasi) avec une offre de renouvellement
+const RENEWAL = {
+  monthsBefore: 3,           // la délégation arrive 3 mois avant le terme
+  urgentMonths: 1,           // sans réponse, alerte « Urgent » un mois avant le terme (« À surveiller » avant)
+  goodShare: 0.9,            // au moins 90 % des mois bien livrés : jusqu'à +20 % de volume…
+  moreVolume: 0.2,
+  badShare: 0.7,             // … sous 70 % : moins de volume (−20 %) et un prix plus bas (−5 %)
+  lessVolume: 0.2,
+  lowerPrice: 0.05,
+};
 const NEGOTIATION = {
   rounds: 3,
   tolerance: 0.2,          // au-delà de 20 % d'écart avec ce qu'il accepte, le partenaire refuse

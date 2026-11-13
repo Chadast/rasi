@@ -1289,6 +1289,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
   state.quayLoaded = {}; // tonnage chargé cette semaine, par port (alerte de quai saturé)
   for (const c of state.contracts) {
     const g = c.good;
+    if (c.endDay <= state.day) { c.lastQty = 0; c.reason = null; continue; } // arrivé à terme : plus rien ne part (il sort au bilan du mois)
     c.weeks = [{ day: state.day - 7, qty: c.lastQty || 0, reason: (c.lastQty || 0) < c.monthly / WEEKS_PER_MONTH * 0.9 ? c.reason : null }, ...(c.weeks || [])].slice(0, 6);
     if (c.reason) c.lastShort = { day: state.day - 7, reason: c.reason };
     c.lastQty = 0;
@@ -1416,7 +1417,51 @@ function launchMission(country, mandate = { kind: 'explore' }) {
   return null;
 }
 // Chaque semaine : la mission coûte ; à son retour, elle rapporte une à trois offres, véridiques mais choisies
+// Patch 2, lot 8 : trois mois avant la fin d'un contrat de vente, d'un fournisseur ou d'un accord, le partenaire envoie une
+// délégation (sans frais) : une offre de renouvellement, recalculée (relation, demande du pays, limites de négociation) et
+// selon la régularité des livraisons. Elle vaut jusqu'au terme ; sans réponse, l'engagement prend fin sans perte de relation.
+const contractMonths = c => clamp(Math.round((c.endDay - contractStart(c)) / 30.44 / 6) * 6 || 12, ...NEGOTIATION.months);
+const renewalDue = endDay => endDay > state.day && endDay - state.day <= RENEWAL.monthsBefore * 30.44;
+function renewalDelegations() {
+  const R = RENEWAL;
+  const send = (o, what) => {
+    state.offers.push(o);
+    state.reports = [{ day: state.day, country: o.country, text: `délégation venue à Rasi, sans frais : ${what}` }, ...(state.reports || [])].slice(0, 12);
+    addLog(`Délégation de ${MARKETS[o.country].name} (sans frais pour Rasi) : ${what}. L’offre attend aux ${ministryShown('foreign') ? 'Relations extérieures' : 'mains du Gouverneur'} jusqu’au terme (${shortDate(o.expiresDay)}).`);
+  };
+  for (const c of state.contracts) {
+    if (c.renewalOffered || !renewalDue(c.endDay)) continue;
+    c.renewalOffered = true;
+    const reg = c.dueMonths ? (c.okMonths || 0) / c.dueMonths : 1;
+    let monthly = c.monthly, price = c.price ?? exportPrice(c.good, c.partner);
+    if (reg >= R.goodShare) monthly = c.monthly * (1 + R.moreVolume);
+    else if (reg < R.badShare) { monthly = c.monthly * (1 - R.lessVolume); price *= 1 - R.lowerPrice; }
+    const o = clampToLimits({ id: state.nextId++, country: c.partner, kind: 'buyer', good: c.good, monthly: Math.max(1, Math.round(monthly)), price, months: contractMonths(c), notice: 0,
+      condition: c.exclusive ? 'exclusivité' : null, day: state.day, expiresDay: c.endDay, renewal: true, renewOf: c.id, renewStart: c.endDay, regularity: reg });
+    send(o, `renouvellement du contrat de ${GOODS[c.good].name.toLowerCase()} : ${cargo(c.good, o.monthly)} par mois (aujourd’hui ${cargo(c.good, c.monthly)}) à ${fmt(o.price)}, ${fmt(o.months)} mois ; ${fmt(reg * 100)} % des mois bien livrés`);
+  }
+  for (const country in state.suppliers) for (const g in state.suppliers[country]) {
+    const s = state.suppliers[country][g];
+    if (s.renewalOffered || !renewalDue(s.endDay)) continue;
+    s.renewalOffered = true;
+    const o = clampToLimits({ id: state.nextId++, country, kind: 'supplier', good: g, factor: s.factor, months: 24, condition: s.exclusive ? 'exclusivité' : null,
+      day: state.day, expiresDay: s.endDay, renewal: true, renewStart: s.endDay });
+    send(o, `renouvellement de la fourniture de ${GOODS[g].name.toLowerCase()} : ${fmt(o.factor * 100)} % du prix mondial (aujourd’hui ${fmt(s.factor * 100)} %), ${fmt(o.months)} mois`);
+  }
+  for (const a of state.agreements || []) {
+    if (a.renewalOffered || a.ended || !renewalDue(a.endDay)) continue;
+    a.renewalOffered = true;
+    const lines = a.lines.map(l => l.side === 'buy'
+      ? { ...l, price: Math.min(l.price, partnerLimits({ kind: 'buyer', country: a.country, good: l.good }).maxPrice) }
+      : { ...l, factor: Math.max(l.factor, partnerLimits({ kind: 'supplier', country: a.country, good: l.good }).minFactor) });
+    const years = a.years || AGREEMENTS.years;
+    const o = { id: state.nextId++, country: a.country, kind: 'agreement', lines, years, months: years * 12, customsCut: a.customsCut || 0, estLoss: 0, condition: null,
+      day: state.day, expiresDay: a.endDay, renewal: true, renewOf: a.id, renewStart: a.endDay };
+    send(o, `renouvellement de l’accord commercial pour ${fmt(years)} ans (${agreementText(o)})`);
+  }
+}
 function progressMissions() {
+  renewalDelegations();
   for (const m of state.missions) {
     state.pendingForeign += m.weekly;
     extOut('foreign', m.weekly);
@@ -1769,7 +1814,7 @@ const contractStart = c => c.startDay ?? c.since ?? 0;
 function requiredVolume(c, day = state.day) {
   const months = (day - contractStart(c)) / 30.44;
   if (months < 0) return 0;
-  return months < DIPLOMACY.rampMonths ? c.monthly * DIPLOMACY.rampShare : c.monthly;
+  return months < DIPLOMACY.rampMonths && !c.renewal ? c.monthly * DIPLOMACY.rampShare : c.monthly; // un renouvellement continue au plein volume
 }
 // Ce qu'il faut pour honorer un contrat : production du pays, part couverte, ouvriers nécessaires
 function contractNeeds(g, monthly) {
@@ -1798,6 +1843,15 @@ function acceptOffer(id) {
     return null;
   }
   if (o.kind === 'loan') { acceptLoan(o); state.offers = state.offers.filter(x => x !== o); return null; }
+  if (o.kind === 'agreement' && o.renewal) {
+    const a = (state.agreements || []).find(x => x.id === o.renewOf);
+    const start = Math.max(o.renewStart, state.day);
+    if (a && a.endDay > state.day) { a.lines = o.lines; a.customsCut = o.customsCut; a.years = o.years; a.endDay = start + Math.round(o.years * 365.25); a.renewalOffered = false; a.ended = false; }
+    else { state.agreements = state.agreements || []; state.agreements.push({ id: state.nextId++, country: o.country, lines: o.lines, customsCut: o.customsCut, startDay: start, endDay: start + Math.round(o.years * 365.25), years: o.years }); }
+    addLog(`Accord commercial avec ${MARKETS[o.country].name} renouvelé pour ${fmt(o.years)} ans, jusqu’au ${shortDate(start + Math.round(o.years * 365.25))} : ${agreementText(o)}.`);
+    state.offers = state.offers.filter(x => x !== o);
+    return null;
+  }
   if (o.kind === 'agreement') {
     state.agreements = state.agreements || [];
     state.agreements.push({ id: state.nextId++, country: o.country, lines: o.lines, customsCut: o.customsCut, startDay: state.day, endDay: state.day + Math.round(o.years * 365.25), years: o.years });
@@ -1808,15 +1862,23 @@ function acceptOffer(id) {
   const name = MARKETS[o.country].name;
   const endDay = state.day + Math.round(o.months * 30.44);
   if (o.kind === 'buyer') {
-    const excl = state.contracts.find(c => c.good === o.good && (c.exclusive || o.condition === 'exclusivité'));
+    const excl = state.contracts.find(c => c.id !== o.renewOf && c.good === o.good && (c.exclusive || o.condition === 'exclusivité'));
     if (excl) return `Impossible : ${GOODS[o.good].name.toLowerCase()} est déjà vendu en exclusivité, ou cette offre l’exige.`;
+    if (o.renewal) { // il prend la suite du contrat en cours, au terme, au plein volume
+      const startDay = Math.max(o.renewStart, state.day);
+      state.contracts.push({ id: state.nextId++, partner: o.country, good: o.good, monthly: o.monthly, price: o.price, since: state.day, startDay, endDay: startDay + Math.round(o.months * 30.44),
+        exclusive: o.condition === 'exclusivité', total: 0, lastQty: 0, monthDelivered: 0, guaranteeLoan: null, renewal: true });
+      addLog(`Contrat renouvelé avec ${name} : ${cargo(o.good, o.monthly)} par mois à ${fmt(o.price)} l’unité, pendant ${fmt(o.months)} mois, à partir du ${shortDate(startDay)} (sans préavis ni montée en charge).`);
+      state.offers = state.offers.filter(x => x !== o);
+      return null;
+    }
     const startDay = state.day + Math.round((o.notice ?? DIPLOMACY.noticeMonths) * 30.44);
     state.contracts.push({ id: state.nextId++, partner: o.country, good: o.good, monthly: o.monthly, price: o.price, since: state.day, startDay, endDay: endDay + (startDay - state.day),
       exclusive: o.condition === 'exclusivité', total: 0, lastQty: 0, monthDelivered: 0, guaranteeLoan: o.guaranteeLoan || null });
     addLog(`Contrat signé avec ${name} : ${cargo(o.good, o.monthly)} par mois pendant ${fmt(o.months)} mois, à ${fmt(o.price)} l’unité départ Rasi. Première livraison exigée le ${shortDate(startDay)} (${fmt(DIPLOMACY.rampShare * 100)} % du volume le premier trimestre). ${needsText(o.good, o.monthly)}.`);
   } else {
     state.suppliers[o.country] = state.suppliers[o.country] || {};
-    state.suppliers[o.country][o.good] = { factor: o.factor, endDay, exclusive: o.condition === 'exclusivité' };
+    state.suppliers[o.country][o.good] = { factor: o.factor, endDay: o.renewal ? Math.max(o.renewStart, state.day) + Math.round(o.months * 30.44) : endDay, exclusive: o.condition === 'exclusivité' };
     addLog(`Fournisseur trouvé à ${name} : ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * 100)} % du prix mondial, pendant ${fmt(o.months)} mois.`);
   }
   if (o.condition === 'préférence') changeRelation(o.country, 3);
@@ -2301,6 +2363,8 @@ function researchHtml(ministry, title = ministry ? 'Veille technologique' : 'Tou
 // parties, objet, préavis, début, fin, renégociation, prix ou taux, volumes, produits couverts, garanties, pénalités, état.
 // Un taux en pour cent, à une décimale
 const pct1 = r => NUM_FR.format(Math.round(r * 10000) / 100);
+const renewalText = (offered, end) => offered ? (state.offers.some(o => o.renewal && o.expiresDay === end) ? 'délégation venue : offre de renouvellement en attente' : 'délégation venue')
+  : `délégation du partenaire vers le ${shortDate(end - Math.round(RENEWAL.monthsBefore * 30.44))} (3 mois avant le terme)`;
 const CONTRACT_STATES = { notice: 'en préavis', active: 'actif', late: 'en retard', expired: 'expiré', default: 'en défaut' };
 function stateContracts() {
   const out = [], day = state.day, rename = d => d === null || d === undefined ? '—' : shortDate(d);
@@ -2308,19 +2372,19 @@ function stateContracts() {
     const start = contractStart(c), last = c.lastMonth;
     const st = c.endDay <= day ? 'expired' : day < start ? 'notice' : last && last.required && last.delivered < last.required * DIPLOMACY.deliveredOk ? 'late' : 'active';
     out.push({ kind: 'Livraison', partner: c.partner, object: `Rasi livre ${cargo(c.good, c.monthly)} par mois`, notice: `${fmt((start - (c.since ?? start)) / 30.44)} mois`,
-      start, end: c.endDay, renegotiation: 'à l’échéance (nouvelle mission)', price: `${fmt(c.price)} l’unité, départ Rasi`,
+      start, end: c.endDay, renegotiation: renewalText(c.renewalOffered, c.endDay) + (c.dueMonths ? ` · ${fmt((c.okMonths || 0) / c.dueMonths * 100)} % des mois bien livrés` : ''), price: `${fmt(c.price)} l’unité, départ Rasi`,
       volumes: `${fmt(c.monthly)} / mois · livré ${fmt(c.total || 0)}${last ? ` · dernier mois ${fmt(last.delivered)} sur ${fmt(last.required)}` : ''}`, goods: GOODS[c.good].name,
       guarantees: c.guaranteeLoan ? 'garantie d’un prêt (prix réduit)' : c.exclusive ? 'exclusivité' : '—', penalties: c.penalties ? `${fmt(c.penalties)} payées` : `${fmt(DIPLOMACY.penaltyShare * 100)} % du manquant`, state: st, id: c.id });
   }
   for (const country in state.suppliers) for (const g in state.suppliers[country]) {
     const x = state.suppliers[country][g];
     out.push({ kind: 'Achat', partner: country, object: `${MARKETS[country].name} vend ${GOODS[g].name.toLowerCase()} à Rasi`, notice: '—', start: null, end: x.endDay,
-      renegotiation: 'à l’échéance (nouvelle mission)', price: `${fmt(x.factor * 100)} % du prix mondial`, volumes: 'selon nos besoins', goods: GOODS[g].name,
+      renegotiation: renewalText(x.renewalOffered, x.endDay), price: `${fmt(x.factor * 100)} % du prix mondial`, volumes: 'selon nos besoins', goods: GOODS[g].name,
       guarantees: x.exclusive ? 'exclusivité' : '—', penalties: '—', state: x.endDay <= day ? 'expired' : 'active' });
   }
   for (const a of state.agreements || []) {
     out.push({ kind: 'Accord commercial', partner: a.country, object: `accord sur ${a.lines.length} produit${a.lines.length > 1 ? 's' : ''}`, notice: '—', start: a.startDay, end: a.endDay,
-      renegotiation: a.renewalAsked ? 'dossier ouvert' : `dossier un mois avant le ${shortDate(a.endDay)}`, price: a.lines.map(l => l.side === 'buy' ? `${GOODS[l.good].name.toLowerCase()} ${fmt(l.price)}` : `${GOODS[l.good].name.toLowerCase()} ${fmt(l.factor * 100)} %`).join(' · '),
+      renegotiation: renewalText(a.renewalOffered, a.endDay), price: a.lines.map(l => l.side === 'buy' ? `${GOODS[l.good].name.toLowerCase()} ${fmt(l.price)}` : `${GOODS[l.good].name.toLowerCase()} ${fmt(l.factor * 100)} %`).join(' · '),
       volumes: a.lines.map(l => l.monthly ? `${GOODS[l.good].name.toLowerCase()} ≤ ${fmt(l.monthly)} / mois` : `${GOODS[l.good].name.toLowerCase()} sans plafond`).join(' · '),
       goods: a.lines.map(l => GOODS[l.good].name).join(', '), guarantees: a.customsCut ? `douane réduite de ${fmt(a.customsCut * 100)} %` : '—', penalties: 'aucune', state: a.endDay <= day ? 'expired' : 'active' });
   }
@@ -2406,10 +2470,10 @@ function partnerAnswer(o, ask) {
   if (o.kind === 'buyer') {
     gap((ask.price - L.maxPrice) / L.maxPrice, `prix : au plus ${fmt(L.maxPrice)}`);
     gap((ask.monthly - L.maxVol) / L.maxVol, `volume : au plus ${cargo(o.good, L.maxVol)} par mois`);
-    gap(ask.notice > nMax ? 0.1 : ask.notice < nMin ? 0.05 : 0, `préavis : entre ${nMin} et ${nMax} mois`);
+    if (!o.renewal) gap(ask.notice > nMax ? 0.1 : ask.notice < nMin ? 0.05 : 0, `préavis : entre ${nMin} et ${nMax} mois`);
     gap(ask.months > mMax || ask.months < mMin ? 0.1 : 0, `durée : entre ${mMin} et ${mMax} mois`);
     terms.price = Math.min(ask.price, L.maxPrice); terms.monthly = Math.max(1, Math.min(ask.monthly, Math.floor(L.maxVol)));
-    terms.notice = clamp(ask.notice, nMin, nMax); terms.months = clamp(ask.months, mMin, mMax);
+    terms.notice = o.renewal ? 0 : clamp(ask.notice, nMin, nMax); terms.months = clamp(ask.months, mMin, mMax);
   } else if (o.kind === 'supplier') {
     gap((L.minFactor - ask.factor) / L.minFactor, `prix : au moins ${fmt(L.minFactor * 100)} % du prix mondial`);
     gap(ask.months > mMax || ask.months < mMin ? 0.1 : 0, `durée : entre ${mMin} et ${mMax} mois`);
@@ -2556,7 +2620,7 @@ function checkContractsMonth() {
   let penaltiesMonth = 0;
   for (const c of state.contracts) {
     c.lastPenalty = 0;
-    const req = requiredVolume(c, state.day - 15); // le mois qui vient de finir
+    const req = requiredVolume(c, state.day - 15) * clamp((c.endDay - (state.day - 30.44)) / 30.44, 0, 1); // le mois qui vient de finir (au prorata s'il s'est terminé en cours de mois)
     if (!req) { c.monthDelivered = 0; continue; }  // préavis : rien n'est encore exigé
     const short = Math.max(0, req - c.monthDelivered);
     if (c.monthDelivered < req * DIPLOMACY.deliveredOk) {
@@ -2575,6 +2639,8 @@ function checkContractsMonth() {
       const src = feedText(c.good);
       addLog(`Contrat ${MARKETS[c.partner].name} tenu : ${cargo(c.good, c.monthDelivered)} livrés sur ${fmt(req)} exigés${src ? `, venus de ${src}` : ''}.`);
     }
+    c.dueMonths = (c.dueMonths || 0) + 1; // régularité du contrat : mois exigés, mois bien livrés
+    if (c.monthDelivered >= req * DIPLOMACY.deliveredOk) c.okMonths = (c.okMonths || 0) + 1;
     c.lastMonth = { required: req, delivered: c.monthDelivered, from: feedText(c.good) };
     c.monthDelivered = 0;
   }
@@ -3143,16 +3209,7 @@ function payDividends() {
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme
   setTimeout(autoSave, 0); // sauvegarde automatique du mois, après la fin du tick
   loansMonth();          // mensualités des prêts bilatéraux, retards
-  // Accord arrivé à échéance : un dossier de renégociation (renouveler, ou laisser expirer)
-  for (const a of state.agreements || []) {
-    if (a.endDay > state.day + 31 || a.renewalAsked || a.ended) continue;
-    a.renewalAsked = true;
-    state.dossiers.push({ id: state.nextId++, type: 'agreementRenewal', ministry: 'foreign', day: state.day, until: 0,
-      title: `Échéance de l’accord avec ${MARKETS[a.country].name}`, text: `L’accord commercial signé le ${shortDate(a.startDay)} arrive à son terme le ${shortDate(a.endDay)}.`,
-      effect: `Renouveler pour ${fmt(AGREEMENTS.years)} ans aux mêmes conditions : ${agreementText({ ...a })}. Pour le modifier, envoyez une mission « accord commercial ».`,
-      refusal: 'L’accord expire : il faudra de nouveau des missions pour échanger ces produits.', cost: 0, delay: 'à l’échéance',
-      acceptLabel: 'Renouveler', refuseLabel: 'Laisser expirer', noPenalty: true, groups: {}, data: { agreementId: a.id } });
-  }
+  // (patch 2, lot 8 : l'échéance d'un accord n'ouvre plus de dossier ; le partenaire envoie une délégation trois mois avant)
   let total = 0;
   for (const t in state.enterprises) {
     const ent = state.enterprises[t];
@@ -5321,7 +5378,12 @@ function computeAlerts() {
     const due = req * dom / 30.44;
     if ((c.monthDelivered || 0) < due * ALERTS.lateShare) add('late:' + c.id, 0, `Livraison en retard pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered || 0)} expédiés sur ${fmt(due)} exigés à ce jour${c.reason ? ` (${c.reason})` : ''}.`, goTo('commerce', 'Accords commerciaux'));
   }
-  for (const o of state.offers) if (o.expiresDay - state.day < ALERTS.offerWeeks * 7 && !o.pending)
+  // Délégations venues pour un renouvellement : « À surveiller », puis « Urgent » le dernier mois avant le terme
+  for (const o of state.offers.filter(x => x.renewal)) {
+    const left = o.expiresDay - state.day, urgent = left <= RENEWAL.urgentMonths * 30.44;
+    add('renew:' + o.id, urgent ? 0 : 1, `${urgent ? 'Sans réponse, l’engagement prend fin le ' + shortDate(o.expiresDay) + ' : ' : 'Délégation de ' + MARKETS[o.country].name + ' : '}${offerText(o)} ; répondre avant le ${shortDate(o.expiresDay)}${o.pending ? ' (contre-proposition en attente de réponse)' : ''}.`, goTo('foreign', 'Offres'));
+  }
+  for (const o of state.offers) if (o.expiresDay - state.day < ALERTS.offerWeeks * 7 && !o.pending && !o.renewal)
     add('offer:' + o.id, 1, `Offre de ${MARKETS[o.country].name} : expire le ${shortDate(o.expiresDay)} (${offerText(o)}).`, goTo('foreign', 'Offres'));
   for (const k in state.relations) if (state.relations[k] < ALERTS.relationBelow) add('rel:' + k, 1, `Relation avec ${MARKETS[k].name} à ${fmt(state.relations[k])} : ses offres se resserrent.`, goTo('foreign', 'Relations par pays'));
   // Port : quai saturé
@@ -6897,7 +6959,7 @@ function recordChoice(category, choice, result = '') {
     gdp12: Math.round(gdpYear()),
   });
 }
-const offerText = o => !o ? 'offre' : o.kind === 'transit' ? `accord de transit avec ${MARKETS[o.country].name} : ${fmt(o.fee * 100)} % sur ${fmt(o.years)} ans` : o.kind === 'agreement' ? `accord commercial avec ${MARKETS[o.country].name} : ${agreementText(o)}` : o.kind === 'loan' ? `prêt de ${MARKETS[o.country].name} : ${fmt(o.amount)} sur ${fmt(o.years)} ans, mensualité ${fmt(o.monthly)}` : o.kind === 'buyer'
+const offerText = o => !o ? 'offre' : o.renewal ? 'renouvellement : ' + offerText({ ...o, renewal: false }) : o.kind === 'transit' ? `accord de transit avec ${MARKETS[o.country].name} : ${fmt(o.fee * 100)} % sur ${fmt(o.years)} ans` : o.kind === 'agreement' ? `accord commercial avec ${MARKETS[o.country].name} : ${agreementText(o)}` : o.kind === 'loan' ? `prêt de ${MARKETS[o.country].name} : ${fmt(o.amount)} sur ${fmt(o.years)} ans, mensualité ${fmt(o.monthly)}` : o.kind === 'buyer'
   ? `${MARKETS[o.country].name} achète ${cargo(o.good, o.monthly)} / mois à ${fmt(o.price)}`
   : `${MARKETS[o.country].name} vend ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * 100)} % du prix mondial`;
 // Ce que dit un bouton d'action, avant qu'il ne change l'état (catégorie, choix) ; rien pour la navigation
