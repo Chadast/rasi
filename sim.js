@@ -2681,6 +2681,8 @@ function advanceDay() {
   if ((state.day + 1) % 7 === 0) { tickBackup = JSON.stringify(state); tickStep = 'début de semaine'; }
   state.day += 1;
   deliverArrivals();
+  // Journal des choix : un relevé le premier jour de chaque mois, même sans choix du joueur (séries sans trou)
+  if (gameDate().getUTCDate() === 1) recordChoice('Relevé mensuel', `relevé du ${shortDate(state.day)}`);
   if (state.day % 7 === 0) tick();
   else { renderHud(); renderMap(); }
 }
@@ -5229,10 +5231,11 @@ const REC_GEN = {
       const prod = sites.reduce((s, f) => s + siteOutputMonth(FACILITIES[t], f.wanted || FACILITIES[t].start), 0);
       const u = Math.max(0, (e.unsold || {})[g] || 0), b = goodMonth(g);
       // du stock qui s'accumule : réduire, ou trouver un débouché
-      if (prod > 0 && u > prod * 1.5) out.push({ key: 'unsold:' + t, prio: 60, title: `${ENTERPRISES[t].name} : du stock s’accumule`,
-        text: `${ENTERPRISES[t].name} gardent ${cargo(g, u)} invendus (${fmt(u / prod)} mois de production). Réduire l’effectif d’un site, ou chercher un débouché : accord commercial, vente à l’étranger.`, go: goTo('holdings') });
+      const cover = producerCover(e, g); // invendus en semaines de ventes (patch 2, lot 6)
+      if (u > 0 && cover !== null && cover > STAFFING.coverHigh) out.push({ key: 'unsold:' + t, prio: 60, title: `${ENTERPRISES[t].name} : du stock s’accumule`,
+        text: `${ENTERPRISES[t].name} gardent ${cargo(g, u)} invendus (${coverText(cover)} de ventes). ${sites.some(f => staffMode(f) === 'auto') ? 'L’ajustement automatique réduit leurs effectifs chaque mois ; ' : 'Leurs sites sont en effectif fixe : réduire l’effectif, ou '}chercher un débouché : accord commercial, vente à l’étranger.`, go: goTo('holdings') });
       // le pays importe encore ce que l'entreprise produit : un site peut grandir
-      else if (sites.length && b.imp + exportDemandMonth(g).q > 0 && u < prod * 0.5) {
+      else if (sites.length && b.imp + exportDemandMonth(g).q > 0 && (cover === null || cover < STAFFING.coverLow)) {
         const f = sites.slice().sort((a, c) => freeHa(cellAt(c.x, c.y)) - freeHa(cellAt(a.x, a.y)))[0], ex = exportDemandMonth(g);
         if (freeHa(cellAt(f.x, f.y)) > 0) out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
           text: `${ENTERPRISES[t].name} vendent ce qu’elles produisent${b.imp > 1e-6 ? ` et le pays importe encore ${cargo(g, b.imp)} par mois` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ;' : ', et'} l’étranger en attend ${cargo(g, ex.q)} de plus par mois` : ''}. Le site ${facilityName(f)} a ${fmt(freeHa(cellAt(f.x, f.y)))} ha libres autour de lui : un agrandissement (+50 % de postes) remplacerait une partie des importations.`, go: goTo('holdings') });
@@ -5292,6 +5295,13 @@ function archive(kind, item, outcome) {
 }
 // Suivis hebdomadaires des alertes : quai saturé, solde courant négatif plusieurs mois
 function alertsWeek() {
+  // Échanges de la semaine (valeur des exportations et des importations) et usage des quais : 4 dernières semaines
+  { const ex = state.ext || { in: {}, out: {} }, now = { exp: ex.in.exports || 0, imp: ex.out.imports || 0 }, prev = state.extPrev || now;
+    state.tradeWeeks = [{ exp: now.exp - prev.exp, imp: now.imp - prev.imp }, ...(state.tradeWeeks || [])].slice(0, 4);
+    state.extPrev = now;
+    let used = 0, cap = 0;
+    for (const P of allPorts()) { cap += quayCapacity(P) || 0; used += (P.lastUnloadedT || 0) + ((state.quayLoaded || {})[P.depotId] || 0); }
+    state.quayWeeks = [{ used, cap }, ...(state.quayWeeks || [])].slice(0, 4); }
   // Historique des stocks de chaque entrepôt (tendance sur 4 semaines)
   for (const d of warehouses()) d.hist = [{ ...d.stock }, ...(d.hist || [])].slice(0, 5);
   for (const P of allPorts()) {
@@ -6957,7 +6967,30 @@ function recordChoice(category, choice, result = '') {
     entCash: Math.round(Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0)),
     firms: (state.firms || []).filter(x => !x.closed).length,
     gdp12: Math.round(gdpYear()),
+    ...choiceSnapshot(),
   });
+}
+// Patch 2, lot 9 : prix et salaires, prix intérieurs, travail, commerce, production et échanges, quai, entreprises, relations
+function choiceSnapshot() {
+  const H = state.hh, G = H ? H.groups : null, cpi = priceIndex(), inf = inflationYear();
+  const res = G ? ['founders', 'migrants'].reduce((t, k) => ({ a: t.a + (G[k].actives || 0), u: t.u + (G[k].unemployed || 0) }), { a: 0, u: 0 }) : { a: 0, u: 0 };
+  const price = g => state.prices && state.prices[g] ? marketPrice(g) : null;
+  const cover = g => { const I = (state.priceInfo || {})[g]; return I && Number.isFinite(I.cover) ? I.cover : null; };
+  const tw = state.tradeWeeks || [], qw = state.quayWeeks || [];
+  const markets = Object.values(state.markets || {});
+  const qcap = qw.reduce((t, w) => t + w.cap, 0);
+  return {
+    cpi: cpi * 100, inflation: inf === null ? null : inf * 100, wageIndex: (state.wageIndex || 1) * 100, realWage: (state.wageIndex || 1) / Math.max(1e-9, cpi) * 100,
+    prices: Object.fromEntries(['food', 'rawWood', 'sawnWood', 'fish'].map(g => [g, { p: price(g), c: cover(g) }])),
+    actives: H ? Math.round(H.actives) : null, salaried: H ? Math.round(H.employed) : null, indep: H ? Math.round(H.independents) : null, unemployed: H ? Math.round(H.unemployed) : null,
+    resUnemp: res.a ? res.u / res.a * 100 : 0, contract: Math.round(groupActives(state.groups.contract)),
+    merchants: merchantCount(), negociants: negociantCount(), placesUsed: markets.reduce((t, m) => t + placesUsed(m), 0), placesTotal: markets.reduce((t, m) => t + placesTotal(m), 0),
+    prod: Object.fromEntries(['food', 'rawWood', 'sawnWood'].map(g => [g, goodMonth(g).prod])),
+    exportsMonth: tw.reduce((t, w) => t + w.exp, 0), importsMonth: tw.reduce((t, w) => t + w.imp, 0),
+    quayUse: qcap ? qw.reduce((t, w) => t + w.used, 0) / qcap * 100 : null,
+    firmsLoss: (state.firms || []).filter(x => !x.closed && (x.lossMonths || 0) >= 3).length, friches: friches().length,
+    relations: { ...state.relations },
+  };
 }
 const offerText = o => !o ? 'offre' : o.renewal ? 'renouvellement : ' + offerText({ ...o, renewal: false }) : o.kind === 'transit' ? `accord de transit avec ${MARKETS[o.country].name} : ${fmt(o.fee * 100)} % sur ${fmt(o.years)} ans` : o.kind === 'agreement' ? `accord commercial avec ${MARKETS[o.country].name} : ${agreementText(o)}` : o.kind === 'loan' ? `prêt de ${MARKETS[o.country].name} : ${fmt(o.amount)} sur ${fmt(o.years)} ans, mensualité ${fmt(o.monthly)}` : o.kind === 'buyer'
   ? `${MARKETS[o.country].name} achète ${cargo(o.good, o.monthly)} / mois à ${fmt(o.price)}`
@@ -7043,14 +7076,35 @@ function yearlyChoiceReview(prevYear) {
   }
 }
 // Téléchargement : un CSV lisible par un tableur (séparateur « ; »), avec l'état du pays à chaque choix
-function exportChoices() {
+function choicesCsv() {
+  const P = (g, k) => r => r.prices && r.prices[g] ? r.prices[g][k] : null;
   const cols = [['Date', r => shortDate(r.day)], ['Semaine', r => Math.floor(r.day / 7)], ['Catégorie', r => r.category], ['Choix', r => r.choice], ['Résultat', r => r.result],
     ['Trésorerie', r => r.treasury], ['Solde courant / mois', r => r.current ?? ''], ['Besoin de financement / mois', r => r.monthly], ['Recettes propres / mois', r => r.ownMonth], ['Population', r => r.pop],
     ['Couverture (%)', r => r.coverage], ['Chômage (%)', r => r.unemployment], ['Couverture alimentaire (%)', r => r.food],
-    ['Réserve privée', r => r.reserve], ['Dette locale', r => r.debt], ['Trésorerie des entreprises publiques', r => r.entCash], ['Sociétés privées', r => r.firms], ['PIB (12 derniers mois)', r => r.gdp12 ?? '']];
-  const cell = v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    ['Réserve privée', r => r.reserve], ['Dette locale', r => r.debt], ['Trésorerie des entreprises publiques', r => r.entCash], ['Sociétés privées', r => r.firms], ['PIB (12 derniers mois)', r => r.gdp12 ?? ''],
+    // Prix et salaires
+    ['Indice des prix (100 en 1860)', r => r.cpi], ['Inflation sur 12 mois (%)', r => r.inflation], ['Indice des salaires (100 en 1860)', r => r.wageIndex], ['Salaire réel (indice)', r => r.realWage],
+    // Prix intérieurs et couverture (semaines de demande)
+    ...[['food', 'vivres (le sac)'], ['rawWood', 'bois brut (la t)'], ['sawnWood', 'bois scié (la t)'], ['fish', 'poisson (le kg)']].flatMap(([g, l]) => [[`Prix intérieur ${l}`, P(g, 'p')], [`Couverture ${l.split(' (')[0]} (semaines)`, P(g, 'c')]]),
+    // Travail
+    ['Actifs', r => r.actives], ['Salariés', r => r.salaried], ['Indépendants', r => r.indep], ['Chômeurs', r => r.unemployed], ['Chômage des résidents (%)', r => r.resUnemp], ['Contractuels', r => r.contract],
+    // Commerce
+    ['Commerçants', r => r.merchants], ['Négociants', r => r.negociants], ['Places de marché occupées', r => r.placesUsed], ['Places de marché (total)', r => r.placesTotal],
+    // Production et échanges
+    ['Production du mois : vivres (sacs)', r => r.prod ? r.prod.food : null], ['Production du mois : bois brut (t)', r => r.prod ? r.prod.rawWood : null], ['Production du mois : bois scié (t)', r => r.prod ? r.prod.sawnWood : null],
+    ['Exportations du mois (valeur)', r => r.exportsMonth], ['Importations du mois (valeur)', r => r.importsMonth],
+    // Port, entreprises
+    ['Usage du quai sur le mois (%)', r => r.quayUse], ['Sociétés privées en perte depuis 3 mois ou plus', r => r.firmsLoss], ['Friches', r => r.friches],
+    // Relations : une colonne par pays
+    ...Object.keys(MARKETS).map(c => [`Relation ${MARKETS[c].name}`, r => r.relations ? r.relations[c] : null])];
+  // Nombres à la française : virgule décimale, 2 décimales au plus, sans séparateur de milliers
+  const num = v => typeof v === 'number' ? (Number.isFinite(v) ? String(Math.round(v * 100) / 100).replace('.', ',') : '') : v;
+  const cell = v0 => { const v = num(v0); const t = String(v ?? ''); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const lines = [cols.map(c => c[0]).join(';'), ...(state.choices || []).map(r => cols.map(c => cell(c[1](r))).join(';'))];
-  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  return '\ufeff' + lines.join('\r\n');
+}
+function exportChoices() {
+  const blob = new Blob([choicesCsv()], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `rasi-journal-des-choix-${gameDate().toISOString().slice(0, 10)}.csv`;
@@ -7060,7 +7114,7 @@ function exportChoices() {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 21; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 22; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
