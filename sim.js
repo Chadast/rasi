@@ -898,7 +898,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   flow('customs', q.customs);
   if (!g.migrants) gflow(good, owner === 'private' || (extra && extra.forTraders) ? 'importPrivate' : 'importState', qty);
   if (owner === 'state') { state.pendingImports += q.cost; flow('goldOutState', q.value + q.freight); }
-  else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); }
+  else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); sndDetail('Importations (marchandise, fret, douane)', -q.cost); }
   else if (owner === 'snt') { state.snt.cash -= q.cost; flow('goldOutState', q.value + q.freight); }
   else {
     // Les commerçants paient leur cargaison (douane comprise) ; à court, ils empruntent à l'épargne
@@ -2613,7 +2613,8 @@ function tick() {
     ['payDividends', payDividends],       //    dividendes du mois
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
   ];
-  for (const [name, fn] of steps) { tickStep = name; fn(); auditMark(name); }
+  let cash0 = publicCash();
+  for (const [name, fn] of steps) { tickStep = name; fn(); auditMark(name); cash0 = ledgerMark(name, cash0); }
   for (const [name, fn] of [
     ['auditWeek', auditWeek],             //    audit de la monnaie : la semaine, et le mois quand il change
     ['recordStats', recordStats],         //    statistiques de la semaine
@@ -2760,6 +2761,8 @@ function sndSell(g, qty, d = null) {
   const amount = qty * sndPrice(g, d);
   snd.stock[g] -= qty;
   snd.cash += amount;
+  sndDetail('Ventes', amount); sndDetail('Coût des ventes (au prix d’achat)', -qty * (snd.avg[g] || marketPrice(g)));
+  snd.soldWeek = snd.soldWeek || {}; snd.soldWeek[g] = (snd.soldWeek[g] || 0) + qty;
   for (const k of ['week', 'cum']) { snd[k].sales += amount; snd[k].cogs += qty * (snd.avg[g] || marketPrice(g)); }
   return amount;
 }
@@ -3013,6 +3016,7 @@ function settleStateUse() {
       let missing = -gap;
       const fromSnd = Math.min(missing, state.snd.stock[g] || 0);
       state.snd.stock[g] = (state.snd.stock[g] || 0) - fromSnd;
+      if (fromSnd > 1e-6) { sndDetail(`Stock sorti sans paiement : ${GOODS[g].name.toLowerCase()}`, -fromSnd * (state.snd.avg[g] || marketPrice(g))); state.sndLoss = state.sndLoss || {}; state.sndLoss[g] = (state.sndLoss[g] || 0) + fromSnd; }
       missing -= fromSnd;
       for (const e of sellersOf(g)) { const k = Math.min(missing, e.unsold[g] || 0); e.unsold[g] -= k; missing -= k; }
     }
@@ -3376,12 +3380,32 @@ function privateInvest() {
   if (!type) return;
   const tpl = PROJECTS[facilityTemplate(type)];
   const site = privateSite(tpl);
+  // Palmeraie, pêcherie, forêt : il faut l'accord explicite du ministère de tutelle (un dossier, que le joueur tranche)
+  if (CONCESSION.types.includes(type)) {
+    if (state.dossiers.some(d => d.type === 'concession' && d.data.type === type)) return;
+    if (((state.concessionRefused || {})[type] || 0) > state.day) return;
+    const m = siteMinistry(type);
+    state.dossiers.push({ id: state.nextId++, type: 'concession', ministry: m, day: state.day, until: 0,
+      title: `Demande de concession : ${FACILITIES[type].name.toLowerCase()} en ${cellName(site)}`,
+      text: `Un investisseur privé demande à exploiter ${type === 'palm' ? 'la palmeraie naturelle' : type === 'fishery' ? 'le rivage et le poisson' : 'la forêt'} de la case ${cellName(site)}. Il emprunterait à l’épargne privée pour bâtir et embaucher lui-même.`,
+      effect: `Une ${FACILITIES[type].name.toLowerCase()} privée en ${cellName(site)}, à côté des sites publics ; ${type === 'palm' ? 'les palmiers de la case sont partagés' : type === 'fishery' ? 'le stock de poisson de la case est partagé' : 'la forêt de la case recule plus vite'}.`,
+      cost: 0, delay: 'chantier privé, sans file des Travaux publics', refusal: `L’investisseur attend ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander.`,
+      acceptLabel: 'Accorder la concession', refuseLabel: 'Refuser', noPenalty: true, groups: {}, data: { type, x: site.x, y: site.y } });
+    addLog(`${bureauName(m)} : un investisseur demande une concession (${FACILITIES[type].name.toLowerCase()} en ${cellName(site)}).`);
+    return;
+  }
+  return startPrivateSite(type, site);
+}
+// Un investisseur privé bâtit un site : il emprunte le chantier et son fonds de roulement à l'épargne privée
+function startPrivateSite(type, site) {
+  const tpl = PROJECTS[facilityTemplate(type)];
+  if (siteError(tpl, site)) return siteError(tpl, site);
   const p = createProject(facilityTemplate(type));
   p.x = site.x; p.y = site.y;
   const def = FACILITIES[type];
   const wagesMonth = Object.entries(def.start).reduce((t, [q, n]) => t + n * WAGES[q], 0);
   const cost = projectPlan(p).total + wagesMonth * PRIVATE.workingCapitalMonths;
-  if (state.debt.reserve - cost < PRIVATE.keepReserveMonths * monthlyExpenses()) { state.projects = state.projects.filter(x => x !== p); return; }
+  if (state.debt.reserve - cost < PRIVATE.keepReserveMonths * monthlyExpenses()) { state.projects = state.projects.filter(x => x !== p); return 'L’épargne privée ne suffit plus à financer l’investisseur.'; }
   const firm = { id: state.nextId++, type, name: `${def.name} privée ${cellName(site)}`, private: true, cash: cost, loan: cost, borrowed: cost, // le prêt paie le chantier et le fonds de roulement
     unsold: {}, week: emptyAccounts(), cum: emptyAccounts(), monthMargin: 0, wagesMonth, startDay: state.day, leader: makeLeader(false) };
   state.debt.reserve -= cost;
@@ -3390,8 +3414,9 @@ function privateInvest() {
   p.firmId = firm.id;
   p.name = `${tpl.name} (privé)`;
   const err = launchProject(p);
-  if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += cost; return; }
+  if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += cost; return err; }
   addLog(`Un investisseur privé emprunte ${fmt(cost)} à l’épargne et lance ${tpl.name.toLowerCase()} en ${cellName(site)}.`);
+  return null;
 }
 // Le site d'un investisseur : la case valide la plus proche d'un entrepôt
 function privateSite(tpl) {
@@ -4229,7 +4254,7 @@ function merchantWeek(x, m, orders) {
     }
     const p = merchantBuyFromProducers(x, g, want - got); got += p; value += p * marketPrice(g);
     const s = merchantBuyFromSnd(x, g, want - got); got += s; value += s * sndPrice(g);
-    orders[g] = (orders[g] || 0) + Math.max(0, want - got); // ce qui manque : la commande groupée part vers la Société nationale
+    orders[g] = (orders[g] || 0) + Math.max(0, Math.min(want, demand * weeks) - got); // ce qui manque vraiment (pas l'amorce) : la Société le saura
     // 4. Le transport du dépôt jusqu'au marché, au tarif des charrettes
     const tr = Math.min(Math.max(0, x.cash), got * GOODS[g].tons * haul);
     x.cash -= tr; toHH('profits', tr, 'services');
@@ -4303,13 +4328,9 @@ function merchantsWeek() {
   // La semaine de chaque commerçant
   const orders = {};
   for (const x of state.merchants) { const m = state.markets[x.market]; if (m && x.shops + x.depots > 0) merchantWeek(x, m, orders); }
-  // Les commandes groupées : ce qui manque à la Société nationale passe par une licence d'importation (les commerçants n'importent pas)
-  for (const [g, q] of Object.entries(orders)) {
-    if (q <= 0 || GOODS[g].localOnly || !bestRoute(g)) continue;
-    const coming = sumQty(state.ships, s => s.good === g && s.forTraders);
-    const qty = Math.floor(q - coming);
-    if (qty * GOODS[g].importPrice >= TRADERS.minImportValue) requestLicense('traders', g, qty, q * WEEKS_PER_MONTH);
-  }
+  // Les commandes groupées : ce qui a manqué aux commerçants entre dans la prévision de la Société nationale (ils n'importent pas)
+  state.snd.missedWeek = orders;
+  sndForecastImports();
   // Négociants : le patrimoine atteint la valeur d'une ferme privée neuve et de son fonds de roulement
   const th = negociantThreshold();
   for (const x of state.merchants) {
@@ -4505,7 +4526,10 @@ const sustainableLoggers = f => Math.floor(forestHa(cellOf(f)) / SPACE.forestRot
 // Plafond d'un site selon la terre : palmiers de la case, forêt durable avec la sylviculture
 function landCap(f, q, n) {
   if (q !== 'N') return n;
-  if (f.type === 'palm') return Math.min(n, palmMaxWorkers(cellOf(f)));
+  if (f.type === 'palm') { // les sites d'une même case se partagent ses cueilleurs possibles
+    const others = state.facilities.filter(x => x !== f && x.type === 'palm' && !x.ruin && x.x === f.x && x.y === f.y).reduce((t, x) => t + (x.wanted.N || 0), 0);
+    return Math.max(0, Math.min(n, palmMaxWorkers(cellOf(f)) - others));
+  }
   if (f.type === 'logging' && hasRegrowth(f)) return Math.min(n, sustainableLoggers(f));
   return n;
 }
@@ -4556,6 +4580,7 @@ function alertsWeek() {
   const m = gameDate().getUTCMonth();
   if (state.alertMonth !== m) {
     state.alertMonth = m;
+    ledgerMonth();
     foreignMonth();
     state.negMonths = currentBalance() < 0 ? (state.negMonths || 0) + 1 : 0;
   }
@@ -4661,6 +4686,8 @@ function computeAlerts() {
     if (loyaltyOf(id) < LOYALTY.warnBelow) add('loyal:' + id, 1, `Ministère ${bureauName(id)} : loyauté ${fmt(loyaltyOf(id))}, au bord de la rupture.`, goTo(id));
     if (opexNeed(id) && funded(id) < BUDGET.underfundedBelow) add('fund:' + id, 1, `Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`, goTo('finance', 'Budget'));
   }
+  { const n = visibleDossiers(null).length + (state.licenses || []).filter(l => l.status === 'pending').length;
+    if (n) add('requests', 0, `${fmt(n)} demande${n > 1 ? 's' : ''} des ministères attend${n > 1 ? 'ent' : ''} votre décision (dossiers, concessions, licences).`, { action: 'goto', id: 'governor', page: 'Demandes des ministères' }); }
   if (waitingDossiers().length) add('wdos', 2, `${fmt(waitingDossiers().length)} dossier(s) en attente de financement : ils reviendront quand la dépense sera payable.`, fin);
   if (!foundationDone('outpost') && mandateYear() >= 4) add('outpost', 1, `Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`, goTo('construction'));
   // Population
@@ -4811,6 +4838,20 @@ function decideDossier(id, choice) {
     addLog(`Mission de ${MARKETS[d.data.country].name} : proposition ${choice === 'accept' ? 'acceptée' : 'refusée'}.`);
     return null;
   }
+  // Concession demandée par un investisseur privé : accorder (il bâtit), ou refuser (il attend un trimestre)
+  if (d.type === 'concession' && choice !== 'postpone') {
+    state.dossiers = state.dossiers.filter(x => x !== d);
+    if (choice === 'accept') {
+      const err = startPrivateSite(d.data.type, cellAt(d.data.x, d.data.y));
+      if (err) { addLog(`Concession accordée, mais l’investisseur renonce : ${err}`); return `L’investisseur renonce : ${err}`; }
+      addLog(`Concession accordée : ${d.title.replace(/^Demande de concession : /, '')}.`);
+    } else {
+      state.concessionRefused = state.concessionRefused || {};
+      state.concessionRefused[d.data.type] = state.day + CONCESSION.refusedWaitWeeks * 7;
+      addLog(`Concession refusée : ${d.title.replace(/^Demande de concession : /, '')}.`);
+    }
+    return null;
+  }
   // Le camp d'un chantier fini : deux choix sans pénalité (garder ou démonter)
   if (d.type === 'camp' && choice !== 'postpone') {
     decideCamp(projectById(d.data.projectId), choice === 'accept');
@@ -4861,6 +4902,7 @@ const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
 // « de bois scié », « d’outils »
 const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' : 'de ') + GOODS[g].name.toLowerCase();
 
+const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine'];
 function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
@@ -4869,6 +4911,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'fishing' && !isCoast(c)) return 'Il faut une case au bord de la mer.';
   if (tpl.site === 'fishing' && shoreFreeM(c) < SPACE.fisheryShoreM) return `Plus de rivage accostable libre ici (${fmt(shoreFreeM(c))} m ; il en faut ${fmt(SPACE.fisheryShoreM)} par pêcherie).`;
   if (tpl.site === 'palm' && !palmHa(c)) return 'Il faut une case de plage ou une case à palmiers (basses terres humides).';
+  if (tpl.site === 'palm' && state.facilities.filter(x => x.type === 'palm' && !x.ruin && x.x === c.x && x.y === c.y).reduce((t, x) => t + (x.wanted.N || 0), 0) >= palmMaxWorkers(c)) return 'Les palmiers de cette case sont tous cueillis.';
   if (tpl.site === 'forest' && forestHa(c) < 1) return 'La forêt de cette case est entièrement coupée.';
   { const need = PROJECTS[Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl)] && projectHa({ type: Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) });
     if (need > 0 && freeHa(c) + (self ? projectHa(self) : 0) < need) return `Pas assez de terre libre : ${fmt(freeHa(c))} ha utiles libres sur la case, il en faut ${fmt(need)}.`; }
@@ -4889,13 +4932,13 @@ function siteError(tpl, c, self = null) {
   if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
   if (tpl.effect && tpl.effect.office && !tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
   if (tpl.effect && tpl.effect.office && tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
-  // Une exploitation de chaque type par case (une case fait 5 km de côté)
+  // Public et privé bâtissent côte à côte sur une case, dans la limite de la terre libre ; seuls un gisement et une palmeraie
+  // naturelle n'ont qu'un site par case (leur taille fixe déjà ce qu'on en tire)
   const kind = tpl.effect && tpl.effect.facility;
-  if (kind && kind !== 'farm' && kind !== 'fishery' && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y && !f.ruin) ||
+  if (kind && ONE_PER_CELL.includes(kind) && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y && !f.ruin) ||
       state.projects.some(p => p !== self && ['active', 'queued'].includes(p.status) && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility === kind && p.x === c.x && p.y === c.y)))
     return `Il y a déjà une ${FACILITIES[kind].name.toLowerCase()} sur cette case.`;
   if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
-  if (state.projects.some(p => p !== self && ['active', 'queued'].includes(p.status) && PROJECTS[p.type] === tpl && p.x === c.x && p.y === c.y)) return 'Un chantier du même type occupe déjà cette case.';
   return null;
 }
 
@@ -6299,6 +6342,72 @@ function convertFoodUnits(K) {
   for (const g in K) if (state.sales) delete state.sales[g];
   state.goodsHist = []; state.gw = {}; state.exportFeed = {};
 }
+// ================= Journal de caisse des entreprises publiques =================
+// La caisse de chaque entreprise publique, par entité (Société de distribution, Société de transport, chaque entreprise)
+function publicEntities() {
+  const out = {};
+  if (state.snd) out.snd = state.snd;
+  if (state.snt) out.snt = state.snt;
+  for (const t in state.enterprises) out['ent:' + t] = state.enterprises[t];
+  return out;
+}
+const publicCash = () => Object.fromEntries(Object.entries(publicEntities()).map(([k, e]) => [k, e.cash]));
+// Après chaque étape : l'écart de caisse de chaque entité est rangé sous le nom de l'étape (exact, rien n'échappe)
+function ledgerMark(step, before) {
+  const now = publicCash();
+  for (const [k, e] of Object.entries(publicEntities())) {
+    const d = now[k] - (before[k] ?? now[k]);
+    if (Math.abs(d) < 1e-6) continue;
+    const L = e.ledger = e.ledger || { month: {}, hist: [] };
+    L.month[step] = (L.month[step] || 0) + d;
+  }
+  return now;
+}
+// Prévision de la demande de la Société : ventes des dernières semaines (et manques des commerçants) → importations
+function sndForecastImports() {
+  const snd = state.snd, D = DISTRIBUTION;
+  snd.salesHist = [{ ...(snd.soldWeek || {}) }, ...(snd.salesHist || [])].slice(0, D.forecastWeeks);
+  const missed = snd.missedWeek || {};
+  snd.soldWeek = {};
+  snd.forecast = {};
+  const goods = new Set([...snd.salesHist.flatMap(h => Object.keys(h)), ...Object.keys(missed)]);
+  for (const g of goods) {
+    if (GOODS[g].localOnly || GOODS[g].exportOnly) continue;
+    const b = bestRoute(g);
+    if (!b) continue;
+    const weekly = snd.salesHist.reduce((t, h) => t + (h[g] || 0), 0) / Math.max(1, snd.salesHist.length) + (missed[g] || 0);
+    const local = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0); // ce que les producteurs du pays ont déjà
+    const sea = sumQty(state.ships, s => s.good === g && s.owner === 'snd' && s.status !== 'done');
+    const target = weekly * (leadWeeks(b.route) + D.coverWeeks);
+    const need = Math.floor(target - Math.max(0, snd.stock[g] || 0) - sea - local);
+    snd.forecast[g] = { weekly, target, stock: snd.stock[g] || 0, sea, need: Math.max(0, need) };
+    if (need * GOODS[g].importPrice < TRADERS.minImportValue) continue;
+    const unit = importQuote(g, 1, b.route).cost;
+    const qty = Math.min(need, Math.floor(Math.max(0, snd.cash - (snd.capital || D.capital) * D.keepCashShare) / Math.max(1e-9, unit)));
+    if (qty * GOODS[g].importPrice < TRADERS.minImportValue) { snd.forecast[g].blocked = 'caisse insuffisante'; continue; }
+    const err = placeImport(g, qty, true, 'snd', b.route, null, ROUTES[b.route].mode === 'sea' ? b.entry.id : null, { forTraders: true });
+    if (err) snd.forecast[g].blocked = err; else { snd.forecast[g].ordered = qty; sndDetail('Importations prévues (demande des commerçants)', 0); }
+  }
+}
+// Valeur du stock de la Société (au coût moyen) : une caisse qui baisse peut être un stock qui monte
+const sndStockValue = () => Object.entries(state.snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (state.snd.avg[g] || marketPrice(g)), 0);
+// Chaque mois : le mois écoulé passe à l'historique (6 mois gardés), avec la caisse et le stock de fin de mois
+function ledgerMonth() {
+  const label = dateOf(state.day - 8).toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  for (const [k, e] of Object.entries(publicEntities())) {
+    const L = e.ledger = e.ledger || { month: {}, hist: [] };
+    const stock = k === 'snd' ? sndStockValue() : null;
+    L.hist = [{ label, flows: L.month, cash: e.cash, stock, detail: L.detail || {} }, ...(L.hist || [])].slice(0, 6);
+    L.month = {}; L.detail = {};
+  }
+}
+// Détail des opérations de la Société (ventes, achats, importations) par nature, pour le mois en cours
+function sndDetail(key, v) {
+  const L = state.snd.ledger = state.snd.ledger || { month: {}, hist: [] };
+  L.detail = L.detail || {};
+  L.detail[key] = (L.detail[key] || 0) + v;
+}
+
 // Mise à jour « v2 finale » : chaque nouveau champ reçoit sa valeur par défaut dans une partie plus ancienne
 function migrateFinale(fromVersion) {
   // Lot 1 : techniciens des Travaux publics (une partie ancienne garde sa capacité : 5 chantiers avec le siège, 2 sans)

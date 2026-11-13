@@ -312,6 +312,9 @@ const WORKS = {
   recruitMin: 2,         // au moins 2 recrues par semaine
   recallDecay: 0.1,      // renvoyés encore rappelables : −10 % par semaine
 };
+// Concessions : un investisseur privé qui veut exploiter une palmeraie, une pêcherie ou une forêt en fait la demande au ministère de tutelle
+const CONCESSION = { types: ['palm', 'fishery', 'logging'], refusedWaitWeeks: 13 }; // après un refus, il attend un trimestre
+
 // ---------- Espace (v2 finale, lot 4) ----------
 // Une case fait 5 × 5 km, soit 2 500 ha. Surface utile : part de la case où l'on peut bâtir, cultiver ou loger.
 const SPACE = {
@@ -777,6 +780,9 @@ const DISTRIBUTION = {
   capital: 30000,        // capital d'une partie ancienne (la Société existait avant cette règle)
   margin: 0.05,          // marge de distribution sur le coût rendu
   recapital: 10000,      // recapitalisation par le Trésor, à la demande du joueur
+  forecastWeeks: 4,      // prévision de la demande : moyenne des ventes des 4 dernières semaines
+  coverWeeks: 3,         // elle importe de quoi couvrir le délai de livraison plus 3 semaines de ventes
+  keepCashShare: 0.2,    // elle garde un cinquième de son capital en caisse pour les besoins de l'État
 };
 
 // ---------- Recherche, première tranche (phase 5) ----------

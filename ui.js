@@ -960,7 +960,7 @@ function renderDrawer() {
   // Ne pas reconstruire le volet pendant que le joueur saisit une valeur
   const f = document.activeElement;
   if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT')) return;
-  el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
+  el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise === 'snd' ? sndSheetHtml() : ui.enterprise === 'snt' && state.snt ? sntSheetHtml() : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
   tidyPage(el);
   foldDrawer(el, ui.project ? 'fiche' : ui.enterprise ? 'entreprise' : `${ui.bureau}:${ui.tab}`);
   markCutCards(el);
@@ -1282,7 +1282,7 @@ const SECRETARIATS = {
 for (const id in SECRETARIATS) if (id !== 'research' && id !== 'holdings' && !DIRECTIONS[id] && isMinistryId(id)) SECRETARIATS[id].push(['Veille technologique', ['@watch']]);
 if (!SECRETARIATS.interior.some(([n]) => n === 'Veille technologique')) SECRETARIATS.interior.push(['Veille technologique', ['@watch']]);
 // Le secrétariat qui traite chaque type de dossier
-const DOSSIER_SEC = { camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
+const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
 // Découpe une vue en sections : { head, sections: Map(titre → html) }
 function viewSections(html) {
@@ -1766,9 +1766,17 @@ function alertsHtml() {
   }
   return html;
 }
+// Les licences d'importation en attente (Commerce), à trancher aussi depuis le bureau du Gouverneur
+function governorLicensesHtml() {
+  const L = (state.licenses || []).filter(l => l.status === 'pending');
+  if (!L.length) return '';
+  return '<p><b>Licences d’importation demandées au Commerce</b></p><table class="grid"><tr><th>Demandeur</th><th>Produit</th><th>Volume</th><th>Couverture</th><th>Valeur</th><th></th></tr>'
+    + L.map(l => `<tr><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${cargo(l.good, l.qty)}</td><td>${fmt(l.months)} mois</td><td>${fmt(importQuote(l.good, l.qty).cost)}</td>`
+      + `<td>${button('license', 'Accorder', `data-id="${l.id}" data-share="1"`)} ${button('license', 'La moitié', `data-id="${l.id}" data-share="0.5"`)} ${button('license', 'Refuser', `data-id="${l.id}" data-share="0"`)}</td></tr>`).join('') + '</table>';
+}
 function governorSummary() {
   let html = alertsHtml();
-  html += dossiersHtml(null);
+  html += '<h3>Demandes des ministères</h3>' + dossiersHtml(null) + governorLicensesHtml();
   html += urgentMissionsHtml();
   // Sans Relations extérieures, une mission de prospection à la fois
   if (!ministryShown('foreign')) {
@@ -2445,7 +2453,7 @@ function enterpriseSheetHtml(only) {
   const e = enterpriseAccounts(only), m = WEEKS_PER_MONTH, w = e.week;
   let html = `
     <div class="bureau-head">
-      ${button('open-bureau', '← Économie', 'data-id="economy"')}
+      ${button('open-bureau', '← Participations publiques', 'data-id="holdings"')}
       <h2>${ENTERPRISES[only].name}</h2><span class="sub">Entreprise publique · ${fmt(e.sites.length)} site${e.sites.length > 1 ? 's' : ''} · ${FACILITIES[only].name.toLowerCase()}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
@@ -2460,6 +2468,8 @@ function enterpriseSheetHtml(only) {
     ['Avance du Trésor', fmt(e.ent.advance || 0), e.ent.advance > 0 ? 'neg' : ''],
   ]);
   html += `<p>Chef : ${leaderText(e.ent.leader)}.</p>`;
+  { const techs = [...new Set(publicSites(only).filter(f => !f.ruin).flatMap(f => adoptableTechs(f)))];
+    html += `<p>Modernisation : ${techs.length ? techs.map(k => TECHS[k].name).join(', ') + ' ' + button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site)`, `data-type="${only}"`) : 'rien à adopter pour l’instant'}.</p>`; }
   html += `<p>Ventes ${ofGood(FACILITIES[only].output)} : ${salesBrief(FACILITIES[only].output)}. ${button('open-sec', 'Détail au Commerce', `data-id="commerce" data-sec="Marché intérieur"`)}</p>`;
   html += `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; agrandissement automatique : ${e.ent.investWhy ? e.ent.investWhy : state.projects.some(p => p.entType === only && p.status === 'active') ? 'en chantier' : 'possible au prochain mois'}.</p>`;
   html += '<h3>Sites</h3>';
@@ -2474,6 +2484,7 @@ function enterpriseSheetHtml(only) {
       html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }
     html += '</table>';
+    html += ledgerHtml(e.ent);
     html += note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (jusqu’au niveau ${fmt(EXPAND.maxLevel)}), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
 }
@@ -2555,25 +2566,74 @@ function holdingsSummary() {
 function holdingsHtml() {
   let html = '<h3>Entreprises publiques</h3>';
   html += `<div class="form">Dividende <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices du mois · Réserve de sécurité <input type="number" min="0" max="24" step="1" value="${entReserveMonths()}" data-rate="entReserve" class="small"> mois de salaires</div>`;
-  html += '<table class="grid"><tr><th>Entreprise · site</th><th>Effectifs</th><th>Production / sem.</th><th>Trésorerie</th><th>Avance du Trésor</th><th>Dividendes versés</th><th>Agrandissement</th><th>Modernisation</th></tr>';
+  html += '<table class="grid"><tr><th>Entreprise</th><th>Sites</th><th>Trésorerie</th><th>Caisse ce mois</th><th>Avance du Trésor</th><th>Dividendes versés</th><th></th></tr>';
+  const line = (key, name, sub, e) => {
+    const month = Object.values(((e.ledger || {}).month) || {}).reduce((t, v) => t + v, 0);
+    return `<tr><td><a href="#" data-action="open-enterprise" data-type="${key}"><b>${name}</b></a></td><td>${sub}</td><td class="${e.cash < 0 ? 'warn' : ''}">${fmt(e.cash)}</td><td class="${month < 0 ? 'warn' : ''}">${fmtSigned(month)}</td>`
+      + `<td class="${e.advance > 0 ? 'warn' : ''}">${fmt(e.advance || 0)}</td><td>${fmt(e.dividends || 0)}</td><td>${button('open-enterprise', 'Fiche', `data-type="${key}"`)}</td></tr>`;
+  };
+  html += line('snd', DISTRIBUTION.name, 'importe, stocke, revend', state.snd);
+  if (state.snt) html += line('snt', NATIONAL_TRANSPORT.name, `${fmt(totalCarts())} charrettes`, state.snt);
   for (const t of Object.keys(state.enterprises)) {
-    const e = state.enterprises[t], sites = publicSites(t).filter(f => !f.ruin);
-    if (!sites.length && !e.cash) continue;
-    const techs = [...new Set(sites.flatMap(f => adoptableTechs(f)))];
-    const modern = techs.length ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site)`, `data-type="${t}"`) + `<br><small>${techs.map(k => TECHS[k].name).join(', ')}</small>` : '<small>rien à adopter</small>';
-    html += `<tr class="ent-head"><td><a href="#" data-action="open-enterprise" data-type="${t}"><b>${ENTERPRISES[t].name}</b></a> <small>(${fmt(sites.length)} site${sites.length > 1 ? 's' : ''})</small></td><td></td><td></td>`
-      + `<td class="${e.cash < 0 ? 'warn' : ''}">${fmt(e.cash)}</td><td class="${e.advance > 0 ? 'warn' : ''}">${fmt(e.advance || 0)}${e.advance > 0 ? '<br><small>remboursée sur les ventes ; pas de dividende tant qu’elle court</small>' : ''}</td><td>${fmt(e.dividends || 0)}</td><td><small>${e.investWhy || ''}</small></td><td>${modern}</td></tr>`;
-    for (const f of sites) {
-      const def = FACILITIES[f.type];
-      const staff = Object.keys(def.max).map(q => `${q} <input type="text" inputmode="numeric" value="${f.wanted[q] || 0}" data-staff="${f.id}" data-q="${q}" class="small" title="Tapez un effectif, puis Entrée"> <small>/ ${fmt(maxOf(f, q))} (${fmt(f.workers[q] || 0)} présents)</small>`).join(' ') + ` ${button('staff-max', 'maximum', `data-id="${f.id}"`)}`;
-      html += `<tr><td>${facilityName(f)}${f.blockers.length ? ` ${blockStamp(f.blockers)}` : ''}</td><td>${staff}</td><td>${cargo(def.output, f.lastOutput)}</td><td></td><td></td><td></td><td>${expandCell(f)}</td><td><small>${Object.keys(f.techs || {}).map(k => TECHS[k].name).join(', ') || '—'}</small></td></tr>`;
-    }
+    const sites = publicSites(t).filter(f => !f.ruin);
+    if (!sites.length && !state.enterprises[t].cash) continue;
+    html += line(t, ENTERPRISES[t].name, `${fmt(sites.length)} site${sites.length > 1 ? 's' : ''}`, state.enterprises[t]);
   }
-  const snd = state.snd;
-  html += `<tr class="ent-head"><td><b>${DISTRIBUTION.name}</b></td><td colspan="2"><small>importe, détient les stocks et les revend à l’intérieur</small></td><td class="${snd.cash < 1000 ? 'warn' : ''}">${fmt(snd.cash)}</td><td>${fmt(snd.advance || 0)}</td><td>${fmt(snd.dividends || 0)}</td><td colspan="2">${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)})`)}</td></tr>`;
-  if (state.snt) html += `<tr class="ent-head"><td><b>${state.snt.name || 'Société nationale de transport'}</b></td><td colspan="2"><small>${fmt(totalCarts())} charrettes</small></td><td class="${state.snt.cash < 0 ? 'warn' : ''}">${fmt(state.snt.cash)}</td><td>${fmt(state.snt.advance || 0)}</td><td>${fmt(state.snt.dividends || 0)}</td><td colspan="2"></td></tr>`;
   html += '</table>';
-  return html + note('Les leviers de chaque entreprise publique sont sur sa ligne : effectif voulu de chaque site, agrandissement d’un niveau, modernisation (adoption des améliorations au point), dividende et réserve de sécurité (communs à toutes). L’avance du Trésor vient seule quand la caisse est vide, et se rembourse sur les ventes. Les friches des sociétés en faillite se reprennent à la page suivante.');
+  return html + note('Cliquez une entreprise pour sa fiche : comptes, journal de caisse (ce qui est entré et sorti, étape par étape), et ses leviers (effectifs, agrandissement, modernisation). « Caisse ce mois » : la variation de sa trésorerie depuis le début du mois.');
+}
+const LEDGER_LABELS = {
+  between: 'Décisions du joueur (recapitalisation, licences…)', logistics: 'Importations et approvisionnement des dépôts', merchantsWeek: 'Ventes aux commerçants (et rachats de stocks)',
+  households: 'Ventes aux ménages et comptoir de dépannage', housingWeek: 'Bois du logement et abris du quai', workSites: 'Ventes aux chantiers de l’État et camps',
+  produce: 'Production : salaires, intrants, charroi, outils', transportGoods: 'Charroi facturé', transportWeek: 'Charretiers, charrettes achetées',
+  unloadPort: 'Droits de quai', treasuryAdvances: 'Avances du Trésor (reçues ou remboursées)', payDividends: 'Dividendes au Trésor (fin de mois)',
+  payAndCollect: 'Paiements du Trésor', settleStateUse: 'Rapprochement des stocks', researchWeek: 'Modernisation (recherche)',
+};
+function ledgerHtml(e) {
+  const L = e.ledger || { month: {}, hist: [] };
+  const cols = [{ label: 'Mois en cours', flows: L.month, detail: L.detail || {} }, ...(L.hist || []).slice(0, 3)];
+  const steps = [...new Set(cols.flatMap(c => Object.keys(c.flows)))];
+  if (!steps.length) return '<h3>Journal de caisse</h3>' + note('Rien encore : le journal se remplit semaine après semaine.');
+  let html = '<h3>Journal de caisse</h3><table class="grid"><tr><th>Où va l’argent</th>' + cols.map(c => `<th>${c.label}</th>`).join('') + '</tr>';
+  for (const s of steps.sort((a, b) => (cols[1] ? (cols[1].flows[a] || 0) : (cols[0].flows[a] || 0)) - (cols[1] ? (cols[1].flows[b] || 0) : (cols[0].flows[b] || 0))))
+    html += `<tr><td>${LEDGER_LABELS[s] || AUDIT_STEPS[s] || s}</td>` + cols.map(c => { const v = c.flows[s] || 0; return `<td class="${v < -0.5 ? 'warn' : ''}">${Math.abs(v) < 0.5 ? '—' : fmtSigned(v)}</td>`; }).join('') + '</tr>';
+  html += '<tr><td><b>Variation de la caisse</b></td>' + cols.map(c => `<td><b>${fmtSigned(Object.values(c.flows).reduce((t, v) => t + v, 0))}</b></td>`).join('') + '</tr>';
+  html += '<tr><td>Caisse en fin de mois</td><td>' + fmt(e.cash) + ' <small>(aujourd’hui)</small></td>' + cols.slice(1).map(c => `<td>${fmt(c.cash)}</td>`).join('') + '</tr>';
+  const details = [...new Set(cols.flatMap(c => Object.keys(c.detail || {})))].filter(k => !/^Importations prévues/.test(k));
+  if (details.length) {
+    html += `<tr><td colspan="${cols.length + 1}"><b>Détail des opérations</b></td></tr>`;
+    for (const k of details) html += `<tr><td>${k}</td>` + cols.map(c => { const v = (c.detail || {})[k] || 0; return `<td class="${/sans paiement/.test(k) && v < -0.5 ? 'warn' : ''}">${Math.abs(v) < 0.5 ? '—' : fmtSigned(v)}</td>`; }).join('') + '</tr>';
+  }
+  return html + '</table>' + note('Chaque ligne est l’écart de la caisse pendant une étape de la semaine : rien ne peut s’y glisser sans être compté. Une caisse qui baisse n’est pas forcément une perte : l’argent peut être devenu du stock ou une cargaison en mer.');
+}
+// Fiche de la Société nationale de distribution : avoir (caisse, stock, mer), prévision de la demande, journal de caisse
+function sndSheetHtml() {
+  const snd = state.snd, sea = state.ships.filter(s => s.owner === 'snd' && s.status !== 'done').reduce((t, s) => t + s.qty * (s.unitCost || marketPrice(s.good)), 0), stock = sndStockValue();
+  let html = `<div class="bureau-head">${button('open-bureau', '← Participations publiques', 'data-id="holdings"')}<h2>${DISTRIBUTION.name}</h2><span class="sub">Entreprise publique · importe ce que le pays demande, détient les stocks et les revend</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
+  html += kpis([
+    ['Caisse', fmt(snd.cash), snd.cash < 1000 ? 'neg' : ''], ['Stock (au coût)', fmt(stock)], ['En mer', fmt(sea)], ['Avoir total', fmt(snd.cash + stock + sea)],
+    ['Capital apporté', fmt(snd.capital + (snd.recapitalized || 0) * 0)], ['Avance du Trésor', fmt(snd.advance || 0), snd.advance > 0 ? 'neg' : ''], ['Dividendes versés', fmt(snd.dividends)],
+  ]);
+  html += `<p>Chef : ${leaderText(snd.leader)}. ${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)}</p>`;
+  html += note(`Avoir = caisse + stock + cargaisons en mer. S’il monte, la Société gagne de l’argent même quand sa caisse baisse : elle a acheté du stock. Elle revend au coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} % et verse au Trésor le dividende sur sa marge.`);
+  const F = snd.forecast || {};
+  html += '<h3>Prévision de la demande</h3>';
+  html += Object.keys(F).length ? '<table class="grid"><tr><th>Bien</th><th>Vendu par semaine (4 sem.)</th><th>Stock visé</th><th>En stock</th><th>En mer</th><th>Commandé cette semaine</th></tr>'
+    + Object.entries(F).sort((a, b) => b[1].weekly - a[1].weekly).map(([g, f]) => `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, f.weekly)}</td><td>${qtyLabel(g, f.target)}</td><td>${qtyLabel(g, f.stock)}</td><td>${qtyLabel(g, f.sea)}</td><td>${f.ordered ? qtyLabel(g, f.ordered) : f.blocked ? `<span class="warn">${f.blocked}</span>` : '—'}</td></tr>`).join('') + '</table>'
+    : note('Pas encore de ventes : la prévision se fait sur ce qu’elle vend.');
+  html += note(`Elle importe selon ce qu’elle a vendu ces ${fmt(DISTRIBUTION.forecastWeeks)} dernières semaines (et ce que les commerçants n’ont pas trouvé), pour couvrir le délai de livraison et ${fmt(DISTRIBUTION.coverWeeks)} semaines, moins ce que les producteurs du pays ont déjà ; elle garde ${fmt(DISTRIBUTION.keepCashShare * 100)} % de son capital en caisse pour les besoins de l’État.`);
+  const rows = Object.entries(snd.stock).filter(([, q]) => q > 0.01).map(([g, q]) => [g, q, q * (snd.avg[g] || marketPrice(g)), weeklyUse(g)]).sort((a, b) => b[2] - a[2]);
+  html += '<h3>Stocks</h3>' + (rows.length ? '<table class="grid"><tr><th>Bien</th><th>Quantité</th><th>Valeur (au coût)</th><th>Couverture</th></tr>' + rows.map(([g, q, v, u]) => `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, q)}</td><td>${fmt(v)}</td><td>${u > 0 ? fmt(q / u) + ' sem.' : '<span class="warn">rien ne se vend</span>'}</td></tr>`).join('') + '</table>' : note('Aucun stock.'));
+  html += ledgerHtml(snd);
+  return html + '</div>';
+}
+// Fiche de la Société nationale de transport
+function sntSheetHtml() {
+  const T = state.snt;
+  let html = `<div class="bureau-head">${button('open-bureau', '← Participations publiques', 'data-id="holdings"')}<h2>${NATIONAL_TRANSPORT.name}</h2><span class="sub">Entreprise publique · charrettes, charretiers, charroi facturé</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
+  html += typeof transportHtml === 'function' ? transportHtml() : '';
+  html += ledgerHtml(T);
+  return html + '</div>';
 }
 function holdingsFrichesHtml() {
   const list = friches();
@@ -3576,7 +3636,8 @@ function setupUi() {
     speeds.insertAdjacentHTML('beforeend', `<button data-speed="${m}" title="${title}">${label}</button>`);
   }
   speeds.addEventListener('click', e => { if (e.target.dataset.speed) setSpeed(Number(e.target.dataset.speed)); });
-  document.getElementById('step').addEventListener('click', () => { setSpeed(0); do advanceDay(); while (state.day % 7); });
+  // Une semaine d'un coup, puis le temps reprend à la vitesse d'avant (en pause s'il était en pause)
+  document.getElementById('step').addEventListener('click', () => { const was = speed; setSpeed(0); do advanceDay(); while (state.day % 7); render(); setSpeed(was); });
   document.getElementById('dossiersBtn').addEventListener('click', () => openBureau('governor'));
   document.getElementById('save').addEventListener('click', saveGame);
   document.getElementById('load').addEventListener('click', loadGame);
