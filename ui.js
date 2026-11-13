@@ -1173,7 +1173,7 @@ function nextStepsHtml(types) {
 const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Ministères';
 const SECRETARIATS = {
   finance: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['PIB et ratios', ['PIB et ratios']]]],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['PIB et ratios', ['PIB et ratios']], ['Indice des prix', ['Indice des prix']]]],
     ['Trésor', ['Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Arrêt des chantiers']],
     ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
     ['Budget', ['Recettes', 'Dépenses', '@opex', '@capex']],
@@ -1200,7 +1200,7 @@ const SECRETARIATS = {
     ['Importations', ['Marchandises', 'Commande spéciale (sans attendre le Commerce)', 'Routes']],
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
-    ['Marché intérieur', ['Ventes par produit', 'economy:Prix du marché (au port)', 'economy:Commerçants']],
+    ['Marché intérieur', ['Ventes par produit', 'economy:Prix du marché (au port)', 'economy:Commerçants', 'finance:Indice des prix']],
     ['Accords commerciaux', ['Accords commerciaux', 'Contrats de commerce']],
   ],
   transport: [
@@ -1823,6 +1823,12 @@ function statsSummary() {
 }
 
 // Finances : comptes, réserve des entreprises, dette locale, arrêt en cascade
+// Indice des prix du panier (Finances et Commerce)
+function priceIndexHtml() {
+  const h = state.cpiHist || [];
+  return `<h3>Indice des prix</h3><table>${row('Indice du panier', `<b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small>`)}${row('Coût du panier de référence', fmt(basketCost()) + ' par mois')}${row('Indice des salaires', fmt((state.wageIndex || 1) * 100) + ` · salaire N ${fmt(WAGES.N)}`)}</table>`
+    + (h.length > 1 ? sparkline(h.map(x => x.v * 100)) : '') + note('Panier de référence d’un ménage par mois : vivres, bois de chauffe, biens de consommation, savon, aux prix de détail. Les salaires sont indexés chaque janvier sur cet indice.');
+}
 function financeSummary() {
   const a = state.lastWeek || weeklyAccounts();
   const m = WEEKS_PER_MONTH;
@@ -1842,6 +1848,7 @@ function financeSummary() {
     ['PIB (12 mois)', fmt(gdpYear())],
     ['Audit de la monnaie', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'écart' : 'juste', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'neg' : 'pos'],
   ]);
+  html += priceIndexHtml();
   html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <b>${fmt(state.taxRate * 100)} %</b> · Douane à l’importation <input type="number" min="0" max="${fmt(TRADE_TAX.customsMax * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
   const line = (label, v, cls = '') => row(label, `<span class="${cls}">${fmtSigned(v * m)}</span>`);
 
@@ -2347,7 +2354,7 @@ function economySummary() {
     const drawn = hh.drawn || 0, base = hh.disposable + drawn;
     html += row('Revenu disponible', fmt(hh.disposable * m));
     if (drawn * m >= 0.5) html += row('<span class="warn">Puisé dans l’épargne</span>', `<span class="warn">${fmt(drawn * m)}</span>`);
-    for (const [k, label] of [['rent', 'Loyer'], ['food', 'Alimentation achetée'], ['energy', 'Énergie (bois de chauffe)'], ['goods', 'Vêtements, savon, divers'], ['mobility', 'Mobilité'], ['savings', 'Épargne']]) {
+    for (const [k, label] of [['food', 'Alimentation achetée (d’abord)'], ['rent', 'Logement (entretien, construction, loyer des locataires)'], ['energy', 'Énergie (bois de chauffe)'], ['goods', 'Biens (vêtements, savon, divers)'], ['savings', 'Épargne']]) {
       if (!(hh.spent[k] * m >= 0.5)) continue;
       html += row(label, fmt(hh.spent[k] * m) + (base > 0 ? ` <small>(${fmt(hh.spent[k] / base * 100)} %)</small>` : ''));
     }
@@ -2355,7 +2362,8 @@ function economySummary() {
     html += '</table>';
     if (hh.cuts.mobility + hh.cuts.energy > 0.5) html += `<p class="warn">Revenu trop juste : ${fmt((hh.cuts.mobility + hh.cuts.energy) * m)} par mois pris sur la mobilité et l’énergie pour manger.</p>`;
     html += '</div><div><h3>Alimentation</h3><table>';
-    html += row('Besoin', `${fmt(hh.needT * m)} t / mois`);
+    html += row('Besoin', `${fmt(hh.needT * m)} t / mois <small>(${fmt(HOUSEHOLDS.foodNeedTPerUCMonth * 1000)} kg par unité de consommation ; 2,8 unités par ménage de 4)</small>`);
+    html += row('Récolte mangée en nature', `${fmt((hh.kindT || 0) * m)} t`);
     html += row('Vivres des indépendants', `${fmt(hh.supply.indepT * m)} t`);
     html += row('Fermes publiques', `${fmt(hh.supply.farmT * m)} t`);
     html += row('Pêcheries', `${fmt((hh.supply.fishT || 0) * m)} t de poisson`);

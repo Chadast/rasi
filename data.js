@@ -19,7 +19,7 @@ const START = {
 };
 
 // Ce que le premier navire a débarqué avec les colons (au port)
-const START_STOCK = { food: 30, tools: 10 };
+const START_STOCK = { food: 300, tools: 10 }; // 300 sacs (30 t) de vivres
 
 // ---------- Marchandises et importations ----------
 // tons : poids d'une unité ; importPrice : prix d'achat à l'étranger par unité (hors fret)
@@ -32,9 +32,9 @@ const GOODS = {
   iron:      { name: 'Fer en barres',      unit: 't',          tons: 1,    importPrice: 150 },
   limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
-  food:      { name: 'Vivres',             unit: 't',          tons: 1,    importPrice: 250 },
+  food:      { name: 'Vivres',             unit: 'sacs',       tons: 0.1,  importPrice: 128 }, // sac de 100 kg ; rendu au port (fret, douane) ≈ 1 400 la tonne
   consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
-  fish:      { name: 'Poisson',            unit: 't',          tons: 1,    importPrice: 1000 }, // prix de référence : 1 le kg
+  fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2 }, // au kilo ; ≈ 2 000 la tonne
   palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
   // Phase 2 : énergie et nouvelles chaînes. localOnly : ne voyage pas par mer (trop pondéreux ou trop fragile pour son prix) ;
   // importPrice sert alors de prix de référence intérieur. Briques : prix de référence 30 les 1 000 (cahier des charges).
@@ -65,7 +65,7 @@ const LOGISTICS = {
   maxAtSeaT: 100,
 };
 // Réserves du port par défaut : ce que le Commerce garde en stock, en plus des besoins des chantiers
-const PORT_RESERVES = { food: 20, tools: 10 };
+const PORT_RESERVES = { food: 200, tools: 10 }; // 200 sacs (20 t)
 
 // ---------- Commerce extérieur (jalon 7) ----------
 // importPrice des biens = prix mondial. Chaque route a son délai et son fret par tonne (frais fixes + distance).
@@ -93,7 +93,7 @@ const EXPORT = { refFreightPerTon: 22 };
 // sans fournisseur trouvé, on n'achète qu'à Bahari (la tutelle vend de tout, au prix mondial).
 const MARKETS = {
   visiwani: { name: 'Visiwani', role: 'nation insulaire, importe presque tout',
-    buys: { rawWood: [60, 150, 0.95, 1.1], sawnWood: [20, 60, 0.95, 1.1], limestone: [60, 150, 0.95, 1.1], food: [10, 30, 0.95, 1.05], fish: [2, 8, 0.95, 1.05] },
+    buys: { rawWood: [60, 150, 0.95, 1.1], sawnWood: [20, 60, 0.95, 1.1], limestone: [60, 150, 0.95, 1.1], food: [100, 300, 0.95, 1.05], fish: [2000, 8000, 0.95, 1.05] },
     sells: { consumerGoods: [0.9, 1] } },
   bahari: { name: 'Bahari', role: 'puissance maritime, tutelle',
     buys: { palmOil: [10, 30, 0.95, 1.05] },
@@ -102,7 +102,7 @@ const MARKETS = {
     buys: { palmOil: [10, 25, 1, 1.1] },
     sells: { iron: [0.75, 0.85], tools: [0.75, 0.85] } },
   miji: { name: 'Miji', role: 'confédération de l’est, par la frontière',
-    buys: { rawWood: [50, 150, 0.9, 1.05], limestone: [30, 80, 0.9, 1.05], fish: [2, 6, 0.9, 1.05] },
+    buys: { rawWood: [50, 150, 0.9, 1.05], limestone: [30, 80, 0.9, 1.05], fish: [2000, 6000, 0.9, 1.05] },
     sells: { consumerGoods: [0.95, 1.05], food: [0.85, 0.95] } },
   agba: { name: 'Agba', role: 'ancien État de l’ouest, par la frontière',
     buys: { sawnWood: [5, 15, 0.9, 1], tools: [5, 20, 0.9, 1] },
@@ -183,11 +183,17 @@ const DIPLOMACY = {
 // Les actifs sans emploi salarié sont des cultivateurs et artisans indépendants : revenu proche de l'étalon,
 // en partie des vivres vendues au marché ; ce revenu informel n'est pas imposé (l'impôt porte sur les salaires et les bénéfices privés).
 const HOUSEHOLDS = {
-  activeShare: 0.6,               // part d'actifs dans la population
+  activeShare: 0.25,              // un actif pour 4 habitants (1 actif, une femme, deux enfants)
+  ucActive: 1,                    // unités de consommation : 1 pour l'actif
+  ucDependent: 0.6,               // … 0,8 pour la femme et 0,5 par enfant : 1,8 pour 3 personnes à charge (2,8 par ménage)
+  foodNeedTPerUCMonth: 0.0167,    // besoin alimentaire : 0,0167 t par unité et par mois (200 kg par an)
+  independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
+  wageIndexMonth: 0,              // les salaires sont indexés une fois par an (janvier) sur l'indice des prix du panier
+  cpiBasket: { food: 0.467, rawWood: 0.1, consumerGoods: 1, soap: 0.002 }, // panier de référence d'un ménage par mois (unités de chaque bien)
   independentIncomeMonth: 100,    // revenu d'un indépendant
   independentFoodTMonth: 0.1,     // vivres qu'un indépendant vend au marché (t par mois)
-  foodNeedTPerPersonMonth: 0.09,  // besoin alimentaire par personne
-  basket: { rent: 0.30, food: 0.45, energy: 0.05, goods: 0.10, mobility: 0.05, savings: 0.05 },
+  // Panier : l'alimentation d'abord (selon le besoin réel), puis le reste : logement 30 %, énergie 20 %, biens 35 %, épargne 15 %, mobilité 0
+  basket: { rent: 0.30, energy: 0.20, goods: 0.35, savings: 0.15, mobility: 0 },
   palmShareOfGoods: 0.02,         // une petite part du « divers » va à l'huile de palme locale
 };
 const TRADERS = {
@@ -197,7 +203,7 @@ const TRADERS = {
   startCash: 5000,                // fonds de roulement des commerçants en 1860 (apporté avec les colons)
 };
 // Ce que les colons ont apporté en 1860 : le premier stock des commerçants
-const START_MARKET = { food: 40, consumerGoods: 150 };
+const START_MARKET = { food: 400, consumerGoods: 150 };
 
 // ---------- Population en groupes et marché du travail (jalon 8) ----------
 // Chaque groupe : actifs par qualification, personnes à charge, épargne, mécontentement.
@@ -208,7 +214,7 @@ const GROUP_DEFS = {
 };
 // Les 400 colons de 1860 : 240 actifs, 160 personnes à charge, et l'épargne apportée
 const START_GROUPS = {
-  founders: { actives: { N: 211, Q: 20, T: 2, D: 7 }, dependents: 160, savings: 240 * 300 }, // règle des colons : 300 par actif
+  founders: { actives: { N: 71, Q: 20, T: 2, D: 7 }, dependents: 300, savings: 240 * 300 }, // 100 actifs pour 400 colons ; les cadres restent ; épargne apportée inchangée (72 000)
   contract: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
   migrants: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
 };
@@ -309,10 +315,10 @@ const DISCONTENT = { unemployment: 80, hunger: 100, precarious: 40, rate: 0.05 }
 const IMMIGRATION = {
   originWage: { bahari: 130, visiwani: 80, continent: 60 }, // salaire d'un manœuvre au pays d'origine
   bahari: { everyWeeks: 13, baseShip: 50, subsidyPerHead: 40, subsidyBoost: 1.6,
-            activeShare: 0.6, mix: { N: 0.85, Q: 0.12, D: 0.03 }, savingsPerActive: 300 }, // épargne apportée : 3 mois de salaire de base par actif
+            activeShare: 0.25, mix: { N: 0.85, Q: 0.12, D: 0.03 }, savingsPerActive: 300 }, // épargne apportée : 3 mois de salaire de base par actif
   // Contractuels : ils n'apportent rien et renvoient chez eux une part de leur salaire (sortie d'or)
   visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1, savingsPerActive: 0, remitShare: 0.3 },
-  continent: { basePerWeek: 2.5, activeShare: 0.4, savingsPerActive: 100 },  // 1 mois de salaire de base par actif
+  continent: { basePerWeek: 2.5, activeShare: 0.25, savingsPerActive: 100 },  // 1 mois de salaire de base par actif
   officeStaff: { Q: 1 },  // bureau de l'immigration, dès qu'un canal est ouvert
 };
 // Logement : les cases d'habitation des colons au débarquement, puis les bourgs (urbanisme) et les camps laissés
@@ -338,7 +344,7 @@ const QUALIFICATIONS = { N: 'Non qualifiés (N)', Q: 'Qualifiés (Q)', T: 'Techn
 // Camp de chantier : obligatoire quand le site est hors du rayon de trajet quotidien des logements
 const CAMP = {
   commuteMaxDays: 0.2,        // ≈ 6 km, 2 h de marche ; au-delà, les ouvriers logent au camp
-  foodTPerWorkerWeek: 0.025,  // 25 kg de vivres par ouvrier et par semaine
+  foodTPerWorkerWeek: 0.005,  // 5 kg de vivres par ouvrier et par semaine (260 kg par an, travail de force)
   waterTPerWorkerWeek: 0.1,   // 100 l d'eau par semaine, à livrer s'il n'y a pas d'eau douce à côté
   bufferWeeks: 2,             // réserve visée au camp
   settleShare: 0.3,           // part des ouvriers qui restent si le camp est laissé (hameau)
@@ -804,10 +810,10 @@ const FACILITIES = {
   logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 9, max: { N: 10 }, start: { N: 5 } },
   quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10 }, start: { N: 5 } },
   // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
-  farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.45, max: { N: 20 }, start: { N: 8 } },
+  farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.833, max: { N: 20 }, start: { N: 8 } },
   // Huile de palme : cueillette et pressage, 70 kg par ouvrier et par mois (juste rentable, à calibrer)
   // Poisson : 4 pêcheurs et une barque → environ 450 kg par mois
-  fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 0.1125, max: { N: 8 }, start: { N: 4 } },
+  fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 112.5, max: { N: 8 }, start: { N: 4 } },
   palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20 }, start: { N: 10 } },
   // Forge (remplace l'atelier d'outillage) : 1 Q + 1 N → 14 caisses d'outils par mois ; 30 kg de fer en barre par caisse,
   // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
