@@ -1324,7 +1324,7 @@ const SEC_FN = {
     if (!sites.length) return '<h3>Agrandissements</h3>' + note('Aucun site de production à agrandir.');
     return '<h3>Agrandissements</h3><table class="grid"><tr><th>Site</th><th>Postes</th><th>Niveau</th></tr>'
       + sites.map(f => `<tr><td>${facilityName(f)}</td><td>${Object.keys(FACILITIES[f.type].max).map(q => `${fmt(maxOf(f, q))} ${q}`).join(' · ')}</td><td>${expandCell(f)}</td></tr>`).join('') + '</table>'
-      + note(`Chaque niveau ajoute ${fmt(EXPAND.perLevel * 100)} % de postes, jusqu’au niveau ${fmt(EXPAND.maxLevel)}.`);
+      + note(`Chaque niveau ajoute ${fmt(EXPAND.perLevel * 100)} % de postes, sans plafond : la terre libre de la case limite (un gisement, selon sa taille).`);
   },
   // Directions : les sites qu'elles gèrent (publics et privés)
   dirSites: (id, k) => {
@@ -2446,7 +2446,7 @@ function expandCell(f) {
   const lvl = f.level || 1;
   const busy = state.projects.find(p => p.type === 'expand' && p.facilityId === f.id && p.status === 'active');
   if (busy) return `${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a>`;
-  if (lvl >= EXPAND.maxLevel) return `${fmt(lvl)} (maximum)`;
+  if (lvl >= siteMaxLevel(f)) return `${fmt(lvl)} (maximum du gisement)`;
   return `${fmt(lvl)} ${button('expand-site', `Agrandir (niveau ${fmt(lvl + 1)})`, `data-id="${f.id}"`)}`;
 }
 function enterpriseSheetHtml(only) {
@@ -2485,7 +2485,7 @@ function enterpriseSheetHtml(only) {
     }
     html += '</table>';
     html += ledgerHtml(e.ent);
-    html += note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (jusqu’au niveau ${fmt(EXPAND.maxLevel)}), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
+    html += note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
 }
 
@@ -3162,7 +3162,7 @@ function buildingSpecs(type) {
     out.push(`<b>Valeur produite</b> : environ ${fmt(startOut * marketPrice(g))} par mois au prix du marché, pour ${fmt(wagesOf(F.start))} de salaires`);
     out.push(`<b>Usure des outils</b> : ${NUM_FR.format(ENTERPRISE.toolWearPerWorkerMonth)} caisse par ouvrier et par mois`);
     out.push(`<b>Stockage</b> : ${fmt(SITE_STORAGE_T)} t sur place sans entrepôt ; plein, le site s’arrête jusqu’à la collecte`);
-    out.push(`<b>Agrandissement</b> : +${fmt(EXPAND.perLevel * 100)} % de postes par niveau, jusqu’au niveau ${fmt(EXPAND.maxLevel)}${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' (selon la taille du gisement)' : ''}`);
+    out.push(`<b>Agrandissement</b> : +${fmt(EXPAND.perLevel * 100)} % de postes par niveau, sans plafond (terre libre de la case)${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' (selon la taille du gisement)' : ''}`);
     if (ENTERPRISES[eff.facility]) out.push(`<b>Exploitant</b> : ${ENTERPRISES[eff.facility].name}, avec sa propre trésorerie`);
   }
   const portKey = eff.portLevel || (eff.jetty ? 'jetty' : eff.unloadTPerWeek ? 'port' : null);
@@ -3174,7 +3174,7 @@ function buildingSpecs(type) {
     if (QUAY_SHEDS[portKey]) out.push(`<b>Abris du quai</b> : ${fmt(QUAY_SHEDS[portKey])} t de bois scié par mois ; sans eux, le quai tourne à ${fmt(QUAY_SHEDS.shortQuay * 100)} %`);
   }
   if (eff.warehouse) {
-    out.push(`<b>Capacité</b> : ${fmt(WAREHOUSE.capacityT)} t, agrandissable jusqu’à ${fmt(WAREHOUSE.capacityT * WAREHOUSE_EXPAND.maxLevel)} t (en briques)`);
+    out.push(`<b>Capacité</b> : ${fmt(WAREHOUSE.capacityT)} t, agrandissable par niveaux (en briques, 1 ha de terre par niveau)`);
     out.push('<b>Rôle</b> : reçoit la production voisine, sert les chantiers, camps et ateliers les plus proches, garde ses réserves');
     out.push('<b>Charrettes</b> : sa propre flotte, louée à la Société nationale de transport');
   }

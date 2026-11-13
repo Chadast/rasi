@@ -888,9 +888,11 @@ const NATIONAL_TRANSPORT = {
 };
 
 // Agrandissement des sites (publics et privés) : +50 % de postes par niveau, jusqu'au niveau 5
-const EXPAND = { maxLevel: 5, perLevel: 0.5, costFactor: 0.6 };
+const EXPAND = { maxLevel: Infinity, // plus de plafond : la terre libre de la case limite les agrandissements
+  perLevel: 0.5, costFactor: 0.6 };
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
-const WAREHOUSE_EXPAND = { maxLevel: 3, perLevel: 1, costFactor: 0.6 };
+const WAREHOUSE_EXPAND = { maxLevel: Infinity, // plus de plafond : 1 ha de terre par niveau
+  perLevel: 1, costFactor: 0.6 };
 const ENTERPRISE = {
   capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
   dividendRate: 0.5,            // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
