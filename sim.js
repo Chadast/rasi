@@ -963,11 +963,15 @@ function requestLicense(key, g, minQty, monthly, depotId = null) {
   state.licenses = state.licenses.filter(x => x.status === 'pending' || x.toShip > 0.5 || kept++ < 40);
   addLog(`Commerce : demande de licence d’importation (${l.name}) : ${cargo(g, qty)}, ${fmt(months)} mois de besoins.`);
 }
-// Décision du Commerce : share = 1 (accorder), 0,5 (accorder en partie), 0 (refuser)
+// Décision du Commerce : la part accordée, de 0 (refuser) à 1 (tout accorder) ; le joueur choisit le pourcentage.
+// C'est la soupape des importations : politique industrielle (laisser de la place aux producteurs du pays) et réserves d'or
 function decideLicense(id, share) {
   const l = (state.licenses || []).find(x => x.id === id);
   if (!l || l.status !== 'pending') return 'Cette demande n’est plus en attente.';
+  if (!Number.isFinite(share) || share < 0) return 'Pourcentage invalide : tapez un nombre de 0 à 100.';
+  if (share > 0 && Math.ceil(l.qty * Math.min(1, share)) < 1) return 'Ce pourcentage n’accorde même pas une unité : refusez plutôt.';
   l.decidedDay = state.day;
+  l.share = Math.min(1, share);
   if (!(share > 0)) {
     l.status = 'refused';
     addLog(`Commerce : licence refusée (${l.name}, ${cargo(l.good, l.qty)}). Nouvelle demande possible dans ${fmt(LICENSE.refusedWaitWeeks)} semaines.`);
@@ -976,9 +980,16 @@ function decideLicense(id, share) {
   l.granted = Math.ceil(l.qty * Math.min(1, share));
   l.toShip = l.granted;
   l.status = share >= 1 ? 'granted' : 'partial';
-  addLog(`Commerce : licence ${share >= 1 ? 'accordée' : 'accordée en partie'} (${l.name}) : ${cargo(l.good, l.granted)}.`);
+  addLog(`Commerce : licence ${share >= 1 ? 'accordée' : `accordée à ${fmt(l.share * 100)} %`} (${l.name}) : ${cargo(l.good, l.granted)} sur ${cargo(l.good, l.qty)} demandés.`);
   shipLicenses();
   return null;
+}
+// La part lue sur un bouton de licence : fixe (data-share) ou tapée dans la case du pourcentage (data-pct)
+function licenseShareOf(btn) {
+  if (btn.dataset.pct === undefined) return Number(btn.dataset.share);
+  const el = document.querySelector(`[data-lic-pct="${btn.dataset.id}"]`);
+  const v = Number(String(el ? el.value : '').replace(',', '.').replace('%', '').trim());
+  return el && el.value.trim() !== '' && Number.isFinite(v) ? clamp(v, 0, 100) / 100 : NaN;
 }
 // La Société importe ce que les licences accordent (si sa trésorerie le permet ; sinon elle réessaie chaque semaine)
 function shipLicenses() {
@@ -4282,7 +4293,9 @@ function merchantWeek(x, m, orders) {
     const p = merchantBuyFromProducers(x, g, want - got); got += p; value += p * marketPrice(g);
     const s = merchantBuyFromSnd(x, g, want - got); got += s; value += s * sndPrice(g);
     if (got < want - 1e-6 && x.cash < (want - got) * Math.min(marketPrice(g), sndPrice(g)) && servableGood(g)) cashLimited = true;
-    orders[g] = (orders[g] || 0) + Math.max(0, Math.min(want, demand * weeks) - got); // ce qui manque vraiment (pas l'amorce) : la Société le saura
+    // Ce qui manque vraiment (pas l'amorce), ramené à la semaine : la Société le saura. (C'est un stock visé sur plusieurs
+    // semaines ; compté tel quel comme une demande hebdomadaire, il faisait surimporter la Société.)
+    orders[g] = (orders[g] || 0) + Math.max(0, Math.min(want, demand * weeks) - got) / Math.max(1, weeks);
     // 4. Le transport du dépôt jusqu'au marché, au tarif des charrettes
     const tr = Math.min(Math.max(0, x.cash), got * GOODS[g].tons * haul);
     x.cash -= tr; toHH('profits', tr, 'services');
@@ -6641,7 +6654,7 @@ function describeAction(b) {
     case 'prio-up': case 'prio-down': return p && ['Travaux publics', `priorité ${b.dataset.action === 'prio-up' ? 'relevée' : 'abaissée'} : ${p.name}`];
     case 'corps-dismiss': return ['Travaux publics', 'renvoyer le personnel de chantier'];
     case 'corps-recall': return ['Travaux publics', 'rappeler le personnel de chantier'];
-    case 'license': { const l = (state.licenses || []).find(x => x.id === id); const sh = Number(b.dataset.share); return l && ['Commerce', `licence ${sh >= 1 ? 'accordée' : sh > 0 ? 'accordée en partie' : 'refusée'} : ${l.name}, ${cargo(l.good, l.qty)}`]; }
+    case 'license': { const l = (state.licenses || []).find(x => x.id === id); const sh = licenseShareOf(b); return l && Number.isFinite(sh) && ['Commerce', `licence ${sh >= 1 ? 'accordée' : sh > 0 ? `accordée à ${fmt(sh * 100)} %` : 'refusée'} : ${l.name}, ${GOODS[l.good].name.toLowerCase()}, ${cargo(l.good, l.qty)} demandés`]; }
     case 'end-contract': { const c = state.contracts.find(x => x.id === id); return c && ['Commerce', `résilier le contrat : ${MARKETS[c.partner].name}, ${GOODS[c.good].name.toLowerCase()}`]; }
     case 'staff-max': { const f = facilityById(id); for (const q in FACILITIES[f.type].max) f.wanted[q] = maxOf(f, q); break; }
     case 'expand-site': { const f = facilityById(id); return f && ['Économie', `agrandir : ${facilityName(f)}`]; }
@@ -6813,11 +6826,12 @@ function sndForecastImports() {
     const need = Math.floor(target - Math.max(0, snd.stock[g] || 0) - sea - local);
     snd.forecast[g] = { weekly, target, stock: snd.stock[g] || 0, sea, need: Math.max(0, need) };
     if (need * GOODS[g].importPrice < TRADERS.minImportValue) continue;
-    const unit = importQuote(g, 1, b.route).cost;
-    const qty = Math.min(need, Math.floor(Math.max(0, snd.cash - (snd.capital || D.capital) * D.keepCashShare) / Math.max(1e-9, unit)));
-    if (qty * GOODS[g].importPrice < TRADERS.minImportValue) { snd.forecast[g].blocked = 'caisse insuffisante'; continue; }
-    const err = placeImport(g, qty, true, 'snd', b.route, null, ROUTES[b.route].mode === 'sea' ? b.entry.id : null, { forTraders: true });
-    if (err) snd.forecast[g].blocked = err; else { snd.forecast[g].ordered = qty; sndDetail('Importations prévues (demande des commerçants)', 0); }
+    // Ce que les commerçants demandent s'importe sous licence du Commerce, qui en accorde la part qu'il veut
+    const open = licOpen('traders', g);
+    if (open) { if (open.status === 'pending') snd.forecast[g].blocked = 'licence d’importation des commerçants en attente au Commerce'; continue; }
+    const before = state.licenses.length;
+    requestLicense('traders', g, need, weekly * WEEKS_PER_MONTH);
+    snd.forecast[g].blocked = state.licenses.length > before ? 'licence demandée au Commerce' : 'licence refusée récemment';
   }
 }
 // Valeur du stock de la Société (au coût moyen) : une caisse qui baisse peut être un stock qui monte

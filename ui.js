@@ -1398,13 +1398,13 @@ const SEC_FN = {
   licenses: () => {
     const L = state.licenses || [], pending = L.filter(l => l.status === 'pending');
     let html = '<h3>Demandes en attente</h3>';
-    html += pending.length ? '<table class="grid"><tr><th>Demandeur</th><th>Produit</th><th>Volume</th><th>Couverture</th><th>Valeur</th><th></th></tr>'
-      + pending.map(l => `<tr><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${cargo(l.good, l.qty)}</td><td>${fmt(l.months)} mois</td><td>${fmt(importQuote(l.good, l.qty).cost)}</td>`
-        + `<td>${button('license', 'Accorder', `data-id="${l.id}" data-share="1"`)} ${button('license', 'La moitié', `data-id="${l.id}" data-share="0.5"`)} ${button('license', 'Refuser', `data-id="${l.id}" data-share="0"`)}</td></tr>`).join('') + '</table>'
+    html += pending.length ? '<table class="grid"><tr><th>Demandeur</th><th>Produit</th><th>Volume</th><th>Couverture</th><th>Valeur (sortie d’or)</th><th>Dans le pays</th><th>Décision</th></tr>'
+      + pending.map(l => `<tr><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${cargo(l.good, l.qty)}</td><td>${fmt(l.months)} mois</td><td>${fmt(importQuote(l.good, l.qty).cost)}</td><td>${licenseContext(l.good)}</td>`
+        + `<td>${licenseButtons(l)}</td></tr>`).join('') + '</table>'
       : note('Aucune demande.');
     const done = L.filter(l => l.status !== 'pending').slice(0, 8);
     if (done.length) html += '<h3>Décisions récentes</h3><table class="grid"><tr><th>Date</th><th>Demandeur</th><th>Produit</th><th>Accordé</th><th>Suite</th></tr>'
-      + done.map(l => `<tr><td>${shortDate(l.decidedDay ?? l.day)}</td><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${l.status === 'refused' ? '<span class="warn">refusé</span>' : cargo(l.good, l.granted)}</td>`
+      + done.map(l => `<tr><td>${shortDate(l.decidedDay ?? l.day)}</td><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${l.status === 'refused' ? '<span class="warn">refusé</span>' : `${cargo(l.good, l.granted)} <small>(${fmt((l.share ?? l.granted / Math.max(1, l.qty)) * 100)} % de ${cargo(l.good, l.qty)})</small>`}</td>`
         + `<td>${l.blocked ? `<span class="warn">${l.blocked}</span>` : l.toShip > 0.5 ? 'à importer' : state.ships.some(s => s.license === l.id) ? 'en mer' : l.status === 'refused' ? '—' : 'livré'}</td></tr>`).join('') + '</table>';
     return html;
   },
@@ -1797,13 +1797,23 @@ function alertsHtml() {
   }
   return html;
 }
+// Décision sur une licence : tout accorder, une part au choix (case en %, 50 par défaut), ou refuser
+const licenseButtons = l => `${button('license', 'Accorder', `data-id="${l.id}" data-share="1"`)} `
+  + `<input type="text" inputmode="numeric" class="small" value="50" data-lic-pct="${l.id}" title="Part accordée, en %" aria-label="Part accordée, en %"> % `
+  + `${button('license', 'Accorder ce %', `data-id="${l.id}" data-pct=""`)} ${button('license', 'Refuser', `data-id="${l.id}" data-share="0"`)}`;
+// Pour juger une demande : ce que le pays a déjà en stock et ce qu'il produit par mois
+function licenseContext(g) {
+  const stock = nationalStock(g) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
+  const prod = goodMonth(g).prod;
+  return `${cargo(g, stock)} en stock${prod >= 0.5 ? `, ${cargo(g, prod)} produits par mois` : ''}`;
+}
 // Les licences d'importation en attente (Commerce), à trancher aussi depuis le bureau du Gouverneur
 function governorLicensesHtml() {
   const L = (state.licenses || []).filter(l => l.status === 'pending');
   if (!L.length) return '';
   return '<p><b>Licences d’importation demandées au Commerce</b></p><table class="grid"><tr><th>Demandeur</th><th>Produit</th><th>Volume</th><th>Couverture</th><th>Valeur</th><th></th></tr>'
     + L.map(l => `<tr><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${cargo(l.good, l.qty)}</td><td>${fmt(l.months)} mois</td><td>${fmt(importQuote(l.good, l.qty).cost)}</td>`
-      + `<td>${button('license', 'Accorder', `data-id="${l.id}" data-share="1"`)} ${button('license', 'La moitié', `data-id="${l.id}" data-share="0.5"`)} ${button('license', 'Refuser', `data-id="${l.id}" data-share="0"`)}</td></tr>`).join('') + '</table>';
+      + `<td>${licenseButtons(l)}</td></tr>`).join('') + '</table>';
 }
 function governorSummary() {
   let html = alertsHtml();
@@ -3661,7 +3671,7 @@ function onAction(btn) {
     case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1); if (err) toast(err); break; }
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
-    case 'license': { const err = decideLicense(id, Number(btn.dataset.share)); toast(err || 'Décision notée'); break; }
+    case 'license': { const err = decideLicense(id, licenseShareOf(btn)); toast(err || 'Décision notée'); break; }
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'dossier-accept': { const err = decideDossier(id, 'accept'); if (err) toast(err); break; }
     case 'dossier-postpone': decideDossier(id, 'postpone'); break;
