@@ -2618,7 +2618,7 @@ function economySummary() {
     }
     html += '</table>';
   }
-  html += note(`Un investisseur emprunte à l’épargne (réserve privée : ${fmt(state.debt.reserve)}) quand une demande n’est pas servie par la production locale et que l’épargne garde au moins un mois de dépenses de l’État ; il bâtit, embauche, paie l’impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %), rembourse son prêt et verse le reste à ses propriétaires. Demande non servie ce mois : `
+  html += note(`Un investisseur emprunte à l’épargne (réserve privée : ${fmt(state.debt.reserve)}) quand une demande n’est pas servie par la production locale (importations, manques des ateliers, contrats d’export non livrés et accords non remplis) et que l’épargne garde au moins un mois de dépenses de l’État ; il bâtit, embauche, paie l’impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %), rembourse son prêt et verse le reste à ses propriétaires. Demande non servie ce mois : `
     + PRIVATE.types.map(t => `${FACILITIES[t].name.toLowerCase()} ${fmt(sig[t] || 0)}`).join(', ') + '.');
 
   const known = state.cells.filter(c => c.found);

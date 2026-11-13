@@ -3389,16 +3389,37 @@ function firmsOverdraft() {
   }
 }
 // Où la demande n'est pas servie par la production locale : ce qui s'importe, ou ce qu'on n'arrive pas à livrer
+// Demande d'exportation non servie d'un bien, par mois (patch 2, lot 7) : les volumes des contrats non livrés le mois écoulé,
+// et les volumes encore libres des lignes d'accords commerciaux plafonnées ; en quantité et en valeur (au prix de l'acheteur)
+function exportDemandMonth(g) {
+  let q = 0, v = 0;
+  for (const c of state.contracts || []) if (c.good === g && c.lastMonth) {
+    const s = Math.max(0, c.lastMonth.required - c.lastMonth.delivered);
+    q += s; v += s * (c.price ?? exportPrice(g, c.partner));
+  }
+  for (const a of activeAgreements()) for (const l of a.lines) {
+    if (l.good !== g || l.side !== 'buy' || !(l.monthly > 0) || !(l.price > 0) || !routeOpen(a.country)) continue;
+    if ((state.contracts || []).some(c => c.partner === a.country && c.good === g)) continue; // ligne servie par un contrat ferme
+    const f = Math.max(0, l.monthly - (l.lastMonth || 0));
+    q += f; v += f * l.price;
+  }
+  return { q, v };
+}
 function privateSignals() {
   const m = WEEKS_PER_MONTH, sig = {};
   const h = state.hh;
-  sig.farm = h ? qOf('food', h.supply.importT) * m * marketPrice('food') : 0;
-  for (const type of PRIVATE.types.filter(t => !['farm', 'palm'].includes(t))) {
+  // Demande non servie : importations et manques des ateliers (marché intérieur), plus la demande d'exportation non servie ;
+  // moins les invendus des producteurs du pays. L'huile de palme suit la règle commune.
+  const unserved = (g, domestic) => {
+    const ex = exportDemandMonth(g), unsold = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
+    const total = domestic + ex.q, net = Math.max(0, total - unsold);
+    return total > 1e-9 ? net * (domestic * marketPrice(g) + ex.v) / total : 0;
+  };
+  sig.farm = unserved('food', h ? qOf('food', h.supply.importT) * m : 0);
+  for (const type of PRIVATE.types.filter(t => t !== 'farm')) {
     const g = FACILITIES[type].output;
-    const unsold = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
-    sig[type] = Math.max(0, (state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m - unsold) * marketPrice(g);
+    sig[type] = unserved(g, (GOODS[g].exportOnly ? 0 : state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m);
   }
-  sig.palm = state.contracts.filter(c => c.good === 'palmOil').reduce((t, c) => t + Math.max(0, c.monthly - localOutput('palmOil') * m) * c.price, 0);
   // Moins ce que produiront les sites en chantier (publics ou privés) : on n'investit pas deux fois sur la même demande
   for (const t of PRIVATE.types) {
     const def = FACILITIES[t];
@@ -4764,13 +4785,14 @@ function domesticPricesWeek() {
   for (const g of goods) {
     const b = priceBand(g);
     const supply = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
-    const demand = state.pdemandHist.reduce((t, h) => t + (h[g] || 0), 0) / state.pdemandHist.length;
+    const exportWeek = (state.contracts || []).filter(c => c.good === g).reduce((t, c) => t + requiredVolume(c), 0) / WEEKS_PER_MONTH; // contrats d'export
+    const demand = state.pdemandHist.reduce((t, h) => t + (h[g] || 0), 0) / state.pdemandHist.length + exportWeek;
     const cover = demand > 1e-6 ? supply / demand : supply > 1e-6 ? Infinity : (D.coverLow + D.coverHigh) / 2;
     let p = state.prices[g] ?? b.ceil;
     if (cover > D.coverHigh) p *= 1 - D.maxStep * Math.min(1, (cover - D.coverHigh) / D.coverHigh);
     else if (cover < D.coverLow) p *= 1 + D.maxStep * Math.min(1, (D.coverLow - cover) / D.coverLow);
     state.prices[g] = clamp(p, b.floor, b.ceil);
-    state.priceInfo[g] = { supply, demand, cover, floor: b.floor, ceil: b.ceil, export: b.export };
+    state.priceInfo[g] = { supply, demand, exportWeek, cover, floor: b.floor, ceil: b.ceil, export: b.export };
   }
 }
 // Coût de revient d'un producteur : salaires, intrants, transport, usure, sur ses 8 dernières semaines
@@ -4999,11 +5021,11 @@ const REC_GEN = {
     for (const t in FACILITIES) {
       const tpl = facilityTemplate(t), g = FACILITIES[t].output;
       if (!tpl || PROJECTS[tpl].ministry !== m || !g || !GOODS[g]) continue;
-      const b = goodMonth(g), val = b.imp * (GOODS[g].importPrice || 0);
+      const b = goodMonth(g), ex = exportDemandMonth(g), val = b.imp * (GOODS[g].importPrice || 0) + ex.v;
       if (val < RECOMMENDATIONS.importValueMonth) continue;
-      const per = siteOutputMonth(FACILITIES[t]), n = per > 0 ? Math.min(5, Math.ceil(b.imp / per)) : 0;
-      out.push({ key: 'subst:' + g, prio: Math.min(90, 40 + val / 100), title: `Produire ${ofGood(g).replace(/^de |^d’/, '')} dans le pays`,
-        text: `Le pays consomme ${cargo(g, b.use)} par mois, en produit ${cargo(g, b.prod)} et en importe ${cargo(g, b.imp)} (environ ${fmt(val)} par mois qui partent à l’étranger). `
+      const per = siteOutputMonth(FACILITIES[t]), n = per > 0 ? Math.min(5, Math.ceil((b.imp + ex.q) / per)) : 0;
+      out.push({ key: 'subst:' + g, prio: Math.min(90, 40 + val / 100), title: b.imp > ex.q ? `Produire ${ofGood(g).replace(/^de |^d’/, '')} dans le pays` : `Produire plus ${ofGood(g)} pour l’export`,
+        text: `Le pays consomme ${cargo(g, b.use)} par mois, en produit ${cargo(g, b.prod)}${b.imp > 1e-6 ? ` et en importe ${cargo(g, b.imp)} (environ ${fmt(b.imp * (GOODS[g].importPrice || 0))} par mois qui partent à l’étranger)` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ; ' : ', et '}les acheteurs étrangers en attendent ${cargo(g, ex.q)} de plus par mois (contrats non livrés, accords non remplis, environ ${fmt(ex.v)})` : ''}. `
           + (n ? `Un site « ${FACILITIES[t].name.toLowerCase()} » en produit environ ${cargo(g, per)} par mois : ${n === 1 ? 'un site couvrirait' : `${fmtP(n)} sites couvriraient`} l’écart.` : '')
           + (FACILITIES[t].inputs || FACILITIES[t].input ? ' Il lui faudra ses intrants.' : ''),
         go: goTo('construction') });
@@ -5153,10 +5175,10 @@ const REC_GEN = {
       if (prod > 0 && u > prod * 1.5) out.push({ key: 'unsold:' + t, prio: 60, title: `${ENTERPRISES[t].name} : du stock s’accumule`,
         text: `${ENTERPRISES[t].name} gardent ${cargo(g, u)} invendus (${fmt(u / prod)} mois de production). Réduire l’effectif d’un site, ou chercher un débouché : accord commercial, vente à l’étranger.`, go: goTo('holdings') });
       // le pays importe encore ce que l'entreprise produit : un site peut grandir
-      else if (sites.length && b.imp > 0 && u < prod * 0.5) {
-        const f = sites.slice().sort((a, c) => freeHa(cellAt(c.x, c.y)) - freeHa(cellAt(a.x, a.y)))[0];
+      else if (sites.length && b.imp + exportDemandMonth(g).q > 0 && u < prod * 0.5) {
+        const f = sites.slice().sort((a, c) => freeHa(cellAt(c.x, c.y)) - freeHa(cellAt(a.x, a.y)))[0], ex = exportDemandMonth(g);
         if (freeHa(cellAt(f.x, f.y)) > 0) out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
-          text: `${ENTERPRISES[t].name} vendent ce qu’elles produisent et le pays importe encore ${cargo(g, b.imp)} par mois. Le site ${facilityName(f)} a ${fmt(freeHa(cellAt(f.x, f.y)))} ha libres autour de lui : un agrandissement (+50 % de postes) remplacerait une partie des importations.`, go: goTo('holdings') });
+          text: `${ENTERPRISES[t].name} vendent ce qu’elles produisent${b.imp > 1e-6 ? ` et le pays importe encore ${cargo(g, b.imp)} par mois` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ;' : ', et'} l’étranger en attend ${cargo(g, ex.q)} de plus par mois` : ''}. Le site ${facilityName(f)} a ${fmt(freeHa(cellAt(f.x, f.y)))} ha libres autour de lui : un agrandissement (+50 % de postes) remplacerait une partie des importations.`, go: goTo('holdings') });
       }
     }
     { const snd = state.snd || {}, slow = Object.entries(snd.stock || {}).filter(([g, q]) => GOODS[g] && !GOODS[g].well && q > 0 && weeklyUse(g) > 0 && q > weeklyUse(g) * 16)
