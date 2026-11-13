@@ -1304,7 +1304,11 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const sea = ROUTES[c.partner].mode === 'sea';
     const pid = from.id;
     const owned = exportableStock(g);
-    const qty = Math.min(surplus, owned, c.monthly / WEEKS_PER_MONTH, sea ? (quayLeft[pid] ?? 0) / GOODS[g].tons : Infinity);
+    // Rattrapage et avance : le plafond hebdomadaire n'est jamais sous le rythme normal (monthly ÷ semaines), mais s'il reste
+    // du retard sur le mois (semaines manquées), on peut rattraper jusqu'au reste du mois exigé en une seule semaine, et même
+    // l'expédier d'avance si le stock le permet.
+    const weekPace = c.monthly / WEEKS_PER_MONTH, catchUp = Math.max(0, requiredVolume(c) - (c.monthDelivered || 0));
+    const qty = Math.min(surplus, owned, Math.max(weekPace, catchUp), sea ? (quayLeft[pid] ?? 0) / GOODS[g].tons : Infinity);
     c.fromId = from.id;
     if (qty < 0.5) {
       c.reason = owned < 0.5 ? `aucun stock de producteur à vendre : ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui ne vend qu’à l’intérieur`
