@@ -7,11 +7,13 @@ const idx = (x, y) => y * S + x;
 const inMap = (x, y) => x >= 0 && y >= 0 && x < S && y < S;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Formateurs créés une seule fois (toLocaleString en recrée un à chaque appel, ce qui coûte cher dans les tableaux)
-const NUM_FR = new Intl.NumberFormat('fr-FR');
-const fmt = n => NUM_FR.format(Math.round(n));
+const NUM_FR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+// Au centième quand le nombre n'est pas entier (productivités, tonnages, prix unitaires, pourcentages) ;
+// au-delà de 1 000, à l'unité (sommes d'argent, grands tonnages) ; jamais « −0 »
+const fmt = n => { const v = Math.abs(n) >= 1000 ? Math.round(n) : Math.round(n * 100) / 100; return NUM_FR.format(v === 0 ? 0 : v); };
 // Texte venu de l'extérieur (saisi par le joueur, ou lu dans un fichier importé) : jamais interprété comme du HTML
 const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-const fmtSigned = n => (Math.round(n) > 0 ? '+' : Math.round(n) < 0 ? '−' : '') + fmt(Math.abs(n));
+const fmtSigned = n => (fmt(Math.abs(n)) === '0' ? '' : n > 0 ? '+' : '−') + fmt(Math.abs(n));
 const cellName = c => 'ABCDEFGHIJKLMNOPQRST'[c.x] + (c.y + 1);
 const cellAt = (x, y) => (inMap(x, y) ? state.cells[idx(x, y)] : null);
 const isLandCell = c => c && c.terrain !== 'sea';
@@ -320,6 +322,7 @@ function newGame(seed = MAP.seed) {
     cooldown: {},
     shipCount: 0,
     workforce: {},                     // actifs libres après l'administration, par qualification (recalculé chaque semaine)
+    worksTechs: WORKS.techStart,       // techniciens permanents des Travaux publics (un par chantier)
     corps: { ...CORPS_START },         // corps des ouvriers voulu par les Travaux publics
     projects: [],
     stages: [],     // étapes de piste : sites possibles de futurs bourgs
@@ -497,6 +500,7 @@ function adminPosts() {
   add('commerce', 'N', totalCarts());
   for (const P of allPorts()) for (const [q, n] of Object.entries(PORT_LEVELS[portLevel(P)].staff)) add('commerce', q, n);
   add('foreign', 'D', state.diplomats);
+  add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
   return by;
 }
 // Postes pourvus (part par qualification) et actifs libres pour les exploitations et le corps
@@ -584,11 +588,16 @@ function recallCorps() {
 const publicWork = p => !selfBuilt(p) && p.type !== 'segment';
 const prioOf = p => p.priority ?? p.id;
 const worksOrder = () => state.projects.filter(p => publicWork(p) && (p.status === 'active' || p.status === 'queued')).sort((a, b) => prioOf(a) - prioOf(b));
+const crewSize = () => hqBuilt('works') ? WORKS.crewPerSiteHq : WORKS.crewPerSite;
 function worksSlots() {
-  const building = hqBuilt('works') ? WORKS.slots.hq : WORKS.slots.limited;
-  const budget = Math.max(1, Math.round(building * funded('works')));
-  const crews = Math.max(1, Math.floor((state.corps.N || 0) / WORKS.crewPerSite));
-  return { building, budget, crews, n: Math.min(building, budget, crews) };
+  const fillT = state.labor ? state.labor.fill.T ?? 1 : 1;
+  const techs = Math.floor((state.worksTechs || 0) * fillT + 1e-9);          // techniciens présents (postes pourvus)
+  const budget = Math.floor(techs * funded('works') + 1e-9);                  // techniciens payés si le budget suit
+  const crews = Math.floor(corpsWanted('N') / crewSize());                    // une équipe du corps par chantier
+  const n = Math.min(techs, budget, crews);
+  const why = n >= techs && n >= crews && n >= budget ? '' : techs <= crews && techs <= budget ? 'manque de techniciens'
+    : budget <= crews ? 'manque de budget' : 'manque d’ouvriers';
+  return { techs, budget, crews, n, why };
 }
 // Lance les chantiers en attente tant qu'il reste de la place, dans l'ordre de priorité
 function startQueued() {
@@ -596,7 +605,7 @@ function startQueued() {
   let running = worksOrder().filter(p => p.status === 'active').length;
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
-    if (running >= slots.n) { p.blockers = [`en file d’attente : les Travaux publics mènent ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois`]; continue; }
+    if (running >= slots.n) { p.blockers = [`en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
     const err = launchProject(p, true);
     if (err) { p.blockers = [err]; continue; }
     running++;
@@ -623,6 +632,7 @@ function opexNeed(id) {
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + PORT_LEVELS[portLevel(P)].opexMonth, 0);
   if (o.diplomats) m += state.diplomats * WAGES.D;
+  if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.camps) m += pavedKm() * ROAD.pavedUpkeepPerKmMonth;
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
@@ -1367,7 +1377,7 @@ function progressMissions() {
   }
   state.missions = state.missions.filter(m => !m.done);
   // Offres non retenues : elles expirent
-  state.offers = state.offers.filter(o => o.expiresDay > state.day);
+  state.offers = state.offers.filter(o => o.expiresDay > state.day || o.pending);
 }
 function makeOffers(country) {
   const r = makeRng(state.seed * 104729 + state.nextId);
@@ -1389,6 +1399,7 @@ function makeOffers(country) {
     } else {
       o.factor = between(r, T.sells[g]) / (cond === 'préférence' ? DIPLOMACY.preferenceBonus : 1);
     }
+    clampToLimits(o);
     state.offers.push(o);
     made.push(o);
   }
@@ -1418,9 +1429,9 @@ function negotiate(country, M) {
     const line = T.buys[M.good];
     if (!line) report = `${name} n’achète pas ${ofGood(M.good)} : aucune offre sur ce bien.`;
     else {
-      const [, vMax, , pMax] = line;
-      const top = exportPrice(M.good, country) * pMax; // le prix le plus haut que ce pays paierait
-      const vol = Math.min(M.monthly, vMax);
+      const L = partnerLimits({ kind: 'buyer', country, good: M.good });
+      const top = L.maxPrice; // le prix le plus haut que ce pays paierait (relation comprise)
+      const vol = Math.max(1, Math.min(M.monthly, Math.floor(L.maxVol)));
       const price = Math.min(M.price, top);
       const o = { ...base, id: state.nextId++, kind: 'buyer', good: M.good, monthly: vol, price, counter: price < M.price - 0.5 || vol < M.monthly };
       state.offers.push(o); made.push(o);
@@ -1432,7 +1443,7 @@ function negotiate(country, M) {
     const line = T.sells[M.good];
     if (!line) report = `${name} ne vend pas ${ofGood(M.good)}.`;
     else {
-      const floor = line[0]; // le prix le plus bas que ce pays accepterait (part du prix mondial)
+      const floor = partnerLimits({ kind: 'supplier', country, good: M.good }).minFactor; // le prix le plus bas qu'il accepterait (relation comprise)
       const factor = Math.max(M.price, floor);
       const o = { ...base, id: state.nextId++, kind: 'supplier', good: M.good, factor, counter: factor > M.price + 0.005 };
       state.offers.push(o); made.push(o);
@@ -2180,7 +2191,7 @@ function researchHtml(ministry, title = ministry ? 'Veille technologique' : 'Tou
 // Livraisons (Rasi vend), achats (un fournisseur étranger), accords commerciaux et prêts sont lus sous la même forme :
 // parties, objet, préavis, début, fin, renégociation, prix ou taux, volumes, produits couverts, garanties, pénalités, état.
 // Un taux en pour cent, à une décimale
-const pct1 = r => NUM_FR.format(Math.round(r * 1000) / 10);
+const pct1 = r => NUM_FR.format(Math.round(r * 10000) / 100);
 const CONTRACT_STATES = { notice: 'en préavis', active: 'actif', late: 'en retard', expired: 'expiré', default: 'en défaut' };
 function stateContracts() {
   const out = [], day = state.day, rename = d => d === null || d === undefined ? '—' : shortDate(d);
@@ -2225,13 +2236,22 @@ function stateContractsHtml() {
 
 // ---------- Négociation (phase 4) ----------
 // Ce que le partenaire accepte, selon ses besoins (ce qu'il achète), ses surplus (ce qu'il vend), ce qu'il peut prêter, et la relation
+const relationBoost = country => ((state.relations[country] ?? DIPLOMACY.relationStart) - 50) * NEGOTIATION.relationEffect;
 function partnerLimits(o) {
   const T = MARKETS[o.country], rel = state.relations[o.country] ?? DIPLOMACY.relationStart;
-  const b = (rel - 50) * NEGOTIATION.relationEffect;
-  if (o.kind === 'buyer') { const l = T.buys[o.good] || [o.monthly, o.monthly, 1, 1]; return { maxPrice: exportPrice(o.good, o.country) * l[3] * (1 + b), maxVol: l[1] * (1 + b) }; }
-  if (o.kind === 'supplier') { const l = T.sells[o.good] || [o.factor, o.factor]; return { minFactor: l[0] * (1 - b) }; }
+  const b = relationBoost(o.country);
+  const pref = o.condition === 'préférence' ? DIPLOMACY.preferenceBonus : 1; // une clause de préférence élargit un peu le prix accepté
+  if (o.kind === 'buyer') { const l = T.buys[o.good] || [o.monthly, o.monthly, 1, 1]; return { maxPrice: exportPrice(o.good, o.country) * l[3] * (1 + b) * pref, maxVol: Math.max(1, l[1] * (1 + b)) }; }
+  if (o.kind === 'supplier') { const l = T.sells[o.good] || [o.factor, o.factor]; return { minFactor: l[0] * (1 - b) / pref }; }
   if (o.kind === 'loan') { const L = LENDERS[o.country]; return { minRate: L.rate * 0.85 * (1.3 - rel / 200), maxAmount: L.max * (1 + b), maxYears: L.years[1] + NEGOTIATION.loanExtraYears, inKind: Object.keys(T.buys) }; }
   return {};
+}
+// Une offre ne dépasse jamais les limites de celui qui la fait (relation comprise)
+function clampToLimits(o) {
+  const L = partnerLimits(o);
+  if (o.kind === 'buyer') { o.price = Math.min(o.price, L.maxPrice); o.monthly = Math.max(1, Math.min(o.monthly, Math.floor(L.maxVol))); }
+  if (o.kind === 'supplier') o.factor = Math.max(o.factor, L.minFactor);
+  return o;
 }
 // Les conditions actuelles d'une offre, sous la forme d'une demande (le formulaire part de là)
 function offerTerms(o) {
@@ -2269,11 +2289,11 @@ function partnerAnswer(o, ask) {
     gap(ask.years > b || ask.years < a ? 0.1 : 0, `durée : entre ${a} et ${b} ans`);
     terms.years = clamp(ask.years, a, b);
   }
-  if (!gaps.length) return { verdict: 'accept', terms: ask };
+  if (!gaps.length) return { verdict: 'accept', terms: ask, gaps };
   const worst = Math.max(...gaps.map(x => x[0]));
   const why = gaps.sort((x, y) => y[0] - x[0]).map(x => x[1]).join(' ; ');
-  if (worst > NEGOTIATION.tolerance || (o.round || 0) + 1 >= NEGOTIATION.rounds) return { verdict: 'refuse', why };
-  return { verdict: 'counter', terms, why };
+  if (worst > NEGOTIATION.tolerance || (o.round || 0) + 1 >= NEGOTIATION.rounds) return { verdict: 'refuse', why, gaps };
+  return { verdict: 'counter', terms, why, gaps };
 }
 // Appliquer des conditions à une offre (et recalculer ce qui en dépend)
 function applyTerms(o, t) {
@@ -2287,35 +2307,79 @@ function applyTerms(o, t) {
     else if (t.guarantee === 'export' && o.guarantee.kind !== 'export') { const g = t.good; o.guarantee = { kind: 'export', good: g, monthly: Math.max(1, Math.round((MARKETS[o.country].buys[g] || [1])[0])), price: exportPrice(g, o.country) * LOANS.exportDiscount }; }
   } else if (o.kind === 'agreement') Object.assign(o, { years: t.years, months: t.years * 12 });
 }
-// La contre-proposition du joueur : réponse immédiate de l'envoyé ; un accord est signé tout de suite
+// Une demande du joueur, en clair (journal des choix, journal de la négociation)
+function askText(o, a) {
+  if (!a) return '';
+  if (o.kind === 'buyer') return `${cargo(o.good, a.monthly)} par mois à ${fmt(a.price)}, ${fmt(a.months)} mois, préavis ${fmt(a.notice)} mois`;
+  if (o.kind === 'supplier') return `${GOODS[o.good].name.toLowerCase()} à ${fmt(a.factor * 100)} % du prix mondial, ${fmt(a.months)} mois`;
+  if (o.kind === 'loan') return `${fmt(a.amount)} à ${pct1(a.rate)} % sur ${fmt(a.years)} ans`;
+  if (o.kind === 'agreement') return `accord sur ${fmt(a.years)} ans`;
+  return '';
+}
+// Ce que la réponse révèle des limites du partenaire (gardé sur l'offre)
+function learnLimits(o, ans) {
+  const L = partnerLimits(o), k = o.known = o.known || {};
+  for (const [, label] of ans.gaps || []) {
+    if (label.startsWith('prix')) { if (o.kind === 'buyer') k.maxPrice = L.maxPrice; else if (o.kind === 'supplier') k.minFactor = L.minFactor; }
+    if (label.startsWith('volume')) k.maxVol = L.maxVol;
+    if (label.startsWith('taux')) k.minRate = L.minRate;
+    if (label.startsWith('montant')) k.maxAmount = L.maxAmount;
+    if (label.startsWith('durée') && o.kind === 'loan') k.maxYears = L.maxYears;
+  }
+}
+// La contre-proposition du joueur part chez le partenaire ; son envoyé consulte sa marge de manœuvre, la réponse revient en 1 à 2 semaines
 function counterOffer(id, ask) {
   const o = state.offers.find(x => x.id === id);
   if (!o) return 'Offre introuvable.';
   if (o.locked) return 'La négociation est close : le partenaire maintient sa dernière offre.';
+  if (o.pending) return 'Une proposition attend déjà sa réponse.';
   const name = MARKETS[o.country].name;
+  const r = makeRng(state.seed * 7919 + o.id * 31 + (o.round || 0));
+  const [a, b] = NEGOTIATION.answerWeeks;
+  const weeks = a + Math.floor(r() * (b - a + 1));
+  o.pending = { ask, day: state.day, dueDay: state.day + weeks * 7 };
+  o.expiresDay = Math.max(o.expiresDay, o.pending.dueDay + 7); // l'offre ne peut pas expirer avant la réponse
+  o.log = o.log || [];
+  o.log.push({ round: (o.round || 0) + 1, day: state.day, ask: askText(o, ask), answer: null });
+  return `Proposition transmise à ${name} : réponse dans ${fmt(weeks)} semaine${weeks > 1 ? 's' : ''}.`;
+}
+// Chaque semaine : les réponses arrivées
+function negotiationAnswers() {
+  for (const o of [...state.offers]) if (o.pending && o.pending.dueDay <= state.day) answerCounter(o);
+}
+function answerCounter(o) {
+  const name = MARKETS[o.country].name, ask = o.pending.ask;
+  delete o.pending;
   const ans = partnerAnswer(o, ask);
+  learnLimits(o, ans);
   o.round = (o.round || 0) + 1;
   o.history = o.history || [];
+  o.log = o.log || [];
+  const entry = o.log[o.log.length - 1] || {};
+  entry.answerDay = state.day;
   if (ans.verdict === 'accept') {
     applyTerms(o, ask);
+    entry.answer = 'accepte'; entry.verdict = 'accept';
     o.history.push(`Tour ${o.round} : ${name} accepte.`);
     addLog(`Négociation avec ${name} : ${name} accepte notre proposition.`);
     const err = acceptOffer(o.id);
-    return err || `${name} accepte : contrat signé.`;
+    if (err) { entry.answer += ` ; signature impossible : ${err}`; addLog(`Négociation avec ${name} : signature impossible (${err}).`); }
+    return;
   }
   if (ans.verdict === 'counter') {
     applyTerms(o, ans.terms);
+    entry.answer = `revient avec ${askText(o, offerTerms(o))} (${ans.why})`; entry.verdict = 'counter';
     o.history.push(`Tour ${o.round} : ${name} revient avec une autre offre (${ans.why}).`);
     addLog(`Négociation avec ${name} (tour ${o.round}) : contre-offre — ${ans.why}.`);
-    return `${name} fait une contre-offre (${ans.why}).`;
+    return;
   }
   o.locked = true;
   changeRelation(o.country, NEGOTIATION.failRelation);
+  entry.answer = `refuse (${ans.why}) et maintient sa dernière offre`; entry.verdict = 'refuse';
   o.history.push(`Tour ${o.round} : ${name} refuse (${ans.why}) et maintient sa dernière offre.`);
   addLog(`Négociation avec ${name} : refus (${ans.why}). Le partenaire maintient sa dernière offre ; la relation baisse un peu.`);
-  return `${name} refuse : ${ans.why}.`;
 }
-const counterButton = o => o.locked ? '' : button('counter-open', ui.counter === o.id ? 'Négocier…' : 'Contre-proposer', `data-id="${o.id}"`);
+const counterButton = o => o.locked ? '' : o.pending ? `<small class="warn">en attente de réponse (vers le ${shortDate(o.pending.dueDay)})</small>` : button('counter-open', ui.counter === o.id ? 'Négocier…' : 'Contre-proposer', `data-id="${o.id}"`);
 // Le formulaire de contre-proposition, sous la ligne de l'offre
 function counterFormHtml(o) {
   const t = offerTerms(o), f = (k, v, step = 1, extra = '') => `<input type="number" step="${step}" value="${v}" data-cf="${k}" class="small" ${extra}>`;
@@ -2390,7 +2454,7 @@ function endContract(id) {
   const c = state.contracts.find(x => x.id === id);
   if (!c) return;
   state.contracts = state.contracts.filter(x => x !== c);
-  changeRelation(c.partner, -DIPLOMACY.relationLossMax);
+  changeRelation(c.partner, -DIPLOMACY.terminationLoss);
   addLog(`Contrat avec ${MARKETS[c.partner].name} résilié (${GOODS[c.good].name.toLowerCase()}) : la relation se dégrade.`);
 }
 
@@ -2430,6 +2494,7 @@ function tick() {
     ['advanceShips', advanceShips],       // 2. navires et caravanes d'importation
     ['immigrate', immigrate],             //    canaux d'immigration, fins de contrat
     ['progressMissions', progressMissions], //  missions commerciales : coût, retour avec des offres
+    ['negotiationAnswers', negotiationAnswers], // réponses des partenaires aux contre-propositions
     ['foreignVisits', foreignVisits],     //    missions étrangères venues d'elles-mêmes
     ['roadsWeek', roadsWeek],             //    entretien des routes empierrées
     ['unloadPort', unloadPort],           // 3. déchargement au port
@@ -5075,7 +5140,7 @@ const EXT_LABELS = {
 const AUDIT_STEPS = {
   between: 'Décisions du joueur entre deux semaines (commandes, dossiers, prêts, recapitalisations)',
   openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
-  immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', foreignVisits: 'Missions étrangères',
+  immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
   roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', logistics: 'Logistique, importations et exportations',
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société nationale de transport (salaires, charrettes)', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
@@ -5226,7 +5291,7 @@ function describeAction(b) {
     case 'agreement-contract': toast(contractUnderAgreement(id, btn.dataset.good) || 'Contrat signé'); break;
     case 'accept-offer': return ['Relations extérieures', `offre retenue : ${offerText(o)}`];
     case 'reject-offer': return ['Relations extérieures', `offre écartée : ${offerText(o)}`];
-    case 'send-counter': return o && ['Relations extérieures', `contre-proposition : ${offerText(o)}`];
+    case 'send-counter': return o && ['Relations extérieures', `contre-proposition à ${MARKETS[o.country].name} : ${askText(o, readCounterForm(o))}`];
     case 'research-start': { const k = b.dataset.tech; return ['Recherche', `programme de recherche : ${TECHS[k].name} (tutelle : ${bureauName(techMinistry(k))})`]; }
     case 'research-stop': { const k = b.dataset.tech; return [bureauName(techMinistry(k)), `programme arrêté : ${TECHS[k].name}`]; }
     case 'modernize': return ['Économie', `moderniser : ${ENTERPRISES[b.dataset.type].name}`];
@@ -5266,6 +5331,7 @@ function describeInput(t) {
   if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
   if (ds.carts) return ['Commerce', `charrettes de ${depotById(Number(ds.carts)).name} : ${v}`];
   if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
+  if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];
   if (ds.staff) return ['Économie', `effectif ${ds.q} de ${facilityName(facilityById(Number(ds.staff)))} : ${v}`];
   if (ds.reserve) return ['Commerce', `réserve de ${GOODS[ds.good].name.toLowerCase()} à ${depotById(Number(ds.reserve)).name} : ${v}`];
   return null;
@@ -5297,7 +5363,7 @@ function exportChoices() {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 19; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 20; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -5333,6 +5399,7 @@ function applyState(s) {
   }
   ensureMoneyState();
   state.districts = state.districts || [];
+  migrateFinale(fromVersion);
   // Une partie d'avant la phase 2 garde ses ministères tels quels (bâtiments considérés comme existants)
   if (fromVersion < 17 && !state.hqGranted) state.hqGranted = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
   hover = selected = null;
@@ -5340,6 +5407,12 @@ function applyState(s) {
   cancelPick();
   afterMapChange();
   render();
+}
+
+// Mise à jour « v2 finale » : chaque nouveau champ reçoit sa valeur par défaut dans une partie plus ancienne
+function migrateFinale(fromVersion) {
+  // Lot 1 : techniciens des Travaux publics (une partie ancienne garde sa capacité : 5 chantiers avec le siège, 2 sans)
+  if (state.worksTechs === undefined) state.worksTechs = hqBuilt('works') ? 5 : WORKS.techStart;
 }
 
 // Plusieurs parties sauvegardées dans le navigateur : une liste (nom, date de jeu, date d'enregistrement),

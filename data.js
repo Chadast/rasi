@@ -155,6 +155,7 @@ const NEGOTIATION = {
   tolerance: 0.2,          // au-delà de 20 % d'écart avec ce qu'il accepte, le partenaire refuse
   relationEffect: 0.004,   // chaque point de relation au-dessus de 50 élargit ses limites de 0,4 % (et les resserre en dessous)
   failRelation: -2,        // relation perdue sur un échec
+  answerWeeks: [1, 2],     // l'envoyé du partenaire consulte sa marge de manœuvre : réponse en 1 à 2 semaines
   noticeMonths: [1, 6],    // préavis acceptés
   months: [12, 60],        // durées de contrat acceptées (mois)
   agreementYears: [3, 10], // durées d'accord acceptées (ans)
@@ -170,8 +171,9 @@ const DIPLOMACY = {
   preferenceBonus: 1.05,   // une clause de préférence améliore le prix de 5 % et la relation
   penaltyShare: 0.25,      // pénalité : 25 % de la valeur non livrée
   deliveredOk: 0.9,        // livrer au moins 90 % du volume du mois
-  relationLossMax: 10,     // relation perdue pour un mois sans rien livrer
-  relationGain: 1,         // relation gagnée pour un mois bien livré
+  relationLossMax: 4,      // relation perdue pour un mois sans rien livrer (proportionnelle à la part non livrée)
+  relationGain: 2,         // relation gagnée pour un mois bien livré
+  terminationLoss: 10,     // relation perdue quand Rasi résilie un contrat avant son terme
   noticeMonths: 3,         // préavis : aucune livraison exigée pendant les 3 premiers mois
   rampMonths: 3,           // puis 50 % du volume pendant un trimestre, 100 % ensuite
   rampShare: 0.5,
@@ -219,7 +221,15 @@ const CORPS_START = { N: 25, Q: 3 };
 // Chantiers simultanés : selon le bâtiment (siège ou non), le budget, et les ouvriers (un chantier par équipe de 8 N du corps).
 // Personnel de chantier renvoyé : il retourne dans la réserve ; au rappel, ne reviennent que ceux encore disponibles
 // (10 % de moins chaque semaine), le reste se recrute peu à peu (15 % de l'écart par semaine, au moins 2).
-const WORKS = { slots: { limited: 2, hq: 5 }, crewPerSite: 8, recruitShare: 0.15, recruitMin: 2, recallDecay: 0.1 };
+// Chantiers simultanés = le plus petit de : techniciens (T) permanents du ministère (un par chantier), équipes du corps (N).
+const WORKS = {
+  techStart: 2,          // techniciens permanents des Travaux publics au départ (un par chantier mené à la fois)
+  crewPerSite: 8,        // ouvriers N du corps par chantier (une équipe)
+  crewPerSiteHq: 6,      // avec le siège des Travaux publics, les équipes passent à 6 ouvriers
+  recruitShare: 0.15,    // recrutement : 15 % de l'écart par semaine
+  recruitMin: 2,         // au moins 2 recrues par semaine
+  recallDecay: 0.1,      // renvoyés encore rappelables : −10 % par semaine
+};
 // Pas d'intrants, pas de production : après 2 semaines sans intrants, les ouvriers d'un atelier passent au chômage technique
 const TECH_IDLE_WEEKS = 2;
 // Licences d'importation (contrôle des changes) : la Société nationale de distribution est la seule importatrice ;
@@ -617,7 +627,7 @@ const RESEARCH = {
   learnShare: 0.02,       // apprentissage : 2 % de la valeur produite par le secteur compte comme effort de recherche
   rushExponent: 0.5,      // programme plus court que le rythme normal : coût × (rythme normal ÷ délai)^0,5
   adoptCost: 150,         // modernisation d'un site, par niveau du site (payée par son entreprise)
-  startYield: 0.7,        // rendement d'une amélioration à l'adoption
+  startYield: 0.5,        // rendement d'une amélioration à l'adoption (50 % de l'effet), puis 100 % après 12 mois d'activité
   practiceMonths: 12,     // mois d'activité pour atteindre 100 %
 };
 // Directions des ministères (mise à jour qualité de vie) : chacune gère des types de sites, avec leurs projets,
@@ -781,7 +791,7 @@ const MINISTRY_HQ = {
   limitedEfficiency: 0.5,      // portefeuille tenu par le Gouverneur
   overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
   limitedProjects: 2,
-  interimCorps: { N: 15, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
+  interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   essential: { works: 'hqWorks', commerce: 'hqCommerce', economy: 'hqEconomy', agriculture: 'hqAgriculture' },
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances)
   hosts: { works: 'finance', commerce: 'finance', economy: 'finance', agriculture: 'finance', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
@@ -923,7 +933,7 @@ const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, of
   ...ADMIN_PLAN.map(a => ({ months: a.months, ministry: a.ministry }))];
 // Ce qu'un ministère fusionné ne peut pas faire tant que son portefeuille n'a pas de siège (les fonctions bloquées)
 const BLOCKED_WITHOUT_HQ = {
-  works: 'plus de 2 chantiers à la fois ; plus de 15 N et 3 Q de personnel de chantier',
+  works: 'plus de 16 N et 3 Q de personnel de chantier ; les équipes de 6 ouvriers (8 sans siège)',
   foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
   research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
   commerce: 'les commandes spéciales (pas de stock de précaution : on reste fragile) ; les accords commerciaux attendent aussi les Relations extérieures',

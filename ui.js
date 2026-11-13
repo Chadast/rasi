@@ -1242,12 +1242,13 @@ const SEC_FN = {
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
   worksQueue: () => {
     const list = worksOrder(), sl = worksSlots(), running = list.filter(p => p.status === 'active').length;
-    let html = `<h3>File des chantiers</h3><p><b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(bâtiment : ${fmt(sl.building)} · budget : ${fmt(sl.budget)} · équipes du corps : ${fmt(sl.crews)})</small></p>`;
+    let html = `<h3>File des chantiers</h3><p><b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small></p>`;
+    let rank = 0;
     if (!list.length) return html + note('Aucun chantier commandé.');
     html += '<table class="grid"><tr><th>Rang</th><th>Projet</th><th>Maître d’ouvrage</th><th>État</th><th>Avancement</th><th>ETA</th><th></th></tr>';
     list.forEach((p, i) => {
       html += `<tr><td>${i + 1}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${bureauName(p.ministry)}</td>`
-        + `<td>${statusText(p)}${p.status === 'active' && !p.working && p.blockers[0] ? ' ' + blockStamp(p.blockers) : ''}</td>`
+        + `<td>${statusText(p)}${p.status === 'active' && !p.working && p.blockers[0] ? ' ' + blockStamp(p.blockers) : ''}${p.status === 'queued' ? `<br><small>démarre dès qu’une place se libère : rang n° ${fmt(++rank)}${running >= sl.n ? ` (${sl.why || 'toutes les places sont prises'})` : p.blockers && p.blockers[0] && !/file d’attente/.test(p.blockers[0]) ? ` (${p.blockers[0]})` : ''}</small>` : ''}</td>`
         + `<td>${p.status === 'active' ? bar(p.progress) : '—'}</td><td>${p.status === 'active' ? etaText(p) : '—'}</td>`
         + `<td>${button('prio-up', '↑', `data-id="${p.id}" title="Monter" ${i === 0 ? 'disabled' : ''}`)} ${button('prio-down', '↓', `data-id="${p.id}" title="Descendre" ${i === list.length - 1 ? 'disabled' : ''}`)}</td></tr>`;
     });
@@ -1257,6 +1258,8 @@ const SEC_FN = {
   corps: () => {
     const o = MINISTRY_OPEX.works, fill = q => state.labor ? state.labor.fill[q] ?? 1 : 1;
     let html = '<h3>Personnel des Travaux publics</h3><table class="grid"><tr><th>Personnel</th><th>Qualif.</th><th>Effectif maximal</th><th>Embauchés</th><th>Présents</th><th>Renvoyés rappelables</th></tr>';
+    const fT = Math.floor((state.worksTechs || 0) * fill('T'));
+    html += `<tr><td>Techniciens de chantier (permanents, un par chantier)</td><td>T</td><td><input type="number" min="0" step="1" value="${state.worksTechs || 0}" data-works-techs="1" class="small"></td><td>${fmt(fT)}</td><td>${fmt(fT)}</td><td>—</td></tr>`;
     for (const q in o.staff || {}) html += `<tr><td>Administratif (permanent)</td><td>${q}</td><td>${fmt(o.staff[q])}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>—</td></tr>`;
     for (const q in state.corps) html += `<tr><td>Chantier</td><td>${q}</td><td><input type="number" min="0" step="1" ${isFinite(corpsCap(q)) ? `max="${corpsCap(q)}"` : ''} value="${Math.min(state.corps[q], corpsCap(q))}" data-corps="${q}" class="small">${isFinite(corpsCap(q)) ? ` <small>plafond ${fmt(corpsCap(q))} tant que les Travaux publics sont un portefeuille</small>` : ''}</td>`
       + `<td>${fmt(corpsHired(q))}</td><td>${fmt(corpsSize(q))}</td><td>${(state.corpsRecall || {})[q] >= 1 ? fmt(state.corpsRecall[q]) : '—'}</td></tr>`;
@@ -2656,7 +2659,7 @@ function foreignSummary() {
         price = `${fmt(o.factor * 100)} % du prix mondial`;
         gain = landed < now - 0.5 ? `<span class="pos">rendu ${fmt(landed)}, contre ${fmt(now)} aujourd’hui</span>` : `<span class="warn">rendu ${fmt(landed)}, pas mieux que ${fmt(now)}</span>`;
       }
-      html += `<tr><td>${MARKETS[o.country].name}${o.counter || o.round ? '<br><small class="warn">contre-offre</small>' : ''}${o.locked ? '<br><small>négociation close</small>' : ''}</td><td>${what}</td><td>${vol}</td><td>${price}</td><td>${gain}</td><td>${fmt(o.months)} mois</td><td>${o.condition || '—'}</td><td>${shortDate(o.expiresDay)}</td>`
+      html += `<tr><td>${MARKETS[o.country].name}${o.pending ? '<br><small class="warn">en attente de réponse</small>' : o.counter || o.round ? '<br><small class="warn">contre-offre</small>' : ''}${o.locked ? '<br><small>négociation close</small>' : ''}</td><td>${what}</td><td>${vol}</td><td>${price}</td><td>${gain}</td><td>${fmt(o.months)} mois</td><td>${o.condition || '—'}</td><td>${shortDate(o.expiresDay)}</td>`
         + `<td>${button('accept-offer', o.kind === 'buyer' ? 'Signer' : 'Retenir', `data-id="${o.id}"`)} ${counterButton(o)} ${button('reject-offer', 'Écarter', `data-id="${o.id}"`)}</td></tr>`;
       if (ui.counter === o.id) html += counterFormHtml(o);
     }
@@ -2798,7 +2801,7 @@ function buildingSpecs(type) {
   if (tpl.hq) {
     const m = tpl.ministry;
     if (MINISTRY_HQ.peripheral[m]) out.push(`<b>Effet</b> : le ministère ${bureauName(m)} n’existe qu’avec ce bâtiment`);
-    else out.push(`<b>Effet</b> : sans lui, le ministère ${bureauName(m)} agit à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${m === 'works' ? ` et ne mène que ${fmt(WORKS.slots.limited)} chantiers à la fois (${fmt(WORKS.slots.hq)} avec lui)` : ''}`);
+    else out.push(`<b>Effet</b> : sans lui, le ministère ${bureauName(m)} agit à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${m === 'works' ? ` ; avec lui, les équipes de chantier passent de ${fmt(WORKS.crewPerSite)} à ${fmt(WORKS.crewPerSiteHq)} ouvriers` : ''}`);
   }
   if (eff.town) {
     out.push(`<b>Lots à bâtir</b> : ${fmt(TOWN.housing)} places de logement (un hameau sans urbanisme : ${fmt(HOUSING.unplannedLots)})`);
@@ -3193,7 +3196,7 @@ function onAction(btn) {
     case 'research-stop': { const k = btn.dataset.tech; R_().programs = R_().programs.filter(p => p.tech !== k); addLog(`Programme de recherche « ${TECHS[k].name} » arrêté.`); break; }
     case 'modernize': toast(modernize(btn.dataset.type) || 'Sites modernisés'); break;
     case 'counter-close': ui.counter = null; break;
-    case 'send-counter': { const o = state.offers.find(x => x.id === id); if (o) { const msg = counterOffer(id, readCounterForm(o)); toast(msg); if (!state.offers.includes(o) || o.locked) ui.counter = null; } break; }
+    case 'send-counter': { const o = state.offers.find(x => x.id === id); if (o) { const msg = counterOffer(id, readCounterForm(o)); toast(msg); if (o.pending || !state.offers.includes(o) || o.locked) ui.counter = null; } break; }
     case 'recruit-diplomat': state.diplomats += 1; updateLabor(); addLog(`Les Relations extérieures recrutent un envoyé (${fmt(WAGES.D)} par mois).`); break;
     case 'end-contract': endContract(id); break;
   }
@@ -3344,6 +3347,12 @@ function setupUi() {
       w.carts = (w.carts || 0) + delta;
       port.carts -= delta;
       if (delta) addLog(`${fmt(Math.abs(delta))} charrettes ${delta > 0 ? `quittent le port pour ${w.name}` : `reviennent de ${w.name} au port`}.`);
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.worksTechs) {
+      state.worksTechs = Math.max(0, Math.floor(Number(e.target.value) || 0));
       e.target.blur();
       render();
       return;
