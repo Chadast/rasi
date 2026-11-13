@@ -1225,6 +1225,7 @@ const SECRETARIATS = {
     ['Transport', ['@fn:transport', '@fn:carts', 'commerce:Flux en cours']],
   ],
   holdings: [
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Budget', ['@opex', '@capex']]]],
     ['Entreprises publiques', ['@fn:holdings']],
     ['Friches', ['@fn:holdingsFriches']],
   ],
@@ -1599,6 +1600,7 @@ const BUREAU_VIEWS = {
   economy: economySummary,
   commerce: commerceSummary,
   transport: transportSummary,
+  holdings: holdingsSummary,
   works: worksSummary,
   interior: interiorSummary,
   foreign: foreignSummary,
@@ -2533,6 +2535,23 @@ function merchantsHtml() {
   return html;
 }
 // Participations publiques : toutes les entreprises publiques sur une page ; les leviers sur la ligne de chaque site
+// Résumé des Participations publiques : le portefeuille de l'État en un coup d'œil
+function holdingsSummary() {
+  const ents = Object.keys(state.enterprises).map(t => state.enterprises[t]);
+  const sites = state.facilities.filter(f => !f.firm && !f.ruin).length;
+  const cash = ents.reduce((t, e) => t + e.cash, 0) + state.snd.cash + (state.snt ? state.snt.cash : 0);
+  const adv = ents.reduce((t, e) => t + (e.advance || 0), 0) + (state.snd.advance || 0) + (state.snt ? state.snt.advance || 0 : 0);
+  const div = ents.reduce((t, e) => t + (e.dividends || 0), 0) + (state.snd.dividends || 0) + (state.snt ? state.snt.dividends || 0 : 0);
+  return kpis([
+    ['Entreprises publiques', fmt(ents.filter(e => e.cash || e.dividends).length + 1 + (state.snt ? 1 : 0))],
+    ['Sites en régie', fmt(sites)],
+    ['Trésorerie des entreprises', fmt(cash), cash < 0 ? 'neg' : ''],
+    ['Avances du Trésor', fmt(adv), adv > 0 ? 'neg' : ''],
+    ['Dividendes versés', fmt(div)],
+    ['Dividende', fmt(state.dividendRate * 100) + ' %'],
+    ['Friches', fmt(friches().length), friches().length ? 'neg' : ''],
+  ]);
+}
 function holdingsHtml() {
   let html = '<h3>Entreprises publiques</h3>';
   html += `<div class="form">Dividende <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices du mois · Réserve de sécurité <input type="number" min="0" max="24" step="1" value="${entReserveMonths()}" data-rate="entReserve" class="small"> mois de salaires</div>`;

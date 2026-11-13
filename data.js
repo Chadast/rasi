@@ -665,6 +665,9 @@ const PROJECTS = {
   hqTransport: { cat: 'administration', name: 'Capitainerie et bureau des transports', ministry: 'transport', site: 'coast', hq: true,
     description: 'Capitainerie et bureau des transports : quais et charrettes à plein régime.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  hqHoldings: { cat: 'administration', name: 'Bureau des participations publiques', ministry: 'holdings', site: 'town', hq: true,
+    description: 'Les comptes et les leviers de toutes les entreprises publiques réunis dans un même bureau : le ministère des Participations publiques devient indépendant.',
+    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
   hqEconomy: { cat: 'administration', name: 'Bureau de l’économie et des mines', ministry: 'economy', site: 'town', hq: true,
     description: 'Service des mines et de l’économie : plus de deux chantiers de production à la fois.',
     materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
@@ -949,9 +952,9 @@ const MINISTRY_HQ = {
   overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
   limitedProjects: 2,
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
-  essential: { works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', agriculture: 'hqAgriculture' },
+  essential: { works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', agriculture: 'hqAgriculture' },
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances)
-  hosts: { works: 'finance', commerce: 'finance', transport: 'finance', economy: 'finance', agriculture: 'finance', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
+  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', agriculture: 'finance', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
   peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
 };
 // Entrepôts durables : chaque agrandissement d'un entrepôt se bâtit en briques (milliers par niveau atteint)
@@ -1112,6 +1115,7 @@ const MINISTRY_OPEX = {
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
+  holdings: { label: 'Bureau des participations de l’État', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
   transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service (multiplicateur du quai)', floor: 0 },
 };
 const BUDGET = {
@@ -1121,7 +1125,7 @@ const BUDGET = {
   resumeMonths: 1,            // les chantiers arrêtés reprennent quand la trésorerie couvre un mois de dépenses
 };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
-const STOP_ORDER = ['economy', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'interior', 'finance'];
+const STOP_ORDER = ['economy', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'interior', 'finance'];
 
 // ---------- Dette locale ----------
 const DEBT = {
