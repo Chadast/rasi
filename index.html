@@ -362,8 +362,15 @@
   #panel .wide { width: 100%; margin-top: 8px; }
   #panel p.warn { font-size: 14.5px; }
 
-  #cellview { position: absolute; inset: 12px; background: var(--paper); border: 1.5px solid var(--ink); display: flex; flex-direction: column; z-index: 5; overflow: hidden; }
+  #cellview { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(40, 32, 20, 0.25); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
   #cellview[hidden] { display: none; }
+  #cellview .cv-card { width: min(1040px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--paper); border: 1.5px solid var(--ink); display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
+  #cellview .cv-card .cv-body { flex: none; overflow: visible; }
+  #cellview .cv-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 18px; padding: 0 12px 12px; }
+  #cellview .cv-sections h3 { margin-top: 8px; }
+  .catalog.recs .card { height: 210px; cursor: pointer; }
+  .catalog.recs .card:hover { border-color: var(--accent, var(--ink)); box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
   #cellview .cv-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 3px double var(--ink); }
   #cellview .cv-head .close { margin-left: auto; }
   #cellview .cv-body { display: flex; gap: 12px; padding: 10px; overflow: auto; flex: 1; min-height: 0; }
@@ -469,7 +476,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261207';
+    const VERSION = '20261208';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     for (const f of ['data.js', 'sim.js', 'ui.js']) {
       const s = document.createElement('script');

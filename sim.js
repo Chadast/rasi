@@ -13,6 +13,8 @@ const NUM_FR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const fmt = n => { const v = Math.abs(n) >= 1000 ? Math.round(n) : Math.round(n * 100) / 100; return NUM_FR.format(v === 0 ? 0 : v); };
 // Texte venu de l'extérieur (saisi par le joueur, ou lu dans un fichier importé) : jamais interprété comme du HTML
 const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+// Personnes : toujours en entier (pas de demi-humain), partout, journal CSV compris
+const fmtP = n => fmt(Math.round(n));
 const fmtSigned = n => (fmt(Math.abs(n)) === '0' ? '' : n > 0 ? '+' : '−') + fmt(Math.abs(n));
 const cellName = c => 'ABCDEFGHIJKLMNOPQRST'[c.x] + (c.y + 1);
 const cellAt = (x, y) => (inMap(x, y) ? state.cells[idx(x, y)] : null);
@@ -356,7 +358,7 @@ function newGame(seed = MAP.seed) {
   state.market.stock = {};
   refreshMarkets();
   ensureMoneyState(); // crée aussi la société de transport (capital versé par le Trésor) et les chefs d'entreprise
-  addLog(`Débarquement de ${fmt(START.colonists)} colons. Le navire a laissé ${cargo('food', START_STOCK.food)}, ${fmt(START_STOCK.tools)} caisses d’outils et ${fmt(TRANSPORT.startCarts)} charrettes. Préfecture, poste de police et douane ouvrent au débarquement.`);
+  addLog(`Débarquement de ${fmtP(START.colonists)} colons. Le navire a laissé ${cargo('food', START_STOCK.food)}, ${fmt(START_STOCK.tools)} caisses d’outils et ${fmt(TRANSPORT.startCarts)} charrettes. Préfecture, poste de police et douane ouvrent au débarquement.`);
 }
 
 // Mouillage : la case de mer la plus proche du débarquement
@@ -559,7 +561,7 @@ const ministryShown = id => !hqType(id) || hqBuilt(id);
 const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - laborPool(q)) : 0;
 // Actifs libres pour le corps : après l'administration et les exploitations
 const availableLabor = q => Math.max(0, (state.workforce[q] || 0) - (state.facilityWorkers[q] || 0));
-const corpsHired = q => Math.min((state.corpsStaff || state.corps)[q] || 0, availableLabor(q)); // embauchés (payés)
+const corpsHired = q => Math.floor(Math.min((state.corpsStaff || state.corps)[q] || 0, availableLabor(q)) + 1e-9); // embauchés (payés), en personnes entières
 const corpsSize = q => Math.floor(corpsHired(q) * funded('works') + 1e-9);          // présents si le budget suit
 // Corps des ouvriers : le personnel de chantier embauché (state.corpsStaff) suit l'effectif maximal voulu (state.corps),
 // par rappel des renvoyés encore disponibles, puis par recrutement, avec un délai. Le personnel administratif est à part (OPEX).
@@ -567,7 +569,7 @@ function corpsWeek() {
   const S = state.corpsStaff, R = state.corpsRecall;
   for (const q in state.corps) {
     const avail = availableLabor(q);
-    S[q] = Math.min(S[q] || 0, avail); // pris par d'autres employeurs (administration, exploitations)
+    S[q] = Math.floor(Math.min(S[q] || 0, avail) + 1e-9); // pris par d'autres employeurs (administration, exploitations)
     if (state.corpsDismissed) { S[q] = 0; continue; }
     const target = corpsWanted(q);
     if (S[q] > target) { R[q] = (R[q] || 0) + S[q] - target; S[q] = target; continue; }
@@ -588,13 +590,13 @@ function dismissCorps() {
   const n = Object.values(state.corpsStaff).reduce((t, x) => t + x, 0);
   for (const q in state.corpsStaff) { state.corpsRecall[q] = (state.corpsRecall[q] || 0) + state.corpsStaff[q]; state.corpsStaff[q] = 0; }
   state.corpsDismissed = true;
-  addLog(`Travaux publics : ${fmt(n)} ouvriers de chantier renvoyés ; ils retournent dans la réserve de main-d’œuvre (autre emploi ou chômage).`);
+  addLog(`Travaux publics : ${fmtP(n)} ouvriers de chantier renvoyés ; ils retournent dans la réserve de main-d’œuvre (autre emploi ou chômage).`);
   return null;
 }
 function recallCorps() {
   if (!state.corpsDismissed) return 'Le personnel de chantier n’est pas renvoyé.';
   state.corpsDismissed = false;
-  const back = Object.entries(state.corpsRecall).map(([q, n]) => `${fmt(Math.min(n, availableLabor(q)))} ${q}`).join(', ');
+  const back = Object.entries(state.corpsRecall).map(([q, n]) => `${fmtP(Math.min(n, availableLabor(q)))} ${q}`).join(', ');
   addLog(`Travaux publics : rappel du personnel de chantier. Reviennent ceux encore disponibles (${back || 'aucun'}) ; le reste se recrute peu à peu.`);
   return null;
 }
@@ -1779,7 +1781,7 @@ function contractNeeds(g, monthly) {
 const needsText = (g, monthly) => {
   const n = contractNeeds(g, monthly);
   return `production actuelle ${cargo(g, n.prod)} / mois, soit ${fmt(Math.min(9.99, n.cover) * 100)} % du contrat`
-    + (n.workers ? ` ; il faut environ ${fmt(n.workers)} ouvriers (${n.site})` : ' ; rien ne le produit ici');
+    + (n.workers ? ` ; il faut environ ${fmtP(n.workers)} ouvriers (${n.site})` : ' ; rien ne le produit ici');
 };
 function acceptOffer(id) {
   const o = state.offers.find(x => x.id === id);
@@ -1881,7 +1883,7 @@ function healthMonth() {
     const mobile = ['contract', 'migrants'];
     const leave = Math.round(mobile.reduce((t, k) => t + groupPop(state.groups[k]), 0) * H.famineLeaveMonth * sev);
     if (leave > 0) { const n = removeFromGroups(leave, mobile); removePeople(n); state.deaths.left += n; }
-    addLog(`Famine : les vivres ne couvrent que ${fmt(cov * 100)} % des besoins. Productivité à ${fmt(state.famineFactor * 100)} %, ${fmt(dead)} morts et ${fmt(leave)} départs ce mois.`);
+    addLog(`Famine : les vivres ne couvrent que ${fmt(cov * 100)} % des besoins. Productivité à ${fmt(state.famineFactor * 100)} %, ${fmtP(dead)} morts et ${fmtP(leave)} départs ce mois.`);
   }
   // Fièvres dans les camps et les hameaux : risque réduit par les dispensaires et le savon
   for (const x of feverPlaces()) {
@@ -1893,7 +1895,7 @@ function healthMonth() {
     const n = removeFromGroups(dead);
     removePeopleAt(x.c, n);
     state.deaths.fever += n;
-    addLog(`Fièvre dans le ${x.kind} de ${cellName(x.c)} : ${fmt(n)} mort${n > 1 ? 's' : ''}, travail ralenti pendant ${fmt(H.feverWeeks)} semaines. Un dispensaire à portée et du savon réduisent le risque.`);
+    addLog(`Fièvre dans le ${x.kind} de ${cellName(x.c)} : ${fmtP(n)} mort${n > 1 ? 's' : ''}, travail ralenti pendant ${fmt(H.feverWeeks)} semaines. Un dispensaire à portée et du savon réduisent le risque.`);
   }
 }
 // Santé (ministère) : couverture, famine, fièvres, savon
@@ -1999,7 +2001,7 @@ function transportWeek() {
       const n = Math.min(idle[1], N.buyCarts);
       if (n < 1) return;
       idle[0].carts -= n; w.carts = (w.carts || 0) + n; w.blockedWeeks = 0;
-      addLog(`${N.name} : ${fmt(n)} charrettes oisives de ${idle[0].name} passent à ${w.name}, saturé.`);
+      addLog(`${N.name} : ${fmtP(n)} charrettes oisives de ${idle[0].name} passent à ${w.name}, saturé.`);
       return;
     }
   }
@@ -2165,12 +2167,12 @@ function modernize(type) {
   for (const f of publicSites(type)) {
     for (const k of adoptableTechs(f)) {
       const c = adoptCost(f);
-      if (ent.cash < c) return n ? `${fmt(n)} adoptions faites ; la trésorerie de l’entreprise ne suffit pas pour la suite.` : `Trésorerie de l’entreprise insuffisante (${fmt(c)} par site).`;
+      if (ent.cash < c) return n ? `${fmtP(n)} adoptions faites ; la trésorerie de l’entreprise ne suffit pas pour la suite.` : `Trésorerie de l’entreprise insuffisante (${fmt(c)} par site).`;
       ent.cash -= c; toHH('wages', c); cost += c; n++;
       adoptTech(f, k);
     }
   }
-  if (n) addLog(`${ENTERPRISES[type].name} : ${fmt(n)} modernisation${n > 1 ? 's' : ''} de site (${fmt(cost)}) ; rendement à ${fmt(RESEARCH.startYield * 100)} %, puis 100 % avec la pratique.`);
+  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} modernisation${n > 1 ? 's' : ''} de site (${fmt(cost)}) ; rendement à ${fmt(RESEARCH.startYield * 100)} %, puis 100 % avec la pratique.`);
   return n ? null : 'Rien à moderniser.';
 }
 // Veille technologique d'un ministère : les améliorations dont il a la tutelle (lancement des programmes ici aussi),
@@ -2926,10 +2928,10 @@ function produce() {
       continue;
     }
     for (const q in def.max) {
-      f.workers[q] = ent.unpaid ? 0 : Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q), free[q] || 0));
+      f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q), free[q] || 0)) + 1e-9);
       free[q] -= f.workers[q];
       state.facilityWorkers[q] += f.workers[q];
-      if (!ent.unpaid && (f.wanted[q] || 0) > f.workers[q]) f.blockers.push(`${fmt((f.wanted[q] || 0) - f.workers[q])} ouvriers ${q} manquent`);
+      if (!ent.unpaid && (f.wanted[q] || 0) > f.workers[q]) f.blockers.push(`${fmtP((f.wanted[q] || 0) - f.workers[q])} ouvriers ${q} manquent`);
     }
     // Outils : chaque ouvrier en use un peu ; sans outils sur le site, le rendement baisse
     const crew = Object.values(f.workers).reduce((s, n) => s + n, 0);
@@ -3164,7 +3166,7 @@ function entInvestStatus(t) {
   for (const q in def.max) {
     const added = maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q);
     const freeQ = Math.max(0, availableLabor(q) - corpsHired(q));
-    if (added > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres (${fmt(freeQ)} pour ${fmt(added)} postes)` };
+    if (added > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres (${fmtP(freeQ)} pour ${fmtP(added)} postes)` };
   }
   const tpl = PROJECTS[facilityTemplate(t)], k = EXPAND.costFactor * (f.level || 1);
   for (const [m, q] of Object.entries(tpl.materials)) {
@@ -3867,7 +3869,7 @@ function arrive(groupKey, n, cell, ship = null) {
     g.dependents += n - actives;
     g.savings += actives * C.savingsPerActive;
     state.debt.reserve += actives * C.savingsPerActive; extIn('immigrants', actives * C.savingsPerActive);
-    addLog(`${fmt(n)} colons de Bahari débarquent (${fmt(actives)} actifs) et rejoignent les fondateurs.`);
+    addLog(`${fmtP(n)} colons de Bahari débarquent (${fmtP(actives)} actifs) et rejoignent les fondateurs.`);
   } else if (groupKey === 'contract') {
     const deps = Math.round(n * IMMIGRATION.visiwani.dependentsPerWorker);
     const t = ship ? Math.min(n, ship.techsLeft || 0) : 0; // les techniciens du navire débarquent d'abord
@@ -3878,7 +3880,7 @@ function arrive(groupKey, n, cell, ship = null) {
     people = n + deps;
     const ch = state.channels.visiwani;
     state.laborContracts.push({ id: state.nextId++, n, t, deps, arriveDay: state.day, endDay: state.day + Math.round(ch.years * 365) });
-    addLog(`${fmt(n)} travailleurs sous contrat de Visiwani débarquent${t ? ` (dont ${fmt(t)} technicien${t > 1 ? 's' : ''} T)` : ''}, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * 100)} % du salaire de référence.`);
+    addLog(`${fmtP(n)} travailleurs sous contrat de Visiwani débarquent${t ? ` (dont ${fmtP(t)} technicien${t > 1 ? 's' : ''} T)` : ''}, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * 100)} % du salaire de référence.`);
   } else {
     const C = IMMIGRATION.continent;
     const actives = Math.round(n * C.activeShare);
@@ -3929,7 +3931,7 @@ function immigrate() {
     if (n > 0) {
       if (C.bahari.subsidized) { state.pendingForeign += n * IMMIGRATION.bahari.subsidyPerHead; extOut('foreign', n * IMMIGRATION.bahari.subsidyPerHead); }
       sendPassengers('colonists', n, 'bahari');
-      addLog(`Un navire de ${fmt(n)} colons quitte Bahari${C.bahari.subsidized ? ` (passage subventionné : ${fmt(n * IMMIGRATION.bahari.subsidyPerHead)})` : ''}.`);
+      addLog(`Un navire de ${fmtP(n)} colons quitte Bahari${C.bahari.subsidized ? ` (passage subventionné : ${fmt(n * IMMIGRATION.bahari.subsidyPerHead)})` : ''}.`);
     }
   }
   if (C.visiwani.open && state.week >= C.visiwani.next) {
@@ -3973,10 +3975,10 @@ function immigrate() {
       r.renewals = (r.renewals || 0) + 1;
       if (r.renewals >= IMMIGRATION.visiwani.familyAtRenewal) {
         families += reuniteFamily(r); reunited += r.n;
-        addLog(`${fmt(r.n)} contrats de Visiwani renouvelés une ${r.renewals === 2 ? 'deuxième' : 'nouvelle'} fois : ces travailleurs font venir leur famille et deviennent résidents.`);
+        addLog(`${fmtP(r.n)} contrats de Visiwani renouvelés une ${r.renewals === 2 ? 'deuxième' : 'nouvelle'} fois : ces travailleurs font venir leur famille et deviennent résidents.`);
       } else {
         r.endDay = state.day + Math.round(C.visiwani.years * 365);
-        addLog(`${fmt(r.n)} contrats de travailleurs de Visiwani sont renouvelés pour ${fmt(C.visiwani.years)} ans (ceux qui ont un emploi).`);
+        addLog(`${fmtP(r.n)} contrats de travailleurs de Visiwani sont renouvelés pour ${fmt(C.visiwani.years)} ans (ceux qui ont un emploi).`);
       }
       if (r === lc0) continue;
     }
@@ -3990,12 +3992,12 @@ function immigrate() {
     g.dependents = Math.max(0, g.dependents - lc.deps);
     removePeople(lc.n + lc.deps);
     lc.gone = true;
-    addLog(`Fin de contrat : ${fmt(lc.n)} travailleurs repartent à Visiwani.`);
+    addLog(`Fin de contrat : ${fmtP(lc.n)} travailleurs repartent à Visiwani.`);
   }
   state.laborContracts = state.laborContracts.filter(x => !x.gone);
   if (reunited) {
     state.reunitedTotal = (state.reunitedTotal || 0) + reunited;
-    pushEvent('reunion:' + state.day, 2, `Regroupement familial : ${fmt(reunited)} contractuels de Visiwani font venir leur famille (${fmt(families)} personnes arrivent) ; ils deviennent résidents (migrants) et n’envoient plus de part de leur salaire au pays. Il faut ${fmt(families)} places de logement et des vivres en plus.`, goTo('interior', 'Immigration'));
+    pushEvent('reunion:' + state.day, 2, `Regroupement familial : ${fmtP(reunited)} contractuels de Visiwani font venir leur famille (${fmtP(families)} personnes arrivent) ; ils deviennent résidents (migrants) et n’envoient plus de part de leur salaire au pays. Il faut ${fmtP(families)} places de logement et des vivres en plus.`, goTo('interior', 'Immigration'));
   }
 }
 
@@ -4850,7 +4852,8 @@ const haPerLogger = f => (FACILITIES.logging.perWorkerMonth * 12 / SPACE.forestT
 const hasRegrowth = f => Object.keys(f.techs || {}).some(k => TECHS[k].effect.regrowth);
 const sustainableLoggers = f => Math.floor(forestHa(cellOf(f)) / SPACE.forestRotationYears / Math.max(1e-9, haPerLogger(f)));
 // Plafond d'un site selon la terre : palmiers de la case, forêt durable avec la sylviculture
-function landCap(f, q, n) {
+function landCap(f, q, n) { return Math.floor(landCap0(f, q, n) + 1e-9); } // un plafond de postes : en personnes entières
+function landCap0(f, q, n) {
   if (q !== 'N') return n;
   if (f.type === 'palm') { // les sites d'une même case se partagent ses cueilleurs possibles
     const others = state.facilities.filter(x => x !== f && x.type === 'palm' && !x.ruin && x.x === f.x && x.y === f.y).reduce((t, x) => t + (x.wanted.N || 0), 0);
@@ -4910,7 +4913,7 @@ const REC_GEN = {
       const per = siteOutputMonth(FACILITIES[t]), n = per > 0 ? Math.min(5, Math.ceil(b.imp / per)) : 0;
       out.push({ key: 'subst:' + g, prio: Math.min(90, 40 + val / 100), title: `Produire ${ofGood(g).replace(/^de |^d’/, '')} dans le pays`,
         text: `Le pays consomme ${cargo(g, b.use)} par mois, en produit ${cargo(g, b.prod)} et en importe ${cargo(g, b.imp)} (environ ${fmt(val)} par mois qui partent à l’étranger). `
-          + (n ? `Un site « ${FACILITIES[t].name.toLowerCase()} » en produit environ ${cargo(g, per)} par mois : ${n === 1 ? 'un site couvrirait' : `${fmt(n)} sites couvriraient`} l’écart.` : '')
+          + (n ? `Un site « ${FACILITIES[t].name.toLowerCase()} » en produit environ ${cargo(g, per)} par mois : ${n === 1 ? 'un site couvrirait' : `${fmtP(n)} sites couvriraient`} l’écart.` : '')
           + (FACILITIES[t].inputs || FACILITIES[t].input ? ' Il lui faudra ses intrants.' : ''),
         go: goTo('construction') });
     }
@@ -4989,7 +4992,7 @@ const REC_GEN = {
     const active = state.projects.some(p => publicWork(p) && p.status === 'active');
     const staff = Object.values(state.corpsStaff || {}).reduce((t, n) => t + n, 0);
     if (!active && !queued.length && staff > 0) out.push({ key: 'idlecorps', prio: 40, title: 'Corps des ouvriers sans chantier',
-      text: `${fmt(staff)} ouvriers du corps sont payés sans chantier. Les renvoyer dans la réserve, ou commander un chantier utile.`, go: goTo('works', 'Corps des ouvriers') });
+      text: `${fmtP(staff)} ouvriers du corps sont payés sans chantier. Les renvoyer dans la réserve, ou commander un chantier utile.`, go: goTo('works', 'Corps des ouvriers') });
     return out;
   },
   finance: () => {
@@ -5018,11 +5021,11 @@ const REC_GEN = {
     if (u > RECOMMENDATIONS.unemployment) out.push({ key: 'unemp', prio: 60, title: 'Chômage élevé',
       text: `${fmt(u * 100)} % des actifs sont sans emploi. De nouveaux sites ou des chantiers les occuperaient ; fermer un canal d’immigration ralentirait les arrivées.`, go: goTo('interior', 'Secrétariat général', 'Chômage') });
     if (v.total >= 5 && u < 0.03) out.push({ key: 'vacant', prio: 55, title: 'Postes vacants',
-      text: `${fmt(v.total)} postes vacants (administration ${fmt(v.admin)}, sites ${fmt(v.sites)}, corps ${fmt(v.corps)}) et presque pas de chômeurs. Ouvrir ou élargir un canal d’immigration.`, go: goTo('interior', 'Immigration') });
+      text: `${fmtP(v.total)} postes vacants (administration ${fmtP(v.admin)}, sites ${fmtP(v.sites)}, corps ${fmtP(v.corps)}) et presque pas de chômeurs. Ouvrir ou élargir un canal d’immigration.`, go: goTo('interior', 'Immigration') });
     for (const a of housingAlerts()) out.push({ key: a.key, prio: 65, title: 'Logements pleins', text: a.text, go: a.go });
     const bare = state.cells.filter(c => c.pop >= 50 && (c.coverage || 0) < 0.5).sort((a, b) => b.pop - a.pop);
     if (bare.length) out.push({ key: 'cover:' + bare[0].x + ':' + bare[0].y, prio: 50, title: `Administrer ${cellName(bare[0])}`,
-      text: `${fmt(bare[0].pop)} habitants vivent en ${cellName(bare[0])} hors de la présence de l’État (couverture ${fmt((bare[0].coverage || 0) * 100)} %) : ils ne paient pas l’impôt. Un poste de police y porterait l’administration.${bare.length > 1 ? ` ${fmt(bare.length - 1)} autre${bare.length > 2 ? 's' : ''} case${bare.length > 2 ? 's' : ''} dans ce cas.` : ''}`, go: goTo('construction') });
+      text: `${fmtP(bare[0].pop)} habitants vivent en ${cellName(bare[0])} hors de la présence de l’État (couverture ${fmt((bare[0].coverage || 0) * 100)} %) : ils ne paient pas l’impôt. Un poste de police y porterait l’administration.${bare.length > 1 ? ` ${fmt(bare.length - 1)} autre${bare.length > 2 ? 's' : ''} case${bare.length > 2 ? 's' : ''} dans ce cas.` : ''}`, go: goTo('construction') });
     return out;
   },
   health: () => {
@@ -5236,9 +5239,9 @@ function computeAlerts() {
     if (opexNeed(id) && funded(id) < BUDGET.underfundedBelow) add('fund:' + id, 1, `Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`, goTo('finance', 'Budget'));
   }
   { const n = visibleDossiers(null).length + (state.licenses || []).filter(l => l.status === 'pending').length;
-    if (n) add('requests', 0, `${fmt(n)} demande${n > 1 ? 's' : ''} des ministères attend${n > 1 ? 'ent' : ''} votre décision (dossiers, concessions, licences).`, { action: 'goto', id: 'governor', page: 'Demandes des ministères' }); }
+    if (n) add('requests', 0, `${fmtP(n)} demande${n > 1 ? 's' : ''} des ministères attend${n > 1 ? 'ent' : ''} votre décision (dossiers, concessions, licences).`, { action: 'goto', id: 'governor', page: 'Demandes des ministères' }); }
   { const n = (state.recs || []).filter(r => r.status === 'new').length;
-    if (n) add('recs', 2, `${fmt(n)} recommandation${n > 1 ? 's' : ''} des ministres à lire.`, { action: 'goto', id: 'governor', page: 'Recommandations des ministres' }); }
+    if (n) add('recs', 2, `${fmtP(n)} recommandation${n > 1 ? 's' : ''} des ministres à lire.`, { action: 'goto', id: 'governor', page: 'Recommandations des ministres' }); }
   if (waitingDossiers().length) add('wdos', 2, `${fmt(waitingDossiers().length)} dossier(s) en attente de financement : ils reviendront quand la dépense sera payable.`, fin);
   if (!foundationDone('outpost') && mandateYear() >= 4) add('outpost', 1, `Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`, goTo('construction'));
   // Population
@@ -5259,7 +5262,7 @@ function housingAlerts() {
   for (const c of state.cells) {
     if (!(isCapital(c) || townsAt(c).length)) continue;
     const lots = lotsAt(c);
-    if (lots > 0 && c.pop >= lots * ALERTS.housingFull) out.push({ key: 'housing:' + c.x + ':' + c.y, level: 1, text: `Logements de ${isCapital(c) ? 'la capitale' : townsAt(c)[0].name} pleins à ${fmt(c.pop / lots * 100)} % (${fmt(c.pop)} habitants pour ${fmt(lots)} lots) : il faut un nouveau bourg (${fmt(freeHa(c))} ha libres sur la case).`, go: goTo('construction') });
+    if (lots > 0 && c.pop >= lots * ALERTS.housingFull) out.push({ key: 'housing:' + c.x + ':' + c.y, level: 1, text: `Logements de ${isCapital(c) ? 'la capitale' : townsAt(c)[0].name} pleins à ${fmt(c.pop / lots * 100)} % (${fmtP(c.pop)} habitants pour ${fmt(lots)} lots) : il faut un nouveau bourg (${fmt(freeHa(c))} ha libres sur la case).`, go: goTo('construction') });
   }
   return out;
 }
@@ -5285,7 +5288,7 @@ const DOSSIER_TYPES = {
       const v = vacancies();
       return {
         title: 'Des postes restent vacants',
-        text: `Depuis ${fmt(state.vacancyWeeks)} semaines, ${fmt(v.total)} postes ne trouvent personne (administration ${fmt(v.admin)}, exploitations ${fmt(v.sites)}, corps ${fmt(v.corps)}) : il manque surtout des actifs qualifiés.`,
+        text: `Depuis ${fmt(state.vacancyWeeks)} semaines, ${fmtP(v.total)} postes ne trouvent personne (administration ${fmtP(v.admin)}, exploitations ${fmtP(v.sites)}, corps ${fmtP(v.corps)}) : il manque surtout des actifs qualifiés.`,
         cost: 0, delay: `premier navire dans ${fmt(leadWeeks('bahari'))} semaines`,
         effect: 'Ouvrir le canal des colons de Bahari (onglet Réformes de l’Intérieur) : un navire de colons tous les trois mois, dont des Q et des D.',
         refusal: 'Les postes restent vacants ; chantiers et services tournent au ralenti.',
@@ -5336,7 +5339,7 @@ const DOSSIER_TYPES = {
       if (!c) return null;
       return {
         title: `Hameau non administré en ${cellName(c)}`,
-        text: `${fmt(c.pop)} habitants vivent en ${cellName(c)}, hors de toute administration.`,
+        text: `${fmtP(c.pop)} habitants vivent en ${cellName(c)}, hors de toute administration.`,
         cost: 500, delay: 'immédiat',
         effect: `Ouvrir un poste de police (${fmt(OFFICE_TYPES.police.opexMonth)} par mois) : couverture pleine dans un rayon de ${fmt(OFFICE_TYPES.police.fullKm)} km.`,
         refusal: 'Le hameau vit comme si l’État n’existait pas ; ses habitants s’en détournent.',
@@ -5675,7 +5678,7 @@ function workSites() {
     const present = {};
     for (const q in p.labor) {
       const needed = p.laborDone[q] < p.labor[q].monthMen - 1e-9;
-      p.workers[q] = needed ? Math.min(p.labor[q].max, Math.max(0, pool[q] || 0)) : 0;
+      p.workers[q] = needed ? Math.floor(Math.min(p.labor[q].max, Math.max(0, pool[q] || 0)) + 1e-9) : 0;
       pool[q] = (pool[q] || 0) - p.workers[q];
       if (selfBuilt(p)) state.privateBuilders[q] = (state.privateBuilders[q] || 0) + p.workers[q];
       present[q] = p.workers[q];
@@ -5838,7 +5841,7 @@ function completeProject(p) {
   if (p.type === 'expand' && p.facilityId) {
     const f = facilityById(p.facilityId);
     if (f && (f.firm || p.entType)) for (const q in f.wanted) f.wanted[q] = maxOf({ ...f, level: (f.level || 1) + 1 }, q); // la société (ou l'entreprise) embauche aux nouveaux postes
-    if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmt(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
+    if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
   if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
@@ -5991,10 +5994,10 @@ function decideCamp(p, keep) {
     const town = townAt(c);
     if (town) {
       // Sur un bourg officiel, ceux qui restent s'installent simplement dans le bourg
-      addLog(`Le camp du chantier « ${p.name} » est laissé : ${fmt(settlers)} ouvriers s’installent au ${town.name.charAt(0).toLowerCase() + town.name.slice(1)}.`);
+      addLog(`Le camp du chantier « ${p.name} » est laissé : ${fmtP(settlers)} ouvriers s’installent au ${town.name.charAt(0).toLowerCase() + town.name.slice(1)}.`);
     } else {
       c.hamlet = true;
-      addLog(`Le camp du chantier « ${p.name} » reste habité : hameau non officiel de ${fmt(settlers)} habitants en ${cellName(c)}.`);
+      addLog(`Le camp du chantier « ${p.name} » reste habité : hameau non officiel de ${fmtP(settlers)} habitants en ${cellName(c)}.`);
     }
   } else {
     p.camp.status = 'dismantled';
@@ -6393,7 +6396,7 @@ function recordStats() {
     capex: (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0), borrowed: a.borrowed || 0,
     customs: a.customs, own: a.own, unemployment: unemploymentRate(), ...unemploymentParts(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
     goldOut: a.goldOut, goldIn: a.goldIn, entCash: Object.values(state.enterprises).reduce((s, e) => s + e.cash, 0) + state.snd.cash,
-    pop: totalPopulation(), coverage: coverageShare(), stockT, workers: used,
+    pop: Math.round(totalPopulation()), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
     gdp: gdp.total, gdpIncome: gdp.totalIncome,
   });
@@ -6773,7 +6776,7 @@ function recordChoice(category, choice, result = '') {
   state.choices.push({
     day: state.day, category, choice, result,
     treasury: Math.round(state.treasury), current: Math.round(currentBalance()), monthly: Math.round(financingNeed()), ownMonth: Math.round(a.own * WEEKS_PER_MONTH),
-    pop: totalPopulation(), coverage: Math.round(coverageShare() * 100), unemployment: Math.round(unemploymentRate() * 100),
+    pop: Math.round(totalPopulation()), coverage: Math.round(coverageShare() * 100), unemployment: Math.round(unemploymentRate() * 100),
     food: hs ? Math.round(hs.coverage * 100) : 100, reserve: Math.round(state.debt.reserve),
     debt: Math.round(state.debt.bonds.reduce((t, b) => t + b.principal, 0)),
     entCash: Math.round(Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0)),
@@ -7109,7 +7112,7 @@ function savesHtml() {
   html += '<table class="grid"><tr><th>Partie</th><th>Date de jeu</th><th>Trésorerie</th><th>Population</th><th>Enregistrée le</th><th></th></tr>';
   for (const x of list) {
     const when = x.saved ? new Date(x.saved).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
-    html += `<tr><td>${esc(x.name)}</td><td>${esc(x.game || '—')}</td><td>${x.treasury != null ? fmt(x.treasury) : '—'}</td><td>${x.pop != null ? fmt(x.pop) : '—'}</td><td>${when}</td>`
+    html += `<tr><td>${esc(x.name)}</td><td>${esc(x.game || '—')}</td><td>${x.treasury != null ? fmt(x.treasury) : '—'}</td><td>${x.pop != null ? fmtP(x.pop) : '—'}</td><td>${when}</td>`
       + `<td><button data-slot-action="load" data-slot="${esc(x.id)}">Charger</button>`
       + (x.id === 'old' ? '' : ` <button data-slot-action="overwrite" data-slot="${esc(x.id)}">Écraser</button>`)
       + ` <button data-slot-action="delete" data-slot="${esc(x.id)}">Supprimer</button></td></tr>`;

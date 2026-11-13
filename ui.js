@@ -152,11 +152,11 @@ function cellElements(c) {
     els.push({ icon: '⚒', color: '#b07a1a', name: p.name, info: `${fmt(p.progress * 100)} % · ${p.working ? 'en cours' : 'arrêté' + (p.blockers[0] ? ' : ' + p.blockers[0] : '')}`, fill: p.progress, warn: !p.working, action: 'open-project', attrs: `data-id="${p.type === 'segment' ? p.parent : p.id}"` });
   }
   for (const p of state.projects.filter(p => atC(p) && p.camp && p.camp.status !== 'dismantled')) {
-    els.push({ icon: '⛺', color: '#7a5a3a', name: p.camp.status === 'hamlet' ? 'Camp laissé (hameau)' : 'Camp d’ouvriers', info: p.camp.status === 'active' ? `${fmt(p.camp.occupants)} occupants` : p.camp.status === 'pending' ? 'sort à décider' : `${fmt(maxWorkers(p))} places` });
+    els.push({ icon: '⛺', color: '#7a5a3a', name: p.camp.status === 'hamlet' ? 'Camp laissé (hameau)' : 'Camp d’ouvriers', info: p.camp.status === 'active' ? `${fmtP(p.camp.occupants)} occupants` : p.camp.status === 'pending' ? 'sort à décider' : `${fmtP(maxWorkers(p))} places` });
   }
   const town = townAt(c);
-  if (town) els.push({ icon: '⌗', color: '#5a4a3a', name: town.name, info: `${fmt(placesAt(c))} places bâties sur ${fmt(town.housing)} lots · ${fmt(c.pop)} habitants` });
-  else if (c.pop > 0) els.push({ icon: '⌂', color: '#5a4a3a', name: c.hamlet ? 'Hameau non officiel' : 'Habitations', info: `${fmt(c.pop)} habitants` });
+  if (town) els.push({ icon: '⌗', color: '#5a4a3a', name: town.name, info: `${fmt(placesAt(c))} places bâties sur ${fmt(town.housing)} lots · ${fmtP(c.pop)} habitants` });
+  else if (c.pop > 0) els.push({ icon: '⌂', color: '#5a4a3a', name: c.hamlet ? 'Hameau non officiel' : 'Habitations', info: `${fmtP(c.pop)} habitants` });
   const stage = state.stages.find(atC);
   if (stage) els.push({ icon: '◈', color: '#6b5a3a', name: `Étape n° ${fmt(stage.n)} de la piste`, info: 'site possible d’un futur bourg' });
   if (c.found) els.push({ icon: '◆', color: '#4a4a4a', name: `Gisement de ${DEPOSITS[c.found].toLowerCase()}`, info: `${DEPOSIT_SIZES[c.foundSize || 'medium'].name}, confirmé par étude détaillée` });
@@ -168,6 +168,8 @@ function renderCellView() {
   const el = document.getElementById('cellview');
   if (!el) return;
   if (!ui.cellView) { el.hidden = true; return; }
+  const fo = document.activeElement; // ne pas reconstruire la fiche pendant une saisie
+  if (!el.hidden && fo && el.contains(fo) && (fo.tagName === 'INPUT' || fo.tagName === 'SELECT')) return;
   const c = cellAt(ui.cellView.x, ui.cellView.y);
   const els = cellElements(c);
   const W = 360;
@@ -192,8 +194,14 @@ function renderCellView() {
   if (!n) svg += `<text x="${W / 2}" y="${W / 2}" text-anchor="middle" font-size="14" fill="#1E2430">Rien de bâti sur cette case</text>`;
   svg += '</svg>';
   const list = els.map(e => `<li>${e.action ? `<a href="#" data-action="${e.action}" ${e.attrs}><b>${e.name}</b></a>` : `<b>${e.name}</b>`}<br><small class="${e.warn ? 'warn' : ''}">${e.info || ''}</small></li>`).join('');
-  el.innerHTML = `<div class="cv-head"><b>Case ${cellName(c)}</b> <small>${TERRAINS[c.terrain].name}${c.forest ? ', boisée' : ''}${c.palm ? ', palmiers' : ''} · ${fmt(c.alt)} m · couverture ${fmt(c.coverage * 100)} %</small>${button('close-cell', '✕', 'class="close" title="Fermer (Échap)"')}</div>`
-    + `<div class="cv-body">${svg}<ul class="list">${list || '<li><small>Aucun élément.</small></li>'}</ul></div>`;
+  const log = cellJournal(c);
+  const sec = (title, body) => `<section><h3>${title}</h3>${body}</section>`;
+  const land = isLandCell(c);
+  el.innerHTML = `<div class="cv-card"><div class="cv-head"><b>Case ${cellName(c)}</b> <small>${TERRAINS[c.terrain].name}${c.forest ? ', boisée' : ''}${c.palm ? ', palmiers' : ''} · ${fmt(c.alt)} m · ${fmtP(c.pop)} habitants · couverture ${fmt(c.coverage * 100)} %</small>${button('close-cell', '✕', 'class="close" title="Fermer (Échap)"')}</div>`
+    + `<div class="cv-body">${svg}<ul class="list">${list || '<li><small>Aucun élément.</small></li>'}</ul></div>`
+    + `<div class="cv-sections">${sec('Production', cellProductionHtml(c))}${land ? sec('Gisements et prospection', cellDepositHtml(c)) : ''}`
+    + `${land ? sec('Surface, forêt et côte', spaceHtml(c).replace('<h3>Espace</h3>', '')) : ''}${sec('Informations', cellHtml(c))}`
+    + `${sec('Historique', log.length ? '<ul class="journal">' + log.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>' : note('Rien ne s’est encore passé sur cette case.'))}</div></div>`;
   el.hidden = false;
 }
 
@@ -406,7 +414,7 @@ function renderMap() {
       ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
       ctx.fillStyle = '#F1ECDF';
       ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px ${MAP_FONT}`;
-      ctx.fillText(fmt(c.pop), (c.x + 0.5) * k, (c.y + 0.5) * k);
+      ctx.fillText(fmtP(c.pop), (c.x + 0.5) * k, (c.y + 0.5) * k);
     }
   }
 
@@ -705,7 +713,7 @@ function renderHud() {
   setHud('mandate', `État sous tutelle · an ${fmt(gameDate().getUTCFullYear() - 1859)}`);
   setHud('week', 'semaine ' + fmt(state.week));
   // Signaux équilibrés : population, vivres, chômage, couverture administrative, et un seul indicateur financier
-  setHud('population', fmt(totalPopulation()));
+  setHud('population', fmtP(totalPopulation()));
   const food = state.hh ? state.hh.coverage : 1;
   setHud('food', fmt(food * 100) + ' %', food < HEALTH.famineBelow ? 'neg' : food < 1 ? '' : 'pos');
   const u = unemploymentRate();
@@ -746,7 +754,7 @@ function renderHoverInfo() {
   if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour l’ouvrir, double-cliquez pour la voir en grand.'; return; }
   let t = `${cellName(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}${c.palm ? ', palmiers' : ''}`;
   if (isLandCell(c)) t += ` · ${fmt(c.alt)} m · ${formatTravel(travelDays(cellOf(portDepot()), c))} du port`;
-  if (c.pop) t += ` · ${fmt(c.pop)} hab.${c.hamlet ? ' (hameau)' : ''}`;
+  if (c.pop) t += ` · ${fmtP(c.pop)} hab.${c.hamlet ? ' (hameau)' : ''}`;
   const town = townAt(c);
   if (town) t += ` · ${town.name}`;
   const d = depotAt(c);
@@ -824,48 +832,62 @@ function shipsHtml() {
 }
 
 // ---------- Panneau de droite : la case sélectionnée ----------
+// Premier clic sur une case : l'essentiel (terrain, population, bâtiments) ; le deuxième clic ouvre la fiche détaillée
 function renderPanel() {
   const c = selected || cellOf(portDepot());
-  let html = cellHtml(c);
+  const journal = state.log.slice(0, 14).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('');
+  document.getElementById('panel').innerHTML = `
+    <div class="case-file">
+      <div class="file-tabs"><span class="file-label">Rapport de la case</span></div>
+      <div class="file-body">${cellBriefHtml(c)}</div>
+    </div>
+    <div class="case-file journal-file">
+      <div class="file-tabs"><span class="file-label">Journal général</span></div>
+      <div class="file-body"><ul class="journal">${journal || '<li>Rien encore.</li>'}</ul></div>
+    </div>`;
+}
+// L'essentiel d'une case : terrain, population, bâtiments (un lien vers la fiche de chacun)
+function cellBriefHtml(c) {
+  let html = `<h2>Case ${cellName(c)}</h2><table>`;
+  html += row('Terrain', TERRAINS[c.terrain].name + (c.forest ? ', boisé' : '') + (c.palm ? ', palmeraie naturelle' : ''));
+  if (isLandCell(c)) html += row('Population', fmtP(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
+  html += '</table>';
+  const els = cellElements(c).filter(e => !['◈', '◆', '?'].includes(e.icon));
+  html += '<h3>Bâtiments</h3>' + (els.length ? '<ul class="list">' + els.map(e => `<li>${e.action ? `<a href="#" data-action="${e.action}" ${e.attrs}>${e.name}</a>` : e.name}`
+    + `${e.icon === '⚒' && e.fill !== undefined ? ` <small>${fmt(e.fill * 100)} %</small>` : ''}${e.warn ? ' <span class="stamp">Arrêt</span>' : ''}</li>`).join('') + '</ul>' : note('Rien de bâti sur cette case.'));
+  return html + button('cell-detail', 'Tout voir sur cette case', `data-x="${c.x}" data-y="${c.y}" class="wide"`) + '<p class="sub">Ou cliquez de nouveau sur la case.</p>';
+}
+// Fiche détaillée, partie « Production » : sites, chantier, stocks du dépôt
+function cellProductionHtml(c) {
+  let html = '';
   const d = depotAt(c);
   if (d) {
     const isPort = d.id === state.port.depotId;
-    html += `<h3>${isPort ? 'Stock du port' : d.name}</h3><table>${stockRows(d.stock)}</table>`;
-    if (isPort) {
-      html += `<table>${row('Déchargement', `${fmt(state.port.unloadTPerWeek)} t / semaine`)}${row('Navires attendus', fmt(state.ships.length))}</table>`;
-      html += button('open-bureau', 'Port, marchandises et contrats : Commerce', 'data-id="commerce" class="wide"');
-    }
+    html += `<h4>${isPort ? 'Stock du port' : d.name}</h4><table>${stockRows(d.stock)}</table>`;
+    if (isPort) html += `<table>${row('Déchargement', `${fmt(state.port.unloadTPerWeek)} t / semaine`)}${row('Navires attendus', fmt(state.ships.length))}</table>`
+      + button('open-bureau', 'Port, marchandises et contrats : Commerce', 'data-id="commerce" class="wide"');
   }
   const p = projectAt(c);
   if (p) {
-    html += `<h3>${p.name}</h3>${bar(p.progress)}<table>${row('État', statusText(p))}${row('ETA', etaText(p))}</table>`;
+    html += `<h4>${p.name}</h4>${bar(p.progress)}<table>${row('État', statusText(p))}${row('ETA', etaText(p))}</table>`;
     if (p.blockers.length && p.status === 'active' && !p.working) html += `<p>${blockStamp(p.blockers)}</p>`;
     html += button('open-project', 'Ouvrir la fiche du projet', `data-id="${p.id}" class="wide"`);
   }
   const here = facilitiesAt(c);
   for (const f of here) {
     const def = FACILITIES[f.type];
-    html += `<h3>${def.name}</h3><table>${row('Ouvriers', Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · '))}${row('Production', `${cargo(def.output, f.lastOutput)} / semaine`)}${row('Expédiée vers', outputDestination(f).name)}</table>`;
+    html += `<h4>${def.name}</h4><table>${row('Ouvriers', Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)} ${q}`).join(' · '))}${row('Production', `${cargo(def.output, f.lastOutput)} / semaine`)}${row('Expédiée vers', outputDestination(f).name)}</table>`;
     if (f.blockers.length) html += `<p>${f.techIdle ? '<span class="stamp">Chômage technique</span>' : blockStamp(f.blockers)}</p>`;
   }
   if (here.length) html += button('open-enterprise', `Ouvrir l’entreprise : ${ENTERPRISES[here[0].type].name}`, `data-type="${here[0].type}" class="wide"`);
-  if (isLandCell(c)) html += prospectCellHtml(c);
-  // Trois dossiers : le rapport de la case, ce qui s'y est passé, et le journal général (toujours là)
-  const cellLog = cellJournal(c);
-  const tab = ui.panelTab || 'report';
-  const journal = state.log.slice(0, 14).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('');
-  document.getElementById('panel').innerHTML = `
-    <div class="case-file">
-      <div class="file-tabs">
-        <button data-action="panel-tab" data-tab="report" class="${tab === 'report' ? 'active' : ''}">Rapport de la case</button>
-        <button data-action="panel-tab" data-tab="log" class="${tab === 'log' ? 'active' : ''}">Journal de la case${cellLog.length ? ` (${fmt(cellLog.length)})` : ''}</button>
-      </div>
-      <div class="file-body">${tab === 'report' ? html : (cellLog.length ? '<ul class="journal">' + cellLog.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>' : '<p class="note">Rien ne s’est encore passé sur cette case.</p>')}</div>
-    </div>
-    <div class="case-file journal-file">
-      <div class="file-tabs"><span class="file-label">Journal général</span></div>
-      <div class="file-body"><ul class="journal">${journal || '<li>Rien encore.</li>'}</ul></div>
-    </div>`;
+  return html || note('Rien n’est produit sur cette case.');
+}
+// Fiche détaillée, partie « Gisements et prospection »
+function cellDepositHtml(c) {
+  const st = studyOf(c), camp = !c.reconned && liveCampaigns().find(k => k.cells.slice(k.done).includes(idx(c.x, c.y)));
+  let html = '<table>' + row('Gisement', c.found ? `${DEPOSITS[c.found]} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), confirmé` : st ? `étude détaillée : ${fmt(st.weeksDone)} semaines sur ${fmt(st.weeks)}${st.why ? ` (${st.why})` : ''}` : camp ? `dans la campagne ${camp.name}` : c.studied ? 'aucun trouvé par l’étude détaillée' : c.reconned && !bestHint(c) ? 'reconnue : aucun indice' : 'inconnu');
+  if (c.hints && Object.keys(c.hints).length && !c.found) html += row('Indices', Object.entries(c.hints).sort((a, b) => hintRank[b[1]] - hintRank[a[1]]).map(([t, l]) => `${DEPOSITS[t].toLowerCase()} ${HINT_NAMES[l]}${c.hintSize && c.hintSize[t] ? ` (probablement ${DEPOSIT_SIZES[c.hintSize[t]].name})` : ''}`).join(', '));
+  return html + '</table>' + prospectCellHtml(c);
 }
 // Ce qui s'est passé sur une case : le journal qui la nomme, et l'historique de ses chantiers
 function cellJournal(c) {
@@ -884,7 +906,7 @@ function spaceHtml(c) {
   html += row('Occupée', parts.length ? `${fmt(occupiedHa(c))} ha <small>(${parts.map(([l, h]) => `${l} ${fmt(h)} ha`).join(' ; ')})</small>` : '—');
   html += row('Libre', `<b>${fmt(freeHa(c))} ha</b>${settlementCells().includes(c) ? ' <small>(places d’indépendants : 1 ha chacun)</small>' : ''}`);
   if (forestHa0(c) > 0) html += row('Forêt', `${fmt(forestHa(c))} ha sur ${fmt(forestHa0(c))} (${fmt(forestHa0(c) - forestHa(c))} ha défrichés)`);
-  if (palmHa(c)) html += row('Palmeraie naturelle', `${fmt(palmHa(c))} ha · ${fmt(palmMaxWorkers(c))} cueilleurs au plus`);
+  if (palmHa(c)) html += row('Palmeraie naturelle', `${fmt(palmHa(c))} ha · ${fmtP(palmMaxWorkers(c))} cueilleurs au plus`);
   if (seaSides(c)) {
     const F = fishOf(c);
     html += row('Côte accostable', `${fmt(coastM(c))} m · ${fmt(fisheriesAt(c))} pêcherie${fisheriesAt(c) > 1 ? 's' : ''} (${fmt(Math.floor(shoreFreeM(c) / SPACE.fisheryShoreM))} de plus possibles)`);
@@ -892,17 +914,12 @@ function spaceHtml(c) {
   }
   return html + '</table>';
 }
+// Fiche détaillée, partie « Informations » : situation, administration, marché, bourg et logement
 function cellHtml(c) {
-  let html = `<h2>Case ${cellName(c)}</h2>`;
-  html += `<p class="sub">${fmt(c.x * MAP.cellKm)}–${fmt((c.x + 1) * MAP.cellKm)} km est · ${fmt(c.y * MAP.cellKm)}–${fmt((c.y + 1) * MAP.cellKm)} km sud de la frontière</p>`;
+  let html = `<p class="sub">${fmt(c.x * MAP.cellKm)}–${fmt((c.x + 1) * MAP.cellKm)} km est · ${fmt(c.y * MAP.cellKm)}–${fmt((c.y + 1) * MAP.cellKm)} km sud de la frontière</p>`;
   html += '<table>';
-  html += row('Terrain', TERRAINS[c.terrain].name + (c.forest ? ', boisé' : '') + (c.palm ? ', palmeraie naturelle' : ''));
   if (isLandCell(c)) {
     html += row('Altitude', fmt(c.alt) + ' m');
-    const st = studyOf(c), camp = !c.reconned && liveCampaigns().find(k => k.cells.slice(k.done).includes(idx(c.x, c.y)));
-    html += row('Gisement', c.found ? `${DEPOSITS[c.found]} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), confirmé` : st ? `étude détaillée : ${fmt(st.weeksDone)} semaines sur ${fmt(st.weeks)}${st.why ? ` (${st.why})` : ''}` : camp ? `dans la campagne ${camp.name}` : c.studied ? 'aucun trouvé par l’étude détaillée' : c.reconned && !bestHint(c) ? 'reconnue : aucun indice' : 'inconnu');
-    if (c.hints && Object.keys(c.hints).length && !c.found) html += row('Indices', hintsText(c));
-    html += row('Population', fmt(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
     html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
     const dist = districtOf(c);
     if (dist) html += row('District', `${esc(dist.name)} (gouverneur : ${esc(dist.chief.name)})`);
@@ -910,15 +927,14 @@ function cellHtml(c) {
     html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
   }
   html += '</table>';
-  if (isLandCell(c)) html += spaceHtml(c);
-  { const m = (state.markets || {})[idx(c.x, c.y)]; if (m) { const neg = merchantsAt(m).filter(x => x.negociant); html += `<p>${marketName(m)} : ${fmt(merchantsAt(m).length)} commerçant${merchantsAt(m).length > 1 ? 's' : ''}, ${fmt(placesUsed(m))} places sur ${fmt(placesTotal(m))}${neg.length ? `. Négociant${neg.length > 1 ? 's' : ''} : ${neg.map(x => `<b>${x.name}</b>`).join(', ')}` : ''}.</p>`; } }
+  { const m = (state.markets || {})[idx(c.x, c.y)]; if (m) { const neg = merchantsAt(m).filter(x => x.negociant); html += `<p>${marketName(m)} : ${fmtP(merchantsAt(m).length)} commerçant${merchantsAt(m).length > 1 ? 's' : ''}, ${fmt(placesUsed(m))} places sur ${fmt(placesTotal(m))}${neg.length ? `. Négociant${neg.length > 1 ? 's' : ''} : ${neg.map(x => `<b>${x.name}</b>`).join(', ')}` : ''}.</p>`; } }
   if (c.x === state.landing.x && c.y === state.landing.y) html += note('Site de débarquement des colons, près de l’embouchure du fleuve. Ils y logent ; la préfecture, la police et la douane y siègent.');
   if (c.road) html += note('Une piste traverse cette case.');
   const stage = state.stages.find(s => s.x === c.x && s.y === c.y);
   if (stage) html += note(`Étape n° ${stage.n} de la piste : site possible d’un futur bourg.`);
   const town = townAt(c);
-  if (town) html += `<h3>${town.name}</h3><table>${row('Fondé le', shortDate(town.day))}${row('Lots', fmt(town.housing))}${row('Places bâties', fmt(placesAt(c)))}${row('Habitants', fmt(c.pop))}</table>` + note('Bourg officiel : les ouvriers des chantiers proches y logent, sans camp ; les ménages y bâtissent leurs places sur les lots tracés.');
-  else if (c.pop > 0 && isLandCell(c)) html += `<p>Logement : ${fmt(placesAt(c))} places bâties pour ${fmt(c.pop)} habitants (${fmt(lotsAt(c))} lots)${statePresent(c) ? '' : ' — l’État n’est pas présent : les ménages n’y bâtissent pas'}.</p>`;
+  if (town) html += `<h3>${town.name}</h3><table>${row('Fondé le', shortDate(town.day))}${row('Lots', fmt(town.housing))}${row('Places bâties', fmt(placesAt(c)))}${row('Habitants', fmtP(c.pop))}</table>` + note('Bourg officiel : les ouvriers des chantiers proches y logent, sans camp ; les ménages y bâtissent leurs places sur les lots tracés.');
+  else if (c.pop > 0 && isLandCell(c)) html += `<p>Logement : ${fmt(placesAt(c))} places bâties pour ${fmtP(c.pop)} habitants (${fmt(lotsAt(c))} lots)${statePresent(c) ? '' : ' — l’État n’est pas présent : les ménages n’y bâtissent pas'}.</p>`;
   return html;
 }
 
@@ -1326,7 +1342,7 @@ const SEC_FN = {
     const sites = state.facilities.filter(f => !f.firm);
     if (!sites.length) return '<h3>Agrandissements</h3>' + note('Aucun site de production à agrandir.');
     return '<h3>Agrandissements</h3><table class="grid"><tr><th>Site</th><th>Postes</th><th>Niveau</th></tr>'
-      + sites.map(f => `<tr><td>${facilityName(f)}</td><td>${Object.keys(FACILITIES[f.type].max).map(q => `${fmt(maxOf(f, q))} ${q}`).join(' · ')}</td><td>${expandCell(f)}</td></tr>`).join('') + '</table>'
+      + sites.map(f => `<tr><td>${facilityName(f)}</td><td>${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} ${q}`).join(' · ')}</td><td>${expandCell(f)}</td></tr>`).join('') + '</table>'
       + note(`Chaque niveau ajoute ${fmt(EXPAND.perLevel * 100)} % de postes, sans plafond : la terre libre de la case limite (un gisement, selon sa taille).`);
   },
   // Directions : les sites qu'elles gèrent (publics et privés)
@@ -1338,7 +1354,7 @@ const SEC_FN = {
     for (const f of sites) {
       const def = FACILITIES[f.type], firm = f.firm && firmById(f.firm);
       const who = firm ? firm.name : `<a href="#" data-action="open-enterprise" data-type="${f.type}">${ENTERPRISES[f.type].name}</a>`;
-      const staff = Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)}/${fmt(maxOf(f, q))} ${q}`).join(' · ');
+      const staff = Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)}/${fmtP(maxOf(f, q))} ${q}`).join(' · ');
       const state_ = f.ruin ? '<span class="stamp">Friche</span>' : f.techIdle ? '<span class="stamp">Chômage technique</span>' : f.blockers.length ? blockStamp(f.blockers) : 'en activité';
       html += `<tr><td>${facilityName(f)}</td><td>${who}</td><td>${staff}</td><td>${f.lastOutput >= 0.005 ? qtyLabel(def.output, f.lastOutput * WEEKS_PER_MONTH) : '—'}</td><td>${state_}</td></tr>`;
     }
@@ -1387,7 +1403,7 @@ const SEC_FN = {
     html += `<tr><td>Techniciens de chantier (permanents, un par chantier)</td><td>T</td><td><input type="number" min="0" step="1" value="${state.worksTechs || 0}" data-works-techs="1" class="small"></td><td>${fmt(fT)}</td><td>${fmt(fT)}</td><td>—</td></tr>`;
     for (const q in o.staff || {}) html += `<tr><td>Administratif (permanent)</td><td>${q}</td><td>${fmt(o.staff[q])}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>—</td></tr>`;
     for (const q in state.corps) html += `<tr><td>Chantier</td><td>${q}</td><td><input type="number" min="0" step="1" ${isFinite(corpsCap(q)) ? `max="${corpsCap(q)}"` : ''} value="${Math.min(state.corps[q], corpsCap(q))}" data-corps="${q}" class="small">${isFinite(corpsCap(q)) ? ` <small>plafond ${fmt(corpsCap(q))} tant que les Travaux publics sont un portefeuille</small>` : ''}</td>`
-      + `<td>${fmt(corpsHired(q))}</td><td>${fmt(corpsSize(q))}</td><td>${(state.corpsRecall || {})[q] >= 1 ? fmt(state.corpsRecall[q]) : '—'}</td></tr>`;
+      + `<td>${fmtP(corpsHired(q))}</td><td>${fmtP(corpsSize(q))}</td><td>${(state.corpsRecall || {})[q] >= 1 ? fmtP(state.corpsRecall[q]) : '—'}</td></tr>`;
     html += '</table>';
     if (state.corpsDismissed) html += `<p><span class="stamp">Personnel renvoyé</span> ${button('corps-recall', 'Rappeler le personnel de chantier')}</p>`;
     else html += `<p>${button('corps-dismiss', 'Renvoyer le personnel de chantier', corpsBusy() ? 'disabled title="Des chantiers sont en cours"' : '')}</p>`;
@@ -1421,7 +1437,7 @@ const SEC_FN = {
   camps: () => {
     const list = state.projects.filter(p => p.camp && p.camp.status !== 'dismantled');
     return '<h3>Camps</h3>' + (list.length ? '<table class="grid"><tr><th>Chantier</th><th>Case</th><th>État</th><th>Occupants</th></tr>'
-      + list.map(p => `<tr><td>${p.name}</td><td>${cellName(p)}</td><td>${{ active: 'en service', pending: 'sort à décider', hamlet: 'laissé (hameau)' }[p.camp.status]}</td><td>${fmt(p.camp.occupants || 0)}</td></tr>`).join('') + '</table>' : note('Aucun camp.'))
+      + list.map(p => `<tr><td>${p.name}</td><td>${cellName(p)}</td><td>${{ active: 'en service', pending: 'sort à décider', hamlet: 'laissé (hameau)' }[p.camp.status]}</td><td>${fmtP(p.camp.occupants || 0)}</td></tr>`).join('') + '</table>' : note('Aucun camp.'))
       + note(`Un camp laissé coûte ${fmt(CAMP.upkeepPerPlaceMonth)} par place et par mois tant qu’il n’est pas un bourg.`);
   },
   labor: () => laborMarketHtml(),
@@ -1432,7 +1448,7 @@ const SEC_FN = {
     const posts = state.offices.filter(o => o.type === 'police');
     const unadmin = state.cells.filter(c => c.pop > 0 && c.coverage <= 0.5);
     return '<h3>Police</h3>' + (posts.length ? '<ul class="list">' + posts.map(o => `<li>Poste de police en ${cellName(o)}</li>`).join('') + '</ul>' : note('Aucun poste.'))
-      + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmt(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
+      + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmtP(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
   },
   stateContracts: () => stateContractsHtml(),
   researchNext: () => nextStepsHtml([...new Set(Object.values(TECHS).map(T => T.type))]) + (ministryActive('research') ? '' : note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`)),
@@ -1468,7 +1484,7 @@ const SEC_FN = {
         const cells = state.cells.filter(c => districtOf(c) === d);
         return `<tr><td>${d.name}</td><td>${cellName(d)}</td><td>${shortDate(d.day)}</td><td>${fmt(cells.reduce((t, c) => t + c.pop, 0))}</td><td>${fmt(state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length)}</td><td>${d.chief.name}, ${fmt(d.chief.age)} ans, ${d.chief.ethnicity}</td></tr>`;
       }).join('') + '</table>' : '<p>Aucun district pour l’instant.</p>';
-    html += `<h3>État civil</h3><p>Population enregistrée : <b>${fmt(reg)}</b> sur ${fmt(pop)} (${fmt(pop ? reg / pop * 100 : 0)} %), à ${fmt(OFFICE_TYPES.civil.registerCells * MAP.cellKm)} km d’un bureau de l’état civil.</p>`;
+    html += `<h3>État civil</h3><p>Population enregistrée : <b>${fmtP(reg)}</b> sur ${fmtP(pop)} (${fmt(pop ? reg / pop * 100 : 0)} %), à ${fmt(OFFICE_TYPES.civil.registerCells * MAP.cellKm)} km d’un bureau de l’état civil.</p>`;
     return html;
   },
   loans: () => {
@@ -1666,14 +1682,14 @@ function opexLine(id) {
   const share = budgetShare(id);
   let detail = '';
   if (o.staff) detail = Object.entries(o.staff).map(([q, n]) => `${fmt(n)} ${q}`).join(', ');
-  if (o.corps) detail += '<br>personnel de chantier : ' + Object.keys(state.corps).map(q => `${fmt(corpsHired(q))} ${q}`).join(', ') + (state.corpsDismissed ? ' (renvoyé)' : '');
+  if (o.corps) detail += '<br>personnel de chantier : ' + Object.keys(state.corps).map(q => `${fmtP(corpsHired(q))} ${q}`).join(', ') + (state.corpsDismissed ? ' (renvoyé)' : '');
   if (o.offices) detail = state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
   if (o.carts) detail = `${fmt(totalCarts())} charretiers, rattachés aux entrepôts`;
-  if (o.diplomats) detail = `${fmt(state.diplomats)} envoyé${state.diplomats > 1 ? 's' : ''} (D) ${button('recruit-diplomat', 'Recruter un envoyé')}`;
+  if (o.diplomats) detail = `${fmtP(state.diplomats)} envoyé${state.diplomats > 1 ? 's' : ''} (D) ${button('recruit-diplomat', 'Recruter un envoyé')}`;
   if (o.immigration && immigrationOpen()) detail += `, bureau de l’immigration${contractPremiumMonth() ? ` et supplément des contractuels (${fmt(contractPremiumMonth())})` : ''}`;
   // Postes vacants du ministère
   const posts = (state.labor && state.labor.posts[id]) || {};
-  const vac = Object.keys(posts).filter(q => state.labor.fill[q] < 1).map(q => `${fmt(posts[q] * (1 - state.labor.fill[q]))} ${q}`);
+  const vac = Object.keys(posts).filter(q => state.labor.fill[q] < 1).map(q => `${fmtP(posts[q] * (1 - state.labor.fill[q]))} ${q}`);
   if (vac.length) detail += `<br><span class="warn">Postes vacants : ${vac.join(', ')} (service à ${fmt(staffed(id) * 100)} %)</span>`;
   const effect = id === 'commerce' ? `${fmt(cartsInService())} / ${fmt(totalCarts())} charrettes` : `${fmt(efficiency(id) * 100)} %`;
   return `<tr>
@@ -1757,32 +1773,25 @@ function alertLink(a) {
   const attrs = Object.entries({ id: g.id, sec: g.sec, sub: g.sub, page: g.page }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
   return `<a href="#" data-action="${g.action || 'goto'}" ${attrs}>${a.text}</a>`;
 }
-// Recommandations des ministres : celles d'un portefeuille (ou toutes, chez le Gouverneur), avec le rythme de leur auteur
-function recCadenceText(desk) {
-  const c = recCadence(desk), L = c.author;
-  if (!L) return '';
-  const who = desk === 'governor' ? `Le Gouverneur, ${L.name}` : `Le ministre ${desk === 'finance' ? 'des Finances' : desk === 'interior' ? 'de l’Intérieur' : `(${bureauName(desk)})`}, ${L.name}`;
-  if (!c.days) return `${who}, compétence ${fmt(L.competence)}/5 : incompétent, il n’écrit aucune recommandation.`;
-  const others = portfoliosOf(desk).length - 1;
-  return `${who}, compétence ${fmt(L.competence)}/5 : un rapport tous les ${fmt(c.days)} jours`
-    + (c.eff < 1 ? ` (${fmt(c.base)} s’il n’avait que son ministère ; ${others ? `il porte ${fmt(others)} portefeuille${others > 1 ? 's' : ''} de plus` : 'portefeuille tenu à titre provisoire'}, efficacité ${fmt(c.eff * 100)} %)` : '')
-    + (state.recNext && state.recNext[desk] !== undefined ? `, prochain vers le ${shortDate(state.recNext[desk])}.` : '.');
+// Recommandations des ministres : celles d'un portefeuille (ou toutes, chez le Gouverneur)
+// Une recommandation en carte (même format que le catalogue des chantiers) : titre, ministre, résumé court.
+// Un clic l'ouvre en grand, sur fond flou, avec le détail, les chiffres et les actions proposées.
+function recCardHtml(r, full = false) {
+  const head = `${r.status === 'new' ? '<span class="stamp blue">Nouveau</span> ' : ''}<b>${r.title}</b><br><small>${bureauName(r.ministry)} · ${r.author}${full ? `, compétence ${fmt(r.competence)}/5` : ''} · ${shortDate(r.day)}</small>`;
+  const first = (r.text.match(/^.*?\.(\s|$)/) || [r.text])[0]; // la première phrase, au plus 160 signes
+  const summary = first.length > 160 ? first.slice(0, 150).replace(/\s\S*$/, '') + '…' : first;
+  const text = full ? `<p>${r.text}</p>` : `<p>${summary}</p>`;
+  const foot = `${alertLink({ text: 'Y aller', go: r.go })} ${button('rec-done', 'Suivie', `data-id="${r.id}" data-outcome="suivie" class="small"`)} ${button('rec-done', 'Classer', `data-id="${r.id}" data-outcome="classée" class="small"`)}`;
+  const card = catalogCard('rec:' + r.id, head, text, foot, full);
+  return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="rec:${r.id}" title="Cliquer pour lire la recommandation en entier">`);
 }
 function recsHtml(ministry) {
   const all = ministry === null, R = (state.recs || []).filter(r => all || r.ministry === ministry);
   let html = `<h3>Recommandations${all ? ' des ministres' : ''}</h3>`;
-  if (all) html += '<ul class="list">' + recDesks().map(d => `<li>${recCadenceText(d)}</li>`).join('') + '</ul>';
-  else html += `<p>${recCadenceText(deskOf(ministry))}</p>`;
   if (!R.length) return html + note('Aucune recommandation pour l’instant.');
   const unread = R.filter(r => r.status === 'new').length;
   if (unread) html += `<p>${button('rec-read', 'Tout marquer comme lu', all ? '' : `data-ministry="${ministry}"`)}</p>`;
-  html += '<table class="grid recs"><tr><th>Date</th>' + (all ? '<th>Ministère</th>' : '') + '<th>Recommandation</th><th></th></tr>';
-  for (const r of R) {
-    html += `<tr><td>${shortDate(r.day)}</td>${all ? `<td>${bureauName(r.ministry)}</td>` : ''}`
-      + `<td>${r.status === 'new' ? '<span class="stamp blue">Nouveau</span> ' : ''}<b>${r.title}</b><br>${r.text}<br><small>${r.author}, compétence ${fmt(r.competence)}/5</small></td>`
-      + `<td>${alertLink({ text: 'Y aller', go: r.go })}<br>${button('rec-done', 'Suivie', `data-id="${r.id}" data-outcome="suivie" class="small"`)} ${button('rec-done', 'Classer', `data-id="${r.id}" data-outcome="classée" class="small"`)}</td></tr>`;
-  }
-  return html + '</table>';
+  return html + '<div class="catalog recs">' + R.map(r => recCardHtml(r)).join('') + '</div>';
 }
 function alertsHtml() {
   const al = computeAlerts();
@@ -1846,7 +1855,7 @@ function unemploymentChart(h) {
     + `<polygon points="${area(l2, tot)}" class="a-other"/><polygon points="${area(l1, l2)}" class="a-tech"/><polygon points="${area(zero, l1)}" class="a-layoff"/>`
     + `<polyline points="${tot.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" class="line"/>`
     + `<text x="${pad}" y="${H - 3}">${shortDate(h[0].day)}</text><text x="${W - 4}" y="${H - 3}" text-anchor="end">${shortDate(h[last].day)}</text></svg>`
-    + `<p class="legend"><span class="k a-other"></span> autre chômage <span class="k a-tech"></span> chômage technique <span class="k a-layoff"></span> renvois des chantiers · aujourd’hui ${fmt(tot[last])} % (technique ${fmt(tech[last])} %, renvois ${fmt(lay[last])} %)</p>`;
+    + `<p class="legend"><span class="k a-other"></span> autre chômage <span class="k a-tech"></span> chômage technique <span class="k a-layoff"></span> renvois des chantiers · aujourd’hui ${fmtP(tot[last])} % (technique ${fmtP(tech[last])} %, renvois ${fmtP(lay[last])} %)</p>`;
 }
 
 // Une ou plusieurs séries sur un même graphique, au dessin de la courbe du chômage : aire sous la première, filets de grille,
@@ -1966,7 +1975,7 @@ function prospectTeamHtml() {
   const P = prospectState(), active = prospectTeams();
   let html = '<h3>Équipe de prospection</h3><table>';
   html += row('Équipes', `<input type="number" min="0" max="${SURVEY.maxTeams}" step="1" value="${P.teams || 0}" data-prospect-teams="1" class="small"> <small>(1 T et 4 N chacune, ${fmt(teamWageMonth())} par mois chacune, sur le budget de l’Économie)</small>`);
-  html += row('Au travail', `${fmt(active)} sur ${fmt(P.teams || 0)}${P.teams && active < P.teams ? ' <span class="warn">(postes vacants ou budget de l’Économie insuffisant)</span>' : ''}`);
+  html += row('Au travail', `${fmtP(active)} sur ${fmtP(P.teams || 0)}${P.teams && active < P.teams ? ' <span class="warn">(postes vacants ou budget de l’Économie insuffisant)</span>' : ''}`);
   html += row('Occupées', `${fmt(P.studies.filter(s => !s.why).length)} par des études, ${fmt(Math.max(0, active - (P.idleTeams ?? active) - P.studies.filter(s => !s.why).length))} par des campagnes, ${fmt(P.idleTeams ?? active)} libres`);
   html += row('Coût par mois', fmt((P.teams || 0) * teamWageMonth()));
   html += '</table>';
@@ -2436,7 +2445,7 @@ function housingHtml() {
   let html = '<h3>Logement</h3><table>';
   html += row('Places bâties (bois)', fmt(placesT));
   html += row('Logés en camp', fmt(hs.capacity - placesT));
-  html += row('Population', fmt(hs.pop));
+  html += row('Population', fmtP(hs.pop));
   html += row('Habitat précaire', `<span class="${hs.total > 0 ? 'warn' : ''}">${fmt(hs.total)}</span>`);
   html += row('Bâties la semaine dernière', `${fmt(W.built || 0)} places (${fmt(W.cost || 0)})`);
   html += row(`Mois ${state.lastHousingMonth ? 'écoulé' : 'en cours'}`, `${fmt(M.built || 0)} places bâties, ${fmt(M.cost || 0)} de bois achetés${M.decayed >= 0.5 ? `, ${fmt(M.decayed)} places dégradées` : ''}`);
@@ -2446,7 +2455,7 @@ function housingHtml() {
   html += '</table>';
   const cells = state.cells.filter(c => c.pop > 0 || placesAt(c) > 0);
   if (cells.length) html += '<table class="grid"><tr><th>Case</th><th>Habitants</th><th>Places</th><th>Lots</th><th>État présent</th></tr>'
-    + cells.map(c => `<tr><td>${cellName(c)}${townAt(c) ? ' · ' + townAt(c).name : isCapital(c) ? ' · capitale' : c.hamlet ? ' · hameau' : ''}</td><td>${fmt(c.pop)}</td><td>${fmt(placesAt(c))}</td><td>${fmt(lotsAt(c))}</td><td>${statePresent(c) ? 'oui' : '<span class="warn">non</span>'}</td></tr>`).join('') + '</table>';
+    + cells.map(c => `<tr><td>${cellName(c)}${townAt(c) ? ' · ' + townAt(c).name : isCapital(c) ? ' · capitale' : c.hamlet ? ' · hameau' : ''}</td><td>${fmtP(c.pop)}</td><td>${fmt(placesAt(c))}</td><td>${fmt(lotsAt(c))}</td><td>${statePresent(c) ? 'oui' : '<span class="warn">non</span>'}</td></tr>`).join('') + '</table>';
   const ports = allPorts().filter(P => QUAY_SHEDS[portLevel(P)]);
   if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(QUAY_SHEDS[portLevel(P)])} t de bois scié par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
   return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent en bois sur leur épargne (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
@@ -2510,7 +2519,7 @@ function economySummary() {
       const w = e.week, mg = margin(w);
       for (const k of ['valued', 'sales', 'wages', 'inputs', 'transport', 'wear']) tot[k] += w[k];
       tot.unsold += e.unsoldValue; tot.cash += e.ent.cash; tot.div += e.ent.dividends;
-      html += `<tr><td><a href="#" data-action="open-enterprise" data-type="${t}"><b>${ENTERPRISES[t].name}</b></a>${e.ent.advance > 0 ? `<br><small class="warn">avance du Trésor : ${fmt(e.ent.advance)}</small>` : ''}</td><td>${fmt(e.sites.length)} · ${fmt(e.workers.N)} N${e.workers.Q ? ' ' + fmt(e.workers.Q) + ' Q' : ''}</td>`
+      html += `<tr><td><a href="#" data-action="open-enterprise" data-type="${t}"><b>${ENTERPRISES[t].name}</b></a>${e.ent.advance > 0 ? `<br><small class="warn">avance du Trésor : ${fmt(e.ent.advance)}</small>` : ''}</td><td>${fmt(e.sites.length)} · ${fmtP(e.workers.N)} N${e.workers.Q ? ' ' + fmtP(e.workers.Q) + ' Q' : ''}</td>`
         + `<td>${cargo(FACILITIES[t].output, w.output * m)}</td><td><small>${fmt(w.valued * m)}</small></td><td>${fmt(w.sales * m)}</td>`
         + `<td>${fmtSigned(-w.wages * m)}</td><td>${fmtSigned(-w.inputs * m)}</td><td>${fmtSigned(-w.transport * m)}</td><td>${fmtSigned(-w.wear * m)}</td>`
         + `<td class="${mg < 0 ? 'warn' : ''}"><b>${fmtSigned(mg * m)}</b><br><small>cumul ${fmtSigned(margin(e.cum))}</small></td>`
@@ -2555,7 +2564,7 @@ function economySummary() {
   if (hh) {
     const m = WEEKS_PER_MONTH;
     html += '<div class="cols"><div><h3>Ménages</h3><table>';
-    html += row('Actifs', `${fmt(hh.actives)} dont ${fmt(hh.employed)} salariés et ${fmt(hh.independents)} indépendants`);
+    html += row('Actifs', `${fmtP(hh.actives)} dont ${fmtP(hh.employed)} salariés et ${fmtP(hh.independents)} indépendants`);
     html += row('Salaires reçus', fmt(hh.wages * m) + ' / mois');
     html += row('Revenu des indépendants', fmt(hh.independent * m) + ' / mois');
     html += row('Loyers, charroi et marges', fmt(hh.profits * m) + ' / mois');
@@ -2583,7 +2592,7 @@ function economySummary() {
     html += '</table><h3>Commerçants</h3><table>';
     html += row('Ventes aux ménages', fmt(hh.traderSales * m) + ' / mois');
     html += row('Marge', fmt(hh.traderMargin * m) + ' / mois');
-    html += row('Commerçants', `${fmt(merchantCount())} dont ${fmt(negociantCount())} négociant${negociantCount() > 1 ? 's' : ''}`);
+    html += row('Commerçants', `${fmtP(merchantCount())} dont ${fmtP(negociantCount())} négociant${negociantCount() > 1 ? 's' : ''}`);
     html += '</table>' + note('Le détail (marchés, places, prix de chacun) est au Commerce, page « Marché intérieur ».') + '</div></div>';
   }
   html += '<h3>Sites de production</h3>';
@@ -2637,7 +2646,7 @@ function enterpriseSheetHtml(only) {
     </div>
     <div class="bureau-body">`;
   html += kpis([
-    ['Ouvriers', `${fmt(e.workers.N)} N${e.workers.Q ? ' · ' + fmt(e.workers.Q) + ' Q' : ''}`],
+    ['Ouvriers', `${fmtP(e.workers.N)} N${e.workers.Q ? ' · ' + fmtP(e.workers.Q) + ' Q' : ''}`],
     ['Production', cargo(FACILITIES[only].output, w.output * m) + ' / mois'],
     ['Ventes', fmt(w.sales * m) + ' / mois'],
     ['Marge réalisée', fmtSigned(margin(w) * m) + ' / mois', margin(w) < 0 ? 'neg' : 'pos'],
@@ -2656,9 +2665,9 @@ function enterpriseSheetHtml(only) {
     for (const f of publicSites(only)) {
       const def = FACILITIES[f.type];
       const d = depotById(f.depotId);
-      const wanted = Object.keys(def.max).map(q => `${q} <input type="text" inputmode="numeric" value="${f.wanted[q] || 0}" data-staff="${f.id}" data-q="${q}" class="small" title="Tapez un effectif, puis Entrée"> <small>/ ${fmt(maxOf(f, q))}</small>`).join(' ')
+      const wanted = Object.keys(def.max).map(q => `${q} <input type="text" inputmode="numeric" value="${f.wanted[q] || 0}" data-staff="${f.id}" data-q="${q}" class="small" title="Tapez un effectif, puis Entrée"> <small>/ ${fmtP(maxOf(f, q))}</small>`).join(' ')
         + ` ${button('staff-max', 'maximum', `data-id="${f.id}"`)}`;
-      const present = Object.keys(def.max).map(q => `${fmt(f.workers[q] || 0)} ${q}`).join(' · ');
+      const present = Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)} ${q}`).join(' · ');
       const stock = [...Object.keys(inputsOf(def)), def.output].map(g => cargo(g, d.stock[g] || 0)).join(', ');
       html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }
@@ -2673,7 +2682,7 @@ function countriesHtml() {
   let html = '<h3>Pays voisins et marchés extérieurs</h3><table class="grid"><tr><th>Pays</th><th>Position et rôle</th><th>Superficie</th><th>Population</th><th>Part captable</th><th>Route</th></tr>';
   for (const c in COUNTRIES) {
     const C = COUNTRIES[c], cap = captureShare(c);
-    html += `<tr><td><b>${MARKETS[c].name}</b></td><td>${C.position} ; ${C.role}</td><td>${fmt(C.areaKm2)} km²</td><td>${fmt(countryPop(c))}</td><td>${fmt(cap.share * 100)} % <small>(base ${fmt(cap.base * 100)} %)</small></td><td>${routeOpen(c) ? 'ouverte' : '<span class="warn">fermée</span>'}${c === 'aarin' && !aarinOpen() ? ' <small>(guerre)</small>' : ''}${c === 'irin' ? ' <small>(par la terre, avec un accord de transit)</small>' : ''}</td></tr>`;
+    html += `<tr><td><b>${MARKETS[c].name}</b></td><td>${C.position} ; ${C.role}</td><td>${fmt(C.areaKm2)} km²</td><td>${fmtP(countryPop(c))}</td><td>${fmt(cap.share * 100)} % <small>(base ${fmt(cap.base * 100)} %)</small></td><td>${routeOpen(c) ? 'ouverte' : '<span class="warn">fermée</span>'}${c === 'aarin' && !aarinOpen() ? ' <small>(guerre)</small>' : ''}${c === 'irin' ? ' <small>(par la terre, avec un accord de transit)</small>' : ''}</td></tr>`;
   }
   html += `<tr><td><b>Bahari</b></td><td>hors carte (mer) ; puissance maritime, tutelle</td><td>—</td><td>—</td><td>huile de palme, poisson, savon sans limite pratique</td><td>ouverte</td></tr><tr><td><b>Marché lointain</b></td><td>hors carte (mer) ; débouché lointain</td><td>—</td><td>—</td><td>huile de palme, poisson, savon sans limite pratique</td><td>ouverte</td></tr></table>`;
   html += note('Rasi, 10 000 km² au bout d’un cap, est le plus petit pays. Le relief fait bouchon : des chaînes de montagnes longent les côtes, de vastes plaines s’étendent à l’intérieur. Débouché d’un pays pour un bien = population × consommation par habitant × (1 − part produite sur place) ÷ 12 × part captable par Rasi (relation, régularité des livraisons, prix, route ; au plus 3 fois la part de base). Le détail par bien vient d’une étude de marché.');
@@ -2686,7 +2695,7 @@ function marketFilesHtml() {
   if (!Object.keys(F).length) return html + note('Aucun dossier. Une mission « étude de marché » rapporte celui du pays visité : tous les biens qu’il achète et vend, les volumes, les prix, les concurrents, la part de Rasi et les leviers pour la monter.');
   for (const [c, f] of Object.entries(F)) {
     const age = (state.day - f.day) / 30.44;
-    html += `<div class="card"><h4>${MARKETS[c].name} ${age > MARKET_STUDY.staleMonths ? '<span class="stamp amber">Dossier ancien</span>' : ''}<small>étude du ${shortDate(f.day)} (il y a ${fmt(Math.round(age))} mois) · population ${fmt(f.pop)} · part de Rasi ${fmt(f.share * 100)} % (base ${fmt(f.base * 100)} %)</small></h4>`;
+    html += `<div class="card"><h4>${MARKETS[c].name} ${age > MARKET_STUDY.staleMonths ? '<span class="stamp amber">Dossier ancien</span>' : ''}<small>étude du ${shortDate(f.day)} (il y a ${fmt(Math.round(age))} mois) · population ${fmtP(f.pop)} · part de Rasi ${fmt(f.share * 100)} % (base ${fmt(f.base * 100)} %)</small></h4>`;
     html += '<table class="grid"><tr><th>Il achète</th><th>Importation par mois</th><th>Débouché pour Rasi</th><th>Prix départ Rasi</th></tr>'
       + f.buys.map(b => `<tr><td>${GOODS[b.good].name}</td><td>${DEMAND.countedInUnits.includes(b.good) ? qtyLabel(b.good, b.importsT) : fmt(b.importsT) + ' t'}</td><td>${b.outlet ? cargo(b.good, b.outlet) : '—'}</td><td>${fmt(b.price[0])} à ${fmt(b.price[1])}</td></tr>`).join('') + '</table>';
     html += `<p>Il vend : ${f.sells.length ? f.sells.map(s => `${GOODS[s.good].name.toLowerCase()} (${Array.isArray(s.factor) ? `${fmt(s.factor[0] * 100)} à ${fmt(s.factor[1] * 100)} %` : fmt(s.factor * 100) + ' %'} du prix mondial)`).join(', ') : 'rien à Rasi'}. Concurrents en place : ${f.competitors.join(', ')}.</p>`;
@@ -2709,7 +2718,7 @@ function merchantsHtml() {
   const ms = Object.values(state.markets || {});
   if (!ms.length) return html + note('Aucun marché.');
   html += '<table class="grid"><tr><th>Marché</th><th>Places louées</th><th>Commerçants</th><th>Candidats en attente</th><th>Demande non servie (mois)</th><th>Comptoir de dépannage</th></tr>';
-  for (const m of ms) html += `<tr><td>${marketName(m)}</td><td>${fmt(placesUsed(m))} / ${fmt(placesTotal(m))} <small>(${fmt(m.shops)} boutiques, ${fmt(m.depots)} dépôts)</small></td><td>${fmt(merchantsAt(m).length)}</td><td>${m.queue.length ? m.queue.map(c => `${c.name} (${MERCHANTS.specialtyNames[c.specialty]})`).join(', ') : '—'}</td>`
+  for (const m of ms) html += `<tr><td>${marketName(m)}</td><td>${fmt(placesUsed(m))} / ${fmt(placesTotal(m))} <small>(${fmt(m.shops)} boutiques, ${fmt(m.depots)} dépôts)</small></td><td>${fmtP(merchantsAt(m).length)}</td><td>${m.queue.length ? m.queue.map(c => `${c.name} (${MERCHANTS.specialtyNames[c.specialty]})`).join(', ') : '—'}</td>`
     + `<td class="${m.unservedMonth > MERCHANTS.entryUnservedMonth ? 'warn' : ''}">${fmt(m.unservedMonth || 0)}</td><td>${merchantsAt(m).length ? '—' : `<span class="warn">la Société vend à +${fmt((MARKET.rushRelief - 1) * 100)} %</span>`}</td></tr>`;
   html += '</table>' + note(`Places louées ${fmt(MARKET.placeRentWeek)} par semaine au district. Un candidat se présente quand la demande non servie d’un marché dépasse ${fmt(MERCHANTS.entryUnservedMonth)} par mois (licence ${fmt(MERCHANTS.license)}, capital ${fmt(MERCHANTS.startCapital)}). Places libres : d’abord les commerçants installés saturés, solvables et à jour (le plus ancien d’abord, une par semaine, ${fmt(MARKET.maxShare * 100)} % du marché au plus), puis la file d’attente. Une extension de marché (Chantiers) ajoute 10 boutiques ou 2 dépôts.`);
   html += '<h3>Commerçants</h3>';
@@ -3072,7 +3081,7 @@ function workforceTable() {
   const used = {};
   for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
   return '<table class="grid"><tr><th></th><th>Actifs</th><th>Administration</th><th>Exploitations</th><th>Corps voulu</th><th>Corps présent</th><th>Sur chantier</th></tr>' + QS.map(q =>
-    `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(laborPool(q))}</td><td>${fmt(Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0))}${adminVacant(q) ? ` <small class="warn">(${fmt(adminVacant(q))} vacants)</small>` : ''}</td><td>${fmt(state.facilityWorkers[q] || 0)}</td><td>${q in state.corps ? fmt(state.corps[q]) : '—'}</td><td>${q in state.corps ? fmt(corpsSize(q)) : '—'}</td><td>${fmt(used[q] || 0)}</td></tr>`).join('') + '</table>'
+    `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmtP(laborPool(q))}</td><td>${fmt(Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0))}${adminVacant(q) ? ` <small class="warn">(${fmtP(adminVacant(q))} vacants)</small>` : ''}</td><td>${fmtP(state.facilityWorkers[q] || 0)}</td><td>${q in state.corps ? fmtP(state.corps[q]) : '—'}</td><td>${q in state.corps ? fmtP(corpsSize(q)) : '—'}</td><td>${fmtP(used[q] || 0)}</td></tr>`).join('') + '</table>'
     + note('Réserve de main-d’œuvre : les actifs de tous les groupes. L’administration y puise d’abord, puis les exploitations, puis le corps des ouvriers des Travaux publics (effectif réglé dans leur OPEX, payé en entier, salaires imputés aux chantiers). Pour plus d’actifs : les canaux d’immigration de l’Intérieur.');
 }
 
@@ -3101,17 +3110,17 @@ function laborMarketHtml() {
   for (const q of QS) {
     const r = L[q];
     if (!r.pool && !r.demand) continue;
-    const detail = [r.vac.admin && `administration ${fmt(r.vac.admin)}`, r.vac.sites && `sites ${fmt(r.vac.sites)}`, r.vac.corps && `corps ${fmt(r.vac.corps)}`].filter(Boolean).join(', ');
-    html += `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(r.pool)}</td><td>${fmt(r.demand)}</td><td>${fmt(r.filled)}</td>`
-      + `<td class="${r.vacant ? 'warn' : ''}">${fmt(r.vacant)}${detail ? `<br><small>${detail}</small>` : ''}</td><td>${fmt(r.free)}</td></tr>`;
+    const detail = [r.vac.admin && `administration ${fmtP(r.vac.admin)}`, r.vac.sites && `sites ${fmtP(r.vac.sites)}`, r.vac.corps && `corps ${fmtP(r.vac.corps)}`].filter(Boolean).join(', ');
+    html += `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmtP(r.pool)}</td><td>${fmtP(r.demand)}</td><td>${fmtP(r.filled)}</td>`
+      + `<td class="${r.vacant ? 'warn' : ''}">${fmtP(r.vacant)}${detail ? `<br><small>${detail}</small>` : ''}</td><td>${fmtP(r.free)}</td></tr>`;
   }
   html += '</table>';
   // Diagnostic en une phrase : où la demande de travail n'est pas remplie
   const short = QS.filter(q => L[q].vacant > 0).sort((a, b) => L[b].vacant - L[a].vacant);
   const h = state.hh || householdEstimate();
   const sent = short.length
-    ? `Il manque surtout des ${QUALIFICATIONS[short[0]].toLowerCase()} : ${fmt(L[short[0]].vacant)} postes vacants, et plus aucun actif ${short[0]} libre. Pour en avoir : un canal d’immigration (Intérieur, Réformes), ou moins de postes demandés.`
-    : (h.unemployed || 0) > 0 ? `Tous les postes sont pourvus ; ${fmt(h.unemployed)} actifs n’ont ni emploi ni terre : de la main-d’œuvre pour de nouveaux sites ou le corps.` : 'Tous les postes sont pourvus ; les actifs restants vivent de leurs terres (indépendants).';
+    ? `Il manque surtout des ${QUALIFICATIONS[short[0]].toLowerCase()} : ${fmtP(L[short[0]].vacant)} postes vacants, et plus aucun actif ${short[0]} libre. Pour en avoir : un canal d’immigration (Intérieur, Réformes), ou moins de postes demandés.`
+    : (h.unemployed || 0) > 0 ? `Tous les postes sont pourvus ; ${fmtP(h.unemployed)} actifs n’ont ni emploi ni terre : de la main-d’œuvre pour de nouveaux sites ou le corps.` : 'Tous les postes sont pourvus ; les actifs restants vivent de leurs terres (indépendants).';
   return html + `<p class="${short.length ? 'warn' : 'note'}">${sent}</p>`;
 }
 
@@ -3123,11 +3132,11 @@ function interiorSummary() {
   const hs = housingState();
   const v = vacancies();
   let html = kpis([
-    ['Population', fmt(totalPopulation())],
-    ['Actifs', fmt(h.actives)],
+    ['Population', fmtP(totalPopulation())],
+    ['Actifs', fmtP(h.actives)],
     ['Chômage', fmt(unemploymentRate() * 100) + ' %', unemploymentRate() > 0.05 ? 'neg' : ''],
-    ['Postes vacants', fmt(v.total), v.total ? 'neg' : ''],
-    ['Logements', `${fmt(hs.pop)} / ${fmt(hs.capacity)}`, hs.total ? 'neg' : ''],
+    ['Postes vacants', fmtP(v.total), v.total ? 'neg' : ''],
+    ['Logements', `${fmtP(hs.pop)} / ${fmt(hs.capacity)}`, hs.total ? 'neg' : ''],
     ['Habitat précaire', fmt(hs.total), hs.total ? 'neg' : ''],
     ['Risque sanitaire', hs.risk > 0.15 ? 'élevé' : hs.risk > 0.03 ? 'moyen' : 'faible', hs.risk > 0.03 ? 'neg' : ''],
   ]);
@@ -3137,11 +3146,11 @@ function interiorSummary() {
   for (const k in state.groups) {
     const g = state.groups[k], x = h.groups ? h.groups[k] : null, b = state.hh && state.hh.byGroup ? state.hh.byGroup[k] : null;
     const pop = groupPop(g);
-    html += `<tr><td><b>${GROUP_DEFS[k].name}</b><br><small>${GROUP_DEFS[k].ethnicity} · ${GROUP_DEFS[k].note}</small></td><td>${fmt(pop)}</td><td>${QS.map(q => fmt(g.actives[q] || 0)).join(' · ')}</td><td>${fmt(g.dependents)}</td>`
-      + `<td>${x ? fmt(x.salariedN) : '—'}</td><td>${x ? fmt(x.indep) : '—'}</td><td class="${x && x.unemployed ? 'warn' : ''}">${x ? fmt(x.unemployed) : '—'}${x && x.actives ? ` <small>(${fmt(x.unemployed / x.actives * 100)} %)</small>` : ''}</td>`
-      + `<td>${x ? fmt(x.income * WEEKS_PER_MONTH) : '—'}</td><td>${fmt(g.savings)}</td><td>${b && pop ? fmt(b.coverage * 100) + ' %' : '—'}</td><td>${fmt(hs.precarious[k] || 0)}</td><td>${bar((state.discontent[k] || 0) / 100, fmt(state.discontent[k] || 0))}</td></tr>`;
+    html += `<tr><td><b>${GROUP_DEFS[k].name}</b><br><small>${GROUP_DEFS[k].ethnicity} · ${GROUP_DEFS[k].note}</small></td><td>${fmtP(pop)}</td><td>${QS.map(q => fmtP(g.actives[q] || 0)).join(' · ')}</td><td>${fmtP(g.dependents)}</td>`
+      + `<td>${x ? fmtP(x.salariedN) : '—'}</td><td>${x ? fmtP(x.indep) : '—'}</td><td class="${x && x.unemployed ? 'warn' : ''}">${x ? fmtP(x.unemployed) : '—'}${x && x.actives ? ` <small>(${fmt(x.unemployed / x.actives * 100)} %)</small>` : ''}</td>`
+      + `<td>${x ? fmt(x.income * WEEKS_PER_MONTH) : '—'}</td><td>${fmt(g.savings)}</td><td>${b && pop ? fmt(b.coverage * 100) + ' %' : '—'}</td><td>${fmtP(hs.precarious[k] || 0)}</td><td>${bar((state.discontent[k] || 0) / 100, fmt(state.discontent[k] || 0))}</td></tr>`;
   }
-  html += '</table>' + note(`Les salariés travaillent pour l’administration, les entreprises publiques ou le corps des Travaux publics ; les contractuels passent en premier, ils viennent pour un emploi. Les indépendants vivent des terres et ateliers autour des lieux habités (${fmt(independentSlots())} places : capitale, bourgs, hameaux). Les autres actifs sont au chômage : ni salaire, ni impôt ; ils vivent sur l’épargne de leur groupe.`);
+  html += '</table>' + note(`Les salariés travaillent pour l’administration, les entreprises publiques ou le corps des Travaux publics ; les contractuels passent en premier, ils viennent pour un emploi. Les indépendants vivent des terres et ateliers autour des lieux habités (${fmtP(independentSlots())} places : capitale, bourgs, hameaux). Les autres actifs sont au chômage : ni salaire, ni impôt ; ils vivent sur l’épargne de leur groupe.`);
   // Attractivité
   html += '<div class="cols"><div><h3>Attractivité</h3><table class="grid"><tr><th>Origine</th><th>Postes vacants</th><th>Salaire</th><th>Logement</th><th>Sécurité</th><th>Total</th></tr>';
   for (const [o, label] of [['bahari', 'Bahari (colons)'], ['visiwani', 'Visiwani (contrats)'], ['continent', 'Continent (migrants)']]) {
@@ -3154,9 +3163,9 @@ function interiorSummary() {
   html += '<div><h3>Canaux d’immigration</h3><table>';
   html += row('Colons de Bahari', C.bahari.open ? `ouvert${C.bahari.subsidized ? ', passage subventionné' : ''} · prochain départ dans ${fmt(Math.max(0, C.bahari.next - state.week))} sem.` : 'fermé');
   html += row('Contrats de Visiwani', C.visiwani.open ? `ouvert · ${fmt(C.visiwani.quotaPerYear)} par an, ${fmt(C.visiwani.years)} ans, ${fmt(C.visiwani.wage * WAGES.N)} par mois` : 'fermé');
-  html += row('Migrants du continent', C.continent.open ? (borderDepot() ? `ouvert · ${fmt(C.continent.total || 0)} arrivés` : '<span class="warn">ouvert, mais pas de poste frontière</span>') : 'fermé');
+  html += row('Migrants du continent', C.continent.open ? (borderDepot() ? `ouvert · ${fmtP(C.continent.total || 0)} arrivés` : '<span class="warn">ouvert, mais pas de poste frontière</span>') : 'fermé');
   html += '</table>';
-  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmt(c.n)} travailleurs${c.t ? ` (dont ${fmt(c.t)} techniciens T)` : ''}</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
+  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmtP(c.n)} travailleurs${c.t ? ` (dont ${fmtP(c.t)} techniciens T)` : ''}</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
   html += button('tab', 'Régler les canaux (Réformes)', 'data-tab="3"') + '</div></div>';
   html += housingHtml();
   return html;
@@ -3220,7 +3229,7 @@ function offerCard(o) {
 }
 function foreignSummary() {
   let html = kpis([
-    ['Envoyés', `${fmt(freeDiplomats())} libres sur ${fmt(state.diplomats)}`, freeDiplomats() ? '' : 'neg'],
+    ['Envoyés', `${fmtP(freeDiplomats())} libres sur ${fmtP(state.diplomats)}`, freeDiplomats() ? '' : 'neg'],
     ['Missions en cours', fmt(state.missions.length)],
     ['Offres en attente', fmt(state.offers.length), state.offers.length ? 'pos' : ''],
     ['Contrats de vente', fmt(state.contracts.length)],
@@ -3270,14 +3279,14 @@ function immigrationReforms() {
   const a = o => fmt(attractiveness(o).total * 100) + ' %';
   let html = '<h3>Canaux d’immigration</h3><p class="sub">Les travailleurs n’arrivent que par ces canaux : par navire au port, ou à pied au poste frontière.</p><div class="catalog">';
   html += `<div class="card"><b>Colons de Bahari</b> <small>· attractivité ${a('bahari')}</small>
-    <p>Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmt(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.</p>
+    <p>Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmtP(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.</p>
     <p>${chk('bahari', 'open', 'Canal ouvert')}<br>${chk('bahari', 'subsidized', `Passage subventionné : ${fmt(IMMIGRATION.bahari.subsidyPerHead)} par personne, ${fmt((IMMIGRATION.bahari.subsidyBoost - 1) * 100)} % de colons en plus`)}</p></div>`;
   html += `<div class="card"><b>Travailleurs sous contrat de Visiwani</b> <small>· attractivité ${a('visiwani')}</small>
     <p>Des hommes seuls, N, et si vous le demandez des techniciens T, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur.</p>
-    <p>Ils sont embauchés après les résidents (fondateurs, puis migrants). À leur ${fmt(IMMIGRATION.visiwani.familyAtRenewal)}e renouvellement, ils font venir leur famille (${fmt(IMMIGRATION.visiwani.familyDependents)} personnes à charge chacun), deviennent résidents et n’envoient plus rien au pays.${state.reunitedTotal ? ` Déjà ${fmt(state.reunitedTotal)} regroupés.` : ''}</p>
-    <p>${chk('visiwani', 'open', 'Canal ouvert')}<br>Quota ${num('visiwani', 'quotaPerYear', 0, 400, 10, C.visiwani.quotaPerYear)} ouvriers N par an · techniciens T ${num('visiwani', 'techPerYear', 0, IMMIGRATION.visiwani.techPerYearMax, 1, C.visiwani.techPerYear || 0)} par an · durée ${num('visiwani', 'years', 2, 3, 1, C.visiwani.years)} ans · salaire ${num('visiwani', 'wage', 100, 200, 5, Math.round(C.visiwani.wage * 100))} % de l’étalon<br>${chk('visiwani', 'renew', 'Renouveler les contrats de ceux qui ont un emploi')}<br><small class="${visiwaniQuota().capped ? 'warn' : ''}">Quota total (N et T) plafonné à ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population : ${fmt(visiwaniQuota().max)} par an aujourd’hui${visiwaniQuota().capped ? ` ; arrivées ramenées à ${fmt(visiwaniQuota().n)} N et ${fmt(visiwaniQuota().t)} T` : ''}.</small></p></div>`;
+    <p>Ils sont embauchés après les résidents (fondateurs, puis migrants). À leur ${fmt(IMMIGRATION.visiwani.familyAtRenewal)}e renouvellement, ils font venir leur famille (${fmt(IMMIGRATION.visiwani.familyDependents)} personnes à charge chacun), deviennent résidents et n’envoient plus rien au pays.${state.reunitedTotal ? ` Déjà ${fmtP(state.reunitedTotal)} regroupés.` : ''}</p>
+    <p>${chk('visiwani', 'open', 'Canal ouvert')}<br>Quota ${num('visiwani', 'quotaPerYear', 0, 400, 10, C.visiwani.quotaPerYear)} ouvriers N par an · techniciens T ${num('visiwani', 'techPerYear', 0, IMMIGRATION.visiwani.techPerYearMax, 1, C.visiwani.techPerYear || 0)} par an · durée ${num('visiwani', 'years', 2, 3, 1, C.visiwani.years)} ans · salaire ${num('visiwani', 'wage', 100, 200, 5, Math.round(C.visiwani.wage * 100))} % de l’étalon<br>${chk('visiwani', 'renew', 'Renouveler les contrats de ceux qui ont un emploi')}<br><small class="${visiwaniQuota().capped ? 'warn' : ''}">Quota total (N et T) plafonné à ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population : ${fmtP(visiwaniQuota().max)} par an aujourd’hui${visiwaniQuota().capped ? ` ; arrivées ramenées à ${fmtP(visiwaniQuota().n)} N et ${fmtP(visiwaniQuota().t)} T` : ''}.</small></p></div>`;
   html += `<div class="card"><b>Migrants du continent</b> <small>· attractivité ${a('continent')}</small>
-    <p>Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmt(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}</p>
+    <p>Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmtP(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}</p>
     <p>${chk('continent', 'open', 'Frontière ouverte aux migrants')}</p></div>`;
   html += '</div>' + note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
   return html;
@@ -3310,7 +3319,8 @@ function catalogCard(key, head, text, foot, full) {
 function cardModalHtml() {
   if (!ui.cardOpen) return '';
   const [kind, id] = ui.cardOpen.split(':');
-  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, null, true) : '';
+  const rec = kind === 'rec' && (state.recs || []).find(r => r.id === Number(id));
+  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, null, true) : rec ? recCardHtml(rec, true) : '';
   if (!html) { ui.cardOpen = null; return ''; }
   return `<div class="card-modal">${html}</div>`;
 }
@@ -3469,8 +3479,8 @@ function constructionHtml() {
     ['En file d’attente', fmt(count(p => p.status === 'queued'))],
     ['En préparation', fmt(count(p => p.status === 'draft'))],
     ['Achevés', fmt(count(p => p.status === 'done'))],
-    ['Ouvriers N sur chantier', `${fmt(used.N || 0)} / ${fmt(corpsSize('N'))} du corps`],
-    ['Ouvriers Q sur chantier', `${fmt(used.Q || 0)} / ${fmt(corpsSize('Q'))} du corps`],
+    ['Ouvriers N sur chantier', `${fmtP(used.N || 0)} / ${fmtP(corpsSize('N'))} du corps`],
+    ['Ouvriers Q sur chantier', `${fmtP(used.Q || 0)} / ${fmtP(corpsSize('Q'))} du corps`],
     ['Salaires des chantiers', fmt((a.works || 0) * WEEKS_PER_MONTH) + ' / mois'],
     ['Productivité', fmt(efficiency('works') * 100) + ' %', efficiency('works') < 1 ? 'neg' : ''],
   ]);
@@ -3555,7 +3565,7 @@ function roadSheetHtml(p) {
   html += '<h3>Segments</h3><table class="grid"><tr><th>#</th><th>De → à</th><th>km</th><th>Gués</th><th>N</th><th>Q</th><th>Bois scié</th><th>Calcaire</th><th>Outils</th><th>État</th><th>Avancement</th><th>ETA</th><th>Camp</th><th></th></tr>';
   segs.forEach((s, i) => {
     const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
-    const camp = !s.camp ? '—' : { active: `${fmt(s.camp.occupants)} au front`, pending: 'à décider', hamlet: 'hameau', dismantled: 'démonté' }[s.camp.status];
+    const camp = !s.camp ? '—' : { active: `${fmtP(s.camp.occupants)} au front`, pending: 'à décider', hamlet: 'hameau', dismantled: 'démonté' }[s.camp.status];
     html += `<tr><td>${i + 1}</td><td>${cellName(a)} → ${cellName(b)}</td><td>${fmt(s.km)}</td><td>${fmt(s.crossings)}</td>`
       + `<td>${fmt(s.labor.N.monthMen)} m-h</td><td>${fmt(s.labor.Q.monthMen)} m-h</td><td>${fmt(s.materials.sawnWood)} t</td><td>${fmt(s.materials.limestone || 0)} t</td><td>${fmt(s.materials.tools)}</td>`
       + `<td>${planned ? 'prévu' : statusText(s)}</td><td>${planned ? '' : fmt(s.progress * 100) + ' %'}</td><td>${planned ? '' : s.status === 'queued' ? '' : etaText(s)}</td><td>${planned ? '' : camp}</td>`
@@ -3633,12 +3643,12 @@ function projectSheetHtml(p) {
   html += '<div><h3>Ouvriers et logement</h3><table class="grid"><tr><th></th><th>Travail</th><th>Fait</th><th>Présents</th><th>Plafond</th></tr>';
   for (const q in p.labor) {
     const l = p.labor[q];
-    html += `<tr><td>${q}</td><td>${fmt(l.monthMen)} mois-h.</td><td>${fmt(p.laborDone[q])}</td><td>${fmt(p.workers[q])}</td><td>${fmt(l.max)}</td></tr>`;
+    html += `<tr><td>${q}</td><td>${fmt(l.monthMen)} mois-h.</td><td>${fmt(p.laborDone[q])}</td><td>${fmtP(p.workers[q])}</td><td>${fmt(l.max)}</td></tr>`;
   }
   html += '</table>';
   if (p.camp) {
     const cs = { active: 'en service', pending: 'chantier fini, à démonter ou laisser', hamlet: 'laissé : hameau non officiel', dismantled: 'démonté' }[p.camp.status];
-    html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmt(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}${p.camp.water ? row('Eau sur place', fmt(d.stock.water || 0) + ' t') : row('Eau', 'fleuve à côté')}</table>`;
+    html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmtP(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}${p.camp.water ? row('Eau sur place', fmt(d.stock.water || 0) + ' t') : row('Eau', 'fleuve à côté')}</table>`;
     if (p.camp.status === 'pending') html += `<p>Décision en attente au dossier des Travaux publics. ${button('camp-keep', 'Garder le camp', `data-id="${p.id}"`)} ${button('camp-remove', 'Démonter', `data-id="${p.id}"`)}</p>`;
   } else html += note(draft && needsCamp(p) ? 'Un camp sera monté au lancement.' : 'Site dans le rayon de trajet quotidien des logements : pas de camp.');
   html += '</div>';
@@ -3700,6 +3710,7 @@ function onAction(btn) {
     case 'open-project': ui.project = id; ui.enterprise = null; break;
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
+    case 'cell-detail': ui.cellView = { x: Number(btn.dataset.x), y: Number(btn.dataset.y) }; break;
     case 'open-sec': ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
     case 'list-page': ui.listPage = ui.listPage || {}; ui.listPage[btn.dataset.key] = Math.max(0, Number(btn.dataset.page)); break;
     case 'open-portfolio': ui.portfolio = ui.portfolio || {}; ui.portfolio[btn.dataset.id] = btn.dataset.pid; break;
@@ -3777,7 +3788,7 @@ function onAction(btn) {
     }
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
     case 'tech-open': ui.techOpen = ui.techOpen === btn.dataset.tech ? null : btn.dataset.tech; break;
-    case 'rec-done': { const r = (state.recs || []).find(x => x.id === Number(btn.dataset.id)); if (r) { state.recs = state.recs.filter(x => x !== r); archive('recs', r, btn.dataset.outcome || 'classée'); } break; }
+    case 'rec-done': { const r = (state.recs || []).find(x => x.id === Number(btn.dataset.id)); if (r) { state.recs = state.recs.filter(x => x !== r); archive('recs', r, btn.dataset.outcome || 'classée'); } if (ui.cardOpen === 'rec:' + btn.dataset.id) ui.cardOpen = null; break; }
     case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
     case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;
     case 'counter-open': ui.counter = ui.counter === id ? null : id; break;
@@ -3809,7 +3820,8 @@ function onMapClick(c) {
     if (err) return toast(err);
     p.x = c.x; p.y = c.y;
     cancelPick();
-  } else selected = c;
+  } else if (selected === c) { ui.cellView = { x: c.x, y: c.y }; } // deuxième clic : la fiche détaillée
+  else selected = c;
   render();
 }
 
@@ -3865,6 +3877,10 @@ function setupUi() {
   // Boutons du panneau et du volet
   document.addEventListener('click', e => {
     if (e.target.classList && e.target.classList.contains('card-modal')) { ui.cardOpen = null; render(); return; }
+    if (e.target.id === 'cellview') { ui.cellView = null; renderCellView(); return; } // clic sur le fond flou : on ferme
+    // Une carte de recommandation s'ouvre en grand d'un clic, hors de ses boutons et liens
+    const cardEl = e.target.closest('[data-card-click]');
+    if (cardEl && !e.target.closest('[data-action], a, button, input, select')) { ui.cardOpen = cardEl.dataset.cardClick; render(); return; }
     const btn = e.target.closest('[data-action]');
     if (!btn || btn.disabled) return;
     e.preventDefault();
