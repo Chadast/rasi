@@ -1103,7 +1103,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 // Une page qui assemble plusieurs sections est découpée : une page par section (chaque page tient en un écran) ;
 // les indicateurs et les dossiers forment le « Résumé ».
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
-  '@fn:customs': 'Douane par produit', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
+  '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
   '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:ecoDashboard': 'Tableau de bord' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
@@ -1254,6 +1254,7 @@ const SECRETARIATS = {
   commerce: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
     ['Importations', ['Marchandises', 'Commande spéciale (sans attendre le Commerce)', 'Routes']],
+    ['Politique commerciale', ['@fn:tradePolicy']],
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
     ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Prix intérieurs', ['@fn:domesticPrices']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
@@ -1348,8 +1349,9 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council', 'annualPayouts', 'ecoDashboard']);
+const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council', 'annualPayouts', 'ecoDashboard']);
 const SEC_FN = {
+  tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
   annualPayouts: () => annualPayoutsHtml(),
   countries: () => countriesHtml(),
@@ -3105,6 +3107,22 @@ function warehouseExpandCell(w) {
 // Démolir : un entrepôt (pas celui d'un port, qui se démolit avec son port), un quai ou un port tant qu'il en reste un autre
 const demolishWarehouseBtn = w => isPortDepot(w) ? '' : ' ' + button('demolish-warehouse', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${w.id}"`);
 const demolishPortBtn = P => allPorts().length <= 1 ? '' : ' ' + button('demolish-port', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${P.depotId}"`);
+// Politique commerciale (Commerce) : une ligne par bien importable, ses réglages et de quoi décider
+const policyGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly && !GOODS[g].localOnly && !GOODS[g].fleet);
+function tradePolicyHtml() {
+  let html = '<h3>Politique commerciale</h3><table class="grid"><tr><th>Bien</th><th>Régime</th><th>Plafond par mois</th><th>Douane</th><th>Stock de sécurité (semaines)</th><th>Consommation par semaine</th><th>Production par semaine</th><th>Stock du pays</th><th>Importé ce mois</th><th>État</th></tr>';
+  for (const g of policyGoods()) {
+    const P = policyOf(g), reg = regimeOf(g);
+    const sel = `<select data-policy-regime="${g}">${Object.entries(TRADE_POLICY.regimes).map(([k, n]) => `<option value="${k}" ${k === reg ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    const cap = reg === 'capped' ? `<input type="number" min="0" step="1" value="${Math.round(P.cap || 0)}" data-policy-cap="${g}" class="small"> <small>${GOODS[g].unit}</small>` : '—';
+    const duty = `<input type="number" min="0" max="${Math.round(customsMax() * 100)}" step="1" value="${P.duty == null ? '' : Math.round(P.duty * 100)}" placeholder="${Math.round(customsRate() * 100)}" data-policy-duty="${g}" class="small"> %`;
+    const weeks = `<input type="number" min="0" max="${TRADE_POLICY.maxSafetyWeeks}" step="1" value="${P.safetyWeeks || 0}" data-policy-weeks="${g}" class="small">${P.safetyWeeks ? `<br><small>${qtyLabel(g, P.safetyWeeks * weeklyUse(g))} au port</small>` : ''}`;
+    const blocked = state.importBlocked && state.importBlocked[g];
+    html += `<tr><td>${GOODS[g].name}</td><td>${sel}</td><td>${cap}</td><td>${duty}</td><td>${weeks}</td><td>${qtyLabel(g, weeklyUse(g))}</td><td>${qtyLabel(g, localOutput(g))}</td>`
+      + `<td>${qtyLabel(g, physicalStock(g))}</td><td>${qtyLabel(g, (state.policyMonth || {})[g] || 0)}${reg === 'capped' ? `<br><small>reste ${qtyLabel(g, capLeft(g))}</small>` : ''}</td><td>${blocked ? `<small class="warn">${blocked}</small>` : ''}</td></tr>`;
+  }
+  return html + '</table>' + note(`Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques du bien, État compris, tiennent dans le volume du mois. Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. Douane vide : le taux général (${fmt(customsRate() * 100)} %), au plus ${fmt(customsMax() * 100)} % ; une douane plus haute relève aussi le plafond du prix intérieur. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays, en plus des réserves des entrepôts.`);
+}
 // Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié (avec ses biens) ; un port suit la sienne (Ports et navires)
 function warehouseVocationCell(w) {
   const P = portAt(w);
@@ -4424,6 +4442,15 @@ function setupUi() {
       else if (e.target.dataset.rate === 'corporate') state.corporateTaxRate = Math.min(0.5, v);
       else if (e.target.dataset.rate === 'entReserve') state.entReserveMonths = clamp(Math.round(v * 100), 0, 24);
       else state.dividendRate = Math.min(1, v);
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.policyRegime || e.target.dataset.policyCap || e.target.dataset.policyDuty || e.target.dataset.policyWeeks) {
+      const ds = e.target.dataset, g = ds.policyRegime || ds.policyCap || ds.policyDuty || ds.policyWeeks;
+      const field = ds.policyRegime ? 'regime' : ds.policyCap ? 'cap' : ds.policyDuty ? 'duty' : 'weeks';
+      const err = setTradePolicy(g, field, e.target.value);
+      if (err) toast(err);
       e.target.blur();
       render();
       return;

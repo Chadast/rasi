@@ -1169,8 +1169,32 @@ function sellsAt(r, g) {
 const activeAgreements = () => (state.agreements || []).filter(a => a.endDay > state.day);
 const agreementLine = (country, g, side) => { for (const a of activeAgreements()) if (a.country === country) { const l = a.lines.find(x => x.good === g && x.side === side); if (l) return l; } return null; };
 const agreementCut = (country, g) => { const a = activeAgreements().find(x => x.country === country && x.customsCut && x.lines.some(l => l.good === g)); return a ? a.customsCut : 0; };
-// Douane d'une importation : réduite sur les produits couverts par un accord avec baisse réciproque
-const customsFor = (r, g) => customsRate() * (1 - agreementCut(r, g));
+// Politique commerciale par bien (Commerce) : sous licence (par défaut : l'État importe pour ses besoins, les entreprises et les
+// commerçants demandent une licence, décidée selon la règle des licences) ; libre (licences accordées d'office) ; plafonné (toutes
+// les importations automatiques du bien dans la limite d'un volume par mois) ; fermé (aucune importation automatique : ni l'État,
+// ni licence). Les contrats d'achat signés et les commandes spéciales passent toujours.
+const policyOf = g => (state.tradePolicy || {})[g] || {};
+const regimeOf = g => policyOf(g).regime || 'licence';
+const customsGood = g => { const d = policyOf(g).duty; return d == null ? customsRate() : d; };
+const capLeft = g => regimeOf(g) === 'capped' ? Math.max(0, (policyOf(g).cap || 0) - ((state.policyMonth || {})[g] || 0)) : Infinity;
+const policyCount = (g, q) => { const m = state.policyMonth = state.policyMonth || {}; m[g] = (m[g] || 0) + q; };
+function setTradePolicy(g, field, raw) {
+  if (!GOODS[g]) return 'Bien inconnu.';
+  const P = (state.tradePolicy = state.tradePolicy || {})[g] = { ...policyOf(g) };
+  const num = Number(String(raw).replace(',', '.').trim());
+  if (field === 'regime') P.regime = TRADE_POLICY.regimes[raw] ? raw : 'licence';
+  else if (field === 'duty') P.duty = String(raw).trim() === '' || !Number.isFinite(num) ? null : clamp(num / 100, 0, customsMax());
+  else if (field === 'cap') P.cap = Math.max(0, Math.floor(num || 0));
+  else if (field === 'weeks') P.safetyWeeks = clamp(Math.floor(num || 0), 0, TRADE_POLICY.maxSafetyWeeks);
+  // Les demandes en attente suivent le nouveau régime : fermé, refusées ; libre, accordées
+  if (field === 'regime') for (const l of licPending().filter(x => x.good === g)) {
+    if (P.regime === 'closed') decideLicense(l.id, 0);
+    else if (P.regime === 'open') decideLicense(l.id, 1);
+  }
+  return null;
+}
+// Douane d'une importation : le taux du bien (politique commerciale), réduit sur les produits couverts par un accord avec baisse réciproque
+const customsFor = (r, g) => customsGood(g) * (1 - agreementCut(r, g));
 const borderDepot = () => state.border ? depotById(state.border.depotId) : null;
 const routeOpen = r => ROUTES[r].mode === 'sea' || (!!borderDepot() && (r !== 'aarin' || aarinOpen())
   && (!ROUTES[r].transit || (!!activeTransit() && (activeTransit().via !== 'aarin' || aarinOpen()))));
@@ -1295,6 +1319,7 @@ const licOpen = (key, g) => (state.licenses || []).find(l => l.key === key && l.
   && (l.status === 'pending' || l.toShip > 0.5 || state.ships.some(s => s.license === l.id)));
 const licPending = () => (state.licenses || []).filter(l => l.status === 'pending');
 function requestLicense(key, g, minQty, monthly, depotId = null) {
+  if (regimeOf(g) === 'closed') { state.importBlocked[g] = 'importation fermée (politique commerciale, Commerce)'; return; }
   if (licOpen(key, g)) return;
   if (state.licenses.some(l => l.key === key && l.good === g && l.status === 'refused' && state.day - l.decidedDay < LICENSE.refusedWaitWeeks * 7)) return;
   const months = licMonths(g);
@@ -1306,6 +1331,9 @@ function requestLicense(key, g, minQty, monthly, depotId = null) {
   let kept = 0;
   state.licenses = state.licenses.filter(x => x.status === 'pending' || x.toShip > 0.5 || kept++ < 40);
   addLog(`Commerce : demande de licence d’importation (${l.name}) : ${cargo(g, qty)}, ${fmt(months)} mois de besoins.`);
+  const reg = regimeOf(g);
+  if (reg === 'open') return void decideLicense(l.id, 1); // bien libre : licence d'office
+  if (reg === 'capped') return void decideLicense(l.id, Math.floor(capLeft(g)) >= 1 ? Math.min(1, capLeft(g) / qty) : 0); // dans le plafond du mois
   const mode = fxS('licenseMode', 'case');
   if (mode !== 'case') decideLicense(l.id, mode === 'auto' ? 1 : 0.5); // licences automatiques, ou rationnement à moitié
 }
@@ -1316,6 +1344,8 @@ function decideLicense(id, share) {
   if (!l || l.status !== 'pending') return 'Cette demande n’est plus en attente.';
   if (!Number.isFinite(share) || share < 0) return 'Pourcentage invalide : tapez un nombre de 0 à 100.';
   if (share > 0 && Math.ceil(l.qty * Math.min(1, share)) < 1) return 'Ce pourcentage n’accorde même pas une unité : refusez plutôt.';
+  if (regimeOf(l.good) === 'capped') share = Math.min(share, capLeft(l.good) / l.qty); // jamais au-delà du plafond du mois
+  if (share > 0 && Math.ceil(l.qty * Math.min(1, share)) < 1) share = 0;
   l.decidedDay = state.day;
   l.share = Math.min(1, share);
   if (!(share > 0)) {
@@ -1325,6 +1355,7 @@ function decideLicense(id, share) {
   }
   l.granted = Math.ceil(l.qty * Math.min(1, share));
   l.toShip = l.granted;
+  policyCount(l.good, l.granted);
   l.status = share >= 1 ? 'granted' : 'partial';
   addLog(`Commerce : licence ${share >= 1 ? 'accordée' : `accordée à ${fmt(l.share * 100)} %`} (${l.name}) : ${cargo(l.good, l.granted)} sur ${cargo(l.good, l.qty)} demandés.`);
   shipLicenses();
@@ -1475,6 +1506,8 @@ function stockTargets() {
     for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', (QUAY_SHEDS[portLevel(P)] || 0) / WEEKS_PER_MONTH * 4);
   }
   for (const w of warehouses()) for (const g in w.reserve || {}) if (whAccepts(w, g, 'reserve')) add(w, g, w.reserve[g], null, true);
+  // Stock de sécurité (politique commerciale) : tant de semaines de consommation du pays, gardées au port d'arrivée
+  for (const g in state.tradePolicy || {}) { const n = policyOf(g).safetyWeeks || 0, q = n * weeklyUse(g); if (q >= 1) add(port, g, q, null, true); }
   // Contrats de vente : le volume d'un mois est acheminé des entrepôts vers le port (par mer) ou le poste frontière (par terre),
   // jamais importé pour être revendu
   const border = borderDepot();
@@ -1603,9 +1636,11 @@ function logistics() {
     if (qty <= 0) continue;
     // Petite commande : inutile si une cargaison apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
     if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !commissionShip(x) && !x.license)) continue;
+    if (regimeOf(g) === 'closed') { state.importBlocked[g] = 'importation fermée (politique commerciale, Commerce)'; continue; }
+    if (qty > capLeft(g)) { qty = Math.floor(capLeft(g)); if (qty < 1) { state.importBlocked[g] = `plafond d’importation du mois atteint (${qtyLabel(g, policyOf(g).cap || 0)}, politique commerciale)`; continue; } }
     const err = placeImport(g, qty, true, 'snd', r, null, toPort);
     if (err) state.importBlocked[g] = err;
-    else state.trade.imports[g] = (state.trade.imports[g] || 0) + qty;
+    else { state.trade.imports[g] = (state.trade.imports[g] || 0) + qty; policyCount(g, qty); }
   }
   // Licences : une entreprise qui a besoin d'une importation nouvelle la demande au Commerce. Ce qui reste libre
   // dans les entrepôts du pays s'achète sans licence : on attend qu'il soit acheminé.
@@ -1951,7 +1986,7 @@ function agreementOffer(country, r) {
   // Effet estimé sur la douane : ce qui s'importe aujourd'hui de ces produits, à la douane réduite
   const hist = state.goodsHist || [];
   const imp = g => hist.length ? hist.reduce((t, w) => t + ((w[g] || {}).importState || 0) + ((w[g] || {}).importPrivate || 0), 0) / hist.length * WEEKS_PER_MONTH : 0;
-  const estLoss = customsCut ? lines.filter(l => l.side === 'sell').reduce((t, l) => t + imp(l.good) * GOODS[l.good].importPrice * customsRate() * customsCut, 0) : 0;
+  const estLoss = customsCut ? lines.filter(l => l.side === 'sell').reduce((t, l) => t + imp(l.good) * GOODS[l.good].importPrice * customsGood(l.good) * customsCut, 0) : 0;
   const o = { id: state.nextId++, country, kind: 'agreement', lines, years: AGREEMENTS.years, months: AGREEMENTS.years * 12, customsCut, estLoss, condition: null,
     day: state.day, expiresDay: state.day + DIPLOMACY.offerValidWeeks * 7 };
   state.offers.push(o);
@@ -2123,7 +2158,7 @@ function foreignVisits() {
     o.expiresDay = state.day + DIPLOMACY.offerValidWeeks * 7;
     const detail = o.kind === 'loan' ? `Garantie : ${guaranteeText(o.guarantee)}.`
       : o.kind === 'buyer' ? `Préavis de ${fmt(DIPLOMACY.noticeMonths)} mois avant la première livraison exigée ; ${needsText(o.good, o.monthly)}.`
-      : `Prix rendu à Rasi : ${fmt((GOODS[o.good].importPrice * o.factor + ROUTES[c].freightPerTon * GOODS[o.good].tons) * (1 + customsRate()))}, contre ${fmt(marketPrice(o.good))} aujourd’hui.`;
+      : `Prix rendu à Rasi : ${fmt((GOODS[o.good].importPrice * o.factor + ROUTES[c].freightPerTon * GOODS[o.good].tons) * (1 + customsGood(o.good)))}, contre ${fmt(marketPrice(o.good))} aujourd’hui.`;
     state.dossiers.push({ id: state.nextId++, type: 'visit', ministry: 'foreign', day: state.day, until: 0,
       title: `Une mission de ${T.name} à Rasi`, text: `Une délégation de ${T.name} (${T.role}) est arrivée avec une proposition.`,
       effect: `${offerText(o)} pendant ${fmt(o.months)} mois. ${detail}`, cost: 0, delay: 'immédiat',
@@ -3655,6 +3690,7 @@ function payDividends() {
   state.lastHousingMonth = state.housingMonth || null; state.housingMonth = null;
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme
   supplierSuppliesMonth(); // fourniture régulière du mois qui vient (contrats d'achat)
+  state.policyMonth = {};  // plafonds d'importation de la politique commerciale : un nouveau mois
   setTimeout(autoSave, 0); // sauvegarde automatique du mois, après la fin du tick
   loansMonth();          // mensualités des prêts bilatéraux, retards
   // (patch 2, lot 8 : l'échéance d'un accord n'ouvre plus de dossier ; le partenaire envoie une délégation trois mois avant)
@@ -6099,6 +6135,16 @@ function computeAlerts() {
     const due = req * dom / 30.44;
     if ((c.monthDelivered || 0) < due * ALERTS.lateShare) add('late:' + c.id, 0, `Livraison en retard pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered || 0)} expédiés sur ${fmt(due)} exigés à ce jour${c.reason ? ` (${c.reason})` : ''}.`, goTo('commerce', 'Accords commerciaux'));
   }
+  // Contrats en danger : ce qui reste à livrer ce mois dépasse les invendus des producteurs et leur production d'ici la fin du mois
+  { const owe = {}, weeksLeft = Math.max(0, (30.44 - dom) / 7);
+    for (const c of state.contracts) { const left = requiredVolume(c) - (c.monthDelivered || 0); if (left > 0.5) (owe[c.good] = owe[c.good] || []).push([c, left]); }
+    for (const g in owe) {
+      const left = owe[g].reduce((t, [, l]) => t + l, 0), can = stockOwners(g).prod + localOutput(g) * weeksLeft;
+      if (can >= left) continue;
+      for (const [c, l] of owe[g]) if (!A.some(a => a.key === 'late:' + c.id))
+        add('risk:' + c.id, 1, `Contrat en danger : ${MARKETS[c.partner].name} attend encore ${cargo(g, l)} ce mois-ci ; le pays n’en aura que ${cargo(g, can)} (invendus des producteurs et production d’ici la fin du mois${owe[g].length > 1 ? ', pour tous les contrats de ce bien' : ''}). Pénalité si le volume manque.`, goTo('commerce', 'Accords commerciaux'));
+    }
+  }
   // Délégations venues pour un renouvellement : « À surveiller », puis « Urgent » le dernier mois avant le terme
   for (const o of state.offers.filter(x => x.renewal)) {
     const left = o.expiresDay - state.day, urgent = left <= RENEWAL.urgentMonths * 30.44;
@@ -7820,6 +7866,10 @@ function describeInput(t) {
   if (ds.staffMode) return ['Économie', `effectif de ${facilityName(facilityById(Number(ds.staffMode)))} : ${v === 'fixed' ? 'fixe' : 'automatique'}`];
   if (ds.staffMin) return ['Économie', `effectif minimal de ${facilityName(facilityById(Number(ds.staffMin)))} : ${v}`];
   if (ds.reserve) return ['Commerce', `réserve de ${GOODS[ds.good].name.toLowerCase()} à ${depotById(Number(ds.reserve)).name} : ${v}`];
+  if (ds.policyRegime) return ['Commerce', `politique commerciale, ${GOODS[ds.policyRegime].name.toLowerCase()} : ${TRADE_POLICY.regimes[v] || v}`];
+  if (ds.policyCap) return ['Commerce', `politique commerciale, ${GOODS[ds.policyCap].name.toLowerCase()} : plafond ${v} par mois`];
+  if (ds.policyDuty) return ['Commerce', `politique commerciale, ${GOODS[ds.policyDuty].name.toLowerCase()} : douane ${v === '' ? 'au taux général' : v + ' %'}`];
+  if (ds.policyWeeks) return ['Commerce', `politique commerciale, ${GOODS[ds.policyWeeks].name.toLowerCase()} : stock de sécurité ${v} semaines`];
   return null;
 }
 // Bilan de l'année, le 1er janvier ; rappel en 1865, après cinq ans de mandat

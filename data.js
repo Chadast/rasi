@@ -459,6 +459,12 @@ const TECH_IDLE_WEEKS = 2;
 // Licences d'importation (contrôle des changes) : la Société nationale de distribution est la seule importatrice ;
 // une entreprise qui a besoin d'une nouvelle importation la demande au Commerce, pour 3 mois de besoins (4 si la traversée est longue)
 const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 4 };
+// Politique commerciale par bien (Commerce) : régime d'importation, droit de douane propre (vide = taux général),
+// stock de sécurité au port d'arrivée en semaines de consommation du pays
+const TRADE_POLICY = {
+  regimes: { licence: 'Sous licence', open: 'Libre', capped: 'Plafonné', closed: 'Fermé' },
+  maxSafetyWeeks: 26,
+};
 // Mécontentement : niveau visé selon le taux de chômage, la part du besoin alimentaire non couverte et la part en habitat précaire ;
 // il s'en approche de 5 % par semaine (les refus de dossiers s'y ajoutent, et tout retombe de 0,2 par semaine)
 const DISCONTENT = { unemployment: 80, hunger: 100, precarious: 40, rate: 0.05 };
