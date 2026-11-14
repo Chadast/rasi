@@ -119,7 +119,7 @@ Le calcul actuel (navire de Bahari = 50 × attractivité ; « continent » = 2,5
 
 ### Douane : par famille (tranché)
 
-Par famille de produits, pour simplifier (parole de l'auteur : les familles servent à garder le modèle simple). L'autre chantier a mis en place, le 14 novembre, une politique commerciale par bien (Commerce › Politique commerciale : douane, régime d'importation, stock de sécurité), déjà plafonnée par la doctrine fiscale ; son taux par bien est à ramener aux familles. Le régime d'importation sera revu avec le Commerce.
+Par famille de produits, pour simplifier (parole de l'auteur : les familles servent à garder le modèle simple). L'autre chantier a mis en place, le 14 novembre, une politique commerciale par bien (Commerce › Politique commerciale : douane, régime d'importation, stock de sécurité), déjà plafonnée par la doctrine fiscale . **Fait le 14 novembre (bf38dca)** : la politique commerciale est passée aux six familles (régime, douane, plafond en valeur par mois, stock de sécurité en semaines, par famille). Le régime d'importation sera revu avec le Commerce.
 
 ## Travaux publics (proposition en cours)
 
