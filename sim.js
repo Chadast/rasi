@@ -3556,6 +3556,9 @@ function unlockExpansionSlot(t, s) {
 const privateProjects = () => state.projects.filter(p => p.private && p.status === 'active');
 // Un chantier qui embauche et paie lui-même : celui d'une société privée, ou l'agrandissement financé par une entreprise publique
 const selfBuilt = p => p.private || !!p.entType;
+// Chantiers privés (correctifs avant la v3, lot 4) : autoconstruction, hors régie ; compteurs depuis le début de la partie
+// Chantiers privés lancés et achevés depuis le début de la partie (les projets achevés restent dans la liste)
+const privateStats = () => ({ started: state.projects.filter(p => p.private).length, done: state.projects.filter(p => p.private && p.status === 'done').length });
 // Qui paie une dépense du chantier : la société, l'entreprise publique, ou l'État (achats de l'État)
 function payProject(p, cost) {
   if (p.private) firmById(p.firmId).cash -= cost;
@@ -5671,7 +5674,7 @@ function computeAlerts() {
   const held = heldProjects();
   if (held.length) add('hold', 0, `${fmt(held.length)} chantier${held.length > 1 ? 's' : ''} suspendu${held.length > 1 ? 's' : ''} faute de fonds (${[...new Set(held.map(p => p.hold.cause))].join(', ')}) : ${held.map(p => p.name).join(', ')}.`, goTo('finance', 'Trésor', 'Défaut du Trésor'));
   for (const p of state.projects) {
-    if (p.type !== 'road' && p.status === 'active' && !p.working && !p.hold) add('block:' + p.id, 0, `Chantier bloqué : ${p.name} (${p.blockers.join(' ; ') || 'cause inconnue'}).`, { action: 'open-project', id: p.id });
+    if (p.type !== 'road' && p.status === 'active' && !p.working && !p.hold && !p.private) add('block:' + p.id, 0, `Chantier bloqué : ${p.name} (${p.blockers.join(' ; ') || 'cause inconnue'}).`, { action: 'open-project', id: p.id });
     if (p.camp && p.camp.status === 'pending') add('camp:' + p.id, 1, `${p.name} : décider du sort du camp (démonter ou laisser).`, { action: 'open-project', id: p.id });
   }
   const queued = worksOrder().filter(p => p.status === 'queued'), sl = worksSlots();
@@ -6239,8 +6242,10 @@ function estimateEta(p, d) {
   for (const q in p.labor) {
     const left = p.labor[q].monthMen - p.laborDone[q];
     if (left <= 1e-9) continue;
-    const rate = Math.min(p.labor[q].max, corpsSize(q)) * efficiency('works') / WEEKS_PER_MONTH;
-    if (rate <= 0) { p.eta = null; p.etaReason = `aucun ouvrier ${q} dans le corps`; return; }
+    // Chantier public : le corps des Travaux publics, à leur productivité ; chantier d'une société ou d'une entreprise : ses propres embauches
+    const crew = selfBuilt(p) ? (p.workers[q] || Math.min(p.labor[q].max, Math.max(0, availableLabor(q)))) : Math.min(p.labor[q].max, corpsSize(q));
+    const rate = crew * (selfBuilt(p) ? 1 : efficiency('works')) / WEEKS_PER_MONTH;
+    if (rate <= 0) { p.eta = null; p.etaReason = selfBuilt(p) ? `aucun actif ${q} libre à embaucher` : `aucun ouvrier ${q} dans le corps`; return; }
     weeks = Math.max(weeks, left / rate);
   }
   const port = portDepot();

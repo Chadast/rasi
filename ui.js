@@ -1448,7 +1448,7 @@ const SEC_FN = {
     return html + button('prepare', 'Préparer une route', 'data-type="road"');
   },
   camps: () => {
-    const list = state.projects.filter(p => p.camp && p.camp.status !== 'dismantled');
+    const list = state.projects.filter(p => p.camp && p.camp.status !== 'dismantled' && !p.private);
     return '<h3>Camps</h3>' + (list.length ? '<table class="grid"><tr><th>Chantier</th><th>Case</th><th>État</th><th>Occupants</th></tr>'
       + list.map(p => `<tr><td>${p.name}</td><td>${cellName(p)}</td><td>${{ active: 'en service', pending: 'sort à décider', hamlet: 'laissé (hameau)' }[p.camp.status]}</td><td>${fmtP(p.camp.occupants || 0)}</td></tr>`).join('') + '</table>' : note('Aucun camp.'))
       + note(`Un camp laissé coûte ${fmt(CAMP.upkeepPerPlaceMonth)} par place et par mois tant qu’il n’est pas un bourg.`);
@@ -3709,9 +3709,9 @@ function catalogHtml() {
   return html + '</div>';
 }
 function constructionHtml() {
-  const list = topProjects();
+  const list = topProjects().filter(p => !p.private); // les chantiers privés ne passent pas par la régie : leur propre page
   const used = {};
-  for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
+  for (const p of state.projects) if (p.status === 'active' && !selfBuilt(p)) for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
   const a = state.lastWeek || weeklyAccounts();
   const count = st => list.filter(p => st(p)).length;
   let html = `
@@ -3750,6 +3750,7 @@ function constructionHtml() {
     html += '</table>';
   }
   html += archiveProjectsHtml(doneList);
+  html += privateProjectsHtml();
 
   html += '<div class="cols"><div><h3>Lancer un projet</h3>' + catalogHtml() + '</div>';
   html += `<div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
@@ -3758,15 +3759,29 @@ function constructionHtml() {
   return html + '</div>';
 }
 
+// Chantiers privés (lot 4) : les sociétés privées bâtissent elles-mêmes, hors régie ; une liste en lecture seule à côté des projets publics
+function privateProjectsHtml() {
+  const L = topProjects().filter(p => p.private), S = privateStats();
+  const live = L.filter(p => p.status === 'active'), done = L.filter(p => p.status === 'done').sort((a, b) => b.endDay - a.endDay);
+  const owner = p => (firmById(p.firmId) || {}).name || ownerName(p); // la société propriétaire
+  let html = `<h3>Chantiers privés</h3><p><b>${fmt(S.started)}</b> lancés depuis le début · <b>${fmt(live.length)}</b> en cours · <b>${fmt(S.done)}</b> achevés</p>`;
+  if (live.length) html += '<table class="grid"><tr><th>Propriétaire</th><th>Objet</th><th>Lieu</th><th>Ouvriers embauchés</th><th>Avancement</th><th>État</th><th>ETA</th></tr>'
+    + live.map(p => `<tr><td>${owner(p)}</td><td>${p.name.replace(/ \(privé\)$/, '')}</td><td>${cellName(p)}</td><td>${Object.entries(p.workers).filter(([, n]) => n > 0).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ') || '—'}</td>`
+      + `<td>${bar(p.progress)}</td><td>${p.working ? 'en cours' : 'arrêté'}${!p.working && p.blockers[0] ? ' ' + blockStamp(p.blockers) : ''}</td><td>${etaText(p)}</td></tr>`).join('') + '</table>';
+  else html += note('Aucun chantier privé en cours.');
+  if (done.length) html += '<table class="grid"><tr><th>Achevé le</th><th>Propriétaire</th><th>Objet</th><th>Lieu</th><th>Coût</th></tr>'
+    + done.map(p => `<tr><td>${shortDate(p.endDay)}</td><td>${owner(p)}</td><td>${p.name.replace(/ \(privé\)$/, '')}</td><td>${cellName(p)}</td><td>${fmt(p.spent)}</td></tr>`).join('') + '</table>';
+  return html + note('Chantiers privés : les sociétés privées bâtissent et agrandissent leurs sites elles-mêmes, avec le même déroulement qu’un chantier public (ouvriers, matériaux, avancement). Elles embauchent parmi les actifs libres, jamais dans le corps des Travaux publics, paient elles-mêmes salaires et matériaux, et ne passent ni par la file, ni par le plafond annuel, ni par l’arrêt des chantiers publics quand le Trésor est vide : elles peuvent donc agrandir leur capacité avant l’État. Les Travaux publics ne les suivent pas ; cette liste est en lecture seule.');
+}
 // Journal des chantiers : tous les événements datés, filtrables par projet (les segments comptent pour leur piste)
 function journalHtml() {
-  const tops = topProjects().filter(p => p.status !== 'draft');
+  const tops = topProjects().filter(p => p.status !== 'draft' && !p.private);
   if (!tops.length) return '';
   const owner = p => p.type === 'segment' ? projectById(p.parent) : p;
   const entries = [];
   for (const p of state.projects) {
     const o = owner(p);
-    if (!o || o.status === 'draft' || (ui.journalFilter && String(o.id) !== ui.journalFilter)) continue;
+    if (!o || o.status === 'draft' || o.private || (ui.journalFilter && String(o.id) !== ui.journalFilter)) continue;
     for (const e of p.history) entries.push({ day: e.day, name: p.type === 'segment' ? `${o.name}, segment ${p.index + 1}` : p.name, msg: e.msg });
   }
   entries.sort((a, b) => b.day - a.day);
