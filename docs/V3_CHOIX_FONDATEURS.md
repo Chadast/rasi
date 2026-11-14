@@ -7,7 +7,7 @@ Revue faite avec l'auteur à partir du 14 novembre 2026, après le lot 1. Les te
 - Le texte d'une option ne promet que ce que le jeu livre.
 - Le territoire est présumé vierge : on le colonise, il n'y a pas de population locale sous un État. Pas de « chefs locaux », de « notables locaux » ni de « droit coutumier » autochtones.
 - Le mécontentement reste tel quel : il relève de la sociologie (v6 ou v7, après la politique). D'ici là, aucune option ne promet des « habitants plus satisfaits ».
-- **L'épargne du pays et les fortunes personnelles ne sont pas la même chose.** L'or et l'épargne du pays (la réserve privée) agissent comme une banque : ils se prêtent (obligations, crédits aux sociétés). Les riches, eux, ont une fortune personnelle en espèces, **non déployée** : elle dort tant que son propriétaire ne l'investit pas lui-même (fonder une société, apporter du capital, garantir un chantier). Elle ne se prête pas. Concerne les propriétaires fondateurs, les chefs d'entreprise, les techniciens d'Irin.
+- **L'épargne du pays et les fortunes personnelles ne sont pas la même chose.** L'or et l'épargne du pays (la réserve privée) agissent comme une banque : ils se prêtent (obligations, crédits aux sociétés). Les riches, eux, ont une fortune personnelle en espèces, **non déployée** : elle dort tant que son propriétaire ne l'investit pas lui-même (fonder une société, apporter du capital, garantir un chantier). Elle ne se prête pas. Concerne les propriétaires fondateurs, les chefs d'entreprise, les commerçants, les techniciens d'Irin. L'épargne du pays, elle, n'est au bout du compte que l'argent des salariés. Le modèle complet du capital (fortunes, épargne, banque) est pour la **v4**.
 - Simplicité d'abord : après les mises à jour de cohérence du modèle, la v3 sera surtout des correctifs d'interface ; il y a beaucoup d'écrans en double à réduire.
 
 ## Gouverneur (validé)
@@ -121,7 +121,7 @@ Le calcul actuel (navire de Bahari = 50 × attractivité ; « continent » = 2,5
 
 Par famille de produits, pour simplifier (parole de l'auteur : les familles servent à garder le modèle simple). L'autre chantier a mis en place, le 14 novembre, une politique commerciale par bien (Commerce › Politique commerciale : douane, régime d'importation, stock de sécurité), déjà plafonnée par la doctrine fiscale . **Fait le 14 novembre (bf38dca)** : la politique commerciale est passée aux six familles (régime, douane, plafond en valeur par mois, stock de sécurité en semaines, par famille). Le régime d'importation sera revu avec le Commerce.
 
-## Travaux publics (proposition en cours)
+## Travaux publics (en cours)
 
 ### Le mode d'exécution : la doctrine ouvre ou ferme
 
@@ -143,12 +143,24 @@ En adjudication (et pour la part adjugée en mixte), les Travaux publics ne gard
 - **Financement** : elles empruntent à court terme, **3 à 6 mois selon la durée du chantier**, sur l'épargne du pays.
 - **Stocks** : elles peuvent constituer leurs propres stocks de matériaux, pour ne pas dépendre des importations.
 - **Construction privée hors logement** : elles bâtissent aussi les sites et agrandissements des sociétés privées (le logement reste aux ménages).
+- **Entreprises publiques** : leurs sites et agrandissements passent aussi par les entreprises de travaux, commandés par le ministère des Participations publiques.
 - **Stocks nationaux à la demande du privé** : les entreprises peuvent demander à l'État de tenir un stock national d'un bien ; la Société nationale de distribution l'importe alors automatiquement pour tenir ce niveau (lien avec le stock de sécurité par bien de la politique commerciale).
 
-### Plus tard (mise à jour des entreprises)
+### À tester en v3, sur le BTP (la mise à jour générale des entreprises et du capital reste pour la v4)
 
 - **Groupement** : plusieurs entreprises répondent ensemble à un chantier trop gros pour une seule (règles à définir).
 - **Fusion** : deux entreprises fusionnent ; leurs deux propriétaires deviennent copropriétaires.
-- **Le BTP, prototype du conglomérat** : une entreprise de travaux peut posséder ses entrepôts, ses scieries, ses coupes de bois, ses briqueteries, ses ateliers d'outillage (intégration de la chaîne).
+- **Le BTP, prototype du conglomérat** : une entreprise de travaux peut posséder ses entrepôts, ses scieries, ses coupes de bois, ses briqueteries, ses ateliers d'outillage (intégration de la chaîne). Cela suppose que l'entreprise ait ses propres dépôts et charrettes, prévus à la mise à jour des entreprises : on les teste ici sur le BTP.
+
+### Automatiser : le joueur fixe des règles, les ministères les appliquent (proposition)
+
+Tout cela ferait énormément de micromanagement. Principe : le joueur règle une fois, le jeu applique ; le détail reste visible et modifiable.
+
+- **Appels d'offres automatiques** : la cellule publie et attribue seule, selon une règle fixée aux Travaux publics (moins-disant ; mieux-disant prix et délai ; préférence aux entreprises qui ont déjà livré). Aucun clic nécessaire ; on peut ouvrir le dossier et annuler une attribution.
+- **Mixte** : régie ou appel d'offres selon une règle fixée une fois (par marché, ou selon la taille du chantier), pas chantier par chantier.
+- **Entreprises de travaux** : elles répondent, empruntent, stockent, se groupent et fusionnent seules. L'État n'agit que par des règles (par exemple, autoriser ou non une fusion au-delà d'une part du marché).
+- **Stocks nationaux** : une demande du privé est acceptée d'office sous un plafond de valeur fixé par le joueur, au-delà elle arrive en dossier.
+- **Participations publiques** : les agrandissements utiles arrivent en dossier (un clic), au lieu d'être cherchés site par site.
+- Le même principe vaut ailleurs : par exemple, les licences automatiques du Commerce devraient suivre une règle, pas tout accorder.
 
 ## Commerce, Économie, Agriculture (à faire)
