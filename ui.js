@@ -1253,7 +1253,7 @@ const SECRETARIATS = {
     ['Friches', ['@fn:holdingsFriches']],
   ],
   works: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Maître d’œuvre', ['Maître d’œuvre de tous les chantiers']]]],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Plafond de dépense', ['@fn:worksCap']], ['Maître d’œuvre', ['Maître d’œuvre de tous les chantiers']]]],
     ['File des chantiers', ['@fn:worksQueue']],
     ['Projets', ['@capex', 'construction:Journal des chantiers']],
     ['Routes', ['@fn:roads']],
@@ -1393,6 +1393,7 @@ const SEC_FN = {
     return html + '</table>';
   },
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
+  worksCap: () => worksCapHtml(),
   worksQueue: () => {
     const list = worksOrder(), sl = worksSlots(), running = list.filter(p => p.status === 'active').length;
     let html = `<h3>File des chantiers</h3><p><b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small></p>`;
@@ -1667,6 +1668,7 @@ function ministryHeader_(id) {
   ];
   const held = heldProjects().filter(p => p.ministry === id).length;
   if (held) items.push(['Suspendus : fonds', fmt(held), 'neg']);
+  if (id === 'works') { const W = worksCapState(), cap = W.cap || worksCapAmount(); items.push([`Plafond ${W.year}`, `${fmt(W.spent)} / ${fmt(cap)}`, W.spent >= cap ? 'neg' : '']); }
   return kpis(items);
 }
 
@@ -2229,6 +2231,28 @@ function financeSummary() {
   return html;
 }
 
+// Plafond annuel de dépense des Travaux publics (Travaux publics › Secrétariat général) : réglage, plafond, dépensé, reste, exercices passés
+function worksCapHtml() {
+  const c = worksCapCfg(), W = worksCapState(), cap = W.cap || worksCapAmount(), left = cap - W.spent;
+  const weeks = state.history.filter(r => r.gdp !== undefined).length, B = W.base, early = c.mode !== 'absolute' && !B && weeks < WORKS_CAP.minStatWeeks;
+  const of = (k, label) => B ? `${fmt(c[k] * 100)} % ${label} de ${B.year}, ${fmt(k === 'publicShare' ? B.publicSpending : B.gdp)}`
+    : `${fmt(c[k] * 100)} % ${label} des 12 derniers mois, ${fmt(k === 'publicShare' ? publicSpendingYear() : gdpYear())} (première année, annualisés : le plafond suit les statistiques)`;
+  const base = c.mode === 'publicShare' ? of('publicShare', 'des dépenses publiques') : c.mode === 'gdpShare' ? of('gdpShare', 'du PIB') : 'valeur fixée par le gouvernement';
+  const modeSel = `<select data-works-cap="mode">${Object.entries(WORKS_CAP_MODES).map(([k, l]) => `<option value="${k}"${c.mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-works-cap="absolute" class="small"> par an`
+    : `<input type="number" min="0" max="100" step="1" value="${Math.round(c[c.mode] * 100)}" data-works-cap="${c.mode}" class="small"> %`;
+  let html = '<h3>Plafond de dépense</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
+  html += row(`Plafond de l’exercice ${W.year}`, `<b>${fmt(cap)}</b> <small>(${early ? `valeur absolue tant que le pays n’a pas ${fmt(WORKS_CAP.minStatWeeks)} semaines de statistiques` : base})</small>`);
+  html += row('Dépensé depuis le 1er janvier', `${fmt(W.spent)} ${bar(cap > 0 ? Math.min(1, W.spent / cap) : 1, `${fmt(cap > 0 ? W.spent / cap * 100 : 100)} %`)}`);
+  html += row('Reste', left > 0 ? fmt(left) : `<span class="warn">plafond atteint : reprise au 1er janvier ${W.year + 1}</span>`);
+  const held = heldProjects('cap');
+  html += row('Chantiers suspendus au plafond', held.length ? held.map(p => `<a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a>`).join(', ') : 'aucun');
+  html += '</table>';
+  const H = state.worksCapHist || [];
+  if (H.length) html += '<table class="grid"><tr><th>Exercice</th><th>Mode</th><th>Plafond</th><th>Dépensé</th><th>Part du plafond</th><th>Plafond atteint</th></tr>'
+    + H.slice().reverse().map(r => `<tr><td>${r.year}</td><td>${WORKS_CAP_MODES[r.mode] || ''}</td><td>${fmt(r.cap)}</td><td>${fmt(r.spent)}</td><td>${r.cap > 0 ? fmt(r.spent / r.cap * 100) + ' %' : ''}</td><td>${r.suspensions ? 'oui' : 'non'}</td></tr>`).join('') + '</table>';
+  return html + note('Plafond annuel de dépense des Travaux publics : ce que coûtent les chantiers publics sur l’année civile (salaires, matériaux, vivres des camps) ; les chantiers des entreprises publiques et des sociétés privées n’en font pas partie. Trois modes : une valeur absolue, une part des dépenses publiques, ou un pourcentage du PIB ; les deux derniers sont fixés pour l’année sur l’année close (la première année, faute d’année close, ils suivent les 12 derniers mois, annualisés). Plafond atteint : rien ne démarre de la file, les chantiers en cours passent en « Suspendu : fonds » ; au 1er janvier, le compteur repart de zéro et ils reprennent, le plus ancien d’abord, dans la limite du nouveau plafond. Un changement de réglage s’applique la semaine suivante.');
+}
 // Défaut du Trésor (Finances › Trésor) : ce qui n'est pas payé, les chantiers suspendus faute de fonds, leur reprise, où libérer des ressources
 function treasuryDefaultHtml() {
   const causes = treasuryDefaultCauses(), E = state.defaultEpisode;
@@ -4169,6 +4193,17 @@ function setupUi() {
       const k = e.target.dataset.rs, f = (ui.rs = ui.rs || {})[k] = ui.rs[k] || { mode: 'delay', value: TECHS[k].months };
       if (e.target.dataset.rsf === 'mode') { f.mode = e.target.value; f.value = f.mode === 'delay' ? TECHS[k].months : Math.round(TECHS[k].effort); }
       else f.value = Math.max(1, Number(e.target.value) || 1);
+      render();
+      return;
+    }
+    // Plafond annuel des Travaux publics : mode et valeur (appliqués à la semaine suivante)
+    if (e.target.dataset.worksCap) {
+      const c = worksCapCfg(), f = e.target.dataset.worksCap;
+      if (f === 'mode') c.mode = WORKS_CAP_MODES[e.target.value] ? e.target.value : 'absolute';
+      else if (f === 'absolute') c.absolute = Math.max(0, Math.round(Number(e.target.value) || 0));
+      else c[f] = clamp((Number(e.target.value) || 0) / 100, 0, 1);
+      worksCapState().cap = worksCapAmount();
+      e.target.blur();
       render();
       return;
     }

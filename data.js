@@ -1254,6 +1254,18 @@ const BUDGET = {
   resumeNeedMonths: 1,        // … et, au-delà de cette réserve, un mois des dépenses du chantier (le plus ancien d'abord)
   pauseOnDefault: true,       // défaut du Trésor : la partie se met en pause et ouvre les Finances (une fois par épisode)
 };
+// Plafond annuel de dépense des Travaux publics (correctifs avant la v3, lot 3) : ce que coûtent les chantiers publics sur l'année
+// civile (salaires, matériaux, vivres des camps ; pas les chantiers des entreprises ni des sociétés privées). Trois modes, au choix
+// du joueur aux Travaux publics : valeur absolue, part des dépenses publiques, pourcentage du PIB (ces deux-là fixés pour l'année sur
+// l'année close ; la première année, sur les 12 derniers mois annualisés). Plafond atteint : rien ne démarre de la file, les chantiers en cours passent en « Suspendu : fonds » ; au 1er janvier, ils reprennent.
+const WORKS_CAP = {
+  mode: 'absolute',           // mode par défaut : 'absolute', 'publicShare' ou 'gdpShare'
+  absolute: 100000,           // valeur absolue, par an
+  publicShare: 0.5,           // part des dépenses publiques de l'année close
+  gdpShare: 0.3,              // part du PIB de l'année close
+  minStatWeeks: 4,            // tant que le pays n'a pas 4 semaines de statistiques, les modes relatifs prennent la valeur absolue
+};
+const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
 const STOP_ORDER = ['economy', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'interior', 'finance'];
 

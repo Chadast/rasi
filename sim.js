@@ -623,6 +623,7 @@ function startQueued() {
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
     if (noFunds) { p.blockers = ['en file d’attente : fonds (Trésor vide, des chantiers suspendus attendent avant lui)']; continue; }
+    if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
     if (running >= slots.n) { p.blockers = [`en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
     const err = launchProject(p, true);
     if (err) { p.blockers = [err]; continue; }
@@ -795,7 +796,7 @@ function financeDeficit(a) {
       for (const p of list) holdProject(p, 'treasury', 'Trésor vide');
       addLog(`Trésorerie vide : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} du ministère ${bureauName(id)} suspendu${list.length > 1 ? 's' : ''} faute de fonds (ni ouvriers ni salaires, avancement gardé). Les dépenses en capital ne se financent pas à court terme : il faut ${state.debt.open ? 'que l’épargne privée se reconstitue' : 'le marché des obligations (encore fermé)'}, un crédit bilatéral (mission « crédit » aux Relations extérieures) ou des recettes.`);
     }
-  } else resumeHeldProjects('treasury', resumeFunds(monthExp));
+  } else resumeHeldProjects('treasury', Math.min(resumeFunds(monthExp), worksCapLeft())); // dans la limite des fonds et du plafond des Travaux publics
 }
 // Fonds disponibles pour reprendre des chantiers : la trésorerie, moins ce qui reste dû et une réserve d'un mois de dépenses récurrentes
 const resumeFunds = (monthExp = monthlyExpenses()) => state.treasury - (state.arrears || 0) - (state.penaltiesDue || 0) - monthExp * BUDGET.resumeMonths;
@@ -834,6 +835,57 @@ function resumeHeldProjects(kind, funds, why = 'les fonds sont revenus') {
   }
   if (resumed.length) addLog(`${why[0].toUpperCase() + why.slice(1)} : ${resumed.length > 1 ? `${fmt(resumed.length)} chantiers reprennent` : 'un chantier reprend'}, le plus ancien d’abord (${resumed.join(', ')}).`);
   return resumed.length;
+}
+// ---------- Plafond annuel de dépense des Travaux publics (correctifs avant la v3, lot 3) ----------
+// Réglage du joueur : mode et valeurs (par défaut ceux de WORKS_CAP)
+const worksCapCfg = () => state.worksCapCfg || (state.worksCapCfg = { mode: WORKS_CAP.mode, absolute: WORKS_CAP.absolute, publicShare: WORKS_CAP.publicShare, gdpShare: WORKS_CAP.gdpShare });
+// Base des modes relatifs : dépenses publiques et PIB de l'année civile close (null tant qu'elle n'est pas complète dans les statistiques)
+function worksCapBase(year) {
+  const recs = state.history.filter(r => r.gdp !== undefined && dateOf(r.day - 1).getUTCFullYear() === year - 1);
+  if (recs.length < WEEKS_PER_YEAR - 2) return null;
+  return { year: year - 1, publicSpending: recs.reduce((t, r) => t + (r.expenses || 0), 0), gdp: recs.reduce((t, r) => t + r.gdp, 0) };
+}
+// Exercice en cours : { year, spent, cap, suspensions, base } ; dépense des chantiers publics de l'année civile
+function worksCapState() {
+  const y = gameDate().getUTCFullYear();
+  if (!state.worksCap) state.worksCap = { year: y, spent: 0, cap: 0, suspensions: 0, base: worksCapBase(y) };
+  return state.worksCap;
+}
+// Le plafond de l'année selon le mode. Modes relatifs : fixés pour l'année sur l'année close (dépenses publiques ou PIB) ;
+// la première année, faute d'année close, ils suivent les 12 derniers mois (annualisés), et la valeur absolue avant 4 semaines
+function worksCapAmount() {
+  const c = worksCapCfg(), b = worksCapState().base;
+  if (c.mode === 'absolute') return c.absolute;
+  if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
+  if (state.history.filter(r => r.gdp !== undefined).length < WORKS_CAP.minStatWeeks) return c.absolute;
+  return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
+}
+const worksCapLeft = () => { const W = worksCapState(); return (W.cap || worksCapAmount()) - W.spent; };
+const noteWorksSpend = v => { if (v > 0) worksCapState().spent += v; };
+// Chaque semaine, avant la file : changement d'exercice (bilan gardé, compteur remis à zéro), puis plafond atteint
+// (chantiers publics en cours suspendus) ou place sous le plafond (chantiers suspendus au plafond repris, le plus ancien d'abord)
+function worksCapWeek() {
+  const y = gameDate().getUTCFullYear();
+  let W = worksCapState(), newYear = false;
+  if (W.year !== y) {
+    state.worksCapHist = [...(state.worksCapHist || []), { year: W.year, spent: W.spent, cap: W.cap, mode: worksCapCfg().mode, suspensions: W.suspensions || 0 }].slice(-40);
+    addLog(`Exercice ${W.year} des Travaux publics clos : ${fmt(W.spent)} dépensés pour un plafond de ${fmt(W.cap)}.`);
+    W = state.worksCap = { year: y, spent: 0, cap: 0, suspensions: 0, base: worksCapBase(y) };
+    newYear = true;
+  }
+  W.cap = worksCapAmount();
+  const left = W.cap - W.spent;
+  if (left <= 0) {
+    const list = state.projects.filter(p => p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.hold);
+    if (!list.length) return;
+    for (const p of list) holdProject(p, 'cap', 'plafond annuel des Travaux publics atteint');
+    W.suspensions = (W.suspensions || 0) + 1;
+    addLog(`Plafond annuel des Travaux publics atteint (${fmt(W.spent)} dépensés sur ${fmt(W.cap)}) : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} suspendu${list.length > 1 ? 's' : ''} jusqu’au nouvel exercice, rien ne démarre de la file.`);
+    return;
+  }
+  // Trésor en défaut : un chantier libéré du plafond attend la trésorerie avec les autres
+  if (heldProjects('treasury').length) { for (const p of heldProjects('cap')) p.hold = { kind: 'treasury', cause: 'Trésor vide', day: state.day }; return; }
+  resumeHeldProjects('cap', left, newYear ? `nouvel exercice ${y} des Travaux publics` : 'le plafond des Travaux publics le permet');
 }
 // Défaut du Trésor : ce qu'il ne peut plus payer. Quatre cas dans le jeu : dépenses en capital sans financement (chantiers suspendus),
 // salaires et fonctionnement impayés (arriérés), pénalités commerciales dues, mensualités de prêts étrangers impayées.
@@ -2808,6 +2860,7 @@ function tick() {
     ['updateDistricts', updateDistricts], //    districts : un bourg de 1 000 habitants prend les cases autour de lui
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
     ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
+    ['worksCapWeek', worksCapWeek],       //    plafond annuel des Travaux publics : exercice, suspensions et reprises
     ['startQueued', startQueued],         //    file des Travaux publics : les chantiers en attente démarrent s'il y a de la place
     ['advanceShips', advanceShips],       // 2. navires et caravanes d'importation
     ['immigrate', immigrate],             //    canaux d'immigration, fins de contrat
@@ -6075,6 +6128,7 @@ function workSites() {
       p.etaReason = `suspendu : fonds (${p.hold.cause})`;
       continue;
     }
+    const spent0 = p.spent || 0; // dépense de la semaine, comptée au plafond des Travaux publics (chantiers publics)
 
     const present = {};
     for (const q in p.labor) {
@@ -6169,6 +6223,7 @@ function workSites() {
     p.blockers = blockers;
     p.qBlockedWeeks = blockers.some(b => b.includes('ouvrier Q')) ? (p.qBlockedWeeks || 0) + 1 : 0;
 
+    if (!selfBuilt(p)) noteWorksSpend((p.spent || 0) - spent0);
     if (p.type === 'segment') moveFront(p, d);
     if (p.progress >= 1 - 1e-9) completeProject(p);
     else estimateEta(p, d);
@@ -7296,6 +7351,7 @@ function describeInput(t) {
   const v = t.type === 'checkbox' ? (t.checked ? 'oui' : 'non') : t.value;
   const ds = t.dataset;
   if (ds.budget) return ['Finances', `budget de fonctionnement ${bureauName(ds.budget)} : ${v} %`];
+  if (ds.worksCap) return ['Travaux publics', ds.worksCap === 'mode' ? `plafond de dépense : mode « ${WORKS_CAP_MODES[v] || v} »` : `plafond de dépense (${(WORKS_CAP_MODES[ds.worksCap] || '').toLowerCase()}) : ${v}${ds.worksCap === 'absolute' ? ' par an' : ' %'}`];
   if (ds.rate) return ['Finances', `${{ customs: 'douane à l’importation', dividend: 'dividende des entreprises publiques', corporate: 'impôt sur les sociétés' }[ds.rate]} : ${v} %`];
   if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', techPerYear: 'techniciens par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
   if (ds.carts) return ['Commerce', `charrettes de ${depotById(Number(ds.carts)).name} : ${v}`];
