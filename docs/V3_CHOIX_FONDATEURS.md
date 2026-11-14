@@ -85,4 +85,22 @@ Solde courant = recettes − fonctionnement − intérêts des obligations − m
 - La « doctrine de la dette » du lot 8 (amortissement ou roulement) est fondue dans ces quatre règles (proposition faite, sans objection de l'auteur).
 - Observation de la mesure : dans une partie sans joueur, avec la règle actuelle (proche de « Agressive »), la dette atteint 243 000 en 1865, environ 150 % du PIB.
 
-## Intérieur, Travaux publics, Commerce, Économie, Agriculture (à faire)
+## Intérieur (en cours)
+
+Deux choix seulement : la « Gouvernance locale » est fondue dans l'administration du territoire (Gouverneur), et on n'invente pas de troisième choix sans jeu derrière.
+
+### Statut des arrivants : qui a quels droits (validé)
+
+| Droit | Préférence aux fondateurs (actuel) | Égalité | Statut séparé |
+|---|---|---|---|
+| Emplois | fondateurs d'abord | à proportion des actifs | fondateurs seuls aux postes de l'administration |
+| Terre (indépendants) | fondateurs d'abord | à proportion des actifs | réservée aux fondateurs |
+| Vote du chef de district (administration décentralisée) | fondateurs et migrants installés | tous les résidents | fondateurs seuls |
+| Contractuels devenant migrants (regroupement familial) | au 2e renouvellement (actuel) | au 1er | jamais |
+| Fin de contrat | les contractuels peuvent repartir, même avec un emploi ; part qui repart : moyenne | faible | forte |
+
+Les parts de départ en fin de contrat sont à calibrer (data.js).
+
+### Politique d'immigration : en attente (voir le modèle d'immigration proposé)
+
+## Travaux publics, Commerce, Économie, Agriculture (à faire)
