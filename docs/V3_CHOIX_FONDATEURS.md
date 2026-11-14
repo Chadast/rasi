@@ -194,7 +194,34 @@ La Société nationale de distribution reste la seule importatrice : l'ouverture
 ### Régime d'exportation
 
 - **Libre** (actuel) : les producteurs vendent eux-mêmes à l'étranger.
-- **Patente d'exportation** (milieu) : les producteurs exportent eux-mêmes, mais chaque exportateur tient une patente annuelle du Commerce (droit fixe par an, réglable). Elle s'accorde par règle (un producteur en activité, sans manquement grave), se renouvelle d'office, se retire après des livraisons manquées. Le Commerce peut plafonner les volumes exportés par famille pour garder l'approvisionnement intérieur. Recette : les patentes, en plus du droit de sortie.
-- **Office de commercialisation** : un vrai organisme (entreprise publique). Il achète toute la production exportable des biens couverts (d'abord l'huile de palme) à un prix au producteur fixé chaque année par une règle (par exemple 85 % du prix mondial moyen des trois dernières années), revend à l'étranger au prix mondial et signe les contrats d'export. Sa marge fait sa caisse et son dividende au Trésor ; les producteurs ne peuvent plus exporter eux-mêmes ; quand le prix mondial baisse, l'office amortit et le producteur garde son prix. Remplace la simple taxe de 15 %.
+- **Taxe à l'export** (milieu) : les producteurs exportent eux-mêmes et paient un **droit de sortie réglable, de 0 à 5 % au plus** (par famille). Pas de patente : ce serait un double impôt. En export libre, pas de droit de sortie.
+- **Office de commercialisation** : un vrai organisme (entreprise publique). Il achète toute la production exportable des biens couverts (d'abord l'huile de palme) à un prix au producteur fixé chaque année par une règle (par exemple 85 % du prix mondial moyen des trois dernières années), revend à l'étranger au prix mondial et signe les contrats d'export. Sa marge fait sa caisse et son dividende au Trésor ; les producteurs ne peuvent plus exporter eux-mêmes ; quand le prix mondial baisse, l'office amortit et le producteur garde son prix. Remplace la simple taxe de 15 %. **L'office peut financer seul une mission commerciale** vers un marché pour écouler sa capacité d'export, quand trois conditions sont réunies : la relation avec le pays est haute, sa fiche est connue (pays découvert, étude de marché faite), et Rasi a un envoyé libre.
 
-## Économie, Agriculture (à faire)
+## Économie (en cours)
+
+### Doctrine industrielle : qui décide (fait, en ligne le 14 novembre)
+
+État entrepreneur (vous pilotez), mixte (les entreprises se gèrent seules et grandissent par de nouveaux sites), initiative privée (les sites publics ne grandissent plus).
+
+### Prospection : les anciennes options n'avaient pas de sens
+
+Elles ne faisaient qu'accélérer ou ralentir les équipes de l'État ; aucun prospecteur privé n'existait.
+
+- **Calcaire et argile, faciles à trouver** : plus de prospection en deux étapes. Ils apparaissent dès qu'une case est reconnue, avec leur taille (une seule étape, rapide et bon marché). L'étude détaillée reste pour le fer (et les minerais à venir).
+- **Les prospecteurs privés** sont les **techniciens d'Irin** et les **entreprises de travaux** (qui cherchent du calcaire et de l'argile pour leurs propres carrières).
+- **La doctrine ouvre ou ferme** :
+  - **Service des mines** (actuel) : seulement les équipes de l'État.
+  - **Primes** : les équipes de l'État, plus les prospecteurs privés, qui explorent à leurs frais ; l'État paie une prime par gisement confirmé (montant réglé une fois, payé par règle). Les gisements restent à l'État.
+  - **Permis de recherche** : les prospecteurs privés achètent un permis sur une zone et explorent à leurs frais ; ils ont la priorité sur ce qu'ils trouvent (ils l'exploitent si le sous-sol le permet, sinon ils le vendent à l'État).
+
+### Gisements : une limite et une capacité
+
+- **Réserve** : chaque gisement a une quantité totale (en tonnes), qui s'épuise ; calcaire et argile, de grandes réserves ; paramètre dans data.js.
+- **Capacité d'exploitation** : chaque gisement accepte un nombre maximal d'équipes d'exploitation à la fois (petit, moyen, grand), qui peuvent venir de plusieurs exploitants (entreprise publique, sociétés privées, entreprises de travaux). Remplace le niveau maximal d'un seul site par gisement.
+
+### Propriété du sous-sol
+
+- **Domaine de l'État** et **Mixte** (actuel) : inchangés, ils tiennent leurs promesses.
+- **Concessions** : une vraie concession par gisement. Titulaire : d'abord celui qui l'a trouvé avec un permis, sinon la meilleure offre ; durée (par exemple 20 ans) ; redevance de 10 % des ventes ; retirée si elle n'est pas exploitée dans les mois qui suivent ; à la fin, le gisement revient à l'État.
+
+## Agriculture (à faire)
