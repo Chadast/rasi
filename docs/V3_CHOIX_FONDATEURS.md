@@ -214,16 +214,16 @@ Elles ne faisaient qu'accélérer ou ralentir les équipes de l'État ; aucun pr
   - **Primes** : les équipes de l'État, plus les prospecteurs privés, qui explorent à leurs frais ; l'État paie une prime par gisement confirmé (montant réglé une fois, payé par règle). Les gisements restent à l'État.
   - **Permis de recherche** : les prospecteurs privés achètent un permis sur une zone et explorent à leurs frais ; ils ont la priorité sur ce qu'ils trouvent (ils l'exploitent si le sous-sol le permet, sinon ils le vendent à l'État).
 
-### Gisements : une limite et une capacité
+### Gisements : superficie, profondeur, opérateurs, niveaux
 
-- **Réserve** : chaque gisement a une quantité totale (en tonnes), qui s'épuise ; calcaire et argile, de grandes réserves ; paramètre dans data.js.
-- **Capacité d'exploitation** : chaque gisement accepte un nombre maximal d'équipes d'exploitation à la fois (petit, moyen, grand), qui peuvent venir de plusieurs exploitants (entreprise publique, sociétés privées, entreprises de travaux). Remplace le niveau maximal d'un seul site par gisement.
-- **Chaque site garde son propre niveau maximal** (à fixer par type de site, dans data.js) : un gisement peut porter plusieurs sites, chacun plafonné.
-- **Lots** : un gisement est découpé en lots (chacun avec sa part de réserve et d'équipes).
+- **Un gisement** occupe une case, avec une **superficie** et une **profondeur** : sa réserve (en tonnes) en découle et s'épuise. Calcaire et argile : de grandes réserves.
+- **Pour l'exploiter efficacement, il accepte X opérateurs** (selon sa superficie) : entreprise publique, sociétés privées, entreprises de travaux.
+- **Un opérateur a au plus Y niveaux** (son site s'agrandit jusqu'à Y ; Y fixé par type de site dans data.js).
+- Remplace la règle actuelle (un seul site par gisement, plafonné par la taille du gisement).
 
 ### Propriété du sous-sol
 
 - **Domaine de l'État** et **Mixte** (actuel) : inchangés, ils tiennent leurs promesses.
-- **Concessions** : comme pour le pétrole, une concession porte sur **un lot ou un groupe de lots** du gisement, pas sur tout le gisement. Titulaire : d'abord celui qui l'a trouvé avec un permis, sinon la meilleure offre ; durée (par exemple 20 ans) ; redevance de 10 % des ventes ; retirée si elle n'est pas exploitée dans les mois qui suivent ; à la fin, le gisement revient à l'État.
+- **Concessions** : comme pour le pétrole, une concession porte sur **N des X places d'opérateur** du gisement, pas sur tout le gisement. Titulaire : d'abord celui qui l'a trouvé avec un permis, sinon la meilleure offre ; durée (par exemple 20 ans) ; redevance de 10 % des ventes ; retirée si elle n'est pas exploitée dans les mois qui suivent ; à la fin, le gisement revient à l'État.
 
 ## Agriculture (à faire)
