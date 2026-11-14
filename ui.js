@@ -798,12 +798,12 @@ const queuedLine = p => { const i = worksOrder().indexOf(p); return `<p><span cl
 // Une alerte en tampon rouge, en quelques mots ; le détail au survol
 function blockStamp(list) {
   const b = list[0] || '', m = b.match(/^manque (d’|de )(.+?)( \(| sur | :|$)/);
-  const word = /suspendu/.test(b) ? 'Suspendu' : /file d’attente/.test(b) ? 'En attente' : /chômage technique/.test(b) ? 'Chômage technique'
+  const word = /^suspendu : fonds/.test(b) ? 'Suspendu : fonds' : /suspendu/.test(b) ? 'Suspendu' : /file d’attente/.test(b) ? 'En attente' : /chômage technique/.test(b) ? 'Chômage technique'
     : m ? 'Manque ' + m[2] : /camp/.test(b) ? 'Camp à court' : /ouvriers?|actif/.test(b) ? 'Sans ouvriers' : /outils/.test(b) ? 'Outils usés'
     : /stockage/.test(b) ? 'Stock plein' : /salaires/.test(b) ? 'Salaires impayés' : /friche/.test(b) ? 'Friche' : 'Arrêté';
   return `<span class="stamp" title="${list.join(' ; ').replace(/"/g, '&quot;')}">${word}</span>`;
 }
-const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.working ? 'en cours' : 'arrêté';
+const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.hold ? `en attente de fonds : ${p.hold.cause}` : p.working ? 'en cours' : 'arrêté';
 
 const stockRows = stock => {
   const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
@@ -1212,7 +1212,7 @@ const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Min
 const SECRETARIATS = {
   finance: [
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['PIB et ratios', ['PIB et ratios']], ['Indice des prix', ['Indice des prix']]]],
-    ['Trésor', ['Salaires et prix', 'Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Arrêt des chantiers']],
+    ['Trésor', ['Salaires et prix', 'Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Défaut du Trésor']],
     ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
     ['Budget', ['Recettes', 'Dépenses', '@opex', '@capex']],
     ['Dette', ['Dette', 'Pénalités commerciales']],
@@ -1665,7 +1665,8 @@ function ministryHeader_(id) {
     ['Fonctionnement', need ? `${fmt(opexConsumed(id))} / mois (${fmt(funded(id) * 100)} %)` : 'aucun service', need && funded(id) < 1 ? 'neg' : ''],
     ['Chantiers', fmt(topProjects().filter(p => p.ministry === id && p.status === 'active').length)],
   ];
-  if (state.suspended.includes(id)) items.push(['Chantiers', 'suspendus', 'neg']);
+  const held = heldProjects().filter(p => p.ministry === id).length;
+  if (held) items.push(['Suspendus : fonds', fmt(held), 'neg']);
   return kpis(items);
 }
 
@@ -2224,13 +2225,38 @@ function financeSummary() {
     html += '</table>';
   } else html += note('Pas encore de semaine écoulée.');
 
-  // Arrêt des chantiers
-  html += '<h3>Arrêt des chantiers</h3>';
-  html += `<p>${state.suspended.length ? `<span class="warn">Arrêtés : ${state.suspended.map(bureauName).join(', ')}.</span>` : 'Aucun chantier arrêté.'}</p>`;
-  html += note('Quand la trésorerie est vide et que rien ne finance les dépenses en capital, les chantiers s’arrêtent un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + '. Ils reprennent quand la trésorerie couvre un mois de dépenses.');
+  html += treasuryDefaultHtml();
   return html;
 }
 
+// Défaut du Trésor (Finances › Trésor) : ce qui n'est pas payé, les chantiers suspendus faute de fonds, leur reprise, où libérer des ressources
+function treasuryDefaultHtml() {
+  const causes = treasuryDefaultCauses(), E = state.defaultEpisode;
+  let html = '<h3>Défaut du Trésor</h3>';
+  html += causes.length
+    ? `<p><span class="stamp">Défaut</span> ${E ? `depuis le ${shortDate(E.day)}` : 'cette semaine'} : ${causes.join(' ; ')}.</p>`
+    : '<p>Le Trésor paie tout : pas d’arriéré, pas de chantier suspendu faute de trésorerie.</p>';
+  const held = heldProjects().sort((a, b) => (a.startDay ?? a.id) - (b.startDay ?? b.id) || a.id - b.id);
+  if (held.length) {
+    html += '<table class="grid"><tr><th>Chantier (le plus ancien d’abord)</th><th>Porteur</th><th>État</th><th>Suspendu le</th><th>Avancement</th><th>Un mois de dépenses à la reprise</th></tr>'
+      + held.map(p => `<tr><td><a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a></td><td>${bureauName(p.ministry)}</td><td>${blockStamp(p.blockers.length ? p.blockers : ['suspendu : fonds'])} ${p.hold.cause}</td><td>${shortDate(p.hold.day)}</td><td>${fmt(p.progress * 100)} %</td><td>${fmt(projectMonthNeed(p))}</td></tr>`).join('') + '</table>';
+    const t = held.filter(p => p.hold.kind === 'treasury');
+    if (t.length) html += `<p>Fonds disponibles pour la reprise : <b>${fmt(Math.max(0, resumeFunds()))}</b> <small>(trésorerie ${fmt(state.treasury)}, moins arriérés et pénalités dues, moins une réserve de ${fmt(BUDGET.resumeMonths)} mois de dépenses récurrentes)</small>. Le plus ancien, ${t[0].name}, reprend quand ils couvrent ${fmt(projectMonthNeed(t[0]))}.</p>`;
+  }
+  if (causes.length || held.length) html += `<p>Libérer des ressources : ${button('goto', 'Budgets des ministères', 'data-id="finance" data-sec="Budget"')} ${button('goto', 'File des chantiers', 'data-id="works" data-sec="File des chantiers"')} ${button('goto', 'Dette', 'data-id="finance" data-sec="Dette"')}</p>`;
+  html += note('Défaut du Trésor : il ne peut plus payer une dépense (dépenses en capital sans financement, salaires et fonctionnement, pénalités commerciales, mensualités d’un prêt). À l’entrée en défaut, la partie se met en pause et cette page s’ouvre, une seule fois par épisode : la pause revient seulement après un retour à la solvabilité. Les chantiers publics sont suspendus un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + ' ; un chantier suspendu garde son avancement, ne paie ni ouvriers ni vivres, et rien de nouveau ne démarre. Ils reprennent seuls, le plus ancien d’abord, quand les fonds couvrent un mois de leurs dépenses au-delà d’une réserve d’un mois de dépenses récurrentes.');
+  return html;
+}
+// Entrée en défaut du Trésor (appelée par la simulation, une fois par épisode) : pause, et la page du défaut aux Finances
+function treasuryDefaultAlarm(causes) {
+  setSpeed(0);
+  ui.project = null; ui.enterprise = null; ui.cellView = null; ui.fullscreen = false;
+  ui.bureau = 'finance'; ui.tab = 0;
+  ui.portfolio = ui.portfolio || {}; ui.portfolio.finance = 'finance';
+  ui.secs.finance = 'Trésor';
+  ui.subs = ui.subs || {}; ui.subs['finance|Trésor'] = 'Défaut du Trésor';
+  toast(`Défaut du Trésor : partie en pause. ${causes[0][0].toUpperCase() + causes[0].slice(1)}.`);
+}
 // Ventes d'un bien en une ligne (fiche de site, case) : le mois écoulé, l'invendu
 function salesBrief(g) {
   const x = salesOf(g), M = Object.keys(x.lastMonth).length ? x.lastMonth : x.month;
@@ -3672,7 +3698,8 @@ function constructionHtml() {
     <div class="bureau-body">`;
   html += kpis([
     ['En cours', fmt(count(p => p.status === 'active' && p.working))],
-    ['Arrêtés', fmt(count(p => p.status === 'active' && !p.working)), count(p => p.status === 'active' && !p.working) ? 'neg' : ''],
+    ['Arrêtés', fmt(count(p => p.status === 'active' && !p.working && !p.hold)), count(p => p.status === 'active' && !p.working && !p.hold) ? 'neg' : ''],
+    ['Suspendus : fonds', fmt(count(p => p.status === 'active' && p.hold)), count(p => p.status === 'active' && p.hold) ? 'neg' : ''],
     ['En file d’attente', fmt(count(p => p.status === 'queued'))],
     ['En préparation', fmt(count(p => p.status === 'draft'))],
     ['Achevés', fmt(count(p => p.status === 'done'))],

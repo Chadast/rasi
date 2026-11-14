@@ -319,7 +319,6 @@ function newGame(seed = MAP.seed) {
     relations: Object.fromEntries(Object.keys(MARKETS).map(k => [k, DIPLOMACY.relationStart])),
     labor: null,         // postes de l'administration et taux de pourvoi
     vacancyWeeks: 0,
-    suspended: [],    // ministères dont les chantiers sont arrêtés faute de trésorerie
     debt: { reserve: 0, open: false, bonds: [] },
     dossiers: [],
     cooldown: {},
@@ -620,8 +619,10 @@ function worksSlots() {
 function startQueued() {
   const slots = worksSlots();
   let running = worksOrder().filter(p => p.status === 'active').length;
+  const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
+    if (noFunds) { p.blockers = ['en file d’attente : fonds (Trésor vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (running >= slots.n) { p.blockers = [`en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
     const err = launchProject(p, true);
     if (err) { p.blockers = [err]; continue; }
@@ -783,15 +784,80 @@ function financeDeficit(a) {
         : `Crédit de trésorerie sur l’épargne privée : ${fmt(amount)} à ${fmt(DEBT.creditRate * 100)} %, remboursable dans ${fmt(DEBT.creditYears)} an.`);
     }
   }
+  // Rien ne finance le trou : les chantiers publics d'un ministère de plus sont suspendus faute de fonds (un par semaine, STOP_ORDER) ;
+  // sinon, les chantiers suspendus reprennent, le plus ancien d'abord, dans la limite des fonds
+  state.fundsShort = state.treasury < 0;
   if (state.treasury < 0) {
-    const id = STOP_ORDER.find(m => !state.suspended.includes(m) && state.projects.some(p => p.ministry === m && p.status === 'active'));
+    const holdable = p => p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.hold;
+    const id = STOP_ORDER.find(m => state.projects.some(p => p.ministry === m && holdable(p)));
     if (id) {
-      state.suspended.push(id);
-      addLog(`Trésorerie vide : les chantiers du ministère ${bureauName(id)} sont arrêtés. Les dépenses en capital ne se financent pas à court terme : il faut ${state.debt.open ? 'que l’épargne privée se reconstitue' : 'le marché des obligations (encore fermé)'}, un crédit bilatéral (mission « crédit » aux Relations extérieures) ou des recettes.`);
+      const list = state.projects.filter(p => p.ministry === id && holdable(p));
+      for (const p of list) holdProject(p, 'treasury', 'Trésor vide');
+      addLog(`Trésorerie vide : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} du ministère ${bureauName(id)} suspendu${list.length > 1 ? 's' : ''} faute de fonds (ni ouvriers ni salaires, avancement gardé). Les dépenses en capital ne se financent pas à court terme : il faut ${state.debt.open ? 'que l’épargne privée se reconstitue' : 'le marché des obligations (encore fermé)'}, un crédit bilatéral (mission « crédit » aux Relations extérieures) ou des recettes.`);
     }
-  } else if (state.suspended.length && state.treasury >= monthExp * BUDGET.resumeMonths) {
-    const id = state.suspended.pop();
-    addLog(`La trésorerie se reconstitue : les chantiers du ministère ${bureauName(id)} reprennent.`);
+  } else resumeHeldProjects('treasury', resumeFunds(monthExp));
+}
+// Fonds disponibles pour reprendre des chantiers : la trésorerie, moins ce qui reste dû et une réserve d'un mois de dépenses récurrentes
+const resumeFunds = (monthExp = monthlyExpenses()) => state.treasury - (state.arrears || 0) - (state.penaltiesDue || 0) - monthExp * BUDGET.resumeMonths;
+
+// ---------- Chantiers suspendus faute de fonds (correctifs avant la v3, lot 2) ----------
+// Un chantier suspendu garde sa place dans la liste et son avancement, ne prend ni ouvriers, ni salaires, ni vivres,
+// et reprend seul quand les fonds reviennent. p.hold = { kind, cause, day } ; kind : 'treasury' (Trésor vide) ou 'cap' (plafond des Travaux publics).
+function holdProject(p, kind, cause) {
+  if (p.hold) return;
+  p.hold = { kind, cause, day: state.day };
+  p.history.unshift({ day: state.day, msg: `Suspendu : fonds (${cause}).` });
+}
+function releaseProject(p, why) {
+  if (!p.hold) return;
+  p.hold = null;
+  p.blockers = [];
+  p.history.unshift({ day: state.day, msg: `Reprise : ${why}.` });
+}
+const heldProjects = kind => state.projects.filter(p => p.hold && (!kind || p.hold.kind === kind) && p.status === 'active');
+// Ce qu'un chantier dépensera dans le mois qui vient : son coût prévu au rythme maximal (coût ÷ durée minimale),
+// sans dépasser ce qui lui reste à faire
+function projectMonthNeed(p) {
+  const plan = projectPlan(p), left = plan.total * Math.max(0, 1 - p.progress);
+  return Math.min(left, plan.total / Math.max(1, plan.minWeeks || 1) * WEEKS_PER_MONTH * BUDGET.resumeNeedMonths);
+}
+// Reprise : le plus ancien chantier d'abord (lancé le premier), tant que les fonds disponibles couvrent un mois de ses dépenses
+function resumeHeldProjects(kind, funds, why = 'les fonds sont revenus') {
+  const list = heldProjects(kind).sort((a, b) => (a.startDay ?? a.id) - (b.startDay ?? b.id) || a.id - b.id);
+  const resumed = [];
+  for (const p of list) {
+    const need = projectMonthNeed(p);
+    if (need > funds) break;
+    funds -= need;
+    releaseProject(p, why);
+    resumed.push(p.name);
+  }
+  if (resumed.length) addLog(`${why[0].toUpperCase() + why.slice(1)} : ${resumed.length > 1 ? `${fmt(resumed.length)} chantiers reprennent` : 'un chantier reprend'}, le plus ancien d’abord (${resumed.join(', ')}).`);
+  return resumed.length;
+}
+// Défaut du Trésor : ce qu'il ne peut plus payer. Quatre cas dans le jeu : dépenses en capital sans financement (chantiers suspendus),
+// salaires et fonctionnement impayés (arriérés), pénalités commerciales dues, mensualités de prêts étrangers impayées.
+function treasuryDefaultCauses() {
+  const out = [];
+  if (state.fundsShort || heldProjects('treasury').length) out.push(`dépenses en capital sans financement : ${fmt(heldProjects('treasury').length)} chantier${heldProjects('treasury').length > 1 ? 's' : ''} suspendu${heldProjects('treasury').length > 1 ? 's' : ''} faute de fonds`);
+  if ((state.arrears || 0) >= 1) out.push(`salaires et fonctionnement impayés : ${fmt(state.arrears)} d’arriérés`);
+  if ((state.penaltiesDue || 0) >= 1) out.push(`pénalités commerciales dues aux partenaires : ${fmt(state.penaltiesDue)}`);
+  const late = activeLoans().filter(l => l.arrears > 0);
+  if (late.length) out.push(`mensualités de prêts impayées : ${late.map(l => `${MARKETS[l.lender].name} ${fmt(l.arrears)}`).join(', ')}`);
+  return out;
+}
+// Une pause par épisode : à l'entrée en défaut, la partie s'arrête et les Finances s'ouvrent ; le déclencheur se réarme
+// quand le Trésor est redevenu solvable (plus rien d'impayé, plus de chantier suspendu faute de trésorerie)
+function treasuryDefaultWeek() {
+  const causes = treasuryDefaultCauses();
+  if (causes.length && !state.defaultEpisode) {
+    state.defaultEpisode = { day: state.day, causes };
+    addLog(`Défaut du Trésor : ${causes.join(' ; ')}. Partie en pause : libérez des ressources aux Finances (Trésor › Défaut du Trésor).`);
+    if (BUDGET.pauseOnDefault && typeof treasuryDefaultAlarm === 'function') treasuryDefaultAlarm(causes);
+  } else if (!causes.length && state.defaultEpisode) {
+    addLog('Le Trésor est de nouveau solvable : tout est payé et aucun chantier n’attend de fonds.');
+    archive('defaults', { ...state.defaultEpisode, endDay: state.day }, 'solvable');
+    state.defaultEpisode = null;
   }
 }
 
@@ -1093,7 +1159,7 @@ function stockTargets() {
   };
   const port = portDepot();
   for (const p of state.projects) {
-    if (p.status !== 'active' || p.type === 'road' || !p.depotId || state.suspended.includes(p.ministry)) continue;
+    if (p.status !== 'active' || p.type === 'road' || !p.depotId || p.hold) continue; // un chantier suspendu faute de fonds ne réclame rien
     const d = depotById(p.depotId);
     const weeksLeft = Math.max(1, projectPlan(p).minWeeks * (1 - p.progress));
     const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / weeksLeft);
@@ -2776,6 +2842,7 @@ function tick() {
     ['producerCostsWeek', producerCostsWeek], // coût de revient des producteurs (8 dernières semaines) ; courbe des prix
     ['recordStats', recordStats],         //    statistiques de la semaine
     ['alertsWeek', alertsWeek],           //    suivis des alertes (quai saturé, solde négatif)
+    ['treasuryDefaultWeek', treasuryDefaultWeek], // défaut du Trésor : pause et Finances à l'entrée d'un épisode
     ['computeCoverage', computeCoverage], //    la couverture suit le budget de l'Intérieur
     ['updateMorale', updateMorale],       //    loyauté des ministères, mécontentement
     ['checkThresholds', checkThresholds], // 8. seuils et dossiers des ministères
@@ -5548,9 +5615,10 @@ function computeAlerts() {
   // Port : quai saturé
   for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('transport', 'Ports et navires'));
   // Chantiers
-  for (const id of state.suspended) add('susp:' + id, 0, `Trésorerie vide : chantiers du ministère ${bureauName(id)} arrêtés.`, fin);
+  const held = heldProjects();
+  if (held.length) add('hold', 0, `${fmt(held.length)} chantier${held.length > 1 ? 's' : ''} suspendu${held.length > 1 ? 's' : ''} faute de fonds (${[...new Set(held.map(p => p.hold.cause))].join(', ')}) : ${held.map(p => p.name).join(', ')}.`, goTo('finance', 'Trésor', 'Défaut du Trésor'));
   for (const p of state.projects) {
-    if (p.type !== 'road' && p.status === 'active' && !p.working && !state.suspended.includes(p.ministry)) add('block:' + p.id, 0, `Chantier bloqué : ${p.name} (${p.blockers.join(' ; ') || 'cause inconnue'}).`, { action: 'open-project', id: p.id });
+    if (p.type !== 'road' && p.status === 'active' && !p.working && !p.hold) add('block:' + p.id, 0, `Chantier bloqué : ${p.name} (${p.blockers.join(' ; ') || 'cause inconnue'}).`, { action: 'open-project', id: p.id });
     if (p.camp && p.camp.status === 'pending') add('camp:' + p.id, 1, `${p.name} : décider du sort du camp (démonter ou laisser).`, { action: 'open-project', id: p.id });
   }
   const queued = worksOrder().filter(p => p.status === 'queued'), sl = worksSlots();
@@ -5997,15 +6065,14 @@ function workSites() {
     const blockers = [];
 
     const pool = selfBuilt(p) ? pfree : free;
-    // Arrêt en cascade : trésorerie vide, les chantiers du ministère sont suspendus
-    if (!selfBuilt(p) && state.suspended.includes(p.ministry)) {
+    // Suspendu faute de fonds (Trésor vide, ou plafond des Travaux publics) : en liste avec son avancement, sans ouvriers ni salaires ni vivres
+    if (!selfBuilt(p) && p.hold) {
       for (const q in p.workers) p.workers[q] = 0;
-      const msg = 'chantier suspendu : trésorerie vide (arrêt en cascade)';
-      if (p.working || p.blockers[0] !== msg) p.history.unshift({ day: state.day, msg: 'Arrêt : ' + msg + '.' });
+      if (p.camp) p.camp.occupants = 0;
       p.working = false;
-      p.blockers = [msg];
+      p.blockers = [`suspendu : fonds (${p.hold.cause})`];
       p.eta = null;
-      p.etaReason = 'chantier suspendu';
+      p.etaReason = `suspendu : fonds (${p.hold.cause})`;
       continue;
     }
 
@@ -7006,6 +7073,11 @@ function ensureMoneyState() {
   if (state.hoard === undefined) state.hoard = 0;
   if (state.ownersCash === undefined) state.ownersCash = 0;
   if (state.arrears === undefined) state.arrears = 0;
+  // Correctifs avant la v3 (lot 2) : l'ancien arrêt par ministère devient une suspension faute de fonds, chantier par chantier
+  if (state.suspended) {
+    for (const id of state.suspended) for (const p of state.projects) if (p.ministry === id && p.status === 'active' && p.type !== 'road' && !selfBuilt(p)) holdProject(p, 'treasury', 'Trésor vide');
+    delete state.suspended;
+  }
   if (state.pendingForeign === undefined) state.pendingForeign = 0;
   if (!state.ext) state.ext = { in: {}, out: {} };
   // Mise à jour « qualité de vie » : personnel de chantier embauché, renvoyés rappelables, licences, chômage technique

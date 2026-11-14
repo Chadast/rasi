@@ -1250,7 +1250,9 @@ const BUDGET = {
   maxShare: 1.5,              // curseur : de 0 à 150 % du besoin
   underfundedBelow: 0.8,      // sous ce seuil, la loyauté du ministère baisse chaque semaine
   loyaltyLossPerWeek: 0.5,
-  resumeMonths: 1,            // les chantiers arrêtés reprennent quand la trésorerie couvre un mois de dépenses
+  resumeMonths: 1,            // les chantiers suspendus reprennent quand la trésorerie couvre un mois de dépenses récurrentes (réserve gardée)…
+  resumeNeedMonths: 1,        // … et, au-delà de cette réserve, un mois des dépenses du chantier (le plus ancien d'abord)
+  pauseOnDefault: true,       // défaut du Trésor : la partie se met en pause et ouvre les Finances (une fois par épisode)
 };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
 const STOP_ORDER = ['economy', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'interior', 'finance'];
