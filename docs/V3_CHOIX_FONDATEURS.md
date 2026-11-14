@@ -133,6 +133,10 @@ Il absorbe l'ancien choix « Terres déjà occupées » : l'indemnité que paie 
 - **À construire** : le cadastre recense un certain nombre de cases par mois autour de son bureau ; sans cela, les titres ne veulent rien dire. La vente libre des titres viendra avec le capital (v4).
 - Les lotissements restent toujours préparés par l'État (règle du Gouverneur).
 
+### Où vivent les gens (à concevoir, avant la Santé)
+
+Constat dans le code : tous les arrivants s'installent à la case du débarquement ; on n'en sort que quand un camp est laissé en hameau (une part de ses ouvriers). Personne ne va vers les emplois, la terre libre ou les places de logement. Un site loin de la capitale ne trouve donc pas de monde autour de lui (un poste se pourvoit depuis sa case ou les 8 voisines). Sujet de l'Intérieur à concevoir : les gens se déplacent vers le travail, la terre et le logement ; les bourgs grandissent en attirant du monde. La Santé en dépend (voir plus bas).
+
 ### Douane : par famille (tranché)
 
 Par famille de produits, pour simplifier (parole de l'auteur : les familles servent à garder le modèle simple). L'autre chantier a mis en place, le 14 novembre, une politique commerciale par bien (Commerce › Politique commerciale : douane, régime d'importation, stock de sécurité), déjà plafonnée par la doctrine fiscale . **Fait le 14 novembre (bf38dca)** : la politique commerciale est passée aux six familles (régime, douane, plafond en valeur par mois, stock de sécurité en semaines, par famille). Le régime d'importation sera revu avec le Commerce.
@@ -300,3 +304,97 @@ Les cultivateurs du jeu sont les indépendants : les actifs sans emploi salarié
 Calcul (pour 100 indépendants, par an) : un agent coûte 1 920 ; +10 % de récolte ne rapporterait que 6 t de vivres (environ 1 500), d'où +20 % (environ 3 000) pour que l'option vaille le coup.
 
 Pas de troisième option : coopératives et greniers recouperaient le Commerce.
+
+## Relations extérieures (validé)
+
+La tutelle reste chez le Gouverneur, en attente de la diplomatie.
+
+### Orientation (le seul choix fondateur)
+
+Les deux côtés sont traités pareil.
+
+| | Équilibre (actuel) | Vers la mer | Vers le continent |
+|---|---|---|---|
+| Relations de départ | tous à 50 | Bahari et Visiwani +10, voisins de terre −5 | Agba, Miji, Aarin, Irin +10, la mer −5 |
+| Missions vers eux | prix actuel | −25 % | −25 % |
+| Visites spontanées | 1,5 par an | plus fréquentes de leur part | plus fréquentes de leur part |
+| Bonus de route | aucun | fret maritime −10 % sur leurs routes | droit de transit −5 points |
+
+### Consulats : un outil du ministère, pas une doctrine
+
+C'est la base de la diplomatie, et l'on n'a pas les moyens de changer de doctrine en cours de route : ce n'est donc pas un choix.
+
+- On ouvre un consulat dans un pays pour un **coût d'implantation** (environ 2 000 chez un voisin, 6 000 à Bahari ou Irin, à calibrer).
+- Il coûte environ 700 par mois : le consul (D) et **2 assistants (N)**.
+- L'un des assistants fait **la navette** autant de fois par an que le trajet le permet (environ 6 fois pour un voisin, 2 à 3 fois pour Bahari ou Irin).
+- Une mission vers ce pays devient **une requête** : déposée au ministère, prise par l'assistant à son prochain passage, traitée sur place par le consul ; la réponse revient avec la navette suivante. On ne mobilise plus d'envoyé et on ne paie plus de voyage.
+- Le corps diplomatique attend le bâtiment des Relations extérieures (comme aujourd'hui).
+
+### Missions à la demande des ministères : des contrats types (proposition)
+
+Point de départ : la délégation de signature est une bonne idée, mais la négociation est complexe ; et dans les faits, l'auteur signe toujours un contrat **avant** de démarrer une industrie. Plutôt qu'un réglage général de délégation, chaque ministère demande la mission dont il a besoin, avec son mandat, et les Relations extérieures la mènent.
+
+| Contrat | Demandé par | Ce qu'il apporte | Ce qui le distingue |
+|---|---|---|---|
+| **Liquidités** | Finances | un prêt | montant, taux maximal, garantie (douane ou exportations) : le crédit bilatéral actuel |
+| **Débouché** | Économie ou Commerce | un acheteur pour un bien qu'on ne produit pas encore, ou pas assez | préavis = durée du chantier du site + 3 mois, puis montée en charge ; volume calé sur le site prévu |
+| **Démarrage** (contrat fondateur industriel) | Économie | de quoi lancer une industrie : l'acheteur, des techniciens détachés par le partenaire pendant 2 à 3 ans, un prêt pour le chantier | remboursé en partie en nature sur la production (comme le contrat mixte actuel) |
+| **Recherche scientifique** | Recherche | le partenaire met au point une amélioration chez nous, ou forme nos techniciens | prix et durée ; ses chercheurs viennent (pas besoin de diplômés libres) ; adoption plus rapide |
+| **Fournisseur** | Commerce | un approvisionnement régulier | le contrat d'achat actuel |
+| **Transit** | Commerce ou Transports | le passage par un pays voisin | l'accord de transit actuel |
+
+D'autres viendront au besoin (main-d'œuvre sous contrat, avec le modèle d'immigration, etc.).
+
+- Le ministère dépose sa demande avec son **mandat** (prix minimal ou maximal, volume, durée, taux…).
+- Les Relations extérieures l'envoient quand un envoyé est libre, ou la confient à la navette d'un consulat.
+- **Dans le mandat, le ministre signe ; hors du mandat, le dossier vous revient** avec la contre-offre du partenaire. C'est la délégation, cadrée par le besoin.
+- Règle d'export à garder en tête : le développement passe par l'exportation ; un mandat « prix au moins égal au prix intérieur » refuserait presque tout au début. Le mandat par défaut d'un débouché : prix au moins égal au coût de revient prévu du site.
+
+## Recherche (validé)
+
+### Réparer le modèle des programmes (pas un choix)
+
+**Pourquoi l'ancien coût était étrange.** Le coût d'un programme additionnait deux choses : l'effort, plus cher si l'on va plus vite que le rythme normal (urgence), et une équipe unique payée 1 300 par mois pendant toute la durée. Plus court, on paie l'urgence ; plus long, on paie l'équipe plus longtemps. Exemple, la charrue attelée (rythme normal 18 mois) :
+
+| Durée | 6 mois | 12 mois | 18 mois | 24 mois | 36 mois |
+|---|---|---|---|---|---|
+| Coût | 49 800 | 36 600 | 37 400 | 45 200 | 60 800 |
+
+Le moins cher tombe vers 14 mois. Et un programme n'a qu'une équipe : on ne peut pas en ajouter, et la page ne dit pas que la limite, ce sont les diplômés (D) et techniciens (T) libres.
+
+**Le nouveau modèle** :
+
+- un programme est une quantité de travail ; vous choisissez **le nombre d'équipes** ; chaque équipe coûte environ 2 000 par mois (salaires et essais), calé pour qu'une équipe au rythme normal coûte à peu près ce qu'elle coûte aujourd'hui ;
+- 1 équipe : le plus lent et le moins cher ; 2 équipes : 60 % du temps ; 3 équipes : 45 % du temps ;
+- **le pourquoi est écrit à l'écran** : au lancement, une ligne par nombre d'équipes (durée, coût, salaires et essais) et la raison : deux équipes ne vont pas deux fois plus vite, elles partagent les mêmes essais et se gênent ; aller plus lentement n'est jamais plus cher ;
+- la page montre les diplômés et techniciens libres, le nombre d'équipes possibles, et où en trouver (immigration qualifiée, techniciens d'Irin, contrat de recherche scientifique).
+
+L'apprentissage par la pratique reste.
+
+### Licences étrangères : abandonnées
+
+L'idée (acheter à l'étranger une amélioration déjà au point) était peu claire. Elle revient sous une forme lisible : le **contrat de recherche scientifique** des Relations extérieures.
+
+### Qui cherche (joue sur le temps d'adoption)
+
+| | Le ministère (actuel) | Les entreprises | Mixte |
+|---|---|---|---|
+| Qui paie | le ministère de tutelle | chaque entreprise publique met environ 10 % de ses bénéfices dans la recherche de sa filière, seule | les entreprises sur leurs bénéfices, le ministère en plus pour les filières en perte |
+| Qui en profite | tous les sites, publics et privés | d'abord les sites de l'entreprise ; les autres après 12 mois (secret de fabrication) | selon qui a cherché |
+| Adoption | comme aujourd'hui : 4 semaines de formation, rendement de départ 50 % | plus rapide chez elle : 2 semaines, rendement de départ 75 % (elle a mis au point l'amélioration) | selon qui a cherché |
+| Revers | le Trésor paie | moins de dividendes ; les filières en perte (fer, outils, savon) ne cherchent jamais, alors que ce sont elles qui en ont besoin | le Trésor paie les filières en perte |
+
+Chiffres à calibrer.
+
+### Diffusion des améliorations
+
+- **Libre** (actuel) : chaque entreprise adopte et paie.
+- **Subventionnée** : le Trésor paie la moitié de l'adoption, pour les entreprises publiques comme pour le privé.
+- **D'office** : chaque site public adopte dès qu'une amélioration est au point, s'il a un Q ou un T.
+
+## Santé et Défense (mis de côté pour le moment)
+
+Pas de choix fondateur pour l'instant. Idées gardées pour la reprise :
+
+- **Santé** : elle dépend de « Où vivent les gens » (Intérieur). Aujourd'hui les fièvres ne frappent que les camps et les hameaux, où presque personne ne vit, et la capitale n'en a jamais : un choix sanitaire ne changerait presque rien. Une fois la population répartie, le risque de fièvre porterait sur les lieux entassés (habitat précaire de la capitale et des bourgs, camps, hameaux), et trois politiques auraient un sens : les soins (dispensaires), l'hygiène (savon et puits dans l'habitat précaire), les équipes mobiles (un soignant qui suit les camps). Qui soigne (privé, prestataire, public) reste aux missions de l'État (Gouverneur). Plus tard : la quarantaine au port, avec des épidémies apportées par les navires.
+- **Défense** : le jeu n'a qu'un avant-poste pour 100 km de frontière ; il faudrait pouvoir bâtir plusieurs postes frontière (environ 10 km chacun), puis choisir comment tenir la frontière (le passage seulement, les passages, frontière gardée), avec la contrebande et les entrées clandestines à construire. Un début de marine : des **garde-côtes** (une chaloupe dans un port, 1 Q et 4 N, environ 25 km de côte) qui font respecter les quotas de pêche de l'Agriculture sur la côte surveillée, puis plus tard la douane en mer. La force armée (milice, troupe permanente, garnison de la tutelle) attendra une menace.
