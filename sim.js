@@ -1875,8 +1875,11 @@ function acceptOffer(id) {
   const name = MARKETS[o.country].name;
   const endDay = state.day + Math.round(o.months * 30.44);
   if (o.kind === 'buyer') {
-    const excl = state.contracts.find(c => c.id !== o.renewOf && c.good === o.good && (c.exclusive || o.condition === 'exclusivité'));
-    if (excl) return `Impossible : ${GOODS[o.good].name.toLowerCase()} est déjà vendu en exclusivité, ou cette offre l’exige.`;
+    // L'exclusivité réserve le bien à un pays : elle ne bloque que les contrats avec les autres pays, jamais un second contrat avec le même
+    const excl = state.contracts.find(c => c.id !== o.renewOf && c.good === o.good && c.partner !== o.country && (c.exclusive || o.condition === 'exclusivité'));
+    if (excl) return excl.exclusive
+      ? `Impossible : ${GOODS[o.good].name.toLowerCase()} est vendu en exclusivité à ${MARKETS[excl.partner].name} jusqu’au ${shortDate(excl.endDay)}.`
+      : `Impossible : cette offre exige l’exclusivité, mais ${GOODS[o.good].name.toLowerCase()} est déjà vendu à ${MARKETS[excl.partner].name} jusqu’au ${shortDate(excl.endDay)}.`;
     if (o.renewal) { // il prend la suite du contrat en cours, au terme, au plein volume
       const startDay = Math.max(o.renewStart, state.day);
       state.contracts.push({ id: state.nextId++, partner: o.country, good: o.good, monthly: o.monthly, price: o.price, since: state.day, startDay, endDay: startDay + Math.round(o.months * 30.44),
