@@ -5845,6 +5845,13 @@ const REC_GEN = {
   },
   economy: () => {
     const out = REC_GEN.substitution('economy');
+    // Emploi : chômage élevé, postes vacants (le remède passe souvent par l'Intérieur : canaux d'immigration)
+    { const u = unemploymentRate(), v = vacancies();
+    if (u > RECOMMENDATIONS.unemployment) out.push({ key: 'unemp', prio: 60, title: 'Chômage élevé',
+      text: `${fmt(u * 100)} % des actifs sont sans emploi. De nouveaux sites ou des chantiers les occuperaient ; fermer un canal d’immigration (Intérieur) ralentirait les arrivées.`, go: goTo('economy', 'Emploi', 'Vue d’ensemble') });
+    if (v.total >= 5 && u < 0.03) out.push({ key: 'vacant', prio: 55, title: 'Postes vacants',
+      text: `${fmtP(v.total)} postes vacants (administration ${fmtP(v.admin)}, sites ${fmtP(v.sites)}, corps ${fmtP(v.corps)}) et presque pas de chômeurs. Ouvrir ou élargir un canal d’immigration (Intérieur).`, go: goTo('economy', 'Emploi', 'Vue d’ensemble') });
+    }
     // Prospection : rien de lancé, des indices forts sans étude, des gisements confirmés sans site
     const recon = state.cells.filter(c => c.reconned).length, mines = { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine' };
     if (!recon && !liveCampaigns().length && state.week >= 26) out.push({ key: 'prospect', prio: 40, title: 'Lancer une campagne de reconnaissance',
@@ -5941,11 +5948,7 @@ const REC_GEN = {
     return out;
   },
   interior: () => {
-    const out = [], u = unemploymentRate(), v = vacancies();
-    if (u > RECOMMENDATIONS.unemployment) out.push({ key: 'unemp', prio: 60, title: 'Chômage élevé',
-      text: `${fmt(u * 100)} % des actifs sont sans emploi. De nouveaux sites ou des chantiers les occuperaient ; fermer un canal d’immigration ralentirait les arrivées.`, go: goTo('interior', 'Secrétariat général', 'Chômage') });
-    if (v.total >= 5 && u < 0.03) out.push({ key: 'vacant', prio: 55, title: 'Postes vacants',
-      text: `${fmtP(v.total)} postes vacants (administration ${fmtP(v.admin)}, sites ${fmtP(v.sites)}, corps ${fmtP(v.corps)}) et presque pas de chômeurs. Ouvrir ou élargir un canal d’immigration.`, go: goTo('interior', 'Immigration') });
+    const out = [];
     for (const a of housingAlerts()) out.push({ key: a.key, prio: 65, title: 'Logements pleins', text: a.text, go: a.go });
     const bare = state.cells.filter(c => c.pop >= 50 && (c.coverage || 0) < 0.5).sort((a, b) => b.pop - a.pop);
     if (bare.length) out.push({ key: 'cover:' + bare[0].x + ':' + bare[0].y, prio: 50, title: `Administrer ${cellName(bare[0])}`,

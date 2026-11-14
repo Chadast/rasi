@@ -80,6 +80,8 @@
   .hud { display: flex; flex-wrap: wrap; align-items: stretch; }
   .stat { display: flex; flex-direction: column; justify-content: center; padding: 2px 16px; border-left: 1px solid var(--ink); line-height: 1.2; }
   .hud .stat:last-child { border-right: 1px solid var(--ink); }
+  .hud .stat.link { cursor: pointer; }
+  .hud .stat.link:hover .label { text-decoration: underline; }
   .stat .label { font: 13.5px var(--sans); text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); white-space: nowrap; }
   .stat b { font: 400 20px/1.2 var(--serif); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .stat small { font: 12.5px var(--sans); letter-spacing: 0.06em; color: var(--muted); }
@@ -456,7 +458,7 @@
       <div class="stat date"><span class="label">Date</span><b id="date"></b><small id="week"></small></div>
       <div class="stat"><span class="label">Population</span><b id="population"></b></div>
       <div class="stat" title="Part du besoin alimentaire des ménages couverte"><span class="label">Vivres</span><b id="food"></b></div>
-      <div class="stat" title="Actifs sans emploi ni terre"><span class="label">Chômage</span><b id="unemp"></b></div>
+      <div class="stat link" title="Actifs sans emploi ni terre (cliquer : Économie › Emploi)" data-action="goto" data-id="economy" data-sec="Emploi" data-sub="Vue d’ensemble"><span class="label">Chômage</span><b id="unemp"></b></div>
       <div class="stat" title="Part des habitants administrés"><span class="label">Couverture</span><b id="coverage"></b></div>
       <div class="stat" title="Combien de mois la trésorerie tient si rien ne change (le détail est aux Finances)"><span class="label">Autonomie</span><b id="autonomy"></b></div>
     </div>
@@ -508,7 +510,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261243';
+    const VERSION = '20261244';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     for (const f of ['data.js', 'sim.js', 'ui.js']) {
       const s = document.createElement('script');

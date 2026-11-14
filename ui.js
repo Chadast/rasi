@@ -1103,9 +1103,9 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 // Une page qui assemble plusieurs sections est découpée : une page par section (chaque page tient en un écran) ;
 // les indicateurs, les dossiers et le budget du ministère (une ligne et un lien) forment le « Résumé ».
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
-  '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
+  '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:ecoDashboard': 'Tableau de bord' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:ecoDashboard': 'Tableau de bord' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
@@ -1243,6 +1243,7 @@ const SECRETARIATS = {
       ['Bilan des ressources', ['Bilan des ressources (par mois)']],
       ['Coûts de production', ['Coûts de production comparés']],
     ]],
+    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par compétence', ['@fn:empSkills']], ['Par employeur', ['@fn:empEmployers']], ['Par secteur', ['@fn:empSectors']]]],
     ...DIRECTIONS.economy.map(d => [d.name, directionPages('economy', d)]),
     ['Secteur privé', ['Secteur privé']],
   ],
@@ -1277,8 +1278,6 @@ const SECRETARIATS = {
     ['Secrétariat général', [
       ['Résumé', ['@kpis', '@dossiers', '@totals']],
       ['Population', ['Groupes de population']],
-      ['Marché du travail', ['Marché du travail']],
-      ['Chômage', ['@fn:unemployment']],
     ]],
     ['Immigration', [
       ['Attractivité', ['Attractivité']],
@@ -1337,7 +1336,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council', 'annualPayouts', 'ecoDashboard', 'capitalPolicy']);
+const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'ecoDashboard', 'capitalPolicy']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
@@ -1427,7 +1426,7 @@ const SEC_FN = {
     else html += `<p>${button('corps-dismiss', 'Renvoyer le personnel de chantier', corpsBusy() ? 'disabled title="Des chantiers sont en cours"' : '')}</p>`;
     // Le marché du travail a sa page : ici, ce qu'il reste à embaucher
     const L = laborMarket(), vac = QS.reduce((t, q) => t + (L[q].vacant || 0), 0);
-    html += `<p>Actifs libres : ${['N', 'Q', 'T'].map(q => `${fmtP(L[q].free)} ${q}`).join(', ')} ; ${fmtP(vac)} poste${vac >= 2 ? 's' : ''} vacant${vac >= 2 ? 's' : ''} dans le pays. ${laborLink('Marché du travail')}</p>`;
+    html += `<p>Actifs libres : ${['N', 'Q', 'T'].map(q => `${fmtP(L[q].free)} ${q}`).join(', ')} ; ${fmtP(vac)} poste${vac >= 2 ? 's' : ''} vacant${vac >= 2 ? 's' : ''} dans le pays. ${laborLink('Emploi')}</p>`;
     return html;
   },
   // Commerce : licences d'importation demandées par les entreprises et les commerçants
@@ -1445,7 +1444,6 @@ const SEC_FN = {
     return html;
   },
   // Courbe du chômage : taux total, dont chômage technique et renvois des chantiers
-  unemployment: () => '<h3>Courbe du chômage</h3>' + unemploymentChart(state.history.slice(-156)),
   carts: () => {
     const T = state.snt, L = T && (T.lastWeek || { revenue: 0, wages: 0 });
     return '<h3>Charrettes par entrepôt</h3><table class="grid"><tr><th>Entrepôt</th><th>Charrettes</th><th>En service</th><th>Occupées</th><th>Capacité (t / sem.)</th><th>Saturation</th></tr>'
@@ -1467,7 +1465,10 @@ const SEC_FN = {
       + list.map(p => `<tr><td>${p.name}</td><td>${cellName(p)}</td><td>${{ active: 'en service', pending: 'sort à décider', hamlet: 'laissé (hameau)' }[p.camp.status]}</td><td>${fmtP(p.camp.occupants || 0)}</td></tr>`).join('') + '</table>' : note('Aucun camp.'))
       + note(`Un camp laissé coûte ${fmt(CAMP.upkeepPerPlaceMonth)} par place et par mois tant qu’il n’est pas un bourg.`);
   },
-  labor: () => laborMarketHtml(),
+  empOverview: () => empOverviewHtml(),
+  empSkills: () => empSkillsHtml(),
+  empEmployers: () => empEmployersHtml(),
+  empSectors: () => empSectorsHtml(),
   ecoDashboard: () => ecoDashboardHtml(),
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
     + state.offices.map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(OFFICE_TYPES[o.type].opexMonth)}</td></tr>`).join('') + '</table>'
@@ -1528,7 +1529,7 @@ const SEC_FN = {
 const goBtn = (label, id, sec, sub, page, filter) => button('goto', label, Object.entries({ id, sec, sub, page, filter })
   .filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ') + ' class="small"');
 // La page du marché du travail (où qu'elle vive)
-const laborLink = label => goBtn(label, 'interior', 'Secrétariat général', 'Marché du travail');
+const laborLink = label => goBtn(label, 'economy', 'Emploi', 'Par compétence');
 // Budget d'un ministère, dans son Résumé : le fonctionnement se règle aux Finances, les chantiers se suivent aux Chantiers
 function totalsHtml(id) {
   const projs = topProjects().filter(p => p.ministry === id && !selfBuilt(p));
@@ -3417,24 +3418,142 @@ function laborMarket() {
   }
   return rows;
 }
-function laborMarketHtml() {
-  const L = laborMarket();
-  let html = '<h3>Marché du travail</h3><table class="grid"><tr><th></th><th>Actifs</th><th>Demande</th><th>Postes pourvus</th><th>Postes vacants</th><th>Actifs sans poste salarié</th></tr>';
+// ---------- Économie › Emploi : le marché du travail par compétence, par employeur et par secteur ----------
+// Un emploi = un actif occupé : postes de l'administration pourvus, ouvriers des sites publics et privés, corps des ouvriers,
+// chantiers privés, commerçants et vendeurs, équipes de recherche ; puis les indépendants (sans détail de compétence) et les chômeurs.
+// Classement voulu par l'auteur : le corps des ouvriers est une entreprise publique (la régie des travaux), les commerçants des PME,
+// les charretiers sont à la Société de transport (l'administration les compte un par charrette).
+const EMP_GROUPS = { public: 'Fonction publique', soe: 'Entreprises publiques', conglo: 'Conglomérats', sme: 'PME', indep: 'Indépendants', unemp: 'Chômeurs' };
+const EMP_SECTORS = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', admin: 'Administration' };
+const gdpPtype = t => Object.keys(GDP_PRODUCT_TYPES).find(k => (GDP_PRODUCT_TYPES[k].sites || []).includes(t)) || 'materials';
+function employment() {
+  const rows = [], fill = q => state.labor ? state.labor.fill[q] ?? 1 : 1, m = WEEKS_PER_MONTH;
+  const add = (group, name, n, vacant, sector, ptype, wages) => {
+    const total = n.total ?? QS.reduce((t, q) => t + (n[q] || 0), 0);
+    rows.push({ group, name, n, total, vacant: vacant || 0, sector, ptype, wages: wages ?? QS.reduce((t, q) => t + (n[q] || 0) * WAGES[q], 0) });
+  };
+  // Fonction publique : postes × part pourvue, ministère par ministère
+  const posts = (state.labor && state.labor.posts) || {}, carts = totalCarts();
+  for (const id in posts) {
+    const n = {}; let vac = 0;
+    for (const q in posts[id]) { const p = id === 'transport' && q === 'N' ? Math.max(0, posts[id][q] - carts) : posts[id][q]; n[q] = p * fill(q); vac += p * (1 - fill(q)); }
+    if (QS.some(q => n[q]) || vac) add('public', id === 'transport' ? `${bureauName(id)} (ports et dockers)` : bureauName(id), n, vac, 'admin', 'publicServices');
+  }
+  const rs = state.researchStaff || {};
+  if (QS.some(q => rs[q])) add('public', 'Programmes de recherche', { ...rs }, 0, 'admin', 'publicServices');
+  // Entreprises publiques : leurs sites, la Société de transport, le corps des ouvriers
+  const sitesOf = pub => {
+    const by = {};
+    for (const f of state.facilities) {
+      if (f.ruin || !f.firm !== pub) continue;
+      const r = by[pub ? f.type : f.firm] = by[pub ? f.type : f.firm] || { n: {}, vac: 0, type: f.type };
+      for (const q of new Set([...Object.keys(FACILITIES[f.type].max), ...Object.keys(f.workers || {})])) {
+        r.n[q] = (r.n[q] || 0) + ((f.workers || {})[q] || 0);
+        r.vac += Math.max(0, ((f.wanted || {})[q] || 0) - ((f.workers || {})[q] || 0));
+      }
+    }
+    return by;
+  };
+  for (const [t, r] of Object.entries(sitesOf(true))) add('soe', ENTERPRISES[t].name, r.n, r.vac, SITE_SECTOR[t] || 'secondary', gdpPtype(t));
+  if (carts) add('soe', `${NATIONAL_TRANSPORT.name} (charretiers)`, { N: carts * fill('N') }, carts * (1 - fill('N')), 'tertiary', 'trade');
+  const corps = {}; let cv = 0;
+  for (const q in state.corps) { corps[q] = corpsHired(q); cv += Math.max(0, (state.corps[q] || 0) - corpsHired(q)); }
+  if (QS.some(q => corps[q]) || cv) add('soe', 'Corps des ouvriers (régie des travaux)', corps, cv, 'secondary', 'construction');
+  // PME : sociétés privées, chantiers privés, commerçants et vendeurs
+  for (const [id, r] of Object.entries(sitesOf(false))) add('sme', (firmById(id) || {}).name || 'Société privée', r.n, r.vac, SITE_SECTOR[r.type] || 'secondary', gdpPtype(r.type));
+  const pb = state.privateBuilders || {};
+  if (QS.some(q => pb[q])) add('sme', 'Chantiers privés (auto-construction)', { ...pb }, 0, 'secondary', 'construction');
+  const mj = Object.fromEntries(QS.map(q => [q, merchantJobs(q)]));
+  if (QS.some(q => mj[q])) add('sme', 'Commerçants et vendeurs', mj, 0, 'tertiary', 'trade');
+  // Indépendants (la compétence n'est pas suivie) et chômeurs
+  const h = state.hh || householdEstimate();
+  add('indep', 'Indépendants (cultures vivrières)', { total: state.indepLast ?? h.independents ?? 0 }, 0, 'primary', 'food', (h.independent || 0) * m);
+  add('unemp', 'Chômeurs', { total: h.unemployed || 0 }, 0, null, null, 0);
+  return rows;
+}
+// Où le travail manque, en une phrase
+function laborDiagnosis() {
+  const L = laborMarket(), h = state.hh || householdEstimate();
+  const short = QS.filter(q => L[q].vacant > 0).sort((a, b) => L[b].vacant - L[a].vacant);
+  const sent = short.length
+    ? `Il manque surtout des ${QUALIFICATIONS[short[0]].split(' (')[0].toLowerCase()} (${short[0]}) : ${fmtP(L[short[0]].vacant)} postes vacants, et plus aucun actif ${short[0]} libre. Pour en avoir : un canal d’immigration (Intérieur), ou moins de postes demandés. ${goBtn('Canaux d’immigration', 'interior', 'Immigration', 'Canaux')}`
+    : (h.unemployed || 0) > 0 ? `Tous les postes sont pourvus ; ${fmtP(h.unemployed)} actifs n’ont ni emploi ni terre : de la main-d’œuvre pour de nouveaux sites ou le corps.` : 'Tous les postes sont pourvus ; les actifs restants vivent de leurs terres (indépendants).';
+  return `<p class="${short.length ? 'warn' : 'note'}">${sent}</p>`;
+}
+function empOverviewHtml() {
+  const R = employment(), h = state.hh || householdEstimate(), L = laborMarket();
+  const sal = R.filter(r => r.group !== 'indep' && r.group !== 'unemp').reduce((t, r) => t + r.total, 0);
+  const vac = QS.reduce((t, q) => t + L[q].vacant, 0), u = unemploymentRate();
+  let html = '<h3>Vue d’ensemble</h3>' + kpis([
+    ['Actifs', fmtP(h.actives || 0)], ['Salariés', fmtP(sal)], ['Indépendants', fmtP(state.indepLast ?? h.independents ?? 0)],
+    ['Chômeurs', fmtP(h.unemployed || 0), h.unemployed >= 1 ? 'neg' : ''], ['Taux de chômage', fmt(u * 100) + ' %', u > 0.05 ? 'neg' : ''], ['Postes vacants', fmtP(vac), vac >= 1 ? 'neg' : ''],
+  ]);
+  html += laborDiagnosis();
+  html += `<div class="chart-card"><p class="chart-title"><b>Chômage (%)</b> <small>dont chômage technique et renvois des chantiers</small></p>${unemploymentChart(state.history.slice(-156))}</div>`;
+  return html;
+}
+// Par compétence : actifs, demande, postes pourvus, vacants (administration, sites, corps), sans poste, et ce qui travaille sur les chantiers
+function empSkillsHtml() {
+  const L = laborMarket(), used = {};
+  for (const p of state.projects) if (p.status === 'active' && !selfBuilt(p)) for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
+  let html = '<h3>Par compétence</h3><table class="grid"><tr><th></th><th>Actifs</th><th>Demande</th><th>Postes pourvus</th><th>dont sur les chantiers</th><th>Postes vacants</th><th>Actifs sans poste salarié</th></tr>';
   for (const q of QS) {
     const r = L[q];
     if (!r.pool && !r.demand) continue;
     const detail = [r.vac.admin && `administration ${fmtP(r.vac.admin)}`, r.vac.sites && `sites ${fmtP(r.vac.sites)}`, r.vac.corps && `corps ${fmtP(r.vac.corps)}`].filter(Boolean).join(', ');
-    html += `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmtP(r.pool)}</td><td>${fmtP(r.demand)}</td><td>${fmtP(r.filled)}</td>`
+    html += `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmtP(r.pool)}</td><td>${fmtP(r.demand)}</td><td>${fmtP(r.filled)}</td><td>${fmtP(used[q] || 0)}</td>`
       + `<td class="${r.vacant ? 'warn' : ''}">${fmtP(r.vacant)}${detail ? `<br><small>${detail}</small>` : ''}</td><td>${fmtP(r.free)}</td></tr>`;
   }
   html += '</table>';
-  // Diagnostic en une phrase : où la demande de travail n'est pas remplie
-  const short = QS.filter(q => L[q].vacant > 0).sort((a, b) => L[b].vacant - L[a].vacant);
-  const h = state.hh || householdEstimate();
-  const sent = short.length
-    ? `Il manque surtout des ${QUALIFICATIONS[short[0]].toLowerCase()} : ${fmtP(L[short[0]].vacant)} postes vacants, et plus aucun actif ${short[0]} libre. Pour en avoir : un canal d’immigration (Intérieur, Réformes), ou moins de postes demandés.`
-    : (h.unemployed || 0) > 0 ? `Tous les postes sont pourvus ; ${fmtP(h.unemployed)} actifs n’ont ni emploi ni terre : de la main-d’œuvre pour de nouveaux sites ou le corps.` : 'Tous les postes sont pourvus ; les actifs restants vivent de leurs terres (indépendants).';
-  return html + `<p class="${short.length ? 'warn' : 'note'}">${sent}</p>`;
+  return html + laborDiagnosis() + note('Les actifs sans poste salarié vivent de leurs terres (indépendants) tant qu’il reste des places autour des lieux habités ; les autres sont au chômage. Les contractuels de Visiwani sont embauchés après les résidents.');
+}
+const empBlocked = title => `<h3>${title}</h3><p><span class="stamp">Bloqué</span> Pas de relevé détaillé de l’emploi tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
+const empCells = r => r.group === 'indep' || r.group === 'unemp' ? QS.map(() => '<td>—</td>').join('') : QS.map(q => `<td>${(r.n[q] || 0) >= 1 ? fmtP(r.n[q]) : '—'}</td>`).join('');
+// Par employeur : fonction publique, entreprises publiques, conglomérats, PME, indépendants, chômeurs ; un clic déplie la catégorie
+function empEmployersHtml() {
+  if (!hqBuilt('economy')) return empBlocked('Par employeur');
+  const R = employment(), all = R.reduce((t, r) => t + r.total, 0) || 1;
+  let html = `<h3>Par employeur</h3><table class="grid fold"><tr><th>Employeur</th>${QS.map(q => `<th>${q}</th>`).join('')}<th>Total</th><th>Part des actifs</th><th>Salaires / mois</th><th>Postes vacants</th></tr>`;
+  for (const [g, name] of Object.entries(EMP_GROUPS)) {
+    const xs = R.filter(r => r.group === g), fold = xs.length > 0 && g !== 'indep' && g !== 'unemp', open = ui.empOpen === g && fold;
+    const sum = { group: g, n: {}, total: 0, wages: 0, vacant: 0 };
+    for (const r of xs) { for (const q of QS) sum.n[q] = (sum.n[q] || 0) + (r.n[q] || 0); sum.total += r.total; sum.wages += r.wages; sum.vacant += r.vacant; }
+    const head = fold ? `<span class="fold-mark">${open ? '▾' : '▸'}</span> ` : '';
+    html += `<tr class="${fold ? `fold-head${open ? ' open' : ''}` : ''}" ${fold ? `data-action="emp-open" data-key="${g}" title="${open ? 'Replier' : 'Voir le détail'}"` : ''}><td>${head}<b>${name}</b>${!xs.length ? ' <small>aucun pour l’instant</small>' : ''}</td>`
+      + `${empCells(sum)}<td><b>${fmtP(sum.total)}</b></td><td>${fmt(sum.total / all * 100)} %</td><td>${g === 'unemp' ? '—' : fmt(sum.wages)}${g === 'indep' ? ' <small>(revenu)</small>' : ''}</td><td class="${sum.vacant >= 1 ? 'warn' : ''}">${sum.vacant >= 1 ? fmtP(sum.vacant) : '—'}</td></tr>`;
+    if (open) for (const r of xs.sort((a, b) => b.total - a.total)) html += `<tr class="fold-item"><td>${r.name}</td>${empCells(r)}<td>${fmtP(r.total)}</td><td>${fmt(r.total / all * 100)} %</td><td>${fmt(r.wages)}</td><td>${r.vacant >= 1 ? fmtP(r.vacant) : '—'}</td></tr>`;
+  }
+  html += `<tr><td><b>Actifs</b></td>${QS.map(() => '<td></td>').join('')}<td><b>${fmtP(all)}</b></td><td>100 %</td><td></td><td></td></tr></table>`;
+  return html + note('Fonction publique : postes des ministères pourvus (bureaux, port et dockers, techniciens des Travaux publics, équipes de prospection et de recherche, corps diplomatique). Entreprises publiques : leurs sites, la Société de transport (un charretier par charrette) et le corps des ouvriers, régie des travaux de l’État. PME : sociétés privées, chantiers privés, commerçants et leurs vendeurs. La compétence des indépendants n’est pas suivie.');
+}
+// Par secteur : primaire, secondaire, tertiaire, administration ; un clic déplie le secteur par filière ; valeur ajoutée par actif
+function empSectorsHtml() {
+  if (!hqBuilt('economy')) return empBlocked('Par secteur');
+  const R = employment().filter(r => r.sector), all = R.reduce((t, r) => t + r.total, 0) || 1, m = WEEKS_PER_MONTH;
+  const V = state.gdpViews || {}, S = V.sectors || {}, P = V.products || {};
+  const sv = k => { const x = S[k]; return x == null ? 0 : typeof x === 'number' ? x : x.total || 0; };
+  const pub = (P.publicServices || {}).total || 0;
+  const va = { primary: sv('primary'), secondary: sv('secondary'), tertiary: Math.max(0, sv('tertiary') - pub), admin: pub };
+  // une filière n'a sa valeur ajoutée que si tous ses sites sont du même secteur
+  const ptVa = (k, sec) => { const sites = (GDP_PRODUCT_TYPES[k] || {}).sites || []; return sites.every(t => (SITE_SECTOR[t] || 'secondary') === sec) && P[k] ? P[k].total : null; };
+  let html = `<h3>Par secteur</h3><table class="grid fold"><tr><th>Secteur</th>${QS.map(q => `<th>${q}</th>`).join('')}<th>Total</th><th>Part de l’emploi</th><th>Valeur ajoutée / mois</th><th>par actif</th></tr>`;
+  for (const [s, name] of Object.entries(EMP_SECTORS)) {
+    const xs = R.filter(r => r.sector === s), open = ui.empOpen === 's:' + s && xs.length;
+    const n = {}; let tot = 0;
+    for (const r of xs) { for (const q of QS) n[q] = (n[q] || 0) + (r.group === 'indep' ? 0 : r.n[q] || 0); tot += r.total; }
+    html += `<tr class="${xs.length ? `fold-head${open ? ' open' : ''}` : ''}" ${xs.length ? `data-action="emp-open" data-key="s:${s}" title="${open ? 'Replier' : 'Voir les filières'}"` : ''}><td>${xs.length ? `<span class="fold-mark">${open ? '▾' : '▸'}</span> ` : ''}<b>${name}</b></td>`
+      + `${QS.map(q => `<td>${(n[q] || 0) >= 1 ? fmtP(n[q]) : '—'}</td>`).join('')}<td><b>${fmtP(tot)}</b></td><td>${fmt(tot / all * 100)} %</td><td>${fmt(va[s] * m)}</td><td>${tot >= 1 ? fmt(va[s] * m / tot) : '—'}</td></tr>`;
+    if (!open) continue;
+    const by = {};
+    for (const r of xs) { const b = by[r.ptype] = by[r.ptype] || { n: {}, total: 0, indep: 0 }; for (const q of QS) b.n[q] = (b.n[q] || 0) + (r.group === 'indep' ? 0 : r.n[q] || 0); b.total += r.total; if (r.group === 'indep') b.indep += r.total; }
+    for (const [k, b] of Object.entries(by).sort((a, c) => c[1].total - a[1].total)) {
+      const v = ptVa(k, s);
+      html += `<tr class="fold-item"><td>${(GDP_PRODUCT_TYPES[k] || {}).name || k}${b.indep >= 1 ? ` <small>(dont ${fmtP(b.indep)} indépendants)</small>` : ''}</td>${QS.map(q => `<td>${(b.n[q] || 0) >= 1 ? fmtP(b.n[q]) : '—'}</td>`).join('')}`
+        + `<td>${fmtP(b.total)}</td><td>${fmt(b.total / all * 100)} %</td><td>${v == null ? '—' : fmt(v * m)}</td><td>${v == null || b.total < 1 ? '—' : fmt(v * m / b.total)}</td></tr>`;
+    }
+  }
+  html += `<tr><td><b>Actifs occupés</b></td>${QS.map(() => '<td></td>').join('')}<td><b>${fmtP(all)}</b></td><td>100 %</td><td></td><td></td></tr></table>`;
+  return html + note('Valeur ajoutée de la semaine écoulée, par mois (vues du PIB). L’administration compte les services publics au coût ; le tertiaire, le commerce, le transport et les loyers. Une filière partagée entre deux secteurs (le bois : coupe et sciage) n’a sa valeur ajoutée qu’au niveau du secteur.');
 }
 
 // ---------- Économie : tableau de bord (offre et demande installées, par bien et par mois) ----------
@@ -3511,7 +3630,7 @@ function interiorSummary() {
     ['Habitat précaire', fmt(hs.total), hs.total ? 'neg' : ''],
     ['Risque sanitaire', hs.risk > 0.15 ? 'élevé' : hs.risk > 0.03 ? 'moyen' : 'faible', hs.risk > 0.03 ? 'neg' : ''],
   ]);
-  html += laborMarketHtml();
+  html += `<p>Emploi : ${fmtP(h.actives || 0)} actifs, ${fmt(unemploymentRate() * 100)} % de chômage, ${fmtP(v.total)} poste${v.total >= 2 ? 's' : ''} vacant${v.total >= 2 ? 's' : ''}. Le détail (par compétence, par employeur, par secteur) est à l’Économie. ${goBtn('Emploi', 'economy', 'Emploi', 'Vue d’ensemble')}</p>`;
   // Groupes
   html += '<h3>Groupes de population</h3><table class="grid"><tr><th>Groupe</th><th>Effectif</th><th>Actifs (N · Q · T · D)</th><th>À charge</th><th>Salariés</th><th>Indépendants</th><th>Chômeurs</th><th>Revenu / mois</th><th>Épargne</th><th>Alimentation</th><th>Habitat précaire</th><th>Mécontentement</th></tr>';
   for (const k in state.groups) {
@@ -4222,6 +4341,7 @@ function onAction(btn) {
     }
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
     case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; break;
+    case 'emp-open': ui.empOpen = ui.empOpen === btn.dataset.key ? null : btn.dataset.key; break;
     case 'report-year': ui.reportYear = Number(btn.dataset.year); break; // un seul type déplié ; un second clic le referme
     case 'tech-open': ui.techOpen = ui.techOpen === btn.dataset.tech ? null : btn.dataset.tech; break;
     case 'rec-done': { const r = (state.recs || []).find(x => x.id === Number(btn.dataset.id)); if (r) { state.recs = state.recs.filter(x => x !== r); archive('recs', r, btn.dataset.outcome || 'classée'); } if (ui.cardOpen === 'rec:' + btn.dataset.id) ui.cardOpen = null; break; }
