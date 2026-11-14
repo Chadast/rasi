@@ -379,6 +379,20 @@ function migrateFounding() {
   state.founding = null;
 }
 
+// L'Industrie et les Mines (ministères de la famille de l'Économie) : les chantiers des ateliers, carrières et mines d'une partie
+// antérieure passent à leur nouveau ministère porteur ; les directeurs de l'Économie suivent leur direction. Sans effet la seconde fois.
+function migrateIndustryMines() {
+  for (const p of state.projects || []) {
+    if (p.ministry !== 'economy') continue;
+    const f = p.type === 'expand' && p.facilityId ? (state.facilities || []).find(x => x.id === p.facilityId) : null;
+    const t = f ? f.type : (PROJECTS[p.type] && PROJECTS[p.type].effect || {}).facility;
+    const tpl = t && PROJECTS[facilityTemplate(t)];
+    if (tpl && tpl.ministry !== 'economy') p.ministry = tpl.ministry;
+  }
+  const D = state.people && state.people.directors;
+  if (D) for (const [a, b] of [['economy:light', 'industry:light'], ['economy:heavy', 'industry:heavy'], ['economy:mining', 'mines:quarries']]) if (D[a] && !D[b]) { D[b] = D[a]; delete D[a]; }
+}
+
 // Mouillage : la case de mer la plus proche du débarquement
 function findAnchorage(cells, landing) {
   let best = null, bestD = Infinity;
@@ -548,6 +562,8 @@ function currentEndowment() {
 const budgetShare = id => state.budgets[id] ?? 1;          // curseur : part du besoin allouée
 const funded = id => Math.min(1, budgetShare(id));          // part du besoin effectivement financée
 const bureauName = id => BUREAUS.find(b => b.id === id).name;
+// « les Finances », « l’Économie », « le Commerce », « le Gouverneur » (les hôtes des portefeuilles)
+const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance' ? 'les Finances' : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
 
 // ---------- Marché du travail (jalon 8) ----------
 // Réserve de main-d'œuvre : les actifs de chaque qualification, tous groupes confondus.
@@ -569,7 +585,7 @@ function adminPosts() {
   if (hqBuilt('foreign')) add('foreign', 'D', state.diplomats); // le corps diplomatique attend le bâtiment des Relations extérieures
   add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
   const teams = state.prospect ? state.prospect.teams || 0 : 0; // équipes permanentes de prospection de l'Économie
-  if (teams && founded('economy')) for (const [q, n] of Object.entries(SURVEY.team)) add('economy', q, n * teams);
+  if (teams && founded('economy')) for (const [q, n] of Object.entries(SURVEY.team)) add('mines', q, n * teams);
   return by;
 }
 // Postes pourvus (part par qualification) et actifs libres pour les exploitations et le corps
@@ -611,9 +627,10 @@ const hqStatus = id => {
   if (hqBuilt(id)) return `${name} : bâti.${portfoliosOf(id).length > 1 ? ` Porte ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} : efficacité ${fmt(hqFactor(id) * 100)} %.` : ''}`;
   if (!h) return `Bureaux de fortune : ${fmt(hqFactor(id) * 100)} % (${fmt(FOUNDING.makeshift * 100)} % sans bâtiment${portfoliosOf(id).length > 1 ? `, ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} en plus` : ''}). Bâtir ${name.toLowerCase()} pour passer à pleine capacité.`;
   const when = foundingDayOf(id);
-  const due = when !== null ? ` Fondation prévue le ${shortDate(when)}.` : ` Fondé à l’achèvement de ${name.toLowerCase()}.`;
+  const due = when !== null ? ` Fondation prévue le ${shortDate(when)}.` : ` Fondé à l’achèvement de son siège (${name}).`;
+  const of = h === 'finance' ? 'des Finances, qui en portent' : `${/^[AEÉIOU]/.test(bureauName(h)) ? 'de l’' : 'du '}${bureauName(h)}, qui en porte`;
   return h === 'governor' ? `Portefeuille du Gouverneur, à ${fmt(hqFactor(id) * 100)} %.${due}`
-    : `Portefeuille des ${bureauName(h)}, qui en portent ${fmt(portfoliosOf(h).length)} : efficacité ${fmt(hqFactor(id) * 100)} %.${due}`;
+    : `Portefeuille ${of} ${fmt(portfoliosOf(h).length)} : efficacité ${fmt(hqFactor(id) * 100)} %.${due}`;
 };
 // Ministère non fondé : un portefeuille de son hôte (Finances, Intérieur, ou le Gouverneur pour les Relations extérieures) ;
 // si l'hôte n'est pas fondé non plus, on remonte au sien. Le bureau apparaît dans le menu à sa fondation.
@@ -678,9 +695,12 @@ function foundingWeek() {
     if (F[id]) continue;
     const when = foundingDayOf(id);
     if (!((when !== null && state.day >= when) || hqBuilt(id))) continue;
-    const host = ministryHost(id);
+    // L'hôte qu'il quitte (un ministère dont le siège vient d'être achevé est déjà « fondé » : on remonte la chaîne des hôtes)
+    let host = MINISTRY_HQ.hosts[id];
+    while (host && !founded(host)) host = MINISTRY_HQ.hosts[host];
+    host = host || 'governor';
     F[id] = { day: state.day, done: false };
-    addLog(`Fondation du ministère : ${bureauName(id)}. Il quitte ${host === 'governor' ? 'le Gouverneur' : 'les ' + bureauName(host)} et ouvre son propre bureau${hqBuilt(id) ? '' : `, dans des locaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité jusqu’à ${PROJECTS[hqType(id)].name.toLowerCase()})`}.`);
+    addLog(`Fondation du ministère : ${bureauName(id)}. Il quitte ${theMinistry(host)} et ouvre son propre bureau${hqBuilt(id) ? '' : `, dans des locaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité jusqu’à ${PROJECTS[hqType(id)].name.toLowerCase()})`}.`);
   }
   if (!state.founding) { const id = nextFounding(); if (id) openFounding(id); }
 }
@@ -855,7 +875,7 @@ function opexNeed(id) {
   if (o.ports) m += allPorts().reduce((t, P) => t + PORT_LEVELS[portLevel(P)].opexMonth, 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
-  if (o.prospect && live) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées
+  if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
   if (o.camps) m += pavedKm() * ROAD.pavedUpkeepPerKmMonth;
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
@@ -1668,8 +1688,10 @@ const exportPrice = (g, partner) => (GOODS[g].importPrice + (EXPORT.refFreightPe
 // le plus proche du site qui produit le plus de ce bien
 function exportPort(g) {
   const f = state.facilities.filter(x => FACILITIES[x.type].output === g).sort((a, b) => b.lastOutput - a.lastOutput)[0];
-  const all = allPorts(), ded = all.filter(P => exportsGood(P, g)), mixed = all.filter(P => vocationOf(P) === 'mixed');
-  return depotById(nearestPort(f ? depotById(f.depotId) : portDepot(), ded.length ? ded : mixed.length ? mixed : all).depotId);
+  // Un port d'export de ce bien ; sinon un port d'export ; sinon un polyvalent ; un port d'import n'expédie jamais
+  const all = allPorts(), ded = all.filter(P => exportsGood(P, g)), exp = all.filter(P => vocationOf(P) === 'export'), mixed = all.filter(P => vocationOf(P) === 'mixed');
+  const list = ded.length ? ded : exp.length ? exp : mixed;
+  return list.length ? depotById(nearestPort(f ? depotById(f.depotId) : portDepot(), list).depotId) : null;
 }
 const exportDutyRate = g => TRADE_TAX.exportDutyGoods.includes(g) ? TRADE_TAX.exportDuty : 0;
 
@@ -1685,7 +1707,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     c.lastRevenue = 0;
     c.reason = null;
     const from = ROUTES[c.partner].mode === 'sea' ? exportPort(g) : entryDepot(c.partner);
-    if (!from) { c.reason = 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
+    if (!from) { c.reason = ROUTES[c.partner].mode === 'sea' ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
     const price = c.price ?? exportPrice(g, c.partner);
     if (price <= 0) { c.reason = `invendable : le fret depuis Rasi (${fmt(ROUTES[c.partner].freightPerTon * GOODS[g].tons)}) dépasse ce que l’acheteur paie`; continue; }
     const keep = (held[from.id + ':' + g] || 0) + promisedFrom(from, g);
@@ -1728,7 +1750,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     if (!(g in surplusLeft)) surplusLeft[g] = first ? Infinity : nationalSurplus(g, targets);
     if (surplusLeft[g] < 0.5) { rec.reason = 'pas d’excédent : la demande intérieure (chantiers, ateliers, réserves' + (householdKeep(g) ? ', vivres des ménages' : '') + ') prend tout'; continue; }
     const from = x.sea ? exportPort(g) : borderDepot();
-    if (!from) { rec.reason = 'route de terre fermée : il faut un poste frontière'; continue; }
+    if (!from) { rec.reason = x.sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais' : 'route de terre fermée : il faut un poste frontière'; continue; }
     const avail = (from.stock[g] || 0) - ((first ? held : heldAll)[from.id + ':' + g] || 0) - promisedFrom(from, g);
     const owned = exportableStock(g, x.price);
     if (owned < 0.5) {
@@ -3422,9 +3444,9 @@ const outputRoom = (w, g) => isPortDepot(w) && !(g && (exportBound(g) || exports
 const whVocationOf = w => w.vocation || 'mixed';
 const whAccepts = (w, g, kind) => { if (portAt(w)) return true; const v = whVocationOf(w);
   return v === 'mixed' || (v === 'collect' ? kind === 'output' : v === 'distrib' ? kind === 'reserve' : (w.goods || []).includes(g)); };
-// Un entrepôt reçoit-il la production des autres sites ? Port polyvalent : oui ; d'import : non ; d'export : ses biens ;
-// entrepôt : selon sa vocation
-const takesOutput = (w, g) => { const P = portAt(w); return P ? vocationOf(P) === 'mixed' || exportsGood(P, g) : whAccepts(w, g, 'output'); };
+// Un entrepôt reçoit-il la production des sites ? Un port est un lieu de transit : il ne garde pas la production du pays,
+// sauf un port d'export pour les biens qu'il exporte ; un entrepôt : selon sa vocation
+const takesOutput = (w, g) => { const P = portAt(w); return P ? exportsGood(P, g) : whAccepts(w, g, 'output'); };
 function setWarehouseVocation(id, vocation, good = null, on = true) {
   const w = depotById(id);
   if (!w || !w.warehouse || portAt(w)) return 'Cet entrepôt n’existe plus.';
@@ -3440,7 +3462,7 @@ const siteStockTons = d => { const out = new Set(state.facilities.filter(f => f.
 function outputDestination(f) {
   const near = byDistanceFrom(depotById(f.depotId), warehouses());
   const g = FACILITIES[f.type].output;
-  return near.find(w => w.id === f.depotId || (takesOutput(w, g) && outputRoom(w, g) >= 1)) || depotById(f.depotId);
+  return near.find(w => (w.id === f.depotId && !portAt(w)) || (takesOutput(w, g) && outputRoom(w, g) >= 1)) || depotById(f.depotId);
 }
 
 // 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
@@ -4933,7 +4955,7 @@ function prospectTeams() {
   const P = prospectState();
   if (!P.teams) return 0;
   const fill = state.labor ? Math.min(...Object.keys(SURVEY.team).map(q => state.labor.fill[q] ?? 1)) : 1;
-  return Math.floor(P.teams * fill * Math.min(1, funded('economy')) + 1e-9);
+  return Math.floor(P.teams * fill * Math.min(1, funded('mines')) + 1e-9);
 }
 const zoneOf = c => [-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => cellAt(c.x + dx, c.y + dy))).filter(isLandCell);
 const hintRank = { weak: 1, medium: 2, strong: 3 };
@@ -4949,7 +4971,7 @@ function campaignCells(o, radius, target) {
 }
 function startCampaign(x, y, radius = 1, target = null, districtId = null) {
   const P = prospectState();
-  if (!P.teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Économie, Secteur minier, page « Prospection »).';
+  if (!P.teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Mines, Prospection).';
   const district = districtId ? (state.districts || []).find(d => d.id === districtId) : null;
   const c = district ? cellAt(district.x, district.y) : cellAt(x, y);
   if (!c) return 'Case inconnue.';
@@ -5012,7 +5034,7 @@ function startStudy(c) {
   if (studyOf(c)) return 'Étude déjà prévue ou en cours.';
   // Toujours dans l'ordre : la reconnaissance d'abord (les indices), l'étude détaillée ensuite
   if (!c.reconned && !c.studies) return 'Reconnaissez d’abord la case : une campagne de reconnaissance (rayon 0 pour cette case seule) donne les indices, l’étude détaillée vient ensuite.';
-  if (!prospectState().teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Économie, Secteur minier, page « Prospection »).';
+  if (!prospectState().teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Mines, Prospection).';
   const q = studyCost(c);
   prospectState().studies.push({ id: state.nextId++, x: c.x, y: c.y, weeks: q.weeks, weeksDone: 0, cost: q.cost, spent: 0, startDay: state.day, why: null });
   addLog(`Étude détaillée prévue en ${cellName(c)} : ${fmt(q.weeks)} semaines d’une équipe, ${fmt(q.cost)} de frais de forage et de laboratoire.`);
@@ -5030,7 +5052,7 @@ function finishStudy(s) {
   c.studied = true;
   c.studies = (c.studies || 0) + 1;
   const missed = cellHash(state.seed, c.x, c.y, 200 + c.studies) < SURVEY.study.miss;
-  const go = goTo('economy', 'Secteur minier', 'Gisements reconnus');
+  const go = goTo('mines', 'Prospection', 'Gisements reconnus');
   if (c.deposit && !missed) {
     c.found = c.deposit;
     c.foundSize = c.depositSize || 'medium';
@@ -5079,7 +5101,7 @@ function prospectWeek() {
       k.status = 'done'; k.endDay = state.day;
       const msg = `Campagne de reconnaissance ${k.name} terminée : ${fmt(k.cells.length)} case${k.cells.length > 1 ? 's' : ''}, ${k.hints ? `${fmt(k.hints)} avec des indices (dont ${fmt(k.strong)} fort${k.strong > 1 ? 's' : ''}), à étudier` : 'aucun indice'}.`;
       addLog(msg);
-      pushEvent('camp:' + k.id, 2, msg, goTo('economy', 'Secteur minier', 'Cases à étudier'));
+      pushEvent('camp:' + k.id, 2, msg, goTo('mines', 'Prospection', 'Cases à étudier'));
     }
   }
   P.idleTeams = teams;
@@ -5844,7 +5866,7 @@ const REC_GEN = {
     return out;
   },
   economy: () => {
-    const out = REC_GEN.substitution('economy');
+    const out = [];
     // Emploi : chômage élevé, postes vacants (le remède passe souvent par l'Intérieur : canaux d'immigration)
     { const u = unemploymentRate(), v = vacancies();
     if (u > RECOMMENDATIONS.unemployment) out.push({ key: 'unemp', prio: 60, title: 'Chômage élevé',
@@ -5852,19 +5874,24 @@ const REC_GEN = {
     if (v.total >= 5 && u < 0.03) out.push({ key: 'vacant', prio: 55, title: 'Postes vacants',
       text: `${fmtP(v.total)} postes vacants (administration ${fmtP(v.admin)}, sites ${fmtP(v.sites)}, corps ${fmtP(v.corps)}) et presque pas de chômeurs. Ouvrir ou élargir un canal d’immigration (Intérieur).`, go: goTo('economy', 'Emploi', 'Vue d’ensemble') });
     }
+    for (const x of state.firms || []) if (!x.closed && (x.lossMonths || 0) >= 2) out.push({ key: 'firmloss:' + x.id, prio: 35, title: `${x.name} perd de l’argent`,
+      text: `${x.name} est en perte depuis ${fmt(x.lossMonths)} mois. Une baisse de la douane sur ses intrants, ou une commande de l’État, l’aiderait à tenir ; sinon, faillite à ${fmt(PRIVATE.bankruptMonths)} mois.`, go: goTo('economy', 'Secteur privé') });
+    return out;
+  },
+  industry: () => REC_GEN.substitution('industry'),
+  mines: () => {
+    const out = REC_GEN.substitution('mines');
     // Prospection : rien de lancé, des indices forts sans étude, des gisements confirmés sans site
     const recon = state.cells.filter(c => c.reconned).length, mines = { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine' };
     if (!recon && !liveCampaigns().length && state.week >= 26) out.push({ key: 'prospect', prio: 40, title: 'Lancer une campagne de reconnaissance',
-      text: `Aucune reconnaissance n’a été menée : on ignore ce que contient le sous-sol (fer dans la chaîne de montagnes, argile, calcaire).${prospectState().teams ? '' : ` Il faut d’abord une équipe permanente de prospection (${fmt(teamWageMonth())} par mois).`} Une équipe reconnaît une zone de 3 × 3 cases en un mois environ.`, go: goTo('economy', 'Secteur minier', prospectState().teams ? 'Campagnes' : 'Prospection') });
+      text: `Aucune reconnaissance n’a été menée : on ignore ce que contient le sous-sol (fer dans la chaîne de montagnes, argile, calcaire).${prospectState().teams ? '' : ` Il faut d’abord une équipe permanente de prospection (${fmt(teamWageMonth())} par mois).`} Une équipe reconnaît une zone de 3 × 3 cases en un mois environ.`, go: goTo('mines', 'Prospection', prospectState().teams ? 'Campagnes' : 'Prospection') });
     for (const c of state.cells) {
       const strong = Object.keys(c.hints || {}).find(k => c.hints[k] === 'strong');
       if (strong && !c.studied && !c.found && !studyOf(c)) out.push({ key: 'study:' + c.x + ':' + c.y, prio: 50, title: `Étudier l’indice fort en ${cellName(c)}`,
-        text: `La reconnaissance a relevé un indice fort de ${DEPOSITS[strong].toLowerCase()} en ${cellName(c)}. Une étude détaillée confirmerait le gisement et sa taille.`, go: goTo('economy', 'Secteur minier', 'Cases à étudier') });
+        text: `La reconnaissance a relevé un indice fort de ${DEPOSITS[strong].toLowerCase()} en ${cellName(c)}. Une étude détaillée confirmerait le gisement et sa taille.`, go: goTo('mines', 'Prospection', 'Cases à étudier') });
       if (c.found && mines[c.found] && !state.facilities.some(f => f.x === c.x && f.y === c.y && f.type === mines[c.found] && !f.ruin)) out.push({ key: 'deposit:' + c.x + ':' + c.y, prio: 55, title: `Exploiter le gisement de ${cellName(c)}`,
         text: `Gisement de ${DEPOSITS[c.found].toLowerCase()} confirmé en ${cellName(c)} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), sans site pour l’exploiter.`, go: goTo('construction') });
     }
-    for (const x of state.firms || []) if (!x.closed && (x.lossMonths || 0) >= 2) out.push({ key: 'firmloss:' + x.id, prio: 35, title: `${x.name} perd de l’argent`,
-      text: `${x.name} est en perte depuis ${fmt(x.lossMonths)} mois. Une baisse de la douane sur ses intrants, ou une commande de l’État, l’aiderait à tenir ; sinon, faillite à ${fmt(PRIVATE.bankruptMonths)} mois.`, go: goTo('economy', 'Secteur privé') });
     return out;
   },
   agriculture: () => {
@@ -6561,10 +6588,14 @@ function launchProject(p, promote = false) {
     d = prev && depotById(prev.depotId);
     if (!d) { d = { id: state.nextId++, name: 'Camp de la piste', x: site.x, y: site.y, stock: {}, mobile: true }; state.depots.push(d); }
   } else {
-    d = state.depots.find(x => x.x === site.x && x.y === site.y && !x.mobile);
-    // Un entrepôt est un bâtiment à part : là où il y a déjà un entrepôt ou un port, il a son propre dépôt
-    const ownDepot = d && d.warehouse && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.warehouse;
-    if (!d || ownDepot) { d = { id: state.nextId++, name: 'Chantier : ' + p.name, x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
+    const here = state.depots.filter(x => x.x === site.x && x.y === site.y && !x.mobile), eff = (PROJECTS[p.type] || {}).effect || {};
+    if (eff.unloadTPerWeek || eff.jetty || eff.portLevel) d = here.find(x => isPortDepot(x)); // un port grandit sur place, n'avale rien
+    else if (eff.facility) d = here.find(x => !x.warehouse); // un site : le dépôt des sites de la case
+    else {
+      d = here[0];
+      if (d && d.warehouse && eff.warehouse) d = null; // un entrepôt est un bâtiment à part : là où il y a déjà un entrepôt ou un port, il a son propre dépôt
+    }
+    if (!d) { d = { id: state.nextId++, name: 'Chantier : ' + p.name, x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
   }
   p.depotId = d.id;
   for (const m in p.materials) {
@@ -7284,7 +7315,7 @@ function unemploymentParts() {
   return { unempTech: tech / h.actives, unempLayoff: layoff / h.actives };
 }
 // Vues du PIB de la semaine : public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle
-const siteMinistry = t => (Object.keys(DIRECTIONS).find(m => DIRECTIONS[m].some(d => (d.sites || []).includes(t)))) || 'economy';
+const siteMinistry = t => (Object.keys(DIRECTIONS).find(m => DIRECTIONS[m].some(d => (d.sites || []).includes(t)))) || 'industry';
 function gdpViews(gdp) {
   const a = state.lastWeek || {}, hh = state.hh || {}, F = state.lastWk || {};
   const va = e => (e.week.valued || 0) - (e.week.inputs || 0) - (e.week.transport || 0) - (e.week.wear || 0);
@@ -7638,14 +7669,50 @@ function ensureMoneyState() {
     }
     state.tradePolicy = fams; state.policyMonth = {};
   }
-  // Un quai sauvage achevé qui n'est plus un port (le port moderne bâti ailleurs l'effaçait) : il redevient un point d'arrivée
+  // Un quai sauvage achevé qui n'est plus un port (le port moderne bâti ailleurs l'effaçait) : il redevient un point d'arrivée.
+  // S'il avait été bâti dans un entrepôt, il prend son propre dépôt : l'entrepôt reste un entrepôt
   for (const p of state.projects) {
-    const e = (PROJECTS[p.type] || {}).effect, d = depotById(p.depotId);
+    const e = (PROJECTS[p.type] || {}).effect;
+    let d = depotById(p.depotId);
     if (p.status !== 'done' || !e || !e.jetty || !d || isPortDepot(d)) continue;
+    if (d.warehouse) {
+      d = { id: state.nextId++, name: `Quai sauvage ${cellName(d)}`, x: d.x, y: d.y, stock: {} };
+      state.depots.push(d);
+      p.depotId = d.id;
+    }
     d.warehouse = true; d.reserve = d.reserve || {}; d.carts = d.carts || 0;
     if (d.name === 'Plage de débarquement') d.name = `Quai sauvage ${cellName(d)}`;
     state.extraPorts = state.extraPorts || [];
     state.extraPorts.push({ depotId: d.id, level: 'jetty', unloadTPerWeek: e.jetty, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: false, jetty: true });
+  }
+  // Entrepôts, bâtiments à part (parties antérieures) : chaque entrepôt payé redevient un bâtiment
+  const restoreWarehouse = (d, p) => {
+    p.whRestored = true;
+    const n = warehouses().filter(w => w.x === d.x && w.y === d.y && !isPortDepot(w)).length;
+    state.depots.push({ id: state.nextId++, name: `Entrepôt ${cellName(d)}${n ? ' ' + (n + 1) : ''}`, x: d.x, y: d.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0 });
+  };
+  const whProjects = d => state.projects.filter(x => x.status === 'done' && !x.whRestored && x.depotId === d.id && ((PROJECTS[x.type] || {}).effect || {}).warehouse);
+  for (const P of allPorts()) {
+    const d = depotById(P.depotId);
+    if (!d) continue;
+    // Un site installé dans le dépôt d'un port passe dans le dépôt des sites de la case (le port est un lieu de transit)
+    const sites = state.facilities.filter(f => f.depotId === d.id);
+    if (sites.length) {
+      let s = state.depots.find(x => x.x === d.x && x.y === d.y && !x.mobile && !x.warehouse);
+      if (!s) { s = { id: state.nextId++, name: `Exploitations ${cellName(d)}`, x: d.x, y: d.y, stock: {} }; state.depots.push(s); }
+      for (const f of sites) f.depotId = s.id;
+    }
+    // Un entrepôt bâti sur la case d'un port (annexe des docks) ou avalé par un quai bâti sur sa case redevient un bâtiment à part
+    for (const p of whProjects(d)) { if (d.annexes > 0) d.annexes -= 1; restoreWarehouse(d, p); }
+  }
+  // Un entrepôt qui n'est pas un port : le premier entrepôt bâti est le dépôt lui-même, les suivants (sans effet autrefois,
+  // ou annexes d'un quai effacé) deviennent des bâtiments à part
+  for (const d of warehouses().filter(w => !isPortDepot(w))) {
+    const list = whProjects(d);
+    if (!list.length) continue;
+    list[0].whRestored = true;
+    for (const p of list.slice(1)) restoreWarehouse(d, p);
+    delete d.annexes;
   }
   // Rapports annuels (lot 5) : une partie antérieure commence ses relevés au chargement (premier rapport partiel)
   if (state.reportBase === undefined && state.day > 0) { state.reportBase = enterpriseTotals(); state.reportPartialFrom = state.day; }
@@ -7985,6 +8052,7 @@ function applyState(s) {
   // Une partie d'avant la phase 2 garde ses ministères tels quels (bâtiments considérés comme existants)
   if (fromVersion < 17 && !state.hqGranted) state.hqGranted = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
   if (fromVersion < 24) migrateFounding();
+  migrateIndustryMines();
   hover = selected = null;
   ui.project = null;
   cancelPick();

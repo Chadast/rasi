@@ -484,7 +484,9 @@ Cela tranche la question ouverte du groupe 4 : le Bilan par bien est bloqué san
 
 Les fermes, palmeraies, pêcheries et forêts restent à l’Agriculture ; les entreprises publiques et leurs leviers, aux Participations publiques (groupe 3), elles aussi dans la famille de l’Économie.
 
-### Ce que cela entraîne (à régler avant de coder)
+### Ce que cela entraîne (codé le 14 novembre 2026, lot E)
+
+Codé comme proposé : surcharge acceptée telle quelle, Agriculture → Économie, sièges laissés au joueur (hors feuille de route de la commission). **Reste ouvert** : les choix fondateurs du sous-sol et de la prospection restent pour l’instant à l’Économie, comme dans `docs/V3_CHOIX_FONDATEURS.md` (validé), alors que le tableau ci-dessus les met aux Mines ; à trancher.
 
 - **Les hôtes** (`MINISTRY_HQ.hosts`) : Industrie, Mines, Participations publiques et Recherche → Économie (les deux dernières le sont déjà) ; Agriculture → Économie (proposé) ; Transports → Commerce ; Travaux publics, Commerce, Économie → Finances ; Santé, Défense → Intérieur ; Relations extérieures → Gouverneur. Tant que l’Économie n’est pas fondée, toute sa famille remonte aux Finances.
 - **La surcharge** (efficacité = 1 / (1 + 0,1 × portefeuilles en plus), calcul `overload` de `sim.js`). Aujourd’hui, entre le 3e et le 6e mois, les Finances portent l’Économie, les Participations, la Recherche et l’Agriculture : 4 en plus, 71 %. Avec l’Industrie et les Mines : 6 en plus, 63 %. Après la fondation de l’Économie (6e mois), les Finances n’ont plus de portefeuille (si l’Agriculture passe à l’Économie) et l’Économie en porte 5 : 67 % jusqu’aux sièges. Le poids passe des Finances à l’Économie, ce qui suit le principe. À choisir : l’accepter, ou ne pas compter l’Industrie et les Mines tant que leur hôte est lui-même un portefeuille.

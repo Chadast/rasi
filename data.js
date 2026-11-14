@@ -577,7 +577,7 @@ const PROJECTS = {
   quarry: {
     cat: 'production',
     name: 'Carrière de calcaire',
-    ministry: 'economy',
+    ministry: 'mines',
     description: 'Extraction de calcaire sur un gisement reconnu par prospection.',
     site: 'limestone', repeatable: true,
     materials: { tools: 15, sawnWood: 10 },
@@ -587,7 +587,7 @@ const PROJECTS = {
   toolworks: {
     cat: 'production',
     name: 'Forge',
-    ministry: 'economy',
+    ministry: 'industry',
     description: 'Un forgeron et son aide : des outils faits avec du fer en barre (importé ou du bas fourneau) et du charbon de bois. Dans un bourg ou au débarquement, près de ses clients.',
     site: 'town', repeatable: true,
     materials: { sawnWood: 10, bricks: 4, tools: 3 },
@@ -597,7 +597,7 @@ const PROJECTS = {
   charcoal: {
     cat: 'production',
     name: 'Charbonnerie',
-    ministry: 'economy',
+    ministry: 'industry',
     description: 'Meules de charbonniers en lisière de forêt : 6 t de bois brut pour 1 t de charbon de bois, l’énergie du bas fourneau, de la forge et plus tard de la savonnerie. On transforme près de l’intrant le plus lourd.',
     site: 'forestEdge', repeatable: true,
     materials: { tools: 6, sawnWood: 2 },
@@ -607,7 +607,7 @@ const PROJECTS = {
   ironMine: {
     cat: 'production',
     name: 'Mine de fer',
-    ministry: 'economy',
+    ministry: 'mines',
     description: 'Galeries et boisages sur un gisement de fer confirmé par une étude détaillée : du minerai pour le bas fourneau.',
     site: 'iron', repeatable: true,
     materials: { tools: 20, sawnWood: 25 },
@@ -617,7 +617,7 @@ const PROJECTS = {
   bloomery: {
     cat: 'production',
     name: 'Bas fourneau',
-    ministry: 'economy',
+    ministry: 'industry',
     description: 'Fourneau de terre et de briques : 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre. Près de la mine ou de la forêt (le charbon est l’intrant le plus lourd).',
     site: 'land', repeatable: true,
     materials: { bricks: 15, clay: 20, tools: 8, sawnWood: 5 },
@@ -627,7 +627,7 @@ const PROJECTS = {
   soapworks: {
     cat: 'production',
     name: 'Savonnerie',
-    ministry: 'economy',
+    ministry: 'industry',
     description: 'Chaudrons et cendre de bois : du savon d’huile de palme pour les ménages et les dispensaires. Il réduit le risque de fièvres. Dans un bourg ou au débarquement.',
     site: 'town', repeatable: true,
     materials: { bricks: 4, sawnWood: 6, tools: 3 },
@@ -642,7 +642,7 @@ const PROJECTS = {
   clayPit: {
     cat: 'production',
     name: 'Carrière d’argile',
-    ministry: 'economy',
+    ministry: 'mines',
     description: 'Extraction d’argile sur un gisement reconnu : la matière de la briqueterie.',
     site: 'clay', repeatable: true,
     materials: { tools: 6, sawnWood: 3 },
@@ -652,7 +652,7 @@ const PROJECTS = {
   brickworks: {
     cat: 'production',
     name: 'Briqueterie',
-    ministry: 'economy',
+    ministry: 'industry',
     description: 'Moules, aire de séchage et four : 20 000 briques par mois pour 40 t d’argile et 15 t de bois. Près de l’argile. Les briques bâtissent les bureaux, les entrepôts durables et les ports agrandis.',
     site: 'land', repeatable: true,
     materials: { tools: 6, sawnWood: 10, limestone: 10 },
@@ -694,7 +694,7 @@ const PROJECTS = {
   sawpit: {
     cat: 'production',
     name: 'Fosse de sciage de long',
-    ministry: 'economy',
+    ministry: 'industry',
     description: 'Scieurs de long en fosse : du bois scié à partir du bois brut, à la main. Mieux vaut l’ouvrir près de la forêt.',
     site: 'land', repeatable: true,
     materials: { tools: 5, sawnWood: 2 },
@@ -769,6 +769,12 @@ const PROJECTS = {
   hqEconomy: { cat: 'administration', name: 'Institut des statistiques', ministry: 'economy', site: 'town', hq: true,
     description: 'Siège du ministère du Plan et de la Stratégie : relevés détaillés (emploi par employeur et par secteur, PIB par vue, ménages, bilan par bien, structure des coûts) ; plus de deux chantiers de production à la fois.',
     materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqIndustry: { cat: 'administration', name: 'Bureau de l’industrie', ministry: 'industry', site: 'town', hq: true,
+    description: 'Le ministère de l’Industrie devient indépendant de l’Économie : il suit les ateliers (sciage, briques, savon, charbon de bois, fer, outils) et peut lancer les programmes de recherche de leurs filières.',
+    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqMines: { cat: 'administration', name: 'Service des mines', ministry: 'mines', site: 'town', hq: true,
+    description: 'Le ministère des Mines devient indépendant de l’Économie : carrières, mines de fer et équipes de prospection ; il peut lancer les programmes de recherche de leurs filières.',
+    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
   hqAgriculture: { cat: 'administration', name: 'Bureau de l’agriculture', ministry: 'agriculture', site: 'town', hq: true,
     description: 'Service des terres et des cultures : plus de deux chantiers agricoles à la fois.',
     materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
@@ -910,10 +916,13 @@ const RESEARCH = {
 // Directions des ministères (mise à jour qualité de vie) : chacune gère des types de sites, avec leurs projets,
 // leur recherche et leurs statistiques ; un directeur à sa tête
 const DIRECTIONS = {
-  economy: [
+  industry: [
     { id: 'light', name: 'Industrie légère', sites: ['sawpit', 'brickworks', 'soapworks'] },
     { id: 'heavy', name: 'Industrie lourde', sites: ['charcoal', 'bloomery', 'toolworks'] },
-    { id: 'mining', name: 'Secteur minier', sites: ['quarry', 'clayPit', 'ironMine'], prospection: true },
+  ],
+  mines: [
+    { id: 'quarries', name: 'Carrières', sites: ['quarry', 'clayPit'] },
+    { id: 'iron', name: 'Fer', sites: ['ironMine'] },
   ],
   agriculture: [
     { id: 'farms', name: 'Fermes', sites: ['farm'] },
@@ -998,7 +1007,7 @@ const NATIONAL_TRANSPORT = {
 const EXPAND = { maxLevel: Infinity, // plus de plafond : la terre libre de la case limite les agrandissements
   perLevel: 0.5, costFactor: 0.6 };
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
-const WAREHOUSE_EXPAND = { maxLevel: Infinity, // plus de plafond : 1 ha de terre par niveau
+const WAREHOUSE_EXPAND = { maxLevel: 10, // 10 niveaux au plus, 1 ha de terre par niveau
   perLevel: 1, costFactor: 0.6 };
 // Patch 2, lot 6 : une fois par mois, chaque site (public ou privé) ajuste son effectif selon ses ventes.
 // Couverture = invendus ÷ ventes hebdomadaires moyennes sur 4 semaines, exportations comprises.
@@ -1104,9 +1113,11 @@ const MINISTRY_HQ = {
   limitedProjects: 2,
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
-  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', agriculture: 'hqAgriculture' },
-  // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances)
-  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', agriculture: 'finance', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
+  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture' },
+  // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances).
+  // Quatre grands ministères : Finances (flux de l'État et d'argent), Économie (flux réels : Industrie, Mines, Participations, Recherche,
+  // Agriculture), Commerce (flux avec l'extérieur : Transports), Intérieur (territoire : Santé, Défense) ; les Relations extérieures au Gouverneur
+  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', mines: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
   peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
 };
 // ---------- Fondation de l'État (v3, lot 1) ----------
@@ -1121,7 +1132,7 @@ const FOUNDING = {
   core: { governor: 0, finance: 2, interior: 4, works: 6 }, // noyau : semaine de la cérémonie de fondation
   plan: { commerce: 3, economy: 6, agriculture: 9, foreign: 12, research: 15 }, // autres ministères : mois de leur fondation
   // Fondés à l'achèvement de leur bâtiment (nomination seulement)
-  onBuilding: ['transport', 'holdings', 'health', 'defense'],
+  onBuilding: ['transport', 'holdings', 'industry', 'mines', 'health', 'defense'],
   // Navires de la commission : les matériaux des bâtiments du noyau, au mouillage dès le débarquement, taillés sur mesure
   commission: ['hqGovernor', 'hqFinance', 'hqInterior', 'hqWorks'],
   commissionShips: ['Bienveillance', 'Tutelle', 'Mandat', 'Charte', 'Protectorat', 'Concorde'],
@@ -1398,7 +1409,9 @@ const BLOCKED_WITHOUT_HQ = {
   foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
   research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
   commerce: 'les commandes spéciales (pas de stock de précaution : on reste fragile) ; les accords commerciaux attendent aussi les Relations extérieures',
-  economy: 'les relevés détaillés de l’Institut des statistiques : bilan par bien (et la couverture de la politique commerciale), structure des coûts, emploi par employeur et par secteur, PIB par vue, revenus et panier des ménages (on avance à l’aveugle) ; les programmes de recherche de ses filières',
+  economy: 'les relevés détaillés de l’Institut des statistiques : bilan par bien (et la couverture de la politique commerciale), structure des coûts, emploi par employeur et par secteur, PIB par vue, revenus et panier des ménages (on avance à l’aveugle)',
+  industry: 'les programmes de recherche de ses filières (sciage, briques, savon, charbon de bois, fer, outils)',
+  mines: 'les programmes de recherche de ses filières (calcaire, argile, minerai de fer)',
   agriculture: 'les programmes de recherche de ses filières (fermes, palmeraies, pêcheries, forêts)',
 };
 // Un programme de recherche demande le ministère de la Recherche ET le siège du ministère de tutelle de la filière
@@ -1414,7 +1427,8 @@ const MINISTRY_OPEX = {
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
-  economy:  { label: 'Équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
+  mines:    { label: 'Service des mines : équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
+  industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
   holdings: { label: 'Bureau des participations de l’État', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
   transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service (multiplicateur du quai)', floor: 0 },
 };
@@ -1439,7 +1453,7 @@ const WORKS_CAP = {
 };
 const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
-const STOP_ORDER = ['economy', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'governor', 'interior', 'finance'];
+const STOP_ORDER = ['economy', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'governor', 'interior', 'finance'];
 
 // ---------- Dette locale ----------
 const DEBT = {
@@ -1533,6 +1547,8 @@ const BUREAUS = [
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
   { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Licences, commerçants, marchés et commandes spéciales auprès de la Société nationale.' },
   { id: 'transport', name: 'Transports', group: 'Ministères', role: 'Transport, logistique, port et quais, entrepôts, société de transport.' },
+  { id: 'industry', name: 'Industrie', group: 'Ministères', role: 'Les ateliers : sciage, briques, savon, charbon de bois, fer, outils.' },
+  { id: 'mines', name: 'Mines', group: 'Ministères', role: 'Carrières, mines de fer et prospection du sous-sol.' },
   { id: 'holdings', name: 'Participations publiques', group: 'Ministères', role: 'Toutes les entreprises publiques sur une page, avec leurs leviers.' },
   { id: 'interior', name: 'Intérieur', group: 'Ministères', role: 'Administration du territoire.' },
   { id: 'works', name: 'Travaux publics', group: 'Ministères', role: 'Chantiers publics : projets, ouvriers, matériaux.' },

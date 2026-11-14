@@ -907,7 +907,7 @@ function cellDepositHtml(c) {
   let html = prospectStepsHtml(s) + '<table>' + row('État', s.text + (s.why ? ` ${blockStamp([s.why])}` : ''));
   if (c.hints && Object.keys(c.hints).length && !c.found) html += row('Indices', Object.entries(c.hints).sort((a, b) => hintRank[b[1]] - hintRank[a[1]]).map(([t, l]) => `${DEPOSITS[t].toLowerCase()} ${HINT_NAMES[l]}${c.hintSize && c.hintSize[t] ? ` (probablement ${DEPOSIT_SIZES[c.hintSize[t]].name})` : ''}`).join(', '));
   if (s.key !== 'found' && s.key !== 'empty') html += row('Équipes', P.teams ? `${fmtP(P.idleTeams ?? prospectTeams())} libre${(P.idleTeams ?? prospectTeams()) > 1 ? 's' : ''} sur ${fmtP(P.teams)}` : '<span class="warn">aucune</span>');
-  return html + '</table>' + prospectCellHtml(c, s) + `<p class="sub">${prospectGo('Prospection', 'Toute la prospection : Économie, Secteur minier')}</p>`;
+  return html + '</table>' + prospectCellHtml(c, s) + `<p class="sub">${prospectGo('Prospection', 'Toute la prospection : Mines, Prospection')}</p>`;
 }
 // Ce qui s'est passé sur une case : le journal qui la nomme, et l'historique de ses chantiers
 function cellJournal(c) {
@@ -1093,11 +1093,10 @@ function directionPages(m, d) {
   return [
     ['Sites', ['@fn:dirSites:' + k]],
     ['Projets', ['@fn:dirProjects:' + k]],
-    ...(d.prospection ? [['Prospection', ['@fn:prospectTeam', '@fn:prospectCampaigns', '@fn:prospectStudies', 'Gisements reconnus']]] : []),
     ['Recherche', ['@fn:dirResearch:' + k]],
   ];
 }
-const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].find(x => x.id === id); };
+const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] || []).find(x => x.id === id); };
 // Une direction : une seule page (liste d'éléments) ou plusieurs pages ([[page, éléments], …]).
 // Une page qui assemble plusieurs sections est découpée : une page par section (chaque page tient en un écran) ;
 // les indicateurs, les dossiers et le budget du ministère (une ligne et un lien) forment le « Résumé ».
@@ -1269,7 +1268,6 @@ const SECRETARIATS = {
     ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Structure des coûts', ['@fn:costStructure']]]],
     ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier', ['Panier (par mois)']], ['Alimentation', ['Alimentation']]]],
     ['Séries', SERIES_THEMES.map(([theme], i) => [theme, ['@fn:series:' + i]])],
-    ...DIRECTIONS.economy.map(d => [d.name, directionPages('economy', d)]),
     ['Secteur privé', ['Secteur privé']],
   ],
   commerce: [
@@ -1286,6 +1284,15 @@ const SECRETARIATS = {
     ['Ports et navires', ['commerce:Ports', 'commerce:Navires']],
     ['Entrepôts', [['Entrepôts', ['commerce:Entrepôts']], ['Stocks par bien', ['commerce:Stocks par entrepôt']]]],
     ['Transport', ['@fn:carts', 'commerce:Flux en cours']],
+  ],
+  industry: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
+    ...DIRECTIONS.industry.map(d => [d.name, directionPages('industry', d)]),
+  ],
+  mines: [
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
+    ...DIRECTIONS.mines.map(d => [d.name, directionPages('mines', d)]),
+    ['Prospection', [['Prospection', ['@fn:prospectTeam']], ['Campagnes', ['@fn:prospectCampaigns']], ['Cases à étudier', ['@fn:prospectStudies']], ['Gisements reconnus', ['@fn:deposits']]]],
   ],
   holdings: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
@@ -1361,7 +1368,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'costStructure', 'capitalPolicy', 'gdp', 'series']);
+const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
@@ -1375,6 +1382,7 @@ const SEC_FN = {
   prospectTeam: () => prospectTeamHtml(),
   prospectCampaigns: () => prospectCampaignsHtml(),
   prospectStudies: () => prospectStudiesHtml(),
+  deposits: () => depositsHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
   holdingsFriches: () => holdingsFrichesHtml(),
@@ -1674,6 +1682,8 @@ const BUREAU_VIEWS = {
   commerce: commerceSummary,
   transport: transportSummary,
   holdings: holdingsSummary,
+  industry: industrySummary,
+  mines: minesSummary,
   works: worksSummary,
   interior: interiorSummary,
   foreign: foreignSummary,
@@ -2031,8 +2041,19 @@ const targetSelect = () => `<select data-camp-target><option value="">toutes res
 const campaignForm = c => `<p data-camp-box>Campagne de reconnaissance autour de ${cellLink(c)} : rayon <select data-camp-radius>${Array.from({ length: SURVEY.radiusMax + 1 }, (_, r) => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${r ? `${r} (${2 * r + 1} × ${2 * r + 1} cases)` : '0 (cette case seule)'}</option>`).join('')}</select> · ${targetSelect()} ${button('camp-start', 'Lancer', `data-x="${c.x}" data-y="${c.y}"`)}</p>`;
 // Un nom de case qui ouvre sa fiche détaillée (et la choisit sur la carte)
 const cellLink = c => `<a href="#" data-action="cell-detail" data-x="${c.x}" data-y="${c.y}">${cellName(c)}</a>`;
-// Un lien vers une page de la prospection (Économie, Secteur minier)
-const prospectGo = (page, text) => `<a href="#" data-action="goto" data-id="economy" data-sec="Secteur minier" data-sub="${page}">${text}</a>`;
+// Un lien vers une page de la prospection (Mines, Prospection)
+const prospectGo = (page, text) => `<a href="#" data-action="goto" data-id="mines" data-sec="Prospection" data-sub="${page}">${text}</a>`;
+// Gisements reconnus (Mines › Prospection) : gisement, case, taille, exploitation
+function depositsHtml() {
+  const known = state.cells.filter(c => c.found);
+  const depositRow = c => {
+    const u = depositUse(c), S = DEPOSIT_SIZES[c.foundSize || 'medium'];
+    const state_ = !u.type ? 'aucun chantier ne l’exploite encore' : u.site ? `${FACILITIES[u.site.type].name.toLowerCase()}, niveau ${fmt(u.site.level || 1)}`
+      : u.project ? `<a href="#" data-action="open-project" data-id="${u.project.id}">chantier ${u.project.status === 'draft' ? 'en préparation' : 'commandé'}</a>` : button('prepare', `Préparer : ${PROJECTS[u.type].name}`, `data-type="${u.type}" data-x="${c.x}" data-y="${c.y}"`);
+    return `<tr><td>${DEPOSITS[c.found]}</td><td>${cellLink(c)}</td><td>${S.name} <small>(niveau ${fmt(S.maxLevel)} au plus)</small></td><td>${state_}</td></tr>`;
+  };
+  return '<h3>Gisements reconnus</h3>' + (known.length ? '<table class="grid"><tr><th>Gisement</th><th>Case</th><th>Taille</th><th>Exploitation</th></tr>' + known.map(depositRow).join('') + '</table>' : note('Aucun confirmé. Une campagne de reconnaissance donne des indices ; une étude détaillée, par la même équipe, confirme. Le calcaire affleure sur le dos d’âne côtier, l’argile dans la plaine du fleuve, le fer dans la chaîne de montagnes.'));
+}
 // Où en est la prospection d'une case, le même texte partout (panneau, fiche de la case, Économie).
 // Trois étapes, toujours dans cet ordre : 1 reconnaissance (indices), 2 étude détaillée (confirmation), 3 gisement.
 // marks : l'état de chaque étape ('done' faite, 'now' en cours, 'none' rien trouvé, '' pas encore)
@@ -2058,7 +2079,7 @@ function depositUse(c) {
 }
 // Fiche de la case : la seule action qui vient ensuite, selon l'étape
 function prospectCellHtml(c, s = prospectStage(c)) {
-  const noTeam = !prospectState().teams ? `<p class="warn">Aucune équipe de prospection : il faut d’abord en régler une (${prospectGo('Prospection', 'Économie, Secteur minier, Prospection')}).</p>` : '';
+  const noTeam = !prospectState().teams ? `<p class="warn">Aucune équipe de prospection : il faut d’abord en régler une (${prospectGo('Prospection', 'Mines, Prospection')}).</p>` : '';
   const next = t => `<p><b>Prochaine étape : ${t}</b></p>`;
   switch (s.key) {
     case 'unknown': return next('la reconnaissance, qui donne des indices.') + (noTeam || campaignForm(c));
@@ -2772,6 +2793,21 @@ function commissionSummary() {
 }
 
 // Économie : stratégie et grands choix
+// Industrie et Mines : ce que leurs sites font (le détail est dans leurs directions)
+function sitesKpis(m) {
+  const types = DIRECTIONS[m].flatMap(d => d.sites), sites = state.facilities.filter(f => types.includes(f.type) && !f.ruin);
+  const workers = sites.reduce((t, f) => t + Object.values(f.workers || {}).reduce((a, n) => a + n, 0), 0);
+  const value = sites.reduce((t, f) => t + (f.lastOutput || 0) * WEEKS_PER_MONTH * marketPrice(FACILITIES[f.type].output), 0);
+  const stopped = sites.filter(f => !(f.lastOutput > 1e-9)).length;
+  return [['Sites', fmt(sites.length)], ['Ouvriers', fmtP(workers)], ['Production / mois', fmt(value)], ['Sites à l’arrêt', fmt(stopped), stopped ? 'neg' : '']];
+}
+function industrySummary() {
+  return kpis(sitesKpis('industry')) + `<p>Production, consommation et stock de leurs biens : ${goBtn('Bilan par bien', 'economy', 'Production et coûts', 'Bilan par bien')} · ce que coûte chaque produit : ${goBtn('Structure des coûts', 'economy', 'Production et coûts', 'Structure des coûts')}</p>`;
+}
+function minesSummary() {
+  const P = prospectState();
+  return kpis([...sitesKpis('mines'), ['Équipes de prospection', fmt(P.teams || 0)], ['Campagnes en cours', fmt(liveCampaigns().length)], ['Gisements confirmés', fmt(state.cells.filter(c => c.found).length)]]);
+}
 function economySummary() {
   const a = weeklyAccounts();
   const own = a.own / (a.own + a.endowment || 1);
@@ -2853,14 +2889,6 @@ function economySummary() {
   html += note(`Un investisseur emprunte à l’épargne (réserve privée : ${fmt(state.debt.reserve)}) quand une demande n’est pas servie par la production locale (importations, manques des ateliers, contrats d’export non livrés et accords non remplis) et que l’épargne garde au moins un mois de dépenses de l’État ; il bâtit, embauche, paie l’impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %), rembourse son prêt et verse le reste à ses propriétaires. Demande non servie ce mois : `
     + PRIVATE.types.map(t => `${FACILITIES[t].name.toLowerCase()} ${fmt(sig[t] || 0)}`).join(', ') + '.');
 
-  const known = state.cells.filter(c => c.found);
-  const depositRow = c => {
-    const u = depositUse(c), S = DEPOSIT_SIZES[c.foundSize || 'medium'];
-    const state_ = !u.type ? 'aucun chantier ne l’exploite encore' : u.site ? `${FACILITIES[u.site.type].name.toLowerCase()}, niveau ${fmt(u.site.level || 1)}`
-      : u.project ? `<a href="#" data-action="open-project" data-id="${u.project.id}">chantier ${u.project.status === 'draft' ? 'en préparation' : 'commandé'}</a>` : button('prepare', `Préparer : ${PROJECTS[u.type].name}`, `data-type="${u.type}" data-x="${c.x}" data-y="${c.y}"`);
-    return `<tr><td>${DEPOSITS[c.found]}</td><td>${cellLink(c)}</td><td>${S.name} <small>(niveau ${fmt(S.maxLevel)} au plus)</small></td><td>${state_}</td></tr>`;
-  };
-  html += '<h3>Gisements reconnus</h3>' + (known.length ? '<table class="grid"><tr><th>Gisement</th><th>Case</th><th>Taille</th><th>Exploitation</th></tr>' + known.map(depositRow).join('') + '</table>' : note('Aucun confirmé. Une campagne de reconnaissance donne des indices ; une étude détaillée, par la même équipe, confirme. Le calcaire affleure sur le dos d’âne côtier, l’argile dans la plaine du fleuve, le fer dans la chaîne de montagnes.'));
   html += note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10.');
   return html;
 }
@@ -3250,7 +3278,8 @@ function contractCard(x) {
 function contractTrack(c) {
   const g = c.good;
   const from = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot() : exportPort(g));
-  if (!from) return '<span class="warn">Route de terre fermée : il faut un poste frontière (avant-poste nord).</span>';
+  if (!from) return ROUTES[c.partner].mode === 'land' ? '<span class="warn">Route de terre fermée : il faut un poste frontière (avant-poste nord).</span>'
+    : '<span class="warn">Aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires).</span>';
   const req = requiredVolume(c), left = Math.max(0, req - (c.monthDelivered || 0));
   const enRoute = sumQty(state.transports, o => o.to === from.id && o.good === g);
   const src = feedText(g);
