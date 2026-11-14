@@ -121,7 +121,7 @@ Le calcul actuel (navire de Bahari = 50 × attractivité ; « continent » = 2,5
 
 Par famille de produits, pour simplifier (parole de l'auteur : les familles servent à garder le modèle simple). L'autre chantier a mis en place, le 14 novembre, une politique commerciale par bien (Commerce › Politique commerciale : douane, régime d'importation, stock de sécurité), déjà plafonnée par la doctrine fiscale . **Fait le 14 novembre (bf38dca)** : la politique commerciale est passée aux six familles (régime, douane, plafond en valeur par mois, stock de sécurité en semaines, par famille). Le régime d'importation sera revu avec le Commerce.
 
-## Travaux publics (en cours)
+## Travaux publics (validé)
 
 ### Le mode d'exécution : la doctrine ouvre ou ferme
 
@@ -174,7 +174,7 @@ En adjudication (et pour la part adjugée en mixte), les Travaux publics ne gard
 
 Tout cela ferait énormément de micromanagement. Principe : le joueur règle une fois, le jeu applique ; le détail reste visible et modifiable.
 
-- **Appels d'offres automatiques** : la cellule publie et attribue seule, selon **la règle du ministère porteur** (chaque ministère a la sienne : moins-disant ; mieux-disant prix et délai ; préférence aux entreprises qui ont déjà livré). Par exemple : le Commerce privilégie le délai pour ses ports, les Travaux publics le prix pour les routes. Aucun clic nécessaire ; on peut ouvrir le dossier et annuler une attribution.
+- **Appels d'offres automatiques** : la cellule publie et attribue seule, selon **la règle du ministère porteur** (chaque ministère a la sienne : moins-disant ; mieux-disant prix et délai ; préférence aux entreprises qui ont déjà livré). Par exemple : le Commerce privilégie le délai pour ses ports, les Travaux publics le prix pour les routes. Toutes ces règles se règlent sur **un seul écran**, aux Travaux publics (maître d'œuvre, qui tient les cellules) : une ligne par ministère porteur. Aucun clic nécessaire ; on peut ouvrir le dossier et annuler une attribution.
 - **Mixte** : régie ou appel d'offres selon une règle fixée une fois (par marché, ou selon la taille du chantier), pas chantier par chantier.
 - **Entreprises de travaux** : elles répondent, empruntent, stockent, se groupent et fusionnent seules. L'État n'agit que par des règles (par exemple, autoriser ou non une fusion au-delà d'une part du marché).
 - **Stocks nationaux** : une demande du privé est acceptée d'office sous un plafond de valeur fixé par le joueur, au-delà elle arrive en dossier.
