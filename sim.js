@@ -4347,7 +4347,7 @@ function campaignCells(o, radius, target) {
 }
 function startCampaign(x, y, radius = 1, target = null, districtId = null) {
   const P = prospectState();
-  if (!P.teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Économie, Secteur minier, page « Équipe de prospection »).';
+  if (!P.teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Économie, Secteur minier, page « Prospection »).';
   const district = districtId ? (state.districts || []).find(d => d.id === districtId) : null;
   const c = district ? cellAt(district.x, district.y) : cellAt(x, y);
   if (!c) return 'Case inconnue.';
@@ -4405,7 +4405,9 @@ function startStudy(c) {
   if (!c || !isLandCell(c)) return 'Seule la terre se prospecte.';
   if (c.found) return 'Gisement déjà confirmé.';
   if (studyOf(c)) return 'Étude déjà prévue ou en cours.';
-  if (!prospectState().teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Économie, Secteur minier, page « Équipe de prospection »).';
+  // Toujours dans l'ordre : la reconnaissance d'abord (les indices), l'étude détaillée ensuite
+  if (!c.reconned && !c.studies) return 'Reconnaissez d’abord la case : une campagne de reconnaissance (rayon 0 pour cette case seule) donne les indices, l’étude détaillée vient ensuite.';
+  if (!prospectState().teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Économie, Secteur minier, page « Prospection »).';
   const q = studyCost(c);
   prospectState().studies.push({ id: state.nextId++, x: c.x, y: c.y, weeks: q.weeks, weeksDone: 0, cost: q.cost, spent: 0, startDay: state.day, why: null });
   addLog(`Étude détaillée prévue en ${cellName(c)} : ${fmt(q.weeks)} semaines d’une équipe, ${fmt(q.cost)} de frais de forage et de laboratoire.`);
@@ -5240,7 +5242,7 @@ const REC_GEN = {
     // Prospection : rien de lancé, des indices forts sans étude, des gisements confirmés sans site
     const recon = state.cells.filter(c => c.reconned).length, mines = { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine' };
     if (!recon && !liveCampaigns().length && state.week >= 26) out.push({ key: 'prospect', prio: 40, title: 'Lancer une campagne de reconnaissance',
-      text: `Aucune reconnaissance n’a été menée : on ignore ce que contient le sous-sol (fer dans la chaîne de montagnes, argile, calcaire).${prospectState().teams ? '' : ` Il faut d’abord une équipe permanente de prospection (${fmt(teamWageMonth())} par mois).`} Une équipe reconnaît une zone de 3 × 3 cases en un mois environ.`, go: goTo('economy', 'Secteur minier', prospectState().teams ? 'Campagnes' : 'Équipe de prospection') });
+      text: `Aucune reconnaissance n’a été menée : on ignore ce que contient le sous-sol (fer dans la chaîne de montagnes, argile, calcaire).${prospectState().teams ? '' : ` Il faut d’abord une équipe permanente de prospection (${fmt(teamWageMonth())} par mois).`} Une équipe reconnaît une zone de 3 × 3 cases en un mois environ.`, go: goTo('economy', 'Secteur minier', prospectState().teams ? 'Campagnes' : 'Prospection') });
     for (const c of state.cells) {
       const strong = Object.keys(c.hints || {}).find(k => c.hints[k] === 'strong');
       if (strong && !c.studied && !c.found && !studyOf(c)) out.push({ key: 'study:' + c.x + ':' + c.y, prio: 50, title: `Étudier l’indice fort en ${cellName(c)}`,

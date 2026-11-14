@@ -378,6 +378,12 @@
   #cellview .cv-card .cv-body { flex: none; overflow: visible; }
   #cellview .cv-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 18px; padding: 0 12px 12px; }
   #cellview .cv-sections h3 { margin-top: 8px; }
+  /* Prospection : les trois étapes d'une case (faite, en cours, rien trouvé, à venir) */
+  .psteps { display: flex; gap: 4px; list-style: none; margin: 4px 0 8px; padding: 0; counter-reset: none; }
+  .psteps li { flex: 1 1 0; min-width: 0; text-align: center; padding: 3px 4px; border: 1.5px solid var(--dis-border); color: var(--dis-text); font-variant: small-caps; font-size: 13.5px; line-height: 1.15; hyphens: auto; }
+  .psteps li.done { border-color: var(--pos); color: var(--pos); }
+  .psteps li.now { border-color: var(--prussian); background: var(--prussian); color: var(--paper); }
+  .psteps li.none { border-color: var(--accent); color: var(--accent); }
   .catalog.recs .card { height: 210px; cursor: pointer; }
   .catalog.recs .card:hover { border-color: var(--accent, var(--ink)); box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
   #cellview .cv-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 3px double var(--ink); }
@@ -485,7 +491,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261221';
+    const VERSION = '20261222';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     for (const f of ['data.js', 'sim.js', 'ui.js']) {
       const s = document.createElement('script');

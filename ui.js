@@ -851,6 +851,7 @@ function cellBriefHtml(c) {
   let html = `<h2>Case ${cellName(c)}</h2><table>`;
   html += row('Terrain', TERRAINS[c.terrain].name + (c.forest ? ', boisé' : '') + (c.palm ? ', palmeraie naturelle' : ''));
   if (isLandCell(c)) html += row('Population', fmtP(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
+  if (isLandCell(c)) html += row('Prospection', `<a href="#" data-action="cell-detail" data-x="${c.x}" data-y="${c.y}">${prospectStage(c).text}</a>`);
   html += '</table>';
   const els = cellElements(c).filter(e => !['◈', '◆', '?'].includes(e.icon));
   html += '<h3>Bâtiments</h3>' + (els.length ? '<ul class="list">' + els.map(e => `<li>${e.action ? `<a href="#" data-action="${e.action}" ${e.attrs}>${e.name}</a>` : e.name}`
@@ -883,11 +884,13 @@ function cellProductionHtml(c) {
   return html || note('Rien n’est produit sur cette case.');
 }
 // Fiche détaillée, partie « Gisements et prospection »
+// Les trois étapes, l'état de la case, les indices, les équipes, puis la seule action qui vient ensuite
 function cellDepositHtml(c) {
-  const st = studyOf(c), camp = !c.reconned && liveCampaigns().find(k => k.cells.slice(k.done).includes(idx(c.x, c.y)));
-  let html = '<table>' + row('Gisement', c.found ? `${DEPOSITS[c.found]} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), confirmé` : st ? `étude détaillée : ${fmt(st.weeksDone)} semaines sur ${fmt(st.weeks)}${st.why ? ` (${st.why})` : ''}` : camp ? `dans la campagne ${camp.name}` : c.studied ? 'aucun trouvé par l’étude détaillée' : c.reconned && !bestHint(c) ? 'reconnue : aucun indice' : 'inconnu');
+  const s = prospectStage(c), P = prospectState();
+  let html = prospectStepsHtml(s) + '<table>' + row('État', s.text + (s.why ? ` ${blockStamp([s.why])}` : ''));
   if (c.hints && Object.keys(c.hints).length && !c.found) html += row('Indices', Object.entries(c.hints).sort((a, b) => hintRank[b[1]] - hintRank[a[1]]).map(([t, l]) => `${DEPOSITS[t].toLowerCase()} ${HINT_NAMES[l]}${c.hintSize && c.hintSize[t] ? ` (probablement ${DEPOSIT_SIZES[c.hintSize[t]].name})` : ''}`).join(', '));
-  return html + '</table>' + prospectCellHtml(c);
+  if (s.key !== 'found' && s.key !== 'empty') html += row('Équipes', P.teams ? `${fmtP(P.idleTeams ?? prospectTeams())} libre${(P.idleTeams ?? prospectTeams()) > 1 ? 's' : ''} sur ${fmtP(P.teams)}` : '<span class="warn">aucune</span>');
+  return html + '</table>' + prospectCellHtml(c, s) + `<p class="sub">${prospectGo('Prospection', 'Toute la prospection : Économie, Secteur minier')}</p>`;
 }
 // Ce qui s'est passé sur une case : le journal qui la nomme, et l'historique de ses chantiers
 function cellJournal(c) {
@@ -1085,7 +1088,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Équipe de prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers');
@@ -1972,17 +1975,69 @@ function wagesPricesHtml() {
 }
 // ---------- Prospection (patch 2, lot 3) : l'équipe permanente, les campagnes, les cases à étudier ----------
 const targetSelect = () => `<select data-camp-target><option value="">toutes ressources</option>${Object.keys(DEPOSIT_TERRAINS).map(t => `<option value="${t}">${DEPOSITS[t].toLowerCase()} d’abord</option>`).join('')}</select>`;
-const campaignForm = c => `<p data-camp-box>Campagne de reconnaissance autour de ${cellName(c)} : rayon <select data-camp-radius>${Array.from({ length: SURVEY.radiusMax + 1 }, (_, r) => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${r} (${2 * r + 1} × ${2 * r + 1})</option>`).join('')}</select> · ${targetSelect()} ${button('camp-start', 'Lancer', `data-x="${c.x}" data-y="${c.y}"`)}</p>`;
-// Panneau de la case : lancer une campagne autour d'elle ; l'étude détaillée de la case
-function prospectCellHtml(c) {
-  let html = '';
-  if (!c.reconned && !inCampaign(c)) html += campaignForm(c);
-  if (!c.found && !studyOf(c) && !(c.studied && !bestHint(c))) { const q = studyCost(c); html += button('survey', `Étude détaillée de la case (${fmt(q.cost)} de frais, ${fmt(q.weeks)} semaines d’une équipe)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`); }
-  return html;
+const campaignForm = c => `<p data-camp-box>Campagne de reconnaissance autour de ${cellLink(c)} : rayon <select data-camp-radius>${Array.from({ length: SURVEY.radiusMax + 1 }, (_, r) => `<option value="${r}" ${r === 1 ? 'selected' : ''}>${r ? `${r} (${2 * r + 1} × ${2 * r + 1} cases)` : '0 (cette case seule)'}</option>`).join('')}</select> · ${targetSelect()} ${button('camp-start', 'Lancer', `data-x="${c.x}" data-y="${c.y}"`)}</p>`;
+// Un nom de case qui ouvre sa fiche détaillée (et la choisit sur la carte)
+const cellLink = c => `<a href="#" data-action="cell-detail" data-x="${c.x}" data-y="${c.y}">${cellName(c)}</a>`;
+// Un lien vers une page de la prospection (Économie, Secteur minier)
+const prospectGo = (page, text) => `<a href="#" data-action="goto" data-id="economy" data-sec="Secteur minier" data-sub="${page}">${text}</a>`;
+// Où en est la prospection d'une case, le même texte partout (panneau, fiche de la case, Économie).
+// Trois étapes, toujours dans cet ordre : 1 reconnaissance (indices), 2 étude détaillée (confirmation), 3 gisement.
+// marks : l'état de chaque étape ('done' faite, 'now' en cours, 'none' rien trouvé, '' pas encore)
+function prospectStage(c) {
+  const st = studyOf(c), h = bestHint(c), rec = c.reconned ? 'done' : '';
+  const camp = !c.reconned && liveCampaigns().find(k => k.cells.slice(k.done).includes(idx(c.x, c.y)));
+  if (c.found) return { key: 'found', marks: [rec, 'done', 'done'], text: `gisement de ${DEPOSITS[c.found].toLowerCase()} confirmé, ${DEPOSIT_SIZES[c.foundSize || 'medium'].name}` };
+  if (st) return { key: 'study', marks: [rec, 'now', ''], study: st, why: st.why, text: `étude détaillée en cours : ${fmt(st.weeksDone)} semaine${st.weeksDone > 1 ? 's' : ''} sur ${fmt(st.weeks)}` };
+  if (c.studied) return { key: 'empty', marks: [rec, 'done', 'none'], text: 'étudiée : aucun gisement trouvé' };
+  if (c.reconned) return h ? { key: 'hints', marks: ['done', '', ''], text: `reconnue : indices de ${hintsText(c)}` } : { key: 'nohint', marks: ['done', '', ''], text: 'reconnue : aucun indice' };
+  if (camp) return { key: 'campaign', marks: ['now', '', ''], camp, why: camp.status === 'paused' ? 'campagne en pause' : camp.why, text: `reconnaissance prévue (campagne ${camp.name})` };
+  return { key: 'unknown', marks: ['', '', ''], text: 'pas encore reconnue' };
+}
+const PROSPECT_STEPS = ['Reconnaissance', 'Étude détaillée', 'Gisement'];
+const prospectStepsHtml = s => '<ol class="psteps">' + PROSPECT_STEPS.map((n, i) => `<li class="${s.marks[i]}">${s.marks[i] === 'done' ? '✓ ' : s.marks[i] === 'none' ? '✗ ' : `${i + 1}. `}${n}</li>`).join('') + '</ol>';
+// Le site qui exploite un gisement confirmé : le chantier à bâtir, le site en activité, le chantier prévu ou en cours
+function depositUse(c) {
+  const type = Object.keys(PROJECTS).find(k => PROJECTS[k].site === c.found);
+  if (!type) return { type: null };
+  const fac = (PROJECTS[type].effect || {}).facility;
+  return { type, site: state.facilities.find(f => f.x === c.x && f.y === c.y && f.type === fac && !f.ruin),
+    project: state.projects.find(p => p.type === type && p.x === c.x && p.y === c.y && p.status !== 'done') };
+}
+// Fiche de la case : la seule action qui vient ensuite, selon l'étape
+function prospectCellHtml(c, s = prospectStage(c)) {
+  const noTeam = !prospectState().teams ? `<p class="warn">Aucune équipe de prospection : il faut d’abord en régler une (${prospectGo('Prospection', 'Économie, Secteur minier, Prospection')}).</p>` : '';
+  const next = t => `<p><b>Prochaine étape : ${t}</b></p>`;
+  switch (s.key) {
+    case 'unknown': return next('la reconnaissance, qui donne des indices.') + (noTeam || campaignForm(c));
+    case 'campaign': return `<p>Les équipes passeront ici : ${fmt(s.camp.done)} case${s.camp.done > 1 ? 's' : ''} faite${s.camp.done > 1 ? 's' : ''} sur ${fmt(s.camp.cells.length)}. ${prospectGo('Campagnes', 'Voir les campagnes')}</p>`;
+    case 'hints': { const q = studyCost(c); return next('l’étude détaillée, qui confirme le gisement et sa taille.') + (noTeam || button('survey', `Étude détaillée de la case (${fmt(q.cost)} de frais, ${fmt(q.weeks)} semaines d’une équipe)`, `data-x="${c.x}" data-y="${c.y}" class="wide"`)); }
+    case 'nohint': { const q = studyCost(c); return '<p>Aucun indice : une étude détaillée n’y trouverait probablement rien.</p>' + (noTeam ? '' : button('survey', `Étudier quand même (${fmt(q.cost)} de frais, ${fmt(q.weeks)} semaines)`, `data-x="${c.x}" data-y="${c.y}"`)); }
+    case 'study': return `<p>Fin prévue vers le ${shortDate(state.day + (s.study.weeks - s.study.weeksDone) * 7)}, si une équipe y reste. ${prospectGo('Cases à étudier', 'Voir les études')}</p>`;
+    case 'empty': return note('Rien à exploiter sur cette case.');
+    case 'found': {
+      const u = depositUse(c);
+      if (!u.type) return note('Aucun chantier ne sait encore exploiter ce gisement.');
+      if (u.site) return `<p>Exploité : ${FACILITIES[u.site.type].name.toLowerCase()}${(u.site.level || 1) > 1 ? ` (niveau ${fmt(u.site.level)})` : ''}, jusqu’au niveau ${fmt(DEPOSIT_SIZES[c.foundSize || 'medium'].maxLevel)}.</p>`;
+      if (u.project) return `<p>Chantier ${u.project.status === 'draft' ? 'en préparation' : 'commandé'} : <a href="#" data-action="open-project" data-id="${u.project.id}">${u.project.name}</a>.</p>`;
+      return next(`bâtir le site (${PROJECTS[u.type].name.toLowerCase()}).`) + button('prepare', `Préparer : ${PROJECTS[u.type].name}`, `data-type="${u.type}" data-x="${c.x}" data-y="${c.y}" class="wide"`);
+    }
+  }
+  return '';
+}
+// En tête de la prospection : les trois étapes pour tout le pays, et où agir
+function prospectFunnelHtml() {
+  const P = prospectState(), land = state.cells.filter(isLandCell), found = land.filter(c => c.found);
+  const queued = liveCampaigns().reduce((t, k) => t + k.cells.length - k.done, 0), used = found.filter(c => depositUse(c).site).length;
+  const n = (v, w) => `${fmt(v)} ${v > 1 ? w.replace(/(\S+)/g, '$1s') : w}`; // « 1 case reconnue », « 3 cases reconnues »
+  let html = '<h3>Où en est la prospection</h3><table class="grid"><tr><th>Étape</th><th>Dans le pays</th><th>Pour avancer</th></tr>';
+  html += `<tr><td><b>1. Reconnaissance</b><br><small>indices faible, moyen ou fort</small></td><td>${n(land.filter(c => c.reconned).length, 'case reconnue')} sur ${fmt(land.length)}${queued ? `, ${n(queued, 'prévue')}` : ''}</td><td>${prospectGo('Campagnes', 'Lancer une campagne')} <small>(ou depuis la fiche d’une case)</small></td></tr>`;
+  html += `<tr><td><b>2. Étude détaillée</b><br><small>confirme le gisement et sa taille</small></td><td>${n(studyCandidates().length, 'case')} à étudier, ${n(P.studies.length, 'étude')} prévue${P.studies.length > 1 ? 's' : ''} ou en cours</td><td>${prospectGo('Cases à étudier', 'Choisir les cases')}</td></tr>`;
+  html += `<tr><td><b>3. Gisement</b><br><small>un site l’exploite</small></td><td>${n(found.length, 'confirmé')}, ${n(used, 'exploité')}</td><td>${prospectGo('Gisements reconnus', 'Bâtir les sites')}</td></tr>`;
+  return html + '</table>';
 }
 function prospectTeamHtml() {
   const P = prospectState(), active = prospectTeams();
-  let html = '<h3>Équipe de prospection</h3><table>';
+  let html = prospectFunnelHtml() + '<h3>Équipe de prospection</h3><table>';
   html += row('Équipes', `<input type="number" min="0" max="${SURVEY.maxTeams}" step="1" value="${P.teams || 0}" data-prospect-teams="1" class="small"> <small>(1 T et 4 N chacune, ${fmt(teamWageMonth())} par mois chacune, sur le budget de l’Économie)</small>`);
   html += row('Au travail', `${fmtP(active)} sur ${fmtP(P.teams || 0)}${P.teams && active < P.teams ? ' <span class="warn">(postes vacants ou budget de l’Économie insuffisant)</span>' : ''}`);
   html += row('Occupées', `${fmt(P.studies.filter(s => !s.why).length)} par des études, ${fmt(Math.max(0, active - (P.idleTeams ?? active) - P.studies.filter(s => !s.why).length))} par des campagnes, ${fmt(P.idleTeams ?? active)} libres`);
@@ -1998,7 +2053,7 @@ function prospectCampaignsHtml() {
     for (const k of live) {
       const c = campaignCost(k);
       const st = k.status === 'paused' ? '<span class="stamp">En pause</span>' : k.why ? blockStamp([k.why]) : 'en cours';
-      html += `<tr><td>${k.name}</td><td>${k.target ? DEPOSITS[k.target] : 'toutes'}</td><td>${fmt(k.done)} / ${fmt(k.cells.length)} cases ${bar(k.done / k.cells.length)}</td>`
+      html += `<tr><td>${k.name} <small>(${cellLink(cellAt(k.x, k.y))})</small></td><td>${k.target ? DEPOSITS[k.target] : 'toutes'}</td><td>${fmt(k.done)} / ${fmt(k.cells.length)} cases ${bar(k.done / k.cells.length)}</td>`
         + `<td>${fmt(k.hints)}${k.strong ? ` <small>(${fmt(k.strong)} fort${k.strong > 1 ? 's' : ''})</small>` : ''}</td><td>${fmt(c.spent)}</td><td>${fmt(c.left)}</td><td>${st}</td>`
         + `<td>${k.status === 'paused' ? button('camp', 'Reprendre', `data-id="${k.id}" data-op="resume"`) : button('camp', 'Pause', `data-id="${k.id}" data-op="pause"`)} ${button('camp', 'Arrêter', `data-id="${k.id}" data-op="stop"`)}</td></tr>`;
     }
@@ -2006,7 +2061,7 @@ function prospectCampaignsHtml() {
   } else html += note('Aucune campagne en cours.');
   html += '<h4>Lancer une campagne</h4>';
   for (const d of state.districts || []) html += `<p data-camp-box>${esc(d.name)} : ${targetSelect()} ${button('camp-start', 'Campagne sur le district', `data-district="${d.id}"`)}</p>`;
-  html += selected && isLandCell(selected) ? campaignForm(selected) : note('Choisissez une case sur la carte : la campagne se lance autour d’elle (ou depuis le panneau de la case).');
+  html += selected && isLandCell(selected) ? campaignForm(selected) : note('Choisissez une case sur la carte (ou ouvrez sa fiche) : la campagne se lance autour d’elle.');
   const ended = P.campaigns.filter(k => k.status === 'done' || k.status === 'stopped').slice(-8).reverse();
   if (ended.length) html += '<h4>Campagnes terminées</h4><table class="grid"><tr><th>Zone</th><th>Fin</th><th>Cases</th><th>Indices</th><th>Coût</th></tr>'
     + ended.map(k => `<tr><td>${k.name}${k.status === 'stopped' ? ' <small>(arrêtée)</small>' : ''}</td><td>${shortDate(k.endDay)}</td><td>${fmt(k.done)} / ${fmt(k.cells.length)}</td><td>${fmt(k.hints)}${k.strong ? ` (${fmt(k.strong)} forts)` : ''}</td><td>${fmt(campaignCost(k).spent)}</td></tr>`).join('') + '</table>';
@@ -2019,13 +2074,13 @@ function prospectStudiesHtml() {
     html += '<table class="grid"><tr><th></th><th>Case</th><th>Ressource</th><th>Indice</th><th>Taille probable</th><th>Frais</th><th>Durée</th><th></th></tr>';
     for (const c of list) {
       const [t, l] = bestHint(c), q = studyCost(c), others = Object.keys(c.hints).filter(x => x !== t);
-      html += `<tr><td><input type="checkbox" data-study-pick="${idx(c.x, c.y)}"></td><td>${cellName(c)}</td><td>${DEPOSITS[t]}${others.length ? ` <small>(et ${others.map(x => DEPOSITS[x].toLowerCase()).join(', ')})</small>` : ''}</td>`
+      html += `<tr><td><input type="checkbox" data-study-pick="${idx(c.x, c.y)}"></td><td>${cellLink(c)}</td><td>${DEPOSITS[t]}${others.length ? ` <small>(et ${others.map(x => DEPOSITS[x].toLowerCase()).join(', ')})</small>` : ''}</td>`
         + `<td>${HINT_NAMES[l]}</td><td>${(c.hintSize && c.hintSize[t]) ? DEPOSIT_SIZES[c.hintSize[t]].name : '—'}</td><td>${fmt(q.cost)}</td><td>${fmt(q.weeks)} sem.</td><td>${button('survey', 'Étudier', `data-x="${c.x}" data-y="${c.y}"`)}</td></tr>`;
     }
     html += '</table>' + button('study-checked', 'Étudier les cases cochées');
   } else html += note('Aucune case à étudier : une campagne de reconnaissance en trouvera.');
   html += '<h4>Études en cours</h4>' + (P.studies.length ? '<table class="grid"><tr><th>Case</th><th>Indice</th><th>Avancement</th><th>Frais engagés</th><th>État</th></tr>'
-    + P.studies.map(s => { const c = cellAt(s.x, s.y), h = bestHint(c); return `<tr><td>${cellName(c)}</td><td>${h ? `${DEPOSITS[h[0]].toLowerCase()} ${HINT_NAMES[h[1]]}` : '—'}</td><td>${fmt(s.weeksDone)} / ${fmt(s.weeks)} sem. ${bar(s.weeksDone / s.weeks)}</td><td>${fmt(s.spent)}</td><td>${s.why ? blockStamp([s.why]) : 'en cours'}</td></tr>`; }).join('') + '</table>' : note('Aucune.'));
+    + P.studies.map(s => { const c = cellAt(s.x, s.y), h = bestHint(c); return `<tr><td>${cellLink(c)}</td><td>${h ? `${DEPOSITS[h[0]].toLowerCase()} ${HINT_NAMES[h[1]]}` : '—'}</td><td>${fmt(s.weeksDone)} / ${fmt(s.weeks)} sem. ${bar(s.weeksDone / s.weeks)}</td><td>${fmt(s.spent)}</td><td>${s.why ? blockStamp([s.why]) : 'en cours'}</td></tr>`; }).join('') + '</table>' : note('Aucune.'));
   return html + note(`L’étude détaillée d’une case occupe une équipe 2 à 3 mois ; elle confirme le gisement et sa taille (petit, moyen, grand), avec ${fmt(SURVEY.study.miss * 100)} % de chances de passer à côté. La taille probable annoncée par la reconnaissance n’est qu’une estimation.`);
 }
 // Commerce : prix intérieurs des biens produits à Rasi, sous la parité import ; couverture en semaines de demande
@@ -2658,7 +2713,13 @@ function economySummary() {
     + PRIVATE.types.map(t => `${FACILITIES[t].name.toLowerCase()} ${fmt(sig[t] || 0)}`).join(', ') + '.');
 
   const known = state.cells.filter(c => c.found);
-  html += '<h3>Gisements reconnus</h3>' + (known.length ? '<ul class="list">' + known.map(c => `<li>${DEPOSITS[c.found]} en ${cellName(c)} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name})</li>`).join('') + '</ul>' : note('Aucun confirmé. Une campagne de reconnaissance donne des indices ; une étude détaillée, par la même équipe, confirme. Le calcaire affleure sur le dos d’âne côtier, l’argile dans la plaine du fleuve, le fer dans la chaîne de montagnes.'));
+  const depositRow = c => {
+    const u = depositUse(c), S = DEPOSIT_SIZES[c.foundSize || 'medium'];
+    const state_ = !u.type ? 'aucun chantier ne l’exploite encore' : u.site ? `${FACILITIES[u.site.type].name.toLowerCase()}, niveau ${fmt(u.site.level || 1)}`
+      : u.project ? `<a href="#" data-action="open-project" data-id="${u.project.id}">chantier ${u.project.status === 'draft' ? 'en préparation' : 'commandé'}</a>` : button('prepare', `Préparer : ${PROJECTS[u.type].name}`, `data-type="${u.type}" data-x="${c.x}" data-y="${c.y}"`);
+    return `<tr><td>${DEPOSITS[c.found]}</td><td>${cellLink(c)}</td><td>${S.name} <small>(niveau ${fmt(S.maxLevel)} au plus)</small></td><td>${state_}</td></tr>`;
+  };
+  html += '<h3>Gisements reconnus</h3>' + (known.length ? '<table class="grid"><tr><th>Gisement</th><th>Case</th><th>Taille</th><th>Exploitation</th></tr>' + known.map(depositRow).join('') + '</table>' : note('Aucun confirmé. Une campagne de reconnaissance donne des indices ; une étude détaillée, par la même équipe, confirme. Le calcaire affleure sur le dos d’âne côtier, l’argile dans la plaine du fleuve, le fer dans la chaîne de montagnes.'));
   html += costReportHtml();
   html += note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10.');
   return html;
@@ -3824,6 +3885,8 @@ function onAction(btn) {
   const id = Number(btn.dataset.id);
   const choice = describeAction(btn);
   ui.lastToast = null;
+  // Depuis la fiche d'une case, ce qui mène ailleurs (bureau, projet, entreprise) la referme
+  if (ui.cellView && btn.closest('#cellview') && ['open-bureau', 'open-project', 'open-enterprise', 'open-sec', 'prepare'].includes(btn.dataset.action)) ui.cellView = null;
   switch (btn.dataset.action) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; ui.fullscreen = false; break;
     case 'fullscreen': ui.fullscreen = !ui.fullscreen; break;
@@ -3832,7 +3895,7 @@ function onAction(btn) {
     case 'open-project': ui.project = id; ui.enterprise = null; break;
     case 'open-enterprise': ui.enterprise = btn.dataset.type; ui.project = null; break;
     case 'close-cell': ui.cellView = null; break;
-    case 'cell-detail': ui.cellView = { x: Number(btn.dataset.x), y: Number(btn.dataset.y) }; break;
+    case 'cell-detail': ui.cellView = { x: Number(btn.dataset.x), y: Number(btn.dataset.y) }; selected = cellAt(ui.cellView.x, ui.cellView.y); break;
     case 'open-sec': ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
     case 'list-page': ui.listPage = ui.listPage || {}; ui.listPage[btn.dataset.key] = Math.max(0, Number(btn.dataset.page)); break;
     case 'open-portfolio': ui.portfolio = ui.portfolio || {}; ui.portfolio[btn.dataset.id] = btn.dataset.pid; break;
@@ -3845,7 +3908,9 @@ function onAction(btn) {
     case 'back': ui.project = null; ui.bureau = 'construction'; break;
     case 'prepare': {
       const p = createProject(btn.dataset.type);
-      if (ui.catalogHere && selected && p.type !== 'road' && !siteError(PROJECTS[p.type], selected)) { p.x = selected.x; p.y = selected.y; }
+      // La case du bouton (fiche de case, gisement), sinon celle choisie sur la carte quand le catalogue s'y limite
+      const at = btn.dataset.x !== undefined ? cellAt(Number(btn.dataset.x), Number(btn.dataset.y)) : ui.catalogHere ? selected : null;
+      if (at && p.type !== 'road' && !siteError(PROJECTS[p.type], at)) { p.x = at.x; p.y = at.y; }
       ui.project = p.id;
       break;
     }
