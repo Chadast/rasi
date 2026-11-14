@@ -1095,7 +1095,6 @@ function directionPages(m, d) {
     ['Projets', ['@fn:dirProjects:' + k]],
     ...(d.prospection ? [['Prospection', ['@fn:prospectTeam', '@fn:prospectCampaigns', '@fn:prospectStudies', 'Gisements reconnus']]] : []),
     ['Recherche', ['@fn:dirResearch:' + k]],
-    ['Statistiques', ['@fn:dirStats:' + k]],
   ];
 }
 const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].find(x => x.id === id); };
@@ -1105,7 +1104,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:ecoDashboard': 'Tableau de bord' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:goodsBalance': 'Bilan par bien' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
@@ -1267,7 +1266,7 @@ const SECRETARIATS = {
   economy: [
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par compétence', ['@fn:empSkills']], ['Par employeur', ['@fn:empEmployers']], ['Par secteur', ['@fn:empSectors']]]],
-    ['Production et coûts', [['Tableau de bord', ['@fn:ecoDashboard']], ['Bilan des ressources', ['Bilan des ressources (par mois)']], ['Coûts de production', ['Coûts de production comparés']]]],
+    ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Coûts de production', ['Coûts de production comparés']]]],
     ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier', ['Panier (par mois)']], ['Alimentation', ['Alimentation']]]],
     ['Séries', SERIES_THEMES.map(([theme], i) => [theme, ['@fn:series:' + i]])],
     ...DIRECTIONS.economy.map(d => [d.name, directionPages('economy', d)]),
@@ -1275,7 +1274,7 @@ const SECRETARIATS = {
   ],
   commerce: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ['Importations', ['Marchandises', 'Commande spéciale (sans attendre le Commerce)', 'Routes']],
+    ['Importations', ['Commande spéciale (sans attendre le Commerce)', 'Routes']],
     ['Politique commerciale', ['@fn:tradePolicy']],
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
@@ -1362,7 +1361,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'ecoDashboard', 'capitalPolicy', 'gdp', 'series']);
+const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'capitalPolicy', 'gdp', 'series']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
@@ -1387,8 +1386,9 @@ const SEC_FN = {
   // Directions : les sites qu'elles gèrent (publics et privés)
   dirSites: (id, k) => {
     const d = directionOf(k), sites = state.facilities.filter(f => d.sites.includes(f.type));
+    const links = `<p>Production, consommation, échanges et stock de ses biens : ${button('goto', 'Bilan par bien', `data-id="economy" data-sec="Production et coûts" data-sub="Bilan par bien" data-gfilter="${k}" class="small"`)} · ventes et prix obtenus : ${goBtn('Ventes par produit', 'commerce', 'Marché intérieur', 'Ventes par produit')}</p>`;
     let html = `<h3>Sites</h3>`;
-    if (!sites.length) return html + note('Aucun site.');
+    if (!sites.length) return html + note('Aucun site.') + links;
     html += '<table class="grid"><tr><th>Site</th><th>Exploitant</th><th>Ouvriers</th><th>Production / mois</th><th>État</th></tr>';
     for (const f of sites) {
       const def = FACILITIES[f.type], firm = f.firm && firmById(f.firm);
@@ -1397,7 +1397,7 @@ const SEC_FN = {
       const state_ = f.ruin ? '<span class="stamp">Friche</span>' : f.techIdle ? '<span class="stamp">Chômage technique</span>' : f.blockers.length ? blockStamp(f.blockers) : 'en activité';
       html += `<tr><td>${facilityName(f)}</td><td>${who}</td><td>${staff}</td><td>${f.lastOutput >= 0.005 ? qtyLabel(def.output, f.lastOutput * WEEKS_PER_MONTH) : '—'}</td><td>${state_}</td></tr>`;
     }
-    return html + '</table>';
+    return html + '</table>' + links;
   },
   // Directions : les chantiers de leurs sites, et de quoi en préparer de nouveaux
   dirProjects: (id, k) => {
@@ -1410,18 +1410,6 @@ const SEC_FN = {
     return html + `<p>${tpls.map(t => button('prepare', `Préparer : ${PROJECTS[t].name.toLowerCase()}`, `data-type="${t}"`)).join(' ')}</p>`;
   },
   dirResearch: (id, k) => { const d = directionOf(k); return nextStepsHtml(d.sites) + '<h3>Améliorations</h3>' + d.sites.map(techLadder).join(''); },
-  // Directions : production, ventes, invendus et stocks des biens de leurs sites (le mois écoulé)
-  dirStats: (id, k) => {
-    const d = directionOf(k);
-    let html = '<h3>Statistiques (mois écoulé)</h3><table class="grid"><tr><th>Bien</th><th>Sites</th><th>Production</th><th>Ventes au pays</th><th>Exportations</th><th>Invendu</th><th>Stock du pays</th></tr>';
-    for (const t of d.sites) {
-      const g = FACILITIES[t].output, x = salesOf(g).lastMonth || {}, n = state.facilities.filter(f => f.type === t && !f.ruin).length;
-      const unsold = sellersOf(g).reduce((s, e) => s + Math.max(0, e.unsold[g] || 0), 0);
-      const c = v => v >= 0.5 ? qtyLabel(g, v) : '—';
-      html += `<tr><td>${GOODS[g].name}</td><td>${n || '—'}</td><td>${c(x.prodQ || 0)}</td><td>${c(x.domesticQ || 0)}</td><td>${c(x.exportQ || 0)}</td><td>${c(unsold)}</td><td>${c(physicalStock(g))}</td></tr>`;
-    }
-    return html + '</table>';
-  },
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
   worksCap: () => worksCapHtml(),
   worksQueue: () => {
@@ -1495,7 +1483,7 @@ const SEC_FN = {
   empSkills: () => empSkillsHtml(),
   empEmployers: () => empEmployersHtml(),
   empSectors: () => empSectorsHtml(),
-  ecoDashboard: () => ecoDashboardHtml(),
+  goodsBalance: () => goodsBalanceHtml(),
   gdp: () => gdpHtml(),
   series: (id, i) => seriesHtml(+i),
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
@@ -2722,26 +2710,6 @@ function economySummary() {
 
   html += `<p>Entreprises publiques : comptes, leviers, politique du capital ${goBtn('Participations publiques', 'holdings')}</p>`;
 
-  // Bilan des ressources : d'où vient chaque bien et où il va (moyenne des quatre dernières semaines, par mois)
-  const hist = state.goodsHist || [];
-  if (!hqBuilt('economy')) html += `<h3>Bilan des ressources (par mois)</h3><p><span class="stamp">Bloqué</span> Pas de bilan des ressources tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
-  else if (hist.length) {
-    const m = WEEKS_PER_MONTH / hist.length;
-    const avg = (g, k) => hist.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
-    html += '<h3>Bilan des ressources (par mois)</h3><table class="grid"><tr><th>Bien</th><th>Production</th><th>Consommation intermédiaire</th><th>Chantiers et camps</th><th>Ménages</th><th>Importé (État · commerçants)</th><th>Exporté</th><th>Production − consommation</th><th>Stock</th></tr>';
-    for (const g of stockGoods().filter(x => !GOODS[x].well)) {
-      const prod = avg(g, 'prod') + avg(g, 'indep');
-      const inter = avg(g, 'inputs'), site = avg(g, 'state') + avg(g, 'private'), hh = avg(g, 'households');
-      const impS = avg(g, 'importState'), impP = avg(g, 'importPrivate'), exp = avg(g, 'export');
-      if (prod + inter + site + hh + impS + impP + exp < 0.05) continue;
-      const bal = prod - inter - site - hh - exp;
-      const stock = nationalStock(g) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
-      html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit})</small></td><td>${fmt(prod)}${avg(g, 'indep') >= 0.5 ? ` <small>(dont indépendants ${fmt(avg(g, 'indep'))})</small>` : ''}</td><td>${fmt(inter)}</td><td>${fmt(site)}</td><td>${fmt(hh)}</td>`
-        + `<td>${fmt(impS)} · ${fmt(impP)}</td><td>${fmt(exp)}</td><td class="${bal < -0.5 ? 'warn' : bal > 0.5 ? 'pos' : ''}">${fmtSigned(bal)}</td><td>${fmt(stock)}</td></tr>`;
-    }
-    html += '</table>' + note('Production − consommation : positif, le pays a de quoi exporter (il faut un contrat, par une mission) ; négatif, il importe. Les contrats d’export puisent dans tous les entrepôts, réserves comprises, et la logistique achemine le volume du mois au port ou au poste frontière. Quand la population grandit, sa consommation absorbe d’abord la production.');
-  }
-
   // Prix du marché intérieur : parité importation
   html += '<h3>Prix du marché (au port)</h3><table class="grid"><tr><th>Bien</th><th>Prix mondial</th><th>Meilleure route</th><th>Fret</th><th>Douane</th><th>Parité import</th><th>Prix du marché</th></tr>';
   for (const g of stockGoods().filter(x => !GOODS[x].exportOnly)) {
@@ -3057,7 +3025,8 @@ const demolishPortBtn = P => allPorts().length <= 1 ? '' : ' ' + button('demolis
 // de quoi décider (consommation, production, stock)
 function tradePolicyHtml() {
   // Une liste fixe de familles (lignes groupées par famille) : jamais paginée
-  let html = '<h3>Politique commerciale</h3><table class="grid fold"><tr><th>Famille</th><th>Régime</th><th>Plafond par mois (valeur)</th><th>Douane</th><th>Stock de sécurité (semaines)</th><th>Bien</th><th>Consommation par semaine</th><th>Production par semaine</th><th>Stock du pays</th><th>État</th></tr>';
+  const seen = hqBuilt('economy');
+  let html = `<h3>Politique commerciale</h3><table class="grid fold"><tr><th>Famille</th><th>Régime</th><th>Plafond par mois (valeur)</th><th>Douane</th><th>Stock de sécurité (semaines)</th><th>Bien</th>${seen ? '<th>Couverture</th>' : ''}<th>État</th></tr>`;
   for (const f of Object.keys(TRADE_FAMILIES)) {
     const goods = famImports(f);
     if (!goods.length) continue; // huile et savon : rien ne s'importe
@@ -3071,10 +3040,10 @@ function tradePolicyHtml() {
       const blocked = state.importBlocked && state.importBlocked[g];
       const safety = P.safetyWeeks ? `<br><small>sécurité : ${qtyLabel(g, P.safetyWeeks * weeklyUse(g))} au port</small>` : '';
       html += '<tr>' + (i ? '' : `<td${span}>${TRADE_FAMILIES[f].name}</td><td${span}>${sel}</td><td${span}>${cap}</td><td${span}>${duty}</td><td${span}>${weeks}</td>`)
-        + `<td>${GOODS[g].name}</td><td>${qtyLabel(g, weeklyUse(g))}</td><td>${qtyLabel(g, localOutput(g))}</td><td>${qtyLabel(g, physicalStock(g))}${safety}</td><td>${blocked ? `<small class="warn">${blocked}</small>` : ''}</td></tr>`;
+        + `<td>${GOODS[g].name}</td>${seen ? `<td class="${stockCover(g) !== null && stockCover(g) < 2 ? 'warn' : ''}">${stockCoverText(g)}${safety}</td>` : ''}<td>${blocked ? `<small class="warn">${blocked}</small>` : ''}${seen ? '' : safety}</td></tr>`;
     });
   }
-  return html + '</table>' + note(`Les réglages valent pour toute la famille. Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques de la famille, État compris, tiennent dans une valeur par mois (au prix mondial). Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. Douane vide : le taux général (${fmt(customsRate() * 100)} %), au plus ${fmt(customsMax() * 100)} % ; une douane plus haute relève aussi le plafond du prix intérieur. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays pour chaque bien de la famille, en plus des réserves des entrepôts.`);
+  return html + '</table>' + note(`Les réglages valent pour toute la famille. Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques de la famille, État compris, tiennent dans une valeur par mois (au prix mondial). Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. Douane vide : le taux général (${fmt(customsRate() * 100)} %), au plus ${fmt(customsMax() * 100)} % ; une douane plus haute relève aussi le plafond du prix intérieur. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays pour chaque bien de la famille, en plus des réserves des entrepôts. Couverture : le stock du pays en semaines de consommation (Économie, Bilan par bien ; il faut le siège de l’Économie).`);
 }
 // Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié (avec ses biens) ; un port suit la sienne (Ports et navires)
 function warehouseVocationCell(w) {
@@ -3247,18 +3216,6 @@ function commerceSummary() {
   const blocked = Object.entries(state.importBlocked || {});
   if (blocked.length) html += `<p class="warn">Importations bloquées : ${blocked.map(([g, e]) => `${GOODS[g].name.toLowerCase()} (${e.toLowerCase().replace(/\.$/, '')})`).join(', ')}.</p>`;
 
-  // Marchandises : stock, réserve du port (réglable), besoins, production, mer, entrées et sorties de la semaine
-  const targets = stockTargets();
-  html += '<h3>Marchandises</h3><table class="grid"><tr><th>Bien</th><th>En entrepôts</th><th>Réserve du port</th><th>Besoins des sites</th><th>Production / sem.</th><th>En mer</th><th>Importé</th><th>Exporté</th></tr>';
-  for (const g of stockGoods()) {
-    const need = targets.filter(t => t.good === g).reduce((s, t) => s + t.qty - t.reserve, 0);
-    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit})</small></td><td>${fmt(nationalStock(g))}</td>`
-      + `<td><input type="number" min="0" step="5" value="${fmt(port.reserve[g] || 0).replace(/\s/g, '')}" data-reserve="${port.id}" data-good="${g}" class="small"></td>`
-      + `<td>${fmt(need)}</td><td>${fmt(localOutput(g))}</td><td>${fmt(sumQty(state.ships, s => s.good === g))}</td>`
-      + `<td>${fmt(state.trade.imports[g] || 0)}</td><td>${fmt(state.trade.exports[g] || 0)}</td></tr>`;
-  }
-  html += '</table>' + note(`Le Commerce importe seul ce qui manque à l’État, par la route la moins chère jusqu’au dépôt qui en a besoin, une fois comptés les stocks, les cargaisons en route et ce que les exploitations produiront dans les ${fmt(LOGISTICS.importLeadWeeks)} semaines. La réserve du port est ce qu’il garde en plus, et ne vend pas. Les commerçants importent à part ce que consomment les ménages.`);
-
   // Société nationale de distribution : trésorerie, stocks, ventes, pénuries
   {
     const snd = state.snd, m = WEEKS_PER_MONTH;
@@ -3327,7 +3284,7 @@ function commerceSummary() {
   for (const w of warehouses()) {
     const stock = stockGoods().filter(g => (w.stock[g] || 0) >= 0.5).map(g => `${fmt(w.stock[g])} ${GOODS[g].unit} ${GOODS[g].name.toLowerCase()}`).join(', ') || 'vide';
     const v = whVocationOf(w), resGoods = v === 'goods' ? (w.goods || []) : ['food', 'tools', 'sawnWood', 'limestone'];
-    const reserves = w.id === port.id ? '<small>voir Marchandises</small>' : isPortDepot(w) ? '<small>port</small>' : v === 'collect' ? '<small>pas de réserve (collecte)</small>'
+    const reserves = w.id === port.id ? stockGoods().map(g => `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ') : isPortDepot(w) ? '<small>port</small>' : v === 'collect' ? '<small>pas de réserve (collecte)</small>'
       : resGoods.length ? resGoods.map(g =>
       `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ') : '<small>cochez ses biens</small>';
     const carts = w.id === port.id ? `${fmt(w.carts || 0)} <small>(réserve de flotte)</small>`
@@ -3335,7 +3292,7 @@ function commerceSummary() {
     html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${warehouseVocationCell(w)}</td><td>${bar(Math.min(1, stockTons(w) / capacityOf(w)), `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t`)}</td>`
       + `<td>${carts}<br><small>${fmt(w.cartsUsed || 0)} occupées${w.blockedWeeks ? ' · <span class="warn">saturé</span>' : ''}</small></td><td>${stock}</td><td>${reserves}<br>${warehouseExpandCell(w)}</td></tr>`;
   }
-  html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
+  html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Les réserves sont des seuils minimaux que la Société nationale remplit ; celle du port d’arrivée est ce qu’il garde en plus, et ne vend pas. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
   html += warehouseGoodsHtml();
   const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly);
   if (!hqBuilt('commerce')) html += `<h3>Commande spéciale (sans attendre le Commerce)</h3><p><span class="stamp">Bloqué</span> Pas de commande spéciale tant que le Commerce n’a pas son siège (${PROJECTS[hqType('commerce')].name.toLowerCase()}) : pas de stock de précaution.</p></div></div>`;
@@ -3544,12 +3501,16 @@ function empSectorsHtml() {
   return html + note('Valeur ajoutée de la semaine écoulée, par mois (vues du PIB). L’administration compte les services publics au coût ; le tertiaire, le commerce, le transport et les loyers. Une filière partagée entre deux secteurs (le bois : coupe et sciage) n’a sa valeur ajoutée qu’au niveau du secteur.');
 }
 
-// ---------- Économie : tableau de bord (offre et demande installées, par bien et par mois) ----------
-// Capacité installée = production des sites à leur effectif maximal (et ce que rendent les indépendants) ; l'écart compare la
-// production réelle et les contrats d'achat à la demande installée : intrants des ateliers à pleine capacité, ménages et chantiers
-// (réel, moyenne des dernières semaines), contrats d'export (volume exigé ce mois). Les sites à l'arrêt sont comptés avec leur cause.
-function installedBalance() {
-  const rows = {}, row = g => rows[g] = rows[g] || { cap: 0, buy: 0, ws: 0, hh: 0, exp: 0, stopped: 0, causes: {} };
+// ---------- Économie › Production et coûts › Bilan par bien (fusion du Tableau de bord et du Bilan des ressources) ----------
+// Par bien et par mois (moyenne des dernières semaines) : capacité installée (sites à leur effectif maximal, indépendants pour ce
+// qu'ils produisent) et sites à l'arrêt, production réelle, consommation par usage, contrats d'achat et d'export, importations,
+// exportations, stock du pays et couverture. L'écart compare la production réelle et les contrats d'achat à la demande installée :
+// ateliers à pleine capacité, chantiers et camps, ménages, volumes exigés ce mois par les contrats d'export.
+// Couverture : stock du pays en semaines de consommation (la même partout, Politique commerciale comprise)
+const stockCover = g => { const u = weeklyUse(g); return u > 1e-6 ? physicalStock(g) / u : null; };
+const stockCoverText = g => { const w = stockCover(g); return w === null ? '—' : w >= 52 ? 'plus d’un an' : fmt(w) + ' sem.'; };
+function goodsBalance() {
+  const rows = {}, row = g => rows[g] = rows[g] || { cap: 0, buy: 0, wsFull: 0, req: 0, stopped: 0, causes: {}, prod: 0, indep: 0, ws: 0, sites: 0, hh: 0, impS: 0, impP: 0, exp: 0 };
   const full = f => Object.fromEntries(Object.keys(FACILITIES[f.type].max).map(q => [q, maxOf(f, q)]));
   for (const f of state.facilities) {
     if (f.ruin) continue;
@@ -3559,39 +3520,47 @@ function installedBalance() {
       r.cap += siteOutputMonth(def, full(f));
       if (!(f.lastOutput > 1e-9)) { r.stopped++; const why = ((f.blockers || [])[0] || 'sans ouvriers').split(/ : | \(/)[0]; r.causes[why] = (r.causes[why] || 0) + 1; }
     }
-    if (isWorkshop(def)) for (const [g, per] of Object.entries(inputsOf(def))) row(g).ws += def.crewOutputMonth * crewsOf(def, full(f)) * per;
+    if (isWorkshop(def)) for (const [g, per] of Object.entries(inputsOf(def))) row(g).wsFull += def.crewOutputMonth * crewsOf(def, full(f)) * per;
   }
   for (const country in state.suppliers || {}) for (const g in state.suppliers[country]) {
     const s = state.suppliers[country][g];
     if (s.endDay > state.day && s.monthly > 0) row(g).buy += s.monthly;
   }
-  for (const c of state.contracts || []) row(c.good).exp += requiredVolume(c);
+  for (const c of state.contracts || []) row(c.good).req += requiredVolume(c);
   const h = state.goodsHist || [], m = h.length ? WEEKS_PER_MONTH / h.length : 0;
   const sum = (g, k) => h.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
   for (const g of new Set([...Object.keys(rows), ...h.flatMap(w => Object.keys(w))])) {
-    if (!GOODS[g]) continue;
-    const hh = sum(g, 'state') + sum(g, 'private') + sum(g, 'households') + sum(g, 'housing');
-    if (hh > 1e-6 || rows[g]) row(g).hh = hh;
-    const indep = sum(g, 'indep'); // les indépendants : leur production réelle compte comme installée
-    if (indep > 1e-6) row(g).cap += indep;
+    if (!GOODS[g] || GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
+    const r = row(g);
+    r.indep = sum(g, 'indep'); r.prod = sum(g, 'prod') + r.indep; r.cap += r.indep; // les indépendants : leur production réelle compte comme installée
+    r.ws = sum(g, 'inputs'); r.sites = sum(g, 'state') + sum(g, 'private'); r.hh = sum(g, 'households') + sum(g, 'housing');
+    r.impS = sum(g, 'importState'); r.impP = sum(g, 'importPrivate'); r.exp = sum(g, 'export');
   }
+  for (const g in rows) { const r = rows[g]; r.demand = Math.max(r.ws, r.wsFull) + r.sites + r.hh + r.req; r.gap = r.prod + r.buy - r.demand; }
   return rows;
 }
-function ecoDashboardHtml() {
-  const R = installedBalance(), order = Object.keys(GOODS);
-  const goods = Object.keys(R).filter(g => GOODS[g]).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+// Filtre du Bilan par bien : une direction de sites (« ministère:direction »), ses biens produits
+const goodsFilterOptions = () => [['', 'tous les biens'], ...Object.entries(DIRECTIONS).flatMap(([m, ds]) => ds.filter(d => d.sites).map(d => [m + ':' + d.id, `${d.name} (${bureauName(m)})`]))];
+function goodsBalanceHtml() {
+  if (!hqBuilt('economy')) return `<h3>Bilan par bien</h3><p><span class="stamp">Bloqué</span> Pas de bilan par bien tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
+  const R = goodsBalance(), order = Object.keys(GOODS), flt = ui.goodsFilter || '';
+  const d = flt && directionOf(flt), only = d ? new Set(d.sites.map(t => FACILITIES[t].output)) : null;
+  const goods = Object.keys(R).filter(g => GOODS[g] && (!only || only.has(g)) && (only || Object.entries(R[g]).some(([k, v]) => typeof v === 'number' && k !== 'stopped' && Math.abs(v) > 0.005) || physicalStock(g) >= 0.5))
+    .sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const c = (g, q) => q > 0.005 ? qtyLabel(g, q) : '—';
-  let html = '<h3>Offre et demande installées (par mois)</h3>'
-    + note('Capacité installée : ce que les sites produiraient à leur effectif maximal (les indépendants pour ce qu’ils produisent), avec les sites à l’arrêt et leur cause. Demande installée : ce que les ateliers consommeraient à pleine capacité, plus les ménages et les chantiers (réel des dernières semaines), plus les volumes exigés ce mois par les contrats d’export. L’écart compare la production réelle et les contrats d’achat à cette demande : négatif, il manque de quoi tenir, le reste s’importe ou manque (un contrat d’export non livré coûte des pénalités).');
-  if (!goods.length) return html + note('Aucun site, aucun contrat.');
-  html += '<table class="grid"><tr><th>Bien</th><th>Capacité installée</th><th>Production réelle</th><th>Contrats d’achat</th><th>Ateliers à pleine capacité</th><th>Ménages et chantiers</th><th>Contrats d’export</th><th>Écart</th><th>Importations</th></tr>';
+  let html = `<h3>Bilan par bien</h3><p>Afficher <select data-goods-filter="1">${goodsFilterOptions().map(([v, l]) => `<option value="${v}" ${v === flt ? 'selected' : ''}>${l}</option>`).join('')}</select> <small>par mois, moyenne des dernières semaines</small></p>`;
+  if (!goods.length) return html + note('Aucun site, aucun échange.');
+  html += '<table class="grid"><tr><th>Bien</th><th>Capacité installée</th><th>Production réelle</th><th>Ateliers</th><th>Chantiers et camps</th><th>Ménages</th><th>Contrats d’achat · d’export</th><th>Écart</th><th>Importé</th><th>Exporté</th><th>Stock du pays (couverture)</th></tr>';
   const gaps = [];
   for (const g of goods) {
-    const r = R[g], b = goodMonth(g), gap = b.prod + r.buy - (r.ws + r.hh + r.exp);
-    if (Math.abs(gap) > 0.005) gaps.push({ g, gap, value: gap * marketPrice(g) });
+    const r = R[g];
+    if (Math.abs(r.gap) > 0.005) gaps.push({ g, gap: r.gap, value: r.gap * marketPrice(g) });
     const stop = r.stopped ? `<br><small class="warn">${fmtP(r.stopped)} site${r.stopped > 1 ? 's' : ''} à l’arrêt : ${Object.entries(r.causes).map(([k, n]) => n > 1 ? `${k} (${fmtP(n)})` : k).join(', ')}</small>` : '';
-    html += `<tr><td>${GOODS[g].name}</td><td>${c(g, r.cap)}${stop}</td><td>${c(g, b.prod)}</td><td>${c(g, r.buy)}</td><td>${c(g, r.ws)}</td><td>${c(g, r.hh)}</td><td>${c(g, r.exp)}</td>`
-      + `<td class="${gap < -0.005 ? 'neg' : gap > 0.005 ? 'pos' : ''}">${Math.abs(gap) > 0.005 ? (gap > 0 ? '+' : '−') + qtyLabel(g, Math.abs(gap)) : '—'}</td><td>${c(g, b.imp)}</td></tr>`;
+    const ws = r.wsFull > r.ws + 0.005 ? `${c(g, r.ws)}<br><small>à pleine capacité : ${qtyLabel(g, r.wsFull)}</small>` : c(g, r.ws);
+    const cw = stockCover(g);
+    html += `<tr><td>${GOODS[g].name}</td><td>${c(g, r.cap)}${stop}</td><td>${c(g, r.prod)}${r.indep >= 0.005 ? `<br><small>dont indépendants ${qtyLabel(g, r.indep)}</small>` : ''}</td><td>${ws}</td><td>${c(g, r.sites)}</td><td>${c(g, r.hh)}</td><td>${r.buy + r.req > 0.005 ? `${c(g, r.buy)} · ${c(g, r.req)}` : '—'}</td>`
+      + `<td class="${r.gap < -0.005 ? 'neg' : r.gap > 0.005 ? 'pos' : ''}">${Math.abs(r.gap) > 0.005 ? (r.gap > 0 ? '+' : '−') + qtyLabel(g, Math.abs(r.gap)) : '—'}</td>`
+      + `<td>${c(g, r.impS + r.impP)}${r.impP > 0.005 ? `<br><small>dont commerçants ${qtyLabel(g, r.impP)}</small>` : ''}</td><td>${c(g, r.exp)}</td><td>${c(g, physicalStock(g))}${cw !== null ? `<br><small class="${cw < 2 ? 'warn' : ''}">${stockCoverText(g)}</small>` : ''}</td></tr>`;
   }
   html += '</table>';
   // En une phrase : le plus gros manque et la plus grosse surcapacité, en valeur
@@ -3599,7 +3568,7 @@ function ecoDashboardHtml() {
   const sent = [short && `Le plus gros manque : ${GOODS[short.g].name.toLowerCase()}, ${qtyLabel(short.g, -short.gap)} par mois de plus que ce que le pays produit ou achète sous contrat (environ ${fmt(-short.value)})${R[short.g].stopped ? ` ; ${fmtP(R[short.g].stopped)} site${R[short.g].stopped > 1 ? 's' : ''} à l’arrêt` : ''}.`,
     over && `La plus grosse surcapacité : ${GOODS[over.g].name.toLowerCase()}, ${qtyLabel(over.g, over.gap)} par mois sans acheteur prévu (environ ${fmt(over.value)}) ; un contrat d’export ou un atelier qui le transforme l’écoulerait.`].filter(Boolean).join(' ');
   if (sent) html += `<p class="${short ? 'warn' : 'note'}">${sent}</p>`;
-  return html;
+  return html + note('Capacité installée : ce que les sites produiraient à leur effectif maximal, plus ce que produisent les indépendants, avec les sites à l’arrêt et leur cause. Ateliers : leur consommation réelle d’intrants (et à pleine capacité quand elle est plus haute). L’écart compare la production réelle et les contrats d’achat à la demande installée (ateliers à pleine capacité, chantiers et camps, ménages, volumes exigés ce mois par les contrats d’export) : négatif, il manque de quoi tenir, le reste s’importe ou manque. Couverture : le stock du pays en semaines de consommation. Les ventes, leurs destinations et les prix obtenus sont au Commerce (Ventes par produit).');
 }
 
 // ---------- Intérieur : population, chômage, logement, immigration ----------
@@ -4322,6 +4291,7 @@ function onAction(btn) {
       // un ministère qui porte des portefeuilles s'ouvre sur le sien ; un filtre de la liste des chantiers suit le lien
       ui.portfolio = ui.portfolio || {}; if (ministryShown(m)) ui.portfolio[m] = m;
       if (btn.dataset.filter !== undefined) ui.projFilter = btn.dataset.filter;
+      if (btn.dataset.gfilter !== undefined) ui.goodsFilter = btn.dataset.gfilter;
       if (btn.dataset.sec) { ui.secs[m] = btn.dataset.sec; if (btn.dataset.sub) { ui.subs = ui.subs || {}; ui.subs[m + '|' + btn.dataset.sec] = btn.dataset.sub; } }
       if (btn.dataset.page) ui.pages[m] = btn.dataset.page;
       saveUiPrefs();
@@ -4458,6 +4428,7 @@ function setupUi() {
     if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
     if (e.target.id === 'journalFilter') { ui.journalFilter = e.target.value; render(); return; }
     if (e.target.dataset.projFilter) { ui.projFilter = e.target.value; e.target.blur(); render(); return; }
+    if (e.target.dataset.goodsFilter) { ui.goodsFilter = e.target.value; e.target.blur(); render(); return; }
     if ('catalogHere' in e.target.dataset) { ui.catalogHere = e.target.checked; render(); return; }
     if (e.target.dataset.road) {
       const p = projectById(Number(e.target.dataset.id)), k = e.target.dataset.road;

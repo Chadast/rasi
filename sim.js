@@ -884,7 +884,7 @@ const flow = (k, v) => { state.wk[k] = (state.wk[k] || 0) + v; };
 const lastFlow = k => (state.lastWk || {})[k] || 0;
 // Un paiement reçu par les ménages (salaires, bénéfices, ventes des indépendants), noté pour le PIB par les revenus
 const toHH = (kind, v, tag = kind) => { state.purse[kind] += v; flow('hh_' + tag, v); };
-// Bilan d'un bien dans la semaine : production, consommations, échanges (pour le bilan des ressources de l'Économie)
+// Bilan d'un bien dans la semaine : production, consommations, échanges (pour le Bilan par bien de l'Économie)
 const gflow = (g, k, v) => { if (!(v > 0)) return; const x = state.gw[g] = state.gw[g] || {}; x[k] = (x[k] || 0) + v; };
 const opexConsumed = id => opexNeed(id) * funded(id);
 // Personnel de chantier des Travaux publics (corps des ouvriers N et Q, techniciens de chantier T) : payé sur le budget des

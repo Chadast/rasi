@@ -767,7 +767,7 @@ const PROJECTS = {
     description: 'Les comptes et les leviers de toutes les entreprises publiques réunis dans un même bureau : le ministère des Participations publiques devient indépendant.',
     materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
   hqEconomy: { cat: 'administration', name: 'Institut des statistiques', ministry: 'economy', site: 'town', hq: true,
-    description: 'Siège du ministère du Plan et de la Stratégie : relevés détaillés (emploi par employeur et par secteur, PIB par vue, ménages, bilan des ressources, coûts de production) ; plus de deux chantiers de production à la fois.',
+    description: 'Siège du ministère du Plan et de la Stratégie : relevés détaillés (emploi par employeur et par secteur, PIB par vue, ménages, bilan par bien, coûts de production) ; plus de deux chantiers de production à la fois.',
     materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
   hqAgriculture: { cat: 'administration', name: 'Bureau de l’agriculture', ministry: 'agriculture', site: 'town', hq: true,
     description: 'Service des terres et des cultures : plus de deux chantiers agricoles à la fois.',
@@ -1398,7 +1398,7 @@ const BLOCKED_WITHOUT_HQ = {
   foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
   research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
   commerce: 'les commandes spéciales (pas de stock de précaution : on reste fragile) ; les accords commerciaux attendent aussi les Relations extérieures',
-  economy: 'les relevés détaillés de l’Institut des statistiques : bilan des ressources, coûts de production, emploi par employeur et par secteur, PIB par vue, revenus et panier des ménages (on avance à l’aveugle) ; les programmes de recherche de ses filières',
+  economy: 'les relevés détaillés de l’Institut des statistiques : bilan par bien (et la couverture de la politique commerciale), coûts de production, emploi par employeur et par secteur, PIB par vue, revenus et panier des ménages (on avance à l’aveugle) ; les programmes de recherche de ses filières',
   agriculture: 'les programmes de recherche de ses filières (fermes, palmeraies, pêcheries, forêts)',
 };
 // Un programme de recherche demande le ministère de la Recherche ET le siège du ministère de tutelle de la filière
