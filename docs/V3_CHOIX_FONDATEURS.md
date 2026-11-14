@@ -43,6 +43,46 @@ D'ici là, la version actuelle reste (dotation et relations), avec un texte qui 
 - Existe déjà : la santé publique, le logement bâti par les ménages. À construire : cliniques privées, écoles, logement aidé, secours. Calendrier : avec les districts (lot 7), où la consigne place ces services.
 - Le transport et la distribution n'en font pas partie (Économie, Commerce).
 
-## Finances (en cours)
+## Finances (validé)
+
+### L'arsenal fiscal : cinq vrais impôts, chacun avec son taux réglable aux Finances et son plafond
+
+| Impôt | Aujourd'hui | À construire |
+|---|---|---|
+| Douane | un taux unique | un taux par famille : vivres, bois, matériaux de construction, fer et outils, huile et savon, biens de consommation |
+| Capitation | annoncée seulement (taux fixe, sans réglage) | un impôt par tête, perçu sur la population enregistrée par l'état civil (à 10 km de chaque bureau) |
+| Impôt sur le revenu | existe (salaires, bénéfices privés) | — |
+| Impôt foncier | annoncé seulement (hectares des indépendants) | tous les hectares cultivés (indépendants, fermes, palmeraies, sociétés privées) et les logements, perçu sur les terres cadastrées |
+| Impôt sur les sociétés | existe (15 %, réglable) | — |
+
+L'état civil et le cadastre de la feuille de route prennent ainsi un rôle.
+
+### Base fiscale : la doctrine ouvre ou ferme les impôts (une option indisponible n'apparaît pas aux Finances)
+
+| Impôt | Douanes | Capitation | Foncier | Mixte (actuel) |
+|---|---|---|---|---|
+| Douane par famille | oui, jusqu'à 30 % | oui, jusqu'à 20 % | oui, jusqu'à 20 % | oui, jusqu'à 20 % |
+| Capitation | — | oui | — | — |
+| Impôt sur le revenu | — | — | — | oui |
+| Impôt foncier | — | — | oui | — |
+| Impôt sur les sociétés | oui | oui | oui | oui |
+
+À calibrer : en doctrine « Douanes », l'État vit des importations des commerçants (la douane sur ses propres importations lui revient à lui-même).
+
+### Règle d'emprunt : quatre façons de gérer
+
+Solde courant = recettes − fonctionnement − intérêts des obligations − mensualités des prêts.
+
+| | Père de famille | Prudente | Règle d'or (prudente, pour investir) | Agressive |
+|---|---|---|---|---|
+| Déficit permis | aucun | plafonné | sans limite pour les chantiers, jamais sur le solde courant | sans limite |
+| Crédit de trésorerie | indisponible | 1 mois | trous de caisse seulement | 3 mois |
+| Obligations | indisponibles | dans le plafond | chantiers seulement | tout déficit ; marché ouvert plus tôt, 1 point plus cher |
+| Prêts étrangers (missions « crédit ») | indisponibles | dans le plafond | chantiers seulement | oui |
+
+- Quand l'argent manque : les chantiers s'arrêtent comme aujourd'hui ; le fonctionnement impayé devient un arriéré, avec une alerte.
+- **Plafond de la gestion prudente** : à terme, sa base (PIB ou recettes propres) et son taux sont une décision du Conseil, avec la politique. D'ici là : **10 % du PIB sur 12 mois** (déficit total, fonctionnement et chantiers), réglable dans data.js. Raison : un État en construction a des recettes propres minuscules. Mesure sur une partie type de 1860-1865 : PIB 100 000 à 165 000 par an, recettes propres environ 16 000 (10 % du PIB), dotation 40 000, chantiers 30 000 à 70 000 par an. Un plafond à 25 % des recettes (4 000 par an) gèlerait tout chantier ; 10 % du PIB (environ 16 000 en 1862) laisse investir et grandit avec le pays.
+- La « doctrine de la dette » du lot 8 (amortissement ou roulement) est fondue dans ces quatre règles (proposition faite, sans objection de l'auteur).
+- Observation de la mesure : dans une partie sans joueur, avec la règle actuelle (proche de « Agressive »), la dette atteint 243 000 en 1865, environ 150 % du PIB.
 
 ## Intérieur, Travaux publics, Commerce, Économie, Agriculture (à faire)
