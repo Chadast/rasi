@@ -7,6 +7,8 @@ Revue faite avec l'auteur à partir du 14 novembre 2026, après le lot 1. Les te
 - Le texte d'une option ne promet que ce que le jeu livre.
 - Le territoire est présumé vierge : on le colonise, il n'y a pas de population locale sous un État. Pas de « chefs locaux », de « notables locaux » ni de « droit coutumier » autochtones.
 - Le mécontentement reste tel quel : il relève de la sociologie (v6 ou v7, après la politique). D'ici là, aucune option ne promet des « habitants plus satisfaits ».
+- **L'épargne du pays et les fortunes personnelles ne sont pas la même chose.** L'or et l'épargne du pays (la réserve privée) agissent comme une banque : ils se prêtent (obligations, crédits aux sociétés). Les riches, eux, ont une fortune personnelle en espèces, **non déployée** : elle dort tant que son propriétaire ne l'investit pas lui-même (fonder une société, apporter du capital, garantir un chantier). Elle ne se prête pas. Concerne les propriétaires fondateurs, les chefs d'entreprise, les techniciens d'Irin.
+- Simplicité d'abord : après les mises à jour de cohérence du modèle, la v3 sera surtout des correctifs d'interface ; il y a beaucoup d'écrans en double à réduire.
 
 ## Gouverneur (validé)
 
@@ -115,8 +117,38 @@ Le calcul actuel (navire de Bahari = 50 × attractivité ; « continent » = 2,5
    - **Ouverte** : tous les canaux ouverts en permanence, impossibles à fermer ; le curseur ne descend pas sous un minimum.
    - **Qualifiée** : seulement les canaux de gens de métier (colons sélectionnés de Bahari, techniciens sous contrat, Irin) ; les arrivées à pied et les contrats de manœuvres sont fermés ou réduits ; le curseur ne vise que les Q, T et D.
 
-### Douane : par famille, par bien, ou les deux (à trancher)
+### Douane : par famille (tranché)
 
-Depuis le 14 novembre, l'autre chantier a mis en place une politique commerciale par bien (Commerce › Politique commerciale : douane, régime d'importation ouvert, plafonné, fermé ou sous licence, stock de sécurité), déjà plafonnée par la doctrine fiscale. Proposition : les deux (taux par famille par défaut, un bien peut avoir son propre taux). Le régime d'importation sera revu avec le Commerce.
+Par famille de produits, pour simplifier (parole de l'auteur : les familles servent à garder le modèle simple). L'autre chantier a mis en place, le 14 novembre, une politique commerciale par bien (Commerce › Politique commerciale : douane, régime d'importation, stock de sécurité), déjà plafonnée par la doctrine fiscale ; son taux par bien est à ramener aux familles. Le régime d'importation sera revu avec le Commerce.
 
-## Travaux publics, Commerce, Économie, Agriculture (à faire)
+## Travaux publics (proposition en cours)
+
+### Le mode d'exécution : la doctrine ouvre ou ferme
+
+- **Régie** (actuel) : le corps de l'État bâtit tout ; pas d'entrepreneurs.
+- **Adjudication** : chaque chantier passe par un appel d'offres ; les entreprises de travaux bâtissent ; le corps de chantier n'existe plus.
+- **Mixte** : les deux ; pour chaque chantier, on choisit la régie ou l'appel d'offres.
+- **Prestations en travail** : chaque actif enregistré par l'état civil doit des journées par an ; le corps est rempli par ces journées, peu ou pas payées, prises à tous les actifs (les indépendants perdent une part de leur récolte, les employeurs une part de leurs ouvriers) ; sans état civil, pas de prestations.
+
+### Cellules de passation de marché
+
+En adjudication (et pour la part adjugée en mixte), les Travaux publics ne gardent pas d'équipes de chantier : ils ont des **cellules de passation de marché**, chacune **1 T et 1 N** (au lieu du seul contremaître). Une cellule prépare l'appel d'offres, choisit l'entreprise et suit le chantier. Nombre de marchés en cours à la fois = nombre de cellules (dans la limite du budget).
+
+### Les entreprises de travaux (BTP)
+
+- **De vraies sociétés privées**, fondées par des fondateurs (sur leur fortune personnelle, ou en empruntant à la réserve privée) ou par des techniciens d'Irin à leur arrivée. Elles apparaissent quand des appels d'offres restent sans réponse.
+- **Trois marchés, qui ne sont pas du même niveau, ni en volume ni en type** : bâtiment (bureaux, sièges, entrepôts, ports, sites de production), routes (pistes, routes empierrées), urbanisme (bourgs, lotissements, projets urbains). Chaque entreprise a une **qualification par marché** (classe selon la taille des chantiers qu'elle peut prendre), qui monte avec ses chantiers achevés, son capital et ses techniciens.
+- **Des chantiers de plus en plus complexes** : avec la recherche, les nouveaux bâtiments demandent une classe plus haute ; les entreprises doivent suivre.
+- **Pour répondre à un appel d'offres** : la qualification du marché et de la classe, un **capital égal à un pourcentage du chantier**, et d'autres conditions (références, techniciens, chantiers déjà en cours) à préciser. L'offre : un prix (coût estimé plus une marge, qui baisse quand les concurrents sont nombreux) et un délai ; pénalités en cas de retard.
+- **Financement** : elles empruntent à court terme, **3 à 6 mois selon la durée du chantier**, sur l'épargne du pays.
+- **Stocks** : elles peuvent constituer leurs propres stocks de matériaux, pour ne pas dépendre des importations.
+- **Construction privée hors logement** : elles bâtissent aussi les sites et agrandissements des sociétés privées (le logement reste aux ménages).
+- **Stocks nationaux à la demande du privé** : les entreprises peuvent demander à l'État de tenir un stock national d'un bien ; la Société nationale de distribution l'importe alors automatiquement pour tenir ce niveau (lien avec le stock de sécurité par bien de la politique commerciale).
+
+### Plus tard (mise à jour des entreprises)
+
+- **Groupement** : plusieurs entreprises répondent ensemble à un chantier trop gros pour une seule (règles à définir).
+- **Fusion** : deux entreprises fusionnent ; leurs deux propriétaires deviennent copropriétaires.
+- **Le BTP, prototype du conglomérat** : une entreprise de travaux peut posséder ses entrepôts, ses scieries, ses coupes de bois, ses briqueteries, ses ateliers d'outillage (intégration de la chaîne).
+
+## Commerce, Économie, Agriculture (à faire)
