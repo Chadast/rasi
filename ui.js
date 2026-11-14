@@ -1514,7 +1514,7 @@ function totalsHtml(id) {
   const projs = topProjects().filter(p => p.ministry === id && !selfBuilt(p));
   const active = projs.filter(p => p.status === 'active');
   const spent = projs.reduce((t, p) => t + (p.type === 'road' ? p.segments.reduce((u, x) => u + projectById(x).spent, 0) : p.spent), 0);
-  return `<h3>OPEX et CAPEX</h3><table>${row('Fonctionnement : besoin / mois', fmt(opexNeed(id)))}${row('Fonctionnement : consommé / mois', fmt(opexConsumed(id)))}`
+  return `<h3>OPEX et CAPEX</h3><table>${row('Budget : besoin / mois', fmt(opexNeed(id)))}${row('Fonctionnement : consommé / mois', fmt(opexRunning(id)))}${id === 'works' ? row('Personnel de chantier (en capital) / mois', fmt(worksStaffPaid())) : ''}`
     + `${row('Chantiers en cours', fmt(active.length))}${row('Coût prévu des chantiers', fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0)))}${row('Engagé à ce jour', fmt(spent))}</table>`;
 }
 // Une page de secrétariat : les éléments rangés là, côte à côte
@@ -1663,7 +1663,8 @@ function ministryHeader_(id) {
   const need = opexNeed(id);
   const items = [
     ['Loyauté', fmt(loyal), loyal < LOYALTY.warnBelow ? 'neg' : ''],
-    ['Fonctionnement', need ? `${fmt(opexConsumed(id))} / mois (${fmt(funded(id) * 100)} %)` : 'aucun service', need && funded(id) < 1 ? 'neg' : ''],
+    ['Fonctionnement', need ? `${fmt(opexRunning(id))} / mois (${fmt(funded(id) * 100)} %)` : 'aucun service', need && funded(id) < 1 ? 'neg' : ''],
+    ...(id === 'works' && worksStaffPaid() ? [['Personnel de chantier (en capital)', `${fmt(worksStaffPaid())} / mois`]] : []),
     ['Chantiers', fmt(topProjects().filter(p => p.ministry === id && p.status === 'active').length)],
   ];
   const held = heldProjects().filter(p => p.ministry === id).length;
@@ -1697,7 +1698,7 @@ function opexLine(id) {
   const share = budgetShare(id);
   let detail = '';
   if (o.staff) detail = Object.entries(o.staff).map(([q, n]) => `${fmt(n)} ${q}`).join(', ');
-  if (o.corps) detail += '<br>personnel de chantier : ' + Object.keys(state.corps).map(q => `${fmtP(corpsHired(q))} ${q}`).join(', ') + (state.corpsDismissed ? ' (renvoyé)' : '');
+  if (o.corps) detail += '<br>personnel de chantier : ' + Object.keys(state.corps).map(q => `${fmtP(corpsHired(q))} ${q}`).join(', ') + `, ${fmtP(state.worksTechs || 0)} T` + (state.corpsDismissed ? ' (renvoyé)' : '') + ` ; compté en capital (${fmt(worksStaffPaid())} / mois), pas au fonctionnement`;
   if (o.offices) detail = state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
   if (o.carts) detail = `${fmt(totalCarts())} charretiers, rattachés aux entrepôts`;
   if (o.diplomats) detail = `${fmtP(state.diplomats)} envoyé${state.diplomats > 1 ? 's' : ''} (D) ${button('recruit-diplomat', 'Recruter un envoyé')}`;
@@ -2166,19 +2167,19 @@ function financeSummary() {
   // Dépenses par poste
   html += '<h3>Dépenses</h3><table>';
   html += row('<i>Courantes</i>', '');
-  for (const id in MINISTRY_OPEX) if (opexConsumed(id)) html += row(`Fonctionnement : ${bureauName(id)}`, fmtSigned(-opexConsumed(id)));
+  for (const id in MINISTRY_OPEX) if (opexRunning(id)) html += row(`Fonctionnement : ${bureauName(id)}`, fmtSigned(-opexRunning(id)));
   html += line('Intérêts de la dette', -(a.interest || 0));
   html += line('Pénalités commerciales', -(a.penalties || 0), a.penalties ? 'warn' : '');
   html += line('Mensualités des prêts bilatéraux', -(a.loanPaid || 0));
   html += row('<i>En capital</i>', '');
-  html += line('Salaires des chantiers', -(a.works || 0));
+  html += line('Personnel de chantier des Travaux publics (ouvriers, techniciens)', -(a.works || 0));
   html += line('Achats de matériaux et de vivres', -(a.stateBuys || 0));
   html += line('Importations de l’État (charrettes)', -(a.imports || 0));
   html += line('Prospections, dossiers (payés dans le pays)', -(a.other || 0));
   html += line('Missions et passages subventionnés (payés à l’étranger)', -(a.foreign || 0));
   html += line('Capital et avances aux entreprises', -((a.capital || 0) + (a.advances || 0)));
   if (a.repay) html += line('Remboursement d’obligations', -a.repay);
-  html += '</table>' + note('Le fonctionnement des Travaux publics ne compte pas les salaires du corps à l’œuvre sur les chantiers : ils sont imputés aux chantiers.');
+  html += '</table>' + note('Le personnel de chantier des Travaux publics (corps des ouvriers, techniciens de chantier) est une dépense en capital, même entre deux chantiers : il ne compte jamais au fonctionnement. À l’œuvre sur un chantier, ses salaires sont imputés au projet. Il reste payé sur le budget des Travaux publics (curseur du fonctionnement).');
 
   // Dette : encours, échéances, taux
   html += '<h3>Dette</h3>';
@@ -3729,7 +3730,7 @@ function constructionHtml() {
     ['Achevés', fmt(count(p => p.status === 'done'))],
     ['Ouvriers N sur chantier', `${fmtP(used.N || 0)} / ${fmtP(corpsSize('N'))} du corps`],
     ['Ouvriers Q sur chantier', `${fmtP(used.Q || 0)} / ${fmtP(corpsSize('Q'))} du corps`],
-    ['Salaires des chantiers', fmt((a.works || 0) * WEEKS_PER_MONTH) + ' / mois'],
+    ['Personnel de chantier (en capital)', fmt((a.works || 0) * WEEKS_PER_MONTH) + ' / mois'],
     ['Productivité', fmt(efficiency('works') * 100) + ' %', efficiency('works') < 1 ? 'neg' : ''],
   ]);
 

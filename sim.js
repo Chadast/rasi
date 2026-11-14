@@ -684,6 +684,13 @@ const toHH = (kind, v, tag = kind) => { state.purse[kind] += v; flow('hh_' + tag
 // Bilan d'un bien dans la semaine : production, consommations, échanges (pour le bilan des ressources de l'Économie)
 const gflow = (g, k, v) => { if (!(v > 0)) return; const x = state.gw[g] = state.gw[g] || {}; x[k] = (x[k] || 0) + v; };
 const opexConsumed = id => opexNeed(id) * funded(id);
+// Personnel de chantier des Travaux publics (corps des ouvriers N et Q, techniciens de chantier T) : payé sur le budget des
+// Travaux publics, mais compté en dépense d'investissement, jamais au fonctionnement, même entre deux chantiers.
+// À l'œuvre sur un chantier, ses salaires sont imputés au projet ; en attente, aux Travaux publics.
+const worksStaffNeed = () => opexNeed('works') > 0 ? Object.keys(state.corps).reduce((s, q) => s + corpsHired(q) * WAGES[q], 0) + (state.worksTechs || 0) * WAGES.T : 0;
+const worksStaffPaid = () => worksStaffNeed() * funded('works');   // par mois
+// Fonctionnement réel d'un ministère (par mois) : ce qu'il consomme, hors personnel de chantier
+const opexRunning = id => Math.max(0, opexConsumed(id) - (id === 'works' ? worksStaffPaid() : 0));
 // Effet du financement : 1 si tout est payé, jusqu'au plancher du ministère sinon
 // Postes vacants : un ministère à moitié pourvu travaille à moitié
 const efficiency = id => { const o = MINISTRY_OPEX[id]; return o ? (o.floor + (1 - o.floor) * funded(id)) * staffed(id) : 1; };
@@ -713,9 +720,10 @@ function weeklyAccounts(F = state.lastWk || {}, actual = false) {
   const cartage = F.cartage || 0, stateSales = F.stateSales || 0;
   const corporateTax = actual ? F.corporateTax || 0 : (state.lastCorporateTax || 0) / WEEKS_PER_MONTH;
   const endowment = currentEndowment() / WEEKS_PER_YEAR;
-  // Le corps est payé dans l'OPEX des Travaux publics, sauf la part imputée aux chantiers (salaires des chantiers)
-  const opex = Math.max(0, Object.keys(MINISTRY_OPEX).reduce((s, id) => s + opexConsumed(id), 0) / WEEKS_PER_MONTH - state.weekWages);
-  const works = state.weekWages; // salaires des chantiers de la semaine
+  // Le personnel de chantier (corps et techniciens) est payé sur le budget des Travaux publics mais compté en capital :
+  // la part à l'œuvre est imputée aux chantiers (salaires des chantiers), le reste attend entre deux chantiers
+  const works = Math.max(state.weekWages, worksStaffPaid() / WEEKS_PER_MONTH);
+  const opex = Math.max(0, Object.keys(MINISTRY_OPEX).reduce((s, id) => s + opexConsumed(id), 0) / WEEKS_PER_MONTH - works);
   const interest = debtInterestWeek();
   // Pénalités commerciales et mensualités des prêts bilatéraux : charges courantes, payées une fois par mois (lissées en prévision)
   const penalties = actual ? F.penalties || 0 : (state.lastPenalties || 0) / WEEKS_PER_MONTH;
@@ -6692,7 +6700,7 @@ function gdpWeek() {
   const parts = {
     production: prod.reduce((t, e) => t + va(e), 0),
     independents: indep,
-    construction: (state.weekWages || 0) + (F.privateBuildWages || 0),
+    construction: (a.works || 0) + (F.privateBuildWages || 0),
     publicServices: (a.opex || 0) + (a.other || 0),
     trade: (hh.traderMargin || 0) + sndMargin,
     transport: Math.max(0, services - rent) + (state.snt && state.snt.lastWeek ? state.snt.lastWeek.revenue : 0),
@@ -6749,6 +6757,7 @@ const publicDebt = () => state.debt.bonds.reduce((t, b) => t + b.principal, 0) +
 function budgetProjection(years = 5) {
   const a = weeklyAccounts();
   const own = a.own * WEEKS_PER_YEAR, opex = (a.opex + a.interest) * WEEKS_PER_YEAR;
+  const idleStaff = Math.max(0, a.works - (state.weekWages || 0)) * WEEKS_PER_YEAR; // personnel de chantier en attente : en capital
   const y0 = gameDate().getUTCFullYear();
   const startDay = state.day;
   const yearEnd = y => Math.round((Date.UTC(y + 1, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000);
@@ -6761,6 +6770,7 @@ function budgetProjection(years = 5) {
     r.own = own * share;
     r.endowment = (tier ? tier.amount : 0) * share;
     r.opex = opex * share;
+    r.invest += idleStaff * share;
     // Prêts étrangers : mensualités tant qu'il en reste
     for (const l of activeLoans()) {
       const endDay = state.day + l.monthsLeft * 30.44;
@@ -6813,11 +6823,11 @@ function gdpViews(gdp) {
   for (const t in state.enterprises) add(ENTERPRISES[t].name, va(state.enterprises[t]), SITE_SECTOR[t] || 'secondary', 'public', siteMinistry(t), siteType(t), siteGood(t));
   for (const x of state.firms || []) if (!x.closed) add(x.name, va(x), SITE_SECTOR[x.type] || 'secondary', 'private', siteMinistry(x.type), siteType(x.type), siteGood(x.type));
   add('Indépendants (cultures vivrières)', (hh.independent || 0) + (hh.kindValue || 0), 'primary', 'private', 'agriculture', 'food', 'Vivres des indépendants');
-  add('Chantiers de l’État', state.weekWages || 0, 'secondary', 'public', 'works', 'construction');
+  add('Chantiers de l’État', a.works || 0, 'secondary', 'public', 'works', 'construction'); // personnel de chantier compris
   add('Chantiers privés', F.privateBuildWages || 0, 'secondary', 'private', 'works', 'construction');
   // Services publics au coût, répartis par ministère selon leur fonctionnement
-  const opex = (a.opex || 0) + (a.other || 0), need = Object.keys(MINISTRY_OPEX).reduce((t, id) => t + opexConsumed(id), 0);
-  for (const id of Object.keys(MINISTRY_OPEX)) if (need > 0) add(`Services publics : ${bureauName(id)}`, opex * opexConsumed(id) / need, 'tertiary', 'public', id, 'publicServices', bureauName(id));
+  const opex = (a.opex || 0) + (a.other || 0), need = Object.keys(MINISTRY_OPEX).reduce((t, id) => t + opexRunning(id), 0);
+  for (const id of Object.keys(MINISTRY_OPEX)) if (need > 0) add(`Services publics : ${bureauName(id)}`, opex * opexRunning(id) / need, 'tertiary', 'public', id, 'publicServices', bureauName(id));
   add('Commerçants (marges)', hh.traderMargin || 0, 'tertiary', 'private', 'commerce', 'trade');
   add(DISTRIBUTION.name, Math.max(0, state.snd.week.sales - state.snd.week.cogs), 'tertiary', 'public', 'commerce', 'trade');
   const services = (F.hh_services || 0) + (F.hh_rent || 0), rent = F.hh_rent || 0;
@@ -6844,7 +6854,7 @@ function gdpViews(gdp) {
   const sp = hh.spent || {};
   const uses = {
     current: (sp.food || 0) + (sp.energy || 0) + (sp.goods || 0) + (sp.mobility || 0) + (sp.rent || 0) + (a.opex || 0) + (a.other || 0),
-    capital: (state.weekWages || 0) + (a.stateBuys || 0),
+    capital: (a.works || 0) + (a.stateBuys || 0),
     interest: a.interest || 0,
     investment: F.privateBuildWages || 0,
     netExports: exportsW - importsW,
