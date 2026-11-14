@@ -85,7 +85,7 @@ Solde courant = recettes − fonctionnement − intérêts des obligations − m
 - La « doctrine de la dette » du lot 8 (amortissement ou roulement) est fondue dans ces quatre règles (proposition faite, sans objection de l'auteur).
 - Observation de la mesure : dans une partie sans joueur, avec la règle actuelle (proche de « Agressive »), la dette atteint 243 000 en 1865, environ 150 % du PIB.
 
-## Intérieur (en cours)
+## Intérieur (validé)
 
 Deux choix seulement : la « Gouvernance locale » est fondue dans l'administration du territoire (Gouverneur), et on n'invente pas de troisième choix sans jeu derrière.
 
@@ -101,6 +101,22 @@ Deux choix seulement : la « Gouvernance locale » est fondue dans l'administrat
 
 Les parts de départ en fin de contrat sont à calibrer (data.js).
 
-### Politique d'immigration : en attente (voir le modèle d'immigration proposé)
+### Politique d'immigration : un modèle par pays (validé)
+
+Le calcul actuel (navire de Bahari = 50 × attractivité ; « continent » = 2,5 par semaine × attractivité ; Visiwani = quota fixe) ne dépend ni de la population des pays de départ ni de ce qui les pousse à partir. Il est remplacé par :
+
+1. **Un potentiel de départ par pays et par an** = population × taux de départ. Le taux monte avec l'écart de salaire avec Rasi, la guerre (Aarin), la famine. Populations connues (`COUNTRIES`) : Agba 1,8 million, Aarin 1,5 million, Miji 830 000, Visiwani 175 000, Irin 6 millions (Bahari à ajouter). Taux à calibrer (ordre de grandeur : 0,1 % par an).
+2. **Rasi capte une part de ce potentiel**, qui monte avec son attractivité (emplois, salaire, logement, sécurité), jusqu'à un plafond (par exemple 20 % des départs d'un pays).
+3. **Un curseur d'effort d'attraction par pays** : budget de l'Intérieur (agents recruteurs, passages payés, primes d'installation). Il coûte, il augmente la part captée, son effet est plafonné.
+4. **Le chemin compte** : Bahari et Visiwani par navire, dans la limite des quais ; Agba, Aarin, Miji à pied par la frontière nord (avant-poste).
+5. **Irin** envoie peu de monde, mais des **techniciens (T, D) riches pour le niveau de Rasi**. À leur arrivée, ils **investissent dans une industrie** : ils fondent une société privée sur leur propre épargne (sans emprunter à la réserve privée), de préférence dans leur métier (fer, forge, ateliers), là où la demande n'est pas servie. Leur épargne est une entrée d'or. Ils arrivent par la terre (frontière nord, avec l'accord de transit si la route traverse un autre pays, comme pour le commerce). Les doctrines qui ferment des secteurs au privé (Économie) limitent où ils peuvent investir.
+6. **La politique d'immigration ouvre ou ferme les canaux** :
+   - **Choisie** (actuel) : chaque canal s'ouvre ou se ferme à la main, avec son curseur.
+   - **Ouverte** : tous les canaux ouverts en permanence, impossibles à fermer ; le curseur ne descend pas sous un minimum.
+   - **Qualifiée** : seulement les canaux de gens de métier (colons sélectionnés de Bahari, techniciens sous contrat, Irin) ; les arrivées à pied et les contrats de manœuvres sont fermés ou réduits ; le curseur ne vise que les Q, T et D.
+
+### Douane : par famille, par bien, ou les deux (à trancher)
+
+Depuis le 14 novembre, l'autre chantier a mis en place une politique commerciale par bien (Commerce › Politique commerciale : douane, régime d'importation ouvert, plafonné, fermé ou sous licence, stock de sécurité), déjà plafonnée par la doctrine fiscale. Proposition : les deux (taux par famille par défaut, un bien peut avoir son propre taux). Le régime d'importation sera revu avec le Commerce.
 
 ## Travaux publics, Commerce, Économie, Agriculture (à faire)
