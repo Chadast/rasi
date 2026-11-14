@@ -6676,29 +6676,37 @@ function gdpViews(gdp) {
   const a = state.lastWeek || {}, hh = state.hh || {}, F = state.lastWk || {};
   const va = e => (e.week.valued || 0) - (e.week.inputs || 0) - (e.week.transport || 0) - (e.week.wear || 0);
   const E = [];
-  const add = (name, value, sector, owner, ministry) => { if (Math.abs(value) > 1e-6) E.push({ name, value, sector, owner, ministry }); };
-  for (const t in state.enterprises) add(ENTERPRISES[t].name, va(state.enterprises[t]), SITE_SECTOR[t] || 'secondary', 'public', siteMinistry(t));
-  for (const x of state.firms || []) if (!x.closed) add(x.name, va(x), SITE_SECTOR[x.type] || 'secondary', 'private', siteMinistry(x.type));
-  add('Indépendants (cultures vivrières)', (hh.independent || 0) + (hh.kindValue || 0), 'primary', 'private', 'agriculture');
-  add('Chantiers de l’État', state.weekWages || 0, 'secondary', 'public', 'works');
-  add('Chantiers privés', F.privateBuildWages || 0, 'secondary', 'private', 'works');
+  // ptype, product : le type de produit (GDP_PRODUCT_TYPES) et le produit dans ce type (vue par produit)
+  const add = (name, value, sector, owner, ministry, ptype, product) => { if (Math.abs(value) > 1e-6) E.push({ name, value, sector, owner, ministry, ptype, product: product || name }); };
+  const siteType = t => Object.keys(GDP_PRODUCT_TYPES).find(k => (GDP_PRODUCT_TYPES[k].sites || []).includes(t)) || 'materials';
+  const siteGood = t => GOODS[FACILITIES[t].output].name;
+  for (const t in state.enterprises) add(ENTERPRISES[t].name, va(state.enterprises[t]), SITE_SECTOR[t] || 'secondary', 'public', siteMinistry(t), siteType(t), siteGood(t));
+  for (const x of state.firms || []) if (!x.closed) add(x.name, va(x), SITE_SECTOR[x.type] || 'secondary', 'private', siteMinistry(x.type), siteType(x.type), siteGood(x.type));
+  add('Indépendants (cultures vivrières)', (hh.independent || 0) + (hh.kindValue || 0), 'primary', 'private', 'agriculture', 'food', 'Vivres des indépendants');
+  add('Chantiers de l’État', state.weekWages || 0, 'secondary', 'public', 'works', 'construction');
+  add('Chantiers privés', F.privateBuildWages || 0, 'secondary', 'private', 'works', 'construction');
   // Services publics au coût, répartis par ministère selon leur fonctionnement
   const opex = (a.opex || 0) + (a.other || 0), need = Object.keys(MINISTRY_OPEX).reduce((t, id) => t + opexConsumed(id), 0);
-  for (const id of Object.keys(MINISTRY_OPEX)) if (need > 0) add(`Services publics : ${bureauName(id)}`, opex * opexConsumed(id) / need, 'tertiary', 'public', id);
-  add('Commerçants (marges)', hh.traderMargin || 0, 'tertiary', 'private', 'commerce');
-  add(DISTRIBUTION.name, Math.max(0, state.snd.week.sales - state.snd.week.cogs), 'tertiary', 'public', 'commerce');
+  for (const id of Object.keys(MINISTRY_OPEX)) if (need > 0) add(`Services publics : ${bureauName(id)}`, opex * opexConsumed(id) / need, 'tertiary', 'public', id, 'publicServices', bureauName(id));
+  add('Commerçants (marges)', hh.traderMargin || 0, 'tertiary', 'private', 'commerce', 'trade');
+  add(DISTRIBUTION.name, Math.max(0, state.snd.week.sales - state.snd.week.cogs), 'tertiary', 'public', 'commerce', 'trade');
   const services = (F.hh_services || 0) + (F.hh_rent || 0), rent = F.hh_rent || 0;
-  add('Charroi et cabotage privés', Math.max(0, services - rent), 'tertiary', 'private', 'transport');
-  if (state.snt && state.snt.lastWeek) add('Société nationale de transport', state.snt.lastWeek.revenue || 0, 'tertiary', 'public', 'transport');
-  add('Logement (loyers)', rent, 'tertiary', 'private', 'interior');
-  add('Douane, droit de sortie, droits de quai', gdp.parts.taxes || 0, 'taxes', 'public', 'finance');
+  add('Charroi et cabotage privés', Math.max(0, services - rent), 'tertiary', 'private', 'transport', 'trade');
+  if (state.snt && state.snt.lastWeek) add('Société nationale de transport', state.snt.lastWeek.revenue || 0, 'tertiary', 'public', 'transport', 'trade');
+  add('Logement (loyers)', rent, 'tertiary', 'private', 'interior', 'housing', 'Loyers');
+  add('Douane, droit de sortie, droits de quai', gdp.parts.taxes || 0, 'taxes', 'public', 'finance', 'taxes');
   const sum = f => E.filter(f).reduce((t, e) => t + e.value, 0);
-  const sectors = {}, ministries = {};
+  const sectors = {}, ministries = {}, products = {};
   for (const e of E) {
     const s = sectors[e.sector] = sectors[e.sector] || { total: 0, items: [] };
     s.total += e.value; s.items.push([e.name, e.value]);
     ministries[e.ministry] = (ministries[e.ministry] || 0) + e.value;
+    // Par produit : les producteurs publics et privés d'un même bien s'additionnent
+    const p = products[e.ptype] = products[e.ptype] || { total: 0, items: {} };
+    p.total += e.value; p.items[e.product] = (p.items[e.product] || 0) + e.value;
   }
+  // Impôts sur les produits : un produit par impôt
+  if (products.taxes) products.taxes.items = { 'Douane': a.customs || 0, 'Droit de sortie': a.exportDuty || 0, 'Droits de quai': a.quay || 0 };
   // Emplois : où va la production (approximation, l'écart est affiché)
   const ext = state.ext || { in: {}, out: {} }, prev = state.gdpExtPrev || { x: ext.in.exports || 0, m: ext.out.imports || 0 };
   const exportsW = (ext.in.exports || 0) - prev.x, importsW = (ext.out.imports || 0) - prev.m;
@@ -6711,7 +6719,7 @@ function gdpViews(gdp) {
     investment: F.privateBuildWages || 0,
     netExports: exportsW - importsW,
   };
-  return { owner: { public: sum(e => e.owner === 'public'), private: sum(e => e.owner === 'private') }, sectors, ministries, uses, total: sum(() => true) };
+  return { owner: { public: sum(e => e.owner === 'public'), private: sum(e => e.owner === 'private') }, sectors, ministries, products, uses, total: sum(() => true) };
 }
 function recordStats() {
   const gdp = gdpWeek();

@@ -1055,7 +1055,7 @@ function foldDrawer(el, scope) {
 function listLimits(el, scope) {
   if (ui.fullscreen) return;
   ui.listPage = ui.listPage || {};
-  [...el.querySelectorAll('table.grid, ul.list, ul.journal')].forEach((t, i) => {
+  [...el.querySelectorAll('table.grid:not(.fold), ul.list, ul.journal')].forEach((t, i) => { // une liste repliable reste courte d'elle-même
     const rows = (t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children]).filter(r => !r.hidden);
     if (rows.length <= LIST_LIMIT) return;
     const key = scope + '|' + i, pages = Math.ceil(rows.length / LIST_LIMIT);
@@ -2291,10 +2291,24 @@ function gdpViewsHtml() {
   const V = state.gdpViews;
   if (!V) return '';
   const m = WEEKS_PER_MONTH, tot = V.total || 1, pc = v => fmt(v / tot * 100) + ' %';
-  ui.gdpView = ui.gdpView || 'owner';
-  const tabs = [['owner', 'Public / privé'], ['sector', 'Par secteur'], ['uses', 'Par emploi'], ['ministry', 'Par ministère de tutelle']]
+  ui.gdpView = ui.gdpView || 'product';
+  const tabs = [['product', 'Par produit'], ['owner', 'Public / privé'], ['sector', 'Par secteur'], ['uses', 'Par emploi'], ['ministry', 'Par ministère de tutelle']]
     .map(([k, l]) => `<button data-action="gdp-view" data-view="${k}" class="${ui.gdpView === k ? 'active' : ''}">${l}</button>`).join(' ');
   let html = `<p class="gdp-tabs">${tabs}</p>`;
+  // Par produit (vue par défaut) : une ligne par type ; un clic la déplie sur les produits qui la forment, un seul type à la fois
+  if (ui.gdpView === 'product') {
+    const P = V.products || {};
+    html += '<table class="grid fold"><tr><th>Type de produit</th><th>Par mois</th><th>Part du PIB</th></tr>';
+    for (const k of Object.keys(GDP_PRODUCT_TYPES)) {
+      const s = P[k];
+      if (!s || Math.abs(s.total) < 1e-6) continue;
+      const open = ui.gdpOpen === k;
+      html += `<tr class="fold-head${open ? ' open' : ''}" data-action="gdp-type" data-type="${k}" title="${open ? 'Replier' : 'Voir les produits'}"><td><span class="fold-mark">${open ? '▾' : '▸'}</span> ${GDP_PRODUCT_TYPES[k].name}</td><td>${fmt(s.total * m)}</td><td>${pc(s.total)}</td></tr>`;
+      if (open) html += Object.entries(s.items).filter(([, v]) => Math.abs(v) > 1e-6).sort((a, b) => b[1] - a[1])
+        .map(([n, v]) => `<tr class="fold-item"><td>${n}</td><td>${fmt(v * m)}</td><td>${pc(v)}</td></tr>`).join('');
+    }
+    html += `<tr><td><b>PIB</b></td><td><b>${fmt(tot * m)}</b></td><td>100 %</td></tr></table>`;
+  }
   if (ui.gdpView === 'owner') html += '<table class="grid"><tr><th>Producteur</th><th>Par mois</th><th>Part</th></tr>'
     + `<tr><td>Public (État, entreprises publiques, sociétés nationales, impôts sur les produits)</td><td>${fmt(V.owner.public * m)}</td><td>${pc(V.owner.public)}</td></tr>`
     + `<tr><td>Privé (sociétés, indépendants, commerçants, logement, charroi)</td><td>${fmt(V.owner.private * m)}</td><td>${pc(V.owner.private)}</td></tr></table>`;
@@ -3974,6 +3988,7 @@ function onAction(btn) {
       break;
     }
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
+    case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; break; // un seul type déplié ; un second clic le referme
     case 'tech-open': ui.techOpen = ui.techOpen === btn.dataset.tech ? null : btn.dataset.tech; break;
     case 'rec-done': { const r = (state.recs || []).find(x => x.id === Number(btn.dataset.id)); if (r) { state.recs = state.recs.filter(x => x !== r); archive('recs', r, btn.dataset.outcome || 'classée'); } if (ui.cardOpen === 'rec:' + btn.dataset.id) ui.cardOpen = null; break; }
     case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;

@@ -391,6 +391,21 @@ const SPACE = {
 const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', clayPit: 'primary',
   charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', brickworks: 'secondary', soapworks: 'secondary' };
 const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', taxes: 'Impôts sur les produits' };
+// PIB par type de produit (Finances, PIB et ratios, vue par défaut) : une ligne par type, qui se déplie sur les produits qui le forment.
+// sites : les types de sites (publics et privés) dont la valeur ajoutée va à ce type, un produit par bien fabriqué.
+// Les autres types reçoivent les valeurs ajoutées hors des sites (chantiers, services, commerce, logement, impôts).
+const GDP_PRODUCT_TYPES = {
+  food:         { name: 'Vivres et pêche', sites: ['farm', 'fishery'] },
+  wood:         { name: 'Bois et charbon de bois', sites: ['logging', 'sawpit', 'charcoal'] },
+  materials:    { name: 'Matériaux de construction', sites: ['quarry', 'clayPit', 'brickworks'] },
+  metal:        { name: 'Fer et outils', sites: ['ironMine', 'bloomery', 'toolworks'] },
+  oil:          { name: 'Huile de palme et savon', sites: ['palm', 'soapworks'] },
+  construction: { name: 'Construction' },
+  trade:        { name: 'Commerce et transport' },
+  publicServices: { name: 'Services publics' },
+  housing:      { name: 'Logement' },
+  taxes:        { name: 'Impôts sur les produits' },
+};
 // Alertes du bureau du Gouverneur (lot 2 de la v2 finale)
 const ALERTS = {
   eventWeeks: 4,            // un événement (reconnaissance, recherche, friche…) reste une alerte 4 semaines
