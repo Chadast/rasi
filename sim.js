@@ -359,6 +359,24 @@ function newGame(seed = MAP.seed) {
   refreshMarkets();
   ensureMoneyState(); // crée aussi la société de transport (capital versé par le Trésor) et les chefs d'entreprise
   addLog(`Débarquement de ${fmtP(START.colonists)} colons. Le navire a laissé ${cargo('food', START_STOCK.food)}, ${fmt(START_STOCK.tools)} caisses d’outils et ${fmt(TRANSPORT.startCarts)} charrettes. Préfecture, poste de police et douane ouvrent au débarquement.`);
+  // v3 : fondation de l'État. Le noyau (Gouverneur, Finances, Intérieur, Travaux publics) travaille dès le premier jour, dans des
+  // bureaux de fortune ; une cérémonie de fondation toutes les deux semaines. La commission a affrété les matériaux de leurs bâtiments.
+  state.foundings = Object.fromEntries(Object.entries(FOUNDING.core).map(([id, w]) => [id, { day: w * 7, done: false }]));
+  state.journal = [];
+  state.founding = null;
+  commissionShips();
+  addLog(`La commission a affrété ${fmt(state.ships.filter(commissionShip).length)} navires : ils mouillent devant le port avec les matériaux de ${FOUNDING.commission.map(t => PROJECTS[t].name.toLowerCase()).join(', ')}. Chaque chantier recevra ce qu’il demande, débarqué sur le quai.`);
+  openFounding('governor');
+}
+// Partie d'avant la v3 : le Gouverneur, les Finances et l'Intérieur sont fondés (choix d'avant la v3) et gardent leur pleine capacité ;
+// les autres ministères sont fondés à l'achèvement de leur bâtiment, comme avant (pas de calendrier rétroactif)
+function migrateFounding() {
+  state.foundings = state.foundings || {};
+  state.hqGranted = [...new Set([...(state.hqGranted || []), 'governor', 'finance', 'interior'])];
+  for (const id of foundable()) if (hqBuilt(id) && !state.foundings[id]) state.foundings[id] = { day: state.day, done: true, legacy: true, choices: {} };
+  state.foundingByBuilding = true;
+  state.journal = state.journal || [];
+  state.founding = null;
 }
 
 // Mouillage : la case de mer la plus proche du débarquement
@@ -454,6 +472,7 @@ const cartDays = (a, b) => cartTravel[idx(a.x, a.y) * S * S + idx(b.x, b.y)];
 
 // Couverture : pleine dans un rayon, puis décroissante jusqu'à zéro ; meilleure valeur retenue
 function computeCoverage() {
+  const reach = fxM('coverage'); // portée de l'administration selon les choix fondateurs du Gouverneur
   for (const c of state.cells) {
     let best = 0;
     if (isLandCell(c)) {
@@ -462,7 +481,8 @@ function computeCoverage() {
         if (t.noCoverage) continue;
         const d = Math.max(0, Math.hypot(c.x - o.x, c.y - o.y) * MAP.cellKm - (c.road ? ROAD.coverageKm : 0)); // une route porte l'administration plus loin
         // couverture × capacité du bureau (le budget du ministère qui le tient)
-        const v = (d <= t.fullKm ? 1 : d >= t.zeroKm ? 0 : 1 - (d - t.fullKm) / (t.zeroKm - t.fullKm)) * funded(t.ministry) * staffed(t.ministry);
+        const full = t.fullKm * reach, zero = t.zeroKm * reach;
+        const v = (d <= full ? 1 : d >= zero ? 0 : 1 - (d - full) / (zero - full)) * funded(t.ministry) * staffed(t.ministry);
         best = Math.max(best, v);
       }
     }
@@ -489,7 +509,7 @@ function coverageShare() {
 
 function currentEndowment() {
   const tier = ENDOWMENT.find(e => mandateYear() <= e.upToYear);
-  return tier ? tier.amount : 0;
+  return tier ? tier.amount * fxM('endowment') : 0; // rapport à la tutelle (choix fondateur du Gouverneur)
 }
 
 // ================= Budget de fonctionnement (OPEX) =================
@@ -509,15 +529,15 @@ const immigrationOpen = () => Object.values(state.channels).some(c => c.open);
 function adminPosts() {
   const by = {};
   const add = (id, q, n) => { by[id] = by[id] || {}; by[id][q] = (by[id][q] || 0) + n; };
-  for (const id in MINISTRY_OPEX) for (const q in MINISTRY_OPEX[id].staff || {}) add(id, q, MINISTRY_OPEX[id].staff[q]);
+  for (const id in MINISTRY_OPEX) if (founded(id)) for (const q in MINISTRY_OPEX[id].staff || {}) add(id, q, MINISTRY_OPEX[id].staff[q]); // v3 : pas de personnel avant la fondation
   for (const o of state.offices) for (const q in OFFICE_TYPES[o.type].staff || {}) add(OFFICE_TYPES[o.type].ministry, q, OFFICE_TYPES[o.type].staff[q]);
   if (immigrationOpen()) for (const q in IMMIGRATION.officeStaff) add('interior', q, IMMIGRATION.officeStaff[q]);
   add('transport', 'N', totalCarts());
   for (const P of allPorts()) for (const [q, n] of Object.entries(PORT_LEVELS[portLevel(P)].staff)) add('transport', q, n);
-  add('foreign', 'D', state.diplomats);
+  if (hqBuilt('foreign')) add('foreign', 'D', state.diplomats); // le corps diplomatique attend le bâtiment des Relations extérieures
   add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
   const teams = state.prospect ? state.prospect.teams || 0 : 0; // équipes permanentes de prospection de l'Économie
-  if (teams) for (const [q, n] of Object.entries(SURVEY.team)) add('economy', q, n * teams);
+  if (teams && founded('economy')) for (const [q, n] of Object.entries(SURVEY.team)) add('economy', q, n * teams);
   return by;
 }
 // Postes pourvus (part par qualification) et actifs libres pour les exploitations et le corps
@@ -533,31 +553,178 @@ function updateLabor() {
   state.labor = { posts, total, fill };
 }
 // Part des postes d'un ministère qui sont pourvus (la plus faible de ses qualifications)
-const staffed = id => { const p = (state.labor && state.labor.posts[id]) || {}; return Math.min(1, ...Object.keys(p).map(q => state.labor.fill[q])) * hqFactor(id); };
+const staffed = id => { const p = (state.labor && state.labor.posts[id]) || {}; return Math.min(1, Math.min(1, ...Object.keys(p).map(q => state.labor.fill[q])) * hqFactor(id)); };
 // Sièges des ministères : bâti (ou hérité d'une partie antérieure) ; un essentiel sans siège agit de façon limitée,
 // un périphérique sans siège n'existe pas encore
 const hqType = id => MINISTRY_HQ.essential[id] || MINISTRY_HQ.peripheral[id];
 const hqBuilt = id => !hqType(id) || (state.hqGranted || []).includes(id) || state.projects.some(p => p.type === hqType(id) && p.status === 'done')
   || (id === 'health' && state.offices.some(o => o.type === 'dispensary'));
-const ministryActive = id => !MINISTRY_HQ.peripheral[id] || hqBuilt(id);
+// v3 : un ministère est fondé (cérémonie faite, ou institution du noyau, ou siège bâti) ; avant, c'est un portefeuille de son hôte,
+// sans dépense propre. Fondé sans bâtiment, il travaille dans des bureaux de fortune (FOUNDING.makeshift).
+const founded = id => !hqType(id) || !!(state.foundings || {})[id] || hqBuilt(id);
+const ministryActive = id => !MINISTRY_HQ.peripheral[id] || founded(id);
 const ministryLimited = id => !!MINISTRY_HQ.essential[id] && !hqBuilt(id);
+// Compétence du ministre (ou du gouverneur) : ±3 % d'efficacité par point autour de 3
+const ministerOf = id => { const P = state.people || {}; return id === 'governor' ? P.governor : (P.ministers || {})[id]; };
+const ministerFactor = id => { const L = ministerOf(id); return L ? 1 + FOUNDING.ministerEffect * ((L.competence || 3) - 3) : 1; };
+const makeshiftOf = id => founded(id) && !hqBuilt(id) ? FOUNDING.makeshift : 1;
+const deskCapacity = id => makeshiftOf(id) * ministerFactor(id);
 // Grand ministère fusionné : chaque portefeuille en plus le déborde ; tous ses portefeuilles tournent à la même efficacité
 const portfoliosOf = host => [host, ...Object.keys(MINISTRY_HQ.hosts).filter(id => ministryHost(id) === host)];
 const overload = host => 1 / (1 + MINISTRY_HQ.overloadPerPortfolio * (portfoliosOf(host).length - 1));
-const hqFactor = id => { const h = ministryHost(id); return h === 'governor' ? MINISTRY_HQ.limitedEfficiency : overload(h || id); };
-const hqStatus = id => !hqType(id) ? '' : hqBuilt(id) ? `${PROJECTS[hqType(id)].name} : bâti.`
-  : ministryHost(id) === 'governor' ? `Portefeuille du Gouverneur, à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %. Bâtir le ${PROJECTS[hqType(id)].name.toLowerCase()} pour en faire un ministère à part.`
-  : `Portefeuille des ${bureauName(ministryHost(id))}, qui en portent ${fmt(portfoliosOf(ministryHost(id)).length)} : efficacité ${fmt(hqFactor(id) * 100)} %. Bâtir ${PROJECTS[hqType(id)].name.toLowerCase()} pour en faire un ministère à part.`;
-// Ministère sans siège : un portefeuille de son hôte (Finances, Intérieur, ou le Gouverneur pour les Relations extérieures) ;
-// si l'hôte n'existe pas non plus, on remonte au sien. Le bureau apparaît dans le menu une fois son siège bâti.
+const hqFactor = id => { const h = ministryHost(id); return h === 'governor' ? MINISTRY_HQ.limitedEfficiency * deskCapacity('governor') : overload(h || id) * deskCapacity(h || id); };
+const hqStatus = id => {
+  if (!hqType(id)) return '';
+  const name = PROJECTS[hqType(id)].name, h = ministryHost(id);
+  if (hqBuilt(id)) return `${name} : bâti.${portfoliosOf(id).length > 1 ? ` Porte ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} : efficacité ${fmt(hqFactor(id) * 100)} %.` : ''}`;
+  if (!h) return `Bureaux de fortune : ${fmt(hqFactor(id) * 100)} % (${fmt(FOUNDING.makeshift * 100)} % sans bâtiment${portfoliosOf(id).length > 1 ? `, ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} en plus` : ''}). Bâtir ${name.toLowerCase()} pour passer à pleine capacité.`;
+  const when = foundingDayOf(id);
+  const due = when !== null ? ` Fondation prévue le ${shortDate(when)}.` : ` Fondé à l’achèvement de ${name.toLowerCase()}.`;
+  return h === 'governor' ? `Portefeuille du Gouverneur, à ${fmt(hqFactor(id) * 100)} %.${due}`
+    : `Portefeuille des ${bureauName(h)}, qui en portent ${fmt(portfoliosOf(h).length)} : efficacité ${fmt(hqFactor(id) * 100)} %.${due}`;
+};
+// Ministère non fondé : un portefeuille de son hôte (Finances, Intérieur, ou le Gouverneur pour les Relations extérieures) ;
+// si l'hôte n'est pas fondé non plus, on remonte au sien. Le bureau apparaît dans le menu à sa fondation.
 const ministryHost = id => {
-  if (!hqType(id) || hqBuilt(id)) return null;
+  if (founded(id)) return null;
   let h = MINISTRY_HQ.hosts[id];
-  while (h && hqType(h) && !hqBuilt(h)) h = MINISTRY_HQ.hosts[h];
+  while (h && !founded(h)) h = MINISTRY_HQ.hosts[h];
   return h || 'governor';
 };
 const deskOf = id => ministryHost(id) || id;
-const ministryShown = id => !hqType(id) || hqBuilt(id);
+const ministryShown = id => founded(id);
+
+// ---------- Fondation de l'État (v3, lot 1) ----------
+// Effets des choix fondateurs (FOUNDING_CHOICES) : chaque option apporte des multiplicateurs, des ajouts ou des valeurs.
+// Tant qu'un ministère n'a pas fait sa cérémonie, ses choix valent l'option d'avant la v3 (default).
+const FX_MUL = ['endowment', 'officeOpex', 'coverage', 'taxCollect', 'worksProd', 'corpsNWage', 'bahariShip', 'continentFlow', 'bahariSkilled',
+  'indepYield', 'indepHa', 'loggingOutput', 'forestDepletion', 'fishOutput', 'fishRegrowth', 'reconCost', 'reconSpeed', 'teamCost'];
+const FX_SET = ['taxRate', 'customsRate', 'taxMax', 'customsMax', 'creditCapMonths', 'reserveMonths', 'jobOrder', 'licenseMode', 'concessionAuto',
+  'publicLevels', 'expansionToDividend', 'privateMining'];
+let fxCache = null;
+const chosenOption = (m, k) => { const F = (state.foundings || {})[m], C = FOUNDING_CHOICES[m][k], o = F && F.choices && F.choices[k]; return o && C.options[o] ? o : C.default; };
+function fxAll() {
+  if (fxCache && fxCache.state === state && fxCache.v === (state.fxVersion || 0)) return fxCache;
+  const mul = {}, add = {}, set = {}, groups = {};
+  for (const m in FOUNDING_CHOICES) for (const k in FOUNDING_CHOICES[m]) {
+    for (const [key, v] of Object.entries(FOUNDING_CHOICES[m][k].options[chosenOption(m, k)])) {
+      if (key === 'discontentGroups') { for (const g in v) groups[g] = (groups[g] || 0) + v[g]; continue; }
+      if (key === 'name' || key === 'text' || key === 'relations') continue;
+      if (FX_MUL.includes(key)) mul[key] = (mul[key] ?? 1) * v;
+      else if (FX_SET.includes(key)) set[key] = v;
+      else add[key] = (add[key] || 0) + v;
+    }
+  }
+  return fxCache = { state, v: state.fxVersion || 0, mul, add, set, groups };
+}
+const fxM = k => fxAll().mul[k] ?? 1;        // multiplicateur (1 sans choix)
+const fxA = k => fxAll().add[k] || 0;         // ajout (0 sans choix)
+const fxS = (k, d) => fxAll().set[k] ?? d;    // valeur (celle d'avant la v3 sans choix)
+const fxGroup = g => fxAll().groups[g] || 0;  // mécontentement propre à un groupe (points)
+// Jour du premier de chaque mois depuis le débarquement
+const monthDay = m => Math.round((Date.UTC(START.year, m, 1) - Date.UTC(START.year, 0, 1)) / 86400000);
+// Jour (prévu ou passé) de la fondation d'un ministère ; null : fondé à l'achèvement de son bâtiment
+function foundingDayOf(id) {
+  const F = (state.foundings || {})[id];
+  if (F) return F.day;
+  if (state.foundingByBuilding) return null; // partie d'avant la v3 : fondé à l'achèvement de son bâtiment
+  if (id in FOUNDING.core) return FOUNDING.core[id] * 7;
+  if (id in FOUNDING.plan) return monthDay(FOUNDING.plan[id]);
+  return null;
+}
+const foundable = () => [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
+const foundingDone = id => !!((state.foundings || {})[id] || {}).done;
+// Prochaine cérémonie due : la plus ancienne fondation dont la cérémonie n'est pas faite
+const nextFounding = () => Object.keys(state.foundings || {}).filter(k => !state.foundings[k].done && state.day >= state.foundings[k].day)
+  .sort((a, b) => state.foundings[a].day - state.foundings[b].day)[0] || null;
+// Chaque semaine (première étape) : les ministères arrivés à leur date, ou dont le bâtiment est achevé, sont fondés ; la cérémonie s'ouvre
+function foundingWeek() {
+  const F = state.foundings = state.foundings || {};
+  for (const id of foundable()) {
+    if (F[id]) continue;
+    const when = foundingDayOf(id);
+    if (!((when !== null && state.day >= when) || hqBuilt(id))) continue;
+    const host = ministryHost(id);
+    F[id] = { day: state.day, done: false };
+    addLog(`Fondation du ministère : ${bureauName(id)}. Il quitte ${host === 'governor' ? 'le Gouverneur' : 'les ' + bureauName(host)} et ouvre son propre bureau${hqBuilt(id) ? '' : `, dans des locaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité jusqu’à ${PROJECTS[hqType(id)].name.toLowerCase()})`}.`);
+  }
+  if (!state.founding) { const id = nextFounding(); if (id) openFounding(id); }
+}
+// Ouvrir la cérémonie : 2 ou 3 candidats tirés pour le poste
+function openFounding(id) {
+  const r = makeRng(state.seed * 131 + state.day * 7 + (state.nextId || 0) * 13);
+  const n = FOUNDING.candidates[Math.floor(r() * FOUNDING.candidates.length)];
+  const candidates = [];
+  for (let i = 0; i < n; i++) { state.nextId++; candidates.push(makeLeader(true)); }
+  state.founding = { id, candidates, day: state.day };
+  addLog(`Cérémonie de fondation : ${foundingTitle(id)}. Nommer ${id === 'governor' ? 'le gouverneur' : 'le ministre'}${FOUNDING_CHOICES[id] ? ' et faire les choix fondateurs' : ''}.`);
+}
+const foundingTitle = id => id === 'governor' ? 'le Gouverneur' : `ministère : ${bureauName(id)}`;
+// Clore la cérémonie : le candidat retenu, une option par choix (l'option d'avant la v3 si rien n'est dit)
+function completeFounding(pick = 0, choices = {}) {
+  const f = state.founding;
+  if (!f) return 'Aucune cérémonie de fondation en cours.';
+  const id = f.id, L = f.candidates[pick] || f.candidates[0];
+  const P = state.people = state.people || { ministers: {}, directors: {} };
+  if (id === 'governor') P.governor = L; else P.ministers[id] = L;
+  const C = {}, F = state.foundings[id] = { ...(state.foundings[id] || { day: state.day }), done: true, doneDay: state.day, minister: L.name };
+  journalOfficiel(id, L.name, id === 'governor' ? 'Nomination du gouverneur' : 'Nomination du ministre', `${L.name} (compétence ${fmt(L.competence)}/5)`);
+  for (const k in FOUNDING_CHOICES[id] || {}) {
+    const def = FOUNDING_CHOICES[id][k];
+    C[k] = def.options[choices[k]] ? choices[k] : def.default;
+    const o = def.options[C[k]];
+    // Effets d'un seul coup, à la fondation : relations, taux de départ
+    if (o.relations) for (const c in state.relations) changeRelation(c, c in o.relations ? o.relations[c] : o.relations.others || 0);
+    if (o.taxRate !== undefined) state.taxRate = o.taxRate;
+    if (o.customsRate !== undefined) state.customsRate = o.customsRate;
+    journalOfficiel(id, L.name, def.name, o.name);
+  }
+  F.choices = C;
+  state.fxVersion = (state.fxVersion || 0) + 1;
+  state.founding = null;
+  const what = Object.keys(C).map(k => `${FOUNDING_CHOICES[id][k].name.toLowerCase()} : ${FOUNDING_CHOICES[id][k].options[C[k]].name.toLowerCase()}`).join(' ; ');
+  recordChoice('Fondation', `${id === 'governor' ? 'Gouverneur' : bureauName(id)} : ${L.name} nommé${what ? ' ; ' + what : ''}`);
+  addLog(`Fondation : ${foundingTitle(id)}. ${L.name} est nommé${what ? ` ; ${what}` : ''}. Inscrit au Journal officiel.`);
+  const nx = nextFounding();
+  if (nx) openFounding(nx);
+  return null;
+}
+// Journal officiel : chaque nomination et chaque choix fondateur (date, ministère, ministre, option). Tenu par le Gouverneur.
+function journalOfficiel(id, minister, what, option) {
+  (state.journal = state.journal || []).push({ day: state.day, ministry: id, minister, what, option });
+}
+// Partie sans joueur (tests) : chaque cérémonie se clôt sur le premier candidat et les options d'avant la v3, ou celles demandées
+function autoFound(choices = {}) { let n = 0; while (state.founding && n++ < 20) completeFounding(0, choices[state.founding.id] || {}); }
+
+// Navires de la commission : au mouillage dès le débarquement, avec exactement les matériaux des bâtiments du noyau
+// (un navire par bien ; alloc : ce qui revient à chaque bâtiment). Ils ne déchargent rien dans l'entrepôt du port : chaque
+// chantier reçoit ce qu'il demande, débarqué sur le quai (en concurrence avec le commerce) et porté directement sur le chantier.
+function commissionShips() {
+  const per = {};
+  for (const t of FOUNDING.commission) for (const [g, q] of Object.entries(PROJECTS[t].materials)) (per[g] = per[g] || {})[t] = q;
+  Object.keys(per).forEach((g, i) => state.ships.push({ id: state.nextId++, name: `${FOUNDING.commissionShips[i % FOUNDING.commissionShips.length]} (commission)`, good: g,
+    qty: Object.values(per[g]).reduce((a, b) => a + b, 0), orderDay: 0, arriveDay: 0, status: 'anchor', route: 'bahari', owner: 'commission', portId: state.port.depotId, alloc: per[g] }));
+}
+const commissionShip = s => s.owner === 'commission';
+// Ce que la commission couvre encore pour un chantier : sur place (p.gift), en route, et à bord pour son bâtiment
+const giftOn = (p, g) => (p.gift || {})[g] || 0;
+const commissionCover = (p, g) => giftOn(p, g) + sumQty(state.inTransit, t => t.gift && t.project === p.id && t.good === g)
+  + state.ships.filter(s => commissionShip(s) && s.good === g && s.status !== 'done').reduce((t, s) => t + Math.min(s.qty, (s.alloc || {})[p.type] || 0), 0);
+// Débarquer pour les chantiers d'institution en cours : seulement ce que chacun demande encore, dans la limite du quai
+function unloadCommission(s, cap) {
+  let used = 0;
+  for (const t in s.alloc) if (s.alloc[t] > 1e-6 && state.projects.some(p => p.type === t && p.status === 'done')) { s.qty -= s.alloc[t]; s.alloc[t] = 0; }
+  for (const p of state.projects.filter(x => x.status === 'active' && !x.hold && (s.alloc || {})[x.type] > 0 && x.materials[s.good] > 0)) {
+    const onSite = giftOn(p, s.good) + sumQty(state.inTransit, t => t.gift && t.project === p.id && t.good === s.good);
+    const want = Math.min(s.alloc[p.type], s.qty, p.materials[s.good] - p.consumed[s.good] - onSite, (cap - used) / GOODS[s.good].tons);
+    if (want <= 1e-6) continue;
+    s.qty -= want; s.alloc[p.type] -= want; used += want * GOODS[s.good].tons;
+    const days = Math.max(1, Math.ceil(cartDays(cellOf(depotById(s.portId || state.port.depotId)), cellAt(p.x, p.y)) || 0));
+    state.inTransit.push({ gift: true, project: p.id, good: s.good, qty: want, total: want, to: p.depotId, arriveDay: state.day + days });
+  }
+  if (s.qty <= 1e-6) { s.status = 'done'; addLog(`Le navire ${s.name} a débarqué toute sa cargaison et repart.`); }
+  return used;
+}
 const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - laborPool(q)) : 0;
 // Actifs libres pour le corps : après l'administration et les exploitations
 const availableLabor = q => Math.max(0, (state.workforce[q] || 0) - (state.facilityWorkers[q] || 0));
@@ -582,7 +749,7 @@ function corpsWeek() {
 }
 const corpsBusy = () => worksOrder().some(p => p.status === 'active');
 // Tant que les Travaux publics n'ont pas leur siège, le personnel de chantier engageable est plafonné
-const corpsCap = q => ministryHost('works') ? (MINISTRY_HQ.interimCorps[q] ?? Infinity) : Infinity;
+const corpsCap = q => !hqBuilt('works') ? (MINISTRY_HQ.interimCorps[q] ?? Infinity) : Infinity;
 const corpsWanted = q => Math.min(state.corps[q] || 0, corpsCap(q));
 // Renvoyer le personnel de chantier quand il n'y a plus de chantier : il retourne dans la réserve de main-d'œuvre
 function dismissCorps() {
@@ -611,7 +778,7 @@ function worksSlots() {
   const techs = Math.floor((state.worksTechs || 0) * fillT + 1e-9);          // techniciens présents (postes pourvus)
   const budget = Math.floor(techs * funded('works') + 1e-9);                  // techniciens payés si le budget suit
   const crews = Math.floor(corpsWanted('N') / crewSize());                    // une équipe du corps par chantier
-  const n = Math.min(techs, budget, crews);
+  const n = Math.min(techs, budget, crews) + (budget > 0 ? fxA('worksSlots') : 0); // les entrepreneurs encadrent des chantiers en plus
   const why = n >= techs && n >= crews && n >= budget ? '' : techs <= crews && techs <= budget ? 'manque de techniciens'
     : budget <= crews ? 'manque de budget' : 'manque d’ouvriers';
   return { techs, budget, crews, n, why };
@@ -646,14 +813,15 @@ function opexNeed(id) {
   const o = MINISTRY_OPEX[id];
   if (!o || !ministryActive(id)) return 0;
   let m = 0;
-  if (o.staff) for (const q in o.staff) m += o.staff[q] * WAGES[q];
-  if (o.corps) for (const q in state.corps) m += corpsHired(q) * WAGES[q];
-  if (o.offices) m += state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0);
+  const live = founded(id); // v3 : un ministère non fondé n'a ni personnel ni équipes (il ne paie que ses ouvrages)
+  if (o.staff && live) for (const q in o.staff) m += o.staff[q] * WAGES[q];
+  if (o.corps) for (const q in state.corps) m += corpsHired(q) * corpsWage(q);
+  if (o.offices) m += state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex');
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + PORT_LEVELS[portLevel(P)].opexMonth, 0);
-  if (o.diplomats) m += state.diplomats * WAGES.D;
+  if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
-  if (o.prospect) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth(); // équipes de prospection, jamais licenciées
+  if (o.prospect && live) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées
   if (o.camps) m += pavedKm() * ROAD.pavedUpkeepPerKmMonth;
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
@@ -688,7 +856,11 @@ const opexConsumed = id => opexNeed(id) * funded(id);
 // Personnel de chantier des Travaux publics (corps des ouvriers N et Q, techniciens de chantier T) : payé sur le budget des
 // Travaux publics, mais compté en dépense d'investissement, jamais au fonctionnement, même entre deux chantiers.
 // À l'œuvre sur un chantier, ses salaires sont imputés au projet ; en attente, aux Travaux publics.
-const worksStaffNeed = () => opexNeed('works') > 0 ? Object.keys(state.corps).reduce((s, q) => s + corpsHired(q) * WAGES[q], 0) + (state.worksTechs || 0) * WAGES.T : 0;
+// Salaire d'un ouvrier du corps : les prestations en travail (choix fondateur des Travaux publics) paient moins les N
+const corpsWage = q => WAGES[q] * (q === 'N' ? fxM('corpsNWage') : 1) * (1 + fxA('worksMargin'));
+// Productivité des chantiers publics : l'efficacité des Travaux publics et le mode d'exécution choisi à leur fondation
+const worksProd = () => efficiency('works') * fxM('worksProd');
+const worksStaffNeed = () => opexNeed('works') > 0 ? Object.keys(state.corps).reduce((s, q) => s + corpsHired(q) * corpsWage(q), 0) + (state.worksTechs || 0) * WAGES.T : 0;
 const worksStaffPaid = () => worksStaffNeed() * funded('works');   // par mois
 // Fonctionnement réel d'un ministère (par mois) : ce qu'il consomme, hors personnel de chantier
 const opexRunning = id => Math.max(0, opexConsumed(id) - (id === 'works' ? worksStaffPaid() : 0));
@@ -763,12 +935,18 @@ function monthlyExpenses() {
   return h.reduce((s, r) => s + recurring(r), 0) / h.length * WEEKS_PER_MONTH;
 }
 
+// Règle d'emprunt (choix fondateur des Finances) : seuil d'ouverture du marché des obligations, taux des obligations
+const debtOpenMonths = () => fxS('reserveMonths', DEBT.reserveMonths);
+const bondRate = () => DEBT.ratePerYear + fxA('bondRate');
+// Plafonds des taux réglables (base fiscale)
+const taxMax = () => fxS('taxMax', TAX.incomeMax);
+const customsMax = () => fxS('customsMax', TRADE_TAX.customsMax);
 // Déficit : dette locale si elle est ouverte, sinon arrêt des chantiers ministère par ministère
 function financeDeficit(a) {
   const monthExp = monthlyExpenses();
-  if (!state.debt.open && state.debt.reserve >= DEBT.reserveMonths * monthExp) {
+  if (!state.debt.open && state.debt.reserve >= debtOpenMonths() * monthExp) {
     state.debt.open = true;
-    addLog(`La réserve privée (épargne des ménages) atteint ${fmt(state.debt.reserve)}, trois mois de dépenses récurrentes de l’État : le marché de la dette locale s’ouvre.`);
+    addLog(`La réserve privée (épargne des ménages) atteint ${fmt(state.debt.reserve)}, ${fmt(debtOpenMonths())} mois de dépenses récurrentes de l’État : le marché de la dette locale s’ouvre.`);
   }
   // Trésorerie négative : obligations si le marché est ouvert (elles financent tout) ; sinon crédit de trésorerie,
   // mais seulement à hauteur du déficit courant de la semaine (fonctionnement, intérêts, pénalités, mensualités)
@@ -776,11 +954,11 @@ function financeDeficit(a) {
   if (state.treasury < 0) {
     // Crédit de trésorerie plafonné : son encours ne dépasse pas quelques mois de dépenses récurrentes
     const creditOut = state.debt.bonds.filter(b => b.kind === 'crédit de trésorerie').reduce((t, b) => t + b.principal, 0);
-    const capRoom = Math.max(0, DEBT.creditCapMonths * monthExp - creditOut);
+    const capRoom = Math.max(0, fxS('creditCapMonths', DEBT.creditCapMonths) * monthExp - creditOut);
     const amount = Math.min(-state.treasury, Math.max(0, state.debt.reserve), state.debt.open ? Infinity : Math.min(currentDeficit, capRoom));
     if (amount >= 1) {
       const bond = state.debt.open
-        ? { rate: DEBT.ratePerYear, years: DEBT.maturityYears, kind: 'obligation' }
+        ? { rate: bondRate(), years: DEBT.maturityYears, kind: 'obligation' }
         : { rate: DEBT.creditRate, years: DEBT.creditYears, kind: 'crédit de trésorerie' };
       // Les emprunts d'un même mois s'ajoutent à la même ligne
       const last = state.debt.bonds[state.debt.bonds.length - 1];
@@ -790,7 +968,7 @@ function financeDeficit(a) {
       state.treasury += amount;
       a.borrowed += amount;
       if (!(last && state.day - last.issueDay < 31 && last.principal > amount)) addLog(state.debt.open
-        ? `Émission automatique d’obligations à ${fmt(DEBT.maturityYears)} ans : ${fmt(amount)} à ${fmt(DEBT.ratePerYear * 100)} %.`
+        ? `Émission automatique d’obligations à ${fmt(DEBT.maturityYears)} ans : ${fmt(amount)} à ${fmt(bondRate() * 100)} %.`
         : `Crédit de trésorerie sur l’épargne privée : ${fmt(amount)} à ${fmt(DEBT.creditRate * 100)} %, remboursable dans ${fmt(DEBT.creditYears)} an.`);
     }
   }
@@ -1094,6 +1272,8 @@ function requestLicense(key, g, minQty, monthly, depotId = null) {
   let kept = 0;
   state.licenses = state.licenses.filter(x => x.status === 'pending' || x.toShip > 0.5 || kept++ < 40);
   addLog(`Commerce : demande de licence d’importation (${l.name}) : ${cargo(g, qty)}, ${fmt(months)} mois de besoins.`);
+  const mode = fxS('licenseMode', 'case');
+  if (mode !== 'case') decideLicense(l.id, mode === 'auto' ? 1 : 0.5); // licences automatiques, ou rationnement à moitié
 }
 // Décision du Commerce : la part accordée, de 0 (refuser) à 1 (tout accorder) ; le joueur choisit le pourcentage.
 // C'est la soupape des importations : politique industrielle (laisser de la place aux producteurs du pays) et réserves d'or
@@ -1171,6 +1351,7 @@ function deliverArrivals() {
   if (!arrived.length) return;
   state.inTransit = state.inTransit.filter(t => t.arriveDay > state.day);
   for (const t of arrived) {
+    if (t.gift) { const p = projectById(t.project); if (p) (p.gift = p.gift || {})[t.good] = giftOn(p, t.good) + t.qty; continue; }
     const d = depotById(t.to);
     d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
     const order = state.transports.find(o => o.id === t.order);
@@ -1189,7 +1370,7 @@ const capacityOf = d => { const P = allPorts().find(x => x.depotId === d.id);
   return P ? PORT_LEVELS[portLevel(P)].capacityT + (d.annexes || 0) * WAREHOUSE.capacityT : (d.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * ((d.level || 1) - 1)); };
 const stockTons = d => Object.entries(d.stock).reduce((t, [g, q]) => t + (GOODS[g].well ? 0 : Math.max(0, q) * GOODS[g].tons), 0);
 const incomingTons = d => state.transports.filter(o => o.to === d.id).reduce((t, o) => t + o.qty * GOODS[o.good].tons, 0)
-  + state.inTransit.filter(x => x.to === d.id).reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
+  + state.inTransit.filter(x => x.to === d.id && !x.gift).reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
 const freeSpace = d => Math.max(0, capacityOf(d) - stockTons(d) - incomingTons(d));
 // La flotte qui fait un trajet : celle de l'entrepôt de départ, sinon de l'entrepôt d'arrivée, sinon de l'entrepôt le plus proche
 function haulerOf(o) { return haulersOf(o)[0]; }
@@ -1200,7 +1381,7 @@ function haulersOf(o) {
   const list = [t, f].filter(w => w.warehouse);
   return list.length ? list : [byDistanceFrom(f, warehouses().filter(w => w.carts))[0] || portDepot()];
 }
-const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g);
+const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g && !t.gift);
 const promisedFrom = (d, g) => sumQty(state.transports, o => o.from === d.id && o.good === g);
 const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));
 const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
@@ -1233,7 +1414,7 @@ function stockTargets() {
     const weeksLeft = Math.max(1, projectPlan(p).minWeeks * (1 - p.progress));
     const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / weeksLeft);
     const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
-    for (const m in p.materials) add(d, m, (p.materials[m] - p.consumed[m]) * share, p.id, false, false, lic);
+    for (const m in p.materials) add(d, m, Math.max(0, p.materials[m] - p.consumed[m] - commissionCover(p, m)) * share, p.id, false, false, lic); // moins ce que la commission apporte
     if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic);
   }
   // Piste : passé la moitié d'un segment, les matériaux du suivant sont attendus au port
@@ -1379,14 +1560,14 @@ function logistics() {
     if (!(g in localLeft)) localLeft[g] = localOutput(g) * LOGISTICS.importLeadWeeks;
     const local = Math.min(localLeft[g], shortfall[k]);
     localLeft[g] -= local;
-    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !s.license && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
+    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !commissionShip(s) && !s.license && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
     let qty = Math.ceil(shortfall[k] - coming - local);
     // Jamais plus de 100 t d'un même bien en mer à la fois : les gros chantiers sont servis par cargaisons successives
-    const atSeaT = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !s.license) * GOODS[g].tons;
+    const atSeaT = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !commissionShip(s) && !s.license) * GOODS[g].tons;
     qty = Math.min(qty, Math.floor((LOGISTICS.maxAtSeaT - atSeaT) / GOODS[g].tons));
     if (qty <= 0) continue;
     // Petite commande : inutile si une cargaison apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
-    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !x.license)) continue;
+    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !commissionShip(x) && !x.license)) continue;
     const err = placeImport(g, qty, true, 'snd', r, null, toPort);
     if (err) state.importBlocked[g] = err;
     else state.trade.imports[g] = (state.trade.imports[g] || 0) + qty;
@@ -1503,7 +1684,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
 // Une vente à l'étranger : le vendeur est l'entreprise qui a produit ce bien (son invendu), sinon la Société de distribution
 function sellExport(g, qty, price, floor = false, partner = null) {
   {
-    const duty = qty * price * exportDutyRate(g);
+    const duty = qty * price * (exportDutyRate(g) + fxA('exportLevy')); // droit de sortie, et prélèvement de l'office de commercialisation
     let fromEnt = 0;
     // Les moins chers d'abord : chaque producteur vend son invendu ; la Société de distribution n'exporte jamais
     const sellers = exportSellers(g, floor ? price : null).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b));
@@ -1533,9 +1714,9 @@ const between = (r, [a, b]) => a + (b - a) * r();
 // Une mission part : un envoyé et deux assistants, pour une durée et un coût tirés dans la fourchette de la destination
 // mandate : { kind: 'explore' | 'sell' | 'buy', good, monthly, price } — ce que l'envoyé doit obtenir
 function launchMission(country, mandate = { kind: 'explore' }) {
-  const byGovernor = !ministryActive('foreign');
-  if (byGovernor && mandate.kind !== 'explore') return `Le Gouverneur n’envoie que des missions de prospection libre : bâtir le ${PROJECTS.hqForeign.name.toLowerCase()} pour les autres mandats.`;
-  if (byGovernor && state.missions.length) return 'Le Gouverneur n’envoie qu’une mission à la fois : attendre son retour.';
+  const byGovernor = !hqBuilt('foreign'), who = ministryShown('foreign') ? 'Les Relations extérieures, sans leur bâtiment, n’envoient' : 'Le Gouverneur n’envoie';
+  if (byGovernor && mandate.kind !== 'explore') return `${who} que des missions de prospection libre : bâtir le ${PROJECTS.hqForeign.name.toLowerCase()} pour les autres mandats.`;
+  if (byGovernor && state.missions.length) return `${who} qu’une mission à la fois : attendre son retour.`;
   if (!byGovernor && freeDiplomats() <= 0) return 'Aucun envoyé libre : recrutez-en un (salaire D permanent) ou attendez un retour.';
   const r = makeRng(state.seed * 7919 + state.nextId);
   const M = MISSIONS[country];
@@ -1868,7 +2049,7 @@ function deliverInKind(l, maxValue) {
 // ce que Rasi a découvert ou produit, et ses infrastructures (port, poste frontière). Elles arrivent comme dossiers.
 function foreignVisits() {
   // Sans le bureau des relations extérieures, le Gouverneur reçoit les missions, deux fois moins souvent
-  const hosted = !ministryActive('foreign') ? MINISTRY_HQ.limitedEfficiency : 1;
+  const hosted = !hqBuilt('foreign') ? MINISTRY_HQ.limitedEfficiency : 1;
   const r = makeRng(state.seed * 31 + state.week * 7919);
   const countries = Object.keys(MARKETS);
   const discoveries = state.cells.filter(c => c.found).length + state.facilities.length;
@@ -2170,7 +2351,7 @@ function personalities() {
   const P = state.people || { ministers: {}, directors: {} }, list = [];
   if (P.governor) list.push({ group: 'Gouvernement', role: 'Gouverneur de Rasi', L: P.governor });
   for (const b of BUREAUS) if (b.group === 'Ministères' && P.ministers[b.id] && ministryShown(b.id)) list.push({ group: 'Gouvernement', role: `Ministre : ${b.name}`, L: P.ministers[b.id] });
-  for (const d of state.districts || []) list.push({ group: 'Gouverneurs de district', role: `Gouverneur du ${d.name.replace(/^District/, 'district')}`, L: d.chief });
+  for (const d of state.districts || []) list.push({ group: 'Chefs de district', role: `Chef du ${d.name.replace(/^District/, 'district')}`, L: d.chief });
   for (const m in DIRECTIONS) for (const d of DIRECTIONS[m]) if (P.directors[m + ':' + d.id]) list.push({ group: 'Directeurs', role: `${d.name} (${bureauName(m)})`, L: P.directors[m + ':' + d.id] });
   for (const t in state.enterprises) if (state.enterprises[t].leader) list.push({ group: 'Entreprises publiques', role: ENTERPRISES[t].name, L: state.enterprises[t].leader });
   if (state.snd && state.snd.leader) list.push({ group: 'Entreprises publiques', role: DISTRIBUTION.name, L: state.snd.leader });
@@ -2300,8 +2481,8 @@ function techEtaWeeks(k, prog = R_().programs.find(p => p.tech === k)) {
 function startProgram(k, mode, value) {
   if (!TECHS[k] || !techAvailable(k)) return 'Amélioration indisponible (déjà acquise, ou prérequis manquant).';
   if (R_().programs.some(p => p.tech === k)) return 'Un programme est déjà en cours sur cette amélioration.';
-  if (!ministryActive('research')) return `Le ministère de la Recherche n’existe pas encore : bâtir d’abord le ${PROJECTS.hqResearch.name.toLowerCase()} (il centralise la recherche).`;
-  if (!ministryShown(techMinistry(k))) return `Le ministère de tutelle (${bureauName(techMinistry(k))}) n’a pas encore son siège : pas de programme pour cette filière.`;
+  if (!hqBuilt('research')) return `Le ministère de la Recherche n’a pas encore son bâtiment : bâtir d’abord le ${PROJECTS.hqResearch.name.toLowerCase()} (il centralise la recherche).`;
+  if (!hqBuilt(techMinistry(k))) return `Le ministère de tutelle (${bureauName(techMinistry(k))}) n’a pas encore son siège : pas de programme pour cette filière.`;
   const p = { id: state.nextId++, tech: k, mode, startDay: state.day, spent: 0 };
   if (mode === 'delay') {
     const months = Math.max(1, Math.round(value));
@@ -2497,7 +2678,7 @@ function researchHtml(ministry, title = ministry ? 'Veille technologique' : 'Tou
     const sectors = [...new Set(open.map(k => TECHS[k].type))];
     const filter = sectors.includes(ui.researchFilter) ? ui.researchFilter : '';
     html += `<div class="form">Secteur ${button('research-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${sectors.map(t => button('research-filter', FACILITIES[t].name, `data-filter="${t}" class="${filter === t ? 'active' : ''}"`)).join(' ')}</div>`;
-    if (!ministryActive('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; l’apprentissage continue.`);
+    if (!hqBuilt('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; l’apprentissage continue.`);
     html += '<div class="catalog">';
     for (const k of open.filter(k => !filter || TECHS[k].type === filter).sort((a, b) => techAvailable(b) - techAvailable(a))) html += techCardHtml(k, false, showTutelle);
     html += '</div>';
@@ -2868,6 +3049,7 @@ function tick() {
   state.snd.week = { sales: 0, cogs: 0, purchases: 0 };
   // Chaque étape est suivie par l'audit de la monnaie : un écart dit où l'argent apparaît ou disparaît
   const steps = [
+    ['foundingWeek', foundingWeek],       //    fondation de l'État : ministères fondés à leur date, cérémonies
     ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
     ['updateDistricts', updateDistricts], //    districts : un bourg de 1 000 habitants prend les cases autour de lui
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
@@ -2963,6 +3145,7 @@ function expandWarehouse(w) {
 // Chantier d'agrandissement : les matériaux et le travail du chantier d'origine, × 0,6 × niveau atteint
 function createExpansion(f) {
   const lvl = f.level || 1;
+  if (!f.firm && !fxS('publicLevels', true)) return 'Doctrine industrielle (Économie) : les sites publics ne s’agrandissent pas par niveaux ; bâtir un nouveau site.';
   if (lvl >= EXPAND.maxLevel) return 'Ce site est déjà à son niveau maximal.';
   if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
   if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce site est déjà en cours.';
@@ -2992,6 +3175,9 @@ function openFacility(p, type) {
   const shared = state.facilities.some(o => o.depotId === d.id);
   if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
   state.facilities.push(f);
+  const comp = siteHa(type) * fxA('compensationPerHa'); // terres déjà occupées : indemnité aux occupants
+  if (comp > 0) { if (p.firmId) { const x = firmById(p.firmId); x.cash -= comp; toHH('profits', comp, 'compensation'); } else state.pendingOther += comp;
+    addLog(`${facilityName(f)} : ${fmt(comp)} d’indemnités versées aux occupants des terres.`); }
   if (p.firmId) {
     const firm = firmById(p.firmId);
     f.firm = firm.id;
@@ -3245,11 +3431,19 @@ function produce() {
     } else {
       out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
       const cf = cellOf(f);
-      if (f.type === 'fishery') { const y = fishYield(cf); if (y < 0.99) f.blockers.push(`poisson raréfié : la pêche rend ${fmt(y * 100)} % (surpêche)`); out *= y; }
-      if (f.type === 'logging') out = Math.min(out, forestHa(cf) * SPACE.forestTPerHa / GOODS.rawWood.tons);
+      if (f.type === 'fishery') {
+        const y = fishYield(cf); if (y < 0.99) f.blockers.push(`poisson raréfié : la pêche rend ${fmt(y * 100)} % (surpêche)`); out *= y * fxM('fishOutput');
+        const F = fishOf(cf), quota = fxA('fishQuota') * F.K; // quotas : on ne pêche pas sous ce stock
+        if (quota > 0 && out * GOODS.fish.tons > F.stock - quota) { out = Math.max(0, F.stock - quota) / GOODS.fish.tons; f.blockers.push('quota de pêche atteint : le stock se refait'); }
+      }
+      if (f.type === 'logging') {
+        const open = Math.max(0, forestHa(cf) - fxA('forestProtected') * forestHa0(cf)); // les réserves forestières ne se coupent pas
+        out = Math.min(out * fxM('loggingOutput'), open * SPACE.forestTPerHa / GOODS.rawWood.tons / fxM('forestDepletion'));
+        if (open < 0.01 && forestHa(cf) >= 0.01) f.blockers.push('forêt en réserve : plus rien à couper hors de la réserve');
+      }
       if (out > room + 1e-9) { full(); out = room; }
       // La ressource : les hectares coupés disparaissent (sans sylviculture), le poisson pris sort du stock
-      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa; if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
+      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa * fxM('forestDepletion'); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
       if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); }
     }
     d.stock[def.output] = (d.stock[def.output] || 0) + out;
@@ -3498,7 +3692,7 @@ function expansionCandidates(t) {
   const tpl = PROJECTS[facilityTemplate(t)];
   if (!tpl) return [];
   const out = [];
-  for (const f of publicSites(t).filter(x => !x.ruin)) {
+  for (const f of publicSites(t).filter(x => !x.ruin && fxS('publicLevels', true))) {
     let lvl = f.level || 1, freeLeft = freeHa(cellOf(f)); // sans gisement, le niveau maximal n'est borné que par la terre libre
     while (lvl < siteMaxLevel(f) && lvl < EXPAND.maxLevel) {
       const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl);
@@ -3519,10 +3713,11 @@ function enterpriseAnnualPayout(t) {
   const threshold = ANNUAL_PAYOUT.reserveMonths * charges;
   const surplus = Math.max(0, ent.cash - threshold);
   if (surplus < ANNUAL_PAYOUT.minSurplus) return null;
-  const dividend = surplus * ANNUAL_PAYOUT.dividendShare;
+  const toDividend = fxS('expansionToDividend', false); // initiative privée : le budget d'expansion part en dividende
+  const dividend = surplus * (ANNUAL_PAYOUT.dividendShare + (toDividend ? ANNUAL_PAYOUT.expansionShare : 0));
   ent.cash -= dividend;
   ent.dividends += dividend;
-  let budget = surplus * ANNUAL_PAYOUT.expansionShare;
+  let budget = toDividend ? 0 : surplus * ANNUAL_PAYOUT.expansionShare;
   const candidates = expansionCandidates(t), picked = [];
   let left = budget;
   for (const c of candidates) { if (c.cost > left) break; picked.push(c); left -= c.cost; }
@@ -3670,7 +3865,7 @@ function firmsMonth() {
   for (const x of state.firms.filter(f => f.closed && f.cash > 0)) { state.debt.reserve += x.cash; x.recovered = (x.recovered || 0) + x.cash; x.cash = 0; }
   frichesMonth();
   for (const x of state.firms.filter(f => !f.closed)) {
-    const interest = x.loan * PRIVATE.loanRate / 12;
+    const interest = x.loan * (PRIVATE.loanRate + fxA('privateLoanRate')) / 12;
     const profit = x.monthMargin - interest;
     x.monthMargin = 0;
     x.cash -= interest;
@@ -3682,6 +3877,12 @@ function firmsMonth() {
       liquidateFirm(x);
       continue;
     }
+    // Concessions du sous-sol : une redevance sur les ventes du mois des mines privées, au Trésor
+    if (fxA('royalty') > 0 && MINING_TYPES.includes(x.type)) {
+      const sales = (x.cum || {}).sales || 0, r = Math.min(Math.max(0, x.cash), Math.max(0, sales - (x.royaltyBase ?? sales)) * fxA('royalty'));
+      x.royaltyBase = sales;
+      if (r > 0) { x.cash -= r; x.royaltyPaid = (x.royaltyPaid || 0) + r; tax += r; }
+    } else x.royaltyBase = (x.cum && x.cum.sales) || 0;
     if (profit <= 0 || x.cash <= 0) { x.lastProfit = profit; continue; }
     const t = profit * state.corporateTaxRate;
     x.cash -= t;
@@ -3857,6 +4058,9 @@ function privateSignals() {
   }
   return sig;
 }
+// Mines et carrières : propriété du sous-sol (choix fondateur de l'Économie)
+const MINING_TYPES = ['quarry', 'clayPit', 'ironMine'];
+const privateTypes = () => { const m = fxS('privateMining', 'mixed'); return m === 'none' ? PRIVATE.types.filter(t => !MINING_TYPES.includes(t)) : m === 'all' ? [...PRIVATE.types, 'ironMine'] : PRIVATE.types; };
 function privateInvest() {
   if (privateProjects().length >= PRIVATE.maxProjects) return;
   const sig = privateSignals();
@@ -3880,17 +4084,17 @@ function privateInvest() {
     return;
   }
   // Une friche du type demandé se reprend avant de bâtir du neuf (prix réduit)
-  for (const t of PRIVATE.types.filter(t => sig[t] >= PRIVATE.minSignal).sort((a, b) => sig[b] - sig[a])) {
+  for (const t of privateTypes().filter(t => sig[t] >= PRIVATE.minSignal).sort((a, b) => sig[b] - sig[a])) {
     const f = friches().find(x => x.type === t);
     if (f && takeOverPrivate(f)) return;
   }
-  const type = PRIVATE.types.filter(t => sig[t] >= PRIVATE.minSignal).sort((a, b) => sig[b] - sig[a])
+  const type = privateTypes().filter(t => sig[t] >= PRIVATE.minSignal).sort((a, b) => sig[b] - sig[a])
     .find(t => { const tpl = PROJECTS[facilityTemplate(t)]; return !siteError(tpl, privateSite(tpl)); });
   if (!type) return;
   const tpl = PROJECTS[facilityTemplate(type)];
   const site = privateSite(tpl);
   // Palmeraie, pêcherie, forêt : il faut l'accord explicite du ministère de tutelle (un dossier, que le joueur tranche)
-  if (CONCESSION.types.includes(type)) {
+  if (CONCESSION.types.includes(type) && !fxS('concessionAuto', false)) { // titres privés : la concession est accordée d'office
     if (state.dossiers.some(d => d.type === 'concession' && d.data.type === type)) return;
     if (((state.concessionRefused || {})[type] || 0) > state.day) return;
     const m = siteMinistry(type);
@@ -3943,7 +4147,8 @@ function adminShare() {
 }
 // Travail indépendant : les terres et ateliers autour de la capitale, des bourgs et des hameaux
 // Places d'indépendants : les hectares libres des cases habitées (capitale, bourgs, hameaux), 1 ha chacun
-const independentSlots = () => Math.floor(settlementCells().reduce((t, c) => t + freeHa(c) / SPACE.independentHa, 0));
+const indepHa = () => SPACE.independentHa * fxM('indepHa'); // hectares d'un indépendant (régime foncier)
+const independentSlots = () => Math.floor(settlementCells().reduce((t, c) => t + freeHa(c) / indepHa(), 0));
 const GROUP_ORDER_JOBS = ['founders', 'migrants', 'contract'];   // les résidents d'abord (fondateurs, puis migrants), les contractuels ensuite
 const GROUP_ORDER_LAND = ['founders', 'migrants'];               // les fondateurs ont les terres
 // Répartition des actifs de chaque groupe : salariés (par qualification), indépendants, chômeurs
@@ -3954,8 +4159,10 @@ function allocateLabor() {
   for (const k in state.groups) left[k] = { ...state.groups[k].actives };
   for (const q of QS) {
     let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsHired(q) : 0) + ((state.privateBuilders || {})[q] || 0) + ((state.researchStaff || {})[q] || 0);
+    const want = GROUP_ORDER_JOBS.reduce((t, k) => t + (left[k][q] || 0), 0);
+    const ratio = fxS('jobOrder', 'priority') === 'equal' && want > jobs ? jobs / want : 1; // égalité : chacun à proportion de ses actifs
     for (const k of GROUP_ORDER_JOBS) {
-      const n = Math.min(jobs, left[k][q] || 0);
+      const n = Math.min(jobs, (left[k][q] || 0) * ratio);
       out[k].salaried[q] = n;
       out[k].salariedN += n;
       out[k].wages += n * WAGES[q] / WEEKS_PER_MONTH;
@@ -3983,7 +4190,10 @@ function allocateLabor() {
 function groupIncomes(P = null) {
   const A = allocateLabor();
   P = P || estimatePurse(A);
-  const rate = state.taxRate * adminShare() * efficiency('finance');
+  const share = adminShare() * efficiency('finance');
+  const rate = state.taxRate * share * fxM('taxCollect');
+  // Capitation (par actif) et impôt foncier (hectares des indépendants, places de logement) : base fiscale choisie à la fondation des Finances
+  const placesAll = Object.values(state.places || {}).reduce((t, v) => t + v, 0), popAll = Object.values(A).reduce((t, a) => t + a.pop, 0) || 1;
   const totW = Object.values(A).reduce((t, a) => t + a.wages, 0), totI = Object.values(A).reduce((t, a) => t + a.indep, 0);
   const out = {};
   for (const k in A) {
@@ -3991,8 +4201,9 @@ function groupIncomes(P = null) {
     const wages = totW > 0 ? P.wages * a.wages / totW : k === 'founders' ? P.wages : 0;
     const independent = totI > 0 ? P.indep * a.indep / totI : k === 'founders' ? P.indep : 0;
     const profits = k === 'founders' ? P.profits : 0;
-    const taxable = wages + profits;
-    out[k] = { ...a, wages, profits, independent, income: wages + independent + profits, taxable, tax: taxable * rate };
+    const taxable = wages + profits, income = wages + independent + profits;
+    const direct = (fxA('capitation') * a.actives + fxA('landTax') * a.indep * indepHa() + fxA('landTaxPlace') * placesAll * a.pop / popAll) / WEEKS_PER_MONTH * share;
+    out[k] = { ...a, wages, profits, independent, income, taxable, direct, tax: Math.min(income, taxable * rate + direct) }; // jamais plus que le revenu
   }
   return out;
 }
@@ -4006,7 +4217,7 @@ function householdEstimate() {
   const sum = f => Object.values(G).reduce((s, x) => s + f(x), 0);
   return { groups: G, pop: sum(x => x.pop), actives: sum(x => x.actives), employed: sum(x => x.salariedN), independents: sum(x => x.indep),
     unemployed: sum(x => x.unemployed), wages: sum(x => x.wages), independent: sum(x => x.independent), profits: sum(x => x.profits),
-    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax) };
+    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), direct: sum(x => x.direct || 0) };
 }
 // ---------- Logement (phase 3) ----------
 // Places bâties par case (state.places) ; les lots disent combien on peut en bâtir sur la case
@@ -4183,14 +4394,14 @@ function households() {
   const sum = f => Object.values(G0).reduce((s, x) => s + f(x), 0);
   const h = { groups: G0, pop: sum(x => x.pop), actives: sum(x => x.actives), employed: sum(x => x.salariedN), independents: sum(x => x.indep),
     unemployed: sum(x => x.unemployed), wages: sum(x => x.wages), independent: sum(x => x.independent), profits: sum(x => x.profits),
-    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax) };
+    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), direct: sum(x => x.direct || 0) };
   const hs = housingState();
   // Besoin alimentaire : les ouvriers des camps mangent au camp
   const inCamps = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0);
   const atHome = h.pop > 0 ? Math.max(0, 1 - inCamps / h.pop) : 1;
   // Prix de détail à la tonne (les vivres se comptent en sacs, le poisson en kg)
   const pT = g => retailPrice(g) / GOODS[g].tons;
-  const harvestWeek = SPACE.independentHa * HOUSEHOLDS.independentTPerHaMonth / WEEKS_PER_MONTH; // récolte d'un indépendant
+  const harvestWeek = indepHa() * HOUSEHOLDS.independentTPerHaMonth * fxM('indepYield') / WEEKS_PER_MONTH; // récolte d'un indépendant
   // Chaque groupe fait son budget : l'alimentation d'abord, selon le besoin réel (unités de consommation) ;
   // les familles d'indépendants mangent leur récolte en nature et vendent le surplus ; le reste du revenu se partage selon le panier
   const G = {};
@@ -4291,7 +4502,7 @@ function households() {
     g.precarious = hs.precarious[k];
     if (x.pop > 0) {
       // Le mécontentement monte vers un niveau fixé par la situation du groupe ; il retombe lentement quand elle s'améliore
-      const target = Math.min(100, DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop));
+      const target = clamp(DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop) + fxA('discontent') + fxGroup(k), 0, 100);
       const d = state.discontent[k] || 0;
       if (target > d) state.discontent[k] = d + (target - d) * DISCONTENT.rate;
     }
@@ -4329,7 +4540,7 @@ function attractiveness(origin) {
   const security = clamp(adminShare() * (1 - avgDiscontent / 100), 0, 1);
   const pay = WAGES.N * (origin === 'visiwani' ? state.channels.visiwani.wage : 1);
   const wage = clamp(pay / IMMIGRATION.originWage[origin] / 2, 0, 1);
-  return { total: (jobs + housing + security + wage) / 2, parts: { jobs, wage, housing, security } };
+  return { total: Math.max(0, (jobs + housing + security + wage) / 2 + fxA('attract')), parts: { jobs, wage, housing, security } }; // + choix fondateurs
 }
 // Des passagers embarquent : ils voyagent comme une cargaison (quai, délai de la route)
 function sendPassengers(good, n, route) {
@@ -4345,7 +4556,7 @@ function arrive(groupKey, n, cell, ship = null) {
     const C = IMMIGRATION.bahari;
     const actives = Math.round(n * C.activeShare);
     let given = 0;
-    for (const [q, share] of Object.entries(C.mix)) { const k = q === 'N' ? 0 : Math.round(actives * share); g.actives[q] = (g.actives[q] || 0) + k; given += k; }
+    for (const [q, share] of Object.entries(C.mix)) { const k = q === 'N' ? 0 : Math.round(actives * share * fxM('bahariSkilled')); g.actives[q] = (g.actives[q] || 0) + k; given += k; }
     g.actives.N += actives - given;
     g.dependents += n - actives;
     g.savings += actives * C.savingsPerActive;
@@ -4408,7 +4619,7 @@ function immigrate() {
   const C = state.channels;
   if (C.bahari.open && state.week >= C.bahari.next) {
     C.bahari.next = state.week + IMMIGRATION.bahari.everyWeeks;
-    const n = Math.round(IMMIGRATION.bahari.baseShip * attractiveness('bahari').total * (C.bahari.subsidized ? IMMIGRATION.bahari.subsidyBoost : 1));
+    const n = Math.round(IMMIGRATION.bahari.baseShip * attractiveness('bahari').total * (C.bahari.subsidized ? IMMIGRATION.bahari.subsidyBoost : 1) * fxM('bahariShip'));
     if (n > 0) {
       if (C.bahari.subsidized) { state.pendingForeign += n * IMMIGRATION.bahari.subsidyPerHead; extOut('foreign', n * IMMIGRATION.bahari.subsidyPerHead); }
       sendPassengers('colonists', n, 'bahari');
@@ -4423,7 +4634,7 @@ function immigrate() {
   }
   // Migrants du continent : spontanés, à pied, par le poste frontière
   if (C.continent.open && borderDepot()) {
-    C.continent.acc += IMMIGRATION.continent.basePerWeek * attractiveness('continent').total;
+    C.continent.acc += IMMIGRATION.continent.basePerWeek * attractiveness('continent').total * fxM('continentFlow');
     const n = Math.floor(C.continent.acc);
     if (n > 0) {
       C.continent.acc -= n;
@@ -4495,9 +4706,9 @@ function updateDistricts() {
     state.nextId++;
     const d = { id: state.nextId++, x: s.x, y: s.y, name: suggestDistrictName(d0 => d0, s), day: state.day, chief: makeLeader(true), naming: true };
     state.districts.push(d);
-    state.namingDistrict = d.id; // le joueur nomme le district et son gouverneur (fenêtre ; la partie se met en pause)
+    state.namingDistrict = d.id; // le joueur nomme le district et son chef (fenêtre ; la partie se met en pause)
     const towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
-    addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt((2 * DISTRICT.radius + 1) ** 2)} cases autour, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Gouverneur proposé : ${d.chief.name}.`);
+    addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt((2 * DISTRICT.radius + 1) ** 2)} cases autour, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
   }
 }
 // Une suggestion de nom de district (le joueur la change librement)
@@ -4511,7 +4722,7 @@ function suggestDistrictName(_, s) {
   }
   return `District de ${s.name}`;
 }
-// Le joueur nomme le district et son gouverneur
+// Le joueur nomme le district et son chef
 function nameDistrict(id, name, governor) {
   const d = (state.districts || []).find(x => x.id === id);
   if (!d) return;
@@ -4521,8 +4732,8 @@ function nameDistrict(id, name, governor) {
   if (g) d.chief.name = g;
   d.naming = false;
   state.namingDistrict = null;
-  addLog(`${d.name} : ${d.chief.name} est nommé gouverneur du district.`);
-  recordChoice('Intérieur', `district nommé : ${d.name}, gouverneur ${d.chief.name}`);
+  addLog(`${d.name} : ${d.chief.name} est nommé chef du district.`);
+  recordChoice('Intérieur', `district nommé : ${d.name}, chef ${d.chief.name}`);
 }
 // État civil : la population enregistrée, à 2 cases (10 km) d'un bureau de l'état civil
 function registeredPop() {
@@ -4595,9 +4806,12 @@ function setCampaign(id, op) {
   return null;
 }
 // Coût d'une campagne : frais de terrain et temps des équipes (déjà payé par l'OPEX de l'Économie), engagé et restant estimé
-const teamWeekCost = () => teamWageMonth() / WEEKS_PER_MONTH;
+const teamWeekCost = () => teamWageMonth() * fxM('teamCost') / WEEKS_PER_MONTH;
+// Reconnaissance d'une case : durée et frais selon le mode de prospection choisi à la fondation de l'Économie
+const reconWeeks = () => SURVEY.reconWeeksPerCell / fxM('reconSpeed');
+const reconFee = () => SURVEY.reconCostPerCell * fxM('reconCost');
 const campaignCost = k => ({ spent: k.spent + k.teamWeeks * teamWeekCost(),
-  left: (k.cells.length - k.done) * (SURVEY.reconCostPerCell + SURVEY.reconWeeksPerCell * teamWeekCost()) });
+  left: (k.cells.length - k.done) * (reconFee() + reconWeeks() * teamWeekCost()) });
 // Reconnaissance d'une case : indices par type de gisement (faible, moyen, fort) et taille probable, sans certitude
 function reconCell(z) {
   z.reconned = true;
@@ -4679,15 +4893,15 @@ function prospectWeek() {
     if (k.status !== 'active') continue;
     k.why = null;
     if (teams < 1) { k.why = P.teams ? 'toutes les équipes sont prises' : 'aucune équipe de prospection'; continue; }
-    const use = Math.min(teams, Math.max(1, Math.ceil((k.cells.length - k.done - k.acc) * S.reconWeeksPerCell)));
+    const use = Math.min(teams, Math.max(1, Math.ceil((k.cells.length - k.done - k.acc) * reconWeeks())));
     teams -= use;
     k.teamWeeks += use;
-    k.acc += use / S.reconWeeksPerCell;
+    k.acc += use / reconWeeks();
     while (k.acc >= 1 - 1e-9 && k.done < k.cells.length) {
       const z = state.cells[k.cells[k.done]];
       if (!z.reconned) {
-        if (S.reconCostPerCell > spendableCapital()) { k.why = 'frais de terrain : trésorerie insuffisante'; k.acc = 0; break; }
-        state.pendingOther += S.reconCostPerCell; k.spent += S.reconCostPerCell;
+        if (reconFee() > spendableCapital()) { k.why = 'frais de terrain : trésorerie insuffisante'; k.acc = 0; break; }
+        state.pendingOther += reconFee(); k.spent += reconFee();
         const h = reconCell(z);
         if (Object.keys(h).length) k.hints++;
         if (Object.values(h).includes('strong')) k.strong++;
@@ -5417,7 +5631,7 @@ const settlementCells = () => state.cells.filter(c => isLandCell(c) && (isCapita
 function landWeek() {
   for (const c of state.cells) {
     if (!c.fish) continue;
-    const F = fishOf(c), g = SPACE.fishGrowthMonth / WEEKS_PER_MONTH;
+    const F = fishOf(c), g = SPACE.fishGrowthMonth * fxM('fishRegrowth') / WEEKS_PER_MONTH;
     F.stock = Math.max(0, Math.min(F.K, F.stock + g * F.stock * (1 - F.stock / F.K) + (F.stock < 1 ? g * F.K * 0.01 : 0)));
   }
   // Indépendants chassés : quand un bourg, une ferme ou un chantier prend leurs hectares
@@ -5581,7 +5795,7 @@ const REC_GEN = {
     const out = [];
     for (const k in state.relations) if (state.relations[k] < 40) out.push({ key: 'rel:' + k, prio: 40, title: `Relation dégradée avec ${MARKETS[k].name}`,
       text: `La relation avec ${MARKETS[k].name} est à ${fmt(state.relations[k])} : ses offres se resserrent. Tenir les livraisons promises et y envoyer une mission la rétablirait.`, go: goTo('foreign', 'Relations par pays') });
-    const free = ministryShown('foreign') ? freeDiplomats() : (state.missions.length ? 0 : 1);
+    const free = hqBuilt('foreign') ? freeDiplomats() : (state.missions.length ? 0 : 1);
     const unknown = Object.keys(MARKETS).filter(k => !(state.marketFiles || {})[k] && !state.missions.some(m => m.country === k));
     if (free > 0) out.push({ key: 'free', prio: 40, title: free > 1 ? `${fmt(free)} envoyés sont libres` : 'Un envoyé est libre',
       text: `${free > 1 ? 'Des envoyés attendent' : 'Un envoyé attend'} à la capitale sans mission. ${unknown.length ? `On ne sait presque rien de ${unknown.slice(0, 3).map(k => MARKETS[k].name).join(', ')} : une étude de marché dirait ce qu’ils achètent et vendent.` : 'Une mission de prospection rapporterait des offres.'}`, go: goTo('foreign', 'Missions') });
@@ -5875,7 +6089,7 @@ const DOSSIER_TYPES = {
     ministry: 'finance',
     check() {
       const monthly = monthlyBalance();
-      if (monthly >= 0 || state.treasury / -monthly > 6 || state.taxRate >= Math.min(TAX.incomeMax, 0.12)) return null;
+      if (monthly >= 0 || state.treasury / -monthly > 6 || state.taxRate >= Math.min(taxMax(), 0.12)) return null;
       const gain = householdEstimate().taxable * WEEKS_PER_MONTH * 0.02 * adminShare() * efficiency('finance');
       return {
         title: 'Moins de six mois de trésorerie',
@@ -5886,7 +6100,7 @@ const DOSSIER_TYPES = {
         groups: {}, acceptGroups: { founders: 10 },
       };
     },
-    accept() { state.taxRate = Math.min(TAX.incomeMax, state.taxRate + 0.02); return null; },
+    accept() { state.taxRate = Math.min(taxMax(), state.taxRate + 0.02); return null; },
   },
   police: {
     ministry: 'interior',
@@ -6195,9 +6409,9 @@ function materialWhere(m, d) {
   const port = portDepot();
   return {
     site: d ? d.stock[m] || 0 : 0,
-    road: d ? sumQty(state.inTransit, t => t.to === d.id && t.good === m) : 0,
+    road: d ? sumQty(state.inTransit, t => t.to === d.id && t.good === m && !t.gift) : 0,
     port: warehouses().filter(w => !d || w.id !== d.id).reduce((s, w) => s + (w.stock[m] || 0), 0),
-    sea: sumQty(state.ships, s => s.good === m),
+    sea: sumQty(state.ships, s => s.good === m && !commissionShip(s)), // la cargaison de la commission est comptée à part
   };
 }
 
@@ -6272,12 +6486,13 @@ function workSites() {
     }
 
     let laborCap = 1;
-    const prod = (selfBuilt(p) ? 1 : efficiency('works')) * healthFactorAt(cellAt(p.x, p.y)); // maître d'œuvre ; famine et fièvres ralentissent
+    const prod = (selfBuilt(p) ? 1 : worksProd()) * healthFactorAt(cellAt(p.x, p.y)); // maître d'œuvre ; famine et fièvres ralentissent
     for (const q in p.labor) laborCap = Math.min(laborCap, (p.laborDone[q] + present[q] * prod / WEEKS_PER_MONTH) / p.labor[q].monthMen);
     let matCap = 1;
     const capOf = {};
     for (const m in p.materials) {
-      capOf[m] = (p.consumed[m] + (d.stock[m] || 0)) / p.materials[m];
+      const fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : d.stock[m] || 0; // la commission en apporte encore : on l'attend
+      capOf[m] = (p.consumed[m] + fromDepot + giftOn(p, m)) / p.materials[m];
       matCap = Math.min(matCap, capOf[m]);
     }
     const next = Math.max(p.progress, Math.min(laborCap, matCap, 1));
@@ -6295,10 +6510,12 @@ function workSites() {
     for (const m in p.materials) {
       const use = next * p.materials[m] - p.consumed[m];
       if (use > 0) {
-        d.stock[m] = Math.max(0, (d.stock[m] || 0) - use); p.consumed[m] += use;
+        const gift = Math.min(use, giftOn(p, m)); // livré par la commission : rien à payer
+        if (gift > 0) p.gift[m] -= gift;
+        d.stock[m] = Math.max(0, (d.stock[m] || 0) - (use - gift)); p.consumed[m] += use;
         gflow(m, p.private ? 'private' : 'state', use);
         // Les matériaux sont achetés à leur propriétaire (producteur ou Société de distribution) : par l'État, ou par la société privée
-        const cost = buyGoods(m, use, d);
+        const cost = use - gift > 1e-9 ? buyGoods(m, use - gift, d) : 0;
         p.spent += cost;
         payProject(p, cost);
       }
@@ -6311,7 +6528,7 @@ function workSites() {
     const possible = Math.min(laborCap, 1) - before; // ce que les ouvriers présents pouvaient faire
     const used = possible > 1e-9 ? clamp((next - before) / possible, 0, 1) : 0;
     let wages = 0;
-    for (const q in present) wages += present[q] * WAGES[q] / WEEKS_PER_MONTH * used;
+    for (const q in present) wages += present[q] * (selfBuilt(p) ? WAGES[q] : corpsWage(q)) / WEEKS_PER_MONTH * used;
     p.spent += wages;
     if (selfBuilt(p)) { payProject(p, wages); toHH('wages', wages); flow('privateBuildWages', wages); } // payés par la société ou l'entreprise, pas par le Trésor
     else state.weekWages += wages;
@@ -6342,7 +6559,7 @@ function estimateEta(p, d) {
     if (left <= 1e-9) continue;
     // Chantier public : le corps des Travaux publics, à leur productivité ; chantier d'une société ou d'une entreprise : ses propres embauches
     const crew = selfBuilt(p) ? (p.workers[q] || Math.min(p.labor[q].max, Math.max(0, availableLabor(q)))) : Math.min(p.labor[q].max, corpsSize(q));
-    const rate = crew * (selfBuilt(p) ? 1 : efficiency('works')) / WEEKS_PER_MONTH;
+    const rate = crew * (selfBuilt(p) ? 1 : worksProd()) / WEEKS_PER_MONTH;
     if (rate <= 0) { p.eta = null; p.etaReason = selfBuilt(p) ? `aucun actif ${q} libre à embaucher` : `aucun ouvrier ${q} dans le corps`; return; }
     weeks = Math.max(weeks, left / rate);
   }
@@ -6350,7 +6567,7 @@ function estimateEta(p, d) {
   const trip = Math.max(0.25, cartDays(cellOf(port), cellOf(d)));
   const atPort = d.id === port.id;
   for (const m in p.materials) {
-    const missing = p.materials[m] - p.consumed[m] - (d.stock[m] || 0);
+    const missing = p.materials[m] - p.consumed[m] - (d.stock[m] || 0) - giftOn(p, m);
     if (missing <= 1e-6) continue;
     const w = materialWhere(m, d);
     let have = w.road + w.port, shipWeeks = 0;
@@ -7008,7 +7225,7 @@ function blocksASite(g) {
   return state.projects.some(p => {
     if (p.status !== 'active' || !p.materials || !(g in p.materials) || p.consumed[g] >= p.materials[g] - 1e-6) return false;
     const d = depotById(p.depotId);
-    return d && (d.stock[g] || 0) + incomingTo(d, g) < 1;
+    return d && (d.stock[g] || 0) + incomingTo(d, g) + commissionCover(p, g) < 1;
   });
 }
 
@@ -7031,10 +7248,11 @@ function unloadAt(P) {
   const port = depotById(P.depotId);
   let room = Math.max(0, capacityOf(port) - stockTons(port)); // un entrepôt de port plein : les navires attendent au mouillage
   // Priorité : ce qui bloque un chantier, puis les équipes, les charrettes et les vivres des commerçants, puis les petites cargaisons
-  const rank = s => (blocksASite(s.good) && s.owner !== 'private' && !s.forTraders ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
+  const rank = s => commissionShip(s) ? 0 : (blocksASite(s.good) && s.owner !== 'private' && !s.forTraders ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
   const queue = state.ships.filter(s => s.status === 'anchor' && (s.portId || state.port.depotId) === P.depotId).sort((a, b) => rank(a) - rank(b));
   for (const s of queue) {
     if (cap <= 1e-9) break;
+    if (commissionShip(s)) { cap -= unloadCommission(s, cap); continue; }
     const g = GOODS[s.good];
     const whole = g.fleet || g.migrants; // une charrette ou une personne débarque entière
     const stored = !whole && s.owner !== 'private'; // la commande des commerçants entre aussi au stock du port (tradersReceive)
@@ -7526,7 +7744,7 @@ function exportChoices() {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 23; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 24; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -7565,6 +7783,7 @@ function applyState(s) {
   migrateFinale(fromVersion);
   // Une partie d'avant la phase 2 garde ses ministères tels quels (bâtiments considérés comme existants)
   if (fromVersion < 17 && !state.hqGranted) state.hqGranted = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
+  if (fromVersion < 24) migrateFounding();
   hover = selected = null;
   ui.project = null;
   cancelPick();

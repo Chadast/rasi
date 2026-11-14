@@ -403,6 +403,14 @@
   #savesDialog { max-width: 820px; width: 92vw; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px; background: var(--paper); color: var(--ink); }
   #savesDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); letter-spacing: 0.04em; }
   #savesDialog::backdrop { background: rgba(30, 36, 48, 0.35); }
+  /* v3 : cérémonie de fondation (nomination et choix fondateurs) */
+  #foundingDialog { max-width: 900px; width: 94vw; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px 20px; background: var(--paper); color: var(--ink); }
+  #foundingDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); letter-spacing: 0.04em; }
+  #foundingDialog h4 { margin: 12px 0 6px; }
+  #foundingDialog::backdrop { background: rgba(30, 36, 48, 0.35); }
+  .found-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+  .found-opt { display: block; border: 1px solid var(--line); padding: 6px 8px; cursor: pointer; }
+  .found-opt:has(input:checked) { border: 2px solid var(--ink); background: rgba(0, 0, 0, 0.03); }
   #savesDialog input[type=text] { width: 260px; }
   #toast {
     position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
@@ -495,10 +503,12 @@
 
   <dialog id="districtDialog"><h3>Un nouveau district</h3><div id="districtBody"></div>
     <p><button id="districtOk" data-action="none">Nommer</button></p></dialog>
+  <dialog id="foundingDialog"><h3 id="foundingTitle">Fondation</h3><div id="foundingBody"></div>
+    <p><button id="foundingOk" data-action="none">Fonder et inscrire au Journal officiel</button></p></dialog>
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261229';
+    const VERSION = '20261230';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     for (const f of ['data.js', 'sim.js', 'ui.js']) {
       const s = document.createElement('script');

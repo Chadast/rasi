@@ -721,12 +721,15 @@ const PROJECTS = {
     site: 'land', repeatable: true, materials: { sawnWood: 4, tools: 1 },
     labor: { N: { monthMen: 3, max: 3 }, Q: { monthMen: 1, max: 1 } }, effect: { office: 'police' },
   },
-  // Sièges des ministères (MINISTRY_HQ) : avant le leur, un ministère n'existe pas ; ses tâches de base sont reprises par un hôte.
-  // Finances et Intérieur existent dès 1860 : leurs sièges ne se proposent plus (gardés pour les parties antérieures).
-  hqFinance: { cat: 'administration', name: 'Hôtel des finances', ministry: 'finance', site: 'town', hq: true, hidden: true,
-    description: 'Trésor, perception et douane en dur : sans lui, l’impôt et la douane ne rentrent qu’en partie.',
+  // Sièges des ministères (MINISTRY_HQ) : un ministère fondé travaille dans des bureaux de fortune tant que le sien n'est pas bâti.
+  // v3 : le Gouverneur, les Finances et l'Intérieur ont le leur ; leurs matériaux arrivent par les navires de la commission.
+  hqGovernor: { cat: 'administration', name: 'Résidence du gouverneur', ministry: 'governor', site: 'town', hq: true,
+    description: 'Résidence et cabinet du gouverneur, en dur : le Gouverneur quitte ses bureaux de fortune et tient à plein les portefeuilles qu’il porte.',
+    materials: { bricks: 15, sawnWood: 12, limestone: 10, tools: 3 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  hqFinance: { cat: 'administration', name: 'Hôtel des finances', ministry: 'finance', site: 'town', hq: true,
+    description: 'Trésor, perception et douane en dur : les Finances quittent leurs bureaux de fortune, l’impôt rentre en entier.',
     materials: { bricks: 20, sawnWood: 15, limestone: 15, tools: 4 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 5, max: 3 } } },
-  hqInterior: { cat: 'administration', name: 'Préfecture en dur', ministry: 'interior', site: 'town', hq: true, hidden: true,
+  hqInterior: { cat: 'administration', name: 'Préfecture en dur', ministry: 'interior', site: 'town', hq: true,
     description: 'La préfecture quitte ses baraques de bois : l’administration du territoire porte plus loin.',
     materials: { bricks: 20, sawnWood: 15, limestone: 15, tools: 4 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 5, max: 3 } } },
   hqWorks: { cat: 'administration', name: 'Bureau des ingénieurs', ministry: 'works', site: 'town', hq: true,
@@ -1081,11 +1084,150 @@ const MINISTRY_HQ = {
   overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
   limitedProjects: 2,
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
-  essential: { works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', agriculture: 'hqAgriculture' },
+  // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
+  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', agriculture: 'hqAgriculture' },
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances)
   hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', agriculture: 'finance', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
   peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
 };
+// ---------- Fondation de l'État (v3, lot 1) ----------
+// Les quatre institutions du noyau (Gouverneur, Finances, Intérieur, Travaux publics) travaillent dès le premier jour, dans des
+// bureaux de fortune ; leur cérémonie de fondation (nomination, choix fondateurs) a lieu une toutes les deux semaines.
+// Les autres ministères sont fondés au rythme de la commission (ou plus tôt si leur siège est bâti) : avant, ils sont un
+// portefeuille de leur hôte et ne dépensent rien. Fondé, un ministère travaille à capacité réduite jusqu'à son bâtiment.
+const FOUNDING = {
+  makeshift: 0.75,            // capacité d'un ministère fondé tant que son bâtiment n'est pas achevé (bureaux de fortune)
+  ministerEffect: 0.03,       // chaque point de compétence du ministre au-dessus (au-dessous) de 3 : +3 % (−3 %) d'efficacité
+  candidates: [2, 3],         // candidats proposés à chaque nomination
+  core: { governor: 0, finance: 2, interior: 4, works: 6 }, // noyau : semaine de la cérémonie de fondation
+  plan: { commerce: 3, economy: 6, agriculture: 9, foreign: 12, research: 15 }, // autres ministères : mois de leur fondation
+  // Fondés à l'achèvement de leur bâtiment (nomination seulement)
+  onBuilding: ['transport', 'holdings', 'health', 'defense'],
+  // Navires de la commission : les matériaux des bâtiments du noyau, au mouillage dès le débarquement, taillés sur mesure
+  commission: ['hqGovernor', 'hqFinance', 'hqInterior', 'hqWorks'],
+  commissionShips: ['Bienveillance', 'Tutelle', 'Mandat', 'Charte', 'Protectorat', 'Concorde'],
+};
+// Choix fondateurs : pour chaque ministère, ses choix ; pour chaque choix, ses options. default : le fonctionnement d'avant la v3.
+// Clés d'effet (une option n'a que celles qui la concernent) :
+//  multiplicateurs : endowment (dotation), officeOpex (fonctionnement des bureaux), coverage (portée de l'administration),
+//    taxCollect (impôt sur les revenus perçu), worksProd (productivité des chantiers publics), corpsNWage (salaire des N du corps),
+//    bahariShip, continentFlow (arrivants), bahariSkilled (part des Q, T, D parmi les colons), indepYield (récolte des indépendants),
+//    indepHa (hectares par indépendant), loggingOutput, forestDepletion, fishOutput, fishRegrowth, reconCost, reconSpeed, teamCost ;
+//  additions : discontent (cible de mécontentement de tous les groupes, en points), discontentGroups ({ groupe: points }),
+//    attract (attractivité de tous les canaux), worksMargin (marge payée en plus des salaires des chantiers publics),
+//    worksSlots (chantiers simultanés), exportLevy (prélèvement de l'office sur les exportations), compensationPerHa,
+//    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (stock gardé, part du stock d'équilibre),
+//    privateLoanRate (taux des prêts aux sociétés privées), royalty (redevance des mines privées), bondRate, capitation, landTax ;
+//  valeurs : taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder, licenseMode,
+//    concessionAuto, publicLevels, expansionToDividend, privateMining ; relations (une fois, à la fondation).
+const FOUNDING_CHOICES = {
+  governor: {
+    tutelle: { name: 'Rapport à la tutelle', default: 'partenariat', options: {
+      loyalisme:   { name: 'Loyalisme', text: 'La commission récompense la fidélité ; les voisins s’en méfient.', endowment: 1.25, relations: { bahari: 10, others: -5 } },
+      partenariat: { name: 'Partenariat', text: 'La tutelle comme partenaire : dotation et relations inchangées.' },
+      autonomie:   { name: 'Autonomie prudente', text: 'On prend ses distances avec la tutelle et on se tourne vers les voisins.', endowment: 0.75, relations: { bahari: -10, others: 5 } },
+    } },
+    administration: { name: 'Administration du territoire', default: 'directe', options: {
+      directe:   { name: 'Directe', text: 'Préfets et policiers de l’État partout : portée et coût inchangés.' },
+      mixte:     { name: 'Mixte', text: 'Des notables secondent les agents : bureaux moins chers, portée un peu plus courte.', officeOpex: 0.85, coverage: 0.95 },
+      indirecte: { name: 'Indirecte', text: 'Les chefs locaux administrent : bureaux bien moins chers, portée plus courte, habitants plus satisfaits.', officeOpex: 0.6, coverage: 0.85, discontent: -3 },
+    } },
+    missions: { name: 'Missions de l’État', default: 'prestataire', options: {
+      minimal:     { name: 'État minimal', text: 'Un État léger : bureaux moins chers et moins présents, mécontentement plus haut.', officeOpex: 0.85, coverage: 0.95, discontent: 4 },
+      prestataire: { name: 'État prestataire', text: 'L’État rend les services prévus : rien ne change.' },
+      paternaliste:{ name: 'État paternaliste', text: 'L’État veille sur tout : bureaux plus chers, habitants plus satisfaits, pays plus attirant.', officeOpex: 1.2, discontent: -4, attract: 0.05 },
+    } },
+  },
+  finance: {
+    base: { name: 'Base fiscale', default: 'mixte', options: {
+      douanes:    { name: 'Douanes', text: 'La douane d’abord : douane de départ 12 % (jusqu’à 30 %), impôt sur les revenus 5 % (au plus 15 %).', customsRate: 0.12, customsMax: 0.3, taxRate: 0.05, taxMax: 0.15 },
+      capitation: { name: 'Capitation', text: 'Un impôt par tête d’actif : 3 par mois, payé par chaque ménage ; impôt sur les revenus 5 %.', capitation: 3, taxRate: 0.05 },
+      foncier:    { name: 'Foncier', text: 'Un impôt sur la terre et le logement : 1 par hectare cultivé et 0,5 par place de logement par mois ; impôt sur les revenus 5 %.', landTax: 1, landTaxPlace: 0.5, taxRate: 0.05 },
+      mixte:      { name: 'Mixte', text: 'Impôt sur les revenus (10 %) et douane (8 %) : le fonctionnement actuel.' },
+    } },
+    emprunt: { name: 'Règle d’emprunt', default: 'courant', options: {
+      prudent: { name: 'Prudente', text: 'Peu de dette : crédit de trésorerie plafonné à 1 mois de dépenses, marché des obligations ouvert à 4 mois d’épargne.', creditCapMonths: 1, reserveMonths: 4 },
+      courant: { name: 'Courante', text: 'Crédit de trésorerie jusqu’à 3 mois, obligations dès 3 mois d’épargne : le fonctionnement actuel.' },
+      anticipe:{ name: 'Anticipée', text: 'On emprunte tôt : obligations dès 2 mois d’épargne, mais à 1 point de plus.', reserveMonths: 2, bondRate: 0.01 },
+    } },
+  },
+  works: {
+    execution: { name: 'Mode d’exécution', default: 'regie', options: {
+      regie:        { name: 'Régie', text: 'Le corps des ouvriers de l’État bâtit tout : le fonctionnement actuel.' },
+      mixte:        { name: 'Mixte', text: 'Des entrepreneurs encadrent une partie des chantiers : +10 % de productivité, une marge de 10 % sur les salaires, un chantier de plus à la fois.', worksProd: 1.1, worksMargin: 0.1, worksSlots: 1 },
+      adjudication: { name: 'Adjudication', text: 'Les chantiers sont adjugés à des entrepreneurs : +25 % de productivité, une marge de 25 % sur les salaires, deux chantiers de plus à la fois.', worksProd: 1.25, worksMargin: 0.25, worksSlots: 2 },
+      prestations:  { name: 'Prestations en travail', text: 'Chaque habitant doit des journées de travail : les N du corps coûtent 40 % de moins, travaillent 15 % moins bien, et le mécontentement monte.', corpsNWage: 0.6, worksProd: 0.85, discontent: 6 },
+    } },
+  },
+  interior: {
+    statut: { name: 'Statut des arrivants', default: 'preference', options: {
+      preference: { name: 'Préférence aux fondateurs', text: 'Les fondateurs d’abord pour les emplois et la terre : le fonctionnement actuel.' },
+      egalite:    { name: 'Égalité', text: 'Mêmes droits pour tous : emplois partagés à proportion des actifs ; migrants et contractuels plus satisfaits, fondateurs moins.', jobOrder: 'equal', discontentGroups: { founders: 3, migrants: -4, contract: -4 } },
+      separe:     { name: 'Statut séparé', text: 'Les arrivants restent à part : fondateurs plus satisfaits, arrivants moins, et le pays attire moins.', discontentGroups: { founders: -3, migrants: 5, contract: 5 }, attract: -0.1 },
+    } },
+    immigration: { name: 'Politique d’immigration', default: 'choisie', options: {
+      choisie:   { name: 'Choisie', text: 'Les canaux s’ouvrent un par un : le fonctionnement actuel.' },
+      ouverte:   { name: 'Ouverte', text: 'Le pays fait savoir qu’il accueille : attractivité +0,1, navires de colons 20 % plus pleins.', attract: 0.1, bahariShip: 1.2 },
+      qualifiee: { name: 'Qualifiée', text: 'On cherche des gens de métier : deux fois plus de Q, T et D parmi les colons, deux fois moins de migrants à pied.', bahariSkilled: 2, continentFlow: 0.5 },
+    } },
+    gouvernance: { name: 'Gouvernance locale', default: 'nommee', options: {
+      nommee:   { name: 'Chefs nommés', text: 'L’État nomme les chefs locaux : le fonctionnement actuel.' },
+      notables: { name: 'Conseils de notables', text: 'Les fondateurs notables siègent aux conseils : fondateurs plus satisfaits.', discontentGroups: { founders: -4 } },
+      elue:     { name: 'Conseils élus', text: 'Des conseils élus : tous plus satisfaits, l’impôt mieux consenti (+5 % perçu).', discontent: -3, taxCollect: 1.05 },
+    } },
+  },
+  commerce: {
+    imports: { name: 'Régime d’importation', default: 'cas', options: {
+      cas:    { name: 'Licences au cas par cas', text: 'Chaque licence passe par vous : le fonctionnement actuel.' },
+      auto:   { name: 'Licences automatiques', text: 'Toute licence demandée est accordée en entier, sans vous : moins de travail, l’or sort sans contrôle.', licenseMode: 'auto' },
+      strict: { name: 'Rationnement', text: 'Toute licence est accordée à moitié, sans vous : l’or est économisé, les pénuries guettent.', licenseMode: 'strict' },
+    } },
+    exports: { name: 'Régime d’exportation', default: 'libre', options: {
+      libre:  { name: 'Libre', text: 'Les producteurs vendent eux-mêmes à l’étranger : le fonctionnement actuel.' },
+      office: { name: 'Office de commercialisation', text: 'Un office achète pour vendre à l’étranger et garde 15 % du prix pour le Trésor : recette sûre, producteurs moins payés.', exportLevy: 0.15 },
+    } },
+  },
+  agriculture: {
+    foncier: { name: 'Régime foncier', default: 'domanial', options: {
+      domanial:  { name: 'Domaine de l’État', text: 'La terre est à l’État, les concessions passent par vous : le fonctionnement actuel.' },
+      titres:    { name: 'Titres privés', text: 'La terre se titre : concessions accordées d’office, récolte des indépendants +10 %.', concessionAuto: true, indepYield: 1.1 },
+      coutumier: { name: 'Droit coutumier', text: 'La terre est commune : chaque indépendant cultive 0,8 ha au lieu de 1 (plus de places), les migrants sont mieux accueillis.', indepHa: 0.8, discontentGroups: { migrants: -3 } },
+    } },
+    occupees: { name: 'Terres déjà occupées', default: 'reprises', options: {
+      reprises:    { name: 'Reprises', text: 'Un site prend la terre qu’il lui faut, sans indemnité : le fonctionnement actuel.' },
+      indemnisees: { name: 'Indemnisées', text: 'Chaque nouveau site paie 20 par hectare aux occupants ; les habitants sont un peu plus satisfaits.', compensationPerHa: 20, discontent: -2 },
+      confirmees:  { name: 'Confirmées aux occupants', text: 'Les occupants gardent leurs droits : un site paie 40 par hectare, les habitants sont plus satisfaits.', compensationPerHa: 40, discontent: -4 },
+    } },
+    forets: { name: 'Forêts', default: 'libre', options: {
+      libre:   { name: 'Exploitation libre', text: 'On coupe ce qu’il faut : le fonctionnement actuel.' },
+      reglees: { name: 'Coupes réglées', text: 'Des coupes mesurées : 15 % de bois en moins, la forêt recule deux fois moins vite.', loggingOutput: 0.85, forestDepletion: 0.5 },
+      reserves:{ name: 'Réserves forestières', text: 'Un tiers de la forêt de chaque case est mis en réserve et ne se coupe jamais.', forestProtected: 1 / 3 },
+    } },
+    peche: { name: 'Zones de pêche', default: 'libre', options: {
+      libre:  { name: 'Pêche libre', text: 'On pêche ce qu’on peut : le fonctionnement actuel.' },
+      quotas: { name: 'Quotas', text: 'On ne pêche pas sous la moitié du stock d’équilibre : moins de poisson certaines années, jamais d’effondrement.', fishQuota: 0.5 },
+      repos:  { name: 'Repos biologique', text: 'Un mois sans pêche par an : 8 % de poisson en moins, le stock se refait 30 % plus vite.', fishOutput: 11 / 12, fishRegrowth: 1.3 },
+    } },
+  },
+  economy: {
+    doctrine: { name: 'Doctrine industrielle', default: 'etat', options: {
+      etat:   { name: 'État entrepreneur', text: 'Les sites publics s’agrandissent par niveaux à volonté : le fonctionnement actuel.' },
+      mixte:  { name: 'Mixte', text: 'Pas d’agrandissement par niveaux des sites publics : on bâtit un nouveau site pour produire plus.', publicLevels: false },
+      privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus (leur budget d’expansion part en dividende) ; les prêts aux sociétés privées coûtent 1 point de moins.', publicLevels: false, expansionToDividend: true, privateLoanRate: -0.01 },
+    } },
+    sousSol: { name: 'Propriété du sous-sol', default: 'mixte', options: {
+      etat:        { name: 'Domaine de l’État', text: 'Toutes les mines et carrières sont publiques : aucune société privée n’en ouvre.', privateMining: 'none' },
+      mixte:       { name: 'Mixte', text: 'Carrières et argile ouvertes au privé, le fer réservé à l’État : le fonctionnement actuel.' },
+      concessions: { name: 'Concessions', text: 'Toutes les mines s’ouvrent au privé, fer compris, contre une redevance de 10 % de leurs ventes au Trésor.', privateMining: 'all', royalty: 0.1 },
+    } },
+    prospection: { name: 'Prospection', default: 'service', options: {
+      service:     { name: 'Service des mines', text: 'Des équipes de l’État prospectent : le fonctionnement actuel.' },
+      primes:      { name: 'Primes aux prospecteurs', text: 'Des primes accélèrent la reconnaissance (50 % plus vite) mais la rendent plus chère (frais par case +50 %).', reconSpeed: 1.5, reconCost: 1.5 },
+      concessions: { name: 'Permis de recherche', text: 'Des prospecteurs privés travaillent sous permis : équipes 40 % moins chères, reconnaissance 25 % plus lente.', teamCost: 0.6, reconSpeed: 0.75 },
+    } },
+  },
+};
+
 // Entrepôts durables : chaque agrandissement d'un entrepôt se bâtit en briques (milliers par niveau atteint)
 const WAREHOUSE_BRICKS = 10;
 
@@ -1216,8 +1358,11 @@ const DISTRICT = { minPop: 1000, radius: 2,
   syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };
 // Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)
 // Installation de l'administration exigée par la commission : un siège de ministère tous les 3 mois (mois depuis le débarquement)
+// v3 : les bâtiments du noyau (Résidence, Hôtel des finances, Préfecture en dur) sont attendus au 6e mois ; un siège est
+// attendu 3 mois après la fondation de son ministère (FOUNDING.plan)
 const ADMIN_PLAN = [
-  { months: 3, ministry: 'works' }, { months: 6, ministry: 'commerce' }, { months: 9, ministry: 'economy' },
+  { months: 3, ministry: 'works' }, { months: 6, ministry: 'governor' }, { months: 6, ministry: 'finance' }, { months: 6, ministry: 'interior' },
+  { months: 6, ministry: 'commerce' }, { months: 9, ministry: 'economy' },
   { months: 12, ministry: 'agriculture' }, { months: 15, ministry: 'foreign' }, { months: 18, ministry: 'research' },
 ];
 const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' },
@@ -1269,7 +1414,7 @@ const WORKS_CAP = {
 };
 const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
-const STOP_ORDER = ['economy', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'interior', 'finance'];
+const STOP_ORDER = ['economy', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'governor', 'interior', 'finance'];
 
 // ---------- Dette locale ----------
 const DEBT = {

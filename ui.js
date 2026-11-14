@@ -94,7 +94,7 @@ function hillshade(c) {
   return clamp(1 + slope * 0.00025, 0.85, 1.15);
 }
 
-// Un district vient d'apparaître : le joueur le nomme et nomme son gouverneur (la partie est en pause)
+// Un district vient d'apparaître : le joueur le nomme et nomme son chef (la partie est en pause)
 function renderDistrictDialog() {
   const dlg = document.getElementById('districtDialog');
   if (!dlg || !state.namingDistrict || dlg.open) return;
@@ -104,11 +104,27 @@ function renderDistrictDialog() {
   const c = cellAt(d.x, d.y);
   document.getElementById('districtBody').innerHTML = `<p>${isCapital(c) ? 'La capitale' : cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants : un district naît autour d’elle (${fmt((2 * DISTRICT.radius + 1) ** 2)} cases).</p>`
     + `<p><label>Nom du district<br><input id="districtName" type="text" maxlength="60" value="${esc(d.name)}"></label></p>`
-    + `<p><label>Gouverneur du district<br><input id="districtGov" type="text" maxlength="60" value="${esc(d.chief.name)}"></label><br><small>${esc(d.chief.ethnicity)}, ${fmt(d.chief.age)} ans, compétence ${fmt(d.chief.competence)}/5 · ${politicsText(d.chief.politics)}</small></p>`;
+    + `<p><label>Chef du district<br><input id="districtGov" type="text" maxlength="60" value="${esc(d.chief.name)}"></label><br><small>${esc(d.chief.ethnicity)}, ${fmt(d.chief.age)} ans, compétence ${fmt(d.chief.competence)}/5 · ${politicsText(d.chief.politics)}</small></p>`;
+  dlg.showModal();
+}
+// v3 : cérémonie de fondation — nommer le responsable parmi 2 ou 3 candidats et faire les choix fondateurs (la partie est en pause)
+function renderFoundingDialog() {
+  const dlg = document.getElementById('foundingDialog');
+  if (!dlg || !state.founding || dlg.open || document.getElementById('districtDialog')?.open) return;
+  if (typeof setSpeed === 'function') setSpeed(0);
+  const f = state.founding, id = f.id, choices = FOUNDING_CHOICES[id] || {}, hq = PROJECTS[hqType(id)];
+  const gov = id === 'governor';
+  let html = `<p>${gov ? 'Le chef du pays prend ses fonctions.' : id in FOUNDING.core ? 'Le ministère travaille depuis le débarquement : la cérémonie le fonde officiellement.' : 'Le ministère n’est plus un simple portefeuille : il ouvre son propre bureau, avec son budget.'} `
+    + (hqBuilt(id) ? `Son bâtiment (${hq.name}) est achevé : pleine capacité.` : `Tant que son bâtiment (${hq.name}) n’est pas achevé, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de sa capacité.`) + '</p>';
+  html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === 0 ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité) · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
+  for (const [k, c] of Object.entries(choices)) html += `<h4>${esc(c.name)}</h4><div class="found-opts">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === c.default ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
+  document.getElementById('foundingTitle').textContent = gov ? 'Fondation : le Gouverneur' : `Fondation du ministère : ${bureauName(id)}`;
+  document.getElementById('foundingBody').innerHTML = html + `<p><small>Inscrit au Journal officiel (Gouverneur). Les choix fondateurs ne se refont pas.</small></p>`;
   dlg.showModal();
 }
 function render() {
   renderDistrictDialog();
+  renderFoundingDialog();
   renderHud();
   renderMap();
   renderPanel();
@@ -925,7 +941,7 @@ function cellHtml(c) {
     html += row('Altitude', fmt(c.alt) + ' m');
     html += row('Couverture', fmt(c.coverage * 100) + ' %' + (c.coverage > 0.5 ? ' (administrée)' : ''));
     const dist = districtOf(c);
-    if (dist) html += row('District', `${esc(dist.name)} (gouverneur : ${esc(dist.chief.name)})`);
+    if (dist) html += row('District', `${esc(dist.name)} (chef : ${esc(dist.chief.name)})`);
     html += row('Traversée', formatTravel(c.cross));
     html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
   }
@@ -1165,12 +1181,12 @@ function techAction(k) {
   const T = TECHS[k], type = T.type, prog = R_().programs.find(p => p.tech === k);
   if (prog) return button('research-stop', 'Arrêter le programme', `data-tech="${k}"`);
   if (techDone(k)) return publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
-  if (techAvailable(k) && ministryActive('research') && !ministryShown(techMinistry(k))) return `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
-  if (techAvailable(k) && ministryActive('research')) {
+  if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) return `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
+  if (techAvailable(k) && hqBuilt('research')) {
     const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
     return `Délai visé <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> mois ${button('research-start', 'Lancer un programme', `data-tech="${k}" title="coût ${fmt(programCost(k, f.value))}, équipe comprise"`)}`;
   }
-  return !ministryActive('research') ? `<small>Programme : il faut le ${PROJECTS.hqResearch.name.toLowerCase()}</small>` : '';
+  return !hqBuilt('research') ? `<small>Programme : il faut le ${PROJECTS.hqResearch.name.toLowerCase()}</small>` : '';
 }
 function techLadder(type) {
   const keys = Object.keys(TECHS).filter(k => TECHS[k].type === type);
@@ -1189,8 +1205,8 @@ function techLadderTable(type) {
     let action = '';
     if (prog) action = button('research-stop', 'Arrêter', `data-tech="${k}"`);
     else if (techDone(k)) action = publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
-    else if (techAvailable(k) && ministryActive('research') && !ministryShown(techMinistry(k))) action = `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
-    else if (techAvailable(k) && ministryActive('research')) {
+    else if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) action = `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
+    else if (techAvailable(k) && hqBuilt('research')) {
       const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
       action = `<input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small" title="${f.mode === 'delay' ? 'délai en mois' : 'somme'}"> <small>${f.mode === 'delay' ? 'mois' : ''}</small> ${button('research-start', 'Programme', `data-tech="${k}" title="${f.mode === 'delay' ? `coût ${fmt(programCost(k, f.value))}, équipe comprise` : ''}"`)}`;
     }
@@ -1464,13 +1480,13 @@ const SEC_FN = {
       + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmtP(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
   },
   stateContracts: () => stateContractsHtml(),
-  researchNext: () => nextStepsHtml([...new Set(Object.values(TECHS).map(T => T.type))]) + (ministryActive('research') ? '' : note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`)),
+  researchNext: () => nextStepsHtml([...new Set(Object.values(TECHS).map(T => T.type))]) + (hqBuilt('research') ? '' : note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`)),
   researchDir: (id, k) => { const d = directionOf(k); return `<h3>${d.name}</h3>` + d.sites.map(techLadder).join(''); },
   // Recherche : pas d'arbre, une échelle par type de site ; en tête, la prochaine marche de chaque filière
   researchAll: () => {
     const types = [...new Set(Object.values(TECHS).map(T => T.type))];
     let html = nextStepsHtml(types);
-    if (!ministryActive('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`);
+    if (!hqBuilt('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`);
     for (const m of [...new Set(types.map(t => PROJECTS[facilityTemplate(t)].ministry))]) {
       html += `<h3>${bureauName(m)}</h3>` + types.filter(t => PROJECTS[facilityTemplate(t)].ministry === m).map(techLadder).join('');
     }
@@ -1614,7 +1630,7 @@ function bureauHtml(id) {
 function councilHtml() {
   const list = personalities();
   let html = '';
-  for (const g of ['Gouvernement', 'Directeurs', 'Gouverneurs de district', 'Entreprises publiques', 'Sociétés privées', 'Négociants']) {
+  for (const g of ['Gouvernement', 'Directeurs', 'Chefs de district', 'Entreprises publiques', 'Sociétés privées', 'Négociants']) {
     const xs = list.filter(x => x.group === g);
     if (!xs.length) continue;
     html += `<h3>${g}</h3><div class="people">` + xs.map(({ role, L }) => `<div class="person"><b>${L.name}</b><span class="role">${role}</span><br>`
@@ -1751,13 +1767,15 @@ function kpis(items) {
 function urgentMissionsHtml() {
   const roadmapTypes = ROADMAP.map(r => r.project || hqType(r.ministry));
   const portfolioOf = id => ministryHost(id) === 'governor' ? 'du Gouverneur' : 'des ' + bureauName(ministryHost(id));
+  const hqWhy = id => founded(id) ? `${id === 'governor' ? 'le Gouverneur' : 'le ministère ' + bureauName(id)} quitte ses bureaux de fortune (${fmt(hqFactor(id) * 100)} % de capacité aujourd’hui)`
+    : `détache le ministère ${bureauName(id)} (aujourd’hui un portefeuille ${portfolioOf(id)})`;
   const items = [];
   for (const r of ROADMAP) {
     if (r.ministry) {
       // Siège d'un ministère : échéance en mois depuis le débarquement
       if (hqBuilt(r.ministry)) continue;
       const dueDay = Math.round(r.months * 30.44), left = dueDay - state.day;
-      items.push({ type: hqType(r.ministry), why: `Exigé par la commission avant le ${shortDate(dueDay)} ; détache le ministère ${bureauName(r.ministry)} (aujourd’hui un portefeuille ${portfolioOf(r.ministry)})`,
+      items.push({ type: hqType(r.ministry), why: `Exigé par la commission avant le ${shortDate(dueDay)} ; ${hqWhy(r.ministry)}`,
         stamp: left < 0 ? 'En retard' : left <= 61 ? 'Bientôt' : '', due: dueDay });
       continue;
     }
@@ -1770,7 +1788,7 @@ function urgentMissionsHtml() {
   for (const id of [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)]) {
     const type = hqType(id);
     if (hqBuilt(id) || roadmapTypes.includes(type)) continue;
-    items.push({ type, why: `Détache le ministère ${bureauName(id)} (aujourd’hui un portefeuille ${portfolioOf(id)})`, stamp: '' });
+    items.push({ type, why: hqWhy(id).replace(/^./, c => c.toUpperCase()), stamp: '' });
   }
   let html = '<h3>Missions urgentes</h3>';
   if (!items.length) return html + note('Tout est bâti.');
@@ -1843,6 +1861,7 @@ function governorSummary() {
   let html = alertsHtml();
   html += '<h3>Demandes des ministères</h3>' + dossiersHtml(null) + governorLicensesHtml();
   html += urgentMissionsHtml();
+  html += foundingStateHtml();
   html += recsHtml(null);
   // Sans Relations extérieures, une mission de prospection à la fois
   if (!ministryShown('foreign')) {
@@ -1853,7 +1872,26 @@ function governorSummary() {
   }
   html += '<div class="cols"><div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
     + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).filter(ministryShown).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div></div>';
-  return html + annualReportsHtml();
+  return html + journalOfficielHtml() + annualReportsHtml();
+}
+// Fondation de l'État : chaque institution et ministère, sa fondation (faite ou prévue), son responsable, ses bureaux et sa capacité
+function foundingStateHtml() {
+  let html = '<h3>Fondation de l’État</h3><table class="grid"><tr><th>Institution</th><th>Fondation</th><th>Responsable</th><th>Bureaux</th><th>Capacité</th></tr>';
+  for (const id of foundable()) {
+    const F = (state.foundings || {})[id], when = foundingDayOf(id), L = ministerOf(id), host = ministryHost(id);
+    const fond = F ? (F.done ? `fondé le ${shortDate(F.doneDay ?? F.day)}` : F.day > state.day ? `cérémonie le ${shortDate(F.day)}` : '<span class="stamp">Cérémonie à faire</span>') : when !== null ? `prévue le ${shortDate(when)}` : `à l’achèvement de ${PROJECTS[hqType(id)].name.toLowerCase()}`;
+    const where = host ? `portefeuille ${host === 'governor' ? 'du Gouverneur' : 'des ' + bureauName(host)}` : hqBuilt(id) ? PROJECTS[hqType(id)].name : 'bureaux de fortune';
+    html += `<tr><td>${id === 'governor' ? 'Gouverneur' : bureauName(id)}</td><td>${fond}</td><td>${F && F.done && L ? esc(L.name) + ` (${fmt(L.competence)}/5)` : '—'}</td><td>${where}</td><td>${Math.round(hqFactor(id) * 100)} %</td></tr>`;
+  }
+  return html + '</table>' + note(`Le Gouverneur, les Finances, l’Intérieur et les Travaux publics travaillent dès le débarquement, dans des bureaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité) ; leur cérémonie a lieu toutes les deux semaines. Les autres ministères sont fondés au rythme de la commission, ou à l’achèvement de leur bâtiment : avant, ils sont un portefeuille de leur hôte et ne dépensent rien. Un ministère fondé passe à pleine capacité quand son bâtiment est achevé ; la compétence du responsable joue ${fmt(FOUNDING.ministerEffect * 100)} % par point autour de 3, sans dépasser la pleine capacité.`);
+}
+// Journal officiel : chaque nomination et chaque choix fondateur (date, ministère, ministre, option), le plus récent d'abord
+function journalOfficielHtml() {
+  const J = state.journal || [];
+  let html = '<h3>Journal officiel</h3>';
+  if (!J.length) return html + note('Rien n’est encore inscrit.');
+  return html + '<table class="grid"><tr><th>Date</th><th>Institution</th><th>Responsable</th><th>Objet</th><th>Décision</th></tr>'
+    + J.slice().reverse().map(j => `<tr><td>${shortDate(j.day)}</td><td>${j.ministry === 'governor' ? 'Gouverneur' : bureauName(j.ministry)}</td><td>${esc(j.minister)}</td><td>${esc(j.what)}</td><td>${esc(j.option)}</td></tr>`).join('') + '</table>';
 }
 // Archives du Gouverneur : les rapports annuels (correctifs avant la v3, lot 5), consultables année par année
 function annualReportsHtml() {
@@ -2079,7 +2117,7 @@ function prospectTeamHtml() {
   html += row('Occupées', `${fmt(P.studies.filter(s => !s.why).length)} par des études, ${fmt(Math.max(0, active - (P.idleTeams ?? active) - P.studies.filter(s => !s.why).length))} par des campagnes, ${fmt(P.idleTeams ?? active)} libres`);
   html += row('Coût par mois', fmt((P.teams || 0) * teamWageMonth()));
   html += '</table>';
-  return html + note(`Le personnel des équipes est permanent : il est pourvu comme l’administration (avant les exploitations), payé même sans campagne, et jamais licencié. Une équipe reconnaît une case en ${fmt(SURVEY.reconWeeksPerCell * 7)} jours (frais de terrain : ${fmt(SURVEY.reconCostPerCell)} par case) ; une étude détaillée l’occupe 2 à 3 mois. Les études passent avant les campagnes.`);
+  return html + note(`Le personnel des équipes est permanent : il est pourvu comme l’administration (avant les exploitations), payé même sans campagne, et jamais licencié. Une équipe reconnaît une case en ${fmt(reconWeeks() * 7)} jours (frais de terrain : ${fmt(reconFee())} par case) ; une étude détaillée l’occupe 2 à 3 mois. Les études passent avant les campagnes.`);
 }
 function prospectCampaignsHtml() {
   const P = prospectState(), live = liveCampaigns();
@@ -2148,7 +2186,7 @@ function financeSummary() {
   const a = state.lastWeek || weeklyAccounts();
   const m = WEEKS_PER_MONTH;
   const monthExp = monthlyExpenses();
-  const threshold = DEBT.reserveMonths * monthExp;
+  const threshold = debtOpenMonths() * monthExp;
   const bonds = state.debt.bonds.reduce((t, b) => t + b.principal, 0);
   const loans = activeLoans().reduce((t, l) => t + l.principal + l.arrears, 0);
   const cf = cashFlow4w();
@@ -2164,7 +2202,7 @@ function financeSummary() {
     ['Audit de la monnaie', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'écart' : 'juste', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'neg' : 'pos'],
   ]);
   html += priceIndexHtml() + wagesPricesHtml();
-  html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <input type="number" min="0" max="${fmt(TAX.incomeMax * 100)}" step="1" value="${Math.round(state.taxRate * 100)}" data-rate="income" class="small"> % · Douane à l’importation <input type="number" min="0" max="${fmt(TRADE_TAX.customsMax * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
+  html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <input type="number" min="0" max="${fmt(taxMax() * 100)}" step="1" value="${Math.round(state.taxRate * 100)}" data-rate="income" class="small"> % · Douane à l’importation <input type="number" min="0" max="${fmt(customsMax() * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
   const line = (label, v, cls = '') => row(label, `<span class="${cls}">${fmtSigned(v * m)}</span>`);
 
   // Synthèse
@@ -2216,7 +2254,7 @@ function financeSummary() {
   // Dette : encours, échéances, taux
   html += '<h3>Dette</h3>';
   html += state.debt.open
-    ? note(`Marché des obligations ouvert : ${fmt(DEBT.maturityYears)} ans à ${fmt(DEBT.ratePerYear * 100)} %, sur la réserve privée.`)
+    ? note(`Marché des obligations ouvert : ${fmt(DEBT.maturityYears)} ans à ${fmt(bondRate() * 100)} %, sur la réserve privée.`)
     : `<p>Marché des obligations fermé : il ouvre quand la réserve privée atteint trois mois de dépenses récurrentes. En attendant, crédit de trésorerie (${fmt(DEBT.creditRate * 100)} %, ${fmt(DEBT.creditYears)} an) pour le seul déficit courant.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
   if (state.debt.bonds.length || (state.loans || []).length) {
     html += '<table class="grid"><tr><th>Dette</th><th>Encours</th><th>Taux</th><th>Mensualité</th><th>Échéance</th><th>État</th></tr>';
@@ -2612,7 +2650,7 @@ function costReport() {
   return { rows, kmPN, kmMN, north, ironCell, parts };
 }
 function costReportHtml() {
-  if (!ministryShown('economy')) return `<h3>Coûts de production comparés</h3><p><span class="stamp">Bloqué</span> Pas d’étude des coûts tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
+  if (!hqBuilt('economy')) return `<h3>Coûts de production comparés</h3><p><span class="stamp">Bloqué</span> Pas d’étude des coûts tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
   const R = costReport();
   let html = `<h3>Coûts de production comparés</h3><table class="grid"><tr><th>Bien (unité)</th><th>Coût local</th><th>Local rendu au port</th><th>Local rendu au nord</th><th>Importé, au port</th><th>Importé, rendu au nord</th></tr>`;
   for (const r of R.rows) {
@@ -2720,7 +2758,7 @@ function economySummary() {
 
   // Bilan des ressources : d'où vient chaque bien et où il va (moyenne des quatre dernières semaines, par mois)
   const hist = state.goodsHist || [];
-  if (!ministryShown('economy')) html += `<h3>Bilan des ressources (par mois)</h3><p><span class="stamp">Bloqué</span> Pas de bilan des ressources tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
+  if (!hqBuilt('economy')) html += `<h3>Bilan des ressources (par mois)</h3><p><span class="stamp">Bloqué</span> Pas de bilan des ressources tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
   else if (hist.length) {
     const m = WEEKS_PER_MONTH / hist.length;
     const avg = (g, k) => hist.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
@@ -3299,7 +3337,7 @@ function commerceSummary() {
   html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
   html += warehouseGoodsHtml();
   const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly);
-  if (!ministryShown('commerce')) html += `<h3>Commande spéciale (sans attendre le Commerce)</h3><p><span class="stamp">Bloqué</span> Pas de commande spéciale tant que le Commerce n’a pas son siège (${PROJECTS[hqType('commerce')].name.toLowerCase()}) : pas de stock de précaution.</p></div></div>`;
+  if (!hqBuilt('commerce')) html += `<h3>Commande spéciale (sans attendre le Commerce)</h3><p><span class="stamp">Bloqué</span> Pas de commande spéciale tant que le Commerce n’a pas son siège (${PROJECTS[hqType('commerce')].name.toLowerCase()}) : pas de stock de précaution.</p></div></div>`;
   else html += `<h3>Commande spéciale (sans attendre le Commerce)</h3>
     <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>
     <p class="quote" id="spQuote"></p></div></div>`;
@@ -3695,8 +3733,8 @@ function techCardHtml(k, full = false, showTutelle = true) {
   if (techDone(k)) action = `<small>Au point le ${shortDate(t.doneDay)}.</small>`;
   else if (R_().programs.some(p => p.tech === k)) action = '<small>Programme en cours.</small>';
   else if (!techAvailable(k)) action = `<small class="warn">Après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}.</small>`;
-  else if (!ministryActive('research')) action = '<small>Programme impossible pour l’instant.</small>';
-  else if (!ministryShown(techMinistry(k))) action = `<small>Programme impossible tant que ${bureauName(techMinistry(k))} n’a pas son siège.</small>`;
+  else if (!hqBuilt('research')) action = '<small>Programme impossible pour l’instant.</small>';
+  else if (!hqBuilt(techMinistry(k))) action = `<small>Programme impossible tant que ${bureauName(techMinistry(k))} n’a pas son siège.</small>`;
   else {
     const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
     const est = f.mode === 'delay' ? `coût ${fmt(programCost(k, f.value))}, équipe comprise` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
@@ -3926,12 +3964,14 @@ function projectSheetHtml(p) {
   html += '<div class="cols">';
 
   // Matériaux
-  html += '<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>Sur place</th><th>En route</th><th>En entrepôt</th><th>En mer</th></tr>';
+  const byCommission = FOUNDING.commission.includes(p.type); // bâtiment d'institution : la commission en apporte les matériaux
+  html += `<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>Sur place</th><th>En route</th><th>En entrepôt</th><th>En mer</th>${byCommission ? '<th>Commission</th>' : ''}</tr>`;
   for (const m in p.materials) {
     const w = materialWhere(m, d);
-    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(w.port)}</td><td>${fmt(w.sea)}</td></tr>`;
+    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(w.port)}</td><td>${fmt(w.sea)}</td>${byCommission ? `<td>${fmt(commissionCover(p, m))}</td>` : ''}</tr>`;
   }
   html += '</table>';
+  if (byCommission) html += note('Les navires de la commission apportent les matériaux de ce bâtiment : débarqués sur le quai (en concurrence avec le commerce) et portés directement sur le chantier, sans rien payer.');
   html += note('Provenance automatique : l’entrepôt le plus proche, puis la production locale, et le Commerce importe le reste par la route la moins chère (prix au marché, douane comprise).');
   html += '</div>';
 
@@ -4054,7 +4094,7 @@ function onAction(btn) {
     case 'dossier-refuse': decideDossier(id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
-    case 'special-order': if (!ministryShown('commerce')) { toast('Pas de commande spéciale tant que le Commerce n’a pas son siège.'); break; } toast(placeImport(ui.spGood, Number(ui.spQty), false, GOODS[ui.spGood].fleet ? 'state' : 'snd') || 'Commande passée'); break;
+    case 'special-order': if (!hqBuilt('commerce')) { toast('Pas de commande spéciale tant que le Commerce n’a pas son siège.'); break; } toast(placeImport(ui.spGood, Number(ui.spQty), false, GOODS[ui.spGood].fleet ? 'state' : 'snd') || 'Commande passée'); break;
     case 'folder-page': ui.pages[btn.dataset.key] = btn.dataset.title; saveUiPrefs(); break;
     case 'goto-folder': {
       // Ouvrir le dossier s'il est refermé, puis l'amener sous les yeux
@@ -4152,6 +4192,17 @@ function setupUi() {
     render();
   });
   document.getElementById('districtDialog')?.addEventListener('cancel', e => e.preventDefault()); // il faut nommer le district
+  document.getElementById('foundingOk')?.addEventListener('click', e => {
+    e.preventDefault();
+    const dlg = document.getElementById('foundingDialog'), id = (state.founding || {}).id, ch = {};
+    const pick = Number((dlg.querySelector('input[name="fcand"]:checked') || {}).value || 0);
+    for (const k in FOUNDING_CHOICES[id] || {}) { const x = dlg.querySelector(`input[name="fc-${k}"]:checked`); if (x) ch[k] = x.value; }
+    const err = completeFounding(pick, ch);
+    dlg.close();
+    toast(err || 'Fondation inscrite au Journal officiel');
+    render();
+  });
+  document.getElementById('foundingDialog')?.addEventListener('cancel', e => e.preventDefault()); // la cérémonie va jusqu'au bout
   document.getElementById('export').addEventListener('click', exportGame);
   const choicesBtn = document.getElementById('choices');
   if (choicesBtn) choicesBtn.addEventListener('click', exportChoices);
@@ -4259,12 +4310,12 @@ function setupUi() {
     if (e.target.dataset.rate) {
       const v = Math.max(0, Number(e.target.value) || 0) / 100;
       if (e.target.dataset.rate === 'income') {
-        const nv = Math.min(TAX.incomeMax, v), up = nv - state.taxRate;
+        const nv = Math.min(taxMax(), v), up = nv - state.taxRate;
         // relever l'impôt mécontente les ménages qui le paient (fondateurs d'abord) ; le baisser les apaise un peu
         if (up) addDiscontent({ founders: up * 100 * (up > 0 ? TAX.discontentPerPoint : TAX.reliefPerPoint), migrants: up * 100 * (up > 0 ? TAX.discontentPerPoint / 2 : TAX.reliefPerPoint / 2) });
         state.taxRate = nv;
       }
-      else if (e.target.dataset.rate === 'customs') state.customsRate = Math.min(TRADE_TAX.customsMax, v);
+      else if (e.target.dataset.rate === 'customs') state.customsRate = Math.min(customsMax(), v);
       else if (e.target.dataset.rate === 'corporate') state.corporateTaxRate = Math.min(0.5, v);
       else if (e.target.dataset.rate === 'entReserve') state.entReserveMonths = clamp(Math.round(v * 100), 0, 24);
       else state.dividendRate = Math.min(1, v);
