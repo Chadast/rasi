@@ -600,14 +600,16 @@ const ministryShown = id => founded(id);
 const FX_MUL = ['endowment', 'officeOpex', 'coverage', 'taxCollect', 'worksProd', 'corpsNWage', 'bahariShip', 'continentFlow', 'bahariSkilled',
   'indepYield', 'indepHa', 'loggingOutput', 'forestDepletion', 'fishOutput', 'fishRegrowth', 'reconCost', 'reconSpeed', 'teamCost'];
 const FX_SET = ['taxRate', 'customsRate', 'taxMax', 'customsMax', 'creditCapMonths', 'reserveMonths', 'jobOrder', 'licenseMode', 'concessionAuto',
-  'publicLevels', 'expansionToDividend', 'privateMining'];
+  'publicLevels', 'expansionToDividend', 'privateMining', 'entDoctrine'];
 let fxCache = null;
-const chosenOption = (m, k) => { const F = (state.foundings || {})[m], C = FOUNDING_CHOICES[m][k], o = F && F.choices && F.choices[k]; return o && C.options[o] ? o : C.default; };
+const chosenOption = (m, k) => { const F = (state.foundings || {})[m], C = FOUNDING_CHOICES[m][k], o = F && F.choices && F.choices[k]; return o && C.options[o] ? o : C.keepCurrentUntilChosen ? null : C.default; };
 function fxAll() {
   if (fxCache && fxCache.state === state && fxCache.v === (state.fxVersion || 0)) return fxCache;
   const mul = {}, add = {}, set = {}, groups = {};
   for (const m in FOUNDING_CHOICES) for (const k in FOUNDING_CHOICES[m]) {
-    for (const [key, v] of Object.entries(FOUNDING_CHOICES[m][k].options[chosenOption(m, k)])) {
+    const o = chosenOption(m, k);
+    if (!o) continue; // pas encore choisi : le fonctionnement actuel
+    for (const [key, v] of Object.entries(FOUNDING_CHOICES[m][k].options[o])) {
       if (key === 'discontentGroups') { for (const g in v) groups[g] = (groups[g] || 0) + v[g]; continue; }
       if (key === 'name' || key === 'text' || key === 'relations') continue;
       if (FX_MUL.includes(key)) mul[key] = (mul[key] ?? 1) * v;
@@ -3145,7 +3147,8 @@ function expandWarehouse(w) {
 // Chantier d'agrandissement : les matériaux et le travail du chantier d'origine, × 0,6 × niveau atteint
 function createExpansion(f) {
   const lvl = f.level || 1;
-  if (!f.firm && !fxS('publicLevels', true)) return 'Doctrine industrielle (Économie) : les sites publics ne s’agrandissent pas par niveaux ; bâtir un nouveau site.';
+  if (!f.firm && !fxS('publicLevels', true)) return fxS('entDoctrine') === 'privee' ? 'Doctrine industrielle (Économie), initiative privée : les sites publics ne grandissent plus.'
+    : 'Doctrine industrielle (Économie), mixte : les sites publics ne s’agrandissent pas par niveaux ; l’entreprise bâtit elle-même de nouveaux sites sur ses bénéfices.';
   if (lvl >= EXPAND.maxLevel) return 'Ce site est déjà à son niveau maximal.';
   if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
   if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce site est déjà en cours.';
@@ -3633,13 +3636,23 @@ const entWagesMonth = t => publicSites(t).reduce((s, f) => s + Object.entries(f.
 const entSafetyReserve = t => entWagesMonth(t) * entReserveMonths();
 function entInvestStatus(t) {
   const ent = state.enterprises[t], def = FACILITIES[t], g = def.output;
-  const hist = ent.marginHist || [];
+  const hist = ent.marginHist || [], doc = fxS('entDoctrine');
+  if (doc === 'etat') return { ok: false, why: 'État entrepreneur : c’est vous qui décidez des agrandissements (colonne « Niveau » de chaque site)' };
+  if (doc === 'privee') return { ok: false, why: 'initiative privée : les sites publics ne grandissent plus' };
   if (state.projects.some(p => p.entType === t && p.status === 'active')) return { ok: false, why: 'un agrandissement est déjà en chantier' };
   if ((ent.advance || 0) > 0) return { ok: false, why: 'avance du Trésor à rembourser d’abord' };
   if (hist.length < ENTERPRISE.investMonths || hist.slice(0, ENTERPRISE.investMonths).some(m => m <= 0))
     return { ok: false, why: `marge positive depuis moins de ${fmt(ENTERPRISE.investMonths)} mois` };
   const monthOut = (ent.week.output || 0) * WEEKS_PER_MONTH;
   if (salesOf(g).piling || (ent.unsold[g] || 0) > Math.max(1, monthOut) * ENTERPRISE.maxStockMonths) return { ok: false, why: 'le stock s’accumule : la demande ne suit pas' };
+  const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
+  if (doc === 'mixte') { // doctrine mixte : l'entreprise grandit en bâtissant un nouveau site (au coût de base), jamais par niveaux
+    for (const q in def.max) { const freeQ = Math.max(0, availableLabor(q) - corpsHired(q)); if (def.max[q] > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres pour un nouveau site (${fmtP(freeQ)} pour ${fmtP(def.max[q])} postes)` }; }
+    for (const [m, q] of Object.entries(PROJECTS[facilityTemplate(t)].materials)) { const have = physicalStock(m); if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` }; }
+    const cost = siteBuildCost(t), free = ent.cash - entSafetyReserve(t) - locked;
+    if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants pour un nouveau site (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
+    return { ok: true, newSite: true, cost };
+  }
   const sites = publicSites(t).filter(f => (f.level || 1) < siteMaxLevel(f) && !f.ruin).sort((a, b) => (a.level || 1) - (b.level || 1));
   if (!sites.length) return { ok: false, why: 'tous les sites sont au niveau maximal' };
   const f = sites[0];
@@ -3655,7 +3668,6 @@ function entInvestStatus(t) {
   }
   const cost = Object.entries(tpl.materials).reduce((s, [m, q]) => s + Math.ceil(q * k) * sndPrice(m), 0)
     + Object.entries(tpl.labor).reduce((s, [q, l]) => s + Math.ceil(l.monthMen * k) * WAGES[q], 0);
-  const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
   const free = ent.cash - entSafetyReserve(t) - locked;
   if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
   return { ok: true, site: f, cost };
@@ -3664,14 +3676,19 @@ function enterpriseInvest() {
   for (const t in state.enterprises) {
     const st = entInvestStatus(t);
     state.enterprises[t].investWhy = st.ok ? null : st.why;
+    state.enterprises[t].investFail = null; // dernier échec du lancement (case indisponible), affiché jusqu'au mois suivant
     if (!st.ok) continue;
     const before = state.projects.length;
-    if (createExpansion(st.site)) continue;
+    if (st.newSite) { // doctrine mixte : un nouveau site, à l'endroit que le catalogue choisirait
+      const p0 = createProject(facilityTemplate(t)), err = launchProject(p0);
+      if (err) { state.projects = state.projects.filter(x => x !== p0); state.enterprises[t].investFail = `pas de nouveau site possible (${err})`; continue; }
+    } else if (createExpansion(st.site)) continue;
     const p = state.projects[before];
     if (!p) continue;
     p.entType = t;
     p.name += ' (sur ses bénéfices)';
-    addLog(`${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ).`);
+    addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
+      : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ).`);
   }
 }
 
@@ -5479,7 +5496,8 @@ const unitsOf = (f, staff) => Math.floor(Math.min(...Object.entries(staffUnit(f)
 const unitSize = f => Object.values(staffUnit(f)).reduce((t, n) => t + n, 0);
 const adjStaff = f => Object.keys(staffUnit(f)).reduce((t, q) => t + (f.wanted[q] || 0), 0);
 // Sites publics : mode automatique (par défaut) ou fixe, et effectif minimal (en personnes) ; les sociétés privées sont toujours en automatique
-const staffMode = f => f.firm ? 'auto' : f.staffMode || 'auto';
+// État entrepreneur : l'effectif de chaque site public est le vôtre (fixe) ; sinon automatique, sauf site repris en main
+const staffMode = f => f.firm ? 'auto' : fxS('entDoctrine') === 'etat' ? 'fixed' : f.staffMode || 'auto';
 const staffMin = f => f.firm ? 0 : f.staffMin || 0;
 const freeActives = q => Math.max(0, freeForResearch(q) - ((state.researchStaff || {})[q] || 0));
 const siteOwnerName = f => f.firm ? (firmById(f.firm) || {}).name || 'Société privée' : ENTERPRISES[f.type].name;
@@ -5824,7 +5842,7 @@ const REC_GEN = {
       // le pays importe encore ce que l'entreprise produit : un site peut grandir
       else if (sites.length && b.imp + exportDemandMonth(g).q > 0 && (cover === null || cover < STAFFING.coverLow)) {
         const f = sites.slice().sort((a, c) => freeHa(cellAt(c.x, c.y)) - freeHa(cellAt(a.x, a.y)))[0], ex = exportDemandMonth(g);
-        if (freeHa(cellAt(f.x, f.y)) > 0) out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
+        if (freeHa(cellAt(f.x, f.y)) > 0 && fxS('publicLevels', true)) out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
           text: `${ENTERPRISES[t].name} vendent ce qu’elles produisent${b.imp > 1e-6 ? ` et le pays importe encore ${cargo(g, b.imp)} par mois` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ;' : ', et'} l’étranger en attend ${cargo(g, ex.q)} de plus par mois` : ''}. Le site ${facilityName(f)} a ${fmt(freeHa(cellAt(f.x, f.y)))} ha libres autour de lui : un agrandissement (+50 % de postes) remplacerait une partie des importations.`, go: goTo('holdings') });
       }
     }

@@ -1212,10 +1212,12 @@ const FOUNDING_CHOICES = {
     } },
   },
   economy: {
-    doctrine: { name: 'Doctrine industrielle', default: 'etat', options: {
-      etat:   { name: 'État entrepreneur', text: 'Les sites publics s’agrandissent par niveaux à volonté : le fonctionnement actuel.' },
-      mixte:  { name: 'Mixte', text: 'Pas d’agrandissement par niveaux des sites publics : on bâtit un nouveau site pour produire plus.', publicLevels: false },
-      privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus (leur budget d’expansion part en dividende) ; les prêts aux sociétés privées coûtent 1 point de moins.', publicLevels: false, expansionToDividend: true, privateLoanRate: -0.01 },
+    // Qui décide pour les entreprises publiques : vous (État entrepreneur), elles (mixte), ou le privé prend le relais.
+    // keepCurrentUntilChosen : sans cérémonie (avant la fondation de l'Économie, anciennes parties), le fonctionnement actuel, aucune des trois.
+    doctrine: { name: 'Doctrine industrielle', default: 'etat', keepCurrentUntilChosen: true, options: {
+      etat:   { name: 'État entrepreneur', text: 'Vous pilotez les entreprises publiques, rien n’est automatique : vous décidez des agrandissements (par niveaux) et de l’effectif de chaque site. Leur budget d’expansion annuel revient au Trésor en dividende.', entDoctrine: 'etat', expansionToDividend: true },
+      mixte:  { name: 'Mixte', text: 'Les entreprises publiques se gèrent seules : elles embauchent selon leurs ventes et grandissent en bâtissant de nouveaux sites sur leurs bénéfices (pas d’agrandissement par niveaux). Vous réglez le dividende et pouvez reprendre un site en main (effectif fixe).', entDoctrine: 'mixte', publicLevels: false },
+      privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus, ni par niveaux ni par de nouveaux sites (leur budget d’expansion part en dividende) ; leurs effectifs suivent les ventes ; les prêts aux sociétés privées coûtent 1 point de moins : le privé prend le relais.', entDoctrine: 'privee', publicLevels: false, expansionToDividend: true, privateLoanRate: -0.01 },
     } },
     sousSol: { name: 'Propriété du sous-sol', default: 'mixte', options: {
       etat:        { name: 'Domaine de l’État', text: 'Toutes les mines et carrières sont publiques : aucune société privée n’en ouvre.', privateMining: 'none' },

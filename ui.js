@@ -117,7 +117,7 @@ function renderFoundingDialog() {
   let html = `<p>${gov ? 'Le chef du pays prend ses fonctions.' : id in FOUNDING.core ? 'Le ministère travaille depuis le débarquement : la cérémonie le fonde officiellement.' : 'Le ministère n’est plus un simple portefeuille : il ouvre son propre bureau, avec son budget.'} `
     + (hqBuilt(id) ? `Son bâtiment (${hq.name}) est achevé : pleine capacité.` : `Tant que son bâtiment (${hq.name}) n’est pas achevé, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de sa capacité.`) + '</p>';
   html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === 0 ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité) · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
-  for (const [k, c] of Object.entries(choices)) html += `<h4>${esc(c.name)}</h4><div class="found-opts">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === c.default ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
+  for (const [k, c] of Object.entries(choices)) html += `<h4>${esc(c.name)}</h4><div class="found-opts">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === c.default ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
   document.getElementById('foundingTitle').textContent = gov ? 'Fondation : le Gouverneur' : `Fondation du ministère : ${bureauName(id)}`;
   document.getElementById('foundingBody').innerHTML = html + `<p><small>Inscrit au Journal officiel (Gouverneur). Les choix fondateurs ne se refont pas.</small></p>`;
   dlg.showModal();
@@ -2551,6 +2551,24 @@ function projectionHtml() {
   return html + note('Hypothèses : recettes propres et fonctionnement au rythme de la semaine écoulée ; dotation selon le calendrier de la commission (' + ENDOWMENT.map(e => `${fmt(e.amount)} jusqu’à l’an ${e.upToYear}`).join(', ') + ', puis rien) ; investissements engagés : le reste à payer des chantiers publics en cours, réparti jusqu’à leur fin prévue ; échéances : obligations, crédit de trésorerie et mensualités des prêts étrangers. Les nouveaux chantiers, emprunts et réformes n’y sont pas.');
 }
 // Politique du capital des entreprises publiques (Finances) : dividende, réserve de sécurité, agrandissements automatiques
+// Doctrine industrielle (choix fondateur de l'Économie) : qui décide pour les entreprises publiques
+function doctrineLine() {
+  const d = fxS('entDoctrine'), F = (state.foundings || {}).economy;
+  const txt = d === 'etat' ? 'État entrepreneur. Vous décidez des agrandissements et de l’effectif de chaque site : rien n’est automatique.'
+    : d === 'mixte' ? 'mixte. Les entreprises embauchent selon leurs ventes et bâtissent de nouveaux sites sur leurs bénéfices ; vous pouvez reprendre un site en main (effectif fixe).'
+    : d === 'privee' ? 'initiative privée. Les sites publics ne grandissent plus et leurs effectifs suivent les ventes ; le privé prend le relais.'
+    : `${F && F.done ? 'celle d’origine (partie commencée avant la v3)' : 'pas encore choisie (cérémonie de l’Économie)'}. Les entreprises embauchent selon leurs ventes et s’agrandissent par niveaux sur leurs bénéfices.`;
+  return `<p><b>Doctrine industrielle</b> : ${txt}</p>`;
+}
+// Croissance d'une entreprise publique sur ses bénéfices, lue en direct (la doctrine s'applique dès la cérémonie)
+function growthStatus(t) {
+  const e = state.enterprises[t], busy = state.projects.find(p => p.entType === t && p.status === 'active');
+  if (busy) return `en chantier : ${busy.name} (${fmt(busy.progress * 100)} %)`;
+  const st = entInvestStatus(t);
+  if (!st.ok) return `<small>${st.why}</small>`;
+  if (e.investFail) return `<small>${e.investFail}</small>`;
+  return st.newSite ? 'nouveau site possible au prochain mois' : 'possible au prochain mois';
+}
 function capitalPolicyHtml() {
   const ents = Object.keys(state.enterprises);
   const entCash = ents.reduce((t, k) => t + state.enterprises[k].cash, 0) + state.snd.cash;
@@ -2558,16 +2576,15 @@ function capitalPolicyHtml() {
   html += `<div class="form">Dividende <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices du mois · Réserve de sécurité <input type="number" min="0" max="24" step="1" value="${entReserveMonths()}" data-rate="entReserve" class="small"> mois de salaires</div>`;
   html += `<table class="grid"><tr><th>Trésor</th><th>Entreprises publiques (Société comprise)</th><th>Ensemble</th></tr><tr><td>${fmt(state.treasury)}</td><td>${fmt(entCash)}</td><td><b>${fmt(state.treasury + entCash)}</b></td></tr></table>`;
   if (ents.length) {
-    html += '<table class="grid"><tr><th>Entreprise</th><th>Trésorerie</th><th>Réserve de sécurité</th><th>Disponible pour investir</th><th>Marge (3 derniers mois)</th><th>Agrandissement automatique</th></tr>';
+    html += '<table class="grid"><tr><th>Entreprise</th><th>Trésorerie</th><th>Réserve de sécurité</th><th>Disponible pour investir</th><th>Marge (3 derniers mois)</th><th>Croissance sur ses bénéfices</th></tr>';
     for (const t of ents) {
       const e = state.enterprises[t], res = entSafetyReserve(t);
-      const busy = state.projects.find(p => p.entType === t && p.status === 'active');
       html += `<tr><td>${ENTERPRISES[t].name}</td><td>${fmt(e.cash)}</td><td>${fmt(res)}</td><td>${fmt(Math.max(0, e.cash - res))}</td><td>${(e.marginHist || []).slice(0, 3).map(v => fmtSigned(v)).join(' · ') || '—'}</td>`
-        + `<td>${busy ? `en chantier : ${busy.name} (${fmt(busy.progress * 100)} %)` : e.investWhy ? `<small>${e.investWhy}</small>` : 'possible au prochain mois'}</td></tr>`;
+        + `<td>${growthStatus(t)}</td></tr>`;
     }
     html += '</table>';
   }
-  return html + note(`Chaque mois, chaque entreprise publique verse le dividende au Trésor, garde sa réserve de sécurité, et le reste de ses bénéfices finance automatiquement l’agrandissement d’un site, aux mêmes conditions que le privé : marge positive depuis ${fmt(ENTERPRISE.investMonths)} mois, invendu sous ${fmt(ENTERPRISE.maxStockMonths)} mois de production, actifs libres pour les nouveaux postes, matériaux présents dans le pays. L’agrandissement reste un chantier : l’entreprise achète les matériaux et embauche elle-même.`);
+  return html + doctrineLine() + note(`Chaque mois, chaque entreprise publique verse le dividende au Trésor, garde sa réserve de sécurité, et le reste de ses bénéfices finance automatiquement sa croissance (selon la doctrine industrielle : l’agrandissement d’un site, ou un nouveau site en doctrine mixte ; rien en État entrepreneur ni en initiative privée), aux mêmes conditions que le privé : marge positive depuis ${fmt(ENTERPRISE.investMonths)} mois, invendu sous ${fmt(ENTERPRISE.maxStockMonths)} mois de production, actifs libres pour les nouveaux postes, matériaux présents dans le pays. L’agrandissement reste un chantier : l’entreprise achète les matériaux et embauche elle-même.`);
 }
 // Répartition annuelle de l'excédent des sociétés publiques (patch v2, Finances) : au bilan, par société, l'excédent de
 // trésorerie au-delà d'un seuil de sécurité (mois de charges) se répartit en dividende, réserve, et programme d'expansion.
@@ -2893,7 +2910,7 @@ function enterpriseSheetHtml(only) {
   { const techs = [...new Set(publicSites(only).filter(f => !f.ruin).flatMap(f => adoptableTechs(f)))];
     html += `<p>Modernisation : ${techs.length ? techs.map(k => TECHS[k].name).join(', ') + ' ' + button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${only}"`) : 'rien à adopter pour l’instant'}.</p>`; }
   html += `<p>Ventes ${ofGood(FACILITIES[only].output)} : ${salesBrief(FACILITIES[only].output)}. ${button('open-sec', 'Détail au Commerce', `data-id="commerce" data-sec="Marché intérieur"`)}</p>`;
-  html += `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; agrandissement automatique : ${e.ent.investWhy ? e.ent.investWhy : state.projects.some(p => p.entType === only && p.status === 'active') ? 'en chantier' : 'possible au prochain mois'}.</p>`;
+  html += doctrineLine() + `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; croissance sur ses bénéfices : ${growthStatus(only)}.</p>`;
   html += '<h3>Sites</h3>';
     html += '<table class="grid"><tr><th>Exploitation</th><th>Effectif voulu</th><th>Ajustement</th><th>Présents</th><th>Production / sem.</th><th>Stock sur place</th><th>Expédiée vers</th><th>Niveau</th><th>Blocages</th></tr>';
     for (const f of publicSites(only)) {
@@ -2903,7 +2920,7 @@ function enterpriseSheetHtml(only) {
         + ` ${button('staff-max', 'maximum', `data-id="${f.id}"`)}`;
       const present = Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)} ${q}`).join(' · ');
       const stock = [...Object.keys(inputsOf(def)), def.output].map(g => cargo(g, d.stock[g] || 0)).join(', ');
-      const adj = `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`
+      const adj = (fxS('entDoctrine') === 'etat' ? 'fixe <small>(État entrepreneur)</small>' : `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`)
         + `<br><small>minimum</small> <input type="text" inputmode="numeric" value="${f.staffMin || 0}" data-staff-min="${f.id}" class="small" title="Effectif minimal (personnes) que l’ajustement ne franchit jamais">`
         + `<br><small>couverture ${coverText(f.cover ?? producerCover(entOf(f), def.output))}</small>`;
       html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${adj}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
