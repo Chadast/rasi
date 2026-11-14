@@ -181,4 +181,20 @@ Tout cela ferait énormément de micromanagement. Principe : le joueur règle un
 - **Participations publiques** : les agrandissements utiles arrivent en dossier (un clic), au lieu d'être cherchés site par site.
 - Le même principe vaut ailleurs : par exemple, les licences automatiques du Commerce devraient suivre une règle, pas tout accorder.
 
-## Commerce, Économie, Agriculture (à faire)
+## Commerce (validé)
+
+### Régime d'importation : comment se décident les licences
+
+La Société nationale de distribution reste la seule importatrice : l'ouverture du régime d'importation est prévue après la v3, une fois le cabotage fait. La politique commerciale par famille (régime, douane, plafond en valeur, stock de sécurité) reste le levier de tous les jours.
+
+- **Par règle** (remplace « Licences automatiques », qui accordaient tout sans règle) : le Commerce accorde seul. Il refuse si le pays a déjà le bien en stock, ou si ses producteurs ont des invendus ou des ouvriers en trop ; il réduit la licence à la place qui reste au port d'arrivée et au vrai besoin mesuré (trois mois de ventes moyennes, pas les pics). Chaque décision est expliquée. Les matériaux des chantiers de l'État passent par les commandes de l'État, pas par les licences des commerçants.
+- **Au cas par cas** (actuel) : le joueur décide, avec l'avis de la règle sous les yeux.
+- **Contingents** : plus de licences ; chaque famille a un plafond annuel en valeur, obligatoire, et la Société nationale importe seule dans cette limite. L'or est tenu ; risque de pénurie.
+
+### Régime d'exportation
+
+- **Libre** (actuel) : les producteurs vendent eux-mêmes à l'étranger.
+- **Patente d'exportation** (milieu) : les producteurs exportent eux-mêmes, mais chaque exportateur tient une patente annuelle du Commerce (droit fixe par an, réglable). Elle s'accorde par règle (un producteur en activité, sans manquement grave), se renouvelle d'office, se retire après des livraisons manquées. Le Commerce peut plafonner les volumes exportés par famille pour garder l'approvisionnement intérieur. Recette : les patentes, en plus du droit de sortie.
+- **Office de commercialisation** : un vrai organisme (entreprise publique). Il achète toute la production exportable des biens couverts (d'abord l'huile de palme) à un prix au producteur fixé chaque année par une règle (par exemple 85 % du prix mondial moyen des trois dernières années), revend à l'étranger au prix mondial et signe les contrats d'export. Sa marge fait sa caisse et son dividende au Trésor ; les producteurs ne peuvent plus exporter eux-mêmes ; quand le prix mondial baisse, l'office amortit et le producteur garde son prix. Remplace la simple taxe de 15 %.
+
+## Économie, Agriculture (à faire)
