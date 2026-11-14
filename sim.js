@@ -2168,7 +2168,7 @@ function startProgram(k, mode, value) {
   addLog(`${bureauName(techMinistry(k))} : programme de recherche « ${TECHS[k].name} » lancé (${mode === 'delay' ? `en ${fmt(p.months)} mois, coût estimé ${fmt(p.cost)}` : `crédit de ${fmt(p.amount)}, fin estimée ${etaWeeksText(techEtaWeeks(k, p))}`}).`);
   return null;
 }
-const etaWeeksText = w => !isFinite(w) ? 'jamais à ce rythme' : `le ${shortDate(state.day + Math.round(w * 7))}`;
+const etaWeeksText = w => !isFinite(w) || w > 5200 ? 'jamais à ce rythme' : `le ${shortDate(state.day + Math.round(w * 7))}`;
 // Chaque semaine : l'apprentissage (production du secteur) et les programmes font avancer les améliorations
 // Actifs libres pour l'équipe d'un programme : après l'administration, les exploitations, le corps, les chantiers privés et les commerçants
 const freeForResearch = q => Math.max(0, availableLabor(q) - corpsHired(q) - ((state.privateBuilders || {})[q] || 0) - merchantJobs(q));

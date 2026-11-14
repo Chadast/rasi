@@ -972,7 +972,15 @@ function renderDrawer() {
   // Ne pas reconstruire le volet pendant que le joueur saisit une valeur
   const f = document.activeElement;
   if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT')) return;
-  el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise === 'snd' ? sndSheetHtml() : ui.enterprise === 'snt' && state.snt ? sntSheetHtml() : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
+  // Une page qui échoue ne doit pas laisser l'ancienne à l'écran (on croirait avoir cliqué ailleurs) : on le dit
+  try {
+    el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise === 'snd' ? sndSheetHtml() : ui.enterprise === 'snt' && state.snt ? sntSheetHtml() : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
+  } catch (e) {
+    console.error(e);
+    el.innerHTML = `<div class="bureau-head"><h2>${ui.bureau ? bureauName(ui.bureau) : 'Fiche'}</h2>${button('close', '✕', 'class="close" title="Fermer"')}</div>`
+      + `<p class="warn">Cette page n’a pas pu s’afficher (${e.message}). Signalez-le avec une sauvegarde exportée.</p>`;
+    return;
+  }
   tidyPage(el);
   foldDrawer(el, ui.project ? 'fiche' : ui.enterprise ? 'entreprise' : `${ui.bureau}:${ui.tab}`);
   markCutCards(el);
@@ -2975,7 +2983,8 @@ function contractCard(x) {
   if (x.kind === 'Livraison') return contractCardDelivery(x);
   if (x.kind === 'Achat') return contractCardSupplier(x);
   if (x.kind === 'Accord commercial') return contractCardAgreement(x);
-  return contractCardLoan(x);
+  if (x.kind && x.kind.startsWith('Prêt')) return contractCardLoan(x);
+  return '';
 }
 function contractTrack(c) {
   const g = c.good;
@@ -3104,7 +3113,7 @@ function commerceSummary() {
   // Contrats de commerce : l'export n'existe que vers un pays qui achète, sous contrat
   html += '<div class="cols"><div><h3>Contrats de commerce</h3>';
   if (state.contracts.length) {
-    html += state.contracts.map(contractCard).join('');
+    html += stateContracts().filter(x => x.kind === 'Livraison').map(contractCard).join('');
     html += note(`Livrer moins de ${fmt(DIPLOMACY.deliveredOk * 100)} % du volume promis dans le mois coûte une pénalité (${fmt(DIPLOMACY.penaltyShare * 100)} % de la valeur manquante) et dégrade la relation.`);
   } else html += note('Aucun contrat : rien ne s’exporte, le surplus reste au port.');
   html += note('Sans mission, pas de contrat : les acheteurs et les fournisseurs se trouvent par les missions des Relations extérieures.') + button('open-bureau', 'Relations extérieures', 'data-id="foreign"');
