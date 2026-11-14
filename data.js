@@ -91,28 +91,29 @@ const EXPORT = { refFreightPerTon: 22 };
 // Tables cachées : ce que chaque pays achète (volume par mois, facteur sur le prix FOB) et vend (facteur sur le prix mondial).
 // Une mission en révèle une à trois lignes, jamais toute la table. Sans mission, pas de contrat ;
 // sans fournisseur trouvé, on n'achète qu'à Bahari (la tutelle vend de tout, au prix mondial).
+// buys et sells : [volMin, volMax, facteurMin, facteurMax] par mois (même gabarit des deux côtés, en attendant la calibration)
 const MARKETS = {
   visiwani: { name: 'Visiwani', role: 'nation insulaire, importe presque tout',
     buys: { rawWood: [60, 150, 0.95, 1.1], sawnWood: [20, 60, 0.95, 1.1], limestone: [60, 150, 0.95, 1.1], food: [100, 300, 0.95, 1.05], fish: [2000, 8000, 0.95, 1.05] },
-    sells: { consumerGoods: [0.9, 1], palmOil: [0.95, 1.05] } },
+    sells: { consumerGoods: [20, 60, 0.9, 1], palmOil: [5, 15, 0.95, 1.05] } },
   bahari: { name: 'Bahari', role: 'puissance maritime, tutelle',
     buys: { palmOil: [10, 30, 0.95, 1.05] },
-    sells: { tools: [0.85, 0.95], consumerGoods: [0.9, 1], iron: [0.9, 1] } },
+    sells: { tools: [10, 30, 0.85, 0.95], consumerGoods: [20, 60, 0.9, 1], iron: [5, 20, 0.9, 1] } },
   irin: { name: 'Irin', role: 'puissance sidérurgique',
     buys: { palmOil: [10, 25, 1, 1.1] },
-    sells: { iron: [0.75, 0.85], tools: [0.75, 0.85] } },
+    sells: { iron: [10, 40, 0.75, 0.85], tools: [10, 30, 0.75, 0.85] } },
   miji: { name: 'Miji', role: 'confédération de l’est, par la frontière',
     buys: { rawWood: [50, 150, 0.9, 1.05], limestone: [30, 80, 0.9, 1.05], fish: [2000, 6000, 0.9, 1.05] },
-    sells: { consumerGoods: [0.95, 1.05], fish: [0.85, 0.95], tools: [0.9, 1] } },
+    sells: { consumerGoods: [20, 60, 0.95, 1.05], fish: [500, 2000, 0.85, 0.95], tools: [10, 30, 0.9, 1] } },
   agba: { name: 'Agba', role: 'ancien État de l’ouest, par la frontière',
     buys: { sawnWood: [5, 15, 0.9, 1], tools: [5, 20, 0.9, 1] },
-    sells: { food: [0.8, 0.9] } },
+    sells: { food: [50, 200, 0.8, 0.9] } },
   aarin: { name: 'Aarin', role: 'pays du milieu, par la frontière',
     buys: { limestone: [10, 30, 0.9, 1], palmOil: [1, 4, 0.9, 1] },
-    sells: { food: [0.8, 0.95] } },
+    sells: { food: [50, 200, 0.8, 0.95] } },
   far: { name: 'Marché lointain', role: 'au-delà des mers',
     buys: { palmOil: [20, 60, 1, 1.15] },
-    sells: { consumerGoods: [0.8, 0.9] } },
+    sells: { consumerGoods: [20, 60, 0.8, 0.9] } },
 };
 // ---------- Pays voisins et marchés extérieurs (v2 finale, lot 8) ----------
 // Le relief fait bouchon : des chaînes de montagnes longent les côtes, de vastes plaines à l'intérieur. Rasi : 10 000 km², au bout d'un cap.
@@ -205,6 +206,8 @@ const RENEWAL = {
   badShare: 0.7,             // … sous 70 % : moins de volume (−20 %) et un prix plus bas (−5 %)
   lessVolume: 0.2,
   lowerPrice: 0.05,
+  supplierDelayOkDays: 10,   // fourniture régulière : une cargaison déchargée dans ce délai au-delà de l'arrivée prévue compte « à l'heure »
+  supplierDelayHist: 12,     // nombre de cargaisons gardées pour juger la régularité d'un fournisseur
 };
 const NEGOTIATION = {
   rounds: 3,

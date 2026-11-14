@@ -2942,9 +2942,17 @@ function contractCardSupplier(x) {
   let html = `<div class="card"><h4>${MARKETS[x.partner].name} · ${GOODS[g].name}${s.exclusive ? ' <small>(exclusivité)</small>' : ''}</h4>`;
   html += `<p class="rule">${contractBadge(x.state)} · fournisseur jusqu’au ${x.endText}.</p><table>`;
   html += row('Prix', `${fmt(s.factor * 100)} % du prix mondial`);
-  html += row('Volume', `selon les besoins du pays, importé par la ${DISTRIBUTION.name}`);
+  html += row('Volume', `${cargo(g, s.monthly || 0)} par mois, commandés chaque début de mois par la ${DISTRIBUTION.name}`);
+  const ships = state.ships.filter(sh => sh.supplierKey === x.key);
+  const shipText = sh => sh.status === 'sea' ? `${sh.name} en route, arrivée prévue le ${shortDate(sh.arriveDay)}`
+    : `<span class="${state.day - sh.arriveDay > RENEWAL.supplierDelayOkDays ? 'warn' : ''}">${sh.name} au mouillage, ${cargo(g, sh.qty)} à décharger (${fmt(Math.max(0, state.day - sh.arriveDay))} jours depuis l’arrivée prévue)</span>`;
+  html += row('Cargaison du mois', ships.length ? ships.map(shipText).join('<br>') : 'aucune en route');
+  const hist = s.delayHist || [], reg = supplierRegularity(s);
+  html += row('Délai de déchargement', hist.length
+    ? `${fmt(reg * 100)} % à l’heure (moins de ${fmt(RENEWAL.supplierDelayOkDays)} jours de retard) · dernières cargaisons : ${hist.slice(0, 6).map(d => d > RENEWAL.supplierDelayOkDays ? `<span class="warn">${fmt(d)} j</span>` : `${fmt(d)} j`).join(', ')}`
+    : 'aucune cargaison déchargée pour l’instant');
   html += row('Renégociation', `<small>${x.renegotiation}</small>`);
-  html += '</table>' + note('Ce que le pays manque de ce bien s’importe ici en priorité, au lieu du prix mondial de référence.') + '</div>';
+  html += '</table>' + note(`Le délai de déchargement fait la renégociation : au moins ${fmt(RENEWAL.goodShare * 100)} % des cargaisons à l’heure, jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume ; moins de ${fmt(RENEWAL.badShare * 100)} %, −${fmt(RENEWAL.lessVolume * 100)} %. Un quai saturé ou un entrepôt de port plein retarde le déchargement.`) + '</div>';
   return html;
 }
 // Accord commercial : une ligne par produit, avec pour l'export (ce que le partenaire achète) le même détail de
@@ -3275,7 +3283,7 @@ function offerState(o) {
   if (o.kind === 'agreement') return `accord commercial : ${agreementText(o)} ; ${fmt(o.years)} ans${o.customsCut ? ', douane réduite' : ''}`;
   if (o.kind === 'loan') return `prête ${fmt(o.amount)} sur ${fmt(o.years)} ans à ${pct1(o.rate)} % (mensualité ${fmt(o.monthly)}) ; garantie : ${guaranteeText(o.guarantee)}`;
   if (o.kind === 'buyer') return `achète ${cargo(o.good, o.monthly)} par mois à ${fmt(o.price)} départ Rasi, ${fmt(o.months)} mois, préavis ${fmt(o.notice ?? DIPLOMACY.noticeMonths)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
-  return `vend ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * 100)} % du prix mondial, ${fmt(o.months)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
+  return `vend ${cargo(o.good, o.monthly || 1)} par mois, livrés chaque mois, à ${fmt(o.factor * 100)} % du prix mondial, ${fmt(o.months)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
 }
 // Rentabilité d'une offre d'achat ou de vente (repère pour le joueur)
 function offerGain(o) {
@@ -3287,7 +3295,8 @@ function offerGain(o) {
   }
   if (o.kind === 'supplier') {
     const R = ROUTES[o.country], landed = (GOODS[o.good].importPrice * o.factor + R.freightPerTon * GOODS[o.good].tons) * (1 + customsRate()), now = marketPrice(o.good);
-    return landed < now - 0.5 ? `<span class="pos">rendu ${fmt(landed)}, contre ${fmt(now)} aujourd’hui</span>` : `<span class="warn">rendu ${fmt(landed)}, pas mieux que ${fmt(now)}</span>`;
+    const month = ` ; environ ${fmt(landed * (o.monthly || 1))} par mois`;
+    return landed < now - 0.5 ? `<span class="pos">rendu ${fmt(landed)}, contre ${fmt(now)} aujourd’hui</span>${month}` : `<span class="warn">rendu ${fmt(landed)}, pas mieux que ${fmt(now)}</span>${month}`;
   }
   return '';
 }
@@ -3308,7 +3317,10 @@ function offerCard(o) {
   const [a1, a2] = NEGOTIATION.answerWeeks;
   const status = o.pending ? `<span class="stamp amber">En attente</span> réponse vers le ${shortDate(o.pending.dueDay)}` : o.locked ? '<span class="stamp">Négociation close</span>' : o.round ? '<span class="stamp blue">Contre-offre</span>' : '<span class="stamp blue">Offre</span>';
   let html = `<div class="card offer"><h4>${name} · ${o.kind === 'buyer' ? 'achat' : o.kind === 'supplier' ? 'vente' : o.kind === 'loan' ? 'prêt' : o.kind === 'transit' ? 'transit' : 'accord'}${o.good ? ' · ' + GOODS[o.good].name.toLowerCase() : ''} ${status}</h4><table>`;
-  if (o.renewal) html += row('Renouvellement', `délégation venue à Rasi trois mois avant le terme (sans frais)${o.regularity !== undefined ? ` ; ${fmt(o.regularity * 100)} % des mois bien livrés : ${o.regularity >= RENEWAL.goodShare ? `jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume` : o.regularity < RENEWAL.badShare ? 'moins de volume et un prix plus bas' : 'mêmes volumes'}` : ''} ; il prend la suite au terme, sans préavis. Sans réponse avant le ${shortDate(o.expiresDay)}, l’engagement prend fin, sans perte de relation.`);
+  const regText = o.kind === 'supplier'
+    ? r => `${fmt(r * 100)} % des cargaisons déchargées à l’heure (moins de ${fmt(RENEWAL.supplierDelayOkDays)} jours de retard) : ${r >= RENEWAL.goodShare ? `jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume` : r < RENEWAL.badShare ? `−${fmt(RENEWAL.lessVolume * 100)} % de volume` : 'mêmes volumes'}`
+    : r => `${fmt(r * 100)} % des mois bien livrés : ${r >= RENEWAL.goodShare ? `jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume` : r < RENEWAL.badShare ? 'moins de volume et un prix plus bas' : 'mêmes volumes'}`;
+  if (o.renewal) html += row('Renouvellement', `délégation venue à Rasi trois mois avant le terme (sans frais)${o.regularity !== undefined ? ` ; ${regText(o.regularity)}` : ''} ; il prend la suite au terme, sans préavis. Sans réponse avant le ${shortDate(o.expiresDay)}, l’engagement prend fin, sans perte de relation.`);
   html += row('Offre actuelle', offerState(o));
   const gain = offerGain(o);
   if (gain) html += row('Rentabilité', gain);
@@ -3350,7 +3362,7 @@ function foreignSummary() {
     ${md.kind === 'credit' ? `<label>Montant demandé<input type="text" inputmode="numeric" value="${md.amount || 20000}" data-mission="amount" class="small"></label>` : ''}
     ${md.kind === 'explore' || md.kind === 'credit' || md.kind === 'agreement' || md.kind === 'study' || md.kind === 'transit' ? '' : `<label>Bien<select data-mission="good">${goodsFor.map(g => `<option value="${g}" ${g === md.good ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select></label>`}
     ${md.kind === 'sell' ? `<label>Volume<input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> <small>${GOODS[md.good].unit} / mois</small></label><label>Prix demandé<input type="number" min="0" step="1" value="${md.price || ref}" data-mission="price" class="small"> <small>départ Rasi ; repère : ${fmt(ref)}</small></label>` : ''}
-    ${md.kind === 'buy' ? `<label>Prix visé<input type="number" min="50" max="150" step="5" value="${Math.round((md.factor || 0.9) * 100)}" data-mission="factor" class="small"> <small>% du prix mondial</small></label>` : ''}
+    ${md.kind === 'buy' ? `<label>Volume mensuel<input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> <small>${GOODS[md.good].unit} / mois, livrés chaque mois</small></label><label>Prix visé<input type="number" min="50" max="150" step="5" value="${Math.round((md.factor || 0.9) * 100)}" data-mission="factor" class="small"> <small>% du prix mondial</small></label>` : ''}
     <div class="form-action">${button('launch-mission', 'Envoyer la mission', `data-country="${md.country}" ${freeDiplomats() <= 0 ? 'disabled' : ''}`)}</div>
   </div>` + note('Avec un mandat, le pays répond à votre proposition : il accepte, fait une contre-offre (volume, prix) ou refuse s’il n’achète ou ne vend pas ce bien. En prospection libre, l’envoyé rapporte une à trois offres choisies par le pays.');
   // Destinations
@@ -3364,7 +3376,7 @@ function foreignSummary() {
   // Missions en cours et fournisseurs
   html += '<div><h3>Missions en cours</h3>' + (state.missions.length ? '<ul class="list">' + state.missions.map(m => `<li><b>${MARKETS[m.country].name}</b> · partie le ${shortDate(m.startDay)}, retour le ${shortDate(m.endDay)} · ${fmt(m.spent)} dépensés</li>`).join('') + '</ul>' : note('Aucune.'));
   html += '<h3>Fournisseurs trouvés</h3>';
-  const sup = Object.entries(state.suppliers).flatMap(([c, x]) => Object.entries(x).map(([g, s]) => `<li>${MARKETS[c].name} : ${GOODS[g].name.toLowerCase()} à ${fmt(s.factor * 100)} % du prix mondial${s.exclusive ? ' (exclusivité)' : ''}, jusqu’au ${shortDate(s.endDay)}</li>`));
+  const sup = Object.entries(state.suppliers).flatMap(([c, x]) => Object.entries(x).map(([g, s]) => `<li>${MARKETS[c].name} : ${cargo(g, s.monthly || 0)} par mois de ${GOODS[g].name.toLowerCase()} à ${fmt(s.factor * 100)} % du prix mondial${s.exclusive ? ' (exclusivité)' : ''}, jusqu’au ${shortDate(s.endDay)}</li>`));
   html += (sup.length ? `<ul class="list">${sup.join('')}</ul>` : note('Aucun : on n’achète qu’à Bahari, la tutelle, au prix mondial.')) + '</div></div>';
   return html;
 }
@@ -3881,7 +3893,7 @@ function onAction(btn) {
       const md = ui.mission;
       const mandate = md.kind === 'explore' ? { kind: 'explore' } : md.kind === 'study' ? { kind: 'study' } : md.kind === 'transit' ? { kind: 'transit' } : md.kind === 'agreement' ? { kind: 'agreement' } : md.kind === 'credit' ? { kind: 'credit', amount: md.amount || 20000 } : md.kind === 'sell'
         ? { kind: 'sell', good: md.good, monthly: Math.max(1, md.monthly), price: md.price || Math.round(exportPrice(md.good, md.country)) }
-        : { kind: 'buy', good: md.good, price: md.factor || 0.9 };
+        : { kind: 'buy', good: md.good, monthly: Math.max(1, md.monthly), price: md.factor || 0.9 };
       toast(launchMission(md.country, mandate) || 'Mission partie');
       break;
     }

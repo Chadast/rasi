@@ -1426,6 +1426,8 @@ function launchMission(country, mandate = { kind: 'explore' }) {
 // selon la régularité des livraisons. Elle vaut jusqu'au terme ; sans réponse, l'engagement prend fin sans perte de relation.
 const contractMonths = c => clamp(Math.round((c.endDay - contractStart(c)) / 30.44 / 6) * 6 || 12, ...NEGOTIATION.months);
 const renewalDue = endDay => endDay > state.day && endDay - state.day <= RENEWAL.monthsBefore * 30.44;
+// Régularité d'un fournisseur : part des dernières cargaisons déchargées dans le délai toléré (null sans historique)
+const supplierRegularity = s => (s.delayHist || []).length ? s.delayHist.filter(d => d <= RENEWAL.supplierDelayOkDays).length / s.delayHist.length : null;
 function renewalDelegations() {
   const R = RENEWAL;
   const send = (o, what) => {
@@ -1448,9 +1450,13 @@ function renewalDelegations() {
     const s = state.suppliers[country][g];
     if (s.renewalOffered || !renewalDue(s.endDay)) continue;
     s.renewalOffered = true;
-    const o = clampToLimits({ id: state.nextId++, country, kind: 'supplier', good: g, factor: s.factor, months: 24, condition: s.exclusive ? 'exclusivité' : null,
-      day: state.day, expiresDay: s.endDay, renewal: true, renewStart: s.endDay });
-    send(o, `renouvellement de la fourniture de ${GOODS[g].name.toLowerCase()} : ${fmt(o.factor * 100)} % du prix mondial (aujourd’hui ${fmt(s.factor * 100)} %), ${fmt(o.months)} mois`);
+    const sreg = supplierRegularity(s) ?? 1;
+    let monthly = s.monthly || 1;
+    if (sreg >= R.goodShare) monthly *= 1 + R.moreVolume;
+    else if (sreg < R.badShare) monthly *= 1 - R.lessVolume;
+    const o = clampToLimits({ id: state.nextId++, country, kind: 'supplier', good: g, factor: s.factor, monthly: Math.max(1, Math.round(monthly)), months: 24, condition: s.exclusive ? 'exclusivité' : null,
+      day: state.day, expiresDay: s.endDay, renewal: true, renewStart: s.endDay, regularity: sreg });
+    send(o, `renouvellement de la fourniture de ${GOODS[g].name.toLowerCase()} : ${cargo(g, o.monthly)} par mois (aujourd’hui ${cargo(g, s.monthly || 0)}) à ${fmt(o.factor * 100)} % du prix mondial (aujourd’hui ${fmt(s.factor * 100)} %), ${fmt(o.months)} mois ; ${fmt(sreg * 100)} % des livraisons à l’heure`);
   }
   for (const a of state.agreements || []) {
     if (a.renewalOffered || a.ended || !renewalDue(a.endDay)) continue;
@@ -1499,7 +1505,9 @@ function makeOffers(country) {
       o.monthly = Math.max(1, Math.round(between(r, [vMin, Math.min(vMax, vMin * 10)]))); // une offre reste à la mesure de Rasi (le débouché est un plafond)
       o.price = exportPrice(g, country) * between(r, [pMin, pMax]) * (cond === 'préférence' ? DIPLOMACY.preferenceBonus : 1);
     } else {
-      o.factor = between(r, T.sells[g]) / (cond === 'préférence' ? DIPLOMACY.preferenceBonus : 1);
+      const [vMin, vMax, pMin, pMax] = T.sells[g];
+      o.monthly = Math.max(1, Math.round(between(r, [vMin, Math.min(vMax, vMin * 10)])));
+      o.factor = between(r, [pMin, pMax]) / (cond === 'préférence' ? DIPLOMACY.preferenceBonus : 1);
     }
     clampToLimits(o);
     state.offers.push(o);
@@ -1509,7 +1517,7 @@ function makeOffers(country) {
 }
 const mandateText = m => m && m.kind === 'study' ? 'étude de marché' : m && m.kind === 'transit' ? 'accord de transit vers Irin' : m && m.kind === 'agreement' ? 'négocier un accord commercial' : m && m.kind === 'credit' ? `obtenir un crédit de ${fmt(m.amount)}` : !m || m.kind === 'explore' ? 'prospection libre'
   : m.kind === 'sell' ? `vendre ${cargo(m.good, m.monthly)} par mois à ${fmt(m.price)} l’unité`
-  : `acheter ${GOODS[m.good].name.toLowerCase()} à ${fmt(m.price * 100)} % du prix mondial`;
+  : `acheter ${m.monthly ? `${cargo(m.good, m.monthly)} par mois de ` : ''}${GOODS[m.good].name.toLowerCase()} à ${fmt(m.price * 100)} % du prix mondial`;
 // Mission avec mandat : le pays répond à notre proposition. Il accepte, fait une contre-offre (volume, prix),
 // ou refuse en disant pourquoi ; l'envoyé peut aussi rapporter une autre offre trouvée sur place.
 function negotiate(country, M) {
@@ -1557,13 +1565,14 @@ function negotiate(country, M) {
     const line = T.sells[M.good];
     if (!line) report = `${name} ne vend pas ${ofGood(M.good)}.`;
     else {
-      const floor = partnerLimits({ kind: 'supplier', country, good: M.good }).minFactor; // le prix le plus bas qu'il accepterait (relation comprise)
-      const factor = Math.max(M.price, floor);
-      const o = { ...base, id: state.nextId++, kind: 'supplier', good: M.good, factor, counter: factor > M.price + 0.005 };
+      const L = partnerLimits({ kind: 'supplier', country, good: M.good }); // le prix le plus bas et le volume le plus haut qu'il accepterait (relation comprise)
+      const factor = Math.max(M.price, L.minFactor);
+      const vol = Math.max(1, Math.min(M.monthly || L.maxVol, Math.floor(L.maxVol)));
+      const o = { ...base, id: state.nextId++, kind: 'supplier', good: M.good, factor, monthly: vol, counter: factor > M.price + 0.005 || vol < (M.monthly || vol) };
       state.offers.push(o); made.push(o);
       report = o.counter
-        ? `${name} fait une contre-offre : ${GOODS[M.good].name.toLowerCase()} à ${fmt(factor * 100)} % du prix mondial (demandé : ${fmt(M.price * 100)} %).`
-        : `${name} accepte de vendre ${ofGood(M.good)} à ${fmt(factor * 100)} % du prix mondial.`;
+        ? `${name} fait une contre-offre : ${cargo(M.good, vol)} par mois à ${fmt(factor * 100)} % du prix mondial (demandé : ${M.monthly ? `${cargo(M.good, M.monthly)} à ` : ''}${fmt(M.price * 100)} %).`
+        : `${name} accepte de vendre ${cargo(M.good, vol)} par mois à ${fmt(factor * 100)} % du prix mondial.`;
     }
   }
   // Sur place, l'envoyé repère parfois une autre affaire (plus souvent si la relation est bonne)
@@ -1589,7 +1598,7 @@ function agreementOffer(country, r) {
   const n = Math.min(pool.length, Math.round(between(r, AGREEMENTS.lines)));
   const lines = pool.slice(0, n).map(([side, g]) => side === 'buy'
     ? { side, good: g, monthly: r() < AGREEMENTS.capChance ? Math.round(between(r, T.buys[g].slice(0, 2))) : null, price: exportPrice(g, country) * between(r, T.buys[g].slice(2)) }
-    : { side, good: g, monthly: r() < AGREEMENTS.capChance ? Math.round(between(r, [20, 80])) : null, factor: between(r, T.sells[g]) });
+    : { side, good: g, monthly: r() < AGREEMENTS.capChance ? Math.round(between(r, T.sells[g].slice(0, 2))) : null, factor: between(r, T.sells[g].slice(2)) });
   const customsCut = r() < AGREEMENTS.cutChance ? AGREEMENTS.cut : 0;
   // Effet estimé sur la douane : ce qui s'importe aujourd'hui de ces produits, à la douane réduite
   const hist = state.goodsHist || [];
@@ -1758,8 +1767,8 @@ function foreignVisits() {
       const g = buys[Math.floor(r() * buys.length)], [vMin, vMax, pMin, pMax] = T.buys[g];
       o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, monthly: Math.max(1, Math.round(between(r, [vMin, vMax]))), price: exportPrice(g, c) * between(r, [pMin, pMax]) };
     } else {
-      const gs = Object.keys(T.sells), g = gs[Math.floor(r() * gs.length)];
-      o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, factor: between(r, T.sells[g]) };
+      const gs = Object.keys(T.sells), g = gs[Math.floor(r() * gs.length)], [vMin, vMax, pMin, pMax] = T.sells[g];
+      o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, monthly: Math.max(1, Math.round(between(r, [vMin, vMax]))), factor: between(r, [pMin, pMax]) };
     }
     if (!o) continue;
     o.day = state.day;
@@ -1882,8 +1891,11 @@ function acceptOffer(id) {
     addLog(`Contrat signé avec ${name} : ${cargo(o.good, o.monthly)} par mois pendant ${fmt(o.months)} mois, à ${fmt(o.price)} l’unité départ Rasi. Première livraison exigée le ${shortDate(startDay)} (${fmt(DIPLOMACY.rampShare * 100)} % du volume le premier trimestre). ${needsText(o.good, o.monthly)}.`);
   } else {
     state.suppliers[o.country] = state.suppliers[o.country] || {};
-    state.suppliers[o.country][o.good] = { factor: o.factor, endDay: o.renewal ? Math.max(o.renewStart, state.day) + Math.round(o.months * 30.44) : endDay, exclusive: o.condition === 'exclusivité' };
-    addLog(`Fournisseur trouvé à ${name} : ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * 100)} % du prix mondial, pendant ${fmt(o.months)} mois.`);
+    const old = state.suppliers[o.country][o.good];
+    state.suppliers[o.country][o.good] = { factor: o.factor, monthly: Math.max(1, Math.round(o.monthly || 1)),
+      endDay: o.renewal ? Math.max(o.renewStart, state.day) + Math.round(o.months * 30.44) : endDay, exclusive: o.condition === 'exclusivité',
+      delayHist: o.renewal && old ? old.delayHist || [] : [] };
+    addLog(`Fournisseur trouvé à ${name} : ${cargo(o.good, o.monthly)} par mois de ${GOODS[o.good].name.toLowerCase()} à ${fmt(o.factor * 100)} % du prix mondial, pendant ${fmt(o.months)} mois.`);
   }
   if (o.condition === 'préférence') changeRelation(o.country, 3);
   state.offers = state.offers.filter(x => x !== o);
@@ -2381,10 +2393,11 @@ function stateContracts() {
       guarantees: c.guaranteeLoan ? 'garantie d’un prêt (prix réduit)' : c.exclusive ? 'exclusivité' : '—', penalties: c.penalties ? `${fmt(c.penalties)} payées` : `${fmt(DIPLOMACY.penaltyShare * 100)} % du manquant`, state: st, id: c.id, raw: c });
   }
   for (const country in state.suppliers) for (const g in state.suppliers[country]) {
-    const x = state.suppliers[country][g];
+    const x = state.suppliers[country][g], reg = supplierRegularity(x), lastLate = (x.delayHist || [])[0] > RENEWAL.supplierDelayOkDays;
     out.push({ kind: 'Achat', partner: country, object: `${MARKETS[country].name} vend ${GOODS[g].name.toLowerCase()} à Rasi`, notice: '—', start: null, end: x.endDay,
-      renegotiation: renewalText(x.renewalOffered, x.endDay), price: `${fmt(x.factor * 100)} % du prix mondial`, volumes: 'selon nos besoins', goods: GOODS[g].name,
-      guarantees: x.exclusive ? 'exclusivité' : '—', penalties: '—', state: x.endDay <= day ? 'expired' : 'active', raw: x, good: g });
+      renegotiation: renewalText(x.renewalOffered, x.endDay) + (reg !== null ? ` · ${fmt(reg * 100)} % des cargaisons déchargées à l’heure` : ''), price: `${fmt(x.factor * 100)} % du prix mondial`,
+      volumes: `${cargo(g, x.monthly || 0)} par mois`, goods: GOODS[g].name,
+      guarantees: x.exclusive ? 'exclusivité' : '—', penalties: '—', state: x.endDay <= day ? 'expired' : lastLate ? 'late' : 'active', raw: x, good: g, key: country + '|' + g });
   }
   for (const a of state.agreements || []) {
     out.push({ kind: 'Accord commercial', partner: a.country, object: `accord sur ${a.lines.length} produit${a.lines.length > 1 ? 's' : ''}`, notice: '—', start: a.startDay, end: a.endDay,
@@ -2444,7 +2457,7 @@ function partnerLimits(o) {
   const b = relationBoost(o.country);
   const pref = o.condition === 'préférence' ? DIPLOMACY.preferenceBonus : 1; // une clause de préférence élargit un peu le prix accepté
   if (o.kind === 'buyer') { const l = T.buys[o.good] || [o.monthly, o.monthly, 1, 1]; return { maxPrice: exportPrice(o.good, o.country) * l[3] * (1 + b) * pref, maxVol: Math.max(1, l[1] * (1 + b)) }; }
-  if (o.kind === 'supplier') { const l = T.sells[o.good] || [o.factor, o.factor]; return { minFactor: l[0] * (1 - b) / pref }; }
+  if (o.kind === 'supplier') { const l = T.sells[o.good] || [o.monthly, o.monthly, o.factor, o.factor]; return { minFactor: l[2] * (1 - b) / pref, maxVol: Math.max(1, l[1] * (1 + b)) }; }
   if (o.kind === 'transit') return { minFee: TRANSIT.feeRange[0] + (TRANSIT.feeRange[1] - TRANSIT.feeRange[0]) * clamp(1 - (state.relations[o.country] ?? DIPLOMACY.relationStart) / 100, 0, 1) * 0.8, maxYears: TRANSIT.years[1] };
   if (o.kind === 'loan') { const L = LENDERS[o.country]; return { minRate: L.rate * 0.85 * (1.3 - rel / 200), maxAmount: L.max * (1 + b), maxYears: L.years[1] + NEGOTIATION.loanExtraYears, inKind: Object.keys(T.buys) }; }
   return {};
@@ -2453,13 +2466,13 @@ function partnerLimits(o) {
 function clampToLimits(o) {
   const L = partnerLimits(o);
   if (o.kind === 'buyer') { o.price = Math.min(o.price, L.maxPrice); o.monthly = Math.max(1, Math.min(o.monthly, Math.floor(L.maxVol))); }
-  if (o.kind === 'supplier') o.factor = Math.max(o.factor, L.minFactor);
+  if (o.kind === 'supplier') { o.factor = Math.max(o.factor, L.minFactor); o.monthly = Math.max(1, Math.min(o.monthly ?? L.maxVol, Math.floor(L.maxVol))); }
   return o;
 }
 // Les conditions actuelles d'une offre, sous la forme d'une demande (le formulaire part de là)
 function offerTerms(o) {
   if (o.kind === 'buyer') return { price: o.price, monthly: o.monthly, months: o.months, notice: o.notice ?? DIPLOMACY.noticeMonths };
-  if (o.kind === 'supplier') return { factor: o.factor, months: o.months };
+  if (o.kind === 'supplier') return { factor: o.factor, monthly: o.monthly, months: o.months };
   if (o.kind === 'loan') return { rate: o.rate, amount: o.amount, years: o.years, guarantee: o.guarantee.kind, good: o.guarantee.good || Object.keys(MARKETS[o.country].buys)[0] };
   if (o.kind === 'agreement') return { years: o.years };
   if (o.kind === 'transit') return { fee: o.fee, years: o.years, cap: o.cap || 0 };
@@ -2480,8 +2493,9 @@ function partnerAnswer(o, ask) {
     terms.notice = o.renewal ? 0 : clamp(ask.notice, nMin, nMax); terms.months = clamp(ask.months, mMin, mMax);
   } else if (o.kind === 'supplier') {
     gap((L.minFactor - ask.factor) / L.minFactor, `prix : au moins ${fmt(L.minFactor * 100)} % du prix mondial`);
+    gap((ask.monthly - L.maxVol) / L.maxVol, `volume : au plus ${cargo(o.good, L.maxVol)} par mois`);
     gap(ask.months > mMax || ask.months < mMin ? 0.1 : 0, `durée : entre ${mMin} et ${mMax} mois`);
-    terms.factor = Math.max(ask.factor, L.minFactor); terms.months = clamp(ask.months, mMin, mMax);
+    terms.factor = Math.max(ask.factor, L.minFactor); terms.monthly = Math.max(1, Math.min(ask.monthly, Math.floor(L.maxVol))); terms.months = clamp(ask.months, mMin, mMax);
   } else if (o.kind === 'loan') {
     gap((L.minRate - ask.rate) / L.minRate, `taux : au moins ${pct1(L.minRate)} %`);
     gap((ask.amount - L.maxAmount) / L.maxAmount, `montant : au plus ${fmt(L.maxAmount)}`);
@@ -2507,7 +2521,7 @@ function partnerAnswer(o, ask) {
 // Appliquer des conditions à une offre (et recalculer ce qui en dépend)
 function applyTerms(o, t) {
   if (o.kind === 'buyer') Object.assign(o, { price: t.price, monthly: t.monthly, months: t.months, notice: t.notice });
-  else if (o.kind === 'supplier') Object.assign(o, { factor: t.factor, months: t.months });
+  else if (o.kind === 'supplier') Object.assign(o, { factor: t.factor, monthly: t.monthly, months: t.months });
   else if (o.kind === 'loan') {
     Object.assign(o, { rate: t.rate, amount: Math.round(t.amount), years: t.years, months: t.years * 12 });
     o.monthly = loanMonthly(o.amount, o.rate, o.years);
@@ -2521,7 +2535,7 @@ function applyTerms(o, t) {
 function askText(o, a) {
   if (!a) return '';
   if (o.kind === 'buyer') return `${cargo(o.good, a.monthly)} par mois à ${fmt(a.price)}, ${fmt(a.months)} mois, préavis ${fmt(a.notice)} mois`;
-  if (o.kind === 'supplier') return `${GOODS[o.good].name.toLowerCase()} à ${fmt(a.factor * 100)} % du prix mondial, ${fmt(a.months)} mois`;
+  if (o.kind === 'supplier') return `${cargo(o.good, a.monthly)} par mois à ${fmt(a.factor * 100)} % du prix mondial, ${fmt(a.months)} mois`;
   if (o.kind === 'loan') return `${fmt(a.amount)} à ${pct1(a.rate)} % sur ${fmt(a.years)} ans`;
   if (o.kind === 'agreement') return `accord sur ${fmt(a.years)} ans`;
   if (o.kind === 'transit') return `transit à ${fmt(a.fee * 100)} % sur ${fmt(a.years)} ans${a.cap ? `, au plus ${fmt(a.cap)} t par mois` : ''}`;
@@ -2597,7 +2611,7 @@ function counterFormHtml(o) {
   const t = offerTerms(o), f = (k, v, step = 1, extra = '') => `<input type="number" step="${step}" value="${v}" data-cf="${k}" class="small" ${extra}>`;
   let html = '';
   if (o.kind === 'buyer') html = `Prix ${f('price', Math.round(t.price))} · volume ${f('monthly', Math.round(t.monthly))} ${GOODS[o.good].unit} / mois · durée ${f('months', t.months)} mois · préavis ${f('notice', t.notice)} mois`;
-  else if (o.kind === 'supplier') html = `Prix ${f('factor', Math.round(t.factor * 100))} % du prix mondial · durée ${f('months', t.months)} mois`;
+  else if (o.kind === 'supplier') html = `Prix ${f('factor', Math.round(t.factor * 100))} % du prix mondial · volume ${f('monthly', Math.round(t.monthly || 1))} ${GOODS[o.good].unit} / mois · durée ${f('months', t.months)} mois`;
   else if (o.kind === 'loan') html = `Montant ${f('amount', t.amount, 500)} · taux ${f('rate', Math.round(t.rate * 1000) / 10, 0.1)} % · durée ${f('years', t.years)} ans · garantie <select data-cf="guarantee">${[['customs', 'part de la douane'], ['export', 'contrat d’exportation à prix réduit'], ['inKind', 'remboursement en nature']].map(([k, l]) => `<option value="${k}" ${k === t.guarantee ? 'selected' : ''}>${l}</option>`).join('')}</select> en <select data-cf="good">${Object.keys(MARKETS[o.country].buys).concat(['palmOil']).filter((g, i, a) => a.indexOf(g) === i).map(g => `<option value="${g}" ${g === t.good ? 'selected' : ''}>${GOODS[g].name.toLowerCase()}</option>`).join('')}</select>`;
   else if (o.kind === 'agreement') html = `Durée ${f('years', t.years)} ans`;
   else if (o.kind === 'transit') html = `Droit de transit ${f('fee', Math.round(t.fee * 1000) / 10, 0.5)} % · durée ${f('years', t.years)} ans · plafond ${f('cap', t.cap || 0, 10)} t par mois (0 : sans plafond)`;
@@ -2609,7 +2623,7 @@ function readCounterForm(o) {
   const v = k => { const el = document.querySelector(`[data-cf="${k}"]`); return el ? el.value : null; };
   const n = k => Number(String(v(k)).replace(',', '.'));
   if (o.kind === 'buyer') return { price: n('price'), monthly: Math.round(n('monthly')), months: Math.round(n('months')), notice: Math.round(n('notice')) };
-  if (o.kind === 'supplier') return { factor: n('factor') / 100, months: Math.round(n('months')) };
+  if (o.kind === 'supplier') return { factor: n('factor') / 100, monthly: Math.max(1, Math.round(n('monthly'))), months: Math.round(n('months')) };
   if (o.kind === 'loan') return { amount: n('amount'), rate: n('rate') / 100, years: Math.round(n('years')), guarantee: v('guarantee'), good: v('good') };
   if (o.kind === 'agreement') return { years: Math.round(n('years')) };
   if (o.kind === 'transit') return { fee: n('fee') / 100, years: Math.round(n('years')), cap: Math.max(0, Math.round(n('cap'))) };
@@ -2665,6 +2679,17 @@ function checkContractsMonth() {
     archive('suppliers', { country, good: g, ...state.suppliers[country][g] }, 'arrivé à terme');
     delete state.suppliers[country][g];
     addLog(`Fin du contrat de fourniture avec ${MARKETS[country].name} (${GOODS[g].name.toLowerCase()}).`);
+  }
+}
+// Chaque mois : un contrat d'achat (« Achat » sous les Contrats) n'attend plus la demande du pays — il part en une seule
+// cargaison garantie, du volume convenu, par la Société nationale de distribution (patch : fourniture régulière)
+function supplierSuppliesMonth() {
+  for (const country in state.suppliers) for (const g in state.suppliers[country]) {
+    const s = state.suppliers[country][g];
+    if (s.endDay <= state.day || !(s.monthly > 0)) continue;
+    if (!routeOpen(country)) { addLog(`Fourniture mensuelle de ${MARKETS[country].name} (${GOODS[g].name.toLowerCase()}) : pas d’envoi ce mois, la route est fermée${ROUTES[country].mode === 'land' ? ' (poste frontière)' : ''}.`); continue; }
+    const err = placeImport(g, Math.round(s.monthly), true, 'snd', country, null, null, { supplierKey: country + '|' + g });
+    if (err) addLog(`Fourniture mensuelle de ${MARKETS[country].name} (${GOODS[g].name.toLowerCase()}) : commande impossible (${err}).`);
   }
 }
 
@@ -3215,6 +3240,7 @@ function payDividends() {
   healthMonth();         // famine, fièvres, savon des dispensaires
   state.lastHousingMonth = state.housingMonth || null; state.housingMonth = null;
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme
+  supplierSuppliesMonth(); // fourniture régulière du mois qui vient (contrats d'achat)
   setTimeout(autoSave, 0); // sauvegarde automatique du mois, après la fin du tick
   loansMonth();          // mensualités des prêts bilatéraux, retards
   // (patch 2, lot 8 : l'échéance d'un accord n'ouvre plus de dossier ; le partenaire envoie une délégation trois mois avant)
@@ -4525,7 +4551,7 @@ function marketStudy(c) {
     if (imp <= 0) continue;
     buys.push({ good: g, importsT: imp, outlet: M.buys[g] ? M.buys[g][1] : 0, price: [exportPrice(g, c) * (M.buys[g] ? M.buys[g][2] : 0.9), exportPrice(g, c) * (M.buys[g] ? M.buys[g][3] : 1.05)] });
   }
-  for (const [g, f] of Object.entries(M.sells || {})) sells.push({ good: g, factor: f });
+  for (const [g, f] of Object.entries(M.sells || {})) sells.push({ good: g, factor: f.slice(2) });
   const competitors = ['Bahari (tout, au prix mondial)', ...Object.keys(COUNTRIES).filter(k => k !== c && (DEMAND.selfShare[k] || {}).food >= 1).map(k => `${MARKETS[k].name} (vivres)`), ...(c !== 'miji' ? ['Miji (outils, poisson, biens de consommation)'] : [])];
   const rel = state.relations[c] ?? DIPLOMACY.relationStart;
   const levers = [
@@ -6722,6 +6748,7 @@ function advanceShips() {
       else { d.stock[s.good] = (d.stock[s.good] || 0) + s.qty; sndReceive(s.good, s.qty, s.unitCost || importParity(s.good)); }
       s.status = 'done';
       if (s.owner !== 'private') addLog(`${s.name} arrive au poste frontière avec ${cargo(s.good, s.qty)}.`);
+      if (s.supplierKey) recordSupplierDelay(s);
       continue;
     }
     s.status = 'anchor';
@@ -6740,6 +6767,15 @@ function blocksASite(g) {
   });
 }
 
+// Fourniture régulière (contrat d'achat) : le délai de déchargement d'une cargaison, gardé pour la régularité du fournisseur
+function recordSupplierDelay(s) {
+  const [country, g] = s.supplierKey.split('|');
+  const c = (state.suppliers[country] || {})[g];
+  if (!c) return;
+  const delay = Math.max(0, state.day - s.arriveDay);
+  c.delayHist = [delay, ...(c.delayHist || [])].slice(0, RENEWAL.supplierDelayHist);
+  if (delay > RENEWAL.supplierDelayOkDays) addLog(`${s.name} (fourniture de ${MARKETS[country].name}) : déchargé avec ${fmt(delay)} jours de retard sur l’arrivée prévue.`);
+}
 function unloadPort() {
   for (const P of allPorts()) unloadAt(P);
   state.ships = state.ships.filter(s => s.status !== 'done');
@@ -6777,6 +6813,7 @@ function unloadAt(P) {
     if (s.qty <= 1e-6) {
       s.status = 'done';
       if (s.owner !== 'private') addLog(`Le navire ${s.name} a fini de décharger.`);
+      if (s.supplierKey) recordSupplierDelay(s);
     }
   }
   P.lastUnloadedT = quayCapacity(P) - cap;
@@ -7414,6 +7451,13 @@ function migrateFinale(fromVersion) {
   // Lot 3 : les Transports se détachent du Commerce ; la capitainerie était dans le bureau du commerce
   if (fromVersion < 20 && hqBuilt('commerce') && !(state.hqGranted || []).includes('transport')) state.hqGranted = [...(state.hqGranted || []), 'transport'];
   if (fromVersion < 20 && state.budgets.commerce !== undefined && state.budgets.transport === undefined) state.budgets.transport = state.budgets.commerce;
+  // Fourniture régulière : un contrat d'achat signé « selon les besoins » reçoit le volume le plus bas que son pays propose
+  for (const c in state.suppliers) for (const g in state.suppliers[c]) {
+    const s = state.suppliers[c][g];
+    if (!(s.monthly > 0)) s.monthly = Math.max(1, Math.round(((MARKETS[c] || {}).sells || {})[g]?.[0] || 1));
+    s.delayHist = s.delayHist || [];
+  }
+  for (const o of state.offers || []) if (o.kind === 'supplier' && !(o.monthly > 0)) o.monthly = Math.max(1, Math.round(((MARKETS[o.country] || {}).sells || {})[o.good]?.[0] || 1));
 }
 
 // Plusieurs parties sauvegardées dans le navigateur : une liste (nom, date de jeu, date d'enregistrement),
