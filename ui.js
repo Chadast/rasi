@@ -4597,11 +4597,23 @@ function setupUi() {
   document.getElementById('zoomOut').addEventListener('click', () => zoomAt(...center(), 1 / (ZOOM.step * ZOOM.step)));
   document.getElementById('zoomReset').addEventListener('click', () => zoomAt(0, 0, ZOOM.min / view.zoom));
 
-  // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir, Échap = annuler un choix
+  // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir, Échap = annuler un choix, flèches = directions et pages
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && ui.cellView) { ui.cellView = null; renderCellView(); return; }
     if (e.key === 'Escape' && ui.cardOpen) { ui.cardOpen = null; render(); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    // Dans un bureau ouvert : ← → d'une direction à l'autre (ou d'une page à l'autre d'une institution, des Chantiers),
+    // Maj + ← → d'une page à l'autre de la direction ouverte
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ui.bureau && !ui.project && !ui.enterprise && !ui.fullscreen && !ui.cardOpen && !ui.cellView) {
+      const nav = e.shiftKey ? document.querySelector('#bureau .sub-tabs') : document.querySelector('#bureau .sec-tabs') || document.querySelector('#bureau .folder-tabs');
+      const btns = nav ? [...nav.querySelectorAll('button')].filter(b => !b.disabled) : [];
+      if (btns.length > 1) {
+        e.preventDefault();
+        const at = btns.findIndex(b => b.classList.contains('active'));
+        btns[(at + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length].click();
+      }
+      return;
+    }
     const i = SPEEDS.indexOf(speed);
     if (e.key === 'Escape') { cancelPick(); renderMap(); }
     else if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
