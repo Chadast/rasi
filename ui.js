@@ -2885,7 +2885,7 @@ function expandCell(f) {
   const busy = state.projects.find(p => p.type === 'expand' && p.facilityId === f.id && p.status === 'active');
   if (busy) return `${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a>`;
   if (lvl >= siteMaxLevel(f)) return `${fmt(lvl)} (maximum du gisement)`;
-  return `${fmt(lvl)} ${button('expand-site', `Agrandir (niveau ${fmt(lvl + 1)})`, `data-id="${f.id}"`)}`;
+  return `${fmt(lvl)} ${button('expand-site', `Agrandir (niveau ${fmt(lvl + 1)})`, `data-id="${f.id}"`)}${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
 }
 function enterpriseSheetHtml(only) {
   const e = enterpriseAccounts(only), m = WEEKS_PER_MONTH, w = e.week;
@@ -3098,8 +3098,11 @@ function warehouseExpandCell(w) {
   const busy = state.projects.find(p => p.type === 'expand' && p.warehouseId === w.id && p.status === 'active');
   if (busy) return `<small>niveau ${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a></small>`;
   if (lvl >= WAREHOUSE_EXPAND.maxLevel) return `<small>niveau ${fmt(lvl)} (maximum)</small>`;
-  return `<small>niveau ${fmt(lvl)}</small> ${button('expand-warehouse', `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t)`, `data-id="${w.id}"`)}`;
+  return `<small>niveau ${fmt(lvl)}</small> ${button('expand-warehouse', `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t)`, `data-id="${w.id}"`)}${demolishWarehouseBtn(w)}`;
 }
+// Démolir : un entrepôt (pas celui d'un port, qui se démolit avec son port), un quai ou un port qui n'est pas le port principal
+const demolishWarehouseBtn = w => isPortDepot(w) ? '' : ' ' + button('demolish-warehouse', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${w.id}"`);
+const demolishPortBtn = P => P === state.port ? '' : ' ' + button('demolish-port', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${P.depotId}"`);
 // Suivi d'un contrat : départ, stock au départ, en route, acheminé ce mois et d'où, reste à livrer, cause du manque
 // Phase d'un contrat : préavis, montée à 50 %, plein volume (avec les dates)
 function contractPhase(c) {
@@ -3318,8 +3321,9 @@ function commerceSummary() {
     const busy = state.projects.find(x => x.type === 'portExpand' && x.depotId === P.depotId && x.status === 'active');
     const act = portLevel(P) === 'port' ? (busy ? `<small>agrandissement ${fmt(busy.progress * 100)} %</small>` : button('expand-port', 'Agrandir (400 t / sem., 2 000 t)', `data-id="${P.depotId}"`))
       : portLevel(P) === 'extended' ? '<small>niveau maximal</small>' : '<small>quai sauvage ou port à bâtir aux Chantiers</small>';
+    const act2 = busy ? '' : demolishPortBtn(P);
     html += `<tr><td>${d.name} <small>(${cellName(d)})</small></td><td>${L.name}</td><td>${fmt(quayCapacity(P))} t / sem. <small>sur ${fmt(P.unloadTPerWeek)}</small></td>`
-      + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${fmt(L.opexMonth)} / mois</td><td>${act}</td></tr>`;
+      + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${fmt(L.opexMonth)} / mois</td><td>${act}${act2}</td></tr>`;
   }
   html += '</table>' + note('Niveaux : plage (25 t par semaine, 300 t), quai sauvage (60 t, 300 t), port initial (150 t, 600 t), port agrandi (400 t, 2 000 t). Dockers et entretien sont payés par les Transports : un budget ou des postes insuffisants ralentissent le quai. Un entrepôt de port plein laisse les navires au mouillage. Chaque région importe par le port le moins cher (fret selon le côté d’où vient la route) ; entre deux ports, les marchandises passent par cabotage quand c’est moins cher que la charrette.');
 
@@ -4134,6 +4138,8 @@ function onAction(btn) {
     case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;
     case 'friche-takeover': toast(takeOverPublic(facilityById(id)) || 'Friche reprise en régie'); break;
     case 'friche-demolish': toast(demolish(facilityById(id)) || 'Friche démolie'); break;
+    case 'demolish-site': { const f = facilityById(id); if (!f || !confirm(`Démolir ${facilityName(f)} pour ${fmt(DEMOLITION.cost)} ? On ne peut pas revenir en arrière.`)) return; toast(demolishBuilding('site', id) || 'Site démoli'); break; }
+    case 'demolish-warehouse': case 'demolish-port': { const w = depotById(id); if (!w || !confirm(`Démolir ${w.name} pour ${fmt(DEMOLITION.cost)} ? Son stock restera sur place, ses charrettes iront à l’entrepôt le plus proche. On ne peut pas revenir en arrière.`)) return; toast(demolishBuilding('warehouse', id) || 'Bâtiment démoli'); break; }
     case 'expand-warehouse': toast(expandWarehouse(depotById(id)) || 'Agrandissement de l’entrepôt lancé'); break;
     case 'back': ui.project = null; ui.bureau = 'construction'; break;
     case 'prepare': {

@@ -848,6 +848,9 @@ const FRICHE = {
   demolishCost: 300,       // démolition (équipe locale, payée par le Trésor)
   decayMonths: 6,          // sans repreneur, la friche tombe en ruine et la case se libère
 };
+// Démolir un bâtiment (entrepôt, quai sauvage ou port hors port principal, site public) : une équipe locale payée par le Trésor,
+// tout de suite. Le stock reste sur place, sans entrepôt : la logistique le reprend quand on en a besoin ailleurs.
+const DEMOLITION = { cost: 300 };
 
 // Agrandissement des sites : chaque niveau ajoute 50 % de postes ; il coûte 60 % du chantier d'origine par niveau atteint
 // ---------- Société nationale de distribution (entreprise publique) ----------

@@ -1504,6 +1504,7 @@ function logistics() {
   // Pour l'export, seuls les besoins des chantiers, camps et ateliers sont gardés : les contrats peuvent puiser dans les réserves
   const heldExport = {};
   for (const t of targets) if (!t.noImport) heldExport[t.depot.id + ':' + t.good] = (heldExport[t.depot.id + ':' + t.good] || 0) + t.qty - t.reserve;
+  for (const d of state.depots) if (d.demolished) evacuate(d, held);
   for (const t of targets) {
     let left = t.qty - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good);
     if (left <= 0.01) continue;
@@ -3341,6 +3342,9 @@ const exportBound = g => (state.contracts || []).some(c => c.good === g && requi
   || activeAgreements().some(a => routeOpen(a.country) && a.lines.some(l => l.good === g && l.side === 'buy'));
 const portReserveT = w => Math.min(LOGISTICS.portShipReserve * IMPORT.shipCapacityT, capacityOf(w) * LOGISTICS.portReserveMaxShare);
 const outputRoom = (w, g) => isPortDepot(w) && !(g && exportBound(g)) ? Math.max(0, capacityOf(w) - portReserveT(w) - stockTons(w) - incomingTons(w)) : freeSpace(w);
+// Stockage d'un site (SITE_STORAGE_T) : il ne compte que ce que les sites de son dépôt produisent, pas les matériaux des chantiers
+const siteStockTons = d => { const out = new Set(state.facilities.filter(f => f.depotId === d.id).map(f => FACILITIES[f.type].output));
+  return Object.entries(d.stock).reduce((t, [g, q]) => t + (out.has(g) && !GOODS[g].well ? Math.max(0, q) * GOODS[g].tons : 0), 0); };
 // Où va la production : à l'entrepôt le plus proche qui a de la place ; si aucun n'en a, elle reste sur le site
 // (stockage du site, puis arrêt) : un entrepôt plein refuse, il ne déborde plus
 function outputDestination(f) {
@@ -3408,7 +3412,7 @@ function produce() {
     // tonnes) ; s'il en retire (fosse de sciage), il travaille tant que le stockage du site n'est pas plein
     const netT = GOODS[def.output].tons - (isWorkshop(def) ? Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0);
     const room = d.warehouse ? outputRoom(d, def.output) / GOODS[def.output].tons
-      : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - stockTons(d)) / netT : stockTons(d) < SITE_STORAGE_T ? Infinity : 0;
+      : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - siteStockTons(d)) / netT : siteStockTons(d) < SITE_STORAGE_T ? Infinity : 0;
     const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt(portReserveT(d))} t libres pour décharger les navires)` : ''} : la production attend que le stock se vende`
       : warehouses().some(w => outputRoom(w, def.output) >= 1) ? `stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`
       : `stockage du site plein (${fmt(SITE_STORAGE_T)} t) et aucun entrepôt n’a de place : la production attend que le stock se vende`);
@@ -4022,6 +4026,56 @@ function demolish(f) {
   return null;
 }
 
+// Le dépôt d'un entrepôt démoli : ce que ses chantiers, camps et sites n'attendent pas part aux entrepôts les plus proches qui ont de la place
+function evacuate(d, held) {
+  for (const g of Object.keys(d.stock)) {
+    if (GOODS[g].well) continue;
+    let q = (d.stock[g] || 0) - (held[d.id + ':' + g] || 0) - sumQty(state.transports, o => o.from === d.id && o.good === g);
+    for (const w of byDistanceFrom(d, warehouses())) {
+      if (q < 1) break;
+      const n = Math.min(q, freeSpace(w) / GOODS[g].tons);
+      if (n >= 1) { addTransport(g, n, d.id, w.id); q -= n; }
+    }
+  }
+}
+// Démolir un bâtiment : entrepôt, quai sauvage ou port (jamais le port principal), site public (une friche suit sa propre règle).
+// Une équipe locale payée par le Trésor (DEMOLITION.cost), tout de suite. Un entrepôt démoli laisse son stock sur place : la
+// logistique le reprend quand on en a besoin ailleurs ; ses charrettes rejoignent l'entrepôt le plus proche ; les navires
+// attendus à un port démoli vont au port principal. Un site démoli rend sa terre et ses ouvriers.
+function demolishBuilding(kind, id) {
+  if (kind === 'site') {
+    const f = facilityById(id);
+    if (!f) return 'Ce site n’existe plus.';
+    if (f.ruin) return demolish(f);
+    if (f.firm) return 'Ce site appartient à une société privée : elle seule peut le fermer.';
+    if (state.projects.some(p => p.facilityId === f.id && p.status !== 'done')) return 'Un agrandissement est en cours sur ce site.';
+    if (DEMOLITION.cost > spendableCapital()) return NO_CAPITAL;
+    state.pendingOther += DEMOLITION.cost;
+    const name = facilityName(f);
+    removeFacility(f);
+    addLog(`${name} démoli (${fmt(DEMOLITION.cost)}) : la terre est libre, les ouvriers retournent au marché du travail ; le stock reste sur place jusqu’à ce que la logistique le reprenne.`);
+    return null;
+  }
+  const d = depotById(id);
+  if (!d || !d.warehouse) return 'Cet entrepôt n’existe plus.';
+  if (d.id === state.port.depotId) return 'Le port principal ne se démolit pas : les navires ont besoin d’un point d’arrivée.';
+  const growing = p => p.status !== 'done' && (p.warehouseId === d.id || (p.depotId === d.id && ((PROJECTS[p.type] || {}).effect || {}).portLevel));
+  if (state.projects.some(growing)) return 'Un agrandissement est en cours sur ce bâtiment.';
+  if (DEMOLITION.cost > spendableCapital()) return NO_CAPITAL;
+  state.pendingOther += DEMOLITION.cost;
+  const name = d.name, P = (state.extraPorts || []).find(x => x.depotId === d.id);
+  if (P) {
+    state.extraPorts = state.extraPorts.filter(x => x !== P);
+    for (const sh of state.ships) if (sh.portId === d.id) sh.portId = state.port.depotId;
+  }
+  const to = byDistanceFrom(d, warehouses().filter(w => w !== d))[0];
+  if (to) to.carts = (to.carts || 0) + (d.carts || 0);
+  d.carts = 0; d.warehouse = false; d.reserve = {}; delete d.level; delete d.annexes;
+  d.name = `Dépôt ${cellName(d)} (${P ? 'port' : 'entrepôt'} démoli)`;
+  d.demolished = true; // chaque semaine, ce dont ses chantiers et sites n'ont pas besoin part aux entrepôts voisins (evacuate)
+  addLog(`${name} démoli (${fmt(DEMOLITION.cost)})${to ? ` : ses charrettes rejoignent ${to.name}` : ''}${P ? ', les navires attendus vont au port principal' : ''} ; son stock (${fmt(stockTons(d))} t) part aux entrepôts voisins à mesure qu’ils ont de la place, sauf ce qu’attendent les chantiers et les sites de la case.`);
+  return null;
+}
 // Une société à court de trésorerie emprunte encore à l'épargne ; si l'épargne est vide, ses ouvriers ne sont plus payés
 function firmsOverdraft() {
   for (const x of state.firms.filter(f => !f.closed)) {
@@ -7705,6 +7759,8 @@ function describeAction(b) {
     case 'expand-site': { const f = facilityById(id); return f && ['Économie', `agrandir : ${facilityName(f)}`]; }
     case 'friche-takeover': { const f = facilityById(id); return f && ['Économie', `reprendre en régie : ${facilityName(f)} (${fmt(takeoverPrice(f))})`]; }
     case 'friche-demolish': { const f = facilityById(id); return f && ['Économie', `démolir : ${facilityName(f)}`]; }
+    case 'demolish-site': { const f = facilityById(id); return f && ['Économie', `démolir : ${facilityName(f)}`]; }
+    case 'demolish-warehouse': case 'demolish-port': { const w = depotById(id); return w && ['Transports', `démolir : ${w.name}`]; }
     case 'expand-port': toast(expandPort(allPorts().find(P => P.depotId === id)) || 'Agrandissement du port lancé'); break;
     case 'expand-warehouse': { const w = depotById(id); return w && ['Commerce', `agrandir : ${w.name}`]; }
     case 'expand-port': { const w = depotById(id); return w && ['Commerce', `agrandir le port : ${w.name}`]; }
