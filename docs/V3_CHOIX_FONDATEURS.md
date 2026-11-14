@@ -89,7 +89,7 @@ Solde courant = recettes − fonctionnement − intérêts des obligations − m
 
 ## Intérieur (validé)
 
-Deux choix seulement : la « Gouvernance locale » est fondue dans l'administration du territoire (Gouverneur), et on n'invente pas de troisième choix sans jeu derrière.
+Trois choix : le statut des arrivants, la politique d'immigration, et le régime foncier venu de l'Agriculture. La « Gouvernance locale » est fondue dans l'administration du territoire (Gouverneur).
 
 ### Statut des arrivants : qui a quels droits (validé)
 
@@ -116,6 +116,22 @@ Le calcul actuel (navire de Bahari = 50 × attractivité ; « continent » = 2,5
    - **Choisie** (actuel) : chaque canal s'ouvre ou se ferme à la main, avec son curseur.
    - **Ouverte** : tous les canaux ouverts en permanence, impossibles à fermer ; le curseur ne descend pas sous un minimum.
    - **Qualifiée** : seulement les canaux de gens de métier (colons sélectionnés de Bahari, techniciens sous contrat, Irin) ; les arrivées à pied et les contrats de manœuvres sont fermés ou réduits ; le curseur ne vise que les Q, T et D.
+
+### Régime foncier : un seul pour tout le pays (venu de l'Agriculture, validé)
+
+La terre ne concerne pas que l'agriculture : bourgs, entrepôts, ports, mines, impôt foncier et cadastre en dépendent. Le régime foncier passe donc à l'Intérieur, qui tient le cadastre, l'état civil et le statut des arrivants. Le statut dit **qui** a droit à la terre ; le régime dit **comment** on la tient.
+
+Il absorbe l'ancien choix « Terres déjà occupées » : l'indemnité que paie un nouveau site aux occupants (port, entrepôt, carrière, ferme…) découle du régime. Le « droit coutumier » disparaît : le territoire est présumé vierge.
+
+| | Domaine de l'État (actuel) | Baux | Titres de propriété |
+|---|---|---|---|
+| La terre | est à l'État ; les colons cultivent par permission | l'État loue les parcelles | le cadastre délivre des titres, seulement là où il est passé |
+| Un site qui prend une terre occupée | la prend sans indemnité | paie les améliorations du cultivateur (environ 20 par hectare) | rachète la terre (environ 40 par hectare) |
+| Récolte des indépendants | inchangée | inchangée | +10 % (on soigne sa terre) |
+
+- L'impôt foncier choisi aux Finances fonctionne sous les trois régimes : les deux choix ne se contredisent pas.
+- **À construire** : le cadastre recense un certain nombre de cases par mois autour de son bureau ; sans cela, les titres ne veulent rien dire. La vente libre des titres viendra avec le capital (v4).
+- Les lotissements restent toujours préparés par l'État (règle du Gouverneur).
 
 ### Douane : par famille (tranché)
 
@@ -226,4 +242,61 @@ Elles ne faisaient qu'accélérer ou ralentir les équipes de l'État ; aucun pr
 - **Domaine de l'État** et **Mixte** (actuel) : inchangés, ils tiennent leurs promesses.
 - **Concessions** : comme pour le pétrole, une concession porte sur **N des X places d'opérateur** du gisement, pas sur tout le gisement. Titulaire : d'abord celui qui l'a trouvé avec un permis, sinon la meilleure offre ; durée (par exemple 20 ans) ; redevance de 10 % des ventes ; retirée si elle n'est pas exploitée dans les mois qui suivent ; à la fin, le gisement revient à l'État.
 
-## Agriculture (à faire)
+## Agriculture (validé)
+
+L'Agriculture est le ministère de ce qui se renouvelle : les indépendants qui cultivent, les forêts, les palmeraies, le poisson.
+
+### Ce qui sort de l'Agriculture
+
+Beaucoup de ses anciens choix débordaient sur d'autres ministères :
+
+- **Régime foncier** et **terres déjà occupées** : à l'Intérieur, en un seul régime pour tout le pays (voir Intérieur).
+- **Droit coutumier** : supprimé (territoire présumé vierge).
+- **Fermes et palmeraies publiques** : elles suivent la doctrine industrielle de l'Économie.
+- **Stock de vivres** : Commerce (stock de sécurité par famille). **Secours alimentaire** : missions de l'État (Gouverneur). **Famine** : Santé.
+
+### Concessions des ressources naturelles
+
+Ce qu'était vraiment l'ancien « régime foncier » : quand un investisseur privé demande une palmeraie, un rivage de pêche ou une forêt.
+
+- **Sur dossier** (actuel) : chaque demande est un dossier que vous tranchez.
+- **Par règle** : la concession est accordée d'office tant que la case garde assez de ressource (même esprit que les licences du Commerce et les appels d'offres des Travaux publics : moins de micromanagement).
+- **Réservées au public** : aucune concession privée.
+
+Point ouvert : une redevance sur ces concessions, comme les 10 % des mines (pas mise, par simplicité).
+
+### Forêts (inchangé, tient ses promesses)
+
+- **Exploitation libre** (actuel).
+- **Coupes réglées** : 15 % de bois en moins, la forêt recule deux fois moins vite.
+- **Réserves forestières** : un tiers de la forêt de chaque case n'est jamais coupé.
+
+### Pêche : montrer les chiffres, puis des options qui ont un prix
+
+**Ce que fait le jeu** (chaque case côtière a son propre banc, pas partagé avec les voisines) :
+
+- une case avec un côté sur la mer a 5 km de côte, soit **120 t** de poisson à l'équilibre (240 t avec deux côtés) ;
+- le banc se refait de **10 % par mois au plus**, le plus vite quand il est à moitié plein ; prise soutenable : **3 t par mois** par côté de mer ;
+- une pêcherie : 450 kg par mois avec 4 pêcheurs, 900 kg avec 8, environ 1,3 t avec les deux améliorations ; une case porte donc environ **6 pêcheries de 4 pêcheurs** (3 pleines) ; le rivage (25 pêcheries par côté) ne limite pas, c'est le poisson ;
+- au-dessus de la moitié du banc, les filets rapportent tout ; en dessous, moins (à un quart, la moitié) ; au-delà de 6 t par mois, le banc s'effondre ; un banc vidé met environ 4 ans à revenir à moitié.
+
+**Le défaut des anciennes options** : « Quotas » (jamais sous la moitié du stock) tombe exactement au meilleur niveau et ne coûte rien, alors que le texte annonçait moins de poisson ; « Repos biologique » n'était pas un mois sans pêche mais 8 % de poisson en moins toute l'année.
+
+**Montrer les chiffres** : Agriculture › Pêcheries, un tableau « Bancs de poisson », une ligne par case côtière (stock, équilibre, prise soutenable, prise actuelle, état : sain, surpêché, effondré) ; les repères dans le texte de la cérémonie ; une alerte quand une case pêche plus que sa prise soutenable.
+
+**Les options** :
+
+- **Pêche libre** (actuel) : rien n'est contrôlé, le banc peut s'effondrer.
+- **Quotas** : chaque case est limitée à sa prise soutenable, partagée entre ses pêcheries ; il faut des gardes-pêche payés par l'Agriculture (nombre à calibrer) ; les pêcheurs en trop chôment, les effectifs s'ajustent.
+- **Repos biologique** : un vrai mois fermé par an (aucune prise ce mois-là) ; le banc se refait 30 % plus vite (environ 3,6 t par mois soutenables par côté au lieu de 3) ; pas de gardes, mais rien n'empêche l'effondrement si l'on surpêche.
+
+### Les indépendants
+
+Les cultivateurs du jeu sont les indépendants : les actifs sans emploi salarié qui habitent la capitale, un bourg ou un hameau ; chacun cultive 1 ha libre et récolte 0,6 t par an ; la famille mange, le surplus se vend. Le statut des arrivants (Intérieur) dit qui peut le devenir, le régime foncier (Intérieur) comment il tient son hectare, l'Agriculture comment on l'aide.
+
+- **Libres** (actuel).
+- **Vulgarisation** : un agent qualifié (Q) pour 100 indépendants, payé par l'Agriculture ; la récolte monte de **20 %** (se cumule avec le +10 % des titres de propriété).
+
+Calcul (pour 100 indépendants, par an) : un agent coûte 1 920 ; +10 % de récolte ne rapporterait que 6 t de vivres (environ 1 500), d'où +20 % (environ 3 000) pour que l'option vaille le coup.
+
+Pas de troisième option : coopératives et greniers recouperaient le Commerce.
