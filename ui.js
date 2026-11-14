@@ -1104,7 +1104,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].fi
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:ecoDashboard': 'Tableau de bord' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers');
@@ -1238,6 +1238,7 @@ const SECRETARIATS = {
   economy: [
     ['Secrétariat général', [
       ['Résumé', ['@kpis', '@dossiers', '@totals']],
+      ['Tableau de bord', ['@fn:ecoDashboard']],
       ['Ménages', ['Ménages', 'Panier (par mois)', 'Alimentation']],
       ['Bilan des ressources', ['Bilan des ressources (par mois)']],
       ['Coûts de production', ['Coûts de production comparés']],
@@ -1346,7 +1347,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council', 'annualPayouts']);
+const WIDE_FN = new Set(['prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council', 'annualPayouts', 'ecoDashboard']);
 const SEC_FN = {
   recs: id => recsHtml(id),
   annualPayouts: () => annualPayoutsHtml(),
@@ -1470,6 +1471,7 @@ const SEC_FN = {
       + note(`Un camp laissé coûte ${fmt(CAMP.upkeepPerPlaceMonth)} par place et par mois tant qu’il n’est pas un bourg.`);
   },
   labor: () => laborMarketHtml(),
+  ecoDashboard: () => ecoDashboardHtml(),
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
     + state.offices.map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(OFFICE_TYPES[o.type].opexMonth)}</td></tr>`).join('') + '</table>'
     + `<p>Couverture du territoire : ${fmt(coverageShare() * 100)} % ; population administrée : ${fmt(adminShare() * 100)} %.</p>`,
@@ -3423,6 +3425,58 @@ function laborMarketHtml() {
     ? `Il manque surtout des ${QUALIFICATIONS[short[0]].toLowerCase()} : ${fmtP(L[short[0]].vacant)} postes vacants, et plus aucun actif ${short[0]} libre. Pour en avoir : un canal d’immigration (Intérieur, Réformes), ou moins de postes demandés.`
     : (h.unemployed || 0) > 0 ? `Tous les postes sont pourvus ; ${fmtP(h.unemployed)} actifs n’ont ni emploi ni terre : de la main-d’œuvre pour de nouveaux sites ou le corps.` : 'Tous les postes sont pourvus ; les actifs restants vivent de leurs terres (indépendants).';
   return html + `<p class="${short.length ? 'warn' : 'note'}">${sent}</p>`;
+}
+
+// ---------- Économie : tableau de bord (offre et demande installées, par bien et par mois) ----------
+// Offre installée = production des sites à leur effectif maximal + contrats d'achat ; demande installée = intrants des
+// ateliers à pleine capacité + ménages et chantiers (réel, moyenne des dernières semaines) + contrats d'export (volume exigé ce mois)
+function installedBalance() {
+  const rows = {}, row = g => rows[g] = rows[g] || { cap: 0, now: 0, buy: 0, ws: 0, hh: 0, exp: 0 };
+  const full = f => Object.fromEntries(Object.keys(FACILITIES[f.type].max).map(q => [q, maxOf(f, q)]));
+  for (const f of state.facilities) {
+    if (f.ruin) continue;
+    const def = FACILITIES[f.type];
+    if (def.output && GOODS[def.output]) { const r = row(def.output); r.cap += siteOutputMonth(def, full(f)); r.now += siteOutputMonth(def, f.workers || {}); }
+    if (isWorkshop(def)) for (const [g, per] of Object.entries(inputsOf(def))) row(g).ws += def.crewOutputMonth * crewsOf(def, full(f)) * per;
+  }
+  for (const country in state.suppliers || {}) for (const g in state.suppliers[country]) {
+    const s = state.suppliers[country][g];
+    if (s.endDay > state.day && s.monthly > 0) row(g).buy += s.monthly;
+  }
+  for (const c of state.contracts || []) row(c.good).exp += requiredVolume(c);
+  const h = state.goodsHist || [], m = h.length ? WEEKS_PER_MONTH / h.length : 0;
+  const sum = (g, k) => h.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
+  for (const g of new Set([...Object.keys(rows), ...h.flatMap(w => Object.keys(w))])) {
+    if (!GOODS[g]) continue;
+    const hh = sum(g, 'state') + sum(g, 'private') + sum(g, 'households') + sum(g, 'housing');
+    if (hh > 1e-6 || rows[g]) row(g).hh = hh;
+    const indep = sum(g, 'indep'); // les indépendants : leur production réelle compte comme installée
+    if (indep > 1e-6) { row(g).cap += indep; row(g).now += indep; }
+  }
+  return rows;
+}
+function ecoDashboardHtml() {
+  const R = installedBalance(), order = Object.keys(GOODS);
+  const goods = Object.keys(R).filter(g => GOODS[g]).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const c = (g, q) => q > 0.005 ? qtyLabel(g, q) : '—';
+  let html = '<h3>Offre et demande installées (par mois)</h3>'
+    + note('Offre installée : ce que les sites produiraient à leur effectif maximal, plus les contrats d’achat. Demande installée : ce que les ateliers consommeraient à pleine capacité, plus les ménages et les chantiers (réel des dernières semaines), plus les volumes exigés ce mois par les contrats d’export. Un écart négatif : le pays ne peut ni produire ni acheter sous contrat de quoi tenir ; le reste s’importe ou manque. Les indépendants comptent pour ce qu’ils produisent réellement.');
+  if (!goods.length) return html + note('Aucun site, aucun contrat.') + laborMarketHtml();
+  html += '<table class="grid"><tr><th>Bien</th><th>Production installée</th><th>À l’effectif actuel</th><th>Contrats d’achat</th><th>Ateliers à pleine capacité</th><th>Ménages et chantiers</th><th>Contrats d’export</th><th>Écart</th><th>Réel : production / importations</th></tr>';
+  const gaps = [];
+  for (const g of goods) {
+    const r = R[g], b = goodMonth(g), gap = r.cap + r.buy - (r.ws + r.hh + r.exp);
+    if (Math.abs(gap) > 0.005) gaps.push({ g, gap, value: gap * marketPrice(g) });
+    html += `<tr><td>${GOODS[g].name}</td><td>${c(g, r.cap)}</td><td>${c(g, r.now)}</td><td>${c(g, r.buy)}</td><td>${c(g, r.ws)}</td><td>${c(g, r.hh)}</td><td>${c(g, r.exp)}</td>`
+      + `<td class="${gap < -0.005 ? 'neg' : gap > 0.005 ? 'pos' : ''}">${Math.abs(gap) > 0.005 ? (gap > 0 ? '+' : '−') + qtyLabel(g, Math.abs(gap)) : '—'}</td><td>${c(g, b.prod)} / ${c(g, b.imp)}</td></tr>`;
+  }
+  html += '</table>';
+  // En une phrase : le plus gros manque et la plus grosse surcapacité, en valeur
+  const short = gaps.filter(x => x.gap < 0).sort((a, b) => a.value - b.value)[0], over = gaps.filter(x => x.gap > 0).sort((a, b) => b.value - a.value)[0];
+  const sent = [short && `Le plus gros manque : ${GOODS[short.g].name.toLowerCase()}, ${qtyLabel(short.g, -short.gap)} par mois de plus que ce que le pays peut produire ou acheter sous contrat (environ ${fmt(-short.value)}).`,
+    over && `La plus grosse surcapacité : ${GOODS[over.g].name.toLowerCase()}, ${qtyLabel(over.g, over.gap)} par mois sans acheteur prévu (environ ${fmt(over.value)}) ; un contrat d’export ou un atelier qui le transforme l’écoulerait.`].filter(Boolean).join(' ');
+  if (sent) html += `<p class="${short ? 'warn' : 'note'}">${sent}</p>`;
+  return html + laborMarketHtml();
 }
 
 // ---------- Intérieur : population, chômage, logement, immigration ----------
