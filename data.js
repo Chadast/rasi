@@ -63,6 +63,8 @@ const LOGISTICS = {
   // pas d'importation automatique de ce bien ; et jamais plus de 100 t d'un même bien en mer à la fois
   minNationalStock: 1,
   maxAtSeaT: 100,
+  // La production des sites ne remplit le port que jusqu'à cette part de sa capacité : le reste sert à décharger les navires
+  portOutputShare: 0.5,
 };
 // Réserves du port par défaut : ce que le Commerce garde en stock, en plus des besoins des chantiers
 const PORT_RESERVES = { food: 200, tools: 10 }; // 200 sacs (20 t)

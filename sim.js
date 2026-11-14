@@ -1206,6 +1206,14 @@ const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Inf
 const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
 const localOutput = g => state.facilities.filter(f => FACILITIES[f.type].output === g).reduce((s, f) => s + f.lastOutput, 0);
 
+// Stock d'intrant visé dans un atelier, pour un bien : quelques semaines de besoins (intrant importé : de quoi tenir aussi
+// pendant la traversée du prochain navire). Sert à la logistique et à la livraison directe des sites qui le produisent.
+function workshopInputNeed(f, g) {
+  const def = FACILITIES[f.type], per = inputsOf(def)[g];
+  if (!per || !isWorkshop(def) || f.ruin) return 0;
+  const weeks = LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks);
+  return crewsOf(def, f.wanted) * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks;
+}
 // Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
@@ -1240,12 +1248,7 @@ function stockTargets() {
     const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
     add(depotById(f.depotId), 'tools', crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, null, false, false, licKeyOf(f));
     if (!isWorkshop(def) || f.ruin) continue;
-    const crews = crewsOf(def, f.wanted);
-    for (const [g, per] of Object.entries(inputsOf(def))) {
-      // Intrant importé : de quoi tenir aussi pendant la traversée du prochain navire
-      const weeks = LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks);
-      add(depotById(f.depotId), g, crews * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks, null, false, false, licKeyOf(f));
-    }
+    for (const g of Object.keys(inputsOf(def))) add(depotById(f.depotId), g, workshopInputNeed(f, g), null, false, false, licKeyOf(f));
   }
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
   {
@@ -3143,11 +3146,14 @@ function buyInput(ent, g, qty, kind = 'inputs', d = null) {
   entCost(ent, kind, buyGoods(g, qty, d, ent));
 }
 
-// Où va la production : à l'entrepôt le plus proche qui a de la place
+// Place qu'un entrepôt accorde à la production des sites (t) : sa place libre ; au port, seulement jusqu'à une part de sa
+// capacité (LOGISTICS.portOutputShare), le reste est gardé pour décharger les navires
+const outputRoom = w => isPortDepot(w) ? Math.max(0, capacityOf(w) * LOGISTICS.portOutputShare - stockTons(w) - incomingTons(w)) : freeSpace(w);
+// Où va la production : à l'entrepôt le plus proche qui a de la place ; si aucun n'en a, elle reste sur le site
+// (stockage du site, puis arrêt) : un entrepôt plein refuse, il ne déborde plus
 function outputDestination(f) {
-  // La production va à l'entrepôt le plus proche qui a de la place ; les ateliers (fosses de sciage…) s'y servent ensuite
   const near = byDistanceFrom(depotById(f.depotId), warehouses());
-  return near.find(w => w.id === f.depotId || freeSpace(w) >= 1) || near[0];
+  return near.find(w => w.id === f.depotId || outputRoom(w) >= 1) || depotById(f.depotId);
 }
 
 // 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
@@ -3205,8 +3211,15 @@ function produce() {
     const toolFactor = wear > 0 && toolsUsed < wear - 1e-9 ? ENTERPRISE.noToolsOutput + (1 - ENTERPRISE.noToolsOutput) * toolsUsed / wear : 1;
     if (toolFactor < 1) f.blockers.push(`outils usés : rendement à ${fmt(toolFactor * 100)} %`);
     // Le site n'a qu'un petit stockage : plein, il attend que les charrettes de l'entrepôt viennent chercher
-    const room = d.warehouse ? Infinity : Math.max(0, SITE_STORAGE_T - stockTons(d)) / GOODS[def.output].tons;
-    const full = () => f.blockers.push(`stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`);
+    // Place pour la production : dans un entrepôt, celle qu'il accorde à la production (au port, sa part : le reste attend
+    // les navires). Sur un site, son stockage, où un atelier libère la place de ses intrants (seul compte ce qu'il ajoute en
+    // tonnes) ; s'il en retire (fosse de sciage), il travaille tant que le stockage du site n'est pas plein
+    const netT = GOODS[def.output].tons - (isWorkshop(def) ? Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0);
+    const room = d.warehouse ? outputRoom(d) / GOODS[def.output].tons
+      : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - stockTons(d)) / netT : stockTons(d) < SITE_STORAGE_T ? Infinity : 0;
+    const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt((1 - LOGISTICS.portOutputShare) * 100)} % de sa place pour décharger les navires)` : ''} : la production attend que le stock se vende`
+      : warehouses().some(w => outputRoom(w) >= 1) ? `stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`
+      : `stockage du site plein (${fmt(SITE_STORAGE_T)} t) et aucun entrepôt n’a de place : la production attend que le stock se vende`);
     let out;
     const tk = techEffects(f);
     tk.output *= leaderFactor(ent) * healthFactorAt(cellOf(f)) * trainingFactor(f);
@@ -3272,15 +3285,29 @@ function produce() {
     ent.week.valued += out * marketPrice(def.output);
     ent.cum.valued += out * marketPrice(def.output);
     // Expédition de tout le stock produit, par charrettes de l'État, vers sa destination : l'entreprise paie le charroi
-    const dest = outputDestination(f);
     const pending = sumQty(state.transports, o => o.facility === f.id && o.good === def.output) + sumQty(state.inTransit, t => t.facility === f.id && t.good === def.output);
-    const toShip = (d.stock[def.output] || 0) - pending;
-    if (dest.id !== d.id && toShip >= 1) {
-      addTransport(def.output, toShip, d.id, dest.id, null, f.id);
-      const cost = toShip * landCost(def.output, d, dest);
+    let toShip = (d.stock[def.output] || 0) - pending;
+    const ship = (to, q) => {
+      addTransport(def.output, q, d.id, to.id, null, f.id);
+      const cost = q * landCost(def.output, d, to);
       entCost(ent, 'transport', cost);
       if (state.snt) sntBill(cost); else flow('cartage', cost);
+      toShip -= q;
+    };
+    // D'abord les ateliers qui attendent ce bien (bois brut d'une fosse de sciage, d'une charbonnerie…) : livrés directement
+    // depuis le site, un seul trajet au lieu de passer par l'entrepôt
+    if (!d.warehouse) for (const w of byDistanceFrom(d, state.facilities.filter(x => x !== f && workshopInputNeed(x, def.output) > 0))) {
+      if (toShip < 1) break;
+      const wd = depotById(w.depotId);
+      if (wd.id === d.id) { toShip -= Math.min(toShip, workshopInputNeed(w, def.output)); continue; } // l'atelier de la même case garde son intrant sur place
+      let q = Math.min(toShip, workshopInputNeed(w, def.output) - (wd.stock[def.output] || 0) - incomingTo(wd, def.output));
+      if (wd.warehouse) q = Math.min(q, freeSpace(wd) / GOODS[def.output].tons); // un atelier installé dans un entrepôt : dans la limite de sa place
+      if (q >= 1) ship(wd, q);
     }
+    // Le reste : à l'entrepôt le plus proche qui a de la place, dans la limite de cette place ; sinon il reste sur le site
+    const dest = outputDestination(f);
+    const q = Math.min(toShip, outputRoom(dest) / GOODS[def.output].tons);
+    if (dest.id !== d.id && q >= 1) ship(dest, q);
   }
   prospectWeek();
 }
@@ -7010,7 +7037,7 @@ function unloadAt(P) {
     if (cap <= 1e-9) break;
     const g = GOODS[s.good];
     const whole = g.fleet || g.migrants; // une charrette ou une personne débarque entière
-    const stored = !whole && s.owner !== 'private' && !s.forTraders;
+    const stored = !whole && s.owner !== 'private'; // la commande des commerçants entre aussi au stock du port (tradersReceive)
     const limit = stored ? Math.min(cap, room) : cap;
     const n = Math.min(s.qty, whole ? Math.floor(limit / g.tons) : limit / g.tons);
     if (n <= 0) { if (stored && room <= 1e-9) P.full = true; continue; }
