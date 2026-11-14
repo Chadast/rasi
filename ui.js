@@ -1101,14 +1101,14 @@ function directionPages(m, d) {
 const directionOf = k => { const [m, id] = k.split(':'); return DIRECTIONS[m].find(x => x.id === id); };
 // Une direction : une seule page (liste d'éléments) ou plusieurs pages ([[page, éléments], …]).
 // Une page qui assemble plusieurs sections est découpée : une page par section (chaque page tient en un écran) ;
-// les indicateurs et les dossiers forment le « Résumé ».
+// les indicateurs, les dossiers et le budget du ministère (une ligne et un lien) forment le « Résumé ».
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:labor': 'Marché du travail',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
   '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:unemployment': 'Chômage', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:ecoDashboard': 'Tableau de bord' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
-  const head = parts.filter(p => p === '@kpis' || p === '@dossiers');
+  const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
   const rest = parts.filter(p => !head.includes(p));
   if (rest.length + (head.length ? 1 : 0) <= 1) return [[name, parts]];
   return [...(head.length ? [['Résumé', head]] : []), ...rest.map(p => [partName(p), [p]])];
@@ -1231,7 +1231,7 @@ const SECRETARIATS = {
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['PIB et ratios', ['PIB et ratios']], ['Indice des prix', ['Indice des prix']]]],
     ['Trésor', ['Salaires et prix', 'Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Défaut du Trésor']],
     ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
-    ['Budget', ['Recettes', 'Dépenses', '@opex', '@capex']],
+    ['Budget', ['Recettes', 'Dépenses', '@opex']],
     ['Dette', ['Dette', 'Pénalités commerciales']],
     ['Fiscalité et douanes', ['Taux et droits', '@fn:customs']],
     ['Entreprises publiques', ['Politique du capital', 'Entreprises publiques', '@fn:annualPayouts']],
@@ -1258,7 +1258,7 @@ const SECRETARIATS = {
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
     ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Prix intérieurs', ['@fn:domesticPrices']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
-    ['Accords commerciaux', ['Accords commerciaux', 'Contrats de commerce']],
+    ['Accords commerciaux', ['Accords commerciaux']],
   ],
   transport: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
@@ -1267,17 +1267,15 @@ const SECRETARIATS = {
     ['Transport', ['@fn:transport', '@fn:carts', 'commerce:Flux en cours']],
   ],
   holdings: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Budget', ['@opex', '@capex']]]],
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
     ['Entreprises publiques', ['@fn:holdings']],
     ['Friches', ['@fn:holdingsFriches']],
   ],
   works: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Plafond de dépense', ['@fn:worksCap']], ['Maître d’œuvre', ['Maître d’œuvre de tous les chantiers']]]],
-    ['File des chantiers', ['@fn:worksQueue']],
-    ['Projets', ['@capex', 'construction:Journal des chantiers']],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Plafond de dépense', ['@fn:worksCap']]]],
     ['Routes', ['@fn:roads']],
     ['Camps', ['@fn:camps']],
-    ['Corps des ouvriers', ['@fn:corps', '@opex', 'Main-d’œuvre', '@fn:labor']],
+    ['Corps des ouvriers', ['@fn:corps']],
   ],
   interior: [
     ['Secrétariat général', [
@@ -1288,13 +1286,12 @@ const SECRETARIATS = {
     ]],
     ['Immigration', [
       ['Attractivité', ['Attractivité']],
-      ['Canaux', ['Canaux d’immigration', '@reforms']],
+      ['Canaux', ['@reforms']],
     ]],
     ['Administration territoriale', [
       ['Bureaux', ['@fn:offices']],
       ['Districts', ['@fn:districts']],
       ['Logement', ['Logement']],
-      ['Fonctionnement', ['@opex']],
     ]],
     ['Police', ['@fn:police']],
   ],
@@ -1306,25 +1303,20 @@ const SECRETARIATS = {
     ['Relations par pays', [['Relations', ['@fn:relations', 'Fournisseurs trouvés']], ['Pays voisins', ['@fn:countries']], ['Dossiers de marché', ['@fn:marketFiles']], ['Transit vers Irin', ['@fn:transit']]]],
   ],
   agriculture: [
-    ['Secrétariat général', [
-      ['Résumé', ['@kpis', '@dossiers', '@totals']],
-      ['Budget', ['@opex', '@capex']],
-    ]],
+    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
     ...DIRECTIONS.agriculture.map(d => [d.name, directionPages('agriculture', d)]),
   ],
   research: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
     ['Filières', [['Prochaine marche', ['@fn:researchNext']], ...Object.keys(DIRECTIONS).filter(m => DIRECTIONS[m].some(d => d.sites)).flatMap(m => DIRECTIONS[m].filter(d => d.sites).map(d => [d.name, ['@fn:researchDir:' + m + ':' + d.id]]))]],
   ],
-  health: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Santé publique', ['Santé publique']], ['Budget', ['@opex', '@capex']]]]],
-  defense: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Budget', ['@opex', '@capex']]]]],
+  health: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Santé publique', ['Santé publique']]]]],
+  defense: [['Secrétariat général', ['@kpis', '@dossiers', '@totals']]],
 };
 // Chaque ministère a un onglet « Recommandations » : les rapports spontanés de son ministre (ou de celui qui porte le portefeuille)
 for (const id in SECRETARIATS) if (isMinistryId(id)) SECRETARIATS[id].splice(1, 0, ['Recommandations', ['@fn:recs']]);
-// Chaque ministère (sauf la Recherche elle-même) a un onglet « Veille technologique »
-// (l'Économie et l'Agriculture ont la recherche de chaque filière dans la direction qui gère ses sites)
-for (const id in SECRETARIATS) if (id !== 'research' && id !== 'holdings' && !DIRECTIONS[id] && isMinistryId(id)) SECRETARIATS[id].push(['Veille technologique', ['@watch']]);
-if (!SECRETARIATS.interior.some(([n]) => n === 'Veille technologique')) SECRETARIATS.interior.push(['Veille technologique', ['@watch']]);
+// La recherche d'une filière est dans la direction qui gère ses sites ; un ministère sans filière n'a pas de page de veille
+// (toutes les améliorations sont au ministère de la Recherche, et une amélioration au point fait une alerte)
 // Le secrétariat qui traite chaque type de dossier
 const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
@@ -1394,9 +1386,12 @@ const SEC_FN = {
   },
   // Directions : les chantiers de leurs sites, et de quoi en préparer de nouveaux
   dirProjects: (id, k) => {
+    // La liste des chantiers vit aux Chantiers : ici, une ligne, un lien filtré sur la direction, et de quoi en préparer
     const d = directionOf(k), tpls = d.sites.map(facilityTemplate);
-    const list = topProjects().filter(p => tpls.includes(p.type) || (p.type === 'expand' && p.facilityId && d.sites.includes((facilityById(p.facilityId) || {}).type)));
-    let html = '<h3>Projets</h3>' + (list.length ? projectList(list) : note('Aucun projet.'));
+    const list = topProjects().filter(p => p.status !== 'done' && dirProjectMatch(p, d));
+    const act = list.filter(p => p.status === 'active').length;
+    let html = '<h3>Projets</h3><p>' + (list.length ? `${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} (${fmt(act)} en cours). ` : 'Aucun chantier en cours. ')
+      + goBtn('Voir aux Chantiers', 'construction', null, null, 'Projets', 'd:' + k) + '</p>';
     return html + `<p>${tpls.map(t => button('prepare', `Préparer : ${PROJECTS[t].name.toLowerCase()}`, `data-type="${t}"`)).join(' ')}</p>`;
   },
   dirResearch: (id, k) => { const d = directionOf(k); return nextStepsHtml(d.sites) + '<h3>Améliorations</h3>' + d.sites.map(techLadder).join(''); },
@@ -1440,6 +1435,9 @@ const SEC_FN = {
     html += '</table>';
     if (state.corpsDismissed) html += `<p><span class="stamp">Personnel renvoyé</span> ${button('corps-recall', 'Rappeler le personnel de chantier')}</p>`;
     else html += `<p>${button('corps-dismiss', 'Renvoyer le personnel de chantier', corpsBusy() ? 'disabled title="Des chantiers sont en cours"' : '')}</p>`;
+    // Le marché du travail a sa page : ici, ce qu'il reste à embaucher
+    const L = laborMarket(), vac = QS.reduce((t, q) => t + (L[q].vacant || 0), 0);
+    html += `<p>Actifs libres : ${['N', 'Q', 'T'].map(q => `${fmtP(L[q].free)} ${q}`).join(', ')} ; ${fmtP(vac)} poste${vac >= 2 ? 's' : ''} vacant${vac >= 2 ? 's' : ''} dans le pays. ${laborLink('Marché du travail')}</p>`;
     return html;
   },
   // Commerce : licences d'importation demandées par les entreprises et les commerçants
@@ -1530,13 +1528,22 @@ const SEC_FN = {
     + Object.keys(MARKETS).map(c => `<tr><td>${MARKETS[c].name} <small>(${MARKETS[c].role})</small></td><td>${bar((state.relations[c] ?? 50) / 100, fmt(state.relations[c] ?? 50))}</td>`
       + `<td>${activeAgreements().some(a => a.country === c) ? 'oui' : '—'}</td><td>${fmt(state.contracts.filter(x => x.partner === c).length)}</td><td>${fmt((state.loans || []).filter(l => l.lender === c && !l.defaulted && l.monthsLeft > 0).length)}</td></tr>`).join('') + '</table>',
 };
-// Totaux d'OPEX et de CAPEX d'un ministère
+// Un lien vers la page où l'information vit (une information, une page ; ailleurs, une ligne et ce lien)
+const goBtn = (label, id, sec, sub, page, filter) => button('goto', label, Object.entries({ id, sec, sub, page, filter })
+  .filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ') + ' class="small"');
+// La page du marché du travail (où qu'elle vive)
+const laborLink = label => goBtn(label, 'interior', 'Secrétariat général', 'Marché du travail');
+// Budget d'un ministère, dans son Résumé : le fonctionnement se règle aux Finances, les chantiers se suivent aux Chantiers
 function totalsHtml(id) {
   const projs = topProjects().filter(p => p.ministry === id && !selfBuilt(p));
   const active = projs.filter(p => p.status === 'active');
   const spent = projs.reduce((t, p) => t + (p.type === 'road' ? p.segments.reduce((u, x) => u + projectById(x).spent, 0) : p.spent), 0);
-  return `<h3>OPEX et CAPEX</h3><table>${row('Budget : besoin / mois', fmt(opexNeed(id)))}${row('Fonctionnement : consommé / mois', fmt(opexRunning(id)))}${id === 'works' ? row('Personnel de chantier (en capital) / mois', fmt(worksStaffPaid())) : ''}`
-    + `${row('Chantiers en cours', fmt(active.length))}${row('Coût prévu des chantiers', fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0)))}${row('Engagé à ce jour', fmt(spent))}</table>`;
+  const need = opexNeed(id);
+  return `<h3>Budget du ministère</h3><table>`
+    + row('Fonctionnement', need ? `${fmt(opexRunning(id))} / mois pour un besoin de ${fmt(need)} (${fmt(funded(id) * 100)} %) ${goBtn('Régler aux Finances', 'finance', 'Budget', 'Fonctionnement')}` : 'aucun service à financer')
+    + (id === 'works' ? row('Personnel de chantier (en capital)', `${fmt(worksStaffPaid())} / mois`) : '')
+    + row('Chantiers portés', projs.length ? `${fmt(active.length)} en cours ; ${fmt(spent)} engagés sur ${fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0))} prévus ${goBtn('Voir aux Chantiers', 'construction', null, null, 'Projets', 'm:' + id)}` : 'aucun')
+    + '</table>';
 }
 // Une page de secrétariat : les éléments rangés là, côte à côte
 function secretariatPage(id, name, parts, all, general = name === 'Secrétariat général', title = name) {
@@ -1858,9 +1865,8 @@ function licenseContext(g) {
 function governorLicensesHtml() {
   const L = (state.licenses || []).filter(l => l.status === 'pending');
   if (!L.length) return '';
-  return '<p><b>Licences d’importation demandées au Commerce</b></p><table class="grid"><tr><th>Demandeur</th><th>Produit</th><th>Volume</th><th>Couverture</th><th>Valeur</th><th></th></tr>'
-    + L.map(l => `<tr><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${cargo(l.good, l.qty)}</td><td>${fmt(l.months)} mois</td><td>${fmt(importQuote(l.good, l.qty).cost)}</td>`
-      + `<td>${licenseButtons(l)}</td></tr>`).join('') + '</table>';
+  const value = L.reduce((t, l) => t + importQuote(l.good, l.qty).cost, 0);
+  return `<p><b>${fmt(L.length)} licence${L.length > 1 ? 's' : ''} d’importation en attente au Commerce</b> (${L.map(l => GOODS[l.good].name.toLowerCase()).filter((x, i, a) => a.indexOf(x) === i).join(', ')} ; ${fmt(value)} de sortie d’or). ${goBtn('Trancher au Commerce', 'commerce', 'Licences d’importation')}</p>`;
 }
 function governorSummary() {
   let html = alertsHtml();
@@ -2207,7 +2213,7 @@ function financeSummary() {
     ['Audit de la monnaie', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'écart' : 'juste', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'neg' : 'pos'],
   ]);
   html += priceIndexHtml() + wagesPricesHtml();
-  html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <input type="number" min="0" max="${fmt(taxMax() * 100)}" step="1" value="${Math.round(state.taxRate * 100)}" data-rate="income" class="small"> % · Douane à l’importation <input type="number" min="0" max="${fmt(customsMax() * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Dividende des entreprises publiques <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
+  html += `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <input type="number" min="0" max="${fmt(taxMax() * 100)}" step="1" value="${Math.round(state.taxRate * 100)}" data-rate="income" class="small"> % · Douane à l’importation <input type="number" min="0" max="${fmt(customsMax() * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
   const line = (label, v, cls = '') => row(label, `<span class="${cls}">${fmtSigned(v * m)}</span>`);
 
   // Synthèse
@@ -2343,7 +2349,7 @@ function treasuryDefaultHtml() {
     const t = held.filter(p => p.hold.kind === 'treasury');
     if (t.length) html += `<p>Fonds disponibles pour la reprise : <b>${fmt(Math.max(0, resumeFunds()))}</b> <small>(trésorerie ${fmt(state.treasury)}, moins arriérés et pénalités dues, moins une réserve de ${fmt(BUDGET.resumeMonths)} mois de dépenses récurrentes)</small>. Le plus ancien, ${t[0].name}, reprend quand ils couvrent ${fmt(projectMonthNeed(t[0]))}.</p>`;
   }
-  if (causes.length || held.length) html += `<p>Libérer des ressources : ${button('goto', 'Budgets des ministères', 'data-id="finance" data-sec="Budget"')} ${button('goto', 'File des chantiers', 'data-id="works" data-sec="File des chantiers"')} ${button('goto', 'Dette', 'data-id="finance" data-sec="Dette"')}</p>`;
+  if (causes.length || held.length) html += `<p>Libérer des ressources : ${button('goto', 'Budgets des ministères', 'data-id="finance" data-sec="Budget"')} ${button('goto', 'File des chantiers', 'data-id="construction" data-page="Projets"')} ${button('goto', 'Dette', 'data-id="finance" data-sec="Dette"')}</p>`;
   html += note('Défaut du Trésor : il ne peut plus payer une dépense (dépenses en capital sans financement, salaires et fonctionnement, pénalités commerciales, mensualités d’un prêt). À l’entrée en défaut, la partie se met en pause et cette page s’ouvre, une seule fois par épisode : la pause revient seulement après un retour à la solvabilité. Les chantiers publics sont suspendus un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + ' ; un chantier suspendu garde son avancement, ne paie ni ouvriers ni vivres, et rien de nouveau ne démarre. Ils reprennent seuls, le plus ancien d’abord, quand les fonds couvrent un mois de leurs dépenses au-delà d’une réserve d’un mois de dépenses récurrentes.');
   return html;
 }
@@ -3343,7 +3349,7 @@ function commerceSummary() {
     for (const l of a.lines) {
       let act;
       if (l.side !== 'buy') act = '<small>importé à ce prix automatiquement</small>';
-      else if (state.contracts.some(c => c.partner === a.country && c.good === l.good)) act = '<small>servi par un contrat ferme (voir Contrats de commerce)</small>';
+      else if (state.contracts.some(c => c.partner === a.country && c.good === l.good)) act = '<small>servi par un contrat ferme (voir Relations extérieures › Contrats)</small>';
       else {
         const key = a.id + '|' + l.good, wk = (state.agreementWeek || {})[key];
         const month = (state.agreementSold || {})[key] || 0;
@@ -3382,14 +3388,7 @@ function commerceSummary() {
   }
   html += '</table>' + note(`Transport terrestre : ${fmt(LAND.costPerTonKm)} par tonne et par km. Pour un site du nord, la frontière est souvent moins chère que le port.`);
 
-  // Contrats de commerce : l'export n'existe que vers un pays qui achète, sous contrat
-  html += '<div class="cols"><div><h3>Contrats de commerce</h3>';
-  if (state.contracts.length) {
-    html += stateContracts().filter(x => x.kind === 'Livraison').map(contractCard).join('');
-    html += note(`Livrer moins de ${fmt(DIPLOMACY.deliveredOk * 100)} % du volume promis dans le mois coûte une pénalité (${fmt(DIPLOMACY.penaltyShare * 100)} % de la valeur manquante) et dégrade la relation.`);
-  } else html += note('Aucun contrat : rien ne s’exporte, le surplus reste au port.');
-  html += note('Sans mission, pas de contrat : les acheteurs et les fournisseurs se trouvent par les missions des Relations extérieures.') + button('open-bureau', 'Relations extérieures', 'data-id="foreign"');
-  html += '</div>';
+  html += '<div class="cols">';
 
   // Entrepôts et leurs réserves ; commandes spéciales (matériel, équipes)
   html += '<div><h3>Entrepôts</h3><table class="grid"><tr><th>Entrepôt</th><th>Vocation</th><th>Rempli</th><th>Charrettes</th><th>Stock</th><th>Réserves</th></tr>';
@@ -3534,7 +3533,7 @@ function ecoDashboardHtml() {
   const c = (g, q) => q > 0.005 ? qtyLabel(g, q) : '—';
   let html = '<h3>Offre et demande installées (par mois)</h3>'
     + note('Capacité installée : ce que les sites produiraient à leur effectif maximal (les indépendants pour ce qu’ils produisent), avec les sites à l’arrêt et leur cause. Demande installée : ce que les ateliers consommeraient à pleine capacité, plus les ménages et les chantiers (réel des dernières semaines), plus les volumes exigés ce mois par les contrats d’export. L’écart compare la production réelle et les contrats d’achat à cette demande : négatif, il manque de quoi tenir, le reste s’importe ou manque (un contrat d’export non livré coûte des pénalités).');
-  if (!goods.length) return html + note('Aucun site, aucun contrat.') + laborMarketHtml();
+  if (!goods.length) return html + note('Aucun site, aucun contrat.');
   html += '<table class="grid"><tr><th>Bien</th><th>Capacité installée</th><th>Production réelle</th><th>Contrats d’achat</th><th>Ateliers à pleine capacité</th><th>Ménages et chantiers</th><th>Contrats d’export</th><th>Écart</th><th>Importations</th></tr>';
   const gaps = [];
   for (const g of goods) {
@@ -3550,7 +3549,7 @@ function ecoDashboardHtml() {
   const sent = [short && `Le plus gros manque : ${GOODS[short.g].name.toLowerCase()}, ${qtyLabel(short.g, -short.gap)} par mois de plus que ce que le pays produit ou achète sous contrat (environ ${fmt(-short.value)})${R[short.g].stopped ? ` ; ${fmtP(R[short.g].stopped)} site${R[short.g].stopped > 1 ? 's' : ''} à l’arrêt` : ''}.`,
     over && `La plus grosse surcapacité : ${GOODS[over.g].name.toLowerCase()}, ${qtyLabel(over.g, over.gap)} par mois sans acheteur prévu (environ ${fmt(over.value)}) ; un contrat d’export ou un atelier qui le transforme l’écoulerait.`].filter(Boolean).join(' ');
   if (sent) html += `<p class="${short ? 'warn' : 'note'}">${sent}</p>`;
-  return html + laborMarketHtml();
+  return html;
 }
 
 // ---------- Intérieur : population, chômage, logement, immigration ----------
@@ -3587,15 +3586,7 @@ function interiorSummary() {
     html += `<tr><td>${label}</td>${['jobs', 'wage', 'housing', 'security'].map(k => `<td>${fmt(a.parts[k] * 100)} %</td>`).join('')}<td><b>${fmt(a.total * 100)} %</b></td></tr>`;
   }
   html += '</table>' + note('100 % : attractivité moyenne. Postes vacants face aux chômeurs ; salaire d’un manœuvre ici face à son pays ; logements libres face à l’habitat précaire ; couverture administrative et calme des groupes.') + '</div>';
-  // Canaux et contrats
-  const C = state.channels;
-  html += '<div><h3>Canaux d’immigration</h3><table>';
-  html += row('Colons de Bahari', C.bahari.open ? `ouvert${C.bahari.subsidized ? ', passage subventionné' : ''} · prochain départ dans ${fmt(Math.max(0, C.bahari.next - state.week))} sem.` : 'fermé');
-  html += row('Contrats de Visiwani', C.visiwani.open ? `ouvert · ${fmt(C.visiwani.quotaPerYear)} par an, ${fmt(C.visiwani.years)} ans, ${fmt(C.visiwani.wage * WAGES.N)} par mois` : 'fermé');
-  html += row('Migrants du continent', C.continent.open ? (borderDepot() ? `ouvert · ${fmtP(C.continent.total || 0)} arrivés` : '<span class="warn">ouvert, mais pas de poste frontière</span>') : 'fermé');
-  html += '</table>';
-  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmtP(c.n)} travailleurs${c.t ? ` (dont ${fmtP(c.t)} techniciens T)` : ''}</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
-  html += button('tab', 'Régler les canaux (Réformes)', 'data-tab="3"') + '</div></div>';
+  html += '</div>';
   html += housingHtml();
   return html;
 }
@@ -3733,15 +3724,19 @@ function channelCardHtml(ch, full = false) {
 function immigrationReforms() {
   let html = '<h3>Canaux d’immigration</h3><p class="sub">Les travailleurs n’arrivent que par ces canaux : par navire au port, ou à pied au poste frontière. Cliquez une carte pour la régler.</p><div class="catalog">';
   html += ['bahari', 'visiwani', 'continent'].map(ch => channelCardHtml(ch)).join('');
-  html += '</div>' + note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
+  html += '</div>';
+  // Les contrats en cours (Visiwani) : une seule page pour les canaux et leurs contrats
+  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmtP(c.n)} travailleurs${c.t ? ` (dont ${fmtP(c.t)} techniciens T)` : ''}</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
+  html += note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
   return html;
 }
 
+// Travaux publics, Résumé : la file en une ligne (elle vit aux Chantiers › Projets) et la productivité des chantiers
 function worksSummary() {
-  const active = topProjects().filter(p => p.status === 'active');
-  return `<div class="cols"><div><h3>Maître d’œuvre de tous les chantiers</h3>${active.length ? projectList(active) : note('Aucun chantier en cours.')}
-    ${note(`Productivité des chantiers : ${fmt(efficiency('works') * 100)} % (budget du bureau des ingénieurs).`)}${button('open-bureau', 'Tous les chantiers', 'data-id="construction"')}</div>
-    <div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
+  const order = worksOrder(), sl = worksSlots(), running = order.filter(p => p.status === 'active').length, queued = order.length - running;
+  return `<p>File des chantiers : <b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> places <small>(techniciens ${fmt(sl.techs)} · budget ${fmt(sl.budget)} · équipes du corps ${fmt(sl.crews)})</small>${queued ? `, ${fmt(queued)} en attente${sl.why && running >= sl.n ? ` (${sl.why})` : ''}` : ''}. `
+    + goBtn('Ordre et priorités : Chantiers', 'construction', null, null, 'Projets', '') + '</p>'
+    + `<p>Productivité des chantiers : ${fmt(efficiency('works') * 100)} % (budget du bureau des ingénieurs).</p>`;
 }
 
 // ---------- Vue « Chantiers » : toute la construction, quel que soit le ministère porteur ----------
@@ -3932,30 +3927,53 @@ function constructionHtml() {
     ['Productivité', fmt(efficiency('works') * 100) + ' %', efficiency('works') < 1 ? 'neg' : ''],
   ]);
 
+  // Une seule liste des chantiers publics : la file des Travaux publics (rang, raison de l'attente, priorité) et ceux en préparation
   html += '<h3>Projets</h3>';
-  const live = list.filter(p => p.status !== 'done'), doneList = list.filter(p => p.status === 'done');
-  if (!live.length) html += note('Aucun projet en cours. Choisissez-en un ci-dessous.');
+  const order = worksOrder(), sl = worksSlots(), running = order.filter(p => p.status === 'active').length;
+  const flt = ui.projFilter || '';
+  html += `<p>File des Travaux publics : <b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small>. `
+    + `Afficher <select data-proj-filter="1">${projFilterOptions(list).map(([v, l]) => `<option value="${v}" ${v === flt ? 'selected' : ''}>${l}</option>`).join('')}</select></p>`;
+  const live = [...order, ...list.filter(p => p.status === 'draft' || (p.status === 'active' && !order.includes(p)))].filter(p => projMatch(p, flt));
+  const doneList = list.filter(p => p.status === 'done');
+  if (!live.length) html += note(flt ? 'Aucun projet en cours pour ce choix.' : 'Aucun projet en cours. Choisissez-en un dans « Lancer un projet ».');
   else {
-    html += '<table class="grid"><tr><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Blocage</th><th>Prévu</th><th>Engagé</th></tr>';
-    const order = { active: 0, queued: 1, draft: 2, done: 3 };
-    for (const p of [...live].sort((x, y) => order[x.status] - order[y.status])) {
+    html += '<table class="grid"><tr><th>Rang</th><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th><th></th></tr>';
+    let wait = 0;
+    for (const p of live) {
+      const i = order.indexOf(p);
       const spent = p.type === 'road' ? p.segments.reduce((t, x) => t + projectById(x).spent, 0) : p.spent;
       const where = p.type === 'road' ? `${cellName(cellOf(portDepot()))} → ${cellName(p.dest)}` : cellName(p);
-      const block = p.status === 'active' && !p.working && p.blockers.length ? blockStamp(p.blockers) : '';
-      html += `<tr><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${ownerName(p)}</td><td>${where}</td>`
-        + `<td>${statusText(p)}</td><td>${p.status === 'draft' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : p.status === 'done' ? shortDate(p.endDay) : ''}</td>`
-        + `<td>${block}</td><td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td></tr>`;
+      const block = p.status === 'active' && !p.working && p.blockers.length ? ' ' + blockStamp(p.blockers) : '';
+      const why = p.status === 'queued' ? `<br><small>démarre dès qu’une place se libère : rang n° ${fmt(++wait)}${running >= sl.n ? ` (${sl.why || 'toutes les places sont prises'})` : p.blockers && p.blockers[0] && !/file d’attente/.test(p.blockers[0]) ? ` (${p.blockers[0]})` : ''}</small>` : '';
+      html += `<tr><td>${i >= 0 ? fmt(i + 1) : '—'}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${ownerName(p)}</td><td>${where}</td>`
+        + `<td>${statusText(p)}${block}${why}</td><td>${p.status === 'draft' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : ''}</td>`
+        + `<td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td>`
+        + `<td>${i >= 0 ? `${button('prio-up', '↑', `data-id="${p.id}" title="Monter" ${i === 0 ? 'disabled' : ''}`)} ${button('prio-down', '↓', `data-id="${p.id}" title="Descendre" ${i === order.length - 1 ? 'disabled' : ''}`)}` : ''}</td></tr>`;
     }
     html += '</table>';
   }
   html += archiveProjectsHtml(doneList);
   html += privateProjectsHtml();
 
-  html += '<div class="cols"><div><h3>Lancer un projet</h3>' + catalogHtml() + '</div>';
-  html += `<div><h3>Main-d’œuvre</h3>${workforceTable()}</div></div>`;
-  html += laborMarketHtml();
+  html += '<h3>Lancer un projet</h3>' + catalogHtml();
   html += journalHtml();
   return html + '</div>';
+}
+
+// Filtre de la liste des chantiers : par porteur (« m:ministère ») ou par direction de sites (« d:ministère:direction »)
+const dirProjectMatch = (p, d) => d.sites.map(facilityTemplate).includes(p.type) || (p.type === 'expand' && p.facilityId && d.sites.includes((facilityById(p.facilityId) || {}).type));
+function projMatch(p, f) {
+  if (!f) return true;
+  if (f.startsWith('m:')) return p.ministry === f.slice(2);
+  if (f.startsWith('d:')) { const d = directionOf(f.slice(2)); return !d || dirProjectMatch(p, d); }
+  return true;
+}
+function projFilterOptions(list) {
+  const opts = [['', 'tous les chantiers']];
+  for (const m of [...new Set(list.map(p => p.ministry))]) opts.push(['m:' + m, `porteur : ${bureauName(m)}`]);
+  for (const m in DIRECTIONS) for (const d of DIRECTIONS[m].filter(x => x.sites)) if (list.some(p => dirProjectMatch(p, d))) opts.push([`d:${m}:${d.id}`, `direction : ${d.name}`]);
+  if (ui.projFilter && !opts.some(([v]) => v === ui.projFilter)) opts.push([ui.projFilter, ui.projFilter.startsWith('m:') ? `porteur : ${bureauName(ui.projFilter.slice(2))}` : `direction : ${(directionOf(ui.projFilter.slice(2)) || {}).name || '?'}`]);
+  return opts;
 }
 
 // Chantiers privés (lot 4) : les sociétés privées bâtissent elles-mêmes, hors régie ; une liste en lecture seule à côté des projets publics
@@ -4251,6 +4269,9 @@ function onAction(btn) {
       const m = btn.dataset.id;
       ui.project = null; ui.enterprise = null; ui.cellView = null;
       ui.bureau = m; ui.tab = 0;
+      // un ministère qui porte des portefeuilles s'ouvre sur le sien ; un filtre de la liste des chantiers suit le lien
+      ui.portfolio = ui.portfolio || {}; if (ministryShown(m)) ui.portfolio[m] = m;
+      if (btn.dataset.filter !== undefined) ui.projFilter = btn.dataset.filter;
       if (btn.dataset.sec) { ui.secs[m] = btn.dataset.sec; if (btn.dataset.sub) { ui.subs = ui.subs || {}; ui.subs[m + '|' + btn.dataset.sec] = btn.dataset.sub; } }
       if (btn.dataset.page) ui.pages[m] = btn.dataset.page;
       saveUiPrefs();
@@ -4385,6 +4406,7 @@ function setupUi() {
     if (choice) recordChoice(choice[0], choice[1]);
     if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
     if (e.target.id === 'journalFilter') { ui.journalFilter = e.target.value; render(); return; }
+    if (e.target.dataset.projFilter) { ui.projFilter = e.target.value; e.target.blur(); render(); return; }
     if ('catalogHere' in e.target.dataset) { ui.catalogHere = e.target.checked; render(); return; }
     if (e.target.dataset.road) {
       const p = projectById(Number(e.target.dataset.id)), k = e.target.dataset.road;

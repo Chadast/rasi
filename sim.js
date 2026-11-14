@@ -5908,7 +5908,7 @@ const REC_GEN = {
   works: () => {
     const out = [], queued = worksOrder().filter(p => p.status === 'queued'), sl = worksSlots();
     if (queued.length && sl.why) out.push({ key: 'queue', prio: 55 + Math.min(20, queued.length * 4), title: 'Des chantiers attendent',
-      text: `${fmt(queued.length)} chantier${queued.length > 1 ? 's' : ''} en file (${sl.why}). Plus de techniciens, de budget ou d’ouvriers au corps feraient avancer la file.`, go: goTo('works', 'File des chantiers') });
+      text: `${fmt(queued.length)} chantier${queued.length > 1 ? 's' : ''} en file (${sl.why}). Plus de techniciens, de budget ou d’ouvriers au corps feraient avancer la file.`, go: goProjects() });
     for (const p of state.projects.filter(x => publicWork(x) && x.status === 'active' && x.type !== 'road')) {
       const W = warehouses(), days = W.length ? Math.min(...W.map(w => cartDays(w, p))) : Infinity;
       if (days > 2) out.push({ key: 'far:' + p.id, prio: 50, title: `Un entrepôt tampon près de « ${p.name} »`,
@@ -6039,6 +6039,8 @@ function pushEvent(key, level, text, go) {
   state.events = [{ key, level, text, go, day: state.day }, ...(state.events || []).filter(e => e.key !== key)].slice(0, 60);
 }
 const goTo = (id, sec, sub) => ({ action: 'goto', id, sec, sub });
+// La liste unique des chantiers (et la file des Travaux publics) : Chantiers › Projets
+const goProjects = () => ({ action: 'goto', id: 'construction', page: 'Projets' });
 // Archives : ce qui est terminé, achevé ou expiré quitte les listes « en cours »
 function archive(kind, item, outcome) {
   state.archive = state.archive || {};
@@ -6089,7 +6091,7 @@ function siteInputWeek(f, g) {
 }
 function computeAlerts() {
   const A = [], add = (key, level, text, go) => A.push({ key, level, text, go });
-  const fin = goTo('finance'), works = goTo('works', 'File des chantiers');
+  const fin = goTo('finance'), works = goProjects();
   // Événements récents (prospection, recherche, friches…)
   for (const e of state.events || []) if (state.day - e.day <= ALERTS.eventWeeks * 7) add(e.key, e.level, e.text, e.go);
   // Recherche bloquée
