@@ -6744,15 +6744,20 @@ function buildPort(p, unloadTPerWeek) {
     return;
   }
   if (d.id !== state.port.depotId) {
-    const old = portDepot();
-    old.name = 'Plage de débarquement';
+    // Le port moderne devient le port principal ; le débarquement reste un point d'arrivée (plage ou quai sauvage), avec son
+    // quai, son entrepôt, ses charrettes, ses réserves et les navires qui y mouillent déjà
+    const old = portDepot(), was = state.port;
+    old.name = was.jetty ? `Quai sauvage ${cellName(old)}` : 'Plage de débarquement';
+    state.extraPorts = state.extraPorts || [];
+    state.extraPorts.push({ depotId: old.id, level: portLevel(was) === 'jetty' ? 'jetty' : 'beach', unloadTPerWeek: was.unloadTPerWeek, anchorage: was.anchorage, lastUnloadedT: 0, built: false, jetty: !!was.jetty });
+    for (const sh of state.ships) if (!sh.portId && sh.status === 'anchor') sh.portId = old.id;
     d.warehouse = true;
-    d.reserve = { ...(old.reserve || {}) };
-    d.carts = (d.carts || 0) + (old.carts || 0);
-    old.carts = 0;
-    for (const sh of state.ships) if ((sh.portId || old.id) === old.id) sh.portId = d.id;
+    d.reserve = d.reserve || {};
+    d.carts = d.carts || 0;
     state.port.depotId = d.id;
     state.port.anchorage = findAnchorage(state.cells, d);
+    state.port.jetty = !!jettyHere;
+    addLog(`${old.name} : il reste un point d’arrivée (${fmt(was.unloadTPerWeek)} t par semaine), avec ses charrettes ; le port moderne devient le port principal.`);
   }
   d.name = PORT.builtName;
   // La douane suit le port
@@ -7480,6 +7485,15 @@ function ensureMoneyState() {
   // Rapports annuels (lot 5) : ils avaient pris le nom des comptes rendus des missions (state.reports), ce qui figeait la partie
   // à la première négociation ; ils passent sous state.yearReports
   if (state.reports && !Array.isArray(state.reports)) { state.yearReports = state.reports; state.reports = []; }
+  // Un quai sauvage achevé qui n'est plus un port (le port moderne bâti ailleurs l'effaçait) : il redevient un point d'arrivée
+  for (const p of state.projects) {
+    const e = (PROJECTS[p.type] || {}).effect, d = depotById(p.depotId);
+    if (p.status !== 'done' || !e || !e.jetty || !d || isPortDepot(d)) continue;
+    d.warehouse = true; d.reserve = d.reserve || {}; d.carts = d.carts || 0;
+    if (d.name === 'Plage de débarquement') d.name = `Quai sauvage ${cellName(d)}`;
+    state.extraPorts = state.extraPorts || [];
+    state.extraPorts.push({ depotId: d.id, level: 'jetty', unloadTPerWeek: e.jetty, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: false, jetty: true });
+  }
   // Rapports annuels (lot 5) : une partie antérieure commence ses relevés au chargement (premier rapport partiel)
   if (state.reportBase === undefined && state.day > 0) { state.reportBase = enterpriseTotals(); state.reportPartialFrom = state.day; }
   // Correctifs avant la v3 (lot 2) : l'ancien arrêt par ministère devient une suspension faute de fonds, chantier par chantier
