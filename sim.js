@@ -784,17 +784,29 @@ const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) -
 const availableLabor = q => Math.max(0, (state.workforce[q] || 0) - (state.facilityWorkers[q] || 0));
 const corpsHired = q => Math.floor(Math.min((state.corpsStaff || state.corps)[q] || 0, availableLabor(q)) + 1e-9); // embauchés (payés), en personnes entières
 const corpsSize = q => Math.floor(corpsHired(q) * funded('works') + 1e-9);          // présents si le budget suit
+// Corps payé au chantier : seuls les ouvriers qu'appellent les chantiers publics en cours (non suspendus, qui ont encore
+// du travail de cette qualification, dans la limite de leur effectif maximal) sont à l'œuvre et payés ; les autres restent
+// inscrits au corps, sans salaire, comptés au chômage, et les autres employeurs peuvent les prendre
+const corpsDemand = q => state.projects.reduce((s, p) => { const L = (p.labor || {})[q];
+  return s + (p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.hold && L && p.laborDone[q] < L.monthMen - 1e-9 ? L.max : 0); }, 0);
+const corpsPayroll = q => Math.min(corpsHired(q), corpsDemand(q));  // le besoin de budget : les appelés
+const corpsAtWork = q => Math.min(corpsSize(q), corpsDemand(q));    // sur les chantiers (payés)
+const corpsIdle = q => Math.max(0, corpsHired(q) - corpsAtWork(q)); // inscrits sans chantier : sans salaire
+// Les autres employeurs qui puisent après le corps à l'œuvre : chantiers privés, commerçants, équipes de recherche
+const corpsRivals = q => ((state.privateBuilders || {})[q] || 0) + merchantJobs(q) + ((state.researchStaff || {})[q] || 0);
 // Corps des ouvriers : le personnel de chantier embauché (state.corpsStaff) suit l'effectif maximal voulu (state.corps),
 // par rappel des renvoyés encore disponibles, puis par recrutement, avec un délai. Le personnel administratif est à part (OPEX).
 function corpsWeek() {
   const S = state.corpsStaff, R = state.corpsRecall;
   for (const q in state.corps) {
-    const avail = availableLabor(q);
+    const avail = availableLabor(q), keep = corpsAtWork(q);
     S[q] = Math.floor(Math.min(S[q] || 0, avail) + 1e-9); // pris par d'autres employeurs (administration, exploitations)
+    // Les inscrits sans chantier ne sont pas payés : les chantiers privés, les commerçants et la recherche peuvent les prendre
+    S[q] = Math.floor(Math.min(S[q], Math.max(keep, avail - corpsRivals(q))) + 1e-9);
     if (state.corpsDismissed) { S[q] = 0; continue; }
     const target = corpsWanted(q);
     if (S[q] > target) { R[q] = (R[q] || 0) + S[q] - target; S[q] = target; continue; }
-    let gap = target - S[q], room = Math.max(0, avail - S[q]);
+    let gap = target - S[q], room = Math.max(0, avail - corpsRivals(q) - S[q]);
     const back = Math.min(gap, room, Math.floor(R[q] || 0));
     S[q] += back; R[q] = (R[q] || 0) - back; gap -= back; room -= back;
     S[q] += Math.min(gap, room, Math.max(WORKS.recruitMin, Math.ceil(target * WORKS.recruitShare)));
@@ -869,7 +881,7 @@ function opexNeed(id) {
   let m = 0;
   const live = founded(id); // v3 : un ministère non fondé n'a ni personnel ni équipes (il ne paie que ses ouvrages)
   if (o.staff && live) for (const q in o.staff) m += o.staff[q] * WAGES[q];
-  if (o.corps) for (const q in state.corps) m += corpsHired(q) * corpsWage(q);
+  if (o.corps) for (const q in state.corps) m += corpsPayroll(q) * corpsWage(q); // payé au chantier : les seuls appelés
   if (o.offices) m += state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex');
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + PORT_LEVELS[portLevel(P)].opexMonth, 0);
@@ -907,14 +919,15 @@ const toHH = (kind, v, tag = kind) => { state.purse[kind] += v; flow('hh_' + tag
 // Bilan d'un bien dans la semaine : production, consommations, échanges (pour le Bilan par bien de l'Économie)
 const gflow = (g, k, v) => { if (!(v > 0)) return; const x = state.gw[g] = state.gw[g] || {}; x[k] = (x[k] || 0) + v; };
 const opexConsumed = id => opexNeed(id) * funded(id);
-// Personnel de chantier des Travaux publics (corps des ouvriers N et Q, techniciens de chantier T) : payé sur le budget des
-// Travaux publics, mais compté en dépense d'investissement, jamais au fonctionnement, même entre deux chantiers.
-// À l'œuvre sur un chantier, ses salaires sont imputés au projet ; en attente, aux Travaux publics.
+// Personnel de chantier des Travaux publics : les ouvriers du corps (N et Q) appelés par un chantier, et les techniciens de
+// chantier T (permanents) ; payé sur le budget des Travaux publics, mais compté en dépense d'investissement, jamais au
+// fonctionnement. Les salaires du travail fait sont imputés au projet ; le reste (techniciens, ouvriers d'un chantier qui
+// attend ses matériaux) aux Travaux publics. Les inscrits du corps sans chantier ne sont pas payés.
 // Salaire d'un ouvrier du corps : les prestations en travail (choix fondateur des Travaux publics) paient moins les N
 const corpsWage = q => WAGES[q] * (q === 'N' ? fxM('corpsNWage') : 1) * (1 + fxA('worksMargin'));
 // Productivité des chantiers publics : l'efficacité des Travaux publics et le mode d'exécution choisi à leur fondation
 const worksProd = () => efficiency('works') * fxM('worksProd');
-const worksStaffNeed = () => opexNeed('works') > 0 ? Object.keys(state.corps).reduce((s, q) => s + corpsHired(q) * corpsWage(q), 0) + (state.worksTechs || 0) * WAGES.T : 0;
+const worksStaffNeed = () => opexNeed('works') > 0 ? Object.keys(state.corps).reduce((s, q) => s + corpsPayroll(q) * corpsWage(q), 0) + (state.worksTechs || 0) * WAGES.T : 0;
 const worksStaffPaid = () => worksStaffNeed() * funded('works');   // par mois
 // Fonctionnement réel d'un ministère (par mois) : ce qu'il consomme, hors personnel de chantier
 const opexRunning = id => Math.max(0, opexConsumed(id) - (id === 'works' ? worksStaffPaid() : 0));
@@ -2596,7 +2609,7 @@ function startProgram(k, mode, value) {
 const etaWeeksText = w => !isFinite(w) || w > 5200 ? 'jamais à ce rythme' : `le ${shortDate(state.day + Math.round(w * 7))}`;
 // Chaque semaine : l'apprentissage (production du secteur) et les programmes font avancer les améliorations
 // Actifs libres pour l'équipe d'un programme : après l'administration, les exploitations, le corps, les chantiers privés et les commerçants
-const freeForResearch = q => Math.max(0, availableLabor(q) - corpsHired(q) - ((state.privateBuilders || {})[q] || 0) - merchantJobs(q));
+const freeForResearch = q => Math.max(0, availableLabor(q) - corpsAtWork(q) - ((state.privateBuilders || {})[q] || 0) - merchantJobs(q));
 const programTeamWageWeek = () => Object.entries(RESEARCH.programTeam).reduce((t, [q, n]) => t + n * WAGES[q], 0) / WEEKS_PER_MONTH;
 const QNAMES_FREE = { D: 'pas de diplômé (D) libre', T: 'pas de technicien (T) libre', Q: 'pas d’ouvrier qualifié (Q) libre', N: 'pas d’ouvrier (N) libre' };
 function researchWeek() {
@@ -3765,7 +3778,7 @@ function entInvestStatus(t) {
   if (salesOf(g).piling || (ent.unsold[g] || 0) > Math.max(1, monthOut) * ENTERPRISE.maxStockMonths) return { ok: false, why: 'le stock s’accumule : la demande ne suit pas' };
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
   if (doc === 'mixte') { // doctrine mixte : l'entreprise grandit en bâtissant un nouveau site (au coût de base), jamais par niveaux
-    for (const q in def.max) { const freeQ = Math.max(0, availableLabor(q) - corpsHired(q)); if (def.max[q] > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres pour un nouveau site (${fmtP(freeQ)} pour ${fmtP(def.max[q])} postes)` }; }
+    for (const q in def.max) { const freeQ = Math.max(0, availableLabor(q) - corpsAtWork(q)); if (def.max[q] > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres pour un nouveau site (${fmtP(freeQ)} pour ${fmtP(def.max[q])} postes)` }; }
     for (const [m, q] of Object.entries(PROJECTS[facilityTemplate(t)].materials)) { const have = physicalStock(m); if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` }; }
     const cost = siteBuildCost(t), free = ent.cash - entSafetyReserve(t) - locked;
     if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants pour un nouveau site (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
@@ -3776,7 +3789,7 @@ function entInvestStatus(t) {
   const f = sites[0];
   for (const q in def.max) {
     const added = maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q);
-    const freeQ = Math.max(0, availableLabor(q) - corpsHired(q));
+    const freeQ = Math.max(0, availableLabor(q) - corpsAtWork(q));
     if (added > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres (${fmtP(freeQ)} pour ${fmtP(added)} postes)` };
   }
   const tpl = PROJECTS[facilityTemplate(t)], k = EXPAND.costFactor * (f.level || 1);
@@ -4347,7 +4360,7 @@ function allocateLabor() {
   const left = {};
   for (const k in state.groups) left[k] = { ...state.groups[k].actives };
   for (const q of QS) {
-    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsHired(q) : 0) + ((state.privateBuilders || {})[q] || 0) + ((state.researchStaff || {})[q] || 0);
+    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsAtWork(q) : 0) + ((state.privateBuilders || {})[q] || 0) + ((state.researchStaff || {})[q] || 0);
     const want = GROUP_ORDER_JOBS.reduce((t, k) => t + (left[k][q] || 0), 0);
     const ratio = fxS('jobOrder', 'priority') === 'equal' && want > jobs ? jobs / want : 1; // égalité : chacun à proportion de ses actifs
     for (const k of GROUP_ORDER_JOBS) {
@@ -6637,7 +6650,7 @@ function workSites() {
   for (const q in state.workforce) free[q] = corpsSize(q); // le corps des Travaux publics, dans la limite des capacités
   // Les chantiers privés embauchent eux-mêmes parmi les actifs libres (hors corps et exploitations)
   const pfree = {};
-  for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsHired(q));
+  for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsAtWork(q)); // les inscrits du corps sans chantier sont libres
   state.privateBuilders = {};
   // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
   const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
@@ -7305,13 +7318,14 @@ function budgetProjection(years = 5) {
 // Dépenses publiques des 52 dernières semaines (fonctionnement, chantiers, achats, importations, intérêts…), annualisées avant un an
 const publicSpendingYear = () => gdpSum(WEEKS_PER_YEAR, 'expenses');
 // Une ligne de statistiques par semaine (Institut des statistiques)
-// Parts du chômage (en taux) dues au chômage technique (ateliers sans intrants) et aux renvois des chantiers
+// Parts du chômage (en taux) dues au chômage technique (ateliers sans intrants) et au corps des ouvriers sans chantier
+// (inscrits en attente d'un chantier, sans salaire, et renvoyés)
 function unemploymentParts() {
   const h = state.hh;
   if (!h || !h.actives) return { unempTech: 0, unempLayoff: 0 };
   const sum = o => Object.values(o || {}).reduce((t, n) => t + n, 0);
   const tech = Math.min(sum(state.techIdle), h.unemployed);
-  const layoff = Math.min(sum(state.corpsRecall), Math.max(0, h.unemployed - tech));
+  const layoff = Math.min(sum(state.corpsRecall) + Object.keys(state.corps).reduce((t, q) => t + corpsIdle(q), 0), Math.max(0, h.unemployed - tech));
   return { unempTech: tech / h.actives, unempLayoff: layoff / h.actives };
 }
 // Vues du PIB de la semaine : public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle

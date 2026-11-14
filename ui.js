@@ -1437,13 +1437,13 @@ const SEC_FN = {
   // Travaux publics : personnel administratif (permanent) et personnel de chantier (effectif maximal, renvoi, rappel)
   corps: () => {
     const o = MINISTRY_OPEX.works, fill = q => state.labor ? state.labor.fill[q] ?? 1 : 1;
-    let html = '<h3>Personnel des Travaux publics</h3><table class="grid"><tr><th>Personnel</th><th>Qualif.</th><th>Effectif maximal</th><th>Embauchés</th><th>Présents</th><th>Renvoyés rappelables</th></tr>';
+    let html = '<h3>Personnel des Travaux publics</h3><table class="grid"><tr><th>Personnel</th><th>Qualif.</th><th>Effectif maximal</th><th>Inscrits</th><th>Au travail, payés</th><th>Sans chantier, sans salaire</th><th>Renvoyés rappelables</th></tr>';
     const fT = Math.floor((state.worksTechs || 0) * fill('T'));
-    html += `<tr><td>Techniciens de chantier (permanents, un par chantier)</td><td>T</td><td><input type="number" min="0" step="1" value="${state.worksTechs || 0}" data-works-techs="1" class="small"></td><td>${fmt(fT)}</td><td>${fmt(fT)}</td><td>—</td></tr>`;
-    for (const q in o.staff || {}) html += `<tr><td>Administratif (permanent)</td><td>${q}</td><td>${fmt(o.staff[q])}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>—</td></tr>`;
+    html += `<tr><td>Techniciens de chantier (permanents, un par chantier)</td><td>T</td><td><input type="number" min="0" step="1" value="${state.worksTechs || 0}" data-works-techs="1" class="small"></td><td>${fmt(fT)}</td><td>${fmt(fT)}</td><td>—</td><td>—</td></tr>`;
+    for (const q in o.staff || {}) html += `<tr><td>Administratif (permanent)</td><td>${q}</td><td>${fmt(o.staff[q])}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>${fmt(Math.floor(o.staff[q] * fill(q)))}</td><td>—</td><td>—</td></tr>`;
     for (const q in state.corps) html += `<tr><td>Chantier</td><td>${q}</td><td><input type="number" min="0" step="1" ${isFinite(corpsCap(q)) ? `max="${corpsCap(q)}"` : ''} value="${Math.min(state.corps[q], corpsCap(q))}" data-corps="${q}" class="small">${isFinite(corpsCap(q)) ? ` <small>plafond ${fmt(corpsCap(q))} tant que les Travaux publics sont un portefeuille</small>` : ''}</td>`
-      + `<td>${fmtP(corpsHired(q))}</td><td>${fmtP(corpsSize(q))}</td><td>${(state.corpsRecall || {})[q] >= 1 ? fmtP(state.corpsRecall[q]) : '—'}</td></tr>`;
-    html += '</table>';
+      + `<td>${fmtP(corpsHired(q))}</td><td>${fmtP(corpsAtWork(q))}</td><td>${corpsIdle(q) >= 1 ? fmtP(corpsIdle(q)) : '—'}</td><td>${(state.corpsRecall || {})[q] >= 1 ? fmtP(state.corpsRecall[q]) : '—'}</td></tr>`;
+    html += '</table>' + note('Le corps est payé au chantier : seuls les ouvriers qu’appellent les chantiers en cours touchent un salaire. Les autres restent inscrits, sans salaire, au chômage : un site, un commerçant, un chantier privé ou la recherche peuvent les embaucher, et il faudra recruter de nouveau. Les techniciens de chantier sont permanents.');
     if (state.corpsDismissed) html += `<p><span class="stamp">Personnel renvoyé</span> ${button('corps-recall', 'Rappeler le personnel de chantier')}</p>`;
     else html += `<p>${button('corps-dismiss', 'Renvoyer le personnel de chantier', corpsBusy() ? 'disabled title="Des chantiers sont en cours"' : '')}</p>`;
     // Le marché du travail a sa page : ici, ce qu'il reste à embaucher
@@ -1465,7 +1465,7 @@ const SEC_FN = {
         + `<td>${l.blocked ? `<span class="warn">${l.blocked}</span>` : l.toShip > 0.5 ? 'à importer' : state.ships.some(s => s.license === l.id) ? 'en mer' : l.status === 'refused' ? '—' : 'livré'}</td></tr>`).join('') + '</table>';
     return html;
   },
-  // Courbe du chômage : taux total, dont chômage technique et renvois des chantiers
+  // Courbe du chômage : taux total, dont chômage technique et corps sans chantier
   carts: () => {
     const T = state.snt, L = T && (T.lastWeek || { revenue: 0, wages: 0 });
     return '<h3>Charrettes par entrepôt</h3><table class="grid"><tr><th>Entrepôt</th><th>Charrettes</th><th>En service</th><th>Occupées</th><th>Capacité (t / sem.)</th><th>Saturation</th></tr>'
@@ -1749,7 +1749,7 @@ function opexLine(id) {
   const share = budgetShare(id);
   let detail = '';
   if (o.staff) detail = Object.entries(o.staff).map(([q, n]) => `${fmt(n)} ${q}`).join(', ');
-  if (o.corps) detail += '<br>personnel de chantier : ' + Object.keys(state.corps).map(q => `${fmtP(corpsHired(q))} ${q}`).join(', ') + `, ${fmtP(state.worksTechs || 0)} T` + (state.corpsDismissed ? ' (renvoyé)' : '') + ` ; compté en capital (${fmt(worksStaffPaid())} / mois), pas au fonctionnement`;
+  if (o.corps) detail += '<br>personnel de chantier : ' + Object.keys(state.corps).map(q => `${fmtP(corpsAtWork(q))} ${q} au travail sur ${fmtP(corpsHired(q))} inscrits`).join(', ') + `, ${fmtP(state.worksTechs || 0)} T` + (state.corpsDismissed ? ' (renvoyé)' : '') + ` ; compté en capital (${fmt(worksStaffPaid())} / mois), pas au fonctionnement`;
   if (o.offices) detail = state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
   if (o.carts) detail = `${fmt(totalCarts())} charretiers, rattachés aux entrepôts`;
   if (o.diplomats) detail = `${fmtP(state.diplomats)} envoyé${state.diplomats > 1 ? 's' : ''} (D) ${button('recruit-diplomat', 'Recruter un envoyé')}`;
@@ -1960,7 +1960,7 @@ function annualReportsHtml() {
   return html + note('Rapports dressés au 1er janvier, au bilan de l’année close, avec les comptes déjà tenus : rien n’est recalculé ensuite. Entreprises : production, ventes, investissement (chantiers qu’elles financent, charrettes achetées), coûts (salaires, intrants, transport, usure ; marchandises vendues pour la Société de distribution) et dividende de l’année, répartition annuelle comprise ; effectifs et trésorerie au 1er janvier, après la répartition.');
 }
 
-// Courbe du chômage : aires empilées (renvois des chantiers, chômage technique, autre chômage), en % des actifs
+// Courbe du chômage : aires empilées (corps sans chantier, chômage technique, autre chômage), en % des actifs
 function unemploymentChart(h) {
   if (h.length < 2) return note('La courbe se dessine après deux semaines.');
   const W = 600, H = 180, pad = 28;
@@ -1975,7 +1975,7 @@ function unemploymentChart(h) {
     + `<polygon points="${area(l2, tot)}" class="a-other"/><polygon points="${area(l1, l2)}" class="a-tech"/><polygon points="${area(zero, l1)}" class="a-layoff"/>`
     + `<polyline points="${tot.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" class="line"/>`
     + `<text x="${pad}" y="${H - 3}">${shortDate(h[0].day)}</text><text x="${W - 4}" y="${H - 3}" text-anchor="end">${shortDate(h[last].day)}</text></svg>`
-    + `<p class="legend"><span class="k a-other"></span> autre chômage <span class="k a-tech"></span> chômage technique <span class="k a-layoff"></span> renvois des chantiers · aujourd’hui ${fmtP(tot[last])} % (technique ${fmtP(tech[last])} %, renvois ${fmtP(lay[last])} %)</p>`;
+    + `<p class="legend"><span class="k a-other"></span> autre chômage <span class="k a-tech"></span> chômage technique <span class="k a-layoff"></span> corps sans chantier · aujourd’hui ${fmtP(tot[last])} % (technique ${fmtP(tech[last])} %, corps sans chantier ${fmtP(lay[last])} %)</p>`;
 }
 
 // Une ou plusieurs séries sur un même graphique, au dessin de la courbe du chômage : aire sous la première, filets de grille,
@@ -3445,7 +3445,7 @@ function workforceTable() {
   for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
   return '<table class="grid"><tr><th></th><th>Actifs</th><th>Administration</th><th>Exploitations</th><th>Corps voulu</th><th>Corps présent</th><th>Sur chantier</th></tr>' + QS.map(q =>
     `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmtP(laborPool(q))}</td><td>${fmt(Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0))}${adminVacant(q) ? ` <small class="warn">(${fmtP(adminVacant(q))} vacants)</small>` : ''}</td><td>${fmtP(state.facilityWorkers[q] || 0)}</td><td>${q in state.corps ? fmtP(state.corps[q]) : '—'}</td><td>${q in state.corps ? fmtP(corpsSize(q)) : '—'}</td><td>${fmtP(used[q] || 0)}</td></tr>`).join('') + '</table>'
-    + note('Réserve de main-d’œuvre : les actifs de tous les groupes. L’administration y puise d’abord, puis les exploitations, puis le corps des ouvriers des Travaux publics (effectif réglé dans leur OPEX, payé en entier, salaires imputés aux chantiers). Pour plus d’actifs : les canaux d’immigration de l’Intérieur.');
+    + note('Réserve de main-d’œuvre : les actifs de tous les groupes. L’administration y puise d’abord, puis les exploitations, puis le corps des ouvriers des Travaux publics (effectif réglé dans leur OPEX, payé au chantier, salaires imputés aux chantiers). Pour plus d’actifs : les canaux d’immigration de l’Intérieur.');
 }
 
 // ---------- Marché du travail : offre, demande, postes vacants, par qualification ----------
@@ -3457,8 +3457,8 @@ function laborMarket() {
     const admin = state.labor ? state.labor.total[q] || 0 : 0;
     const sitesWanted = state.facilities.reduce((t, f) => t + (f.wanted[q] || 0), 0);
     const sitesHave = state.facilityWorkers[q] || 0;
-    const corpsWanted = state.corps[q] || 0;
-    const corpsHave = q in state.corps ? corpsHired(q) : 0;
+    const corpsWanted = Math.min(state.corps[q] || 0, corpsDemand(q)); // ce qu'appellent les chantiers en cours
+    const corpsHave = q in state.corps ? corpsAtWork(q) : 0;
     const priv = (state.privateBuilders || {})[q] || 0;
     const demand = admin + sitesWanted + corpsWanted + priv;
     const filled = Math.min(pool, admin) + sitesHave + corpsHave + priv;
@@ -3506,7 +3506,7 @@ function employment() {
   for (const [t, r] of Object.entries(sitesOf(true))) add('soe', ENTERPRISES[t].name, r.n, r.vac, SITE_SECTOR[t] || 'secondary', gdpPtype(t));
   if (carts) add('soe', `${NATIONAL_TRANSPORT.name} (charretiers)`, { N: carts * fill('N') }, carts * (1 - fill('N')), 'tertiary', 'trade');
   const corps = {}; let cv = 0;
-  for (const q in state.corps) { corps[q] = corpsHired(q); cv += Math.max(0, (state.corps[q] || 0) - corpsHired(q)); }
+  for (const q in state.corps) { corps[q] = corpsAtWork(q); cv += Math.max(0, Math.min(state.corps[q] || 0, corpsDemand(q)) - corpsAtWork(q)); }
   if (QS.some(q => corps[q]) || cv) add('soe', 'Corps des ouvriers (régie des travaux)', corps, cv, 'secondary', 'construction');
   // PME : sociétés privées, chantiers privés, commerçants et vendeurs
   for (const [id, r] of Object.entries(sitesOf(false))) add('sme', (firmById(id) || {}).name || 'Société privée', r.n, r.vac, SITE_SECTOR[r.type] || 'secondary', gdpPtype(r.type));
@@ -3538,7 +3538,7 @@ function empOverviewHtml() {
     ['Chômeurs', fmtP(h.unemployed || 0), h.unemployed >= 1 ? 'neg' : ''], ['Taux de chômage', fmt(u * 100) + ' %', u > 0.05 ? 'neg' : ''], ['Postes vacants', fmtP(vac), vac >= 1 ? 'neg' : ''],
   ]);
   html += laborDiagnosis();
-  html += `<div class="chart-card"><p class="chart-title"><b>Chômage (%)</b> <small>dont chômage technique et renvois des chantiers</small></p>${unemploymentChart(state.history.slice(-156))}</div>`;
+  html += `<div class="chart-card"><p class="chart-title"><b>Chômage (%)</b> <small>dont chômage technique et corps sans chantier</small></p>${unemploymentChart(state.history.slice(-156))}</div>`;
   return html;
 }
 // Par compétence : actifs, demande, postes pourvus, vacants (administration, sites, corps), sans poste, et ce qui travaille sur les chantiers

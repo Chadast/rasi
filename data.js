@@ -341,7 +341,8 @@ const START_GROUPS = {
 // Travail indépendant : les terres et ateliers autour des lieux habités. Au-delà, les actifs sans emploi sont au chômage.
 // (lot 4 : les places d'indépendants sont les hectares libres des cases habitées, voir SPACE)
 // Corps des ouvriers de chantier, employé par les Travaux publics : effectif voulu au départ.
-// Il est payé en entier ; dans la limite des actifs libres (après l'administration et les exploitations).
+// Il est payé au chantier : seuls les ouvriers qu'appellent les chantiers publics en cours touchent un salaire ; les autres
+// restent inscrits, sans salaire, au chômage, et d'autres employeurs peuvent les prendre. Dans la limite des actifs libres.
 const CORPS_START = { N: 25, Q: 3 };
 // Travaux publics, maître d'œuvre de tous les chantiers de l'État : une seule file d'attente, réglée par le joueur.
 // Chantiers simultanés : selon le bâtiment (siège ou non), le budget, et les ouvriers (un chantier par équipe de 8 N du corps).
