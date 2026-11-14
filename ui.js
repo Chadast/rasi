@@ -1234,7 +1234,6 @@ const SECRETARIATS = {
     ['Budget', ['Recettes', 'Dépenses', '@opex']],
     ['Dette', ['Dette', 'Pénalités commerciales']],
     ['Fiscalité et douanes', ['Taux et droits', '@fn:customs']],
-    ['Entreprises publiques', ['Politique du capital', 'Entreprises publiques', '@fn:annualPayouts']],
   ],
   economy: [
     ['Secrétariat général', [
@@ -1245,11 +1244,7 @@ const SECRETARIATS = {
       ['Coûts de production', ['Coûts de production comparés']],
     ]],
     ...DIRECTIONS.economy.map(d => [d.name, directionPages('economy', d)]),
-    ['Entreprises', [
-      ['Entreprises publiques', ['Entreprises publiques', 'Sites de production']],
-      ['Secteur privé', ['Secteur privé', 'Friches']],
-      ['Agrandissements', ['@fn:expansions']],
-    ]],
+    ['Secteur privé', ['Secteur privé']],
   ],
   commerce: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
@@ -1264,11 +1259,12 @@ const SECRETARIATS = {
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
     ['Ports et navires', ['commerce:Ports', 'commerce:Navires']],
     ['Entrepôts', [['Entrepôts', ['commerce:Entrepôts']], ['Stocks par bien', ['commerce:Stocks par entrepôt']]]],
-    ['Transport', ['@fn:transport', '@fn:carts', 'commerce:Flux en cours']],
+    ['Transport', ['@fn:carts', 'commerce:Flux en cours']],
   ],
   holdings: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
     ['Entreprises publiques', ['@fn:holdings']],
+    ['Politique du capital', [['Politique du capital', ['@fn:capitalPolicy']], ['Répartition annuelle', ['@fn:annualPayouts']]]],
     ['Friches', ['@fn:holdingsFriches']],
   ],
   works: [
@@ -1341,11 +1337,12 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council', 'annualPayouts', 'ecoDashboard']);
+const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'unemployment', 'council', 'annualPayouts', 'ecoDashboard', 'capitalPolicy']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
   annualPayouts: () => annualPayoutsHtml(),
+  capitalPolicy: () => capitalPolicyHtml(),
   countries: () => countriesHtml(),
   marketFiles: () => marketFilesHtml(),
   transit: () => transitHtml(),
@@ -1362,13 +1359,6 @@ const SEC_FN = {
   customs: () => `<h3>Douane par produit</h3><table class="grid"><tr><th>Bien</th><th>Route la moins chère</th><th>Taux</th></tr>`
     + stockGoods().filter(g => !GOODS[g].exportOnly).map(g => { const b = bestRoute(g); return b ? `<tr><td>${GOODS[g].name}</td><td>${ROUTES[b.route].name}</td><td>${fmt(customsFor(b.route, g) * 100)} %</td></tr>` : ''; }).join('') + '</table>'
     + note('Un accord commercial avec baisse réciproque réduit la douane sur ses produits.'),
-  expansions: () => {
-    const sites = state.facilities.filter(f => !f.firm);
-    if (!sites.length) return '<h3>Agrandissements</h3>' + note('Aucun site de production à agrandir.');
-    return '<h3>Agrandissements</h3><table class="grid"><tr><th>Site</th><th>Postes</th><th>Niveau</th></tr>'
-      + sites.map(f => `<tr><td>${facilityName(f)}</td><td>${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} ${q}`).join(' · ')}</td><td>${expandCell(f)}</td></tr>`).join('') + '</table>'
-      + note(`Chaque niveau ajoute ${fmt(EXPAND.perLevel * 100)} % de postes, sans plafond : la terre libre de la case limite (un gisement, selon sa taille).`);
-  },
   // Directions : les sites qu'elles gèrent (publics et privés)
   dirSites: (id, k) => {
     const d = directionOf(k), sites = state.facilities.filter(f => d.sites.includes(f.type));
@@ -1456,9 +1446,15 @@ const SEC_FN = {
   },
   // Courbe du chômage : taux total, dont chômage technique et renvois des chantiers
   unemployment: () => '<h3>Courbe du chômage</h3>' + unemploymentChart(state.history.slice(-156)),
-  carts: () => '<h3>Charrettes par entrepôt</h3><table class="grid"><tr><th>Entrepôt</th><th>Charrettes</th><th>En service</th><th>Occupées</th></tr>'
-    + warehouses().map(w => `<tr><td>${w.name}</td><td>${w.id === state.port.depotId ? fmt(w.carts || 0) : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`}</td><td>${fmt(cartsInService(w))}</td><td>${fmt(w.cartsUsed || 0)}${w.blockedWeeks ? ' <span class="warn">saturé</span>' : ''}</td></tr>`).join('') + '</table>'
-    + note('Surfaces : hors piste ~12 km par jour et 0,5 t par charrette ; piste ~20 km et 1 t ; route empierrée ~27 km et 1,5 t.'),
+  carts: () => {
+    const T = state.snt, L = T && (T.lastWeek || { revenue: 0, wages: 0 });
+    return '<h3>Charrettes par entrepôt</h3><table class="grid"><tr><th>Entrepôt</th><th>Charrettes</th><th>En service</th><th>Occupées</th><th>Capacité (t / sem.)</th><th>Saturation</th></tr>'
+      + warehouses().map(w => { const used = (w.cartsUsed || 0) / Math.max(1, cartsInService(w));
+        return `<tr><td>${w.name}</td><td>${w.id === state.port.depotId ? fmt(w.carts || 0) : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`}</td><td>${fmt(cartsInService(w))}</td><td>${fmt(w.cartsUsed || 0)}</td><td>${fmt(cartCapacityWeek(w))}</td>`
+          + `<td class="${w.blockedWeeks ? 'warn' : ''}">${fmt(used * 100)} %${w.blockedWeeks ? ` · saturé depuis ${fmt(w.blockedWeeks)} sem.` : ''}</td></tr>`; }).join('') + '</table>'
+      + (T ? `<p>${NATIONAL_TRANSPORT.name} : trésorerie ${fmt(T.cash)}, marge ${fmtSigned((L.revenue - L.wages) * WEEKS_PER_MONTH)} / mois, ${fmt(T.busyCarts || 0)} charrettes en route sur ${fmt(totalCarts())}. ${button('open-enterprise', 'Fiche de la Société', 'data-type="snt"')}</p>` : '')
+      + note('Surfaces : hors piste ~12 km par jour et 0,5 t par charrette ; piste ~20 km et 1 t ; route empierrée ~27 km et 1,5 t. La Société achète des charrettes quand un entrepôt est saturé et que sa caisse le permet.');
+  },
   roads: () => {
     const roads = topProjects().filter(p => p.type === 'road');
     let html = `<h3>Routes</h3><p>${fmt(state.cells.filter(c => c.road && !c.paved).length * MAP.cellKm)} km de piste · ${fmt(pavedKm())} km de route empierrée (cantonniers : ${fmt(pavedKm() * ROAD.pavedUpkeepPerKmMonth)} par mois)</p>`;
@@ -2230,6 +2226,8 @@ function financeSummary() {
   html += row('dont emprunts', fmtSigned(cf.borrowed));
   if (state.arrears > 0.5) html += row('<span class="warn">Arriérés de salaires et de fonctionnement</span>', `<span class="warn">${fmt(state.arrears)}</span>`);
   if (state.penaltiesDue > 0.5) html += row('<span class="warn">Pénalités commerciales dues</span>', `<span class="warn">${fmt(state.penaltiesDue)}</span>`);
+  { const entCash = Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0) + state.snd.cash + (state.snt ? state.snt.cash : 0);
+    html += row('Trésor et entreprises publiques ensemble', `${fmt(state.treasury + entCash)} <small>(entreprises : ${fmt(entCash)})</small> ${goBtn('Participations publiques', 'holdings')}`); }
   html += '</table>' + note('Solde courant : recettes moins fonctionnement, intérêts, pénalités commerciales et mensualités. Besoin de financement : le solde courant moins les dépenses en capital (chantiers, matériaux, importations, missions et dossiers, capital et avances aux entreprises). Le crédit de trésorerie ne finance que le déficit courant ; les dépenses en capital demandent de la trésorerie, des obligations ou un crédit bilatéral.');
 
   // Recettes par source
@@ -2282,17 +2280,6 @@ function financeSummary() {
   html += bopHtml();
   html += projectionHtml();
   html += auditHtml();
-  html += capitalPolicyHtml();
-  // Entreprises publiques
-  const ents = Object.keys(state.enterprises);
-  html += '<h3>Entreprises publiques</h3><table class="grid"><tr><th>Entreprise</th><th>Trésorerie</th><th>Avance du Trésor</th><th>Dividendes versés</th></tr>';
-  html += `<tr><td>${DISTRIBUTION.name}</td><td>${fmt(state.snd.cash)}</td><td>${fmt(state.snd.advance || 0)}</td><td>${fmt(state.snd.dividends)}</td></tr>`;
-  for (const t of ents) { const e = state.enterprises[t]; html += `<tr><td>${ENTERPRISES[t].name}</td><td class="${e.cash < 0 ? 'warn' : ''}">${fmt(e.cash)}</td><td>${fmt(e.advance || 0)}</td><td>${fmt(e.dividends)}</td></tr>`; }
-  const entCash = ents.reduce((t, k) => t + state.enterprises[k].cash, 0) + state.snd.cash;
-  html += `<tr><td><b>Trésor et entreprises ensemble</b></td><td><b>${fmt(state.treasury + entCash)}</b></td><td></td><td></td></tr></table>`;
-  const g = state.gold;
-  html += `<p class="note">Or : sorti ${fmt(g.outState + g.outPrivate)} (État ${fmt(g.outState)}, commerçants ${fmt(g.outPrivate)}), entré ${fmt(g.in)} ; balance commerciale ${fmtSigned(g.in - g.outState - g.outPrivate)} depuis 1860.</p>`;
-
   // Pénalités commerciales, par contrat
   const pen = state.contracts.filter(c => c.penalties);
   html += '<h3>Pénalités commerciales</h3>';
@@ -2622,19 +2609,6 @@ function annualPayoutsHtml() {
   }
   return html + explain;
 }
-// Friches (Économie)
-function frichesHtml() {
-  const list = friches();
-  let html = '<h3>Friches</h3>';
-  if (!list.length) return html + note('Aucune friche. Quand une société privée fait faillite, son site devient une friche : ses ouvriers retournent au marché du travail, ses stocks sont rachetés à prix réduit, et la case n’est plus bloquée.');
-  html += '<table class="grid"><tr><th>Site</th><th>Société en faillite</th><th>Depuis</th><th>Ruine le</th><th>Reprise</th><th>Démolition</th></tr>';
-  for (const f of list) {
-    html += `<tr><td>${facilityName(f)}</td><td>${f.ruin.firmName}</td><td>${shortDate(f.ruin.since)}</td><td>${shortDate(f.ruin.since + Math.round(FRICHE.decayMonths * 30.44))}</td>`
-      + `<td>${button('friche-takeover', `Reprendre en régie (${fmt(takeoverPrice(f))})`, `data-id="${f.id}"`)}</td><td>${button('friche-demolish', `Démolir (${fmt(FRICHE.demolishCost)})`, `data-id="${f.id}"`)}</td></tr>`;
-  }
-  return html + '</table>' + note(`Reprise à ${fmt(FRICHE.takeoverShare * 100)} % du coût de construction d’origine, versés aux créanciers (l’épargne) ; un investisseur privé reprend d’abord une friche du type qu’il cherche. Sans repreneur, la friche tombe en ruine au bout de ${fmt(FRICHE.decayMonths)} mois et la case se libère.`);
-}
-
 // Coût de revient local d'un bien, d'après les paramètres des sites (effectif de départ, intrants produits sur place quand
 // une chaîne locale existe dans le jeu) : salaires + usure des outils + intrants, par unité produite. Pas de marge.
 function designUnitCost(g, chain = true, seen = new Set()) {
@@ -2762,27 +2736,7 @@ function economySummary() {
     ['Couverture alimentaire', hh ? fmt(hh.coverage * 100) + ' %' : '—', hh && hh.coverage < 0.9 ? 'neg' : ''],
   ]);
 
-  // Entreprises publiques : comptes (par mois, d'après la semaine écoulée ; et en cumul)
-  const types = Object.keys(ENTERPRISES).filter(t => state.enterprises[t]);
-  if (types.length) {
-    const m = WEEKS_PER_MONTH;
-    html += '<h3>Entreprises publiques</h3><table class="grid"><tr><th>Entreprise</th><th>Sites · ouvriers</th><th>Production / mois</th><th>Valeur produite</th><th>Ventes encaissées</th><th>Salaires</th><th>Intrants</th><th>Transport</th><th>Usure des outils</th><th>Marge réalisée</th><th>Stock invendu</th><th>Trésorerie</th><th>Dividendes versés</th></tr>';
-    const tot = { valued: 0, sales: 0, wages: 0, inputs: 0, transport: 0, wear: 0, unsold: 0, cash: 0, div: 0 };
-    for (const t of types) {
-      const e = enterpriseAccounts(t);
-      const w = e.week, mg = margin(w);
-      for (const k of ['valued', 'sales', 'wages', 'inputs', 'transport', 'wear']) tot[k] += w[k];
-      tot.unsold += e.unsoldValue; tot.cash += e.ent.cash; tot.div += e.ent.dividends;
-      html += `<tr><td><a href="#" data-action="open-enterprise" data-type="${t}"><b>${ENTERPRISES[t].name}</b></a>${e.ent.advance > 0 ? `<br><small class="warn">avance du Trésor : ${fmt(e.ent.advance)}</small>` : ''}</td><td>${fmt(e.sites.length)} · ${fmtP(e.workers.N)} N${e.workers.Q ? ' ' + fmtP(e.workers.Q) + ' Q' : ''}</td>`
-        + `<td>${cargo(FACILITIES[t].output, w.output * m)}</td><td><small>${fmt(w.valued * m)}</small></td><td>${fmt(w.sales * m)}</td>`
-        + `<td>${fmtSigned(-w.wages * m)}</td><td>${fmtSigned(-w.inputs * m)}</td><td>${fmtSigned(-w.transport * m)}</td><td>${fmtSigned(-w.wear * m)}</td>`
-        + `<td class="${mg < 0 ? 'warn' : ''}"><b>${fmtSigned(mg * m)}</b><br><small>cumul ${fmtSigned(margin(e.cum))}</small></td>`
-        + `<td>${cargo(FACILITIES[t].output, e.unsold)}<br><small>${fmt(e.unsoldValue)}</small></td><td class="${e.ent.cash < 0 ? 'warn' : ''}">${fmt(e.ent.cash)}</td><td>${fmt(e.ent.dividends)}</td></tr>`;
-    }
-    const tm = tot.sales - tot.wages - tot.inputs - tot.transport - tot.wear;
-    html += `<tr><td><b>Total</b></td><td></td><td></td><td><small>${fmt(tot.valued * m)}</small></td><td><b>${fmt(tot.sales * m)}</b></td><td>${fmtSigned(-tot.wages * m)}</td><td>${fmtSigned(-tot.inputs * m)}</td><td>${fmtSigned(-tot.transport * m)}</td><td>${fmtSigned(-tot.wear * m)}</td><td><b>${fmtSigned(tm * m)}</b></td><td>${fmt(tot.unsold)}</td><td><b>${fmt(tot.cash)}</b></td><td>${fmt(tot.div)}</td></tr></table>`;
-    html += note('Montants par mois, d’après la semaine écoulée. La valeur produite (théorique, au prix du marché) n’est pas un revenu : seules comptent les ventes encaissées, à l’État quand ses chantiers prennent le stock, aux commerçants, à l’export. Le stock invendu reste à l’entreprise. Les salaires sont payés sur sa trésorerie ; à court, le Trésor lui fait une avance, remboursée sur ses ventes. Une part des bénéfices du mois remonte au Trésor (réglage aux Finances), une fois l’avance remboursée. Entre entreprises publiques, les intrants se cèdent au coût de revient plus 12 %.');
-  }
+  html += `<p>Entreprises publiques : comptes, leviers, politique du capital ${goBtn('Participations publiques', 'holdings')}</p>`;
 
   // Bilan des ressources : d'où vient chaque bien et où il va (moyenne des quatre dernières semaines, par mois)
   const hist = state.goodsHist || [];
@@ -2849,16 +2803,7 @@ function economySummary() {
     html += row('Commerçants', `${fmtP(merchantCount())} dont ${fmtP(negociantCount())} négociant${negociantCount() > 1 ? 's' : ''}`);
     html += '</table>' + note('Le détail (marchés, places, prix de chacun) est au Commerce, page « Marché intérieur ».') + '</div></div>';
   }
-  html += '<h3>Sites de production</h3>';
-  if (state.facilities.length) html += '<ul class="list">' + Object.keys(ENTERPRISES).filter(t => publicSites(t).length).map(t => {
-    const sites = publicSites(t);
-    const blocked = sites.filter(f => f.blockers.length).length;
-    return `<li><a href="#" data-action="open-enterprise" data-type="${t}"><b>${ENTERPRISES[t].name}</b></a> · ${fmt(sites.length)} site${sites.length > 1 ? 's' : ''}${blocked ? ` · <span class="warn">${fmt(blocked)} bloqué${blocked > 1 ? 's' : ''}</span>` : ''}</li>`;
-  }).join('') + '</ul>' + note('Ouvrez une entreprise pour régler les effectifs de ses sites et les agrandir.');
-  if (!state.facilities.length) html += note('Aucune exploitation. On les lance depuis « Chantiers » : exploitation forestière sur une case boisée, carrière sur un gisement de calcaire reconnu, palmeraie sur une case à palmiers, fosse de sciage n’importe où (près de la forêt, c’est mieux).');
-
-  // Secteur privé : sociétés financées par l'épargne
-  html += frichesHtml();
+  // Secteur privé : sociétés financées par l'épargne (les friches se reprennent aux Participations publiques)
   html += '<h3>Secteur privé</h3>';
   const sig = privateSignals();
   if (state.firms.length) {
@@ -3016,23 +2961,29 @@ function holdingsSummary() {
   ]);
 }
 function holdingsHtml() {
+  const m = WEEKS_PER_MONTH;
   let html = '<h3>Entreprises publiques</h3>';
-  html += `<div class="form">Dividende <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices du mois · Réserve de sécurité <input type="number" min="0" max="24" step="1" value="${entReserveMonths()}" data-rate="entReserve" class="small"> mois de salaires</div>`;
-  html += '<table class="grid"><tr><th>Entreprise</th><th>Sites</th><th>Trésorerie</th><th>Caisse ce mois</th><th>Avance du Trésor</th><th>Dividendes versés</th><th></th></tr>';
-  const line = (key, name, sub, e) => {
+  html += '<table class="grid"><tr><th>Entreprise</th><th>Sites · ouvriers</th><th>Production / mois</th><th>Ventes / mois</th><th>Marge / mois</th><th>Stock invendu</th><th>Trésorerie</th><th>Caisse ce mois</th><th>Avance du Trésor</th><th>Dividendes versés</th></tr>';
+  const cash = (key, name, e) => {
     const month = Object.values(((e.ledger || {}).month) || {}).reduce((t, v) => t + v, 0);
-    return `<tr><td><a href="#" data-action="open-enterprise" data-type="${key}"><b>${name}</b></a></td><td>${sub}</td><td class="${e.cash < 0 ? 'warn' : ''}">${fmt(e.cash)}</td><td class="${month < 0 ? 'warn' : ''}">${fmtSigned(month)}</td>`
-      + `<td class="${e.advance > 0 ? 'warn' : ''}">${fmt(e.advance || 0)}</td><td>${fmt(e.dividends || 0)}</td><td>${button('open-enterprise', 'Fiche', `data-type="${key}"`)}</td></tr>`;
+    return `<td class="${e.cash < 0 ? 'warn' : ''}">${fmt(e.cash)}</td><td class="${month < 0 ? 'warn' : ''}">${fmtSigned(month)}</td>`
+      + `<td class="${e.advance > 0 ? 'warn' : ''}">${fmt(e.advance || 0)}</td><td>${fmt(e.dividends || 0)}</td>`;
   };
-  html += line('snd', DISTRIBUTION.name, 'importe, stocke, revend', state.snd);
-  if (state.snt) html += line('snt', NATIONAL_TRANSPORT.name, `${fmt(totalCarts())} charrettes`, state.snt);
-  for (const t of Object.keys(state.enterprises)) {
-    const sites = publicSites(t).filter(f => !f.ruin);
-    if (!sites.length && !state.enterprises[t].cash) continue;
-    html += line(t, ENTERPRISES[t].name, `${fmt(sites.length)} site${sites.length > 1 ? 's' : ''}`, state.enterprises[t]);
+  const link = (key, name) => `<a href="#" data-action="open-enterprise" data-type="${key}"><b>${name}</b></a>`;
+  const snd = state.snd;
+  html += `<tr><td>${link('snd', DISTRIBUTION.name)}<br><small>importe, stocke, revend</small></td><td>—</td><td>—</td><td>${fmt(snd.week.sales * m)}</td><td class="${snd.week.sales < snd.week.cogs ? 'warn' : ''}">${fmtSigned((snd.week.sales - snd.week.cogs) * m)}</td><td>—</td>${cash('snd', DISTRIBUTION.name, snd)}</tr>`;
+  if (state.snt) { const T = state.snt, L = T.lastWeek || { revenue: 0, wages: 0 };
+    html += `<tr><td>${link('snt', NATIONAL_TRANSPORT.name)}<br><small>${fmt(totalCarts())} charrettes</small></td><td>—</td><td>—</td><td>${fmt(L.revenue * m)}</td><td class="${L.revenue < L.wages ? 'warn' : ''}">${fmtSigned((L.revenue - L.wages) * m)}</td><td>—</td>${cash('snt', NATIONAL_TRANSPORT.name, T)}</tr>`; }
+  for (const t of Object.keys(ENTERPRISES).filter(k => state.enterprises[k])) {
+    const e = enterpriseAccounts(t), w = e.week, mg = margin(w);
+    if (!e.sites.length && !e.ent.cash && !e.ent.dividends) continue;
+    html += `<tr><td>${link(t, ENTERPRISES[t].name)}</td><td>${fmt(e.sites.length)} · ${fmtP(e.workers.N)} N${e.workers.Q ? ' ' + fmtP(e.workers.Q) + ' Q' : ''}</td>`
+      + `<td>${cargo(FACILITIES[t].output, w.output * m)}</td><td>${fmt(w.sales * m)}</td>`
+      + `<td class="${mg < 0 ? 'warn' : ''}">${fmtSigned(mg * m)}<br><small>cumul ${fmtSigned(margin(e.cum))}</small></td>`
+      + `<td>${cargo(FACILITIES[t].output, e.unsold)}<br><small>${fmt(e.unsoldValue)}</small></td>${cash(t, ENTERPRISES[t].name, e.ent)}</tr>`;
   }
   html += '</table>';
-  return html + note('Cliquez une entreprise pour sa fiche : comptes, journal de caisse (ce qui est entré et sorti, étape par étape), et ses leviers (effectifs, agrandissement, modernisation). « Caisse ce mois » : la variation de sa trésorerie depuis le début du mois.');
+  return html + note('Montants par mois, d’après la semaine écoulée. Seules les ventes encaissées sont un revenu (à l’État quand ses chantiers prennent le stock, aux commerçants, à l’export) ; le stock invendu reste à l’entreprise. « Caisse ce mois » : la variation de sa trésorerie depuis le début du mois. Cliquez une entreprise pour sa fiche : comptes détaillés (salaires, intrants, transport, usure), journal de caisse et leviers (effectifs, agrandissement, modernisation). Le dividende et la réserve se règlent à la page « Politique du capital ».');
 }
 const LEDGER_LABELS = {
   between: 'Décisions du joueur (recapitalisation, licences…)', logistics: 'Importations et approvisionnement des dépôts', merchantsWeek: 'Ventes aux commerçants (et rachats de stocks)',
@@ -3324,17 +3275,9 @@ function commerceSummary() {
     const snd = state.snd, m = WEEKS_PER_MONTH;
     const stockValue = Object.entries(snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (snd.avg[g] || marketPrice(g)), 0);
     const short = Object.entries(state.importBlocked || {}).filter(([, e]) => /pénurie/.test(e));
-    html += `<h3>${DISTRIBUTION.name}</h3><table>`
-      + row('Trésorerie', `<b class="${snd.cash < 1000 ? 'warn' : ''}">${fmt(snd.cash)}</b>${snd.advance > 0 ? ` <small class="warn">(avance du Trésor : ${fmt(snd.advance)})</small>` : ''}`)
-      + row('Stocks (au coût)', fmt(stockValue))
-      + row('Ventes / mois', fmt(snd.week.sales * m))
-      + row('Marge / mois', fmtSigned((snd.week.sales - snd.week.cogs) * m))
-      + row('Importations commandées (cumul)', fmt(snd.cum.purchases))
-      + row('Dividendes versés', fmt(snd.dividends))
-      + row('Capital', `${fmt(snd.capital)}${snd.inKind ? ` <small>(dont stocks apportés ${fmt(snd.inKind)})</small>` : ''}`)
-      + '</table>';
+    html += `<h3>${DISTRIBUTION.name}</h3><p>Trésorerie <b class="${snd.cash < 1000 ? 'warn' : ''}">${fmt(snd.cash)}</b>${snd.advance > 0 ? ` <small class="warn">(avance du Trésor : ${fmt(snd.advance)})</small>` : ''} · stocks ${fmt(stockValue)} · ventes ${fmt(snd.week.sales * m)} / mois. `
+      + `${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)} ${button('open-enterprise', 'Fiche de la Société', 'data-type="snd"')}</p>`;
     if (short.length) html += `<p class="warn">Pénurie : ${short.map(([g]) => GOODS[g].name.toLowerCase()).join(', ')} ne peuvent pas être importés, faute de trésorerie de la Société.</p>`;
-    html += `<p>${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)}</p>`;
     html += note(`Elle importe ce que l’État commande et ce qui manque sous les réserves des entrepôts (seuils minimaux), détient les stocks du port et des entrepôts, et les revend au coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} % : aux chantiers de l’État, aux entreprises publiques, aux sociétés privées. Sans trésorerie, elle n’importe plus. Les commerçants gardent les biens de consommation des ménages.`);
   }
 
