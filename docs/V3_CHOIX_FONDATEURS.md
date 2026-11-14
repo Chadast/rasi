@@ -150,13 +150,31 @@ En adjudication (et pour la part adjugée en mixte), les Travaux publics ne gard
 
 - **Groupement** : plusieurs entreprises répondent ensemble à un chantier trop gros pour une seule (règles à définir).
 - **Fusion** : deux entreprises fusionnent ; leurs deux propriétaires deviennent copropriétaires.
-- **Le BTP, prototype du conglomérat** : une entreprise de travaux peut posséder ses entrepôts, ses scieries, ses coupes de bois, ses briqueteries, ses ateliers d'outillage (intégration de la chaîne). Cela suppose que l'entreprise ait ses propres dépôts et charrettes, prévus à la mise à jour des entreprises : on les teste ici sur le BTP.
+- **Le BTP, prototype du conglomérat** : une entreprise de travaux peut posséder ses entrepôts, ses scieries, ses coupes de bois, ses briqueteries, ses ateliers d'outillage (intégration de la chaîne).
+- **Ses propres dépôts et charrettes** : facultatifs. C'est une bonne politique de gestion des risques (ne pas dépendre des entrepôts et de la Société de transport), que l'entreprise choisit ou non ; on les teste ici sur le BTP.
+- **Le droit de bâtir ses propres sources de matières premières** : coupes de bois, scieries, carrières de calcaire, etc., comme sites de société privée, dans les limites des doctrines de l'Économie (sous-sol) et de la terre libre.
+
+### Paiement des chantiers (proposition)
+
+- **Avance au démarrage** : 10 % du marché, pour acheter les premiers matériaux.
+- **Acomptes mensuels selon l'avancement** : le travail fait et les matériaux mis en œuvre dans le mois.
+- **Retenue de garantie** : 5 % de chaque acompte, gardés jusqu'à la réception du chantier.
+- Le crédit court de l'entreprise (3 à 6 mois) comble l'écart entre ses dépenses et les acomptes. Taux et parts dans data.js.
+
+### Reprendre le chantier d'une entreprise en faillite (proposition)
+
+- Le chantier s'arrête et reste en place avec son avancement (comme un chantier suspendu).
+- Les matériaux déjà payés par l'État (avance, acomptes) et présents sur le chantier lui appartiennent : ils restent sur place.
+- La cellule relance aussitôt, seule, un appel d'offres sur **le reste à faire** ; l'entreprise retenue reprend à l'avancement atteint.
+- Le surcoût est payé d'abord par la retenue de garantie, puis par une **caution** exigée pour répondre (un pourcentage du marché, adossé au capital de l'entreprise) ; le reste est à la charge du ministère porteur.
+- Sans aucune offre : régie si la doctrine le permet, sinon le chantier attend.
+- Le reste de l'entreprise (stocks, dépôts, sites) suit les règles des friches.
 
 ### Automatiser : le joueur fixe des règles, les ministères les appliquent (proposition)
 
 Tout cela ferait énormément de micromanagement. Principe : le joueur règle une fois, le jeu applique ; le détail reste visible et modifiable.
 
-- **Appels d'offres automatiques** : la cellule publie et attribue seule, selon une règle fixée aux Travaux publics (moins-disant ; mieux-disant prix et délai ; préférence aux entreprises qui ont déjà livré). Aucun clic nécessaire ; on peut ouvrir le dossier et annuler une attribution.
+- **Appels d'offres automatiques** : la cellule publie et attribue seule, selon **la règle du ministère porteur** (chaque ministère a la sienne : moins-disant ; mieux-disant prix et délai ; préférence aux entreprises qui ont déjà livré). Par exemple : le Commerce privilégie le délai pour ses ports, les Travaux publics le prix pour les routes. Aucun clic nécessaire ; on peut ouvrir le dossier et annuler une attribution.
 - **Mixte** : régie ou appel d'offres selon une règle fixée une fois (par marché, ou selon la taille du chantier), pas chantier par chantier.
 - **Entreprises de travaux** : elles répondent, empruntent, stockent, se groupent et fusionnent seules. L'État n'agit que par des règles (par exemple, autoriser ou non une fusion au-delà d'une part du marché).
 - **Stocks nationaux** : une demande du privé est acceptée d'office sous un plafond de valeur fixé par le joueur, au-delà elle arrive en dossier.
