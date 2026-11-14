@@ -3165,7 +3165,7 @@ function expandPort(P) {
 }
 // Agrandir un entrepôt : le chantier d'un entrepôt, × 0,6 × niveau atteint ; la capacité de départ s'ajoute à chaque niveau
 function expandWarehouse(w) {
-  const lvl = w.level || 1;
+  const lvl = isPortDepot(w) ? (w.annexes || 0) + 1 : w.level || 1;
   if (lvl >= WAREHOUSE_EXPAND.maxLevel) return 'Cet entrepôt est déjà à son niveau maximal.';
   if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de cet entrepôt est déjà en cours.';
   const tpl = PROJECTS.warehouse;
@@ -3173,7 +3173,7 @@ function expandWarehouse(w) {
   const materials = Object.fromEntries(Object.entries(tpl.materials).map(([g, q]) => [g, Math.ceil(q * k)]));
   materials.bricks = (materials.bricks || 0) + WAREHOUSE_BRICKS * lvl; // un entrepôt durable se bâtit en briques
   const labor = Object.fromEntries(Object.entries(tpl.labor).map(([q, l]) => [q, { monthMen: Math.ceil(l.monthMen * k), max: l.max }]));
-  const p = newProjectRecord({ type: 'expand', name: `Agrandissement : ${w.name} (niveau ${lvl + 1})`, ministry: tpl.ministry, x: w.x, y: w.y, materials, labor, warehouseId: w.id });
+  const p = newProjectRecord({ type: 'expand', name: isPortDepot(w) ? `Agrandissement des docks : ${w.name} (+${fmt(WAREHOUSE.capacityT)} t)` : `Agrandissement : ${w.name} (niveau ${lvl + 1})`, ministry: tpl.ministry, x: w.x, y: w.y, materials, labor, warehouseId: w.id });
   state.projects.push(p);
   const err = launchProject(p);
   if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
@@ -5836,7 +5836,7 @@ const REC_GEN = {
     }
     { const d = portDepot(), fill = stockTons(d) / (capacityOf(d) || 1);
       if (fill > 0.6) out.push({ key: 'portfill', prio: 55 + fill * 35, title: 'Le port de débarquement se remplit',
-        text: `Les docks de ${d.name} sont pleins à ${fmt(fill * 100)} % (${fmt(stockTons(d))} t sur ${fmt(capacityOf(d))}). Plein, le port laisse les navires au mouillage. Un entrepôt annexe sur la case du port (+${fmt(WAREHOUSE.capacityT)} t), des charrettes pour vider les docks vers l’intérieur, ou moins de réserves au port.`, go: goTo('transport', 'Entrepôts') }); }
+        text: `Les docks de ${d.name} sont pleins à ${fmt(fill * 100)} % (${fmt(stockTons(d))} t sur ${fmt(capacityOf(d))}). Plein, le port laisse les navires au mouillage. Agrandir les docks (+${fmt(WAREHOUSE.capacityT)} t, Transports › Entrepôts), un entrepôt voisin en distribution, des charrettes pour vider les docks vers l’intérieur, ou moins de réserves au port.`, go: goTo('transport', 'Entrepôts') }); }
     { const H = state.cpiHist || [];
       if (H.length >= 4) { const now = H[H.length - 1].v, before = H[H.length - 4].v, up = before ? now / before - 1 : 0;
         if (up > 0.03) out.push({ key: 'cpi', prio: 55, title: 'Les prix montent',
@@ -6373,8 +6373,6 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
   if (tpl.site === 'market' && !(isCapital(c) || townsAt(c).length)) return 'Il faut le terrain de marché d’un bourg officiel ou de la capitale.';
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
-  // Sur la case d'un port, l'entrepôt est une annexe du port : son tampon à lui (300 t de plus)
-  if (tpl.effect && tpl.effect.warehouse && warehouses().some(w => w.x === c.x && w.y === c.y && !allPorts().some(P => P.depotId === w.id))) return 'Il y a déjà un entrepôt ici.';
   const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
   if (tpl.effect && tpl.effect.unloadTPerWeek && portHere && portHere.built) return 'Il y a déjà un port ici.';
   if (tpl.effect && tpl.effect.portLevel && !(portHere && portLevel(portHere) === 'port')) return 'Il faut un port initial sur cette case.';
@@ -6508,7 +6506,9 @@ function launchProject(p, promote = false) {
     if (!d) { d = { id: state.nextId++, name: 'Camp de la piste', x: site.x, y: site.y, stock: {}, mobile: true }; state.depots.push(d); }
   } else {
     d = state.depots.find(x => x.x === site.x && x.y === site.y && !x.mobile);
-    if (!d) { d = { id: state.nextId++, name: 'Chantier : ' + p.name, x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
+    // Un entrepôt est un bâtiment à part : là où il y a déjà un entrepôt ou un port, il a son propre dépôt
+    const ownDepot = d && d.warehouse && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.warehouse;
+    if (!d || ownDepot) { d = { id: state.nextId++, name: 'Chantier : ' + p.name, x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
   }
   p.depotId = d.id;
   for (const m in p.materials) {
@@ -6740,7 +6740,8 @@ function completeProject(p) {
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (p.type === 'expand' && p.warehouseId) {
     const w = depotById(p.warehouseId);
-    if (w) { w.level = (w.level || 1) + 1; addLog(`${w.name} agrandi : niveau ${fmt(w.level)}, ${fmt(capacityOf(w))} t.`); }
+    if (w && isPortDepot(w)) { w.annexes = (w.annexes || 0) + 1; addLog(`Docks de ${w.name} agrandis : ${fmt(capacityOf(w))} t.`); }
+    else if (w) { w.level = (w.level || 1) + 1; addLog(`${w.name} agrandi : niveau ${fmt(w.level)}, ${fmt(capacityOf(w))} t.`); }
   }
   if (p.type === 'expand' && p.facilityId) {
     const f = facilityById(p.facilityId);
@@ -6769,7 +6770,8 @@ function completeProject(p) {
     const d = depotById(p.depotId);
     d.warehouse = true;
     d.reserve = d.reserve || {};
-    if (d.id !== state.port.depotId) d.name = `Entrepôt ${cellName(d)}`;
+    const others = warehouses().filter(w => w !== d && w.x === d.x && w.y === d.y).length;
+    if (d.id !== state.port.depotId) d.name = `Entrepôt ${cellName(d)}${others ? ' ' + (others + 1) : ''}`;
     d.capacity = d.capacity || WAREHOUSE.capacityT;
     // Une première flotte, prise au port s'il en a assez ; le reste s'affecte ou s'achète au Commerce
     const port = portDepot();

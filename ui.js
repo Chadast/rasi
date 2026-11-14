@@ -144,10 +144,10 @@ function cellElements(c) {
     if (atC(d)) els.push({ icon: '⚓', color: '#1E2430', name: P === state.port ? (P.built ? 'Port' : 'Débarquement (plage)') : d.name,
       info: `quai ${fmt(P.unloadTPerWeek)} t / sem. · ${fmt(state.ships.filter(sh => sh.status === 'anchor' && (sh.portId || state.port.depotId) === P.depotId).length)} navire(s) au mouillage`, action: 'open-bureau', attrs: 'data-id="commerce"' });
   }
-  const d = depotAt(c);
-  if (d && d.warehouse) els.push({ icon: '▣', color: '#6b5a3a', name: isPortDepot(d) ? 'Entrepôt du port' : d.name,
-    info: `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t · ${fmt(d.carts || 0)} charrettes`, fill: stockTons(d) / capacityOf(d), action: 'open-bureau', attrs: 'data-id="commerce"' });
-  else if (d && Object.values(d.stock).some(q => q >= 0.5)) els.push({ icon: '▤', color: '#8a7a5a', name: d.name, info: Object.entries(d.stock).filter(([g, q]) => q >= 0.5 && !GOODS[g].well).map(([g, q]) => cargo(g, q)).slice(0, 3).join(', ') });
+  const d = depotAt(c), whs = state.depots.filter(x => atC(x) && x.warehouse);
+  for (const w of whs) els.push({ icon: '▣', color: '#6b5a3a', name: isPortDepot(w) ? 'Entrepôt du port' : w.name,
+    info: `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t · ${fmt(w.carts || 0)} charrettes`, fill: stockTons(w) / capacityOf(w), action: 'open-bureau', attrs: 'data-id="transport"' });
+  if (!whs.length && d && Object.values(d.stock).some(q => q >= 0.5)) els.push({ icon: '▤', color: '#8a7a5a', name: d.name, info: Object.entries(d.stock).filter(([g, q]) => q >= 0.5 && !GOODS[g].well).map(([g, q]) => cargo(g, q)).slice(0, 3).join(', ') });
   for (const o of state.offices.filter(atC)) {
     const t = OFFICE_TYPES[o.type];
     els.push({ icon: t.short, color: '#3b4a6b', name: t.name, info: `${bureauName(t.ministry)} · ${fmt(t.opexMonth)} par mois`, action: 'open-bureau', attrs: `data-id="${t.ministry}"` });
@@ -883,6 +883,7 @@ function cellProductionHtml(c) {
     html += `<h4>${isPort ? 'Stock du port' : d.name}</h4><table>${stockRows(d.stock)}</table>`;
     if (isPort) html += `<table>${row('Déchargement', `${fmt(state.port.unloadTPerWeek)} t / semaine`)}${row('Navires attendus', fmt(state.ships.length))}</table>`
       + button('open-bureau', 'Port, marchandises et contrats : Commerce', 'data-id="commerce" class="wide"');
+    for (const o of state.depots.filter(x => x !== d && x.warehouse && x.x === c.x && x.y === c.y)) html += `<h4>${o.name}</h4><table>${stockRows(o.stock)}</table>`;
   }
   const p = projectAt(c);
   if (p) {
@@ -3093,9 +3094,10 @@ const nationalStock = g => warehouses().reduce((s, w) => s + (w.stock[g] || 0), 
 
 // Niveau d'un entrepôt et bouton d'agrandissement (le port garde sa grande capacité)
 function warehouseExpandCell(w) {
-  if (isPortDepot(w)) return '';
-  const lvl = w.level || 1;
   const busy = state.projects.find(p => p.type === 'expand' && p.warehouseId === w.id && p.status === 'active');
+  if (isPortDepot(w)) return busy ? `<small><a href="#" data-action="open-project" data-id="${busy.id}">docks : agrandissement ${fmt(busy.progress * 100)} %</a></small>`
+    : button('expand-warehouse', `Agrandir les docks (+${fmt(WAREHOUSE.capacityT)} t)`, `data-id="${w.id}"`);
+  const lvl = w.level || 1;
   if (busy) return `<small>niveau ${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a></small>`;
   if (lvl >= WAREHOUSE_EXPAND.maxLevel) return `<small>niveau ${fmt(lvl)} (maximum)</small>`;
   return `<small>niveau ${fmt(lvl)}</small> ${button('expand-warehouse', `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t)`, `data-id="${w.id}"`)}${demolishWarehouseBtn(w)}`;
