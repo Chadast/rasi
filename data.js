@@ -459,8 +459,16 @@ const TECH_IDLE_WEEKS = 2;
 // Licences d'importation (contrôle des changes) : la Société nationale de distribution est la seule importatrice ;
 // une entreprise qui a besoin d'une nouvelle importation la demande au Commerce, pour 3 mois de besoins (4 si la traversée est longue)
 const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 4 };
-// Politique commerciale par bien (Commerce) : régime d'importation, droit de douane propre (vide = taux général),
-// stock de sécurité au port d'arrivée en semaines de consommation du pays
+// Politique commerciale par famille de produits (Commerce) : régime d'importation, droit de douane propre (vide = taux général),
+// plafond en valeur par mois (au prix mondial), stock de sécurité au port d'arrivée en semaines de consommation du pays
+const TRADE_FAMILIES = {
+  food:      { name: 'Vivres', goods: ['food', 'fish'] },
+  wood:      { name: 'Bois', goods: ['rawWood', 'sawnWood', 'charcoal'] },
+  materials: { name: 'Matériaux de construction', goods: ['limestone', 'bricks', 'clay'] },
+  metal:     { name: 'Fer et outils', goods: ['iron', 'tools', 'ironOre'] },
+  oil:       { name: 'Huile et savon', goods: ['palmOil', 'soap'] },
+  consumer:  { name: 'Biens de consommation', goods: ['consumerGoods'] },
+};
 const TRADE_POLICY = {
   regimes: { licence: 'Sous licence', open: 'Libre', capped: 'Plafonné', closed: 'Fermé' },
   maxSafetyWeeks: 26,

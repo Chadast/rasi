@@ -3107,21 +3107,28 @@ function warehouseExpandCell(w) {
 // Démolir : un entrepôt (pas celui d'un port, qui se démolit avec son port), un quai ou un port tant qu'il en reste un autre
 const demolishWarehouseBtn = w => isPortDepot(w) ? '' : ' ' + button('demolish-warehouse', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${w.id}"`);
 const demolishPortBtn = P => allPorts().length <= 1 ? '' : ' ' + button('demolish-port', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${P.depotId}"`);
-// Politique commerciale (Commerce) : une ligne par bien importable, ses réglages et de quoi décider
-const policyGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly && !GOODS[g].localOnly && !GOODS[g].fleet);
+// Politique commerciale (Commerce) : une ligne par famille de produits qui s'importe, ses réglages, et pour chacun de ses biens
+// de quoi décider (consommation, production, stock)
 function tradePolicyHtml() {
-  let html = '<h3>Politique commerciale</h3><table class="grid"><tr><th>Bien</th><th>Régime</th><th>Plafond par mois</th><th>Douane</th><th>Stock de sécurité (semaines)</th><th>Consommation par semaine</th><th>Production par semaine</th><th>Stock du pays</th><th>Importé ce mois</th><th>État</th></tr>';
-  for (const g of policyGoods()) {
-    const P = policyOf(g), reg = regimeOf(g);
-    const sel = `<select data-policy-regime="${g}">${Object.entries(TRADE_POLICY.regimes).map(([k, n]) => `<option value="${k}" ${k === reg ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
-    const cap = reg === 'capped' ? `<input type="number" min="0" step="1" value="${Math.round(P.cap || 0)}" data-policy-cap="${g}" class="small"> <small>${GOODS[g].unit}</small>` : '—';
-    const duty = `<input type="number" min="0" max="${Math.round(customsMax() * 100)}" step="1" value="${P.duty == null ? '' : Math.round(P.duty * 100)}" placeholder="${Math.round(customsRate() * 100)}" data-policy-duty="${g}" class="small"> %`;
-    const weeks = `<input type="number" min="0" max="${TRADE_POLICY.maxSafetyWeeks}" step="1" value="${P.safetyWeeks || 0}" data-policy-weeks="${g}" class="small">${P.safetyWeeks ? `<br><small>${qtyLabel(g, P.safetyWeeks * weeklyUse(g))} au port</small>` : ''}`;
-    const blocked = state.importBlocked && state.importBlocked[g];
-    html += `<tr><td>${GOODS[g].name}</td><td>${sel}</td><td>${cap}</td><td>${duty}</td><td>${weeks}</td><td>${qtyLabel(g, weeklyUse(g))}</td><td>${qtyLabel(g, localOutput(g))}</td>`
-      + `<td>${qtyLabel(g, physicalStock(g))}</td><td>${qtyLabel(g, (state.policyMonth || {})[g] || 0)}${reg === 'capped' ? `<br><small>reste ${qtyLabel(g, capLeft(g))}</small>` : ''}</td><td>${blocked ? `<small class="warn">${blocked}</small>` : ''}</td></tr>`;
+  // Une liste fixe de familles (lignes groupées par famille) : jamais paginée
+  let html = '<h3>Politique commerciale</h3><table class="grid fold"><tr><th>Famille</th><th>Régime</th><th>Plafond par mois (valeur)</th><th>Douane</th><th>Stock de sécurité (semaines)</th><th>Bien</th><th>Consommation par semaine</th><th>Production par semaine</th><th>Stock du pays</th><th>État</th></tr>';
+  for (const f of Object.keys(TRADE_FAMILIES)) {
+    const goods = famImports(f);
+    if (!goods.length) continue; // huile et savon : rien ne s'importe
+    const P = famPolicy(f), reg = P.regime || 'licence', span = goods.length > 1 ? ` rowspan="${goods.length}"` : '';
+    const sel = `<select data-policy-regime="${f}">${Object.entries(TRADE_POLICY.regimes).map(([k, n]) => `<option value="${k}" ${k === reg ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    const cap = reg === 'capped' ? `<input type="number" min="0" step="100" value="${Math.round(P.cap || 0)}" data-policy-cap="${f}" class="small"><br><small>importé ${fmt(famUsed(f))}, reste ${fmt(Math.max(0, (P.cap || 0) - famUsed(f)))}</small>`
+      : `—${famUsed(f) ? `<br><small>importé ce mois : ${fmt(famUsed(f))}</small>` : ''}`;
+    const duty = `<input type="number" min="0" max="${Math.round(customsMax() * 100)}" step="1" value="${P.duty == null ? '' : Math.round(P.duty * 100)}" placeholder="${Math.round(customsRate() * 100)}" data-policy-duty="${f}" class="small"> %`;
+    const weeks = `<input type="number" min="0" max="${TRADE_POLICY.maxSafetyWeeks}" step="1" value="${P.safetyWeeks || 0}" data-policy-weeks="${f}" class="small">`;
+    goods.forEach((g, i) => {
+      const blocked = state.importBlocked && state.importBlocked[g];
+      const safety = P.safetyWeeks ? `<br><small>sécurité : ${qtyLabel(g, P.safetyWeeks * weeklyUse(g))} au port</small>` : '';
+      html += '<tr>' + (i ? '' : `<td${span}>${TRADE_FAMILIES[f].name}</td><td${span}>${sel}</td><td${span}>${cap}</td><td${span}>${duty}</td><td${span}>${weeks}</td>`)
+        + `<td>${GOODS[g].name}</td><td>${qtyLabel(g, weeklyUse(g))}</td><td>${qtyLabel(g, localOutput(g))}</td><td>${qtyLabel(g, physicalStock(g))}${safety}</td><td>${blocked ? `<small class="warn">${blocked}</small>` : ''}</td></tr>`;
+    });
   }
-  return html + '</table>' + note(`Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques du bien, État compris, tiennent dans le volume du mois. Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. Douane vide : le taux général (${fmt(customsRate() * 100)} %), au plus ${fmt(customsMax() * 100)} % ; une douane plus haute relève aussi le plafond du prix intérieur. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays, en plus des réserves des entrepôts.`);
+  return html + '</table>' + note(`Les réglages valent pour toute la famille. Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques de la famille, État compris, tiennent dans une valeur par mois (au prix mondial). Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. Douane vide : le taux général (${fmt(customsRate() * 100)} %), au plus ${fmt(customsMax() * 100)} % ; une douane plus haute relève aussi le plafond du prix intérieur. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays pour chaque bien de la famille, en plus des réserves des entrepôts.`);
 }
 // Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié (avec ses biens) ; un port suit la sienne (Ports et navires)
 function warehouseVocationCell(w) {
@@ -4447,9 +4454,9 @@ function setupUi() {
       return;
     }
     if (e.target.dataset.policyRegime || e.target.dataset.policyCap || e.target.dataset.policyDuty || e.target.dataset.policyWeeks) {
-      const ds = e.target.dataset, g = ds.policyRegime || ds.policyCap || ds.policyDuty || ds.policyWeeks;
+      const ds = e.target.dataset, f = ds.policyRegime || ds.policyCap || ds.policyDuty || ds.policyWeeks;
       const field = ds.policyRegime ? 'regime' : ds.policyCap ? 'cap' : ds.policyDuty ? 'duty' : 'weeks';
-      const err = setTradePolicy(g, field, e.target.value);
+      const err = setTradePolicy(f, field, e.target.value);
       if (err) toast(err);
       e.target.blur();
       render();
