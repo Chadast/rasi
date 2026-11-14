@@ -3103,6 +3103,15 @@ function warehouseExpandCell(w) {
 // Démolir : un entrepôt (pas celui d'un port, qui se démolit avec son port), un quai ou un port tant qu'il en reste un autre
 const demolishWarehouseBtn = w => isPortDepot(w) ? '' : ' ' + button('demolish-warehouse', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${w.id}"`);
 const demolishPortBtn = P => allPorts().length <= 1 ? '' : ' ' + button('demolish-port', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${P.depotId}"`);
+// Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié (avec ses biens) ; un port suit la sienne (Ports et navires)
+function warehouseVocationCell(w) {
+  const P = portAt(w);
+  if (P) return `<small>port : ${PORT_VOCATIONS[vocationOf(P)].toLowerCase()}</small>`;
+  const v = whVocationOf(w);
+  let html = `<select data-wh-vocation="${w.id}">${Object.entries(WAREHOUSE_VOCATIONS).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  if (v === 'goods') html += '<br>' + stockGoods().map(g => `<label class="small"><input type="checkbox" data-wh-good="${w.id}" data-good="${g}" ${(w.goods || []).includes(g) ? 'checked' : ''}> ${GOODS[g].name.toLowerCase()}</label>`).join(' ');
+  return html;
+}
 // Vocation d'un port : polyvalent, import, export (avec ses biens)
 const exportableGoods = () => [...new Set(Object.values(FACILITIES).map(d => d.output))].filter(g => GOODS[g] && !GOODS[g].well);
 function vocationCell(P) {
@@ -3356,14 +3365,16 @@ function commerceSummary() {
   html += '</div>';
 
   // Entrepôts et leurs réserves ; commandes spéciales (matériel, équipes)
-  html += '<div><h3>Entrepôts</h3><table class="grid"><tr><th>Entrepôt</th><th>Rempli</th><th>Charrettes</th><th>Stock</th><th>Réserves</th></tr>';
+  html += '<div><h3>Entrepôts</h3><table class="grid"><tr><th>Entrepôt</th><th>Vocation</th><th>Rempli</th><th>Charrettes</th><th>Stock</th><th>Réserves</th></tr>';
   for (const w of warehouses()) {
     const stock = stockGoods().filter(g => (w.stock[g] || 0) >= 0.5).map(g => `${fmt(w.stock[g])} ${GOODS[g].unit} ${GOODS[g].name.toLowerCase()}`).join(', ') || 'vide';
-    const reserves = w.id === port.id ? '<small>voir Marchandises</small>' : ['food', 'tools', 'sawnWood', 'limestone'].map(g =>
-      `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ');
+    const v = whVocationOf(w), resGoods = v === 'goods' ? (w.goods || []) : ['food', 'tools', 'sawnWood', 'limestone'];
+    const reserves = w.id === port.id ? '<small>voir Marchandises</small>' : isPortDepot(w) ? '<small>port</small>' : v === 'collect' ? '<small>pas de réserve (collecte)</small>'
+      : resGoods.length ? resGoods.map(g =>
+      `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ') : '<small>cochez ses biens</small>';
     const carts = w.id === port.id ? `${fmt(w.carts || 0)} <small>(réserve de flotte)</small>`
       : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`;
-    html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${bar(Math.min(1, stockTons(w) / capacityOf(w)), `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t`)}</td>`
+    html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${warehouseVocationCell(w)}</td><td>${bar(Math.min(1, stockTons(w) / capacityOf(w)), `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t`)}</td>`
       + `<td>${carts}<br><small>${fmt(w.cartsUsed || 0)} occupées${w.blockedWeeks ? ' · <span class="warn">saturé</span>' : ''}</small></td><td>${stock}</td><td>${reserves}<br>${warehouseExpandCell(w)}</td></tr>`;
   }
   html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
@@ -4411,6 +4422,14 @@ function setupUi() {
       else if (e.target.dataset.rate === 'corporate') state.corporateTaxRate = Math.min(0.5, v);
       else if (e.target.dataset.rate === 'entReserve') state.entReserveMonths = clamp(Math.round(v * 100), 0, 24);
       else state.dividendRate = Math.min(1, v);
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.whVocation || e.target.dataset.whGood) {
+      const err = e.target.dataset.whVocation ? setWarehouseVocation(Number(e.target.dataset.whVocation), e.target.value)
+        : setWarehouseVocation(Number(e.target.dataset.whGood), null, e.target.dataset.good, e.target.checked);
+      if (err) toast(err);
       e.target.blur();
       render();
       return;

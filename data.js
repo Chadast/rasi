@@ -1297,6 +1297,8 @@ const IMPORT = {
 const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPerWeek: 25 };
 // Vocation d'un port (Transports › Ports et navires)
 const PORT_VOCATIONS = { mixed: 'Polyvalent', import: 'Import', export: 'Export' };
+// Vocation d'un entrepôt (Transports › Entrepôts)
+const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', collect: 'Collecte', distrib: 'Distribution', goods: 'Dédié' };
 // Niveaux d'un port : déchargement (t par semaine), entrepôt du port (t), fonctionnement (dockers, entretien) et postes
 const PORT_LEVELS = {
   beach:    { name: 'Débarquement sur la plage', unload: 25,  capacityT: 300,  opexMonth: 0,    staff: {} },

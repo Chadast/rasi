@@ -1474,7 +1474,7 @@ function stockTargets() {
     if (w) for (const [g, q] of Object.entries(HOUSING.perPlace)) add(w, g, (want + upkeep) * q);
     for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', (QUAY_SHEDS[portLevel(P)] || 0) / WEEKS_PER_MONTH * 4);
   }
-  for (const w of warehouses()) for (const g in w.reserve || {}) add(w, g, w.reserve[g], null, true);
+  for (const w of warehouses()) for (const g in w.reserve || {}) if (whAccepts(w, g, 'reserve')) add(w, g, w.reserve[g], null, true);
   // Contrats de vente : le volume d'un mois est acheminé des entrepôts vers le port (par mer) ou le poste frontière (par terre),
   // jamais importé pour être revendu
   const border = borderDepot();
@@ -3376,8 +3376,22 @@ const exportBound = g => (state.contracts || []).some(c => c.good === g && requi
   || activeAgreements().some(a => routeOpen(a.country) && a.lines.some(l => l.good === g && l.side === 'buy'));
 const portReserveT = w => Math.min(LOGISTICS.portShipReserve * IMPORT.shipCapacityT, capacityOf(w) * LOGISTICS.portReserveMaxShare);
 const outputRoom = (w, g) => isPortDepot(w) && !(g && (exportBound(g) || exportsGood(portAt(w), g))) ? Math.max(0, capacityOf(w) - portReserveT(w) - stockTons(w) - incomingTons(w)) : freeSpace(w);
-// Un port reçoit-il la production des autres sites ? Polyvalent : oui ; import : non ; export : ses biens seulement
-const takesOutput = (w, g) => { const P = portAt(w); return !P || vocationOf(P) === 'mixed' || exportsGood(P, g); };
+// Vocation d'un entrepôt (Transports › Entrepôts) : polyvalent ; collecte (il reçoit la production des sites, sans réserves) ;
+// distribution (ses réserves servent chantiers, camps et ateliers ; il ne reçoit pas la production) ; dédié (les biens cochés seulement).
+// Les besoins des chantiers, camps et ateliers installés dans l'entrepôt passent toujours. Un port suit sa propre vocation.
+const whVocationOf = w => w.vocation || 'mixed';
+const whAccepts = (w, g, kind) => { if (portAt(w)) return true; const v = whVocationOf(w);
+  return v === 'mixed' || (v === 'collect' ? kind === 'output' : v === 'distrib' ? kind === 'reserve' : (w.goods || []).includes(g)); };
+// Un entrepôt reçoit-il la production des autres sites ? Port polyvalent : oui ; d'import : non ; d'export : ses biens ;
+// entrepôt : selon sa vocation
+const takesOutput = (w, g) => { const P = portAt(w); return P ? vocationOf(P) === 'mixed' || exportsGood(P, g) : whAccepts(w, g, 'output'); };
+function setWarehouseVocation(id, vocation, good = null, on = true) {
+  const w = depotById(id);
+  if (!w || !w.warehouse || portAt(w)) return 'Cet entrepôt n’existe plus.';
+  if (good) { const set = new Set(w.goods || []); if (on) set.add(good); else set.delete(good); w.goods = [...set]; }
+  else w.vocation = WAREHOUSE_VOCATIONS[vocation] ? vocation : 'mixed';
+  return null;
+}
 // Stockage d'un site (SITE_STORAGE_T) : il ne compte que ce que les sites de son dépôt produisent, pas les matériaux des chantiers
 const siteStockTons = d => { const out = new Set(state.facilities.filter(f => f.depotId === d.id).map(f => FACILITIES[f.type].output));
   return Object.entries(d.stock).reduce((t, [g, q]) => t + (out.has(g) && !GOODS[g].well ? Math.max(0, q) * GOODS[g].tons : 0), 0); };
@@ -4068,7 +4082,7 @@ function evacuate(d, held) {
   for (const g of Object.keys(d.stock)) {
     if (GOODS[g].well) continue;
     let q = (d.stock[g] || 0) - (held[d.id + ':' + g] || 0) - sumQty(state.transports, o => o.from === d.id && o.good === g);
-    for (const w of byDistanceFrom(d, warehouses())) {
+    for (const w of byDistanceFrom(d, warehouses().filter(x => takesOutput(x, g) || whAccepts(x, g, 'reserve')))) {
       if (q < 1) break;
       const n = Math.min(q, freeSpace(w) / GOODS[g].tons);
       if (n >= 1) { addTransport(g, n, d.id, w.id); q -= n; }
@@ -7794,6 +7808,8 @@ function describeInput(t) {
   if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', techPerYear: 'techniciens par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
   if (ds.carts) return ['Commerce', `charrettes de ${depotById(Number(ds.carts)).name} : ${v}`];
   if (ds.vocation) return ['Transports', `vocation de ${depotById(Number(ds.vocation)).name} : ${PORT_VOCATIONS[v] || v}`];
+  if (ds.whVocation) return ['Transports', `vocation de ${depotById(Number(ds.whVocation)).name} : ${WAREHOUSE_VOCATIONS[v] || v}`];
+  if (ds.whGood) return ['Transports', `${depotById(Number(ds.whGood)).name}, dédié ${GOODS[ds.good].name.toLowerCase()} : ${v}`];
   if (ds.exportGood) return ['Transports', `${depotById(Number(ds.exportGood)).name}, export ${GOODS[ds.good].name.toLowerCase()} : ${v}`];
   if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];
