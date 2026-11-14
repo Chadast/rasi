@@ -342,7 +342,7 @@ function newGame(seed = MAP.seed) {
     weekProdWages: 0,
     weekWages: 0,
     yearReports: { economy: [], enterprises: [] }, reportBase: {}, // rapports annuels aux archives du Gouverneur (state.reports : comptes rendus des missions)
-    history: [],    // une ligne par semaine pour l'Institut des statistiques
+    history: [],    // une ligne par semaine pour l'Institut des statistiques (Économie › Séries)
     nextId: 2,
     log: [],
     lastWeek: null,
@@ -6199,7 +6199,7 @@ function computeAlerts() {
   if (!foundationDone('outpost') && mandateYear() >= 4) add('outpost', 1, `Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`, goTo('construction'));
   // Population
   const hs = state.hh;
-  if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Secrétariat général', 'Ménages'));
+  if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Comptes de la nation', 'Alimentation'));
   for (const a of housingAlerts()) add(a.key, a.level, a.text, a.go);
   for (const a of marketAlerts()) add(a.key, a.level, a.text, a.go);
   // Prix et salaires : inflation sur un an, prix intérieurs qui baissent

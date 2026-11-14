@@ -1225,10 +1225,39 @@ function nextStepsHtml(types) {
   });
   return rows.length ? `<h3>Prochaine marche</h3><ul class="list">${rows.join('')}</ul>` : '';
 }
+// Séries de l'Institut des statistiques (Économie › Séries), une page par thème. Chaque graphique reprend le dessin de la courbe
+// du chômage (aire sous la première série, filets de grille) ; les montants hebdomadaires sont ramenés au mois.
+const SERIES_THEMES = [
+  ['Production et revenus', [
+    ['PIB (par mois)', [['PIB', r => (r.gdp || 0) * WEEKS_PER_MONTH]]],
+    ['PIB par habitant (par an)', [['PIB par habitant', r => r.pop ? (r.gdp || 0) * WEEKS_PER_YEAR / r.pop : 0]]],
+    ['Revenu des ménages (par mois)', [['Revenu', r => (r.income || 0) * WEEKS_PER_MONTH]]],
+  ]],
+  ['Finances publiques', [
+    ['Trésorerie', [['Trésorerie', r => r.treasury]]],
+    ['Recettes et dépenses (par mois)', [['Dépenses', r => (r.expenses || 0) * WEEKS_PER_MONTH], ['Recettes propres', r => (r.own || 0) * WEEKS_PER_MONTH], ['dont douane', r => (r.customs || 0) * WEEKS_PER_MONTH]]],
+    ['Solde de la semaine', [['Solde', r => r.net]]],
+    ['Dette locale', [['Dette', r => r.debt || 0]]],
+  ]],
+  ['Or, épargne et entreprises', [
+    ['Or (par mois)', [['Sortie d’or', r => (r.goldOut || 0) * WEEKS_PER_MONTH], ['Entrée d’or', r => (r.goldIn || 0) * WEEKS_PER_MONTH]]],
+    ['Réserve privée (épargne)', [['Réserve', r => r.reserve || 0]]],
+    ['Trésorerie des entreprises publiques', [['Trésorerie', r => r.entCash || 0]]],
+  ]],
+  ['Population et conditions de vie', [
+    ['Population', [['Habitants', r => r.pop]]],
+    ['Couvertures (%)', [['Alimentaire', r => (r.food ?? 1) * 100], ['Administrative', r => r.coverage * 100]]],
+    ['Habitat précaire', [['Sans place', r => r.precarious || 0]]],
+  ]],
+  ['Logistique et chantiers', [
+    ['Stocks (t)', [['À terre', r => r.stockT], ['En mer', r => r.sea]]],
+    ['Ouvriers sur les chantiers', [['Ouvriers', r => r.workers]]],
+  ]],
+];
 const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Ministères';
 const SECRETARIATS = {
   finance: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['PIB et ratios', ['PIB et ratios']], ['Indice des prix', ['Indice des prix']]]],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['Indice des prix', ['Indice des prix']]]],
     ['Trésor', ['Salaires et prix', 'Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Défaut du Trésor']],
     ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
     ['Budget', ['Recettes', 'Dépenses', '@opex']],
@@ -1236,14 +1265,11 @@ const SECRETARIATS = {
     ['Fiscalité et douanes', ['Taux et droits', '@fn:customs']],
   ],
   economy: [
-    ['Secrétariat général', [
-      ['Résumé', ['@kpis', '@dossiers', '@totals']],
-      ['Tableau de bord', ['@fn:ecoDashboard']],
-      ['Ménages', ['Ménages', 'Panier (par mois)', 'Alimentation']],
-      ['Bilan des ressources', ['Bilan des ressources (par mois)']],
-      ['Coûts de production', ['Coûts de production comparés']],
-    ]],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par compétence', ['@fn:empSkills']], ['Par employeur', ['@fn:empEmployers']], ['Par secteur', ['@fn:empSectors']]]],
+    ['Production et coûts', [['Tableau de bord', ['@fn:ecoDashboard']], ['Bilan des ressources', ['Bilan des ressources (par mois)']], ['Coûts de production', ['Coûts de production comparés']]]],
+    ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier', ['Panier (par mois)']], ['Alimentation', ['Alimentation']]]],
+    ['Séries', SERIES_THEMES.map(([theme], i) => [theme, ['@fn:series:' + i]])],
     ...DIRECTIONS.economy.map(d => [d.name, directionPages('economy', d)]),
     ['Secteur privé', ['Secteur privé']],
   ],
@@ -1336,7 +1362,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'ecoDashboard', 'capitalPolicy']);
+const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirStats', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'ecoDashboard', 'capitalPolicy', 'gdp', 'series']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
@@ -1470,6 +1496,8 @@ const SEC_FN = {
   empEmployers: () => empEmployersHtml(),
   empSectors: () => empSectorsHtml(),
   ecoDashboard: () => ecoDashboardHtml(),
+  gdp: () => gdpHtml(),
+  series: (id, i) => seriesHtml(+i),
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
     + state.offices.map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(OFFICE_TYPES[o.type].opexMonth)}</td></tr>`).join('') + '</table>'
     + `<p>Couverture du territoire : ${fmt(coverageShare() * 100)} % ; population administrée : ${fmt(adminShare() * 100)} %.</p>`,
@@ -1652,7 +1680,6 @@ const BUREAU_VIEWS = {
   council: councilHtml,
   governor: governorSummary,
   commission: commissionSummary,
-  stats: statsSummary,
   finance: financeSummary,
   economy: economySummary,
   commerce: commerceSummary,
@@ -1971,7 +1998,7 @@ function seriesChart(h, lines) {
     + `<text x="${pad}" y="${H - 3}">${shortDate(h[0].day)}</text><text x="${W - 4}" y="${H - 3}" text-anchor="end">${shortDate(h[last].day)}</text></svg>`
     + `<p class="legend">${lines.map(([l], k) => `<span class="k ${cls[k]}"></span> ${l} : <b>${fmt(vals[k][last])}</b>`).join(' ')}</p>`;
 }
-// Institut des statistiques : séries hebdomadaires
+// Institut des statistiques (siège de l'Économie) : séries hebdomadaires
 function sparkline(values, color = 'var(--ink)') {
   if (values.length < 2) return '<svg class="spark"></svg>';
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
@@ -1979,59 +2006,14 @@ function sparkline(values, color = 'var(--ink)') {
   return `<svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
-function statsSummary() {
-  const h = state.history;
-  if (!h.length) return note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');
+function seriesHtml(i) {
+  const h = state.history, [theme, charts] = SERIES_THEMES[i];
+  if (!h.length) return `<h3>${theme}</h3>` + note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');
   const H2 = h.slice(-104);
-  const M = WEEKS_PER_MONTH;
-  // Séries par thème : chaque graphique reprend le dessin de la courbe du chômage (aire sous la première série, filets de grille)
-  const THEMES = [
-    ['Production et revenus', [
-      ['PIB (par mois)', [['PIB', r => (r.gdp || 0) * M]]],
-      ['PIB par habitant (par an)', [['PIB par habitant', r => r.pop ? (r.gdp || 0) * WEEKS_PER_YEAR / r.pop : 0]]],
-      ['Revenu des ménages (par mois)', [['Revenu', r => (r.income || 0) * M]]],
-    ]],
-    ['Finances publiques', [
-      ['Trésorerie', [['Trésorerie', r => r.treasury]]],
-      ['Recettes et dépenses (par mois)', [['Dépenses', r => (r.expenses || 0) * M], ['Recettes propres', r => (r.own || 0) * M], ['dont douane', r => (r.customs || 0) * M]]],
-      ['Solde de la semaine', [['Solde', r => r.net]]],
-      ['Dette locale', [['Dette', r => r.debt || 0]]],
-    ]],
-    ['Or, épargne et entreprises', [
-      ['Or (par mois)', [['Sortie d’or', r => (r.goldOut || 0) * M], ['Entrée d’or', r => (r.goldIn || 0) * M]]],
-      ['Réserve privée (épargne)', [['Réserve', r => r.reserve || 0]]],
-      ['Trésorerie des entreprises publiques', [['Trésorerie', r => r.entCash || 0]]],
-    ]],
-    ['Population et conditions de vie', [
-      ['Population', [['Habitants', r => r.pop]]],
-      ['Couvertures (%)', [['Alimentaire', r => (r.food ?? 1) * 100], ['Administrative', r => r.coverage * 100]]],
-      ['Habitat précaire', [['Sans place', r => r.precarious || 0]]],
-    ]],
-    ['Logistique et chantiers', [
-      ['Stocks (t)', [['À terre', r => r.stockT], ['En mer', r => r.sea]]],
-      ['Ouvriers sur les chantiers', [['Ouvriers', r => r.workers]]],
-    ]],
-  ];
-  let html = '';
-  for (const [theme, charts] of THEMES) {
-    html += `<h3>${theme}</h3><p class="sub">${fmt(H2.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="charts">`;
-    if (theme === 'Population et conditions de vie') html += `<div class="chart-card"><p class="chart-title"><b>Chômage (%)</b></p>${unemploymentChart(H2)}</div>`;
-    for (const [title, lines] of charts) html += `<div class="chart-card"><p class="chart-title"><b>${title}</b></p>${seriesChart(H2, lines)}</div>`;
-    html += '</div>';
-  }
-  // PIB par branche : valeurs ajoutées de la dernière semaine, par mois
-  if (state.gdpParts) {
-    const P = state.gdpParts, tot = Object.values(P).reduce((t, v) => t + v, 0) || 1;
-    html += `<h3>Produit intérieur brut</h3><table class="grid"><tr><th>Branche</th><th>Valeur ajoutée / mois</th><th>Part</th></tr>`;
-    for (const k in GDP_PARTS) html += `<tr><td>${GDP_PARTS[k]}</td><td>${fmt(P[k] * WEEKS_PER_MONTH)}</td><td>${fmt(P[k] / tot * 100)} %</td></tr>`;
-    html += `<tr><td><b>PIB</b></td><td><b>${fmt(tot * WEEKS_PER_MONTH)}</b></td><td>100 %</td></tr></table>`
-      + note(`PIB des 12 derniers mois (annualisé la première année) : ${fmt(gdpYear())}, soit ${fmt(totalPopulation() ? gdpYear() / totalPopulation() : 0)} par habitant ; vérifié par les revenus aux Finances. C’est la somme des valeurs ajoutées produites : production des exploitations au prix du marché moins leurs intrants, transport et usure ; revenu des indépendants ; salaires des chantiers ; fonctionnement des services publics (au coût) ; marges des commerçants et de la Société de distribution ; loyers ; plus douane et droit de sortie. Les importations et la dotation de la commission n’en font pas partie.`);
-  }
-  html += '<h3>Dernières semaines</h3><table class="grid"><tr><th>Semaine du</th><th>Trésorerie</th><th>Solde</th><th>Dépenses</th><th>Importations</th><th>Salaires chantiers</th><th>Stocks (t)</th><th>En mer (t)</th></tr>';
-  for (const r of h.slice(-8).reverse()) {
-    html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmt(r.treasury)}</td><td>${fmtSigned(r.net)}</td><td>${fmt(r.expenses || 0)}</td><td>${fmt(r.imports || 0)}</td><td>${fmt(r.wages || 0)}</td><td>${fmt(r.stockT)}</td><td>${fmt(r.sea)}</td></tr>`;
-  }
-  return html + '</table>';
+  let html = `<h3>${theme}</h3><p class="sub">${fmt(H2.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="charts">`;
+  if (theme === 'Population et conditions de vie') html += `<div class="chart-card"><p class="chart-title"><b>Chômage (%)</b></p>${unemploymentChart(H2)}</div>`;
+  for (const [title, lines] of charts) html += `<div class="chart-card"><p class="chart-title"><b>${title}</b></p>${seriesChart(H2, lines)}</div>`;
+  return html + '</div>';
 }
 
 // Finances : comptes, réserve des entreprises, dette locale, arrêt en cascade
@@ -2229,7 +2211,10 @@ function financeSummary() {
   if (state.penaltiesDue > 0.5) html += row('<span class="warn">Pénalités commerciales dues</span>', `<span class="warn">${fmt(state.penaltiesDue)}</span>`);
   { const entCash = Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0) + state.snd.cash + (state.snt ? state.snt.cash : 0);
     html += row('Trésor et entreprises publiques ensemble', `${fmt(state.treasury + entCash)} <small>(entreprises : ${fmt(entCash)})</small> ${goBtn('Participations publiques', 'holdings')}`); }
-  html += '</table>' + note('Solde courant : recettes moins fonctionnement, intérêts, pénalités commerciales et mensualités. Besoin de financement : le solde courant moins les dépenses en capital (chantiers, matériaux, importations, missions et dossiers, capital et avances aux entreprises). Le crédit de trésorerie ne finance que le déficit courant ; les dépenses en capital demandent de la trésorerie, des obligations ou un crédit bilatéral.');
+  { const y = gdpYear(), debt = publicDebt(), spend = publicSpendingYear();
+    html += row('Dette publique', `${fmt(debt)} · ${y > 0 ? fmt(debt / y * 100) : '—'} % du PIB`);
+    html += row('Dépenses publiques (12 mois)', `${fmt(spend)} · ${y > 0 ? fmt(spend / y * 100) : '—'} % du PIB <small>(PIB sur 12 mois : ${fmt(y)})</small> ${goBtn('PIB', 'economy', 'Comptes de la nation', 'PIB')}`); }
+  html += '</table>' + note('Solde courant : recettes moins fonctionnement, intérêts, pénalités commerciales et mensualités. Dette publique : obligations, crédit de trésorerie, prêts étrangers, arriérés et pénalités dues. Besoin de financement : le solde courant moins les dépenses en capital (chantiers, matériaux, importations, missions et dossiers, capital et avances aux entreprises). Le crédit de trésorerie ne finance que le déficit courant ; les dépenses en capital demandent de la trésorerie, des obligations ou un crédit bilatéral.');
 
   // Recettes par source
   html += '<h3>Recettes</h3><table>';
@@ -2277,7 +2262,6 @@ function financeSummary() {
   } else html += note('Aucune dette.');
   html += note('Un prêt bilatéral s’obtient par une mission « crédit » des Relations extérieures, ou quand un pays vient le proposer. Retards : notification à 1 mois, pénalité à 3, garantie activée à 9, défaut à 18 ; la relation se dégrade à chaque étape.');
 
-  html += gdpHtml();
   html += bopHtml();
   html += projectionHtml();
   html += auditHtml();
@@ -2405,7 +2389,7 @@ function auditHtml() {
   }
   return html + note('Monnaie du pays : Trésor, entreprises publiques, Société de distribution, sociétés privées, commerçants, ménages (épargne thésaurisée, réserve privée, revenus de la semaine) et propriétaires. Elle ne change que par l’or qui entre (dotation, exportations, prêts étrangers, épargne des immigrants) ou qui sort (importations, mensualités, pénalités, missions, épargne emportée). Les comptes du mois incluent ce que le Trésor a engagé ou gagné sans l’avoir encore réglé.');
 }
-// PIB et ratios (Finances)
+// PIB (Économie › Comptes de la nation) ; les ratios dette/PIB et dépenses/PIB restent aux Finances, dans la Synthèse
 // PIB : vues public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle (le mois, semaine × 4,33)
 // V : vues du PIB (par défaut celles de la semaine, ramenées au mois) ; le rapport annuel passe les sommes de l'année (m = 1)
 function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois') {
@@ -2454,9 +2438,8 @@ function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois')
 }
 function gdpHtml() {
   const y = gdpYear(), mo = gdpMonth(), pop = totalPopulation(), yi = gdpYear('gdpIncome');
-  const debt = publicDebt(), spend = publicSpendingYear();
   const weeks = state.history.filter(r => r.gdp !== undefined).length;
-  let html = '<h3>PIB et ratios</h3><table>';
+  let html = '<h3>Produit intérieur brut</h3><table>';
   html += row('PIB du mois (4 dernières semaines)', fmt(mo));
   const F = gdpFiscal(), pct = v => `${fmtSigned(v * 100)} %`;
   html += row(`PIB en glissement annuel (${weeks >= WEEKS_PER_YEAR ? '12 derniers mois' : `annualisé sur ${fmt(weeks)} semaines`})`,
@@ -2465,9 +2448,9 @@ function gdpHtml() {
   html += row(`Année fiscale ${F.year} à ce jour (${fmt(F.weeks)} semaines)`, `${fmt(F.ytd)}${F.prevSame !== null ? ` <small>· même période en ${F.year - 1} : ${fmt(F.prevSame)}${F.growth !== null ? `, soit ${pct(F.growth)}` : ''}</small>` : ''}`);
   html += row(`Projection de l’année fiscale ${F.year}`, `<b>${fmt(F.projection)}</b> <small>${F.growth !== null ? `(${F.year - 1} × la croissance à période égale)` : '(annualisée : pas d’année close pour comparer)'}</small>`);
   html += row('PIB par habitant', fmt(pop ? y / pop : 0) + ' par an');
+  if (!hqBuilt('economy')) return html + '</table>' + `<p><span class="stamp">Bloqué</span> Ni vérification par les revenus, ni PIB par produit, par secteur ou par ministère tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
   html += row('Vérification par les revenus', `${fmt(yi)} <small>(écart ${fmtSigned(yi - y)} : salaires dus non payés, ou arriérés payés)</small>`);
-  html += row('Dette publique', `${fmt(debt)} · ${y > 0 ? fmt(debt / y * 100) : '—'} % du PIB`);
-  html += row('Dépenses publiques (12 mois)', `${fmt(spend)} · ${y > 0 ? fmt(spend / y * 100) : '—'} % du PIB`);
+  html += row('Ratios des finances publiques', `dette et dépenses publiques en % du PIB ${goBtn('Finances', 'finance', 'Secrétariat général', 'Synthèse')}`);
   html += '</table>';
   if (state.gdpParts && state.gdpIncome) {
     const P = state.gdpParts, I = state.gdpIncome, m = WEEKS_PER_MONTH;
@@ -2479,7 +2462,7 @@ function gdpHtml() {
     html += `<tr><td><b>Total</b></td><td><b>${fmt(Object.values(P).reduce((t, v) => t + v, 0) * m)}</b></td><td><b>Total</b></td><td><b>${fmt(Object.values(I).reduce((t, v) => t + v, 0) * m)}</b></td></tr></table>`;
   }
   html += gdpViewsHtml();
-  return html + note('Production : valeur de la production au prix du marché moins les achats d’intrants, de transport et d’outils ; salaires des chantiers ; services publics au coût ; marges ; loyers ; transport privé ; plus douane, droit de sortie et droits de quai. Revenus : salaires réellement reçus, revenu des indépendants (récolte mangée en nature et ventes), excédent des entreprises, marges, loyers et services, impôts sur les produits. Dette publique : obligations, crédit de trésorerie, prêts étrangers, arriérés et pénalités dues.');
+  return html + note('Production : valeur de la production au prix du marché moins les achats d’intrants, de transport et d’outils ; salaires des chantiers ; services publics au coût ; marges ; loyers ; transport privé ; plus douane, droit de sortie et droits de quai. Revenus : salaires réellement reçus, revenu des indépendants (récolte mangée en nature et ventes), excédent des entreprises, marges, loyers et services, impôts sur les produits. Les importations et la dotation de la commission n’en font pas partie.');
 }
 // Balance des paiements (Finances), tirée des mêmes flux d'or que l'audit de la monnaie : le total est la variation de l'or du pays
 const BOP_LINES = [
@@ -2653,7 +2636,7 @@ function costReport() {
   return { rows, kmPN, kmMN, north, ironCell, parts };
 }
 function costReportHtml() {
-  if (!hqBuilt('economy')) return `<h3>Coûts de production comparés</h3><p><span class="stamp">Bloqué</span> Pas d’étude des coûts tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
+  if (!hqBuilt('economy')) return `<h3>Coûts de production comparés</h3><p><span class="stamp">Bloqué</span> Pas d’étude des coûts tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
   const R = costReport();
   let html = `<h3>Coûts de production comparés</h3><table class="grid"><tr><th>Bien (unité)</th><th>Coût local</th><th>Local rendu au port</th><th>Local rendu au nord</th><th>Importé, au port</th><th>Importé, rendu au nord</th></tr>`;
   for (const r of R.rows) {
@@ -2741,7 +2724,7 @@ function economySummary() {
 
   // Bilan des ressources : d'où vient chaque bien et où il va (moyenne des quatre dernières semaines, par mois)
   const hist = state.goodsHist || [];
-  if (!hqBuilt('economy')) html += `<h3>Bilan des ressources (par mois)</h3><p><span class="stamp">Bloqué</span> Pas de bilan des ressources tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
+  if (!hqBuilt('economy')) html += `<h3>Bilan des ressources (par mois)</h3><p><span class="stamp">Bloqué</span> Pas de bilan des ressources tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
   else if (hist.length) {
     const m = WEEKS_PER_MONTH / hist.length;
     const avg = (g, k) => hist.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
@@ -2772,7 +2755,11 @@ function economySummary() {
   // Ménages et commerçants
   if (hh) {
     const m = WEEKS_PER_MONTH;
-    html += '<div class="cols"><div><h3>Ménages</h3><table>';
+    const blind = what => `<p><span class="stamp">Bloqué</span> Pas de ${what} tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
+    html += '<div class="cols"><div><h3>Ménages</h3>';
+    if (!hqBuilt('economy')) html += blind('compte des revenus des ménages') + '<h3>Panier (par mois)</h3>' + blind('relevé du panier des ménages');
+    else {
+    html += '<table>';
     html += row('Actifs', `${fmtP(hh.actives)} dont ${fmtP(hh.employed)} salariés et ${fmtP(hh.independents)} indépendants`);
     html += row('Salaires reçus', fmt(hh.wages * m) + ' / mois');
     html += row('Revenu des indépendants', fmt(hh.independent * m) + ' / mois');
@@ -2790,6 +2777,7 @@ function economySummary() {
     if ((hh.kindValue || 0) * m >= 0.5) html += row('<small>Récolte mangée en nature (hors monnaie)</small>', `<small>${fmt(hh.kindValue * m)}</small>`);
     html += '</table>';
     if (hh.cuts.mobility + hh.cuts.energy > 0.5) html += `<p class="warn">Revenu trop juste : ${fmt((hh.cuts.mobility + hh.cuts.energy) * m)} par mois pris sur la mobilité et l’énergie pour manger.</p>`;
+    }
     html += '</div><div><h3>Alimentation</h3><table>';
     html += row('Besoin', `${fmt(hh.needT * m)} t / mois <small>(${fmt(HOUSEHOLDS.foodNeedTPerUCMonth * 1000)} kg par unité de consommation ; 2,8 unités par ménage de 4)</small>`);
     html += row('Récolte mangée en nature', `${fmt((hh.kindT || 0) * m)} t`);
@@ -3507,7 +3495,7 @@ function empSkillsHtml() {
   html += '</table>';
   return html + laborDiagnosis() + note('Les actifs sans poste salarié vivent de leurs terres (indépendants) tant qu’il reste des places autour des lieux habités ; les autres sont au chômage. Les contractuels de Visiwani sont embauchés après les résidents.');
 }
-const empBlocked = title => `<h3>${title}</h3><p><span class="stamp">Bloqué</span> Pas de relevé détaillé de l’emploi tant que l’Économie n’a pas son siège (${PROJECTS[hqType('economy')].name.toLowerCase()}) : on avance à l’aveugle.</p>`;
+const empBlocked = title => `<h3>${title}</h3><p><span class="stamp">Bloqué</span> Pas de relevé détaillé de l’emploi tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
 const empCells = r => r.group === 'indep' || r.group === 'unemp' ? QS.map(() => '<td>—</td>').join('') : QS.map(q => `<td>${(r.n[q] || 0) >= 1 ? fmtP(r.n[q]) : '—'}</td>`).join('');
 // Par employeur : fonction publique, entreprises publiques, conglomérats, PME, indépendants, chômeurs ; un clic déplie la catégorie
 function empEmployersHtml() {
