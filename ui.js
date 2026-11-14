@@ -1897,7 +1897,7 @@ function journalOfficielHtml() {
 }
 // Archives du Gouverneur : les rapports annuels (correctifs avant la v3, lot 5), consultables année par année
 function annualReportsHtml() {
-  const R = state.reports || { economy: [], enterprises: [] };
+  const R = state.yearReports || { economy: [], enterprises: [] };
   let html = '<h3>Archives : rapports annuels</h3>';
   if (!R.economy.length) return html + note('Le premier rapport paraît au 1er janvier, au bilan de l’année close.');
   const years = R.economy.map(e => e.year), y = years.includes(ui.reportYear) ? ui.reportYear : years[0];
@@ -3428,15 +3428,20 @@ function laborMarketHtml() {
 }
 
 // ---------- Économie : tableau de bord (offre et demande installées, par bien et par mois) ----------
-// Offre installée = production des sites à leur effectif maximal + contrats d'achat ; demande installée = intrants des
-// ateliers à pleine capacité + ménages et chantiers (réel, moyenne des dernières semaines) + contrats d'export (volume exigé ce mois)
+// Capacité installée = production des sites à leur effectif maximal (et ce que rendent les indépendants) ; l'écart compare la
+// production réelle et les contrats d'achat à la demande installée : intrants des ateliers à pleine capacité, ménages et chantiers
+// (réel, moyenne des dernières semaines), contrats d'export (volume exigé ce mois). Les sites à l'arrêt sont comptés avec leur cause.
 function installedBalance() {
-  const rows = {}, row = g => rows[g] = rows[g] || { cap: 0, now: 0, buy: 0, ws: 0, hh: 0, exp: 0 };
+  const rows = {}, row = g => rows[g] = rows[g] || { cap: 0, buy: 0, ws: 0, hh: 0, exp: 0, stopped: 0, causes: {} };
   const full = f => Object.fromEntries(Object.keys(FACILITIES[f.type].max).map(q => [q, maxOf(f, q)]));
   for (const f of state.facilities) {
     if (f.ruin) continue;
     const def = FACILITIES[f.type];
-    if (def.output && GOODS[def.output]) { const r = row(def.output); r.cap += siteOutputMonth(def, full(f)); r.now += siteOutputMonth(def, f.workers || {}); }
+    if (def.output && GOODS[def.output]) {
+      const r = row(def.output);
+      r.cap += siteOutputMonth(def, full(f));
+      if (!(f.lastOutput > 1e-9)) { r.stopped++; const why = ((f.blockers || [])[0] || 'sans ouvriers').split(/ : | \(/)[0]; r.causes[why] = (r.causes[why] || 0) + 1; }
+    }
     if (isWorkshop(def)) for (const [g, per] of Object.entries(inputsOf(def))) row(g).ws += def.crewOutputMonth * crewsOf(def, full(f)) * per;
   }
   for (const country in state.suppliers || {}) for (const g in state.suppliers[country]) {
@@ -3451,7 +3456,7 @@ function installedBalance() {
     const hh = sum(g, 'state') + sum(g, 'private') + sum(g, 'households') + sum(g, 'housing');
     if (hh > 1e-6 || rows[g]) row(g).hh = hh;
     const indep = sum(g, 'indep'); // les indépendants : leur production réelle compte comme installée
-    if (indep > 1e-6) { row(g).cap += indep; row(g).now += indep; }
+    if (indep > 1e-6) row(g).cap += indep;
   }
   return rows;
 }
@@ -3460,20 +3465,21 @@ function ecoDashboardHtml() {
   const goods = Object.keys(R).filter(g => GOODS[g]).sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const c = (g, q) => q > 0.005 ? qtyLabel(g, q) : '—';
   let html = '<h3>Offre et demande installées (par mois)</h3>'
-    + note('Offre installée : ce que les sites produiraient à leur effectif maximal, plus les contrats d’achat. Demande installée : ce que les ateliers consommeraient à pleine capacité, plus les ménages et les chantiers (réel des dernières semaines), plus les volumes exigés ce mois par les contrats d’export. Un écart négatif : le pays ne peut ni produire ni acheter sous contrat de quoi tenir ; le reste s’importe ou manque. Les indépendants comptent pour ce qu’ils produisent réellement.');
+    + note('Capacité installée : ce que les sites produiraient à leur effectif maximal (les indépendants pour ce qu’ils produisent), avec les sites à l’arrêt et leur cause. Demande installée : ce que les ateliers consommeraient à pleine capacité, plus les ménages et les chantiers (réel des dernières semaines), plus les volumes exigés ce mois par les contrats d’export. L’écart compare la production réelle et les contrats d’achat à cette demande : négatif, il manque de quoi tenir, le reste s’importe ou manque (un contrat d’export non livré coûte des pénalités).');
   if (!goods.length) return html + note('Aucun site, aucun contrat.') + laborMarketHtml();
-  html += '<table class="grid"><tr><th>Bien</th><th>Production installée</th><th>À l’effectif actuel</th><th>Contrats d’achat</th><th>Ateliers à pleine capacité</th><th>Ménages et chantiers</th><th>Contrats d’export</th><th>Écart</th><th>Réel : production / importations</th></tr>';
+  html += '<table class="grid"><tr><th>Bien</th><th>Capacité installée</th><th>Production réelle</th><th>Contrats d’achat</th><th>Ateliers à pleine capacité</th><th>Ménages et chantiers</th><th>Contrats d’export</th><th>Écart</th><th>Importations</th></tr>';
   const gaps = [];
   for (const g of goods) {
-    const r = R[g], b = goodMonth(g), gap = r.cap + r.buy - (r.ws + r.hh + r.exp);
+    const r = R[g], b = goodMonth(g), gap = b.prod + r.buy - (r.ws + r.hh + r.exp);
     if (Math.abs(gap) > 0.005) gaps.push({ g, gap, value: gap * marketPrice(g) });
-    html += `<tr><td>${GOODS[g].name}</td><td>${c(g, r.cap)}</td><td>${c(g, r.now)}</td><td>${c(g, r.buy)}</td><td>${c(g, r.ws)}</td><td>${c(g, r.hh)}</td><td>${c(g, r.exp)}</td>`
-      + `<td class="${gap < -0.005 ? 'neg' : gap > 0.005 ? 'pos' : ''}">${Math.abs(gap) > 0.005 ? (gap > 0 ? '+' : '−') + qtyLabel(g, Math.abs(gap)) : '—'}</td><td>${c(g, b.prod)} / ${c(g, b.imp)}</td></tr>`;
+    const stop = r.stopped ? `<br><small class="warn">${fmtP(r.stopped)} site${r.stopped > 1 ? 's' : ''} à l’arrêt : ${Object.entries(r.causes).map(([k, n]) => n > 1 ? `${k} (${fmtP(n)})` : k).join(', ')}</small>` : '';
+    html += `<tr><td>${GOODS[g].name}</td><td>${c(g, r.cap)}${stop}</td><td>${c(g, b.prod)}</td><td>${c(g, r.buy)}</td><td>${c(g, r.ws)}</td><td>${c(g, r.hh)}</td><td>${c(g, r.exp)}</td>`
+      + `<td class="${gap < -0.005 ? 'neg' : gap > 0.005 ? 'pos' : ''}">${Math.abs(gap) > 0.005 ? (gap > 0 ? '+' : '−') + qtyLabel(g, Math.abs(gap)) : '—'}</td><td>${c(g, b.imp)}</td></tr>`;
   }
   html += '</table>';
   // En une phrase : le plus gros manque et la plus grosse surcapacité, en valeur
   const short = gaps.filter(x => x.gap < 0).sort((a, b) => a.value - b.value)[0], over = gaps.filter(x => x.gap > 0).sort((a, b) => b.value - a.value)[0];
-  const sent = [short && `Le plus gros manque : ${GOODS[short.g].name.toLowerCase()}, ${qtyLabel(short.g, -short.gap)} par mois de plus que ce que le pays peut produire ou acheter sous contrat (environ ${fmt(-short.value)}).`,
+  const sent = [short && `Le plus gros manque : ${GOODS[short.g].name.toLowerCase()}, ${qtyLabel(short.g, -short.gap)} par mois de plus que ce que le pays produit ou achète sous contrat (environ ${fmt(-short.value)})${R[short.g].stopped ? ` ; ${fmtP(R[short.g].stopped)} site${R[short.g].stopped > 1 ? 's' : ''} à l’arrêt` : ''}.`,
     over && `La plus grosse surcapacité : ${GOODS[over.g].name.toLowerCase()}, ${qtyLabel(over.g, over.gap)} par mois sans acheteur prévu (environ ${fmt(over.value)}) ; un contrat d’export ou un atelier qui le transforme l’écoulerait.`].filter(Boolean).join(' ');
   if (sent) html += `<p class="${short ? 'warn' : 'note'}">${sent}</p>`;
   return html + laborMarketHtml();

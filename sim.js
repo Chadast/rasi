@@ -341,7 +341,7 @@ function newGame(seed = MAP.seed) {
     facilityWorkers: { N: 0, Q: 0 },
     weekProdWages: 0,
     weekWages: 0,
-    reports: { economy: [], enterprises: [] }, reportBase: {}, // rapports annuels aux archives du Gouverneur
+    yearReports: { economy: [], enterprises: [] }, reportBase: {}, // rapports annuels aux archives du Gouverneur (state.reports : comptes rendus des missions)
     history: [],    // une ligne par semaine pour l'Institut des statistiques
     nextId: 2,
     log: [],
@@ -3333,13 +3333,16 @@ function buyInput(ent, g, qty, kind = 'inputs', d = null) {
 }
 
 // Place qu'un entrepôt accorde à la production des sites (t) : sa place libre ; au port, seulement jusqu'à une part de sa
-// capacité (LOGISTICS.portOutputShare), le reste est gardé pour décharger les navires
-const outputRoom = w => isPortDepot(w) ? Math.max(0, capacityOf(w) * LOGISTICS.portOutputShare - stockTons(w) - incomingTons(w)) : freeSpace(w);
+// capacité moins la réserve des navires (LOGISTICS.portShipReserve) ; un bien attendu à l'export passe sans réserve
+const exportBound = g => (state.contracts || []).some(c => c.good === g && requiredVolume(c) > (c.monthDelivered || 0) + 1e-6)
+  || activeAgreements().some(a => routeOpen(a.country) && a.lines.some(l => l.good === g && l.side === 'buy'));
+const portReserveT = w => Math.min(LOGISTICS.portShipReserve * IMPORT.shipCapacityT, capacityOf(w) * LOGISTICS.portReserveMaxShare);
+const outputRoom = (w, g) => isPortDepot(w) && !(g && exportBound(g)) ? Math.max(0, capacityOf(w) - portReserveT(w) - stockTons(w) - incomingTons(w)) : freeSpace(w);
 // Où va la production : à l'entrepôt le plus proche qui a de la place ; si aucun n'en a, elle reste sur le site
 // (stockage du site, puis arrêt) : un entrepôt plein refuse, il ne déborde plus
 function outputDestination(f) {
   const near = byDistanceFrom(depotById(f.depotId), warehouses());
-  return near.find(w => w.id === f.depotId || outputRoom(w) >= 1) || depotById(f.depotId);
+  return near.find(w => w.id === f.depotId || outputRoom(w, FACILITIES[f.type].output) >= 1) || depotById(f.depotId);
 }
 
 // 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
@@ -3401,10 +3404,10 @@ function produce() {
     // les navires). Sur un site, son stockage, où un atelier libère la place de ses intrants (seul compte ce qu'il ajoute en
     // tonnes) ; s'il en retire (fosse de sciage), il travaille tant que le stockage du site n'est pas plein
     const netT = GOODS[def.output].tons - (isWorkshop(def) ? Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0);
-    const room = d.warehouse ? outputRoom(d) / GOODS[def.output].tons
+    const room = d.warehouse ? outputRoom(d, def.output) / GOODS[def.output].tons
       : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - stockTons(d)) / netT : stockTons(d) < SITE_STORAGE_T ? Infinity : 0;
-    const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt((1 - LOGISTICS.portOutputShare) * 100)} % de sa place pour décharger les navires)` : ''} : la production attend que le stock se vende`
-      : warehouses().some(w => outputRoom(w) >= 1) ? `stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`
+    const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt(portReserveT(d))} t libres pour décharger les navires)` : ''} : la production attend que le stock se vende`
+      : warehouses().some(w => outputRoom(w, def.output) >= 1) ? `stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`
       : `stockage du site plein (${fmt(SITE_STORAGE_T)} t) et aucun entrepôt n’a de place : la production attend que le stock se vende`);
     let out;
     const tk = techEffects(f);
@@ -3500,7 +3503,7 @@ function produce() {
     }
     // Le reste : à l'entrepôt le plus proche qui a de la place, dans la limite de cette place ; sinon il reste sur le site
     const dest = outputDestination(f);
-    const q = Math.min(toShip, outputRoom(dest) / GOODS[def.output].tons);
+    const q = Math.min(toShip, outputRoom(dest, def.output) / GOODS[def.output].tons);
     if (dest.id !== d.id && q >= 1) ship(dest, q);
   }
   prospectWeek();
@@ -3771,7 +3774,7 @@ function sumInto(acc, v) {
   return acc;
 }
 function annualReports(year) {
-  const R = state.reports = state.reports || { economy: [], enterprises: [] };
+  const R = state.yearReports = state.yearReports || { economy: [], enterprises: [] };
   const partial = state.reportPartialFrom || null; // partie chargée en cours d'année : les comptes ne partent que du chargement
   // Entreprises publiques
   const now = enterpriseTotals(), base = state.reportBase || {};
@@ -7456,6 +7459,9 @@ function ensureMoneyState() {
   if (state.hoard === undefined) state.hoard = 0;
   if (state.ownersCash === undefined) state.ownersCash = 0;
   if (state.arrears === undefined) state.arrears = 0;
+  // Rapports annuels (lot 5) : ils avaient pris le nom des comptes rendus des missions (state.reports), ce qui figeait la partie
+  // à la première négociation ; ils passent sous state.yearReports
+  if (state.reports && !Array.isArray(state.reports)) { state.yearReports = state.reports; state.reports = []; }
   // Rapports annuels (lot 5) : une partie antérieure commence ses relevés au chargement (premier rapport partiel)
   if (state.reportBase === undefined && state.day > 0) { state.reportBase = enterpriseTotals(); state.reportPartialFrom = state.day; }
   // Correctifs avant la v3 (lot 2) : l'ancien arrêt par ministère devient une suspension faute de fonds, chantier par chantier
