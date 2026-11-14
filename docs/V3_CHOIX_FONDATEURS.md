@@ -197,7 +197,7 @@ La Société nationale de distribution reste la seule importatrice : l'ouverture
 - **Taxe à l'export** (milieu) : les producteurs exportent eux-mêmes et paient un **droit de sortie réglable, de 0 à 5 % au plus** (par famille). Pas de patente : ce serait un double impôt. En export libre, pas de droit de sortie.
 - **Office de commercialisation** : un vrai organisme (entreprise publique). Il achète toute la production exportable des biens couverts (d'abord l'huile de palme) à un prix au producteur fixé chaque année par une règle (par exemple 85 % du prix mondial moyen des trois dernières années), revend à l'étranger au prix mondial et signe les contrats d'export. Sa marge fait sa caisse et son dividende au Trésor ; les producteurs ne peuvent plus exporter eux-mêmes ; quand le prix mondial baisse, l'office amortit et le producteur garde son prix. Remplace la simple taxe de 15 %. **L'office peut financer seul une mission commerciale** vers un marché pour écouler sa capacité d'export, quand trois conditions sont réunies : la relation avec le pays est haute, sa fiche est connue (pays découvert, étude de marché faite), et Rasi a un envoyé libre.
 
-## Économie (en cours)
+## Économie (validé)
 
 ### Doctrine industrielle : qui décide (fait, en ligne le 14 novembre)
 
@@ -218,10 +218,12 @@ Elles ne faisaient qu'accélérer ou ralentir les équipes de l'État ; aucun pr
 
 - **Réserve** : chaque gisement a une quantité totale (en tonnes), qui s'épuise ; calcaire et argile, de grandes réserves ; paramètre dans data.js.
 - **Capacité d'exploitation** : chaque gisement accepte un nombre maximal d'équipes d'exploitation à la fois (petit, moyen, grand), qui peuvent venir de plusieurs exploitants (entreprise publique, sociétés privées, entreprises de travaux). Remplace le niveau maximal d'un seul site par gisement.
+- **Chaque site garde son propre niveau maximal** (à fixer par type de site, dans data.js) : un gisement peut porter plusieurs sites, chacun plafonné.
+- **Lots** : un gisement est découpé en lots (chacun avec sa part de réserve et d'équipes).
 
 ### Propriété du sous-sol
 
 - **Domaine de l'État** et **Mixte** (actuel) : inchangés, ils tiennent leurs promesses.
-- **Concessions** : une vraie concession par gisement. Titulaire : d'abord celui qui l'a trouvé avec un permis, sinon la meilleure offre ; durée (par exemple 20 ans) ; redevance de 10 % des ventes ; retirée si elle n'est pas exploitée dans les mois qui suivent ; à la fin, le gisement revient à l'État.
+- **Concessions** : comme pour le pétrole, une concession porte sur **un lot ou un groupe de lots** du gisement, pas sur tout le gisement. Titulaire : d'abord celui qui l'a trouvé avec un permis, sinon la meilleure offre ; durée (par exemple 20 ans) ; redevance de 10 % des ventes ; retirée si elle n'est pas exploitée dans les mois qui suivent ; à la fin, le gisement revient à l'État.
 
 ## Agriculture (à faire)
