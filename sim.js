@@ -341,6 +341,7 @@ function newGame(seed = MAP.seed) {
     facilityWorkers: { N: 0, Q: 0 },
     weekProdWages: 0,
     weekWages: 0,
+    reports: { economy: [], enterprises: [] }, reportBase: {}, // rapports annuels aux archives du Gouverneur
     history: [],    // une ligne par semaine pour l'Institut des statistiques
     nextId: 2,
     log: [],
@@ -3516,6 +3517,68 @@ function annualEnterprisePayouts() {
   let totalDiv = 0;
   for (const t in state.enterprises) { const info = enterpriseAnnualPayout(t); if (info) { list.push(info); totalDiv += info.dividend; } }
   if (list.length) { state.lastPayouts = { year: state.lastYear, list }; flow('dividends', totalDiv); }
+}
+// ================= Rapports annuels aux archives du Gouverneur (correctifs avant la v3, lot 5) =================
+// Au bilan annuel : un rapport par entreprise publique (production, ventes, investissement, effectifs, coûts, marge,
+// trésorerie, dividende) et un rapport sur l'économie et les finances publiques. Rien de nouveau n'est simulé : on relève
+// les comptes déjà tenus (cumuls des entreprises, historique hebdomadaire, vues du PIB) et on les fige pour l'année close.
+// Une semaine compte pour l'année de sa date de bilan (le jour du relevé), comme le bilan annuel qui part à la première semaine de janvier
+const yearOfRecord = r => dateOf(r.day).getUTCFullYear();
+// Comptes cumulés de chaque entreprise publique : le rapport d'une année est la différence avec le relevé de l'année d'avant
+function enterpriseTotals() {
+  const staffOf = t => publicSites(t).reduce((s, f) => s + Object.values(f.workers || {}).reduce((a, n) => a + n, 0), 0);
+  const out = {};
+  for (const t in state.enterprises) {
+    const e = state.enterprises[t], c = e.cum || emptyAccounts();
+    out[t] = { name: ENTERPRISES[t] ? ENTERPRISES[t].name : t, good: FACILITIES[t] ? FACILITIES[t].output : null, output: c.output || 0, sales: c.sales || 0,
+      costs: (c.wages || 0) + (c.inputs || 0) + (c.transport || 0) + (c.wear || 0),
+      invest: state.projects.filter(p => p.entType === t).reduce((s, p) => s + (p.spent || 0), 0),
+      dividends: e.dividends || 0, cash: e.cash || 0, staff: staffOf(t), sites: publicSites(t).filter(f => !f.ruin).length };
+  }
+  if (state.snd) out.snd = { name: DISTRIBUTION.name, good: null, output: null, sales: state.snd.cum.sales || 0, costs: state.snd.cum.cogs || 0, invest: 0,
+    dividends: state.snd.dividends || 0, cash: state.snd.cash || 0, staff: null, sites: null };
+  if (state.snt) out.snt = { name: NATIONAL_TRANSPORT.name, good: null, output: null, sales: state.snt.cum.revenue || 0, costs: state.snt.cum.wages || 0, invest: state.snt.cum.carts || 0,
+    dividends: state.snt.dividends || 0, cash: state.snt.cash || 0, staff: cartsInService(), sites: null };
+  return out;
+}
+// Vues du PIB additionnées semaine après semaine (nombres, listes de paires [nom, valeur] et objets imbriqués)
+function sumInto(acc, v) {
+  if (typeof v === 'number') return (acc || 0) + v;
+  if (Array.isArray(v)) { const m = new Map(acc || []); for (const [n, x] of v) m.set(n, (m.get(n) || 0) + x); return [...m]; }
+  if (v && typeof v === 'object') { const o = acc || {}; for (const k in v) o[k] = sumInto(o[k], v[k]); return o; }
+  return acc;
+}
+function annualReports(year) {
+  const R = state.reports = state.reports || { economy: [], enterprises: [] };
+  const partial = state.reportPartialFrom || null; // partie chargée en cours d'année : les comptes ne partent que du chargement
+  // Entreprises publiques
+  const now = enterpriseTotals(), base = state.reportBase || {};
+  const list = Object.entries(now).map(([k, x]) => {
+    const b = base[k] || {}, d = f => x[f] === null ? null : x[f] - (b[f] || 0);
+    const sales = d('sales'), costs = d('costs');
+    return { key: k, name: x.name, good: x.good, output: d('output'), sales, costs, margin: sales - costs, invest: d('invest'), dividends: d('dividends'), cash: x.cash, staff: x.staff, sites: x.sites };
+  });
+  state.reportBase = now;
+  R.enterprises.unshift({ year, list, partial });
+  // Économie et finances publiques : les semaines de l'année close dans l'historique
+  const H = state.history.filter(r => yearOfRecord(r) === year), sum = k => H.reduce((t, r) => t + (r[k] || 0), 0);
+  const tier = ENDOWMENT.find(e => year - START.year + 1 <= e.upToYear), endowWeek = tier ? tier.amount / WEEKS_PER_YEAR : 0;
+  const own = sum('own'), endowment = H.reduce((t, r) => t + (r.endow ?? endowWeek), 0);
+  const expenses = sum('expenses'), current = sum('recurring'), capital = sum('capex');
+  const gdp = sum('gdp'), prev = R.economy.find(e => e.year === year - 1), pop = totalPopulation(), snap = choiceSnapshot();
+  const W = state.worksCap && state.worksCap.year === year ? state.worksCap : (state.worksCapHist || []).find(h => h.year === year);
+  const unempAvg = H.length ? H.reduce((t, r) => t + (r.unemployment || 0), 0) / H.length : null;
+  const debt = publicDebt();
+  R.economy.unshift({ year, weeks: H.length, partial,
+    gdp, gdpPrev: prev ? prev.gdp : null, growth: prev && prev.gdp > 0 && !prev.partial ? gdp / prev.gdp - 1 : null, pop, gdpPerHead: pop ? gdp / pop : 0,
+    views: state.yearViews && state.yearViews.year === year ? state.yearViews.views : null,
+    inflation: snap.inflation, cpi: snap.cpi, wageN: WAGES.N, wageIndex: snap.wageIndex, realWage: snap.realWage,
+    actives: snap.actives, salaried: snap.salaried, indep: snap.indep, unemployed: snap.unemployed, unemployment: unemploymentRate(), unempAvg, contract: snap.contract,
+    own, endowment, revenue: own + endowment, expenses, current, capital, other: expenses - current - capital,
+    balance: own + endowment - expenses, currentBalance: own + endowment - current, debt, debtGdp: gdp > 0 ? debt / gdp : null,
+    works: W ? { spent: W.spent, cap: W.cap, mode: (state.worksCapCfg || WORKS_CAP).mode } : null });
+  delete state.reportPartialFrom;
+  addLog(`Rapports annuels ${year} rangés aux archives du Gouverneur : économie et finances publiques, et ${fmt(list.length)} entreprise${list.length > 1 ? 's' : ''} publique${list.length > 1 ? 's' : ''}.`);
 }
 // Chaque semaine : les chantiers programmés par les programmes d'expansion, à leur échéance
 function expansionProgramsWeek() {
@@ -6866,6 +6929,11 @@ function recordStats() {
   state.gdpParts = gdp.parts;
   state.gdpIncome = gdp.income;
   state.gdpViews = gdpViews(gdp);
+  { // vues du PIB additionnées sur l'année (rapport annuel), à la même date que le relevé
+    const y = yearOfRecord({ day: state.day });
+    if (!state.yearViews || state.yearViews.year !== y) state.yearViews = { year: y, views: null };
+    state.yearViews.views = sumInto(state.yearViews.views, JSON.parse(JSON.stringify(state.gdpViews)));
+  }
   const stockT = state.depots.reduce((s, d) => s + Object.entries(d.stock).reduce((t, [g, q]) => t + q * GOODS[g].tons, 0), 0);
   const used = state.projects.filter(p => p.status === 'active').reduce((s, p) => s + Object.values(p.workers).reduce((a, n) => a + n, 0), 0);
   const a = state.lastWeek;
@@ -6873,7 +6941,7 @@ function recordStats() {
     day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, exports: a.exports, wages: a.works, expenses: a.expenses, recurring: a.recurring,
     debt: state.debt.bonds.reduce((s, b) => s + b.principal, 0), reserve: state.debt.reserve,
     capex: (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0), borrowed: a.borrowed || 0,
-    customs: a.customs, own: a.own, unemployment: unemploymentRate(), ...unemploymentParts(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
+    customs: a.customs, own: a.own, endow: a.endowment, unemployment: unemploymentRate(), ...unemploymentParts(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
     goldOut: a.goldOut, goldIn: a.goldIn, entCash: Object.values(state.enterprises).reduce((s, e) => s + e.cash, 0) + state.snd.cash,
     pop: Math.round(totalPopulation()), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
@@ -7143,6 +7211,8 @@ function ensureMoneyState() {
   if (state.hoard === undefined) state.hoard = 0;
   if (state.ownersCash === undefined) state.ownersCash = 0;
   if (state.arrears === undefined) state.arrears = 0;
+  // Rapports annuels (lot 5) : une partie antérieure commence ses relevés au chargement (premier rapport partiel)
+  if (state.reportBase === undefined && state.day > 0) { state.reportBase = enterpriseTotals(); state.reportPartialFrom = state.day; }
   // Correctifs avant la v3 (lot 2) : l'ancien arrêt par ministère devient une suspension faute de fonds, chantier par chantier
   if (state.suspended) {
     for (const id of state.suspended) for (const p of state.projects) if (p.ministry === id && p.status === 'active' && p.type !== 'road' && !selfBuilt(p)) holdProject(p, 'treasury', 'Trésor vide');
@@ -7383,6 +7453,7 @@ function describeInput(t) {
 function yearlyChoiceReview(prevYear) {
   recordChoice('Bilan annuel', `fin de l’année ${prevYear}`);
   annualEnterprisePayouts();
+  annualReports(prevYear); // après la répartition : le dividende de l'année la comprend
   if (prevYear === 1864) {
     setSpeed(0);
     addLog('1865 : cinq ans de mandat. Le journal des choix est prêt à télécharger (bouton « Journal des choix »).');

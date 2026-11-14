@@ -1853,7 +1853,39 @@ function governorSummary() {
   }
   html += '<div class="cols"><div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
     + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).filter(ministryShown).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div></div>';
-  return html;
+  return html + annualReportsHtml();
+}
+// Archives du Gouverneur : les rapports annuels (correctifs avant la v3, lot 5), consultables année par année
+function annualReportsHtml() {
+  const R = state.reports || { economy: [], enterprises: [] };
+  let html = '<h3>Archives : rapports annuels</h3>';
+  if (!R.economy.length) return html + note('Le premier rapport paraît au 1er janvier, au bilan de l’année close.');
+  const years = R.economy.map(e => e.year), y = years.includes(ui.reportYear) ? ui.reportYear : years[0];
+  html += `<p class="gdp-tabs">${years.map(v => `<button data-action="report-year" data-year="${v}" class="${v === y ? 'active' : ''}">${v}</button>`).join(' ')}</p>`;
+  const E = R.economy.find(e => e.year === y), N = R.enterprises.find(e => e.year === y) || { list: [] };
+  const pct = v => v === null || v === undefined ? '—' : fmtSigned(v * 100) + ' %';
+  if (E.partial) html += note(`Rapport partiel : la partie a été chargée le ${shortDate(E.partial)} ; les comptes des entreprises et le PIB par vue ne partent que de ce jour.`);
+  html += `<p class="dossiers-title">Économie et finances publiques : année ${y}</p><div class="cols"><div><table>`
+    + row('PIB de l’année', fmt(E.gdp)) + row('Croissance sur l’année précédente', pct(E.growth)) + row('PIB par habitant', fmt(E.gdpPerHead)) + row('Population au 31 décembre', fmtP(E.pop))
+    + row('Inflation sur 12 mois', E.inflation === null ? '—' : fmtSigned(E.inflation) + ' %') + row('Indice des prix (100 en 1860)', fmt(E.cpi))
+    + row('Salaire d’un ouvrier N', fmt(E.wageN) + ' / mois') + row('Salaire réel (100 en 1860)', fmt(E.realWage))
+    + row('Actifs', fmtP(E.actives)) + row('Salariés', fmtP(E.salaried)) + row('Indépendants', fmtP(E.indep)) + row('Chômeurs', fmtP(E.unemployed))
+    + row('Chômage au 31 décembre', fmt(E.unemployment * 100) + ' %') + row('Chômage moyen de l’année', E.unempAvg === null ? '—' : fmt(E.unempAvg * 100) + ' %')
+    + '</table></div><div><table>'
+    + row('Recettes propres (impôts, douane, dividendes…)', fmt(E.own)) + row('Dotation de la commission', fmt(E.endowment)) + row('<b>Recettes</b>', `<b>${fmt(E.revenue)}</b>`)
+    + row('Dépenses courantes', fmtSigned(-E.current)) + row('Dépenses en capital', fmtSigned(-E.capital))
+    + (Math.abs(E.other) >= 1 ? row('Autres (remboursements, missions à l’étranger)', fmtSigned(-E.other)) : '') + row('<b>Dépenses</b>', `<b>${fmtSigned(-E.expenses)}</b>`)
+    + row('Solde courant', fmtSigned(E.currentBalance)) + row('<b>Solde budgétaire</b>', `<b>${fmtSigned(E.balance)}</b>`)
+    + row('Dette publique au 31 décembre', fmt(E.debt)) + row('Dette en % du PIB', E.debtGdp === null ? '—' : fmt(E.debtGdp * 100) + ' %')
+    + (E.works ? row('Travaux publics : dépensé / plafond', `${fmt(E.works.spent)} / ${fmt(E.works.cap)} <small>(${WORKS_CAP_MODES[E.works.mode].toLowerCase()})</small>`) : '')
+    + '</table></div></div>';
+  if (E.views) html += '<p class="dossiers-title">PIB de l’année, par vue</p>' + gdpViewsHtml(E.views, 1, 'Sur l’année');
+  html += `<p class="dossiers-title">Entreprises publiques : année ${y}</p>`;
+  html += N.list.length ? '<table class="grid"><tr><th>Entreprise</th><th>Production</th><th>Ventes</th><th>Investissement</th><th>Effectifs</th><th>Coûts</th><th>Marge</th><th>Trésorerie</th><th>Dividende</th></tr>'
+    + N.list.map(x => `<tr><td>${x.name}</td><td>${x.output === null ? '—' : x.good ? cargo(x.good, x.output) : fmt(x.output)}</td><td>${fmt(x.sales)}</td><td>${fmt(x.invest)}</td><td>${x.staff === null ? '—' : fmtP(x.staff)}</td>`
+      + `<td>${fmt(x.costs)}</td><td class="${x.margin < 0 ? 'neg' : ''}">${fmtSigned(x.margin)}</td><td>${fmt(x.cash)}</td><td>${fmt(x.dividends)}</td></tr>`).join('') + '</table>'
+    : note('Aucune entreprise publique cette année-là.');
+  return html + note('Rapports dressés au 1er janvier, au bilan de l’année close, avec les comptes déjà tenus : rien n’est recalculé ensuite. Entreprises : production, ventes, investissement (chantiers qu’elles financent, charrettes achetées), coûts (salaires, intrants, transport, usure ; marchandises vendues pour la Société de distribution) et dividende de l’année, répartition annuelle comprise ; effectifs et trésorerie au 1er janvier, après la répartition.');
 }
 
 // Courbe du chômage : aires empilées (renvois des chantiers, chômage technique, autre chômage), en % des actifs
@@ -2338,10 +2370,10 @@ function auditHtml() {
 }
 // PIB et ratios (Finances)
 // PIB : vues public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle (le mois, semaine × 4,33)
-function gdpViewsHtml() {
-  const V = state.gdpViews;
+// V : vues du PIB (par défaut celles de la semaine, ramenées au mois) ; le rapport annuel passe les sommes de l'année (m = 1)
+function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois') {
   if (!V) return '';
-  const m = WEEKS_PER_MONTH, tot = V.total || 1, pc = v => fmt(v / tot * 100) + ' %';
+  const tot = V.total || 1, pc = v => fmt(v / tot * 100) + ' %';
   ui.gdpView = ui.gdpView || 'product';
   const tabs = [['product', 'Par produit'], ['owner', 'Public / privé'], ['sector', 'Par secteur'], ['uses', 'Par emploi'], ['ministry', 'Par ministère de tutelle']]
     .map(([k, l]) => `<button data-action="gdp-view" data-view="${k}" class="${ui.gdpView === k ? 'active' : ''}">${l}</button>`).join(' ');
@@ -2349,7 +2381,7 @@ function gdpViewsHtml() {
   // Par produit (vue par défaut) : une ligne par type ; un clic la déplie sur les produits qui la forment, un seul type à la fois
   if (ui.gdpView === 'product') {
     const P = V.products || {};
-    html += '<table class="grid fold"><tr><th>Type de produit</th><th>Par mois</th><th>Part du PIB</th></tr>';
+    html += `<table class="grid fold"><tr><th>Type de produit</th><th>${per}</th><th>Part du PIB</th></tr>`;
     for (const k of Object.keys(GDP_PRODUCT_TYPES)) {
       const s = P[k];
       if (!s || Math.abs(s.total) < 1e-6) continue;
@@ -2360,11 +2392,11 @@ function gdpViewsHtml() {
     }
     html += `<tr><td><b>PIB</b></td><td><b>${fmt(tot * m)}</b></td><td>100 %</td></tr></table>`;
   }
-  if (ui.gdpView === 'owner') html += '<table class="grid"><tr><th>Producteur</th><th>Par mois</th><th>Part</th></tr>'
+  if (ui.gdpView === 'owner') html += `<table class="grid"><tr><th>Producteur</th><th>${per}</th><th>Part</th></tr>`
     + `<tr><td>Public (État, entreprises publiques, sociétés nationales, impôts sur les produits)</td><td>${fmt(V.owner.public * m)}</td><td>${pc(V.owner.public)}</td></tr>`
     + `<tr><td>Privé (sociétés, indépendants, commerçants, logement, charroi)</td><td>${fmt(V.owner.private * m)}</td><td>${pc(V.owner.private)}</td></tr></table>`;
   if (ui.gdpView === 'sector') {
-    html += '<table class="grid"><tr><th>Secteur et entités</th><th>Par mois</th><th>Part</th></tr>';
+    html += `<table class="grid"><tr><th>Secteur et entités</th><th>${per}</th><th>Part</th></tr>`;
     for (const k of ['primary', 'secondary', 'tertiary', 'taxes']) {
       const s = V.sectors[k];
       if (!s) continue;
@@ -2376,10 +2408,10 @@ function gdpViewsHtml() {
   if (ui.gdpView === 'uses') {
     const U = V.uses, L = { current: 'Dépenses courantes (ménages et État)', capital: 'Formation de capital (chantiers de l’État)', interest: 'Intérêts', investment: 'Investissement privé (chantiers des sociétés)', netExports: 'Exportations nettes' };
     const sumU = Object.values(U).reduce((t, v) => t + v, 0);
-    html += '<table class="grid"><tr><th>Emploi</th><th>Par mois</th><th>Part</th></tr>' + Object.keys(L).map(k => `<tr><td>${L[k]}</td><td>${fmt(U[k] * m)}</td><td>${pc(U[k])}</td></tr>`).join('')
+    html += `<table class="grid"><tr><th>Emploi</th><th>${per}</th><th>Part</th></tr>` + Object.keys(L).map(k => `<tr><td>${L[k]}</td><td>${fmt(U[k] * m)}</td><td>${pc(U[k])}</td></tr>`).join('')
       + `<tr><td><b>Total des emplois</b></td><td><b>${fmt(sumU * m)}</b></td><td></td></tr><tr><td><small>Écart avec la production (stocks qui varient, récolte mangée en nature, épargne)</small></td><td><small>${fmtSigned((tot - sumU) * m)}</small></td><td></td></tr></table>`;
   }
-  if (ui.gdpView === 'ministry') html += '<table class="grid"><tr><th>Ministère de tutelle</th><th>Par mois</th><th>Part</th></tr>'
+  if (ui.gdpView === 'ministry') html += `<table class="grid"><tr><th>Ministère de tutelle</th><th>${per}</th><th>Part</th></tr>`
     + Object.entries(V.ministries).sort((a, b) => b[1] - a[1]).map(([id, v]) => `<tr><td>${bureauName(id)}</td><td>${fmt(v * m)}</td><td>${pc(v)}</td></tr>`).join('') + '</table>';
   return html;
 }
@@ -4055,7 +4087,8 @@ function onAction(btn) {
       break;
     }
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
-    case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; break; // un seul type déplié ; un second clic le referme
+    case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; break;
+    case 'report-year': ui.reportYear = Number(btn.dataset.year); break; // un seul type déplié ; un second clic le referme
     case 'tech-open': ui.techOpen = ui.techOpen === btn.dataset.tech ? null : btn.dataset.tech; break;
     case 'rec-done': { const r = (state.recs || []).find(x => x.id === Number(btn.dataset.id)); if (r) { state.recs = state.recs.filter(x => x !== r); archive('recs', r, btn.dataset.outcome || 'classée'); } if (ui.cardOpen === 'rec:' + btn.dataset.id) ui.cardOpen = null; break; }
     case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
