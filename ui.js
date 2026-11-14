@@ -3100,9 +3100,18 @@ function warehouseExpandCell(w) {
   if (lvl >= WAREHOUSE_EXPAND.maxLevel) return `<small>niveau ${fmt(lvl)} (maximum)</small>`;
   return `<small>niveau ${fmt(lvl)}</small> ${button('expand-warehouse', `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t)`, `data-id="${w.id}"`)}${demolishWarehouseBtn(w)}`;
 }
-// Démolir : un entrepôt (pas celui d'un port, qui se démolit avec son port), un quai ou un port qui n'est pas le port principal
+// Démolir : un entrepôt (pas celui d'un port, qui se démolit avec son port), un quai ou un port tant qu'il en reste un autre
 const demolishWarehouseBtn = w => isPortDepot(w) ? '' : ' ' + button('demolish-warehouse', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${w.id}"`);
-const demolishPortBtn = P => P === state.port ? '' : ' ' + button('demolish-port', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${P.depotId}"`);
+const demolishPortBtn = P => allPorts().length <= 1 ? '' : ' ' + button('demolish-port', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${P.depotId}"`);
+// Vocation d'un port : polyvalent, import, export (avec ses biens)
+const exportableGoods = () => [...new Set(Object.values(FACILITIES).map(d => d.output))].filter(g => GOODS[g] && !GOODS[g].well);
+function vocationCell(P) {
+  const v = vocationOf(P);
+  let html = `<select data-vocation="${P.depotId}">${Object.entries(PORT_VOCATIONS).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  if (P === state.port) html += ' <small>port d’arrivée</small>';
+  if (v === 'export') html += '<br>' + exportableGoods().map(g => `<label class="small"><input type="checkbox" data-export-good="${P.depotId}" data-good="${g}" ${exportsGood(P, g) ? 'checked' : ''}> ${GOODS[g].name.toLowerCase()}</label>`).join(' ');
+  return html;
+}
 // Suivi d'un contrat : départ, stock au départ, en route, acheminé ce mois et d'où, reste à livrer, cause du manque
 // Phase d'un contrat : préavis, montée à 50 %, plein volume (avec les dates)
 function contractPhase(c) {
@@ -3315,14 +3324,14 @@ function commerceSummary() {
   }
 
   // Ports : niveau, quai, entrepôt, fonctionnement, agrandissement
-  html += '<h3>Ports</h3><table class="grid"><tr><th>Port</th><th>Niveau</th><th>Quai effectif</th><th>Entrepôt du port</th><th>Fonctionnement</th><th></th></tr>';
+  html += '<h3>Ports</h3><table class="grid"><tr><th>Port</th><th>Vocation</th><th>Niveau</th><th>Quai effectif</th><th>Entrepôt du port</th><th>Fonctionnement</th><th></th></tr>';
   for (const P of allPorts()) {
     const d = depotById(P.depotId), L = PORT_LEVELS[portLevel(P)];
     const busy = state.projects.find(x => x.type === 'portExpand' && x.depotId === P.depotId && x.status === 'active');
     const act = portLevel(P) === 'port' ? (busy ? `<small>agrandissement ${fmt(busy.progress * 100)} %</small>` : button('expand-port', 'Agrandir (400 t / sem., 2 000 t)', `data-id="${P.depotId}"`))
       : portLevel(P) === 'extended' ? '<small>niveau maximal</small>' : '<small>quai sauvage ou port à bâtir aux Chantiers</small>';
     const act2 = busy ? '' : demolishPortBtn(P);
-    html += `<tr><td>${d.name} <small>(${cellName(d)})</small></td><td>${L.name}</td><td>${fmt(quayCapacity(P))} t / sem. <small>sur ${fmt(P.unloadTPerWeek)}</small></td>`
+    html += `<tr><td>${d.name} <small>(${cellName(d)})</small></td><td>${vocationCell(P)}</td><td>${L.name}</td><td>${fmt(quayCapacity(P))} t / sem. <small>sur ${fmt(P.unloadTPerWeek)}</small></td>`
       + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${fmt(L.opexMonth)} / mois</td><td>${act}${act2}</td></tr>`;
   }
   html += '</table>' + note('Niveaux : plage (25 t par semaine, 300 t), quai sauvage (60 t, 300 t), port initial (150 t, 600 t), port agrandi (400 t, 2 000 t). Dockers et entretien sont payés par les Transports : un budget ou des postes insuffisants ralentissent le quai. Un entrepôt de port plein laisse les navires au mouillage. Chaque région importe par le port le moins cher (fret selon le côté d’où vient la route) ; entre deux ports, les marchandises passent par cabotage quand c’est moins cher que la charrette.');
@@ -4402,6 +4411,14 @@ function setupUi() {
       else if (e.target.dataset.rate === 'corporate') state.corporateTaxRate = Math.min(0.5, v);
       else if (e.target.dataset.rate === 'entReserve') state.entReserveMonths = clamp(Math.round(v * 100), 0, 24);
       else state.dividendRate = Math.min(1, v);
+      e.target.blur();
+      render();
+      return;
+    }
+    if (e.target.dataset.vocation || e.target.dataset.exportGood) {
+      const err = e.target.dataset.vocation ? setPortVocation(Number(e.target.dataset.vocation), e.target.value)
+        : setPortVocation(Number(e.target.dataset.exportGood), null, e.target.dataset.good, e.target.checked);
+      if (err) toast(err);
       e.target.blur();
       render();
       return;

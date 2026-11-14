@@ -1295,6 +1295,8 @@ const IMPORT = {
 
 // Sans quai, on décharge à la plage par chaloupes : capacité faible
 const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPerWeek: 25 };
+// Vocation d'un port (Transports › Ports et navires)
+const PORT_VOCATIONS = { mixed: 'Polyvalent', import: 'Import', export: 'Export' };
 // Niveaux d'un port : déchargement (t par semaine), entrepôt du port (t), fonctionnement (dockers, entretien) et postes
 const PORT_LEVELS = {
   beach:    { name: 'Débarquement sur la plage', unload: 25,  capacityT: 300,  opexMonth: 0,    staff: {} },

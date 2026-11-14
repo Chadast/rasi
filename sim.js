@@ -416,7 +416,39 @@ const isPortDepot = d => allPorts().some(P => P.depotId === d.id);
 const portLevel = P => P.level || (P.unloadTPerWeek >= 400 ? 'extended' : P.built ? 'port' : P.jetty ? 'jetty' : 'beach');
 // Quai effectif : il faut payer et pourvoir les dockers du Commerce
 const quayCapacity = P => P.unloadTPerWeek * (portLevel(P) === 'beach' ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
-const nearestPort = d => allPorts().slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
+const nearestPort = (d, list = allPorts()) => list.slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
+// Vocation d'un port, choisie aux Transports : polyvalent (tout), import (navires d'importation, passagers ; il ne reçoit pas la
+// production des autres sites), export (il reçoit la production des biens choisis et c'est de là qu'ils partent à l'étranger)
+const vocationOf = P => P.vocation || 'mixed';
+const portAt = d => allPorts().find(P => P.depotId === d.id); // le port de ce dépôt, ou rien
+const exportsGood = (P, g) => vocationOf(P) === 'export' && (P.exportGoods || []).includes(g);
+// Ports où arrivent les importations : tous sauf ceux d'export, s'il en reste un
+const importPorts = () => { const all = allPorts(), ok = all.filter(P => vocationOf(P) !== 'export'); return ok.length ? ok : all; };
+// Le port d'arrivée (state.port) : le port d'import au plus grand quai, sinon un port polyvalent, sinon n'importe lequel. Il reçoit
+// les navires qui n'ont pas d'autre destination, les passagers, l'eau du puits, la douane et la réserve de charrettes.
+function reassignLanding(except = null) {
+  const all = allPorts().filter(P => P !== except);
+  if (!all.length) return;
+  const tier = v => all.filter(P => vocationOf(P) === v);
+  const pool = tier('import').length ? tier('import') : tier('mixed').length ? tier('mixed') : all;
+  const best = pool.slice().sort((a, b) => b.unloadTPerWeek - a.unloadTPerWeek)[0];
+  const old = state.port;
+  if (old !== except && pool.includes(old) && old.unloadTPerWeek >= best.unloadTPerWeek) return;
+  if (old !== except) for (const sh of state.ships) if (!sh.portId && sh.status !== 'done') sh.portId = old.depotId; // ils gardent leur destination
+  state.extraPorts = [...(old !== except ? [old] : []), ...(state.extraPorts || []).filter(x => x !== best && x !== except)];
+  state.port = best;
+  const d = depotById(best.depotId), customs = state.offices.find(o => o.type === 'customs');
+  if (customs) { customs.x = d.x; customs.y = d.y; }
+  addLog(`${d.name} devient le port d’arrivée : navires sans autre destination, passagers, douane et réserve de charrettes.`);
+}
+function setPortVocation(depotId, vocation, good = null, on = true) {
+  const P = allPorts().find(x => x.depotId === depotId);
+  if (!P) return 'Ce port n’existe plus.';
+  if (good) { const set = new Set(P.exportGoods || []); if (on) set.add(good); else set.delete(good); P.exportGoods = [...set]; }
+  else P.vocation = ['mixed', 'import', 'export'].includes(vocation) ? vocation : 'mixed';
+  reassignLanding();
+  return null;
+}
 const depotAt = c => state.depots.find(d => d.x === c.x && d.y === c.y);
 const cellOf = o => cellAt(o.x, o.y);
 const dateOf = day => new Date(Date.UTC(START.year, 0, 1 + day));
@@ -1142,7 +1174,7 @@ const customsFor = (r, g) => customsRate() * (1 - agreementCut(r, g));
 const borderDepot = () => state.border ? depotById(state.border.depotId) : null;
 const routeOpen = r => ROUTES[r].mode === 'sea' || (!!borderDepot() && (r !== 'aarin' || aarinOpen())
   && (!ROUTES[r].transit || (!!activeTransit() && (activeTransit().via !== 'aarin' || aarinOpen()))));
-const entryDepot = (r, d = null) => ROUTES[r].mode === 'sea' ? (d ? depotById(nearestPort(d).depotId) : portDepot()) : borderDepot();
+const entryDepot = (r, d = null) => ROUTES[r].mode === 'sea' ? (d ? depotById(nearestPort(d, importPorts()).depotId) : portDepot()) : borderDepot();
 const kmBetween = (a, b) => travelDays(cellOf(a), cellOf(b)) * WALK_KM_PER_DAY;
 // Transport terrestre en charrette d'un dépôt à l'autre
 // Coût du charroi d'une unité entre deux dépôts : aller et retour, manutention, usure (le tarif de la Société de transport)
@@ -1164,7 +1196,7 @@ function bestRoute(g, d = portDepot()) {
   for (const r in ROUTES) {
     if (!sellsAt(r, g) || !routeOpen(r)) continue;
     // Par mer : le port le moins cher, fret de la route jusqu'à ce port puis transport terrestre jusqu'au dépôt
-    const ports = ROUTES[r].mode === 'sea' ? allPorts() : [null];
+    const ports = ROUTES[r].mode === 'sea' ? importPorts() : [null];
     for (const P of ports) {
       const entry = P ? depotById(P.depotId) : borderDepot();
       const cost = cifAt(r, g, P || state.port) * (1 + customsFor(r, g)) + landCost(g, entry, d);
@@ -1591,10 +1623,12 @@ function logistics() {
 // 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai
 // Prix FOB : ce que l'acheteur paierait ailleurs (prix mondial et son fret habituel), moins le fret depuis Rasi
 const exportPrice = (g, partner) => (GOODS[g].importPrice + (EXPORT.refFreightPerTon - ROUTES[partner].freightPerTon) * GOODS[g].tons) * (ROUTES[partner].transit ? 1 - transitFee() : 1);
-// Le port d'où part un export par mer : le plus proche du site qui produit le plus de ce bien (sinon le port principal)
+// Le port d'où part un export par mer : un port d'export de ce bien, sinon un port polyvalent, sinon n'importe quel port ;
+// le plus proche du site qui produit le plus de ce bien
 function exportPort(g) {
   const f = state.facilities.filter(x => FACILITIES[x.type].output === g).sort((a, b) => b.lastOutput - a.lastOutput)[0];
-  return f ? depotById(nearestPort(depotById(f.depotId)).depotId) : portDepot();
+  const all = allPorts(), ded = all.filter(P => exportsGood(P, g)), mixed = all.filter(P => vocationOf(P) === 'mixed');
+  return depotById(nearestPort(f ? depotById(f.depotId) : portDepot(), ded.length ? ded : mixed.length ? mixed : all).depotId);
 }
 const exportDutyRate = g => TRADE_TAX.exportDutyGoods.includes(g) ? TRADE_TAX.exportDuty : 0;
 
@@ -2058,7 +2092,7 @@ function foreignVisits() {
   const discoveries = state.cells.filter(c => c.found).length + state.facilities.length;
   for (const c of countries) {
     const land = ROUTES[c].mode === 'land';
-    const infra = land ? (borderDepot() ? 1.5 : 0.2) : (state.port.built ? 1.5 : 0.6);
+    const infra = land ? (borderDepot() ? 1.5 : 0.2) : (allPorts().some(P => P.built) ? 1.5 : 0.6);
     const rel = state.relations[c] ?? DIPLOMACY.relationStart;
     const chance = VISITS.perYear / WEEKS_PER_YEAR / countries.length * infra * (rel / 50) * (1 + Math.min(1, discoveries / 10)) * hosted;
     if (r() >= chance || state.dossiers.some(d => d.type === 'visit' && d.data.country === c)) continue;
@@ -3341,7 +3375,9 @@ function buyInput(ent, g, qty, kind = 'inputs', d = null) {
 const exportBound = g => (state.contracts || []).some(c => c.good === g && requiredVolume(c) > (c.monthDelivered || 0) + 1e-6)
   || activeAgreements().some(a => routeOpen(a.country) && a.lines.some(l => l.good === g && l.side === 'buy'));
 const portReserveT = w => Math.min(LOGISTICS.portShipReserve * IMPORT.shipCapacityT, capacityOf(w) * LOGISTICS.portReserveMaxShare);
-const outputRoom = (w, g) => isPortDepot(w) && !(g && exportBound(g)) ? Math.max(0, capacityOf(w) - portReserveT(w) - stockTons(w) - incomingTons(w)) : freeSpace(w);
+const outputRoom = (w, g) => isPortDepot(w) && !(g && (exportBound(g) || exportsGood(portAt(w), g))) ? Math.max(0, capacityOf(w) - portReserveT(w) - stockTons(w) - incomingTons(w)) : freeSpace(w);
+// Un port reçoit-il la production des autres sites ? Polyvalent : oui ; import : non ; export : ses biens seulement
+const takesOutput = (w, g) => { const P = portAt(w); return !P || vocationOf(P) === 'mixed' || exportsGood(P, g); };
 // Stockage d'un site (SITE_STORAGE_T) : il ne compte que ce que les sites de son dépôt produisent, pas les matériaux des chantiers
 const siteStockTons = d => { const out = new Set(state.facilities.filter(f => f.depotId === d.id).map(f => FACILITIES[f.type].output));
   return Object.entries(d.stock).reduce((t, [g, q]) => t + (out.has(g) && !GOODS[g].well ? Math.max(0, q) * GOODS[g].tons : 0), 0); };
@@ -3349,7 +3385,8 @@ const siteStockTons = d => { const out = new Set(state.facilities.filter(f => f.
 // (stockage du site, puis arrêt) : un entrepôt plein refuse, il ne déborde plus
 function outputDestination(f) {
   const near = byDistanceFrom(depotById(f.depotId), warehouses());
-  return near.find(w => w.id === f.depotId || outputRoom(w, FACILITIES[f.type].output) >= 1) || depotById(f.depotId);
+  const g = FACILITIES[f.type].output;
+  return near.find(w => w.id === f.depotId || (takesOutput(w, g) && outputRoom(w, g) >= 1)) || depotById(f.depotId);
 }
 
 // 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
@@ -3414,7 +3451,7 @@ function produce() {
     const room = d.warehouse ? outputRoom(d, def.output) / GOODS[def.output].tons
       : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - siteStockTons(d)) / netT : siteStockTons(d) < SITE_STORAGE_T ? Infinity : 0;
     const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt(portReserveT(d))} t libres pour décharger les navires)` : ''} : la production attend que le stock se vende`
-      : warehouses().some(w => outputRoom(w, def.output) >= 1) ? `stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`
+      : warehouses().some(w => takesOutput(w, def.output) && outputRoom(w, def.output) >= 1) ? `stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`
       : `stockage du site plein (${fmt(SITE_STORAGE_T)} t) et aucun entrepôt n’a de place : la production attend que le stock se vende`);
     let out;
     const tk = techEffects(f);
@@ -4038,10 +4075,10 @@ function evacuate(d, held) {
     }
   }
 }
-// Démolir un bâtiment : entrepôt, quai sauvage ou port (jamais le port principal), site public (une friche suit sa propre règle).
+// Démolir un bâtiment : entrepôt, quai sauvage ou port (jamais le dernier), site public (une friche suit sa propre règle).
 // Une équipe locale payée par le Trésor (DEMOLITION.cost), tout de suite. Un entrepôt démoli laisse son stock sur place : la
 // logistique le reprend quand on en a besoin ailleurs ; ses charrettes rejoignent l'entrepôt le plus proche ; les navires
-// attendus à un port démoli vont au port principal. Un site démoli rend sa terre et ses ouvriers.
+// attendus à un port démoli vont au port d'arrivée (s'il l'était, ce rôle passe à un autre port). Un site démoli rend sa terre et ses ouvriers.
 function demolishBuilding(kind, id) {
   if (kind === 'site') {
     const f = facilityById(id);
@@ -4058,13 +4095,14 @@ function demolishBuilding(kind, id) {
   }
   const d = depotById(id);
   if (!d || !d.warehouse) return 'Cet entrepôt n’existe plus.';
-  if (d.id === state.port.depotId) return 'Le port principal ne se démolit pas : les navires ont besoin d’un point d’arrivée.';
+  if (isPortDepot(d) && allPorts().length <= 1) return 'Le dernier port ne se démolit pas : les navires ont besoin d’un point d’arrivée.';
   const growing = p => p.status !== 'done' && (p.warehouseId === d.id || (p.depotId === d.id && ((PROJECTS[p.type] || {}).effect || {}).portLevel));
   if (state.projects.some(growing)) return 'Un agrandissement est en cours sur ce bâtiment.';
   if (DEMOLITION.cost > spendableCapital()) return NO_CAPITAL;
   state.pendingOther += DEMOLITION.cost;
-  const name = d.name, P = (state.extraPorts || []).find(x => x.depotId === d.id);
+  const name = d.name, P = portAt(d);
   if (P) {
+    if (P === state.port) reassignLanding(P); // son rôle de port d'arrivée passe à un autre port
     state.extraPorts = state.extraPorts.filter(x => x !== P);
     for (const sh of state.ships) if (sh.portId === d.id) sh.portId = state.port.depotId;
   }
@@ -4073,7 +4111,7 @@ function demolishBuilding(kind, id) {
   d.carts = 0; d.warehouse = false; d.reserve = {}; delete d.level; delete d.annexes;
   d.name = `Dépôt ${cellName(d)} (${P ? 'port' : 'entrepôt'} démoli)`;
   d.demolished = true; // chaque semaine, ce dont ses chantiers et sites n'ont pas besoin part aux entrepôts voisins (evacuate)
-  addLog(`${name} démoli (${fmt(DEMOLITION.cost)})${to ? ` : ses charrettes rejoignent ${to.name}` : ''}${P ? ', les navires attendus vont au port principal' : ''} ; son stock (${fmt(stockTons(d))} t) part aux entrepôts voisins à mesure qu’ils ont de la place, sauf ce qu’attendent les chantiers et les sites de la case.`);
+  addLog(`${name} démoli (${fmt(DEMOLITION.cost)})${to ? ` : ses charrettes rejoignent ${to.name}` : ''}${P ? `, les navires attendus vont à ${portDepot().name}` : ''} ; son stock (${fmt(stockTons(d))} t) part aux entrepôts voisins à mesure qu’ils ont de la place, sauf ce qu’attendent les chantiers et les sites de la case.`);
   return null;
 }
 // Une société à court de trésorerie emprunte encore à l'épargne ; si l'épargne est vide, ses ouvriers ne sont plus payés
@@ -6684,6 +6722,7 @@ function completeProject(p) {
     const P = allPorts().find(x => x.depotId === p.depotId);
     if (P) { P.level = tpl.effect.portLevel; P.unloadTPerWeek = PORT_LEVELS[P.level].unload; addLog(`${depotById(P.depotId).name} agrandi : ${fmt(P.unloadTPerWeek)} t par semaine à quai, entrepôt de ${fmt(PORT_LEVELS[P.level].capacityT)} t.`); }
   }
+  if (tpl && tpl.effect && (tpl.effect.unloadTPerWeek || tpl.effect.jetty || tpl.effect.portLevel)) reassignLanding(); // le port d'arrivée : le plus grand quai d'import
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (p.type === 'expand' && p.warehouseId) {
     const w = depotById(p.warehouseId);
@@ -6776,50 +6815,25 @@ function buildJetty(p, tons) {
 }
 function buildPort(p, unloadTPerWeek) {
   const d = depotById(p.depotId);
-  // Un port moderne sur un quai sauvage qui n'est pas le débarquement : le quai devient un port
-  const jettyHere = (state.extraPorts || []).find(x => x.depotId === d.id);
-  if (jettyHere && state.port.built) {
-    jettyHere.unloadTPerWeek = unloadTPerWeek;
-    jettyHere.built = true;
-    jettyHere.level = 'port';
+  const here = allPorts().find(x => x.depotId === d.id);
+  if (here) {
+    // Une plage ou un quai sauvage devient un port moderne, sur place : il garde son entrepôt, ses charrettes et sa vocation
+    here.unloadTPerWeek = Math.max(here.unloadTPerWeek || 0, unloadTPerWeek);
+    here.built = true;
+    here.level = 'port';
     d.name = `Port ${cellName(d)}`;
-    addLog(`${d.name} : le quai sauvage devient un port moderne (${fmt(unloadTPerWeek)} t par semaine).`);
-    return;
-  }
-  if (jettyHere) state.extraPorts = state.extraPorts.filter(x => x !== jettyHere); // il devient le port principal
-  if (state.port.built) {
-    // Un port de plus : son quai, son mouillage ; il sert les chantiers et entrepôts de sa région
+    addLog(`${d.name} : le quai devient un port moderne (${fmt(unloadTPerWeek)} t par semaine).`);
+  } else {
+    // Un port de plus : son quai, son mouillage, son entrepôt ; sa vocation se choisit aux Transports
     d.warehouse = true;
     d.reserve = d.reserve || {};
     d.carts = d.carts || 0;
     d.name = `Port ${cellName(d)}`;
-    state.extraPorts.push({ depotId: d.id, level: 'port', unloadTPerWeek, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true });
-    addLog(`${d.name} ouvert : ${fmt(unloadTPerWeek)} t par semaine à quai. Les importations destinées à sa région y arrivent ; affectez-lui des charrettes au Commerce.`);
-    return;
-  }
-  if (d.id !== state.port.depotId) {
-    // Le port moderne devient le port principal ; le débarquement reste un point d'arrivée (plage ou quai sauvage), avec son
-    // quai, son entrepôt, ses charrettes, ses réserves et les navires qui y mouillent déjà
-    const old = portDepot(), was = state.port;
-    old.name = was.jetty ? `Quai sauvage ${cellName(old)}` : 'Plage de débarquement';
     state.extraPorts = state.extraPorts || [];
-    state.extraPorts.push({ depotId: old.id, level: portLevel(was) === 'jetty' ? 'jetty' : 'beach', unloadTPerWeek: was.unloadTPerWeek, anchorage: was.anchorage, lastUnloadedT: 0, built: false, jetty: !!was.jetty });
-    for (const sh of state.ships) if (!sh.portId && sh.status === 'anchor') sh.portId = old.id;
-    d.warehouse = true;
-    d.reserve = d.reserve || {};
-    d.carts = d.carts || 0;
-    state.port.depotId = d.id;
-    state.port.anchorage = findAnchorage(state.cells, d);
-    state.port.jetty = !!jettyHere;
-    addLog(`${old.name} : il reste un point d’arrivée (${fmt(was.unloadTPerWeek)} t par semaine), avec ses charrettes ; le port moderne devient le port principal.`);
+    state.extraPorts.push({ depotId: d.id, level: 'port', unloadTPerWeek, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true });
+    addLog(`${d.name} ouvert : ${fmt(unloadTPerWeek)} t par semaine à quai. Choisissez sa vocation aux Transports (polyvalent, import, export) et affectez-lui des charrettes.`);
   }
-  d.name = PORT.builtName;
-  // La douane suit le port
-  const customs = state.offices.find(o => o.type === 'customs');
-  if (customs) { customs.x = d.x; customs.y = d.y; }
-  state.port.unloadTPerWeek = unloadTPerWeek;
-  state.port.built = true;
-  state.port.level = 'port';
+  reassignLanding();
 }
 
 // Premier urbanisme achevé : la case devient un bourg officiel, où les ouvriers peuvent loger
@@ -7779,6 +7793,8 @@ function describeInput(t) {
   if (ds.rate) return ['Finances', `${{ customs: 'douane à l’importation', dividend: 'dividende des entreprises publiques', corporate: 'impôt sur les sociétés' }[ds.rate]} : ${v} %`];
   if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', techPerYear: 'techniciens par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
   if (ds.carts) return ['Commerce', `charrettes de ${depotById(Number(ds.carts)).name} : ${v}`];
+  if (ds.vocation) return ['Transports', `vocation de ${depotById(Number(ds.vocation)).name} : ${PORT_VOCATIONS[v] || v}`];
+  if (ds.exportGood) return ['Transports', `${depotById(Number(ds.exportGood)).name}, export ${GOODS[ds.good].name.toLowerCase()} : ${v}`];
   if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];
   if (ds.prospectTeams) return ['Économie', `équipes de prospection : ${v}`];
