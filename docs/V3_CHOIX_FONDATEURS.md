@@ -329,6 +329,12 @@ Le 15 novembre, le jeu gelait au 1er janvier : rien ne bornait les niveaux d'une
 2. Faut-il un plafond de niveaux par type de site (Y dans `data.js`), comme pour les gisements ?
 3. Le choix fondateur « Coupes réglées » et l'amélioration de recherche du même nom se recoupent : garder les deux, ou les fondre ?
 
+**Réponses de l'auteur (validé)** :
+
+1. **Oui** : en exploitation libre, on peut agrandir jusqu'à raser la case (choix politique de défricher pour coloniser) ; la case rasée devient de la terre utile ; une alerte prévient quand il ne reste qu'environ 5 ans de forêt. En coupes réglées, la borne est la coupe durable ; avec les réserves, elle se calcule sur les deux tiers qu'on peut couper.
+2. **Oui** : un plafond de niveaux par type de site dans `data.js`, au plus 10 pour un bâtiment public ; pour une exploitation forestière, la borne de la forêt s'ajoute.
+3. **Garder les deux** : le choix fondateur est une politique (on coupe moins), l'amélioration fait couper plus d'hectares par bûcheron ; l'amélioration est renommée (par exemple « Abattage dirigé »), son effet ne change pas.
+
 ### Pêche : montrer les chiffres, puis des options qui ont un prix
 
 **Ce que fait le jeu** (chaque case côtière a son propre banc, pas partagé avec les voisines) :
@@ -358,6 +364,10 @@ Les cultivateurs du jeu sont les indépendants : les actifs sans emploi salarié
 Calcul (pour 100 indépendants, par an) : un agent coûte 1 920 ; +10 % de récolte ne rapporterait que 6 t de vivres (environ 1 500), d'où +20 % (environ 3 000) pour que l'option vaille le coup.
 
 Pas de troisième option : coopératives et greniers recouperaient le Commerce.
+
+### Fermes sur le dos d'âne côtier (validé)
+
+Constat (case F16) : une ferme n'est jamais refusée à cause de la forêt (une case boisée garde 30 % de terre utile, 750 ha) ; elle est refusée par le terrain, qui doit être plat (plaine, plateau, vallée du fleuve). Sur la carte de départ, 19 des 92 cases boisées sont sur le dos d'âne côtier (30 à 80 m), comme F16. Des collines se cultivent : **une ferme est autorisée sur le dos d'âne, à 80 % du rendement** (paramètre dans `data.js`). Montagne et col restent fermés aux fermes.
 
 ## Relations extérieures (validé)
 
@@ -496,3 +506,56 @@ Règles : 8 lettres au plus, prénom et nom de la même langue, pas de doublon, 
 ### Communication (proposition)
 
 Un ministère pour le seul Journal officiel n'aurait rien à faire : le Journal officiel reste chez le Gouverneur, et publie aussi les signatures du parapheur. Le ministère naîtra avec les postes et le télégraphe (la navette des consulats pourrait devenir un service postal).
+
+## Grands programmes nationaux (validé)
+
+Un grand programme est un objectif sur plusieurs années (3 à 5), préparé d'avance, porté par un ministère pilote avec des ministères associés. Il se branche sur les objectifs annuels : une fois adopté, sa tranche de l'année arrive déjà remplie à l'écran du 1er octobre ; le joueur ne fait que la valider. But : lâcher du lest au joueur.
+
+### Lancement et faisabilité
+
+- Le Gouverneur adopte un grand programme **quand il veut** (page « Grands programmes » du Gouverneur, ou à l'écran d'octobre).
+- Le ministère pilote fait d'abord l'**étude de faisabilité** (2 à 4 semaines) : plan, coût, durée, conditions, risques.
+- **Le démarrage dépend du budget** : si ce qui reste du plafond des Travaux publics de l'année couvre la première tranche, il démarre tout de suite ; sinon il entre au programme de l'année suivante ; ou le joueur relève le plafond, ou finance autrement (prêt, contrat de démarrage).
+- Des **points d'arrêt** : si une étape échoue (par exemple pas de fer trouvé), le programme s'arrête avant de dépenser la suite.
+- **Règle des 10 niveaux** : un bâtiment public ne dépasse pas le niveau 10 ; au-delà, le ministère bâtit un nouveau bâtiment (programmes, programme de l'année, expansion des entreprises publiques).
+
+### Projets économiques : le joueur fixe l'objectif, le ministre répond
+
+Le joueur donne le produit, le volume et la date (par exemple « exporter 20 t d'huile de palme par mois en 1865 »). Le ministre répond selon ce que le jeu sait (ressources de la carte, acheteurs connus, ouvriers libres, plafond, durée des chantiers) :
+
+- **faisable tel quel**, avec son plan et son coût ;
+- **faisable autrement**, avec une contre-offre (« 15 t en 1865 et 20 t en 1866 pour 11 000 », ou « 20 t en 1865 avec un contrat de démarrage ») ;
+- **pas faisable**, avec la raison (pas de gisement connu, pas d'acheteur connu, pas assez de poisson).
+
+Le joueur accepte la contre-offre ou change son objectif. Le ministre construit sa réponse sur le **modèle de filière** : le site qui produit, l'atelier, l'entrepôt sur le chemin, un port qui exporte ce produit, le contrat de débouché (préavis = durée du chantier + 3 mois), la recherche de la filière. **Les acheteurs doivent être connus** : si l'étude de marché du pays visé manque ou a plus de 12 mois, elle devient la première étape du programme.
+
+Exemples de filières, aux coûts des chantiers de 1860 : huile de palme (3 palmeraies, entrepôt d'export, savonnerie : environ 10 700 ; Bahari, Irin, marché lointain) ; poisson (6 pêcheries, quai sauvage, entrepôt : environ 13 000 ; Visiwani, Miji) ; bois (exploitation forestière, 2 fosses de sciage, entrepôt : environ 8 400) ; calcaire (carrière, entrepôt : environ 8 100) ; fer du nord (prospection avec point d'arrêt, piste du col, mine, charbonneries, bas fourneau, forge, contrat de démarrage : environ 40 000, en perte au départ).
+
+### Catalogue des autres projets (préparés d'avance)
+
+| Projet | Pilote | Ce qu'il vise | Ce qu'il bâtit ou fait | Coût indicatif (1860) |
+|---|---|---|---|---|
+| **Prospection du pays** | Économie | connaître le sous-sol | campagnes de reconnaissance sur les 280 cases de terre, puis études détaillées des indices de fer | environ 7 000 de frais et 21 000 de salaires des équipes, plus 1 500 à 2  500 par étude ; 1 an avec 3 équipes |
+| **Présence de l'État** | Intérieur | une part de la population couverte (par exemple 90 %) | le moins de postes possible pour couvrir le plus de monde : un poste de police seulement dans un bourg ou là où il couvre au moins environ 300 habitants à 5 km (un poste coûte environ 10 800 par an) ; un état civil pour 2 500 habitants ; coût par habitant couvert affiché | environ 700 par poste et 2 200 par état civil, plus le fonctionnement |
+| **Bourgs-relais** | Intérieur | un bourg à chaque étape de route (la fin d'un tronçon de 30 km), les futurs districts | urbanisme, entrepôt, marché | environ 14 400 par bourg |
+| **Route du nord** | Travaux publics | relier la capitale au col et à la frontière | piste en tronçons de 30 km, puis route empierrée | environ 12 300 par tronçon de piste |
+| **Route de la côte** | Travaux publics | relier la capitale, les plages et l'est | 3 tronçons de piste | environ 37 000 |
+| **Port est** | Transports | une deuxième porte d'entrée | quai sauvage, port moderne, urbanisme, route vers la plaine | environ 75 000 à 90 000 |
+| **Réseau d'entrepôts** | Transports | un entrepôt à chaque bourg et à chaque étape | entrepôts et charrettes | environ 4 800 chacun |
+| **Réseau routier d'un district** | selon l'administration du territoire (l'État en directe, le district en mixte ou décentralisée) | relier le bourg à ses hameaux, sites et entrepôts, dans le carré du district (10 km) | pistes | environ 410 par km (environ 16 000 pour 4 branches de 10 km) |
+| **Cadastre du pays** | Intérieur | titres et impôt foncier | bureau du cadastre, recensement des cases | environ 3 300, puis le fonctionnement |
+| **Fin de l'habitat précaire** | Intérieur | habitat précaire sous 10 % (utile avec l'immigration par pays et les réfugiés) | lotissements, bois pour les places, présence de l'État dans les hameaux | selon l'ampleur |
+| **Villages de colons** | Intérieur | l'État installe des colons sur une case avant d'y mettre de l'activité | bourg, piste, poste, terres (avec « Où vivent les gens » et le régime foncier) | selon le lieu |
+| **Accueil des réfugiés d'Aarin** (dès 1868) | Intérieur | loger les réfugiés sur le plateau nord | camps, hameaux, bourg, vivres, état civil (à construire, lot 9 de la consigne) | selon le nombre |
+| **Ouverture d'un pays** | Relations extérieures | un vrai partenaire commercial | consulat avec navette, étude de marché, accord commercial | implantation et fonctionnement du consulat |
+| **Route d'Irin** | Relations extérieures | commercer avec Irin par la terre | accord de transit, piste du col, entrepôt frontière | piste et entrepôt, plus le droit de transit |
+| **Programme scientifique** | Recherche | une amélioration clé pour le pays (par exemple la sylviculture) | équipes de recherche, contrat de recherche scientifique | selon le nombre d'équipes |
+
+Plus tard, avec la Santé et les districts : dispensaires de district (environ 3 100 chacun), écoles.
+
+### Suivi et évaluation
+
+1. **La fiche du programme**, trois niveaux d'indicateurs : **réalisations** (chantiers achevés, sites ouverts), **résultats** (production, exportations, couverture, habitants installés), **effets** (or gagné, emplois, recettes, prix ; pour une route : **coûts logistiques évités**, calculés sur les trajets et les tonnages de l'année précédente refaits avec les nouveaux temps de trajet, à 4,2 par charrette et par jour, pour mesurer l'effet de la route sans la hausse du trafic). À l'adoption : le point de départ, la cible, des étapes datées pour chaque année.
+2. **Le suivi** : chaque mois, une ligne par programme au Gouverneur (avancement réel face au prévu, coût engagé face au prévu, prochaine étape), avec un tampon vert (à l'heure), orange (moins de 3 mois de retard ou moins de 15 % de dépassement) ou rouge (au-delà) ; chaque trimestre, un rapport du ministre pilote (ce qui avance, ce qui bloque — matériaux, ouvriers, plafond, fonds, débouché — et ce qu'il propose) ; un programme rouge envoie une pièce « programme en difficulté » au parapheur (en dossier d'ici là).
+3. **Les revues** (au 1er janvier avec les objectifs annuels, et à mi-parcours) : continuer, ajuster (cible, délai, budget, sur contre-proposition du ministre) ou arrêter.
+4. **L'évaluation finale** : cible atteinte, partielle ou manquée ; coût et délai réels face aux prévus ; effets réels face aux promis ; verdict noté dans la fiche du ministre et rangé aux archives du Gouverneur. Plus tard, avec les personnages, l'écart entre promis et livré servira à juger les propositions suivantes du ministre.
