@@ -1346,7 +1346,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] |
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:accounts': 'Comptes annuels', '@fn:residence': 'Où vivent les gens', '@fn:goodsBalance': 'Bilan par bien', '@fn:fishBanks': 'Bancs de poisson', '@fn:entCap': ENT_CAP_PAGE };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:accounts': 'Comptes annuels', '@fn:residence': 'Où vivent les gens', '@fn:goodsBalance': 'Bilan par bien', '@fn:constructionDemand': 'Demande de la construction', '@fn:fishBanks': 'Bancs de poisson', '@fn:entCap': ENT_CAP_PAGE };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
@@ -1544,7 +1544,7 @@ const SECRETARIATS = {
   economy: [
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par compétence', ['@fn:empSkills']], ['Par employeur', ['@fn:empEmployers']], ['Par secteur', ['@fn:empSectors']]]],
-    ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Structure des coûts', ['@fn:costStructure']]]],
+    ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Demande de la construction', ['@fn:constructionDemand']], ['Structure des coûts', ['@fn:costStructure']]]],
     ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier', ['Panier (par mois)']], ['Alimentation', ['Alimentation']]]],
     ['Séries', SERIES_THEMES.map(([theme], i) => [theme, ['@fn:series:' + i]])],
     ['Secteur privé', ['Secteur privé']],
@@ -1648,12 +1648,13 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series']);
+const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
   annualPayouts: () => annualPayoutsHtml(),
   accounts: () => accountsHtml(),
+  constructionDemand: () => constructionDemandHtml(),
   residence: () => residenceHtml(),
   capitalPolicy: () => capitalPolicyHtml(),
   countries: () => countriesHtml(),
@@ -2125,7 +2126,7 @@ function urgentMissionsHtml() {
 // Une alerte : un lien qui mène là où l'on agit, et « masquer un mois »
 function alertLink(a) {
   const g = a.go || {};
-  const attrs = Object.entries({ id: g.id, sec: g.sec, sub: g.sub, page: g.page }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
+  const attrs = Object.entries({ id: g.id, sec: g.sec, sub: g.sub, page: g.page, good: g.good, qty: g.qty }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
   return `<a href="#" data-action="${g.action || 'goto'}" ${attrs}>${a.text}</a>`;
 }
 // Recommandations des ministres : celles d'un portefeuille (ou toutes, chez le Gouverneur)
@@ -3134,6 +3135,7 @@ function economySummary() {
     ['Marge réalisée des entreprises', fmtSigned(enterprisesMarginWeek() * WEEKS_PER_MONTH) + ' / mois', enterprisesMarginWeek() < 0 ? 'neg' : 'pos'],
     ['Revenu des ménages', hh ? fmt(hh.income * WEEKS_PER_MONTH) + ' / mois' : '—'],
     ['Couverture alimentaire', hh ? fmt(hh.coverage * 100) + ' %' : '—', hh && hh.coverage < 0.9 ? 'neg' : ''],
+    ...constructionKpi(),
   ]);
 
   html += `<p>Entreprises publiques : comptes, leviers, politique du capital ${goBtn('Participations publiques', 'holdings')}</p>`;
@@ -3959,6 +3961,52 @@ function empSectorsHtml() {
   return html + note('Valeur ajoutée de la semaine écoulée, par mois (vues du PIB). L’administration compte les services publics au coût ; le tertiaire, le commerce, le transport et les loyers. Une filière partagée entre deux secteurs (le bois : coupe et sciage) n’a sa valeur ajoutée qu’au niveau du secteur.');
 }
 
+// ---------- Économie › Production et coûts › Demande de la construction (Spin V3, lot 2) ----------
+// Par matériau : ce que la construction, les intrants et les autres usages en ont pris sur l'année écoulée, l'indice, la demande
+// projetée de l'année qui vient (export compris), la capacité installée, la couverture et le verdict ; les parts des biens hybrides.
+function constructionVerdict(d) {
+  const C = CONSTRUCTION_DEMAND;
+  if (d.cover === null) return '—';
+  if (d.cover < C.coverLow) {
+    const q = specialOrderQty(d.g);
+    return `<span class="warn">sur-demande : investir</span>${q && hqBuilt('commerce') ? `<br>${alertLink({ text: `Commande spéciale de ${cargo(d.g, q)}`, go: specialOrderGo(d.g, q) })}` : ''}`;
+  }
+  return d.cover >= C.coverHigh ? 'surcapacité : ne pas investir' : 'équilibre';
+}
+// Résumé de l'Économie : la couverture la plus basse (avec le siège seulement, comme la page)
+function constructionKpi() {
+  if (!hqBuilt('economy')) return [];
+  const r = CONSTRUCTION_DEMAND.goods.map(constructionDemand).filter(d => d && d.cover !== null).sort((a, b) => a.cover - b.cover)[0];
+  return r ? [['Construction : couverture la plus basse', `${coverPct(r.cover)} (${GOODS[r.g].name.toLowerCase()})`, r.cover < CONSTRUCTION_DEMAND.coverLow ? 'neg' : '']] : [];
+}
+function constructionDemandHtml() {
+  const C = CONSTRUCTION_DEMAND;
+  if (!hqBuilt('economy')) return `<h3>Demande de la construction</h3><p><span class="stamp">Bloqué</span> Pas de demande projetée tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
+  const rows = C.goods.map(constructionDemand).filter(Boolean);
+  let html = '<h3>Demande de la construction</h3>';
+  if (!rows.length) return html + note(`Pas encore de projection : il faut ${fmt(C.minWeeks)} semaines de relevés (${fmt((state.constHist || []).length)} pour l’instant).`);
+  const a = rows[0];
+  html += kpis([['PIB des 12 derniers mois', fmt(a.Y)], ['Construction et logement', `${fmt(a.share * 100)} % du PIB`], ['Croissance retenue du PIB', `${fmtSigned(a.growth * 100)} %`], ['Construction et logement projetés', fmt(a.V2)]]);
+  html += '<table class="grid"><tr><th>Bien</th><th>Construction et logement</th><th>Intrants et recherche</th><th>Autres usages</th><th>Indice</th><th>Demande projetée</th><th>Capacité installée</th><th>Couverture</th><th>Verdict</th></tr>';
+  const q = (g, v) => v > 0.005 ? qtyLabel(g, v) : '—';
+  for (const d of rows) {
+    const idx = d.w === null ? fmt(d.idxC) : `${fmt(d.idx)}<br><small>construction ${fmt(d.w * 100)} % × ${fmt(d.idxC)} · intrants ${fmt((1 - d.w) * 100)} % × ${fmt(d.idxI)}</small>`;
+    html += `<tr><td>${GOODS[d.g].name}</td><td>${q(d.g, d.c)}</td><td>${d.w === null ? '—' : q(d.g, d.i)}</td><td>${q(d.g, d.other)}</td><td>${idx}</td>`
+      + `<td><b>${q(d.g, d.total)}</b>${d.exportQ > 0.005 ? `<br><small>dont export ${qtyLabel(d.g, d.exportQ)}</small>` : ''}</td><td>${q(d.g, d.cap)}</td>`
+      + `<td class="${d.cover !== null && d.cover < C.coverLow ? 'neg' : ''}">${coverPct(d.cover)}</td><td>${constructionVerdict(d)}</td></tr>`;
+  }
+  html += '</table>';
+  let next = gameDate().getUTCFullYear() + 1;
+  while ((next - START.year) % C.recalYears) next++;
+  html += '<h3>Biens hybrides : parts de l’indice</h3><table class="grid"><tr><th>Bien</th><th>Construction</th><th>Intrants</th><th>Calibrées sur</th><th>Prochaine recalibration</th></tr>';
+  for (const g of C.hybrid) {
+    const W = (state.hybridW || {})[g], w = hybridWeight(g);
+    html += `<tr><td>${GOODS[g].name}</td><td>${fmt(w * 100)} %</td><td>${fmt((1 - w) * 100)} %</td><td>${W ? (W.from === W.to ? W.from : `${W.from}-${W.to}`) : 'parts égales (départ)'}</td><td>1er janvier ${next}</td></tr>`;
+  }
+  html += '</table>';
+  return html + note(`Pour ces biens, les ventes des dernières semaines ne disent rien : un chantier qui commence achète d’un coup, puis plus rien. La demande de l’année qui vient part des ${fmt(Math.min(C.weeks, a.weeks))} dernières semaines : ce que la construction et le logement en ont pris grandit comme la construction projetée (sa part du PIB appliquée au PIB projeté, soit la croissance du PIB, bornée entre ${fmtSigned(C.growthMin * 100)} % et ${fmtSigned(C.growthMax * 100)} %) ; les autres usages restent ; les contrats d’export ajoutent leurs volumes des douze mois qui viennent. Le bois brut et les outils sont mi-matériaux, mi-intrants (ateliers, usure des outils sur les sites, essais de la recherche) : leur indice a deux parts, égales au départ, recalibrées tous les ${fmt(C.recalYears)} ans sur les années précédentes ; l’indice des intrants compare le besoin des ateliers et des sites à leur effectif d’aujourd’hui (et la recherche) à leur usage de l’année. Couverture : capacité installée (sites existants à leur effectif maximal) ÷ demande projetée. Sous ${fmt(C.coverLow * 100)} %, sur-demande : une commande spéciale de ${fmt(C.orderMonths)} mois du manque (Commerce) fait un stock d’avance, et un site de plus couvrirait l’écart ; au-delà de ${fmt(C.coverHigh * 100)} %, les entreprises publiques n’agrandissent plus. Les producteurs règlent leurs effectifs sur leur part de la demande projetée, les investisseurs privés sur le manque projeté.`);
+}
+
 // ---------- Économie › Production et coûts › Bilan par bien (fusion du Tableau de bord et du Bilan des ressources) ----------
 // Par bien et par mois (moyenne des dernières semaines) : capacité installée (sites à leur effectif maximal, indépendants pour ce
 // qu'ils produisent) et sites à l'arrêt, production réelle, consommation par usage, contrats d'achat et d'export, importations,
@@ -4765,6 +4813,7 @@ function onAction(btn) {
     }
     case 'accept-offer': toast(acceptOffer(id) || 'Offre acceptée'); break;
     case 'reject-offer': { const o = state.offers.find(x => x.id === id); if (o) archive('offers', o, 'écartée'); state.offers = state.offers.filter(o => o.id !== id); break; }
+    case 'sp-preset': ui.spGood = btn.dataset.good; ui.spQty = Math.max(1, Math.round(Number(btn.dataset.qty) || 1)); // commande spéciale préparée, puis comme « goto »
     case 'goto': {
       const m = btn.dataset.id;
       ui.project = null; ui.enterprise = null; ui.cellView = null;

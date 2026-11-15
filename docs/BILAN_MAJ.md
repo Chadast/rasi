@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 15/11/2026 · Calcaire, briques, outils, bois scié et bois brut : la demande de l’année qui vient se projette depuis l’année écoulée et se compare aux capacités du pays ; les sites règlent leurs effectifs dessus au lieu de couper dès qu’un chantier finit, et la sur-demande propose une commande spéciale (Économie › Demande de la construction).
 - 15/11/2026 · La population suit le travail : les ouvriers d’un site et leur famille vont vivre au bourg ou au hameau le plus proche (même neuf), les indépendants sur les terres libres des autres bourgs une fois celles de la capitale prises, et les ménages y bâtissent leurs places (Intérieur › Où vivent les gens).
 - 15/11/2026 · Comptes annuels des sociétés publiques : chaque 1er janvier, un compte de résultat de l’année et un bilan au 31 décembre pour chaque entreprise publique, la Société nationale de distribution et la Société de transport (Participations publiques › Comptes annuels).
 - 15/11/2026 · Objectifs annuels, lot 2 (ligne ajoutée après coup) : au 1er janvier, le bilan de l’année, objectifs atteints ou manqués et pourquoi, budget prévu face à l’exécuté, aux archives du Gouverneur et dans la fiche de chaque ministre ; les chantiers du programme qui coincent remontent en dossiers.

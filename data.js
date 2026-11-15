@@ -1074,6 +1074,25 @@ const ENTERPRISE = {
 const RESIDENCE = {
   moveShare: 0.1,   // chaque semaine, 10 % de l'écart entre où les gens vivent et où ils devraient vivre se comble (l'essentiel en 6 mois)
 };
+// Demande projetée des matériaux de construction (Spin V3, lot 2) : les ventes des dernières semaines ne disent rien d'une
+// demande qui vient par à-coups (un chantier commence, achète d'un coup, puis plus rien). Pour ces biens, la demande de l'année
+// qui vient se projette depuis l'année écoulée (part de la construction et du logement dans le PIB, croissance du PIB) et se
+// compare aux capacités installées (sites existants à leur effectif maximal) : c'est la couverture, l'indicateur principal.
+const CONSTRUCTION_DEMAND = {
+  goods: ['limestone', 'bricks', 'tools', 'sawnWood', 'rawWood'],
+  hybrid: ['rawWood', 'tools'], // mi-matériaux, mi-intrants (ateliers, usure des outils sur les sites, essais de la recherche) : indice en deux parts
+  weeks: 52,                    // l'année écoulée, en semaines glissantes (et les 52 d'avant pour la croissance du PIB)
+  minWeeks: 13,                 // moins d'un trimestre de relevés : pas de projection, les indicateurs d'avant
+  growthMin: -0.2,              // croissance du PIB retenue pour la projection : au moins −20 %…
+  growthMax: 0.3,               // … au plus +30 %
+  coverLow: 1,                  // capacités sous 100 % de la demande projetée : sur-demande (commande spéciale, investir)
+  coverHigh: 1.25,              // au-delà de 125 % : surcapacité, les entreprises publiques n'agrandissent plus
+  orderMonths: 3,               // commande spéciale proposée : trois mois du manque, moins le stock du pays et ce qui est en mer
+  hybridBuildShare: 0.5,        // part de la construction dans l'indice d'un bien hybride au départ (deux parts égales)
+  recalYears: 5,                // parts recalibrées tous les 5 ans (1865, 1870…) sur les années précédentes
+  inputIndexMin: 0.5,           // indice des intrants (besoin au rythme d'aujourd'hui ÷ usage de l'année) : au moins 0,5…
+  inputIndexMax: 2,             // … au plus 2
+};
 // Comptes annuels des sociétés publiques (bilan au 31 décembre, compte de résultat de l'année, Participations publiques)
 const ACCOUNTING = {
   siteLifeYears: 20,  // un site (bâtiment, niveaux, extensions) s'amortit en ligne droite sur 20 ans

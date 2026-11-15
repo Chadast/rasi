@@ -2878,6 +2878,7 @@ function researchWeek() {
     for (const g in need) {
       let q = need[g] * got;
       gflow(g, 'state', q);
+      gflow(g, 'research', q); // les essais de la recherche : part « intrants » des biens hybrides
       for (const w of stores) {
         const take = Math.min(q, Math.max(0, freeStock(w, g)));
         if (take <= 1e-9) continue;
@@ -4128,7 +4129,10 @@ function entInvestStatus(t) {
   if (hist.length < ENTERPRISE.investMonths || hist.slice(0, ENTERPRISE.investMonths).some(m => m <= 0))
     return { ok: false, why: `marge positive depuis moins de ${fmt(ENTERPRISE.investMonths)} mois` };
   const monthOut = (ent.week.output || 0) * WEEKS_PER_MONTH;
-  if (salesOf(g).piling || (ent.unsold[g] || 0) > Math.max(1, monthOut) * ENTERPRISE.maxStockMonths) return { ok: false, why: 'le stock s’accumule : la demande ne suit pas' };
+  const cd = constructionDemand(g); // matériaux de construction : la couverture de la demande projetée décide
+  if (cd && cd.cover !== null && cd.cover >= CONSTRUCTION_DEMAND.coverHigh) return { ok: false, why: cd.cover === Infinity ? 'aucune demande projetée pour l’année qui vient' : `les capacités du pays couvrent déjà ${coverPct(cd.cover)} de la demande projetée ${ofGood(g)}` };
+  const shortage = cd && cd.cover !== null && cd.cover < CONSTRUCTION_DEMAND.coverLow; // sur-demande : un stock du moment ne bloque pas
+  if (!shortage && (salesOf(g).piling || (ent.unsold[g] || 0) > Math.max(1, monthOut) * ENTERPRISE.maxStockMonths)) return { ok: false, why: 'le stock s’accumule : la demande ne suit pas' };
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
   if (doc === 'mixte') { // doctrine mixte : l'entreprise monte ses sites de niveau ; un site neuf seulement quand tous sont à leur niveau maximal
     const tpl = PROJECTS[facilityTemplate(t)], free = ent.cash - entSafetyReserve(t) - locked;
@@ -4756,6 +4760,8 @@ function privateSignals() {
   for (const type of PRIVATE.types.filter(t => t !== 'farm')) {
     const g = FACILITIES[type].output;
     sig[type] = unserved(g, (GOODS[g].exportOnly ? 0 : state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m);
+    const cd = constructionDemand(g); // matériaux de construction : le manque projeté sur l'année qui vient (moins les invendus), par mois
+    if (cd) sig[type] = Math.max(0, cd.total - cd.cap - sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0)) / 12 * marketPrice(g);
   }
   // Moins ce que produiront les sites en chantier (publics ou privés) : on n'investit pas deux fois sur la même demande
   for (const t of PRIVATE.types) {
@@ -6177,6 +6183,118 @@ function producerCostsWeek() {
     state.priceHist = [...(state.priceHist || []), { day: state.day, p, c, floor, ceil }].slice(-DOMESTIC_PRICE.histMonths - 1);
   }
 }
+// ================= Demande projetée des matériaux de construction (Spin V3, lot 2) =================
+// Pour le calcaire, les briques, les outils, le bois scié et le bois brut, la demande de l'année qui vient part de l'année
+// écoulée : ce que la construction et le logement en ont pris grandit comme la construction projetée (sa part du PIB appliquée
+// au PIB projeté), les autres usages restent, les contrats d'export ajoutent leurs volumes. Le bois brut et les outils sont
+// hybrides : leur indice a deux parts (construction, intrants), égales au départ, recalibrées tous les 5 ans.
+// Relevé de chaque semaine, par bien : [construction et logement, intrants des sites (ateliers, usure), essais de la recherche, usage total]
+function constructionRecord(gdp) {
+  const C = CONSTRUCTION_DEMAND, P = (state.gdpViews || {}).products || {}, r = n => Math.round(n * 1e4) / 1e4, g = {};
+  for (const k of C.goods) {
+    const x = state.gw[k] || {};
+    g[k] = [r((x.build || 0) + (x.housing || 0)), r(x.inputs || 0), r(x.research || 0), r((x.inputs || 0) + (x.state || 0) + (x.private || 0) + (x.households || 0) + (x.housing || 0))];
+  }
+  const yr = yearOfRecord({ day: state.day }), Y = state.constYears = state.constYears || {};
+  if (!Y[yr] && yr > START.year && (yr - START.year) % C.recalYears === 0) hybridRecal(yr); // premier relevé d'une année de recalibration
+  state.constHist = [...(state.constHist || []), { day: state.day, y: r(gdp.total), v: r(((P.construction || {}).total || 0) + ((P.housing || {}).total || 0)), g }].slice(-2 * C.weeks);
+  const e = Y[yr] = Y[yr] || {};
+  for (const k of C.hybrid) { const a = e[k] = e[k] || [0, 0]; a[0] = r(a[0] + g[k][0]); a[1] = r(a[1] + g[k][1] + g[k][2]); }
+  for (const y of Object.keys(Y)) if (Number(y) < yr - C.recalYears) delete Y[y];
+}
+// Part de la construction dans l'indice d'un bien hybride (l'autre part : les intrants)
+const hybridWeight = g => ((state.hybridW || {})[g] || {}).build ?? CONSTRUCTION_DEMAND.hybridBuildShare;
+// Recalibration (1er janvier, tous les 5 ans) : la part de la construction dans l'usage hybride des années précédentes
+function hybridRecal(yr) {
+  const C = CONSTRUCTION_DEMAND, Y = state.constYears || {};
+  const years = Object.keys(Y).map(Number).filter(y => y < yr && y >= yr - C.recalYears).sort((a, b) => a - b);
+  if (!years.length) return;
+  const span = years[0] === years[years.length - 1] ? String(years[0]) : `${years[0]}-${years[years.length - 1]}`;
+  state.hybridW = state.hybridW || {};
+  for (const g of C.hybrid) {
+    const s = years.reduce((t, y) => { const a = (Y[y] || {})[g] || [0, 0]; return [t[0] + a[0], t[1] + a[1]]; }, [0, 0]);
+    if (s[0] + s[1] < 1e-6) continue;
+    const before = hybridWeight(g), w = s[0] / (s[0] + s[1]);
+    state.hybridW[g] = { build: w, year: yr, from: years[0], to: years[years.length - 1] };
+    addLog(`${GOODS[g].name} : l’indice de la demande projetée est recalibré sur ${span} : construction ${fmt(w * 100)} %, intrants ${fmt((1 - w) * 100)} % (avant : ${fmt(before * 100)} % et ${fmt((1 - before) * 100)} %).`);
+  }
+}
+// Production annuelle des sites existants à leur effectif maximal (d'un exploitant, ou de tout le pays)
+const fullStaff = f => Object.fromEntries(Object.keys(FACILITIES[f.type].max).map(q => [q, maxOf(f, q)]));
+function capYear(g, e = null) {
+  let s = 0;
+  for (const f of state.facilities) {
+    const def = FACILITIES[f.type];
+    if (f.ruin || def.output !== g || (e && entOf(f) !== e)) continue;
+    s += siteOutputMonth(def, fullStaff(f)) * 12;
+  }
+  return s;
+}
+// Besoin annuel d'un intrant au rythme d'aujourd'hui : ateliers à leur effectif voulu, usure des outils de tous les sites
+function inputNeedYear(g) {
+  let s = 0;
+  for (const f of state.facilities) {
+    if (f.ruin) continue;
+    s += siteInputWeek(f, g) * WEEKS_PER_YEAR;
+    if (g === 'tools') s += Object.values(f.wanted || {}).reduce((t, n) => t + n, 0) * ENTERPRISE.toolWearPerWorkerMonth * 12;
+  }
+  return s;
+}
+// Volumes exigés par les contrats d'export sur les douze mois qui viennent (préavis, montée en charge et fin comprises)
+function exportNeedYear(g) {
+  let s = 0;
+  for (const c of state.contracts || []) if (c.good === g) for (let k = 0; k < 12; k++) { const d = state.day + k * 30.44; if (d < c.endDay) s += requiredVolume(c, d); }
+  return s;
+}
+// La projection d'un bien (null hors des matériaux de construction, ou avant un trimestre de relevés), gardée le temps d'un jour
+let cdCache = null;
+function constructionDemand(g) {
+  if (!CONSTRUCTION_DEMAND.goods.includes(g)) return null;
+  const key = `${state.day}|${(state.constHist || []).length}|${state.facilities.length}|${(state.contracts || []).length}`;
+  if (!cdCache || cdCache.st !== state || cdCache.key !== key) cdCache = { st: state, key, map: {} };
+  if (!(g in cdCache.map)) cdCache.map[g] = projectConstructionDemand(g);
+  return cdCache.map[g];
+}
+function projectConstructionDemand(g) {
+  const C = CONSTRUCTION_DEMAND, H = state.constHist || [], n = Math.min(C.weeks, H.length);
+  if (n < C.minWeeks) return null;
+  const last = H.slice(-n), prev = H.slice(0, H.length - n).slice(-C.weeks), ann = C.weeks / n;
+  const sum = (xs, f) => xs.reduce((t, x) => t + f(x), 0), col = i => sum(last, x => ((x.g || {})[g] || [])[i] || 0) * ann;
+  const Y = sum(last, x => x.y) * ann, V = sum(last, x => x.v) * ann;
+  const Yp = prev.length >= C.minWeeks ? sum(prev, x => x.y) * C.weeks / prev.length : 0;
+  const growth = Yp > 0 ? clamp(Y / Yp - 1, C.growthMin, C.growthMax) : 0;
+  const idxC = 1 + growth; // construction projetée ÷ construction de l'année : (part du PIB × PIB projeté) ÷ (part du PIB × PIB)
+  const c = col(0), ws = col(1), res = col(2), u = col(3);
+  let i = 0, idxI = null, w = null, projI = null, idx = idxC, base = c;
+  if (C.hybrid.includes(g)) { // bien hybride : deux parts, construction et intrants
+    i = ws + res; projI = inputNeedYear(g) + res; w = hybridWeight(g);
+    idxI = i > 1e-6 ? clamp(projI / i, C.inputIndexMin, C.inputIndexMax) : projI > 1e-6 ? C.inputIndexMax : 1;
+    idx = w * idxC + (1 - w) * idxI; base = c + i;
+  }
+  const other = Math.max(0, u - base), demand = other + base * idx;
+  const exportQ = exportNeedYear(g), total = demand + exportQ, cap = capYear(g);
+  return { g, weeks: n, Y, V, share: Y > 0 ? V / Y : 0, growth, Y2: Y * idxC, V2: V * idxC, idxC, c, i, ws, res, u, other, base, idxI, w, projI, idx,
+    demand, exportQ, total, cap, cover: total > 1e-6 ? cap / total : cap > 1e-6 ? Infinity : null };
+}
+// Couverture d'un producteur de matériaux : ses invendus ÷ ses ventes attendues (la demande projetée, à proportion de ses
+// capacités dans celles du pays), en semaines ; undefined hors de ces biens ou sans projection (on garde ses ventes réelles)
+function constructionCover(e, g) {
+  const d = constructionDemand(g);
+  if (!d || !(d.cap > 1e-6)) return undefined;
+  const exp = d.total / WEEKS_PER_YEAR * capYear(g, e) / d.cap, u = Math.max(0, e.unsold[g] || 0);
+  return exp > 1e-6 ? u / exp : u > 1e-6 ? Infinity : undefined;
+}
+const coverPct = c => c === null || c === undefined ? '—' : c === Infinity ? 'pas de demande' : fmt(c * 100) + ' %';
+// Commande spéciale proposée en cas de sur-demande : trois mois du manque, moins le stock du pays et ce qui est déjà en mer
+function specialOrderQty(g) {
+  const C = CONSTRUCTION_DEMAND, d = constructionDemand(g);
+  if (!d || !(d.cover < C.coverLow) || GOODS[g].localOnly || !GOODS[g].importPrice) return 0;
+  const sea = state.ships.filter(s => s.good === g && s.owner !== 'private' && !s.forTraders).reduce((t, s) => t + s.qty, 0);
+  return Math.max(0, Math.ceil(C.orderMonths * (d.total - d.cap) / 12 - physicalStock(g) - sea));
+}
+// Le lien qui prépare la commande spéciale (Commerce › Importations), bien et quantité déjà remplis
+const specialOrderGo = (g, q) => ({ action: 'sp-preset', id: 'commerce', sec: 'Importations', good: g, qty: q });
+
 // ================= Ajustement des effectifs (patch 2, lot 6) =================
 // Ventes hebdomadaires moyennes d'un producteur (4 semaines), exportations comprises
 const avgWeeklySales = (e, g) => { const H = e.soldHist || []; return H.length ? H.reduce((t, h) => t + (h[g] || 0), 0) / H.length : 0; };
@@ -6242,7 +6360,7 @@ function staffAdjustMonth() {
     if (f.ruin) continue;
     const e = entOf(f);
     if (!e || e.closed) continue;
-    const g = FACILITIES[f.type].output, cover = producerCover(e, g), drink = f.firm ? 0 : selfControlCut(f.type);
+    const g = FACILITIES[f.type].output, cover = constructionCover(e, g) ?? producerCover(e, g), drink = f.firm ? 0 : selfControlCut(f.type);
     f.cover = cover;
     if (staffMode(f) !== 'auto' || (cover === null && !drink) || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
     const U = staffUnit(f), n = unitsOf(f, f.wanted), size = unitSize(f);
@@ -6514,6 +6632,19 @@ const REC_GEN = {
     for (const t in FACILITIES) {
       const tpl = facilityTemplate(t), g = FACILITIES[t].output;
       if (!tpl || PROJECTS[tpl].ministry !== m || !g || !GOODS[g]) continue;
+      const cd = constructionDemand(g);
+      if (cd) { // matériaux de construction : la demande projetée face aux capacités, pas les importations des dernières semaines
+        if (!(cd.cover < CONSTRUCTION_DEMAND.coverLow)) continue;
+        const short = (cd.total - cd.cap) / 12, val = short * marketPrice(g);
+        if (val < RECOMMENDATIONS.importValueMonth) continue;
+        const per = siteOutputMonth(FACILITIES[t]), n = per > 0 ? Math.min(5, Math.ceil(short / per)) : 0;
+        out.push({ key: 'subst:' + g, prio: Math.min(90, 40 + val / 100), title: `Produire plus ${ofGood(g)} pour la construction`,
+          text: `La demande projetée ${ofGood(g)} pour l’année qui vient est de ${cargo(g, cd.total)} ; les sites du pays, à leur effectif maximal, en produiraient ${cargo(g, cd.cap)} (couverture ${coverPct(cd.cover)}) : il manque environ ${cargo(g, short)} par mois. `
+            + (n ? `Un site « ${FACILITIES[t].name.toLowerCase()} » en produit environ ${cargo(g, per)} par mois à son effectif de départ : ${n === 1 ? 'un site couvrirait' : `${fmtP(n)} sites couvriraient`} l’écart.` : '')
+            + (FACILITIES[t].inputs || FACILITIES[t].input ? ' Il lui faudra ses intrants.' : ''),
+          go: goTo('construction') });
+        continue;
+      }
       const b = goodMonth(g), ex = exportDemandMonth(g), val = b.imp * (GOODS[g].importPrice || 0) + ex.v;
       if (val < RECOMMENDATIONS.importValueMonth) continue;
       const per = siteOutputMonth(FACILITIES[t]), n = per > 0 ? Math.min(5, Math.ceil((b.imp + ex.q) / per)) : 0;
@@ -6579,6 +6710,14 @@ const REC_GEN = {
     for (const a of marketAlerts()) out.push({ key: a.key, prio: 45, title: 'Places de marché', text: a.text, go: a.go });
     for (const c of state.contracts) if (c.reason) out.push({ key: 'contract:' + c.id, prio: 60, title: `Contrat avec ${MARKETS[c.partner].name} : quelque chose coince`,
       text: `Le contrat de ${GOODS[c.good].name.toLowerCase()} avec ${MARKETS[c.partner].name} bloque : ${c.reason}. Une livraison manquée coûte une pénalité et dégrade la relation.`, go: goTo('commerce', 'Contrats') });
+    // Sur-demande des matériaux de construction : une commande spéciale fait un stock d'avance
+    if (hqBuilt('commerce')) for (const g of CONSTRUCTION_DEMAND.goods) {
+      const q = specialOrderQty(g), d = constructionDemand(g);
+      if (!q || q * importParity(g) < RECOMMENDATIONS.importValueMonth) continue;
+      out.push({ key: 'csd:' + g, prio: 55, title: `Commande spéciale ${ofGood(g)}`,
+        text: `La construction demandera ${cargo(g, d.total)} sur l’année qui vient ; les sites du pays, à leur effectif maximal, n’en produiraient que ${cargo(g, d.cap)} (couverture ${coverPct(d.cover)}). Une commande spéciale de ${cargo(g, q)} (trois mois du manque, moins le stock du pays et ce qui est en mer ; environ ${fmt(q * importParity(g))}) ferait un stock d’avance au lieu d’attendre les navires chantier par chantier.`,
+        go: specialOrderGo(g, q) });
+    }
     const L = (state.licenses || []).filter(l => l.status === 'pending');
     if (L.length) out.push({ key: 'licenses', prio: 50, title: 'Licences d’importation en attente',
       text: `${fmt(L.length)} demande${L.length > 1 ? 's' : ''} de licence attend${L.length > 1 ? 'ent' : ''} : ${L.slice(0, 3).map(l => `${l.name} (${GOODS[l.good].name.toLowerCase()})`).join(', ')}. Sans licence, ces entreprises s’arrêtent faute d’intrants.`, go: goTo('commerce', 'Licences d’importation') });
@@ -7409,6 +7548,7 @@ function workSites() {
         if (gift > 0) p.gift[m] -= gift;
         d.stock[m] = Math.max(0, (d.stock[m] || 0) - (use - gift)); p.consumed[m] += use;
         gflow(m, p.private ? 'private' : 'state', use);
+        gflow(m, 'build', use); // la construction : demande projetée des matériaux
         // Les matériaux sont achetés à leur propriétaire (producteur ou Société de distribution) : par l'État, ou par la société privée
         const cost = use - gift > 1e-9 ? buyGoods(m, use - gift, d) : 0;
         p.spent += cost;
@@ -8062,6 +8202,7 @@ function recordStats() {
   state.gdpParts = gdp.parts;
   state.gdpIncome = gdp.income;
   state.gdpViews = gdpViews(gdp);
+  constructionRecord(gdp);
   { // vues du PIB additionnées sur l'année (rapport annuel), à la même date que le relevé
     const y = yearOfRecord({ day: state.day });
     if (!state.yearViews || state.yearViews.year !== y) state.yearViews = { year: y, views: null };
