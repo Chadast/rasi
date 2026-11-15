@@ -350,6 +350,8 @@ Le garde-fou provisoire est remplacé par cette règle. Les concessions (combien
 - **Quotas** : chaque case est limitée à sa prise soutenable, partagée entre ses pêcheries ; il faut des gardes-pêche payés par l'Agriculture (nombre à calibrer) ; les pêcheurs en trop chôment, les effectifs s'ajustent.
 - **Repos biologique** : un vrai mois fermé par an (aucune prise ce mois-là) ; le banc se refait 30 % plus vite (environ 3,6 t par mois soutenables par côté au lieu de 3) ; pas de gardes, mais rien n'empêche l'effondrement si l'on surpêche.
 
+**Codé dans le lot 3 (15 novembre 2026)** : un garde-pêche (Q) par case qui pêche ; le quota est tenu à proportion de l'efficacité de l'Agriculture (gardes en poste, budget, bureaux), et sous la moitié du banc il tombe à la moitié de ce que le banc se refait, pour qu'il remonte. Le repos ferme octobre. Calcul refait : avec le repos, le banc se refait de 3,9 t par mois en moyenne, soit environ **4,3 t par mois de pêche** (et non 3,6). Essai sur une case trop pêchée (7,2 t par mois de capacité pour un côté) : en pêche libre le banc s'effondre, avec les quotas il se tient à moitié plein (3 t par mois), avec le repos il s'effondre plus lentement. Voir CLAUDE.md.
+
 ### Les indépendants
 
 Les cultivateurs du jeu sont les indépendants : les actifs sans emploi salarié qui habitent la capitale, un bourg ou un hameau ; chacun cultive 1 ha libre et récolte 0,6 t par an ; la famille mange, le surplus se vend. Le statut des arrivants (Intérieur) dit qui peut le devenir, le régime foncier (Intérieur) comment il tient son hectare, l'Agriculture comment on l'aide.

@@ -265,6 +265,7 @@ function newGame(seed = MAP.seed) {
   state = {
     version: SAVE_VERSION,
     seed,
+    fishLot3: true, // pêche (choix fondateurs, lot 3) : rien à migrer
     day: 0,
     week: 0,
     treasury: START.treasury,
@@ -388,6 +389,14 @@ const RETIRED_CHOICES = { // [nom du choix, { option retirée: son nom }] : seul
   commerce: { exports: ['Régime d’exportation', { office: 'Office de commercialisation' }] },
   economy: { prospection: ['Prospection', { primes: 'Primes aux prospecteurs', concessions: 'Permis de recherche' }] },
 };
+// Pêche (lot 3) : les quotas sont tenus par des gardes-pêche, le repos ferme octobre. Une ligne au journal, une seule fois.
+function migrateFishing() {
+  if (state.fishLot3) return;
+  state.fishLot3 = true;
+  const ch = ((state.foundings || {}).agriculture || {}).choices || {};
+  if (ch.peche === 'quotas') addLog('Pêche : le quota de chaque case est désormais sa prise soutenable, partagée entre ses pêcheries ; il faut un garde-pêche (Q) par case qui pêche, payé par l’Agriculture.');
+  if (ch.peche === 'repos') addLog('Pêche : le repos biologique ferme désormais la pêche chaque mois d’octobre (les pêcheurs restent payés) ; le banc se refait 30 % plus vite.');
+}
 function migrateFoundingChoices() {
   const Fs = state.foundings || {}, who = id => (Fs[id] && Fs[id].minister) || (ministerOf(id) || {}).name || '—';
   const retired = [];
@@ -636,6 +645,7 @@ function adminPosts() {
   add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
   const teams = state.prospect ? state.prospect.teams || 0 : 0; // équipes permanentes de prospection de l'Économie
   if (teams && founded('economy')) for (const [q, n] of Object.entries(SURVEY.team)) add('mines', q, n * teams);
+  if (fxA('fishQuota') > 0) { const n = fishedCells().length; for (const [q, k] of Object.entries(FISHING.guardsPerCell)) if (n) add('agriculture', q, k * n); } // gardes-pêche
   return by;
 }
 // Postes pourvus (part par qualification) et actifs libres pour les exploitations et le corps
@@ -697,7 +707,7 @@ const ministryShown = id => founded(id);
 // Effets des choix fondateurs (FOUNDING_CHOICES) : chaque option apporte des multiplicateurs, des ajouts ou des valeurs.
 // Tant qu'un ministère n'a pas fait sa cérémonie, ses choix valent l'option d'avant la v3 (default).
 const FX_MUL = ['endowment', 'officeOpex', 'coverage', 'taxCollect', 'worksProd', 'corpsNWage', 'bahariShip', 'continentFlow', 'bahariSkilled',
-  'indepYield', 'indepHa', 'loggingOutput', 'forestDepletion', 'fishOutput', 'fishRegrowth', 'reconCost', 'reconSpeed', 'teamCost'];
+  'indepYield', 'indepHa', 'loggingOutput', 'forestDepletion', 'fishRegrowth', 'reconCost', 'reconSpeed', 'teamCost'];
 const FX_SET = ['taxRate', 'customsRate', 'taxMax', 'customsMax', 'creditCapMonths', 'reserveMonths', 'jobOrder', 'licenseMode', 'concessionAuto',
   'publicLevels', 'expansionToDividend', 'privateMining', 'entDoctrine'];
 let fxCache = null;
@@ -938,6 +948,7 @@ function opexNeed(id) {
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
+  if (o.fishGuards && fxA('fishQuota') > 0) m += fishedCells().length * Object.entries(FISHING.guardsPerCell).reduce((t, [q, k]) => t + k * WAGES[q], 0); // gardes-pêche
   if (o.camps) m += pavedKm() * ROAD.pavedUpkeepPerKmMonth;
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
@@ -3771,9 +3782,22 @@ function produce() {
       out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
       const cf = cellOf(f);
       if (f.type === 'fishery') {
-        const y = fishYield(cf); if (y < 0.99) f.blockers.push(`poisson raréfié : la pêche rend ${fmt(y * 100)} % (surpêche)`); out *= y * fxM('fishOutput');
-        const F = fishOf(cf), quota = fxA('fishQuota') * F.K; // quotas : on ne pêche pas sous ce stock
-        if (quota > 0 && out * GOODS.fish.tons > F.stock - quota) { out = Math.max(0, F.stock - quota) / GOODS.fish.tons; f.blockers.push('quota de pêche atteint : le stock se refait'); }
+        const y = fishYield(cf); f.fishCapped = false;
+        if (y < 0.99) f.blockers.push(`poisson raréfié : la pêche rend ${fmt(y * 100)} % (surpêche)`);
+        out *= y;
+        if (fishRestNow()) { out = 0; f.fishCapped = true; f.blockers.push('repos biologique : la pêche est fermée en octobre (les pêcheurs sont payés)'); }
+        else if (fxA('fishQuota') > 0 && out > 0) {
+          // Quota : la part de la pêcherie dans la prise permise de la case ; les gardes-pêche le font tenir (sinon, en partie)
+          const allow = fishAllowWeek(f) / GOODS.fish.tons;
+          if (out > allow + 1e-9) {
+            const cov = clamp(efficiency('agriculture'), 0, 1), take = allow + (1 - cov) * (out - allow);
+            // Les pêcheurs en trop chôment : la pêcherie garde ceux qu'il faut pour la prise permise
+            const n = f.workers.N || 0, keep = Math.min(n, Math.ceil(take / Math.max(1e-9, out / Math.max(1, n)) - 1e-9)), off = n - keep;
+            if (off > 0) { f.workers.N = keep; free.N += off; state.facilityWorkers.N -= off; state.techIdle.N = (state.techIdle.N || 0) + off; }
+            out = take; f.fishCapped = true;
+            f.blockers.push(`quota de pêche : ${fmt(allow * GOODS.fish.tons * 1000)} kg permis cette semaine${cov < 0.99 ? `, ${fmt(take * GOODS.fish.tons * 1000)} kg pris (quota tenu à ${fmt(cov * 100)} % : efficacité de l’Agriculture)` : ''}${off > 0 ? ` ; ${fmtP(off)} pêcheur${off > 1 ? 's' : ''} au chômage` : ''}`);
+          }
+        }
       }
       if (f.type === 'logging') {
         const open = Math.max(0, forestHa(cf) - fxA('forestProtected') * forestHa0(cf)); // les réserves forestières ne se coupent pas
@@ -3783,7 +3807,7 @@ function produce() {
       if (out > room + 1e-9) { full(); out = room; }
       // La ressource : les hectares coupés disparaissent (sans sylviculture), le poisson pris sort du stock
       if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa * fxM('forestDepletion'); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
-      if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); }
+      if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); F.wk = (F.wk || 0) + out * GOODS.fish.tons; }
     }
     d.stock[def.output] = (d.stock[def.output] || 0) + out;
     ent.unsold[def.output] = (ent.unsold[def.output] || 0) + out; // à l'entreprise tant qu'il n'est pas vendu
@@ -5904,6 +5928,7 @@ function staffAdjustMonth() {
     let n2 = n;
     if (cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step))); // baisse : 10 % de l'effectif actuel
     else if (cover < S.coverLow) {
+      if (f.fishCapped) continue; // pêcherie bridée par le quota ou le repos : le stock bas ne vient pas d'un manque de pêcheurs
       const c = recentUnitCost(e);
       if (c !== null && marketPrice(g) - c <= 0) continue; // marge unitaire négative : on n'embauche pas
       const room = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => (free[q] || 0) / k)) + 1e-9);
@@ -6001,12 +6026,40 @@ const shoreFreeM = c => Math.max(0, coastM(c) - fisheriesAt(c) * SPACE.fisherySh
 function fishOf(c) {
   if (!seaSides(c)) return null;
   const K = seaSides(c) * SPACE.coastKmPerSide * SPACE.fishKPerCoastKm;
-  if (!c.fish) c.fish = { stock: K, K, catchMonth: 0, rest: false }; // rest : repos biologique (politique à venir)
+  if (!c.fish) c.fish = { stock: K, K, catchMonth: 0 };
   c.fish.K = K;
   return c.fish;
 }
-const fishMsyMonth = c => { const F = fishOf(c); return F ? F.K * SPACE.fishGrowthMonth / 4 : 0; };
 const fishYield = c => { const F = fishOf(c); return F ? Math.min(1, F.stock / (F.K / 2)) : 0; }; // à moitié plein, la pêche rend tout
+// Pêche (choix fondateurs, lot 3) : repos biologique d'octobre, quotas tenus par des gardes-pêche, état des bancs
+const fishRestOn = () => fxA('fishRest') > 0;
+const fishRestNow = () => fishRestOn() && gameDate().getUTCMonth() === FISHING.restMonth;
+const fishGrowth = () => SPACE.fishGrowthMonth * fxM('fishRegrowth'); // reconstitution par mois, au plus (logistique)
+// Prise soutenable d'une case par mois de pêche : ce que le banc se refait à moitié plein (avec le repos, sur 11 mois)
+const fishMsyMonth = c => { const F = fishOf(c); return F ? F.K * fishGrowth() / 4 * (fishRestOn() ? 12 / 11 : 1) : 0; };
+// Quotas : la prise permise d'une case par mois — la prise soutenable tant que le banc est au moins à moitié ;
+// en dessous, une part de ce qu'il se refait, pour qu'il remonte
+function fishQuotaMonth(c) {
+  const F = fishOf(c);
+  if (!F) return 0;
+  if (F.stock >= F.K * FISHING.overfishedBelow) return F.K * fishGrowth() / 4;
+  return FISHING.recoveryShare * fishGrowth() * F.stock * (1 - F.stock / F.K);
+}
+// Cases qui pêchent (une pêcherie en activité ou en friche exclue) ; part du quota d'une pêcherie : au prorata de ses pêcheurs voulus
+const fishedCells = () => { const seen = new Set(); for (const f of state.facilities) if (f.type === 'fishery' && !f.ruin) seen.add(cellOf(f)); return [...seen]; };
+function fishAllowWeek(f) {
+  const at = state.facilities.filter(x => x.type === 'fishery' && !x.ruin && x.x === f.x && x.y === f.y);
+  const w = x => Math.max(1, (x.wanted && x.wanted.N) || 0), tot = at.reduce((t, x) => t + w(x), 0);
+  return fishQuotaMonth(cellOf(f)) / WEEKS_PER_MONTH * w(f) / Math.max(1, tot);
+}
+// État d'un banc : effondré (sous le quart de l'équilibre), surpêché (sous la moitié, ou prise du mois au-delà du soutenable), sain
+function fishStatus(c) {
+  const F = fishOf(c);
+  if (!F) return null;
+  if (F.stock < F.K * FISHING.collapsedBelow) return 'collapsed';
+  if (F.stock < F.K * FISHING.overfishedBelow || (F.catchMonth || 0) > fishMsyMonth(c) * FISHING.overCatch) return 'overfished';
+  return 'healthy';
+}
 // Palmeraie naturelle : 30 % d'une case de plage (et les basses terres humides à palmiers)
 const palmHa = c => isLandCell(c) && (c.terrain === 'beach' || c.palm) ? SPACE.cellHa * SPACE.palmShare : 0;
 const palmMaxWorkers = c => Math.floor(palmHa(c) * SPACE.palmTPerHaYear / SPACE.palmTPerWorkerYear);
@@ -6038,7 +6091,9 @@ const settlementCells = () => state.cells.filter(c => isLandCell(c) && (isCapita
 function landWeek() {
   for (const c of state.cells) {
     if (!c.fish) continue;
-    const F = fishOf(c), g = SPACE.fishGrowthMonth * fxM('fishRegrowth') / WEEKS_PER_MONTH;
+    const F = fishOf(c), g = fishGrowth() / WEEKS_PER_MONTH;
+    F.hist = [F.wk || 0, ...(F.hist || [])].slice(0, 4); F.wk = 0; // prises des 4 dernières semaines
+    F.catchMonth = F.hist.reduce((t, x) => t + x, 0) / F.hist.length * WEEKS_PER_MONTH;
     F.stock = Math.max(0, Math.min(F.K, F.stock + g * F.stock * (1 - F.stock / F.K) + (F.stock < 1 ? g * F.K * 0.01 : 0)));
   }
   // Indépendants chassés : quand un bourg, une ferme ou un chantier prend leurs hectares
@@ -6425,6 +6480,13 @@ function computeAlerts() {
   for (const f of friches()) {
     const left = FRICHE.decayMonths - (state.day - f.ruin.since) / 30.44;
     if (left < ALERTS.fricheRuinMonths) add('ruin:' + f.id, 1, `Friche de ${f.ruin.firmName} en ${cellName(f)} : en ruine dans ${fmt(Math.max(0, left))} mois sans repreneur.`, goTo('holdings', 'Friches'));
+  }
+  // Pêche : bancs surpêchés (À surveiller) ou effondrés (Urgent)
+  for (const c of state.cells) {
+    if (!c.fish) continue;
+    const st = fishStatus(c), F = c.fish;
+    if (!st || st === 'healthy') continue;
+    add('fish:' + c.x + ',' + c.y, st === 'collapsed' ? 0 : 1, `Banc de poisson de ${cellName(c)} ${FISHING.statusNames[st]} : ${fmt(F.stock)} t sur ${fmt(F.K)} (la pêche rend ${fmt(fishYield(c) * 100)} %), prise du mois ${fmt(F.catchMonth || 0)} t pour ${fmt(fishMsyMonth(c))} t soutenables.`, goTo('agriculture', 'Pêcheries', 'Bancs de poisson'));
   }
   // Finances
   const spend = monthlyExpenses();
@@ -8289,6 +8351,7 @@ function applyState(s) {
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();
+  migrateFishing();
   hover = selected = null;
   ui.project = null;
   cancelPick();

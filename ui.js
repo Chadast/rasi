@@ -117,7 +117,7 @@ function renderFoundingDialog() {
   let html = `<p>${gov ? 'Le chef du pays prend ses fonctions.' : id in FOUNDING.core ? 'Le ministère travaille depuis le débarquement : la cérémonie le fonde officiellement.' : 'Le ministère n’est plus un simple portefeuille : il ouvre son propre bureau, avec son budget.'} `
     + (hqBuilt(id) ? `Son bâtiment (${hq.name}) est achevé : pleine capacité.` : `Tant que son bâtiment (${hq.name}) n’est pas achevé, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de sa capacité.`) + '</p>';
   html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === 0 ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité) · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
-  for (const [k, c] of Object.entries(choices)) html += `<h4>${esc(c.name)}</h4><div class="found-opts">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === c.default ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
+  for (const [k, c] of Object.entries(choices)) html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p><small>${esc(c.intro)}</small></p>` : ''}<div class="found-opts">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === c.default ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
   document.getElementById('foundingTitle').textContent = gov ? 'Fondation : le Gouverneur' : `Fondation du ministère : ${bureauName(id)}`;
   document.getElementById('foundingBody').innerHTML = html + `<p><small>Inscrit au Journal officiel (Gouverneur).${Object.keys(choices).length ? ' Les choix fondateurs ne se refont pas.' : ''}</small></p>`;
   dlg.showModal();
@@ -930,7 +930,7 @@ function spaceHtml(c) {
   if (seaSides(c)) {
     const F = fishOf(c);
     html += row('Côte accostable', `${fmt(coastM(c))} m · ${fmt(fisheriesAt(c))} pêcherie${fisheriesAt(c) > 1 ? 's' : ''} (${fmt(Math.floor(shoreFreeM(c) / SPACE.fisheryShoreM))} de plus possibles)`);
-    html += row('Stock de poisson', `${fmt(F.stock)} t sur ${fmt(F.K)} à l’équilibre · prise soutenable ${fmt(fishMsyMonth(c))} t par mois`);
+    html += row('Stock de poisson', `${fmt(F.stock)} t sur ${fmt(F.K)} à l’équilibre (${FISHING.statusNames[fishStatus(c)]}) · prise du mois ${fmt(F.catchMonth || 0)} t pour ${fmt(fishMsyMonth(c))} t soutenables${fishRestOn() ? ' par mois de pêche (octobre fermé)' : ''}${fxA('fishQuota') > 0 ? ` · quota ${fmt(fishQuotaMonth(c))} t par mois` : ''}`);
   }
   return html + '</table>';
 }
@@ -1088,10 +1088,35 @@ function listLimits(el, scope) {
 // '@kpis' (en-tête de la vue), '@dossiers', '@totals' (OPEX et CAPEX), '@opex', '@capex', '@reforms', ou une fonction '@fn:nom'.
 // Rien n'est perdu : une section de la vue qui n'est rangée nulle part va au Secrétariat général.
 // Les pages d'une direction qui gère des sites : sites, projets, recherche, statistiques (et la prospection pour les mines)
+// Agriculture › Pêcheries › Bancs de poisson : les repères et la règle de pêche (écrits à l'écran), puis chaque banc qui pêche
+// ou qui a été entamé, les cases qui pêchent d'abord
+function fishBanksHtml() {
+  const C = FOUNDING_CHOICES.agriculture.peche, opt = C.options[chosenOption('agriculture', 'peche')];
+  const done = ((state.foundings || {}).agriculture || {}).done;
+  let html = `<h3>Bancs de poisson</h3><p>${esc(C.intro)}</p>`
+    + `<p><b>Règle de pêche : ${esc(opt.name)}</b>${done ? '' : ' (fonctionnement de base, jusqu’à la fondation de l’Agriculture)'}. ${esc(opt.text)}</p>`;
+  const fished = fishedCells();
+  if (fxA('fishQuota') > 0) html += `<p>Gardes-pêche : ${fmtP(fished.length * (FISHING.guardsPerCell.Q || 0))} Q pour ${fmtP(fished.length)} case${fished.length > 1 ? 's' : ''} qui pêche${fished.length > 1 ? 'nt' : ''} ; le quota est tenu à ${fmt(efficiency('agriculture') * 100)} % (efficacité de l’Agriculture : gardes en poste, budget, bureaux).</p>`;
+  const coast = state.cells.filter(c => seaSides(c)), F0 = c => fishOf(c);
+  const list = coast.filter(c => fished.includes(c) || F0(c).stock < F0(c).K * 0.99)
+    .sort((a, b) => (fished.includes(b) - fished.includes(a)) || (F0(a).stock / F0(a).K - F0(b).stock / F0(b).K));
+  if (!list.length) return html + note(`Aucune pêcherie : les ${fmt(coast.length)} cases côtières ont leur banc intact.`);
+  const quota = fxA('fishQuota') > 0;
+  html += `<table class="grid"><tr><th>Case</th><th>Côtés de mer</th><th>Pêcheries</th><th>Pêcheurs</th><th>Stock (t)</th><th>Équilibre (t)</th><th>La pêche rend</th><th>Prise du mois (t)</th><th>Soutenable (t)</th>${quota ? '<th>Quota (t)</th>' : ''}<th>État</th></tr>`;
+  for (const c of list) {
+    const F = F0(c), st = fishStatus(c), sites = state.facilities.filter(f => f.type === 'fishery' && !f.ruin && f.x === c.x && f.y === c.y);
+    const stamp = st === 'collapsed' ? '<span class="stamp">Effondré</span>' : st === 'overfished' ? `<span class="warn">${FISHING.statusNames[st]}</span>` : FISHING.statusNames[st];
+    html += `<tr><td>${cellLink(c)}</td><td>${fmt(seaSides(c))}</td><td>${fmt(sites.length)}</td><td>${fmtP(sites.reduce((t, f) => t + (f.workers.N || 0), 0))}</td><td>${fmt(F.stock)}</td><td>${fmt(F.K)}</td><td>${fmt(fishYield(c) * 100)} %</td><td>${fmt(F.catchMonth || 0)}</td><td>${fmt(fishMsyMonth(c))}</td>${quota ? `<td>${fmt(fishQuotaMonth(c))}</td>` : ''}<td>${stamp}</td></tr>`;
+  }
+  html += '</table>';
+  const rest = coast.length - list.length;
+  return html + (rest ? note(`${fmt(rest)} autres cases côtières ont leur banc intact.`) : '');
+}
 function directionPages(m, d) {
   const k = m + ':' + d.id;
   return [
     ['Sites', ['@fn:dirSites:' + k]],
+    ...(d.id === 'fisheries' ? [['Bancs de poisson', ['@fn:fishBanks']]] : []),
     ['Projets', ['@fn:dirProjects:' + k]],
     ['Recherche', ['@fn:dirResearch:' + k]],
   ];
@@ -1103,7 +1128,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] |
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:goodsBalance': 'Bilan par bien' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:goodsBalance': 'Bilan par bien', '@fn:fishBanks': 'Bancs de poisson' };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
@@ -1419,6 +1444,7 @@ const SEC_FN = {
   prospectCampaigns: () => prospectCampaignsHtml(),
   prospectStudies: () => prospectStudiesHtml(),
   deposits: () => depositsHtml(),
+  fishBanks: () => fishBanksHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
   holdingsFriches: () => holdingsFrichesHtml(),
@@ -1788,6 +1814,7 @@ function opexLine(id) {
   if (o.corps) detail += '<br>personnel de chantier : ' + Object.keys(state.corps).map(q => `${fmtP(corpsAtWork(q))} ${q} au travail sur ${fmtP(corpsHired(q))} inscrits`).join(', ') + `, ${fmtP(state.worksTechs || 0)} T` + (state.corpsDismissed ? ' (renvoyé)' : '') + ` ; compté en capital (${fmt(worksStaffPaid())} / mois), pas au fonctionnement`;
   if (o.offices) detail = state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
   if (o.carts) detail = `${fmt(totalCarts())} charretiers, rattachés aux entrepôts`;
+  if (o.fishGuards) { const n = fxA('fishQuota') > 0 ? fishedCells().length : 0; detail = n ? `${fmtP(n)} garde${n > 1 ? 's' : ''}-pêche (Q), un par case qui pêche` : 'aucun : pas de quotas de pêche'; }
   if (o.diplomats) detail = `${fmtP(state.diplomats)} envoyé${state.diplomats > 1 ? 's' : ''} (D) ${button('recruit-diplomat', 'Recruter un envoyé')}`;
   if (o.immigration && immigrationOpen()) detail += `, bureau de l’immigration${contractPremiumMonth() ? ` et supplément des contractuels (${fmt(contractPremiumMonth())})` : ''}`;
   // Postes vacants du ministère

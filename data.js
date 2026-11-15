@@ -389,7 +389,17 @@ const SPACE = {
   forestTPerHa: 108,         // bois brut par hectare coupé (1 ha par bûcheron et par an = 9 t par mois)
   forestRotationYears: 30,   // avec la sylviculture, la forêt se régénère sur 30 ans
   fishKPerCoastKm: 24,       // stock de poisson à l'équilibre, par km de côte (t)
-  fishGrowthMonth: 0.1,      // reconstitution : 10 % par mois au plus (logistique) ; prise soutenable = 2,4 t par mois et par 4 km
+  fishGrowthMonth: 0.1,      // reconstitution : 10 % par mois au plus (logistique) ; prise soutenable = 3 t par mois et par côté (5 km)
+};
+// Pêche (choix fondateurs revus, lot 3) : quotas tenus par des gardes-pêche, repos biologique ; bancs de poisson à l'Agriculture
+const FISHING = {
+  guardsPerCell: { Q: 1 },  // quotas : un garde-pêche (ouvrier qualifié) par case qui pêche, payé par l'Agriculture
+  recoveryShare: 0.5,       // quotas : sous la moitié du banc, la prise permise est la moitié de ce qu'il se refait (il remonte)
+  restMonth: 9,             // repos biologique : la pêche est fermée en octobre (0 = janvier)
+  collapsedBelow: 0.25,     // banc effondré : sous le quart de son équilibre (les filets rapportent moitié moins)
+  overfishedBelow: 0.5,     // banc surpêché : sous la moitié de son équilibre…
+  overCatch: 1.05,          // … ou une prise du mois au-delà de 105 % de la prise soutenable (alerte « À surveiller »)
+  statusNames: { collapsed: 'effondré', overfished: 'surpêché', healthy: 'sain' },
 };
 
 // Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
@@ -1179,9 +1189,9 @@ const FOUNDING = {
 // touche au mécontentement (il attend la sociologie). Les choix retirés d'une partie antérieure : migrateFoundingChoices (sim.js).
 // Clés d'effet (une option n'a que celles qui la concernent) :
 //  multiplicateurs : endowment (dotation), bahariShip, continentFlow (arrivants), bahariSkilled (part des Q, T, D parmi les colons),
-//    indepYield (récolte des indépendants), loggingOutput, forestDepletion, fishOutput, fishRegrowth ;
+//    indepYield (récolte des indépendants), loggingOutput, forestDepletion, fishRegrowth ;
 //  additions : attract (attractivité de tous les canaux), compensationPerHa (indemnité par hectare d'emprise d'un nouveau site),
-//    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (stock gardé, part du stock d'équilibre),
+//    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (1 : quotas tenus par des gardes-pêche), fishRest (1 : repos d'octobre),
 //    privateLoanRate (taux des prêts aux sociétés privées), royalty (redevance des mines privées), bondRate, capitation, landTax, landTaxPlace ;
 //  valeurs : taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder, licenseMode,
 //    publicLevels, expansionToDividend, privateMining, entDoctrine ; relations (une fois, à la fondation).
@@ -1239,10 +1249,13 @@ const FOUNDING_CHOICES = {
       reglees: { name: 'Coupes réglées', text: 'Des coupes mesurées : 15 % de bois en moins, la forêt recule deux fois moins vite, et une exploitation ne s’agrandit pas au-delà de ce que la forêt de sa case rend sur 30 ans.', loggingOutput: 0.85, forestDepletion: 0.5 },
       reserves:{ name: 'Réserves forestières', text: 'Un tiers de la forêt de chaque case est mis en réserve et ne se coupe jamais : les exploitations ne s’agrandissent que sur les deux tiers qui restent.', forestProtected: 1 / 3 },
     } },
-    peche: { name: 'Zones de pêche', default: 'libre', options: {
-      libre:  { name: 'Pêche libre', text: 'Rien n’est contrôlé : un banc trop pêché peut s’effondrer.' },
-      quotas: { name: 'Quotas', text: 'Chaque case cesse de pêcher quand son banc descend sous la moitié de son niveau d’équilibre : le banc ne s’effondre jamais.', fishQuota: 0.5 },
-      repos:  { name: 'Repos biologique', text: '8 % de poisson en moins sur l’année ; le banc se refait 30 % plus vite.', fishOutput: 11 / 12, fishRegrowth: 1.3 },
+    // Pêche (lot 3) : chaque case côtière a son banc. intro : les repères, montrés à la cérémonie au-dessus des options.
+    peche: { name: 'Zones de pêche', default: 'libre',
+      intro: 'Repères : chaque côté de mer d’une case porte 120 t de poisson à l’équilibre et se refait de 3 t par mois au plus (le plus vite à moitié plein). Une pêcherie de 4 pêcheurs prend 450 kg par mois. Sous la moitié du banc, les filets rapportent moins (à un quart, la moitié) ; si les pêcheries d’une case peuvent prendre plus de 6 t par mois et par côté, le banc s’effondre et met environ 4 ans à revenir à moitié.',
+      options: {
+      libre:  { name: 'Pêche libre', text: 'Rien n’est contrôlé : chaque pêcherie prend ce qu’elle peut, et un banc trop pêché peut s’effondrer.' },
+      quotas: { name: 'Quotas', text: 'Chaque case pêche au plus sa prise soutenable (3 t par mois par côté ; moins tant que le banc est sous la moitié, pour qu’il remonte), partagée entre ses pêcheries ; les pêcheurs en trop chôment. Il faut un garde-pêche (Q) par case qui pêche, payé par l’Agriculture. Le quota est tenu à proportion de l’efficacité de l’Agriculture (gardes en poste, budget, bureaux) : à 75 %, un quart de ce qui dépasse le quota est pêché quand même.', fishQuota: 1 },
+      repos:  { name: 'Repos biologique', text: 'La pêche est fermée chaque année en octobre : aucune prise ce mois-là, les pêcheries paient leurs pêcheurs sans rien prendre. Le banc se refait 30 % plus vite : par côté, environ 4,3 t par mois de pêche restent soutenables au lieu de 3. Pas de gardes, mais rien n’empêche l’effondrement si l’on pêche trop.', fishRest: 1, fishRegrowth: 1.3 },
     } },
   },
   economy: {
@@ -1432,6 +1445,7 @@ const MINISTRY_OPEX = {
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
+  agriculture: { label: 'Gardes-pêche (quotas de pêche)', fishGuards: true, effect: 'Respect des quotas de pêche', floor: 0 },
   mines:    { label: 'Service des mines : équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
   industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
   holdings: { label: 'Bureau des participations de l’État', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
