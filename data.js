@@ -1262,8 +1262,8 @@ const FOUNDING_CHOICES = {
     // Qui décide pour les entreprises publiques : vous (État entrepreneur), elles (mixte), ou le privé prend le relais.
     // keepCurrentUntilChosen : sans cérémonie (avant la fondation de l'Économie, anciennes parties), le fonctionnement actuel, aucune des trois.
     doctrine: { name: 'Doctrine industrielle', default: 'etat', keepCurrentUntilChosen: true, options: {
-      etat:   { name: 'État entrepreneur', text: 'Vous pilotez les entreprises publiques, rien n’est automatique : vous décidez des agrandissements (par niveaux) et de l’effectif de chaque site. Leur budget d’expansion annuel revient au Trésor en dividende.', entDoctrine: 'etat', expansionToDividend: true },
-      mixte:  { name: 'Mixte', text: 'Les entreprises publiques se gèrent seules : elles embauchent selon leurs ventes et grandissent en bâtissant de nouveaux sites sur leurs bénéfices (pas d’agrandissement par niveaux). Vous réglez le dividende et pouvez reprendre un site en main (effectif fixe).', entDoctrine: 'mixte', publicLevels: false },
+      etat:   { name: 'État entrepreneur', text: 'Vous pilotez les entreprises publiques : vous choisissez où bâtir leurs nouveaux sites et quand les agrandir (par niveaux), et vous réglez l’emploi de chaque site à votre guise, effectif fixe ou automatique (selon les ventes, au-dessus du plancher que vous fixez). Elles ne bâtissent rien d’elles-mêmes : leur budget d’expansion annuel revient au Trésor en dividende.', entDoctrine: 'etat', expansionToDividend: true },
+      mixte:  { name: 'Mixte', text: 'Les entreprises publiques se gèrent seules : elles choisissent elles-mêmes où bâtir leurs nouveaux sites, sur leurs bénéfices (pas d’agrandissement par niveaux), et embauchent selon leurs ventes, sans jamais descendre sous le plancher d’effectif que l’État fixe à chaque site. Vous réglez le dividende et les planchers.', entDoctrine: 'mixte', publicLevels: false },
       privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus, ni par niveaux ni par de nouveaux sites (leur budget d’expansion part en dividende) ; leurs effectifs suivent les ventes ; les prêts aux sociétés privées coûtent 1 point de moins : le privé prend le relais.', entDoctrine: 'privee', publicLevels: false, expansionToDividend: true, privateLoanRate: -0.01 },
     } },
     // Prospection : primes et permis de recherche arrivent avec les prospecteurs privés (les équipes de l'État seules en attendant)
@@ -1471,6 +1471,22 @@ const WORKS_CAP = {
   minStatWeeks: 4,            // tant que le pays n'a pas 4 semaines de statistiques, les modes relatifs prennent la valeur absolue
 };
 const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
+// Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics : ce que le Trésor verse sur
+// l'année civile aux entreprises publiques de production (avances de trésorerie, compléments des chantiers programmés ; pas la
+// Société de distribution ni la Société de transport, ni le fonds de roulement d'un site neuf). Mêmes trois modes (WORKS_CAP_MODES).
+// Robinet fermé : plus d'avance ; une entreprise qui ne paie plus ses charges réduit aussitôt ses effectifs (fixes compris,
+// sous le plancher s'il le faut) à ce que ses ventes paient. Au 1er janvier, le compteur repart de zéro.
+const ENT_CAP = {
+  mode: 'absolute',           // mode par défaut : 'absolute', 'publicShare' ou 'gdpShare'
+  absolute: 20000,            // valeur absolue, par an
+  publicShare: 0.05,          // part des dépenses publiques de l'année close
+  gdpShare: 0.02,             // part du PIB de l'année close
+  warnShare: 0.75,            // alerte « À surveiller » au-delà de 75 % du robinet
+};
+// Autocontrôle d'une entreprise publique qui vit d'avances (chaque mois, avec l'ajustement des effectifs) : ses sites en effectif
+// automatique n'embauchent plus et réduisent leur effectif de la part de ses charges que ses ventes n'ont pas couverte sur les
+// 4 dernières semaines (au moins 10 %, au plus 25 % par mois), jusqu'au plancher fixé par l'État.
+const SELF_CONTROL = { weeks: 4, minCut: 0.1, maxCut: 0.25 };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
 const STOP_ORDER = ['economy', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'governor', 'interior', 'finance'];
 

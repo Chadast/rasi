@@ -247,8 +247,22 @@
   .fold-mark { display: inline-block; width: 1.1em; color: var(--prussian); font-size: 1.15em; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 12px; }
   /* Contrats entre États : plus petites que les cartes d'offre, pour tenir à 3 par ligne sans défiler dans la carte */
-  .cards.contracts { grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); align-items: start; }
-  .cards.contracts .card { margin: 0; }
+  /* Contrats (Commerce › Contrats) : cartes courtes du catalogue, barre du mois et bâtons des dernières semaines */
+  .catalog.contracts { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .catalog.contracts .card { height: 345px; cursor: pointer; margin: 0; }
+  .catalog.contracts .card:hover { border-color: var(--accent, var(--ink)); box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
+  .card .clabel { margin: 8px 0 0; font-variant: small-caps; color: var(--muted); font-size: 13.5px; letter-spacing: 0.03em; }
+  .cmeter { position: relative; height: 18px; background: var(--line); margin: 3px 0; }
+  .cmeter span { position: absolute; inset: 0 auto 0 0; background: var(--ochre); }
+  .cmeter.behind span { background: var(--accent); opacity: 0.75; }
+  .cmeter i { position: absolute; top: -3px; bottom: -3px; border-left: 2px solid var(--ink); }
+  .cmeter b { position: relative; font: 600 12.5px/18px var(--sans); padding-left: 6px; }
+  .cweeks { margin: 4px 0 2px; }
+  .cweeks .cw-bars { position: relative; height: 36px; display: flex; align-items: flex-end; gap: 6px; border-bottom: 1px solid var(--ink); }
+  .cweeks .cw-bars span { flex: 1; background: var(--ochre); }
+  .cweeks .cw-bars i { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--accent); }
+  .cweeks .cw-days { display: flex; gap: 6px; }
+  .cweeks .cw-days small { flex: 1; text-align: center; font-size: 11.5px; white-space: nowrap; }
   /* Formulaire à champs étiquetés (ex. préparer une mission) : chaque champ sous sa légende, le bouton sur sa propre ligne */
   .mission-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; margin: 8px 0; }
   .mission-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); font-weight: 600; }
@@ -510,7 +524,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261258';
+    const VERSION = '20261259';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     for (const f of ['data.js', 'sim.js', 'ui.js']) {
       const s = document.createElement('script');

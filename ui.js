@@ -1128,7 +1128,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] |
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:goodsBalance': 'Bilan par bien', '@fn:fishBanks': 'Bancs de poisson' };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:goodsBalance': 'Bilan par bien', '@fn:fishBanks': 'Bancs de poisson', '@fn:entCap': ENT_CAP_PAGE };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
@@ -1319,7 +1319,7 @@ const SECRETARIATS = {
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['Indice des prix', ['Indice des prix']]]],
     ['Trésor', ['Salaires et prix', 'Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Défaut du Trésor']],
     ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
-    ['Budget', ['Recettes', 'Dépenses', '@opex']],
+    ['Budget', ['Recettes', 'Dépenses', '@opex', '@fn:entCap']],
     ['Dette', ['Dette', 'Pénalités commerciales']],
     ['Fiscalité et douanes', ['Taux et droits', '@fn:customs']],
   ],
@@ -1338,7 +1338,7 @@ const SECRETARIATS = {
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
     ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Prix intérieurs', ['@fn:domesticPrices']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
-    ['Accords commerciaux', ['Accords commerciaux']],
+    ['Contrats', [['En cours', ['@fn:stateContracts']], ['Accords commerciaux', ['Accords commerciaux']]]],
   ],
   transport: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
@@ -1387,7 +1387,6 @@ const SECRETARIATS = {
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Comptes rendus', ['Comptes rendus des missions']]]],
     ['Missions', [['En cours', ['Préparer une mission', 'Destinations', 'Missions en cours']], ['Archive', ['@fn:archiveMissions']]]],
     ['Offres', [['En cours', ['Offres rapportées par les missions']], ['Archive', ['@fn:archiveOffers']]]],
-    ['Contrats', ['@fn:stateContracts']],
     ['Relations par pays', [['Relations', ['@fn:relations', 'Fournisseurs trouvés']], ['Pays voisins', ['@fn:countries']], ['Dossiers de marché', ['@fn:marketFiles']], ['Transit vers Irin', ['@fn:transit']]]],
   ],
   agriculture: [
@@ -1482,6 +1481,7 @@ const SEC_FN = {
   dirResearch: (id, k) => { const d = directionOf(k); return nextStepsHtml(d.sites) + '<h3>Améliorations</h3>' + d.sites.map(techLadder).join(''); },
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
   worksCap: () => worksCapHtml(),
+  entCap: () => entCapHtml(),
   worksQueue: () => {
     const list = worksOrder(), sl = worksSlots(), running = list.filter(p => p.status === 'active').length;
     let html = `<h3>File des chantiers</h3><p><b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small></p>`;
@@ -1783,6 +1783,7 @@ function ministryHeader_(id) {
   const held = heldProjects().filter(p => p.ministry === id).length;
   if (held) items.push(['Suspendus : fonds', fmt(held), 'neg']);
   if (id === 'works') { const W = worksCapState(), cap = W.cap || worksCapAmount(); items.push([`Plafond ${W.year}`, `${fmt(W.spent)} / ${fmt(cap)}`, W.spent >= cap ? 'neg' : '']); }
+  if (id === 'holdings') { const E = entCapState(), cap = E.cap || entCapAmount(); items.push([`Robinet ${E.year}`, `${fmt(E.spent)} / ${fmt(cap)}`, E.spent >= cap ? 'neg' : '']); }
   return kpis(items);
 }
 
@@ -1965,7 +1966,6 @@ function governorSummary() {
     delete viewCache.foreign;
     const v = viewOf('foreign').sections;
     html += SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
-    if (state.contracts.length || (state.loans || []).length || activeAgreements().length) html += SEC_FN.stateContracts();
   }
   html += '<div class="cols"><div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
     + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).filter(ministryShown).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div></div>';
@@ -2366,7 +2366,7 @@ function worksCapHtml() {
     : `${fmt(c[k] * 100)} % ${label} des 12 derniers mois, ${fmt(k === 'publicShare' ? publicSpendingYear() : gdpYear())} (première année, annualisés : le plafond suit les statistiques)`;
   const base = c.mode === 'publicShare' ? of('publicShare', 'des dépenses publiques') : c.mode === 'gdpShare' ? of('gdpShare', 'du PIB') : 'valeur fixée par le gouvernement';
   const modeSel = `<select data-works-cap="mode">${Object.entries(WORKS_CAP_MODES).map(([k, l]) => `<option value="${k}"${c.mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
-  const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-works-cap="absolute" class="small"> par an`
+  const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-works-cap="absolute" class="small" style="width:7em"> par an`
     : `<input type="number" min="0" max="100" step="1" value="${Math.round(c[c.mode] * 100)}" data-works-cap="${c.mode}" class="small"> %`;
   let html = '<h3>Plafond de dépense</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
   html += row(`Plafond de l’exercice ${W.year}`, `<b>${fmt(cap)}</b> <small>(${early ? `valeur absolue tant que le pays n’a pas ${fmt(WORKS_CAP.minStatWeeks)} semaines de statistiques` : base})</small>`);
@@ -2379,6 +2379,32 @@ function worksCapHtml() {
   if (H.length) html += '<table class="grid"><tr><th>Exercice</th><th>Mode</th><th>Plafond</th><th>Dépensé</th><th>Part du plafond</th><th>Plafond atteint</th></tr>'
     + H.slice().reverse().map(r => `<tr><td>${r.year}</td><td>${WORKS_CAP_MODES[r.mode] || ''}</td><td>${fmt(r.cap)}</td><td>${fmt(r.spent)}</td><td>${r.cap > 0 ? fmt(r.spent / r.cap * 100) + ' %' : ''}</td><td>${r.suspensions ? 'oui' : 'non'}</td></tr>`).join('') + '</table>';
   return html + note('Plafond annuel de dépense des Travaux publics : ce que coûtent les chantiers publics sur l’année civile (salaires, matériaux, vivres des camps) ; les chantiers des entreprises publiques et des sociétés privées n’en font pas partie. Trois modes : une valeur absolue, une part des dépenses publiques, ou un pourcentage du PIB ; les deux derniers sont fixés pour l’année sur l’année close (la première année, faute d’année close, ils suivent les 12 derniers mois, annualisés). Plafond atteint : rien ne démarre de la file, les chantiers en cours passent en « Suspendu : fonds » ; au 1er janvier, le compteur repart de zéro et ils reprennent, le plus ancien d’abord, dans la limite du nouveau plafond. Un changement de réglage s’applique la semaine suivante.');
+}
+// Robinet annuel des entreprises publiques (Finances › Budget) : même modèle que le plafond des Travaux publics
+function entCapHtml() {
+  const c = entCapCfg(), E = entCapState(), cap = E.cap || entCapAmount(), left = cap - E.spent, B = E.base;
+  const weeks = state.history.filter(r => r.gdp !== undefined).length, early = c.mode !== 'absolute' && !B && weeks < WORKS_CAP.minStatWeeks;
+  const of = (k, label) => B ? `${fmt(c[k] * 100)} % ${label} de ${B.year}, ${fmt(k === 'publicShare' ? B.publicSpending : B.gdp)}`
+    : `${fmt(c[k] * 100)} % ${label} des 12 derniers mois, ${fmt(k === 'publicShare' ? publicSpendingYear() : gdpYear())} (première année, annualisés : le plafond suit les statistiques)`;
+  const base = c.mode === 'publicShare' ? of('publicShare', 'des dépenses publiques') : c.mode === 'gdpShare' ? of('gdpShare', 'du PIB') : 'valeur fixée par le gouvernement';
+  const modeSel = `<select data-ent-cap="mode">${Object.entries(WORKS_CAP_MODES).map(([k, l]) => `<option value="${k}"${c.mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-ent-cap="absolute" class="small" style="width:7em"> par an`
+    : `<input type="number" min="0" max="100" step="1" value="${Math.round(c[c.mode] * 100)}" data-ent-cap="${c.mode}" class="small"> %`;
+  let html = `<h3>${ENT_CAP_PAGE}</h3><table>` + row('Mode', modeSel) + row('Valeur', val);
+  html += row(`Plafond de l’exercice ${E.year}`, `<b>${fmt(cap)}</b> <small>(${early ? `valeur absolue tant que le pays n’a pas ${fmt(WORKS_CAP.minStatWeeks)} semaines de statistiques` : base})</small>`);
+  html += row('Versé depuis le 1er janvier', `${fmt(E.spent)} ${bar(cap > 0 ? Math.min(1, E.spent / cap) : 1, `${fmt(cap > 0 ? E.spent / cap * 100 : 100)} %`)}`);
+  html += row('Reste', left > 0 ? fmt(left) : `<span class="warn">robinet fermé : plus d’avance jusqu’au 1er janvier ${E.year + 1}</span>`);
+  html += '</table>';
+  const by = Object.entries(E.by || {}).filter(([, b]) => (b.advance || 0) + (b.topup || 0) >= 0.5);
+  html += by.length ? '<table class="grid"><tr><th>Entreprise</th><th>Avances</th><th>Compléments de chantiers</th><th>Total</th><th>Avance à rembourser</th><th>Vit d’avances (4 sem.)</th></tr>'
+    + by.sort((a, b) => (b[1].advance + (b[1].topup || 0)) - (a[1].advance + (a[1].topup || 0))).map(([t, b]) => {
+      const ent = state.enterprises[t] || {}, drink = (ent.advHist || []).reduce((s, x) => s + x, 0);
+      return `<tr><td>${ENTERPRISES[t] ? ENTERPRISES[t].name : t}</td><td>${fmt(b.advance || 0)}</td><td>${fmt(b.topup || 0)}</td><td>${fmt((b.advance || 0) + (b.topup || 0))}</td><td>${fmt(ent.advance || 0)}</td><td>${drink >= 1 ? `<span class="warn">${fmt(drink)}</span>` : '—'}</td></tr>`;
+    }).join('') + '</table>' : note('Aucun versement cette année : les entreprises publiques vivent de leurs ventes.');
+  const H = state.entCapHist || [];
+  if (H.length) html += '<table class="grid"><tr><th>Exercice</th><th>Mode</th><th>Plafond</th><th>Versé</th><th>Part du plafond</th><th>Robinet fermé</th></tr>'
+    + H.slice().reverse().map(r => `<tr><td>${r.year}</td><td>${WORKS_CAP_MODES[r.mode] || ''}</td><td>${fmt(r.cap)}</td><td>${fmt(r.spent)}</td><td>${r.cap > 0 ? fmt(r.spent / r.cap * 100) + ' %' : ''}</td><td>${r.cuts ? 'oui' : 'non'}</td></tr>`).join('') + '</table>';
+  return html + note(`Le robinet compte ce que le Trésor verse sur l’année civile aux entreprises publiques de production : les avances de trésorerie (quand leurs ventes ne paient plus leurs charges) et les compléments des chantiers programmés. Pas la ${DISTRIBUTION.name} ni la ${NATIONAL_TRANSPORT.name}, ni le fonds de roulement d’un site neuf. Trois modes, comme le plafond des Travaux publics : une valeur absolue, une part des dépenses publiques, ou un pourcentage du PIB (fixés pour l’année sur l’année close). Avant d’en arriver là, une entreprise qui vit d’avances réduit d’elle-même ses sites en effectif automatique, jusqu’au plancher de l’État (autocontrôle). Robinet fermé : l’avance de la semaine est la dernière, et l’entreprise ramène aussitôt tous ses sites, fixes compris et sous le plancher s’il le faut, à ce que ses ventes paient. Au 1er janvier, le compteur repart de zéro ; les sites réduits en effectif automatique réembauchent quand leurs ventes le permettent, les sites fixes attendent votre décision.`);
 }
 // Défaut du Trésor (Finances › Trésor) : ce qui n'est pas payé, les chantiers suspendus faute de fonds, leur reprise, où libérer des ressources
 function treasuryDefaultHtml() {
@@ -2607,11 +2633,12 @@ function projectionHtml() {
 // Doctrine industrielle (choix fondateur de l'Économie) : qui décide pour les entreprises publiques
 function doctrineLine() {
   const d = fxS('entDoctrine'), F = (state.foundings || {}).economy;
-  const txt = d === 'etat' ? 'État entrepreneur. Vous décidez des agrandissements et de l’effectif de chaque site : rien n’est automatique.'
-    : d === 'mixte' ? 'mixte. Les entreprises embauchent selon leurs ventes et bâtissent de nouveaux sites sur leurs bénéfices ; vous pouvez reprendre un site en main (effectif fixe).'
+  const txt = d === 'etat' ? 'État entrepreneur. Vous choisissez où bâtir les nouveaux sites et quand les agrandir ; vous réglez l’emploi de chaque site à votre guise (fixe par défaut, ou automatique au-dessus d’un plancher). Les entreprises ne bâtissent rien d’elles-mêmes.'
+    : d === 'mixte' ? 'mixte. Les entreprises choisissent elles-mêmes où bâtir leurs nouveaux sites, sur leurs bénéfices, et embauchent selon leurs ventes, sans descendre sous le plancher que vous fixez à chaque site.'
     : d === 'privee' ? 'initiative privée. Les sites publics ne grandissent plus et leurs effectifs suivent les ventes ; le privé prend le relais.'
     : `${F && F.done ? 'celle d’origine (partie commencée avant la v3)' : 'pas encore choisie (cérémonie de l’Économie)'}. Les entreprises embauchent selon leurs ventes et s’agrandissent par niveaux sur leurs bénéfices.`;
-  return `<p><b>Doctrine industrielle</b> : ${txt}</p>`;
+  const E = entCapState(), cap = E.cap || entCapAmount();
+  return `<p><b>Doctrine industrielle</b> : ${txt}</p><p>Garde-fous, quelle que soit la doctrine : une entreprise qui vit d’avances du Trésor réduit d’elle-même ses sites automatiques (autocontrôle) ; le robinet annuel des Finances borne ces avances (${fmt(E.spent)} versés sur ${fmt(cap)} en ${E.year}). ${goBtn('Robinet', 'finance', 'Budget', ENT_CAP_PAGE)}</p>`;
 }
 // Croissance d'une entreprise publique sur ses bénéfices, lue en direct (la doctrine s'applique dès la cérémonie)
 function growthStatus(t) {
@@ -2999,14 +3026,15 @@ function enterpriseSheetHtml(only) {
         + ` ${button('staff-max', 'maximum', `data-id="${f.id}"`)}`;
       const present = Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)} ${q}`).join(' · ');
       const stock = [...Object.keys(inputsOf(def)), def.output].map(g => cargo(g, d.stock[g] || 0)).join(', ');
-      const adj = (fxS('entDoctrine') === 'etat' ? 'fixe <small>(État entrepreneur)</small>' : `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`)
-        + `<br><small>minimum</small> <input type="text" inputmode="numeric" value="${f.staffMin || 0}" data-staff-min="${f.id}" class="small" title="Effectif minimal (personnes) que l’ajustement ne franchit jamais">`
+      // Doctrine mixte : l'entreprise embauche seule, l'État fixe le plancher ; ailleurs, fixe ou automatique au choix
+      const adj = (fxS('entDoctrine') === 'mixte' ? 'automatique <small>(doctrine mixte)</small>' : `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`)
+        + `<br><small>plancher</small> <input type="text" inputmode="numeric" value="${f.staffMin || 0}" data-staff-min="${f.id}" class="small" title="Plancher de l’État : effectif (personnes) que l’ajustement automatique ne franchit jamais, sauf robinet des Finances fermé">`
         + `<br><small>couverture ${coverText(f.cover ?? producerCover(entOf(f), def.output))}</small>`;
       html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${adj}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }
     html += '</table>';
     html += ledgerHtml(e.ent);
-    html += note(`Ajustement automatique, chaque mois : couverture = invendus ÷ ventes hebdomadaires moyennes (${fmt(STAFFING.salesWeeks)} semaines, exportations comprises). Au-delà de ${fmt(STAFFING.coverHigh)} semaines, l’effectif baisse de ${fmt(STAFFING.step * 100)} % de l’effectif actuel (au moins une personne, ou une équipe d’atelier) ; sous ${fmt(STAFFING.coverLow)} semaines, avec une marge unitaire positive, il monte de ${fmt(STAFFING.step * 100)} % du maximum du site (pas de l’effectif actuel, pour ne pas stagner en partant de peu), jusqu’au maximum, s’il y a des actifs libres. En mode fixe, l’effectif voulu ne bouge pas ; le minimum n’est jamais franchi (sécurité alimentaire, par exemple ; par défaut, l’effectif de départ du site).`)
+    html += note(`Ajustement automatique, chaque mois : couverture = invendus ÷ ventes hebdomadaires moyennes (${fmt(STAFFING.salesWeeks)} semaines, exportations comprises). Au-delà de ${fmt(STAFFING.coverHigh)} semaines, l’effectif baisse de ${fmt(STAFFING.step * 100)} % de l’effectif actuel (au moins une personne, ou une équipe d’atelier) ; sous ${fmt(STAFFING.coverLow)} semaines, avec une marge unitaire positive, il monte de ${fmt(STAFFING.step * 100)} % du maximum du site (pas de l’effectif actuel, pour ne pas stagner en partant de peu), jusqu’au maximum, s’il y a des actifs libres. Autocontrôle : une entreprise qui a reçu des avances du Trésor sur les ${fmt(SELF_CONTROL.weeks)} dernières semaines n’embauche plus et réduit l’effectif de ses sites automatiques de la part de ses salaires que ses ventes n’ont pas payée (${fmt(SELF_CONTROL.minCut * 100)} à ${fmt(SELF_CONTROL.maxCut * 100)} % par mois). En mode fixe, l’effectif voulu ne bouge pas. Le plancher de l’État n’est jamais franchi (sécurité alimentaire, par exemple ; par défaut, aucun : c’est vous qui le fixez), sauf quand le robinet annuel des Finances est fermé : alors l’entreprise ramène tous ses sites, fixes compris, à ce que ses ventes paient. ${fxS('entDoctrine') === 'etat' ? 'État entrepreneur : chaque site est fixe tant que vous ne le passez pas en automatique.' : fxS('entDoctrine') === 'mixte' ? 'Doctrine mixte : tous les sites sont en automatique ; vous réglez le plancher.' : ''}`)
       + note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
 }
@@ -3260,85 +3288,109 @@ function warehouseGoodsHtml() {
   }
   return html + note(`Couverture : stock du pays divisé par la consommation de la semaine (moyenne des 4 dernières). Accumulation : plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation dans l’entrepôt ; pénurie : moins de ${fmt(ALERTS.shortageWeeks)} semaines dans le pays. Seul le stock des producteurs s’exporte.`);
 }
-// ---------- Contrats entre États, en cartes (3 par ligne, aucun défilement interne) ----------
-// Un en-tête commun : partenaire, bien, drapeaux, état et renégociation.
+// ---------- Contrats entre États, en cartes (Commerce › Contrats) ----------
+// Une carte courte par engagement, toutes de la même taille : qui, quoi, où en est le mois (barre), les dernières semaines
+// (bâtons), ce qui bloque. Un clic l'ouvre en grand, sur fond flou, avec tout le détail (et « Résilier » pour une livraison).
 const contractBadge = st => `<span class="stamp${st === 'late' || st === 'default' ? '' : st === 'notice' ? ' amber' : ' blue'}">${CONTRACT_STATES[st]}</span>`;
-// Livraison (contrat ferme d'export) : le plus détaillé, façon journal de bord — départ, en route, provenance du mois,
-// reste à livrer, ce qui bloque, et les dernières semaines expédiées.
-function contractCardDelivery(x) {
-  const c = x.raw, g = c.good, req = requiredVolume(c), dom = gameDate().getUTCDate(), due = req * Math.min(1, dom / 30.44), sent = c.monthDelivered || 0;
-  const late = req && dom >= ALERTS.lateFromDay && sent < due * ALERTS.lateShare;
-  const weeks = (c.weeks || []).slice(0, 5).reverse();
-  let html = `<div class="card"><h4>${MARKETS[c.partner].name} · ${GOODS[g].name}${c.exclusive ? ' <small>(exclusivité)</small>' : ''}${c.guaranteeLoan ? ' <small>(garantie d’un prêt)</small>' : ''}</h4>`;
-  html += `<p class="rule">${contractBadge(x.state)} · Rasi livre ${cargo(g, c.monthly)} par mois, à ${fmt(c.price)} l’unité, départ Rasi, jusqu’au ${x.endText}.</p><table>`;
-  html += row('Phase', contractPhase(c));
-  html += row('Ce mois', req ? `<b class="${late ? 'warn' : ''}">${cargo(g, sent)}</b> expédiés, pour ${cargo(g, due)} exigés au prorata (${cargo(g, req)} sur le mois)` : 'rien n’est exigé (préavis)');
-  html += row('Expéditions par semaine', weeks.length ? weeks.map(w => `${shortDate(w.day)} : ${cargo(g, w.qty)}`).join(' · ') : 'aucune encore');
-  html += row('Dernier manque', c.lastShort ? `<span class="warn">${c.lastShort.reason}</span> <small>(semaine du ${shortDate(c.lastShort.day)})</small>` : 'aucun');
-  html += row('Acheminement', `<small>${contractTrack(c)}</small>`);
-  html += row('Renégociation', `<small>${x.renegotiation}</small>`);
-  html += row('Pour honorer', `<small>${needsText(g, c.monthly)}</small>`);
-  html += '</table>' + note('Seul le stock des producteurs s’exporte ; ce que la Société nationale de distribution a importé ne repart pas.')
-    + button('end-contract', 'Résilier', `data-id="${c.id}" class="small"`) + '</div>';
-  return html;
+// Clé d'une carte : genre et identifiant (livraison c12, achat sbahari|tools, accord a7, prêt l3)
+const contractKey = x => x.kind === 'Livraison' ? 'c' + x.raw.id : x.kind === 'Achat' ? 's' + x.key : x.kind === 'Accord commercial' ? 'a' + x.raw.id : 'l' + x.raw.id;
+// Barre d'avancement : fait sur total, avec un trait à ce qui est dû à ce jour (rouge si l'on est en dessous)
+function contractMeter(done, total, label, due = 0) {
+  const f = v => total > 0 ? clamp(v / total * 100, 0, 100) : 0;
+  return `<div class="cmeter${due > 0 && done + 1e-9 < due ? ' behind' : ''}"><span style="width:${f(done)}%"></span>`
+    + `${due > 0 && due < total ? `<i style="left:${f(due)}%" title="dû à ce jour"></i>` : ''}<b>${label}</b></div>`;
 }
-// Achat (fournisseur trouvé par une mission) : la Société nationale importe depuis lui selon les besoins du pays
-function contractCardSupplier(x) {
-  const s = x.raw, g = x.good;
-  let html = `<div class="card"><h4>${MARKETS[x.partner].name} · ${GOODS[g].name}${s.exclusive ? ' <small>(exclusivité)</small>' : ''}</h4>`;
-  html += `<p class="rule">${contractBadge(x.state)} · fournisseur jusqu’au ${x.endText}.</p><table>`;
-  html += row('Prix', `${fmt(s.factor * 100)} % du prix mondial`);
-  html += row('Volume', `${cargo(g, s.monthly || 0)} par mois, commandés chaque début de mois par la ${DISTRIBUTION.name}`);
+// Les dernières semaines en bâtons (la plus ancienne à gauche), le rythme d'une semaine en pointillé
+function contractWeekBars(weeks, g, target) {
+  if (!weeks.length) return '<p><small>Aucune expédition encore.</small></p>';
+  const top = Math.max(target, ...weeks.map(w => w.qty)) || 1;
+  return `<div class="cweeks"><div class="cw-bars">${weeks.map(w => `<span style="height:${Math.max(2, w.qty / top * 100)}%" title="${shortDate(w.day)} : ${cargo(g, w.qty)}"></span>`).join('')}`
+    + `${target > 0 ? `<i style="bottom:${target / top * 100}%" title="rythme d’une semaine : ${cargo(g, target)}"></i>` : ''}</div>`
+    + `<div class="cw-days">${weeks.map(w => `<small>${shortDate(w.day).replace(/\s\d{4}$/, '')}</small>`).join('')}</div></div>`;
+}
+const cLabel = t => `<p class="clabel">${t}</p>`;
+// Phase d'une livraison en deux mots
+function contractPhaseShort(c) {
+  const s = contractStart(c), ramp = s + Math.round(DIPLOMACY.rampMonths * 30.44);
+  return state.day < s ? 'préavis' : state.day < ramp ? `montée à ${fmt(DIPLOMACY.rampShare * 100)} %` : 'plein volume';
+}
+// Livraison (contrat ferme d'export)
+function contractPartsDelivery(x) {
+  const c = x.raw, g = c.good, req = requiredVolume(c), dom = gameDate().getUTCDate(), due = req * Math.min(1, dom / 30.44), sent = c.monthDelivered || 0;
+  const left = Math.max(0, req - sent), weeks = (c.weeks || []).slice(0, 5).reverse();
+  const head = `<b>${MARKETS[c.partner].name} · ${GOODS[g].name}</b> ${contractBadge(x.state)}<br><small>Livraison${c.exclusive ? ' · exclusivité' : ''}${c.guaranteeLoan ? ' · garantie d’un prêt' : ''} · ${contractPhaseShort(c)}<br>Rasi livre ${cargo(g, c.monthly)} par mois à ${fmt(c.price)} l’unité, jusqu’au ${x.endText}</small>`;
+  let short = '';
+  if (!req) short += `<p>Rien n’est exigé avant le ${shortDate(contractStart(c))}, puis ${fmt(DIPLOMACY.rampShare * 100)} % du volume pendant ${fmt(DIPLOMACY.rampMonths)} mois.</p>`;
+  else short += cLabel('Ce mois') + contractMeter(sent, req, `${fmt(sent)} / ${cargo(g, req)}`, due)
+    + `<p><small>${cargo(g, due)} dus à ce jour${left > 0.5 ? ` · reste ${cargo(g, left)}` : ' · mois livré'}</small></p>`;
+  short += cLabel('Dernières semaines') + contractWeekBars(weeks, g, (req || c.monthly) / WEEKS_PER_MONTH);
+  if (left > 0.5 && c.reason) short += `<p><span class="stamp">Bloqué</span> <small class="warn">${c.reason}</small></p>`;
+  let detail = '<table>';
+  detail += row('Phase', contractPhase(c));
+  detail += row('Expéditions par semaine', weeks.length ? weeks.map(w => `${shortDate(w.day)} : ${cargo(g, w.qty)}`).join(' · ') : 'aucune encore');
+  detail += row('Dernier manque', c.lastShort ? `<span class="warn">${c.lastShort.reason}</span> <small>(semaine du ${shortDate(c.lastShort.day)})</small>` : 'aucun');
+  detail += row('Acheminement', `<small>${contractTrack(c)}</small>`);
+  detail += row('Renégociation', `<small>${x.renegotiation}</small>`);
+  detail += row('Pour honorer', `<small>${needsText(g, c.monthly)}</small>`);
+  detail += '</table>' + note(`Partent à l’export le stock invendu des producteurs, puis le vieux stock de la ${DISTRIBUTION.name} (gardé plus de ${fmt(DISTRIBUTION.oldStockWeeks)} semaines).`);
+  return { head, short, detail, foot: button('end-contract', 'Résilier', `data-id="${c.id}" class="small"`) };
+}
+// Achat (fournisseur trouvé par une mission) : une cargaison par mois, commandée par la Société nationale
+function contractPartsSupplier(x) {
+  const s = x.raw, g = x.good, hist = s.delayHist || [], reg = supplierRegularity(s);
+  const head = `<b>${MARKETS[x.partner].name} · ${GOODS[g].name}</b> ${contractBadge(x.state)}<br><small>Achat${s.exclusive ? ' · exclusivité' : ''} · Rasi achète ${cargo(g, s.monthly || 0)} par mois à ${fmt(s.factor * 100)} % du prix mondial, jusqu’au ${x.endText}</small>`;
   const ships = state.ships.filter(sh => sh.supplierKey === x.key);
   const shipText = sh => sh.status === 'sea' ? `${sh.name} en route, arrivée prévue le ${shortDate(sh.arriveDay)}`
     : `<span class="${state.day - sh.arriveDay > RENEWAL.supplierDelayOkDays ? 'warn' : ''}">${sh.name} au mouillage, ${cargo(g, sh.qty)} à décharger (${fmt(Math.max(0, state.day - sh.arriveDay))} jours depuis l’arrivée prévue)</span>`;
-  html += row('Cargaison du mois', ships.length ? ships.map(shipText).join('<br>') : 'aucune en route');
-  const hist = s.delayHist || [], reg = supplierRegularity(s);
-  html += row('Délai de déchargement', hist.length
-    ? `${fmt(reg * 100)} % à l’heure (moins de ${fmt(RENEWAL.supplierDelayOkDays)} jours de retard) · dernières cargaisons : ${hist.slice(0, 6).map(d => d > RENEWAL.supplierDelayOkDays ? `<span class="warn">${fmt(d)} j</span>` : `${fmt(d)} j`).join(', ')}`
-    : 'aucune cargaison déchargée pour l’instant');
-  html += row('Renégociation', `<small>${x.renegotiation}</small>`);
-  html += '</table>' + note(`Le délai de déchargement fait la renégociation : au moins ${fmt(RENEWAL.goodShare * 100)} % des cargaisons à l’heure, jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume ; moins de ${fmt(RENEWAL.badShare * 100)} %, −${fmt(RENEWAL.lessVolume * 100)} %. Un quai saturé ou un entrepôt de port plein retarde le déchargement.`) + '</div>';
-  return html;
+  let short = cLabel('Cargaison du mois') + `<p><small>${ships.length ? ships.map(shipText).join('<br>') : 'aucune en route'}</small></p>`;
+  short += cLabel('Déchargées à l’heure') + (hist.length ? contractMeter(reg, 1, `${fmt(reg * 100)} % des ${fmt(hist.length)} dernières`) : '<p><small>aucune cargaison déchargée pour l’instant</small></p>');
+  let detail = '<table>';
+  detail += row('Volume', `${cargo(g, s.monthly || 0)} par mois, commandés chaque début de mois par la ${DISTRIBUTION.name}`);
+  detail += row('Délai de déchargement', hist.length ? `dernières cargaisons : ${hist.slice(0, 6).map(d => d > RENEWAL.supplierDelayOkDays ? `<span class="warn">${fmt(d)} j</span>` : `${fmt(d)} j`).join(', ')} <small>(à l’heure : moins de ${fmt(RENEWAL.supplierDelayOkDays)} jours de retard)</small>` : '—');
+  detail += row('Renégociation', `<small>${x.renegotiation}</small>`);
+  detail += '</table>' + note(`Le délai de déchargement fait la renégociation : au moins ${fmt(RENEWAL.goodShare * 100)} % des cargaisons à l’heure, jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume ; moins de ${fmt(RENEWAL.badShare * 100)} %, −${fmt(RENEWAL.lessVolume * 100)} %. Un quai saturé ou un entrepôt de port plein retarde le déchargement.`);
+  return { head, short, detail, foot: '' };
 }
-// Accord commercial : une ligne par produit, avec pour l'export (ce que le partenaire achète) le même détail de
-// provenance et de blocage qu'une livraison ferme.
-function contractCardAgreement(x) {
+// Accord commercial : une ligne par produit ; pour ce que le partenaire achète, la vente du mois face au plafond
+function contractPartsAgreement(x) {
   const a = x.raw;
-  let html = `<div class="card"><h4>${MARKETS[a.country].name} · accord commercial</h4>`;
-  html += `<p class="rule">${contractBadge(x.state)} · ${fmt(a.years)} ans, jusqu’au ${x.endText}${a.customsCut ? `, douane réduite de ${fmt(a.customsCut * 100)} %` : ''}.</p>`;
+  const head = `<b>${MARKETS[a.country].name} · accord commercial</b> ${contractBadge(x.state)}<br><small>${fmt(a.years)} ans, jusqu’au ${x.endText}${a.customsCut ? ` · douane −${fmt(a.customsCut * 100)} %` : ''}</small>`;
+  let short = '', detail = '<table>';
   for (const l of a.lines) {
-    const g = l.good;
-    html += `<p><b>${GOODS[g].name}</b> : ${l.side === 'buy' ? `${MARKETS[a.country].name} achète à Rasi à ${fmt(l.price)} l’unité` : `Rasi achète à ${fmt(l.factor * 100)} % du prix mondial`}${l.monthly ? `, au plus ${cargo(g, l.monthly)} par mois` : ', sans plafond'}.</p>`;
-    if (l.side === 'buy') {
-      const week = (state.agreementWeek || {})[a.id + '|' + g];
-      const left = l.monthly ? Math.max(0, l.monthly - ((state.agreementSold || {})[a.id + '|' + g] || 0)) : null;
-      html += `<p><small>Cette semaine : ${week ? (week.qty > 0.5 ? `${cargo(g, week.qty)} partis` : `<span class="warn">${week.reason || 'rien parti'}</span>`) : 'pas encore évalué cette semaine'}`
-        + `${left !== null ? ` · reste ce mois : ${cargo(g, left)}` : ''} · mois dernier : ${cargo(g, l.lastMonth || 0)}</small></p>`;
-    }
+    const g = l.good, key = a.id + '|' + g;
+    if (l.side !== 'buy') { short += `<p><b>${GOODS[g].name}</b> : Rasi achète à ${fmt(l.factor * 100)} % du prix mondial${l.monthly ? `, au plus ${cargo(g, l.monthly)} par mois` : ''}.</p>`; continue; }
+    const sold = (state.agreementSold || {})[key] || 0, week = (state.agreementWeek || {})[key];
+    short += `<p><b>${GOODS[g].name}</b> : ${MARKETS[a.country].name} achète à ${fmt(l.price)} l’unité.</p>`
+      + (l.monthly ? contractMeter(sold, l.monthly, `${fmt(sold)} / ${cargo(g, l.monthly)} ce mois`) : `<p><small>${cargo(g, sold)} vendus ce mois, sans plafond</small></p>`);
+    detail += row(GOODS[g].name, `cette semaine : ${week ? (week.qty > 0.5 ? `${cargo(g, week.qty)} partis` : `<span class="warn">${week.reason || 'rien parti'}</span>`) : 'pas encore évalué'} · mois dernier : ${cargo(g, l.lastMonth || 0)}`);
   }
-  html += note('Le produit couvert par l’accord s’échange seul, chaque semaine, sans mission : l’excédent sur la demande intérieure, dans la limite du plafond et du quai.') + '</div>';
-  return html;
+  detail += '</table>' + note('Le produit couvert par l’accord s’échange seul, chaque semaine, sans mission : l’excédent sur la demande intérieure, dans la limite du plafond et du quai.');
+  return { head, short, detail, foot: '' };
 }
-// Prêt bilatéral : encours, retard éventuel (étapes), garantie, et le contrat mixte (remboursement en nature) s'il y en a un
-function contractCardLoan(x) {
+// Prêt bilatéral : encours, retard (étapes), garantie, contrat mixte
+function contractPartsLoan(x) {
   const l = x.raw;
-  let html = `<div class="card"><h4>${MARKETS[x.partner].name} · prêt${l.inKind ? ' (contrat mixte)' : ''}</h4>`;
-  html += `<p class="rule">${contractBadge(x.state)} · emprunté ${fmt(l.amount)} à ${pct1(l.rate)} %, mensualité ${fmt(l.monthly)}.</p><table>`;
-  html += row('Encours', fmt(l.principal) + (l.arrears ? ` · arriérés <span class="warn">${fmt(l.arrears)}</span>` : ''));
-  if (l.late) html += row('Retard', `${fmt(l.late)} mois d’arriérés${l.stage >= 9 ? ' · garantie activée' : ''}`);
-  if (l.paidKind) html += row('Remboursé en nature', `${fmt(l.paidKind)}${l.lastKind ? ` <small>(${fmt(l.lastKind)} ce mois)</small>` : ''}`);
-  html += row('Garantie', guaranteeText(l.guarantee));
-  html += '</table>' + note(`Pénalité à ${fmt(LOANS.latePenalty)} mois de retard, garantie à ${fmt(LOANS.lateGuarantee)}, défaut à ${fmt(LOANS.lateDefault)}.`) + '</div>';
-  return html;
+  const head = `<b>${MARKETS[x.partner].name} · prêt${l.inKind ? ' (contrat mixte)' : ''}</b> ${contractBadge(x.state)}<br><small>${fmt(l.amount)} à ${pct1(l.rate)} %, mensualité ${fmt(l.monthly)}</small>`;
+  let short = cLabel('Remboursé') + contractMeter(Math.max(0, l.amount - l.principal), l.amount, `encours ${fmt(l.principal)}`);
+  if (l.arrears) short += `<p><span class="stamp">Arriérés</span> <small class="warn">${fmt(l.arrears)}${l.late ? `, ${fmt(l.late)} mois de retard` : ''}${l.stage >= 9 ? ' · garantie activée' : ''}</small></p>`;
+  short += `<p><small>Garantie : ${guaranteeText(l.guarantee)}</small></p>`;
+  let detail = '<table>';
+  if (l.paidKind) detail += row('Remboursé en nature', `${fmt(l.paidKind)}${l.lastKind ? ` <small>(${fmt(l.lastKind)} ce mois)</small>` : ''}`);
+  detail += row('Fin prévue', x.endText);
+  detail += '</table>' + note(`Pénalité à ${fmt(LOANS.latePenalty)} mois de retard, garantie à ${fmt(LOANS.lateGuarantee)}, défaut à ${fmt(LOANS.lateDefault)}.`);
+  return { head, short, detail, foot: '' };
 }
-// La carte d'un engagement, selon son genre
-function contractCard(x) {
-  if (x.kind === 'Livraison') return contractCardDelivery(x);
-  if (x.kind === 'Achat') return contractCardSupplier(x);
-  if (x.kind === 'Accord commercial') return contractCardAgreement(x);
-  if (x.kind && x.kind.startsWith('Prêt')) return contractCardLoan(x);
-  return '';
+function contractParts(x) {
+  if (x.kind === 'Livraison') return contractPartsDelivery(x);
+  if (x.kind === 'Achat') return contractPartsSupplier(x);
+  if (x.kind === 'Accord commercial') return contractPartsAgreement(x);
+  return contractPartsLoan(x);
+}
+// La carte d'un engagement (format du catalogue) ; full : en grand, avec le détail et les actions
+function contractCard(x, full = false) {
+  const P = contractParts(x), key = 'contract:' + contractKey(x);
+  const card = catalogCard(key, P.head, P.short + (full ? P.detail : ''), full ? P.foot : button('card-open', 'Détail', `data-card="${key}" class="small"`), full);
+  return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="${key}" title="Cliquer pour le détail">`);
 }
 function contractTrack(c) {
   const g = c.good;
@@ -3407,7 +3459,7 @@ function commerceSummary() {
     for (const l of a.lines) {
       let act;
       if (l.side !== 'buy') act = '<small>importé à ce prix automatiquement</small>';
-      else if (state.contracts.some(c => c.partner === a.country && c.good === l.good)) act = '<small>servi par un contrat ferme (voir Relations extérieures › Contrats)</small>';
+      else if (state.contracts.some(c => c.partner === a.country && c.good === l.good)) act = '<small>servi par un contrat ferme (voir Contrats › En cours)</small>';
       else {
         const key = a.id + '|' + l.good, wk = (state.agreementWeek || {})[key];
         const month = (state.agreementSold || {})[key] || 0;
@@ -3848,6 +3900,9 @@ function foreignSummary() {
     ['Contrats de vente', fmt(state.contracts.length)],
     ['Fournisseurs', fmt(Object.values(state.suppliers).reduce((s, x) => s + Object.keys(x).length, 0))],
   ]);
+  // Les contrats signés vivent au Commerce : ici, une ligne et un lien
+  const live = stateContracts().filter(x => x.state !== 'expired'), late = live.filter(x => x.state === 'late' || x.state === 'default').length;
+  if (live.length) html += `<p>${fmt(live.length)} contrat${live.length > 1 ? 's' : ''} en cours${late ? `, <span class="warn">${fmt(late)} en retard</span>` : ''} : ils se suivent au Commerce. ${goBtn('Contrats', 'commerce', 'Contrats', 'En cours')}</p>`;
   // Offres : une carte par négociation
   html += '<h3>Offres rapportées par les missions</h3>';
   if (!state.offers.length) html += note('Aucune offre en attente. Une mission rapporte une à trois offres : véridiques, mais jamais toute la table du pays.');
@@ -3949,7 +4004,8 @@ function cardModalHtml() {
   const [kind, id] = ui.cardOpen.split(':');
   const rec = kind === 'rec' && (state.recs || []).find(r => r.id === Number(id));
   const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, null, true) : rec ? recCardHtml(rec, true)
-    : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true) : '';
+    : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true)
+    : kind === 'contract' ? (x => x ? contractCard(x, true) : '')(stateContracts().find(x => contractKey(x) === id)) : '';
   if (!html) { ui.cardOpen = null; return ''; }
   return `<div class="card-modal">${html}</div>`;
 }
@@ -4640,6 +4696,17 @@ function setupUi() {
       const k = e.target.dataset.rs, c = (ui.rs = ui.rs || {})[k] = rsChoice(k);
       if (e.target.dataset.rsf === 'pace') c.pace = RESEARCH.paces[e.target.value] ? e.target.value : 'normal';
       else c.teams = Math.min(maxTeams(), Math.max(1, Math.round(Number(e.target.value) || 1)));
+      render();
+      return;
+    }
+    // Robinet annuel des entreprises publiques (Finances) : mode et valeur, comme le plafond des Travaux publics
+    if (e.target.dataset.entCap) {
+      const c = entCapCfg(), f = e.target.dataset.entCap;
+      if (f === 'mode') c.mode = WORKS_CAP_MODES[e.target.value] ? e.target.value : 'absolute';
+      else if (f === 'absolute') c.absolute = Math.max(0, Math.round(Number(e.target.value) || 0));
+      else c[f] = clamp((Number(e.target.value) || 0) / 100, 0, 1);
+      entCapState().cap = entCapAmount();
+      e.target.blur();
       render();
       return;
     }

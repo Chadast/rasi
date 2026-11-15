@@ -1202,6 +1202,82 @@ function worksCapWeek() {
   if (heldProjects('treasury').length) { for (const p of heldProjects('cap')) p.hold = { kind: 'treasury', cause: 'Trésor vide', day: state.day }; return; }
   resumeHeldProjects('cap', left, newYear ? `nouvel exercice ${y} des Travaux publics` : 'le plafond des Travaux publics le permet');
 }
+// ---------- Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics ----------
+// Ce que le Trésor verse sur l'année civile aux entreprises publiques de production : avances de trésorerie, compléments des
+// chantiers programmés. Robinet fermé : plus d'avance, l'entreprise en déficit réduit aussitôt ses effectifs (tapCut).
+const ENT_CAP_PAGE = 'Robinet des entreprises publiques'; // sa page aux Finances › Budget
+const entCapCfg = () => state.entCapCfg || (state.entCapCfg = { mode: ENT_CAP.mode, absolute: ENT_CAP.absolute, publicShare: ENT_CAP.publicShare, gdpShare: ENT_CAP.gdpShare });
+function entCapState() {
+  const y = gameDate().getUTCFullYear();
+  if (!state.entCap) state.entCap = { year: y, spent: 0, cap: 0, by: {}, cuts: 0, base: worksCapBase(y) };
+  return state.entCap;
+}
+// Le plafond de l'année selon le mode (mêmes règles que les Travaux publics : modes relatifs fixés sur l'année close)
+function entCapAmount() {
+  const c = entCapCfg(), b = entCapState().base;
+  if (c.mode === 'absolute') return c.absolute;
+  if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
+  if (state.history.filter(r => r.gdp !== undefined).length < WORKS_CAP.minStatWeeks) return c.absolute;
+  return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
+}
+const entCapLeft = () => { const E = entCapState(); return (E.cap || entCapAmount()) - E.spent; };
+// Un versement du Trésor à une entreprise publique, compté au robinet de l'année (par entreprise et par nature)
+function noteEntCap(t, kind, v) {
+  if (!(v > 0)) return;
+  const E = entCapState(), b = E.by[t] = E.by[t] || { advance: 0, topup: 0 };
+  E.spent += v; b[kind] = (b[kind] || 0) + v;
+}
+// Chaque semaine, avant les avances : changement d'exercice (bilan gardé, compteur remis à zéro), plafond de l'année
+function entCapWeek() {
+  const y = gameDate().getUTCFullYear();
+  let E = entCapState();
+  if (E.year !== y) {
+    state.entCapHist = [...(state.entCapHist || []), { year: E.year, spent: E.spent, cap: E.cap, mode: entCapCfg().mode, by: E.by, cuts: E.cuts || 0 }].slice(-40);
+    addLog(`Exercice ${E.year} du robinet des entreprises publiques clos : ${fmt(E.spent)} versés par le Trésor pour un plafond de ${fmt(E.cap)}.`);
+    E = state.entCap = { year: y, spent: 0, cap: 0, by: {}, cuts: 0, base: worksCapBase(y) };
+  }
+  E.cap = entCapAmount();
+}
+// Robinet fermé : l'entreprise réduit aussitôt l'effectif de tous ses sites (fixes compris, sous le plancher s'il le faut) de la
+// part de ses salaires de la semaine que ses ventes n'ont pas payée, plus 10 % ; l'avance de la semaine est la dernière.
+function tapCut(t, shortfall) {
+  const sites = publicSites(t).filter(f => !f.ruin), wagesWeek = entWagesMonth(t) / WEEKS_PER_MONTH;
+  if (!sites.length || wagesWeek <= 0) return;
+  const share = clamp(shortfall / wagesWeek + SELF_CONTROL.minCut, SELF_CONTROL.minCut, 1);
+  const before = sites.reduce((s, f) => s + Object.values(f.wanted).reduce((x, n) => x + n, 0), 0);
+  for (const f of sites) {
+    const U = staffUnit(f), n = unitsOf(f, f.wanted), n2 = Math.max(0, Math.floor(n * (1 - share) + 1e-9));
+    if (n2 === 0) for (const q in f.wanted) f.wanted[q] = 0;
+    else for (const [q, k] of Object.entries(U)) f.wanted[q] = n2 * k;
+  }
+  const after = sites.reduce((s, f) => s + Object.values(f.wanted).reduce((x, n) => x + n, 0), 0);
+  if (after >= before) return;
+  entCapState().cuts = (entCapState().cuts || 0) + 1;
+  const msg = `${ENTERPRISES[t].name} : robinet annuel des entreprises publiques fermé, plus d’avance du Trésor. Effectif ramené de ${fmtP(before)} à ${fmtP(after)} personnes, ce que leurs ventes paient (sites fixes et planchers compris).`;
+  addLog(msg);
+  pushEvent('tapcut:' + t, 0, msg, goTo('finance', 'Budget', ENT_CAP_PAGE));
+}
+// Doctrine mixte (et programme d'expansion) : l'entreprise choisit elle-même où bâtir un nouveau site. Parmi les cases possibles,
+// celles où quelqu'un habite à moins d'une case (sinon ses postes restent vides), au plus près en charrette d'un entrepôt ou d'un
+// port qui prend sa production ; à égalité, la case qui a le plus de terre libre.
+function entSiteCell(t) {
+  const tpl = PROJECTS[facilityTemplate(t)], g = FACILITIES[t].output;
+  const cells = state.cells.filter(c => isLandCell(c) && !siteError(tpl, c));
+  if (!cells.length) return null;
+  const dests = warehouses().filter(w => takesOutput(w, g)).map(cellOf), port = cellOf(portDepot());
+  const score = new Map(cells.map(c => [c, (housedNear(c) ? 0 : 1e6) + (dests.length ? Math.min(...dests.map(d => cartDays(d, c))) : travelDays(port, c))]));
+  return cells.sort((a, b) => score.get(a) - score.get(b) || freeHa(b) - freeHa(a))[0];
+}
+// Lance un nouveau site d'une entreprise publique à l'endroit qu'elle choisit ; renvoie l'erreur, ou null
+function launchEntSite(t) {
+  const c = entSiteCell(t);
+  if (!c) return 'aucune case ne convient';
+  const p0 = createProject(facilityTemplate(t));
+  p0.x = c.x; p0.y = c.y;
+  const err = launchProject(p0);
+  if (err) state.projects = state.projects.filter(x => x !== p0);
+  return err;
+}
 // Défaut du Trésor : ce qu'il ne peut plus payer. Quatre cas dans le jeu : dépenses en capital sans financement (chantiers suspendus),
 // salaires et fonctionnement impayés (arriérés), pénalités commerciales dues, mensualités de prêts étrangers impayées.
 function treasuryDefaultCauses() {
@@ -3015,16 +3091,16 @@ function stateContracts() {
   }
   return out.map(x => ({ ...x, startText: rename(x.start), endText: rename(x.end) }));
 }
-// En cartes, 3 par ligne : une par engagement, sans défilement interne (la carte grandit avec son contenu).
+// En cartes courtes, toutes de la même taille (format du catalogue) ; un clic ouvre le détail en grand.
 // Les plus urgents d'abord (en retard ou en défaut, puis en préavis, puis actifs).
 function stateContractsHtml() {
   const all = stateContracts(), list = all.filter(x => x.state !== 'expired');
-  let html = '<h3>Contrats entre États</h3>';
+  let html = '<h3>Contrats en cours</h3><p class="sub">Tous les engagements de Rasi envers l’étranger : livraisons, achats, accords commerciaux et prêts. Cliquez une carte pour le détail.</p>';
   const arch = archivedContractsHtml(all.filter(x => x.state === 'expired'));
-  if (!list.length) return html + note('Aucun contrat en cours. Les missions rapportent des offres (livraison, achat, accord, prêt) ; on peut les signer telles quelles ou contre-proposer.') + arch;
+  if (!list.length) return html + note('Aucun contrat en cours. Les missions des Relations extérieures rapportent des offres (livraison, achat, accord, prêt) ; on peut les signer telles quelles ou contre-proposer.') + arch;
   const order = { late: 0, default: 0, notice: 1, active: 2, expired: 3 };
-  html += '<div class="cards contracts">' + list.sort((a, b) => order[a.state] - order[b.state]).map(contractCard).join('') + '</div>';
-  return html + note('Un seul écran pour tous les engagements de Rasi envers l’étranger : livraisons, fournisseurs, accords commerciaux et prêts.') + arch;
+  html += '<div class="catalog contracts">' + list.sort((a, b) => order[a.state] - order[b.state]).map(x => contractCard(x)).join('') + '</div>';
+  return html + arch;
 }
 // Archive : contrats arrivés à terme ou résiliés, fournisseurs, accords et prêts terminés, obligations remboursées
 function archivedContractsHtml(expired) {
@@ -3486,7 +3562,7 @@ function openFacility(p, type) {
   for (const r of friches().filter(x => x.type === type && x.x === p.x && x.y === p.y)) removeFacility(r); // la friche est déblayée
   const d = depotById(p.depotId);
   const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [], openDay: state.day,
-    staffMin: p.firmId ? 0 : Object.values(def.start).reduce((t, n) => t + n, 0) }; // un site public part avec son effectif de départ comme minimum (l'ajustement automatique ne descend pas en dessous)
+    staffMin: 0 }; // plancher de l'État : aucun tant que le joueur n'en fixe pas (l'effectif de départ bloquait toute baisse, d'où la crise des vivres)
   for (const q in def.max) f.workers[q] = 0;
   // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
   const shared = state.facilities.some(o => o.depotId === d.id);
@@ -3921,16 +3997,23 @@ function treasuryAdvances() {
     const repay = Math.min(T.advance, T.cash - T.capital / 3);
     T.cash -= repay; T.advance -= repay; flow('advanceRepaid', repay);
   }
+  // Entreprises publiques de production : l'avance passe par le robinet annuel (Finances) ; robinet fermé, c'est la dernière
+  // (dépassement d'une semaine au plus) et l'entreprise réduit aussitôt ses effectifs à ce que ses ventes paient
+  entCapWeek();
   for (const t in state.enterprises) {
     const ent = state.enterprises[t];
     ent.advance = ent.advance || 0;
+    ent.advHist = [0, ...(ent.advHist || [])].slice(0, SELF_CONTROL.weeks); // avances des dernières semaines (autocontrôle)
     if (ent.cash < 0) {
-      const adv = -ent.cash;
+      const adv = -ent.cash, left = entCapLeft();
       if (!ent.advance) addLog(`Le Trésor fait une avance aux ${ENTERPRISES[t].name} : leurs ventes ne couvrent plus leurs charges.`);
       ent.cash = 0;
       ent.advance += adv;
       ent.advanced = (ent.advanced || 0) + adv;
+      ent.advHist[0] += adv;
       state.pendingAdvances = (state.pendingAdvances || 0) + adv;
+      noteEntCap(t, 'advance', adv);
+      if (adv > left + 1e-6) tapCut(t, adv);
       continue;
     }
     if (ent.advance <= 0) continue;
@@ -4037,15 +4120,15 @@ function enterpriseInvest() {
     state.enterprises[t].investFail = null; // dernier échec du lancement (case indisponible), affiché jusqu'au mois suivant
     if (!st.ok) continue;
     const before = state.projects.length;
-    if (st.newSite) { // doctrine mixte : un nouveau site, à l'endroit que le catalogue choisirait
-      const p0 = createProject(facilityTemplate(t)), err = launchProject(p0);
-      if (err) { state.projects = state.projects.filter(x => x !== p0); state.enterprises[t].investFail = `pas de nouveau site possible (${err})`; continue; }
+    if (st.newSite) { // doctrine mixte : un nouveau site, à l'endroit que l'entreprise choisit (entSiteCell)
+      const err = launchEntSite(t);
+      if (err) { state.enterprises[t].investFail = `pas de nouveau site possible (${err})`; continue; }
     } else if (createExpansion(st.site)) continue;
     const p = state.projects[before];
     if (!p) continue;
     p.entType = t;
     p.name += ' (sur ses bénéfices)';
-    addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
+    addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site en ${cellName(p)}, emplacement choisi par l’entreprise (près d’un entrepôt, avec des habitants à côté), financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
       : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ).`);
   }
 }
@@ -4196,11 +4279,7 @@ function unlockExpansionSlot(t, s) {
   if (s.kind === 'expand') {
     const f = facilityById(s.facilityId);
     err = f ? createExpansion(f) : 'le site n’existe plus';
-  } else {
-    const p0 = createProject(facilityTemplate(t));
-    err = launchProject(p0);
-    if (err) state.projects = state.projects.filter(x => x !== p0);
-  }
+  } else err = launchEntSite(t); // un nouveau site, à l'endroit que l'entreprise choisit
   if (err) {
     s.status = 'impossible'; s.why = err;
     recordChoice('Entreprises publiques', `programme d’expansion : ${ENTERPRISES[t].name}`, `chantier impossible (${err}) ; la somme reste bloquée`);
@@ -4215,8 +4294,8 @@ function unlockExpansionSlot(t, s) {
   const real = projectPlan(p).total;
   if (real > s.cost + 0.5) {
     const over = real - s.cost;
-    if (over <= spendableCapital()) { ent.cash += over; ent.capital += over; state.pendingCapital += over; addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
-    else addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu ; le Trésor ne peut pas compléter pour l’instant.`);
+    if (over <= spendableCapital() && over <= entCapLeft()) { ent.cash += over; ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
+    else addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu ; le Trésor ne peut pas compléter pour l’instant${over > entCapLeft() ? ' (robinet annuel des entreprises publiques atteint)' : ''}.`);
   }
   s.status = 'launched'; s.projectId = p.id; s.realCost = real;
   ent.expansion.spent += s.cost;
@@ -5905,13 +5984,41 @@ const staffUnit = f => FACILITIES[f.type].crew || { N: 1 };
 const unitsOf = (f, staff) => Math.floor(Math.min(...Object.entries(staffUnit(f)).map(([q, n]) => (staff[q] || 0) / n)) + 1e-9);
 const unitSize = f => Object.values(staffUnit(f)).reduce((t, n) => t + n, 0);
 const adjStaff = f => Object.keys(staffUnit(f)).reduce((t, q) => t + (f.wanted[q] || 0), 0);
-// Sites publics : mode automatique (par défaut) ou fixe, et effectif minimal (en personnes) ; les sociétés privées sont toujours en automatique
-// État entrepreneur : l'effectif de chaque site public est le vôtre (fixe) ; sinon automatique, sauf site repris en main
-const staffMode = f => f.firm ? 'auto' : fxS('entDoctrine') === 'etat' ? 'fixed' : f.staffMode || 'auto';
+// Sites publics : mode automatique ou fixe, et effectif minimal (plancher, en personnes) ; les sociétés privées sont toujours en automatique.
+// État entrepreneur : l'État règle l'emploi à sa guise, site par site (fixe par défaut, ou automatique au-dessus du plancher).
+// Doctrine mixte : les entreprises embauchent selon leurs ventes (toujours automatique) et suivent le plancher fixé par l'État.
+function staffMode(f) {
+  if (f.firm) return 'auto';
+  const d = fxS('entDoctrine');
+  return d === 'mixte' ? 'auto' : d === 'etat' ? f.staffMode || 'fixed' : f.staffMode || 'auto';
+}
 const staffMin = f => f.firm ? 0 : f.staffMin || 0;
 const freeActives = q => Math.max(0, freeForResearch(q) - ((state.researchStaff || {})[q] || 0));
 const siteOwnerName = f => f.firm ? (firmById(f.firm) || {}).name || 'Société privée' : ENTERPRISES[f.type].name;
 const coverText = c => c === null || c === undefined ? '—' : c === Infinity || c > 99 ? 'plus de 99 sem.' : `${fmt(c)} sem.`;
+// Autocontrôle : la part des charges des dernières semaines qu'une entreprise publique a dû se faire avancer par le Trésor
+// (au moins 10 %, au plus 25 %) ; 0 si elle n'a rien reçu. Ses sites en effectif automatique la retranchent chaque mois.
+function selfControlCut(t) {
+  const adv = ((state.enterprises[t] || {}).advHist || []).reduce((s, x) => s + x, 0);
+  if (adv < 1) return 0;
+  const wages = entWagesMonth(t) * SELF_CONTROL.weeks / WEEKS_PER_MONTH;
+  return clamp(wages > 0 ? adv / wages : 1, SELF_CONTROL.minCut, SELF_CONTROL.maxCut);
+}
+// Parties antérieures (à chaque chargement, sans effet la seconde fois) : le plancher par défaut (l'effectif de départ du site,
+// qui empêchait toute baisse) disparaît, un plancher réglé par le joueur reste ; en doctrine mixte, il n'y a plus d'effectif fixe :
+// un site qui l'était garde son effectif comme plancher.
+function migrateMixedStaffing() {
+  if (!state.floorsReset) {
+    state.floorsReset = true;
+    const reset = state.facilities.filter(f => !f.firm && f.staffMin > 0 && f.staffMin === Object.values(FACILITIES[f.type].start || {}).reduce((t, n) => t + n, 0));
+    for (const f of reset) f.staffMin = 0;
+    if (reset.length) addLog(`Planchers d’effectif : ${fmtP(reset.length)} site${reset.length > 1 ? 's' : ''} public${reset.length > 1 ? 's' : ''} perd${reset.length > 1 ? 'ent' : ''} le plancher par défaut (son effectif de départ), qui empêchait toute baisse ; l’État fixe désormais lui-même les planchers qu’il veut (fiche d’entreprise).`);
+  }
+  if (fxS('entDoctrine') !== 'mixte') return;
+  const moved = state.facilities.filter(f => !f.firm && f.staffMode === 'fixed');
+  for (const f of moved) { f.staffMin = Math.max(f.staffMin || 0, adjStaff(f)); f.staffMode = 'auto'; }
+  if (moved.length) addLog(`Doctrine mixte : ${fmtP(moved.length)} site${moved.length > 1 ? 's' : ''} en effectif fixe passe${moved.length > 1 ? 'nt' : ''} en automatique, avec leur effectif comme plancher de l’État.`);
+}
 function staffAdjustMonth() {
   const S = STAFFING, done = [];
   const free = Object.fromEntries(QS.map(q => [q, Math.floor(freeActives(q) + 1e-9)]));
@@ -5919,14 +6026,16 @@ function staffAdjustMonth() {
     if (f.ruin) continue;
     const e = entOf(f);
     if (!e || e.closed) continue;
-    const g = FACILITIES[f.type].output, cover = producerCover(e, g);
+    const g = FACILITIES[f.type].output, cover = producerCover(e, g), drink = f.firm ? 0 : selfControlCut(f.type);
     f.cover = cover;
-    if (staffMode(f) !== 'auto' || cover === null || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
+    if (staffMode(f) !== 'auto' || (cover === null && !drink) || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
     const U = staffUnit(f), n = unitsOf(f, f.wanted), size = unitSize(f);
     const minU = Math.ceil(staffMin(f) / size - 1e-9);
     const maxU = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => maxOf(f, q) / k)) + 1e-9);
     let n2 = n;
-    if (cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step))); // baisse : 10 % de l'effectif actuel
+    // Une entreprise qui vit d'avances n'embauche plus et réduit, quelle que soit la couverture, jusqu'au plancher de l'État
+    if (drink) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * drink)));
+    else if (cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step))); // baisse : 10 % de l'effectif actuel
     else if (cover < S.coverLow) {
       if (f.fishCapped) continue; // pêcherie bridée par le quota ou le repos : le stock bas ne vient pas d'un manque de pêcheurs
       const c = recentUnitCost(e);
@@ -5940,14 +6049,15 @@ function staffAdjustMonth() {
     const before = adjStaff(f);
     for (const [q, k] of Object.entries(U)) { if (n2 > n) free[q] -= (n2 - n) * k; f.wanted[q] = n2 * k; }
     const after = adjStaff(f);
-    done.push({ id: f.id, name: `${siteOwnerName(f)} ${cellName(f)}`, before, after, cover });
-    addLog(`${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)}, stock de ${coverText(cover).replace(' sem.', ' semaines')}${n2 > n ? ' de ventes, marge positive' : ''}.`);
+    done.push({ id: f.id, name: `${siteOwnerName(f)} ${cellName(f)}`, before, after, cover, drink: !!drink });
+    addLog(drink ? `${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)} ; l’entreprise vit d’avances du Trésor (${fmt(drink * 100)} % de ses salaires sur ${fmt(SELF_CONTROL.weeks)} semaines), elle réduit${after <= Math.ceil(staffMin(f) - 1e-9) ? ' jusqu’au plancher de l’État' : ''}.`
+      : `${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)}, stock de ${coverText(cover).replace(' sem.', ' semaines')}${n2 > n ? ' de ventes, marge positive' : ''}.`);
   }
   state.staffAdj = { day: state.day, list: done };
   if (done.length) {
-    const down = done.filter(x => x.after < x.before), up = done.filter(x => x.after > x.before);
+    const down = done.filter(x => x.after < x.before && !x.drink), up = done.filter(x => x.after > x.before), drunk = done.filter(x => x.drink);
     const sum = xs => xs.reduce((t, x) => t + Math.abs(x.after - x.before), 0);
-    pushEvent('staffadj', 2, `Effectifs ajustés ce mois : ${[down.length && `${fmtP(down.length)} site${down.length > 1 ? 's' : ''} réduit${down.length > 1 ? 's' : ''} (−${fmtP(sum(down))} personnes, stocks invendus)`, up.length && `${fmtP(up.length)} augmenté${up.length > 1 ? 's' : ''} (+${fmtP(sum(up))}, ventes qui vident les stocks)`].filter(Boolean).join(', ')} : ${done.map(x => `${x.name} ${fmtP(x.before)} → ${fmtP(x.after)}`).join(' ; ')}.`, goTo('holdings'));
+    pushEvent('staffadj', 2, `Effectifs ajustés ce mois : ${[drunk.length && `${fmtP(drunk.length)} site${drunk.length > 1 ? 's' : ''} d’entreprises qui vivent d’avances réduit${drunk.length > 1 ? 's' : ''} (−${fmtP(sum(drunk))} personnes, autocontrôle)`, down.length && `${fmtP(down.length)} site${down.length > 1 ? 's' : ''} réduit${down.length > 1 ? 's' : ''} (−${fmtP(sum(down))} personnes, stocks invendus)`, up.length && `${fmtP(up.length)} augmenté${up.length > 1 ? 's' : ''} (+${fmtP(sum(up))}, ventes qui vident les stocks)`].filter(Boolean).join(', ')} : ${done.map(x => `${x.name} ${fmtP(x.before)} → ${fmtP(x.after)}`).join(' ; ')}.`, goTo('holdings'));
   }
 }
 // Producteurs d'un bien, au pluriel (« fermes » pour les vivres)
@@ -6190,7 +6300,7 @@ const REC_GEN = {
           text: `L’indice des prix a pris ${fmtSigned(up * 100)} % en trois mois. Ce qui renchérit le plus le panier (vivres, bois de chauffe, biens importés) gagnerait à être produit dans le pays, ou importé à moindre douane.`, go: goTo('commerce', 'Marché intérieur', 'Indice des prix') }); } }
     for (const a of marketAlerts()) out.push({ key: a.key, prio: 45, title: 'Places de marché', text: a.text, go: a.go });
     for (const c of state.contracts) if (c.reason) out.push({ key: 'contract:' + c.id, prio: 60, title: `Contrat avec ${MARKETS[c.partner].name} : quelque chose coince`,
-      text: `Le contrat de ${GOODS[c.good].name.toLowerCase()} avec ${MARKETS[c.partner].name} bloque : ${c.reason}. Une livraison manquée coûte une pénalité et dégrade la relation.`, go: goTo('foreign', 'Contrats') });
+      text: `Le contrat de ${GOODS[c.good].name.toLowerCase()} avec ${MARKETS[c.partner].name} bloque : ${c.reason}. Une livraison manquée coûte une pénalité et dégrade la relation.`, go: goTo('commerce', 'Contrats') });
     const L = (state.licenses || []).filter(l => l.status === 'pending');
     if (L.length) out.push({ key: 'licenses', prio: 50, title: 'Licences d’importation en attente',
       text: `${fmt(L.length)} demande${L.length > 1 ? 's' : ''} de licence attend${L.length > 1 ? 'ent' : ''} : ${L.slice(0, 3).map(l => `${l.name} (${GOODS[l.good].name.toLowerCase()})`).join(', ')}. Sans licence, ces entreprises s’arrêtent faute d’intrants.`, go: goTo('commerce', 'Licences d’importation') });
@@ -6395,6 +6505,14 @@ function computeAlerts() {
   const fin = goTo('finance'), works = goProjects();
   // Événements récents (prospection, recherche, friches…)
   for (const e of state.events || []) if (state.day - e.day <= ALERTS.eventWeeks * 7) add(e.key, e.level, e.text, e.go);
+  // Entreprises publiques qui vivent d'avances (autocontrôle), et robinet annuel des entreprises publiques (Finances)
+  for (const t in state.enterprises) {
+    const adv = (state.enterprises[t].advHist || []).reduce((s, x) => s + x, 0);
+    if (adv >= 1) add('drink:' + t, 1, `${ENTERPRISES[t].name} vivent d’avances : ${fmt(adv)} versés par le Trésor en ${fmt(SELF_CONTROL.weeks)} semaines. Leurs sites en effectif automatique réduisent chaque mois (jusqu’au plancher) ; les sites en effectif fixe ne bougent pas.`, goTo('holdings', 'Entreprises publiques'));
+  }
+  { const E = entCapState(), cap = E.cap || entCapAmount(), go = goTo('finance', 'Budget', ENT_CAP_PAGE);
+    if (cap > 0 && E.spent >= cap) add('entcap', 0, `Robinet des entreprises publiques fermé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus d’avance jusqu’au 1er janvier ${E.year + 1} ; une entreprise en déficit réduit ses effectifs à ce que ses ventes paient.`, go);
+    else if (cap > 0 && E.spent >= cap * ENT_CAP.warnShare) add('entcap', 1, `Robinet des entreprises publiques : ${fmt(E.spent / cap * 100)} % du plafond de l’année déjà versés (${fmt(E.spent)} sur ${fmt(cap)}).`, go); }
   // Recherche bloquée
   for (const p of (state.research && state.research.programs) || []) if (p.paused) add('rpause:' + p.tech, 1, `Recherche bloquée : « ${TECHS[p.tech].name} » (${p.paused}).`, goTo('research', 'Filières'));
   // Chaînes de production : pénurie imminente d'un intrant (sites et chantiers)
@@ -6442,7 +6560,7 @@ function computeAlerts() {
     const req = requiredVolume(c);
     if (!req) continue;
     const due = req * dom / 30.44;
-    if ((c.monthDelivered || 0) < due * ALERTS.lateShare) add('late:' + c.id, 0, `Livraison en retard pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered || 0)} expédiés sur ${fmt(due)} exigés à ce jour${c.reason ? ` (${c.reason})` : ''}.`, goTo('commerce', 'Accords commerciaux'));
+    if ((c.monthDelivered || 0) < due * ALERTS.lateShare) add('late:' + c.id, 0, `Livraison en retard pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered || 0)} expédiés sur ${fmt(due)} exigés à ce jour${c.reason ? ` (${c.reason})` : ''}.`, goTo('commerce', 'Contrats'));
   }
   // Contrats en danger : ce qui reste à livrer ce mois dépasse les invendus des producteurs et leur production d'ici la fin du mois
   { const owe = {}, weeksLeft = Math.max(0, (30.44 - dom) / 7);
@@ -6451,7 +6569,7 @@ function computeAlerts() {
       const left = owe[g].reduce((t, [, l]) => t + l, 0), can = stockOwners(g).prod + sndOldStock(g) + localOutput(g) * weeksLeft;
       if (can >= left) continue;
       for (const [c, l] of owe[g]) if (!A.some(a => a.key === 'late:' + c.id))
-        add('risk:' + c.id, 1, `Contrat en danger : ${MARKETS[c.partner].name} attend encore ${cargo(g, l)} ce mois-ci ; le pays n’en aura que ${cargo(g, can)} (invendus des producteurs et production d’ici la fin du mois${owe[g].length > 1 ? ', pour tous les contrats de ce bien' : ''}). Pénalité si le volume manque.`, goTo('commerce', 'Accords commerciaux'));
+        add('risk:' + c.id, 1, `Contrat en danger : ${MARKETS[c.partner].name} attend encore ${cargo(g, l)} ce mois-ci ; le pays n’en aura que ${cargo(g, can)} (invendus des producteurs et production d’ici la fin du mois${owe[g].length > 1 ? ', pour tous les contrats de ce bien' : ''}). Pénalité si le volume manque.`, goTo('commerce', 'Contrats'));
     }
   }
   // Délégations venues pour un renouvellement : « À surveiller », puis « Urgent » le dernier mois avant le terme
@@ -8025,7 +8143,7 @@ function ensureMoneyState() {
   if (!state.techIdle) state.techIdle = {};
   for (const x of state.firms || []) if (x.closed) { const f = facilityById(x.facilityId); if (f && !f.ruin) f.ruin = { since: state.day, firmName: x.name }; }
   // Patch 2, lot 6 (ajout) : les sites publics d'une partie antérieure reçoivent leur effectif de départ comme minimum
-  for (const f of state.facilities) if (!f.firm && f.staffMin === undefined) f.staffMin = Object.values(FACILITIES[f.type].start).reduce((t, n) => t + n, 0);
+  for (const f of state.facilities) if (!f.firm && f.staffMin === undefined) f.staffMin = 0;
   // Phase 2 : gisements déjà reconnus, taille des gisements, sièges des ministères hérités d'une partie antérieure
   for (const c of state.cells) {
     if (c.surveyed && c.deposit && !c.found) { c.found = c.deposit; c.studied = true; }
@@ -8236,6 +8354,7 @@ function describeInput(t) {
   const v = t.type === 'checkbox' ? (t.checked ? 'oui' : 'non') : t.value;
   const ds = t.dataset;
   if (ds.budget) return ['Finances', `budget de fonctionnement ${bureauName(ds.budget)} : ${v} %`];
+  if (ds.entCap) return ['Finances', ds.entCap === 'mode' ? `robinet des entreprises publiques : mode « ${WORKS_CAP_MODES[v] || v} »` : `robinet des entreprises publiques (${(WORKS_CAP_MODES[ds.entCap] || '').toLowerCase()}) : ${v}${ds.entCap === 'absolute' ? ' par an' : ' %'}`];
   if (ds.worksCap) return ['Travaux publics', ds.worksCap === 'mode' ? `plafond de dépense : mode « ${WORKS_CAP_MODES[v] || v} »` : `plafond de dépense (${(WORKS_CAP_MODES[ds.worksCap] || '').toLowerCase()}) : ${v}${ds.worksCap === 'absolute' ? ' par an' : ' %'}`];
   if (ds.rate) return ['Finances', `${{ customs: 'douane à l’importation', dividend: 'dividende des entreprises publiques', corporate: 'impôt sur les sociétés' }[ds.rate]} : ${v} %`];
   if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', techPerYear: 'techniciens par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
@@ -8249,7 +8368,7 @@ function describeInput(t) {
   if (ds.prospectTeams) return ['Économie', `équipes de prospection : ${v}`];
   if (ds.staff) return ['Économie', `effectif ${ds.q} de ${facilityName(facilityById(Number(ds.staff)))} : ${v}`];
   if (ds.staffMode) return ['Économie', `effectif de ${facilityName(facilityById(Number(ds.staffMode)))} : ${v === 'fixed' ? 'fixe' : 'automatique'}`];
-  if (ds.staffMin) return ['Économie', `effectif minimal de ${facilityName(facilityById(Number(ds.staffMin)))} : ${v}`];
+  if (ds.staffMin) return ['Économie', `plancher d’effectif de ${facilityName(facilityById(Number(ds.staffMin)))} : ${v}`];
   if (ds.reserve) return ['Commerce', `réserve de ${GOODS[ds.good].name.toLowerCase()} à ${depotById(Number(ds.reserve)).name} : ${v}`];
   if (ds.policyRegime) return ['Commerce', `politique commerciale, ${TRADE_FAMILIES[ds.policyRegime].name.toLowerCase()} : ${TRADE_POLICY.regimes[v] || v}`];
   if (ds.policyCap) return ['Commerce', `politique commerciale, ${TRADE_FAMILIES[ds.policyCap].name.toLowerCase()} : plafond de ${v} par mois`];
@@ -8351,6 +8470,7 @@ function applyState(s) {
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();
+  migrateMixedStaffing();
   migrateFishing();
   hover = selected = null;
   ui.project = null;
