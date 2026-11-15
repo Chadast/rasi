@@ -133,9 +133,36 @@ Il absorbe l'ancien choix « Terres déjà occupées » : l'indemnité que paie 
 - **À construire** : le cadastre recense un certain nombre de cases par mois autour de son bureau ; sans cela, les titres ne veulent rien dire. La vente libre des titres viendra avec le capital (v4).
 - Les lotissements restent toujours préparés par l'État (règle du Gouverneur).
 
-### Où vivent les gens (à concevoir, avant la Santé)
+### Où vivent les gens (validé, avant la Santé)
 
-Constat dans le code : tous les arrivants s'installent à la case du débarquement ; on n'en sort que quand un camp est laissé en hameau (une part de ses ouvriers). Personne ne va vers les emplois, la terre libre ou les places de logement. Un site loin de la capitale ne trouve donc pas de monde autour de lui (un poste se pourvoit depuis sa case ou les 8 voisines). Sujet de l'Intérieur à concevoir : les gens se déplacent vers le travail, la terre et le logement ; les bourgs grandissent en attirant du monde. La Santé en dépend (voir plus bas).
+**Constat dans le code** :
+
+- tout le monde est compté à la case du débarquement ; on n'en sort que quand un camp est laissé en hameau (30 % de ses ouvriers restent) ;
+- le marché du travail est national : un site regarde seulement s'il existe un lieu habité à moins d'une case ; un hameau de 3 personnes suffit à pourvoir 20 postes, et les ouvriers sortent de la réserve nationale sans bouger de la capitale ;
+- les places de logement se bâtissent là où les gens sont comptés, donc surtout à la capitale (1 500 lots, au-delà l'habitat précaire) ;
+- les indépendants sont comptés sur les hectares libres de tous les lieux habités, pas là où ils vivent.
+
+Résultat : la carte de population ne montre presque rien, et les fièvres (camps, hameaux) ne touchent personne.
+
+**Le modèle : chacun habite à portée de son travail.**
+
+1. **Une seule règle** : tout actif habite à portée de son emploi, sa case ou les 8 voisines (environ 6 km de marche, comme pour les camps) ; sa famille vit avec lui. Elle vaut pour tous les postes qui ont un lieu : sites, bureaux et postes de police, entrepôts et port (dockers, charretiers), marchés (commerçants), chantiers (le camp).
+2. **Les gens suivent l'emploi** : un site recrute d'abord parmi ceux qui habitent à portée ; s'il en manque, il recrute ailleurs et l'ouvrier déménage avec sa famille, vers le bourg ou le hameau le plus proche du site ; s'il n'y en a pas, il s'installe à côté et un **hameau spontané** naît (150 lots). Un site ne pourvoit plus 20 postes avec un hameau de 3 personnes.
+3. **Les arrivants passent par le lieu d'arrivée** (port ou poste frontière) : ils s'y logent d'abord, puis partent vers les emplois.
+4. **Le logement suit, si l'État est là** : les ménages bâtissent leurs places là où ils habitent (comme aujourd'hui), seulement là où l'État est présent. Un hameau hors de sa présence reste en habitat précaire : mécontentement, puis fièvres quand la Santé reviendra. Étendre la couverture aux hameaux (poste de police, état civil) devient un vrai choix.
+5. **Les indépendants cultivent là où ils vivent** : quand la terre libre autour de la capitale est prise, les nouveaux indépendants partent vers les bourgs et les hameaux qui ont de la terre (régime foncier et statut des arrivants s'appliquent).
+6. **Un hameau qui grossit demande à devenir un bourg** : à 150 habitants, quand ses lots sont pleins, un dossier de l'Intérieur propose l'urbanisme (lots tracés, 600 places). Le district à 1 000 habitants existe déjà.
+
+**Points tranchés** :
+
+- le déménagement est **immédiat à l'embauche** (la contrainte, c'est le logement) ;
+- **personne ne paie** le déménagement (simplicité) ;
+- **le chômeur reste où il est quelques semaines** (nombre à calibrer), puis part vers le lieu qui a le plus de postes vacants à portée ;
+- seuil du bourg : **150 habitants**, lots pleins.
+
+**À l'écran** : Intérieur › « Où vivent les gens », une ligne par lieu habité (habitants, actifs, emplois à portée, postes vacants, places, habitat précaire, terre libre, arrivées et départs du mois) ; le calque Population de la carte montre la vraie répartition.
+
+**Parties antérieures** : au chargement, les ouvriers de chaque site sont installés au lieu habité le plus proche du site (ou dans un hameau) ; le reste reste à la capitale.
 
 ### Douane : par famille (tranché)
 
@@ -396,5 +423,5 @@ Chiffres à calibrer.
 
 Pas de choix fondateur pour l'instant. Idées gardées pour la reprise :
 
-- **Santé** : elle dépend de « Où vivent les gens » (Intérieur). Aujourd'hui les fièvres ne frappent que les camps et les hameaux, où presque personne ne vit, et la capitale n'en a jamais : un choix sanitaire ne changerait presque rien. Une fois la population répartie, le risque de fièvre porterait sur les lieux entassés (habitat précaire de la capitale et des bourgs, camps, hameaux), et trois politiques auraient un sens : les soins (dispensaires), l'hygiène (savon et puits dans l'habitat précaire), les équipes mobiles (un soignant qui suit les camps). Qui soigne (privé, prestataire, public) reste aux missions de l'État (Gouverneur). Plus tard : la quarantaine au port, avec des épidémies apportées par les navires.
+- **Santé** : elle dépend de « Où vivent les gens » (Intérieur, validé, à coder d’abord). Aujourd'hui les fièvres ne frappent que les camps et les hameaux, où presque personne ne vit, et la capitale n'en a jamais : un choix sanitaire ne changerait presque rien. Une fois la population répartie, le risque de fièvre porterait sur les lieux entassés (habitat précaire de la capitale et des bourgs, camps, hameaux), et trois politiques auraient un sens : les soins (dispensaires), l'hygiène (savon et puits dans l'habitat précaire), les équipes mobiles (un soignant qui suit les camps). Qui soigne (privé, prestataire, public) reste aux missions de l'État (Gouverneur). Plus tard : la quarantaine au port, avec des épidémies apportées par les navires.
 - **Défense** : le jeu n'a qu'un avant-poste pour 100 km de frontière ; il faudrait pouvoir bâtir plusieurs postes frontière (environ 10 km chacun), puis choisir comment tenir la frontière (le passage seulement, les passages, frontière gardée), avec la contrebande et les entrées clandestines à construire. Un début de marine : des **garde-côtes** (une chaloupe dans un port, 1 Q et 4 N, environ 25 km de côte) qui font respecter les quotas de pêche de l'Agriculture sur la côte surveillée, puis plus tard la douane en mer. La force armée (milice, troupe permanente, garnison de la tutelle) attendra une menace.
