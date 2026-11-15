@@ -412,6 +412,20 @@ D'autres viendront au besoin (main-d'œuvre sous contrat, avec le modèle d'immi
 - **Dans le mandat, le ministre signe ; hors du mandat, le dossier vous revient** avec la contre-offre du partenaire. C'est la délégation, cadrée par le besoin.
 - Règle d'export à garder en tête : le développement passe par l'exportation ; un mandat « prix au moins égal au prix intérieur » refuserait presque tout au début. Le mandat par défaut d'un débouché : prix au moins égal au coût de revient prévu du site.
 
+### Qui accepte un contrat de démarrage : la carte des intérêts (validé)
+
+Un pays n'aide à lancer une industrie que si c'est son intérêt.
+
+- **Carte des intérêts**, par pays et par bien, tirée de ce que chaque pays achète et vend (`MARKETS`) :
+  - **favorable** : il achète le bien et ne le produit pas ; il propose un démarrage (acheteur, techniciens détachés, prêt) ;
+  - **neutre** : il ne l'achète ni ne le vend ; au mieux un contrat de vente simple ;
+  - **concurrent** : il vend lui-même le bien ; il refuse de lancer l'industrie, sauf s'il est naïf.
+  - Sur la carte actuelle : huile de palme, Bahari, Irin et le marché lointain favorables ; fer et outils, Bahari et Irin concurrents ; poisson, Miji partagé (il en achète et en vend) ; bois et calcaire, Visiwani et Miji favorables.
+- **Naïveté** (0 à 100, par pays et par bien) : la chance qu'un concurrent accepte quand même. Elle part de la taille du pays (Bahari et Irin environ 10, Miji environ 40, Visiwani, Agba et Aarin environ 60) et baisse à mesure que Rasi exporte ce bien, vers n'importe quel pays (par exemple −2 points par tonne exportée par mois, à calibrer) ; elle ne remonte pas.
+- **Le besoin** : un pays qui manque du bien (demande extérieure, guerre d'Aarin) monte d'un cran : un neutre devient favorable, un concurrent est jugé comme un neutre.
+- **Repli** : un concurrent qui refuse, ou un neutre, propose un **contrat de vente simple** s'il achète le bien (il achètera ce que Rasi produit, sans l'aider à démarrer) ; sinon il refuse, en disant pourquoi.
+- **L'étude de marché révèle** l'intérêt et la naïveté. Sans étude, le ministre répond « intérêts inconnus » et l'étude devient la première étape, comme pour les acheteurs connus des grands programmes. Le ministre s'en sert dans sa réponse à un objectif : « démarrage possible avec Bahari ; Irin refusera, mais achètera ensuite ».
+
 ## Recherche (validé)
 
 ### Réparer le modèle des programmes (pas un choix)
@@ -515,7 +529,7 @@ Un grand programme est un objectif sur plusieurs années (3 à 5), préparé d'a
 - Le ministère pilote fait d'abord l'**étude de faisabilité** (2 à 4 semaines) : plan, coût, durée, conditions, risques.
 - **Le démarrage dépend du budget** : si ce qui reste du plafond des Travaux publics de l'année couvre la première tranche, il démarre tout de suite ; sinon il entre au programme de l'année suivante ; ou le joueur relève le plafond, ou finance autrement (prêt, contrat de démarrage).
 - Des **points d'arrêt** : si une étape échoue (par exemple pas de fer trouvé), le programme s'arrête avant de dépenser la suite.
-- **Règle des 10 niveaux** : un bâtiment public ne dépasse pas le niveau 10 ; au-delà, le ministère bâtit un nouveau bâtiment (programmes, programme de l'année, expansion des entreprises publiques).
+- **Règle des 10 niveaux** : un bâtiment est prévu pour 10 niveaux ; au-delà, le ministre compare une extension de 5 places et un bâtiment neuf (voir « Agrandir un site », plus bas), dans les programmes, le programme de l'année et l'expansion des entreprises publiques.
 
 ### Projets économiques : le joueur fixe l'objectif, le ministre répond
 
@@ -557,3 +571,28 @@ Plus tard, avec la Santé et les districts : dispensaires de district (environ 3
 2. **Le suivi** : chaque mois, une ligne par programme au Gouverneur (avancement réel face au prévu, coût engagé face au prévu, prochaine étape), avec un tampon vert (à l'heure), orange (moins de 3 mois de retard ou moins de 15 % de dépassement) ou rouge (au-delà) ; chaque trimestre, un rapport du ministre pilote (ce qui avance, ce qui bloque — matériaux, ouvriers, plafond, fonds, débouché — et ce qu'il propose) ; un programme rouge envoie une pièce « programme en difficulté » au parapheur (en dossier d'ici là).
 3. **Les revues** (au 1er janvier avec les objectifs annuels, et à mi-parcours) : continuer, ajuster (cible, délai, budget, sur contre-proposition du ministre) ou arrêter.
 4. **L'évaluation finale** : cible atteinte, partielle ou manquée ; coût et délai réels face aux prévus ; effets réels face aux promis ; verdict noté dans la fiche du ministre et rangé aux archives du Gouverneur. Plus tard, avec les personnages, l'écart entre promis et livré servira à juger les propositions suivantes du ministre.
+
+## Agrandir un site : le bâtiment et son équipement (validé)
+
+**Constat** : un niveau coûtait 60 % du site × le niveau atteint, en matériaux et en travail, avec la même équipe au plus ; la durée grandissait autant que le coût, et un site n'avait qu'un agrandissement à la fois. Monter une exploitation forestière du niveau 1 au niveau 10 coûtait 27 fois le site (environ 46 000) : des sites neufs bâtis en parallèle allaient plus vite et coûtaient moins cher. Les ministères ne le savaient pas : le programme d'expansion prenait le chantier le moins cher sans regarder la capacité gagnée, et la recommandation « un site peut grandir » ne comparait rien.
+
+**Nouvelle règle** :
+
+1. **Le bâtiment est prévu pour 10 niveaux.** Un site neuf coûte ce qu'il coûte aujourd'hui : son bâtiment et l'équipement du niveau 1 (les outils du gabarit et un cinquième de son bois scié).
+2. **Un niveau, c'est de l'équipement** (« l'ameublement ») : la moitié de l'équipement du niveau 1, puisqu'un niveau ajoute 50 % de postes ; réglable par type dans `data.js` (pour une pêcherie, surtout la barque). Ce n'est pas un chantier : celui qui paie l'agrandissement aujourd'hui achète l'équipement, la logistique l'amène, et les ouvriers du site l'installent en 2 semaines sans arrêter la production ; un niveau à la fois par site. Le parc de stockage des sites primaires grandit avec le niveau et se paie avec l'équipement (3 t de bois scié par 100 t).
+3. **Au-delà du niveau 10, une extension de 5 places** : un vrai chantier, qui coûte la moitié du bâtiment (matériaux et travail) et prend la moitié du temps du site, puis l'équipement du niveau 11. Les niveaux 12 à 15 ne demandent que leur équipement ; une autre extension mène à 20, et ainsi de suite.
+4. **Ce qui borne toujours** : le gisement (2, 3 ou 5 niveaux), la forêt et la palmeraie de la case, la terre libre (chaque niveau prend ses hectares comme aujourd'hui), les ouvriers libres, les ventes (ajustement des effectifs). Le plafond de 10 niveaux par type (`EXPAND.maxLevelByType`) devient la taille du bâtiment.
+5. **Les ministres comparent les voies** dans toutes leurs propositions (objectifs, grands programmes, recommandations, programme d'expansion) : équiper un niveau, bâtir une extension, ou bâtir un site neuf ailleurs (en parallèle, donc plus vite, mais avec une place dans la file des Travaux publics et une case de plus). Ils donnent le coût, la durée, la terre et les places de chantier, et disent pourquoi. Le programme d'expansion classe par coût pour la capacité gagnée.
+
+Ordres de grandeur, aux prix de 1860 (gabarit seul, sans le parc de stockage) :
+
+| Site | Site neuf | Un niveau | Niveaux 2 à 10 | Niveaux 2 à 10 aujourd'hui | Extension (5 places) |
+|---|---|---|---|---|---|
+| Exploitation forestière | environ 1 700 | environ 165 | environ 1 500 | environ 46 000 | environ 690 |
+| Palmeraie | environ 1 350 | environ 140 | environ 1 250 | environ 36 000 | environ 540 |
+| Carrière de calcaire | environ 2 700 | environ 245 | environ 2 200 | environ 72 000 | environ 1 100 |
+| Mine de fer (gisement : 5 niveaux au plus) | environ 3 600 | environ 330 | niveaux 2 à 5 : environ 1 300 | niveaux 2 à 5 : environ 21 600 | sans objet |
+
+- **Entrepôts et docks** : hors de cette règle (un niveau d'entrepôt est de la surface bâtie) ; leur coût ne change pas.
+- **Parties antérieures** : un site au-delà du niveau 10 reçoit les extensions qu'il lui faut, déjà payées ; un agrandissement en cours finit à son ancien prix.
+- **À trancher, doctrine mixte** : elle interdit aujourd'hui aux entreprises de grandir par niveaux (seulement par des sites neufs). Proposition : elles équipent leurs niveaux d'elles-mêmes, puisque c'est la croissance la moins chère, et bâtissent des sites neufs au-delà.
