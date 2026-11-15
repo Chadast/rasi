@@ -1371,6 +1371,8 @@ const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 // Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte
 // (les sites primaires ont leur propre tampon, SITE_BUFFER)
 const SITE_STORAGE_T = 60;
+// Échéance d'un chantier : au-delà de dix ans au rythme actuel, elle est « indéterminée »
+const ETA_MAX_WEEKS = 520;
 // Avance du Trésor : une entreprise publique à court de trésorerie reçoit une avance, remboursée sur ses ventes futures
 // quand sa trésorerie dépasse un mois de salaires. Pas de dividende tant que l'avance n'est pas remboursée.
 const ADVANCE = { keepMonths: 1 };

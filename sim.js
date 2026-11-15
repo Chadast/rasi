@@ -468,7 +468,8 @@ const cellOf = o => cellAt(o.x, o.y);
 const dateOf = day => new Date(Date.UTC(START.year, 0, 1 + day));
 const DATE_SHORT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const DATE_LONG = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
-const shortDate = day => DATE_SHORT.format(dateOf(day));
+// Une date hors de portée (échéance absurde, valeur manquante) s'affiche « — » au lieu de faire planter la page
+const shortDate = day => { const t = dateOf(day); return isNaN(t.getTime()) ? '—' : DATE_SHORT.format(t); };
 const qtyLabel = (good, q) => `${fmt(q)} ${GOODS[good].unit}`;
 // Tonnes ↔ unités d'un bien (vivres en sacs de 100 kg, poisson en kg)
 const tOf = (g, q) => q * GOODS[g].tons;
@@ -6854,9 +6855,14 @@ function estimateEta(p, d) {
       const queueT = !last ? 0 : state.ships.filter(s => s.arriveDay <= last.arriveDay).reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
       if (last) shipWeeks = Math.max(shipWeeks, Math.max(0, last.arriveDay - state.day) / 7 + queueT / state.port.unloadTPerWeek);
     }
-    const cartWeeks = atPort ? 0 : missing * GOODS[m].tons / Math.max(1e-6, cartsInService(portDepot()) * cartLoad(cellOf(port), cellOf(d)) * 7 / (2 * trip)) + trip / 7;
+    // Charroi : les charrettes du port d'arrivée, sinon celles du pays (le port d'arrivée peut en être dépourvu)
+    const carts = cartsInService(portDepot()) || cartsInService();
+    if (!atPort && carts < 1) { p.eta = null; p.etaReason = 'aucune charrette en service pour acheminer les matériaux (Transports › Charrettes)'; return; }
+    const cartWeeks = atPort ? 0 : missing * GOODS[m].tons / (carts * cartLoad(cellOf(port), cellOf(d)) * 7 / (2 * trip)) + trip / 7;
     weeks = Math.max(weeks, shipWeeks + (atPort ? 0 : trip / 7), cartWeeks);
   }
+  // Au-delà de dix ans au rythme actuel, l'échéance ne veut plus rien dire
+  if (!(weeks <= ETA_MAX_WEEKS)) { p.eta = null; p.etaReason = 'plus de dix ans au rythme actuel'; return; }
   p.eta = state.day + Math.ceil(weeks) * 7;
 }
 
