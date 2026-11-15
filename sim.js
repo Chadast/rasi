@@ -912,7 +912,7 @@ function worksSlots() {
 // Lance les chantiers en attente tant qu'il reste de la place, dans l'ordre de priorité
 function startQueued() {
   const slots = worksSlots();
-  let running = worksOrder().filter(p => p.status === 'active').length;
+  let running = worksOrder().filter(p => p.status === 'active' && !(p.hold && p.hold.kind === 'plan')).length; // suspendu jusqu'au 1er janvier : sa place se libère
   const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
   for (const p of worksOrder()) {
     if (p.status !== 'queued') continue;
@@ -6820,6 +6820,7 @@ const waitingDossiers = () => state.dossiers.filter(d => d.until <= state.day &&
 function decideDossier(id, choice) {
   const d = state.dossiers.find(x => x.id === id);
   if (!d) return null;
+  if (PLAN_EXCEPTIONS.includes(d.type) && choice !== 'postpone') return decidePlanException(d, choice === 'accept');
   if (d.type === 'agreementRenewal' && choice !== 'postpone') {
     const a = (state.agreements || []).find(x => x.id === d.data.agreementId);
     if (a && choice === 'accept') { a.endDay = Math.max(a.endDay, state.day) + Math.round(AGREEMENTS.years * 365.25); a.renewalAsked = false; addLog(`Accord avec ${MARKETS[a.country].name} renouvelé jusqu’au ${shortDate(a.endDay)}.`); }
@@ -7112,9 +7113,9 @@ function workSites() {
       for (const q in p.workers) p.workers[q] = 0;
       if (p.camp) p.camp.occupants = 0;
       p.working = false;
-      p.blockers = [`suspendu : fonds (${p.hold.cause})`];
+      p.blockers = [p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`];
       p.eta = null;
-      p.etaReason = `suspendu : fonds (${p.hold.cause})`;
+      p.etaReason = p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`;
       continue;
     }
     const spent0 = p.spent || 0; // dépense de la semaine, comptée au plafond des Travaux publics (chantiers publics)
@@ -8977,7 +8978,7 @@ function commissionObjectives(year) {
     if (!PROJECTS[type] || dateOf(dueDay).getUTCFullYear() > year) continue;
     const o = mkObjective('building', type, { mandatory: true, source: 'commission', prio: 100, why: `exigé par la commission avant le ${shortDate(dueDay)}` });
     if (objMet(o) || out.some(x => x.key === o.key)) continue;
-    out.push({ ...o, id: state.nextId++, desk: 'commission', author: 'Commission de tutelle' });
+    out.push({ ...o, id: state.nextId++, desk: 'commission', author: 'Commission de tutelle', dueDay });
   }
   return out;
 }
@@ -9188,7 +9189,7 @@ function carryOver() {
   for (const p of worksOrder()) {
     const left = projectLeft(p), plan = projectPlan(p);
     let can = 0;
-    const runs = p.status === 'active' ? !(p.hold && p.hold.kind === 'cap') : running < slots;
+    const runs = p.status === 'active' ? !(p.hold && ['cap', 'plan'].includes(p.hold.kind)) : running < slots;
     if (runs && !(p.hold && p.hold.kind === 'treasury')) { can = Math.min(left, plan.total / Math.max(1, plan.minWeeks) * weeks, capLeft); running++; }
     capLeft -= can;
     if (left - can > 1) out.push({ p, left, carry: left - can, started: p.status === 'active' });
@@ -9291,6 +9292,7 @@ function createPlannedProject(s, o, year) {
   }
   p.status = 'planned';
   p.planYear = year;
+  p.planCost = s.cost || projectPlan(p).total;
   p.objectiveId = o.id;
   p.history.unshift({ day: state.day, msg: `Prévu au programme ${year} (objectif : ${objTitle(o).toLowerCase()}).` });
   return p;
@@ -9317,8 +9319,8 @@ function validatePlanning() {
   for (const o of objs) for (const s of pl.steps[o.id] || []) if (s.kind === 'action' && s.keep) applyPlanAction(s);
   const est = programRows(pl);
   state.plans = state.plans || {};
-  state.plans[year] = { year, validatedDay: state.day, launched: false, cap: est.cap, total: est.total, order,
-    objectives: objs.map(o => ({ id: o.id, kind: o.kind, arg: o.arg, key: o.key, ministry: o.ministry, desk: o.desk, author: o.author, target: o.target, base: o.base, source: o.source, mandatory: o.mandatory, why: o.why,
+  state.plans[year] = { year, validatedDay: state.day, launched: false, cap: est.cap, total: est.total, order, budget: planBudget(est, year),
+    objectives: objs.map(o => ({ id: o.id, kind: o.kind, arg: o.arg, key: o.key, ministry: o.ministry, desk: o.desk, author: o.author, target: o.target, base: o.base, source: o.source, mandatory: o.mandatory, why: o.why, dueDay: o.dueDay ?? null,
       steps: (pl.steps[o.id] || []).filter(s => s.keep).map(s => ({ key: s.key, kind: s.kind, name: s.name || s.text, where: s.where || null, projectId: s.projectId ?? null, cost: s.cost || 0, dropped: s.dropped || null })) })) };
   for (const y in state.plans) if (Number(y) < year - 10) delete state.plans[y];
   state.planning = null;
@@ -9380,6 +9382,7 @@ function launchAnnualPlan(P) {
     }
     p.priority = rank++;
   }
+  for (const p of state.projects.filter(x => x.hold && x.hold.kind === 'plan')) releaseProject(p, `programme ${P.year}`);
   if (state.corpsDismissed && n) recallCorps();
   addLog(`Programme ${P.year} : ${fmt(n)} chantier${n > 1 ? 's' : ''} prévu${n > 1 ? 's' : ''} entre${n > 1 ? 'nt' : ''} dans la file des Travaux publics ; ils démarrent dans l’ordre, selon les équipes et le plafond.`);
 }
@@ -9418,6 +9421,10 @@ function annualPlanWeek() {
   const y = planYearNow();
   const P = planOf(y);
   if (P && !P.launched) launchAnnualPlan(P);
+  if (P) planYearWeek(P);
+  const Q = planOf(y - 1);
+  if (Q && Q.launched && !Q.reviewed) reviewAnnualPlan(Q);
+  planExceptionsWeek(y);
   const N = planOf(y + 1);
   if (N && !N.launched) prepareAnnualPlan(N);
   annualPlanOpen();
@@ -9434,4 +9441,182 @@ function annualPlanOpen() {
   annualPlanInit();
   const y = planYearNow(), m = gameDate().getUTCMonth();
   if (m >= ANNUAL_PLAN.month && y >= ANNUAL_PLAN.firstYear && (state.planDoneFor || 0) < y + 1 && !state.planning) openPlanning(y + 1);
+}
+
+// ---------- Objectifs annuels, lot 2 : budget prévisionnel et exécuté, bilan du 1er janvier, exceptions en dossiers ----------
+// Budget prévisionnel, figé à la validation (octobre) : recettes propres et dépenses courantes au rythme des 12 derniers mois,
+// dotation de l'année visée, chantiers publics du programme ; par ministère, son fonctionnement (au rythme d'aujourd'hui)
+// et ses chantiers au programme (porteur)
+function planBudget(est, year) {
+  const H = state.history.slice(-WEEKS_PER_YEAR), k = H.length ? WEEKS_PER_YEAR / H.length : 0;
+  const sum = f => H.reduce((t, r) => t + (r[f] || 0), 0) * k;
+  const tier = ENDOWMENT.find(e => year - START.year + 1 <= e.upToYear), by = {};
+  const add = (m, f, v) => { if (!m || !(v > 0.5)) return; const x = by[m] = by[m] || { opex: 0, capex: 0 }; x[f] += v; };
+  for (const m in MINISTRY_OPEX) add(m, 'opex', opexRunning(m) * 12);
+  for (const r of est.rows) add(r.ministry, 'capex', r.cost);
+  return { own: sum('own'), endowment: tier ? tier.amount : 0, current: sum('recurring'), works: est.total, cap: est.cap, by };
+}
+// Relevés de l'année du programme : au premier relevé de l'année, la dépense déjà faite par chaque chantier public en cours ;
+// chaque semaine, le fonctionnement consommé par chaque ministère
+function planYearWeek(P) {
+  if (!P.exec) {
+    P.exec = { opex: {}, base: {}, maxId: state.nextId };
+    for (const p of state.projects) if (!selfBuilt(p) && p.status !== 'done') P.exec.base[p.id] = p.spent || 0;
+  }
+  for (const m in MINISTRY_OPEX) { const v = opexRunning(m) / WEEKS_PER_MONTH; if (v > 0) P.exec.opex[m] = (P.exec.opex[m] || 0) + v; }
+}
+// Pourquoi un chantier du programme n'est pas achevé au 31 décembre (matériaux, ouvriers, plafond, fonds)
+function projectMissReason(p, capHit) {
+  if (!p) return 'chantier retiré du programme';
+  if (p.status === 'done') return null;
+  const n = `« ${p.name} »`;
+  if (p.status === 'draft' || p.status === 'planned') return `${n} : n’a pas pu entrer dans la file`;
+  if (p.hold) return `${n} : ${p.hold.kind === 'cap' ? 'plafond' : p.hold.kind === 'plan' ? 'dépassement de coût refusé' : 'fonds'}`;
+  if (p.status === 'queued') return `${n} : jamais démarré (${capHit ? 'plafond' : 'pas de place dans la file'})`;
+  const b = (p.blockers || [])[0] || '';
+  return `${n} : ${!p.working && /manque|camp/.test(b) ? 'matériaux' : !p.working && /ouvrier|corps|actif/.test(b) ? 'ouvriers' : 'pas fini'} (${fmt(Math.round(p.progress * 100))} %)`;
+}
+function objMissReason(o, capHit) {
+  const ids = (o.steps || []).map(s => s.projectId).filter(x => x !== null && x !== undefined);
+  const why = [...new Set(ids.map(id => projectMissReason(projectById(id), capHit)).filter(Boolean))];
+  if (why.length) return why.join(' ; ');
+  if (ids.length) return 'chantiers achevés : leur effet n’a pas suffi';
+  return (o.steps || []).length ? 'les étapes engagées n’ont pas suffi' : 'aucune étape engagée';
+}
+// La fiche du ministre : celui qui a proposé l'objectif ; pour une échéance de la commission, le ministre du porteur
+function objMinister(o) {
+  const P = state.people || {}, all = [P.governor, ...Object.values(P.ministers || {})].filter(Boolean);
+  return (o.desk !== 'commission' && all.find(L => L.name === o.author)) || ministerOf(deskOf(o.ministry)) || null;
+}
+// Le 1er janvier (premier relevé de l'année), le bilan de l'année close : chaque objectif atteint ou manqué, avec la raison ;
+// le budget prévu en octobre face à l'exécuté ; noté dans la fiche de chaque ministre et rangé aux archives du Gouverneur
+function reviewAnnualPlan(Q) {
+  Q.reviewed = true;
+  const R = state.yearReports = state.yearReports || { economy: [], enterprises: [] };
+  const eco = (R.economy || []).find(e => e.year === Q.year) || null;
+  const W = (state.worksCapHist || []).find(h => h.year === Q.year) || null;
+  const capHit = !!W && W.cap > 0 && W.spent >= W.cap - 1;
+  const objectives = Q.objectives.map(o => {
+    const v = objValue(o), met = !!objMet(o, v), L = objMinister(o);
+    return { title: objTitle(o), target: objTargetText(o), value: objFmt(o, v), met, why: met ? '' : objMissReason(o, capHit), ministry: o.ministry, minister: L ? L.name : null, mandatory: !!o.mandatory };
+  });
+  // Exécuté : comptes de l'année close (rapport annuel), exercice des Travaux publics, relevés du programme
+  const X = Q.exec || { opex: {}, base: {}, maxId: Infinity }, by = {};
+  const add = (m, f, v) => { if (!m || !(v > 0.5)) return; const x = by[m] = by[m] || { opex: 0, capex: 0 }; x[f] += v; };
+  for (const m in X.opex) add(m, 'opex', X.opex[m]);
+  for (const p of state.projects) if (!selfBuilt(p)) add(p.ministry, 'capex', p.id in X.base ? (p.spent || 0) - X.base[p.id] : p.id >= X.maxId ? p.spent || 0 : 0);
+  const done = { own: eco ? eco.own : null, endowment: eco ? eco.endowment : null, current: eco ? eco.current : null, works: W ? W.spent : null, cap: W ? W.cap : null, by };
+  const projects = Q.order.map(id => { const p = projectById(id); return { name: p ? p.name : 'chantier retiré', ministry: p ? p.ministry : null, state: !p ? 'retiré' : p.status === 'done' ? 'achevé' : 'reporté' }; });
+  const met = objectives.filter(x => x.met).length;
+  R.plans = [{ year: Q.year, objectives, met, projects, budget: Q.budget || null, done, partial: !Q.exec }, ...(R.plans || []).filter(x => x.year !== Q.year)].slice(0, 40);
+  // Fiche du ministre : objectifs atteints sur proposés, et ceux qu'il a manqués
+  const per = new Map();
+  Q.objectives.forEach((o, i) => {
+    const L = objMinister(o);
+    if (!L) return;
+    const x = per.get(L) || { year: Q.year, met: 0, total: 0, missed: [] };
+    x.total++;
+    if (objectives[i].met) x.met++; else x.missed.push(objectives[i].title);
+    per.set(L, x);
+  });
+  for (const [L, x] of per) L.record = [...(L.record || []).filter(r => r.year !== Q.year), x].slice(-20);
+  const late = projects.filter(x => x.state === 'reporté').length, gov = ministerOf('governor');
+  addLog(`Bilan des objectifs ${Q.year} : ${fmt(met)} sur ${fmt(objectives.length)} atteints ; ${fmt(late)} chantier${late > 1 ? 's' : ''} du programme reporté${late > 1 ? 's' : ''}. Rangé aux archives du Gouverneur, noté dans la fiche des ministres.`);
+  journalOfficiel('governor', gov ? gov.name : '', `Bilan des objectifs ${Q.year}`, `${fmt(met)} objectifs atteints sur ${fmt(objectives.length)}`);
+}
+
+// Exceptions du programme, en dossier (au parapheur quand il existera) : chantier arrêté, dépassement de coût, échéance de la commission
+const PLAN_EXCEPTIONS = ['planBlocked', 'planOverrun', 'planUrgent'];
+// Le remède d'un chantier du programme arrêté : une commande hors réserves (bien importable, ni en stock ni commandé, avec le
+// siège du Commerce), ou un recrutement du corps (ouvriers tous pris, sans poste vacant) ; sans remède, pas de dossier
+function blockedRemedy(p) {
+  const d = depotById(p.depotId);
+  if (d && hqBuilt('commerce')) for (const m in p.materials) {
+    const short = p.materials[m] - p.consumed[m] - (d.stock[m] || 0) - giftOn(p, m), w = materialWhere(m, d);
+    if (short < 1e-6 || GOODS[m].localOnly || w.road + w.port + w.sea >= 0.5) continue;
+    const qty = Math.ceil(short), q = importQuote(m, qty);
+    return { kind: 'import', good: m, qty, cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
+      text: `${GOODS[m].name.toLowerCase()} manque, ni en stock ni commandé`, effect: `Commander ${cargo(m, qty)} hors réserves, livrés au chantier.` };
+  }
+  for (const q in p.labor) {
+    if (p.laborDone[q] >= p.labor[q].monthMen - 1e-9 || (p.workers[q] || 0) > 0 || corpsWanted(q) > corpsHired(q)) continue;
+    const target = Math.min(corpsCap(q), (state.corps[q] || 0) + p.labor[q].max);
+    if (target <= corpsWanted(q)) continue;
+    return { kind: 'corps', q, target, cost: 0, delay: 'le corps recrute 15 % de l’écart par semaine', text: `les ouvriers ${q} du corps sont tous pris`, effect: `Porter le corps des ouvriers à ${fmtP(target)} ${q}.` };
+  }
+  return null;
+}
+function planExceptionCheck(type, p, y) {
+  const A = ANNUAL_PLAN;
+  if (type === 'planBlocked') {
+    if (p.status !== 'active' || p.hold || (p.stuckWeeks || 0) < A.blockedWeeks) return null;
+    const r = blockedRemedy(p);
+    if (!r) return null;
+    return { ministry: 'works', title: `Chantier arrêté : ${p.name}`, text: `Depuis ${fmt(p.stuckWeeks)} semaines, ${p.name} (programme ${y}) n’avance plus : ${r.text}.`,
+      cost: r.cost, delay: r.delay, effect: r.effect, refusal: 'Le chantier attend ; l’objectif peut être manqué.', data: { kind: r.kind, good: r.good, qty: r.qty, q: r.q, target: r.target } };
+  }
+  if (type === 'planOverrun') {
+    if (p.status !== 'active' || p.hold || p.overrunOk || !p.planCost) return null;
+    const est = (p.spent || 0) + projectPlan(p).total * Math.max(0, 1 - p.progress);
+    if (est <= p.planCost * (1 + A.overrunShare)) return null;
+    return { ministry: p.ministry, title: `Dépassement de coût : ${p.name}`, noPenalty: true, acceptLabel: 'Continuer', refuseLabel: 'Suspendre jusqu’au 1er janvier',
+      text: `Prévu ${fmt(p.planCost)} au programme, ${p.name} coûtera environ ${fmt(est)} (+${fmt((est / p.planCost - 1) * 100)} %) : ${fmt(p.spent || 0)} déjà dépensés, le reste au prix d’aujourd’hui.`,
+      cost: 0, delay: 'immédiat', effect: 'Continuer : le surcoût est pris sur le plafond des Travaux publics de l’année.', refusal: `Suspendre le chantier : il reprend le 1er janvier ${y + 1}, en tête du programme.`, data: {} };
+  }
+  // Échéance de la commission : le chantier attend encore dans la file, derrière un chantier sans échéance de la commission
+  // (hors programme, ou ordre changé) ; un seul dossier de ce genre à la fois
+  const P = planOf(y), dueOf = x => { const o = P && P.objectives.find(z => z.mandatory && z.dueDay !== null && z.dueDay !== undefined && z.steps.some(s => s.projectId === x.id)); return o ? o.dueDay : null; };
+  const due = dueOf(p);
+  if (due === null || p.status !== 'queued' || due - state.day > A.urgentMonths * 30.44 || state.dossiers.some(d => d.type === 'planUrgent')) return null;
+  const order = worksOrder().filter(x => x.status === 'queued'), rank = order.indexOf(p) + 1;
+  if (!order.slice(0, rank - 1).some(x => dueOf(x) === null)) return null;
+  const o = { dueDay: due };
+  return { ministry: p.ministry, title: `Échéance de la commission : ${p.name}`, text: `La commission exige ${p.name} avant le ${shortDate(o.dueDay)} ; il attend encore dans la file des Travaux publics (rang n° ${fmt(rank)}).`,
+    cost: 0, delay: 'immédiat', effect: 'Le mettre en tête de la file : il démarre à la première place libre.', refusal: 'Il garde son rang ; l’échéance de la commission peut être manquée.', data: {} };
+}
+// Un dossier d'exception toujours d'actualité ?
+function planExceptionStill(d) {
+  const p = projectById(d.data.projectId);
+  if (!p) return false;
+  if (d.type === 'planUrgent') return p.status === 'queued';
+  return p.status === 'active' && !p.hold && (d.type !== 'planBlocked' || (p.stuckWeeks || 0) >= ANNUAL_PLAN.blockedWeeks);
+}
+// Chaque semaine : avancement des chantiers du programme, dossiers devenus sans objet retirés, nouveaux dossiers
+function planExceptionsWeek(y) {
+  state.dossiers = state.dossiers.filter(d => !PLAN_EXCEPTIONS.includes(d.type) || planExceptionStill(d));
+  for (const p of state.projects) {
+    if (selfBuilt(p) || !(p.planYear === y || p.carriedTo === y) || !['active', 'queued'].includes(p.status)) continue;
+    if (p.status === 'active' && !p.hold) { p.stuckWeeks = p.progress > (p.lastProg ?? -1) + 1e-9 ? 0 : (p.stuckWeeks || 0) + 1; p.lastProg = p.progress; }
+    else p.stuckWeeks = 0;
+    for (const type of PLAN_EXCEPTIONS) {
+      if (state.dossiers.some(d => d.type === type && d.data.projectId === p.id) || ((p.excAt || {})[type] || 0) > state.day) continue;
+      const made = planExceptionCheck(type, p, y);
+      if (!made) continue;
+      state.dossiers.push({ id: state.nextId++, type, day: state.day, until: 0, groups: {}, ...made, data: { ...made.data, projectId: p.id } });
+      addLog(`Exception au programme ${y}, dossier du ministère ${bureauName(made.ministry)} : ${made.title.toLowerCase()}.`);
+    }
+  }
+}
+// Décision sur un dossier d'exception (accepter ou refuser ; reporter suit la règle commune)
+function decidePlanException(d, accept) {
+  const p = projectById(d.data.projectId);
+  if (accept && d.cost > spendableCapital()) { d.until = state.day + DOSSIER.postponeWeeks * 7; return NO_CAPITAL + ' Le dossier attendra.'; }
+  state.dossiers = state.dossiers.filter(x => x !== d);
+  if (!p) return null;
+  p.excAt = { ...(p.excAt || {}), [d.type]: !accept && d.type === 'planUrgent' ? Math.round((Date.UTC(planYearNow() + 1, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000) : state.day + ANNUAL_PLAN.exceptionWeeks * 7 };
+  const what = d.title.toLowerCase();
+  if (accept) {
+    if (d.type === 'planBlocked' && d.data.kind === 'import') placeImport(d.data.good, d.data.qty, false, 'state', null, p.depotId);
+    else if (d.type === 'planBlocked' && d.data.kind === 'corps') { if (state.corpsDismissed) recallCorps(); state.corps[d.data.q] = Math.max(state.corps[d.data.q] || 0, d.data.target); }
+    else if (d.type === 'planOverrun') p.overrunOk = true;
+    else if (d.type === 'planUrgent') p.priority = Math.min(...worksOrder().map(prioOf)) - 1;
+    p.history.unshift({ day: state.day, msg: `Dossier accepté : ${what}.` });
+    addLog(`Dossier accepté : ${what}.`);
+  } else {
+    if (d.type === 'planOverrun') holdProject(p, 'plan', 'reporté au 1er janvier (dépassement de coût refusé)');
+    else changeLoyalty(d.ministry, -LOYALTY.refuse);
+    p.history.unshift({ day: state.day, msg: `Dossier refusé : ${what}.` });
+    addLog(`Dossier refusé : ${what}.${d.noPenalty ? '' : ` Le ministère ${bureauName(d.ministry)} le prend mal.`}`);
+  }
+  return null;
 }

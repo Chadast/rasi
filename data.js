@@ -1664,6 +1664,11 @@ const ANNUAL_PLAN = {
   perMinister: [2, 4],  // chaque ministre propose de 2 à 4 objectifs (moins s'il n'a rien de mesurable à proposer)
   maxSites: 3,          // chantiers proposés au plus pour un même objectif
   prepSlots: 2,         // d'octobre à décembre : les matériaux et le corps des 2 premiers chantiers prévus au moins (plus s'il y a plus de places)
+  // Exceptions qui remontent en dossier pendant l'année (lot 2)
+  blockedWeeks: 4,      // un chantier du programme qui n'avance plus depuis 4 semaines : dossier « chantier arrêté »
+  overrunShare: 0.2,    // un chantier du programme qui coûtera plus de 20 % de plus que prévu en octobre : dossier « dépassement de coût »
+  urgentMonths: 6,      // une échéance de la commission à moins de 6 mois, chantier encore en file : dossier « échéance de la commission »
+  exceptionWeeks: 8,    // après une décision, le même dossier ne revient pas pour ce chantier avant 8 semaines
 };
 // Ce que le jeu sait mesurer. sense : 'min' (atteint à la cible ou au-dessus), 'max' (à la cible ou en dessous), 'done' (fait ou non).
 // unit : l'unité de la cible ('good' : celle du bien, 'money' : monnaie) ; step : pas de réglage de la cible à l'écran.

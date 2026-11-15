@@ -225,6 +225,8 @@ function planProgramHtml(pl) {
 function annualPlanHtml() {
   const y = planYearNow(), P = planOf(y), N = planOf(y + 1);
   let html = '<h3>Objectifs de l’année</h3>';
+  const rev = ((state.yearReports || {}).plans || []).find(x => x.year === y - 1);
+  if (rev) html += `<p><b>Bilan ${rev.year}</b> : ${fmt(rev.met)} objectif${rev.met > 1 ? 's' : ''} atteint${rev.met > 1 ? 's' : ''} sur ${fmt(rev.objectives.length)}, ${fmt(rev.projects.filter(x => x.state === 'reporté').length)} chantier(s) du programme reporté(s) ; budget prévu face à l’exécuté. ${goBtn('Voir le bilan', 'governor', 'Archives : rapports annuels')}</p>`;
   if (!P && !N) {
     const next = Math.max(ANNUAL_PLAN.firstYear, (state.planDoneFor || 0) >= y + 1 || gameDate().getUTCMonth() >= ANNUAL_PLAN.month ? y + 1 : y);
     return html + `<p>Prochain écran des objectifs : le 1er octobre ${next}, pour ${next + 1}. ${next === ANNUAL_PLAN.firstYear ? 'D’ici là, les chantiers se lancent un à un, comme aujourd’hui.' : ''}</p>`;
@@ -250,6 +252,39 @@ const plannedLine = p => {
   const P = planOf(p.planYear), o = P && P.objectives.find(x => x.id === p.objectiveId);
   return `<p><span class="stamp blue">Prévu pour ${p.planYear}</span> au programme${o ? ` (objectif : ${objTitle(o).toLowerCase()})` : ''} : il entre dans la file des Travaux publics le 1er janvier ${p.planYear}. Emplacement : <b>${cellName(p)}</b> ${button('pick-site', 'Changer de lieu…', `data-id="${p.id}"`)} ${button('cancel-project', 'Retirer du programme', `data-id="${p.id}"`)}</p>`;
 };
+// Fiche du ministre : ses bilans annuels (objectifs atteints sur proposés), les manqués au survol
+const recordLine = L => !(L.record || []).length ? '' : '<br><small>Objectifs : ' + L.record.slice(-4).map(r => `<span class="${r.missed.length ? 'kw' : ''}"${r.missed.length ? ` title="Manqués : ${esc(r.missed.join(' ; '))}"` : ''}>${r.year} : ${fmt(r.met)} sur ${fmt(r.total)}</span>`).join(' · ') + '</small>';
+// Bilan d'une année du programme (1er janvier) : objectifs atteints ou manqués et pourquoi ; budget prévu en octobre face à l'exécuté
+function planReviewHtml(rep) {
+  let html = `<p class="dossiers-title">Objectifs de l’année ${rep.year} : ${fmt(rep.met)} atteints sur ${fmt(rep.objectives.length)}</p>`;
+  html += '<table class="grid"><tr><th>Objectif</th><th>Ministre</th><th>Cible</th><th>Au 31 décembre</th><th>Résultat</th></tr>'
+    + rep.objectives.map(o => `<tr><td><b>${o.title}</b>${o.mandatory ? ' <small>(commission)</small>' : ''}</td><td>${o.minister || '—'}<br><small>${bureauName(o.ministry)}</small></td><td>${o.target}</td><td>${o.value}</td>`
+      + `<td>${o.met ? '<span class="stamp blue">Atteint</span>' : `<span class="stamp">Manqué</span><br><small>${esc(o.why)}</small>`}</td></tr>`).join('') + '</table>';
+  const late = rep.projects.filter(x => x.state === 'reporté'), gone = rep.projects.filter(x => x.state === 'retiré');
+  html += `<p>Chantiers du programme : ${fmt(rep.projects.length - late.length - gone.length)} achevés sur ${fmt(rep.projects.length)}${late.length ? ` ; reportés (en tête du programme suivant) : ${late.map(x => x.name).join(', ')}` : ''}${gone.length ? ` ; retirés : ${fmt(gone.length)}` : ''}.</p>`;
+  const B = rep.budget, D = rep.done;
+  if (!B) return html;
+  const v = x => x === null || x === undefined ? '—' : x < -0.5 ? fmtSigned(Math.round(x)) : fmt(Math.round(x));
+  // sens : +1 une recette (moins que prévu, c'est un manque), -1 une dépense (plus que prévu, c'est un dépassement), 0 neutre
+  const line = (label, b, d, sense) => {
+    const gap = b === null || b === undefined || d === null || d === undefined ? null : d - b, bad = gap !== null && sense * gap < -0.5;
+    return `<tr><td>${label}</td><td>${v(b)}</td><td>${v(d)}</td><td class="${bad ? 'neg' : ''}">${gap === null ? '—' : fmtSigned(Math.round(gap)) + (b ? ` <small>(${fmtSigned(Math.round(gap / Math.abs(b) * 100))} %)</small>` : '')}</td></tr>`;
+  };
+  const cb = B.own + B.endowment - B.current, cd = D.own === null ? null : D.own + D.endowment - D.current;
+  html += `<p class="dossiers-title">Budget ${rep.year} : prévu en octobre, exécuté</p>`
+    + '<table class="grid"><tr><th>Poste</th><th>Prévu</th><th>Exécuté</th><th>Écart</th></tr>'
+    + line('Recettes propres (impôts, douane, dividendes…)', B.own, D.own, 1) + line('Dotation de la commission', B.endowment, D.endowment, 1)
+    + line('Dépenses courantes (fonctionnement, intérêts…)', B.current, D.current, -1) + line('<b>Solde courant</b>', cb, cd, 1)
+    + line('Chantiers publics (programme)', B.works, D.works, -1) + line('Plafond des Travaux publics', B.cap, D.cap, 0) + '</table>';
+  const ms = [...new Set([...Object.keys(B.by || {}), ...Object.keys(D.by || {})])].filter(m => BUREAUS.some(b => b.id === m));
+  if (ms.length) {
+    const g = (o, m, f) => Math.round(((o || {})[m] || {})[f] || 0), over = (m, f) => g(D.by, m, f) > g(B.by, m, f) * 1.05 + 1 ? 'neg' : '';
+    html += '<table class="grid"><tr><th>Ministère</th><th>Fonctionnement prévu</th><th>exécuté</th><th>Chantiers prévus</th><th>exécutés</th></tr>'
+      + ms.map(m => `<tr><td>${bureauName(m)}</td><td>${fmt(g(B.by, m, 'opex'))}</td><td class="${over(m, 'opex')}">${fmt(g(D.by, m, 'opex'))}</td>`
+        + `<td>${fmt(g(B.by, m, 'capex'))}</td><td class="${over(m, 'capex')}">${fmt(g(D.by, m, 'capex'))}</td></tr>`).join('') + '</table>';
+  }
+  return html + note('Le budget prévu est figé à la validation des objectifs, le 1er octobre : recettes propres et dépenses courantes au rythme des 12 mois d’avant, dotation de l’année, chantiers du programme (reportés compris) et plafond estimé ; par ministère, son fonctionnement au rythme d’alors et ses chantiers au programme. L’exécuté vient des comptes de l’année close : rapport annuel, exercice des Travaux publics, fonctionnement consommé semaine après semaine, dépense des chantiers publics de chaque ministère porteur (programme et hors programme).');
+}
 function render() {
   renderDistrictDialog();
   renderFoundingDialog();
@@ -948,7 +983,7 @@ function blockStamp(list) {
     : /stockage/.test(b) ? 'Stock plein' : /salaires/.test(b) ? 'Salaires impayés' : /friche/.test(b) ? 'Friche' : 'Arrêté';
   return `<span class="stamp" title="${list.join(' ; ').replace(/"/g, '&quot;')}">${word}</span>`;
 }
-const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'planned' ? `prévu pour ${p.planYear}` : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.hold ? `en attente de fonds : ${p.hold.cause}` : p.working ? 'en cours' : 'arrêté';
+const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'planned' ? `prévu pour ${p.planYear}` : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.hold ? (p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `en attente de fonds : ${p.hold.cause}`) : p.working ? 'en cours' : 'arrêté';
 
 const stockRows = stock => {
   const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
@@ -1860,7 +1895,7 @@ function councilHtml() {
     if (!xs.length) continue;
     html += `<h3>${g}</h3><div class="people">` + xs.map(({ role, L }) => `<div class="person"><b>${L.name}</b><span class="role">${role}</span><br>`
       + `${L.ethnicity} · ${fmt(L.age)} ans · compétence ${'●'.repeat(L.competence)}${'○'.repeat(5 - L.competence)}<br>`
-      + `fortune ${fmt(L.fortune)} · <span class="kw" title="Axe étatisme ↔ anarchisme : ${fmtSigned(L.politics)}">${politicsText(L.politics)}</span></div>`).join('') + '</div>';
+      + `fortune ${fmt(L.fortune)} · <span class="kw" title="Axe étatisme ↔ anarchisme : ${fmtSigned(L.politics)}">${politicsText(L.politics)}</span>${recordLine(L)}</div>`).join('') + '</div>';
   }
   return html;
 }
@@ -2144,6 +2179,8 @@ function annualReportsHtml() {
     + row('Dette publique au 31 décembre', fmt(E.debt)) + row('Dette en % du PIB', E.debtGdp === null ? '—' : fmt(E.debtGdp * 100) + ' %')
     + (E.works ? row('Travaux publics : dépensé / plafond', `${fmt(E.works.spent)} / ${fmt(E.works.cap)} <small>(${WORKS_CAP_MODES[E.works.mode].toLowerCase()})</small>`) : '')
     + '</table></div></div>';
+  const PR = (R.plans || []).find(x => x.year === y);
+  if (PR) html += planReviewHtml(PR);
   if (E.views) html += '<p class="dossiers-title">PIB de l’année, par vue</p>' + gdpViewsHtml(E.views, 1, 'Sur l’année');
   html += `<p class="dossiers-title">Entreprises publiques : année ${y}</p>`;
   html += N.list.length ? '<table class="grid"><tr><th>Entreprise</th><th>Production</th><th>Ventes</th><th>Investissement</th><th>Effectifs</th><th>Coûts</th><th>Marge</th><th>Trésorerie</th><th>Dividende</th></tr>'
