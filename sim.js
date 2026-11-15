@@ -378,6 +378,46 @@ function migrateFounding() {
   state.journal = state.journal || [];
   state.founding = null;
 }
+// Choix fondateurs revus (docs/V3_CHOIX_FONDATEURS.md, lot 1) : dans une partie antérieure, le régime foncier et les terres déjà
+// occupées passent de l'Agriculture au régime foncier de l'Intérieur ; un choix ou une option retirés reviennent au fonctionnement
+// de base, avec une ligne au Journal officiel. À chaque chargement, sans effet la seconde fois.
+const RETIRED_CHOICES = { // [nom du choix, { option retirée: son nom }] : seulement ce qui n'était pas le fonctionnement de base
+  governor: { administration: ['Administration du territoire', { mixte: 'Mixte', indirecte: 'Indirecte' }], missions: ['Missions de l’État', { minimal: 'État minimal', paternaliste: 'État paternaliste' }] },
+  works: { execution: ['Mode d’exécution', { mixte: 'Mixte', adjudication: 'Adjudication', prestations: 'Prestations en travail' }] },
+  interior: { statut: ['Statut des arrivants', { separe: 'Statut séparé' }], gouvernance: ['Gouvernance locale', { notables: 'Conseils de notables', elue: 'Conseils élus' }] },
+  commerce: { exports: ['Régime d’exportation', { office: 'Office de commercialisation' }] },
+  economy: { prospection: ['Prospection', { primes: 'Primes aux prospecteurs', concessions: 'Permis de recherche' }] },
+};
+function migrateFoundingChoices() {
+  const Fs = state.foundings || {}, who = id => (Fs[id] && Fs[id].minister) || (ministerOf(id) || {}).name || '—';
+  const retired = [];
+  const A = Fs.agriculture && Fs.agriculture.choices;
+  if (A && ('foncier' in A || 'occupees' in A)) {
+    const reg = A.occupees === 'indemnisees' ? 'baux' : A.occupees === 'confirmees' || A.foncier === 'titres' ? 'titres' : 'domaine';
+    const I = Fs.interior;
+    if (I && I.done && !(I.choices || {}).foncier) {
+      (I.choices = I.choices || {}).foncier = reg;
+      journalOfficiel('interior', who('interior'), 'Régime foncier (repris de l’Agriculture)', FOUNDING_CHOICES.interior.foncier.options[reg].name);
+    }
+    if (A.foncier === 'titres') { journalOfficiel('agriculture', who('agriculture'), 'Concessions des ressources (option retirée)', 'Accordées d’office jusqu’ici : chaque demande repasse en dossier'); retired.push('concessions d’office'); }
+    if (A.foncier === 'coutumier') { journalOfficiel('agriculture', who('agriculture'), 'Régime foncier (option retirée)', 'Droit coutumier : le territoire est présumé vierge, 1 ha par indépendant'); retired.push('droit coutumier'); }
+    delete A.foncier; delete A.occupees;
+    state.fxVersion = (state.fxVersion || 0) + 1;
+  }
+  for (const m in Fs) {
+    const C = Fs[m].choices;
+    if (!C) continue;
+    for (const k of Object.keys(C)) {
+      const def = (FOUNDING_CHOICES[m] || {})[k];
+      if (def && def.options[C[k]]) continue;
+      const old = (RETIRED_CHOICES[m] || {})[k];
+      if (old && old[1][C[k]]) { journalOfficiel(m, who(m), `${old[0]} (option retirée)`, `${old[1][C[k]]} : retour au fonctionnement de base`); retired.push(`${old[0].toLowerCase()} « ${old[1][C[k]]} »`); }
+      if (def) C[k] = def.default; else delete C[k];
+      state.fxVersion = (state.fxVersion || 0) + 1;
+    }
+  }
+  if (retired.length) addLog(`Choix fondateurs revus : les options qui ne faisaient pas ce qu’elles annonçaient reviennent au fonctionnement de base (${retired.join(', ')}). Inscrit au Journal officiel.`);
+}
 
 // L'Industrie et les Mines (ministères de la famille de l'Économie) : les chantiers des ateliers, carrières et mines d'une partie
 // antérieure passent à leur nouveau ministère porteur ; les directeurs de l'Économie suivent leur direction. Sans effet la seconde fois.
@@ -3315,7 +3355,7 @@ function openFacility(p, type) {
   const shared = state.facilities.some(o => o.depotId === d.id);
   if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
   state.facilities.push(f);
-  const comp = siteHa(type) * fxA('compensationPerHa'); // terres déjà occupées : indemnité aux occupants
+  const comp = siteHa(type) * fxA('compensationPerHa'); // régime foncier (Intérieur) : indemnité aux cultivateurs, par hectare d'emprise
   if (comp > 0) { if (p.firmId) { const x = firmById(p.firmId); x.cash -= comp; toHH('profits', comp, 'compensation'); } else state.pendingOther += comp;
     addLog(`${facilityName(f)} : ${fmt(comp)} d’indemnités versées aux occupants des terres.`); }
   if (p.firmId) {
@@ -8119,6 +8159,7 @@ function applyState(s) {
   if (fromVersion < 17 && !state.hqGranted) state.hqGranted = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
   if (fromVersion < 24) migrateFounding();
   migrateIndustryMines();
+  migrateFoundingChoices();
   hover = selected = null;
   ui.project = null;
   cancelPick();

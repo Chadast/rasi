@@ -2,6 +2,8 @@
 
 Revue faite avec l'auteur à partir du 14 novembre 2026, après le lot 1. Les textes des options promettaient des choses que le jeu ne livrait pas : on reprend chaque ministère, on décide ce que chaque option fait vraiment, puis on code.
 
+**Passage au code** : ordre des lots validé le 15 novembre 2026 (dans `CLAUDE.md`, « Choix fondateurs revus »). Lot 1 (textes honnêtes, régime foncier à l'Intérieur, options sans mécanique retirées) fait le 15 novembre.
+
 ## Règles communes
 
 - Le texte d'une option ne promet que ce que le jeu livre.

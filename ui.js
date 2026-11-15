@@ -119,7 +119,7 @@ function renderFoundingDialog() {
   html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === 0 ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité) · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
   for (const [k, c] of Object.entries(choices)) html += `<h4>${esc(c.name)}</h4><div class="found-opts">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === c.default ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
   document.getElementById('foundingTitle').textContent = gov ? 'Fondation : le Gouverneur' : `Fondation du ministère : ${bureauName(id)}`;
-  document.getElementById('foundingBody').innerHTML = html + `<p><small>Inscrit au Journal officiel (Gouverneur). Les choix fondateurs ne se refont pas.</small></p>`;
+  document.getElementById('foundingBody').innerHTML = html + `<p><small>Inscrit au Journal officiel (Gouverneur).${Object.keys(choices).length ? ' Les choix fondateurs ne se refont pas.' : ''}</small></p>`;
   dlg.showModal();
 }
 function render() {

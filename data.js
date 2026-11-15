@@ -1152,105 +1152,75 @@ const FOUNDING = {
   commissionShips: ['Bienveillance', 'Tutelle', 'Mandat', 'Charte', 'Protectorat', 'Concorde'],
 };
 // Choix fondateurs : pour chaque ministère, ses choix ; pour chaque choix, ses options. default : le fonctionnement d'avant la v3.
+// Design : docs/V3_CHOIX_FONDATEURS.md. Règle : une option ne dit que ce que le jeu fait ; une option dont la mécanique n'existe pas
+// encore n'apparaît pas (elle arrive avec son lot), et un choix qui n'a plus qu'une option n'est pas proposé. Aucune option ne
+// touche au mécontentement (il attend la sociologie). Les choix retirés d'une partie antérieure : migrateFoundingChoices (sim.js).
 // Clés d'effet (une option n'a que celles qui la concernent) :
-//  multiplicateurs : endowment (dotation), officeOpex (fonctionnement des bureaux), coverage (portée de l'administration),
-//    taxCollect (impôt sur les revenus perçu), worksProd (productivité des chantiers publics), corpsNWage (salaire des N du corps),
-//    bahariShip, continentFlow (arrivants), bahariSkilled (part des Q, T, D parmi les colons), indepYield (récolte des indépendants),
-//    indepHa (hectares par indépendant), loggingOutput, forestDepletion, fishOutput, fishRegrowth, reconCost, reconSpeed, teamCost ;
-//  additions : discontent (cible de mécontentement de tous les groupes, en points), discontentGroups ({ groupe: points }),
-//    attract (attractivité de tous les canaux), worksMargin (marge payée en plus des salaires des chantiers publics),
-//    worksSlots (chantiers simultanés), exportLevy (prélèvement de l'office sur les exportations), compensationPerHa,
+//  multiplicateurs : endowment (dotation), bahariShip, continentFlow (arrivants), bahariSkilled (part des Q, T, D parmi les colons),
+//    indepYield (récolte des indépendants), loggingOutput, forestDepletion, fishOutput, fishRegrowth ;
+//  additions : attract (attractivité de tous les canaux), compensationPerHa (indemnité par hectare d'emprise d'un nouveau site),
 //    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (stock gardé, part du stock d'équilibre),
-//    privateLoanRate (taux des prêts aux sociétés privées), royalty (redevance des mines privées), bondRate, capitation, landTax ;
+//    privateLoanRate (taux des prêts aux sociétés privées), royalty (redevance des mines privées), bondRate, capitation, landTax, landTaxPlace ;
 //  valeurs : taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder, licenseMode,
-//    concessionAuto, publicLevels, expansionToDividend, privateMining ; relations (une fois, à la fondation).
+//    publicLevels, expansionToDividend, privateMining, entDoctrine ; relations (une fois, à la fondation).
 const FOUNDING_CHOICES = {
   governor: {
+    // Administration du territoire et missions de l'État : avec les districts. Rapport à la tutelle : la version complète attend la diplomatie.
     tutelle: { name: 'Rapport à la tutelle', default: 'partenariat', options: {
-      loyalisme:   { name: 'Loyalisme', text: 'La commission récompense la fidélité ; les voisins s’en méfient.', endowment: 1.25, relations: { bahari: 10, others: -5 } },
-      partenariat: { name: 'Partenariat', text: 'La tutelle comme partenaire : dotation et relations inchangées.' },
-      autonomie:   { name: 'Autonomie prudente', text: 'On prend ses distances avec la tutelle et on se tourne vers les voisins.', endowment: 0.75, relations: { bahari: -10, others: 5 } },
-    } },
-    administration: { name: 'Administration du territoire', default: 'directe', options: {
-      directe:   { name: 'Directe', text: 'Préfets et policiers de l’État partout : portée et coût inchangés.' },
-      mixte:     { name: 'Mixte', text: 'Des notables secondent les agents : bureaux moins chers, portée un peu plus courte.', officeOpex: 0.85, coverage: 0.95 },
-      indirecte: { name: 'Indirecte', text: 'Les chefs locaux administrent : bureaux bien moins chers, portée plus courte, habitants plus satisfaits.', officeOpex: 0.6, coverage: 0.85, discontent: -3 },
-    } },
-    missions: { name: 'Missions de l’État', default: 'prestataire', options: {
-      minimal:     { name: 'État minimal', text: 'Un État léger : bureaux moins chers et moins présents, mécontentement plus haut.', officeOpex: 0.85, coverage: 0.95, discontent: 4 },
-      prestataire: { name: 'État prestataire', text: 'L’État rend les services prévus : rien ne change.' },
-      paternaliste:{ name: 'État paternaliste', text: 'L’État veille sur tout : bureaux plus chers, habitants plus satisfaits, pays plus attirant.', officeOpex: 1.2, discontent: -4, attract: 0.05 },
+      loyalisme:   { name: 'Loyalisme', text: 'Dotation de la commission +25 % ; relation avec Bahari +10, avec les autres pays −5.', endowment: 1.25, relations: { bahari: 10, others: -5 } },
+      partenariat: { name: 'Partenariat', text: 'Dotation de la commission et relations inchangées.' },
+      autonomie:   { name: 'Autonomie prudente', text: 'Dotation de la commission −25 % ; relation avec Bahari −10, avec les autres pays +5.', endowment: 0.75, relations: { bahari: -10, others: 5 } },
     } },
   },
   finance: {
     base: { name: 'Base fiscale', default: 'mixte', options: {
-      douanes:    { name: 'Douanes', text: 'La douane d’abord : douane de départ 12 % (jusqu’à 30 %), impôt sur les revenus 5 % (au plus 15 %).', customsRate: 0.12, customsMax: 0.3, taxRate: 0.05, taxMax: 0.15 },
-      capitation: { name: 'Capitation', text: 'Un impôt par tête d’actif : 3 par mois, payé par chaque ménage ; impôt sur les revenus 5 %.', capitation: 3, taxRate: 0.05 },
-      foncier:    { name: 'Foncier', text: 'Un impôt sur la terre et le logement : 1 par hectare cultivé et 0,5 par place de logement par mois ; impôt sur les revenus 5 %.', landTax: 1, landTaxPlace: 0.5, taxRate: 0.05 },
-      mixte:      { name: 'Mixte', text: 'Impôt sur les revenus (10 %) et douane (8 %) : le fonctionnement actuel.' },
+      douanes:    { name: 'Douanes', text: 'Douane de départ 12 %, réglable jusqu’à 30 % ; impôt sur les revenus 5 %, au plus 15 %.', customsRate: 0.12, customsMax: 0.3, taxRate: 0.05, taxMax: 0.15 },
+      capitation: { name: 'Capitation', text: 'Un impôt de 3 par mois sur chaque actif des cases administrées ; impôt sur les revenus 5 % ; douane 8 %.', capitation: 3, taxRate: 0.05 },
+      foncier:    { name: 'Foncier', text: 'Un impôt de 1 par mois par hectare cultivé par les indépendants et de 0,5 par place de logement, dans les cases administrées ; impôt sur les revenus 5 % ; douane 8 %.', landTax: 1, landTaxPlace: 0.5, taxRate: 0.05 },
+      mixte:      { name: 'Mixte', text: 'Impôt sur les revenus 10 %, réglable jusqu’à 30 % ; douane 8 %, réglable jusqu’à 20 %.' },
     } },
     emprunt: { name: 'Règle d’emprunt', default: 'courant', options: {
-      prudent: { name: 'Prudente', text: 'Peu de dette : crédit de trésorerie plafonné à 1 mois de dépenses, marché des obligations ouvert à 4 mois d’épargne.', creditCapMonths: 1, reserveMonths: 4 },
-      courant: { name: 'Courante', text: 'Crédit de trésorerie jusqu’à 3 mois, obligations dès 3 mois d’épargne : le fonctionnement actuel.' },
-      anticipe:{ name: 'Anticipée', text: 'On emprunte tôt : obligations dès 2 mois d’épargne, mais à 1 point de plus.', reserveMonths: 2, bondRate: 0.01 },
+      prudent: { name: 'Prudente', text: 'Crédit de trésorerie plafonné à 1 mois de dépenses récurrentes ; obligations quand l’épargne du pays atteint 4 mois de ces dépenses.', creditCapMonths: 1, reserveMonths: 4 },
+      courant: { name: 'Courante', text: 'Crédit de trésorerie plafonné à 3 mois de dépenses récurrentes ; obligations quand l’épargne du pays atteint 3 mois de ces dépenses.' },
+      anticipe:{ name: 'Anticipée', text: 'Obligations dès que l’épargne du pays atteint 2 mois de dépenses récurrentes, à 1 point d’intérêt de plus ; crédit de trésorerie jusqu’à 3 mois.', reserveMonths: 2, bondRate: 0.01 },
     } },
   },
-  works: {
-    execution: { name: 'Mode d’exécution', default: 'regie', options: {
-      regie:        { name: 'Régie', text: 'Le corps des ouvriers de l’État bâtit tout : le fonctionnement actuel.' },
-      mixte:        { name: 'Mixte', text: 'Des entrepreneurs encadrent une partie des chantiers : +10 % de productivité, une marge de 10 % sur les salaires, un chantier de plus à la fois.', worksProd: 1.1, worksMargin: 0.1, worksSlots: 1 },
-      adjudication: { name: 'Adjudication', text: 'Les chantiers sont adjugés à des entrepreneurs : +25 % de productivité, une marge de 25 % sur les salaires, deux chantiers de plus à la fois.', worksProd: 1.25, worksMargin: 0.25, worksSlots: 2 },
-      prestations:  { name: 'Prestations en travail', text: 'Chaque habitant doit des journées de travail : les N du corps coûtent 40 % de moins, travaillent 15 % moins bien, et le mécontentement monte.', corpsNWage: 0.6, worksProd: 0.85, discontent: 6 },
-    } },
-  },
+  // Travaux publics : la régie seule pour l'instant (adjudication, mixte et prestations en travail arrivent avec les entreprises de travaux)
   interior: {
     statut: { name: 'Statut des arrivants', default: 'preference', options: {
-      preference: { name: 'Préférence aux fondateurs', text: 'Les fondateurs d’abord pour les emplois et la terre : le fonctionnement actuel.' },
-      egalite:    { name: 'Égalité', text: 'Mêmes droits pour tous : emplois partagés à proportion des actifs ; migrants et contractuels plus satisfaits, fondateurs moins.', jobOrder: 'equal', discontentGroups: { founders: 3, migrants: -4, contract: -4 } },
-      separe:     { name: 'Statut séparé', text: 'Les arrivants restent à part : fondateurs plus satisfaits, arrivants moins, et le pays attire moins.', discontentGroups: { founders: -3, migrants: 5, contract: 5 }, attract: -0.1 },
+      preference: { name: 'Préférence aux fondateurs', text: 'Les emplois vont d’abord aux fondateurs, puis aux migrants, puis aux contractuels ; la terre des indépendants aux fondateurs, puis aux migrants.' },
+      egalite:    { name: 'Égalité', text: 'Quand les emplois manquent, chaque groupe en reçoit à proportion de ses actifs. La terre des indépendants reste aux fondateurs, puis aux migrants.', jobOrder: 'equal' },
     } },
     immigration: { name: 'Politique d’immigration', default: 'choisie', options: {
-      choisie:   { name: 'Choisie', text: 'Les canaux s’ouvrent un par un : le fonctionnement actuel.' },
-      ouverte:   { name: 'Ouverte', text: 'Le pays fait savoir qu’il accueille : attractivité +0,1, navires de colons 20 % plus pleins.', attract: 0.1, bahariShip: 1.2 },
-      qualifiee: { name: 'Qualifiée', text: 'On cherche des gens de métier : deux fois plus de Q, T et D parmi les colons, deux fois moins de migrants à pied.', bahariSkilled: 2, continentFlow: 0.5 },
+      choisie:   { name: 'Choisie', text: 'Chaque canal d’immigration s’ouvre ou se ferme à la main, avec ses réglages.' },
+      ouverte:   { name: 'Ouverte', text: 'Attractivité +0,1 sur tous les canaux ; les navires de colons de Bahari arrivent 20 % plus pleins.', attract: 0.1, bahariShip: 1.2 },
+      qualifiee: { name: 'Qualifiée', text: 'Deux fois plus de Q, T et D parmi les colons de Bahari ; deux fois moins de migrants du continent.', bahariSkilled: 2, continentFlow: 0.5 },
     } },
-    gouvernance: { name: 'Gouvernance locale', default: 'nommee', options: {
-      nommee:   { name: 'Chefs nommés', text: 'L’État nomme les chefs locaux : le fonctionnement actuel.' },
-      notables: { name: 'Conseils de notables', text: 'Les fondateurs notables siègent aux conseils : fondateurs plus satisfaits.', discontentGroups: { founders: -4 } },
-      elue:     { name: 'Conseils élus', text: 'Des conseils élus : tous plus satisfaits, l’impôt mieux consenti (+5 % perçu).', discontent: -3, taxCollect: 1.05 },
+    // Régime foncier (venu de l'Agriculture) : comment on tient la terre ; il absorbe les « terres déjà occupées »
+    foncier: { name: 'Régime foncier', default: 'domaine', options: {
+      domaine: { name: 'Domaine de l’État', text: 'La terre est à l’État, les colons la cultivent par permission. Un nouveau site prend la terre qu’il lui faut sans indemnité.' },
+      baux:    { name: 'Baux', text: 'Les cultivateurs tiennent leur terre à bail : chaque nouveau site paie 20 par hectare de son emprise pour leurs améliorations, versés aux ménages.', compensationPerHa: 20 },
+      titres:  { name: 'Titres de propriété', text: 'Les cultivateurs ont des titres : chaque nouveau site rachète la terre, 40 par hectare de son emprise, versés aux ménages ; les indépendants récoltent 10 % de plus (on soigne sa terre).', compensationPerHa: 40, indepYield: 1.1 },
     } },
   },
   commerce: {
+    // Régime d'exportation : l'office de commercialisation et la taxe à l'export arrivent avec leur lot (libre en attendant)
     imports: { name: 'Régime d’importation', default: 'cas', options: {
-      cas:    { name: 'Licences au cas par cas', text: 'Chaque licence passe par vous : le fonctionnement actuel.' },
-      auto:   { name: 'Licences automatiques', text: 'Toute licence demandée est accordée en entier, sans vous : moins de travail, l’or sort sans contrôle.', licenseMode: 'auto' },
-      strict: { name: 'Rationnement', text: 'Toute licence est accordée à moitié, sans vous : l’or est économisé, les pénuries guettent.', licenseMode: 'strict' },
-    } },
-    exports: { name: 'Régime d’exportation', default: 'libre', options: {
-      libre:  { name: 'Libre', text: 'Les producteurs vendent eux-mêmes à l’étranger : le fonctionnement actuel.' },
-      office: { name: 'Office de commercialisation', text: 'Un office achète pour vendre à l’étranger et garde 15 % du prix pour le Trésor : recette sûre, producteurs moins payés.', exportLevy: 0.15 },
+      cas:    { name: 'Licences au cas par cas', text: 'Chaque demande de licence d’importation attend votre décision.' },
+      auto:   { name: 'Licences automatiques', text: 'Toute licence demandée est accordée en entier, sans passer par vous : l’or sort sans contrôle.', licenseMode: 'auto' },
+      strict: { name: 'Rationnement', text: 'Toute licence demandée est accordée à moitié, sans passer par vous : l’or est économisé, les pénuries guettent.', licenseMode: 'strict' },
     } },
   },
   agriculture: {
-    foncier: { name: 'Régime foncier', default: 'domanial', options: {
-      domanial:  { name: 'Domaine de l’État', text: 'La terre est à l’État, les concessions passent par vous : le fonctionnement actuel.' },
-      titres:    { name: 'Titres privés', text: 'La terre se titre : concessions accordées d’office, récolte des indépendants +10 %.', concessionAuto: true, indepYield: 1.1 },
-      coutumier: { name: 'Droit coutumier', text: 'La terre est commune : chaque indépendant cultive 0,8 ha au lieu de 1 (plus de places), les migrants sont mieux accueillis.', indepHa: 0.8, discontentGroups: { migrants: -3 } },
-    } },
-    occupees: { name: 'Terres déjà occupées', default: 'reprises', options: {
-      reprises:    { name: 'Reprises', text: 'Un site prend la terre qu’il lui faut, sans indemnité : le fonctionnement actuel.' },
-      indemnisees: { name: 'Indemnisées', text: 'Chaque nouveau site paie 20 par hectare aux occupants ; les habitants sont un peu plus satisfaits.', compensationPerHa: 20, discontent: -2 },
-      confirmees:  { name: 'Confirmées aux occupants', text: 'Les occupants gardent leurs droits : un site paie 40 par hectare, les habitants sont plus satisfaits.', compensationPerHa: 40, discontent: -4 },
-    } },
     forets: { name: 'Forêts', default: 'libre', options: {
-      libre:   { name: 'Exploitation libre', text: 'On coupe ce qu’il faut : le fonctionnement actuel.' },
+      libre:   { name: 'Exploitation libre', text: 'On coupe ce qu’il faut : la forêt recule au rythme des coupes.' },
       reglees: { name: 'Coupes réglées', text: 'Des coupes mesurées : 15 % de bois en moins, la forêt recule deux fois moins vite.', loggingOutput: 0.85, forestDepletion: 0.5 },
       reserves:{ name: 'Réserves forestières', text: 'Un tiers de la forêt de chaque case est mis en réserve et ne se coupe jamais.', forestProtected: 1 / 3 },
     } },
     peche: { name: 'Zones de pêche', default: 'libre', options: {
-      libre:  { name: 'Pêche libre', text: 'On pêche ce qu’on peut : le fonctionnement actuel.' },
-      quotas: { name: 'Quotas', text: 'On ne pêche pas sous la moitié du stock d’équilibre : moins de poisson certaines années, jamais d’effondrement.', fishQuota: 0.5 },
-      repos:  { name: 'Repos biologique', text: 'Un mois sans pêche par an : 8 % de poisson en moins, le stock se refait 30 % plus vite.', fishOutput: 11 / 12, fishRegrowth: 1.3 },
+      libre:  { name: 'Pêche libre', text: 'Rien n’est contrôlé : un banc trop pêché peut s’effondrer.' },
+      quotas: { name: 'Quotas', text: 'Chaque case cesse de pêcher quand son banc descend sous la moitié de son niveau d’équilibre : le banc ne s’effondre jamais.', fishQuota: 0.5 },
+      repos:  { name: 'Repos biologique', text: '8 % de poisson en moins sur l’année ; le banc se refait 30 % plus vite.', fishOutput: 11 / 12, fishRegrowth: 1.3 },
     } },
   },
   economy: {
@@ -1261,15 +1231,11 @@ const FOUNDING_CHOICES = {
       mixte:  { name: 'Mixte', text: 'Les entreprises publiques se gèrent seules : elles embauchent selon leurs ventes et grandissent en bâtissant de nouveaux sites sur leurs bénéfices (pas d’agrandissement par niveaux). Vous réglez le dividende et pouvez reprendre un site en main (effectif fixe).', entDoctrine: 'mixte', publicLevels: false },
       privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus, ni par niveaux ni par de nouveaux sites (leur budget d’expansion part en dividende) ; leurs effectifs suivent les ventes ; les prêts aux sociétés privées coûtent 1 point de moins : le privé prend le relais.', entDoctrine: 'privee', publicLevels: false, expansionToDividend: true, privateLoanRate: -0.01 },
     } },
+    // Prospection : primes et permis de recherche arrivent avec les prospecteurs privés (les équipes de l'État seules en attendant)
     sousSol: { name: 'Propriété du sous-sol', default: 'mixte', options: {
       etat:        { name: 'Domaine de l’État', text: 'Toutes les mines et carrières sont publiques : aucune société privée n’en ouvre.', privateMining: 'none' },
-      mixte:       { name: 'Mixte', text: 'Carrières et argile ouvertes au privé, le fer réservé à l’État : le fonctionnement actuel.' },
-      concessions: { name: 'Concessions', text: 'Toutes les mines s’ouvrent au privé, fer compris, contre une redevance de 10 % de leurs ventes au Trésor.', privateMining: 'all', royalty: 0.1 },
-    } },
-    prospection: { name: 'Prospection', default: 'service', options: {
-      service:     { name: 'Service des mines', text: 'Des équipes de l’État prospectent : le fonctionnement actuel.' },
-      primes:      { name: 'Primes aux prospecteurs', text: 'Des primes accélèrent la reconnaissance (50 % plus vite) mais la rendent plus chère (frais par case +50 %).', reconSpeed: 1.5, reconCost: 1.5 },
-      concessions: { name: 'Permis de recherche', text: 'Des prospecteurs privés travaillent sous permis : équipes 40 % moins chères, reconnaissance 25 % plus lente.', teamCost: 0.6, reconSpeed: 0.75 },
+      mixte:       { name: 'Mixte', text: 'Les carrières de calcaire et d’argile sont ouvertes aux sociétés privées ; le fer est réservé à l’État.' },
+      concessions: { name: 'Concessions', text: 'Toutes les mines s’ouvrent aux sociétés privées, fer compris, contre une redevance de 10 % de leurs ventes au Trésor.', privateMining: 'all', royalty: 0.1 },
     } },
   },
 };
