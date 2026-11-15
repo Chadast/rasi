@@ -1081,6 +1081,16 @@ const FACILITIES = {
   sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,
              crew: { N: 1, Q: 1 }, crewOutputMonth: 15, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
 };
+// Tampon des sites primaires (forêts, carrières, mines, argile) : un parc de stockage sur le site, de 3 mois de production à
+// plein effectif (il grandit avec les niveaux). Le site ne s'arrête que si son propre tampon est plein. Le parc est compris
+// dans le coût de construction : par 100 t de tampon, 3 t de bois scié et 1 mois-homme N de plus (palissade, appentis, aire).
+const SITE_BUFFER = { months: 3, types: ['logging', 'quarry', 'ironMine', 'clayPit'], perHundredT: { sawnWood: 3 }, laborNPerHundredT: 1 };
+for (const t of SITE_BUFFER.types) {
+  const F = FACILITIES[t], P = PROJECTS[t];
+  P.bufferT = SITE_BUFFER.months * F.perWorkerMonth * F.max.N * GOODS[F.output].tons;
+  for (const [g, q] of Object.entries(SITE_BUFFER.perHundredT)) P.materials[g] = (P.materials[g] || 0) + Math.ceil(P.bufferT / 100 * q);
+  P.labor.N.monthMen += Math.ceil(P.bufferT / 100 * SITE_BUFFER.laborNPerHundredT);
+}
 
 // Prospection (phase 2) : deux étapes.
 // Reconnaissance : une zone de 3 × 3 cases, 1 T et 4 N, environ un mois : des indices par case (faible, moyen, fort), sans certitude.
@@ -1356,6 +1366,7 @@ const CART_TARIFF = { roundTrip: 2, handlingDays: 0.5, wear: 0.1 };
 // Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
 const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 // Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte
+// (les sites primaires ont leur propre tampon, SITE_BUFFER)
 const SITE_STORAGE_T = 60;
 // Avance du Trésor : une entreprise publique à court de trésorerie reçoit une avance, remboursée sur ses ventes futures
 // quand sa trésorerie dépasse un mois de salaires. Pas de dividende tant que l'avance n'est pas remboursée.

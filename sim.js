@@ -3467,8 +3467,14 @@ function setWarehouseVocation(id, vocation, good = null, on = true) {
   else w.vocation = WAREHOUSE_VOCATIONS[vocation] ? vocation : 'mixed';
   return null;
 }
-// Stockage d'un site (SITE_STORAGE_T) : il ne compte que ce que les sites de son dépôt produisent, pas les matériaux des chantiers
-const siteStockTons = d => { const out = new Set(state.facilities.filter(f => f.depotId === d.id).map(f => FACILITIES[f.type].output));
+// Tampon d'un site primaire (SITE_BUFFER) : 3 mois de sa production à plein effectif, à son niveau
+const bufferedSite = f => SITE_BUFFER.types.includes(f.type);
+const siteBufferT = f => { const def = FACILITIES[f.type]; return SITE_BUFFER.months * def.perWorkerMonth * maxOf(f, 'N') * GOODS[def.output].tons; };
+const depotBufferT = (d, g) => state.facilities.reduce((t, f) => t + (f.depotId === d.id && bufferedSite(f) && FACILITIES[f.type].output === g ? siteBufferT(f) : 0), 0);
+// Stockage d'un site (SITE_STORAGE_T) : il ne compte que ce que les autres sites de son dépôt produisent (ni le tampon des sites
+// primaires, ni les matériaux des chantiers)
+const siteStockTons = d => { const fs = state.facilities.filter(f => f.depotId === d.id), out = new Set(fs.map(f => FACILITIES[f.type].output));
+  for (const f of fs) if (bufferedSite(f)) out.delete(FACILITIES[f.type].output);
   return Object.entries(d.stock).reduce((t, [g, q]) => t + (out.has(g) && !GOODS[g].well ? Math.max(0, q) * GOODS[g].tons : 0), 0); };
 // Où va la production : à l'entrepôt le plus proche qui a de la place ; si aucun n'en a, elle reste sur le site
 // (stockage du site, puis arrêt) : un entrepôt plein refuse, il ne déborde plus
@@ -3537,11 +3543,15 @@ function produce() {
     // les navires). Sur un site, son stockage, où un atelier libère la place de ses intrants (seul compte ce qu'il ajoute en
     // tonnes) ; s'il en retire (fosse de sciage), il travaille tant que le stockage du site n'est pas plein
     const netT = GOODS[def.output].tons - (isWorkshop(def) ? Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0);
+    // Un site primaire a son propre tampon (3 mois de production) : il ne s'arrête que s'il est plein
+    const bufT = !d.warehouse && bufferedSite(f) ? depotBufferT(d, def.output) : 0;
     const room = d.warehouse ? outputRoom(d, def.output) / GOODS[def.output].tons
+      : bufT ? Math.max(0, bufT - Math.max(0, d.stock[def.output] || 0) * GOODS[def.output].tons) / GOODS[def.output].tons
       : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - siteStockTons(d)) / netT : siteStockTons(d) < SITE_STORAGE_T ? Infinity : 0;
+    const store = bufT ? `tampon du site plein (${fmt(bufT)} t, ${fmt(SITE_BUFFER.months)} mois de production)` : `stockage du site plein (${fmt(SITE_STORAGE_T)} t)`;
     const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt(portReserveT(d))} t libres pour décharger les navires)` : ''} : la production attend que le stock se vende`
-      : warehouses().some(w => takesOutput(w, def.output) && outputRoom(w, def.output) >= 1) ? `stockage du site plein (${fmt(SITE_STORAGE_T)} t) : en attente des charrettes de l’entrepôt`
-      : `stockage du site plein (${fmt(SITE_STORAGE_T)} t) et aucun entrepôt n’a de place : la production attend que le stock se vende`);
+      : warehouses().some(w => takesOutput(w, def.output) && outputRoom(w, def.output) >= 1) ? `${store} : en attente des charrettes de l’entrepôt`
+      : `${store} et aucun entrepôt n’a de place : la production attend que le stock se vende`);
     let out;
     const tk = techEffects(f);
     tk.output *= leaderFactor(ent) * healthFactorAt(cellOf(f)) * trainingFactor(f);
@@ -7718,6 +7728,14 @@ function ensureMoneyState() {
     }
     // Un entrepôt bâti sur la case d'un port (annexe des docks) ou avalé par un quai bâti sur sa case redevient un bâtiment à part
     for (const p of whProjects(d)) { if (d.annexes > 0) d.annexes -= 1; restoreWarehouse(d, p); }
+  }
+  // Un site primaire installé dans le dépôt d'un entrepôt passe dans le dépôt des sites de la case : son tampon est à lui
+  for (const w of warehouses().filter(x => !isPortDepot(x))) {
+    const sites = state.facilities.filter(f => f.depotId === w.id && bufferedSite(f));
+    if (!sites.length) continue;
+    let s = state.depots.find(x => x.x === w.x && x.y === w.y && !x.mobile && !x.warehouse);
+    if (!s) { s = { id: state.nextId++, name: `Exploitations ${cellName(w)}`, x: w.x, y: w.y, stock: {} }; state.depots.push(s); }
+    for (const f of sites) f.depotId = s.id;
   }
   // Un entrepôt qui n'est pas un port : le premier entrepôt bâti est le dépôt lui-même, les suivants (sans effet autrefois,
   // ou annexes d'un quai effacé) deviennent des bâtiments à part

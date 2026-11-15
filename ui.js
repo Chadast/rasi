@@ -3915,7 +3915,9 @@ function buildingSpecs(type) {
     if (Object.keys(ins).length) out.push(`<b>Intrants</b> pour ${qtyLabel(g, 1)} ${ofGood(g)} : ${Object.entries(ins).map(([i, q]) => cargo(i, q)).join(', ')}`);
     out.push(`<b>Valeur produite</b> : environ ${fmt(startOut * marketPrice(g))} par mois au prix du marché, pour ${fmt(wagesOf(F.start))} de salaires`);
     out.push(`<b>Usure des outils</b> : ${NUM_FR.format(ENTERPRISE.toolWearPerWorkerMonth)} caisse par ouvrier et par mois`);
-    out.push(`<b>Stockage</b> : ${fmt(SITE_STORAGE_T)} t sur place sans entrepôt ; plein, le site s’arrête jusqu’à la collecte`);
+    out.push(PROJECTS[eff.facility] && PROJECTS[eff.facility].bufferT
+      ? `<b>Stockage</b> : parc de ${fmt(PROJECTS[eff.facility].bufferT)} t sur le site, ${fmt(SITE_BUFFER.months)} mois de production à plein effectif (compris dans le coût, il grandit avec les niveaux) ; le site ne s’arrête que s’il est plein`
+      : `<b>Stockage</b> : ${fmt(SITE_STORAGE_T)} t sur place sans entrepôt ; plein, le site s’arrête jusqu’à la collecte`);
     out.push(`<b>Agrandissement</b> : +${fmt(EXPAND.perLevel * 100)} % de postes par niveau, sans plafond (terre libre de la case)${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' (selon la taille du gisement)' : ''}`);
     if (ENTERPRISES[eff.facility]) out.push(`<b>Exploitant</b> : ${ENTERPRISES[eff.facility].name}, avec sa propre trésorerie`);
   }
