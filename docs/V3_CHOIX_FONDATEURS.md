@@ -425,3 +425,45 @@ Pas de choix fondateur pour l'instant. Idées gardées pour la reprise :
 
 - **Santé** : elle dépend de « Où vivent les gens » (Intérieur, validé, à coder d’abord). Aujourd'hui les fièvres ne frappent que les camps et les hameaux, où presque personne ne vit, et la capitale n'en a jamais : un choix sanitaire ne changerait presque rien. Une fois la population répartie, le risque de fièvre porterait sur les lieux entassés (habitat précaire de la capitale et des bourgs, camps, hameaux), et trois politiques auraient un sens : les soins (dispensaires), l'hygiène (savon et puits dans l'habitat précaire), les équipes mobiles (un soignant qui suit les camps). Qui soigne (privé, prestataire, public) reste aux missions de l'État (Gouverneur). Plus tard : la quarantaine au port, avec des épidémies apportées par les navires.
 - **Défense** : le jeu n'a qu'un avant-poste pour 100 km de frontière ; il faudrait pouvoir bâtir plusieurs postes frontière (environ 10 km chacun), puis choisir comment tenir la frontière (le passage seulement, les passages, frontière gardée), avec la contrebande et les entrées clandestines à construire. Un début de marine : des **garde-côtes** (une chaloupe dans un port, 1 Q et 4 N, environ 25 km de côte) qui font respecter les quotas de pêche de l'Agriculture sur la côte surveillée, puis plus tard la douane en mer. La force armée (milice, troupe permanente, garnison de la tutelle) attendra une menace.
+
+## Gouvernement (lot 2 de la consigne v3)
+
+Déjà fait : Participations publiques, répartition annuelle de l'excédent (50 % dividende, 30 % expansion, 20 % réserve), annuaire des personnalités au Conseil.
+
+### Objectifs annuels (validé)
+
+Pour alléger la conduite des chantiers et avoir un gouvernement actif ; c'est aussi ce qui prépare la mise en vie des personnages.
+
+1. **Le 1er octobre, l'écran des objectifs de l'année suivante.** La première fois le 1er octobre 1861 (pour 1862), puis chaque année. La partie se met en pause, comme pour une cérémonie. Avant cette date (la fondation), on lance les chantiers comme aujourd'hui. Pourquoi octobre et pas novembre : il faut trois mois pour commander les matériaux (une cargaison met 4 à 6 semaines à traverser, puis attend le quai), recruter le corps des ouvriers et mener une mission de débouché ; et neuf mois de l'année sont déjà observés, donc les propositions sont réalistes. Dans la vraie vie aussi, le budget se prépare l'été et se présente à l'automne.
+2. **Les objectifs.** Chaque ministre propose 2 à 4 objectifs, tirés de ses recommandations (qui calculent déjà ce qui compte le plus). Vous gardez, retirez, ajustez la cible, ou ajoutez un objectif d'une liste. Chaque objectif a un chiffre que le jeu sait mesurer (exemples : couverture alimentaire à 100 % ; 40 t de bois scié par mois ; quai à 150 t par semaine ; habitat précaire sous 10 % ; solde courant positif). Les échéances de la commission (sièges, cadastre, état civil, dispensaire, avant-poste) y entrent d'office.
+3. **La marche à suivre.** Pour chaque objectif retenu, le ministère propose ses étapes : les chantiers (lieu, coût, matériaux, durée) et le reste (licences, missions, effectifs, programmes de recherche). Vous validez, ou vous retirez une ligne.
+4. **Le programme de l'année** : les chantiers de tous les ministères, dans l'ordre de priorité de vos objectifs, avec leur coût total face au plafond des Travaux publics de l'année qui vient (estimé). L'écran montre aussi les chantiers de l'année en cours qui seront probablement reportés (coût restant face au plafond restant).
+5. **D'octobre à décembre, on prépare** : la Société nationale commande les matériaux des premiers chantiers, le corps des ouvriers recrute ; les chantiers démarrent le 1er janvier.
+6. **Pendant l'année** : les chantiers démarrent seuls, dans l'ordre, selon les équipes et le plafond. Seules les exceptions remontent (chantier bloqué, dépassement de coût, urgence) : au parapheur quand il existera, en dossier d'ici là. On peut toujours commander un chantier hors programme : c'est une décision lourde, prise sur le plafond de l'année, et l'écran dit quel chantier prévu passe alors à l'année suivante.
+7. **Le plafond bloque** : les chantiers validés qui ne tiennent pas dans l'année passent à l'année suivante, **en tête** de la liste, devant ceux des nouveaux objectifs (ils ont été validés d'abord) ; on peut les réordonner à l'écran d'octobre.
+8. **Le 1er janvier, le bilan de l'année close**, avec les rapports annuels : chaque objectif atteint ou manqué, avec la raison (matériaux, ouvriers, plafond, fonds), noté dans la fiche du ministre. Les chantiers réellement reportés passent en tête du programme.
+9. **Entreprises publiques** : leur programme d'expansion annuel apparaît sur le même écran, sous les Participations publiques. Les chantiers privés restent à part.
+10. **Plus tard (personnages)** : un ministre compétent fera de meilleures propositions (meilleurs lieux, délais justes) ; son orientation colorera ses choix (site public ou licence au privé) ; on pourra remplacer celui qui manque ses objectifs.
+
+### Parapheur du gouverneur (proposition)
+
+- Une seule boîte où se prennent les décisions : dossiers des ministères, licences et concessions hors règle, offres et contre-offres hors mandat, nominations, objectifs annuels, exceptions des chantiers, urgences qui demandent une décision. Dans les ministères, on consulte : la pièce y apparaît en lecture, « en attente au parapheur », avec un lien.
+- Trois piles : urgent (échéance cette semaine ou crise), lourd (contrat, prêt, nomination, gros chantier, chantier hors programme), courant ; les 10 premières pièces visibles. Une pièce non signée passe à la semaine suivante, et le problème continue.
+- **Délégations, une seule page au parapheur** : licences par règle (Commerce), appels d'offres de chaque ministère porteur (Travaux publics), concessions par règle (Agriculture), mandats des contrats types (Relations extérieures), renouvellement aux mêmes conditions d'un contrat bien livré, petits chantiers sous un montant. Dans la règle, le ministre signe seul ; hors règle, la pièce vient au parapheur. Chaque mois, une ligne « ce que vos ministres ont signé » au Journal officiel. C'est l'écran unique des règles demandé avec les Travaux publics.
+- Le programme de chantiers sur 3 mois de la consigne est remplacé par les objectifs annuels.
+
+### Noms par ethnie (proposition)
+
+| Ethnie | Langue des noms | Pays (proposition) |
+|---|---|---|
+| Adjedji | wolof | les fondateurs |
+| Akoni, Alagbede | yoruba | Agba |
+| Wavisiwani, Waungwana | swahili | Visiwani, et la côte de Miji |
+| Olusho | peul | Aarin (éleveurs de la plaine) |
+| Wakulima | xhosa (nom de famille = prénom du père) | les migrants du continent |
+
+Règles : 8 lettres au plus, prénom et nom de la même langue, pas de doublon, jamais un mot déjà utilisé par le jeu (Baraka, Nuru, Bahari…), jamais de noms togolais ; remplacer les noms kényans actuels. Question ouverte : la langue des gens d'Irin et de Bahari.
+
+### Communication (proposition)
+
+Un ministère pour le seul Journal officiel n'aurait rien à faire : le Journal officiel reste chez le Gouverneur, et publie aussi les signatures du parapheur. Le ministère naîtra avec les postes et le télégraphe (la navette des consulats pourrait devenir un service postal).
