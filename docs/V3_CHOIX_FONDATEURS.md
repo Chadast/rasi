@@ -210,14 +210,34 @@ En adjudication (et pour la part adjugée en mixte), les Travaux publics ne gard
 - **Ses propres dépôts et charrettes** : facultatifs. C'est une bonne politique de gestion des risques (ne pas dépendre des entrepôts et de la Société de transport), que l'entreprise choisit ou non ; on les teste ici sur le BTP.
 - **Le droit de bâtir ses propres sources de matières premières** : coupes de bois, scieries, carrières de calcaire, etc., comme sites de société privée, dans les limites des doctrines de l'Économie (sous-sol) et de la terre libre.
 
-### Paiement des chantiers (proposition)
+### Chiffres des entreprises de travaux (validé)
+
+- **Classes**, dans chacun des trois marchés : classe 1 jusqu'à 5 000 (sites, entrepôts, bureaux) ; classe 2 jusqu'à 20 000 (sièges, tronçons de route, bourgs) ; classe 3 jusqu'à 80 000 (ports) ; classe 4 au-delà.
+- **Monter d'une classe** : 3 chantiers livrés à temps dans sa classe, un capital d'au moins 10 % du plafond de la classe visée, et des techniciens (1, 2 puis 4 T).
+- **Répondre à un appel d'offres** : un capital d'au moins 10 % du marché, une caution de 5 %, un T par chantier en cours.
+- **Prix de l'offre** : coût estimé plus une marge ; 15 % sans concurrent, −2 points par concurrent, jamais sous 5 %.
+- **Délai** : de la durée minimale à +30 % selon les ouvriers de l'entreprise ; **pénalité de retard** : 0,1 % du marché par jour, 10 % au plus.
+- **Naissance** : un appel d'offres sans réponse pendant 4 semaines fait naître une entreprise de classe 1 dans ce marché, fondée par un fondateur fortuné ou un technicien d'Irin.
+- **Ouvriers** : elles embauchent parmi les actifs libres, comme les chantiers privés d'aujourd'hui (correctifs avant la v3, lot 4), mécanisme élargi aux chantiers commandés par d'autres. Avec le nouveau coût des bâtiments, surtout fait de salaires, le BTP devient un gros employeur.
+- Tous ces chiffres dans `data.js`, à calibrer.
+
+### Découpage pour le code (validé)
+
+1. **Lot A** : les entreprises de travaux et les appels d'offres de l'État pour le bâtiment ; le choix fondateur du mode d'exécution revient (régie, mixte, adjudication) ; cellules de passation de marché ; paiement des chantiers ; règle automatique par ministère porteur ; reprise après une faillite.
+2. **Lot B** : les marchés des routes et de l'urbanisme, les classes et leur montée, les groupements.
+3. **Lot C** : les sites des sociétés privées et des entreprises publiques bâtis par le BTP (commandés par les Participations publiques) ; les stocks des entreprises ; les stocks nationaux à leur demande.
+4. **Lot D**, à tester : dépôts et charrettes propres, sources de matières premières propres, fusions (prototype du conglomérat).
+
+Les prestations en travail viendront plus tard : elles demandent l'état civil. Ces lots passent juste après le lot 4 des choix fondateurs revus (au lieu de la 15e place).
+
+### Paiement des chantiers (validé)
 
 - **Avance au démarrage** : 10 % du marché, pour acheter les premiers matériaux.
 - **Acomptes mensuels selon l'avancement** : le travail fait et les matériaux mis en œuvre dans le mois.
 - **Retenue de garantie** : 5 % de chaque acompte, gardés jusqu'à la réception du chantier.
 - Le crédit court de l'entreprise (3 à 6 mois) comble l'écart entre ses dépenses et les acomptes. Taux et parts dans data.js.
 
-### Reprendre le chantier d'une entreprise en faillite (proposition)
+### Reprendre le chantier d'une entreprise en faillite (validé)
 
 - Le chantier s'arrête et reste en place avec son avancement (comme un chantier suspendu).
 - Les matériaux déjà payés par l'État (avance, acomptes) et présents sur le chantier lui appartiennent : ils restent sur place.
@@ -226,7 +246,7 @@ En adjudication (et pour la part adjugée en mixte), les Travaux publics ne gard
 - Sans aucune offre : régie si la doctrine le permet, sinon le chantier attend.
 - Le reste de l'entreprise (stocks, dépôts, sites) suit les règles des friches.
 
-### Automatiser : le joueur fixe des règles, les ministères les appliquent (proposition)
+### Automatiser : le joueur fixe des règles, les ministères les appliquent (validé)
 
 Tout cela ferait énormément de micromanagement. Principe : le joueur règle une fois, le jeu applique ; le détail reste visible et modifiable.
 
