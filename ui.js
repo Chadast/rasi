@@ -212,7 +212,7 @@ function planProgramHtml(pl) {
   else {
     html += '<table class="grid plan"><tr><th>Entreprise</th><th>Trésorerie</th><th>Seuil de sécurité</th><th>Excédent</th><th>Budget d’expansion</th><th>Chantiers</th></tr>';
     for (const [t, x] of ents) {
-      const ex = x.picked.filter(p => p.kind === 'expand').length, nw = x.picked.length - ex;
+      const nw = x.picked.filter(p => p.kind === 'new').length, ex = x.picked.length - nw; // niveaux et extensions, sites neufs
       const what = x.toDividend ? 'part en dividende (doctrine industrielle)' : x.picked.length ? [ex ? `${fmt(ex)} agrandissement${ex > 1 ? 's' : ''}` : '', nw ? `${fmt(nw)} nouveau${nw > 1 ? 'x' : ''} site${nw > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') + ` (${fmt(x.spent)})` : '—';
       html += `<tr><td>${ENTERPRISES[t] ? ENTERPRISES[t].name : t}</td><td>${fmt(x.cash)}</td><td>${fmt(x.threshold)}</td><td>${fmt(x.surplus)}</td><td>${fmt(x.budget)}</td><td>${what}</td></tr>`;
     }
@@ -2816,7 +2816,7 @@ function annualPayoutsHtml() {
   if (!items.length) html += note('Aucun programme d’expansion en cours.');
   else {
     html += '<table class="grid"><tr><th>Société</th><th>Échéance</th><th>Genre</th><th>Somme débloquée</th><th>État</th></tr>';
-    for (const s of items.sort((a, b) => a.dueDay - b.dueDay)) html += `<tr><td>${ENTERPRISES[s.t].name}</td><td>${shortDate(s.dueDay)}</td><td>${s.kind === 'expand' ? 'agrandissement' : 'nouvelle exploitation'}</td>`
+    for (const s of items.sort((a, b) => a.dueDay - b.dueDay)) html += `<tr><td>${ENTERPRISES[s.t].name}</td><td>${shortDate(s.dueDay)}</td><td>${s.kind === 'expand' ? 'agrandissement' : s.kind === 'extension' ? 'extension du bâtiment' : 'nouvelle exploitation'}</td>`
       + `<td>${fmt(s.cost)}${s.realCost && s.realCost > s.cost + 0.5 ? ` <small>(réel ${fmt(s.realCost)}, Trésor +${fmt(s.realCost - s.cost)})</small>` : ''}</td>`
       + `<td>${s.status === 'launched' ? '<span class="stamp blue">Lancé</span>' : s.status === 'impossible' ? `<span class="stamp">Impossible</span> <small>${s.why || ''}</small>` : 'en attente'}</td></tr>`;
     html += '</table>';
@@ -3118,12 +3118,18 @@ function expandCell(f) {
   const lvl = f.level || 1;
   const busy = state.projects.find(p => p.type === 'expand' && p.facilityId === f.id && p.status === 'active');
   if (busy) return `${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a>`;
-  if (lvl >= typeMaxLevel(f.type)) return `${fmt(lvl)} <small>(niveau maximal)</small>${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
-  if (lvl >= siteMaxLevel(f)) return `${fmt(lvl)} (maximum du gisement)`;
-  if (landLevelBlock(f)) return `${fmt(lvl)} <small title="${landLevelBlock(f)}">(maximum de la ${f.type === 'palm' ? 'palmeraie' : 'forêt'} de la case)</small>${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
+  const demolish = f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`);
+  const size = `<br><small>bâtiment de ${fmt(buildingSize(f))} niveaux</small>`;
+  if (lvl >= depositMaxLevel(f)) return `${fmt(lvl)} <small>(maximum du gisement)</small>${demolish}`;
+  if (landLevelBlock(f)) return `${fmt(lvl)} <small title="${landLevelBlock(f)}">(maximum de la ${f.type === 'palm' ? 'palmeraie' : 'forêt'} de la case)</small>${demolish}`;
+  const g = nextGrowth(f);
+  if (!g.kind) return `${fmt(lvl)} <small title="${g.why}">(plus de terre libre)</small>${size}${demolish}`;
+  const ext = g.kind === 'extension', cost = specCost(g.spec), wk = Math.max(1, Math.ceil(specMonths(g.spec) * WEEKS_PER_MONTH - 1e-9));
+  const why = ext ? `Le bâtiment est plein : une extension ajoute ${fmt(BUILDING.extensionPlaces)} niveaux (la moitié du prix du bâtiment), puis chaque niveau se paie à son prix.` : 'Un niveau : +50 % de postes, à prix fixe.';
   const grow = !f.firm && fxS('entDoctrine') === 'mixte' ? `<small title="Doctrine mixte : l’entreprise monte ses sites de niveau elle-même, sur ses bénéfices ; vous pouvez bâtir de nouveaux sites depuis le catalogue des chantiers.">(l’entreprise décide)</small>`
-    : button('expand-site', `Agrandir (niveau ${fmt(lvl + 1)})`, `data-id="${f.id}"`);
-  return `${fmt(lvl)} ${grow}${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
+    : button('expand-site', ext ? `Extension (niveaux ${fmt(buildingSize(f) + 1)} à ${fmt(buildingSize(f) + BUILDING.extensionPlaces)}), ${fmt(cost)}` : `Agrandir (niveau ${fmt(lvl + 1)}), ${fmt(cost)}`,
+      `data-id="${f.id}" title="${why} Environ ${fmt(cost)} au prix d’aujourd’hui, ${fmt(wk)} semaine${wk > 1 ? 's' : ''} au moins."`);
+  return `${fmt(lvl)} ${grow}${size}${demolish}`;
 }
 function enterpriseSheetHtml(only) {
   const e = enterpriseAccounts(only), m = WEEKS_PER_MONTH, w = e.week;
@@ -3341,12 +3347,13 @@ const nationalStock = g => warehouses().reduce((s, w) => s + (w.stock[g] || 0), 
 // Niveau d'un entrepôt et bouton d'agrandissement (le port garde sa grande capacité)
 function warehouseExpandCell(w) {
   const busy = state.projects.find(p => p.type === 'expand' && p.warehouseId === w.id && p.status === 'active');
-  if (isPortDepot(w)) return busy ? `<small><a href="#" data-action="open-project" data-id="${busy.id}">docks : agrandissement ${fmt(busy.progress * 100)} %</a></small>`
-    : button('expand-warehouse', `Agrandir les docks (+${fmt(WAREHOUSE.capacityT)} t)`, `data-id="${w.id}"`);
+  const g = warehouseGrowth(w), ext = g.kind === 'extension', cost = fmt(specCost(g.spec));
+  const tip = `title="${ext ? `Le bâtiment est plein (${fmt(whBuildingSize(w))} niveaux) : une extension en ajoute ${fmt(BUILDING.extensionPlaces)}, pour la moitié du prix d’un entrepôt ; chaque niveau se paie ensuite à son prix.` : 'Un niveau à prix fixe, surtout en bois scié et en briques.'}"`;
+  if (isPortDepot(w)) return busy ? `<small><a href="#" data-action="open-project" data-id="${busy.id}">docks : ${busy.extension ? 'extension' : 'agrandissement'} ${fmt(busy.progress * 100)} %</a></small>`
+    : button('expand-warehouse', ext ? `Extension des docks, ${cost}` : `Agrandir les docks (+${fmt(WAREHOUSE.capacityT)} t), ${cost}`, `data-id="${w.id}" ${tip}`);
   const lvl = w.level || 1;
-  if (busy) return `<small>niveau ${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a></small>`;
-  if (lvl >= WAREHOUSE_EXPAND.maxLevel) return `<small>niveau ${fmt(lvl)} (maximum)</small>`;
-  return `<small>niveau ${fmt(lvl)}</small> ${button('expand-warehouse', `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t)`, `data-id="${w.id}"`)}${demolishWarehouseBtn(w)}`;
+  if (busy) return `<small>niveau ${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">${busy.extension ? 'extension' : 'agrandissement'} ${fmt(busy.progress * 100)} %</a></small>`;
+  return `<small>niveau ${fmt(lvl)} sur ${fmt(whBuildingSize(w))}</small> ${button('expand-warehouse', ext ? `Extension (niveaux ${fmt(whBuildingSize(w) + 1)} à ${fmt(whBuildingSize(w) + BUILDING.extensionPlaces)}), ${cost}` : `Agrandir (${fmt((w.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * lvl))} t), ${cost}`, `data-id="${w.id}" ${tip}`)}${demolishWarehouseBtn(w)}`;
 }
 // Démolir : un entrepôt (pas celui d'un port, qui se démolit avec son port), un quai ou un port tant qu'il en reste un autre
 const demolishWarehouseBtn = w => isPortDepot(w) ? '' : ' ' + button('demolish-warehouse', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${w.id}"`);

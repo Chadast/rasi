@@ -3509,7 +3509,35 @@ function landLevelBlock(f, lvl = f.level || 1) {
 // Niveau maximal d'un type de site (EXPAND.maxLevelByType) ; un site sur gisement ne dépasse pas non plus ce que la taille du gisement permet
 const typeMaxLevel = t => EXPAND.maxLevelByType[t] ?? EXPAND.maxLevel;
 const depositMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : Infinity; };
-const siteMaxLevel = f => Math.min(typeMaxLevel(f.type), depositMaxLevel(f));
+// Taille du bâtiment (design v3) : prévu pour 10 niveaux (typeMaxLevel), 5 places de plus par extension bâtie (f.ext)
+const buildingSize = f => typeMaxLevel(f.type) + BUILDING.extensionPlaces * (f.ext || 0);
+const siteMaxLevel = f => Math.min(buildingSize(f), depositMaxLevel(f));
+// Entrepôts et docks d'un port : le même bâtiment de 10 niveaux (docks : 1 + agrandissements), 5 de plus par extension (w.ext)
+const whLevel = w => isPortDepot(w) ? (w.annexes || 0) + 1 : w.level || 1;
+const whBuildingSize = w => WAREHOUSE_EXPAND.maxLevel + BUILDING.extensionPlaces * (w.ext || 0);
+// Un chantier (matériaux et travail) : son coût aux prix de la Société nationale et aux salaires, sa durée minimale en mois
+const specCost = s => Object.entries(s.materials).reduce((t, [m, q]) => t + q * sndPrice(m), 0) + Object.entries(s.labor).reduce((t, [q, l]) => t + l.monthMen * WAGES[q], 0);
+const specMonths = s => Math.max(0, ...Object.values(s.labor).map(l => l.monthMen / Math.max(1, l.max)));
+const cloneSpec = s => ({ materials: { ...s.materials }, labor: JSON.parse(JSON.stringify(s.labor)) });
+// Ce qui vient ensuite pour un site : un niveau (prix fixe), une extension quand le bâtiment est plein, ou rien (et pourquoi)
+function nextGrowth(f) {
+  const lvl = f.level || 1, tpl = PROJECTS[facilityTemplate(f.type)], size = buildingSize(f);
+  if (lvl >= depositMaxLevel(f)) return { why: `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(depositMaxLevel(f))}.` };
+  { const why = landLevelBlock(f, lvl); if (why) return { why }; }
+  { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return { why: `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.` }; }
+  if (lvl >= size) return { kind: 'extension', spec: tpl.extensionSpec, name: `Extension : ${facilityName(f)} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
+  return { kind: 'level', spec: tpl.levelSpec, name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
+}
+function warehouseGrowth(w) {
+  const lvl = whLevel(w), size = whBuildingSize(w), tpl = PROJECTS.warehouse, docks = isPortDepot(w);
+  if (lvl >= size) return { kind: 'extension', spec: tpl.extensionSpec, name: docks ? `Extension des docks : ${w.name} (${fmt(BUILDING.extensionPlaces)} agrandissements de plus)` : `Extension : ${w.name} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
+  return { kind: 'level', spec: tpl.levelSpec, name: docks ? `Agrandissement des docks : ${w.name} (+${fmt(WAREHOUSE.capacityT)} t)` : `Agrandissement : ${w.name} (niveau ${fmt(lvl + 1)})` };
+}
+// Le chantier d'agrandissement d'un entrepôt ou des docks (niveau, ou extension si le bâtiment est plein), sans le lancer
+function warehouseGrowthRecord(w) {
+  const g = warehouseGrowth(w);
+  return { type: 'expand', name: g.name, ministry: PROJECTS.warehouse.ministry, x: w.x, y: w.y, ...cloneSpec(g.spec), warehouseId: w.id, ...(g.kind === 'extension' ? { extension: true } : {}) };
+}
 // Agrandir un port initial : un chantier sur le port même
 function expandPort(P) {
   if (portLevel(P) !== 'port') return portLevel(P) === 'extended' ? 'Ce port est déjà agrandi.' : 'Il faut d’abord un port initial (le chantier « Port »).';
@@ -3522,39 +3550,27 @@ function expandPort(P) {
   if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
   return null;
 }
-// Agrandir un entrepôt : le chantier d'un entrepôt, × 0,6 × niveau atteint ; la capacité de départ s'ajoute à chaque niveau
+// Agrandir un entrepôt ou les docks : un niveau à prix fixe (BUILDING), une extension de 5 places au-delà de 10 ; la capacité de départ s'ajoute à chaque niveau
 function expandWarehouse(w) {
-  const lvl = isPortDepot(w) ? (w.annexes || 0) + 1 : w.level || 1;
-  if (lvl >= WAREHOUSE_EXPAND.maxLevel) return 'Cet entrepôt est déjà à son niveau maximal.';
   if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de cet entrepôt est déjà en cours.';
-  const tpl = PROJECTS.warehouse;
-  const k = WAREHOUSE_EXPAND.costFactor * lvl;
-  const materials = Object.fromEntries(Object.entries(tpl.materials).map(([g, q]) => [g, Math.ceil(q * k)]));
-  materials.bricks = (materials.bricks || 0) + WAREHOUSE_BRICKS * lvl; // un entrepôt durable se bâtit en briques
-  const labor = Object.fromEntries(Object.entries(tpl.labor).map(([q, l]) => [q, { monthMen: Math.ceil(l.monthMen * k), max: l.max }]));
-  const p = newProjectRecord({ type: 'expand', name: isPortDepot(w) ? `Agrandissement des docks : ${w.name} (+${fmt(WAREHOUSE.capacityT)} t)` : `Agrandissement : ${w.name} (niveau ${lvl + 1})`, ministry: tpl.ministry, x: w.x, y: w.y, materials, labor, warehouseId: w.id });
+  const p = newProjectRecord(warehouseGrowthRecord(w)); // un niveau à prix fixe, ou une extension de 5 places si le bâtiment est plein
   state.projects.push(p);
   const err = launchProject(p);
   if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
   return null;
 }
-// Chantier d'agrandissement : les matériaux et le travail du chantier d'origine, × 0,6 × niveau atteint
+// Chantier d'agrandissement (design v3) : un niveau à prix fixe (PROJECTS[type].levelSpec) ; bâtiment plein, une extension de
+// 5 places (extensionSpec, la moitié du bâtiment) ; le gisement, la forêt, la palmeraie et la terre libre bornent toujours
 // byEnt : l'entreprise publique agrandit elle-même, sur ses bénéfices (doctrine mixte, programme d'expansion) ; sinon c'est l'État
 function createExpansion(f, byEnt = false) {
   const lvl = f.level || 1;
   if (!f.firm && !byEnt && fxS('entDoctrine') === 'mixte') return 'Doctrine industrielle (Économie), mixte : ce sont les entreprises publiques qui montent leurs sites de niveau, sur leurs bénéfices ; vous pouvez bâtir de nouveaux sites (catalogue des chantiers) et fixer le plancher d’effectif.';
   if (!f.firm && !fxS('publicLevels', true)) return 'Doctrine industrielle (Économie), initiative privée : les sites publics ne grandissent plus.';
-  if (lvl >= typeMaxLevel(f.type)) return `Ce site est déjà à son niveau maximal (${fmt(typeMaxLevel(f.type))}).`;
-  if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
-  { const why = landLevelBlock(f, lvl); if (why) return why; }
   if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce site est déjà en cours.';
-  { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.`; }
+  const g = nextGrowth(f);
+  if (!g.kind) return g.why;
   const tpl = PROJECTS[facilityTemplate(f.type)];
-  const k = EXPAND.costFactor * lvl;
-  const materials = Object.fromEntries(Object.entries(tpl.materials).map(([g, q]) => [g, Math.ceil(q * k)]));
-  const labor = Object.fromEntries(Object.entries(tpl.labor).map(([q, l]) => [q, { monthMen: Math.ceil(l.monthMen * k), max: l.max }]));
-  const p = newProjectRecord({ type: 'expand', name: `Agrandissement : ${facilityName(f)} (niveau ${lvl + 1})`, ministry: tpl.ministry,
-    x: f.x, y: f.y, materials, labor, facilityId: f.id });
+  const p = newProjectRecord({ type: 'expand', name: g.name, ministry: tpl.ministry, x: f.x, y: f.y, ...cloneSpec(g.spec), facilityId: f.id, ...(g.kind === 'extension' ? { extension: true } : {}) });
   if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; }
   state.projects.push(p);
   const err = launchProject(p);
@@ -4098,23 +4114,23 @@ function entInvestStatus(t) {
     const opts = publicSites(t).filter(f => { const l = f.level || 1;
       return !f.ruin && l < siteMaxLevel(f) && !landLevelBlock(f, l) && siteHa(f.type, l + 1) - siteHa(f.type, l) <= freeHa(cellOf(f)) + 1e-9
         && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status)); })
-      .map(f => ({ site: f, k: EXPAND.costFactor * (f.level || 1), cost: expandBuildCost(tpl, EXPAND.costFactor * (f.level || 1)),
+      .map(f => ({ site: f, spec: tpl.levelSpec, cost: specCost(tpl.levelSpec),
         label: `monter ${facilityName(f)} au niveau ${fmt((f.level || 1) + 1)}`, posts: q => maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q) }));
     opts.sort((a, b) => a.cost - b.cost); // le niveau le moins cher d'abord
     // tous ses sites sont plafonnés (niveau maximal, gisement, terre, forêt) : elle bâtit un site neuf, là où elle le choisit
-    if (!opts.length) opts.push({ newSite: true, k: 1, cost: siteBuildCost(t), label: 'un nouveau site (tous ses sites sont à leur niveau maximal)', posts: q => def.max[q] });
+    if (!opts.length) opts.push({ newSite: true, spec: tpl, cost: siteBuildCost(t), label: 'un nouveau site (tous ses sites sont à leur niveau maximal)', posts: q => def.max[q] });
     let why = null;
     for (const o of opts) {
       const q = Object.keys(def.max).find(x => o.posts(x) > Math.max(0, availableLabor(x) - corpsAtWork(x)));
       if (q) { why = why || `pas assez d’actifs ${q} libres pour ${o.label} (${fmtP(Math.max(0, availableLabor(q) - corpsAtWork(q)))} pour ${fmtP(o.posts(q))} postes)`; continue; }
-      const m = Object.keys(tpl.materials).find(g => physicalStock(g) < Math.ceil(tpl.materials[g] * o.k));
-      if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, Math.ceil(tpl.materials[m] * o.k))})`; continue; }
+      const m = Object.keys(o.spec.materials).find(g => physicalStock(g) < o.spec.materials[g]);
+      if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
       if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
       return o.newSite ? { ok: true, newSite: true, cost: o.cost } : { ok: true, site: o.site, cost: o.cost };
     }
     return { ok: false, why: why || 'aucun chantier possible' };
   }
-  const sites = publicSites(t).filter(f => (f.level || 1) < siteMaxLevel(f) && !f.ruin).sort((a, b) => (a.level || 1) - (b.level || 1));
+  const sites = publicSites(t).filter(f => (f.level || 1) < siteMaxLevel(f) && !f.ruin && nextGrowth(f).kind === 'level').sort((a, b) => (a.level || 1) - (b.level || 1));
   if (!sites.length) return { ok: false, why: 'tous les sites sont au niveau maximal' };
   const f = sites[0];
   for (const q in def.max) {
@@ -4122,13 +4138,12 @@ function entInvestStatus(t) {
     const freeQ = Math.max(0, availableLabor(q) - corpsAtWork(q));
     if (added > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres (${fmtP(freeQ)} pour ${fmtP(added)} postes)` };
   }
-  const tpl = PROJECTS[facilityTemplate(t)], k = EXPAND.costFactor * (f.level || 1);
-  for (const [m, q] of Object.entries(tpl.materials)) {
+  const spec = PROJECTS[facilityTemplate(t)].levelSpec; // un niveau, à prix fixe
+  for (const [m, q] of Object.entries(spec.materials)) {
     const have = physicalStock(m);
-    if (have < Math.ceil(q * k)) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, Math.ceil(q * k))})` };
+    if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
   }
-  const cost = Object.entries(tpl.materials).reduce((s, [m, q]) => s + Math.ceil(q * k) * sndPrice(m), 0)
-    + Object.entries(tpl.labor).reduce((s, [q, l]) => s + Math.ceil(l.monthMen * k) * WAGES[q], 0);
+  const cost = specCost(spec);
   const free = ent.cash - entSafetyReserve(t) - locked;
   if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
   return { ok: true, site: f, cost };
@@ -4163,16 +4178,27 @@ function entChargesMonth(t) {
   if (!h.length) return null;
   return h.reduce((s, x) => s + x.c, 0) / h.length * WEEKS_PER_MONTH;
 }
-// Coût de l'agrandissement du niveau lvl au suivant (k = EXPAND.costFactor × lvl), aux mêmes intrants que le gabarit du
-// projet (une nouvelle exploitation, k = 1, reprend le coût de base déjà calculé par siteBuildCost)
-const expandBuildCost = (tpl, k) => Object.entries(tpl.materials).reduce((s, [m, q]) => s + Math.ceil(q * k) * sndPrice(m), 0)
-  + Object.entries(tpl.labor).reduce((s, [q, l]) => s + Math.ceil(l.monthMen * k) * WAGES[q], 0);
 // Chantiers possibles pour une société, du moins cher au plus cher : agrandir chaque site existant sous son maximum
 // (niveau par niveau), puis de nouvelles exploitations (coût de base, répétable ; la place sur la carte se vérifie au lancement)
+// Les voies pour grandir, comparées (design v3) : monter un niveau (ou bâtir l'extension d'un bâtiment plein), ou bâtir un
+// site neuf ailleurs ; coût, durée, terre, places de chantier, et laquelle revient le moins cher par poste gagné
+function growthCompareText(t, f, gr) {
+  const tpl = PROJECTS[facilityTemplate(t)], base = Object.values(FACILITIES[t].max).reduce((s, n) => s + n, 0), lvl = f.level || 1;
+  const wk = s => Math.max(1, Math.ceil(specMonths(s) * WEEKS_PER_MONTH - 1e-9)), lv = specCost(tpl.levelSpec), ext = specCost(tpl.extensionSpec);
+  const ha = siteHa(t, lvl + 1) - siteHa(t, lvl), nw = siteBuildCost(t), haNew = siteHa(t, 1);
+  const up = gr.kind === 'level'
+    ? { cost: lv, what: 'le niveau', text: `monter ${facilityName(f)} au niveau ${fmt(lvl + 1)} coûte ${fmt(lv)} (${fmt(wk(tpl.levelSpec))} sem.${ha > 1e-9 ? `, ${fmt(ha)} ha de plus` : ''})` }
+    : { cost: ext + lv, what: 'l’extension et son premier niveau', text: `le bâtiment de ${facilityName(f)} est plein : une extension (${fmt(BUILDING.extensionPlaces)} niveaux de plus) coûte ${fmt(ext)} (${fmt(wk(tpl.extensionSpec))} sem.), puis ${fmt(lv)} par niveau` };
+  const perUp = up.cost / (base * EXPAND.perLevel), perNew = nw / base;
+  return `Pour grandir : ${up.text} ; un site neuf ailleurs coûte ${fmt(nw)} (${fmt(wk(tpl))} sem.${haNew > 1e-9 ? `, ${fmt(haNew)} ha` : ''}, une case de plus, et il se bâtit en parallèle). `
+    + `Chacun prend une place de chantier des Travaux publics. Par poste gagné, ${perUp <= perNew ? up.what : 'le site neuf'} revient le moins cher (${fmt(Math.min(perUp, perNew))} contre ${fmt(Math.max(perUp, perNew))}).`;
+}
+// Classés par coût pour la capacité gagnée (design v3) : un niveau donne +50 % des postes de départ, un site neuf 100 % ;
+// une extension ne sert qu'avec le niveau qui la suit (comptée avec lui), et seulement sur un bâtiment déjà plein.
 function expansionCandidates(t) {
   const tpl = PROJECTS[facilityTemplate(t)];
   if (!tpl) return [];
-  const out = [];
+  const out = [], exts = [], lvlCost = specCost(tpl.levelSpec), extCost = specCost(tpl.extensionSpec), gain = EXPAND.perLevel;
   for (const f of publicSites(t).filter(x => !x.ruin && fxS('publicLevels', true))) {
     let lvl = f.level || 1, freeLeft = freeHa(cellOf(f)); // sans gisement, le niveau maximal n'est borné que par la terre libre
     // (la terre libre de la case, ou pour une forêt ou une palmeraie, sans emprise, la terre qui la nourrit : landLevelBlock)
@@ -4180,14 +4206,15 @@ function expansionCandidates(t) {
       const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl);
       if (extra > freeLeft + 1e-9) break; // plus de terre libre sur la case : s'arrête ici, comme createExpansion
       freeLeft -= extra;
-      out.push({ kind: 'expand', facilityId: f.id, cost: expandBuildCost(tpl, EXPAND.costFactor * lvl) });
+      out.push({ kind: 'expand', facilityId: f.id, cost: lvlCost, perCap: lvlCost / gain });
       lvl++;
     }
+    if ((f.level || 1) >= buildingSize(f) && nextGrowth(f).kind === 'extension') exts.push({ kind: 'extension', facilityId: f.id, cost: extCost, perCap: (extCost + lvlCost) / gain });
   }
-  const news = Array.from({ length: ANNUAL_PAYOUT.maxNewSites }, () => ({ kind: 'new', cost: siteBuildCost(t) }));
-  // doctrine mixte : les niveaux d'abord ; un site neuf seulement quand il n'y a plus de niveau à monter
-  if (fxS('entDoctrine') === 'mixte') return out.length ? out.sort((a, b) => a.cost - b.cost) : news;
-  return [...out, ...news].sort((a, b) => a.cost - b.cost);
+  const news = Array.from({ length: ANNUAL_PAYOUT.maxNewSites }, () => ({ kind: 'new', cost: siteBuildCost(t), perCap: siteBuildCost(t) }));
+  // doctrine mixte : les niveaux d'abord ; un site neuf seulement quand il n'y a plus de niveau à monter (règle inchangée)
+  if (fxS('entDoctrine') === 'mixte') return out.length ? out : news;
+  return [...out, ...exts, ...news].sort((a, b) => a.perCap - b.perCap);
 }
 // La répartition d'une société : excédent, dividende, réserve, et le programme d'expansion (combien de chantiers le budget
 // couvre, programmés à intervalles réguliers sur l'année qui vient). Renvoie le détail pour le bilan, ou null si rien à répartir.
@@ -4204,7 +4231,7 @@ function enterpriseAnnualPayout(t) {
   let budget = toDividend ? 0 : surplus * ANNUAL_PAYOUT.expansionShare;
   const candidates = expansionCandidates(t), picked = [];
   let left = budget;
-  for (const c of candidates) { if (c.cost > left) break; picked.push(c); left -= c.cost; }
+  for (const c of candidates) { if (c.cost > left) continue; picked.push(c); left -= c.cost; } // le meilleur rapport d'abord, ce que le budget couvre
   const spent = budget - left; // ce que le budget couvre vraiment (le reste, faute de chantier assez bon marché, va en réserve)
   const reserve = surplus - dividend - spent;
   const n = picked.length;
@@ -4298,7 +4325,7 @@ function unlockExpansionSlot(t, s) {
   const ent = state.enterprises[t];
   const before = state.projects.length;
   let err;
-  if (s.kind === 'expand') {
+  if (s.kind === 'expand' || s.kind === 'extension') { // un niveau, ou l'extension d'un bâtiment plein
     const f = facilityById(s.facilityId);
     err = f ? createExpansion(f, true) : 'le site n’existe plus';
   } else err = launchEntSite(t); // un nouveau site, à l'endroit que l'entreprise choisit
@@ -4426,7 +4453,8 @@ function liquidateFirm(x) {
 const friches = () => state.facilities.filter(f => f.ruin);
 // Coût de construction d'origine d'un site, et prix de reprise d'une friche
 const siteBuildCost = type => { const tpl = PROJECTS[facilityTemplate(type)]; return Object.entries(tpl.materials).reduce((s, [m, q]) => s + q * sndPrice(m), 0) + Object.entries(tpl.labor).reduce((s, [q, l]) => s + l.monthMen * WAGES[q], 0); };
-const takeoverPrice = f => siteBuildCost(f.type) * FRICHE.takeoverShare * (f.level || 1);
+const takeoverPrice = f => { const tpl = PROJECTS[facilityTemplate(f.type)];
+  return (siteBuildCost(f.type) + ((f.level || 1) - 1) * specCost(tpl.levelSpec) + (f.ext || 0) * specCost(tpl.extensionSpec)) * FRICHE.takeoverShare; };
 // Chaque mois : une friche sans repreneur se dégrade ; au bout de quelques mois, elle tombe en ruine et la case se libère
 function frichesMonth() {
   for (const f of friches()) {
@@ -6031,6 +6059,12 @@ function selfControlCut(t) {
 // Parties antérieures (à chaque chargement, sans effet la seconde fois) : le plancher par défaut (l'effectif de départ du site,
 // qui empêchait toute baisse) disparaît, un plancher réglé par le joueur reste ; en doctrine mixte, il n'y a plus d'effectif fixe :
 // un site qui l'était garde son effectif comme plancher.
+// Bâtiments (design v3) : un site ou un entrepôt (docks compris) déjà au-delà de 10 niveaux reçoit les extensions qu'il lui
+// faut, déjà payées ; rien de plus à payer ; un agrandissement en cours finit à son ancien prix (le chantier garde ses quantités).
+function migrateBuildings() {
+  for (const f of state.facilities) { const over = (f.level || 1) - typeMaxLevel(f.type); if (over > 0 && (f.ext || 0) * BUILDING.extensionPlaces < over) f.ext = Math.ceil(over / BUILDING.extensionPlaces); }
+  for (const w of state.depots) { if (!w.warehouse && !isPortDepot(w)) continue; const over = whLevel(w) - WAREHOUSE_EXPAND.maxLevel; if (over > 0 && (w.ext || 0) * BUILDING.extensionPlaces < over) w.ext = Math.ceil(over / BUILDING.extensionPlaces); }
+}
 function migrateMixedStaffing() {
   if (!state.floorsReset) {
     state.floorsReset = true;
@@ -6426,9 +6460,11 @@ const REC_GEN = {
         text: `${ENTERPRISES[t].name} gardent ${cargo(g, u)} invendus (${coverText(cover)} de ventes). ${sites.some(f => staffMode(f) === 'auto') ? 'L’ajustement automatique réduit leurs effectifs chaque mois ; ' : 'Leurs sites sont en effectif fixe : réduire l’effectif, ou '}chercher un débouché : accord commercial, vente à l’étranger.`, go: goTo('holdings') });
       // le pays importe encore ce que l'entreprise produit : un site peut grandir
       else if (sites.length && b.imp + exportDemandMonth(g).q > 0 && (cover === null || cover < STAFFING.coverLow)) {
-        const f = sites.slice().sort((a, c) => freeHa(cellAt(c.x, c.y)) - freeHa(cellAt(a.x, a.y)))[0], ex = exportDemandMonth(g);
-        if (freeHa(cellAt(f.x, f.y)) > 0 && fxS('publicLevels', true) && fxS('entDoctrine') !== 'mixte') out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
-          text: `${ENTERPRISES[t].name} vendent ce qu’elles produisent${b.imp > 1e-6 ? ` et le pays importe encore ${cargo(g, b.imp)} par mois` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ;' : ', et'} l’étranger en attend ${cargo(g, ex.q)} de plus par mois` : ''}. Le site ${facilityName(f)} a ${fmt(freeHa(cellAt(f.x, f.y)))} ha libres autour de lui : un agrandissement (+50 % de postes) remplacerait une partie des importations.`, go: goTo('holdings') });
+        // le site qui peut grandir : un niveau d'abord, sinon une extension ; le plus de terre libre autour de lui
+        const pick = sites.map(f => [f, nextGrowth(f)]).filter(([, gr]) => gr.kind)
+          .sort((a, c) => (a[1].kind === 'level' ? 0 : 1) - (c[1].kind === 'level' ? 0 : 1) || freeHa(cellOf(c[0])) - freeHa(cellOf(a[0])))[0], ex = exportDemandMonth(g);
+        if (pick && fxS('publicLevels', true) && fxS('entDoctrine') !== 'mixte') out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
+          text: `${ENTERPRISES[t].name} vendent ce qu’elles produisent${b.imp > 1e-6 ? ` et le pays importe encore ${cargo(g, b.imp)} par mois` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ;' : ', et'} l’étranger en attend ${cargo(g, ex.q)} de plus par mois` : ''}. ${growthCompareText(t, pick[0], pick[1])}`, go: goTo('holdings') });
       }
     }
     { const snd = state.snd || {}, slow = Object.entries(snd.stock || {}).filter(([g, q]) => GOODS[g] && !GOODS[g].well && q > 0 && weeklyUse(g) > 0 && q > weeklyUse(g) * 16)
@@ -7256,10 +7292,15 @@ function completeProject(p) {
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (p.type === 'expand' && p.warehouseId) {
     const w = depotById(p.warehouseId);
-    if (w && isPortDepot(w)) { w.annexes = (w.annexes || 0) + 1; addLog(`Docks de ${w.name} agrandis : ${fmt(capacityOf(w))} t.`); }
+    if (w && p.extension) { w.ext = (w.ext || 0) + 1; addLog(`${isPortDepot(w) ? `Docks de ${w.name}` : w.name} : extension bâtie, ${fmt(whBuildingSize(w))} niveaux possibles.`); }
+    else if (w && isPortDepot(w)) { w.annexes = (w.annexes || 0) + 1; addLog(`Docks de ${w.name} agrandis : ${fmt(capacityOf(w))} t.`); }
     else if (w) { w.level = (w.level || 1) + 1; addLog(`${w.name} agrandi : niveau ${fmt(w.level)}, ${fmt(capacityOf(w))} t.`); }
   }
-  if (p.type === 'expand' && p.facilityId) {
+  if (p.type === 'expand' && p.facilityId && p.extension) { // l'extension : 5 places de plus dans le bâtiment, le niveau ne change pas
+    const f = facilityById(p.facilityId);
+    if (f) { f.ext = (f.ext || 0) + 1; addLog(`${facilityName(f)} : extension bâtie, ${fmt(buildingSize(f))} niveaux possibles.`); }
+  }
+  if (p.type === 'expand' && p.facilityId && !p.extension) {
     const f = facilityById(p.facilityId);
     if (f && (f.firm || p.entType)) for (const q in f.wanted) f.wanted[q] = maxOf({ ...f, level: (f.level || 1) + 1 }, q); // la société (ou l'entreprise) embauche aux nouveaux postes
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
@@ -8498,6 +8539,7 @@ function applyState(s) {
   migrateFoundingChoices();
   migrateResearchPrograms();
   migrateMixedStaffing();
+  migrateBuildings();
   migrateFishing();
   hover = selected = null;
   ui.project = null;
@@ -9008,17 +9050,10 @@ function planCell(type, taken, near = null) {
   const ok = state.cells.filter(c => isLandCell(c) && free(c)).sort((a, b) => travelDays(from, a) - travelDays(from, b));
   return ok[0] || null;
 }
-// Agrandir un entrepôt ou les docks d'un port : les mêmes quantités que expandWarehouse (chantier de l'entrepôt × 0,6 × niveau)
+// Agrandir un entrepôt ou les docks d'un port : le même chantier que expandWarehouse (un niveau à prix fixe, ou une extension)
 function warehouseExpansionSpec(w) {
-  const lvl = isPortDepot(w) ? (w.annexes || 0) + 1 : w.level || 1;
-  if (lvl >= WAREHOUSE_EXPAND.maxLevel) return 'entrepôt déjà à son niveau maximal';
   if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued', 'planned'].includes(p.status))) return 'un agrandissement de cet entrepôt est déjà commandé';
-  const tpl = PROJECTS.warehouse, k = WAREHOUSE_EXPAND.costFactor * lvl;
-  const materials = Object.fromEntries(Object.entries(tpl.materials).map(([g, q]) => [g, Math.ceil(q * k)]));
-  materials.bricks = (materials.bricks || 0) + WAREHOUSE_BRICKS * lvl;
-  const labor = Object.fromEntries(Object.entries(tpl.labor).map(([q, l]) => [q, { monthMen: Math.ceil(l.monthMen * k), max: l.max }]));
-  return { type: 'expand', name: isPortDepot(w) ? `Agrandissement des docks : ${w.name} (+${fmt(WAREHOUSE.capacityT)} t)` : `Agrandissement : ${w.name} (niveau ${lvl + 1})`,
-    ministry: tpl.ministry, x: w.x, y: w.y, materials, labor, warehouseId: w.id };
+  return warehouseGrowthRecord(w);
 }
 // Une étape « chantier » : le gabarit (ou un agrandissement), son lieu, son coût prévu, ses matériaux et sa durée minimale
 function projectStep(type, c, spec = null) {
@@ -9192,7 +9227,7 @@ function payoutPreview(t) {
   const budget = surplus < ANNUAL_PAYOUT.minSurplus || toDividend ? 0 : surplus * ANNUAL_PAYOUT.expansionShare;
   const picked = [];
   let left = budget;
-  for (const c of expansionCandidates(t)) { if (c.cost > left) break; picked.push(c); left -= c.cost; }
+  for (const c of expansionCandidates(t)) { if (c.cost > left) continue; picked.push(c); left -= c.cost; }
   return { cash: ent.cash, threshold, surplus, budget, spent: budget - left, picked, toDividend };
 }
 
