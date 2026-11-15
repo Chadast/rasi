@@ -1048,6 +1048,7 @@ const WAREHOUSE_EXPAND = { maxLevel: 10, // 10 niveaux au plus, 1 ha de terre pa
 // Patch 2, lot 6 : une fois par mois, chaque site (public ou privé) ajuste son effectif selon ses ventes.
 // Couverture = invendus ÷ ventes hebdomadaires moyennes sur 4 semaines, exportations comprises.
 const STAFFING = {
+  floorMaxShare: 0.5,        // plancher de l'État : au plus 50 % de l'effectif maximal du site (il ne peut pas imposer l'effectif maximal)
   coverLow: 2,               // sous 2 semaines de ventes en stock, avec une marge unitaire positive : l'effectif monte…
   coverHigh: 6,              // … au-delà de 6 semaines : il baisse ; entre les deux, il ne bouge pas
   step: 0.1,                 // baisse : 10 % de l'effectif actuel ; hausse : 10 % du maximum du site (pas de l'actuel, pour ne pas stagner en partant de peu)
@@ -1263,7 +1264,7 @@ const FOUNDING_CHOICES = {
     // keepCurrentUntilChosen : sans cérémonie (avant la fondation de l'Économie, anciennes parties), le fonctionnement actuel, aucune des trois.
     doctrine: { name: 'Doctrine industrielle', default: 'etat', keepCurrentUntilChosen: true, options: {
       etat:   { name: 'État entrepreneur', text: 'Vous pilotez les entreprises publiques : vous choisissez où bâtir leurs nouveaux sites et quand les agrandir (par niveaux), et vous réglez l’emploi de chaque site à votre guise, effectif fixe ou automatique (selon les ventes, au-dessus du plancher que vous fixez). Elles ne bâtissent rien d’elles-mêmes : leur budget d’expansion annuel revient au Trésor en dividende.', entDoctrine: 'etat', expansionToDividend: true },
-      mixte:  { name: 'Mixte', text: 'Les entreprises publiques se gèrent seules : sur leurs bénéfices, elles montent leurs sites de niveau ou bâtissent de nouveaux sites là où elles le choisissent (le chantier le moins cher), et embauchent selon leurs ventes, sans jamais descendre sous le plancher d’effectif que l’État fixe à chaque site. Vous réglez le dividende et les planchers ; ni agrandissement ni effectif imposés par l’État.', entDoctrine: 'mixte' },
+      mixte:  { name: 'Mixte', text: 'Les entreprises publiques se gèrent seules : sur leurs bénéfices, elles montent leurs sites de niveau, et bâtissent un site neuf là où elles le choisissent quand tous leurs sites sont à leur niveau maximal ; elles embauchent selon leurs ventes, sans jamais descendre sous le plancher d’effectif que l’État fixe à chaque site (au plus la moitié de son effectif maximal). L’État peut bâtir de nouveaux sites, mais ne les agrandit pas et n’impose pas leur effectif : vous réglez le dividende et les planchers.', entDoctrine: 'mixte' },
       privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus, ni par niveaux ni par de nouveaux sites (leur budget d’expansion part en dividende) ; leurs effectifs suivent les ventes ; les prêts aux sociétés privées coûtent 1 point de moins : le privé prend le relais.', entDoctrine: 'privee', publicLevels: false, expansionToDividend: true, privateLoanRate: -0.01 },
     } },
     // Prospection : primes et permis de recherche arrivent avec les prospecteurs privés (les équipes de l'État seules en attendant)

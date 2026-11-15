@@ -2634,7 +2634,7 @@ function projectionHtml() {
 function doctrineLine() {
   const d = fxS('entDoctrine'), F = (state.foundings || {}).economy;
   const txt = d === 'etat' ? 'État entrepreneur. Vous choisissez où bâtir les nouveaux sites et quand les agrandir ; vous réglez l’emploi de chaque site à votre guise (fixe par défaut, ou automatique au-dessus d’un plancher). Les entreprises ne bâtissent rien d’elles-mêmes.'
-    : d === 'mixte' ? 'mixte. Sur leurs bénéfices, les entreprises montent leurs sites de niveau ou bâtissent de nouveaux sites là où elles le choisissent (le chantier le moins cher), et embauchent selon leurs ventes, sans descendre sous le plancher que vous fixez à chaque site : vous n’imposez ni agrandissement ni effectif.'
+    : d === 'mixte' ? 'mixte. Sur leurs bénéfices, les entreprises montent leurs sites de niveau, et bâtissent un site neuf là où elles le choisissent quand tous leurs sites sont à leur niveau maximal ; elles embauchent selon leurs ventes, sans descendre sous le plancher que vous fixez à chaque site (au plus la moitié de son effectif maximal). Vous pouvez bâtir de nouveaux sites, pas les agrandir, et vous n’imposez pas leur effectif.'
     : d === 'privee' ? 'initiative privée. Les sites publics ne grandissent plus et leurs effectifs suivent les ventes ; le privé prend le relais.'
     : `${F && F.done ? 'celle d’origine (partie commencée avant la v3)' : 'pas encore choisie (cérémonie de l’Économie)'}. Les entreprises embauchent selon leurs ventes et s’agrandissent par niveaux sur leurs bénéfices.`;
   const E = entCapState(), cap = E.cap || entCapAmount();
@@ -2664,7 +2664,7 @@ function capitalPolicyHtml() {
     }
     html += '</table>';
   }
-  return html + doctrineLine() + note(`Chaque mois, chaque entreprise publique verse le dividende au Trésor, garde sa réserve de sécurité, et le reste de ses bénéfices finance automatiquement sa croissance (selon la doctrine industrielle : en doctrine mixte, le chantier le moins cher, monter un site d’un niveau ou bâtir un site neuf ; rien en État entrepreneur ni en initiative privée ; avant le choix de la doctrine, l’agrandissement d’un site), aux mêmes conditions que le privé : marge positive depuis ${fmt(ENTERPRISE.investMonths)} mois, invendu sous ${fmt(ENTERPRISE.maxStockMonths)} mois de production, actifs libres pour les nouveaux postes, matériaux présents dans le pays. L’agrandissement reste un chantier : l’entreprise achète les matériaux et embauche elle-même.`);
+  return html + doctrineLine() + note(`Chaque mois, chaque entreprise publique verse le dividende au Trésor, garde sa réserve de sécurité, et le reste de ses bénéfices finance automatiquement sa croissance (selon la doctrine industrielle : en doctrine mixte, monter un site d’un niveau, ou bâtir un site neuf quand tous sont à leur niveau maximal ; rien en État entrepreneur ni en initiative privée ; avant le choix de la doctrine, l’agrandissement d’un site), aux mêmes conditions que le privé : marge positive depuis ${fmt(ENTERPRISE.investMonths)} mois, invendu sous ${fmt(ENTERPRISE.maxStockMonths)} mois de production, actifs libres pour les nouveaux postes, matériaux présents dans le pays. L’agrandissement reste un chantier : l’entreprise achète les matériaux et embauche elle-même.`);
 }
 // Répartition annuelle de l'excédent des sociétés publiques (patch v2, Finances) : au bilan, par société, l'excédent de
 // trésorerie au-delà d'un seuil de sécurité (mois de charges) se répartit en dividende, réserve, et programme d'expansion.
@@ -2991,7 +2991,7 @@ function expandCell(f) {
   if (lvl >= typeMaxLevel(f.type)) return `${fmt(lvl)} <small>(niveau maximal)</small>${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
   if (lvl >= siteMaxLevel(f)) return `${fmt(lvl)} (maximum du gisement)`;
   if (landLevelBlock(f)) return `${fmt(lvl)} <small title="${landLevelBlock(f)}">(maximum de la ${f.type === 'palm' ? 'palmeraie' : 'forêt'} de la case)</small>${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
-  const grow = !f.firm && fxS('entDoctrine') === 'mixte' ? `<small title="Doctrine mixte : l’entreprise monte ses sites de niveau elle-même, sur ses bénéfices.">(l’entreprise décide)</small>`
+  const grow = !f.firm && fxS('entDoctrine') === 'mixte' ? `<small title="Doctrine mixte : l’entreprise monte ses sites de niveau elle-même, sur ses bénéfices ; vous pouvez bâtir de nouveaux sites depuis le catalogue des chantiers.">(l’entreprise décide)</small>`
     : button('expand-site', `Agrandir (niveau ${fmt(lvl + 1)})`, `data-id="${f.id}"`);
   return `${fmt(lvl)} ${grow}${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
 }
@@ -3032,13 +3032,13 @@ function enterpriseSheetHtml(only) {
       const stock = [...Object.keys(inputsOf(def)), def.output].map(g => cargo(g, d.stock[g] || 0)).join(', ');
       // Doctrine mixte : l'entreprise embauche seule, l'État fixe le plancher ; ailleurs, fixe ou automatique au choix
       const adj = (fxS('entDoctrine') === 'mixte' ? 'automatique <small>(doctrine mixte)</small>' : `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`)
-        + `<br><small>plancher</small> <input type="text" inputmode="numeric" value="${f.staffMin || 0}" data-staff-min="${f.id}" class="small" title="Plancher de l’État : effectif (personnes) que l’ajustement automatique ne franchit jamais, sauf robinet des Finances fermé">`
+        + `<br><small>plancher</small> <input type="text" inputmode="numeric" value="${staffMin(f)}" data-staff-min="${f.id}" class="small" title="Plancher de l’État : effectif (personnes) que l’ajustement automatique ne franchit jamais, sauf robinet des Finances fermé ; au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site"> <small>≤ ${fmtP(staffFloorMax(f))}</small>`
         + `<br><small>couverture ${coverText(f.cover ?? producerCover(entOf(f), def.output))}</small>`;
       html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${adj}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }
     html += '</table>';
     html += ledgerHtml(e.ent);
-    html += note(`Ajustement automatique, chaque mois : couverture = invendus ÷ ventes hebdomadaires moyennes (${fmt(STAFFING.salesWeeks)} semaines, exportations comprises). Au-delà de ${fmt(STAFFING.coverHigh)} semaines, l’effectif baisse de ${fmt(STAFFING.step * 100)} % de l’effectif actuel (au moins une personne, ou une équipe d’atelier) ; sous ${fmt(STAFFING.coverLow)} semaines, avec une marge unitaire positive, il monte de ${fmt(STAFFING.step * 100)} % du maximum du site (pas de l’effectif actuel, pour ne pas stagner en partant de peu), jusqu’au maximum, s’il y a des actifs libres. Autocontrôle : une entreprise qui a reçu des avances du Trésor sur les ${fmt(SELF_CONTROL.weeks)} dernières semaines n’embauche plus et réduit l’effectif de ses sites automatiques de la part de ses salaires que ses ventes n’ont pas payée (${fmt(SELF_CONTROL.minCut * 100)} à ${fmt(SELF_CONTROL.maxCut * 100)} % par mois). En mode fixe, l’effectif voulu ne bouge pas. Le plancher de l’État n’est jamais franchi (sécurité alimentaire, par exemple ; par défaut, aucun : c’est vous qui le fixez), sauf quand le robinet annuel des Finances est fermé : alors l’entreprise ramène tous ses sites, fixes compris, à ce que ses ventes paient. ${fxS('entDoctrine') === 'etat' ? 'État entrepreneur : chaque site est fixe tant que vous ne le passez pas en automatique.' : fxS('entDoctrine') === 'mixte' ? 'Doctrine mixte : l’entreprise décide de l’effectif et des niveaux de ses sites ; vous réglez le plancher.' : ''}`)
+    html += note(`Ajustement automatique, chaque mois : couverture = invendus ÷ ventes hebdomadaires moyennes (${fmt(STAFFING.salesWeeks)} semaines, exportations comprises). Au-delà de ${fmt(STAFFING.coverHigh)} semaines, l’effectif baisse de ${fmt(STAFFING.step * 100)} % de l’effectif actuel (au moins une personne, ou une équipe d’atelier) ; sous ${fmt(STAFFING.coverLow)} semaines, avec une marge unitaire positive, il monte de ${fmt(STAFFING.step * 100)} % du maximum du site (pas de l’effectif actuel, pour ne pas stagner en partant de peu), jusqu’au maximum, s’il y a des actifs libres. Autocontrôle : une entreprise qui a reçu des avances du Trésor sur les ${fmt(SELF_CONTROL.weeks)} dernières semaines n’embauche plus et réduit l’effectif de ses sites automatiques de la part de ses salaires que ses ventes n’ont pas payée (${fmt(SELF_CONTROL.minCut * 100)} à ${fmt(SELF_CONTROL.maxCut * 100)} % par mois). En mode fixe, l’effectif voulu ne bouge pas. Le plancher de l’État n’est jamais franchi (sécurité alimentaire, par exemple ; par défaut, aucun : c’est vous qui le fixez, au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site), sauf quand le robinet annuel des Finances est fermé : alors l’entreprise ramène tous ses sites, fixes compris, à ce que ses ventes paient. ${fxS('entDoctrine') === 'etat' ? 'État entrepreneur : chaque site est fixe tant que vous ne le passez pas en automatique.' : fxS('entDoctrine') === 'mixte' ? 'Doctrine mixte : l’entreprise décide de l’effectif et des niveaux de ses sites ; vous réglez le plancher.' : ''}`)
       + note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
 }
@@ -4805,7 +4805,9 @@ function setupUi() {
     }
     if (e.target.dataset.staffMin) {
       const f = facilityById(Number(e.target.dataset.staffMin));
-      f.staffMin = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      const want = Math.max(0, Math.floor(Number(e.target.value) || 0)), cap = staffFloorMax(f);
+      f.staffMin = Math.min(want, cap); // le plancher de l'État ne dépasse pas la moitié de l'effectif maximal du site
+      if (want > cap) toast(`Plancher ramené à ${fmtP(cap)} : l’État ne fixe pas plus de ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site.`);
       e.target.blur();
       render();
       return;

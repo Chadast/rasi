@@ -3537,7 +3537,7 @@ function expandWarehouse(w) {
 // byEnt : l'entreprise publique agrandit elle-même, sur ses bénéfices (doctrine mixte, programme d'expansion) ; sinon c'est l'État
 function createExpansion(f, byEnt = false) {
   const lvl = f.level || 1;
-  if (!f.firm && !byEnt && fxS('entDoctrine') === 'mixte') return 'Doctrine industrielle (Économie), mixte : ce sont les entreprises publiques qui agrandissent leurs sites, sur leurs bénéfices ; vous fixez le plancher d’effectif.';
+  if (!f.firm && !byEnt && fxS('entDoctrine') === 'mixte') return 'Doctrine industrielle (Économie), mixte : ce sont les entreprises publiques qui montent leurs sites de niveau, sur leurs bénéfices ; vous pouvez bâtir de nouveaux sites (catalogue des chantiers) et fixer le plancher d’effectif.';
   if (!f.firm && !fxS('publicLevels', true)) return 'Doctrine industrielle (Économie), initiative privée : les sites publics ne grandissent plus.';
   if (lvl >= typeMaxLevel(f.type)) return `Ce site est déjà à son niveau maximal (${fmt(typeMaxLevel(f.type))}).`;
   if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
@@ -4088,22 +4088,23 @@ function entInvestStatus(t) {
   const monthOut = (ent.week.output || 0) * WEEKS_PER_MONTH;
   if (salesOf(g).piling || (ent.unsold[g] || 0) > Math.max(1, monthOut) * ENTERPRISE.maxStockMonths) return { ok: false, why: 'le stock s’accumule : la demande ne suit pas' };
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
-  if (doc === 'mixte') { // doctrine mixte : l'entreprise choisit le chantier le moins cher, monter un de ses sites d'un niveau ou bâtir un site neuf
+  if (doc === 'mixte') { // doctrine mixte : l'entreprise monte ses sites de niveau ; un site neuf seulement quand tous sont à leur niveau maximal
     const tpl = PROJECTS[facilityTemplate(t)], free = ent.cash - entSafetyReserve(t) - locked;
     const opts = publicSites(t).filter(f => { const l = f.level || 1;
       return !f.ruin && l < siteMaxLevel(f) && !landLevelBlock(f, l) && siteHa(f.type, l + 1) - siteHa(f.type, l) <= freeHa(cellOf(f)) + 1e-9
         && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status)); })
       .map(f => ({ site: f, k: EXPAND.costFactor * (f.level || 1), cost: expandBuildCost(tpl, EXPAND.costFactor * (f.level || 1)),
         label: `monter ${facilityName(f)} au niveau ${fmt((f.level || 1) + 1)}`, posts: q => maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q) }));
-    opts.push({ newSite: true, k: 1, cost: siteBuildCost(t), label: 'un nouveau site', posts: q => def.max[q] });
-    opts.sort((a, b) => a.cost - b.cost);
+    opts.sort((a, b) => a.cost - b.cost); // le niveau le moins cher d'abord
+    // tous ses sites sont plafonnés (niveau maximal, gisement, terre, forêt) : elle bâtit un site neuf, là où elle le choisit
+    if (!opts.length) opts.push({ newSite: true, k: 1, cost: siteBuildCost(t), label: 'un nouveau site (tous ses sites sont à leur niveau maximal)', posts: q => def.max[q] });
     let why = null;
     for (const o of opts) {
       const q = Object.keys(def.max).find(x => o.posts(x) > Math.max(0, availableLabor(x) - corpsAtWork(x)));
       if (q) { why = why || `pas assez d’actifs ${q} libres pour ${o.label} (${fmtP(Math.max(0, availableLabor(q) - corpsAtWork(q)))} pour ${fmtP(o.posts(q))} postes)`; continue; }
       const m = Object.keys(tpl.materials).find(g => physicalStock(g) < Math.ceil(tpl.materials[g] * o.k));
       if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, Math.ceil(tpl.materials[m] * o.k))})`; continue; }
-      if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label}, le chantier le moins cher possible (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
+      if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
       return o.newSite ? { ok: true, newSite: true, cost: o.cost } : { ok: true, site: o.site, cost: o.cost };
     }
     return { ok: false, why: why || 'aucun chantier possible' };
@@ -4143,7 +4144,7 @@ function enterpriseInvest() {
     p.entType = t;
     p.name += ' (sur ses bénéfices)';
     addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site en ${cellName(p)}, emplacement choisi par l’entreprise (près d’un entrepôt, avec des habitants à côté), financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
-      : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ)${fxS('entDoctrine') === 'mixte' ? ', choisi par l’entreprise (doctrine mixte : le chantier le moins cher)' : ''}.`);
+      : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ)${fxS('entDoctrine') === 'mixte' ? ', choisi par l’entreprise (doctrine mixte)' : ''}.`);
   }
 }
 
@@ -4178,8 +4179,10 @@ function expansionCandidates(t) {
       lvl++;
     }
   }
-  for (let i = 0; i < ANNUAL_PAYOUT.maxNewSites; i++) out.push({ kind: 'new', cost: siteBuildCost(t) });
-  return out.sort((a, b) => a.cost - b.cost);
+  const news = Array.from({ length: ANNUAL_PAYOUT.maxNewSites }, () => ({ kind: 'new', cost: siteBuildCost(t) }));
+  // doctrine mixte : les niveaux d'abord ; un site neuf seulement quand il n'y a plus de niveau à monter
+  if (fxS('entDoctrine') === 'mixte') return out.length ? out.sort((a, b) => a.cost - b.cost) : news;
+  return [...out, ...news].sort((a, b) => a.cost - b.cost);
 }
 // La répartition d'une société : excédent, dividende, réserve, et le programme d'expansion (combien de chantiers le budget
 // couvre, programmés à intervalles réguliers sur l'année qui vient). Renvoie le détail pour le bilan, ou null si rien à répartir.
@@ -6006,7 +6009,9 @@ function staffMode(f) {
   const d = fxS('entDoctrine');
   return d === 'mixte' ? 'auto' : d === 'etat' ? f.staffMode || 'fixed' : f.staffMode || 'auto';
 }
-const staffMin = f => f.firm ? 0 : f.staffMin || 0;
+// Plancher de l'État : au plus STAFFING.floorMaxShare (50 %) de l'effectif maximal du site, en personnes entières
+const staffFloorMax = f => Math.floor(Object.keys(staffUnit(f)).reduce((t, q) => t + maxOf(f, q), 0) * STAFFING.floorMaxShare + 1e-9);
+const staffMin = f => f.firm ? 0 : Math.min(f.staffMin || 0, staffFloorMax(f));
 const freeActives = q => Math.max(0, freeForResearch(q) - ((state.researchStaff || {})[q] || 0));
 const siteOwnerName = f => f.firm ? (firmById(f.firm) || {}).name || 'Société privée' : ENTERPRISES[f.type].name;
 const coverText = c => c === null || c === undefined ? '—' : c === Infinity || c > 99 ? 'plus de 99 sem.' : `${fmt(c)} sem.`;
@@ -6028,9 +6033,11 @@ function migrateMixedStaffing() {
     for (const f of reset) f.staffMin = 0;
     if (reset.length) addLog(`Planchers d’effectif : ${fmtP(reset.length)} site${reset.length > 1 ? 's' : ''} public${reset.length > 1 ? 's' : ''} perd${reset.length > 1 ? 'ent' : ''} le plancher par défaut (son effectif de départ), qui empêchait toute baisse ; l’État fixe désormais lui-même les planchers qu’il veut (fiche d’entreprise).`);
   }
+  // un plancher au-delà de la moitié de l'effectif maximal (parties antérieures) est ramené à cette moitié
+  for (const f of state.facilities) if (!f.firm && (f.staffMin || 0) > staffFloorMax(f)) f.staffMin = staffFloorMax(f);
   if (fxS('entDoctrine') !== 'mixte') return;
   const moved = state.facilities.filter(f => !f.firm && f.staffMode === 'fixed');
-  for (const f of moved) { f.staffMin = Math.max(f.staffMin || 0, adjStaff(f)); f.staffMode = 'auto'; }
+  for (const f of moved) { f.staffMin = Math.min(staffFloorMax(f), Math.max(f.staffMin || 0, adjStaff(f))); f.staffMode = 'auto'; }
   if (moved.length) addLog(`Doctrine mixte : ${fmtP(moved.length)} site${moved.length > 1 ? 's' : ''} en effectif fixe passe${moved.length > 1 ? 'nt' : ''} en automatique, avec leur effectif comme plancher de l’État.`);
 }
 function staffAdjustMonth() {
