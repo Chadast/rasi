@@ -576,23 +576,36 @@ Plus tard, avec la Santé et les districts : dispensaires de district (environ 3
 
 **Constat** : un niveau coûtait 60 % du site × le niveau atteint, en matériaux et en travail, avec la même équipe au plus ; la durée grandissait autant que le coût, et un site n'avait qu'un agrandissement à la fois. Monter une exploitation forestière du niveau 1 au niveau 10 coûtait 27 fois le site (environ 46 000) : des sites neufs bâtis en parallèle allaient plus vite et coûtaient moins cher. Les ministères ne le savaient pas : le programme d'expansion prenait le chantier le moins cher sans regarder la capacité gagnée, et la recommandation « un site peut grandir » ne comparait rien.
 
-**Nouvelle règle** :
+**Nouvelle règle** (C = coût d'un site ou d'un entrepôt selon la règle d'avant, gabarit seul) :
 
-1. **Le bâtiment est prévu pour 10 niveaux.** Un site neuf coûte ce qu'il coûte aujourd'hui : son bâtiment et l'équipement du niveau 1 (les outils du gabarit et un cinquième de son bois scié).
-2. **Un niveau, c'est de l'équipement** (« l'ameublement ») : la moitié de l'équipement du niveau 1, puisqu'un niveau ajoute 50 % de postes ; réglable par type dans `data.js` (pour une pêcherie, surtout la barque). Ce n'est pas un chantier : celui qui paie l'agrandissement aujourd'hui achète l'équipement, la logistique l'amène, et les ouvriers du site l'installent en 2 semaines sans arrêter la production ; un niveau à la fois par site. Le parc de stockage des sites primaires grandit avec le niveau et se paie avec l'équipement (3 t de bois scié par 100 t).
-3. **Au-delà du niveau 10, une extension de 5 places** : un vrai chantier, qui coûte la moitié du bâtiment (matériaux et travail) et prend la moitié du temps du site, puis l'équipement du niveau 11. Les niveaux 12 à 15 ne demandent que leur équipement ; une autre extension mène à 20, et ainsi de suite.
-4. **Ce qui borne toujours** : le gisement (2, 3 ou 5 niveaux), la forêt et la palmeraie de la case, la terre libre (chaque niveau prend ses hectares comme aujourd'hui), les ouvriers libres, les ventes (ajustement des effectifs). Le plafond de 10 niveaux par type (`EXPAND.maxLevelByType`) devient la taille du bâtiment.
-5. **Les ministres comparent les voies** dans toutes leurs propositions (objectifs, grands programmes, recommandations, programme d'expansion) : équiper un niveau, bâtir une extension, ou bâtir un site neuf ailleurs (en parallèle, donc plus vite, mais avec une place dans la file des Travaux publics et une case de plus). Ils donnent le coût, la durée, la terre et les places de chantier, et disent pourquoi. Le programme d'expansion classe par coût pour la capacité gagnée.
+1. **Le bâtiment est prévu pour 10 niveaux et coûte cher à lancer**, surtout en salaires (terrasser, ouvrir le front, pistes, camp), avec du bois brut, du bois scié et des outils. Le coût et sa composition dépendent de la nature du site (tableau ci-dessous). Le parc de stockage des sites primaires s'ajoute comme aujourd'hui.
+2. **Un niveau** (+50 % de postes ; +300 t pour un entrepôt) **reste un chantier d'agrandissement**, comme aujourd'hui, mais à prix fixe : il ne grandit plus avec le niveau atteint. Il se paie surtout en bois scié, en outils et en salaires : une demande sûre pour les scieurs (environ 9 à 46 t de bois scié par niveau). Un niveau à la fois par site.
+3. **Au-delà du niveau 10, une extension de 5 places** : un chantier qui coûte la moitié du bâtiment (matériaux et travail), puis le niveau 11 à son prix ; les niveaux 12 à 15 se paient au prix d'un niveau ; une autre extension mène à 20, et ainsi de suite. Même règle pour les entrepôts et les docks d'un port.
+4. **Réglage** : un site monté au niveau 5 (le milieu du bâtiment) coûte au total 60 % de la règle d'avant. Les niveaux 1 et 2 coûtent plus qu'avant (environ 140 à 180 %, le bâtiment est lourd), le niveau 10 environ 25 %. La construction reste une part réelle du PIB, payée en bois scié et en salaires.
+5. **Ce qui borne toujours** : le gisement (2, 3 ou 5 niveaux), la forêt et la palmeraie de la case, la terre libre (chaque niveau prend ses hectares comme aujourd'hui), les ouvriers libres, les ventes (ajustement des effectifs). Le plafond de 10 niveaux par type (`EXPAND.maxLevelByType`) devient la taille du bâtiment.
+6. **Les ministres comparent les voies** dans toutes leurs propositions (objectifs, grands programmes, recommandations, programme d'expansion) : monter un niveau, bâtir une extension, ou bâtir un site neuf ailleurs (en parallèle, donc plus vite, mais avec une place dans la file des Travaux publics et une case de plus). Ils donnent le coût, la durée, la terre et les places de chantier, et disent pourquoi. Le programme d'expansion classe par coût pour la capacité gagnée.
 
-Ordres de grandeur, aux prix de 1860 (gabarit seul, sans le parc de stockage) :
+| Nature | Bâtiment | Composition du bâtiment (en valeur) | Un niveau | Composition d'un niveau (en valeur) |
+|---|---|---|---|---|
+| Terre (forêt, palmeraie, ferme) | 1,5 × C | 60 % salaires, 15 % bois brut, 10 % bois scié, 15 % outils | 0,68 × C | 40 % salaires (défricher, planter), 30 % bois scié, 30 % outils |
+| Carrières et mines (calcaire, argile, fer) | 2,5 × C | 60 % salaires, 15 % bois brut (étais), 15 % bois scié, 10 % outils | 0,43 × C | 30 % salaires (front de taille), 40 % bois scié, 30 % outils |
+| Ateliers (fosse de sciage, charbonnerie, briqueterie, bas fourneau, forge, savonnerie) | 3 × C | 45 % salaires, 25 % briques ou calcaire, 20 % bois scié, 10 % outils | 0,3 × C | 10 % salaires, 50 % bois scié (établis, hangars), 40 % outils |
+| Pêcheries | 1,5 × C | 40 % salaires, 40 % bois scié (débarcadère, séchoirs), 20 % bois brut | 0,68 × C | 10 % salaires, 60 % bois scié (la barque), 30 % filets et outils |
+| Entrepôts et docks | 2 × C | celle du gabarit actuel | 0,7 × C | 15 % salaires, 60 % bois scié (rayonnages, charpente), 25 % briques |
 
-| Site | Site neuf | Un niveau | Niveaux 2 à 10 | Niveaux 2 à 10 aujourd'hui | Extension (5 places) |
-|---|---|---|---|---|---|
-| Exploitation forestière | environ 1 700 | environ 165 | environ 1 500 | environ 46 000 | environ 690 |
-| Palmeraie | environ 1 350 | environ 140 | environ 1 250 | environ 36 000 | environ 540 |
-| Carrière de calcaire | environ 2 700 | environ 245 | environ 2 200 | environ 72 000 | environ 1 100 |
-| Mine de fer (gisement : 5 niveaux au plus) | environ 3 600 | environ 330 | niveaux 2 à 5 : environ 1 300 | niveaux 2 à 5 : environ 21 600 | sans objet |
+Les multiplicateurs et les compositions sont des réglages par nature dans `data.js`, à ajuster en jouant ; la référence (niveau 5, 60 %) aussi.
 
-- **Entrepôts et docks** : hors de cette règle (un niveau d'entrepôt est de la surface bâtie) ; leur coût ne change pas.
-- **Parties antérieures** : un site au-delà du niveau 10 reçoit les extensions qu'il lui faut, déjà payées ; un agrandissement en cours finit à son ancien prix.
-- **À trancher, doctrine mixte** : elle interdit aujourd'hui aux entreprises de grandir par niveaux (seulement par des sites neufs). Proposition : elles équipent leurs niveaux d'elles-mêmes, puisque c'est la croissance la moins chère, et bâtissent des sites neufs au-delà.
+Ordres de grandeur, aux prix de 1860 (gabarit seul) :
+
+| Site | Site neuf (avant → après) | Un niveau | Total au niveau 5 (avant → après) | Total au niveau 10 (avant → après) |
+|---|---|---|---|---|
+| Exploitation forestière | 1 700 → 2 550 | 1 150 | 11 900 → 7 150 | 47 700 → 12 900 |
+| Carrière de calcaire | 2 700 → 6 700 | 1 140 | 18 800 → 11 300 | 75 100 → 17 000 |
+| Briqueterie | 1 600 → 4 800 | 480 | 11 200 → 6 700 | 44 800 → 9 100 |
+| Pêcherie | 720 → 1 100 | 490 | 5 100 → 3 000 | 20 200 → 5 500 |
+| Entrepôt | 3 100 → 6 150 | 2 150 | 24 500 → 14 750 | 99 600 → 25 500 |
+
+Mesure (partie de 10 ans sans joueur, sièges et cinq sites publics) : la construction pèse 3,7 % du PIB, dont 80 % de sièges, ports et routes, que cette règle ne touche pas ; elle porte surtout sur ce que bâtit le joueur.
+
+- **Parties antérieures** : les sites et entrepôts existants ne paient rien de plus ; un site ou un entrepôt au-delà du niveau 10 reçoit les extensions qu'il lui faut, déjà payées ; un agrandissement en cours finit à son ancien prix.
+- **À trancher, doctrine mixte** : elle interdit aujourd'hui aux entreprises de grandir par niveaux (seulement par des sites neufs). Proposition : elles montent aussi leurs niveaux d'elles-mêmes, et bâtissent des sites neufs au-delà. En attendant, les règles de la doctrine ne changent pas.
