@@ -3291,6 +3291,23 @@ const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLo
 // Postes d'un site selon son niveau d'agrandissement
 const maxOf = (f, q) => landCap(f, q, Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * ((f.level || 1) - 1))));
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
+// Postes d'un site à un niveau donné, avant le plafond de la terre
+const rawPosts = (f, q, lvl = f.level || 1) => Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * (lvl - 1)));
+// Un site sans emprise (forêt, palmeraie) est borné par la terre de sa case : la palmeraie par ses cueilleurs possibles, la forêt
+// par les bûcherons qu'elle nourrit durablement (rotation de 30 ans) ; les sites d'une même case se partagent la terre
+function landPostsN(f) {
+  if (f.type !== 'palm' && f.type !== 'logging') return Infinity;
+  const c = cellOf(f), others = state.facilities.filter(x => x !== f && x.type === f.type && !x.ruin && x.x === f.x && x.y === f.y).reduce((t, x) => t + rawPosts(x, 'N'), 0);
+  if (f.type === 'palm') return palmMaxWorkers(c) - others;
+  return Math.floor(forestHa(c) / SPACE.forestRotationYears / Math.max(1e-9, haPerLogger(f))) - others;
+}
+// Le niveau suivant ne sert que si le niveau actuel n'a pas déjà tous les postes que la terre permet (null s'il sert, sinon pourquoi)
+function landLevelBlock(f, lvl = f.level || 1) {
+  const cap = landPostsN(f);
+  if (rawPosts(f, 'N', lvl) < cap) return null;
+  return f.type === 'palm' ? `La palmeraie de la case (${fmt(palmHa(cellOf(f)))} ha) ne fait vivre que ${fmt(Math.max(0, cap))} cueilleurs pour ce site : il les a déjà.`
+    : `La forêt de la case (${fmt(forestHa(cellOf(f)))} ha) ne nourrit durablement que ${fmt(Math.max(0, cap))} bûcherons pour ce site (rotation de ${fmt(SPACE.forestRotationYears)} ans) : il les a déjà.`;
+}
 // Un site sur gisement ne grandit pas au-delà de ce que la taille du gisement permet
 const siteMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : EXPAND.maxLevel; };
 // Agrandir un port initial : un chantier sur le port même
@@ -3328,6 +3345,7 @@ function createExpansion(f) {
     : 'Doctrine industrielle (Économie), mixte : les sites publics ne s’agrandissent pas par niveaux ; l’entreprise bâtit elle-même de nouveaux sites sur ses bénéfices.';
   if (lvl >= EXPAND.maxLevel) return 'Ce site est déjà à son niveau maximal.';
   if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
+  { const why = landLevelBlock(f, lvl); if (why) return why; }
   if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce site est déjà en cours.';
   { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.`; }
   const tpl = PROJECTS[facilityTemplate(f.type)];
@@ -3922,7 +3940,8 @@ function expansionCandidates(t) {
   const out = [];
   for (const f of publicSites(t).filter(x => !x.ruin && fxS('publicLevels', true))) {
     let lvl = f.level || 1, freeLeft = freeHa(cellOf(f)); // sans gisement, le niveau maximal n'est borné que par la terre libre
-    while (lvl < siteMaxLevel(f) && lvl < EXPAND.maxLevel) {
+    // (la terre libre de la case, ou pour une forêt ou une palmeraie, sans emprise, la terre qui la nourrit : landLevelBlock)
+    for (let guard = 0; guard < 100 && lvl < siteMaxLevel(f) && lvl < EXPAND.maxLevel && !landLevelBlock(f, lvl); guard++) { // garde technique : jamais de boucle sans fin
       const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl);
       if (extra > freeLeft + 1e-9) break; // plus de terre libre sur la case : s'arrête ici, comme createExpansion
       freeLeft -= extra;
