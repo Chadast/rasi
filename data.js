@@ -958,8 +958,8 @@ const DIRECTIONS = {
 const TECHS = {
   axes:        { type: 'logging',   name: 'Haches et coins de qualité', description: 'Des haches d’acier trempé et des coins de fer au lieu des outils de traite : l’abattage va plus vite et les manches cassent moins.', effect: { output: 0.15 }, effort: 1500, months: 6 },
   oxSkidding:  { type: 'logging',   name: 'Débardage par bœufs', description: 'Des attelages de bœufs tirent les grumes jusqu’à la piste au lieu de les rouler à bras : moins d’hommes au débardage, plus au front de coupe.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['axes'] },
-  silviculture: { type: 'logging', name: 'Sylviculture', description: 'Pépinières, plantations et coupes réglées sur une rotation de 30 ans : la forêt se régénère au lieu de reculer. Le nombre de bûcherons se règle sur ce que la forêt rend chaque année.', effect: { regrowth: true }, effort: 3000, months: 12, requires: ['axes'] },
-  rotation:    { type: 'logging',   name: 'Coupes réglées', description: 'Des parcelles coupées à tour de rôle, les beaux arbres gardés comme semenciers : la forêt se renouvelle et le bois reste proche.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['oxSkidding'] },
+  silviculture: { type: 'logging', name: 'Sylviculture', description: 'Pépinières, plantations et parcelles replantées sur une rotation de 30 ans : la forêt se régénère au lieu de reculer. Le nombre de bûcherons se règle sur ce que la forêt rend chaque année.', effect: { regrowth: true }, effort: 3000, months: 12, requires: ['axes'] },
+  crosscutSaw: { type: 'logging',   name: 'Scie passe-partout', description: 'Une scie de travers à deux hommes pour abattre et tronçonner au ras du sol : moins de bois perdu en copeaux, des billes de longueur régulière.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['oxSkidding'] },
   blasting:    { type: 'quarry',    name: 'Poudre de mine', description: 'La poudre noire fend le banc de calcaire en gros blocs au lieu du pic et de la masse : beaucoup plus de pierre par journée.', effect: { output: 0.25 }, effort: 2500, months: 9 },
   winches:     { type: 'quarry',    name: 'Treuils et plans inclinés', description: 'Des treuils à bras et des plans inclinés remontent les blocs du fond de la carrière : on exploite plus profond sans perdre d’hommes au portage.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['blasting'] },
   seeds:       { type: 'farm',      name: 'Semences adaptées au climat', description: 'Des variétés de céréales et de tubercules choisies pour la saison des pluies et la chaleur, sélectionnées sur les parcelles d’essai.', effect: { output: 0.15 }, effort: 2000, months: 12 },
@@ -1023,7 +1023,14 @@ const NATIONAL_TRANSPORT = {
 };
 
 // Agrandissement des sites (publics et privés) : +50 % de postes par niveau, jusqu'au niveau 5
-const EXPAND = { maxLevel: Infinity, // plus de plafond : la terre libre de la case limite les agrandissements
+// Niveaux : au plus maxLevelByType[type] (maxLevel pour un type absent), et dans la limite de la terre libre de la case, du gisement,
+// de la palmeraie ou de la forêt. Forêt (choix fondateur des forêts) : en exploitation libre, tant qu'il reste de quoi couper
+// forestMinYears an au nouveau niveau (on peut raser la case) ; en coupes réglées ou avec la Sylviculture, ce que la forêt rend
+// sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
+const EXPAND = { maxLevel: 10,
+  maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10,
+    bloomery: 10, toolworks: 10, brickworks: 10, soapworks: 10 },
+  forestMinYears: 1,
   perLevel: 0.5, costFactor: 0.6 };
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
 const WAREHOUSE_EXPAND = { maxLevel: 10, // 10 niveaux au plus, 1 ha de terre par niveau
@@ -1228,9 +1235,9 @@ const FOUNDING_CHOICES = {
   },
   agriculture: {
     forets: { name: 'Forêts', default: 'libre', options: {
-      libre:   { name: 'Exploitation libre', text: 'On coupe ce qu’il faut : la forêt recule au rythme des coupes.' },
-      reglees: { name: 'Coupes réglées', text: 'Des coupes mesurées : 15 % de bois en moins, la forêt recule deux fois moins vite.', loggingOutput: 0.85, forestDepletion: 0.5 },
-      reserves:{ name: 'Réserves forestières', text: 'Un tiers de la forêt de chaque case est mis en réserve et ne se coupe jamais.', forestProtected: 1 / 3 },
+      libre:   { name: 'Exploitation libre', text: 'On coupe ce qu’il faut : la forêt recule au rythme des coupes, et une exploitation peut s’agrandir jusqu’à raser sa case (tant qu’il reste un an de coupe).' },
+      reglees: { name: 'Coupes réglées', text: 'Des coupes mesurées : 15 % de bois en moins, la forêt recule deux fois moins vite, et une exploitation ne s’agrandit pas au-delà de ce que la forêt de sa case rend sur 30 ans.', loggingOutput: 0.85, forestDepletion: 0.5 },
+      reserves:{ name: 'Réserves forestières', text: 'Un tiers de la forêt de chaque case est mis en réserve et ne se coupe jamais : les exploitations ne s’agrandissent que sur les deux tiers qui restent.', forestProtected: 1 / 3 },
     } },
     peche: { name: 'Zones de pêche', default: 'libre', options: {
       libre:  { name: 'Pêche libre', text: 'Rien n’est contrôlé : un banc trop pêché peut s’effondrer.' },

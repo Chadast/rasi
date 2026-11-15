@@ -2934,6 +2934,7 @@ function expandCell(f) {
   const lvl = f.level || 1;
   const busy = state.projects.find(p => p.type === 'expand' && p.facilityId === f.id && p.status === 'active');
   if (busy) return `${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a>`;
+  if (lvl >= typeMaxLevel(f.type)) return `${fmt(lvl)} <small>(niveau maximal)</small>${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
   if (lvl >= siteMaxLevel(f)) return `${fmt(lvl)} (maximum du gisement)`;
   if (landLevelBlock(f)) return `${fmt(lvl)} <small title="${landLevelBlock(f)}">(maximum de la ${f.type === 'palm' ? 'palmeraie' : 'forêt'} de la case)</small>${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;
   return `${fmt(lvl)} ${button('expand-site', `Agrandir (niveau ${fmt(lvl + 1)})`, `data-id="${f.id}"`)}${f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`)}`;

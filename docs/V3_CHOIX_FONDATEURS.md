@@ -304,7 +304,7 @@ Point ouvert : une redevance sur ces concessions, comme les 10 % des mines (pas 
 - **Coupes réglées** : 15 % de bois en moins, la forêt recule deux fois moins vite.
 - **Réserves forestières** : un tiers de la forêt de chaque case n'est jamais coupé.
 
-### Forêts : ce qui limite une exploitation (proposition, à trancher)
+### Forêts : ce qui limite une exploitation (tranché le 15 novembre, en ligne)
 
 Le 15 novembre, le jeu gelait au 1er janvier : rien ne bornait les niveaux d'une exploitation forestière, qui ne prend pas de terre libre. Un **garde-fou provisoire** est en ligne : un site ne grandit plus au-delà des bûcherons que la forêt de sa case nourrit sur une rotation de 30 ans. L'auteur : « c'est assez complexe, il y a des tas de choses qui dépendent de la recherche et de la volonté politique ». La vraie règle reste à concevoir.
 
@@ -323,11 +323,13 @@ Le 15 novembre, le jeu gelait au 1er janvier : rien ne bornait les niveaux d'une
 - **Recherche** : la Sylviculture fait de la coupe durable la règle, quelle que soit la doctrine ; la productivité donne plus de bois sous le même plafond d'hectares.
 - **Concessions** (voir plus haut) : combien d'exploitants une case accepte, sur le modèle des gisements (« X opérateurs, Y niveaux au plus par opérateur », Économie).
 
-**Questions pour l'auteur** :
+**Décisions de l'auteur (15 novembre)** :
 
-1. En exploitation libre, peut-on agrandir un site jusqu'à raser la case ?
-2. Faut-il un plafond de niveaux par type de site (Y dans `data.js`), comme pour les gisements ?
-3. Le choix fondateur « Coupes réglées » et l'amélioration de recherche du même nom se recoupent : garder les deux, ou les fondre ?
+1. En exploitation libre, on peut agrandir un site jusqu'à raser la case : **oui** (tant qu'il reste un an de coupe au nouveau niveau). En coupes réglées ou avec la Sylviculture, pas au-delà de la coupe durable ; avec les réserves, sur les deux tiers qu'on peut couper.
+2. Un plafond de niveaux par type de site, comme pour les gisements : **oui**, 10 pour chaque type en attendant la calibration (`EXPAND.maxLevelByType`).
+3. « Les coupes réglées sont une politique jusque dans le nom » : l'amélioration de recherche devient la **Scie passe-partout** (+10 % de production, mêmes prérequis).
+
+Le garde-fou provisoire est remplacé par cette règle. Les concessions (combien d'exploitants une case accepte) restent à faire avec leur lot.
 
 **Réponses de l'auteur (validé)** :
 

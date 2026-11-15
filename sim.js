@@ -421,6 +421,15 @@ function migrateFoundingChoices() {
 
 // L'Industrie et les Mines (ministères de la famille de l'Économie) : les chantiers des ateliers, carrières et mines d'une partie
 // antérieure passent à leur nouveau ministère porteur ; les directeurs de l'Économie suivent leur direction. Sans effet la seconde fois.
+// La recherche « Coupes réglées » (une politique, jusque dans le nom) devient la scie passe-partout : mêmes effets, autre clé
+function migrateTechKeys() {
+  const ren = { rotation: 'crosscutSaw' }, R = state.research;
+  for (const [o, n] of Object.entries(ren)) {
+    if (R && R.techs && R.techs[o]) { R.techs[n] = R.techs[o]; delete R.techs[o]; } // la nouvelle clé n'a pu naître que vide au chargement
+    for (const p of (R && R.programs) || []) if (p.tech === o) p.tech = n;
+    for (const f of state.facilities || []) if (f.techs && f.techs[o]) { f.techs[n] = f.techs[n] || f.techs[o]; delete f.techs[o]; }
+  }
+}
 function migrateIndustryMines() {
   for (const p of state.projects || []) {
     if (p.ministry !== 'economy') continue;
@@ -3384,21 +3393,31 @@ const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].eff
 const rawPosts = (f, q, lvl = f.level || 1) => Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * (lvl - 1)));
 // Un site sans emprise (forêt, palmeraie) est borné par la terre de sa case : la palmeraie par ses cueilleurs possibles, la forêt
 // par les bûcherons qu'elle nourrit durablement (rotation de 30 ans) ; les sites d'une même case se partagent la terre
+// Forêt qu'on peut couper : ce qui n'est pas en réserve (choix fondateur des forêts, Agriculture)
+const cuttableHa = c => Math.max(0, forestHa(c) - fxA('forestProtected') * forestHa0(c));
+// Coupe durable : en coupes réglées (politique) ou avec la Sylviculture (recherche), une exploitation ne grandit pas au-delà de ce
+// que la forêt rend sur sa rotation ; en exploitation libre, tant qu'il reste de quoi couper un an au nouveau niveau (on peut raser la case)
+const forestPolicy = f => hasRegrowth(f) ? 'silviculture' : chosenOption('agriculture', 'forets') === 'reglees' ? 'reglees' : 'libre';
 function landPostsN(f) {
   if (f.type !== 'palm' && f.type !== 'logging') return Infinity;
   const c = cellOf(f), others = state.facilities.filter(x => x !== f && x.type === f.type && !x.ruin && x.x === f.x && x.y === f.y).reduce((t, x) => t + rawPosts(x, 'N'), 0);
   if (f.type === 'palm') return palmMaxWorkers(c) - others;
-  return Math.floor(forestHa(c) / SPACE.forestRotationYears / Math.max(1e-9, haPerLogger(f))) - others;
+  const years = forestPolicy(f) === 'libre' ? EXPAND.forestMinYears : SPACE.forestRotationYears;
+  return Math.floor(cuttableHa(c) / years / Math.max(1e-9, haPerLogger(f))) - others;
 }
 // Le niveau suivant ne sert que si le niveau actuel n'a pas déjà tous les postes que la terre permet (null s'il sert, sinon pourquoi)
 function landLevelBlock(f, lvl = f.level || 1) {
   const cap = landPostsN(f);
   if (rawPosts(f, 'N', lvl) < cap) return null;
-  return f.type === 'palm' ? `La palmeraie de la case (${fmt(palmHa(cellOf(f)))} ha) ne fait vivre que ${fmt(Math.max(0, cap))} cueilleurs pour ce site : il les a déjà.`
-    : `La forêt de la case (${fmt(forestHa(cellOf(f)))} ha) ne nourrit durablement que ${fmt(Math.max(0, cap))} bûcherons pour ce site (rotation de ${fmt(SPACE.forestRotationYears)} ans) : il les a déjà.`;
+  if (f.type === 'palm') return `La palmeraie de la case (${fmt(palmHa(cellOf(f)))} ha) ne fait vivre que ${fmt(Math.max(0, cap))} cueilleurs pour ce site : il les a déjà.`;
+  const c = cellOf(f), pol = forestPolicy(f), ha = `${fmt(cuttableHa(c))} ha${fxA('forestProtected') ? ' hors réserve' : ''}`;
+  return pol === 'libre' ? `La forêt qui reste sur la case (${ha}) ne donnerait plus un an de coupe à d’autres bûcherons : ce site en a déjà ${fmt(rawPosts(f, 'N', lvl))}.`
+    : `La forêt de la case (${ha}) ne rend durablement que ${fmt(Math.max(0, cap))} bûcherons pour ce site (rotation de ${fmt(SPACE.forestRotationYears)} ans, ${pol === 'reglees' ? 'coupes réglées' : 'sylviculture'}) : il les a déjà.`;
 }
-// Un site sur gisement ne grandit pas au-delà de ce que la taille du gisement permet
-const siteMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : EXPAND.maxLevel; };
+// Niveau maximal d'un type de site (EXPAND.maxLevelByType) ; un site sur gisement ne dépasse pas non plus ce que la taille du gisement permet
+const typeMaxLevel = t => EXPAND.maxLevelByType[t] ?? EXPAND.maxLevel;
+const depositMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : Infinity; };
+const siteMaxLevel = f => Math.min(typeMaxLevel(f.type), depositMaxLevel(f));
 // Agrandir un port initial : un chantier sur le port même
 function expandPort(P) {
   if (portLevel(P) !== 'port') return portLevel(P) === 'extended' ? 'Ce port est déjà agrandi.' : 'Il faut d’abord un port initial (le chantier « Port »).';
@@ -3432,7 +3451,7 @@ function createExpansion(f) {
   const lvl = f.level || 1;
   if (!f.firm && !fxS('publicLevels', true)) return fxS('entDoctrine') === 'privee' ? 'Doctrine industrielle (Économie), initiative privée : les sites publics ne grandissent plus.'
     : 'Doctrine industrielle (Économie), mixte : les sites publics ne s’agrandissent pas par niveaux ; l’entreprise bâtit elle-même de nouveaux sites sur ses bénéfices.';
-  if (lvl >= EXPAND.maxLevel) return 'Ce site est déjà à son niveau maximal.';
+  if (lvl >= typeMaxLevel(f.type)) return `Ce site est déjà à son niveau maximal (${fmt(typeMaxLevel(f.type))}).`;
   if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
   { const why = landLevelBlock(f, lvl); if (why) return why; }
   if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce site est déjà en cours.';
@@ -4030,7 +4049,7 @@ function expansionCandidates(t) {
   for (const f of publicSites(t).filter(x => !x.ruin && fxS('publicLevels', true))) {
     let lvl = f.level || 1, freeLeft = freeHa(cellOf(f)); // sans gisement, le niveau maximal n'est borné que par la terre libre
     // (la terre libre de la case, ou pour une forêt ou une palmeraie, sans emprise, la terre qui la nourrit : landLevelBlock)
-    for (let guard = 0; guard < 100 && lvl < siteMaxLevel(f) && lvl < EXPAND.maxLevel && !landLevelBlock(f, lvl); guard++) { // garde technique : jamais de boucle sans fin
+    for (let guard = 0; guard < 100 && lvl < siteMaxLevel(f) && !landLevelBlock(f, lvl); guard++) { // garde technique : jamais de boucle sans fin
       const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl);
       if (extra > freeLeft + 1e-9) break; // plus de terre libre sur la case : s'arrête ici, comme createExpansion
       freeLeft -= extra;
@@ -4454,7 +4473,7 @@ function privateInvest() {
   // Une société rentable, à plein effectif, dont la demande n'est pas servie : elle emprunte pour agrandir son site
   for (const x of state.firms.filter(f => !f.closed && f.facilityId && (f.lastProfit || 0) > 0 && f.loan < f.borrowed * 0.5)) {
     const f = facilityById(x.facilityId);
-    if (!f || (f.level || 1) >= EXPAND.maxLevel || (sig[x.type] || 0) < PRIVATE.minSignal) continue;
+    if (!f || (f.level || 1) >= siteMaxLevel(f) || (sig[x.type] || 0) < PRIVATE.minSignal) continue;
     if (Object.keys(FACILITIES[f.type].max).some(q => (f.wanted[q] || 0) < maxOf(f, q))) {
       // Avant d'agrandir, elle embauche jusqu'au plafond de son site
       for (const q in FACILITIES[f.type].max) f.wanted[q] = maxOf(f, q);
@@ -8267,6 +8286,7 @@ function applyState(s) {
   if (fromVersion < 17 && !state.hqGranted) state.hqGranted = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
   if (fromVersion < 24) migrateFounding();
   migrateIndustryMines();
+  migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();
   hover = selected = null;
