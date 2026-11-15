@@ -304,6 +304,31 @@ Point ouvert : une redevance sur ces concessions, comme les 10 % des mines (pas 
 - **Coupes réglées** : 15 % de bois en moins, la forêt recule deux fois moins vite.
 - **Réserves forestières** : un tiers de la forêt de chaque case n'est jamais coupé.
 
+### Forêts : ce qui limite une exploitation (proposition, à trancher)
+
+Le 15 novembre, le jeu gelait au 1er janvier : rien ne bornait les niveaux d'une exploitation forestière, qui ne prend pas de terre libre. Un **garde-fou provisoire** est en ligne : un site ne grandit plus au-delà des bûcherons que la forêt de sa case nourrit sur une rotation de 30 ans. L'auteur : « c'est assez complexe, il y a des tas de choses qui dépendent de la recherche et de la volonté politique ». La vraie règle reste à concevoir.
+
+**Ce que fait le jeu** :
+
+- une case boisée a 1 750 ha de forêt ; un hectare donne 108 t de bois brut ; un bûcheron coupe 1 ha par an (9 t par mois) ;
+- un site part à 10 bûcherons, +5 par niveau (55 au niveau 10) ;
+- sans Sylviculture, la forêt recule : à 10 bûcherons, la case dure 175 ans ; à 55, environ 32 ans. Une fois coupée, la case est défrichée et ses hectares deviennent de la terre utile (bourgs, fermes, indépendants) ;
+- avec la Sylviculture (recherche), la forêt repousse sur 30 ans et l'effectif est plafonné à ce qu'elle rend : 58 bûcherons pour la case ;
+- les améliorations de productivité (haches, débardage par bœufs, coupes réglées) font couper plus d'hectares à chaque bûcheron : avec les trois (+45 %), la même forêt durable n'occupe plus que 40 bûcherons pour le même bois ;
+- le choix fondateur des forêts (exploitation libre, coupes réglées, réserves, voir plus haut) : le garde-fou provisoire n'en tient pas compte.
+
+**Les leviers à combiner** :
+
+- **Volonté politique** (choix fondateur des forêts) : défricher pour coloniser, la forêt devenant de la terre utile, ou garder la forêt comme ressource. Proposition : en exploitation libre, la seule borne est la forêt qui reste (on peut raser la case, c'est un choix) ; en coupes réglées, la borne est la coupe durable ; avec les réserves, la borne se calcule sur les deux tiers qu'on peut couper.
+- **Recherche** : la Sylviculture fait de la coupe durable la règle, quelle que soit la doctrine ; la productivité donne plus de bois sous le même plafond d'hectares.
+- **Concessions** (voir plus haut) : combien d'exploitants une case accepte, sur le modèle des gisements (« X opérateurs, Y niveaux au plus par opérateur », Économie).
+
+**Questions pour l'auteur** :
+
+1. En exploitation libre, peut-on agrandir un site jusqu'à raser la case ?
+2. Faut-il un plafond de niveaux par type de site (Y dans `data.js`), comme pour les gisements ?
+3. Le choix fondateur « Coupes réglées » et l'amélioration de recherche du même nom se recoupent : garder les deux, ou les fondre ?
+
 ### Pêche : montrer les chiffres, puis des options qui ont un prix
 
 **Ce que fait le jeu** (chaque case côtière a son propre banc, pas partagé avec les voisines) :
