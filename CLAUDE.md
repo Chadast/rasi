@@ -17,6 +17,7 @@ Le document de référence est le **cahier des charges v2** (dans `docs/`). En c
 - **Une étape à la fois** : terminer et faire valider un jalon avant de passer au suivant. Mettre en ligne dès que la première version fonctionne, puis itérer.
 - Identifiants du code en anglais ; **tout le texte visible en français**.
 - Tout nombre affiché est arrondi.
+- **Bilan et notification** : chaque mise à jour vérifiée puis poussée sur `main` ajoute sa ligne en tête du journal de `docs/BILAN_MAJ.md` (la date, puis ce qui change pour le joueur, en une phrase), dans le même commit ; après le push, une notification à l'auteur (outil `PushNotification`, une ligne en français). Un hook du projet (`.claude/settings.json`, `.claude/hooks/apres-push.js`) le rappelle après chaque push réussi.
 
 ## Structure des fichiers
 

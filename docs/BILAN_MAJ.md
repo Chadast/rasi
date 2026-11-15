@@ -1,0 +1,79 @@
+# Bilan des mises à jour de Rasi
+
+Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jour vérifiée puis poussée sur `main`, une ligne s'ajoute en tête du **journal** (en bas de ce fichier), dans le même commit, et l'auteur reçoit une notification.
+
+## En chiffres (au 15 novembre 2026)
+
+- **152 mises à jour en 8 jours**, du 8 au 15 novembre 2026.
+- Par jour : 11 (8 nov.), 17, 5, 13, 3, 36, 52 (14 nov.), 16 (15 nov.).
+- Dont 22 notes de conception (documents dans `docs/`, sans changement du jeu).
+- Le code : environ 15 600 lignes (`sim.js` 8 606, `ui.js` 4 857, `data.js` 1 580, `index.html` 523).
+- En ligne : rasi-chi.vercel.app.
+
+## Le bilan, étape par étape
+
+### 1. Le prototype (8 novembre) : jalons 1 à 6
+
+- Horloge jour par jour (×1 = 100 ans en 40 h), carte de 20 × 20 cases générée, calques, mise en ligne.
+- Commandes à l'étranger, navires, déchargement au port, charrettes.
+- Le chantier du port et ses six points de validation : ouvriers plafonnés, arrêt et reprise faute de matériaux, échéance, camp et hameau.
+- La piste nord-sud par segments d'une journée de marche, camps mobiles, étapes.
+- Bureaux et budget : fonctionnement à curseurs, dette locale, arrêt des chantiers en cascade, dossiers des ministères.
+- Production locale : exploitation forestière, carrière, scierie.
+
+### 2. L'économie hors État (9 novembre) : jalons 7 à 9
+
+- Avant-poste nord, urbanisme des bourgs, Commission.
+- Logistique automatique : chaque besoin servi par l'entrepôt le plus proche, réserves, entrepôts à bâtir avec leur capacité et leurs charrettes.
+- Zoom de la carte, vue Chantiers, corps des ouvriers, ferme vivrière, export au prix FOB, entreprises publiques.
+- Jalon 7 : ménages, commerçants, prix et routes, entreprises à trésorerie propre, palmeraies.
+- Jalon 8 : groupes de population, marché du travail, chômage, immigration, logement.
+- Jalon 9 : missions commerciales, offres, contrats, pénalités, relations.
+- Puis : missions avec mandat, ports multiples, agrandissement des sites, secteur privé, vue d'une case, stocks utilisés avant d'importer, journal des choix téléchargeable.
+
+### 3. Les finances (10 novembre)
+
+- Crédit de trésorerie, Société nationale de distribution, aucun transfert gratuit entre comptes, budget lisible.
+- Pénalités en charge courante, préavis des contrats, « pas de court pour du long », crédit bilatéral, missions étrangères spontanées.
+- Dossiers à onglets ; une horloge qui ne peut plus s'arrêter.
+
+### 4. La v2 et la qualité de vie (11 et 12 novembre)
+
+- Quai sauvage, ports par niveaux, cabotage, routes entre deux points, pêche, accords commerciaux, catalogue des chantiers filtrable.
+- Plusieurs parties sauvegardées, sauvegarde automatique mensuelle ; PIB par branche.
+- Mise à jour v2 : monnaie cohérente (audit chaque semaine), nouvelles chaînes (fer, charbon de bois, briques), logement, contrats entre États, recherche, santé, chefs d'entreprise, Société nationale de transport.
+- Interface séparée dans `ui.js` ; charte « carte d'état-major ».
+- Qualité de vie, parties A à D : file unique des chantiers, licences d'importation, directions des ministères, dossier papier et tampons rouges, ministères à bâtir et portefeuilles, districts.
+
+### 5. La v2 finale et les patchs (13 novembre)
+
+- v2 finale, lots 1 à 8 : négociation, alertes du Gouverneur, Participations publiques et Transports, modèle de l'espace, ménages réalistes, commerçants individuels, districts nommés, pays voisins et demande extérieure.
+- Recommandations des ministres, impôt réglable, séries par thème.
+- Prix intérieurs ; commerçants avec parts de marché, entrée et sortie ; licences au pourcentage.
+- Patch 2, lots 1 à 9 : prix en semaines de couverture, contractuels de Visiwani, prospection en campagnes, fiche de case au deuxième clic, recherche plus lente, effectifs ajustés aux ventes, export compté dans la demande, renégociation automatique, journal des choix complet.
+- Immigration et contrats en cartes, rattrapage des exportations, répartition annuelle de l'excédent des sociétés publiques.
+
+### 6. Avant la v3 et la fondation (14 novembre)
+
+- Correctifs : Commerce qui ne s'affichait plus, exclusivité des contrats, partie figée à la première négociation.
+- Contrats d'achat en fourniture régulière, prospection lisible, PIB par produit.
+- Défaut du Trésor et chantiers « Suspendu : fonds », plafond annuel des Travaux publics, chantiers privés, personnel de chantier en capital, rapports annuels.
+- **v3, lot 1 : la fondation** (bureaux de fortune, navires de la commission, cérémonies et choix fondateurs, Journal officiel) ; doctrine industrielle.
+- Ports et entrepôts : démolir, vocation des ports et des entrepôts, entrepôts à part ; politique commerciale par famille ; navigation au clavier.
+- « Une information, une page » (lots A à E) : une seule liste des chantiers, entreprises publiques aux Participations, emploi et Plan à l'Économie, Bilan par bien, Structure des coûts, ministères de l'Industrie et des Mines.
+- Patch entrepôts, ports et stocks (lots 1 et 2) ; le corps des ouvriers payé au chantier.
+- Conception des choix fondateurs, ministère par ministère (documents).
+
+### 7. Les choix fondateurs revus (15 novembre)
+
+- Tampon des sites primaires, vieux stock de la Société nationale exporté en priorité.
+- Correctifs : échéances absurdes qui faisaient planter les Chantiers, gel au 1er janvier.
+- Choix fondateurs revus : lot 1 textes honnêtes, lot 2 recherche par équipes et par rythme (essais en vrais biens), lot 3 pêche (quotas, repos biologique, bancs de poisson).
+- Niveaux des sites : 10 au plus, la forêt suit la politique forestière, la Scie passe-partout.
+- Conception : où vivent les gens, objectifs annuels du gouvernement, grands programmes nationaux, forêts.
+
+## Journal des mises à jour
+
+La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
+
+- 15/11/2026 · Bilan des mises à jour (ce fichier) ; désormais, chaque mise à jour poussée y ajoute sa ligne et l'auteur reçoit une notification.
