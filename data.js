@@ -898,17 +898,29 @@ const DISTRIBUTION = {
 
 // ---------- Recherche, première tranche (phase 5) ----------
 // Pas de points communs : chaque amélioration avance par l'apprentissage (la production cumulée de son secteur) et par des
-// programmes de recherche lancés par le ministère de la Recherche, avec 1, 2 ou 3 équipes (choix fondateurs revus, lot 2).
+// programmes de recherche lancés par le ministère de la Recherche, avec 1, 2 ou 3 équipes et un rythme (choix fondateurs revus, lot 2).
 // effort : en monnaie, au rythme normal (months) ; output : production par ouvrier ; inputs : intrants par unité produite.
 // Une amélioration acquise s'adopte site par site (modernisation) ; son rendement part de 70 % et monte à 100 % avec la pratique.
 // Patch 2, lot 5 : ces techniques existent ailleurs en 1860, mais les adapter à Rasi (climat, sols, bêtes de trait, matériaux
 // locaux) demande des spécialistes, des essais ratés et plusieurs années. La recherche mobilise des gens et coûte cher.
 const RESEARCH = {
   learnShare: 0.005,      // apprentissage : 0,5 % de la valeur produite par le secteur compte comme effort de recherche
-  // Un programme est une quantité de travail (l'effort qui reste) ; on choisit le nombre d'équipes. Une équipe seule va au rythme
-  // normal et coûte ce que coûtait un programme au rythme normal : ses salaires (programTeam) et ses essais (effort ÷ rythme normal,
-  // par mois). Deux équipes ne vont pas deux fois plus vite : elles partagent les mêmes essais et se gênent.
+  // Un programme est une quantité de travail (l'effort qui reste) ; on choisit le nombre d'équipes et le rythme. Une équipe seule,
+  // au rythme normal, coûte ses salaires (programTeam) et ses essais : l'effort étalé sur le rythme normal, acheté en vrais biens
+  // (trialGoods). Deux équipes ne vont pas deux fois plus vite : elles refont en partie les mêmes essais.
   teamTime: [1, 0.6, 0.45], // durée avec 1, 2, 3 équipes, par rapport à une équipe seule (2 équipes : 60 % du temps ; 3 : 45 %)
+  // Rythme : l'urgence fait le même travail en moins de temps. Les mêmes équipes font des heures supplémentaires (majorées),
+  // touchent une prime de stress, et les biens des essais s'achètent d'un coup au lieu d'être étalés (pertes, doublons : bulk)
+  paces: {
+    normal: { name: 'Normal',      time: 1,    stress: 0,    bulk: 0 },
+    urgent: { name: 'Urgent',      time: 0.75, stress: 0.15, bulk: 0.15 }, // 75 % du temps ; prime de stress 15 % du salaire ; 15 % de biens en plus
+    rush:   { name: 'Très urgent', time: 0.6,  stress: 0.3,  bulk: 0.3 },  // 60 % du temps ; prime de stress 30 % ; 30 % de biens en plus
+  },
+  overtimePremium: 0.5,   // heures supplémentaires payées 50 % de plus que l'heure normale
+  // Essais : la valeur de l'effort s'achète en outils et en biens de consommation (part de la valeur, comptée au prix mondial),
+  // pris aux entrepôts à portée du Bureau de la recherche ; s'ils manquent, l'équipe attend (payée) et le programme ralentit
+  trialGoods: { tools: 0.5, consumerGoods: 0.5 },
+  trialStockWeeks: 4,     // le dépôt de la recherche vise 4 semaines d'essais en stock, plus la traversée si le bien s'importe (comme un atelier)
   effortFactor: 4,        // effort d'une amélioration : 4 fois sa valeur de base (la charrue attelée : 3 500 → 14 000)
   monthsFactor: 2,        // rythme normal : 2 fois sa durée de base (6 à 18 mois deviennent 12 à 36)
   programTeam: { D: 1, T: 2, N: 4 }, // une équipe : 1 diplômé, 2 techniciens et 4 ouvriers, pris sur les actifs libres, payés par le Trésor ;

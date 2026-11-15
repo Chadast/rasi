@@ -425,6 +425,8 @@ Le moins cher tombe vers 14 mois. Et un programme n'a qu'une équipe : on ne peu
 
 L'apprentissage par la pratique reste.
 
+**Précision de l'auteur (15 novembre 2026)** : on garde les équipes et on ajoute un **rythme**. Une recherche urgente, c'est une prime de stress, des heures supplémentaires et des achats massifs d'outils et de biens de consommation qui auraient dû être étalés : d'où le surcoût. Les essais sont de **vrais biens** (outils, biens de consommation), pris dans les stocks du pays ou importés par la Société nationale ; s'ils manquent, le programme ralentit. Codé dans le lot 2 (voir CLAUDE.md).
+
 ### Licences étrangères : abandonnées
 
 L'idée (acheter à l'étranger une amélioration déjà au point) était peu claire. Elle revient sous une forme lisible : le **contrat de recherche scientifique** des Relations extérieures.
