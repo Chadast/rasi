@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 15/11/2026 · Bâtiments : la pierre suit le lieu ; en ville (bourg officiel ou capitale), un site, un entrepôt ou des docks se bâtissent en briques, dans la campagne en calcaire, pour le même prix au cours mondial.
 - 15/11/2026 · Bâtiments : un site neuf coûte plus cher (un bâtiment prévu pour 10 niveaux), chaque niveau coûte un prix fixe, surtout en bois scié, et au-delà de 10 une extension ouvre 5 niveaux de plus ; monter un site au niveau 5 revient à environ 60 % d'avant, et les ministres comparent niveau et site neuf.
 - 15/11/2026 · Doctrine mixte précisée : les entreprises montent leurs sites de niveau et ne bâtissent un site neuf que lorsque tous sont plafonnés ; l'État peut bâtir de nouveaux sites mais pas les agrandir, et son plancher d'effectif ne dépasse pas la moitié du maximum du site.
 - 15/11/2026 · Doctrine mixte remise à l'endroit : les entreprises publiques montent elles-mêmes leurs sites de niveau (ou bâtissent un site neuf, le moins cher des deux), et l'État n'y règle plus que le plancher d'effectif (plus d'« Agrandir » ni de saisie de l'effectif).

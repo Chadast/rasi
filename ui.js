@@ -4645,7 +4645,7 @@ function onAction(btn) {
       const p = createProject(btn.dataset.type);
       // La case du bouton (fiche de case, gisement), sinon celle choisie sur la carte quand le catalogue s'y limite
       const at = btn.dataset.x !== undefined ? cellAt(Number(btn.dataset.x), Number(btn.dataset.y)) : ui.catalogHere ? selected : null;
-      if (at && p.type !== 'road' && !siteError(PROJECTS[p.type], at)) { p.x = at.x; p.y = at.y; }
+      if (at && p.type !== 'road' && !siteError(PROJECTS[p.type], at)) { p.x = at.x; p.y = at.y; placeStone(p); }
       ui.project = p.id;
       break;
     }
@@ -4758,6 +4758,7 @@ function onMapClick(c) {
     const err = siteError(PROJECTS[p.type], c, p); // le chantier lui-même (prévu) ne se bloque pas
     if (err) return toast(err);
     p.x = c.x; p.y = c.y;
+    placeStone(p); // un bâtiment : briques en ville, calcaire dans la campagne
     cancelPick();
   } else if (selected === c) { ui.cellView = { x: c.x, y: c.y }; } // deuxième clic : la fiche détaillée
   else selected = c;

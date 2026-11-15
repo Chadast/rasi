@@ -1133,13 +1133,17 @@ for (const t of SITE_BUFFER.types) {
 // prévu pour 10 niveaux (building × C) ; un niveau (+50 % de postes ; +300 t pour un entrepôt ou des docks) coûte un prix fixe
 // (level × C) ; au-delà, une extension de 5 places coûte la moitié du bâtiment (extensionShare). Réglage : un site monté au
 // niveau 5 coûte au total environ 60 % de la règle d'avant (C + 0,6 × C × niveau atteint, à chaque niveau).
-// Compositions en valeur : wages = salaires, répartis entre qualifications comme dans le gabarit ; stone = briques si le gabarit
-// en a, sinon calcaire ; 'template' = la composition du gabarit lui-même. À ajuster en jouant.
+// Compositions en valeur : wages = salaires, répartis entre qualifications comme dans le gabarit ; stone = la pierre du bâtiment,
+// écrite en calcaire et convertie selon la case (stone ci-dessous) ; 'template' = la composition du gabarit lui-même. À ajuster en jouant.
 const BUILDING = {
   size: 10,                  // un bâtiment est prévu pour 10 niveaux (EXPAND.maxLevelByType, WAREHOUSE_EXPAND.maxLevel)
   extensionPlaces: 5,        // une extension ajoute 5 places (niveaux 11 à 15, puis 16 à 20…)
   extensionShare: 0.5,       // une extension coûte la moitié du bâtiment (matériaux et travail)
   maxMonths: 5,              // un site neuf prend au plus environ 5 mois : l'équipe grandit un peu s'il le faut
+  // La pierre d'un bâtiment dépend de sa case : en ville (bourg officiel ou capitale) il se bâtit en briques, dans la campagne
+  // en calcaire. Les chantiers sont écrits en calcaire ; sur une case de ville, le calcaire devient des briques à valeur égale
+  // (prix mondial : 1 t de calcaire, 5, vaut 1/6 de millier de briques, 30). Sites, entrepôts, docks, niveaux et extensions.
+  stone: { urban: 'bricks', rural: 'limestone' },
   natures: {
     land:      { name: 'Terre', types: ['logging', 'palm', 'farm'], building: 1.5, buildMix: { wages: 0.6, rawWood: 0.15, sawnWood: 0.1, tools: 0.15 },
                  level: 0.68, levelMix: { wages: 0.4, sawnWood: 0.3, tools: 0.3 } },          // défricher, planter
@@ -1150,7 +1154,7 @@ const BUILDING = {
     fishery:   { name: 'Pêcheries', types: ['fishery'], building: 1.5, buildMix: { wages: 0.4, sawnWood: 0.4, rawWood: 0.2 },
                  level: 0.68, levelMix: { wages: 0.1, sawnWood: 0.6, tools: 0.3 } },          // débarcadère, séchoirs ; la barque
     warehouse: { name: 'Entrepôts et docks', types: ['warehouse'], building: 2, buildMix: 'template',
-                 level: 0.7, levelMix: { wages: 0.15, sawnWood: 0.6, bricks: 0.25 } },       // rayonnages, charpente
+                 level: 0.7, levelMix: { wages: 0.15, sawnWood: 0.6, stone: 0.25 } },        // rayonnages, charpente
   },
 };
 // Calculé une fois au chargement : P.baseCost (C), P.levelSpec (un niveau), P.extensionSpec (une extension), et le gabarit
@@ -1165,7 +1169,7 @@ const BUILDING = {
     const materials = {}, labor = {};
     for (const [k, share] of Object.entries(mix)) {
       if (k === 'wages') continue;
-      const g = k === 'stone' ? (P.materials.bricks ? 'bricks' : 'limestone') : k;
+      const g = k === 'stone' ? BUILDING.stone.rural : k; // la pierre, en calcaire ; en ville, des briques (stoneSpec dans sim.js)
       materials[g] = (materials[g] || 0) + Math.ceil(share * total / GOODS[g].importPrice - 1e-9);
     }
     // les salaires se répartissent comme dans le gabarit ; une qualification qui ne ferait pas un quart de mois passe aux N
@@ -1181,6 +1185,7 @@ const BUILDING = {
     const build = compose(P, n.building * C, n.buildMix, true);
     if (n.buildMix === 'template') for (const q in build.labor) build.labor[q].max = Math.max(build.labor[q].max, Math.ceil(build.labor[q].monthMen / BUILDING.maxMonths - 1e-9));
     P.baseCost = C;
+    P.stoneSwap = true; // chantier de bâtiment : sa pierre suit la case (briques en ville, calcaire dans la campagne)
     P.levelSpec = compose(P, n.level * C, n.levelMix, false);
     P.extensionSpec = { materials: Object.fromEntries(Object.entries(build.materials).map(([g, q]) => [g, Math.ceil(q * BUILDING.extensionShare - 1e-9)])),
       labor: Object.fromEntries(Object.entries(build.labor).map(([q, l]) => [q, { monthMen: halfUp(l.monthMen * BUILDING.extensionShare), max: l.max }])) };
