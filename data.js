@@ -898,18 +898,21 @@ const DISTRIBUTION = {
 
 // ---------- Recherche, première tranche (phase 5) ----------
 // Pas de points communs : chaque amélioration avance par l'apprentissage (la production cumulée de son secteur) et par des
-// programmes de recherche proposés par le ministère de tutelle (délai fixé → coût ; somme fixée → ETA).
+// programmes de recherche lancés par le ministère de la Recherche, avec 1, 2 ou 3 équipes (choix fondateurs revus, lot 2).
 // effort : en monnaie, au rythme normal (months) ; output : production par ouvrier ; inputs : intrants par unité produite.
 // Une amélioration acquise s'adopte site par site (modernisation) ; son rendement part de 70 % et monte à 100 % avec la pratique.
 // Patch 2, lot 5 : ces techniques existent ailleurs en 1860, mais les adapter à Rasi (climat, sols, bêtes de trait, matériaux
 // locaux) demande des spécialistes, des essais ratés et plusieurs années. La recherche mobilise des gens et coûte cher.
 const RESEARCH = {
   learnShare: 0.005,      // apprentissage : 0,5 % de la valeur produite par le secteur compte comme effort de recherche
-  rushExponent: 1,        // programme plus court que le rythme normal : coût × (rythme normal ÷ délai)^1
+  // Un programme est une quantité de travail (l'effort qui reste) ; on choisit le nombre d'équipes. Une équipe seule va au rythme
+  // normal et coûte ce que coûtait un programme au rythme normal : ses salaires (programTeam) et ses essais (effort ÷ rythme normal,
+  // par mois). Deux équipes ne vont pas deux fois plus vite : elles partagent les mêmes essais et se gênent.
+  teamTime: [1, 0.6, 0.45], // durée avec 1, 2, 3 équipes, par rapport à une équipe seule (2 équipes : 60 % du temps ; 3 : 45 %)
   effortFactor: 4,        // effort d'une amélioration : 4 fois sa valeur de base (la charrue attelée : 3 500 → 14 000)
   monthsFactor: 2,        // rythme normal : 2 fois sa durée de base (6 à 18 mois deviennent 12 à 36)
-  programTeam: { D: 1, T: 2, N: 4 }, // chaque programme emploie 1 diplômé, 2 techniciens et 4 ouvriers, pris sur le marché du travail,
-                          // payés par le ministère de tutelle (en plus de l'effort) ; s'il en manque un, le programme se met en pause
+  programTeam: { D: 1, T: 2, N: 4 }, // une équipe : 1 diplômé, 2 techniciens et 4 ouvriers, pris sur les actifs libres, payés par le Trésor ;
+                          // il travaille avec les équipes qu'on peut pourvoir, et se met en pause s'il n'en pourvoit aucune
   adoptCost: 500,         // modernisation d'un site, par niveau du site (payée par son entreprise)
   trainingWeeks: 4,       // à l'adoption, 4 semaines de formation des ouvriers…
   trainingCut: 0.25,      // … pendant lesquelles le site produit 25 % de moins

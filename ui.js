@@ -1163,17 +1163,25 @@ function techDetail(k) {
   }
   html += '</table>';
   if (!done) {
-    html += `<p><b>Ce qui fait varier la date</b> : la pratique (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par la filière, soit ${fmt(rate)} points par semaine aujourd’hui ; plus de sites ou plus de production, plus vite) et un programme payé par le Trésor.${prog ? ` Programme en cours${prog.paused ? ` <span class="warn">(arrêté : ${prog.paused})</span>` : ''}.` : ''}</p>`;
-    // Ce que l'argent accélère : quelques délais fixés, leur coût et les semaines gagnées
-    const base = rate > 0 ? techLeft(k) / rate : Infinity;
-    const opts = [T.months, Math.max(1, Math.round(T.months / 2)), Math.max(1, Math.round(T.months / 4))].filter((v, i, a) => a.indexOf(v) === i);
-    html += '<table class="grid"><tr><th>Programme : finir en</th><th>Coût</th><th>Semaines gagnées</th></tr>' + opts.map(m => {
-      const w = m * WEEKS_PER_MONTH, gained = base === Infinity ? 'sans programme, pas de date' : fmt(Math.round(Math.max(0, base - w))) + ' sem.';
-      return `<tr><td>${fmt(m)} mois</td><td>${fmt(programCost(k, m))}</td><td>${gained}</td></tr>`;
-    }).join('') + '</table>' + note(`L’argent paie des essais dans le pays et l’équipe du programme : ${Object.entries(RESEARCH.programTeam).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ')}, pris sur le marché du travail et payés par le ministère de tutelle (${fmt(programTeamWageWeek() * WEEKS_PER_MONTH)} par mois) ; s’il en manque un, le programme se met en pause. Plus le délai visé est court par rapport au rythme normal (${fmt(T.months)} mois), plus chaque point coûte cher. Avec une somme fixée, la date se recalcule chaque semaine.`);
+    html += `<p><b>Ce qui fait varier la date</b> : la pratique (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par la filière, soit ${fmt(rate)} points par semaine aujourd’hui ; plus de sites ou plus de production, plus vite) et un programme payé par le Trésor.${prog ? ` Programme en cours avec ${fmt(prog.teams)} équipe${prog.teams > 1 ? 's' : ''}${prog.paused ? ` <span class="warn">(arrêté : ${prog.paused})</span>` : prog.short ? ` <span class="warn">(${prog.short})</span>` : ''} ; ${fmt(prog.spent)} dépensés sur ${fmt(prog.cost)} prévus.` : ''}</p>`;
+    const canStart = !prog && techAvailable(k) && hqBuilt('research') && hqBuilt(techMinistry(k));
+    if (!prog) html += programTeamsTable(k, canStart);
   }
-  html += `<p>${techAction(k)}</p></div>`;
+  html += `<p>${prog || !techAvailable(k) || !hqBuilt('research') || !hqBuilt(techMinistry(k)) || done ? techAction(k) : ''}</p></div>`;
   return html;
+}
+// Lancer un programme : une ligne par nombre d'équipes (durée, fin, salaires, essais, coût) et la raison des écarts de coût
+function programTeamsTable(k, canStart) {
+  const T = TECHS[k], team = Object.entries(RESEARCH.programTeam).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ');
+  let html = '<table class="grid"><tr><th>Programme</th><th>Durée</th><th>Fin estimée</th><th>Salaires</th><th>Essais</th><th>Coût</th><th></th></tr>'
+    + RESEARCH.teamTime.map((_, i) => { const P = programPlan(k, i + 1);
+      return `<tr><td>${fmt(i + 1)} équipe${i ? 's' : ''}</td><td>${fmt(Math.max(1, Math.round(P.months)))} mois</td><td>${etaWeeksText(P.weeks)}</td><td>${fmt(P.wages)}</td><td>${fmt(P.trials)}</td><td><b>${fmt(P.cost)}</b></td>`
+        + `<td>${canStart ? button('research-start', 'Lancer', `data-tech="${k}" data-teams="${i + 1}"`) : ''}</td></tr>`; }).join('') + '</table>';
+  const more = RESEARCH.teamTime.slice(1).map((t, i) => `${fmt(i + 2)} équipes : ${fmt(t * 100)} % du temps d’une seule pour ${fmt((i + 2) * t * 100)} % de son coût`).join(' ; ');
+  // Le pourquoi, écrit à l'écran (pas en infobulle)
+  return html + `<p><b>Pourquoi ces coûts</b> : une équipe, c’est ${team} (${fmt(programTeamWageWeek() * WEEKS_PER_MONTH)} de salaires par mois) et ses essais (${fmt(trialsWeek(k) * WEEKS_PER_MONTH)} par mois : l’effort de l’amélioration étalé sur son rythme normal de ${fmt(T.months)} mois). `
+    + `Deux équipes ne vont pas deux fois plus vite : elles partagent les mêmes essais et se gênent (${more}). Aller plus lentement n’est donc jamais plus cher. La pratique de la filière avance en même temps et raccourcit chaque durée.</p>`
+    + `<p><b>Qui fait le travail</b> : s’il manque des gens, le programme travaille avec les équipes qu’on peut pourvoir, et s’arrête s’il n’en pourvoit aucune. ${researchStaffText()}</p>`;
 }
 // L'action possible sur une amélioration (programme, arrêt, modernisation)
 function techAction(k) {
@@ -1182,10 +1190,16 @@ function techAction(k) {
   if (techDone(k)) return publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
   if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) return `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
   if (techAvailable(k) && hqBuilt('research')) {
-    const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
-    return `Délai visé <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> mois ${button('research-start', 'Lancer un programme', `data-tech="${k}" title="coût ${fmt(programCost(k, f.value))}, équipe comprise"`)}`;
+    return teamsPicker(k, 'Lancer un programme');
   }
   return !hqBuilt('research') ? `<small>Programme : il faut le ${PROJECTS.hqResearch.name.toLowerCase()}</small>` : '';
+}
+// Le choix du nombre d'équipes d'un programme : un menu (durée et coût de chaque option) et le bouton de lancement
+const rsTeams = k => Math.min(maxTeams(), Math.max(1, ((ui.rs || {})[k] || {}).teams || 1));
+function teamsPicker(k, label) {
+  const n = rsTeams(k);
+  return `<select data-rs="${k}">${RESEARCH.teamTime.map((_, i) => { const P = programPlan(k, i + 1);
+    return `<option value="${i + 1}"${i + 1 === n ? ' selected' : ''}>${fmt(i + 1)} équipe${i ? 's' : ''} : ${fmt(Math.max(1, Math.round(P.months)))} mois, ${fmt(P.cost)}</option>`; }).join('')}</select> ${button('research-start', label, `data-tech="${k}" data-teams="${n}"`)}`;
 }
 function techLadder(type) {
   const keys = Object.keys(TECHS).filter(k => TECHS[k].type === type);
@@ -1206,8 +1220,7 @@ function techLadderTable(type) {
     else if (techDone(k)) action = publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
     else if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) action = `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
     else if (techAvailable(k) && hqBuilt('research')) {
-      const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
-      action = `<input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small" title="${f.mode === 'delay' ? 'délai en mois' : 'somme'}"> <small>${f.mode === 'delay' ? 'mois' : ''}</small> ${button('research-start', 'Programme', `data-tech="${k}" title="${f.mode === 'delay' ? `coût ${fmt(programCost(k, f.value))}, équipe comprise` : ''}"`)}`;
+      action = teamsPicker(k, 'Programme');
     }
     html += `<tr><td><b class="kw" title="${(T.description || '').replace(/"/g, '&quot;')}">${T.name}</b></td><td class="${st.cls}">${st.label}</td><td>${techEffectText(T.effect)}</td><td>${motor}</td><td>${eta}</td><td>${action}</td></tr>`;
   }
@@ -1505,7 +1518,7 @@ const SEC_FN = {
       + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmtP(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
   },
   stateContracts: () => stateContractsHtml(),
-  researchNext: () => nextStepsHtml([...new Set(Object.values(TECHS).map(T => T.type))]) + (hqBuilt('research') ? '' : note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`)),
+  researchNext: () => nextStepsHtml([...new Set(Object.values(TECHS).map(T => T.type))]) + (hqBuilt('research') ? `<p>${researchStaffText()}</p>` : note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`)),
   researchDir: (id, k) => { const d = directionOf(k); return `<h3>${d.name}</h3>` + d.sites.map(techLadder).join(''); },
   // Recherche : pas d'arbre, une échelle par type de site ; en tête, la prochaine marche de chaque filière
   researchAll: () => {
@@ -3985,9 +3998,7 @@ function techCardHtml(k, full = false, showTutelle = true) {
   else if (!hqBuilt('research')) action = '<small>Programme impossible pour l’instant.</small>';
   else if (!hqBuilt(techMinistry(k))) action = `<small>Programme impossible tant que ${bureauName(techMinistry(k))} n’a pas son siège.</small>`;
   else {
-    const f = (ui.rs = ui.rs || {})[k] || { mode: 'delay', value: T.months };
-    const est = f.mode === 'delay' ? `coût ${fmt(programCost(k, f.value))}, équipe comprise` : `fin ${etaWeeksText(techEtaWeeks(k, { mode: 'budget', amount: f.value, spent: 0 }))}`;
-    action = `<select data-rs="${k}" data-rsf="mode"><option value="delay" ${f.mode === 'delay' ? 'selected' : ''}>délai (mois)</option><option value="budget" ${f.mode === 'budget' ? 'selected' : ''}>somme</option></select> <input type="number" min="1" value="${f.value}" data-rs="${k}" data-rsf="value" class="small"> <small>${est}</small><br>${button('research-start', 'Lancer le programme', `data-tech="${k}"`)}`;
+    action = teamsPicker(k, 'Lancer le programme');
   }
   const learning = learnsNow(k) && learnRate(k) > 0 ? `Apprentissage : ${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois ; seul, fin ${etaWeeksText(techEtaWeeks(k, null))}` : 'Pas d’apprentissage pour l’instant : une amélioration à la fois par secteur, et il faut des sites qui produisent.';
   const head = `<b>${T.name}</b> <small>· ${FACILITIES[T.type].name}${showTutelle ? ` · tutelle : ${bureauName(techMinistry(k))}` : ''}</small>`;
@@ -4415,7 +4426,7 @@ function onAction(btn) {
     case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
     case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;
     case 'counter-open': ui.counter = ui.counter === id ? null : id; break;
-    case 'research-start': { const k = btn.dataset.tech, f = (ui.rs || {})[k] || { mode: 'delay', value: TECHS[k].months }; toast(startProgram(k, f.mode, Number(f.value)) || 'Programme lancé'); break; }
+    case 'research-start': { const k = btn.dataset.tech; toast(startProgram(k, Number(btn.dataset.teams || rsTeams(k))) || 'Programme lancé'); break; }
     case 'research-stop': { const k = btn.dataset.tech; R_().programs = R_().programs.filter(p => p.tech !== k); addLog(`Programme de recherche « ${TECHS[k].name} » arrêté.`); break; }
     case 'modernize': toast(modernize(btn.dataset.type) || 'Sites modernisés'); break;
     case 'counter-close': ui.counter = null; break;
@@ -4574,9 +4585,8 @@ function setupUi() {
       return;
     }
     if (e.target.dataset.rs) {
-      const k = e.target.dataset.rs, f = (ui.rs = ui.rs || {})[k] = ui.rs[k] || { mode: 'delay', value: TECHS[k].months };
-      if (e.target.dataset.rsf === 'mode') { f.mode = e.target.value; f.value = f.mode === 'delay' ? TECHS[k].months : Math.round(TECHS[k].effort); }
-      else f.value = Math.max(1, Number(e.target.value) || 1);
+      const k = e.target.dataset.rs;
+      (ui.rs = ui.rs || {})[k] = { teams: Math.min(maxTeams(), Math.max(1, Math.round(Number(e.target.value) || 1))) };
       render();
       return;
     }
