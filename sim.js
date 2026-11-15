@@ -1675,7 +1675,7 @@ function stockTargets() {
   }
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
   {
-    const hs = housingState(), want = Math.min(HOUSING.maxPlacesPerWeek, Math.max(0, hs.pop * (1 + HOUSING.vacancy) - hs.capacity)) * 4;
+    const hs = housingState(), want = Math.min(HOUSING.maxPlacesPerWeek, Math.max(0, hs.pop * (1 + HOUSING.vacancy) - hs.usable)) * 4;
     const site = housingSites()[0];
     const w = site && reachableWarehouses(site.c)[0];
     const upkeep = Object.values(state.places || {}).reduce((t, n) => t + n, 0) * HOUSING.upkeepYear / WEEKS_PER_YEAR * 4;
@@ -3439,6 +3439,7 @@ function tick() {
     ['domesticPricesWeek', domesticPricesWeek], // prix intérieurs : l'offre locale face à la demande intérieure
     ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
     ['landWeek', landWeek],               //    espace : poisson qui se reconstitue, indépendants chassés
+    ['residenceWeek', residenceWeek],     //    où vivent les gens : chacun va habiter près de son travail
     ['merchantsWeek', merchantsWeek],     //    commerçants : places, entrées et sorties, réassort, prix
     ['households', households],           //    ménages : revenus, panier, achats chez les commerçants
     ['housingWeek', housingWeek],         //    logement : places bâties et entretenues sur l'épargne, abris du quai
@@ -3834,9 +3835,9 @@ function produce() {
       continue;
     }
     // Un poste est pourvu par les habitants de la case ou des 8 voisines ; au-delà, il faut un bourg, un hameau ou un camp
-    if (!housedNear(cellOf(f))) {
+    if (!livableNear(cellOf(f))) {
       for (const q in def.max) f.workers[q] = 0;
-      f.blockers.push('personne n’habite à moins d’une case : garder le camp du chantier (hameau) ou bâtir un bourg à côté');
+      f.blockers.push('aucun lieu où habiter à moins d’une case : garder le camp du chantier (hameau) ou bâtir un bourg à côté');
       f.lastOutput = 0;
       continue;
     }
@@ -4996,7 +4997,7 @@ function housingWeek() {
   }
   // 2. Construction : les places qui manquent (avec une petite marge pour les arrivants), là où l'État est présent
   const hs = housingState();
-  let want = Math.min(H.maxPlacesPerWeek, Math.max(0, Math.ceil(hs.pop * (1 + H.vacancy) - hs.capacity)));
+  let want = Math.min(H.maxPlacesPerWeek, Math.max(0, Math.ceil(hs.pop * (1 + H.vacancy) - hs.usable)));
   for (const x of housingSites()) {
     if (want <= 0) break;
     const unit = placeCostAt(x.c); // au prix le plus haut à portée : les ménages ne dépensent jamais plus que leur poste logement
@@ -5046,7 +5047,12 @@ function housingWeek() {
 function housingState() {
   const capacity = Object.values(state.places || {}).reduce((s, n) => s + n, 0)
     + state.projects.reduce((s, p) => s + (!p.camp ? 0 : p.camp.status === 'hamlet' ? maxWorkers(p) : p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0);
-  let left = capacity;
+  // Une place ne loge que ceux qui vivent sur sa case : les places vides d'une case ne logent pas les habitants d'une autre
+  const campsAt = {};
+  for (const p of state.projects) if (p.camp && p.camp.status === 'hamlet') { const i = idx(p.x, p.y); campsAt[i] = (campsAt[i] || 0) + maxWorkers(p); }
+  let usable = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0);
+  state.cells.forEach((c, i) => { if (c.pop > 0) usable += Math.min(c.pop, placesAt(c) + (campsAt[i] || 0)); });
+  let left = usable;
   const precarious = {};
   let pop = 0;
   for (const k of ['founders', 'contract', 'migrants']) {
@@ -5056,7 +5062,7 @@ function housingState() {
     left = Math.max(0, left - n);
   }
   const total = Object.values(precarious).reduce((s, n) => s + n, 0);
-  return { capacity, pop, free: Math.max(0, capacity - pop), precarious, total, risk: pop ? total / pop : 0 };
+  return { capacity, usable, pop, free: Math.max(0, capacity - pop), precarious, total, risk: pop ? total / pop : 0 };
 }
 const retailPrice = g => marketPrice(g) * (1 + TRADERS.margin);
 // Les commerçants achètent à une entreprise publique, dans les entrepôts, au prix du marché
@@ -6419,6 +6425,68 @@ function landWeek() {
   // Indépendants chassés : quand un bourg, une ferme ou un chantier prend leurs hectares
   const slots = independentSlots(), before = state.indepLast || 0;
   if (before > slots + 0.5) addLog(`${fmt(before - slots)} indépendants chassés de leurs terres : un bourg, une ferme ou un chantier a pris les hectares qu’ils cultivaient.`);
+}
+
+// ================= Où vivent les gens (Spin V3, lot 1) =================
+// Les postes se pourvoient dans tout le pays, mais chacun va vivre près de son travail : les ouvriers d'un site sur la case
+// habitable la plus proche (la sienne, ou une des 8 voisines), les indépendants sur les terres libres des cases habitées
+// (les plus peuplées d'abord, pour bouger le moins possible), avec leur famille ; les autres restent où ils sont. Chaque
+// semaine, une part de l'écart se comble (RESIDENCE) : la population suit l'activité, et avec elle le logement, les marchés.
+const canDwell = c => isCapital(c) || townsAt(c).length > 0 || !!c.hamlet || state.projects.some(p => p.camp && p.camp.status === 'active' && p.x === c.x && p.y === c.y);
+// Un site se pourvoit s'il y a, sur sa case ou une voisine, un lieu où ses ouvriers peuvent vivre (même encore vide)
+function livableNear(c) {
+  const r = SPACE.neighborRadius;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const n = cellAt(c.x + dx, c.y + dy); if (n && canDwell(n)) return true; }
+  return false;
+}
+// Où logent les ouvriers d'un site : sa case si l'on peut y vivre, sinon la voisine habitable qui a le plus de lots libres
+function homeOfJob(c) {
+  if (canDwell(c)) return c;
+  const r = SPACE.neighborRadius, xs = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const n = cellAt(c.x + dx, c.y + dy); if (n && (dx || dy) && canDwell(n)) xs.push(n); }
+  return xs.sort((a, b) => (lotsAt(b) - placesAt(b)) - (lotsAt(a) - placesAt(a)) || (b.pop - a.pop))[0] || null;
+}
+// Où chacun devrait vivre : la cible de chaque case (habitants), et ce qui la fait (ouvriers des sites, indépendants)
+function residenceTargets() {
+  const pop = totalPopulation(), actives = Object.values(state.groups).reduce((t, g) => t + groupActives(g), 0);
+  const hh = actives > 0 ? pop / actives : 1, assigned = {}, why = {};
+  const add = (c, n, k) => { if (!c || !(n > 0)) return; const i = idx(c.x, c.y); assigned[i] = (assigned[i] || 0) + n * hh; const w = why[i] = why[i] || { sites: 0, indep: 0 }; w[k] += n; };
+  for (const f of state.facilities) { if (f.ruin) continue; const n = Object.values(f.workers || {}).reduce((t, v) => t + v, 0); if (n > 0) add(homeOfJob(cellOf(f)), n, 'sites'); }
+  let indep = state.indepLast || 0;
+  for (const c of settlementCells().sort((a, b) => b.pop - a.pop)) { if (indep < 1) break; const k = Math.min(indep, Math.floor(freeHa(c) / indepHa())); add(c, k, 'indep'); indep -= k; }
+  const A = Object.values(assigned).reduce((t, v) => t + v, 0), rest = Math.max(0, pop - A);
+  // Les autres (administration, commerce, chantiers, chômeurs) restent où ils sont, au-delà de ce que leur case loge déjà
+  const stay = {}, target = { ...assigned };
+  let S = 0;
+  state.cells.forEach((c, i) => { if (c.pop > 0) { const u = Math.max(0, c.pop - (assigned[i] || 0)); if (u > 0) { stay[i] = u; S += u; } } });
+  if (S > 0) for (const i in stay) target[i] = (target[i] || 0) + rest * stay[i] / S;
+  else if (rest > 0) { const i = idx(homeCell().x, homeCell().y); target[i] = (target[i] || 0) + rest; }
+  return { target, why, hh };
+}
+// Chaque semaine : une part de l'écart se comble, des cases qui ont trop d'habitants vers celles qui en manquent
+function residenceWeek() {
+  const m = gameDate().getUTCMonth();
+  if (state.movesM !== undefined && state.movesM !== m) {
+    const L = state.movesMonth || {}, ins = Object.entries(L).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]), n = ins.reduce((t, [, v]) => t + v, 0);
+    if (n >= 1) addLog(`Ce mois-ci, ${fmtP(n)} habitants ont déménagé pour vivre près de leur travail : ${ins.slice(0, 3).map(([i, v]) => `+${fmtP(v)} en ${cellName(state.cells[i])}`).join(', ')}.`);
+    state.movesLast = L; state.movesMonth = {};
+  }
+  state.movesM = m;
+  const { target } = residenceTargets(), recv = [], send = [];
+  state.cells.forEach((c, i) => { const gap = (target[i] || 0) - (c.pop || 0); if (gap >= 1) recv.push([c, gap, i]); else if (gap <= -1) send.push([c, -gap, i]); });
+  if (!recv.length || !send.length) return;
+  send.sort((a, b) => b[1] - a[1]); recv.sort((a, b) => b[1] - a[1]);
+  const L = state.movesMonth = state.movesMonth || {};
+  for (const r of recv) {
+    let want = Math.min(Math.floor(r[1]), Math.ceil(r[1] * RESIDENCE.moveShare));
+    for (const s of send) {
+      if (want <= 0) break;
+      const k = Math.min(want, Math.floor(s[1]), Math.floor(s[0].pop));
+      if (k <= 0) continue;
+      s[0].pop -= k; s[1] -= k; r[0].pop += k; want -= k;
+      L[r[2]] = (L[r[2]] || 0) + k; L[s[2]] = (L[s[2]] || 0) - k;
+    }
+  }
 }
 
 // ================= Recommandations des ministres =================

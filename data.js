@@ -1068,6 +1068,12 @@ const ENTERPRISE = {
   investMonths: 3,              // mois de marge positive d'affilée avant d'agrandir
   maxStockMonths: 2,            // invendu au-delà duquel on n'agrandit pas (mois de production)
 };
+// Où vivent les gens (Spin V3, lot 1) : chaque semaine, les ouvriers des sites (publics et privés) et les indépendants vont
+// habiter, avec leur famille, près de leur travail : la case habitable la plus proche du site (la case même ou une des 8
+// voisines : capitale, bourg, hameau, camp), les terres libres des cases habitées pour les indépendants ; les autres restent
+const RESIDENCE = {
+  moveShare: 0.1,   // chaque semaine, 10 % de l'écart entre où les gens vivent et où ils devraient vivre se comble (l'essentiel en 6 mois)
+};
 // Comptes annuels des sociétés publiques (bilan au 31 décembre, compte de résultat de l'année, Participations publiques)
 const ACCOUNTING = {
   siteLifeYears: 20,  // un site (bâtiment, niveaux, extensions) s'amortit en ligne droite sur 20 ans

@@ -327,6 +327,18 @@ function accountDetailHtml(x, y) {
   const moves = [x.capitalIn >= 0.5 ? `capital reçu du Trésor ${accMoney(x.capitalIn)}` : '', x.dotIn >= 0.5 ? `apports en nature ${accMoney(x.dotIn)}` : '', x.capex >= 0.5 ? `investissements payés par la société ${accMoney(x.capex)}` : ''].filter(Boolean);
   return `<div class="cols"><div>${pl}</div><div>${bs}</div></div>` + (moves.length ? `<p><small>Dans l’année : ${moves.join(' ; ')}.</small></p>` : '');
 }
+// Où vivent les gens (Intérieur › Administration territoriale) : chaque case habitée, ses habitants, ceux qui devraient y
+// vivre (ouvriers des sites voisins et indépendants, avec leur famille), ses places et les déménagements du mois
+function residenceHtml() {
+  const { target, why, hh } = residenceTargets(), M = state.movesMonth || {}, Lm = state.movesLast || {};
+  const kind = c => isCapital(c) ? 'capitale' : townsAt(c).length ? townsAt(c).map(t => t.name).join(', ') : c.hamlet ? 'hameau' : canDwell(c) ? 'camp' : '—';
+  const rows = state.cells.map((c, i) => ({ c, i, pop: c.pop || 0, t: target[i] || 0, w: why[i] || { sites: 0, indep: 0 } })).filter(r => r.pop >= 1 || r.t >= 1).sort((a, b) => b.pop - a.pop || b.t - a.t);
+  let html = `<h3>Où vivent les gens</h3><p>${fmtP(totalPopulation())} habitants sur ${fmt(rows.filter(r => r.pop >= 1).length)} case${rows.filter(r => r.pop >= 1).length > 1 ? 's' : ''} ; ${fmt(hh)} personnes par actif.</p>`;
+  html += '<table class="grid"><tr><th>Case</th><th>Lieu</th><th>Habitants</th><th>Devraient y vivre</th><th>Ouvriers des sites</th><th>Indépendants</th><th>Places</th><th>Sans place</th><th>Ce mois</th><th>Mois dernier</th></tr>'
+    + rows.map(r => `<tr><td>${cellName(r.c)}</td><td>${kind(r.c)}</td><td>${fmtP(r.pop)}</td><td class="${r.t > r.pop + 0.5 ? 'kw' : ''}">${fmtP(r.t)}</td><td>${fmtP(r.w.sites)}</td><td>${fmtP(r.w.indep)}</td>`
+      + `<td>${fmt(Math.floor(placesAt(r.c)))}</td><td class="${r.pop - placesAt(r.c) >= 1 ? 'neg' : ''}">${fmtP(Math.max(0, r.pop - placesAt(r.c)))}</td><td>${M[r.i] ? fmtSigned(M[r.i]) : '—'}</td><td>${Lm[r.i] ? fmtSigned(Lm[r.i]) : '—'}</td></tr>`).join('') + '</table>';
+  return html + note(`Les postes se pourvoient dans tout le pays, mais chacun va vivre près de son travail : les ouvriers d’un site, avec leur famille, sur la case habitable la plus proche du site (la case même ou une des 8 voisines : capitale, bourg, hameau, camp), les indépendants sur les terres libres des cases habitées (les plus peuplées d’abord) ; les autres (administration, commerce, chantiers, chômeurs) restent où ils sont. Chaque semaine, ${fmt(RESIDENCE.moveShare * 100)} % de l’écart se comble. Là où ils arrivent, les ménages bâtissent leurs places si l’État y est présent et s’il reste des lots (un bourg en trace) ; sinon, habitat précaire.`);
+}
 function render() {
   renderDistrictDialog();
   renderFoundingDialog();
@@ -1334,7 +1346,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] |
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:accounts': 'Comptes annuels', '@fn:goodsBalance': 'Bilan par bien', '@fn:fishBanks': 'Bancs de poisson', '@fn:entCap': ENT_CAP_PAGE };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:accounts': 'Comptes annuels', '@fn:residence': 'Où vivent les gens', '@fn:goodsBalance': 'Bilan par bien', '@fn:fishBanks': 'Bancs de poisson', '@fn:entCap': ENT_CAP_PAGE };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
@@ -1586,6 +1598,7 @@ const SECRETARIATS = {
     ['Administration territoriale', [
       ['Bureaux', ['@fn:offices']],
       ['Districts', ['@fn:districts']],
+      ['Où vivent les gens', ['@fn:residence']],
       ['Logement', ['Logement']],
     ]],
     ['Police', ['@fn:police']],
@@ -1635,12 +1648,13 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'accounts', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series']);
+const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
   annualPayouts: () => annualPayoutsHtml(),
   accounts: () => accountsHtml(),
+  residence: () => residenceHtml(),
   capitalPolicy: () => capitalPolicyHtml(),
   countries: () => countriesHtml(),
   marketFiles: () => marketFilesHtml(),
