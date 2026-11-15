@@ -122,9 +122,138 @@ function renderFoundingDialog() {
   document.getElementById('foundingBody').innerHTML = html + `<p><small>Inscrit au Journal officiel (Gouverneur).${Object.keys(choices).length ? ' Les choix fondateurs ne se refont pas.' : ''}</small></p>`;
   dlg.showModal();
 }
+// ---------- Objectifs annuels : l'écran du 1er octobre, en trois pages (objectifs, marche à suivre, programme) ----------
+// La partie est en pause tant que le programme n'est pas validé ; l'écran attend la fin d'une cérémonie de fondation.
+const PLAN_PAGES = ['Objectifs', 'Marche à suivre', 'Programme'];
+function renderPlanDialog() {
+  const dlg = document.getElementById('planDialog');
+  if (!dlg || !state.planning || dlg.open || state.founding || document.getElementById('foundingDialog')?.open || document.getElementById('districtDialog')?.open) return;
+  if (typeof setSpeed === 'function') setSpeed(0);
+  refreshPlanDialog();
+  dlg.showModal();
+}
+function refreshPlanDialog() {
+  const pl = state.planning, dlg = document.getElementById('planDialog');
+  if (!pl || !dlg) return;
+  document.getElementById('planTitle').textContent = `Objectifs de l’année ${pl.year}`;
+  const tabs = '<p class="plan-tabs">' + PLAN_PAGES.map((t, i) => i === pl.page ? `<b>${i + 1}. ${t}</b>` : button('plan-page', `${i + 1}. ${t}`, `data-page="${i}" class="small"`)).join(' · ') + '</p>';
+  const body = [planObjectivesHtml, planStepsHtml, planProgramHtml][pl.page](pl);
+  const nav = `<p class="plan-nav">${pl.page > 0 ? button('plan-page', '← Précédent', `data-page="${pl.page - 1}"`) : ''} `
+    + (pl.page < PLAN_PAGES.length - 1 ? button('plan-page', 'Suivant →', `data-page="${pl.page + 1}"`) : button('plan-ok', `Valider le programme ${pl.year}`)) + '</p>';
+  document.getElementById('planBody').innerHTML = tabs + body + nav;
+}
+// La cible se règle dans l'unité de l'objectif (celle du bien pour une production)
+const planUnit = o => { const u = objDef(o).unit; return u === 'good' ? `${GOODS[o.arg].unit} par mois` : u === 'money' ? 'par mois' : u; };
+const planStepOf = o => objDef(o).step || Math.max(1, roundTarget((o.target || 0) / 10));
+const matsText = m => Object.entries(m || {}).filter(([, q]) => q > 0).map(([g, q]) => `${qtyLabel(g, q)} ${GOODS[g].name.toLowerCase()}`).join(', ');
+const deskTitle = d => d === 'commission' ? 'Échéances de la commission' : d === 'governor' ? 'Gouverneur' : bureauName(d);
+function planObjectivesHtml(pl) {
+  let html = `<p>Chaque ministre propose ses objectifs pour ${pl.year}, tirés de ses recommandations du moment. Gardez, retirez, changez la cible, ou ajoutez un objectif. Les échéances de la commission entrent d’office.</p>`;
+  for (const d of [...new Set(pl.objectives.map(o => o.desk))]) {
+    const xs = pl.objectives.filter(o => o.desk === d), L = d === 'commission' ? null : ministerOf(d);
+    html += `<h4>${deskTitle(d)}${L ? ` : ${esc(L.name)} <small>(compétence ${fmt(L.competence)}/5)</small>` : ''}</h4>`;
+    html += '<table class="grid plan"><tr><th>Objectif</th><th>Aujourd’hui</th><th>Cible</th><th>Pourquoi</th><th></th></tr>';
+    for (const o of xs) {
+      const def = objDef(o);
+      const target = def.sense === 'done' ? objTargetText(o)
+        : `${def.sense === 'max' ? 'au plus' : 'au moins'} <input type="number" class="small" step="${planStepOf(o)}" value="${Math.round(o.target * 100) / 100}" data-plan-target="${o.id}"${o.keep ? '' : ' disabled'}> ${planUnit(o)}`;
+      const by = d !== 'commission' && deskOf(o.ministry) !== d ? `<br><small>porté par ${deskTitle(o.ministry)}</small>` : '';
+      html += `<tr class="${o.keep ? '' : 'plan-off'}"><td><b>${objTitle(o)}</b>${by}</td><td>${objFmt(o, objValue(o))}</td><td>${target}</td><td><small>${esc(o.why)}</small></td>`
+        + `<td>${o.mandatory ? '<small>d’office</small>' : button('plan-obj', o.keep ? 'Retirer' : 'Reprendre', `data-id="${o.id}" class="small"`)}</td></tr>`;
+    }
+    html += '</table>';
+  }
+  if (!pl.objectives.length) html += '<p>Aucune proposition : les ministres n’ont rien de mesurable à proposer cette année.</p>';
+  const add = addableObjectives().filter(([k]) => !pl.objectives.some(o => o.key === k && o.keep));
+  if (add.length) html += `<p>Ajouter un objectif : <select id="planAdd">${add.map(([k, l]) => `<option value="${esc(k)}">${l}</option>`).join('')}</select> ${button('plan-add', 'Ajouter', 'class="small"')}</p>`;
+  return html;
+}
+function planStepsHtml(pl) {
+  let html = '<p>Pour chaque objectif gardé, la marche à suivre que propose son ministère : les chantiers (lieu, coût, matériaux, durée) et les autres étapes. Retirez les lignes dont vous ne voulez pas. Le lieu d’un chantier se change sur sa fiche, tant qu’il n’a pas démarré.</p>';
+  const kept = pl.objectives.filter(x => x.keep);
+  if (!kept.length) return html + '<p>Aucun objectif gardé.</p>';
+  for (const o of kept) {
+    const xs = pl.steps[o.id] || [];
+    html += `<h4>${objTitle(o)} : ${objTargetText(o)} <small>(aujourd’hui ${objFmt(o, objValue(o))})</small></h4>`;
+    if (!xs.length) { html += '<p><small>Rien à bâtir ni à faire de plus : l’objectif dépend de la marche courante du pays.</small></p>'; continue; }
+    html += '<table class="grid plan"><tr><th>Étape</th><th>Lieu</th><th>Coût</th><th>Matériaux</th><th>Durée minimale</th><th></th></tr>';
+    for (const s of xs) {
+      const tog = s.kind === 'existing' ? '' : button('plan-step', s.keep ? 'Retirer' : 'Reprendre', `data-id="${o.id}" data-key="${esc(s.key)}" class="small"`);
+      if (s.kind === 'project') html += `<tr class="${s.keep ? '' : 'plan-off'}"><td>Chantier : <b>${s.name}</b><br><small>porteur : ${deskTitle(s.ministry)}</small></td><td>${cellName(cellAt(s.x, s.y))}</td><td>${fmt(s.cost)}</td><td><small>${matsText(s.materials)}</small></td><td>${fmt(s.minWeeks)} sem.</td><td>${tog}</td></tr>`;
+      else if (s.kind === 'existing') { const p = projectById(s.projectId); html += `<tr><td colspan="5">${s.text}${p ? ` (${statusText(p)})` : ''}</td><td></td></tr>`; }
+      else html += `<tr class="${s.keep ? '' : 'plan-off'}"><td colspan="4">${s.text}</td><td><small>${s.where}</small></td><td>${tog}</td></tr>`;
+    }
+    html += '</table>';
+  }
+  return html;
+}
+function planProgramHtml(pl) {
+  const R = programRows(pl), c = worksCapCfg(), y0 = pl.year - 1;
+  let html = `<p>Les chantiers de tous les ministères, dans l’ordre où ils démarreront à partir du 1er janvier ${pl.year}, selon les équipes et le plafond. En tête, ceux de ${y0} qui ne tiendront pas dans l’année : ils ont été validés d’abord. D’octobre à décembre, la ${DISTRIBUTION.name} commande les matériaux des premiers et le corps des ouvriers recrute.</p>`;
+  html += kpis([[`Plafond ${pl.year} (estimé)`, `${fmt(R.cap)} <small>${WORKS_CAP_MODES[c.mode].toLowerCase()}</small>`], ['Programme', fmt(R.total), R.total > R.cap ? 'neg' : ''],
+    [`Dont reports de ${y0}`, fmt(R.carry)], [`Reste du plafond ${y0}`, fmt(Math.max(0, worksCapLeft()))]]);
+  if (!R.rows.length) html += '<p>Aucun chantier au programme.</p>';
+  else {
+    html += `<table class="grid plan"><tr><th>Rang</th><th>Chantier</th><th>Objectif</th><th>Lieu</th><th>Coût en ${pl.year}</th><th>Cumul</th><th></th></tr>`;
+    let crossed = false, i = 0;
+    for (const r of R.rows) {
+      if (r.beyond && !crossed) { crossed = true; html += `<tr><td colspan="7"><span class="stamp">Plafond ${pl.year} : ${fmt(R.cap)}</span> au-delà, les chantiers passeront probablement à ${pl.year + 1}</td></tr>`; }
+      const k = pl.order.indexOf(r.key);
+      const mv = r.fixed ? '<small>en cours</small>' : `${button('plan-move', '↑', `data-key="${esc(r.key)}" data-dir="-1" class="small" ${k <= 0 ? 'disabled' : ''}`)} ${button('plan-move', '↓', `data-key="${esc(r.key)}" data-dir="1" class="small" ${k >= pl.order.length - 1 ? 'disabled' : ''}`)}`;
+      html += `<tr class="${r.beyond ? 'plan-beyond' : ''}"><td>${fmt(++i)}</td><td>${r.kind === 'carry' ? `<span class="stamp amber">Report de ${y0}</span> ` : ''}<b>${r.name}</b><br><small>${deskTitle(r.ministry)}</small></td>`
+        + `<td>${r.kind === 'step' ? objTitle(r.o) : '—'}</td><td>${r.where}</td><td>${fmt(r.cost)}</td><td>${fmt(r.cum)}</td><td>${mv}</td></tr>`;
+    }
+    html += '</table>';
+  }
+  // Participations publiques : le programme d'expansion des entreprises publiques, en lecture
+  const ents = Object.keys(state.enterprises || {}).map(t => [t, payoutPreview(t)]).filter(([, x]) => x);
+  html += '<h4>Participations publiques : programme d’expansion des entreprises publiques (estimé)</h4>';
+  if (!ents.length) html += '<p><small>Aucune entreprise publique n’a encore l’historique ou l’excédent qu’il faut.</small></p>';
+  else {
+    html += '<table class="grid plan"><tr><th>Entreprise</th><th>Trésorerie</th><th>Seuil de sécurité</th><th>Excédent</th><th>Budget d’expansion</th><th>Chantiers</th></tr>';
+    for (const [t, x] of ents) {
+      const ex = x.picked.filter(p => p.kind === 'expand').length, nw = x.picked.length - ex;
+      const what = x.toDividend ? 'part en dividende (doctrine industrielle)' : x.picked.length ? [ex ? `${fmt(ex)} agrandissement${ex > 1 ? 's' : ''}` : '', nw ? `${fmt(nw)} nouveau${nw > 1 ? 'x' : ''} site${nw > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') + ` (${fmt(x.spent)})` : '—';
+      html += `<tr><td>${ENTERPRISES[t] ? ENTERPRISES[t].name : t}</td><td>${fmt(x.cash)}</td><td>${fmt(x.threshold)}</td><td>${fmt(x.surplus)}</td><td>${fmt(x.budget)}</td><td>${what}</td></tr>`;
+    }
+    html += '</table>';
+  }
+  html += `<p><small>Fixé au 1er janvier sur la trésorerie du 31 décembre (${fmt(ANNUAL_PAYOUT.dividendShare * 100)} % de dividende, ${fmt((1 - ANNUAL_PAYOUT.dividendShare - ANNUAL_PAYOUT.expansionShare) * 100)} % de réserve, ${fmt(ANNUAL_PAYOUT.expansionShare * 100)} % d’expansion). Ces chantiers sont payés par les entreprises : ils ne comptent pas dans le plafond. Les chantiers privés restent à part.</small></p>`;
+  return html;
+}
+// Gouverneur : les objectifs de l'année en cours (et le programme de l'année qui vient, d'octobre à décembre)
+function annualPlanHtml() {
+  const y = planYearNow(), P = planOf(y), N = planOf(y + 1);
+  let html = '<h3>Objectifs de l’année</h3>';
+  if (!P && !N) {
+    const next = Math.max(ANNUAL_PLAN.firstYear, (state.planDoneFor || 0) >= y + 1 || gameDate().getUTCMonth() >= ANNUAL_PLAN.month ? y + 1 : y);
+    return html + `<p>Prochain écran des objectifs : le 1er octobre ${next}, pour ${next + 1}. ${next === ANNUAL_PLAN.firstYear ? 'D’ici là, les chantiers se lancent un à un, comme aujourd’hui.' : ''}</p>`;
+  }
+  for (const X of [P, N].filter(Boolean)) {
+    const ids = X.order, ps = ids.map(projectById).filter(Boolean);
+    const cnt = st => ps.filter(st).length;
+    html += `<h4>Programme ${X.year}</h4><p>Arrêté le ${shortDate(X.validatedDay)} : ${fmt(X.objectives.length)} objectif${X.objectives.length > 1 ? 's' : ''}, ${fmt(ids.length)} chantier${ids.length > 1 ? 's' : ''} (${fmt(X.total)} pour un plafond estimé de ${fmt(X.cap)}). `
+      + (X.launched ? `Achevés : ${fmt(cnt(p => p.status === 'done'))} · en cours : ${fmt(cnt(p => p.status === 'active'))} · en file : ${fmt(cnt(p => p.status === 'queued'))}.` : `Les chantiers entrent dans la file le 1er janvier ${X.year} ; la préparation est en cours.`) + '</p>';
+    html += '<table class="grid"><tr><th>Objectif</th><th>Porté par</th><th>Cible</th><th>Aujourd’hui</th><th>Chantiers</th></tr>';
+    for (const o of X.objectives) {
+      const sp = o.steps.filter(s => s.projectId !== null).map(s => projectById(s.projectId)).filter(Boolean);
+      const work = sp.length ? sp.map(p => `<a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a> <small>(${statusText(p)})</small>`).join('<br>') : '—';
+      const met = objMet(o) ? ' <span class="stamp blue">Atteint</span>' : '';
+      html += `<tr><td><b>${objTitle(o)}</b>${o.mandatory ? ' <small>(commission)</small>' : ''}</td><td>${deskTitle(o.ministry)}</td><td>${objTargetText(o)}</td><td>${objFmt(o, objValue(o))}${met}</td><td>${work}</td></tr>`;
+    }
+    html += '</table>';
+  }
+  return html;
+}
+// Fiche d'un chantier prévu au programme
+const plannedLine = p => {
+  const P = planOf(p.planYear), o = P && P.objectives.find(x => x.id === p.objectiveId);
+  return `<p><span class="stamp blue">Prévu pour ${p.planYear}</span> au programme${o ? ` (objectif : ${objTitle(o).toLowerCase()})` : ''} : il entre dans la file des Travaux publics le 1er janvier ${p.planYear}. Emplacement : <b>${cellName(p)}</b> ${button('pick-site', 'Changer de lieu…', `data-id="${p.id}"`)} ${button('cancel-project', 'Retirer du programme', `data-id="${p.id}"`)}</p>`;
+};
 function render() {
   renderDistrictDialog();
   renderFoundingDialog();
+  renderPlanDialog();
   renderHud();
   renderMap();
   renderPanel();
@@ -492,7 +621,7 @@ function renderMap() {
   // Calque chantiers : cadre, barre d'avancement, camp ou hameau
   if (layersOn.sites) {
     for (const p of state.projects) {
-      if (p.type === 'road' || p.status === 'queued') continue;
+      if (p.type === 'road' || p.status === 'queued' || p.status === 'planned') continue;
       if (p.status === 'draft' && !(pick && pick.projectId === p.id) && ui.project !== p.id) continue;
       const x = p.x * k, y = p.y * k;
       if (p.status !== 'done') {
@@ -819,7 +948,7 @@ function blockStamp(list) {
     : /stockage/.test(b) ? 'Stock plein' : /salaires/.test(b) ? 'Salaires impayés' : /friche/.test(b) ? 'Friche' : 'Arrêté';
   return `<span class="stamp" title="${list.join(' ; ').replace(/"/g, '&quot;')}">${word}</span>`;
 }
-const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.hold ? `en attente de fonds : ${p.hold.cause}` : p.working ? 'en cours' : 'arrêté';
+const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'planned' ? `prévu pour ${p.planYear}` : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.hold ? `en attente de fonds : ${p.hold.cause}` : p.working ? 'en cours' : 'arrêté';
 
 const stockRows = stock => {
   const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
@@ -1959,6 +2088,7 @@ function governorSummary() {
   let html = alertsHtml();
   html += '<h3>Demandes des ministères</h3>' + dossiersHtml(null) + governorLicensesHtml();
   html += urgentMissionsHtml();
+  html += annualPlanHtml();
   html += foundingStateHtml();
   html += recsHtml(null);
   // Sans Relations extérieures, une mission de prospection à la fois
@@ -4168,6 +4298,7 @@ function constructionHtml() {
     ['Suspendus : fonds', fmt(count(p => p.status === 'active' && p.hold)), count(p => p.status === 'active' && p.hold) ? 'neg' : ''],
     ['En file d’attente', fmt(count(p => p.status === 'queued'))],
     ['En préparation', fmt(count(p => p.status === 'draft'))],
+    ['Prévus au programme', fmt(count(p => p.status === 'planned'))],
     ['Achevés', fmt(count(p => p.status === 'done'))],
     ['Ouvriers N sur chantier', `${fmtP(used.N || 0)} / ${fmtP(corpsSize('N'))} du corps`],
     ['Ouvriers Q sur chantier', `${fmtP(used.Q || 0)} / ${fmtP(corpsSize('Q'))} du corps`],
@@ -4181,7 +4312,9 @@ function constructionHtml() {
   const flt = ui.projFilter || '';
   html += `<p>File des Travaux publics : <b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small>. `
     + `Afficher <select data-proj-filter="1">${projFilterOptions(list).map(([v, l]) => `<option value="${v}" ${v === flt ? 'selected' : ''}>${l}</option>`).join('')}</select></p>`;
-  const live = [...order, ...list.filter(p => p.status === 'draft' || (p.status === 'active' && !order.includes(p)))].filter(p => projMatch(p, flt));
+  // Les chantiers prévus au programme de l'année qui vient (objectifs annuels) suivent la file, dans l'ordre du programme
+  const plannedList = (planOf(planYearNow() + 1) || planOf(planYearNow()) || { order: [] }).order.map(projectById).filter(p => p && p.status === 'planned' && list.includes(p));
+  const live = [...order, ...plannedList, ...list.filter(p => p.status === 'draft' || (p.status === 'planned' && !plannedList.includes(p)) || (p.status === 'active' && !order.includes(p)))].filter(p => projMatch(p, flt));
   const doneList = list.filter(p => p.status === 'done');
   if (!live.length) html += note(flt ? 'Aucun projet en cours pour ce choix.' : 'Aucun projet en cours. Choisissez-en un dans « Lancer un projet ».');
   else {
@@ -4192,9 +4325,11 @@ function constructionHtml() {
       const spent = p.type === 'road' ? p.segments.reduce((t, x) => t + projectById(x).spent, 0) : p.spent;
       const where = p.type === 'road' ? `${cellName(cellOf(portDepot()))} → ${cellName(p.dest)}` : cellName(p);
       const block = p.status === 'active' && !p.working && p.blockers.length ? ' ' + blockStamp(p.blockers) : '';
-      const why = p.status === 'queued' ? `<br><small>démarre dès qu’une place se libère : rang n° ${fmt(++wait)}${running >= sl.n ? ` (${sl.why || 'toutes les places sont prises'})` : p.blockers && p.blockers[0] && !/file d’attente/.test(p.blockers[0]) ? ` (${p.blockers[0]})` : ''}</small>` : '';
+      const why = p.status === 'queued' ? `<br><small>démarre dès qu’une place se libère : rang n° ${fmt(++wait)}${running >= sl.n ? ` (${sl.why || 'toutes les places sont prises'})` : p.blockers && p.blockers[0] && !/file d’attente/.test(p.blockers[0]) ? ` (${p.blockers[0]})` : ''}</small>`
+        : p.status === 'planned' ? `<br><small>entre dans la file le 1er janvier ${p.planYear}${plannedList.includes(p) ? `, n° ${fmt(plannedList.indexOf(p) + 1)} du programme` : ''}</small>` : '';
+      const off = p.offProgram && p.status !== 'done' ? ' <span class="stamp amber">Hors programme</span>' : '';
       html += `<tr><td>${i >= 0 ? fmt(i + 1) : '—'}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${ownerName(p)}</td><td>${where}</td>`
-        + `<td>${statusText(p)}${block}${why}</td><td>${p.status === 'draft' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : ''}</td>`
+        + `<td>${statusText(p)}${off}${block}${why}</td><td>${p.status === 'draft' || p.status === 'planned' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : ''}</td>`
         + `<td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td>`
         + `<td>${i >= 0 ? `${button('prio-up', '↑', `data-id="${p.id}" title="Monter" ${i === 0 ? 'disabled' : ''}`)} ${button('prio-down', '↓', `data-id="${p.id}" title="Descendre" ${i === order.length - 1 ? 'disabled' : ''}`)}` : ''}</td></tr>`;
     }
@@ -4314,6 +4449,9 @@ function roadSheetHtml(p) {
   html += '</table>';
   if (draft) {
     html += note('Les segments sont lancés l’un après l’autre ; le Commerce fournit les matériaux de chacun, et prépare ceux du suivant à mi-parcours.');
+    const off = offProgramImpact(plan.total); // objectifs annuels : une commande hors programme
+    if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}). `
+      + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
     html += `<p>${button('launch', p.paved ? 'Lancer la route empierrée' : 'Lancer la piste', `data-id="${p.id}" ${!segs.length ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
   }
   html += '</div>';
@@ -4348,6 +4486,7 @@ function projectSheetHtml(p) {
     ]) + bar(p.progress);
     if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
     if (p.status === 'queued') html += queuedLine(p);
+    if (p.status === 'planned') html += plannedLine(p);
   } else {
     const err = siteError(tpl, site);
     html += `<p>${tpl.description}</p><p>Emplacement : <b>${cellName(site)}</b> · ${formatTravel(homeDays(site))} des logements · ${needsCamp(p) ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'} ${button('pick-site', 'Choisir sur la carte…', `data-id="${p.id}"`)}</p>`;
@@ -4392,7 +4531,10 @@ function projectSheetHtml(p) {
   if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(p.spent)}</b>`);
   html += '</table>';
   if (draft) {
-    html += `<p>${button('launch', selfBuilt(p) ? 'Lancer le chantier' : 'Commander aux Travaux publics', `data-id="${p.id}" ${siteError(tpl, site) ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+    const off = selfBuilt(p) ? null : offProgramImpact(plan.total); // objectifs annuels : une commande hors programme
+    if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; le chantier passe devant ceux du programme encore en file. `
+      + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
+    html += `<p>${button('launch', selfBuilt(p) ? 'Lancer le chantier' : off ? 'Commander hors programme' : 'Commander aux Travaux publics', `data-id="${p.id}" ${siteError(tpl, site) ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
   }
   html += '</div>';
 
@@ -4463,6 +4605,13 @@ function onAction(btn) {
       ui.project = p.id;
       break;
     }
+    // Objectifs annuels : l'écran du 1er octobre
+    case 'plan-page': if (state.planning) { computePlanSteps(state.planning); state.planning.page = clamp(Number(btn.dataset.page), 0, PLAN_PAGES.length - 1); } refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return;
+    case 'plan-obj': { const err = planToggleObjective(id); if (err) toast(err); refreshPlanDialog(); return; }
+    case 'plan-step': planToggleStep(id, btn.dataset.key); refreshPlanDialog(); return;
+    case 'plan-add': { const v = document.getElementById('planAdd')?.value, err = v ? planAddObjective(v) : null; if (err) toast(err); refreshPlanDialog(); return; }
+    case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
+    case 'plan-ok': { const err = validatePlanning(); document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au Journal officiel'); break; }
     case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
     case 'catalog-filter': ui.catalogFilter = btn.dataset.filter; break;
     case 'research-filter': ui.researchFilter = btn.dataset.filter; break;
@@ -4562,7 +4711,7 @@ function onMapClick(c) {
     cancelPick();
   } else if (pick && pick.kind === 'site') {
     const p = projectById(pick.projectId);
-    const err = siteError(PROJECTS[p.type], c);
+    const err = siteError(PROJECTS[p.type], c, p); // le chantier lui-même (prévu) ne se bloque pas
     if (err) return toast(err);
     p.x = c.x; p.y = c.y;
     cancelPick();
@@ -4607,6 +4756,13 @@ function setupUi() {
     render();
   });
   document.getElementById('foundingDialog')?.addEventListener('cancel', e => e.preventDefault()); // la cérémonie va jusqu'au bout
+  // Objectifs annuels : l'écran va jusqu'à la validation ; la cible d'un objectif se change dans sa case
+  document.getElementById('planDialog')?.addEventListener('cancel', e => e.preventDefault());
+  document.getElementById('planDialog')?.addEventListener('change', e => {
+    if (!e.target.dataset.planTarget) return;
+    planSetTarget(Number(e.target.dataset.planTarget), Number(String(e.target.value).replace(',', '.')));
+    refreshPlanDialog();
+  });
   document.getElementById('export').addEventListener('click', exportGame);
   const choicesBtn = document.getElementById('choices');
   if (choicesBtn) choicesBtn.addEventListener('click', exportChoices);

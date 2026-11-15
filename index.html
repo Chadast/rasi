@@ -424,6 +424,16 @@
   #foundingDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); letter-spacing: 0.04em; }
   #foundingDialog h4 { margin: 12px 0 6px; }
   #foundingDialog::backdrop { background: rgba(30, 36, 48, 0.35); }
+  /* Objectifs annuels : l'écran du 1er octobre */
+  #planDialog { max-width: 1100px; width: 96vw; max-height: 92vh; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px 20px; background: var(--paper); color: var(--ink); }
+  #planDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); letter-spacing: 0.04em; }
+  #planDialog h4 { margin: 14px 0 6px; }
+  #planDialog::backdrop { background: rgba(30, 36, 48, 0.35); }
+  #planDialog input[type=number] { width: 6em; }
+  #planDialog .plan-nav { margin-top: 14px; display: flex; gap: 8px; justify-content: flex-end; }
+  #planDialog tr.plan-off td { color: var(--muted); text-decoration: line-through; }
+  #planDialog tr.plan-off td:last-child { text-decoration: none; }
+  #planDialog tr.plan-beyond td { color: var(--muted); }
   .found-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
   .found-opt { display: block; border: 1px solid var(--line); padding: 6px 8px; cursor: pointer; }
   .found-opt:has(input:checked) { border: 2px solid var(--ink); background: rgba(0, 0, 0, 0.03); }
@@ -521,10 +531,11 @@
     <p><button id="districtOk" data-action="none">Nommer</button></p></dialog>
   <dialog id="foundingDialog"><h3 id="foundingTitle">Fondation</h3><div id="foundingBody"></div>
     <p><button id="foundingOk" data-action="none">Fonder et inscrire au Journal officiel</button></p></dialog>
+  <dialog id="planDialog"><h3 id="planTitle">Objectifs de l’année</h3><div id="planBody"></div></dialog>
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261261';
+    const VERSION = '20261262';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     for (const f of ['data.js', 'sim.js', 'ui.js']) {
       const s = document.createElement('script');

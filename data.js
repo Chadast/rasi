@@ -1595,3 +1595,36 @@ const BUREAUS = [
   { id: 'research', name: 'Recherche', group: 'Ministères', role: 'Toutes les améliorations techniques et les programmes de recherche.' },
 ];
 const BUREAU_TABS = ['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
+
+// ================= Objectifs annuels (gouvernement, lot 2 de la consigne v3) =================
+// Le 1er octobre, la partie s'arrête sur l'écran des objectifs de l'année suivante : chaque ministre propose ses objectifs
+// (tirés de ses recommandations), son ministère la marche à suivre (chantiers et autres étapes), puis vient le programme de
+// l'année face au plafond des Travaux publics. D'octobre à décembre, on prépare ; les chantiers démarrent le 1er janvier.
+const ANNUAL_PLAN = {
+  month: 9,             // octobre (0 = janvier) : trois mois pour commander les matériaux, recruter le corps, mener une mission
+  firstYear: 1861,      // premier écran le 1er octobre 1861, pour 1862 ; avant, on lance les chantiers un à un
+  perMinister: [2, 4],  // chaque ministre propose de 2 à 4 objectifs (moins s'il n'a rien de mesurable à proposer)
+  maxSites: 3,          // chantiers proposés au plus pour un même objectif
+  prepSlots: 2,         // d'octobre à décembre : les matériaux et le corps des 2 premiers chantiers prévus au moins (plus s'il y a plus de places)
+};
+// Ce que le jeu sait mesurer. sense : 'min' (atteint à la cible ou au-dessus), 'max' (à la cible ou en dessous), 'done' (fait ou non).
+// unit : l'unité de la cible ('good' : celle du bien, 'money' : monnaie) ; step : pas de réglage de la cible à l'écran.
+// ministry : le ministère qui le porte (pour la production, celui de la filière ; pour un bâtiment, son porteur)
+const OBJECTIVES = {
+  food:         { name: 'Couverture alimentaire', ministry: 'agriculture', sense: 'min', unit: '%', target: 100, step: 5 },
+  produce:      { name: 'Production par mois', sense: 'min', unit: 'good' },
+  exports:      { name: 'Exportations par mois', ministry: 'commerce', sense: 'min', unit: 'good' },
+  quay:         { name: 'Capacité des quais', ministry: 'transport', sense: 'min', unit: 't par semaine', step: 25 },
+  storage:      { name: 'Entrepôt ou docks le plus plein', ministry: 'transport', sense: 'max', unit: '%', target: 70, step: 5 },
+  precarious:   { name: 'Habitat précaire', ministry: 'interior', sense: 'max', unit: '%', target: 10, step: 1 },
+  coverage:     { name: 'Population administrée', ministry: 'interior', sense: 'min', unit: '%', target: 90, step: 5 },
+  unemployment: { name: 'Chômage', ministry: 'economy', sense: 'max', unit: '%', target: 5, step: 1 },
+  balance:      { name: 'Solde courant par mois', ministry: 'finance', sense: 'min', unit: 'money', target: 0, step: 500 },
+  autonomy:     { name: 'Autonomie de trésorerie', ministry: 'finance', sense: 'min', unit: 'mois', target: 6, step: 1 },
+  debt:         { name: 'Dette publique', ministry: 'finance', sense: 'max', unit: '% du PIB', target: 40, step: 5 },
+  relation:     { name: 'Relation', ministry: 'foreign', sense: 'min', unit: 'points', target: 50, step: 5 },
+  tech:         { name: 'Amélioration au point', ministry: 'research', sense: 'done' },
+  prospect:     { name: 'Cases reconnues', ministry: 'mines', sense: 'min', unit: 'cases', step: 3 },
+  study:        { name: 'Étude détaillée', ministry: 'mines', sense: 'done' },
+  building:     { name: 'Bâtiment achevé', sense: 'done' },
+};
