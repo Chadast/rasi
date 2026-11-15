@@ -3534,10 +3534,11 @@ function expandWarehouse(w) {
   return null;
 }
 // Chantier d'agrandissement : les matériaux et le travail du chantier d'origine, × 0,6 × niveau atteint
-function createExpansion(f) {
+// byEnt : l'entreprise publique agrandit elle-même, sur ses bénéfices (doctrine mixte, programme d'expansion) ; sinon c'est l'État
+function createExpansion(f, byEnt = false) {
   const lvl = f.level || 1;
-  if (!f.firm && !fxS('publicLevels', true)) return fxS('entDoctrine') === 'privee' ? 'Doctrine industrielle (Économie), initiative privée : les sites publics ne grandissent plus.'
-    : 'Doctrine industrielle (Économie), mixte : les sites publics ne s’agrandissent pas par niveaux ; l’entreprise bâtit elle-même de nouveaux sites sur ses bénéfices.';
+  if (!f.firm && !byEnt && fxS('entDoctrine') === 'mixte') return 'Doctrine industrielle (Économie), mixte : ce sont les entreprises publiques qui agrandissent leurs sites, sur leurs bénéfices ; vous fixez le plancher d’effectif.';
+  if (!f.firm && !fxS('publicLevels', true)) return 'Doctrine industrielle (Économie), initiative privée : les sites publics ne grandissent plus.';
   if (lvl >= typeMaxLevel(f.type)) return `Ce site est déjà à son niveau maximal (${fmt(typeMaxLevel(f.type))}).`;
   if (lvl >= siteMaxLevel(f)) return `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(siteMaxLevel(f))}.`;
   { const why = landLevelBlock(f, lvl); if (why) return why; }
@@ -4087,12 +4088,25 @@ function entInvestStatus(t) {
   const monthOut = (ent.week.output || 0) * WEEKS_PER_MONTH;
   if (salesOf(g).piling || (ent.unsold[g] || 0) > Math.max(1, monthOut) * ENTERPRISE.maxStockMonths) return { ok: false, why: 'le stock s’accumule : la demande ne suit pas' };
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
-  if (doc === 'mixte') { // doctrine mixte : l'entreprise grandit en bâtissant un nouveau site (au coût de base), jamais par niveaux
-    for (const q in def.max) { const freeQ = Math.max(0, availableLabor(q) - corpsAtWork(q)); if (def.max[q] > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres pour un nouveau site (${fmtP(freeQ)} pour ${fmtP(def.max[q])} postes)` }; }
-    for (const [m, q] of Object.entries(PROJECTS[facilityTemplate(t)].materials)) { const have = physicalStock(m); if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` }; }
-    const cost = siteBuildCost(t), free = ent.cash - entSafetyReserve(t) - locked;
-    if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants pour un nouveau site (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
-    return { ok: true, newSite: true, cost };
+  if (doc === 'mixte') { // doctrine mixte : l'entreprise choisit le chantier le moins cher, monter un de ses sites d'un niveau ou bâtir un site neuf
+    const tpl = PROJECTS[facilityTemplate(t)], free = ent.cash - entSafetyReserve(t) - locked;
+    const opts = publicSites(t).filter(f => { const l = f.level || 1;
+      return !f.ruin && l < siteMaxLevel(f) && !landLevelBlock(f, l) && siteHa(f.type, l + 1) - siteHa(f.type, l) <= freeHa(cellOf(f)) + 1e-9
+        && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status)); })
+      .map(f => ({ site: f, k: EXPAND.costFactor * (f.level || 1), cost: expandBuildCost(tpl, EXPAND.costFactor * (f.level || 1)),
+        label: `monter ${facilityName(f)} au niveau ${fmt((f.level || 1) + 1)}`, posts: q => maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q) }));
+    opts.push({ newSite: true, k: 1, cost: siteBuildCost(t), label: 'un nouveau site', posts: q => def.max[q] });
+    opts.sort((a, b) => a.cost - b.cost);
+    let why = null;
+    for (const o of opts) {
+      const q = Object.keys(def.max).find(x => o.posts(x) > Math.max(0, availableLabor(x) - corpsAtWork(x)));
+      if (q) { why = why || `pas assez d’actifs ${q} libres pour ${o.label} (${fmtP(Math.max(0, availableLabor(q) - corpsAtWork(q)))} pour ${fmtP(o.posts(q))} postes)`; continue; }
+      const m = Object.keys(tpl.materials).find(g => physicalStock(g) < Math.ceil(tpl.materials[g] * o.k));
+      if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, Math.ceil(tpl.materials[m] * o.k))})`; continue; }
+      if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label}, le chantier le moins cher possible (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
+      return o.newSite ? { ok: true, newSite: true, cost: o.cost } : { ok: true, site: o.site, cost: o.cost };
+    }
+    return { ok: false, why: why || 'aucun chantier possible' };
   }
   const sites = publicSites(t).filter(f => (f.level || 1) < siteMaxLevel(f) && !f.ruin).sort((a, b) => (a.level || 1) - (b.level || 1));
   if (!sites.length) return { ok: false, why: 'tous les sites sont au niveau maximal' };
@@ -4123,13 +4137,13 @@ function enterpriseInvest() {
     if (st.newSite) { // doctrine mixte : un nouveau site, à l'endroit que l'entreprise choisit (entSiteCell)
       const err = launchEntSite(t);
       if (err) { state.enterprises[t].investFail = `pas de nouveau site possible (${err})`; continue; }
-    } else if (createExpansion(st.site)) continue;
+    } else if (createExpansion(st.site, true)) continue;
     const p = state.projects[before];
     if (!p) continue;
     p.entType = t;
     p.name += ' (sur ses bénéfices)';
     addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site en ${cellName(p)}, emplacement choisi par l’entreprise (près d’un entrepôt, avec des habitants à côté), financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
-      : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ).`);
+      : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ)${fxS('entDoctrine') === 'mixte' ? ', choisi par l’entreprise (doctrine mixte : le chantier le moins cher)' : ''}.`);
   }
 }
 
@@ -4278,7 +4292,7 @@ function unlockExpansionSlot(t, s) {
   let err;
   if (s.kind === 'expand') {
     const f = facilityById(s.facilityId);
-    err = f ? createExpansion(f) : 'le site n’existe plus';
+    err = f ? createExpansion(f, true) : 'le site n’existe plus';
   } else err = launchEntSite(t); // un nouveau site, à l'endroit que l'entreprise choisit
   if (err) {
     s.status = 'impossible'; s.why = err;
@@ -6401,7 +6415,7 @@ const REC_GEN = {
       // le pays importe encore ce que l'entreprise produit : un site peut grandir
       else if (sites.length && b.imp + exportDemandMonth(g).q > 0 && (cover === null || cover < STAFFING.coverLow)) {
         const f = sites.slice().sort((a, c) => freeHa(cellAt(c.x, c.y)) - freeHa(cellAt(a.x, a.y)))[0], ex = exportDemandMonth(g);
-        if (freeHa(cellAt(f.x, f.y)) > 0 && fxS('publicLevels', true)) out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
+        if (freeHa(cellAt(f.x, f.y)) > 0 && fxS('publicLevels', true) && fxS('entDoctrine') !== 'mixte') out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
           text: `${ENTERPRISES[t].name} vendent ce qu’elles produisent${b.imp > 1e-6 ? ` et le pays importe encore ${cargo(g, b.imp)} par mois` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ;' : ', et'} l’étranger en attend ${cargo(g, ex.q)} de plus par mois` : ''}. Le site ${facilityName(f)} a ${fmt(freeHa(cellAt(f.x, f.y)))} ha libres autour de lui : un agrandissement (+50 % de postes) remplacerait une partie des importations.`, go: goTo('holdings') });
       }
     }

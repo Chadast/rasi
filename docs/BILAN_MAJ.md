@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 15/11/2026 · Doctrine mixte remise à l'endroit : les entreprises publiques montent elles-mêmes leurs sites de niveau (ou bâtissent un site neuf, le moins cher des deux), et l'État n'y règle plus que le plancher d'effectif (plus d'« Agrandir » ni de saisie de l'effectif).
 - 15/11/2026 · Contrats au Commerce en cartes courtes (détail au clic) ; les entreprises publiques ne boivent plus les avances du Trésor : autocontrôle, robinet annuel réglable aux Finances, et la doctrine dit qui choisit les nouveaux sites et l'emploi.
 - 15/11/2026 · Bilan des mises à jour (ce fichier) ; désormais, chaque mise à jour poussée y ajoute sa ligne et l'auteur reçoit une notification.
 - 15/11/2026 · Conception v3 (document, sans changement du jeu) : qui accepte un contrat de démarrage, et comment agrandir un site prévu pour 10 niveaux.
