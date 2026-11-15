@@ -118,6 +118,13 @@ Le calcul actuel (navire de Bahari = 50 × attractivité ; « continent » = 2,5
    - **Choisie** (actuel) : chaque canal s'ouvre ou se ferme à la main, avec son curseur.
    - **Ouverte** : tous les canaux ouverts en permanence, impossibles à fermer ; le curseur ne descend pas sous un minimum.
    - **Qualifiée** : seulement les canaux de gens de métier (colons sélectionnés de Bahari, techniciens sous contrat, Irin) ; les arrivées à pied et les contrats de manœuvres sont fermés ou réduits ; le curseur ne vise que les Q, T et D.
+7. **Attractivité par profil (validé)** : aujourd'hui, l'attractivité ne regarde que le salaire d'un manœuvre (N) et le total des postes vacants. Elle se calcule désormais **par pays et par qualification** (N, Q, T, D) :
+   - chaque pays a un salaire par qualification (aujourd'hui, un seul chiffre par origine : Bahari 130, Visiwani 80, continent 60 pour un manœuvre) ; Irin et Bahari paient bien leurs T et D, Visiwani a peu de techniciens ;
+   - le salaire de Rasi pour un profil est le salaire d'embauche de cette qualification là où des postes sont vacants (ce qu'un arrivant toucherait) ;
+   - les emplois comptés sont les postes vacants de cette qualification moins ses chômeurs, pas le total ;
+   - le taux de départ d'un profil monte avec son écart de salaire ; la part captée par Rasi monte avec l'attractivité de ce profil (emplois, salaire, logement, sécurité).
+   
+   Le marché du travail se règle alors par l'immigration : une pénurie de T fait monter le salaire des T (régime des salaires, Économie), qui attire des techniciens d'Irin et de Bahari, jusqu'à ce que les postes soient pourvus ; un chômage de N fait baisser le salaire d'embauche des N, et les arrivées de manœuvres ralentissent. Au barème national, seuls les postes vacants jouent : pour attirer des T, il faut relever le barème. Page de l'Intérieur : un tableau pays × qualification (salaire là-bas, salaire à Rasi, postes vacants, attractivité, arrivées attendues).
 
 ### Régime foncier : un seul pour tout le pays (venu de l'Agriculture, validé)
 
@@ -274,6 +281,27 @@ Elles ne faisaient qu'accélérer ou ralentir les équipes de l'État ; aucun pr
 
 - **Domaine de l'État** et **Mixte** (actuel) : inchangés, ils tiennent leurs promesses.
 - **Concessions** : comme pour le pétrole, une concession porte sur **N des X places d'opérateur** du gisement, pas sur tout le gisement. Titulaire : d'abord celui qui l'a trouvé avec un permis, sinon la meilleure offre ; durée (par exemple 20 ans) ; redevance de 10 % des ventes ; retirée si elle n'est pas exploitée dans les mois qui suivent ; à la fin, le gisement revient à l'État.
+
+### Régime des salaires (validé, lot 3 de la consigne v3)
+
+Aujourd'hui : un salaire par qualification pour tout le pays (N 100, Q 160, T 250, D 400), indexé chaque janvier à 50 % de la hausse des prix (au plus +5 %, jamais à la baisse) ; les postes vacants ne font pas monter les salaires, le chômage ne les fait pas baisser. Pas d'option « salaire minimum » : l'auteur n'en veut pas (« une calamité »).
+
+| Option | Ce qu'elle fait | Ce qu'elle coûte |
+|---|---|---|
+| **Barème national** (aujourd'hui, par défaut) | tout le monde paie le barème de l'État | une pénurie de Q ou de T dure : personne ne peut surenchérir ; l'immigration de ces profils ne réagit qu'aux postes vacants |
+| **Secteur public au barème** | l'État et ses entreprises publiques paient le barème ; les sociétés privées fixent leurs salaires | le privé débauche chez les entreprises publiques quand il manque de bras |
+| **Chaque employeur fixe ses salaires** | l'État garde son barème ; toutes les entreprises (publiques, privées, commerçants) fixent les leurs | l'État doit suivre, sinon ses postes et le corps des ouvriers restent vacants |
+
+Règles des deux options de marché :
+
+1. **La hausse vient de l'employeur qui cherche des bras** : des postes vacants depuis 4 semaines dans une qualification, +1 % de salaire ; depuis 8 semaines, +2 % ; au plus une fois par mois. La hausse vaut pour tous ses ouvriers de cette qualification (on ne paie pas un nouveau plus qu'un ancien), et seulement si sa marge par ouvrier reste positive : pas de spirale, pas de faillite par les salaires. Les gains de productivité (recherche) laissent monter les salaires sans perte, et le salaire réel grandit.
+2. **Les chômeurs vont d'abord chez l'employeur qui paie le mieux**, à portée de leur logement.
+3. **On ne baisse jamais un salaire en interne : on renvoie et on réembauche.** Quand le chômage d'une qualification dépasse 10 %, le **salaire d'embauche** de cette qualification baisse de 0,5 % par mois. Un employeur en perte depuis 3 mois, qui paie plus de 10 % au-dessus du salaire d'embauche, renvoie une part de ses ouvriers de cette qualification (un quart, à calibrer) et réembauche au salaire d'embauche ; les nouveaux travaillent à 75 % pendant 4 semaines, le groupe renvoyé est mécontent.
+4. **Pas de plancher fixé par l'État** : ce qui arrête la baisse, c'est l'immigration (voir « attractivité par profil », Intérieur) ; quand le salaire d'embauche d'un profil approche celui des pays d'origine, les arrivées de ce profil s'arrêtent et les contractuels ne renouvellent pas leur contrat.
+5. **L'État et son barème** : curseur aux Finances, indexation de janvier comme aujourd'hui. Si ses postes ou le corps des ouvriers restent vacants parce que les entreprises paient plus, les ministres le recommandent, chiffres à l'appui (écart de salaire, postes vacants, coût d'une hausse).
+6. **Recruter est plus facile quand il y a du chômage** : au-delà de 5 % de chômage dans une qualification, un site peut pourvoir jusqu'à 25 % de ses postes maximaux en un mois, au lieu de 10 %. Vaut pour toutes les options.
+
+Chiffres montrés à la cérémonie : chômage et postes vacants par qualification, part des salaires dans les dépenses de l'État et des entreprises, salaire réel.
 
 ## Agriculture (validé)
 
