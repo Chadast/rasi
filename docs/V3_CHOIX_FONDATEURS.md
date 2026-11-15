@@ -331,12 +331,6 @@ Le 15 novembre, le jeu gelait au 1er janvier : rien ne bornait les niveaux d'une
 
 Le garde-fou provisoire est remplacé par cette règle. Les concessions (combien d'exploitants une case accepte) restent à faire avec leur lot.
 
-**Réponses de l'auteur (validé)** :
-
-1. **Oui** : en exploitation libre, on peut agrandir jusqu'à raser la case (choix politique de défricher pour coloniser) ; la case rasée devient de la terre utile ; une alerte prévient quand il ne reste qu'environ 5 ans de forêt. En coupes réglées, la borne est la coupe durable ; avec les réserves, elle se calcule sur les deux tiers qu'on peut couper.
-2. **Oui** : un plafond de niveaux par type de site dans `data.js`, au plus 10 pour un bâtiment public ; pour une exploitation forestière, la borne de la forêt s'ajoute.
-3. **Garder les deux** : le choix fondateur est une politique (on coupe moins), l'amélioration fait couper plus d'hectares par bûcheron ; l'amélioration est renommée (par exemple « Abattage dirigé »), son effet ne change pas.
-
 ### Pêche : montrer les chiffres, puis des options qui ont un prix
 
 **Ce que fait le jeu** (chaque case côtière a son propre banc, pas partagé avec les voisines) :
