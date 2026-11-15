@@ -76,6 +76,9 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 15/11/2026 · Comptes annuels des sociétés publiques : chaque 1er janvier, un compte de résultat de l’année et un bilan au 31 décembre pour chaque entreprise publique, la Société nationale de distribution et la Société de transport (Participations publiques › Comptes annuels).
+- 15/11/2026 · Objectifs annuels, lot 2 (ligne ajoutée après coup) : au 1er janvier, le bilan de l’année, objectifs atteints ou manqués et pourquoi, budget prévu face à l’exécuté, aux archives du Gouverneur et dans la fiche de chaque ministre ; les chantiers du programme qui coincent remontent en dossiers.
+- 15/11/2026 · Objectifs annuels, lot 1 (ligne ajoutée après coup) : chaque 1er octobre, la partie s’arrête sur les objectifs de l’année suivante proposés par les ministres, la marche à suivre et le programme de chantiers face au plafond des Travaux publics.
 - 15/11/2026 · Bâtiments : la pierre suit le lieu ; en ville (bourg officiel ou capitale), un site, un entrepôt ou des docks se bâtissent en briques, dans la campagne en calcaire, pour le même prix au cours mondial.
 - 15/11/2026 · Bâtiments : un site neuf coûte plus cher (un bâtiment prévu pour 10 niveaux), chaque niveau coûte un prix fixe, surtout en bois scié, et au-delà de 10 une extension ouvre 5 niveaux de plus ; monter un site au niveau 5 revient à environ 60 % d'avant, et les ministres comparent niveau et site neuf.
 - 15/11/2026 · Doctrine mixte précisée : les entreprises montent leurs sites de niveau et ne bâtissent un site neuf que lorsque tous sont plafonnés ; l'État peut bâtir de nouveaux sites mais pas les agrandir, et son plancher d'effectif ne dépasse pas la moitié du maximum du site.

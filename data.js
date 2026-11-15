@@ -1068,6 +1068,13 @@ const ENTERPRISE = {
   investMonths: 3,              // mois de marge positive d'affilée avant d'agrandir
   maxStockMonths: 2,            // invendu au-delà duquel on n'agrandit pas (mois de production)
 };
+// Comptes annuels des sociétés publiques (bilan au 31 décembre, compte de résultat de l'année, Participations publiques)
+const ACCOUNTING = {
+  siteLifeYears: 20,  // un site (bâtiment, niveaux, extensions) s'amortit en ligne droite sur 20 ans
+  cartLifeYears: 10,  // une charrette, sur 10 ans
+  // Les stocks d'un producteur sont comptés au plus bas de son coût de revient (8 dernières semaines) et du prix du marché ;
+  // ceux de la Société nationale à leur coût d'achat moyen
+};
 // Patch v2 : répartition annuelle de l'excédent des sociétés publiques, au bilan (le dividende et l'agrandissement
 // automatique ci-dessus restent mensuels ; ceci vide une fois par an la trésorerie qui dort au-delà de la réserve).
 // Une seule fonction de répartition (enterpriseAnnualPayout) ; ces pourcentages en paramètres pour revoir la politique.

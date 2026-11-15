@@ -2648,7 +2648,7 @@ function personalities() {
 function createTransportCompany() {
   const T = NATIONAL_TRANSPORT;
   const capital = totalCarts() * TRANSPORT.driverWageMonth * T.capitalMonths;
-  state.snt = { cash: capital, capital, advance: 0, dividends: 0, monthMargin: 0, week: { revenue: 0, wages: 0 }, cum: { revenue: 0, wages: 0, carts: 0 }, cartsBought: 0 };
+  state.snt = { cash: capital, capital, advance: 0, dividends: 0, monthMargin: 0, week: { revenue: 0, wages: 0 }, cum: { revenue: 0, wages: 0, carts: 0 }, cartsBought: 0, createdDay: state.day };
   return capital;
 }
 // Facturer un transport : la société encaisse
@@ -2944,7 +2944,7 @@ function modernize(type) {
     for (const k of adoptableTechs(f)) {
       const c = adoptCost(f);
       if (ent.cash < c) return n ? `${fmtP(n)} adoptions faites ; la trésorerie de l’entreprise ne suffit pas pour la suite.` : `Trésorerie de l’entreprise insuffisante (${fmt(c)} par site).`;
-      ent.cash -= c; toHH('wages', c); cost += c; n++;
+      ent.cash -= c; toHH('wages', c); bookAdd(ent, 'modern', c); cost += c; n++;
       adoptTech(f, k);
     }
   }
@@ -4006,12 +4006,12 @@ function settleStateUse() {
     if (GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
     const owned = sellersOf(g).reduce((t, e) => t + (e.unsold[g] || 0), 0);
     const gap = physicalStock(g) - owned - (state.snd.stock[g] || 0);
-    if (gap > 0.01) sndReceive(g, gap, marketPrice(g));                                   // récupéré (camp démonté…) : à la Société
+    if (gap > 0.01) { sndReceive(g, gap, marketPrice(g)); bookAdd(state.snd, 'recovered', gap * marketPrice(g)); }                                   // récupéré (camp démonté…) : à la Société
     else if (gap < -0.01) {
       let missing = -gap;
       const fromSnd = Math.min(missing, state.snd.stock[g] || 0);
       state.snd.stock[g] = (state.snd.stock[g] || 0) - fromSnd;
-      if (fromSnd > 1e-6) { sndDetail(`Stock sorti sans paiement : ${GOODS[g].name.toLowerCase()}`, -fromSnd * (state.snd.avg[g] || marketPrice(g))); state.sndLoss = state.sndLoss || {}; state.sndLoss[g] = (state.sndLoss[g] || 0) + fromSnd; }
+      if (fromSnd > 1e-6) { bookAdd(state.snd, 'lost', fromSnd * (state.snd.avg[g] || marketPrice(g))); sndDetail(`Stock sorti sans paiement : ${GOODS[g].name.toLowerCase()}`, -fromSnd * (state.snd.avg[g] || marketPrice(g))); state.sndLoss = state.sndLoss || {}; state.sndLoss[g] = (state.sndLoss[g] || 0) + fromSnd; }
       missing -= fromSnd;
       for (const e of sellersOf(g)) { const k = Math.min(missing, e.unsold[g] || 0); e.unsold[g] -= k; missing -= k; }
     }
@@ -4315,6 +4315,7 @@ function annualReports(year) {
   });
   state.reportBase = now;
   R.enterprises.unshift({ year, list, partial });
+  closeBooks(year);
   // Économie et finances publiques : les semaines de l'année close dans l'historique
   const H = state.history.filter(r => yearOfRecord(r) === year), sum = k => H.reduce((t, r) => t + (r[k] || 0), 0);
   const tier = ENDOWMENT.find(e => year - START.year + 1 <= e.upToYear), endowWeek = tier ? tier.amount / WEEKS_PER_YEAR : 0;
@@ -4334,6 +4335,131 @@ function annualReports(year) {
     works: W ? { spent: W.spent, cap: W.cap, mode: (state.worksCapCfg || WORKS_CAP).mode } : null });
   delete state.reportPartialFrom;
   addLog(`Rapports annuels ${year} rangés aux archives du Gouverneur : économie et finances publiques, et ${fmt(list.length)} entreprise${list.length > 1 ? 's' : ''} publique${list.length > 1 ? 's' : ''}.`);
+}
+// ================= Comptes annuels des sociétés publiques =================
+// Au 1er janvier, pour chaque entreprise publique de production, la Société nationale de distribution et la Société nationale
+// de transport : le compte de résultat de l'année close et le bilan au 31 décembre, tenus avec les comptes déjà suivis
+// (ventes, charges, capital, avances, dividendes). Les immobilisations d'une entreprise de production sont les chantiers qui
+// ont bâti, agrandi ou étendu ses sites : payés par l'État, ils lui sont apportés (dotation en nature) ; payés par elle, ils
+// sortent de sa caisse. Celles de la Société de transport sont ses charrettes. Amortissement en ligne droite (ACCOUNTING).
+// Les capitaux propres se lisent au bilan (actif moins dettes) ; ce que les comptes suivis n'expliquent pas paraît sur une
+// ligne « autres produits et charges » du compte de résultat, pour que rien ne soit caché.
+const yearStartDay = y => Math.round((Date.UTC(y, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000);
+const bookAdd = (x, k, v) => { if (!x || !(Math.abs(v) > 0)) return; const b = x.book = x.book || {}; b[k] = (b[k] || 0) + v; };
+const assetLife = a => a.life * 365.25;
+const assetNet = (a, day) => a.wip ? a.gross : a.gross * (1 - clamp((day - a.day) / assetLife(a), 0, 1));
+const assetAmort = (a, d0, d1) => a.wip ? 0 : a.gross * Math.max(0, Math.min(d1, a.day + assetLife(a)) - Math.max(d0, a.day)) / assetLife(a);
+const bookKeys = () => [...Object.keys(state.enterprises), ...(state.snd ? ['snd'] : []), ...(state.snt ? ['snt'] : [])];
+const bookName = k => k === 'snd' ? DISTRIBUTION.name : k === 'snt' ? NATIONAL_TRANSPORT.name : ENTERPRISES[k] ? ENTERPRISES[k].name : k;
+// Les immobilisations d'une entreprise de production : ses sites (chantier d'origine, ou prix de reprise d'une friche), leurs
+// agrandissements et extensions achevés, et ses chantiers en cours payés par elle
+function entAssets(t) {
+  const L = ACCOUNTING.siteLifeYears, out = [], sites = publicSites(t).filter(f => !f.ruin), ids = new Set(sites.map(f => f.id));
+  const tplKey = facilityTemplate(t);
+  for (const f of sites) {
+    const p = state.projects.find(x => x.status === 'done' && PROJECTS[x.type] && PROJECTS[x.type].effect && PROJECTS[x.type].effect.facility === f.type && x.x === f.x && x.y === f.y && x.endDay === f.openDay);
+    if (f.bookTakeover) out.push({ id: 'k' + f.id, gross: f.bookTakeover.cost, state: true, day: f.bookTakeover.day, life: L });
+    else if (p && !p.private) out.push({ id: 'p' + p.id, gross: p.spent || 0, state: !p.entType, day: p.endDay, life: L });
+    else out.push({ id: 'f' + f.id, gross: p ? (p.spent || 0) * FRICHE.takeoverShare : tplKey && PROJECTS[tplKey] ? specCost(PROJECTS[tplKey]) : 0, state: true, day: f.openDay || 0, life: L }); // reprise d'une partie antérieure, ou site sans chantier connu
+  }
+  for (const p of state.projects) {
+    if (p.type === 'expand' && ids.has(p.facilityId) && p.status === 'done' && !p.private) out.push({ id: 'p' + p.id, gross: p.spent || 0, state: !p.entType, day: p.endDay, life: L });
+    else if (p.entType === t && !['done', 'dismantled', 'impossible', 'refused', 'draft', 'planned'].includes(p.status) && (p.spent || 0) > 0) out.push({ id: 'p' + p.id, gross: p.spent, state: false, wip: true, life: L });
+  }
+  return out;
+}
+// Les charrettes de la Société de transport : la flotte reçue à sa création (apportée par l'État), puis ses achats, année par année
+function sntAssets(B, closeDay) {
+  const T = state.snt, L = ACCOUNTING.cartLifeYears;
+  if (!B.fleet0) B.fleet0 = { gross: Math.max(0, totalCarts() - (T.cartsBought || 0)) * GOODS.cart.importPrice, day: T.createdDay ?? state.day };
+  const out = [{ id: 'fleet0', gross: B.fleet0.gross, state: true, day: B.fleet0.day, life: L }];
+  for (const v of B.carts || []) out.push({ id: 'c' + v.day, gross: v.gross, state: false, day: v.day, life: L });
+  const bought = (T.cum.carts || 0) - (B.carts || []).reduce((t, v) => t + v.gross, 0);
+  if (bought > 0.5) { const d = Math.round(((B.base.snt ? B.base.snt.day : Math.max(T.createdDay ?? 0, closeDay - 365)) + closeDay) / 2); out.push({ id: 'c' + d, gross: bought, state: false, day: d, life: L, fresh: true }); }
+  return out;
+}
+// Les chiffres d'une société à une date : caisse, dettes, capital, stocks, immobilisations, comptes cumulés
+function bookFigures(key, B, day) {
+  if (key === 'snd') {
+    const S = state.snd, b = S.book || {};
+    return { kind: 'snd', cash: S.cash || 0, advance: S.advance || 0, capital: S.capital || 0, dividends: S.dividends || 0,
+      stock: Object.entries(S.stock || {}).reduce((t, [g, q]) => t + Math.max(0, q) * (S.avg[g] || marketPrice(g)), 0),
+      enRoute: state.ships.filter(x => x.owner === 'snd').reduce((t, x) => t + x.qty * (x.unitCost || 0), 0), assets: [],
+      flows: { sales: S.cum.sales || 0, cogs: S.cum.cogs || 0, quay: b.quay || 0, cabotage: b.cabotage || 0, transport: b.transport || 0, recovered: b.recovered || 0, lost: b.lost || 0 }, capexCum: 0 };
+  }
+  if (key === 'snt') {
+    const T = state.snt, b = T.book || {};
+    return { kind: 'snt', cash: T.cash || 0, advance: T.advance || 0, capital: T.capital || 0, dividends: T.dividends || 0, stock: 0, enRoute: 0, assets: sntAssets(B, day),
+      flows: { revenue: T.cum.revenue || 0, wages: T.cum.wages || 0, quay: b.quay || 0 }, capexCum: T.cum.carts || 0 };
+  }
+  const e = state.enterprises[key], c = e.cum || emptyAccounts(), b = e.book || {}, uc = recentUnitCost(e);
+  return { kind: 'ent', cash: e.cash || 0, advance: e.advance || 0, capital: e.capital || 0, dividends: e.dividends || 0,
+    stock: Object.entries(e.unsold || {}).reduce((t, [g, q]) => t + Math.max(0, q) * Math.min(marketPrice(g), uc ?? marketPrice(g)), 0), enRoute: 0, assets: entAssets(key),
+    flows: { sales: c.sales || 0, wages: c.wages || 0, inputs: c.inputs || 0, transport: c.transport || 0, wear: c.wear || 0, modern: b.modern || 0 }, capexCum: b.capex || 0 };
+}
+// Ce qui se reporte d'un exercice à l'autre (ouverture du suivant)
+const bookCarry = (F, assets, dotations, reserves, day) => ({ cash: F.cash, advance: F.advance, capital: F.capital, dividends: F.dividends, stock: F.stock, enRoute: F.enRoute,
+  assets, dotations, reserves, flows: F.flows, capexCum: F.capexCum, day });
+// Partie antérieure : les comptes partent du jour du chargement ; les capitaux propres d'ouverture se lisent au bilan
+function initBooks() {
+  const B = state.books = { base: {}, partialFrom: state.day, carts: [] };
+  if (state.snt) B.carts.push({ gross: state.snt.cum.carts || 0, day: state.day });
+  for (const key of bookKeys()) {
+    const F = bookFigures(key, B, state.day), assets = {};
+    let net = 0, dot = 0;
+    for (const a of F.assets) { const v = assetNet(a, state.day); assets[a.id] = v; net += v; if (a.state) dot += a.gross; }
+    const equity = net + F.stock + F.enRoute + F.cash - F.advance;
+    B.base[key] = bookCarry(F, assets, dot, equity - F.capital - dot, state.day);
+  }
+}
+// La clôture de l'exercice : compte de résultat de l'année et bilan au 31 décembre de chaque société publique
+function closeBooks(year) {
+  const B = state.books = state.books || { base: {}, carts: [] };
+  B.carts = B.carts || [];
+  const d0 = yearStartDay(year), d1 = yearStartDay(year + 1), list = [];
+  const zero = { cash: 0, advance: 0, capital: 0, dividends: 0, stock: 0, enRoute: 0, assets: {}, dotations: 0, reserves: 0, flows: {}, capexCum: 0, day: d0 };
+  const next = {};
+  for (const key of bookKeys()) {
+    const F = bookFigures(key, B, d1), O = B.base[key] || zero, from = Math.max(d0, O.day ?? d0);
+    const df = k => (F.flows[k] || 0) - (O.flows[k] || 0);
+    const real = F.assets.filter(a => !a.wip), wip = F.assets.filter(a => a.wip);
+    const netOpen = Object.values(O.assets).reduce((t, v) => t + v, 0);
+    const assets = {};
+    let netClose = 0, gross = 0, amort = 0, dotIn = 0;
+    for (const a of F.assets) { const v = assetNet(a, d1); assets[a.id] = v; netClose += v; if (!a.wip) { gross += a.gross; amort += assetAmort(a, from, d1); } if (a.state && !(a.id in O.assets)) dotIn += a.gross; }
+    const capex = F.capexCum - O.capexCum;
+    const outs = netOpen + capex + dotIn - amort - netClose; // immobilisations sorties (site démoli, chantier abandonné)
+    // Le compte de résultat
+    let lines, sub;
+    if (F.kind === 'snd') {
+      lines = [['Ventes', df('sales')], ['Coût d’achat des marchandises vendues', -df('cogs')]];
+      sub = ['Marge commerciale', lines[0][1] + lines[1][1]];
+      lines.push(['Droits de quai', -df('quay')], ['Cabotage', -df('cabotage')], ['Charroi payé à la Société de transport', -df('transport')], ['Stocks récupérés (camps démontés…)', df('recovered')], ['Stocks sortis sans paiement', -df('lost')]);
+    } else if (F.kind === 'snt') {
+      lines = [['Recettes du charroi', df('revenue')], ['Salaires des charretiers', -df('wages')], ['Droits de quai', -df('quay')]];
+      sub = null;
+    } else {
+      lines = [['Chiffre d’affaires', df('sales')], ['Variation des stocks de produits', F.stock - O.stock], ['Salaires', -df('wages')], ['Intrants', -df('inputs')], ['Transport', -df('transport')], ['Usure des outils', -df('wear')], ['Modernisation des sites', -df('modern')]];
+      sub = null;
+    }
+    const ebe = lines.reduce((t, [, v]) => t + v, 0);
+    const dividends = F.dividends - O.dividends, dotations = O.dotations + dotIn;
+    const assetsTotal = netClose + F.stock + F.enRoute + Math.max(0, F.cash), overdraft = Math.max(0, -F.cash);
+    const equity = assetsTotal - F.advance - overdraft;
+    const known = ebe - amort - outs;
+    const other = equity - (F.capital + dotations + O.reserves - dividends) - known;
+    const result = known + other;
+    list.push({ key, name: bookName(key), kind: F.kind, lines, sub, ebe, amort, outs, other, result, dividends, capitalIn: F.capital - O.capital, dotIn, capex,
+      actif: { gross, amortCum: gross - (netClose - wip.reduce((t, a) => t + a.gross, 0)), wip: wip.reduce((t, a) => t + a.gross, 0), net: netClose, stock: F.stock, enRoute: F.enRoute, cash: Math.max(0, F.cash), total: assetsTotal },
+      passif: { capital: F.capital, dotations, reserves: O.reserves, result, dividends, equity, advance: F.advance, overdraft, total: equity + F.advance + overdraft },
+      opening: { equity: O.capital + O.dotations + O.reserves, assets: netOpen + O.stock + O.enRoute + Math.max(0, O.cash) } });
+    next[key] = bookCarry(F, assets, dotations, O.reserves + result - dividends, d1);
+    if (key === 'snt') for (const a of F.assets) if (a.fresh) B.carts.push({ gross: a.gross, day: a.day });
+  }
+  B.base = next;
+  const R = state.yearReports = state.yearReports || { economy: [], enterprises: [] };
+  (R.accounts = R.accounts || []).unshift({ year, partial: B.partialFrom || null, list });
+  delete B.partialFrom;
 }
 // Chaque semaine : les chantiers programmés par les programmes d'expansion, à leur échéance
 function expansionProgramsWeek() {
@@ -4384,7 +4510,7 @@ const privateStats = () => ({ started: state.projects.filter(p => p.private).len
 // Qui paie une dépense du chantier : la société, l'entreprise publique, ou l'État (achats de l'État)
 function payProject(p, cost) {
   if (p.private) firmById(p.firmId).cash -= cost;
-  else if (p.entType) enterpriseFor(p.entType).cash -= cost;
+  else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; bookAdd(e, 'capex', cost); }
   else flow('stateBuys', cost);
 }
 // Chaque mois, pour chaque société : intérêts à l'épargne, impôt sur les sociétés, remboursement, revenu des propriétaires
@@ -4501,6 +4627,7 @@ function takeOverPublic(f) {
   state.debt.reserve += price; // payé aux créanciers de la société
   const name = f.ruin.firmName;
   f.ruin = null; delete f.firm; f.wanted = { ...def.start };
+  f.bookTakeover = { cost: price, day: state.day }; // comptes annuels : le prix payé par le Trésor, apporté à l'entreprise
   const ent = enterpriseFor(f.type);
   ent.cash += capital; ent.capital += capital; state.pendingCapital += capital;
   addLog(`Reprise de la friche de ${name} en ${cellName(f)} par les ${ENTERPRISES[f.type].name} : ${fmt(price)} aux créanciers, ${fmt(capital)} de fonds de roulement.`);
@@ -5901,7 +6028,7 @@ function shop(goods, money, want = null, perT = false, cat = null) {
         let left = q;
         for (const w of byDistanceFrom(portDepot(), warehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
         q -= left;
-        const paid = sndSell(g, q) * MARKET.rushRelief; state.snd.cash += paid - paid / MARKET.rushRelief; state.snd.week.sales += paid - paid / MARKET.rushRelief;
+        const paid = sndSell(g, q) * MARKET.rushRelief; state.snd.cash += paid - paid / MARKET.rushRelief; state.snd.week.sales += paid - paid / MARKET.rushRelief; state.snd.cum.sales += paid - paid / MARKET.rushRelief;
         budget -= paid; spent += paid; got[g] = (got[g] || 0) + q;
         if (wantLeft) wantLeft[g] -= q;
         m.comptoir = (m.comptoir || 0) + paid;
@@ -7959,9 +8086,9 @@ function unloadAt(P) {
     // Droit de quai, payé par le propriétaire de la cargaison (l'État se le paie à lui-même)
     flow('quay', n * g.tons * TRADE_TAX.quayPerTon);
     if (s.owner === 'state') flow('quayState', n * g.tons * TRADE_TAX.quayPerTon);
-    if (s.owner === 'snd') state.snd.cash -= n * g.tons * TRADE_TAX.quayPerTon; // la Société paie son droit de quai
+    if (s.owner === 'snd') { state.snd.cash -= n * g.tons * TRADE_TAX.quayPerTon; bookAdd(state.snd, 'quay', n * g.tons * TRADE_TAX.quayPerTon); } // la Société paie son droit de quai
     if (s.owner === 'private') state.traders.cash -= n * g.tons * TRADE_TAX.quayPerTon; // les commerçants paient le leur
-    if (s.owner === 'snt') state.snt.cash -= n * g.tons * TRADE_TAX.quayPerTon; // la société de transport aussi (ses charrettes)
+    if (s.owner === 'snt') { state.snt.cash -= n * g.tons * TRADE_TAX.quayPerTon; bookAdd(state.snt, 'quay', n * g.tons * TRADE_TAX.quayPerTon); } // la société de transport aussi (ses charrettes)
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
@@ -7994,7 +8121,7 @@ function transportGoods() {
       if (!well) from.stock[o.good] = available - want;
       o.qty -= want;
       o.blocked = null;
-      state.snd.cash -= cost;                  // la Société paie le caboteur
+      state.snd.cash -= cost; bookAdd(state.snd, 'cabotage', cost); // la Société paie le caboteur
       flow('cabotage', cost);
       toHH('profits', cost, 'services');      // revenu privé (patrons de barque)
       state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
@@ -8023,7 +8150,7 @@ function transportGoods() {
     o.blocked = null;
     state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
-    if (!o.facility && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); state.snd.cash -= fee; sntBill(fee); }
+    if (!o.facility && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); }
   }
   for (const w of warehouses()) {
     w.cartsUsed = cartsInService(w) - (free.get(w.id) || 0);
@@ -8222,6 +8349,7 @@ function ensureMoneyState() {
     delete d.annexes;
   }
   // Rapports annuels (lot 5) : une partie antérieure commence ses relevés au chargement (premier rapport partiel)
+  if (state.books === undefined && state.day > 0) initBooks();
   if (state.reportBase === undefined && state.day > 0) { state.reportBase = enterpriseTotals(); state.reportPartialFrom = state.day; }
   // Correctifs avant la v3 (lot 2) : l'ancien arrêt par ministère devient une suspension faute de fonds, chantier par chantier
   if (state.suspended) {

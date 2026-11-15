@@ -285,6 +285,48 @@ function planReviewHtml(rep) {
   }
   return html + note('Le budget prévu est figé à la validation des objectifs, le 1er octobre : recettes propres et dépenses courantes au rythme des 12 mois d’avant, dotation de l’année, chantiers du programme (reportés compris) et plafond estimé ; par ministère, son fonctionnement au rythme d’alors et ses chantiers au programme. L’exécuté vient des comptes de l’année close : rapport annuel, exercice des Travaux publics, fonctionnement consommé semaine après semaine, dépense des chantiers publics de chaque ministère porteur (programme et hors programme).');
 }
+// Comptes annuels des sociétés publiques (Participations publiques) : une ligne par société et par année ; un clic ouvre son
+// compte de résultat de l'année et son bilan au 31 décembre
+function accountsHtml() {
+  const A = (state.yearReports || {}).accounts || [];
+  let html = '<h3>Comptes annuels</h3>';
+  if (!A.length) return html + note('Les premiers comptes sont arrêtés au 1er janvier, à la clôture de l’année : pour chaque société publique, le compte de résultat de l’année et le bilan au 31 décembre.');
+  const years = A.map(a => a.year), y = years.includes(ui.accYear) ? ui.accYear : years[0], Y = A.find(a => a.year === y);
+  html += `<p class="gdp-tabs">${years.map(v => `<button data-action="acc-year" data-year="${v}" class="${v === y ? 'active' : ''}">${v}</button>`).join(' ')}</p>`;
+  if (Y.partial) html += note(`Comptes partiels : la partie a été chargée le ${shortDate(Y.partial)} ; cet exercice ne part que de ce jour, et les capitaux propres d’ouverture sont lus au bilan de ce jour-là.`);
+  html += '<table class="grid fold"><tr><th>Société</th><th>Chiffre d’affaires</th><th>Résultat</th><th>Dividendes</th><th>Capitaux propres</th><th>Avance du Trésor</th><th>Trésorerie</th><th>Total du bilan</th></tr>';
+  for (const x of Y.list) {
+    const open = ui.accOpen === x.key;
+    html += `<tr class="fold-head${open ? ' open' : ''}" data-action="acc-open" data-key="${x.key}" title="${open ? 'Replier' : 'Voir le compte de résultat et le bilan'}"><td><span class="fold-mark">${open ? '▾' : '▸'}</span> <b>${x.name}</b></td>`
+      + `<td>${accMoney(x.lines[0][1])}</td><td class="${x.result < -0.5 ? 'neg' : ''}">${accMoney(x.result)}</td><td>${accMoney(x.dividends)}</td><td class="${x.passif.equity < -0.5 ? 'neg' : ''}">${accMoney(x.passif.equity)}</td>`
+      + `<td>${accMoney(x.passif.advance)}</td><td>${accMoney(x.actif.cash)}</td><td>${accMoney(x.actif.total)}</td></tr>`;
+    if (open) html += `<tr class="fold-item"><td colspan="8">${accountDetailHtml(x, y)}</td></tr>`;
+  }
+  html += '</table>';
+  return html + note(`Comptes arrêtés au 1er janvier avec les comptes déjà tenus (ventes, charges, capital, avances, dividendes) ; rien n’est recalculé ensuite. Immobilisations : les chantiers qui ont bâti, agrandi ou étendu les sites (payés par l’État, ils sont apportés à la société : dotation en nature ; payés par elle, ils sortent de sa caisse), les charrettes de la Société de transport ; amortis en ligne droite, ${fmt(ACCOUNTING.siteLifeYears)} ans pour un site, ${fmt(ACCOUNTING.cartLifeYears)} ans pour une charrette. Stocks d’un producteur au plus bas de son coût de revient et du prix du marché ; ceux de la Société nationale à leur coût d’achat moyen. Les capitaux propres se lisent au bilan ; ce que les comptes tenus n’expliquent pas paraît en « autres produits et charges ».`);
+}
+const accMoney = v => { v = Math.round(v); return v < 0 ? fmtSigned(v) : fmt(v); }; // tout nombre affiché est arrondi
+function accountDetailHtml(x, y) {
+  const r = (label, v, b) => `<tr><td>${b ? `<b>${label}</b>` : label}</td><td>${b ? `<b>${accMoney(v)}</b>` : accMoney(v)}</td></tr>`;
+  let pl = `<p class="dossiers-title">Compte de résultat ${y}</p><table>`;
+  x.lines.forEach(([label, v], i) => { pl += r(label, v); if (x.sub && i === 1) pl += r(x.sub[0], x.sub[1], true); });
+  pl += r('Excédent brut d’exploitation', x.ebe, true);
+  if (x.kind !== 'snd') pl += r('Dotation aux amortissements', -x.amort);
+  if (Math.abs(x.outs) >= 0.5) pl += r('Immobilisations sorties (site démoli, chantier abandonné)', -x.outs);
+  if (Math.abs(x.other) >= 0.5) pl += r('Autres produits et charges (non ventilés)', x.other);
+  pl += r('Résultat de l’exercice', x.result, true) + r('Dividendes versés au Trésor dans l’année', -x.dividends) + '</table>';
+  const a = x.actif, p = x.passif;
+  let bs = `<p class="dossiers-title">Bilan au 31 décembre ${y}</p><table><tr><th>Actif</th><th></th></tr>`;
+  if (x.kind !== 'snd') bs += r(x.kind === 'snt' ? 'Charrettes (valeur d’achat)' : 'Sites (coût des chantiers)', a.gross) + r('Amortissements cumulés', -a.amortCum)
+    + (a.wip >= 0.5 ? r('Chantiers en cours payés par la société', a.wip) : '') + r('Immobilisations nettes', a.net, true);
+  bs += r(x.kind === 'snd' ? 'Marchandises en stock (coût d’achat)' : 'Stocks de produits', a.stock) + (a.enRoute >= 0.5 ? r('Marchandises en mer (déjà payées)', a.enRoute) : '')
+    + r('Trésorerie', a.cash) + r('Total de l’actif', a.total, true);
+  bs += '<tr><th>Passif</th><th></th></tr>' + r('Capital versé par le Trésor', p.capital) + (p.dotations >= 0.5 ? r('Dotations en nature (sites, charrettes apportés par l’État)', p.dotations) : '')
+    + r('Report à nouveau (résultats passés non distribués)', p.reserves) + r('Résultat de l’exercice', p.result) + r('Dividendes versés dans l’année', -p.dividends)
+    + r('Capitaux propres', p.equity, true) + r('Avance du Trésor', p.advance) + (p.overdraft >= 0.5 ? r('Découvert (avance à venir)', p.overdraft) : '') + r('Total du passif', p.total, true) + '</table>';
+  const moves = [x.capitalIn >= 0.5 ? `capital reçu du Trésor ${accMoney(x.capitalIn)}` : '', x.dotIn >= 0.5 ? `apports en nature ${accMoney(x.dotIn)}` : '', x.capex >= 0.5 ? `investissements payés par la société ${accMoney(x.capex)}` : ''].filter(Boolean);
+  return `<div class="cols"><div>${pl}</div><div>${bs}</div></div>` + (moves.length ? `<p><small>Dans l’année : ${moves.join(' ; ')}.</small></p>` : '');
+}
 function render() {
   renderDistrictDialog();
   renderFoundingDialog();
@@ -1292,7 +1334,7 @@ const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] |
 const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
   '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
   '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:goodsBalance': 'Bilan par bien', '@fn:fishBanks': 'Bancs de poisson', '@fn:entCap': ENT_CAP_PAGE };
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:accounts': 'Comptes annuels', '@fn:goodsBalance': 'Bilan par bien', '@fn:fishBanks': 'Bancs de poisson', '@fn:entCap': ENT_CAP_PAGE };
 const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
 function splitPage(name, parts) {
   const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
@@ -1522,6 +1564,7 @@ const SECRETARIATS = {
   holdings: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
     ['Entreprises publiques', ['@fn:holdings']],
+    ['Comptes annuels', ['@fn:accounts']],
     ['Politique du capital', [['Politique du capital', ['@fn:capitalPolicy']], ['Répartition annuelle', ['@fn:annualPayouts']]]],
     ['Friches', ['@fn:holdingsFriches']],
   ],
@@ -1592,11 +1635,12 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series']);
+const WIDE_FN = new Set(['tradePolicy', 'accounts', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   recs: id => recsHtml(id),
   annualPayouts: () => annualPayoutsHtml(),
+  accounts: () => accountsHtml(),
   capitalPolicy: () => capitalPolicyHtml(),
   countries: () => countriesHtml(),
   marketFiles: () => marketFilesHtml(),
@@ -2187,6 +2231,7 @@ function annualReportsHtml() {
     + N.list.map(x => `<tr><td>${x.name}</td><td>${x.output === null ? '—' : x.good ? cargo(x.good, x.output) : fmt(x.output)}</td><td>${fmt(x.sales)}</td><td>${fmt(x.invest)}</td><td>${x.staff === null ? '—' : fmtP(x.staff)}</td>`
       + `<td>${fmt(x.costs)}</td><td class="${x.margin < 0 ? 'neg' : ''}">${fmtSigned(x.margin)}</td><td>${fmt(x.cash)}</td><td>${fmt(x.dividends)}</td></tr>`).join('') + '</table>'
     : note('Aucune entreprise publique cette année-là.');
+  if ((R.accounts || []).some(a => a.year === y)) html += `<p>Comptes annuels ${y} des sociétés publiques, compte de résultat et bilan au 31 décembre : ${goBtn('Voir les comptes', 'holdings', 'Comptes annuels')}</p>`;
   return html + note('Rapports dressés au 1er janvier, au bilan de l’année close, avec les comptes déjà tenus : rien n’est recalculé ensuite. Entreprises : production, ventes, investissement (chantiers qu’elles financent, charrettes achetées), coûts (salaires, intrants, transport, usure ; marchandises vendues pour la Société de distribution) et dividende de l’année, répartition annuelle comprise ; effectifs et trésorerie au 1er janvier, après la répartition.');
 }
 
@@ -4722,6 +4767,8 @@ function onAction(btn) {
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
     case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; break;
     case 'emp-open': ui.empOpen = ui.empOpen === btn.dataset.key ? null : btn.dataset.key; break;
+    case 'acc-open': ui.accOpen = ui.accOpen === btn.dataset.key ? null : btn.dataset.key; break; // une seule société dépliée
+    case 'acc-year': ui.accYear = Number(btn.dataset.year); break;
     case 'cost-fam': ui.costOpen = ui.costOpen === btn.dataset.key ? null : btn.dataset.key; break;
     case 'cost-good': ui.costGood = ui.costGood === btn.dataset.key ? null : btn.dataset.key; break;
     case 'report-year': ui.reportYear = Number(btn.dataset.year); break; // un seul type déplié ; un second clic le referme
