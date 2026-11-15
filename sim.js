@@ -1557,7 +1557,7 @@ function stockTargets() {
   // Accords commerciaux : l'excédent par rapport à la demande intérieure part seul vers le pays qui achète
   const surplusLeft = {};
   for (const x of agreementSales()) {
-    if (!(x.good in surplusLeft)) surplusLeft[x.good] = Math.min(nationalSurplus(x.good, [...targets.values()]), exportableStock(x.good, x.price));
+    if (!(x.good in surplusLeft)) surplusLeft[x.good] = Math.min(nationalSurplus(x.good, [...targets.values()]), exportSupply(x.good, x.price));
     const q = Math.min(surplusLeft[x.good], x.left);
     const at = x.sea ? exportPort(x.good) : border;
     if (at && q > 0.5) { add(at, x.good, q, null, false, true); surplusLeft[x.good] -= q; }
@@ -1575,11 +1575,23 @@ function nationalSurplus(g, targets) {
   return stock - kept - householdKeep(g);
 }
 // Qui peut exporter : les producteurs (entreprises publiques et sociétés privées), sur leur invendu.
-// La Société de distribution ne vend qu'à l'intérieur (chantiers, entreprises, sociétés) : ses stocks importés ne s'exportent pas.
+// La Société de distribution vend à l'intérieur (chantiers, entreprises, sociétés) ; seul son vieux stock s'exporte (sndOldStock).
 // Avec un prix plancher (vente sous accord), un producteur ne vend pas en dessous de son coût de revient.
 const sellerUnitCost = e => e.cum && e.cum.output >= 1 ? (e.cum.wages + e.cum.inputs + e.cum.transport + e.cum.wear) / e.cum.output : 0;
 const exportSellers = (g, price = null) => sellersOf(g).filter(e => price === null || sellerUnitCost(e) <= price);
 const exportableStock = (g, price = null) => exportSellers(g, price).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
+// Vieux stock de la Société : le plus bas de son stock sur les 26 dernières semaines (ce qui est resté tout ce temps), au-delà de
+// ce que l'État attend (réserves des entrepôts, chantiers, camps, ateliers). Les soldes n'ont pas suffi : il part à l'export
+// en priorité, avant le stock des producteurs, et sans plancher de prix (on vide le stock)
+function sndOldStock(g) {
+  const snd = state.snd, h = (snd && snd.ageHist) || [];
+  if (h.length < DISTRIBUTION.oldStockWeeks || GOODS[g].well) return 0;
+  const low = Math.min(...h.map(x => x[g] || 0));
+  return Math.max(0, Math.min(low, snd.stock[g] || 0) - ((snd.reservedLast || {})[g] || 0));
+}
+// Ce qui peut partir à l'étranger : l'invendu des producteurs et le vieux stock de la Société
+const exportSupply = (g, price = null) => exportableStock(g, price) + sndOldStock(g);
+const sndNoExport = g => `aucun stock de producteur à vendre : ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui ne l’exporte qu’après ${fmt(DISTRIBUTION.oldStockWeeks)} semaines en stock (soldes sans effet)`;
 // Les lignes « le pays achète » des accords en vigueur, du meilleur prix au moins bon, avec ce qu'elles prennent encore ce mois
 // (plafond de l'accord, ou sans limite). Une ligne déjà servie par un contrat ferme est laissée au contrat.
 function agreementSales() {
@@ -1727,7 +1739,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const surplus = (from.stock[g] || 0) - keep;
     const sea = ROUTES[c.partner].mode === 'sea';
     const pid = from.id;
-    const owned = exportableStock(g);
+    const owned = exportSupply(g);
     // Rattrapage et avance : le plafond hebdomadaire n'est jamais sous le rythme normal (monthly ÷ semaines), mais s'il reste
     // du retard sur le mois (semaines manquées), on peut rattraper jusqu'au reste du mois exigé en une seule semaine, et même
     // l'expédier d'avance si le stock le permet.
@@ -1735,7 +1747,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const qty = Math.min(surplus, owned, Math.max(weekPace, catchUp), sea ? (quayLeft[pid] ?? 0) / GOODS[g].tons : Infinity);
     c.fromId = from.id;
     if (qty < 0.5) {
-      c.reason = owned < 0.5 ? `aucun stock de producteur à vendre : ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui ne vend qu’à l’intérieur`
+      c.reason = owned < 0.5 ? sndNoExport(g)
         : surplus < 0.5 ? contractShortReason(c, from, held) : 'quai occupé par les déchargements cette semaine';
       continue;
     }
@@ -1765,10 +1777,10 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const from = x.sea ? exportPort(g) : borderDepot();
     if (!from) { rec.reason = x.sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais' : 'route de terre fermée : il faut un poste frontière'; continue; }
     const avail = (from.stock[g] || 0) - ((first ? held : heldAll)[from.id + ':' + g] || 0) - promisedFrom(from, g);
-    const owned = exportableStock(g, x.price);
+    const owned = exportSupply(g, x.price);
     if (owned < 0.5) {
       rec.reason = exportableStock(g) >= 0.5 ? `prix de l’accord (${fmt(x.price)}) sous le coût de revient des producteurs : rien n’est vendu à perte`
-        : `aucun stock de producteur : l’excédent appartient à la ${DISTRIBUTION.name}, qui ne vend qu’à l’intérieur`;
+        : sndNoExport(g);
       continue;
     }
     const qty = Math.min(avail, owned, surplusLeft[g], x.left, x.sea ? (quayLeft[from.id] ?? 0) / GOODS[g].tons : Infinity);
@@ -1799,7 +1811,20 @@ function sellExport(g, qty, price, floor = false, partner = null) {
   {
     const duty = qty * price * (exportDutyRate(g) + fxA('exportLevy')); // droit de sortie, et prélèvement de l'office de commercialisation
     let fromEnt = 0;
-    // Les moins chers d'abord : chaque producteur vend son invendu ; la Société de distribution n'exporte jamais
+    // D'abord le vieux stock de la Société de distribution (gardé plus de 26 semaines malgré les soldes), sans plancher de prix
+    const old = Math.min(qty, sndOldStock(g));
+    if (old > 1e-9) {
+      const snd = state.snd, amount = old * price - old / qty * duty, cogs = old * (snd.avg[g] || marketPrice(g));
+      snd.stock[g] -= old;
+      snd.cash += amount;
+      sndDetail('Ventes à l’export (vieux stock)', amount); sndDetail('Coût des ventes (au prix d’achat)', -cogs);
+      for (const k of ['week', 'cum']) { snd[k].sales += amount; snd[k].cogs += cogs; }
+      snd.oldExported = snd.oldExported || {};
+      if (!snd.oldExported[g]) addLog(`${DISTRIBUTION.name} : son ${GOODS[g].name.toLowerCase()} gardé depuis plus de ${fmt(DISTRIBUTION.oldStockWeeks)} semaines part à l’export en priorité (${cargo(g, old)} cette semaine, à ${fmt(price)} l’unité).`);
+      snd.oldExported[g] = (snd.oldExported[g] || 0) + old;
+      fromEnt += old;
+    }
+    // Puis les moins chers d'abord : chaque producteur vend son invendu
     const sellers = exportSellers(g, floor ? price : null).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b));
     for (const ent of sellers) {
       const take = Math.min(qty - fromEnt, ent.unsold[g] || 0);
@@ -2499,7 +2524,8 @@ function transportWeek() {
   toHH('wages', wages);
   T.monthMargin += T.week.revenue - T.week.wages;
   T.lastWeek = T.week; T.week = { revenue: 0, wages: 0 };
-  const w = warehouses().find(x => (x.blockedWeeks || 0) >= N.saturatedWeeks);
+  // Un entrepôt ou un port sans aucune charrette, que des transports attendent, passe en premier dès la première semaine
+  const w = warehouses().find(x => !(x.carts >= 1) && (x.blockedWeeks || 0) >= 1) || warehouses().find(x => (x.blockedWeeks || 0) >= N.saturatedWeeks);
   // D'abord, déplacer des charrettes oisives d'un autre entrepôt vers celui qui est saturé
   if (w) {
     const idle = warehouses().filter(x => x !== w && !(x.blockedWeeks > 0)).map(x => [x, Math.floor((x.carts || 0) - Math.ceil(x.cartsUsed || 0) - 1)]).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])[0];
@@ -6199,7 +6225,7 @@ function computeAlerts() {
   { const owe = {}, weeksLeft = Math.max(0, (30.44 - dom) / 7);
     for (const c of state.contracts) { const left = requiredVolume(c) - (c.monthDelivered || 0); if (left > 0.5) (owe[c.good] = owe[c.good] || []).push([c, left]); }
     for (const g in owe) {
-      const left = owe[g].reduce((t, [, l]) => t + l, 0), can = stockOwners(g).prod + localOutput(g) * weeksLeft;
+      const left = owe[g].reduce((t, [, l]) => t + l, 0), can = stockOwners(g).prod + sndOldStock(g) + localOutput(g) * weeksLeft;
       if (can >= left) continue;
       for (const [c, l] of owe[g]) if (!A.some(a => a.key === 'late:' + c.id))
         add('risk:' + c.id, 1, `Contrat en danger : ${MARKETS[c.partner].name} attend encore ${cargo(g, l)} ce mois-ci ; le pays n’en aura que ${cargo(g, can)} (invendus des producteurs et production d’ici la fin du mois${owe[g].length > 1 ? ', pour tous les contrats de ce bien' : ''}). Pénalité si le volume manque.`, goTo('commerce', 'Accords commerciaux'));
@@ -7700,7 +7726,9 @@ function ensureMoneyState() {
     let d = depotById(p.depotId);
     if (p.status !== 'done' || !e || !e.jetty || !d || isPortDepot(d)) continue;
     if (d.warehouse) {
-      d = { id: state.nextId++, name: `Quai sauvage ${cellName(d)}`, x: d.x, y: d.y, stock: {} };
+      const w = d, share = Math.floor((w.carts || 0) / 2); // le quai prend la moitié des charrettes de l'entrepôt dont il sort
+      d = { id: state.nextId++, name: `Quai sauvage ${cellName(d)}`, x: d.x, y: d.y, stock: {}, carts: share };
+      w.carts = (w.carts || 0) - share;
       state.depots.push(d);
       p.depotId = d.id;
     }
@@ -8143,8 +8171,10 @@ function sndForecastImports() {
   // Soldes : ce qui dort se vend moins cher, pour libérer la caisse
   // (seulement ce qui dépasse les réserves des entrepôts et les besoins des chantiers, camps et ateliers : cela, l'État l'attend)
   snd.clearance = {};
-  const reserved = {};
-  for (const t of stockTargets()) reserved[t.good] = (reserved[t.good] || 0) + t.qty;
+  const reserved = {}, kept = {}; // kept : ce que l'État attend, sans les volumes à exporter (ceux-là, le vieux stock peut les servir)
+  for (const t of stockTargets()) { reserved[t.good] = (reserved[t.good] || 0) + t.qty; if (!t.noImport) kept[t.good] = (kept[t.good] || 0) + t.qty; }
+  snd.reservedLast = kept;
+  snd.ageHist = [Object.fromEntries(Object.entries(snd.stock).filter(([, q]) => q > 0.01)), ...(snd.ageHist || [])].slice(0, D.oldStockWeeks);
   for (const [g, q] of Object.entries(snd.stock)) {
     if (q <= 0.01 || GOODS[g].well) continue;
     const free = q - (reserved[g] || 0);

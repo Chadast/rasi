@@ -891,6 +891,9 @@ const DISTRIBUTION = {
   // 2. Soldes : un stock qui dort (plus de 26 semaines de ventes, ou rien ne se vend) est vendu 30 % moins cher
   clearanceWeeks: 26,
   clearanceDiscount: 0.3,
+  // 3. Vieux stock : ce qu'elle garde depuis plus de 26 semaines malgré les soldes (déstockage manqué), au-delà des réserves de
+  // l'État, part à l'export en priorité (contrats et accords), avant le stock des producteurs
+  oldStockWeeks: 26,
 };
 
 // ---------- Recherche, première tranche (phase 5) ----------
