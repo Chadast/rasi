@@ -541,6 +541,12 @@ Le joueur donne le produit, le volume et la date (par exemple « exporter 20 t d
 
 Le joueur accepte la contre-offre ou change son objectif. Le ministre construit sa réponse sur le **modèle de filière** : le site qui produit, l'atelier, l'entrepôt sur le chemin, un port qui exporte ce produit, le contrat de débouché (préavis = durée du chantier + 3 mois), la recherche de la filière. **Les acheteurs doivent être connus** : si l'étude de marché du pays visé manque ou a plus de 12 mois, elle devient la première étape du programme.
 
+**La recherche et toute la chaîne dans le plan (validé)** : beaucoup de filières ne sont rentables qu'après une amélioration de la recherche (fer au bas fourneau, outils au fer local, savon : en perte au départ, par choix). Constat de l'auteur, sur une partie « savon » : la charbonnerie produisait plus que la savonnerie n'en prenait, et le surplus de charbon de bois a fini vendu à perte à un voisin. Le ministre le dit et le met dans son plan :
+
+- le **coût de revient prévu** aujourd'hui, face à la parité import et au meilleur acheteur connu, puis avec chaque amélioration de la filière (coût théorique de la Structure des coûts) ;
+- s'il faut une amélioration pour être rentable, le **programme de recherche devient une étape du plan** (équipes, rythme, durée, coût), avec un point d'arrêt ; la contre-offre peut décaler la date, ou proposer de produire à perte en attendant, avec la perte chiffrée par mois et qui la paie (avance du Trésor, subvention) ;
+- **toute la chaîne est dimensionnée ensemble** : les sites en amont (la charbonnerie d'une savonnerie, par exemple) à la mesure de ce que prend l'aval, pour ne pas devoir brader un surplus à l'étranger ; s'il reste un surplus, le plan dit où il part (ménages, export, et à quel prix face au coût de revient).
+
 Exemples de filières, aux coûts des chantiers de 1860 : huile de palme (3 palmeraies, entrepôt d'export, savonnerie : environ 10 700 ; Bahari, Irin, marché lointain) ; poisson (6 pêcheries, quai sauvage, entrepôt : environ 13 000 ; Visiwani, Miji) ; bois (exploitation forestière, 2 fosses de sciage, entrepôt : environ 8 400) ; calcaire (carrière, entrepôt : environ 8 100) ; fer du nord (prospection avec point d'arrêt, piste du col, mine, charbonneries, bas fourneau, forge, contrat de démarrage : environ 40 000, en perte au départ).
 
 ### Catalogue des autres projets (préparés d'avance)
@@ -608,4 +614,4 @@ Ordres de grandeur, aux prix de 1860 (gabarit seul) :
 Mesure (partie de 10 ans sans joueur, sièges et cinq sites publics) : la construction pèse 3,7 % du PIB, dont 80 % de sièges, ports et routes, que cette règle ne touche pas ; elle porte surtout sur ce que bâtit le joueur.
 
 - **Parties antérieures** : les sites et entrepôts existants ne paient rien de plus ; un site ou un entrepôt au-delà du niveau 10 reçoit les extensions qu'il lui faut, déjà payées ; un agrandissement en cours finit à son ancien prix.
-- **À trancher, doctrine mixte** : elle interdit aujourd'hui aux entreprises de grandir par niveaux (seulement par des sites neufs). Proposition : elles montent aussi leurs niveaux d'elles-mêmes, et bâtissent des sites neufs au-delà. En attendant, les règles de la doctrine ne changent pas.
+- **Doctrine mixte** (tranché par l'auteur, en ligne, commit 5a2f5ac) : les entreprises publiques montent leurs sites de niveau, le moins cher d'abord, et ne bâtissent un site neuf que lorsque tous leurs sites sont plafonnés (niveau maximal, gisement, terre, forêt), programme d'expansion annuel compris ; l'État peut bâtir des sites neufs, mais pas les agrandir.
