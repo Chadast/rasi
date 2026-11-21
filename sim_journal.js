@@ -108,7 +108,8 @@ function describeInput(t) {
   if (ds.budget) return ['Finances', `budget de fonctionnement ${bureauName(ds.budget)} : ${v} %`];
   if (ds.entCap) return ['Finances', ds.entCap === 'mode' ? `robinet des entreprises publiques : mode « ${WORKS_CAP_MODES[v] || v} »` : `robinet des entreprises publiques (${(WORKS_CAP_MODES[ds.entCap] || '').toLowerCase()}) : ${v}${ds.entCap === 'absolute' ? ' par an' : ' %'}`];
   if (ds.worksCap) return ['Travaux publics', ds.worksCap === 'mode' ? `plafond de dépense : mode « ${WORKS_CAP_MODES[v] || v} »` : `plafond de dépense (${(WORKS_CAP_MODES[ds.worksCap] || '').toLowerCase()}) : ${v}${ds.worksCap === 'absolute' ? ' par an' : ' %'}`];
-  if (ds.rate) return ['Finances', `${{ customs: 'douane à l’importation', dividend: 'dividende des entreprises publiques', corporate: 'impôt sur les sociétés' }[ds.rate]} : ${v} %`];
+  if (ds.rate === 'entReserve') return ['Finances', `réserve de sécurité des entreprises publiques : ${v} mois`];
+  if (ds.rate) return ['Finances', `${{ income: 'impôt sur les revenus', customs: 'douane à l’importation', dividend: 'dividende des entreprises publiques', corporate: 'impôt sur les sociétés' }[ds.rate] || ds.rate} : ${v} %`];
   if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', techPerYear: 'techniciens par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
   if (ds.carts) return ['Commerce', `charrettes de ${depotById(Number(ds.carts)).name} : ${v}`];
   if (ds.vocation) return ['Transports', `vocation de ${depotById(Number(ds.vocation)).name} : ${PORT_VOCATIONS[v] || v}`];

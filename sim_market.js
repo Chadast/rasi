@@ -297,6 +297,7 @@ function merchantWeek(x, m, orders) {
   // Le commerçant vit de sa marge : la moitié de la marge de la semaine passée, au plus un salaire Q
   const lastMargin = (x.lastSalesWeek || 0) * x.margin / (1 + x.margin);
   const draw = Math.min(Math.max(0, x.cash - 50), lastMargin * 0.5, MERCHANTS.ownerDrawQ * WAGES.Q / WEEKS_PER_MONTH); x.cash -= draw; toHH('profits', draw, 'margin');
+  x.drawWeek = draw; // ce qu'il a vraiment pris pour vivre : c'est ce qui compte dans le mois de pertes, pas un salaire Q plein
   // 3. Le réassort : ce qui s'est vendu et ce qui a manqué, sur les semaines de stock visées, dans la limite de la caisse et des boutiques
   const goods = MERCHANTS.specialties[x.specialty];
   const haul = haulCostPerT(m);
@@ -469,7 +470,7 @@ function merchantsWeek() {
       const places = x.shops + x.depots;
       x.monthWeeks = (x.monthWeeks || 0) + 1;
       x.monthMargin = (x.monthMargin || 0) + x.salesWeek * x.margin / (1 + x.margin);
-      x.monthCost = (x.monthCost || 0) + places * MARKET.placeRentWeek + Math.max(0, places - 1) * WAGES.N / WEEKS_PER_MONTH + MERCHANTS.ownerDrawQ * WAGES.Q / WEEKS_PER_MONTH;
+      x.monthCost = (x.monthCost || 0) + places * MARKET.placeRentWeek + Math.max(0, places - 1) * WAGES.N / WEEKS_PER_MONTH + (x.drawWeek || 0);
     }
     x.lastSold = x.sold; x.sold = {}; x.lastUnserved = x.unserved; x.unserved = {}; x.lastSalesWeek = x.salesWeek; x.salesWeek = 0;
   }
