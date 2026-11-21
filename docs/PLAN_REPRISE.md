@@ -36,6 +36,8 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
 | R3 | Financement privé avec délai (1 mois), prêts à mensualité fixe, agrandissements privés avec provision de 10 %, tous les sites ouverts au privé, nouveaux signaux ; avec R1b | archive | R2 | rien |
 | R2b | Les commerçants achètent dans les entrepôts (de distribution, ou dédiés au bien), plus directement aux producteurs : sans un tel entrepôt, un bien n'atteint pas le marché | ta décision (fin de R2) | R3 | rien |
+| R2c | Approvisionnement des chantiers publics : commandes par lots de 5 000 renouvelées pour couvrir 6 semaines, plusieurs navires de 100 t, un bien produit dans le pays ne s'importe plus pour les chantiers publics ; ouvriers des pistes | tes décisions (21 novembre) | R3 (le délai des commandes par mer) | le seuil d'un « bien du pays », la répartition des ouvriers |
+| T | Nouveau format de test : une partie jouée à ta manière sur 3 ans, avec des vérifications à chaque étape et un compte rendu qui montre les erreurs en rouge | ta demande (21 novembre) | rien (outil à part, hors du jeu) | rien |
 | R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R5 | rien (note R4 réglée le 21 novembre) |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) | archive | R11 | place des pêcheries |
 | R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
@@ -155,6 +157,34 @@ Tout est décidé (21 novembre) : `docs/AUDIT_CHAINE_COMMERCIALE.md`, points 1 �
 - 3 ans sans joueur sans erreur ; toutes les pages du Commerce s'affichent.
 
 **Fichiers** : `data_freight_logistique_commerce_prix`, `sim_market`, `sim_households`, `sim_private`, `sim_construction`, `sim_trade`, `sim_state`, `sim_alerts`, le fichier des migrations (`sim_save` ou `ensureMoneyState` dans `sim_finance`), `ui_enterprises_trade`, `ui_secretariats` si une page s'ajoute. Archive en lecture seule : `C:\Users\USER\Downloads\RASI_55_fichiers_expansion_prive_fonds_propres_10pct (1)\`.
+
+### R2c — Approvisionnement des chantiers publics (décisions du 21 novembre)
+
+Aujourd'hui, un chantier public réclame chaque semaine ce qu'il consommera dans les 8 semaines qui viennent (flux tendus), et jamais plus de 100 t d'un même bien n'est en mer à la fois : un gros chantier attend des semaines ses cargaisons successives. Tes décisions :
+
+1. **Commandes par lots de 5 000** (en valeur, au coût rendu). Au lancement, le chantier commande un lot de 5 000 de matériaux, réparti entre ses matériaux au prorata de ce qui lui reste à recevoir (un chantier qui a besoin de moins commande tout). À la réception d'un lot, il regarde si ce qu'il a sur place et en route couvre ses 6 prochaines semaines de travail (le temps d'un aller-retour à Bahari : aller commander, puis traverser) ; sinon il commande un nouveau lot de 5 000, et ainsi de suite. La règle : un chantier ne doit jamais finir 6 semaines de travaux et se trouver à court. Le lot se sert d'abord dans le stock du pays (l'entrepôt le plus proche), puis dans la production du pays, puis à l'importation. À préciser au code : les vivres des camps gardent leur règle.
+2. **100 t par navire, plusieurs navires** : « jamais plus de 100 t d'un même bien en mer » devient « au plus 100 t par navire » ; un lot plus lourd part sur plusieurs navires à la fois.
+3. **Un bien produit dans le pays ne s'importe plus pour les chantiers publics** (le bois, par exemple) : la construction publique n'a plus le droit de l'acheter à l'étranger ; elle attend la production du pays, et le chantier le dit (« attend la production du pays »). Ouvert : à partir de quand un bien est « du pays » (dès qu'un site le produit, ou quand la capacité installée couvre une part de la demande ?) ; les commandes spéciales passent toujours (proposé).
+4. **Ouvriers des pistes** (constat) : un segment de piste prend jusqu'à 25 N et 2 Q (`ROAD.maxWorkers`), plus que tout autre chantier (le port : 15 N) ; les ouvriers vont aux chantiers dans l'ordre de la file, chacun jusqu'à son maximum : deux pistes en tête de file prennent 50 N, tout le corps, et les autres chantiers n'ont plus personne. Pas de règle pour les 16 N d'avant le siège (le bureau des ingénieurs est toujours le premier bâtiment). Ouvert : baisser le maximum d'un segment, ou donner une équipe à chaque chantier en cours avant qu'un seul prenne son maximum.
+
+### T — Partie jouée à la manière de l'auteur (nouveau format de test, 21 novembre)
+
+**Pourquoi** : la partie sans joueur et les comptes rendus en texte ne font pas voir les erreurs. Le test joue comme l'auteur, sur 3 ans, vérifie chaque étape et rend un compte rendu où ce qui cloche saute aux yeux.
+
+**Le scénario** (la manière de jouer de l'auteur, dans l'ordre ; chaque étape attend que la précédente soit faite, avec une date limite) :
+1. 1er janvier 1860 : bâtir le **Bureau des ingénieurs** (siège des Travaux publics), le tout premier bâtiment.
+2. À son ouverture : corps des ouvriers à **50 N** (et 10 Q), **5 chantiers à la fois** (techniciens de chantier), plafond des Travaux publics à **25 % du PIB**, impôt sur les revenus relevé à 25 %, puis baissé d'un point chaque 1er janvier.
+3. Les sièges : Économie (Institut des statistiques), Commerce, Résidence du gouverneur, Relations extérieures.
+4. Les infrastructures : entrepôts, places de marché (extensions), bourg (premier urbanisme). Toutes les demandes du privé (concessions, licences) sont accordées.
+5. Puis l'administration (les autres sièges et bureaux) et les infrastructures : entrepôts, deux quais, routes. Tous ces chantiers sont lancés.
+6. Les exportations : une mission pour un contrat d'huile de palme de **5 t par mois** (à Visiwani, à confirmer), pour lancer une palmeraie publique, et les concessions de palmeraie du privé accordées ; un contrat d'exportation de **bois brut** (le privé s'occupe du bois).
+7. Puis la partie tourne jusqu'au 1er janvier 1863 (cérémonies et objectifs annuels validés tels que proposés).
+
+**Les vérifications, à chaque étape** (chiffres et seuils dans le compte rendu) : date d'achèvement de chaque bâtiment et ce qui l'a retardé ; recrutement du corps (semaines pour atteindre 50 N ; au travail, sans chantier) ; chantiers en cours face aux places, chaque chantier en attente avec sa raison, et en rouge un chantier arrêté plus de 4 semaines (matériau, ouvriers, plafond, fonds), avec ses semaines d'attente de matériaux ; trésorerie, solde courant, mois à zéro ; chômage total et par groupe (résidents, contractuels), indépendants ; couverture alimentaire (rouge sous 80 %), production et importations de vivres ; commerçants : entrées, sorties et leur raison ; entreprises publiques et sociétés privées : marge par site, avances du Trésor, mois de pertes, faillites ; pour chaque bien produit, coût de revient face au prix (dont la fosse de sciage : pourquoi les planches ne sont pas rentables) ; contrats : livré face à l'exigé chaque mois ; erreurs JavaScript, valeurs NaN, pages qui ne s'affichent pas.
+
+**Le compte rendu** : une page HTML, ouverte dans le navigateur. En tête, les anomalies les plus graves (rouge, puis orange), chacune avec sa date et un lien vers son étape ; puis une ligne par étape (date, ce qui a été fait, ce qui était attendu, ce qui s'est passé, ✓ ou ✗) ; puis un tableau par mois, cases hors seuil en couleur. Pas de pavé de texte.
+
+**L'outil** : un dossier à part, hors du jeu (`outils/partie_jouee/`, avec son `LISEZMOI`), une ligne dans `docs/CARTE_DU_CODE.md`. Le scénario agit par les mêmes fonctions que les boutons du jeu (préparer et lancer un chantier, régler le corps, accepter une offre…), jamais en écrivant dans l'état directement. Il tourne sur une copie du jeu (`git archive HEAD`, ou avant et après un lot), jamais sur un dossier où une autre session travaille. Leçon du 21 novembre : Chrome sans écran (`--dump-dom`) ne rend pas de résultat fiable (les scripts finissent de se charger après le départ) ; passer par le navigateur intégré, avec une configuration de lancement qui sert la copie, ou des balises de script fixes. Ensuite, chaque lot se vérifie en jouant ce scénario avant et après.
 
 ### R9a — Choix voulus de l'archive
 
