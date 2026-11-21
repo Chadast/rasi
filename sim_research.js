@@ -261,7 +261,7 @@ function researchStaffText() {
   const B = IMMIGRATION.bahari.mix, f = q => fmtP(Math.floor(freeActives(q) + 1e-9)), n = teamsPossible();
   return `Libres aujourd’hui : diplômés (D) ${f('D')}, techniciens (T) ${f('T')}, ouvriers (N) ${f('N')} ; de quoi pourvoir ${n ? `${fmt(n)} équipe${n > 1 ? 's' : ''} de plus` : 'aucune équipe de plus'} `
     + `(une équipe : ${Object.entries(RESEARCH.programTeam).map(([q, k]) => `${fmtP(k)} ${q}`).join(', ')}). Où en trouver : les diplômés n’arrivent qu’avec les colons de Bahari (${fmt(B.D * 100)} % de leurs actifs) ; `
-    + `les techniciens avec eux (${fmt(B.T * 100)} %) et par le quota de techniciens sous contrat de Visiwani (Intérieur › Immigration) ; la politique d’immigration « Qualifiée » (choix fondateur de l’Intérieur) double la part des Q, T et D parmi les colons.`;
+    + `les techniciens avec eux (${fmt(B.T * 100)} %) et par le quota d’ouvriers qualifiés Q sous contrat de Visiwani (Intérieur › Immigration) ; la politique d’immigration « Qualifiée » (choix fondateur de l’Intérieur) double la part des Q, T et D parmi les colons.`;
 }
 // Ministère de la Recherche : résumé, programmes en cours, améliorations au point
 function researchSummary() {

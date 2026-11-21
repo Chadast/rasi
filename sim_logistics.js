@@ -262,8 +262,14 @@ function logistics() {
   const heldExport = {};
   for (const t of targets) if (!t.noImport) heldExport[t.depot.id + ':' + t.good] = (heldExport[t.depot.id + ':' + t.good] || 0) + t.qty - t.reserve;
   for (const d of state.depots) if (d.demolished) evacuate(d, held);
+  // Plusieurs besoins d'un même bien dans un dépôt (une clé par entreprise, pour les licences) s'additionnent : chacun est
+  // comparé au stock du dépôt après les besoins qui le précèdent (lot R2e : trois fermes d'un dépôt se partageaient le tampon
+  // d'outils d'une seule, et tournaient une semaine sur deux à 50 %)
+  const cumNeed = {}, carry = {};
   for (const t of targets) {
-    let left = t.qty - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good);
+    const gk = t.depot.id + ':' + t.good + (t.noImport ? ':export' : '');
+    cumNeed[gk] = (cumNeed[gk] || 0) + t.qty;
+    let left = Math.min(t.qty, cumNeed[gk] - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good) - (carry[gk] || 0));
     if (left <= 0.01) continue;
     {
       // Tout besoin, au port compris, se sert d'abord dans le pays, au plus proche, avant d'importer :
@@ -290,6 +296,7 @@ function logistics() {
         }
         if (left <= 0.01) break;
       }
+      carry[gk] = (carry[gk] || 0) + Math.max(0, left); // ce qui reste à servir ne compte pas deux fois pour le besoin suivant
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
     if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic) {

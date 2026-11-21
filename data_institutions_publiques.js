@@ -136,6 +136,7 @@ const HEALTH = {
   fullKm: 5, zeroKm: 10,
   famineBelow: 0.8,           // seuil de couverture alimentaire
   famineProductivity: 0.5,    // productivité au pire de la famine (couverture nulle)
+  famineFoodShield: 0.6,      // fermes vivrières et pêcheries (leurs ouvriers mangent sur place) : 60 % de ce que la famine retire aux autres leur est épargné
   famineDeathMonth: 0.02,     // part de la population qui meurt par mois au pire
   famineLeaveMonth: 0.04,     // part des contractuels et migrants qui repartent par mois au pire
   feverRiskMonth: 0.15,       // risque mensuel de fièvre dans un camp ou un hameau sans soins ni savon

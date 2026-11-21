@@ -274,7 +274,8 @@ function produce() {
       : `${store} et aucun entrepôt n’a de place : la production attend que le stock se vende`);
     let out;
     const tk = techEffects(f);
-    tk.output *= leaderFactor(ent) * healthFactorAt(cellOf(f)) * trainingFactor(f);
+    const passing = healthFactorFor(f) * trainingFactor(f); // causes passagères (avec les outils manquants plus bas) : le coût normal les écarte
+    tk.output *= leaderFactor(ent) * passing;
     if (trainingFactor(f) < 1) f.blockers.push(`formation des ouvriers (modernisation) : production −${fmt(RESEARCH.trainingCut * 100)} % jusqu’au ${shortDate(trainingUntil(f))}`);
     if (isWorkshop(def)) {
       // Transformation : par équipe type, dans la limite du plus rare des intrants disponibles sur place
@@ -354,6 +355,7 @@ function produce() {
     entCost(ent, 'wages', wages);
     toHH('wages', wages); // reçus par les ménages
     ent.week.output += out;
+    { const r = toolFactor * passing; ent.normalWk = (ent.normalWk || 0) + (r > 1e-6 ? out / r : out); } // ce que le site aurait produit sans les causes passagères
     ent.cum.output += out;
     ent.week.valued += out * marketPrice(def.output);
     ent.cum.valued += out * marketPrice(def.output);

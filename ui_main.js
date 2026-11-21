@@ -136,7 +136,7 @@ function setupUi() {
       if (e.target.type === 'checkbox') ch[f] = e.target.checked;
       else if (f === 'wage') ch.wage = clamp(Number(e.target.value) || 100, 100, 200) / 100;
       else if (f === 'years') ch.years = clamp(Math.round(Number(e.target.value) || 2), 2, 3);
-      else if (f === 'techPerYear') ch.techPerYear = clamp(Math.floor(Number(e.target.value) || 0), 0, IMMIGRATION.visiwani.techPerYearMax);
+      else if (f === 'qualPerYear') ch.qualPerYear = clamp(Math.floor(Number(e.target.value) || 0), 0, IMMIGRATION.visiwani.qualPerYearMax);
       else ch[f] = Math.max(0, Math.floor(Number(e.target.value) || 0));
       if (f === 'open' && ch.open) addLog(`L’Intérieur ouvre le canal : ${{ bahari: 'colons de Bahari', visiwani: 'travailleurs sous contrat de Visiwani', continent: 'migrants du continent' }[e.target.dataset.channel]}.`);
       updateLabor();

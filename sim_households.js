@@ -241,7 +241,7 @@ function buyFromSeller(ent, g, qty, payer = null) {
     got += take;
     if (left <= 1e-9) break;
   }
-  ent.unsold[g] -= got;
+  ent.unsold[g] = (ent.unsold[g] || 0) - got; // jamais undefined − 0 : c'était le NaN des sociétés neuves
   noteSold(ent, g, got);
   entSale(ent, got * marketPrice(g));
   if (payer) payer.cash -= got * marketPrice(g); else state.traders.cash -= got * marketPrice(g); // payé par le commerçant, qui revend aux ménages

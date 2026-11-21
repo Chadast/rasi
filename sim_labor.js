@@ -197,20 +197,23 @@ function staffAdjustMonth() {
     if (f.ruin) continue;
     const e = entOf(f);
     if (!e || e.closed) continue;
-    const g = FACILITIES[f.type].output, cover = constructionCover(e, g) ?? producerCover(e, g), drink = f.firm ? 0 : selfControlCut(f.type);
+    const g = FACILITIES[f.type].output, cover = constructionCover(e, g) ?? producerCover(e, g);
+    // La famine appelle les fermes : sous le seuil, un site vivrier embauche quelle que soit sa marge ou son stock, et l'autocontrôle ne le réduit pas
+    const famine = isFoodSite(f) && !!state.hh && state.hh.coverage < HEALTH.famineBelow, drink = f.firm || famine ? 0 : selfControlCut(f.type);
     f.cover = cover;
-    if (staffMode(f) !== 'auto' || (cover === null && !drink) || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
+    if (staffMode(f) !== 'auto' || (cover === null && !drink && !famine) || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
     const U = staffUnit(f), n = unitsOf(f, f.wanted), size = unitSize(f);
     const minU = Math.ceil(staffMin(f) / size - 1e-9);
     const maxU = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => maxOf(f, q) / k)) + 1e-9);
     let n2 = n;
     // Une entreprise qui vit d'avances n'embauche plus et réduit, quelle que soit la couverture, jusqu'au plancher de l'État
     if (drink) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * drink)));
-    else if (cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step))); // baisse : 10 % de l'effectif actuel
-    else if (cover < S.coverLow) {
+    else if (!famine && cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step))); // baisse : 10 % de l'effectif actuel
+    else if (famine || cover < S.coverLow) {
       if (f.fishCapped) continue; // pêcherie bridée par le quota ou le repos : le stock bas ne vient pas d'un manque de pêcheurs
-      const c = recentUnitCost(e);
-      if (c !== null && marketPrice(g) - c <= 0) continue; // marge unitaire négative : on n'embauche pas
+      // La marge qui décide d'embaucher se calcule sur le coût normal du site (sans famine, fièvre, outils manquants ni formation) ; la famine embauche de toute façon
+      const c = normalUnitCost(e);
+      if (!famine && c !== null && marketPrice(g) - c <= 0) continue; // marge unitaire normale négative : on n'embauche pas
       const room = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => (free[q] || 0) / k)) + 1e-9);
       // Hausse : 10 % du maximum du site (pas de l'effectif actuel, qui part parfois de presque rien) ; jusqu'au maximum, selon les actifs libres
       n2 = Math.min(Math.max(n, maxU), n + Math.min(room, Math.max(1, Math.round(maxU * S.step))));
@@ -222,7 +225,7 @@ function staffAdjustMonth() {
     const after = adjStaff(f);
     done.push({ id: f.id, name: `${siteOwnerName(f)} ${cellName(f)}`, before, after, cover, drink: !!drink });
     addLog(drink ? `${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)} ; l’entreprise vit d’avances du Trésor (${fmt(drink * 100)} % de ses salaires sur ${fmt(SELF_CONTROL.weeks)} semaines), elle réduit${after <= Math.ceil(staffMin(f) - 1e-9) ? ' jusqu’au plancher de l’État' : ''}.`
-      : `${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)}, stock de ${coverText(cover).replace(' sem.', ' semaines')}${n2 > n ? ' de ventes, marge positive' : ''}.`);
+      : `${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)}, stock de ${coverText(cover).replace(' sem.', ' semaines')}${n2 > n ? (famine ? ' de ventes ; famine : les fermes embauchent' : ' de ventes, marge positive') : ''}.`);
   }
   state.staffAdj = { day: state.day, list: done };
   if (done.length) {

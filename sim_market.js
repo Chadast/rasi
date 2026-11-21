@@ -741,6 +741,8 @@ function domesticPricesWeek() {
 }
 // Coût de revient d'un producteur : salaires, intrants, transport, usure, sur ses 8 dernières semaines
 const recentUnitCost = e => { const H = e.ucHist || []; const q = H.reduce((t, x) => t + x.q, 0); return q >= 1e-6 ? H.reduce((t, x) => t + x.c, 0) / q : null; };
+// Coût normal : les mêmes charges divisées par ce que le site aurait produit sans les causes passagères (famine, fièvre, outils, formation)
+const normalUnitCost = e => { const H = e.ucHist || []; const q = H.reduce((t, x) => t + (x.n ?? x.q), 0); return q >= 1e-6 ? H.reduce((t, x) => t + x.c, 0) / q : null; };
 // Coût de revient moyen des producteurs d'un bien (pondéré par la production)
 function avgUnitCost(g) {
   let c = 0, q = 0;
@@ -752,7 +754,8 @@ function producerCostsWeek() {
   for (const e of [...Object.values(state.enterprises), ...(state.firms || [])]) {
     e.soldHist = [e.soldWk || {}, ...(e.soldHist || [])].slice(0, STAFFING.salesWeeks); e.soldWk = {};
     const w = e.week; if (!w) continue;
-    e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
+    e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output, n: e.normalWk ?? w.output }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
+    e.normalWk = 0;
   }
   if (gameDate().getUTCDate() <= 7) staffAdjustMonth();
   if (gameDate().getUTCDate() <= 7) {

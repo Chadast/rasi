@@ -28,7 +28,7 @@ function settleStateUse() {
       state.snd.stock[g] = (state.snd.stock[g] || 0) - fromSnd;
       if (fromSnd > 1e-6) { bookAdd(state.snd, 'lost', fromSnd * (state.snd.avg[g] || marketPrice(g))); sndDetail(`Stock sorti sans paiement : ${GOODS[g].name.toLowerCase()}`, -fromSnd * (state.snd.avg[g] || marketPrice(g))); state.sndLoss = state.sndLoss || {}; state.sndLoss[g] = (state.sndLoss[g] || 0) + fromSnd; }
       missing -= fromSnd;
-      for (const e of sellersOf(g)) { const k = Math.min(missing, e.unsold[g] || 0); e.unsold[g] -= k; missing -= k; }
+      for (const e of sellersOf(g)) { const k = Math.min(missing, e.unsold[g] || 0); e.unsold[g] = (e.unsold[g] || 0) - k; missing -= k; }
     }
   }
 }

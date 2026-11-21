@@ -48,6 +48,7 @@ function newGame(seed = MAP.seed) {
     privateFinanceQueue: [], privateFinanceHistory: [], // lot R3 : dossiers des investisseurs en attente, 100 derniers décidés
     privFin: { filed: 0, funded: 0, refused: 0, installments: 0, installmentsPaid: 0, early: 0, earlyPaid: 0 }, // compteurs du financement privé
     financeR3: true,
+    farmsR2e: true,
     corporateTaxRate: PRIVATE.corporateTax,
     pendingSubsidies: 0,
     month: 0,           // mois de la date courante (pour les dividendes)
@@ -57,7 +58,7 @@ function newGame(seed = MAP.seed) {
     groups: JSON.parse(JSON.stringify(START_GROUPS)), // population par groupe : actifs, personnes à charge, épargne
     channels: {          // canaux d'immigration (Intérieur, onglet Réformes)
       bahari: { open: false, subsidized: false, next: 0 },
-      visiwani: { open: false, quotaPerYear: IMMIGRATION.visiwani.quotaPerYear, techPerYear: 0, years: IMMIGRATION.visiwani.years, wage: IMMIGRATION.visiwani.wage, renew: false, next: 0 },
+      visiwani: { open: false, quotaPerYear: IMMIGRATION.visiwani.quotaPerYear, qualPerYear: 0, years: IMMIGRATION.visiwani.years, wage: IMMIGRATION.visiwani.wage, renew: false, next: 0 },
       continent: { open: false, acc: 0 },
     },
     laborContracts: [],  // lots de travailleurs sous contrat : effectif et fin du contrat

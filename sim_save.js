@@ -144,9 +144,26 @@ function migrateForeignR4() {
   addLog('Relations extérieures : chaque pays a désormais son profil (ce qu’il consomme, ce qu’il importe, sa productivité), sa population et son PIB à la date de la partie ; la demande étrangère et les prix d’achat en découlent dès le mois prochain. Les contrats, accords et prêts en cours ne changent pas.');
 }
 
+// Lot R2e, une seule fois : les invendus devenus NaN (ou null après une sauvegarde) repartent de zéro ; le quota de techniciens T de
+// Visiwani devient un quota d'ouvriers qualifiés Q (les contractuels T déjà là gardent leur contrat jusqu'au bout).
+function migrateFarmsR2e() {
+  if (state.farmsR2e) return;
+  state.farmsR2e = true;
+  const clean = o => { let n = 0; for (const g in o || {}) if (typeof o[g] !== 'number' || !Number.isFinite(o[g])) { o[g] = 0; n++; } return n; };
+  let bad = 0;
+  for (const e of Object.values(state.enterprises || {})) bad += clean(e.unsold);
+  for (const x of state.firms || []) bad += clean(x.unsold);
+  const v = state.channels && state.channels.visiwani;
+  let moved = 0;
+  if (v && v.techPerYear !== undefined) { moved = v.techPerYear || 0; v.qualPerYear = v.qualPerYear || moved; delete v.techPerYear; }
+  else if (v && v.qualPerYear === undefined) v.qualPerYear = 0;
+  if (moved) addLog(`Contractuels de Visiwani : le quota de techniciens T (${fmtP(moved)} par an) devient un quota d’ouvriers qualifiés Q ; les techniciens déjà arrivés gardent leur contrat jusqu’au bout.`);
+  if (bad) addLog(`Invendus : ${fmtP(bad)} stock${bad > 1 ? 's' : ''} de producteurs, devenu${bad > 1 ? 's' : ''} invalide${bad > 1 ? 's' : ''}, repart${bad > 1 ? 'ent' : ''} de zéro.`);
+}
+
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 27; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 28; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -190,6 +207,7 @@ function applyState(s) {
   migrateCommerceR2();
   migrateFinanceR3();
   migrateForeignR4();
+  migrateFarmsR2e();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

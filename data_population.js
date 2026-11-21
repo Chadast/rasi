@@ -59,10 +59,10 @@ const IMMIGRATION = {
             activeShare: 0.25, mix: { N: 0.79, Q: 0.12, T: 0.06, D: 0.03 }, savingsPerActive: 300 }, // 6 % de techniciens (T) // épargne apportée : 3 mois de salaire de base par actif
   // Contractuels : ils n'apportent rien et renvoient chez eux une part de leur salaire (sortie d'or)
   visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1, savingsPerActive: 0, remitShare: 0.3,
-              techPerYearMax: 40, // techniciens (T) sous contrat : un quota à part, réglé par l'Intérieur (0 à 40 par an)
+              qualPerYearMax: 40, // ouvriers qualifiés (Q) sous contrat : un quota à part, réglé par l'Intérieur (0 à 40 par an ; les T d'avant le lot R2e finissent leur contrat)
               familyAtRenewal: 2,   // regroupement familial : à son 2e renouvellement, le contractuel fait venir sa famille…
               familyDependents: 3,  // … 3 personnes à charge comme un résident ; il rejoint les migrants et n'envoie plus rien au pays
-              quotaMaxShare: 0.1 }, // garde-fou : le quota annuel (N et T) ne dépasse pas 10 % de la population
+              quotaMaxShare: 0.1 }, // garde-fou : le quota annuel (N et Q ensemble) ne dépasse pas 10 % de la population
   continent: { basePerWeek: 2.5, activeShare: 0.25, savingsPerActive: 100 },  // 1 mois de salaire de base par actif
   officeStaff: { Q: 1 },  // bureau de l'immigration, dès qu'un canal est ouvert
 };

@@ -3,6 +3,10 @@
 
 // ---------- Santé (phase 6) ----------
 // Productivité d'un lieu : la famine (tout le pays) et une fièvre en cours (le lieu)
+// Les sites vivriers (fermes, pêcheries ; plus tard les ranchs) sont protégés à 60 % de la famine : au pire, ils gardent 80 % au lieu de 50 %
+const isFoodSite = f => !!f && !!FACILITIES[f.type] && ['food', 'fish'].includes(FACILITIES[f.type].output);
+const famineFactorFor = f => { const k = state.famineFactor ?? 1; return isFoodSite(f) ? 1 - (1 - k) * (1 - HEALTH.famineFoodShield) : k; };
+const healthFactorFor = f => famineFactorFor(f) * (f && cellOf(f).fever && cellOf(f).fever > state.day ? HEALTH.feverProductivity : 1);
 const healthFactorAt = c => (state.famineFactor ?? 1) * (c && c.fever && c.fever > state.day ? HEALTH.feverProductivity : 1);
 // Retirer des habitants : des groupes (actifs et personnes à charge au prorata), et des cases (le lieu d'abord, puis la capitale)
 function removeFromGroups(n, keys = ['founders', 'contract', 'migrants']) {
@@ -148,15 +152,18 @@ function arrive(groupKey, n, cell, ship = null) {
     addLog(`${fmtP(n)} colons de Bahari débarquent (${fmtP(actives)} actifs) et rejoignent les fondateurs.`);
   } else if (groupKey === 'contract') {
     const deps = Math.round(n * IMMIGRATION.visiwani.dependentsPerWorker);
-    const t = ship ? Math.min(n, ship.techsLeft || 0) : 0; // les techniciens du navire débarquent d'abord
+    const t = ship ? Math.min(n, ship.techsLeft || 0) : 0; // (navire parti avant le lot R2e : ses techniciens T débarquent d'abord)
     if (ship) ship.techsLeft = (ship.techsLeft || 0) - t;
-    g.actives.N += n - t;
+    const q = ship ? Math.min(n - t, ship.qualsLeft || 0) : 0; // les ouvriers qualifiés Q du navire débarquent ensuite
+    if (ship) ship.qualsLeft = (ship.qualsLeft || 0) - q;
+    g.actives.N += n - t - q;
     g.actives.T = (g.actives.T || 0) + t;
+    g.actives.Q = (g.actives.Q || 0) + q;
     g.dependents += deps;
     people = n + deps;
     const ch = state.channels.visiwani;
-    state.laborContracts.push({ id: state.nextId++, n, t, deps, arriveDay: state.day, endDay: state.day + Math.round(ch.years * 365) });
-    addLog(`${fmtP(n)} travailleurs sous contrat de Visiwani débarquent${t ? ` (dont ${fmtP(t)} technicien${t > 1 ? 's' : ''} T)` : ''}, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * 100)} % du salaire de référence.`);
+    state.laborContracts.push({ id: state.nextId++, n, t, q, deps, arriveDay: state.day, endDay: state.day + Math.round(ch.years * 365) });
+    addLog(`${fmtP(n)} travailleurs sous contrat de Visiwani débarquent${t ? ` (dont ${fmtP(t)} technicien${t > 1 ? 's' : ''} T)` : ''}${q ? ` (dont ${fmtP(q)} ouvrier${q > 1 ? 's' : ''} qualifié${q > 1 ? 's' : ''} Q)` : ''}, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * 100)} % du salaire de référence.`);
   } else {
     const C = IMMIGRATION.continent;
     const actives = Math.round(n * C.activeShare);
@@ -176,22 +183,23 @@ function removePeople(n) {
     if (n <= 0) break;
   }
 }
-// Garde-fou : le quota annuel de Visiwani (ouvriers N et techniciens T) ne dépasse pas 10 % de la population
+// Garde-fou : le quota annuel de Visiwani (ouvriers N et qualifiés Q ensemble) ne dépasse pas 10 % de la population ; au-delà, les deux sont ramenés au prorata, en personnes entières
 const visiwaniQuotaMax = () => Math.floor(IMMIGRATION.visiwani.quotaMaxShare * totalPopulation());
 function visiwaniQuota() {
   const C = state.channels.visiwani, max = visiwaniQuotaMax();
-  const n = Math.min(C.quotaPerYear, max);
-  return { n, t: Math.min(C.techPerYear || 0, max - n), max, capped: (C.quotaPerYear + (C.techPerYear || 0)) > max };
+  const N = C.quotaPerYear, Q = C.qualPerYear || 0, asked = N + Q, capped = asked > max;
+  const n = capped ? Math.round(max * N / asked) : N, q = capped ? Math.min(Q, max - n) : Q;
+  return { n, q, max, capped };
 }
 // Regroupement familial : au 2e renouvellement, le contractuel fait venir sa famille (3 personnes à charge), devient résident
 // (groupe des migrants) et n'envoie plus de part de son salaire au pays. Sa famille a besoin d'un logement et de vivres.
 function reuniteFamily(lc) {
   const C = state.groups.contract, M = state.groups.migrants, V = IMMIGRATION.visiwani;
-  const nT = lc.t || 0, nN = lc.n - nT;
+  const nT = lc.t || 0, nQ = lc.q || 0, nN = lc.n - nT - nQ;
   const share = Math.min(1, (lc.n + lc.deps) / Math.max(1, groupPop(C)));
   const sav = C.savings * share; C.savings -= sav; M.savings += sav; // son épargne le suit
-  C.actives.N = Math.max(0, C.actives.N - nN); C.actives.T = Math.max(0, (C.actives.T || 0) - nT);
-  M.actives.N = (M.actives.N || 0) + nN; M.actives.T = (M.actives.T || 0) + nT;
+  C.actives.N = Math.max(0, C.actives.N - nN); C.actives.T = Math.max(0, (C.actives.T || 0) - nT); C.actives.Q = Math.max(0, (C.actives.Q || 0) - nQ);
+  M.actives.N = (M.actives.N || 0) + nN; M.actives.T = (M.actives.T || 0) + nT; M.actives.Q = (M.actives.Q || 0) + nQ;
   C.dependents = Math.max(0, C.dependents - lc.deps);
   const deps = lc.n * V.familyDependents, arriving = Math.max(0, deps - lc.deps);
   M.dependents += deps;
@@ -212,9 +220,9 @@ function immigrate() {
   }
   if (C.visiwani.open && state.week >= C.visiwani.next) {
     C.visiwani.next = state.week + IMMIGRATION.visiwani.everyWeeks;
-    const Q = visiwaniQuota(), quarter = Q.n / 4, techQuarter = Q.t / 4, at = attractiveness('visiwani').total;
-    const n = Math.round(Math.min(quarter, quarter * at)), nt = Math.round(Math.min(techQuarter, techQuarter * at));
-    if (n + nt > 0) { sendPassengers('contractWorkers', n + nt, 'visiwani'); state.ships[state.ships.length - 1].techsLeft = nt; }
+    const Q = visiwaniQuota(), quarter = Q.n / 4, qualQuarter = Q.q / 4, at = attractiveness('visiwani').total;
+    const n = Math.round(Math.min(quarter, quarter * at)), nq = Math.round(Math.min(qualQuarter, qualQuarter * at));
+    if (n + nq > 0) { sendPassengers('contractWorkers', n + nq, 'visiwani'); state.ships[state.ships.length - 1].qualsLeft = nq; }
   }
   // Migrants du continent : spontanés, à pied, par le poste frontière
   if (C.continent.open && borderDepot()) {
@@ -243,9 +251,9 @@ function immigrate() {
       // Ceux qui ont un emploi renouvellent ; s'ils ne sont qu'une partie du lot, le lot se scinde
       let r = lc0;
       if (k < lc0.n) {
-        const t = Math.min(lc0.t || 0, Math.round((lc0.t || 0) * k / lc0.n)), deps = Math.round(lc0.deps * k / lc0.n);
-        r = { ...lc0, id: state.nextId++, n: k, t, deps };
-        lc0.n -= k; lc0.t = (lc0.t || 0) - t; lc0.deps -= deps;
+        const t = Math.min(lc0.t || 0, Math.round((lc0.t || 0) * k / lc0.n)), q = Math.min(lc0.q || 0, Math.round((lc0.q || 0) * k / lc0.n)), deps = Math.round(lc0.deps * k / lc0.n);
+        r = { ...lc0, id: state.nextId++, n: k, t, q, deps };
+        lc0.n -= k; lc0.t = (lc0.t || 0) - t; lc0.q = (lc0.q || 0) - q; lc0.deps -= deps;
         state.laborContracts.push(r);
       }
       r.renewals = (r.renewals || 0) + 1;
@@ -264,7 +272,8 @@ function immigrate() {
     { const h = Math.min(state.hoard, taken); state.hoard -= h; state.debt.reserve -= taken - h; }
     extOut('departures', taken);
     g.actives.T = Math.max(0, (g.actives.T || 0) - (lc.t || 0));
-    g.actives.N = Math.max(0, g.actives.N - (lc.n - (lc.t || 0)));
+    g.actives.Q = Math.max(0, (g.actives.Q || 0) - (lc.q || 0));
+    g.actives.N = Math.max(0, g.actives.N - (lc.n - (lc.t || 0) - (lc.q || 0)));
     g.dependents = Math.max(0, g.dependents - lc.deps);
     removePeople(lc.n + lc.deps);
     lc.gone = true;

@@ -349,7 +349,7 @@ function deliverInKind(l, maxValue) {
   for (const e of exportSellers(g).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b))) {
     const k = Math.min(left, Math.max(0, e.unsold[g] || 0));
     if (k <= 0) continue;
-    e.unsold[g] -= k; noteSold(e, g, k); entSale(e, k * price); left -= k; value += k * price;
+    e.unsold[g] = (e.unsold[g] || 0) - k; noteSold(e, g, k); entSale(e, k * price); left -= k; value += k * price;
   }
   if (value <= 0) return 0;
   flow('stateBuys', value);
