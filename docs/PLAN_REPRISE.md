@@ -96,15 +96,25 @@ Commit : « Lot R0 : … », sur `main`, sans pousser.
 
 La discussion maîtresse complète chaque consigne (fichiers exacts, d'après `docs/CARTE_DU_CODE.md`) quand vient son tour. Les fichiers ci-dessous sont ceux de la disposition de R0.
 
-### R1 — Réglages du départ et petites règles
+### R1 — Réglages du départ et petites règles (consigne complète)
 
-- 800 colons ; fondateurs comme dans l'archive (168 N, 600 personnes à charge) avec une épargne de **3 mois de revenu N par actif** (300 ; décidé le 21 novembre) ; premier navire : **300 sacs de vivres** et **30 caisses d'outils** (décidé le 21 novembre).
-- Poids d'un passager : **115 kg**.
-- Intérieur : Administration territoriale avant Immigration.
-- **Briques et calcaire** : un bâtiment (des murs) en briques, une infrastructure (port, quai, docks, routes, ponts) en calcaire, où qu'ils soient ; remplace « la pierre suit le lieu » (`BUILDING.stone`, `urbanCell`, `stoneSpec`, `placeStone`). Classement validé le 21 novembre : briques pour les ateliers, les entrepôts, les bureaux et sièges (déjà en briques), le logement durable ; calcaire pour les ports, quais, docks, routes ; les sites de terre (forêt, palmeraie, ferme), carrières, mines et pêcheries restent comme aujourd'hui (calcaire).
-- Dividende des entreprises publiques **25 %** ; **distribution exceptionnelle** : quand la trésorerie d'une entreprise publique atteint 6 mois de son chiffre d'affaires, elle en verse la moitié au Trésor.
-- Contrat « bien livré » à **80 %** du volume.
-- Fichiers : `data_core`, `data_population`, `data_construction`, `sim_construction`, `sim_enterprises`, `data_diplomatie_exterieur`, `ui_secretariats`.
+Tout est décidé (21 novembre). Sept changements, chacun petit ; ne rien changer d'autre.
+
+1. **800 colons** : `START.colonists` 800 (`data_core.js`). Fondateurs (`data_population.js`, groupe `founders`) : **168 N** (Q 20, T 5, D 7 inchangés : 200 actifs), **600 personnes à charge**, épargne **3 mois de revenu N par actif** = 200 × 300 = **60 000** (corriger le commentaire, qui parle encore de 72 000). Vérifier que la population de départ fait bien 800 partout (case de débarquement, groupes, logement de départ, barre du haut).
+2. **Premier navire** : `START_STOCK` = **300 sacs de vivres et 30 caisses d'outils** (`data_core.js`). Les vivres restent à 300 : avec 800 colons, la crise des vivres du début est voulue.
+3. **Poids d'un passager : 115 kg** : `tons: 0.115` pour les colons et les travailleurs sous contrat (`data_production.js`, `GOODS`). Vérifier où ce poids compte (place sur les navires, déchargement au quai) et le dire dans le compte rendu.
+4. **Intérieur : Administration territoriale avant Immigration**, dans les directions (`DIRECTIONS.interior`, `data_institutions_publiques.js`) et dans le classeur (`SECRETARIATS.interior`, `ui_secretariats.js`) ; les flèches du clavier suivent l'ordre.
+5. **Briques et calcaire selon la nature, plus selon le lieu.** Remplace « la pierre suit le lieu » (`BUILDING.stone`, `data_construction.js` ; `urbanCell`, `stoneSpec`, `placeStone`, `sim_production.js`, et leurs appels dans `sim_construction`, `sim_enterprises`, `sim_plan`, `sim_private`, `ui_actions`). Règle : un **bâtiment** (des murs) se bâtit en **briques**, une **infrastructure** en **calcaire**, où qu'ils soient. Classement validé :
+   - briques : les **ateliers** (`workshop` : fosse de sciage, charbonnerie, briqueterie, bas fourneau, forge, savonnerie) et les **entrepôts** (bâtiment, niveaux, extensions) ; les bureaux et sièges sont déjà en briques ;
+   - calcaire : les **ports, quais et docks** (y compris « Agrandir les docks », niveaux et extensions des docks d'un port), les **routes** ;
+   - inchangés : les sites de terre (forêt, palmeraie, ferme), carrières et mines, pêcheries (leur bâtiment n'a pas de pierre).
+   La conversion se fait à valeur égale au prix mondial (comme aujourd'hui : 1 t de calcaire vaut 1/6 de millier de briques). Plus rien ne dépend de la case (bourg ou campagne). Un chantier déjà commandé garde ses quantités ; un brouillon ou un chantier prévu au programme prend la nouvelle règle. Mettre à jour les textes qui parlent de « en ville » ou « dans la campagne » (catalogue, fiche de projet, boutons « Agrandir »).
+6. **Dividende des entreprises publiques : 25 %** (`ENTERPRISE.dividendRate`, `data_production.js` : partie neuve ; une partie antérieure garde le taux réglé par le joueur). **Distribution exceptionnelle** (`sim_enterprises.js`, avec le dividende du mois) : quand la trésorerie d'une entreprise publique (Société de distribution et Société de transport comprises) atteint **6 mois de son chiffre d'affaires** (moyenne mensuelle des ventes sur les 6 derniers mois ; rien sans 6 mois d'historique), elle en verse **la moitié** au Trésor ; jamais tant qu'elle a une avance du Trésor. Réglages dans `data_production.js` (`ENTERPRISE.exceptionalMonths: 6`, `exceptionalShare: 0.5`). Une ligne au journal et au journal des choix ; la ligne « dividendes » de la fiche d'entreprise et des comptes annuels la compte.
+7. **Contrat « bien livré » à 80 %** : `deliveredOk: 0.8` (`data_diplomatie_exterieur.js`), commentaire : 80 % laissent au privé de quoi livrer le reste.
+
+Mettre à jour `CLAUDE.md` là où ces règles sont écrites (départ 1860, « La pierre suit le lieu » dans « Bâtiments », dividende, contrats) et `docs/BILAN_MAJ.md`. Vérifier : partie neuve (800 colons, 30 caisses, Intérieur dans le bon ordre, un atelier en briques à la campagne, un port en calcaire en ville), partie chargée d'avant le lot, et 2 ans de partie sans joueur sans erreur (outil de partie sans joueur de R0, dans `C:\Users\USER\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\side-session-notes\local_96b320de-2e8a-4f5f-b2a7-e4f4c0be287f\outil_partie_sans_joueur\` : lire son `LISEZMOI.txt`). Dire dans le compte rendu ce que deviennent les vivres les 6 premiers mois.
+
+Fichiers : `data_core`, `data_population`, `data_production`, `data_construction`, `data_institutions_publiques`, `data_diplomatie_exterieur`, `sim_production`, `sim_construction`, `sim_enterprises`, `sim_plan`, `sim_private`, `ui_actions`, `ui_secretariats` (et le fichier de la fiche d'entreprise si la ligne des dividendes s'y affiche).
 
 ### R2 — Chaîne commerciale
 
