@@ -27,7 +27,7 @@ Consigne de l'auteur : « Mise à jour du ministère de la Défense », recopié
 
 ### 1.2 Ce que l'archive ChatGPT avait préparé
 
-Une Défense en trois directions (terre : garnisons, postes frontière « la Défense construit, la douane tient » ; marine : sans navire, qui consomme du bois scié ; air : inactive), un siège « Bureau de la Défense », un corps des douanes aux Finances (1 Q + 4 N), des gardes-pêche et des gardes forestiers à l'Agriculture (1 Q + 2 N). Tout était vide (« Service en préparation »), sans mécanique. Le 21 novembre, tu as retenu une chose de l'archive : **la Défense a son propre siège**, comme la Santé.
+Une Défense en trois directions (terre : garnisons, postes frontière « la Défense construit, la douane tient » ; marine : sans navire, qui consomme des planches ; air : inactive), un siège « Bureau de la Défense », un corps des douanes aux Finances (1 Q + 4 N), des gardes-pêche et des gardes forestiers à l'Agriculture (1 Q + 2 N). Tout était vide (« Service en préparation »), sans mécanique. Le 21 novembre, tu as retenu une chose de l'archive : **la Défense a son propre siège**, comme la Santé.
 
 ### 1.3 Doublons et logiques incompatibles avec tes décisions
 
@@ -145,7 +145,7 @@ Comparaison avec aujourd'hui : la douane garde le même coût (560 par mois par 
 4. **Gardes forestiers** : dans une case non gardée, la politique forestière ne s'applique pas (on coupe comme en exploitation libre, et la réserve s'entame). D'accord, et avec la même couverture de deux cases que la marine ?
 5. **Postes frontière** : un seul (l'avant-poste) comme aujourd'hui, ou plusieurs (environ un tous les 10 km, idée de la v3) dès ce lot ? Et la contrebande et les entrées clandestines : maintenant ou plus tard ?
 6. **Piraterie** : plus tard (proposé), ou maintenant (un risque sur les navires qui arrivent dans un port sans couverture navale, qui demande un acteur pirate dans l'univers) ?
-7. **Tailles des détachements** (tableau 5.1) et **entretien d'une chaloupe** (proposé : 2 t de bois scié et 2 caisses d'outils à la construction, 0,05 t de bois scié par mois) : d'accord ?
+7. **Tailles des détachements** (tableau 5.1) et **entretien d'une chaloupe** (proposé : 2 t de planches et 2 caisses d'outils à la construction, 0,05 t de planches par mois) : d'accord ?
 8. **Plafond d'effectifs** : relevé par dossier au fil de l'année (proposé), ou seulement dans les objectifs annuels du 1er octobre, ou les deux ?
 
 ## 7. Découpage pour le code (après le lot R0 et ta validation)

@@ -559,6 +559,7 @@ function transportHtml() {
 // 2. Les navires arrivés mouillent devant le port
 function advanceShips() {
   for (const s of state.ships) {
+    if (s.status === 'order' && state.day >= s.orderUntil) s.status = 'sea'; // la commande est passée : le navire chargé repart (R1b)
     if (s.status !== 'sea' || state.day < s.arriveDay) continue;
     if (s.land) {
       // Caravane : elle décharge au poste frontière (sans quai), ou attend que la route rouvre

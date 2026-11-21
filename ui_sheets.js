@@ -37,7 +37,7 @@ function roadSheetHtml(p) {
     if (!segs.length) html += '<p class="warn">Aucun tracé possible jusqu’à cette destination.</p>';
   }
 
-  html += '<h3>Segments</h3><table class="grid"><tr><th>#</th><th>De → à</th><th>km</th><th>Gués</th><th>N</th><th>Q</th><th>Bois scié</th><th>Calcaire</th><th>Outils</th><th>État</th><th>Avancement</th><th>ETA</th><th>Camp</th><th></th></tr>';
+  html += '<h3>Segments</h3><table class="grid"><tr><th>#</th><th>De → à</th><th>km</th><th>Gués</th><th>N</th><th>Q</th><th>Planches</th><th>Calcaire</th><th>Outils</th><th>État</th><th>Avancement</th><th>ETA</th><th>Camp</th><th></th></tr>';
   segs.forEach((s, i) => {
     const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
     const camp = !s.camp ? '—' : { active: `${fmtP(s.camp.occupants)} au front`, pending: 'à décider', hamlet: 'hameau', dismantled: 'démonté' }[s.camp.status];

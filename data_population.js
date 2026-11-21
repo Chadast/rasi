@@ -68,7 +68,7 @@ const IMMIGRATION = {
 };
 // Logement : les cases d'habitation des colons au débarquement, puis les bourgs (urbanisme) et les camps laissés
 // Phase 3 : le logement léger en bois est une demande intérieure de matériaux, financée par l'épargne des ménages.
-// Chaque habitant a besoin d'une place ; une place se bâtit avec du bois brut et un peu de bois scié, achetés aux producteurs ;
+// Chaque habitant a besoin d'une place ; une place se bâtit avec du bois brut et un peu de planches, achetées aux producteurs ;
 // l'entretien consomme environ 5 % du stock par an. On ne bâtit que là où l'État est présent (bâtiment public ou couverture),
 // dans la limite des lots : ceux de la capitale, ceux d'un bourg (urbanisme), quelques-uns ailleurs.
 const HOUSING = {

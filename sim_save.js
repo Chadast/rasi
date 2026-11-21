@@ -113,9 +113,28 @@ function migrateCommerceR2() {
   addLog(`Commerce : les marchés ont deux zones, des boutiques (vivres, biens de consommation) et des dépôts (matériaux) ; les ménages et le privé achètent leurs matériaux chez les marchands ; une sortie demande six mois de pertes d’affilée${negos ? `, et ${fmtP(negos)} négociant${negos > 1 ? 's redeviennent' : ' redevient'} commerçant${negos > 1 ? 's' : ''} (fonction en pause)` : ''}.`);
 }
 
+// Lot R3 (financement privé), une seule fois : le prêt restant de chaque société devient un prêt à mensualité fixe sur 36 mois, à partir
+// du chargement (le fonds de roulement ne change pas) ; aucun dossier en attente.
+function migrateFinanceR3() {
+  if (state.financeR3) return;
+  state.financeR3 = true;
+  ensurePrivateFinanceState();
+  let n = 0;
+  for (const x of state.firms || []) {
+    x.committedProjectCash = x.committedProjectCash || 0; x.loanTermMonths = PRIVATE.loanTermMonths; x.loanMonthsPaid = 0;
+    if (x.closed) continue;
+    const f = x.facilityId ? facilityById(x.facilityId) : null;
+    if (f && !f.ruin) { x.commissionedDay = Number.isFinite(f.openDay) ? f.openDay : state.day; x.loanStartDay = state.day; }
+    else { x.commissionedDay = null; x.loanStartDay = null; } // le chantier tourne encore : les échéances commencent à la mise en service
+    x.loanPayment = privateMonthlyPayment(x.loan || 0);
+    if ((x.loan || 0) > 0) n++;
+  }
+  if (n) addLog(`Financement privé : les prêts des ${fmtP(n)} société${n > 1 ? 's' : ''} privée${n > 1 ? 's' : ''} s’amortissent désormais sur ${fmt(PRIVATE.loanTermMonths)} mois, à mensualité fixe, à partir d’aujourd’hui ; les investisseurs déposent un dossier que l’épargne décide ${fmt(PRIVATE.requestDelayMonths)} mois plus tard.`);
+}
+
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 25; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 26; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -157,6 +176,7 @@ function applyState(s) {
   if (fromVersion < 24) migrateFounding();
   migrateIndustryMines();
   migrateCommerceR2();
+  migrateFinanceR3();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

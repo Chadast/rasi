@@ -98,7 +98,7 @@ const needsCamp = p => p.type === 'segment' || !housedNear(cellAt(p.x, p.y));
 const campKit = p => Object.fromEntries(Object.entries(CAMP.kitPerPlace).map(([g, q]) => [g, Math.ceil(q * maxWorkers(p))]));
 const campNeeds = p => [['food', qOf('food', CAMP.foodTPerWorkerWeek)], ['water', p.camp && p.camp.water ? CAMP.waterTPerWorkerWeek : 0]].filter(n => n[1] > 0);
 const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
-// « de bois scié », « d’outils »
+// « de planches », « d’outils »
 const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' : 'de ') + GOODS[g].name.toLowerCase();
 
 const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine'];
@@ -474,7 +474,7 @@ function estimateEta(p, d) {
         // Le reste sera importé à son tour : traversée, puis déchargement de toute la file
         const rest = (missing - have) * GOODS[m].tons;
         const seaT = state.ships.reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
-        shipWeeks = Math.max(shipWeeks, leadWeeks((bestRoute(m, d) || { route: 'bahari' }).route) + (seaT + rest) / state.port.unloadTPerWeek);
+        shipWeeks = Math.max(shipWeeks, orderedLeadWeeks((bestRoute(m, d) || { route: 'bahari' }).route) + (seaT + rest) / state.port.unloadTPerWeek);
         last = null;
       }
       // Pas de navire retenu : le stock en route et au port suffit (à un arrondi près)
@@ -521,6 +521,7 @@ function completeProject(p) {
     if (f && (f.firm || p.entType)) for (const q in f.wanted) f.wanted[q] = maxOf({ ...f, level: (f.level || 1) + 1 }, q); // la société (ou l'entreprise) embauche aux nouveaux postes
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
+  if (p.private && p.type === 'expand' && p.privateFunding) settlePrivateExpansionFinance(p); // les fonds non dépensés se libèrent, le crédit inutilisé retourne à l'épargne
   if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
   // L'avant-poste nord est aussi le poste frontière : les routes de terre (Agba, Aarin, Miji) s'ouvrent, son dépôt devient un entrepôt

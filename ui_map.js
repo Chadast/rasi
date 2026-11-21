@@ -260,7 +260,7 @@ function renderMap() {
     const count = {};
     for (const s of state.ships) {
       const left = s.arriveDay - state.day;
-      if (s.land || (s.status === 'sea' && left > 4)) continue;
+      if (s.land || s.status === 'order' || (s.status === 'sea' && left > 4)) continue;
       const P = portOf(s.portId || state.port.depotId);
       const anc = P.anchorage;
       const n = count[P.depotId] = (count[P.depotId] || 0) + 1;

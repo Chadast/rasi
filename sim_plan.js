@@ -333,7 +333,7 @@ function objSteps(o, taken) {
     case 'precarious': {
       const cap = homeCell(), lots = lotsAt(cap);
       if (cap.pop >= lots * ALERTS.housingFull) { const c = planCell('town', taken, cap); if (c) { taken.add('town:' + c.x + ':' + c.y); out.push(projectStep('town', c)); } }
-      out.push(actionStep('wood', 'Bois des places (bois brut et un peu de bois scié) : le garder en stock à portée des bourgs', 'Économie › Bilan par bien'));
+      out.push(actionStep('wood', 'Bois des places (bois brut et quelques planches) : le garder en stock à portée des bourgs', 'Économie › Bilan par bien'));
       break;
     }
     case 'coverage': {
@@ -745,7 +745,7 @@ function blockedRemedy(p) {
     if (short < 1e-6 || GOODS[m].localOnly || w.road + w.port + w.sea >= 0.5) continue;
     const qty = Math.ceil(short), q = importQuote(m, qty);
     return { kind: 'import', good: m, qty, cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
-      text: `${GOODS[m].name.toLowerCase()} manque, ni en stock ni commandé`, effect: `Commander ${cargo(m, qty)} hors réserves, livrés au chantier.` };
+      text: `${GOODS[m].name.toLowerCase()} manque${GOODS[m].fp ? 'nt' : ''}, ni en stock ni commandé`, effect: `Commander ${cargo(m, qty)} hors réserves, livrés au chantier.` };
   }
   for (const q in p.labor) {
     if (p.laborDone[q] >= p.labor[q].monthMen - 1e-9 || (p.workers[q] || 0) > 0 || corpsWanted(q) > corpsHired(q)) continue;

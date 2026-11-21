@@ -53,7 +53,7 @@ function contractPartsSupplier(x) {
   const s = x.raw, g = x.good, hist = s.delayHist || [], reg = supplierRegularity(s);
   const head = `<b>${MARKETS[x.partner].name} · ${GOODS[g].name}</b> ${contractBadge(x.state)}<br><small>Achat${s.exclusive ? ' · exclusivité' : ''} · Rasi achète ${cargo(g, s.monthly || 0)} par mois à ${fmt(s.factor * 100)} % du prix mondial, jusqu’au ${x.endText}</small>`;
   const ships = state.ships.filter(sh => sh.supplierKey === x.key);
-  const shipText = sh => sh.status === 'sea' ? `${sh.name} en route, arrivée prévue le ${shortDate(sh.arriveDay)}`
+  const shipText = sh => sh.status === 'order' ? `${sh.name} : commande en cours` : sh.status === 'sea' ? `${sh.name} en route, arrivée prévue le ${shortDate(sh.arriveDay)}`
     : `<span class="${state.day - sh.arriveDay > RENEWAL.supplierDelayOkDays ? 'warn' : ''}">${sh.name} au mouillage, ${cargo(g, sh.qty)} à décharger (${fmt(Math.max(0, state.day - sh.arriveDay))} jours depuis l’arrivée prévue)</span>`;
   let short = cLabel('Cargaison du mois') + `<p><small>${ships.length ? ships.map(shipText).join('<br>') : 'aucune en route'}</small></p>`;
   short += cLabel('Déchargées à l’heure') + (hist.length ? contractMeter(reg, 1, `${fmt(reg * 100)} % des ${fmt(hist.length)} dernières`) : '<p><small>aucune cargaison déchargée pour l’instant</small></p>');
@@ -207,7 +207,7 @@ function commerceSummary() {
     const R = ROUTES[r];
     const found = Object.keys(state.suppliers[r] || {}).map(g => `${GOODS[g].name.toLowerCase()} (${fmt(state.suppliers[r][g].factor * 100)} %)`);
     const sells = R.sells === 'all' ? 'de tout, au prix mondial' + (found.length ? ' ; ' + found.join(', ') : '') : found.length ? found.join(', ') : '<small>rien : aucun fournisseur trouvé</small>';
-    html += `<tr><td>${R.name}</td><td>${R.mode === 'sea' ? 'mer, par le port' : 'terre, par le poste frontière'}</td><td>${fmt(leadWeeks(r))} sem.</td><td>${fmt(R.freightPerTon)}${R.mode === 'land' ? ' + transport terrestre' : ''}</td><td>${sells}</td><td>${routeOpen(r) ? 'ouverte' : '<span class="warn">fermée : pas de poste frontière</span>'}</td></tr>`;
+    html += `<tr><td>${R.name}</td><td>${R.mode === 'sea' ? 'mer, par le port' : 'terre, par le poste frontière'}</td><td>${fmt(orderedLeadWeeks(r))} sem.${orderWeeks(r) ? ` <small>(dont ${fmt(orderWeeks(r))} pour aller passer la commande)</small>` : ''}</td><td>${fmt(R.freightPerTon)}${R.mode === 'land' ? ' + transport terrestre' : ''}</td><td>${sells}</td><td>${routeOpen(r) ? 'ouverte' : '<span class="warn">fermée : pas de poste frontière</span>'}</td></tr>`;
   }
   html += '</table>' + note(`Transport terrestre : ${fmt(LAND.costPerTonKm)} par tonne et par km. Pour un site du nord, la frontière est souvent moins chère que le port.`);
 

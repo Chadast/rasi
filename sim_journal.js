@@ -150,13 +150,13 @@ function choicesCsv() {
     // Prix et salaires
     ['Indice des prix (100 en 1860)', r => r.cpi], ['Inflation sur 12 mois (%)', r => r.inflation], ['Indice des salaires (100 en 1860)', r => r.wageIndex], ['Salaire réel (indice)', r => r.realWage],
     // Prix intérieurs et couverture (semaines de demande)
-    ...[['food', 'vivres (le sac)'], ['rawWood', 'bois brut (la t)'], ['sawnWood', 'bois scié (la t)'], ['fish', 'poisson (le kg)']].flatMap(([g, l]) => [[`Prix intérieur ${l}`, P(g, 'p')], [`Couverture ${l.split(' (')[0]} (semaines)`, P(g, 'c')]]),
+    ...[['food', 'vivres (le sac)'], ['rawWood', 'bois brut (la t)'], ['sawnWood', 'planches (la t)'], ['fish', 'poisson (le kg)']].flatMap(([g, l]) => [[`Prix intérieur ${l}`, P(g, 'p')], [`Couverture ${l.split(' (')[0]} (semaines)`, P(g, 'c')]]),
     // Travail
     ['Actifs', r => r.actives], ['Salariés', r => r.salaried], ['Indépendants', r => r.indep], ['Chômeurs', r => r.unemployed], ['Chômage des résidents (%)', r => r.resUnemp], ['Contractuels', r => r.contract],
     // Commerce
     ['Commerçants', r => r.merchants], ['Négociants', r => r.negociants], ['Places de marché occupées', r => r.placesUsed], ['Places de marché (total)', r => r.placesTotal],
     // Production et échanges
-    ['Production du mois : vivres (sacs)', r => r.prod ? r.prod.food : null], ['Production du mois : bois brut (t)', r => r.prod ? r.prod.rawWood : null], ['Production du mois : bois scié (t)', r => r.prod ? r.prod.sawnWood : null],
+    ['Production du mois : vivres (sacs)', r => r.prod ? r.prod.food : null], ['Production du mois : bois brut (t)', r => r.prod ? r.prod.rawWood : null], ['Production du mois : planches (t)', r => r.prod ? r.prod.sawnWood : null],
     ['Exportations du mois (valeur)', r => r.exportsMonth], ['Importations du mois (valeur)', r => r.importsMonth],
     // Port, entreprises
     ['Usage du quai sur le mois (%)', r => r.quayUse], ['Sociétés privées en perte depuis 3 mois ou plus', r => r.firmsLoss], ['Friches', r => r.friches],

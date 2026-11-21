@@ -156,6 +156,10 @@ function openFacility(p, type) {
     const firm = firmById(p.firmId);
     f.firm = firm.id;
     firm.facilityId = f.id;
+    firm.commissionedDay = state.day; // mise en service : les échéances du prêt et le décompte des mois de pertes commencent
+    firm.loanStartDay = state.day;
+    firm.loanPayment = privateMonthlyPayment(firm.loan);
+    firm.lossMonths = 0; firm.monthMargin = 0;
     addLog(`${firm.name} ouvre son site en ${cellName(f)}, sur un prêt de l’épargne de ${fmt(firm.loan)}.`);
     return;
   }

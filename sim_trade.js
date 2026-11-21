@@ -91,8 +91,13 @@ const importParity = g => { if (GOODS[g].exportOnly) return GOODS[g].importPrice
 // pour les autres, la parité import
 const marketPrice = g => { const p = state.prices && state.prices[g]; const imp = importParity(g); return p ? Math.min(p, imp) : imp; };
 const leadWeeks = (r, P = state.port) => IMPORT.loadingWeeks + ROUTES[r].weeks + (ROUTES[r].mode === 'sea' && sideDistance(r, P) > PORT_FREIGHT.extraWeekBeyond ? 1 : 0);
+// Aller passer la commande (lot R1b) : par mer, il faut traverser jusqu'au pays d'en face, commander, puis revenir avec la marchandise ;
+// le voyage de commande dure autant que la traversée de la route. Par terre, le poste frontière fait passer l'information : rien de plus.
+// Une commande permanente (contrat d'achat en fourniture régulière) part sans voyage de commande ; le fret ne change pas.
+const orderWeeks = r => ROUTES[r].mode === 'sea' ? ROUTES[r].weeks : 0;
+const orderedLeadWeeks = (r, P = state.port) => leadWeeks(r, P) + orderWeeks(r);
 
-function importQuote(good, qty, route = null, portId = null) {
+function importQuote(good, qty, route = null, portId = null, standing = false) {
   const g = GOODS[good];
   const r = route || (bestRoute(good) || { route: 'bahari' }).route;
   const P = (portId && allPorts().find(x => x.depotId === portId)) || state.port;
@@ -104,7 +109,8 @@ function importQuote(good, qty, route = null, portId = null) {
     route: r, tons, value, freight, customs,
     ships: Math.max(1, Math.ceil(tons / IMPORT.shipCapacityT)),
     cost: value + freight + customs,
-    arriveDay: state.day + leadWeeks(r, P) * 7,
+    orderWeeks: standing ? 0 : orderWeeks(r),
+    arriveDay: state.day + (leadWeeks(r, P) + (standing ? 0 : orderWeeks(r))) * 7,
   };
 }
 
@@ -114,7 +120,8 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   qty = Math.floor(qty);
   if (!(qty > 0)) return 'Quantité invalide.';
   const g = GOODS[good];
-  const q = importQuote(good, qty, route, toPort);
+  const standing = !!(extra && extra.supplierKey); // commande permanente d'un contrat d'achat régulier
+  const q = importQuote(good, qty, route, toPort, standing);
   if (owner === 'state' && q.cost > spendableCapital()) return NO_CAPITAL;
   // La Société de distribution n'importe que si sa trésorerie le permet : sinon, la pénurie s'affiche
   if (owner === 'snd' && q.cost > state.snd.cash) return `pénurie : la ${DISTRIBUTION.name} n’a que ${fmt(Math.max(0, state.snd.cash))} en caisse pour ${fmt(q.cost)}`;
@@ -123,7 +130,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   const perShip = IMPORT.shipCapacityT / g.tons;
   for (let left = qty; left > 0; left -= perShip) {
     const name = land ? `Caravane de ${R.name}` : IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length];
-    state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: 'sea', route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty, ...(extra || {}) });
+    state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: q.orderWeeks > 0 && !land ? 'order' : 'sea', orderUntil: state.day + q.orderWeeks * 7, route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty, ...(extra || {}) });
   }
   flow('customs', q.customs);
   if (!g.migrants) gflow(good, owner === 'private' || (extra && extra.forTraders) ? 'importPrivate' : 'importState', qty);
@@ -139,7 +146,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   }
   extOut('imports', q.value + q.freight);
   const who = owner === 'private' ? 'Les commerçants importent' : extra && extra.license ? 'Importation sous licence de la Société de distribution' : (auto ? 'Importation automatique' : 'Commande spéciale') + (owner === 'snd' ? ' de la Société de distribution' : '');
-  if (owner !== 'private') addLog(`${who} de ${R.name} : ${cargo(good, qty)} pour ${fmt(q.cost)} (douane ${fmt(q.customs)}), ${land ? 'par la frontière' : q.ships + ' navire' + (q.ships > 1 ? 's' : '')}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
+  if (owner !== 'private') addLog(`${who} de ${R.name} : ${cargo(good, qty)} pour ${fmt(q.cost)} (douane ${fmt(q.customs)}), ${land ? 'par la frontière' : q.ships + ' navire' + (q.ships > 1 ? 's' : '') + (q.orderWeeks > 0 ? ` (commande en cours : ${fmt(q.orderWeeks)} semaines pour aller la passer)` : '')}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
   return null;
 }
 
@@ -169,7 +176,7 @@ function licMonthly(key, g) {
   }
   return m;
 }
-const licMonths = g => { const b = bestRoute(g); return b && leadWeeks(b.route) > LICENSE.longLeadWeeks ? LICENSE.longMonths : LICENSE.months; };
+const licMonths = g => { const b = bestRoute(g); return b && orderedLeadWeeks(b.route) > LICENSE.longLeadWeeks ? LICENSE.longMonths : LICENSE.months; };
 // Une licence encore ouverte pour ce demandeur et ce bien : en attente, à expédier, ou en mer
 const licOpen = (key, g) => (state.licenses || []).find(l => l.key === key && l.good === g
   && (l.status === 'pending' || l.toShip > 0.5 || state.ships.some(s => s.license === l.id)));

@@ -131,7 +131,9 @@ function shipsHtml() {
     const from = ROUTES[s.route || 'bahari'].name;
     return s.status === 'anchor'
       ? `<li><b>${s.name}</b> · au mouillage<br>reste ${what} à décharger</li>`
-      : `<li><b>${s.name}</b> · ${s.land ? 'en route depuis' : 'en mer depuis'} ${from}<br>${what}, arrivée le ${shortDate(s.arriveDay)}${s.land && !borderDepot() ? ' <span class="warn">(attend un poste frontière)</span>' : ''}</li>`;
+      : s.status === 'order'
+      ? `<li><b>${s.name}</b> · commande en cours à ${from} (étape 1 sur 2 : voyage de commande, jusqu’au ${shortDate(s.orderUntil)})<br>${what}, puis le navire chargé traverse : arrivée le ${shortDate(s.arriveDay)}</li>`
+      : `<li><b>${s.name}</b> · ${s.land ? 'en route depuis' : 'en mer depuis (étape 2 sur 2 : navire chargé)'} ${from}<br>${what}, arrivée le ${shortDate(s.arriveDay)}${s.land && !borderDepot() ? ' <span class="warn">(attend un poste frontière)</span>' : ''}</li>`;
   }).join('') + '</ul>';
 }
 

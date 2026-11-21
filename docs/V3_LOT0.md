@@ -55,7 +55,7 @@ Vocabulaire : le chef d'un district s'appelle encore « gouverneur du district �
 
 ### Logement
 
-- 450 places au départ. Les ménages bâtissent des places en bois (0,5 t de bois brut et 0,05 t de bois scié) sur leur poste logement, jusqu'à 40 par semaine.
+- 450 places au départ. Les ménages bâtissent des places en bois (0,5 t de bois brut et 0,05 t de planches) sur leur poste logement, jusqu'à 40 par semaine.
 - Où : les cases habitées où l'État est présent (bâtiment public ou couverture) et qui ont encore des lots : **capitale 1 500, bourg 600, ailleurs 150 places**.
 - **Les lots de 200 m² existent dans les données (`SPACE`), mais aucun calcul ne s'en sert** : la limite est un nombre de places par case.
 - Sans place : habitat précaire, qui pèse sur le mécontentement et l'attractivité.
@@ -98,7 +98,7 @@ Le régime « barème fixé par l'État » du lot 3 est donc exactement le fonct
 
 ### Les autres ministères
 
-Ils n'existent qu'avec leur siège, bâti comme un chantier ordinaire (briques, bois scié, calcaire, outils).
+Ils n'existent qu'avec leur siège, bâti comme un chantier ordinaire (briques, planches, calcaire, outils).
 
 **Avant leur siège, les grands ministères sont des portefeuilles de leur hôte**, avec toutes leurs pages : Travaux publics, Commerce, Économie, Agriculture, Transports, Participations publiques et Recherche chez les Finances ; Santé et Défense chez l'Intérieur ; Relations extérieures chez le Gouverneur. L'hôte est débordé : efficacité = 1 ÷ (1 + 0,1 × portefeuilles en plus), pour tous ses portefeuilles. Mesuré en début de partie :
 

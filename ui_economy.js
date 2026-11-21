@@ -152,7 +152,7 @@ function housingHtml() {
   if (cells.length) html += '<table class="grid"><tr><th>Case</th><th>Habitants</th><th>Places</th><th>Lots</th><th>État présent</th></tr>'
     + cells.map(c => `<tr><td>${cellName(c)}${townAt(c) ? ' · ' + townAt(c).name : isCapital(c) ? ' · capitale' : c.hamlet ? ' · hameau' : ''}</td><td>${fmtP(c.pop)}</td><td>${fmt(placesAt(c))}</td><td>${fmt(lotsAt(c))}</td><td>${statePresent(c) ? 'oui' : '<span class="warn">non</span>'}</td></tr>`).join('') + '</table>';
   const ports = allPorts().filter(P => QUAY_SHEDS[portLevel(P)]);
-  if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(QUAY_SHEDS[portLevel(P)])} t de bois scié par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
+  if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(QUAY_SHEDS[portLevel(P)])} t de planches par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
   return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent en bois sur leur épargne (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
 }
 
@@ -271,23 +271,54 @@ function economySummary() {
     html += row('Commerçants', `${fmtP(merchantCount())} dont ${fmtP((state.merchants || []).filter(x => x.specialty === 'materials').length)} marchand${(state.merchants || []).filter(x => x.specialty === 'materials').length > 1 ? 's' : ''} de matériaux`);
     html += '</table>' + note('Le détail (marchés, places, prix de chacun) est au Commerce, page « Marché intérieur ».') + '</div></div>';
   }
-  // Secteur privé : sociétés financées par l'épargne (les friches se reprennent aux Participations publiques)
-  html += '<h3>Secteur privé</h3>';
-  const sig = privateSignals();
-  if (state.firms.length) {
-    const m = WEEKS_PER_MONTH;
-    html += '<table class="grid"><tr><th>Société</th><th>État</th><th>Production / mois</th><th>Marge / mois</th><th>Prêt restant</th><th>Trésorerie</th><th>Impôt payé</th><th>Versé aux propriétaires</th></tr>';
-    for (const x of state.firms) {
+  html += note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10.');
+  return html;
+}
+
+// Économie › Secteur privé › Santé du secteur privé : par société, puis les dossiers en attente et les décisions récentes (lot R3)
+function privateHealthHtml() {
+  const firms = state.firms || [], m = WEEKS_PER_MONTH, F = state.privFin || {};
+  let html = '<h3>Santé du secteur privé</h3>';
+  if (!firms.length) html += note('Aucune société privée.');
+  else {
+    html += '<table class="grid"><tr><th>Société</th><th>Activité</th><th>État</th><th>Production / mois</th><th>Marge / mois</th><th>Trésorerie</th><th>Prêt restant</th><th>Mensualité</th><th>Mois de pertes</th></tr>';
+    for (const x of firms) {
       const f = x.facilityId ? facilityById(x.facilityId) : null;
       const proj = state.projects.find(p => p.firmId === x.id && p.status === 'active');
-      const st = x.closed ? '<span class="warn">en faillite</span>' : proj ? `chantier ${fmt(proj.progress * 100)} %` : f ? (f.blockers.length ? `<span class="warn">${f.blockers[0]}</span>` : 'en activité') : '—';
-      html += `<tr><td><b>${x.name}</b></td><td>${st}</td><td>${f ? cargo(FACILITIES[x.type].output, x.week.output * m) : '—'}</td><td>${fmtSigned(margin(x.week) * m)}</td><td>${fmt(x.loan)}</td><td>${fmt(x.cash)}</td><td>${fmt(x.taxPaid || 0)}</td><td>${fmt(x.paidOut || 0)}</td></tr>`;
+      const st = x.closed ? '<span class="warn">en faillite</span>' : proj ? `chantier ${fmt(proj.progress * 100)} %${proj.type === 'expand' ? ' (agrandissement)' : ''}` : f && !f.ruin ? (f.blockers.length ? `<span class="warn">${f.blockers[0]}</span>` : 'en activité') : '—';
+      const operating = Number.isFinite(x.commissionedDay);
+      const mens = x.loan > 0 ? (operating ? `${fmt(x.loanPayment || privateMonthlyPayment(x.loan))}<br><small>${fmt(x.loanMonthsPaid || 0)} / ${fmt(PRIVATE.loanTermMonths)} payées${x.paymentShortfall > 0.5 ? ' · <span class="warn">en retard</span>' : ''}</small>` : '<small>à la mise en service</small>') : '—';
+      html += `<tr><td><b>${x.name}</b></td><td>${FACILITIES[x.type].name}</td><td>${st}</td><td>${f && !f.ruin && !x.closed ? cargo(FACILITIES[x.type].output, x.week.output * m) : '—'}</td><td>${x.closed ? '—' : fmtSigned(margin(x.week) * m)}</td><td class="${x.cash < 0 ? 'warn' : ''}">${fmt(x.cash)}${x.committedProjectCash > 1 ? `<br><small>dont ${fmt(x.committedProjectCash)} réservés au chantier</small>` : ''}</td><td>${fmt(x.loan)}${x.extraRepaid > 0.5 ? `<br><small>${fmt(x.extraRepaid)} remboursés d’avance</small>` : ''}</td><td>${mens}</td><td class="${(x.lossMonths || 0) >= 3 ? 'warn' : ''}">${x.closed ? '—' : `${fmt(x.lossMonths || 0)} / ${fmt(PRIVATE.bankruptMonths)}`}</td></tr>`;
     }
     html += '</table>';
   }
-  html += note(`Un investisseur emprunte à l’épargne (réserve privée : ${fmt(state.debt.reserve)}) quand une demande n’est pas servie par la production locale (importations, manques des ateliers, contrats d’export non livrés et accords non remplis) et que l’épargne garde au moins un mois de dépenses de l’État ; il bâtit, embauche, paie l’impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %), rembourse son prêt et verse le reste à ses propriétaires. Demande non servie ce mois : `
-    + PRIVATE.types.map(t => `${FACILITIES[t].name.toLowerCase()} ${fmt(sig[t] || 0)}`).join(', ') + '.');
-
-  html += note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10.');
-  return html;
+  html += '<h3>Dossiers d’investissement</h3>';
+  const queue = state.privateFinanceQueue || [], hist = state.privateFinanceHistory || [];
+  html += `<p>Depuis le début : ${fmt(F.filed || 0)} déposés, ${fmt(F.funded || 0)} versés, ${fmt(F.refused || 0)} refusés. Mensualités payées en entier : ${fmt(F.installmentsPaid || 0)} sur ${fmt(F.installments || 0)} ; remboursements anticipés : ${fmt(F.early || 0)} (${fmt(F.earlyPaid || 0)}).</p>`;
+  if (queue.length) html += '<table class="grid"><tr><th>Dossier</th><th>Déposé le</th><th>Décision le</th></tr>' + queue.map(q => `<tr><td>${privateRequestLabel(q)}${q.x != null ? ` en ${cellName(cellAt(q.x, q.y))}` : ''}</td><td>${shortDate(q.requestedDay)}</td><td>${shortDate(q.dueDay)}</td></tr>`).join('') + '</table>';
+  else html += note('Aucun dossier en attente.');
+  if (hist.length) html += '<h4>Décisions récentes</h4><table class="grid"><tr><th>Dossier</th><th>Décidé le</th><th>Résultat</th><th>Raison</th></tr>' + hist.slice(0, 12).map(q => `<tr><td>${privateRequestLabel(q)}</td><td>${shortDate(q.resolvedDay)}</td><td>${q.status === 'funded' ? 'versé' : '<span class="warn">refusé</span>'}${q.amount ? ` <small>(${fmt(q.amount)})</small>` : ''}</td><td><small>${q.reason}</small></td></tr>`).join('') + '</table>';
+  return html + note(`Un investisseur décidé dépose un dossier ; l’épargne privée (réserve : ${fmt(state.debt.reserve)}) le décide ${fmt(PRIVATE.requestDelayMonths)} mois plus tard, si le site est toujours possible et si elle garde ${fmt(PRIVATE.keepReserveMonths)} mois de dépenses de l’État. Le prêt couvre le chantier et ${fmt(PRIVATE.workingCapitalMonths)} mois de salaires de fonds de roulement ; il s’amortit sur ${fmt(PRIVATE.loanTermMonths)} mois à mensualité fixe, dont la première tombe à la mise en service du site (les mois de pertes ne se comptent aussi qu’à partir de là). La société rembourse d’avance la moitié de son bénéfice après impôt (${fmt(state.corporateTaxRate * 100)} %), au-delà de sa trésorerie protégée. Un agrandissement est budgété au devis plus ${fmt(PRIVATE.expansionOverrunShare * 100)} % de provision : d’abord les fonds propres, puis un crédit complémentaire ; à la fin du chantier, le crédit non utilisé retourne à l’épargne. Ce sont des affaires privées : le joueur ne décide rien.`);
+}
+// Économie › Secteur privé › Signaux d'investissement : par filière, la demande non servie estimée, puis la demande des ménages sur les marchés (lot R3)
+function privateSignalsHtml() {
+  const sig = privateSignals(), keys = PRIVATE_TYPE_LIST.filter(t => t in sig);
+  let html = '<h3>Signaux d’investissement</h3>';
+  html += '<table class="grid"><tr><th>Filière</th><th>Demande non servie estimée / mois</th><th>Signal</th><th>Ouverte au privé</th></tr>';
+  const open = privateTypes();
+  for (const t of keys) {
+    const v = sig[t] || 0;
+    html += `<tr><td>${FACILITIES[t].name}</td><td>${fmt(v)}</td><td>${v >= PRIVATE.minSignal ? '<span class="stamp">Au-dessus du seuil</span>' : 'sous le seuil'}</td><td>${open.includes(t) ? 'oui' : '<span class="warn">non : sous-sol</span>'}</td></tr>`;
+  }
+  html += '</table>' + note(`Seuil : ${fmt(PRIVATE.minSignal)} par mois. Chaque signal est la plus forte de ces demandes : ce qui s’importe faute de stock, les manques des ateliers, les contrats d’export non livrés et les accords non remplis, les pics d’export des ${fmt(PRIVATE.lookAheadMonths)} mois qui viennent, la demande projetée des matériaux de construction, la prévision des vivres (ménages, camps, contrats, moins la production et le stock commercial) et la demande des ménages non servie sur les marchés ; moins les invendus des producteurs et ce que produiront les sites en chantier ou déjà demandés. Une même demande ne compte donc jamais deux fois.`);
+  html += '<h3>Demande des ménages sur les marchés (quatre dernières semaines)</h3>';
+  const markets = Object.values(state.markets || {});
+  const gaps = Object.keys(GOODS).map(g => {
+    const demand = markets.reduce((t, mk) => t + marketPeriod(mk, g, 'demand', 4), 0), sold = markets.reduce((t, mk) => t + marketPeriod(mk, g, 'sold', 4), 0), unmet = markets.reduce((t, mk) => t + marketPeriod(mk, g, 'unmet', 4), 0);
+    return { g, demand, sold, unmet, value: marketUnmetMonthlyValue(g) };
+  }).filter(x => x.demand > 1e-6).sort((a, b) => b.value - a.value);
+  if (!gaps.length) return html + note('Aucune demande enregistrée sur les marchés : le tableau se remplit après les premiers achats.');
+  html += '<table class="grid"><tr><th>Bien</th><th>Demandé</th><th>Vendu</th><th>Non servi</th><th>Part non servie</th><th>Valeur du manque / mois</th></tr>';
+  for (const x of gaps) html += `<tr><td>${GOODS[x.g].name}</td><td>${fmt(tOf(x.g, x.demand))} t</td><td>${fmt(tOf(x.g, x.sold))} t</td><td class="${x.unmet > 1e-6 ? 'warn' : ''}">${fmt(tOf(x.g, x.unmet))} t</td><td>${fmt(x.unmet / x.demand * 100)} %</td><td>${fmt(x.value)}</td></tr>`;
+  return html + '</table>' + note('Quantités tirées des achats demandés par les ménages, bien par bien (suivi des échanges par marché, Commerce). Elles nourrissent les signaux ci-dessus, sans s’ajouter une seconde fois aux importations ni aux manques des ateliers.');
 }

@@ -67,7 +67,7 @@ On ajoute deux secteurs privés, **chacun agrégé en un seul acteur** pour ce j
 ### 7.4 Production
 
 - **Productivité revue à la baisse** : exploitation forestière 9 t par ouvrier et par mois (au lieu de 14) ; carrière 12 t (au lieu de 20) ; ferme vivrière inchangée (0,45 t).
-- **Scierie mécanique retirée** (c’est déjà une industrie, trop facile pour un État naissant). Remplacée par le **sciage artisanal** (scieurs de long en fosse) : équipe de 1 N et 1 Q, 10 t de bois scié par mois, 1,5 t de bois brut par tonne. La scierie mécanique reviendra plus tard par un PPP ou la technologie.
+- **Scierie mécanique retirée** (c’est déjà une industrie, trop facile pour un État naissant). Remplacée par le **sciage artisanal** (scieurs de long en fosse) : équipe de 1 N et 1 Q, 10 t de planches par mois, 1,5 t de bois brut par tonne. La scierie mécanique reviendra plus tard par un PPP ou la technologie.
 - **Palmeraies** : nouvelles cases à palmiers dans les basses terres humides (bords de lagune, vallée du fleuve), générées par la carte. Exploitation par cueillette et pressage : **60 kg d’huile de palme par ouvrier et par mois**, prix mondial **1 700 la tonne**. Produit d’exportation, vendu aussi en petite quantité aux ménages.
 
 ### 7.5 Budget de l’État
@@ -175,7 +175,7 @@ Chaque groupe a : effectif, actifs par qualification (N, Q, T, D), personnes à 
 
 | Pays | Achète | Vend |
 |---|---|---|
-| Visiwani | Bois brut, bois scié, calcaire, vivres (importe presque tout) | Biens de consommation, sel |
+| Visiwani | Bois brut, planches, calcaire, vivres (importe presque tout) | Biens de consommation, sel |
 | Bahari | Huile de palme, plus tard gomme et tabac | Outils, biens de consommation, fer |
 | Irin | Huile de palme | Fer, outils (moins chers, mais loin) |
 | Miji | Bois brut, calcaire | Biens de consommation, vivres |

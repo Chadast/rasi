@@ -64,7 +64,7 @@ const tOf = (g, q) => q * GOODS[g].tons;
 const qOf = (g, t) => t / GOODS[g].tons;
 // Poids d'une cargaison quand le bien ne se compte pas en tonnes (outils, biens de consommation : caisses de 50 kg)
 const tonsNote = (good, q) => GOODS[good].unit === 't' || GOODS[good].migrants ? '' : ` (${fmt(q * GOODS[good].tons)} t)`;
-// « 300 t de bois scié », mais « 5 charrettes à bœufs » et « 1 équipe de 5 ouvriers qualifiés (Q) »
+// « 300 t de planches », mais « 5 charrettes à bœufs » et « 1 équipe de 5 ouvriers qualifiés (Q) »
 const cargo = (good, q) => GOODS[good].fleet || GOODS[good].migrants ? `${fmt(q)} × ${GOODS[good].name.charAt(0).toLowerCase() + GOODS[good].name.slice(1)}` : `${qtyLabel(good, q)} ${ofGood(good)}`;
 
 function addLog(msg) {
@@ -137,6 +137,7 @@ function tick() {
     ['settleStateUse', settleStateUse],   //    rapprochement des stocks et de leurs propriétaires
     ['treasuryAdvances', treasuryAdvances], //  avances du Trésor aux entreprises à court de trésorerie, et remboursements
     ['firmsOverdraft', firmsOverdraft],   //    les sociétés privées à court empruntent à l'épargne
+    ['processPrivateFinanceQueue', processPrivateFinanceQueue], // dossiers des investisseurs privés arrivés à échéance : versés ou refusés
     ['payDividends', payDividends],       //    dividendes du mois
     ['expansionProgramsWeek', expansionProgramsWeek], //  chantiers programmés par les répartitions annuelles, à leur échéance
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade

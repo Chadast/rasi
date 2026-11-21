@@ -183,7 +183,7 @@ function entInvestStatus(t) {
       const q = Object.keys(def.max).find(x => o.posts(x) > Math.max(0, availableLabor(x) - corpsAtWork(x)));
       if (q) { why = why || `pas assez d’actifs ${q} libres pour ${o.label} (${fmtP(Math.max(0, availableLabor(q) - corpsAtWork(q)))} pour ${fmtP(o.posts(q))} postes)`; continue; }
       const m = Object.keys(o.spec.materials).find(g => physicalStock(g) < o.spec.materials[g]);
-      if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
+      if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
       if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
       return o.newSite ? { ok: true, newSite: true, cost: o.cost } : { ok: true, site: o.site, cost: o.cost };
     }
@@ -200,7 +200,7 @@ function entInvestStatus(t) {
   const spec = stoneSpec(PROJECTS[facilityTemplate(t)].levelSpec, stoneOfFacility(f)); // un niveau, à prix fixe, dans la pierre de sa nature
   for (const [m, q] of Object.entries(spec.materials)) {
     const have = physicalStock(m);
-    if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
+    if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
   }
   const cost = specCost(spec);
   const free = ent.cash - entSafetyReserve(t) - locked;
@@ -587,7 +587,7 @@ function sndForecastImports() {
     const weekly = snd.salesHist.reduce((t, h) => t + (h[g] || 0), 0) / Math.max(1, snd.salesHist.length) + (missed[g] || 0);
     const local = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0); // ce que les producteurs du pays ont déjà
     const sea = sumQty(state.ships, s => s.good === g && s.owner === 'snd' && s.status !== 'done');
-    const target = weekly * (leadWeeks(b.route) + D.coverWeeks);
+    const target = weekly * (orderedLeadWeeks(b.route) + D.coverWeeks);
     const need = Math.floor(target - Math.max(0, snd.stock[g] || 0) - sea - local);
     snd.forecast[g] = { weekly, target, stock: snd.stock[g] || 0, sea, need: Math.max(0, need) };
     if (need * GOODS[g].importPrice < TRADERS.minImportValue) continue;

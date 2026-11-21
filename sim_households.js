@@ -186,7 +186,7 @@ function housingWeek() {
     rec.rent = rentPaid;
     budget = 0;
   }
-  // 4. Le quai : abris et magasins en bois scié, payés par le Commerce
+  // 4. Le quai : abris et magasins en planches, payés par le Commerce
   for (const Pt of allPorts()) {
     const need = (QUAY_SHEDS[portLevel(Pt)] || 0) / WEEKS_PER_MONTH;
     if (need <= 0) { Pt.shedShort = false; continue; }

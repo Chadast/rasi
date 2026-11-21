@@ -175,7 +175,7 @@ const PROJECTS = {
     cat: 'production',
     name: 'Fosse de sciage de long',
     ministry: 'industry',
-    description: 'Scieurs de long en fosse : du bois scié à partir du bois brut, à la main. Mieux vaut l’ouvrir près de la forêt.',
+    description: 'Scieurs de long en fosse : des planches à partir du bois brut, à la main. Mieux vaut l’ouvrir près de la forêt.',
     site: 'land', repeatable: true,
     materials: { tools: 5, sawnWood: 2 },
     labor: { N: { monthMen: 3, max: 3 }, Q: { monthMen: 1, max: 1 } },

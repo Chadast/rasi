@@ -10,7 +10,7 @@
 // workers : l'unité est une équipe d'ouvriers étrangers qui rejoint la main-d'œuvre au débarquement
 const GOODS = {
   rawWood:   { name: 'Bois brut',          unit: 't',          tons: 1,    importPrice: 8 },
-  sawnWood:  { name: 'Bois scié',          unit: 't',          tons: 1,    importPrice: 28 },
+  sawnWood:  { name: 'Planches',           unit: 't',          tons: 1,    importPrice: 28, fp: true },
   iron:      { name: 'Fer en barres',      unit: 't',          tons: 1,    importPrice: 150 },
   limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
@@ -23,7 +23,7 @@ const GOODS = {
   charcoal:  { name: 'Charbon de bois',    unit: 't',          tons: 1,    importPrice: 150, localOnly: true },
   ironOre:   { name: 'Minerai de fer',     unit: 't',          tons: 1,    importPrice: 40,  localOnly: true },
   clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4,   localOnly: true },
-  bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30 },
+  bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30, fp: true },
   soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600, localOnly: true }, // savon local, prix de référence 0,6 le kg
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
@@ -59,15 +59,23 @@ const ENTERPRISES = {
 // ---------- Secteur privé (investisseurs) ----------
 // Un entrepreneur emprunte à l'épargne du pays (réserve privée), bâtit un site, le fait tourner, paie l'impôt sur les sociétés,
 // rembourse son prêt sur ses bénéfices et verse le reste à ses propriétaires (revenu des ménages). Une fois remboursé, il recommence.
+// Lot R3 : un investisseur décidé dépose un dossier ; l'épargne privée le décide un mois plus tard. Le prêt s'amortit sur 36 mois
+// (mensualité fixe, première échéance à la mise en service) ; la société rembourse d'avance la moitié de son bénéfice après impôt.
 const PRIVATE = {
   corporateTax: 0.15,        // impôt sur les sociétés : part du bénéfice du mois (réglable aux Finances)
   loanRate: 0.06,            // intérêt annuel du prêt, versé à l'épargne
-  repayShare: 0.6,           // part du bénéfice après impôt qui rembourse le prêt
+  repayShare: 0.5,           // part du bénéfice après impôt qui rembourse le prêt en plus de la mensualité (au-delà de la trésorerie protégée)
   keepReserveMonths: 1,      // l'épargne garde au moins un mois de dépenses récurrentes de l'État
-  maxProjects: 2,            // chantiers privés en même temps
-  workingCapitalMonths: 2,   // fonds de roulement emprunté avec le chantier (mois de salaires)
+  maxProjects: 2,            // chantiers privés en même temps (dossiers en attente compris)
+  workingCapitalMonths: 6,   // fonds de roulement emprunté avec le chantier (mois de salaires)
+  requestDelayMonths: 1,     // délai entre le dossier de l'investisseur et la décision de l'épargne
+  loanTermMonths: 36,        // durée du prêt : mensualité fixe
+  expansionOverrunShare: 0.10, // provision de dépassement ajoutée au devis d'un agrandissement privé
+  decisionsPerMonth: 4,      // dossiers déposés par mois au plus
+  lookAheadMonths: 24,       // horizon des pics d'exportation (signal)
+  stockHorizonMonths: 3,     // le stock commercial couvre 3 mois de demande (signal des vivres)
   minSignal: 300,            // valeur mensuelle de la demande non servie qui décide un investisseur
-  types: ['farm', 'logging', 'quarry', 'palm', 'sawpit', 'fishery', 'charcoal', 'clayPit', 'brickworks'],
+  types: 'all',              // tous les sites de FACILITIES sont ouverts au privé (PRIVATE_TYPE_LIST), sous réserve du sous-sol et de la doctrine
   bankruptMonths: 6,         // mois de pertes d'affilée avant la faillite
 };
 
@@ -188,14 +196,15 @@ const FACILITIES = {
   // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
   soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3 },
              crew: { N: 2, Q: 1 }, crewOutputMonth: 0.15, max: { N: 6, Q: 3 }, start: { N: 2, Q: 1 } },
-  // Sciage de long : 1 N + 1 Q → 15 t de bois scié par mois, 1,25 t de bois brut par tonne
+  // Sciage de long : 1 N + 1 Q → 15 t de planches par mois, 1,25 t de bois brut par tonne
   // (juste rentable près de la forêt, à perte si le bois brut vient de loin ; à calibrer)
   sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,
              crew: { N: 1, Q: 1 }, crewOutputMonth: 15, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
 };
+const PRIVATE_TYPE_LIST = PRIVATE.types === 'all' ? Object.keys(FACILITIES) : PRIVATE.types.slice();
 // Tampon des sites primaires (forêts, carrières, mines, argile) : un parc de stockage sur le site, de 3 mois de production à
 // plein effectif (il grandit avec les niveaux). Le site ne s'arrête que si son propre tampon est plein. Le parc est compris
-// dans le coût de construction : par 100 t de tampon, 3 t de bois scié et 1 mois-homme N de plus (palissade, appentis, aire).
+// dans le coût de construction : par 100 t de tampon, 3 t de planches et 1 mois-homme N de plus (palissade, appentis, aire).
 const SITE_BUFFER = { months: 3, types: ['logging', 'quarry', 'ironMine', 'clayPit'], perHundredT: { sawnWood: 3 }, laborNPerHundredT: 1 };
 // Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics : ce que le Trésor verse sur
 // l'année civile aux entreprises publiques de production (avances de trésorerie, compléments des chantiers programmés ; pas la

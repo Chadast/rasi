@@ -45,6 +45,9 @@ function newGame(seed = MAP.seed) {
     gold: { outState: 0, outPrivate: 0, in: 0 }, // or sorti (importations payées à l'étranger) et entré (exportations), en cumul
     pendingCapital: 0,  // capital versé aux entreprises, payé au prochain tick
     firms: [],          // sociétés privées : trésorerie, prêt, comptes, comme une entreprise
+    privateFinanceQueue: [], privateFinanceHistory: [], // lot R3 : dossiers des investisseurs en attente, 100 derniers décidés
+    privFin: { filed: 0, funded: 0, refused: 0, installments: 0, installmentsPaid: 0, early: 0, earlyPaid: 0 }, // compteurs du financement privé
+    financeR3: true,
     corporateTaxRate: PRIVATE.corporateTax,
     pendingSubsidies: 0,
     month: 0,           // mois de la date courante (pour les dividendes)

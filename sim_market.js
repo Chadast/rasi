@@ -765,7 +765,7 @@ function producerCostsWeek() {
   }
 }
 // ================= Demande projetée des matériaux de construction (Spin V3, lot 2) =================
-// Pour le calcaire, les briques, les outils, le bois scié et le bois brut, la demande de l'année qui vient part de l'année
+// Pour le calcaire, les briques, les outils, les planches et le bois brut, la demande de l'année qui vient part de l'année
 // écoulée : ce que la construction et le logement en ont pris grandit comme la construction projetée (sa part du PIB appliquée
 // au PIB projeté), les autres usages restent, les contrats d'export ajoutent leurs volumes. Le bois brut et les outils sont
 // hybrides : leur indice a deux parts (construction, intrants), égales au départ, recalibrées tous les 5 ans.

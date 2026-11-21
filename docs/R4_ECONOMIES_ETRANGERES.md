@@ -62,7 +62,7 @@ Dans les listes : « importe X % » = part du besoin achetée à l'étranger. Ce
 2. **Pas de vivres en trop, pas d'élevage** : un pays qui manque de vivres importe ses bœufs sur pied et les abat (Visiwani).
 3. **La viande est un produit de luxe** : un pays pauvre en mange peu, un pays riche beaucoup. *(proposé)* La demande de bœufs suit la richesse plus fort que les autres biens : richesse à la puissance 1,5 pour la viande, au lieu de 0,35 pour le reste. Agba, pauvre, en achète peu ; Bahari et Irin beaucoup.
 4. **Productivité par secteur, cohérente avec le texte** : avancée, moyenne ou faible, secteur par secteur (agriculture, élevage, pêche, forêt, mines, industrie, cultures d'exportation). Elle fait le PIB et la richesse de chaque pays, et explique ses parts importées. Bahari : avancée partout. Irin : avancée dans l'industrie, moyenne ailleurs. Aarin : faible, sauf l'élevage moyen. Agba : moyenne dans les mines, faible ailleurs *(proposé)*. Miji : moyenne dans l'industrie et la pêche, faible en matières premières *(proposé)*. Visiwani : avancée dans les cultures d'exportation, faible ailleurs *(proposé)*.
-5. **« Bois scié » devient « planches » dans tout le jeu** (textes visibles). Petit lot à part, au plan de reprise.
+5. **« Planches » devient « planches » dans tout le jeu** (textes visibles). Petit lot à part, au plan de reprise.
 6. **Produits à venir**, déjà écrits dans les profils mais sans effet tant qu'ils n'existent pas :
    - le **charbon minéral** (Agba l'exporte, Miji en importe massivement, Irin un peu) ;
    - le **poisson séché, fumé ou en conserve**, à la mise à jour de la pêche : le besoin de poisson de chaque pays existe, rempli par du poisson frais ou conservé ; un pays qui ne pêche pas assez importera du poisson conservé.

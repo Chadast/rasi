@@ -273,7 +273,7 @@ const nationalStock = g => warehouses().reduce((s, w) => s + (w.stock[g] || 0), 
 function warehouseExpandCell(w) {
   const busy = state.projects.find(p => p.type === 'expand' && p.warehouseId === w.id && p.status === 'active');
   const g = warehouseGrowth(w), ext = g.kind === 'extension', cost = fmt(specCost(g.spec));
-  const tip = `title="${ext ? `Le bâtiment est plein (${fmt(whBuildingSize(w))} niveaux) : une extension en ajoute ${fmt(BUILDING.extensionPlaces)}, pour la moitié du prix d’un entrepôt ; chaque niveau se paie ensuite à son prix.` : 'Un niveau à prix fixe, surtout en bois scié et en briques.'}"`;
+  const tip = `title="${ext ? `Le bâtiment est plein (${fmt(whBuildingSize(w))} niveaux) : une extension en ajoute ${fmt(BUILDING.extensionPlaces)}, pour la moitié du prix d’un entrepôt ; chaque niveau se paie ensuite à son prix.` : 'Un niveau à prix fixe, surtout en planches et en briques.'}"`;
   if (isPortDepot(w)) return busy ? `<small><a href="#" data-action="open-project" data-id="${busy.id}">docks : ${busy.extension ? 'extension' : 'agrandissement'} ${fmt(busy.progress * 100)} %</a></small>`
     : button('expand-warehouse', ext ? `Extension des docks, ${cost}` : `Agrandir les docks (+${fmt(WAREHOUSE.capacityT)} t), ${cost}`, `data-id="${w.id}" ${tip}`);
   const lvl = w.level || 1;

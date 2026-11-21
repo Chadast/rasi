@@ -68,7 +68,7 @@ function buildingSpecs(type) {
     out.push(`<b>Déchargement</b> : ${fmt(L.unload)} t par semaine (plage : ${fmt(PORT_LEVELS.beach.unload)} t)`);
     out.push(`<b>Entrepôt du port</b> : ${fmt(L.capacityT)} t ; plein, les navires attendent au mouillage`);
     out.push(`<b>Fonctionnement</b> : ${fmt(L.opexMonth)} par mois (Commerce), ${crewText(L.staff)} de dockers et d’entretien`);
-    if (QUAY_SHEDS[portKey]) out.push(`<b>Abris du quai</b> : ${fmt(QUAY_SHEDS[portKey])} t de bois scié par mois ; sans eux, le quai tourne à ${fmt(QUAY_SHEDS.shortQuay * 100)} %`);
+    if (QUAY_SHEDS[portKey]) out.push(`<b>Abris du quai</b> : ${fmt(QUAY_SHEDS[portKey])} t de planches par mois ; sans eux, le quai tourne à ${fmt(QUAY_SHEDS.shortQuay * 100)} %`);
   }
   if (eff.warehouse) {
     out.push(`<b>Capacité</b> : ${fmt(WAREHOUSE.capacityT)} t, agrandissable par niveaux (en briques, 1 ha de terre par niveau)`);
