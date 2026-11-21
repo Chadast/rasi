@@ -30,11 +30,12 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 |---|---|---|---|---|
 | **R0** | Découper la vraie base en fichiers par système, sans rien changer | disposition de l'archive | — | rien : prêt |
 | R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | rien (décidé le 21 novembre) |
-| R1b | « Bois scié » devient « planches » dans tous les textes visibles (le code garde `sawnWood`) ; délai d'une commande par mer (aller commander, puis la traversée) | tes décisions du 21 novembre | fait avec le prochain lot lancé après R2 (sans doute R3) | rien |
+| R1b | « Bois scié » devient « planches » dans tous les textes visibles (le code garde `sawnWood`) ; délai d'une commande par mer (aller commander, puis la traversée) | tes décisions du 21 novembre | fait avec R3 | rien |
 | R2 | Chaîne commerciale : dépôts au départ, faillites, négociants avec le temps, matériaux chez les marchands, licences des commerçants ; zones de commerce de l'archive | audit de la chaîne commerciale | R1 | rien (décidé le 21 novembre) |
 | R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur | archive | R2 | rien |
 | R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
-| R3 | Financement privé avec délai (1 mois), agrandissements privés, chantiers privés qui achètent aux marchands | archive | R2 | rien |
+| R3 | Financement privé avec délai (1 mois), prêts à mensualité fixe, agrandissements privés avec provision de 10 %, tous les sites ouverts au privé, nouveaux signaux ; avec R1b | archive | R2 | rien |
+| R2b | Les commerçants achètent dans les entrepôts (de distribution, ou dédiés au bien), plus directement aux producteurs : sans un tel entrepôt, un bien n'atteint pas le marché | ta décision (fin de R2) | R3 | rien |
 | R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R5 | rien (note R4 réglée le 21 novembre) |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) | archive | R11 | place des pêcheries |
 | R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
@@ -163,9 +164,34 @@ Dotation de la commission (120 000 la première année, puis 20 % du PIB, au plu
 
 D'abord **une conception écrite ensemble** (`docs/MINISTERES_EN_DONNEES.md`) : pour chaque ministère, ses directions et leurs pages, avec l'objectif de moins de pages par ministère ; une direction se lit comme un dossier du classeur (exemple : Commerce › Marché intérieur, avec les commerçants et les prix intérieurs) ; pas de « page suivante ». Puis le code : `MINISTRIES` en données (archive) qui construit les secrétariats de la vraie base (`SECRETARIATS`, `splitPage`, `secretariatPage`), sans page vide. Fichiers : `data_institutions_publiques`, `ui_secretariats`, `ui_bureaux`.
 
-### R3 — Financement privé avec délai
+### R3 — Financement privé avec délai, et R1b (consigne complète)
 
-Nouveauté 1 de l'archive : dossier de l'investisseur, décision **1 mois** plus tard, prêt sur 36 mois à mensualité fixe, remboursement anticipé, fonds de roulement, agrandissements privés avec 10 % de marge sur le devis, tous les types de sites ouverts au privé, nouveaux signaux ; pages « Santé du secteur privé » et « Signaux d'investissement ». Fichiers : `sim_private`, `data_production`, et les pages du secteur privé.
+Tout est décidé (audit de l'archive, décisions du 21 novembre). Deux parties : **A**, le financement privé de l'archive (nouveauté 1, avec un délai de décision d'**1 mois** au lieu de 3) ; **B**, le lot R1b (« planches » et délai d'une commande par mer, section R1b ci-dessus), fait dans le même lot. Les chantiers privés achètent déjà chez les marchands depuis R2 : ne pas y toucher. Ne pas commencer le patch des commerçants qui achètent dans les entrepôts (R2b).
+
+**A. Financement privé** (référence : archive `sim_private.js` l. 1-240 et 457-610, `data_production.js` l. 306-329 et 1055, `ui_enterprises_trade.js` l. 236-278 ; archive en lecture seule) :
+
+1. **Dossier de l'investisseur, décision 1 mois plus tard** (`PRIVATE.requestDelayMonths: 1` ; `queuePrivateFinance`, `processPrivateFinanceQueue`). Quand un signal décide un investisseur (comme aujourd'hui), il dépose un dossier : site neuf, agrandissement de son site, ou reprise d'une friche. Un mois plus tard, l'épargne privée décide, en vérifiant à cette date que le site est toujours possible et que l'épargne garde son plancher (`keepReserveMonths`) : versé, ou refusé avec sa raison. Une ligne au journal dans les deux cas ; les dossiers en attente et les 100 derniers décidés sont gardés. Pas de doublon (même genre, même type, même case). Le joueur ne décide rien : ce sont des affaires privées.
+2. **Prêt sur 36 mois à mensualité fixe** (`loanTermMonths: 36`, `privateMonthlyPayment`, au taux `loanRate` plus l'effet des choix fondateurs). La première mensualité tombe à la mise en service du site, pas pendant le chantier ; les mois de pertes ne se comptent aussi qu'à partir de la mise en service. **Remboursement anticipé** décidé par la société elle-même : la moitié de son bénéfice après impôt (`repayShare: 0.5`), au-delà de sa trésorerie protégée (fonds de roulement et sommes engagées dans ses chantiers), rembourse le prêt en plus de la mensualité (`overpayPrivateLoan`). Pas de bouton pour le joueur (l'archive en avait un : l'État ne gère pas les sociétés privées).
+3. **Fonds de roulement de 6 mois** de salaires, emprunté avec le chantier (`workingCapitalMonths: 6`, au lieu de 2).
+4. **Agrandissements privés avec une provision de 10 %** (`expansionOverrunShare: 0.10`), par le même dossier à 1 mois : budget = devis × 1,10 ; d'abord les fonds propres (au-delà de la trésorerie protégée), puis un crédit complémentaire de l'épargne ; un dépassement au-delà de la provision se paie sur les fonds propres, puis sur l'épargne (`fundPrivateProjectOverrun`) ; à la fin du chantier, les fonds non dépensés se libèrent et la part de crédit inutilisée se rembourse aussitôt (`settlePrivateExpansionFinance`). Les règles d'agrandissement de la vraie base ne changent pas (niveaux, extensions, terre, gisement, forêt : « Bâtiments : site neuf, niveaux et extensions » dans `CLAUDE.md`).
+5. **Tous les types de sites ouverts au privé** (`PRIVATE.types: 'all'`, `PRIVATE_TYPE_LIST`), toujours dans la limite de la propriété du sous-sol (`privateTypes`, `MINING_TYPES`) et de la doctrine industrielle.
+6. **Nouveaux signaux** (archive `privateSignals`) : les pics des contrats d'export sur 24 mois (`exportPeakAhead`, `lookAheadMonths: 24`), la prévision des vivres (`foodForecastSignal` : demande attendue des ménages, des camps et des contrats moins la production prévue et le stock commercial, `commercialStock`), la demande des ménages non servie sur les marchés (`marketUnmetMonthlyValue`, d'après le suivi des échanges de R2). **Garder** les signaux de la vraie base : ce qui s'importe faute de stock, les invendus déduits, la demande d'export (patch 2, lot 7) et la **demande projetée des matériaux de construction** (spin V3, lot 2). Une même demande ne compte jamais deux fois. Au plus 4 décisions par mois (`decisionsPerMonth: 4`) ; `maxProjects` reste 2.
+7. **Deux pages** dans Économie › Secteur privé : « **Santé du secteur privé** » (par société : activité, état, production du mois, marge du mois, trésorerie, prêt restant, mensualité, mois de pertes ; puis les dossiers en attente et les décisions récentes avec leur raison) et « **Signaux d'investissement** » (par filière : demande non servie estimée par mois et signal face au seuil ; puis la demande des ménages sur les marchés des 4 dernières semaines). Une information, une page : si la page « Secteur privé » montre déjà un tableau des sociétés, fondre plutôt que copier.
+
+**Parties antérieures** (une seule fois) : le prêt restant de chaque société devient un prêt à mensualité fixe sur 36 mois à partir du chargement ; son fonds de roulement ne change pas ; aucun dossier en attente.
+
+**B. R1b** : tout ce que dit la section « R1b — « Planches » et délai des commandes par mer » ci-dessus (les deux points), avec ses vérifications.
+
+**Documents** : `CLAUDE.md` (« Secteur privé » dans « Ajouts après le jalon 9 », « Bâtiments » pour la provision des agrandissements privés, les routes et le délai des importations, « bois scié » partout, et une section « Lot R3 » à la fin), `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION` dans `index.html`.
+
+**Vérifier** (chiffres dans le compte rendu) :
+- 3 ans sans joueur, avant et après R3 (outil de partie sans joueur de R0 : lire son `LISEZMOI.txt`) : dossiers déposés, versés, refusés (et pourquoi), sites privés bâtis, mensualités payées, remboursements anticipés, faillites ; aucune erreur ;
+- un agrandissement privé lancé à la main : la provision de 10 %, ce qui vient des fonds propres et du crédit, ce qui est rendu à la fin ;
+- une commande par mer à Bahari : « commande en cours » puis traversée, 8 semaines en tout, fret inchangé ; une commande par terre : délai inchangé ; la cargaison d'un contrat d'achat régulier : une seule traversée ;
+- plus aucun « bois scié » dans un texte visible (recherche dans le code, puis les bureaux qui en parlent) ;
+- une partie sauvegardée avant R3 se charge ; toutes les pages de l'Économie et du Commerce s'affichent.
+
+**Fichiers** : `data_production`, `sim_private`, `sim_construction`, `sim_market` (signaux du marché), les pages du secteur privé (voir `docs/CARTE_DU_CODE.md`), `ui_secretariats` ; pour R1b, les fichiers que la carte du code donne pour `GOODS`, `ROUTES`, les importations et les navires, et tous les fichiers qui écrivent « bois scié » dans un texte visible.
 
 ### R4 — Économies étrangères et relations extérieures
 
