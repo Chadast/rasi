@@ -316,11 +316,13 @@ function corpsStateOf(p) {
   if (p.hold) return 'suspendu';
   if (p.status === 'queued') return 'en file, attend une place';
   const need = q => p.labor[q] && p.laborDone[q] < p.labor[q].monthMen - 1e-9 && !p.workers[q];
-  const miss = (p.blockers || []).some(b => /manque/.test(b));
+  const bl = p.blockers || [], miss = bl.some(b => /manque/.test(b)) || (!p.working && p.limiting === 'matériaux');
   const waits = ['N', 'Q'].filter(need);
   if (waits.length) return `attend des ouvriers ${waits.join(' et ')}`;
   if (miss) return 'attend des matériaux';
-  return p.working ? 'au travail' : 'à l’arrêt';
+  if (bl.some(b => /camp/.test(b))) return 'attend le ravitaillement du camp';
+  if (!p.working && p.limiting === 'ouvriers') return 'attend des ouvriers';
+  return p.working ? 'au travail' : bl.length ? 'à l’arrêt : ' + bl[0] : 'démarre';
 }
 function corpsDeployHtml() {
   const list = worksOrder();

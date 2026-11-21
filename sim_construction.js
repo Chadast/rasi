@@ -178,17 +178,17 @@ function planAt(p, c) {
 }
 // Totaux d'un bon de commande : nombre de chantiers, coût, matériaux (camps compris)
 function orderTotals(p) {
-  const t = { n: 0, cost: 0, materials: {} };
+  const t = { n: 0, cost: 0, materials: {}, camp: {} }; // materials : sans les camps ; camp : baraques et outillage des camps, à part
   for (const l of orderLines(p)) {
     const c = cellAt(l.x, l.y), q = l.qty || 0;
     if (!c || q <= 0) continue;
     const x = p.x, y = p.y;
     p.x = c.x; p.y = c.y;
-    const plan = projectPlan(p), all = { ...p.materials };
-    if (p.status === 'draft' && needsCamp(p)) for (const [g, k] of Object.entries(campKit(p))) all[g] = (all[g] || 0) + k;
+    const plan = projectPlan(p), kit = p.status === 'draft' && needsCamp(p) ? campKit(p) : {};
     p.x = x; p.y = y;
     t.n += q; t.cost += plan.total * q;
-    for (const m in all) t.materials[m] = (t.materials[m] || 0) + all[m] * q;
+    for (const m in p.materials) t.materials[m] = (t.materials[m] || 0) + p.materials[m] * q;
+    for (const m in kit) t.camp[m] = (t.camp[m] || 0) + kit[m] * q;
   }
   return t;
 }

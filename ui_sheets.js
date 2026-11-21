@@ -85,7 +85,7 @@ function orderSheetHtml(p) {
     <div class="bureau-body order-sheet">
     <p>${tpl.description}</p>
     <h4 class="order-h">Par unité</h4>
-    <table class="grid"><tr><th>Coût prévu</th><th>Matériaux</th><th>Travail (effectif maximal)</th><th>Durée minimale</th><th>Retour en or</th></tr><tr>
+    <table class="grid"><tr><th>Coût prévu</th><th>Matériaux (hors camp)</th><th>Travail (effectif maximal)</th><th>Durée minimale</th><th>Retour en or</th></tr><tr>
       <td>${fmt(plan0.total)}</td>
       <td>${Object.keys(p.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, p.materials[m])}`).join(', ') || '—'}</td>
       <td>${Object.entries(p.labor).map(([q, l]) => `${q} : ${fmt(l.monthMen)} mois-h. (${fmt(l.max)} au plus)`).join(' ; ')}</td>
@@ -106,7 +106,8 @@ function orderSheetHtml(p) {
   const off = own ? null : offProgramImpact(tot.cost); // objectifs annuels : une commande hors programme
   const bad = lines.every(l => orderCap(p.type, cellAt(l.x, l.y)).max < 1);
   html += `<h4 class="order-h">Totaux</h4><table>${row('Chantiers', fmt(tot.n))}${row('Coût prévu', `<b>${fmt(tot.cost)}</b>`)}`
-    + `${row('Matériaux', Object.keys(tot.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.materials[m])}`).join(', ') || '—')}</table>`;
+    + `${row('Matériaux (sans les camps)', Object.keys(tot.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.materials[m])}`).join(', ') || '—')}`
+    + `${Object.keys(tot.camp).length ? row('Matériel des camps (en plus)', Object.keys(tot.camp).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.camp[m])}`).join(', ')) : ''}</table>`;
   if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; les chantiers passent devant ceux du programme encore en file. `
     + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
   const label = own ? 'Lancer' + (tot.n > 1 ? ` ${fmt(tot.n)} chantiers` : ' le chantier') : `${off ? 'Commander hors programme' : 'Commander'} ${fmt(tot.n)} chantier${tot.n > 1 ? 's' : ''}`;
