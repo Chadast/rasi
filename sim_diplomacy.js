@@ -959,7 +959,7 @@ function foreignBuyPrice(c, g) {
   return { ...k, reference: GOODS[g].importPrice, price: E + GOODS[g].importPrice * (k.coef - 1), exportPrice: E };
 }
 // Chaque mois : les volumes que chaque pays achète à Rasi (débouché = importation × part captable) et vend à Rasi (ses familles sans
-// importation), avec leurs prix, remplacent les tables fixes
+// importation : capacité productive × la même part de base que Rasi capte chez lui), avec leurs prix, remplacent les tables fixes
 function refreshMarkets() {
   for (const c in FOREIGN_PROFILE) {
     const M = MARKETS[c], P = FOREIGN_PROFILE[c];
@@ -976,7 +976,7 @@ function refreshMarkets() {
       }
       if (G.import === 0) { // ce que le pays vend : une petite part de ce qu'il consomme (fer : de ce qu'il exporte)
         const flow = g === 'iron' ? ironProduction(c) * (P.ironExportRatio || 0) / (1 + (P.ironExportRatio || 0)) : consumptionYear(c, g) * ((P.sellScale || {})[g] || 1);
-        const vol = toUnits(g, flow * DEMAND.sellShare / 12);
+        const vol = toUnits(g, flow * (DEMAND.baseShare[c] || 0) / 12); // miroir : la part que Rasi capte chez eux, appliquée à leur capacité productive
         if (vol >= 1) M.sells[g] = [Math.max(1, Math.round(vol * DEMAND.minOfferShare)), Math.round(vol), ...((SELL_FACTORS[c] || {})[g] || DEMAND.sellFactor)];
       }
     }

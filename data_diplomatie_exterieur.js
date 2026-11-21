@@ -130,7 +130,6 @@ const DEMAND = {
   minOfferShare: 0.02,      // une offre propose au moins 2 % du débouché
   unlimited: 100000,        // le marché lointain : sans limite pratique (le quai de Rasi limite)
   unlimitedGoods: ['palmOil', 'fish', 'soap'],
-  sellShare: 0.02,          // ce qu'un pays peut vendre à Rasi : 2 % de sa consommation (ou de ses exportations de fer), par mois
   sellFactor: [0.9, 1],     // prix de vente par défaut, en part du prix mondial (les prix de vente ne changent pas dans le lot R4)
 };
 // Le prix d'achat d'un pays pour un bien : prix de référence (prix mondial) × productivité du secteur du bien × demande × niveau de vie,
