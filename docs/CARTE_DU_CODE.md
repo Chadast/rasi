@@ -1,0 +1,381 @@
+# Carte du code
+
+Le code du jeu est rangé en fichiers par système, à la racine du projet. Les trois anciens fichiers (`data.js`, `sim.js`, `ui.js`) ont été découpés au lot R0 sans changer une ligne de code. Lire cette carte pour trouver où se trouve une fonction, puis ne lire que le fichier concerné (avec Grep, pas en entier).
+
+La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau `SCRIPTS`, version unique `VERSION`). Tous les fichiers partagent la même portée globale (scripts classiques, pas de modules) : un nom déclaré dans un fichier se lit dans les autres, **mais seulement à l'exécution d'une fonction**, jamais pendant le chargement d'un fichier antérieur dans l'ordre.
+
+## Où mettre quoi
+
+- Un ajout va dans le **fichier de son système** (voir les lignes ci-dessous) : une valeur ou un gabarit dans `data_*`, une règle dans `sim_*`, un affichage dans `ui_*`.
+- **Ordre au chargement** : une instruction exécutée au chargement (hors d'une fonction : un objet qui lit une autre constante, une boucle qui complète une table) doit venir **après** ce qu'elle lit dans l'ordre des scripts. Sinon, la mettre dans le fichier de ce dont elle dépend, juste après. Les fonctions, elles, peuvent appeler n'importe quel fichier.
+- Un **nouveau fichier** seulement pour un système nouveau : l'ajouter à `SCRIPTS` dans `index.html`, à sa place dans l'ordre, ici (une ligne), et le signaler.
+- Ce que le lot R0 a déplacé pour l'ordre au chargement : la boucle des tampons des sites primaires (`SITE_BUFFER`) est dans `data_projets.js` juste après `PROJECTS` ; `BUREAU_VIEWS` et `BUREAU_REFORMS` sont dans `ui_summaries.js` juste après `worksSummary`.
+- Les fichiers d'une même famille se suivent dans cet ordre : données, puis simulation, puis interface.
+
+## Données (`data_*.js`, valeurs et définitions)
+
+| Fichier | Lignes | Contenu |
+|---|---|---|
+| `data_core.js` | 24 | données de base : constantes de temps (semaines, marche) et départ de 1860 (date, stock de départ). |
+| `data_population.js` | 98 | données de la population : salaires, ménages, groupes (Fondateurs, contractuels, migrants), corps des ouvriers, mécontentement, immigration, logement, qualifications et camps. |
+| `data_production.js` | 213 | données de production : biens (GOODS), entreprises publiques, secteur privé, friches, agrandissements, effectifs, demande de la construction, comptes annuels, répartition du dividende, sites et tampons. |
+| `data_diplomatie_exterieur.js` | 154 | données de l'extérieur : marchés et pays voisins, demande extérieure, transit, missions, prêteurs, prêts, accords commerciaux, renouvellements et négociation. |
+| `data_freight_logistique_commerce_prix.js` | 186 | données de logistique et de commerce : charrettes et entrepôts, routes et fret, douane, exportations, commerçants, prix intérieurs, Société nationale de distribution, importations et ports. |
+| `data_projets.js` | 323 | données des projets : concessions, catégories, gabarits de chantiers (PROJECTS), résidence, bourgs. |
+| `data_construction.js` | 68 | données de construction : réglages des bâtiments par nature (BUILDING), calculés une fois au chargement. |
+| `data_carte_espace.js` | 89 | données de la carte et de l'espace : surfaces utiles, carte et terrains, forêts, palmeraies, gisements, vitesses du jeu et calques. |
+| `data_research.js` | 74 | données de la recherche : étapes, réglages et améliorations (TECHS) de la première tranche. |
+| `data_institutions_publiques.js` | 535 | données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations, licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels. |
+
+## Simulation (`sim_*.js`)
+
+| Fichier | Lignes | Contenu |
+|---|---|---|
+| `sim_core.js` | 160 | noyau de la simulation : outils (arrondis, formats, cases, aléa), objet d'état, avance du jour et tick hebdomadaire. |
+| `sim_map.js` | 241 | carte : génération, altitudes, gisements, temps de trajet à pied et en charrette, chemins (Dijkstra). |
+| `sim_state.js` | 116 | nouvelle partie : construction de l'état de départ (newGame). |
+| `sim_save.js` | 160 | sauvegarde : migrations des parties antérieures, clé et version de sauvegarde, application d'un état chargé. |
+| `sim_logistics.js` | 699 | logistique : ports, quais, entrepôts, transport à terre, charrettes, navires, flux automatiques, ventes sous accord commercial et Société nationale de transport. |
+| `sim_trade.js` | 262 | commerce extérieur : importations, routes, fret et prix, douane, accords, politique commerciale par famille, licences. |
+| `sim_diplomacy.js` | 927 | diplomatie : missions commerciales, contrats entre États, négociation, prêts et pays voisins (demande extérieure, transit). |
+| `sim_finance.js` | 896 | finances : couverture et population, flux de monnaie, plafond des Travaux publics, chantiers suspendus, robinet des entreprises publiques, dette, impôts, solde et audit de la monnaie. |
+| `sim_labor.js` | 249 | travail : budget de fonctionnement des ministères (OPEX), corps des ouvriers, marché du travail, ajustement des effectifs. |
+| `sim_government.js` | 679 | gouvernement : postes pourvus, fondation des ministères, ministres, sièges, portefeuilles, recommandations, dossiers. |
+| `sim_construction.js` | 663 | construction : file des chantiers des Travaux publics, camps, lancement, avancement, ouvriers et matériaux des chantiers. |
+| `sim_roads.js` | 204 | pistes et routes : tracé, segments d'une journée, camps mobiles, fronts de chantier. |
+| `sim_population.js` | 340 | population : santé, fièvres, naissances et décès, immigration et passagers, où vivent les gens. |
+| `sim_households.js` | 390 | ménages : revenus, panier, épargne, indépendants, répartition des actifs, logement et places. |
+| `sim_market.js` | 718 | marchés : ventes par produit, Société nationale de distribution, entreprises publiques (trésorerie, invendus), commerçants, panier et salaires, prix intérieurs, demande projetée des matériaux de construction. |
+| `sim_production.js` | 376 | production locale : sites en régie, ateliers et intrants, tampons, forêts, emprises, production hebdomadaire. |
+| `sim_enterprises.js` | 744 | entreprises publiques : comptes, dividendes, investissement et expansion, répartition annuelle, rapports et comptes annuels, journal de caisse. |
+| `sim_private.js` | 352 | secteur privé : investisseurs, chantiers privés, sociétés, faillites et friches. |
+| `sim_research.js` | 345 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |
+| `sim_prospection.js` | 180 | prospection et administration prévue : équipe permanente, campagnes, études de gisements, bureaux programmés. |
+| `sim_space.js` | 137 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
+| `sim_alerts.js` | 213 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
+| `sim_journal.js` | 177 | journal des choix : audit et équilibrage, relevés, bilans annuels, export CSV. |
+| `sim_plan.js` | 831 | objectifs annuels : objectifs, marche à suivre, programme, ouverture et validation de l'écran d'octobre, budget, bilan et exceptions. |
+
+## Interface (`ui_*.js`)
+
+| Fichier | Lignes | Contenu |
+|---|---|---|
+| `ui_clock_view.js` | 97 | interface : horloge (vitesses, boucle d'images), canevas, zoom, calques, état de la vue. |
+| `ui_dialogs.js` | 348 | interface : dialogues (district, fondation), écran des objectifs annuels, comptes annuels, vue d'une case en grand. |
+| `ui_map.js` | 496 | interface : dessin de la carte (fond en cache, repères, camps, navires). |
+| `ui_panels.js` | 371 | interface : bandeau du haut, infobulle de survol, gabarits HTML, panneau de la case, volet du bas. |
+| `ui_directions_research.js` | 235 | interface : pages de direction, bancs de poisson, recherche (timbres, programmes, échelles), thèmes de séries. |
+| `ui_secretariats.js` | 307 | interface : secrétariats (SECRETARIATS), contenu de leurs sections (SEC_FN), cache de vues. |
+| `ui_bureaux.js` | 476 | interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, Journal officiel, rapports annuels. |
+| `ui_prospection.js` | 149 | interface : prospection (équipe, campagnes, cases à étudier, gisements) et prix intérieurs. |
+| `ui_finance.js` | 451 | interface : Finances (synthèse, plafonds, défaut du Trésor, ventes, audit, PIB, balance des paiements, projections). |
+| `ui_economy.js` | 293 | interface : Économie (structure des coûts, logement, commission, synthèses de l'industrie, des mines et de l'économie). |
+| `ui_enterprises_trade.js` | 320 | interface : fiches d'entreprises, pays et marchés, commerçants, participations, entrepôts, politique commerciale, vocations. |
+| `ui_contracts.js` | 252 | interface : contrats entre États en cartes, suivi, synthèses des transports et du commerce. |
+| `ui_labor_goods.js` | 303 | interface : listes de projets, marché du travail, emploi (4 vues), demande de la construction, bilan par bien. |
+| `ui_summaries.js` | 211 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
+| `ui_catalog_projects.js` | 277 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
+| `ui_sheets.js` | 156 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
+| `ui_actions.js` | 184 | interface : actions du joueur (sélection sur la carte, ouverture d'un bureau, onAction, clic sur la carte). |
+| `ui_main.js` | 368 | interface : mise en place (écouteurs, raccourcis clavier) et séquence de démarrage. |
+
+## Détail par fichier
+
+Pour chacun : ses titres de section (les commentaires `// ===== … =====`) et ses principales déclarations, dans l'ordre du fichier.
+
+### `data_core.js` (24 lignes)
+
+Sections : Étalon et temps ; Départ (1860).
+
+Déclarations : `WEEKS_PER_MONTH`, `WEEKS_PER_YEAR`, `WALK_KM_PER_DAY`, `START`, `START_STOCK`, `TECH_IDLE_WEEKS`.
+
+### `data_population.js` (98 lignes)
+
+Sections : Ménages et commerçants (agrégés) ; Population en groupes et marché du travail (jalon 8) ; Immigration : canaux ouverts et réglés par l'Intérieur (onglet Réformes).
+
+Déclarations : `WAGES`, `HOUSEHOLDS`, `GROUP_DEFS`, `START_GROUPS`, `CORPS_START`, `DISCONTENT`, `IMMIGRATION`, `HOUSING`, `QUALIFICATIONS`, `CAMP`, `GROUPS`.
+
+### `data_production.js` (213 lignes)
+
+Sections : Marchandises et importations ; Exploitations en régie (production locale) ; Secteur privé (investisseurs).
+
+Déclarations : `GOODS`, `ENTERPRISES`, `PRIVATE`, `FRICHE`, `EXPAND`, `WAREHOUSE_EXPAND`, `STAFFING`, `ENTERPRISE`, `CONSTRUCTION_DEMAND`, `ACCOUNTING`, `ANNUAL_PAYOUT`, `FACILITIES`, `SITE_BUFFER`, `ENT_CAP`, … (15 au total).
+
+### `data_diplomatie_exterieur.js` (154 lignes)
+
+Sections : Missions commerciales (jalon 9) ; Pays voisins et marchés extérieurs (v2 finale, lot 8).
+
+Déclarations : `MARKETS`, `COUNTRIES`, `DEMAND`, `TRANSIT`, `MARKET_STUDY`, `MISSIONS`, `LENDERS`, `LOANS`, `VISITS`, `AGREEMENTS`, `RENEWAL`, `NEGOTIATION`, `DIPLOMACY`.
+
+### `data_freight_logistique_commerce_prix.js` (186 lignes)
+
+Sections : Logistique automatique (façon Victoria 3) ; Commerce extérieur (jalon 7) ; Société nationale de distribution (entreprise publique).
+
+Déclarations : `LOGISTICS`, `PORT_RESERVES`, `ROUTES`, `LAND`, `TRADE_TAX`, `EXPORT`, `TRADERS`, `MERCHANTS`, `DOMESTIC_PRICE`, `MARKET`, `START_MARKET`, `DISTRIBUTION`, `IMPORT`, `PORT`, … (27 au total).
+
+### `data_projets.js` (323 lignes)
+
+Sections : Gabarits de projets.
+
+Déclarations : `CONCESSION`, `PROJECT_CATS`, `PROJECTS`, `RESIDENCE`, `TOWN`, `ETA_MAX_WEEKS`, `ADVANCE`.
+
+### `data_construction.js` (68 lignes)
+
+Déclarations : `BUILDING`.
+
+### `data_carte_espace.js` (89 lignes)
+
+Sections : Espace (v2 finale, lot 4) ; Carte ; Interface.
+
+Déclarations : `SPACE`, `MAP`, `TERRAINS`, `FOREST_SPEED`, `FOREST_THRESHOLD`, `PALMS`, `DEPOSITS`, `BASE_DAYS_PER_SECOND`, `SPEEDS`, `LAYERS`.
+
+### `data_research.js` (74 lignes)
+
+Sections : Recherche, première tranche (phase 5).
+
+Déclarations : `RESEARCH_STAGES`, `RESEARCH`, `TECHS`.
+
+### `data_institutions_publiques.js` (535 lignes)
+
+Sections : Santé (phase 6) ; Chefs d'entreprise (phase 6) : des données, sans comportement politique pour l'instant ; Société nationale de transport (phase 6) ; Fondation de l'État (v3, lot 1) ; Pistes ; Budget de fonctionnement des ministères (OPEX) ; Dette locale ; Audit de la monnaie (Finances) ; Loyauté des ministères et mécontentement ; Objectifs annuels (gouvernement, lot 2 de la consigne v3).
+
+Déclarations : `WORKS`, `FISHING`, `SITE_SECTOR`, `SECTOR_NAMES`, `GDP_PRODUCT_TYPES`, `ALERTS`, `ALERT_LEVELS`, `TAX`, `RECOMMENDATIONS`, `LICENSE`, `TRADE_FAMILIES`, `TRADE_POLICY`, `QUAY_SHEDS`, `DEMOLITION`, … (48 au total).
+
+### `sim_core.js` (160 lignes)
+
+Sections : Outils ; État ; Boucle hebdomadaire.
+
+Déclarations : `S`, `idx`, `inMap`, `clamp`, `NUM_FR`, `fmt`, `esc`, `fmtP`, `fmtSigned`, `cellName`, `cellAt`, `isLandCell`, `makeRng`, `makeNoise`, … (28 au total).
+
+### `sim_map.js` (241 lignes)
+
+Sections : Génération de la carte.
+
+Déclarations : `generateMap`, `cellHash`, `depositSizeOf`, `altitudeOf`, `findLanding`, `travel`, `cartTravel`, `cartLoadCache`, `surfaceOf`, `cartLoad`, `cartPath`, `heapNodes`, `dijkstra`, `afterMapChange`, … (18 au total).
+
+### `sim_state.js` (116 lignes)
+
+Déclarations : `newGame`.
+
+### `sim_save.js` (160 lignes)
+
+Sections : Sauvegarde.
+
+Déclarations : `migrateFounding`, `RETIRED_CHOICES`, `migrateFishing`, `migrateFoundingChoices`, `migrateTechKeys`, `migrateIndustryMines`, `SAVE_KEY`, `SAVE_VERSION`, `toast`, `stripMarkup`, `applyState`, `convertFoodUnits`.
+
+### `sim_logistics.js` (699 lignes)
+
+Sections : Transport à terre ; Logistique automatique ; Ventes sous accord commercial ; Société nationale de transport (phase 6).
+
+Déclarations : `findAnchorage`, `idIndexes`, `byId`, `depotById`, `portDepot`, `allPorts`, `portOf`, `isPortDepot`, `portLevel`, `quayCapacity`, `nearestPort`, `vocationOf`, `portAt`, `exportsGood`, … (62 au total).
+
+### `sim_trade.js` (262 lignes)
+
+Sections : Importations ; Routes, fret et prix ; Licences d'importation (contrôle des changes).
+
+Déclarations : `customsRate`, `sellsAt`, `activeAgreements`, `agreementLine`, `agreementCut`, `familyOf`, `famPolicy`, `policyOf`, `regimeOf`, `customsGood`, `famUsed`, `capLeft`, `policyCount`, `famImports`, … (42 au total).
+
+### `sim_diplomacy.js` (927 lignes)
+
+Sections : Missions commerciales (jalon 9) ; Contrats entre États (phase 4) : un cadre unique ; Négociation (phase 4) ; Pays voisins, demande extérieure et transit (v2 finale, lot 8).
+
+Déclarations : `freeDiplomats`, `between`, `launchMission`, `contractMonths`, `renewalDue`, `supplierRegularity`, `renewalDelegations`, `progressMissions`, `makeOffers`, `mandateText`, `negotiate`, `agreementOffer`, `agreementText`, `loanOffers`, … (69 au total).
+
+### `sim_finance.js` (896 lignes)
+
+Sections : Chantiers suspendus faute de fonds (correctifs avant la v3, lot 2) ; Plafond annuel de dépense des Travaux publics (correctifs avant la v3, lot 3) ; Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics ; Audit de la monnaie.
+
+Déclarations : `computeCoverage`, `totalPopulation`, `gameDate`, `mandateYear`, `coverageShare`, `currentEndowment`, `flow`, `lastFlow`, `toHH`, `gflow`, `opexConsumed`, `corpsWage`, `worksProd`, `worksStaffNeed`, … (90 au total).
+
+### `sim_labor.js` (249 lignes)
+
+Sections : Budget de fonctionnement (OPEX) ; Marché du travail (jalon 8) ; Ajustement des effectifs (patch 2, lot 6).
+
+Déclarations : `budgetShare`, `funded`, `bureauName`, `theMinistry`, `QS`, `groupActives`, `groupPop`, `laborPool`, `immigrationOpen`, `adminPosts`, `adminVacant`, `availableLabor`, `corpsHired`, `corpsSize`, … (50 au total).
+
+### `sim_government.js` (679 lignes)
+
+Sections : Fondation de l'État (v3, lot 1) ; Recommandations des ministres ; Dossiers des ministères.
+
+Déclarations : `updateLabor`, `staffed`, `hqType`, `hqBuilt`, `founded`, `ministryActive`, `ministryLimited`, `ministerOf`, `ministerFactor`, `makeshiftOf`, `deskCapacity`, `portfoliosOf`, `overload`, `hqFactor`, … (65 au total).
+
+### `sim_construction.js` (663 lignes)
+
+Sections : File des chantiers des Travaux publics (maître d'œuvre) ; Chantiers.
+
+Déclarations : `publicWork`, `prioOf`, `worksOrder`, `crewSize`, `worksSlots`, `startQueued`, `moveInQueue`, `opexNeed`, `pavedKm`, `roadsWeek`, `contractPremiumMonth`, `keptCamps`, `projectById`, `projectAt`, … (46 au total).
+
+### `sim_roads.js` (204 lignes)
+
+Sections : Pistes.
+
+Déclarations : `stepKm`, `isMountain`, `roadCross`, `shortestPath`, `roadPoints`, `defaultRoadEnd`, `planRoad`, `segmentSpec`, `routeDaysWithRoad`, `launchRoad`, `moveFront`, `finishSegment`, `updateRoad`, `GDP_PARTS`, … (15 au total).
+
+### `sim_population.js` (340 lignes)
+
+Sections : Santé (phase 6) ; Chefs d'entreprise (phase 6) ; Immigration (jalon 8) ; Où vivent les gens (Spin V3, lot 1).
+
+Déclarations : `healthFactorAt`, `removeFromGroups`, `removePeopleAt`, `healthCoverage`, `feverPlaces`, `healthMonth`, `healthSummary`, `ETHNICITIES`, `vacancies`, `attractiveness`, `sendPassengers`, `IMMIGRATION_SHIP`, `arrive`, `removePeople`, … (23 au total).
+
+### `sim_households.js` (390 lignes)
+
+Sections : Ménages et commerçants (agrégés) ; Logement (phase 3).
+
+Déclarations : `adminShare`, `indepHa`, `independentSlots`, `GROUP_ORDER_JOBS`, `GROUP_ORDER_LAND`, `allocateLabor`, `groupIncomes`, `estimatePurse`, `householdEstimate`, `placesAt`, `isCapital`, `lotsAt`, `statePresent`, `housingSites`, … (27 au total).
+
+### `sim_market.js` (718 lignes)
+
+Sections : Ventes par produit (Commerce) ; Société nationale de distribution ; Entreprises publiques : trésorerie, invendus, comptes ; Commerçants individuels et marchés (v2 finale, lot 6) ; Prix du panier et salaires (v2 finale, lot 5) ; Prix intérieurs (patch « prix intérieurs ») ; Demande projetée des matériaux de construction (Spin V3, lot 2).
+
+Déclarations : `salesOf`, `recordSale`, `recordOutput`, `rollSales`, `rollSalesMonth`, `sndNew`, `sndPrice`, `sndSell`, `sndReceive`, `buyGoods`, `createDistribution`, `emptyAccounts`, `enterpriseFor`, `enterpriseOf`, … (90 au total).
+
+### `sim_production.js` (376 lignes)
+
+Sections : Production locale (exploitations en régie).
+
+Déclarations : `facilityById`, `inputsOf`, `isWorkshop`, `crewsOf`, `siteOutputMonth`, `facilitiesAt`, `facilityName`, `maxOf`, `facilityTemplate`, `rawPosts`, `cuttableHa`, `forestPolicy`, `landPostsN`, `landLevelBlock`, … (43 au total).
+
+### `sim_enterprises.js` (744 lignes)
+
+Sections : Répartition annuelle de l'excédent des sociétés publiques (patch v2) ; Rapports annuels aux archives du Gouverneur (correctifs avant la v3, lot 5) ; Comptes annuels des sociétés publiques ; Journal de caisse des entreprises publiques.
+
+Déclarations : `enterpriseAccounts`, `enterprisesMarginWeek`, `physicalStock`, `settleStateUse`, `treasuryAdvances`, `payDividends`, `entReserveMonths`, `entWagesMonth`, `entSafetyReserve`, `entInvestStatus`, `enterpriseInvest`, `entChargesMonth`, `growthCompareText`, `expansionCandidates`, … (59 au total).
+
+### `sim_private.js` (352 lignes)
+
+Sections : Secteur privé ; Faillite et friches.
+
+Déclarations : `privateProjects`, `selfBuilt`, `privateStats`, `payProject`, `firmsMonth`, `liquidateFirm`, `friches`, `siteBuildCost`, `takeoverPrice`, `frichesMonth`, `removeFacility`, `takeOverPublic`, `takeOverPrivate`, `demolish`, … (24 au total).
+
+### `sim_research.js` (345 lignes)
+
+Sections : Recherche (phase 5).
+
+Déclarations : `R_`, `techState`, `techDone`, `techAvailable`, `techMinistry`, `techLeft`, `learnsNow`, `techEffectText`, `techEffects`, `practiceTechs`, `nominalWeeks`, `maxTeams`, `paceOf`, `trialsWeek`, … (51 au total).
+
+### `sim_prospection.js` (180 lignes)
+
+Déclarations : `openScheduledAdmin`, `prospectState`, `teamWageMonth`, `prospectTeams`, `zoneOf`, `hintRank`, `HINT_NAMES`, `bestHint`, `liveCampaigns`, `inCampaign`, `campaignCells`, `startCampaign`, `setCampaign`, `teamWeekCost`, … (25 au total).
+
+### `sim_space.js` (137 lignes)
+
+Sections : Espace (v2 finale, lot 4).
+
+Déclarations : `forestHa0`, `forestHa`, `usefulHa`, `townHa`, `townsAt`, `levelFactor`, `siteHa`, `projectHa`, `occupiedParts`, `occupiedHa`, `freeHa`, `seaSides`, `coastM`, `fisheriesAt`, … (36 au total).
+
+### `sim_alerts.js` (213 lignes)
+
+Sections : Alertes du Gouverneur (v2 finale, lot 2).
+
+Déclarations : `pushEvent`, `goTo`, `goProjects`, `archive`, `alertsWeek`, `weeklyUse`, `stockOwners`, `siteInputWeek`, `computeAlerts`, `housingAlerts`, `marketAlerts`.
+
+### `sim_journal.js` (177 lignes)
+
+Sections : Journal des choix (audit et équilibrage).
+
+Déclarations : `recordChoice`, `choiceSnapshot`, `offerText`, `describeAction`, `describeInput`, `yearlyChoiceReview`, `choicesCsv`, `exportChoices`.
+
+### `sim_plan.js` (831 lignes)
+
+Sections : Objectifs annuels (gouvernement, lot 2 de la consigne v3) ; La marche à suivre : les chantiers et les autres étapes de chaque objectif ; Le programme de l'année face au plafond des Travaux publics ; L'écran : ouverture, validation, préparation, démarrage ; Objectifs annuels, lot 2 : budget prévisionnel et exécuté, bilan du 1er janvier, exceptions en dossiers.
+
+Déclarations : `planYearNow`, `planOf`, `objDef`, `planDesks`, `produceFacility`, `produceMinistry`, `roundTarget`, `buildingParts`, `buildingDone`, `adminCoverage`, `nominalQuay`, `objValue`, `objMet`, `objTitle`, … (70 au total).
+
+### `ui_clock_view.js` (97 lignes)
+
+Sections : Vitesse et horloge ; Rendu.
+
+Déclarations : `speed`, `setSpeed`, `frame`, `canvas`, `ctx`, `view`, `ZOOM`, `clampView`, `zoomAt`, `layersOn`, `hover`, `pick`, `MAP_MARGIN`, `MAP_FONT`, … (17 au total).
+
+### `ui_dialogs.js` (348 lignes)
+
+Sections : Objectifs annuels : l'écran du 1er octobre, en trois pages (objectifs, marche à suivre, programme) ; Vue d'une case (double-clic) : tout ce qu'elle contient, en grand.
+
+Déclarations : `renderDistrictDialog`, `renderFoundingDialog`, `PLAN_PAGES`, `renderPlanDialog`, `refreshPlanDialog`, `planUnit`, `planStepOf`, `matsText`, `deskTitle`, `planObjectivesHtml`, `planStepsHtml`, `planProgramHtml`, `annualPlanHtml`, `plannedLine`, … (23 au total).
+
+### `ui_map.js` (496 lignes)
+
+Déclarations : `baseCache`, `mapBase`, `drawBase`, `renderMap`, `mapRefsSig`, `updateMapRefs`, `drawCamp`, `drawShip`.
+
+### `ui_panels.js` (371 lignes)
+
+Sections : Petits gabarits HTML ; Panneau de droite : la case sélectionnée ; Volet du bas : bureaux et fiches de projet.
+
+Déclarations : `hudEls`, `hudEl`, `setHud`, `renderHud`, `formatTravel`, `row`, `renderHoverInfo`, `firstSentence`, `note`, `tidyPage`, `bar`, `button`, `etaText`, `queuedLine`, … (34 au total).
+
+### `ui_directions_research.js` (235 lignes)
+
+Sections : Ministères en secrétariats.
+
+Déclarations : `fishBanksHtml`, `directionPages`, `directionOf`, `PART_NAMES`, `partName`, `splitPage`, `dirPages`, `techState_`, `STAMP_ART`, `techStamp`, `techDetail`, `paceIds`, `programOptions`, `techAction`, … (21 au total).
+
+### `ui_secretariats.js` (307 lignes)
+
+Déclarations : `isMinistryId`, `SECRETARIATS`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
+
+### `ui_bureaux.js` (476 lignes)
+
+Déclarations : `goBtn`, `laborLink`, `totalsHtml`, `secretariatPage`, `ministryHtml`, `bureauHtml`, `councilHtml`, `isMinistry`, `bureauTabHtml`, `ministryHeader`, `ministryHeader_`, `dossiersHtml`, `opexLine`, `opexHtml`, … (34 au total).
+
+### `ui_prospection.js` (149 lignes)
+
+Sections : Prospection (patch 2, lot 3) : l'équipe permanente, les campagnes, les cases à étudier.
+
+Déclarations : `targetSelect`, `campaignForm`, `cellLink`, `prospectGo`, `depositsHtml`, `prospectStage`, `PROSPECT_STEPS`, `prospectStepsHtml`, `depositUse`, `prospectCellHtml`, `prospectFunnelHtml`, `prospectTeamHtml`, `prospectCampaignsHtml`, `prospectStudiesHtml`, … (16 au total).
+
+### `ui_finance.js` (451 lignes)
+
+Déclarations : `financeSummary`, `worksCapHtml`, `entCapHtml`, `treasuryDefaultHtml`, `treasuryDefaultAlarm`, `salesBrief`, `producedGoods`, `salesTableHtml`, `auditHtml`, `gdpViewsHtml`, `gdpHtml`, `BOP_LINES`, `bopHtml`, `goldPrice`, … (20 au total).
+
+### `ui_economy.js` (293 lignes)
+
+Sections : Économie › Production et coûts › Structure des coûts (remplace « Coûts de production comparés »).
+
+Déclarations : `LAND_RATE`, `kmCells`, `northCell`, `COST_PLACES`, `costPlace`, `producerType`, `theoCost`, `costSource`, `knownBuyerPrices`, `costStructure`, `costStructureHtml`, `hintsText`, `housingHtml`, `ordinaryCoverage`, … (20 au total).
+
+### `ui_enterprises_trade.js` (320 lignes)
+
+Sections : Fiche d'une entreprise publique : ses comptes, ses sites, leurs effectifs et leurs agrandissements.
+
+Déclarations : `expandCell`, `enterpriseSheetHtml`, `countriesHtml`, `marketFilesHtml`, `transitHtml`, `merchantsHtml`, `holdingsSummary`, `holdingsHtml`, `LEDGER_LABELS`, `ledgerHtml`, `sndSheetHtml`, `sntSheetHtml`, `holdingsFrichesHtml`, `stockGoods`, … (24 au total).
+
+### `ui_contracts.js` (252 lignes)
+
+Sections : Contrats entre États, en cartes (Commerce › Contrats).
+
+Déclarations : `contractBadge`, `contractKey`, `contractMeter`, `contractWeekBars`, `cLabel`, `contractPhaseShort`, `contractPartsDelivery`, `contractPartsSupplier`, `contractPartsAgreement`, `contractPartsLoan`, `contractParts`, `contractCard`, `contractTrack`, `transportSummary`, … (16 au total).
+
+### `ui_labor_goods.js` (303 lignes)
+
+Sections : Marché du travail : offre, demande, postes vacants, par qualification ; Économie › Emploi : le marché du travail par compétence, par employeur et par secteur ; Économie › Production et coûts › Demande de la construction (Spin V3, lot 2) ; Économie › Production et coûts › Bilan par bien (fusion du Tableau de bord et du Bilan des ressources).
+
+Déclarations : `archiveProjectsHtml`, `projectList`, `workforceTable`, `laborMarket`, `EMP_GROUPS`, `EMP_SECTORS`, `gdpPtype`, `employment`, `laborDiagnosis`, `empOverviewHtml`, `empSkillsHtml`, `empBlocked`, `empCells`, `empEmployersHtml`, … (23 au total).
+
+### `ui_summaries.js` (211 lignes)
+
+Sections : Intérieur : population, chômage, logement, immigration ; Relations extérieures : missions, offres, relations.
+
+Déclarations : `unemploymentRate`, `interiorSummary`, `offerState`, `offerGain`, `knownLimitsText`, `offerCard`, `foreignSummary`, `channelCardHtml`, `immigrationReforms`, `worksSummary`, `BUREAU_VIEWS`, `BUREAU_REFORMS`.
+
+### `ui_catalog_projects.js` (277 lignes)
+
+Sections : Vue « Chantiers » : toute la construction, quel que soit le ministère porteur ; Cartes des catalogues (chantiers, recherche).
+
+Déclarations : `templateEstimate`, `catalogCard`, `cardModalHtml`, `markCutCards`, `crewText`, `wagesOf`, `buildingSpecs`, `projectCardHtml`, `techCardHtml`, `catalogHtml`, `constructionHtml`, `dirProjectMatch`, `projMatch`, `projFilterOptions`, … (16 au total).
+
+### `ui_sheets.js` (156 lignes)
+
+Sections : Fiche de la piste : tracé et segments ; Fiche de suivi de projet.
+
+Déclarations : `roadSheetHtml`, `projectSheetHtml`.
+
+### `ui_actions.js` (184 lignes)
+
+Sections : Interface.
+
+Déclarations : `cancelPick`, `startPick`, `openBureau`, `onAction`, `onMapClick`.
+
+### `ui_main.js` (368 lignes)
+
+Déclarations : `setupUi`.
+

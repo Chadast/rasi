@@ -11,7 +11,7 @@ Le document de référence est le **cahier des charges v2** (dans `docs/`). En c
 ## Règles de travail (obligatoires)
 
 - **HTML, CSS et JavaScript vanilla uniquement.** Aucun framework, aucune bibliothèque, aucune étape de build. Si une dépendance semble nécessaire, demander d’abord.
-- **Trois fichiers de code seulement** : `index.html` (interface et CSS), `data.js` (valeurs et définitions), `sim.js` (simulation et sauvegarde), `ui.js` (horloge, rendu et interface, séparé de `sim.js` devenu trop volumineux). Ne créer un fichier supplémentaire que s’il devient vraiment trop volumineux, et le signaler. La version des scripts se règle à un seul endroit (`VERSION` dans `index.html`) ; en local, ils sont toujours rechargés.
+- **Le code est rangé par système, en fichiers à la racine** (carte dans `docs/CARTE_DU_CODE.md`) : `data_*.js` (valeurs et définitions), `sim_*.js` (simulation et sauvegarde), `ui_*.js` (horloge, rendu et interface) ; `index.html` garde l'interface et le CSS. Un ajout va dans le fichier de son système ; un nouveau fichier seulement pour un système nouveau, à signaler, avec sa ligne dans la carte. La liste des scripts (ordre de chargement) et la version unique (`VERSION`) sont dans `index.html` ; en local, ils sont toujours rechargés. Une instruction exécutée au chargement qui lit une autre constante doit venir après elle dans l'ordre des scripts (voir la carte). Les anciens noms `data.js`, `sim.js` et `ui.js` dans la suite de ce fichier désignent le code de ces familles.
 - **Pas de sur-ingénierie** : pas de couches d’abstraction, pas de classes génériques inutiles, pas de système de plugins, pas de configuration multiple.
 - **Site statique**, déployable tel quel (Vercel). Ne jamais versionner `node_modules`, `dist`, `build`, `.next`.
 - **Une étape à la fois** : terminer et faire valider un jalon avant de passer au suivant. Mettre en ligne dès que la première version fonctionne, puis itérer.
@@ -22,14 +22,16 @@ Le document de référence est le **cahier des charges v2** (dans `docs/`). En c
 ## Structure des fichiers
 
 ```
-index.html   interface : barre du haut, navigation des bureaux, carte, panneaux, CSS
-data.js      constantes : étalon, salaires, prix, recettes, gabarits de projets, carte
-sim.js       état du jeu, boucle hebdomadaire, systèmes, journal des choix, sauvegarde
-ui.js        horloge, rendu de la carte, volets des bureaux, fiches, actions du joueur
-docs/        cahier des charges v2 (référence, non exécuté)
+index.html            interface : barre du haut, navigation des bureaux, carte, panneaux, CSS, liste des scripts
+data_*.js (10)        constantes : étalon, salaires, prix, recettes, gabarits de projets, carte, ministères
+sim_*.js (24)         état du jeu, boucle hebdomadaire, systèmes, journal des choix, sauvegarde
+ui_*.js (18)          horloge, rendu de la carte, volets des bureaux, fiches, actions du joueur
+docs/                 cahier des charges v2 (référence, non exécuté), CARTE_DU_CODE.md (où est quoi)
 ```
 
-## Constantes de base (data.js)
+Les 52 fichiers, leur contenu, leurs sections et leur ordre de chargement : `docs/CARTE_DU_CODE.md`.
+
+## Constantes de base (`data_*.js`)
 
 - **Étalon** : revenu d’un travailleur non qualifié (N) = **100 par mois**. Montant hebdomadaire = mensuel ÷ 4,33.
 - **Salaires** : N 100, Q 160, T 250, D 400 par mois.
@@ -46,7 +48,7 @@ docs/        cahier des charges v2 (référence, non exécuté)
 - **Temps de trajet entre cases** calculé une fois et mis en cache ; recalculé seulement quand une route change. Pas de pathfinding par véhicule.
 - Rendu sur un `<canvas>`, avec des calques activables : relief, couverture, population, flux, chantiers.
 
-## Boucle de simulation (sim.js)
+## Boucle de simulation (`sim_*.js`)
 
 Un tick = **une semaine de jeu**. L’horloge avance **jour par jour** et le tick part tous les 7 jours. Vitesse ×1 = **100 ans en 40 h** (≈ 4 s par jour) ; vitesses : pause, ×½, ×1, ×4, ×16. Ordre fixe à chaque tick :
 

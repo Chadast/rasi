@@ -1,0 +1,663 @@
+'use strict';
+// Rasi – construction : file des chantiers des Travaux publics, camps, lancement, avancement, ouvriers et matériaux des chantiers.
+
+// ---------- File des chantiers des Travaux publics (maître d'œuvre) ----------
+// Les ministères commandent (maîtres d'ouvrage) ; les Travaux publics exécutent, dans l'ordre de priorité réglé par le joueur
+const publicWork = p => !selfBuilt(p) && p.type !== 'segment';
+const prioOf = p => p.priority ?? p.id;
+const worksOrder = () => state.projects.filter(p => publicWork(p) && (p.status === 'active' || p.status === 'queued')).sort((a, b) => prioOf(a) - prioOf(b));
+const crewSize = () => hqBuilt('works') ? WORKS.crewPerSiteHq : WORKS.crewPerSite;
+function worksSlots() {
+  const fillT = state.labor ? state.labor.fill.T ?? 1 : 1;
+  const techs = Math.floor((state.worksTechs || 0) * fillT + 1e-9);          // techniciens présents (postes pourvus)
+  const budget = Math.floor(techs * funded('works') + 1e-9);                  // techniciens payés si le budget suit
+  const crews = Math.floor(corpsWanted('N') / crewSize());                    // une équipe du corps par chantier
+  const n = Math.min(techs, budget, crews) + (budget > 0 ? fxA('worksSlots') : 0); // les entrepreneurs encadrent des chantiers en plus
+  const why = n >= techs && n >= crews && n >= budget ? '' : techs <= crews && techs <= budget ? 'manque de techniciens'
+    : budget <= crews ? 'manque de budget' : 'manque d’ouvriers';
+  return { techs, budget, crews, n, why };
+}
+// Lance les chantiers en attente tant qu'il reste de la place, dans l'ordre de priorité
+function startQueued() {
+  const slots = worksSlots();
+  let running = worksOrder().filter(p => p.status === 'active' && !(p.hold && p.hold.kind === 'plan')).length; // suspendu jusqu'au 1er janvier : sa place se libère
+  const noFunds = state.fundsShort || heldProjects('treasury').length > 0; // défaut du Trésor : rien ne démarre tant que des chantiers attendent des fonds
+  for (const p of worksOrder()) {
+    if (p.status !== 'queued') continue;
+    if (noFunds) { p.blockers = ['en file d’attente : fonds (Trésor vide, des chantiers suspendus attendent avant lui)']; continue; }
+    if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
+    if (running >= slots.n) { p.blockers = [`en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
+    const err = launchProject(p, true);
+    if (err) { p.blockers = [err]; continue; }
+    running++;
+  }
+}
+// Changer l'ordre de la file : monter ou descendre d'un rang
+function moveInQueue(p, dir) {
+  const list = worksOrder();
+  list.forEach((x, i) => { x.priority = i + 1; });
+  const i = list.indexOf(p), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return 'Déjà en tête ou en fin de file.';
+  [list[i].priority, list[j].priority] = [list[j].priority, list[i].priority];
+  return null;
+}
+
+// Besoin mensuel de fonctionnement d'un ministère
+function opexNeed(id) {
+  const o = MINISTRY_OPEX[id];
+  if (!o || !ministryActive(id)) return 0;
+  let m = 0;
+  const live = founded(id); // v3 : un ministère non fondé n'a ni personnel ni équipes (il ne paie que ses ouvrages)
+  if (o.staff && live) for (const q in o.staff) m += o.staff[q] * WAGES[q];
+  if (o.corps) for (const q in state.corps) m += corpsPayroll(q) * corpsWage(q); // payé au chantier : les seuls appelés
+  if (o.offices) m += state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex');
+  if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
+  if (o.ports) m += allPorts().reduce((t, P) => t + PORT_LEVELS[portLevel(P)].opexMonth, 0);
+  if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
+  if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
+  if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
+  if (o.fishGuards && fxA('fishQuota') > 0) m += fishedCells().length * Object.entries(FISHING.guardsPerCell).reduce((t, [q, k]) => t + k * WAGES[q], 0); // gardes-pêche
+  if (o.camps) m += pavedKm() * ROAD.pavedUpkeepPerKmMonth;
+  if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
+  if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
+  return m;
+}
+// Kilomètres de route empierrée (cantonniers des Travaux publics)
+const pavedKm = () => state.cells.filter(c => c.paved).length * MAP.cellKm;
+// Chaque semaine : sans budget d'entretien, l'empierrement s'use et redevient piste
+function roadsWeek() {
+  const wear = ROAD.pavedDecayPerWeek * (1 - funded('works') * staffed('works'));
+  if (wear <= 0) { for (const c of state.cells) if (c.paved) c.condition = Math.min(1, (c.condition ?? 1) + 0.01); return; }
+  let lost = 0;
+  for (const c of state.cells) {
+    if (!c.paved) continue;
+    c.condition = (c.condition ?? 1) - wear;
+    if (c.condition <= 0) { c.paved = false; lost++; }
+  }
+  if (lost) { addLog(`Faute d’entretien, ${fmt(lost * MAP.cellKm)} km de route empierrée redeviennent piste.`); afterMapChange(); }
+}
+// Supplément de salaire promis aux travailleurs sous contrat, payé par l'Intérieur
+const contractPremiumMonth = () => ((state.groups.contract.actives.N || 0) * WAGES.N + (state.groups.contract.actives.T || 0) * WAGES.T) * Math.max(0, state.channels.visiwani.wage - 1);
+// Camps laissés habités, hors des bourgs officiels : la commune n'existe pas encore, les Travaux publics les entretiennent
+const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === 'hamlet' && !townAt(cellAt(p.x, p.y)));
+
+// ================= Chantiers =================
+const projectById = id => byId(state.projects, id);
+const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued' && p.status !== 'planned');
+const ownerName = p => p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : bureauName(p.ministry);
+const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // les segments s'affichent dans la fiche de leur piste
+const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
+const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
+const isCoast = c => isLandCell(c) && neighbors4(c).some(n => n.terrain === 'sea');
+const hasFreshWater = c => c.terrain === 'river' || neighbors4(c).some(n => n.terrain === 'river');
+const maxWorkers = p => Object.values(p.labor).reduce((s, l) => s + l.max, 0);
+// Les équipes de piste logent toujours au camp, qui suit le front
+// Logements : le débarquement et les bourgs officiels ; temps de marche jusqu'au plus proche
+const homeDays = c => Math.min(travelDays(homeCell(), c), ...state.towns.map(t => travelDays(cellOf(t), c)));
+const needsCamp = p => p.type === 'segment' || !housedNear(cellAt(p.x, p.y));
+const campKit = p => Object.fromEntries(Object.entries(CAMP.kitPerPlace).map(([g, q]) => [g, Math.ceil(q * maxWorkers(p))]));
+const campNeeds = p => [['food', qOf('food', CAMP.foodTPerWorkerWeek)], ['water', p.camp && p.camp.water ? CAMP.waterTPerWorkerWeek : 0]].filter(n => n[1] > 0);
+const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
+// « de bois scié », « d’outils »
+const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' : 'de ') + GOODS[g].name.toLowerCase();
+
+const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine'];
+function siteError(tpl, c, self = null) {
+  if (!isLandCell(c)) return 'Le chantier doit être à terre.';
+  if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
+  if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
+  if (tpl.site === 'plain' && !['plain', 'plateau', 'river'].includes(c.terrain)) return 'Il faut une terre plate (plaine, plateau ou vallée du fleuve).';
+  if (tpl.site === 'fishing' && !isCoast(c)) return 'Il faut une case au bord de la mer.';
+  if (tpl.site === 'fishing' && shoreFreeM(c) < SPACE.fisheryShoreM) return `Plus de rivage accostable libre ici (${fmt(shoreFreeM(c))} m ; il en faut ${fmt(SPACE.fisheryShoreM)} par pêcherie).`;
+  if (tpl.site === 'palm' && !palmHa(c)) return 'Il faut une case de plage ou une case à palmiers (basses terres humides).';
+  if (tpl.site === 'palm' && state.facilities.filter(x => x.type === 'palm' && !x.ruin && x.x === c.x && x.y === c.y).reduce((t, x) => t + (x.wanted.N || 0), 0) >= palmMaxWorkers(c)) return 'Les palmiers de cette case sont tous cueillis.';
+  if (tpl.site === 'forest' && forestHa(c) < 1) return 'La forêt de cette case est entièrement coupée.';
+  { const need = PROJECTS[Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl)] && projectHa({ type: Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) });
+    if (need > 0 && freeHa(c) + (self ? projectHa(self) : 0) < need) return `Pas assez de terre libre : ${fmt(freeHa(c))} ha utiles libres sur la case, il en faut ${fmt(need)}.`; }
+  if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
+  if (tpl.site === 'market' && !(isCapital(c) || townsAt(c).length)) return 'Il faut le terrain de marché d’un bourg officiel ou de la capitale.';
+  if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
+  const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
+  if (tpl.effect && tpl.effect.unloadTPerWeek && portHere && portHere.built) return 'Il y a déjà un port ici.';
+  if (tpl.effect && tpl.effect.portLevel && !(portHere && portLevel(portHere) === 'port')) return 'Il faut un port initial sur cette case.';
+  if (tpl.effect && tpl.effect.jetty && portHere && portHere.unloadTPerWeek >= tpl.effect.jetty) return 'Il y a déjà un quai ici.';
+  if (tpl.site === 'limestone' && c.found !== 'limestone') return 'Il faut un gisement de calcaire confirmé : faire une étude détaillée d’abord.';
+  if (tpl.site === 'iron' && c.found !== 'iron') return 'Il faut un gisement de fer confirmé par une étude détaillée.';
+  if (tpl.site === 'clay' && c.found !== 'clay') return 'Il faut un gisement d’argile confirmé par une étude détaillée.';
+  if (tpl.site === 'forestEdge' && !(c.forest || neighbors4(c).some(n => n.forest))) return 'Il faut une case boisée ou en lisière de forêt.';
+  if (tpl.site === 'town' && !townAt(c) && !(c.x === state.landing.x && c.y === state.landing.y)) return 'Il faut un bourg officiel (ou la capitale, au débarquement).';
+  if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
+  if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued', 'planned'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
+  if (tpl.effect && tpl.effect.office && !tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
+  if (tpl.effect && tpl.effect.office && tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
+  // Public et privé bâtissent côte à côte sur une case, dans la limite de la terre libre ; seuls un gisement et une palmeraie
+  // naturelle n'ont qu'un site par case (leur taille fixe déjà ce qu'on en tire)
+  const kind = tpl.effect && tpl.effect.facility;
+  if (kind && ONE_PER_CELL.includes(kind) && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y && !f.ruin) ||
+      state.projects.some(p => p !== self && ['active', 'queued', 'planned'].includes(p.status) && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility === kind && p.x === c.x && p.y === c.y)))
+    return `Il y a déjà une ${FACILITIES[kind].name.toLowerCase()} sur cette case.`;
+  if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
+  return null;
+}
+
+// Emplacement proposé : le débarquement s'il convient, sinon la case valide la plus proche du port
+function defaultSite(tpl) {
+  const home = homeCell();
+  if (!siteError(tpl, home)) return home;
+  const port = cellOf(portDepot());
+  const ok = state.cells.filter(c => isLandCell(c) && !siteError(tpl, c)).sort((a, b) => travelDays(port, a) - travelDays(port, b));
+  return ok[0] || home;
+}
+
+// Fiche vierge commune à tous les projets : chacun porte ses propres quantités
+function newProjectRecord(fields) {
+  const p = {
+    id: state.nextId++, status: 'draft', ministry: 'works',
+    materials: {}, labor: {}, consumed: {}, laborDone: {}, workers: {},
+    progress: 0, working: false, limiting: null, blockers: [], eta: null, etaReason: null,
+    depotId: null, camp: null, spent: 0, startDay: null, endDay: null, history: [],
+    ...fields,
+  };
+  for (const m in p.materials) p.consumed[m] = 0;
+  for (const q in p.labor) { p.laborDone[q] = 0; p.workers[q] = 0; }
+  return p;
+}
+
+// Projet en préparation : emplacement à choisir avant le lancement (les matériaux viennent tout seuls)
+function createProject(type) {
+  const tpl = PROJECTS[type];
+  const port = portDepot();
+  let p;
+  if (tpl.kind === 'road') {
+    const end = defaultRoadEnd();
+    p = newProjectRecord({ type, name: state.projects.some(x => x.type === 'road') ? 'Route' : tpl.name, ministry: tpl.ministry, x: port.x, y: port.y,
+      from: { x: port.x, y: port.y }, dest: { x: end.x, y: end.y }, paved: false, segments: [], plan: [], route: [] });
+    planRoad(p);
+  } else {
+    const site = defaultSite(tpl);
+    // Les urbanismes suivants ne sont plus « premiers »
+    const name = tpl.laterName && state.projects.some(x => x.type === type) ? tpl.laterName : tpl.name;
+    p = newProjectRecord({ type, name, ministry: tpl.ministry, x: site.x, y: site.y,
+      materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
+    if (tpl.stoneSwap) { p.stoneT = tpl.materials[BUILDING.stone.rural] || 0; placeStone(p); } // briques en ville, calcaire dans la campagne
+  }
+  state.projects.push(p);
+  return p;
+}
+
+// Coûts prévus : matériaux importés (fret compris), salaires, vivres du camp
+function projectPlan(p) {
+  if (p.type === 'road') {
+    // Somme des segments (prévus, ou lancés)
+    const segs = p.segments.length ? p.segments.map(projectById)
+      : p.plan.map(s => ({ type: 'segment', materials: s.materials, labor: s.labor }));
+    const sum = { lines: {}, materials: 0, labor: 0, camp: 0, total: 0, minWeeks: 0 };
+    for (const s of segs) {
+      const q = projectPlan(s);
+      for (const k of ['materials', 'labor', 'camp', 'total', 'minWeeks']) sum[k] += q[k];
+    }
+    return sum;
+  }
+  const lines = {};
+  let materials = 0;
+  // Au brouillon, le matériel du camp n'est pas encore ajouté aux matériaux : on le compte quand même
+  const all = { ...p.materials };
+  if (p.status === 'draft' && p.type !== 'segment' && needsCamp(p)) for (const [g, q] of Object.entries(campKit(p))) all[g] = (all[g] || 0) + q;
+  for (const m in all) {
+    lines[m] = all[m] * sndPrice(m);
+    materials += lines[m];
+  }
+  let labor = 0;
+  for (const q in p.labor) labor += p.labor[q].monthMen * WAGES[q];
+  const minWeeks = Math.max(...Object.values(p.labor).map(l => l.monthMen / l.max)) * WEEKS_PER_MONTH;
+  const camp = needsCamp(p) ? maxWorkers(p) * qOf('food', CAMP.foodTPerWorkerWeek) * minWeeks * marketPrice('food') : 0;
+  return { lines, materials, labor, camp, total: materials + labor + camp, minWeeks };
+}
+
+function addTransport(good, qty, from, to, project = null, facility = null) {
+  const open = state.transports.find(o => o.good === good && o.from === from && o.to === to && o.project === project && (o.facility || null) === facility);
+  if (open) { open.qty += qty; open.total += qty; return; }
+  state.transports.push({ id: state.nextId++, good, qty, total: qty, from, to, project, facility, blocked: null });
+}
+
+// Un ministère commande un chantier : il entre dans la file des Travaux publics, qui le lancent dès qu'ils ont de la place.
+// promote : le lancement effectif, par la file (ou un chantier d'entreprise ou privé, qui ne passe pas par la file).
+function launchProject(p, promote = false) {
+  const tplL = PROJECTS[p.type];
+  placeStone(p); // un bâtiment : briques en ville, calcaire dans la campagne (selon la case choisie)
+  if (!selfBuilt(p) && p.type !== 'segment' && p.ministry) {
+    if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${bureauName(p.ministry)} n’existe pas encore : bâtir d’abord ${PROJECTS[hqType(p.ministry)].name.toLowerCase()}.`;
+  }
+  if (!promote && publicWork(p)) {
+    const err0 = p.type === 'road' ? (p.plan.length ? null : 'Aucun tracé possible jusqu’à la destination.') : siteError(PROJECTS[p.type], cellAt(p.x, p.y), p);
+    if (err0) return err0;
+    p.status = 'queued';
+    p.priority = Math.max(0, ...worksOrder().map(prioOf)) + 1;
+    markOffProgram(p); // objectifs annuels : un chantier hors programme passe devant les chantiers prévus encore en file
+    p.blockers = [];
+    p.history.unshift({ day: state.day, msg: `Commandé par ${bureauName(p.ministry)} aux Travaux publics : en file d’attente.` });
+    if (state.corpsDismissed) recallCorps();
+    startQueued();
+    return null;
+  }
+  if (p.type === 'road') return launchRoad(p);
+  const site = cellAt(p.x, p.y);
+  const err = p.type === 'segment' ? (isLandCell(site) ? null : 'Le chantier doit être à terre.') : siteError(PROJECTS[p.type], site, p);
+  if (err) return err;
+  const plan = projectPlan(p);
+  let d;
+  if (p.type === 'segment') {
+    // Le camp de piste reprend le dépôt du segment précédent (et ce qu'il reste dedans)
+    const prev = p.index > 0 && projectById(projectById(p.parent).segments[p.index - 1]);
+    d = prev && depotById(prev.depotId);
+    if (!d) { d = { id: state.nextId++, name: 'Camp de la piste', x: site.x, y: site.y, stock: {}, mobile: true }; state.depots.push(d); }
+  } else {
+    const here = state.depots.filter(x => x.x === site.x && x.y === site.y && !x.mobile), eff = (PROJECTS[p.type] || {}).effect || {};
+    if (eff.unloadTPerWeek || eff.jetty || eff.portLevel) d = here.find(x => isPortDepot(x)); // un port grandit sur place, n'avale rien
+    else if (eff.facility) d = here.find(x => !x.warehouse); // un site : le dépôt des sites de la case
+    else {
+      d = here[0];
+      if (d && d.warehouse && eff.warehouse) d = null; // un entrepôt est un bâtiment à part : là où il y a déjà un entrepôt ou un port, il a son propre dépôt
+    }
+    if (!d) { d = { id: state.nextId++, name: 'Chantier : ' + p.name, x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
+  }
+  p.depotId = d.id;
+  for (const m in p.materials) {
+  }
+  p.status = 'active';
+  p.startDay = state.day;
+  if (needsCamp(p)) {
+    p.camp = { status: 'active', water: !hasFreshWater(site), occupants: 0 };
+    // Baraques et outillage du camp : livrés avec les matériaux (le camp mobile de la piste se contente de tentes)
+    if (p.type !== 'segment') {
+      p.campKit = campKit(p);
+      for (const g in p.campKit) { p.materials[g] = (p.materials[g] || 0) + p.campKit[g]; p.consumed[g] = p.consumed[g] || 0; }
+    }
+  }
+  estimateEta(p, d);
+  const msg = `Lancement du chantier en ${cellName(site)}${p.camp ? ', avec camp d’ouvriers' : ''}.`;
+  p.history.unshift({ day: state.day, msg });
+  addLog(`${p.name} : ${msg}`);
+  return null;
+}
+
+
+// Où se trouve un matériau manquant : sur place, en route, au port, en mer
+function materialWhere(m, d) {
+  const port = portDepot();
+  return {
+    site: d ? d.stock[m] || 0 : 0,
+    road: d ? sumQty(state.inTransit, t => t.to === d.id && t.good === m && !t.gift) : 0,
+    port: warehouses().filter(w => !d || w.id !== d.id).reduce((s, w) => s + (w.stock[m] || 0), 0),
+    sea: sumQty(state.ships, s => s.good === m && !commissionShip(s)), // la cargaison de la commission est comptée à part
+  };
+}
+
+// 6. Chantiers : ouvriers dans la limite du plafond, avancement selon le facteur le plus limitant
+function workSites() {
+  state.weekWages = 0;
+  // Les exploitations ont pris leurs ouvriers à l'étape 5 ; les chantiers se partagent le reste
+  const free = {};
+  for (const q in state.workforce) free[q] = corpsSize(q); // le corps des Travaux publics, dans la limite des capacités
+  // Les chantiers privés embauchent eux-mêmes parmi les actifs libres (hors corps et exploitations)
+  const pfree = {};
+  for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsAtWork(q)); // les inscrits du corps sans chantier sont libres
+  state.privateBuilders = {};
+  // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
+  const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
+  for (const p of [...state.projects].sort((a, b) => rank(a) - rank(b))) {
+    if (p.status !== 'active' || p.type === 'road') continue;
+    const d = depotById(p.depotId);
+    const blockers = [];
+
+    const pool = selfBuilt(p) ? pfree : free;
+    // Suspendu faute de fonds (Trésor vide, ou plafond des Travaux publics) : en liste avec son avancement, sans ouvriers ni salaires ni vivres
+    if (!selfBuilt(p) && p.hold) {
+      for (const q in p.workers) p.workers[q] = 0;
+      if (p.camp) p.camp.occupants = 0;
+      p.working = false;
+      p.blockers = [p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`];
+      p.eta = null;
+      p.etaReason = p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`;
+      continue;
+    }
+    const spent0 = p.spent || 0; // dépense de la semaine, comptée au plafond des Travaux publics (chantiers publics)
+
+    const present = {};
+    for (const q in p.labor) {
+      const needed = p.laborDone[q] < p.labor[q].monthMen - 1e-9;
+      p.workers[q] = needed ? Math.floor(Math.min(p.labor[q].max, Math.max(0, pool[q] || 0)) + 1e-9) : 0;
+      pool[q] = (pool[q] || 0) - p.workers[q];
+      if (selfBuilt(p)) state.privateBuilders[q] = (state.privateBuilders[q] || 0) + p.workers[q];
+      present[q] = p.workers[q];
+      if (needed && !p.workers[q] && selfBuilt(p)) blockers.push(`aucun actif ${q} libre à embaucher`);
+      else if (needed && !p.workers[q]) blockers.push(corpsSize(q) ? `les ouvriers ${q} du corps sont tous pris`
+        : corpsWanted(q) > corpsHired(q) ? `postes vacants au corps : aucun actif ${q} libre sur le marché du travail`
+        : `aucun ouvrier ${q} dans le corps des Travaux publics`);
+    }
+
+    // Camp : sans ravitaillement, les ouvriers ne peuvent pas rester
+    if (p.camp) {
+      const total = Object.values(present).reduce((s, n) => s + n, 0);
+      let fed = 1;
+      for (const [good, rate] of campNeeds(p)) {
+        if (!total) break;
+        const share = (d.stock[good] || 0) / (total * rate);
+        if (share < 1) {
+          const w = materialWhere(good, d);
+          const none = good === 'food' && w.road + w.port + w.sea < 0.5 ? ' ; plus aucun vivre au port ni en mer : en commander au Commerce' : '';
+          blockers.push(`camp : ${GOODS[good].name.toLowerCase()} insuffisante${good === 'food' ? 's' : ''} (${fmt(tOf(good, d.stock[good] || 0) * 1000)} kg pour ${fmt(tOf(good, total * rate) * 1000)} kg)${none}`);
+        }
+        fed = Math.min(fed, share);
+      }
+      for (const q in present) present[q] = Math.floor(present[q] * Math.min(1, fed));
+      const stay = Object.values(present).reduce((s, n) => s + n, 0);
+      for (const [good, rate] of campNeeds(p)) {
+        const eaten = Math.min(d.stock[good] || 0, stay * rate);
+        gflow(good, 'state', eaten);
+        d.stock[good] = Math.max(0, (d.stock[good] || 0) - stay * rate);
+        const cost = buyGoods(good, eaten, d);
+        payProject(p, cost);
+        p.spent += cost;
+      }
+      p.camp.occupants = stay;
+    }
+
+    let laborCap = 1;
+    const prod = (selfBuilt(p) ? 1 : worksProd()) * healthFactorAt(cellAt(p.x, p.y)); // maître d'œuvre ; famine et fièvres ralentissent
+    for (const q in p.labor) laborCap = Math.min(laborCap, (p.laborDone[q] + present[q] * prod / WEEKS_PER_MONTH) / p.labor[q].monthMen);
+    let matCap = 1;
+    const capOf = {};
+    for (const m in p.materials) {
+      const fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : d.stock[m] || 0; // la commission en apporte encore : on l'attend
+      capOf[m] = (p.consumed[m] + fromDepot + giftOn(p, m)) / p.materials[m];
+      matCap = Math.min(matCap, capOf[m]);
+    }
+    const next = Math.max(p.progress, Math.min(laborCap, matCap, 1));
+    if (matCap < Math.min(laborCap, 1) - 1e-9) {
+      for (const m in p.materials) {
+        if (capOf[m] > matCap + 1e-9) continue;
+        const w = materialWhere(m, d);
+        const u = GOODS[m].unit;
+        const where = [w.road >= 0.5 && `${fmt(w.road)} ${u} en route`, w.port >= 0.5 && `${fmt(w.port)} ${u} en entrepôt`, w.sea >= 0.5 && `${fmt(w.sea)} ${u} en mer`].filter(Boolean);
+        blockers.push(`manque ${ofGood(m)} sur le chantier` + (where.length ? ` (${where.join(', ')})` : ' : ni en stock ni commandé'));
+      }
+    }
+    const before = p.progress;
+    const advanced = next > before + 1e-9;
+    for (const m in p.materials) {
+      const use = next * p.materials[m] - p.consumed[m];
+      if (use > 0) {
+        const gift = Math.min(use, giftOn(p, m)); // livré par la commission : rien à payer
+        if (gift > 0) p.gift[m] -= gift;
+        d.stock[m] = Math.max(0, (d.stock[m] || 0) - (use - gift)); p.consumed[m] += use;
+        gflow(m, p.private ? 'private' : 'state', use);
+        gflow(m, 'build', use); // la construction : demande projetée des matériaux
+        // Les matériaux sont achetés à leur propriétaire (producteur ou Société de distribution) : par l'État, ou par la société privée
+        const cost = use - gift > 1e-9 ? buyGoods(m, use - gift, d) : 0;
+        p.spent += cost;
+        payProject(p, cost);
+      }
+    }
+    for (const q in p.labor) p.laborDone[q] = next * p.labor[q].monthMen;
+    p.progress = next;
+    p.limiting = matCap < laborCap ? 'matériaux' : 'ouvriers';
+
+    // Salaires : on paie le travail fait ; sans matériaux, les ouvriers retournent à leurs affaires
+    const possible = Math.min(laborCap, 1) - before; // ce que les ouvriers présents pouvaient faire
+    const used = possible > 1e-9 ? clamp((next - before) / possible, 0, 1) : 0;
+    let wages = 0;
+    for (const q in present) wages += present[q] * (selfBuilt(p) ? WAGES[q] : corpsWage(q)) / WEEKS_PER_MONTH * used;
+    p.spent += wages;
+    if (selfBuilt(p)) { payProject(p, wages); toHH('wages', wages); flow('privateBuildWages', wages); } // payés par la société ou l'entreprise, pas par le Trésor
+    else state.weekWages += wages;
+
+    if (advanced !== p.working || (!advanced && blockers.join() !== p.blockers.join())) {
+      p.history.unshift({ day: state.day, msg: advanced ? 'Le chantier avance.' : 'Arrêt : ' + (blockers.join(' ; ') || 'cause inconnue') + '.' });
+      if (p.history.length > 30) p.history.length = 30;
+    }
+    p.working = advanced;
+    p.blockers = blockers;
+    p.qBlockedWeeks = blockers.some(b => b.includes('ouvrier Q')) ? (p.qBlockedWeeks || 0) + 1 : 0;
+
+    if (!selfBuilt(p)) noteWorksSpend((p.spent || 0) - spent0);
+    if (p.type === 'segment') moveFront(p, d);
+    if (p.progress >= 1 - 1e-9) completeProject(p);
+    else estimateEta(p, d);
+  }
+  for (const r of state.projects) if (r.type === 'road' && r.status === 'active') updateRoad(r);
+}
+
+// ETA : le plus lent des ouvriers (au rythme actuel possible) et de l'acheminement des matériaux manquants
+function estimateEta(p, d) {
+  const tpl = PROJECTS[p.type];
+  let weeks = 0;
+  p.etaReason = null;
+  for (const q in p.labor) {
+    const left = p.labor[q].monthMen - p.laborDone[q];
+    if (left <= 1e-9) continue;
+    // Chantier public : le corps des Travaux publics, à leur productivité ; chantier d'une société ou d'une entreprise : ses propres embauches
+    const crew = selfBuilt(p) ? (p.workers[q] || Math.min(p.labor[q].max, Math.max(0, availableLabor(q)))) : Math.min(p.labor[q].max, corpsSize(q));
+    const rate = crew * (selfBuilt(p) ? 1 : worksProd()) / WEEKS_PER_MONTH;
+    if (rate <= 0) { p.eta = null; p.etaReason = selfBuilt(p) ? `aucun actif ${q} libre à embaucher` : `aucun ouvrier ${q} dans le corps`; return; }
+    weeks = Math.max(weeks, left / rate);
+  }
+  const port = portDepot();
+  const trip = Math.max(0.25, cartDays(cellOf(port), cellOf(d)));
+  const atPort = d.id === port.id;
+  for (const m in p.materials) {
+    const missing = p.materials[m] - p.consumed[m] - (d.stock[m] || 0) - giftOn(p, m);
+    if (missing <= 1e-6) continue;
+    const w = materialWhere(m, d);
+    let have = w.road + w.port, shipWeeks = 0;
+    if (have < missing) {
+      let last = null;
+      for (const s of [...state.ships].sort((a, b) => a.arriveDay - b.arriveDay)) {
+        if (s.good !== m) continue;
+        have += s.qty;
+        last = s;
+        if (have >= missing) break;
+      }
+      if (have < missing - 1e-6) {
+        if (state.importBlocked[m]) { p.eta = null; p.etaReason = `importation ${ofGood(m)} bloquée : ${state.importBlocked[m].toLowerCase().replace(/\.$/, '')}`; return; }
+        // Le reste sera importé à son tour : traversée, puis déchargement de toute la file
+        const rest = (missing - have) * GOODS[m].tons;
+        const seaT = state.ships.reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
+        shipWeeks = Math.max(shipWeeks, leadWeeks((bestRoute(m, d) || { route: 'bahari' }).route) + (seaT + rest) / state.port.unloadTPerWeek);
+        last = null;
+      }
+      // Pas de navire retenu : le stock en route et au port suffit (à un arrondi près)
+      const queueT = !last ? 0 : state.ships.filter(s => s.arriveDay <= last.arriveDay).reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
+      if (last) shipWeeks = Math.max(shipWeeks, Math.max(0, last.arriveDay - state.day) / 7 + queueT / state.port.unloadTPerWeek);
+    }
+    // Charroi : les charrettes du port d'arrivée, sinon celles du pays (le port d'arrivée peut en être dépourvu)
+    const carts = cartsInService(portDepot()) || cartsInService();
+    if (!atPort && carts < 1) { p.eta = null; p.etaReason = 'aucune charrette en service pour acheminer les matériaux (Transports › Charrettes)'; return; }
+    const cartWeeks = atPort ? 0 : missing * GOODS[m].tons / (carts * cartLoad(cellOf(port), cellOf(d)) * 7 / (2 * trip)) + trip / 7;
+    weeks = Math.max(weeks, shipWeeks + (atPort ? 0 : trip / 7), cartWeeks);
+  }
+  // Au-delà de dix ans au rythme actuel, l'échéance ne veut plus rien dire
+  if (!(weeks <= ETA_MAX_WEEKS)) { p.eta = null; p.etaReason = 'plus de dix ans au rythme actuel'; return; }
+  p.eta = state.day + Math.ceil(weeks) * 7;
+}
+
+function completeProject(p) {
+  const tpl = PROJECTS[p.type];
+  p.status = 'done';
+  p.endDay = state.day;
+  p.eta = state.day;
+  for (const q in p.workers) p.workers[q] = 0;
+  if (tpl && tpl.effect && tpl.effect.unloadTPerWeek) buildPort(p, tpl.effect.unloadTPerWeek);
+  if (tpl && tpl.effect && tpl.effect.jetty) buildJetty(p, tpl.effect.jetty);
+  if (tpl && tpl.effect && tpl.effect.portLevel) {
+    const P = allPorts().find(x => x.depotId === p.depotId);
+    if (P) { P.level = tpl.effect.portLevel; P.unloadTPerWeek = PORT_LEVELS[P.level].unload; addLog(`${depotById(P.depotId).name} agrandi : ${fmt(P.unloadTPerWeek)} t par semaine à quai, entrepôt de ${fmt(PORT_LEVELS[P.level].capacityT)} t.`); }
+  }
+  if (tpl && tpl.effect && (tpl.effect.unloadTPerWeek || tpl.effect.jetty || tpl.effect.portLevel)) reassignLanding(); // le port d'arrivée : le plus grand quai d'import
+  if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
+  if (p.type === 'expand' && p.warehouseId) {
+    const w = depotById(p.warehouseId);
+    if (w && p.extension) { w.ext = (w.ext || 0) + 1; addLog(`${isPortDepot(w) ? `Docks de ${w.name}` : w.name} : extension bâtie, ${fmt(whBuildingSize(w))} niveaux possibles.`); }
+    else if (w && isPortDepot(w)) { w.annexes = (w.annexes || 0) + 1; addLog(`Docks de ${w.name} agrandis : ${fmt(capacityOf(w))} t.`); }
+    else if (w) { w.level = (w.level || 1) + 1; addLog(`${w.name} agrandi : niveau ${fmt(w.level)}, ${fmt(capacityOf(w))} t.`); }
+  }
+  if (p.type === 'expand' && p.facilityId && p.extension) { // l'extension : 5 places de plus dans le bâtiment, le niveau ne change pas
+    const f = facilityById(p.facilityId);
+    if (f) { f.ext = (f.ext || 0) + 1; addLog(`${facilityName(f)} : extension bâtie, ${fmt(buildingSize(f))} niveaux possibles.`); }
+  }
+  if (p.type === 'expand' && p.facilityId && !p.extension) {
+    const f = facilityById(p.facilityId);
+    if (f && (f.firm || p.entType)) for (const q in f.wanted) f.wanted[q] = maxOf({ ...f, level: (f.level || 1) + 1 }, q); // la société (ou l'entreprise) embauche aux nouveaux postes
+    if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
+  }
+  if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
+  if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
+  // L'avant-poste nord est aussi le poste frontière : les routes de terre (Agba, Aarin, Miji) s'ouvrent, son dépôt devient un entrepôt
+  if (tpl && tpl.effect && tpl.effect.office === 'outpost' && !state.border) {
+    const d = depotById(p.depotId);
+    d.warehouse = true;
+    d.reserve = d.reserve || {};
+    d.name = `Poste frontière ${cellName(d)}`;
+    d.capacity = WAREHOUSE.borderCapacityT;
+    d.carts = d.carts || 0;
+    state.border = { depotId: d.id };
+    addLog(`${d.name} ouvert : les caravanes d’Agba, d’Aarin et de Miji peuvent entrer par le nord.`);
+  }
+  if (tpl && tpl.effect && tpl.effect.town) foundTown(p);
+  if (tpl && tpl.effect && tpl.effect.warehouse && allPorts().some(P => P.depotId === p.depotId) && depotById(p.depotId).warehouse) {
+    const d = depotById(p.depotId);
+    d.annexes = (d.annexes || 0) + 1;
+    addLog(`Entrepôt annexe du port ${d.name} : ${fmt(WAREHOUSE.capacityT)} t de plus sur les docks (${fmt(capacityOf(d))} t en tout).`);
+  } else if (tpl && tpl.effect && tpl.effect.warehouse) {
+    const d = depotById(p.depotId);
+    d.warehouse = true;
+    d.reserve = d.reserve || {};
+    const others = warehouses().filter(w => w !== d && w.x === d.x && w.y === d.y).length;
+    if (d.id !== state.port.depotId) d.name = `Entrepôt ${cellName(d)}${others ? ' ' + (others + 1) : ''}`;
+    d.capacity = d.capacity || WAREHOUSE.capacityT;
+    // Une première flotte, prise au port s'il en a assez ; le reste s'affecte ou s'achète au Commerce
+    const port = portDepot();
+    const moved = d.id === port.id ? 0 : Math.min(2, Math.max(0, (port.carts || 0) - 4));
+    port.carts -= moved;
+    d.carts = (d.carts || 0) + moved;
+    addLog(`${d.name} ouvert (${fmt(capacityOf(d))} t) : la production voisine y est livrée, les chantiers voisins s’y servent${moved ? `, ${fmt(moved)} charrettes y sont rattachées` : ' ; il n’a pas encore de charrettes'}. Réserves et flotte se règlent au Commerce.`);
+  }
+  if (p.type === 'segment') finishSegment(p);
+  // Le camp d'un chantier privé est démonté par la société elle-même : ce n'est pas un dossier de l'État
+  if (p.camp && selfBuilt(p)) p.camp.status = 'dismantled';
+  else if (p.camp) { p.camp.status = 'pending'; campDossier(p); }
+  const msg = 'Chantier achevé.' + (p.camp && !selfBuilt(p) ? ' Le sort du camp est un dossier des Travaux publics : le garder ou le démonter.' : '');
+  p.history.unshift({ day: state.day, msg });
+  addLog(`${p.name} : ${msg}`);
+}
+
+// Le camp d'un chantier fini : dossier des Travaux publics, avec les conséquences des deux choix
+function campDossier(p) {
+  const places = maxWorkers(p);
+  const c = cellAt(p.x, p.y);
+  const town = townAt(c);
+  const upkeep = town ? 0 : places * CAMP.upkeepPerPlaceMonth;
+  const recover = Object.entries(p.campKit || {}).map(([g, q]) => cargo(g, Math.floor(q * CAMP.recoverShare))).filter(s => !s.startsWith('0 ')).join(' et ');
+  state.dossiers.push({
+    id: state.nextId++, type: 'camp', ministry: 'works', day: state.day, until: 0,
+    title: `Camp du chantier « ${p.name} »`,
+    text: `Le chantier est fini en ${cellName(c)}. Son camp de ${fmt(places)} places attend une décision.`,
+    cost: 0, delay: 'immédiat',
+    effect: town ? `Garder : les ouvriers qui restent s’installent au ${town.name.charAt(0).toLowerCase() + town.name.slice(1)}.`
+      : `Garder : entretien de ${fmt(upkeep)} par mois aux Travaux publics ; environ ${fmt(Math.round(places * CAMP.settleShare))} ouvriers restent et forment un hameau non officiel, germe d’un futur bourg.`,
+    refusal: `Démonter : ${recover ? recover + ' récupérés au dépôt' : 'rien à récupérer (camp de tentes)'} ; aucun entretien.`,
+    acceptLabel: 'Garder le camp', refuseLabel: 'Démonter', noPenalty: true,
+    groups: {}, data: { projectId: p.id },
+  });
+}
+
+// Le port achevé devient le point de déchargement des navires
+// Quai sauvage achevé : au débarquement, il accélère la plage ; ailleurs, il ouvre un petit point d'arrivée
+function buildJetty(p, tons) {
+  const d = depotById(p.depotId);
+  const P = allPorts().find(x => x.depotId === d.id);
+  if (P) {
+    P.unloadTPerWeek = Math.max(P.unloadTPerWeek, tons);
+    P.jetty = true;
+    if (portLevel(P) === 'beach' || P.level === 'beach') P.level = 'jetty';
+    if (!P.built && P === state.port) d.name = 'Quai sauvage du débarquement';
+    addLog(`${d.name} : quai sauvage achevé, ${fmt(P.unloadTPerWeek)} t par semaine.`);
+    return;
+  }
+  d.warehouse = true;
+  d.reserve = d.reserve || {};
+  d.carts = d.carts || 0;
+  d.name = `Quai sauvage ${cellName(d)}`;
+  state.extraPorts.push({ depotId: d.id, level: 'jetty', unloadTPerWeek: tons, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: false, jetty: true });
+  addLog(`${d.name} ouvert : ${fmt(tons)} t par semaine. Les importations destinées à sa région y arrivent ; affectez-lui des charrettes au Commerce.`);
+}
+function buildPort(p, unloadTPerWeek) {
+  const d = depotById(p.depotId);
+  const here = allPorts().find(x => x.depotId === d.id);
+  if (here) {
+    // Une plage ou un quai sauvage devient un port moderne, sur place : il garde son entrepôt, ses charrettes et sa vocation
+    here.unloadTPerWeek = Math.max(here.unloadTPerWeek || 0, unloadTPerWeek);
+    here.built = true;
+    here.level = 'port';
+    d.name = `Port ${cellName(d)}`;
+    addLog(`${d.name} : le quai devient un port moderne (${fmt(unloadTPerWeek)} t par semaine).`);
+  } else {
+    // Un port de plus : son quai, son mouillage, son entrepôt ; sa vocation se choisit aux Transports
+    d.warehouse = true;
+    d.reserve = d.reserve || {};
+    d.carts = d.carts || 0;
+    d.name = `Port ${cellName(d)}`;
+    state.extraPorts = state.extraPorts || [];
+    state.extraPorts.push({ depotId: d.id, level: 'port', unloadTPerWeek, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true });
+    addLog(`${d.name} ouvert : ${fmt(unloadTPerWeek)} t par semaine à quai. Choisissez sa vocation aux Transports (polyvalent, import, export) et affectez-lui des charrettes.`);
+  }
+  reassignLanding();
+}
+
+// Premier urbanisme achevé : la case devient un bourg officiel, où les ouvriers peuvent loger
+function foundTown(p) {
+  const c = cellAt(p.x, p.y);
+  const atLanding = c.x === state.landing.x && c.y === state.landing.y;
+  const n = townsAt(c).length;
+  const name = (atLanding ? 'Bourg du débarquement' : c.hamlet ? `Bourg de ${cellName(c)} (ancien hameau)` : `Bourg de ${cellName(c)}`) + (n ? ` (${n + 1})` : '');
+  const wasHamlet = !!c.hamlet;
+  c.hamlet = false;
+  state.towns.push({ x: c.x, y: c.y, name, housing: TOWN.housing, day: state.day });
+  addLog(`${name} : ${wasHamlet ? 'le hameau devient officiel. ' : ''}${fmt(TOWN.housing)} lots tracés : les ménages y bâtiront leurs places.`);
+}
+const townAt = c => state.towns.find(t => t.x === c.x && t.y === c.y);
+// Un projet du socle est « fait » quand un projet de ce type est achevé
+const foundationDone = type => state.projects.some(p => p.type === type && p.status === 'done');
+
+// À la fin du chantier : démonter le camp, ou le laisser habité (hameau non officiel)
+function decideCamp(p, keep) {
+  if (!p.camp || p.camp.status !== 'pending') return;
+  const c = cellAt(p.x, p.y);
+  if (keep) {
+    const home = homeCell();
+    const settlers = Math.min(home.pop, Math.round(maxWorkers(p) * CAMP.settleShare));
+    home.pop -= settlers;
+    c.pop += settlers;
+    p.camp.status = 'hamlet';
+    const town = townAt(c);
+    if (town) {
+      // Sur un bourg officiel, ceux qui restent s'installent simplement dans le bourg
+      addLog(`Le camp du chantier « ${p.name} » est laissé : ${fmtP(settlers)} ouvriers s’installent au ${town.name.charAt(0).toLowerCase() + town.name.slice(1)}.`);
+    } else {
+      c.hamlet = true;
+      addLog(`Le camp du chantier « ${p.name} » reste habité : hameau non officiel de ${fmtP(settlers)} habitants en ${cellName(c)}.`);
+    }
+  } else {
+    p.camp.status = 'dismantled';
+    // Une partie du matériel du camp revient au dépôt du chantier
+    const d = depotById(p.depotId);
+    const back = [];
+    for (const [g, q] of Object.entries(p.campKit || {})) {
+      const n = Math.floor(q * CAMP.recoverShare);
+      if (n > 0 && d) { d.stock[g] = (d.stock[g] || 0) + n; back.push(cargo(g, n)); }
+    }
+    addLog(`Le camp du chantier « ${p.name} » est démonté${back.length ? ' : ' + back.join(' et ') + ' récupérés' : ''}.`);
+  }
+  state.dossiers = state.dossiers.filter(x => !(x.type === 'camp' && x.data.projectId === p.id));
+  p.history.unshift({ day: state.day, msg: keep ? 'Camp laissé : il devient un hameau.' : 'Camp démonté.' });
+}

@@ -1,0 +1,211 @@
+'use strict';
+// Rasi – interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers.
+
+
+// ---------- Intérieur : population, chômage, logement, immigration ----------
+const unemploymentRate = () => state.hh && state.hh.actives ? state.hh.unemployed / state.hh.actives : 0;
+
+function interiorSummary() {
+  const h = state.hh || householdEstimate();
+  const hs = housingState();
+  const v = vacancies();
+  let html = kpis([
+    ['Population', fmtP(totalPopulation())],
+    ['Actifs', fmtP(h.actives)],
+    ['Chômage', fmt(unemploymentRate() * 100) + ' %', unemploymentRate() > 0.05 ? 'neg' : ''],
+    ['Postes vacants', fmtP(v.total), v.total ? 'neg' : ''],
+    ['Logements', `${fmtP(hs.pop)} / ${fmt(hs.capacity)}`, hs.total ? 'neg' : ''],
+    ['Habitat précaire', fmt(hs.total), hs.total ? 'neg' : ''],
+    ['Risque sanitaire', hs.risk > 0.15 ? 'élevé' : hs.risk > 0.03 ? 'moyen' : 'faible', hs.risk > 0.03 ? 'neg' : ''],
+  ]);
+  html += `<p>Emploi : ${fmtP(h.actives || 0)} actifs, ${fmt(unemploymentRate() * 100)} % de chômage, ${fmtP(v.total)} poste${v.total >= 2 ? 's' : ''} vacant${v.total >= 2 ? 's' : ''}. Le détail (par compétence, par employeur, par secteur) est à l’Économie. ${goBtn('Emploi', 'economy', 'Emploi', 'Vue d’ensemble')}</p>`;
+  // Groupes
+  html += '<h3>Groupes de population</h3><table class="grid"><tr><th>Groupe</th><th>Effectif</th><th>Actifs (N · Q · T · D)</th><th>À charge</th><th>Salariés</th><th>Indépendants</th><th>Chômeurs</th><th>Revenu / mois</th><th>Épargne</th><th>Alimentation</th><th>Habitat précaire</th><th>Mécontentement</th></tr>';
+  for (const k in state.groups) {
+    const g = state.groups[k], x = h.groups ? h.groups[k] : null, b = state.hh && state.hh.byGroup ? state.hh.byGroup[k] : null;
+    const pop = groupPop(g);
+    html += `<tr><td><b>${GROUP_DEFS[k].name}</b><br><small>${GROUP_DEFS[k].ethnicity} · ${GROUP_DEFS[k].note}</small></td><td>${fmtP(pop)}</td><td>${QS.map(q => fmtP(g.actives[q] || 0)).join(' · ')}</td><td>${fmtP(g.dependents)}</td>`
+      + `<td>${x ? fmtP(x.salariedN) : '—'}</td><td>${x ? fmtP(x.indep) : '—'}</td><td class="${x && x.unemployed ? 'warn' : ''}">${x ? fmtP(x.unemployed) : '—'}${x && x.actives ? ` <small>(${fmt(x.unemployed / x.actives * 100)} %)</small>` : ''}</td>`
+      + `<td>${x ? fmt(x.income * WEEKS_PER_MONTH) : '—'}</td><td>${fmt(g.savings)}</td><td>${b && pop ? fmt(b.coverage * 100) + ' %' : '—'}</td><td>${fmtP(hs.precarious[k] || 0)}</td><td>${bar((state.discontent[k] || 0) / 100, fmt(state.discontent[k] || 0))}</td></tr>`;
+  }
+  html += '</table>' + note(`Les salariés travaillent pour l’administration, les entreprises publiques ou le corps des Travaux publics ; les contractuels passent en premier, ils viennent pour un emploi. Les indépendants vivent des terres et ateliers autour des lieux habités (${fmtP(independentSlots())} places : capitale, bourgs, hameaux). Les autres actifs sont au chômage : ni salaire, ni impôt ; ils vivent sur l’épargne de leur groupe.`);
+  // Attractivité
+  html += '<div class="cols"><div><h3>Attractivité</h3><table class="grid"><tr><th>Origine</th><th>Postes vacants</th><th>Salaire</th><th>Logement</th><th>Sécurité</th><th>Total</th></tr>';
+  for (const [o, label] of [['bahari', 'Bahari (colons)'], ['visiwani', 'Visiwani (contrats)'], ['continent', 'Continent (migrants)']]) {
+    const a = attractiveness(o);
+    html += `<tr><td>${label}</td>${['jobs', 'wage', 'housing', 'security'].map(k => `<td>${fmt(a.parts[k] * 100)} %</td>`).join('')}<td><b>${fmt(a.total * 100)} %</b></td></tr>`;
+  }
+  html += '</table>' + note('100 % : attractivité moyenne. Postes vacants face aux chômeurs ; salaire d’un manœuvre ici face à son pays ; logements libres face à l’habitat précaire ; couverture administrative et calme des groupes.') + '</div>';
+  html += '</div>';
+  html += housingHtml();
+  return html;
+}
+
+// ---------- Relations extérieures : missions, offres, relations ----------
+// L'état actuel d'une offre, en clair
+function offerState(o) {
+  if (o.kind === 'transit') return `accord de transit vers Irin : droit de ${fmt(o.fee * 100)} % de la valeur, ${fmt(o.years)} ans${o.cap ? `, au plus ${fmt(o.cap)} t par mois` : ''}`;
+  if (o.kind === 'agreement') return `accord commercial : ${agreementText(o)} ; ${fmt(o.years)} ans${o.customsCut ? ', douane réduite' : ''}`;
+  if (o.kind === 'loan') return `prête ${fmt(o.amount)} sur ${fmt(o.years)} ans à ${pct1(o.rate)} % (mensualité ${fmt(o.monthly)}) ; garantie : ${guaranteeText(o.guarantee)}`;
+  if (o.kind === 'buyer') return `achète ${cargo(o.good, o.monthly)} par mois à ${fmt(o.price)} départ Rasi, ${fmt(o.months)} mois, préavis ${fmt(o.notice ?? DIPLOMACY.noticeMonths)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
+  return `vend ${cargo(o.good, o.monthly || 1)} par mois, livrés chaque mois, à ${fmt(o.factor * 100)} % du prix mondial, ${fmt(o.months)} mois${o.condition ? ` ; ${o.condition}` : ''}`;
+}
+// Rentabilité d'une offre d'achat ou de vente (repère pour le joueur)
+function offerGain(o) {
+  if (o.kind === 'buyer') {
+    const land = ROUTES[o.country].mode === 'land', unit = localUnitCost(o.good);
+    const toBorder = land ? (borderDepot() ? landCost(o.good, portDepot(), borderDepot()) : LAND.costPerTonKm * GOODS[o.good].tons * 90) : 0;
+    const cost = unit === null ? null : unit + toBorder;
+    return cost === null ? 'pas de production locale' : o.price > cost ? `<span class="pos">rentable : coût de revient ${fmt(cost)}</span>` : `<span class="warn">à perte : coût de revient ${fmt(cost)}</span>`;
+  }
+  if (o.kind === 'supplier') {
+    const R = ROUTES[o.country], landed = (GOODS[o.good].importPrice * o.factor + R.freightPerTon * GOODS[o.good].tons) * (1 + customsRate()), now = marketPrice(o.good);
+    const month = ` ; environ ${fmt(landed * (o.monthly || 1))} par mois`;
+    return landed < now - 0.5 ? `<span class="pos">rendu ${fmt(landed)}, contre ${fmt(now)} aujourd’hui</span>${month}` : `<span class="warn">rendu ${fmt(landed)}, pas mieux que ${fmt(now)}</span>${month}`;
+  }
+  return '';
+}
+// Ce qu'on sait des limites du partenaire (révélé par ses refus et ses contre-offres)
+function knownLimitsText(o) {
+  const k = o.known || {}, out = [];
+  if (k.maxPrice) out.push(`prix au plus ${fmt(k.maxPrice)}`);
+  if (k.maxVol) out.push(`volume au plus ${cargo(o.good, k.maxVol)} par mois`);
+  if (k.minFactor) out.push(`prix au moins ${fmt(k.minFactor * 100)} % du prix mondial`);
+  if (k.minRate) out.push(`taux au moins ${pct1(k.minRate)} %`);
+  if (k.maxAmount) out.push(`montant au plus ${fmt(k.maxAmount)}`);
+  if (k.maxYears) out.push(`durée au plus ${fmt(k.maxYears)} ans`);
+  if (k.minFee) out.push(`droit de transit au moins ${fmt(k.minFee * 100)} %`);
+  return out.length ? out.join(' ; ') : 'rien encore : un refus ou une contre-offre les révèle';
+}
+function offerCard(o) {
+  const name = MARKETS[o.country].name, rel = state.relations[o.country] ?? DIPLOMACY.relationStart, b = relationBoost(o.country);
+  const [a1, a2] = NEGOTIATION.answerWeeks;
+  const status = o.pending ? `<span class="stamp amber">En attente</span> réponse vers le ${shortDate(o.pending.dueDay)}` : o.locked ? '<span class="stamp">Négociation close</span>' : o.round ? '<span class="stamp blue">Contre-offre</span>' : '<span class="stamp blue">Offre</span>';
+  let html = `<div class="card offer"><h4>${name} · ${o.kind === 'buyer' ? 'achat' : o.kind === 'supplier' ? 'vente' : o.kind === 'loan' ? 'prêt' : o.kind === 'transit' ? 'transit' : 'accord'}${o.good ? ' · ' + GOODS[o.good].name.toLowerCase() : ''} ${status}</h4><table>`;
+  const regText = o.kind === 'supplier'
+    ? r => `${fmt(r * 100)} % des cargaisons déchargées à l’heure (moins de ${fmt(RENEWAL.supplierDelayOkDays)} jours de retard) : ${r >= RENEWAL.goodShare ? `jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume` : r < RENEWAL.badShare ? `−${fmt(RENEWAL.lessVolume * 100)} % de volume` : 'mêmes volumes'}`
+    : r => `${fmt(r * 100)} % des mois bien livrés : ${r >= RENEWAL.goodShare ? `jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume` : r < RENEWAL.badShare ? 'moins de volume et un prix plus bas' : 'mêmes volumes'}`;
+  if (o.renewal) html += row('Renouvellement', `délégation venue à Rasi trois mois avant le terme (sans frais)${o.regularity !== undefined ? ` ; ${regText(o.regularity)}` : ''} ; il prend la suite au terme, sans préavis. Sans réponse avant le ${shortDate(o.expiresDay)}, l’engagement prend fin, sans perte de relation.`);
+  html += row('Offre actuelle', offerState(o));
+  const gain = offerGain(o);
+  if (gain) html += row('Rentabilité', gain);
+  html += row('Limites connues', knownLimitsText(o));
+  html += row('Relation', Math.abs(b) < 1e-9 ? `${fmt(rel)} : neutre, sans effet sur ses limites` : `${fmt(rel)} : limites ${b > 0 ? 'élargies' : 'resserrées'} de ${fmt(Math.abs(b) * 100)} % ${b > 0 ? '(au-dessus de 50)' : '(sous 50)'}`);
+  html += row('Tour', `${fmt(Math.min(NEGOTIATION.rounds, (o.round || 0) + (o.locked ? 0 : 1)))} sur ${fmt(NEGOTIATION.rounds)}${o.locked ? ' (terminé)' : ''}`);
+  html += row('Délai de réponse', `${fmt(a1)} à ${fmt(a2)} semaines après une contre-proposition (l’envoyé consulte sa marge de manœuvre)`);
+  html += row('Expire', shortDate(o.expiresDay));
+  html += '</table>';
+  const log = o.log || [];
+  if (log.length) html += '<table class="grid"><tr><th>Tour</th><th>Rasi demande</th><th>Réponse</th></tr>' + log.map(e => `<tr><td>${fmt(e.round)}<br><small>${shortDate(e.day)}</small></td><td>${e.ask}</td><td>${e.answer ? `${name} ${e.answer}${e.answerDay ? ` <small>(${shortDate(e.answerDay)})</small>` : ''}` : '<small>en attente</small>'}</td></tr>`).join('') + '</table>';
+  else if (o.history && o.history.length) html += `<p><small>${o.history.join(' ')}</small></p>`;
+  html += `<p>${button('accept-offer', o.kind === 'loan' ? 'Emprunter' : o.kind === 'agreement' || o.kind === 'transit' ? 'Signer l’accord' : o.kind === 'buyer' ? 'Signer' : 'Retenir', `data-id="${o.id}"`)} ${counterButton(o)} ${button('reject-offer', 'Écarter', `data-id="${o.id}"`)}</p>`;
+  if (ui.counter === o.id && !o.pending && !o.locked) html += `<table>${counterFormHtml(o)}</table>`;
+  return html + '</div>';
+}
+function foreignSummary() {
+  let html = kpis([
+    ['Envoyés', `${fmtP(freeDiplomats())} libres sur ${fmtP(state.diplomats)}`, freeDiplomats() ? '' : 'neg'],
+    ['Missions en cours', fmt(state.missions.length)],
+    ['Offres en attente', fmt(state.offers.length), state.offers.length ? 'pos' : ''],
+    ['Contrats de vente', fmt(state.contracts.length)],
+    ['Fournisseurs', fmt(Object.values(state.suppliers).reduce((s, x) => s + Object.keys(x).length, 0))],
+  ]);
+  // Les contrats signés vivent au Commerce : ici, une ligne et un lien
+  const live = stateContracts().filter(x => x.state !== 'expired'), late = live.filter(x => x.state === 'late' || x.state === 'default').length;
+  if (live.length) html += `<p>${fmt(live.length)} contrat${live.length > 1 ? 's' : ''} en cours${late ? `, <span class="warn">${fmt(late)} en retard</span>` : ''} : ils se suivent au Commerce. ${goBtn('Contrats', 'commerce', 'Contrats', 'En cours')}</p>`;
+  // Offres : une carte par négociation
+  html += '<h3>Offres rapportées par les missions</h3>';
+  if (!state.offers.length) html += note('Aucune offre en attente. Une mission rapporte une à trois offres : véridiques, mais jamais toute la table du pays.');
+  else html += '<div class="cards">' + state.offers.map(offerCard).join('') + '</div>' + note('Un contrat de vente crée des expéditions régulières par la route du pays ; une livraison manquée coûte une pénalité et la relation. Exclusivité : on ne vend ce bien qu’à ce pays (ou on ne l’achète qu’à lui). Préférence : prix un peu meilleur et relation renforcée.');
+  // Comptes rendus des dernières missions
+  if ((state.reports || []).length) html += '<h3>Comptes rendus des missions</h3><ul class="journal">' + state.reports.map(x => `<li><span>${shortDate(x.day)}</span> ${x.text}</li>`).join('') + '</ul>';
+  // Mandat de la prochaine mission
+  const md = ui.mission;
+  const goodsFor = md.kind === 'buy' ? stockGoods().filter(g => !GOODS[g].exportOnly) : stockGoods();
+  if (!goodsFor.includes(md.good)) md.good = goodsFor[0];
+  const ref = md.kind === 'sell' ? Math.round(exportPrice(md.good, md.country)) : 100;
+  html += `<h3>Préparer une mission</h3><div class="form mission-form">
+    <label>Destination<select data-mission="country">${Object.keys(MISSIONS).map(c => `<option value="${c}" ${c === md.country ? 'selected' : ''}>${MARKETS[c].name}</option>`).join('')}</select></label>
+    <label>Mandat<select data-mission="kind">${[['explore', 'Prospection libre'], ['study', 'Étude de marché'], ['sell', 'Vendre un bien'], ['buy', 'Acheter un bien'], ['credit', 'Obtenir un crédit'], ['agreement', 'Accord commercial'], ['transit', 'Accord de transit (vers Irin)']].map(([k, l]) => `<option value="${k}" ${k === md.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${md.kind === 'credit' ? `<label>Montant demandé<input type="text" inputmode="numeric" value="${md.amount || 20000}" data-mission="amount" class="small"></label>` : ''}
+    ${md.kind === 'explore' || md.kind === 'credit' || md.kind === 'agreement' || md.kind === 'study' || md.kind === 'transit' ? '' : `<label>Bien<select data-mission="good">${goodsFor.map(g => `<option value="${g}" ${g === md.good ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select></label>`}
+    ${md.kind === 'sell' ? `<label>Volume<input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> <small>${GOODS[md.good].unit} / mois</small></label><label>Prix demandé<input type="number" min="0" step="1" value="${md.price || ref}" data-mission="price" class="small"> <small>départ Rasi ; repère : ${fmt(ref)}</small></label>` : ''}
+    ${md.kind === 'buy' ? `<label>Volume mensuel<input type="number" min="1" step="1" value="${md.monthly}" data-mission="monthly" class="small"> <small>${GOODS[md.good].unit} / mois, livrés chaque mois</small></label><label>Prix visé<input type="number" min="50" max="150" step="5" value="${Math.round((md.factor || 0.9) * 100)}" data-mission="factor" class="small"> <small>% du prix mondial</small></label>` : ''}
+    <div class="form-action">${button('launch-mission', 'Envoyer la mission', `data-country="${md.country}" ${freeDiplomats() <= 0 ? 'disabled' : ''}`)}</div>
+  </div>` + note('Avec un mandat, le pays répond à votre proposition : il accepte, fait une contre-offre (volume, prix) ou refuse s’il n’achète ou ne vend pas ce bien. En prospection libre, l’envoyé rapporte une à trois offres choisies par le pays.');
+  // Destinations
+  html += '<div class="cols"><div><h3>Destinations</h3><table class="grid"><tr><th>Destination</th><th>Durée</th><th>Coût</th><th>Relation</th><th></th></tr>';
+  for (const c in MISSIONS) {
+    const M = MISSIONS[c], busy = state.missions.find(m => m.country === c);
+    html += `<tr><td>${MARKETS[c].name} <small>(${MARKETS[c].role})</small></td><td>${fmt(M.months[0])} à ${fmt(M.months[1])} mois</td><td>${fmt(M.cost[0])} à ${fmt(M.cost[1])}</td><td>${bar((state.relations[c] ?? 50) / 100, fmt(state.relations[c] ?? 50))}</td>`
+      + `<td>${busy ? `<small>en mission (${mandateText(busy.mandate)}), retour le ${shortDate(busy.endDay)}</small><br>` : ''}${button('pick-mission', 'Préparer', `data-country="${c}"`)}</td></tr>`;
+  }
+  html += '</table>' + note(`Une mission : un envoyé (D, ${fmt(WAGES.D)} par mois, déjà payé par le corps diplomatique), deux assistants Q, le voyage et les frais de représentation. Le nombre d’envoyés limite les missions : en recruter un autre coûte un salaire D permanent.`) + button('recruit-diplomat', `Recruter un envoyé (${fmt(WAGES.D)} par mois)`) + '</div>';
+  // Missions en cours et fournisseurs
+  html += '<div><h3>Missions en cours</h3>' + (state.missions.length ? '<ul class="list">' + state.missions.map(m => `<li><b>${MARKETS[m.country].name}</b> · partie le ${shortDate(m.startDay)}, retour le ${shortDate(m.endDay)} · ${fmt(m.spent)} dépensés</li>`).join('') + '</ul>' : note('Aucune.'));
+  html += '<h3>Fournisseurs trouvés</h3>';
+  const sup = Object.entries(state.suppliers).flatMap(([c, x]) => Object.entries(x).map(([g, s]) => `<li>${MARKETS[c].name} : ${cargo(g, s.monthly || 0)} par mois de ${GOODS[g].name.toLowerCase()} à ${fmt(s.factor * 100)} % du prix mondial${s.exclusive ? ' (exclusivité)' : ''}, jusqu’au ${shortDate(s.endDay)}</li>`));
+  html += (sup.length ? `<ul class="list">${sup.join('')}</ul>` : note('Aucun : on n’achète qu’à Bahari, la tutelle, au prix mondial.')) + '</div></div>';
+  return html;
+}
+
+// Onglet Réformes de l'Intérieur : ouvrir et régler les canaux d'immigration
+// Un canal d'immigration en carte (format du catalogue des chantiers) : titre, attractivité, résumé court.
+// Un clic l'ouvre en grand, sur fond flou, avec le détail et les réglages (case à cocher, champs).
+function channelCardHtml(ch, full = false) {
+  const C = state.channels[ch];
+  const chk = (field, label) => `<label><input type="checkbox" data-channel="${ch}" data-field="${field}" ${C[field] ? 'checked' : ''}> ${label}</label>`;
+  const num = (field, min, max, step, value) => `<input type="number" min="${min}" max="${max}" step="${step}" value="${value}" data-channel="${ch}" data-field="${field}" class="small">`;
+  const att = fmt(attractiveness(ch).total * 100) + ' %';
+  const names = { bahari: 'Colons de Bahari', visiwani: 'Travailleurs sous contrat de Visiwani', continent: 'Migrants du continent' };
+  const head = `<b>${names[ch]}</b><br><small>attractivité ${att} · ${C.open ? 'canal ouvert' : '<span class="warn">fermé</span>'}</small>`;
+  let desc, controls;
+  if (ch === 'bahari') {
+    desc = `Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmtP(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.`;
+    controls = `${chk('open', 'Canal ouvert')}<br>${chk('subsidized', `Passage subventionné : ${fmt(IMMIGRATION.bahari.subsidyPerHead)} par personne, ${fmt((IMMIGRATION.bahari.subsidyBoost - 1) * 100)} % de colons en plus`)}`;
+  } else if (ch === 'visiwani') {
+    desc = `Des hommes seuls, N, et si vous le demandez des techniciens T, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur. Ils sont embauchés après les résidents (fondateurs, puis migrants). À leur ${fmt(IMMIGRATION.visiwani.familyAtRenewal)}e renouvellement, ils font venir leur famille (${fmt(IMMIGRATION.visiwani.familyDependents)} personnes à charge chacun), deviennent résidents et n’envoient plus rien au pays.${state.reunitedTotal ? ` Déjà ${fmtP(state.reunitedTotal)} regroupés.` : ''}`;
+    controls = `${chk('open', 'Canal ouvert')}<br>Quota ${num('quotaPerYear', 0, 400, 10, C.quotaPerYear)} ouvriers N par an · techniciens T ${num('techPerYear', 0, IMMIGRATION.visiwani.techPerYearMax, 1, C.techPerYear || 0)} par an · durée ${num('years', 2, 3, 1, C.years)} ans · salaire ${num('wage', 100, 200, 5, Math.round(C.wage * 100))} % de l’étalon<br>${chk('renew', 'Renouveler les contrats de ceux qui ont un emploi')}<br><small class="${visiwaniQuota().capped ? 'warn' : ''}">Quota total (N et T) plafonné à ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population : ${fmtP(visiwaniQuota().max)} par an aujourd’hui${visiwaniQuota().capped ? ` ; arrivées ramenées à ${fmtP(visiwaniQuota().n)} N et ${fmtP(visiwaniQuota().t)} T` : ''}.</small>`;
+  } else {
+    desc = `Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmtP(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}`;
+    controls = chk('open', 'Frontière ouverte aux migrants');
+  }
+  const text = `<p>${desc}</p>` + (full ? `<p>${controls}</p>` : '');
+  const card = catalogCard('channel:' + ch, head, text, '', full);
+  return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="channel:${ch}" title="Cliquer pour régler ce canal">`);
+}
+function immigrationReforms() {
+  let html = '<h3>Canaux d’immigration</h3><p class="sub">Les travailleurs n’arrivent que par ces canaux : par navire au port, ou à pied au poste frontière. Cliquez une carte pour la régler.</p><div class="catalog">';
+  html += ['bahari', 'visiwani', 'continent'].map(ch => channelCardHtml(ch)).join('');
+  html += '</div>';
+  // Les contrats en cours (Visiwani) : une seule page pour les canaux et leurs contrats
+  if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmtP(c.n)} travailleurs${c.t ? ` (dont ${fmtP(c.t)} techniciens T)` : ''}</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
+  html += note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
+  return html;
+}
+
+// Travaux publics, Résumé : la file en une ligne (elle vit aux Chantiers › Projets) et la productivité des chantiers
+function worksSummary() {
+  const order = worksOrder(), sl = worksSlots(), running = order.filter(p => p.status === 'active').length, queued = order.length - running;
+  return `<p>File des chantiers : <b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> places <small>(techniciens ${fmt(sl.techs)} · budget ${fmt(sl.budget)} · équipes du corps ${fmt(sl.crews)})</small>${queued ? `, ${fmt(queued)} en attente${sl.why && running >= sl.n ? ` (${sl.why})` : ''}` : ''}. `
+    + goBtn('Ordre et priorités : Chantiers', 'construction', null, null, 'Projets', '') + '</p>'
+    + `<p>Productivité des chantiers : ${fmt(efficiency('works') * 100)} % (budget du bureau des ingénieurs).</p>`;
+}
+const BUREAU_VIEWS = {
+  council: councilHtml,
+  governor: governorSummary,
+  commission: commissionSummary,
+  finance: financeSummary,
+  economy: economySummary,
+  commerce: commerceSummary,
+  transport: transportSummary,
+  holdings: holdingsSummary,
+  industry: industrySummary,
+  mines: minesSummary,
+  works: worksSummary,
+  interior: interiorSummary,
+  foreign: foreignSummary,
+  research: researchSummary,
+  health: healthSummary,
+};
+const BUREAU_REFORMS = { interior: immigrationReforms };

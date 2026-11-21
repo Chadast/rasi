@@ -1,0 +1,262 @@
+'use strict';
+// Rasi – commerce extérieur : importations, routes, fret et prix, douane, accords, politique commerciale par famille, licences.
+
+
+// ================= Importations =================
+// ---------- Routes, fret et prix ----------
+const customsRate = () => state.customsRate ?? TRADE_TAX.customs;
+// Facteur de prix d'un pays vendeur pour un bien (0 s'il ne le vend pas). Bahari, la tutelle, vend de tout au prix mondial ;
+// les autres pays seulement ce qu'une mission y a trouvé (jalon 9). Un fournisseur exclusif ferme les autres routes de ce bien.
+function sellsAt(r, g) {
+  if (GOODS[g].well || GOODS[g].exportOnly || GOODS[g].migrants || GOODS[g].localOnly) return 0;
+  for (const c in state.suppliers) if (c !== r && state.suppliers[c][g] && state.suppliers[c][g].exclusive) return 0;
+  const s = (state.suppliers[r] || {})[g];
+  if (s) return s.factor;
+  const line = agreementLine(r, g, 'sell');
+  if (line) return line.factor;
+  return ROUTES[r].sells === 'all' ? 1 : 0;
+}
+// Accords commerciaux en vigueur
+const activeAgreements = () => (state.agreements || []).filter(a => a.endDay > state.day);
+const agreementLine = (country, g, side) => { for (const a of activeAgreements()) if (a.country === country) { const l = a.lines.find(x => x.good === g && x.side === side); if (l) return l; } return null; };
+const agreementCut = (country, g) => { const a = activeAgreements().find(x => x.country === country && x.customsCut && x.lines.some(l => l.good === g)); return a ? a.customsCut : 0; };
+// Politique commerciale par famille de produits (Commerce, TRADE_FAMILIES) : sous licence (par défaut : l'État importe pour ses
+// besoins, les entreprises et les commerçants demandent une licence, décidée selon la règle des licences) ; libre (licences accordées
+// d'office) ; plafonné (toutes les importations automatiques de la famille dans la limite d'une valeur par mois, au prix mondial) ;
+// fermé (aucune importation automatique : ni l'État, ni licence). Les contrats d'achat signés et les commandes spéciales passent toujours.
+const familyOf = g => Object.keys(TRADE_FAMILIES).find(f => TRADE_FAMILIES[f].goods.includes(g)) || null;
+const famPolicy = f => (state.tradePolicy || {})[f] || {};
+const policyOf = g => famPolicy(familyOf(g)); // la politique d'un bien : celle de sa famille
+const regimeOf = g => policyOf(g).regime || 'licence';
+const customsGood = g => { const d = policyOf(g).duty; return d == null ? customsRate() : d; };
+const famUsed = f => (state.policyMonth || {})[f] || 0; // valeur importée ce mois (prix mondial)
+const capLeft = g => regimeOf(g) === 'capped' ? Math.max(0, (policyOf(g).cap || 0) - famUsed(familyOf(g))) / GOODS[g].importPrice : Infinity; // en unités du bien
+const policyCount = (g, q) => { const f = familyOf(g); if (!f) return; const m = state.policyMonth = state.policyMonth || {}; m[f] = (m[f] || 0) + q * GOODS[g].importPrice; };
+// Les biens d'une famille qui s'importent
+const famImports = f => TRADE_FAMILIES[f].goods.filter(g => GOODS[g] && !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly && !GOODS[g].localOnly && !GOODS[g].fleet);
+function setTradePolicy(f, field, raw) {
+  if (!TRADE_FAMILIES[f]) return 'Famille inconnue.';
+  const P = (state.tradePolicy = state.tradePolicy || {})[f] = { ...famPolicy(f) };
+  const num = Number(String(raw).replace(',', '.').trim());
+  if (field === 'regime') P.regime = TRADE_POLICY.regimes[raw] ? raw : 'licence';
+  else if (field === 'duty') P.duty = String(raw).trim() === '' || !Number.isFinite(num) ? null : clamp(num / 100, 0, customsMax());
+  else if (field === 'cap') P.cap = Math.max(0, Math.floor(num || 0));
+  else if (field === 'weeks') P.safetyWeeks = clamp(Math.floor(num || 0), 0, TRADE_POLICY.maxSafetyWeeks);
+  // Les demandes en attente suivent le nouveau régime : fermé, refusées ; libre, accordées
+  if (field === 'regime') for (const l of licPending().filter(x => familyOf(x.good) === f)) {
+    if (P.regime === 'closed') decideLicense(l.id, 0);
+    else if (P.regime === 'open') decideLicense(l.id, 1);
+  }
+  return null;
+}
+// Douane d'une importation : le taux du bien (politique commerciale), réduit sur les produits couverts par un accord avec baisse réciproque
+const customsFor = (r, g) => customsGood(g) * (1 - agreementCut(r, g));
+const borderDepot = () => state.border ? depotById(state.border.depotId) : null;
+const routeOpen = r => ROUTES[r].mode === 'sea' || (!!borderDepot() && (r !== 'aarin' || aarinOpen())
+  && (!ROUTES[r].transit || (!!activeTransit() && (activeTransit().via !== 'aarin' || aarinOpen()))));
+const entryDepot = (r, d = null) => ROUTES[r].mode === 'sea' ? (d ? depotById(nearestPort(d, importPorts()).depotId) : portDepot()) : borderDepot();
+const kmBetween = (a, b) => travelDays(cellOf(a), cellOf(b)) * WALK_KM_PER_DAY;
+// Transport terrestre en charrette d'un dépôt à l'autre
+// Coût du charroi d'une unité entre deux dépôts : aller et retour, manutention, usure (le tarif de la Société de transport)
+const landCost = (g, a, b) => { const ca = cellOf(a), cb = cellOf(b); if (ca === cb) return 0; return GOODS[g].tons * (CART_TARIFF.roundTrip * cartDays(ca, cb) + CART_TARIFF.handlingDays) * CART_DAY_COST * (1 + CART_TARIFF.wear) / cartLoad(ca, cb); };
+// Coût rendu à l'entrée du pays (prix et fret), par unité
+// Distance d'un port au côté d'où viennent les navires d'une route (0 = sur ce côté, 1 = à l'opposé)
+function sideDistance(r, P) {
+  const side = ROUTE_SIDE[r], c = cellOf(depotById(P.depotId));
+  if (!side) return 0.5;
+  return side === 'east' ? (S - 1 - c.x) / (S - 1) : side === 'west' ? c.x / (S - 1) : (S - 1 - c.y) / (S - 1);
+}
+// Fret par tonne et délai d'une route jusqu'à un port donné
+const routeFreight = (r, P = state.port) => ROUTES[r].mode === 'land' ? ROUTES[r].freightPerTon
+  : ROUTES[r].freightPerTon * (PORT_FREIGHT.near + (PORT_FREIGHT.far - PORT_FREIGHT.near) * sideDistance(r, P));
+const cifAt = (r, g, P = state.port) => GOODS[g].importPrice * sellsAt(r, g) * (ROUTES[r].transit ? 1 + transitFee() : 1) + routeFreight(r, P) * GOODS[g].tons;
+// Route la moins chère pour livrer g au dépôt d : prix, fret, douane, puis transport terrestre depuis l'entrée
+function bestRoute(g, d = portDepot()) {
+  let best = null;
+  for (const r in ROUTES) {
+    if (!sellsAt(r, g) || !routeOpen(r)) continue;
+    // Par mer : le port le moins cher, fret de la route jusqu'à ce port puis transport terrestre jusqu'au dépôt
+    const ports = ROUTES[r].mode === 'sea' ? importPorts() : [null];
+    for (const P of ports) {
+      const entry = P ? depotById(P.depotId) : borderDepot();
+      const cost = cifAt(r, g, P || state.port) * (1 + customsFor(r, g)) + landCost(g, entry, d);
+      if (!best || cost < best.cost) best = { route: r, cost, entry, port: P };
+    }
+  }
+  return best;
+}
+// Parité importation : le coût de l'importation la moins chère, rendue au port (l'huile de palme, qui ne s'importe pas, au prix mondial)
+const importParity = g => { if (GOODS[g].exportOnly) return GOODS[g].importPrice; const b = bestRoute(g); return b ? b.cost : GOODS[g].importPrice; };
+// Prix du marché intérieur : pour un bien produit à Rasi, le prix intérieur (jamais au-dessus de la parité import) ;
+// pour les autres, la parité import
+const marketPrice = g => { const p = state.prices && state.prices[g]; const imp = importParity(g); return p ? Math.min(p, imp) : imp; };
+const leadWeeks = (r, P = state.port) => IMPORT.loadingWeeks + ROUTES[r].weeks + (ROUTES[r].mode === 'sea' && sideDistance(r, P) > PORT_FREIGHT.extraWeekBeyond ? 1 : 0);
+
+function importQuote(good, qty, route = null, portId = null) {
+  const g = GOODS[good];
+  const r = route || (bestRoute(good) || { route: 'bahari' }).route;
+  const P = (portId && allPorts().find(x => x.depotId === portId)) || state.port;
+  const tons = qty * g.tons;
+  const value = qty * g.importPrice * (sellsAt(r, good) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1); // droit de transit compris
+  const freight = tons * routeFreight(r, P);
+  const customs = (value + freight) * customsFor(r, good);
+  return {
+    route: r, tons, value, freight, customs,
+    ships: Math.max(1, Math.ceil(tons / IMPORT.shipCapacityT)),
+    cost: value + freight + customs,
+    arriveDay: state.day + leadWeeks(r, P) * 7,
+  };
+}
+
+// Commande à l'étranger : une ou plusieurs cargaisons (navires, ou caravanes par la frontière).
+// L'État paie au prochain tick, douane comprise (la douane revient au Trésor) ; les commerçants paient sur leurs ventes.
+function placeImport(good, qty, auto = false, owner = 'state', route = null, forDepot = null, toPort = null, extra = null) {
+  qty = Math.floor(qty);
+  if (!(qty > 0)) return 'Quantité invalide.';
+  const g = GOODS[good];
+  const q = importQuote(good, qty, route, toPort);
+  if (owner === 'state' && q.cost > spendableCapital()) return NO_CAPITAL;
+  // La Société de distribution n'importe que si sa trésorerie le permet : sinon, la pénurie s'affiche
+  if (owner === 'snd' && q.cost > state.snd.cash) return `pénurie : la ${DISTRIBUTION.name} n’a que ${fmt(Math.max(0, state.snd.cash))} en caisse pour ${fmt(q.cost)}`;
+  const R = ROUTES[q.route];
+  const land = R.mode === 'land';
+  const perShip = IMPORT.shipCapacityT / g.tons;
+  for (let left = qty; left > 0; left -= perShip) {
+    const name = land ? `Caravane de ${R.name}` : IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length];
+    state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: 'sea', route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty, ...(extra || {}) });
+  }
+  flow('customs', q.customs);
+  if (!g.migrants) gflow(good, owner === 'private' || (extra && extra.forTraders) ? 'importPrivate' : 'importState', qty);
+  if (owner === 'state') { state.pendingImports += q.cost; flow('goldOutState', q.value + q.freight); }
+  else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); sndDetail('Importations (marchandise, fret, douane)', -q.cost); }
+  else if (owner === 'snt') { state.snt.cash -= q.cost; flow('goldOutState', q.value + q.freight); }
+  else {
+    // Les commerçants paient leur cargaison (douane comprise) ; à court, ils empruntent à l'épargne
+    const T = state.traders;
+    T.cash -= q.cost;
+    if (T.cash < 0) { const lent = Math.min(-T.cash, state.debt.reserve); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }
+    flow('goldOutPrivate', q.value + q.freight);
+  }
+  extOut('imports', q.value + q.freight);
+  const who = owner === 'private' ? 'Les commerçants importent' : extra && extra.license ? 'Importation sous licence de la Société de distribution' : (auto ? 'Importation automatique' : 'Commande spéciale') + (owner === 'snd' ? ' de la Société de distribution' : '');
+  if (owner !== 'private') addLog(`${who} de ${R.name} : ${cargo(good, qty)} pour ${fmt(q.cost)} (douane ${fmt(q.customs)}), ${land ? 'par la frontière' : q.ships + ' navire' + (q.ships > 1 ? 's' : '')}, arrivée prévue le ${shortDate(q.arriveDay)}.`);
+  return null;
+}
+
+
+// ================= Licences d'importation (contrôle des changes) =================
+// La Société nationale de distribution est la seule importatrice. Une entreprise (publique ou privée) ou les commerçants
+// qui ont besoin d'une importation nouvelle la demandent au Commerce : produit, volume, mois de couverture. Le Commerce
+// accorde, refuse ou accorde en partie ; alors seulement la Société importe, livre et facture. Ce qui est déjà en stock
+// s'achète sans licence ; les chantiers de l'État passent sans demande (licence automatique).
+const licKeyOf = f => f.firm ? 'firm:' + f.firm : 'ent:' + f.type;
+const licKeyOfProject = p => p.private ? 'firm:' + p.firmId : p.entType ? 'ent:' + p.entType : null;
+function licName(key) {
+  if (key === 'traders') return 'Commerçants';
+  const [k, id] = key.split(':');
+  if (k === 'firm') return (firmById(Number(id)) || firmById(id) || {}).name || 'Société privée';
+  return (ENTERPRISES[id] || {}).name || id;
+}
+// Besoin mensuel d'un bien pour une entreprise : intrants de ses ateliers, usure des outils de ses sites
+function licMonthly(key, g) {
+  let m = 0;
+  for (const f of state.facilities) {
+    if (f.ruin || licKeyOf(f) !== key) continue;
+    const def = FACILITIES[f.type];
+    if (g === 'tools') m += Object.values(f.wanted).reduce((s, n) => s + n, 0) * ENTERPRISE.toolWearPerWorkerMonth;
+    const per = isWorkshop(def) && inputsOf(def)[g];
+    if (per) m += crewsOf(def, f.wanted) * def.crewOutputMonth * per;
+  }
+  return m;
+}
+const licMonths = g => { const b = bestRoute(g); return b && leadWeeks(b.route) > LICENSE.longLeadWeeks ? LICENSE.longMonths : LICENSE.months; };
+// Une licence encore ouverte pour ce demandeur et ce bien : en attente, à expédier, ou en mer
+const licOpen = (key, g) => (state.licenses || []).find(l => l.key === key && l.good === g
+  && (l.status === 'pending' || l.toShip > 0.5 || state.ships.some(s => s.license === l.id)));
+const licPending = () => (state.licenses || []).filter(l => l.status === 'pending');
+function requestLicense(key, g, minQty, monthly, depotId = null) {
+  if (regimeOf(g) === 'closed') { state.importBlocked[g] = 'importation fermée (politique commerciale, Commerce)'; return; }
+  if (licOpen(key, g)) return;
+  if (state.licenses.some(l => l.key === key && l.good === g && l.status === 'refused' && state.day - l.decidedDay < LICENSE.refusedWaitWeeks * 7)) return;
+  const months = licMonths(g);
+  const qty = Math.ceil(Math.max(minQty, monthly * months));
+  if (!(qty > 0)) return;
+  const l = { id: state.nextId++, key, name: licName(key), good: g, qty, months, monthly, day: state.day, status: 'pending', granted: 0, toShip: 0, depotId };
+  state.licenses.unshift(l);
+  // On garde toutes les demandes en attente et les 40 dernières décisions
+  let kept = 0;
+  state.licenses = state.licenses.filter(x => x.status === 'pending' || x.toShip > 0.5 || kept++ < 40);
+  addLog(`Commerce : demande de licence d’importation (${l.name}) : ${cargo(g, qty)}, ${fmt(months)} mois de besoins.`);
+  const reg = regimeOf(g);
+  if (reg === 'open') return void decideLicense(l.id, 1); // bien libre : licence d'office
+  if (reg === 'capped') return void decideLicense(l.id, Math.floor(capLeft(g)) >= 1 ? Math.min(1, capLeft(g) / qty) : 0); // dans le plafond du mois
+  const mode = fxS('licenseMode', 'case');
+  if (mode !== 'case') decideLicense(l.id, mode === 'auto' ? 1 : 0.5); // licences automatiques, ou rationnement à moitié
+}
+// Décision du Commerce : la part accordée, de 0 (refuser) à 1 (tout accorder) ; le joueur choisit le pourcentage.
+// C'est la soupape des importations : politique industrielle (laisser de la place aux producteurs du pays) et réserves d'or
+function decideLicense(id, share) {
+  const l = (state.licenses || []).find(x => x.id === id);
+  if (!l || l.status !== 'pending') return 'Cette demande n’est plus en attente.';
+  if (!Number.isFinite(share) || share < 0) return 'Pourcentage invalide : tapez un nombre de 0 à 100.';
+  if (share > 0 && Math.ceil(l.qty * Math.min(1, share)) < 1) return 'Ce pourcentage n’accorde même pas une unité : refusez plutôt.';
+  if (regimeOf(l.good) === 'capped') share = Math.min(share, capLeft(l.good) / l.qty); // jamais au-delà du plafond du mois
+  if (share > 0 && Math.ceil(l.qty * Math.min(1, share)) < 1) share = 0;
+  l.decidedDay = state.day;
+  l.share = Math.min(1, share);
+  if (!(share > 0)) {
+    l.status = 'refused';
+    addLog(`Commerce : licence refusée (${l.name}, ${cargo(l.good, l.qty)}). Nouvelle demande possible dans ${fmt(LICENSE.refusedWaitWeeks)} semaines.`);
+    return null;
+  }
+  l.granted = Math.ceil(l.qty * Math.min(1, share));
+  l.toShip = l.granted;
+  policyCount(l.good, l.granted);
+  l.status = share >= 1 ? 'granted' : 'partial';
+  addLog(`Commerce : licence ${share >= 1 ? 'accordée' : `accordée à ${fmt(l.share * 100)} %`} (${l.name}) : ${cargo(l.good, l.granted)} sur ${cargo(l.good, l.qty)} demandés.`);
+  shipLicenses();
+  return null;
+}
+// La part lue sur un bouton de licence : fixe (data-share) ou tapée dans la case du pourcentage (data-pct)
+function licenseShareOf(btn) {
+  if (btn.dataset.pct === undefined) return Number(btn.dataset.share);
+  const el = document.querySelector(`[data-lic-pct="${btn.dataset.id}"]`);
+  const v = Number(String(el ? el.value : '').replace(',', '.').replace('%', '').trim());
+  return el && el.value.trim() !== '' && Number.isFinite(v) ? clamp(v, 0, 100) / 100 : NaN;
+}
+// La Société importe ce que les licences accordent (si sa trésorerie le permet ; sinon elle réessaie chaque semaine)
+function shipLicenses() {
+  for (const l of state.licenses || []) {
+    if (!(l.toShip > 0.5)) continue;
+    const d = depotById(l.depotId) || portDepot();
+    const b = l.key === 'traders' ? bestRoute(l.good) : bestRoute(l.good, d);
+    if (!b) { l.blocked = 'aucun pays ne vend ce bien'; continue; }
+    const toPort = ROUTES[b.route].mode === 'sea' ? b.entry.id : null;
+    // La Société expédie ce que sa caisse permet ; le reste partira avec la caisse des semaines suivantes
+    const unit = importQuote(l.good, 1, b.route).cost;
+    // (pour les commerçants, elle garde un cinquième de son capital pour les besoins de l'État)
+    const floor = l.key === 'traders' ? (state.snd.capital || DISTRIBUTION.capital) * 0.2 : 0;
+    const qty = Math.min(l.toShip, Math.floor(Math.max(0, state.snd.cash - floor) / Math.max(1e-9, unit)));
+    if (qty * GOODS[l.good].importPrice < TRADERS.minImportValue && qty < l.toShip) { l.blocked = `pénurie : la ${DISTRIBUTION.name} n’a que ${fmt(Math.max(0, state.snd.cash))} en caisse ; la cargaison partira par morceaux`; continue; }
+    const err = placeImport(l.good, qty, true, 'snd', b.route, null, toPort, { license: l.id, forTraders: l.key === 'traders' });
+    l.blocked = err || (qty < l.toShip ? `expédiée par morceaux : ${cargo(l.good, l.toShip - qty)} attendent la caisse de la Société` : null);
+    if (!err) l.toShip -= qty;
+  }
+}
+// Cargaison importée par la Société pour les commerçants : livrée à leurs magasins, facturée au coût rendu plus la marge de la Société
+function tradersReceive(s, n) {
+  // Commande groupée des commerçants : la Société l'a importée et payée ; elle la garde et la leur revend (cession au prix de la Société)
+  const at = s.land ? borderDepot() : (depotById(s.portId) || portDepot());
+  at.stock[s.good] = (at.stock[s.good] || 0) + n;
+  sndReceive(s.good, n, s.unitCost || importParity(s.good));
+  return;
+  state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
+  const unit = s.unitCost || importParity(s.good);
+  const amount = n * unit * (1 + DISTRIBUTION.margin);
+  const T = state.traders;
+  T.cash -= amount;
+  if (T.cash < 0) { const lent = Math.min(-T.cash, state.debt.reserve); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }
+  const snd = state.snd;
+  snd.cash += amount;
+  for (const k of ['week', 'cum']) { snd[k].sales += amount; snd[k].cogs += n * unit; }
+}

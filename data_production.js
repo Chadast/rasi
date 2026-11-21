@@ -1,0 +1,213 @@
+'use strict';
+// Rasi – données de production : biens (GOODS), entreprises publiques, secteur privé, friches, agrandissements, effectifs,
+// demande de la construction, comptes annuels, répartition du dividende, sites et tampons.
+
+
+// ---------- Marchandises et importations ----------
+// tons : poids d'une unité ; importPrice : prix d'achat à l'étranger par unité (hors fret)
+// fleet : l'unité rejoint la flotte de transport au lieu d'aller en stock
+// well : disponible sans limite au port (puits), jamais importé
+// workers : l'unité est une équipe d'ouvriers étrangers qui rejoint la main-d'œuvre au débarquement
+const GOODS = {
+  rawWood:   { name: 'Bois brut',          unit: 't',          tons: 1,    importPrice: 8 },
+  sawnWood:  { name: 'Bois scié',          unit: 't',          tons: 1,    importPrice: 28 },
+  iron:      { name: 'Fer en barres',      unit: 't',          tons: 1,    importPrice: 150 },
+  limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
+  tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
+  food:      { name: 'Vivres',             unit: 'sacs',       tons: 0.1,  importPrice: 128 }, // sac de 100 kg ; rendu au port (fret, douane) ≈ 1 400 la tonne
+  consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
+  fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2 }, // au kilo ; ≈ 2 000 la tonne
+  palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
+  // Phase 2 : énergie et nouvelles chaînes. localOnly : ne voyage pas par mer (trop pondéreux ou trop fragile pour son prix) ;
+  // importPrice sert alors de prix de référence intérieur. Briques : prix de référence 30 les 1 000 (cahier des charges).
+  charcoal:  { name: 'Charbon de bois',    unit: 't',          tons: 1,    importPrice: 150, localOnly: true },
+  ironOre:   { name: 'Minerai de fer',     unit: 't',          tons: 1,    importPrice: 40,  localOnly: true },
+  clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4,   localOnly: true },
+  bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30 },
+  soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600, localOnly: true }, // savon local, prix de référence 0,6 le kg
+  water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
+  cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
+  // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
+  colonists: { name: 'Colons de Bahari',   unit: 'personnes',  tons: 0.05, importPrice: 0, migrants: 'founders' },
+  contractWorkers: { name: 'Travailleurs sous contrat de Visiwani', unit: 'personnes', tons: 0.05, importPrice: 0, migrants: 'contract' },
+};
+
+// ---------- Exploitations en régie (production locale) ----------
+// Rendements du cahier des charges (§14.1) ; calcaire réglé pour que 1 N couvre son salaire au prix de 5/t
+// perWorkerMonth : production par ouvrier N et par mois ; crew : équipe type d'une ligne de transformation
+// start : effectif demandé à l'ouverture (5 bûcherons = 70 t de bois brut, de quoi nourrir une équipe de scierie)
+// Entreprises publiques : chaque type d'exploitation est regroupé sous une entreprise, avec ses comptes de gestion.
+// Chiffre d'affaires = production au prix de cession (prix de référence = ce que l'État paierait à l'import) ;
+// coûts = salaires + intrants (achetés à l'autre entreprise ou importés, au même prix de référence).
+// Jalon 7 : chaque entreprise a sa trésorerie, un capital de départ versé par le Trésor (trois mois de salaires de ses sites),
+// paie ses salaires sur ses recettes, vend au prix du marché (à l'État, aux commerçants, à l'export) et verse un dividende.
+const ENTERPRISES = {
+  logging:   { name: 'Régie des forêts' },
+  quarry:    { name: 'Carrières publiques' },
+  sawpit:    { name: 'Scieurs de long publics' },
+  farm:      { name: 'Fermes publiques' },
+  palm:      { name: 'Palmeraies publiques' },
+  fishery:   { name: 'Pêcheries publiques' },
+  toolworks: { name: 'Forges publiques' },
+  charcoal:  { name: 'Charbonnages publics' },
+  ironMine:  { name: 'Mines de fer publiques' },
+  bloomery:  { name: 'Fonderies publiques' },
+  clayPit:   { name: 'Argilières publiques' },
+  brickworks: { name: 'Briqueteries publiques' },
+  soapworks: { name: 'Savonneries publiques' },
+};
+// ---------- Secteur privé (investisseurs) ----------
+// Un entrepreneur emprunte à l'épargne du pays (réserve privée), bâtit un site, le fait tourner, paie l'impôt sur les sociétés,
+// rembourse son prêt sur ses bénéfices et verse le reste à ses propriétaires (revenu des ménages). Une fois remboursé, il recommence.
+const PRIVATE = {
+  corporateTax: 0.15,        // impôt sur les sociétés : part du bénéfice du mois (réglable aux Finances)
+  loanRate: 0.06,            // intérêt annuel du prêt, versé à l'épargne
+  repayShare: 0.6,           // part du bénéfice après impôt qui rembourse le prêt
+  keepReserveMonths: 1,      // l'épargne garde au moins un mois de dépenses récurrentes de l'État
+  maxProjects: 2,            // chantiers privés en même temps
+  workingCapitalMonths: 2,   // fonds de roulement emprunté avec le chantier (mois de salaires)
+  minSignal: 300,            // valeur mensuelle de la demande non servie qui décide un investisseur
+  types: ['farm', 'logging', 'quarry', 'palm', 'sawpit', 'fishery', 'charcoal', 'clayPit', 'brickworks'],
+  bankruptMonths: 6,         // mois de pertes d'affilée avant la faillite
+};
+
+// Friches : le site d'une société en faillite. Ses stocks sont rachetés à prix réduit, son bâtiment ne bloque plus la case ;
+// il peut être repris (privé ou régie publique) à prix réduit, démoli pour un petit coût, ou abandonné : sans repreneur, il se dégrade.
+const FRICHE = {
+  liquidationShare: 0.5,   // stocks rachetés par la Société nationale (les vivres par les commerçants) à 50 % du prix du marché
+  takeoverShare: 0.4,      // reprise : 40 % du coût de construction d'origine (par niveau), versés aux créanciers (l'épargne)
+  demolishCost: 300,       // démolition (équipe locale, payée par le Trésor)
+  decayMonths: 6,          // sans repreneur, la friche tombe en ruine et la case se libère
+};
+
+// Agrandissement des sites (publics et privés) : +50 % de postes par niveau, jusqu'au niveau 5
+// Niveaux : au plus maxLevelByType[type] (maxLevel pour un type absent), et dans la limite de la terre libre de la case, du gisement,
+// de la palmeraie ou de la forêt. Forêt (choix fondateur des forêts) : en exploitation libre, tant qu'il reste de quoi couper
+// forestMinYears an au nouveau niveau (on peut raser la case) ; en coupes réglées ou avec la Sylviculture, ce que la forêt rend
+// sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
+const EXPAND = { maxLevel: 10,
+  maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10,
+    bloomery: 10, toolworks: 10, brickworks: 10, soapworks: 10 },
+  forestMinYears: 1,
+  perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
+// Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
+const WAREHOUSE_EXPAND = { maxLevel: 10, // un bâtiment de 10 niveaux (5 de plus par extension), 1 ha de terre par niveau
+  perLevel: 1 };              // un niveau : +300 t ; coût fixe (BUILDING), au-delà de 10 une extension de 5 places
+// Patch 2, lot 6 : une fois par mois, chaque site (public ou privé) ajuste son effectif selon ses ventes.
+// Couverture = invendus ÷ ventes hebdomadaires moyennes sur 4 semaines, exportations comprises.
+const STAFFING = {
+  floorMaxShare: 0.5,        // plancher de l'État : au plus 50 % de l'effectif maximal du site (il ne peut pas imposer l'effectif maximal)
+  coverLow: 2,               // sous 2 semaines de ventes en stock, avec une marge unitaire positive : l'effectif monte…
+  coverHigh: 6,              // … au-delà de 6 semaines : il baisse ; entre les deux, il ne bouge pas
+  step: 0.1,                 // baisse : 10 % de l'effectif actuel ; hausse : 10 % du maximum du site (pas de l'actuel, pour ne pas stagner en partant de peu)
+                             // (au moins une personne ; une équipe type pour un atelier), dans la limite du maximum et des actifs libres
+  salesWeeks: 4,             // ventes moyennes : sur les 4 dernières semaines
+  graceWeeks: 8,             // un site ouvert depuis moins de 8 semaines n'est pas ajusté (pas encore de ventes)
+};
+const ENTERPRISE = {
+  capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
+  dividendRate: 0.5,            // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
+  toolWearPerWorkerMonth: 0.05, // caisses d'outils usées par ouvrier et par mois
+  toolBufferWeeks: 4,           // réserve d'outils visée sur chaque site
+  noToolsOutput: 0.5,           // rendement sans outils
+  // Politique du capital (réglable aux Finances) : réserve de sécurité gardée en caisse ; au-delà, les bénéfices non distribués
+  // financent l'agrandissement automatique d'un site, aux mêmes conditions que le privé
+  reserveMonths: 3,             // réserve de sécurité : mois de salaires des sites
+  investMonths: 3,              // mois de marge positive d'affilée avant d'agrandir
+  maxStockMonths: 2,            // invendu au-delà duquel on n'agrandit pas (mois de production)
+};
+// Demande projetée des matériaux de construction (Spin V3, lot 2) : les ventes des dernières semaines ne disent rien d'une
+// demande qui vient par à-coups (un chantier commence, achète d'un coup, puis plus rien). Pour ces biens, la demande de l'année
+// qui vient se projette depuis l'année écoulée (part de la construction et du logement dans le PIB, croissance du PIB) et se
+// compare aux capacités installées (sites existants à leur effectif maximal) : c'est la couverture, l'indicateur principal.
+const CONSTRUCTION_DEMAND = {
+  goods: ['limestone', 'bricks', 'tools', 'sawnWood', 'rawWood'],
+  hybrid: ['rawWood', 'tools'], // mi-matériaux, mi-intrants (ateliers, usure des outils sur les sites, essais de la recherche) : indice en deux parts
+  weeks: 52,                    // l'année écoulée, en semaines glissantes (et les 52 d'avant pour la croissance du PIB)
+  minWeeks: 13,                 // moins d'un trimestre de relevés : pas de projection, les indicateurs d'avant
+  growthMin: -0.2,              // croissance du PIB retenue pour la projection : au moins −20 %…
+  growthMax: 0.3,               // … au plus +30 %
+  coverLow: 1,                  // capacités sous 100 % de la demande projetée : sur-demande (commande spéciale, investir)
+  coverHigh: 1.25,              // au-delà de 125 % : surcapacité, les entreprises publiques n'agrandissent plus
+  orderMonths: 3,               // commande spéciale proposée : trois mois du manque, moins le stock du pays et ce qui est en mer
+  hybridBuildShare: 0.5,        // part de la construction dans l'indice d'un bien hybride au départ (deux parts égales)
+  recalYears: 5,                // parts recalibrées tous les 5 ans (1865, 1870…) sur les années précédentes
+  inputIndexMin: 0.5,           // indice des intrants (besoin au rythme d'aujourd'hui ÷ usage de l'année) : au moins 0,5…
+  inputIndexMax: 2,             // … au plus 2
+};
+// Comptes annuels des sociétés publiques (bilan au 31 décembre, compte de résultat de l'année, Participations publiques)
+const ACCOUNTING = {
+  siteLifeYears: 20,  // un site (bâtiment, niveaux, extensions) s'amortit en ligne droite sur 20 ans
+  cartLifeYears: 10,  // une charrette, sur 10 ans
+  // Les stocks d'un producteur sont comptés au plus bas de son coût de revient (8 dernières semaines) et du prix du marché ;
+  // ceux de la Société nationale à leur coût d'achat moyen
+};
+// Patch v2 : répartition annuelle de l'excédent des sociétés publiques, au bilan (le dividende et l'agrandissement
+// automatique ci-dessus restent mensuels ; ceci vide une fois par an la trésorerie qui dort au-delà de la réserve).
+// Une seule fonction de répartition (enterpriseAnnualPayout) ; ces pourcentages en paramètres pour revoir la politique.
+const ANNUAL_PAYOUT = {
+  reserveMonths: 3,     // seuil de sécurité : mois de charges (salaires, intrants, transport, usure) gardés sans ponction
+  dividendShare: 0.5,   // part de l'excédent versée en dividende au Trésor
+  reserveShare: 0.2,    // part qui reste en réserve dans la société
+  expansionShare: 0.3,  // part réservée au programme d'expansion de l'année suivante (dividendShare + reserveShare + expansionShare = 1)
+  minSurplus: 200,      // sous ce seuil, rien ne bouge (évite une répartition pour une poignée d'unités)
+  maxNewSites: 3,       // nouvelles exploitations proposées au programme, en plus des agrandissements des sites existants
+};
+
+// Patch 2, lot 5 : les sites qui n'emploient que des N ont un poste facultatif de contremaître (Q : 1, non pourvu au départ) ;
+// il faut un Q ou un T dans l'effectif d'un site pour qu'il adopte une amélioration.
+const FACILITIES = {
+  logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 9, max: { N: 10, Q: 1 }, start: { N: 5 } },
+  quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10, Q: 1 }, start: { N: 5 } },
+  // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
+  farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.833, max: { N: 20, Q: 1 }, start: { N: 8 } },
+  // Huile de palme : cueillette et pressage, 70 kg par ouvrier et par mois (juste rentable, à calibrer)
+  // Poisson : 4 pêcheurs et une barque → environ 450 kg par mois
+  fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 112.5, max: { N: 8, Q: 1 }, start: { N: 4 } },
+  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20, Q: 1 }, start: { N: 10 } },
+  // Forge (remplace l'atelier d'outillage) : 1 Q + 1 N → 14 caisses d'outils par mois ; 30 kg de fer en barre par caisse,
+  // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
+  toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.03, charcoal: 0.03 },
+             crew: { N: 1, Q: 1 }, crewOutputMonth: 14, max: { N: 4, Q: 4 }, start: { N: 1, Q: 1 } },
+  // Charbonnerie en meules, en lisière de forêt : 6 t de bois brut pour 1 t de charbon, environ 1 t par ouvrier et par mois
+  charcoal: { name: 'Charbonnerie', short: 'K', color: '#2b2b2b', output: 'charcoal', inputs: { rawWood: 6 },
+             crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12, Q: 1 }, start: { N: 4 } },
+  // Mine de fer sur un gisement confirmé par étude détaillée : environ 3 t de minerai par ouvrier et par mois
+  ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 12, Q: 1 }, start: { N: 6 } },
+  // Bas fourneau : 2 Q + 4 N, 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre, environ 1,5 t par mois
+  bloomery: { name: 'Bas fourneau', short: 'F', color: '#9a3b1b', output: 'iron', inputs: { ironOre: 2.5, charcoal: 6 },
+             crew: { N: 4, Q: 2 }, crewOutputMonth: 1.5, max: { N: 8, Q: 4 }, start: { N: 4, Q: 2 } },
+  // Carrière d'argile : environ 10 t par ouvrier et par mois
+  clayPit: { name: 'Carrière d’argile', short: 'A', color: '#b5651d', output: 'clay', perWorkerMonth: 10, max: { N: 8, Q: 1 }, start: { N: 4 } },
+  // Briqueterie : 1 Q + 4 N, 20 000 briques par mois pour environ 40 t d'argile et 15 t de bois brut (combustible)
+  brickworks: { name: 'Briqueterie', short: 'Q', color: '#a0442a', output: 'bricks', inputs: { clay: 2, rawWood: 0.75 },
+             crew: { N: 4, Q: 1 }, crewOutputMonth: 20, max: { N: 8, Q: 2 }, start: { N: 4, Q: 1 } },
+  // Savonnerie (phase 6) : 1 Q + 2 N, environ 150 kg de savon par mois ; huile de palme, bois brut (la cendre se fait sur place),
+  // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
+  soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3 },
+             crew: { N: 2, Q: 1 }, crewOutputMonth: 0.15, max: { N: 6, Q: 3 }, start: { N: 2, Q: 1 } },
+  // Sciage de long : 1 N + 1 Q → 15 t de bois scié par mois, 1,25 t de bois brut par tonne
+  // (juste rentable près de la forêt, à perte si le bois brut vient de loin ; à calibrer)
+  sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,
+             crew: { N: 1, Q: 1 }, crewOutputMonth: 15, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
+};
+// Tampon des sites primaires (forêts, carrières, mines, argile) : un parc de stockage sur le site, de 3 mois de production à
+// plein effectif (il grandit avec les niveaux). Le site ne s'arrête que si son propre tampon est plein. Le parc est compris
+// dans le coût de construction : par 100 t de tampon, 3 t de bois scié et 1 mois-homme N de plus (palissade, appentis, aire).
+const SITE_BUFFER = { months: 3, types: ['logging', 'quarry', 'ironMine', 'clayPit'], perHundredT: { sawnWood: 3 }, laborNPerHundredT: 1 };
+// Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics : ce que le Trésor verse sur
+// l'année civile aux entreprises publiques de production (avances de trésorerie, compléments des chantiers programmés ; pas la
+// Société de distribution ni la Société de transport, ni le fonds de roulement d'un site neuf). Mêmes trois modes (WORKS_CAP_MODES).
+// Robinet fermé : plus d'avance ; une entreprise qui ne paie plus ses charges réduit aussitôt ses effectifs (fixes compris,
+// sous le plancher s'il le faut) à ce que ses ventes paient. Au 1er janvier, le compteur repart de zéro.
+const ENT_CAP = {
+  mode: 'absolute',           // mode par défaut : 'absolute', 'publicShare' ou 'gdpShare'
+  absolute: 20000,            // valeur absolue, par an
+  publicShare: 0.05,          // part des dépenses publiques de l'année close
+  gdpShare: 0.02,             // part du PIB de l'année close
+  warnShare: 0.75,            // alerte « À surveiller » au-delà de 75 % du robinet
+};
+// Autocontrôle d'une entreprise publique qui vit d'avances (chaque mois, avec l'ajustement des effectifs) : ses sites en effectif
+// automatique n'embauchent plus et réduisent leur effectif de la part de ses charges que ses ventes n'ont pas couverte sur les
+// 4 dernières semaines (au moins 10 %, au plus 25 % par mois), jusqu'au plancher fixé par l'État.
+const SELF_CONTROL = { weeks: 4, minCut: 0.1, maxCut: 0.25 };

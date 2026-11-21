@@ -1,0 +1,204 @@
+'use strict';
+// Rasi – pistes et routes : tracé, segments d'une journée, camps mobiles, fronts de chantier.
+
+
+// ================= Pistes =================
+const stepKm = (a, b) => (a[0] !== b[0] && a[1] !== b[1] ? Math.SQRT2 : 1) * MAP.cellKm;
+const isMountain = c => c.bank === 'mountain' || c.bank === 'pass';
+// Temps de traversée d'une case si elle avait une piste
+const roadCross = c => MAP.cellKm / (WALK_KM_PER_DAY * Math.max(TERRAINS[c.terrain].speed * (c.forest ? FOREST_SPEED : 1), isMountain(c) ? ROAD.mountainSpeed : ROAD.speed));
+
+// Plus court chemin à pied entre deux cases (Dijkstra avec prédécesseurs)
+function shortestPath(a, b) {
+  const N = S * S, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const src = idx(a.x, a.y), dst = idx(b.x, b.y);
+  dist[src] = 0;
+  for (;;) {
+    let u = -1, best = Infinity;
+    for (let i = 0; i < N; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+    if (u < 0 || u === dst) break;
+    done[u] = 1;
+    const ux = u % S, uy = (u / S) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const v = (dx || dy) && cellAt(ux + dx, uy + dy);
+        if (!isLandCell(v)) continue;
+        const vi = idx(v.x, v.y);
+        const step = (state.cells[u].cross + v.cross) / 2 * (dx && dy ? Math.SQRT2 : 1);
+        if (best + step < dist[vi]) { dist[vi] = best + step; prev[vi] = u; }
+      }
+    }
+  }
+  if (!isFinite(dist[dst])) return null;
+  const path = [];
+  for (let i = dst; i !== -1; i = prev[i]) path.unshift([i % S, (i / S) | 0]);
+  return path;
+}
+
+// Points qu'une route peut relier : les entrepôts (ports compris), les bourgs, et le site de l'avant-poste nord
+function roadPoints() {
+  const pts = [];
+  const add = (c, name) => { if (c && !pts.some(p => p.x === c.x && p.y === c.y)) pts.push({ x: c.x, y: c.y, name }); };
+  for (const w of warehouses()) add(cellOf(w), w.name);
+  for (const t of state.towns) add(cellAt(t.x, t.y), t.name);
+  for (const p of state.projects.filter(p => p.type === 'outpost' && p.status !== 'draft')) add(cellAt(p.x, p.y), `Avant-poste ${cellName(p)}`);
+  add(cellAt(state.landing.x, state.landing.y), 'Capitale');
+  for (const c of state.cells.filter(c => c.hamlet)) add(c, `Hameau ${cellName(c)}`);
+  for (const s of state.stages || []) add(cellAt(s.x, s.y), `Étape n° ${s.n} (${cellName(s)})`);
+  for (const f of state.facilities.filter(f => !f.ruin)) add(cellOf(f), facilityName(f));
+  for (const p of state.projects.filter(p => p.type !== 'road' && p.type !== 'segment' && ['active', 'queued'].includes(p.status))) add(cellAt(p.x, p.y), `Chantier : ${p.name}`);
+  return pts;
+}
+// Destination par défaut : le point reliable le plus éloigné du départ, sinon la frontière nord
+function defaultRoadEnd(from = cellOf(portDepot())) {
+  const pts = roadPoints().filter(p => p.x !== from.x || p.y !== from.y).map(p => cellAt(p.x, p.y));
+  if (pts.length) return pts.sort((a, b) => travelDays(from, b) - travelDays(from, a))[0];
+  return state.cells.filter(c => c.y === 0 && isLandCell(c)).sort((a, b) => travelDays(from, a) - travelDays(from, b))[0];
+}
+
+// Tracé le plus rapide du port à la destination, coupé en segments d'environ une journée de marche
+function planRoad(p) {
+  const start = p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot());
+  const path = shortestPath(start, cellAt(p.dest.x, p.dest.y)) || [];
+  p.route = path;
+  p.plan = [];
+  if (path.length < 2) return;
+  const cuts = [0];
+  let km = 0;
+  for (let i = 1; i < path.length; i++) {
+    km += stepKm(path[i - 1], path[i]);
+    if (km >= ROAD.segmentKm && i < path.length - 1) { cuts.push(i); km = 0; }
+  }
+  if (cuts.length > 1 && km < ROAD.minLastKm) cuts.pop();
+  cuts.push(path.length - 1);
+  for (let s = 0; s < cuts.length - 1; s++) p.plan.push(segmentSpec(path.slice(cuts[s], cuts[s + 1] + 1), p.paved));
+}
+
+// Chiffrage d'un segment d'après le terrain traversé (les cases déjà pourvues d'une piste ne coûtent rien)
+function segmentSpec(path, paved = false) {
+  let km = 0, N = 0, Q = 0, wood = 0, tools = 0, crossings = 0, lime = 0;
+  for (let i = 1; i < path.length; i++) {
+    const c = cellAt(path[i][0], path[i][1]);
+    const k = stepKm(path[i - 1], path[i]);
+    km += k;
+    // Route empierrée : calcaire et travail en plus, même sur une piste existante
+    if (paved && !c.paved) { lime += k * ROAD.pavedLimestonePerKm; N += k * ROAD.laborNPerKm * (ROAD.pavedLaborFactor - 1); }
+    if (c.road) continue;
+    const f = (ROAD.terrainFactor[c.bank] || 1) * (c.forest ? ROAD.forestFactor : 1);
+    N += k * ROAD.laborNPerKm * f;
+    Q += k * ROAD.laborQPerKm * f;
+    wood += k * ROAD.sawnWoodPerKm;
+    tools += k * ROAD.toolsPerKm;
+    if (c.terrain === 'river') { crossings++; N += ROAD.riverCrossing.N; Q += ROAD.riverCrossing.Q; wood += ROAD.riverCrossing.sawnWood; }
+  }
+  return {
+    path, km, crossings,
+    materials: Object.assign({ sawnWood: Math.ceil(wood), tools: Math.ceil(tools) }, lime ? { limestone: Math.ceil(lime) } : {}),
+    labor: { N: { monthMen: Math.max(1, Math.ceil(N)), max: ROAD.maxWorkers.N }, Q: { monthMen: Math.max(1, Math.ceil(Q)), max: ROAD.maxWorkers.Q } },
+  };
+}
+
+// Temps de trajet le long du tracé une fois la piste faite
+function routeDaysWithRoad(path) {
+  let t = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = cellAt(path[i - 1][0], path[i - 1][1]), b = cellAt(path[i][0], path[i][1]);
+    t += (roadCross(a) + roadCross(b)) / 2 * (stepKm(path[i - 1], path[i]) / MAP.cellKm);
+  }
+  return t;
+}
+
+// Lancement : un sous-chantier par segment, lancés l'un après l'autre
+function launchRoad(p) {
+  if (!p.plan.length) return 'Aucun tracé possible jusqu’à la destination.';
+  const n = p.plan.length;
+  const from = p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot());
+  p.travelBefore = cartDays(from, cellAt(p.dest.x, p.dest.y));
+  p.segments = p.plan.map((s, i) => {
+    const seg = newProjectRecord({
+      type: 'segment', parent: p.id, index: i, ministry: p.ministry, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued', paved: !!p.paved,
+      path: s.path, km: s.km, crossings: s.crossings, x: s.path[0][0], y: s.path[0][1],
+      materials: s.materials, labor: s.labor,
+    });
+    state.projects.push(seg);
+    return seg.id;
+  });
+  const err = launchProject(projectById(p.segments[0]));
+  if (err) {
+    state.projects = state.projects.filter(x => x.parent !== p.id);
+    p.segments = [];
+    return err;
+  }
+  p.status = 'active';
+  p.startDay = state.day;
+  updateRoad(p);
+  const msg = `Lancement de la ${p.paved ? 'route empierrée' : 'piste'} de ${cellName(from)} à ${cellName(p.dest)} : ${fmt(p.plan.reduce((s, x) => s + x.km, 0))} km en ${n} segments.`;
+  p.history.unshift({ day: state.day, msg });
+  addLog(`${p.name} : ${msg}`);
+  return null;
+}
+
+
+// Le camp et le dépôt du segment suivent le front des travaux
+function moveFront(p, d) {
+  const i = Math.min(p.path.length - 1, Math.floor(p.progress * (p.path.length - 1) + 1e-9));
+  const [x, y] = p.path[i];
+  p.x = d.x = x;
+  p.y = d.y = y;
+  if (p.camp) p.camp.water = !hasFreshWater(cellAt(x, y));
+}
+
+// Segment achevé : la piste existe, les trajets raccourcissent, la fin du segment devient une étape
+function finishSegment(p) {
+  for (const [x, y] of p.path) { const c = cellAt(x, y); c.road = true; if (p.paved) { c.paved = true; c.condition = 1; } }
+  const [ex, ey] = p.path[p.path.length - 1];
+  p.x = ex;
+  p.y = ey;
+  if (!state.stages.some(s => s.x === ex && s.y === ey)) state.stages.push({ x: ex, y: ey, n: state.stages.length + 1 });
+  afterMapChange();
+}
+
+// Avancement de la piste entière, lancement du segment suivant, ETA
+function updateRoad(r) {
+  const segs = r.segments.map(projectById);
+  const weight = s => s.labor.N.monthMen + s.labor.Q.monthMen;
+  r.progress = segs.reduce((t, s) => t + s.progress * weight(s), 0) / segs.reduce((t, s) => t + weight(s), 0);
+  let active = segs.find(s => s.status === 'active');
+  const next = segs.find(s => s.status === 'queued');
+  r.blockers = [];
+  if (!active && next) {
+    const err = launchProject(next);
+    if (err) r.blockers = [`segment ${next.index + 1} en attente : ${err}`];
+    else active = next;
+  }
+  if (active) r.blockers = active.blockers;
+  r.working = !!(active && active.working);
+  if (segs.every(s => s.status === 'done')) {
+    r.status = 'done';
+    r.endDay = r.eta = state.day;
+    const from = r.from ? cellAt(r.from.x, r.from.y) : cellOf(portDepot());
+    const after = cartDays(from, cellAt(r.dest.x, r.dest.y));
+    const msg = `${r.paved ? 'Route empierrée' : 'Piste'} achevée. En charrette, de ${cellName(from)} à ${cellName(r.dest)} : ${formatTravel(r.travelBefore)} avant, ${formatTravel(after)} maintenant, et ${fmt(cartLoad(from, cellAt(r.dest.x, r.dest.y)))} t par charrette.`;
+    r.history.unshift({ day: state.day, msg });
+    addLog(`${r.name} : ${msg}`);
+    return;
+  }
+  const queuedWeeks = segs.filter(s => s.status === 'queued').reduce((t, s) => t + projectPlan(s).minWeeks, 0);
+  r.eta = active && active.eta ? active.eta + Math.ceil(queuedWeeks) * 7 : null;
+  r.etaReason = active ? active.etaReason : r.blockers[0] || null;
+}
+
+// PIB : somme des valeurs ajoutées produites dans la semaine, aux prix du marché (optique de la production).
+// Valeur ajoutée = production moins consommations intermédiaires, par branche :
+// - exploitations (entreprises publiques et sociétés privées) : production valorisée au prix du marché, vendue ou non,
+//   moins intrants, transport et usure des outils ;
+// - indépendants : leur revenu (cultures vivrières et petits métiers, sans intrants comptés) ;
+// - construction : salaires des ouvriers sur les chantiers (les matériaux sont des consommations intermédiaires) ;
+// - services publics : fonctionnement des ministères, évalué au coût (administration, police, dockers, charroi, corps au repos) ;
+// - commerce : marge des commerçants et de la Société de distribution ;
+// - logement : loyers payés par les ménages ;
+// - impôts sur les produits : douane et droit de sortie (passage du prix de base au prix du marché).
+const GDP_PARTS = { production: 'Sites de production (primaire et secondaire)', independents: 'Indépendants', construction: 'Construction', publicServices: 'Services publics',
+  trade: 'Commerce', transport: 'Transport privé (charroi, cabotage)', housing: 'Logement', taxes: 'Impôts sur les produits' };
+const GDP_INCOME = { wages: 'Salaires reçus', mixed: 'Revenu des indépendants (en nature et en monnaie)', surplus: 'Excédent des entreprises',
+  margins: 'Marges des commerçants et de la Société', rents: 'Loyers et services privés', taxes: 'Impôts sur les produits' };

@@ -1,0 +1,235 @@
+'use strict';
+// Rasi – interface : pages de direction, bancs de poisson, recherche (timbres, programmes, échelles), thèmes de séries.
+
+
+// ================= Ministères en secrétariats =================
+// Chaque ministère est un classeur : des intercalaires sur le bord gauche, une page complète par secrétariat.
+// Une page assemble des éléments existants : sections des vues (par leur titre, « bureau:titre » pour une autre vue),
+// '@kpis' (en-tête de la vue), '@dossiers', '@totals' (OPEX et CAPEX), '@opex', '@capex', '@reforms', ou une fonction '@fn:nom'.
+// Rien n'est perdu : une section de la vue qui n'est rangée nulle part va au Secrétariat général.
+// Les pages d'une direction qui gère des sites : sites, projets, recherche, statistiques (et la prospection pour les mines)
+// Agriculture › Pêcheries › Bancs de poisson : les repères et la règle de pêche (écrits à l'écran), puis chaque banc qui pêche
+// ou qui a été entamé, les cases qui pêchent d'abord
+function fishBanksHtml() {
+  const C = FOUNDING_CHOICES.agriculture.peche, opt = C.options[chosenOption('agriculture', 'peche')];
+  const done = ((state.foundings || {}).agriculture || {}).done;
+  let html = `<h3>Bancs de poisson</h3><p>${esc(C.intro)}</p>`
+    + `<p><b>Règle de pêche : ${esc(opt.name)}</b>${done ? '' : ' (fonctionnement de base, jusqu’à la fondation de l’Agriculture)'}. ${esc(opt.text)}</p>`;
+  const fished = fishedCells();
+  if (fxA('fishQuota') > 0) html += `<p>Gardes-pêche : ${fmtP(fished.length * (FISHING.guardsPerCell.Q || 0))} Q pour ${fmtP(fished.length)} case${fished.length > 1 ? 's' : ''} qui pêche${fished.length > 1 ? 'nt' : ''} ; le quota est tenu à ${fmt(efficiency('agriculture') * 100)} % (efficacité de l’Agriculture : gardes en poste, budget, bureaux).</p>`;
+  const coast = state.cells.filter(c => seaSides(c)), F0 = c => fishOf(c);
+  const list = coast.filter(c => fished.includes(c) || F0(c).stock < F0(c).K * 0.99)
+    .sort((a, b) => (fished.includes(b) - fished.includes(a)) || (F0(a).stock / F0(a).K - F0(b).stock / F0(b).K));
+  if (!list.length) return html + note(`Aucune pêcherie : les ${fmt(coast.length)} cases côtières ont leur banc intact.`);
+  const quota = fxA('fishQuota') > 0;
+  html += `<table class="grid"><tr><th>Case</th><th>Côtés de mer</th><th>Pêcheries</th><th>Pêcheurs</th><th>Stock (t)</th><th>Équilibre (t)</th><th>La pêche rend</th><th>Prise du mois (t)</th><th>Soutenable (t)</th>${quota ? '<th>Quota (t)</th>' : ''}<th>État</th></tr>`;
+  for (const c of list) {
+    const F = F0(c), st = fishStatus(c), sites = state.facilities.filter(f => f.type === 'fishery' && !f.ruin && f.x === c.x && f.y === c.y);
+    const stamp = st === 'collapsed' ? '<span class="stamp">Effondré</span>' : st === 'overfished' ? `<span class="warn">${FISHING.statusNames[st]}</span>` : FISHING.statusNames[st];
+    html += `<tr><td>${cellLink(c)}</td><td>${fmt(seaSides(c))}</td><td>${fmt(sites.length)}</td><td>${fmtP(sites.reduce((t, f) => t + (f.workers.N || 0), 0))}</td><td>${fmt(F.stock)}</td><td>${fmt(F.K)}</td><td>${fmt(fishYield(c) * 100)} %</td><td>${fmt(F.catchMonth || 0)}</td><td>${fmt(fishMsyMonth(c))}</td>${quota ? `<td>${fmt(fishQuotaMonth(c))}</td>` : ''}<td>${stamp}</td></tr>`;
+  }
+  html += '</table>';
+  const rest = coast.length - list.length;
+  return html + (rest ? note(`${fmt(rest)} autres cases côtières ont leur banc intact.`) : '');
+}
+function directionPages(m, d) {
+  const k = m + ':' + d.id;
+  return [
+    ['Sites', ['@fn:dirSites:' + k]],
+    ...(d.id === 'fisheries' ? [['Bancs de poisson', ['@fn:fishBanks']]] : []),
+    ['Projets', ['@fn:dirProjects:' + k]],
+    ['Recherche', ['@fn:dirResearch:' + k]],
+  ];
+}
+const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] || []).find(x => x.id === id); };
+// Une direction : une seule page (liste d'éléments) ou plusieurs pages ([[page, éléments], …]).
+// Une page qui assemble plusieurs sections est découpée : une page par section (chaque page tient en un écran) ;
+// les indicateurs, les dossiers et le budget du ministère (une ligne et un lien) forment le « Résumé ».
+const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
+  '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
+  '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
+  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:recs': 'Recommandations', '@fn:annualPayouts': 'Répartition annuelle', '@fn:accounts': 'Comptes annuels', '@fn:residence': 'Où vivent les gens', '@fn:goodsBalance': 'Bilan par bien', '@fn:constructionDemand': 'Demande de la construction', '@fn:fishBanks': 'Bancs de poisson', '@fn:entCap': ENT_CAP_PAGE };
+const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
+function splitPage(name, parts) {
+  const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
+  const rest = parts.filter(p => !head.includes(p));
+  if (rest.length + (head.length ? 1 : 0) <= 1) return [[name, parts]];
+  return [...(head.length ? [['Résumé', head]] : []), ...rest.map(p => [partName(p), [p]])];
+}
+const dirPages = entry => (Array.isArray(entry[1][0]) ? entry[1] : [[entry[0], entry[1]]]).flatMap(([n, parts]) => splitPage(n, parts));
+// Recherche d'une filière : une échelle d'améliorations, une ligne chacune (état, effet, moteur, ETA, action)
+function techState_(k) {
+  const T = TECHS[k], R = R_(), prog = R.programs.find(p => p.tech === k);
+  const sites = state.facilities.filter(f => f.type === T.type && !f.ruin), adopted = sites.filter(f => (f.techs || {})[k]);
+  if (techDone(k)) return { label: adopted.length ? `adoptée par ${fmt(adopted.length)} site${adopted.length > 1 ? 's' : ''} sur ${fmt(sites.length)}` : 'acquise', cls: 'pos' };
+  const learning = learnsNow(k) && learnRate(k) > 0;
+  if (prog || learning) return { label: 'en cours', cls: '', prog, learning };
+  return techAvailable(k) ? { label: 'disponible', cls: '' } : { label: 'indisponible', cls: 'muted' };
+}
+// Illustration d'un timbre (trait d'encre, selon la filière)
+const STAMP_ART = {
+  logging: '<path d="M30 52V30M30 30l-10 8M30 36l9-7M22 22a8 8 0 1 1 16 0a8 8 0 1 1-16 0" /><path d="M14 56h32"/>',
+  quarry: '<path d="M10 54l14-22 8 10 6-8 12 20z"/><path d="M40 14l8 8M44 12l-10 14"/>',
+  clayPit: '<path d="M16 30h28l-4 22H20z"/><path d="M20 30c0-6 20-6 20 0"/>',
+  ironMine: '<path d="M12 54V30l18-14 18 14v24"/><path d="M22 54V40h16v14"/><circle cx="30" cy="30" r="3"/>',
+  farm: '<path d="M30 54V18M30 24l-7-6M30 30l7-6M30 36l-7-6M30 42l7-6"/><path d="M12 54h36"/>',
+  palm: '<path d="M32 54c-2-12-2-22 0-30M32 24c-8-6-16-4-20 2M32 24c8-6 16-4 20 2M32 24c-4-8-10-10-16-10M32 24c4-8 10-10 16-10"/>',
+  fishery: '<path d="M12 34c8-10 24-10 32 0c-8 10-24 10-32 0z"/><path d="M44 34l8-6v12z"/><circle cx="20" cy="32" r="1.5"/>',
+  sawpit: '<path d="M10 40h40M14 40V26h32v14"/><path d="M30 14v38M27 18h6"/>',
+  charcoal: '<path d="M14 52c0-14 8-22 16-22s16 8 16 22z"/><path d="M30 30c-4-6 4-10 0-16M36 28c-2-4 2-6 0-10"/>',
+  bloomery: '<path d="M20 54l4-30h12l4 30z"/><path d="M26 24c0-6 8-6 8 0M30 18c-2-4 2-6 0-10"/>',
+  toolworks: '<path d="M14 46h30M18 46v6h22v-6"/><path d="M38 14l-12 20M34 12l8 4"/>',
+  brickworks: '<path d="M12 50h36M12 42h36M12 34h36M20 34v8M32 34v8M26 42v8M38 42v8M18 50v0"/>',
+  soapworks: '<rect x="18" y="32" width="24" height="18"/><circle cx="24" cy="24" r="4"/><circle cx="34" cy="18" r="3"/><circle cx="40" cy="26" r="2"/>',
+};
+function techStamp(k) {
+  const T = TECHS[k], st = techState_(k);
+  return `<button class="tech-stamp ${st.cls || ''}${ui.techOpen === k ? ' open' : ''}" data-action="tech-open" data-tech="${k}" title="${(T.description || '').replace(/"/g, '&quot;')}">`
+    + `<svg viewBox="0 0 60 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${STAMP_ART[T.type] || '<circle cx="30" cy="32" r="14"/>'}</g></svg>`
+    + `<span class="tech-name">${T.name}</span><span class="tech-state">${st.label}</span></button>`;
+}
+// Ce que la recherche apporte et ses étapes, en clair : quoi, où, quand, et ce que l'argent accélère
+function techDetail(k) {
+  const T = TECHS[k], R = R_(), prog = R.programs.find(p => p.tech === k), done = techDone(k), t = techState(k);
+  const share = done ? 1 : Math.min(1, t.points / T.effort);
+  let html = `<div class="card tech-detail"><h4>${T.name} <small>(${FACILITIES[T.type].name.toLowerCase()})</small></h4><p>${T.description || ''}</p><table>`;
+  html += row('Ce qu’elle apporte', `${techEffectText(T.effect)} sur chaque site qui l’adopte ; à l’adoption, ${fmt(RESEARCH.startYield * 100)} % de l’effet, puis 100 % après ${fmt(RESEARCH.practiceMonths)} mois d’activité`);
+  if (T.requires && T.requires.length) html += row('Prérequis', T.requires.map(j => TECHS[j].name + (techDone(j) ? ' (acquis)' : '')).join(', '));
+  html += row('Avancement', `${bar(share, fmt(share * 100) + ' %')}`);
+  html += '</table><table class="grid"><tr><th>Étape</th><th>Ce qui se passe</th><th>Où</th><th>Quand</th></tr>';
+  const rate = learnRate(k), etaNow = done ? 0 : techEtaWeeks(k, prog || null);
+  for (const s of RESEARCH_STAGES) {
+    const left = Math.max(0, T.effort * s.share - t.points);
+    let when;
+    if (done || left <= 0) when = 'franchie';
+    else if (prog || rate > 0) { const w = etaNow === Infinity ? Infinity : etaNow * (left / Math.max(1e-9, techLeft(k))); when = w === Infinity ? 'pas de date' : `vers le ${shortDate(state.day + Math.round(w * 7))}`; }
+    else when = 'pas de date : ni pratique ni programme';
+    html += `<tr><td><b>${s.name}</b></td><td><small>${s.what}</small></td><td><small>${s.where}</small></td><td>${when}</td></tr>`;
+  }
+  html += '</table>';
+  if (!done) {
+    html += `<p><b>Ce qui fait varier la date</b> : la pratique (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par la filière, soit ${fmt(rate)} points par semaine aujourd’hui ; plus de sites ou plus de production, plus vite) et un programme payé par le Trésor.${prog ? ` En cours : ${programStatus(prog)} ; ${fmt(prog.spent)} dépensés sur ${fmt(prog.cost)} prévus.` : ''}</p>`;
+    const canStart = !prog && techAvailable(k) && hqBuilt('research') && hqBuilt(techMinistry(k));
+    if (!prog) html += programOptions(k, canStart);
+  }
+  html += `<p>${prog || !techAvailable(k) || !hqBuilt('research') || !hqBuilt(techMinistry(k)) || done ? techAction(k) : ''}</p></div>`;
+  return html;
+}
+// Lancer un programme : une grille (nombre d'équipes × rythme : durée et coût), le détail du choix, puis le pourquoi, écrit à l'écran
+const paceIds = () => Object.keys(RESEARCH.paces);
+function programOptions(k, canStart) {
+  const T = TECHS[k], c = rsChoice(k), team = Object.entries(RESEARCH.programTeam).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ');
+  let html = `<table class="grid"><tr><th>Programme</th>${paceIds().map(id => `<th>${RESEARCH.paces[id].name}</th>`).join('')}</tr>`
+    + RESEARCH.teamTime.map((_, i) => `<tr><td>${teamsLabel(i + 1)}</td>` + paceIds().map(id => {
+      const P = programPlan(k, i + 1, id), on = c.teams === i + 1 && c.pace === id;
+      const txt = `${fmt(Math.max(1, Math.round(P.months)))} mois · ${fmt(P.cost)}`;
+      return `<td>${on ? `<b>▸ ${txt}</b>` : button('research-pick', txt, `data-tech="${k}" data-teams="${i + 1}" data-pace="${id}"`)}</td>`; }).join('') + '</tr>').join('')
+    + '</table>';
+  // Le choix retenu, poste par poste
+  const P = programPlan(k, c.teams, c.pace), pc = paceOf(c.pace);
+  const goods = Object.entries(P.goods).map(([g, q]) => cargo(g, Math.round(q))).join(' et ');
+  html += `<p><b>${teamsLabel(c.teams)}, rythme ${paceLabel(c.pace)}</b> : ${fmt(Math.max(1, Math.round(P.months)))} mois, fin ${etaWeeksText(P.weeks)}. `
+    + `Salaires ${fmt(P.wages)}${pc.time < 1 ? ` (heures normales ${fmt(P.base)}, heures supplémentaires ${fmt(P.overtime)}, prime de stress ${fmt(P.stress)})` : ''} ; `
+    + `essais : ${goods}, environ ${fmt(P.goodsCost)} au prix d’aujourd’hui${pc.bulk ? `, dont ${fmt(P.bulkCost)} d’achats massifs` : ''}. Coût estimé : <b>${fmt(P.cost)}</b>.`
+    + `${canStart ? ' ' + button('research-start', 'Lancer ce programme', `data-tech="${k}" data-teams="${c.teams}" data-pace="${c.pace}"`) : ''}</p>`;
+  const more = RESEARCH.teamTime.slice(1).map((t, i) => `${fmt(i + 2)} équipes : ${fmt(t * 100)} % du temps pour ${fmt((i + 2) * t * 100)} % du coût`).join(' ; ');
+  const urg = paceIds().filter(id => RESEARCH.paces[id].time < 1).map(id => { const x = RESEARCH.paces[id];
+    return `${x.name.toLowerCase()} : ${fmt(x.time * 100)} % du temps, prime de stress de ${fmt(x.stress * 100)} % du salaire, ${fmt(x.bulk * 100)} % de biens en plus`; }).join(' ; ');
+  const month = trialGoodsFor(trialValueWeek(k, 1) * WEEKS_PER_MONTH);
+  const stores = researchStores();
+  const have = Object.keys(RESEARCH.trialGoods).map(g => cargo(g, Math.floor(stores.reduce((t, w) => t + Math.max(0, freeStock(w, g)), 0)))).join(' et ');
+  return html + `<p><b>Pourquoi ces coûts</b> : une équipe, c’est ${team} (${fmt(programTeamWageWeek() * WEEKS_PER_MONTH)} de salaires par mois) et ses essais : l’effort de l’amélioration étalé sur son rythme normal de ${fmt(T.months)} mois, `
+    + `acheté en outils et en biens de consommation (${Object.entries(month).map(([g, q]) => cargo(g, q)).join(' et ')} par mois). `
+    + `Deux équipes ne vont pas deux fois plus vite : elles refont en partie les mêmes essais (${more}). `
+    + `L’urgence fait le même travail en moins de temps, avec les mêmes équipes : des heures supplémentaires payées ${fmt(RESEARCH.overtimePremium * 100)} % de plus, une prime de stress, et des biens achetés d’un coup au lieu d’être étalés (${urg}). `
+    + `Aller plus lentement n’est donc jamais plus cher. La pratique de la filière avance en même temps et raccourcit chaque durée.</p>`
+    + `<p><b>Où sont les biens des essais</b> : au dépôt de la recherche, en ${cellName(researchCell())} (${state.projects.some(x => x.type === 'hqResearch' && x.status === 'done') ? 'au Bureau de la recherche' : 'au débarquement, tant que le Bureau de la recherche n’est pas bâti'}), puis aux entrepôts à portée ; il y en a aujourd’hui ${have} de libres. `
+    + `La logistique les amène au dépôt (quatre semaines d’essais d’avance, plus la traversée pour ce qui s’importe), et la ${DISTRIBUTION.name} les importe s’il en manque dans le pays ; les commerçants n’y puisent pas. S’ils manquent, l’équipe attend (elle est payée) et le programme ralentit.</p>`
+    + `<p><b>Qui fait le travail</b> : s’il manque des gens, le programme travaille avec les équipes qu’on peut pourvoir, et s’arrête s’il n’en pourvoit aucune. ${researchStaffText()}</p>`;
+}
+// L'action possible sur une amélioration (programme, arrêt, modernisation)
+function techAction(k) {
+  const T = TECHS[k], type = T.type, prog = R_().programs.find(p => p.tech === k);
+  if (prog) return button('research-stop', 'Arrêter le programme', `data-tech="${k}"`);
+  if (techDone(k)) return publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
+  if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) return `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
+  if (techAvailable(k) && hqBuilt('research')) {
+    return programPicker(k, 'Lancer un programme');
+  }
+  return !hqBuilt('research') ? `<small>Programme : il faut le ${PROJECTS.hqResearch.name.toLowerCase()}</small>` : '';
+}
+// Le choix d'un programme : nombre d'équipes et rythme (chaque option avec sa durée et son coût), et le bouton de lancement
+const rsChoice = k => { const f = (ui.rs || {})[k] || {};
+  return { teams: Math.min(maxTeams(), Math.max(1, Math.round(Number(f.teams) || 1))), pace: RESEARCH.paces[f.pace] ? f.pace : 'normal' }; };
+function programPicker(k, label) {
+  const c = rsChoice(k);
+  return `<select data-rs="${k}" data-rsf="teams">${RESEARCH.teamTime.map((_, i) => { const P = programPlan(k, i + 1, c.pace);
+      return `<option value="${i + 1}"${i + 1 === c.teams ? ' selected' : ''}>${teamsLabel(i + 1)} : ${fmt(Math.max(1, Math.round(P.months)))} mois, ${fmt(P.cost)}</option>`; }).join('')}</select> `
+    + `<select data-rs="${k}" data-rsf="pace">${paceIds().map(id => { const P = programPlan(k, c.teams, id);
+      return `<option value="${id}"${id === c.pace ? ' selected' : ''}>${RESEARCH.paces[id].name} : ${fmt(Math.max(1, Math.round(P.months)))} mois, ${fmt(P.cost)}</option>`; }).join('')}</select> `
+    + button('research-start', label, `data-tech="${k}" data-teams="${c.teams}" data-pace="${c.pace}"`);
+}
+function techLadder(type) {
+  const keys = Object.keys(TECHS).filter(k => TECHS[k].type === type);
+  if (!keys.length) return '';
+  const open = keys.includes(ui.techOpen) ? ui.techOpen : null;
+  return `<div class="stamp-row"><p class="stamp-head">${FACILITIES[type].name}</p><div class="stamps">${keys.map(techStamp).join('')}</div>${open ? techDetail(open) : ''}</div>`;
+}
+function techLadderTable(type) {
+  const keys = Object.keys(TECHS).filter(k => TECHS[k].type === type);
+  if (!keys.length) return '';
+  let html = `<table class="grid ladder"><tr><th colspan="6">${FACILITIES[type].name}</th></tr>`;
+  for (const k of keys) {
+    const T = TECHS[k], st = techState_(k), R = R_(), prog = R.programs.find(p => p.tech === k);
+    const motor = techDone(k) ? '—' : [prog && (prog.paused ? `<span class="warn">programme arrêté (${prog.paused})</span>` : `programme (${paceLabel(prog.pace)})${prog.waiting ? ` <span class="warn">${prog.waiting}</span>` : ''}`), learnsNow(k) && learnRate(k) > 0 && 'pratique'].filter(Boolean).join(' + ') || 'rien';
+    const eta = techDone(k) ? shortDate(techState(k).doneDay) : !techAvailable(k) ? `<small>après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}</small>` : motor === 'rien' ? '—' : etaWeeksText(techEtaWeeks(k, prog || null));
+    let action = '';
+    if (prog) action = button('research-stop', 'Arrêter', `data-tech="${k}"`);
+    else if (techDone(k)) action = publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
+    else if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) action = `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
+    else if (techAvailable(k) && hqBuilt('research')) {
+      action = programPicker(k, 'Programme');
+    }
+    html += `<tr><td><b class="kw" title="${(T.description || '').replace(/"/g, '&quot;')}">${T.name}</b></td><td class="${st.cls}">${st.label}</td><td>${techEffectText(T.effect)}</td><td>${motor}</td><td>${eta}</td><td>${action}</td></tr>`;
+  }
+  return html + '</table>';
+}
+// La prochaine marche de chaque filière : la première amélioration qui n'est pas encore au point
+const nextStep = type => Object.keys(TECHS).find(k => TECHS[k].type === type && !techDone(k));
+function nextStepsHtml(types) {
+  const rows = types.filter(t => Object.keys(TECHS).some(k => TECHS[k].type === t)).map(t => {
+    const k = nextStep(t);
+    const st = k && techState_(k);
+    return `<li><b>${FACILITIES[t].name}</b> : ${k ? `${TECHS[k].name} — ${st.label}${st.label === 'en cours' ? ', ' + etaWeeksText(techEtaWeeks(k, R_().programs.find(p => p.tech === k) || null)) : ''}` : 'tout est au point'}</li>`;
+  });
+  return rows.length ? `<h3>Prochaine marche</h3><ul class="list">${rows.join('')}</ul>` : '';
+}
+// Séries de l'Institut des statistiques (Économie › Séries), une page par thème. Chaque graphique reprend le dessin de la courbe
+// du chômage (aire sous la première série, filets de grille) ; les montants hebdomadaires sont ramenés au mois.
+const SERIES_THEMES = [
+  ['Production et revenus', [
+    ['PIB (par mois)', [['PIB', r => (r.gdp || 0) * WEEKS_PER_MONTH]]],
+    ['PIB par habitant (par an)', [['PIB par habitant', r => r.pop ? (r.gdp || 0) * WEEKS_PER_YEAR / r.pop : 0]]],
+    ['Revenu des ménages (par mois)', [['Revenu', r => (r.income || 0) * WEEKS_PER_MONTH]]],
+  ]],
+  ['Finances publiques', [
+    ['Trésorerie', [['Trésorerie', r => r.treasury]]],
+    ['Recettes et dépenses (par mois)', [['Dépenses', r => (r.expenses || 0) * WEEKS_PER_MONTH], ['Recettes propres', r => (r.own || 0) * WEEKS_PER_MONTH], ['dont douane', r => (r.customs || 0) * WEEKS_PER_MONTH]]],
+    ['Solde de la semaine', [['Solde', r => r.net]]],
+    ['Dette locale', [['Dette', r => r.debt || 0]]],
+  ]],
+  ['Or, épargne et entreprises', [
+    ['Or (par mois)', [['Sortie d’or', r => (r.goldOut || 0) * WEEKS_PER_MONTH], ['Entrée d’or', r => (r.goldIn || 0) * WEEKS_PER_MONTH]]],
+    ['Réserve privée (épargne)', [['Réserve', r => r.reserve || 0]]],
+    ['Trésorerie des entreprises publiques', [['Trésorerie', r => r.entCash || 0]]],
+  ]],
+  ['Population et conditions de vie', [
+    ['Population', [['Habitants', r => r.pop]]],
+    ['Couvertures (%)', [['Alimentaire', r => (r.food ?? 1) * 100], ['Administrative', r => r.coverage * 100]]],
+    ['Habitat précaire', [['Sans place', r => r.precarious || 0]]],
+  ]],
+  ['Logistique et chantiers', [
+    ['Stocks (t)', [['À terre', r => r.stockT], ['En mer', r => r.sea]]],
+    ['Ouvriers sur les chantiers', [['Ouvriers', r => r.workers]]],
+  ]],
+];

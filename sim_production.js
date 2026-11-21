@@ -1,0 +1,376 @@
+'use strict';
+// Rasi – production locale : sites en régie, ateliers et intrants, tampons, forêts, emprises, production hebdomadaire.
+
+
+// ================= Production locale (exploitations en régie) =================
+const facilityById = id => byId(state.facilities, id);
+// Intrants d'un atelier : { bien: quantité par unité produite } (la charbonnerie, le bas fourneau, la forge, la briqueterie…)
+const inputsOf = def => def.inputs || (def.input ? { [def.input]: def.inputPerOutput } : {});
+const isWorkshop = def => !!def.crew;
+const crewsOf = (def, staff) => Math.min(...Object.keys(def.crew).map(q => (staff[q] || 0) / def.crew[q]));
+const siteOutputMonth = (def, staff = def.start) => isWorkshop(def) ? def.crewOutputMonth * crewsOf(def, staff) : def.perWorkerMonth * (staff.N || 0);
+const facilitiesAt = c => state.facilities.filter(f => f.x === c.x && f.y === c.y);
+const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLowerCase() : FACILITIES[f.type].name} ${cellName(f)}`;
+// Postes d'un site selon son niveau d'agrandissement
+const maxOf = (f, q) => landCap(f, q, Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * ((f.level || 1) - 1))));
+const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
+// Postes d'un site à un niveau donné, avant le plafond de la terre
+const rawPosts = (f, q, lvl = f.level || 1) => Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * (lvl - 1)));
+// Un site sans emprise (forêt, palmeraie) est borné par la terre de sa case : la palmeraie par ses cueilleurs possibles, la forêt
+// par les bûcherons qu'elle nourrit durablement (rotation de 30 ans) ; les sites d'une même case se partagent la terre
+// Forêt qu'on peut couper : ce qui n'est pas en réserve (choix fondateur des forêts, Agriculture)
+const cuttableHa = c => Math.max(0, forestHa(c) - fxA('forestProtected') * forestHa0(c));
+// Coupe durable : en coupes réglées (politique) ou avec la Sylviculture (recherche), une exploitation ne grandit pas au-delà de ce
+// que la forêt rend sur sa rotation ; en exploitation libre, tant qu'il reste de quoi couper un an au nouveau niveau (on peut raser la case)
+const forestPolicy = f => hasRegrowth(f) ? 'silviculture' : chosenOption('agriculture', 'forets') === 'reglees' ? 'reglees' : 'libre';
+function landPostsN(f) {
+  if (f.type !== 'palm' && f.type !== 'logging') return Infinity;
+  const c = cellOf(f), others = state.facilities.filter(x => x !== f && x.type === f.type && !x.ruin && x.x === f.x && x.y === f.y).reduce((t, x) => t + rawPosts(x, 'N'), 0);
+  if (f.type === 'palm') return palmMaxWorkers(c) - others;
+  const years = forestPolicy(f) === 'libre' ? EXPAND.forestMinYears : SPACE.forestRotationYears;
+  return Math.floor(cuttableHa(c) / years / Math.max(1e-9, haPerLogger(f))) - others;
+}
+// Le niveau suivant ne sert que si le niveau actuel n'a pas déjà tous les postes que la terre permet (null s'il sert, sinon pourquoi)
+function landLevelBlock(f, lvl = f.level || 1) {
+  const cap = landPostsN(f);
+  if (rawPosts(f, 'N', lvl) < cap) return null;
+  if (f.type === 'palm') return `La palmeraie de la case (${fmt(palmHa(cellOf(f)))} ha) ne fait vivre que ${fmt(Math.max(0, cap))} cueilleurs pour ce site : il les a déjà.`;
+  const c = cellOf(f), pol = forestPolicy(f), ha = `${fmt(cuttableHa(c))} ha${fxA('forestProtected') ? ' hors réserve' : ''}`;
+  return pol === 'libre' ? `La forêt qui reste sur la case (${ha}) ne donnerait plus un an de coupe à d’autres bûcherons : ce site en a déjà ${fmt(rawPosts(f, 'N', lvl))}.`
+    : `La forêt de la case (${ha}) ne rend durablement que ${fmt(Math.max(0, cap))} bûcherons pour ce site (rotation de ${fmt(SPACE.forestRotationYears)} ans, ${pol === 'reglees' ? 'coupes réglées' : 'sylviculture'}) : il les a déjà.`;
+}
+// Niveau maximal d'un type de site (EXPAND.maxLevelByType) ; un site sur gisement ne dépasse pas non plus ce que la taille du gisement permet
+const typeMaxLevel = t => EXPAND.maxLevelByType[t] ?? EXPAND.maxLevel;
+const depositMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : Infinity; };
+// Taille du bâtiment (design v3) : prévu pour 10 niveaux (typeMaxLevel), 5 places de plus par extension bâtie (f.ext)
+const buildingSize = f => typeMaxLevel(f.type) + BUILDING.extensionPlaces * (f.ext || 0);
+const siteMaxLevel = f => Math.min(buildingSize(f), depositMaxLevel(f));
+// Entrepôts et docks d'un port : le même bâtiment de 10 niveaux (docks : 1 + agrandissements), 5 de plus par extension (w.ext)
+const whLevel = w => isPortDepot(w) ? (w.annexes || 0) + 1 : w.level || 1;
+const whBuildingSize = w => WAREHOUSE_EXPAND.maxLevel + BUILDING.extensionPlaces * (w.ext || 0);
+// Un chantier (matériaux et travail) : son coût aux prix de la Société nationale et aux salaires, sa durée minimale en mois
+const specCost = s => Object.entries(s.materials).reduce((t, [m, q]) => t + q * sndPrice(m), 0) + Object.entries(s.labor).reduce((t, [q, l]) => t + l.monthMen * WAGES[q], 0);
+const specMonths = s => Math.max(0, ...Object.values(s.labor).map(l => l.monthMen / Math.max(1, l.max)));
+const cloneSpec = s => ({ materials: { ...s.materials }, labor: JSON.parse(JSON.stringify(s.labor)) });
+// La pierre d'un bâtiment (BUILDING.stone) : briques sur une case de ville (bourg officiel ou capitale), calcaire dans la campagne ;
+// les chantiers sont écrits en calcaire, converti à valeur égale au prix mondial
+const urbanCell = c => !!c && (isCapital(c) || townsAt(c).length > 0);
+function stoneSpec(s, c) {
+  const out = cloneSpec(s), { urban, rural } = BUILDING.stone, q = out.materials[rural] || 0;
+  if (!q || !urbanCell(c)) return out;
+  delete out.materials[rural];
+  out.materials[urban] = (out.materials[urban] || 0) + Math.ceil(q * GOODS[rural].importPrice / GOODS[urban].importPrice - 1e-9);
+  return out;
+}
+// Un chantier de bâtiment prend la pierre de sa case tant qu'il n'est pas commandé (brouillon, programme) : p.stoneT garde
+// son calcaire de campagne, pour pouvoir changer de lieu
+function placeStone(p) {
+  if (!p || p.stoneT === undefined || !['draft', 'planned'].includes(p.status)) return;
+  const { urban, rural } = BUILDING.stone, m = { ...p.materials };
+  delete m[rural]; delete m[urban];
+  if (p.stoneT > 0) m[rural] = p.stoneT;
+  p.materials = stoneSpec({ materials: m, labor: {} }, cellAt(p.x, p.y)).materials;
+  p.consumed = Object.fromEntries(Object.keys(p.materials).map(g => [g, (p.consumed || {})[g] || 0]));
+}
+// Ce qui vient ensuite pour un site : un niveau (prix fixe), une extension quand le bâtiment est plein, ou rien (et pourquoi)
+function nextGrowth(f) {
+  const lvl = f.level || 1, tpl = PROJECTS[facilityTemplate(f.type)], size = buildingSize(f);
+  if (lvl >= depositMaxLevel(f)) return { why: `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(depositMaxLevel(f))}.` };
+  { const why = landLevelBlock(f, lvl); if (why) return { why }; }
+  { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return { why: `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.` }; }
+  if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, cellOf(f)), name: `Extension : ${facilityName(f)} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
+  return { kind: 'level', base: tpl.levelSpec, spec: stoneSpec(tpl.levelSpec, cellOf(f)), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
+}
+function warehouseGrowth(w) {
+  const lvl = whLevel(w), size = whBuildingSize(w), tpl = PROJECTS.warehouse, docks = isPortDepot(w);
+  if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, cellOf(w)), name: docks ? `Extension des docks : ${w.name} (${fmt(BUILDING.extensionPlaces)} agrandissements de plus)` : `Extension : ${w.name} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
+  return { kind: 'level', base: tpl.levelSpec, spec: stoneSpec(tpl.levelSpec, cellOf(w)), name: docks ? `Agrandissement des docks : ${w.name} (+${fmt(WAREHOUSE.capacityT)} t)` : `Agrandissement : ${w.name} (niveau ${fmt(lvl + 1)})` };
+}
+// Le chantier d'agrandissement d'un entrepôt ou des docks (niveau, ou extension si le bâtiment est plein), sans le lancer
+function warehouseGrowthRecord(w) {
+  const g = warehouseGrowth(w);
+  return { type: 'expand', name: g.name, ministry: PROJECTS.warehouse.ministry, x: w.x, y: w.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.rural] || 0, warehouseId: w.id, ...(g.kind === 'extension' ? { extension: true } : {}) };
+}
+// Agrandir un port initial : un chantier sur le port même
+function expandPort(P) {
+  if (portLevel(P) !== 'port') return portLevel(P) === 'extended' ? 'Ce port est déjà agrandi.' : 'Il faut d’abord un port initial (le chantier « Port »).';
+  if (state.projects.some(p => p.type === 'portExpand' && p.x === depotById(P.depotId).x && p.y === depotById(P.depotId).y && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce port est déjà en cours.';
+  const d = depotById(P.depotId), tpl = PROJECTS.portExpand;
+  const p = newProjectRecord({ type: 'portExpand', name: `Agrandissement : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
+    materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  return null;
+}
+// Agrandir un entrepôt ou les docks : un niveau à prix fixe (BUILDING), une extension de 5 places au-delà de 10 ; la capacité de départ s'ajoute à chaque niveau
+function expandWarehouse(w) {
+  if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de cet entrepôt est déjà en cours.';
+  const p = newProjectRecord(warehouseGrowthRecord(w)); // un niveau à prix fixe, ou une extension de 5 places si le bâtiment est plein
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  return null;
+}
+// Chantier d'agrandissement (design v3) : un niveau à prix fixe (PROJECTS[type].levelSpec) ; bâtiment plein, une extension de
+// 5 places (extensionSpec, la moitié du bâtiment) ; le gisement, la forêt, la palmeraie et la terre libre bornent toujours
+// byEnt : l'entreprise publique agrandit elle-même, sur ses bénéfices (doctrine mixte, programme d'expansion) ; sinon c'est l'État
+function createExpansion(f, byEnt = false) {
+  const lvl = f.level || 1;
+  if (!f.firm && !byEnt && fxS('entDoctrine') === 'mixte') return 'Doctrine industrielle (Économie), mixte : ce sont les entreprises publiques qui montent leurs sites de niveau, sur leurs bénéfices ; vous pouvez bâtir de nouveaux sites (catalogue des chantiers) et fixer le plancher d’effectif.';
+  if (!f.firm && !fxS('publicLevels', true)) return 'Doctrine industrielle (Économie), initiative privée : les sites publics ne grandissent plus.';
+  if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce site est déjà en cours.';
+  const g = nextGrowth(f);
+  if (!g.kind) return g.why;
+  const tpl = PROJECTS[facilityTemplate(f.type)];
+  const p = newProjectRecord({ type: 'expand', name: g.name, ministry: tpl.ministry, x: f.x, y: f.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.rural] || 0, facilityId: f.id, ...(g.kind === 'extension' ? { extension: true } : {}) });
+  if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; }
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  return null;
+}
+
+// Le chantier achevé devient une exploitation : son dépôt garde ce qui reste du chantier
+function openFacility(p, type) {
+  const def = FACILITIES[type];
+  for (const r of friches().filter(x => x.type === type && x.x === p.x && x.y === p.y)) removeFacility(r); // la friche est déblayée
+  const d = depotById(p.depotId);
+  const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [], openDay: state.day,
+    staffMin: 0 }; // plancher de l'État : aucun tant que le joueur n'en fixe pas (l'effectif de départ bloquait toute baisse, d'où la crise des vivres)
+  for (const q in def.max) f.workers[q] = 0;
+  // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
+  const shared = state.facilities.some(o => o.depotId === d.id);
+  if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
+  state.facilities.push(f);
+  const comp = siteHa(type) * fxA('compensationPerHa'); // régime foncier (Intérieur) : indemnité aux cultivateurs, par hectare d'emprise
+  if (comp > 0) { if (p.firmId) { const x = firmById(p.firmId); x.cash -= comp; toHH('profits', comp, 'compensation'); } else state.pendingOther += comp;
+    addLog(`${facilityName(f)} : ${fmt(comp)} d’indemnités versées aux occupants des terres.`); }
+  if (p.firmId) {
+    const firm = firmById(p.firmId);
+    f.firm = firm.id;
+    firm.facilityId = f.id;
+    addLog(`${firm.name} ouvre son site en ${cellName(f)}, sur un prêt de l’épargne de ${fmt(firm.loan)}.`);
+    return;
+  }
+  // L'entreprise publique du thème reçoit du Trésor son fonds de roulement : trois mois de salaires du site
+  const ent = enterpriseFor(type);
+  const capital = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) * ENTERPRISE.capitalMonths;
+  ent.cash += capital;
+  ent.capital += capital;
+  state.pendingCapital += capital;
+  addLog(`${facilityName(f)} ouverte, rattachée à l’entreprise ${ENTERPRISES[type].name} (capital versé par le Trésor : ${fmt(capital)}).`);
+}
+// Vocation d'un entrepôt (Transports › Entrepôts) : polyvalent ; collecte (il reçoit la production des sites, sans réserves) ;
+// distribution (ses réserves servent chantiers, camps et ateliers ; il ne reçoit pas la production) ; dédié (les biens cochés seulement).
+// Les besoins des chantiers, camps et ateliers installés dans l'entrepôt passent toujours. Un port suit sa propre vocation.
+const whVocationOf = w => w.vocation || 'mixed';
+const whAccepts = (w, g, kind) => { if (portAt(w)) return true; const v = whVocationOf(w);
+  return v === 'mixed' || (v === 'collect' ? kind === 'output' : v === 'distrib' ? kind === 'reserve' : (w.goods || []).includes(g)); };
+// Un entrepôt reçoit-il la production des sites ? Un port est un lieu de transit : il ne garde pas la production du pays,
+// sauf un port d'export pour les biens qu'il exporte ; un entrepôt : selon sa vocation
+const takesOutput = (w, g) => { const P = portAt(w); return P ? exportsGood(P, g) : whAccepts(w, g, 'output'); };
+function setWarehouseVocation(id, vocation, good = null, on = true) {
+  const w = depotById(id);
+  if (!w || !w.warehouse || portAt(w)) return 'Cet entrepôt n’existe plus.';
+  if (good) { const set = new Set(w.goods || []); if (on) set.add(good); else set.delete(good); w.goods = [...set]; }
+  else w.vocation = WAREHOUSE_VOCATIONS[vocation] ? vocation : 'mixed';
+  return null;
+}
+// Tampon d'un site primaire (SITE_BUFFER) : 3 mois de sa production à plein effectif, à son niveau
+const bufferedSite = f => SITE_BUFFER.types.includes(f.type);
+const siteBufferT = f => { const def = FACILITIES[f.type]; return SITE_BUFFER.months * def.perWorkerMonth * maxOf(f, 'N') * GOODS[def.output].tons; };
+const depotBufferT = (d, g) => state.facilities.reduce((t, f) => t + (f.depotId === d.id && bufferedSite(f) && FACILITIES[f.type].output === g ? siteBufferT(f) : 0), 0);
+// Stockage d'un site (SITE_STORAGE_T) : il ne compte que ce que les autres sites de son dépôt produisent (ni le tampon des sites
+// primaires, ni les matériaux des chantiers)
+const siteStockTons = d => { const fs = state.facilities.filter(f => f.depotId === d.id), out = new Set(fs.map(f => FACILITIES[f.type].output));
+  for (const f of fs) if (bufferedSite(f)) out.delete(FACILITIES[f.type].output);
+  return Object.entries(d.stock).reduce((t, [g, q]) => t + (out.has(g) && !GOODS[g].well ? Math.max(0, q) * GOODS[g].tons : 0), 0); };
+// Où va la production : à l'entrepôt le plus proche qui a de la place ; si aucun n'en a, elle reste sur le site
+// (stockage du site, puis arrêt) : un entrepôt plein refuse, il ne déborde plus
+function outputDestination(f) {
+  const near = byDistanceFrom(depotById(f.depotId), warehouses());
+  const g = FACILITIES[f.type].output;
+  return near.find(w => (w.id === f.depotId && !portAt(w)) || (takesOutput(w, g) && outputRoom(w, g) >= 1)) || depotById(f.depotId);
+}
+
+// 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
+function produce() {
+  state.weekProdWages = 0;
+  state.facilityWorkers = { N: 0, Q: 0 };
+  state.techIdle = {};
+  const free = { ...state.workforce };
+  for (const f of state.facilities) {
+    const def = FACILITIES[f.type];
+    const d = depotById(f.depotId);
+    if (f.ruin) { for (const q in f.workers) f.workers[q] = 0; f.lastOutput = 0; f.blockers = ['friche : société en faillite']; continue; }
+    const ent = entOf(f);
+    f.blockers = [];
+    // Salaires impayés (subvention refusée) : les ouvriers sont partis
+    if (ent.unpaid && ent.cash <= 0) f.blockers.push('salaires impayés : les ouvriers sont partis (subvention refusée)');
+    if (ent.unpaid && ent.cash > 0) ent.unpaid = false;
+    // Chômage technique : un atelier sans intrants depuis 2 semaines a renvoyé ses ouvriers dans la réserve ;
+    // ils reviennent quand une semaine d'intrants est sur place, s'ils sont encore disponibles
+    const insMonth = isWorkshop(def) ? Object.entries(inputsOf(def)) : [];
+    const weekNeed = siteOutputMonth(def, f.wanted) / WEEKS_PER_MONTH;
+    const inputWeeks = insMonth.length && weekNeed > 0 ? Math.min(...insMonth.map(([g, per]) => (d.stock[g] || 0) / per)) / weekNeed : Infinity;
+    if (f.techIdle && inputWeeks >= 1) { f.techIdle = false; f.noInputWeeks = 0; addLog(`${facilityName(f)} : les intrants sont là, les ouvriers en chômage technique sont rappelés.`); }
+    if (f.techIdle) {
+      for (const q in def.max) { f.workers[q] = 0; state.techIdle[q] = (state.techIdle[q] || 0) + Math.min(f.wanted[q] || 0, maxOf(f, q)); }
+      f.blockers.push(`chômage technique : pas d’intrants (${insMonth.map(([g]) => ofGood(g).replace(/^d(e |’)/, '')).join(', ')})`);
+      f.lastOutput = 0;
+      continue;
+    }
+    // Un poste est pourvu par les habitants de la case ou des 8 voisines ; au-delà, il faut un bourg, un hameau ou un camp
+    if (!livableNear(cellOf(f))) {
+      for (const q in def.max) f.workers[q] = 0;
+      f.blockers.push('aucun lieu où habiter à moins d’une case : garder le camp du chantier (hameau) ou bâtir un bourg à côté');
+      f.lastOutput = 0;
+      continue;
+    }
+    if (f.type === 'logging' && forestHa(cellOf(f)) < 0.01) {
+      for (const q in def.max) f.workers[q] = 0;
+      f.blockers.push('forêt épuisée : la case est défrichée (la sylviculture la fait repousser)');
+      f.lastOutput = 0;
+      continue;
+    }
+    for (const q in def.max) {
+      f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q), free[q] || 0)) + 1e-9);
+      free[q] -= f.workers[q];
+      state.facilityWorkers[q] += f.workers[q];
+      if (!ent.unpaid && (f.wanted[q] || 0) > f.workers[q]) f.blockers.push(`${fmtP((f.wanted[q] || 0) - f.workers[q])} ouvriers ${q} manquent`);
+    }
+    // Outils : chaque ouvrier en use un peu ; sans outils sur le site, le rendement baisse
+    const crew = Object.values(f.workers).reduce((s, n) => s + n, 0);
+    const wear = crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH;
+    const toolsUsed = Math.min(wear, d.stock.tools || 0);
+    d.stock.tools = (d.stock.tools || 0) - toolsUsed;
+    buyInput(ent, 'tools', toolsUsed, 'wear', d);
+    const toolFactor = wear > 0 && toolsUsed < wear - 1e-9 ? ENTERPRISE.noToolsOutput + (1 - ENTERPRISE.noToolsOutput) * toolsUsed / wear : 1;
+    if (toolFactor < 1) f.blockers.push(`outils usés : rendement à ${fmt(toolFactor * 100)} %`);
+    // Le site n'a qu'un petit stockage : plein, il attend que les charrettes de l'entrepôt viennent chercher
+    // Place pour la production : dans un entrepôt, celle qu'il accorde à la production (au port, sa part : le reste attend
+    // les navires). Sur un site, son stockage, où un atelier libère la place de ses intrants (seul compte ce qu'il ajoute en
+    // tonnes) ; s'il en retire (fosse de sciage), il travaille tant que le stockage du site n'est pas plein
+    const netT = GOODS[def.output].tons - (isWorkshop(def) ? Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0);
+    // Un site primaire a son propre tampon (3 mois de production) : il ne s'arrête que s'il est plein
+    const bufT = !d.warehouse && bufferedSite(f) ? depotBufferT(d, def.output) : 0;
+    const room = d.warehouse ? outputRoom(d, def.output) / GOODS[def.output].tons
+      : bufT ? Math.max(0, bufT - Math.max(0, d.stock[def.output] || 0) * GOODS[def.output].tons) / GOODS[def.output].tons
+      : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - siteStockTons(d)) / netT : siteStockTons(d) < SITE_STORAGE_T ? Infinity : 0;
+    const store = bufT ? `tampon du site plein (${fmt(bufT)} t, ${fmt(SITE_BUFFER.months)} mois de production)` : `stockage du site plein (${fmt(SITE_STORAGE_T)} t)`;
+    const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt(portReserveT(d))} t libres pour décharger les navires)` : ''} : la production attend que le stock se vende`
+      : warehouses().some(w => takesOutput(w, def.output) && outputRoom(w, def.output) >= 1) ? `${store} : en attente des charrettes de l’entrepôt`
+      : `${store} et aucun entrepôt n’a de place : la production attend que le stock se vende`);
+    let out;
+    const tk = techEffects(f);
+    tk.output *= leaderFactor(ent) * healthFactorAt(cellOf(f)) * trainingFactor(f);
+    if (trainingFactor(f) < 1) f.blockers.push(`formation des ouvriers (modernisation) : production −${fmt(RESEARCH.trainingCut * 100)} % jusqu’au ${shortDate(trainingUntil(f))}`);
+    if (isWorkshop(def)) {
+      // Transformation : par équipe type, dans la limite du plus rare des intrants disponibles sur place
+      const crews = crewsOf(def, f.workers);
+      const byLabor = crews * def.crewOutputMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
+      const ins = Object.entries(inputsOf(def)).map(([g, per]) => [g, per * (tk.inputs[g] || 1)]);
+      const byInput = Math.min(...ins.map(([g, per]) => (d.stock[g] || 0) / per));
+      out = Math.min(byLabor, byInput, room);
+      if (room < Math.min(byLabor, byInput) - 1e-9) full();
+      for (const [g, per] of ins) {
+        if ((d.stock[g] || 0) / per < byLabor - 1e-9) {
+          f.blockers.push(`manque ${ofGood(g)} (${qtyLabel(g, d.stock[g] || 0)} sur place)`);
+          const sh = state.wk.short = state.wk.short || {}; sh[g] = (sh[g] || 0) + (byLabor - (d.stock[g] || 0) / per) * per; addDomesticDemand(g, (byLabor - (d.stock[g] || 0) / per) * per);
+        }
+      }
+      for (const [g, per] of ins) {
+        d.stock[g] = (d.stock[g] || 0) - out * per;
+        buyInput(ent, g, out * per, 'inputs', d);
+      }
+    } else {
+      out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
+      const cf = cellOf(f);
+      if (f.type === 'fishery') {
+        const y = fishYield(cf); f.fishCapped = false;
+        if (y < 0.99) f.blockers.push(`poisson raréfié : la pêche rend ${fmt(y * 100)} % (surpêche)`);
+        out *= y;
+        if (fishRestNow()) { out = 0; f.fishCapped = true; f.blockers.push('repos biologique : la pêche est fermée en octobre (les pêcheurs sont payés)'); }
+        else if (fxA('fishQuota') > 0 && out > 0) {
+          // Quota : la part de la pêcherie dans la prise permise de la case ; les gardes-pêche le font tenir (sinon, en partie)
+          const allow = fishAllowWeek(f) / GOODS.fish.tons;
+          if (out > allow + 1e-9) {
+            const cov = clamp(efficiency('agriculture'), 0, 1), take = allow + (1 - cov) * (out - allow);
+            // Les pêcheurs en trop chôment : la pêcherie garde ceux qu'il faut pour la prise permise
+            const n = f.workers.N || 0, keep = Math.min(n, Math.ceil(take / Math.max(1e-9, out / Math.max(1, n)) - 1e-9)), off = n - keep;
+            if (off > 0) { f.workers.N = keep; free.N += off; state.facilityWorkers.N -= off; state.techIdle.N = (state.techIdle.N || 0) + off; }
+            out = take; f.fishCapped = true;
+            f.blockers.push(`quota de pêche : ${fmt(allow * GOODS.fish.tons * 1000)} kg permis cette semaine${cov < 0.99 ? `, ${fmt(take * GOODS.fish.tons * 1000)} kg pris (quota tenu à ${fmt(cov * 100)} % : efficacité de l’Agriculture)` : ''}${off > 0 ? ` ; ${fmtP(off)} pêcheur${off > 1 ? 's' : ''} au chômage` : ''}`);
+          }
+        }
+      }
+      if (f.type === 'logging') {
+        const open = Math.max(0, forestHa(cf) - fxA('forestProtected') * forestHa0(cf)); // les réserves forestières ne se coupent pas
+        out = Math.min(out * fxM('loggingOutput'), open * SPACE.forestTPerHa / GOODS.rawWood.tons / fxM('forestDepletion'));
+        if (open < 0.01 && forestHa(cf) >= 0.01) f.blockers.push('forêt en réserve : plus rien à couper hors de la réserve');
+      }
+      if (out > room + 1e-9) { full(); out = room; }
+      // La ressource : les hectares coupés disparaissent (sans sylviculture), le poisson pris sort du stock
+      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa * fxM('forestDepletion'); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
+      if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); F.wk = (F.wk || 0) + out * GOODS.fish.tons; }
+    }
+    d.stock[def.output] = (d.stock[def.output] || 0) + out;
+    ent.unsold[def.output] = (ent.unsold[def.output] || 0) + out; // à l'entreprise tant qu'il n'est pas vendu
+    gflow(def.output, 'prod', out);
+    recordOutput(def.output, out);
+    f.lastOutput = out;
+    f.totalOutput += out;
+    if (insMonth.length && weekNeed > 0) {
+      f.noInputWeeks = out > 1e-9 || inputWeeks >= 0.05 ? 0 : (f.noInputWeeks || 0) + 1; // à l'arrêt faute d'intrants (pas faute d'ouvriers)
+      if (f.noInputWeeks >= TECH_IDLE_WEEKS) {
+        f.techIdle = true;
+        addLog(`${facilityName(f)} : ${fmt(TECH_IDLE_WEEKS)} semaines sans intrants, les ouvriers passent au chômage technique et retournent dans la réserve de main-d’œuvre.`);
+      }
+    }
+    // Salaires, payés par l'entreprise : on paie les ouvriers présents ; sans intrant, ceux qui n'ont rien à faire rentrent chez eux
+    const busy = isWorkshop(def) ? (out > 0 ? out / Math.max(1e-9, crewsOf(def, f.workers) * def.crewOutputMonth / WEEKS_PER_MONTH * tk.output) : 0) : 1;
+    practiceTechs(f, out > 0);
+    let wages = 0;
+    for (const q in f.workers) wages += f.workers[q] * WAGES[q] / WEEKS_PER_MONTH * clamp(busy, 0, 1);
+    // Une société privée ne paie que ce qu'elle a (ou peut emprunter à l'épargne) : sinon ses ouvriers partent
+    if (f.firm) {
+      if (ent.cash < wages) { const lent = Math.min(wages - Math.max(0, ent.cash), Math.max(0, state.debt.reserve)); state.debt.reserve -= lent; ent.cash += lent; ent.loan += lent; ent.repaid = false; }
+      const paid = Math.max(0, Math.min(wages, ent.cash));
+      if (paid < wages - 1e-6) { ent.unpaid = true; f.blockers.push('salaires impayés : la société n’a plus de trésorerie'); }
+      wages = paid;
+    }
+    state.weekProdWages += wages;
+    entCost(ent, 'wages', wages);
+    toHH('wages', wages); // reçus par les ménages
+    ent.week.output += out;
+    ent.cum.output += out;
+    ent.week.valued += out * marketPrice(def.output);
+    ent.cum.valued += out * marketPrice(def.output);
+    // Expédition de tout le stock produit, par charrettes de l'État, vers sa destination : l'entreprise paie le charroi
+    const pending = sumQty(state.transports, o => o.facility === f.id && o.good === def.output) + sumQty(state.inTransit, t => t.facility === f.id && t.good === def.output);
+    let toShip = (d.stock[def.output] || 0) - pending;
+    const ship = (to, q) => {
+      addTransport(def.output, q, d.id, to.id, null, f.id);
+      const cost = q * landCost(def.output, d, to);
+      entCost(ent, 'transport', cost);
+      if (state.snt) sntBill(cost); else flow('cartage', cost);
+      toShip -= q;
+    };
+    // D'abord les ateliers qui attendent ce bien (bois brut d'une fosse de sciage, d'une charbonnerie…) : livrés directement
+    // depuis le site, un seul trajet au lieu de passer par l'entrepôt
+    if (!d.warehouse) for (const w of byDistanceFrom(d, state.facilities.filter(x => x !== f && workshopInputNeed(x, def.output) > 0))) {
+      if (toShip < 1) break;
+      const wd = depotById(w.depotId);
+      if (wd.id === d.id) { toShip -= Math.min(toShip, workshopInputNeed(w, def.output)); continue; } // l'atelier de la même case garde son intrant sur place
+      let q = Math.min(toShip, workshopInputNeed(w, def.output) - (wd.stock[def.output] || 0) - incomingTo(wd, def.output));
+      if (wd.warehouse) q = Math.min(q, freeSpace(wd) / GOODS[def.output].tons); // un atelier installé dans un entrepôt : dans la limite de sa place
+      if (q >= 1) ship(wd, q);
+    }
+    // Le reste : à l'entrepôt le plus proche qui a de la place, dans la limite de cette place ; sinon il reste sur le site
+    const dest = outputDestination(f);
+    const q = Math.min(toShip, outputRoom(dest, def.output) / GOODS[def.output].tons);
+    if (dest.id !== d.id && q >= 1) ship(dest, q);
+  }
+  prospectWeek();
+}

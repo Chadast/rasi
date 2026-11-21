@@ -1,0 +1,98 @@
+'use strict';
+// Rasi – données de la population : salaires, ménages, groupes (Fondateurs, contractuels, migrants), corps des ouvriers,
+// mécontentement, immigration, logement, qualifications et camps.
+
+
+// Salaires mensuels par qualification (N = étalon)
+const WAGES = { N: 100, Q: 160, T: 250, D: 400 };
+
+// ---------- Ménages et commerçants (agrégés) ----------
+// Les actifs sans emploi salarié sont des cultivateurs et artisans indépendants : revenu proche de l'étalon,
+// en partie des vivres vendues au marché ; ce revenu informel n'est pas imposé (l'impôt porte sur les salaires et les bénéfices privés).
+const HOUSEHOLDS = {
+  activeShare: 0.25,              // un actif pour 4 habitants (1 actif, une femme, deux enfants)
+  ucActive: 1,                    // unités de consommation : 1 pour l'actif
+  ucDependent: 0.6,               // … 0,8 pour la femme et 0,5 par enfant : 1,8 pour 3 personnes à charge (2,8 par ménage)
+  foodNeedTPerUCMonth: 0.0167,    // besoin alimentaire : 0,0167 t par unité et par mois (200 kg par an)
+  fishShare: 0.12,                // cuisine côtière : les ménages veulent 12 % de leur besoin en poisson, même un peu plus cher (s'il y en a)
+  independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
+  wageIndexMonth: 0,              // les salaires sont indexés une fois par an (janvier) sur l'indice des prix du panier
+  wageIndexShare: 0.5,            // indexation partielle : les salaires ne suivent que 50 % de la hausse de l'indice des prix sur l'année
+  wageIndexCap: 0.05,             // au plus +5 % par an ; jamais à la baisse (le gain de productivité devient du pouvoir d'achat)
+  inflationAlert: 0.05,           // alerte « À surveiller » au-delà de 5 % d'inflation sur un an
+  cpiBasket: { food: 0.467, rawWood: 0.1, consumerGoods: 1, soap: 0.002 }, // panier de référence d'un ménage par mois (unités de chaque bien)
+  independentIncomeMonth: 100,    // revenu d'un indépendant
+  independentFoodTMonth: 0.1,     // vivres qu'un indépendant vend au marché (t par mois)
+  // Panier : l'alimentation d'abord (selon le besoin réel), puis le reste : logement 30 %, énergie 20 %, biens 35 %, épargne 15 %, mobilité 0
+  basket: { rent: 0.30, energy: 0.20, goods: 0.35, savings: 0.15, mobility: 0 },
+  palmShareOfGoods: 0.02,         // une petite part du « divers » va à l'huile de palme locale
+};
+
+// ---------- Population en groupes et marché du travail (jalon 8) ----------
+// Chaque groupe : actifs par qualification, personnes à charge, épargne, mécontentement.
+const GROUP_DEFS = {
+  founders: { name: 'Fondateurs', ethnicity: 'Adjedji', note: 'surtout N et Q, quelques D' },
+  contract: { name: 'Travailleurs sous contrat', ethnicity: 'Wavisiwani', note: 'N, hommes seuls' },
+  migrants: { name: 'Migrants du continent', ethnicity: 'Wakulima', note: 'N, familles nombreuses' },
+};
+// Les 400 colons de 1860 : 240 actifs, 160 personnes à charge, et l'épargne apportée
+const START_GROUPS = {
+  founders: { actives: { N: 68, Q: 20, T: 5, D: 7 }, dependents: 300, savings: 240 * 300 }, // 100 actifs pour 400 colons ; les cadres restent ; épargne apportée inchangée (72 000)
+  contract: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
+  migrants: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
+};
+// Travail indépendant : les terres et ateliers autour des lieux habités. Au-delà, les actifs sans emploi sont au chômage.
+// (lot 4 : les places d'indépendants sont les hectares libres des cases habitées, voir SPACE)
+// Corps des ouvriers de chantier, employé par les Travaux publics : effectif voulu au départ.
+// Il est payé au chantier : seuls les ouvriers qu'appellent les chantiers publics en cours touchent un salaire ; les autres
+// restent inscrits, sans salaire, au chômage, et d'autres employeurs peuvent les prendre. Dans la limite des actifs libres.
+const CORPS_START = { N: 25, Q: 3 };
+// Mécontentement : niveau visé selon le taux de chômage, la part du besoin alimentaire non couverte et la part en habitat précaire ;
+// il s'en approche de 5 % par semaine (les refus de dossiers s'y ajoutent, et tout retombe de 0,2 par semaine)
+const DISCONTENT = { unemployment: 80, hunger: 100, precarious: 40, rate: 0.05 };
+
+// ---------- Immigration : canaux ouverts et réglés par l'Intérieur (onglet Réformes) ----------
+// Rien n'arrive par magie : navire au port, ou à pied au poste frontière.
+const IMMIGRATION = {
+  originWage: { bahari: 130, visiwani: 80, continent: 60 }, // salaire d'un manœuvre au pays d'origine
+  bahari: { everyWeeks: 13, baseShip: 50, subsidyPerHead: 40, subsidyBoost: 1.6,
+            activeShare: 0.25, mix: { N: 0.79, Q: 0.12, T: 0.06, D: 0.03 }, savingsPerActive: 300 }, // 6 % de techniciens (T) // épargne apportée : 3 mois de salaire de base par actif
+  // Contractuels : ils n'apportent rien et renvoient chez eux une part de leur salaire (sortie d'or)
+  visiwani: { everyWeeks: 13, quotaPerYear: 60, years: 2, wage: 1.2, dependentsPerWorker: 0.1, savingsPerActive: 0, remitShare: 0.3,
+              techPerYearMax: 40, // techniciens (T) sous contrat : un quota à part, réglé par l'Intérieur (0 à 40 par an)
+              familyAtRenewal: 2,   // regroupement familial : à son 2e renouvellement, le contractuel fait venir sa famille…
+              familyDependents: 3,  // … 3 personnes à charge comme un résident ; il rejoint les migrants et n'envoie plus rien au pays
+              quotaMaxShare: 0.1 }, // garde-fou : le quota annuel (N et T) ne dépasse pas 10 % de la population
+  continent: { basePerWeek: 2.5, activeShare: 0.25, savingsPerActive: 100 },  // 1 mois de salaire de base par actif
+  officeStaff: { Q: 1 },  // bureau de l'immigration, dès qu'un canal est ouvert
+};
+// Logement : les cases d'habitation des colons au débarquement, puis les bourgs (urbanisme) et les camps laissés
+// Phase 3 : le logement léger en bois est une demande intérieure de matériaux, financée par l'épargne des ménages.
+// Chaque habitant a besoin d'une place ; une place se bâtit avec du bois brut et un peu de bois scié, achetés aux producteurs ;
+// l'entretien consomme environ 5 % du stock par an. On ne bâtit que là où l'État est présent (bâtiment public ou couverture),
+// dans la limite des lots : ceux de la capitale, ceux d'un bourg (urbanisme), quelques-uns ailleurs.
+const HOUSING = {
+  capitalStart: 450,             // places déjà bâties au débarquement (1860)
+  capitalLots: 1500,             // lots de la capitale
+  unplannedLots: 150,            // lots d'un hameau ou d'une étape sans urbanisme
+  perPlace: { rawWood: 0.5, sawnWood: 0.05 }, // matériaux d'une place (t)
+  upkeepYear: 0.05,              // entretien : part du stock refaite chaque année
+  maxPlacesPerWeek: 40,          // ce que les ménages bâtissent au plus en une semaine
+  vacancy: 0.05,                 // marge de places libres visée pour les arrivants
+  reserveShareWeek: 0.01,        // part de la réserve privée que les ménages engagent au plus chaque semaine (en plus de l'épargne de la semaine)
+  reachCartDays: 2,              // matériaux pris dans les entrepôts à moins de 2 jours de charrette
+};
+const QUALIFICATIONS = { N: 'Non qualifiés (N)', Q: 'Qualifiés (Q)', T: 'Techniciens (T)', D: 'Diplômés (D)' };
+
+// Camp de chantier : obligatoire quand le site est hors du rayon de trajet quotidien des logements
+const CAMP = {
+  commuteMaxDays: 0.2,        // ≈ 6 km, 2 h de marche ; au-delà, les ouvriers logent au camp
+  foodTPerWorkerWeek: 0.005,  // 5 kg de vivres par ouvrier et par semaine (260 kg par an, travail de force)
+  waterTPerWorkerWeek: 0.1,   // 100 l d'eau par semaine, à livrer s'il n'y a pas d'eau douce à côté
+  bufferWeeks: 2,             // réserve visée au camp
+  settleShare: 0.3,           // part des ouvriers qui restent si le camp est laissé (hameau)
+  kitPerPlace: { sawnWood: 0.4, tools: 0.1 }, // baraques et outillage du camp, livrés avec les matériaux du chantier
+  recoverShare: 0.5,          // part du matériel récupérée quand on démonte le camp
+  upkeepPerPlaceMonth: 3,     // entretien d'un camp laissé, payé par les Travaux publics tant qu'il n'est pas un bourg
+};
+const GROUPS = { founders: 'Fondateurs (Adjedji)', contract: 'Travailleurs sous contrat (Wavisiwani)', migrants: 'Migrants du continent (Wakulima)' };

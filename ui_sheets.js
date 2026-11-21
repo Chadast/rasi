@@ -1,0 +1,156 @@
+'use strict';
+// Rasi – interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet.
+
+
+// ---------- Fiche de la piste : tracé et segments ----------
+function roadSheetHtml(p) {
+  const draft = p.status === 'draft', planned = draft || p.status === 'queued';
+  const port = p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot()), dest = cellAt(p.dest.x, p.dest.y);
+  const plan = projectPlan(p);
+  const segs = planned ? p.plan : p.segments.map(projectById);
+  const km = segs.reduce((s, x) => s + x.km, 0);
+  const spent = planned ? 0 : segs.reduce((s, x) => s + x.spent, 0);
+  let html = `
+    <div class="bureau-head">
+      ${button('back', '← Chantiers')}
+      <h2>${p.name}</h2><span class="sub">Porteur : ${bureauName(p.ministry)} · maître d’œuvre : Travaux publics · montage public · ${cellName(port)} → ${cellName(dest)} · ${statusText(p)}</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">`;
+  const now = travelDays(port, dest);
+  html += kpis([
+    ['Longueur', fmt(km) + ' km'],
+    ['Segments', fmt(segs.length)],
+    ['En charrette, départ → arrivée', planned ? `${formatTravel(cartDays(port, dest))} aujourd’hui` : `${formatTravel(cartDays(port, dest))} (avant : ${formatTravel(p.travelBefore)})`],
+    ['Avancement', fmt(p.progress * 100) + ' %'],
+    ['ETA', draft ? `≥ ${fmt(plan.minWeeks)} sem.` : etaText(p)],
+  ]);
+  if (!draft) html += bar(p.progress);
+  if (p.status === 'queued') html += queuedLine(p);
+  if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
+  if (draft) {
+    html += `<p>${PROJECTS.road.description}</p>`;
+    const pts = roadPoints();
+    const sel = (key, cur) => `<select data-road="${key}" data-id="${p.id}">${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${q.name} (${cellName(q)})</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
+    html += `<div class="form">De ${sel('from', p.from || cellOf(portDepot()))} à ${sel('dest', p.dest)} · revêtement <select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste (charrettes 20 km/j, 1 t)</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée (27 km/j, 1,5 t, calcaire et cantonniers)</option></select> ${button('pick-road-start', 'Départ sur la carte…', `data-id="${p.id}"`)} ${button('pick-road-end', 'Arrivée sur la carte…', `data-id="${p.id}"`)}</div>`;
+    html += note('Le départ et l’arrivée se choisissent dans les listes (capitale, ports et entrepôts, bourgs, hameaux, étapes, sites, chantiers, avant-poste) ou n’importe où à terre sur la carte. Une route empierrée se paie en calcaire et en cantonniers ; sans entretien, elle redevient piste.');
+    if (!segs.length) html += '<p class="warn">Aucun tracé possible jusqu’à cette destination.</p>';
+  }
+
+  html += '<h3>Segments</h3><table class="grid"><tr><th>#</th><th>De → à</th><th>km</th><th>Gués</th><th>N</th><th>Q</th><th>Bois scié</th><th>Calcaire</th><th>Outils</th><th>État</th><th>Avancement</th><th>ETA</th><th>Camp</th><th></th></tr>';
+  segs.forEach((s, i) => {
+    const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
+    const camp = !s.camp ? '—' : { active: `${fmtP(s.camp.occupants)} au front`, pending: 'à décider', hamlet: 'hameau', dismantled: 'démonté' }[s.camp.status];
+    html += `<tr><td>${i + 1}</td><td>${cellName(a)} → ${cellName(b)}</td><td>${fmt(s.km)}</td><td>${fmt(s.crossings)}</td>`
+      + `<td>${fmt(s.labor.N.monthMen)} m-h</td><td>${fmt(s.labor.Q.monthMen)} m-h</td><td>${fmt(s.materials.sawnWood)} t</td><td>${fmt(s.materials.limestone || 0)} t</td><td>${fmt(s.materials.tools)}</td>`
+      + `<td>${planned ? 'prévu' : statusText(s)}</td><td>${planned ? '' : fmt(s.progress * 100) + ' %'}</td><td>${planned ? '' : s.status === 'queued' ? '' : etaText(s)}</td><td>${planned ? '' : camp}</td>`
+      + `<td>${planned ? '' : button('open-project', 'Fiche', `data-id="${s.id}"`)}</td></tr>`;
+  });
+  html += '</table>';
+  if (!draft) {
+    const pending = segs.filter(s => s.camp && s.camp.status === 'pending');
+    for (const s of pending) html += `<p>Camp du segment ${s.index + 1} (étape en ${cellName(s)}) : ${button('camp-remove', 'Démonter', `data-id="${s.id}"`)} ${button('camp-keep', 'Laisser (hameau)', `data-id="${s.id}"`)}</p>`;
+  }
+
+  html += '<div class="cols"><div><h3>Coûts</h3><table>';
+  html += row('Matériaux importés (prévu)', fmt(plan.materials));
+  html += row('Salaires (prévu)', fmt(plan.labor));
+  html += row('Vivres des camps (valeur prévue)', fmt(plan.camp));
+  html += row('<b>Total prévu</b>', `<b>${fmt(plan.total)}</b>`);
+  if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(spent)}</b>`);
+  html += '</table>';
+  if (draft) {
+    html += note('Les segments sont lancés l’un après l’autre ; le Commerce fournit les matériaux de chacun, et prépare ceux du suivant à mi-parcours.');
+    const off = offProgramImpact(plan.total); // objectifs annuels : une commande hors programme
+    if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}). `
+      + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
+    html += `<p>${button('launch', p.paved ? 'Lancer la route empierrée' : 'Lancer la piste', `data-id="${p.id}" ${!segs.length ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+  }
+  html += '</div>';
+  if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  return html + '</div></div>';
+}
+
+// ---------- Fiche de suivi de projet ----------
+function projectSheetHtml(p) {
+  if (p.type === 'road') return roadSheetHtml(p);
+  const tpl = PROJECTS[p.type];
+  const site = cellAt(p.x, p.y);
+  const d = p.depotId ? depotById(p.depotId) : null;
+  const plan = projectPlan(p);
+  const draft = p.status === 'draft';
+  const seg = p.type === 'segment';
+  let html = `
+    <div class="bureau-head">
+      ${seg ? button('open-project', '← Piste entière', `data-id="${p.parent}"`) : button('back', '← Chantiers')}
+      <h2>${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.private ? 'montage privé, ouvriers embauchés par la société, matériaux achetés à l’État' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${seg ? `${fmt(p.km)} km, ${cellName(cellAt(...p.path[0]))} → ${cellName(cellAt(...p.path[p.path.length - 1]))} · front en ${cellName(site)}` : cellName(site)} · ${statusText(p)}</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body">`;
+
+  // En-tête : avancement et ETA
+  if (!draft) {
+    html += kpis([
+      ['Avancement', fmt(p.progress * 100) + ' %'],
+      ['ETA', etaText(p)],
+      ['Durée minimale', fmt(plan.minWeeks) + ' sem.'],
+      ['Facteur limitant', p.status === 'active' ? p.limiting : '—'],
+    ]) + bar(p.progress);
+    if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
+    if (p.status === 'queued') html += queuedLine(p);
+    if (p.status === 'planned') html += plannedLine(p);
+  } else {
+    const err = siteError(tpl, site);
+    html += `<p>${tpl.description}</p><p>Emplacement : <b>${cellName(site)}</b> · ${formatTravel(homeDays(site))} des logements · ${needsCamp(p) ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'} ${button('pick-site', 'Choisir sur la carte…', `data-id="${p.id}"`)}</p>`;
+    if (err) html += `<p class="warn">${err}</p>`;
+    if (p.materials && p.type !== 'road') html += `<p>Retour en or : ${goldReturn(p.materials, tpl).text}.</p>`;
+  }
+
+  html += '<div class="cols">';
+
+  // Matériaux
+  const byCommission = FOUNDING.commission.includes(p.type); // bâtiment d'institution : la commission en apporte les matériaux
+  html += `<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>Sur place</th><th>En route</th><th>En entrepôt</th><th>En mer</th>${byCommission ? '<th>Commission</th>' : ''}</tr>`;
+  for (const m in p.materials) {
+    const w = materialWhere(m, d);
+    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${fmt(p.consumed[m])}</td><td>${fmt(w.site)}</td><td>${fmt(w.road)}</td><td>${fmt(w.port)}</td><td>${fmt(w.sea)}</td>${byCommission ? `<td>${fmt(commissionCover(p, m))}</td>` : ''}</tr>`;
+  }
+  html += '</table>';
+  if (byCommission) html += note('Les navires de la commission apportent les matériaux de ce bâtiment : débarqués sur le quai (en concurrence avec le commerce) et portés directement sur le chantier, sans rien payer.');
+  html += note('Provenance automatique : l’entrepôt le plus proche, puis la production locale, et le Commerce importe le reste par la route la moins chère (prix au marché, douane comprise).');
+  html += '</div>';
+
+  // Ouvriers et logement
+  html += '<div><h3>Ouvriers et logement</h3><table class="grid"><tr><th></th><th>Travail</th><th>Fait</th><th>Présents</th><th>Plafond</th></tr>';
+  for (const q in p.labor) {
+    const l = p.labor[q];
+    html += `<tr><td>${q}</td><td>${fmt(l.monthMen)} mois-h.</td><td>${fmt(p.laborDone[q])}</td><td>${fmtP(p.workers[q])}</td><td>${fmt(l.max)}</td></tr>`;
+  }
+  html += '</table>';
+  if (p.camp) {
+    const cs = { active: 'en service', pending: 'chantier fini, à démonter ou laisser', hamlet: 'laissé : hameau non officiel', dismantled: 'démonté' }[p.camp.status];
+    html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmtP(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}${p.camp.water ? row('Eau sur place', fmt(d.stock.water || 0) + ' t') : row('Eau', 'fleuve à côté')}</table>`;
+    if (p.camp.status === 'pending') html += `<p>Décision en attente au dossier des Travaux publics. ${button('camp-keep', 'Garder le camp', `data-id="${p.id}"`)} ${button('camp-remove', 'Démonter', `data-id="${p.id}"`)}</p>`;
+  } else html += note(draft && needsCamp(p) ? 'Un camp sera monté au lancement.' : 'Site dans le rayon de trajet quotidien des logements : pas de camp.');
+  html += '</div>';
+
+  // Coûts
+  html += '<div><h3>Coûts</h3><table>';
+  html += row('Matériaux importés (prévu)', fmt(plan.materials));
+  html += row('Salaires (prévu)', fmt(plan.labor));
+  if (plan.camp) html += row('Vivres du camp (valeur prévue)', fmt(plan.camp));
+  html += row('<b>Total prévu</b>', `<b>${fmt(plan.total)}</b>`);
+  if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(p.spent)}</b>`);
+  html += '</table>';
+  if (draft) {
+    const off = selfBuilt(p) ? null : offProgramImpact(plan.total); // objectifs annuels : une commande hors programme
+    if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; le chantier passe devant ceux du programme encore en file. `
+      + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
+    html += `<p>${button('launch', selfBuilt(p) ? 'Lancer le chantier' : off ? 'Commander hors programme' : 'Commander aux Travaux publics', `data-id="${p.id}" ${siteError(tpl, site) ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+  }
+  html += '</div>';
+
+  // Historique
+  if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  return html + '</div></div>';
+}

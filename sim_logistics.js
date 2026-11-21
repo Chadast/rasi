@@ -1,0 +1,699 @@
+'use strict';
+// Rasi – logistique : ports, quais, entrepôts, transport à terre, charrettes, navires, flux automatiques,
+// ventes sous accord commercial et Société nationale de transport.
+
+
+// Mouillage : la case de mer la plus proche du débarquement
+function findAnchorage(cells, landing) {
+  let best = null, bestD = Infinity;
+  for (const c of cells) {
+    if (c.terrain !== 'sea') continue;
+    const d = Math.hypot(c.x - landing.x, c.y - landing.y) + (c.y < landing.y ? 0.5 : 0); // préférer le large au sud
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return { x: best.x, y: best.y };
+}
+
+// Recherche par identifiant avec un index tenu à jour : il se reconstruit si la liste a changé
+// (ajout, retrait, tri, remplacement), vérifié à chaque appel par la position de l'objet trouvé.
+const idIndexes = new WeakMap();
+function byId(list, id) {
+  if (!list) return undefined;
+  const ix = idIndexes.get(list);
+  if (ix && ix.len === list.length) {
+    const i = ix.pos.get(id);
+    if (i !== undefined && list[i] && list[i].id === id) return list[i];
+  }
+  const pos = new Map();
+  list.forEach((o, i) => { if (o && !pos.has(o.id)) pos.set(o.id, i); });
+  idIndexes.set(list, { len: list.length, pos });
+  const i = pos.get(id);
+  return i === undefined ? undefined : list[i];
+}
+const depotById = id => byId(state.depots, id);
+const portDepot = () => depotById(state.port.depotId);
+// Tous les ports (le premier, puis les suivants) ; le port d'un navire ; le port le plus proche d'un dépôt
+const allPorts = () => [state.port, ...(state.extraPorts || [])];
+const portOf = id => allPorts().find(P => P.depotId === id) || state.port;
+const isPortDepot = d => allPorts().some(P => P.depotId === d.id);
+// Niveau d'un port (anciennes parties : déduit du quai)
+const portLevel = P => P.level || (P.unloadTPerWeek >= 400 ? 'extended' : P.built ? 'port' : P.jetty ? 'jetty' : 'beach');
+// Quai effectif : il faut payer et pourvoir les dockers du Commerce
+const quayCapacity = P => P.unloadTPerWeek * (portLevel(P) === 'beach' ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
+const nearestPort = (d, list = allPorts()) => list.slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
+// Vocation d'un port, choisie aux Transports : polyvalent (tout), import (navires d'importation, passagers ; il ne reçoit pas la
+// production des autres sites), export (il reçoit la production des biens choisis et c'est de là qu'ils partent à l'étranger)
+const vocationOf = P => P.vocation || 'mixed';
+const portAt = d => allPorts().find(P => P.depotId === d.id); // le port de ce dépôt, ou rien
+const exportsGood = (P, g) => vocationOf(P) === 'export' && (P.exportGoods || []).includes(g);
+// Ports où arrivent les importations : tous sauf ceux d'export, s'il en reste un
+const importPorts = () => { const all = allPorts(), ok = all.filter(P => vocationOf(P) !== 'export'); return ok.length ? ok : all; };
+// Le port d'arrivée (state.port) : le port d'import au plus grand quai, sinon un port polyvalent, sinon n'importe lequel. Il reçoit
+// les navires qui n'ont pas d'autre destination, les passagers, l'eau du puits, la douane et la réserve de charrettes.
+function reassignLanding(except = null) {
+  const all = allPorts().filter(P => P !== except);
+  if (!all.length) return;
+  const tier = v => all.filter(P => vocationOf(P) === v);
+  const pool = tier('import').length ? tier('import') : tier('mixed').length ? tier('mixed') : all;
+  const best = pool.slice().sort((a, b) => b.unloadTPerWeek - a.unloadTPerWeek)[0];
+  const old = state.port;
+  if (old !== except && pool.includes(old) && old.unloadTPerWeek >= best.unloadTPerWeek) return;
+  if (old !== except) for (const sh of state.ships) if (!sh.portId && sh.status !== 'done') sh.portId = old.depotId; // ils gardent leur destination
+  state.extraPorts = [...(old !== except ? [old] : []), ...(state.extraPorts || []).filter(x => x !== best && x !== except)];
+  state.port = best;
+  const d = depotById(best.depotId), customs = state.offices.find(o => o.type === 'customs');
+  if (customs) { customs.x = d.x; customs.y = d.y; }
+  addLog(`${d.name} devient le port d’arrivée : navires sans autre destination, passagers, douane et réserve de charrettes.`);
+}
+function setPortVocation(depotId, vocation, good = null, on = true) {
+  const P = allPorts().find(x => x.depotId === depotId);
+  if (!P) return 'Ce port n’existe plus.';
+  if (good) { const set = new Set(P.exportGoods || []); if (on) set.add(good); else set.delete(good); P.exportGoods = [...set]; }
+  else P.vocation = ['mixed', 'import', 'export'].includes(vocation) ? vocation : 'mixed';
+  reassignLanding();
+  return null;
+}
+const depotAt = c => state.depots.find(d => d.x === c.x && d.y === c.y);
+const cellOf = o => cellAt(o.x, o.y);
+
+// ================= Transport à terre =================
+const tripDays = o => Math.max(0.25, cartDays(cellOf(depotById(o.from)), cellOf(depotById(o.to))));
+// Tonnes qu'une charrette transporte par semaine sur ce trajet (aller et retour)
+const cartTonsPerWeek = o => cartLoad(cellOf(depotById(o.from)), cellOf(depotById(o.to))) * 7 / (2 * tripDays(o));
+
+// Livraison des chargements arrivés (vérifiée chaque jour)
+function deliverArrivals() {
+  const arrived = state.inTransit.filter(t => t.arriveDay <= state.day);
+  if (!arrived.length) return;
+  state.inTransit = state.inTransit.filter(t => t.arriveDay > state.day);
+  for (const t of arrived) {
+    if (t.gift) { const p = projectById(t.project); if (p) (p.gift = p.gift || {})[t.good] = giftOn(p, t.good) + t.qty; continue; }
+    const d = depotById(t.to);
+    d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
+    const order = state.transports.find(o => o.id === t.order);
+    const stillMoving = state.inTransit.some(x => x.order === t.order);
+    if (!order && !stillMoving && !t.project && !t.facility && t.total >= 1) addLog(`Livraison terminée : ${cargo(t.good, t.total)} à ${d.name}.`);
+  }
+}
+
+// ================= Logistique automatique =================
+// Personne ne dit « transférer ceci là » : chaque semaine, les besoins des sites sont servis depuis
+// l'entrepôt le plus proche qui a du stock, les entrepôts se remplissent depuis le port, et le Commerce
+// importe ce qui manque au pays (après stocks, cargaisons en mer et production locale attendue).
+const warehouses = () => state.depots.filter(d => d.warehouse);
+// Capacité et place libre d'un entrepôt (en tonnes)
+const capacityOf = d => { const P = allPorts().find(x => x.depotId === d.id);
+  return P ? PORT_LEVELS[portLevel(P)].capacityT + (d.annexes || 0) * WAREHOUSE.capacityT : (d.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * ((d.level || 1) - 1)); };
+const stockTons = d => Object.entries(d.stock).reduce((t, [g, q]) => t + (GOODS[g].well ? 0 : Math.max(0, q) * GOODS[g].tons), 0);
+const incomingTons = d => state.transports.filter(o => o.to === d.id).reduce((t, o) => t + o.qty * GOODS[o.good].tons, 0)
+  + state.inTransit.filter(x => x.to === d.id && !x.gift).reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
+const freeSpace = d => Math.max(0, capacityOf(d) - stockTons(d) - incomingTons(d));
+// La flotte qui fait un trajet : celle de l'entrepôt de départ, sinon de l'entrepôt d'arrivée, sinon de l'entrepôt le plus proche
+function haulerOf(o) { return haulersOf(o)[0]; }
+// Les flottes qui peuvent faire ce trajet, dans l'ordre. L'entrepôt qui reçoit envoie ses charrettes chercher la marchandise
+// (collecte vers l'entrepôt régional ou central) ; vers un chantier, un camp ou un atelier, c'est l'entrepôt qui livre.
+function haulersOf(o) {
+  const f = depotById(o.from), t = depotById(o.to);
+  const list = [t, f].filter(w => w.warehouse);
+  return list.length ? list : [byDistanceFrom(f, warehouses().filter(w => w.carts))[0] || portDepot()];
+}
+const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g && !t.gift);
+const promisedFrom = (d, g) => sumQty(state.transports, o => o.from === d.id && o.good === g);
+const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));
+const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
+const localOutput = g => state.facilities.filter(f => FACILITIES[f.type].output === g).reduce((s, f) => s + f.lastOutput, 0);
+
+// Stock d'intrant visé dans un atelier, pour un bien : quelques semaines de besoins (intrant importé : de quoi tenir aussi
+// pendant la traversée du prochain navire). Sert à la logistique et à la livraison directe des sites qui le produisent.
+function workshopInputNeed(f, g) {
+  const def = FACILITIES[f.type], per = inputsOf(def)[g];
+  if (!per || !isWorkshop(def) || f.ruin) return 0;
+  const weeks = LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks);
+  return crewsOf(def, f.wanted) * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks;
+}
+// Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
+function stockTargets() {
+  const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
+  // lic : l'entreprise (publique ou privée) dont c'est le besoin ; une importation nouvelle lui demande une licence du Commerce
+  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null) => {
+    if (qty <= 0) return;
+    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : ''); // le volume à exporter est un besoin à part, jamais importé
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic };
+    t.qty += qty;
+    if (isReserve) t.reserve += qty;
+    targets.set(k, t);
+  };
+  const port = portDepot();
+  for (const p of state.projects) {
+    if (p.status !== 'active' || p.type === 'road' || !p.depotId || p.hold) continue; // un chantier suspendu faute de fonds ne réclame rien
+    const d = depotById(p.depotId);
+    const weeksLeft = Math.max(1, projectPlan(p).minWeeks * (1 - p.progress));
+    const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / weeksLeft);
+    const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
+    for (const m in p.materials) add(d, m, Math.max(0, p.materials[m] - p.consumed[m] - commissionCover(p, m)) * share, p.id, false, false, lic); // moins ce que la commission apporte
+    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic);
+  }
+  // Objectifs annuels : d'octobre à décembre, les matériaux des premiers chantiers prévus attendent au port d'arrivée
+  for (const p of planPrepProjects()) { const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / Math.max(1, projectPlan(p).minWeeks)); for (const m in p.materials) add(port, m, p.materials[m] * share); }
+  // Piste : passé la moitié d'un segment, les matériaux du suivant sont attendus au port
+  for (const r of state.projects.filter(x => x.type === 'road' && x.status === 'active')) {
+    const segs = r.segments.map(projectById);
+    const active = segs.find(s => s.status === 'active'), next = segs.find(s => s.status === 'queued');
+    if (active && next && active.progress >= LOGISTICS.nextSegmentAt) for (const m in next.materials) add(port, m, next.materials[m]);
+  }
+  for (const f of state.facilities) {
+    const def = FACILITIES[f.type];
+    // Outils : l'usure de quelques semaines, livrée sur le site
+    const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
+    add(depotById(f.depotId), 'tools', crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, null, false, false, licKeyOf(f));
+    if (!isWorkshop(def) || f.ruin) continue;
+    for (const g of Object.keys(inputsOf(def))) add(depotById(f.depotId), g, workshopInputNeed(f, g), null, false, false, licKeyOf(f));
+  }
+  // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
+  {
+    const hs = housingState(), want = Math.min(HOUSING.maxPlacesPerWeek, Math.max(0, hs.pop * (1 + HOUSING.vacancy) - hs.usable)) * 4;
+    const site = housingSites()[0];
+    const w = site && reachableWarehouses(site.c)[0];
+    const upkeep = Object.values(state.places || {}).reduce((t, n) => t + n, 0) * HOUSING.upkeepYear / WEEKS_PER_YEAR * 4;
+    if (w) for (const [g, q] of Object.entries(HOUSING.perPlace)) add(w, g, (want + upkeep) * q);
+    for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', (QUAY_SHEDS[portLevel(P)] || 0) / WEEKS_PER_MONTH * 4);
+  }
+  // Recherche : quelques semaines des biens des essais des programmes qui travaillent (plus la traversée s'ils s'importent), à son dépôt
+  const progs = ((state.research && state.research.programs) || []).filter(p => TECHS[p.tech] && !p.paused && techLeft(p.tech) > 0);
+  const rw = progs.length ? researchDepot(true) : null;
+  if (rw) for (const p of progs) for (const [g, q] of Object.entries(trialGoodsFor(trialValueWeek(p.tech, p.working || p.teams, p.pace), p.pace)))
+    add(rw, g, q * (RESEARCH.trialStockWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks)));
+  for (const w of warehouses()) for (const g in w.reserve || {}) if (whAccepts(w, g, 'reserve')) add(w, g, w.reserve[g], null, true);
+  // Stock de sécurité (politique commerciale) : tant de semaines de consommation du pays, gardées au port d'arrivée
+  for (const f in state.tradePolicy || {}) { const n = famPolicy(f).safetyWeeks || 0;
+    if (n > 0 && TRADE_FAMILIES[f]) for (const g of famImports(f)) { const q = n * weeklyUse(g); if (q >= 1) add(port, g, q, null, true); } }
+  // Contrats de vente : le volume d'un mois est acheminé des entrepôts vers le port (par mer) ou le poste frontière (par terre),
+  // jamais importé pour être revendu
+  const border = borderDepot();
+  for (const c of state.contracts) {
+    const at = ROUTES[c.partner].mode === 'land' ? border : exportPort(c.good);
+    if (at) add(at, c.good, c.monthly, null, false, true);
+  }
+  // Accords commerciaux : l'excédent par rapport à la demande intérieure part seul vers le pays qui achète
+  const surplusLeft = {};
+  for (const x of agreementSales()) {
+    if (!(x.good in surplusLeft)) surplusLeft[x.good] = Math.min(nationalSurplus(x.good, [...targets.values()]), exportSupply(x.good, x.price));
+    const q = Math.min(surplusLeft[x.good], x.left);
+    const at = x.sea ? exportPort(x.good) : border;
+    if (at && q > 0.5) { add(at, x.good, q, null, false, true); surplusLeft[x.good] -= q; }
+  }
+  return [...targets.values()];
+}
+// ---------- Ventes sous accord commercial ----------
+// Vivres : un mois de besoin des ménages reste au pays
+const householdKeep = g => (g === 'food' || g === 'fish') && state.hh ? qOf(g, state.hh.needT * WEEKS_PER_MONTH) : 0;
+// Excédent national par rapport à la demande intérieure : stocks des dépôts, moins les besoins des chantiers, camps et ateliers,
+// les réserves des entrepôts et un mois de vivres des ménages
+function nationalSurplus(g, targets) {
+  const stock = state.depots.filter(d => !d.mobile).reduce((t, d) => t + Math.max(0, d.stock[g] || 0), 0);
+  const kept = targets.filter(t => t.good === g && !t.noImport).reduce((t, x) => t + x.qty, 0);
+  return stock - kept - householdKeep(g);
+}
+// Qui peut exporter : les producteurs (entreprises publiques et sociétés privées), sur leur invendu.
+// La Société de distribution vend à l'intérieur (chantiers, entreprises, sociétés) ; seul son vieux stock s'exporte (sndOldStock).
+// Avec un prix plancher (vente sous accord), un producteur ne vend pas en dessous de son coût de revient.
+const sellerUnitCost = e => e.cum && e.cum.output >= 1 ? (e.cum.wages + e.cum.inputs + e.cum.transport + e.cum.wear) / e.cum.output : 0;
+const exportSellers = (g, price = null) => sellersOf(g).filter(e => price === null || sellerUnitCost(e) <= price);
+const exportableStock = (g, price = null) => exportSellers(g, price).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
+// Vieux stock de la Société : le plus bas de son stock sur les 26 dernières semaines (ce qui est resté tout ce temps), au-delà de
+// ce que l'État attend (réserves des entrepôts, chantiers, camps, ateliers). Les soldes n'ont pas suffi : il part à l'export
+// en priorité, avant le stock des producteurs, et sans plancher de prix (on vide le stock)
+function sndOldStock(g) {
+  const snd = state.snd, h = (snd && snd.ageHist) || [];
+  if (h.length < DISTRIBUTION.oldStockWeeks || GOODS[g].well) return 0;
+  const low = Math.min(...h.map(x => x[g] || 0));
+  return Math.max(0, Math.min(low, snd.stock[g] || 0) - ((snd.reservedLast || {})[g] || 0));
+}
+// Ce qui peut partir à l'étranger : l'invendu des producteurs et le vieux stock de la Société
+const exportSupply = (g, price = null) => exportableStock(g, price) + sndOldStock(g);
+const sndNoExport = g => `aucun stock de producteur à vendre : ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui ne l’exporte qu’après ${fmt(DISTRIBUTION.oldStockWeeks)} semaines en stock (soldes sans effet)`;
+// Les lignes « le pays achète » des accords en vigueur, du meilleur prix au moins bon, avec ce qu'elles prennent encore ce mois
+// (plafond de l'accord, ou sans limite). Une ligne déjà servie par un contrat ferme est laissée au contrat.
+function agreementSales() {
+  const list = [];
+  for (const a of activeAgreements()) for (const l of a.lines) {
+    if (l.side !== 'buy' || !(l.price > 0)) continue;
+    if (state.contracts.some(c => c.partner === a.country && c.good === l.good)) continue;
+    const key = a.id + '|' + l.good;
+    const sold = ((state.agreementSold || {})[key] || 0);
+    list.push({ a, l, key, good: l.good, price: l.price, sea: ROUTES[a.country].mode === 'sea', open: routeOpen(a.country),
+      left: l.monthly ? Math.max(0, l.monthly - sold) : Infinity, sold });
+  }
+  return list.filter(x => x.open).sort((p, q) => q.price - p.price);
+}
+
+// 4 a. Logistique : ordres de transport automatiques, importations, exportations
+function logistics() {
+  state.trade = { imports: {}, exports: {} };
+  state.importBlocked = {};
+  const port = portDepot();
+  const shortfall = {}; // « bien|route » → quantité à importer
+  const licNeeds = {};  // « entreprise|bien » → ce qui manque, à importer sous licence
+  const held = {}; // ce que chaque dépôt doit garder (réserves et besoins sur place) : non exportable, clé « dépôt:bien »
+  const targets = stockTargets();
+  for (const t of targets) if (!t.noImport) held[t.depot.id + ':' + t.good] = (held[t.depot.id + ':' + t.good] || 0) + t.qty; // ce qu'on achemine pour l'export reste vendable
+  // Pour l'export, seuls les besoins des chantiers, camps et ateliers sont gardés : les contrats peuvent puiser dans les réserves
+  const heldExport = {};
+  for (const t of targets) if (!t.noImport) heldExport[t.depot.id + ':' + t.good] = (heldExport[t.depot.id + ':' + t.good] || 0) + t.qty - t.reserve;
+  for (const d of state.depots) if (d.demolished) evacuate(d, held);
+  for (const t of targets) {
+    let left = t.qty - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good);
+    if (left <= 0.01) continue;
+    {
+      // Tout besoin, au port compris, se sert d'abord dans le pays, au plus proche, avant d'importer :
+      // chantiers, camps et ateliers prennent dans les entrepôts (avant leurs réserves) ; un entrepôt prend chez ses voisins
+      // ce qui dépasse leurs propres besoins, dans la limite de sa place. Les stocks restés dans les dépôts de chantiers finis
+      // ou de sites sont repris aussi.
+      const isW = t.depot.warehouse;
+      // Un chantier, un camp ou un atelier installé dans un entrepôt reste un besoin de site, servi en priorité
+      const refill = isW && !t.project && !t.noImport;
+      if (isW) left = Math.min(left, freeSpace(t.depot) / GOODS[t.good].tons + (GOODS[t.good].well ? Infinity : 0));
+      const sources = state.depots.filter(w => w.id !== t.depot.id && !w.mobile && freeStock(w, t.good) > 0.01);
+      for (const w of byDistanceFrom(t.depot, sources)) {
+        // Chaque source garde ce que ses propres chantiers, camps et ateliers attendent. Un entrepôt qui se remplit ne prend
+        // que le surplus des autres (réserves comprises) ; un chantier, un camp, un atelier ou un contrat d'export peut prendre les réserves.
+        const keep = (!w.warehouse || refill ? held : heldExport)[w.id + ':' + t.good] || 0;
+        const take = Math.min(left, freeStock(w, t.good) - keep);
+        if (take > 0.01) {
+          addTransport(t.good, take, w.id, t.depot.id, t.project);
+          left -= take;
+          if (t.noImport) { // volume d'un contrat : on note d'où il part, pour la fiche du contrat
+            const f = (state.exportFeed = state.exportFeed || {})[t.good] = state.exportFeed[t.good] || {};
+            f[w.id] = (f[w.id] || 0) + take;
+          }
+        }
+        if (left <= 0.01) break;
+      }
+      if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
+    }
+    if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic) {
+      if (!bestRoute(t.good, t.depot)) continue; // ne s'importe pas (charbon, minerai, argile…) : pas de licence possible
+      // Besoin d'une entreprise : la Société nationale n'importe que sous licence du Commerce
+      const k = t.lic + '|' + t.good;
+      const x = licNeeds[k] = licNeeds[k] || { lic: t.lic, good: t.good, left: 0, depot: t.depot };
+      x.left += left;
+      continue;
+    }
+    if (left > 0.01 && !GOODS[t.good].well && !t.noImport) {
+      // Par la route la moins chère jusqu'à ce dépôt : la mer et le port, ou la terre et le poste frontière
+      const b = bestRoute(t.good, t.depot);
+      if (!b) continue;
+      const k = t.good + '|' + b.route + '|' + (ROUTES[b.route].mode === 'sea' ? b.entry.id : 'frontière');
+      shortfall[k] = (shortfall[k] || 0) + left;
+    }
+  }
+  // Importations : le manque du pays, moins ce qui est en route et ce que produiront les exploitations.
+  // Le stock du pays d'abord : s'il reste au moins une unité libre de ce bien quelque part (au-delà de ce que chaque dépôt garde
+  // pour ses propres besoins), on attend qu'elle soit acheminée et consommée avant d'importer.
+  const localLeft = {}, nationalFree = {};
+  const freeInCountry = g => nationalFree[g] ?? (nationalFree[g] = state.depots.filter(d => !d.mobile).reduce((t, d) => t + Math.max(0, freeStock(d, g) - (held[d.id + ':' + g] || 0)), 0));
+  for (const k in shortfall) {
+    const [g, r, at] = k.split('|');
+    if (freeInCountry(g) >= LOGISTICS.minNationalStock) { state.importBlocked[g] = `en attente : ${qtyLabel(g, freeInCountry(g))} encore libres dans le pays, à acheminer avant d’importer`; continue; }
+    const toPort = at === 'frontière' ? null : Number(at);
+    if (!(g in localLeft)) localLeft[g] = localOutput(g) * LOGISTICS.importLeadWeeks;
+    const local = Math.min(localLeft[g], shortfall[k]);
+    localLeft[g] -= local;
+    const coming = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !commissionShip(s) && !s.license && ROUTES[s.route || 'bahari'].mode === ROUTES[r].mode && (s.land || (s.portId || state.port.depotId) === toPort));
+    let qty = Math.ceil(shortfall[k] - coming - local);
+    // Jamais plus de 100 t d'un même bien en mer à la fois : les gros chantiers sont servis par cargaisons successives
+    const atSeaT = sumQty(state.ships, s => s.good === g && s.owner !== 'private' && !commissionShip(s) && !s.license) * GOODS[g].tons;
+    qty = Math.min(qty, Math.floor((LOGISTICS.maxAtSeaT - atSeaT) / GOODS[g].tons));
+    if (qty <= 0) continue;
+    // Petite commande : inutile si une cargaison apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
+    if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !commissionShip(x) && !x.license)) continue;
+    if (regimeOf(g) === 'closed') { state.importBlocked[g] = 'importation fermée (politique commerciale, Commerce)'; continue; }
+    if (qty > capLeft(g)) { qty = Math.floor(capLeft(g)); if (qty < 1) { state.importBlocked[g] = `plafond d’importation du mois atteint (${fmt(policyOf(g).cap || 0)} pour ${TRADE_FAMILIES[familyOf(g)].name.toLowerCase()}, politique commerciale)`; continue; } }
+    const err = placeImport(g, qty, true, 'snd', r, null, toPort);
+    if (err) state.importBlocked[g] = err;
+    else { state.trade.imports[g] = (state.trade.imports[g] || 0) + qty; policyCount(g, qty); }
+  }
+  // Licences : une entreprise qui a besoin d'une importation nouvelle la demande au Commerce. Ce qui reste libre
+  // dans les entrepôts du pays s'achète sans licence : on attend qu'il soit acheminé.
+  for (const k in licNeeds) {
+    const x = licNeeds[k];
+    if (freeInCountry(x.good) >= LOGISTICS.minNationalStock) continue;
+    const open = licOpen(x.lic, x.good);
+    if (open) { if (open.status === 'pending') state.importBlocked[x.good] = state.importBlocked[x.good] || `licence d’importation en attente au Commerce (${open.name})`; continue; }
+    requestLicense(x.lic, x.good, x.left, licMonthly(x.lic, x.good), x.depot.id);
+  }
+  shipLicenses();
+  exportSurplus(heldExport, held, targets);
+}
+
+// 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai
+// Prix FOB : ce que l'acheteur paierait ailleurs (prix mondial et son fret habituel), moins le fret depuis Rasi
+const exportPrice = (g, partner) => (GOODS[g].importPrice + (EXPORT.refFreightPerTon - ROUTES[partner].freightPerTon) * GOODS[g].tons) * (ROUTES[partner].transit ? 1 - transitFee() : 1);
+// Le port d'où part un export par mer : un port d'export de ce bien, sinon un port polyvalent, sinon n'importe quel port ;
+// le plus proche du site qui produit le plus de ce bien
+function exportPort(g) {
+  const f = state.facilities.filter(x => FACILITIES[x.type].output === g).sort((a, b) => b.lastOutput - a.lastOutput)[0];
+  // Un port d'export de ce bien ; sinon un port d'export ; sinon un polyvalent ; un port d'import n'expédie jamais
+  const all = allPorts(), ded = all.filter(P => exportsGood(P, g)), exp = all.filter(P => vocationOf(P) === 'export'), mixed = all.filter(P => vocationOf(P) === 'mixed');
+  const list = ded.length ? ded : exp.length ? exp : mixed;
+  return list.length ? depotById(nearestPort(f ? depotById(f.depotId) : portDepot(), list).depotId) : null;
+}
+const exportDutyRate = g => TRADE_TAX.exportDutyGoods.includes(g) ? TRADE_TAX.exportDuty : 0;
+
+function exportSurplus(held, heldAll = held, targets = []) {
+  const quayLeft = {}; for (const P of allPorts()) quayLeft[P.depotId] = Math.max(0, quayCapacity(P) - (P.lastUnloadedT || 0)); // le quai sert aussi au chargement
+  state.quayLoaded = {}; // tonnage chargé cette semaine, par port (alerte de quai saturé)
+  for (const c of state.contracts) {
+    const g = c.good;
+    if (c.endDay <= state.day) { c.lastQty = 0; c.reason = null; continue; } // arrivé à terme : plus rien ne part (il sort au bilan du mois)
+    c.weeks = [{ day: state.day - 7, qty: c.lastQty || 0, reason: (c.lastQty || 0) < c.monthly / WEEKS_PER_MONTH * 0.9 ? c.reason : null }, ...(c.weeks || [])].slice(0, 6);
+    if (c.reason) c.lastShort = { day: state.day - 7, reason: c.reason };
+    c.lastQty = 0;
+    c.lastRevenue = 0;
+    c.reason = null;
+    const from = ROUTES[c.partner].mode === 'sea' ? exportPort(g) : entryDepot(c.partner);
+    if (!from) { c.reason = ROUTES[c.partner].mode === 'sea' ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
+    const price = c.price ?? exportPrice(g, c.partner);
+    if (price <= 0) { c.reason = `invendable : le fret depuis Rasi (${fmt(ROUTES[c.partner].freightPerTon * GOODS[g].tons)}) dépasse ce que l’acheteur paie`; continue; }
+    const keep = (held[from.id + ':' + g] || 0) + promisedFrom(from, g);
+    const surplus = (from.stock[g] || 0) - keep;
+    const sea = ROUTES[c.partner].mode === 'sea';
+    const pid = from.id;
+    const owned = exportSupply(g);
+    // Rattrapage et avance : le plafond hebdomadaire n'est jamais sous le rythme normal (monthly ÷ semaines), mais s'il reste
+    // du retard sur le mois (semaines manquées), on peut rattraper jusqu'au reste du mois exigé en une seule semaine, et même
+    // l'expédier d'avance si le stock le permet.
+    const weekPace = c.monthly / WEEKS_PER_MONTH, catchUp = Math.max(0, requiredVolume(c) - (c.monthDelivered || 0));
+    const qty = Math.min(surplus, owned, Math.max(weekPace, catchUp), sea ? (quayLeft[pid] ?? 0) / GOODS[g].tons : Infinity);
+    c.fromId = from.id;
+    if (qty < 0.5) {
+      c.reason = owned < 0.5 ? sndNoExport(g)
+        : surplus < 0.5 ? contractShortReason(c, from, held) : 'quai occupé par les déchargements cette semaine';
+      continue;
+    }
+    from.stock[g] -= qty;
+    if (sea) { quayLeft[pid] -= qty * GOODS[g].tons; state.quayLoaded[pid] = (state.quayLoaded[pid] || 0) + qty * GOODS[g].tons; }
+    c.lastQty = qty;
+    c.total += qty;
+    c.monthDelivered = (c.monthDelivered || 0) + qty;
+    c.lastRevenue = qty * price;
+    const gl = c.guaranteeLoan && (state.loans || []).find(l => l.id === c.guaranteeLoan && l.stage === 9 && l.arrears > 0);
+    if (gl) { const k = Math.min(gl.arrears, c.lastRevenue); gl.arrears -= k; flow('guaranteeSeized', k); extOut('guarantee', k); } // le prêteur se paie sur la vente
+    sellExport(g, qty, price, false, c.partner);
+  }
+  // Accords commerciaux : l'excédent part chaque semaine, au prix de l'accord, dans la limite du plafond et du quai
+  state.agreementSold = state.agreementSold || {};
+  state.agreementWeek = {};
+  const surplusLeft = {};
+  for (const x of agreementSales()) {
+    const g = x.good;
+    const rec = state.agreementWeek[x.key] = { qty: 0, reason: null };
+    if (x.left < 0.5) { rec.reason = 'plafond du mois atteint'; continue; }
+    // L'acheteur étranger paie plus que le marché intérieur : les producteurs lui vendent d'abord (seuls les besoins des
+    // chantiers, camps et ateliers restent gardés) ; sinon, seul l'excédent sur la demande intérieure part
+    const first = state.prices && state.prices[g] && marketPrice(g) < x.price;
+    if (!(g in surplusLeft)) surplusLeft[g] = first ? Infinity : nationalSurplus(g, targets);
+    if (surplusLeft[g] < 0.5) { rec.reason = 'pas d’excédent : la demande intérieure (chantiers, ateliers, réserves' + (householdKeep(g) ? ', vivres des ménages' : '') + ') prend tout'; continue; }
+    const from = x.sea ? exportPort(g) : borderDepot();
+    if (!from) { rec.reason = x.sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais' : 'route de terre fermée : il faut un poste frontière'; continue; }
+    const avail = (from.stock[g] || 0) - ((first ? held : heldAll)[from.id + ':' + g] || 0) - promisedFrom(from, g);
+    const owned = exportSupply(g, x.price);
+    if (owned < 0.5) {
+      rec.reason = exportableStock(g) >= 0.5 ? `prix de l’accord (${fmt(x.price)}) sous le coût de revient des producteurs : rien n’est vendu à perte`
+        : sndNoExport(g);
+      continue;
+    }
+    const qty = Math.min(avail, owned, surplusLeft[g], x.left, x.sea ? (quayLeft[from.id] ?? 0) / GOODS[g].tons : Infinity);
+    if (qty < 0.5) {
+      const enRoute = sumQty(state.transports, o => o.to === from.id && o.good === g);
+      rec.reason = avail < 0.5 ? (enRoute > 0.5 ? `${cargo(g, enRoute)} en route vers ${from.name}` : `excédent pas encore acheminé vers ${from.name}`) : 'quai occupé par les déchargements cette semaine';
+      continue;
+    }
+    from.stock[g] -= qty;
+    if (x.sea) { quayLeft[from.id] -= qty * GOODS[g].tons; state.quayLoaded[from.id] = (state.quayLoaded[from.id] || 0) + qty * GOODS[g].tons; }
+    surplusLeft[g] -= qty;
+    rec.qty = qty;
+    rec.revenue = qty * x.price;
+    state.agreementSold[x.key] = (state.agreementSold[x.key] || 0) + qty;
+    const rev = (state.agreementRevenue = state.agreementRevenue || {});
+    rev[x.key] = (rev[x.key] || 0) + qty * x.price;
+    // Notification : la première vente d'une ligne d'accord
+    if (!x.l.started) {
+      x.l.started = true;
+      addLog(`Accord avec ${MARKETS[x.a.country].name} : l’excédent de ${GOODS[g].name.toLowerCase()} part désormais automatiquement (${cargo(g, qty)} cette semaine, à ${fmt(x.price)} l’unité, depuis ${from.name}).`);
+      toast(`Vente sous accord : ${GOODS[g].name.toLowerCase()} vers ${MARKETS[x.a.country].name}`);
+    }
+    sellExport(g, qty, x.price, true, x.a.country);
+  }
+}
+// Une vente à l'étranger : le vendeur est l'entreprise qui a produit ce bien (son invendu), sinon la Société de distribution
+function sellExport(g, qty, price, floor = false, partner = null) {
+  {
+    const duty = qty * price * (exportDutyRate(g) + fxA('exportLevy')); // droit de sortie, et prélèvement de l'office de commercialisation
+    let fromEnt = 0;
+    // D'abord le vieux stock de la Société de distribution (gardé plus de 26 semaines malgré les soldes), sans plancher de prix
+    const old = Math.min(qty, sndOldStock(g));
+    if (old > 1e-9) {
+      const snd = state.snd, amount = old * price - old / qty * duty, cogs = old * (snd.avg[g] || marketPrice(g));
+      snd.stock[g] -= old;
+      snd.cash += amount;
+      sndDetail('Ventes à l’export (vieux stock)', amount); sndDetail('Coût des ventes (au prix d’achat)', -cogs);
+      for (const k of ['week', 'cum']) { snd[k].sales += amount; snd[k].cogs += cogs; }
+      snd.oldExported = snd.oldExported || {};
+      if (!snd.oldExported[g]) addLog(`${DISTRIBUTION.name} : son ${GOODS[g].name.toLowerCase()} gardé depuis plus de ${fmt(DISTRIBUTION.oldStockWeeks)} semaines part à l’export en priorité (${cargo(g, old)} cette semaine, à ${fmt(price)} l’unité).`);
+      snd.oldExported[g] = (snd.oldExported[g] || 0) + old;
+      fromEnt += old;
+    }
+    // Puis les moins chers d'abord : chaque producteur vend son invendu
+    const sellers = exportSellers(g, floor ? price : null).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b));
+    for (const ent of sellers) {
+      const take = Math.min(qty - fromEnt, ent.unsold[g] || 0);
+      if (take <= 0) continue;
+      ent.unsold[g] -= take;
+      noteSold(ent, g, take);
+      entSale(ent, take * price - take / qty * duty);
+      fromEnt += take;
+    }
+    // L'or n'entre que pour ce qui a réellement un vendeur : le producteur encaisse, le droit de sortie va au Trésor
+    const revenue = fromEnt * price;
+    flow('exportDuty', fromEnt / Math.max(1e-9, qty) * duty);
+    flow('goldIn', revenue);
+    extIn('exports', revenue);
+    recordSale(g, fromEnt, revenue, 'export', partner);
+    qty = fromEnt;
+    state.trade.exports[g] = (state.trade.exports[g] || 0) + qty;
+    gflow(g, 'export', qty);
+  }
+}
+
+// ---------- Société nationale de transport (phase 6) ----------
+function createTransportCompany() {
+  const T = NATIONAL_TRANSPORT;
+  const capital = totalCarts() * TRANSPORT.driverWageMonth * T.capitalMonths;
+  state.snt = { cash: capital, capital, advance: 0, dividends: 0, monthMargin: 0, week: { revenue: 0, wages: 0 }, cum: { revenue: 0, wages: 0, carts: 0 }, cartsBought: 0, createdDay: state.day };
+  return capital;
+}
+// Facturer un transport : la société encaisse
+function sntBill(amount) {
+  if (!state.snt || !(amount > 0)) return;
+  state.snt.cash += amount; state.snt.week.revenue += amount; state.snt.cum.revenue += amount;
+}
+// Chaque semaine : les charretiers sont payés ; un entrepôt saturé depuis des semaines : la société achète des charrettes
+function transportWeek() {
+  const T = state.snt, N = NATIONAL_TRANSPORT;
+  if (!T) return;
+  // Seule entité qui embauche à la semaine : les charretiers ne sont payés que pour les charrettes qui roulent
+  const busy = warehouses().reduce((t, w) => t + Math.ceil(w.cartsUsed || 0), 0);
+  const wages = busy * TRANSPORT.driverWageMonth / WEEKS_PER_MONTH;
+  T.busyCarts = busy;
+  T.cash -= wages; T.week.wages += wages; T.cum.wages += wages;
+  toHH('wages', wages);
+  T.monthMargin += T.week.revenue - T.week.wages;
+  T.lastWeek = T.week; T.week = { revenue: 0, wages: 0 };
+  // Un entrepôt ou un port sans aucune charrette, que des transports attendent, passe en premier dès la première semaine
+  const w = warehouses().find(x => !(x.carts >= 1) && (x.blockedWeeks || 0) >= 1) || warehouses().find(x => (x.blockedWeeks || 0) >= N.saturatedWeeks);
+  // D'abord, déplacer des charrettes oisives d'un autre entrepôt vers celui qui est saturé
+  if (w) {
+    const idle = warehouses().filter(x => x !== w && !(x.blockedWeeks > 0)).map(x => [x, Math.floor((x.carts || 0) - Math.ceil(x.cartsUsed || 0) - 1)]).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])[0];
+    if (idle) {
+      const n = Math.min(idle[1], N.buyCarts);
+      if (n < 1) return;
+      idle[0].carts -= n; w.carts = (w.carts || 0) + n; w.blockedWeeks = 0;
+      addLog(`${N.name} : ${fmtP(n)} charrettes oisives de ${idle[0].name} passent à ${w.name}, saturé.`);
+      return;
+    }
+  }
+  if (w && !state.ships.some(s => s.good === 'cart')) {
+    const q = importQuote('cart', N.buyCarts);
+    if (T.cash - q.cost >= Math.max(1, T.busyCarts || 0) * TRANSPORT.driverWageMonth * N.keepMonths) {
+      const err = placeImport('cart', N.buyCarts, true, 'snt', null, w.id);
+      if (!err) { T.cartsBought += N.buyCarts; T.cum.carts += q.cost; addLog(`${N.name} : ${fmt(N.buyCarts)} charrettes achetées pour ${w.name}, saturé depuis ${fmt(w.blockedWeeks)} semaines (${fmt(q.cost)}).`); }
+    }
+  }
+}
+// Capacité de charroi d'un entrepôt (t par semaine), sur ses trajets du moment (ou un trajet type d'une journée)
+function cartCapacityWeek(w) {
+  const trips = state.transports.filter(o => o.from === w.id || o.to === w.id);
+  const perCart = trips.length ? trips.reduce((t, o) => t + cartTonsPerWeek(o), 0) / trips.length : CART_SURFACE.offroad.load * 7 / 2;
+  return cartsInService(w) * perCart;
+}
+function transportHtml() {
+  const T = state.snt;
+  if (!T) return '<h3>Société nationale de transport</h3>' + note('Pas encore créée.');
+  const L = T.lastWeek || { revenue: 0, wages: 0 }, m = WEEKS_PER_MONTH;
+  let html = `<h3>${NATIONAL_TRANSPORT.name}</h3><table>`;
+  html += row('Chef', leaderText(T.leader));
+  html += row('Trésorerie', `<span class="${T.cash < 0 ? 'warn' : ''}">${fmt(T.cash)}</span>${T.advance ? ` · avance du Trésor ${fmt(T.advance)}` : ''}`);
+  html += row('Charroi facturé', `${fmt(L.revenue * m)} / mois`);
+  html += row('Salaires des charretiers', `${fmt(L.wages * m)} / mois (embauchés à la semaine : ${fmt(T.busyCarts || 0)} charrettes en route sur ${fmt(totalCarts())})`);
+  html += row('Marge', `${fmtSigned((L.revenue - L.wages) * m)} / mois`);
+  html += row('Investissements', `${fmt(T.cartsBought || 0)} charrettes achetées (${fmt(T.cum.carts || 0)})`);
+  html += row('Dividendes versés', fmt(T.dividends || 0));
+  html += row('Tarif', `${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour, aller et retour, plus une demi-journée de manutention et ${fmt(CART_TARIFF.wear * 100)} % d’usure ; à l’aller seul, environ ${(Math.round(CART_DAY_COST / (CART_SURFACE.offroad.load * CART_SURFACE.offroad.speed * WALK_KM_PER_DAY) * 100) / 100).toLocaleString('fr-FR')} par tonne et par km hors piste, ${(Math.round(CART_DAY_COST / (CART_SURFACE.track.load * CART_SURFACE.track.speed * WALK_KM_PER_DAY) * 100) / 100).toLocaleString('fr-FR')} sur piste`);
+  html += '</table>';
+  html += `<p>Capacité et saturation de chaque entrepôt : ${button('goto', 'Transports › Charrettes', 'data-id="transport" data-sec="Transport" data-sub="Charrettes" class="small"')}</p>`;
+  return html + note(`La société sert l’État (ses chantiers et la Société de distribution), les entreprises publiques et le privé ; elle facture chaque trajet au temps et à la charge (${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour), embauche ses charretiers à la semaine (seule entité à le faire : on ne paie que les charrettes qui roulent), verse un dividende au Trésor au même taux que les entreprises publiques, et achète ${fmt(NATIONAL_TRANSPORT.buyCarts)} charrettes quand un entrepôt est saturé depuis ${fmt(NATIONAL_TRANSPORT.saturatedWeeks)} semaines et que sa caisse le permet. Les flux sont sur la carte (calque « Flux »), en rouge quand l’entrepôt de départ est saturé.`);
+}
+
+// 2. Les navires arrivés mouillent devant le port
+function advanceShips() {
+  for (const s of state.ships) {
+    if (s.status !== 'sea' || state.day < s.arriveDay) continue;
+    if (s.land) {
+      // Caravane : elle décharge au poste frontière (sans quai), ou attend que la route rouvre
+      const d = borderDepot();
+      if (!d) continue;
+      if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
+      else if (s.forTraders) tradersReceive(s, s.qty);
+      else { d.stock[s.good] = (d.stock[s.good] || 0) + s.qty; sndReceive(s.good, s.qty, s.unitCost || importParity(s.good)); }
+      s.status = 'done';
+      if (s.owner !== 'private') addLog(`${s.name} arrive au poste frontière avec ${cargo(s.good, s.qty)}.`);
+      if (s.supplierKey) recordSupplierDelay(s);
+      continue;
+    }
+    s.status = 'anchor';
+    if (s.owner !== 'private') addLog(`Le navire ${s.name} mouille devant ${depotById(s.portId || state.port.depotId).name} avec ${cargo(s.good, s.qty)}.`);
+  }
+  state.ships = state.ships.filter(s => s.status !== 'done');
+}
+
+// 3. Déchargement dans la limite de la capacité du port, navires servis dans l'ordre d'arrivée
+// Un bien manque-t-il sur un chantier en cours (ni sur place, ni en route) ?
+function blocksASite(g) {
+  return state.projects.some(p => {
+    if (p.status !== 'active' || !p.materials || !(g in p.materials) || p.consumed[g] >= p.materials[g] - 1e-6) return false;
+    const d = depotById(p.depotId);
+    return d && (d.stock[g] || 0) + incomingTo(d, g) + commissionCover(p, g) < 1;
+  });
+}
+
+// Fourniture régulière (contrat d'achat) : le délai de déchargement d'une cargaison, gardé pour la régularité du fournisseur
+function recordSupplierDelay(s) {
+  const [country, g] = s.supplierKey.split('|');
+  const c = (state.suppliers[country] || {})[g];
+  if (!c) return;
+  const delay = Math.max(0, state.day - s.arriveDay);
+  c.delayHist = [delay, ...(c.delayHist || [])].slice(0, RENEWAL.supplierDelayHist);
+  if (delay > RENEWAL.supplierDelayOkDays) addLog(`${s.name} (fourniture de ${MARKETS[country].name}) : déchargé avec ${fmt(delay)} jours de retard sur l’arrivée prévue.`);
+}
+function unloadPort() {
+  for (const P of allPorts()) unloadAt(P);
+  state.ships = state.ships.filter(s => s.status !== 'done');
+}
+function unloadAt(P) {
+  P.full = false;
+  let cap = quayCapacity(P);
+  const port = depotById(P.depotId);
+  let room = Math.max(0, capacityOf(port) - stockTons(port)); // un entrepôt de port plein : les navires attendent au mouillage
+  // Priorité : ce qui bloque un chantier, puis les équipes, les charrettes et les vivres des commerçants, puis les petites cargaisons
+  const rank = s => commissionShip(s) ? 0 : (blocksASite(s.good) && s.owner !== 'private' && !s.forTraders ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
+  const queue = state.ships.filter(s => s.status === 'anchor' && (s.portId || state.port.depotId) === P.depotId).sort((a, b) => rank(a) - rank(b));
+  for (const s of queue) {
+    if (cap <= 1e-9) break;
+    if (commissionShip(s)) { cap -= unloadCommission(s, cap); continue; }
+    const g = GOODS[s.good];
+    const whole = g.fleet || g.migrants; // une charrette ou une personne débarque entière
+    const stored = !whole && s.owner !== 'private'; // la commande des commerçants entre aussi au stock du port (tradersReceive)
+    const limit = stored ? Math.min(cap, room) : cap;
+    const n = Math.min(s.qty, whole ? Math.floor(limit / g.tons) : limit / g.tons);
+    if (n <= 0) { if (stored && room <= 1e-9) P.full = true; continue; }
+    s.qty -= n;
+    cap -= n * g.tons;
+    if (stored) room -= n * g.tons;
+    // Droit de quai, payé par le propriétaire de la cargaison (l'État se le paie à lui-même)
+    flow('quay', n * g.tons * TRADE_TAX.quayPerTon);
+    if (s.owner === 'state') flow('quayState', n * g.tons * TRADE_TAX.quayPerTon);
+    if (s.owner === 'snd') { state.snd.cash -= n * g.tons * TRADE_TAX.quayPerTon; bookAdd(state.snd, 'quay', n * g.tons * TRADE_TAX.quayPerTon); } // la Société paie son droit de quai
+    if (s.owner === 'private') state.traders.cash -= n * g.tons * TRADE_TAX.quayPerTon; // les commerçants paient le leur
+    if (s.owner === 'snt') { state.snt.cash -= n * g.tons * TRADE_TAX.quayPerTon; bookAdd(state.snt, 'quay', n * g.tons * TRADE_TAX.quayPerTon); } // la société de transport aussi (ses charrettes)
+    if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
+    else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
+    else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
+    else if (g.migrants) arrive(g.migrants, n, cellOf(port), s); // les passagers rejoignent leur groupe au port
+    else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || importParity(s.good)); }
+    if (s.qty <= 1e-6) {
+      s.status = 'done';
+      if (s.owner !== 'private') addLog(`Le navire ${s.name} a fini de décharger.`);
+      if (s.supplierKey) recordSupplierDelay(s);
+    }
+  }
+  P.lastUnloadedT = quayCapacity(P) - cap;
+}
+
+// 4. Expédition par charrettes : chaque ordre prend les charrettes libres, dans l'ordre
+function transportGoods() {
+  // Chaque entrepôt a sa flotte (charretiers payés par le Commerce) ; un trajet prend les charrettes de son entrepôt
+  const free = new Map(warehouses().map(w => [w.id, cartsInService(w)]));
+  const short = new Set();
+  for (const o of state.transports) {
+    const from = depotById(o.from);
+    const well = GOODS[o.good].well && from.id === state.port.depotId; // le puits du port ne tarit pas
+    const available = well ? Infinity : from.stock[o.good] || 0;
+    const want = Math.min(o.qty, available);
+    if (want <= 1e-9) { o.blocked = `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
+    // Entre deux ports, le cabotage par mer quand il revient moins cher que la charrette
+    const toD = depotById(o.to);
+    if (isPortDepot(from) && isPortDepot(toD) && CABOTAGE.freightPerTon < landCost(o.good, from, toD) / Math.max(1e-9, GOODS[o.good].tons)) {
+      const cost = want * GOODS[o.good].tons * CABOTAGE.freightPerTon;
+      if (!well) from.stock[o.good] = available - want;
+      o.qty -= want;
+      o.blocked = null;
+      state.snd.cash -= cost; bookAdd(state.snd, 'cabotage', cost); // la Société paie le caboteur
+      flow('cabotage', cost);
+      toHH('profits', cost, 'services');      // revenu privé (patrons de barque)
+      state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
+      continue;
+    }
+    // Les charrettes de l'entrepôt qui reçoit d'abord (il vient chercher), puis celles de l'entrepôt de départ
+    const unitsPerCart = cartTonsPerWeek(o) / GOODS[o.good].tons;
+    let sent = 0;
+    const hs = haulersOf(o);
+    for (const h of hs) {
+      const f = free.get(h.id) || 0;
+      if (f <= 1e-9) continue;
+      const carts = Math.min(f, (want - sent) / unitsPerCart);
+      sent += carts * unitsPerCart;
+      free.set(h.id, f - carts);
+      if (want - sent <= 1e-9) break;
+    }
+    if (sent <= 1e-9) {
+      const h = hs[0];
+      o.blocked = h.carts ? `toutes les charrettes de ${hs.map(x => x.name).join(' et de ')} sont occupées` : `${h.name} n’a aucune charrette (à affecter au Commerce)`;
+      hs.forEach(x => short.add(x.id));
+      continue;
+    }
+    if (!well) from.stock[o.good] = available - sent;
+    o.qty -= sent;
+    o.blocked = null;
+    state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
+    // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
+    if (!o.facility && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); }
+  }
+  for (const w of warehouses()) {
+    w.cartsUsed = cartsInService(w) - (free.get(w.id) || 0);
+    w.blockedWeeks = short.has(w.id) ? (w.blockedWeeks || 0) + 1 : 0;
+  }
+  state.cartsUsed = warehouses().reduce((s, w) => s + w.cartsUsed, 0);
+  state.cartsBlockedWeeks = Math.max(0, ...warehouses().map(w => w.blockedWeeks));
+  state.transports = state.transports.filter(o => o.qty > 1e-6);
+}

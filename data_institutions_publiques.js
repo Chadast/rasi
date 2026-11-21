@@ -1,0 +1,535 @@
+'use strict';
+// Rasi – données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations,
+// licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels.
+
+// Travaux publics, maître d'œuvre de tous les chantiers de l'État : une seule file d'attente, réglée par le joueur.
+// Chantiers simultanés : selon le bâtiment (siège ou non), le budget, et les ouvriers (un chantier par équipe de 8 N du corps).
+// Personnel de chantier renvoyé : il retourne dans la réserve ; au rappel, ne reviennent que ceux encore disponibles
+// (10 % de moins chaque semaine), le reste se recrute peu à peu (15 % de l'écart par semaine, au moins 2).
+// Chantiers simultanés = le plus petit de : techniciens (T) permanents du ministère (un par chantier), équipes du corps (N).
+const WORKS = {
+  techStart: 2,          // techniciens permanents des Travaux publics au départ (un par chantier mené à la fois)
+  crewPerSite: 8,        // ouvriers N du corps par chantier (une équipe)
+  crewPerSiteHq: 6,      // avec le siège des Travaux publics, les équipes passent à 6 ouvriers
+  recruitShare: 0.15,    // recrutement : 15 % de l'écart par semaine
+  recruitMin: 2,         // au moins 2 recrues par semaine
+  recallDecay: 0.1,      // renvoyés encore rappelables : −10 % par semaine
+};
+// Pêche (choix fondateurs revus, lot 3) : quotas tenus par des gardes-pêche, repos biologique ; bancs de poisson à l'Agriculture
+const FISHING = {
+  guardsPerCell: { Q: 1 },  // quotas : un garde-pêche (ouvrier qualifié) par case qui pêche, payé par l'Agriculture
+  recoveryShare: 0.5,       // quotas : sous la moitié du banc, la prise permise est la moitié de ce qu'il se refait (il remonte)
+  restMonth: 9,             // repos biologique : la pêche est fermée en octobre (0 = janvier)
+  collapsedBelow: 0.25,     // banc effondré : sous le quart de son équilibre (les filets rapportent moitié moins)
+  overfishedBelow: 0.5,     // banc surpêché : sous la moitié de son équilibre…
+  overCatch: 1.05,          // … ou une prise du mois au-delà de 105 % de la prise soutenable (alerte « À surveiller »)
+  statusNames: { collapsed: 'effondré', overfished: 'surpêché', healthy: 'sain' },
+};
+
+// Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
+const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', clayPit: 'primary',
+  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', brickworks: 'secondary', soapworks: 'secondary' };
+const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', taxes: 'Impôts sur les produits' };
+// PIB par type de produit (Finances, PIB et ratios, vue par défaut) : une ligne par type, qui se déplie sur les produits qui le forment.
+// sites : les types de sites (publics et privés) dont la valeur ajoutée va à ce type, un produit par bien fabriqué.
+// Les autres types reçoivent les valeurs ajoutées hors des sites (chantiers, services, commerce, logement, impôts).
+const GDP_PRODUCT_TYPES = {
+  food:         { name: 'Vivres et pêche', sites: ['farm', 'fishery'] },
+  wood:         { name: 'Bois et charbon de bois', sites: ['logging', 'sawpit', 'charcoal'] },
+  materials:    { name: 'Matériaux de construction', sites: ['quarry', 'clayPit', 'brickworks'] },
+  metal:        { name: 'Fer et outils', sites: ['ironMine', 'bloomery', 'toolworks'] },
+  oil:          { name: 'Huile de palme et savon', sites: ['palm', 'soapworks'] },
+  construction: { name: 'Construction' },
+  trade:        { name: 'Commerce et transport' },
+  publicServices: { name: 'Services publics' },
+  housing:      { name: 'Logement' },
+  taxes:        { name: 'Impôts sur les produits' },
+};
+// Alertes du bureau du Gouverneur (lot 2 de la v2 finale)
+const ALERTS = {
+  eventWeeks: 4,            // un événement (reconnaissance, recherche, friche…) reste une alerte 4 semaines
+  muteDays: 30,             // « masquer » : un mois
+  shortageWeeks: 2,         // pénurie imminente : un intrant couvre moins de 2 semaines de besoin
+  pileWeeks: 8,             // accumulation : un stock dépasse 8 semaines de consommation
+  pileFill: 0.8,            // … ou 80 % de la capacité de l'entrepôt
+  unsoldMonths: 1,          // excédent invendu : plus d'un mois de production en stock chez un producteur
+  lateFromDay: 15,          // contrat : en retard à partir de la troisième semaine du mois…
+  lateShare: 0.9,           // … si le cumul expédié est sous 90 % de l'exigé au prorata
+  offerWeeks: 4,            // offre qui expire dans moins de 4 semaines
+  relationBelow: 30,        // relation basse
+  quayFill: 0.9,            // quai saturé : déchargements + chargements au-delà de 90 % de la capacité…
+  quayWeeks: 2,             // … 2 semaines de suite
+  lossMonths: 3,            // société privée : 3 mois de pertes d'affilée
+  fricheRuinMonths: 2,      // friche qui tombera en ruine dans moins de 2 mois
+  cashMonths: 3,            // trésorerie couvrant moins de 3 mois de dépenses courantes
+  negativeMonths: 3,        // solde courant négatif 3 mois de suite
+  housingFull: 0.9,         // logements pleins à 90 %
+};
+const ALERT_LEVELS = ['Urgent', 'À surveiller', 'Information'];
+// Impôt sur les revenus : réglable aux Finances (0-30 %) ; chaque point de hausse mécontente, chaque point de baisse apaise un peu
+const TAX = { incomeMax: 0.3, discontentPerPoint: 2, reliefPerPoint: 1 };
+// Recommandations des ministres : un rapport spontané, une recommandation, selon la compétence du ministre
+// (1/5 : incompétent, jamais ; 2/5 : tous les 30 jours ; 3/5 : 15 ; 4/5 : 10 ; 5/5 : 6). Un ministère qui porte
+// des portefeuilles écrit pour tous, au même rythme (sa charge ne le ralentit pas).
+const RECOMMENDATIONS = {
+  periodDays: { 1: 0, 2: 30, 3: 15, 4: 10, 5: 6 },
+  repeatDays: 90,        // la même recommandation ne revient pas avant 3 mois
+  keep: 60,              // recommandations gardées (les plus anciennes partent à l'archive)
+  importValueMonth: 300, // une importation compte au-delà de 300 par mois
+  warehouseFill: 0.7,    // entrepôt plein à 70 % : l'agrandir
+  unemployment: 0.08,    // chômage au-delà de 8 %
+  autonomyMonths: 6,     // moins de 6 mois d'autonomie de trésorerie
+  idleTreasuryMonths: 24, // plus de 2 ans de dépenses courantes qui dorment au Trésor
+};
+// Licences d'importation (contrôle des changes) : la Société nationale de distribution est la seule importatrice ;
+// une entreprise qui a besoin d'une nouvelle importation la demande au Commerce, pour 3 mois de besoins (4 si la traversée est longue)
+const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 4 };
+// Politique commerciale par famille de produits (Commerce) : régime d'importation, droit de douane propre (vide = taux général),
+// plafond en valeur par mois (au prix mondial), stock de sécurité au port d'arrivée en semaines de consommation du pays
+const TRADE_FAMILIES = {
+  food:      { name: 'Vivres', goods: ['food', 'fish'] },
+  wood:      { name: 'Bois', goods: ['rawWood', 'sawnWood', 'charcoal'] },
+  materials: { name: 'Matériaux de construction', goods: ['limestone', 'bricks', 'clay'] },
+  metal:     { name: 'Fer et outils', goods: ['iron', 'tools', 'ironOre'] },
+  oil:       { name: 'Huile et savon', goods: ['palmOil', 'soap'] },
+  consumer:  { name: 'Biens de consommation', goods: ['consumerGoods'] },
+};
+const TRADE_POLICY = {
+  regimes: { licence: 'Sous licence', open: 'Libre', capped: 'Plafonné', closed: 'Fermé' },
+  maxSafetyWeeks: 26,
+};
+// Zone du quai : entrepôts et abris en bois scié, entretenus par le Commerce (t par mois selon le niveau du port)
+const QUAY_SHEDS = { beach: 0, jetty: 1, port: 3, extended: 8, shortQuay: 0.85 };
+// Démolir un bâtiment (entrepôt, quai sauvage ou port hors port principal, site public) : une équipe locale payée par le Trésor,
+// tout de suite. Le stock reste sur place, sans entrepôt : la logistique le reprend quand on en a besoin ailleurs.
+const DEMOLITION = { cost: 300 };
+// Directions des ministères (mise à jour qualité de vie) : chacune gère des types de sites, avec leurs projets,
+// leur recherche et leurs statistiques ; un directeur à sa tête
+const DIRECTIONS = {
+  industry: [
+    { id: 'light', name: 'Industrie légère', sites: ['sawpit', 'brickworks', 'soapworks'] },
+    { id: 'heavy', name: 'Industrie lourde', sites: ['charcoal', 'bloomery', 'toolworks'] },
+  ],
+  mines: [
+    { id: 'quarries', name: 'Carrières', sites: ['quarry', 'clayPit'] },
+    { id: 'iron', name: 'Fer', sites: ['ironMine'] },
+  ],
+  agriculture: [
+    { id: 'farms', name: 'Fermes', sites: ['farm'] },
+    { id: 'palms', name: 'Palmeraies', sites: ['palm'] },
+    { id: 'fisheries', name: 'Pêcheries', sites: ['fishery'] },
+    { id: 'forests', name: 'Forêts', sites: ['logging'] },
+  ],
+  interior: [
+    { id: 'immigration', name: 'Immigration' },
+    { id: 'territory', name: 'Administration territoriale' },
+    { id: 'police', name: 'Police' },
+  ],
+};
+
+// ---------- Santé (phase 6) ----------
+// Couverture des dispensaires comme celle des bureaux : pleine à 5 km, nulle au-delà de 10 km.
+// Famine : sous 80 % de couverture alimentaire, productivité, mortalité, départs et mécontentement (déjà compté par la faim).
+// Fièvres dans les camps et les hameaux : risque mensuel réduit par les dispensaires et par le savon.
+const HEALTH = {
+  fullKm: 5, zeroKm: 10,
+  famineBelow: 0.8,           // seuil de couverture alimentaire
+  famineProductivity: 0.5,    // productivité au pire de la famine (couverture nulle)
+  famineDeathMonth: 0.02,     // part de la population qui meurt par mois au pire
+  famineLeaveMonth: 0.04,     // part des contractuels et migrants qui repartent par mois au pire
+  feverRiskMonth: 0.15,       // risque mensuel de fièvre dans un camp ou un hameau sans soins ni savon
+  healthCut: 0.7,             // un dispensaire à portée réduit le risque de 70 %
+  soapCut: 0.5,               // du savon pour tous le réduit de 50 %
+  feverProductivity: 0.7,     // productivité pendant une fièvre
+  feverWeeks: 6,
+  feverDeaths: 0.02,          // part des habitants du lieu emportée par une fièvre
+  soapKgPerPersonMonth: 0.15, // savon voulu par habitant et par mois
+  dispensarySoapKgMonth: 20,  // savon d'un dispensaire par mois (sans lui, ses soins comptent à moitié)
+};
+// ---------- Chefs d'entreprise (phase 6) : des données, sans comportement politique pour l'instant ----------
+const LEADERS = {
+  competenceEffect: 0.04,     // chaque point de compétence au-dessus (au-dessous) de 3 : +4 % (−4 %) de production
+  names: {
+    Adjedji: { first: ['Ayodé', 'Folami', 'Kemi', 'Tundé', 'Awa', 'Binta', 'Aliou', 'Ifé', 'Oumi', 'Sipho', 'Nandi', 'Amadou', 'Lindiwe', 'Oyé'], last: ['Adéola', 'Bamidé', 'Ndiayé', 'Sowané', 'Kaïré', 'Balo', 'Oyéla', 'Sékou', 'Ayéni', 'Mthembé', 'Dialo', 'Omolé'] },
+    Wavisiwani: { first: ['Juma', 'Bakari', 'Amina', 'Rehema', 'Hamisi', 'Mwanaisha', 'Salma', 'Omari', 'Zuhura', 'Faraji'], last: ['Mbaraka', 'Salim', 'Kombo', 'Shamte', 'Mzee', 'Hamadi', 'Bwana', 'Makame'] },
+    Wakulima: { first: ['Wanjiru', 'Otieno', 'Achieng', 'Mwangi', 'Njeri', 'Kiprono', 'Atieno', 'Kamande', 'Wairimu', 'Ochieng'], last: ['Kamau', 'Odhiambo', 'Wekesa', 'Mutua', 'Njoroge', 'Chepkoech', 'Barasa', 'Owino'] },
+  },
+};
+// ---------- Société nationale de transport (phase 6) ----------
+// Les charrettes passent à une entreprise publique : trésorerie propre, charroi facturé à qui le demande (État, Société de
+// distribution, entreprises publiques, privé), salaires des charretiers à sa charge, achats de charrettes comme investissements.
+const NATIONAL_TRANSPORT = {
+  name: 'Société nationale de transport',
+  capitalMonths: 3,           // capital de départ : trois mois de salaires des charretiers, versés par le Trésor
+  saturatedWeeks: 3,          // un entrepôt saturé depuis 3 semaines : elle achète des charrettes
+  buyCarts: 3,                // charrettes achetées à la fois
+  keepMonths: 1,              // elle garde un mois de salaires avant d'investir
+};
+
+// Prospection (phase 2) : deux étapes.
+// Reconnaissance : une zone de 3 × 3 cases, 1 T et 4 N, environ un mois : des indices par case (faible, moyen, fort), sans certitude.
+// Étude détaillée : une case, 1 D (géologue), 1 T et 4 N, 2 à 3 mois : gisement confirmé (type et taille) ou absence,
+// avec une petite probabilité de passer à côté. Coûts payés à l'équipe (dans le pays) au lancement.
+// Prospection en campagnes (patch 2, lot 3) : l'Économie a une équipe permanente, réglée en nombre d'équipes
+const SURVEY = {
+  team: { T: 1, N: 4 },      // une équipe : 1 technicien et 4 ouvriers, postes de l'administration, payés sur le budget de l'Économie
+  maxTeams: 10,              // équipes au plus
+  reconWeeksPerCell: 0.5,    // une équipe reconnaît une case en une demi-semaine (une zone de 3 × 3 en un mois environ)
+  reconCostPerCell: 25,      // frais de terrain par case reconnue (porteurs, vivres, échantillons), payés case par case
+  radiusMax: 4,              // campagne autour d'une case : rayon de 0 à 4 cases (de 1 case à 9 × 9)
+  study: { cost: [1500, 2500], weeks: [9, 13], miss: 0.1 }, // étude détaillée : une équipe pendant 2 à 3 mois, frais de forage et de laboratoire
+  sizeHintAccuracy: 0.7,     // la taille probable annoncée par la reconnaissance est juste 7 fois sur 10
+  // Indice selon qu'il y a un gisement ou non : probabilités de fort, moyen, faible (le reste : rien)
+  hintIfDeposit: { strong: 0.55, medium: 0.3, weak: 0.1 },
+  hintIfNone: { strong: 0.02, medium: 0.08, weak: 0.2 },
+};
+// Taille d'un gisement : niveau maximal du site qui l'exploite
+const DEPOSIT_SIZES = { small: { name: 'petit', maxLevel: 2 }, medium: { name: 'moyen', maxLevel: 3 }, large: { name: 'grand', maxLevel: 5 } };
+// Terrains où chaque gisement est géologiquement possible (les fausses pistes aussi)
+const DEPOSIT_TERRAINS = { limestone: ['ridge'], clay: ['plain', 'river', 'lagoon'], iron: ['mountain', 'pass'], coal: ['plateau'], sulfur: ['mountain', 'pass'] };
+
+// Sièges des ministères : Finances et Intérieur existent dès 1860, en grands ministères fusionnés. Un ministère sans siège est
+// un portefeuille de son hôte (hosts), avec toutes ses pages ; l'hôte est débordé : chaque portefeuille en plus fait baisser
+// l'efficacité de tous les siens (overloadPerPortfolio). Bâtir un siège détache le portefeuille et allège l'hôte.
+// Les Relations extérieures sont au Gouverneur (une mission de prospection à la fois, effet 50 %).
+const MINISTRY_HQ = {
+  limitedEfficiency: 0.5,      // portefeuille tenu par le Gouverneur
+  overloadPerPortfolio: 0.1,   // efficacité d'un ministère = 1 / (1 + 0,1 × portefeuilles en plus)
+  limitedProjects: 2,
+  interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
+  // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
+  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture' },
+  // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances).
+  // Quatre grands ministères : Finances (flux de l'État et d'argent), Économie (flux réels : Industrie, Mines, Participations, Recherche,
+  // Agriculture), Commerce (flux avec l'extérieur : Transports), Intérieur (territoire : Santé, Défense) ; les Relations extérieures au Gouverneur
+  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', mines: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
+  peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
+};
+// ---------- Fondation de l'État (v3, lot 1) ----------
+// Les quatre institutions du noyau (Gouverneur, Finances, Intérieur, Travaux publics) travaillent dès le premier jour, dans des
+// bureaux de fortune ; leur cérémonie de fondation (nomination, choix fondateurs) a lieu une toutes les deux semaines.
+// Les autres ministères sont fondés au rythme de la commission (ou plus tôt si leur siège est bâti) : avant, ils sont un
+// portefeuille de leur hôte et ne dépensent rien. Fondé, un ministère travaille à capacité réduite jusqu'à son bâtiment.
+const FOUNDING = {
+  makeshift: 0.75,            // capacité d'un ministère fondé tant que son bâtiment n'est pas achevé (bureaux de fortune)
+  ministerEffect: 0.03,       // chaque point de compétence du ministre au-dessus (au-dessous) de 3 : +3 % (−3 %) d'efficacité
+  candidates: [2, 3],         // candidats proposés à chaque nomination
+  core: { governor: 0, finance: 2, interior: 4, works: 6 }, // noyau : semaine de la cérémonie de fondation
+  plan: { commerce: 3, economy: 6, agriculture: 9, foreign: 12, research: 15 }, // autres ministères : mois de leur fondation
+  // Fondés à l'achèvement de leur bâtiment (nomination seulement)
+  onBuilding: ['transport', 'holdings', 'industry', 'mines', 'health', 'defense'],
+  // Navires de la commission : les matériaux des bâtiments du noyau, au mouillage dès le débarquement, taillés sur mesure
+  commission: ['hqGovernor', 'hqFinance', 'hqInterior', 'hqWorks'],
+  commissionShips: ['Bienveillance', 'Tutelle', 'Mandat', 'Charte', 'Protectorat', 'Concorde'],
+};
+// Choix fondateurs : pour chaque ministère, ses choix ; pour chaque choix, ses options. default : le fonctionnement d'avant la v3.
+// Design : docs/V3_CHOIX_FONDATEURS.md. Règle : une option ne dit que ce que le jeu fait ; une option dont la mécanique n'existe pas
+// encore n'apparaît pas (elle arrive avec son lot), et un choix qui n'a plus qu'une option n'est pas proposé. Aucune option ne
+// touche au mécontentement (il attend la sociologie). Les choix retirés d'une partie antérieure : migrateFoundingChoices (sim.js).
+// Clés d'effet (une option n'a que celles qui la concernent) :
+//  multiplicateurs : endowment (dotation), bahariShip, continentFlow (arrivants), bahariSkilled (part des Q, T, D parmi les colons),
+//    indepYield (récolte des indépendants), loggingOutput, forestDepletion, fishRegrowth ;
+//  additions : attract (attractivité de tous les canaux), compensationPerHa (indemnité par hectare d'emprise d'un nouveau site),
+//    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (1 : quotas tenus par des gardes-pêche), fishRest (1 : repos d'octobre),
+//    privateLoanRate (taux des prêts aux sociétés privées), royalty (redevance des mines privées), bondRate, capitation, landTax, landTaxPlace ;
+//  valeurs : taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder, licenseMode,
+//    publicLevels, expansionToDividend, privateMining, entDoctrine ; relations (une fois, à la fondation).
+const FOUNDING_CHOICES = {
+  governor: {
+    // Administration du territoire et missions de l'État : avec les districts. Rapport à la tutelle : la version complète attend la diplomatie.
+    tutelle: { name: 'Rapport à la tutelle', default: 'partenariat', options: {
+      loyalisme:   { name: 'Loyalisme', text: 'Dotation de la commission +25 % ; relation avec Bahari +10, avec les autres pays −5.', endowment: 1.25, relations: { bahari: 10, others: -5 } },
+      partenariat: { name: 'Partenariat', text: 'Dotation de la commission et relations inchangées.' },
+      autonomie:   { name: 'Autonomie prudente', text: 'Dotation de la commission −25 % ; relation avec Bahari −10, avec les autres pays +5.', endowment: 0.75, relations: { bahari: -10, others: 5 } },
+    } },
+  },
+  finance: {
+    base: { name: 'Base fiscale', default: 'mixte', options: {
+      douanes:    { name: 'Douanes', text: 'Douane de départ 12 %, réglable jusqu’à 30 % ; impôt sur les revenus 5 %, au plus 15 %.', customsRate: 0.12, customsMax: 0.3, taxRate: 0.05, taxMax: 0.15 },
+      capitation: { name: 'Capitation', text: 'Un impôt de 3 par mois sur chaque actif des cases administrées ; impôt sur les revenus 5 % ; douane 8 %.', capitation: 3, taxRate: 0.05 },
+      foncier:    { name: 'Foncier', text: 'Un impôt de 1 par mois par hectare cultivé par les indépendants et de 0,5 par place de logement, dans les cases administrées ; impôt sur les revenus 5 % ; douane 8 %.', landTax: 1, landTaxPlace: 0.5, taxRate: 0.05 },
+      mixte:      { name: 'Mixte', text: 'Impôt sur les revenus 10 %, réglable jusqu’à 30 % ; douane 8 %, réglable jusqu’à 20 %.' },
+    } },
+    emprunt: { name: 'Règle d’emprunt', default: 'courant', options: {
+      prudent: { name: 'Prudente', text: 'Crédit de trésorerie plafonné à 1 mois de dépenses récurrentes ; obligations quand l’épargne du pays atteint 4 mois de ces dépenses.', creditCapMonths: 1, reserveMonths: 4 },
+      courant: { name: 'Courante', text: 'Crédit de trésorerie plafonné à 3 mois de dépenses récurrentes ; obligations quand l’épargne du pays atteint 3 mois de ces dépenses.' },
+      anticipe:{ name: 'Anticipée', text: 'Obligations dès que l’épargne du pays atteint 2 mois de dépenses récurrentes, à 1 point d’intérêt de plus ; crédit de trésorerie jusqu’à 3 mois.', reserveMonths: 2, bondRate: 0.01 },
+    } },
+  },
+  // Travaux publics : la régie seule pour l'instant (adjudication, mixte et prestations en travail arrivent avec les entreprises de travaux)
+  interior: {
+    statut: { name: 'Statut des arrivants', default: 'preference', options: {
+      preference: { name: 'Préférence aux fondateurs', text: 'Les emplois vont d’abord aux fondateurs, puis aux migrants, puis aux contractuels ; la terre des indépendants aux fondateurs, puis aux migrants.' },
+      egalite:    { name: 'Égalité', text: 'Quand les emplois manquent, chaque groupe en reçoit à proportion de ses actifs. La terre des indépendants reste aux fondateurs, puis aux migrants.', jobOrder: 'equal' },
+    } },
+    immigration: { name: 'Politique d’immigration', default: 'choisie', options: {
+      choisie:   { name: 'Choisie', text: 'Chaque canal d’immigration s’ouvre ou se ferme à la main, avec ses réglages.' },
+      ouverte:   { name: 'Ouverte', text: 'Attractivité +0,1 sur tous les canaux ; les navires de colons de Bahari arrivent 20 % plus pleins.', attract: 0.1, bahariShip: 1.2 },
+      qualifiee: { name: 'Qualifiée', text: 'Deux fois plus de Q, T et D parmi les colons de Bahari ; deux fois moins de migrants du continent.', bahariSkilled: 2, continentFlow: 0.5 },
+    } },
+    // Régime foncier (venu de l'Agriculture) : comment on tient la terre ; il absorbe les « terres déjà occupées »
+    foncier: { name: 'Régime foncier', default: 'domaine', options: {
+      domaine: { name: 'Domaine de l’État', text: 'La terre est à l’État, les colons la cultivent par permission. Un nouveau site prend la terre qu’il lui faut sans indemnité.' },
+      baux:    { name: 'Baux', text: 'Les cultivateurs tiennent leur terre à bail : chaque nouveau site paie 20 par hectare de son emprise pour leurs améliorations, versés aux ménages.', compensationPerHa: 20 },
+      titres:  { name: 'Titres de propriété', text: 'Les cultivateurs ont des titres : chaque nouveau site rachète la terre, 40 par hectare de son emprise, versés aux ménages ; les indépendants récoltent 10 % de plus (on soigne sa terre).', compensationPerHa: 40, indepYield: 1.1 },
+    } },
+  },
+  commerce: {
+    // Régime d'exportation : l'office de commercialisation et la taxe à l'export arrivent avec leur lot (libre en attendant)
+    imports: { name: 'Régime d’importation', default: 'cas', options: {
+      cas:    { name: 'Licences au cas par cas', text: 'Chaque demande de licence d’importation attend votre décision.' },
+      auto:   { name: 'Licences automatiques', text: 'Toute licence demandée est accordée en entier, sans passer par vous : l’or sort sans contrôle.', licenseMode: 'auto' },
+      strict: { name: 'Rationnement', text: 'Toute licence demandée est accordée à moitié, sans passer par vous : l’or est économisé, les pénuries guettent.', licenseMode: 'strict' },
+    } },
+  },
+  agriculture: {
+    forets: { name: 'Forêts', default: 'libre', options: {
+      libre:   { name: 'Exploitation libre', text: 'On coupe ce qu’il faut : la forêt recule au rythme des coupes, et une exploitation peut s’agrandir jusqu’à raser sa case (tant qu’il reste un an de coupe).' },
+      reglees: { name: 'Coupes réglées', text: 'Des coupes mesurées : 15 % de bois en moins, la forêt recule deux fois moins vite, et une exploitation ne s’agrandit pas au-delà de ce que la forêt de sa case rend sur 30 ans.', loggingOutput: 0.85, forestDepletion: 0.5 },
+      reserves:{ name: 'Réserves forestières', text: 'Un tiers de la forêt de chaque case est mis en réserve et ne se coupe jamais : les exploitations ne s’agrandissent que sur les deux tiers qui restent.', forestProtected: 1 / 3 },
+    } },
+    // Pêche (lot 3) : chaque case côtière a son banc. intro : les repères, montrés à la cérémonie au-dessus des options.
+    peche: { name: 'Zones de pêche', default: 'libre',
+      intro: 'Repères : chaque côté de mer d’une case porte 120 t de poisson à l’équilibre et se refait de 3 t par mois au plus (le plus vite à moitié plein). Une pêcherie de 4 pêcheurs prend 450 kg par mois. Sous la moitié du banc, les filets rapportent moins (à un quart, la moitié) ; si les pêcheries d’une case peuvent prendre plus de 6 t par mois et par côté, le banc s’effondre et met environ 4 ans à revenir à moitié.',
+      options: {
+      libre:  { name: 'Pêche libre', text: 'Rien n’est contrôlé : chaque pêcherie prend ce qu’elle peut, et un banc trop pêché peut s’effondrer.' },
+      quotas: { name: 'Quotas', text: 'Chaque case pêche au plus sa prise soutenable (3 t par mois par côté ; moins tant que le banc est sous la moitié, pour qu’il remonte), partagée entre ses pêcheries ; les pêcheurs en trop chôment. Il faut un garde-pêche (Q) par case qui pêche, payé par l’Agriculture. Le quota est tenu à proportion de l’efficacité de l’Agriculture (gardes en poste, budget, bureaux) : à 75 %, un quart de ce qui dépasse le quota est pêché quand même.', fishQuota: 1 },
+      repos:  { name: 'Repos biologique', text: 'La pêche est fermée chaque année en octobre : aucune prise ce mois-là, les pêcheries paient leurs pêcheurs sans rien prendre. Le banc se refait 30 % plus vite : par côté, environ 4,3 t par mois de pêche restent soutenables au lieu de 3. Pas de gardes, mais rien n’empêche l’effondrement si l’on pêche trop.', fishRest: 1, fishRegrowth: 1.3 },
+    } },
+  },
+  economy: {
+    // Qui décide pour les entreprises publiques : vous (État entrepreneur), elles (mixte), ou le privé prend le relais.
+    // keepCurrentUntilChosen : sans cérémonie (avant la fondation de l'Économie, anciennes parties), le fonctionnement actuel, aucune des trois.
+    doctrine: { name: 'Doctrine industrielle', default: 'etat', keepCurrentUntilChosen: true, options: {
+      etat:   { name: 'État entrepreneur', text: 'Vous pilotez les entreprises publiques : vous choisissez où bâtir leurs nouveaux sites et quand les agrandir (par niveaux), et vous réglez l’emploi de chaque site à votre guise, effectif fixe ou automatique (selon les ventes, au-dessus du plancher que vous fixez). Elles ne bâtissent rien d’elles-mêmes : leur budget d’expansion annuel revient au Trésor en dividende.', entDoctrine: 'etat', expansionToDividend: true },
+      mixte:  { name: 'Mixte', text: 'Les entreprises publiques se gèrent seules : sur leurs bénéfices, elles montent leurs sites de niveau, et bâtissent un site neuf là où elles le choisissent quand tous leurs sites sont à leur niveau maximal ; elles embauchent selon leurs ventes, sans jamais descendre sous le plancher d’effectif que l’État fixe à chaque site (au plus la moitié de son effectif maximal). L’État peut bâtir de nouveaux sites, mais ne les agrandit pas et n’impose pas leur effectif : vous réglez le dividende et les planchers.', entDoctrine: 'mixte' },
+      privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus, ni par niveaux ni par de nouveaux sites (leur budget d’expansion part en dividende) ; leurs effectifs suivent les ventes ; les prêts aux sociétés privées coûtent 1 point de moins : le privé prend le relais.', entDoctrine: 'privee', publicLevels: false, expansionToDividend: true, privateLoanRate: -0.01 },
+    } },
+    // Prospection : primes et permis de recherche arrivent avec les prospecteurs privés (les équipes de l'État seules en attendant)
+    sousSol: { name: 'Propriété du sous-sol', default: 'mixte', options: {
+      etat:        { name: 'Domaine de l’État', text: 'Toutes les mines et carrières sont publiques : aucune société privée n’en ouvre.', privateMining: 'none' },
+      mixte:       { name: 'Mixte', text: 'Les carrières de calcaire et d’argile sont ouvertes aux sociétés privées ; le fer est réservé à l’État.' },
+      concessions: { name: 'Concessions', text: 'Toutes les mines s’ouvrent aux sociétés privées, fer compris, contre une redevance de 10 % de leurs ventes au Trésor.', privateMining: 'all', royalty: 0.1 },
+    } },
+  },
+};
+
+// Cahier des charges du mandat (1860-1885) ; check : clé d'un état calculé par le jeu, sinon hors prototype
+const MANDATE = [
+  { when: '6 mois', what: 'Liste des 12 membres du conseil' },
+  { when: 'Tous les 6 mois', what: 'Renouvellement du conseil par tiers' },
+  { when: 'Chaque année', what: 'Rapport financier' },
+  { when: 'Mois 3 à 18', what: 'Installation de l’administration : un siège de ministère tous les 3 mois', check: 'admin' },
+  { when: 'An 2', what: 'Bureau du cadastre ouvert', offices: ['cadastre'] },
+  { when: 'An 3', what: 'État civil et dispensaire dans la capitale', offices: ['civil', 'dispensary'] },
+  { when: 'An 5', what: 'Avant-poste nord opérationnel', check: 'outpost', year: 5 },
+  { when: 'An 5', what: 'Surveillance côtière du détroit' },
+  { when: 'An 5', what: 'La moitié des terres agricoles des zones administrées titrées' },
+  { when: 'An 10', what: 'Recettes propres couvrant 70 % du budget ordinaire', check: 'ownRevenue', year: 10 },
+  { when: 'Permanent', what: 'Neutralité dans les conflits voisins ; milice seulement' },
+  { when: 'Dès 1869', what: 'Accueil des réfugiés selon un quota de la commission' },
+  { when: '1880', what: 'Lancement de la constituante' },
+];
+// Socle obligatoire : les quatre projets d'ancrage du territoire
+const FOUNDATION = ['port', 'road', 'outpost', 'town'];
+
+// ---------- Pistes ----------
+// Valeurs de départ, à calibrer
+const ROAD = {
+  segmentKm: 30,          // un segment = une journée de marche
+  minLastKm: 10,          // un dernier bout plus court est rattaché au segment précédent
+  speed: 1.25,            // vitesse à pied sur piste (1 = marche en plaine hors piste)
+  cartSpeed: 2.5,         // charrettes sur piste : elles roulent, hors piste elles vont au pas
+  cartMountainSpeed: 1.5, // charrettes sur piste de montagne
+  mountainSpeed: 0.75,    // piste de montagne, en lacets
+  laborNPerKm: 1.5,       // mois-hommes N par km en terrain dégagé
+  laborQPerKm: 0.1,       // mois-hommes Q par km (tracé, ouvrages)
+  sawnWoodPerKm: 1,       // t de bois scié par km (ponceaux, soutènements)
+  toolsPerKm: 0.5,        // caisses d'outils par km
+  terrainFactor: { plain: 1, plateau: 1, ridge: 1.2, beach: 1.3, lagoon: 3, mountain: 3, pass: 2 },
+  forestFactor: 2,        // défrichement
+  riverCrossing: { N: 10, Q: 3, sawnWood: 20 }, // gué aménagé ou bac à chaque traversée du fleuve
+  maxWorkers: { N: 25, Q: 2 },
+  // Route empierrée : calcaire et travail en plus de la piste, cantonniers payés par les Travaux publics
+  pavedLimestonePerKm: 25, pavedLaborFactor: 1.5,
+  pavedUpkeepPerKmMonth: 4,    // cantonniers : environ 1 N pour 25 km
+  pavedDecayPerWeek: 0.02,     // sans entretien, l'empierrement s'use (de 1 à 0 en un an à budget nul) puis redevient piste
+  coverageKm: 5,               // le long d'une route, l'administration porte 5 km plus loin
+};
+
+// Dotation annuelle de la commission selon l'année de mandat
+const ENDOWMENT = [
+  { upToYear: 5, amount: 40000 },
+  { upToYear: 10, amount: 30000 },
+  { upToYear: 15, amount: 15000 },
+];
+
+// Bureaux administratifs : coût mensuel et portée de couverture (km)
+// staff : postes de chaque bureau, pourvus sur le marché du travail (sinon postes vacants)
+const OFFICE_TYPES = {
+  prefecture: { name: 'Préfecture', short: 'P', ministry: 'interior', opexMonth: 1750, staff: { D: 1, Q: 3, N: 5 }, fullKm: 8, zeroKm: 15 },
+  police: { name: 'Poste de police', short: 'G', ministry: 'interior', opexMonth: 900, staff: { Q: 1, N: 6 }, fullKm: 5, zeroKm: 10 },
+  // Avant-poste : un chef Q, six miliciens N, entretien ; tenu par la Défense
+  outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 1200, staff: { Q: 1, N: 6 }, fullKm: 5, zeroKm: 10 },
+  // Services sans portée de couverture (administration minimale du cahier des charges)
+  customs: { name: 'Douane du port', short: 'D', ministry: 'finance', opexMonth: 560, staff: { Q: 1, N: 4 }, noCoverage: true },
+  cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
+  civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
+  dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, noCoverage: true },
+};
+// Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
+const START_OFFICES = ['prefecture', 'police', 'customs'];
+const ADMIN_SCHEDULE = [
+  { year: 2, type: 'cadastre' },
+  { year: 3, type: 'civil' },
+  { year: 3, type: 'dispensary' },
+];
+// Districts : un bourg (ou la capitale) de 1 000 habitants devient un district, qui tient les cases à 2 cases (10 km) autour ;
+// une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
+const DISTRICT = { minPop: 1000, radius: 2,
+  // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa
+  syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };
+// Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)
+// Installation de l'administration exigée par la commission : un siège de ministère tous les 3 mois (mois depuis le débarquement)
+// v3 : les bâtiments du noyau (Résidence, Hôtel des finances, Préfecture en dur) sont attendus au 6e mois ; un siège est
+// attendu 3 mois après la fondation de son ministère (FOUNDING.plan)
+const ADMIN_PLAN = [
+  { months: 3, ministry: 'works' }, { months: 6, ministry: 'governor' }, { months: 6, ministry: 'finance' }, { months: 6, ministry: 'interior' },
+  { months: 6, ministry: 'commerce' }, { months: 9, ministry: 'economy' },
+  { months: 12, ministry: 'agriculture' }, { months: 15, ministry: 'foreign' }, { months: 18, ministry: 'research' },
+];
+const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' },
+  ...ADMIN_PLAN.map(a => ({ months: a.months, ministry: a.ministry }))];
+// Ce qu'un ministère fusionné ne peut pas faire tant que son portefeuille n'a pas de siège (les fonctions bloquées)
+const BLOCKED_WITHOUT_HQ = {
+  works: 'plus de 16 N et 3 Q de personnel de chantier ; les équipes de 6 ouvriers (8 sans siège)',
+  foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
+  research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
+  commerce: 'les commandes spéciales (pas de stock de précaution : on reste fragile) ; les accords commerciaux attendent aussi les Relations extérieures',
+  economy: 'les relevés détaillés de l’Institut des statistiques : bilan par bien (et la couverture de la politique commerciale), structure des coûts, emploi par employeur et par secteur, PIB par vue, revenus et panier des ménages (on avance à l’aveugle)',
+  industry: 'les programmes de recherche de ses filières (sciage, briques, savon, charbon de bois, fer, outils)',
+  mines: 'les programmes de recherche de ses filières (calcaire, argile, minerai de fer)',
+  agriculture: 'les programmes de recherche de ses filières (fermes, palmeraies, pêcheries, forêts)',
+};
+// Un programme de recherche demande le ministère de la Recherche ET le siège du ministère de tutelle de la filière
+
+// ---------- Budget de fonctionnement des ministères (OPEX) ----------
+// staff : postes permanents payés au salaire de référence ; offices : bureaux sur le territoire ; carts : charretiers
+// effect : ce qu'un budget insuffisant dégrade (part financée f entre 0 et 1)
+const MINISTRY_OPEX = {
+  finance:  { label: 'Trésor, perception de l’impôt et douane', staff: { D: 1, Q: 1 }, offices: true, effect: 'Perception de l’impôt', floor: 0.7 },
+  works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
+  interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
+  health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
+  foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
+  defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
+  commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
+  agriculture: { label: 'Gardes-pêche (quotas de pêche)', fishGuards: true, effect: 'Respect des quotas de pêche', floor: 0 },
+  mines:    { label: 'Service des mines : équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
+  industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
+  holdings: { label: 'Bureau des participations de l’État', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
+  transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service (multiplicateur du quai)', floor: 0 },
+};
+const BUDGET = {
+  maxShare: 1.5,              // curseur : de 0 à 150 % du besoin
+  underfundedBelow: 0.8,      // sous ce seuil, la loyauté du ministère baisse chaque semaine
+  loyaltyLossPerWeek: 0.5,
+  resumeMonths: 1,            // les chantiers suspendus reprennent quand la trésorerie couvre un mois de dépenses récurrentes (réserve gardée)…
+  resumeNeedMonths: 1,        // … et, au-delà de cette réserve, un mois des dépenses du chantier (le plus ancien d'abord)
+  pauseOnDefault: true,       // défaut du Trésor : la partie se met en pause et ouvre les Finances (une fois par épisode)
+};
+// Plafond annuel de dépense des Travaux publics (correctifs avant la v3, lot 3) : ce que coûtent les chantiers publics sur l'année
+// civile (salaires, matériaux, vivres des camps ; pas les chantiers des entreprises ni des sociétés privées). Trois modes, au choix
+// du joueur aux Travaux publics : valeur absolue, part des dépenses publiques, pourcentage du PIB (ces deux-là fixés pour l'année sur
+// l'année close ; la première année, sur les 12 derniers mois annualisés). Plafond atteint : rien ne démarre de la file, les chantiers en cours passent en « Suspendu : fonds » ; au 1er janvier, ils reprennent.
+const WORKS_CAP = {
+  mode: 'absolute',           // mode par défaut : 'absolute', 'publicShare' ou 'gdpShare'
+  absolute: 100000,           // valeur absolue, par an
+  publicShare: 0.5,           // part des dépenses publiques de l'année close
+  gdpShare: 0.3,              // part du PIB de l'année close
+  minStatWeeks: 4,            // tant que le pays n'a pas 4 semaines de statistiques, les modes relatifs prennent la valeur absolue
+};
+const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
+// Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
+const STOP_ORDER = ['economy', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'governor', 'interior', 'finance'];
+
+// ---------- Dette locale ----------
+const DEBT = {
+  reserveMonths: 3,           // ouverture quand la réserve privée (épargne des ménages) atteint 3 mois de dépenses récurrentes
+  ratePerYear: 0.06,          // à calibrer : plafond 1,5 × productivité du capital
+  maturityYears: 5,
+  // Crédit de trésorerie : avant l'ouverture du marché obligataire, l'État emprunte quand même à l'épargne privée
+  // pour payer ses urgences (importations, missions, dossiers), à court terme et plus cher
+  creditRate: 0.08,
+  creditYears: 1,
+  creditCapMonths: 3,         // plafond de l'encours du crédit de trésorerie : 3 mois de dépenses récurrentes
+};
+
+// ---------- Audit de la monnaie (Finances) ----------
+// Chaque semaine et chaque mois : somme des comptes = somme précédente + or entré − or sorti. Au-delà de la tolérance, l'écart s'affiche.
+const AUDIT = { tolerance: 1, months: 24 };
+
+// ---------- Loyauté des ministères et mécontentement ----------
+const LOYALTY = { start: 70, refuse: 10, postpone: 2, warnBelow: 30 };
+const DOSSIER = { postponeWeeks: 4, cooldownAcceptWeeks: 8, cooldownRefuseWeeks: 12 };
+
+// role : ce que fait le bureau, affiché en tête de son volet
+const BUREAUS = [
+  { id: 'construction', name: 'Chantiers', group: 'Construction', role: 'Toute la construction du territoire.' },
+  { id: 'governor', name: 'Gouverneur', group: 'Institutions', role: 'Vue d’ensemble du territoire et alertes.' },
+  { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Conseil des locaux.' },
+  { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Cahier des charges du mandat.' },
+  { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
+  { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
+  { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Licences, commerçants, marchés et commandes spéciales auprès de la Société nationale.' },
+  { id: 'transport', name: 'Transports', group: 'Ministères', role: 'Transport, logistique, port et quais, entrepôts, société de transport.' },
+  { id: 'industry', name: 'Industrie', group: 'Ministères', role: 'Les ateliers : sciage, briques, savon, charbon de bois, fer, outils.' },
+  { id: 'mines', name: 'Mines', group: 'Ministères', role: 'Carrières, mines de fer et prospection du sous-sol.' },
+  { id: 'holdings', name: 'Participations publiques', group: 'Ministères', role: 'Toutes les entreprises publiques sur une page, avec leurs leviers.' },
+  { id: 'interior', name: 'Intérieur', group: 'Ministères', role: 'Administration du territoire.' },
+  { id: 'works', name: 'Travaux publics', group: 'Ministères', role: 'Chantiers publics : projets, ouvriers, matériaux.' },
+  { id: 'health', name: 'Santé', group: 'Ministères', role: 'Santé publique.' },
+  { id: 'agriculture', name: 'Agriculture', group: 'Ministères', role: 'Terres et production agricole.' },
+  { id: 'defense', name: 'Défense', group: 'Ministères', role: 'Milice et sécurité.' },
+  { id: 'foreign', name: 'Relations extérieures', group: 'Ministères', role: 'Missions et relations avec les voisins.' },
+  { id: 'research', name: 'Recherche', group: 'Ministères', role: 'Toutes les améliorations techniques et les programmes de recherche.' },
+];
+const BUREAU_TABS = ['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
+
+// ================= Objectifs annuels (gouvernement, lot 2 de la consigne v3) =================
+// Le 1er octobre, la partie s'arrête sur l'écran des objectifs de l'année suivante : chaque ministre propose ses objectifs
+// (tirés de ses recommandations), son ministère la marche à suivre (chantiers et autres étapes), puis vient le programme de
+// l'année face au plafond des Travaux publics. D'octobre à décembre, on prépare ; les chantiers démarrent le 1er janvier.
+const ANNUAL_PLAN = {
+  month: 9,             // octobre (0 = janvier) : trois mois pour commander les matériaux, recruter le corps, mener une mission
+  firstYear: 1861,      // premier écran le 1er octobre 1861, pour 1862 ; avant, on lance les chantiers un à un
+  perMinister: [2, 4],  // chaque ministre propose de 2 à 4 objectifs (moins s'il n'a rien de mesurable à proposer)
+  maxSites: 3,          // chantiers proposés au plus pour un même objectif
+  prepSlots: 2,         // d'octobre à décembre : les matériaux et le corps des 2 premiers chantiers prévus au moins (plus s'il y a plus de places)
+  // Exceptions qui remontent en dossier pendant l'année (lot 2)
+  blockedWeeks: 4,      // un chantier du programme qui n'avance plus depuis 4 semaines : dossier « chantier arrêté »
+  overrunShare: 0.2,    // un chantier du programme qui coûtera plus de 20 % de plus que prévu en octobre : dossier « dépassement de coût »
+  urgentMonths: 6,      // une échéance de la commission à moins de 6 mois, chantier encore en file : dossier « échéance de la commission »
+  exceptionWeeks: 8,    // après une décision, le même dossier ne revient pas pour ce chantier avant 8 semaines
+};
+// Ce que le jeu sait mesurer. sense : 'min' (atteint à la cible ou au-dessus), 'max' (à la cible ou en dessous), 'done' (fait ou non).
+// unit : l'unité de la cible ('good' : celle du bien, 'money' : monnaie) ; step : pas de réglage de la cible à l'écran.
+// ministry : le ministère qui le porte (pour la production, celui de la filière ; pour un bâtiment, son porteur)
+const OBJECTIVES = {
+  food:         { name: 'Couverture alimentaire', ministry: 'agriculture', sense: 'min', unit: '%', target: 100, step: 5 },
+  produce:      { name: 'Production par mois', sense: 'min', unit: 'good' },
+  exports:      { name: 'Exportations par mois', ministry: 'commerce', sense: 'min', unit: 'good' },
+  quay:         { name: 'Capacité des quais', ministry: 'transport', sense: 'min', unit: 't par semaine', step: 25 },
+  storage:      { name: 'Entrepôt ou docks le plus plein', ministry: 'transport', sense: 'max', unit: '%', target: 70, step: 5 },
+  precarious:   { name: 'Habitat précaire', ministry: 'interior', sense: 'max', unit: '%', target: 10, step: 1 },
+  coverage:     { name: 'Population administrée', ministry: 'interior', sense: 'min', unit: '%', target: 90, step: 5 },
+  unemployment: { name: 'Chômage', ministry: 'economy', sense: 'max', unit: '%', target: 5, step: 1 },
+  balance:      { name: 'Solde courant par mois', ministry: 'finance', sense: 'min', unit: 'money', target: 0, step: 500 },
+  autonomy:     { name: 'Autonomie de trésorerie', ministry: 'finance', sense: 'min', unit: 'mois', target: 6, step: 1 },
+  debt:         { name: 'Dette publique', ministry: 'finance', sense: 'max', unit: '% du PIB', target: 40, step: 5 },
+  relation:     { name: 'Relation', ministry: 'foreign', sense: 'min', unit: 'points', target: 50, step: 5 },
+  tech:         { name: 'Amélioration au point', ministry: 'research', sense: 'done' },
+  prospect:     { name: 'Cases reconnues', ministry: 'mines', sense: 'min', unit: 'cases', step: 3 },
+  study:        { name: 'Étude détaillée', ministry: 'mines', sense: 'done' },
+  building:     { name: 'Bâtiment achevé', sense: 'done' },
+};

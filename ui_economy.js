@@ -1,0 +1,293 @@
+'use strict';
+// Rasi – interface : Économie (structure des coûts, logement, commission, synthèses de l'industrie, des mines et de l'économie).
+
+// ---------- Économie › Production et coûts › Structure des coûts (remplace « Coûts de production comparés ») ----------
+// Pour chaque produit de l'économie : 1) son coût théorique (un site type à son effectif de départ, aux rendements du moment,
+// améliorations au point comprises : main-d'œuvre par compétence, intrants chacun à son propre coût théorique quand sa filière existe,
+// usure des outils, transport jusqu'au lieu choisi) ; 2) son prix réel s'il est fabriqué à Rasi (prix intérieur, coût de revient
+// moyen sur 8 semaines, marge, sites) ; 3) la comparaison internationale (prix mondial, parité import au port et rendue au lieu,
+// prix d'un acheteur connu). Le prix d'un pays précis reste caché tant qu'une mission, une étude, une offre ou un contrat ne l'a pas dit.
+const LAND_RATE = 0.7; // transport terrestre de référence : par tonne et par km
+const kmCells = (a, b) => { const d = travelDays(a, b); return isFinite(d) ? d * WALK_KM_PER_DAY : null; };
+// Le nord : le poste frontière s'il existe, sinon la case de terre la plus au nord sur l'axe du col
+function northCell() {
+  if (borderDepot()) return cellOf(borderDepot());
+  return state.cells.filter(c => isLandCell(c) && isFinite(travelDays(homeCell(), c))).sort((a, b) => a.y - b.y || Math.abs(a.x - state.landing.x) - Math.abs(b.x - state.landing.x))[0];
+}
+const COST_PLACES = { port: 'au port d’arrivée', north: 'au nord', cell: 'sur la case choisie' };
+function costPlace() {
+  const k = ui.costPlace || 'port', sel = typeof selected !== 'undefined' && selected && isLandCell(selected) ? selected : null;
+  if (k === 'north') return { key: k, cell: northCell(), name: 'au nord' };
+  if (k === 'cell' && sel) return { key: k, cell: sel, name: `en ${cellName(sel)}` };
+  return { key: 'port', cell: cellOf(portDepot()), name: 'au port d’arrivée', missing: k === 'cell' };
+}
+const producerType = g => Object.keys(FACILITIES).find(k => FACILITIES[k].output === g);
+// Coût théorique d'une unité, sans transport : main-d'œuvre, usure des outils, intrants (null si aucun site ne le produit)
+function theoCost(g, seen = new Set()) {
+  const type = producerType(g);
+  if (!type || seen.has(g)) return null;
+  seen.add(g);
+  const def = FACILITIES[type];
+  const fx = techEffects({ techs: Object.fromEntries(Object.keys(TECHS).filter(k => TECHS[k].type === type && techDone(k)).map(k => [k, { practice: 1 }])) });
+  const out = siteOutputMonth(def) * fx.output;
+  if (!(out > 0)) return null;
+  const labor = {};
+  for (const [q, n] of Object.entries(def.start)) if (n) labor[q] = n * WAGES[q] / out;
+  const crew = Object.values(def.start).reduce((t, n) => t + n, 0);
+  const tools = crew * ENTERPRISE.toolWearPerWorkerMonth * marketPrice('tools') / out;
+  const inputs = {};
+  for (const [gi, per] of Object.entries(inputsOf(def))) {
+    const sub = theoCost(gi, new Set(seen)), qty = per * (fx.inputs[gi] || 1);
+    inputs[gi] = { qty, unit: sub ? sub.total : marketPrice(gi), own: !!sub };
+  }
+  const laborT = Object.values(labor).reduce((t, v) => t + v, 0), inputsT = Object.values(inputs).reduce((t, x) => t + x.qty * x.unit, 0);
+  return { type, labor, laborT, tools, inputs, inputsT, total: laborT + tools + inputsT, techs: Object.keys(TECHS).filter(k => TECHS[k].type === type && techDone(k)) };
+}
+// D'où part le produit : le site du pays le plus proche du lieu ; sans site, le gisement confirmé le plus proche ; sinon sur place
+function costSource(g, place) {
+  const type = producerType(g), sites = state.facilities.filter(f => f.type === type && !f.ruin);
+  const near = xs => xs.map(c => ({ c, d: travelDays(c, place) })).filter(x => isFinite(x.d)).sort((a, b) => a.d - b.d)[0];
+  const s = near(sites.map(cellOf));
+  if (s) return { cell: s.c, how: `site ${cellName(s.c)}` };
+  const dep = (PROJECTS[facilityTemplate(type)] || {}).site;
+  if (DEPOSITS[dep]) { const d = near(state.cells.filter(c => c.found === dep)); return d ? { cell: d.c, how: `gisement ${cellName(d.c)}` } : { cell: null, how: 'aucun gisement confirmé' }; }
+  return { cell: place, how: 'site supposé sur place' };
+}
+// Les prix d'achat connus d'un bien (départ Rasi), pays par pays : contrats, lignes d'accords, offres, dossiers de marché
+function knownBuyerPrices(g) {
+  const out = [];
+  for (const c of state.contracts || []) if (c.good === g && c.endDay > state.day) out.push({ country: c.partner, price: c.price, from: 'contrat' });
+  for (const a of state.agreements || []) if (a.endDay > state.day) for (const l of a.lines || []) if (l.good === g && l.side === 'buy' && l.price) out.push({ country: a.country, price: l.price, from: 'accord' });
+  for (const o of state.offers || []) if (o.good === g && o.kind === 'buyer' && o.price) out.push({ country: o.country, price: o.price, from: 'offre' });
+  for (const [c, f] of Object.entries(state.marketFiles || {})) for (const b of f.buys || []) if (b.good === g) out.push({ country: c, price: b.price[1], low: b.price[0], from: 'étude de marché' });
+  return out.sort((a, b) => b.price - a.price);
+}
+function costStructure() {
+  const P = costPlace(), port = cellOf(portDepot());
+  const kmPortPlace = kmCells(port, P.cell) ?? 0;
+  const rows = [];
+  for (const ptype of Object.keys(GDP_PRODUCT_TYPES)) for (const type of GDP_PRODUCT_TYPES[ptype].sites || []) {
+    const g = FACILITIES[type].output;
+    if (!GOODS[g] || rows.some(r => r.g === g)) continue;
+    const T = theoCost(g), src = costSource(g, P.cell), t = GOODS[g].tons;
+    const km = src.cell ? kmCells(src.cell, P.cell) : null, kmPort = src.cell ? kmCells(src.cell, port) : null;
+    const transport = km === null ? null : t * km * LAND_RATE;
+    const sites = state.facilities.filter(f => f.type === type && !f.ruin).length;
+    const real = sites ? { price: marketPrice(g), unit: avgUnitCost(g), sites } : null;
+    const world = GOODS[g].importPrice, imports = !GOODS[g].localOnly && !GOODS[g].exportOnly;
+    const parityPort = imports ? importParity(g) : null, parityPlace = imports ? parityPort + t * kmPortPlace * LAND_RATE : null;
+    const buyers = knownBuyerPrices(g), best = buyers[0] || null;
+    const atPlace = T && transport !== null ? T.total + transport : null, atPort = T && kmPort !== null ? T.total + t * kmPort * LAND_RATE : null;
+    const cheaper = atPlace !== null && parityPlace !== null && atPlace < parityPlace;
+    const exportable = atPort !== null && best && best.price > atPort;
+    const verdict = cheaper && exportable ? 'moins cher que l’import, exportable' : cheaper ? 'moins cher que l’import' : exportable ? 'exportable'
+      : atPlace === null ? (src.cell ? 'non chiffré' : 'pas de gisement connu') : !imports && !best ? (GOODS[g].exportOnly ? 'aucun acheteur connu' : 'ne s’importe pas ; aucun acheteur connu') : 'ni l’un ni l’autre';
+    rows.push({ ptype, type, g, T, src, km, transport, atPlace, atPort, real, world, imports, parityPort, parityPlace, buyers, best, cheaper, exportable, verdict });
+  }
+  return { place: P, rows };
+}
+function costStructureHtml() {
+  if (!hqBuilt('economy')) return `<h3>Structure des coûts</h3><p><span class="stamp">Bloqué</span> Pas d’étude des coûts tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
+  const S = costStructure(), P = S.place;
+  const sel = `<select data-cost-place="1">${Object.entries(COST_PLACES).map(([k, n]) => `<option value="${k}" ${k === (ui.costPlace || 'port') ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  let html = `<h3>Structure des coûts</h3><p>Coûts rendus ${sel} <small>(${P.name}${P.missing ? ' : choisissez d’abord une case de terre sur la carte' : ''}) · par unité</small></p>`;
+  html += '<table class="grid fold"><tr><th rowspan="2">Produit</th><th colspan="3">Coût théorique</th><th colspan="3">Prix réel (si produit à Rasi)</th><th colspan="4">Comparaison internationale</th></tr>'
+    + `<tr><th>Au site</th><th>Transport</th><th>Rendu</th><th>Prix intérieur</th><th>Coût de revient (8 sem.)</th><th>Sites</th><th>Prix mondial</th><th>Parité import rendue</th><th>Meilleur acheteur connu</th><th>Verdict</th></tr>`;
+  const v = x => x === null || x === undefined ? '—' : fmt(x);
+  for (const ptype of Object.keys(GDP_PRODUCT_TYPES)) {
+    const xs = S.rows.filter(r => r.ptype === ptype);
+    if (!xs.length) continue;
+    const open = ui.costOpen === ptype;
+    html += `<tr class="fold-head${open ? ' open' : ''}" data-action="cost-fam" data-key="${ptype}" title="${open ? 'Replier' : 'Voir les produits'}"><td colspan="11"><span class="fold-mark">${open ? '▾' : '▸'}</span> <b>${GDP_PRODUCT_TYPES[ptype].name}</b> <small>${xs.map(r => `${GOODS[r.g].name.toLowerCase()} : ${r.verdict}`).join(' · ')}</small></td></tr>`;
+    if (!open) continue;
+    for (const r of xs) {
+      const unit = GOODS[r.g].unit.replace(/s$/, ''), det = ui.costGood === r.g;
+      const realP = r.real ? `${fmt(r.real.price)}` : '<small>pas produit</small>';
+      const realC = r.real ? (r.real.unit !== null ? `${fmt(r.real.unit)}<br><small class="${r.real.price - r.real.unit < 0 ? 'warn' : ''}">marge ${fmtSigned(r.real.price - r.real.unit)}</small>` : '<small>pas encore de ventes</small>') : '—';
+      const buyer = r.best ? `${fmt(r.best.price)}${r.best.low ? ` <small>(${fmt(r.best.low)} à ${fmt(r.best.price)})</small>` : ''}<br><small>${MARKETS[r.best.country].name}, ${r.best.from}</small>` : '<small>inconnu</small>';
+      html += `<tr class="fold-item" data-action="cost-good" data-key="${r.g}" title="${det ? 'Replier' : 'Voir la décomposition'}" style="cursor:pointer"><td>${det ? '▾' : '▸'} ${GOODS[r.g].name} <small>(${unit})</small></td>`
+        + `<td>${r.T ? fmt(r.T.total) : '—'}</td><td>${r.transport === null ? '<small>pas de liaison</small>' : fmt(r.transport)}<br><small>${r.src.how}</small></td><td><b>${v(r.atPlace)}</b></td>`
+        + `<td>${realP}</td><td>${realC}</td><td>${r.real ? fmt(r.real.sites) : '—'}</td>`
+        + `<td>${r.imports || GOODS[r.g].exportOnly ? fmt(r.world) : '<small>ne s’importe pas</small>'}</td><td>${r.imports ? fmt(r.parityPlace) : GOODS[r.g].exportOnly ? '<small>s’exporte seulement</small>' : '—'}</td><td>${buyer}</td>`
+        + `<td class="${r.cheaper || r.exportable ? 'pos' : ''}">${r.verdict}</td></tr>`;
+      if (det && r.T) {
+        const tot = r.atPlace || r.T.total || 1, pc = x => `${fmt(x)} (${fmt(x / tot * 100)} %)`;
+        const parts = [
+          `main-d’œuvre ${pc(r.T.laborT)} : ${Object.entries(r.T.labor).map(([q, x]) => `${q} ${fmt(x)}`).join(', ')}`,
+          ...Object.entries(r.T.inputs).map(([gi, x]) => `${GOODS[gi].name.toLowerCase()} ${pc(x.qty * x.unit)} : ${qtyLabel(gi, x.qty)} à ${fmt(x.unit)} (${x.own ? 'coût théorique' : 'prix du marché'})`),
+          `usure des outils ${pc(r.T.tools)}`,
+          r.transport !== null ? `transport ${pc(r.transport)} : ${fmt(r.km)} km à ${fmt(LAND_RATE)} par tonne et par km` : 'transport : pas de liaison',
+        ];
+        const others = r.buyers.slice(1, 4).map(b => `${MARKETS[b.country].name} ${fmt(b.price)} (${b.from})`);
+        html += `<tr class="fold-item"><td colspan="11"><small>Une unité ${P.name} : ${parts.join(' ; ')}. ${r.T.techs.length ? `Améliorations au point comptées : ${r.T.techs.map(k => TECHS[k].name).join(', ')}.` : 'Aucune amélioration au point.'}`
+          + `${r.imports ? ` Importé : parité ${fmt(r.parityPort)} au port d’arrivée (prix mondial, fret, douane), ${fmt(r.parityPlace)} ${P.name}.` : ''}`
+          + `${r.atPort !== null && r.best ? ` À l’export, rendu au port ${fmt(r.atPort)} face à ${fmt(r.best.price)} chez ${MARKETS[r.best.country].name}.` : ''}${others.length ? ` Autres acheteurs connus : ${others.join(', ')}.` : ''}</small></td></tr>`;
+      }
+    }
+  }
+  html += '</table>';
+  const unknown = Object.keys(MARKETS).filter(c => !(state.marketFiles || {})[c]);
+  if (unknown.length) html += `<p>Prix des acheteurs inconnus pour ${unknown.map(c => MARKETS[c].name).join(', ')} : à faire connaître par une mission (étude de marché). ${goBtn('Relations extérieures', 'foreign', 'Missions', 'Préparer une mission')}</p>`;
+  html += `<p>Historique des prix intérieurs : ${goBtn('Prix intérieurs', 'commerce', 'Marché intérieur', 'Prix intérieurs')}</p>`;
+  return html + note(`Coût théorique : un site type à son effectif de départ, aux rendements du moment (améliorations au point comptées en plein), salaires, intrants (chacun à son propre coût théorique quand sa filière existe, sinon au prix du marché), usure des outils, sans marge ; puis le transport jusqu’au lieu choisi, depuis le site du pays le plus proche (ou le gisement confirmé), à ${fmt(LAND_RATE)} par tonne et par km. Prix réel : le prix intérieur et le coût de revient moyen des producteurs sur 8 semaines. Parité import : prix mondial, fret et douane au port d’arrivée, plus le transport jusqu’au lieu. Acheteur : le meilleur prix départ Rasi connu (contrat, accord, offre, étude de marché) ; le prix des autres pays reste inconnu tant qu’une mission ne l’a pas rapporté. Chiffres non retouchés : si une filière n’est compétitive que loin des ports, ou pas du tout, c’est ce que disent les paramètres.`);
+}
+const hintsText = c => Object.entries(c.hints || {}).sort((a, b) => hintRank[b[1]] - hintRank[a[1]]).map(([t, l]) => `${DEPOSITS[t].toLowerCase()} ${HINT_NAMES[l]}`).join(', ');
+
+// Logement (Intérieur)
+function housingHtml() {
+  const hs = housingState(), W = state.housingWk || {}, M = state.lastHousingMonth || state.housingMonth || {};
+  const placesT = Object.values(state.places || {}).reduce((t, n) => t + n, 0);
+  let html = '<h3>Logement</h3><table>';
+  html += row('Places bâties (bois)', fmt(placesT));
+  html += row('Logés en camp', fmt(hs.capacity - placesT));
+  html += row('Population', fmtP(hs.pop));
+  html += row('Habitat précaire', `<span class="${hs.total > 0 ? 'warn' : ''}">${fmt(hs.total)}</span>`);
+  html += row('Bâties la semaine dernière', `${fmt(W.built || 0)} places (${fmt(W.cost || 0)})`);
+  html += row(`Mois ${state.lastHousingMonth ? 'écoulé' : 'en cours'}`, `${fmt(M.built || 0)} places bâties, ${fmt(M.cost || 0)} de bois achetés${M.decayed >= 0.5 ? `, ${fmt(M.decayed)} places dégradées` : ''}`);
+  html += row('Entretien (par mois)', `${fmt((W.upkeep || 0) * WEEKS_PER_MONTH)} places refaites (${fmt((W.upkeepCost || 0) * WEEKS_PER_MONTH)})`);
+  html += row('Coût d’une place', `${fmt(placeCost())} (${Object.entries(HOUSING.perPlace).map(([g, q]) => `${fmt(q * 1000)} kg ${ofGood(g)}`).join(' et ')})`);
+  if (W.why) html += row('Blocage', `<span class="warn">${W.why}</span>`);
+  html += '</table>';
+  const cells = state.cells.filter(c => c.pop > 0 || placesAt(c) > 0);
+  if (cells.length) html += '<table class="grid"><tr><th>Case</th><th>Habitants</th><th>Places</th><th>Lots</th><th>État présent</th></tr>'
+    + cells.map(c => `<tr><td>${cellName(c)}${townAt(c) ? ' · ' + townAt(c).name : isCapital(c) ? ' · capitale' : c.hamlet ? ' · hameau' : ''}</td><td>${fmtP(c.pop)}</td><td>${fmt(placesAt(c))}</td><td>${fmt(lotsAt(c))}</td><td>${statePresent(c) ? 'oui' : '<span class="warn">non</span>'}</td></tr>`).join('') + '</table>';
+  const ports = allPorts().filter(P => QUAY_SHEDS[portLevel(P)]);
+  if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(QUAY_SHEDS[portLevel(P)])} t de bois scié par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
+  return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent en bois sur leur épargne (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
+}
+
+// Commission : cahier des charges du mandat et socle obligatoire
+const ordinaryCoverage = () => { const a = weeklyAccounts(); return a.opex > 0 ? a.own / a.opex : 1; }; // recettes propres / budget ordinaire
+const mandateDeadline = year => `1er janvier ${START.year + year}`;
+
+function commissionSummary() {
+  const year = mandateYear();
+  let html = kpis([
+    ['Année du mandat', `${fmt(year)} sur 25`],
+    ['Dotation', `${fmt(currentEndowment())} / an`],
+    ['Recettes propres / budget ordinaire', fmt(ordinaryCoverage() * 100) + ' %', ordinaryCoverage() < 0.7 ? 'neg' : 'pos'],
+    ['Socle obligatoire', `${fmt(FOUNDATION.filter(foundationDone).length)} sur ${fmt(FOUNDATION.length)}`],
+  ]);
+  html += '<div class="cols"><div><h3>Socle obligatoire</h3><table class="grid"><tr><th>Projet</th><th>État</th><th>Avancement</th></tr>';
+  for (const type of FOUNDATION) {
+    const p = topProjects().find(x => x.type === type);
+    html += `<tr><td>${p ? `<a href="#" data-action="open-project" data-id="${p.id}">${PROJECTS[type].name}</a>` : PROJECTS[type].name}</td><td>${p ? statusText(p) : 'pas lancé'}</td><td>${p && p.status !== 'draft' ? fmt(p.progress * 100) + ' %' : ''}</td></tr>`;
+  }
+  html += '</table>' + note('Les projets du socle se lancent depuis « Chantiers », en haut du menu.') + '</div>';
+  html += '<div><h3>Cahier des charges (1860-1885)</h3><table class="grid"><tr><th>Échéance</th><th>Obligation</th><th>État</th></tr>';
+  for (const o of MANDATE) {
+    let st = '<small>hors prototype</small>';
+    if (o.check === 'outpost') st = foundationDone('outpost') ? '<b class="pos">fait</b>' : year > o.year ? '<span class="warn">en retard</span>' : `à faire avant le ${mandateDeadline(o.year)}`;
+    if (o.offices) st = o.offices.every(t => state.offices.some(x => x.type === t)) ? '<b class="pos">fait</b>' : year > Number(o.when.replace(/\D/g, '')) ? '<span class="warn">en retard</span>' : 'à bâtir (Gouverneur, missions urgentes)';
+    if (o.check === 'admin') {
+      const done = ADMIN_PLAN.filter(a => hqBuilt(a.ministry)).length, late = ADMIN_PLAN.filter(a => !hqBuilt(a.ministry) && state.day > a.months * 30.44).length;
+      st = `${fmt(done)} siège${done > 1 ? 's' : ''} sur ${fmt(ADMIN_PLAN.length)}${late ? ` · <span class="warn">${fmt(late)} en retard</span>` : ''}`;
+    }
+    if (o.check === 'ownRevenue') st = `${fmt(ordinaryCoverage() * 100)} % aujourd’hui (objectif 70 % au ${mandateDeadline(o.year)})`;
+    html += `<tr><td>${o.when}</td><td>${o.what}</td><td>${st}</td></tr>`;
+  }
+  html += '</table>' + note('Sanctions en cas de manquement : avertissement, réduction de la dotation de 25 %, commissaire résident, destitution.') + '</div></div>';
+  return html;
+}
+
+// Économie : stratégie et grands choix
+// Industrie et Mines : ce que leurs sites font (le détail est dans leurs directions)
+function sitesKpis(m) {
+  const types = DIRECTIONS[m].flatMap(d => d.sites), sites = state.facilities.filter(f => types.includes(f.type) && !f.ruin);
+  const workers = sites.reduce((t, f) => t + Object.values(f.workers || {}).reduce((a, n) => a + n, 0), 0);
+  const value = sites.reduce((t, f) => t + (f.lastOutput || 0) * WEEKS_PER_MONTH * marketPrice(FACILITIES[f.type].output), 0);
+  const stopped = sites.filter(f => !(f.lastOutput > 1e-9)).length;
+  return [['Sites', fmt(sites.length)], ['Ouvriers', fmtP(workers)], ['Production / mois', fmt(value)], ['Sites à l’arrêt', fmt(stopped), stopped ? 'neg' : '']];
+}
+function industrySummary() {
+  return kpis(sitesKpis('industry')) + `<p>Production, consommation et stock de leurs biens : ${goBtn('Bilan par bien', 'economy', 'Production et coûts', 'Bilan par bien')} · ce que coûte chaque produit : ${goBtn('Structure des coûts', 'economy', 'Production et coûts', 'Structure des coûts')}</p>`;
+}
+function minesSummary() {
+  const P = prospectState();
+  return kpis([...sitesKpis('mines'), ['Équipes de prospection', fmt(P.teams || 0)], ['Campagnes en cours', fmt(liveCampaigns().length)], ['Gisements confirmés', fmt(state.cells.filter(c => c.found).length)]]);
+}
+function economySummary() {
+  const a = weeklyAccounts();
+  const own = a.own / (a.own + a.endowment || 1);
+  const hh = state.hh;
+  let html = kpis([
+    ['Recettes propres', fmt(own * 100) + ' % des recettes'],
+    ['Exploitations', fmt(state.facilities.length)],
+    ['Marge réalisée des entreprises', fmtSigned(enterprisesMarginWeek() * WEEKS_PER_MONTH) + ' / mois', enterprisesMarginWeek() < 0 ? 'neg' : 'pos'],
+    ['Revenu des ménages', hh ? fmt(hh.income * WEEKS_PER_MONTH) + ' / mois' : '—'],
+    ['Couverture alimentaire', hh ? fmt(hh.coverage * 100) + ' %' : '—', hh && hh.coverage < 0.9 ? 'neg' : ''],
+    ...constructionKpi(),
+  ]);
+
+  html += `<p>Entreprises publiques : comptes, leviers, politique du capital ${goBtn('Participations publiques', 'holdings')}</p>`;
+
+  // Prix du marché intérieur : parité importation
+  html += '<h3>Prix du marché (au port)</h3><table class="grid"><tr><th>Bien</th><th>Prix mondial</th><th>Meilleure route</th><th>Fret</th><th>Douane</th><th>Parité import</th><th>Prix du marché</th></tr>';
+  for (const g of stockGoods().filter(x => !GOODS[x].exportOnly)) {
+    const b = bestRoute(g);
+    if (!b) continue;
+    const cif = cifAt(b.route, g);
+    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit === 't' ? 'la t' : 'la caisse'})</small></td><td>${fmt(GOODS[g].importPrice * sellsAt(b.route, g))}</td><td>${ROUTES[b.route].name}</td><td>${fmt(ROUTES[b.route].freightPerTon * GOODS[g].tons)}</td><td>${fmt(cif * customsRate())}</td><td>${fmt(b.cost)}</td><td><b>${fmt(marketPrice(g))}</b>${state.prices && state.prices[g] ? ' <small>(prix intérieur)</small>' : ''}</td></tr>`;
+  }
+  html += '</table>' + note(`Les producteurs vendent au prix du marché : le prix intérieur pour un bien produit à Rasi (Commerce, « Prix intérieurs »), sinon la parité import ; elles paient le transport jusque-là (${fmt(LAND.costPerTonKm)} par tonne et par km). Un site mal relié au port peut donc perdre de l’argent.`);
+
+  // Ménages et commerçants
+  if (hh) {
+    const m = WEEKS_PER_MONTH;
+    const blind = what => `<p><span class="stamp">Bloqué</span> Pas de ${what} tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
+    html += '<div class="cols"><div><h3>Ménages</h3>';
+    if (!hqBuilt('economy')) html += blind('compte des revenus des ménages') + '<h3>Panier (par mois)</h3>' + blind('relevé du panier des ménages');
+    else {
+    html += '<table>';
+    html += row('Actifs', `${fmtP(hh.actives)} dont ${fmtP(hh.employed)} salariés et ${fmtP(hh.independents)} indépendants`);
+    html += row('Salaires reçus', fmt(hh.wages * m) + ' / mois');
+    html += row('Revenu des indépendants', fmt(hh.independent * m) + ' / mois');
+    html += row('Loyers, charroi et marges', fmt(hh.profits * m) + ' / mois');
+    html += row('Impôt payé', fmtSigned(-hh.tax * m) + ' / mois');
+    html += '</table><h3>Panier (par mois)</h3><table>';
+    // Ressources en monnaie : le revenu disponible (après impôt et envois des contractuels), plus l'épargne puisée pour manger
+    const drawn = hh.drawn || 0, base = hh.disposable + drawn;
+    html += row('Revenu disponible', fmt(hh.disposable * m));
+    if (drawn * m >= 0.5) html += row('<span class="warn">Puisé dans l’épargne</span>', `<span class="warn">${fmt(drawn * m)}</span>`);
+    for (const [k, label] of [['food', 'Alimentation achetée (d’abord)'], ['rent', 'Logement (entretien, construction, loyer des locataires)'], ['energy', 'Énergie (bois de chauffe)'], ['goods', 'Biens (vêtements, savon, divers)'], ['savings', 'Épargne']]) {
+      if (!(hh.spent[k] * m >= 0.5)) continue;
+      html += row(label, fmt(hh.spent[k] * m) + (base > 0 ? ` <small>(${fmt(hh.spent[k] / base * 100)} %)</small>` : ''));
+    }
+    if ((hh.kindValue || 0) * m >= 0.5) html += row('<small>Récolte mangée en nature (hors monnaie)</small>', `<small>${fmt(hh.kindValue * m)}</small>`);
+    html += '</table>';
+    if (hh.cuts.mobility + hh.cuts.energy > 0.5) html += `<p class="warn">Revenu trop juste : ${fmt((hh.cuts.mobility + hh.cuts.energy) * m)} par mois pris sur la mobilité et l’énergie pour manger.</p>`;
+    }
+    html += '</div><div><h3>Alimentation</h3><table>';
+    html += row('Besoin', `${fmt(hh.needT * m)} t / mois <small>(${fmt(HOUSEHOLDS.foodNeedTPerUCMonth * 1000)} kg par unité de consommation ; 2,8 unités par ménage de 4)</small>`);
+    html += row('Récolte mangée en nature', `${fmt((hh.kindT || 0) * m)} t`);
+    html += row('Vivres des indépendants', `${fmt(hh.supply.indepT * m)} t`);
+    html += row('Fermes publiques', `${fmt(hh.supply.farmT * m)} t`);
+    html += row('Pêcheries', `${fmt((hh.supply.fishT || 0) * m)} t de poisson`);
+    html += row('Importées par les commerçants', `${fmt(hh.supply.importT * m)} t`);
+    html += row('<b>Couverture</b>', `<b>${fmt(hh.coverage * 100)} %</b>`);
+    html += '</table><h3>Commerçants</h3><table>';
+    html += row('Ventes aux ménages', fmt(hh.traderSales * m) + ' / mois');
+    html += row('Marge', fmt(hh.traderMargin * m) + ' / mois');
+    html += row('Commerçants', `${fmtP(merchantCount())} dont ${fmtP(negociantCount())} négociant${negociantCount() > 1 ? 's' : ''}`);
+    html += '</table>' + note('Le détail (marchés, places, prix de chacun) est au Commerce, page « Marché intérieur ».') + '</div></div>';
+  }
+  // Secteur privé : sociétés financées par l'épargne (les friches se reprennent aux Participations publiques)
+  html += '<h3>Secteur privé</h3>';
+  const sig = privateSignals();
+  if (state.firms.length) {
+    const m = WEEKS_PER_MONTH;
+    html += '<table class="grid"><tr><th>Société</th><th>État</th><th>Production / mois</th><th>Marge / mois</th><th>Prêt restant</th><th>Trésorerie</th><th>Impôt payé</th><th>Versé aux propriétaires</th></tr>';
+    for (const x of state.firms) {
+      const f = x.facilityId ? facilityById(x.facilityId) : null;
+      const proj = state.projects.find(p => p.firmId === x.id && p.status === 'active');
+      const st = x.closed ? '<span class="warn">en faillite</span>' : proj ? `chantier ${fmt(proj.progress * 100)} %` : f ? (f.blockers.length ? `<span class="warn">${f.blockers[0]}</span>` : 'en activité') : '—';
+      html += `<tr><td><b>${x.name}</b></td><td>${st}</td><td>${f ? cargo(FACILITIES[x.type].output, x.week.output * m) : '—'}</td><td>${fmtSigned(margin(x.week) * m)}</td><td>${fmt(x.loan)}</td><td>${fmt(x.cash)}</td><td>${fmt(x.taxPaid || 0)}</td><td>${fmt(x.paidOut || 0)}</td></tr>`;
+    }
+    html += '</table>';
+  }
+  html += note(`Un investisseur emprunte à l’épargne (réserve privée : ${fmt(state.debt.reserve)}) quand une demande n’est pas servie par la production locale (importations, manques des ateliers, contrats d’export non livrés et accords non remplis) et que l’épargne garde au moins un mois de dépenses de l’État ; il bâtit, embauche, paie l’impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %), rembourse son prêt et verse le reste à ses propriétaires. Demande non servie ce mois : `
+    + PRIVATE.types.map(t => `${FACILITIES[t].name.toLowerCase()} ${fmt(sig[t] || 0)}`).join(', ') + '.');
+
+  html += note('Le cahier des charges exige des recettes propres couvrant 70 % du budget ordinaire en l’an 10.');
+  return html;
+}

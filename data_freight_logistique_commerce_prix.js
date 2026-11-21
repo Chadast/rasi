@@ -1,0 +1,186 @@
+'use strict';
+// Rasi – données de logistique et de commerce : charrettes et entrepôts, routes et fret, douane, exportations, commerçants,
+// prix intérieurs, Société nationale de distribution, importations et ports.
+
+
+// ---------- Logistique automatique (façon Victoria 3) ----------
+// Chaque semaine : chantiers, camps et ateliers sont servis depuis l'entrepôt le plus proche qui a du stock ;
+// les entrepôts se réapprovisionnent depuis le port jusqu'à leurs réserves ; le Commerce importe ce qui manque au pays.
+const LOGISTICS = {
+  importLeadWeeks: 6,     // la production locale attendue sur ce délai compte avant d'importer
+  inputBufferWeeks: 4,    // stock d'intrant visé dans un atelier (bois brut d'une scierie)
+  minImportValue: 100,    // en dessous de cette valeur, on n'affrète pas de navire
+  supplyHorizonWeeks: 8,  // flux tendus : un chantier ne réclame que ce qu'il consommera dans ces semaines
+  nextSegmentAt: 0.5,     // à mi-segment, les besoins du segment suivant de la piste comptent déjà
+  // Le stock du pays d'abord : tant qu'il reste au moins une unité libre d'un bien quelque part (1 t, 1 caisse, 1 millier),
+  // pas d'importation automatique de ce bien ; et jamais plus de 100 t d'un même bien en mer à la fois
+  minNationalStock: 1,
+  maxAtSeaT: 100,
+  // Le port garde libre de quoi décharger ce nombre de navires (IMPORT.shipCapacityT chacun), au plus cette part de sa place :
+  // la production des sites ne remplit que le reste. Un bien attendu à l'export (contrat, accord) y entre toujours, dans la limite de la place.
+  portShipReserve: 2,
+  portReserveMaxShare: 0.5,
+};
+// Réserves du port par défaut : ce que le Commerce garde en stock, en plus des besoins des chantiers
+const PORT_RESERVES = { food: 200, tools: 10 }; // 200 sacs (20 t)
+
+// ---------- Commerce extérieur (jalon 7) ----------
+// importPrice des biens = prix mondial. Chaque route a son délai et son fret par tonne (frais fixes + distance).
+// sells : ce que le pays vend, avec un facteur de prix ('all' = la tutelle vend de tout, sauf ce qui ne s'exporte que de Rasi).
+// Routes de terre : seulement par un poste frontière (l'avant-poste nord) ; fret jusqu'à la frontière, puis transport terrestre.
+const ROUTES = {
+  visiwani: { name: 'Visiwani',        mode: 'sea',  weeks: 1, freightPerTon: 6,  sells: { consumerGoods: 1, palmOil: 1 } },
+  bahari:   { name: 'Bahari',          mode: 'sea',  weeks: 4, freightPerTon: 22, sells: 'all' },
+  irin:     { name: 'Irin',            mode: 'land', weeks: 4, freightPerTon: 20, sells: { iron: 0.85, tools: 0.85 }, transit: true }, // par la terre, à travers le col : seulement avec un accord de transit
+  far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { consumerGoods: 0.9 } },
+  agba:     { name: 'Agba',            mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
+  aarin:    { name: 'Aarin',           mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
+  miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { consumerGoods: 1, fish: 1, tools: 1 } },
+};
+// Transport terrestre en charrette, compté dans les prix et dans les comptes des entreprises
+const LAND = { costPerTonKm: 0.7 };
+// Droits : douane à l'importation (réglable aux Finances), droit de sortie sur les produits de valeur, droit de quai
+const TRADE_TAX = { customs: 0.08, customsMax: 0.20, exportDuty: 0.03, exportDutyGoods: ['palmOil'], quayPerTon: 1 };
+// Exportations : prix « départ port » (FOB). L'acheteur paie ce bien au prix mondial plus son fret habituel (refFreightPerTon),
+// moins le fret depuis Rasi : un produit lourd et bon marché ne s'exporte qu'à courte distance.
+const EXPORT = { refFreightPerTon: 22 };
+const TRADERS = {
+  margin: 0.08,                   // marge des commerçants sur ce qu'ils revendent
+  stockWeeks: 4,                  // stock visé par les commerçants (semaines de ventes)
+  minImportValue: 300,            // pas de navire pour moins que cela
+  startCash: 5000,                // fonds de roulement des commerçants en 1860 (apporté avec les colons)
+};
+// Commerçants individuels (v2 finale, lot 6) : chacun sa caisse, ses boutiques, sa marge ; ils achètent à la Société nationale et aux producteurs
+const MERCHANTS = {
+  startCount: 10,            // les 5 000 apportés en 1860 : 10 commerçants à 500, installés au marché de la capitale
+  startCapital: 500,         // capital de départ d'un commerçant
+  license: 100,              // licence demandée au Commerce
+  entryUnservedMonth: 300,   // un candidat se présente quand la demande non servie d'un marché dépasse 300 par mois…
+  entryMarginCover: 2,       // … et que la marge de référence sur sa part attendue (ventes de la spécialité et ce qui manque, partagées entre les places) paie deux fois sa place (il vit de l'autre moitié)
+  marginRange: [0.10, 0.14], // marge visée, tirée au hasard
+  marginRef: 0.12,           // marge de référence
+  marginStep: 0.005,         // la marge monte si le stock part trop vite, baisse s'il en reste
+  marginBounds: [0.03, 0.25],
+  stockWeeksRange: [2, 6],   // semaines de stock visées, tirées au hasard
+  refSalesPerPostMonth: 2500,// ventes de référence par poste (commerçant ou vendeur)
+  exitBelow: 250,            // sort de la course sous la moitié de son capital de départ (caisse et stock)
+  exitBuyback: 0.5,          // son stock est racheté à 50 % du prix du marché (par la Société nationale) ; le test de sortie le compte à ce prix
+  exitNoSalesWeeks: 8,       // un commerçant qui n'a rien vendu pendant 8 semaines d'affilée sort de la course, quel que soit son patrimoine
+  ownerDrawQ: 1,             // le commerçant vit de sa marge : la moitié de la marge de la semaine, au plus un salaire Q
+  keepWeeks: 1,              // fonds de roulement gardé en caisse avant le réassort : une semaine de frais fixes (place, vendeurs, son salaire)
+  expandStockShare: 0.5,     // pour prendre une place de plus, il faut de quoi en remplir la moitié, plus 4 semaines de frais fixes
+  negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
+  specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood'] },
+  specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
+};
+// Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine sous la parité import (plafond).
+// Il suit la couverture : invendus des producteurs ÷ demande hebdomadaire moyenne (4 semaines). Pas de plancher : quand
+// l'offre grandit (gains de productivité), le prix baisse librement. Ce qui l'arrête, c'est la réaction des producteurs :
+// ils réduisent leurs effectifs, une société en perte fait faillite, et sous le prix d'un acheteur étranger, ils exportent d'abord.
+const DOMESTIC_PRICE = {
+  coverLow: 2,               // couverture sous 2 semaines de demande : le prix monte…
+  coverHigh: 6,              // … au-delà de 6 semaines : il baisse ; entre les deux, il ne bouge pas
+  maxStep: 0.01,             // pas = 1 % × min(1, écart relatif à la borne) : au plus 1 % par semaine
+  demandWeeks: 4,            // demande hebdomadaire moyenne : sur les 4 dernières semaines
+  techFloor: 0.05,           // borne technique (jamais sous 5 % du plafond, contre un prix nul) : ne sert pas dans une partie normale
+  dropAlert: 0.10,           // alerte « Information » quand le prix baisse de plus de 10 % sur un an
+  histMonths: 24,            // courbe sur 2 ans (un point par mois)
+  costWeeks: 8,              // coût de revient moyen des producteurs : sur les 8 dernières semaines
+};
+// Marchés : propriété publique du district ; places louées à la semaine ; boutiques (5 t) et dépôts (50 t)
+const MARKET = {
+  placeRentWeek: 10,         // loyer d'une place, par semaine
+  capitalShops: 20,          // marché de départ : 20 places à la capitale
+  townShops: 0,              // un nouveau bourg a son terrain de marché, à aménager (extension)
+  shopT: 5, depotT: 50,      // capacité d'une boutique (12 m², 25 m² avec les allées) et d'un dépôt de bois (100 m², 300 m²)
+  maxShare: 0.25,            // un commerçant ne tient pas plus de 25 % des places d'un marché
+  unpaidWeeks: 4,            // une place impayée 4 semaines est reprise
+  rushRelief: 1.25,          // comptoir de dépannage : dans un bourg sans commerçant, la Société vend directement à +25 %
+  // Parts de marché : chaque commerçant attire une part de la demande = ses places × (prix le plus bas ÷ son prix)^4.
+  // Il ne vend pas plus que son stock : ce qu'il ne peut pas servir se reporte sur les autres. 10 % plus cher : 68 % du poids.
+  priceElasticity: 4,
+  shareRounds: 8,            // tours de report de la demande d'un commerçant en rupture vers les autres
+  // Ordre d'attribution des places libres (réforme future du Commerce : 'queue', 'seniority', 'auction')
+  allocation: ['incumbents', 'queue'],
+};
+// Ce que les colons ont apporté en 1860 : le premier stock des commerçants
+const START_MARKET = { food: 400, consumerGoods: 150 };
+
+// Agrandissement des sites : chaque niveau ajoute 50 % de postes, à prix fixe (BUILDING : bâtiment de 10 niveaux, extensions au-delà)
+// ---------- Société nationale de distribution (entreprise publique) ----------
+// Elle importe ce que l'État commande, détient les stocks du port et des entrepôts (biens d'équipement, intermédiaires,
+// matériaux, vivres des camps) et les revend au coût rendu plus sa marge à qui en a besoin : chantiers de l'État,
+// entreprises publiques, sociétés privées. Les commerçants privés gardent les biens de consommation des ménages.
+const DISTRIBUTION = {
+  name: 'Société nationale de distribution',
+  capitalShare: 0.5,     // capital de départ : la moitié du Trésor à son lancement (tout l'approvisionnement passe par elle)
+  capital: 30000,        // capital d'une partie ancienne (la Société existait avant cette règle)
+  margin: 0.05,          // marge de distribution sur le coût rendu
+  recapital: 10000,      // recapitalisation par le Trésor, à la demande du joueur
+  forecastWeeks: 4,      // prévision de la demande : moyenne des ventes des 4 dernières semaines
+  coverWeeks: 3,         // elle importe de quoi couvrir le délai de livraison plus 3 semaines de ventes
+  keepCashShare: 0.2,    // elle garde un cinquième de son capital en caisse pour les besoins de l'État
+  noForecastImport: ['fish'], // le poisson vient des pêcheries du pays : la Société n'en importe pas sur prévision
+  // 2. Soldes : un stock qui dort (plus de 26 semaines de ventes, ou rien ne se vend) est vendu 30 % moins cher
+  clearanceWeeks: 26,
+  clearanceDiscount: 0.3,
+  // 3. Vieux stock : ce qu'elle garde depuis plus de 26 semaines malgré les soldes (déstockage manqué), au-delà des réserves de
+  // l'État, part à l'export en priorité (contrats et accords), avant le stock des producteurs
+  oldStockWeeks: 26,
+};
+
+// Valeurs de départ, à calibrer
+// Le fret et la traversée dépendent de la route (ROUTES) ; la route la moins chère, rendu au dépôt, est choisie
+const IMPORT = {
+  shipCapacityT: 150,  // cargaison maximale d'un navire
+  loadingWeeks: 1,     // chargement au port d'origine
+  shipNames: ['Albatros', 'Mouette', 'Étoile du Sud', 'Fortune', 'Hirondelle', 'Alcyon',
+              'Persévérance', 'Cormoran', 'Vigilante', 'Espérance', 'Goéland', 'Concorde'],
+};
+
+// Sans quai, on décharge à la plage par chaloupes : capacité faible
+const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPerWeek: 25 };
+// Vocation d'un port (Transports › Ports et navires)
+const PORT_VOCATIONS = { mixed: 'Polyvalent', import: 'Import', export: 'Export' };
+// Vocation d'un entrepôt (Transports › Entrepôts)
+const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', collect: 'Collecte', distrib: 'Distribution', goods: 'Dédié' };
+// Niveaux d'un port : déchargement (t par semaine), entrepôt du port (t), fonctionnement (dockers, entretien) et postes
+const PORT_LEVELS = {
+  beach:    { name: 'Débarquement sur la plage', unload: 25,  capacityT: 300,  opexMonth: 0,    staff: {} },
+  jetty:    { name: 'Quai sauvage',              unload: 60,  capacityT: 300,  opexMonth: 250,  staff: { N: 2 } },
+  port:     { name: 'Port initial',              unload: 150, capacityT: 600,  opexMonth: 800,  staff: { Q: 1, N: 6 } },
+  extended: { name: 'Port agrandi',              unload: 400, capacityT: 2000, opexMonth: 1800, staff: { Q: 2, N: 14 } },
+};
+// Fret selon le port d'arrivée : un port proche du côté d'où vient le navire paie moins de fret et attend moins
+// (côté de la carte par route maritime ; jusqu'à ±15 % de fret, une semaine de plus pour le côté opposé)
+const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west', far: 'south' };
+const PORT_FREIGHT = { near: 0.85, far: 1.15, extraWeekBeyond: 0.6 };
+// Cabotage : petit navire côtier entre deux ports, fret bas par tonne
+const CABOTAGE = { freightPerTon: 3, weeks: 1 };
+
+// Transport à terre hors route : charrettes à bœufs à la vitesse de marche
+const TRANSPORT = { startCarts: 10, cartTons: 1, driverWageMonth: WAGES.N };
+// Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).
+// Le gain des routes vient surtout de la charge et de la régularité.
+const CART_SURFACE = {
+  offroad: { name: 'hors piste',      speed: 0.4, load: 0.5 },  // ~12 km par jour, sur terrain plat
+  track:   { name: 'piste',           speed: 0.7, load: 1 },    // ~20 km par jour
+  paved:   { name: 'route empierrée', speed: 0.9, load: 1.5 },  // ~27 km par jour, praticable toute l'année
+};
+// Coût d'une charrette (attelage et charretier) par jour de route : hors piste, 0,5 t à 12 km/j → 0,7 par tonne et par km
+const CART_DAY_COST = 4.2;
+// Tarif du charroi : l'aller et le retour de la charrette, une demi-journée de chargement et de déchargement,
+// et 10 % pour l'usure de l'attelage et de la charrette
+const CART_TARIFF = { roundTrip: 2, handlingDays: 0.5, wear: 0.1 };
+// Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
+const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
+// Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte
+// (les sites primaires ont leur propre tampon, SITE_BUFFER)
+const SITE_STORAGE_T = 60;
+
+// Prix de référence
+const PRICES = {
+  grain: 0.25, fish: 1,                   // par kg
+  rawWood: 8, sawnWood: 28, limestone: 5, // par tonne
+  bricks: 30,                             // les 1 000
+};

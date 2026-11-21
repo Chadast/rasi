@@ -535,9 +535,63 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261268';
+    const VERSION = '20261269';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
-    for (const f of ['data.js', 'sim.js', 'ui.js']) {
+    const SCRIPTS = [
+      'data_core.js',
+      'data_population.js',
+      'data_production.js',
+      'data_diplomatie_exterieur.js',
+      'data_freight_logistique_commerce_prix.js',
+      'data_projets.js',
+      'data_construction.js',
+      'data_carte_espace.js',
+      'data_research.js',
+      'data_institutions_publiques.js',
+      'sim_core.js',
+      'sim_map.js',
+      'sim_state.js',
+      'sim_save.js',
+      'sim_logistics.js',
+      'sim_trade.js',
+      'sim_diplomacy.js',
+      'sim_finance.js',
+      'sim_labor.js',
+      'sim_government.js',
+      'sim_construction.js',
+      'sim_roads.js',
+      'sim_population.js',
+      'sim_households.js',
+      'sim_market.js',
+      'sim_production.js',
+      'sim_enterprises.js',
+      'sim_private.js',
+      'sim_research.js',
+      'sim_prospection.js',
+      'sim_space.js',
+      'sim_alerts.js',
+      'sim_journal.js',
+      'sim_plan.js',
+      'ui_clock_view.js',
+      'ui_dialogs.js',
+      'ui_map.js',
+      'ui_panels.js',
+      'ui_directions_research.js',
+      'ui_secretariats.js',
+      'ui_bureaux.js',
+      'ui_prospection.js',
+      'ui_finance.js',
+      'ui_economy.js',
+      'ui_enterprises_trade.js',
+      'ui_contracts.js',
+      'ui_labor_goods.js',
+      'ui_summaries.js',
+      'ui_catalog_projects.js',
+      'ui_sheets.js',
+      'ui_actions.js',
+      'ui_main.js'
+    ];
+    for (const f of SCRIPTS) {
       const s = document.createElement('script');
       s.src = f + '?v=' + v;
       s.async = false; // dans l'ordre

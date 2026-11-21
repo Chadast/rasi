@@ -1,0 +1,160 @@
+'use strict';
+// Rasi – noyau de la simulation : outils (arrondis, formats, cases, aléa), objet d'état, avance du jour et tick hebdomadaire.
+
+// sim.js – état du jeu, génération de la carte, boucle hebdomadaire, journal des choix, sauvegarde (le rendu est dans ui.js).
+
+// ================= Outils =================
+const S = MAP.size;
+const idx = (x, y) => y * S + x;
+const inMap = (x, y) => x >= 0 && y >= 0 && x < S && y < S;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// Formateurs créés une seule fois (toLocaleString en recrée un à chaque appel, ce qui coûte cher dans les tableaux)
+const NUM_FR = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+// Au centième quand le nombre n'est pas entier (productivités, tonnages, prix unitaires, pourcentages) ;
+// au-delà de 1 000, à l'unité (sommes d'argent, grands tonnages) ; jamais « −0 »
+const fmt = n => { const v = Math.abs(n) >= 1000 ? Math.round(n) : Math.round(n * 100) / 100; return NUM_FR.format(v === 0 ? 0 : v); };
+// Texte venu de l'extérieur (saisi par le joueur, ou lu dans un fichier importé) : jamais interprété comme du HTML
+const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+// Personnes : toujours en entier (pas de demi-humain), partout, journal CSV compris
+const fmtP = n => fmt(Math.round(n));
+const fmtSigned = n => (fmt(Math.abs(n)) === '0' ? '' : n > 0 ? '+' : '−') + fmt(Math.abs(n));
+const cellName = c => 'ABCDEFGHIJKLMNOPQRST'[c.x] + (c.y + 1);
+const cellAt = (x, y) => (inMap(x, y) ? state.cells[idx(x, y)] : null);
+const isLandCell = c => c && c.terrain !== 'sea';
+
+// Aléatoire déterministe (mulberry32)
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Bruit de valeur lissé : grille de valeurs aléatoires interpolées, pas en cases
+function makeNoise(rng, step) {
+  const n = Math.ceil(S / step) + 2;
+  const lattice = [];
+  for (let i = 0; i < n * n; i++) lattice.push(rng());
+  const v = (i, j) => lattice[j * n + i];
+  const smooth = t => t * t * (3 - 2 * t);
+  return function (x, y) {
+    const gx = x / step, gy = y / step;
+    const x0 = Math.floor(gx), y0 = Math.floor(gy);
+    const fx = smooth(gx - x0), fy = smooth(gy - y0);
+    const top = v(x0, y0) + (v(x0 + 1, y0) - v(x0, y0)) * fx;
+    const bot = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * fx;
+    return top + (bot - top) * fy;
+  };
+}
+
+// ================= État =================
+let state = null;
+const dateOf = day => new Date(Date.UTC(START.year, 0, 1 + day));
+const DATE_SHORT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+const DATE_LONG = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+// Une date hors de portée (échéance absurde, valeur manquante) s'affiche « — » au lieu de faire planter la page
+const shortDate = day => { const t = dateOf(day); return isNaN(t.getTime()) ? '—' : DATE_SHORT.format(t); };
+const qtyLabel = (good, q) => `${fmt(q)} ${GOODS[good].unit}`;
+// Tonnes ↔ unités d'un bien (vivres en sacs de 100 kg, poisson en kg)
+const tOf = (g, q) => q * GOODS[g].tons;
+const qOf = (g, t) => t / GOODS[g].tons;
+// Poids d'une cargaison quand le bien ne se compte pas en tonnes (outils, biens de consommation : caisses de 50 kg)
+const tonsNote = (good, q) => GOODS[good].unit === 't' || GOODS[good].migrants ? '' : ` (${fmt(q * GOODS[good].tons)} t)`;
+// « 300 t de bois scié », mais « 5 charrettes à bœufs » et « 1 équipe de 5 ouvriers qualifiés (Q) »
+const cargo = (good, q) => GOODS[good].fleet || GOODS[good].migrants ? `${fmt(q)} × ${GOODS[good].name.charAt(0).toLowerCase() + GOODS[good].name.slice(1)}` : `${qtyLabel(good, q)} ${ofGood(good)}`;
+
+function addLog(msg) {
+  state.log.unshift({ day: state.day, msg });
+  if (state.log.length > 40) state.log.length = 40;
+}
+
+// ================= Boucle hebdomadaire =================
+// L'horloge avance d'un jour ; tous les 7 jours, le tick hebdomadaire s'exécute
+function advanceDay() {
+  // Veille d'une semaine : on garde l'état, pour pouvoir la rejouer si elle s'interrompt sur une erreur
+  if ((state.day + 1) % 7 === 0) { tickBackup = JSON.stringify(state); tickStep = 'début de semaine'; }
+  state.day += 1;
+  deliverArrivals();
+  // Journal des choix : un relevé le premier jour de chaque mois, même sans choix du joueur (séries sans trou)
+  if (gameDate().getUTCDate() === 1) recordChoice('Relevé mensuel', `relevé du ${shortDate(state.day)}`);
+  if (gameDate().getUTCDate() === 1 && gameDate().getUTCMonth() === ANNUAL_PLAN.month) annualPlanOpen();
+  if (gameDate().getUTCDate() === 1 && gameDate().getUTCMonth() === 0) { const P = planOf(planYearNow()); if (P && !P.launched) launchAnnualPlan(P); }
+  if (state.day % 7 === 0) tick();
+  else { renderHud(); renderMap(); }
+}
+
+// Reprise après erreur : l'état d'avant la semaine, et l'étape en cours (lus par l'horloge, dans ui.js)
+let tickStep = null, tickBackup = null;
+function tick() {
+  auditMark('between');  //    ce qui a bougé entre deux semaines (décisions du joueur)
+  state.week += 1;     // 1. la date a avancé jour par jour : compter la semaine
+  const year = gameDate().getUTCFullYear();
+  if (state.lastYear && year > state.lastYear) { yearlyChoiceReview(state.lastYear); indexWages(); }
+  if (!state.cpiBase) state.cpiBase = basketCost();
+  if (gameDate().getUTCDate() <= 7) state.cpiHist = [...(state.cpiHist || []), { day: state.day, v: priceIndex(), w: state.wageIndex || 1 }].slice(-120);
+  state.lastYear = year;
+  //    les flux de la semaine (douane, quai, ventes…) ont été remis à zéro au dernier paiement
+  if (state.gw && Object.keys(state.gw).length) state.goodsHist = [state.gw, ...(state.goodsHist || [])].slice(0, 4);
+  state.gw = {};
+  rollSales();
+  for (const t in state.enterprises) state.enterprises[t].week = emptyAccounts();
+  for (const x of state.firms) x.week = emptyAccounts();
+  state.snd.week = { sales: 0, cogs: 0, purchases: 0 };
+  // Chaque étape est suivie par l'audit de la monnaie : un écart dit où l'argent apparaît ou disparaît
+  const steps = [
+    ['foundingWeek', foundingWeek],       //    fondation de l'État : ministères fondés à leur date, cérémonies
+    ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
+    ['updateDistricts', updateDistricts], //    districts : un bourg de 1 000 habitants prend les cases autour de lui
+    ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
+    ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
+    ['worksCapWeek', worksCapWeek],       //    plafond annuel des Travaux publics : exercice, suspensions et reprises
+    ['annualPlanWeek', annualPlanWeek],   //    objectifs annuels : écran du 1er octobre, préparation, démarrage du programme au 1er janvier
+    ['startQueued', startQueued],         //    file des Travaux publics : les chantiers en attente démarrent s'il y a de la place
+    ['advanceShips', advanceShips],       // 2. navires et caravanes d'importation
+    ['immigrate', immigrate],             //    canaux d'immigration, fins de contrat
+    ['progressMissions', progressMissions], //  missions commerciales : coût, retour avec des offres
+    ['negotiationAnswers', negotiationAnswers], // réponses des partenaires aux contre-propositions
+    ['foreignVisits', foreignVisits],     //    missions étrangères venues d'elles-mêmes
+    ['roadsWeek', roadsWeek],             //    entretien des routes empierrées
+    ['unloadPort', unloadPort],           // 3. déchargement au port
+    ['logistics', logistics],             // 4. logistique automatique : besoins, entrepôts, importations, exportations
+    ['transportGoods', transportGoods],   //    les charrettes partent
+    ['transportWeek', transportWeek],     //    société de transport : charretiers, achats de charrettes
+    ['produce', produce],                 // 5. production locale et prospections
+    ['domesticPricesWeek', domesticPricesWeek], // prix intérieurs : l'offre locale face à la demande intérieure
+    ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
+    ['landWeek', landWeek],               //    espace : poisson qui se reconstitue, indépendants chassés
+    ['residenceWeek', residenceWeek],     //    où vivent les gens : chacun va habiter près de son travail
+    ['merchantsWeek', merchantsWeek],     //    commerçants : places, entrées et sorties, réassort, prix
+    ['households', households],           //    ménages : revenus, panier, achats chez les commerçants
+    ['housingWeek', housingWeek],         //    logement : places bâties et entretenues sur l'épargne, abris du quai
+    ['vacancies', () => { state.vacancyWeeks = vacancies().total >= 5 ? (state.vacancyWeeks || 0) + 1 : 0; }],
+    ['workSites', workSites],             // 6. chantiers
+    ['settleStateUse', settleStateUse],   //    rapprochement des stocks et de leurs propriétaires
+    ['treasuryAdvances', treasuryAdvances], //  avances du Trésor aux entreprises à court de trésorerie, et remboursements
+    ['firmsOverdraft', firmsOverdraft],   //    les sociétés privées à court empruntent à l'épargne
+    ['payDividends', payDividends],       //    dividendes du mois
+    ['expansionProgramsWeek', expansionProgramsWeek], //  chantiers programmés par les répartitions annuelles, à leur échéance
+    ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
+  ];
+  let cash0 = publicCash();
+  for (const [name, fn] of steps) { tickStep = name; fn(); auditMark(name); cash0 = ledgerMark(name, cash0); }
+  for (const [name, fn] of [
+    ['auditWeek', auditWeek],             //    audit de la monnaie : la semaine, et le mois quand il change
+    ['producerCostsWeek', producerCostsWeek], // coût de revient des producteurs (8 dernières semaines) ; courbe des prix
+    ['recordStats', recordStats],         //    statistiques de la semaine
+    ['alertsWeek', alertsWeek],           //    suivis des alertes (quai saturé, solde négatif)
+    ['treasuryDefaultWeek', treasuryDefaultWeek], // défaut du Trésor : pause et Finances à l'entrée d'un épisode
+    ['computeCoverage', computeCoverage], //    la couverture suit le budget de l'Intérieur
+    ['updateMorale', updateMorale],       //    loyauté des ministères, mécontentement
+    ['checkThresholds', checkThresholds], // 8. seuils et dossiers des ministères
+    ['recommendationsWeek', recommendationsWeek], // rapports spontanés des ministres (selon leur compétence)
+  ]) { tickStep = name; fn(); }
+  tickStep = null;     //    la semaine est complète : plus rien à défaire
+  tickBackup = null;
+  render();            // 9. redessiner
+}

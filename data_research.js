@@ -1,0 +1,74 @@
+'use strict';
+// Rasi – données de la recherche : étapes, réglages et améliorations (TECHS) de la première tranche.
+
+// Étapes d'une recherche : quarts de l'effort (alerte « étape franchie »)
+const RESEARCH_STAGES = [
+  { share: 0.25, name: 'Relevés et premiers essais', where: 'sur un site de la filière, dans le pays', what: 'on observe le travail tel qu’il se fait et on essaie la nouvelle méthode sur une petite parcelle ou un atelier' },
+  { share: 0.5, name: 'Essais comparés', where: 'sur deux sites de la filière', what: 'la nouvelle méthode tourne à côté de l’ancienne ; on compte ce qu’elle rapporte et ce qu’elle coûte' },
+  { share: 0.75, name: 'Mise au point', where: 'au bureau de la recherche (ou au siège du ministère de tutelle)', what: 'on corrige ce qui casse ou ne tient pas au climat, on écrit la méthode' },
+  { share: 1, name: 'Au point', where: 'partout où un site de la filière existe', what: 'l’amélioration est prête : chaque site l’adopte (modernisation) et monte en rendement avec la pratique' },
+];
+
+// ---------- Recherche, première tranche (phase 5) ----------
+// Pas de points communs : chaque amélioration avance par l'apprentissage (la production cumulée de son secteur) et par des
+// programmes de recherche lancés par le ministère de la Recherche, avec 1, 2 ou 3 équipes et un rythme (choix fondateurs revus, lot 2).
+// effort : en monnaie, au rythme normal (months) ; output : production par ouvrier ; inputs : intrants par unité produite.
+// Une amélioration acquise s'adopte site par site (modernisation) ; son rendement part de 70 % et monte à 100 % avec la pratique.
+// Patch 2, lot 5 : ces techniques existent ailleurs en 1860, mais les adapter à Rasi (climat, sols, bêtes de trait, matériaux
+// locaux) demande des spécialistes, des essais ratés et plusieurs années. La recherche mobilise des gens et coûte cher.
+const RESEARCH = {
+  learnShare: 0.005,      // apprentissage : 0,5 % de la valeur produite par le secteur compte comme effort de recherche
+  // Un programme est une quantité de travail (l'effort qui reste) ; on choisit le nombre d'équipes et le rythme. Une équipe seule,
+  // au rythme normal, coûte ses salaires (programTeam) et ses essais : l'effort étalé sur le rythme normal, acheté en vrais biens
+  // (trialGoods). Deux équipes ne vont pas deux fois plus vite : elles refont en partie les mêmes essais.
+  teamTime: [1, 0.6, 0.45], // durée avec 1, 2, 3 équipes, par rapport à une équipe seule (2 équipes : 60 % du temps ; 3 : 45 %)
+  // Rythme : l'urgence fait le même travail en moins de temps. Les mêmes équipes font des heures supplémentaires (majorées),
+  // touchent une prime de stress, et les biens des essais s'achètent d'un coup au lieu d'être étalés (pertes, doublons : bulk)
+  paces: {
+    normal: { name: 'Normal',      time: 1,    stress: 0,    bulk: 0 },
+    urgent: { name: 'Urgent',      time: 0.75, stress: 0.15, bulk: 0.15 }, // 75 % du temps ; prime de stress 15 % du salaire ; 15 % de biens en plus
+    rush:   { name: 'Très urgent', time: 0.6,  stress: 0.3,  bulk: 0.3 },  // 60 % du temps ; prime de stress 30 % ; 30 % de biens en plus
+  },
+  overtimePremium: 0.5,   // heures supplémentaires payées 50 % de plus que l'heure normale
+  // Essais : la valeur de l'effort s'achète en outils et en biens de consommation (part de la valeur, comptée au prix mondial),
+  // pris aux entrepôts à portée du Bureau de la recherche ; s'ils manquent, l'équipe attend (payée) et le programme ralentit
+  trialGoods: { tools: 0.5, consumerGoods: 0.5 },
+  trialStockWeeks: 4,     // le dépôt de la recherche vise 4 semaines d'essais en stock, plus la traversée si le bien s'importe (comme un atelier)
+  effortFactor: 4,        // effort d'une amélioration : 4 fois sa valeur de base (la charrue attelée : 3 500 → 14 000)
+  monthsFactor: 2,        // rythme normal : 2 fois sa durée de base (6 à 18 mois deviennent 12 à 36)
+  programTeam: { D: 1, T: 2, N: 4 }, // une équipe : 1 diplômé, 2 techniciens et 4 ouvriers, pris sur les actifs libres, payés par le Trésor ;
+                          // il travaille avec les équipes qu'on peut pourvoir, et se met en pause s'il n'en pourvoit aucune
+  adoptCost: 500,         // modernisation d'un site, par niveau du site (payée par son entreprise)
+  trainingWeeks: 4,       // à l'adoption, 4 semaines de formation des ouvriers…
+  trainingCut: 0.25,      // … pendant lesquelles le site produit 25 % de moins
+  adoptNeeds: ['T', 'Q'], // pour adopter, le site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
+  startYield: 0.5,        // rendement d'une amélioration à l'adoption (50 % de l'effet), puis 100 % après 12 mois d'activité
+  practiceMonths: 12,     // mois d'activité pour atteindre 100 %
+};
+const TECHS = {
+  axes:        { type: 'logging',   name: 'Haches et coins de qualité', description: 'Des haches d’acier trempé et des coins de fer au lieu des outils de traite : l’abattage va plus vite et les manches cassent moins.', effect: { output: 0.15 }, effort: 1500, months: 6 },
+  oxSkidding:  { type: 'logging',   name: 'Débardage par bœufs', description: 'Des attelages de bœufs tirent les grumes jusqu’à la piste au lieu de les rouler à bras : moins d’hommes au débardage, plus au front de coupe.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['axes'] },
+  silviculture: { type: 'logging', name: 'Sylviculture', description: 'Pépinières, plantations et parcelles replantées sur une rotation de 30 ans : la forêt se régénère au lieu de reculer. Le nombre de bûcherons se règle sur ce que la forêt rend chaque année.', effect: { regrowth: true }, effort: 3000, months: 12, requires: ['axes'] },
+  crosscutSaw: { type: 'logging',   name: 'Scie passe-partout', description: 'Une scie de travers à deux hommes pour abattre et tronçonner au ras du sol : moins de bois perdu en copeaux, des billes de longueur régulière.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['oxSkidding'] },
+  blasting:    { type: 'quarry',    name: 'Poudre de mine', description: 'La poudre noire fend le banc de calcaire en gros blocs au lieu du pic et de la masse : beaucoup plus de pierre par journée.', effect: { output: 0.25 }, effort: 2500, months: 9 },
+  winches:     { type: 'quarry',    name: 'Treuils et plans inclinés', description: 'Des treuils à bras et des plans inclinés remontent les blocs du fond de la carrière : on exploite plus profond sans perdre d’hommes au portage.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['blasting'] },
+  seeds:       { type: 'farm',      name: 'Semences adaptées au climat', description: 'Des variétés de céréales et de tubercules choisies pour la saison des pluies et la chaleur, sélectionnées sur les parcelles d’essai.', effect: { output: 0.15 }, effort: 2000, months: 12 },
+  plough:      { type: 'farm',      name: 'Charrue attelée', description: 'Une charrue tirée par des bœufs remplace la houe : un homme retourne bien plus de terre dans la journée.', effect: { output: 0.25 }, effort: 3500, months: 18, requires: ['seeds'] },
+  fallow:      { type: 'farm',      name: 'Rotation et jachère', description: 'Les cultures tournent d’une année à l’autre et une partie des champs se repose : la terre s’épuise moins vite.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['plough'] },
+  cottonNets:  { type: 'fishery',   name: 'Filets de coton', description: 'Des filets de coton tressé, plus légers et plus grands que les filets de fibres : plus de poisson par sortie.', effect: { output: 0.2 }, effort: 1200, months: 6 },
+  sailCanoe:   { type: 'fishery',   name: 'Pirogue à voile', description: 'Une voile sur la pirogue : on va plus loin au large, plus vite, et on rentre avec la brise.', effect: { output: 0.25 }, effort: 2500, months: 12, requires: ['cottonNets'] },
+  screwPress:  { type: 'palm',      name: 'Pressoir à vis', description: 'Un pressoir à vis en bois et fer remplace le foulage au pied : on tire plus d’huile de chaque régime.', effect: { output: 0.25 }, effort: 2500, months: 12 },
+  clarifying:  { type: 'palm',      name: 'Clarification de l’huile', description: 'L’huile est décantée et chauffée avant d’être mise en fûts : moins de pertes, une huile qui se garde et se vend mieux.', effect: { output: 0.1 }, effort: 1500, months: 9, requires: ['screwPress'] },
+  temperedSaws: { type: 'sawpit',   name: 'Scies trempées', description: 'Des lames de scie trempées qui gardent leur voie plus longtemps : moins d’affûtage, plus de planches par jour.', effect: { output: 0.15 }, effort: 1500, months: 9 },
+  cuttingPlan: { type: 'sawpit',    name: 'Débit rationnel des grumes', description: 'Chaque grume est tracée avant d’être sciée pour en tirer le plus de planches : moins de bois brut perdu en chutes.', effect: { inputs: { rawWood: -0.15 } }, effort: 2000, months: 12, requires: ['temperedSaws'] },
+  coveredKilns: { type: 'charcoal', name: 'Meules couvertes', description: 'Des meules mieux couvertes de terre et de feuilles, mieux surveillées : moins de bois brûle pour rien.', effect: { inputs: { rawWood: -0.2 } }, effort: 1500, months: 9 },
+  brickKilns:  { type: 'charcoal',  name: 'Fours à charbon en briques', description: 'Des fours en briques remplacent les meules de terre : la cuisson se règle, le charbon est meilleur et il faut moins de bois.', effect: { output: 0.15, inputs: { rawWood: -0.15 } }, effort: 3000, months: 12, requires: ['coveredKilns'] },
+  bellows:     { type: 'bloomery',  name: 'Soufflets à double effet', description: 'Des soufflets à double effet donnent un vent continu au bas fourneau : le feu est plus chaud et la loupe se forme plus vite.', effect: { output: 0.2 }, effort: 2500, months: 12, requires: ['coveredKilns'] },
+  roasting:    { type: 'bloomery',  name: 'Grillage du minerai', description: 'Le minerai est grillé et concassé avant d’entrer au fourneau : moins de minerai et de charbon pour une tonne de fer.', effect: { inputs: { ironOre: -0.15, charcoal: -0.1 } }, effort: 3000, months: 12, requires: ['bellows'] },
+  dies:        { type: 'toolworks', name: 'Étampes et gabarits', description: 'Des étampes et des gabarits pour forger les pièces courantes en série : un forgeron fait plus d’outils dans la journée.', effect: { output: 0.2 }, effort: 1500, months: 9 },
+  scrap:       { type: 'toolworks', name: 'Récupération des chutes', description: 'Les chutes de fer et les vieux outils sont refondus à la forge : il faut moins de fer neuf par caisse d’outils.', effect: { inputs: { iron: -0.15 } }, effort: 1500, months: 9, requires: ['dies'] },
+  moulds:      { type: 'brickworks', name: 'Moules multiples', description: 'Des moules à plusieurs briques et une aire de séchage couverte : plus de briques moulées par ouvrier.', effect: { output: 0.2 }, effort: 1200, months: 6 },
+  continuousKiln: { type: 'brickworks', name: 'Four à feu continu', description: 'Un four où le feu avance de chambre en chambre sans s’éteindre : la cuisson demande bien moins de bois.', effect: { inputs: { rawWood: -0.3 } }, effort: 3000, months: 12, requires: ['moulds'] },
+};
+// Adapter une technique à Rasi : effort × 4, rythme normal × 2 (RESEARCH.effortFactor, RESEARCH.monthsFactor)
+for (const T of Object.values(TECHS)) { T.effort *= RESEARCH.effortFactor; T.months *= RESEARCH.monthsFactor; }

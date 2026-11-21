@@ -1,0 +1,323 @@
+'use strict';
+// Rasi – données des projets : concessions, catégories, gabarits de chantiers (PROJECTS), résidence, bourgs.
+
+// Concessions : un investisseur privé qui veut exploiter une palmeraie, une pêcherie ou une forêt en fait la demande au ministère de tutelle
+const CONCESSION = { types: ['palm', 'fishery', 'logging'], refusedWaitWeeks: 13 }; // après un refus, il attend un trimestre
+
+// ---------- Gabarits de projets ----------
+// ministry : ministère porteur (coûts et suivi dans son CAPEX) ; les Travaux publics sont maître d'œuvre de tout
+// labor : mois-hommes par qualification et effectif maximal simultané
+// site : 'coast' = case de terre au bord de la mer
+// Familles de chantiers, pour parcourir le catalogue
+const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 'Ports', administration: 'Administration', urbanisme: 'Urbanisme' };
+const PROJECTS = {
+  // Agrandissement d'un port initial : 400 t par semaine à quai, entrepôt de 2 000 t
+  portExpand: {
+    name: 'Agrandissement du port',
+    ministry: 'transport', cat: 'ports',
+    description: 'Nouveaux quais, grues à bras, magasins : 400 t par semaine à quai et un entrepôt de 2 000 t.',
+    site: 'coast', repeatable: true, hidden: true,
+    materials: { sawnWood: 300, limestone: 1000, bricks: 120, tools: 40 },
+    labor: { N: { monthMen: 120, max: 25 }, Q: { monthMen: 40, max: 8 } },
+    effect: { portLevel: 'extended' },
+  },
+  // Quai sauvage : un appontement de bois sur pilotis, sans maçonnerie, en attendant le port moderne
+  jetty: {
+    cat: 'ports',
+    name: 'Quai sauvage',
+    ministry: 'transport',
+    description: 'Appontement de bois sur pilotis, sans maçonnerie : 60 t par semaine au lieu de 25 sur la plage, pour un dixième du prix d’un port. Sur la plage du débarquement, il accélère le débarquement ; ailleurs sur la côte, il ouvre un petit point d’arrivée. Un port moderne pourra ensuite s’y bâtir.',
+    site: 'coast', repeatable: true,
+    materials: { sawnWood: 30, tools: 5 },
+    labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 2, max: 2 } },
+    effect: { jetty: 60 },
+  },
+  port: {
+    cat: 'ports',
+    name: 'Port initial',
+    ministry: 'transport',
+    description: 'Quai, appontement et entrepôt : multiplie la capacité de déchargement des navires. On peut en bâtir plusieurs : chaque port reçoit les importations destinées à sa région.',
+    site: 'coast', repeatable: true, laterName: 'Port secondaire',
+    materials: { sawnWood: 300, limestone: 600, tools: 20 },
+    labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
+    effect: { unloadTPerWeek: 150 },
+  },
+  // Exploitations : construites par les Travaux publics, exploitées en régie par l'Économie (FACILITIES)
+  // site : 'forest' = case boisée ; 'limestone' = gisement de calcaire reconnu par prospection ; 'land' = toute case de terre
+  logging: {
+    cat: 'production',
+    name: 'Exploitation forestière',
+    ministry: 'agriculture',
+    description: 'Coupe et débardage : du bois brut sur une case boisée.',
+    site: 'forest', repeatable: true,
+    materials: { tools: 10, sawnWood: 5 },
+    labor: { N: { monthMen: 6, max: 6 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'logging' },
+  },
+  quarry: {
+    cat: 'production',
+    name: 'Carrière de calcaire',
+    ministry: 'mines',
+    description: 'Extraction de calcaire sur un gisement reconnu par prospection.',
+    site: 'limestone', repeatable: true,
+    materials: { tools: 15, sawnWood: 10 },
+    labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 2, max: 2 } },
+    effect: { facility: 'quarry' },
+  },
+  toolworks: {
+    cat: 'production',
+    name: 'Forge',
+    ministry: 'industry',
+    description: 'Un forgeron et son aide : des outils faits avec du fer en barre (importé ou du bas fourneau) et du charbon de bois. Dans un bourg ou au débarquement, près de ses clients.',
+    site: 'town', repeatable: true,
+    materials: { sawnWood: 10, bricks: 4, tools: 3 },
+    labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 2, max: 1 } },
+    effect: { facility: 'toolworks' },
+  },
+  charcoal: {
+    cat: 'production',
+    name: 'Charbonnerie',
+    ministry: 'industry',
+    description: 'Meules de charbonniers en lisière de forêt : 6 t de bois brut pour 1 t de charbon de bois, l’énergie du bas fourneau, de la forge et plus tard de la savonnerie. On transforme près de l’intrant le plus lourd.',
+    site: 'forestEdge', repeatable: true,
+    materials: { tools: 6, sawnWood: 2 },
+    labor: { N: { monthMen: 4, max: 4 } },
+    effect: { facility: 'charcoal' },
+  },
+  ironMine: {
+    cat: 'production',
+    name: 'Mine de fer',
+    ministry: 'mines',
+    description: 'Galeries et boisages sur un gisement de fer confirmé par une étude détaillée : du minerai pour le bas fourneau.',
+    site: 'iron', repeatable: true,
+    materials: { tools: 20, sawnWood: 25 },
+    labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 3, max: 2 } },
+    effect: { facility: 'ironMine' },
+  },
+  bloomery: {
+    cat: 'production',
+    name: 'Bas fourneau',
+    ministry: 'industry',
+    description: 'Fourneau de terre et de briques : 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre. Près de la mine ou de la forêt (le charbon est l’intrant le plus lourd).',
+    site: 'land', repeatable: true,
+    materials: { bricks: 15, clay: 20, tools: 8, sawnWood: 5 },
+    labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } },
+    effect: { facility: 'bloomery' },
+  },
+  soapworks: {
+    cat: 'production',
+    name: 'Savonnerie',
+    ministry: 'industry',
+    description: 'Chaudrons et cendre de bois : du savon d’huile de palme pour les ménages et les dispensaires. Il réduit le risque de fièvres. Dans un bourg ou au débarquement.',
+    site: 'town', repeatable: true,
+    materials: { bricks: 4, sawnWood: 6, tools: 3 },
+    labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'soapworks' },
+  },
+  dispensaryExtra: {
+    cat: 'administration', name: 'Dispensaire de district', ministry: 'health', repeatable: true,
+    description: 'Un dispensaire de plus, en briques : soins pleins à 5 km, rien au-delà de 10 km. Il faut d’abord le premier dispensaire (le ministère de la Santé).',
+    site: 'land', materials: { bricks: 12, sawnWood: 8, limestone: 8, tools: 3 }, labor: { N: { monthMen: 8, max: 5 }, Q: { monthMen: 3, max: 2 } }, effect: { office: 'dispensary' },
+  },
+  clayPit: {
+    cat: 'production',
+    name: 'Carrière d’argile',
+    ministry: 'mines',
+    description: 'Extraction d’argile sur un gisement reconnu : la matière de la briqueterie.',
+    site: 'clay', repeatable: true,
+    materials: { tools: 6, sawnWood: 3 },
+    labor: { N: { monthMen: 4, max: 4 } },
+    effect: { facility: 'clayPit' },
+  },
+  brickworks: {
+    cat: 'production',
+    name: 'Briqueterie',
+    ministry: 'industry',
+    description: 'Moules, aire de séchage et four : 20 000 briques par mois pour 40 t d’argile et 15 t de bois. Près de l’argile. Les briques bâtissent les bureaux, les entrepôts durables et les ports agrandis.',
+    site: 'land', repeatable: true,
+    materials: { tools: 6, sawnWood: 10, limestone: 10 },
+    labor: { N: { monthMen: 8, max: 5 }, Q: { monthMen: 2, max: 1 } },
+    effect: { facility: 'brickworks' },
+  },
+  farm: {
+    cat: 'production',
+    name: 'Ferme vivrière',
+    ministry: 'agriculture',
+    description: 'Champs de céréales et potagers en plaine : des vivres pour les camps et les colons, au lieu de les importer.',
+    site: 'plain', repeatable: true,
+    materials: { tools: 10, sawnWood: 10 },
+    labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'farm' },
+  },
+  // Pêche : une barque et quatre pêcheurs sur une plage accostable ou dans un port
+  fishery: {
+    cat: 'production',
+    name: 'Pêcherie',
+    ministry: 'agriculture',
+    description: 'Une barque, des filets et quatre pêcheurs : du poisson pour les ménages, à vendre ou à exporter, sur une plage accostable ou dans un port.',
+    site: 'fishing', repeatable: true,
+    materials: { sawnWood: 6, tools: 3 },
+    labor: { N: { monthMen: 4, max: 4 }, Q: { monthMen: 0.5, max: 1 } },
+    effect: { facility: 'fishery' },
+  },
+  palm: {
+    cat: 'production',
+    name: 'Palmeraie',
+    ministry: 'agriculture',
+    description: 'Cueillette des régimes et pressage : de l’huile de palme, produit d’exportation, sur une case à palmiers des basses terres humides.',
+    site: 'palm', repeatable: true,
+    materials: { tools: 10, sawnWood: 5 },
+    labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'palm' },
+  },
+  // Sciage artisanal : des scieurs de long en fosse (la scierie mécanique reviendra par un PPP ou la technologie)
+  sawpit: {
+    cat: 'production',
+    name: 'Fosse de sciage de long',
+    ministry: 'industry',
+    description: 'Scieurs de long en fosse : du bois scié à partir du bois brut, à la main. Mieux vaut l’ouvrir près de la forêt.',
+    site: 'land', repeatable: true,
+    materials: { tools: 5, sawnWood: 2 },
+    labor: { N: { monthMen: 3, max: 3 }, Q: { monthMen: 1, max: 1 } },
+    effect: { facility: 'sawpit' },
+  },
+  warehouse: {
+    cat: 'transport',
+    name: 'Entrepôt',
+    ministry: 'transport',
+    description: 'Entrepôt intermédiaire, n’importe où à terre : il reçoit la production voisine, sert les chantiers, camps et ateliers de son rayon, se réapprovisionne auprès des autres entrepôts selon ses réserves, et a sa propre flotte de charrettes.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 40, limestone: 30, tools: 5 },
+    labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },
+    effect: { warehouse: true },
+  },
+  // Agrandissement d'un site de production (depuis la fiche de son entreprise) : chiffré d'après le gabarit du site
+  expand: {
+    name: 'Agrandissement',
+    ministry: 'economy',
+    description: 'Agrandit un site de production sur sa case : plus de postes, donc plus de production, sans chercher une nouvelle case.',
+    site: 'land', repeatable: true, hidden: true, kind: 'expand',
+  },
+  // Bureaux de l'administration : en briques (phase 2)
+  cadastre: {
+    cat: 'administration', name: 'Bureau du cadastre', ministry: 'interior',
+    description: 'Bureau en briques pour le cadastre : levés des terres, titres de propriété. Exigé par la commission en l’an 2.',
+    site: 'town', materials: { bricks: 12, sawnWood: 10, limestone: 10, tools: 3 },
+    labor: { N: { monthMen: 8, max: 5 }, Q: { monthMen: 3, max: 2 } }, effect: { office: 'cadastre' },
+  },
+  civil: {
+    cat: 'administration', name: 'Bureau de l’état civil', ministry: 'interior',
+    description: 'Bureau en briques pour l’état civil : naissances, mariages, décès. Il enregistre la population à 10 km alentour, que l’on suit alors dans les statistiques. Le premier est exigé par la commission en l’an 3.',
+    site: 'town', repeatable: true, materials: { bricks: 8, sawnWood: 6, limestone: 6, tools: 2 },
+    labor: { N: { monthMen: 6, max: 4 }, Q: { monthMen: 2, max: 2 } }, effect: { office: 'civil' },
+  },
+  police: {
+    cat: 'administration', name: 'Poste de police', ministry: 'interior',
+    description: 'Un poste en bois tenu par un brigadier et six agents : l’État est présent, couverture pleine à 5 km, rien au-delà de 10 km.',
+    site: 'land', repeatable: true, materials: { sawnWood: 4, tools: 1 },
+    labor: { N: { monthMen: 3, max: 3 }, Q: { monthMen: 1, max: 1 } }, effect: { office: 'police' },
+  },
+  // Sièges des ministères (MINISTRY_HQ) : un ministère fondé travaille dans des bureaux de fortune tant que le sien n'est pas bâti.
+  // v3 : le Gouverneur, les Finances et l'Intérieur ont le leur ; leurs matériaux arrivent par les navires de la commission.
+  hqGovernor: { cat: 'administration', name: 'Résidence du gouverneur', ministry: 'governor', site: 'town', hq: true,
+    description: 'Résidence et cabinet du gouverneur, en dur : le Gouverneur quitte ses bureaux de fortune et tient à plein les portefeuilles qu’il porte.',
+    materials: { bricks: 15, sawnWood: 12, limestone: 10, tools: 3 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  hqFinance: { cat: 'administration', name: 'Hôtel des finances', ministry: 'finance', site: 'town', hq: true,
+    description: 'Trésor, perception et douane en dur : les Finances quittent leurs bureaux de fortune, l’impôt rentre en entier.',
+    materials: { bricks: 20, sawnWood: 15, limestone: 15, tools: 4 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 5, max: 3 } } },
+  hqInterior: { cat: 'administration', name: 'Préfecture en dur', ministry: 'interior', site: 'town', hq: true,
+    description: 'La préfecture quitte ses baraques de bois : l’administration du territoire porte plus loin.',
+    materials: { bricks: 20, sawnWood: 15, limestone: 15, tools: 4 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 5, max: 3 } } },
+  hqWorks: { cat: 'administration', name: 'Bureau des ingénieurs', ministry: 'works', site: 'town', hq: true,
+    description: 'Salles de dessin et magasins des Travaux publics : les chantiers publics tournent à plein.',
+    materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  hqCommerce: { cat: 'administration', name: 'Bureau du commerce', ministry: 'commerce', site: 'coast', hq: true,
+    description: 'Bureau du commerce : licences, commerçants, marchés et commandes spéciales.',
+    materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  marketShops: { cat: 'urbanisme', name: 'Extension de marché (10 boutiques)', ministry: 'commerce', site: 'market', repeatable: true,
+    description: 'Dix boutiques de 12 m² sous auvent, sur le terrain de marché d’un bourg ou de la capitale : des places à louer aux commerçants.',
+    materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { shops: 10 } } },
+  marketDepots: { cat: 'urbanisme', name: 'Extension de marché (2 dépôts)', ministry: 'commerce', site: 'market', repeatable: true,
+    description: 'Deux dépôts de bois et de matériaux de 100 m² : les marchands de bois y tiennent 50 t chacun.',
+    materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { depots: 2 } } },
+  hqTransport: { cat: 'administration', name: 'Capitainerie et bureau des transports', ministry: 'transport', site: 'coast', hq: true,
+    description: 'Capitainerie et bureau des transports : quais et charrettes à plein régime.',
+    materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
+  hqHoldings: { cat: 'administration', name: 'Bureau des participations publiques', ministry: 'holdings', site: 'town', hq: true,
+    description: 'Les comptes et les leviers de toutes les entreprises publiques réunis dans un même bureau : le ministère des Participations publiques devient indépendant.',
+    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqEconomy: { cat: 'administration', name: 'Institut des statistiques', ministry: 'economy', site: 'town', hq: true,
+    description: 'Siège du ministère du Plan et de la Stratégie : relevés détaillés (emploi par employeur et par secteur, PIB par vue, ménages, bilan par bien, structure des coûts) ; plus de deux chantiers de production à la fois.',
+    materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqIndustry: { cat: 'administration', name: 'Bureau de l’industrie', ministry: 'industry', site: 'town', hq: true,
+    description: 'Le ministère de l’Industrie devient indépendant de l’Économie : il suit les ateliers (sciage, briques, savon, charbon de bois, fer, outils) et peut lancer les programmes de recherche de leurs filières.',
+    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqMines: { cat: 'administration', name: 'Service des mines', ministry: 'mines', site: 'town', hq: true,
+    description: 'Le ministère des Mines devient indépendant de l’Économie : carrières, mines de fer et équipes de prospection ; il peut lancer les programmes de recherche de leurs filières.',
+    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqAgriculture: { cat: 'administration', name: 'Bureau de l’agriculture', ministry: 'agriculture', site: 'town', hq: true,
+    description: 'Service des terres et des cultures : plus de deux chantiers agricoles à la fois.',
+    materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqForeign: { cat: 'administration', name: 'Bureau des relations extérieures', ministry: 'foreign', site: 'town', hq: true,
+    description: 'Chancellerie et archives : sans elle, aucune mission ne part et aucune offre n’est reçue.',
+    materials: { bricks: 12, sawnWood: 10, limestone: 8, tools: 3 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqResearch: { cat: 'administration', name: 'Bureau de la recherche', ministry: 'research', site: 'town', hq: true,
+    description: 'Laboratoire d’essais, bibliothèque et parcelles d’expérience : il centralise la recherche. Sans lui, aucun programme ne se lance (l’apprentissage des secteurs continue).',
+    materials: { bricks: 15, sawnWood: 12, limestone: 10, tools: 6 }, labor: { N: { monthMen: 12, max: 6 }, Q: { monthMen: 4, max: 2 } } },
+  dispensary: { cat: 'administration', name: 'Dispensaire', ministry: 'health', site: 'town', hq: true,
+    description: 'Le premier dispensaire, en briques : le ministère de la Santé n’existe qu’avec lui. Exigé par la commission en l’an 3.',
+    materials: { bricks: 15, sawnWood: 10, limestone: 10, tools: 4 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } }, effect: { office: 'dispensary' } },
+  // Socle obligatoire du mandat
+  outpost: {
+    cat: 'administration',
+    name: 'Avant-poste nord',
+    ministry: 'defense',
+    description: 'Poste fortifié sur la frontière nord, tenu par la Défense : il administre ses environs et surveille la frontière. Exigé par la commission en l’an 5.',
+    site: 'border',
+    materials: { sawnWood: 50, limestone: 30, bricks: 15, tools: 10 },
+    labor: { N: { monthMen: 20, max: 10 }, Q: { monthMen: 6, max: 3 } },
+    effect: { office: 'outpost' },
+  },
+  town: {
+    cat: 'urbanisme',
+    name: 'Premier urbanisme',
+    ministry: 'interior',
+    description: 'Trace un bourg officiel : rues, lots à bâtir, puits et place. Les ouvriers peuvent y loger ; un hameau ainsi aménagé devient officiel.',
+    site: 'land', repeatable: true, laterName: 'Urbanisme d’un bourg',
+    materials: { sawnWood: 80, limestone: 120, tools: 15 },
+    labor: { N: { monthMen: 40, max: 15 }, Q: { monthMen: 10, max: 4 } },
+    effect: { town: true },
+  },
+  // La piste n'a pas de quantités fixes : chaque segment est chiffré d'après le terrain traversé (ROAD)
+  road: {
+    cat: 'transport',
+    name: 'Piste nord-sud',
+    laterName: 'Route',
+    ministry: 'works',
+    repeatable: true,
+    laterDescription: 'Piste ou route empierrée entre deux cases au choix (capitale, port, entrepôt, bourg, hameau, site, ou n’importe quelle case à terre), par segments d’une journée de marche, chacun avec son camp. Les deux bouts se choisissent dans la liste ou sur la carte.',
+    description: 'Piste charretière du port à la frontière nord, par segments d’une journée de marche. Chaque segment a son camp, qui avance avec le front ; chaque fin de segment est une étape, site possible d’un futur bourg.',
+    kind: 'road',
+  },
+};
+for (const t of SITE_BUFFER.types) {
+  const F = FACILITIES[t], P = PROJECTS[t];
+  P.bufferT = SITE_BUFFER.months * F.perWorkerMonth * F.max.N * GOODS[F.output].tons;
+  for (const [g, q] of Object.entries(SITE_BUFFER.perHundredT)) P.materials[g] = (P.materials[g] || 0) + Math.ceil(P.bufferT / 100 * q);
+  P.labor.N.monthMen += Math.ceil(P.bufferT / 100 * SITE_BUFFER.laborNPerHundredT);
+}
+// Où vivent les gens (Spin V3, lot 1) : chaque semaine, les ouvriers des sites (publics et privés) et les indépendants vont
+// habiter, avec leur famille, près de leur travail : la case habitable la plus proche du site (la case même ou une des 8
+// voisines : capitale, bourg, hameau, camp), les terres libres des cases habitées pour les indépendants ; les autres restent
+const RESIDENCE = {
+  moveShare: 0.1,   // chaque semaine, 10 % de l'écart entre où les gens vivent et où ils devraient vivre se comble (l'essentiel en 6 mois)
+};
+
+
+// Bourg officiel issu du premier urbanisme : lots à bâtir pour les futurs arrivants
+const TOWN = { housing: 600 };
+// Échéance d'un chantier : au-delà de dix ans au rythme actuel, elle est « indéterminée »
+const ETA_MAX_WEEKS = 520;
+// Avance du Trésor : une entreprise publique à court de trésorerie reçoit une avance, remboursée sur ses ventes futures
+// quand sa trésorerie dépasse un mois de salaires. Pas de dividende tant que l'avance n'est pas remboursée.
+const ADVANCE = { keepMonths: 1 };

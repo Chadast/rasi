@@ -1,0 +1,160 @@
+'use strict';
+// Rasi – sauvegarde : migrations des parties antérieures, clé et version de sauvegarde, application d'un état chargé.
+
+// Partie d'avant la v3 : le Gouverneur, les Finances et l'Intérieur sont fondés (choix d'avant la v3) et gardent leur pleine capacité ;
+// les autres ministères sont fondés à l'achèvement de leur bâtiment, comme avant (pas de calendrier rétroactif)
+function migrateFounding() {
+  state.foundings = state.foundings || {};
+  state.hqGranted = [...new Set([...(state.hqGranted || []), 'governor', 'finance', 'interior'])];
+  for (const id of foundable()) if (hqBuilt(id) && !state.foundings[id]) state.foundings[id] = { day: state.day, done: true, legacy: true, choices: {} };
+  state.foundingByBuilding = true;
+  state.journal = state.journal || [];
+  state.founding = null;
+}
+// Choix fondateurs revus (docs/V3_CHOIX_FONDATEURS.md, lot 1) : dans une partie antérieure, le régime foncier et les terres déjà
+// occupées passent de l'Agriculture au régime foncier de l'Intérieur ; un choix ou une option retirés reviennent au fonctionnement
+// de base, avec une ligne au Journal officiel. À chaque chargement, sans effet la seconde fois.
+const RETIRED_CHOICES = { // [nom du choix, { option retirée: son nom }] : seulement ce qui n'était pas le fonctionnement de base
+  governor: { administration: ['Administration du territoire', { mixte: 'Mixte', indirecte: 'Indirecte' }], missions: ['Missions de l’État', { minimal: 'État minimal', paternaliste: 'État paternaliste' }] },
+  works: { execution: ['Mode d’exécution', { mixte: 'Mixte', adjudication: 'Adjudication', prestations: 'Prestations en travail' }] },
+  interior: { statut: ['Statut des arrivants', { separe: 'Statut séparé' }], gouvernance: ['Gouvernance locale', { notables: 'Conseils de notables', elue: 'Conseils élus' }] },
+  commerce: { exports: ['Régime d’exportation', { office: 'Office de commercialisation' }] },
+  economy: { prospection: ['Prospection', { primes: 'Primes aux prospecteurs', concessions: 'Permis de recherche' }] },
+};
+// Pêche (lot 3) : les quotas sont tenus par des gardes-pêche, le repos ferme octobre. Une ligne au journal, une seule fois.
+function migrateFishing() {
+  if (state.fishLot3) return;
+  state.fishLot3 = true;
+  const ch = ((state.foundings || {}).agriculture || {}).choices || {};
+  if (ch.peche === 'quotas') addLog('Pêche : le quota de chaque case est désormais sa prise soutenable, partagée entre ses pêcheries ; il faut un garde-pêche (Q) par case qui pêche, payé par l’Agriculture.');
+  if (ch.peche === 'repos') addLog('Pêche : le repos biologique ferme désormais la pêche chaque mois d’octobre (les pêcheurs restent payés) ; le banc se refait 30 % plus vite.');
+}
+function migrateFoundingChoices() {
+  const Fs = state.foundings || {}, who = id => (Fs[id] && Fs[id].minister) || (ministerOf(id) || {}).name || '—';
+  const retired = [];
+  const A = Fs.agriculture && Fs.agriculture.choices;
+  if (A && ('foncier' in A || 'occupees' in A)) {
+    const reg = A.occupees === 'indemnisees' ? 'baux' : A.occupees === 'confirmees' || A.foncier === 'titres' ? 'titres' : 'domaine';
+    const I = Fs.interior;
+    if (I && I.done && !(I.choices || {}).foncier) {
+      (I.choices = I.choices || {}).foncier = reg;
+      journalOfficiel('interior', who('interior'), 'Régime foncier (repris de l’Agriculture)', FOUNDING_CHOICES.interior.foncier.options[reg].name);
+    }
+    if (A.foncier === 'titres') { journalOfficiel('agriculture', who('agriculture'), 'Concessions des ressources (option retirée)', 'Accordées d’office jusqu’ici : chaque demande repasse en dossier'); retired.push('concessions d’office'); }
+    if (A.foncier === 'coutumier') { journalOfficiel('agriculture', who('agriculture'), 'Régime foncier (option retirée)', 'Droit coutumier : le territoire est présumé vierge, 1 ha par indépendant'); retired.push('droit coutumier'); }
+    delete A.foncier; delete A.occupees;
+    state.fxVersion = (state.fxVersion || 0) + 1;
+  }
+  for (const m in Fs) {
+    const C = Fs[m].choices;
+    if (!C) continue;
+    for (const k of Object.keys(C)) {
+      const def = (FOUNDING_CHOICES[m] || {})[k];
+      if (def && def.options[C[k]]) continue;
+      const old = (RETIRED_CHOICES[m] || {})[k];
+      if (old && old[1][C[k]]) { journalOfficiel(m, who(m), `${old[0]} (option retirée)`, `${old[1][C[k]]} : retour au fonctionnement de base`); retired.push(`${old[0].toLowerCase()} « ${old[1][C[k]]} »`); }
+      if (def) C[k] = def.default; else delete C[k];
+      state.fxVersion = (state.fxVersion || 0) + 1;
+    }
+  }
+  if (retired.length) addLog(`Choix fondateurs revus : les options qui ne faisaient pas ce qu’elles annonçaient reviennent au fonctionnement de base (${retired.join(', ')}). Inscrit au Journal officiel.`);
+}
+
+// L'Industrie et les Mines (ministères de la famille de l'Économie) : les chantiers des ateliers, carrières et mines d'une partie
+// antérieure passent à leur nouveau ministère porteur ; les directeurs de l'Économie suivent leur direction. Sans effet la seconde fois.
+// La recherche « Coupes réglées » (une politique, jusque dans le nom) devient la scie passe-partout : mêmes effets, autre clé
+function migrateTechKeys() {
+  const ren = { rotation: 'crosscutSaw' }, R = state.research;
+  for (const [o, n] of Object.entries(ren)) {
+    if (R && R.techs && R.techs[o]) { R.techs[n] = R.techs[o]; delete R.techs[o]; } // la nouvelle clé n'a pu naître que vide au chargement
+    for (const p of (R && R.programs) || []) if (p.tech === o) p.tech = n;
+    for (const f of state.facilities || []) if (f.techs && f.techs[o]) { f.techs[n] = f.techs[n] || f.techs[o]; delete f.techs[o]; }
+  }
+}
+function migrateIndustryMines() {
+  for (const p of state.projects || []) {
+    if (p.ministry !== 'economy') continue;
+    const f = p.type === 'expand' && p.facilityId ? (state.facilities || []).find(x => x.id === p.facilityId) : null;
+    const t = f ? f.type : (PROJECTS[p.type] && PROJECTS[p.type].effect || {}).facility;
+    const tpl = t && PROJECTS[facilityTemplate(t)];
+    if (tpl && tpl.ministry !== 'economy') p.ministry = tpl.ministry;
+  }
+  const D = state.people && state.people.directors;
+  if (D) for (const [a, b] of [['economy:light', 'industry:light'], ['economy:heavy', 'industry:heavy'], ['economy:mining', 'mines:quarries']]) if (D[a] && !D[b]) { D[b] = D[a]; delete D[a]; }
+}
+
+// ================= Sauvegarde =================
+const SAVE_KEY = 'rasi-sauvegarde';
+const SAVE_VERSION = 24; // à augmenter quand la forme de l'état change
+
+function toast(msg) {
+  ui.lastToast = msg;
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// Une partie chargée (fichier importé ou mémoire du navigateur) ne doit pas pouvoir injecter de HTML dans la page :
+// le jeu n'enregistre jamais de chevrons dans ses textes, on les retire donc de toutes les chaînes.
+function stripMarkup(o) {
+  if (!o || typeof o !== 'object') return;
+  for (const k in o) {
+    const v = o[k];
+    if (typeof v === 'string') { if (/[<>]/.test(v)) o[k] = v.replace(/[<>]/g, ''); }
+    else if (v && typeof v === 'object') stripMarkup(v);
+  }
+}
+function applyState(s) {
+  if (!s || !Array.isArray(s.cells) || s.cells.length !== S * S || !s.landing) throw new Error('format');
+  stripMarkup(s);
+  if (s.version > SAVE_VERSION) throw new Error('version');
+  const older = s.version !== SAVE_VERSION;
+  const fromVersion = s.version || 0;
+  state = s;
+  state.version = SAVE_VERSION;
+  if (older) setTimeout(() => toast('Partie d’une version antérieure : chargée, mais certains éléments récents peuvent manquer'), 2100);
+  if (!state.snd) {
+    const inKind = createDistribution();
+    addLog(`Création de la ${DISTRIBUTION.name} : ${fmt(state.snd.capital)} de capital versé par le Trésor, et les stocks de l’État apportés (${fmt(inKind)}).`);
+  }
+  ensureMoneyState();
+  state.districts = state.districts || [];
+  migrateFinale(fromVersion);
+  // Une partie d'avant la phase 2 garde ses ministères tels quels (bâtiments considérés comme existants)
+  if (fromVersion < 17 && !state.hqGranted) state.hqGranted = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
+  if (fromVersion < 24) migrateFounding();
+  migrateIndustryMines();
+  migrateTechKeys();
+  migrateFoundingChoices();
+  migrateResearchPrograms();
+  migrateMixedStaffing();
+  migrateBuildings();
+  migrateFishing();
+  hover = selected = null;
+  ui.project = null;
+  cancelPick();
+  afterMapChange();
+  render();
+}
+
+// Changement d'unité d'un bien : les quantités sont multipliées, les prix unitaires divisés
+function convertFoodUnits(K) {
+  const q = (o, g) => { if (o && typeof o[g] === 'number' && K[g]) o[g] *= K[g]; };
+  const each = (o, f) => { if (o) for (const g in K) f(o, g); };
+  for (const d of state.depots) { each(d.stock, q); each(d.reserve, q); d.hist = []; }
+  each(state.snd.stock, q); for (const g in K) if (state.snd.avg[g]) state.snd.avg[g] /= K[g];
+  for (const e of Object.values(state.enterprises)) each(e.unsold, q);
+  for (const x of state.firms || []) each(x.unsold, q);
+  if (state.market) each(state.market.stock, q);
+  for (const s of [...state.ships, ...(state.transports || []), ...(state.inTransit || [])]) if (K[s.good]) { s.qty *= K[s.good]; if (s.unitCost) s.unitCost /= K[s.good]; }
+  for (const c of state.contracts) if (K[c.good]) { const k = K[c.good]; for (const f of ['monthly', 'monthDelivered', 'total', 'lastQty']) if (c[f]) c[f] *= k; c.price /= k; c.weeks = []; if (c.lastMonth) { c.lastMonth.required *= k; c.lastMonth.delivered *= k; } }
+  for (const o of state.offers) if (K[o.good]) { const k = K[o.good]; if (o.monthly) o.monthly *= k; if (o.price) o.price /= k; o.known = {}; }
+  for (const a of state.agreements || []) for (const l of a.lines) if (K[l.good]) { const k = K[l.good]; if (l.monthly) l.monthly *= k; if (l.price) l.price /= k; if (l.lastMonth) l.lastMonth *= k; }
+  for (const l of state.licenses || []) if (K[l.good]) for (const f of ['qty', 'granted', 'toShip']) if (l[f]) l[f] *= K[l.good];
+  for (const l of state.loans || []) { const G = l.guarantee || {}; if (K[G.good]) { if (G.monthly) G.monthly *= K[G.good]; if (G.price) G.price /= K[G.good]; } }
+  if (state.trade) { each(state.trade.imports, q); each(state.trade.exports, q); }
+  for (const g in K) if (state.sales) delete state.sales[g];
+  state.goodsHist = []; state.gw = {}; state.exportFeed = {};
+}
