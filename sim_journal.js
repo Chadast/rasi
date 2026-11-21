@@ -54,7 +54,8 @@ function describeAction(b) {
       if (!p) return null;
       if (p.status !== 'draft' || p.type === 'road') return ['Chantiers', `lancer : ${p.name} en ${cellName(p)}`];
       const L = orderLines(p).filter(l => l.qty > 0), n = L.reduce((t, l) => t + l.qty, 0);
-      return ['Chantiers', `commande : ${fmt(n)} ${p.name.toLowerCase()}, ${L.map(l => `${cellName(cellAt(l.x, l.y))}${L.length > 1 || l.qty > 1 ? ' × ' + fmt(l.qty) : ''}`).join(', ')}`];
+      const w = p.name.toLowerCase().split(' '), name = n < 2 ? w.join(' ') : w.length === 2 ? w.map(x => /s$/.test(x) ? x : x + 's').join(' ') : [w[0] + (/s$/.test(w[0]) ? '' : 's'), ...w.slice(1)].join(' '); // « fermes vivrières »
+      return ['Chantiers', `commande : ${fmt(n)} ${name}, ${L.map(l => `${cellName(cellAt(l.x, l.y))}${L.length > 1 || l.qty > 1 ? ' × ' + fmt(l.qty) : ''}`).join(', ')}`];
     }
     case 'cancel-project': return p && ['Chantiers', `abandonner : ${p.name}`];
     case 'dossier-accept': return d && [bureauName(d.ministry), `dossier ${d.acceptLabel ? d.acceptLabel.toLowerCase() : 'accepté'} : ${d.title}`];

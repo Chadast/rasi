@@ -198,18 +198,19 @@ function launchOrder(p) {
   const lines = orderLines(p).filter(l => l.qty > 0).map(l => ({ ...l }));
   const units = [];
   for (const l of lines) for (let i = 0; i < l.qty; i++) units.push(l);
-  const fails = [], tmpl = JSON.stringify(p); // le brouillon d'origine, avant tout lancement
+  const failed = {}, tmpl = JSON.stringify(p); // le brouillon d'origine, avant tout lancement
+  const fail = (c, why) => { const k = `${cellName(c)} : ${String(why).replace(/\.$/, '')}`; failed[k] = (failed[k] || 0) + 1; };
   let done = 0, used = false;
   for (const l of units) {
     const c = cellAt(l.x, l.y);
     const room = p.type === 'road' ? { max: 1, err: null } : orderCap(p.type, c);
-    if (room.max < 1) { fails.push(`${cellName(c)} : ${room.err || 'plus de place'}`); continue; }
+    if (room.max < 1) { fail(c, room.err || 'plus de place'); continue; }
     let u = p;
     if (used) { u = JSON.parse(tmpl); u.id = state.nextId++; u.status = 'draft'; delete u.order; u.history = []; state.projects.push(u); }
     u.x = c.x; u.y = c.y;
     const err = launchProject(u);
     if (err) {
-      fails.push(`${cellName(c)} : ${err}`);
+      fail(c, err);
       if (u !== p) state.projects = state.projects.filter(x => x !== u);
       continue;
     }
@@ -217,7 +218,7 @@ function launchOrder(p) {
     if (!used) { used = true; delete p.order; }
   }
   if (!used) { p.x = lines[0] ? lines[0].x : p.x; p.y = lines[0] ? lines[0].y : p.y; }
-  return { done, fails };
+  return { done, fails: Object.entries(failed).map(([k, n]) => n > 1 ? `${k} (${fmt(n)} chantiers)` : k) };
 }
 
 // Fiche vierge commune à tous les projets : chacun porte ses propres quantités
