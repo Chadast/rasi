@@ -42,9 +42,10 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | T | Nouveau format de test : une partie jouée à ta manière sur 3 ans, avec des vérifications à chaque étape et un compte rendu qui montre les erreurs en rouge | ta demande (21 novembre) | rien (outil à part, hors du jeu) | rien |
 | R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R3 (avant R5, décision du 21 novembre : bœufs et charbon minéral sans effet en attendant) | rien : consigne complète |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) ; viande, lait et poisson ni importés ni exportés | archive et tes décisions (21 novembre) | R2e (décision du 21 novembre : sans attendre R11) | place des pêcheries (proposé : leur direction reste) |
-| R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
+| R5b | Demande de vivres des pays avec leur bétail, l'élevage dans le PIB des pays, le commerce des bœufs sur pied, qui voyagent avec leurs vivres selon la durée du trajet | ta demande (21 novembre) | R5 | la ration de voyage (proposé : 3 kg de vivres par tête et par jour) et la part du cheptel vendue chaque année (proposé : 12 %) |
+| R6 | Démographie (naissances, décès, enfants par âge qui deviennent actifs) et formation des N en Q en 6 mois ; le Q ne rend pas un site plus productif dans la vraie base (vérifié) | archive | R0 (peut tourner avec R5 : fichiers séparés) | l'âge actif (proposé : 18 ans, comme l'archive) et la part d'enfants parmi les personnes à charge (proposé : la moitié) |
 | R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
-| R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre | archive | R9b | la conception de l'écran |
+| R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre (proposition : une frise par arbre) | archive | R9b | l'écran et cinq questions (section R7) |
 | R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | les derniers points ouverts de la réserve stratégique (déblocage, seuil de rupture, stock de sécurité, plafond) |
 | R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
 | R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser ; le délai d'une commande par mer, aller commander puis traverser, vient avec R1b : Bahari 8 semaines), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
@@ -346,17 +347,122 @@ Nouveauté 2 (ranch, abattoir, huilerie ; fruits de palme, bétail, lait, viande
 - **Ni importés ni exportés** (décision de l'auteur pour le poisson, 21 novembre) : la viande, le lait et le poisson ne s'importent pas et ne s'exportent pas (pas de froid en 1860) ; leur plafond de prix est leur prix de référence. Parties antérieures : les contrats et lignes d'accord sur le poisson finissent sans pénalité, avec une ligne au journal ; la demande étrangère de poisson ne compte plus pour Rasi.
 - R5 peut se faire sans attendre R11 : les trois directions de l'Agriculture s'ajoutent dans la structure actuelle (`DIRECTIONS`) ; les pêcheries gardent leur direction (proposé).
 
-### R6 — Démographie et formation
+### R5b — Demande de vivres des pays, élevage dans leur PIB, commerce des bœufs (demande de l'auteur, 21 novembre)
 
-Nouveautés 4 et 5 (naissances, décès, passage à l'âge actif ; formation des N en Q). Vérifier le gain de productivité d'un Q par rapport à un N sur les sites, et le dire avant de coder s'il paraît trop fort. Fichiers : `sim_population`, `sim_labor`, `data_population`.
+Après R5 (le bétail existe : `cattle`, une tête de 0,3 t à 380), avant R6. **Aujourd'hui (R4)** : les bœufs sont écrits dans les profils mais sans effet (`FUTURE_GOODS`) ; les vivres du bétail étranger valent 0,1 t par tête et par an (`DEMAND.feedFoodTPerHeadYear`) sur un cheptel fixe par habitant (`livestockPerCapita`) ; l'élevage d'un pays pèse une part fixe de son PIB (`FOREIGN_SECTORS.livestock.weight` 0,07 × productivité).
+
+1. **Cheptel et vivres de chaque pays** (`sim_diplomacy.js`, `countryDemandParts`) :
+   - cheptel = habitants × `livestockPerCapita` (profil de 1860) × (viande consommée par habitant aujourd'hui ÷ en 1860) : il grandit comme la viande, avec la richesse à la puissance 1,5 ;
+   - vivres du cheptel = cheptel × la ration du ranch de Rasi (R5 : 0,1 sac par tête et par mois, soit 0,12 t par an au lieu de 0,1 t) ; la part achetée à l'étranger suit l'importation de vivres du pays, comme aujourd'hui ;
+   - la carte du pays (Relations extérieures › Pays voisins) montre le cheptel, les vivres qu'il mange et leur part dans la demande de vivres.
+2. **L'élevage dans le PIB des pays** (`foreignMetrics`) : le secteur Élevage vaut ce que le cheptel donne dans l'année, au prix du bœuf dans le pays (`foreignBuyPrice`) :
+   - les bêtes vendues ou abattues : 12 % du cheptel par an (`DEMAND.herdOfftake`, proposé ; un troupeau d'éleveurs donne moins que le ranch de Rasi, qui en tire 30 %) ;
+   - le lait, dans le même rapport au bétail que le ranch de Rasi.
+
+   Le PIB total ne change pas : les autres secteurs se partagent le reste comme aujourd'hui (poids × productivité). Ordres de grandeur en 1860 : Aarin environ 30 % de son PIB hors services (« il vit de l'élevage »), Agba 6 %, Miji 2 %, Irin 1 %, Bahari 0,7 %, Visiwani presque rien.
+3. **Les bœufs, un vrai bien d'échange** (`cattle` quitte `FUTURE_GOODS`) :
+   - les pays achètent et vendent des bœufs sur pied selon leur profil : Visiwani les importe tous ; Aarin n'en importe aucun et en vend (par la frontière, avec l'avant-poste) ; Miji, Bahari, Irin (par la terre, avec le transit) et Agba en importent une part ;
+   - les missions, offres, contrats, accords et études de marché les proposent comme les autres biens ;
+   - Rasi en importe aussi par la Société nationale (cheptel d'un ranch qui démarre si R5 le fait acheter, abattoir sans bétail du pays) ;
+   - la viande et le lait restent ni importés ni exportés (R5).
+4. **Les bœufs voyagent avec leurs vivres** (la spécialité, demande de l'auteur) : une bête en voyage ne broute pas, elle part avec ses vivres pour tout le trajet. Vivres de voyage = ration (proposé : 3 kg de vivres par tête et par jour, `CATTLE_TRIP.foodKgPerDay`) × jours de trajet (semaines de traversée de la route × 7 ; par la frontière, la durée de la route, même règle).
+   - **Ordres de grandeur à 3 kg**, pour une bête de 380 : Visiwani (1 semaine) 21 kg de vivres, environ 28 ; Bahari (4 semaines) 84 kg, environ 113 ; marché lointain (7 semaines) 147 kg, environ 198. Le commerce des bœufs vit donc près de chez soi.
+   - **À l'export** : le producteur (ranch public ou privé) fournit les vivres de la traversée, pris dans le pays comme les bêtes (entrepôts, port) et achetés au prix intérieur. Ils comptent dans son coût de revient (le plancher « jamais sous le coût de revient » des accords les compte). La logistique les amène au port d'export avec les bêtes. Sans vivres, les bêtes ne partent pas, et le contrat le dit (« manque 12 sacs de vivres pour la traversée »).
+   - **À l'import** : le vendeur embarque les vivres ; leur valeur au prix mondial s'ajoute au prix rendu de la bête (`importParity` : prix, vivres du voyage, fret, douane).
+   - **Poids** : au quai et sur le navire, une tête pèse 0,3 t et ses vivres s'ajoutent (un navire de 100 t emporte environ 300 têtes vers Bahari) ; le fret compte les deux.
+   - Les vivres mangés en voyage sortent du pays sans paiement : une ligne « vivres du bétail en voyage » au Bilan par bien, comptée en consommation.
+5. **Rasi** : vérifier que l'élevage (ranch, abattoir) paraît au PIB de Rasi (Économie › Comptes de la nation, « Par produit ») et dans l'emploi par secteur, comme R5 doit le faire ; sinon le faire ici.
+
+**Parties antérieures** : rien à migrer ; la nouvelle demande vaut dès le mois suivant.
+
+**Vérifier** :
+- un tableau par pays : cheptel, vivres du cheptel, demande de vivres avant et après, PIB de l'élevage, en 1860 et en 1865 (partie sans joueur de 5 ans) ;
+- une mission à Visiwani rapporte une offre d'achat de bœufs, et Aarin en vend une fois l'avant-poste bâti ;
+- 50 têtes expédiées vers Bahari emportent 4 200 kg de vivres ; sans vivres, elles ne partent pas et le contrat dit pourquoi ;
+- le prix rendu d'une tête importée d'Aarin face à une tête de Bahari ;
+- la partie jouée du lot T avant et après : aucune anomalie de plus, toutes les pages s'affichent ; une partie sauvegardée avant le lot se charge.
+
+**Fichiers** : `data_diplomatie_exterieur.js`, `sim_diplomacy.js`, `sim_trade.js`, `sim_logistics.js` (vivres de voyage au port), `data_production.js` (ration), la page des pays (`countriesHtml`), le Bilan par bien ; `CLAUDE.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
+
+### R6 — Démographie et formation (consigne, deux points à confirmer)
+
+**La vraie base aujourd'hui** : la population est rangée par groupe (fondateurs, contractuels, migrants), avec des actifs par qualification et des personnes à charge. Il n'y a ni naissances ni décès ordinaires (seules la famine et les fièvres tuent) ; personne ne devient actif, personne n'est formé.
+
+**L'archive** (en lecture seule) :
+- naissances 4 % et décès 2,8 % par an (`DEMOGRAPHY`, `naturalGrowthMonth` dans `sim_population.js`), pour les fondateurs et les migrants seulement, les naissances réparties sur les cases au prorata de leur population ;
+- le passage à l'âge actif y est éteint (« aucune conversion agrégée sans cohortes d'âge ») ;
+- la formation (`TRAINING`, `trainingMonth`) fait d'un N un Q aussitôt qu'un poste Q est vacant, pour 720 par Q, 2 par mois, payé par le Trésor.
+
+**Gain de productivité d'un Q (vérifié par la session maîtresse)** : aucun dans la vraie base.
+- Un site primaire produit par ses N (production = ouvriers N × rendement) ; dans un atelier, le Q fait partie de l'équipe fixe.
+- La formation ne rend donc pas les sites plus productifs : elle pourvoit les postes Q vacants. C'est le goulot du corps des ouvriers dans la partie jouée du lot T, et l'adoption d'une amélioration demande un Q ou un T.
+- Les contremaîtres (R9b) donneront au Q un effet sur la production.
+
+1. **Naissances et décès** (`DEMOGRAPHY` dans `data_population.js` : naissances 4 %, décès 2,8 % par an, comme l'archive). Chaque mois, pour les fondateurs et les migrants (les contractuels, de passage, n'ont ni l'un ni l'autre), en personnes entières, le reste se reportant au mois suivant :
+   - les naissances entrent dans la cohorte des moins d'un an, sur les cases au prorata de leur population ;
+   - les décès se prennent sur tout le groupe au prorata (actifs, enfants, adultes à charge) et sur les cases au prorata ; ils s'ajoutent aux morts de la famine et des fièvres, qui ne changent pas ;
+   - croissance naturelle 1,2 % par an : une dizaine d'habitants de plus la première année.
+2. **Enfants par âge, passage à l'âge actif** : chaque groupe garde ses enfants par année d'âge (`children`, de 0 à 17 ans). Au 1er janvier, chaque cohorte prend un an ; celle qui atteint l'âge actif (`adulthoodAge` : **18 ans proposé, comme l'archive ; ouvert : 15**) devient des actifs N du groupe, sur leurs cases. Les personnes à charge sont les enfants et les adultes à charge.
+   - **Au départ** (proposé) : la moitié des personnes à charge sont des enfants, répartis également sur les âges 0 à 17 ans (`childShare` 0,5). Pour les 600 fondateurs à charge, cela fait 300 enfants, environ 17 par âge : dès 1861, environ 17 jeunes N de plus par an. L'autre moitié sont des adultes à charge (conjoints, anciens), qui le restent.
+   - Même règle pour les familles qui arrivent (navires de colons de Bahari, regroupement familial des contractuels).
+3. **Formation des N en Q** (`TRAINING` : 6 mois, 720 par Q, 2 départs par mois) :
+   - chaque mois, si des postes Q sont vacants (administration, corps des ouvriers, sites, recherche) au-delà des Q déjà en formation, jusqu'à 2 N (réglable) commencent une formation de 6 mois. On les prend d'abord parmi les chômeurs N, puis parmi les indépendants N, chez les fondateurs et les migrants (jamais chez les contractuels) ;
+   - pendant 6 mois, le stagiaire ne travaille pas. Il est compté « en formation », ni chômeur ni actif libre ;
+   - le coût (720 par Q, 120 par mois) est payé par le Trésor, au fonctionnement de l'Économie (ligne « Formation des ouvriers qualifiés ») ; sans trésorerie, aucun nouveau départ, ceux en cours continuent ;
+   - au bout de 6 mois, il devient un actif Q de son groupe, libre d'être embauché (aucun poste ne lui est réservé) ;
+   - réglage : Économie › Emploi, nouvelle page « Formation » (postes Q vacants, stagiaires et date de fin, départs par mois de 0 à 10, 2 par défaut, coût de l'année) ; une ligne dans la vue d'ensemble de l'emploi.
+4. **Où le voir** : la page des groupes de population de l'Intérieur reçoit, par groupe, les enfants (par tranche d'âge), les naissances, les décès (dont famine et fièvres) et les jeunes devenus actifs, sur le mois et sur l'année ; les mêmes séries dans Économie › Séries (thème population).
+5. **Parties antérieures** (une fois, version suivante) : la moitié des personnes à charge des fondateurs et des migrants deviennent des enfants répartis sur les âges 0 à 17 ans ; la démographie commence au chargement ; une ligne au journal.
+
+**Vérifier** :
+- partie sans joueur de 5 ans : population, naissances, décès et jeunes actifs par an et par groupe, sans demi-personne ;
+- avec des postes Q vacants : 2 départs en formation, des Q 6 mois plus tard, le coût au fonctionnement de l'Économie ; Trésor vide : aucun nouveau départ ;
+- partie jouée du lot T avant et après (le goulot des Q du corps doit se desserrer) : aucune anomalie de plus, toutes les pages s'affichent ; une partie sauvegardée avant le lot se charge.
+
+**Fichiers** : `data_population.js`, `sim_population.js`, `sim_labor.js` (stagiaires hors des actifs libres), l'étape mensuelle (`sim_core.js`), les pages de l'emploi (`empOverviewHtml`) et des groupes de population, `sim_save.js` ; `CLAUDE.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
 ### R9b — Contremaîtres
 
 Nouveauté 6 : 10 N sans encadrement, puis 1 Q pour 30 N ; bonus et malus ; un site en effectif automatique demande les Q qu'il lui faut. Garder la règle d'adoption de la recherche (un Q ou un T sur le site). Fichiers : `data_projets`, `data_production`, `sim_labor`, `sim_production`, `sim_research`.
 
-### R7 — Arbres de recherche
+### R7 — Arbres de recherche (proposition d'écran, à valider avec l'auteur)
 
-Nouveauté 3 : les arbres et les effets par bâtiment de l'archive, **avec l'apprentissage (70 % à l'adoption, 100 % après 12 mois) et l'adoption site par site de la vraie base** (coût par niveau, 4 semaines de formation à −25 %, un Q ou un T) ; pas de « mises à jour structurelles ». D'abord la conception du nouvel écran de l'arbre, avec toi. Fichiers : `data_research`, `research_reference_audit`, `research_effects` (nouveaux), `sim_research`, `ui_directions_research`.
+**L'arbre de l'archive** (`research_reference_audit.js`, 750 lignes) :
+- 40 arbres tirés de l'audit transversal. Chaque arbre est une filière de procédés dont les stades se font dans l'ordre ; le stade 1 est ce qu'on sait faire en 1860. Exemple, BOI-02 « Exploitation forestière et débardage » : 1 manuel, 2 outils améliorés, 3 traction animale, 4 pistes et coupes organisées, 5 mécanisée.
+- Des liens entre arbres (`RESEARCH_LINKS`) : bloquants (le fer demande la mine : MIN-04 attend MIN-02) ou de simple facilitation.
+- Actifs dans l'archive : BOI-01, BOI-02, BOI-03 (stades 1 à 3), PAL-01, PAL-02, PAL-03, PEC-01, MIN-02 (1-2), MIN-04 (1-3), OUT-01 (1-3) ; les autres sont en pause (chimie, transport, cuivre, élevage…).
+- Les effets chiffrés (`research_effects.js`) portent sur la production par ouvrier, les intrants et l'usure des outils, cumulés d'un stade à l'autre.
+
+**Accorder l'arbre avec la vraie base** (propositions) :
+- les 23 améliorations de la base deviennent des stades, selon la correspondance que l'archive donne (`tree`, `stage`). Elles gardent leurs effets et leur effort calibrés ;
+- un stade peut porter deux améliorations (MIN-04 stade 3 : soufflets et grillage du minerai) : il est franchi quand les deux sont au point ;
+- l'archive n'a pas d'arbre pour les fermes vivrières ni pour les carrières. Deux petits arbres neufs :
+  - « Cultures vivrières » : 1 houe, 2 semences adaptées, 3 charrue attelée (elle demande un ranch : des bœufs), 4 rotation et jachère ;
+  - « Carrières » : 1 pic et masse, 2 poudre de mine, 3 treuils ;
+- les briques (moules multiples, four à feu continu) rouvrent MIN-06 stades 1 et 2, la forge (étampes) OUT-01 stade 4 ;
+- les stades neufs qui ont un effet dans l'archive et un bâtiment dans le jeu deviennent des améliorations : palmeraie PAL-01 2 à 10, savonnerie PAL-03, huilerie PAL-02 (après R5), pêche PEC-01 3 et 5, mine MIN-02 stade 2, fer MIN-04 stade 2, forge OUT-01 stade 2.
+  - Leur effet est l'écart avec le stade d'avant (l'archive cumule, la base additionne).
+  - Leur effort vaut celui de la première amélioration de l'arbre × le palier de l'archive (1 ; 1,5 ; 2 ; 2,5 ; 3 ; 4 ; 5) ;
+- les stades sans effet chiffré (BOI-01 1 à 4, « connaissance des peuplements »…) ne se cherchent pas : leurs noms s'écrivent dans le stade qui les suit et qui a un effet ;
+- gardés de la base : l'apprentissage (rendement 50 % à l'adoption, valeur de la base, et 100 % après 12 mois), l'adoption site par site (500 par niveau, 4 semaines à −25 %, un Q ou un T sur le site), les équipes et les rythmes (choix fondateurs revus, lot 2). Pas de « mises à jour structurelles ».
+
+**Écran proposé : une frise par arbre**
+- Ministère de la Recherche › « Arbres » : les arbres rangés par secteur (bois ; palmier ; cultures et élevage ; pêche ; carrières, mines et fer ; outils).
+- Une ligne par arbre : ses stades de gauche à droite, en timbres (le dessin à l'encre de la filière), reliés par un trait.
+- L'état se lit à la couleur : franchi (plein), en cours (barre d'avancement sous le timbre), disponible (contour), indisponible (grisé). Sous chaque timbre, deux mentions : l'effet (« +15 % de bois par ouvrier ») et l'adoption (« 3 sites sur 5 »).
+- Un lien bloquant s'écrit sur le timbre qui l'attend (« demande : mine de fer, stade 2 ») et mène à l'autre arbre ; les liens de facilitation ne paraissent que dans le détail.
+- Un clic sur un timbre ouvre sa carte en grand sur fond flou, comme les cartes du catalogue. On y trouve la description, l'effet, les étapes du programme et leurs dates, la grille équipes × rythme avec « Lancer », et l'adoption site par site.
+- Chaque direction de sites garde sa page « Recherche », avec ses seuls arbres (Forêts : BOI-01, BOI-02 ; Industrie légère : BOI-03, PAL-03…). « Prochaine marche » reste en tête du ministère, un timbre par arbre.
+- Les arbres et les stades en pause n'apparaissent pas (règle des textes honnêtes).
+
+**Questions à l'auteur** :
+1. la frise convient-elle ?
+2. les deux arbres neufs (cultures vivrières, carrières) ;
+3. les stades sans effet fondus dans le suivant ;
+4. les stades en pause cachés, ou montrés en pointillé « pas encore dans le jeu » ;
+5. l'effort des stades neufs (palier de l'archive).
+
+**Fichiers** : `data_research.js`, `research_reference_audit.js` et `research_effects.js` (repris de l'archive, en données), `sim_research.js`, `ui_directions_research.js`.
 
 ### R8 — Logement en briques, administration, réserve stratégique
 
