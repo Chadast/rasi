@@ -41,6 +41,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre | archive | R9b | la conception de l'écran |
 | R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique branchée | archive | R2 | rien |
 | R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
+| R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
 | D1-D6 | Ministère de la Défense | `docs/V3_DEFENSE.md` | R9a, R11 pour l'écran | tes réponses aux 8 questions |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.

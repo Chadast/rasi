@@ -30,7 +30,7 @@ Ce que tu as vu dans l'archive : des marchands de matériaux qui ne vendent rien
   - la sortie « 8 semaines sans vente » passe à **26 semaines** ;
   - capital de départ d'un marchand de dépôt : de quoi remplir la moitié du dépôt et payer 3 mois de frais (environ 1 000 au lieu de 500). Il vient du même apport des colons de 1860 (le total apporté change donc un peu : à valider avec les autres réglages du départ).
 
-## 3. Les matériaux contournent les marchands (à trancher)
+## 3. Les matériaux contournent les marchands (tranché)
 
 C'est la vraie raison des marchands de matériaux qui ne vendent rien. Aujourd'hui, personne ne passe chez eux :
 
@@ -52,11 +52,21 @@ Proposition : **les ménages et les sociétés privées achètent leurs matéria
 - En 1860, les cinq marchands de vivres reçoivent le stock du premier navire (`START_MARKET`) : leur patrimoine vaut 11 730 dès la semaine 1. Ils sont négociants d'emblée et écrasent tout le monde, comme tu l'as vu.
 - **Décision du 21 novembre : la fonction est mise en pause.** Un négociant doit acheter directement aux usines (aux producteurs), pas dans les entrepôts ; il faudra le reconcevoir. D'ici là, plus aucun commerçant ne devient négociant (ceux d'une partie antérieure redeviennent commerçants, avec une ligne au journal).
 
+**Ce que tu voulais (ton explication du 21 novembre), à reconcevoir dans un lot à part (R12) :**
+
+- Au départ, tout le monde a peu de capital. Un petit commerçant qui vend à peine 10 % d'une cargaison ne peut pas, sérieusement, faire venir un navire.
+- Les commerçants envoient donc leur **prévision** à la Société nationale de distribution, qui **groupe** les commandes de tous, va commander à l'étranger et importe pour eux (contre son service).
+- La prévision porte sur le **délai réel**, car l'information n'est pas instantanée : aller commander, revenir, puis la traversée. Pour Bahari, environ **3 mois plus 6 semaines** (tu as hésité avec 6 mois : à confirmer). Aujourd'hui, une commande part à l'instant où elle est décidée : seul compte le temps de traversée.
+- On devient **négociant** quand on peut commander **un navire entier** : on amortit le fret, on va soi-même acheter à l'étranger, on revient, et on s'épargne le service de la Société. Dans le pays, le négociant achète **directement aux usines**, pas aux entrepôts.
+- Les négociants de la vraie base ont cassé cette mécanique : ils l'étaient dès la première semaine, grâce au stock du premier navire.
+- À concevoir : la taille d'un « navire entier » (le capital qu'il faut), la durée et le coût du voyage d'achat, le délai d'information pour chaque pays (et pour la Société elle-même), et ce que deviennent les commandes groupées quand les navires arrivent (la logistique du port).
+
 ## 5. Le marchand de biens de consommation qui entre et sort en boucle
 
 - Un candidat entre quand la demande non servie d'un marché dépasse 300 par mois et qu'il pourra vivre de sa part (`entryUnservedMonth`, `unservedGoods`).
 - Les biens de consommation s'importent, donc la demande non servie les compte comme « disponibles ». Mais un commerçant ne peut importer qu'avec une licence « Commerçants » pour ce bien, que personne n'a demandée. Il entre, n'a rien à vendre, sort après 8 semaines sans vente, et le suivant entre aussitôt : une boucle de 16 semaines, observée sur la partie de 78 semaines.
-- **Correction** : un bien importable ne compte dans la demande non servie que si les commerçants ont une licence pour lui (ou si sa famille est en régime libre). Sinon, la demande non servie dépose une demande de licence « Commerçants » au Commerce (le dossier existe déjà), et le candidat attend la licence.
+- **Correction (validée le 21 novembre)** : un bien importable ne compte dans la demande non servie que si les commerçants ont une licence pour lui (ou si sa famille est en régime libre). Sinon, la demande non servie dépose une demande de licence « Commerçants » au Commerce (le dossier existe déjà), et le candidat attend la licence.
+- Il y a bien **deux licences** : la **licence d'importateur** (la Société nationale, seule importatrice ; plus tard le négociant, qui affrète lui-même) et la **licence de commerçant** (le droit de vendre un bien importé, que la Société importe pour lui sur sa prévision).
 
 ## 6. Prix et production qui oscillent (à étudier)
 
@@ -66,11 +76,16 @@ Ce que tu as observé : quand l'offre baisse, le prix monte **et** les producteu
 - les effectifs réagissent par grandes marches (10 %) et avec retard ; le prix aussi ; aucun des deux ne sait ce que l'autre vient de faire ;
 - tes réglages de l'archive (couverture 3, pas de 3 %, effectifs 4 à 8 semaines) rendaient le prix plus nerveux et les effectifs plus lents : l'écart entre les deux grandit, l'oscillation aussi.
 
+**Ce que tu as vu en jouant (21 novembre)** : les producteurs regardaient leur stock (deux semaines de stock qui s'accumule : ils licencient ; deux semaines de rupture : ils embauchent) et les commerçants ajustaient leurs prix sur ce même stock. Les deux se synchronisaient : inflation au détail en bas, baisse de la production en haut. La demande de vivres passait d'environ 200 sacs par semaine à 60, et la crise alimentaire ne se résorbait plus : les ménages comprimaient leurs achats, les stocks paraissaient donc gros face à cette demande comprimée, et les producteurs continuaient de licencier.
+
+C'est le point clé : **le signal mesure les achats, pas les besoins.** Quand les prix montent, les ménages achètent moins (cascade de compression du panier), les invendus grossissent en semaines de « demande », et tout le monde lit un excès d'offre là où il y a une pénurie.
+
 Pistes (aucune n'est décidée) :
 
 1. **Séparer les signaux** : le prix suit la couverture ; les effectifs suivent la **marge** (prix face au coût de revient) sur un horizon plus long (8 à 12 semaines).
 2. **Freiner les effectifs** : marches de 5 % au lieu de 10 %, bande plus large pour les effectifs que pour le prix.
 3. **Planifier sur la demande projetée**, comme déjà pour les matériaux de construction (lot 2 du spin V3) : les producteurs règlent leurs effectifs sur leur part de la demande de l'année qui vient, pas sur les invendus de la semaine.
+4. **Mesurer les besoins, pas les achats**, pour les vivres : la couverture se compte face au besoin des ménages (unités de consommation × ration), pas face à ce qu'ils ont pu acheter ; un stock qui « s'accumule » pendant que la couverture alimentaire est sous 100 % n'est pas un excès d'offre.
 
 Avant de toucher aux réglages : relever chaque semaine, sur 10 ans de partie sans joueur, le prix, la couverture et l'effectif des vivres, du bois scié et du poisson, et te donner les séries (CSV) pour que tu voies l'oscillation et l'effet de chaque piste. C'est le lot R10 du plan de reprise.
 
