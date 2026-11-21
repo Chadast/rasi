@@ -39,7 +39,8 @@ Dans les listes : « importe X % » = part du besoin achetée à l'étranger. Ce
 
 - **Importe** : presque tous ses outils *(proposé : 90 %, il garde un peu d'industrie)* ; massivement ses biens de consommation *(proposé : 90 %)* ; ses planches *(proposé : 70 %)*.
 - **Exporte** : bœufs (principal), bois brut, un peu de vivres.
-- *(proposé)* calcaire et briques 50 % (vraie base) ; poisson 70 % (vraie base) ; savon et huile de palme : voir question 2.
+- **Savon** : une petite savonnerie fait 10 % de ses besoins, il importe les 90 % restants ; il achète à l'étranger l'huile de palme de cette savonnerie (il n'a pas de palmiers).
+- *(proposé)* calcaire et briques 50 % (vraie base) ; poisson 70 % (vraie base).
 
 ### Irin
 
@@ -123,8 +124,4 @@ Puis Rasi en capte une part (relation, régularité des livraisons, route ouvert
 
 ## 7. Questions
 
-Réponses du 21 novembre : **Visiwani**, 90 % confirmé (une petite production de bois, de briques et de charbon de bois reste) ; **Irin**, 60 % des vivres confirmé, et rien d'objecté au reste de la section 3, qui est gardée telle quelle ; **Bahari**, 3,5 millions d'habitants.
-
-Reste une question :
-
-1. **Aarin, savon et huile de palme** : aucune industrie (il achète tout son savon et n'a pas besoin d'huile de palme pour en faire), ou une petite savonnerie qui achète de l'huile de palme ?
+Toutes réglées le 21 novembre : **Visiwani**, 90 % confirmé (une petite production de bois, de briques et de charbon de bois reste) ; **Irin**, 60 % des vivres confirmé, et rien d'objecté au reste de la section 3, gardée telle quelle ; **Bahari**, 3,5 millions d'habitants ; **Aarin**, une petite savonnerie qui fait 10 % de ses besoins en savon.
