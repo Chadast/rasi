@@ -76,7 +76,7 @@ Proposition : **les ménages et les sociétés privées achètent leurs matéria
 - **Correction (validée le 21 novembre)** : un bien importable ne compte dans la demande non servie que si les commerçants ont une licence pour lui (ou si sa famille est en régime libre). Sinon, la demande non servie dépose une demande de licence « Commerçants » au Commerce (le dossier existe déjà), et le candidat attend la licence.
 - Il y a bien **deux licences** : la **licence d'importateur** (la Société nationale, seule importatrice ; plus tard le négociant, qui affrète lui-même) et la **licence de commerçant** (le droit de vendre un bien importé, que la Société importe pour lui sur sa prévision).
 
-**Fait dans R2** : un bien importable ne compte dans la demande non servie que s'il a une licence de commerçant (ou famille en régime libre) ; sinon la demande dépose la demande de licence « Commerçants » au Commerce (`unservedCounts`, `merchantLicenseRequests`). Dans la partie sans joueur de 3 ans, la licence des biens de consommation reste en attente au Commerce (mode « cas par cas ») et aucun candidat ne boucle. Suivi des échanges par marché : page « Échanges par marché ».
+**Fait dans R2 (décision de l'auteur du 21 novembre, qui remplace celle du point 5)** : la licence de commerçant est le droit d'avoir sa place de marché ; les commerçants ne demandent aucune licence d'importation (la Société importe sur leur prévision) ; la licence d'importation ne sert qu'aux entreprises. La boucle du marchand de biens de consommation ne se produit plus. Suivi des échanges par marché : page « Échanges par marché ».
 
 ## 6. Prix et production qui oscillent (à étudier)
 

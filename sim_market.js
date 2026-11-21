@@ -247,29 +247,12 @@ function marketSupplyPeriod(m, g, field, weeks = 4) {
   for (const h of (m.supplyHist || []).slice(0, Math.max(0, weeks - 1))) total += (h[g] && h[g][field]) || 0;
   return total;
 }
-// Licence de commerçant (R2) : le droit de vendre un bien importé, que la Société nationale (seule importatrice, licence d'importateur)
-// importe sur la prévision des commerçants. Un bien qui s'importe ne compte dans la demande non servie que si elle est accordée
-// (ou si la famille est en régime libre) ; sinon la demande dépose une demande de licence « Commerçants » au Commerce.
+// Licence de commerçant : le droit d'avoir sa place de marché (droit d'entrée de MERCHANTS.license). Tant qu'il n'est pas négociant (lot R12),
+// un commerçant achète à la Société nationale et aux producteurs ; il ne demande aucune licence d'importation. Un bien compte dans la demande
+// non servie s'il est disponible : en stock à la Société, invendu chez un producteur du pays, ou importable par la Société sur la prévision des commerçants.
 const importableGood = g => !GOODS[g].localOnly && !GOODS[g].exportOnly && !GOODS[g].well && !DISTRIBUTION.noForecastImport.includes(g) && !!bestRoute(g);
 const localSupply = g => (state.snd.stock[g] || 0) > 0.01 || sellersOf(g).some(e => (e.unsold[g] || 0) > 0.01);
-const merchantLicensed = g => regimeOf(g) === 'open' || (state.licenses || []).some(l => l.key === 'traders' && l.good === g && (l.status === 'granted' || l.status === 'partial'));
-// Un bien dont la demande non servie du marché peut faire venir un candidat : en stock ou chez un producteur du pays, ou importable sous licence de commerçant
-function unservedCounts(m, g, weeklyUnits) {
-  if (localSupply(g)) return true;
-  if (!importableGood(g)) return false;
-  if (merchantLicensed(g)) return true;
-  m.licWant = m.licWant || {};
-  m.licWant[g] = (m.licWant[g] || 0) + Math.max(0, weeklyUnits || 0);
-  return false;
-}
-// Chaque semaine : les biens importables sans licence de commerçant déposent leur demande au Commerce (3 mois de besoins ; pas de nouvelle demande 4 semaines après un refus)
-function merchantLicenseRequests(m) {
-  for (const [g, units] of Object.entries(m.licWant || {})) {
-    if (merchantLicensed(g) || !(units > 1e-6)) continue;
-    requestLicense('traders', g, 0, units * WEEKS_PER_MONTH);
-  }
-  m.licWant = {};
-}
+const unservedCounts = (m, g) => localSupply(g) || importableGood(g);
 // Transport du dépôt jusqu'au marché, au tarif des charrettes (le dépôt le plus proche)
 function haulCostPerT(m) {
   const c = marketCell(m), w = byDistanceFrom(c, warehouses())[0];
@@ -439,8 +422,6 @@ function merchantsWeek() {
       x.shrunkDay = state.day;
       addLog(`${marketName(m)} : ${x.name} rend une place, que sa marge (${fmt(merchantMarginMonth(x))} par mois) ne payait plus.`);
     }
-    // Licence de commerçant : un bien importable sans licence dépose sa demande au Commerce (sa demande non servie ne compte pas encore)
-    merchantLicenseRequests(m);
     // Entrée : la demande non servie du mois dépasse 300 → un candidat demande une licence (100) avec son capital (500 en boutique, 1 000 au dépôt)
     m.unservedHist = [m.unservedWeek || 0, ...(m.unservedHist || [])].slice(0, 4);
     m.unservedMonth = m.unservedHist.reduce((t, v) => t + v, 0);
@@ -621,11 +602,10 @@ function shop(goods, money, want = null, perT = false, cat = null) {
     }
     record();
     // Ce qui n'a pas trouvé de vendeur : la demande non servie du marché (signal d'entrée) et des commerçants de la spécialité.
-    // Seulement pour les biens qu'un candidat peut se procurer : en stock à la Société nationale, invendu chez un producteur du pays,
-    // ou importable sous licence de commerçant (sinon la demande dépose la demande de licence au Commerce, et ne compte pas encore)
+    // Seulement pour les biens qu'un candidat peut se procurer : en stock à la Société nationale, invendu chez un producteur du pays, ou importable
     const left = wantLeft ? Math.max(0, ...Object.values(wantLeft)) : budget;
     if (budget > 1e-6 && left > 1e-6) {
-      const avail = goods.filter(g => unservedCounts(m, g, budget / goods.length / Math.max(1e-9, marketRetail(g))));
+      const avail = goods.filter(g => unservedCounts(m, g));
       if (avail.length) {
         const unserved = budget * avail.length / goods.length;
         m.unservedWeek = (m.unservedWeek || 0) + unserved;
@@ -670,7 +650,7 @@ function buyMaterials(c, g, qty, budget = Infinity, want = qty) {
   if (m) {
     recordMarketTrade(m, g, demand, fromMerchants, merchantPaid);
     const unmet = demand - fromMerchants;
-    if (unmet > 1e-8 && unservedCounts(m, g, unmet)) {
+    if (unmet > 1e-8 && unservedCounts(m, g)) {
       const value = unmet * marketRetail(g);
       m.unservedWeek = (m.unservedWeek || 0) + value;
       m.unservedGoods = m.unservedGoods || {}; m.unservedGoods[g] = (m.unservedGoods[g] || 0) + value;

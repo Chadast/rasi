@@ -229,11 +229,11 @@ Lot R2 : `housingWeek` et `placeCostAt` achètent les matériaux par `buyMateria
 
 ### `sim_market.js` (896 lignes)
 
-Sections : Ventes par produit (Commerce) ; Société nationale de distribution ; Entreprises publiques : trésorerie, invendus, comptes ; Commerçants individuels et marchés (v2 finale, lot 6 ; lot R2 : deux zones, suivi des échanges, licence de commerçant) ; Les matériaux des ménages et du privé passent par les marchands (lot R2) ; Prix du panier et salaires (v2 finale, lot 5) ; Prix intérieurs (patch « prix intérieurs ») ; Demande projetée des matériaux de construction (Spin V3, lot 2).
+Sections : Ventes par produit (Commerce) ; Société nationale de distribution ; Entreprises publiques : trésorerie, invendus, comptes ; Commerçants individuels et marchés (v2 finale, lot 6 ; lot R2 : deux zones, suivi des échanges, importations sans licence) ; Les matériaux des ménages et du privé passent par les marchands (lot R2) ; Prix du panier et salaires (v2 finale, lot 5) ; Prix intérieurs (patch « prix intérieurs ») ; Demande projetée des matériaux de construction (Spin V3, lot 2).
 
 Déclarations : `salesOf`, `recordSale`, `recordOutput`, `rollSales`, `rollSalesMonth`, `sndNew`, `sndPrice`, `sndSell`, `sndReceive`, `buyGoods`, `createDistribution`, `emptyAccounts`, `enterpriseFor`, `enterpriseOf`, … (90 au total).
 
-Lot R2 (déclarés ici, dans l'ordre du fichier) : `placesUsedShops`, `placesUsedDepots`, `merchantQueue`, `merchantZone`, `merchantZonePlaces`, `merchantsWithPlace`, `canSellAtZone`, `specialtyOf`, `hasMaterialsMerchant`, `merchantStartCapital`, `recordMarketTrade`, `marketPeriod`, `marketSupplyPeriod`, `importableGood`, `localSupply`, `merchantLicensed`, `unservedCounts`, `merchantLicenseRequests`, `dropPlace`, `materialMerchants`, `merchantStockNear`, `comptoirPriceNear`, `materialPriceNear`, `materialAvailableNear`, `buyMaterials`.
+Lot R2 (déclarés ici, dans l'ordre du fichier) : `placesUsedShops`, `placesUsedDepots`, `merchantQueue`, `merchantZone`, `merchantZonePlaces`, `merchantsWithPlace`, `canSellAtZone`, `specialtyOf`, `hasMaterialsMerchant`, `merchantStartCapital`, `recordMarketTrade`, `marketPeriod`, `marketSupplyPeriod`, `importableGood`, `localSupply`, `unservedCounts`, `dropPlace`, `materialMerchants`, `merchantStockNear`, `comptoirPriceNear`, `materialPriceNear`, `materialAvailableNear`, `buyMaterials`.
 
 ### `sim_production.js` (376 lignes)
 

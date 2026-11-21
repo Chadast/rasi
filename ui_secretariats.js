@@ -210,7 +210,7 @@ const SEC_FN = {
   // Commerce : licences d'importation demandées par les entreprises et les commerçants
   licenses: () => {
     const L = state.licenses || [], pending = L.filter(l => l.status === 'pending');
-    const twoLicences = note('Deux licences : la licence d’importateur (la Société nationale est seule importatrice) et la licence de commerçant (« Commerçants » : le droit de vendre un bien importé, que la Société importe sur la prévision des commerçants). Un bien importable ne compte dans la demande non servie d’un marché que si la licence de commerçant est accordée (ou la famille en régime libre) ; sinon la demande dépose ici sa demande.');
+    const twoLicences = note('La licence d’importation est celle des entreprises (publiques ou privées) qui veulent un bien que ni le marché de détail ni la Société nationale n’ont. La licence de commerçant est autre chose : le droit d’avoir sa place de marché (Commerce › Marché intérieur) ; un commerçant achète à la Société nationale et ne demande aucune licence d’importation.');
     let html = '<h3>Demandes en attente</h3>' + twoLicences;
     html += pending.length ? '<table class="grid"><tr><th>Demandeur</th><th>Produit</th><th>Volume</th><th>Couverture</th><th>Valeur (sortie d’or)</th><th>Dans le pays</th><th>Décision</th></tr>'
       + pending.map(l => `<tr><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${cargo(l.good, l.qty)}</td><td>${fmt(l.months)} mois</td><td>${fmt(importQuote(l.good, l.qty).cost)}</td><td>${licenseContext(l.good)}</td>`

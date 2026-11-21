@@ -591,12 +591,16 @@ function sndForecastImports() {
     const need = Math.floor(target - Math.max(0, snd.stock[g] || 0) - sea - local);
     snd.forecast[g] = { weekly, target, stock: snd.stock[g] || 0, sea, need: Math.max(0, need) };
     if (need * GOODS[g].importPrice < TRADERS.minImportValue) continue;
-    // Ce que les commerçants demandent s'importe sous licence du Commerce, qui en accorde la part qu'il veut
-    const open = licOpen('traders', g);
-    if (open) { if (open.status === 'pending') snd.forecast[g].blocked = 'licence de commerçant en attente au Commerce'; continue; }
-    const before = state.licenses.length;
-    requestLicense('traders', g, need, weekly * WEEKS_PER_MONTH);
-    snd.forecast[g].blocked = state.licenses.length > before ? 'licence demandée au Commerce' : 'licence refusée récemment';
+    // Ce que les commerçants attendent, la Société l'importe sans licence (elle est la seule importatrice ; un régime fermé ou plafonné de la famille s'applique)
+    if (regimeOf(g) === 'closed') { snd.forecast[g].blocked = 'importation fermée (politique commerciale)'; continue; }
+    let qty = need;
+    if (regimeOf(g) === 'capped') qty = Math.min(qty, Math.floor(capLeft(g)));
+    const unit = importQuote(g, 1, b.route).cost;
+    qty = Math.min(qty, Math.floor(Math.max(0, snd.cash - (snd.capital || D.capital) * 0.2) / Math.max(1e-9, unit))); // elle garde un cinquième de son capital pour l'État
+    if (!(qty > 0) || qty * GOODS[g].importPrice < TRADERS.minImportValue) { snd.forecast[g].blocked = 'caisse de la Société insuffisante'; continue; }
+    const err = placeImport(g, qty, true, 'snd', b.route, null, ROUTES[b.route].mode === 'sea' ? b.entry.id : null, { forTraders: true });
+    if (!err) policyCount(g, qty);
+    snd.forecast[g].blocked = err || null;
   }
 }
 // Valeur du stock de la Société (au coût moyen) : une caisse qui baisse peut être un stock qui monte
