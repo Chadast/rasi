@@ -39,11 +39,12 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R2c | Approvisionnement des chantiers publics : commandes par lots de 5 000 renouvelées pour couvrir 6 semaines, plusieurs navires de 100 t, un bien produit dans le pays ne s'importe plus pour les chantiers publics ; ouvriers des pistes | tes décisions (21 novembre) | R3 (le délai des commandes par mer) | le seuil d'un « bien du pays » (proposé : couverture de la demande projetée d'au moins 100 %) |
 | R2d | Un bon de commande sur une seule page : plusieurs cases, une quantité par case, un seul bouton ; la page du corps des ouvriers montre chaque semaine où ils travaillent | tes décisions (21 novembre) | rien | rien : consigne complète |
 | R2e | Fermes et famine : les sites vivriers protégés à 60 % de la famine, embauche sur le coût normal, la famine appelle les fermes ; bugs du lot T (NaN des invendus, ferme à mi-rendement) ; contractuels de Visiwani en Q au lieu de T, plafond partagé au prorata | tes décisions (21 novembre) | rien | rien : consigne complète |
+| R2f | Les petits ordres de transport passent d'abord ; les outils des entreprises commandés à la Société nationale sur 1,2 trajet de leur fournisseur, groupés et importés par elle ; mesurer la récolte perdue quand les fermes embauchent des indépendants | tes décisions (21 novembre) | R5 (fichiers voisins) | rien : consigne complète |
 | T | Nouveau format de test : une partie jouée à ta manière sur 3 ans, avec des vérifications à chaque étape et un compte rendu qui montre les erreurs en rouge | ta demande (21 novembre) | rien (outil à part, hors du jeu) | rien |
 | R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R3 (avant R5, décision du 21 novembre : bœufs et charbon minéral sans effet en attendant) | rien : consigne complète |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) ; viande, lait et poisson ni importés ni exportés | archive et tes décisions (21 novembre) | R2e (décision du 21 novembre : sans attendre R11) | place des pêcheries (proposé : leur direction reste) |
 | R5b | Demande de vivres des pays avec leur bétail, l'élevage dans le PIB des pays, le commerce des bœufs sur pied, qui voyagent avec leurs vivres selon la durée du trajet | ta demande (21 novembre) | R5 | la ration de voyage (proposé : 3 kg de vivres par tête et par jour) et la part du cheptel vendue chaque année (proposé : 12 %) |
-| R6 | Démographie (naissances, décès, enfants par âge qui deviennent actifs) et formation des N en Q en 6 mois ; le Q ne rend pas un site plus productif dans la vraie base (vérifié) | archive | R0 (peut tourner avec R5 : fichiers séparés) | l'âge actif (proposé : 18 ans, comme l'archive) et la part d'enfants parmi les personnes à charge (proposé : la moitié) |
+| R6 | Démographie (naissances, décès, enfants par âge qui deviennent actifs) et formation des N en Q en 6 mois ; le Q ne rend pas un site plus productif dans la vraie base (vérifié) | archive | R0 (peut tourner avec R5 : fichiers séparés) | rien : consigne complète (18 ans et la moitié d'enfants, décidés le 21 novembre) |
 | R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
 | R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre (proposition : une frise par arbre) | archive | R9b | l'écran et cinq questions (section R7) |
 | R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | les derniers points ouverts de la réserve stratégique (déblocage, seuil de rupture, stock de sécurité, plafond) |
@@ -211,6 +212,26 @@ Pas de règle nouvelle pour répartir les ouvriers (R2c, point 4). Hors du lot :
 **Vérifier** sur une copie du jeu (l'outil du lot T fait la copie ; un harnais à toi dans ton dossier de travail pour le reste) : en doctrine mixte, pendant une famine, quatre fermes publiques montent vers leur maximum en quelques mois ; partie jouée du lot T avant et après (coût et prix des vivres, durée de la famine, faillites privées, nombre de NaN à zéro, aucune anomalie de plus, toutes les pages s'affichent) ; quotas de Visiwani 100 N et 50 Q sous un plafond de 100 : 67 et 33 ; une partie sauvegardée avant le lot se charge.
 
 **Fichiers** : `sim_production.js`, `sim_labor.js`, `sim_market.js`, `sim_population.js`, `data_institutions_publiques.js`, `data_population.js`, la carte des canaux (`channelCardHtml`), `sim_save.js`, et le fichier d'où vient le NaN.
+
+### R2f — Petits ordres d'abord, outils commandés à la Société nationale (décisions de l'auteur, 21 novembre)
+
+**Constat** (partie jouée du lot T, après R2e) :
+- les fermes tournent à 50 % (« outils usés ») environ 20 semaines sur 26, parce qu'une commande de 3 caisses d'outils attend : « toutes les charrettes du port sont occupées » ;
+- `transportGoods` sert les ordres dans l'ordre de création, et le premier prend toutes les charrettes libres ;
+- les outils d'une entreprise passent par la logistique de l'État (cible de 4 semaines livrée depuis les entrepôts) et par les licences, une entreprise à la fois.
+
+1. **Les petits ordres d'abord** (`transportGoods`, `sim_logistics.js`) : chaque semaine, les ordres de transport sont servis du plus petit au plus gros (en tonnes), parce que les petits sont souvent urgents (outils, vivres des camps). Un gros ordre prend les charrettes qui restent.
+2. **Les outils des entreprises, commandés comme ceux des commerçants** (« le travail de la Société de distribution, c'est de grouper toutes vos commandes et d'importer ») :
+   - chaque entreprise, publique ou privée, prévoit sa demande d'outils (l'usure de ses sites, au rythme de ses effectifs) sur **1,2 fois le trajet de son fournisseur d'outils actuel**, le plus long s'il y en a plusieurs. Le trajet, c'est aller commander puis revenir avec les outils : pour un outil importé, le délai d'une commande par mer (aller commander, puis la traversée : 9 semaines à Bahari, donc environ 11 semaines de besoins) ; pour la forge du pays, l'aller-retour de la charrette. Le 0,2 couvre une hausse de la production ;
+   - elle passe commande à la Société nationale de ce qui manque à ce stock, moins ce qui est déjà commandé. Si ça ne suffit pas, elle recommande ;
+   - la Société groupe les commandes de toutes les entreprises, importe (ou achète à la forge du pays), livre au dépôt des sites et facture au coût rendu plus 5 %, comme aujourd'hui ;
+   - pas de licence pour les outils : les commerçants n'en demandent plus depuis R2, les entreprises non plus pour leurs outils ;
+   - seulement les outils (les mots de l'auteur) : les intrants des ateliers ne changent pas.
+3. **À mesurer, sans changer de règle** : la couverture alimentaire est plus basse après R2e (75 % contre 82 % fin 1862). Hypothèse : les fermes embauchent des indépendants, dont la récolte mangée en nature est perdue. Dans le compte rendu : la récolte d'un indépendant face à la production d'un ouvrier de ferme (sacs par mois), et le nombre d'indépendants et d'ouvriers de ferme, avant et après. L'auteur décidera ensuite.
+
+**Vérifier** : partie jouée du lot T avant et après (semaines où une ferme tourne à 50 % faute d'outils, commandes d'outils groupées par la Société, aucune demande de licence pour des outils, couverture alimentaire, aucune anomalie de plus, toutes les pages s'affichent) ; une partie sauvegardée avant le lot se charge.
+
+**Fichiers** : `sim_logistics.js` (`transportGoods`, cibles des outils), la prévision de la Société nationale (`sndForecastImports`), les licences, l'usure des outils des sociétés privées ; `CLAUDE.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
 ### T — Partie jouée à la manière de l'auteur (nouveau format de test, 21 novembre)
 
@@ -384,7 +405,7 @@ Après R5 (le bétail existe : `cattle`, une tête de 0,3 t à 380), avant R6. *
 
 **Fichiers** : `data_diplomatie_exterieur.js`, `sim_diplomacy.js`, `sim_trade.js`, `sim_logistics.js` (vivres de voyage au port), `data_production.js` (ration), la page des pays (`countriesHtml`), le Bilan par bien ; `CLAUDE.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
-### R6 — Démographie et formation (consigne, deux points à confirmer)
+### R6 — Démographie et formation (consigne complète, décisions du 21 novembre)
 
 **La vraie base aujourd'hui** : la population est rangée par groupe (fondateurs, contractuels, migrants), avec des actifs par qualification et des personnes à charge. Il n'y a ni naissances ni décès ordinaires (seules la famine et les fièvres tuent) ; personne ne devient actif, personne n'est formé.
 
@@ -402,8 +423,8 @@ Après R5 (le bétail existe : `cattle`, une tête de 0,3 t à 380), avant R6. *
    - les naissances entrent dans la cohorte des moins d'un an, sur les cases au prorata de leur population ;
    - les décès se prennent sur tout le groupe au prorata (actifs, enfants, adultes à charge) et sur les cases au prorata ; ils s'ajoutent aux morts de la famine et des fièvres, qui ne changent pas ;
    - croissance naturelle 1,2 % par an : une dizaine d'habitants de plus la première année.
-2. **Enfants par âge, passage à l'âge actif** : chaque groupe garde ses enfants par année d'âge (`children`, de 0 à 17 ans). Au 1er janvier, chaque cohorte prend un an ; celle qui atteint l'âge actif (`adulthoodAge` : **18 ans proposé, comme l'archive ; ouvert : 15**) devient des actifs N du groupe, sur leurs cases. Les personnes à charge sont les enfants et les adultes à charge.
-   - **Au départ** (proposé) : la moitié des personnes à charge sont des enfants, répartis également sur les âges 0 à 17 ans (`childShare` 0,5). Pour les 600 fondateurs à charge, cela fait 300 enfants, environ 17 par âge : dès 1861, environ 17 jeunes N de plus par an. L'autre moitié sont des adultes à charge (conjoints, anciens), qui le restent.
+2. **Enfants par âge, passage à l'âge actif** : chaque groupe garde ses enfants par année d'âge (`children`, de 0 à 17 ans). Au 1er janvier, chaque cohorte prend un an ; celle qui atteint l'âge actif (`adulthoodAge` : **18 ans**, comme l'archive, décidé par l'auteur) devient des actifs N du groupe, sur leurs cases. Les personnes à charge sont les enfants et les adultes à charge.
+   - **Au départ** (décidé) : la moitié des personnes à charge sont des enfants, répartis également sur les âges 0 à 17 ans (`childShare` 0,5). Pour les 600 fondateurs à charge, cela fait 300 enfants, environ 17 par âge : dès 1861, environ 17 jeunes N de plus par an. L'autre moitié sont des adultes à charge (conjoints, anciens), qui le restent.
    - Même règle pour les familles qui arrivent (navires de colons de Bahari, regroupement familial des contractuels).
 3. **Formation des N en Q** (`TRAINING` : 6 mois, 720 par Q, 2 départs par mois) :
    - chaque mois, si des postes Q sont vacants (administration, corps des ouvriers, sites, recherche) au-delà des Q déjà en formation, jusqu'à 2 N (réglable) commencent une formation de 6 mois. On les prend d'abord parmi les chômeurs N, puis parmi les indépendants N, chez les fondateurs et les migrants (jamais chez les contractuels) ;
