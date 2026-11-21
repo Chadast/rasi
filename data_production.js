@@ -10,11 +10,11 @@
 // workers : l'unité est une équipe d'ouvriers étrangers qui rejoint la main-d'œuvre au débarquement
 const GOODS = {
   rawWood:   { name: 'Bois brut',          unit: 't',          tons: 1,    importPrice: 8 },
-  sawnWood:  { name: 'Planches',           unit: 't',          tons: 1,    importPrice: 28, fp: true },
+  sawnWood:  { name: 'Planches',           unit: 't',          tons: 1,    importPrice: 34, fp: true }, // 34 : une fosse de sciage reste limite rentable même quand le bois brut est à son plafond (produit de deuxième rang)
   iron:      { name: 'Fer en barres',      unit: 't',          tons: 1,    importPrice: 150 },
   limestone: { name: 'Calcaire',           unit: 't',          tons: 1,    importPrice: 5 },
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
-  food:      { name: 'Vivres',             unit: 'sacs',       tons: 0.1,  importPrice: 128 }, // sac de 100 kg ; rendu au port (fret, douane) ≈ 1 400 la tonne
+  food:      { name: 'Vivres',             unit: 'sacs',       tons: 0.1,  importPrice: 134.4 }, // sac de 100 kg (128 + 5 %, 21 novembre 2026 : une ferme gagne 21 % au plafond) ; rendu au port (fret, douane) ≈ 1 470 la tonne
   consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
   fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2 }, // au kilo ; ≈ 2 000 la tonne
   palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
