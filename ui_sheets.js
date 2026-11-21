@@ -84,14 +84,14 @@ function orderSheetHtml(p) {
     </div>
     <div class="bureau-body order-sheet">
     <p>${tpl.description}</p>
-    <h3>Par unité</h3>
+    <h4 class="order-h">Par unité</h4>
     <table class="grid"><tr><th>Coût prévu</th><th>Matériaux</th><th>Travail (effectif maximal)</th><th>Durée minimale</th><th>Retour en or</th></tr><tr>
       <td>${fmt(plan0.total)}</td>
       <td>${Object.keys(p.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, p.materials[m])}`).join(', ') || '—'}</td>
       <td>${Object.entries(p.labor).map(([q, l]) => `${q} : ${fmt(l.monthMen)} mois-h. (${fmt(l.max)} au plus)`).join(' ; ')}</td>
       <td>${fmt(plan0.minWeeks)} sem.</td>
       <td>${p.materials ? goldReturn(p.materials, tpl).text : '—'}</td></tr></table>
-    <h3>Emplacements</h3>`;
+    <h4 class="order-h">Emplacements</h4>`;
   html += '<table class="grid"><tr><th>Case</th><th>Terrain</th><th>Logements</th><th>Camp</th><th>État</th><th>Quantité</th><th>Coût</th><th></th></tr>';
   lines.forEach((l, i) => {
     const c = cellAt(l.x, l.y), room = orderCap(p.type, c), pl = planAt(p, c), camp = (() => { const x = p.x, y = p.y; p.x = c.x; p.y = c.y; const r = needsCamp(p); p.x = x; p.y = y; return r; })();
@@ -105,7 +105,7 @@ function orderSheetHtml(p) {
   if (!single) html += `<p>${button('order-add', 'Ajouter une case', `data-id="${p.id}"`)} <small>pour choisir une autre case sur la carte ; les cases retenues y sont marquées</small></p>`;
   const off = own ? null : offProgramImpact(tot.cost); // objectifs annuels : une commande hors programme
   const bad = lines.every(l => orderCap(p.type, cellAt(l.x, l.y)).max < 1);
-  html += `<h3>Totaux</h3><table>${row('Chantiers', fmt(tot.n))}${row('Coût prévu', `<b>${fmt(tot.cost)}</b>`)}`
+  html += `<h4 class="order-h">Totaux</h4><table>${row('Chantiers', fmt(tot.n))}${row('Coût prévu', `<b>${fmt(tot.cost)}</b>`)}`
     + `${row('Matériaux', Object.keys(tot.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.materials[m])}`).join(', ') || '—')}</table>`;
   if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; les chantiers passent devant ceux du programme encore en file. `
     + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
