@@ -1,21 +1,94 @@
 # Lot R4 : les économies étrangères (21 novembre 2026)
 
-Ta logique (message du 21 novembre), ce que fait l'archive, ce qui manque, et ce que je propose pour le code. Rien n'est codé.
+Le profil de chaque pays (le texte, gardé dans le code à côté de ses chiffres), les règles communes, ce que fait l'archive, ce qui manque, et ce que je propose pour le code. Rien n'est codé.
 
-## 1. Ta logique
+Au départ, on avait attribué des consommations aux pays de façon arbitraire. Tu as corrigé en faisant le **profil de chaque pays** : ce qu'il consomme (sa **propension à consommer**, selon ce qu'il est et sa richesse) et ce qu'il achète dehors (sa **propension à importer**, selon ce qu'il produit). Le 21 novembre, tu as amendé le texte que le code avait pour chaque pays ; voici la version amendée.
 
-Au départ, on avait attribué des consommations aux pays de façon arbitraire. Tu as corrigé en faisant le **profil de chaque pays** : ce qu'il consomme (sa **propension à consommer**, selon ce qu'il est et sa richesse) et ce qu'il achète dehors (sa **propension à importer**, selon ce qu'il produit). Le texte de chaque profil doit rester dans le code, à côté de ses chiffres.
+Dans les listes : « importe X % » = part du besoin achetée à l'étranger. Ce qui est marqué *(proposé)* vient de la vraie base ou de moi : tu ne l'as pas dit, corrige-le si besoin.
 
-| Pays | Qui il est | Consomme beaucoup | Importe | N'importe pas (produit ou exporte) |
-|---|---|---|---|---|
-| **Irin** | Nation sidérurgique, très grande et très peuplée ; industrialisée | vivres (quelle que soit sa productivité, sa population dépasse ses terres) ; énergie, bois, matériaux de construction (son industrie) | vivres, énergie, bois, matériaux de construction | fer, outils |
-| **Agba** | L'ancienne puissance qui tenait Rasi ; centralisée et militarisée, penchant pour la métallurgie et l'armée (pas encore dans le jeu) | vivres, bœufs (sur pied : la viande ne s'exporte pas), planches, un peu d'énergie ; beaucoup de matières premières, mais moins qu'Irin | vivres, bœufs, planches, énergie | — |
-| **Aarin** | Le pays du milieu, peu productif | produits finis ; vivres (autosuffisant en théorie, mais son élevage en consomme) ; **peu** d'outils | outils (**très fortement** : il n'en fait pas), vivres, produits finis | bétail |
-| **Miji** | Les industries finales (pour l'instant le seul savon ; douze viendront) | toute la « base arrière » de son industrie | matériaux, matériaux de construction, bois, huile de palme (fortement) ; vivres (moyennement) | savon |
-| **Visiwani** | L'île des plantations ; grosse exportatrice d'huile de palme, pas encore de savonnerie | tout | tout le reste (fortement) | huile de palme |
-| **Bahari** | Forte démographie, riche, industrialisée | tout (fortement) | tout le reste | outils, savon (elle les exporte) |
+## 1. Profils des pays (version du 21 novembre)
 
-## 2. Ce que fait l'archive
+### Visiwani
+
+> Nation insulaire en face de Rasi, île de plantations, grosse exportatrice d'huile de palme. Elle achète à l'étranger presque tout le reste. Sans vivres en trop, elle ne fait pas d'élevage : elle importe ses bœufs sur pied et les abat.
+
+- **Importe** : tous ses outils ; 90 % de son bois brut, de ses briques et de son charbon de bois ; 80 % de ses planches, de son calcaire et de son savon ; 60 % de ses vivres ; tous ses bœufs.
+- **Exporte** : l'huile de palme (elle n'en importe pas).
+- *(proposé)* poisson 20 % (vraie base) ; biens de consommation 90 % (« presque tout le reste »).
+
+### Agba
+
+> Ancien État de l'Ouest, tourné vers l'armée et les mines ; un pays minier pauvre, sans être au fond du panier. Il achète un peu de vivres, de matières premières et de biens de consommation, et fabrique une bonne partie de ses outils. Ses principales exportations sont le fer et le charbon minéral ; il n'exporte pas d'outils. Il élève des bœufs mais en achète un peu : il en est importateur net, dans la mesure de ce qu'un pays pauvre mange de viande.
+
+- **Importe** : un peu de vivres, de matières premières et de biens de consommation *(proposé : 30 %)* ; une petite part de ses outils *(proposé : 30 %)* ; un peu de bœufs *(proposé : 20 %)*.
+- **Exporte** : fer, charbon minéral (il n'en importe donc pas). Pas d'outils.
+- *(proposé)* planches 50 % (ton premier profil : « planches ») ; huile de palme 50 %, savon 30 %, charbon de bois 10 %, poisson 10 % (vraie base).
+
+### Miji
+
+> Nation commerciale de l'Est, sur une longue bande côtière. Son industrie de transformation, trop grande pour ses ressources, ne fait pour commencer que l'alimentaire et les biens de consommation (savon compris). Elle achète la moitié de ses vivres et de son huile de palme, une bonne part de son bois, massivement du charbon minéral, et du fer en barres pour fabriquer ses outils, dont elle achète encore un peu.
+
+- **Importe** : 50 % de ses vivres et de son huile de palme ; 40 % de son bois (bois brut et planches) ; 30 % de ses briques ; massivement du charbon minéral *(proposé : 90 %)* ; du fer en barres *(proposé : 70 %)* ; un peu d'outils *(proposé : 20 %)*.
+- **N'importe pas** : savon, charbon de bois.
+- **Exporte** : biens de consommation, savon, produits alimentaires transformés.
+- *(proposé)* calcaire 30 % (vraie base) ; poisson 0 % (vraie base : elle pêche tout ce qu'elle mange) ; minerai de fer 0 % (sans industrie lourde, elle achète des barres, pas du minerai).
+
+### Aarin
+
+> Pays du milieu, coupé en deux et en guerre, sur la plaine ; peu productif. Il produit tous ses vivres et vit de l'élevage : les bœufs sont sa principale exportation. Pays de plaine intérieure, il vend du bois brut mais achète ses planches. Presque sans industrie, il achète presque tous ses outils et massivement ses biens de consommation ; il exporte peu.
+
+- **Importe** : presque tous ses outils *(proposé : 90 %, il garde un peu d'industrie)* ; massivement ses biens de consommation *(proposé : 90 %)* ; ses planches *(proposé : 70 %)*.
+- **Exporte** : bœufs (principal), bois brut, un peu de vivres.
+- *(proposé)* calcaire et briques 50 % (vraie base) ; poisson 70 % (vraie base) ; savon et huile de palme : voir question 2.
+
+### Irin
+
+> Grande puissance du continent, très peuplée, sans accès à la mer ; industrielle, minière et riche. Elle achète ses vivres et ses matières premières, car sa population dépasse ses ressources ; elle exporte du fer, des outils et des biens de consommation. Avancée dans l'industrie et dans ce qui la touche directement, moyenne ailleurs (agriculture, coupe du bois, matières premières). Elle élève des bœufs, mais en achète un peu.
+
+- **Exporte** : fer, outils, biens de consommation (elle n'en importe pas).
+- **Importe** : vivres et matières premières ; un peu de bœufs. Le détail est ma proposition (section 3).
+
+### Bahari
+
+> Puissance maritime, commerciale et financière, tutelle de Rasi. Performante partout : aucun secteur n'est en retard. Riche et très peuplée, elle consomme de tout ; elle achète ses vivres et ses matières premières et vend des produits finis.
+
+- **Exporte** : outils, savon, fer, biens de consommation (elle n'en importe pas).
+- *(proposé)* huile de palme 90 % (pas de palmiers) ; vivres et bois brut 50 % ; bœufs, planches et charbon de bois 30 % ; calcaire et briques 20 % ; minerai de fer 30 % ; poisson et charbon minéral 0 %.
+
+## 2. Règles communes (décidées le 21 novembre)
+
+1. **Un pays qui exporte un bien n'en importe pas.** L'archive faisait importer du fer à Agba, qui en exporte : on l'enlève.
+2. **Pas de vivres en trop, pas d'élevage** : un pays qui manque de vivres importe ses bœufs sur pied et les abat (Visiwani).
+3. **La viande est un produit de luxe** : un pays pauvre en mange peu, un pays riche beaucoup. *(proposé)* La demande de bœufs suit la richesse plus fort que les autres biens : richesse à la puissance 1,5 pour la viande, au lieu de 0,35 pour le reste. Agba, pauvre, en achète peu ; Bahari et Irin beaucoup.
+4. **Productivité par secteur, cohérente avec le texte** : avancée, moyenne ou faible, secteur par secteur (agriculture, élevage, pêche, forêt, mines, industrie, cultures d'exportation). Elle fait le PIB et la richesse de chaque pays, et explique ses parts importées. Bahari : avancée partout. Irin : avancée dans l'industrie, moyenne ailleurs. Aarin : faible, sauf l'élevage moyen. Agba : moyenne dans les mines, faible ailleurs *(proposé)*. Miji : moyenne dans l'industrie et la pêche, faible en matières premières *(proposé)*. Visiwani : avancée dans les cultures d'exportation, faible ailleurs *(proposé)*.
+5. **« Bois scié » devient « planches » dans tout le jeu** (textes visibles). Petit lot à part, au plan de reprise.
+6. **Produits à venir**, déjà écrits dans les profils mais sans effet tant qu'ils n'existent pas :
+   - le **charbon minéral** (Agba l'exporte, Miji en importe massivement, Irin un peu) ;
+   - le **poisson séché, fumé ou en conserve**, à la mise à jour de la pêche : le besoin de poisson de chaque pays existe, rempli par du poisson frais ou conservé ; un pays qui ne pêche pas assez importera du poisson conservé.
+
+## 3. Irin : ma proposition (tu me l'as laissée)
+
+Irin a de grandes forges et des mines moyennes : ses forges demandent plus que ses mines et ses forêts ne donnent. Elle achète donc **régulièrement**, sans dépendre de l'étranger comme Miji, qui n'a pas de mines.
+
+| Bien | Part importée | Pourquoi |
+|---|---|---|
+| Vivres | 60 % | sa population dépasse ses terres (vraie base) |
+| Bœufs | 20 % | elle élève, en achète un peu ; riche, elle mange de la viande |
+| Bois brut | 50 % | coupe moyenne, forte demande des forges et des chantiers |
+| Planches | 40 % | idem |
+| Charbon de bois | 50 % | combustible des forges, forêts moyennes |
+| Charbon minéral | 40 % | mines moyennes face à une industrie avancée |
+| Minerai de fer | 30 % | idem, mais le fer est son cœur : elle en a davantage |
+| Calcaire | 40 % | fondant des forges et construction |
+| Briques | 20 % | elle les cuit elle-même, en grande partie |
+| Huile de palme | 70 % | pas de palmiers dans le nord (vraie base) |
+| Poisson | 50 % | pas de côte ; du poisson conservé plus tard |
+| Savon | 40 % | vraie base |
+| Fer, outils, biens de consommation | 0 % | elle les exporte |
+
+**Plus de demande fixe de 20 000 t de fer par an.** À la place : la production de fer d'Irin = sa population × fer consommé par habitant (selon sa richesse) + ce qu'elle exporte ; ce que ses forges demandent (charbon de bois, charbon minéral, minerai, calcaire) se calcule par tonne de fer, et ce que ses propres mines et forêts ne couvrent pas (parts du tableau) part à l'étranger. La demande grandit donc avec la population et la richesse d'Irin. Rasi en capte une part, comme aujourd'hui (relation, régularité, route).
+
+## 4. Ce que fait l'archive
 
 Pour chaque pays et chaque bien, chaque mois :
 
@@ -26,30 +99,31 @@ Puis Rasi en capte une part (relation, régularité des livraisons, route ouvert
 - **La propension à consommer est là**, sur deux niveaux : une pour le pays, et un multiplicateur par bien.
 - **La propension à importer n'est pas un réglage.** Elle se déduit de la productivité du secteur auquel le bien appartient, par une seule formule pour tous (part produite = 0,12 + 0,82 × f ÷ (1 + f), f étant le facteur du secteur). Tous les biens d'un même secteur ont donc la même part importée : outils, savon, biens de consommation et fer sont tous « industrie ».
 
-## 3. Ce qui manque ou contredit ta logique
+## 5. Ce qui manque dans l'archive ou contredit tes profils
 
 1. **Des formules annoncées mais jamais appliquées.** Les commentaires de l'archive décrivent le besoin de construction qui grandit avec la richesse (`WEALTH_NEED`), les vivres mangés par le bétail (`livestockPerCapita`, `feedFoodTPerHeadYear`), et chaque pays a une liste de ce qu'il importe (`importNeeds`) et exporte (`exports`). **Aucune de ces données n'est lue par le jeu.**
 2. **Bahari importe des outils et du savon** (environ 40 % de son besoin), alors qu'elle les exporte : outils, savon et biens de consommation partagent le même facteur « industrie ».
-3. **Aarin** : un besoin d'outils multiplié par 1,8 (forte consommation) là où tu veux une consommation faible et une importation très forte ; et il **exporte** des vivres, là où tu veux qu'il en importe (pour son élevage), parce que les vivres du bétail ne sont pas appliqués.
-4. **Agba** : l'archive pousse les outils (× 2,4), le charbon de bois (× 2) et le fer (× 1,8) ; toi, tu dis vivres, bœufs, planches et un peu d'énergie, la métallurgie et l'armée n'existant pas encore.
-5. **Miji** : besoin de vivres multiplié par 1,8 (fort) là où tu veux une importation moyenne ; il exporte aussi poisson et biens de consommation, alors que tu ne lui donnes que le savon comme industrie finale pour l'instant.
-6. **Populations** : l'archive avait changé Visiwani (1,1 million) et Miji (1,1 million) et ajouté Bahari (3,5 millions). Décidé le 21 novembre : celles de la vraie base (Visiwani 175 000, Agba 1,8 million, Miji 830 000, Aarin 1,5 million, Irin 6 millions). **Bahari n'en a pas dans la vraie base** : son marché y est fixe.
+3. **Agba** : l'archive pousse les outils (× 2,4), le charbon de bois (× 2) et le fer (× 1,8), et lui fait importer du fer qu'il exporte.
+4. **Miji** : l'archive lui donne poisson et biens de consommation à l'export et un besoin de vivres × 1,8 ; ton profil : alimentaire et biens de consommation, vivres importés à moitié.
+5. **Aarin** : un besoin d'outils × 1,8 (forte consommation) là où tu veux une consommation faible et une importation presque totale.
+6. **Populations** : celles de la vraie base (Visiwani 175 000, Agba 1,8 million, Miji 830 000, Aarin 1,5 million, Irin 6 millions), décidé le 21 novembre. **Bahari n'en a pas dans la vraie base** : son marché y est fixe.
 7. Le **bétail** (bœufs) n'existe qu'avec l'élevage (lot R5).
 
-## 4. Ce que je propose pour le code
+## 6. Ce que je propose pour le code
 
-- **Un profil par pays** dans les données : ton texte (deux ou trois phrases, celles du tableau), puis, pour chaque famille de biens, **deux nombres** :
+- **Un profil par pays** dans les données : le texte de la section 1, la productivité par secteur (avancée, moyenne, faible), puis, pour chaque famille de biens, **deux nombres** :
   - `consume` : la propension à consommer (1 = consommation de référence par habitant) ;
   - `import` : la part du besoin achetée à l'étranger (0 = il produit tout, ou exporte).
-- **Familles** : vivres, bétail, poisson, bois brut, planches (bois scié), énergie (charbon de bois), matériaux de construction (calcaire, briques), fer, outils, savon, huile de palme, biens de consommation.
-- **Traduction de tes mots en chiffres**, pour une première calibration : consommation forte 1,4, moyenne 1, faible 0,6 ; importation très forte 0,9, forte 0,7, moyenne 0,5, faible 0,3, nulle 0. Ce que tu n'as pas précisé prend « moyenne ». La page Relations extérieures affiche le texte et les deux nombres de chaque pays.
-- **Garder de l'archive** : le PIB par secteur, la croissance, les migrations, le plafond des prêteurs tiré du PIB, l'effet de la richesse sur la consommation, la demande industrielle d'Irin (fer), la part que Rasi capte.
-- **Appliquer ce que l'archive annonçait** : les vivres mangés par le bétail (ils font importer Aarin et Agba), et le besoin de construction qui grandit avec la richesse.
+- **Familles** : vivres, bœufs, poisson, bois brut, planches, charbon de bois, charbon minéral (à venir), calcaire, briques, minerai de fer, fer, outils, savon, huile de palme, biens de consommation.
+- **Tes mots en chiffres**, pour une première calibration : consommation forte 1,4, moyenne 1, faible 0,6 ; importation massive ou « presque tout » 0,9, forte 0,7, moyenne 0,5, faible ou « un peu » 0,3 à 0,2, nulle 0. Les parts en % que tu as données sont prises telles quelles. La page Relations extérieures affiche le texte et les chiffres de chaque pays.
+- **Garder de l'archive** : le PIB par secteur, la croissance, les migrations, le plafond des prêteurs tiré du PIB, l'effet de la richesse sur la consommation, la part que Rasi capte.
+- **Appliquer ce que l'archive annonçait** : les vivres mangés par le bétail, et le besoin de construction qui grandit avec la richesse.
 - **Les exportations d'un pays** = les familles où il n'importe rien ; elles serviront plus tard à la concurrence sur les marchés (pas dans ce lot).
-- **Faire R4 après R5**, pour que le bétail existe.
+- **R4 après R5**, pour que le bétail existe.
 
-## 5. Questions
+## 7. Questions qui restent
 
-1. **Population de Bahari** : 3,5 millions comme dans l'archive, ou une autre valeur (« forte démographie ») ?
-2. D'accord pour les **deux nombres par famille** (consommer, importer) et le texte de chaque pays dans le code ?
-3. D'accord pour faire **R4 après R5** (l'élevage) ?
+1. **Visiwani** : j'ai compris « 90 % du bois brut, des briques et du charbon de bois » (au lieu de 70 %). C'est bien ça ?
+2. **Aarin, savon et huile de palme** : aucune industrie (il achète tout son savon et n'a pas besoin d'huile de palme pour en faire), ou une petite savonnerie qui achète de l'huile de palme ?
+3. **Irin** : d'accord avec la section 3 (parts importées, et la demande de fer qui suit la population et la richesse) ?
+4. **Population de Bahari** : 3,5 millions comme dans l'archive, ou une autre valeur ?
