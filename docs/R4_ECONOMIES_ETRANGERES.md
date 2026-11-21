@@ -12,7 +12,7 @@ Dans les listes : « importe X % » = part du besoin achetée à l'étranger. Ce
 
 > Nation insulaire en face de Rasi, île de plantations, grosse exportatrice d'huile de palme. Elle achète à l'étranger presque tout le reste. Sans vivres en trop, elle ne fait pas d'élevage : elle importe ses bœufs sur pied et les abat.
 
-- **Importe** : tous ses outils ; 90 % de son bois brut, de ses briques et de son charbon de bois ; 80 % de ses planches, de son calcaire et de son savon ; 60 % de ses vivres ; tous ses bœufs.
+- **Importe** : tous ses outils ; 90 % de son bois brut, de ses briques et de son charbon de bois (confirmé : même une petite île trouve un peu de bois et d'argile, elle garde une petite production) ; 80 % de ses planches, de son calcaire et de son savon ; 60 % de ses vivres ; tous ses bœufs.
 - **Exporte** : l'huile de palme (elle n'en importe pas).
 - *(proposé)* poisson 20 % (vraie base) ; biens de consommation 90 % (« presque tout le reste »).
 
@@ -46,7 +46,7 @@ Dans les listes : « importe X % » = part du besoin achetée à l'étranger. Ce
 > Grande puissance du continent, très peuplée, sans accès à la mer ; industrielle, minière et riche. Elle achète ses vivres et ses matières premières, car sa population dépasse ses ressources ; elle exporte du fer, des outils et des biens de consommation. Avancée dans l'industrie et dans ce qui la touche directement, moyenne ailleurs (agriculture, coupe du bois, matières premières). Elle élève des bœufs, mais en achète un peu.
 
 - **Exporte** : fer, outils, biens de consommation (elle n'en importe pas).
-- **Importe** : vivres et matières premières ; un peu de bœufs. Le détail est ma proposition (section 3).
+- **Importe** : vivres et matières premières ; un peu de bœufs. Le détail est ma proposition (section 3) ; 60 % des vivres confirmé par l'auteur (« pas exagéré »).
 
 ### Bahari
 
@@ -106,7 +106,7 @@ Puis Rasi en capte une part (relation, régularité des livraisons, route ouvert
 3. **Agba** : l'archive pousse les outils (× 2,4), le charbon de bois (× 2) et le fer (× 1,8), et lui fait importer du fer qu'il exporte.
 4. **Miji** : l'archive lui donne poisson et biens de consommation à l'export et un besoin de vivres × 1,8 ; ton profil : alimentaire et biens de consommation, vivres importés à moitié.
 5. **Aarin** : un besoin d'outils × 1,8 (forte consommation) là où tu veux une consommation faible et une importation presque totale.
-6. **Populations** : celles de la vraie base (Visiwani 175 000, Agba 1,8 million, Miji 830 000, Aarin 1,5 million, Irin 6 millions), décidé le 21 novembre. **Bahari n'en a pas dans la vraie base** : son marché y est fixe.
+6. **Populations** : celles de la vraie base (Visiwani 175 000, Agba 1,8 million, Miji 830 000, Aarin 1,5 million, Irin 6 millions), décidé le 21 novembre. **Bahari n'en a pas dans la vraie base** (son marché y est fixe) : **3,5 millions**, comme dans l'archive (décidé le 21 novembre).
 7. Le **bétail** (bœufs) n'existe qu'avec l'élevage (lot R5).
 
 ## 6. Ce que je propose pour le code
@@ -121,9 +121,10 @@ Puis Rasi en capte une part (relation, régularité des livraisons, route ouvert
 - **Les exportations d'un pays** = les familles où il n'importe rien ; elles serviront plus tard à la concurrence sur les marchés (pas dans ce lot).
 - **R4 après R5**, pour que le bétail existe.
 
-## 7. Questions qui restent
+## 7. Questions
 
-1. **Visiwani** : j'ai compris « 90 % du bois brut, des briques et du charbon de bois » (au lieu de 70 %). C'est bien ça ?
-2. **Aarin, savon et huile de palme** : aucune industrie (il achète tout son savon et n'a pas besoin d'huile de palme pour en faire), ou une petite savonnerie qui achète de l'huile de palme ?
-3. **Irin** : d'accord avec la section 3 (parts importées, et la demande de fer qui suit la population et la richesse) ?
-4. **Population de Bahari** : 3,5 millions comme dans l'archive, ou une autre valeur ?
+Réponses du 21 novembre : **Visiwani**, 90 % confirmé (une petite production de bois, de briques et de charbon de bois reste) ; **Irin**, 60 % des vivres confirmé, et rien d'objecté au reste de la section 3, qui est gardée telle quelle ; **Bahari**, 3,5 millions d'habitants.
+
+Reste une question :
+
+1. **Aarin, savon et huile de palme** : aucune industrie (il achète tout son savon et n'a pas besoin d'huile de palme pour en faire), ou une petite savonnerie qui achète de l'huile de palme ?

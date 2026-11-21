@@ -30,12 +30,12 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 |---|---|---|---|---|
 | **R0** | Découper la vraie base en fichiers par système, sans rien changer | disposition de l'archive | — | rien : prêt |
 | R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | rien (décidé le 21 novembre) |
-| R1b | « Bois scié » devient « planches » dans tous les textes visibles (le code garde `sawnWood`) | ta décision du 21 novembre | R1 | rien |
+| R1b | « Bois scié » devient « planches » dans tous les textes visibles (le code garde `sawnWood`) | ta décision du 21 novembre | fait avec le prochain lot lancé après R2 (sans doute R3) | rien |
 | R2 | Chaîne commerciale : dépôts au départ, faillites, négociants avec le temps, matériaux chez les marchands, licences des commerçants ; zones de commerce de l'archive | audit de la chaîne commerciale | R1 | rien (décidé le 21 novembre) |
 | R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur | archive | R2 | rien |
 | R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
 | R3 | Financement privé avec délai (1 mois), agrandissements privés, chantiers privés qui achètent aux marchands | archive | R2 | rien |
-| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R5 | 4 questions de la note R4 (Visiwani, savon d'Aarin, Irin, population de Bahari) |
+| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R5 | le savon d'Aarin (dernière question de la note R4) |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) | archive | R11 | place des pêcheries |
 | R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
 | R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
@@ -118,6 +118,8 @@ Mettre à jour `CLAUDE.md` là où ces règles sont écrites (départ 1860, « L
 Fichiers : `data_core`, `data_population`, `data_production`, `data_construction`, `data_institutions_publiques`, `data_diplomatie_exterieur`, `sim_production`, `sim_construction`, `sim_enterprises`, `sim_plan`, `sim_private`, `ui_actions`, `ui_secretariats` (et le fichier de la fiche d'entreprise si la ligne des dividendes s'y affiche).
 
 ### R1b — « Bois scié » devient « planches »
+
+À faire **dans le même lot que le prochain lancé après R2** (décision du 21 novembre : sans doute R3), comme un point de plus de sa consigne.
 
 Décidé le 21 novembre : « bois scié » est vilain, on dit **planches** partout où le joueur lit (noms des biens dans `GOODS`, catalogue, fiches, pages, journal, recommandations, alertes, infobulles, en-têtes du journal des choix). Accords à vérifier (« les planches », « des planches », « 300 t de planches »). Le code garde son identifiant `sawnWood` ; une partie sauvegardée ne change pas. Mettre à jour `CLAUDE.md` et les documents de `docs/` qui décrivent le jeu, et `docs/BILAN_MAJ.md`. Vérifier par une recherche qu'aucun « bois scié » ne reste dans un texte visible, puis afficher les bureaux qui en parlent.
 
