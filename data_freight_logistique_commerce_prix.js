@@ -48,12 +48,12 @@ const TRADERS = {
   margin: 0.08,                   // marge des commerçants sur ce qu'ils revendent
   stockWeeks: 4,                  // stock visé par les commerçants (semaines de ventes)
   minImportValue: 300,            // pas de navire pour moins que cela
-  startCash: 6000,                // fonds de roulement des commerçants en 1860 (apporté avec les colons) : 8 boutiques à 500 et 2 dépôts à 1 000
+  startCash: 2500,                // fonds de roulement des commerçants en 1860 (apporté avec les colons) : 3 boutiques à 500 et 1 dépôt à 1 000
 };
 // Commerçants individuels (v2 finale, lot 6) : chacun sa caisse, ses boutiques, sa marge ; ils achètent à la Société nationale et aux producteurs
 const MERCHANTS = {
-  startCount: 10,            // les 6 000 apportés en 1860 : 8 commerçants de boutique à 500 et 2 marchands de matériaux à 1 000, installés au marché de la capitale
-  startDepots: 2,            // dont 2 marchands de matériaux, qui prennent les 2 dépôts de départ (MARKET.capitalDepots)
+  startCount: 4,             // les 2 500 apportés en 1860 : 2 commerçants de vivres, 1 de biens et 1 marchand de matériaux, installés au marché de la capitale (le marché est petit au départ : peu de commerçants, chacun avec de quoi vivre)
+  startDepots: 1,            // dont 1 marchand de matériaux, qui prend un des 2 dépôts de départ (MARKET.capitalDepots)
   startCapital: 500,         // capital de départ d'un commerçant de boutique
   depotCapital: 1000,        // capital d'un marchand de matériaux (dépôt de 50 t) : la moitié d'un dépôt et 3 mois de frais
   graceMonths: 6,            // six mois de grâce après l'installation : aucune sortie (sauf une place reprise pour loyers impayés)

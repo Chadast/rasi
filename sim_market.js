@@ -209,7 +209,7 @@ function createMerchants(cash, stock) {
   const nDepots = Math.min(MERCHANTS.startDepots, cap.depots), nShops = MERCHANTS.startCount - nDepots;
   const need = nShops * MERCHANTS.startCapital + nDepots * MERCHANTS.depotCapital;
   const k = cash >= need ? 1 : Math.max(0.1, cash / need); // un apport trop petit (vieille partie) : capitaux réduits d'autant
-  const shopSpecs = ['food', 'food', 'food', 'food', 'goods', 'goods', 'goods', 'food'];
+  const shopSpecs = ['food', 'food', 'goods'];
   state.merchants = [];
   for (let i = 0; i < nShops; i++) {
     const x = newMerchant(cap, shopSpecs[i % shopSpecs.length], MERCHANTS.startCapital * k, r);

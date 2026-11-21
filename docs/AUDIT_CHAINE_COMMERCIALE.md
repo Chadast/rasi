@@ -19,7 +19,7 @@ Ce que tu as vu dans l'archive : des marchands de matériaux qui ne vendent rien
 - **Archive** (« zones de commerce ») : les marchands de matériaux tiennent des dépôts, les autres des boutiques, mais le marché ne crée un dépôt que si l'un des 10 commerçants de départ tirés est un marchand de matériaux (un profil sur dix). Le plus souvent, aucun dépôt.
 - **Correction** : `MARKET.capitalDepots: 2` (deux dépôts au marché de la capitale dès 1860) et, parmi les commerçants de départ, deux marchands de matériaux qui les prennent. Les spécialités de l'archive (calcaire, briques, argile, outils en plus du bois) se reprennent avec.
 
-**Fait dans R2 (21 novembre)** : `MARKET.capitalDepots` 2, deux dépôts à la capitale dès 1860, deux marchands de matériaux parmi les dix commerçants de départ (capital 1 000, `TRADERS.startCash` 6 000), zones boutiques et dépôts avec leurs files, spécialité « bois et matériaux » élargie (bois brut, bois scié, calcaire, briques, argile, outils).
+**Fait dans R2 (21 novembre)** : `MARKET.capitalDepots` 2, deux dépôts à la capitale dès 1860, un marchand de matériaux parmi quatre commerçants de départ (2 de vivres, 1 de biens, 1 de matériaux ; capital 1 000, `TRADERS.startCash` 2 500), zones boutiques et dépôts avec leurs files, spécialité « bois et matériaux » élargie (bois brut, bois scié, calcaire, briques, argile, outils).
 
 ## 2. Faillites trop tôt
 
