@@ -176,7 +176,7 @@ function onMapClick(c) {
     const err = siteError(PROJECTS[p.type], c, p); // le chantier lui-même (prévu) ne se bloque pas
     if (err) return toast(err);
     p.x = c.x; p.y = c.y;
-    placeStone(p); // un bâtiment : briques en ville, calcaire dans la campagne
+    placeStone(p);
     cancelPick();
   } else if (selected === c) { ui.cellView = { x: c.x, y: c.y }; } // deuxième clic : la fiche détaillée
   else selected = c;

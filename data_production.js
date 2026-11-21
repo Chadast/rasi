@@ -28,8 +28,8 @@ const GOODS = {
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
   // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
-  colonists: { name: 'Colons de Bahari',   unit: 'personnes',  tons: 0.05, importPrice: 0, migrants: 'founders' },
-  contractWorkers: { name: 'Travailleurs sous contrat de Visiwani', unit: 'personnes', tons: 0.05, importPrice: 0, migrants: 'contract' },
+  colonists: { name: 'Colons de Bahari',   unit: 'personnes',  tons: 0.115, importPrice: 0, migrants: 'founders' },
+  contractWorkers: { name: 'Travailleurs sous contrat de Visiwani', unit: 'personnes', tons: 0.115, importPrice: 0, migrants: 'contract' },
 };
 
 // ---------- Exploitations en régie (production locale) ----------
@@ -106,7 +106,9 @@ const STAFFING = {
 };
 const ENTERPRISE = {
   capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
-  dividendRate: 0.5,            // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
+  dividendRate: 0.25,           // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
+  exceptionalMonths: 6,         // distribution exceptionnelle : trésorerie égale à 6 mois de chiffre d'affaires
+  exceptionalShare: 0.5,        // part de la trésorerie versée alors au Trésor (jamais tant que la société a une avance)
   toolWearPerWorkerMonth: 0.05, // caisses d'outils usées par ouvrier et par mois
   toolBufferWeeks: 4,           // réserve d'outils visée sur chaque site
   noToolsOutput: 0.5,           // rendement sans outils

@@ -52,24 +52,30 @@ const whBuildingSize = w => WAREHOUSE_EXPAND.maxLevel + BUILDING.extensionPlaces
 const specCost = s => Object.entries(s.materials).reduce((t, [m, q]) => t + q * sndPrice(m), 0) + Object.entries(s.labor).reduce((t, [q, l]) => t + l.monthMen * WAGES[q], 0);
 const specMonths = s => Math.max(0, ...Object.values(s.labor).map(l => l.monthMen / Math.max(1, l.max)));
 const cloneSpec = s => ({ materials: { ...s.materials }, labor: JSON.parse(JSON.stringify(s.labor)) });
-// La pierre d'un bâtiment (BUILDING.stone) : briques sur une case de ville (bourg officiel ou capitale), calcaire dans la campagne ;
-// les chantiers sont écrits en calcaire, converti à valeur égale au prix mondial
-const urbanCell = c => !!c && (isCapital(c) || townsAt(c).length > 0);
-function stoneSpec(s, c) {
-  const out = cloneSpec(s), { urban, rural } = BUILDING.stone, q = out.materials[rural] || 0;
-  if (!q || !urbanCell(c)) return out;
-  delete out.materials[rural];
-  out.materials[urban] = (out.materials[urban] || 0) + Math.ceil(q * GOODS[rural].importPrice / GOODS[urban].importPrice - 1e-9);
+// La pierre suit la nature du chantier, jamais le lieu : un bâtiment (ateliers, entrepôts) se bâtit en briques, une infrastructure
+// (ports, quais, docks, routes) en calcaire. Les chantiers sont écrits en calcaire, converti à valeur égale au prix mondial.
+const stoneOfType = type => (PROJECTS[type] && PROJECTS[type].stoneKind) || BUILDING.stone.infrastructure;
+const stoneOfFacility = f => stoneOfType(facilityTemplate(f.type));
+const stoneOfDepot = w => isPortDepot(w) ? BUILDING.stone.infrastructure : BUILDING.stone.building; // les docks d'un port : calcaire
+function stoneSpec(s, kind) {
+  const out = cloneSpec(s), lime = BUILDING.stone.infrastructure, q = out.materials[lime] || 0;
+  if (!q || kind === lime) return out;
+  delete out.materials[lime];
+  out.materials[kind] = (out.materials[kind] || 0) + Math.ceil(q * GOODS[lime].importPrice / GOODS[kind].importPrice - 1e-9);
   return out;
 }
-// Un chantier de bâtiment prend la pierre de sa case tant qu'il n'est pas commandé (brouillon, programme) : p.stoneT garde
-// son calcaire de campagne, pour pouvoir changer de lieu
+// La pierre d'un chantier de bâtiment qui n'est pas encore commandé (brouillon, programme) : p.stoneT garde son calcaire d'origine
+function projectStone(p) {
+  if (p.warehouseId) { const w = depotById(p.warehouseId); return w ? stoneOfDepot(w) : BUILDING.stone.building; }
+  if (p.facilityId) { const f = facilityById(p.facilityId); return f ? stoneOfFacility(f) : BUILDING.stone.infrastructure; }
+  return stoneOfType(p.type);
+}
 function placeStone(p) {
   if (!p || p.stoneT === undefined || !['draft', 'planned'].includes(p.status)) return;
-  const { urban, rural } = BUILDING.stone, m = { ...p.materials };
-  delete m[rural]; delete m[urban];
-  if (p.stoneT > 0) m[rural] = p.stoneT;
-  p.materials = stoneSpec({ materials: m, labor: {} }, cellAt(p.x, p.y)).materials;
+  const { building, infrastructure } = BUILDING.stone, m = { ...p.materials };
+  delete m[infrastructure]; delete m[building];
+  if (p.stoneT > 0) m[infrastructure] = p.stoneT;
+  p.materials = stoneSpec({ materials: m, labor: {} }, projectStone(p)).materials;
   p.consumed = Object.fromEntries(Object.keys(p.materials).map(g => [g, (p.consumed || {})[g] || 0]));
 }
 // Ce qui vient ensuite pour un site : un niveau (prix fixe), une extension quand le bâtiment est plein, ou rien (et pourquoi)
@@ -78,18 +84,18 @@ function nextGrowth(f) {
   if (lvl >= depositMaxLevel(f)) return { why: `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(depositMaxLevel(f))}.` };
   { const why = landLevelBlock(f, lvl); if (why) return { why }; }
   { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return { why: `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.` }; }
-  if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, cellOf(f)), name: `Extension : ${facilityName(f)} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
-  return { kind: 'level', base: tpl.levelSpec, spec: stoneSpec(tpl.levelSpec, cellOf(f)), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
+  if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, stoneOfFacility(f)), name: `Extension : ${facilityName(f)} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
+  return { kind: 'level', base: tpl.levelSpec, spec: stoneSpec(tpl.levelSpec, stoneOfFacility(f)), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
 }
 function warehouseGrowth(w) {
   const lvl = whLevel(w), size = whBuildingSize(w), tpl = PROJECTS.warehouse, docks = isPortDepot(w);
-  if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, cellOf(w)), name: docks ? `Extension des docks : ${w.name} (${fmt(BUILDING.extensionPlaces)} agrandissements de plus)` : `Extension : ${w.name} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
-  return { kind: 'level', base: tpl.levelSpec, spec: stoneSpec(tpl.levelSpec, cellOf(w)), name: docks ? `Agrandissement des docks : ${w.name} (+${fmt(WAREHOUSE.capacityT)} t)` : `Agrandissement : ${w.name} (niveau ${fmt(lvl + 1)})` };
+  if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, stoneOfDepot(w)), name: docks ? `Extension des docks : ${w.name} (${fmt(BUILDING.extensionPlaces)} agrandissements de plus)` : `Extension : ${w.name} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
+  return { kind: 'level', base: tpl.levelSpec, spec: stoneSpec(tpl.levelSpec, stoneOfDepot(w)), name: docks ? `Agrandissement des docks : ${w.name} (+${fmt(WAREHOUSE.capacityT)} t)` : `Agrandissement : ${w.name} (niveau ${fmt(lvl + 1)})` };
 }
 // Le chantier d'agrandissement d'un entrepôt ou des docks (niveau, ou extension si le bâtiment est plein), sans le lancer
 function warehouseGrowthRecord(w) {
   const g = warehouseGrowth(w);
-  return { type: 'expand', name: g.name, ministry: PROJECTS.warehouse.ministry, x: w.x, y: w.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.rural] || 0, warehouseId: w.id, ...(g.kind === 'extension' ? { extension: true } : {}) };
+  return { type: 'expand', name: g.name, ministry: PROJECTS.warehouse.ministry, x: w.x, y: w.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.infrastructure] || 0, warehouseId: w.id, ...(g.kind === 'extension' ? { extension: true } : {}) };
 }
 // Agrandir un port initial : un chantier sur le port même
 function expandPort(P) {
@@ -123,7 +129,7 @@ function createExpansion(f, byEnt = false) {
   const g = nextGrowth(f);
   if (!g.kind) return g.why;
   const tpl = PROJECTS[facilityTemplate(f.type)];
-  const p = newProjectRecord({ type: 'expand', name: g.name, ministry: tpl.ministry, x: f.x, y: f.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.rural] || 0, facilityId: f.id, ...(g.kind === 'extension' ? { extension: true } : {}) });
+  const p = newProjectRecord({ type: 'expand', name: g.name, ministry: tpl.ministry, x: f.x, y: f.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.infrastructure] || 0, facilityId: f.id, ...(g.kind === 'extension' ? { extension: true } : {}) });
   if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; }
   state.projects.push(p);
   const err = launchProject(p);

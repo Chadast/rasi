@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 21/11/2026 · Départ plus peuplé et plus tendu : 800 colons (60 000 d'épargne), premier navire de 300 sacs de vivres et 30 caisses d'outils, passager de 115 kg ; Intérieur avec Administration territoriale avant Immigration ; ateliers et entrepôts en briques, ports, quais, docks et routes en calcaire, où qu'ils soient ; dividende des entreprises publiques à 25 % avec distribution exceptionnelle à 6 mois de chiffre d'affaires ; contrat bien livré à 80 %.
 - 21/11/2026 · Rien ne change en jeu : le code est rangé en 52 fichiers, un par système.
 - 15/11/2026 · Calcaire, briques, outils, bois scié et bois brut : la demande de l’année qui vient se projette depuis l’année écoulée et se compare aux capacités du pays ; les sites règlent leurs effectifs dessus au lieu de couper dès qu’un chantier finit, et la sur-demande propose une commande spéciale (Économie › Demande de la construction).
 - 15/11/2026 · La population suit le travail : les ouvriers d’un site et leur famille vont vivre au bourg ou au hameau le plus proche (même neuf), les indépendants sur les terres libres des autres bourgs une fois celles de la capitale prises, et les ménages y bâtissent leurs places (Intérieur › Où vivent les gens).

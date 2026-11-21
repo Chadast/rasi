@@ -61,15 +61,15 @@ const SECRETARIATS = {
       ['Résumé', ['@kpis', '@dossiers', '@totals']],
       ['Population', ['Groupes de population']],
     ]],
-    ['Immigration', [
-      ['Attractivité', ['Attractivité']],
-      ['Canaux', ['@reforms']],
-    ]],
     ['Administration territoriale', [
       ['Bureaux', ['@fn:offices']],
       ['Districts', ['@fn:districts']],
       ['Où vivent les gens', ['@fn:residence']],
       ['Logement', ['Logement']],
+    ]],
+    ['Immigration', [
+      ['Attractivité', ['Attractivité']],
+      ['Canaux', ['@reforms']],
     ]],
     ['Police', ['@fn:police']],
   ],

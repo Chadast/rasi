@@ -119,11 +119,32 @@ function payDividends() {
   if (sp > 0 && snd.cash > 0 && !(snd.advance > 0)) { const div = Math.min(sp * state.dividendRate, snd.cash); snd.cash -= div; snd.dividends += div; total += div; }
   const T = state.snt;
   if (T) { const tp = T.monthMargin; T.monthMargin = 0; if (tp > 0 && T.cash > 0 && !(T.advance > 0)) { const div = Math.min(tp * state.dividendRate, T.cash); T.cash -= div; T.dividends += div; total += div; } }
+  // Distribution exceptionnelle : une société dont la trésorerie atteint 6 mois de chiffre d'affaires en verse la moitié au Trésor
+  for (const t in state.enterprises) total += exceptionalPayout(state.enterprises[t], ENTERPRISES[t].name, state.enterprises[t].cum.sales);
+  total += exceptionalPayout(snd, DISTRIBUTION.name, snd.cum.sales);
+  if (T) total += exceptionalPayout(T, NATIONAL_TRANSPORT.name, T.cum.revenue);
   state.lastDividends = total;
   flow('dividends', total);
   enterpriseInvest();
   firmsMonth();
   privateInvest();
+}
+
+// Distribution exceptionnelle (ENTERPRISE.exceptionalMonths, exceptionalShare) : le chiffre d'affaires du mois est relevé sur les ventes
+// cumulées ; rien sans 6 mois d'historique, jamais tant que la société a une avance du Trésor
+function exceptionalPayout(x, name, salesCum) {
+  const E = ENTERPRISE, cum = salesCum || 0;
+  if (x.turnPrev === undefined) { x.turnPrev = cum; x.turnHist = []; return 0; }
+  x.turnHist = [Math.max(0, cum - x.turnPrev), ...(x.turnHist || [])].slice(0, E.exceptionalMonths);
+  x.turnPrev = cum;
+  if (x.turnHist.length < E.exceptionalMonths || (x.advance || 0) > 0 || (x.cash || 0) <= 0) return 0;
+  const turnover = x.turnHist.reduce((t, v) => t + v, 0) / x.turnHist.length;
+  if (!(turnover > 0) || x.cash < turnover * E.exceptionalMonths) return 0;
+  const pay = x.cash * E.exceptionalShare;
+  x.cash -= pay; x.dividends = (x.dividends || 0) + pay;
+  addLog(`${name} : distribution exceptionnelle de ${fmt(pay)} au Trésor (trésorerie de ${fmt(pay / E.exceptionalShare)}, ${fmt(E.exceptionalMonths)} mois de chiffre d’affaires).`);
+  recordChoice('Entreprises publiques', `distribution exceptionnelle : ${name}`, `${fmt(pay)} versés au Trésor (la moitié de la trésorerie)`);
+  return pay;
 }
 
 // Politique du capital des entreprises publiques : au-delà de la réserve de sécurité, les bénéfices gardés agrandissent un site,
@@ -152,7 +173,7 @@ function entInvestStatus(t) {
     const opts = publicSites(t).filter(f => { const l = f.level || 1;
       return !f.ruin && l < siteMaxLevel(f) && !landLevelBlock(f, l) && siteHa(f.type, l + 1) - siteHa(f.type, l) <= freeHa(cellOf(f)) + 1e-9
         && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status)); })
-      .map(f => ({ site: f, spec: stoneSpec(tpl.levelSpec, cellOf(f)), cost: specCost(stoneSpec(tpl.levelSpec, cellOf(f))),
+      .map(f => ({ site: f, spec: stoneSpec(tpl.levelSpec, stoneOfFacility(f)), cost: specCost(stoneSpec(tpl.levelSpec, stoneOfFacility(f))),
         label: `monter ${facilityName(f)} au niveau ${fmt((f.level || 1) + 1)}`, posts: q => maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q) }));
     opts.sort((a, b) => a.cost - b.cost); // le niveau le moins cher d'abord
     // tous ses sites sont plafonnés (niveau maximal, gisement, terre, forêt) : elle bâtit un site neuf, là où elle le choisit
@@ -176,7 +197,7 @@ function entInvestStatus(t) {
     const freeQ = Math.max(0, availableLabor(q) - corpsAtWork(q));
     if (added > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres (${fmtP(freeQ)} pour ${fmtP(added)} postes)` };
   }
-  const spec = stoneSpec(PROJECTS[facilityTemplate(t)].levelSpec, cellOf(f)); // un niveau, à prix fixe, dans la pierre de sa case
+  const spec = stoneSpec(PROJECTS[facilityTemplate(t)].levelSpec, stoneOfFacility(f)); // un niveau, à prix fixe, dans la pierre de sa nature
   for (const [m, q] of Object.entries(spec.materials)) {
     const have = physicalStock(m);
     if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
@@ -222,7 +243,7 @@ function entChargesMonth(t) {
 // site neuf ailleurs ; coût, durée, terre, places de chantier, et laquelle revient le moins cher par poste gagné
 function growthCompareText(t, f, gr) {
   const tpl = PROJECTS[facilityTemplate(t)], base = Object.values(FACILITIES[t].max).reduce((s, n) => s + n, 0), lvl = f.level || 1;
-  const lvS = stoneSpec(tpl.levelSpec, cellOf(f)), extS = stoneSpec(tpl.extensionSpec, cellOf(f));
+  const lvS = stoneSpec(tpl.levelSpec, stoneOfFacility(f)), extS = stoneSpec(tpl.extensionSpec, stoneOfFacility(f));
   const wk = s => Math.max(1, Math.ceil(specMonths(s) * WEEKS_PER_MONTH - 1e-9)), lv = specCost(lvS), ext = specCost(extS);
   const ha = siteHa(t, lvl + 1) - siteHa(t, lvl), nw = siteBuildCost(t), haNew = siteHa(t, 1);
   const up = gr.kind === 'level'
@@ -239,7 +260,7 @@ function expansionCandidates(t) {
   if (!tpl) return [];
   const out = [], exts = [], gain = EXPAND.perLevel;
   for (const f of publicSites(t).filter(x => !x.ruin && fxS('publicLevels', true))) {
-    const lvlCost = specCost(stoneSpec(tpl.levelSpec, cellOf(f))), extCost = specCost(stoneSpec(tpl.extensionSpec, cellOf(f))); // la pierre de sa case
+    const lvlCost = specCost(stoneSpec(tpl.levelSpec, stoneOfFacility(f))), extCost = specCost(stoneSpec(tpl.extensionSpec, stoneOfFacility(f))); // la pierre de sa nature
     let lvl = f.level || 1, freeLeft = freeHa(cellOf(f)); // sans gisement, le niveau maximal n'est borné que par la terre libre
     // (la terre libre de la case, ou pour une forêt ou une palmeraie, sans emprise, la terre qui la nourrit : landLevelBlock)
     for (let guard = 0; guard < 100 && lvl < siteMaxLevel(f) && !landLevelBlock(f, lvl); guard++) { // garde technique : jamais de boucle sans fin

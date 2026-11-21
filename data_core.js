@@ -12,13 +12,13 @@ const WALK_KM_PER_DAY = 30;
 // ---------- Départ (1860) ----------
 const START = {
   year: 1860,
-  colonists: 400,
+  colonists: 800,
   treasury: 150000,
   taxRate: 0.10, // impôt simple sur les revenus (cahier des charges §8.1)
 };
 
 // Ce que le premier navire a débarqué avec les colons (au port)
-const START_STOCK = { food: 300, tools: 10 }; // 300 sacs (30 t) de vivres
+const START_STOCK = { food: 300, tools: 30 }; // 300 sacs (30 t) de vivres
 
 // Pas d'intrants, pas de production : après 2 semaines sans intrants, les ouvriers d'un atelier passent au chômage technique
 const TECH_IDLE_WEEKS = 2;

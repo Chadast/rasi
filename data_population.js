@@ -35,9 +35,9 @@ const GROUP_DEFS = {
   contract: { name: 'Travailleurs sous contrat', ethnicity: 'Wavisiwani', note: 'N, hommes seuls' },
   migrants: { name: 'Migrants du continent', ethnicity: 'Wakulima', note: 'N, familles nombreuses' },
 };
-// Les 400 colons de 1860 : 240 actifs, 160 personnes à charge, et l'épargne apportée
+// Les 800 colons de 1860 : 200 actifs, 600 personnes à charge, et l'épargne apportée
 const START_GROUPS = {
-  founders: { actives: { N: 68, Q: 20, T: 5, D: 7 }, dependents: 300, savings: 240 * 300 }, // 100 actifs pour 400 colons ; les cadres restent ; épargne apportée inchangée (72 000)
+  founders: { actives: { N: 168, Q: 20, T: 5, D: 7 }, dependents: 600, savings: 200 * 300 }, // 200 actifs pour 800 colons ; épargne : 3 mois de revenu N par actif (60 000)
   contract: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
   migrants: { actives: { N: 0, Q: 0, T: 0, D: 0 }, dependents: 0, savings: 0 },
 };

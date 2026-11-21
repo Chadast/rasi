@@ -179,7 +179,7 @@ function createProject(type) {
     const name = tpl.laterName && state.projects.some(x => x.type === type) ? tpl.laterName : tpl.name;
     p = newProjectRecord({ type, name, ministry: tpl.ministry, x: site.x, y: site.y,
       materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
-    if (tpl.stoneSwap) { p.stoneT = tpl.materials[BUILDING.stone.rural] || 0; placeStone(p); } // briques en ville, calcaire dans la campagne
+    if (tpl.stoneSwap) { p.stoneT = tpl.materials[BUILDING.stone.infrastructure] || 0; placeStone(p); } // briques pour un bâtiment, calcaire pour une infrastructure
   }
   state.projects.push(p);
   return p;
@@ -224,7 +224,7 @@ function addTransport(good, qty, from, to, project = null, facility = null) {
 // promote : le lancement effectif, par la file (ou un chantier d'entreprise ou privé, qui ne passe pas par la file).
 function launchProject(p, promote = false) {
   const tplL = PROJECTS[p.type];
-  placeStone(p); // un bâtiment : briques en ville, calcaire dans la campagne (selon la case choisie)
+  placeStone(p); // briques pour un bâtiment, calcaire pour une infrastructure
   if (!selfBuilt(p) && p.type !== 'segment' && p.ministry) {
     if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${bureauName(p.ministry)} n’existe pas encore : bâtir d’abord ${PROJECTS[hqType(p.ministry)].name.toLowerCase()}.`;
   }

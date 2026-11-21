@@ -144,7 +144,7 @@ const DIPLOMACY = {
   exclusiveChance: 0.2, preferenceChance: 0.3,
   preferenceBonus: 1.05,   // une clause de préférence améliore le prix de 5 % et la relation
   penaltyShare: 0.25,      // pénalité : 25 % de la valeur non livrée
-  deliveredOk: 0.9,        // livrer au moins 90 % du volume du mois
+  deliveredOk: 0.8,        // livrer au moins 80 % du volume du mois : le reste est laissé au privé
   relationLossMax: 4,      // relation perdue pour un mois sans rien livrer (proportionnelle à la part non livrée)
   relationGain: 2,         // relation gagnée pour un mois bien livré
   terminationLoss: 10,     // relation perdue quand Rasi résilie un contrat avant son terme

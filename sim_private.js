@@ -104,7 +104,7 @@ const friches = () => state.facilities.filter(f => f.ruin);
 // Coût de construction d'origine d'un site, et prix de reprise d'une friche
 const siteBuildCost = type => { const tpl = PROJECTS[facilityTemplate(type)]; return Object.entries(tpl.materials).reduce((s, [m, q]) => s + q * sndPrice(m), 0) + Object.entries(tpl.labor).reduce((s, [q, l]) => s + l.monthMen * WAGES[q], 0); };
 const takeoverPrice = f => { const tpl = PROJECTS[facilityTemplate(f.type)];
-  const c = cellOf(f);
+  const c = stoneOfFacility(f);
   return (specCost(stoneSpec(tpl, c)) + ((f.level || 1) - 1) * specCost(stoneSpec(tpl.levelSpec, c)) + (f.ext || 0) * specCost(stoneSpec(tpl.extensionSpec, c))) * FRICHE.takeoverShare; };
 // Chaque mois : une friche sans repreneur se dégrade ; au bout de quelques mois, elle tombe en ruine et la case se libère
 function frichesMonth() {

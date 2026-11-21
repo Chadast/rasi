@@ -14,20 +14,20 @@ const BUILDING = {
   extensionPlaces: 5,        // une extension ajoute 5 places (niveaux 11 à 15, puis 16 à 20…)
   extensionShare: 0.5,       // une extension coûte la moitié du bâtiment (matériaux et travail)
   maxMonths: 5,              // un site neuf prend au plus environ 5 mois : l'équipe grandit un peu s'il le faut
-  // La pierre d'un bâtiment dépend de sa case : en ville (bourg officiel ou capitale) il se bâtit en briques, dans la campagne
-  // en calcaire. Les chantiers sont écrits en calcaire ; sur une case de ville, le calcaire devient des briques à valeur égale
-  // (prix mondial : 1 t de calcaire, 5, vaut 1/6 de millier de briques, 30). Sites, entrepôts, docks, niveaux et extensions.
-  stone: { urban: 'bricks', rural: 'limestone' },
+  // La pierre dépend de la nature du chantier, jamais du lieu : un bâtiment (ateliers, entrepôts, avec leurs niveaux et extensions)
+  // se bâtit en briques, une infrastructure (ports, quais, docks, routes) en calcaire. Les chantiers sont écrits en calcaire ;
+  // pour un bâtiment, il devient des briques à valeur égale (prix mondial : 1 t de calcaire, 5, vaut 1/6 de millier de briques, 30).
+  stone: { building: 'bricks', infrastructure: 'limestone' },
   natures: {
     land:      { name: 'Terre', types: ['logging', 'palm', 'farm'], building: 1.5, buildMix: { wages: 0.6, rawWood: 0.15, sawnWood: 0.1, tools: 0.15 },
                  level: 0.68, levelMix: { wages: 0.4, sawnWood: 0.3, tools: 0.3 } },          // défricher, planter
     mine:      { name: 'Carrières et mines', types: ['quarry', 'clayPit', 'ironMine'], building: 2.5, buildMix: { wages: 0.6, rawWood: 0.15, sawnWood: 0.15, tools: 0.1 },
                  level: 0.43, levelMix: { wages: 0.3, sawnWood: 0.4, tools: 0.3 } },          // étais, front de taille
-    workshop:  { name: 'Ateliers', types: ['sawpit', 'charcoal', 'brickworks', 'bloomery', 'toolworks', 'soapworks'], building: 3, buildMix: { wages: 0.45, stone: 0.25, sawnWood: 0.2, tools: 0.1 },
+    workshop:  { name: 'Ateliers', types: ['sawpit', 'charcoal', 'brickworks', 'bloomery', 'toolworks', 'soapworks'], stone: 'bricks', building: 3, buildMix: { wages: 0.45, stone: 0.25, sawnWood: 0.2, tools: 0.1 },
                  level: 0.3, levelMix: { wages: 0.1, sawnWood: 0.5, tools: 0.4 } },          // établis, hangars
     fishery:   { name: 'Pêcheries', types: ['fishery'], building: 1.5, buildMix: { wages: 0.4, sawnWood: 0.4, rawWood: 0.2 },
                  level: 0.68, levelMix: { wages: 0.1, sawnWood: 0.6, tools: 0.3 } },          // débarcadère, séchoirs ; la barque
-    warehouse: { name: 'Entrepôts et docks', types: ['warehouse'], building: 2, buildMix: 'template',
+    warehouse: { name: 'Entrepôts et docks', types: ['warehouse'], stone: 'bricks', building: 2, buildMix: 'template',
                  level: 0.7, levelMix: { wages: 0.15, sawnWood: 0.6, stone: 0.25 } },        // rayonnages, charpente
   },
 };
@@ -43,7 +43,7 @@ const BUILDING = {
     const materials = {}, labor = {};
     for (const [k, share] of Object.entries(mix)) {
       if (k === 'wages') continue;
-      const g = k === 'stone' ? BUILDING.stone.rural : k; // la pierre, en calcaire ; en ville, des briques (stoneSpec dans sim.js)
+      const g = k === 'stone' ? BUILDING.stone.infrastructure : k; // la pierre, écrite en calcaire ; les bâtiments la prennent en briques (stoneSpec)
       materials[g] = (materials[g] || 0) + Math.ceil(share * total / GOODS[g].importPrice - 1e-9);
     }
     // les salaires se répartissent comme dans le gabarit ; une qualification qui ne ferait pas un quart de mois passe aux N
@@ -59,7 +59,8 @@ const BUILDING = {
     const build = compose(P, n.building * C, n.buildMix, true);
     if (n.buildMix === 'template') for (const q in build.labor) build.labor[q].max = Math.max(build.labor[q].max, Math.ceil(build.labor[q].monthMen / BUILDING.maxMonths - 1e-9));
     P.baseCost = C;
-    P.stoneSwap = true; // chantier de bâtiment : sa pierre suit la case (briques en ville, calcaire dans la campagne)
+    P.stoneSwap = true; // chantier de bâtiment : sa pierre suit sa nature (briques pour un bâtiment, calcaire pour une infrastructure)
+    if (n.stone) P.stoneKind = n.stone;
     P.levelSpec = compose(P, n.level * C, n.levelMix, false);
     P.extensionSpec = { materials: Object.fromEntries(Object.entries(build.materials).map(([g, q]) => [g, Math.ceil(q * BUILDING.extensionShare - 1e-9)])),
       labor: Object.fromEntries(Object.entries(build.labor).map(([q, l]) => [q, { monthMen: halfUp(l.monthMen * BUILDING.extensionShare), max: l.max }])) };

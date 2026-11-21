@@ -121,8 +121,8 @@ const DIRECTIONS = {
     { id: 'forests', name: 'Forêts', sites: ['logging'] },
   ],
   interior: [
-    { id: 'immigration', name: 'Immigration' },
     { id: 'territory', name: 'Administration territoriale' },
+    { id: 'immigration', name: 'Immigration' },
     { id: 'police', name: 'Police' },
   ],
 };
