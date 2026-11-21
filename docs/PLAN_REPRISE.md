@@ -368,6 +368,12 @@ Nouveauté 2 (ranch, abattoir, huilerie ; fruits de palme, bétail, lait, viande
 - **Ni importés ni exportés** (décision de l'auteur pour le poisson, 21 novembre) : la viande, le lait et le poisson ne s'importent pas et ne s'exportent pas (pas de froid en 1860) ; leur plafond de prix est leur prix de référence. Parties antérieures : les contrats et lignes d'accord sur le poisson finissent sans pénalité, avec une ligne au journal ; la demande étrangère de poisson ne compte plus pour Rasi.
 - R5 peut se faire sans attendre R11 : les trois directions de l'Agriculture s'ajoutent dans la structure actuelle (`DIRECTIONS`) ; les pêcheries gardent leur direction (proposé).
 
+**Huile de palme, noix de palme et savon (décisions de l'auteur, 21 novembre, ajoutées pendant le lot)** :
+- **Noix de palme** (le bien « fruits de palme » de l'archive s'appelle « noix de palme » dans tous les textes visibles) : chaque palmeraie choisit, comme dans le document V3 (section 5.2). Sans l'amélioration « Huilerie », elle presse elle-même et fait de l'huile, comme aujourd'hui ; si elle l'adopte (site par site), elle vend ses noix à une huilerie à portée, qui en tire l'huile.
+- **L'huile de palme rouge devient une huile alimentaire** : les ménages en veulent une part de leur nourriture, comme la viande et le poisson (proposé : 4 % du poids de leur nourriture, environ 0,7 t par mois pour 1 357 habitants, ce que fait une palmeraie de 10 cueilleurs), achetée d'abord s'il y en a. Ce qui manque est mangé en vivres (pas de famine faute d'huile) et compte comme demande non servie au marché (signal des investisseurs privés). L'huile reste exportable et ne s'importe toujours pas ; elle se vend désormais aussi dans le pays (aujourd'hui `exportOnly` l'en empêche : marchands de vivres, prix intérieur sous son prix de référence).
+- **Malus du savon** : un savon fait à l'huile de palme sort 20 % moins vite (huile rouge, savon mou), affiché sur la fiche de la savonnerie. Il tombera avec le sous-produit de l'huilerie (ci-dessous).
+- **Plus tard, pas dans R5** : les palmistes (l'huile de palmiste) seront un sous-produit de l'huilerie débloqué plus tard, sans recherche en deux étapes, puisque l'huilerie existe ; l'éclairage à l'huile de palme viendra avec les districts.
+
 ### R5b — Demande de vivres des pays, élevage dans leur PIB, commerce des bœufs (demande de l'auteur, 21 novembre)
 
 Après R5 (le bétail existe : `cattle`, une tête de 0,3 t à 380), avant R6. **Aujourd'hui (R4)** : les bœufs sont écrits dans les profils mais sans effet (`FUTURE_GOODS`) ; les vivres du bétail étranger valent 0,1 t par tête et par an (`DEMAND.feedFoodTPerHeadYear`) sur un cheptel fixe par habitant (`livestockPerCapita`) ; l'élevage d'un pays pèse une part fixe de son PIB (`FOREIGN_SECTORS.livestock.weight` 0,07 × productivité).
@@ -464,6 +470,7 @@ Nouveauté 6 : 10 N sans encadrement, puis 1 Q pour 30 N ; bonus et malus ; un s
 - les stades neufs qui ont un effet dans l'archive et un bâtiment dans le jeu deviennent des améliorations : palmeraie PAL-01 2 à 10, savonnerie PAL-03, huilerie PAL-02 (après R5), pêche PEC-01 3 et 5, mine MIN-02 stade 2, fer MIN-04 stade 2, forge OUT-01 stade 2.
   - Leur effet est l'écart avec le stade d'avant (l'archive cumule, la base additionne).
   - Leur effort vaut celui de la première amélioration de l'arbre × le palier de l'archive (1 ; 1,5 ; 2 ; 2,5 ; 3 ; 4 ; 5) ;
+- PAL-02 stades 5 et 6 (séparation des noyaux, huile de palmiste) et PAL-03 stade 7 ne sont pas des recherches : l'huilerie existe, le palmiste sera un sous-produit débloqué plus tard (décision de l'auteur, 21 novembre) ;
 - les stades sans effet chiffré (BOI-01 1 à 4, « connaissance des peuplements »…) ne se cherchent pas : leurs noms s'écrivent dans le stade qui les suit et qui a un effet ;
 - gardés de la base : l'apprentissage (rendement 50 % à l'adoption, valeur de la base, et 100 % après 12 mois), l'adoption site par site (500 par niveau, 4 semaines à −25 %, un Q ou un T sur le site), les équipes et les rythmes (choix fondateurs revus, lot 2). Pas de « mises à jour structurelles ».
 
