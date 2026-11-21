@@ -38,7 +38,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R2b | Les commerçants achètent dans les entrepôts (de distribution, ou dédiés au bien), plus directement aux producteurs : sans un tel entrepôt, un bien n'atteint pas le marché | ta décision (fin de R2) | R3 | rien |
 | R2c | Approvisionnement des chantiers publics : commandes par lots de 5 000 renouvelées pour couvrir 6 semaines, plusieurs navires de 100 t, un bien produit dans le pays ne s'importe plus pour les chantiers publics ; ouvriers des pistes | tes décisions (21 novembre) | R3 (le délai des commandes par mer) | le seuil d'un « bien du pays », la répartition des ouvriers |
 | T | Nouveau format de test : une partie jouée à ta manière sur 3 ans, avec des vérifications à chaque étape et un compte rendu qui montre les erreurs en rouge | ta demande (21 novembre) | rien (outil à part, hors du jeu) | rien |
-| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R5 | rien (note R4 réglée le 21 novembre) |
+| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R3 (avant R5, décision du 21 novembre : bœufs et charbon minéral sans effet en attendant) | rien : consigne complète |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) | archive | R11 | place des pêcheries |
 | R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
 | R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
@@ -223,9 +223,70 @@ Tout est décidé (audit de l'archive, décisions du 21 novembre). Deux parties 
 
 **Fichiers** : `data_production`, `sim_private`, `sim_construction`, `sim_market` (signaux du marché), les pages du secteur privé (voir `docs/CARTE_DU_CODE.md`), `ui_secretariats` ; pour R1b, les fichiers que la carte du code donne pour `GOODS`, `ROUTES`, les importations et les navires, et tous les fichiers qui écrivent « bois scié » dans un texte visible.
 
-### R4 — Économies étrangères et relations extérieures
+### R4 — Économies étrangères et relations extérieures (consigne complète)
 
-La note `docs/R4_ECONOMIES_ETRANGERES.md` fait foi : ta logique des pays (propension à consommer et propension à importer, un profil écrit par pays), ce que l'archive fait et ce qui y manque (formules annoncées jamais appliquées, Bahari qui importe ses propres exportations, Aarin, Agba, Miji), et le modèle proposé (deux nombres par famille de biens et par pays). Avec les nouveautés 7 et 14 de l'archive (PIB par secteur, croissance, migrations, prêts plafonnés par le PIB, pages des Relations extérieures), les routes d'achat et les biens importables de l'archive, et les populations de la vraie base. Les profils des pays amendés par l'auteur le 21 novembre sont dans la section 1 de la note, les règles communes dans la section 2. Après R5, pour que le bétail existe. Fichiers : `data_diplomatie_exterieur`, `sim_diplomacy`, `sim_trade`, `ui_contracts`.
+La note `docs/R4_ECONOMIES_ETRANGERES.md` fait foi. Les profils des pays sont dans sa section 1, les règles communes dans la section 2, la proposition pour Irin dans la section 3 (gardée telle quelle), ce que fait l'archive dans la section 4, ses manques dans la section 5 et le modèle dans la section 6. **R4 passe avant R5** (décision de l'auteur, 21 novembre). Les bœufs et le charbon minéral sont donc écrits dans les profils, mais sans effet tant qu'ils n'existent pas dans le jeu (règle commune 6). Archive en lecture seule : `C:\Users\USER\Downloads\RASI_55_fichiers_expansion_prive_fonds_propres_10pct (1)\`.
+- `data_diplomatie_exterieur.js`, lignes 180-430 : `FOREIGN_ECONOMY`, `WEALTH_NEED`, et le bétail dans `DEMAND`.
+- `data_diplomatie_exterieur.js`, lignes 575-590 : les prêteurs.
+- `sim_diplomacy.js`, lignes 218-240 (capacité des prêteurs) et 855-1060 (`initForeignEconomies`, `foreignEconomyMetrics`, `foreignSelfShare`, `foreignDemandMultiplier`, `foreignEconomyAnnual`, `foreignMigrationAnnual`, `countryImports`, `foreignMonth`).
+- `ui_enterprises_trade.js`, ligne 72 (`countriesHtml`), et `ui_summaries.js`, lignes 105-170 (pages des Relations extérieures).
+
+1. **Un profil par pays dans les données**, avec :
+   - le texte de la section 1 de la note, mot pour mot, gardé dans le code à côté de ses chiffres ;
+   - la productivité par secteur (avancée, moyenne, faible ; règle commune 4) ;
+   - pour chaque famille de biens, deux nombres : `consume`, la propension à consommer (1 = consommation de référence par habitant), et `import`, la part du besoin achetée à l'étranger (0 = il produit tout, ou exporte).
+
+   Les familles sont celles de la section 6 de la note. Les mots deviennent des chiffres selon la règle de la section 6 (forte 1,4, moyenne 1, faible 0,6 ; massive 0,9, forte 0,7, moyenne 0,5, faible 0,3 à 0,2, nulle 0). Les parts en % de l'auteur sont prises telles quelles : Visiwani 90 % du bois brut, des briques et du charbon de bois, 60 % des vivres ; Irin selon la section 3 ; Aarin, une savonnerie qui fait 10 % de ses besoins en savon.
+2. **La demande étrangère** remplace celle d'aujourd'hui (`COUNTRIES`, `DEMAND`, `MARKETS`). Chaque mois, pour chaque pays et chaque bien : population × consommation de référence par habitant × `consume` × effet de la richesse × `import` ÷ 12.
+   - L'effet de la richesse est (PIB par habitant ÷ celui de 1860) à la puissance 0,35 ; pour la viande (bœufs), à la puissance 1,5 (règle commune 3).
+   - Un pays qui exporte un bien n'en importe pas (règle commune 1).
+   - La part que Rasi capte ne change pas : relation, régularité des livraisons, route ouverte, transit pour Irin (`TRANSIT`).
+   - Les volumes que les offres, les missions, les études de marché et les accords proposent viennent de cette demande. Ce que chaque pays vend (les familles où il n'importe rien) remplace ses listes de ventes.
+3. **Le prix d'achat d'un pays** (décision de l'auteur, 21 novembre) dépend, pour chaque bien, de sa productivité dans le secteur de ce bien, de sa demande et de son niveau de vie. La base est le prix de référence actuel (`GOODS[g].importPrice`, le prix mondial). Prix = référence × productivité × demande × niveau de vie, borné entre 0,7 et 1,5 fois la référence. Les coefficients sont proposés, à calibrer :
+   - productivité du secteur du bien : avancée 0,9, moyenne 1, faible 1,15 (un pays qui produit mal le bien le paie plus cher) ;
+   - demande : 0,9 + 0,2 × `import` (de 0,9 pour un pays qui n'en importe presque pas à 1,1 pour un pays qui importe tout) ;
+   - niveau de vie : (PIB par habitant du pays ÷ PIB par habitant moyen des pays en 1860) à la puissance 0,2.
+   La fourchette de négociation (`partnerLimits`, refus au-delà de 20 % d'écart) se place autour de ce prix, de 0,9 à 1,1 fois, au lieu des facteurs fixes de `MARKETS[pays].buys`. Le prix bouge chaque année avec le PIB par habitant. Les prix de vente des pays (`sells`) ne changent pas dans ce lot. La page de chaque pays montre ce prix par bien et ses trois coefficients, une fois connus (mission, étude de marché ou contrat).
+4. **Irin** n'a plus de demande fixe de 20 000 t de fer par an. Sa production de fer = population × fer consommé par habitant (selon sa richesse) + ce qu'elle exporte. Ses forges demandent, par tonne de fer, du charbon de bois, du minerai, du calcaire (et du charbon minéral, à venir). Ce que ses mines et ses forêts ne couvrent pas (parts de la section 3) part à l'étranger.
+5. **À garder de l'archive** : le PIB par secteur, la croissance, l'effet de la richesse, le plafond des prêteurs tiré du PIB (`creditCapacityShare`, `borrowerShareCap`, montant minimal ; les crédits bilatéraux de la vraie base gardent leurs règles), la population de chaque pays qui évolue avec sa croissance et ses départs. **Les canaux d'immigration de Rasi ne changent pas dans ce lot** : les migrations de l'archive ne s'affichent que comme données des pays.
+6. **À appliquer, puisque l'archive l'annonçait** : les vivres mangés par le bétail de chaque pays (`livestockPerCapita` × vivres par tête), et le besoin de construction qui grandit avec la richesse (`WEALTH_NEED`).
+7. **Populations** : celles de la vraie base (Visiwani 175 000, Agba 1,8 million, Miji 830 000, Aarin 1,5 million, Irin 6 millions), et Bahari 3,5 millions, qui devient un pays avec sa population au lieu d'un marché fixe.
+8. **Relations extérieures, une page par pays** (une information, une page ; fondre dans la page des pays existante plutôt que copier). Elle montre :
+   - le texte du profil ;
+   - la productivité par secteur ;
+   - un tableau par famille : `consume`, `import`, demande du mois, et ce que Rasi en capte aujourd'hui ;
+   - le PIB par secteur, la croissance, la population ;
+   - la capacité de prêt du pays.
+
+   Les chiffres qui demandent une étude de marché ou une mission restent cachés tant qu'on ne les connaît pas, comme aujourd'hui.
+
+**Parties antérieures** (une seule fois, numéro de version de sauvegarde suivant) : chaque pays reçoit son profil et son économie à la date du chargement, comme si elle avait commencé en 1860 (population et PIB avancés par la croissance), avec une ligne au journal. Les contrats, accords, prêts, relations et missions en cours ne changent pas ; la nouvelle demande vaut dès le mois suivant.
+
+**Ne touche pas** aux prix mondiaux (`GOODS`, calibrés le 21 novembre : vivres 134,4 le sac, planches 34), ni à l'élevage de Rasi (R5).
+
+**Documents** :
+- `CLAUDE.md` : « v2 finale », lot 8 (« demande extérieure tirée de la population… »), « Noms du jeu » si besoin, et une section « Lot R4 » à la fin ;
+- `docs/R4_ECONOMIES_ETRANGERES.md` : « fait dans R4 » sous les sections 5 et 6 ;
+- `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION` dans `index.html`.
+
+**Vérifier** (chiffres dans le compte rendu) :
+- un tableau pays × famille : `consume`, `import`, demande du mois en 1860 et en 1865 (partie sans joueur de 5 ans). Points de contrôle :
+  - Bahari n'importe ni outils ni savon ;
+  - Agba n'importe pas de fer ;
+  - Visiwani importe 90 % de son bois brut, de ses briques et de son charbon de bois, et 60 % de ses vivres ;
+  - la demande de fer d'Irin grandit avec sa population et sa richesse ;
+  - la viande (sans effet tant que R5 n'est pas fait) suit bien la puissance 1,5 ;
+- les offres que rapportent trois missions (Visiwani, Bahari, Miji) avant et après R4 : biens, volumes, prix ;
+- le prix d'achat de chaque pays pour cinq biens (vivres, bois brut, planches, huile de palme, outils) en 1860 et en 1865, avec ses trois coefficients, face au prix de référence ;
+- le plafond des prêteurs en 1860 et en 1865 ;
+- 3 ans sans joueur, avant et après, sans erreur ; toutes les pages des Relations extérieures et du Commerce s'affichent ; une partie sauvegardée avant R4 se charge.
+
+**Comment tester** : sur une copie du jeu (`git archive HEAD` dans un dossier à part), jamais dans le dossier du dépôt.
+- Dans la copie, remplace le chargeur dynamique d'`index.html` par des balises `<script>` fixes, dans l'ordre de `SCRIPTS`.
+- Lance la partie dans le navigateur intégré, par une configuration de lancement qui sert la copie. Chrome sans écran (`--dump-dom`) n'a rien rendu de fiable le 21 novembre.
+- Si l'outil du lot T (`outils/partie_jouee/`) est commité, joue aussi son scénario avant et après.
+
+**Fichiers** : `data_diplomatie_exterieur`, `sim_diplomacy`, `sim_trade`, `ui_contracts`, les pages des Relations extérieures (voir `docs/CARTE_DU_CODE.md`), le fichier des migrations (`sim_save`).
 
 ### R5 — Élevage, transformation, Agriculture regroupée
 
