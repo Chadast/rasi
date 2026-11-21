@@ -2,6 +2,20 @@
 
 Tu as dit que c'est le morceau le plus dur qui reste : la réserve elle-même, et surtout **sa condition de fonctionnement** (quand elle se remplit, quand elle se vide). Voici ce qui existe, ce que je propose, et les questions à trancher. Rien n'est codé ; le lot est R8 du plan de reprise.
 
+## Décisions de l'auteur (21 novembre) : elles l'emportent sur la proposition (sections 3 et 4)
+
+1. **Ce qu'elle protège** : la **rupture** de stock et la **famine**, c'est le bon sens. Les **prix**, non, pas maintenant : cela dépend du style d'économie choisi (un État qui administre les prix ou non, à décider plus tard, peut-être par un choix fondateur ou la politique commerciale). Attention, un seuil comme « 125 % de la moyenne » plafonne la hausse d'un prix et bloque le signal des prix.
+2. **Famine à 60 %** de couverture alimentaire, pour tout le jeu (aujourd'hui 80 %, `HEALTH.famineBelow`) : 80 % reste une donnée affichée, pas une famine. (55 % a aussi été évoqué : 60 % retenu.) Le déblocage de la réserve pour famine suit ce seuil.
+3. **Elle achète dans le pays, peu à peu** : elle a un **objectif d'achat** par bien et devient simplement **une ligne de demande de plus dans le pays**, qui achète au marché comme les autres. Elle n'achète pas tout son stock d'un coup, ni tous les invendus. Elle ne touche **ni au stock de la Société nationale, ni aux importations**.
+4. **Un bien qui ne se trouve pas dans le pays** (pas produit, ou introuvable pendant un certain temps : le savon, par exemple) : elle envoie un **dossier au Gouverneur** pour une **importation spéciale** destinée à ses stocks, que le joueur accepte ou refuse.
+5. **Prix de sortie** : le prix du marché (l'auteur a écrit « prix d'achat du marché » : à confirmer s'il voulait dire le coût d'achat de la réserve).
+6. **Pas de rotation** des vivres : une **perte de stockage de 1 % par mois**, annoncée dans les comptes (« pertes de stockage »).
+7. **Biens** : les **outils** d'abord (quand on en manque, tout le tissu économique s'arrête et se dégrade ; l'auteur en stocke 500 à 1 000 caisses), et les vivres pour la famine.
+8. **Prérequis : une agence à bâtir** au Commerce (une agence publique de gestion de la réserve), pas dès la fondation du Commerce.
+9. **Ses propres entrepôts** : elle ne parasite pas les entrepôts des autres. D'abord, comme toute la consommation se fait au port, elle bâtit dans le sud des **entrepôts dédiés**, un par produit. Plus tard : une réserve plus souple, placée selon les besoins des régions (par exemple autour du poste frontière quand le bois s'échangera avec Visiwani et attirera du monde).
+
+Restent ouverts : le déblocage (automatique avec alerte, et un bouton manuel ?), le seuil de rupture (2 semaines ?), la durée au bout de laquelle un bien introuvable fait un dossier, le stock de sécurité de la politique commerciale (le fondre dans la réserve ?), le plafond annuel et la dépense en capital.
+
 ## 1. Ce qui existe aujourd'hui
 
 | Où | Quoi | Ce que ça fait vraiment |
