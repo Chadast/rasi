@@ -315,6 +315,8 @@ La note `docs/R4_ECONOMIES_ETRANGERES.md` fait foi. Les profils des pays sont da
 
 **Fichiers** : `data_diplomatie_exterieur`, `sim_diplomacy`, `sim_trade`, `ui_contracts`, les pages des Relations extérieures (voir `docs/CARTE_DU_CODE.md`), le fichier des migrations (`sim_save`).
 
+**Après R4, remarques de l'auteur à reprendre plus tard** (21 novembre, après la modularisation) : les PIB par habitant de 1860 restent provisoires jusqu'à une partie de 25 ans ; les ventes d'un pays à Rasi seront 2 % de sa capacité productive (miroir de la part que Rasi capte chez lui), au lieu de 2 % de sa consommation (`DEMAND.sellShare`) ; plus tard, une part captable qui peut monter jusqu'à 100 % à long terme, par contrat à court terme, et plus haut quand la confiance du pays dépasse 70 % ; il manque un résumé mensuel et annuel des importations et des exportations (balance commerciale) ; les biens de consommation sont une catégorie à dégraisser. Le plafond des prêteurs part bas en 1860 (le PIB de Rasi sur 52 semaines est nul : Bahari 30 000 au lieu de 59 500).
+
 ### R5 — Élevage, transformation, Agriculture regroupée
 
 Nouveauté 2 (ranch, abattoir, huilerie ; fruits de palme, bétail, lait, viande, peaux) ; les nouveaux sites dans les secteurs du PIB (`SITE_SECTOR`, `GDP_PRODUCT_TYPES`) ; directions de l'Agriculture : **Agroforesterie** (forêts et palmeraies), **Agriculture vivrière**, **Élevage**. Fichiers : `data_production`, `data_projets`, `data_core`, `sim_production`, `data_institutions_publiques`.
