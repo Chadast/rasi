@@ -149,6 +149,77 @@ function defaultSite(tpl) {
   return ok[0] || home;
 }
 
+// ---------- Bon de commande : plusieurs cases, une quantité par case (lot R2d) ----------
+// Un chantier en préparation porte ses emplacements (p.order : { x, y, qty }) ; la première ligne est toujours (p.x, p.y).
+// Un bâtiment qui ne se bâtit qu'une fois (siège, bâtiment d'institution, avant-poste) n'a qu'une ligne, de quantité 1.
+const orderSingle = type => !PROJECTS[type].repeatable;
+function orderLines(p) {
+  if (p.type === 'road' || p.type === 'segment') return [{ x: p.x, y: p.y, qty: 1 }];
+  if (!p.order || !p.order.length) p.order = [{ x: p.x, y: p.y, qty: 1 }];
+  return p.order;
+}
+const orderSync = p => { const l = orderLines(p)[0]; p.x = l.x; p.y = l.y; };
+// Ce qu'une case peut recevoir de ce chantier : 0 (et pourquoi), ou le nombre maximal d'unités
+function orderCap(type, c) {
+  const tpl = PROJECTS[type], err = siteError(tpl, c);
+  if (err) return { max: 0, err };
+  const e = tpl.effect || {};
+  if (orderSingle(type) || e.office || e.unloadTPerWeek || e.jetty || e.portLevel || e.facility && ONE_PER_CELL.includes(e.facility) || tpl.site === 'palm') return { max: 1, err: null };
+  const ha = projectHa({ type });
+  let max = ha > 0 ? Math.floor((freeHa(c) + 1e-9) / ha) : 99;
+  if (tpl.site === 'fishing') max = Math.min(max, Math.floor(shoreFreeM(c) / SPACE.fisheryShoreM + 1e-9));
+  return { max: Math.max(1, max), err: null };
+}
+// Les coûts prévus d'une unité sur une case (le camp dépend de la case)
+function planAt(p, c) {
+  const x = p.x, y = p.y;
+  p.x = c.x; p.y = c.y;
+  try { return projectPlan(p); } finally { p.x = x; p.y = y; }
+}
+// Totaux d'un bon de commande : nombre de chantiers, coût, matériaux (camps compris)
+function orderTotals(p) {
+  const t = { n: 0, cost: 0, materials: {} };
+  for (const l of orderLines(p)) {
+    const c = cellAt(l.x, l.y), q = l.qty || 0;
+    if (!c || q <= 0) continue;
+    const x = p.x, y = p.y;
+    p.x = c.x; p.y = c.y;
+    const plan = projectPlan(p), all = { ...p.materials };
+    if (p.status === 'draft' && needsCamp(p)) for (const [g, k] of Object.entries(campKit(p))) all[g] = (all[g] || 0) + k;
+    p.x = x; p.y = y;
+    t.n += q; t.cost += plan.total * q;
+    for (const m in all) t.materials[m] = (t.materials[m] || 0) + all[m] * q;
+  }
+  return t;
+}
+// Commander le bon : un chantier par unité, ligne par ligne ; le brouillon sert à la première unité qui part.
+// Rend { done, fails: [« case : raison »] }
+function launchOrder(p) {
+  const lines = orderLines(p).filter(l => l.qty > 0).map(l => ({ ...l }));
+  const units = [];
+  for (const l of lines) for (let i = 0; i < l.qty; i++) units.push(l);
+  const fails = [], tmpl = JSON.stringify(p); // le brouillon d'origine, avant tout lancement
+  let done = 0, used = false;
+  for (const l of units) {
+    const c = cellAt(l.x, l.y);
+    const room = p.type === 'road' ? { max: 1, err: null } : orderCap(p.type, c);
+    if (room.max < 1) { fails.push(`${cellName(c)} : ${room.err || 'plus de place'}`); continue; }
+    let u = p;
+    if (used) { u = JSON.parse(tmpl); u.id = state.nextId++; u.status = 'draft'; delete u.order; u.history = []; state.projects.push(u); }
+    u.x = c.x; u.y = c.y;
+    const err = launchProject(u);
+    if (err) {
+      fails.push(`${cellName(c)} : ${err}`);
+      if (u !== p) state.projects = state.projects.filter(x => x !== u);
+      continue;
+    }
+    done++;
+    if (!used) { used = true; delete p.order; }
+  }
+  if (!used) { p.x = lines[0] ? lines[0].x : p.x; p.y = lines[0] ? lines[0].y : p.y; }
+  return { done, fails };
+}
+
 // Fiche vierge commune à tous les projets : chacun porte ses propres quantités
 function newProjectRecord(fields) {
   const p = {
@@ -437,6 +508,16 @@ function workSites() {
     else estimateEta(p, d);
   }
   for (const r of state.projects) if (r.type === 'road' && r.status === 'active') updateRoad(r);
+  corpsRecord();
+}
+
+// Relevé hebdomadaire du corps des ouvriers (lot R2d) : où il a travaillé cette semaine, 8 semaines gardées
+function corpsRecord() {
+  const pub = state.projects.filter(p => p.status === 'active' && publicWork(p) && p.type !== 'road' && !p.hold);
+  const waits = q => pub.filter(p => p.labor[q] && p.laborDone[q] < p.labor[q].monthMen - 1e-9 && !p.workers[q]).length;
+  const row = { day: state.day, served: pub.filter(p => Object.values(p.workers).some(n => n > 0)).length, waitN: waits('N'), waitQ: waits('Q') };
+  for (const q of ['N', 'Q']) { row['at' + q] = pub.reduce((t, p) => t + (p.workers[q] || 0), 0); row['idle' + q] = Math.floor(corpsIdle(q) + 1e-9); }
+  state.corpsHist = [...(state.corpsHist || []), row].slice(-WORKS.historyWeeks);
 }
 
 // ETA : le plus lent des ouvriers (au rythme actuel possible) et de l'acheminement des matériaux manquants

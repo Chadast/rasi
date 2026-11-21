@@ -48,9 +48,10 @@ function renderHoverInfo() {
       el.innerHTML = `<b>${pick.kind === 'roadEnd' ? 'Arrivée' : 'Départ'} de la route</b> : cliquez n’importe quelle case à terre · Échap pour annuler${info}`;
     } else {
       const p = projectById(pick.projectId);
-      const err = hover ? siteError(PROJECTS[p.type], hover) : null;
-      const info = hover ? ` · ${cellName(hover)} : ${err || 'possible, ' + formatTravel(homeDays(hover)) + ' des logements' + (homeDays(hover) > CAMP.commuteMaxDays ? ', camp nécessaire' : '')}` : '';
-      el.innerHTML = `<b>Emplacement du ${p.name.toLowerCase()}</b> : cliquez une case · Échap pour annuler${info}`;
+      const err = hover ? orderCap(p.type, hover).err : null;
+      const taken = hover && orderLines(p).some(l => l.x === hover.x && l.y === hover.y) ? ' (déjà retenue)' : '';
+      const info = hover ? ` · ${cellName(hover)}${taken} : ${err || 'possible, ' + formatTravel(homeDays(hover)) + ' des logements' + (homeDays(hover) > CAMP.commuteMaxDays ? ', camp nécessaire' : '')}` : '';
+      el.innerHTML = `<b>${pick.line === 'new' ? 'Une case de plus pour' : 'Emplacement du'} ${p.name.toLowerCase()}</b> : cliquez une case · Échap pour annuler${info}`;
     }
     return;
   }

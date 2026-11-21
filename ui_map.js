@@ -276,12 +276,21 @@ function renderMap() {
       if (p.type === 'road' || p.status === 'queued' || p.status === 'planned') continue;
       if (p.status === 'draft' && !(pick && pick.projectId === p.id) && ui.project !== p.id) continue;
       const x = p.x * k, y = p.y * k;
-      if (p.status !== 'done') {
-        ctx.strokeStyle = p.status === 'draft' ? '#C9A25A' : p.working ? '#9A6A45' : '#B23A2E';
+      if (p.status === 'draft') { // bon de commande : toutes les cases retenues sont marquées, avec leur quantité
+        for (const l of orderLines(p)) {
+          const lx = l.x * k, ly = l.y * k;
+          ctx.strokeStyle = '#C9A25A'; ctx.lineWidth = 2.5; ctx.setLineDash([4, 3]);
+          ctx.strokeRect(lx + 3, ly + 3, k - 6, k - 6);
+          ctx.setLineDash([]);
+          if (l.qty > 1 || orderLines(p).length > 1) {
+            ctx.fillStyle = '#C9A25A'; ctx.font = `bold ${Math.max(10, k * 0.34) | 0}px ${MAP_FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+            ctx.fillText('× ' + l.qty, lx + 6, ly + 5);
+          }
+        }
+      } else if (p.status !== 'done') {
+        ctx.strokeStyle = p.working ? '#9A6A45' : '#B23A2E';
         ctx.lineWidth = 2.5;
-        ctx.setLineDash(p.status === 'draft' ? [4, 3] : []);
         ctx.strokeRect(x + 3, y + 3, k - 6, k - 6);
-        ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.fillRect(x + 3, y + k - 8, k - 6, 5);
         ctx.fillStyle = '#C9A25A';

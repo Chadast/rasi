@@ -71,14 +71,57 @@ function roadSheetHtml(p) {
   return html + '</div></div>';
 }
 
+// ---------- Bon de commande : un chantier en préparation, sur une seule page (lot R2d) ----------
+// Ce que fait le bâtiment, ses coûts par unité, la liste des emplacements (case et quantité), les totaux, un seul bouton.
+function orderSheetHtml(p) {
+  const tpl = PROJECTS[p.type], lines = orderLines(p), single = orderSingle(p.type), own = selfBuilt(p);
+  const plan0 = planAt(p, cellAt(lines[0].x, lines[0].y)), tot = orderTotals(p);
+  let html = `
+    <div class="bureau-head">
+      ${button('back', '← Chantiers')}
+      <h2>${p.name} : bon de commande</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.private ? 'montage privé' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · en préparation</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body order-sheet">
+    <p>${tpl.description}</p>
+    <h3>Par unité</h3>
+    <table class="grid"><tr><th>Coût prévu</th><th>Matériaux</th><th>Travail (effectif maximal)</th><th>Durée minimale</th><th>Retour en or</th></tr><tr>
+      <td>${fmt(plan0.total)}</td>
+      <td>${Object.keys(p.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, p.materials[m])}`).join(', ') || '—'}</td>
+      <td>${Object.entries(p.labor).map(([q, l]) => `${q} : ${fmt(l.monthMen)} mois-h. (${fmt(l.max)} au plus)`).join(' ; ')}</td>
+      <td>${fmt(plan0.minWeeks)} sem.</td>
+      <td>${p.materials ? goldReturn(p.materials, tpl).text : '—'}</td></tr></table>
+    <h3>Emplacements</h3>`;
+  html += '<table class="grid"><tr><th>Case</th><th>Terrain</th><th>Logements</th><th>Camp</th><th>État</th><th>Quantité</th><th>Coût</th><th></th></tr>';
+  lines.forEach((l, i) => {
+    const c = cellAt(l.x, l.y), room = orderCap(p.type, c), pl = planAt(p, c), camp = (() => { const x = p.x, y = p.y; p.x = c.x; p.y = c.y; const r = needsCamp(p); p.x = x; p.y = y; return r; })();
+    html += `<tr><td><b>${cellName(c)}</b></td><td>${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}</td><td>${formatTravel(homeDays(c))}</td><td>${camp ? 'camp nécessaire' : 'rentrent le soir'}</td>`
+      + `<td>${room.err ? `<span class="warn">${room.err}</span>` : `possible, jusqu’à ${fmt(room.max)}`}</td>`
+      + `<td>${single || room.max <= 1 ? '1' : `<input type="number" class="small" min="1" max="${room.max}" step="1" value="${l.qty}" data-order-qty="1" data-id="${p.id}" data-line="${i}">`}</td>`
+      + `<td>${fmt(pl.total * (single ? 1 : l.qty))}</td>`
+      + `<td>${button('pick-site', 'Changer', `data-id="${p.id}" data-line="${i}" title="Choisir une autre case sur la carte"`)} ${lines.length > 1 ? button('order-remove', '✕', `data-id="${p.id}" data-line="${i}" title="Retirer cette case"`) : ''}</td></tr>`;
+  });
+  html += '</table>';
+  if (!single) html += `<p>${button('order-add', 'Ajouter une case', `data-id="${p.id}"`)} <small>pour choisir une autre case sur la carte ; les cases retenues y sont marquées</small></p>`;
+  const off = own ? null : offProgramImpact(tot.cost); // objectifs annuels : une commande hors programme
+  const bad = lines.every(l => orderCap(p.type, cellAt(l.x, l.y)).max < 1);
+  html += `<h3>Totaux</h3><table>${row('Chantiers', fmt(tot.n))}${row('Coût prévu', `<b>${fmt(tot.cost)}</b>`)}`
+    + `${row('Matériaux', Object.keys(tot.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.materials[m])}`).join(', ') || '—')}</table>`;
+  if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; les chantiers passent devant ceux du programme encore en file. `
+    + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
+  const label = own ? 'Lancer' + (tot.n > 1 ? ` ${fmt(tot.n)} chantiers` : ' le chantier') : `${off ? 'Commander hors programme' : 'Commander'} ${fmt(tot.n)} chantier${tot.n > 1 ? 's' : ''}`;
+  html += `<p>${button('launch', label, `data-id="${p.id}" ${bad ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+  return html + '</div></div>';
+}
+
 // ---------- Fiche de suivi de projet ----------
 function projectSheetHtml(p) {
   if (p.type === 'road') return roadSheetHtml(p);
+  if (p.status === 'draft') return orderSheetHtml(p); // un chantier en préparation est un bon de commande, sur une seule page
   const tpl = PROJECTS[p.type];
   const site = cellAt(p.x, p.y);
   const d = p.depotId ? depotById(p.depotId) : null;
   const plan = projectPlan(p);
-  const draft = p.status === 'draft';
   const seg = p.type === 'segment';
   let html = `
     <div class="bureau-head">
@@ -89,22 +132,15 @@ function projectSheetHtml(p) {
     <div class="bureau-body">`;
 
   // En-tête : avancement et ETA
-  if (!draft) {
-    html += kpis([
-      ['Avancement', fmt(p.progress * 100) + ' %'],
-      ['ETA', etaText(p)],
-      ['Durée minimale', fmt(plan.minWeeks) + ' sem.'],
-      ['Facteur limitant', p.status === 'active' ? p.limiting : '—'],
-    ]) + bar(p.progress);
-    if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
-    if (p.status === 'queued') html += queuedLine(p);
-    if (p.status === 'planned') html += plannedLine(p);
-  } else {
-    const err = siteError(tpl, site);
-    html += `<p>${tpl.description}</p><p>Emplacement : <b>${cellName(site)}</b> · ${formatTravel(homeDays(site))} des logements · ${needsCamp(p) ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'} ${button('pick-site', 'Choisir sur la carte…', `data-id="${p.id}"`)}</p>`;
-    if (err) html += `<p class="warn">${err}</p>`;
-    if (p.materials && p.type !== 'road') html += `<p>Retour en or : ${goldReturn(p.materials, tpl).text}.</p>`;
-  }
+  html += kpis([
+    ['Avancement', fmt(p.progress * 100) + ' %'],
+    ['ETA', etaText(p)],
+    ['Durée minimale', fmt(plan.minWeeks) + ' sem.'],
+    ['Facteur limitant', p.status === 'active' ? p.limiting : '—'],
+  ]) + bar(p.progress);
+  if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
+  if (p.status === 'queued') html += queuedLine(p);
+  if (p.status === 'planned') html += plannedLine(p);
 
   html += '<div class="cols">';
 
@@ -131,7 +167,7 @@ function projectSheetHtml(p) {
     const cs = { active: 'en service', pending: 'chantier fini, à démonter ou laisser', hamlet: 'laissé : hameau non officiel', dismantled: 'démonté' }[p.camp.status];
     html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmtP(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}${p.camp.water ? row('Eau sur place', fmt(d.stock.water || 0) + ' t') : row('Eau', 'fleuve à côté')}</table>`;
     if (p.camp.status === 'pending') html += `<p>Décision en attente au dossier des Travaux publics. ${button('camp-keep', 'Garder le camp', `data-id="${p.id}"`)} ${button('camp-remove', 'Démonter', `data-id="${p.id}"`)}</p>`;
-  } else html += note(draft && needsCamp(p) ? 'Un camp sera monté au lancement.' : 'Site dans le rayon de trajet quotidien des logements : pas de camp.');
+  } else html += note('Site dans le rayon de trajet quotidien des logements : pas de camp.');
   html += '</div>';
 
   // Coûts
@@ -140,17 +176,11 @@ function projectSheetHtml(p) {
   html += row('Salaires (prévu)', fmt(plan.labor));
   if (plan.camp) html += row('Vivres du camp (valeur prévue)', fmt(plan.camp));
   html += row('<b>Total prévu</b>', `<b>${fmt(plan.total)}</b>`);
-  if (!draft) html += row('<b>Engagé à ce jour</b>', `<b>${fmt(p.spent)}</b>`);
+  html += row('<b>Engagé à ce jour</b>', `<b>${fmt(p.spent)}</b>`);
   html += '</table>';
-  if (draft) {
-    const off = selfBuilt(p) ? null : offProgramImpact(plan.total); // objectifs annuels : une commande hors programme
-    if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; le chantier passe devant ceux du programme encore en file. `
-      + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
-    html += `<p>${button('launch', selfBuilt(p) ? 'Lancer le chantier' : off ? 'Commander hors programme' : 'Commander aux Travaux publics', `data-id="${p.id}" ${siteError(tpl, site) ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
-  }
   html += '</div>';
 
   // Historique
-  if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
   return html + '</div></div>';
 }

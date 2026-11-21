@@ -76,10 +76,23 @@ function onAction(btn) {
     case 'research-filter': ui.researchFilter = btn.dataset.filter; break;
     case 'card-open': ui.cardOpen = btn.dataset.card; break;
     case 'card-close': ui.cardOpen = null; break;
-    case 'pick-site': return startPick({ kind: 'site', projectId: id });
+    case 'pick-site': return startPick({ kind: 'site', projectId: id, line: btn.dataset.line !== undefined ? Number(btn.dataset.line) : 0 });
+    case 'order-add': return startPick({ kind: 'site', projectId: id, line: 'new' }); // une case de plus au bon de commande
+    case 'order-remove': { const p = projectById(id), L = orderLines(p); if (L.length > 1) L.splice(Number(btn.dataset.line), 1); orderSync(p); placeStone(p); break; }
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
     case 'pick-road-start': return startPick({ kind: 'roadStart', projectId: id });
-    case 'launch': { const p = projectById(id), err = launchProject(p); toast(err || (p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics')); break; }
+    case 'launch': {
+      const p = projectById(id);
+      if (p.status === 'draft' && p.type !== 'road') { // bon de commande : un chantier par unité, ligne par ligne (lot R2d)
+        const r = launchOrder(p), lost = r.fails.length ? ` ${r.fails.length > 1 ? 'Refusés' : 'Refusé'} : ${r.fails.join(' ; ')}.` : '';
+        if (r.fails.length) addLog(`Commande de ${p.name} : ${fmt(r.done)} chantier${r.done > 1 ? 's' : ''} parti${r.done > 1 ? 's' : ''}.${lost}`);
+        if (!r.done) toast(`Aucun chantier n’a pu partir.${lost}`);
+        else if (r.done === 1 && !r.fails.length) toast(p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics');
+        else { toast(`${fmt(r.done)} chantiers commandés, dans la file d’attente des Travaux publics.${lost}`); ui.project = null; ui.bureau = 'construction'; }
+        break;
+      }
+      const err = launchProject(p); toast(err || (p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics')); break;
+    }
     case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1); if (err) toast(err); break; }
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
@@ -172,10 +185,19 @@ function onMapClick(c) {
     if (!p.plan.length) { p[key] = was; planRoad(p); return toast('Aucun tracé possible jusqu’à cette case (même case, ou inaccessible à pied).'); }
     cancelPick();
   } else if (pick && pick.kind === 'site') {
-    const p = projectById(pick.projectId);
-    const err = siteError(PROJECTS[p.type], c, p); // le chantier lui-même (prévu) ne se bloque pas
-    if (err) return toast(err);
-    p.x = c.x; p.y = c.y;
+    const p = projectById(pick.projectId), L = orderLines(p);
+    const room = orderCap(p.type, c);
+    if (room.max < 1) return toast(room.err || 'Rien ne peut se bâtir ici.');
+    const at = L.findIndex(l => l.x === c.x && l.y === c.y);
+    if (pick.line === 'new') { // une case de plus : la même case ne fait qu'une ligne
+      if (at >= 0) return toast(`${cellName(c)} est déjà dans la liste.`);
+      L.push({ x: c.x, y: c.y, qty: 1 });
+    } else {
+      const i = Math.min(Number(pick.line) || 0, L.length - 1);
+      if (at >= 0 && at !== i) { L[at].qty = Math.min(room.max, L[at].qty + L[i].qty); L.splice(i, 1); }
+      else { L[i].x = c.x; L[i].y = c.y; L[i].qty = Math.min(L[i].qty, room.max); }
+    }
+    orderSync(p);
     placeStone(p);
     cancelPick();
   } else if (selected === c) { ui.cellView = { x: c.x, y: c.y }; } // deuxième clic : la fiche détaillée

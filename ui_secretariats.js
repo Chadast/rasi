@@ -204,6 +204,7 @@ const SEC_FN = {
     html += '</table>' + note('Le corps est payé au chantier : seuls les ouvriers qu’appellent les chantiers en cours touchent un salaire. Les autres restent inscrits, sans salaire, au chômage : un site, un commerçant, un chantier privé ou la recherche peuvent les embaucher, et il faudra recruter de nouveau. Les techniciens de chantier sont permanents.');
     if (state.corpsDismissed) html += `<p><span class="stamp">Personnel renvoyé</span> ${button('corps-recall', 'Rappeler le personnel de chantier')}</p>`;
     else html += `<p>${button('corps-dismiss', 'Renvoyer le personnel de chantier', corpsBusy() ? 'disabled title="Des chantiers sont en cours"' : '')}</p>`;
+    html += corpsDeployHtml();
     // Le marché du travail a sa page : ici, ce qu'il reste à embaucher
     const L = laborMarket(), vac = QS.reduce((t, q) => t + (L[q].vacant || 0), 0);
     html += `<p>Actifs libres : ${['N', 'Q', 'T'].map(q => `${fmtP(L[q].free)} ${q}`).join(', ')} ; ${fmtP(vac)} poste${vac >= 2 ? 's' : ''} vacant${vac >= 2 ? 's' : ''} dans le pays. ${laborLink('Emploi')}</p>`;
@@ -309,3 +310,41 @@ const SEC_FN = {
     + Object.keys(MARKETS).map(c => `<tr><td>${MARKETS[c].name} <small>(${MARKETS[c].role})</small></td><td>${bar((state.relations[c] ?? 50) / 100, fmt(state.relations[c] ?? 50))}</td>`
       + `<td>${activeAgreements().some(a => a.country === c) ? 'oui' : '—'}</td><td>${fmt(state.contracts.filter(x => x.partner === c).length)}</td><td>${fmt((state.loans || []).filter(l => l.lender === c && !l.defaulted && l.monthsLeft > 0).length)}</td></tr>`).join('') + '</table>',
 };
+
+// Travaux publics › Corps des ouvriers : où travaille le corps cette semaine, et les 8 dernières semaines (lot R2d)
+function corpsStateOf(p) {
+  if (p.hold) return 'suspendu';
+  if (p.status === 'queued') return 'en file, attend une place';
+  const need = q => p.labor[q] && p.laborDone[q] < p.labor[q].monthMen - 1e-9 && !p.workers[q];
+  const miss = (p.blockers || []).some(b => /manque/.test(b));
+  const waits = ['N', 'Q'].filter(need);
+  if (waits.length) return `attend des ouvriers ${waits.join(' et ')}`;
+  if (miss) return 'attend des matériaux';
+  return p.working ? 'au travail' : 'à l’arrêt';
+}
+function corpsDeployHtml() {
+  const list = worksOrder();
+  let html = '<h3>Cette semaine : où travaille le corps</h3>';
+  if (!list.length) html += note('Aucun chantier public commandé : le corps n’a nulle part où travailler.');
+  else {
+    html += '<table class="grid"><tr><th>Rang</th><th>Chantier</th><th>Case</th><th>N au travail</th><th>Q au travail</th><th>Technicien</th><th>État</th></tr>';
+    list.forEach((p, i) => {
+      const w = q => p.labor[q] ? `${fmtP(p.status === 'active' && !p.hold ? p.workers[q] || 0 : 0)} / ${fmt(p.labor[q].max)}` : '—';
+      const st = corpsStateOf(p);
+      html += `<tr><td>${i + 1}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${cellName(cellAt(p.x, p.y))}</td><td>${w('N')}</td><td>${w('Q')}</td>`
+        + `<td>${p.status === 'active' && !p.hold ? '1' : '—'}</td><td>${/attend|arrêt|suspendu/.test(st) ? `<span class="warn">${st}</span>` : st}</td></tr>`;
+    });
+    html += '</table>';
+  }
+  const idle = q => Math.floor(corpsIdle(q) + 1e-9), rec = q => Math.floor((state.corpsRecall || {})[q] || 0);
+  html += `<p>Sans chantier (inscrits, sans salaire) : ${fmtP(idle('N'))} N, ${fmtP(idle('Q'))} Q · renvoyés rappelables : ${fmtP(rec('N'))} N, ${fmtP(rec('Q'))} Q.</p>`;
+  const hist = (state.corpsHist || []).slice().reverse();
+  html += '<h3>Les 8 dernières semaines</h3>';
+  if (!hist.length) html += note('Pas encore de relevé : il s’écrit chaque semaine.');
+  else {
+    html += '<table class="grid"><tr><th>Semaine du</th><th>N au travail</th><th>Q au travail</th><th>Sans chantier</th><th>Chantiers servis</th><th>Attendaient des N</th><th>Attendaient des Q</th></tr>';
+    for (const r of hist) html += `<tr><td>${shortDate(r.day)}</td><td>${fmtP(r.atN)}</td><td>${fmtP(r.atQ)}</td><td>${fmtP(r.idleN + r.idleQ)}</td><td>${fmt(r.served)}</td><td>${r.waitN ? `<span class="warn">${fmt(r.waitN)}</span>` : '—'}</td><td>${r.waitQ ? `<span class="warn">${fmt(r.waitQ)}</span>` : '—'}</td></tr>`;
+    html += '</table>';
+  }
+  return html;
+}

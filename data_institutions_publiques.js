@@ -13,6 +13,7 @@ const WORKS = {
   crewPerSiteHq: 6,      // avec le siège des Travaux publics, les équipes passent à 6 ouvriers
   recruitShare: 0.15,    // recrutement : 15 % de l'écart par semaine
   recruitMin: 2,         // au moins 2 recrues par semaine
+  historyWeeks: 8,       // relevé hebdomadaire du corps : semaines gardées (page Corps des ouvriers)
   recallDecay: 0.1,      // renvoyés encore rappelables : −10 % par semaine
 };
 // Pêche (choix fondateurs revus, lot 3) : quotas tenus par des gardes-pêche, repos biologique ; bancs de poisson à l'Agriculture

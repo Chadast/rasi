@@ -50,7 +50,12 @@ function describeAction(b) {
   const id = Number(b.dataset.id), p = projectById(id), d = state.dossiers.find(x => x.id === id), o = state.offers.find(x => x.id === id);
   switch (b.dataset.action) {
     case 'prepare': return ['Chantiers', `préparer : ${PROJECTS[b.dataset.type].name}`];
-    case 'launch': return p && ['Chantiers', `lancer : ${p.name} en ${cellName(p)}`];
+    case 'launch': {
+      if (!p) return null;
+      if (p.status !== 'draft' || p.type === 'road') return ['Chantiers', `lancer : ${p.name} en ${cellName(p)}`];
+      const L = orderLines(p).filter(l => l.qty > 0), n = L.reduce((t, l) => t + l.qty, 0);
+      return ['Chantiers', `commande : ${fmt(n)} ${p.name.toLowerCase()}, ${L.map(l => `${cellName(cellAt(l.x, l.y))}${L.length > 1 || l.qty > 1 ? ' × ' + fmt(l.qty) : ''}`).join(', ')}`];
+    }
     case 'cancel-project': return p && ['Chantiers', `abandonner : ${p.name}`];
     case 'dossier-accept': return d && [bureauName(d.ministry), `dossier ${d.acceptLabel ? d.acceptLabel.toLowerCase() : 'accepté'} : ${d.title}`];
     case 'dossier-postpone': return d && [bureauName(d.ministry), `dossier reporté : ${d.title}`];

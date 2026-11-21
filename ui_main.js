@@ -97,6 +97,15 @@ function setupUi() {
     if (choice) recordChoice(choice[0], choice[1]);
     if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
     if (e.target.id === 'journalFilter') { ui.journalFilter = e.target.value; render(); return; }
+    if (e.target.dataset.orderQty !== undefined) { // quantité d'une ligne du bon de commande, ramenée à ce que la case reçoit
+      const p = projectById(Number(e.target.dataset.id)), l = p && orderLines(p)[Number(e.target.dataset.line)];
+      if (l) {
+        const room = orderCap(p.type, cellAt(l.x, l.y)), want = Math.max(1, Math.floor(Number(e.target.value) || 1));
+        l.qty = Math.min(want, Math.max(1, room.max));
+        if (want > l.qty) toast(`Quantité ramenée à ${fmt(l.qty)} : ${cellName(cellAt(l.x, l.y))} ne peut pas en recevoir plus.`);
+      }
+      e.target.blur(); render(); return;
+    }
     if (e.target.dataset.projFilter) { ui.projFilter = e.target.value; e.target.blur(); render(); return; }
     if (e.target.dataset.goodsFilter) { ui.goodsFilter = e.target.value; e.target.blur(); render(); return; }
     if (e.target.dataset.costPlace) { ui.costPlace = e.target.value; e.target.blur(); render(); return; }
