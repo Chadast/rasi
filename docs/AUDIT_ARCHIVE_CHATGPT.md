@@ -134,6 +134,70 @@ Inventaire fait en affichant toutes les pages des deux versions : 152 pages dans
 2. Parmi les changements de la partie 2.1 (Participations publiques remplacées, contremaîtres au lieu des Q, apprentissage supprimé, interdits d'importation levés), y en a-t-il que tu avais demandés ?
 3. Garder la disposition en 55 fichiers de l'archive, ou regrouper davantage (une vingtaine) ?
 
+## 6. Tes décisions (21 novembre)
+
+Réponses données le jour même, point par point. Le lot indiqué renvoie à `docs/PLAN_REPRISE.md`.
+
+### Les pertes (partie 2)
+
+| Point | Décision | Lot |
+|---|---|---|
+| Patch Bâtiments (site neuf, niveaux, extensions) | On le garde tel que dans la vraie base (sa disparition était passée inaperçue) | rien à faire |
+| Parc de stockage des sites primaires | On le garde | rien à faire |
+| « La pierre suit le lieu » | **Règle mal comprise, à corriger** : un bâtiment (des murs) se bâtit en briques, une infrastructure (port, docks, routes, ouvrages d'art) en calcaire, **où qu'ils soient** | R1 |
+| Recherche : apprentissage (70 % puis 100 % en 12 mois) | Sa suppression était une erreur : on le garde | R7 |
+| Recherche : adoption site par site | On garde l'ancien système (coût, formation à −25 %, un Q ou un T) ; les « mises à jour structurelles » ne sont pas reprises | R7 |
+| Négociants | On garde le concept, mais personne n'est négociant au départ : on le devient avec le temps | R2 |
+| Postes Q des sites → contremaîtres | Ta propre refonte : on reprend les contremaîtres de l'archive | R9b |
+| Participations publiques → Veille économique | Voulu : on le reprend | R9a |
+| Santé et Défense avec leur propre siège | Voulu : on le reprend | R9a |
+| Dotation de la commission (120 000, puis 20 % du PIB, au plus 600 000) | Voulu : bonne règle, on la reprend | R9a |
+| Biens qui ne s'importaient pas | La règle était mauvaise : on garde la façon de l'archive (ils s'importent) | R4 |
+| Routes d'achat | Changement voulu : on le reprend | R4 |
+| Rôles des pays | Tu avais perdu le fil de l'univers ; attention à l'univers désormais (à revoir pays par pays au lot R4) | R4 |
+| Onglet Recommandations de chaque ministère | Choix personnel : elles ne se lisent plus qu'au Gouverneur | R9a |
+| Navigation de l'archive (pages en vrac, « page suivante ») | « Horrible » : on refait l'organisation des ministères en données, avec une lecture par direction comme dans le classeur de la vraie base (ministère, secrétariat, directions comme « Marché intérieur » avec commerçants et prix intérieurs) et moins de pages par ministère, sans tourner de pages | R11 |
+| Pages vides (douanes, personnel public, régime foncier, gardes-pêche…) | C'était la mise à jour de la Défense en cours : voir `docs/V3_DEFENSE.md` | D1-D6 |
+
+### Les nouveautés (partie 3)
+
+| # | Nouveauté | Décision | Lot |
+|---|---|---|---|
+| 1 | Financement privé avec délai | On la garde ; délai de décision **1 mois** au lieu de 3 | R3 |
+| 2 | Élevage et transformation | On la garde ; l'Agriculture est trop éclatée : les palmeraies rejoignent les forêts dans une direction « Agroforesterie », les vivres restent dans « Agriculture vivrière », l'élevage reste à son niveau | R5 |
+| 3 | Recherche refondue (arbres) | L'arbre est très bon (c'était ton objectif) mais son écran est « une calamité » : on garde l'arbre, on refait l'écran ; apprentissage et adoption de la vraie base gardés | R7 |
+| 4 | Démographie | Très bien : on la garde | R6 |
+| 5 | Formation (N → Q) | D'accord pour l'instant (une mise à jour de l'éducation viendra) ; vérifier que le Q ne donne pas un gain de productivité trop fort | R6 |
+| 6 | Contremaîtres | Voir les pertes : on les garde | R9b |
+| 7 | Économies étrangères | On les garde (PIB par secteur, croissance, migrations, demande qui suit la richesse, plafond des prêteurs) ; populations à corriger : Visiwani est une île, pas 1,1 million | R4 |
+| 8 | Zones de commerce | Une « fête aux bugs » : les marchands de matériaux ne vendent rien alors que le pays achète des matériaux. Audit : `docs/AUDIT_CHAINE_COMMERCIALE.md` ; 2 places de dépôt dès le départ, des marchands de dépôt présents, faillites moins dures | R2 |
+| 9 | Logement en briques | Oui (une demande de briques continue) | R8 |
+| 10 | Consommation de l'administration | Oui, mais **20 %** du fonctionnement au lieu de 8 % | R8 |
+| 11 | Réserve stratégique nationale | Oui, et il faut la brancher | R8 |
+| 12 | Organisation des ministères en données | Le prochain gros chantier (pour ne plus avoir dix pages par ministère) ; à refaire, voir la navigation | R11 |
+| 13 | Biens périssables | Avec l'étude des prix intérieurs | R10 |
+| 14 | Relations extérieures (pages, prêts tirés du PIB) | Avec les économies étrangères | R4 |
+
+### Les réglages (partie 4)
+
+| Réglage | Décision | Lot |
+|---|---|---|
+| 800 colons | Voulu | R1 |
+| Épargne des fondateurs | Trop d'épargne par actif au départ : à baisser (valeur à décider) | R1 |
+| Stock du premier navire | Vivres : on garde 300 sacs (une vraie crise des vivres au début) ; outils : à décider | R1 |
+| Plafond des prêteurs tiré du PIB | Oui | R4 |
+| Dividende 25 % | Bien ; et une **distribution exceptionnelle** : quand la réserve d'une entreprise publique atteint environ 6 mois de chiffre d'affaires, elle en verse la moitié en dividende | R1 |
+| Prix intérieurs et effectifs (3 semaines, 3 %, 4 à 8 semaines) | Ta tentative contre un effet pervers : prix et production bougent ensemble, d'où une surcorrection permanente ; à étudier | R10 |
+| Contrat « bien livré » à 80 % | Voulu : il laisse au privé de quoi livrer les 20 % qui restent | R1 |
+| Investisseur privé | Délai de décision 1 mois | R3 |
+| Poids d'un passager | **115 kg** (ni 50 ni 10) | R1 |
+| Demande extérieure | Tu as bâti tout un calcul (productivité, propension à consommer et à importer…) : vérifier que l'archive a toutes les formules | R4 |
+| Ordre à l'Intérieur | Administration territoriale d'abord (l'ordre de l'archive est le bon) | R1 |
+
+### La façon de travailler
+
+Une discussion maîtresse (Opus) qui prépare les lots, écrit les consignes et vérifie ; le code est écrit par des sessions Sonnet 5.5 (effort moyen) dans d'autres discussions. Le découpage du lot R0 sert à ça : chaque session ne lit que les quelques fichiers de son lot, au lieu des 17 000 lignes.
+
 ---
 
 ## Annexe technique (pour reprendre le travail)

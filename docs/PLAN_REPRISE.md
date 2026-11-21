@@ -1,0 +1,150 @@
+# Plan de reprise : de la vraie base aux nouveautés de l'archive (21 novembre 2026)
+
+On repart de la vraie base (`main`). On la découpe d'abord en fichiers par système, sans rien changer au jeu (lot R0). Puis on reprend les nouveautés de l'archive ChatGPT une par une, selon tes décisions (`docs/AUDIT_ARCHIVE_CHATGPT.md`, partie 6), avec les corrections de la chaîne commerciale (`docs/AUDIT_CHAINE_COMMERCIALE.md`) et, après tes réponses, la Défense (`docs/V3_DEFENSE.md`). Les lots s'appellent R0, R1… (R pour reprise), pour ne pas les confondre avec les lots de la v3.
+
+## Comment on travaille
+
+- **La discussion maîtresse** (Opus) écrit la consigne de chaque lot ici, puis **vérifie** ce que la session de code a fait (le diff et le jeu dans le navigateur) avant de le mettre en ligne.
+- **Une session de code** (Sonnet 5.5, effort moyen) par lot. Tu l'ouvres dans une nouvelle discussion sur ce dossier, avec ce seul message :
+
+  > Lis `docs/PLAN_REPRISE.md`, partie « Règles pour toutes les sessions de code » puis « Lot RX », et fais le lot.
+
+- **Une seule session de code à la fois** au début : elles travaillent toutes dans ce dossier, sur `main`, et deux sessions sur les mêmes fichiers s'écraseraient. Quand deux lots touchent des fichiers différents, la discussion maîtresse dira qu'ils peuvent tourner ensemble.
+- Quand la session a fini, reviens dans la discussion maîtresse : « le lot RX est fait ». Je vérifie, je mets en ligne et je t'envoie la notification.
+
+## Règles pour toutes les sessions de code
+
+1. `CLAUDE.md` s'applique en entier (vanilla, texte visible en français, nombres arrondis, rien n'arrive par magie…).
+2. **Ne lire que les fichiers que le lot nomme**, plus `docs/CARTE_DU_CODE.md` (après R0) pour trouver une fonction. Chercher avec Grep plutôt que lire des fichiers entiers.
+3. L'archive ChatGPT (`C:\Users\USER\Downloads\RASI_55_fichiers_expansion_prive_fonds_propres_10pct.zip`) est **une source à lire, jamais à copier en bloc** : elle a perdu des fonctions et changé des réglages sans le dire. La décomprimer dans un dossier à soi, hors du projet. Ne reprendre que ce que le lot demande, et garder tout ce que la vraie base fait déjà.
+4. Une partie sauvegardée avant le lot doit se charger : migration au chargement, sans effet la seconde fois, une ligne au journal si le joueur doit le savoir.
+5. Mettre à jour la section de `CLAUDE.md` qui décrit le système touché (ou en ajouter une, courte), et ajouter la ligne du lot en tête de `docs/BILAN_MAJ.md` (date, puis ce qui change pour le joueur, en une phrase).
+6. **Vérifier dans le navigateur** (aperçu « rasi » de `.claude/launch.json`, port 8123) : la partie se charge sans erreur dans la console, le lot fait ce qu'il doit sur une partie neuve et sur une partie chargée, et une partie sans joueur tourne au moins 2 ans sans erreur (voir l'outil de R0).
+7. **Commiter sur `main` ses seuls fichiers** (jamais `git add -A`, jamais `.claude/launch.json`), avec un message en français qui dit ce qui change. **Ne pas pousser** : la discussion maîtresse pousse après vérification.
+8. Finir par un compte rendu court : ce qui est fait, ce qui ne l'est pas, ce qui a été vérifié et comment, les écarts avec la consigne et pourquoi.
+9. En cas de doute sur une règle de jeu, **demander** plutôt qu'inventer.
+
+## Ordre des lots
+
+| Lot | Contenu | Source | Après | En attente de |
+|---|---|---|---|---|
+| **R0** | Découper la vraie base en fichiers par système, sans rien changer | disposition de l'archive | — | rien : prêt |
+| R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | épargne, outils, classement briques/calcaire |
+| R2 | Chaîne commerciale : dépôts au départ, faillites, négociants avec le temps, matériaux chez les marchands, licences des commerçants ; zones de commerce de l'archive | audit de la chaîne commerciale | R1 | 3 questions de l'audit |
+| R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur | archive | R2 | rien |
+| R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
+| R3 | Financement privé avec délai (1 mois), agrandissements privés, chantiers privés qui achètent aux marchands | archive | R2 | rien |
+| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive | R0 | populations (Visiwani, Miji), rôles des pays |
+| R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) | archive | R11 | place des pêcheries |
+| R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
+| R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
+| R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre | archive | R9b | la conception de l'écran |
+| R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique branchée | archive | R2 | rien |
+| R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
+| D1-D6 | Ministère de la Défense | `docs/V3_DEFENSE.md` | R9a, R11 pour l'écran | tes réponses aux 8 questions |
+
+Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
+
+---
+
+## Lot R0 : découper la vraie base, sans rien changer au jeu
+
+### Objectif
+
+Ranger `data.js` (1 730 lignes), `sim.js` (9 985) et `ui.js` (5 241) en fichiers par système, pour qu'une session ne lise plus que les fichiers de son lot. **Le code ne change pas d'un caractère** : mêmes déclarations, mêmes commentaires, même jeu, mêmes pages. Seuls changent : la liste des scripts dans `index.html`, `CLAUDE.md` (règle des fichiers et structure), et un nouveau `docs/CARTE_DU_CODE.md`.
+
+### Disposition
+
+Les noms de fichiers de l'archive, dans son ordre de chargement, pour que chaque nouveauté retrouve ensuite sa place :
+
+- données : `data_core`, `data_population`, `data_production`, `data_diplomatie_exterieur`, `data_freight_logistique_commerce_prix`, `data_projets`, `data_construction`, `data_carte_espace`, `data_research`, `data_institutions_publiques` ;
+- simulation : `sim_core`, `sim_map`, `sim_state`, `sim_save`, `sim_logistics`, `sim_trade`, `sim_diplomacy`, `sim_finance`, `sim_labor`, `sim_government`, `sim_construction`, `sim_roads`, `sim_population`, `sim_households`, `sim_market`, `sim_production`, `sim_enterprises`, `sim_private`, `sim_research`, `sim_prospection`, `sim_space`, `sim_alerts`, `sim_journal`, `sim_plan` ;
+- interface : `ui_clock_view`, `ui_dialogs`, `ui_map`, `ui_panels`, `ui_directions_research`, `ui_secretariats`, `ui_bureaux`, `ui_prospection`, `ui_finance`, `ui_economy`, `ui_enterprises_trade`, `ui_contracts`, `ui_labor_goods`, `ui_summaries`, `ui_catalog_projects`, `ui_sheets`, `ui_actions`, `ui_main`.
+
+Pas de `research_reference_audit.js` ni de `research_effects.js` : ce sont des nouveautés de l'archive (lot R7). Un fichier de la liste qui ne recevrait aucune déclaration de la base n'est pas créé. La feuille de style reste dans `index.html`. Les fichiers vont à la racine du projet, comme aujourd'hui.
+
+### Méthode (par un script, pas à la main)
+
+1. Décompresser l'archive dans un dossier à soi, hors du projet. Relever, pour chacun de ses fichiers `.js`, les noms qu'il déclare au premier niveau (`function`, `const`, `let`, `var`, `class`).
+2. Couper chaque fichier de la base en **instructions de premier niveau**. Une instruction emporte les commentaires et les lignes vides qui la précèdent (les titres de section `// ---------- … ----------` vont avec l'instruction qui les suit). Le découpeur doit suivre les chaînes, les gabarits `` `…${…}…` `` imbriqués, les expressions régulières et les commentaires, pour ne compter que les accolades et parenthèses du code. Le code de la base est mis en forme de façon régulière (premier niveau en colonne 0, corps indentés), ce qui permet de contrôler le découpage.
+3. Envoyer chaque instruction dans le fichier de l'archive qui déclare le même nom. Une instruction dont le nom n'existe pas dans l'archive, ou qui n'a pas de nom (boucle, appel ou affectation exécutés au chargement), suit l'instruction qui la précède dans la base.
+4. Dans chaque fichier, garder l'ordre de la base. Mettre en tête de chaque fichier deux ou trois lignes de commentaire (en français) qui disent ce qu'il contient.
+5. **Ordre au chargement** : une instruction exécutée au chargement (hors d'une fonction) qui lit une constante doit venir après elle dans l'ordre des scripts. Si le découpage casse cela (erreur `ReferenceError` ou `Cannot access … before initialization` au chargement), déplacer cette seule instruction dans le fichier de ce dont elle dépend, juste après, et le noter dans le compte rendu.
+6. Dans `index.html`, remplacer `['data.js', 'sim.js', 'ui.js']` par la liste des nouveaux fichiers dans l'ordre de chargement ; garder le chargeur et la version unique (`VERSION`, à changer) ; en local, toujours rechargés.
+7. Supprimer `data.js`, `sim.js` et `ui.js`. Ne garder dans le projet aucun script de découpage (il reste dans le dossier de travail de la session).
+
+### Vérifications (toutes obligatoires, résultats dans le compte rendu)
+
+1. **Code identique** : un script compare les instructions des nouveaux fichiers (sans leurs commentaires d'en-tête) à celles de la base : même nombre, chacune identique au caractère près.
+2. **Chargement** : la partie se lance sans erreur dans la console (aperçu « rasi »).
+3. **Partie identique** : servir une copie de la base (`git show HEAD:data.js`, `sim.js`, `ui.js`, `index.html` dans un dossier temporaire, avec un serveur sur un autre port ; ajouter une entrée temporaire à `.claude/launch.json` et l'enlever avant de commiter). Dans les deux versions, dans la console : `setSpeed(0); newGame();` puis, jour après jour pendant 3 ans, `autoFound(); autoPlan(); if (state.namingDistrict) nameDistrict(state.namingDistrict, '', ''); advanceDay();` (par tranches, pour ne pas bloquer la page), et à la fin de chaque année une empreinte de `JSON.stringify(state)`. Les trois empreintes doivent être identiques. Garder ce petit outil de partie sans joueur dans le compte rendu : les autres lots s'en serviront.
+4. **Pages identiques** : après ces 3 ans, ouvrir chaque page de chaque bureau (chaque ministère, chaque direction, chaque page ; institutions et Chantiers compris) dans les deux versions et comparer leur HTML. La base en a 152 ; toutes doivent être identiques.
+5. **Sauvegarde** : une partie sauvegardée par la base se charge dans la version découpée.
+
+### Documents
+
+- **`docs/CARTE_DU_CODE.md`** : une ligne par fichier (ce qu'il contient, en français, et son nombre de lignes), puis, par fichier, ses titres de section ; et la règle « où mettre quoi » pour un ajout. C'est ce que liront les sessions suivantes à la place du code.
+- **`CLAUDE.md`** : la règle « Trois fichiers de code seulement » devient : le code est rangé par système (voir `docs/CARTE_DU_CODE.md`) ; un ajout va dans le fichier de son système ; un nouveau fichier seulement pour un système nouveau, à signaler ; la liste des scripts et la version unique sont dans `index.html`. Mettre à jour « Structure des fichiers ».
+- **`docs/BILAN_MAJ.md`** : « Rien ne change en jeu : le code est rangé en N fichiers, un par système. »
+
+Commit : « Lot R0 : … », sur `main`, sans pousser.
+
+---
+
+## Lots R1 à R11 : consignes courtes
+
+La discussion maîtresse complète chaque consigne (fichiers exacts, d'après `docs/CARTE_DU_CODE.md`) quand vient son tour. Les fichiers ci-dessous sont ceux de la disposition de R0.
+
+### R1 — Réglages du départ et petites règles
+
+- 800 colons ; fondateurs comme dans l'archive (168 N, 600 personnes à charge) mais **moins d'épargne par actif** (valeur à décider) ; premier navire : **300 sacs de vivres**, outils à décider (10 dans la base, 30 dans l'archive).
+- Poids d'un passager : **115 kg**.
+- Intérieur : Administration territoriale avant Immigration.
+- **Briques et calcaire** : un bâtiment (des murs) en briques, une infrastructure (port, quai, docks, routes, ponts) en calcaire, où qu'ils soient ; remplace « la pierre suit le lieu » (`BUILDING.stone`, `urbanCell`, `stoneSpec`, `placeStone`). Classement proposé, à valider : briques pour les ateliers, les entrepôts, les bureaux et sièges (déjà en briques), le logement durable ; calcaire pour les ports, quais, docks, routes ; les sites de terre (forêt, palmeraie, ferme), carrières, mines et pêcheries restent comme aujourd'hui (calcaire).
+- Dividende des entreprises publiques **25 %** ; **distribution exceptionnelle** : quand la trésorerie d'une entreprise publique atteint 6 mois de son chiffre d'affaires, elle en verse la moitié au Trésor.
+- Contrat « bien livré » à **80 %** du volume.
+- Fichiers : `data_core`, `data_population`, `data_construction`, `sim_construction`, `sim_enterprises`, `data_diplomatie_exterieur`, `ui_secretariats`.
+
+### R2 — Chaîne commerciale
+
+Tout `docs/AUDIT_CHAINE_COMMERCIALE.md`, points 1 à 5 (le 6 est R10), avec les réponses à ses questions ; plus les zones de commerce de l'archive (dépôts pour les matériaux, boutiques pour le reste, files séparées, suivi des échanges par marché ; spécialités calcaire, briques, argile, outils). Fichiers : `data_freight_logistique_commerce_prix`, `sim_market`, `sim_households`, `sim_trade`, `sim_private`, `ui_enterprises_trade`.
+
+### R9a — Choix voulus de l'archive
+
+Dotation de la commission (120 000 la première année, puis 20 % du PIB, au plus 600 000) ; Santé et Défense fondées par leur propre siège (Bureau de la Santé, Bureau de la Défense ; le dispensaire et l'avant-poste ne fondent plus) ; Participations publiques → **Veille économique** (corriger « Bureau des veille économique ») ; l'onglet Recommandations quitte les ministères (elles se lisent au Gouverneur). Fichiers : `data_institutions_publiques`, `data_projets`, `sim_government`, `sim_finance`, `ui_secretariats`, `ui_summaries`.
+
+### R11 — Ministères en données, lecture par direction
+
+D'abord **une conception écrite ensemble** (`docs/MINISTERES_EN_DONNEES.md`) : pour chaque ministère, ses directions et leurs pages, avec l'objectif de moins de pages par ministère ; une direction se lit comme un dossier du classeur (exemple : Commerce › Marché intérieur, avec les commerçants et les prix intérieurs) ; pas de « page suivante ». Puis le code : `MINISTRIES` en données (archive) qui construit les secrétariats de la vraie base (`SECRETARIATS`, `splitPage`, `secretariatPage`), sans page vide. Fichiers : `data_institutions_publiques`, `ui_secretariats`, `ui_bureaux`.
+
+### R3 — Financement privé avec délai
+
+Nouveauté 1 de l'archive : dossier de l'investisseur, décision **1 mois** plus tard, prêt sur 36 mois à mensualité fixe, remboursement anticipé, fonds de roulement, agrandissements privés avec 10 % de marge sur le devis, tous les types de sites ouverts au privé, nouveaux signaux ; pages « Santé du secteur privé » et « Signaux d'investissement ». Fichiers : `sim_private`, `data_production`, et les pages du secteur privé.
+
+### R4 — Économies étrangères et relations extérieures
+
+Nouveautés 7 et 14 : PIB par secteur des six pays, croissance, migrations, demande qui suit la richesse, prêts plafonnés par le PIB du prêteur et de Rasi ; routes d'achat et biens importables comme dans l'archive. **Populations à revoir** (Visiwani est une île : 175 000 dans la base, 1,1 million dans l'archive) et rôles des pays à relire avec toi. **Demande extérieure** : relever les formules de l'archive (productivité, propension à consommer et à importer…) et te les montrer pour vérifier qu'il ne manque rien de ton calcul. Fichiers : `data_diplomatie_exterieur`, `sim_diplomacy`, `sim_trade`, `ui_contracts`.
+
+### R5 — Élevage, transformation, Agriculture regroupée
+
+Nouveauté 2 (ranch, abattoir, huilerie ; fruits de palme, bétail, lait, viande, peaux) ; les nouveaux sites dans les secteurs du PIB (`SITE_SECTOR`, `GDP_PRODUCT_TYPES`) ; directions de l'Agriculture : **Agroforesterie** (forêts et palmeraies), **Agriculture vivrière**, **Élevage**. Fichiers : `data_production`, `data_projets`, `data_core`, `sim_production`, `data_institutions_publiques`.
+
+### R6 — Démographie et formation
+
+Nouveautés 4 et 5 (naissances, décès, passage à l'âge actif ; formation des N en Q). Vérifier le gain de productivité d'un Q par rapport à un N sur les sites, et le dire avant de coder s'il paraît trop fort. Fichiers : `sim_population`, `sim_labor`, `data_population`.
+
+### R9b — Contremaîtres
+
+Nouveauté 6 : 10 N sans encadrement, puis 1 Q pour 30 N ; bonus et malus ; un site en effectif automatique demande les Q qu'il lui faut. Garder la règle d'adoption de la recherche (un Q ou un T sur le site). Fichiers : `data_projets`, `data_production`, `sim_labor`, `sim_production`, `sim_research`.
+
+### R7 — Arbres de recherche
+
+Nouveauté 3 : les arbres et les effets par bâtiment de l'archive, **avec l'apprentissage (70 % à l'adoption, 100 % après 12 mois) et l'adoption site par site de la vraie base** (coût par niveau, 4 semaines de formation à −25 %, un Q ou un T) ; pas de « mises à jour structurelles ». D'abord la conception du nouvel écran de l'arbre, avec toi. Fichiers : `data_research`, `research_reference_audit`, `research_effects` (nouveaux), `sim_research`, `ui_directions_research`.
+
+### R8 — Logement en briques, administration, réserve stratégique
+
+Nouveautés 9, 10, 11 : places durables en briques en ville ; l'administration achète des biens de consommation et du bois scié pour **20 %** de son fonctionnement ; la réserve stratégique nationale **branchée** (achats réels, stock, plafond). Fichiers : `sim_households`, `sim_finance`, `sim_logistics`, `sim_trade`.
+
+### R10 — Prix intérieurs
+
+D'abord les séries : 10 ans de partie sans joueur, chaque semaine le prix, la couverture et l'effectif des vivres, du bois scié et du poisson, en CSV pour toi. Ensuite, la piste que tu choisis (`docs/AUDIT_CHAINE_COMMERCIALE.md`, point 6), et les biens périssables de l'archive (nouveauté 13). Fichiers : `sim_market`, `sim_enterprises`, `data_freight_logistique_commerce_prix`.
