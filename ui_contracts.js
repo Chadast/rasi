@@ -228,7 +228,7 @@ function commerceSummary() {
   }
   html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Les réserves sont des seuils minimaux que la Société nationale remplit ; celle du port d’arrivée est ce qu’il garde en plus, et ne vend pas. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
   html += warehouseGoodsHtml();
-  const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly);
+  const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly && !GOODS[g].noTrade);
   if (!hqBuilt('commerce')) html += `<h3>Commande spéciale (sans attendre le Commerce)</h3><p><span class="stamp">Bloqué</span> Pas de commande spéciale tant que le Commerce n’a pas son siège (${PROJECTS[hqType('commerce')].name.toLowerCase()}) : pas de stock de précaution.</p></div></div>`;
   else html += `<h3>Commande spéciale (sans attendre le Commerce)</h3>
     <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>

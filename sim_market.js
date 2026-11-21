@@ -110,9 +110,10 @@ function enterpriseFor(type) {
   return state.enterprises[type];
 }
 // L'entreprise qui produit ce bien (une par bien dans le prototype)
-const enterpriseOf = g => { const t = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g); return t ? state.enterprises[t] : null; };
+const enterpriseOf = g => { const t = typesOf(g)[0]; return t ? state.enterprises[t] : null; };
 // Tous ceux qui vendent un bien produit ici : l'entreprise publique du thème, puis les sociétés privées
-const sellersOf = g => [enterpriseOf(g), ...(state.firms || []).filter(x => FACILITIES[x.type].output === g)].filter(Boolean);
+// Lot R5 : un bien peut venir de plusieurs types de sites (l'huile : palmeraies et huileries ; le bétail : ranchs ; les peaux : abattoirs)
+const sellersOf = g => { const ts = typesOf(g); return [...ts.map(t => state.enterprises[t]), ...(state.firms || []).filter(x => ts.includes(x.type))].filter(Boolean); };
 const firmById = id => byId(state.firms, id);
 // Le compte d'un site : sa société privée, sinon l'entreprise publique de son thème
 const entOf = f => f.firm ? firmById(f.firm) : enterpriseFor(f.type);
@@ -312,10 +313,11 @@ function merchantWeek(x, m, orders) {
   let cashLimited = false; // le réassort a buté sur la caisse (et non sur la place ou l'offre)
   for (const g of goods) {
     const demand = (x.lastSold[g] || 0) + (x.lastUnserved[g] || 0);
+    const wk = GOODS[g].perishable ? 1 : weeks; // le lait ne se garde pas : une semaine de stock
     addDomesticDemand(g, demand);
     const seedable = MERCHANTS.seedGoods.includes(g) ? goods.filter(h => MERCHANTS.seedGoods.includes(h)).length : 0;
     const seed = x.lastSalesWeek || !seedable ? 0 : merchantCapT(x) / seedable / 2 / GOODS[g].tons; // première semaine : la moitié des boutiques (matériaux : seulement le bois)
-    let want = Math.max(0, Math.max(demand * weeks, seed) - Math.max(0, x.stock[g] || 0));
+    let want = Math.max(0, Math.max(demand * wk, seed) - Math.max(0, x.stock[g] || 0));
     want = Math.min(want, room / GOODS[g].tons);
     if (want <= 1e-6) continue;
     // Le surplus des indépendants (vivres), puis les producteurs, puis la Société nationale
@@ -333,7 +335,7 @@ function merchantWeek(x, m, orders) {
     if (got < want - 1e-6 && x.cash < (want - got) * Math.min(marketPrice(g), sndPrice(g)) && servableGood(g)) cashLimited = true;
     // Ce qui manque vraiment (pas l'amorce), ramené à la semaine : la Société le saura. (C'est un stock visé sur plusieurs
     // semaines ; compté tel quel comme une demande hebdomadaire, il faisait surimporter la Société.)
-    const signalSnd = Math.max(0, Math.min(want, demand * weeks) - got) / Math.max(1, weeks);
+    const signalSnd = Math.max(0, Math.min(want, demand * wk) - got) / Math.max(1, wk);
     sm.signalSnd += signalSnd;
     orders[g] = (orders[g] || 0) + signalSnd;
     // 4. Le transport du dépôt jusqu'au marché, au tarif des charrettes
@@ -609,9 +611,11 @@ function shop(goods, money, want = null, perT = false, cat = null) {
       const avail = goods.filter(g => unservedCounts(m, g));
       if (avail.length) {
         const unserved = budget * avail.length / goods.length;
-        m.unservedWeek = (m.unservedWeek || 0) + unserved;
+        // Lot R5 : la viande et le lait manquants font restocker les commerçants en place, mais n'appellent pas de nouveaux venus
+        const entry = avail.filter(g => !['meat', 'milk'].includes(g));
+        m.unservedWeek = (m.unservedWeek || 0) + unserved * entry.length / avail.length;
         m.unservedGoods = m.unservedGoods || {};
-        for (const g of avail) m.unservedGoods[g] = (m.unservedGoods[g] || 0) + unserved / avail.length;
+        for (const g of entry) m.unservedGoods[g] = (m.unservedGoods[g] || 0) + unserved / avail.length;
         const spec = sellers.filter(x => avail.some(g => MERCHANTS.specialties[x.specialty].includes(g)));
         for (const x of spec) for (const g of avail) if (MERCHANTS.specialties[x.specialty].includes(g)) x.unserved[g] = (x.unserved[g] || 0) + unserved / Math.max(1e-9, x.price[g] || marketPrice(g)) / spec.length / avail.length;
       }
@@ -701,7 +705,7 @@ const realWage = (q = 'N') => WAGES[q] / Math.max(1e-9, priceIndex());
 // les entreprises et le logement
 function addDomesticDemand(g, q) { if (q > 0) { const D = state.pdemand = state.pdemand || {}; D[g] = (D[g] || 0) + q; } }
 // Biens produits à Rasi (un site en activité, hors friches) : ils ont un prix intérieur
-const domesticGoods = () => [...new Set(state.facilities.filter(f => !f.ruin).map(f => FACILITIES[f.type].output))].filter(g => !GOODS[g].exportOnly);
+const domesticGoods = () => [...new Set(state.facilities.filter(f => !f.ruin).flatMap(f => siteGoods(f)))].filter(g => !GOODS[g].exportOnly);
 // Parité export : le meilleur prix net départ Rasi qu'un acheteur étranger paierait (contrat, accord, acheteur d'une mission), droit de sortie déduit
 function exportParity(g) {
   let best = 0;
@@ -754,7 +758,9 @@ function producerCostsWeek() {
   for (const e of [...Object.values(state.enterprises), ...(state.firms || [])]) {
     e.soldHist = [e.soldWk || {}, ...(e.soldHist || [])].slice(0, STAFFING.salesWeeks); e.soldWk = {};
     const w = e.week; if (!w) continue;
-    e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output, n: e.normalWk ?? w.output }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
+    // Les autres biens du site (bétail du ranch, peaux de l'abattoir) comptent en équivalent du bien principal, à leur valeur : le coût de revient reste comparable à son prix
+    const mainP = e.type && FACILITIES[e.type] ? marketPrice(FACILITIES[e.type].output) : 0, ex = mainP > 0 ? (w.extra || 0) / mainP : 0;
+    e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output + ex, n: (e.normalWk ?? w.output) + ex }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
     e.normalWk = 0;
   }
   if (gameDate().getUTCDate() <= 7) staffAdjustMonth();
@@ -809,8 +815,8 @@ function capYear(g, e = null) {
   let s = 0;
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
-    if (f.ruin || def.output !== g || (e && entOf(f) !== e)) continue;
-    s += siteOutputMonth(def, fullStaff(f)) * 12;
+    if (f.ruin || siteGood(f) !== g || (e && entOf(f) !== e)) continue;
+    s += siteOutputMonth(def, fullStaff(f)) * (f.fruit && def.fruit ? def.fruit.perWorkerMonth / def.perWorkerMonth : 1) * 12;
   }
   return s;
 }

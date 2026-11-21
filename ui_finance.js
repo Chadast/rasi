@@ -196,7 +196,7 @@ function salesBrief(g) {
   const dom = M.domesticQ || 0, exp = M.exportQ || 0, unsold = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
   return `vendu ${qtyLabel(g, dom + exp)} ${Object.keys(x.lastMonth).length ? 'le mois dernier' : 'ce mois-ci'}${exp > 0.5 ? ` (dont ${qtyLabel(g, exp)} exportés)` : ''}, recette ${fmt((M.domesticV || 0) + (M.exportV || 0))} ; ${qtyLabel(g, unsold)} invendus${x.piling ? ' — le stock s’accumule' : ''}`;
 }
-const producedGoods = () => [...new Set(Object.values(FACILITIES).map(f => f.output))].filter(g => sellersOf(g).length || state.sales && state.sales[g]);
+const producedGoods = () => [...new Set(Object.keys(FACILITIES).flatMap(goodsOfType))].filter(g => sellersOf(g).length || state.sales && state.sales[g]);
 // Ventes par produit (Commerce) : production, ventes intérieures, exportations par pays, stock, prix obtenu, recettes
 function salesTableHtml() {
   const goods = producedGoods();

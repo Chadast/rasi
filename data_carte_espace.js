@@ -10,7 +10,7 @@ const SPACE = {
   forestUseful: 0.3,         // case boisée : 30 % utile, le reste est de la forêt (en hectares)
   levelShare: 0.5,           // un agrandissement ajoute la moitié de l'emprise de base par niveau
   farmHaPerWorker: 1,        // ferme vivrière : 1 ha par ouvrier (20 ha au niveau 1)
-  footprint: { charcoal: 2, quarry: 5, clayPit: 3, ironMine: 5, fishery: 0.5, sawpit: 0.5, toolworks: 0.1, bloomery: 1, brickworks: 2, soapworks: 0.2, logging: 0, palm: 0 }, // ha au niveau 1
+  footprint: { charcoal: 2, quarry: 5, clayPit: 3, ironMine: 5, fishery: 0.5, sawpit: 0.5, toolworks: 0.1, bloomery: 1, brickworks: 2, soapworks: 0.2, logging: 0, palm: 0, ranch: 50, slaughterhouse: 0.3, oilMill: 0.3 }, // ha au niveau 1 ; ranch : le pré du cheptel (3 têtes par hectare)
   warehouseHa: 1,            // entrepôt : 1 ha, plus 1 ha par niveau
   portHa: 5,                 // port
   officeHa: 0.4,             // bureaux, dispensaire, police : sur la réserve administrative d'un bourg, sinon 0,4 ha

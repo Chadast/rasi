@@ -104,6 +104,7 @@ const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' 
 const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine'];
 function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
+  if (tpl.needsTech && !techDone(tpl.needsTech)) return `Il faut d’abord la recherche « ${TECHS[tpl.needsTech].name} » (${FACILITIES[TECHS[tpl.needsTech].type].name.toLowerCase()}).`;
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
   if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
   if (tpl.site === 'plain' && !['plain', 'plateau', 'river'].includes(c.terrain)) return 'Il faut une terre plate (plaine, plateau ou vallée du fleuve).';

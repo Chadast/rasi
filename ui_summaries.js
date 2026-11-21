@@ -121,7 +121,7 @@ function foreignSummary() {
   if ((state.reports || []).length) html += '<h3>Comptes rendus des missions</h3><ul class="journal">' + state.reports.map(x => `<li><span>${shortDate(x.day)}</span> ${x.text}</li>`).join('') + '</ul>';
   // Mandat de la prochaine mission
   const md = ui.mission;
-  const goodsFor = md.kind === 'buy' ? stockGoods().filter(g => !GOODS[g].exportOnly) : stockGoods();
+  const goodsFor = (md.kind === 'buy' ? stockGoods().filter(g => !GOODS[g].exportOnly) : stockGoods()).filter(g => !GOODS[g].noTrade); // lot R5 : ni poisson, ni viande, ni lait, ni bétail
   if (!goodsFor.includes(md.good)) md.good = goodsFor[0];
   const ref = md.kind === 'sell' ? Math.round(exportPrice(md.good, md.country)) : 100;
   html += `<h3>Préparer une mission</h3><div class="form mission-form">

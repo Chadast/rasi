@@ -4,7 +4,7 @@
 // ---------- Santé (phase 6) ----------
 // Productivité d'un lieu : la famine (tout le pays) et une fièvre en cours (le lieu)
 // Les sites vivriers (fermes, pêcheries ; plus tard les ranchs) sont protégés à 60 % de la famine : au pire, ils gardent 80 % au lieu de 50 %
-const isFoodSite = f => !!f && !!FACILITIES[f.type] && ['food', 'fish'].includes(FACILITIES[f.type].output);
+const isFoodSite = f => !!f && !!FACILITIES[f.type] && ['food', 'fish', 'milk'].includes(FACILITIES[f.type].output); // lot R5 : le ranch suit la règle des sites vivriers (60 % de la famine)
 const famineFactorFor = f => { const k = state.famineFactor ?? 1; return isFoodSite(f) ? 1 - (1 - k) * (1 - HEALTH.famineFoodShield) : k; };
 const healthFactorFor = f => famineFactorFor(f) * (f && cellOf(f).fever && cellOf(f).fever > state.day ? HEALTH.feverProductivity : 1);
 const healthFactorAt = c => (state.famineFactor ?? 1) * (c && c.fever && c.fever > state.day ? HEALTH.feverProductivity : 1);

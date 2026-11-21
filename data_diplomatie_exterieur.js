@@ -18,7 +18,7 @@ const MARKETS = {
   agba: { name: 'Agba', role: 'ancien État de l’ouest, par la frontière', buys: {}, sells: {} },
   aarin: { name: 'Aarin', role: 'pays du milieu, par la frontière', buys: {}, sells: {} },
   far: { name: 'Marché lointain', role: 'au-delà des mers',
-    buys: { palmOil: [20, 60, 1, 1.15] },
+    buys: { palmOil: [20, 60, 1, 1.15], hides: [50, 200, 1, 1.1] }, // lot R5 : les peaux de l'abattoir s'exportent telles quelles
     sells: { consumerGoods: [20, 60, 0.8, 0.9] } },
 };
 // ---------- Pays voisins et marchés extérieurs (v2 finale, lot 8 ; lot R4 : un profil par pays) ----------
@@ -129,7 +129,7 @@ const DEMAND = {
   shareCapMult: 3,          // la part est plafonnée à 3 fois la part de base
   minOfferShare: 0.02,      // une offre propose au moins 2 % du débouché
   unlimited: 100000,        // le marché lointain : sans limite pratique (le quai de Rasi limite)
-  unlimitedGoods: ['palmOil', 'fish', 'soap'],
+  unlimitedGoods: ['palmOil', 'soap'], // lot R5 : plus de poisson (ni importé ni exporté)
   sellFactor: [0.9, 1],     // prix de vente par défaut, en part du prix mondial (les prix de vente ne changent pas dans le lot R4)
 };
 // Le prix d'achat d'un pays pour un bien : prix de référence (prix mondial) × productivité du secteur du bien × demande × niveau de vie,
@@ -140,7 +140,7 @@ const SELL_FACTORS = {
   visiwani: { consumerGoods: [0.9, 1], palmOil: [0.95, 1.05] },
   bahari:   { tools: [0.85, 0.95], consumerGoods: [0.9, 1], iron: [0.9, 1] },
   irin:     { iron: [0.75, 0.85], tools: [0.75, 0.85] },
-  miji:     { consumerGoods: [0.95, 1.05], fish: [0.85, 0.95], tools: [0.9, 1] },
+  miji:     { consumerGoods: [0.95, 1.05], tools: [0.9, 1] },
   agba:     { food: [0.8, 0.9] },
   aarin:    { food: [0.8, 0.95] },
 };

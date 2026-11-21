@@ -147,11 +147,20 @@ function programOptions(k, canStart) {
     + `La logistique les amène au dépôt (quatre semaines d’essais d’avance, plus la traversée pour ce qui s’importe), et la ${DISTRIBUTION.name} les importe s’il en manque dans le pays ; les commerçants n’y puisent pas. S’ils manquent, l’équipe attend (elle est payée) et le programme ralentit.</p>`
     + `<p><b>Qui fait le travail</b> : s’il manque des gens, le programme travaille avec les équipes qu’on peut pourvoir, et s’arrête s’il n’en pourvoit aucune. ${researchStaffText()}</p>`;
 }
+// Le bouton de modernisation d'un type de site, ou la raison pour laquelle il n'y en a pas (lot R5 : l'« Huilerie » demande une huilerie à portée)
+function modernizeAction(type, k = null) {
+  const pairs = publicSites(type).filter(f => !f.ruin).flatMap(f => adoptableTechs(f).filter(j => !k || j === k).map(j => [f, j]));
+  if (!pairs.length) return '';
+  const blocked = pairs.map(([f, j]) => adoptBlock(f, j)).filter(Boolean);
+  const text = blocked.length ? `<small class="warn">${blocked[0][0].toUpperCase()}${blocked[0].slice(1)}${blocked.length > 1 ? ` (et ${fmt(blocked.length - 1)} autre${blocked.length > 2 ? 's' : ''})` : ''}.</small>` : '';
+  if (blocked.length === pairs.length) return text;
+  return button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) + (text ? '<br>' + text : '');
+}
 // L'action possible sur une amélioration (programme, arrêt, modernisation)
 function techAction(k) {
   const T = TECHS[k], type = T.type, prog = R_().programs.find(p => p.tech === k);
   if (prog) return button('research-stop', 'Arrêter le programme', `data-tech="${k}"`);
-  if (techDone(k)) return publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
+  if (techDone(k)) return modernizeAction(type, k);
   if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) return `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
   if (techAvailable(k) && hqBuilt('research')) {
     return programPicker(k, 'Lancer un programme');
@@ -185,7 +194,7 @@ function techLadderTable(type) {
     const eta = techDone(k) ? shortDate(techState(k).doneDay) : !techAvailable(k) ? `<small>après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}</small>` : motor === 'rien' ? '—' : etaWeeksText(techEtaWeeks(k, prog || null));
     let action = '';
     if (prog) action = button('research-stop', 'Arrêter', `data-tech="${k}"`);
-    else if (techDone(k)) action = publicSites(type).some(f => !f.ruin && !(f.techs || {})[k]) ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
+    else if (techDone(k)) action = modernizeAction(type, k);
     else if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) action = `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
     else if (techAvailable(k) && hqBuilt('research')) {
       action = programPicker(k, 'Programme');

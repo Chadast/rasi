@@ -19,11 +19,11 @@ const BUILDING = {
   // pour un bâtiment, il devient des briques à valeur égale (prix mondial : 1 t de calcaire, 5, vaut 1/6 de millier de briques, 30).
   stone: { building: 'bricks', infrastructure: 'limestone' },
   natures: {
-    land:      { name: 'Terre', types: ['logging', 'palm', 'farm'], building: 1.5, buildMix: { wages: 0.6, rawWood: 0.15, sawnWood: 0.1, tools: 0.15 },
+    land:      { name: 'Terre', types: ['logging', 'palm', 'farm', 'ranch'], building: 1.5, buildMix: { wages: 0.6, rawWood: 0.15, sawnWood: 0.1, tools: 0.15 },
                  level: 0.68, levelMix: { wages: 0.4, sawnWood: 0.3, tools: 0.3 } },          // défricher, planter
     mine:      { name: 'Carrières et mines', types: ['quarry', 'clayPit', 'ironMine'], building: 2.5, buildMix: { wages: 0.6, rawWood: 0.15, sawnWood: 0.15, tools: 0.1 },
                  level: 0.43, levelMix: { wages: 0.3, sawnWood: 0.4, tools: 0.3 } },          // étais, front de taille
-    workshop:  { name: 'Ateliers', types: ['sawpit', 'charcoal', 'brickworks', 'bloomery', 'toolworks', 'soapworks'], stone: 'bricks', building: 3, buildMix: { wages: 0.45, stone: 0.25, sawnWood: 0.2, tools: 0.1 },
+    workshop:  { name: 'Ateliers', types: ['sawpit', 'charcoal', 'brickworks', 'bloomery', 'toolworks', 'soapworks', 'slaughterhouse', 'oilMill'], stone: 'bricks', building: 3, buildMix: { wages: 0.45, stone: 0.25, sawnWood: 0.2, tools: 0.1 },
                  level: 0.3, levelMix: { wages: 0.1, sawnWood: 0.5, tools: 0.4 } },          // établis, hangars
     fishery:   { name: 'Pêcheries', types: ['fishery'], building: 1.5, buildMix: { wages: 0.4, sawnWood: 0.4, rawWood: 0.2 },
                  level: 0.68, levelMix: { wages: 0.1, sawnWood: 0.6, tools: 0.3 } },          // débarcadère, séchoirs ; la barque

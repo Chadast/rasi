@@ -4,6 +4,14 @@
 
 // ================= Production locale (exploitations en régie) =================
 const facilityById = id => byId(state.facilities, id);
+// Lot R5 : le bien principal d'un site (une palmeraie qui a adopté l'« Huilerie » donne des régimes, plus de l'huile), les autres biens qu'il
+// vend (le bétail du ranch, les peaux de l'abattoir), et tous les biens qu'un type de site peut vendre
+const siteGood = f => f.fruit && FACILITIES[f.type].fruit ? FACILITIES[f.type].fruit.output : FACILITIES[f.type].output;
+const goodsOfType = t => [FACILITIES[t].output, ...(FACILITIES[t].also || []), ...(FACILITIES[t].fruit ? [FACILITIES[t].fruit.output] : [])];
+const siteGoods = f => [siteGood(f), ...(FACILITIES[f.type].also || [])];
+const typesOf = g => Object.keys(FACILITIES).filter(t => goodsOfType(t).includes(g));
+const siteOut = (f, g) => siteGood(f) === g ? (f.lastOutput || 0) : ((f.lastAlso || {})[g] || 0); // production de la semaine d'un site, pour un bien
+const ranchCapacity = f => RANCH.density * siteHa('ranch', f.level || 1);
 // Intrants d'un atelier : { bien: quantité par unité produite } (la charbonnerie, le bas fourneau, la forge, la briqueterie…)
 const inputsOf = def => def.inputs || (def.input ? { [def.input]: def.inputPerOutput } : {});
 const isWorkshop = def => !!def.crew;
@@ -143,7 +151,8 @@ function openFacility(p, type) {
   for (const r of friches().filter(x => x.type === type && x.x === p.x && x.y === p.y)) removeFacility(r); // la friche est déblayée
   const d = depotById(p.depotId);
   const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [], openDay: state.day,
-    staffMin: 0 }; // plancher de l'État : aucun tant que le joueur n'en fixe pas (l'effectif de départ bloquait toute baisse, d'où la crise des vivres)
+    staffMin: 0 };
+  if (def.special === 'ranch') f.herd = ranchCapacity(f) * RANCH.startShare; // le troupeau des éleveurs du pays rejoint le ranch // plancher de l'État : aucun tant que le joueur n'en fixe pas (l'effectif de départ bloquait toute baisse, d'où la crise des vivres)
   for (const q in def.max) f.workers[q] = 0;
   // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
   const shared = state.facilities.some(o => o.depotId === d.id);
@@ -198,14 +207,46 @@ const siteStockTons = d => { const fs = state.facilities.filter(f => f.depotId =
   return Object.entries(d.stock).reduce((t, [g, q]) => t + (out.has(g) && !GOODS[g].well ? Math.max(0, q) * GOODS[g].tons : 0), 0); };
 // Où va la production : à l'entrepôt le plus proche qui a de la place ; si aucun n'en a, elle reste sur le site
 // (stockage du site, puis arrêt) : un entrepôt plein refuse, il ne déborde plus
-function outputDestination(f) {
+function outputDestination(f, g = siteGood(f)) {
   const near = byDistanceFrom(depotById(f.depotId), warehouses());
-  const g = FACILITIES[f.type].output;
   return near.find(w => (w.id === f.depotId && !portAt(w)) || (takesOutput(w, g) && outputRoom(w, g) >= 1)) || depotById(f.depotId);
+}
+
+// Lot R5 : les biens périssables (lait, régimes de palme) ne se gardent pas d'une semaine à l'autre. Au début de la production, ce qui
+// était déjà en stock à la fin de la semaine dernière et n'a pas été pris est perdu ; à la fin de la semaine (après les achats des ménages : spoilMerchants), on relève ce qui reste. Les stocks des
+// commerçants (le lait) sont perdus après les achats des ménages (spoilMerchants). La perte sort aussi des invendus de leur propriétaire.
+const perishableGoods = () => Object.keys(GOODS).filter(g => GOODS[g].perishable);
+function spoilStart() {
+  const snap = state.perishSnap || {}, lost = {};
+  for (const d of state.depots) for (const g of perishableGoods()) {
+    const q = Math.min(Math.max(0, d.stock[g] || 0), (snap[d.id] || {})[g] || 0);
+    if (q > 1e-9) { d.stock[g] -= q; lost[g] = (lost[g] || 0) + q; }
+  }
+  spoilReconcile(lost);
+  state.perishSnap = {};
+}
+function spoilEnd() {
+  const snap = {};
+  for (const d of state.depots) for (const g of perishableGoods()) { const q = d.stock[g] || 0; if (q > 1e-9) (snap[d.id] = snap[d.id] || {})[g] = q; }
+  state.perishSnap = snap;
+}
+function spoilMerchants() {
+  const lost = {};
+  for (const x of state.merchants || []) for (const g of perishableGoods()) { const q = x.stock[g] || 0; if (q > 1e-9) { x.stock[g] = 0; lost[g] = (lost[g] || 0) + q; } }
+  for (const g in lost) { const w = state.gw = state.gw || {}; (w[g] = w[g] || {}).spoiled = ((w[g] || {}).spoiled || 0) + lost[g]; }
+}
+// Les invendus d'un producteur ne dépassent jamais ce qu'il y a vraiment en stock
+function spoilReconcile(lost) {
+  for (const g in lost) {
+    let phys = state.depots.reduce((t, d) => t + Math.max(0, d.stock[g] || 0), 0);
+    for (const e of sellersOf(g)) { e.unsold[g] = Math.min(Math.max(0, e.unsold[g] || 0), phys); phys = Math.max(0, phys - (e.unsold[g] || 0)); }
+    state.spoiled = state.spoiled || {}; state.spoiled[g] = (state.spoiled[g] || 0) + lost[g];
+  }
 }
 
 // 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
 function produce() {
+  spoilStart();
   state.weekProdWages = 0;
   state.facilityWorkers = { N: 0, Q: 0 };
   state.techIdle = {};
@@ -215,6 +256,7 @@ function produce() {
     const d = depotById(f.depotId);
     if (f.ruin) { for (const q in f.workers) f.workers[q] = 0; f.lastOutput = 0; f.blockers = ['friche : société en faillite']; continue; }
     const ent = entOf(f);
+    const og = siteGood(f), unitT = GOODS[og].tons;
     f.blockers = [];
     // Salaires impayés (subvention refusée) : les ouvriers sont partis
     if (ent.unpaid && ent.cash <= 0) f.blockers.push('salaires impayés : les ouvriers sont partis (subvention refusée)');
@@ -262,15 +304,16 @@ function produce() {
     // Place pour la production : dans un entrepôt, celle qu'il accorde à la production (au port, sa part : le reste attend
     // les navires). Sur un site, son stockage, où un atelier libère la place de ses intrants (seul compte ce qu'il ajoute en
     // tonnes) ; s'il en retire (fosse de sciage), il travaille tant que le stockage du site n'est pas plein
-    const netT = GOODS[def.output].tons - (isWorkshop(def) ? Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0);
+    const netT = unitT - (isWorkshop(def) ? Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0);
     // Un site primaire a son propre tampon (3 mois de production) : il ne s'arrête que s'il est plein
-    const bufT = !d.warehouse && bufferedSite(f) ? depotBufferT(d, def.output) : 0;
-    const room = d.warehouse ? outputRoom(d, def.output) / GOODS[def.output].tons
-      : bufT ? Math.max(0, bufT - Math.max(0, d.stock[def.output] || 0) * GOODS[def.output].tons) / GOODS[def.output].tons
+    const bufT = !d.warehouse && bufferedSite(f) ? depotBufferT(d, og) : 0;
+    const room = GOODS[og].perishable ? Infinity // lait, régimes : perdus après une semaine, la place ne les arrête pas (les charrettes viennent les prendre)
+      : d.warehouse ? outputRoom(d, og) / unitT
+      : bufT ? Math.max(0, bufT - Math.max(0, d.stock[og] || 0) * unitT) / unitT
       : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - siteStockTons(d)) / netT : siteStockTons(d) < SITE_STORAGE_T ? Infinity : 0;
     const store = bufT ? `tampon du site plein (${fmt(bufT)} t, ${fmt(SITE_BUFFER.months)} mois de production)` : `stockage du site plein (${fmt(SITE_STORAGE_T)} t)`;
     const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt(portReserveT(d))} t libres pour décharger les navires)` : ''} : la production attend que le stock se vende`
-      : warehouses().some(w => takesOutput(w, def.output) && outputRoom(w, def.output) >= 1) ? `${store} : en attente des charrettes de l’entrepôt`
+      : warehouses().some(w => takesOutput(w, og) && outputRoom(w, og) >= 1) ? `${store} : en attente des charrettes de l’entrepôt`
       : `${store} et aucun entrepôt n’a de place : la production attend que le stock se vende`);
     let out;
     const tk = techEffects(f);
@@ -280,9 +323,17 @@ function produce() {
     if (isWorkshop(def)) {
       // Transformation : par équipe type, dans la limite du plus rare des intrants disponibles sur place
       const crews = crewsOf(def, f.workers);
-      const byLabor = crews * def.crewOutputMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
+      let byLabor = crews * def.crewOutputMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
       const ins = Object.entries(inputsOf(def)).map(([g, per]) => [g, per * (tk.inputs[g] || 1)]);
       const byInput = Math.min(...ins.map(([g, per]) => (d.stock[g] || 0) / per));
+      // Ranch : le lait vient du cheptel (au prorata des soigneurs) ; les vivres mangés sont ceux du lait produit
+      let herdMilk = null;
+      if (def.special === 'ranch') {
+        if (f.herd === undefined) f.herd = ranchCapacity(f) * RANCH.startShare;
+        herdMilk = f.herd * RANCH.milkPerHeadMonth / WEEKS_PER_MONTH * Math.min(1, (f.workers.N || 0) * RANCH.headsPerWorker / Math.max(1e-9, f.herd)) * toolFactor * tk.output;
+        byLabor = Math.min(byLabor, herdMilk);
+        f.ranchFeed = herdMilk > 1e-9 ? Math.min(1, byInput / herdMilk) : 1;
+      }
       out = Math.min(byLabor, byInput, room);
       if (room < Math.min(byLabor, byInput) - 1e-9) full();
       for (const [g, per] of ins) {
@@ -296,7 +347,7 @@ function produce() {
         buyInput(ent, g, out * per, 'inputs', d);
       }
     } else {
-      out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
+      out = (f.workers.N || 0) * (f.fruit && def.fruit ? def.fruit.perWorkerMonth : def.perWorkerMonth) / WEEKS_PER_MONTH * toolFactor * tk.output;
       const cf = cellOf(f);
       if (f.type === 'fishery') {
         const y = fishYield(cf); f.fishCapped = false;
@@ -326,12 +377,32 @@ function produce() {
       if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa * fxM('forestDepletion'); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
       if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); F.wk = (F.wk || 0) + out * GOODS.fish.tons; }
     }
-    d.stock[def.output] = (d.stock[def.output] || 0) + out;
-    ent.unsold[def.output] = (ent.unsold[def.output] || 0) + out; // à l'entreprise tant qu'il n'est pas vendu
-    gflow(def.output, 'prod', out);
-    recordOutput(def.output, out);
+    d.stock[og] = (d.stock[og] || 0) + out;
+    ent.unsold[og] = (ent.unsold[og] || 0) + out; // à l'entreprise tant qu'il n'est pas vendu
+    gflow(og, 'prod', out);
+    recordOutput(og, out);
     f.lastOutput = out;
     f.totalOutput += out;
+    // Autres biens du site : les peaux de l'abattoir (par kg de viande), les bêtes en trop du ranch (la croissance du cheptel)
+    const also = {};
+    for (const [g, per] of Object.entries(def.byproducts || {})) also[g] = out * per;
+    if (def.special === 'ranch') {
+      const cap = ranchCapacity(f), feed = f.ranchFeed ?? 1, care = Math.min(1, (f.workers.N || 0) * RANCH.headsPerWorker / Math.max(1e-9, f.herd));
+      f.herd += f.herd * RANCH.growthYear / WEEKS_PER_YEAR * feed * care; // croissance naturelle, au prorata des vivres et des soigneurs
+      const sell = Math.floor(f.herd - cap + 1e-9); // seul le surplus au-dessus du pré se vend : pas de vente forcée, le cheptel de départ se constitue
+      if (sell >= 1) { f.herd -= sell; also.cattle = sell; }
+      if (feed < 0.999) f.blockers.push(`cheptel mal nourri : vivres à ${fmt(feed * 100)} % de la ration (ni lait ni croît au-delà)`);
+      if (f.herd > cap + 1e-9) f.blockers.push('pré plein : les bêtes en trop se vendent à l’abattoir');
+    }
+    f.lastAlso = also;
+    let alsoValue = 0;
+    for (const [g, q] of Object.entries(also)) {
+      if (!(q > 0)) continue;
+      d.stock[g] = (d.stock[g] || 0) + q; ent.unsold[g] = (ent.unsold[g] || 0) + q;
+      gflow(g, 'prod', q); recordOutput(g, q);
+      alsoValue += q * marketPrice(g);
+    }
+    ent.week.extra = (ent.week.extra || 0) + alsoValue; ent.cum.extra = (ent.cum.extra || 0) + alsoValue;
     if (insMonth.length && weekNeed > 0) {
       f.noInputWeeks = out > 1e-9 || inputWeeks >= 0.05 ? 0 : (f.noInputWeeks || 0) + 1; // à l'arrêt faute d'intrants (pas faute d'ouvriers)
       if (f.noInputWeeks >= TECH_IDLE_WEEKS) {
@@ -340,7 +411,7 @@ function produce() {
       }
     }
     // Salaires, payés par l'entreprise : on paie les ouvriers présents ; sans intrant, ceux qui n'ont rien à faire rentrent chez eux
-    const busy = isWorkshop(def) ? (out > 0 ? out / Math.max(1e-9, crewsOf(def, f.workers) * def.crewOutputMonth / WEEKS_PER_MONTH * tk.output) : 0) : 1;
+    const busy = def.special === 'ranch' ? (out > 0 ? 1 : 0) : isWorkshop(def) ? (out > 0 ? out / Math.max(1e-9, crewsOf(def, f.workers) * def.crewOutputMonth / WEEKS_PER_MONTH * tk.output) : 0) : 1;
     practiceTechs(f, out > 0);
     let wages = 0;
     for (const q in f.workers) wages += f.workers[q] * WAGES[q] / WEEKS_PER_MONTH * clamp(busy, 0, 1);
@@ -357,32 +428,36 @@ function produce() {
     ent.week.output += out;
     { const r = toolFactor * passing; ent.normalWk = (ent.normalWk || 0) + (r > 1e-6 ? out / r : out); } // ce que le site aurait produit sans les causes passagères
     ent.cum.output += out;
-    ent.week.valued += out * marketPrice(def.output);
-    ent.cum.valued += out * marketPrice(def.output);
+    ent.week.valued += out * marketPrice(og);
+    ent.cum.valued += out * marketPrice(og);
     // Expédition de tout le stock produit, par charrettes de l'État, vers sa destination : l'entreprise paie le charroi
-    const pending = sumQty(state.transports, o => o.facility === f.id && o.good === def.output) + sumQty(state.inTransit, t => t.facility === f.id && t.good === def.output);
-    let toShip = (d.stock[def.output] || 0) - pending;
+    for (const og of siteGoods(f)) {
+    const unitT = GOODS[og].tons;
+    // Ce qui est déjà parti n'est plus en stock ; seul un bien périssable (lait, régimes) ne peut pas attendre qu'il arrive pour partir à son tour
+    const pending = sumQty(state.transports, o => o.facility === f.id && o.good === og) + (GOODS[og].perishable ? 0 : sumQty(state.inTransit, t => t.facility === f.id && t.good === og));
+    let toShip = (d.stock[og] || 0) - pending;
     const ship = (to, q) => {
-      addTransport(def.output, q, d.id, to.id, null, f.id);
-      const cost = q * landCost(def.output, d, to);
+      addTransport(og, q, d.id, to.id, null, f.id);
+      const cost = q * landCost(og, d, to);
       entCost(ent, 'transport', cost);
       if (state.snt) sntBill(cost); else flow('cartage', cost);
       toShip -= q;
     };
     // D'abord les ateliers qui attendent ce bien (bois brut d'une fosse de sciage, d'une charbonnerie…) : livrés directement
     // depuis le site, un seul trajet au lieu de passer par l'entrepôt
-    if (!d.warehouse) for (const w of byDistanceFrom(d, state.facilities.filter(x => x !== f && workshopInputNeed(x, def.output) > 0))) {
+    if (!d.warehouse) for (const w of byDistanceFrom(d, state.facilities.filter(x => x !== f && workshopInputNeed(x, og) > 0))) {
       if (toShip < 1) break;
       const wd = depotById(w.depotId);
-      if (wd.id === d.id) { toShip -= Math.min(toShip, workshopInputNeed(w, def.output)); continue; } // l'atelier de la même case garde son intrant sur place
-      let q = Math.min(toShip, workshopInputNeed(w, def.output) - (wd.stock[def.output] || 0) - incomingTo(wd, def.output));
-      if (wd.warehouse) q = Math.min(q, freeSpace(wd) / GOODS[def.output].tons); // un atelier installé dans un entrepôt : dans la limite de sa place
+      if (wd.id === d.id) { toShip -= Math.min(toShip, workshopInputNeed(w, og)); continue; } // l'atelier de la même case garde son intrant sur place
+      let q = Math.min(toShip, workshopInputNeed(w, og) - (wd.stock[og] || 0) - incomingTo(wd, og));
+      if (wd.warehouse) q = Math.min(q, freeSpace(wd) / unitT); // un atelier installé dans un entrepôt : dans la limite de sa place
       if (q >= 1) ship(wd, q);
     }
     // Le reste : à l'entrepôt le plus proche qui a de la place, dans la limite de cette place ; sinon il reste sur le site
-    const dest = outputDestination(f);
-    const q = Math.min(toShip, outputRoom(dest, def.output) / GOODS[def.output].tons);
+    const dest = outputDestination(f, og);
+    const q = Math.min(toShip, outputRoom(dest, og) / unitT);
     if (dest.id !== d.id && q >= 1) ship(dest, q);
+    }
   }
   prospectWeek();
 }

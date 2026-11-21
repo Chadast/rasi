@@ -121,14 +121,14 @@ const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.go
 const promisedFrom = (d, g) => sumQty(state.transports, o => o.from === d.id && o.good === g);
 const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));
 const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
-const localOutput = g => state.facilities.filter(f => FACILITIES[f.type].output === g).reduce((s, f) => s + f.lastOutput, 0);
+const localOutput = g => state.facilities.filter(f => !f.ruin && siteGoods(f).includes(g)).reduce((s, f) => s + siteOut(f, g), 0);
 
 // Stock d'intrant visé dans un atelier, pour un bien : quelques semaines de besoins (intrant importé : de quoi tenir aussi
 // pendant la traversée du prochain navire). Sert à la logistique et à la livraison directe des sites qui le produisent.
 function workshopInputNeed(f, g) {
   const def = FACILITIES[f.type], per = inputsOf(def)[g];
   if (!per || !isWorkshop(def) || f.ruin) return 0;
-  const weeks = LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks);
+  const weeks = GOODS[g].perishable ? 1 : LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks); // un intrant périssable : une semaine
   return crewsOf(def, f.wanted) * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks;
 }
 // Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves

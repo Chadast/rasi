@@ -944,7 +944,8 @@ function countryDemandParts(c, g) {
 const countryImports = (c, g) => countryDemandParts(c, g).imports;
 const toUnits = (g, v) => DEMAND.countedInUnits.includes(g) ? v : qOf(g, v);
 // Les pays ne s'achètent que ce que Rasi peut fabriquer : le reste n'est pas un débouché
-const rasiMakes = g => !!GOODS[g] && Object.values(FACILITIES).some(d => d.output === g);
+// Lot R5 : ni le poisson, ni la viande, ni le lait, ni le bétail (noTrade) ne sont un débouché étranger
+const rasiMakes = g => !!GOODS[g] && !GOODS[g].noTrade && typesOf(g).length > 0;
 // Prix d'achat d'un pays : prix de référence × productivité du secteur du bien × demande × niveau de vie, entre 0,7 et 1,5
 function buyCoefs(c, g) {
   const P = FOREIGN_PROFILE[c], B = BUY_PRICE;
@@ -974,7 +975,7 @@ function refreshMarkets() {
         const q = foreignBuyPrice(c, g);
         if (outlet >= 1 && q.exportPrice > 0) M.buys[g] = [Math.max(1, Math.round(outlet * DEMAND.minOfferShare)), Math.max(1, Math.round(outlet)), q.price * BUY_PRICE.range[0] / q.exportPrice, q.price * BUY_PRICE.range[1] / q.exportPrice];
       }
-      if (G.import === 0) { // ce que le pays vend : une petite part de ce qu'il consomme (fer : de ce qu'il exporte)
+      if (G.import === 0 && !(GOODS[g] || {}).noTrade) { // ce que le pays vend : une petite part de ce qu'il consomme (fer : de ce qu'il exporte)
         const flow = g === 'iron' ? ironProduction(c) * (P.ironExportRatio || 0) / (1 + (P.ironExportRatio || 0)) : consumptionYear(c, g) * ((P.sellScale || {})[g] || 1);
         const vol = toUnits(g, flow * (DEMAND.baseShare[c] || 0) / 12); // miroir : la part que Rasi capte chez eux, appliquée à leur capacité productive
         if (vol >= 1) M.sells[g] = [Math.max(1, Math.round(vol * DEMAND.minOfferShare)), Math.round(vol), ...((SELL_FACTORS[c] || {})[g] || DEMAND.sellFactor)];
@@ -1012,7 +1013,7 @@ function marketStudy(c) {
   refreshMarkets();
   const M = MARKETS[c], cap = captureShare(c), buys = [], sells = [];
   for (const g of FOREIGN_FAMILIES) {
-    const imp = GOODS[g] ? countryImports(c, g) : 0;
+    const imp = GOODS[g] && !GOODS[g].noTrade ? countryImports(c, g) : 0;
     if (imp <= 0) continue;
     const q = foreignBuyPrice(c, g), buy = M.buys[g];
     buys.push({ good: g, importsT: imp, outlet: buy ? buy[1] : 0, coefs: { prod: q.prod, demand: q.demand, living: q.living, coef: q.coef }, reference: q.reference, price: [q.price * BUY_PRICE.range[0], q.price * BUY_PRICE.range[1]] });

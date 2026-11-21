@@ -197,9 +197,11 @@ function staffAdjustMonth() {
     if (f.ruin) continue;
     const e = entOf(f);
     if (!e || e.closed) continue;
+    // Lot R5 : un ranch emploie un ouvrier par 20 têtes (ses soigneurs), quelles que soient ses ventes ou ses avances : son cheptel se constitue
+    if (f.type === 'ranch') { const n = Math.min(maxOf(f, 'N'), Math.max(f.staffMin || 0, Math.ceil((f.herd || 0) / RANCH.headsPerWorker - 1e-9)), Math.floor(free.N + (f.wanted.N || 0) + 1e-9)); if (n !== f.wanted.N) { free.N -= n - (f.wanted.N || 0); f.wanted.N = n; } continue; }
     const g = FACILITIES[f.type].output, cover = constructionCover(e, g) ?? producerCover(e, g);
     // La famine appelle les fermes : sous le seuil, un site vivrier embauche quelle que soit sa marge ou son stock, et l'autocontrôle ne le réduit pas
-    const famine = isFoodSite(f) && !!state.hh && state.hh.coverage < HEALTH.famineBelow, drink = f.firm || famine ? 0 : selfControlCut(f.type);
+    const famine = isFoodSite(f) && f.type !== 'ranch' && !!state.hh && state.hh.coverage < HEALTH.famineBelow, drink = f.firm || famine ? 0 : selfControlCut(f.type);
     f.cover = cover;
     if (staffMode(f) !== 'auto' || (cover === null && !drink && !famine) || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
     const U = staffUnit(f), n = unitsOf(f, f.wanted), size = unitSize(f);

@@ -170,6 +170,38 @@ const PROJECTS = {
     labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 1, max: 1 } },
     effect: { facility: 'palm' },
   },
+  // Lot R5 : élevage (Agriculture) et transformation alimentaire (Industrie). Gabarits de l'archive : le ranch vaut trois fermes ;
+  // l'huilerie n'est ouverte que par la recherche « Huilerie » (needsTech)
+  ranch: {
+    cat: 'production',
+    name: 'Ranch',
+    ministry: 'agriculture',
+    description: 'Élevage bovin sur de grands pâturages (50 ha, 3 têtes par hectare) : du lait pour les ménages, des bêtes pour l’abattoir. Le cheptel mange des vivres : sans eux, ni lait ni croît.',
+    site: 'plain', repeatable: true,
+    materials: { tools: 30, sawnWood: 30 },
+    labor: { N: { monthMen: 24, max: 8 }, Q: { monthMen: 3, max: 1 } },
+    effect: { facility: 'ranch' },
+  },
+  slaughterhouse: {
+    cat: 'production',
+    name: 'Abattoir',
+    ministry: 'industry',
+    description: 'Abattage du bétail : 130 kg de viande et une peau par tête, 12 têtes par équipe et par mois. Il achète ses bêtes aux ranchs ; la viande va aux ménages, les peaux à l’exportation.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 10, bricks: 4, tools: 3 },
+    labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 2, max: 1 } },
+    effect: { facility: 'slaughterhouse' },
+  },
+  oilMill: {
+    cat: 'production',
+    name: 'Huilerie',
+    ministry: 'industry',
+    description: 'Presse et cuves pour extraire l’huile des régimes de palme (15 % du poids). Ouverte par la recherche « Huilerie » : les palmeraies qui l’adoptent y envoient leurs fruits, qui ne se gardent pas plus d’une semaine.',
+    site: 'land', repeatable: true, needsTech: 'palmMill',
+    materials: { bricks: 15, clay: 20, tools: 8, sawnWood: 5 },
+    labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } },
+    effect: { facility: 'oilMill' },
+  },
   // Sciage artisanal : des scieurs de long en fosse (la scierie mécanique reviendra par un PPP ou la technologie)
   sawpit: {
     cat: 'production',

@@ -16,7 +16,9 @@ const GOODS = {
   tools:     { name: 'Outils',             unit: 'caisses',    tons: 0.05, importPrice: 25 },
   food:      { name: 'Vivres',             unit: 'sacs',       tons: 0.1,  importPrice: 134.4 }, // sac de 100 kg (128 + 5 %, 21 novembre 2026 : une ferme gagne 21 % au plafond) ; rendu au port (fret, douane) ≈ 1 470 la tonne
   consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
-  fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2 }, // au kilo ; ≈ 2 000 la tonne
+  // Lot R5 : le poisson, la viande et le lait ne s'importent ni ne s'exportent (pas de froid en 1860) : localOnly (le plafond de leur prix
+  // est leur prix de référence) et noTrade (jamais dans les contrats, accords, offres ni études de marché)
+  fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2, localOnly: true, noTrade: true }, // au kilo ; ≈ 2 000 la tonne
   palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
   // Phase 2 : énergie et nouvelles chaînes. localOnly : ne voyage pas par mer (trop pondéreux ou trop fragile pour son prix) ;
   // importPrice sert alors de prix de référence intérieur. Briques : prix de référence 30 les 1 000 (cahier des charges).
@@ -25,6 +27,13 @@ const GOODS = {
   clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4,   localOnly: true },
   bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30, fp: true },
   soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600, localOnly: true }, // savon local, prix de référence 0,6 le kg
+  // Lot R5 : élevage et huilerie. Le bétail sur pied reste sans commerce extérieur jusqu'au lot R5b (noTrade) ; le lait se perd après
+  // une semaine, les fruits de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
+  cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, localOnly: true, noTrade: true },
+  milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.35, localOnly: true, noTrade: true, perishable: true },
+  meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true },
+  hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.02,  importPrice: 15, localOnly: true, fp: true },
+  palmFruit: { name: 'Régimes de palme',   unit: 't',          tons: 1,     importPrice: 190, localOnly: true, noTrade: true, perishable: true },
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
   // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
@@ -55,6 +64,9 @@ const ENTERPRISES = {
   clayPit:   { name: 'Argilières publiques' },
   brickworks: { name: 'Briqueteries publiques' },
   soapworks: { name: 'Savonneries publiques' },
+  ranch:     { name: 'Ranchs publics' },
+  slaughterhouse: { name: 'Abattoirs publics' },
+  oilMill:   { name: 'Huileries publiques' },
 };
 // ---------- Secteur privé (investisseurs) ----------
 // Un entrepreneur emprunte à l'épargne du pays (réserve privée), bâtit un site, le fait tourner, paie l'impôt sur les sociétés,
@@ -95,7 +107,7 @@ const FRICHE = {
 // sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
 const EXPAND = { maxLevel: 10,
   maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10,
-    bloomery: 10, toolworks: 10, brickworks: 10, soapworks: 10 },
+    bloomery: 10, toolworks: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, oilMill: 10 },
   forestMinYears: 1,
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
@@ -166,6 +178,7 @@ const ANNUAL_PAYOUT = {
 
 // Patch 2, lot 5 : les sites qui n'emploient que des N ont un poste facultatif de contremaître (Q : 1, non pourvu au départ) ;
 // il faut un Q ou un T dans l'effectif d'un site pour qu'il adopte une amélioration.
+// also : les autres biens que le site vend (le bétail du ranch, les peaux de l'abattoir) ; byproducts : par unité du bien principal
 const FACILITIES = {
   logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 9, max: { N: 10, Q: 1 }, start: { N: 5 } },
   quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10, Q: 1 }, start: { N: 5 } },
@@ -174,7 +187,10 @@ const FACILITIES = {
   // Huile de palme : cueillette et pressage, 70 kg par ouvrier et par mois (juste rentable, à calibrer)
   // Poisson : 4 pêcheurs et une barque → environ 450 kg par mois
   fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 112.5, max: { N: 8, Q: 1 }, start: { N: 4 } },
-  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20, Q: 1 }, start: { N: 10 } },
+  // Lot R5 : après l'amélioration « Huilerie » (adoption site par site, seulement avec une huilerie à portée), la palmeraie donne des
+  // régimes (0,7 t par ouvrier et par mois) et l'huilerie en tire l'huile (fruit : le régime du site qui l'a adoptée)
+  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20, Q: 1 }, start: { N: 10 },
+             fruit: { output: 'palmFruit', perWorkerMonth: 0.7 } },
   // Forge (remplace l'atelier d'outillage) : 1 Q + 1 N → 14 caisses d'outils par mois ; 30 kg de fer en barre par caisse,
   // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
   toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.03, charcoal: 0.03 },
@@ -196,6 +212,17 @@ const FACILITIES = {
   // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
   soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3 },
              crew: { N: 2, Q: 1 }, crewOutputMonth: 0.15, max: { N: 6, Q: 3 }, start: { N: 2, Q: 1 } },
+  // Lot R5, élevage : le ranch a un cheptel (RANCH) ; son lait se vend aux ménages, ses bêtes en trop à l'abattoir (also). Les vivres sont
+  // un intrant essentiel (0,1 sac par tête et par mois = 0,1 ÷ 36 sac par litre) : sans eux, ni lait ni croît. Un ouvrier pour 20 têtes
+  // (le lait de 20 têtes : 720 litres par ouvrier et par mois) ; le lait est borné par le cheptel (ranchWeek)
+  ranch:   { name: 'Ranch', short: 'E', color: '#8c6a3f', output: 'milk', also: ['cattle'], special: 'ranch', inputs: { food: 0.1 / 36 },
+             crew: { N: 1 }, crewOutputMonth: 720, max: { N: 8, Q: 1 }, start: { N: 2 }, workingCapitalMonths: 36, bankruptMonths: 36 },
+  // Abattoir : une unité = 1 kg de viande ; une tête (1/130 d'unité en entrée) donne 130 kg de viande et une peau. 12 têtes par équipe et par mois
+  slaughterhouse: { name: 'Abattoir', short: 'D', color: '#8f2f3f', output: 'meat', inputs: { cattle: 1 / 130 }, byproducts: { hides: 1 / 130 }, also: ['hides'],
+             crew: { N: 2 }, crewOutputMonth: 12 * 130, max: { N: 4, Q: 1 }, start: { N: 2 } },
+  // Huilerie : 6,67 t de régimes (15 % d'huile) et un peu de bois brut par tonne d'huile ; 3 t d'huile par équipe et par mois
+  oilMill: { name: 'Huilerie', short: 'U', color: '#d19a2a', output: 'palmOil', inputs: { palmFruit: 6.67, rawWood: 0.5 },
+             crew: { N: 2 }, crewOutputMonth: 3, max: { N: 4, Q: 1 }, start: { N: 2 }, needsTech: 'palmMill' },
   // Sciage de long : 1 N + 1 Q → 15 t de planches par mois, 1,25 t de bois brut par tonne
   // (juste rentable près de la forêt, à perte si le bois brut vient de loin ; à calibrer)
   sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,
@@ -222,3 +249,18 @@ const ENT_CAP = {
 // automatique n'embauchent plus et réduisent leur effectif de la part de ses charges que ses ventes n'ont pas couverte sur les
 // 4 dernières semaines (au moins 10 %, au plus 25 % par mois), jusqu'au plancher fixé par l'État.
 const SELF_CONTROL = { weeks: 4, minCut: 0.1, maxCut: 0.25 };
+
+// Lot R5 : le ranch (élevage bovin). Un site a un cheptel (f.herd) borné par ses hectares (SPACE.footprint.ranch × niveau) ; il vit de
+// lait et de bêtes en trop. Chaque semaine : les vivres (feed, un intrant essentiel : sans eux ni lait ni croît), le lait (par tête, au
+// prorata des vivres et des soigneurs), la croissance naturelle ; ce qui dépasse la capacité du pré est vendu sur pied (à l'abattoir).
+// density : têtes par hectare ; headsPerWorker : têtes par ouvrier N ; startShare : cheptel de départ en part de la capacité (le troupeau
+// des éleveurs du pays qui rejoint le ranch : pas d'importation de bétail avant le lot R5b). Le cheptel de départ se constitue : 30 têtes,
+// 1/3 de croissance par an jusqu'au pré (6 ans) ; le ranch vit d'avances (ou, privé, de son capital de départ : workingCapitalMonths 36) au départ ; growthYear : croissance naturelle nette.
+const RANCH = {
+  density: 3,
+  headsPerWorker: 20,
+  startShare: 0.2,
+  growthYear: 0.3,
+  milkPerHeadMonth: 36,         // litres par tête et par mois (environ 40 % de vaches en lait, 3 litres par jour)
+  feed: { good: 'food', perHeadMonth: 0.1 }, // 0,1 sac de vivres par tête et par mois (15 sacs pour 150 têtes)
+};

@@ -45,7 +45,8 @@ function privateMonthlyPayment(principal, annualRate = privateRate()) {
   return principal <= 0 ? 0 : r > 0 ? principal * r / (1 - Math.pow(1 + r, -n)) : principal / n;
 }
 // Trésorerie protégée : le fonds de roulement (mois de salaires) et les sommes engagées dans les chantiers de la société
-const protectedCash = x => (x.wagesMonth || 0) * PRIVATE.workingCapitalMonths + (x.committedProjectCash || 0);
+const wcMonths = t => FACILITIES[t].workingCapitalMonths || PRIVATE.workingCapitalMonths; // lot R5 : un ranch demande plus de fonds de départ (cheptel à constituer)
+const protectedCash = x => (x.wagesMonth || 0) * wcMonths(x.type) + (x.committedProjectCash || 0);
 // Le prêt a grossi (crédit complémentaire, découvert) : la mensualité se recalcule sur le capital restant, si le site est en service
 function refreshLoanPayment(x) { if (Number.isFinite(x.commissionedDay)) x.loanPayment = privateMonthlyPayment(x.loan); }
 function ensurePrivateFinanceState() {
@@ -141,7 +142,7 @@ function processPrivateFinanceQueue() {
         const p = createProject(facilityTemplate(q.type));
         p.x = site.x; p.y = site.y;
         const def = FACILITIES[q.type];
-        const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * PRIVATE.workingCapitalMonths;
+        const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(q.type);
         const total = projectPlan(p).total + cash;
         if (state.debt.reserve - total >= floor) {
           const firm = newFirm(q.type, `${def.name} privée ${cellName(site)}`, total, total);
@@ -160,7 +161,7 @@ function processPrivateFinanceQueue() {
           const p = state.projects[before];
           const estimate = Math.max(0, projectPlan(p).total), margin = Math.max(0, PRIVATE.expansionOverrunShare), budget = estimate * (1 + margin);
           const committed = Math.max(0, firm.committedProjectCash || 0);
-          const ownAvailable = Math.max(0, firm.cash - (firm.wagesMonth || 0) * PRIVATE.workingCapitalMonths - committed);
+          const ownAvailable = Math.max(0, firm.cash - (firm.wagesMonth || 0) * wcMonths(firm.type) - committed);
           const own = Math.min(budget, ownAvailable), credit = Math.max(0, budget - own);
           if (credit <= 1e-9 || state.debt.reserve - credit >= floor) {
             if (credit > 0) {
@@ -186,7 +187,7 @@ function processPrivateFinanceQueue() {
       if (!privateTypes().includes(q.type)) reason = 'le régime du sous-sol ne l’autorise plus';
       else if (f && f.ruin) {
         const def = FACILITIES[f.type], price = takeoverPrice(f);
-        const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * PRIVATE.workingCapitalMonths;
+        const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(f.type);
         if (state.debt.reserve - cash >= floor) {
           state.debt.reserve -= cash; // le prix va aux créanciers (l'épargne) : seul le fonds de roulement sort vraiment de la réserve
           const firm = newFirm(f.type, `${def.name} privée ${cellName(f)} (reprise)`, cash, price + cash, { commissionedDay: state.day, loanStartDay: state.day, facilityId: f.id });
@@ -227,7 +228,7 @@ function firmsMonth() {
     x.interestPaid = (x.interestPaid || 0) + interest;
     x.lossMonths = profit < 0 ? (x.lossMonths || 0) + 1 : 0;
     // Six mois de pertes d'affilée : faillite. Le site ferme, l'épargne prêtée est perdue.
-    if (x.lossMonths >= PRIVATE.bankruptMonths) {
+    if (x.lossMonths >= (FACILITIES[x.type].bankruptMonths || PRIVATE.bankruptMonths)) { // un ranch constitue son cheptel : il tient plus longtemps
       liquidateFirm(x);
       continue;
     }
@@ -451,8 +452,9 @@ function commercialStock(g) {
 function foodForecastSignal(g) {
   const h = state.hh, m = WEEKS_PER_MONTH;
   if (!h || !(h.needT > 0)) return 0;
-  const share = g === 'fish' ? HOUSEHOLDS.fishShare : 1 - HOUSEHOLDS.fishShare;
-  let weekly = qOf(g, Math.max(0, h.needT - (h.kindT || 0)) * share); // achats des ménages : le besoin moins la récolte mangée en nature
+  const share = { fish: HOUSEHOLDS.fishShare, meat: HOUSEHOLDS.meatShare, milk: HOUSEHOLDS.milkShare }[g] ?? 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare;
+  const bought = Math.max(0, h.needT - (h.kindT || 0)) * share; // achats des ménages : le besoin moins la récolte mangée en nature
+  let weekly = g === 'milk' ? bought / (HOUSEHOLDS.milkFoodKgPerLitre / 1000) : qOf(g, bought); // le lait se compte en litres (1 litre = 0,2 kg de vivres)
   if (g === 'food') for (const p of state.projects) if (p.status === 'active' && p.camp && p.camp.status === 'active') for (const [cg, rate] of campNeeds(p)) if (cg === 'food') weekly += maxWorkers(p) * rate;
   const demand = weekly * m + exportPeakAhead(g);
   const supply = localOutput(g) * m + (g === 'food' ? qOf('food', h.surplusT || 0) * m : 0); // allure actuelle des sites, et surplus des indépendants
@@ -480,7 +482,7 @@ function privateSignals() {
     sig[type] = Math.max(unserved(g, (GOODS[g].exportOnly ? 0 : state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m), marketUnmetMonthlyValue(g));
     const cd = constructionDemand(g); // matériaux de construction : le manque projeté sur l'année qui vient (moins les invendus), par mois
     if (cd) sig[type] = Math.max(sig[type], Math.max(0, cd.total - cd.cap - unsoldOf(g)) / 12 * marketPrice(g));
-    if (g === 'fish') sig[type] = Math.max(sig[type], foodForecastSignal('fish'));
+    if (['fish', 'meat', 'milk'].includes(g)) sig[type] = Math.max(sig[type], foodForecastSignal(g));
     // Contrats d'export à venir : le plus haut volume exigé d'ici l'horizon, moins la capacité déjà en place
     const peak = exportPeakAhead(g);
     if (peak > 1e-9) sig[type] = Math.max(sig[type], Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - unsoldOf(g) / 12) * marketPrice(g));
@@ -500,7 +502,7 @@ function privateSignals() {
 // Mines et carrières : propriété du sous-sol (choix fondateur de l'Économie). Tous les sites sont ouverts au privé ; le sous-sol
 // retire les mines (domaine de l'État), ou le seul fer (mixte : le fer est réservé à l'État ; concessions : tout est ouvert)
 const MINING_TYPES = ['quarry', 'clayPit', 'ironMine'];
-const privateTypes = () => { const m = fxS('privateMining', 'mixed'); return PRIVATE_TYPE_LIST.filter(t => m === 'all' || (m === 'none' ? !MINING_TYPES.includes(t) : t !== 'ironMine')); };
+const privateTypes = () => { const m = fxS('privateMining', 'mixed'); return PRIVATE_TYPE_LIST.filter(t => (m === 'all' || (m === 'none' ? !MINING_TYPES.includes(t) : t !== 'ironMine')) && !(FACILITIES[t].needsTech && !techDone(FACILITIES[t].needsTech))); };
 // Chaque mois : jusqu'à PRIVATE.decisionsPerMonth dossiers, chacun sur le meilleur signal pas déjà pris
 function privateInvest() {
   ensurePrivateFinanceState();

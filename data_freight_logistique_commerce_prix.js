@@ -35,7 +35,7 @@ const ROUTES = {
   far:      { name: 'Marché lointain', mode: 'sea',  weeks: 7, freightPerTon: 30, sells: { consumerGoods: 0.9 } },
   agba:     { name: 'Agba',            mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
   aarin:    { name: 'Aarin',           mode: 'land', weeks: 2, freightPerTon: 10, sells: { food: 1 } },
-  miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { consumerGoods: 1, fish: 1, tools: 1 } },
+  miji:     { name: 'Miji',            mode: 'land', weeks: 3, freightPerTon: 10, sells: { consumerGoods: 1, tools: 1 } },
 };
 // Transport terrestre en charrette, compté dans les prix et dans les comptes des entreprises
 const LAND = { costPerTonKm: 0.7 };
@@ -75,7 +75,7 @@ const MERCHANTS = {
   keepWeeks: 1,              // fonds de roulement gardé en caisse avant le réassort : une semaine de frais fixes (place, vendeurs, son salaire)
   expandStockShare: 0.5,     // pour prendre une place de plus, il faut de quoi en remplir la moitié, plus 4 semaines de frais fixes
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
-  specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood', 'limestone', 'bricks', 'clay', 'tools'] },
+  specialties: { food: ['food', 'fish', 'meat', 'milk'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood', 'limestone', 'bricks', 'clay', 'tools'] },
   specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
 };
 // Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine sous la parité import (plafond).

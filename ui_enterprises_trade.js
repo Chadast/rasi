@@ -41,7 +41,7 @@ function enterpriseSheetHtml(only) {
   ]);
   html += `<p>Chef : ${leaderText(e.ent.leader)}.</p>`;
   { const techs = [...new Set(publicSites(only).filter(f => !f.ruin).flatMap(f => adoptableTechs(f)))];
-    html += `<p>Modernisation : ${techs.length ? techs.map(k => TECHS[k].name).join(', ') + ' ' + button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${only}"`) : 'rien à adopter pour l’instant'}.</p>`; }
+    html += `<p>Modernisation : ${techs.length ? techs.map(k => TECHS[k].name).join(', ') + ' ' + modernizeAction(only) : 'rien à adopter pour l’instant'}.</p>`; }
   html += `<p>Ventes ${ofGood(FACILITIES[only].output)} : ${salesBrief(FACILITIES[only].output)}. ${button('open-sec', 'Détail au Commerce', `data-id="commerce" data-sec="Marché intérieur"`)}</p>`;
   html += doctrineLine() + `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; croissance sur ses bénéfices : ${growthStatus(only)}.</p>`;
   html += '<h3>Sites</h3>';
@@ -91,12 +91,12 @@ function countriesHtml() {
     if (!known) { html += note('Ce que ce pays consomme, ce qu’il importe et les prix qu’il paie sont inconnus : une mission (étude de marché, ou n’importe quelle mission) ou un contrat les révèle.'); html += '</div>'; continue; }
     html += '<table class="grid"><tr><th>Bien</th><th>Consomme</th><th>Importe</th><th>Demande du mois</th><th>Rasi en capte</th><th>Prix d’achat (départ Rasi)</th></tr>';
     for (const g of FOREIGN_FAMILIES) {
-      const G = P.goods[g], future = !GOODS[g], imp = countryImports(c, g);
-      const dem = future ? `${fmt(imp)} ${g === 'cattle' ? 'têtes' : 't'} <small>(sans effet, pas encore dans le jeu)</small>` : DEMAND.countedInUnits.includes(g) ? qtyLabel(g, imp) : `${fmt(imp)} t`;
+      const G = P.goods[g], future = !GOODS[g] || GOODS[g].noTrade, imp = countryImports(c, g);
+      const dem = future ? `${fmt(imp)} ${g === 'cattle' ? 'têtes' : 't'} <small>(${!GOODS[g] ? 'sans effet, pas encore dans le jeu' : g === 'cattle' ? 'sans effet : pas de commerce de bétail pour l’instant' : 'sans effet : ne s’exporte pas, pas de froid en 1860'})</small>` : DEMAND.countedInUnits.includes(g) ? qtyLabel(g, imp) : `${fmt(imp)} t`;
       const buy = M.buys[g];
       let price = '—';
       if (!future && G.import > 0 && rasiMakes(g)) { const q = foreignBuyPrice(c, g); price = `${fmt(q.price)} <small>(réf. ${fmt(q.reference)} × ${fmt(q.coef)} : productivité ${fmt(q.prod)}, demande ${fmt(q.demand)}, niveau de vie ${fmt(q.living)})</small>`; }
-      html += `<tr><td>${future ? FUTURE_GOODS[g] : GOODS[g].name}</td><td>${fmt(G.consume)}</td><td>${G.import > 0 ? fmt(G.import * 100) + ' %' : '<small>exporte ou produit tout</small>'}</td><td>${G.import > 0 ? dem : '—'}</td><td>${buy ? cargo(g, buy[1]) : '—'}</td><td>${price}</td></tr>`;
+      html += `<tr><td>${FUTURE_GOODS[g] || GOODS[g].name}</td><td>${fmt(G.consume)}</td><td>${G.import > 0 ? fmt(G.import * 100) + ' %' : '<small>exporte ou produit tout</small>'}</td><td>${G.import > 0 ? dem : '—'}</td><td>${buy ? cargo(g, buy[1]) : '—'}</td><td>${price}</td></tr>`;
     }
     html += '</table></div>';
   }
@@ -342,7 +342,7 @@ function warehouseVocationCell(w) {
   return html;
 }
 // Vocation d'un port : polyvalent, import, export (avec ses biens)
-const exportableGoods = () => [...new Set(Object.values(FACILITIES).map(d => d.output))].filter(g => GOODS[g] && !GOODS[g].well);
+const exportableGoods = () => [...new Set(Object.keys(FACILITIES).flatMap(goodsOfType))].filter(g => GOODS[g] && !GOODS[g].well && !GOODS[g].noTrade);
 function vocationCell(P) {
   const v = vocationOf(P);
   let html = `<select data-vocation="${P.depotId}">${Object.entries(PORT_VOCATIONS).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;

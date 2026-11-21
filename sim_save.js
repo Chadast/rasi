@@ -161,9 +161,35 @@ function migrateFarmsR2e() {
   if (bad) addLog(`Invendus : ${fmtP(bad)} stock${bad > 1 ? 's' : ''} de producteurs, devenu${bad > 1 ? 's' : ''} invalide${bad > 1 ? 's' : ''}, repart${bad > 1 ? 'ent' : ''} de zéro.`);
 }
 
+// Lot R5 : une partie antérieure. Le poisson ne s'importe ni ne s'exporte plus (pas de froid en 1860) : ses contrats, ses lignes d'accord, ses
+// fournisseurs et ses offres finissent sans pénalité, avec une ligne au journal ; le pressoir et la clarification passent de la palmeraie
+// à l'huilerie (une palmeraie qui les avait adoptés les perd ; l'amélioration reste acquise pour les huileries à venir).
+function migrateLivestockR5() {
+  if (state.livestockR5) return;
+  state.livestockR5 = true;
+  const g = 'fish', ended = [];
+  const keep = (state.contracts || []).filter(c => c.good !== g);
+  for (const c of (state.contracts || []).filter(c => c.good === g)) { archive('contracts', c, 'fin du commerce du poisson (sans pénalité)'); ended.push(`contrat de vente à ${MARKETS[c.partner].name}`); }
+  state.contracts = keep;
+  for (const a of state.agreements || []) {
+    const n = (a.lines || []).filter(l => l.good === g).length;
+    if (n) { a.lines = a.lines.filter(l => l.good !== g); ended.push(`${n} ligne${n > 1 ? 's' : ''} de l’accord avec ${MARKETS[a.country].name}`); }
+  }
+  const emptied = (state.agreements || []).filter(a => !(a.lines || []).length);
+  for (const a of emptied) archive('agreements', a, 'fin du commerce du poisson (sans pénalité)');
+  state.agreements = (state.agreements || []).filter(a => (a.lines || []).length);
+  for (const c in state.suppliers || {}) if (state.suppliers[c][g]) { delete state.suppliers[c][g]; ended.push(`fournisseur ${MARKETS[c].name}`); }
+  state.offers = (state.offers || []).filter(o => o.good !== g && !(o.lines || []).some(l => l.good === g));
+  if (ended.length) addLog(`Le poisson ne s’importe ni ne s’exporte plus (pas de froid en 1860) : ${ended.join(', ')} prennent fin sans pénalité.`);
+  let moved = 0;
+  for (const f of state.facilities || []) if (f.type === 'palm' && f.techs) for (const k of ['screwPress', 'clarifying']) if (f.techs[k]) { delete f.techs[k]; moved++; }
+  if (moved) addLog(`Recherche : le pressoir à vis et la clarification de l’huile sont désormais des améliorations de l’huilerie ; ${fmtP(moved)} adoption${moved > 1 ? 's' : ''} de palmeraie ne comptent plus.`);
+  addLog('Élevage et transformation (lot R5) : ranch, abattoir et huilerie sont au catalogue ; les ménages mangent un peu de viande et de lait.');
+}
+
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 28; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 29; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -208,6 +234,7 @@ function applyState(s) {
   migrateFinanceR3();
   migrateForeignR4();
   migrateFarmsR2e();
+  migrateLivestockR5();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

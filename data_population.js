@@ -15,6 +15,9 @@ const HOUSEHOLDS = {
   ucDependent: 0.6,               // … 0,8 pour la femme et 0,5 par enfant : 1,8 pour 3 personnes à charge (2,8 par ménage)
   foodNeedTPerUCMonth: 0.0167,    // besoin alimentaire : 0,0167 t par unité et par mois (200 kg par an)
   fishShare: 0.12,                // cuisine côtière : les ménages veulent 12 % de leur besoin en poisson, même un peu plus cher (s'il y en a)
+  meatShare: 0.05,                // lot R5 : 5 % du poids de la nourriture en viande (achetée d'abord, même plus chère ; ce qui manque se mange en vivres)
+  milkShare: 0.10,                // … et 10 % du besoin en lait, compté à sa valeur nourrissante (1 litre = 0,2 kg de vivres)
+  milkFoodKgPerLitre: 0.2,
   independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
   wageIndexMonth: 0,              // les salaires sont indexés une fois par an (janvier) sur l'indice des prix du panier
   wageIndexShare: 0.5,            // indexation partielle : les salaires ne suivent que 50 % de la hausse de l'indice des prix sur l'année
