@@ -30,7 +30,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 |---|---|---|---|---|
 | **R0** | Découper la vraie base en fichiers par système, sans rien changer | disposition de l'archive | — | rien : prêt |
 | R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | rien (décidé le 21 novembre) |
-| R1b | « Bois scié » devient « planches » dans tous les textes visibles (le code garde `sawnWood`) | ta décision du 21 novembre | fait avec le prochain lot lancé après R2 (sans doute R3) | rien |
+| R1b | « Bois scié » devient « planches » dans tous les textes visibles (le code garde `sawnWood`) ; traversées doublées, fret doublé | tes décisions du 21 novembre | fait avec le prochain lot lancé après R2 (sans doute R3) | rien |
 | R2 | Chaîne commerciale : dépôts au départ, faillites, négociants avec le temps, matériaux chez les marchands, licences des commerçants ; zones de commerce de l'archive | audit de la chaîne commerciale | R1 | rien (décidé le 21 novembre) |
 | R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur | archive | R2 | rien |
 | R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
@@ -40,9 +40,9 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
 | R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
 | R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre | archive | R9b | la conception de l'écran |
-| R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique branchée | archive | R2 | rien |
+| R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | les 9 questions de la réserve stratégique |
 | R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
-| R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
+| R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser ; la traversée seule est celle d'aujourd'hui doublée, Bahari 8 semaines), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
 | D1-D6 | Ministère de la Défense | `docs/V3_DEFENSE.md` | R9a, R11 pour l'écran | tes réponses aux 8 questions |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
@@ -117,11 +117,13 @@ Mettre à jour `CLAUDE.md` là où ces règles sont écrites (départ 1860, « L
 
 Fichiers : `data_core`, `data_population`, `data_production`, `data_construction`, `data_institutions_publiques`, `data_diplomatie_exterieur`, `sim_production`, `sim_construction`, `sim_enterprises`, `sim_plan`, `sim_private`, `ui_actions`, `ui_secretariats` (et le fichier de la fiche d'entreprise si la ligne des dividendes s'y affiche).
 
-### R1b — « Bois scié » devient « planches »
+### R1b — « Planches » et traversées doublées
 
 À faire **dans le même lot que le prochain lancé après R2** (décision du 21 novembre : sans doute R3), comme un point de plus de sa consigne.
 
 Décidé le 21 novembre : « bois scié » est vilain, on dit **planches** partout où le joueur lit (noms des biens dans `GOODS`, catalogue, fiches, pages, journal, recommandations, alertes, infobulles, en-têtes du journal des choix). Accords à vérifier (« les planches », « des planches », « 300 t de planches »). Le code garde son identifiant `sawnWood` ; une partie sauvegardée ne change pas. Mettre à jour `CLAUDE.md` et les documents de `docs/` qui décrivent le jeu, et `docs/BILAN_MAJ.md`. Vérifier par une recherche qu'aucun « bois scié » ne reste dans un texte visible, puis afficher les bureaux qui en parlent.
+
+**Traversées doublées** (décidé le 21 novembre) : on garde les durées d'aujourd'hui, mais doublées, et le fret doublé aussi ; cela laisse de la place à une future mise à jour maritime (navires plus rapides, moins chers). Par mer (`ROUTES`, `data_freight_logistique_commerce_prix.js`) : Visiwani 2 semaines (fret 12 la tonne au lieu de 6), Bahari 8 semaines (44 au lieu de 22), marché lointain 14 semaines (60 au lieu de 30). Les routes de terre (Agba, Aarin, Miji, Irin) et le cabotage : en attente de ta réponse. Vérifier ce qui en dépend (parité import et plafond des prix intérieurs, prévision de la Société nationale, licences « traversée longue » au-delà de 6 semaines, contrats d'achat, échéances des chantiers) et le dire dans le compte rendu.
 
 ### R2 — Chaîne commerciale (consigne complète)
 
@@ -181,7 +183,7 @@ Nouveauté 3 : les arbres et les effets par bâtiment de l'archive, **avec l'app
 
 ### R8 — Logement en briques, administration, réserve stratégique
 
-Nouveautés 9, 10, 11 : places durables en briques en ville ; l'administration achète des biens de consommation et du bois scié pour **20 %** de son fonctionnement ; la réserve stratégique nationale **branchée** (achats réels, stock, plafond). Fichiers : `sim_households`, `sim_finance`, `sim_logistics`, `sim_trade`.
+Nouveautés 9, 10, 11 : places durables en briques en ville ; l'administration achète des biens de consommation et du bois scié pour **20 %** de son fonctionnement ; la réserve stratégique nationale, d'après `docs/RESERVE_STRATEGIQUE.md` (qui la tient, biens, remplissage, condition de déblocage, prix de sortie, rotation des vivres, comptes, page), une fois ses questions tranchées. Fichiers : `sim_households`, `sim_finance`, `sim_logistics`, `sim_trade`.
 
 ### R10 — Prix intérieurs
 
