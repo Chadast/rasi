@@ -144,7 +144,7 @@ Réponses données le jour même, point par point. Le lot indiqué renvoie à `d
 |---|---|---|
 | Patch Bâtiments (site neuf, niveaux, extensions) | On le garde tel que dans la vraie base (sa disparition était passée inaperçue) | rien à faire |
 | Parc de stockage des sites primaires | On le garde | rien à faire |
-| « La pierre suit le lieu » | **Règle mal comprise, à corriger** : un bâtiment (des murs) se bâtit en briques, une infrastructure (port, docks, routes, ouvrages d'art) en calcaire, **où qu'ils soient** | R1 |
+| « La pierre suit le lieu » | **Règle mal comprise, à corriger** : un bâtiment (des murs) se bâtit en briques, une infrastructure (port, docks, routes, ouvrages d'art) en calcaire, **où qu'ils soient** ; classement validé : briques pour les ateliers, les entrepôts et le logement, calcaire pour les ports, docks et routes, les sites de terre, carrières, mines et pêcheries inchangés | R1 |
 | Recherche : apprentissage (70 % puis 100 % en 12 mois) | Sa suppression était une erreur : on le garde | R7 |
 | Recherche : adoption site par site | On garde l'ancien système (coût, formation à −25 %, un Q ou un T) ; les « mises à jour structurelles » ne sont pas reprises | R7 |
 | Négociants | **En pause** : un négociant doit acheter directement aux usines (aux producteurs), pas aux entrepôts ; à reconcevoir. D'ici là, personne ne devient négociant | R2 |
@@ -184,7 +184,7 @@ Réponses données le jour même, point par point. Le lot indiqué renvoie à `d
 |---|---|---|
 | 800 colons | Voulu | R1 |
 | Épargne des fondateurs | Trop d'épargne par actif au départ : **3 mois de revenu N par actif** (300) | R1 |
-| Stock du premier navire | Vivres : on garde 300 sacs (une vraie crise des vivres au début) ; outils : à décider | R1 |
+| Stock du premier navire | Vivres : on garde 300 sacs (une vraie crise des vivres au début) ; outils : **30 caisses** | R1 |
 | Plafond des prêteurs tiré du PIB | Oui | R4 |
 | Dividende 25 % | Bien ; et une **distribution exceptionnelle** : quand la réserve d'une entreprise publique atteint environ 6 mois de chiffre d'affaires, elle en verse la moitié en dividende | R1 |
 | Prix intérieurs et effectifs (3 semaines, 3 %, 4 à 8 semaines) | Ta tentative contre un effet pervers : prix et production bougent ensemble, d'où une surcorrection permanente ; à étudier | R10 |

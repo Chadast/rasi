@@ -29,7 +29,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | Lot | Contenu | Source | Après | En attente de |
 |---|---|---|---|---|
 | **R0** | Découper la vraie base en fichiers par système, sans rien changer | disposition de l'archive | — | rien : prêt |
-| R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | outils du premier navire, classement briques/calcaire |
+| R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | rien (décidé le 21 novembre) |
 | R2 | Chaîne commerciale : dépôts au départ, faillites, négociants avec le temps, matériaux chez les marchands, licences des commerçants ; zones de commerce de l'archive | audit de la chaîne commerciale | R1 | rien (décidé le 21 novembre) |
 | R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur | archive | R2 | rien |
 | R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
@@ -97,10 +97,10 @@ La discussion maîtresse complète chaque consigne (fichiers exacts, d'après `d
 
 ### R1 — Réglages du départ et petites règles
 
-- 800 colons ; fondateurs comme dans l'archive (168 N, 600 personnes à charge) avec une épargne de **3 mois de revenu N par actif** (300 ; décidé le 21 novembre) ; premier navire : **300 sacs de vivres**, outils à décider (10 dans la base, 30 dans l'archive).
+- 800 colons ; fondateurs comme dans l'archive (168 N, 600 personnes à charge) avec une épargne de **3 mois de revenu N par actif** (300 ; décidé le 21 novembre) ; premier navire : **300 sacs de vivres** et **30 caisses d'outils** (décidé le 21 novembre).
 - Poids d'un passager : **115 kg**.
 - Intérieur : Administration territoriale avant Immigration.
-- **Briques et calcaire** : un bâtiment (des murs) en briques, une infrastructure (port, quai, docks, routes, ponts) en calcaire, où qu'ils soient ; remplace « la pierre suit le lieu » (`BUILDING.stone`, `urbanCell`, `stoneSpec`, `placeStone`). Classement proposé, à valider : briques pour les ateliers, les entrepôts, les bureaux et sièges (déjà en briques), le logement durable ; calcaire pour les ports, quais, docks, routes ; les sites de terre (forêt, palmeraie, ferme), carrières, mines et pêcheries restent comme aujourd'hui (calcaire).
+- **Briques et calcaire** : un bâtiment (des murs) en briques, une infrastructure (port, quai, docks, routes, ponts) en calcaire, où qu'ils soient ; remplace « la pierre suit le lieu » (`BUILDING.stone`, `urbanCell`, `stoneSpec`, `placeStone`). Classement validé le 21 novembre : briques pour les ateliers, les entrepôts, les bureaux et sièges (déjà en briques), le logement durable ; calcaire pour les ports, quais, docks, routes ; les sites de terre (forêt, palmeraie, ferme), carrières, mines et pêcheries restent comme aujourd'hui (calcaire).
 - Dividende des entreprises publiques **25 %** ; **distribution exceptionnelle** : quand la trésorerie d'une entreprise publique atteint 6 mois de son chiffre d'affaires, elle en verse la moitié au Trésor.
 - Contrat « bien livré » à **80 %** du volume.
 - Fichiers : `data_core`, `data_population`, `data_construction`, `sim_construction`, `sim_enterprises`, `data_diplomatie_exterieur`, `ui_secretariats`.
