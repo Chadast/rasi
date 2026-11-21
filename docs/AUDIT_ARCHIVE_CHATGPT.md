@@ -147,14 +147,14 @@ Réponses données le jour même, point par point. Le lot indiqué renvoie à `d
 | « La pierre suit le lieu » | **Règle mal comprise, à corriger** : un bâtiment (des murs) se bâtit en briques, une infrastructure (port, docks, routes, ouvrages d'art) en calcaire, **où qu'ils soient** | R1 |
 | Recherche : apprentissage (70 % puis 100 % en 12 mois) | Sa suppression était une erreur : on le garde | R7 |
 | Recherche : adoption site par site | On garde l'ancien système (coût, formation à −25 %, un Q ou un T) ; les « mises à jour structurelles » ne sont pas reprises | R7 |
-| Négociants | On garde le concept, mais personne n'est négociant au départ : on le devient avec le temps | R2 |
+| Négociants | **En pause** : un négociant doit acheter directement aux usines (aux producteurs), pas aux entrepôts ; à reconcevoir. D'ici là, personne ne devient négociant | R2 |
 | Postes Q des sites → contremaîtres | Ta propre refonte : on reprend les contremaîtres de l'archive | R9b |
 | Participations publiques → Veille économique | Voulu : on le reprend | R9a |
 | Santé et Défense avec leur propre siège | Voulu : on le reprend | R9a |
 | Dotation de la commission (120 000, puis 20 % du PIB, au plus 600 000) | Voulu : bonne règle, on la reprend | R9a |
 | Biens qui ne s'importaient pas | La règle était mauvaise : on garde la façon de l'archive (ils s'importent) | R4 |
 | Routes d'achat | Changement voulu : on le reprend | R4 |
-| Rôles des pays | Tu avais perdu le fil de l'univers ; attention à l'univers désormais (à revoir pays par pays au lot R4) | R4 |
+| Rôles des pays | Tu avais perdu le fil de l'univers ; attention à l'univers désormais (à revoir pays par pays au lot R4). Populations : **celles de la vraie base pour tous les pays** | R4 |
 | Onglet Recommandations de chaque ministère | Choix personnel : elles ne se lisent plus qu'au Gouverneur | R9a |
 | Navigation de l'archive (pages en vrac, « page suivante ») | « Horrible » : on refait l'organisation des ministères en données, avec une lecture par direction comme dans le classeur de la vraie base (ministère, secrétariat, directions comme « Marché intérieur » avec commerçants et prix intérieurs) et moins de pages par ministère, sans tourner de pages | R11 |
 | Pages vides (douanes, personnel public, régime foncier, gardes-pêche…) | C'était la mise à jour de la Défense en cours : voir `docs/V3_DEFENSE.md` | D1-D6 |
@@ -169,7 +169,7 @@ Réponses données le jour même, point par point. Le lot indiqué renvoie à `d
 | 4 | Démographie | Très bien : on la garde | R6 |
 | 5 | Formation (N → Q) | D'accord pour l'instant (une mise à jour de l'éducation viendra) ; vérifier que le Q ne donne pas un gain de productivité trop fort | R6 |
 | 6 | Contremaîtres | Voir les pertes : on les garde | R9b |
-| 7 | Économies étrangères | On les garde (PIB par secteur, croissance, migrations, demande qui suit la richesse, plafond des prêteurs) ; populations à corriger : Visiwani est une île, pas 1,1 million | R4 |
+| 7 | Économies étrangères | On les garde (PIB par secteur, croissance, migrations, demande qui suit la richesse, plafond des prêteurs) ; populations de la vraie base pour tous les pays (Visiwani est une île, pas 1,1 million) | R4 |
 | 8 | Zones de commerce | Une « fête aux bugs » : les marchands de matériaux ne vendent rien alors que le pays achète des matériaux. Audit : `docs/AUDIT_CHAINE_COMMERCIALE.md` ; 2 places de dépôt dès le départ, des marchands de dépôt présents, faillites moins dures | R2 |
 | 9 | Logement en briques | Oui (une demande de briques continue) | R8 |
 | 10 | Consommation de l'administration | Oui, mais **20 %** du fonctionnement au lieu de 8 % | R8 |
@@ -183,7 +183,7 @@ Réponses données le jour même, point par point. Le lot indiqué renvoie à `d
 | Réglage | Décision | Lot |
 |---|---|---|
 | 800 colons | Voulu | R1 |
-| Épargne des fondateurs | Trop d'épargne par actif au départ : à baisser (valeur à décider) | R1 |
+| Épargne des fondateurs | Trop d'épargne par actif au départ : **3 mois de revenu N par actif** (300) | R1 |
 | Stock du premier navire | Vivres : on garde 300 sacs (une vraie crise des vivres au début) ; outils : à décider | R1 |
 | Plafond des prêteurs tiré du PIB | Oui | R4 |
 | Dividende 25 % | Bien ; et une **distribution exceptionnelle** : quand la réserve d'une entreprise publique atteint environ 6 mois de chiffre d'affaires, elle en verse la moitié en dividende | R1 |

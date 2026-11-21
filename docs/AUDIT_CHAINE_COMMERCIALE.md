@@ -8,8 +8,8 @@ Ce que tu as vu dans l'archive : des marchands de matériaux qui ne vendent rien
 |---|---|---|---|---|
 | 1 | Pas de dépôt au départ | 20 places de boutique, 0 dépôt : le marchand de bois tient une boutique de 5 t | Un dépôt seulement si le tirage crée un marchand de matériaux (1 profil sur 10) | 2 dépôts au marché de la capitale dès 1860, et 2 marchands de matériaux parmi les commerçants de départ |
 | 2 | Faillites trop tôt | Marchand de bois sorti en semaine 9 (8 semaines sans vente) | Marchand de matériaux sorti en semaine 3 (patrimoine 248 pour un seuil de 250) | Six mois de grâce, puis sortie après six mois de pertes d'affilée, comme les sociétés privées ; capital de départ d'un marchand de dépôt à la mesure de 50 t |
-| 3 | Les matériaux contournent les marchands | Le logement et les chantiers achètent aux entrepôts | Pareil ; les chantiers privés ne passent au dépôt qu'en dernier recours | **À trancher** : qui achète chez le marchand de matériaux (voir 3) |
-| 4 | Négociants dès la première semaine | 5 marchands de vivres négociants en semaine 1 | Négociants supprimés | Ancienneté (2 ans proposés) et richesse gagnée, sans compter la dotation de départ |
+| 3 | Les matériaux contournent les marchands | Le logement et les chantiers achètent aux entrepôts | Pareil ; les chantiers privés ne passent au dépôt qu'en dernier recours | Les ménages et le privé achètent chez les marchands de matériaux ; l'État par la Société nationale (décidé) |
+| 4 | Négociants dès la première semaine | 5 marchands de vivres négociants en semaine 1 | Négociants supprimés | **En pause** (décision du 21 novembre) : plus personne ne devient négociant en attendant une nouvelle conception |
 | 5 | Un marchand de biens de consommation entre et sort tous les deux mois | Même règle de licence « Commerçants » | Il entre toutes les 8 semaines, ne vend rien, sort 8 semaines après | La demande non servie ne compte un bien importable que si les commerçants ont une licence pour lui ; sinon, elle fait une demande de licence au Commerce |
 | 6 | Prix et production qui oscillent | Couverture 2 à 6 semaines, pas de 1 % ; effectifs 2 à 6 semaines | 3 semaines, pas de 3 % ; effectifs 4 à 8 semaines | **À étudier** avec des séries avant de toucher aux réglages (voir 6) |
 
@@ -44,13 +44,13 @@ C'est la vraie raison des marchands de matériaux qui ne vendent rien. Aujourd'h
 
 Proposition : **les ménages et les sociétés privées achètent leurs matériaux chez les marchands de matériaux** (qui se réassortissent à la Société nationale et aux producteurs, comme les marchands de vivres) ; **l'État continue d'acheter par la Société nationale**. Conséquences : le logement coûte de 10 à 14 % de plus (la marge des marchands), mais un vrai marché du bois et des briques apparaît, avec ses prix, ses ruptures et ses entrées de marchands ; là où il n'y a pas de marchand (un bourg sans dépôt), le comptoir de dépannage de la Société vend à +25 %, comme pour les vivres.
 
-Question : d'accord pour faire passer **les ménages et le privé** par les marchands de matériaux, et seulement eux ?
+**Décidé le 21 novembre** : les ménages et le privé passent par les marchands de matériaux, l'État garde la Société nationale.
 
 ## 4. Négociants dès la première semaine
 
 - Un commerçant devient négociant quand son patrimoine dépasse le coût d'une ferme plus trois mois de ses salaires (`negociantThreshold`, environ 5 957).
 - En 1860, les cinq marchands de vivres reçoivent le stock du premier navire (`START_MARKET`) : leur patrimoine vaut 11 730 dès la semaine 1. Ils sont négociants d'emblée et écrasent tout le monde, comme tu l'as vu.
-- Tu veux garder le concept, mais qu'on le devienne avec le temps. **Correction** : négociant après **2 ans d'activité** (proposé) **et** quand la richesse **gagnée** (patrimoine moins capital et stock reçus au départ) dépasse le seuil.
+- **Décision du 21 novembre : la fonction est mise en pause.** Un négociant doit acheter directement aux usines (aux producteurs), pas dans les entrepôts ; il faudra le reconcevoir. D'ici là, plus aucun commerçant ne devient négociant (ceux d'une partie antérieure redeviennent commerçants, avec une ligne au journal).
 
 ## 5. Le marchand de biens de consommation qui entre et sort en boucle
 
@@ -74,8 +74,9 @@ Pistes (aucune n'est décidée) :
 
 Avant de toucher aux réglages : relever chaque semaine, sur 10 ans de partie sans joueur, le prix, la couverture et l'effectif des vivres, du bois scié et du poisson, et te donner les séries (CSV) pour que tu voies l'oscillation et l'effet de chaque piste. C'est le lot R10 du plan de reprise.
 
-## Questions
+## Décisions du 21 novembre
 
-1. Qui achète chez les marchands de matériaux : les ménages et le privé (proposé), l'État aussi, ou personne de plus ?
-2. Négociant après combien d'années d'activité (2 proposées) ?
-3. Le capital de départ d'un marchand de dépôt (environ 1 000 proposés) : d'accord, en sachant que cela touche l'apport total des colons ?
+1. Les ménages et le privé achètent chez les marchands de matériaux ; l'État par la Société nationale.
+2. Négociants : fonction en pause (un négociant doit acheter aux usines, pas aux entrepôts).
+3. Capital de départ d'un marchand de dépôt : environ 1 000, d'accord.
+4. Prix et effectifs (point 6) : à voir en temps voulu, avec les séries du lot R10.

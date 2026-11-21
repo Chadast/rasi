@@ -29,12 +29,12 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | Lot | Contenu | Source | Après | En attente de |
 |---|---|---|---|---|
 | **R0** | Découper la vraie base en fichiers par système, sans rien changer | disposition de l'archive | — | rien : prêt |
-| R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | épargne, outils, classement briques/calcaire |
-| R2 | Chaîne commerciale : dépôts au départ, faillites, négociants avec le temps, matériaux chez les marchands, licences des commerçants ; zones de commerce de l'archive | audit de la chaîne commerciale | R1 | 3 questions de l'audit |
+| R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | outils du premier navire, classement briques/calcaire |
+| R2 | Chaîne commerciale : dépôts au départ, faillites, négociants avec le temps, matériaux chez les marchands, licences des commerçants ; zones de commerce de l'archive | audit de la chaîne commerciale | R1 | rien (décidé le 21 novembre) |
 | R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur | archive | R2 | rien |
 | R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
 | R3 | Financement privé avec délai (1 mois), agrandissements privés, chantiers privés qui achètent aux marchands | archive | R2 | rien |
-| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive | R0 | populations (Visiwani, Miji), rôles des pays |
+| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive | R0 | rôles des pays ; l'élevage dans le PIB des pays étrangers |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) | archive | R11 | place des pêcheries |
 | R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
 | R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
@@ -97,7 +97,7 @@ La discussion maîtresse complète chaque consigne (fichiers exacts, d'après `d
 
 ### R1 — Réglages du départ et petites règles
 
-- 800 colons ; fondateurs comme dans l'archive (168 N, 600 personnes à charge) mais **moins d'épargne par actif** (valeur à décider) ; premier navire : **300 sacs de vivres**, outils à décider (10 dans la base, 30 dans l'archive).
+- 800 colons ; fondateurs comme dans l'archive (168 N, 600 personnes à charge) avec une épargne de **3 mois de revenu N par actif** (300 ; décidé le 21 novembre) ; premier navire : **300 sacs de vivres**, outils à décider (10 dans la base, 30 dans l'archive).
 - Poids d'un passager : **115 kg**.
 - Intérieur : Administration territoriale avant Immigration.
 - **Briques et calcaire** : un bâtiment (des murs) en briques, une infrastructure (port, quai, docks, routes, ponts) en calcaire, où qu'ils soient ; remplace « la pierre suit le lieu » (`BUILDING.stone`, `urbanCell`, `stoneSpec`, `placeStone`). Classement proposé, à valider : briques pour les ateliers, les entrepôts, les bureaux et sièges (déjà en briques), le logement durable ; calcaire pour les ports, quais, docks, routes ; les sites de terre (forêt, palmeraie, ferme), carrières, mines et pêcheries restent comme aujourd'hui (calcaire).
@@ -107,7 +107,7 @@ La discussion maîtresse complète chaque consigne (fichiers exacts, d'après `d
 
 ### R2 — Chaîne commerciale
 
-Tout `docs/AUDIT_CHAINE_COMMERCIALE.md`, points 1 à 5 (le 6 est R10), avec les réponses à ses questions ; plus les zones de commerce de l'archive (dépôts pour les matériaux, boutiques pour le reste, files séparées, suivi des échanges par marché ; spécialités calcaire, briques, argile, outils). Fichiers : `data_freight_logistique_commerce_prix`, `sim_market`, `sim_households`, `sim_trade`, `sim_private`, `ui_enterprises_trade`.
+Tout `docs/AUDIT_CHAINE_COMMERCIALE.md`, points 1 à 5 (le 6 est R10), avec ses décisions du 21 novembre (négociants en pause : plus de promotion) ; plus les zones de commerce de l'archive (dépôts pour les matériaux, boutiques pour le reste, files séparées, suivi des échanges par marché ; spécialités calcaire, briques, argile, outils). Fichiers : `data_freight_logistique_commerce_prix`, `sim_market`, `sim_households`, `sim_trade`, `sim_private`, `ui_enterprises_trade`.
 
 ### R9a — Choix voulus de l'archive
 
@@ -123,7 +123,7 @@ Nouveauté 1 de l'archive : dossier de l'investisseur, décision **1 mois** plus
 
 ### R4 — Économies étrangères et relations extérieures
 
-Nouveautés 7 et 14 : PIB par secteur des six pays, croissance, migrations, demande qui suit la richesse, prêts plafonnés par le PIB du prêteur et de Rasi ; routes d'achat et biens importables comme dans l'archive. **Populations à revoir** (Visiwani est une île : 175 000 dans la base, 1,1 million dans l'archive) et rôles des pays à relire avec toi. **Demande extérieure** : relever les formules de l'archive (productivité, propension à consommer et à importer…) et te les montrer pour vérifier qu'il ne manque rien de ton calcul. Fichiers : `data_diplomatie_exterieur`, `sim_diplomacy`, `sim_trade`, `ui_contracts`.
+Nouveautés 7 et 14 : PIB par secteur des six pays, croissance, migrations, demande qui suit la richesse, prêts plafonnés par le PIB du prêteur et de Rasi ; routes d'achat et biens importables comme dans l'archive. **Populations : celles de la vraie base pour tous les pays** (décidé le 21 novembre) ; rôles des pays à relire avec toi. Dans l'archive, l'élevage n'est pas un secteur du PIB des pays étrangers (six secteurs : agriculture, pêche, industrie, cultures d'exportation, mines, forêts) : il n'y est qu'un nombre de têtes par habitant, qui ajoute un besoin de vivres et un commerce de bétail et de peaux ; à décider avec toi. **Demande extérieure** : relever les formules de l'archive (productivité, propension à consommer et à importer…) et te les montrer pour vérifier qu'il ne manque rien de ton calcul. Fichiers : `data_diplomatie_exterieur`, `sim_diplomacy`, `sim_trade`, `ui_contracts`.
 
 ### R5 — Élevage, transformation, Agriculture regroupée
 
