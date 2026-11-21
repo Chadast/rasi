@@ -103,26 +103,62 @@ function transitHtml() {
   html += '<table class="grid"><tr><th>Par</th><th>Semaines jusqu’à Irin</th><th>Stabilité</th></tr>' + TRANSIT.via.map(v => `<tr><td>${MARKETS[v].name}</td><td>${fmt(ROUTES[v].weeks + TRANSIT.colWeeks)}</td><td>${v === 'aarin' ? `plus court, mais la guerre ferme la route certains mois${aarinOpen() ? '' : ' (fermée en ce moment)'}` : 'plus long, mais stable'}</td></tr>`).join('') + '</table>';
   return html + note(`Termes : droit de ${fmt(TRANSIT.feeRange[0] * 100)} à ${fmt(TRANSIT.feeRange[1] * 100)} % de la valeur, ${fmt(TRANSIT.years[0])} à ${fmt(TRANSIT.years[1])} ans, plafond de tonnage facultatif. La route sert dans les deux sens : exportations vers Irin, importations de fer et d’outils.`);
 }
-// Marchés et commerçants : places, file d'attente, demande non servie ; chaque commerçant, sa caisse, son stock, sa marge, ses prix
+// Marchés et commerçants : le tableau des capacités (boutiques et dépôts occupés, libres, files), puis chaque commerçant avec sa zone, sa caisse, son stock, sa marge, ses prix
 function merchantsHtml() {
   let html = '<h3>Marchés</h3>';
   const ms = Object.values(state.markets || {});
   if (!ms.length) return html + note('Aucun marché.');
-  html += '<table class="grid"><tr><th>Marché</th><th>Places louées</th><th>Commerçants</th><th>Candidats en attente</th><th>Demande non servie (mois)</th><th>Comptoir de dépannage</th></tr>';
-  for (const m of ms) html += `<tr><td>${marketName(m)}</td><td>${fmt(placesUsed(m))} / ${fmt(placesTotal(m))} <small>(${fmt(m.shops)} boutiques, ${fmt(m.depots)} dépôts)</small></td><td>${fmtP(merchantsAt(m).length)}</td><td>${m.queue.length ? m.queue.map(c => `${c.name} (${MERCHANTS.specialtyNames[c.specialty]})`).join(', ') : '—'}</td>`
-    + `<td class="${m.unservedMonth > MERCHANTS.entryUnservedMonth ? 'warn' : ''}">${fmt(m.unservedMonth || 0)}</td><td>${merchantsAt(m).length ? '—' : `<span class="warn">la Société vend à +${fmt((MARKET.rushRelief - 1) * 100)} %</span>`}</td></tr>`;
-  html += '</table>' + note(`Places louées ${fmt(MARKET.placeRentWeek)} par semaine au district. Un candidat se présente quand la demande non servie d’un marché dépasse ${fmt(MERCHANTS.entryUnservedMonth)} par mois (licence ${fmt(MERCHANTS.license)}, capital ${fmt(MERCHANTS.startCapital)}). Places libres : d’abord les commerçants installés saturés, solvables et à jour (le plus ancien d’abord, une par semaine, ${fmt(MARKET.maxShare * 100)} % du marché au plus), puis la file d’attente. Une extension de marché (Chantiers) ajoute 10 boutiques ou 2 dépôts.`);
+  html += '<table class="grid"><tr><th>Marché</th><th>Boutiques (5 t) : occupées / places</th><th>Dépôts (50 t) : occupés / places</th><th>Commerçants</th><th>Files d’attente</th><th>Demande non servie (mois)</th><th>Comptoir de dépannage</th></tr>';
+  const queueText = q => q.length ? q.map(c => `${c.name} (${MERCHANTS.specialtyNames[c.specialty]})`).join(', ') : '—';
+  for (const m of ms) {
+    const us = placesUsedShops(m), ud = placesUsedDepots(m), sq = m.shopQueue || [], dq = m.depotQueue || [];
+    html += `<tr><td>${marketName(m)}</td><td class="${sq.length && us >= (m.shops || 0) ? 'warn' : ''}">${fmt(us)} / ${fmt(m.shops || 0)} <small>(${fmt(Math.max(0, (m.shops || 0) - us))} libres)</small></td>`
+      + `<td class="${dq.length && ud >= (m.depots || 0) ? 'warn' : ''}">${fmt(ud)} / ${fmt(m.depots || 0)} <small>(${fmt(Math.max(0, (m.depots || 0) - ud))} libres)</small></td><td>${fmtP(merchantsAt(m).length)}</td>`
+      + `<td><small>Boutiques : ${queueText(sq)}<br>Dépôts : ${queueText(dq)}</small></td>`
+      + `<td class="${m.unservedMonth > MERCHANTS.entryUnservedMonth ? 'warn' : ''}">${fmt(m.unservedMonth || 0)}</td><td>${merchantsAt(m).length ? '—' : `<span class="warn">la Société vend à +${fmt((MARKET.rushRelief - 1) * 100)} %</span>`}</td></tr>`;
+  }
+  html += '</table>' + note(`Deux zones au marché : les boutiques (5 t) pour les vivres et les biens de consommation, les dépôts (50 t) pour les matériaux (bois, calcaire, briques, argile, outils), chacune avec sa file de candidats. Places louées ${fmt(MARKET.placeRentWeek)} par semaine au district. Un candidat prend d’abord sa licence de commerçant (le droit de vendre un bien importé : un bien qui s’importe ne compte dans la demande non servie que si elle est accordée), puis se présente quand la demande non servie d’un marché dépasse ${fmt(MERCHANTS.entryUnservedMonth)} par mois (droit d’entrée ${fmt(MERCHANTS.license)}, capital ${fmt(MERCHANTS.startCapital)} en boutique, ${fmt(MERCHANTS.depotCapital)} au dépôt). Places libres : d’abord les commerçants installés, saturés, solvables et à jour dans leur zone (le plus ancien d’abord, une par semaine, ${fmt(MARKET.maxShare * 100)} % du marché au plus), puis les files. Une extension de marché (Chantiers) ajoute 10 boutiques ou 2 dépôts. Les échanges de chaque marché sont à la page « Échanges par marché ».`);
   html += '<h3>Commerçants</h3>';
   const xs = state.merchants || [];
   if (!xs.length) return html + note('Aucun commerçant.');
-  html += '<table class="grid"><tr><th>Commerçant</th><th>Spécialité</th><th>Places</th><th>Caisse</th><th>Stock</th><th>Épargne</th><th>Marge</th><th>Prix</th><th>Ventes / sem.</th><th></th></tr>';
+  html += '<table class="grid"><tr><th>Commerçant</th><th>Spécialité</th><th>Places</th><th>Caisse</th><th>Stock</th><th>Épargne</th><th>Marge</th><th>Prix</th><th>Ventes / sem.</th><th>Mois de pertes</th></tr>';
   for (const x of [...xs].sort((a, b) => merchantWealth(b) - merchantWealth(a))) {
     const prices = Object.entries(x.price).filter(([g]) => MERCHANTS.specialties[x.specialty].includes(g)).map(([g, p]) => `${GOODS[g].name.toLowerCase()} ${fmt(p)} / ${GOODS[g].unit.replace(/s$/, '')}`).join(' · ');
-    html += `<tr><td>${x.name}<br><small>${marketName(state.markets[x.market])}, depuis le ${shortDate(x.since)}</small></td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${fmt(x.shops)} boutique${x.shops > 1 ? 's' : ''}${x.depots ? `, ${fmt(x.depots)} dépôt${x.depots > 1 ? 's' : ''}` : ''}${x.unpaid ? ` <span class="warn">${fmt(x.unpaid)} sem. impayées</span>` : ''}</td>`
-      + `<td class="${x.cash < 100 ? 'warn' : ''}">${fmt(x.cash)}</td><td>${fmt(merchantStockValue(x))}<br><small>${fmt(merchantStockT(x))} / ${fmt(merchantCapT(x))} t</small></td><td>${fmt(x.savings || 0)}</td><td>${fmt(x.margin * 100)} %</td><td><small>${prices || '—'}</small></td><td>${fmt(x.lastSalesWeek || 0)}</td><td>${x.negociant ? '<span class="stamp blue">Négociant</span>' : ''}</td></tr>`;
+    const grace = state.day - x.since < MERCHANTS.graceMonths * 30.44;
+    html += `<tr><td>${x.name}<br><small>${marketName(state.markets[x.market])}, depuis le ${shortDate(x.since)}${grace ? ' · <span class="warn">en grâce</span>' : ''}</small></td><td>${MERCHANTS.specialtyNames[x.specialty]}<br><small>zone des ${merchantZone(x) === 'depots' ? 'dépôts' : 'boutiques'}</small></td><td>${x.shops ? `${fmt(x.shops)} boutique${x.shops > 1 ? 's' : ''}` : ''}${x.shops && x.depots ? ', ' : ''}${x.depots ? `${fmt(x.depots)} dépôt${x.depots > 1 ? 's' : ''}` : ''}${x.unpaid ? ` <span class="warn">${fmt(x.unpaid)} sem. impayées</span>` : ''}</td>`
+      + `<td class="${x.cash < 100 ? 'warn' : ''}">${fmt(x.cash)}</td><td>${fmt(merchantStockValue(x))}<br><small>${fmt(merchantStockT(x))} / ${fmt(merchantCapT(x))} t</small></td><td>${fmt(x.savings || 0)}</td><td>${fmt(x.margin * 100)} %</td><td><small>${prices || '—'}</small></td><td>${fmt(x.lastSalesWeek || 0)}</td><td class="${(x.lossMonths || 0) >= 3 ? 'warn' : ''}">${fmt(x.lossMonths || 0)} / ${fmt(MERCHANTS.lossMonths)}</td></tr>`;
   }
-  html += '</table>' + note(`Chaque semaine, un commerçant paie sa place, ses vendeurs, se réassortit (à la ${DISTRIBUTION.name} et aux producteurs, dans la limite de sa caisse et de ses boutiques ; il n’importe jamais : ce qui manque part en commande groupée vers la Société), paie le transport jusqu’au marché, garde le reste en épargne, puis fixe son prix (coût et transport, plus sa marge, qui monte quand le stock part trop vite et baisse quand il en reste). Les ménages achètent chez le moins cher d’abord. Il sort sous ${fmt(MERCHANTS.exitBelow)} de patrimoine ; il devient négociant à ${fmt(negociantThreshold())} (une ferme privée neuve et son fonds de roulement).`);
+  html += '</table>' + note(`Chaque semaine, un commerçant paie sa place, ses vendeurs, se réassortit (à la ${DISTRIBUTION.name} et aux producteurs, dans la limite de sa caisse et de sa zone ; il n’importe jamais : ce qui manque part en commande groupée vers la Société, sous licence de commerçant), paie le transport jusqu’au marché, garde le reste en épargne, puis fixe son prix (coût et transport, plus sa marge, qui monte quand le stock part trop vite et baisse quand il en reste). Les ménages achètent chez le moins cher d’abord ; les ménages et les sociétés privées achètent leurs matériaux chez les marchands de matériaux, et au comptoir de la Société (+${fmt((MARKET.rushRelief - 1) * 100)} %) à défaut. Aucune sortie pendant les ${fmt(MERCHANTS.graceMonths)} premiers mois ; ensuite un commerçant sort après ${fmt(MERCHANTS.lossMonths)} mois de pertes d’affilée (sa marge du mois ne paie pas ses places, ses vendeurs et son salaire), si son patrimoine passe sous zéro (stock compté à ${fmt(MERCHANTS.exitBuyback * 100)} %) ou s’il ne vend rien pendant ${fmt(MERCHANTS.exitNoSalesWeeks)} semaines. Les négociants sont en pause.`);
   return html;
+}
+// Échanges par marché : pour chaque marché et chaque bien des quatre dernières semaines, la demande, les ventes, la demande non satisfaite, les recettes,
+// et le réassort des commerçants (demandé, reçu, acheté aux producteurs, à la Société, non obtenu, transmis à la prévision de la Société)
+function marketTradeHtml() {
+  const ms = Object.values(state.markets || {});
+  if (!ms.length) return '<h3>Échanges par marché</h3>' + note('Aucun marché.');
+  let html = '<h3>Échanges par marché</h3>';
+  const W = 4;
+  const goodsOf = m => [...new Set([...(m.tradeHist || []).slice(0, W - 1), m.tradeWeek || {}].flatMap(w => Object.keys(w)).concat(merchantsAt(m).flatMap(x => MERCHANTS.specialties[x.specialty])))].filter(g => GOODS[g]);
+  for (const m of ms) {
+    html += `<h4>${marketName(m)}</h4>`;
+    for (const zone of ['shops', 'depots']) {
+      const goods = goodsOf(m).filter(g => (specialtyOf(g) === 'materials') === (zone === 'depots') && (merchantsAt(m).some(x => MERCHANTS.specialties[x.specialty].includes(g) && merchantZone(x) === zone) || marketPeriod(m, g, 'demand', W) > 0));
+      const used = zone === 'depots' ? placesUsedDepots(m) : placesUsedShops(m), total = zone === 'depots' ? (m.depots || 0) : (m.shops || 0), q = (zone === 'depots' ? m.depotQueue : m.shopQueue) || [];
+      html += `<p><b>${zone === 'depots' ? 'Dépôts (matériaux)' : 'Boutiques (vivres, biens de consommation)'}</b> : ${fmt(used)} occupé${used > 1 ? 's' : ''} sur ${fmt(total)}, ${fmt(Math.max(0, total - used))} libre${total - used > 1 ? 's' : ''}, ${fmt(q.length)} candidat${q.length > 1 ? 's' : ''} en file.</p>`;
+      if (!goods.length) { html += note('Aucun échange.'); continue; }
+      html += '<table class="grid"><tr><th>Bien</th><th>Demande</th><th>Ventes</th><th>Non satisfaite</th><th>Recettes</th><th>Stock des commerçants</th><th>Couverture</th><th>Réassort demandé</th><th>Reçu</th><th>Aux producteurs</th><th>À la Société</th><th>Non obtenu</th><th>Transmis à la Société</th></tr>';
+      for (const g of goods) {
+        const dem = marketPeriod(m, g, 'demand', W), sold = marketPeriod(m, g, 'sold', W), unmet = marketPeriod(m, g, 'unmet', W), rev = marketPeriod(m, g, 'revenue', W);
+        const stock = merchantsAt(m).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0), weekly = sold / W;
+        const cover = weekly > 1e-9 ? stock / weekly : null;
+        const u = GOODS[g].unit;
+        html += `<tr><td>${GOODS[g].name}</td><td>${fmt(dem)} ${u}</td><td>${fmt(sold)} ${u}</td><td class="${unmet > 1e-6 ? 'warn' : ''}">${fmt(unmet)} ${u}</td><td>${fmt(rev)}</td><td>${fmt(stock)} ${u}</td><td>${cover === null ? '—' : fmt(cover) + ' sem.'}</td>`
+          + `<td>${fmt(marketSupplyPeriod(m, g, 'requested', W))}</td><td>${fmt(marketSupplyPeriod(m, g, 'delivered', W))}</td><td>${fmt(marketSupplyPeriod(m, g, 'producers', W))}</td><td>${fmt(marketSupplyPeriod(m, g, 'distribution', W))}</td><td class="${marketSupplyPeriod(m, g, 'unfilled', W) > 1e-6 ? 'warn' : ''}">${fmt(marketSupplyPeriod(m, g, 'unfilled', W))}</td><td>${fmt(marketSupplyPeriod(m, g, 'signalSnd', W))}</td></tr>`;
+      }
+      html += '</table>';
+    }
+  }
+  return html + note(`Quatre dernières semaines, en unités du bien. Demande : ce que les ménages et les sociétés privées ont voulu acheter chez les marchands (une demande bloquée faute de stock compte) ; ventes : ce que les marchands ont vendu ; recettes : en monnaie. Réassort : ce que les commerçants ont demandé aux producteurs et à la ${DISTRIBUTION.name}, ce qu’ils ont reçu, ce qu’ils n’ont pas obtenu et ce qui est transmis à la prévision de la Société (importations sous licence de commerçant). Un lot de boutiques et de dépôts qui manque se règle par une extension de marché (Chantiers).`);
 }
 // Participations publiques : toutes les entreprises publiques sur une page ; les leviers sur la ligne de chaque site
 // Résumé des Participations publiques : le portefeuille de l'État en un coup d'œil

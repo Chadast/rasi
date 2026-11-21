@@ -268,7 +268,7 @@ function economySummary() {
     html += '</table><h3>Commerçants</h3><table>';
     html += row('Ventes aux ménages', fmt(hh.traderSales * m) + ' / mois');
     html += row('Marge', fmt(hh.traderMargin * m) + ' / mois');
-    html += row('Commerçants', `${fmtP(merchantCount())} dont ${fmtP(negociantCount())} négociant${negociantCount() > 1 ? 's' : ''}`);
+    html += row('Commerçants', `${fmtP(merchantCount())} dont ${fmtP((state.merchants || []).filter(x => x.specialty === 'materials').length)} marchand${(state.merchants || []).filter(x => x.specialty === 'materials').length > 1 ? 's' : ''} de matériaux`);
     html += '</table>' + note('Le détail (marchés, places, prix de chacun) est au Commerce, page « Marché intérieur ».') + '</div></div>';
   }
   // Secteur privé : sociétés financées par l'épargne (les friches se reprennent aux Participations publiques)

@@ -19,6 +19,8 @@ Ce que tu as vu dans l'archive : des marchands de matériaux qui ne vendent rien
 - **Archive** (« zones de commerce ») : les marchands de matériaux tiennent des dépôts, les autres des boutiques, mais le marché ne crée un dépôt que si l'un des 10 commerçants de départ tirés est un marchand de matériaux (un profil sur dix). Le plus souvent, aucun dépôt.
 - **Correction** : `MARKET.capitalDepots: 2` (deux dépôts au marché de la capitale dès 1860) et, parmi les commerçants de départ, deux marchands de matériaux qui les prennent. Les spécialités de l'archive (calcaire, briques, argile, outils en plus du bois) se reprennent avec.
 
+**Fait dans R2 (21 novembre)** : `MARKET.capitalDepots` 2, deux dépôts à la capitale dès 1860, deux marchands de matériaux parmi les dix commerçants de départ (capital 1 000, `TRADERS.startCash` 6 000), zones boutiques et dépôts avec leurs files, spécialité « bois et matériaux » élargie (bois brut, bois scié, calcaire, briques, argile, outils).
+
 ## 2. Faillites trop tôt
 
 - Règles d'aujourd'hui : un commerçant sort sous la moitié de son capital de départ (`MERCHANTS.exitBelow` 250 pour 500), stock compté à 50 %, ou après 8 semaines d'affilée sans rien vendre (`exitNoSalesWeeks`).
@@ -29,6 +31,8 @@ Ce que tu as vu dans l'archive : des marchands de matériaux qui ne vendent rien
   - ensuite, sortie après **six mois de pertes d'affilée** (marge moins loyer, vendeurs et son salaire), ou si son patrimoine passe sous zéro ;
   - la sortie « 8 semaines sans vente » passe à **26 semaines** ;
   - capital de départ d'un marchand de dépôt : de quoi remplir la moitié du dépôt et payer 3 mois de frais (environ 1 000 au lieu de 500). Il vient du même apport des colons de 1860 (le total apporté change donc un peu : à valider avec les autres réglages du départ).
+
+**Fait dans R2** : six mois de grâce, sortie après six mois de pertes d'affilée (marge du mois moins places, vendeurs et salaire du commerçant), patrimoine sous zéro, 26 semaines sans vente ; `exitBelow` supprimé. **À surveiller** : avec les ventes actuelles des commerçants (quelques centaines par semaine pour tout le pays, la plupart des vivres étant mangés en nature par les indépendants), la marge ne paie pas le salaire du commerçant : dans la partie sans joueur, tous les commerçants sortent à la fin de la grâce (voir le compte rendu du lot R2).
 
 ## 3. Les matériaux contournent les marchands (tranché)
 
@@ -46,6 +50,8 @@ Proposition : **les ménages et les sociétés privées achètent leurs matéria
 
 **Décidé le 21 novembre** : les ménages et le privé passent par les marchands de matériaux, l'État garde la Société nationale.
 
+**Fait dans R2** : les ménages (construction et entretien des places) et les chantiers des sociétés privées achètent leurs matériaux chez les marchands de matériaux du marché de leur case, sinon au comptoir de la Société à +25 % ; l'État garde la Société nationale ; les intrants des ateliers ne changent pas (`buyMaterials`).
+
 ## 4. Négociants dès la première semaine
 
 - Un commerçant devient négociant quand son patrimoine dépasse le coût d'une ferme plus trois mois de ses salaires (`negociantThreshold`, environ 5 957).
@@ -61,12 +67,16 @@ Proposition : **les ménages et les sociétés privées achètent leurs matéria
 - Les négociants de la vraie base ont cassé cette mécanique : ils l'étaient dès la première semaine, grâce au stock du premier navire.
 - À concevoir : la taille d'un « navire entier » (le capital qu'il faut), la durée et le coût du voyage d'achat, le délai d'information pour chaque pays (et pour la Société elle-même), et ce que deviennent les commandes groupées quand les navires arrivent (la logistique du port).
 
+**Fait dans R2** : `MERCHANTS.negociants: false`, les négociants d'une partie antérieure redeviennent commerçants ; le code reste pour R12.
+
 ## 5. Le marchand de biens de consommation qui entre et sort en boucle
 
 - Un candidat entre quand la demande non servie d'un marché dépasse 300 par mois et qu'il pourra vivre de sa part (`entryUnservedMonth`, `unservedGoods`).
 - Les biens de consommation s'importent, donc la demande non servie les compte comme « disponibles ». Mais un commerçant ne peut importer qu'avec une licence « Commerçants » pour ce bien, que personne n'a demandée. Il entre, n'a rien à vendre, sort après 8 semaines sans vente, et le suivant entre aussitôt : une boucle de 16 semaines, observée sur la partie de 78 semaines.
 - **Correction (validée le 21 novembre)** : un bien importable ne compte dans la demande non servie que si les commerçants ont une licence pour lui (ou si sa famille est en régime libre). Sinon, la demande non servie dépose une demande de licence « Commerçants » au Commerce (le dossier existe déjà), et le candidat attend la licence.
 - Il y a bien **deux licences** : la **licence d'importateur** (la Société nationale, seule importatrice ; plus tard le négociant, qui affrète lui-même) et la **licence de commerçant** (le droit de vendre un bien importé, que la Société importe pour lui sur sa prévision).
+
+**Fait dans R2** : un bien importable ne compte dans la demande non servie que s'il a une licence de commerçant (ou famille en régime libre) ; sinon la demande dépose la demande de licence « Commerçants » au Commerce (`unservedCounts`, `merchantLicenseRequests`). Dans la partie sans joueur de 3 ans, la licence des biens de consommation reste en attente au Commerce (mode « cas par cas ») et aucun candidat ne boucle. Suivi des échanges par marché : page « Échanges par marché ».
 
 ## 6. Prix et production qui oscillent (à étudier)
 

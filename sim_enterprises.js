@@ -593,7 +593,7 @@ function sndForecastImports() {
     if (need * GOODS[g].importPrice < TRADERS.minImportValue) continue;
     // Ce que les commerçants demandent s'importe sous licence du Commerce, qui en accorde la part qu'il veut
     const open = licOpen('traders', g);
-    if (open) { if (open.status === 'pending') snd.forecast[g].blocked = 'licence d’importation des commerçants en attente au Commerce'; continue; }
+    if (open) { if (open.status === 'pending') snd.forecast[g].blocked = 'licence de commerçant en attente au Commerce'; continue; }
     const before = state.licenses.length;
     requestLicense('traders', g, need, weekly * WEEKS_PER_MONTH);
     snd.forecast[g].blocked = state.licenses.length > before ? 'licence demandée au Commerce' : 'licence refusée récemment';

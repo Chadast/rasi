@@ -186,7 +186,7 @@ function requestLicense(key, g, minQty, monthly, depotId = null) {
   // On garde toutes les demandes en attente et les 40 dernières décisions
   let kept = 0;
   state.licenses = state.licenses.filter(x => x.status === 'pending' || x.toShip > 0.5 || kept++ < 40);
-  addLog(`Commerce : demande de licence d’importation (${l.name}) : ${cargo(g, qty)}, ${fmt(months)} mois de besoins.`);
+  addLog(`Commerce : demande de licence ${key === 'traders' ? 'de commerçant' : 'd’importation'} (${l.name}) : ${cargo(g, qty)}, ${fmt(months)} mois de besoins.`);
   const reg = regimeOf(g);
   if (reg === 'open') return void decideLicense(l.id, 1); // bien libre : licence d'office
   if (reg === 'capped') return void decideLicense(l.id, Math.floor(capLeft(g)) >= 1 ? Math.min(1, capLeft(g) / qty) : 0); // dans le plafond du mois

@@ -369,7 +369,9 @@ function workSites() {
     let matCap = 1;
     const capOf = {};
     for (const m in p.materials) {
-      const fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : d.stock[m] || 0; // la commission en apporte encore : on l'attend
+      let fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : d.stock[m] || 0; // la commission en apporte encore : on l'attend
+      // Une société privée achète ses matériaux chez les marchands de matériaux (sinon au comptoir de la Société nationale) : lot R2
+      if (p.private) fromDepot += materialAvailableNear(cellAt(p.x, p.y), m);
       capOf[m] = (p.consumed[m] + fromDepot + giftOn(p, m)) / p.materials[m];
       matCap = Math.min(matCap, capOf[m]);
     }
@@ -377,6 +379,7 @@ function workSites() {
     if (matCap < Math.min(laborCap, 1) - 1e-9) {
       for (const m in p.materials) {
         if (capOf[m] > matCap + 1e-9) continue;
+        if (p.private) { blockers.push(`manque ${ofGood(m)} chez les marchands de matériaux et au comptoir de la Société nationale`); continue; }
         const w = materialWhere(m, d);
         const u = GOODS[m].unit;
         const where = [w.road >= 0.5 && `${fmt(w.road)} ${u} en route`, w.port >= 0.5 && `${fmt(w.port)} ${u} en entrepôt`, w.sea >= 0.5 && `${fmt(w.sea)} ${u} en mer`].filter(Boolean);
@@ -387,14 +390,22 @@ function workSites() {
     const advanced = next > before + 1e-9;
     for (const m in p.materials) {
       const use = next * p.materials[m] - p.consumed[m];
+      if (p.private && use <= 1e-9 && p.materials[m] - p.consumed[m] > 1e-6) {
+        // Chantier privé bloqué faute de ce matériau : sa demande de la semaine reste, c'est le signal des marchands de matériaux
+        buyMaterials(cellAt(p.x, p.y), m, 0, 0, Math.min(p.materials[m] - p.consumed[m], privateWeeklyNeed(p, m)));
+      }
       if (use > 0) {
         const gift = Math.min(use, giftOn(p, m)); // livré par la commission : rien à payer
         if (gift > 0) p.gift[m] -= gift;
-        d.stock[m] = Math.max(0, (d.stock[m] || 0) - (use - gift)); p.consumed[m] += use;
+        const bought = use - gift;
+        const fromDepot = p.private ? Math.min(bought, d.stock[m] || 0) : bought; // une société privée prend d'abord ce qui est déjà sur le chantier (parties antérieures)
+        d.stock[m] = Math.max(0, (d.stock[m] || 0) - fromDepot); p.consumed[m] += use;
         gflow(m, p.private ? 'private' : 'state', use);
         gflow(m, 'build', use); // la construction : demande projetée des matériaux
-        // Les matériaux sont achetés à leur propriétaire (producteur ou Société de distribution) : par l'État, ou par la société privée
-        const cost = use - gift > 1e-9 ? buyGoods(m, use - gift, d) : 0;
+        // Les matériaux sont achetés à leur propriétaire (producteur ou Société de distribution) : par l'État ; une société privée
+        // achète chez les marchands de matériaux du marché de sa case, sinon au comptoir de la Société nationale (+25 %) : lot R2
+        let cost = fromDepot > 1e-9 ? buyGoods(m, fromDepot, d) : 0;
+        if (p.private && bought - fromDepot > 1e-9) { const need = bought - fromDepot; cost += buyMaterials(cellAt(p.x, p.y), m, need, Infinity, Math.max(need, Math.min(p.materials[m] - p.consumed[m] + use, privateWeeklyNeed(p, m)))).paid; }
         p.spent += cost;
         payProject(p, cost);
       }

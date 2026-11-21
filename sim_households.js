@@ -100,9 +100,10 @@ function housingSites() {
 // Matériaux à portée d'une case : les entrepôts à moins de quelques jours de charrette, les plus proches d'abord
 const reachableWarehouses = c => byDistanceFrom(c, warehouses().filter(w => cartDays(cellOf(w), c) <= HOUSING.reachCartDays));
 const placeCost = () => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * sndPrice(g), 0);
+// Les matériaux du logement s'achètent chez les marchands de matériaux du marché de la case, sinon au comptoir de la Société (lot R2) : voir sim_market.js
 // Le prix le plus haut auquel un bien s'achète à portée d'une case : aux producteurs (prix du marché) ou à la Société (prix rendu au dépôt)
 const priceNear = (c, g) => Math.max(marketPrice(g), sndPrice(g), ...reachableWarehouses(c).map(w => sndPrice(g, w)));
-const placeCostAt = c => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * priceNear(c, g), 0);
+const placeCostAt = c => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * materialPriceNear(c, g), 0);
 // Prend des matériaux dans les entrepôts à portée et les achète à leurs propriétaires, dans la limite d'un budget ; renvoie ce qui a été payé
 function takeMaterials(c, g, qty, budget = Infinity) {
   let left = qty, paid = 0;
@@ -116,7 +117,7 @@ function takeMaterials(c, g, qty, budget = Infinity) {
   }
   return { got: qty - left, paid };
 }
-const availableNear = (c, g) => reachableWarehouses(c).reduce((t, w) => t + Math.max(0, freeStock(w, g)), 0);
+const availableNear = (c, g) => materialAvailableNear(c, g);
 // Chaque semaine : les ménages bâtissent des places là où il en manque (épargne et bois permettant), entretiennent le stock ;
 // le quai entretient ses abris. Sans épargne ou sans bois : habitat précaire (mécontentement, déjà compté).
 function housingWeek() {
@@ -136,8 +137,8 @@ function housingWeek() {
       const need = n * share;
       let ok = 1;
       for (const [g, q] of Object.entries(H.perPlace)) {
-        const want = need * q, can = Math.min(want, availableNear(c, g), budget / Math.max(1e-9, priceNear(c, g)));
-        const r = can > 1e-9 ? takeMaterials(c, g, can, budget) : { got: 0, paid: 0 };
+        const want = need * q, can = Math.min(want, availableNear(c, g), budget / Math.max(1e-9, materialPriceNear(c, g)));
+        const r = buyMaterials(c, g, can, budget, want);
         spend(r.paid); rec.upkeepCost += r.paid;
         gflow(g, 'housing', r.got);
         ok = Math.min(ok, want > 0 ? r.got / want : 1);
@@ -157,13 +158,16 @@ function housingWeek() {
     const unit = placeCostAt(x.c); // au prix le plus haut à portée : les ménages ne dépensent jamais plus que leur poste logement
     let n = Math.min(want, x.deficit + Math.ceil(x.c.pop * H.vacancy), x.room);
     n = Math.min(n, Math.floor(budget / Math.max(1e-9, unit)));
+    const nWanted = n;
     for (const [g, q] of Object.entries(H.perPlace)) n = Math.min(n, Math.floor(availableNear(x.c, g) / q));
+    // Des places qu'on ne peut pas bâtir faute de matériaux à portée : la demande reste, c'est le signal des marchands (et de la Société nationale)
+    if (n < nWanted) for (const [g, q] of Object.entries(H.perPlace)) buyMaterials(x.c, g, 0, 0, (nWanted - n) * q);
     if (n <= 0) {
       rec.why = rec.why || (budget < unit ? 'poste logement des ménages insuffisant' : `bois à portée insuffisant en ${cellName(x.c)} (${Object.keys(H.perPlace).map(g => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))}`).join(', ')})`);
       continue;
     }
     for (const [g, q] of Object.entries(H.perPlace)) {
-      const r = takeMaterials(x.c, g, n * q, budget);
+      const r = buyMaterials(x.c, g, n * q, budget);
       spend(r.paid); rec.cost += r.paid;
       gflow(g, 'housing', r.got);
     }

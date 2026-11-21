@@ -83,9 +83,39 @@ function migrateIndustryMines() {
   if (D) for (const [a, b] of [['economy:light', 'industry:light'], ['economy:heavy', 'industry:heavy'], ['economy:mining', 'mines:quarries']]) if (D[a] && !D[b]) { D[b] = D[a]; delete D[a]; }
 }
 
+// Lot R2 (chaîne commerciale), une seule fois : chaque marché reçoit ses deux files (boutiques, dépôts) ; le marché de la capitale
+// reçoit 2 dépôts s'il n'en a aucun ; un marchand de matériaux passe ses places aux dépôts, les autres aux boutiques (le marché gagne
+// des places si le stock dépasse la capacité convertie) ; la grâce compte depuis l'installation, les pertes depuis le chargement ;
+// les négociants redeviennent commerçants (fonction en pause).
+function migrateCommerceR2() {
+  if (state.commerceR2) return;
+  state.commerceR2 = true;
+  state.markets = state.markets || {}; state.merchants = state.merchants || [];
+  let moved = 0, negos = 0;
+  for (const m of Object.values(state.markets)) {
+    const old = Array.isArray(m.queue) ? m.queue : [];
+    m.shopQueue = [...(m.shopQueue || []), ...old.filter(x => x.specialty !== 'materials')];
+    m.depotQueue = [...(m.depotQueue || []), ...old.filter(x => x.specialty === 'materials')];
+    delete m.queue;
+    m.tradeWeek = m.tradeWeek || {}; m.tradeHist = m.tradeHist || []; m.supplyWeek = m.supplyWeek || {}; m.supplyHist = m.supplyHist || [];
+    if (marketKey(cellAt(state.landing.x, state.landing.y)) === m.key && !(m.depots > 0)) m.depots = MARKET.capitalDepots;
+  }
+  for (const x of state.merchants) {
+    x.shops = x.shops || 0; x.depots = x.depots || 0;
+    const slots = x.shops + x.depots, stockT = merchantStockT(x), m = state.markets[x.market];
+    if (x.specialty === 'materials') { if (x.shops > 0) moved++; x.shops = 0; x.depots = Math.max(slots, Math.ceil(stockT / MARKET.depotT)); }
+    else { x.depots = 0; x.shops = Math.max(slots, Math.ceil(stockT / MARKET.shopT)); }
+    if (m) { m.shops = Math.max(placesUsedShops(m), m.shops || 0); m.depots = Math.max(placesUsedDepots(m), m.depots || 0); }
+    if (x.negociant) { x.negociant = false; negos++; }
+    x.lossMonths = 0; x.monthMargin = 0; x.monthCost = 0; x.monthWeeks = 0;
+  }
+  for (const m of Object.values(state.markets)) { m.shops = Math.max(placesUsedShops(m), m.shops || 0); m.depots = Math.max(placesUsedDepots(m), m.depots || 0); }
+  addLog(`Commerce : les marchés ont deux zones, des boutiques (vivres, biens de consommation) et des dépôts (matériaux) ; les ménages et le privé achètent leurs matériaux chez les marchands ; une sortie demande six mois de pertes d’affilée${negos ? `, et ${fmtP(negos)} négociant${negos > 1 ? 's redeviennent' : ' redevient'} commerçant${negos > 1 ? 's' : ''} (fonction en pause)` : ''}.`);
+}
+
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 24; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 25; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -126,6 +156,7 @@ function applyState(s) {
   if (fromVersion < 17 && !state.hqGranted) state.hqGranted = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
   if (fromVersion < 24) migrateFounding();
   migrateIndustryMines();
+  migrateCommerceR2();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

@@ -85,7 +85,7 @@ function computeAlerts() {
     }
   }
   for (const p of state.projects) {
-    if (p.status !== 'active' || p.type === 'road') continue;
+    if (p.status !== 'active' || p.type === 'road' || p.private) continue; // un chantier privé achète chez les marchands (R2)
     const weeks = Math.max(1, projectPlan(p).minWeeks || 1);
     for (const m in p.materials) {
       const left = p.materials[m] - (p.consumed[m] || 0);
@@ -206,7 +206,9 @@ function housingAlerts() {
 function marketAlerts() {
   const out = [];
   for (const m of Object.values(state.markets || {})) {
-    if (m.queue.length && placesUsed(m) >= placesTotal(m)) out.push({ key: 'mfull:' + m.key, level: 1, text: `${marketName(m)} plein : ${fmt(m.queue.length)} candidat${m.queue.length > 1 ? 's' : ''} en file d’attente (bâtir une extension de marché).`, go: goTo('construction') });
+    // Une file qui attend dans une zone pleine : il faut l'extension de cette zone (10 boutiques ou 2 dépôts)
+    for (const [q, used, total, zone, ext] of [[m.shopQueue || [], placesUsedShops(m), m.shops || 0, 'boutiques', 'Extension de marché (10 boutiques)'], [m.depotQueue || [], placesUsedDepots(m), m.depots || 0, 'dépôts', 'Extension de marché (2 dépôts)']])
+      if (q.length && used >= total) out.push({ key: 'mfull:' + zone + ':' + m.key, level: 1, text: `${marketName(m)} : zone des ${zone} pleine, ${fmt(q.length)} candidat${q.length > 1 ? 's' : ''} en file d’attente (bâtir « ${ext} »).`, go: goTo('construction') });
     if (!merchantsAt(m).length && (marketCell(m).pop || 0) > 0) out.push({ key: 'mnone:' + m.key, level: 1, text: `${marketName(m)} sans commerçant${placesTotal(m) ? '' : ' ni place aménagée'} : la Société nationale y tient un comptoir de dépannage (+${fmt((MARKET.rushRelief - 1) * 100)} %).`, go: goTo('commerce', 'Marché intérieur') });
   }
   return out;

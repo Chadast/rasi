@@ -235,7 +235,7 @@ function cellHtml(c) {
     html += row('Depuis le port', formatTravel(travelDays(cellOf(portDepot()), c)));
   }
   html += '</table>';
-  { const m = (state.markets || {})[idx(c.x, c.y)]; if (m) { const neg = merchantsAt(m).filter(x => x.negociant); html += `<p>${marketName(m)} : ${fmtP(merchantsAt(m).length)} commerçant${merchantsAt(m).length > 1 ? 's' : ''}, ${fmt(placesUsed(m))} places sur ${fmt(placesTotal(m))}${neg.length ? `. Négociant${neg.length > 1 ? 's' : ''} : ${neg.map(x => `<b>${x.name}</b>`).join(', ')}` : ''}.</p>`; } }
+  { const m = (state.markets || {})[idx(c.x, c.y)]; if (m) { html += `<p>${marketName(m)} : ${fmtP(merchantsAt(m).length)} commerçant${merchantsAt(m).length > 1 ? 's' : ''}, ${fmt(placesUsedShops(m))} boutiques sur ${fmt(m.shops || 0)} et ${fmt(placesUsedDepots(m))} dépôts sur ${fmt(m.depots || 0)}.</p>`; } }
   if (c.x === state.landing.x && c.y === state.landing.y) html += note('Site de débarquement des colons, près de l’embouchure du fleuve. Ils y logent ; la préfecture, la police et la douane y siègent.');
   if (c.road) html += note('Une piste traverse cette case.');
   const stage = state.stages.find(s => s.x === c.x && s.y === c.y);

@@ -48,12 +48,18 @@ const TRADERS = {
   margin: 0.08,                   // marge des commerçants sur ce qu'ils revendent
   stockWeeks: 4,                  // stock visé par les commerçants (semaines de ventes)
   minImportValue: 300,            // pas de navire pour moins que cela
-  startCash: 5000,                // fonds de roulement des commerçants en 1860 (apporté avec les colons)
+  startCash: 6000,                // fonds de roulement des commerçants en 1860 (apporté avec les colons) : 8 boutiques à 500 et 2 dépôts à 1 000
 };
 // Commerçants individuels (v2 finale, lot 6) : chacun sa caisse, ses boutiques, sa marge ; ils achètent à la Société nationale et aux producteurs
 const MERCHANTS = {
-  startCount: 10,            // les 5 000 apportés en 1860 : 10 commerçants à 500, installés au marché de la capitale
-  startCapital: 500,         // capital de départ d'un commerçant
+  startCount: 10,            // les 6 000 apportés en 1860 : 8 commerçants de boutique à 500 et 2 marchands de matériaux à 1 000, installés au marché de la capitale
+  startDepots: 2,            // dont 2 marchands de matériaux, qui prennent les 2 dépôts de départ (MARKET.capitalDepots)
+  startCapital: 500,         // capital de départ d'un commerçant de boutique
+  depotCapital: 1000,        // capital d'un marchand de matériaux (dépôt de 50 t) : la moitié d'un dépôt et 3 mois de frais
+  graceMonths: 6,            // six mois de grâce après l'installation : aucune sortie (sauf une place reprise pour loyers impayés)
+  lossMonths: 6,             // ensuite, sortie après 6 mois de pertes d'affilée (marge du mois moins loyers, vendeurs et son salaire)
+  negociants: false,         // fonctions de négociant en pause (lot R12) : plus aucun commerçant ne le devient
+  seedGoods: ['food', 'fish', 'consumerGoods', 'soap', 'palmOil', 'rawWood', 'sawnWood'], // l'amorce de la première semaine ne remplit pas de stock de calcaire, briques, argile, outils
   license: 100,              // licence demandée au Commerce
   entryUnservedMonth: 300,   // un candidat se présente quand la demande non servie d'un marché dépasse 300 par mois…
   entryMarginCover: 2,       // … et que la marge de référence sur sa part attendue (ventes de la spécialité et ce qui manque, partagées entre les places) paie deux fois sa place (il vit de l'autre moitié)
@@ -63,14 +69,13 @@ const MERCHANTS = {
   marginBounds: [0.03, 0.25],
   stockWeeksRange: [2, 6],   // semaines de stock visées, tirées au hasard
   refSalesPerPostMonth: 2500,// ventes de référence par poste (commerçant ou vendeur)
-  exitBelow: 250,            // sort de la course sous la moitié de son capital de départ (caisse et stock)
-  exitBuyback: 0.5,          // son stock est racheté à 50 % du prix du marché (par la Société nationale) ; le test de sortie le compte à ce prix
-  exitNoSalesWeeks: 8,       // un commerçant qui n'a rien vendu pendant 8 semaines d'affilée sort de la course, quel que soit son patrimoine
+  exitBuyback: 0.5,          // son stock est racheté à 50 % du prix du marché (par la Société nationale) ; le test de sortie (patrimoine sous zéro) le compte à ce prix
+  exitNoSalesWeeks: 26,      // un commerçant qui n'a rien vendu pendant 26 semaines d'affilée sort de la course (après sa grâce), quel que soit son patrimoine
   ownerDrawQ: 1,             // le commerçant vit de sa marge : la moitié de la marge de la semaine, au plus un salaire Q
   keepWeeks: 1,              // fonds de roulement gardé en caisse avant le réassort : une semaine de frais fixes (place, vendeurs, son salaire)
   expandStockShare: 0.5,     // pour prendre une place de plus, il faut de quoi en remplir la moitié, plus 4 semaines de frais fixes
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
-  specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood'] },
+  specialties: { food: ['food', 'fish'], goods: ['consumerGoods', 'soap', 'palmOil'], materials: ['rawWood', 'sawnWood', 'limestone', 'bricks', 'clay', 'tools'] },
   specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
 };
 // Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine sous la parité import (plafond).
@@ -87,10 +92,11 @@ const DOMESTIC_PRICE = {
   histMonths: 24,            // courbe sur 2 ans (un point par mois)
   costWeeks: 8,              // coût de revient moyen des producteurs : sur les 8 dernières semaines
 };
-// Marchés : propriété publique du district ; places louées à la semaine ; boutiques (5 t) et dépôts (50 t)
+// Marchés : propriété publique du district ; places louées à la semaine ; deux zones : boutiques (5 t : vivres, biens de consommation) et dépôts (50 t : matériaux)
 const MARKET = {
   placeRentWeek: 10,         // loyer d'une place, par semaine
-  capitalShops: 20,          // marché de départ : 20 places à la capitale
+  capitalShops: 20,          // marché de départ : 20 boutiques à la capitale…
+  capitalDepots: 2,          // … et 2 dépôts (zone des matériaux)
   townShops: 0,              // un nouveau bourg a son terrain de marché, à aménager (extension)
   shopT: 5, depotT: 50,      // capacité d'une boutique (12 m², 25 m² avec les allées) et d'un dépôt de bois (100 m², 300 m²)
   maxShare: 0.25,            // un commerçant ne tient pas plus de 25 % des places d'un marché

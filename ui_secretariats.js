@@ -25,7 +25,7 @@ const SECRETARIATS = {
     ['Politique commerciale', ['@fn:tradePolicy']],
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
-    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Prix intérieurs', ['@fn:domesticPrices']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
+    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Échanges par marché', ['@fn:marketTrade']], ['Prix intérieurs', ['@fn:domesticPrices']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
     ['Contrats', [['En cours', ['@fn:stateContracts']], ['Accords commerciaux', ['Accords commerciaux']]]],
   ],
   transport: [
@@ -131,6 +131,7 @@ const SEC_FN = {
   marketFiles: () => marketFilesHtml(),
   transit: () => transitHtml(),
   merchants: () => merchantsHtml(),
+  marketTrade: () => marketTradeHtml(),
   domesticPrices: () => domesticPricesHtml(),
   prospectTeam: () => prospectTeamHtml(),
   prospectCampaigns: () => prospectCampaignsHtml(),
@@ -209,7 +210,8 @@ const SEC_FN = {
   // Commerce : licences d'importation demandées par les entreprises et les commerçants
   licenses: () => {
     const L = state.licenses || [], pending = L.filter(l => l.status === 'pending');
-    let html = '<h3>Demandes en attente</h3>';
+    const twoLicences = note('Deux licences : la licence d’importateur (la Société nationale est seule importatrice) et la licence de commerçant (« Commerçants » : le droit de vendre un bien importé, que la Société importe sur la prévision des commerçants). Un bien importable ne compte dans la demande non servie d’un marché que si la licence de commerçant est accordée (ou la famille en régime libre) ; sinon la demande dépose ici sa demande.');
+    let html = '<h3>Demandes en attente</h3>' + twoLicences;
     html += pending.length ? '<table class="grid"><tr><th>Demandeur</th><th>Produit</th><th>Volume</th><th>Couverture</th><th>Valeur (sortie d’or)</th><th>Dans le pays</th><th>Décision</th></tr>'
       + pending.map(l => `<tr><td>${l.name}</td><td>${GOODS[l.good].name}</td><td>${cargo(l.good, l.qty)}</td><td>${fmt(l.months)} mois</td><td>${fmt(importQuote(l.good, l.qty).cost)}</td><td>${licenseContext(l.good)}</td>`
         + `<td>${licenseButtons(l)}</td></tr>`).join('') + '</table>'

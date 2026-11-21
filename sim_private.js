@@ -6,6 +6,8 @@
 const privateProjects = () => state.projects.filter(p => p.private && p.status === 'active');
 // Un chantier qui embauche et paie lui-même : celui d'une société privée, ou l'agrandissement financé par une entreprise publique
 const selfBuilt = p => p.private || !!p.entType;
+// Ce qu'un chantier privé achète par semaine d'un matériau, à son rythme minimal : sa demande aux marchands, même quand il est bloqué (lot R2)
+const privateWeeklyNeed = (p, g) => p.materials[g] / Math.max(1, projectPlan(p).minWeeks || 1);
 // Chantiers privés (correctifs avant la v3, lot 4) : autoconstruction, hors régie ; compteurs depuis le début de la partie
 // Chantiers privés lancés et achevés depuis le début de la partie (les projets achevés restent dans la liste)
 const privateStats = () => ({ started: state.projects.filter(p => p.private).length, done: state.projects.filter(p => p.private && p.status === 'done').length });

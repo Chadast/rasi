@@ -147,10 +147,11 @@ function stockTargets() {
   for (const p of state.projects) {
     if (p.status !== 'active' || p.type === 'road' || !p.depotId || p.hold) continue; // un chantier suspendu faute de fonds ne réclame rien
     const d = depotById(p.depotId);
+    const buysAtMerchants = !!p.private; // une société privée achète ses matériaux chez les marchands (R2) : la logistique ne les lui livre plus
     const weeksLeft = Math.max(1, projectPlan(p).minWeeks * (1 - p.progress));
     const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / weeksLeft);
     const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
-    for (const m in p.materials) add(d, m, Math.max(0, p.materials[m] - p.consumed[m] - commissionCover(p, m)) * share, p.id, false, false, lic); // moins ce que la commission apporte
+    if (!buysAtMerchants) for (const m in p.materials) add(d, m, Math.max(0, p.materials[m] - p.consumed[m] - commissionCover(p, m)) * share, p.id, false, false, lic); // moins ce que la commission apporte
     if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic);
   }
   // Objectifs annuels : d'octobre à décembre, les matériaux des premiers chantiers prévus attendent au port d'arrivée
@@ -175,7 +176,7 @@ function stockTargets() {
     const site = housingSites()[0];
     const w = site && reachableWarehouses(site.c)[0];
     const upkeep = Object.values(state.places || {}).reduce((t, n) => t + n, 0) * HOUSING.upkeepYear / WEEKS_PER_YEAR * 4;
-    if (w) for (const [g, q] of Object.entries(HOUSING.perPlace)) add(w, g, (want + upkeep) * q);
+    if (w) for (const [g, q] of Object.entries(HOUSING.perPlace)) add(w, g, (want + upkeep) * q); // le stock du comptoir de dépannage ; les marchands de matériaux s'y réassortissent (R2)
     for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', (QUAY_SHEDS[portLevel(P)] || 0) / WEEKS_PER_MONTH * 4);
   }
   // Recherche : quelques semaines des biens des essais des programmes qui travaillent (plus la traversée s'ils s'importent), à son dépôt

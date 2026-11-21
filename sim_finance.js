@@ -841,7 +841,7 @@ function moneyAccounts() {
     snt: state.snt ? state.snt.cash : 0,
     firms: (state.firms || []).reduce((t, x) => t + x.cash, 0),
     traders: ((state.traders || {}).cash || 0) + (state.merchants || []).reduce((t, x) => t + x.cash, 0)
-      + Object.values(state.markets || {}).reduce((t, m) => t + m.queue.reduce((s, c) => s + c.cash, 0), 0),
+      + Object.values(state.markets || {}).reduce((t, m) => t + merchantQueue(m).reduce((s, c) => s + c.cash, 0), 0),
     households: (state.hoard || 0) + state.debt.reserve + (P.wages || 0) + (P.profits || 0) + (P.indep || 0) + (state.housingPurse || 0),
     owners: state.ownersCash || 0,
   };
