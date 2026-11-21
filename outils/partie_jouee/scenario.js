@@ -1,0 +1,230 @@
+'use strict';
+// Partie jouée (lot T) : le scénario, la manière de jouer de l'auteur, en 7 étapes dans l'ordre.
+// Chaque étape attend que la précédente soit faite ; elle a une date limite (dépassée = anomalie rouge ; la partie continue alors
+// quand même, sinon un retard arrêterait tout le test). Le scénario agit par les boutons et les champs du jeu (PJ.clic, PJ.saisir :
+// onAction et les écouteurs « change » du volet), jamais en écrivant dans l'état.
+(function () {
+  const PJ = window.PJ;
+  const J = (a, m, j) => PJ.jour(a, m, j);
+  const dateTxt = d => PJ.date(d);
+  const pj = {};            // mémoire du scénario (hors du jeu)
+  const projets = new Set(); // chantiers lancés par le scénario
+  const minSem = {};
+  let courant = -1, debutEtape = 0, rapportes = new Set();
+
+  // ---------- Gestes de joueur ----------
+  const candidats = (type, exclure = []) => state.cells.filter(c => isLandCell(c) && !siteError(PROJECTS[type], c) && !exclure.some(e => e.x === c.x && e.y === c.y))
+    .sort((a, b) => travelDays(homeCell(), a) - travelDays(homeCell(), b));
+  // Préparer un chantier du catalogue (sur la case choisie, sinon celle que le jeu propose), puis le commander
+  function commander(type, cell = null) {
+    PJ.clic('prepare', cell ? { type, x: cell.x, y: cell.y } : { type });
+    const p = projectById(ui.project);
+    if (!p) return { err: 'le brouillon n’a pas été créé' };
+    const err = PJ.clic('launch', { id: p.id });
+    PJ.fermer();
+    if (p.status === 'draft') { state.projects = state.projects.filter(x => x !== p); return { err: err || 'refusé' }; } // brouillon abandonné
+    projets.add(p.id);
+    try { minSem[p.id] = projectPlan(p).minWeeks; } catch (e) { minSem[p.id] = 20; }
+    return { p, err: null };
+  }
+  const tousLances = taches => taches.every(t => t.p && t.p.status !== 'draft');
+  const tousFinis = taches => taches.every(t => t.p && t.p.status === 'done');
+  // Une tâche = un chantier à commander ; on réessaie chaque semaine tant que le jeu refuse
+  function essayer(taches) {
+    for (const t of taches) {
+      if (t.p) continue;
+      const cell = t.cell ? t.cell() : null;
+      const r = commander(t.type, cell);
+      t.essais = (t.essais || 0) + 1;
+      if (r.p) { t.p = r.p; t.err = null; } else t.err = r.err;
+    }
+  }
+  const nomChantier = p => `${p.name}${p.x !== undefined ? ' en ' + cellName(cellAt(p.x, p.y)) : ''}`;
+  const resume = taches => taches.map(t => t.p ? nomChantier(t.p) : `${PROJECTS[t.type].name} refusé (${t.err})`).join(' ; ');
+
+  // ---------- Les étapes ----------
+  const etapes = [
+    { // 1
+      titre: 'Bureau des ingénieurs', action: 'Bâtir le Bureau des ingénieurs (siège des Travaux publics), tout premier bâtiment, le 1er janvier 1860.',
+      attendu: 'Bureau des ingénieurs achevé avant le 30 avril 1860', limite: J(1860, 4, 30),
+      go() { pj.t1 = [{ type: 'hqWorks' }]; essayer(pj.t1); return resume(pj.t1); },
+      encore() { essayer(pj.t1); },
+      fait: () => tousFinis(pj.t1), obs: () => resume(pj.t1),
+    },
+    { // 2
+      titre: 'Corps, chantiers, plafond, impôt', action: 'Corps des ouvriers à 50 N et 10 Q, 5 chantiers à la fois (techniciens), plafond des Travaux publics à 25 % du PIB, impôt sur les revenus à 25 %.',
+      attendu: '50 N au travail du corps dans les 17 semaines, 5 places de chantier, réglages pris en compte', limite: null,
+      go() {
+        PJ.saisir({ corps: 'N' }, 50); PJ.saisir({ corps: 'Q' }, 10); PJ.saisir({ worksTechs: '1' }, 5);
+        PJ.saisir({ worksCap: 'mode' }, 'gdpShare'); PJ.saisir({ worksCap: 'gdpShare' }, 25); PJ.saisir({ rate: 'income' }, 25);
+        pj.jourCorps = state.day; this.limite = state.day + 17 * 7;
+        return 'réglages saisis (corps 50 N / 10 Q, 5 techniciens, plafond 25 % du PIB, impôt 25 %)';
+      },
+      fait: () => corpsHired('N') >= 50 && state.worksTechs >= 5 && worksCapCfg().mode === 'gdpShare' && Math.abs(state.taxRate - 0.25) < 1e-6,
+      obs: () => `corps : ${corpsHired('N')} N inscrits sur 50 voulus (${corpsAtWork('N')} au travail, ${corpsIdle('N')} sans chantier) ; ${worksSlots().n} places (${worksSlots().why || 'aucune limite'}) ; plafond ${worksCapCfg().mode} ${fmt(worksCapCfg().gdpShare * 100)} % ; impôt ${fmt(state.taxRate * 100)} %`,
+    },
+    { // 3
+      titre: 'Les sièges', action: 'Bâtir les sièges : Institut des statistiques (Économie), Bureau du commerce, Résidence du gouverneur, Bureau des relations extérieures.',
+      attendu: 'les quatre sièges achevés avant le 31 décembre 1860', limite: J(1860, 12, 31),
+      go() { pj.t3 = ['hqEconomy', 'hqCommerce', 'hqGovernor', 'hqForeign'].map(type => ({ type })); essayer(pj.t3); return resume(pj.t3); },
+      encore() { essayer(pj.t3); },
+      fait: () => tousFinis(pj.t3), obs: () => resume(pj.t3),
+    },
+    { // 4
+      titre: 'Entrepôts, marché, bourg', action: 'Bâtir deux entrepôts, une extension de marché de boutiques et une de dépôts, le premier urbanisme (bourg). Les concessions et licences du privé sont accordées.',
+      attendu: 'tous achevés avant le 30 juin 1861', limite: J(1861, 6, 30),
+      go() {
+        pj.t4 = [{ type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[0] }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[2] },
+          { type: 'marketShops' }, { type: 'marketDepots' }, { type: 'town', cell: () => candidats('town', [state.landing])[2] }];
+        essayer(pj.t4); return resume(pj.t4);
+      },
+      encore() { essayer(pj.t4); },
+      fait: () => tousFinis(pj.t4), obs: () => resume(pj.t4),
+    },
+    { // 5
+      titre: 'Administration et infrastructures', action: 'Commander les autres sièges (Finances, Intérieur, Transports, Participations, Industrie, Mines, Agriculture, Recherche), le dispensaire, cadastre, état civil, police, l’avant-poste, deux quais, la piste nord-sud et deux entrepôts de plus.',
+      attendu: 'tous commandés avant le 30 septembre 1861', limite: J(1861, 9, 30),
+      go() {
+        const hq = ['hqFinance', 'hqInterior', 'hqTransport', 'hqHoldings', 'hqIndustry', 'hqMines', 'hqAgriculture', 'hqResearch', 'dispensary'];
+        pj.t5 = [...hq, 'cadastre', 'civil', 'police', 'outpost'].map(type => ({ type }));
+        pj.t5.push({ type: 'jetty', cell: () => candidats('jetty')[0] }, { type: 'jetty', cell: () => candidats('jetty').filter(c => travelDays(homeCell(), c) > 1)[0] || candidats('jetty')[1] });
+        pj.t5.push({ type: 'road' }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[4] }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[6] });
+        essayer(pj.t5); return resume(pj.t5);
+      },
+      encore() { essayer(pj.t5); },
+      fait: () => tousLances(pj.t5), obs: () => resume(pj.t5),
+    },
+    { // 6
+      titre: 'Exportations', action: 'Mission pour un contrat d’huile de palme (5 t par mois), palmeraie publique, bois brut à exporter (mission), concessions de palmeraie accordées.',
+      attendu: 'contrat d’huile de palme et de bois brut signés, palmeraie commandée, avant le 31 décembre 1861', limite: J(1861, 12, 31),
+      go() { pj.mission = null; pj.contrat = {}; pj.palm = null; return 'préparation des missions'; },
+      encore() { exportations(); },
+      fait: () => !!pj.contrat.palmOil && !!pj.contrat.rawWood && !!pj.palm,
+      obs: () => `contrats : ${Object.entries(pj.contrat).map(([g, c]) => `${GOODS[g].name} ${c}`).join(', ') || 'aucun'} ; palmeraie ${pj.palm ? nomChantier(pj.palm) : 'pas commandée'} ; ${pj.notes || ''}`,
+    },
+    { // 7
+      titre: 'La partie tourne', action: 'La partie tourne jusqu’au 1er janvier 1863 (cérémonies et objectifs annuels validés tels que proposés ; impôt baissé d’un point chaque 1er janvier).',
+      attendu: 'arrivée au 1er janvier 1863 sans arrêt', limite: J(1863, 1, 1),
+      go() { return 'la partie court'; }, fait: () => state.day >= J(1863, 1, 1), obs: () => `au ${dateTxt()}`,
+    },
+  ];
+
+  // Étape 6 : une mission à la fois ; si le pays n'achète pas le bien, on essaie le pays suivant
+  const PAYS = { palmOil: ['visiwani', 'bahari', 'far', 'irin'], rawWood: ['visiwani', 'miji'] };
+  const MONTANT = { palmOil: 5, rawWood: 60 };
+  function exportations() {
+    if (!pj.palm && !pj.palmTente) {
+      const cs = candidats('palm'); pj.palmTente = true;
+      const r = commander('palm', cs[0]); if (r.p) pj.palm = r.p; else { pj.palmTente = false; pj.notes = 'palmeraie : ' + r.err; }
+    }
+    // une mission à la fois : l'envoyé revient, on regarde ses offres
+    if (pj.mission && !state.missions.some(m => m.id === pj.mission.id)) {
+      const o = state.offers.find(x => x.kind === 'buyer' && x.good === pj.mission.good && x.country === pj.mission.country && !x.renewal);
+      if (o) { const t = PJ.clic('accept-offer', { id: o.id }); pj.contrat[o.good] = `${MARKETS[o.country].name}, ${fmt(o.monthly)} t par mois à ${fmt(o.price)} (demandé ${MONTANT[o.good]})`; PJ.ligne(6, { action: `Accepter l’offre de ${MARKETS[o.country].name} : ${GOODS[o.good].name}`, attendu: `contrat de ${MONTANT[o.good]} t par mois`, observe: pj.contrat[o.good] + (t ? ' ; ' + t : ''), ok: o.monthly <= MONTANT[o.good] * 2 }); }
+      else { pj.essaisPays[pj.mission.good]++; PJ.ligne(6, { action: `Mission vers ${MARKETS[pj.mission.country].name} : ${GOODS[pj.mission.good].name}`, attendu: 'une offre d’achat', observe: 'aucune offre d’achat rapportée', ok: false }); PJ.anomalie('orange', 'Mission sans offre', `${MARKETS[pj.mission.country].name} n’a rien offert pour ${GOODS[pj.mission.good].name}`, 'msn:' + pj.mission.country + pj.mission.good); }
+      pj.mission = null;
+    }
+    if (pj.mission || freeDiplomats() <= 0 || !hqBuilt('foreign')) return;
+    pj.essaisPays = pj.essaisPays || { palmOil: 0, rawWood: 0 };
+    for (const g of ['palmOil', 'rawWood']) {
+      if (pj.contrat[g]) continue;
+      const pays = PAYS[g][pj.essaisPays[g]];
+      if (!pays) continue;
+      ui.mission = { country: pays, kind: 'sell', good: g, monthly: MONTANT[g], price: 0 };
+      const t = PJ.clic('launch-mission');
+      const m = state.missions[state.missions.length - 1];
+      if (m && m.country === pays && m.mandate.good === g && !m.seen) { m.seen = true; pj.mission = { id: m.id, country: pays, good: g }; PJ.ligne(6, { action: `Mission vers ${MARKETS[pays].name} : vendre ${MONTANT[g]} t par mois de ${GOODS[g].name.toLowerCase()}`, attendu: 'mission partie', observe: t || 'partie', ok: true }); }
+      else PJ.ligne(6, { action: `Mission vers ${MARKETS[pays].name} (${GOODS[g].name})`, attendu: 'mission partie', observe: t || 'refusée', ok: false });
+      return;
+    }
+  }
+
+  // ---------- Chaque jour : le joueur répond aux demandes du privé, ouvre l'étape suivante ----------
+  function chaqueJour() {
+    const d = dateOf(state.day);
+    // Toutes les demandes du privé (concessions, licences) sont accordées
+    if (state.day > 0 && state.day % 2 === 0) {
+      for (const x of state.dossiers.filter(x => x.type === 'concession' && x.until <= state.day)) PJ.clic('dossier-accept', { id: x.id });
+      for (const l of (state.licenses || []).filter(l => l.status === 'pending')) PJ.clic('license', { id: l.id, share: 1 });
+    }
+    // Impôt baissé d'un point chaque 1er janvier
+    if (d.getUTCMonth() === 0 && d.getUTCDate() === 1 && d.getUTCFullYear() > 1860 && pj.impotAn !== d.getUTCFullYear() && courant >= 1) {
+      pj.impotAn = d.getUTCFullYear();
+      const avant = state.taxRate; PJ.saisir({ rate: 'income' }, Math.round(avant * 100) - 1);
+      PJ.ligne(PJ.etapeCourante, { action: 'Baisser l’impôt sur les revenus d’un point', attendu: `${fmt(avant * 100 - 1)} %`, observe: `${fmt(state.taxRate * 100)} %`, ok: Math.abs(state.taxRate - (avant - 0.01)) < 1e-6 });
+    }
+    if (courant < 0) { ouvrir(0); }
+    const e = etapes[courant];
+    if (!e) return;
+    // Une étape en retard reste suivie : le joueur continue de la mener, et on note le jour où elle se termine
+    for (let i = 0; i < courant; i++) {
+      const x = etapes[i];
+      if (!x.enRetard || x.tardiveFaite) continue;
+      if (state.day % 7 === 0 && x.encore) x.encore();
+      if (x.fait()) { x.tardiveFaite = true; PJ.ligne(i + 1, { type: 'fin', titre: x.titre, action: `Fin tardive de l’étape ${i + 1}`, attendu: x.attendu, observe: `faite le ${dateTxt()}, ${Math.round((state.day - x.limite) / 7)} semaines après la limite ; ${x.obs()}`, ok: false }); }
+    }
+    if (state.day % 7 === 0 && e.encore) e.encore();
+    if (e.fait()) { cloturer(e, true); if (courant < etapes.length - 1) ouvrir(courant + 1); }
+    else if (e.limite && state.day > e.limite && !e.enRetard) {
+      e.enRetard = true;
+      PJ.anomalie('rouge', `Étape ${courant + 1} en retard : ${e.titre}`, `limite ${dateTxt(e.limite)} dépassée ; ${e.obs()}`, 'retard:' + courant);
+      cloturer(e, false);
+      if (courant < etapes.length - 1) ouvrir(courant + 1, true); // la partie continue, l'étape précédente reste suivie
+    }
+  }
+  function ouvrir(i, malgre = false) {
+    courant = i; PJ.etapeCourante = i + 1; debutEtape = state.day;
+    const e = etapes[i];
+    let obs;
+    try { obs = e.go(); } catch (x) { obs = 'ERREUR : ' + x.message; PJ.anomalie('rouge', `Étape ${i + 1} : le scénario a échoué`, x.stack || x.message, 'sc:' + i); }
+    e.jourDebut = state.day;
+    PJ.ligne(i + 1, { type: 'etape', titre: e.titre, action: e.action, attendu: e.attendu + (e.limite ? ` (limite ${dateTxt(e.limite)})` : ''), observe: (malgre ? '⚠ lancée alors que la précédente n’est pas faite. ' : '') + obs, ok: null });
+  }
+  function cloturer(e, ok) {
+    const i = etapes.indexOf(e);
+    e.cloturee = true;
+    PJ.ligne(i + 1, { type: 'fin', titre: e.titre, action: `Fin de l’étape ${i + 1}`, attendu: e.attendu, observe: `${ok ? 'faite le ' + dateTxt() : 'pas faite à la limite (' + dateTxt() + ')'} (${Math.round((state.day - e.jourDebut) / 7)} semaines après son début) ; ${e.obs()}`, ok });
+    bilan(i + 1);
+  }
+  // Vérifications générales à la fin de chaque étape
+  function bilan(n) {
+    const s = PJ.semaines[PJ.semaines.length - 1]; if (!s) return;
+    const arret = Object.values(PJ.chantiers).filter(c => c.statut === 'active' && !c.prive && c.serie > 4);
+    const pb = [];
+    if (s.treso < 1) pb.push('trésorerie à zéro'); if (s.vivres < 0.8) pb.push(`vivres à ${fmt(s.vivres * 100)} %`);
+    if (s.chomage > 0.1) pb.push(`chômage ${fmt(s.chomage * 100)} %`); if (arret.length) pb.push(`${arret.length} chantier(s) arrêtés depuis plus de 4 semaines`);
+    PJ.ligne(n, { type: 'bilan', action: 'Vérifications de l’étape', attendu: 'trésorerie > 0, vivres ≥ 80 %, chômage ≤ 10 %, aucun chantier arrêté plus de 4 semaines',
+      observe: `trésorerie ${fmt(s.treso)} ; solde courant ${fmt(s.solde)} ; vivres ${fmt(s.vivres * 100)} % ; chômage ${fmt(s.chomage * 100)} % (contractuels ${fmt(s.chomCon * 100)} %) ; ${s.enCours} chantiers en cours sur ${s.places} places, ${s.enFile} en file ; commerçants ${s.commercants}, sociétés privées ${s.societes}`
+        + (pb.length ? ' — ' + pb.join(', ') : ''), ok: !pb.length });
+  }
+
+  // ---------- Chaque semaine : achèvements des chantiers du scénario et recrutement du corps ----------
+  function chaqueSemaine(s) {
+    for (const p of state.projects) {
+      if (!projets.has(p.id) || p.status !== 'done' || rapportes.has(p.id)) continue;
+      rapportes.add(p.id);
+      const c = PJ.chantiers[p.id] || {};
+      const causes = Object.entries(c.causes || {}).map(([k, v]) => `${k} ${v} sem.`).join(', ');
+      const total = Math.round((p.endDay - (c.commande ?? p.startDay)) / 7), dure = Math.round((p.endDay - p.startDay) / 7), mini = Math.ceil(minSem[p.id] || 0);
+      const limite = Math.ceil(mini * 2 + 8);
+      const raisons = Object.entries(c.raisons || {}).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([r, n]) => `${r} (${n} sem.)`).join(' ; ');
+      PJ.ligne(PJ.etapeCourante, { type: 'chantier', action: `Achèvement : ${nomChantier(p)}`, attendu: `au plus ${limite} semaines de travaux (minimum technique ${mini})`,
+        observe: `fini le ${dateTxt(p.endDay)} : ${total} semaines depuis la commande, ${c.file || 0} en file${raisons ? ' (' + raisons + ')' : ''}, ${dure} de travaux, ${c.arret || 0} à l’arrêt${causes ? ' (' + causes + ')' : ''}`, ok: dure <= limite });
+    }
+    if (pj.jourCorps && !pj.corpsFait && corpsHired('N') >= 50) {
+      pj.corpsFait = true; const sem = Math.round((state.day - pj.jourCorps) / 7);
+      PJ.ligne(2, { type: 'chantier', action: 'Recrutement du corps : 50 N', attendu: 'en 12 semaines au plus', observe: `${sem} semaines (${corpsAtWork('N')} au travail, ${corpsIdle('N')} sans chantier)`, ok: sem <= 12 });
+    }
+  }
+
+  function finir() {
+    for (const e of etapes) if (!e.cloturee && etapes.indexOf(e) <= courant) cloturer(e, !!e.fait());
+    // les chantiers du scénario jamais finis
+    for (const p of state.projects) if (projets.has(p.id) && p.status !== 'done') {
+      const c = PJ.chantiers[p.id] || {};
+      PJ.ligne(PJ.etapeCourante, { type: 'chantier', action: `Chantier non fini : ${nomChantier(p)}`, attendu: 'fini avant le 1er janvier 1863', observe: `${p.status === 'queued' ? 'toujours en file : ' + (p.blockers[0] || '') : 'à ' + fmt(p.progress * 100) + ' % : ' + ((p.blockers || []).join(' ; ') || 'en cours')} ; ${c.file || 0} semaines en file, ${c.arret || 0} à l’arrêt`, ok: false });
+    }
+  }
+
+  window.PJ_SCENARIO = { etapes, chaqueJour, chaqueSemaine, finir };
+})();

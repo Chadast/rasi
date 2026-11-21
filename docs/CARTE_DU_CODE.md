@@ -13,6 +13,8 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Ce que le lot R0 a déplacé pour l'ordre au chargement : la boucle des tampons des sites primaires (`SITE_BUFFER`) est dans `data_projets.js` juste après `PROJECTS` ; `BUREAU_VIEWS` et `BUREAU_REFORMS` sont dans `ui_summaries.js` juste après `worksSummary`.
 - Les fichiers d'une même famille se suivent dans cet ordre : données, puis simulation, puis interface.
 
+**Hors du jeu** : `outils/partie_jouee/` (lot T) : partie jouée à la manière de l'auteur sur 3 ans, vérifiée à chaque étape, avec un compte rendu HTML (`lancer.py` copie le jeu et le sert, `moteur.js`, `scenario.js`, `compte_rendu.js` ; lire son `LISEZMOI.txt`). Le jeu ne le charge jamais.
+
 ## Données (`data_*.js`, valeurs et définitions)
 
 | Fichier | Lignes | Contenu |

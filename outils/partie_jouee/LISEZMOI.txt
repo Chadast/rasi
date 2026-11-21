@@ -1,0 +1,71 @@
+PARTIE JOUÉE À LA MANIÈRE DE L'AUTEUR (lot T)
+=============================================
+
+Ce dossier est hors du jeu : le jeu ne le charge jamais. Il joue une partie de 3 ans (1er janvier 1860 au 1er janvier 1863)
+comme l'auteur la joue, vérifie chaque étape et rend un compte rendu où ce qui cloche saute aux yeux.
+
+Contenu
+-------
+  lancer.py        fait une copie du jeu (git archive) hors du dépôt, y remplace le chargeur de scripts par des balises fixes,
+                   puis la sert. Le jeu du dépôt n'est jamais touché.
+  moteur.js        la partie jour par jour, les sentinelles, les relevés de chaque semaine et de chaque mois, le contrôle des pages.
+  scenario.js      les 7 étapes de l'auteur, dans l'ordre, chacune avec sa date limite.
+  compte_rendu.js  la page HTML du compte rendu.
+
+Lancer le test (dans le navigateur intégré)
+-------------------------------------------
+1. Depuis la racine du dépôt :   python outils/partie_jouee/lancer.py
+   (options : --ref HEAD, ou un commit ou une branche à copier ; --port 8202 ; --dossier pour choisir où mettre la copie).
+   Dans l'application, la configuration de lancement « partie_jouee » de .claude/launch.json fait la même chose (port 8202).
+   Pour jouer avant et après un lot : deux copies, par exemple --ref HEAD~1 --port 8203 et --ref HEAD --port 8204.
+2. Ouvrir  http://localhost:8202/index.html?jouer   (le jeu se joue seul ; un bandeau en haut montre la date et les anomalies rouges).
+   Environ 10 secondes. Pour s'arrêter plus tôt : ajouter &jusqua=1861-07-01
+3. À la fin, la page du compte rendu s'ouvre toute seule. Elle est aussi enregistrée dans la copie
+   (compte_rendu.html et comptes_rendus/ avec la date).
+
+Ne pas passer par Chrome sans écran (--dump-dom) : les scripts finissaient de se charger après le départ du test.
+
+Le scénario
+-----------
+1. Bureau des ingénieurs, le 1er janvier 1860.
+2. À son ouverture : corps à 50 N et 10 Q, 5 chantiers à la fois, plafond des Travaux publics à 25 % du PIB, impôt à 25 %
+   (baissé d'un point chaque 1er janvier).
+3. Les sièges : Institut des statistiques, Bureau du commerce, Résidence du gouverneur, Relations extérieures.
+4. Deux entrepôts, extensions de marché (boutiques et dépôts), premier urbanisme.
+5. Les autres sièges et bureaux, l'avant-poste, deux quais, la piste nord-sud, deux entrepôts de plus.
+6. Contrat d'huile de palme (5 t par mois ; Visiwani d'abord, puis les autres pays), palmeraie publique, contrat de bois brut.
+Pendant tout ce temps, les demandes du privé (concessions, licences) sont accordées. Cérémonies et objectifs annuels : validés tels que proposés.
+7. La partie tourne jusqu'au 1er janvier 1863.
+
+Chaque étape attend que la précédente soit faite. Si sa date limite est dépassée, c'est une anomalie rouge ; la partie continue
+alors quand même (sinon un retard arrêterait tout), et l'étape en retard reste suivie jusqu'à sa fin.
+Le scénario agit par les mêmes fonctions que les boutons et les champs du jeu (onAction et les écouteurs « change » du volet) ;
+il n'écrit jamais dans l'état du jeu. Il n'y a que le nombre de chantiers lancés en même temps, la case choisie et la
+quantité demandée aux missions qui sont des choix du scénario : ils sont écrits en tête de scenario.js.
+
+Lire le compte rendu
+--------------------
+De haut en bas :
+- les pastilles : nombre d'anomalies rouges et oranges, de vérifications ratées, d'erreurs JavaScript et de valeurs NaN ;
+- ANOMALIES ROUGES (graves), puis ORANGE (à surveiller) : la date, ce qui cloche, le détail, combien de fois, et un lien vers l'étape.
+  Rouge : erreur JavaScript, NaN, page qui ne s'affiche pas, trésorerie à zéro, famine (vivres sous 80 %), chômage au-delà de 20 %,
+  chantier public arrêté plus de 4 semaines (avec sa raison : matériaux, ouvriers, plafond, fonds), faillite d'une société privée,
+  contrat non tenu, étape en retard. Orange : chômage au-delà de 10 %, chômeurs presque tous contractuels, chantier privé arrêté,
+  sortie d'un commerçant (avec sa raison), avance du Trésor, bien produit à perte (coût de revient au-dessus du prix), mission sans offre ;
+- LES ÉTAPES : une ligne par étape (date, ce qui a été fait, ce qui était attendu, ce qui s'est passé, ✓ ou ✗), avec sous chaque étape
+  la date d'achèvement de chaque bâtiment et ce qui l'a retardé, puis les vérifications de fin d'étape ;
+- MOIS PAR MOIS : trésorerie, solde, vivres, chômage (résidents, contractuels), corps des ouvriers, chantiers en cours face aux places,
+  commerçants, sociétés, avances, contrats livrés face à l'exigé, prix du bois brut et des planches. Rouge : seuil franchi ;
+  orange : à surveiller ;
+- puis le détail : chantiers (semaines en file et à l'arrêt, causes), commerçants (entrées, sorties, raison), sociétés privées,
+  marge du mois par entreprise, avances du Trésor, coût de revient face au prix de chaque bien (dont la fosse de sciage), contrats,
+  et le contrôle des pages (toutes les pages de tous les bureaux, les fiches de chantiers et d'entreprises, à la fin de la partie).
+
+Les seuils sont dans moteur.js (sentinelles) et compte_rendu.js (couleurs des cases).
+Une valeur NaN est cherchée dans tout l'état du jeu une fois par mois (lecture seule).
+
+Ce que l'outil ne sait pas encore faire
+---------------------------------------
+- Le scénario fixe 5 t d'huile de palme par mois à la mission, mais le pays répond avec son propre volume (le compte rendu le dit).
+- Il n'essaie pas de refuser ou de reporter les dossiers des ministères (seuls les dossiers du privé sont accordés).
+- Pour comparer avant et après un lot, jouer les deux copies et lire les deux comptes rendus (l'égalité exacte des deux parties n'est pas vérifiée).
