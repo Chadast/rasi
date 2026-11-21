@@ -34,7 +34,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur | archive | R2 | rien |
 | R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
 | R3 | Financement privé avec délai (1 mois), agrandissements privés, chantiers privés qui achètent aux marchands | archive | R2 | rien |
-| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive | R0 | rôles des pays ; l'élevage dans le PIB des pays étrangers |
+| R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R5 | population de Bahari ; validation de la note R4 |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) | archive | R11 | place des pêcheries |
 | R6 | Démographie et formation ; vérifier le gain de productivité du Q | archive | R0 | rien |
 | R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
@@ -134,7 +134,7 @@ Nouveauté 1 de l'archive : dossier de l'investisseur, décision **1 mois** plus
 
 ### R4 — Économies étrangères et relations extérieures
 
-Nouveautés 7 et 14 : PIB par secteur des six pays, croissance, migrations, demande qui suit la richesse, prêts plafonnés par le PIB du prêteur et de Rasi ; routes d'achat et biens importables comme dans l'archive. **Populations : celles de la vraie base pour tous les pays** (décidé le 21 novembre) ; rôles des pays à relire avec toi. Dans l'archive, l'élevage n'est pas un secteur du PIB des pays étrangers (six secteurs : agriculture, pêche, industrie, cultures d'exportation, mines, forêts) : il n'y est qu'un nombre de têtes par habitant, qui ajoute un besoin de vivres et un commerce de bétail et de peaux ; à décider avec toi. **Demande extérieure** : relever les formules de l'archive (productivité, propension à consommer et à importer…) et te les montrer pour vérifier qu'il ne manque rien de ton calcul. Fichiers : `data_diplomatie_exterieur`, `sim_diplomacy`, `sim_trade`, `ui_contracts`.
+La note `docs/R4_ECONOMIES_ETRANGERES.md` fait foi : ta logique des pays (propension à consommer et propension à importer, un profil écrit par pays), ce que l'archive fait et ce qui y manque (formules annoncées jamais appliquées, Bahari qui importe ses propres exportations, Aarin, Agba, Miji), et le modèle proposé (deux nombres par famille de biens et par pays). Avec les nouveautés 7 et 14 de l'archive (PIB par secteur, croissance, migrations, prêts plafonnés par le PIB, pages des Relations extérieures), les routes d'achat et les biens importables de l'archive, et les populations de la vraie base. Après R5, pour que le bétail existe. Fichiers : `data_diplomatie_exterieur`, `sim_diplomacy`, `sim_trade`, `ui_contracts`.
 
 ### R5 — Élevage, transformation, Agriculture regroupée
 
