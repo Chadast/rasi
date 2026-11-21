@@ -132,9 +132,21 @@ function migrateFinanceR3() {
   if (n) addLog(`Financement privé : les prêts des ${fmtP(n)} société${n > 1 ? 's' : ''} privée${n > 1 ? 's' : ''} s’amortissent désormais sur ${fmt(PRIVATE.loanTermMonths)} mois, à mensualité fixe, à partir d’aujourd’hui ; les investisseurs déposent un dossier que l’épargne décide ${fmt(PRIVATE.requestDelayMonths)} mois plus tard.`);
 }
 
+// Lot R4 (économies étrangères), une seule fois : chaque pays reçoit son profil et son économie à la date du chargement, comme si elle avait
+// commencé en 1860 (population et PIB avancés par la croissance) ; les contrats, accords, prêts, relations et missions en cours ne changent
+// pas ; la nouvelle demande et les nouveaux prix valent dès le mois suivant.
+function migrateForeignR4() {
+  if (state.foreignR4) return;
+  state.foreignR4 = true;
+  delete state.foreignEconomies; // d'une copie de l'archive de ChatGPT, par exemple : on repart des chiffres de la consigne
+  ensureForeignEconomies();
+  refreshMarkets();
+  addLog('Relations extérieures : chaque pays a désormais son profil (ce qu’il consomme, ce qu’il importe, sa productivité), sa population et son PIB à la date de la partie ; la demande étrangère et les prix d’achat en découlent dès le mois prochain. Les contrats, accords et prêts en cours ne changent pas.');
+}
+
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 26; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 27; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -177,6 +189,7 @@ function applyState(s) {
   migrateIndustryMines();
   migrateCommerceR2();
   migrateFinanceR3();
+  migrateForeignR4();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

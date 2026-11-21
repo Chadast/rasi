@@ -110,6 +110,8 @@ Puis Rasi en capte une part (relation, régularité des livraisons, route ouvert
 6. **Populations** : celles de la vraie base (Visiwani 175 000, Agba 1,8 million, Miji 830 000, Aarin 1,5 million, Irin 6 millions), décidé le 21 novembre. **Bahari n'en a pas dans la vraie base** (son marché y est fixe) : **3,5 millions**, comme dans l'archive (décidé le 21 novembre).
 7. Le **bétail** (bœufs) n'existe qu'avec l'élevage (lot R5).
 
+**Fait dans R4 (21 novembre 2026)** : les points 1 à 6 sont repris par le code. 1 : la formule de l'archive (part produite = 0,12 + 0,82 × f ÷ (1 + f)) est abandonnée, la part importée est un réglage par pays et par famille ; 2 et 3 : Bahari n'importe ni outils ni savon, Agba n'importe pas de fer, Miji, Aarin et Irin suivent les profils (leurs ventes sont les familles sans importation) ; 4 : productivité par secteur écrite pour chaque pays ; 5 : la demande de construction grandit avec le niveau de vie et les vivres mangés par le bétail s'ajoutent (`WEALTH_NEED` devient `DEMAND.wealthNeed`, `livestockPerCapita` est lu) ; 6 : populations de la vraie base, Bahari 3,5 millions ; 7 : le bétail reste sans effet (lot R5).
+
 ## 6. Ce que je propose pour le code
 
 - **Un profil par pays** dans les données : le texte de la section 1, la productivité par secteur (avancée, moyenne, faible), puis, pour chaque famille de biens, **deux nombres** :
@@ -121,6 +123,8 @@ Puis Rasi en capte une part (relation, régularité des livraisons, route ouvert
 - **Appliquer ce que l'archive annonçait** : les vivres mangés par le bétail, et le besoin de construction qui grandit avec la richesse.
 - **Les exportations d'un pays** = les familles où il n'importe rien ; elles serviront plus tard à la concurrence sur les marchés (pas dans ce lot).
 - **R4 après R5**, pour que le bétail existe.
+
+**Fait dans R4** : un profil par pays (`FOREIGN_PROFILE`, deux nombres `consume` et `import` pour 15 familles, mots en chiffres comme ci-dessus) ; PIB par secteur, croissance et population gardés de l'archive (sans migrations) ; plafond des prêteurs tiré du PIB ; effet de la richesse (0,35, 1,5 pour la viande) ; prix d'achat tiré de la productivité, de la demande et du niveau de vie ; Irin sans demande fixe de fer ; page « Pays voisins » ; migration des parties antérieures. Les chiffres ajoutés par le code, faute d'indication de l'auteur, sont à corriger au besoin : PIB par habitant de 1860 (Aarin 150, Agba 220, Visiwani 330, Miji 400, Irin 1 900, Bahari 2 350), propension à consommer par pays (Aarin 0,6, Agba 0,8, Miji et Visiwani 1, Irin et Bahari 1,4), consommations de référence ajoutées (biens de consommation 1 caisse, bœufs 0,02 tête, charbon minéral 0,02 t par habitant et par an), fer 0,002 t par habitant (exportations : Irin 30 %, Bahari 30 %, Agba 80 % en plus), part de base de Rasi chez Bahari 2 %, ventes des pays 2 % de leur consommation.
 
 ## 7. Questions
 
