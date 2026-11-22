@@ -122,6 +122,7 @@
       if ((p.blockers || []).some(x => /^manque/.test(x))) c.matSem++;
       if (!c.serie) c.debutSerie = state.day;
       c.serie++; c.raison = b;
+      c.semQ = (c.semQ || 0) + ((p.blockers || []).some(x => /ouvriers Q/.test(x)) ? 1 : 0); c.semOutils = (c.semOutils || 0) + ((p.blockers || []).some(x => /^manque d’outils/.test(x)) ? 1 : 0);
       if (c.serie === 5) c.cleSerie = 'arret:' + p.id + ':' + c.debutSerie;
       if (c.serie >= 5) PJ.anomalie(c.prive ? 'orange' : 'rouge', `Chantier arrêté plus de 4 semaines (${cause})`, `${p.name}${p.type === 'segment' ? '' : ' en ' + cellName(cellAt(p.x, p.y))} : ${b} (depuis le ${PJ.date(c.debutSerie)})`, c.cleSerie);
     }
@@ -169,6 +170,14 @@
     // Commerçants et sociétés privées : entrées
     for (const m of state.merchants) if (!vus.m.has(m.id)) { vus.m.add(m.id); if (state.day > 0) PJ.commercants.entrees.push({ jour: state.day, nom: m.name, specialite: MERCHANTS.specialtyNames[m.specialty] || m.specialty }); }
     for (const x of state.firms) if (!vus.f.has(x.id)) { vus.f.add(x.id); PJ.societes.entrees.push({ jour: state.day, nom: x.name, type: (FACILITIES[x.type] || {}).name || x.type }); }
+    // Suivi des outils (caisses commandées par les importations, arrivées au port) et des contractuels Q arrivés
+    { const T = PJ.outils = PJ.outils || { commandees: 0, arrivees: 0, ids: {} };
+      const g = (state.gw || {}).tools || {}; T.commandees += (g.importState || 0) + (g.importPrivate || 0);
+      const vus = new Set(); for (const sh of state.ships) if (sh.good === 'tools') { T.ids[sh.id] = sh.qty; vus.add(sh.id); }
+      for (const id of Object.keys(T.ids)) if (!vus.has(Number(id))) { T.arrivees += T.ids[id]; delete T.ids[id]; }
+      const Qc = PJ.qContrat = PJ.qContrat || { arrives: 0, ids: new Set() };
+      for (const lc of state.laborContracts || []) if (!Qc.ids.has(lc.id)) { Qc.ids.add(lc.id); Qc.arrives += lc.q || 0; }
+      s.corpsQ = state.corps.Q || 0; s.corpsQInscrits = corpsHired('Q'); }
     s.commercants = state.merchants.length;
     s.societes = state.firms.filter(x => !x.closed).length;
     s.societesPerte = state.firms.filter(x => !x.closed && (x.lossMonths || 0) >= 3).length;

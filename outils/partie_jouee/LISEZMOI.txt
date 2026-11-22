@@ -27,14 +27,18 @@ Ne pas passer par Chrome sans écran (--dump-dom) : les scripts finissaient de s
 
 Le scénario
 -----------
-1. Bureau des ingénieurs, le 1er janvier 1860.
+1. Bureau des ingénieurs, le 1er janvier 1860, puis un entrepôt près du port en deuxième chantier.
 2. À son ouverture : corps à 50 N et 10 Q, 5 chantiers à la fois, plafond des Travaux publics à 25 % du PIB, impôt à 25 %
    (baissé d'un point chaque 1er janvier).
 3. Les sièges : Institut des statistiques, Bureau du commerce, Résidence du gouverneur, Relations extérieures.
-4. Deux entrepôts, extensions de marché (boutiques et dépôts), premier urbanisme.
+4. Un entrepôt, extensions de marché (boutiques et dépôts), premier urbanisme.
 5. Les autres sièges et bureaux, l'avant-poste, deux quais, la piste nord-sud, deux entrepôts de plus.
 6. Contrat d'huile de palme (5 t par mois ; Visiwani d'abord, puis les autres pays), palmeraie publique, contrat de bois brut.
-Pendant tout ce temps, les demandes du privé (concessions, licences) sont accordées. Cérémonies et objectifs annuels : validés tels que proposés.
+Pendant tout ce temps : les demandes du privé (concessions, licences) ne sont accordées qu'une fois l'entrepôt de l'étape 1 commandé ;
+dès le début, le canal des contractuels de Visiwani s'ouvre avec le quota de Q au maximum (40 Q et 40 N par an) et la cible de Q du corps
+est relevée chaque semaine à mesure qu'ils arrivent (10 + contractuels Q) ; dès que le Bureau du commerce est fini, commande spéciale de
+100 caisses d'outils ; dès que les Relations extérieures sont ouvertes, mission vers Bahari pour 20 caisses d'outils par mois, offre acceptée.
+Les quantités sont en tête de la fonction reflexes() de scenario.js. Cérémonies et objectifs annuels : validés tels que proposés.
 7. La partie tourne jusqu'au 1er janvier 1863.
 
 Chaque étape attend que la précédente soit faite. Si sa date limite est dépassée, c'est une anomalie rouge ; la partie continue

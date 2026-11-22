@@ -72,6 +72,20 @@ window.PJ_COMPTE_RENDU = function (PJ) {
   const tEnt = `<div class="large"><table class="mois"><tr><th>Mois</th>${entNoms.map(k => `<th>${e(k)}<br>marge du mois</th>`).join('')}</tr>${M.map(m => `<tr><td>${PJ.nomMois(m.mois)}</td>${entNoms.map(k => { const x = m.ent[k]; if (!x) return '<td>—</td>'; const marge = x.ventes - x.charges; return cellule(n(marge) + (x.pertes ? ` (${x.pertes} m. de pertes)` : ''), marge < 0 ? 'o' : ''); }).join('')}</tr>`).join('')}</table></div>`;
   const tPages = (PJ.listeControles || []).map(c => `<li>${c.quand} (${d(c.jour)}) : ${c.pages} pages, ${c.echecs} échec${c.echecs > 1 ? 's' : ''}</li>`).join('');
   const nbEtapesKo = PJ.lignes.filter(l => l.type !== 'bilan' && l.ok === false).length;
+  // Chiffres de comparaison avant / après un lot
+  const sorte = a => /NaN/.test(a.titre) ? 'valeurs NaN' : /Faillite/.test(a.titre) ? 'faillites' : /arrêté.*\(matériaux\)/.test(a.titre) ? 'chantiers arrêtés faute de matériaux' : /arrêté.*\(ouvriers\)/.test(a.titre) ? 'chantiers arrêtés faute d’ouvriers' : /arrêté/.test(a.titre) ? 'autres chantiers arrêtés' : /Trésorerie/.test(a.titre) ? 'trésorerie à zéro' : /Famine/.test(a.titre) ? 'famine' : /Contrat/.test(a.titre) ? 'contrats non tenus' : /retard/.test(a.titre) ? 'étapes en retard' : 'autres';
+  const par = {}; for (const a of rouges) par[sorte(a)] = (par[sorte(a)] || 0) + 1;
+  const ch = Object.values(PJ.chantiers).filter(c => c.id);
+  const entrepots = ch.filter(c => c.type === 'warehouse').sort((a, b) => (a.commande ?? 0) - (b.commande ?? 0));
+  const sQ = ch.filter(c => !c.prive).reduce((t, c) => t + (c.semQ || 0), 0), sOut = ch.filter(c => !c.prive).reduce((t, c) => t + (c.semOutils || 0), 0);
+  const lic = (PJ.licOutils || []).length;
+  const synthese = `<h2>Chiffres de comparaison</h2><table class="lg"><tr><th>Mesure</th><th>Valeur</th></tr>
+    <tr><td>Anomalies rouges par sorte</td><td>${Object.entries(par).map(([k, x]) => `${e(k)} : ${x}`).join(' ; ') || 'aucune'}</td></tr>
+    <tr><td>Entrepôts (commandé → fini)</td><td>${entrepots.map(c => `${c.commande !== undefined ? d(c.commande) : '—'} → ${c.fin ? d(c.fin) : 'pas fini'}`).join(' ; ') || '—'}</td></tr>
+    <tr><td>Caisses d’outils commandées / arrivées au port</td><td>${n(PJ.outils ? PJ.outils.commandees : 0)} / ${n(PJ.outils ? PJ.outils.arrivees : 0)}</td></tr>
+    <tr><td>Contractuels Q de Visiwani arrivés</td><td>${n(PJ.qContrat ? PJ.qContrat.arrives : 0)}</td></tr>
+    <tr><td>Semaines de chantiers publics arrêtés sur « ouvriers Q » / sur « manque d’outils »</td><td>${sQ} / ${sOut}</td></tr>
+    <tr><td>Demandes de licence d’importation d’outils</td><td>${lic}</td></tr></table>`;
   const duree = PJ.finReel ? Math.round((PJ.finReel - PJ.debutReel) / 1000) : 0;
 
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Partie jouée — compte rendu</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>
@@ -89,6 +103,7 @@ window.PJ_COMPTE_RENDU = function (PJ) {
   <h1>Partie jouée à la manière de l’auteur</h1>
   <div class="sous">Jeu : version ${e(v.ref)} (${e(v.commit)}) · du 1er janvier 1860 au ${d(PJ.jourFin)} · jouée en ${duree} s${PJ.interrompue ? ` · <b>interrompue : ${e(PJ.interrompue)}</b>` : ''}</div>
   <div class="pastilles"><span class="p-r">${rouges.length} anomalies rouges</span><span class="p-o">${oranges.length} oranges</span><span class="${nbEtapesKo ? 'p-r' : 'p-v'}">${nbEtapesKo} vérifications ratées</span><span class="p-g">${PJ.erreurs.length} erreurs JS</span><span class="p-g">${PJ.nan.length} NaN</span></div>
+  ${synthese}
   <h2>Anomalies rouges</h2>${liste(rouges, 'rouge')}
   <h2>Anomalies orange</h2>${liste(oranges, 'orange')}
   <h2>Les étapes</h2><div class="large"><table><tr><th>Date</th><th>Ce qui a été fait</th><th>Ce qui était attendu</th><th>Ce qui s’est passé</th><th></th></tr>${lignes}</table></div>

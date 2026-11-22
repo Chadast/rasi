@@ -45,11 +45,11 @@
   // ---------- Les étapes ----------
   const etapes = [
     { // 1
-      titre: 'Bureau des ingénieurs', action: 'Bâtir le Bureau des ingénieurs (siège des Travaux publics), tout premier bâtiment, le 1er janvier 1860.',
-      attendu: 'Bureau des ingénieurs achevé avant le 30 avril 1860', limite: J(1860, 4, 30),
-      go() { pj.t1 = [{ type: 'hqWorks' }]; essayer(pj.t1); return resume(pj.t1); },
+      titre: 'Bureau des ingénieurs, puis l’entrepôt', action: 'Bâtir le Bureau des ingénieurs (siège des Travaux publics), tout premier bâtiment, le 1er janvier 1860, puis un entrepôt près du port en deuxième chantier.',
+      attendu: 'Bureau des ingénieurs achevé avant le 30 avril 1860, entrepôt commandé', limite: J(1860, 4, 30),
+      go() { pj.t1 = [{ type: 'hqWorks' }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[0] }]; essayer(pj.t1); return resume(pj.t1); },
       encore() { essayer(pj.t1); },
-      fait: () => tousFinis(pj.t1), obs: () => resume(pj.t1),
+      fait: () => tousFinis([pj.t1[0]]) && tousLances(pj.t1), obs: () => resume(pj.t1),
     },
     { // 2
       titre: 'Corps, chantiers, plafond, impôt', action: 'Corps des ouvriers à 50 N et 10 Q, 5 chantiers à la fois (techniciens), plafond des Travaux publics à 25 % du PIB, impôt sur les revenus à 25 %.',
@@ -71,10 +71,10 @@
       fait: () => tousFinis(pj.t3), obs: () => resume(pj.t3),
     },
     { // 4
-      titre: 'Entrepôts, marché, bourg', action: 'Bâtir deux entrepôts, une extension de marché de boutiques et une de dépôts, le premier urbanisme (bourg). Les concessions et licences du privé sont accordées.',
+      titre: 'Entrepôt, marché, bourg', action: 'Bâtir un entrepôt, une extension de marché de boutiques et une de dépôts, le premier urbanisme (bourg). Les concessions et licences du privé sont accordées.',
       attendu: 'tous achevés avant le 30 juin 1861', limite: J(1861, 6, 30),
       go() {
-        pj.t4 = [{ type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[0] }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[2] },
+        pj.t4 = [{ type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[1] },
           { type: 'marketShops' }, { type: 'marketDepots' }, { type: 'town', cell: () => candidats('town', [state.landing])[2] }];
         essayer(pj.t4); return resume(pj.t4);
       },
@@ -154,11 +154,55 @@
     }
   }
 
+  // ---------- Ce que l'auteur fait dès que le jeu le permet, quelle que soit l'étape ----------
+  const OUTILS = { special: 100, mensuel: 20 }; // caisses d'outils : commande spéciale, puis fourniture régulière par mois
+  const QUOTA = { N: 40, Q: 40 };                // contractuels de Visiwani par an (N et Q ensemble sous les 10 % de la population)
+  const Q_BASE = 10;                              // cible de Q du corps avant l'arrivée des contractuels
+  function reflexes() {
+    const etape = PJ.etapeCourante || 1;
+    // Canal des contractuels de Visiwani, quota de Q au maximum
+    if (!pj.canal) {
+      pj.canal = true;
+      PJ.saisir({ channel: 'visiwani', field: 'quotaPerYear' }, QUOTA.N); PJ.saisir({ channel: 'visiwani', field: 'qualPerYear' }, QUOTA.Q); PJ.saisir({ channel: 'visiwani', field: 'open' }, true);
+      const C = state.channels.visiwani;
+      PJ.ligne(etape, { action: 'Ouvrir le canal des contractuels de Visiwani, quota de Q au maximum', attendu: `canal ouvert, ${QUOTA.Q} Q et ${QUOTA.N} N par an`, observe: `canal ${C.open ? 'ouvert' : 'fermé'}, ${C.qualPerYear} Q et ${C.quotaPerYear} N par an`, ok: C.open && C.qualPerYear === QUOTA.Q });
+    }
+    // Cible de Q du corps relevée à mesure que les contractuels Q arrivent
+    if (state.day % 7 === 0 && state.day > 0) {
+      const voulu = Q_BASE + Math.floor(state.groups.contract.actives.Q || 0);
+      if (voulu !== (state.corps.Q || 0)) {
+        const avant = state.corps.Q; PJ.saisir({ corps: 'Q' }, voulu);
+        PJ.ligne(etape, { action: `Relever la cible de Q du corps : ${avant} → ${voulu}`, attendu: `${voulu} Q voulus (${Q_BASE} + ${Math.floor(state.groups.contract.actives.Q || 0)} contractuels Q)`, observe: `${state.corps.Q} voulus, ${corpsHired('Q')} inscrits, ${corpsAtWork('Q')} au travail`, ok: state.corps.Q === voulu });
+      }
+    }
+    // Commande spéciale d'outils dès que le Commerce a son siège
+    if (!pj.cmdOutils && hqBuilt('commerce') && state.day % 7 === 0) {
+      ui.spGood = 'tools'; ui.spQty = OUTILS.special;
+      const t = PJ.clic('special-order');
+      pj.essaisCmd = (pj.essaisCmd || 0) + 1;
+      const ok = !/Pas de commande|insuffisant|pénurie|invalide/i.test(t || '') && state.ships.some(x => x.good === 'tools' && x.qty >= 1 && x.orderDay === state.day);
+      if (ok || pj.essaisCmd >= 8) { pj.cmdOutils = true; PJ.ligne(etape, { action: `Commande spéciale de ${OUTILS.special} caisses d’outils au Commerce`, attendu: 'commande passée', observe: t || 'sans message', ok }); }
+    }
+    // Contrat de fourniture régulière d'outils avec Bahari dès que les Relations extérieures sont ouvertes
+    if (!pj.contratOutils && hqBuilt('foreign')) {
+      if (pj.mOutils && !state.missions.some(m => m.id === pj.mOutils.id)) {
+        const o = state.offers.find(x => x.kind === 'supplier' && x.good === 'tools' && x.country === 'bahari');
+        if (o) { const t = PJ.clic('accept-offer', { id: o.id }); pj.contratOutils = true; PJ.ligne(etape, { action: 'Accepter l’offre de Bahari : outils en fourniture régulière', attendu: `${OUTILS.mensuel} caisses par mois`, observe: `${fmt(o.monthly)} caisses par mois à ${fmt(o.factor * 100)} % du prix mondial${t ? ' ; ' + t : ''}`, ok: o.monthly >= OUTILS.mensuel / 2 }); }
+        else { pj.mOutils = null; PJ.ligne(etape, { action: 'Mission vers Bahari : outils', attendu: 'une offre de fourniture', observe: 'aucune offre rapportée', ok: false }); pj.essaisMOutils = (pj.essaisMOutils || 0) + 1; if (pj.essaisMOutils >= 3) pj.contratOutils = true; }
+      } else if (!pj.mOutils && freeDiplomats() > 0 && state.day % 7 === 0) {
+        ui.mission = { country: 'bahari', kind: 'buy', good: 'tools', monthly: OUTILS.mensuel, factor: 0.9 };
+        const t = PJ.clic('launch-mission');
+        const m = state.missions[state.missions.length - 1];
+        if (m && m.country === 'bahari' && m.mandate.good === 'tools' && !m.seen) { m.seen = true; pj.mOutils = { id: m.id }; PJ.ligne(etape, { action: `Mission vers Bahari : acheter ${OUTILS.mensuel} caisses d’outils par mois`, attendu: 'mission partie', observe: t || 'partie', ok: true }); }
+      }
+    }
+  }
+
   // ---------- Chaque jour : le joueur répond aux demandes du privé, ouvre l'étape suivante ----------
   function chaqueJour() {
     const d = dateOf(state.day);
     // Toutes les demandes du privé (concessions, licences) sont accordées
-    if (state.day > 0 && state.day % 2 === 0) {
+    if (state.day > 0 && state.day % 2 === 0 && pj.t1 && tousLances(pj.t1)) { // une fois l'entrepôt commandé
       for (const x of state.dossiers.filter(x => x.type === 'concession' && x.until <= state.day)) PJ.clic('dossier-accept', { id: x.id });
       for (const l of (state.licenses || []).filter(l => l.status === 'pending')) PJ.clic('license', { id: l.id, share: 1 });
     }
@@ -168,6 +212,7 @@
       const avant = state.taxRate; PJ.saisir({ rate: 'income' }, Math.round(avant * 100) - 1);
       PJ.ligne(PJ.etapeCourante, { action: 'Baisser l’impôt sur les revenus d’un point', attendu: `${fmt(avant * 100 - 1)} %`, observe: `${fmt(state.taxRate * 100)} %`, ok: Math.abs(state.taxRate - (avant - 0.01)) < 1e-6 });
     }
+    reflexes();
     if (courant < 0) { ouvrir(0); }
     const e = etapes[courant];
     if (!e) return;
