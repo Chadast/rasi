@@ -298,7 +298,7 @@ function recsLineHtml(ministry) {
   const R = (state.recs || []).filter(r => r.ministry === ministry);
   if (!R.length) return '';
   const unread = R.filter(r => r.status === 'new').length;
-  return `<p>${fmt(R.length)} recommandation${R.length > 1 ? 's' : ''} de ce ministère${unread ? ` (${fmt(unread)} à lire)` : ''}, lues chez le Gouverneur ${goBtn('Recommandations des ministres', 'governor', undefined, undefined, 'Recommandations des ministres')}</p>`;
+  return `<p>${fmt(R.length)} recommandation${R.length > 1 ? 's' : ''} de ce ministère${unread ? ` (${fmt(unread)} à lire)` : ''}, lue${R.length > 1 ? 's' : ''} chez le Gouverneur ${goBtn('Recommandations des ministres', 'governor', undefined, undefined, 'Recommandations des ministres')}</p>`;
 }
 // Les recommandations de tous les ministres, au Gouverneur
 function recsHtml(ministry) {
