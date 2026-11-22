@@ -189,7 +189,7 @@ function commerceSummary() {
   }
 
   // Ports : niveau, quai, entrepôt, fonctionnement, agrandissement
-  html += '<h3>Ports</h3><table class="grid"><tr><th>Port</th><th>Vocation</th><th>Niveau</th><th>Quai effectif</th><th>Entrepôt du port</th><th>Fonctionnement</th><th></th></tr>';
+  html += '<h3>Ports</h3><table class="grid"><tr><th>Port</th><th>Vocation</th><th>Niveau</th><th>Quai effectif</th><th>Entrepôt du port</th><th>Au mouillage</th><th>Fonctionnement</th><th></th></tr>';
   for (const P of allPorts()) {
     const d = depotById(P.depotId), L = PORT_LEVELS[portLevel(P)];
     const busy = state.projects.find(x => x.type === 'portExpand' && x.depotId === P.depotId && x.status === 'active');
@@ -197,9 +197,9 @@ function commerceSummary() {
       : portLevel(P) === 'extended' ? '<small>niveau maximal</small>' : '<small>quai sauvage ou port à bâtir aux Chantiers</small>';
     const act2 = busy ? '' : demolishPortBtn(P);
     html += `<tr><td>${d.name} <small>(${cellName(d)})</small></td><td>${vocationCell(P)}</td><td>${L.name}</td><td>${fmt(quayCapacity(P))} t / sem. <small>sur ${fmt(P.unloadTPerWeek)}</small></td>`
-      + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${fmt(L.opexMonth)} / mois</td><td>${act}${act2}</td></tr>`;
+      + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${anchorageCell(P)}</td><td>${fmt(L.opexMonth)} / mois</td><td>${act}${act2}</td></tr>`;
   }
-  html += '</table>' + note('Niveaux : plage (25 t par semaine, 300 t), quai sauvage (60 t, 300 t), port initial (150 t, 600 t), port agrandi (400 t, 2 000 t). Dockers et entretien sont payés par les Transports : un budget ou des postes insuffisants ralentissent le quai. Un entrepôt de port plein laisse les navires au mouillage. Chaque région importe par le port le moins cher (fret selon le côté d’où vient la route) ; entre deux ports, les marchandises passent par cabotage quand c’est moins cher que la charrette.');
+  html += '</table>' + note('Niveaux : plage (25 t par semaine, 300 t), quai sauvage (60 t, 300 t), port initial (150 t, 600 t), port agrandi (400 t, 2 000 t). Dockers et entretien sont payés par les Transports : un budget ou des postes insuffisants ralentissent le quai. Un entrepôt de port plein laisse les navires au mouillage : ils y sont libres ' + fmt(ANCHORAGE.freeWeeks) + ' semaines ; au-delà, le propriétaire de la cargaison paie des surestaries au pays du navire (le fret de ce qui reste à bord, divisé par la durée du voyage) et, à la fin des deux semaines, le navire part seul vers le port de Rasi qui le déchargera le plus tôt (une seule fois). On peut aussi envoyer un navire au mouillage vers un autre port (liste « Navires », en bas de la page ; les navires des commerçants ne se redirigent pas) : une semaine de cabotage, et ce qu’il porte est ensuite acheminé depuis ce port jusqu’au même chantier ou dépôt. Chaque région importe par le port le moins cher (fret selon le côté d’où vient la route) ; entre deux ports, les marchandises passent par cabotage quand c’est moins cher que la charrette.');
 
   // Routes : délai et fret
   html += '<h3>Routes</h3><table class="grid"><tr><th>Route</th><th>Mode</th><th>Délai</th><th>Fret par tonne</th><th>Vend à Rasi</th><th>État</th></tr>';

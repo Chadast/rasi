@@ -167,6 +167,10 @@ const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west', far: 'sout
 const PORT_FREIGHT = { near: 0.85, far: 1.15, extraWeekBeyond: 0.6 };
 // Cabotage : petit navire côtier entre deux ports, fret bas par tonne
 const CABOTAGE = { freightPerTon: 3, weeks: 1 };
+// Mouillage (R2g) : deux semaines libres devant le port ; au-delà, le propriétaire de la cargaison paie chaque semaine au pays du navire
+// ce que le navire gagne par semaine de voyage (fret de ce qui reste à bord divisé par la durée du voyage) ; à la fin des deux semaines,
+// le navire part seul, une fois, vers le port de Rasi qui le déchargera le plus tôt
+const ANCHORAGE = { freeWeeks: 2 };
 
 // Transport à terre hors route : charrettes à bœufs à la vitesse de marche
 const TRANSPORT = { startCarts: 10, cartTons: 1, driverWageMonth: WAGES.N };

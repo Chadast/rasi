@@ -219,6 +219,13 @@ function setupUi() {
       render();
       return;
     }
+    if (e.target.dataset.redirect) {
+      // Envoyer un navire au mouillage vers un autre port (R2g)
+      if (e.target.value) { const err = redirectShip(Number(e.target.dataset.redirect), Number(e.target.value)); if (err) toast(err); }
+      e.target.blur();
+      render();
+      return;
+    }
     if (e.target.dataset.vocation || e.target.dataset.exportGood) {
       const err = e.target.dataset.vocation ? setPortVocation(Number(e.target.dataset.vocation), e.target.value)
         : setPortVocation(Number(e.target.dataset.exportGood), null, e.target.dataset.good, e.target.checked);

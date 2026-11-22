@@ -260,7 +260,13 @@ function migrateLotsR2c() {
   for (const p of state.projects) if (p.status === 'active' && p.type !== 'road' && !p.private && !p.lots) p.lots = { ordered: { ...p.consumed }, list: [] };
   addLog(`Chantiers publics : ils commandent désormais leurs matériaux par lots de ${fmt(LOGISTICS.lotValue)}, renouvelés pour couvrir ${LOGISTICS.lotCoverWeeks} semaines de travaux ; un navire porte au plus ${fmt(IMPORT.shipCapacityT)} t, et un gros lot part sur plusieurs navires.`);
 }
-const SAVE_VERSION = 36; // à augmenter quand la forme de l'état change
+// Lot R2g : un navire déjà au mouillage reçoit le jour du chargement comme jour de mouillage (pas de surestaries pour le passé)
+function migrateAnchorageR2g() {
+  for (const sh of state.ships) if (sh.status === 'anchor' && sh.anchorDay == null) sh.anchorDay = state.day;
+  state.demurrage = state.demurrage || { total: 0, manual: 0, auto: 0, byPort: {} };
+  if (state.ships.some(sh => sh.status === 'anchor' && sh.owner !== 'commission')) addLog(`Navires : ${fmt(ANCHORAGE.freeWeeks)} semaines de mouillage libres, puis des surestaries ; ceux qui attendent déjà repartent à zéro à partir d’aujourd’hui.`);
+}
+const SAVE_VERSION = 37; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -314,6 +320,7 @@ function applyState(s) {
   if (fromVersion < 34) migrateHqHealthDefenseR9a();
   if (fromVersion < 35) migrateCartsR2f();
   if (fromVersion < 36) migrateLotsR2c();
+  if (fromVersion < 37) migrateAnchorageR2g();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

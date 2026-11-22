@@ -750,6 +750,7 @@ function payAndCollect() {
 const EXT_LABELS = {
   endowment: 'Dotation de la commission', exports: 'Exportations', loans: 'Prêts étrangers reçus', immigrants: 'Épargne apportée par les immigrants',
   imports: 'Importations (État, Société, commerçants)', loanPaid: 'Prêts étrangers remboursés (principal)', loanInterest: 'Intérêts payés à l’étranger',
+  demurrage: 'Surestaries des navires au mouillage',
   penalties: 'Pénalités commerciales', guarantee: 'Douane saisie par un prêteur', foreign: 'Missions et passages subventionnés',
   departures: 'Épargne emportée au départ', remittances: 'Envois des travailleurs sous contrat',
 };

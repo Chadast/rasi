@@ -119,7 +119,16 @@ function haulersOf(o) {
 }
 const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g && !t.gift);
 const promisedFrom = (d, g) => sumQty(state.transports, o => o.from === d.id && o.good === g);
-const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));
+// Ce qu'un chantier (public ou privé) de ce dépôt attend encore de ce bien : voulu, moins consommé, moins ce que la commission a déjà donné,
+// moins ce qui est en route vers le dépôt (R2g). Gardé pour lui : ni les commerçants, ni le comptoir des ménages, ni un transport vers un autre lieu n'y touchent.
+function siteHold(d, g) {
+  let need = 0;
+  for (const p of state.projects) if (p.status === 'active' && p.depotId === d.id && p.materials && g in p.materials) need += Math.max(0, p.materials[g] - (p.consumed[g] || 0) - giftOn(p, g));
+  return need > 0 ? Math.max(0, need - incomingTo(d, g)) : 0;
+}
+// Stock libre au sens de la logistique (le besoin des chantiers y est déjà compté à part, dans `held`)
+const freeStockLogi = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));
+const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - siteHold(d, g));
 const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
 const localOutput = g => state.facilities.filter(f => !f.ruin && siteGoods(f).includes(g)).reduce((s, f) => s + siteOut(f, g), 0);
 
@@ -337,12 +346,12 @@ function logistics() {
       // Un chantier, un camp ou un atelier installé dans un entrepôt reste un besoin de site, servi en priorité
       const refill = isW && !t.project && !t.noImport;
       if (isW) left = Math.min(left, freeSpace(t.depot) / GOODS[t.good].tons + (GOODS[t.good].well ? Infinity : 0));
-      const sources = state.depots.filter(w => w.id !== t.depot.id && !w.mobile && freeStock(w, t.good) > 0.01);
+      const sources = state.depots.filter(w => w.id !== t.depot.id && !w.mobile && freeStockLogi(w, t.good) > 0.01);
       for (const w of byDistanceFrom(t.depot, sources)) {
         // Chaque source garde ce que ses propres chantiers, camps et ateliers attendent. Un entrepôt qui se remplit ne prend
         // que le surplus des autres (réserves comprises) ; un chantier, un camp, un atelier ou un contrat d'export peut prendre les réserves.
         const keep = (!w.warehouse || refill ? held : heldExport)[w.id + ':' + t.good] || 0;
-        const take = Math.min(left, freeStock(w, t.good) - keep);
+        const take = Math.min(left, freeStockLogi(w, t.good) - keep);
         if (take > 0.01) {
           addTransport(t.good, take, w.id, t.depot.id, t.project);
           left -= take;
@@ -376,7 +385,7 @@ function logistics() {
   // Le stock du pays d'abord : s'il reste au moins une unité libre de ce bien quelque part (au-delà de ce que chaque dépôt garde
   // pour ses propres besoins), on attend qu'elle soit acheminée et consommée avant d'importer.
   const localLeft = {}, nationalFree = {};
-  const freeInCountry = g => nationalFree[g] ?? (nationalFree[g] = state.depots.filter(d => !d.mobile).reduce((t, d) => t + Math.max(0, freeStock(d, g) - (held[d.id + ':' + g] || 0)), 0));
+  const freeInCountry = g => nationalFree[g] ?? (nationalFree[g] = state.depots.filter(d => !d.mobile).reduce((t, d) => t + Math.max(0, freeStockLogi(d, g) - (held[d.id + ':' + g] || 0)), 0));
   for (const k in shortfall) {
     const [g, r, at] = k.split('|');
     if (freeInCountry(g) >= LOGISTICS.minNationalStock) { state.importBlocked[g] = `en attente : ${qtyLabel(g, freeInCountry(g))} encore libres dans le pays, à acheminer avant d’importer`; continue; }
@@ -663,6 +672,7 @@ function advanceShips() {
       continue;
     }
     s.status = 'anchor';
+    if (s.anchorDay == null) s.anchorDay = state.day; // le compte des deux semaines libres commence à la première arrivée (R2g)
     if (s.owner !== 'private') addLog(`Le navire ${s.name} mouille devant ${depotById(s.portId || state.port.depotId).name} avec ${cargo(s.good, s.qty)}.`);
   }
   state.ships = state.ships.filter(s => s.status !== 'done');
@@ -689,7 +699,82 @@ function recordSupplierDelay(s) {
 }
 function unloadPort() {
   for (const P of allPorts()) unloadAt(P);
+  anchorageWeek();
   state.ships = state.ships.filter(s => s.status !== 'done');
+}
+
+// ================= Mouillage : redirections et surestaries (R2g) =================
+const demurrageBook = () => state.demurrage = state.demurrage || { total: 0, manual: 0, auto: 0, byPort: {} };
+const shipTons = s => s.qty * GOODS[s.good].tons;
+const shipPortId = s => s.portId || state.port.depotId;
+// Un navire compte pour un port tant qu'il y mouille, ou qu'il y navigue après une redirection
+const shipWaitsAt = (s, id) => !s.land && shipPortId(s) === id && (s.status === 'anchor' || (s.status === 'sea' && s.anchorDay != null));
+const anchorAgeDays = s => s.anchorDay == null ? 0 : state.day - s.anchorDay;
+const isStoredCargo = s => !GOODS[s.good].fleet && !GOODS[s.good].migrants && s.owner !== 'private' && !(s.forReserve && reserveStoreOf(s.good));
+// Ce que le navire gagne par semaine de voyage : fret de ce qui reste à bord, divisé par la durée du voyage (chargement et traversée)
+function demurrageWeekly(s) {
+  const r = s.route || 'bahari';
+  return shipTons(s) * routeFreight(r, portOf(shipPortId(s))) / Math.max(1, IMPORT.loadingWeeks + ROUTES[r].weeks);
+}
+const demurrageLabel = { state: 'l’État', snd: 'la Société de distribution', snt: 'la Société de transport', private: 'les commerçants' };
+function payDemurrage(s, c) {
+  if (s.owner === 'state') state.pendingImports += c;
+  else if (s.owner === 'snd') { state.snd.cash -= c; bookAdd(state.snd, 'demurrage', c); }
+  else if (s.owner === 'snt') { state.snt.cash -= c; bookAdd(state.snt, 'demurrage', c); }
+  else if (s.owner === 'private') state.traders.cash -= c;
+  else return false;
+  flow(s.owner === 'private' ? 'goldOutPrivate' : 'goldOutState', c);
+  extOut('demurrage', c);
+  const D = demurrageBook(), id = shipPortId(s), y = gameDate().getUTCFullYear();
+  D.total += c; s.demurrage = (s.demurrage || 0) + c;
+  const b = D.byPort[id] = D.byPort[id] || {};
+  b[y] = (b[y] || 0) + c;
+  return true;
+}
+// Combien de semaines pour décharger ce navire à ce port (tonnes devant lui, quai, place de l'entrepôt), traversée comprise pour un autre port
+function portWaitWeeks(P, s) {
+  const here = shipPortId(s) === P.depotId;
+  const ahead = state.ships.filter(x => x !== s && shipWaitsAt(x, P.depotId) && (!here || (x.anchorDay ?? Infinity) <= (s.anchorDay ?? 0))).reduce((t, x) => t + shipTons(x), 0);
+  const port = depotById(P.depotId), quay = Math.max(1, quayCapacity(P));
+  const total = ahead + shipTons(s), room = Math.max(0, capacityOf(port) - stockTons(port));
+  const excess = isStoredCargo(s) ? Math.max(0, total - room) : 0; // ce qui dépasse la place attend que l'entrepôt se vide, à la cadence du quai
+  return (total + excess) / quay + (here ? 0 : CABOTAGE.weeks);
+}
+function sendShip(s, depotId, auto, why = '') {
+  const from = depotById(shipPortId(s)), to = depotById(depotId);
+  s.portId = depotId; s.status = 'sea'; s.arriveDay = state.day + CABOTAGE.weeks * 7;
+  if (auto) s.autoRedirected = true; else s.manualRedirected = true;
+  demurrageBook()[auto ? 'auto' : 'manual']++;
+  addLog(`Le navire ${s.name} (${cargo(s.good, s.qty)}) quitte le mouillage de ${from.name} pour ${to.name}${why}.`);
+}
+// Le joueur envoie un navire au mouillage vers un autre port d'importation
+function redirectShip(id, depotId) {
+  const s = state.ships.find(x => x.id === id);
+  if (!s || s.status !== 'anchor') return 'Ce navire n’est plus au mouillage.';
+  if (s.owner === 'private') return 'Les navires des commerçants ne se redirigent pas.';
+  if (!importPorts().some(P => P.depotId === depotId) || depotId === shipPortId(s)) return 'Ce port ne reçoit pas ce navire.';
+  sendShip(s, depotId, false);
+  return null;
+}
+// Chaque semaine : surestaries au-delà des deux semaines libres, puis départ seul vers le port qui décharge le plus tôt
+function anchorageWeek() {
+  for (const s of state.ships) {
+    if (s.status === 'anchor' && s.anchorDay == null) s.anchorDay = state.day; // navire sans date de mouillage (commission) : le compte commence ici
+    if (s.anchorDay == null || s.land || s.status === 'done' || commissionShip(s)) continue;
+    const free = ANCHORAGE.freeWeeks * 7, age = anchorAgeDays(s);
+    if (age >= free + 7) {
+      const c = demurrageWeekly(s);
+      if (c > 0 && payDemurrage(s, c) && !s.demurrageLogged) {
+        s.demurrageLogged = true;
+        addLog(`Le navire ${s.name} attend depuis plus de ${fmt(ANCHORAGE.freeWeeks)} semaines : surestaries de ${fmt(c)} par semaine, payées par ${demurrageLabel[s.owner]} à ${ROUTES[s.route || 'bahari'].name}, tant qu’il n’a pas fini de décharger.`);
+      }
+    }
+    if (s.status === 'anchor' && age >= free && s.owner !== 'private' && !s.autoRedirected && !s.manualRedirected) {
+      const here = portWaitWeeks(portOf(shipPortId(s)), s);
+      const best = importPorts().filter(P => P.depotId !== shipPortId(s)).map(P => ({ P, w: portWaitWeeks(P, s) })).sort((a, b) => a.w - b.w)[0];
+      if (best && best.w < here - 1e-9) sendShip(s, best.P.depotId, true, ` (attente estimée : ${fmt(Math.ceil(here))} semaines ici, ${fmt(Math.ceil(best.w))} là-bas, traversée comprise)`);
+    }
+  }
 }
 function unloadAt(P) {
   P.full = false;
