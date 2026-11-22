@@ -131,6 +131,25 @@ function workshopInputNeed(f, g) {
   const weeks = GOODS[g].perishable ? 1 : LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks); // un intrant périssable : une semaine
   return crewsOf(def, f.wanted) * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks;
 }
+// Outils d'un site (R2f) : le trajet du fournisseur actuel, c'est aller commander puis revenir avec les outils ; le stock visé couvre
+// 1,2 fois ce trajet (le 0,2 couvre une hausse de la production). Pour un outil importé : le délai d'une commande par mer (aller la
+// passer, puis la traversée) ; pour la forge du pays : l'aller-retour de la charrette. Plusieurs fournisseurs : le plus long.
+let toolCtx = null; // cache d'un jour (jamais sauvegardé)
+function toolTripWeeks(f) {
+  const d = depotById(f.depotId);
+  const c = toolCtx && toolCtx.day === state.day && toolCtx.state === state ? toolCtx : (toolCtx = { day: state.day, state, forges: null, import: null, trips: {} });
+  if (c.forges === null) {
+    c.forges = state.facilities.filter(x => !x.ruin && FACILITIES[x.type].output === 'tools' && x.lastOutput > 0);
+    const need = state.facilities.reduce((t, x) => t + (x.ruin ? 0 : Object.values(x.wanted).reduce((s, n) => s + n, 0)), 0) * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH;
+    c.import = !GOODS.tools.localOnly && localOutput('tools') < need - 1e-9; // la forge ne couvre pas l'usure du pays : le reste s'importe
+  }
+  if (c.trips[d.id] !== undefined) return c.trips[d.id];
+  let weeks = 0;
+  if (c.import) { const b = bestRoute('tools', d); if (b) weeks = Math.max(weeks, orderedLeadWeeks(b.route)); }
+  for (const x of c.forges) weeks = Math.max(weeks, Math.max(1, 2 * cartDays(cellOf(depotById(x.depotId)), cellOf(d)) / 7));
+  return c.trips[d.id] = weeks;
+}
+const toolStockWeeks = f => (toolTripWeeks(f) || ENTERPRISE.toolBufferWeeks / 1.2) * 1.2;
 // Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
@@ -164,9 +183,9 @@ function stockTargets() {
   }
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
-    // Outils : l'usure de quelques semaines, livrée sur le site
+    // Outils (R2f) : l'usure de 1,2 fois le trajet du fournisseur, livrée sur le site ; la Société nationale groupe et importe, sans licence
     const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
-    add(depotById(f.depotId), 'tools', crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, null, false, false, licKeyOf(f));
+    add(depotById(f.depotId), 'tools', crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH * toolStockWeeks(f), null, false, false, licKeyOf(f));
     if (def.special === 'ranch' && !f.ruin && f.herdOrder && f.herdOrder.shipped && !f.herdOrder.arrived) add(depotById(f.depotId), 'cattle', f.herdOrder.qty); // le cheptel de départ, du port au ranch
     if (!isWorkshop(def) || f.ruin) continue;
     for (const g of Object.keys(inputsOf(def))) add(depotById(f.depotId), g, workshopInputNeed(f, g), null, false, false, licKeyOf(f));
@@ -300,7 +319,7 @@ function logistics() {
       carry[gk] = (carry[gk] || 0) + Math.max(0, left); // ce qui reste à servir ne compte pas deux fois pour le besoin suivant
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
-    if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic) {
+    if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic && t.good !== 'tools') { // les outils ne demandent plus de licence (R2f) : la Société groupe et importe
       if (!bestRoute(t.good, t.depot)) continue; // ne s'importe pas (charbon, minerai, argile…) : pas de licence possible
       // Besoin d'une entreprise : la Société nationale n'importe que sous licence du Commerce
       const k = t.lic + '|' + t.good;
