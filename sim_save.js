@@ -248,7 +248,13 @@ function migrateHqHealthDefenseR9a() {
     addLog(`Ministère : ${bureauName(id)} reste fondé, comme avant, par ${type === 'dispensary' ? 'le dispensaire' : 'l’avant-poste'} déjà bâti ; désormais un ministère se fonde par son propre bureau (${PROJECTS[hqType(id)].name}), qui le fait passer à pleine capacité.`);
   }
 }
-const SAVE_VERSION = 34; // à augmenter quand la forme de l'état change
+// Lot R2f : la Société de transport garde son plan de la semaine (charrettes qu'il faut, commandées, déplacées) ; il se refait à la semaine suivante
+function migrateCartsR2f() {
+  if (!state.snt) return;
+  state.snt.plan = state.snt.plan || [];
+  addLog(`${NATIONAL_TRANSPORT.name} : elle achète désormais ses charrettes au besoin (celles qu’il faut pour écouler en ${NATIONAL_TRANSPORT.clearWeeks} semaines ce qui attend), dans la limite de sa caisse.`);
+}
+const SAVE_VERSION = 35; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -300,6 +306,7 @@ function applyState(s) {
   migrateReserveR8();
   migrateEndowmentR9a();
   if (fromVersion < 34) migrateHqHealthDefenseR9a();
+  if (fromVersion < 35) migrateCartsR2f();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

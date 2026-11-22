@@ -77,6 +77,7 @@
       return arch.apply(this, arguments);
     };
     const liq = window.liquidateFirm;
+    { const rl = window.requestLicense; window.requestLicense = function (key, g, ...r) { if (g === 'tools') (PJ.licOutils = PJ.licOutils || []).push([PJ.date(), key]); return rl.call(this, key, g, ...r); }; }
     window.liquidateFirm = function (x) {
       PJ.societes.faillites.push({ jour: state.day, nom: x.name, type: x.type, pertes: x.lossMonths || 0, caisse: x.cash });
       PJ.anomalie('rouge', 'Faillite d’une société privée', `${x.name} (${(FACILITIES[x.type] || {}).name || x.type}) après ${fmt(x.lossMonths || 0)} mois de pertes`, 'fail:' + x.id);
@@ -127,6 +128,7 @@
     // Charroi (R2f) : charrettes en tout et occupées, entrepôts saturés, caisse de la Société de transport, chantiers arrêtés faute d'un matériau qui attend dans un autre entrepôt
     s.charrettes = totalCarts(); s.charOcc = state.cartsUsed || 0; s.saturation = state.cartsBlockedWeeks || 0;
     s.sntCaisse = state.snt ? state.snt.cash : 0;
+    s.outilsUses = state.facilities.filter(f => !f.ruin && (f.blockers || []).some(x => /outils usés/.test(x))).length; // sites à rendement réduit faute d'outils cette semaine
     s.attenteEntrepot = state.projects.filter(p => p.status === 'active' && !p.working && p.materials && (p.blockers || []).some(x => /^manque/.test(x)) &&
       Object.keys(p.materials).some(g => p.consumed[g] < p.materials[g] - 1e-6 && ((depotById(p.depotId) || { stock: {} }).stock[g] || 0) < 1 && warehouses().some(w => w.id !== p.depotId && (w.stock[g] || 0) >= 1))).length;
     const pub = state.projects.filter(p => publicWork(p));
@@ -221,7 +223,7 @@
       avances: sum('avances'), prix: z.prix, couts: z.couts, ent,
       contratsExige: ctr.reduce((t, c) => t + c.exige, 0), contratsLivre: ctr.reduce((t, c) => t + c.livre, 0), contratsKo: ctr.filter(c => !c.ok).length,
       erreurs: PJ.erreurs.filter(e => moisDe(e.jour) === m).length,
-      charrettes: z.charrettes, charOcc: z.charOcc, saturation: Math.max(...S.map(s => s.saturation)), satSemaines: S.filter(s => s.saturation > 0).length, sntCaisse: z.sntCaisse, attenteEntrepot: Math.max(...S.map(s => s.attenteEntrepot)),
+      charrettes: z.charrettes, charOcc: z.charOcc, saturation: Math.max(...S.map(s => s.saturation)), satSemaines: S.filter(s => s.saturation > 0).length, sntCaisse: z.sntCaisse, attenteEntrepot: Math.max(...S.map(s => s.attenteEntrepot)), outilsUses: S.reduce((t, s) => t + s.outilsUses, 0),
     });
   }
 
@@ -337,8 +339,10 @@
     afficher('Contrôle de toutes les pages…'); await souffler();
     PJ.controlePages('fin de la partie');
     PJ.finReel = new Date();
+    if (params.has('garder')) { afficher('Partie finie (garder) : l’état du jeu reste en mémoire pour l’examiner'); return; } // pour examiner l'état à la date voulue (&jusqua=)
     afficher('Compte rendu…'); await souffler();
-    try { sessionStorage.setItem('PJ_MOIS', JSON.stringify(PJ.mois.map(x => ({ m: x.mois, ch: x.charrettes, occ: x.charOcc, sat: x.saturation, satS: x.satSemaines, snt: Math.round(x.sntCaisse), att: x.attenteEntrepot, viv: Math.round(x.vivresMin * 100), indep: x.indep, treso: Math.round(x.treso) })))); } catch (e) { /* sans stockage */ }
+    try { sessionStorage.setItem('PJ_LIC', JSON.stringify(PJ.licOutils || [])); } catch (e) { /* sans stockage */ }
+    try { sessionStorage.setItem('PJ_MOIS', JSON.stringify(PJ.mois.map(x => ({ m: x.mois, ch: x.charrettes, occ: x.charOcc, sat: x.saturation, satS: x.satSemaines, snt: Math.round(x.sntCaisse), att: x.attenteEntrepot, ou: x.outilsUses, viv: Math.round(x.vivresMin * 100), indep: x.indep, treso: Math.round(x.treso) })))); } catch (e) { /* sans stockage */ }
     const html = window.PJ_COMPTE_RENDU(PJ);
     try {
       const r = await fetch('compte_rendu', { method: 'POST', headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: html });

@@ -164,8 +164,7 @@ const LEADERS = {
 const NATIONAL_TRANSPORT = {
   name: 'Société nationale de transport',
   capitalMonths: 3,           // capital de départ : trois mois de salaires des charretiers, versés par le Trésor
-  saturatedWeeks: 3,          // un entrepôt saturé depuis 3 semaines : elle achète des charrettes
-  buyCarts: 3,                // charrettes achetées à la fois
+  clearWeeks: 2,              // elle compte les charrettes qu'il faut pour écouler en 2 semaines ce qui attend (R2f), et commande le manque d'un coup
   keepMonths: 1,              // elle garde un mois de salaires avant d'investir
 };
 

@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · La Société nationale de transport achète ses charrettes au besoin (celles qu’il faut pour écouler en deux semaines ce qui attend), dans la limite de sa caisse, et sa page dit ce qui manque (R2f, point 3).
 - 22/11/2026 · Les entreprises commandent leurs outils à la Société nationale sur 1,2 fois le trajet de leur fournisseur, groupés et importés sans licence (R2f, point 2).
 - 22/11/2026 · Les ordres de transport sont servis du plus petit au plus gros : les outils et les vivres des camps ne sont plus bloqués par un gros ordre (R2f, point 1).
 - 22/11/2026 · Les recommandations des ministres se lisent au seul Gouverneur ; chaque ministère n’en garde qu’une ligne et un lien dans son Résumé (R9a, point 4).

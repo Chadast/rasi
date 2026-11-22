@@ -518,7 +518,7 @@ function sellExport(g, qty, price, floor = false, partner = null) {
 function createTransportCompany() {
   const T = NATIONAL_TRANSPORT;
   const capital = totalCarts() * TRANSPORT.driverWageMonth * T.capitalMonths;
-  state.snt = { cash: capital, capital, advance: 0, dividends: 0, monthMargin: 0, week: { revenue: 0, wages: 0 }, cum: { revenue: 0, wages: 0, carts: 0 }, cartsBought: 0, createdDay: state.day };
+  state.snt = { cash: capital, capital, advance: 0, dividends: 0, monthMargin: 0, week: { revenue: 0, wages: 0 }, cum: { revenue: 0, wages: 0, carts: 0 }, cartsBought: 0, plan: [], createdDay: state.day };
   return capital;
 }
 // Facturer un transport : la société encaisse
@@ -526,7 +526,7 @@ function sntBill(amount) {
   if (!state.snt || !(amount > 0)) return;
   state.snt.cash += amount; state.snt.week.revenue += amount; state.snt.cum.revenue += amount;
 }
-// Chaque semaine : les charretiers sont payés ; un entrepôt saturé depuis des semaines : la société achète des charrettes
+// Chaque semaine : les charretiers sont payés ; la société achète les charrettes qu'il faut aux entrepôts dont des transports attendent
 function transportWeek() {
   const T = state.snt, N = NATIONAL_TRANSPORT;
   if (!T) return;
@@ -538,25 +538,39 @@ function transportWeek() {
   toHH('wages', wages);
   T.monthMargin += T.week.revenue - T.week.wages;
   T.lastWeek = T.week; T.week = { revenue: 0, wages: 0 };
-  // Un entrepôt ou un port sans aucune charrette, que des transports attendent, passe en premier dès la première semaine
-  const w = warehouses().find(x => !(x.carts >= 1) && (x.blockedWeeks || 0) >= 1) || warehouses().find(x => (x.blockedWeeks || 0) >= N.saturatedWeeks);
-  // D'abord, déplacer des charrettes oisives d'un autre entrepôt vers celui qui est saturé
-  if (w) {
-    const idle = warehouses().filter(x => x !== w && !(x.blockedWeeks > 0)).map(x => [x, Math.floor((x.carts || 0) - Math.ceil(x.cartsUsed || 0) - 1)]).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])[0];
-    if (idle) {
-      const n = Math.min(idle[1], N.buyCarts);
-      if (n < 1) return;
-      idle[0].carts -= n; w.carts = (w.carts || 0) + n; w.blockedWeeks = 0;
-      addLog(`${N.name} : ${fmtP(n)} charrettes oisives de ${idle[0].name} passent à ${w.name}, saturé.`);
-      return;
+  // Charrettes au besoin (R2f) : pour chaque entrepôt dont des transports attendent, la Société compte les charrettes qu'il faut pour
+  // écouler en `clearWeeks` semaines ce qui attend (en plus de ce qui roule déjà), moins celles qu'il a et celles déjà commandées ;
+  // elle déplace d'abord ses charrettes oisives, puis commande le reste d'un coup, dans la limite de sa caisse (un mois de salaires gardé)
+  T.plan = [];
+  const wageKeep = TRANSPORT.driverWageMonth * N.keepMonths;
+  const atSea = () => state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
+  for (const w of warehouses().filter(x => x.waitCartWeeks > 1e-9).sort((a, b) => b.waitCartWeeks - a.waitCartWeeks)) {
+    const have = Math.floor(w.carts || 0), ordered = atSea().filter(x => x.forDepot === w.id);
+    const orderedN = ordered.reduce((t, x) => t + x.qty, 0);
+    const need = Math.ceil((w.cartsUsed || 0) + w.waitCartWeeks / N.clearWeeks - 1e-9);
+    const line = { id: w.id, name: w.name, waitT: w.waitT, need, have, ordered: orderedN, arrive: ordered.length ? Math.min(...ordered.map(x => x.arriveDay)) : null, moved: 0, bought: 0, cost: 0, short: null };
+    T.plan.push(line);
+    let missing = need - have - orderedN;
+    if (missing < 1) continue;
+    // D'abord, déplacer des charrettes oisives d'un autre entrepôt
+    for (const [x, idle] of warehouses().filter(x => x !== w && !(x.waitCartWeeks > 1e-9)).map(x => [x, Math.floor((x.carts || 0) - Math.ceil(x.cartsUsed || 0) - 1)]).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])) {
+      const n = Math.min(idle, missing);
+      x.carts -= n; w.carts = (w.carts || 0) + n; line.moved += n; missing -= n;
+      addLog(`${N.name} : ${fmtP(n)} charrettes oisives de ${x.name} passent à ${w.name}, où ${fmt(w.waitT)} t attendent.`);
+      if (missing < 1) break;
     }
-  }
-  if (w && !state.ships.some(s => s.good === 'cart')) {
-    const q = importQuote('cart', N.buyCarts);
-    if (T.cash - q.cost >= Math.max(1, T.busyCarts || 0) * TRANSPORT.driverWageMonth * N.keepMonths) {
-      const err = placeImport('cart', N.buyCarts, true, 'snt', null, w.id);
-      if (!err) { T.cartsBought += N.buyCarts; T.cum.carts += q.cost; addLog(`${N.name} : ${fmt(N.buyCarts)} charrettes achetées pour ${w.name}, saturé depuis ${fmt(w.blockedWeeks)} semaines (${fmt(q.cost)}).`); }
-    }
+    if (missing < 1) continue;
+    // Puis commander le reste d'un coup ; elle garde un mois de salaires de ses charretiers (ceux d'aujourd'hui, des commandes en mer et des nouvelles)
+    const inSea = atSea().reduce((t, x) => t + x.qty, 0);
+    const affordable = n => { const q = importQuote('cart', n); return T.cash - q.cost >= Math.max(1, busy + inSea + n) * wageKeep ? q : null; };
+    let n = missing, q = null;
+    while (n >= 1 && !(q = affordable(n))) n--;
+    if (n < 1) { line.short = `sa caisse (${fmt(T.cash)}) ne permet pas d’acheter ${fmt(missing)} charrette${missing > 1 ? 's' : ''} (${fmt(importQuote('cart', missing).cost)}) en gardant un mois de salaires de ses charretiers (${fmt(Math.max(1, busy + inSea + 1) * wageKeep)})`; continue; }
+    const err = placeImport('cart', n, true, 'snt', null, w.id);
+    if (err) { line.short = err; continue; }
+    T.cartsBought += n; T.cum.carts += q.cost; line.bought = n; line.cost = q.cost; line.arrive = q.arriveDay;
+    if (n < missing) line.short = `sa caisse n’a permis d’acheter que ${fmt(n)} charrette${n > 1 ? 's' : ''} sur ${fmt(missing)}, en gardant un mois de salaires de ses charretiers`;
+    addLog(`${N.name} : ${fmt(n)} charrettes commandées pour ${w.name}, où ${fmt(w.waitT)} t attendent (${fmt(q.cost)}, arrivée le ${shortDate(q.arriveDay)}).`);
   }
 }
 // Capacité de charroi d'un entrepôt (t par semaine), sur ses trajets du moment (ou un trajet type d'une journée)
@@ -576,11 +590,25 @@ function transportHtml() {
   html += row('Salaires des charretiers', `${fmt(L.wages * m)} / mois (embauchés à la semaine : ${fmt(T.busyCarts || 0)} charrettes en route sur ${fmt(totalCarts())})`);
   html += row('Marge', `${fmtSigned((L.revenue - L.wages) * m)} / mois`);
   html += row('Investissements', `${fmt(T.cartsBought || 0)} charrettes achetées (${fmt(T.cum.carts || 0)})`);
+  const sea = state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
+  html += row('Charrettes en mer', sea.length ? `${fmt(sea.reduce((t, x) => t + x.qty, 0))} (${sea.length} commande${sea.length > 1 ? 's' : ''}, la première arrive le ${shortDate(Math.min(...sea.map(x => x.arriveDay)))})` : 'aucune');
   html += row('Dividendes versés', fmt(T.dividends || 0));
   html += row('Tarif', `${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour, aller et retour, plus une demi-journée de manutention et ${fmt(CART_TARIFF.wear * 100)} % d’usure ; à l’aller seul, environ ${(Math.round(CART_DAY_COST / (CART_SURFACE.offroad.load * CART_SURFACE.offroad.speed * WALK_KM_PER_DAY) * 100) / 100).toLocaleString('fr-FR')} par tonne et par km hors piste, ${(Math.round(CART_DAY_COST / (CART_SURFACE.track.load * CART_SURFACE.track.speed * WALK_KM_PER_DAY) * 100) / 100).toLocaleString('fr-FR')} sur piste`);
   html += '</table>';
+  // Ce qu'il faudrait, ce qui est commandé, ce que la caisse empêche (R2f)
+  const plan = T.plan || [];
+  if (plan.length) {
+    html += `<h4>Entrepôts dont des transports attendent des charrettes</h4><table><tr><th>Entrepôt</th><th>En attente</th><th>Charrettes qu’il faut</th><th>Il en a</th><th>Commandées</th><th>Cette semaine</th><th>Ce qui manque</th></tr>`;
+    for (const l of plan) {
+      const miss = Math.max(0, l.need - l.have - l.ordered - l.moved - l.bought);
+      html += `<tr><td>${l.name}</td><td>${fmt(l.waitT)} t</td><td>${fmt(l.need)}</td><td>${fmt(l.have)}</td><td>${l.ordered || l.bought ? `${fmt(l.ordered)}${l.arrive ? ` (le ${shortDate(l.arrive)})` : ''}` : '—'}</td>`
+        + `<td>${l.moved ? `${fmt(l.moved)} déplacée${l.moved > 1 ? 's' : ''}` : ''}${l.moved && l.bought ? ', ' : ''}${l.bought ? `${fmt(l.bought)} commandée${l.bought > 1 ? 's' : ''} (${fmt(l.cost)})` : ''}${!l.moved && !l.bought ? '—' : ''}</td>`
+        + `<td>${l.short ? `<span class="warn">${l.short}</span>` : miss ? `${fmt(miss)}` : 'rien'}</td></tr>`;
+    }
+    html += '</table>';
+  } else html += note('Aucun transport n’attend de charrette cette semaine.');
   html += `<p>Capacité et saturation de chaque entrepôt : ${button('goto', 'Transports › Charrettes', 'data-id="transport" data-sec="Transport" data-sub="Charrettes" class="small"')}</p>`;
-  return html + note(`La société sert l’État (ses chantiers et la Société de distribution), les entreprises publiques et le privé ; elle facture chaque trajet au temps et à la charge (${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour), embauche ses charretiers à la semaine (seule entité à le faire : on ne paie que les charrettes qui roulent), verse un dividende au Trésor au même taux que les entreprises publiques, et achète ${fmt(NATIONAL_TRANSPORT.buyCarts)} charrettes quand un entrepôt est saturé depuis ${fmt(NATIONAL_TRANSPORT.saturatedWeeks)} semaines et que sa caisse le permet. Les flux sont sur la carte (calque « Flux »), en rouge quand l’entrepôt de départ est saturé.`);
+  return html + note(`La société sert l’État (ses chantiers et la Société de distribution), les entreprises publiques et le privé ; elle facture chaque trajet au temps et à la charge (${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour), embauche ses charretiers à la semaine (seule entité à le faire : on ne paie que les charrettes qui roulent), verse un dividende au Trésor au même taux que les entreprises publiques, et achète au besoin : chaque semaine, pour chaque entrepôt dont des transports attendent, elle compte les charrettes qu’il faut pour écouler en ${fmt(NATIONAL_TRANSPORT.clearWeeks)} semaines ce qui attend, déplace d’abord ses charrettes oisives, puis commande le reste d’un coup (plusieurs commandes peuvent être en mer) ; sa limite est sa caisse, qui garde toujours ${fmt(NATIONAL_TRANSPORT.keepMonths)} mois de salaires de ses charretiers. Les flux sont sur la carte (calque « Flux »), en rouge quand l’entrepôt de départ est saturé.`);
 }
 
 // 2. Les navires arrivés mouillent devant le port
@@ -675,7 +703,7 @@ function unloadAt(P) {
 function transportGoods() {
   // Chaque entrepôt a sa flotte (charretiers payés par le Commerce) ; un trajet prend les charrettes de son entrepôt
   const free = new Map(warehouses().map(w => [w.id, cartsInService(w)]));
-  const short = new Set();
+  const short = new Set(), waiting = {}, waitingT = {};
   const byTons = [...state.transports].sort((a, b) => a.qty * GOODS[a.good].tons - b.qty * GOODS[b.good].tons);
   for (const o of byTons) {
     const from = depotById(o.from);
@@ -708,6 +736,8 @@ function transportGoods() {
       free.set(h.id, f - carts);
       if (want - sent <= 1e-9) break;
     }
+    // Ce qui attend des charrettes (pas du stock) : en charrettes·semaines, pour la Société de transport (R2f)
+    if (want - sent > 1e-9) { const k = hs[0].id; waiting[k] = (waiting[k] || 0) + (want - sent) / unitsPerCart; waitingT[k] = (waitingT[k] || 0) + (want - sent) * GOODS[o.good].tons; }
     if (sent <= 1e-9) {
       const h = hs[0];
       o.blocked = h.carts ? `toutes les charrettes de ${hs.map(x => x.name).join(' et de ')} sont occupées` : `${h.name} n’a aucune charrette (à affecter au Commerce)`;
@@ -723,6 +753,7 @@ function transportGoods() {
   }
   for (const w of warehouses()) {
     w.cartsUsed = cartsInService(w) - (free.get(w.id) || 0);
+    w.waitCartWeeks = waiting[w.id] || 0; w.waitT = waitingT[w.id] || 0;
     w.blockedWeeks = short.has(w.id) ? (w.blockedWeeks || 0) + 1 : 0;
   }
   state.cartsUsed = warehouses().reduce((s, w) => s + w.cartsUsed, 0);
