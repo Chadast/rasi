@@ -359,7 +359,7 @@ function annualReports(year) {
   closeBooks(year);
   // Économie et finances publiques : les semaines de l'année close dans l'historique
   const H = state.history.filter(r => yearOfRecord(r) === year), sum = k => H.reduce((t, r) => t + (r[k] || 0), 0);
-  const tier = ENDOWMENT.find(e => year - START.year + 1 <= e.upToYear), endowWeek = tier ? tier.amount / WEEKS_PER_YEAR : 0;
+  const tier = ENDOWMENT_LEGACY.find(e => year - START.year + 1 <= e.upToYear), endowWeek = tier ? tier.amount / WEEKS_PER_YEAR : 0; // relevés d'avant R9a seulement
   const own = sum('own'), endowment = H.reduce((t, r) => t + (r.endow ?? endowWeek), 0);
   const expenses = sum('expenses'), current = sum('recurring'), capital = sum('capex');
   const gdp = sum('gdp'), prev = R.economy.find(e => e.year === year - 1), pop = totalPopulation(), snap = choiceSnapshot();

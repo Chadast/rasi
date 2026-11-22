@@ -40,10 +40,22 @@ function coverageShare() {
   return land ? admin / land : 0;
 }
 
-function currentEndowment() {
-  const tier = ENDOWMENT.find(e => mandateYear() <= e.upToYear);
-  return tier ? tier.amount * fxM('endowment') : 0; // rapport à la tutelle (choix fondateur du Gouverneur)
+// PIB d'une année civile close, d'après l'historique hebdomadaire (annualisé si l'année est incomplète)
+function gdpOfYear(year) {
+  const H = state.history.filter(r => r.gdp !== undefined && yearOfRecord(r) === year);
+  if (!H.length) return gdpYear();
+  const t = H.reduce((s, r) => s + r.gdp, 0);
+  return H.length >= WEEKS_PER_YEAR ? t : t / H.length * WEEKS_PER_YEAR;
 }
+// Dotation de base d'une année (sans le choix fondateur) : fixée au 1er janvier, d'après le PIB de l'année d'avant
+const endowmentBaseFor = (year, gdp) => year <= START.year ? ENDOWMENT.initial : Math.min(ENDOWMENT.annualCap, Math.max(0, gdp) * ENDOWMENT.gdpShare);
+function currentEndowment() {
+  const year = gameDate().getUTCFullYear();
+  if (!state.endowBase || state.endowBase.year !== year) state.endowBase = { year, amount: endowmentBaseFor(year, year <= START.year ? 0 : gdpOfYear(year - 1)) };
+  return state.endowBase.amount * fxM('endowment'); // rapport à la tutelle (choix fondateur du Gouverneur)
+}
+// Dotation prévue pour une année à venir : le PIB des 12 derniers mois tient lieu de PIB de l'année d'avant
+const endowmentForecast = year => year === gameDate().getUTCFullYear() ? currentEndowment() : endowmentBaseFor(year, gdpYear()) * fxM('endowment');
 // Flux de la semaine en cours (douane, quai, dividendes, ventes de l'État, or…)
 const flow = (k, v) => { state.wk[k] = (state.wk[k] || 0) + v; };
 const lastFlow = k => (state.lastWk || {})[k] || 0;
@@ -478,7 +490,7 @@ function gdpFiscal() {
 const publicDebt = () => state.debt.bonds.reduce((t, b) => t + b.principal, 0) + activeLoans().reduce((t, l) => t + l.principal + l.arrears, 0)
   + (state.arrears || 0) + (state.penaltiesDue || 0);
 // Projection du budget sur cinq ans, si rien ne change : recettes propres et fonctionnement au rythme actuel,
-// dotation selon le calendrier de la commission (elle baisse, puis s'arrête), investissements engagés (reste à payer des
+// dotation de la commission (120 000, puis 20 % du PIB de l'année d'avant, plafonnée), investissements engagés (reste à payer des
 // chantiers publics en cours, réparti jusqu'à leur ETA), échéances de la dette. Renvoie les années et la première en difficulté.
 function budgetProjection(years = 5) {
   const a = weeklyAccounts();
@@ -491,10 +503,8 @@ function budgetProjection(years = 5) {
   for (let i = 0; i < years; i++) rows.push({ year: y0 + i, own: 0, endowment: 0, opex: 0, invest: 0, debt: 0, from: i ? yearEnd(y0 + i - 1) : startDay, to: yearEnd(y0 + i) });
   for (const r of rows) {
     const share = (r.to - r.from) / 365.25;          // la première année n'est comptée que pour ce qui reste
-    const mYear = r.year - START.year + 1;
-    const tier = ENDOWMENT.find(e => mYear <= e.upToYear);
     r.own = own * share;
-    r.endowment = (tier ? tier.amount : 0) * share;
+    r.endowment = endowmentForecast(r.year) * share;
     r.opex = opex * share;
     r.invest += idleStaff * share;
     // Prêts étrangers : mensualités tant qu'il en reste

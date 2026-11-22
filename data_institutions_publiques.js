@@ -360,8 +360,11 @@ const ROAD = {
   coverageKm: 5,               // le long d'une route, l'administration porte 5 km plus loin
 };
 
-// Dotation annuelle de la commission selon l'année de mandat
-const ENDOWMENT = [
+// Dotation annuelle de la commission (lot R9a) : 120 000 la première année, puis 20 % du PIB de l'année civile d'avant,
+// au plus 600 000. Le multiplicateur « endowment » du choix fondateur s'applique par-dessus.
+const ENDOWMENT = { initial: 120000, gdpShare: 0.20, annualCap: 600000 };
+// Ancien calendrier (avant R9a) : sert aux parties d'avant et aux relevés anciens qui n'ont pas gardé leur dotation
+const ENDOWMENT_LEGACY = [
   { upToYear: 5, amount: 40000 },
   { upToYear: 10, amount: 30000 },
   { upToYear: 15, amount: 15000 },

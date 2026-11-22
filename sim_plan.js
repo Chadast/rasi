@@ -659,11 +659,11 @@ function annualPlanOpen() {
 function planBudget(est, year) {
   const H = state.history.slice(-WEEKS_PER_YEAR), k = H.length ? WEEKS_PER_YEAR / H.length : 0;
   const sum = f => H.reduce((t, r) => t + (r[f] || 0), 0) * k;
-  const tier = ENDOWMENT.find(e => year - START.year + 1 <= e.upToYear), by = {};
+  const by = {};
   const add = (m, f, v) => { if (!m || !(v > 0.5)) return; const x = by[m] = by[m] || { opex: 0, capex: 0 }; x[f] += v; };
   for (const m in MINISTRY_OPEX) add(m, 'opex', opexRunning(m) * 12);
   for (const r of est.rows) add(r.ministry, 'capex', r.cost);
-  return { own: sum('own'), endowment: tier ? tier.amount : 0, current: sum('recurring'), works: est.total, cap: est.cap, by };
+  return { own: sum('own'), endowment: endowmentForecast(year), current: sum('recurring'), works: est.total, cap: est.cap, by };
 }
 // Relevés de l'année du programme : au premier relevé de l'année, la dépense déjà faite par chaque chantier public en cours ;
 // chaque semaine, le fonctionnement consommé par chaque ministère

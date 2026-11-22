@@ -76,6 +76,8 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · La dotation de la commission est de 120 000 la première année, puis 20 % du PIB de l’année d’avant, au plus 600 000 (R9a, point 1) ; une partie en cours garde sa dotation de l’année.
+
 - 22/11/2026 · La réserve stratégique nationale existe : une agence au Commerce, un entrepôt dédié par bien, des achats au marché d’un huitième de l’écart par semaine, un déblocage automatique en cas de rupture ou de famine (vendu au coût d’achat moyen), et la famine commence désormais sous 60 % de couverture (R8, partie 4).
 - 22/11/2026 · Les quatre plafonds annuels se règlent aux Finances, sur une seule page (Budget › Plafonds annuels) : Travaux publics, avances aux entreprises publiques, recherche (plafond atteint : programmes suspendus jusqu’au 1er janvier) et réserve stratégique (R8, partie 3).
 - 22/11/2026 · En ville, les ménages bâtissent des places durables en briques (briques, planches, calcaire ; entretien de 1 % par an) quand les matériaux sont à portée, en bois sinon, et un manque de briques se lit sur la page Logement (R8, partie 2).

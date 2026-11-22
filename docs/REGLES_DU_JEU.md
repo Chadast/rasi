@@ -59,7 +59,7 @@ Ce fichier décrit **comment le jeu fonctionne aujourd'hui**, système par syst�
 
 - **Étalon** : revenu d’un travailleur non qualifié (N) = **100 par mois**. Montant hebdomadaire = mensuel ÷ 4,33.
 - **Salaires** : N 100, Q 160, T 250, D 400 par mois.
-- **Départ (1860)** : 800 colons (fondateurs : 200 actifs, dont 168 N, et 600 personnes à charge ; épargne 60 000, soit 3 mois de revenu N par actif), premier navire : 300 sacs de vivres et 30 caisses d'outils ; un passager pèse 115 kg ; trésorerie 200 000, dotation de la commission 40 000 par an (années 1 à 5).
+- **Départ (1860)** : 800 colons (fondateurs : 200 actifs, dont 168 N, et 600 personnes à charge ; épargne 60 000, soit 3 mois de revenu N par actif), premier navire : 300 sacs de vivres et 30 caisses d'outils ; un passager pèse 115 kg ; trésorerie 200 000, dotation de la commission : 120 000 la première année, puis 20 % du PIB de l'année civile d'avant, au plus 600 000 (`ENDOWMENT`, `currentEndowment`, `endowmentForecast` ; fixée au 1er janvier dans `state.endowBase`, le choix fondateur `endowment` s'y applique ; les années à venir des projections se calculent sur le PIB des 12 derniers mois ; lot R9a).
 - **Coûts de fonctionnement indicatifs** : préfecture ~1 750 par mois, poste de police ~900 par mois.
 - **Prix de référence** (par kg sauf mention) : vivres 134,4 le sac de 100 kg ; poisson 2 ; bois brut 8/t ; planches 34/t ; calcaire 5/t ; briques 30 les 1 000 (prix mondiaux, `GOODS` ; vivres +5 % et planches 28 → 34 le 21 novembre 2026, voir « Industries en perte au départ »).
 - **Temps de trajet** : 30 km par jour de marche.

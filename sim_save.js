@@ -231,7 +231,14 @@ function migrateReserveR8() {
   reserveState();
   addLog('Réserve stratégique nationale : elle se bâtit au Commerce (agence, puis un entrepôt par bien) ; elle protège de la rupture et de la famine, pas des prix. La famine commence désormais sous 60 % de couverture alimentaire (80 % reste affiché comme repère).');
 }
-const SAVE_VERSION = 33; // à augmenter quand la forme de l'état change
+// Lot R9a, point 1 : une partie en cours garde sa dotation de l'année (ancien calendrier) ; la nouvelle règle part au 1er janvier suivant
+function migrateEndowmentR9a() {
+  if (state.endowBase) return;
+  const year = gameDate().getUTCFullYear(), tier = ENDOWMENT_LEGACY.find(e => year - START.year + 1 <= e.upToYear);
+  state.endowBase = { year, amount: tier ? tier.amount : 0 };
+  addLog(`Dotation de la commission : ${fmt(state.endowBase.amount)} pour ${year} (inchangée) ; à partir du 1er janvier ${year + 1}, ${fmt(ENDOWMENT.gdpShare * 100)} % du PIB de l’année d’avant, au plus ${fmt(ENDOWMENT.annualCap)}.`);
+}
+const SAVE_VERSION = 34; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -281,6 +288,7 @@ function applyState(s) {
   migrateForemenR6();
   migrateCapsR8();
   migrateReserveR8();
+  migrateEndowmentR9a();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();
