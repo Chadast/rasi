@@ -7,7 +7,7 @@ const budgetShare = id => state.budgets[id] ?? 1;          // curseur : part du 
 const funded = id => Math.min(1, budgetShare(id));          // part du besoin effectivement financée
 const bureauName = id => BUREAUS.find(b => b.id === id).name;
 // « les Finances », « l’Économie », « le Commerce », « le Gouverneur » (les hôtes des portefeuilles)
-const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance' ? 'les Finances' : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
+const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance' ? 'les Finances' : id === 'holdings' ? 'la Veille économique' : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
 
 // ---------- Marché du travail (jalon 8) ----------
 // Réserve de main-d'œuvre : les actifs de chaque qualification, tous groupes confondus.

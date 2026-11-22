@@ -41,7 +41,7 @@ function financeSummary() {
   if (state.reserve && state.reserve.agency) { const lost = Object.values(state.reserve.goods).reduce((t, r) => t + (r.year && r.year.y === gameDate().getUTCFullYear() ? r.year.lostValue : 0), 0);
     html += row('Réserve stratégique (valeur d’achat)', `${fmt(reserveValue())}${lost >= 0.5 ? ` <small>(pertes de stockage de l’année : ${fmt(lost)})</small>` : ''} ${goBtn('Réserve', 'commerce', 'Réserve stratégique')}`); }
   { const entCash = Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0) + state.snd.cash + (state.snt ? state.snt.cash : 0);
-    html += row('Trésor et entreprises publiques ensemble', `${fmt(state.treasury + entCash)} <small>(entreprises : ${fmt(entCash)})</small> ${goBtn('Participations publiques', 'holdings')}`); }
+    html += row('Trésor et entreprises publiques ensemble', `${fmt(state.treasury + entCash)} <small>(entreprises : ${fmt(entCash)})</small> ${goBtn('Veille économique', 'holdings')}`); }
   { const y = gdpYear(), debt = publicDebt(), spend = publicSpendingYear();
     html += row('Dette publique', `${fmt(debt)} · ${y > 0 ? fmt(debt / y * 100) : '—'} % du PIB`);
     html += row('Dépenses publiques (12 mois)', `${fmt(spend)} · ${y > 0 ? fmt(spend / y * 100) : '—'} % du PIB <small>(PIB sur 12 mois : ${fmt(y)})</small> ${goBtn('PIB', 'economy', 'Comptes de la nation', 'PIB')}`); }

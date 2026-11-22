@@ -157,7 +157,7 @@ const CONSTRUCTION_DEMAND = {
   inputIndexMin: 0.5,           // indice des intrants (besoin au rythme d'aujourd'hui ÷ usage de l'année) : au moins 0,5…
   inputIndexMax: 2,             // … au plus 2
 };
-// Comptes annuels des sociétés publiques (bilan au 31 décembre, compte de résultat de l'année, Participations publiques)
+// Comptes annuels des sociétés publiques (bilan au 31 décembre, compte de résultat de l'année, Veille économique)
 const ACCOUNTING = {
   siteLifeYears: 20,  // un site (bâtiment, niveaux, extensions) s'amortit en ligne droite sur 20 ans
   cartLifeYears: 10,  // une charrette, sur 10 ans

@@ -82,7 +82,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_finance.js` | 451 | interface : Finances (synthèse, plafonds, défaut du Trésor, ventes, audit, PIB, balance des paiements, projections). |
 | `ui_reserve.js` | 45 | interface : Commerce › Réserve stratégique (lot R8). |
 | `ui_economy.js` | 293 | interface : Économie (structure des coûts, logement, commission, synthèses de l'industrie, des mines et de l'économie). |
-| `ui_enterprises_trade.js` | 356 | interface : fiches d'entreprises, pays et marchés, commerçants, participations, entrepôts, politique commerciale, vocations. |
+| `ui_enterprises_trade.js` | 356 | interface : fiches d'entreprises, pays et marchés, commerçants, veille économique, entrepôts, politique commerciale, vocations. |
 | `ui_contracts.js` | 252 | interface : contrats entre États en cartes, suivi, synthèses des transports et du commerce. |
 | `ui_labor_goods.js` | 303 | interface : listes de projets, marché du travail, emploi (4 vues), demande de la construction, bilan par bien. |
 | `ui_summaries.js` | 211 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |

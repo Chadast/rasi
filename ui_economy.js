@@ -222,7 +222,7 @@ function economySummary() {
     ...constructionKpi(),
   ]);
 
-  html += `<p>Entreprises publiques : comptes, leviers, politique du capital ${goBtn('Participations publiques', 'holdings')}</p>`;
+  html += `<p>Entreprises publiques : comptes, leviers, politique du capital ${goBtn('Veille économique', 'holdings')}</p>`;
 
   // Prix du marché intérieur : parité importation
   html += '<h3>Prix du marché (au port)</h3><table class="grid"><tr><th>Bien</th><th>Prix mondial</th><th>Meilleure route</th><th>Fret</th><th>Douane</th><th>Parité import</th><th>Prix du marché</th></tr>';

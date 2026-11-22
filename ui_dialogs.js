@@ -113,9 +113,9 @@ function planProgramHtml(pl) {
     }
     html += '</table>';
   }
-  // Participations publiques : le programme d'expansion des entreprises publiques, en lecture
+  // Veille économique : le programme d'expansion des entreprises publiques, en lecture
   const ents = Object.keys(state.enterprises || {}).map(t => [t, payoutPreview(t)]).filter(([, x]) => x);
-  html += '<h4>Participations publiques : programme d’expansion des entreprises publiques (estimé)</h4>';
+  html += '<h4>Veille économique : programme d’expansion des entreprises publiques (estimé)</h4>';
   if (!ents.length) html += '<p><small>Aucune entreprise publique n’a encore l’historique ou l’excédent qu’il faut.</small></p>';
   else {
     html += '<table class="grid plan"><tr><th>Entreprise</th><th>Trésorerie</th><th>Seuil de sécurité</th><th>Excédent</th><th>Budget d’expansion</th><th>Chantiers</th></tr>';
@@ -193,7 +193,7 @@ function planReviewHtml(rep) {
   }
   return html + note('Le budget prévu est figé à la validation des objectifs, le 1er octobre : recettes propres et dépenses courantes au rythme des 12 mois d’avant, dotation de l’année, chantiers du programme (reportés compris) et plafond estimé ; par ministère, son fonctionnement au rythme d’alors et ses chantiers au programme. L’exécuté vient des comptes de l’année close : rapport annuel, exercice des Travaux publics, fonctionnement consommé semaine après semaine, dépense des chantiers publics de chaque ministère porteur (programme et hors programme).');
 }
-// Comptes annuels des sociétés publiques (Participations publiques) : une ligne par société et par année ; un clic ouvre son
+// Comptes annuels des sociétés publiques (Veille économique) : une ligne par société et par année ; un clic ouvre son
 // compte de résultat de l'année et son bilan au 31 décembre
 function accountsHtml() {
   const A = (state.yearReports || {}).accounts || [];

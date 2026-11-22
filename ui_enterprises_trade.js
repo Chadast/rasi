@@ -1,5 +1,5 @@
 'use strict';
-// Rasi – interface : fiches d'entreprises, pays et marchés, commerçants, participations, entrepôts, politique commerciale, vocations.
+// Rasi – interface : fiches d'entreprises, pays et marchés, commerçants, veille économique, entrepôts, politique commerciale, vocations.
 
 
 // ---------- Fiche d'une entreprise publique : ses comptes, ses sites, leurs effectifs et leurs agrandissements ----------
@@ -24,7 +24,7 @@ function enterpriseSheetHtml(only) {
   const e = enterpriseAccounts(only), m = WEEKS_PER_MONTH, w = e.week;
   let html = `
     <div class="bureau-head">
-      ${button('open-bureau', '← Participations publiques', 'data-id="holdings"')}
+      ${button('open-bureau', '← Veille économique', 'data-id="holdings"')}
       <h2>${ENTERPRISES[only].name}</h2><span class="sub">Entreprise publique · ${fmt(e.sites.length)} site${e.sites.length > 1 ? 's' : ''} · ${FACILITIES[only].name.toLowerCase()}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
@@ -185,8 +185,8 @@ function marketTradeHtml() {
   }
   return html + note(`Quatre dernières semaines, en unités du bien. Demande : ce que les ménages et les sociétés privées ont voulu acheter chez les marchands (une demande bloquée faute de stock compte) ; ventes : ce que les marchands ont vendu ; recettes : en monnaie. Réassort : ce que les commerçants ont demandé aux producteurs et à la ${DISTRIBUTION.name}, ce qu’ils ont reçu, ce qu’ils n’ont pas obtenu et ce qui est transmis à la prévision de la Société (qui importe pour eux). Un lot de boutiques et de dépôts qui manque se règle par une extension de marché (Chantiers).`);
 }
-// Participations publiques : toutes les entreprises publiques sur une page ; les leviers sur la ligne de chaque site
-// Résumé des Participations publiques : le portefeuille de l'État en un coup d'œil
+// Veille économique : toutes les entreprises publiques sur une page ; les leviers sur la ligne de chaque site
+// Résumé de la Veille économique : le portefeuille de l'État en un coup d'œil
 function holdingsSummary() {
   const ents = Object.keys(state.enterprises).map(t => state.enterprises[t]);
   const sites = state.facilities.filter(f => !f.firm && !f.ruin).length;
@@ -255,7 +255,7 @@ function ledgerHtml(e) {
 // Fiche de la Société nationale de distribution : avoir (caisse, stock, mer), prévision de la demande, journal de caisse
 function sndSheetHtml() {
   const snd = state.snd, sea = state.ships.filter(s => s.owner === 'snd' && s.status !== 'done').reduce((t, s) => t + s.qty * (s.unitCost || marketPrice(s.good)), 0), stock = sndStockValue();
-  let html = `<div class="bureau-head">${button('open-bureau', '← Participations publiques', 'data-id="holdings"')}<h2>${DISTRIBUTION.name}</h2><span class="sub">Entreprise publique · importe ce que le pays demande, détient les stocks et les revend</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
+  let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>${DISTRIBUTION.name}</h2><span class="sub">Entreprise publique · importe ce que le pays demande, détient les stocks et les revend</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
   html += kpis([
     ['Caisse', fmt(snd.cash), snd.cash < 1000 ? 'neg' : ''], ['Stock (au coût)', fmt(stock)], ['En mer', fmt(sea)], ['Avoir total', fmt(snd.cash + stock + sea)],
     ['Capital apporté', fmt(snd.capital + (snd.recapitalized || 0) * 0)], ['Avance du Trésor', fmt(snd.advance || 0), snd.advance > 0 ? 'neg' : ''], ['Dividendes versés', fmt(snd.dividends)],
@@ -276,7 +276,7 @@ function sndSheetHtml() {
 // Fiche de la Société nationale de transport
 function sntSheetHtml() {
   const T = state.snt;
-  let html = `<div class="bureau-head">${button('open-bureau', '← Participations publiques', 'data-id="holdings"')}<h2>${NATIONAL_TRANSPORT.name}</h2><span class="sub">Entreprise publique · charrettes, charretiers, charroi facturé</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
+  let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>${NATIONAL_TRANSPORT.name}</h2><span class="sub">Entreprise publique · charrettes, charretiers, charroi facturé</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
   html += typeof transportHtml === 'function' ? transportHtml() : '';
   html += ledgerHtml(T);
   return html + '</div>';
