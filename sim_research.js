@@ -11,7 +11,7 @@ const techMinistry = k => PROJECTS[facilityTemplate(TECHS[k].type)].ministry;
 const techLeft = k => Math.max(0, TECHS[k].effort - techState(k).points);
 // L'apprentissage d'un secteur va à sa première amélioration disponible
 const learnsNow = k => Object.keys(TECHS).find(j => TECHS[j].type === TECHS[k].type && techAvailable(j)) === k;
-const techEffectText = e => e.fruit ? 'la palmeraie donne des régimes (0,7 t par ouvrier et par mois) que l’huilerie transforme en huile' : e.regrowth ? 'la forêt se régénère (rotation de 30 ans) ; bûcherons limités à ce qu’elle rend' : [e.output ? `+${fmt(e.output * 100)} % de production par ouvrier` : '', ...Object.entries(e.inputs || {}).map(([g, v]) => `${fmt(v * 100)} % ${ofGood(g)} par unité`)].filter(Boolean).join(', ');
+const techEffectText = e => e.regrowth ? 'la forêt se régénère (rotation de 30 ans) ; bûcherons limités à ce qu’elle rend' : [e.output ? `+${fmt(e.output * 100)} % de production par ouvrier` : '', ...Object.entries(e.inputs || {}).map(([g, v]) => `${fmt(v * 100)} % ${ofGood(g)} par unité`)].filter(Boolean).join(', ');
 // Effet des améliorations adoptées par un site, au rendement atteint par la pratique (70 % → 100 %)
 function techEffects(f) {
   const r = { output: 1, inputs: {} };
@@ -209,7 +209,6 @@ function researchWeek() {
     if (!adoptableTechs(f).length || !x || x.closed) continue;
     if (!canAdopt(f)) { if ('Q' in FACILITIES[f.type].max && !(f.wanted.Q >= 1)) f.wanted.Q = 1; continue; }
     for (const k of adoptableTechs(f)) {
-      if (adoptBlock(f, k)) continue;
       const c = adoptCost(f);
       if (x.cash > c + (x.wagesMonth || 0)) { x.cash -= c; toHH('wages', c); adoptTech(f, k); }
     }
@@ -221,18 +220,10 @@ const canAdopt = f => RESEARCH.adoptNeeds.some(q => (f.workers[q] || 0) >= 1);
 const trainingUntil = f => Math.max(0, ...Object.values(f.techs || {}).map(a => a.since + RESEARCH.trainingWeeks * 7));
 const trainingFactor = f => state.day < trainingUntil(f) ? 1 - RESEARCH.trainingCut : 1;
 const adoptableTechs = f => Object.keys(TECHS).filter(k => TECHS[k].type === f.type && techDone(k) && !(f.techs || {})[k]);
-// Lot R5 : une palmeraie n'adopte l'« Huilerie » (ses régimes ne se gardent pas plus d'une semaine) que si une huilerie en service est à
-// portée de ses charrettes (HOUSING.reachCartDays) ; sinon elle garde son huile artisanale, et le bouton dit pourquoi
-const oilMillsNear = f => state.facilities.filter(m => m.type === 'oilMill' && !m.ruin && cartDays(cellOf(f), cellOf(m)) <= HOUSING.reachCartDays);
-function adoptBlock(f, k) {
-  if (TECHS[k].effect.fruit && !oilMillsNear(f).length) return `pas d’huilerie à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette de ${facilityName(f)} (les régimes ne se gardent pas) : bâtir d’abord une huilerie (Industrie › Transformation alimentaire)`;
-  return null;
-}
 const adoptCost = f => RESEARCH.adoptCost * (f.level || 1);
 function adoptTech(f, k) {
   f.techs = f.techs || {};
   f.techs[k] = { since: state.day, practice: RESEARCH.startYield };
-  if (TECHS[k].effect.fruit) { f.fruit = true; addLog(`${facilityName(f)} : la palmeraie donne désormais des régimes de palme, que l’huilerie transforme en huile.`); }
 }
 // Modernisation des sites publics d'une entreprise : son entreprise paie les artisans du pays
 function modernize(type) {
@@ -241,7 +232,6 @@ function modernize(type) {
   for (const f of publicSites(type)) {
     if (adoptableTechs(f).length && !canAdopt(f)) { noForeman++; continue; }
     for (const k of adoptableTechs(f)) {
-      const why0 = adoptBlock(f, k); if (why0) { blocked.push(why0); continue; }
       const c = adoptCost(f);
       if (ent.cash < c) return n ? `${fmtP(n)} adoptions faites ; la trésorerie de l’entreprise ne suffit pas pour la suite.` : `Trésorerie de l’entreprise insuffisante (${fmt(c)} par site).`;
       ent.cash -= c; toHH('wages', c); bookAdd(ent, 'modern', c); cost += c; n++;

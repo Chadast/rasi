@@ -4,10 +4,10 @@
 
 // ================= Production locale (exploitations en régie) =================
 const facilityById = id => byId(state.facilities, id);
-// Lot R5 : le bien principal d'un site (une palmeraie qui a adopté l'« Huilerie » donne des régimes, plus de l'huile), les autres biens qu'il
+// Lot R5 : le bien principal d'un site, les autres biens qu'il
 // vend (le bétail du ranch, les peaux de l'abattoir), et tous les biens qu'un type de site peut vendre
-const siteGood = f => f.fruit && FACILITIES[f.type].fruit ? FACILITIES[f.type].fruit.output : FACILITIES[f.type].output;
-const goodsOfType = t => [FACILITIES[t].output, ...(FACILITIES[t].also || []), ...(FACILITIES[t].fruit ? [FACILITIES[t].fruit.output] : [])];
+const siteGood = f => FACILITIES[f.type].output;
+const goodsOfType = t => [FACILITIES[t].output, ...(FACILITIES[t].also || [])];
 const siteGoods = f => [siteGood(f), ...(FACILITIES[f.type].also || [])];
 const typesOf = g => Object.keys(FACILITIES).filter(t => goodsOfType(t).includes(g));
 const siteOut = (f, g) => siteGood(f) === g ? (f.lastOutput || 0) : ((f.lastAlso || {})[g] || 0); // production de la semaine d'un site, pour un bien
@@ -347,7 +347,7 @@ function produce() {
         buyInput(ent, g, out * per, 'inputs', d);
       }
     } else {
-      out = (f.workers.N || 0) * (f.fruit && def.fruit ? def.fruit.perWorkerMonth : def.perWorkerMonth) / WEEKS_PER_MONTH * toolFactor * tk.output;
+      out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
       const cf = cellOf(f);
       if (f.type === 'fishery') {
         const y = fishYield(cf); f.fishCapped = false;

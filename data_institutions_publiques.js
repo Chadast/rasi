@@ -88,7 +88,7 @@ const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 
 // Politique commerciale par famille de produits (Commerce) : régime d'importation, droit de douane propre (vide = taux général),
 // plafond en valeur par mois (au prix mondial), stock de sécurité au port d'arrivée en semaines de consommation du pays
 const TRADE_FAMILIES = {
-  food:      { name: 'Vivres', goods: ['food', 'fish', 'meat', 'milk', 'cattle'] },
+  food:      { name: 'Vivres', goods: ['food', 'fish', 'meat', 'milk', 'cattle', 'palmFruit'] },
   wood:      { name: 'Bois', goods: ['rawWood', 'sawnWood', 'charcoal'] },
   materials: { name: 'Matériaux de construction', goods: ['limestone', 'bricks', 'clay'] },
   metal:     { name: 'Fer et outils', goods: ['iron', 'tools', 'ironOre'] },

@@ -19,21 +19,21 @@ const GOODS = {
   // Lot R5 : le poisson, la viande et le lait ne s'importent ni ne s'exportent (pas de froid en 1860) : localOnly (le plafond de leur prix
   // est leur prix de référence) et noTrade (jamais dans les contrats, accords, offres ni études de marché)
   fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2, localOnly: true, noTrade: true }, // au kilo ; ≈ 2 000 la tonne
-  palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700, exportOnly: true },
+  palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700 }, // lot R5 : l'huile s'échange comme les autres biens (et se mange : HOUSEHOLDS.oilShare) ; seuls les périssables ne s'échangent pas
   // Phase 2 : énergie et nouvelles chaînes. localOnly : ne voyage pas par mer (trop pondéreux ou trop fragile pour son prix) ;
   // importPrice sert alors de prix de référence intérieur. Briques : prix de référence 30 les 1 000 (cahier des charges).
-  charcoal:  { name: 'Charbon de bois',    unit: 't',          tons: 1,    importPrice: 150, localOnly: true },
-  ironOre:   { name: 'Minerai de fer',     unit: 't',          tons: 1,    importPrice: 40,  localOnly: true },
-  clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4,   localOnly: true },
+  charcoal:  { name: 'Charbon de bois',    unit: 't',          tons: 1,    importPrice: 150 },
+  ironOre:   { name: 'Minerai de fer',     unit: 't',          tons: 1,    importPrice: 40 },
+  clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4 },
   bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30, fp: true },
-  soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600, localOnly: true }, // savon local, prix de référence 0,6 le kg
+  soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600 }, // prix de référence 0,6 le kg
   // Lot R5 : élevage et huilerie. Le bétail sur pied reste sans commerce extérieur jusqu'au lot R5b (noTrade) ; le lait se perd après
-  // une semaine, les fruits de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
+  // une semaine, les noix de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
   cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, localOnly: true, noTrade: true },
   milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.35, localOnly: true, noTrade: true, perishable: true },
   meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true },
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.02,  importPrice: 15, localOnly: true, fp: true },
-  palmFruit: { name: 'Régimes de palme',   unit: 't',          tons: 1,     importPrice: 190, localOnly: true, noTrade: true, perishable: true },
+  palmFruit: { name: 'Noix de palme',      unit: 't',          tons: 1,     importPrice: 222, localOnly: true, noTrade: true, perishable: true, fp: true }, // premier rang : la palmeraie est rentable (0,55 t par cueilleur, 122 %) ; l'huilerie, de deuxième rang, est limite rentable même à ce plafond (110 %)
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
   // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
@@ -187,10 +187,8 @@ const FACILITIES = {
   // Huile de palme : cueillette et pressage, 70 kg par ouvrier et par mois (juste rentable, à calibrer)
   // Poisson : 4 pêcheurs et une barque → environ 450 kg par mois
   fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 112.5, max: { N: 8, Q: 1 }, start: { N: 4 } },
-  // Lot R5 : après l'amélioration « Huilerie » (adoption site par site, seulement avec une huilerie à portée), la palmeraie donne des
-  // régimes (0,7 t par ouvrier et par mois) et l'huilerie en tire l'huile (fruit : le régime du site qui l'a adoptée)
-  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmOil', perWorkerMonth: 0.07, max: { N: 20, Q: 1 }, start: { N: 10 },
-             fruit: { output: 'palmFruit', perWorkerMonth: 0.7 } },
+  // Lot R5 : la palmeraie ne presse pas : elle cueille des noix de palme (0,55 t par ouvrier et par mois), que l'huilerie presse
+  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmFruit', also: ['palmOil'], perWorkerMonth: 0.55, max: { N: 20, Q: 1 }, start: { N: 10 } }, // also : l'huile d'une partie antérieure, encore à vendre
   // Forge (remplace l'atelier d'outillage) : 1 Q + 1 N → 14 caisses d'outils par mois ; 30 kg de fer en barre par caisse,
   // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
   toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.03, charcoal: 0.03 },
@@ -211,7 +209,7 @@ const FACILITIES = {
   // Savonnerie (phase 6) : 1 Q + 2 N, environ 150 kg de savon par mois ; huile de palme, bois brut (la cendre se fait sur place),
   // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
   soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3 },
-             crew: { N: 2, Q: 1 }, crewOutputMonth: 0.15, max: { N: 6, Q: 3 }, start: { N: 2, Q: 1 } },
+             crew: { N: 2, Q: 1 }, crewOutputMonth: 0.12, max: { N: 6, Q: 3 }, start: { N: 2, Q: 1 } }, // lot R5 : le savon à l'huile de palme sort 20 % moins vite (0,15 → 0,12 t par équipe et par mois)
   // Lot R5, élevage : le ranch a un cheptel (RANCH) ; son lait se vend aux ménages, ses bêtes en trop à l'abattoir (also). Les vivres sont
   // un intrant essentiel (0,1 sac par tête et par mois = 0,1 ÷ 36 sac par litre) : sans eux, ni lait ni croît. Un ouvrier pour 20 têtes
   // (le lait de 20 têtes : 720 litres par ouvrier et par mois) ; le lait est borné par le cheptel (ranchWeek)
@@ -220,9 +218,9 @@ const FACILITIES = {
   // Abattoir : une unité = 1 kg de viande ; une tête (1/130 d'unité en entrée) donne 130 kg de viande et une peau. 12 têtes par équipe et par mois
   slaughterhouse: { name: 'Abattoir', short: 'D', color: '#8f2f3f', output: 'meat', inputs: { cattle: 1 / 130 }, byproducts: { hides: 1 / 130 }, also: ['hides'],
              crew: { N: 2 }, crewOutputMonth: 12 * 130, max: { N: 4, Q: 1 }, start: { N: 2 } },
-  // Huilerie : 6,67 t de régimes (15 % d'huile) et un peu de bois brut par tonne d'huile ; 3 t d'huile par équipe et par mois
+  // Huilerie (dès 1860) : 6,67 t de noix (15 % d'huile) et un peu de bois brut par tonne d'huile ; 3 t d'huile par équipe et par mois
   oilMill: { name: 'Huilerie', short: 'U', color: '#d19a2a', output: 'palmOil', inputs: { palmFruit: 6.67, rawWood: 0.5 },
-             crew: { N: 2 }, crewOutputMonth: 3, max: { N: 4, Q: 1 }, start: { N: 2 }, needsTech: 'palmMill' },
+             crew: { N: 2 }, crewOutputMonth: 3, max: { N: 4, Q: 1 }, start: { N: 2 } },
   // Sciage de long : 1 N + 1 Q → 15 t de planches par mois, 1,25 t de bois brut par tonne
   // (juste rentable près de la forêt, à perte si le bois brut vient de loin ; à calibrer)
   sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,

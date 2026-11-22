@@ -18,6 +18,7 @@ const HOUSEHOLDS = {
   meatShare: 0.05,                // lot R5 : 5 % du poids de la nourriture en viande (achetée d'abord, même plus chère ; ce qui manque se mange en vivres)
   milkShare: 0.10,                // … et 10 % du besoin en lait, compté à sa valeur nourrissante (1 litre = 0,2 kg de vivres)
   milkFoodKgPerLitre: 0.2,
+  oilShare: 0.04,                 // l'huile de palme rouge est une huile alimentaire : 4 % du poids de la nourriture
   independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
   wageIndexMonth: 0,              // les salaires sont indexés une fois par an (janvier) sur l'indice des prix du panier
   wageIndexShare: 0.5,            // indexation partielle : les salaires ne suivent que 50 % de la hausse de l'indice des prix sur l'année
@@ -28,7 +29,7 @@ const HOUSEHOLDS = {
   independentFoodTMonth: 0.1,     // vivres qu'un indépendant vend au marché (t par mois)
   // Panier : l'alimentation d'abord (selon le besoin réel), puis le reste : logement 30 %, énergie 20 %, biens 35 %, épargne 15 %, mobilité 0
   basket: { rent: 0.30, energy: 0.20, goods: 0.35, savings: 0.15, mobility: 0 },
-  palmShareOfGoods: 0.02,         // une petite part du « divers » va à l'huile de palme locale
+  palmShareOfGoods: 0,            // (lot R5 : l'huile de palme est désormais dans l'alimentation : oilShare)
 };
 
 // ---------- Population en groupes et marché du travail (jalon 8) ----------

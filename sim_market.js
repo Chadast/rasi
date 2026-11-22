@@ -611,8 +611,8 @@ function shop(goods, money, want = null, perT = false, cat = null) {
       const avail = goods.filter(g => unservedCounts(m, g));
       if (avail.length) {
         const unserved = budget * avail.length / goods.length;
-        // Lot R5 : la viande et le lait manquants font restocker les commerçants en place, mais n'appellent pas de nouveaux venus
-        const entry = avail.filter(g => !['meat', 'milk'].includes(g));
+        // Lot R5 : la viande, le lait et l’huile manquants font restocker les commerçants en place, mais n'appellent pas de nouveaux venus
+        const entry = avail.filter(g => !['meat', 'milk', 'palmOil'].includes(g));
         m.unservedWeek = (m.unservedWeek || 0) + unserved * entry.length / avail.length;
         m.unservedGoods = m.unservedGoods || {};
         for (const g of entry) m.unservedGoods[g] = (m.unservedGoods[g] || 0) + unserved / avail.length;
@@ -816,7 +816,7 @@ function capYear(g, e = null) {
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
     if (f.ruin || siteGood(f) !== g || (e && entOf(f) !== e)) continue;
-    s += siteOutputMonth(def, fullStaff(f)) * (f.fruit && def.fruit ? def.fruit.perWorkerMonth / def.perWorkerMonth : 1) * 12;
+    s += siteOutputMonth(def, fullStaff(f)) * 12;
   }
   return s;
 }

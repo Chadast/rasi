@@ -147,14 +147,10 @@ function programOptions(k, canStart) {
     + `La logistique les amène au dépôt (quatre semaines d’essais d’avance, plus la traversée pour ce qui s’importe), et la ${DISTRIBUTION.name} les importe s’il en manque dans le pays ; les commerçants n’y puisent pas. S’ils manquent, l’équipe attend (elle est payée) et le programme ralentit.</p>`
     + `<p><b>Qui fait le travail</b> : s’il manque des gens, le programme travaille avec les équipes qu’on peut pourvoir, et s’arrête s’il n’en pourvoit aucune. ${researchStaffText()}</p>`;
 }
-// Le bouton de modernisation d'un type de site, ou la raison pour laquelle il n'y en a pas (lot R5 : l'« Huilerie » demande une huilerie à portée)
+// Le bouton de modernisation d'un type de site (rien s'il n'y a rien à adopter)
 function modernizeAction(type, k = null) {
-  const pairs = publicSites(type).filter(f => !f.ruin).flatMap(f => adoptableTechs(f).filter(j => !k || j === k).map(j => [f, j]));
-  if (!pairs.length) return '';
-  const blocked = pairs.map(([f, j]) => adoptBlock(f, j)).filter(Boolean);
-  const text = blocked.length ? `<small class="warn">${blocked[0][0].toUpperCase()}${blocked[0].slice(1)}${blocked.length > 1 ? ` (et ${fmt(blocked.length - 1)} autre${blocked.length > 2 ? 's' : ''})` : ''}.</small>` : '';
-  if (blocked.length === pairs.length) return text;
-  return button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) + (text ? '<br>' + text : '');
+  const any = publicSites(type).some(f => !f.ruin && adoptableTechs(f).some(j => !k || j === k));
+  return any ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
 }
 // L'action possible sur une amélioration (programme, arrêt, modernisation)
 function techAction(k) {

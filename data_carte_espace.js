@@ -26,8 +26,8 @@ const SPACE = {
   coastShare: { beach: 0.6, plain: 0.6, ridge: 0.3, lagoon: 0.3, river: 0.3, plateau: 0.1, mountain: 0.1, pass: 0.1 }, // part accostable
   fisheryShoreM: 200,        // une pêcherie prend 200 m de rivage accostable
   palmShare: 0.3,            // une case de plage porte une palmeraie naturelle sur 30 % de sa surface (750 ha)
-  palmTPerHaYear: 0.35,      // huile de palme par hectare et par an
-  palmTPerWorkerYear: 0.84,  // un cueilleur récolte 0,84 t par an (≈ 2,4 ha)
+  palmTPerHaYear: 2.75,      // noix de palme par hectare et par an (lot R5 : l'équivalent de 0,41 t d'huile)
+  palmTPerWorkerYear: 6.6,   // un cueilleur récolte 6,6 t de noix par an (≈ 2,4 ha)
   forestTPerHa: 108,         // bois brut par hectare coupé (1 ha par bûcheron et par an = 9 t par mois)
   forestRotationYears: 30,   // avec la sylviculture, la forêt se régénère sur 30 ans
   fishKPerCoastKm: 24,       // stock de poisson à l'équilibre, par km de côte (t)

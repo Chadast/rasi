@@ -294,8 +294,9 @@ function households() {
     // Lot R5 : une part en poisson, en viande (achetée d'abord, même plus chère) et en lait (compté à sa valeur nourrissante : 1 litre = 0,2 kg de vivres)
     const meatPT = typeof marketRetail === 'function' ? marketRetail('meat') / GOODS.meat.tons : pT('meat');
     const milkPT = (typeof marketRetail === 'function' ? marketRetail('milk') : retailPrice('milk')) / (HOUSEHOLDS.milkFoodKgPerLitre / 1000);
-    const foodShare = 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare;
-    const needCost = Math.max(0, needT - kindT) * (foodShare * pT('food') + HOUSEHOLDS.fishShare * fishPT + HOUSEHOLDS.meatShare * meatPT + HOUSEHOLDS.milkShare * milkPT);
+    const oilPT = typeof marketRetail === 'function' ? marketRetail('palmOil') / GOODS.palmOil.tons : pT('palmOil');
+    const foodShare = 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare - HOUSEHOLDS.oilShare;
+    const needCost = Math.max(0, needT - kindT) * (foodShare * pT('food') + HOUSEHOLDS.fishShare * fishPT + HOUSEHOLDS.meatShare * meatPT + HOUSEHOLDS.milkShare * milkPT + HOUSEHOLDS.oilShare * oilPT);
     let food = Math.min(disposable, needCost);
     // Revenu trop juste : l'épargne du groupe (thésaurisée, puis la réserve privée) paie le reste des vivres
     const gap = needCost - food;
@@ -327,19 +328,22 @@ function households() {
   // Puis la viande et le lait (s'il y en a) ; ce qui manque se mange en vivres, et compte comme demande non servie au marché
   const meatWantT = wantT * HOUSEHOLDS.meatShare, milkWantEqT = wantT * HOUSEHOLDS.milkShare, milkWantQ = milkWantEqT / (HOUSEHOLDS.milkFoodKgPerLitre / 1000);
   const M1 = shop(['meat'], Math.min(Math.max(0, food - F1.spent), meatWantT * marketRetail('meat') / GOODS.meat.tons * 1.2), { meat: qOf('meat', meatWantT) }, false, null);
-  const K1 = shop(['milk'], Math.min(Math.max(0, food - F1.spent - M1.spent), milkWantQ * marketRetail('milk') * 1.2), { milk: milkWantQ }, false, null);
+  const oilWantT = wantT * HOUSEHOLDS.oilShare; // l'huile de palme rouge : une huile alimentaire (4 % du poids)
+  const O1 = shop(['palmOil'], Math.min(Math.max(0, food - F1.spent - M1.spent), oilWantT * marketRetail('palmOil') / GOODS.palmOil.tons * 1.2), { palmOil: qOf('palmOil', oilWantT) }, false, null);
+  const K1 = shop(['milk'], Math.min(Math.max(0, food - F1.spent - M1.spent - O1.spent), milkWantQ * marketRetail('milk') * 1.2), { milk: milkWantQ }, false, null);
   const milkEqT = (K1.got.milk || 0) * HOUSEHOLDS.milkFoodKgPerLitre / 1000;
-  const F2 = shop(['food', 'fish'], food - F1.spent - M1.spent - K1.spent, { food: Math.max(0, wantT - tOf('fish', F1.got.fish || 0) - tOf('meat', M1.got.meat || 0) - milkEqT) }, true, 'food');
-  const F = { spent: F1.spent + M1.spent + K1.spent + F2.spent, got: { food: F2.got.food || 0, fish: (F1.got.fish || 0) + (F2.got.fish || 0), meat: M1.got.meat || 0, milk: K1.got.milk || 0 } };
-  const farmT = tOf('food', F.got.food || 0), fishT = tOf('fish', F.got.fish || 0), meatT = tOf('meat', F.got.meat || 0), indepT = 0, importT = 0;
+  const F2 = shop(['food', 'fish'], food - F1.spent - M1.spent - O1.spent - K1.spent, { food: Math.max(0, wantT - tOf('fish', F1.got.fish || 0) - tOf('meat', M1.got.meat || 0) - tOf('palmOil', O1.got.palmOil || 0) - milkEqT) }, true, 'food');
+  const F = { spent: F1.spent + M1.spent + O1.spent + K1.spent + F2.spent, got: { food: F2.got.food || 0, fish: (F1.got.fish || 0) + (F2.got.fish || 0), meat: M1.got.meat || 0, milk: K1.got.milk || 0, palmOil: O1.got.palmOil || 0 } };
+  const farmT = tOf('food', F.got.food || 0), fishT = tOf('fish', F.got.fish || 0), meatT = tOf('meat', F.got.meat || 0), oilT = tOf('palmOil', F.got.palmOil || 0), indepT = 0, importT = 0;
   const unspentFood = Math.max(0, food - F.spent);
   savings += unspentFood; // vivres introuvables : l'argent reste
   traderSales += F.spent;
-  const boughtT = farmT + fishT + meatT + milkEqT;
+  const boughtT = farmT + fishT + meatT + oilT + milkEqT;
   const gotT = kindT + boughtT;
   gflow('fish', 'households', F.got.fish || 0);
   gflow('meat', 'households', F.got.meat || 0);
   gflow('milk', 'households', F.got.milk || 0);
+  gflow('palmOil', 'households', F.got.palmOil || 0);
   spoilMerchants(); // le lait des commerçants ne se garde pas d'une semaine à l'autre ; relevé des périssables restants (perdus la semaine suivante)
   spoilEnd();
   gflow('food', 'indep', qOf('food', kindT));
@@ -401,7 +405,7 @@ function households() {
     // Dépenses en monnaie : leur somme = revenu disponible + épargne puisée. La récolte mangée en nature n'y est pas.
     spent: { rent, food: food - unspentFood, energy, goods: goodsBudget, mobility, savings }, drawn: total.drawn,
     cuts: { mobility: cutMobility, energy: cutEnergy },
-    supply: { indepT, farmT, fishT, meatT, milkEqT, milkL: F.got.milk || 0, importT, regieT, palm, goodsGot },
+    supply: { indepT, farmT, fishT, meatT, oilT, milkEqT, milkL: F.got.milk || 0, importT, regieT, palm, goodsGot },
     traderSales, traderMargin,
   };
 }

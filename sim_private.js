@@ -452,7 +452,7 @@ function commercialStock(g) {
 function foodForecastSignal(g) {
   const h = state.hh, m = WEEKS_PER_MONTH;
   if (!h || !(h.needT > 0)) return 0;
-  const share = { fish: HOUSEHOLDS.fishShare, meat: HOUSEHOLDS.meatShare, milk: HOUSEHOLDS.milkShare }[g] ?? 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare;
+  const share = { fish: HOUSEHOLDS.fishShare, meat: HOUSEHOLDS.meatShare, milk: HOUSEHOLDS.milkShare, palmOil: HOUSEHOLDS.oilShare }[g] ?? 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare - HOUSEHOLDS.oilShare;
   const bought = Math.max(0, h.needT - (h.kindT || 0)) * share; // achats des ménages : le besoin moins la récolte mangée en nature
   let weekly = g === 'milk' ? bought / (HOUSEHOLDS.milkFoodKgPerLitre / 1000) : qOf(g, bought); // le lait se compte en litres (1 litre = 0,2 kg de vivres)
   if (g === 'food') for (const p of state.projects) if (p.status === 'active' && p.camp && p.camp.status === 'active') for (const [cg, rate] of campNeeds(p)) if (cg === 'food') weekly += maxWorkers(p) * rate;
@@ -482,7 +482,7 @@ function privateSignals() {
     sig[type] = Math.max(unserved(g, (GOODS[g].exportOnly ? 0 : state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m), marketUnmetMonthlyValue(g));
     const cd = constructionDemand(g); // matériaux de construction : le manque projeté sur l'année qui vient (moins les invendus), par mois
     if (cd) sig[type] = Math.max(sig[type], Math.max(0, cd.total - cd.cap - unsoldOf(g)) / 12 * marketPrice(g));
-    if (['fish', 'meat', 'milk'].includes(g)) sig[type] = Math.max(sig[type], foodForecastSignal(g));
+    if (['fish', 'meat', 'milk', 'palmOil'].includes(g)) sig[type] = Math.max(sig[type], foodForecastSignal(g));
     // Contrats d'export à venir : le plus haut volume exigé d'ici l'horizon, moins la capacité déjà en place
     const peak = exportPeakAhead(g);
     if (peak > 1e-9) sig[type] = Math.max(sig[type], Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - unsoldOf(g) / 12) * marketPrice(g));

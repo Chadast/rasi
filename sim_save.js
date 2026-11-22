@@ -163,7 +163,7 @@ function migrateFarmsR2e() {
 
 // Lot R5 : une partie antérieure. Le poisson ne s'importe ni ne s'exporte plus (pas de froid en 1860) : ses contrats, ses lignes d'accord, ses
 // fournisseurs et ses offres finissent sans pénalité, avec une ligne au journal ; le pressoir et la clarification passent de la palmeraie
-// à l'huilerie (une palmeraie qui les avait adoptés les perd ; l'amélioration reste acquise pour les huileries à venir).
+// à l'huilerie (voir plus bas).
 function migrateLivestockR5() {
   if (state.livestockR5) return;
   state.livestockR5 = true;
@@ -180,11 +180,21 @@ function migrateLivestockR5() {
   state.agreements = (state.agreements || []).filter(a => (a.lines || []).length);
   for (const c in state.suppliers || {}) if (state.suppliers[c][g]) { delete state.suppliers[c][g]; ended.push(`fournisseur ${MARKETS[c].name}`); }
   state.offers = (state.offers || []).filter(o => o.good !== g && !(o.lines || []).some(l => l.good === g));
-  if (ended.length) addLog(`Le poisson ne s’importe ni ne s’exporte plus (pas de froid en 1860) : ${ended.join(', ')} prennent fin sans pénalité.`);
-  let moved = 0;
-  for (const f of state.facilities || []) if (f.type === 'palm' && f.techs) for (const k of ['screwPress', 'clarifying']) if (f.techs[k]) { delete f.techs[k]; moved++; }
-  if (moved) addLog(`Recherche : le pressoir à vis et la clarification de l’huile sont désormais des améliorations de l’huilerie ; ${fmtP(moved)} adoption${moved > 1 ? 's' : ''} de palmeraie ne comptent plus.`);
-  addLog('Élevage et transformation (lot R5) : ranch, abattoir et huilerie sont au catalogue ; les ménages mangent un peu de viande et de lait.');
+  if (ended.length) addLog(`Le poisson ne s’importe ni ne s’exporte plus (pas de froid en 1860) : ${ended.join(', ')} ${ended.length > 1 ? 'prennent' : 'prend'} fin sans pénalité.`);
+  // Les palmeraies ne pressent plus : elles cueillent des noix. L'entreprise publique qui en a reçoit une huilerie déjà payée (son capital de
+  // départ est versé par le Trésor) sur la case de sa plus grande palmeraie, avec les améliorations que ses palmeraies avaient adoptées ;
+  // l'huile déjà en stock reste à vendre, et ses contrats continuent. Les sociétés privées vendent leurs noix à une huilerie à portée.
+  const palms = (state.facilities || []).filter(f => f.type === 'palm' && !f.ruin && !f.firm).sort((a, b) => (b.wanted.N || 0) - (a.wanted.N || 0));
+  if (palms.length && !(state.facilities || []).some(f => f.type === 'oilMill' && !f.ruin && !f.firm)) {
+    const big = palms[0];
+    openFacility({ x: big.x, y: big.y, depotId: big.depotId }, 'oilMill');
+    const mill = state.facilities[state.facilities.length - 1], techs = {};
+    for (const p of palms) for (const k of ['screwPress', 'clarifying']) if ((p.techs || {})[k]) techs[k] = p.techs[k];
+    if (Object.keys(techs).length) mill.techs = techs;
+    addLog(`Les palmeraies ne pressent plus : elles cueillent des noix de palme. ${cellName(big)} reçoit une huilerie déjà payée${Object.keys(techs).length ? ', avec les améliorations adoptées' : ''} ; l’huile et ses contrats continuent.`);
+  }
+  for (const f of state.facilities || []) if (f.type === 'palm' && f.techs) { delete f.techs.screwPress; delete f.techs.clarifying; }
+  addLog('Élevage et transformation (lot R5) : ranch, abattoir et huilerie sont au catalogue ; les ménages mangent un peu de viande, de lait et d’huile de palme.');
 }
 
 // ================= Sauvegarde =================
