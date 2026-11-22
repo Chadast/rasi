@@ -14,7 +14,14 @@ Tu as dit que c'est le morceau le plus dur qui reste : la réserve elle-même, e
 8. **Prérequis : une agence à bâtir** au Commerce (une agence publique de gestion de la réserve), pas dès la fondation du Commerce.
 9. **Ses propres entrepôts** : elle ne parasite pas les entrepôts des autres. D'abord, comme toute la consommation se fait au port, elle bâtit dans le sud des **entrepôts dédiés**, un par produit. Plus tard : une réserve plus souple, placée selon les besoins des régions (par exemple autour du poste frontière quand le bois s'échangera avec Visiwani et attirera du monde).
 
-Restent ouverts : le déblocage (automatique avec alerte, et un bouton manuel ?), le seuil de rupture (2 semaines ?), la durée au bout de laquelle un bien introuvable fait un dossier, le stock de sécurité de la politique commerciale (le fondre dans la réserve ?), le plafond annuel et la dépense en capital.
+## Décisions de l'auteur (22 novembre)
+
+10. **Déblocage automatique** : la réserve sort d'elle-même quand le seuil est franchi, avec une alerte.
+11. **Seuil de rupture** : 2 semaines de couverture du pays.
+12. **Un bien introuvable** dans le pays fait un dossier d'importation spéciale au Gouverneur au bout de **3 mois**.
+13. **Un plafond annuel** pour la réserve, et **les quatre plafonds annuels au ministère des Finances**, sur une même page : Travaux publics (aujourd'hui aux Travaux publics), avances aux entreprises publiques (le robinet, déjà aux Finances), recherche (nouveau) et réserve stratégique (nouveau).
+
+Restent ouverts : le stock de sécurité de la politique commerciale (le fondre dans la réserve ?), et la dépense de la réserve en capital ou en courant.
 
 ## 1. Ce qui existe aujourd'hui
 
