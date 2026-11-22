@@ -119,7 +119,7 @@ function transportLine(o) {
   const inRoad = sumQty(state.inTransit, t => t.order === o.id);
   let html = `<li><b>${cargo(o.good, o.total)}</b> → ${depotById(o.to).name}`;
   if (o.project) html += ` <small>(${projectById(o.project).name})</small>`;
-  if (o.facility) html += ` <small>(production de ${facilityName(facilityById(o.facility))})</small>`;
+  if (o.facility && facilityById(o.facility)) html += ` <small>(production de ${facilityName(facilityById(o.facility))})</small>`; // le site a pu disparaître (faillite) : l'ordre finit sa course
   html += `<br>${qtyLabel(o.good, o.qty)} à expédier · ${qtyLabel(o.good, inRoad)} en route · ${formatTravel(tripDays(o))} de trajet`;
   if (o.blocked) html += `<br><span class="warn">Bloqué : ${o.blocked}.</span>`;
   return html + '</li>';

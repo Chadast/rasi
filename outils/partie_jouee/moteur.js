@@ -124,6 +124,11 @@
       if (c.serie === 5) c.cleSerie = 'arret:' + p.id + ':' + c.debutSerie;
       if (c.serie >= 5) PJ.anomalie(c.prive ? 'orange' : 'rouge', `Chantier arrêté plus de 4 semaines (${cause})`, `${p.name}${p.type === 'segment' ? '' : ' en ' + cellName(cellAt(p.x, p.y))} : ${b} (depuis le ${PJ.date(c.debutSerie)})`, c.cleSerie);
     }
+    // Charroi (R2f) : charrettes en tout et occupées, entrepôts saturés, caisse de la Société de transport, chantiers arrêtés faute d'un matériau qui attend dans un autre entrepôt
+    s.charrettes = totalCarts(); s.charOcc = state.cartsUsed || 0; s.saturation = state.cartsBlockedWeeks || 0;
+    s.sntCaisse = state.snt ? state.snt.cash : 0;
+    s.attenteEntrepot = state.projects.filter(p => p.status === 'active' && !p.working && p.materials && (p.blockers || []).some(x => /^manque/.test(x)) &&
+      Object.keys(p.materials).some(g => p.consumed[g] < p.materials[g] - 1e-6 && ((depotById(p.depotId) || { stock: {} }).stock[g] || 0) < 1 && warehouses().some(w => w.id !== p.depotId && (w.stock[g] || 0) >= 1))).length;
     const pub = state.projects.filter(p => publicWork(p));
     const slots = worksSlots();
     s.enCours = pub.filter(p => p.status === 'active' && !p.hold).length; s.places = slots.n; s.pourquoi = slots.why;
@@ -216,6 +221,7 @@
       avances: sum('avances'), prix: z.prix, couts: z.couts, ent,
       contratsExige: ctr.reduce((t, c) => t + c.exige, 0), contratsLivre: ctr.reduce((t, c) => t + c.livre, 0), contratsKo: ctr.filter(c => !c.ok).length,
       erreurs: PJ.erreurs.filter(e => moisDe(e.jour) === m).length,
+      charrettes: z.charrettes, charOcc: z.charOcc, saturation: Math.max(...S.map(s => s.saturation)), satSemaines: S.filter(s => s.saturation > 0).length, sntCaisse: z.sntCaisse, attenteEntrepot: Math.max(...S.map(s => s.attenteEntrepot)),
     });
   }
 
@@ -247,8 +253,9 @@
       const warn = el.querySelector('.warn');
       if (!msg && warn && /pas pu s’afficher/.test(warn.textContent)) msg = warn.textContent;
       if (!msg && PJ.controleErreur) msg = PJ.controleErreur;
+      if (msg && PJ.controleErreur && !String(msg).includes(PJ.controleErreur)) msg = msg + ' | ' + PJ.controleErreur; // la pile de l'erreur, pour la trouver
       n++;
-      if (msg) { ko++; PJ.pages.push({ jour: state.day, quand, page: nom, msg: String(msg).slice(0, 300) }); PJ.anomalie('rouge', 'Page qui ne s’affiche pas', `${nom} : ${String(msg).slice(0, 200)}`, 'page:' + nom); }
+      if (msg) { ko++; PJ.pages.push({ jour: state.day, quand, page: nom, msg: String(msg).slice(0, 600) }); PJ.anomalie('rouge', 'Page qui ne s’affiche pas', `${nom} : ${String(msg).slice(0, 600)}`, 'page:' + nom); }
     };
     ui.project = null; ui.enterprise = null; ui.cellView = null; ui.fullscreen = false; ui.cardOpen = null;
     ui.subs = ui.subs || {}; ui.portfolio = ui.portfolio || {};
@@ -331,6 +338,7 @@
     PJ.controlePages('fin de la partie');
     PJ.finReel = new Date();
     afficher('Compte rendu…'); await souffler();
+    try { sessionStorage.setItem('PJ_MOIS', JSON.stringify(PJ.mois.map(x => ({ m: x.mois, ch: x.charrettes, occ: x.charOcc, sat: x.saturation, satS: x.satSemaines, snt: Math.round(x.sntCaisse), att: x.attenteEntrepot, viv: Math.round(x.vivresMin * 100), indep: x.indep, treso: Math.round(x.treso) })))); } catch (e) { /* sans stockage */ }
     const html = window.PJ_COMPTE_RENDU(PJ);
     try {
       const r = await fetch('compte_rendu', { method: 'POST', headers: { 'Content-Type': 'text/html; charset=utf-8' }, body: html });
