@@ -4,6 +4,8 @@ Document de conception : rien n'est changé dans le code. Il décrit, avec `docs
 
 ## Décisions de l'auteur (22 novembre 2026)
 
+**Les réponses de l'auteur du 22 novembre (section R10 de `docs/PLAN_REPRISE.md`) priment sur ce document là où ils diffèrent** : notamment pas de prix départ site, pas d'objectif de rentabilité, et un dividende trimestriel faible avec un dividende final élevé au 4e trimestre à la place de la cascade mensuelle.
+
 Rapportées par la session maîtresse ; elles priment sur le reste du document.
 
 0. **Le privé est la base** (décision de l'auteur, 22 novembre 2026 : « Ce n'est pas le public qui est la base, c'est le privé qui est la base. Donc il faut un modèle correct pour le privé. […] le public, à la fin de la journée, je change le système pour venir en État entrepreneur. En deux-deux, c'est fini. Donc on a qu'à travailler les mécaniques du privé. ») Les règles du producteur de R10 (décider sur la marge, embaucher, chômage technique quand la caisse manque, caisse en cascade) se conçoivent d'abord pour les sociétés privées, le modèle de base. Les entreprises publiques sont un cas à part : l'auteur passe vite à la doctrine « État entrepreneur », où il règle lui-même leurs effectifs et leurs agrandissements ; R10 ne se bâtit pas sur leurs avances du Trésor.
