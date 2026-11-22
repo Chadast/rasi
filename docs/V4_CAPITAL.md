@@ -237,3 +237,14 @@ Un lien sans chaîne réelle (par exemple Pêcherie et Forge) a une propension n
 La piste de la session R3 est validée (un chef tient compétence + 1 entreprises à pleine efficacité, au-delà chaque entreprise de plus retire quelques pour cent au groupe, un directeur D compensant par tranche). **Mais elle compte mal** : un conglomérat peut détenir trois fermes de niveau 5 en G17 et un ranch, ou un abattoir et une tannerie en F18, sans que le simple nombre d'entreprises dise la charge réelle de gestion.
 
 **Règle corrigée : un manager par secteur et un manager par case.** Le poids se compte par secteur d'activité du groupe et par case occupée, pas par entreprise.
+
+### Poids de management : forme retenue (l'auteur, 22 novembre, après la correction)
+
+**Idée de base** : le groupe a des **filiales sectorielles** (une filiale Tannerie, une filiale Vivres), chacune pouvant s'étendre sur **plusieurs cases**, comme dans le public. Un **directeur** (D) dirige la filiale ; chaque **incarnation de la filiale dans une case** a son manager.
+
+**Règle préférée par l'auteur à la place de ce manager de case** : selon le **nombre de Q** (ouvriers qualifiés) débloqués dans une case, il y a **obligation d'avoir un T (technicien) au-dessus d'eux, par case**.
+- Les **bonus des Q se dégradent** au fur et à mesure qu'il y en a plus.
+- Un **T crée un bonus global** sur la case.
+- **Équilibrage** : une meilleure organisation ne doit pas doubler la production.
+
+Le directeur de la filiale sectorielle est dans l'idée de base ; sa place dans la règle préférée est à confirmer. Voir aussi l'encadrement existant : contremaîtres au-delà de 10 N (`FOREMAN`).
