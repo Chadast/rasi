@@ -765,7 +765,7 @@ function producerCostsWeek() {
     e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output + ex, n: (e.normalWk ?? w.output) + ex }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
     e.normalWk = 0;
   }
-  if (gameDate().getUTCDate() <= 7) staffAdjustMonth();
+  if (gameDate().getUTCDate() <= 7) { staffAdjustMonth(); foremenMonth(); }
   if (gameDate().getUTCDate() <= 7) {
     const p = {}, c = {}, floor = {}, ceil = {};
     for (const g of Object.keys(state.prices || {})) {

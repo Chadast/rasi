@@ -197,9 +197,27 @@ function migrateLivestockR5() {
   addLog('Élevage et transformation (lot R5) : ranch, abattoir et huilerie sont au catalogue ; les ménages mangent un peu de viande, de lait et d’huile de palme.');
 }
 
+// Lot R6, l'encadrement (une seule fois) : les postes Q permanents des sites disparaissent (leurs Q reviennent aux Q libres de leur groupe dès la
+// semaine suivante) ; dans les ateliers, les postes Q de l'équipe deviennent des postes N, pourvus la semaine suivante ; les contremaîtres sont
+// appelés au mois suivant selon la règle.
+function migrateForemenR6() {
+  if (state.foremenR6) return;
+  state.foremenR6 = true;
+  let q = 0, moved = 0;
+  for (const f of state.facilities || []) {
+    const def = FACILITIES[f.type];
+    if (!def) continue;
+    const had = f.wanted.Q || 0;
+    q += had;
+    if (def.crew && had) { f.wanted.N = (f.wanted.N || 0) + had; moved += had; }
+    f.wanted.Q = 0;
+  }
+  if (q) addLog(`Encadrement : les sites n’emploient plus d’ouvriers qualifiés (Q) en permanence (${fmtP(q)} postes supprimés, dont ${fmtP(moved)} dans les équipes des ateliers, devenus des postes N) ; au-delà de ${fmt(FOREMAN.free)} ouvriers N, un site appelle des contremaîtres quand ils valent leur salaire.`);
+}
+
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 30; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 31; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -246,6 +264,7 @@ function applyState(s) {
   migrateFarmsR2e();
   migrateLivestockR5();
   migrateDemographyR6();
+  migrateForemenR6();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

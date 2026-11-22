@@ -203,11 +203,11 @@ function researchWeek() {
     addLog(`Recherche : « ${TECHS[k].name} » est au point (${techEffectText(TECHS[k].effect)}). Chaque ${FACILITIES[TECHS[k].type].name.toLowerCase()} doit maintenant l’adopter (modernisation).`);
   }
   // Les sociétés privées modernisent d'elles-mêmes quand leur caisse le permet
-  // (il leur faut un ouvrier qualifié ou un technicien : elles embauchent un contremaître si le site n'en a pas)
+  // (il leur faut un contremaître (Q) ou un technicien (T) sur le site ; elles n'embauchent plus de Q pour cela : lot R6)
   for (const f of state.facilities.filter(x => x.firm && !x.ruin)) {
     const x = firmById(f.firm);
     if (!adoptableTechs(f).length || !x || x.closed) continue;
-    if (!canAdopt(f)) { if ('Q' in FACILITIES[f.type].max && !(f.wanted.Q >= 1)) f.wanted.Q = 1; continue; }
+    if (!canAdopt(f)) continue; // lot R6 : un site de 10 N ou moins n'a pas de contremaître et garde sa vieille technique
     for (const k of adoptableTechs(f)) {
       const c = adoptCost(f);
       if (x.cash > c + (x.wagesMonth || 0)) { x.cash -= c; toHH('wages', c); adoptTech(f, k); }
@@ -238,7 +238,7 @@ function modernize(type) {
       adoptTech(f, k);
     }
   }
-  const why = noForeman ? `${fmtP(noForeman)} site${noForeman > 1 ? 's' : ''} sans ouvrier qualifié (Q) ni technicien (T) : y embaucher un contremaître (effectif du site), puis moderniser.` : '';
+  const why = noForeman ? `${fmtP(noForeman)} site${noForeman > 1 ? 's' : ''} trop petit${noForeman > 1 ? 's' : ''} pour avoir un contremaître (Q) : un site garde sa vieille technique tant qu’il a ${fmt(FOREMAN.free)} ouvriers N ou moins ; il adoptera dès qu’il grandit.` : '';
   if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} modernisation${n > 1 ? 's' : ''} de site (${fmt(cost)}) ; ${fmt(RESEARCH.trainingWeeks)} semaines de formation à −${fmt(RESEARCH.trainingCut * 100)} %, puis rendement à ${fmt(RESEARCH.startYield * 100)} %, et 100 % avec la pratique.${why ? ' ' + why : ''}`);
   const bl = blocked.length ? `${blocked[0][0].toUpperCase()}${blocked[0].slice(1)}${blocked.length > 1 ? ` (et ${fmt(blocked.length - 1)} autre${blocked.length > 2 ? 's' : ''} site${blocked.length > 2 ? 's' : ''})` : ''}.` : '';
   return n ? null : why || bl || 'Rien à moderniser.';

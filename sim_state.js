@@ -50,7 +50,7 @@ function newGame(seed = MAP.seed) {
     financeR3: true,
     farmsR2e: true,
     livestockR5: true,
-    demographyR6: true, demo: { carry: {}, m: {}, last: {}, y: {}, hist: [] }, // lot R6 : démographie
+    foremenR6: true, demographyR6: true, demo: { carry: {}, m: {}, last: {}, y: {}, hist: [] }, // lot R6 : démographie
     corporateTaxRate: PRIVATE.corporateTax,
     pendingSubsidies: 0,
     month: 0,           // mois de la date courante (pour les dividendes)

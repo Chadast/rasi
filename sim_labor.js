@@ -291,6 +291,28 @@ function trainingWeek() {
   for (const b of done) { const g = state.groups[b.group]; g.trainees = Math.max(0, (g.trainees || 0) - 1); g.actives.Q = (g.actives.Q || 0) + 1; S.finished++; }
   addLog(`Formation : ${fmtP(done.length)} ouvrier${done.length > 1 ? 's' : ''} qualifié${done.length > 1 ? 's' : ''} (Q) de plus${done.length > 1 ? ', libres' : ', libre'} d’être embauché${done.length > 1 ? 's' : ''}.`);
 }
+// ================= Encadrement (lot R6) =================
+// Les sites n'emploient plus de Q en permanence : chaque mois, chaque site (public, fixe ou automatique, ou privé) appelle autant de contremaîtres
+// que valent leur salaire : le k-ième Q est appelé si la production qu'il fait gagner, au prix du marché, dépasse un salaire Q. Les contremaîtres
+// se pourvoient parmi les Q libres, sinon le poste reste vacant (il compte pour la formation).
+// Valeur mensuelle de la production d'un site à l'effectif N voulu, sans effet d'encadrement : sortie au prix du marché, moins les intrants d'un atelier
+function siteValueMonth(f) {
+  const def = FACILITIES[f.type], n = f.wanted.N || 0;
+  if (n < 1) return 0;
+  const base = siteOutputMonth(def, { N: n });
+  return Math.max(0, base * marketPrice(def.output) - Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + base * per * marketPrice(g), 0));
+}
+function foremenWanted(f) {
+  const n = f.wanted.N || 0;
+  if (n <= FOREMAN.free) return 0;
+  const base = siteValueMonth(f);
+  let k = 0;
+  while (k < maxOf(f, 'Q') && base * (supervisionFactor(n, k + 1) - supervisionFactor(n, k)) > WAGES.Q) k++;
+  return k;
+}
+function foremenMonth() {
+  for (const f of state.facilities) { if (f.ruin) continue; f.wanted.Q = foremenWanted(f); }
+}
 // Producteurs d'un bien, au pluriel (« fermes » pour les vivres)
 const producersName = g => { const t = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g); return t && ENTERPRISES[t] ? ENTERPRISES[t].name.replace(/ publi(que|c)s$/, '').toLowerCase() : 'producteurs'; };
 // Alertes « Information » : un prix intérieur qui a baissé de plus de 10 % en un an, avec la raison

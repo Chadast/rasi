@@ -20,7 +20,16 @@ const siteOutputMonth = (def, staff = def.start) => isWorkshop(def) ? def.crewOu
 const facilitiesAt = c => state.facilities.filter(f => f.x === c.x && f.y === c.y);
 const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLowerCase() : FACILITIES[f.type].name} ${cellName(f)}`;
 // Postes d'un site selon son niveau d'agrandissement
-const maxOf = (f, q) => landCap(f, q, Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * ((f.level || 1) - 1))));
+// Lot R6 : les sites n'ont plus de Q permanent ; les contremaîtres (Q) viennent au-delà de FOREMAN.free ouvriers N, leur nombre possible suit
+// l'effectif maximal en N du site. Les postes d'un site : ses qualifications (N) plus les contremaîtres.
+const staffKeys = def => (def.max.Q === undefined ? [...Object.keys(def.max), 'Q'] : Object.keys(def.max));
+const foremanCap = f => Math.max(0, Math.ceil((maxOf(f, 'N') - FOREMAN.free) / FOREMAN.span - 1e-9));
+const maxOf = (f, q) => FACILITIES[f.type].max[q] === undefined ? (q === 'Q' ? foremanCap(f) : 0) : landCap(f, q, Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * ((f.level || 1) - 1))));
+// Facteur d'encadrement : bonus de management au prorata des N encadrés, moins 1 % par N non encadré au-delà du seuil (au plus 50 %)
+const supervisionFactor = (n, q) => n < 1 ? 1
+  : 1 + FOREMAN.bonus * Math.min(1, q * FOREMAN.span / n) - Math.min(FOREMAN.floor, FOREMAN.lossPerN * Math.max(0, n - FOREMAN.free - q * FOREMAN.span));
+const foremanFactor = f => supervisionFactor(f.workers.N || 0, f.workers.Q || 0);
+const unsupervised = f => Math.max(0, (f.workers.N || 0) - FOREMAN.free - (f.workers.Q || 0) * FOREMAN.span);
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
 // Postes d'un site à un niveau donné, avant le plafond de la terre
 const rawPosts = (f, q, lvl = f.level || 1) => Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * (lvl - 1)));
@@ -153,7 +162,7 @@ function openFacility(p, type) {
   const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [], openDay: state.day,
     staffMin: 0 };
   if (def.special === 'ranch') { f.herd = 0; f.herdOrder = { qty: RANCH.startHerd, day: state.day }; orderStartHerd(f); } // le cheptel de départ s'importe // plancher de l'État : aucun tant que le joueur n'en fixe pas (l'effectif de départ bloquait toute baisse, d'où la crise des vivres)
-  for (const q in def.max) f.workers[q] = 0;
+  for (const q of staffKeys(def)) f.workers[q] = 0;
   // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
   const shared = state.facilities.some(o => o.depotId === d.id);
   if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
@@ -314,25 +323,25 @@ function produce() {
     const perishIn = insMonth.some(([g]) => GOODS[g].perishable);
     if (f.techIdle && inputWeeks >= (perishIn ? 0.05 : 1)) { f.techIdle = false; f.noInputWeeks = 0; addLog(`${facilityName(f)} : les intrants sont là, les ouvriers en chômage technique sont rappelés.`); }
     if (f.techIdle) {
-      for (const q in def.max) { f.workers[q] = 0; state.techIdle[q] = (state.techIdle[q] || 0) + Math.min(f.wanted[q] || 0, maxOf(f, q)); }
+      for (const q of staffKeys(def)) { f.workers[q] = 0; state.techIdle[q] = (state.techIdle[q] || 0) + Math.min(f.wanted[q] || 0, maxOf(f, q)); }
       f.blockers.push(`chômage technique : pas d’intrants (${insMonth.map(([g]) => ofGood(g).replace(/^d(e |’)/, '')).join(', ')})`);
       f.lastOutput = 0;
       continue;
     }
     // Un poste est pourvu par les habitants de la case ou des 8 voisines ; au-delà, il faut un bourg, un hameau ou un camp
     if (!livableNear(cellOf(f))) {
-      for (const q in def.max) f.workers[q] = 0;
+      for (const q of staffKeys(def)) f.workers[q] = 0;
       f.blockers.push('aucun lieu où habiter à moins d’une case : garder le camp du chantier (hameau) ou bâtir un bourg à côté');
       f.lastOutput = 0;
       continue;
     }
     if (f.type === 'logging' && forestHa(cellOf(f)) < 0.01) {
-      for (const q in def.max) f.workers[q] = 0;
+      for (const q of staffKeys(def)) f.workers[q] = 0;
       f.blockers.push('forêt épuisée : la case est défrichée (la sylviculture la fait repousser)');
       f.lastOutput = 0;
       continue;
     }
-    for (const q in def.max) {
+    for (const q of staffKeys(def)) {
       f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q), free[q] || 0)) + 1e-9);
       free[q] -= f.workers[q];
       state.facilityWorkers[q] += f.workers[q];
@@ -364,7 +373,8 @@ function produce() {
     let out;
     const tk = techEffects(f);
     const passing = healthFactorFor(f) * trainingFactor(f); // causes passagères (avec les outils manquants plus bas) : le coût normal les écarte
-    tk.output *= leaderFactor(ent) * passing;
+    tk.output *= leaderFactor(ent) * passing * foremanFactor(f); // lot R6 : l'encadrement joue comme les autres facteurs
+    if (unsupervised(f) > 0) f.blockers.push(`${fmtP(unsupervised(f))} ouvriers N sans contremaître au-delà de ${fmt(FOREMAN.free)} : production −${fmt(Math.min(FOREMAN.floor, FOREMAN.lossPerN * unsupervised(f)) * 100)} %`);
     if (trainingFactor(f) < 1) f.blockers.push(`formation des ouvriers (modernisation) : production −${fmt(RESEARCH.trainingCut * 100)} % jusqu’au ${shortDate(trainingUntil(f))}`);
     if (isWorkshop(def)) {
       // Transformation : par équipe type, dans la limite du plus rare des intrants disponibles sur place

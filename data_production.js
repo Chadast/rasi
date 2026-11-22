@@ -177,54 +177,59 @@ const ANNUAL_PAYOUT = {
 };
 
 // Patch 2, lot 5 : les sites qui n'emploient que des N ont un poste facultatif de contremaître (Q : 1, non pourvu au départ) ;
-// il faut un Q ou un T dans l'effectif d'un site pour qu'il adopte une amélioration.
+// il faut un Q ou un T dans l'effectif d'un site pour qu'il adopte une amélioration : depuis le lot R6, les sites n'ont plus de Q permanent,
+// mais des contremaîtres (Q) appelés au-delà de FOREMAN.free ouvriers N (voir FOREMAN) ; un petit site garde sa vieille technique.
 // also : les autres biens que le site vend (le bétail du ranch, les peaux de l'abattoir) ; byproducts : par unité du bien principal
+// Lot R6, l'encadrement : jusqu'à `free` ouvriers N, personne n'est nécessaire ; au-delà, chaque contremaître Q (appelé par le site quand il vaut
+// son salaire) en encadre `span` de plus. Chaque N non encadré retire `lossPerN` à la production de tout le site, au plus `floor` ; un site qui a
+// des contremaîtres gagne `bonus` au prorata des N encadrés.
+const FOREMAN = { free: 10, span: 30, lossPerN: 0.01, floor: 0.5, bonus: 0.02 };
 const FACILITIES = {
-  logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 9, max: { N: 10, Q: 1 }, start: { N: 5 } },
-  quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10, Q: 1 }, start: { N: 5 } },
+  logging: { name: 'Exploitation forestière', short: 'B', color: '#3f6b2e', output: 'rawWood', perWorkerMonth: 9, max: { N: 10 }, start: { N: 5 } },
+  quarry:  { name: 'Carrière de calcaire', short: 'C', color: '#8a8a80', output: 'limestone', perWorkerMonth: 12, max: { N: 10 }, start: { N: 5 } },
   // Céréales : 1 N → 450 kg par mois (cahier des charges) ; 8 N nourrissent un camp de 20 ouvriers et plus
-  farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.833, max: { N: 20, Q: 1 }, start: { N: 8 } },
+  farm:    { name: 'Ferme vivrière', short: 'F', color: '#b08a2e', output: 'food', perWorkerMonth: 0.833, max: { N: 20 }, start: { N: 8 } },
   // Huile de palme : cueillette et pressage, 70 kg par ouvrier et par mois (juste rentable, à calibrer)
   // Poisson : 4 pêcheurs et une barque → environ 450 kg par mois
-  fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 112.5, max: { N: 8, Q: 1 }, start: { N: 4 } },
+  fishery: { name: 'Pêcherie', short: 'P', color: '#2f6f8f', output: 'fish', perWorkerMonth: 112.5, max: { N: 8 }, start: { N: 4 } },
   // Lot R5 : la palmeraie ne presse pas : elle cueille des noix de palme (0,55 t par ouvrier et par mois), que l'huilerie presse
-  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmFruit', also: ['palmOil'], perWorkerMonth: 0.55, max: { N: 20, Q: 1 }, start: { N: 10 } }, // also : l'huile d'une partie antérieure, encore à vendre
+  palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmFruit', also: ['palmOil'], perWorkerMonth: 0.55, max: { N: 20 }, start: { N: 10 } }, // also : l'huile d'une partie antérieure, encore à vendre
   // Forge (remplace l'atelier d'outillage) : 1 Q + 1 N → 14 caisses d'outils par mois ; 30 kg de fer en barre par caisse,
   // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
   toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.03, charcoal: 0.03 },
-             crew: { N: 1, Q: 1 }, crewOutputMonth: 14, max: { N: 4, Q: 4 }, start: { N: 1, Q: 1 } },
+             crew: { N: 2 }, crewOutputMonth: 14, max: { N: 8 }, start: { N: 2 } },
   // Charbonnerie en meules, en lisière de forêt : 6 t de bois brut pour 1 t de charbon, environ 1 t par ouvrier et par mois
   charcoal: { name: 'Charbonnerie', short: 'K', color: '#2b2b2b', output: 'charcoal', inputs: { rawWood: 6 },
-             crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12, Q: 1 }, start: { N: 4 } },
+             crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12 }, start: { N: 4 } },
   // Mine de fer sur un gisement confirmé par étude détaillée : environ 3 t de minerai par ouvrier et par mois
-  ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 12, Q: 1 }, start: { N: 6 } },
+  ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 12 }, start: { N: 6 } },
   // Bas fourneau : 2 Q + 4 N, 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre, environ 1,5 t par mois
   bloomery: { name: 'Bas fourneau', short: 'F', color: '#9a3b1b', output: 'iron', inputs: { ironOre: 2.5, charcoal: 6 },
-             crew: { N: 4, Q: 2 }, crewOutputMonth: 1.5, max: { N: 8, Q: 4 }, start: { N: 4, Q: 2 } },
+             crew: { N: 6 }, crewOutputMonth: 1.5, max: { N: 12 }, start: { N: 6 } },
   // Carrière d'argile : environ 10 t par ouvrier et par mois
-  clayPit: { name: 'Carrière d’argile', short: 'A', color: '#b5651d', output: 'clay', perWorkerMonth: 10, max: { N: 8, Q: 1 }, start: { N: 4 } },
+  clayPit: { name: 'Carrière d’argile', short: 'A', color: '#b5651d', output: 'clay', perWorkerMonth: 10, max: { N: 8 }, start: { N: 4 } },
   // Briqueterie : 1 Q + 4 N, 20 000 briques par mois pour environ 40 t d'argile et 15 t de bois brut (combustible)
   brickworks: { name: 'Briqueterie', short: 'Q', color: '#a0442a', output: 'bricks', inputs: { clay: 2, rawWood: 0.75 },
-             crew: { N: 4, Q: 1 }, crewOutputMonth: 20, max: { N: 8, Q: 2 }, start: { N: 4, Q: 1 } },
+             crew: { N: 5 }, crewOutputMonth: 20, max: { N: 10 }, start: { N: 5 } },
   // Savonnerie (phase 6) : 1 Q + 2 N, environ 150 kg de savon par mois ; huile de palme, bois brut (la cendre se fait sur place),
   // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
   soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3 },
-             crew: { N: 2, Q: 1 }, crewOutputMonth: 0.12, max: { N: 6, Q: 3 }, start: { N: 2, Q: 1 } }, // lot R5 : le savon à l'huile de palme sort 20 % moins vite (0,15 → 0,12 t par équipe et par mois)
+             crew: { N: 3 }, crewOutputMonth: 0.12, max: { N: 9 }, start: { N: 3 } }, // lot R5 : le savon à l'huile de palme sort 20 % moins vite (0,15 → 0,12 t par équipe et par mois)
   // Lot R5, élevage : le ranch a un cheptel (RANCH) ; son lait se vend aux ménages, ses bêtes en trop à l'abattoir (also). Les vivres sont
   // un intrant essentiel (0,1 sac par tête et par mois = 0,1 ÷ 36 sac par litre) : sans eux, ni lait ni croît. Un ouvrier pour 20 têtes
   // (le lait de 20 têtes : 720 litres par ouvrier et par mois) ; le lait est borné par le cheptel (ranchWeek)
   ranch:   { name: 'Ranch', short: 'E', color: '#8c6a3f', output: 'milk', also: ['cattle'], special: 'ranch', inputs: { food: 0.1 / 36 },
-             crew: { N: 1 }, crewOutputMonth: 720, max: { N: 8, Q: 1 }, start: { N: 2 }, workingCapitalMonths: 36, bankruptMonths: 36 },
+             crew: { N: 1 }, crewOutputMonth: 720, max: { N: 8 }, start: { N: 2 }, workingCapitalMonths: 36, bankruptMonths: 36 },
   // Abattoir : une unité = 1 kg de viande ; une tête (1/130 d'unité en entrée) donne 130 kg de viande et une peau. 12 têtes par équipe et par mois
   slaughterhouse: { name: 'Abattoir', short: 'D', color: '#8f2f3f', output: 'meat', inputs: { cattle: 1 / 130 }, byproducts: { hides: 1 / 130 }, also: ['hides'],
-             crew: { N: 2 }, crewOutputMonth: 12 * 130, max: { N: 4, Q: 1 }, start: { N: 2 } },
+             crew: { N: 2 }, crewOutputMonth: 12 * 130, max: { N: 4 }, start: { N: 2 } },
   // Huilerie (dès 1860) : 6,67 t de noix (15 % d'huile) et un peu de bois brut par tonne d'huile ; 3 t d'huile par équipe et par mois
   oilMill: { name: 'Huilerie', short: 'U', color: '#d19a2a', output: 'palmOil', inputs: { palmFruit: 6.67, rawWood: 0.5 },
-             crew: { N: 2 }, crewOutputMonth: 3, max: { N: 4, Q: 1 }, start: { N: 2 } },
+             crew: { N: 2 }, crewOutputMonth: 3, max: { N: 4 }, start: { N: 2 } },
   // Sciage de long : 1 N + 1 Q → 15 t de planches par mois, 1,25 t de bois brut par tonne
   // (juste rentable près de la forêt, à perte si le bois brut vient de loin ; à calibrer)
   sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,
-             crew: { N: 1, Q: 1 }, crewOutputMonth: 15, max: { N: 4, Q: 4 }, start: { N: 2, Q: 2 } },
+             crew: { N: 2 }, crewOutputMonth: 15, max: { N: 8 }, start: { N: 4 } },
 };
 const PRIVATE_TYPE_LIST = PRIVATE.types === 'all' ? Object.keys(FACILITIES) : PRIVATE.types.slice();
 // Tampon des sites primaires (forêts, carrières, mines, argile) : un parc de stockage sur le site, de 3 mois de production à

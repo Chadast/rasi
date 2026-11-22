@@ -53,7 +53,7 @@ function enterpriseSheetHtml(only) {
         ? Object.keys(def.max).map(q => `${q} ${fmtP(f.wanted[q] || 0)} <small>/ ${fmtP(maxOf(f, q))}</small>`).join(' ') + ' <small>(l’entreprise décide)</small>'
         : Object.keys(def.max).map(q => `${q} <input type="text" inputmode="numeric" value="${f.wanted[q] || 0}" data-staff="${f.id}" data-q="${q}" class="small" title="Tapez un effectif, puis Entrée"> <small>/ ${fmtP(maxOf(f, q))}</small>`).join(' ')
           + ` ${button('staff-max', 'maximum', `data-id="${f.id}"`)}`;
-      const present = Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)} ${q}`).join(' · ');
+      const present = `${fmtP(f.workers.N || 0)} N` + (f.wanted.Q || f.workers.Q ? ` · ${fmtP(f.workers.Q || 0)} / ${fmtP(f.wanted.Q || 0)} contremaître${(f.wanted.Q || 0) > 1 ? 's' : ''} (Q)` : '') + (unsupervised(f) > 0 ? `<br><span class="stamp">${fmtP(unsupervised(f))} N sans contremaître : −${fmt(Math.min(FOREMAN.floor, FOREMAN.lossPerN * unsupervised(f)) * 100)} %</span>` : '');
       const stock = [...Object.keys(inputsOf(def)), def.output].map(g => cargo(g, d.stock[g] || 0)).join(', ');
       // Doctrine mixte : l'entreprise embauche seule, l'État fixe le plancher ; ailleurs, fixe ou automatique au choix
       const adj = (fxS('entDoctrine') === 'mixte' ? 'automatique <small>(doctrine mixte)</small>' : `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`)
