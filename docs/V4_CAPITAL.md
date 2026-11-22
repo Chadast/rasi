@@ -66,3 +66,20 @@ La mise à jour du capital est **la financiarisation de l'économie**. Rien de c
 4. **Part variable, superflue** : va n'importe où, avec une préférence pour le capital (participations publiques, participations au capital).
 
 Dépend des conglomérats (étape 3 de l'ordre de travail) pour les obligations de conglomérat ; les paliers du Trésor et des obligations existantes peuvent venir d'abord.
+
+## Décisions de conception : cessions, restructuration (l'auteur, 22 novembre)
+
+**Ce que l'État peut céder** : tout ce qu'il peut faire.
+- **Un ou plusieurs sites** : soit un *spin-off* (les sites forment une nouvelle société), soit une vente d'un acteur à un autre.
+- **Une entreprise entière** : vente complète.
+- **Une part du capital** d'une entreprise, ou d'une entreprise issue d'un spin-off.
+
+**Qui peut acheter** : tout le monde.
+- Les **fortunes personnelles**. La liquidité des fondateurs est mise dans **leur conglomérat** ; ce qui s'affiche d'eux est leur **fortune attitrée** (ce qu'ils valent).
+- Un **conglomérat** : c'est une entreprise. Un chef d'entreprise qui lance plusieurs entreprises les retrouve sous la même bannière (par exemple une pêcherie et une conserverie) : c'est un conglomérat de fait. Un conglomérat peut racheter des parts.
+- **L'épargne** (palier à risque de la banque).
+- **États étrangers** : seulement leurs **offres d'achat** sont modélisées pour l'instant. Les investisseurs étrangers viennent avec la diplomatie.
+
+**Comment** : on commence par une **enchère au meilleur offrant**. Une cession est une décision hautement politique : le choix du vainqueur n'est donc pas purement mécanique. Une cession complète suit un **protocole sur 6 mois** (à concevoir ; aucune trace d'une proposition écrite dans les documents). La cession **par règle** (sans micromanagement) viendra après.
+
+**Restructuration** : défaut actuel des techniciens, par exemple trois pêcheries séparées ne peuvent ni monter de niveau ni s'améliorer. Une option de **fusion de trois entités en une seule**, avec des **coûts de capital**, le permet ; c'est elle qui ouvre l'application de nouvelles technologies.
