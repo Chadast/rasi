@@ -45,7 +45,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) ; noix de palme et huilerie obligatoire, huile rouge alimentaire ; tout ce qui ne s'abîme pas s'importe et s'exporte (viande, lait, poisson et noix de palme non) | archive et tes décisions (21 novembre) | R2e (décision du 21 novembre : sans attendre R11) | place des pêcheries (proposé : leur direction reste) |
 | R5b | Demande de vivres des pays avec leur bétail, l'élevage dans le PIB des pays, le commerce des bœufs sur pied, qui voyagent avec leurs vivres selon la durée du trajet | ta demande (21 novembre) | R5 | la ration de voyage (proposé : 3 kg de vivres par tête et par jour) et la part du cheptel vendue chaque année (proposé : 12 %) |
 | R6 | Démographie (naissances, décès, enfants par âge qui deviennent actifs), formation des N en Q en 6 mois, et encadrement : plus de Q permanents dans les sites, contremaîtres au-delà de 10 N (−1 % par N non encadré, au plus −50 % ; bonus de 2 %) ; remplace R9b | archive et tes décisions | R0 (peut tourner avec R5 : fichiers séparés) | rien : consigne complète (18 ans le 21 novembre ; deux tiers d'enfants, bourse de formation, 1 départ par mois, encadrement le 22 novembre) |
-| R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre (proposition : une frise par arbre) | archive | R6 | l'écran et cinq questions (section R7) |
+| R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre (une frise par arbre) | archive | R6 | rien : lancé le 22 novembre avec les cinq propositions de la section R7 (l'auteur peut en changer pendant le lot) |
 | R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | rien : tout est décidé le 22 novembre (déblocage, seuil, dossier, plafonds ; stock de sécurité laissé à la Société nationale ; dépense en capital) |
 | R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
 | R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser ; le délai d'une commande par mer, aller commander puis traverser, vient avec R1b : Bahari 8 semaines), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
@@ -488,7 +488,7 @@ R6 se commite en trois fois, une par partie vérifiée : démographie (points 1 
 
 **Fichiers** : `data_population.js`, `sim_population.js`, `sim_labor.js` (stagiaires hors des actifs libres, contremaîtres), `data_production.js` (équipes, `FOREMAN`), `sim_production.js` (facteur d'encadrement), `sim_research.js` (adoption des sociétés privées), la fiche des sites, l'étape mensuelle (`sim_core.js`), les pages de l'emploi (`empOverviewHtml`) et des groupes de population, `sim_save.js` ; `CLAUDE.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
-### R7 — Arbres de recherche (proposition d'écran, à valider avec l'auteur)
+### R7 — Arbres de recherche (consigne complète, lancée le 22 novembre)
 
 **L'arbre de l'archive** (`research_reference_audit.js`, 750 lignes) :
 - 40 arbres tirés de l'audit transversal. Chaque arbre est une filière de procédés dont les stades se font dans l'ordre ; le stade 1 est ce qu'on sait faire en 1860. Exemple, BOI-02 « Exploitation forestière et débardage » : 1 manuel, 2 outils améliorés, 3 traction animale, 4 pistes et coupes organisées, 5 mécanisée.
@@ -519,14 +519,38 @@ R6 se commite en trois fois, une par partie vérifiée : démographie (points 1 
 - Chaque direction de sites garde sa page « Recherche », avec ses seuls arbres (Forêts : BOI-01, BOI-02 ; Industrie légère : BOI-03, PAL-03…). « Prochaine marche » reste en tête du ministère, un timbre par arbre.
 - Les arbres et les stades en pause n'apparaissent pas (règle des textes honnêtes).
 
-**Questions à l'auteur** :
-1. la frise convient-elle ?
-2. les deux arbres neufs (cultures vivrières, carrières) ;
-3. les stades sans effet fondus dans le suivant ;
-4. les stades en pause cachés, ou montrés en pointillé « pas encore dans le jeu » ;
-5. l'effort des stades neufs (palier de l'archive).
+**Décisions** (l'auteur a dit « démarre le R7 » le 22 novembre ; les cinq propositions sont retenues, et l'auteur peut en changer pendant le lot, directement avec la session de code) :
+1. **La frise** par arbre, comme décrite ci-dessus.
+2. **Deux arbres neufs** : « Cultures vivrières » (`CUL-01` : 1 houe ; 2 semences adaptées ; 3 charrue attelée ; 4 rotation et jachère) et « Carrières » (`CAR-01` : 1 pic et masse ; 2 poudre de mine ; 3 treuils). La charrue attelée a un lien bloquant : un ranch en service dans le pays (des bœufs, lot R5).
+3. **Les stades sans effet chiffré** ne se cherchent pas : leurs noms s'écrivent dans le stade suivant qui a un effet.
+4. **Les arbres et les stades en pause n'apparaissent pas** (règle des textes honnêtes de `CLAUDE.md`).
+5. **L'effort d'un stade neuf** = l'effort de la première amélioration de son arbre × le palier de l'archive (1 ; 1,5 ; 2 ; 2,5 ; 3 ; 4 ; 5).
 
-**Fichiers** : `data_research.js`, `research_reference_audit.js` et `research_effects.js` (repris de l'archive, en données), `sim_research.js`, `ui_directions_research.js`.
+**Partie 1 — Les arbres dans les données et la règle** (aucun écran neuf ; commit à part) :
+- Dans `data_research.js`, les arbres actifs seulement (la liste de l'archive, plus `CUL-01` et `CAR-01`), chacun avec son nom, son secteur et ses stades dans l'ordre (nom du stade, noms des stades fondus, améliorations qui le portent). Ne pas recopier les 40 arbres de l'archive : ceux en pause restent dans l'archive.
+- Chaque amélioration de la base reçoit son `tree` et son `stage` (l'archive les donne dans son `data_research.js` ; pour les carrières et les fermes, les arbres neufs). Effets, efforts, apprentissage et adoption ne changent pas.
+- **Règle** : une amélioration n'est disponible que si le stade d'avant de son arbre est franchi ; un stade est franchi quand toutes ses améliorations sont au point ; les liens bloquants de l'archive (`RESEARCH_LINKS`, ceux dont les deux arbres sont actifs) et la charrue (un ranch en service) s'ajoutent. Garder les prérequis actuels de la base quand ils disent la même chose ; signaler tout prérequis de la base que l'arbre contredit, sans trancher seul.
+- **Parties antérieures** : une amélioration déjà au point le reste, un programme en cours continue même si son stade d'avant n'est pas franchi. Si l'état sauvegardé change, `SAVE_VERSION` monte et une migration joue une fois, avec une ligne au journal.
+
+**Partie 2 — Les améliorations neuves tirées de l'archive** (commit à part) :
+- Les stades qui ont un effet dans l'archive et un bâtiment dans le jeu deviennent des améliorations : palmeraie PAL-01 stades 2 à 10, savonnerie PAL-03 (sauf le stade 7), huilerie PAL-02 (sauf les stades 5 et 6), pêche PEC-01 stades 3 et 5, mine MIN-02 stade 2, fer MIN-04 stade 2, forge OUT-01 stade 2.
+- Leur effet est l'écart avec le stade d'avant (l'archive cumule les effets, la base les additionne) ; il ne porte que sur ce que la base sait faire (production par ouvrier, intrants, usure des outils). Un effet de l'archive qui n'a pas de mécanisme dans la base n'est pas repris : le lister dans le compte rendu.
+- Leur effort suit la décision 5 ; un nom et une description en français, à la manière des 23 améliorations de la base.
+
+**Partie 3 — L'écran** (commit à part) :
+- Ministère de la Recherche › « Arbres » : la frise décrite plus haut (secteurs, timbres reliés, états en couleur, effet et adoption sous chaque timbre, lien bloquant écrit sur le timbre qui l'attend et menant à l'autre arbre).
+- Un clic sur un timbre ouvre sa carte en grand sur fond flou, comme les cartes du catalogue (description, effet, étapes et dates du programme, grille équipes × rythme avec « Lancer », adoption site par site).
+- Chaque direction garde sa page « Recherche », réduite à ses arbres ; « Prochaine marche » reste en tête du ministère, un timbre par arbre.
+- Une information, une page : ailleurs, une ligne et un lien (`goBtn`).
+
+**Vérifier** :
+- tableau des 23 améliorations de la base avant et après : effet, effort, arbre et stade ; aucun effet ni effort changé ;
+- tableau des améliorations neuves : arbre, stade, effet, effort ;
+- un stade à deux améliorations (MIN-04 stade 3) n'est franchi qu'avec les deux ; la charrue reste indisponible sans ranch en service, puis disponible ;
+- la frise s'affiche pour chaque arbre actif, sans arbre ni stade en pause ; la carte en grand lance un programme ;
+- partie sans joueur de 5 ans sans erreur ; partie jouée du lot T avant et après : aucune anomalie de plus, toutes les pages s'affichent ; une partie sauvegardée avant le lot (version 31) se charge.
+
+**Fichiers** : `data_research.js`, `sim_research.js`, `ui_directions_research.js`, la carte en grand du catalogue (à réutiliser, pas à copier), `sim_save.js` si l'état change ; à lire dans l'archive, sans copier en bloc : `research_reference_audit.js`, `research_effects.js`, son `data_research.js`. Mettre à jour la section de la recherche dans `docs/REGLES_DU_JEU.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md` et `VERSION`.
 
 ### R8 — Logement en briques, administration, réserve stratégique
 
