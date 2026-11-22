@@ -167,6 +167,7 @@ function stockTargets() {
     // Outils : l'usure de quelques semaines, livrée sur le site
     const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
     add(depotById(f.depotId), 'tools', crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, null, false, false, licKeyOf(f));
+    if (def.special === 'ranch' && !f.ruin && f.herdOrder && f.herdOrder.shipped && !f.herdOrder.arrived) add(depotById(f.depotId), 'cattle', f.herdOrder.qty); // le cheptel de départ, du port au ranch
     if (!isWorkshop(def) || f.ruin) continue;
     for (const g of Object.keys(inputsOf(def))) add(depotById(f.depotId), g, workshopInputNeed(f, g), null, false, false, licKeyOf(f));
   }

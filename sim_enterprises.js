@@ -397,6 +397,7 @@ function entAssets(t) {
   const tplKey = facilityTemplate(t);
   for (const f of sites) {
     const p = state.projects.find(x => x.status === 'done' && PROJECTS[x.type] && PROJECTS[x.type].effect && PROJECTS[x.type].effect.facility === f.type && x.x === f.x && x.y === f.y && x.endDay === f.openDay);
+    if (f.herdCost) out.push({ id: 'h' + f.id, gross: f.herdCost, state: false, day: f.herdDay || 0, life: 1e6 }); // le cheptel de départ, à son coût d'achat (pas d'amortissement)
     if (f.bookTakeover) out.push({ id: 'k' + f.id, gross: f.bookTakeover.cost, state: true, day: f.bookTakeover.day, life: L });
     else if (p && !p.private) out.push({ id: 'p' + p.id, gross: p.spent || 0, state: !p.entType, day: p.endDay, life: L });
     else out.push({ id: 'f' + f.id, gross: p ? (p.spent || 0) * FRICHE.takeoverShare : tplKey && PROJECTS[tplKey] ? specCost(PROJECTS[tplKey]) : 0, state: true, day: f.openDay || 0, life: L }); // reprise d'une partie antérieure, ou site sans chantier connu

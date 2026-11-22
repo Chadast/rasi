@@ -38,7 +38,7 @@ function rollSalesMonth() { for (const g in state.sales || {}) { const x = state
 const sndNew = () => ({ cash: 0, capital: 0, stock: {}, avg: {}, week: { sales: 0, cogs: 0, purchases: 0 }, cum: { sales: 0, cogs: 0, purchases: 0 },
   monthMargin: 0, dividends: 0, advance: 0, recapitalized: 0 });
 // Prix de vente de la Société : coût rendu au dépôt (prix mondial, fret, douane, transport terrestre) plus sa marge
-const sndPrice = (g, d = null) => { const b = !GOODS[g].exportOnly && bestRoute(g, d || portDepot()); return (b ? b.cost : marketPrice(g)) * (1 + DISTRIBUTION.margin) * (1 - ((((state.snd && state.snd.clearance) || {})[g]) || 0)); };
+const sndPrice = (g, d = null) => { const b = !GOODS[g].exportOnly && bestRoute(g, d || portDepot()); return (b ? b.cost : g === 'cattle' ? importQuote(g, 1, cattleRoute()).cost : marketPrice(g)) * (1 + DISTRIBUTION.margin) * (1 - ((((state.snd && state.snd.clearance) || {})[g]) || 0)); };
 // La Société vend une quantité de son stock : encaisse, sort le coût moyen du stock
 function sndSell(g, qty, d = null) {
   const snd = state.snd;

@@ -152,7 +152,7 @@ function openFacility(p, type) {
   const d = depotById(p.depotId);
   const f = { id: state.nextId++, type, x: p.x, y: p.y, depotId: d.id, wanted: { ...def.start }, workers: {}, lastOutput: 0, totalOutput: 0, blockers: [], openDay: state.day,
     staffMin: 0 };
-  if (def.special === 'ranch') f.herd = ranchCapacity(f) * RANCH.startShare; // le troupeau des éleveurs du pays rejoint le ranch // plancher de l'État : aucun tant que le joueur n'en fixe pas (l'effectif de départ bloquait toute baisse, d'où la crise des vivres)
+  if (def.special === 'ranch') { f.herd = 0; f.herdOrder = { qty: RANCH.startHerd, day: state.day }; orderStartHerd(f); } // le cheptel de départ s'importe // plancher de l'État : aucun tant que le joueur n'en fixe pas (l'effectif de départ bloquait toute baisse, d'où la crise des vivres)
   for (const q in def.max) f.workers[q] = 0;
   // Le dépôt du port garde son nom ; un dépôt partagé par plusieurs exploitations prend un nom commun
   const shared = state.facilities.some(o => o.depotId === d.id);
@@ -212,6 +212,43 @@ function outputDestination(f, g = siteGood(f)) {
   return near.find(w => (w.id === f.depotId && !portAt(w)) || (takesOutput(w, g) && outputRoom(w, g) >= 1)) || depotById(f.depotId);
 }
 
+// Cheptel de départ d'un ranch (lot R5) : la Société nationale l'importe par mer (ou par la frontière), par la route la moins chère parmi les
+// pays qui élèvent des bœufs dans leur profil (sinon Bahari) : prix mondial, fret (0,3 t par tête) et douane ; le ranch le paie à la livraison
+// au prix de la Société (5 % de plus). Le bétail ne s'importe que pour cela, jusqu'au lot R5b.
+function cattleRoute() {
+  let best = null;
+  for (const r in ROUTES) {
+    const P = FOREIGN_PROFILE[r];
+    if (!P || !(P.livestockPerCapita >= 0.05) || !routeOpen(r)) continue;
+    const cost = (GOODS.cattle.importPrice + routeFreight(r) * GOODS.cattle.tons) * (1 + customsFor(r, 'cattle'));
+    if (!best || cost < best.cost) best = { r, cost };
+  }
+  return best ? best.r : 'bahari';
+}
+const startHerdCost = () => importQuote('cattle', RANCH.startHerd, cattleRoute()).cost * (1 + DISTRIBUTION.margin);
+function orderStartHerd(f) {
+  const o = f.herdOrder;
+  if (!o || o.shipped || !state.snd) return;
+  const r = cattleRoute(), err = placeImport('cattle', o.qty, false, 'snd', r, null, null, { herdFor: f.id });
+  if (err) o.why = err; else { o.shipped = true; o.route = r; o.why = null; }
+}
+// Un ranch qui attend son cheptel : le bétail arrivé au port est amené par les charrettes (stockTargets) ; à l'arrivée, le ranch le paie
+function receiveStartHerd(f, d, ent) {
+  const o = f.herdOrder;
+  if (!o || o.arrived) return;
+  if (!o.shipped) { orderStartHerd(f); }
+  if (o.shipped && (d.stock.cattle || 0) >= o.qty - 1e-9) {
+    d.stock.cattle -= o.qty;
+    const paid = buyGoods('cattle', o.qty, d, ent);
+    ent.cash -= paid; bookAdd(ent, 'herd', paid);
+    f.herd = o.qty; f.herdCost = paid; f.herdDay = state.day; o.arrived = true;
+    addLog(`${facilityName(f)} : le cheptel de départ (${fmt(o.qty)} têtes) est arrivé ; il a coûté ${fmt(paid)} (prix mondial, fret, douane et marge de la Société).`);
+    return;
+  }
+  const sh = state.ships.find(s => s.herdFor === f.id);
+  f.blockers.push(!o.shipped ? `cheptel de départ à commander (${o.why || 'en attente'}) : ni lait ni croît` : sh ? `cheptel de départ commandé, arrivée prévue le ${shortDate(sh.arriveDay)} : ni lait ni croît` : 'cheptel de départ arrivé au port, en route vers le ranch : ni lait ni croît');
+}
+
 // Lot R5 : les biens périssables (lait, régimes de palme) ne se gardent pas d'une semaine à l'autre. Au début de la production, ce qui
 // était déjà en stock à la fin de la semaine dernière et n'a pas été pris est perdu ; à la fin de la semaine (après les achats des ménages : spoilMerchants), on relève ce qui reste. Les stocks des
 // commerçants (le lait) sont perdus après les achats des ménages (spoilMerchants). La perte sort aussi des invendus de leur propriétaire.
@@ -266,7 +303,9 @@ function produce() {
     const insMonth = isWorkshop(def) ? Object.entries(inputsOf(def)) : [];
     const weekNeed = siteOutputMonth(def, f.wanted) / WEEKS_PER_MONTH;
     const inputWeeks = insMonth.length && weekNeed > 0 ? Math.min(...insMonth.map(([g, per]) => (d.stock[g] || 0) / per)) / weekNeed : Infinity;
-    if (f.techIdle && inputWeeks >= 1) { f.techIdle = false; f.noInputWeeks = 0; addLog(`${facilityName(f)} : les intrants sont là, les ouvriers en chômage technique sont rappelés.`); }
+    // Un atelier dont un intrant est périssable repart dès qu'il en a sur place : il produit en proportion de ce qu'il a
+    const perishIn = insMonth.some(([g]) => GOODS[g].perishable);
+    if (f.techIdle && inputWeeks >= (perishIn ? 0.05 : 1)) { f.techIdle = false; f.noInputWeeks = 0; addLog(`${facilityName(f)} : les intrants sont là, les ouvriers en chômage technique sont rappelés.`); }
     if (f.techIdle) {
       for (const q in def.max) { f.workers[q] = 0; state.techIdle[q] = (state.techIdle[q] || 0) + Math.min(f.wanted[q] || 0, maxOf(f, q)); }
       f.blockers.push(`chômage technique : pas d’intrants (${insMonth.map(([g]) => ofGood(g).replace(/^d(e |’)/, '')).join(', ')})`);
@@ -329,7 +368,8 @@ function produce() {
       // Ranch : le lait vient du cheptel (au prorata des soigneurs) ; les vivres mangés sont ceux du lait produit
       let herdMilk = null;
       if (def.special === 'ranch') {
-        if (f.herd === undefined) f.herd = ranchCapacity(f) * RANCH.startShare;
+        if (f.herd === undefined) f.herd = 0;
+        receiveStartHerd(f, d, ent);
         herdMilk = f.herd * RANCH.milkPerHeadMonth / WEEKS_PER_MONTH * Math.min(1, (f.workers.N || 0) * RANCH.headsPerWorker / Math.max(1e-9, f.herd)) * toolFactor * tk.output;
         byLabor = Math.min(byLabor, herdMilk);
         f.ranchFeed = herdMilk > 1e-9 ? Math.min(1, byInput / herdMilk) : 1;

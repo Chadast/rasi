@@ -120,7 +120,14 @@
       pj.t6 = [{ type: 'palm', cell: pal }, { type: 'palm', cell: pal }, { type: 'palm', cell: pal }, { type: 'oilMill', cell: () => pj.t6[0].p ? cellAt(pj.t6[0].p.x, pj.t6[0].p.y) : null },
         { type: 'ranch' }, { type: 'slaughterhouse' }];
     }
-    if (pj.t6) { essayer(pj.t6); if (pj.t6[0].p) pj.palm = pj.t6[0].p; pj.notes = resume(pj.t6); }
+    if (pj.t6) {
+      essayer(pj.t6); if (pj.t6[0].p) pj.palm = pj.t6[0].p; pj.notes = resume(pj.t6);
+      // Comme le ferait l'auteur : ces six chantiers passent en tête de la file des Travaux publics dès leur commande (flèche ↑)
+      for (const t of pj.t6) if (t.p && !t.enTete && ['queued', 'active'].includes(t.p.status)) {
+        for (let i = 0; i < 60 && worksOrder()[0] !== t.p; i++) PJ.clic('prio-up', { id: t.p.id });
+        t.enTete = true;
+      }
+    }
     else if (!pj.palm && !pj.palmTente) {
       const cs = candidats('palm'); pj.palmTente = true;
       const r = commander('palm', cs[0]); if (r.p) pj.palm = r.p; else { pj.palmTente = false; pj.notes = 'palmeraie : ' + r.err; }

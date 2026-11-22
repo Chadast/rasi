@@ -251,13 +251,13 @@ const SELF_CONTROL = { weeks: 4, minCut: 0.1, maxCut: 0.25 };
 // Lot R5 : le ranch (élevage bovin). Un site a un cheptel (f.herd) borné par ses hectares (SPACE.footprint.ranch × niveau) ; il vit de
 // lait et de bêtes en trop. Chaque semaine : les vivres (feed, un intrant essentiel : sans eux ni lait ni croît), le lait (par tête, au
 // prorata des vivres et des soigneurs), la croissance naturelle ; ce qui dépasse la capacité du pré est vendu sur pied (à l'abattoir).
-// density : têtes par hectare ; headsPerWorker : têtes par ouvrier N ; startShare : cheptel de départ en part de la capacité (le troupeau
-// des éleveurs du pays qui rejoint le ranch : pas d'importation de bétail avant le lot R5b). Le cheptel de départ se constitue : 30 têtes,
-// 1/3 de croissance par an jusqu'au pré (6 ans) ; le ranch vit d'avances (ou, privé, de son capital de départ : workingCapitalMonths 36) au départ ; growthYear : croissance naturelle nette.
+// density : têtes par hectare ; headsPerWorker : têtes par ouvrier N ; startHerd : le cheptel de départ s'importe (le bétail ne s'importe que pour ce
+// cheptel, jusqu'au lot R5b). Le cheptel de départ se constitue : 30 têtes, 30 % de croissance par an jusqu'au pré ; le ranch vit d'avances
+// (ou, privé, de son capital de départ : workingCapitalMonths 36) au départ ; growthYear : croissance naturelle nette.
 const RANCH = {
   density: 3,
   headsPerWorker: 20,
-  startShare: 0.2,
+  startHerd: 30,                // cheptel de départ : 30 têtes, importées par la Société nationale à la fin du chantier (jusque-là, ni lait ni croît)
   growthYear: 0.3,
   milkPerHeadMonth: 36,         // litres par tête et par mois (environ 40 % de vaches en lait, 3 litres par jour)
   feed: { good: 'food', perHeadMonth: 0.1 }, // 0,1 sac de vivres par tête et par mois (15 sacs pour 150 têtes)

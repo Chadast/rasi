@@ -142,7 +142,7 @@ function processPrivateFinanceQueue() {
         const p = createProject(facilityTemplate(q.type));
         p.x = site.x; p.y = site.y;
         const def = FACILITIES[q.type];
-        const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(q.type);
+        const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(q.type) + (q.type === 'ranch' ? startHerdCost() : 0); // le cheptel de départ entre dans le budget du dossier
         const total = projectPlan(p).total + cash;
         if (state.debt.reserve - total >= floor) {
           const firm = newFirm(q.type, `${def.name} privée ${cellName(site)}`, total, total);
@@ -187,7 +187,7 @@ function processPrivateFinanceQueue() {
       if (!privateTypes().includes(q.type)) reason = 'le régime du sous-sol ne l’autorise plus';
       else if (f && f.ruin) {
         const def = FACILITIES[f.type], price = takeoverPrice(f);
-        const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(f.type);
+        const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(f.type) + (f.type === 'ranch' ? startHerdCost() : 0);
         if (state.debt.reserve - cash >= floor) {
           state.debt.reserve -= cash; // le prix va aux créanciers (l'épargne) : seul le fonds de roulement sort vraiment de la réserve
           const firm = newFirm(f.type, `${def.name} privée ${cellName(f)} (reprise)`, cash, price + cash, { commissionedDay: state.day, loanStartDay: state.day, facilityId: f.id });
