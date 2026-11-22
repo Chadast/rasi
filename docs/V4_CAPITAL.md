@@ -144,3 +144,13 @@ Des conglomérats distincts, chacun avec sa caisse commune et sa fortune, demand
 - Aucun code BTP n'est sur `main` : conglomérats d'abord, puis BTP, ne casse rien.
 
 Le **poids de management** n'a jamais été conçu ; aucune règle précise n'existe.
+
+### Précisions (l'auteur, 22 novembre, suite)
+
+- **Valoriser toutes les entreprises du jeu**, publiques comprises : il faut choisir une méthode, et la montrer par un **cadran** (indicateur de valeur) sur la fiche de l'entreprise. Prérequis des cessions et des offres.
+- **Trois comportements de conglomérat** :
+  1. **Le dominant** : veut être le premier d'un secteur, soit par l'intégration verticale seule (être premier verticalement sur les firmes privées d'une filière), soit par l'intégration horizontale et verticale, pour débloquer de la valeur. Ce sont les deux formats « corrects » d'intégration.
+  2. **Le créateur de valeur** : il prend une entité, investit massivement, la rend meilleure, puis la **revend**. Il n'est là que pour maximiser la valeur.
+  3. **Le financier** : il ne prend que des **participations minoritaires** et ne veut ni contrôler ni gérer. Il achète dans un spin-off de l'État ou une ouverture de capital.
+- **Chaque fondateur a sa caisse personnelle** : la caisse unique de tous les fondateurs (`state.ownersCash`) disparaît.
+- **Poids de management** : l'auteur indique l'avoir réglé avec la session R3 ; la piste retenue est celle de cette session (un chef tient compétence + 1 entreprises à pleine efficacité, au-delà chaque entreprise de plus retire quelques pour cent au groupe, compensés par un directeur D par tranche de deux entreprises). À confirmer à la conception.
