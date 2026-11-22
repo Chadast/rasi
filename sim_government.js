@@ -534,6 +534,39 @@ const DOSSIER_TYPES = {
     },
     accept() { state.channels.bahari.open = true; return null; },
   },
+  // Lot R8 : un bien que la réserve cherche depuis 3 mois sans le trouver dans le pays : importation spéciale destinée à son entrepôt
+  reserveImport: {
+    ministry: 'commerce',
+    check() {
+      const R = reserveState();
+      if (!R.agency) return null;
+      for (const g in R.goods) {
+        const r = R.goods[g];
+        if (!(r.target > 0) || r.notFound < RESERVE.notFoundWeeks || !reserveStoreOf(g) || !bestRoute(g)) continue;
+        if (state.ships.some(s => s.good === g && s.forReserve && s.status !== 'done')) continue;
+        const u = reserveWeeklyUse(g), gap = Math.min(r.target * u, reserveCapacityQ(g)) - r.qty;
+        const qty = Math.floor(Math.min(gap, reserveRoomQ(g), annualCapLeft('reserve') / Math.max(1e-9, GOODS[g].importPrice)));
+        if (!(qty >= 1)) continue;
+        const q = importQuote(g, qty);
+        return {
+          title: `Importation spéciale pour la réserve : ${GOODS[g].name.toLowerCase()}`,
+          text: `La réserve stratégique cherche des ${GOODS[g].name.toLowerCase()} dans le pays depuis ${fmt(r.notFound)} semaines : rien à acheter (pas produit, ou introuvable). Sa cible est de ${fmt(r.target)} semaines de consommation.`,
+          cost: q.cost, delay: `arrivée le ${shortDate(q.arriveDay)}`,
+          effect: `Importer ${cargo(g, qty)} pour l’entrepôt de réserve (dépense en capital, comptée au plafond annuel de la réserve). Ce stock reste à part : il ne se vend pas aux commerçants.`,
+          refusal: 'La réserve reste vide de ce bien ; une rupture ne pourra pas être couverte.',
+          groups: {}, noPenalty: true, data: { good: g, qty },
+        };
+      }
+      return null;
+    },
+    accept(d) {
+      const g = d.data.good, err = placeImport(g, d.data.qty, false, 'state', null, null, null, { forReserve: true });
+      if (err) return err;
+      noteAnnualCapSpend('reserve', importQuote(g, d.data.qty).cost);
+      reserveGood(g).notFound = 0;
+      return null;
+    },
+  },
   carts: {
     ministry: 'commerce',
     check() {

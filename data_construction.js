@@ -27,7 +27,7 @@ const BUILDING = {
                  level: 0.3, levelMix: { wages: 0.1, sawnWood: 0.5, tools: 0.4 } },          // établis, hangars
     fishery:   { name: 'Pêcheries', types: ['fishery'], building: 1.5, buildMix: { wages: 0.4, sawnWood: 0.4, rawWood: 0.2 },
                  level: 0.68, levelMix: { wages: 0.1, sawnWood: 0.6, tools: 0.3 } },          // débarcadère, séchoirs ; la barque
-    warehouse: { name: 'Entrepôts et docks', types: ['warehouse'], stone: 'bricks', building: 2, buildMix: 'template',
+    warehouse: { name: 'Entrepôts et docks', types: ['warehouse', ...RESERVE_STORE_TYPES], stone: 'bricks', building: 2, buildMix: 'template',
                  level: 0.7, levelMix: { wages: 0.15, sawnWood: 0.6, stone: 0.25 } },        // rayonnages, charpente
   },
 };

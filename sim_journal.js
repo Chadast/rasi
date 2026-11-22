@@ -49,6 +49,7 @@ const offerText = o => !o ? 'offre' : o.renewal ? 'renouvellement : ' + offerTex
 function describeAction(b) {
   const id = Number(b.dataset.id), p = projectById(id), d = state.dossiers.find(x => x.id === id), o = state.offers.find(x => x.id === id);
   switch (b.dataset.action) {
+    case 'reserve-release': return ['Commerce', `réserve stratégique : déblocage à la main de ${GOODS[b.dataset.good].name.toLowerCase()}`];
     case 'prepare': return ['Chantiers', `préparer : ${PROJECTS[b.dataset.type].name}`];
     case 'launch': {
       if (!p) return null;
@@ -113,6 +114,8 @@ function describeInput(t) {
   const ds = t.dataset;
   if (ds.budget) return ['Finances', `budget de fonctionnement ${bureauName(ds.budget)} : ${v} %`];
   if (ds.entCap) return ['Finances', ds.entCap === 'mode' ? `robinet des entreprises publiques : mode « ${WORKS_CAP_MODES[v] || v} »` : `robinet des entreprises publiques (${(WORKS_CAP_MODES[ds.entCap] || '').toLowerCase()}) : ${v}${ds.entCap === 'absolute' ? ' par an' : ' %'}`];
+  if (ds.reserveTarget) return ['Commerce', `réserve stratégique : cible ${GOODS[ds.reserveTarget].name.toLowerCase()} : ${v} semaines`];
+  if (ds.reserveAuto) return ['Commerce', `réserve stratégique : déblocage automatique ${GOODS[ds.reserveAuto].name.toLowerCase()} : ${v}`];
   if (ds.capKey) { const nm = ds.capKey === 'research' ? 'recherche' : 'réserve stratégique'; return ['Finances', ds.cap === 'mode' ? `plafond annuel de la ${nm} : mode « ${WORKS_CAP_MODES[v] || v} »` : `plafond annuel de la ${nm} (${(WORKS_CAP_MODES[ds.cap] || '').toLowerCase()}) : ${v}${ds.cap === 'absolute' ? ' par an' : ' %'}`]; }
   if (ds.worksCap) return ['Travaux publics', ds.worksCap === 'mode' ? `plafond de dépense : mode « ${WORKS_CAP_MODES[v] || v} »` : `plafond de dépense (${(WORKS_CAP_MODES[ds.worksCap] || '').toLowerCase()}) : ${v}${ds.worksCap === 'absolute' ? ' par an' : ' %'}`];
   if (ds.rate === 'entReserve') return ['Finances', `réserve de sécurité des entreprises publiques : ${v} mois`];

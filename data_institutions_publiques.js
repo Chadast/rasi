@@ -131,11 +131,11 @@ const DIRECTIONS = {
 
 // ---------- Santé (phase 6) ----------
 // Couverture des dispensaires comme celle des bureaux : pleine à 5 km, nulle au-delà de 10 km.
-// Famine : sous 80 % de couverture alimentaire, productivité, mortalité, départs et mécontentement (déjà compté par la faim).
+// Famine : sous 60 % de couverture alimentaire (lot R8 ; 80 % avant), productivité, mortalité, départs et mécontentement (déjà compté par la faim).
 // Fièvres dans les camps et les hameaux : risque mensuel réduit par les dispensaires et par le savon.
 const HEALTH = {
   fullKm: 5, zeroKm: 10,
-  famineBelow: 0.8,           // seuil de couverture alimentaire
+  famineBelow: 0.6,           // seuil de couverture alimentaire (lot R8 : 60 %, pour tout le jeu ; 80 % reste une donnée affichée, pas une famine)
   famineProductivity: 0.5,    // productivité au pire de la famine (couverture nulle)
   famineFoodShield: 0.6,      // fermes vivrières et pêcheries (leurs ouvriers mangent sur place) : 60 % de ce que la famine retire aux autres leur est épargné
   famineDeathMonth: 0.02,     // part de la population qui meurt par mois au pire
@@ -460,6 +460,17 @@ const WORKS_CAP = {
 // 1 000 caisses d'outils coûtent 25 000).
 const RESEARCH_CAP = { name: 'Recherche', mode: 'absolute', absolute: 100000, publicShare: 0.1, gdpShare: 0.05 };
 const RESERVE_CAP = { name: 'Réserve stratégique nationale', mode: 'absolute', absolute: 50000, publicShare: 0.05, gdpShare: 0.02 };
+// Lot R8, partie 4 : la réserve stratégique nationale (docs/RESERVE_STRATEGIQUE.md)
+const RESERVE = {
+  maxTargetWeeks: 26,        // cible par bien : de 0 à 26 semaines de consommation du pays
+  buyShare: 1 / 8,           // au plus un huitième de l'écart à la cible, chaque semaine
+  shortWeeks: 2,             // un bien manque déjà (pas d'achat, déblocage) sous 2 semaines de consommation libre du pays
+  stopWeeks: 2,              // le déblocage s'arrête 2 semaines après la fin de la condition
+  notFoundWeeks: 13,         // introuvable 3 mois : dossier d'importation spéciale au Gouverneur
+  storageLossMonth: { food: 0.01 }, // pertes de stockage par mois (vivres), sans rotation
+  storeDistance: 4,          // un entrepôt de réserve se bâtit à 4 cases au plus du port (le sud)
+  startTargets: { tools: 0, food: 0 }, // biens suivis au départ (cible 0 : à régler)
+};
 const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
 const STOP_ORDER = ['economy', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'governor', 'interior', 'finance'];

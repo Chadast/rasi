@@ -131,11 +131,13 @@ function tick() {
     ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
     ['landWeek', landWeek],               //    espace : poisson qui se reconstitue, indépendants chassés
     ['residenceWeek', residenceWeek],     //    où vivent les gens : chacun va habiter près de son travail
+    ['reserveReleaseWeek', reserveReleaseWeek], //  lot R8 : réserve stratégique : déblocage (rupture, famine) avant les commerçants
     ['merchantsWeek', merchantsWeek],     //    commerçants : places, entrées et sorties, réassort, prix
     ['households', households],           //    ménages : revenus, panier, achats chez les commerçants
     ['housingWeek', housingWeek],         //    logement : places bâties et entretenues sur l'épargne, abris du quai
     ['vacancies', () => { state.vacancyWeeks = vacancies().total >= 5 ? (state.vacancyWeeks || 0) + 1 : 0; }],
     ['workSites', workSites],             // 6. chantiers
+    ['reserveBuyWeek', reserveBuyWeek],   //    lot R8 : la réserve stratégique achète au marché (une ligne de demande de plus)
     ['adminWeek', adminWeek],             //    lot R8 : l'administration achète des biens pour une part de son fonctionnement
     ['settleStateUse', settleStateUse],   //    rapprochement des stocks et de leurs propriétaires
     ['treasuryAdvances', treasuryAdvances], //  avances du Trésor aux entreprises à court de trésorerie, et remboursements

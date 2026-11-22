@@ -25,6 +25,7 @@ const SECRETARIATS = {
     ['Politique commerciale', ['@fn:tradePolicy']],
     ['Licences d’importation', ['@fn:licenses']],
     ['Société nationale', [DISTRIBUTION.name]],
+    ['Réserve stratégique', ['@fn:reserve']],
     ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Échanges par marché', ['@fn:marketTrade']], ['Prix intérieurs', ['@fn:domesticPrices']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
     ['Contrats', [['En cours', ['@fn:stateContracts']], ['Accords commerciaux', ['Accords commerciaux']]]],
   ],
@@ -179,6 +180,7 @@ const SEC_FN = {
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
   // Lot R8 : les quatre plafonds annuels se règlent aux Finances ; les Travaux publics gardent une ligne et un lien
   annualCaps: () => annualCapsHtml(),
+  reserve: () => reserveHtml(),
   worksCapLink: () => { const W = worksCapState(), cap = W.cap || worksCapAmount();
     return '<h3>Plafond de dépense</h3><table>' + row(`Plafond ${W.year}`, `${fmt(W.spent)} / ${fmt(cap)} ${bar(cap > 0 ? Math.min(1, W.spent / cap) : 1, `${fmt(cap > 0 ? W.spent / cap * 100 : 100)} %`)}`)
       + row('Réglage', goBtn('Finances › Budget › Plafonds annuels', 'finance', 'Budget', ENT_CAP_PAGE)) + '</table>'

@@ -107,6 +107,18 @@ function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
   if (tpl.needsTech && !techDone(tpl.needsTech)) return `Il faut d’abord la recherche « ${TECHS[tpl.needsTech].name} » (${FACILITIES[TECHS[tpl.needsTech].type].name.toLowerCase()}).`;
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
+  // Lot R8 : l'agence de la réserve stratégique (une seule, après le bureau du commerce) et ses entrepôts (un par bien, près du port, une fois l'agence bâtie)
+  if (tpl.effect && tpl.effect.reserveAgency) {
+    if (!hqBuilt('commerce')) return 'Il faut d’abord le bureau du commerce.';
+    if (reserveState().agency || state.projects.some(p => p.type === 'reserveAgency' && p.status !== 'done' && p !== self && p.status !== 'draft')) return 'L’agence de la réserve stratégique existe déjà.';
+  }
+  if (tpl.needsAgency && !reserveState().agency) return 'Il faut d’abord l’agence de la réserve stratégique.';
+  if (tpl.effect && tpl.effect.reserveStore) {
+    const g = tpl.effect.reserveStore;
+    if (reserveStoreOf(g) || state.projects.some(p => p.type === 'reserveStore_' + g && p.status === 'active' && p !== self)) return `La réserve a déjà (ou bâtit déjà) son entrepôt de réserve (${GOODS[g].name.toLowerCase()}).`;
+    const port = cellOf(portDepot());
+    if (Math.max(Math.abs(c.x - port.x), Math.abs(c.y - port.y)) > RESERVE.storeDistance) return `L’entrepôt de réserve se bâtit près du port (à ${fmt(RESERVE.storeDistance)} cases au plus).`;
+  }
   if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
   if (tpl.site === 'plain' && !['plain', 'plateau', 'river'].includes(c.terrain)) return 'Il faut une terre plate (plaine, plateau ou vallée du fleuve).';
   if (tpl.site === 'fishing' && !isCoast(c)) return 'Il faut une case au bord de la mer.';
@@ -606,6 +618,8 @@ function completeProject(p) {
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
   if (p.private && p.type === 'expand' && p.privateFunding) settlePrivateExpansionFinance(p); // les fonds non dépensés se libèrent, le crédit inutilisé retourne à l'épargne
+  if (tpl && tpl.effect && tpl.effect.reserveAgency) { reserveState().agency = true; addLog('Agence de la réserve stratégique ouverte : la réserve peut acheter dès qu’un entrepôt de réserve est bâti pour un bien (Commerce › Réserve stratégique).'); }
+  if (tpl && tpl.effect && tpl.effect.reserveStore) { const g = tpl.effect.reserveStore; reserveState().stores.push({ good: g, x: p.x, y: p.y, depotId: p.depotId }); reserveGood(g); addLog(`Entrepôt de réserve ouvert en ${cellName(cellAt(p.x, p.y))} : ${fmt(reserveCapacityQ(g))} ${GOODS[g].unit} de ${GOODS[g].name.toLowerCase()} (${fmt(WAREHOUSE.capacityT)} t), réservé à l’État.`); }
   if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
   // L'avant-poste nord est aussi le poste frontière : les routes de terre (Agba, Aarin, Miji) s'ouvrent, son dépôt devient un entrepôt

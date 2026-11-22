@@ -38,6 +38,8 @@ function financeSummary() {
   html += row('dont emprunts', fmtSigned(cf.borrowed));
   if (state.arrears > 0.5) html += row('<span class="warn">Arriérés de salaires et de fonctionnement</span>', `<span class="warn">${fmt(state.arrears)}</span>`);
   if (state.penaltiesDue > 0.5) html += row('<span class="warn">Pénalités commerciales dues</span>', `<span class="warn">${fmt(state.penaltiesDue)}</span>`);
+  if (state.reserve && state.reserve.agency) { const lost = Object.values(state.reserve.goods).reduce((t, r) => t + (r.year && r.year.y === gameDate().getUTCFullYear() ? r.year.lostValue : 0), 0);
+    html += row('Réserve stratégique (valeur d’achat)', `${fmt(reserveValue())}${lost >= 0.5 ? ` <small>(pertes de stockage de l’année : ${fmt(lost)})</small>` : ''} ${goBtn('Réserve', 'commerce', 'Réserve stratégique')}`); }
   { const entCash = Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0) + state.snd.cash + (state.snt ? state.snt.cash : 0);
     html += row('Trésor et entreprises publiques ensemble', `${fmt(state.treasury + entCash)} <small>(entreprises : ${fmt(entCash)})</small> ${goBtn('Participations publiques', 'holdings')}`); }
   { const y = gdpYear(), debt = publicDebt(), spend = publicSpendingYear();

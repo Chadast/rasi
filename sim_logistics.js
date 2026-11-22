@@ -623,9 +623,10 @@ function unloadAt(P) {
     if (commissionShip(s)) { cap -= unloadCommission(s, cap); continue; }
     const g = GOODS[s.good];
     const whole = g.fleet || g.migrants; // une charrette ou une personne débarque entière
-    const stored = !whole && s.owner !== 'private'; // la commande des commerçants entre aussi au stock du port (tradersReceive)
+    const forRes = !!s.forReserve && !!reserveStoreOf(s.good);
+    const stored = !whole && s.owner !== 'private' && !forRes; // la commande des commerçants entre aussi au stock du port (tradersReceive)
     const limit = stored ? Math.min(cap, room) : cap;
-    const n = Math.min(s.qty, whole ? Math.floor(limit / g.tons) : limit / g.tons);
+    const n = Math.min(s.qty, whole ? Math.floor(limit / g.tons) : limit / g.tons, forRes ? reserveRoomQ(s.good) : Infinity);
     if (n <= 0) { if (stored && room <= 1e-9) P.full = true; continue; }
     s.qty -= n;
     cap -= n * g.tons;
@@ -640,6 +641,7 @@ function unloadAt(P) {
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
     else if (g.migrants) arrive(g.migrants, n, cellOf(port), s); // les passagers rejoignent leur groupe au port
+    else if (forRes) reserveReceive(s, n); // cargaison de la réserve stratégique : dans son entrepôt, à son prix d'achat
     else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || importParity(s.good)); }
     if (s.qty <= 1e-6) {
       s.status = 'done';

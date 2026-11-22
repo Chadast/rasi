@@ -672,6 +672,8 @@ function payAndCollect() {
   a.adminBudget = state.wk.adminBudget || 0;
   a.adminBuys = state.wk.adminBuys || 0;
   a.net += a.adminBudget - a.adminBuys;
+  a.reserveSales = state.wk.reserveSales || 0;   // lot R8 : déblocages de la réserve stratégique, vendus à la Société nationale (recette en capital)
+  a.net += a.reserveSales;
   a.net += a.exports + a.advanceRepaid - a.imports - a.other - a.foreign - a.repay - a.stateBuys - a.capital - a.subsidies - a.advances;
   a.expenses = a.opex + a.works + a.interest + a.penalties + a.loanPaid + a.imports + a.other + a.foreign + a.repay + a.stateBuys + a.capital + a.subsidies + a.advances - a.adminBudget + a.adminBuys;
   // Dépenses récurrentes : fonctionnement, subventions aux entreprises publiques, intérêts (hors chantiers, achats, importations, capital, remboursements)
@@ -750,6 +752,7 @@ const AUDIT_STEPS = {
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
   housingWeek: 'Logement (achats de bois par les ménages, abris du quai)',
   adminWeek: 'Achats de l’administration (biens de consommation et bois scié)',
+  reserveReleaseWeek: 'Réserve stratégique (déblocages vendus à la Société nationale)', reserveBuyWeek: 'Réserve stratégique (achats au marché)',
   researchWeek: 'Recherche (programmes, modernisation des sociétés privées)',
   workSites: 'Chantiers (salaires, matériaux, vivres des camps)', settleStateUse: 'Rapprochement des stocks',
   treasuryAdvances: 'Avances du Trésor aux entreprises', firmsOverdraft: 'Découverts des sociétés privées',
@@ -916,7 +919,7 @@ function pendingNet() {
   const tax = state.hh && state.hh.taxPending ? state.hh.tax : 0;
   const own = tax + (F.customs || 0) + (F.quay || 0) - (F.quayState || 0) + (F.exportDuty || 0) + (F.dividends || 0) + (F.cartage || 0)
     + (F.stateSales || 0) + (F.corporateTax || 0) - (F.guaranteeSeized || 0);
-  return own + (F.advanceRepaid || 0) - (F.stateBuys || 0) - (F.adminBuys || 0) - (F.penalties || 0) - (F.loanPaid || 0)
+  return own + (F.advanceRepaid || 0) - (F.stateBuys || 0) - (F.adminBuys || 0) + (F.reserveSales || 0) - (F.penalties || 0) - (F.loanPaid || 0)
     - state.pendingImports - state.pendingOther - (state.pendingForeign || 0) - state.pendingCapital - state.pendingSubsidies - (state.pendingAdvances || 0) + state.pendingExports;
 }
 const moneyEffective = () => moneyTotal() + pendingNet();

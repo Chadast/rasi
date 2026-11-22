@@ -154,7 +154,7 @@ function catalogHtml() {
   let shown = 0;
   for (const type in PROJECTS) {
     const tpl = PROJECTS[type];
-    if (tpl.hidden) continue;
+    if (tpl.hidden || (tpl.needsAgency && !reserveState().agency)) continue;
     if (filter && (mode === 'cat' ? tpl.cat : tpl.ministry) !== filter) continue;
     if (here && tpl.kind !== 'road' && siteError(tpl, here)) continue;
     const taken = !tpl.repeatable && state.projects.some(p => p.type === type);

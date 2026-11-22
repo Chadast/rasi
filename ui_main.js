@@ -161,6 +161,9 @@ function setupUi() {
       render();
       return;
     }
+    // Réserve stratégique : cible (semaines de consommation) et déblocage automatique d'un bien
+    if (e.target.dataset.reserveTarget) { reserveGood(e.target.dataset.reserveTarget).target = clamp(Math.round(Number(e.target.value) || 0), 0, RESERVE.maxTargetWeeks); e.target.blur(); render(); return; }
+    if (e.target.dataset.reserveAuto) { reserveGood(e.target.dataset.reserveAuto).auto = e.target.checked; e.target.blur(); render(); return; }
     // Plafonds annuels de la recherche et de la réserve stratégique (Finances › Budget › Plafonds annuels)
     if (e.target.dataset.capKey) {
       const key = e.target.dataset.capKey, c = annualCapCfg(key), f = e.target.dataset.cap;

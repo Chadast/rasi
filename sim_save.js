@@ -224,7 +224,14 @@ function migrateCapsR8() {
   annualCapCfg('research'); annualCapCfg('reserve'); annualCapState('research'); annualCapState('reserve');
   addLog(`Finances : les quatre plafonds annuels (Travaux publics, avances aux entreprises publiques, recherche, réserve stratégique) se règlent au même endroit, Budget › Plafonds annuels. La recherche (${fmt(RESEARCH_CAP.absolute)} par an) et la réserve stratégique (${fmt(RESERVE_CAP.absolute)} par an) en reçoivent un, que le joueur peut changer.`);
 }
-const SAVE_VERSION = 32; // à augmenter quand la forme de l'état change
+// Lot R8, partie 4 : la réserve stratégique nationale (une fois). Le seuil de famine passe de 80 % à 60 % pour tout le jeu.
+function migrateReserveR8() {
+  if (state.reserveR8) return;
+  state.reserveR8 = true;
+  reserveState();
+  addLog('Réserve stratégique nationale : elle se bâtit au Commerce (agence, puis un entrepôt par bien) ; elle protège de la rupture et de la famine, pas des prix. La famine commence désormais sous 60 % de couverture alimentaire (80 % reste affiché comme repère).');
+}
+const SAVE_VERSION = 33; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -273,6 +280,7 @@ function applyState(s) {
   migrateDemographyR6();
   migrateForemenR6();
   migrateCapsR8();
+  migrateReserveR8();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

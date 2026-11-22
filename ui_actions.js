@@ -167,6 +167,8 @@ function onAction(btn) {
     case 'modernize': toast(modernize(btn.dataset.type) || 'Sites modernisés'); break;
     case 'counter-close': ui.counter = null; break;
     case 'send-counter': { const o = state.offers.find(x => x.id === id); if (o) { const msg = counterOffer(id, readCounterForm(o)); toast(msg); if (o.pending || !state.offers.includes(o) || o.locked) ui.counter = null; } break; }
+    case 'reserve-add': { const g = document.getElementById('reserveAddSel')?.value; if (g && RESERVE_GOODS.includes(g)) { reserveGood(g); toast(`${GOODS[g].name} ajouté à la réserve : réglez sa cible et bâtissez son entrepôt.`); } break; }
+    case 'reserve-release': { const g = btn.dataset.good, q = Number(document.getElementById('reserveRel_' + g)?.value) || 0, err = reserveManualRelease(g, q); toast(err || `Débloqué : ${qtyLabel(g, q)} de ${GOODS[g].name.toLowerCase()}.`); break; }
     case 'recruit-diplomat': state.diplomats += 1; updateLabor(); addLog(`Les Relations extérieures recrutent un envoyé (${fmt(WAGES.D)} par mois).`); break;
     case 'end-contract': endContract(id); break;
   }

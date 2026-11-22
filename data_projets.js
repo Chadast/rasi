@@ -272,6 +272,10 @@ const PROJECTS = {
   marketDepots: { cat: 'urbanisme', name: 'Extension de marché (2 dépôts)', ministry: 'commerce', site: 'market', repeatable: true,
     description: 'Deux dépôts de bois et de matériaux de 100 m² : les marchands de bois y tiennent 50 t chacun.',
     materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { depots: 2 } } },
+  // Lot R8, partie 4 : l'agence de la réserve stratégique (sans elle, pas de réserve), du Commerce
+  reserveAgency: { cat: 'administration', name: 'Agence de la réserve stratégique', ministry: 'commerce', site: 'town',
+    description: 'L’agence qui gère la réserve stratégique nationale : elle achète, garde et débloque les stocks de l’État (Commerce › Réserve stratégique). Sans elle, pas de réserve ; elle ouvre au catalogue les entrepôts de réserve, un par bien.',
+    materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } }, effect: { reserveAgency: true } },
   hqTransport: { cat: 'administration', name: 'Capitainerie et bureau des transports', ministry: 'transport', site: 'coast', hq: true,
     description: 'Capitainerie et bureau des transports : quais et charrettes à plein régime.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } } },
@@ -338,6 +342,15 @@ for (const t of SITE_BUFFER.types) {
   for (const [g, q] of Object.entries(SITE_BUFFER.perHundredT)) P.materials[g] = (P.materials[g] || 0) + Math.ceil(P.bufferT / 100 * q);
   P.labor.N.monthMen += Math.ceil(P.bufferT / 100 * SITE_BUFFER.laborNPerHundredT);
 }
+// Lot R8, partie 4 : un entrepôt de réserve par bien (catalogue ouvert par l'agence), bâti comme un entrepôt ordinaire, près du port
+const RESERVE_GOODS = ['tools', 'food', 'soap', 'consumerGoods', 'iron', 'sawnWood', 'rawWood', 'limestone', 'bricks', 'palmOil', 'charcoal', 'clay', 'ironOre'].filter(g => GOODS[g]);
+const RESERVE_STORE_TYPES = RESERVE_GOODS.map(g => 'reserveStore_' + g);
+for (const g of RESERVE_GOODS) PROJECTS['reserveStore_' + g] = {
+  cat: 'transport', name: `Entrepôt de réserve : ${GOODS[g].name.toLowerCase()}`, ministry: 'commerce', site: 'land', needsAgency: true,
+  description: `Entrepôt de la réserve stratégique de l'État, dédié aux ${GOODS[g].name.toLowerCase()} : bâti près du port, comme un entrepôt ordinaire, mais jamais ouvert aux autres (ni transport, ni vente, ni exportation). Un seul par bien ; il faut l'agence de la réserve stratégique.`,
+  materials: { sawnWood: 40, limestone: 30, tools: 5 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },
+  effect: { reserveStore: g },
+};
 // Où vivent les gens (Spin V3, lot 1) : chaque semaine, les ouvriers des sites (publics et privés) et les indépendants vont
 // habiter, avec leur famille, près de leur travail : la case habitable la plus proche du site (la case même ou une des 8
 // voisines : capitale, bourg, hameau, camp), les terres libres des cases habitées pour les indépendants ; les autres restent
