@@ -13,9 +13,13 @@ const LOGISTICS = {
   supplyHorizonWeeks: 8,  // flux tendus : un chantier ne réclame que ce qu'il consommera dans ces semaines
   nextSegmentAt: 0.5,     // à mi-segment, les besoins du segment suivant de la piste comptent déjà
   // Le stock du pays d'abord : tant qu'il reste au moins une unité libre d'un bien quelque part (1 t, 1 caisse, 1 millier),
-  // pas d'importation automatique de ce bien ; et jamais plus de 100 t d'un même bien en mer à la fois
+  // pas d'importation automatique de ce bien. Plus de plafond de tonnage en mer par bien (lot R2c) : un navire porte au plus
+  // IMPORT.shipCapacityT, et un gros lot part sur plusieurs navires à la fois.
   minNationalStock: 1,
-  maxAtSeaT: 100,
+  // Commandes des chantiers publics par lots (lot R2c) : un lot vaut au plus 5 000 (au coût rendu) ; à la réception d'un lot, un chantier qui
+  // n'a pas sur place et en route de quoi couvrir ses 6 prochaines semaines de travail en commande un autre (aller commander, puis traverser)
+  lotValue: 5000,
+  lotCoverWeeks: 6,
   // Le port garde libre de quoi décharger ce nombre de navires (IMPORT.shipCapacityT chacun), au plus cette part de sa place :
   // la production des sites ne remplit que le reste. Un bien attendu à l'export (contrat, accord) y entre toujours, dans la limite de la place.
   portShipReserve: 2,
@@ -138,7 +142,7 @@ const DISTRIBUTION = {
 // Valeurs de départ, à calibrer
 // Le fret et la traversée dépendent de la route (ROUTES) ; la route la moins chère, rendu au dépôt, est choisie
 const IMPORT = {
-  shipCapacityT: 150,  // cargaison maximale d'un navire
+  shipCapacityT: 100,  // cargaison maximale d'un navire (lot R2c : 100 t, plusieurs navires pour un gros lot)
   loadingWeeks: 1,     // chargement au port d'origine
   shipNames: ['Albatros', 'Mouette', 'Étoile du Sud', 'Fortune', 'Hirondelle', 'Alcyon',
               'Persévérance', 'Cormoran', 'Vigilante', 'Espérance', 'Goéland', 'Concorde'],

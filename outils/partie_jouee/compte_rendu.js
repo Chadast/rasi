@@ -85,7 +85,10 @@ window.PJ_COMPTE_RENDU = function (PJ) {
     <tr><td>Caisses d’outils commandées / arrivées au port</td><td>${n(PJ.outils ? PJ.outils.commandees : 0)} / ${n(PJ.outils ? PJ.outils.arrivees : 0)}</td></tr>
     <tr><td>Contractuels Q de Visiwani arrivés</td><td>${n(PJ.qContrat ? PJ.qContrat.arrives : 0)}</td></tr>
     <tr><td>Semaines de chantiers publics arrêtés sur « ouvriers Q » / sur « manque d’outils »</td><td>${sQ} / ${sOut}</td></tr>
-    <tr><td>Demandes de licence d’importation d’outils</td><td>${lic}</td></tr></table>`;
+    <tr><td>Demandes de licence d’importation d’outils</td><td>${lic}</td></tr>
+    <tr><td>Chantiers arrêtés faute de matériaux : biens « en mer » / « en entrepôt »</td><td>${rouges.filter(a => /\(matériaux\)/.test(a.titre) && /en mer/.test(a.detail)).length} / ${rouges.filter(a => /\(matériaux\)/.test(a.titre) && /en entrepôt/.test(a.detail)).length} (sur ${rouges.filter(a => /\(matériaux\)/.test(a.titre)).length})</td></tr>
+    <tr><td>Navires en mer au plus fort (tonnes, date)</td><td>${PJ.mer ? `${PJ.mer.navires} navires, ${n(PJ.mer.tonnes)} t, le ${d(PJ.mer.jour)}` : '—'}</td></tr>
+    <tr><td>Trésorerie à la fin</td><td>${M.length ? n(M[M.length - 1].treso) : '—'}</td></tr></table>`;
   const duree = PJ.finReel ? Math.round((PJ.finReel - PJ.debutReel) / 1000) : 0;
 
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Partie jouée — compte rendu</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>

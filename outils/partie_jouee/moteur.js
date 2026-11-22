@@ -178,8 +178,13 @@
       const Qc = PJ.qContrat = PJ.qContrat || { arrives: 0, ids: new Set() };
       for (const lc of state.laborContracts || []) if (!Qc.ids.has(lc.id)) { Qc.ids.add(lc.id); Qc.arrives += lc.q || 0; }
       s.corpsQ = state.corps.Q || 0; s.corpsQInscrits = corpsHired('Q'); }
+    // Navires en mer (en commande ou en route, hors commission), au plus fort de la partie
+    { const M = PJ.mer = PJ.mer || { navires: 0, tonnes: 0, jour: 0 };
+      const en = state.ships.filter(sh => sh.owner !== 'commission' && sh.status !== 'done' && sh.status !== 'anchor');
+      const t = en.reduce((x, sh) => x + sh.qty * GOODS[sh.good].tons, 0);
+      if (en.length > M.navires) { M.navires = en.length; M.tonnes = t; M.jour = state.day; } }
     s.commercants = state.merchants.length;
-    s.societes = state.firms.filter(x => !x.closed).length;
+    s.societes =state.firms.filter(x => !x.closed).length;
     s.societesPerte = state.firms.filter(x => !x.closed && (x.lossMonths || 0) >= 3).length;
     // Avances du Trésor (cumul par entreprise ; Société de distribution et de transport : leur encours qui monte)
     const av = {};

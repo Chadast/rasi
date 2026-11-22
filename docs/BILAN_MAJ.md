@@ -76,6 +76,8 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Un navire porte au plus 100 t et un gros lot part sur plusieurs navires à la fois : plus de plafond de 100 t d'un même bien en mer (R2c, point 2).
+- 22/11/2026 · Les chantiers publics commandent leurs matériaux par lots de 5 000, renouvelés pour couvrir 6 semaines de travaux, et leur fiche dit les lots, ce qui est en mer et quand ça arrive ; les vivres passent en tête au quai tant que le pays a faim (R2c, point 1).
 - 22/11/2026 · La Société nationale de transport achète ses charrettes au besoin (celles qu’il faut pour écouler en deux semaines ce qui attend), dans la limite de sa caisse, et sa page dit ce qui manque (R2f, point 3).
 - 22/11/2026 · Les entreprises commandent leurs outils à la Société nationale sur 1,2 fois le trajet de leur fournisseur, groupés et importés sans licence (R2f, point 2).
 - 22/11/2026 · Les ordres de transport sont servis du plus petit au plus gros : les outils et les vivres des camps ne sont plus bloqués par un gros ordre (R2f, point 1).
