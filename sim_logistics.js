@@ -711,10 +711,10 @@ const shipPortId = s => s.portId || state.port.depotId;
 const shipWaitsAt = (s, id) => !s.land && shipPortId(s) === id && (s.status === 'anchor' || (s.status === 'sea' && s.anchorDay != null));
 const anchorAgeDays = s => s.anchorDay == null ? 0 : state.day - s.anchorDay;
 const isStoredCargo = s => !GOODS[s.good].fleet && !GOODS[s.good].migrants && s.owner !== 'private' && !(s.forReserve && reserveStoreOf(s.good));
-// Ce que le navire gagne par semaine de voyage : fret de ce qui reste à bord, divisé par la durée du voyage (chargement et traversée)
+// La moitié de ce que le navire gagne par semaine de voyage (ANCHORAGE.rate) : fret de ce qui reste à bord, divisé par la durée du voyage (chargement et traversée)
 function demurrageWeekly(s) {
   const r = s.route || 'bahari';
-  return shipTons(s) * routeFreight(r, portOf(shipPortId(s))) / Math.max(1, IMPORT.loadingWeeks + ROUTES[r].weeks);
+  return ANCHORAGE.rate * shipTons(s) * routeFreight(r, portOf(shipPortId(s))) / Math.max(1, IMPORT.loadingWeeks + ROUTES[r].weeks);
 }
 const demurrageLabel = { state: 'l’État', snd: 'la Société de distribution', snt: 'la Société de transport', private: 'les commerçants' };
 function payDemurrage(s, c) {
