@@ -95,4 +95,4 @@ Format : direction : pages (les parties d'aujourd'hui qu'elles réunissent).
 
 ## Ce qui reste hors de ce lot
 
-L'auteur trouve beaucoup de pages laides (22 novembre) : la refonte visuelle des pages est un chantier à part, qui partira de ce découpage. Ce lot change la place des informations, pas leur dessin.
+L'auteur trouve beaucoup de pages laides (22 novembre) : la refonte visuelle des pages est un chantier à part, qui partira de ce découpage (`docs/PLAN_REPRISE.md`, « Plus tard — Refonte des pages » : la politique commerciale, le catalogue des chantiers, la carte d'une case). Ce lot change la place des informations, pas leur dessin.

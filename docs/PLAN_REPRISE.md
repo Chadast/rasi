@@ -650,3 +650,11 @@ Fichiers : `sim_market`, `sim_labor`, `sim_enterprises`, `sim_production`, `sim_
 - Les ateliers à une seule équipe passent à 0 quand leurs ventes baissent, au lieu de tourner moins (constaté au lot R5 sur l'huilerie et l'abattoir ; déjà le cas avant) : à concevoir.
 - Le seuil d'expédition d'un site (1 t) bloque les petites productions (huile, savon) : concevoir l'échelle (l'auteur).
 - **Les négociants** (un commerçant qui grandit, affrète un navire entier et achète aux usines ; aujourd'hui en pause, `MERCHANTS.negociants: false`) viennent avec la mise à jour du capital (l'auteur, 22 novembre) ; le reste de R12 (prévisions et commandes groupées) reste un lot.
+
+### Plus tard — Refonte des pages (l'auteur, 22 novembre : « il faut une refonte »)
+
+Un chantier à part, après le découpage du lot R11 (`docs/MINISTERES_EN_DONNEES.md`), qui change la place des informations mais pas leur dessin. Les pages que l'auteur trouve les plus laides, dans son ordre :
+
+1. **Commerce › Politique commerciale** : la page n'est pas une liste ; la découpe en pages de 8 (navigation 8 par 8) n'aide pas ; quand on fixe un plafond, le tableau bouge bizarrement.
+2. **Le catalogue des chantiers** (la table où l'on choisit un chantier) : refonte complète.
+3. **La carte de description d'une case** (le volet qui s'ouvre sur une case) : les chantiers en cours, puis des informations qui défilent sans fin ; trop longue et mal structurée. Piste de l'auteur : passer d'une information à l'autre (onglets ou pages) au lieu d'une seule longue carte.
