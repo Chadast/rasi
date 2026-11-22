@@ -29,6 +29,15 @@ Le modèle complet du capital : fortunes personnelles, épargne du pays, banque,
 - Plus tard aussi, la mise à jour de la Société nationale (son stock commercial, le stock de sécurité de la politique commerciale).
 - « La mise à jour générale des entreprises et du capital » (`V3_CHOIX_FONDATEURS.md`, BTP) : groupement d'entreprises pour un gros chantier, qualification par marché.
 
-## Contradiction à lever avant de concevoir
+## Périmètre (l'auteur, 22 novembre)
 
-`docs/V3.md` (section « Hors v3 ») range sous la v4 les réformes, les PPP, l'huilerie moderne, le chemin de fer et la compagnie maritime, et sous la v5 les cessions, l'ouverture de capital, les conglomérats et la loi sur la concurrence. Le périmètre de la v4 se fixe donc dans la discussion avant tout autre travail.
+La mise à jour du capital est **la financiarisation de l'économie**. Elle regroupe, parce que rien de cela n'a été fait en v3 :
+
+- une meilleure lecture des flux financiers ;
+- les conglomérats ;
+- les entreprises du BTP (qualification, groupement, appels d'offres : voir `V3_CHOIX_FONDATEURS.md`, « À tester en v3, sur le BTP ») ;
+- les négociants ;
+- le dividende ;
+- **les districts** : leurs recettes, services, budget et emprunts sont décrits dans `V3.md` (lot 7) mais n'ont aujourd'hui **aucun effet** sur le jeu (`REGLES_DU_JEU.md`, « Districts » : bourg officiel de 1 000 habitants, chef de district, page de l'Intérieur). Ils aideront à la gestion quotidienne, notamment des marchés.
+
+Les réformes et les PPP de `V3.md` (« Hors v3 ») ne sont pas dans ce périmètre ; `V3.md` classe l'ouverture de capital, les cessions et les conglomérats en v5, ce que cette décision remplace.
