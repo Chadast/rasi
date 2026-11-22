@@ -231,3 +231,9 @@ Un lien sans chaîne réelle (par exemple Pêcherie et Forge) a une propension n
 
 - **L'équilibre du secteur textile** (production, prix, demande des ménages et des pays, part des vêtements dans les biens de consommation) : dernier élément de la mise à jour, auteur 22 novembre.
 - Le **poids de management** (piste de la session R3, à confirmer) et le **plafond par acheteur** des cessions.
+
+### Poids de management : validé, et corrigé (l'auteur, 22 novembre)
+
+La piste de la session R3 est validée (un chef tient compétence + 1 entreprises à pleine efficacité, au-delà chaque entreprise de plus retire quelques pour cent au groupe, un directeur D compensant par tranche). **Mais elle compte mal** : un conglomérat peut détenir trois fermes de niveau 5 en G17 et un ranch, ou un abattoir et une tannerie en F18, sans que le simple nombre d'entreprises dise la charge réelle de gestion.
+
+**Règle corrigée : un manager par secteur et un manager par case.** Le poids se compte par secteur d'activité du groupe et par case occupée, pas par entreprise.
