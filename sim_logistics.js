@@ -569,7 +569,7 @@ function transportWeek() {
     const err = placeImport('cart', n, true, 'snt', null, w.id);
     if (err) { line.short = err; continue; }
     T.cartsBought += n; T.cum.carts += q.cost; line.bought = n; line.cost = q.cost; line.arrive = q.arriveDay;
-    if (n < missing) line.short = `sa caisse n’a permis d’acheter que ${fmt(n)} charrette${n > 1 ? 's' : ''} sur ${fmt(missing)}, en gardant un mois de salaires de ses charretiers`;
+    if (n < missing) line.short = `sa caisse n’a permis d’acheter ${n > 1 ? `que ${fmt(n)} charrettes` : 'qu’une charrette'} sur ${fmt(missing)}, en gardant un mois de salaires de ses charretiers`;
     addLog(`${N.name} : ${fmt(n)} charrettes commandées pour ${w.name}, où ${fmt(w.waitT)} t attendent (${fmt(q.cost)}, arrivée le ${shortDate(q.arriveDay)}).`);
   }
 }
