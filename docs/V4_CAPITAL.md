@@ -83,3 +83,12 @@ Dépend des conglomérats (étape 3 de l'ordre de travail) pour les obligations 
 **Comment** : on commence par une **enchère au meilleur offrant**. Une cession est une décision hautement politique : le choix du vainqueur n'est donc pas purement mécanique. Une cession complète suit un **protocole sur 6 mois** (à concevoir ; aucune trace d'une proposition écrite dans les documents). La cession **par règle** (sans micromanagement) viendra après.
 
 **Restructuration** : défaut actuel des techniciens, par exemple trois pêcheries séparées ne peuvent ni monter de niveau ni s'améliorer. Une option de **fusion de trois entités en une seule**, avec des **coûts de capital**, le permet ; c'est elle qui ouvre l'application de nouvelles technologies.
+
+### Protocole d'une cession (l'auteur, 22 novembre)
+
+- **Ministères impliqués** : Finances, Veille économique et le ministère de tutelle de l'entité cédée.
+- **Premier mois : annonce et préparation.** Les actifs sont repérés et choisis, l'évaluation est faite ; l'État annonce le projet **dans le mois**. En l'annonçant, il **annonce le prix** et **ouvre les propositions**.
+- **Actions** : une entreprise se vend toujours sur la base d'un capital divisé en **100 000 actions au moins** (c'est le nombre minimal d'actions auquel on peut la diviser ; plus est possible).
+- **Valorisation** : par le **PER** (rapport cours/bénéfice). L'auteur propose 3 ; le choix revient à la conception, avec la condition qu'il ne soit **pas très élevé**.
+- **Deux mois d'offres** : tous les acteurs peuvent proposer.
+- **Conclave** : l'État choisit. Une **fiche d'allocation aux Finances** : tel acteur a demandé 10 points du capital, l'État peut lui en donner moins ou autre chose. Puis la cession est libérée.
