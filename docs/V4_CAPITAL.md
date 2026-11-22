@@ -168,3 +168,66 @@ Le **poids de management** n'a jamais été conçu ; aucune règle précise n'ex
 - **Chaîne du coton** : trois niveaux, comme l'huilerie (noix de palme, huile, savon) : coton, tissu, puis le produit final de la confection (vêtements) au dernier niveau.
 - **Tannerie** : retenue, mais la **confection absorbe aussi ses produits** (le cuir) pour éviter les chaînes parasites.
 - **Idée notée, pas pour maintenant** : une industrie sucrière (peut-être trop de produits).
+
+## Expansion : tables des PER et des propensions à intégrer (proposition, à corriger par l'auteur)
+
+Méthode de travail voulue par l'auteur : à partir d'un début d'idée, **la discussion étend l'idée en tables complètes** et l'auteur corrige. Ces tables sont donc des propositions, non des décisions. Les secteurs sont ceux du jeu (`GOOD_SECTOR`) plus le textile ; les maillons sont les 16 types de sites de `FACILITIES` plus les sites nouveaux (en italique).
+
+### Table des PER par secteur
+
+PER = valeur ÷ bénéfice annuel. Plus bas : marge mince, peu de barrières. Plus haut : capital lourd, savoir-faire. Jamais très élevé.
+
+| Secteur | Sites | PER |
+|---|---|---|
+| Agriculture vivrière | Ferme vivrière | 3 |
+| Pêche | Pêcherie | 3 |
+| Forêts | Exploitation forestière, Charbonnerie, Scierie | 3 |
+| Cultures de rente | Palmeraie, *Plantation de coton* | 4 |
+| Élevage | Ranch, Abattoir, *Tannerie* | 4 |
+| Mines et carrières | Carrière de calcaire, Carrière d'argile, Mine de fer | 5 |
+| Industrie de transformation | Huilerie, Savonnerie, Briqueterie, Bas fourneau, Forge | 5 |
+| Textile | *Atelier textile (tissage), Confection* | 5 |
+
+Une entreprise en perte ou de moins de 12 mois n'est pas valorisée par le PER mais par la valeur comptable de ses actifs (décidé).
+
+### Chaînes d'intégration (amont → aval)
+
+1. **Bois** : Exploitation forestière → Scierie (planches) ; → Charbonnerie (charbon de bois) ; combustible de la Briqueterie, de l'Huilerie et de la Savonnerie.
+2. **Fer** : Mine de fer → Bas fourneau → Forge ; la Charbonnerie alimente le Bas fourneau et la Forge.
+3. **Terre** : Carrière d'argile → Briqueterie. Le calcaire n'a pas encore d'aval (*ciment*, produit à créer).
+4. **Palme** : Palmeraie → Huilerie → Savonnerie.
+5. **Élevage** : Ferme vivrière → Ranch → Abattoir → *Tannerie* (peaux) → *Confection* (cuir).
+6. **Coton** : *Plantation de coton* → *Atelier textile* (tissu) → *Confection* (vêtements, niveau final).
+7. **Pêche** : aucune chaîne aujourd'hui (*conserverie* à créer).
+
+### Table des propensions à intégrer
+
+Chaque ligne a deux nombres entre 0 et 1 : **vers l'amont** (l'aval veut posséder son fournisseur) et **vers l'aval** (l'amont veut posséder son client). C'est une **appétence de départ** ; la décision réelle la corrige par la marge de l'intermédiaire sauté, la distance (même case, même district), la taille relative des deux et le poids de management.
+
+| Aval ← Amont | Vers l'amont | Vers l'aval | Raison |
+|---|---|---|---|
+| Scierie ← Exploitation forestière | 0,7 | 0,3 | 1,25 t de bois brut par tonne de planches |
+| Charbonnerie ← Exploitation forestière | 0,8 | 0,2 | 6 t de bois par tonne de charbon |
+| Briqueterie ← Carrière d'argile | 0,8 | 0,5 | 2 t d'argile par unité, l'argile n'a pas d'autre client |
+| Briqueterie ← Exploitation forestière (combustible) | 0,2 | 0,1 | petite part du coût |
+| Bas fourneau ← Mine de fer | 0,8 | 0,5 | 2,5 t de minerai par tonne de fer |
+| Bas fourneau ← Charbonnerie | 0,6 | 0,3 | 6 t de charbon par tonne de fer |
+| Forge ← Bas fourneau | 0,7 | 0,4 | le fer est son intrant principal |
+| Forge ← Charbonnerie | 0,2 | 0,1 | petite part du coût |
+| Huilerie ← Palmeraie | 0,9 | 0,6 | noix périssables : la distance impose la proximité |
+| Savonnerie ← Huilerie | 0,6 | 0,4 | l'huile est son intrant principal |
+| Ranch ← Ferme vivrière | 0,6 | 0,2 | les vivres sont l'intrant essentiel, on saute la marge du vivrier |
+| Abattoir ← Ranch | 0,7 | 0,6 | le bétail est son seul intrant |
+| *Tannerie* ← Abattoir | 0,8 | 0,4 | les peaux n'ont aujourd'hui d'autre sortie que l'export |
+| *Confection* ← *Tannerie* | 0,5 | 0,3 | la confection absorbe le cuir |
+| *Atelier textile* ← *Plantation de coton* | 0,8 | 0,6 | le coton n'a qu'un client local |
+| *Confection* ← *Atelier textile* | 0,7 | 0,5 | le tissu est son intrant principal |
+| *Conserverie* ← Pêcherie | 0,6 | 0,5 | à créer ; exemple de l'auteur (pêcherie et conserverie) |
+| *Cimenterie* ← Carrière de calcaire | 0,7 | 0,5 | à créer ; exemple de l'auteur |
+
+Un lien sans chaîne réelle (par exemple Pêcherie et Forge) a une propension nulle : le conglomérat s'y étend alors seulement en **diversification**, par le comportement « créateur de valeur » ou « financier ».
+
+### Reste à concevoir
+
+- **L'équilibre du secteur textile** (production, prix, demande des ménages et des pays, part des vêtements dans les biens de consommation) : dernier élément de la mise à jour, auteur 22 novembre.
+- Le **poids de management** (piste de la session R3, à confirmer) et le **plafond par acheteur** des cessions.
