@@ -58,7 +58,7 @@ Proposition : **les ménages et les sociétés privées achètent leurs matéria
 - En 1860, les cinq marchands de vivres reçoivent le stock du premier navire (`START_MARKET`) : leur patrimoine vaut 11 730 dès la semaine 1. Ils sont négociants d'emblée et écrasent tout le monde, comme tu l'as vu.
 - **Décision du 21 novembre : la fonction est mise en pause.** Un négociant doit acheter directement aux usines (aux producteurs), pas dans les entrepôts ; il faudra le reconcevoir. D'ici là, plus aucun commerçant ne devient négociant (ceux d'une partie antérieure redeviennent commerçants, avec une ligne au journal).
 
-**Ce que tu voulais (ton explication du 21 novembre), à reconcevoir avec la mise à jour du capital (R12 abandonné le 22 novembre) :**
+**Ce que tu voulais (ton explication du 21 novembre), à reconcevoir : les prévisions et les commandes groupées dans le lot R12, sans les outils ; les négociants avec la mise à jour du capital (décisions du 22 novembre) :**
 
 - Au départ, tout le monde a peu de capital. Un petit commerçant qui vend à peine 10 % d'une cargaison ne peut pas, sérieusement, faire venir un navire.
 - Les commerçants envoient donc leur **prévision** à la Société nationale de distribution, qui **groupe** les commandes de tous, va commander à l'étranger et importe pour eux (contre son service).
