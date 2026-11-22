@@ -54,7 +54,7 @@ La mise à jour du capital est **la financiarisation de l'économie**. Rien de c
 
 **Lecture des flux** : secteur par secteur (qui est endetté, de combien, envers qui). Elle se lit à la **Veille économique**, pas aux Finances : les Finances auront leur propre audit page par page, plus tard.
 
-**Société de distribution et Société de transport** deviennent de **simples entreprises publiques**. Leurs pouvoirs démesurés sont retirés. Leurs pages inutiles disparaissent (celle du Commerce où il suffit d'un bouton pour recapitaliser, celle de la Société de transport qui ne permet rien) : leur suivi va à la Veille économique, comme celui des autres entreprises publiques. Cela allège le jeu.
+**Société de distribution, Société de transport et, bientôt, Société d'entreposage** restent des **entreprises publiques**. Seules leurs pages changent : celles des ministères concernés n'apportent rien (une page du Commerce où il suffit d'un bouton pour recapitaliser, une page de la Société de transport qui ne permet rien). Leur suivi vient à la Veille économique, avec celui des autres entreprises publiques. Cela allège les ministères.
 
 **Ménages : une fiche de paie globale** au lieu d'un compte unique qui additionne des choses différentes (épargne, réserve de la dette locale, salaires à dépenser, loyer). Elle montre : le salaire, le salaire global, le salaire net d'impôt (le « salaire à dépenser »), la distribution de ce net sur chaque poste de dépenses, et des notes là où ça coince (revenu insuffisant pour tel poste, tel poste qui prend trop de place, avec la raison).
 
