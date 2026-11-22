@@ -58,7 +58,7 @@ Proposition : **les ménages et les sociétés privées achètent leurs matéria
 - En 1860, les cinq marchands de vivres reçoivent le stock du premier navire (`START_MARKET`) : leur patrimoine vaut 11 730 dès la semaine 1. Ils sont négociants d'emblée et écrasent tout le monde, comme tu l'as vu.
 - **Décision du 21 novembre : la fonction est mise en pause.** Un négociant doit acheter directement aux usines (aux producteurs), pas dans les entrepôts ; il faudra le reconcevoir. D'ici là, plus aucun commerçant ne devient négociant (ceux d'une partie antérieure redeviennent commerçants, avec une ligne au journal).
 
-**Ce que tu voulais (ton explication du 21 novembre), à reconcevoir dans un lot à part (R12) :**
+**Ce que tu voulais (ton explication du 21 novembre), à reconcevoir avec la mise à jour du capital (R12 abandonné le 22 novembre) :**
 
 - Au départ, tout le monde a peu de capital. Un petit commerçant qui vend à peine 10 % d'une cargaison ne peut pas, sérieusement, faire venir un navire.
 - Les commerçants envoient donc leur **prévision** à la Société nationale de distribution, qui **groupe** les commandes de tous, va commander à l'étranger et importe pour eux (contre son service).
@@ -67,7 +67,7 @@ Proposition : **les ménages et les sociétés privées achètent leurs matéria
 - Les négociants de la vraie base ont cassé cette mécanique : ils l'étaient dès la première semaine, grâce au stock du premier navire.
 - À concevoir : la taille d'un « navire entier » (le capital qu'il faut), la durée et le coût du voyage d'achat, le délai d'information pour chaque pays (et pour la Société elle-même), et ce que deviennent les commandes groupées quand les navires arrivent (la logistique du port).
 
-**Fait dans R2** : `MERCHANTS.negociants: false`, les négociants d'une partie antérieure redeviennent commerçants ; le code reste pour R12.
+**Fait dans R2** : `MERCHANTS.negociants: false`, les négociants d'une partie antérieure redeviennent commerçants ; le code reste pour la mise à jour du capital.
 
 ## 5. Le marchand de biens de consommation qui entre et sort en boucle
 
