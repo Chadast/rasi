@@ -46,7 +46,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R5b | Demande de vivres des pays avec leur bétail, l'élevage dans le PIB des pays, le commerce des bœufs sur pied, qui voyagent avec leurs vivres selon la durée du trajet | ta demande (21 novembre) | R5 | la ration de voyage (proposé : 3 kg de vivres par tête et par jour) et la part du cheptel vendue chaque année (proposé : 12 %) |
 | R6 | Démographie (naissances, décès, enfants par âge qui deviennent actifs), formation des N en Q en 6 mois, et encadrement : plus de Q permanents dans les sites, contremaîtres au-delà de 10 N (−1 % par N non encadré, au plus −50 % ; bonus de 2 %) ; remplace R9b | archive et tes décisions | R0 (peut tourner avec R5 : fichiers séparés) | rien : consigne complète (18 ans le 21 novembre ; deux tiers d'enfants, bourse de formation, 1 départ par mois, encadrement le 22 novembre) |
 | R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre (une frise par arbre) | archive | R6 | rien : lancé le 22 novembre avec les cinq propositions de la section R7 (l'auteur peut en changer pendant le lot) |
-| R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | rien : tout est décidé le 22 novembre (déblocage, seuil, dossier, plafonds ; stock de sécurité laissé à la Société nationale ; dépense en capital) |
+| R8 | Logement en briques, consommation de l'administration (20 %), les quatre plafonds annuels aux Finances, réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | rien : lancé le 22 novembre (prix de sortie de la réserve : coût d'achat moyen) |
 | R10 | Prix, marges et régulateurs : les commerçants règlent leur prix sur le stock, les producteurs décident sur leur marge ; 1 mesurer et voir la chaîne de prix ; 2 une perspective par bien ; 3 coût variable et coût complet ; 4 les producteurs décident sur leur marge (effectif, production, croissance ; chômage technique quand la caisse manque) ; 5 la caisse des entreprises en cascade ; 6 le prix seul sur le stock ; 7 les signaux privés ; 8 les biens périssables | `docs/PLAN_REGULATEURS.md`, `docs/PLAN_CHAINE_PRIX.md`, audit de la chaîne commerciale | R6 | les décisions demandées dans la discussion (pas dans les documents) |
 | R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser ; le délai d'une commande par mer, aller commander puis traverser, vient avec R1b : Bahari 8 semaines), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
 | R13 | Ministère de la Défense (anciennement D1 à D6) | `docs/V3_DEFENSE.md` | R9a, R11 pour l'écran | tes réponses aux 8 questions |
@@ -551,9 +551,55 @@ R6 se commite en trois fois, une par partie vérifiée : démographie (points 1 
 
 **Fichiers** : `data_research.js`, `sim_research.js`, `ui_directions_research.js`, la carte en grand du catalogue (à réutiliser, pas à copier), `sim_save.js` si l'état change ; à lire dans l'archive, sans copier en bloc : `research_reference_audit.js`, `research_effects.js`, son `data_research.js`. Mettre à jour la section de la recherche dans `docs/REGLES_DU_JEU.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md` et `VERSION`.
 
-### R8 — Logement en briques, administration, réserve stratégique
+### R8 — Logement en briques, administration, plafonds annuels, réserve stratégique (consigne complète, lancée le 22 novembre)
 
-Nouveautés 9, 10, 11 : places durables en briques en ville ; l'administration achète des biens de consommation et du bois scié pour **20 %** de son fonctionnement ; la réserve stratégique nationale, d'après `docs/RESERVE_STRATEGIQUE.md` (qui la tient, biens, remplissage, condition de déblocage, prix de sortie, rotation des vivres, comptes, page), dont toutes les questions sont tranchées (le stock de sécurité de la politique commerciale reste le stock commercial de la Société nationale, sans fusion ; une dépense de la réserve est une dépense en capital). **Les quatre plafonds annuels aux Finances** (décision du 22 novembre), sur une page Finances › Budget › « Plafonds annuels », chacun avec les trois modes du plafond des Travaux publics (`WORKS_CAP_MODES`) : Travaux publics (le réglage quitte les Travaux publics, qui gardent une ligne et un lien), robinet des entreprises publiques (déjà aux Finances), **recherche** (nouveau ; proposé : plafond atteint, aucun nouveau programme et les programmes en cours suspendus, équipes rendues, reprise au 1er janvier, comme les chantiers) et **réserve stratégique** (nouveau). Fichiers : `sim_households`, `sim_finance`, `sim_logistics`, `sim_trade`.
+Quatre parties, un commit par partie vérifiée. L'archive (nouveautés 9, 10 et 11 de `docs/AUDIT_ARCHIVE_CHATGPT.md`) est une source à lire, jamais à copier en bloc.
+
+**Partie 1 — L'administration consomme** (nouveauté 10) :
+- l'État achète des biens de consommation et du bois scié pour **20 %** de son fonctionnement (l'archive : 8 %), comme une ligne de demande du pays, au marché, aux mêmes vendeurs que les ménages ;
+- monnaie cohérente : le Trésor paie au fonctionnement des ministères, les vendeurs reçoivent ; ce qui ne trouve pas de bien à acheter reste au Trésor ; l'audit de la monnaie reste exact ;
+- la ligne se lit au budget de chaque ministère (« Achats de l'administration »).
+
+**Partie 2 — Le logement en briques** (nouveauté 9) :
+- en ville, les ménages bâtissent des places durables en briques (briques, bois scié, calcaire), avec un entretien de 1 % par an, comme dans l'archive ; c'est une demande de briques continue ;
+- rien n'arrive par magie : les matériaux s'achètent aux marchands de matériaux et vont au chantier ; un manque se lit sur la page du logement.
+
+**Partie 3 — Les quatre plafonds annuels aux Finances** :
+- une page Finances › Budget › « Plafonds annuels », chacun avec les trois modes du plafond des Travaux publics (`WORKS_CAP_MODES`) :
+  - Travaux publics : le réglage quitte les Travaux publics, qui gardent une ligne de résumé et un lien (`goBtn`) ;
+  - avances aux entreprises publiques (le robinet, déjà aux Finances) ;
+  - **recherche** (nouveau) : plafond atteint, aucun nouveau programme, les programmes en cours sont suspendus et leurs équipes rendues, reprise au 1er janvier, comme les chantiers ;
+  - **réserve stratégique** (nouveau), pour la partie 4.
+- Valeurs de départ : celles de l'archive quand elle en donne, sinon un plafond qui ne gêne pas une partie normale (le dire dans le compte rendu).
+
+**Partie 4 — La réserve stratégique nationale** (`docs/RESERVE_STRATEGIQUE.md` : les décisions 1 à 15 l'emportent sur la proposition de la section 3) :
+- **Famine à 60 %** pour tout le jeu (`HEALTH.famineBelow` 0,8 → 0,6) ; 80 % reste une donnée affichée, pas une famine.
+- **Ce qu'elle protège** : la rupture et la famine. Pas les prix.
+- **Une agence à bâtir** au Commerce (« Agence de la réserve stratégique », un bâtiment du catalogue, coût et taille comme les autres agences du Commerce) : sans elle, pas de réserve.
+- **Ses propres entrepôts** : un entrepôt dédié par bien, bâti dans le sud près du port (comme l'entrepôt ordinaire, marqué « réserve de l'État »), au catalogue une fois l'agence bâtie ; un bien sans son entrepôt n'a pas de réserve, et la page le dit avec un lien. Elle ne prend jamais de place dans les entrepôts des autres.
+- **Biens** : les outils d'abord (l'auteur en stocke 500 à 1 000 caisses), les vivres pour la famine ; le joueur peut ajouter tout bien qui se stocke. Pour chaque bien, une cible en semaines de consommation du pays (0 à 26).
+- **Remplissage** : chaque semaine, tant qu'un bien est sous sa cible et que le plafond annuel le permet, elle achète au plus un huitième de l'écart, comme **une ligne de demande de plus dans le pays**, au marché comme les autres acheteurs. Jamais au stock de la Société nationale, jamais à l'importation. Jamais d'achat quand le bien manque déjà (stock libre du pays sous 2 semaines de consommation).
+- **Un bien introuvable dans le pays** pendant 3 mois (pas produit, ou rien à acheter) : un dossier au Gouverneur pour une importation spéciale destinée à ses entrepôts, que le joueur accepte ou refuse.
+- **Déblocage automatique**, avec une alerte « Urgent » et une ligne au journal :
+  - rupture : stock libre du pays (hors réserve) sous 2 semaines de consommation, et rien qui arrive dans ces 2 semaines : elle débloque de quoi revenir à 2 semaines ;
+  - famine (vivres) : couverture alimentaire sous 60 % : de quoi revenir à 100 % ;
+  - le déblocage s'arrête 2 semaines après la fin de la condition ; le joueur peut aussi débloquer à la main (bouton et quantité) et suspendre le déblocage automatique d'un bien.
+- **Prix de sortie : le coût d'achat moyen** (décision du 22 novembre). Elle vend à la Société nationale, qui distribue comme d'habitude.
+- **Pas de rotation** : une perte de stockage de 1 % par mois sur les vivres, dans les comptes (« pertes de stockage »).
+- **Stock à part** : jamais vendu aux commerçants, jamais exporté, jamais compté comme stock libre du pays. Le stock de sécurité de la politique commerciale reste ce qu'il est, le stock commercial de la Société nationale.
+- **Comptes** : un achat est une dépense en capital (trésorerie ou obligations, jamais le crédit de trésorerie) ; une vente, une recette en capital ; la réserve se lit à sa valeur d'achat à Finances › Synthèse. L'audit de la monnaie reste exact.
+- **Une page** : Commerce › « Réserve stratégique » : par bien, le stock, la cible, la couverture en semaines, l'état (se remplit, pleine, débloquée et pourquoi), les achats et les déblocages de l'année, les réglages. Le Gouverneur n'a qu'une alerte et un lien.
+
+**Parties antérieures** : chaque partie qui change l'état sauvegardé monte `SAVE_VERSION` (aujourd'hui 31) avec une migration qui ne joue qu'une fois et une ligne au journal.
+
+**Vérifier** :
+- partie 1 : le montant des achats de l'administration sur un an et ce qui reste au Trésor faute de biens ; audit de la monnaie exact ;
+- partie 2 : des places en briques bâties en ville sur 5 ans de partie sans joueur, la demande de briques qui en vient, l'entretien ;
+- partie 3 : chaque plafond atteint fait ce qu'il dit (la recherche suspendue et reprise au 1er janvier) ; le réglage des Travaux publics n'est plus qu'aux Finances ;
+- partie 4 : sans agence, aucune réserve ; avec l'agence et l'entrepôt des outils, la réserve se remplit d'un huitième de l'écart par semaine sans créer de pénurie ; une rupture provoquée la débloque au coût d'achat moyen, puis elle s'arrête 2 semaines après ; un bien introuvable donne un dossier au bout de 3 mois ; la perte de 1 % par mois sur les vivres ; la famine part à 60 % ;
+- partie jouée du lot T avant et après chaque partie : aucune anomalie de plus (ou chacune expliquée), toutes les pages s'affichent ; une partie sauvegardée en version 31 se charge.
+
+**Fichiers** : `sim_households`, `sim_finance`, `sim_logistics`, `sim_trade`, `data_institutions_publiques` (`HEALTH`, plafonds), `data_projets` (agence, entrepôts), `sim_research` (plafond de la recherche), les pages des Finances et du Commerce, `sim_save` ; `docs/REGLES_DU_JEU.md` (sections concernées), `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
 ### R10 — Prix, marges et régulateurs
 

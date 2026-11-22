@@ -1,6 +1,6 @@
 # Réserve stratégique nationale : conception (21 novembre 2026)
 
-Tu as dit que c'est le morceau le plus dur qui reste : la réserve elle-même, et surtout **sa condition de fonctionnement** (quand elle se remplit, quand elle se vide). Voici ce qui existe, ce que je propose, et les questions à trancher. Rien n'est codé ; le lot est R8 du plan de reprise.
+Tu as dit que c'est le morceau le plus dur qui reste : la réserve elle-même, et surtout **sa condition de fonctionnement** (quand elle se remplit, quand elle se vide). Voici ce qui existe, la proposition d'origine et tes décisions, qui l'emportent sur elle. Le lot est R8 du plan de reprise ; sa consigne (section R8 de `docs/PLAN_REPRISE.md`) reprend la règle finale.
 
 ## Décisions de l'auteur (21 novembre) : elles l'emportent sur la proposition (sections 3 et 4)
 
@@ -8,7 +8,7 @@ Tu as dit que c'est le morceau le plus dur qui reste : la réserve elle-même, e
 2. **Famine à 60 %** de couverture alimentaire, pour tout le jeu (aujourd'hui 80 %, `HEALTH.famineBelow`) : 80 % reste une donnée affichée, pas une famine. (55 % a aussi été évoqué : 60 % retenu.) Le déblocage de la réserve pour famine suit ce seuil.
 3. **Elle achète dans le pays, peu à peu** : elle a un **objectif d'achat** par bien et devient simplement **une ligne de demande de plus dans le pays**, qui achète au marché comme les autres. Elle n'achète pas tout son stock d'un coup, ni tous les invendus. Elle ne touche **ni au stock de la Société nationale, ni aux importations**.
 4. **Un bien qui ne se trouve pas dans le pays** (pas produit, ou introuvable pendant un certain temps : le savon, par exemple) : elle envoie un **dossier au Gouverneur** pour une **importation spéciale** destinée à ses stocks, que le joueur accepte ou refuse.
-5. **Prix de sortie** : le prix du marché (l'auteur a écrit « prix d'achat du marché » : à confirmer s'il voulait dire le coût d'achat de la réserve).
+5. **Prix de sortie** : le **coût d'achat moyen** de la réserve (confirmé le 22 novembre) : le Trésor récupère ce qu'il a avancé, sans gagner sur la pénurie.
 6. **Pas de rotation** des vivres : une **perte de stockage de 1 % par mois**, annoncée dans les comptes (« pertes de stockage »).
 7. **Biens** : les **outils** d'abord (quand on en manque, tout le tissu économique s'arrête et se dégrade ; l'auteur en stocke 500 à 1 000 caisses), et les vivres pour la famine.
 8. **Prérequis : une agence à bâtir** au Commerce (une agence publique de gestion de la réserve), pas dès la fondation du Commerce.
@@ -86,15 +86,3 @@ Un achat de la réserve est une **dépense en capital** (l'État achète un stoc
 
 ### Une page
 Commerce › **Réserve stratégique** : par bien, le stock, la cible, la couverture en semaines, l'état (se remplit, pleine, débloquée et pourquoi), les achats et les déblocages de l'année, les réglages (cible, déblocage automatique, seuil des prix). Le Gouverneur n'a qu'une alerte et un lien.
-
-## 4. Questions
-
-1. **Ce qu'elle protège** : la rupture, la famine et les prix, ou seulement une partie ?
-2. **Déblocage** : automatique avec alerte, plus un bouton manuel (ma proposition) ; ou un dossier à accepter à chaque fois ?
-3. **Seuils** : rupture sous 2 semaines, famine sous 80 %, prix au-dessus de 125 % de la moyenne : d'accord ?
-4. **Achats** : d'abord les surplus des producteurs du pays, puis la Société nationale, puis l'importation : d'accord ?
-5. **Prix de sortie** : le coût d'achat (ma proposition) ou le prix du marché du moment ?
-6. **Vivres** : rotation d'un douzième par mois, ou perte de stockage de 1 % par mois ?
-7. **Stock de sécurité** de la politique commerciale : le fondre dans la réserve (une seule cible par bien) ? (Décidé : non, décision 14.)
-8. **Biens au départ** : vivres, outils, planches ?
-9. **Prérequis** : dès que le Commerce est fondé, sans bâtiment propre ; ou un bâtiment à bâtir (un « magasin de l'État ») ?
