@@ -49,3 +49,20 @@ La mise à jour du capital est **la financiarisation de l'économie**. Rien de c
 - **Refonte de l'interface de gestion quotidienne** : après tout cela, quand le public, le privé et la diplomatie auront chacun un début complet. L'espace du Gouverneur est trop touffu et sera refait en entier.
 
 `V3.md` classait l'ouverture de capital, les cessions et les conglomérats en v5 : cette décision les ramène dans la v4.
+
+## Décisions de conception : flux, ménages, épargne-banque (l'auteur, 22 novembre)
+
+**Lecture des flux** : secteur par secteur (qui est endetté, de combien, envers qui). Elle se lit à la **Veille économique**, pas aux Finances : les Finances auront leur propre audit page par page, plus tard.
+
+**Société de distribution et Société de transport** deviennent de **simples entreprises publiques**. Leurs pouvoirs démesurés sont retirés. Leurs pages inutiles disparaissent (celle du Commerce où il suffit d'un bouton pour recapitaliser, celle de la Société de transport qui ne permet rien) : leur suivi va à la Veille économique, comme celui des autres entreprises publiques. Cela allège le jeu.
+
+**Ménages : une fiche de paie globale** au lieu d'un compte unique qui additionne des choses différentes (épargne, réserve de la dette locale, salaires à dépenser, loyer). Elle montre : le salaire, le salaire global, le salaire net d'impôt (le « salaire à dépenser »), la distribution de ce net sur chaque poste de dépenses, et des notes là où ça coince (revenu insuffisant pour tel poste, tel poste qui prend trop de place, avec la raison).
+
+**L'épargne est la banque** (modélisée, pas une banque formelle). La réserve de la dette locale est remplacée par un modèle **par paliers** :
+
+1. **Épargne de secours** : un nombre de mois de dépenses courantes (ou de salaire) à garder.
+2. **Épargne sûre** : seulement les obligations du Trésor et les obligations à court terme des conglomérats, jamais d'une entreprise privée prise seule.
+3. **Épargne à risque intermédiaire** : seulement de l'obligataire, pas les bons de trésorerie.
+4. **Part variable, superflue** : va n'importe où, avec une préférence pour le capital (participations publiques, participations au capital).
+
+Dépend des conglomérats (étape 3 de l'ordre de travail) pour les obligations de conglomérat ; les paliers du Trésor et des obligations existantes peuvent venir d'abord.
