@@ -137,16 +137,16 @@ Comparaison avec aujourd'hui : la douane garde le même coût (560 par mois par 
 
 - **Les pages par direction** (dans la refonte des ministères en données, lot R11 du plan de reprise) : Secrétariat général (parapheur, état des forces : effectifs face au plafond, par corps), Douanes, Gardes-pêche, Gardes forestiers, Troupes (pour chacun : besoins et affectations par lieu, détachements, commandant).
 
-## 6. Questions
+## 6. Décisions de l'auteur (22 novembre 2026, dans la discussion)
 
-1. **La police** reste-t-elle à l'Intérieur (police civile) ou devient-elle une gendarmerie de la Défense ? Je propose : elle reste à l'Intérieur.
-2. **Avant le siège de la Défense**, ses corps travaillent-ils sous l'Intérieur (portefeuille, comme aujourd'hui), ou faut-il fonder la Défense dès 1860 avec des bureaux de fortune, comme les Finances ? Je propose : portefeuille de l'Intérieur.
-3. **Douane sans douaniers** : un port sans brigade complète perd-il des droits (contrebande) à proportion du manque ? C'est une règle nouvelle ; sans elle, les douaniers ne servent à rien.
-4. **Gardes forestiers** : dans une case non gardée, la politique forestière ne s'applique pas (on coupe comme en exploitation libre, et la réserve s'entame). D'accord, et avec la même couverture de deux cases que la marine ?
-5. **Postes frontière** : un seul (l'avant-poste) comme aujourd'hui, ou plusieurs (environ un tous les 10 km, idée de la v3) dès ce lot ? Et la contrebande et les entrées clandestines : maintenant ou plus tard ?
-6. **Piraterie** : plus tard (proposé), ou maintenant (un risque sur les navires qui arrivent dans un port sans couverture navale, qui demande un acteur pirate dans l'univers) ?
-7. **Tailles des détachements** (tableau 5.1) et **entretien d'une chaloupe** (proposé : 2 t de planches et 2 caisses d'outils à la construction, 0,05 t de planches par mois) : d'accord ?
-8. **Plafond d'effectifs** : relevé par dossier au fil de l'année (proposé), ou seulement dans les objectifs annuels du 1er octobre, ou les deux ?
+1. **La police reste à l'Intérieur** (police civile).
+2. **Avant le Bureau de la défense** : réglé par le lot R9a. La Défense se fonde par son propre bureau ; jusque-là, ses corps travaillent en portefeuille, comme aujourd'hui (la douane existe dès 1860).
+3. **Douane sans douaniers** : retenu. Un port sans brigade complète perd des droits (contrebande) à proportion du manque.
+4. **Gardes forestiers** : retenu. Dans une case non gardée, la politique forestière ne s'applique pas ; même couverture de deux cases que la marine.
+5. **Postes frontière** : un seul (l'avant-poste), comme aujourd'hui ; la contrebande et les entrées clandestines plus tard.
+6. **Piraterie** : plus tard.
+7. **Détachements** : les tailles du tableau 5.1 sont retenues pour l'instant, et la chaloupe en bois (2 t de planches et 2 caisses d'outils à la construction, 0,05 t de planches par mois). Plus tard, des effectifs réalistes : une garnison de 1 Q et 6 N ne tient pas une guerre, les troupes grandiront avec une vraie force armée.
+8. **Plafond d'effectifs** : pas encore décidé (relevé par dossier au fil de l'année, dans les objectifs annuels du 1er octobre, ou les deux).
 
 ## 7. Découpage pour le code (après le lot R0 et ta validation)
 
