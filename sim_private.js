@@ -479,8 +479,11 @@ function foodForecastSignal(g) {
 const marketUnmetUnits = (g, weeks = 4) => Object.values(state.markets || {}).reduce((t, m) => t + marketPeriod(m, g, 'unmet', weeks), 0);
 const marketUnmetMonthlyValue = (g, weeks = 4) => marketUnmetUnits(g, weeks) * WEEKS_PER_MONTH / Math.max(1, weeks) * marketRetail(g);
 // Chaque signal dit une demande non servie, par mois, en valeur ; le plus fort retenu par filière : une même demande ne compte jamais deux fois
-function privateSignals() {
-  const m = WEEKS_PER_MONTH, sig = {};
+// Lot R10, partie 7 : chaque signal est lu dans la perspective du bien (goodOutlook) ; ses composantes sont gardées une à une (privateSignalParts) pour la page
+// « Signaux d'investissement ». Le signal d'une filière reste la plus forte de ses composantes, moins ce que produiront les sites en chantier ou demandés ;
+// une composante de plus vient de la perspective : le manque entre ce que le pays peut produire (capacité installée) et la demande attendue, moins les invendus.
+function privateSignalParts() {
+  const m = WEEKS_PER_MONTH, parts = {};
   const h = state.hh;
   // Demande non servie : importations et manques des ateliers (marché intérieur), plus la demande d'exportation non servie ;
   // moins les invendus des producteurs du pays. L'huile de palme suit la règle commune.
@@ -489,16 +492,19 @@ function privateSignals() {
     const total = domestic + ex.q, net = Math.max(0, total - unsold);
     return total > 1e-9 ? net * (domestic * marketPrice(g) + ex.v) / total : 0;
   };
-  { const o = goodOutlook('food'); sig.farm = Math.max(unserved(o, h ? qOf('food', h.supply.importT) * m : 0), o.foodForecast, o.marketUnmet); }
+  const capGap = o => Math.max(0, o.expected - o.cap - o.stock) * marketPrice(o.g); // le manque de capacité face à la demande attendue, par mois, en valeur
+  { const o = goodOutlook('food'); parts.farm = { manque: unserved(o, h ? qOf('food', h.supply.importT) * m : 0), vivres: o.foodForecast, marché: o.marketUnmet, capacité: capGap(o) }; }
   for (const type of PRIVATE_TYPE_LIST.filter(t => t !== 'farm')) {
-    const g = FACILITIES[type].output, o = goodOutlook(g);
-    sig[type] = Math.max(unserved(o, (GOODS[g].exportOnly ? 0 : state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m), o.marketUnmet);
+    const g = FACILITIES[type].output, o = goodOutlook(g), P = parts[type] = {};
+    P.manque = unserved(o, (GOODS[g].exportOnly ? 0 : state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m);
+    P.marché = o.marketUnmet;
     const cd = o.construction; // matériaux de construction : le manque projeté sur l'année qui vient (moins les invendus), par mois
-    if (cd) sig[type] = Math.max(sig[type], Math.max(0, cd.total - cd.cap - o.stock) / 12 * marketPrice(g));
-    if (['fish', 'meat', 'milk', 'palmOil'].includes(g)) sig[type] = Math.max(sig[type], o.foodForecast);
+    if (cd) P.construction = Math.max(0, cd.total - cd.cap - o.stock) / 12 * marketPrice(g);
+    if (['fish', 'meat', 'milk', 'palmOil'].includes(g)) P.vivres = o.foodForecast;
     // Contrats d'export à venir : le plus haut volume exigé d'ici l'horizon, moins la capacité déjà en place
     const peak = o.exportPeak;
-    if (peak > 1e-9) sig[type] = Math.max(sig[type], Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - o.stock / 12) * marketPrice(g));
+    if (peak > 1e-9) P.pic = Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - o.stock / 12) * marketPrice(g);
+    P.capacité = capGap(o);
   }
   // Moins ce que produiront les sites en chantier (publics ou privés) ou déjà demandés : on n'investit pas deux fois sur la même demande
   for (const t of PRIVATE_TYPE_LIST) {
@@ -506,9 +512,18 @@ function privateSignals() {
     const building = state.projects.filter(p => p.status === 'active' && (p.type === facilityTemplate(t) || (p.type === 'expand' && (facilityById(p.facilityId) || {}).type === t))).length;
     const queued = (state.privateFinanceQueue || []).filter(q => q.type === t).length; // dossier déposé, pas encore décidé
     const perSite = siteOutputMonth(def);
-    sig[t] = Math.max(0, (sig[t] || 0) - (building + queued) * perSite * marketPrice(def.output));
+    const P = parts[t] = parts[t] || {};
+    P.chantiers = (building + queued) * perSite * marketPrice(def.output); // à retrancher
     // Un atelier sans intrant produit sur place ne trouve pas d'investisseur
-    if (Object.entries(inputsOf(def)).some(([g, per]) => localOutput(g) * m < perSite * per)) sig[t] = 0;
+    P.sansIntrant = Object.entries(inputsOf(def)).some(([g, per]) => localOutput(g) * m < perSite * per);
+  }
+  return parts;
+}
+function privateSignals(parts = privateSignalParts()) {
+  const sig = {};
+  for (const t in parts) {
+    const P = parts[t], best = Math.max(0, ...['manque', 'vivres', 'marché', 'construction', 'pic', 'capacité'].map(k => P[k] || 0));
+    sig[t] = P.sansIntrant ? 0 : Math.max(0, best - P.chantiers);
   }
   return sig;
 }

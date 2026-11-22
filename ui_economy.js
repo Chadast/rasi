@@ -367,15 +367,16 @@ function privateHealthHtml() {
 }
 // Économie › Secteur privé › Signaux d'investissement : par filière, la demande non servie estimée, puis la demande des ménages sur les marchés (lot R3)
 function privateSignalsHtml() {
-  const sig = privateSignals(), keys = PRIVATE_TYPE_LIST.filter(t => t in sig);
+  const parts = privateSignalParts(), keys = PRIVATE_TYPE_LIST.filter(t => t in parts), sig = privateSignals(parts);
   let html = '<h3>Signaux d’investissement</h3>';
-  html += '<table class="grid"><tr><th>Filière</th><th>Demande non servie estimée / mois</th><th>Signal</th><th>Ouverte au privé</th></tr>';
+  const cols = [['manque', 'Importé ou manquant'], ['marché', 'Marchés'], ['construction', 'Construction'], ['vivres', 'Vivres'], ['pic', 'Pic d’export'], ['capacité', 'Capacité']];
+  html += `<table class="grid"><tr><th>Filière</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th>Chantiers en cours</th><th>Signal / mois</th><th>Ouverte au privé</th></tr>`;
   const open = privateTypes();
   for (const t of keys) {
-    const v = sig[t] || 0;
-    html += `<tr><td>${FACILITIES[t].name}</td><td>${fmt(v)}</td><td>${v >= PRIVATE.minSignal ? '<span class="stamp">Au-dessus du seuil</span>' : 'sous le seuil'}</td><td>${open.includes(t) ? 'oui' : '<span class="warn">non : sous-sol</span>'}</td></tr>`;
+    const P = parts[t], v = sig[t] || 0, top = cols.reduce((b, c) => (P[c[0]] || 0) > (P[b[0]] || 0) ? c : b, cols[0]);
+    html += `<tr><td>${FACILITIES[t].name}</td>${cols.map(c => `<td>${P[c[0]] === undefined ? '—' : c === top && v > 0 ? `<b>${fmt(P[c[0]])}</b>` : fmt(P[c[0]])}</td>`).join('')}<td>${P.chantiers > 0 ? '−' + fmt(P.chantiers) : '—'}</td><td>${fmt(v)} ${P.sansIntrant ? '<small>(un intrant manque sur place)</small>' : v >= PRIVATE.minSignal ? '<span class="stamp">Au-dessus du seuil</span>' : '<small>sous le seuil</small>'}</td><td>${open.includes(t) ? 'oui' : '<span class="warn">non : sous-sol</span>'}</td></tr>`;
   }
-  html += '</table>' + note(`Seuil : ${fmt(PRIVATE.minSignal)} par mois. Chaque signal est la plus forte de ces demandes : ce qui s’importe faute de stock, les manques des ateliers, les contrats d’export non livrés et les accords non remplis, les pics d’export des ${fmt(PRIVATE.lookAheadMonths)} mois qui viennent, la demande projetée des matériaux de construction, la prévision des vivres (ménages, camps, contrats, moins la production et le stock commercial) et la demande des ménages non servie sur les marchés ; moins les invendus des producteurs et ce que produiront les sites en chantier ou déjà demandés. Une même demande ne compte donc jamais deux fois.`);
+  html += '</table>' + note(`Seuil : ${fmt(PRIVATE.minSignal)} par mois. Les composantes lisent la perspective de chaque bien (page « Bilan par bien ») : ce qui s’importe faute de stock et les manques des ateliers, la demande des ménages non servie sur les marchés, la demande projetée des matériaux de construction, la prévision des vivres (ménages, camps, contrats, moins la production et le stock commercial), le pic des contrats d’export des ${fmt(PRIVATE.lookAheadMonths)} mois qui viennent et le manque de capacité (demande attendue moins ce que le pays peut produire). Le signal est la plus forte (en gras), moins ce que produiront les sites en chantier ou déjà demandés et les invendus des producteurs : une même demande ne compte jamais deux fois.`);
   html += '<h3>Demande des ménages sur les marchés (quatre dernières semaines)</h3>';
   const markets = Object.values(state.markets || {});
   const gaps = Object.keys(GOODS).map(g => {
