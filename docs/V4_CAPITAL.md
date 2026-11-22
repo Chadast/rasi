@@ -29,15 +29,23 @@ Le modèle complet du capital : fortunes personnelles, épargne du pays, banque,
 - Plus tard aussi, la mise à jour de la Société nationale (son stock commercial, le stock de sécurité de la politique commerciale).
 - « La mise à jour générale des entreprises et du capital » (`V3_CHOIX_FONDATEURS.md`, BTP) : groupement d'entreprises pour un gros chantier, qualification par marché.
 
-## Périmètre (l'auteur, 22 novembre)
+## Périmètre et ordre de travail (l'auteur, 22 novembre)
 
-La mise à jour du capital est **la financiarisation de l'économie**. Elle regroupe, parce que rien de cela n'a été fait en v3 :
+La mise à jour du capital est **la financiarisation de l'économie**. Rien de cela n'a été fait en v3. Ordre voulu :
 
-- une meilleure lecture des flux financiers ;
-- les conglomérats ;
-- les entreprises du BTP (qualification, groupement, appels d'offres : voir `V3_CHOIX_FONDATEURS.md`, « À tester en v3, sur le BTP ») ;
-- les négociants ;
-- le dividende ;
-- **les districts** : leurs recettes, services, budget et emprunts sont décrits dans `V3.md` (lot 7) mais n'ont aujourd'hui **aucun effet** sur le jeu (`REGLES_DU_JEU.md`, « Districts » : bourg officiel de 1 000 habitants, chef de district, page de l'Intérieur). Ils aideront à la gestion quotidienne, notamment des marchés.
+1. **Lecture des flux financiers** : mieux voir qui paie qui, où va l'argent.
+2. **Bancarisation** : l'épargne se comporte comme une banque. Pas une banque formelle : on modélise son fonctionnement (collecte, prêts, risque, remboursement).
+3. **Cession d'entreprises par l'État**, puis **conglomérats**, et la manière dont on modélise l'**obtention des licences**.
+4. **Entreprises du BTP** (qualification, groupement, appels d'offres : `V3_CHOIX_FONDATEURS.md`, « À tester en v3, sur le BTP »), une fois les conglomérats faits.
+5. **Négociants** (le capital d'un navire entier ; voir plus haut).
+6. **Dividende** : déjà fait pour l'essentiel (R1, répartition de l'excédent de l'État) ; à reprendre dans le nouveau modèle seulement.
+7. **Districts** en dernier : leurs recettes, services, budget et emprunts sont décrits dans `V3.md` (lot 7) mais n'ont aujourd'hui **aucun effet** (`REGLES_DU_JEU.md`, « Districts »). Ils aideront à la gestion quotidienne, notamment des marchés.
 
-**Les PPP et les autres chantiers de `V3.md` (« Hors v3 » : réformes, cadre et processus des PPP, huilerie moderne, chemin de fer, compagnie maritime) en découlent** : ils viennent après la financiarisation, qui en est la base. `V3.md` classait l'ouverture de capital, les cessions et les conglomérats en v5 ; cette décision les ramène dans la v4.
+## Ce qui en découle
+
+- **PPP** : possibles une fois tout cela fait. Avec eux apparaissent l'**huilerie moderne** et le **chemin de fer**.
+- **Compagnie maritime** : pas maintenant.
+- **Réformes** : question politique, mise à jour suivante. Une réforme, c'est le passage d'une manière de fonctionner choisie à une autre.
+- **Refonte de l'interface de gestion quotidienne** : après tout cela, quand le public, le privé et la diplomatie auront chacun un début complet. L'espace du Gouverneur est trop touffu et sera refait en entier.
+
+`V3.md` classait l'ouverture de capital, les cessions et les conglomérats en v5 : cette décision les ramène dans la v4.
