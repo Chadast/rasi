@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Le pays a enfin des naissances et des décès : 4 % et 2,8 % par an chez les fondateurs et les migrants, les enfants sont rangés par âge (deux tiers des personnes à charge) et deviennent des actifs à 18 ans ; le tableau « Démographie » est dans l'Intérieur, les séries à l'Économie.
 - 22/11/2026 · Le prêt d’un ranch privé a un an de grâce (ni intérêts ni capital) à partir de l’arrivée du cheptel, puis un taux de 4 % sur 5 ans.
 - 22/11/2026 · Pour un ranch privé, le prêt et la période de grâce commencent à l’arrivée du cheptel, plus à la fin du chantier.
 - 22/11/2026 · Un ranch démarre sans bête : la Société nationale importe ses 30 têtes de départ (arrivée annoncée sur sa fiche, payées à l’arrivée), et une huilerie à court de noix repart dès qu’elle en reçoit.

@@ -9,7 +9,7 @@ const famineFactorFor = f => { const k = state.famineFactor ?? 1; return isFoodS
 const healthFactorFor = f => famineFactorFor(f) * (f && cellOf(f).fever && cellOf(f).fever > state.day ? HEALTH.feverProductivity : 1);
 const healthFactorAt = c => (state.famineFactor ?? 1) * (c && c.fever && c.fever > state.day ? HEALTH.feverProductivity : 1);
 // Retirer des habitants : des groupes (actifs et personnes à charge au prorata), et des cases (le lieu d'abord, puis la capitale)
-function removeFromGroups(n, keys = ['founders', 'contract', 'migrants']) {
+function removeFromGroups(n, keys = ['founders', 'contract', 'migrants'], cause = null) {
   const pops = keys.map(k => [k, groupPop(state.groups[k])]).filter(([, p]) => p > 0);
   const tot = pops.reduce((t, [, p]) => t + p, 0);
   let done = 0;
@@ -18,8 +18,9 @@ function removeFromGroups(n, keys = ['founders', 'contract', 'migrants']) {
     const g = state.groups[k];
     const act = groupActives(g);
     let fromAct = Math.round(m * act / Math.max(1, p));
-    g.dependents = Math.max(0, g.dependents - (m - fromAct));
+    removeDependents(g, m - fromAct);
     for (const q of ['N', 'Q', 'T', 'D']) { const k2 = Math.min(fromAct, g.actives[q] || 0); g.actives[q] -= k2; fromAct -= k2; }
+    if (cause) demoNote(k, cause, m);
     done += m;
   }
   return done;
@@ -62,10 +63,10 @@ function healthMonth() {
   if (sev > 0) {
     const pop = totalPopulation();
     const dead = Math.round(pop * H.famineDeathMonth * sev);
-    if (dead > 0) { const n = removeFromGroups(dead); removePeople(n); state.deaths.famine += n; }
+    if (dead > 0) { const n = removeFromGroups(dead, undefined, 'famine'); removePeople(n); state.deaths.famine += n; }
     const mobile = ['contract', 'migrants'];
     const leave = Math.round(mobile.reduce((t, k) => t + groupPop(state.groups[k]), 0) * H.famineLeaveMonth * sev);
-    if (leave > 0) { const n = removeFromGroups(leave, mobile); removePeople(n); state.deaths.left += n; }
+    if (leave > 0) { const n = removeFromGroups(leave, mobile, 'left'); removePeople(n); state.deaths.left += n; }
     addLog(`Famine : les vivres ne couvrent que ${fmt(cov * 100)} % des besoins. Productivité à ${fmt(state.famineFactor * 100)} %, ${fmtP(dead)} morts et ${fmtP(leave)} départs ce mois.`);
   }
   // Fièvres dans les camps et les hameaux : risque réduit par les dispensaires et le savon
@@ -75,7 +76,7 @@ function healthMonth() {
     if (cellHash(state.seed, x.c.x, x.c.y, 300 + state.week) >= risk) continue;
     x.c.fever = state.day + H.feverWeeks * 7;
     const dead = Math.max(1, Math.round(x.n * H.feverDeaths));
-    const n = removeFromGroups(dead);
+    const n = removeFromGroups(dead, undefined, 'fever');
     removePeopleAt(x.c, n);
     state.deaths.fever += n;
     addLog(`Fièvre dans le ${x.kind} de ${cellName(x.c)} : ${fmtP(n)} mort${n > 1 ? 's' : ''}, travail ralenti pendant ${fmt(H.feverWeeks)} semaines. Un dispensaire à portée et du savon réduisent le risque.`);
@@ -103,6 +104,122 @@ function healthSummary() {
   if (places.length) html += '<table class="grid"><tr><th>Lieu exposé</th><th>Habitants</th><th>Soins</th><th>Risque de fièvre / mois</th></tr>'
     + places.map(x => `<tr><td>${x.kind} ${cellName(x.c)}</td><td>${fmt(x.n)}</td><td>${fmt((x.c.health || 0) * 100)} %</td><td>${fmt(HEALTH.feverRiskMonth * (1 - HEALTH.healthCut * (x.c.health || 0)) * (1 - HEALTH.soapCut * (state.soapCoverage || 0)) * 100)} %</td></tr>`).join('') + '</table>';
   return html + note(`Un dispensaire soigne à plein jusqu’à ${fmt(HEALTH.fullKm)} km, plus du tout au-delà de ${fmt(HEALTH.zeroKm)} km. Sous ${fmt(HEALTH.famineBelow * 100)} % de couverture alimentaire : famine (productivité en baisse, morts, départs des contractuels et migrants, mécontentement). Dans les camps et les hameaux, une fièvre par mois a ${fmt(HEALTH.feverRiskMonth * 100)} % de risque sans soins ni savon ; un dispensaire à portée la réduit de ${fmt(HEALTH.healthCut * 100)} %, le savon pour tous de ${fmt(HEALTH.soapCut * 100)} %.`);
+}
+
+// ================= Démographie (lot R6) =================
+// Chaque groupe garde ses enfants par année d'âge (g.children[0..17]) ; g.dependents compte les enfants et les adultes à charge.
+const AGES = DEMOGRAPHY.adulthoodAge;
+const kidsOf = g => (g.children = Array.isArray(g.children) && g.children.length === AGES ? g.children : new Array(AGES).fill(0));
+const childCount = g => kidsOf(g).reduce((t, v) => t + v, 0);
+// Ajouter n enfants, répartis également sur les âges (le reste sur des âges espacés)
+function addKids(g, n) {
+  const kids = kidsOf(g), base = Math.floor(n / AGES), rem = n - base * AGES;
+  for (let a = 0; a < AGES; a++) kids[a] += base;
+  for (let i = 0; i < rem; i++) kids[Math.floor(i * AGES / rem)] += 1;
+}
+// Une famille qui arrive : des personnes à charge, dont les deux tiers d'enfants sur tous les âges
+function addFamily(g, deps) {
+  deps = Math.round(deps);
+  if (deps <= 0) return;
+  g.dependents += deps;
+  addKids(g, Math.round(deps * DEMOGRAPHY.childShare));
+}
+const biggestCohort = kids => { let a = 0; for (let i = 1; i < AGES; i++) if (kids[i] > kids[a]) a = i; return a; };
+// Retirer des personnes à charge, enfants et adultes au prorata (les enfants, cohorte la plus nombreuse d'abord)
+function removeDependents(g, m) {
+  m = Math.min(Math.round(m), g.dependents);
+  if (m <= 0) return 0;
+  const kids = kidsOf(g), total = g.dependents, nk = childCount(g);
+  let fromKids = Math.min(nk, Math.round(m * nk / Math.max(1, total)));
+  g.dependents -= m;
+  while (fromKids > 0) { const a = biggestCohort(kids); if (kids[a] <= 0) break; kids[a]--; fromKids--; }
+  for (let ex = childCount(g) - g.dependents; ex > 0; ex--) kids[biggestCohort(kids)]--; // jamais plus d'enfants que de personnes à charge
+  return m;
+}
+const newDemo = () => ({ carry: {}, m: {}, last: {}, y: {}, hist: [] });
+const demoSlot = (S, k) => (S[k] = S[k] || { births: 0, deaths: 0, famine: 0, fever: 0, left: 0, young: 0 });
+function demoNote(k, f, n) { const D = state.demo = state.demo || newDemo(); demoSlot(D.m, k)[f] += n; demoSlot(D.y, k)[f] += n; }
+const demoSum = (S, f) => Object.values(S || {}).reduce((t, x) => t + (x[f] || 0), 0);
+// n personnes réparties sur les cases au prorata de leur population (plus grand reste)
+function spreadByPop(n) {
+  const cs = state.cells.filter(c => c.pop > 0), tot = cs.reduce((t, c) => t + c.pop, 0);
+  if (!cs.length) return [[homeCell(), n]];
+  const out = cs.map(c => { const x = n * c.pop / tot; return { c, k: Math.floor(x), r: x - Math.floor(x) }; });
+  let left = n - out.reduce((t, o) => t + o.k, 0);
+  out.sort((a, b) => b.r - a.r || b.c.pop - a.c.pop);
+  for (let i = 0; left > 0; i = (i + 1) % out.length, left--) out[i].k++;
+  return out.map(o => [o.c, o.k]);
+}
+// Un décès ordinaire frappe tout le groupe au prorata : chaque qualification d'actifs, chaque année d'âge, les adultes à charge
+function killInGroup(g, n, rng) {
+  let done = 0;
+  for (let i = 0; i < n; i++) {
+    const kids = kidsOf(g), adults = Math.max(0, g.dependents - childCount(g));
+    const pool = [...QS.map(q => ['a', q, g.actives[q] || 0]), ...kids.map((v, a) => ['c', a, v]), ['d', 0, adults]];
+    const tot = pool.reduce((t, p) => t + p[2], 0);
+    if (tot <= 0) break;
+    let x = rng() * tot, pick = pool[pool.length - 1];
+    for (const p of pool) { if (x < p[2]) { pick = p; break; } x -= p[2]; }
+    if (pick[0] === 'a') g.actives[pick[1]]--; else if (pick[0] === 'c') { kids[pick[1]]--; g.dependents--; } else g.dependents--;
+    done++;
+  }
+  return done;
+}
+// Au 1er janvier : chaque cohorte prend un an ; celle qui atteint l'âge actif devient des actifs N du groupe
+function ageChildren() {
+  for (const k in state.groups) {
+    const g = state.groups[k], kids = kidsOf(g), young = kids[AGES - 1];
+    for (let a = AGES - 1; a > 0; a--) kids[a] = kids[a - 1];
+    kids[0] = 0;
+    if (young > 0) { g.actives.N = (g.actives.N || 0) + young; g.dependents -= young; demoNote(k, 'young', young); }
+  }
+}
+// Chaque mois : les mois et l'année se tournent, les enfants vieillissent en janvier, puis naissances et décès ordinaires
+// (en personnes entières, le reste se reporte au mois suivant)
+function demographyMonth() {
+  const D = DEMOGRAPHY, dm = state.demo = state.demo || newDemo(), m = gameDate().getUTCMonth();
+  dm.last = dm.m; dm.m = {};
+  if (m === 0) {
+    dm.hist.push({ year: gameDate().getUTCFullYear() - 1, by: dm.y, pop: Math.round(totalPopulation()) });
+    if (dm.hist.length > D.historyYears) dm.hist.shift();
+    dm.y = {};
+    ageChildren();
+  }
+  const rng = makeRng(state.seed * 104729 + state.week * 31 + 7);
+  for (const k of D.groups) {
+    const g = state.groups[k], pop = groupPop(g);
+    if (pop <= 0) continue;
+    const c = dm.carry[k] = dm.carry[k] || { b: 0, d: 0 };
+    c.b += pop * D.birthRate / 12; c.d += pop * D.deathRate / 12;
+    const b = Math.floor(c.b + 1e-9), d = Math.min(Math.floor(c.d + 1e-9), Math.max(0, pop - 1));
+    c.b -= b; c.d -= d;
+    if (b > 0) {
+      kidsOf(g)[0] += b; g.dependents += b;
+      for (const [cell, n] of spreadByPop(b)) cell.pop += n;
+      demoNote(k, 'births', b);
+    }
+    if (d > 0) {
+      const n = killInGroup(g, d, rng);
+      let left = n;
+      for (const [cell, x] of spreadByPop(n)) { const t = Math.min(x, Math.floor(cell.pop)); cell.pop -= t; left -= t; }
+      if (left > 0) removePeople(left);
+      demoNote(k, 'deaths', n);
+    }
+  }
+}
+// Parties antérieures (une fois) : les deux tiers des personnes à charge des fondateurs et des migrants deviennent des enfants répartis sur
+// les âges ; la démographie commence au chargement
+function migrateDemographyR6() {
+  if (state.demographyR6) return;
+  state.demographyR6 = true;
+  state.demo = newDemo();
+  for (const k in state.groups) {
+    const g = state.groups[k];
+    g.children = new Array(AGES).fill(0);
+    if (DEMOGRAPHY.groups.includes(k) && g.dependents > 0) addKids(g, Math.round(g.dependents * DEMOGRAPHY.childShare));
+  }
+  const kids = Object.values(state.groups).reduce((t, g) => t + childCount(g), 0);
+  addLog(`Démographie : naissances (${fmt(DEMOGRAPHY.birthRate * 100)} % par an) et décès (${fmt(DEMOGRAPHY.deathRate * 100)} %) chez les fondateurs et les migrants ; ${fmtP(kids)} personnes à charge comptent désormais comme enfants, par année d’âge, et deviennent des actifs à ${fmt(AGES)} ans.`);
 }
 
 // ---------- Chefs d'entreprise (phase 6) ----------
@@ -146,7 +263,7 @@ function arrive(groupKey, n, cell, ship = null) {
     let given = 0;
     for (const [q, share] of Object.entries(C.mix)) { const k = q === 'N' ? 0 : Math.round(actives * share * fxM('bahariSkilled')); g.actives[q] = (g.actives[q] || 0) + k; given += k; }
     g.actives.N += actives - given;
-    g.dependents += n - actives;
+    addFamily(g, n - actives);
     g.savings += actives * C.savingsPerActive;
     state.debt.reserve += actives * C.savingsPerActive; extIn('immigrants', actives * C.savingsPerActive);
     addLog(`${fmtP(n)} colons de Bahari débarquent (${fmtP(actives)} actifs) et rejoignent les fondateurs.`);
@@ -168,7 +285,7 @@ function arrive(groupKey, n, cell, ship = null) {
     const C = IMMIGRATION.continent;
     const actives = Math.round(n * C.activeShare);
     g.actives.N += actives;
-    g.dependents += n - actives;
+    addFamily(g, n - actives);
     g.savings += actives * C.savingsPerActive;
     state.debt.reserve += actives * C.savingsPerActive; extIn('immigrants', actives * C.savingsPerActive);
   }
@@ -200,9 +317,9 @@ function reuniteFamily(lc) {
   const sav = C.savings * share; C.savings -= sav; M.savings += sav; // son épargne le suit
   C.actives.N = Math.max(0, C.actives.N - nN); C.actives.T = Math.max(0, (C.actives.T || 0) - nT); C.actives.Q = Math.max(0, (C.actives.Q || 0) - nQ);
   M.actives.N = (M.actives.N || 0) + nN; M.actives.T = (M.actives.T || 0) + nT; M.actives.Q = (M.actives.Q || 0) + nQ;
-  C.dependents = Math.max(0, C.dependents - lc.deps);
+  removeDependents(C, lc.deps);
   const deps = lc.n * V.familyDependents, arriving = Math.max(0, deps - lc.deps);
-  M.dependents += deps;
+  addFamily(M, deps);
   homeCell().pop += arriving;
   lc.gone = true;
   return arriving;
@@ -274,7 +391,7 @@ function immigrate() {
     g.actives.T = Math.max(0, (g.actives.T || 0) - (lc.t || 0));
     g.actives.Q = Math.max(0, (g.actives.Q || 0) - (lc.q || 0));
     g.actives.N = Math.max(0, g.actives.N - (lc.n - (lc.t || 0) - (lc.q || 0)));
-    g.dependents = Math.max(0, g.dependents - lc.deps);
+    removeDependents(g, lc.deps);
     removePeople(lc.n + lc.deps);
     lc.gone = true;
     addLog(`Fin de contrat : ${fmtP(lc.n)} travailleurs repartent à Visiwani.`);

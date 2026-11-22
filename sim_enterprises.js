@@ -93,6 +93,7 @@ function payDividends() {
   if (m === state.month) return;
   state.month = m;
   rollSalesMonth();      // ventes par produit : le mois écoulé
+  demographyMonth();     // lot R6 : les enfants vieillissent en janvier, naissances et décès ordinaires
   healthMonth();         // famine, fièvres, savon des dispensaires
   state.lastHousingMonth = state.housingMonth || null; state.housingMonth = null;
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme

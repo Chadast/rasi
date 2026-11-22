@@ -233,6 +233,8 @@ const SERIES_THEMES = [
   ]],
   ['Population et conditions de vie', [
     ['Population', [['Habitants', r => r.pop]]],
+    ['Actifs et enfants', [['Actifs', r => r.actives || 0], ['Enfants', r => r.kids || 0]]],
+    ['Naissances et décès (par mois)', [['Naissances', r => r.birthsM || 0], ['Décès', r => r.deathsM || 0]]],
     ['Couvertures (%)', [['Alimentaire', r => (r.food ?? 1) * 100], ['Administrative', r => r.coverage * 100]]],
     ['Habitat précaire', [['Sans place', r => r.precarious || 0]]],
   ]],

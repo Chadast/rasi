@@ -50,6 +50,7 @@ function newGame(seed = MAP.seed) {
     financeR3: true,
     farmsR2e: true,
     livestockR5: true,
+    demographyR6: true, demo: { carry: {}, m: {}, last: {}, y: {}, hist: [] }, // lot R6 : démographie
     corporateTaxRate: PRIVATE.corporateTax,
     pendingSubsidies: 0,
     month: 0,           // mois de la date courante (pour les dividendes)
@@ -103,6 +104,7 @@ function newGame(seed = MAP.seed) {
   createDistribution();
   // Monnaie de départ : l'épargne apportée par les colons (dans la réserve privée), le fonds de roulement des commerçants
   state.hoard = 0;
+  for (const k in state.groups) { const g = state.groups[k]; g.children = new Array(DEMOGRAPHY.adulthoodAge).fill(0); addKids(g, Math.round(g.dependents * DEMOGRAPHY.childShare)); } // lot R6 : deux tiers des personnes à charge sont des enfants
   state.debt.reserve = Object.values(START_GROUPS).reduce((t, g) => t + g.savings, 0);
   state.places = { [idx(landing.x, landing.y)]: HOUSING.capitalStart }; // les cabanes des colons au débarquement
   state.traders = { cash: 0, loan: 0 }; // l'ancienne caisse commune : remplacée par les commerçants individuels

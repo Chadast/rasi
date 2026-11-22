@@ -29,6 +29,7 @@ function interiorSummary() {
       + `<td>${x ? fmt(x.income * WEEKS_PER_MONTH) : '—'}</td><td>${fmt(g.savings)}</td><td>${b && pop ? fmt(b.coverage * 100) + ' %' : '—'}</td><td>${fmtP(hs.precarious[k] || 0)}</td><td>${bar((state.discontent[k] || 0) / 100, fmt(state.discontent[k] || 0))}</td></tr>`;
   }
   html += '</table>' + note(`Les salariés travaillent pour l’administration, les entreprises publiques ou le corps des Travaux publics ; les contractuels passent en premier, ils viennent pour un emploi. Les indépendants vivent des terres et ateliers autour des lieux habités (${fmtP(independentSlots())} places : capitale, bourgs, hameaux). Les autres actifs sont au chômage : ni salaire, ni impôt ; ils vivent sur l’épargne de leur groupe.`);
+  html += demographyHtml();
   // Attractivité
   html += '<div class="cols"><div><h3>Attractivité</h3><table class="grid"><tr><th>Origine</th><th>Postes vacants</th><th>Salaire</th><th>Logement</th><th>Sécurité</th><th>Total</th></tr>';
   for (const [o, label] of [['bahari', 'Bahari (colons)'], ['visiwani', 'Visiwani (contrats)'], ['continent', 'Continent (migrants)']]) {
@@ -39,6 +40,27 @@ function interiorSummary() {
   html += '</div>';
   html += housingHtml();
   return html;
+}
+
+// Démographie (lot R6) : enfants par tranche d'âge, naissances, décès (ordinaires, famine, fièvres, départs) et jeunes devenus actifs,
+// sur le mois écoulé et sur l'année en cours ; puis les années closes
+function demographyHtml() {
+  const dm = state.demo || newDemo(), keys = Object.keys(state.groups);
+  const sl = (S, k) => S[k] || { births: 0, deaths: 0, famine: 0, fever: 0, left: 0, young: 0 };
+  const cell = (S, k, f) => fmtP(sl(S, k)[f] || 0);
+  let html = '<h3>Démographie</h3><table class="grid"><tr><th>Groupe</th><th>Enfants 0-5 ans</th><th>6-11 ans</th><th>12-17 ans</th><th>Adultes à charge</th><th>Naissances (mois · année)</th><th>Décès ordinaires (mois · année)</th><th>Morts de faim (mois · année)</th><th>Morts de fièvre (mois · année)</th><th>Départs (mois · année)</th><th>Jeunes devenus actifs (année)</th></tr>';
+  for (const k of keys) {
+    const g = state.groups[k], kids = kidsOf(g), tr = (a, b) => kids.slice(a, b).reduce((t, v) => t + v, 0);
+    const two = f => `${cell(dm.last, k, f)} · ${cell(dm.y, k, f)}`;
+    html += `<tr><td><b>${GROUP_DEFS[k].name}</b></td><td>${fmtP(tr(0, 6))}</td><td>${fmtP(tr(6, 12))}</td><td>${fmtP(tr(12, 18))}</td><td>${fmtP(Math.max(0, g.dependents - childCount(g)))}</td>`
+      + `<td>${two('births')}</td><td>${two('deaths')}</td><td>${two('famine')}</td><td>${two('fever')}</td><td>${two('left')}</td><td>${cell(dm.y, k, 'young')}</td></tr>`;
+  }
+  html += '</table>';
+  if (dm.hist.length) {
+    html += '<table class="grid"><tr><th>Année close</th><th>Population au 1er janvier</th><th>Naissances</th><th>Décès ordinaires</th><th>Morts de faim et de fièvre</th><th>Départs</th><th>Jeunes devenus actifs</th></tr>'
+      + dm.hist.slice(-8).reverse().map(r => `<tr><td>${r.year}</td><td>${fmtP(r.pop)}</td><td>${fmtP(demoSum(r.by, 'births'))}</td><td>${fmtP(demoSum(r.by, 'deaths'))}</td><td>${fmtP(demoSum(r.by, 'famine') + demoSum(r.by, 'fever'))}</td><td>${fmtP(demoSum(r.by, 'left'))}</td><td>${fmtP(demoSum(r.by, 'young'))}</td></tr>`).join('') + '</table>';
+  }
+  return html + note(`Les fondateurs et les migrants ont ${fmt(DEMOGRAPHY.birthRate * 100)} % de naissances et ${fmt(DEMOGRAPHY.deathRate * 100)} % de décès ordinaires par an (les contractuels, de passage, aucun) ; les décès frappent tout le groupe au prorata, famine et fièvres s’y ajoutent. Les enfants sont rangés par année d’âge ; au 1er janvier chaque cohorte prend un an, et celle qui atteint ${fmt(DEMOGRAPHY.adulthoodAge)} ans devient des actifs N. Deux tiers des personnes à charge d’une famille qui arrive sont des enfants.`);
 }
 
 // ---------- Relations extérieures : missions, offres, relations ----------

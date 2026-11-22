@@ -574,7 +574,8 @@ function recordStats() {
     capex: (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0), borrowed: a.borrowed || 0,
     customs: a.customs, own: a.own, endow: a.endowment, unemployment: unemploymentRate(), ...unemploymentParts(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
     goldOut: a.goldOut, goldIn: a.goldIn, entCash: Object.values(state.enterprises).reduce((s, e) => s + e.cash, 0) + state.snd.cash,
-    pop: Math.round(totalPopulation()), coverage: coverageShare(), stockT, workers: used,
+    pop: Math.round(totalPopulation()), kids: Object.values(state.groups).reduce((t, g) => t + childCount(g), 0), actives: Object.values(state.groups).reduce((t, g) => t + groupActives(g), 0),
+    birthsM: demoSum((state.demo || {}).last, 'births'), deathsM: demoSum((state.demo || {}).last, 'deaths') + demoSum((state.demo || {}).last, 'famine') + demoSum((state.demo || {}).last, 'fever'), coverage: coverageShare(), stockT, workers: used,
     sea: state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0),
     gdp: gdp.total, gdpIncome: gdp.totalIncome,
   });

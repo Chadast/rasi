@@ -199,7 +199,7 @@ function migrateLivestockR5() {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 29; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 30; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -245,6 +245,7 @@ function applyState(s) {
   migrateForeignR4();
   migrateFarmsR2e();
   migrateLivestockR5();
+  migrateDemographyR6();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

@@ -12,6 +12,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Lot R3 (financement privé) : dans `sim_private.js`, `payProject`, `privateMonthlyPayment`, `protectedCash`, `queuePrivateFinance`, `processPrivateFinanceQueue` (étape de la semaine, après `firmsOverdraft`), `overpayPrivateLoan`, `fundPrivateProjectOverrun`, `settlePrivateExpansionFinance` (appelée par `completeProject`), `newFirm`, `firmsMonth`, puis les signaux (`exportPeakAhead`, `commercialStock`, `foodForecastSignal`, `marketUnmetMonthlyValue`, `privateSignals`), `privateTypes`, `privateInvest`, `startPrivateSite` ; `migrateFinanceR3` dans `sim_save.js` ; pages `privateHealthHtml` et `privateSignalsHtml` dans `ui_economy.js` (branchées dans `SECRETARIATS` et `SEC_FN`, `ui_secretariats.js`). Lot R1b : `orderWeeks` et `orderedLeadWeeks` dans `sim_trade.js` (à côté de `leadWeeks`), navires `status: 'order'` avancés par `advanceShips` (`sim_logistics.js`).
 - Lot R4 (économies étrangères) : données dans `data_diplomatie_exterieur.js` (`COUNTRIES`, `FOREIGN_SECTORS`, `PRODUCTIVITY`, `FOREIGN_FAMILIES`, `FOREIGN_PROFILE`, `FOREIGN_GROWTH`, `DEMAND`, `BUY_PRICE`, `SELL_FACTORS`, `LENDERS`) ; simulation dans `sim_diplomacy.js`, section « Pays voisins » : `ensureForeignEconomies`, `foreignEconomyAnnual`, `foreignMetrics`, `captureShare`, `wealthEffect`, `ironProduction`, `countryDemandParts`, `countryImports`, `buyCoefs`, `foreignBuyPrice`, `refreshMarkets`, `marketStudy`, et `loanRoom` (plafond des prêteurs, à côté de `loanOffers`) ; `migrateForeignR4` dans `sim_save.js` ; pages `countryKnown` et `countriesHtml` (une carte par pays) dans `ui_enterprises_trade.js`.
 - Lot R5 (élevage, transformation) : `RANCH`, biens `cattle` `milk` `meat` `hides` `palmFruit` et sites `ranch` `slaughterhouse` `oilMill` dans `data_production.js` ; `cattleRoute`, `startHerdCost`, `orderStartHerd`, `receiveStartHerd` (cheptel de départ importé), `siteGood`, `goodsOfType`, `typesOf`, `siteOut`, `ranchCapacity`, le ranch en atelier à cheptel dans `produce`, les périssables (`spoilStart`, `spoilEnd`, `spoilMerchants`) dans `sim_production.js` ; viande et lait des ménages dans `households` (`sim_households.js`) ; `migrateLivestockR5` (version 29) dans `sim_save.js` .
+- Lot R6 (démographie, formation, encadrement) : `DEMOGRAPHY` (`data_population.js`) ; `demographyMonth`, `ageChildren`, `killInGroup`, `spreadByPop`, `addFamily`, `removeDependents`, `kidsOf`, `migrateDemographyR6` (`sim_population.js`, appelé chaque mois depuis `payDividends`, `sim_enterprises.js`) ; `demographyHtml` (`ui_summaries.js`) ; séries `actives`, `kids`, `birthsM`, `deathsM` (`recordStats`, `sim_finance.js`) ; migration version 30 (`sim_save.js`).
 - Lot R2e (fermes et famine, contractuels Q) : `HEALTH.famineFoodShield` (`data_institutions_publiques.js`) ; `isFoodSite`, `famineFactorFor`, `healthFactorFor` (`sim_population.js`, utilisés par la production dans `sim_production.js`, qui garde aussi `ent.normalWk`, la production normale de la semaine) ; `normalUnitCost` (`sim_market.js`, historique `ucHist[].n`) et la branche famine de `staffAdjustMonth` (`sim_labor.js`) ; besoins cumulés par dépôt et par bien dans la boucle des cibles de `logistics` (`sim_logistics.js`) ; quota de Visiwani en Q : `visiwaniQuota`, `arrive`, `reuniteFamily` (`sim_population.js`), `IMMIGRATION.visiwani.qualPerYearMax`, carte des canaux (`ui_summaries.js`) ; migration `migrateFarmsR2e` (`sim_save.js`, version 28).
 - Lot R2d (bon de commande et déploiement du corps) : dans `sim_construction.js`, `orderSingle`, `orderLines`, `orderSync`, `orderCap`, `planAt`, `orderTotals`, `launchOrder` (après `defaultSite`) et `corpsRecord` (relevé hebdomadaire, appelé en fin de `workSites`) ; `WORKS.historyWeeks` dans `data_institutions_publiques.js` ; `orderSheetHtml` dans `ui_sheets.js` (remplace la fiche d'un chantier en préparation, sauf la piste) ; `corpsStateOf` et `corpsDeployHtml` à la fin de `ui_secretariats.js` (page Travaux publics › Corps des ouvriers) ; actions `order-add`, `order-remove`, `launch` et choix de case (`pick.line`) dans `ui_actions.js`, quantité dans `ui_main.js`, cases retenues dessinées dans `ui_map.js`, ligne du journal des choix dans `describeAction` (`sim_journal.js`).
 - Ce que le lot R0 a déplacé pour l'ordre au chargement : la boucle des tampons des sites primaires (`SITE_BUFFER`) est dans `data_projets.js` juste après `PROJECTS` ; `BUREAU_VIEWS` et `BUREAU_REFORMS` sont dans `ui_summaries.js` juste après `worksSummary`.
@@ -24,7 +25,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | Fichier | Lignes | Contenu |
 |---|---|---|
 | `data_core.js` | 24 | données de base : constantes de temps (semaines, marche) et départ de 1860 (date, stock de départ). |
-| `data_population.js` | 98 | données de la population : salaires, ménages, groupes (Fondateurs, contractuels, migrants), corps des ouvriers, mécontentement, immigration, logement, qualifications et camps. |
+| `data_population.js` | 114 | données de la population : salaires, ménages, groupes (Fondateurs, contractuels, migrants), corps des ouvriers, mécontentement, immigration, logement, qualifications et camps. |
 | `data_production.js` | 213 | données de production : biens (GOODS), entreprises publiques, secteur privé, friches, agrandissements, effectifs, demande de la construction, comptes annuels, répartition du dividende, sites et tampons. |
 | `data_diplomatie_exterieur.js` | 154 | données de l'extérieur : marchés et pays voisins, demande extérieure, transit, missions, prêteurs, prêts, accords commerciaux, renouvellements et négociation. |
 | `data_freight_logistique_commerce_prix.js` | 192 | données de logistique et de commerce : charrettes et entrepôts, routes et fret, douane, exportations, commerçants, prix intérieurs, Société nationale de distribution, importations et ports. |
@@ -50,7 +51,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_government.js` | 679 | gouvernement : postes pourvus, fondation des ministères, ministres, sièges, portefeuilles, recommandations, dossiers. |
 | `sim_construction.js` | 674 | construction : file des chantiers des Travaux publics, camps, lancement, avancement, ouvriers et matériaux des chantiers. |
 | `sim_roads.js` | 204 | pistes et routes : tracé, segments d'une journée, camps mobiles, fronts de chantier. |
-| `sim_population.js` | 340 | population : santé, fièvres, naissances et décès, immigration et passagers, où vivent les gens. |
+| `sim_population.js` | 466 | population : santé, fièvres, naissances et décès, immigration et passagers, où vivent les gens. |
 | `sim_households.js` | 394 | ménages : revenus, panier, épargne, indépendants, répartition des actifs, logement et places. |
 | `sim_market.js` | 896 | marchés : ventes par produit, Société nationale de distribution, entreprises publiques (trésorerie, invendus), commerçants, panier et salaires, prix intérieurs, demande projetée des matériaux de construction. |
 | `sim_production.js` | 376 | production locale : sites en régie, ateliers et intrants, tampons, forêts, emprises, production hebdomadaire. |
@@ -96,11 +97,11 @@ Sections : Étalon et temps ; Départ (1860).
 
 Déclarations : `WEEKS_PER_MONTH`, `WEEKS_PER_YEAR`, `WALK_KM_PER_DAY`, `START`, `START_STOCK`, `TECH_IDLE_WEEKS`.
 
-### `data_population.js` (98 lignes)
+### `data_population.js` (114 lignes)
 
 Sections : Ménages et commerçants (agrégés) ; Population en groupes et marché du travail (jalon 8) ; Immigration : canaux ouverts et réglés par l'Intérieur (onglet Réformes).
 
-Déclarations : `WAGES`, `HOUSEHOLDS`, `GROUP_DEFS`, `START_GROUPS`, `CORPS_START`, `DISCONTENT`, `IMMIGRATION`, `HOUSING`, `QUALIFICATIONS`, `CAMP`, `GROUPS`.
+Déclarations : `WAGES`, `HOUSEHOLDS`, `DEMOGRAPHY`, `GROUP_DEFS`, `START_GROUPS`, `CORPS_START`, `DISCONTENT`, `IMMIGRATION`, `HOUSING`, `QUALIFICATIONS`, `CAMP`, `GROUPS`.
 
 ### `data_production.js` (213 lignes)
 
@@ -220,9 +221,9 @@ Sections : Pistes.
 
 Déclarations : `stepKm`, `isMountain`, `roadCross`, `shortestPath`, `roadPoints`, `defaultRoadEnd`, `planRoad`, `segmentSpec`, `routeDaysWithRoad`, `launchRoad`, `moveFront`, `finishSegment`, `updateRoad`, `GDP_PARTS`, … (15 au total).
 
-### `sim_population.js` (340 lignes)
+### `sim_population.js` (466 lignes)
 
-Sections : Santé (phase 6) ; Chefs d'entreprise (phase 6) ; Immigration (jalon 8) ; Où vivent les gens (Spin V3, lot 1).
+Sections : Santé (phase 6) ; Démographie (lot R6) ; Chefs d'entreprise (phase 6) ; Immigration (jalon 8) ; Où vivent les gens (Spin V3, lot 1).
 
 Déclarations : `healthFactorAt`, `removeFromGroups`, `removePeopleAt`, `healthCoverage`, `feverPlaces`, `healthMonth`, `healthSummary`, `ETHNICITIES`, `vacancies`, `attractiveness`, `sendPassengers`, `IMMIGRATION_SHIP`, `arrive`, `removePeople`, … (23 au total).
 

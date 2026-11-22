@@ -39,6 +39,18 @@ const GROUP_DEFS = {
   contract: { name: 'Travailleurs sous contrat', ethnicity: 'Wavisiwani', note: 'N, hommes seuls' },
   migrants: { name: 'Migrants du continent', ethnicity: 'Wakulima', note: 'N, familles nombreuses' },
 };
+// Lot R6 : démographie. Naissances et décès ordinaires pour les groupes qui s'installent (les contractuels, de passage, n'en ont pas) ;
+// les enfants sont rangés par année d'âge (0 à 17 ans) dans chaque groupe et deviennent des actifs N à l'âge actif (au 1er janvier).
+// Deux tiers des personnes à charge sont des enfants (un actif, une femme, deux enfants), répartis également sur les âges ; le tiers restant
+// (conjointes, anciens) reste à charge.
+const DEMOGRAPHY = {
+  birthRate: 0.04,           // naissances par an, sur la population du groupe
+  deathRate: 0.028,          // décès ordinaires par an, sur tout le groupe (actifs, enfants, adultes à charge)
+  groups: ['founders', 'migrants'],
+  adulthoodAge: 18,          // à cet âge, la cohorte devient des actifs N du groupe
+  childShare: 2 / 3,         // part des personnes à charge qui sont des enfants (au départ et pour toute famille qui arrive)
+  historyYears: 20,
+};
 // Les 800 colons de 1860 : 200 actifs, 600 personnes à charge, et l'épargne apportée
 const START_GROUPS = {
   founders: { actives: { N: 168, Q: 20, T: 5, D: 7 }, dependents: 600, savings: 200 * 300 }, // 200 actifs pour 800 colons ; épargne : 3 mois de revenu N par actif (60 000)
