@@ -40,4 +40,4 @@ La mise à jour du capital est **la financiarisation de l'économie**. Elle regr
 - le dividende ;
 - **les districts** : leurs recettes, services, budget et emprunts sont décrits dans `V3.md` (lot 7) mais n'ont aujourd'hui **aucun effet** sur le jeu (`REGLES_DU_JEU.md`, « Districts » : bourg officiel de 1 000 habitants, chef de district, page de l'Intérieur). Ils aideront à la gestion quotidienne, notamment des marchés.
 
-Les réformes et les PPP de `V3.md` (« Hors v3 ») ne sont pas dans ce périmètre ; `V3.md` classe l'ouverture de capital, les cessions et les conglomérats en v5, ce que cette décision remplace.
+**Les PPP et les autres chantiers de `V3.md` (« Hors v3 » : réformes, cadre et processus des PPP, huilerie moderne, chemin de fer, compagnie maritime) en découlent** : ils viennent après la financiarisation, qui en est la base. `V3.md` classait l'ouverture de capital, les cessions et les conglomérats en v5 ; cette décision les ramène dans la v4.
