@@ -27,7 +27,7 @@ Ne pas passer par Chrome sans écran (--dump-dom) : les scripts finissaient de s
 
 Le scénario
 -----------
-1. Bureau des ingénieurs, le 1er janvier 1860, puis un entrepôt près du port en deuxième chantier.
+1. Bureau des ingénieurs, le 1er janvier 1860, puis un entrepôt près du port en deuxième chantier, puis un quai sauvage en troisième (lot R2g).
 2. À son ouverture : corps à 50 N et 10 Q, 5 chantiers à la fois, plafond des Travaux publics à 25 % du PIB, impôt à 25 %
    (baissé d'un point chaque 1er janvier).
 3. Les sièges : Institut des statistiques, Bureau du commerce, Résidence du gouverneur, Relations extérieures.
