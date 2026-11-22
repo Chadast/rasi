@@ -19,7 +19,7 @@ function techWaiting(k) {
   if (T.tree) {
     const before = stageBefore(k);
     if (before) for (const j of techsOfStage(T.tree, before)) if (!techDone(j) && !out.includes(TECHS[j].name)) out.push(TECHS[j].name);
-    for (const l of blockingLinks(T.tree)) if (!stageDone(l.to, l.stage)) out.push(`${RESEARCH_TREES[l.to].name.toLowerCase()}, stade ${l.stage}`);
+    for (const l of blockingLinks(T.tree)) if (!stageDone(l.to, l.stage)) out.push(`${RESEARCH_TREES[l.to].name.toLowerCase()}, stade ${l.stage} (${RESEARCH_TREES[l.to].stages[l.stage].name.toLowerCase()})`);
   }
   if (TECH_NEEDS[k] && !TECH_NEEDS[k].ok()) out.push(TECH_NEEDS[k].text);
   return out;

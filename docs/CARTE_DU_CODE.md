@@ -32,7 +32,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `data_projets.js` | 323 | données des projets : concessions, catégories, gabarits de chantiers (PROJECTS), résidence, bourgs. |
 | `data_construction.js` | 68 | données de construction : réglages des bâtiments par nature (BUILDING), calculés une fois au chargement. |
 | `data_carte_espace.js` | 89 | données de la carte et de l'espace : surfaces utiles, carte et terrains, forêts, palmeraies, gisements, vitesses du jeu et calques. |
-| `data_research.js` | 149 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
+| `data_research.js` | 208 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
 | `data_institutions_publiques.js` | 535 | données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations, licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels. |
 
 ## Simulation (`sim_*.js`)
@@ -137,7 +137,7 @@ Sections : Espace (v2 finale, lot 4) ; Carte ; Interface.
 
 Déclarations : `SPACE`, `MAP`, `TERRAINS`, `FOREST_SPEED`, `FOREST_THRESHOLD`, `PALMS`, `DEPOSITS`, `BASE_DAYS_PER_SECOND`, `SPEEDS`, `LAYERS`.
 
-### `data_research.js` (149 lignes)
+### `data_research.js` (208 lignes)
 
 Sections : Recherche, première tranche (phase 5) ; Arbres de recherche (lot R7).
 
