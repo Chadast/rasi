@@ -216,6 +216,7 @@ function firmsMonth() {
   for (const x of state.firms.filter(f => !f.closed)) {
     const site = x.facilityId ? facilityById(x.facilityId) : null;
     if (!site || site.ruin) { x.lossMonths = 0; x.lastProfit = 0; x.financeStatus = 'construction'; x.monthMargin = 0; continue; }
+    if (x.awaitHerd) { x.lossMonths = 0; x.lastProfit = 0; x.financeStatus = 'construction'; x.monthMargin = 0; continue; } // ranch : pas de prêt ni de pertes comptées avant l'arrivée du cheptel
     if (!Number.isFinite(x.commissionedDay)) x.commissionedDay = Number.isFinite(site.openDay) ? site.openDay : state.day;
     if (!Number.isFinite(x.loanStartDay)) x.loanStartDay = x.commissionedDay;
     if (!(x.loanPayment > 0) && x.loan > 0) x.loanPayment = privateMonthlyPayment(x.loan);

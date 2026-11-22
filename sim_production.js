@@ -165,9 +165,10 @@ function openFacility(p, type) {
     const firm = firmById(p.firmId);
     f.firm = firm.id;
     firm.facilityId = f.id;
-    firm.commissionedDay = state.day; // mise en service : les échéances du prêt et le décompte des mois de pertes commencent
-    firm.loanStartDay = state.day;
-    firm.loanPayment = privateMonthlyPayment(firm.loan);
+    // Mise en service : les échéances du prêt et le décompte des mois de pertes commencent. Un ranch attend son cheptel : sa période de grâce
+    // ne commence qu'à l'arrivée des bêtes (receiveStartHerd), pas à la fin du chantier
+    if (def.special === 'ranch') { firm.commissionedDay = null; firm.loanStartDay = null; firm.awaitHerd = true; }
+    else { firm.commissionedDay = state.day; firm.loanStartDay = state.day; firm.loanPayment = privateMonthlyPayment(firm.loan); }
     firm.lossMonths = 0; firm.monthMargin = 0;
     addLog(`${firm.name} ouvre son site en ${cellName(f)}, sur un prêt de l’épargne de ${fmt(firm.loan)}.`);
     return;
@@ -242,6 +243,7 @@ function receiveStartHerd(f, d, ent) {
     const paid = buyGoods('cattle', o.qty, d, ent);
     ent.cash -= paid; bookAdd(ent, 'herd', paid);
     f.herd = o.qty; f.herdCost = paid; f.herdDay = state.day; o.arrived = true;
+    if (f.firm && ent.awaitHerd) { ent.awaitHerd = false; ent.commissionedDay = state.day; ent.loanStartDay = state.day; ent.loanPayment = privateMonthlyPayment(ent.loan); ent.lossMonths = 0; ent.monthMargin = 0; } // le prêt et la grâce commencent à l'arrivée du cheptel
     addLog(`${facilityName(f)} : le cheptel de départ (${fmt(o.qty)} têtes) est arrivé ; il a coûté ${fmt(paid)} (prix mondial, fret, douane et marge de la Société).`);
     return;
   }
