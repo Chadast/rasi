@@ -440,6 +440,7 @@ function produce() {
         else { const tot = Object.values(f.wanted).reduce((a, n) => a + n, 0); workShare = f.firm ? 0 : tot > 0 ? Math.min(1, staffMin(f) / tot) : 0; }
       }
       if (!f.firm) { const cs = cashShare.get(ent); if (cs !== undefined && cs < 0.999) { workShare *= cs; f.cashIdle = true; } }
+      if (!f.firm && (f.reducedUntil || 0) > state.day) { workShare = 0; f.reducedIdle = true; } else f.reducedIdle = false; // dossier « Réduire » (lot R10, partie 5) : chômage technique pendant 13 semaines
     }
     for (const q of staffKeys(def)) {
       const want = Math.floor((f.wanted[q] || 0) * workShare + 1e-9);
@@ -450,6 +451,7 @@ function produce() {
       if (workShare < 1) state.techIdle[q] = (state.techIdle[q] || 0) + Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q)) - want);
     }
     if (workShare < 1 && f.marginIdle) f.blockers.push(`prix sous le coût d’une tonne de plus : production au minimum, ${fmtP(Object.values(f.wanted).reduce((a, n) => a + n, 0) - Object.values(f.workers).reduce((a, n) => a + n, 0))} ouvriers au chômage technique (non payés, postes gardés)`);
+    else if (f.reducedIdle) f.blockers.push('dossier « Réduire » : sites au plancher, ouvriers au chômage technique jusqu’au ' + shortDate(f.reducedUntil) + ' (non payés, postes gardés)');
     else if (f.cashIdle) f.blockers.push('caisse insuffisante : une part des ouvriers est au chômage technique (non payés, postes gardés)');
     // Outils : chaque ouvrier en use un peu ; sans outils sur le site, le rendement baisse
     const crew = Object.values(f.workers).reduce((s, n) => s + n, 0);

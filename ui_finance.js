@@ -148,21 +148,21 @@ function entCapHtml() {
   const modeSel = `<select data-ent-cap="mode">${Object.entries(WORKS_CAP_MODES).map(([k, l]) => `<option value="${k}"${c.mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-ent-cap="absolute" class="small" style="width:7em"> par an`
     : `<input type="number" min="0" max="100" step="1" value="${Math.round(c[c.mode] * 100)}" data-ent-cap="${c.mode}" class="small"> %`;
-  let html = '<h3>Avances aux entreprises publiques (le robinet)</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
+  let html = '<h3>Versements aux entreprises publiques (le robinet)</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
   html += row(`Plafond de l’exercice ${E.year}`, `<b>${fmt(cap)}</b> <small>(${early ? `valeur absolue tant que le pays n’a pas ${fmt(WORKS_CAP.minStatWeeks)} semaines de statistiques` : base})</small>`);
   html += row('Versé depuis le 1er janvier', `${fmt(E.spent)} ${bar(cap > 0 ? Math.min(1, E.spent / cap) : 1, `${fmt(cap > 0 ? E.spent / cap * 100 : 100)} %`)}`);
-  html += row('Reste', left > 0 ? fmt(left) : `<span class="warn">robinet fermé : plus d’avance jusqu’au 1er janvier ${E.year + 1}</span>`);
+  html += row('Reste', left > 0 ? fmt(left) : `<span class="warn">robinet fermé : plus de subvention jusqu’au 1er janvier ${E.year + 1}</span>`);
   html += '</table>';
-  const by = Object.entries(E.by || {}).filter(([, b]) => (b.advance || 0) + (b.topup || 0) >= 0.5);
-  html += by.length ? '<table class="grid"><tr><th>Entreprise</th><th>Avances</th><th>Compléments de chantiers</th><th>Total</th><th>Avance à rembourser</th><th>Vit d’avances (4 sem.)</th></tr>'
-    + by.sort((a, b) => (b[1].advance + (b[1].topup || 0)) - (a[1].advance + (a[1].topup || 0))).map(([t, b]) => {
-      const ent = state.enterprises[t] || {}, drink = (ent.advHist || []).reduce((s, x) => s + x, 0);
-      return `<tr><td>${ENTERPRISES[t] ? ENTERPRISES[t].name : t}</td><td>${fmt(b.advance || 0)}</td><td>${fmt(b.topup || 0)}</td><td>${fmt((b.advance || 0) + (b.topup || 0))}</td><td>${fmt(ent.advance || 0)}</td><td>${drink >= 1 ? `<span class="warn">${fmt(drink)}</span>` : '—'}</td></tr>`;
+  const by = Object.entries(E.by || {}).filter(([, b]) => (b.advance || 0) + (b.topup || 0) + (b.subsidy || 0) >= 0.5);
+  html += by.length ? '<table class="grid"><tr><th>Entreprise</th><th>Subventions</th><th>Avances (anciennes)</th><th>Compléments de chantiers</th><th>Total</th><th>Avance à rembourser</th><th>Perte depuis (sem.)</th></tr>'
+    + by.sort((a, b) => (b[1].advance + (b[1].topup || 0) + (b[1].subsidy || 0)) - (a[1].advance + (a[1].topup || 0) + (a[1].subsidy || 0))).map(([t, b]) => {
+      const ent = state.enterprises[t] || {}, drink = ent.lossWeeks || 0;
+      return `<tr><td>${ENTERPRISES[t] ? ENTERPRISES[t].name : t}</td><td>${fmt(b.subsidy || 0)}</td><td>${fmt(b.advance || 0)}</td><td>${fmt(b.topup || 0)}</td><td>${fmt((b.advance || 0) + (b.topup || 0) + (b.subsidy || 0))}</td><td>${fmt(ent.advance || 0)}</td><td>${drink >= 1 ? `<span class="warn">${fmt(drink)}</span>` : '—'}</td></tr>`;
     }).join('') + '</table>' : note('Aucun versement cette année : les entreprises publiques vivent de leurs ventes.');
   const H = state.entCapHist || [];
   if (H.length) html += '<table class="grid"><tr><th>Exercice</th><th>Mode</th><th>Plafond</th><th>Versé</th><th>Part du plafond</th><th>Robinet fermé</th></tr>'
     + H.slice().reverse().map(r => `<tr><td>${r.year}</td><td>${WORKS_CAP_MODES[r.mode] || ''}</td><td>${fmt(r.cap)}</td><td>${fmt(r.spent)}</td><td>${r.cap > 0 ? fmt(r.spent / r.cap * 100) + ' %' : ''}</td><td>${r.cuts ? 'oui' : 'non'}</td></tr>`).join('') + '</table>';
-  return html + note(`Le robinet compte ce que le Trésor verse sur l’année civile aux entreprises publiques de production : les avances de trésorerie (quand leurs ventes ne paient plus leurs charges) et les compléments des chantiers programmés. Pas la ${DISTRIBUTION.name} ni la ${NATIONAL_TRANSPORT.name}, ni le fonds de roulement d’un site neuf. Trois modes, comme le plafond des Travaux publics : une valeur absolue, une part des dépenses publiques, ou un pourcentage du PIB (fixés pour l’année sur l’année close). Avant d’en arriver là, une entreprise qui vit d’avances réduit d’elle-même ses sites en effectif automatique, jusqu’au plancher de l’État (autocontrôle). Robinet fermé : l’avance de la semaine est la dernière, et l’entreprise ramène aussitôt tous ses sites, fixes compris et sous le plancher s’il le faut, à ce que ses ventes paient. Au 1er janvier, le compteur repart de zéro ; les sites réduits en effectif automatique réembauchent quand leurs ventes le permettent, les sites fixes attendent votre décision.`);
+  return html + note(`Le robinet compte ce que le Trésor verse sur l’année civile aux entreprises publiques de production : les subventions des dossiers « perte depuis 6 mois » (jamais au-delà de ce que le robinet laisse), les compléments des chantiers programmés et, dans les parties antérieures, des avances. Pas la ${DISTRIBUTION.name} ni la ${NATIONAL_TRANSPORT.name}, ni le fonds de roulement d’un site neuf. Trois modes, comme le plafond des Travaux publics : une valeur absolue, une part des dépenses publiques, ou un pourcentage du PIB (fixés pour l’année sur l’année close). Il n’y a plus d’avance automatique : à court de caisse, une entreprise met ses ouvriers au chômage technique ; en perte complète depuis 6 mois, elle ouvre un dossier (subventionner, réduire, reporter) ; fermer se fait depuis sa fiche. Au 1er janvier, le compteur repart de zéro.`);
 }
 // Lot R8 : recherche et réserve stratégique, aux mêmes trois modes ; ce que dit le plafond de chacune est dans sa note
 function capCardHtml(key) {
@@ -428,7 +428,7 @@ function doctrineLine() {
     : d === 'privee' ? 'initiative privée. Les sites publics ne grandissent plus et leurs effectifs suivent les ventes ; le privé prend le relais.'
     : `${F && F.done ? 'celle d’origine (partie commencée avant la v3)' : 'pas encore choisie (cérémonie de l’Économie)'}. Les entreprises embauchent selon leurs ventes et s’agrandissent par niveaux sur leurs bénéfices.`;
   const E = entCapState(), cap = E.cap || entCapAmount();
-  return `<p><b>Doctrine industrielle</b> : ${txt}</p><p>Garde-fous, quelle que soit la doctrine : une entreprise qui vit d’avances du Trésor réduit d’elle-même ses sites automatiques (autocontrôle) ; le robinet annuel des Finances borne ces avances (${fmt(E.spent)} versés sur ${fmt(cap)} en ${E.year}). ${goBtn('Robinet', 'finance', 'Budget', ENT_CAP_PAGE)}</p>`;
+  return `<p><b>Doctrine industrielle</b> : ${txt}</p><p>Garde-fous, quelle que soit la doctrine : une entreprise en perte complète depuis 6 mois ouvre un dossier (subventionner, réduire, reporter), et le robinet annuel des Finances borne les subventions (${fmt(E.spent)} versés sur ${fmt(cap)} en ${E.year}). ${goBtn('Robinet', 'finance', 'Budget', ENT_CAP_PAGE)}</p>`;
 }
 // Croissance d'une entreprise publique sur ses bénéfices, lue en direct (la doctrine s'applique dès la cérémonie)
 function growthStatus(t) {
@@ -443,7 +443,7 @@ function capitalPolicyHtml() {
   const ents = Object.keys(state.enterprises);
   const entCash = ents.reduce((t, k) => t + state.enterprises[k].cash, 0) + state.snd.cash;
   let html = '<h3>Politique du capital</h3>';
-  html += `<div class="form">Dividende <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices du mois · Réserve de sécurité <input type="number" min="0" max="24" step="1" value="${entReserveMonths()}" data-rate="entReserve" class="small"> mois de salaires</div>`;
+  html += `<div class="form">Dividende <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices de l’année (acomptes trimestriels faibles, le reste en décembre) · Réserve de sécurité <input type="number" min="0" max="24" step="1" value="${entReserveMonths()}" data-rate="entReserve" class="small"> mois de salaires</div>`;
   html += `<table class="grid"><tr><th>Trésor</th><th>Entreprises publiques (Société comprise)</th><th>Ensemble</th></tr><tr><td>${fmt(state.treasury)}</td><td>${fmt(entCash)}</td><td><b>${fmt(state.treasury + entCash)}</b></td></tr></table>`;
   if (ents.length) {
     html += '<table class="grid"><tr><th>Entreprise</th><th>Trésorerie</th><th>Réserve de sécurité</th><th>Disponible pour investir</th><th>Marge (3 derniers mois)</th><th>Croissance sur ses bénéfices</th></tr>';

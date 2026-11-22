@@ -64,13 +64,9 @@ function computeAlerts() {
   const fin = goTo('finance'), works = goProjects();
   // Événements récents (prospection, recherche, friches…)
   for (const e of state.events || []) if (state.day - e.day <= ALERTS.eventWeeks * 7) add(e.key, e.level, e.text, e.go);
-  // Entreprises publiques qui vivent d'avances, et robinet annuel des entreprises publiques (Finances)
-  for (const t in state.enterprises) {
-    const adv = (state.enterprises[t].advHist || []).reduce((s, x) => s + x, 0);
-    if (adv >= 1) add('drink:' + t, 1, `${ENTERPRISES[t].name} vivent d’avances : ${fmt(adv)} versés par le Trésor en ${fmt(SELF_CONTROL.weeks)} semaines. À court de caisse, leurs ouvriers passent au chômage technique (non payés, postes gardés).`, goTo('holdings', 'Entreprises publiques'));
-  }
+  // Robinet annuel des entreprises publiques (Finances) : ce que le Trésor leur verse (subventions des dossiers, compléments de chantiers)
   { const E = entCapState(), cap = E.cap || entCapAmount(), go = goTo('finance', 'Budget', ENT_CAP_PAGE);
-    if (cap > 0 && E.spent >= cap) add('entcap', 0, `Robinet des entreprises publiques fermé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus d’avance jusqu’au 1er janvier ${E.year + 1} ; une entreprise en déficit réduit ses effectifs à ce que ses ventes paient.`, go);
+    if (cap > 0 && E.spent >= cap) add('entcap', 0, `Robinet des entreprises publiques fermé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus de subvention jusqu’au 1er janvier ${E.year + 1} ; à court de caisse, les ouvriers d’une entreprise passent au chômage technique.`, go);
     else if (cap > 0 && E.spent >= cap * ENT_CAP.warnShare) add('entcap', 1, `Robinet des entreprises publiques : ${fmt(E.spent / cap * 100)} % du plafond de l’année déjà versés (${fmt(E.spent)} sur ${fmt(cap)}).`, go); }
   // Lot R8 : la réserve stratégique débloque (rupture ou famine) : alerte Urgent, avec un lien vers sa page
   for (const [g, r] of Object.entries(state.reserve ? state.reserve.goods : {})) if (r.lastRel > 0 && state.day <= r.relUntil) add('reserve:' + g, 0, `Réserve débloquée : ${GOODS[g].name.toLowerCase()}, ${r.relWhy} (${qtyLabel(g, r.lastRel)} cette semaine, ${qtyLabel(g, r.qty)} en stock).`, goTo('commerce', 'Réserve stratégique'));

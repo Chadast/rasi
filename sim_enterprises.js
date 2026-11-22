@@ -54,36 +54,86 @@ function treasuryAdvances() {
     const repay = Math.min(T.advance, T.cash - T.capital / 3);
     T.cash -= repay; T.advance -= repay; flow('advanceRepaid', repay);
   }
-  // Entreprises publiques de production : l'avance passe par le robinet annuel (Finances) ; robinet fermé, c'est la dernière
-  // (dépassement d'une semaine au plus) et l'entreprise réduit aussitôt ses effectifs à ce que ses ventes paient
+  // Entreprises publiques de production (lot R10, partie 5) : plus d'avance automatique. Une entreprise en perte complète depuis 6 mois ouvre un
+  // dossier (subventionner, réduire, reporter) ; la caisse ne paie que ce qu'elle a (chômage technique sinon). Une caisse qui passe sous zéro
+  // (charroi, outils) est un découvert que les ventes de la semaine suivante comblent. Une avance d'une partie antérieure se rembourse comme avant.
   entCapWeek();
   for (const t in state.enterprises) {
     const ent = state.enterprises[t];
     ent.advance = ent.advance || 0;
-    ent.advHist = [0, ...(ent.advHist || [])].slice(0, SELF_CONTROL.weeks); // avances des dernières semaines (autocontrôle)
-    if (ent.cash < 0) {
-      const adv = -ent.cash, left = entCapLeft();
-      if (!ent.advance) addLog(`Le Trésor fait une avance aux ${ENTERPRISES[t].name} : leurs ventes ne couvrent plus leurs charges.`);
-      ent.cash = 0;
-      ent.advance += adv;
-      ent.advanced = (ent.advanced || 0) + adv;
-      ent.advHist[0] += adv;
-      state.pendingAdvances = (state.pendingAdvances || 0) + adv;
-      noteEntCap(t, 'advance', adv);
-      continue;
+    if (ent.advance > 0 && ent.cash > 0) {
+      const keep = publicSites(t).reduce((s, f) => s + Object.entries(f.wanted).reduce((x, [q, n]) => x + n * WAGES[q], 0), 0) * ADVANCE.keepMonths;
+      const repay = Math.min(ent.advance, Math.max(0, ent.cash - keep));
+      if (repay > 0) {
+        ent.cash -= repay;
+        ent.advance -= repay;
+        flow('advanceRepaid', repay);
+        if (ent.advance < 1) { ent.advance = 0; addLog(`Les ${ENTERPRISES[t].name} ont remboursé l’avance du Trésor.`); }
+      }
     }
-    if (ent.advance <= 0) continue;
-    const keep = publicSites(t).reduce((s, f) => s + Object.entries(f.wanted).reduce((x, [q, n]) => x + n * WAGES[q], 0), 0) * ADVANCE.keepMonths;
-    const repay = Math.min(ent.advance, Math.max(0, ent.cash - keep));
-    if (repay <= 0) continue;
-    ent.cash -= repay;
-    ent.advance -= repay;
-    flow('advanceRepaid', repay);
-    if (ent.advance < 1) { ent.advance = 0; addLog(`Les ${ENTERPRISES[t].name} ont remboursé l’avance du Trésor.`); }
+    entLossDossier(t);
   }
 }
 
-// Dividendes : chaque mois, une part des bénéfices du mois remonte au Trésor
+// ================= La caisse des entreprises publiques (lot R10, partie 5) =================
+// Une entreprise publique en perte complète (charges d'exploitation et amortissement) depuis ENTERPRISE.lossWeeks semaines ouvre un dossier au ministère
+// de tutelle : « Subventionner » verse au plus ses pertes de caisse de ces 6 mois (imputées au robinet annuel), « Réduire » met ses sites au plancher
+// puis au chômage technique pour ENTERPRISE.reduceWeeks semaines, « Reporter » laisse le dossier attendre. Fermer se fait depuis la fiche (Démolir ses sites).
+const entLossEntries = () => state.dossiers.filter(d => d.type === 'entLoss');
+function entLossDossier(t) {
+  const ent = state.enterprises[t], open = entLossEntries().find(d => d.data.type === t);
+  if (!publicSites(t).some(f => !f.ruin)) { if (open) state.dossiers = state.dossiers.filter(d => d !== open); return; }
+  if ((ent.lossWeeks || 0) < ENTERPRISE.lossWeeks) { if (open && (ent.lossWeeks || 0) === 0) state.dossiers = state.dossiers.filter(d => d !== open); return; }
+  if (open) return;
+  const name = ENTERPRISES[t].name, cash = Math.round(ent.lossCash || 0), left = Math.max(0, entCapLeft()), pay = Math.min(cash, left);
+  const m = siteMinistry(t);
+  state.dossiers.push({ id: state.nextId++, type: 'entLoss', ministry: m, day: state.day, until: 0, cost: 0, noPenalty: true, groups: {}, data: { type: t },
+    title: `${name} : perte depuis ${fmt(ent.lossWeeks)} semaines`,
+    text: `${name} ne couvre plus ses charges et l’amortissement de ses sites depuis ${fmt(ent.lossWeeks)} semaines : ${fmt(cash)} de pertes de caisse sur la période (caisse actuelle ${fmt(ent.cash)}). Le prix ${ofGood(FACILITIES[t].output)} est sous ce que lui coûte une tonne.`,
+    effect: `Subventionner : le Trésor verse ${fmt(pay)}${pay < cash ? ` (le robinet annuel n’en laisse que ${fmt(left)})` : ''}, imputés au robinet annuel des entreprises publiques. Réduire : ses sites reviennent à leur plancher d’effectif et leurs ouvriers sont au chômage technique ${fmt(ENTERPRISE.reduceWeeks)} semaines (non payés, postes gardés). Fermer se fait depuis la fiche de l’entreprise (Démolir ses sites).`,
+    delay: 'immédiat', refusal: 'Reporter : le dossier revient dans quatre semaines ; la perte continue.', acceptLabel: 'Subventionner', refuseLabel: 'Réduire' });
+  addLog(`Dossier du ministère ${bureauName(m)} : ${name} est en perte depuis ${fmt(ent.lossWeeks)} semaines.`);
+}
+function decideEntLoss(d, choice) {
+  const t = d.data.type, ent = state.enterprises[t];
+  state.dossiers = state.dossiers.filter(x => x !== d);
+  if (!ent) return null;
+  const name = ENTERPRISES[t].name;
+  if (choice === 'accept') {
+    const left = Math.max(0, entCapLeft()), pay = Math.min(Math.round(ent.lossCash || 0), left);
+    if (pay > spendableCapital()) { state.dossiers.push(d); d.until = state.day + DOSSIER.postponeWeeks * 7; return NO_CAPITAL + ' Le dossier attendra.'; }
+    if (pay > 0) { ent.cash += pay; ent.subsidies = (ent.subsidies || 0) + pay; state.pendingSubsidies += pay; noteEntCap(t, 'subsidy', pay); }
+    addLog(`${name} : le Trésor verse ${fmt(pay)} de subvention (6 mois de pertes${pay < (ent.lossCash || 0) ? ', dans la limite du robinet annuel' : ''}).`);
+    recordChoice('Entreprises publiques', `subvention : ${name}`, `${fmt(pay)} versés par le Trésor, imputés au robinet annuel`);
+  } else {
+    for (const f of publicSites(t).filter(x => !x.ruin && x.type !== 'ranch')) { // les soigneurs d'un ranch restent : le cheptel meurt sans eux
+      const U = staffUnit(f), minU = Math.ceil(staffMin(f) / unitSize(f) - 1e-9);
+      for (const [q, k] of Object.entries(U)) f.wanted[q] = Math.min(f.wanted[q] || 0, minU * k);
+      f.reducedUntil = state.day + ENTERPRISE.reduceWeeks * 7;
+    }
+    addLog(`${name} : sites ramenés à leur plancher, ouvriers au chômage technique pendant ${fmt(ENTERPRISE.reduceWeeks)} semaines.`);
+    recordChoice('Entreprises publiques', `réduction : ${name}`, `plancher puis chômage technique ${fmt(ENTERPRISE.reduceWeeks)} semaines`);
+  }
+  ent.lossWeeks = 0; ent.lossCash = 0;
+  return null;
+}
+
+// Dividendes (lot R10, partie 5) : à chaque fin de trimestre, un acompte faible (ENTERPRISE.interimShare du taux sur les bénéfices du trimestre) ;
+// en décembre, le dividende final : le taux sur les bénéfices de l'année, moins les acomptes déjà versés. Rien sans bénéfice, sans caisse, ni avec une avance.
+function dividendStep(x, profit, quarterEnd, finalDue) {
+  x.qMargin = (x.qMargin || 0) + profit; x.yMargin = (x.yMargin || 0) + profit;
+  if (!quarterEnd) return 0;
+  const blocked = (x.cash || 0) <= 0 || (x.advance || 0) > 0;
+  let want = 0;
+  if (finalDue) { want = Math.max(0, x.yMargin * state.dividendRate - (x.yDivPaid || 0)); }
+  else want = Math.max(0, x.qMargin) * state.dividendRate * ENTERPRISE.interimShare;
+  x.qMargin = 0;
+  const div = blocked ? 0 : Math.min(want, x.cash);
+  if (div > 0) { x.cash -= div; x.dividends = (x.dividends || 0) + div; x.yDivPaid = (x.yDivPaid || 0) + div; }
+  if (finalDue) { x.yMargin = 0; x.yDivPaid = 0; }
+  return div;
+}
+// Dividendes : chaque mois on relève les bénéfices ; acompte à chaque fin de trimestre, dividende final en décembre
 function payDividends() {
   for (const t in state.enterprises) state.enterprises[t].monthMargin += margin(state.enterprises[t].week);
   for (const x of state.firms) x.monthMargin = (x.monthMargin || 0) + margin(x.week);
@@ -103,23 +153,21 @@ function payDividends() {
   loansMonth();          // mensualités des prêts bilatéraux, retards
   // (patch 2, lot 8 : l'échéance d'un accord n'ouvre plus de dossier ; le partenaire envoie une délégation trois mois avant)
   let total = 0;
+  // Lot R10, partie 5 : un acompte trimestriel faible (fins de mars, juin et septembre), puis le dividende final au 4e trimestre (décembre)
+  const ended = (m + 11) % 12, quarterEnd = ended % 3 === 2, finalDue = ended === 11;
   for (const t in state.enterprises) {
     const ent = state.enterprises[t];
     const profit = ent.monthMargin;
     ent.monthMargin = 0;
     ent.marginHist = [profit, ...(ent.marginHist || [])].slice(0, 12);
-    if (profit <= 0 || ent.cash <= 0 || (ent.advance || 0) > 0) continue;
-    const div = Math.min(profit * state.dividendRate, ent.cash);
-    ent.cash -= div;
-    ent.dividends += div;
-    total += div;
+    total += dividendStep(ent, profit, quarterEnd, finalDue);
   }
   // La Société de distribution verse son dividende au même taux
   const snd = state.snd, sp = snd.monthMargin;
   snd.monthMargin = 0;
-  if (sp > 0 && snd.cash > 0 && !(snd.advance > 0)) { const div = Math.min(sp * state.dividendRate, snd.cash); snd.cash -= div; snd.dividends += div; total += div; }
+  total += dividendStep(snd, sp, quarterEnd, finalDue);
   const T = state.snt;
-  if (T) { const tp = T.monthMargin; T.monthMargin = 0; if (tp > 0 && T.cash > 0 && !(T.advance > 0)) { const div = Math.min(tp * state.dividendRate, T.cash); T.cash -= div; T.dividends += div; total += div; } }
+  if (T) { const tp = T.monthMargin; T.monthMargin = 0; total += dividendStep(T, tp, quarterEnd, finalDue); }
   // Distribution exceptionnelle : une société dont la trésorerie atteint 6 mois de chiffre d'affaires en verse la moitié au Trésor
   for (const t in state.enterprises) total += exceptionalPayout(state.enterprises[t], ENTERPRISES[t].name, state.enterprises[t].cum.sales);
   total += exceptionalPayout(snd, DISTRIBUTION.name, snd.cum.sales);
@@ -131,8 +179,8 @@ function payDividends() {
   privateInvest();
 }
 
-// Distribution exceptionnelle (ENTERPRISE.exceptionalMonths, exceptionalShare) : le chiffre d'affaires du mois est relevé sur les ventes
-// cumulées ; rien sans 6 mois d'historique, jamais tant que la société a une avance du Trésor
+// Plafond du fonds (ENTERPRISE.exceptionalMonths, lot R10 partie 5) : le chiffre d'affaires du mois est relevé sur les ventes cumulées ; rien sans 6 mois
+// d'historique, jamais tant que la société a une avance du Trésor ; au-delà de 6 mois de chiffre d'affaires, le surplus remonte au Trésor
 function exceptionalPayout(x, name, salesCum) {
   const E = ENTERPRISE, cum = salesCum || 0;
   if (x.turnPrev === undefined) { x.turnPrev = cum; x.turnHist = []; return 0; }
@@ -140,11 +188,11 @@ function exceptionalPayout(x, name, salesCum) {
   x.turnPrev = cum;
   if (x.turnHist.length < E.exceptionalMonths || (x.advance || 0) > 0 || (x.cash || 0) <= 0) return 0;
   const turnover = x.turnHist.reduce((t, v) => t + v, 0) / x.turnHist.length;
-  if (!(turnover > 0) || x.cash < turnover * E.exceptionalMonths) return 0;
-  const pay = x.cash * E.exceptionalShare;
+  if (!(turnover > 0) || x.cash <= turnover * E.exceptionalMonths) return 0;
+  const pay = x.cash - turnover * E.exceptionalMonths; // le fonds est plafonné à 6 mois de chiffre d'affaires : le surplus remonte au Trésor
   x.cash -= pay; x.dividends = (x.dividends || 0) + pay;
-  addLog(`${name} : distribution exceptionnelle de ${fmt(pay)} au Trésor (trésorerie de ${fmt(pay / E.exceptionalShare)}, ${fmt(E.exceptionalMonths)} mois de chiffre d’affaires).`);
-  recordChoice('Entreprises publiques', `distribution exceptionnelle : ${name}`, `${fmt(pay)} versés au Trésor (la moitié de la trésorerie)`);
+  addLog(`${name} : le surplus de ${fmt(pay)} au-delà de ${fmt(E.exceptionalMonths)} mois de chiffre d’affaires remonte au Trésor.`);
+  recordChoice('Entreprises publiques', `surplus au Trésor : ${name}`, `${fmt(pay)} versés au Trésor (trésorerie ramenée à ${fmt(E.exceptionalMonths)} mois de chiffre d’affaires)`);
   return pay;
 }
 

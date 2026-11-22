@@ -680,6 +680,8 @@ function decideDossier(id, choice) {
     }
     return null;
   }
+  // Lot R10, partie 5 : une entreprise publique en perte depuis 6 mois : subventionner (accepter) ou réduire (refuser) ; reporter laisse le dossier
+  if (d.type === 'entLoss' && choice !== 'postpone') return decideEntLoss(d, choice);
   // Le camp d'un chantier fini : deux choix sans pénalité (garder ou démonter)
   if (d.type === 'camp' && choice !== 'postpone') {
     decideCamp(projectById(d.data.projectId), choice === 'accept');

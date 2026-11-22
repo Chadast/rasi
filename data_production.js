@@ -127,9 +127,12 @@ const STAFFING = {
 };
 const ENTERPRISE = {
   capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
-  dividendRate: 0.25,           // part des bénéfices du mois qui remonte au Trésor (réglable aux Finances)
-  exceptionalMonths: 6,         // distribution exceptionnelle : trésorerie égale à 6 mois de chiffre d'affaires
-  exceptionalShare: 0.5,        // part de la trésorerie versée alors au Trésor (jamais tant que la société a une avance)
+  dividendRate: 0.25,           // part des bénéfices de l'année qui remonte au Trésor (réglable aux Finances) ; lot R10, partie 5 : acomptes trimestriels, puis dividende final
+  interimShare: 0.4,            // l'acompte d'un trimestre (fins de mars, juin et septembre) : cette part du taux, sur les bénéfices du trimestre ; le dividende final de décembre verse le reste
+  exceptionalMonths: 6,         // fonds d'investissement plafonné : trésorerie égale à 6 mois de chiffre d'affaires ; au-delà, le surplus remonte au Trésor (jamais tant que la société a une avance)
+  exceptionalShare: 0.5,        // (ancien réglage : part de la trésorerie versée ; n'est plus lu depuis la partie 5 du lot R10)
+  lossWeeks: 26,                // lot R10, partie 5 : une entreprise publique en perte complète depuis 26 semaines (6 mois) ouvre un dossier (subventionner, réduire, reporter)
+  reduceWeeks: 13,              // « Réduire » : sites au plancher, puis au chômage technique pendant 13 semaines
   toolWearPerWorkerMonth: 0.05, // caisses d'outils usées par ouvrier et par mois
   toolBufferWeeks: 4,           // réserve d'outils visée sur chaque site
   noToolsOutput: 0.5,           // rendement sans outils
@@ -248,9 +251,6 @@ const ENT_CAP = {
   gdpShare: 0.02,             // part du PIB de l'année close
   warnShare: 0.75,            // alerte « À surveiller » au-delà de 75 % du robinet
 };
-// Avances du Trésor à une entreprise publique : on garde les 4 dernières semaines pour l'alerte « vivent d'avances » (lot R10 : l'autocontrôle,
-// qui réduisait l'emploi, n'existe plus ; à court de caisse, les ouvriers passent au chômage technique)
-const SELF_CONTROL = { weeks: 4 };
 // Lot R10, partie 4 : un site dont le prix ne couvre plus ce que coûte une tonne de plus produit au minimum (son plancher, zéro en privé) ; ses ouvriers
 // restent inscrits sans être payés. Après probeAfterWeeks semaines à l'arrêt, il reprend probeWeeks semaines pour mesurer son coût à nouveau.
 const MARGIN_IDLE = { minWeeks: 3, probeAfterWeeks: 8, probeWeeks: 4 };

@@ -799,6 +799,11 @@ function producerCostsWeek() {
     const sw = siteWk.get(e) || { idle: 0, amort: 0 }, c = w.wages + w.inputs + w.transport + w.wear;
     e.ucHist = [{ c, v: c - sw.idle, a: sw.amort, q: w.output + ex, n: (e.normalWk ?? w.output) + ex }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
     e.normalWk = 0;
+    // Lot R10, partie 5 : une entreprise publique de production en perte complète (ventes moins charges et amortissement) compte ses semaines de perte et ses pertes de caisse
+    if (e.type && state.enterprises[e.type] === e) {
+      if (w.sales - c - sw.amort < 0 && sw.amort > 0) { e.lossWeeks = (e.lossWeeks || 0) + 1; e.lossCash = (e.lossCash || 0) + Math.max(0, c - w.sales); }
+      else { e.lossWeeks = 0; e.lossCash = 0; }
+    }
   }
   // Lot R10 : le compte de chaque site sur ses 8 dernières semaines (ce qu'il a produit, ce que cela a coûté, dont les salaires sans travail)
   for (const f of state.facilities) {
