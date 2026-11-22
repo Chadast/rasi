@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · En ville, les ménages bâtissent des places durables en briques (briques, planches, calcaire ; entretien de 1 % par an) quand les matériaux sont à portée, en bois sinon, et un manque de briques se lit sur la page Logement (R8, partie 2).
 - 22/11/2026 · L’administration consomme : 20 % du fonctionnement des ministères est dépensé en biens de consommation et en bois scié, achetés au marché comme les ménages ; ce qui ne trouve pas de bien reste au Trésor, et la ligne se lit au budget de chaque ministère (R8, partie 1).
 - 22/11/2026 · Rien ne change dans le jeu : proposition pour assainir la chaîne de prix, en faisant décider les producteurs sur leur marge et non plus sur leurs stocks (`docs/PLAN_CHAINE_PRIX.md`).
 - 22/11/2026 · La recherche se lit en arbres : au ministère de la Recherche, une frise par filière (timbres reliés, état en couleur, effet et adoption sous chaque timbre) et, au clic, la carte en grand de l’amélioration avec ses étapes, la grille d’équipes et l’adoption site par site (R7, partie 3).

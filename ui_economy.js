@@ -138,14 +138,17 @@ function housingHtml() {
   const hs = housingState(), W = state.housingWk || {}, M = state.lastHousingMonth || state.housingMonth || {};
   const placesT = Object.values(state.places || {}).reduce((t, n) => t + n, 0);
   let html = '<h3>Logement</h3><table>';
-  html += row('Places bâties (bois)', fmt(placesT));
+  const durableT = Object.values(state.placesDurable || {}).reduce((t, n) => t + n, 0);
+  html += row('Places bâties', `${fmt(placesT)} (dont ${fmt(durableT)} en briques, ${fmt(placesT - durableT)} en bois)`);
   html += row('Logés en camp', fmt(hs.capacity - placesT));
   html += row('Population', fmtP(hs.pop));
   html += row('Habitat précaire', `<span class="${hs.total > 0 ? 'warn' : ''}">${fmt(hs.total)}</span>`);
-  html += row('Bâties la semaine dernière', `${fmt(W.built || 0)} places (${fmt(W.cost || 0)})`);
-  html += row(`Mois ${state.lastHousingMonth ? 'écoulé' : 'en cours'}`, `${fmt(M.built || 0)} places bâties, ${fmt(M.cost || 0)} de bois achetés${M.decayed >= 0.5 ? `, ${fmt(M.decayed)} places dégradées` : ''}`);
+  html += row('Bâties la semaine dernière', `${fmt(W.built || 0)} places (${fmt(W.cost || 0)})${W.builtDurable ? `, dont ${fmt(W.builtDurable)} en briques` : ''}`);
+  html += row(`Mois ${state.lastHousingMonth ? 'écoulé' : 'en cours'}`, `${fmt(M.built || 0)} places bâties, ${fmt(M.cost || 0)} de matériaux achetés${M.builtDurable ? ` (${fmt(M.builtDurable)} places en briques)` : ''}${M.decayed >= 0.5 ? `, ${fmt(M.decayed)} places dégradées` : ''}`);
   html += row('Entretien (par mois)', `${fmt((W.upkeep || 0) * WEEKS_PER_MONTH)} places refaites (${fmt((W.upkeepCost || 0) * WEEKS_PER_MONTH)})`);
-  html += row('Coût d’une place', `${fmt(placeCost())} (${Object.entries(HOUSING.perPlace).map(([g, q]) => `${fmt(q * 1000)} kg ${ofGood(g)}`).join(' et ')})`);
+  html += row('Coût d’une place en bois', `${fmt(placeCost())} (${Object.entries(HOUSING.perPlace).map(([g, q]) => `${fmt(q * 1000)} kg ${ofGood(g)}`).join(' et ')}) ; entretien ${fmt(HOUSING.upkeepYear * 100)} % par an`);
+  html += row('Coût d’une place en briques (villes)', `${fmt(Object.entries(HOUSING.durable.perPlace).reduce((t, [g, q]) => t + q * sndPrice(g), 0))} (${Object.entries(HOUSING.durable.perPlace).map(([g, q]) => cargo(g, q)).join(', ')}) ; entretien ${fmt(HOUSING.durable.upkeepYear * 100)} % par an`);
+  if (W.durableShort) html += row('Briques', `<span class="warn">${W.durableShort}</span>`);
   if (W.why) html += row('Blocage', `<span class="warn">${W.why}</span>`);
   html += '</table>';
   const cells = state.cells.filter(c => c.pop > 0 || placesAt(c) > 0);
@@ -153,7 +156,7 @@ function housingHtml() {
     + cells.map(c => `<tr><td>${cellName(c)}${townAt(c) ? ' · ' + townAt(c).name : isCapital(c) ? ' · capitale' : c.hamlet ? ' · hameau' : ''}</td><td>${fmtP(c.pop)}</td><td>${fmt(placesAt(c))}</td><td>${fmt(lotsAt(c))}</td><td>${statePresent(c) ? 'oui' : '<span class="warn">non</span>'}</td></tr>`).join('') + '</table>';
   const ports = allPorts().filter(P => QUAY_SHEDS[portLevel(P)]);
   if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(QUAY_SHEDS[portLevel(P)])} t de planches par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
-  return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent en bois sur leur épargne (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
+  return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent sur leur épargne, en briques dans les villes (capitale, bourgs) quand les briques, les planches et le calcaire sont à portée, en bois sinon, (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
 }
 
 // Commission : cahier des charges du mandat et socle obligatoire

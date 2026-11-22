@@ -87,6 +87,8 @@ function householdEstimate() {
 // Places bâties par case (state.places) ; les lots disent combien on peut en bâtir sur la case
 const placesAt = c => (state.places || {})[idx(c.x, c.y)] || 0;
 const isCapital = c => c.x === state.landing.x && c.y === state.landing.y;
+// Une case de ville : la capitale ou un bourg (lot R8 : on y bâtit en briques)
+const urbanCell = c => !!c && (isCapital(c) || townsAt(c).length > 0);
 const lotsAt = c => (isCapital(c) ? HOUSING.capitalLots : 0) + townsAt(c).reduce((t, x) => t + x.housing, 0) || HOUSING.unplannedLots;
 // L'État est présent : un bâtiment public sur la case (bureau, entrepôt, port, site public, chantier public, bourg) ou une couverture non nulle
 const statePresent = c => c.coverage > 0 || isCapital(c) || !!townAt(c) || state.offices.some(o => o.x === c.x && o.y === c.y)
@@ -122,56 +124,76 @@ const availableNear = (c, g) => materialAvailableNear(c, g);
 // le quai entretient ses abris. Sans épargne ou sans bois : habitat précaire (mécontentement, déjà compté).
 function housingWeek() {
   const H = HOUSING, P = state.places = state.places || {};
-  const rec = state.housingWk = { built: 0, cost: 0, upkeep: 0, upkeepCost: 0, decayed: 0, why: null, quay: 0, quayShort: 0 };
+  const rec = state.housingWk = { built: 0, builtDurable: 0, cost: 0, upkeep: 0, upkeepDurable: 0, upkeepCost: 0, decayed: 0, why: null, quay: 0, quayShort: 0, durableShort: null };
   // La bourse du logement : le poste logement du panier de la semaine (plus l'épargne n'y entre plus)
   let budget = Math.max(0, state.housingPurse || 0);
   state.housingPurse = 0;
   const spend = v => { budget -= v; };
-  // 1. Entretien : 5 % du stock par an, d'abord (sinon les places se dégradent)
+  // 1. Entretien d'abord (sinon les places se dégradent) : 5 % par an des places en bois, 1 % par an des places en briques (lot R8)
+  const PD = state.placesDurable = state.placesDurable || {};
   const total = Object.values(P).reduce((t, n) => t + n, 0);
   if (total > 0) {
-    const share = H.upkeepYear / WEEKS_PER_YEAR;
     let done = 1;
     for (const [i, n] of Object.entries(P)) {
-      const c = state.cells[i];
-      const need = n * share;
-      let ok = 1;
-      for (const [g, q] of Object.entries(H.perPlace)) {
-        const want = need * q, can = Math.min(want, availableNear(c, g), budget / Math.max(1e-9, materialPriceNear(c, g)));
-        const r = buyMaterials(c, g, can, budget, want);
-        spend(r.paid); rec.upkeepCost += r.paid;
-        gflow(g, 'housing', r.got);
-        ok = Math.min(ok, want > 0 ? r.got / want : 1);
+      const c = state.cells[i], dur = Math.min(PD[i] || 0, n);
+      for (const [kind, count, recipe, yearRate] of [['wood', n - dur, H.perPlace, H.upkeepYear], ['durable', dur, H.durable.perPlace, H.durable.upkeepYear]]) {
+        const need = count * yearRate / WEEKS_PER_YEAR;
+        if (need <= 1e-9) continue;
+        let ok = 1;
+        for (const [g, q] of Object.entries(recipe)) {
+          const want = need * q, can = Math.min(want, availableNear(c, g), budget / Math.max(1e-9, materialPriceNear(c, g)));
+          const r = buyMaterials(c, g, can, budget, want);
+          spend(r.paid); rec.upkeepCost += r.paid;
+          gflow(g, 'housing', r.got);
+          ok = Math.min(ok, want > 0 ? r.got / want : 1);
+        }
+        const lost = need * (1 - ok);
+        if (lost > 1e-9) { P[i] = Math.max(0, P[i] - lost); if (kind === 'durable') PD[i] = Math.max(0, (PD[i] || 0) - lost); rec.decayed += lost; }
+        rec.upkeep += need * ok;
+        if (kind === 'durable') rec.upkeepDurable += need * ok;
+        done = Math.min(done, ok);
       }
-      const lost = need * (1 - ok);
-      if (lost > 1e-9) { P[i] = Math.max(0, n - lost); rec.decayed += lost; }
-      rec.upkeep += need * ok;
-      done = Math.min(done, ok);
     }
-    if (done < 0.999) rec.why = 'entretien incomplet : bois ou épargne manquent, des places se dégradent';
+    if (done < 0.999) rec.why = 'entretien incomplet : matériaux ou épargne manquent, des places se dégradent';
   }
   // 2. Construction : les places qui manquent (avec une petite marge pour les arrivants), là où l'État est présent
   const hs = housingState();
   let want = Math.min(H.maxPlacesPerWeek, Math.max(0, Math.ceil(hs.pop * (1 + H.vacancy) - hs.usable)));
   for (const x of housingSites()) {
     if (want <= 0) break;
-    const unit = placeCostAt(x.c); // au prix le plus haut à portée : les ménages ne dépensent jamais plus que leur poste logement
-    let n = Math.min(want, x.deficit + Math.ceil(x.c.pop * H.vacancy), x.room);
-    n = Math.min(n, Math.floor(budget / Math.max(1e-9, unit)));
+    const costOf = recipe => Object.entries(recipe).reduce((t, [g, q]) => t + q * materialPriceNear(x.c, g), 0); // au prix le plus haut à portée : les ménages ne dépensent jamais plus que leur poste logement
+    const plan = Math.min(want, x.deficit + Math.ceil(x.c.pop * H.vacancy), x.room);
+    // Lot R8 : en ville, des places en briques quand les briques, les planches et le calcaire sont à portée pour au moins quelques places
+    // et que le poste logement les paie ; sinon en bois. Une demande de briques bloquée reste un signal pour les marchands de matériaux.
+    let durable = false;
+    if (urbanCell(x.c) && plan > 0) {
+      const D = H.durable.perPlace, few = Math.min(plan, H.durable.minPlaces);
+      const short = Object.entries(D).filter(([g, q]) => availableNear(x.c, g) < q * few);
+      const afford = budget >= costOf(D); // au moins une place en briques payée par le poste logement de la semaine
+      if (!short.length && afford) durable = true;
+      else if (afford) {
+        for (const [g, q] of short) buyMaterials(x.c, g, 0, 0, plan * q);
+        rec.durableShort = `places en briques en ${cellName(x.c)} : ${short.map(([g]) => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))} à portée`).join(', ')} ; bâti en bois en attendant`;
+      } else rec.durableShort = rec.durableShort || `places en briques en ${cellName(x.c)} : poste logement des ménages insuffisant ; bâti en bois`;
+    }
+    const recipe = durable ? H.durable.perPlace : H.perPlace, unit = costOf(recipe);
+    let n = Math.min(plan, Math.floor(budget / Math.max(1e-9, unit)));
     const nWanted = n;
-    for (const [g, q] of Object.entries(H.perPlace)) n = Math.min(n, Math.floor(availableNear(x.c, g) / q));
+    for (const [g, q] of Object.entries(recipe)) n = Math.min(n, Math.floor(availableNear(x.c, g) / q));
     // Des places qu'on ne peut pas bâtir faute de matériaux à portée : la demande reste, c'est le signal des marchands (et de la Société nationale)
-    if (n < nWanted) for (const [g, q] of Object.entries(H.perPlace)) buyMaterials(x.c, g, 0, 0, (nWanted - n) * q);
+    if (n < nWanted) for (const [g, q] of Object.entries(recipe)) buyMaterials(x.c, g, 0, 0, (nWanted - n) * q);
     if (n <= 0) {
-      rec.why = rec.why || (budget < unit ? 'poste logement des ménages insuffisant' : `bois à portée insuffisant en ${cellName(x.c)} (${Object.keys(H.perPlace).map(g => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))}`).join(', ')})`);
+      rec.why = rec.why || (budget < unit ? 'poste logement des ménages insuffisant' : `matériaux à portée insuffisants en ${cellName(x.c)} (${Object.keys(recipe).map(g => `${GOODS[g].name.toLowerCase()} ${qtyLabel(g, availableNear(x.c, g))}`).join(', ')})`);
       continue;
     }
-    for (const [g, q] of Object.entries(H.perPlace)) {
+    for (const [g, q] of Object.entries(recipe)) {
       const r = buyMaterials(x.c, g, n * q, budget);
       spend(r.paid); rec.cost += r.paid;
       gflow(g, 'housing', r.got);
     }
-    P[idx(x.c.x, x.c.y)] = placesAt(x.c) + n;
+    const key = idx(x.c.x, x.c.y);
+    P[key] = placesAt(x.c) + n;
+    if (durable) { PD[key] = (PD[key] || 0) + n; rec.builtDurable += n; }
     rec.built += n;
     want -= n;
   }
@@ -199,6 +221,7 @@ function housingWeek() {
   }
   // Statistiques du mois
   const M = state.housingMonth = state.housingMonth || { built: 0, cost: 0, decayed: 0 };
+  M.builtDurable = (M.builtDurable || 0) + rec.builtDurable;
   M.built += rec.built; M.cost += rec.cost + rec.upkeepCost; M.decayed += rec.decayed;
 }
 // Logement : les places bâties, puis les camps (en service ou laissés). Les derniers arrivés logent les derniers.
