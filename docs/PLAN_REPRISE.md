@@ -557,6 +557,8 @@ Nouveautés 9, 10, 11 : places durables en briques en ville ; l'administration a
 
 ### R10 — Prix, marges et régulateurs
 
+**Le privé est la base** (décision de l'auteur, 22 novembre 2026 : « Ce n'est pas le public qui est la base, c'est le privé qui est la base. Donc il faut un modèle correct pour le privé. […] le public, à la fin de la journée, je change le système pour venir en État entrepreneur. En deux-deux, c'est fini. Donc on a qu'à travailler les mécaniques du privé. ») Les règles du producteur de R10 (décider sur la marge, embaucher, chômage technique quand la caisse manque, caisse en cascade) se conçoivent d'abord pour les sociétés privées, le modèle de base. Les entreprises publiques sont un cas à part : l'auteur passe vite à la doctrine « État entrepreneur », où il règle lui-même leurs effectifs et leurs agrandissements ; R10 ne se bâtit pas sur leurs avances du Trésor.
+
 **Principe (décision de l'auteur, 22 novembre 2026)** : les commerçants règlent leur prix sur le stock, les producteurs décident sur leur marge. À court de trésorerie, un producteur met des ouvriers au chômage technique au lieu de réduire l'emploi. Les coûts doublés du bois brut et des vivres dans la partie jouée viennent des outils manquants (la partie n'en importait pas, contrairement à l'auteur), pas d'un défaut des prix. Détail : `docs/PLAN_REGULATEURS.md` et `docs/PLAN_CHAINE_PRIX.md` ; les consignes complètes de chaque partie s'écrivent ici avant son code.
 
 1. **Mesurer et voir la chaîne de prix** : 10 ans sans joueur et la partie jouée (qui importe des outils comme l'auteur), en CSV, comme référence ; une page « Chaîne de prix » de l'étranger au ménage, site par site, avec la marge.
