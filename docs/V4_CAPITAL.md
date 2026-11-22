@@ -109,3 +109,20 @@ Il faut savoir ce qu'est un conglomérat avant de concevoir les cessions. Nouvel
 ## Produit de la mise à jour (l'auteur, 22 novembre)
 
 Chaque mise à jour apporte de nouveaux produits. Pour celle-ci : le **coton et l'industrie textile**, voisins du cuir déjà présent avec l'élevage.
+
+## Le conglomérat (l'auteur, 22 novembre)
+
+**Naissance.** Un entrepreneur lève de l'argent auprès de la banque d'épargne et lance une entreprise. Quand elle a fini de payer ses arriérés, il peut vouloir s'étendre et investir ailleurs. **Dès qu'il a deux entreprises, il est un conglomérat** : ses entreprises passent à une **caisse commune**.
+
+**À quoi ça sert : l'intégration verticale.**
+- **Sauter la marge d'un intermédiaire** : un ranch qui consomme beaucoup de vivres a intérêt à acheter une entreprise vivrière pour ne plus payer ses 15 % de marge ; il a aussi intérêt à acheter un abattoir, ce qui lui crée un débouché pour son bétail.
+- **Comptabilité de groupe** : les entreprises du conglomérat se vendent leurs produits **au prix de revient** ; elles peuvent bâtir des entrepôts pour stocker seulement leurs propres produits. **L'impôt est payé à l'échelle du groupe.**
+- **Restructurer pour débloquer de la valeur** : par exemple racheter trois fermes de la même case et les fusionner pour monter de niveau (voir « Restructuration »).
+
+**Un poids de management** limite la taille : sans lui, la montée des revenus serait sans fin. Sa forme est à concevoir.
+
+**Le conglomérat agit lui-même sur le marché des titres** : il peut acheter des parts, demander à un autre propriétaire de lui céder un site (« cette ferme, je la veux »), et **ouvrir son propre capital** pour financer un investissement.
+
+**Capital et États étrangers** : l'entrée d'un État étranger au capital d'un conglomérat, **au-delà de 5 %**, doit être validée sur demande du ministère des Finances.
+
+**Noms** : fini les « ferme privée F17 ». Un site porte le **nom de son propriétaire**, le **nom anglais du secteur** et un numéro avec une lettre, par exemple « James Wood 18A », « 18B ».
