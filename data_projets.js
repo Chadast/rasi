@@ -116,7 +116,7 @@ const PROJECTS = {
   },
   dispensaryExtra: {
     cat: 'administration', name: 'Dispensaire de district', ministry: 'health', repeatable: true,
-    description: 'Un dispensaire de plus, en briques : soins pleins à 5 km, rien au-delà de 10 km. Il faut d’abord le premier dispensaire (le ministère de la Santé).',
+    description: 'Un dispensaire de plus, en briques : soins pleins à 5 km, rien au-delà de 10 km.',
     site: 'land', materials: { bricks: 12, sawnWood: 8, limestone: 8, tools: 3 }, labor: { N: { monthMen: 8, max: 5 }, Q: { monthMen: 3, max: 2 } }, effect: { office: 'dispensary' },
   },
   clayPit: {
@@ -300,8 +300,15 @@ const PROJECTS = {
   hqResearch: { cat: 'administration', name: 'Bureau de la recherche', ministry: 'research', site: 'town', hq: true,
     description: 'Laboratoire d’essais, bibliothèque et parcelles d’expérience : il centralise la recherche. Sans lui, aucun programme ne se lance (l’apprentissage des secteurs continue).',
     materials: { bricks: 15, sawnWood: 12, limestone: 10, tools: 6 }, labor: { N: { monthMen: 12, max: 6 }, Q: { monthMen: 4, max: 2 } } },
-  dispensary: { cat: 'administration', name: 'Dispensaire', ministry: 'health', site: 'town', hq: true,
-    description: 'Le premier dispensaire, en briques : le ministère de la Santé n’existe qu’avec lui. Exigé par la commission en l’an 3.',
+  // Lot R9a : la Santé et la Défense sont fondées par leur propre bureau, comme les autres ministères
+  hqHealth: { cat: 'administration', name: 'Bureau de la santé', ministry: 'health', site: 'town', hq: true,
+    description: 'Le bureau du ministère de la Santé : registres, pharmacie centrale et inspection des soins. Il fonde le ministère ; les dispensaires s’ouvrent ensuite sous sa tutelle.',
+    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  hqDefense: { cat: 'administration', name: 'Bureau de la défense', ministry: 'defense', site: 'town', hq: true,
+    description: 'Le bureau du ministère de la Défense : état-major de la milice, arsenal et registres. Il fonde le ministère ; l’avant-poste nord et les postes suivent sous sa tutelle.',
+    materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  dispensary: { cat: 'administration', name: 'Dispensaire', ministry: 'health', site: 'town',
+    description: 'Un dispensaire en briques : soins aux alentours, savon consommé chaque mois. Exigé par la commission en l’an 3.',
     materials: { bricks: 15, sawnWood: 10, limestone: 10, tools: 4 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } }, effect: { office: 'dispensary' } },
   // Socle obligatoire du mandat
   outpost: {

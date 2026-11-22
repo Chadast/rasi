@@ -82,10 +82,10 @@
       fait: () => tousFinis(pj.t4), obs: () => resume(pj.t4),
     },
     { // 5
-      titre: 'Administration et infrastructures', action: 'Commander les autres sièges (Finances, Intérieur, Transports, Participations, Industrie, Mines, Agriculture, Recherche), le dispensaire, cadastre, état civil, police, l’avant-poste, deux quais, la piste nord-sud et deux entrepôts de plus.',
+      titre: 'Administration et infrastructures', action: 'Commander les autres sièges (Finances, Intérieur, Transports, Participations, Industrie, Mines, Agriculture, Recherche, Santé, Défense), le dispensaire, cadastre, état civil, police, l’avant-poste, deux quais, la piste nord-sud et deux entrepôts de plus.',
       attendu: 'tous commandés avant le 30 septembre 1861', limite: J(1861, 9, 30),
       go() {
-        const hq = ['hqFinance', 'hqInterior', 'hqTransport', 'hqHoldings', 'hqIndustry', 'hqMines', 'hqAgriculture', 'hqResearch', 'dispensary'];
+        const hq = ['hqFinance', 'hqInterior', 'hqTransport', 'hqHoldings', 'hqIndustry', 'hqMines', 'hqAgriculture', 'hqResearch', 'hqHealth', 'hqDefense', 'dispensary'];
         pj.t5 = [...hq, 'cadastre', 'civil', 'police', 'outpost'].map(type => ({ type }));
         pj.t5.push({ type: 'jetty', cell: () => candidats('jetty')[0] }, { type: 'jetty', cell: () => candidats('jetty').filter(c => travelDays(homeCell(), c) > 1)[0] || candidats('jetty')[1] });
         pj.t5.push({ type: 'road' }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[4] }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[6] });

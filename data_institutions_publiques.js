@@ -201,12 +201,12 @@ const MINISTRY_HQ = {
   limitedProjects: 2,
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
-  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture' },
+  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense' },
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances).
   // Quatre grands ministères : Finances (flux de l'État et d'argent), Économie (flux réels : Industrie, Mines, Participations, Recherche,
   // Agriculture), Commerce (flux avec l'extérieur : Transports), Intérieur (territoire : Santé, Défense) ; les Relations extérieures au Gouverneur
   hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', mines: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
-  peripheral: { foreign: 'hqForeign', health: 'dispensary', defense: 'outpost', research: 'hqResearch' },
+  peripheral: { foreign: 'hqForeign', research: 'hqResearch' },
 };
 // ---------- Fondation de l'État (v3, lot 1) ----------
 // Les quatre institutions du noyau (Gouverneur, Finances, Intérieur, Travaux publics) travaillent dès le premier jour, dans des

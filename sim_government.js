@@ -18,8 +18,7 @@ const staffed = id => { const p = (state.labor && state.labor.posts[id]) || {}; 
 // Sièges des ministères : bâti (ou hérité d'une partie antérieure) ; un essentiel sans siège agit de façon limitée,
 // un périphérique sans siège n'existe pas encore
 const hqType = id => MINISTRY_HQ.essential[id] || MINISTRY_HQ.peripheral[id];
-const hqBuilt = id => !hqType(id) || (state.hqGranted || []).includes(id) || state.projects.some(p => p.type === hqType(id) && p.status === 'done')
-  || (id === 'health' && state.offices.some(o => o.type === 'dispensary'));
+const hqBuilt = id => !hqType(id) || (state.hqGranted || []).includes(id) || state.projects.some(p => p.type === hqType(id) && p.status === 'done');
 // v3 : un ministère est fondé (cérémonie faite, ou institution du noyau, ou siège bâti) ; avant, c'est un portefeuille de son hôte,
 // sans dépense propre. Fondé sans bâtiment, il travaille dans des bureaux de fortune (FOUNDING.makeshift).
 const founded = id => !hqType(id) || !!(state.foundings || {})[id] || hqBuilt(id);

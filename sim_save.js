@@ -238,6 +238,16 @@ function migrateEndowmentR9a() {
   state.endowBase = { year, amount: tier ? tier.amount : 0 };
   addLog(`Dotation de la commission : ${fmt(state.endowBase.amount)} pour ${year} (inchangée) ; à partir du 1er janvier ${year + 1}, ${fmt(ENDOWMENT.gdpShare * 100)} % du PIB de l’année d’avant, au plus ${fmt(ENDOWMENT.annualCap)}.`);
 }
+// Lot R9a, point 2 : la Santé et la Défense ne se fondent plus par le dispensaire ni par l'avant-poste (mais par leur bureau) :
+// une partie où l'un d'eux les avait fondées les garde fondées
+function migrateHqHealthDefenseR9a() {
+  const F = state.foundings = state.foundings || {};
+  for (const [id, type] of [['health', 'dispensary'], ['defense', 'outpost']]) {
+    if (F[id] || !(state.offices.some(o => o.type === type) || state.projects.some(p => p.type === type && p.status === 'done'))) continue;
+    F[id] = { day: state.day, done: false };
+    addLog(`Ministère : ${bureauName(id)} reste fondé, comme avant, par ${type === 'dispensary' ? 'le dispensaire' : 'l’avant-poste'} déjà bâti ; désormais un ministère se fonde par son propre bureau (${PROJECTS[hqType(id)].name}), qui le fait passer à pleine capacité.`);
+  }
+}
 const SAVE_VERSION = 34; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
@@ -289,6 +299,7 @@ function applyState(s) {
   migrateCapsR8();
   migrateReserveR8();
   migrateEndowmentR9a();
+  if (fromVersion < 34) migrateHqHealthDefenseR9a();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();
