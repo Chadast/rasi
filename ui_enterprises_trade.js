@@ -142,7 +142,7 @@ function supplySourcesHtml() {
     if (owned > 0.01 && offer <= 0.01) { blocked = true; what = `<span class="warn">les invendus des producteurs n’atteignent pas le marché : aucun entrepôt de distribution, polyvalent ou dédié ne les offre</span>`; }
     else if (owned > 0.01) what = 'les commerçants achètent aux producteurs dans ces entrepôts, puis à la Société';
     else if (snd > 0.01) what = 'les commerçants achètent à la Société';
-    else what = 'rien en stock : la prévision des commerçants part à la Société, qui importe';
+    else what = importableGood(g) ? 'rien en stock : la prévision des commerçants part à la Société, qui importe' : 'rien en stock, et ce bien ne s’importe pas';
     html += `<tr><td>${GOODS[g].name}</td><td>${fmt(snd)} ${u}</td><td>${fmt(owned)} ${u}</td><td class="${owned > 0.01 && offer <= 0.01 ? 'warn' : ''}">${fmt(offer)} ${u}</td><td>${fmt(whs)}</td><td><small>${what}</small></td></tr>`;
   }
   html += '</table>';
