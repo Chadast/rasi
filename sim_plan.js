@@ -346,7 +346,7 @@ function objSteps(o, taken) {
     case 'balance': case 'autonomy': case 'debt':
       out.push(actionStep('fin', 'Relever la douane ou l’impôt, différer les chantiers qui ne rapportent rien', 'Finances › Taux et droits')); break;
     case 'relation': out.push(actionStep('rel:' + a, `Une mission auprès de ${MARKETS[a].name}, et des livraisons tenues`, 'Relations extérieures › Missions')); break;
-    case 'tech': out.push(actionStep('tech:' + a, `Programme de recherche « ${TECHS[a].name} »${ministryActive('research') ? '' : ' (il faut d’abord le Bureau de la recherche)'}`, 'Recherche › Filières')); break;
+    case 'tech': out.push(actionStep('tech:' + a, `Programme de recherche « ${TECHS[a].name} »${ministryActive('research') ? '' : ' (il faut d’abord le Bureau de la recherche)'}`, 'Recherche › Arbres')); break;
     case 'prospect': out.push(actionStep('prospect', `Campagne de reconnaissance${prospectState().teams ? '' : ' (former d’abord une équipe de prospection)'}`, 'Mines › Prospection')); break;
     case 'study': { const [x, y] = String(a).split(',').map(Number); out.push(actionStep('study:' + a, `Lancer l’étude détaillée de ${cellName(cellAt(x, y))}`, 'Mines › Cases à étudier')); break; }
     case 'building': {

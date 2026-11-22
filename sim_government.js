@@ -452,7 +452,7 @@ const REC_GEN = {
   research: () => {
     if (!ministryActive('research')) return [];
     const R = R_(), k = Object.keys(TECHS).find(x => techAvailable(x) && !R.programs.some(p => p.tech === x) && state.facilities.some(f => f.type === TECHS[x].type && !f.ruin));
-    return k ? [{ key: 'tech:' + k, prio: 35, title: `Programme : ${TECHS[k].name}`, text: `« ${TECHS[k].name} » est disponible pour des sites qui tournent déjà (${FACILITIES[TECHS[k].type].name.toLowerCase()}) : ${techEffectText(TECHS[k].effect)}. Un programme l’avancerait plus vite que la seule pratique.`, go: goTo('research', 'Filières') }] : [];
+    return k ? [{ key: 'tech:' + k, prio: 35, title: `Programme : ${TECHS[k].name}`, text: `« ${TECHS[k].name} » est disponible pour des sites qui tournent déjà (${FACILITIES[TECHS[k].type].name.toLowerCase()}) : ${techEffectText(TECHS[k].effect)}. Un programme l’avancerait plus vite que la seule pratique.`, go: goTo('research', 'Arbres') }] : [];
   },
   holdings: () => {
     const out = [];

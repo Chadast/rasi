@@ -284,9 +284,29 @@
   button.tech-stamp svg { width: 64px; height: 64px; color: var(--prussian); }
   button.tech-stamp .tech-name { font: 700 13.5px/1.2 var(--serif); text-align: center; min-height: 2.4em; }
   button.tech-stamp .tech-state { font-size: 12.5px; color: var(--muted); font-variant: small-caps; }
-  button.tech-stamp.open { border-color: var(--prussian); border-style: solid; }
-  button.tech-stamp.pos svg { color: var(--pos); }
-  .tech-detail { max-width: 900px; }
+  /* Arbres de recherche (lot R7) : une frise par arbre, un timbre par amélioration */
+  button.tech-stamp.st-done { background: color-mix(in srgb, var(--pos) 20%, var(--paper)); border: 2px solid var(--pos); }
+  button.tech-stamp.st-done svg { color: var(--pos); }
+  button.tech-stamp.st-doing { border: 2px dashed var(--prussian); }
+  button.tech-stamp.st-open { border: 2px solid var(--ink); }
+  button.tech-stamp.st-locked { opacity: 0.5; filter: grayscale(1); }
+  button.tech-stamp .bar { width: 100%; }
+  .tree-row { margin: 8px 0 20px; }
+  .tree-head { margin: 0 0 4px; }
+  .frise { display: flex; align-items: flex-start; overflow-x: auto; padding: 4px 2px 10px; }
+  .frise-stage { flex: none; width: 168px; padding: 0 12px; position: relative; }
+  .frise-stage + .frise-stage::before { content: ''; position: absolute; left: -12px; top: 120px; width: 24px; border-top: 2px solid var(--muted); }
+  .frise-name { margin: 0 0 6px; min-height: 2.7em; font-size: 14px; line-height: 1.25; }
+  .frise-stage .fused { display: block; margin-top: 8px; color: var(--muted); font-size: 12.5px; line-height: 1.25; }
+  .frise-techs { display: flex; flex-direction: column; gap: 14px; }
+  .stamp-cell { display: flex; flex-direction: column; gap: 2px; width: 132px; }
+  .stamp-cell small { display: block; font-size: 12.5px; line-height: 1.25; }
+  .stamp-cell .tech-effect { color: var(--ink); }
+  .stamp-cell .tech-adopt { color: var(--muted); }
+  .next-tree { width: 152px; }
+  .next-tree .stamp-head { font-size: 13px; min-height: 2.6em; }
+  .card-modal .card.wide { width: min(860px, 100%); }
+  .card-modal .card h5 { margin: 12px 0 4px; font-variant: small-caps; letter-spacing: 0.06em; }
   .stamp.amber { border-color: var(--sienna); color: var(--sienna); }
   .stamp.blue { border-color: var(--prussian); color: var(--prussian); }
   ul.alerts li { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
@@ -536,7 +556,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261295';
+    const VERSION = '20261296';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

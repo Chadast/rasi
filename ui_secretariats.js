@@ -85,7 +85,7 @@ const SECRETARIATS = {
   ],
   research: [
     ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ['Filières', [['Prochaine marche', ['@fn:researchNext']], ...Object.keys(DIRECTIONS).filter(m => DIRECTIONS[m].some(d => d.sites)).flatMap(m => DIRECTIONS[m].filter(d => d.sites).map(d => [d.name, ['@fn:researchDir:' + m + ':' + d.id]]))]],
+    ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
   health: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Santé publique', ['Santé publique']]]]],
   defense: [['Secrétariat général', ['@kpis', '@dossiers', '@totals']]],
@@ -118,7 +118,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchAll', 'researchDir', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   privateHealth: () => privateHealthHtml(),
@@ -175,7 +175,7 @@ const SEC_FN = {
       + goBtn('Voir aux Chantiers', 'construction', null, null, 'Projets', 'd:' + k) + '</p>';
     return html + `<p>${tpls.map(t => button('prepare', `Préparer : ${PROJECTS[t].name.toLowerCase()}`, `data-type="${t}"`)).join(' ')}</p>`;
   },
-  dirResearch: (id, k) => { const d = directionOf(k); return nextStepsHtml(d.sites) + '<h3>Améliorations</h3>' + d.sites.map(techLadder).join(''); },
+  dirResearch: (id, k) => directionResearchHtml(directionOf(k)),
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
   worksCap: () => worksCapHtml(),
   entCap: () => entCapHtml(),
@@ -267,18 +267,8 @@ const SEC_FN = {
       + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmtP(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
   },
   stateContracts: () => stateContractsHtml(),
-  researchNext: () => nextStepsHtml([...new Set(Object.values(TECHS).map(T => T.type))]) + (hqBuilt('research') ? `<p>${researchStaffText()}</p>` : note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`)),
-  researchDir: (id, k) => { const d = directionOf(k); return `<h3>${d.name}</h3>` + d.sites.map(techLadder).join(''); },
-  // Recherche : pas d'arbre, une échelle par type de site ; en tête, la prochaine marche de chaque filière
-  researchAll: () => {
-    const types = [...new Set(Object.values(TECHS).map(T => T.type))];
-    let html = nextStepsHtml(types);
-    if (!hqBuilt('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`);
-    for (const m of [...new Set(types.map(t => PROJECTS[facilityTemplate(t)].ministry))]) {
-      html += `<h3>${bureauName(m)}</h3>` + types.filter(t => PROJECTS[facilityTemplate(t)].ministry === m).map(techLadder).join('');
-    }
-    return html;
-  },
+  researchNext: () => nextStepsHtml() + (hqBuilt('research') ? `<p>${researchStaffText()}</p>` : ''),
+  researchSector: (id, i) => researchSectorHtml(Number(i)),
   transport: () => transportHtml(),
   // Gouverneur (sans Relations extérieures) : une mission de prospection libre à la fois, n'importe où
   govMission: () => {

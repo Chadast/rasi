@@ -73,7 +73,7 @@ function computeAlerts() {
     if (cap > 0 && E.spent >= cap) add('entcap', 0, `Robinet des entreprises publiques fermé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus d’avance jusqu’au 1er janvier ${E.year + 1} ; une entreprise en déficit réduit ses effectifs à ce que ses ventes paient.`, go);
     else if (cap > 0 && E.spent >= cap * ENT_CAP.warnShare) add('entcap', 1, `Robinet des entreprises publiques : ${fmt(E.spent / cap * 100)} % du plafond de l’année déjà versés (${fmt(E.spent)} sur ${fmt(cap)}).`, go); }
   // Recherche bloquée
-  for (const p of (state.research && state.research.programs) || []) if (p.paused) add('rpause:' + p.tech, 1, `Recherche bloquée : « ${TECHS[p.tech].name} » (${p.paused}).`, goTo('research', 'Filières'));
+  for (const p of (state.research && state.research.programs) || []) if (p.paused) add('rpause:' + p.tech, 1, `Recherche bloquée : « ${TECHS[p.tech].name} » (${p.paused}).`, goTo('research', 'Arbres'));
   // Chaînes de production : pénurie imminente d'un intrant (sites et chantiers)
   for (const f of state.facilities) {
     if (f.ruin || !Object.keys(inputsOf(FACILITIES[f.type])).length) continue;

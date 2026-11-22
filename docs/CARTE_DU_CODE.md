@@ -15,6 +15,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Lot R6 (démographie, formation, encadrement) : `DEMOGRAPHY` (`data_population.js`) ; `demographyMonth`, `ageChildren`, `killInGroup`, `spreadByPop`, `addFamily`, `removeDependents`, `kidsOf`, `migrateDemographyR6` (`sim_population.js`, appelé chaque mois depuis `payDividends`, `sim_enterprises.js`) ; `demographyHtml` (`ui_summaries.js`) ; `TRAINING` (`data_population.js`), `trainingMonth`, `trainingWeek`, `qVacancies`, `trainingSources` (`sim_labor.js` ; mensuel depuis `payDividends`, hebdomadaire dans `tick`, `sim_core.js`), `MINISTRY_OPEX.economy` (`data_institutions_publiques.js`, `opexNeed`), `empTrainingHtml` (`ui_labor_goods.js`) ; `FOREMAN`, `FACILITIES` sans Q (`data_production.js`), `supervisionFactor`, `foremanFactor`, `foremanCap`, `staffKeys` (`sim_production.js`), `foremenWanted`, `foremenMonth` (`sim_labor.js`, appelé depuis `sim_market.js` avec `staffAdjustMonth`), `migrateForemenR6` (`sim_save.js`, version 31) ; séries `actives`, `kids`, `birthsM`, `deathsM` (`recordStats`, `sim_finance.js`) ; migration version 30 (`sim_save.js`).
 - Lot R2e (fermes et famine, contractuels Q) : `HEALTH.famineFoodShield` (`data_institutions_publiques.js`) ; `isFoodSite`, `famineFactorFor`, `healthFactorFor` (`sim_population.js`, utilisés par la production dans `sim_production.js`, qui garde aussi `ent.normalWk`, la production normale de la semaine) ; `normalUnitCost` (`sim_market.js`, historique `ucHist[].n`) et la branche famine de `staffAdjustMonth` (`sim_labor.js`) ; besoins cumulés par dépôt et par bien dans la boucle des cibles de `logistics` (`sim_logistics.js`) ; quota de Visiwani en Q : `visiwaniQuota`, `arrive`, `reuniteFamily` (`sim_population.js`), `IMMIGRATION.visiwani.qualPerYearMax`, carte des canaux (`ui_summaries.js`) ; migration `migrateFarmsR2e` (`sim_save.js`, version 28).
 - Lot R2d (bon de commande et déploiement du corps) : dans `sim_construction.js`, `orderSingle`, `orderLines`, `orderSync`, `orderCap`, `planAt`, `orderTotals`, `launchOrder` (après `defaultSite`) et `corpsRecord` (relevé hebdomadaire, appelé en fin de `workSites`) ; `WORKS.historyWeeks` dans `data_institutions_publiques.js` ; `orderSheetHtml` dans `ui_sheets.js` (remplace la fiche d'un chantier en préparation, sauf la piste) ; `corpsStateOf` et `corpsDeployHtml` à la fin de `ui_secretariats.js` (page Travaux publics › Corps des ouvriers) ; actions `order-add`, `order-remove`, `launch` et choix de case (`pick.line`) dans `ui_actions.js`, quantité dans `ui_main.js`, cases retenues dessinées dans `ui_map.js`, ligne du journal des choix dans `describeAction` (`sim_journal.js`).
+- Lot R7 (arbres de recherche) : `RESEARCH_SECTORS`, `RESEARCH_TREES`, `RESEARCH_LINKS`, `TECH_NEEDS` et les champs `tree` / `stage` des `TECHS` dans `data_research.js` ; la règle (`techsOfStage`, `stageDone`, `stageBefore`, `openLinks`, `techWaiting`, `techAvailable`) dans `sim_research.js` ; la frise (`techStamp`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`) dans `ui_directions_research.js`, la carte en grand (`techCardHtml(k, true)`) dans `ui_catalog_projects.js`, l'onglet « Arbres » du ministère de la Recherche dans `ui_secretariats.js` (`SECRETARIATS.research`, `researchSector`) ; styles `.frise`, `.tech-stamp.st-*` dans `index.html`.
 - Ce que le lot R0 a déplacé pour l'ordre au chargement : la boucle des tampons des sites primaires (`SITE_BUFFER`) est dans `data_projets.js` juste après `PROJECTS` ; `BUREAU_VIEWS` et `BUREAU_REFORMS` sont dans `ui_summaries.js` juste après `worksSummary`.
 - Les fichiers d'une même famille se suivent dans cet ordre : données, puis simulation, puis interface.
 
@@ -57,7 +58,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_production.js` | 376 | production locale : sites en régie, ateliers et intrants, tampons, forêts, emprises, production hebdomadaire. |
 | `sim_enterprises.js` | 744 | entreprises publiques : comptes, dividendes, investissement et expansion, répartition annuelle, rapports et comptes annuels, journal de caisse. |
 | `sim_private.js` | 354 | secteur privé : investisseurs, chantiers privés, sociétés, faillites et friches. |
-| `sim_research.js` | 364 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |
+| `sim_research.js` | 366 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |
 | `sim_prospection.js` | 180 | prospection et administration prévue : équipe permanente, campagnes, études de gisements, bureaux programmés. |
 | `sim_space.js` | 137 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
@@ -72,8 +73,8 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_dialogs.js` | 348 | interface : dialogues (district, fondation), écran des objectifs annuels, comptes annuels, vue d'une case en grand. |
 | `ui_map.js` | 496 | interface : dessin de la carte (fond en cache, repères, camps, navires). |
 | `ui_panels.js` | 371 | interface : bandeau du haut, infobulle de survol, gabarits HTML, panneau de la case, volet du bas. |
-| `ui_directions_research.js` | 235 | interface : pages de direction, bancs de poisson, recherche (timbres, programmes, échelles), thèmes de séries. |
-| `ui_secretariats.js` | 309 | interface : secrétariats (SECRETARIATS), contenu de leurs sections (SEC_FN), cache de vues. |
+| `ui_directions_research.js` | 276 | interface : pages de direction, bancs de poisson, recherche (timbres, programmes, frises des arbres), thèmes de séries. |
+| `ui_secretariats.js` | 344 | interface : secrétariats (SECRETARIATS), contenu de leurs sections (SEC_FN), cache de vues. |
 | `ui_bureaux.js` | 476 | interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, Journal officiel, rapports annuels. |
 | `ui_prospection.js` | 149 | interface : prospection (équipe, campagnes, cases à étudier, gisements) et prix intérieurs. |
 | `ui_finance.js` | 451 | interface : Finances (synthèse, plafonds, défaut du Trésor, ventes, audit, PIB, balance des paiements, projections). |
@@ -82,9 +83,9 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_contracts.js` | 252 | interface : contrats entre États en cartes, suivi, synthèses des transports et du commerce. |
 | `ui_labor_goods.js` | 303 | interface : listes de projets, marché du travail, emploi (4 vues), demande de la construction, bilan par bien. |
 | `ui_summaries.js` | 211 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
-| `ui_catalog_projects.js` | 277 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
+| `ui_catalog_projects.js` | 284 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
 | `ui_sheets.js` | 156 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
-| `ui_actions.js` | 184 | interface : actions du joueur (sélection sur la carte, ouverture d'un bureau, onAction, clic sur la carte). |
+| `ui_actions.js` | 206 | interface : actions du joueur (sélection sur la carte, ouverture d'un bureau, onAction, clic sur la carte). |
 | `ui_main.js` | 368 | interface : mise en place (écouteurs, raccourcis clavier) et séquence de démarrage. |
 
 ## Détail par fichier
@@ -261,7 +262,7 @@ Sections : Secteur privé ; Faillite et friches.
 
 Déclarations : `privateProjects`, `selfBuilt`, `privateStats`, `payProject`, `firmsMonth`, `liquidateFirm`, `friches`, `siteBuildCost`, `takeoverPrice`, `frichesMonth`, `removeFacility`, `takeOverPublic`, `takeOverPrivate`, `demolish`, … (24 au total).
 
-### `sim_research.js` (364 lignes)
+### `sim_research.js` (366 lignes)
 
 Sections : Recherche (phase 5).
 
@@ -317,13 +318,13 @@ Sections : Petits gabarits HTML ; Panneau de droite : la case sélectionnée ; V
 
 Déclarations : `hudEls`, `hudEl`, `setHud`, `renderHud`, `formatTravel`, `row`, `renderHoverInfo`, `firstSentence`, `note`, `tidyPage`, `bar`, `button`, `etaText`, `queuedLine`, … (34 au total).
 
-### `ui_directions_research.js` (235 lignes)
+### `ui_directions_research.js` (276 lignes)
 
 Sections : Ministères en secrétariats.
 
-Déclarations : `fishBanksHtml`, `directionPages`, `directionOf`, `PART_NAMES`, `partName`, `splitPage`, `dirPages`, `techState_`, `STAMP_ART`, `techStamp`, `techDetail`, `paceIds`, `programOptions`, `techAction`, … (21 au total).
+Déclarations : `fishBanksHtml`, `directionPages`, `directionOf`, `PART_NAMES`, `partName`, `splitPage`, `dirPages`, `techState_`, `STAMP_ART`, `techStamp`, `techStagesTable`, `techAdoptionHtml`, `paceIds`, `programOptions`, `techAction`, `activeTrees`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`, … (24 au total).
 
-### `ui_secretariats.js` (309 lignes)
+### `ui_secretariats.js` (344 lignes)
 
 Déclarations : `isMinistryId`, `SECRETARIATS`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
 
@@ -373,7 +374,7 @@ Sections : Intérieur : population, chômage, logement, immigration ; Relations 
 
 Déclarations : `unemploymentRate`, `interiorSummary`, `offerState`, `offerGain`, `knownLimitsText`, `offerCard`, `foreignSummary`, `channelCardHtml`, `immigrationReforms`, `worksSummary`, `BUREAU_VIEWS`, `BUREAU_REFORMS`.
 
-### `ui_catalog_projects.js` (277 lignes)
+### `ui_catalog_projects.js` (284 lignes)
 
 Sections : Vue « Chantiers » : toute la construction, quel que soit le ministère porteur ; Cartes des catalogues (chantiers, recherche).
 
@@ -385,7 +386,7 @@ Sections : Fiche de la piste : tracé et segments ; Fiche de suivi de projet.
 
 Déclarations : `roadSheetHtml`, `projectSheetHtml`.
 
-### `ui_actions.js` (184 lignes)
+### `ui_actions.js` (206 lignes)
 
 Sections : Interface.
 

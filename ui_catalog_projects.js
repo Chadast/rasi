@@ -115,24 +115,31 @@ function projectCardHtml(type, info, full = false) {
     + (taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`));
   return catalogCard('project:' + type, head, text, foot, full);
 }
-// Carte d'une amélioration (catalogue de la recherche)
+// Carte d'une amélioration : courte dans le catalogue de la recherche ; en grand (frise des arbres, lot R7), elle porte aussi les étapes
+// du programme et leurs dates, la grille équipes × rythme avec « Lancer », et l'adoption site par site
 function techCardHtml(k, full = false, showTutelle = true) {
-  const T = TECHS[k], t = techState(k);
+  const T = TECHS[k], t = techState(k), prog = R_().programs.find(p => p.tech === k), done = techDone(k);
+  const canStart = !prog && techAvailable(k) && hqBuilt('research') && hqBuilt(techMinistry(k));
   let action;
-  if (techDone(k)) action = `<small>Au point le ${shortDate(t.doneDay)}.</small>`;
-  else if (R_().programs.some(p => p.tech === k)) action = '<small>Programme en cours.</small>';
+  if (done) action = `<small>Au point le ${shortDate(t.doneDay)}.</small>`;
+  else if (prog) action = '<small>Programme en cours.</small>';
   else if (!techAvailable(k)) action = `<small class="warn">Attend : ${techWaiting(k).join(', ')}.</small>`;
   else if (!hqBuilt('research')) action = '<small>Programme impossible pour l’instant.</small>';
   else if (!hqBuilt(techMinistry(k))) action = `<small>Programme impossible tant que ${bureauName(techMinistry(k))} n’a pas son siège.</small>`;
-  else {
-    action = programPicker(k, 'Lancer le programme');
-  }
+  else action = full ? '' : programPicker(k, 'Lancer le programme'); // en grand, la grille de la carte lance le programme
   const learning = learnsNow(k) && learnRate(k) > 0 ? `Apprentissage : ${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois ; seul, fin ${etaWeeksText(techEtaWeeks(k, null))}` : 'Pas d’apprentissage pour l’instant : une amélioration à la fois par secteur, et il faut des sites qui produisent.';
-  const head = `<b>${T.name}</b> <small>· ${FACILITIES[T.type].name}${showTutelle ? ` · tutelle : ${bureauName(techMinistry(k))}` : ''}</small>`;
-  const text = `<p><b>${techEffectText(T.effect)}</b></p><p>${T.description || ''}</p>`
-    + `<small>Rythme normal : ${fmt(T.months)} mois, soit ${fmt(T.effort)} d’effort${(T.requires || []).length ? `<br>Prérequis : ${T.requires.map(j => TECHS[j].name).join(', ')}` : ''}${techWaiting(k).length ? `<br>Attend : ${techWaiting(k).join(', ')}` : ''}<br>${learning}</small>`;
+  const head = `<b>${T.name}</b> <small>· ${FACILITIES[T.type].name}${T.tree ? ` · ${RESEARCH_TREES[T.tree].name}, stade ${fmt(T.stage)}` : ''}${showTutelle ? ` · tutelle : ${bureauName(techMinistry(k))}` : ''}</small>`;
+  let text = `<p><b>${techEffectText(T.effect)}</b></p><p>${T.description || ''}</p>`
+    + `<small>Rythme normal : ${fmt(T.months)} mois, soit ${fmt(T.effort)} d’effort${(T.requires || []).length ? `<br>Prérequis : ${T.requires.map(j => TECHS[j].name).join(', ')}` : ''}${techWaiting(k).length && !done && !full ? `<br>Attend : ${techWaiting(k).join(', ')}` : ''}<br>${learning}</small>`;
+  if (full) {
+    text += `<h5>Les étapes</h5>${techStagesTable(k)}`;
+    if (prog) text += `<p>${programStatus(prog)} ; ${fmt(prog.spent)} dépensés sur ${fmt(prog.cost)} prévus. ${button('research-stop', 'Arrêter le programme', `data-tech="${k}"`)}</p>`;
+    else if (!done && techAvailable(k)) text += `<h5>Lancer un programme</h5>${programOptions(k, canStart)}`;
+    text += techAdoptionHtml(k);
+  }
   const foot = bar(Math.min(1, t.points / T.effort), `${fmt(t.points)} / ${fmt(T.effort)}`) + action;
-  return catalogCard('tech:' + k, head, text, foot, full);
+  const html = catalogCard('tech:' + k, head, text, foot, full);
+  return full ? html.replace('<div class="card">', '<div class="card wide">') : html;
 }
 
 // Catalogue des chantiers : par famille ou par ministère de tutelle ; seulement ce qui est possible sur la case choisie

@@ -146,6 +146,7 @@ function onAction(btn) {
       if (btn.dataset.sec) { ui.secs[m] = btn.dataset.sec; if (btn.dataset.sub) { ui.subs = ui.subs || {}; ui.subs[m + '|' + btn.dataset.sec] = btn.dataset.sub; } }
       if (btn.dataset.page) ui.pages[m] = btn.dataset.page;
       saveUiPrefs();
+      if (btn.dataset.tree) setTimeout(() => { const el = document.querySelector('[data-tree-row="' + btn.dataset.tree + '"]'); if (el) el.scrollIntoView({ block: 'start' }); }, 60); // le lien d'un timbre mène à l'autre arbre
       break;
     }
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
@@ -156,7 +157,6 @@ function onAction(btn) {
     case 'cost-fam': ui.costOpen = ui.costOpen === btn.dataset.key ? null : btn.dataset.key; break;
     case 'cost-good': ui.costGood = ui.costGood === btn.dataset.key ? null : btn.dataset.key; break;
     case 'report-year': ui.reportYear = Number(btn.dataset.year); break; // un seul type déplié ; un second clic le referme
-    case 'tech-open': ui.techOpen = ui.techOpen === btn.dataset.tech ? null : btn.dataset.tech; break;
     case 'rec-done': { const r = (state.recs || []).find(x => x.id === Number(btn.dataset.id)); if (r) { state.recs = state.recs.filter(x => x !== r); archive('recs', r, btn.dataset.outcome || 'classée'); } if (ui.cardOpen === 'rec:' + btn.dataset.id) ui.cardOpen = null; break; }
     case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
     case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;

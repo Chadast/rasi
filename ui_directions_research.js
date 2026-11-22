@@ -104,23 +104,28 @@ const STAMP_ART = {
   slaughterhouse: '<path d="M14 48h32M18 48V28h24v20M18 28l12-10 12 10M30 34v8M26 38h8"/>',
   soapworks: '<rect x="18" y="32" width="24" height="18"/><circle cx="24" cy="24" r="4"/><circle cx="34" cy="18" r="3"/><circle cx="40" cy="26" r="2"/>',
 };
+// Le timbre d'une amélioration dans la frise (lot R7) ; un clic ouvre sa carte en grand. L'état se lit à la couleur : au point (plein),
+// en cours (barre d'avancement), disponible (contour), en attente (grisé). Dessous : l'effet, l'adoption, et ce qui la fait attendre
+// (un lien bloquant mène à l'autre arbre).
 function techStamp(k) {
-  const T = TECHS[k], st = techState_(k);
-  return `<button class="tech-stamp ${st.cls || ''}${ui.techOpen === k ? ' open' : ''}" data-action="tech-open" data-tech="${k}" title="${(T.description || '').replace(/"/g, '&quot;')}">`
+  const T = TECHS[k], st = techState_(k), t = techState(k), done = techDone(k), doing = !done && st.label === 'en cours', open = !done && !doing && techAvailable(k);
+  const cls = done ? 'st-done' : doing ? 'st-doing' : open ? 'st-open' : 'st-locked', label = done ? 'au point' : doing ? 'en cours' : open ? 'disponible' : 'en attente';
+  const sites = state.facilities.filter(f => f.type === T.type && !f.ruin), adopted = sites.filter(f => (f.techs || {})[k]);
+  const links = !done && T.tree ? openLinks(T.tree) : [], linkTexts = links.map(linkWaitText);
+  const others = done || open ? [] : techWaiting(k).filter(x => !linkTexts.includes(x));
+  return `<div class="stamp-cell"><button class="tech-stamp ${cls}" data-action="card-open" data-card="tech:${k}" title="${(T.description || '').replace(/"/g, '&quot;')}">`
     + `<svg viewBox="0 0 60 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${STAMP_ART[T.type] || '<circle cx="30" cy="32" r="14"/>'}</g></svg>`
-    + `<span class="tech-name">${T.name}</span><span class="tech-state">${st.label}</span></button>`;
+    + `<span class="tech-name">${T.name}</span><span class="tech-state">${label}</span>${doing ? bar(Math.min(1, t.points / T.effort), fmtP(Math.min(1, t.points / T.effort) * 100) + ' %') : ''}</button>`
+    + `<small class="tech-effect">${techEffectText(T.effect)}</small>`
+    + `<small class="tech-adopt">${done ? (sites.length ? `${fmt(adopted.length)} site${adopted.length > 1 ? 's' : ''} sur ${fmt(sites.length)}` : 'aucun site') : 'pas encore au point'}</small>`
+    + links.map(l => `<small class="warn">demande : ${linkWaitText(l)} ${button('goto', 'voir', `data-id="research" data-sec="Arbres" data-sub="${esc(RESEARCH_TREES[l.to].sector)}" data-tree="${l.to}" class="small"`)}</small>`).join('')
+    + (others.length ? `<small class="warn">attend : ${others.join(', ')}</small>` : '') + '</div>';
 }
-// Ce que la recherche apporte et ses étapes, en clair : quoi, où, quand, et ce que l'argent accélère
-function techDetail(k) {
+// Les étapes d'une recherche : ce qui se passe, où, et quand (dates estimées)
+function techStagesTable(k) {
   const T = TECHS[k], R = R_(), prog = R.programs.find(p => p.tech === k), done = techDone(k), t = techState(k);
-  const share = done ? 1 : Math.min(1, t.points / T.effort);
-  let html = `<div class="card tech-detail"><h4>${T.name} <small>(${FACILITIES[T.type].name.toLowerCase()})</small></h4><p>${T.description || ''}</p><table>`;
-  html += row('Ce qu’elle apporte', `${techEffectText(T.effect)} sur chaque site qui l’adopte ; à l’adoption, ${fmt(RESEARCH.startYield * 100)} % de l’effet, puis 100 % après ${fmt(RESEARCH.practiceMonths)} mois d’activité`);
-  if (T.requires && T.requires.length) html += row('Prérequis', T.requires.map(j => TECHS[j].name + (techDone(j) ? ' (acquis)' : '')).join(', '));
-  if (!done && techWaiting(k).length) html += row('Attend', techWaiting(k).join(', '));
-  html += row('Avancement', `${bar(share, fmt(share * 100) + ' %')}`);
-  html += '</table><table class="grid"><tr><th>Étape</th><th>Ce qui se passe</th><th>Où</th><th>Quand</th></tr>';
   const rate = learnRate(k), etaNow = done ? 0 : techEtaWeeks(k, prog || null);
+  let html = '<table class="grid"><tr><th>Étape</th><th>Ce qui se passe</th><th>Où</th><th>Quand</th></tr>';
   for (const s of RESEARCH_STAGES) {
     const left = Math.max(0, T.effort * s.share - t.points);
     let when;
@@ -129,14 +134,20 @@ function techDetail(k) {
     else when = 'pas de date : ni pratique ni programme';
     html += `<tr><td><b>${s.name}</b></td><td><small>${s.what}</small></td><td><small>${s.where}</small></td><td>${when}</td></tr>`;
   }
-  html += '</table>';
-  if (!done) {
-    html += `<p><b>Ce qui fait varier la date</b> : la pratique (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par la filière, soit ${fmt(rate)} points par semaine aujourd’hui ; plus de sites ou plus de production, plus vite) et un programme payé par le Trésor.${prog ? ` En cours : ${programStatus(prog)} ; ${fmt(prog.spent)} dépensés sur ${fmt(prog.cost)} prévus.` : ''}</p>`;
-    const canStart = !prog && techAvailable(k) && hqBuilt('research') && hqBuilt(techMinistry(k));
-    if (!prog) html += programOptions(k, canStart);
+  return html + '</table>';
+}
+// L'adoption d'une amélioration au point, site par site (modernisation)
+function techAdoptionHtml(k) {
+  const T = TECHS[k];
+  if (!techDone(k)) return '';
+  const sites = state.facilities.filter(f => f.type === T.type && !f.ruin);
+  if (!sites.length) return `<p><b>Adoption</b> : aucun ${FACILITIES[T.type].name.toLowerCase()} pour l’instant.</p>`;
+  let html = '<h5>Adoption site par site</h5><table class="grid"><tr><th>Site</th><th>État</th><th>Rendement</th></tr>';
+  for (const f of sites) {
+    const a = (f.techs || {})[k];
+    html += `<tr><td>${esc(facilityName(f))}</td><td>${a ? `adoptée le ${shortDate(a.since)}` : canAdopt(f) ? 'pas encore adoptée' : 'pas encore adoptée (ni Q ni T sur le site)'}</td><td>${a ? fmt(a.practice * 100) + ' %' : '—'}</td></tr>`;
   }
-  html += `<p>${prog || !techAvailable(k) || !hqBuilt('research') || !hqBuilt(techMinistry(k)) || done ? techAction(k) : ''}</p></div>`;
-  return html;
+  return html + `</table><p>${modernizeAction(T.type, k)}</p>`;
 }
 // Lancer un programme : une grille (nombre d'équipes × rythme : durée et coût), le détail du choix, puis le pourquoi, écrit à l'écran
 const paceIds = () => Object.keys(RESEARCH.paces);
@@ -197,40 +208,40 @@ function programPicker(k, label) {
       return `<option value="${id}"${id === c.pace ? ' selected' : ''}>${RESEARCH.paces[id].name} : ${fmt(Math.max(1, Math.round(P.months)))} mois, ${fmt(P.cost)}</option>`; }).join('')}</select> `
     + button('research-start', label, `data-tech="${k}" data-teams="${c.teams}" data-pace="${c.pace}"`);
 }
-function techLadder(type) {
-  const keys = Object.keys(TECHS).filter(k => TECHS[k].type === type);
-  if (!keys.length) return '';
-  const open = keys.includes(ui.techOpen) ? ui.techOpen : null;
-  return `<div class="stamp-row"><p class="stamp-head">${FACILITIES[type].name}</p><div class="stamps">${keys.map(techStamp).join('')}</div>${open ? techDetail(open) : ''}</div>`;
+// ---------- Arbres de recherche (lot R7) : une frise par arbre ----------
+const activeTrees = () => Object.keys(RESEARCH_TREES).filter(id => Object.keys(RESEARCH_TREES[id].stages).length);
+const treeLevels = id => Object.keys(RESEARCH_TREES[id].stages).map(Number).sort((a, b) => a - b);
+// Une ligne par arbre : ses stades de gauche à droite, un timbre par amélioration, reliés par un trait
+function treeRowHtml(id) {
+  const tr = RESEARCH_TREES[id], all = Object.keys(TECHS).filter(k => TECHS[k].tree === id), done = all.filter(techDone).length;
+  const cols = treeLevels(id).map(n => {
+    const st = tr.stages[n], fused = st.fused && st.fused.length ? `<small class="fused">reprend : ${st.fused.map(x => x.toLowerCase()).join(' ; ')}</small>` : '';
+    return `<div class="frise-stage"><p class="frise-name"><b>${st.name}</b></p><div class="frise-techs">${techsOfStage(id, n).map(techStamp).join('')}</div>${fused}</div>`;
+  }).join('');
+  return `<div class="tree-row" data-tree-row="${id}"><p class="tree-head"><b>${tr.name}</b> <small>· ${fmt(done)} au point sur ${fmt(all.length)} · départ en 1860 : ${tr.start.toLowerCase()}</small></p><div class="frise">${cols}</div></div>`;
 }
-function techLadderTable(type) {
-  const keys = Object.keys(TECHS).filter(k => TECHS[k].type === type);
-  if (!keys.length) return '';
-  let html = `<table class="grid ladder"><tr><th colspan="6">${FACILITIES[type].name}</th></tr>`;
-  for (const k of keys) {
-    const T = TECHS[k], st = techState_(k), R = R_(), prog = R.programs.find(p => p.tech === k);
-    const motor = techDone(k) ? '—' : [prog && (prog.paused ? `<span class="warn">programme arrêté (${prog.paused})</span>` : `programme (${paceLabel(prog.pace)})${prog.waiting ? ` <span class="warn">${prog.waiting}</span>` : ''}`), learnsNow(k) && learnRate(k) > 0 && 'pratique'].filter(Boolean).join(' + ') || 'rien';
-    const eta = techDone(k) ? shortDate(techState(k).doneDay) : !techAvailable(k) ? `<small>attend : ${techWaiting(k).join(', ')}</small>` : motor === 'rien' ? '—' : etaWeeksText(techEtaWeeks(k, prog || null));
-    let action = '';
-    if (prog) action = button('research-stop', 'Arrêter', `data-tech="${k}"`);
-    else if (techDone(k)) action = modernizeAction(type, k);
-    else if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) action = `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
-    else if (techAvailable(k) && hqBuilt('research')) {
-      action = programPicker(k, 'Programme');
-    }
-    html += `<tr><td><b class="kw" title="${(T.description || '').replace(/"/g, '&quot;')}">${T.name}</b></td><td class="${st.cls}">${st.label}</td><td>${techEffectText(T.effect)}</td><td>${motor}</td><td>${eta}</td><td>${action}</td></tr>`;
-  }
-  return html + '</table>';
+const treeLegend = () => `<p class="note">Un timbre par amélioration, les stades de gauche à droite : une amélioration n’est disponible que si le stade d’avant est au point. Plein : au point ; barre : en cours ; contour : disponible ; grisé : en attente. Un clic sur un timbre ouvre sa carte.`
+  + `${hqBuilt('research') ? '' : ` Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; la pratique continue.`}</p>`;
+// Les arbres d'un secteur (ministère de la Recherche › Arbres)
+function researchSectorHtml(i) {
+  const sector = RESEARCH_SECTORS[i], ids = activeTrees().filter(id => RESEARCH_TREES[id].sector === sector);
+  return `<h3>${sector}</h3>${treeLegend()}${ids.map(treeRowHtml).join('') || note('Aucun arbre pour l’instant.')}`;
 }
-// La prochaine marche de chaque filière : la première amélioration qui n'est pas encore au point
-const nextStep = type => Object.keys(TECHS).find(k => TECHS[k].type === type && !techDone(k));
-function nextStepsHtml(types) {
-  const rows = types.filter(t => Object.keys(TECHS).some(k => TECHS[k].type === t)).map(t => {
-    const k = nextStep(t);
-    const st = k && techState_(k);
-    return `<li><b>${FACILITIES[t].name}</b> : ${k ? `${TECHS[k].name} — ${st.label}${st.label === 'en cours' ? ', ' + etaWeeksText(techEtaWeeks(k, R_().programs.find(p => p.tech === k) || null)) : ''}` : 'tout est au point'}</li>`;
+// Les arbres d'une direction de sites : ceux dont une amélioration porte sur ses sites (page « Recherche » de la direction)
+const directionTrees = d => activeTrees().filter(id => Object.values(TECHS).some(T => T.tree === id && (d.sites || []).includes(T.type)));
+function directionResearchHtml(d) {
+  const ids = directionTrees(d);
+  return `<h3>Arbres de recherche</h3>` + (ids.length ? treeLegend() + ids.map(treeRowHtml).join('') : note('Aucune amélioration ne relève de cette direction pour l’instant.'))
+    + `<p>${goBtn('Tous les arbres (ministère de la Recherche)', 'research', 'Arbres')}</p>`;
+}
+// La prochaine marche de chaque arbre : la première amélioration qui n'est pas encore au point (disponible d'abord), un timbre par arbre
+function nextStepsHtml() {
+  const cells = activeTrees().map(id => {
+    const ks = Object.keys(TECHS).filter(k => TECHS[k].tree === id && !techDone(k)).sort((a, b) => TECHS[a].stage - TECHS[b].stage);
+    const k = ks.find(techAvailable) || ks[0];
+    return `<div class="next-tree"><p class="stamp-head">${RESEARCH_TREES[id].name}</p>${k ? techStamp(k) : '<small>Tout est au point.</small>'}</div>`;
   });
-  return rows.length ? `<h3>Prochaine marche</h3><ul class="list">${rows.join('')}</ul>` : '';
+  return `<h3>Prochaine marche</h3>${treeLegend()}<div class="stamps">${cells.join('')}</div>`;
 }
 // Séries de l'Institut des statistiques (Économie › Séries), une page par thème. Chaque graphique reprend le dessin de la courbe
 // du chômage (aire sous la première série, filets de grille) ; les montants hebdomadaires sont ramenés au mois.

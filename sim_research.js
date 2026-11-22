@@ -12,6 +12,8 @@ const techsOfStage = (tree, level) => Object.keys(TECHS).filter(j => TECHS[j].tr
 const stageDone = (tree, level) => techsOfStage(tree, level).every(techDone); // un stade sans amélioration compte pour franchi
 const stageBefore = k => Math.max(0, ...Object.values(TECHS).filter(T => T.tree === TECHS[k].tree && T.stage < TECHS[k].stage).map(T => T.stage)) || null;
 const blockingLinks = tree => RESEARCH_LINKS.filter(l => l.blocking && l.from === tree);
+const openLinks = tree => blockingLinks(tree).filter(l => !stageDone(l.to, l.stage)); // liens bloquants encore fermés
+const linkWaitText = l => RESEARCH_TREES[l.to].name.toLowerCase() + ', stade ' + l.stage + ' (' + RESEARCH_TREES[l.to].stages[l.stage].name.toLowerCase() + ')';
 // Ce qui fait attendre une amélioration, en clair (vide : rien ne l'empêche)
 function techWaiting(k) {
   const T = TECHS[k], out = [];
@@ -19,7 +21,7 @@ function techWaiting(k) {
   if (T.tree) {
     const before = stageBefore(k);
     if (before) for (const j of techsOfStage(T.tree, before)) if (!techDone(j) && !out.includes(TECHS[j].name)) out.push(TECHS[j].name);
-    for (const l of blockingLinks(T.tree)) if (!stageDone(l.to, l.stage)) out.push(`${RESEARCH_TREES[l.to].name.toLowerCase()}, stade ${l.stage} (${RESEARCH_TREES[l.to].stages[l.stage].name.toLowerCase()})`);
+    for (const l of openLinks(T.tree)) out.push(linkWaitText(l));
   }
   if (TECH_NEEDS[k] && !TECH_NEEDS[k].ok()) out.push(TECH_NEEDS[k].text);
   return out;
@@ -213,10 +215,10 @@ function researchWeek() {
     const t = techState(k);
     if (t.done) continue;
     const stage = RESEARCH_STAGES.filter(s => s.share < 1 && t.points >= TECHS[k].effort * s.share - 1e-6).length;
-    if (stage > (t.stage || 0)) { t.stage = stage; pushEvent('rstage:' + k, 2, `Recherche « ${TECHS[k].name} » : étape franchie (${RESEARCH_STAGES[stage - 1].name.toLowerCase()}).`, goTo('research', 'Filières')); }
+    if (stage > (t.stage || 0)) { t.stage = stage; pushEvent('rstage:' + k, 2, `Recherche « ${TECHS[k].name} » : étape franchie (${RESEARCH_STAGES[stage - 1].name.toLowerCase()}).`, goTo('research', 'Arbres')); }
     if (t.points < TECHS[k].effort - 1e-6) continue;
     t.done = true; t.doneDay = state.day;
-    pushEvent('rdone:' + k, 2, `Recherche terminée : « ${TECHS[k].name} » est au point ; chaque site doit l’adopter (modernisation).`, goTo('research', 'Filières'));
+    pushEvent('rdone:' + k, 2, `Recherche terminée : « ${TECHS[k].name} » est au point ; chaque site doit l’adopter (modernisation).`, goTo('research', 'Arbres'));
     R.programs = R.programs.filter(p => p.tech !== k);
     addLog(`Recherche : « ${TECHS[k].name} » est au point (${techEffectText(TECHS[k].effect)}). Chaque ${FACILITIES[TECHS[k].type].name.toLowerCase()} doit maintenant l’adopter (modernisation).`);
   }
@@ -294,7 +296,7 @@ function researchSummary() {
     ['Équipes de plus possibles', fmt(teamsPossible())],
   ]);
   html += `<p>${researchStaffText()}</p>`;
-  // Programmes et améliorations au point : sur la page « Filières » (une information n'apparaît qu'une fois)
+  // Programmes et améliorations au point : sur la page « Arbres » (une information n'apparaît qu'une fois)
   return html;
 }
 
