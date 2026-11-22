@@ -41,11 +41,11 @@ function payProject(p, cost) {
 const privateRate = () => PRIVATE.loanRate + fxA('privateLoanRate');
 // Lot R5 (particularité provisoire, jusqu'à la mise à jour du capital) : le prêt d'un ranch a un an de grâce (ni intérêts ni capital) à partir de
 // l'arrivée du cheptel, un taux de 4 % (au lieu de 6 %) et une durée de 5 ans (au lieu de 3)
-// Crédit obligataire d'un ranch (5 ans) : un an de grâce, un an de roulement (intérêts à 4 %, le ranch rachète du capital avec ses excédents), puis le solde
-// passe en crédit classique sur 3 ans au taux normal (x.refinanced)
+// Crédit d'un ranch (8 ans depuis l'arrivée du cheptel) : an 1, grâce ; ans 2 et 3, obligation à 8 % (intérêts seuls, le ranch rachète du capital avec ses
+// excédents) ; ans 4 à 8, le solde passe en crédit classique de 5 ans au taux normal, 6 % (x.refinanced)
 const ranchBond = x => !!x && x.type === 'ranch' && !x.refinanced;
-const firmRate = x => privateRate() + (ranchBond(x) ? RANCH.loanRate - PRIVATE.loanRate : 0); // une obligation de ranch : 4 % au lieu de 6 %
-const firmTerm = x => PRIVATE.loanTermMonths; // le crédit classique (après le roulement) : 3 ans
+const firmRate = x => privateRate() + (ranchBond(x) ? RANCH.loanRate - PRIVATE.loanRate : 0); // une obligation de ranch : 8 % au lieu de 6 %
+const firmTerm = x => x && x.type === 'ranch' ? RANCH.classicTermMonths : PRIVATE.loanTermMonths; // le crédit classique d'un ranch : 5 ans
 const inGrace = x => state.day < (x.graceUntil || 0);
 // Mensualité fixe d'un prêt sur PRIVATE.loanTermMonths mois
 function privateMonthlyPayment(principal, annualRate = privateRate(), n = PRIVATE.loanTermMonths) {
@@ -252,8 +252,8 @@ function firmsMonth() {
     if (profit > 0 && x.cash > 0) { t = profit * state.corporateTaxRate; x.cash -= t; x.taxPaid = (x.taxPaid || 0) + t; tax += t; }
     // Fin du roulement d'une obligation de ranch : le solde devient un crédit classique de 3 ans, au taux normal
     if (ranchBond(x) && Number.isFinite(x.graceUntil) && state.day >= x.graceUntil + Math.round(RANCH.rollMonths * 30.44) && x.loan > 0) {
-      x.refinanced = true; x.loanPayment = privateMonthlyPayment(x.loan, privateRate(), PRIVATE.loanTermMonths);
-      addLog(`${x.name} : fin du roulement de l’obligation, le solde (${fmt(x.loan)}) devient un crédit classique de ${fmt(PRIVATE.loanTermMonths)} mois (mensualité ${fmt(x.loanPayment)}).`);
+      x.refinanced = true; x.loanPayment = privateMonthlyPayment(x.loan, privateRate(), RANCH.classicTermMonths);
+      addLog(`${x.name} : fin du roulement de l’obligation, le solde (${fmt(x.loan)}) devient un crédit classique de ${fmt(RANCH.classicTermMonths)} mois (mensualité ${fmt(x.loanPayment)}).`);
     }
     if (x.loan > 0 && !inGrace(x)) {
       const principalDue = ranchBond(x) ? 0 : Math.min(x.loan, Math.max(0, (x.loanPayment || privateMonthlyPayment(x.loan)) - interest)); // obligation : intérêts seuls
