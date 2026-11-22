@@ -659,6 +659,8 @@ Fichiers : `sim_market`, `sim_labor`, `sim_enterprises`, `sim_production`, `sim_
 
 ### Plus tard — Mise à jour du capital (idées de l'auteur, 22 novembre, à concevoir)
 
+Cadrage et conception : `docs/V4_CAPITAL.md` (la conception se fait dans la discussion, aucun code avant validation).
+
 - Le prêt d'un ranch privé a aujourd'hui une particularité provisoire (lot R5) : dû seulement à l'arrivée du cheptel, sur 8 ans (an 1 grâce, ans 2 et 3 obligation à 8 % où il rachète du capital avec ses excédents, ans 4 à 8 crédit classique de 5 ans à 6 %). La mise à jour du capital la remplacera.
 - **Plus tard aussi, la Société nationale** aura sa propre mise à jour (l'auteur, 22 novembre : « plein de choses qui ne vont pas avec elle ») ; son stock commercial, dont le stock de sécurité de la politique commerciale, en fait partie.
 - Une société qui ne rembourse pas : conversion de sa dette en capital (l'épargne devient actionnaire), ou relance du solde à 8 % à la fin des 3 ans.
