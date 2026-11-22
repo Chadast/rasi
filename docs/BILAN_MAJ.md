@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Les biens périssables (lait, noix de palme) se jugent sur une semaine de stock et leur prix bouge jusqu'à 10 % par semaine, sans soldes ; et la page des signaux d'investissement privé montre ses composantes (importé, marchés, construction, vivres, pic d'export, capacité) (R10, parties 7 et 8).
 - 22/11/2026 · Le prix intérieur ne lit plus que le stock et l'effectif plus que la demande et la marge : l'aller-retour entre prix et effectifs a disparu à la mesure, sans règle de prix changée (R10, partie 6).
 - 22/11/2026 · La caisse des entreprises publiques : plus d'avance automatique, une entreprise en perte depuis 6 mois ouvre un dossier (subventionner dans la limite du robinet, réduire, reporter), le dividende devient un acompte trimestriel faible puis un dividende final en décembre, et le surplus au-delà de 6 mois de chiffre d'affaires remonte au Trésor (R10, partie 5).
 - 22/11/2026 · Les producteurs décident sur leur marge : l'effectif s'approche d'un quart par mois de ce que le marché attend, un ouvrier de plus n'est embauché que s'il rapporte plus que son salaire, un site dont le prix ne couvre plus ce que coûte une tonne de plus produit au minimum, et à court de caisse les ouvriers passent au chômage technique (non payés, postes gardés) au lieu d'être licenciés (R10, partie 4).

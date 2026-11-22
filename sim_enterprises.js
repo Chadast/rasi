@@ -625,7 +625,7 @@ function sndForecastImports() {
   snd.reservedLast = kept;
   snd.ageHist = [Object.fromEntries(Object.entries(snd.stock).filter(([, q]) => q > 0.01)), ...(snd.ageHist || [])].slice(0, D.oldStockWeeks);
   for (const [g, q] of Object.entries(snd.stock)) {
-    if (q <= 0.01 || GOODS[g].well) continue;
+    if (q <= 0.01 || GOODS[g].well || (PERISHABLE.skipClearance && GOODS[g].perishable)) continue; // un périssable ne se solde pas : il est perdu (lot R10, partie 8)
     const free = q - (reserved[g] || 0);
     const weekly = snd.salesHist.reduce((t, h) => t + (h[g] || 0), 0) / Math.max(1, snd.salesHist.length);
     if (snd.salesHist.length >= D.forecastWeeks && free > 0 && free > weekly * D.clearanceWeeks) snd.clearance[g] = D.clearanceDiscount;

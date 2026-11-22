@@ -96,6 +96,10 @@ const DOMESTIC_PRICE = {
   histMonths: 24,            // courbe sur 2 ans (un point par mois)
   costWeeks: 8,              // coût de revient moyen des producteurs : sur les 8 dernières semaines
 };
+// Lot R10, partie 8 (nouveauté 13 de l'archive) : un bien périssable (lait, noix de palme : GOODS.x.perishable) ne se garde pas au-delà de sa durée de conservation ;
+// la couverture qui fait bouger son prix est plafonnée à cette durée (1 semaine), il n'y a pas de soldes différés, et son prix réagit plus vite (jusqu'à 10 % par semaine).
+// Les autres horizons (stock des commerçants, des ateliers) étaient déjà limités à une semaine ; la perte est dans spoilStart / spoilEnd.
+const PERISHABLE = { shelfWeeks: 1, skipClearance: true, priceMaxStep: 0.1 };
 // Marchés : propriété publique du district ; places louées à la semaine ; deux zones : boutiques (5 t : vivres, biens de consommation) et dépôts (50 t : matériaux)
 const MARKET = {
   placeRentWeek: 10,         // loyer d'une place, par semaine

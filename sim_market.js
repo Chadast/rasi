@@ -753,8 +753,10 @@ function domesticPricesWeek() {
     const demand = state.pdemandHist.reduce((t, h) => t + (h[g] || 0), 0) / state.pdemandHist.length + exportWeek;
     const cover = demand > 1e-6 ? supply / demand : supply > 1e-6 ? Infinity : (D.coverLow + D.coverHigh) / 2;
     let p = state.prices[g] ?? b.ceil;
-    if (cover > D.coverHigh) p *= 1 - D.maxStep * Math.min(1, (cover - D.coverHigh) / D.coverHigh);
-    else if (cover < D.coverLow) p *= 1 + D.maxStep * Math.min(1, (D.coverLow - cover) / D.coverLow);
+    // Lot R10, partie 8 : un bien périssable ne se garde pas plus d'une semaine : sa couverture se juge sur cette durée et son prix bouge jusqu'à 10 % par semaine
+    const per = GOODS[g].perishable, lo = per ? Math.min(D.coverLow, PERISHABLE.shelfWeeks) : D.coverLow, hi = per ? Math.min(D.coverHigh, PERISHABLE.shelfWeeks) : D.coverHigh, step = per ? PERISHABLE.priceMaxStep : D.maxStep;
+    if (cover > hi) p *= 1 - step * Math.min(1, (cover - hi) / hi);
+    else if (cover < lo) p *= 1 + step * Math.min(1, (lo - cover) / lo);
     state.prices[g] = clamp(p, b.floor, b.ceil);
     state.priceInfo[g] = { supply, demand, exportWeek, cover, floor: b.floor, ceil: b.ceil, export: b.export };
   }
