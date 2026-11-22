@@ -35,7 +35,7 @@ function enterpriseSheetHtml(only) {
     ['Ventes', fmt(w.sales * m) + ' / mois'],
     ['Marge réalisée', fmtSigned(margin(w) * m) + ' / mois', margin(w) < 0 ? 'neg' : 'pos'],
     ['Stock invendu', cargo(FACILITIES[only].output, e.unsold)],
-    ...(() => { const g = FACILITIES[only].output, c = recentUnitCost(e.ent), p = marketPrice(g); return c === null ? [] : [['Marge unitaire', `${fmtSigned(p - c)} <small>(prix ${fmt(p)} − coût ${fmt(c)})</small>`, p < c ? 'neg' : 'pos']]; })(),
+    ...(() => { const g = FACILITIES[only].output, c = recentUnitCost(e.ent), cv = variableUnitCost(e.ent), p = marketPrice(g); return c === null ? [] : [['Marge complète', `${fmtSigned(p - c)} <small>(prix ${fmt(p)} − coût complet ${fmt(c)})</small>`, p < c ? 'neg' : 'pos'], ['Marge variable', `${fmtSigned(p - cv)} <small>(prix ${fmt(p)} − coût d’une tonne de plus ${fmt(cv)})</small>`, p < cv ? 'neg' : 'pos']]; })(),
     ['Trésorerie', fmt(e.ent.cash), e.ent.cash < 0 ? 'neg' : ''],
     ['Avance du Trésor', fmt(e.ent.advance || 0), e.ent.advance > 0 ? 'neg' : ''],
   ]);

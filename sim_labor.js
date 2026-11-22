@@ -209,7 +209,7 @@ function staffAdjustMonth() {
     else if (famine || cover < S.coverLow) {
       if (f.fishCapped) continue; // pêcherie bridée par le quota ou le repos : le stock bas ne vient pas d'un manque de pêcheurs
       // La marge qui décide d'embaucher se calcule sur le coût normal du site (sans famine, fièvre, outils manquants ni formation) ; la famine embauche de toute façon
-      const c = normalUnitCost(e);
+      const c = normalOperatingCost(e); // coût d'exploitation normal (la partie 4 du lot R10 décide sur la marge variable)
       if (!famine && c !== null && marketPrice(g) - c <= 0) continue; // marge unitaire normale négative : on n'embauche pas
       const room = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => (free[q] || 0) / k)) + 1e-9);
       // Hausse : 10 % du maximum du site (pas de l'effectif actuel, qui part parfois de presque rien) ; jusqu'au maximum, selon les actifs libres

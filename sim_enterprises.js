@@ -434,7 +434,7 @@ function bookFigures(key, B, day) {
     return { kind: 'snt', cash: T.cash || 0, advance: T.advance || 0, capital: T.capital || 0, dividends: T.dividends || 0, stock: 0, enRoute: 0, assets: sntAssets(B, day),
       flows: { revenue: T.cum.revenue || 0, wages: T.cum.wages || 0, quay: b.quay || 0 }, capexCum: T.cum.carts || 0 };
   }
-  const e = state.enterprises[key], c = e.cum || emptyAccounts(), b = e.book || {}, uc = recentUnitCost(e);
+  const e = state.enterprises[key], c = e.cum || emptyAccounts(), b = e.book || {}, uc = operatingUnitCost(e);
   return { kind: 'ent', cash: e.cash || 0, advance: e.advance || 0, capital: e.capital || 0, dividends: e.dividends || 0,
     stock: Object.entries(e.unsold || {}).reduce((t, [g, q]) => t + Math.max(0, q) * Math.min(marketPrice(g), uc ?? marketPrice(g)), 0), enRoute: 0, assets: entAssets(key),
     flows: { sales: c.sales || 0, wages: c.wages || 0, inputs: c.inputs || 0, transport: c.transport || 0, wear: c.wear || 0, modern: b.modern || 0 }, capexCum: b.capex || 0 };

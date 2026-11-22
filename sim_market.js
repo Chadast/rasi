@@ -759,24 +759,36 @@ function domesticPricesWeek() {
     state.priceInfo[g] = { supply, demand, exportWeek, cover, floor: b.floor, ceil: b.ceil, export: b.export };
   }
 }
-// Coût de revient d'un producteur : salaires, intrants, transport, usure, sur ses 8 dernières semaines
-const recentUnitCost = e => { const H = e.ucHist || []; const q = H.reduce((t, x) => t + x.q, 0); return q >= 1e-6 ? H.reduce((t, x) => t + x.c, 0) / q : null; };
-// Coût normal : les mêmes charges divisées par ce que le site aurait produit sans les causes passagères (famine, fièvre, outils, formation)
-const normalUnitCost = e => { const H = e.ucHist || []; const q = H.reduce((t, x) => t + (x.n ?? x.q), 0); return q >= 1e-6 ? H.reduce((t, x) => t + x.c, 0) / q : null; };
-// Coût de revient moyen des producteurs d'un bien (pondéré par la production)
-function avgUnitCost(g) {
+// Coût d'un producteur, sur ses 8 dernières semaines (lot R10, partie 3), en deux parts :
+// - le coût VARIABLE d'une unité : ce que coûte une tonne de plus (intrants, usure, charroi, salaires des ouvriers qui ont travaillé) ;
+// - le coût COMPLET : en plus, les salaires payés sans travail (stock du site plein, quota, repos) et l'amortissement des sites
+//   (ce qu'il faudrait pour les rebâtir, sur ACCOUNTING.siteLifeYears ans). Une entrée de ucHist : c charges d'exploitation, v variable, a amortissement,
+//   q production, n production normale (sans les causes passagères : famine, fièvre, outils, formation).
+const ucSum = (e, k, q = 'q') => { const H = e.ucHist || []; const d = H.reduce((t, x) => t + (q === 'n' ? (x.n ?? x.q) : x.q), 0); return d >= 1e-6 ? H.reduce((t, x) => t + (k === 'v' ? (x.v ?? x.c) : k === 'full' ? x.c + (x.a || 0) : x.c), 0) / d : null; };
+const variableUnitCost = e => ucSum(e, 'v');                 // coût variable d'une unité (null sans production)
+const recentUnitCost = e => ucSum(e, 'full');                // coût complet d'une unité : celui que lit le joueur
+const normalUnitCost = e => ucSum(e, 'full', 'n');           // coût complet normal : les mêmes charges divisées par ce que le site aurait produit sans les causes passagères
+const normalVariableCost = e => ucSum(e, 'v', 'n');
+const operatingUnitCost = e => ucSum(e, 'c');                // charges d'exploitation d'une unité, sans amortissement (comptes annuels : valeur des stocks)
+const normalOperatingCost = e => ucSum(e, 'c', 'n');         // idem, sans les causes passagères
+// Coût de revient moyen des producteurs d'un bien (pondéré par la production) : complet, ou variable (une tonne de plus)
+function avgUnitCost(g, variable = false) {
   let c = 0, q = 0;
-  for (const e of sellersOf(g)) for (const x of e.ucHist || []) { c += x.c; q += x.q; }
+  for (const e of sellersOf(g)) for (const x of e.ucHist || []) { c += variable ? (x.v ?? x.c) : x.c + (x.a || 0); q += x.q; }
   return q >= 1e-6 ? c / q : null;
 }
 // Fin de semaine : les comptes de la semaine de chaque producteur entrent dans son coût de revient ; chaque mois, un point de courbe
 function producerCostsWeek() {
+  // Lot R10 : les salaires sans travail et l'amortissement de chaque producteur, tirés du compte de la semaine de ses sites
+  const siteWk = new Map();
+  for (const f of state.facilities) if (!f.ruin && f.wk) { const e = entOf(f), x = siteWk.get(e) || { idle: 0, amort: 0 }; x.idle += f.wk.idle || 0; x.amort += f.wk.amort || 0; siteWk.set(e, x); }
   for (const e of [...Object.values(state.enterprises), ...(state.firms || [])]) {
     e.soldHist = [e.soldWk || {}, ...(e.soldHist || [])].slice(0, STAFFING.salesWeeks); e.soldWk = {};
     const w = e.week; if (!w) continue;
     // Les autres biens du site (bétail du ranch, peaux de l'abattoir) comptent en équivalent du bien principal, à leur valeur : le coût de revient reste comparable à son prix
     const mainP = e.type && FACILITIES[e.type] ? marketPrice(FACILITIES[e.type].output) : 0, ex = mainP > 0 ? (w.extra || 0) / mainP : 0;
-    e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output + ex, n: (e.normalWk ?? w.output) + ex }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
+    const sw = siteWk.get(e) || { idle: 0, amort: 0 }, c = w.wages + w.inputs + w.transport + w.wear;
+    e.ucHist = [{ c, v: c - sw.idle, a: sw.amort, q: w.output + ex, n: (e.normalWk ?? w.output) + ex }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
     e.normalWk = 0;
   }
   // Lot R10 : le compte de chaque site sur ses 8 dernières semaines (ce qu'il a produit, ce que cela a coûté, dont les salaires sans travail)
