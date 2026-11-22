@@ -214,13 +214,13 @@ function commerceSummary() {
   html += '<div class="cols">';
 
   // Entrepôts et leurs réserves ; commandes spéciales (matériel, équipes)
-  html += '<div><h3>Entrepôts</h3><table class="grid"><tr><th>Entrepôt</th><th>Vocation</th><th>Rempli</th><th>Charrettes</th><th>Stock</th><th>Réserves</th></tr>';
+  html += '<div><h3>Entrepôts</h3>' + warehousePathNote() + '<table class="grid"><tr><th>Entrepôt</th><th>Vocation</th><th>Rempli</th><th>Charrettes</th><th>Stock</th><th>Biens et réserves</th></tr>';
   for (const w of warehouses()) {
     const stock = stockGoods().filter(g => (w.stock[g] || 0) >= 0.5).map(g => `${fmt(w.stock[g])} ${GOODS[g].unit} ${GOODS[g].name.toLowerCase()}`).join(', ') || 'vide';
-    const v = whVocationOf(w), resGoods = v === 'goods' ? (w.goods || []) : ['food', 'tools', 'sawnWood', 'limestone'];
-    const reserves = w.id === port.id ? stockGoods().map(g => `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ') : isPortDepot(w) ? '<small>port</small>' : v === 'collect' ? '<small>pas de réserve (collecte)</small>'
-      : resGoods.length ? resGoods.map(g =>
-      `${GOODS[g].name} <input type="number" min="0" step="5" value="${fmt((w.reserve || {})[g] || 0).replace(/\s/g, '')}" data-reserve="${w.id}" data-good="${g}" class="small">`).join(' ') : '<small>cochez ses biens</small>';
+    const v = whVocationOf(w);
+    // Un résumé et un bouton : les biens et les réserves se choisissent dans un volet, par catégorie (warehouseCardHtml)
+    const reserves = isPortDepot(w) && w.id !== port.id ? '<small>port</small>' : warehouseSummary(w)
+      + (v === 'collect' && !isPortDepot(w) ? '' : `<br>${button('card-open', 'Biens et réserves', `data-card="wh:${w.id}"`)}`);
     const carts = w.id === port.id ? `${fmt(w.carts || 0)} <small>(réserve de flotte)</small>`
       : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`;
     html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${warehouseVocationCell(w)}</td><td>${bar(Math.min(1, stockTons(w) / capacityOf(w)), `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t`)}</td>`

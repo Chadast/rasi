@@ -362,6 +362,8 @@ Déclarations : `expandCell`, `enterpriseSheetHtml`, `countriesHtml`, `marketFil
 
 Lot R2 : `merchantsHtml` (capacités des deux zones, files, commerçants) et `marketTradeHtml` (page « Échanges par marché », Commerce › Marché intérieur).
 
+Lot R2h : `WAREHOUSE_VOCATION_HELP`, `warehousePathNote`, `whCategories`, `warehouseSummary`, `warehouseVocationCell` et `warehouseCardHtml` (le volet « Biens et réserves », ouvert par `card-open` sur `wh:<id>` ; catégorie choisie par `wh-cat` dans `ui_actions.js`, branché dans `cardModalHtml` de `ui_catalog_projects.js`).
+
 ### `ui_contracts.js` (252 lignes)
 
 Sections : Contrats entre États, en cartes (Commerce › Contrats).

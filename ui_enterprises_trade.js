@@ -354,14 +354,65 @@ function tradePolicyHtml() {
   }
   return html + '</table>' + note(`Les réglages valent pour toute la famille. Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques de la famille, État compris, tiennent dans une valeur par mois (au prix mondial). Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. Douane vide : le taux général (${fmt(customsRate() * 100)} %), au plus ${fmt(customsMax() * 100)} % ; une douane plus haute relève aussi le plafond du prix intérieur. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays pour chaque bien de la famille, en plus des réserves des entrepôts. Couverture : le stock du pays en semaines de consommation (Économie, Bilan par bien ; il faut le siège de l’Économie).`);
 }
-// Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié (avec ses biens) ; un port suit la sienne (Ports et navires)
+// Ce que fait chaque vocation (vérifié dans whAccepts, takesOutput, outputDestination, merchantWarehouses et les sources des transports) :
+// la vocation décide de ce qui ENTRE dans l'entrepôt, pas de qui peut y PRENDRE
+const WAREHOUSE_VOCATION_HELP = {
+  mixed: 'Reçoit la production des sites voisins et garde les réserves que vous fixez. Les commerçants y achètent.',
+  collect: 'Reçoit la production des sites, rien d’autre : pas de réserves. Les commerçants n’y achètent pas.',
+  distrib: 'Garde les réserves que vous fixez, remplies par charrettes depuis le stock du pays ; ne reçoit pas la production des sites. Les commerçants y achètent.',
+  goods: 'Reçoit la production et garde les réserves des seuls biens choisis, aucun autre. Les commerçants y achètent ces biens.',
+};
+const warehousePathNote = () => ('<p class="sub">' + 'Qui envoie quoi où : un site envoie sa production à l’entrepôt le plus proche qui l’accepte et a de la place ; si aucun ne convient, elle reste sur le site. '
+  + 'La vocation décide de ce qui entre dans l’entrepôt, pas de qui peut y prendre : chantiers, camps et ateliers (une scierie, un ranch) se servent par charrettes dans tout entrepôt qui a du stock libre, et les commerçants achètent dans les entrepôts polyvalents, de distribution et dédiés (jamais en collecte). '
+  + 'Ce que les chantiers, camps et ateliers bâtis sur la case même de l’entrepôt attendent passe toujours. Un port suit la vocation de son port (Ports et navires).</p>');
+// Les catégories du volet « Biens et réserves » : les familles de biens (politique commerciale), plus « Autres biens » pour les stockables qui n'en ont pas
+function whCategories() {
+  const sg = stockGoods(), used = new Set();
+  const cats = Object.entries(TRADE_FAMILIES).map(([k, F]) => { const goods = F.goods.filter(g => sg.includes(g)); goods.forEach(g => used.add(g)); return { id: k, name: F.name, goods }; });
+  const rest = sg.filter(g => !used.has(g));
+  if (rest.length) cats.push({ id: 'other', name: 'Autres biens', goods: rest });
+  return cats.filter(c => c.goods.length);
+}
+// Résumé d'un entrepôt : ses biens (dédié) et ses réserves, par exemple « dédié : calcaire, briques · réserves : calcaire 40 t »
+function warehouseSummary(w) {
+  const v = whVocationOf(w), parts = [], short = (list, n = 4) => list.slice(0, n).join(', ') + (list.length > n ? ` et ${fmt(list.length - n)} autres` : '');
+  if (!portAt(w) && v === 'goods') parts.push('dédié : ' + ((w.goods || []).length ? short(w.goods.map(g => GOODS[g].name.toLowerCase())) : 'aucun bien choisi'));
+  if (!portAt(w) && v === 'collect') parts.push('collecte : pas de réserves');
+  else {
+    const res = Object.entries(w.reserve || {}).filter(([g, q]) => q > 0 && GOODS[g] && whAccepts(w, g, 'reserve')).map(([g, q]) => `${GOODS[g].name.toLowerCase()} ${fmt(q)} ${GOODS[g].unit}`);
+    parts.push(res.length ? 'réserves : ' + short(res) : 'aucune réserve');
+  }
+  return `<small>${parts.join(' · ')}</small>`;
+}
+// Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié ; un port suit la sienne (Ports et navires)
 function warehouseVocationCell(w) {
   const P = portAt(w);
   if (P) return `<small>port : ${PORT_VOCATIONS[vocationOf(P)].toLowerCase()}</small>`;
   const v = whVocationOf(w);
-  let html = `<select data-wh-vocation="${w.id}">${Object.entries(WAREHOUSE_VOCATIONS).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
-  if (v === 'goods') html += '<br>' + stockGoods().map(g => `<label class="small"><input type="checkbox" data-wh-good="${w.id}" data-good="${g}" ${(w.goods || []).includes(g) ? 'checked' : ''}> ${GOODS[g].name.toLowerCase()}</label>`).join(' ');
-  return html;
+  return `<select data-wh-vocation="${w.id}">${Object.entries(WAREHOUSE_VOCATIONS).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select><br><small>${WAREHOUSE_VOCATION_HELP[v]}</small>`;
+}
+// Le volet « Biens et réserves » d'un entrepôt (ou du port d'arrivée, pour ses réserves) : une catégorie, puis ses biens
+function warehouseCardHtml(id) {
+  const w = depotById(id);
+  if (!w || !w.warehouse) return '';
+  const P = portAt(w), arrival = w.id === portDepot().id, v = whVocationOf(w);
+  const pick = !P && v === 'goods', reserves = arrival || (!P && v !== 'collect');
+  if (!pick && !reserves) return '';
+  const cats = whCategories(), cat = cats.find(c => c.id === ui.whCat) || cats[0];
+  const chosen = g => !pick || (w.goods || []).includes(g);
+  const count = c => c.goods.filter(g => pick ? (w.goods || []).includes(g) : ((w.reserve || {})[g] || 0) > 0).length;
+  let html = `<div class="card wide wh-card">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<div class="card-head"><b>Biens et réserves : ${w.name}</b> <small>(${cellName(w)}${P ? ', entrepôt du port d’arrivée' : ' · ' + WAREHOUSE_VOCATIONS[v].toLowerCase()})</small></div>`;
+  html += `<p><small>${P ? 'Le port garde en réserve, en plus de ce qui passe, les quantités fixées ici ; il ne les vend pas.' : WAREHOUSE_VOCATION_HELP[v]} ${pick ? 'Cochez les biens que l’entrepôt reçoit et garde' : ''}${pick && reserves ? ' ; puis' : ''}${reserves ? `${pick ? '' : ' Fixez'} la réserve minimale de chaque bien (la Société nationale la remplit)` : ''}.</small></p>`;
+  html += `<div class="wh-cats">${cats.map(c => button('wh-cat', `${c.name}${count(c) ? ` (${fmt(count(c))})` : ''}`, `data-cat="${c.id}" class="${c === cat ? 'active' : ''}"`)).join(' ')}</div>`;
+  html += `<table class="grid"><tr><th>Bien</th>${pick ? '<th>Reçu et gardé</th>' : ''}${reserves ? '<th>Réserve</th>' : ''}<th>En stock</th></tr>`;
+  for (const g of cat.goods) {
+    const on = chosen(g), q = Math.round((w.reserve || {})[g] || 0);
+    html += `<tr><td>${GOODS[g].name}</td>`
+      + (pick ? `<td><input type="checkbox" data-wh-good="${w.id}" data-good="${g}" ${on ? 'checked' : ''}></td>` : '')
+      + (reserves ? `<td>${on ? `<input type="number" min="0" step="5" value="${q}" data-reserve="${w.id}" data-good="${g}" class="small"> <small>${GOODS[g].unit}</small>` : '<small>—</small>'}</td>` : '')
+      + `<td>${fmt(Math.max(0, w.stock[g] || 0))} <small>${GOODS[g].unit}</small></td></tr>`;
+  }
+  return html + '</table></div>';
 }
 // Vocation d'un port : polyvalent, import, export (avec ses biens)
 const exportableGoods = () => [...new Set(Object.keys(FACILITIES).flatMap(goodsOfType))].filter(g => GOODS[g] && !GOODS[g].well && !GOODS[g].noTrade);

@@ -76,6 +76,7 @@ function onAction(btn) {
     case 'research-filter': ui.researchFilter = btn.dataset.filter; break;
     case 'card-open': ui.cardOpen = btn.dataset.card; break;
     case 'card-close': ui.cardOpen = null; break;
+    case 'wh-cat': ui.whCat = btn.dataset.cat; break;
     case 'pick-site': return startPick({ kind: 'site', projectId: id, line: btn.dataset.line !== undefined ? Number(btn.dataset.line) : 0 });
     case 'order-add': return startPick({ kind: 'site', projectId: id, line: 'new' }); // une case de plus au bon de commande
     case 'order-remove': { const p = projectById(id), L = orderLines(p); if (L.length > 1) L.splice(Number(btn.dataset.line), 1); orderSync(p); placeStone(p); break; }

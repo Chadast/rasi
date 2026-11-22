@@ -24,6 +24,7 @@ function cardModalHtml() {
   const [kind, id] = ui.cardOpen.split(':');
   const rec = kind === 'rec' && (state.recs || []).find(r => r.id === Number(id));
   const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, null, true) : rec ? recCardHtml(rec, true)
+    : kind === 'wh' ? warehouseCardHtml(Number(id))
     : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true)
     : kind === 'contract' ? (x => x ? contractCard(x, true) : '')(stateContracts().find(x => contractKey(x) === id)) : '';
   if (!html) { ui.cardOpen = null; return ''; }
@@ -85,6 +86,10 @@ function buildingSpecs(type) {
     const m = tpl.ministry;
     if (MINISTRY_HQ.peripheral[m]) out.push(`<b>Effet</b> : le ministère ${bureauName(m)} n’existe qu’avec ce bâtiment`);
     else out.push(`<b>Effet</b> : sans lui, le ministère ${bureauName(m)} agit à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${m === 'works' ? ` ; avec lui, les équipes de chantier passent de ${fmt(WORKS.crewPerSite)} à ${fmt(WORKS.crewPerSiteHq)} ouvriers` : ''}`);
+  }
+  if (eff.reserveAgency) {
+    const ok = b => b ? '✓' : '✗';
+    out.push(`<b>Conditions</b> : ${ok(hqBuilt('commerce'))} le bureau du commerce bâti ; ${ok(!reserveState().agency)} une seule agence ; sur un bourg officiel ou la capitale (✗ : il manque). Sur la case choisie, « Accès » dit ce qui l’empêche.`);
   }
   if (eff.town) {
     out.push(`<b>Lots à bâtir</b> : ${fmt(TOWN.housing)} places de logement (un hameau sans urbanisme : ${fmt(HOUSING.unplannedLots)})`);
@@ -156,7 +161,8 @@ function catalogHtml() {
     const tpl = PROJECTS[type];
     if (tpl.hidden || (tpl.needsAgency && !reserveState().agency)) continue;
     if (filter && (mode === 'cat' ? tpl.cat : tpl.ministry) !== filter) continue;
-    if (here && tpl.kind !== 'road' && siteError(tpl, here)) continue;
+    // L'agence de la réserve reste au catalogue même quand la case choisie ne convient pas : la fiche dit pourquoi
+    if (here && tpl.kind !== 'road' && siteError(tpl, here) && !(tpl.effect && tpl.effect.reserveAgency)) continue;
     const taken = !tpl.repeatable && state.projects.some(p => p.type === type);
     const est = templateEstimate(tpl);
     const site = here || (tpl.kind === 'road' ? null : defaultSite(tpl));
