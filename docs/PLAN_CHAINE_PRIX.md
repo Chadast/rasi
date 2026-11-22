@@ -1,6 +1,18 @@
 # Assainir la chaîne de prix : marge et rentabilité (proposition du 22 novembre 2026)
 
-Document de conception : rien n'est changé dans le code. Il complète `docs/PLAN_REGULATEURS.md` (lots G0 à G5) et `docs/AUDIT_CHAINE_COMMERCIALE.md` (point 6, oscillation). Chaque lot attend la validation de l'auteur.
+Document de conception : rien n'est changé dans le code. Il décrit, avec `docs/PLAN_REGULATEURS.md`, le lot **R10 « Prix, marges et régulateurs »** du plan de reprise (`docs/PLAN_REPRISE.md`, qui donne l'ordre des parties), et complète `docs/AUDIT_CHAINE_COMMERCIALE.md` (point 6, oscillation). 
+
+## Décisions de l'auteur (22 novembre 2026)
+
+Rapportées par la session maîtresse ; elles priment sur le reste du document.
+
+1. **La cause des coûts doublés, ce sont les outils.** L'auteur : « le problème pour le bois brut et les vivres qui ont doublé, c'est les outils. C'est rien d'autre […] un gros problème de sourcing d'outils que je résous tout simplement par un niveau d'importation d'outils. Donc c'est pas grave ». En jouant, il importe un stock d'outils dès que le Commerce est fondé, puis prend un contrat régulier une fois les Relations extérieures ouvertes. La partie jouée du lot T ne le fait pas : ses chiffres de coût exagèrent. La question de partie 1 (sous-emploi payé ou transport ?) est donc tranchée, et ce n'est ni l'un ni l'autre. **partie 1 ne se garde que pour voir la chaîne** (la page), pas pour enquêter. Le scénario du lot T doit importer des outils comme l'auteur avant de servir de mesure des coûts.
+2. **Principe retenu : les commerçants jouent avec le stock, les producteurs jouent avec leur marge.** L'auteur : « j'aime même l'idée que les retailers jouent avec le stock et que les producteurs jouent avec leur marge ». Le prix suit le stock (partie 6) ; les décisions des producteurs suivent la marge (partie 4).
+3. **Règle nouvelle : à court de trésorerie, un producteur met des ouvriers au chômage technique au lieu de réduire l'emploi.** L'auteur : « quand ils sont à court de trésorerie, au lieu de réduire l'emploi, ils passent au chômage technique ». Concrètement :
+   - les ouvriers concernés ne sont plus payés, mais le site garde ses postes ;
+   - ils reviennent en premier quand la caisse le permet, comme le chômage technique actuel des ateliers sans intrants (`TECH_IDLE_WEEKS`) ;
+   - cette règle remplace l'autocontrôle (−10 à −25 % de l'effectif quand l'entreprise vit d'avances, `selfControlCut`) et le « ramené à ce que ses ventes paient » du robinet fermé (`tapCut`) ; voir `docs/PLAN_REGULATEURS.md`.
+
 
 ## Le constat : le jeu pilote par les stocks, presque jamais par la marge
 
@@ -46,7 +58,7 @@ Une chaîne de prix lisible, de bout en bout, et des décisions prises sur la ma
 
 ## Les lots
 
-### Lot P0 : voir la chaîne (aucun changement de règle)
+### R10, partie 1 : voir la chaîne (aucun changement de règle)
 
 Une page « Chaîne de prix » à l'Économie › Production et coûts. Elle peut remplacer la partie « prix réel » de la Structure des coûts (une information, une page).
 
@@ -66,7 +78,7 @@ Le compte rendu de la partie jouée (lot T) reçoit une colonne « marge » par 
 
 **Il faut faire ce lot d'abord** : il tranche entre les causes 1 et 2 avec des chiffres, avant toute règle.
 
-### Lot P1 : ne payer que le travail fait, partout
+### R10, partie 3 (à décider) : ne payer que le travail fait, partout
 
 Un site primaire qui ne peut pas produire (stock du site plein, aucune charrette pour le vider) fait comme un atelier : au bout d'une semaine, les ouvriers sans travail **rentrent chez eux** (chômage technique, comme `TECH_IDLE_WEEKS` pour les ateliers sans intrants) et ne sont plus payés. Ils reviennent quand le site peut de nouveau produire, s'ils sont disponibles.
 
@@ -74,7 +86,7 @@ Pas de changement pour les causes passagères qui ralentissent sans arrêter (ou
 
 C'est la règle des ateliers étendue aux autres sites. Elle ne crée aucun réglage nouveau.
 
-### Lot P2 : le coût en deux parts
+### R10, partie 3 : le coût en deux parts
 
 Chaque producteur tient sur 8 semaines :
 - son **coût variable unitaire** : intrants, usure, transport, salaires des ouvriers qui ont produit ;
@@ -82,49 +94,34 @@ Chaque producteur tient sur 8 semaines :
 
 `recentUnitCost` devient le coût complet ; `normalUnitCost` reste le coût complet sans les causes passagères. Ce que le joueur lit ne change pas de nom, il gagne une colonne.
 
-### Lot P3 : décider sur la marge
+### R10, partie 4 : décider sur la marge
 
-C'est ce lot qui fait entrer la rentabilité dans le jeu. Il se fond avec le lot G2 (effectif cible) de `PLAN_REGULATEURS.md`, un seul lot pour les deux.
+C'est cette partie qui fait entrer la rentabilité dans le jeu ; elle comprend l'effectif cible décrit dans `PLAN_REGULATEURS.md`.
 
-- **Produire ou pas** (court terme, chaque semaine) : si le prix départ site est sous le **coût variable**, le site produit au minimum (son plancher, ou zéro en privé) et garde ses ouvriers inscrits sans les payer, comme en P1. Un producteur ne vend jamais à perte sur ce qu'il lui en coûte de produire une tonne de plus. Ce n'est pas un plancher de prix : le prix continue de baisser si le stock reste. La production s'arrête, et c'est l'arrêt de la production qui fait remonter le prix.
-- **Combien d'ouvriers** (chaque mois) : l'effectif cible de G2, mais un ouvrier de plus n'est embauché que s'il **rapporte plus qu'il ne coûte** : sa production × (prix départ site − coût variable hors salaire) > son salaire. C'est le calcul des contremaîtres du lot R6 (`foremenWanted`), appliqué à tous les ouvriers. Le stock n'est plus qu'une limite physique (stock du site plein), plus un signal d'embauche.
-- **Grandir ou pas** (au moment d'investir) : on agrandit si la marge **complète** attendue rembourse le chantier dans un délai donné (proposé : 5 ans), et si la capacité installée est sous la demande attendue (G3). Ce test remplace « 3 mois de marge positive » et « le stock s'accumule ».
+- **Produire ou pas** (court terme, chaque semaine) : si le prix départ site est sous le **coût variable**, le site produit au minimum (son plancher, ou zéro en privé) et garde ses ouvriers inscrits sans les payer, comme en partie 3. Un producteur ne vend jamais à perte sur ce qu'il lui en coûte de produire une tonne de plus. Ce n'est pas un plancher de prix : le prix continue de baisser si le stock reste. La production s'arrête, et c'est l'arrêt de la production qui fait remonter le prix.
+- **Combien d'ouvriers** (chaque mois) : l'effectif cible de partie 4, mais un ouvrier de plus n'est embauché que s'il **rapporte plus qu'il ne coûte** : sa production × (prix départ site − coût variable hors salaire) > son salaire. C'est le calcul des contremaîtres du lot R6 (`foremenWanted`), appliqué à tous les ouvriers. Le stock n'est plus qu'une limite physique (stock du site plein), plus un signal d'embauche.
+- **Grandir ou pas** (au moment d'investir) : on agrandit si la marge **complète** attendue rembourse le chantier dans un délai donné (proposé : 5 ans), et si la capacité installée est sous la demande attendue (partie 5). Ce test remplace « 3 mois de marge positive » et « le stock s'accumule ».
 - **Rester ou fermer** : une société privée ferme après 6 mois de marge complète négative (comme aujourd'hui). Une entreprise publique dans ce cas ne ferme pas seule : un **dossier** des Participations publiques propose de subventionner le site (une ligne au budget, visible), de le réduire, ou de le fermer. La perte devient un choix du joueur, et non plus une avance automatique que les régulateurs (autocontrôle, robinet) viennent corriger après coup.
 
-### Lot P4 : le transport dans le prix
+### R10, partie 4 : le transport dans le prix
 
-Deux options. **Recommandation : l'option A d'abord**, l'option B seulement si P0 montre que la distance reste la cause principale après P1.
+Deux options. **Recommandation : l'option A d'abord**, l'option B seulement si partie 1 montre que la distance reste la cause principale après partie 3.
 
-- **A (léger)** : le **prix départ site** = prix national − transport jusqu'au dépôt qui prend la production. Le producteur le voit et décide sur lui (P3). Le prix national ne change pas. On ne change rien au calcul, seulement à ce que le producteur regarde pour décider : aujourd'hui il paie déjà ce transport, mais sans en tenir compte.
+- **A (léger)** : le **prix départ site** = prix national − transport jusqu'au dépôt qui prend la production. Le producteur le voit et décide sur lui (partie 4). Le prix national ne change pas. On ne change rien au calcul, seulement à ce que le producteur regarde pour décider : aujourd'hui il paie déjà ce transport, mais sans en tenir compte.
 - **B (plus lourd)** : un **plafond import rendu au marché** (parité au port + charroi du port jusqu'au marché qui achète), donc un prix plus haut à l'intérieur qu'au port pour un bien qui s'importe. Une production de l'intérieur y gagne une protection naturelle. Il faut alors un prix par marché (capitale, bourgs), donc une demande et une couverture par marché, ce qui touche le lot R2b (commerçants qui achètent aux entrepôts).
 
-### Lot P5 : la marge du producteur dans la chaîne
+### R10, partie 5 : la marge du producteur dans la chaîne
 
-Quand la Société nationale revend (coût rendu + 5 %) et que le commerçant revend (+ 8 %), le producteur local vend, lui, au prix intérieur. Il faut vérifier, sur la page de P0, que la chaîne ne fait pas payer au ménage un bien local plus cher que le même bien importé. Si c'est le cas, on corrige la marge de l'intermédiaire, jamais celle du producteur.
+Quand la Société nationale revend (coût rendu + 5 %) et que le commerçant revend (+ 8 %), le producteur local vend, lui, au prix intérieur. Il faut vérifier, sur la page de partie 1, que la chaîne ne fait pas payer au ménage un bien local plus cher que le même bien importé. Si c'est le cas, on corrige la marge de l'intermédiaire, jamais celle du producteur.
 
 Un **objectif de rentabilité** par entreprise publique, réglé aux Participations publiques (proposé : marge complète d'au moins 5 % du chiffre d'affaires), et la page dit lesquelles l'atteignent. C'est l'indicateur que le joueur suit, au lieu des avances.
 
 ## Lien avec le référentiel de l'auteur
 
-Le référentiel du 21 novembre 2026 dit : un bien de premier rang est normalement rentable, un bien de deuxième rang limite rentable, et au-delà c'est la recherche qui les débloque. Après P1 et P2, le compte rendu du lot T doit le vérifier chaque année :
+Le référentiel du 21 novembre 2026 dit : un bien de premier rang est normalement rentable, un bien de deuxième rang limite rentable, et au-delà c'est la recherche qui les débloque. Après partie 3 et partie 3, le compte rendu du lot T doit le vérifier chaque année :
 - **marge complète des biens de premier rang positive** sur un site bien placé ;
 - **marge des biens de deuxième rang autour de zéro** ;
 - **fer, outils et savon en perte** jusqu'à la recherche.
 
-Si un bien de premier rang reste en perte, la page de P0 dit pourquoi (transport, outils, sous-emploi), et on corrige la cause, pas le prix.
+Si un bien de premier rang reste en perte, la page de partie 1 dit pourquoi (transport, outils, sous-emploi), et on corrige la cause, pas le prix.
 
-## Ordre proposé
-
-P0, puis P1 (petit, sans réglage), puis P2. Ensuite P3 avec G2, puis P4 option A avec P3. P4 option B et P5 viennent après une partie jouée.
-
-Ce plan remplace la piste contre l'oscillation de R10, comme le lot G4.
-
-## Questions à l'auteur
-
-1. P0 d'abord, pour trancher avec des chiffres entre le sous-emploi payé et le transport ?
-2. P1 : un site primaire qui ne peut pas produire renvoie ses ouvriers (non payés) au bout d'une semaine, comme un atelier sans intrants. D'accord ?
-3. P3 : « un producteur ne vend jamais sous son coût variable » (il réduit la production, le prix n'a toujours pas de plancher). Est-ce compatible avec ta règle « le coût de revient n'est pas un plancher » ?
-4. P3 : une entreprise publique en perte complète depuis 6 mois fait l'objet d'un dossier (subventionner, réduire, fermer) au lieu d'avances automatiques. D'accord ?
-5. P3 : délai de remboursement pour grandir : 5 ans ?
-6. P4 : l'option A (prix départ site) suffit-elle au début ?
-7. P5 : objectif de rentabilité des entreprises publiques : 5 % du chiffre d'affaires ?

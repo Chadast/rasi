@@ -47,11 +47,9 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R6 | Démographie (naissances, décès, enfants par âge qui deviennent actifs), formation des N en Q en 6 mois, et encadrement : plus de Q permanents dans les sites, contremaîtres au-delà de 10 N (−1 % par N non encadré, au plus −50 % ; bonus de 2 %) ; remplace R9b | archive et tes décisions | R0 (peut tourner avec R5 : fichiers séparés) | rien : consigne complète (18 ans le 21 novembre ; deux tiers d'enfants, bourse de formation, 1 départ par mois, encadrement le 22 novembre) |
 | R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre (une frise par arbre) | archive | R6 | rien : lancé le 22 novembre avec les cinq propositions de la section R7 (l'auteur peut en changer pendant le lot) |
 | R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | rien : tout est décidé le 22 novembre (déblocage, seuil, dossier, plafonds ; stock de sécurité laissé à la Société nationale ; dépense en capital) |
-| R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
+| R10 | Prix, marges et régulateurs : les commerçants règlent leur prix sur le stock, les producteurs décident sur leur marge ; 1 mesurer et voir la chaîne de prix ; 2 une perspective par bien ; 3 coût variable et coût complet ; 4 les producteurs décident sur leur marge (effectif, production, croissance ; chômage technique quand la caisse manque) ; 5 la caisse des entreprises en cascade ; 6 le prix seul sur le stock ; 7 les signaux privés ; 8 les biens périssables | `docs/PLAN_REGULATEURS.md`, `docs/PLAN_CHAINE_PRIX.md`, audit de la chaîne commerciale | R6 | les décisions demandées dans la discussion (pas dans les documents) |
 | R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser ; le délai d'une commande par mer, aller commander puis traverser, vient avec R1b : Bahari 8 semaines), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
-| G0-G5 | Allègement des régulateurs : mesurer, une perspective par bien, effectif cible, cascade de la caisse, prix seul sur le stock, signaux privés (remplace la piste contre l'oscillation de R10) | `docs/PLAN_REGULATEURS.md` | R6 | tes réponses aux 6 questions |
-| P0-P5 | Chaîne de prix : voir la chaîne, ne payer que le travail fait, coût variable et complet, décider sur la marge (avec G2), transport dans le prix, marge du producteur | `docs/PLAN_CHAINE_PRIX.md` | G0 | tes réponses aux 7 questions |
-| D1-D6 | Ministère de la Défense | `docs/V3_DEFENSE.md` | R9a, R11 pour l'écran | tes réponses aux 8 questions |
+| R13 | Ministère de la Défense (anciennement D1 à D6) | `docs/V3_DEFENSE.md` | R9a, R11 pour l'écran | tes réponses aux 8 questions |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -557,9 +555,20 @@ R6 se commite en trois fois, une par partie vérifiée : démographie (points 1 
 
 Nouveautés 9, 10, 11 : places durables en briques en ville ; l'administration achète des biens de consommation et du bois scié pour **20 %** de son fonctionnement ; la réserve stratégique nationale, d'après `docs/RESERVE_STRATEGIQUE.md` (qui la tient, biens, remplissage, condition de déblocage, prix de sortie, rotation des vivres, comptes, page), dont toutes les questions sont tranchées (le stock de sécurité de la politique commerciale reste le stock commercial de la Société nationale, sans fusion ; une dépense de la réserve est une dépense en capital). **Les quatre plafonds annuels aux Finances** (décision du 22 novembre), sur une page Finances › Budget › « Plafonds annuels », chacun avec les trois modes du plafond des Travaux publics (`WORKS_CAP_MODES`) : Travaux publics (le réglage quitte les Travaux publics, qui gardent une ligne et un lien), robinet des entreprises publiques (déjà aux Finances), **recherche** (nouveau ; proposé : plafond atteint, aucun nouveau programme et les programmes en cours suspendus, équipes rendues, reprise au 1er janvier, comme les chantiers) et **réserve stratégique** (nouveau). Fichiers : `sim_households`, `sim_finance`, `sim_logistics`, `sim_trade`.
 
-### R10 — Prix intérieurs
+### R10 — Prix, marges et régulateurs
 
-D'abord les séries : 10 ans de partie sans joueur, chaque semaine le prix, la couverture et l'effectif des vivres, du bois scié et du poisson, en CSV pour toi. Ensuite, la piste que tu choisis (`docs/AUDIT_CHAINE_COMMERCIALE.md`, point 6), et les biens périssables de l'archive (nouveauté 13). Fichiers : `sim_market`, `sim_enterprises`, `data_freight_logistique_commerce_prix`.
+**Principe (décision de l'auteur, 22 novembre 2026)** : les commerçants règlent leur prix sur le stock, les producteurs décident sur leur marge. À court de trésorerie, un producteur met des ouvriers au chômage technique au lieu de réduire l'emploi. Les coûts doublés du bois brut et des vivres dans la partie jouée viennent des outils manquants (la partie n'en importait pas, contrairement à l'auteur), pas d'un défaut des prix. Détail : `docs/PLAN_REGULATEURS.md` et `docs/PLAN_CHAINE_PRIX.md` ; les consignes complètes de chaque partie s'écrivent ici avant son code.
+
+1. **Mesurer et voir la chaîne de prix** : 10 ans sans joueur et la partie jouée (qui importe des outils comme l'auteur), en CSV, comme référence ; une page « Chaîne de prix » de l'étranger au ménage, site par site, avec la marge.
+2. **Une perspective par bien** : une seule fonction (demande attendue, capacité, production, stock, couverture) lue par toutes les règles et les pages.
+3. **Coût variable et coût complet** séparés pour chaque producteur.
+4. **Les producteurs décident sur leur marge** : pas de production sous le coût variable, un ouvrier de plus seulement s'il rapporte plus que son salaire, croissance si la marge complète rembourse le chantier ; chômage technique quand la caisse manque (remplace l'autocontrôle et le robinet qui réduit l'emploi) ; décision sur le prix départ site (transport déduit).
+5. **La caisse des entreprises en cascade** : avance, réserve, dividende, fonds d'investissement, surplus au Trésor (remplace la distribution exceptionnelle, la répartition annuelle et le programme d'expansion) ; objectif de rentabilité des entreprises publiques.
+6. **Le prix seul sur le stock** : vérifier que l'oscillation prix-effectifs disparaît.
+7. **Les signaux privés** lisent la perspective par bien.
+8. **Les biens périssables** de l'archive (nouveauté 13).
+
+Fichiers : `sim_market`, `sim_labor`, `sim_enterprises`, `sim_production`, `sim_private`, `data_production`, `data_freight_logistique_commerce_prix`.
 
 ### Plus tard — Mise à jour du capital (idées de l'auteur, 22 novembre, à concevoir)
 

@@ -1,6 +1,10 @@
 # Plan d'allègement des régulateurs (proposition du 22 novembre 2026)
 
-Document de conception : rien n'est changé dans le code. Chaque lot attend la validation de l'auteur.
+Document de conception : rien n'est changé dans le code. Il décrit, avec `docs/PLAN_CHAINE_PRIX.md`, le lot **R10 « Prix, marges et régulateurs »** du plan de reprise (`docs/PLAN_REPRISE.md`), qui donne l'ordre des parties.
+
+## Décision de l'auteur (22 novembre 2026)
+
+**À court de trésorerie, un producteur met des ouvriers au chômage technique au lieu de réduire l'emploi** (« quand ils sont à court de trésorerie, au lieu de réduire l'emploi, ils passent au chômage technique »). Les ouvriers concernés ne sont plus payés, le site garde ses postes, et ils reviennent en premier quand la caisse le permet, comme le chômage technique des ateliers sans intrants (`TECH_IDLE_WEEKS`). Cette règle remplace l'autocontrôle (`selfControlCut`, −10 à −25 % quand l'entreprise vit d'avances) et le « ramené à ce que ses ventes paient » du robinet fermé (`tapCut`) ; la contrainte de caisse de la partie 4 ci-dessous prend cette forme.
 
 ## Le constat
 
@@ -49,7 +53,7 @@ Les deux dernières lignes sont claires et ne posent pas de problème : on n'y t
 
 ## Les lots
 
-### Lot G0 : mesurer d'abord (aucun changement du jeu)
+### R10, partie 1 : mesurer d'abord (aucun changement du jeu)
 
 C'est la première étape de R10, élargie. On fait tourner une partie sans joueur sur 10 ans (et la partie jouée du lot T sur 3 ans), avec un CSV par semaine et par bien :
 - prix, stock, couverture, effectif voulu et pourvu, production, ventes ;
@@ -58,7 +62,7 @@ C'est la première étape de R10, élargie. On fait tourner une partie sans joue
 
 Le compte rendu montre l'amplitude et la période des oscillations, et les régulateurs qui ne servent jamais. **Ce relevé sert de référence** : chaque lot suivant refait la même partie et doit faire au moins aussi bien.
 
-### Lot G1 : une perspective par bien
+### R10, partie 2 : une perspective par bien
 
 `goodOutlook(g)` remplace les morceaux dispersés :
 - `producerCover` ;
@@ -68,9 +72,9 @@ Le compte rendu montre l'amplitude et la période des oscillations, et les régu
 - `marketUnmetMonthlyValue` ;
 - `installedBalance` / `goodsBalance`.
 
-Les règles existantes lisent la perspective au lieu de leurs propres calculs, **sans changer leurs seuils**. Les écarts de comportement doivent rester petits (comparés à G0). Économie › Bilan par bien affiche la perspective telle quelle : ce que voit le joueur est ce que décident les entreprises.
+Les règles existantes lisent la perspective au lieu de leurs propres calculs, **sans changer leurs seuils**. Les écarts de comportement doivent rester petits (comparés à partie 1). Économie › Bilan par bien affiche la perspective telle quelle : ce que voit le joueur est ce que décident les entreprises.
 
-### Lot G2 : l'effectif cible
+### R10, partie 4 : l'effectif cible
 
 Une seule règle remplace la couverture 2 à 6 semaines, la famine et l'autocontrôle.
 
@@ -90,7 +94,7 @@ Ce qui disparaît pour le joueur :
 - l'alerte « vit d'avances » devient une ligne de la fiche (« effectif ramené à ce que ses ventes paient ») ;
 - le journal dit « cible N, effectif X → Y ».
 
-### Lot G3 : la cascade de la caisse
+### R10, partie 5 : la cascade de la caisse
 
 Chaque mois, pour chaque entreprise publique (Société nationale et Société de transport comprises), dans cet ordre :
 1. rembourser l'avance du Trésor ;
@@ -103,15 +107,15 @@ Cette cascade remplace la distribution exceptionnelle, la répartition annuelle 
 
 **Décision en croissance** : la seule condition de marché est que la capacité installée soit sous la demande attendue (couverture sous 100 % pour grandir, au-delà de 125 % on s'arrête). Elle remplace la marge sur 3 mois et le stock qui s'accumule. Les conditions physiques restent (actifs libres, matériaux, terre, gisement).
 
-### Lot G4 : le prix seul sur le stock
+### R10, partie 6 : le prix seul sur le stock
 
-Avec G2, l'emploi ne suit plus les seuils du stock. On vérifie sur le relevé de G0 que l'oscillation baisse. Si elle reste, deux pistes (une seule sera retenue, au choix de l'auteur) :
+Avec partie 4, l'emploi ne suit plus les seuils du stock. On vérifie sur le relevé de partie 1 que l'oscillation baisse. Si elle reste, deux pistes (une seule sera retenue, au choix de l'auteur) :
 - élargir la bande neutre du prix (par exemple 3 à 8 semaines) ;
 - ou rendre le pas proportionnel à l'écart, sans palier.
 
 C'est la « piste contre l'oscillation » de R10 : ce lot la remplace.
 
-### Lot G5 : les signaux privés
+### R10, partie 7 : les signaux privés
 
 `privateSignals` lit la perspective : l'investisseur voit le manque entre capacité et demande attendue, moins les invendus, les chantiers et les dossiers en attente. Les sept signaux deviennent les composantes de la demande attendue, montrées sur la page « Signaux d'investissement ». On ne garde plus seulement le plus fort.
 
@@ -120,25 +124,17 @@ C'est la « piste contre l'oscillation » de R10 : ce lot la remplace.
 | Retiré | Remplacé par |
 |---|---|
 | `STAFFING.coverLow`, `coverHigh`, `step` | `STAFFING.targetGap` (¼), `stockTargetWeeks`, `stockDrainMonths` |
-| `SELF_CONTROL` (3 réglages) | la contrainte de caisse de G2 |
+| `SELF_CONTROL` (3 réglages) | la contrainte de caisse de partie 4 |
 | la famine dans `staffAdjustMonth` | le manque de vivres dans la demande attendue |
 | `ENTERPRISE.exceptionalMonths`, `exceptionalShare`, `investMonths`, `maxStockMonths`, `reserveMonths` | `ENTERPRISE.reserveMonths` (charges), `fundCapMonths` |
-| `ANNUAL_PAYOUT` (6 réglages), programme d'expansion annuel | la cascade de G3 |
+| `ANNUAL_PAYOUT` (6 réglages), programme d'expansion annuel | la cascade de partie 5 |
 | `CONSTRUCTION_DEMAND.coverLow` et `coverHigh` réservés aux matériaux | les mêmes seuils pour tous les biens, dans `goodOutlook` |
 
 En tout, une vingtaine de réglages et quatre mécanismes disparaissent. Il en reste environ huit, chacun avec un rôle qu'on peut nommer.
 
 ## Ordre et dépendances
 
-G0, puis G1, puis G2 et G3 (fichiers voisins : à faire l'un après l'autre), puis G4, puis G5.
+L'ordre des parties est celui de R10 dans `docs/PLAN_REPRISE.md`.
 
-À placer avant les nouveaux systèmes de la V3 qui ajouteraient des régulateurs : régime des salaires, entreprises de travaux, réserve stratégique (R8). Chaque lot se compare à G0 et monte `VERSION` s'il change l'état sauvegardé (par exemple le fonds d'investissement de G3, que la migration remplit avec le budget d'expansion déjà bloqué).
+À placer avant les nouveaux systèmes de la V3 qui ajouteraient des régulateurs : régime des salaires, entreprises de travaux, réserve stratégique (R8). Chaque lot se compare à partie 1 et monte `VERSION` s'il change l'état sauvegardé (par exemple le fonds d'investissement de partie 5, que la migration remplit avec le budget d'expansion déjà bloqué).
 
-## Questions à l'auteur
-
-1. L'ordre « mesurer d'abord » (G0) avant tout changement te convient-il ?
-2. Effectif cible : combler un quart de l'écart par mois, ou une autre vitesse ?
-3. La famine fondue dans la demande des vivres : les fermes embaucheraient en proportion du manque, plus d'un coup de 10 % par mois. D'accord ?
-4. La cascade de la caisse : la répartition annuelle et le programme d'expansion disparaissent. Veux-tu garder un rendez-vous annuel visible (au 1er janvier, un bilan de la cascade de l'année aux Participations), ou le bilan mensuel suffit-il ?
-5. Le plafond du fonds d'investissement : 6 mois de chiffre d'affaires, comme la distribution exceptionnelle d'aujourd'hui ?
-6. Les régulateurs que G0 montrera inutiles : les retirer sans autre décision, ou te les présenter d'abord ?
