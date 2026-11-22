@@ -126,3 +126,21 @@ Chaque mise à jour apporte de nouveaux produits. Pour celle-ci : le **coton et 
 **Capital et États étrangers** : l'entrée d'un État étranger au capital d'un conglomérat, **au-delà de 5 %**, doit être validée sur demande du ministère des Finances.
 
 **Noms** : fini les « ferme privée F17 ». Un site porte le **nom de son propriétaire**, le **nom anglais du secteur** et un numéro avec une lettre, par exemple « James Wood 18A », « 18B ».
+
+### Ce que le jeu garde des propriétaires aujourd'hui (vérifié dans le code, 22 novembre)
+
+- Chaque chef a une **fortune**, donnée affichée seulement, tirée au hasard à la création (`sim_labor.js` : 1 500 à 9 500 pour une société privée) ; elle ne bouge pas.
+- Ce qu'une société privée verse à ses propriétaires va dans **une caisse unique** de tout le groupe des fondateurs (`state.ownersCash`), pas à un propriétaire précis.
+- Après le remboursement du prêt, le journal dit que les propriétaires « peuvent réinvestir l'épargne dans une autre affaire », mais aucune mécanique ne suit.
+
+Des conglomérats distincts, chacun avec sa caisse commune et sa fortune, demandent donc **une caisse par propriétaire**, qui n'existe pas encore.
+
+### Acquis des lots précédents qui touchent le conglomérat (`V3_CHOIX_FONDATEURS.md`, Travaux publics)
+
+- Le BTP est le prototype du conglomérat : une entreprise de travaux peut posséder entrepôts, scieries, coupes de bois, briqueteries et ateliers d'outillage, et bâtir ses propres sources de matières premières comme sites de société privée.
+- Dépôts et charrettes propres aux entreprises (facultatifs, politique de gestion des risques) : prévus à la mise à jour des entreprises.
+- Groupement de plusieurs entreprises pour un gros chantier (règles jamais définies) ; fusion de deux entreprises, dont les propriétaires deviennent copropriétaires.
+- **Le levier de l'État est une règle, pas un clic** : par exemple autoriser ou non une fusion au-delà d'une part de marché. C'est la deuxième borne, à côté du poids de management.
+- Aucun code BTP n'est sur `main` : conglomérats d'abord, puis BTP, ne casse rien.
+
+Le **poids de management** n'a jamais été conçu ; aucune règle précise n'existe.
