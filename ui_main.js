@@ -232,6 +232,12 @@ function setupUi() {
       render();
       return;
     }
+    if (e.target.dataset.trainingPerMonth) {
+      trainingState().perMonth = clamp(Math.floor(Number(e.target.value) || 0), 0, TRAINING.maxPerMonth);
+      e.target.blur();
+      render();
+      return;
+    }
     if (e.target.dataset.worksTechs) {
       state.worksTechs = Math.max(0, Math.floor(Number(e.target.value) || 0));
       e.target.blur();

@@ -14,7 +14,7 @@ const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance'
 // L'administration y puise d'abord, puis les exploitations, puis le corps des Travaux publics.
 const QS = ['N', 'Q', 'T', 'D'];
 const groupActives = g => QS.reduce((s, q) => s + (g.actives[q] || 0), 0);
-const groupPop = g => groupActives(g) + g.dependents;
+const groupPop = g => groupActives(g) + g.dependents + (g.trainees || 0); // lot R6 : les stagiaires (N en formation de Q) sont des habitants du groupe, ni actifs ni à charge
 const laborPool = q => Object.values(state.groups).reduce((s, g) => s + (g.actives[q] || 0), 0);
 const immigrationOpen = () => Object.values(state.channels).some(c => c.open);
 // Postes de l'administration, par ministère : personnel des ministères, des bureaux, de l'immigration, charretiers
@@ -235,6 +235,61 @@ function staffAdjustMonth() {
     const sum = xs => xs.reduce((t, x) => t + Math.abs(x.after - x.before), 0);
     pushEvent('staffadj', 2, `Effectifs ajustés ce mois : ${[drunk.length && `${fmtP(drunk.length)} site${drunk.length > 1 ? 's' : ''} d’entreprises qui vivent d’avances réduit${drunk.length > 1 ? 's' : ''} (−${fmtP(sum(drunk))} personnes, autocontrôle)`, down.length && `${fmtP(down.length)} site${down.length > 1 ? 's' : ''} réduit${down.length > 1 ? 's' : ''} (−${fmtP(sum(down))} personnes, stocks invendus)`, up.length && `${fmtP(up.length)} augmenté${up.length > 1 ? 's' : ''} (+${fmtP(sum(up))}, ventes qui vident les stocks)`].filter(Boolean).join(', ')} : ${done.map(x => `${x.name} ${fmtP(x.before)} → ${fmtP(x.after)}`).join(' ; ')}.`, goTo('holdings'));
   }
+}
+// ================= Formation des N en Q (lot R6) =================
+// Chaque mois, si des postes Q sont vacants au-delà des Q déjà en formation, jusqu'à TRAINING.perMonth (réglable de 0 à 10) N commencent une
+// formation de 6 mois : d'abord des chômeurs, puis des indépendants, chez les fondateurs et les migrants (jamais les contractuels). Le stagiaire
+// ne travaille pas (il sort des actifs : ni chômeur, ni actif libre) ; le Trésor paie 720 par Q, au fonctionnement de l'Économie : 100 par mois
+// de bourse au ménage du stagiaire, 20 par mois aux formateurs (versés aux ménages comme un salaire). Sans trésorerie, aucun nouveau départ.
+// À la fin, il devient un actif Q de son groupe, libre d'être embauché : aucun poste ne lui est réservé.
+const trainingState = () => (state.training = state.training || { perMonth: TRAINING.perMonth, batches: [], started: 0, finished: 0, costYear: {}, last: null });
+const trainingCount = () => (state.training ? state.training.batches.length : 0);
+const trainingMonthCost = () => trainingCount() * (TRAINING.stipendMonth + TRAINING.trainerMonth);
+// Postes Q vacants : administration, sites, corps des ouvriers (ce qu'appellent les chantiers)
+function qVacancies() {
+  const admin = adminVacant('Q');
+  const sites = state.facilities.reduce((s, f) => s + Math.max(0, (f.wanted.Q || 0) - (f.workers.Q || 0)), 0);
+  const corps = 'Q' in state.corps ? Math.max(0, Math.min(state.corps.Q || 0, corpsDemand('Q')) - corpsAtWork('Q')) : 0;
+  return { admin, sites, corps, total: admin + sites + corps };
+}
+// Les N qu'on peut former : chômeurs d'abord, puis indépendants, fondateurs et migrants seulement
+function trainingSources() {
+  const out = { unemployed: 0, indep: 0 };
+  for (const k of TRAINING.groups) { const x = state.hh && state.hh.groups ? state.hh.groups[k] : null, g = state.groups[k]; if (x && g) { const n = Math.floor(g.actives.N || 0); out.unemployed += Math.min(n, Math.max(0, Math.floor(x.unemployed + 1e-9))); out.indep += Math.min(n, Math.max(0, Math.floor(x.indep + 1e-9))); } }
+  return out;
+}
+function trainingMonth() {
+  const T = TRAINING, S = trainingState(), L = S.last = { day: state.day, started: 0, blocked: null };
+  const want = Math.max(0, Math.floor(S.perMonth));
+  let n = Math.min(want, qVacancies().total - trainingCount());
+  if (want <= 0) { L.blocked = 'les départs en formation sont réglés à zéro'; return; }
+  if (n <= 0) { L.blocked = 'aucun poste Q vacant au-delà des stagiaires en cours'; return; }
+  let cash = state.treasury - (state.penaltiesDue || 0);
+  const left = {};
+  for (const k of T.groups) { const x = state.hh && state.hh.groups ? state.hh.groups[k] : null; left[k] = { unemployed: x ? Math.floor(x.unemployed + 1e-9) : 0, indep: x ? Math.floor(x.indep + 1e-9) : 0 }; }
+  for (; n > 0; n--) {
+    if (cash < T.costPerQ) { L.blocked = 'trésorerie insuffisante pour un nouveau départ'; break; }
+    let from = null;
+    for (const src of ['unemployed', 'indep']) { from = T.groups.find(k => left[k][src] >= 1 && (state.groups[k].actives.N || 0) >= 1); if (from) { left[from][src]--; break; } }
+    if (!from) { L.blocked = 'aucun N sans emploi ni indépendant à former'; break; }
+    const g = state.groups[from];
+    g.actives.N -= 1; g.trainees = (g.trainees || 0) + 1;
+    S.batches.push({ id: state.nextId++, group: from, start: state.day, end: state.day + Math.round(T.months * 30.44) });
+    S.started++; L.started++; cash -= T.costPerQ;
+  }
+  if (L.started) addLog(`Formation : ${fmtP(L.started)} ouvrier${L.started > 1 ? 's' : ''} non qualifié${L.started > 1 ? 's' : ''} (N) commence${L.started > 1 ? 'nt' : ''} six mois de formation pour devenir qualifié${L.started > 1 ? 's' : ''} (Q) ; ${fmtP(qVacancies().total)} poste${qVacancies().total > 1 ? 's' : ''} Q vacant${qVacancies().total > 1 ? 's' : ''}.`);
+}
+// Chaque semaine : les formations finies donnent des Q, et le coût de l'année se cumule
+function trainingWeek() {
+  const S = state.training;
+  if (!S) return;
+  const y = gameDate().getUTCFullYear();
+  S.costYear[y] = (S.costYear[y] || 0) + opexConsumed('economy') / WEEKS_PER_MONTH;
+  const done = S.batches.filter(b => b.end <= state.day);
+  if (!done.length) return;
+  S.batches = S.batches.filter(b => b.end > state.day);
+  for (const b of done) { const g = state.groups[b.group]; g.trainees = Math.max(0, (g.trainees || 0) - 1); g.actives.Q = (g.actives.Q || 0) + 1; S.finished++; }
+  addLog(`Formation : ${fmtP(done.length)} ouvrier${done.length > 1 ? 's' : ''} qualifié${done.length > 1 ? 's' : ''} (Q) de plus${done.length > 1 ? ', libres' : ', libre'} d’être embauché${done.length > 1 ? 's' : ''}.`);
 }
 // Producteurs d'un bien, au pluriel (« fermes » pour les vivres)
 const producersName = g => { const t = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g); return t && ENTERPRISES[t] ? ENTERPRISES[t].name.replace(/ publi(que|c)s$/, '').toLowerCase() : 'producteurs'; };

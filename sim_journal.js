@@ -123,6 +123,7 @@ function describeInput(t) {
   if (ds.whGood) return ['Transports', `${depotById(Number(ds.whGood)).name}, dédié ${GOODS[ds.good].name.toLowerCase()} : ${v}`];
   if (ds.exportGood) return ['Transports', `${depotById(Number(ds.exportGood)).name}, export ${GOODS[ds.good].name.toLowerCase()} : ${v}`];
   if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
+  if (ds.trainingPerMonth) return ['Économie', `départs en formation de Q par mois : ${v}`];
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];
   if (ds.prospectTeams) return ['Économie', `équipes de prospection : ${v}`];
   if (ds.staff) return ['Économie', `effectif ${ds.q} de ${facilityName(facilityById(Number(ds.staff)))} : ${v}`];

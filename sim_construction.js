@@ -57,6 +57,7 @@ function opexNeed(id) {
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
   if (o.fishGuards && fxA('fishQuota') > 0) m += fishedCells().length * Object.entries(FISHING.guardsPerCell).reduce((t, [q, k]) => t + k * WAGES[q], 0); // gardes-pêche
+  if (o.training) m += trainingMonthCost(); // lot R6 : bourses des stagiaires et formateurs, payés aux ménages
   if (o.camps) m += pavedKm() * ROAD.pavedUpkeepPerKmMonth;
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);

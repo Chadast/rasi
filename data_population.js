@@ -51,6 +51,9 @@ const DEMOGRAPHY = {
   childShare: 2 / 3,         // part des personnes à charge qui sont des enfants (au départ et pour toute famille qui arrive)
   historyYears: 20,
 };
+// Lot R6 : formation des N en Q. Six mois, 720 par Q payés par le Trésor (100 par mois de bourse au ménage du stagiaire, 20 par mois aux
+// formateurs), un départ par mois par défaut (réglable de 0 à 10) quand des postes Q sont vacants.
+const TRAINING = { months: 6, costPerQ: 720, stipendMonth: 100, trainerMonth: 20, perMonth: 1, maxPerMonth: 10, groups: ['founders', 'migrants'] };
 // Les 800 colons de 1860 : 200 actifs, 600 personnes à charge, et l'épargne apportée
 const START_GROUPS = {
   founders: { actives: { N: 168, Q: 20, T: 5, D: 7 }, dependents: 600, savings: 200 * 300 }, // 200 actifs pour 800 colons ; épargne : 3 mois de revenu N par actif (60 000)

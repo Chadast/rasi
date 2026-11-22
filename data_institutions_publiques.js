@@ -428,6 +428,7 @@ const MINISTRY_OPEX = {
   defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
   agriculture: { label: 'Gardes-pêche (quotas de pêche)', fishGuards: true, effect: 'Respect des quotas de pêche', floor: 0 },
+  economy:  { label: 'Formation des ouvriers qualifiés (bourses et formateurs)', training: true, effect: 'Formation', floor: 0 },
   mines:    { label: 'Service des mines : équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
   industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
   holdings: { label: 'Bureau des participations de l’État', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },

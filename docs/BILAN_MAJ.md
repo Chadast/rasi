@@ -77,6 +77,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
 - 22/11/2026 · Les pays importent des peaux (Irin et Bahari en tête), les missions étrangères viennent plus souvent acheter ce dont Rasi a de l’invendu, et un ranch qui a besoin d’argent vend une part de son croît.
+- 22/11/2026 · L'Économie forme des ouvriers qualifiés : chaque mois, un N sans emploi (ou indépendant) part en six mois de formation quand un poste Q est vacant, pour 720 payés par le Trésor (bourse au ménage et formateurs) ; réglable de 0 à 10 départs par mois, page Économie › Emploi › Formation.
 - 22/11/2026 · Le pays a enfin des naissances et des décès : 4 % et 2,8 % par an chez les fondateurs et les migrants, les enfants sont rangés par âge (deux tiers des personnes à charge) et deviennent des actifs à 18 ans ; le tableau « Démographie » est dans l'Intérieur, les séries à l'Économie.
 - 22/11/2026 · Le prêt d’un ranch privé a un an de grâce (ni intérêts ni capital) à partir de l’arrivée du cheptel, puis un taux de 4 % sur 5 ans.
 - 22/11/2026 · Pour un ranch privé, le prêt et la période de grâce commencent à l’arrivée du cheptel, plus à la fin du chantier.

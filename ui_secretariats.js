@@ -13,7 +13,7 @@ const SECRETARIATS = {
   ],
   economy: [
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']]]],
-    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par compétence', ['@fn:empSkills']], ['Par employeur', ['@fn:empEmployers']], ['Par secteur', ['@fn:empSectors']]]],
+    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par compétence', ['@fn:empSkills']], ['Par employeur', ['@fn:empEmployers']], ['Par secteur', ['@fn:empSectors']], ['Formation', ['@fn:empTraining']]]],
     ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Demande de la construction', ['@fn:constructionDemand']], ['Structure des coûts', ['@fn:costStructure']]]],
     ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier', ['Panier (par mois)']], ['Alimentation', ['Alimentation']]]],
     ['Séries', SERIES_THEMES.map(([theme], i) => [theme, ['@fn:series:' + i]])],
@@ -251,6 +251,7 @@ const SEC_FN = {
   empSkills: () => empSkillsHtml(),
   empEmployers: () => empEmployersHtml(),
   empSectors: () => empSectorsHtml(),
+  empTraining: () => empTrainingHtml(),
   goodsBalance: () => goodsBalanceHtml(),
   costStructure: () => costStructureHtml(),
   gdp: () => gdpHtml(),

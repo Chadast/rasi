@@ -116,11 +116,26 @@ function empOverviewHtml() {
   const vac = QS.reduce((t, q) => t + L[q].vacant, 0), u = unemploymentRate();
   let html = '<h3>Vue d’ensemble</h3>' + kpis([
     ['Actifs', fmtP(h.actives || 0)], ['Salariés', fmtP(sal)], ['Indépendants', fmtP(state.indepLast ?? h.independents ?? 0)],
-    ['Chômeurs', fmtP(h.unemployed || 0), h.unemployed >= 1 ? 'neg' : ''], ['Taux de chômage', fmt(u * 100) + ' %', u > 0.05 ? 'neg' : ''], ['Postes vacants', fmtP(vac), vac >= 1 ? 'neg' : ''],
+    ['Chômeurs', fmtP(h.unemployed || 0), h.unemployed >= 1 ? 'neg' : ''], ['En formation', fmtP(trainingCount())], ['Taux de chômage', fmt(u * 100) + ' %', u > 0.05 ? 'neg' : ''], ['Postes vacants', fmtP(vac), vac >= 1 ? 'neg' : ''],
   ]);
   html += laborDiagnosis();
   html += `<div class="chart-card"><p class="chart-title"><b>Chômage (%)</b> <small>dont chômage technique et corps sans chantier</small></p>${unemploymentChart(state.history.slice(-156))}</div>`;
   return html;
+}
+// Formation des N en Q (lot R6) : postes Q vacants, stagiaires, départs par mois, coût
+function empTrainingHtml() {
+  const S = trainingState(), V = qVacancies(), src = trainingSources(), y = gameDate().getUTCFullYear(), T = TRAINING;
+  let html = '<h3>Formation</h3>' + kpis([
+    ['Postes Q vacants', fmtP(V.total), V.total ? 'neg' : ''], ['Stagiaires en formation', fmtP(trainingCount())], ['Formés depuis le début', fmtP(S.finished)],
+    [`Coût en ${y}`, fmt(S.costYear[y] || 0)],
+  ]);
+  html += `<table><tr><th>Départs en formation par mois</th><td><input type="number" min="0" max="${T.maxPerMonth}" step="1" value="${Math.floor(S.perMonth)}" data-training-per-month="1" class="small"> <small>(de 0 à ${fmt(T.maxPerMonth)})</small></td></tr>`
+    + row('Postes Q vacants', `${fmtP(V.total)}${V.total ? ` <small>(administration ${fmtP(V.admin)}, sites ${fmtP(V.sites)}, corps des ouvriers ${fmtP(V.corps)})</small>` : ''}`)
+    + row('N à former', `${fmtP(src.unemployed)} chômeurs, puis ${fmtP(src.indep)} indépendants <small>(fondateurs et migrants)</small>`)
+    + row('Dernier départ', S.last ? (S.last.started ? `${fmtP(S.last.started)} le ${shortDate(S.last.day)}` : `aucun le ${shortDate(S.last.day)} : ${S.last.blocked || '—'}`) : 'aucun encore')
+    + row('Un Q formé coûte', `${fmt(T.costPerQ)} en ${fmt(T.months)} mois`) + '</table>';
+  if (S.batches.length) html += '<table class="grid"><tr><th>Groupe</th><th>Début</th><th>Fin</th></tr>' + [...S.batches].sort((a, b) => a.end - b.end).map(b => `<tr><td>${GROUP_DEFS[b.group].name}</td><td>${shortDate(b.start)}</td><td>${shortDate(b.end)}</td></tr>`).join('') + '</table>';
+  return html + note(`Chaque mois, si des postes Q sont vacants au-delà des stagiaires en cours, jusqu’au nombre de départs réglé ici des N commencent ${fmt(T.months)} mois de formation : d’abord des chômeurs, puis des indépendants, chez les fondateurs et les migrants (jamais les contractuels). Le stagiaire ne travaille pas pendant la formation ; il devient un Q de son groupe, libre d’être embauché (aucun poste ne lui est réservé). Le Trésor paie ${fmt(T.costPerQ)} par Q, au fonctionnement de l’Économie : ${fmt(T.stipendMonth)} par mois de bourse au ménage du stagiaire, ${fmt(T.trainerMonth)} par mois aux formateurs. Sans trésorerie, aucun nouveau départ ; les formations en cours continuent.`);
 }
 // Par compétence : actifs, demande, postes pourvus, vacants (administration, sites, corps), sans poste, et ce qui travaille sur les chantiers
 function empSkillsHtml() {

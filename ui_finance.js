@@ -61,7 +61,7 @@ function financeSummary() {
   // Dépenses par poste
   html += '<h3>Dépenses</h3><table>';
   html += row('<i>Courantes</i>', '');
-  for (const id in MINISTRY_OPEX) if (opexRunning(id)) html += row(`Fonctionnement : ${bureauName(id)}`, fmtSigned(-opexRunning(id)));
+  for (const id in MINISTRY_OPEX) if (opexRunning(id)) html += row(id === 'economy' ? 'Formation des ouvriers qualifiés (Économie)' : `Fonctionnement : ${bureauName(id)}`, fmtSigned(-opexRunning(id)));
   html += line('Intérêts de la dette', -(a.interest || 0));
   html += line('Pénalités commerciales', -(a.penalties || 0), a.penalties ? 'warn' : '');
   html += line('Mensualités des prêts bilatéraux', -(a.loanPaid || 0));

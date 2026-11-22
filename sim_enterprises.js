@@ -95,6 +95,7 @@ function payDividends() {
   rollSalesMonth();      // ventes par produit : le mois écoulé
   demographyMonth();     // lot R6 : les enfants vieillissent en janvier, naissances et décès ordinaires
   healthMonth();         // famine, fièvres, savon des dispensaires
+  trainingMonth();       // lot R6 : des N commencent une formation de Q s'il y a des postes Q vacants
   state.lastHousingMonth = state.housingMonth || null; state.housingMonth = null;
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme
   supplierSuppliesMonth(); // fourniture régulière du mois qui vient (contrats d'achat)

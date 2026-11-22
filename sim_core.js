@@ -109,6 +109,7 @@ function tick() {
     ['foundingWeek', foundingWeek],       //    fondation de l'État : ministères fondés à leur date, cérémonies
     ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
     ['updateDistricts', updateDistricts], //    districts : un bourg de 1 000 habitants prend les cases autour de lui
+    ['trainingWeek', trainingWeek],       //    lot R6 : formations finies (des N deviennent Q), coût de l'année
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
     ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
     ['worksCapWeek', worksCapWeek],       //    plafond annuel des Travaux publics : exercice, suspensions et reprises
