@@ -21,7 +21,10 @@ Tu as dit que c'est le morceau le plus dur qui reste : la réserve elle-même, e
 12. **Un bien introuvable** dans le pays fait un dossier d'importation spéciale au Gouverneur au bout de **3 mois**.
 13. **Un plafond annuel** pour la réserve, et **les quatre plafonds annuels au ministère des Finances**, sur une même page : Travaux publics (aujourd'hui aux Travaux publics), avances aux entreprises publiques (le robinet, déjà aux Finances), recherche (nouveau) et réserve stratégique (nouveau).
 
-Restent ouverts : le stock de sécurité de la politique commerciale (le fondre dans la réserve ?), et la dépense de la réserve en capital ou en courant.
+14. **Le stock de sécurité de la politique commerciale ne se fond pas dans la réserve** : c'est le stock commercial de la Société nationale, vendu normalement. Il reste tel quel ; la Société nationale aura plus tard sa propre mise à jour.
+15. **Une dépense de la réserve est une dépense en capital** (section 3, « Comptes »), et le plafond de la recherche suit la proposition (plafond atteint : aucun nouveau programme, programmes en cours suspendus, équipes rendues, reprise au 1er janvier).
+
+Toutes les questions sont tranchées.
 
 ## 1. Ce qui existe aujourd'hui
 
@@ -50,7 +53,7 @@ Plus tard : nourrir les troupes en guerre (Défense), tenir un blocus.
 L'État : le **Commerce** la gère, le **Trésor** la paie. C'est un stock à part, marqué « réserve de l'État » dans les entrepôts, jamais vendu aux commerçants, jamais exporté, et il ne compte pas comme stock libre (sinon le pays n'importerait plus rien, d'après la règle « le stock du pays d'abord »). Elle existe dès que le Commerce est fondé (3e mois), sans bâtiment propre : elle prend de la place dans les entrepôts, au plus près de la population.
 
 ### Quels biens
-Au départ : **vivres, outils, planches**. Le joueur peut en ajouter d'autres (tout bien qui se stocke). Pour chaque bien, une **cible en semaines de consommation du pays** (0 à 26), comme l'actuel stock de sécurité, qui s'y fond (un seul réglage, une seule page).
+Au départ : **vivres, outils, planches**. Le joueur peut en ajouter d'autres (tout bien qui se stocke). Pour chaque bien, une **cible en semaines de consommation du pays** (0 à 26), comme le stock de sécurité de la politique commerciale, qui reste à part (décision 14 : c'est le stock commercial de la Société nationale).
 
 ### Comment elle se remplit
 Chaque semaine, tant qu'un bien est sous sa cible et que le plafond annuel le permet, l'État achète, dans cet ordre :
@@ -92,6 +95,6 @@ Commerce › **Réserve stratégique** : par bien, le stock, la cible, la couver
 4. **Achats** : d'abord les surplus des producteurs du pays, puis la Société nationale, puis l'importation : d'accord ?
 5. **Prix de sortie** : le coût d'achat (ma proposition) ou le prix du marché du moment ?
 6. **Vivres** : rotation d'un douzième par mois, ou perte de stockage de 1 % par mois ?
-7. **Stock de sécurité** de la politique commerciale : le fondre dans la réserve (une seule cible par bien) ?
+7. **Stock de sécurité** de la politique commerciale : le fondre dans la réserve (une seule cible par bien) ? (Décidé : non, décision 14.)
 8. **Biens au départ** : vivres, outils, planches ?
 9. **Prérequis** : dès que le Commerce est fondé, sans bâtiment propre ; ou un bâtiment à bâtir (un « magasin de l'État ») ?
