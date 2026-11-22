@@ -156,7 +156,7 @@
 
   // ---------- Ce que l'auteur fait dès que le jeu le permet, quelle que soit l'étape ----------
   const OUTILS = { special: 100, mensuel: 20 }; // caisses d'outils : commande spéciale, puis fourniture régulière par mois
-  const QUOTA = { N: 40, Q: 40 };                // contractuels de Visiwani par an (N et Q ensemble sous les 10 % de la population)
+  const QUOTA = { N: 0, Q: 40 };                 // contractuels de Visiwani par an : des Q seulement, comme l'auteur (patch des contractuels, lot R2e)
   const Q_BASE = 10;                              // cible de Q du corps avant l'arrivée des contractuels
   function reflexes() {
     const etape = PJ.etapeCourante || 1;
