@@ -154,3 +154,9 @@ Le **poids de management** n'a jamais été conçu ; aucune règle précise n'ex
   3. **Le financier** : il ne prend que des **participations minoritaires** et ne veut ni contrôler ni gérer. Il achète dans un spin-off de l'État ou une ouverture de capital.
 - **Chaque fondateur a sa caisse personnelle** : la caisse unique de tous les fondateurs (`state.ownersCash`) disparaît.
 - **Poids de management** : l'auteur indique l'avoir réglé avec la session R3 ; la piste retenue est celle de cette session (un chef tient compétence + 1 entreprises à pleine efficacité, au-delà chaque entreprise de plus retire quelques pour cent au groupe, compensés par un directeur D par tranche de deux entreprises). À confirmer à la conception.
+
+### Valorisation et intégration par secteur (l'auteur, 22 novembre, dernière série)
+
+- **Un PER par secteur** (pas un PER unique).
+- **Le « cadran » dont parlait l'auteur n'est pas un indicateur de valeur : c'est la propension à faire des intégrations, par secteur.** Pour une entreprise qui fait un produit X : quelle est sa propension à acheter en amont et en aval de sa chaîne ? On ne considère que les chaînes d'intégration économique. Elle règle ce que veulent faire les conglomérats dominants.
+- **Textile** : ajouter le coton et l'industrie textile à la mise à jour (voir plus haut, « Produit de la mise à jour »). Question ouverte : une vraie chaîne de produits, ou une simple pression supplémentaire sur un bien existant comme le fait *Workers & Resources*.
