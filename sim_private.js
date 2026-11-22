@@ -533,6 +533,7 @@ function privateInvest() {
       continue;
     }
     if (slots() <= 0 || state.projects.some(p => p.facilityId === f.id && ['active', 'queued'].includes(p.status))) continue;
+    { const gr = nextGrowth(f); if (!gr.kind || !growthPaysBack(x, f, specCost(gr.spec)).ok) continue; } // lot R10 : la marge doit rembourser le chantier en 5 ans
     if (queuePrivateFinance({ kind: 'expansion', type: x.type, facilityId: f.id, firmId: x.id })) decisions--;
   }
   // Une friche du type demandé se reprend avant de bâtir du neuf (prix réduit)

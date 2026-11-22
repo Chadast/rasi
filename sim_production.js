@@ -314,6 +314,23 @@ function siteCapex(f) {
   return specCost(tpl) + Math.max(0, (f.level || 1) - 1) * (tpl.levelSpec && tpl.levelSpec.materials ? specCost(tpl.levelSpec) : 0);
 }
 const siteAmortWeek = f => siteCapex(f) / (ACCOUNTING.siteLifeYears * WEEKS_PER_YEAR);
+// Ce qu'un site a coûté et produit sur ses semaines relevées (f.ucHist, 8 semaines) ; null sans relevé
+function siteCostSummary(f) {
+  const H = f.ucHist || [];
+  if (!H.length) return null;
+  const sum = k => H.reduce((t, x) => t + (x[k] || 0), 0), q = sum('out');
+  const cost = { wages: sum('wages') - sum('idle'), inputs: sum('inputs'), transport: sum('transport'), wear: sum('wear'), idle: sum('idle'), amort: sum('amort') };
+  const variable = cost.wages + cost.inputs + cost.transport + cost.wear, total = variable + cost.idle + cost.amort;
+  return { weeks: H.length, out: q, perWeek: q / H.length, cost, variable, total, unitVariable: q > 1e-6 ? variable / q : null, unit: q > 1e-6 ? total / q : null,
+    perUnit: Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, q > 1e-6 ? v / q : null])) };
+}
+// Ce que coûte une tonne de plus à ce site (coût variable par unité, mesuré sur ses semaines de production) ; null avant MARGIN_IDLE.minWeeks semaines de production
+function siteMarginalCost(f) {
+  const H = f.ucHist || [];
+  if (H.filter(x => (x.out || 0) > 1e-9).length < MARGIN_IDLE.minWeeks) return null;
+  const s = siteCostSummary(f);
+  return s && s.unitVariable;
+}
 // Expédition de tout le stock produit d'un site, par charrettes de l'État, vers sa destination : l'entreprise paie le charroi
 function shipSiteOutput(f, d, ent) {
     for (const og of siteGoods(f)) {
@@ -352,6 +369,13 @@ function produce() {
   state.facilityWorkers = { N: 0, Q: 0 };
   state.techIdle = {};
   const free = { ...state.workforce };
+  // Lot R10, partie 4 : une entreprise publique ne paie ses ouvriers qu'avec sa caisse ; à court, la part qu'elle ne peut pas payer passe au
+  // chômage technique (non payés, postes gardés). Une société privée emprunte à l'épargne, sinon ses ouvriers partent (plus bas).
+  const cashShare = new Map();
+  for (const t in state.enterprises) {
+    const e = state.enterprises[t], payroll = publicSites(t).filter(x => !x.ruin).reduce((a, x) => a + Object.entries(x.wanted).reduce((y, [q, n]) => y + n * WAGES[q], 0), 0) / WEEKS_PER_MONTH;
+    cashShare.set(e, payroll > 0 ? clamp(Math.max(0, e.cash) / payroll, 0, 1) : 1);
+  }
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
     const d = depotById(f.depotId);
@@ -397,12 +421,36 @@ function produce() {
       f.lastOutput = 0;
       continue;
     }
+    // Lot R10, partie 4 : deux raisons de laisser des ouvriers au chômage technique. 1) le prix ne couvre plus ce que coûte une tonne de plus : le site produit au minimum
+    // (son plancher, zéro en privé), après quoi il reprend quelques semaines pour mesurer son coût à nouveau ; 2) la caisse d'une entreprise publique ne paie pas toute la paie.
+    let workShare = 1;
+    f.marginIdle = !!f.marginIdle; f.cashIdle = false;
+    if (def.special !== 'ranch') { // les soigneurs d'un ranch ne se mettent pas au chômage : le cheptel meurt
+      const price = marketPrice(og), mc = siteMarginalCost(f);
+      // Un site vivrier ne s'arrête pas sur sa marge tant que les ménages ne mangent pas à leur faim (la famine est une demande de vivres de plus)
+      const hungry = isFoodSite(f) && !!state.hh && state.hh.coverage < 1;
+      if (hungry) f.marginIdle = false;
+      if (f.probe > 0) f.probe--;
+      else if (hungry) { /* pas d'arrêt sur la marge */ }
+      else if (mc !== null && !f.marginIdle && price < mc - 1e-9) { f.marginIdle = true; f.marginWeeks = 0; addLog(`${facilityName(f)} : le prix (${fmt(price)}) ne couvre plus ce que coûte une tonne de plus (${fmt(mc)}), la production descend au minimum ; les ouvriers sont au chômage technique.`); }
+      else if (mc !== null && f.marginIdle && price >= mc) { f.marginIdle = false; addLog(`${facilityName(f)} : le prix (${fmt(price)}) couvre de nouveau ce que coûte une tonne de plus (${fmt(mc)}), la production reprend.`); }
+      if (f.marginIdle) {
+        f.marginWeeks = (f.marginWeeks || 0) + 1;
+        if (f.marginWeeks >= MARGIN_IDLE.probeAfterWeeks) { f.marginIdle = false; f.probe = MARGIN_IDLE.probeWeeks; }
+        else { const tot = Object.values(f.wanted).reduce((a, n) => a + n, 0); workShare = f.firm ? 0 : tot > 0 ? Math.min(1, staffMin(f) / tot) : 0; }
+      }
+      if (!f.firm) { const cs = cashShare.get(ent); if (cs !== undefined && cs < 0.999) { workShare *= cs; f.cashIdle = true; } }
+    }
     for (const q of staffKeys(def)) {
-      f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q), free[q] || 0)) + 1e-9);
+      const want = Math.floor((f.wanted[q] || 0) * workShare + 1e-9);
+      f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(want, maxOf(f, q), free[q] || 0)) + 1e-9);
       free[q] -= f.workers[q];
       state.facilityWorkers[q] += f.workers[q];
-      if (!ent.unpaid && (f.wanted[q] || 0) > f.workers[q]) f.blockers.push(`${fmtP((f.wanted[q] || 0) - f.workers[q])} ouvriers ${q} manquent`);
+      if (!ent.unpaid && want > f.workers[q]) f.blockers.push(`${fmtP(want - f.workers[q])} ouvriers ${q} manquent`);
+      if (workShare < 1) state.techIdle[q] = (state.techIdle[q] || 0) + Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q)) - want);
     }
+    if (workShare < 1 && f.marginIdle) f.blockers.push(`prix sous le coût d’une tonne de plus : production au minimum, ${fmtP(Object.values(f.wanted).reduce((a, n) => a + n, 0) - Object.values(f.workers).reduce((a, n) => a + n, 0))} ouvriers au chômage technique (non payés, postes gardés)`);
+    else if (f.cashIdle) f.blockers.push('caisse insuffisante : une part des ouvriers est au chômage technique (non payés, postes gardés)');
     // Outils : chaque ouvrier en use un peu ; sans outils sur le site, le rendement baisse
     const crew = Object.values(f.workers).reduce((s, n) => s + n, 0);
     const wear = crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH;

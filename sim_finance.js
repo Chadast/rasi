@@ -322,7 +322,7 @@ function annualCapsWeek() {
 }
 // ---------- Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics ----------
 // Ce que le Trésor verse sur l'année civile aux entreprises publiques de production : avances de trésorerie, compléments des
-// chantiers programmés. Robinet fermé : plus d'avance, l'entreprise en déficit réduit aussitôt ses effectifs (tapCut).
+// chantiers programmés. Lot R10 : une entreprise ne paie plus ses ouvriers que de sa caisse (chômage technique sinon), plus de réduction d'effectif par le robinet.
 const ENT_CAP_PAGE = 'Plafonds annuels'; // la page des quatre plafonds annuels, aux Finances › Budget (lot R8)
 const entCapCfg = () => state.entCapCfg || (state.entCapCfg = { mode: ENT_CAP.mode, absolute: ENT_CAP.absolute, publicShare: ENT_CAP.publicShare, gdpShare: ENT_CAP.gdpShare });
 function entCapState() {
@@ -355,25 +355,6 @@ function entCapWeek() {
     E = state.entCap = { year: y, spent: 0, cap: 0, by: {}, cuts: 0, base: worksCapBase(y) };
   }
   E.cap = entCapAmount();
-}
-// Robinet fermé : l'entreprise réduit aussitôt l'effectif de tous ses sites (fixes compris, sous le plancher s'il le faut) de la
-// part de ses salaires de la semaine que ses ventes n'ont pas payée, plus 10 % ; l'avance de la semaine est la dernière.
-function tapCut(t, shortfall) {
-  const sites = publicSites(t).filter(f => !f.ruin), wagesWeek = entWagesMonth(t) / WEEKS_PER_MONTH;
-  if (!sites.length || wagesWeek <= 0) return;
-  const share = clamp(shortfall / wagesWeek + SELF_CONTROL.minCut, SELF_CONTROL.minCut, 1);
-  const before = sites.reduce((s, f) => s + Object.values(f.wanted).reduce((x, n) => x + n, 0), 0);
-  for (const f of sites) {
-    const U = staffUnit(f), n = unitsOf(f, f.wanted), n2 = Math.max(0, Math.floor(n * (1 - share) + 1e-9));
-    if (n2 === 0) for (const q in f.wanted) f.wanted[q] = 0;
-    else for (const [q, k] of Object.entries(U)) f.wanted[q] = n2 * k;
-  }
-  const after = sites.reduce((s, f) => s + Object.values(f.wanted).reduce((x, n) => x + n, 0), 0);
-  if (after >= before) return;
-  entCapState().cuts = (entCapState().cuts || 0) + 1;
-  const msg = `${ENTERPRISES[t].name} : robinet annuel des entreprises publiques fermé, plus d’avance du Trésor. Effectif ramené de ${fmtP(before)} à ${fmtP(after)} personnes, ce que leurs ventes paient (sites fixes et planchers compris).`;
-  addLog(msg);
-  pushEvent('tapcut:' + t, 0, msg, goTo('finance', 'Budget', ENT_CAP_PAGE));
 }
 // Doctrine mixte (et programme d'expansion) : l'entreprise choisit elle-même où bâtir un nouveau site. Parmi les cases possibles,
 // celles où quelqu'un habite à moins d'une case (sinon ses postes restent vides), au plus près en charrette d'un entrepôt ou d'un

@@ -119,8 +119,9 @@ const STAFFING = {
   floorMaxShare: 0.5,        // plancher de l'État : au plus 50 % de l'effectif maximal du site (il ne peut pas imposer l'effectif maximal)
   coverLow: 2,               // sous 2 semaines de ventes en stock, avec une marge unitaire positive : l'effectif monte…
   coverHigh: 6,              // … au-delà de 6 semaines : il baisse ; entre les deux, il ne bouge pas
-  step: 0.1,                 // baisse : 10 % de l'effectif actuel ; hausse : 10 % du maximum du site (pas de l'actuel, pour ne pas stagner en partant de peu)
-                             // (au moins une personne ; une équipe type pour un atelier), dans la limite du maximum et des actifs libres
+  targetGap: 0.25,           // lot R10 : chaque mois, l'effectif comble un quart de l'écart avec l'effectif voulu (au moins une personne ; une équipe type pour un atelier), à la hausse comme à la baisse
+  stockTargetWeeks: 4,       // stock des producteurs visé : 4 semaines de la demande attendue
+  stockDrainMonths: 3,       // l'écart avec ce stock se comble en 3 mois
   salesWeeks: 4,             // ventes moyennes : sur les 4 dernières semaines
   graceWeeks: 8,             // un site ouvert depuis moins de 8 semaines n'est pas ajusté (pas encore de ventes)
 };
@@ -135,7 +136,6 @@ const ENTERPRISE = {
   // Politique du capital (réglable aux Finances) : réserve de sécurité gardée en caisse ; au-delà, les bénéfices non distribués
   // financent l'agrandissement automatique d'un site, aux mêmes conditions que le privé
   reserveMonths: 3,             // réserve de sécurité : mois de salaires des sites
-  investMonths: 3,              // mois de marge positive d'affilée avant d'agrandir
   maxStockMonths: 2,            // invendu au-delà duquel on n'agrandit pas (mois de production)
 };
 // Demande projetée des matériaux de construction (Spin V3, lot 2) : les ventes des dernières semaines ne disent rien d'une
@@ -248,10 +248,14 @@ const ENT_CAP = {
   gdpShare: 0.02,             // part du PIB de l'année close
   warnShare: 0.75,            // alerte « À surveiller » au-delà de 75 % du robinet
 };
-// Autocontrôle d'une entreprise publique qui vit d'avances (chaque mois, avec l'ajustement des effectifs) : ses sites en effectif
-// automatique n'embauchent plus et réduisent leur effectif de la part de ses charges que ses ventes n'ont pas couverte sur les
-// 4 dernières semaines (au moins 10 %, au plus 25 % par mois), jusqu'au plancher fixé par l'État.
-const SELF_CONTROL = { weeks: 4, minCut: 0.1, maxCut: 0.25 };
+// Avances du Trésor à une entreprise publique : on garde les 4 dernières semaines pour l'alerte « vivent d'avances » (lot R10 : l'autocontrôle,
+// qui réduisait l'emploi, n'existe plus ; à court de caisse, les ouvriers passent au chômage technique)
+const SELF_CONTROL = { weeks: 4 };
+// Lot R10, partie 4 : un site dont le prix ne couvre plus ce que coûte une tonne de plus produit au minimum (son plancher, zéro en privé) ; ses ouvriers
+// restent inscrits sans être payés. Après probeAfterWeeks semaines à l'arrêt, il reprend probeWeeks semaines pour mesurer son coût à nouveau.
+const MARGIN_IDLE = { minWeeks: 3, probeAfterWeeks: 8, probeWeeks: 4 };
+// Un chantier d'agrandissement se décide si la marge complète (avant amortissement, qui est justement le remboursement du chantier) le rembourse en ce nombre d'années
+const GROWTH = { paybackYears: 5 };
 
 // Lot R5 : le ranch (élevage bovin). Un site a un cheptel (f.herd) borné par ses hectares (SPACE.footprint.ranch × niveau) ; il vit de
 // lait et de bêtes en trop. Chaque semaine : les vivres (feed, un intrant essentiel : sans eux ni lait ni croît), le lait (par tête, au

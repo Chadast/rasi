@@ -137,16 +137,6 @@ function costStructureHtml() {
 // Rien n'est décidé ici : la page lit ce que le jeu fait.
 // Parts du coût d'une unité : le coût variable (une tonne de plus) et ce qui s'y ajoute pour le coût complet
 const COST_VARIABLE = [['wages', 'salaires'], ['inputs', 'intrants'], ['transport', 'transport'], ['wear', 'outils']], COST_FIXED = [['idle', 'salaires sans travail'], ['amort', 'amortissement']];
-// Ce qu'un site a coûté et produit sur ses semaines relevées (par unité) ; null sans relevé
-function siteCostSummary(f) {
-  const H = f.ucHist || [];
-  if (!H.length) return null;
-  const sum = k => H.reduce((t, x) => t + (x[k] || 0), 0), q = sum('out');
-  const cost = { wages: sum('wages') - sum('idle'), inputs: sum('inputs'), transport: sum('transport'), wear: sum('wear'), idle: sum('idle'), amort: sum('amort') };
-  const variable = cost.wages + cost.inputs + cost.transport + cost.wear, total = variable + cost.idle + cost.amort;
-  return { weeks: H.length, out: q, perWeek: q / H.length, cost, variable, total, unitVariable: q > 1e-6 ? variable / q : null, unit: q > 1e-6 ? total / q : null,
-    perUnit: Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, q > 1e-6 ? v / q : null])) };
-}
 // De l'étranger au ménage, pour un bien : les maillons connus du jeu
 function priceChainRow(g) {
   const price = marketPrice(g), world = GOODS[g].importPrice;

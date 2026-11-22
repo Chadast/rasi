@@ -64,10 +64,10 @@ function computeAlerts() {
   const fin = goTo('finance'), works = goProjects();
   // Événements récents (prospection, recherche, friches…)
   for (const e of state.events || []) if (state.day - e.day <= ALERTS.eventWeeks * 7) add(e.key, e.level, e.text, e.go);
-  // Entreprises publiques qui vivent d'avances (autocontrôle), et robinet annuel des entreprises publiques (Finances)
+  // Entreprises publiques qui vivent d'avances, et robinet annuel des entreprises publiques (Finances)
   for (const t in state.enterprises) {
     const adv = (state.enterprises[t].advHist || []).reduce((s, x) => s + x, 0);
-    if (adv >= 1) add('drink:' + t, 1, `${ENTERPRISES[t].name} vivent d’avances : ${fmt(adv)} versés par le Trésor en ${fmt(SELF_CONTROL.weeks)} semaines. Leurs sites en effectif automatique réduisent chaque mois (jusqu’au plancher) ; les sites en effectif fixe ne bougent pas.`, goTo('holdings', 'Entreprises publiques'));
+    if (adv >= 1) add('drink:' + t, 1, `${ENTERPRISES[t].name} vivent d’avances : ${fmt(adv)} versés par le Trésor en ${fmt(SELF_CONTROL.weeks)} semaines. À court de caisse, leurs ouvriers passent au chômage technique (non payés, postes gardés).`, goTo('holdings', 'Entreprises publiques'));
   }
   { const E = entCapState(), cap = E.cap || entCapAmount(), go = goTo('finance', 'Budget', ENT_CAP_PAGE);
     if (cap > 0 && E.spent >= cap) add('entcap', 0, `Robinet des entreprises publiques fermé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus d’avance jusqu’au 1er janvier ${E.year + 1} ; une entreprise en déficit réduit ses effectifs à ce que ses ventes paient.`, go);

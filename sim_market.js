@@ -768,9 +768,18 @@ const ucSum = (e, k, q = 'q') => { const H = e.ucHist || []; const d = H.reduce(
 const variableUnitCost = e => ucSum(e, 'v');                 // coût variable d'une unité (null sans production)
 const recentUnitCost = e => ucSum(e, 'full');                // coût complet d'une unité : celui que lit le joueur
 const normalUnitCost = e => ucSum(e, 'full', 'n');           // coût complet normal : les mêmes charges divisées par ce que le site aurait produit sans les causes passagères
-const normalVariableCost = e => ucSum(e, 'v', 'n');
 const operatingUnitCost = e => ucSum(e, 'c');                // charges d'exploitation d'une unité, sans amortissement (comptes annuels : valeur des stocks)
-const normalOperatingCost = e => ucSum(e, 'c', 'n');         // idem, sans les causes passagères
+// Lot R10, partie 4 : un agrandissement se décide si la marge complète du producteur, avant amortissement (c'est le remboursement du chantier), le rembourse en
+// GROWTH.paybackYears ans : ce que produit de plus le site (un niveau, ou un site neuf à l'effectif de départ) × (prix − charges d'exploitation d'une unité) × 5 ≥ le coût.
+function growthPaysBack(e, f, cost, newSite = false) {
+  const def = FACILITIES[f.type], lvl = f.level || 1, c = operatingUnitCost(e);
+  if (c === null) return { ok: false, years: Infinity, why: 'pas encore de coût de revient' };
+  const extraYear = 12 * (newSite ? siteOutputMonth(def)
+    : siteOutputMonth(def, Object.fromEntries(Object.keys(def.max).map(q => [q, maxOf({ ...f, level: lvl + 1 }, q)]))) - siteOutputMonth(def, Object.fromEntries(Object.keys(def.max).map(q => [q, maxOf(f, q)]))));
+  const gain = extraYear * (marketPrice(def.output) - c);
+  return { ok: gain * GROWTH.paybackYears >= cost, years: gain > 0 ? cost / gain : Infinity, gain };
+}
+const paybackText = pb => pb.years === Infinity ? 'jamais (la marge est nulle ou négative)' : `en ${fmt(pb.years)} ans`;
 // Coût de revient moyen des producteurs d'un bien (pondéré par la production) : complet, ou variable (une tonne de plus)
 function avgUnitCost(g, variable = false) {
   let c = 0, q = 0;

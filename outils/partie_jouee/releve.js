@@ -61,14 +61,14 @@
         const voulu = sites.reduce((t, f) => t + Object.values(f.wanted || {}).reduce((x, n) => x + n, 0), 0);
         const pourvu = sites.reduce((t, f) => t + Object.values(f.workers || {}).reduce((x, n) => x + n, 0), 0);
         const prod = sites.reduce((t, f) => t + (f.lastOutput || 0), 0);
-        const chom = sites.filter(f => f.techIdle).length;
+        const chom = sites.filter(f => f.techIdle).length, chomMarge = sites.filter(f => f.marginIdle).length, chomCaisse = sites.filter(f => f.cashIdle).length;
         const prix = marketPrice(g), cout = avgUnitCost(g);
         const ucv = num(() => {
           let c = 0, q = 0;
           for (const e of vend) for (const x of e.ucHist || []) if (x.v !== undefined) { c += x.v; q += x.q; }
           return q > 1e-6 ? c / q : null;
         }, null);
-        R.biens.push([jour, g, r2(prix), r2(I.ceil), r2(I.cover), r2(stock), r2(ventes), r2(num(() => (I.demand || 0))), sites.length, voulu, pourvu, chom,
+        R.biens.push([jour, g, r2(prix), r2(I.ceil), r2(I.cover), r2(stock), r2(ventes), r2(num(() => (I.demand || 0))), sites.length, voulu, pourvu, chom, chomMarge, chomCaisse,
           r2(prod), r2(cout), r2(ucv), r2(cout === null ? null : prix - cout), r2(ucv === null ? null : prix - ucv)].join(','));
       } catch (e) { /* un bien sans producteur */ }
     }
@@ -88,7 +88,7 @@
   R.semaine = semaine;
 
   R.entetes = {
-    biens: 'date,bien,prix,plafond_import,couverture_prix,stock_invendus,ventes_sem,demande_sem,sites,effectif_voulu,effectif_pourvu,sites_chomage_technique,production_sem,cout_revient,cout_variable,marge,marge_variable',
+    biens: 'date,bien,prix,plafond_import,couverture_prix,stock_invendus,ventes_sem,demande_sem,sites,effectif_voulu,effectif_pourvu,sites_chomage_technique,sites_marge_negative,sites_caisse_vide,production_sem,cout_revient,cout_variable,marge,marge_variable',
     mois: 'date,entreprise,caisse,avance_en_cours,avances_cumul,dividendes_cumul,ventes_cumul,salaires_cumul,sites,effectif_voulu,effectif_pourvu',
   };
   R.csv = () => ({

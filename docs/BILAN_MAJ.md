@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Les producteurs décident sur leur marge : l'effectif s'approche d'un quart par mois de ce que le marché attend, un ouvrier de plus n'est embauché que s'il rapporte plus que son salaire, un site dont le prix ne couvre plus ce que coûte une tonne de plus produit au minimum, et à court de caisse les ouvriers passent au chômage technique (non payés, postes gardés) au lieu d'être licenciés (R10, partie 4).
 - 22/11/2026 · Chaque producteur a un coût variable (une tonne de plus) et un coût complet (avec les salaires payés sans travail et l'amortissement du site), et un site primaire dont le stock est plein et que rien ne vide met ses ouvriers au chômage technique, non payés (R10, partie 3).
 - 22/11/2026 · Le Bilan par bien montre la demande attendue de chaque bien, calculée une seule fois et lue par les règles des entreprises : ce que vous voyez est ce qu'elles décident (R10, partie 2 ; aucune règle ne change).
 - 22/11/2026 · Nouvelle page Économie › Production et coûts › Chaîne de prix : de l'étranger au ménage, bien par bien puis site par site, avec le coût de revient, les salaires payés sans travail et la marge (R10, partie 1 ; aucune règle ne change).

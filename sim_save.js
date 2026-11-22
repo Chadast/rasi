@@ -266,7 +266,12 @@ function migrateAnchorageR2g() {
   state.demurrage = state.demurrage || { total: 0, manual: 0, auto: 0, byPort: {} };
   if (state.ships.some(sh => sh.status === 'anchor' && sh.owner !== 'commission')) addLog(`Navires : ${fmt(ANCHORAGE.freeWeeks)} semaines de mouillage libres, puis des surestaries ; ceux qui attendent déjà repartent à zéro à partir d’aujourd’hui.`);
 }
-const SAVE_VERSION = 37; // à augmenter quand la forme de l'état change
+// Lot R10 : les comptes de chaque site (f.wk, f.ucHist) se remplissent en jouant ; l'ancien chômage technique et les anciens indicateurs de caisse ne servent plus
+function migratePricesR10() {
+  for (const f of state.facilities) { f.wk = null; f.marginIdle = false; f.cashIdle = false; f.probe = 0; f.fullWeeks = 0; if (f.techIdle && f.idleWhy === undefined && !isWorkshop(FACILITIES[f.type])) f.techIdle = false; }
+  addLog('Prix et marges (R10) : les producteurs décident sur leur marge, l’effectif voulu s’approche d’un quart par mois, et à court de caisse ou sous le coût d’une tonne de plus, les ouvriers passent au chômage technique (non payés, postes gardés) au lieu d’être licenciés.');
+}
+const SAVE_VERSION = 38; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -321,6 +326,7 @@ function applyState(s) {
   if (fromVersion < 35) migrateCartsR2f();
   if (fromVersion < 36) migrateLotsR2c();
   if (fromVersion < 37) migrateAnchorageR2g();
+  if (fromVersion < 38) migratePricesR10();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

@@ -154,14 +154,6 @@ const staffMin = f => f.firm ? 0 : Math.min(f.staffMin || 0, staffFloorMax(f));
 const freeActives = q => Math.max(0, freeForResearch(q) - ((state.researchStaff || {})[q] || 0));
 const siteOwnerName = f => f.firm ? (firmById(f.firm) || {}).name || 'Société privée' : ENTERPRISES[f.type].name;
 const coverText = c => c === null || c === undefined ? '—' : c === Infinity || c > 99 ? 'plus de 99 sem.' : `${fmt(c)} sem.`;
-// Autocontrôle : la part des charges des dernières semaines qu'une entreprise publique a dû se faire avancer par le Trésor
-// (au moins 10 %, au plus 25 %) ; 0 si elle n'a rien reçu. Ses sites en effectif automatique la retranchent chaque mois.
-function selfControlCut(t) {
-  const adv = ((state.enterprises[t] || {}).advHist || []).reduce((s, x) => s + x, 0);
-  if (adv < 1) return 0;
-  const wages = entWagesMonth(t) * SELF_CONTROL.weeks / WEEKS_PER_MONTH;
-  return clamp(wages > 0 ? adv / wages : 1, SELF_CONTROL.minCut, SELF_CONTROL.maxCut);
-}
 // Parties antérieures (à chaque chargement, sans effet la seconde fois) : le plancher par défaut (l'effectif de départ du site,
 // qui empêchait toute baisse) disparaît, un plancher réglé par le joueur reste ; en doctrine mixte, il n'y a plus d'effectif fixe :
 // un site qui l'était garde son effectif comme plancher.
@@ -185,6 +177,22 @@ function migrateMixedStaffing() {
   for (const f of moved) { f.staffMin = Math.min(staffFloorMax(f), Math.max(f.staffMin || 0, adjStaff(f))); f.staffMode = 'auto'; }
   if (moved.length) addLog(`Doctrine mixte : ${fmtP(moved.length)} site${moved.length > 1 ? 's' : ''} en effectif fixe passe${moved.length > 1 ? 'nt' : ''} en automatique, avec leur effectif comme plancher de l’État.`);
 }
+// Effectif voulu d'un site (lot R10, partie 4), en unités d'ajustement : la production que le marché attend de lui (sa part de la demande attendue du bien,
+// plus la correction du stock des producteurs sur 3 mois), divisée par ce que produit une unité d'effectif ; jamais au-dessus du maximum du site ni sous le plancher
+function staffTargetUnits(f, o, minU, maxU) {
+  const def = FACILITIES[f.type], perUnit = siteOutputMonth(def, staffUnit(f));
+  const fullOut = siteOutputMonth(def, Object.fromEntries(Object.keys(def.max).map(q => [q, maxOf(f, q)])));
+  const capSites = o.cap - (o.indep || 0), share = capSites > 1e-9 ? Math.min(1, fullOut / capSites) : 1; // la part du site dans ce que les sites du pays peuvent produire
+  const need = (o.expected + (STAFFING.stockTargetWeeks * o.expected / WEEKS_PER_MONTH - o.stock) / STAFFING.stockDrainMonths) * share;
+  return clamp(Math.ceil(need / Math.max(1e-9, perUnit) - 1e-9), minU, maxU);
+}
+// Un ouvrier de plus (une unité d'effectif) rapporte-t-il plus que son salaire ? Sa production au prix du marché, moins ce qu'elle coûte hors salaires
+// (intrants, charroi, outils, mesurés sur le site ; à défaut, les intrants au prix du marché)
+function workerPays(f, g) {
+  const def = FACILITIES[f.type], U = staffUnit(f), s = siteCostSummary(f);
+  const nonWage = s && s.out > 1e-6 ? (s.cost.inputs + s.cost.transport + s.cost.wear) / s.out : Object.entries(inputsOf(def)).reduce((t, [gi, per]) => t + per * marketPrice(gi), 0);
+  return siteOutputMonth(def, U) * (marketPrice(g) - nonWage) > Object.entries(U).reduce((t, [q, k]) => t + k * WAGES[q], 0);
+}
 function staffAdjustMonth() {
   const S = STAFFING, done = [];
   const free = Object.fromEntries(QS.map(q => [q, Math.floor(freeActives(q) + 1e-9)]));
@@ -192,43 +200,40 @@ function staffAdjustMonth() {
     if (f.ruin) continue;
     const e = entOf(f);
     if (!e || e.closed) continue;
-    // Lot R5 : un ranch emploie un ouvrier par 20 têtes (ses soigneurs), quelles que soient ses ventes ou ses avances : son cheptel se constitue
+    // Lot R5 : un ranch emploie un ouvrier par 20 têtes (ses soigneurs), quelles que soient ses ventes : son cheptel se constitue
     if (f.type === 'ranch') { const n = Math.min(maxOf(f, 'N'), Math.max(f.staffMin || 0, Math.ceil((f.herd || 0) / RANCH.headsPerWorker - 1e-9)), Math.floor(free.N + (f.wanted.N || 0) + 1e-9)); if (n !== f.wanted.N) { free.N -= n - (f.wanted.N || 0); f.wanted.N = n; } continue; }
-    const g = FACILITIES[f.type].output, cover = goodOutlook(g, e).cover; // la perspective du bien (lot R10, partie 2)
-    // La famine appelle les fermes : sous le seuil, un site vivrier embauche quelle que soit sa marge ou son stock, et l'autocontrôle ne le réduit pas
-    const famine = isFoodSite(f) && f.type !== 'ranch' && !!state.hh && state.hh.coverage < HEALTH.famineBelow, drink = f.firm || famine ? 0 : selfControlCut(f.type);
+    const g = FACILITIES[f.type].output, o = goodOutlook(g, e), cover = o.cover; // la perspective du bien (lot R10, partie 2)
+    // La famine appelle les fermes : le manque de vivres des ménages est une demande de plus (perspective du bien) ; un site vivrier embauche alors sans regarder sa marge
+    const famine = isFoodSite(f) && !!state.hh && state.hh.coverage < HEALTH.famineBelow;
     f.cover = cover;
-    if (staffMode(f) !== 'auto' || (cover === null && !drink && !famine) || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
+    if (staffMode(f) !== 'auto' || state.day - (f.openDay ?? -1e9) < S.graceWeeks * 7) continue;
+    if (!(o.expected > 1e-9) && !(o.stock > 1e-9)) continue; // ni demande ni stock : rien à lire
     const U = staffUnit(f), n = unitsOf(f, f.wanted), size = unitSize(f);
     const minU = Math.ceil(staffMin(f) / size - 1e-9);
     const maxU = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => maxOf(f, q) / k)) + 1e-9);
-    let n2 = n;
-    // Une entreprise qui vit d'avances n'embauche plus et réduit, quelle que soit la couverture, jusqu'au plancher de l'État
-    if (drink) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * drink)));
-    else if (!famine && cover > S.coverHigh) n2 = Math.max(Math.min(n, minU), n - Math.max(1, Math.round(n * S.step))); // baisse : 10 % de l'effectif actuel
-    else if (famine || cover < S.coverLow) {
+    let target = staffTargetUnits(f, o, minU, maxU), why = '';
+    if (target > n) {
       if (f.fishCapped) continue; // pêcherie bridée par le quota ou le repos : le stock bas ne vient pas d'un manque de pêcheurs
-      // La marge qui décide d'embaucher se calcule sur le coût normal du site (sans famine, fièvre, outils manquants ni formation) ; la famine embauche de toute façon
-      const c = normalOperatingCost(e); // coût d'exploitation normal (la partie 4 du lot R10 décide sur la marge variable)
-      if (!famine && c !== null && marketPrice(g) - c <= 0) continue; // marge unitaire normale négative : on n'embauche pas
-      const room = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => (free[q] || 0) / k)) + 1e-9);
-      // Hausse : 10 % du maximum du site (pas de l'effectif actuel, qui part parfois de presque rien) ; jusqu'au maximum, selon les actifs libres
-      n2 = Math.min(Math.max(n, maxU), n + Math.min(room, Math.max(1, Math.round(maxU * S.step))));
-      n2 = Math.min(n2, Math.max(n, maxU));
+      if (!famine && !workerPays(f, g)) { target = n; why = 'un ouvrier de plus ne rapporte pas son salaire'; }
     }
+    if (target === n) continue;
+    // Chaque mois, l'effectif comble un quart de l'écart avec l'effectif voulu, à la hausse comme à la baisse (au moins une unité)
+    const step = Math.max(1, Math.round(Math.abs(target - n) * S.targetGap));
+    let n2;
+    if (target > n) n2 = Math.min(target, n + step, n + Math.floor(Math.min(...Object.entries(U).map(([q, k]) => (free[q] || 0) / k)) + 1e-9));
+    else n2 = Math.max(target, n - step, Math.min(n, minU));
     if (n2 === n) continue;
     const before = adjStaff(f);
     for (const [q, k] of Object.entries(U)) { if (n2 > n) free[q] -= (n2 - n) * k; f.wanted[q] = n2 * k; }
     const after = adjStaff(f);
-    done.push({ id: f.id, name: `${siteOwnerName(f)} ${cellName(f)}`, before, after, cover, drink: !!drink });
-    addLog(drink ? `${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)} ; l’entreprise vit d’avances du Trésor (${fmt(drink * 100)} % de ses salaires sur ${fmt(SELF_CONTROL.weeks)} semaines), elle réduit${after <= Math.ceil(staffMin(f) - 1e-9) ? ' jusqu’au plancher de l’État' : ''}.`
-      : `${siteOwnerName(f)} ${cellName(f)} : effectif ${fmtP(before)} → ${fmtP(after)}, stock de ${coverText(cover).replace(' sem.', ' semaines')}${n2 > n ? (famine ? ' de ventes ; famine : les fermes embauchent' : ' de ventes, marge positive') : ''}.`);
+    done.push({ id: f.id, name: `${siteOwnerName(f)} ${cellName(f)}`, before, after, cover, target: target * size, famine });
+    addLog(`${siteOwnerName(f)} ${cellName(f)} : effectif voulu ${fmtP(target * size)}, effectif ${fmtP(before)} → ${fmtP(after)}${n2 > n ? (famine ? ' ; famine : les fermes embauchent' : ' ; la demande attendue dépasse la production') : ' ; la production dépasse la demande attendue'}.`);
   }
   state.staffAdj = { day: state.day, list: done };
   if (done.length) {
-    const down = done.filter(x => x.after < x.before && !x.drink), up = done.filter(x => x.after > x.before), drunk = done.filter(x => x.drink);
+    const down = done.filter(x => x.after < x.before), up = done.filter(x => x.after > x.before);
     const sum = xs => xs.reduce((t, x) => t + Math.abs(x.after - x.before), 0);
-    pushEvent('staffadj', 2, `Effectifs ajustés ce mois : ${[drunk.length && `${fmtP(drunk.length)} site${drunk.length > 1 ? 's' : ''} d’entreprises qui vivent d’avances réduit${drunk.length > 1 ? 's' : ''} (−${fmtP(sum(drunk))} personnes, autocontrôle)`, down.length && `${fmtP(down.length)} site${down.length > 1 ? 's' : ''} réduit${down.length > 1 ? 's' : ''} (−${fmtP(sum(down))} personnes, stocks invendus)`, up.length && `${fmtP(up.length)} augmenté${up.length > 1 ? 's' : ''} (+${fmtP(sum(up))}, ventes qui vident les stocks)`].filter(Boolean).join(', ')} : ${done.map(x => `${x.name} ${fmtP(x.before)} → ${fmtP(x.after)}`).join(' ; ')}.`, goTo('holdings'));
+    pushEvent('staffadj', 2, `Effectifs ajustés ce mois : ${[down.length && `${fmtP(down.length)} site${down.length > 1 ? 's' : ''} réduit${down.length > 1 ? 's' : ''} (−${fmtP(sum(down))} personnes, production au-dessus de la demande attendue)`, up.length && `${fmtP(up.length)} augmenté${up.length > 1 ? 's' : ''} (+${fmtP(sum(up))}, demande attendue au-dessus de la production)`].filter(Boolean).join(', ')} : ${done.map(x => `${x.name} ${fmtP(x.before)} → ${fmtP(x.after)} (voulu ${fmtP(x.target)})`).join(' ; ')}.`, goTo('holdings'));
   }
 }
 // ================= Formation des N en Q (lot R6) =================

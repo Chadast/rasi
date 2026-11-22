@@ -70,7 +70,6 @@ function treasuryAdvances() {
       ent.advHist[0] += adv;
       state.pendingAdvances = (state.pendingAdvances || 0) + adv;
       noteEntCap(t, 'advance', adv);
-      if (adv > left + 1e-6) tapCut(t, adv);
       continue;
     }
     if (ent.advance <= 0) continue;
@@ -150,7 +149,7 @@ function exceptionalPayout(x, name, salesCum) {
 }
 
 // Politique du capital des entreprises publiques : au-delà de la réserve de sécurité, les bénéfices gardés agrandissent un site,
-// aux mêmes conditions que le privé : marge positive depuis plusieurs mois, stock qui ne s'accumule pas, ouvriers et matériaux
+// aux mêmes conditions que le privé : une marge qui rembourse le chantier en 5 ans (lot R10), stock qui ne s'accumule pas, ouvriers et matériaux
 // disponibles. L'agrandissement reste un chantier : l'entreprise achète les matériaux et embauche elle-même.
 const entReserveMonths = () => state.entReserveMonths ?? ENTERPRISE.reserveMonths;
 const entWagesMonth = t => publicSites(t).reduce((s, f) => s + Object.entries(f.wanted).reduce((x, [q, n]) => x + n * WAGES[q], 0), 0);
@@ -162,8 +161,6 @@ function entInvestStatus(t) {
   if (doc === 'privee') return { ok: false, why: 'initiative privée : les sites publics ne grandissent plus' };
   if (state.projects.some(p => p.entType === t && p.status === 'active')) return { ok: false, why: 'un agrandissement est déjà en chantier' };
   if ((ent.advance || 0) > 0) return { ok: false, why: 'avance du Trésor à rembourser d’abord' };
-  if (hist.length < ENTERPRISE.investMonths || hist.slice(0, ENTERPRISE.investMonths).some(m => m <= 0))
-    return { ok: false, why: `marge positive depuis moins de ${fmt(ENTERPRISE.investMonths)} mois` };
   const monthOut = (ent.week.output || 0) * WEEKS_PER_MONTH;
   const cd = constructionDemand(g); // matériaux de construction : la couverture de la demande projetée décide
   if (cd && cd.cover !== null && cd.cover >= CONSTRUCTION_DEMAND.coverHigh) return { ok: false, why: cd.cover === Infinity ? 'aucune demande projetée pour l’année qui vient' : `les capacités du pays couvrent déjà ${coverPct(cd.cover)} de la demande projetée ${ofGood(g)}` };
@@ -186,6 +183,7 @@ function entInvestStatus(t) {
       if (q) { why = why || `pas assez d’actifs ${q} libres pour ${o.label} (${fmtP(Math.max(0, availableLabor(q) - corpsAtWork(q)))} pour ${fmtP(o.posts(q))} postes)`; continue; }
       const m = Object.keys(o.spec.materials).find(g => physicalStock(g) < o.spec.materials[g]);
       if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
+      { const pb = growthPaysBack(ent, o.newSite ? { type: t } : o.site, o.cost, !!o.newSite); if (!pb.ok) { why = why || `la marge ne rembourse pas ${o.label} (${fmt(o.cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`; continue; } }
       if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
       return o.newSite ? { ok: true, newSite: true, cost: o.cost } : { ok: true, site: o.site, cost: o.cost };
     }
@@ -205,6 +203,7 @@ function entInvestStatus(t) {
     if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
   }
   const cost = specCost(spec);
+  { const pb = growthPaysBack(ent, f, cost); if (!pb.ok) return { ok: false, why: `la marge ne rembourse pas l’agrandissement (${fmt(cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`, cost }; }
   const free = ent.cash - entSafetyReserve(t) - locked;
   if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
   return { ok: true, site: f, cost };
