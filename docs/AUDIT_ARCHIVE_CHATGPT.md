@@ -148,7 +148,7 @@ Réponses données le jour même, point par point. Le lot indiqué renvoie à `d
 | Recherche : apprentissage (70 % puis 100 % en 12 mois) | Sa suppression était une erreur : on le garde | R7 |
 | Recherche : adoption site par site | On garde l'ancien système (coût, formation à −25 %, un Q ou un T) ; les « mises à jour structurelles » ne sont pas reprises | R7 |
 | Négociants | **En pause** : un négociant doit acheter directement aux usines (aux producteurs), pas aux entrepôts ; à reconcevoir. D'ici là, personne ne devient négociant | R2 |
-| Postes Q des sites → contremaîtres | Ta propre refonte : on reprend les contremaîtres de l'archive | R9b |
+| Postes Q des sites → contremaîtres | Ta propre refonte : on reprend les contremaîtres de l'archive, en plus fort et progressif | R6 |
 | Participations publiques → Veille économique | Voulu : on le reprend | R9a |
 | Santé et Défense avec leur propre siège | Voulu : on le reprend | R9a |
 | Dotation de la commission (120 000, puis 20 % du PIB, au plus 600 000) | Voulu : bonne règle, on la reprend | R9a |
@@ -168,7 +168,7 @@ Réponses données le jour même, point par point. Le lot indiqué renvoie à `d
 | 3 | Recherche refondue (arbres) | L'arbre est très bon (c'était ton objectif) mais son écran est « une calamité » : on garde l'arbre, on refait l'écran ; apprentissage et adoption de la vraie base gardés | R7 |
 | 4 | Démographie | Très bien : on la garde | R6 |
 | 5 | Formation (N → Q) | D'accord pour l'instant (une mise à jour de l'éducation viendra) ; vérifier que le Q ne donne pas un gain de productivité trop fort | R6 |
-| 6 | Contremaîtres | Voir les pertes : on les garde | R9b |
+| 6 | Contremaîtres | Voir les pertes : on les garde | R6 |
 | 7 | Économies étrangères | On les garde (PIB par secteur, croissance, migrations, demande qui suit la richesse, plafond des prêteurs) ; populations de la vraie base pour tous les pays (Visiwani est une île, pas 1,1 million) | R4 |
 | 8 | Zones de commerce | Une « fête aux bugs » : les marchands de matériaux ne vendent rien alors que le pays achète des matériaux. Audit : `docs/AUDIT_CHAINE_COMMERCIALE.md` ; 2 places de dépôt dès le départ, des marchands de dépôt présents, faillites moins dures | R2 |
 | 9 | Logement en briques | Oui (une demande de briques continue) | R8 |

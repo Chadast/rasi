@@ -44,9 +44,8 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R4 | Économies étrangères, relations extérieures, plafond des prêteurs tiré du PIB, routes, biens importables, demande extérieure vérifiée | archive et ta logique des pays (`docs/R4_ECONOMIES_ETRANGERES.md`) | R3 (avant R5, décision du 21 novembre : bœufs et charbon minéral sans effet en attendant) | rien : consigne complète |
 | R5 | Élevage et transformation ; secteurs du PIB ; Agriculture regroupée (Agroforesterie : forêts et palmeraies ; Agriculture vivrière ; Élevage) ; noix de palme et huilerie obligatoire, huile rouge alimentaire ; tout ce qui ne s'abîme pas s'importe et s'exporte (viande, lait, poisson et noix de palme non) | archive et tes décisions (21 novembre) | R2e (décision du 21 novembre : sans attendre R11) | place des pêcheries (proposé : leur direction reste) |
 | R5b | Demande de vivres des pays avec leur bétail, l'élevage dans le PIB des pays, le commerce des bœufs sur pied, qui voyagent avec leurs vivres selon la durée du trajet | ta demande (21 novembre) | R5 | la ration de voyage (proposé : 3 kg de vivres par tête et par jour) et la part du cheptel vendue chaque année (proposé : 12 %) |
-| R6 | Démographie (naissances, décès, enfants par âge qui deviennent actifs) et formation des N en Q en 6 mois ; le Q ne rend pas un site plus productif dans la vraie base (vérifié) | archive | R0 (peut tourner avec R5 : fichiers séparés) | rien : consigne complète (18 ans le 21 novembre ; deux tiers d'enfants, bourse de formation, 1 départ par mois le 22 novembre) |
-| R9b | Contremaîtres à la place des Q des équipes | archive | R6 | rien |
-| R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre (proposition : une frise par arbre) | archive | R9b | l'écran et cinq questions (section R7) |
+| R6 | Démographie (naissances, décès, enfants par âge qui deviennent actifs), formation des N en Q en 6 mois, et encadrement : plus de Q permanents dans les sites, contremaîtres au-delà de 10 N (−1 % par N non encadré, au plus −50 % ; bonus de 2 %) ; remplace R9b | archive et tes décisions | R0 (peut tourner avec R5 : fichiers séparés) | rien : consigne complète (18 ans le 21 novembre ; deux tiers d'enfants, bourse de formation, 1 départ par mois, encadrement le 22 novembre) |
+| R7 | Arbres de recherche, avec l'apprentissage et l'adoption de la vraie base ; nouvel écran de l'arbre (proposition : une frise par arbre) | archive | R6 | l'écran et cinq questions (section R7) |
 | R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | les derniers points ouverts de la réserve stratégique (déblocage, seuil de rupture, stock de sécurité, plafond) |
 | R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
 | R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser ; le délai d'une commande par mer, aller commander puis traverser, vient avec R1b : Bahari 8 semaines), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
@@ -418,7 +417,7 @@ Après R5 (le bétail existe : `cattle`, une tête de 0,3 t à 380), avant R6. *
 
 **Fichiers** : `data_diplomatie_exterieur.js`, `sim_diplomacy.js`, `sim_trade.js`, `sim_logistics.js` (vivres de voyage au port), `data_production.js` (ration), la page des pays (`countriesHtml`), le Bilan par bien ; `CLAUDE.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
-### R6 — Démographie et formation (consigne complète, décisions du 21 et du 22 novembre)
+### R6 — Démographie, formation et encadrement (consigne complète, décisions du 21 et du 22 novembre)
 
 **La vraie base aujourd'hui** : la population est rangée par groupe (fondateurs, contractuels, migrants), avec des actifs par qualification et des personnes à charge. Il n'y a ni naissances ni décès ordinaires (seules la famine et les fièvres tuent) ; personne ne devient actif, personne n'est formé.
 
@@ -430,7 +429,9 @@ Après R5 (le bétail existe : `cattle`, une tête de 0,3 t à 380), avant R6. *
 **Gain de productivité d'un Q (vérifié par la session maîtresse)** : aucun dans la vraie base.
 - Un site primaire produit par ses N (production = ouvriers N × rendement) ; dans un atelier, le Q fait partie de l'équipe fixe.
 - La formation ne rend donc pas les sites plus productifs : elle pourvoit les postes Q vacants. C'est le goulot du corps des ouvriers dans la partie jouée du lot T, et l'adoption d'une amélioration demande un Q ou un T.
-- Les contremaîtres (R9b) donneront au Q un effet sur la production.
+- Avec l'encadrement (point 4), le Q devient le contremaître des gros sites : c'est là qu'il pèse sur la production.
+
+R6 se commite en trois fois, une par partie vérifiée : démographie (points 1 et 2), formation (point 3), encadrement (point 4).
 
 1. **Naissances et décès** (`DEMOGRAPHY` dans `data_population.js` : naissances 4 %, décès 2,8 % par an, comme l'archive). Chaque mois, pour les fondateurs et les migrants (les contractuels, de passage, n'ont ni l'un ni l'autre), en personnes entières, le reste se reportant au mois suivant :
    - les naissances entrent dans la cohorte des moins d'un an, sur les cases au prorata de leur population ;
@@ -446,19 +447,43 @@ Après R5 (le bétail existe : `cattle`, une tête de 0,3 t à 380), avant R6. *
    - le coût (720 par Q, 120 par mois pendant 6 mois) est payé par le Trésor, au fonctionnement de l'Économie (ligne « Formation des ouvriers qualifiés »), et il a des receveurs (monnaie cohérente, décidé le 22 novembre) : 100 par mois en bourse au ménage du stagiaire (le revenu d'un N, qui ne travaille plus), 20 par mois aux formateurs, versés aux ménages comme un salaire (les formateurs ne sont pas des postes). À 1 départ par mois : 8 640 par an. Sans trésorerie, aucun nouveau départ ; ceux en cours continuent ;
    - au bout de 6 mois, il devient un actif Q de son groupe, libre d'être embauché (aucun poste ne lui est réservé) ;
    - réglage : Économie › Emploi, nouvelle page « Formation » (postes Q vacants, stagiaires et date de fin, départs par mois de 0 à 10, 1 par défaut, coût de l'année) ; une ligne dans la vue d'ensemble de l'emploi.
-4. **Où le voir** : la page des groupes de population de l'Intérieur reçoit, par groupe, les enfants (par tranche d'âge), les naissances, les décès (dont famine et fièvres) et les jeunes devenus actifs, sur le mois et sur l'année ; les mêmes séries dans Économie › Séries (thème population).
-5. **Parties antérieures** (une fois, version suivante) : les deux tiers des personnes à charge des fondateurs et des migrants deviennent des enfants répartis sur les âges 0 à 17 ans ; la démographie commence au chargement ; une ligne au journal.
+4. **Encadrement : plus de Q permanents dans les sites, des contremaîtres au-delà de 10 N** (décisions de l'auteur du 22 novembre ; remplace le lot R9b et reprend les contremaîtres de l'archive, `FOREMAN` dans `data_production.js`, en plus fort et progressif) :
+   - **Les sites n'emploient plus de Q en permanence** :
+     - les exploitations perdent leur poste facultatif de contremaître du patch 2 (lot 5) ;
+     - dans les équipes des ateliers, chaque Q devient un N, avec la même taille et la même production (forge : 2 N ; briqueterie : 5 N ; bas fourneau : 6 N ; savonnerie : 3 N). Leur effectif maximal en Q passe en N ;
+     - les ateliers deviennent un peu plus rentables qu'aujourd'hui (décidé) : donner la Structure des coûts de chaque atelier avant et après ;
+     - le corps des ouvriers, l'administration et la recherche gardent leurs Q.
+   - **Encadrement** (`FOREMAN` : `free` 10, `span` 30, `lossPerN` 0,01, `floor` 0,5, `bonus` 0,02), sur chaque site, exploitation ou atelier, niveaux et extensions compris :
+     - les 10 premiers N n'ont pas besoin d'encadrement ; au-delà, chaque contremaître Q encadre 30 N de plus ;
+     - chaque N non encadré retire 1 % à la production de tout le site (11 N sans contremaître : −1 % ; 20 N : −10 % ; 30 N : −20 %), au plus −50 % ;
+     - un site qui a des contremaîtres gagne un bonus de management de 2 % au prorata des N encadrés (l'archive donnait 5 %, trop pour l'auteur, qui hésitait entre 1 et 2 %) ;
+     - facteur = 1 + 0,02 × min(1, 30 Q ÷ N) − min(0,5 ; 0,01 × max(0, N − 10 − 30 Q)). Il s'applique comme les autres facteurs de production (famine, fièvre, outils, formation, compétence du chef).
+   - **Les contremaîtres viennent seuls** :
+     - chaque mois, chaque site (public en effectif automatique ou fixe, et privé) appelle le nombre de contremaîtres qui valent leur salaire : le k-ième Q est appelé si la production qu'il fait gagner, au prix du marché, dépasse un salaire Q (archive : `foremenWanted`) ;
+     - il se pourvoit parmi les Q libres, dans l'ordre d'embauche des groupes (`GROUP_ORDER_JOBS`). Sinon le poste reste vacant et compte pour la formation (point 3) ;
+     - sur la fiche du site : les N, les contremaîtres, et le tampon « N ouvriers sans contremaître au-delà de 10 : production −X % ».
+   - **Adoption des améliorations** : la règle ne change pas (un Q ou un T sur le site). C'est voulu (décision de l'auteur) :
+     - un site de 10 N ou moins n'a pas de contremaître, donc il garde sa vieille technique jusqu'à ce qu'il grandisse (l'huilerie, à 2 ou 4 N) ;
+     - les sociétés privées n'embauchent plus de Q juste pour adopter (`sim_research.js` : plus de `f.wanted.Q = 1`) ;
+     - la recherche et la modernisation disent « site trop petit pour avoir un contremaître ».
+   - **Effet attendu** : les sites rendent leurs Q aux Q libres, et le goulot des Q du corps doit se desserrer ; la demande de Q vient désormais des gros sites et des postes de l'administration.
+5. **Où le voir** : la page des groupes de population de l'Intérieur reçoit, par groupe, les enfants (par tranche d'âge), les naissances, les décès (dont famine et fièvres) et les jeunes devenus actifs, sur le mois et sur l'année ; les mêmes séries dans Économie › Séries (thème population).
+6. **Parties antérieures** (une fois, version suivante) :
+   - les deux tiers des personnes à charge des fondateurs et des migrants deviennent des enfants répartis sur les âges 0 à 17 ans ; la démographie commence au chargement ;
+   - les postes Q des sites disparaissent et leurs Q reviennent aux Q libres de leur groupe ; les Q des équipes des ateliers deviennent des postes N, pourvus la semaine suivante ; les contremaîtres sont appelés au mois suivant selon la règle ;
+   - une ligne au journal.
 
 **Vérifier** :
 - partie sans joueur de 5 ans : population, naissances, décès et jeunes actifs par an et par groupe, sans demi-personne ;
 - avec des postes Q vacants : 1 départ en formation par mois (2 si réglé à 2), des Q 6 mois plus tard, le coût au fonctionnement de l'Économie, la bourse et les formateurs payés aux ménages (l'audit monétaire reste juste) ; Trésor vide : aucun nouveau départ ;
+- encadrement :
+  - un site à 25 N sans Q libre perd 15 % et affiche le tampon ;
+  - avec un Q libre, il l'appelle si son gain paie son salaire, et passe à +2 % ;
+  - un site de 10 N ou moins n'appelle aucun contremaître et n'adopte pas d'amélioration ;
+  - Structure des coûts des ateliers avant et après ; nombre de Q libres et de postes Q vacants avant et après ;
 - partie jouée du lot T avant et après (le goulot des Q du corps doit se desserrer) : aucune anomalie de plus, toutes les pages s'affichent ; une partie sauvegardée avant le lot se charge.
 
-**Fichiers** : `data_population.js`, `sim_population.js`, `sim_labor.js` (stagiaires hors des actifs libres), l'étape mensuelle (`sim_core.js`), les pages de l'emploi (`empOverviewHtml`) et des groupes de population, `sim_save.js` ; `CLAUDE.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
-
-### R9b — Contremaîtres
-
-Nouveauté 6 : 10 N sans encadrement, puis 1 Q pour 30 N ; bonus et malus ; un site en effectif automatique demande les Q qu'il lui faut. Garder la règle d'adoption de la recherche (un Q ou un T sur le site). Fichiers : `data_projets`, `data_production`, `sim_labor`, `sim_production`, `sim_research`.
+**Fichiers** : `data_population.js`, `sim_population.js`, `sim_labor.js` (stagiaires hors des actifs libres, contremaîtres), `data_production.js` (équipes, `FOREMAN`), `sim_production.js` (facteur d'encadrement), `sim_research.js` (adoption des sociétés privées), la fiche des sites, l'étape mensuelle (`sim_core.js`), les pages de l'emploi (`empOverviewHtml`) et des groupes de population, `sim_save.js` ; `CLAUDE.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
 ### R7 — Arbres de recherche (proposition d'écran, à valider avec l'auteur)
 
