@@ -248,3 +248,10 @@ La piste de la session R3 est validée (un chef tient compétence + 1 entreprise
 - **Équilibrage** : une meilleure organisation ne doit pas doubler la production.
 
 Le directeur de la filiale sectorielle est dans l'idée de base ; sa place dans la règle préférée est à confirmer. Voir aussi l'encadrement existant : contremaîtres au-delà de 10 N (`FOREMAN`).
+
+### Poids de management : décision finale (l'auteur, 22 novembre)
+
+- **Un D par filiale sectorielle**, toujours : le directeur manage la filiale.
+- **Un T par case**, qui remonte les informations au D. Plus de manager d'incarnation de la filiale dans chaque case (trop compliqué, trop cher).
+- S'il faut plus de T, on le verra à l'usage.
+- Les bonus des Q se dégradent avec leur nombre, et le T crée un bonus global sur la case ; l'équilibrage évite le doublement de la production (voir ci-dessus).
