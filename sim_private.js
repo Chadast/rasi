@@ -40,19 +40,20 @@ function payProject(p, cost) {
 // ---------- Financement privé (lot R3) ----------
 const privateRate = () => PRIVATE.loanRate + fxA('privateLoanRate');
 // Lot R5 (particularité provisoire, jusqu'à la mise à jour du capital) : le prêt d'un ranch a un an de grâce (ni intérêts ni capital) à partir de
-// l'arrivée du cheptel, contre un taux un peu plus haut (RANCH.rateSurcharge) et une garantie de l'État (à décider)
-const firmRate = x => privateRate() + (x && x.type === 'ranch' ? RANCH.rateSurcharge : 0);
+// l'arrivée du cheptel, un taux de 4 % (au lieu de 6 %) et une durée de 5 ans (au lieu de 3)
+const firmRate = x => privateRate() + (x && x.type === 'ranch' ? RANCH.loanRate - PRIVATE.loanRate : 0); // un ranch : 4 % au lieu de 6 %
+const firmTerm = x => x && x.type === 'ranch' ? RANCH.loanTermMonths : PRIVATE.loanTermMonths; // … sur 5 ans (secteur capitalistique)
 const inGrace = x => state.day < (x.graceUntil || 0);
 // Mensualité fixe d'un prêt sur PRIVATE.loanTermMonths mois
-function privateMonthlyPayment(principal, annualRate = privateRate()) {
-  const n = PRIVATE.loanTermMonths, r = annualRate / 12;
+function privateMonthlyPayment(principal, annualRate = privateRate(), n = PRIVATE.loanTermMonths) {
+  const r = annualRate / 12;
   return principal <= 0 ? 0 : r > 0 ? principal * r / (1 - Math.pow(1 + r, -n)) : principal / n;
 }
 // Trésorerie protégée : le fonds de roulement (mois de salaires) et les sommes engagées dans les chantiers de la société
 const wcMonths = t => FACILITIES[t].workingCapitalMonths || PRIVATE.workingCapitalMonths; // lot R5 : un ranch demande plus de fonds de départ (cheptel à constituer)
 const protectedCash = x => (x.wagesMonth || 0) * wcMonths(x.type) + (x.committedProjectCash || 0);
 // Le prêt a grossi (crédit complémentaire, découvert) : la mensualité se recalcule sur le capital restant, si le site est en service
-function refreshLoanPayment(x) { if (Number.isFinite(x.commissionedDay)) x.loanPayment = privateMonthlyPayment(x.loan, firmRate(x)); }
+function refreshLoanPayment(x) { if (Number.isFinite(x.commissionedDay)) x.loanPayment = privateMonthlyPayment(x.loan, firmRate(x), firmTerm(x)); }
 function ensurePrivateFinanceState() {
   state.privateFinanceQueue = state.privateFinanceQueue || [];
   state.privateFinanceHistory = state.privateFinanceHistory || [];
@@ -223,7 +224,7 @@ function firmsMonth() {
     if (x.awaitHerd) { x.lossMonths = 0; x.lastProfit = 0; x.financeStatus = 'construction'; x.monthMargin = 0; continue; } // ranch : pas de prêt ni de pertes comptées avant l'arrivée du cheptel
     if (!Number.isFinite(x.commissionedDay)) x.commissionedDay = Number.isFinite(site.openDay) ? site.openDay : state.day;
     if (!Number.isFinite(x.loanStartDay)) x.loanStartDay = x.commissionedDay;
-    if (!(x.loanPayment > 0) && x.loan > 0) x.loanPayment = privateMonthlyPayment(x.loan, firmRate(x));
+    if (!(x.loanPayment > 0) && x.loan > 0) x.loanPayment = privateMonthlyPayment(x.loan, firmRate(x), firmTerm(x));
     x.financeStatus = 'operating';
     const interest = inGrace(x) ? 0 : x.loan * firmRate(x) / 12; // année de grâce d'un ranch : ni intérêts ni capital
     const profit = x.monthMargin - interest;

@@ -258,7 +258,8 @@ const RANCH = {
   density: 3,
   headsPerWorker: 20,
   graceMonths: 12,              // prêt d'un ranch privé : un an de grâce à partir de l'arrivée du cheptel (particularité provisoire)
-  rateSurcharge: 0.01,          // … contre un taux un point plus haut (et une garantie de l'État, à décider)
+  loanRate: 0.04,               // … un taux de 4 % au lieu de 6 %…
+  loanTermMonths: 60,           // … et un prêt sur 5 ans au lieu de 3 (secteur capitalistique)
   startHerd: 30,                // cheptel de départ : 30 têtes, importées par la Société nationale à la fin du chantier (jusque-là, ni lait ni croît)
   growthYear: 0.3,
   milkPerHeadMonth: 36,         // litres par tête et par mois (environ 40 % de vaches en lait, 3 litres par jour)
