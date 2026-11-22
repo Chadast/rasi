@@ -32,7 +32,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R1 | Réglages du départ et petites règles (800 colons, épargne, premier navire, passager 115 kg, briques et calcaire, dividende 25 % et distribution exceptionnelle, livraison à 80 %, ordre de l'Intérieur) | archive et tes décisions | R0 | rien (décidé le 21 novembre) |
 | R1b | « Bois scié » devient « planches » dans tous les textes visibles (le code garde `sawnWood`) ; délai d'une commande par mer (aller commander, puis la traversée) | tes décisions du 21 novembre | fait avec R3 | rien |
 | R2 | Chaîne commerciale : dépôts au départ, faillites, négociants avec le temps, matériaux chez les marchands, licences des commerçants ; zones de commerce de l'archive | audit de la chaîne commerciale | R1 | rien (décidé le 21 novembre) |
-| R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur | archive | R2 | rien |
+| R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique (seul le nom change), recommandations au seul Gouverneur | archive | R8 (mêmes fichiers) | rien : lancé après R8 (décisions du 22 novembre) |
 | R11 | Ministères en données et lecture par direction, moins de pages par ministère, sans « page suivante » | archive (à refaire) | R9a | la conception, à faire ensemble avant le code |
 | R3 | Financement privé avec délai (1 mois), prêts à mensualité fixe, agrandissements privés avec provision de 10 %, tous les sites ouverts au privé, nouveaux signaux ; avec R1b | archive | R2 | rien |
 | R2b | Les commerçants achètent dans les entrepôts (de distribution, ou dédiés au bien), plus directement aux producteurs : sans un tel entrepôt, un bien n'atteint pas le marché | ta décision (fin de R2) | R3 | rien |
@@ -251,9 +251,25 @@ Pas de règle nouvelle pour répartir les ouvriers (R2c, point 4). Hors du lot :
 
 **L'outil** : un dossier à part, hors du jeu (`outils/partie_jouee/`, avec son `LISEZMOI`), une ligne dans `docs/CARTE_DU_CODE.md`. Le scénario agit par les mêmes fonctions que les boutons du jeu (préparer et lancer un chantier, régler le corps, accepter une offre…), jamais en écrivant dans l'état directement. Il tourne sur une copie du jeu (`git archive HEAD`, ou avant et après un lot), jamais sur un dossier où une autre session travaille. Leçon du 21 novembre : Chrome sans écran (`--dump-dom`) ne rend pas de résultat fiable (les scripts finissent de se charger après le départ) ; passer par le navigateur intégré, avec une configuration de lancement qui sert la copie, ou des balises de script fixes. Ensuite, chaque lot se vérifie en jouant ce scénario avant et après.
 
-### R9a — Choix voulus de l'archive
+### R9a — Choix voulus de l'archive (consigne complète ; à lancer après R8, décisions du 22 novembre)
 
-Dotation de la commission (120 000 la première année, puis 20 % du PIB, au plus 600 000) ; Santé et Défense fondées par leur propre siège (Bureau de la Santé, Bureau de la Défense ; le dispensaire et l'avant-poste ne fondent plus) ; Participations publiques → **Veille économique** (corriger « Bureau des veille économique ») ; l'onglet Recommandations quitte les ministères (elles se lisent au Gouverneur). Fichiers : `data_institutions_publiques`, `data_projets`, `sim_government`, `sim_finance`, `ui_secretariats`, `ui_summaries`.
+R9a touche les mêmes fichiers que R8 : il part quand R8 est vérifié et en ligne (décision de l'auteur). Un commit par point vérifié.
+
+1. **Dotation de la commission** : 120 000 la première année, puis 20 % du PIB de l'année d'avant, au plus 600 000 (l'archive). Le multiplicateur des choix fondateurs (`endowment`) s'applique toujours.
+2. **Santé et Défense fondées par leur propre siège** (Bureau de la Santé, Bureau de la Défense), comme les autres ministères ; le dispensaire et l'avant-poste ne fondent plus. Un dispensaire ou un avant-poste déjà bâti garde son rôle de bâtiment.
+3. **Participations publiques → Veille économique : seul le nom change** (décision de l'auteur du 22 novembre). Le ministère garde tout son rôle : la tutelle des entreprises publiques, la politique du capital, les friches, et il recevra les dossiers des entreprises publiques en perte prévus par R10. Le siège s'appelle « Bureau de la veille économique » (l'archive écrivait « Bureau des veille économique », faute à ne pas reprendre). Tous les textes visibles qui nomment les Participations changent ; les identifiants du code peuvent rester.
+4. **Les recommandations se lisent au seul Gouverneur** : l'onglet Recommandations quitte les ministères ; chaque ministère garde au plus une ligne et un lien (`goBtn`).
+
+**Parties antérieures** : une partie où la Santé ou la Défense a été fondée par le dispensaire ou l'avant-poste la garde fondée ; une partie en cours garde sa dotation de l'année, la nouvelle règle part au 1er janvier suivant. Si l'état sauvegardé change, `SAVE_VERSION` monte, avec une migration qui ne joue qu'une fois et une ligne au journal.
+
+**Vérifier** :
+- la dotation sur 5 ans de partie sans joueur, année par année, avec le PIB ;
+- la Santé et la Défense fondées par leur bureau, pas par le dispensaire ni par l'avant-poste ;
+- plus aucune mention visible de « Participations » : toutes les pages de la Veille économique s'affichent, avec leurs entreprises, la politique du capital et les friches ;
+- les recommandations au Gouverneur seulement ;
+- partie jouée du lot T avant et après : aucune anomalie de plus, toutes les pages s'affichent ; une partie sauvegardée avant le lot se charge.
+
+**Fichiers** : `data_institutions_publiques`, `data_projets`, `sim_government`, `sim_finance`, `ui_secretariats`, `ui_summaries` ; `docs/REGLES_DU_JEU.md` (sections concernées), `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
 ### R11 — Ministères en données, lecture par direction
 
