@@ -117,6 +117,7 @@ function techDetail(k) {
   let html = `<div class="card tech-detail"><h4>${T.name} <small>(${FACILITIES[T.type].name.toLowerCase()})</small></h4><p>${T.description || ''}</p><table>`;
   html += row('Ce qu’elle apporte', `${techEffectText(T.effect)} sur chaque site qui l’adopte ; à l’adoption, ${fmt(RESEARCH.startYield * 100)} % de l’effet, puis 100 % après ${fmt(RESEARCH.practiceMonths)} mois d’activité`);
   if (T.requires && T.requires.length) html += row('Prérequis', T.requires.map(j => TECHS[j].name + (techDone(j) ? ' (acquis)' : '')).join(', '));
+  if (!done && techWaiting(k).length) html += row('Attend', techWaiting(k).join(', '));
   html += row('Avancement', `${bar(share, fmt(share * 100) + ' %')}`);
   html += '</table><table class="grid"><tr><th>Étape</th><th>Ce qui se passe</th><th>Où</th><th>Quand</th></tr>';
   const rate = learnRate(k), etaNow = done ? 0 : techEtaWeeks(k, prog || null);
@@ -209,7 +210,7 @@ function techLadderTable(type) {
   for (const k of keys) {
     const T = TECHS[k], st = techState_(k), R = R_(), prog = R.programs.find(p => p.tech === k);
     const motor = techDone(k) ? '—' : [prog && (prog.paused ? `<span class="warn">programme arrêté (${prog.paused})</span>` : `programme (${paceLabel(prog.pace)})${prog.waiting ? ` <span class="warn">${prog.waiting}</span>` : ''}`), learnsNow(k) && learnRate(k) > 0 && 'pratique'].filter(Boolean).join(' + ') || 'rien';
-    const eta = techDone(k) ? shortDate(techState(k).doneDay) : !techAvailable(k) ? `<small>après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}</small>` : motor === 'rien' ? '—' : etaWeeksText(techEtaWeeks(k, prog || null));
+    const eta = techDone(k) ? shortDate(techState(k).doneDay) : !techAvailable(k) ? `<small>attend : ${techWaiting(k).join(', ')}</small>` : motor === 'rien' ? '—' : etaWeeksText(techEtaWeeks(k, prog || null));
     let action = '';
     if (prog) action = button('research-stop', 'Arrêter', `data-tech="${k}"`);
     else if (techDone(k)) action = modernizeAction(type, k);

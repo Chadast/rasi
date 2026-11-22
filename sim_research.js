@@ -6,7 +6,25 @@
 const R_ = () => state.research = state.research || { techs: {}, programs: [], learn: {} };
 const techState = k => R_().techs[k] = R_().techs[k] || { points: 0, done: false };
 const techDone = k => !!techState(k).done;
-const techAvailable = k => !techDone(k) && (TECHS[k].requires || []).every(techDone);
+// Lot R7 : une amélioration est disponible quand ses prérequis sont au point, que le stade d'avant de son arbre est franchi
+// (toutes les améliorations de ce stade au point), que les liens bloquants de son arbre sont ouverts et que sa condition propre tient
+const techsOfStage = (tree, level) => Object.keys(TECHS).filter(j => TECHS[j].tree === tree && TECHS[j].stage === level);
+const stageDone = (tree, level) => techsOfStage(tree, level).every(techDone); // un stade sans amélioration compte pour franchi
+const stageBefore = k => Math.max(0, ...Object.values(TECHS).filter(T => T.tree === TECHS[k].tree && T.stage < TECHS[k].stage).map(T => T.stage)) || null;
+const blockingLinks = tree => RESEARCH_LINKS.filter(l => l.blocking && l.from === tree);
+// Ce qui fait attendre une amélioration, en clair (vide : rien ne l'empêche)
+function techWaiting(k) {
+  const T = TECHS[k], out = [];
+  for (const j of T.requires || []) if (!techDone(j)) out.push(TECHS[j].name);
+  if (T.tree) {
+    const before = stageBefore(k);
+    if (before) for (const j of techsOfStage(T.tree, before)) if (!techDone(j) && !out.includes(TECHS[j].name)) out.push(TECHS[j].name);
+    for (const l of blockingLinks(T.tree)) if (!stageDone(l.to, l.stage)) out.push(`${RESEARCH_TREES[l.to].name.toLowerCase()}, stade ${l.stage}`);
+  }
+  if (TECH_NEEDS[k] && !TECH_NEEDS[k].ok()) out.push(TECH_NEEDS[k].text);
+  return out;
+}
+const techAvailable = k => !techDone(k) && techWaiting(k).length === 0;
 const techMinistry = k => PROJECTS[facilityTemplate(TECHS[k].type)].ministry;
 const techLeft = k => Math.max(0, TECHS[k].effort - techState(k).points);
 // L'apprentissage d'un secteur va à sa première amélioration disponible

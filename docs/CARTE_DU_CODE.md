@@ -32,7 +32,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `data_projets.js` | 323 | données des projets : concessions, catégories, gabarits de chantiers (PROJECTS), résidence, bourgs. |
 | `data_construction.js` | 68 | données de construction : réglages des bâtiments par nature (BUILDING), calculés une fois au chargement. |
 | `data_carte_espace.js` | 89 | données de la carte et de l'espace : surfaces utiles, carte et terrains, forêts, palmeraies, gisements, vitesses du jeu et calques. |
-| `data_research.js` | 74 | données de la recherche : étapes, réglages et améliorations (TECHS) de la première tranche. |
+| `data_research.js` | 149 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
 | `data_institutions_publiques.js` | 535 | données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations, licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels. |
 
 ## Simulation (`sim_*.js`)
@@ -57,7 +57,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_production.js` | 376 | production locale : sites en régie, ateliers et intrants, tampons, forêts, emprises, production hebdomadaire. |
 | `sim_enterprises.js` | 744 | entreprises publiques : comptes, dividendes, investissement et expansion, répartition annuelle, rapports et comptes annuels, journal de caisse. |
 | `sim_private.js` | 354 | secteur privé : investisseurs, chantiers privés, sociétés, faillites et friches. |
-| `sim_research.js` | 345 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |
+| `sim_research.js` | 364 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |
 | `sim_prospection.js` | 180 | prospection et administration prévue : équipe permanente, campagnes, études de gisements, bureaux programmés. |
 | `sim_space.js` | 137 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
@@ -137,11 +137,11 @@ Sections : Espace (v2 finale, lot 4) ; Carte ; Interface.
 
 Déclarations : `SPACE`, `MAP`, `TERRAINS`, `FOREST_SPEED`, `FOREST_THRESHOLD`, `PALMS`, `DEPOSITS`, `BASE_DAYS_PER_SECOND`, `SPEEDS`, `LAYERS`.
 
-### `data_research.js` (74 lignes)
+### `data_research.js` (149 lignes)
 
-Sections : Recherche, première tranche (phase 5).
+Sections : Recherche, première tranche (phase 5) ; Arbres de recherche (lot R7).
 
-Déclarations : `RESEARCH_STAGES`, `RESEARCH`, `TECHS`.
+Déclarations : `RESEARCH_STAGES`, `RESEARCH`, `TECHS`, `RESEARCH_SECTORS`, `RESEARCH_TREES`, `RESEARCH_LINKS`, `TECH_NEEDS`.
 
 ### `data_institutions_publiques.js` (535 lignes)
 
@@ -261,11 +261,11 @@ Sections : Secteur privé ; Faillite et friches.
 
 Déclarations : `privateProjects`, `selfBuilt`, `privateStats`, `payProject`, `firmsMonth`, `liquidateFirm`, `friches`, `siteBuildCost`, `takeoverPrice`, `frichesMonth`, `removeFacility`, `takeOverPublic`, `takeOverPrivate`, `demolish`, … (24 au total).
 
-### `sim_research.js` (345 lignes)
+### `sim_research.js` (364 lignes)
 
 Sections : Recherche (phase 5).
 
-Déclarations : `R_`, `techState`, `techDone`, `techAvailable`, `techMinistry`, `techLeft`, `learnsNow`, `techEffectText`, `techEffects`, `practiceTechs`, `nominalWeeks`, `maxTeams`, `paceOf`, `trialsWeek`, … (51 au total).
+Déclarations : `R_`, `techState`, `techDone`, `techsOfStage`, `stageDone`, `stageBefore`, `blockingLinks`, `techWaiting`, `techAvailable`, `techMinistry`, `techLeft`, `learnsNow`, `techEffectText`, `techEffects`, `practiceTechs`, `nominalWeeks`, `maxTeams`, `paceOf`, `trialsWeek`, … (51 au total).
 
 ### `sim_prospection.js` (180 lignes)
 

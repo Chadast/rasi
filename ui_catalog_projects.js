@@ -121,7 +121,7 @@ function techCardHtml(k, full = false, showTutelle = true) {
   let action;
   if (techDone(k)) action = `<small>Au point le ${shortDate(t.doneDay)}.</small>`;
   else if (R_().programs.some(p => p.tech === k)) action = '<small>Programme en cours.</small>';
-  else if (!techAvailable(k)) action = `<small class="warn">Après ${(T.requires || []).map(j => TECHS[j].name).join(', ')}.</small>`;
+  else if (!techAvailable(k)) action = `<small class="warn">Attend : ${techWaiting(k).join(', ')}.</small>`;
   else if (!hqBuilt('research')) action = '<small>Programme impossible pour l’instant.</small>';
   else if (!hqBuilt(techMinistry(k))) action = `<small>Programme impossible tant que ${bureauName(techMinistry(k))} n’a pas son siège.</small>`;
   else {
@@ -130,7 +130,7 @@ function techCardHtml(k, full = false, showTutelle = true) {
   const learning = learnsNow(k) && learnRate(k) > 0 ? `Apprentissage : ${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois ; seul, fin ${etaWeeksText(techEtaWeeks(k, null))}` : 'Pas d’apprentissage pour l’instant : une amélioration à la fois par secteur, et il faut des sites qui produisent.';
   const head = `<b>${T.name}</b> <small>· ${FACILITIES[T.type].name}${showTutelle ? ` · tutelle : ${bureauName(techMinistry(k))}` : ''}</small>`;
   const text = `<p><b>${techEffectText(T.effect)}</b></p><p>${T.description || ''}</p>`
-    + `<small>Rythme normal : ${fmt(T.months)} mois, soit ${fmt(T.effort)} d’effort${(T.requires || []).length ? `<br>Prérequis : ${T.requires.map(j => TECHS[j].name).join(', ')}` : ''}<br>${learning}</small>`;
+    + `<small>Rythme normal : ${fmt(T.months)} mois, soit ${fmt(T.effort)} d’effort${(T.requires || []).length ? `<br>Prérequis : ${T.requires.map(j => TECHS[j].name).join(', ')}` : ''}${techWaiting(k).length ? `<br>Attend : ${techWaiting(k).join(', ')}` : ''}<br>${learning}</small>`;
   const foot = bar(Math.min(1, t.points / T.effort), `${fmt(t.points)} / ${fmt(T.effort)}`) + action;
   return catalogCard('tech:' + k, head, text, foot, full);
 }

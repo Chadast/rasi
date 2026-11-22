@@ -46,30 +46,104 @@ const RESEARCH = {
   practiceMonths: 12,     // mois d'activité pour atteindre 100 %
 };
 const TECHS = {
-  axes:        { type: 'logging',   name: 'Haches et coins de qualité', description: 'Des haches d’acier trempé et des coins de fer au lieu des outils de traite : l’abattage va plus vite et les manches cassent moins.', effect: { output: 0.15 }, effort: 1500, months: 6 },
-  oxSkidding:  { type: 'logging',   name: 'Débardage par bœufs', description: 'Des attelages de bœufs tirent les grumes jusqu’à la piste au lieu de les rouler à bras : moins d’hommes au débardage, plus au front de coupe.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['axes'] },
-  silviculture: { type: 'logging', name: 'Sylviculture', description: 'Pépinières, plantations et parcelles replantées sur une rotation de 30 ans : la forêt se régénère au lieu de reculer. Le nombre de bûcherons se règle sur ce que la forêt rend chaque année.', effect: { regrowth: true }, effort: 3000, months: 12, requires: ['axes'] },
-  crosscutSaw: { type: 'logging',   name: 'Scie passe-partout', description: 'Une scie de travers à deux hommes pour abattre et tronçonner au ras du sol : moins de bois perdu en copeaux, des billes de longueur régulière.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['oxSkidding'] },
-  blasting:    { type: 'quarry',    name: 'Poudre de mine', description: 'La poudre noire fend le banc de calcaire en gros blocs au lieu du pic et de la masse : beaucoup plus de pierre par journée.', effect: { output: 0.25 }, effort: 2500, months: 9 },
-  winches:     { type: 'quarry',    name: 'Treuils et plans inclinés', description: 'Des treuils à bras et des plans inclinés remontent les blocs du fond de la carrière : on exploite plus profond sans perdre d’hommes au portage.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['blasting'] },
-  seeds:       { type: 'farm',      name: 'Semences adaptées au climat', description: 'Des variétés de céréales et de tubercules choisies pour la saison des pluies et la chaleur, sélectionnées sur les parcelles d’essai.', effect: { output: 0.15 }, effort: 2000, months: 12 },
-  plough:      { type: 'farm',      name: 'Charrue attelée', description: 'Une charrue tirée par des bœufs remplace la houe : un homme retourne bien plus de terre dans la journée.', effect: { output: 0.25 }, effort: 3500, months: 18, requires: ['seeds'] },
-  fallow:      { type: 'farm',      name: 'Rotation et jachère', description: 'Les cultures tournent d’une année à l’autre et une partie des champs se repose : la terre s’épuise moins vite.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['plough'] },
-  cottonNets:  { type: 'fishery',   name: 'Filets de coton', description: 'Des filets de coton tressé, plus légers et plus grands que les filets de fibres : plus de poisson par sortie.', effect: { output: 0.2 }, effort: 1200, months: 6 },
-  sailCanoe:   { type: 'fishery',   name: 'Pirogue à voile', description: 'Une voile sur la pirogue : on va plus loin au large, plus vite, et on rentre avec la brise.', effect: { output: 0.25 }, effort: 2500, months: 12, requires: ['cottonNets'] },
+  axes:        { type: 'logging', tree: 'BOI-02', stage: 2,   name: 'Haches et coins de qualité', description: 'Des haches d’acier trempé et des coins de fer au lieu des outils de traite : l’abattage va plus vite et les manches cassent moins.', effect: { output: 0.15 }, effort: 1500, months: 6 },
+  oxSkidding:  { type: 'logging', tree: 'BOI-02', stage: 3,   name: 'Débardage par bœufs', description: 'Des attelages de bœufs tirent les grumes jusqu’à la piste au lieu de les rouler à bras : moins d’hommes au débardage, plus au front de coupe.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['axes'] },
+  silviculture: { type: 'logging', tree: 'BOI-01', stage: 5, name: 'Sylviculture', description: 'Pépinières, plantations et parcelles replantées sur une rotation de 30 ans : la forêt se régénère au lieu de reculer. Le nombre de bûcherons se règle sur ce que la forêt rend chaque année.', effect: { regrowth: true }, effort: 3000, months: 12, requires: ['axes'] },
+  crosscutSaw: { type: 'logging', tree: 'BOI-02', stage: 4,   name: 'Scie passe-partout', description: 'Une scie de travers à deux hommes pour abattre et tronçonner au ras du sol : moins de bois perdu en copeaux, des billes de longueur régulière.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['oxSkidding'] },
+  blasting:    { type: 'quarry', tree: 'CAR-01', stage: 2,    name: 'Poudre de mine', description: 'La poudre noire fend le banc de calcaire en gros blocs au lieu du pic et de la masse : beaucoup plus de pierre par journée.', effect: { output: 0.25 }, effort: 2500, months: 9 },
+  winches:     { type: 'quarry', tree: 'CAR-01', stage: 3,    name: 'Treuils et plans inclinés', description: 'Des treuils à bras et des plans inclinés remontent les blocs du fond de la carrière : on exploite plus profond sans perdre d’hommes au portage.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['blasting'] },
+  seeds:       { type: 'farm', tree: 'CUL-01', stage: 2,      name: 'Semences adaptées au climat', description: 'Des variétés de céréales et de tubercules choisies pour la saison des pluies et la chaleur, sélectionnées sur les parcelles d’essai.', effect: { output: 0.15 }, effort: 2000, months: 12 },
+  plough:      { type: 'farm', tree: 'CUL-01', stage: 3,      name: 'Charrue attelée', description: 'Une charrue tirée par des bœufs remplace la houe : un homme retourne bien plus de terre dans la journée.', effect: { output: 0.25 }, effort: 3500, months: 18, requires: ['seeds'] },
+  fallow:      { type: 'farm', tree: 'CUL-01', stage: 4,      name: 'Rotation et jachère', description: 'Les cultures tournent d’une année à l’autre et une partie des champs se repose : la terre s’épuise moins vite.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['plough'] },
+  cottonNets:  { type: 'fishery', tree: 'PEC-01', stage: 2,   name: 'Filets de coton', description: 'Des filets de coton tressé, plus légers et plus grands que les filets de fibres : plus de poisson par sortie.', effect: { output: 0.2 }, effort: 1200, months: 6 },
+  sailCanoe:   { type: 'fishery', tree: 'PEC-01', stage: 4,   name: 'Pirogue à voile', description: 'Une voile sur la pirogue : on va plus loin au large, plus vite, et on rentre avec la brise.', effect: { output: 0.25 }, effort: 2500, months: 12, requires: ['cottonNets'] },
   // Lot R5 : la palmeraie cueille des noix, l'huilerie les presse : le pressoir et la clarification sont des améliorations de l'huilerie
-  screwPress:  { type: 'oilMill',   name: 'Pressoir à vis', description: 'Un pressoir à vis en bois et fer remplace le foulage au pied : on tire plus d’huile de chaque régime.', effect: { output: 0.25 }, effort: 2500, months: 12 },
-  clarifying:  { type: 'oilMill',   name: 'Clarification de l’huile', description: 'L’huile est décantée et chauffée avant d’être mise en fûts : moins de pertes, une huile qui se garde et se vend mieux.', effect: { output: 0.1 }, effort: 1500, months: 9, requires: ['screwPress'] },
-  temperedSaws: { type: 'sawpit',   name: 'Scies trempées', description: 'Des lames de scie trempées qui gardent leur voie plus longtemps : moins d’affûtage, plus de planches par jour.', effect: { output: 0.15 }, effort: 1500, months: 9 },
-  cuttingPlan: { type: 'sawpit',    name: 'Débit rationnel des grumes', description: 'Chaque grume est tracée avant d’être sciée pour en tirer le plus de planches : moins de bois brut perdu en chutes.', effect: { inputs: { rawWood: -0.15 } }, effort: 2000, months: 12, requires: ['temperedSaws'] },
-  coveredKilns: { type: 'charcoal', name: 'Meules couvertes', description: 'Des meules mieux couvertes de terre et de feuilles, mieux surveillées : moins de bois brûle pour rien.', effect: { inputs: { rawWood: -0.2 } }, effort: 1500, months: 9 },
-  brickKilns:  { type: 'charcoal',  name: 'Fours à charbon en briques', description: 'Des fours en briques remplacent les meules de terre : la cuisson se règle, le charbon est meilleur et il faut moins de bois.', effect: { output: 0.15, inputs: { rawWood: -0.15 } }, effort: 3000, months: 12, requires: ['coveredKilns'] },
-  bellows:     { type: 'bloomery',  name: 'Soufflets à double effet', description: 'Des soufflets à double effet donnent un vent continu au bas fourneau : le feu est plus chaud et la loupe se forme plus vite.', effect: { output: 0.2 }, effort: 2500, months: 12, requires: ['coveredKilns'] },
-  roasting:    { type: 'bloomery',  name: 'Grillage du minerai', description: 'Le minerai est grillé et concassé avant d’entrer au fourneau : moins de minerai et de charbon pour une tonne de fer.', effect: { inputs: { ironOre: -0.15, charcoal: -0.1 } }, effort: 3000, months: 12, requires: ['bellows'] },
-  dies:        { type: 'toolworks', name: 'Étampes et gabarits', description: 'Des étampes et des gabarits pour forger les pièces courantes en série : un forgeron fait plus d’outils dans la journée.', effect: { output: 0.2 }, effort: 1500, months: 9 },
-  scrap:       { type: 'toolworks', name: 'Récupération des chutes', description: 'Les chutes de fer et les vieux outils sont refondus à la forge : il faut moins de fer neuf par caisse d’outils.', effect: { inputs: { iron: -0.15 } }, effort: 1500, months: 9, requires: ['dies'] },
-  moulds:      { type: 'brickworks', name: 'Moules multiples', description: 'Des moules à plusieurs briques et une aire de séchage couverte : plus de briques moulées par ouvrier.', effect: { output: 0.2 }, effort: 1200, months: 6 },
-  continuousKiln: { type: 'brickworks', name: 'Four à feu continu', description: 'Un four où le feu avance de chambre en chambre sans s’éteindre : la cuisson demande bien moins de bois.', effect: { inputs: { rawWood: -0.3 } }, effort: 3000, months: 12, requires: ['moulds'] },
+  screwPress:  { type: 'oilMill', tree: 'PAL-02', stage: 2,   name: 'Pressoir à vis', description: 'Un pressoir à vis en bois et fer remplace le foulage au pied : on tire plus d’huile de chaque régime.', effect: { output: 0.25 }, effort: 2500, months: 12 },
+  clarifying:  { type: 'oilMill', tree: 'PAL-02', stage: 3,   name: 'Clarification de l’huile', description: 'L’huile est décantée et chauffée avant d’être mise en fûts : moins de pertes, une huile qui se garde et se vend mieux.', effect: { output: 0.1 }, effort: 1500, months: 9, requires: ['screwPress'] },
+  temperedSaws: { type: 'sawpit', tree: 'BOI-03', stage: 2,   name: 'Scies trempées', description: 'Des lames de scie trempées qui gardent leur voie plus longtemps : moins d’affûtage, plus de planches par jour.', effect: { output: 0.15 }, effort: 1500, months: 9 },
+  cuttingPlan: { type: 'sawpit', tree: 'BOI-03', stage: 3,    name: 'Débit rationnel des grumes', description: 'Chaque grume est tracée avant d’être sciée pour en tirer le plus de planches : moins de bois brut perdu en chutes.', effect: { inputs: { rawWood: -0.15 } }, effort: 2000, months: 12, requires: ['temperedSaws'] },
+  coveredKilns: { type: 'charcoal', tree: 'BOI-02', stage: 4, name: 'Meules couvertes', description: 'Des meules mieux couvertes de terre et de feuilles, mieux surveillées : moins de bois brûle pour rien.', effect: { inputs: { rawWood: -0.2 } }, effort: 1500, months: 9 },
+  brickKilns:  { type: 'charcoal', tree: 'BOI-02', stage: 4,  name: 'Fours à charbon en briques', description: 'Des fours en briques remplacent les meules de terre : la cuisson se règle, le charbon est meilleur et il faut moins de bois.', effect: { output: 0.15, inputs: { rawWood: -0.15 } }, effort: 3000, months: 12, requires: ['coveredKilns'] },
+  bellows:     { type: 'bloomery', tree: 'MIN-04', stage: 3,  name: 'Soufflets à double effet', description: 'Des soufflets à double effet donnent un vent continu au bas fourneau : le feu est plus chaud et la loupe se forme plus vite.', effect: { output: 0.2 }, effort: 2500, months: 12, requires: ['coveredKilns'] },
+  roasting:    { type: 'bloomery', tree: 'MIN-04', stage: 3,  name: 'Grillage du minerai', description: 'Le minerai est grillé et concassé avant d’entrer au fourneau : moins de minerai et de charbon pour une tonne de fer.', effect: { inputs: { ironOre: -0.15, charcoal: -0.1 } }, effort: 3000, months: 12, requires: ['bellows'] },
+  dies:        { type: 'toolworks', tree: 'OUT-01', stage: 3, name: 'Étampes et gabarits', description: 'Des étampes et des gabarits pour forger les pièces courantes en série : un forgeron fait plus d’outils dans la journée.', effect: { output: 0.2 }, effort: 1500, months: 9 },
+  scrap:       { type: 'toolworks', tree: 'OUT-01', stage: 4, name: 'Récupération des chutes', description: 'Les chutes de fer et les vieux outils sont refondus à la forge : il faut moins de fer neuf par caisse d’outils.', effect: { inputs: { iron: -0.15 } }, effort: 1500, months: 9, requires: ['dies'] },
+  moulds:      { type: 'brickworks', tree: 'MIN-06', stage: 2, name: 'Moules multiples', description: 'Des moules à plusieurs briques et une aire de séchage couverte : plus de briques moulées par ouvrier.', effect: { output: 0.2 }, effort: 1200, months: 6 },
+  continuousKiln: { type: 'brickworks', tree: 'MIN-06', stage: 2, name: 'Four à feu continu', description: 'Un four où le feu avance de chambre en chambre sans s’éteindre : la cuisson demande bien moins de bois.', effect: { inputs: { rawWood: -0.3 } }, effort: 3000, months: 12, requires: ['moulds'] },
 };
 // Adapter une technique à Rasi : effort × 4, rythme normal × 2 (RESEARCH.effortFactor, RESEARCH.monthsFactor)
 for (const T of Object.values(TECHS)) { T.effort *= RESEARCH.effortFactor; T.months *= RESEARCH.monthsFactor; }
+
+// ---------- Arbres de recherche (lot R7) ----------
+// Un arbre est une filière de procédés dont les stades se font dans l'ordre (arbres actifs seulement : ceux de l'archive ChatGPT
+// restés en pause n'existent pas ici). Chaque amélioration (TECHS) porte son arbre (`tree`) et son stade (`stage`). Un stade n'existe
+// que s'il porte au moins une amélioration : les stades sans effet chiffré ne se cherchent pas, leurs noms sont écrits dans le stade
+// suivant qui a un effet (`fused`) ; `start` est ce qu'on sait faire en 1860. Un stade est franchi quand toutes ses améliorations
+// sont au point ; une amélioration n'est disponible que si le stade d'avant de son arbre est franchi (techWaiting, sim_research.js).
+// Un arbre sans stade (pas encore d'amélioration) n'apparaît nulle part.
+const RESEARCH_SECTORS = ['Bois', 'Palmier', 'Cultures et élevage', 'Pêche', 'Carrières, mines et fer', 'Outils'];
+const RESEARCH_TREES = {
+  'BOI-01': { sector: 'Bois', name: 'Sylviculture et régénération forestière', start: 'Connaissance des peuplements et des sols', stages: {
+    5: { name: 'Sylviculture organisée et rotations', fused: ['Entretien des peuplements', 'Sélection et régénération', 'Pépinières et replantation'] },
+  } },
+  'BOI-02': { sector: 'Bois', name: 'Exploitation forestière et débardage', start: 'Exploitation manuelle', stages: {
+    2: { name: 'Outils forestiers améliorés' },
+    3: { name: 'Débardage par traction animale' },
+    4: { name: 'Pistes forestières et coupes organisées' },
+  } },
+  'BOI-03': { sector: 'Bois', name: 'Sciage et transformation du bois', start: 'Sciage manuel traditionnel', stages: {
+    2: { name: 'Scies améliorées' },
+    3: { name: 'Débit rationnel des grumes' },
+  } },
+  'PAL-01': { sector: 'Palmier', name: 'Plantations et conduite des palmeraies', start: 'Connaissance des palmeraies naturelles', stages: {} },
+  'PAL-02': { sector: 'Palmier', name: 'Huilerie et extraction des huiles', start: 'Extraction traditionnelle', stages: {
+    2: { name: 'Pressage amélioré' },
+    3: { name: 'Préparation des fruits' },
+  } },
+  'PAL-03': { sector: 'Palmier', name: 'Savonnerie et saponification', start: 'Savonnerie artisanale', stages: {} },
+  'CUL-01': { sector: 'Cultures et élevage', name: 'Cultures vivrières', start: 'Houe', stages: {
+    2: { name: 'Semences adaptées au climat' },
+    3: { name: 'Charrue attelée' },
+    4: { name: 'Rotation et jachère' },
+  } },
+  'PEC-01': { sector: 'Pêche', name: 'Pêche côtière', start: 'Pêche côtière traditionnelle', stages: {
+    2: { name: 'Filets et engins améliorés' },
+    4: { name: 'Embarcations améliorées' },
+  } },
+  'CAR-01': { sector: 'Carrières, mines et fer', name: 'Carrières', start: 'Pic et masse', stages: {
+    2: { name: 'Poudre de mine' },
+    3: { name: 'Treuils et plans inclinés' },
+  } },
+  'MIN-02': { sector: 'Carrières, mines et fer', name: 'Exploitation minière', start: 'Exploitation artisanale', stages: {} },
+  'MIN-04': { sector: 'Carrières, mines et fer', name: 'Métallurgie du fer et sidérurgie', start: 'Bas fourneau / réduction directe', stages: {
+    3: { name: 'Amélioration des fours et rendements', fused: ['Maîtrise de la fonte et du fer en barre'] },
+  } },
+  'MIN-06': { sector: 'Carrières, mines et fer', name: 'Matériaux minéraux et céramiques', start: 'Extraction et préparation de l’argile', stages: {
+    2: { name: 'Briqueterie et cuisson' },
+  } },
+  'OUT-01': { sector: 'Outils', name: 'Outils traditionnels et métalliques', start: 'Forge et outils traditionnels', stages: {
+    3: { name: 'Étampes et gabarits', fused: ['Outils en fonte'] },
+    4: { name: 'Récupération des chutes' },
+  } },
+};
+// Liens entre arbres. Bloquant : toute amélioration de `from` attend que le stade `stage` de `to` soit franchi (un stade sans
+// amélioration compte pour franchi). Les autres (`blocking: false`) disent seulement qu'une filière aide l'autre : ils ne
+// paraissent que dans le détail d'un timbre.
+const RESEARCH_LINKS = [
+  { from: 'MIN-04', to: 'MIN-02', stage: 2, blocking: true, object: 'minerai de fer' },
+  { from: 'BOI-02', to: 'OUT-01', blocking: false, object: 'outils forestiers' },
+  { from: 'BOI-03', to: 'OUT-01', blocking: false, object: 'outils de sciage' },
+  { from: 'BOI-01', to: 'BOI-02', blocking: false, object: 'renouvellement forestier' },
+  { from: 'PAL-01', to: 'OUT-01', blocking: false, object: 'outils agricoles' },
+  { from: 'PAL-03', to: 'PAL-02', blocking: false, object: 'huile de palmiste et huile' },
+  { from: 'PEC-01', to: 'BOI-03', blocking: false, object: 'embarcations et bois travaillé' },
+  { from: 'PEC-01', to: 'OUT-01', blocking: false, object: 'outils, filets et équipements' },
+  { from: 'MIN-02', to: 'OUT-01', blocking: false, object: 'outils miniers' },
+  { from: 'MIN-02', to: 'BOI-03', blocking: false, object: 'bois de mine' },
+  { from: 'MIN-04', to: 'OUT-01', blocking: false, object: 'outils métalliques' },
+  { from: 'OUT-01', to: 'MIN-04', blocking: false, object: 'fer, fonte et acier' },
+];
+// Conditions propres à une amélioration, en plus des prérequis et du stade d'avant : `ok` se lit dans l'état de la partie
+const TECH_NEEDS = {
+  plough: { text: 'un ranch en service dans le pays (des bœufs)', ok: () => state.facilities.some(f => f.type === 'ranch' && !f.ruin && f.herd > 0) },
+};
