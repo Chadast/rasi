@@ -255,3 +255,26 @@ Le directeur de la filiale sectorielle est dans l'idée de base ; sa place dans 
 - **Un T par case**, qui remonte les informations au D. Plus de manager d'incarnation de la filiale dans chaque case (trop compliqué, trop cher).
 - S'il faut plus de T, on le verra à l'usage.
 - Les bonus des Q se dégradent avec leur nombre, et le T crée un bonus global sur la case ; l'équilibrage évite le doublement de la production (voir ci-dessus).
+
+### Poids de management : chiffres validés (l'auteur, 22 novembre)
+
+Règle de départ de `FOREMAN` conservée pour les Q (au-delà de 10 N, un Q encadre 30 N). À calibrer avec l'outil de partie jouée.
+
+| Règle | Valeur |
+|---|---|
+| Q sans T dans une case | jusqu'à 3 |
+| T obligatoire au-delà de 3 Q | 1 T par case, puis 1 T de plus par tranche de 10 Q |
+| Bonus de chaque Q quand il y en a beaucoup | bonus × 1 ÷ (1 + 0,08 × (Q − 3)) au-delà de 3 Q |
+| Sans le T exigé | −1 % de production par Q en trop, au plus −20 % sur la case |
+| Bonus du T | +3 % de production sur tous les sites de la case |
+| Plafond d'organisation par case | +8 % au total (Q, T et D ensemble) |
+| D par filiale | obligatoire dès 2 cases |
+| Bonus du D | +2 % sur toutes les cases de la filiale |
+| Sans le D exigé | −5 % par case au-delà de la première, au plus −25 % |
+| Salaires | T 250, D 400 par mois |
+
+Le T compte les Q de tous les sites du conglomérat dans la case.
+
+## Reste à concevoir (état au 22 novembre)
+
+Équilibre du secteur textile ; plafond par acheteur des cessions ; protocole détaillé et clauses des cessions ; licences ; méthode précise de valorisation (valeur comptable, PER par secteur) ; caisse personnelle des fondateurs ; ouverture du capital d'un conglomérat ; puis BTP, négociants et districts.
