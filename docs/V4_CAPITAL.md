@@ -92,3 +92,20 @@ Dépend des conglomérats (étape 3 de l'ordre de travail) pour les obligations 
 - **Valorisation** : par le **PER** (rapport cours/bénéfice). L'auteur propose 3 ; le choix revient à la conception, avec la condition qu'il ne soit **pas très élevé**.
 - **Deux mois d'offres** : tous les acteurs peuvent proposer.
 - **Conclave** : l'État choisit. Une **fiche d'allocation aux Finances** : tel acteur a demandé 10 points du capital, l'État peut lui en donner moins ou autre chose. Puis la cession est libérée.
+
+### Précisions du protocole (l'auteur, 22 novembre)
+
+- **Prix plancher** : l'État ne vend pas sous sa valeur calculée.
+- **Fiche d'offre** : elle indique notamment les points demandés (le reste du contenu n'est pas encore tranché).
+- **Valeur d'un site en perte** : la valeur comptable des actifs (le PER ne vaut pas sur une perte).
+- **Plafond par acheteur** : à expliquer à l'auteur avant décision.
+- **Action spécifique** (veto de l'État après la cession) : reportée, pas d'utilité pour le moment.
+- Les autres propositions (clauses de la cession, offre d'État étranger, produit de la vente, suivi des participations, cession ratée) ne sont pas encore tranchées.
+
+## Ordre de travail révisé (l'auteur, 22 novembre)
+
+Il faut savoir ce qu'est un conglomérat avant de concevoir les cessions. Nouvel ordre : 1 flux et bancarisation (conçus), **2 introduction au conglomérat**, 3 cessions (et licences), 4 négociants, 5 districts ; le BTP s'insère après les conglomérats comme prévu. Les PPP, les réformes et la refonte de l'interface suivent.
+
+## Produit de la mise à jour (l'auteur, 22 novembre)
+
+Chaque mise à jour apporte de nouveaux produits. Pour celle-ci : le **coton et l'industrie textile**, voisins du cuir déjà présent avec l'élevage.
