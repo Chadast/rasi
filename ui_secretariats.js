@@ -91,8 +91,7 @@ const SECRETARIATS = {
   health: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Santé publique', ['Santé publique']]]]],
   defense: [['Secrétariat général', ['@kpis', '@dossiers', '@totals']]],
 };
-// Chaque ministère a un onglet « Recommandations » : les rapports spontanés de son ministre (ou de celui qui porte le portefeuille)
-for (const id in SECRETARIATS) if (isMinistryId(id)) SECRETARIATS[id].splice(1, 0, ['Recommandations', ['@fn:recs']]);
+// Lot R9a : les recommandations des ministres se lisent au seul Gouverneur ; chaque ministère n'en garde qu'une ligne et un lien (recsLineHtml, dans son Résumé)
 // La recherche d'une filière est dans la direction qui gère ses sites ; un ministère sans filière n'a pas de page de veille
 // (toutes les améliorations sont au ministère de la Recherche, et une amélioration au point fait une alerte)
 // Le secrétariat qui traite chaque type de dossier
@@ -119,12 +118,11 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'recs', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   privateHealth: () => privateHealthHtml(),
   privateSignals: () => privateSignalsHtml(),
-  recs: id => recsHtml(id),
   annualPayouts: () => annualPayoutsHtml(),
   accounts: () => accountsHtml(),
   constructionDemand: () => constructionDemandHtml(),

@@ -23,7 +23,7 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
   const v = viewOf(id);
   const out = [];
   for (const part of parts) {
-    if (part === '@kpis') { out.push(`<div class="sec-wide">${ministryHeader(id)}${v.head}</div>`); continue; }
+    if (part === '@kpis') { out.push(`<div class="sec-wide">${ministryHeader(id)}${recsLineHtml(id)}${v.head}</div>`); continue; }
     if (part === '@dossiers') {
       const mine = visibleDossiers(id).filter(d => general || DOSSIER_SEC[d.type] === name);
       if (mine.length) out.push(`<div class="sec-wide">${dossiersHtml(id, mine)}</div>`);
@@ -293,6 +293,14 @@ function recCardHtml(r, full = false) {
   const card = catalogCard('rec:' + r.id, head, text, foot, full);
   return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="rec:${r.id}" title="Cliquer pour lire la recommandation en entier">`);
 }
+// Chez un ministre : une ligne et un lien vers les recommandations, qui se lisent au seul Gouverneur
+function recsLineHtml(ministry) {
+  const R = (state.recs || []).filter(r => r.ministry === ministry);
+  if (!R.length) return '';
+  const unread = R.filter(r => r.status === 'new').length;
+  return `<p>${fmt(R.length)} recommandation${R.length > 1 ? 's' : ''} de ce ministère${unread ? ` (${fmt(unread)} à lire)` : ''}, lues chez le Gouverneur ${goBtn('Recommandations des ministres', 'governor', undefined, undefined, 'Recommandations des ministres')}</p>`;
+}
+// Les recommandations de tous les ministres, au Gouverneur
 function recsHtml(ministry) {
   const all = ministry === null, R = (state.recs || []).filter(r => all || r.ministry === ministry);
   let html = `<h3>Recommandations${all ? ' des ministres' : ''}</h3>`;
