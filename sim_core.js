@@ -135,6 +135,7 @@ function tick() {
     ['housingWeek', housingWeek],         //    logement : places bâties et entretenues sur l'épargne, abris du quai
     ['vacancies', () => { state.vacancyWeeks = vacancies().total >= 5 ? (state.vacancyWeeks || 0) + 1 : 0; }],
     ['workSites', workSites],             // 6. chantiers
+    ['adminWeek', adminWeek],             //    lot R8 : l'administration achète des biens pour une part de son fonctionnement
     ['settleStateUse', settleStateUse],   //    rapprochement des stocks et de leurs propriétaires
     ['treasuryAdvances', treasuryAdvances], //  avances du Trésor aux entreprises à court de trésorerie, et remboursements
     ['firmsOverdraft', firmsOverdraft],   //    les sociétés privées à court empruntent à l'épargne

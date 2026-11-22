@@ -585,6 +585,27 @@ function recordStats() {
   if (state.history.length > 520) state.history.shift();
 }
 
+// Lot R8, partie 1 : l'administration consomme. Une part du fonctionnement (ADMIN_CONSUMPTION.share) est dépensée en biens de
+// consommation et en bois scié, comme une ligne de demande de plus du pays : au marché, chez les mêmes vendeurs que les ménages
+// (commerçants, sinon comptoir de la Société nationale). Les vendeurs reçoivent tout de suite ; le Trésor paie au paiement de la
+// semaine (flux « adminBuys »). Ce qui ne trouve pas de bien à acheter n'est pas dépensé : il reste au Trésor (payAndCollect).
+function adminWeek() {
+  const A = ADMIN_CONSUMPTION, F = weeklyAccounts(state.wk, true);
+  const budget = Math.max(0, F.opex) * A.share;
+  let spent = 0;
+  const bought = {};
+  if (budget > 1e-6 && state.snd) for (const [g, w] of Object.entries(A.goods)) {
+    const r = shop([g], budget * w, null, false, 'goods');
+    spent += r.spent; bought[g] = r.got[g] || 0;
+    gflow(g, 'state', r.got[g] || 0);
+  }
+  flow('adminBudget', budget); flow('adminBuys', spent);
+  state.adminWk = { budget, spent, bought };
+  const y = gameDate().getUTCFullYear(), Y = state.adminYear = state.adminYear || {};
+  const r = Y[y] = Y[y] || { budget: 0, spent: 0 };
+  r.budget += budget; r.spent += spent;
+}
+
 // 7. Dépenses et recettes de la semaine, importations et dépenses ponctuelles comprises
 function payAndCollect() {
   // Garantie activée : une part de la douane de la semaine va au prêteur, jusqu'à apurer les arriérés
@@ -613,15 +634,19 @@ function payAndCollect() {
     archive('bonds', b, 'remboursé');
     return false;
   });
+  // Lot R8 : une part du fonctionnement est achetée en biens (adminWeek) ; le reste de cette part, sans bien à acheter, reste au Trésor
+  a.adminBudget = state.wk.adminBudget || 0;
+  a.adminBuys = state.wk.adminBuys || 0;
+  a.net += a.adminBudget - a.adminBuys;
   a.net += a.exports + a.advanceRepaid - a.imports - a.other - a.foreign - a.repay - a.stateBuys - a.capital - a.subsidies - a.advances;
-  a.expenses = a.opex + a.works + a.interest + a.penalties + a.loanPaid + a.imports + a.other + a.foreign + a.repay + a.stateBuys + a.capital + a.subsidies + a.advances;
+  a.expenses = a.opex + a.works + a.interest + a.penalties + a.loanPaid + a.imports + a.other + a.foreign + a.repay + a.stateBuys + a.capital + a.subsidies + a.advances - a.adminBudget + a.adminBuys;
   // Dépenses récurrentes : fonctionnement, subventions aux entreprises publiques, intérêts (hors chantiers, achats, importations, capital, remboursements)
-  a.recurring = a.opex + a.subsidies + a.interest + a.penalties + a.loanPaid;
+  a.recurring = a.opex + a.subsidies + a.interest + a.penalties + a.loanPaid - a.adminBudget + a.adminBuys;
   state.treasury += a.net;
   if (state.hh) state.hh.taxPending = false; // l'impôt de la semaine est encaissé
   // Où va l'argent du Trésor : salaires et achats de fonctionnement aux ménages ; intérêts et remboursements des obligations
   // et du crédit de trésorerie à l'épargne privée qui les a prêtés ; la dotation vient de l'étranger
-  const toHouseholds = a.opex + a.works + a.other;
+  const toHouseholds = a.opex - a.adminBudget + a.works + a.other;
   toHH('wages', toHouseholds);
   state.debt.reserve += a.interest + a.repay;
   extIn('endowment', a.endowment);
@@ -690,6 +715,7 @@ const AUDIT_STEPS = {
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société nationale de transport (salaires, charrettes)', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
   housingWeek: 'Logement (achats de bois par les ménages, abris du quai)',
+  adminWeek: 'Achats de l’administration (biens de consommation et bois scié)',
   researchWeek: 'Recherche (programmes, modernisation des sociétés privées)',
   workSites: 'Chantiers (salaires, matériaux, vivres des camps)', settleStateUse: 'Rapprochement des stocks',
   treasuryAdvances: 'Avances du Trésor aux entreprises', firmsOverdraft: 'Découverts des sociétés privées',
@@ -856,7 +882,7 @@ function pendingNet() {
   const tax = state.hh && state.hh.taxPending ? state.hh.tax : 0;
   const own = tax + (F.customs || 0) + (F.quay || 0) - (F.quayState || 0) + (F.exportDuty || 0) + (F.dividends || 0) + (F.cartage || 0)
     + (F.stateSales || 0) + (F.corporateTax || 0) - (F.guaranteeSeized || 0);
-  return own + (F.advanceRepaid || 0) - (F.stateBuys || 0) - (F.penalties || 0) - (F.loanPaid || 0)
+  return own + (F.advanceRepaid || 0) - (F.stateBuys || 0) - (F.adminBuys || 0) - (F.penalties || 0) - (F.loanPaid || 0)
     - state.pendingImports - state.pendingOther - (state.pendingForeign || 0) - state.pendingCapital - state.pendingSubsidies - (state.pendingAdvances || 0) + state.pendingExports;
 }
 const moneyEffective = () => moneyTotal() + pendingNet();

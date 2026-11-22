@@ -193,6 +193,10 @@ function opexLine(id) {
   const posts = (state.labor && state.labor.posts[id]) || {};
   const vac = Object.keys(posts).filter(q => state.labor.fill[q] < 1).map(q => `${fmtP(posts[q] * (1 - state.labor.fill[q]))} ${q}`);
   if (vac.length) detail += `<br><span class="warn">Postes vacants : ${vac.join(', ')} (service à ${fmt(staffed(id) * 100)} %)</span>`;
+  // Lot R8 : une part du fonctionnement est achetée en biens, au marché
+  { const W = state.adminWk, tot = Object.keys(MINISTRY_OPEX).reduce((t, x) => t + opexRunning(x), 0), mine = tot > 0 ? opexRunning(id) / tot : 0;
+    if (W && opexRunning(id) > 0) detail += `<br><b>Achats de l’administration</b> : ${fmt(ADMIN_CONSUMPTION.share * 100)} % du fonctionnement, ${fmt(opexRunning(id) * ADMIN_CONSUMPTION.share)} / mois (biens de consommation et bois scié) ; la semaine dernière ${fmt(W.spent * mine * WEEKS_PER_MONTH)} / mois achetés` + (W.spent < W.budget * 0.98 ? `<span class="warn"> : ${fmt((W.budget - W.spent) * mine * WEEKS_PER_MONTH)} / mois sans bien à acheter, resté au Trésor</span>` : '');
+  }
   const effect = id === 'commerce' ? `${fmt(cartsInService())} / ${fmt(totalCarts())} charrettes` : `${fmt(efficiency(id) * 100)} %`;
   return `<tr>
     <td><b>${bureauName(id)}</b><br><small>${o.label} : ${detail}</small></td>

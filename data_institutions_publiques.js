@@ -434,6 +434,8 @@ const MINISTRY_OPEX = {
   holdings: { label: 'Bureau des participations de l’État', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
   transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service (multiplicateur du quai)', floor: 0 },
 };
+// Lot R8 : l'administration achète des biens avec une part de son fonctionnement (l'archive : 8 %, ici 20 %), répartie entre ces biens
+const ADMIN_CONSUMPTION = { share: 0.20, goods: { consumerGoods: 0.7, sawnWood: 0.3 } };
 const BUDGET = {
   maxShare: 1.5,              // curseur : de 0 à 150 % du besoin
   underfundedBelow: 0.8,      // sous ce seuil, la loyauté du ministère baisse chaque semaine
