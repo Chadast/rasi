@@ -35,7 +35,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R9a | Choix voulus de l'archive : dotation (120 000, puis 20 % du PIB, au plus 600 000), sièges de la Santé et de la Défense, Veille économique (seul le nom change), recommandations au seul Gouverneur | archive | R8 (mêmes fichiers) | rien : lancé après R8 (décisions du 22 novembre) |
 | R11 | Ministères en données et lecture par direction : de 140 pages à environ 94, une direction se lit comme un dossier, une information sur une seule page (`docs/MINISTERES_EN_DONNEES.md`) | archive et tes principes du 22 novembre | R9a | rien : principes validés le 22 novembre, découpage écrit |
 | R3 | Financement privé avec délai (1 mois), prêts à mensualité fixe, agrandissements privés avec provision de 10 %, tous les sites ouverts au privé, nouveaux signaux ; avec R1b | archive | R2 | rien |
-| R2b | Les commerçants achètent dans les entrepôts (de distribution, ou dédiés au bien), plus directement aux producteurs : sans un tel entrepôt, un bien n'atteint pas le marché | ta décision (fin de R2 ; gardé le 22 novembre) | R3 | rien |
+| R2b | Les commerçants achètent dans les entrepôts (de distribution, polyvalents, ou dédiés au bien), plus directement aux producteurs : sans un tel entrepôt, un bien n'atteint pas le marché | ta décision (fin de R2 ; gardé le 22 novembre) | R3 | rien : consigne complète |
 | R2c | Approvisionnement des chantiers publics : commandes par lots de 5 000 renouvelées pour couvrir 6 semaines, plusieurs navires de 100 t ; ouvriers des pistes (la règle « un bien du pays ne s'importe plus » est abandonnée le 22 novembre) | tes décisions (21 et 22 novembre) | R3 (le délai des commandes par mer) | rien : consigne complète |
 | R2d | Un bon de commande sur une seule page : plusieurs cases, une quantité par case, un seul bouton ; la page du corps des ouvriers montre chaque semaine où ils travaillent | tes décisions (21 novembre) | rien | rien : consigne complète |
 | R2e | Fermes et famine : les sites vivriers protégés à 60 % de la famine, embauche sur le coût normal, la famine appelle les fermes ; bugs du lot T (NaN des invendus, ferme à mi-rendement) ; contractuels de Visiwani en Q au lieu de T, plafond partagé au prorata | tes décisions (21 novembre) | rien | rien : consigne complète |
@@ -160,6 +160,21 @@ Tout est décidé (21 novembre) : `docs/AUDIT_CHAINE_COMMERCIALE.md`, points 1 �
 - 3 ans sans joueur sans erreur ; toutes les pages du Commerce s'affichent.
 
 **Fichiers** : `data_freight_logistique_commerce_prix`, `sim_market`, `sim_households`, `sim_private`, `sim_construction`, `sim_trade`, `sim_state`, `sim_alerts`, le fichier des migrations (`sim_save` ou `ensureMoneyState` dans `sim_finance`), `ui_enterprises_trade`, `ui_secretariats` si une page s'ajoute. Archive en lecture seule : `C:\Users\USER\Downloads\RASI_55_fichiers_expansion_prive_fonds_propres_10pct (1)\`.
+
+### R2b — Les commerçants achètent dans les entrepôts (décision de l'auteur, fin de R2, gardée le 22 novembre)
+
+Aujourd'hui, un commerçant réassortit sa place de marché en achetant à la Société nationale et directement aux producteurs (`docs/REGLES_DU_JEU.md`, « Licence de commerçant », et la note « À venir (patch commerçants) » du lot R3). La décision :
+
+1. **Un commerçant n'achète plus directement aux producteurs, mais dans les entrepôts** : le stock d'un producteur (entreprise publique ou privée) qui est dans un entrepôt de **distribution**, **polyvalent** (il reçoit et distribue, c'est la vocation par défaut) ou **dédié** à ce bien. Il le paie au producteur, à son prix (aucun transfert gratuit), et le transport de l'entrepôt au marché suit la règle actuelle (l'acheteur depuis l'entrepôt).
+2. **Un entrepôt de collecte ne vend pas aux commerçants** ; le stock resté sur un site non plus.
+3. **Sans un tel entrepôt, un bien n'atteint pas le marché.** Le blocage est lisible : Commerce › Marché intérieur dit, par bien, d'où viennent les achats des commerçants (Société nationale, entrepôts) et les biens qu'aucun entrepôt de distribution n'offre, avec un lien vers Transports › Entrepôts.
+4. La Société nationale et la prévision qu'elle reçoit des commerçants ne changent pas.
+
+**Parties antérieures** : rien à migrer si l'état sauvegardé ne change pas ; sinon `SAVE_VERSION` monte, avec une migration qui ne joue qu'une fois et une ligne au journal.
+
+**Vérifier** : partie jouée du lot T avant et après (le scénario joue comme l'auteur : entrepôt en deuxième, outils, contractuels Q) : demande des ménages non servie, couverture alimentaire, faillites de commerçants et de producteurs, invendus des producteurs, rouges par sorte ; aucune anomalie de plus sans explication, toutes les pages s'affichent ; partie sans joueur de 5 ans (audit de la monnaie exact) ; une partie sauvegardée avant le lot se charge.
+
+**Fichiers** : le réassort des commerçants (`sim_enterprises.js`, `sim_market.js` ou `sim_trade.js`, à trouver par Grep), la vocation des entrepôts (`whAccepts`), les pages du Marché intérieur ; `docs/REGLES_DU_JEU.md` (la note « À venir (patch commerçants) » devient la règle), `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`, `VERSION`.
 
 ### R2c — Approvisionnement des chantiers publics (décisions du 21 novembre)
 
