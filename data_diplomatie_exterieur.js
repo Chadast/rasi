@@ -49,9 +49,9 @@ const PRODUCTIVITY = {
   low:      { name: 'faible', factor: 0.6, price: 1.15 },
 };
 // Familles de biens du profil. Bœufs et charbon minéral n'existent pas encore dans le jeu (lot R5) : leurs chiffres sont écrits, sans effet.
-const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'consumerGoods'];
+const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'consumerGoods', 'hides'];
 const FUTURE_GOODS = { cattle: 'Bœufs', coal: 'Charbon minéral' };
-const GOOD_SECTOR = { food: 'agriculture', cattle: 'livestock', fish: 'fishery', rawWood: 'forestry', sawnWood: 'forestry', charcoal: 'forestry', coal: 'mining',
+const GOOD_SECTOR = { food: 'agriculture', cattle: 'livestock', fish: 'fishery', hides: 'livestock', rawWood: 'forestry', sawnWood: 'forestry', charcoal: 'forestry', coal: 'mining',
   limestone: 'mining', ironOre: 'mining', bricks: 'manufacturing', iron: 'manufacturing', tools: 'manufacturing', soap: 'manufacturing', consumerGoods: 'manufacturing', palmOil: 'cashCrops' };
 // Le profil de chaque pays : son texte (décision de l'auteur, 21 novembre 2026), sa productivité par secteur, et pour chaque famille
 // deux nombres : consume (propension à consommer, 1 = consommation de référence par habitant) et import (part du besoin achetée à
@@ -101,6 +101,8 @@ for (const c in FOREIGN_PROFILE) {
   const P = FOREIGN_PROFILE[c];
   P.goods = {};
   for (const g of FOREIGN_FAMILIES) P.goods[g] = { consume: P.consume, import: P.import[g] };
+  // Lot R5 : les peaux suivent le bétail : un pays qui élève tout son bétail n'importe pas de peaux (une peau par bête abattue)
+  P.goods.hides = { consume: P.goods.cattle.consume, import: P.goods.cattle.import };
 }
 // Évolution : la population suit le PIB par habitant (tranches), le PIB par habitant suit la productivité
 const FOREIGN_GROWTH = {
@@ -110,10 +112,10 @@ const FOREIGN_GROWTH = {
 const DEMAND = {
   // Consommation de référence par habitant et par an (t ; briques en milliers, outils et biens de consommation en caisses ; bœufs en têtes)
   perCapitaYear: { food: 0.2, rawWood: 0.5, sawnWood: 0.02, fish: 0.008, limestone: 0.03, bricks: 0.01, soap: 0.002, charcoal: 0.03, palmOil: 0.003, tools: 0.05,
-    consumerGoods: 1, cattle: 0.02, coal: 0.02 },
-  countedInUnits: ['bricks', 'tools', 'consumerGoods'],
+    consumerGoods: 1, cattle: 0.02, coal: 0.02, hides: 0.02 }, // peaux : 0,02 par habitant et par an = les bêtes que l'on mange (une peau par bête, comme le bœuf)
+  countedInUnits: ['bricks', 'tools', 'consumerGoods', 'hides'],
   // Effet de la richesse : (PIB par habitant ÷ celui de 1860) à la puissance 0,35 ; la viande est un produit de luxe (1,5)
-  wealthExponent: 0.35, wealthExponentBy: { cattle: 1.5 },
+  wealthExponent: 0.35, wealthExponentBy: { cattle: 1.5, hides: 1.5 },
   // Les vivres que mange le bétail : têtes par habitant (profil) × vivres par tête et par an (t)
   feedFoodTPerHeadYear: 0.1,
   // Besoin de construction : grandit avec la richesse (PIB par habitant ÷ la moyenne de 1860 des six pays, puissance 0,3)

@@ -378,7 +378,11 @@ function foreignVisits() {
     const T = MARKETS[c], options = [];
     if (LENDERS[c]) options.push('loan');
     const buys = Object.keys(T.buys).filter(g => localOutput(g) > 0 || nationalStock(g) > 1);
+    // Lot R5 : un pays qui importe un bien dont Rasi a de l'invendu (peaux, huile…) vient plus souvent l'acheter : l'option « acheter » compte triple,
+    // et le bien proposé est de préférence l'un de ces invendus (la fréquence générale des visites ne change pas)
+    const unsoldBuys = buys.filter(g => sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0) >= (GOODS[g].tons >= 0.5 ? 1 : 10));
     if (buys.length) options.push('buyer');
+    if (unsoldBuys.length) options.push('buyer', 'buyer');
     if (Object.keys(T.sells).length) options.push('supplier');
     const kind = options[Math.floor(r() * options.length)];
     if (!kind) continue;
@@ -390,7 +394,8 @@ function foreignVisits() {
       o = offers[0];
       state.offers = state.offers.filter(x => !offers.includes(x));
     } else if (kind === 'buyer') {
-      const g = buys[Math.floor(r() * buys.length)], [vMin, vMax, pMin, pMax] = T.buys[g];
+      const pool = unsoldBuys.length && r() < 0.7 ? unsoldBuys : buys;
+      const g = pool[Math.floor(r() * pool.length)], [vMin, vMax, pMin, pMax] = T.buys[g];
       o = { id: state.nextId++, country: c, kind, good: g, months, condition: null, monthly: Math.max(1, Math.round(between(r, [vMin, vMax]))), price: exportPrice(g, c) * between(r, [pMin, pMax]) };
     } else {
       const gs = Object.keys(T.sells), g = gs[Math.floor(r() * gs.length)], [vMin, vMax, pMin, pMax] = T.sells[g];
