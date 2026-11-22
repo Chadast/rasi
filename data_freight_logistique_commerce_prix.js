@@ -22,7 +22,7 @@ const LOGISTICS = {
   lotCoverWeeks: 6,
   // Le port garde libre de quoi décharger ce nombre de navires (IMPORT.shipCapacityT chacun), au plus cette part de sa place :
   // la production des sites ne remplit que le reste. Un bien attendu à l'export (contrat, accord) y entre toujours, dans la limite de la place.
-  portShipReserve: 2,
+  portShipReserve: 3, // lot R2c : 3 navires de 100 t = les 300 t gardés libres avant (2 navires de 150 t)
   portReserveMaxShare: 0.5,
 };
 // Réserves du port par défaut : ce que le Commerce garde en stock, en plus des besoins des chantiers
