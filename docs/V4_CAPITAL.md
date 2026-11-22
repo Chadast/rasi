@@ -160,3 +160,11 @@ Le **poids de management** n'a jamais été conçu ; aucune règle précise n'ex
 - **Un PER par secteur** (pas un PER unique).
 - **Le « cadran » dont parlait l'auteur n'est pas un indicateur de valeur : c'est la propension à faire des intégrations, par secteur.** Pour une entreprise qui fait un produit X : quelle est sa propension à acheter en amont et en aval de sa chaîne ? On ne considère que les chaînes d'intégration économique. Elle règle ce que veulent faire les conglomérats dominants.
 - **Textile** : ajouter le coton et l'industrie textile à la mise à jour (voir plus haut, « Produit de la mise à jour »). Question ouverte : une vraie chaîne de produits, ou une simple pression supplémentaire sur un bien existant comme le fait *Workers & Resources*.
+
+### Précisions (l'auteur, 22 novembre, fin de série)
+
+- **PER par secteur** : plusieurs PER, un par secteur (confirmé).
+- **Propension à intégrer, par paire de maillons** (dirigée, selon l'entreprise que l'on est) : par exemple, une entreprise de calcaire a-t-elle une propension à aller vers le ciment (qui n'existe pas encore) ? Une entreprise d'argile, à acheter une briqueterie ? Une briqueterie, à acheter une entreprise d'argile ? Chaque lien amont ou aval d'une chaîne a son propre nombre.
+- **Chaîne du coton** : trois niveaux, comme l'huilerie (noix de palme, huile, savon) : coton, tissu, puis le produit final de la confection (vêtements) au dernier niveau.
+- **Tannerie** : retenue, mais la **confection absorbe aussi ses produits** (le cuir) pour éviter les chaînes parasites.
+- **Idée notée, pas pour maintenant** : une industrie sucrière (peut-être trop de produits).
