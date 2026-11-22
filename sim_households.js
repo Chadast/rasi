@@ -252,11 +252,12 @@ function buyFromEnterprise(g, qty) {
   for (const ent of sellersOf(g)) if (got < qty) got += buyFromSeller(ent, g, qty - got);
   return got;
 }
-function buyFromSeller(ent, g, qty, payer = null) {
+// whs : les entrepôts où l'on peut prendre le bien (les commerçants : ceux qui vendent, lot R2b) ; sans lui, tous
+function buyFromSeller(ent, g, qty, payer = null, whs = null) {
   if (!ent || qty <= 0) return 0;
   let left = Math.min(qty, ent.unsold[g] || 0);
   let got = 0;
-  for (const w of byDistanceFrom(portDepot(), warehouses())) {
+  for (const w of byDistanceFrom(portDepot(), whs || warehouses())) {
     const take = Math.min(left, freeStock(w, g));
     if (take <= 1e-9) continue;
     w.stock[g] -= take;

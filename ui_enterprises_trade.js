@@ -128,6 +128,27 @@ function transitHtml() {
   html += '<table class="grid"><tr><th>Par</th><th>Semaines jusqu’à Irin</th><th>Stabilité</th></tr>' + TRANSIT.via.map(v => `<tr><td>${MARKETS[v].name}</td><td>${fmt(ROUTES[v].weeks + TRANSIT.colWeeks)}</td><td>${v === 'aarin' ? `plus court, mais la guerre ferme la route certains mois${aarinOpen() ? '' : ' (fermée en ce moment)'}` : 'plus long, mais stable'}</td></tr>`).join('') + '</table>';
   return html + note(`Termes : droit de ${fmt(TRANSIT.feeRange[0] * 100)} à ${fmt(TRANSIT.feeRange[1] * 100)} % de la valeur, ${fmt(TRANSIT.years[0])} à ${fmt(TRANSIT.years[1])} ans, plafond de tonnage facultatif. La route sert dans les deux sens : exportations vers Irin, importations de fer et d’outils.`);
 }
+// Lot R2b : d'où viennent les achats des commerçants, par bien : la Société nationale, ou le stock des producteurs dans un entrepôt de distribution,
+// polyvalent ou dédié au bien. Un bien dont les producteurs ont du stock mais qu'aucun tel entrepôt n'offre n'atteint pas le marché.
+function supplySourcesHtml() {
+  const goods = [...new Set(Object.values(MERCHANTS.specialties).flat())].filter(g => GOODS[g]);
+  let html = '<h3>Approvisionnement des commerçants, par bien</h3>';
+  html += '<table class="grid"><tr><th>Bien</th><th>Stock de la ' + DISTRIBUTION.name + '</th><th>Invendus des producteurs</th><th>Offerts en entrepôt</th><th>Entrepôts qui vendent</th><th>Ce qui se passe</th></tr>';
+  let blocked = false;
+  for (const g of goods) {
+    const snd = Math.max(0, state.snd.stock[g] || 0), owned = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
+    const offer = producerOffer(g), whs = merchantWarehouses(g).length, u = GOODS[g].unit;
+    let what = '';
+    if (owned > 0.01 && offer <= 0.01) { blocked = true; what = `<span class="warn">les invendus des producteurs n’atteignent pas le marché : aucun entrepôt de distribution, polyvalent ou dédié ne les offre</span>`; }
+    else if (owned > 0.01) what = 'les commerçants achètent aux producteurs dans ces entrepôts, puis à la Société';
+    else if (snd > 0.01) what = 'les commerçants achètent à la Société';
+    else what = 'rien en stock : la prévision des commerçants part à la Société, qui importe';
+    html += `<tr><td>${GOODS[g].name}</td><td>${fmt(snd)} ${u}</td><td>${fmt(owned)} ${u}</td><td class="${owned > 0.01 && offer <= 0.01 ? 'warn' : ''}">${fmt(offer)} ${u}</td><td>${fmt(whs)}</td><td><small>${what}</small></td></tr>`;
+  }
+  html += '</table>';
+  return html + note(`Un commerçant n’achète plus directement aux producteurs : il prend leur stock dans un entrepôt de distribution, polyvalent (la vocation par défaut) ou dédié à ce bien, et le paie au producteur à son prix. Un entrepôt de collecte ne vend pas aux commerçants, ni le stock resté sur un site. La ${DISTRIBUTION.name} garde son circuit.`)
+    + (blocked ? `<p>${goBtn('Régler les vocations des entrepôts', 'transport', 'Entrepôts', 'Entrepôts')}</p>` : '');
+}
 // Marchés et commerçants : le tableau des capacités (boutiques et dépôts occupés, libres, files), puis chaque commerçant avec sa zone, sa caisse, son stock, sa marge, ses prix
 function merchantsHtml() {
   let html = '<h3>Marchés</h3>';
@@ -143,6 +164,7 @@ function merchantsHtml() {
       + `<td class="${m.unservedMonth > MERCHANTS.entryUnservedMonth ? 'warn' : ''}">${fmt(m.unservedMonth || 0)}</td><td>${merchantsAt(m).length ? '—' : `<span class="warn">la Société vend à +${fmt((MARKET.rushRelief - 1) * 100)} %</span>`}</td></tr>`;
   }
   html += '</table>' + note(`Deux zones au marché : les boutiques (5 t) pour les vivres et les biens de consommation, les dépôts (50 t) pour les matériaux (bois, calcaire, briques, argile, outils), chacune avec sa file de candidats. Places louées ${fmt(MARKET.placeRentWeek)} par semaine au district. Un candidat prend d’abord sa licence de commerçant (le droit d’avoir sa place de marché : droit d’entrée), puis se présente quand la demande non servie d’un marché dépasse ${fmt(MERCHANTS.entryUnservedMonth)} par mois (droit d’entrée ${fmt(MERCHANTS.license)}, capital ${fmt(MERCHANTS.startCapital)} en boutique, ${fmt(MERCHANTS.depotCapital)} au dépôt). Places libres : d’abord les commerçants installés, saturés, solvables et à jour dans leur zone (le plus ancien d’abord, une par semaine, ${fmt(MARKET.maxShare * 100)} % du marché au plus), puis les files. Une extension de marché (Chantiers) ajoute 10 boutiques ou 2 dépôts. Les échanges de chaque marché sont à la page « Échanges par marché ».`);
+  html += supplySourcesHtml();
   html += '<h3>Commerçants</h3>';
   const xs = state.merchants || [];
   if (!xs.length) return html + note('Aucun commerçant.');
@@ -153,7 +175,7 @@ function merchantsHtml() {
     html += `<tr><td>${x.name}<br><small>${marketName(state.markets[x.market])}, depuis le ${shortDate(x.since)}${grace ? ' · <span class="warn">en grâce</span>' : ''}</small></td><td>${MERCHANTS.specialtyNames[x.specialty]}<br><small>zone des ${merchantZone(x) === 'depots' ? 'dépôts' : 'boutiques'}</small></td><td>${x.shops ? `${fmt(x.shops)} boutique${x.shops > 1 ? 's' : ''}` : ''}${x.shops && x.depots ? ', ' : ''}${x.depots ? `${fmt(x.depots)} dépôt${x.depots > 1 ? 's' : ''}` : ''}${x.unpaid ? ` <span class="warn">${fmt(x.unpaid)} sem. impayées</span>` : ''}</td>`
       + `<td class="${x.cash < 100 ? 'warn' : ''}">${fmt(x.cash)}</td><td>${fmt(merchantStockValue(x))}<br><small>${fmt(merchantStockT(x))} / ${fmt(merchantCapT(x))} t</small></td><td>${fmt(x.savings || 0)}</td><td>${fmt(x.margin * 100)} %</td><td><small>${prices || '—'}</small></td><td>${fmt(x.lastSalesWeek || 0)}</td><td class="${(x.lossMonths || 0) >= 3 ? 'warn' : ''}">${fmt(x.lossMonths || 0)} / ${fmt(MERCHANTS.lossMonths)}</td></tr>`;
   }
-  html += '</table>' + note(`Chaque semaine, un commerçant paie sa place, ses vendeurs, se réassortit (à la ${DISTRIBUTION.name} et aux producteurs, dans la limite de sa caisse et de sa zone ; il n’importe jamais : ce qui manque part en commande groupée vers la Société, qui importe sans licence), paie le transport jusqu’au marché, garde le reste en épargne, puis fixe son prix (coût et transport, plus sa marge, qui monte quand le stock part trop vite et baisse quand il en reste). Les ménages achètent chez le moins cher d’abord ; les ménages et les sociétés privées achètent leurs matériaux chez les marchands de matériaux, et au comptoir de la Société (+${fmt((MARKET.rushRelief - 1) * 100)} %) à défaut. Aucune sortie pendant les ${fmt(MERCHANTS.graceMonths)} premiers mois ; ensuite un commerçant sort après ${fmt(MERCHANTS.lossMonths)} mois de pertes d’affilée (sa marge du mois ne paie pas ses places, ses vendeurs et ce qu’il a pris pour vivre ; un mois de bénéfice remet le compte à zéro), si son patrimoine passe sous zéro (stock compté à ${fmt(MERCHANTS.exitBuyback * 100)} %) ou s’il ne vend rien pendant ${fmt(MERCHANTS.exitNoSalesWeeks)} semaines. Les négociants sont en pause.`);
+  html += '</table>' + note(`Chaque semaine, un commerçant paie sa place, ses vendeurs, se réassortit (à la ${DISTRIBUTION.name} et, dans les entrepôts, aux producteurs, dans la limite de sa caisse et de sa zone ; il n’importe jamais : ce qui manque part en commande groupée vers la Société, qui importe sans licence), paie le transport jusqu’au marché, garde le reste en épargne, puis fixe son prix (coût et transport, plus sa marge, qui monte quand le stock part trop vite et baisse quand il en reste). Les ménages achètent chez le moins cher d’abord ; les ménages et les sociétés privées achètent leurs matériaux chez les marchands de matériaux, et au comptoir de la Société (+${fmt((MARKET.rushRelief - 1) * 100)} %) à défaut. Aucune sortie pendant les ${fmt(MERCHANTS.graceMonths)} premiers mois ; ensuite un commerçant sort après ${fmt(MERCHANTS.lossMonths)} mois de pertes d’affilée (sa marge du mois ne paie pas ses places, ses vendeurs et ce qu’il a pris pour vivre ; un mois de bénéfice remet le compte à zéro), si son patrimoine passe sous zéro (stock compté à ${fmt(MERCHANTS.exitBuyback * 100)} %) ou s’il ne vend rien pendant ${fmt(MERCHANTS.exitNoSalesWeeks)} semaines. Les négociants sont en pause.`);
   return html;
 }
 // Échanges par marché : pour chaque marché et chaque bien des quatre dernières semaines, la demande, les ventes, la demande non satisfaite, les recettes,

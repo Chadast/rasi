@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Les commerçants n'achètent plus directement aux producteurs : ils prennent leur stock dans un entrepôt de distribution, polyvalent ou dédié au bien (jamais la collecte ni un site), et sans un tel entrepôt un bien n'atteint pas le marché ; le Marché intérieur le dit, bien par bien (R2b).
 - 22/11/2026 · Un navire porte au plus 100 t et un gros lot part sur plusieurs navires à la fois : plus de plafond de 100 t d'un même bien en mer (R2c, point 2).
 - 22/11/2026 · Les chantiers publics commandent leurs matériaux par lots de 5 000, renouvelés pour couvrir 6 semaines de travaux, et leur fiche dit les lots, ce qui est en mer et quand ça arrive ; les vivres passent en tête au quai tant que le pays a faim (R2c, point 1).
 - 22/11/2026 · La Société nationale de transport achète ses charrettes au besoin (celles qu’il faut pour écouler en deux semaines ce qui attend), dans la limite de sa caisse, et sa page dit ce qui manque (R2f, point 3).
