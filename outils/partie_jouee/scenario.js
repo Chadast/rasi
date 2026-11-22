@@ -47,7 +47,7 @@
     { // 1
       titre: 'Bureau des ingénieurs, puis l’entrepôt', action: 'Bâtir le Bureau des ingénieurs (siège des Travaux publics), tout premier bâtiment, le 1er janvier 1860, puis un entrepôt près du port en deuxième chantier, puis un quai sauvage en troisième.',
       attendu: 'Bureau des ingénieurs achevé avant le 30 avril 1860, entrepôt et quai sauvage commandés', limite: J(1860, 4, 30),
-      go() { pj.t1 = [{ type: 'hqWorks' }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[0] }, { type: 'jetty', cell: () => candidats('jetty')[0] }]; essayer(pj.t1); return resume(pj.t1); }, // lot R2g : puis un quai sauvage, comme l'auteur
+      go() { pj.t1 = [{ type: 'hqWorks' }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[0] }, { type: 'jetty', cell: () => candidats('jetty').filter(c => travelDays(homeCell(), c) > 1)[0] || candidats('jetty')[1] }]; essayer(pj.t1); return resume(pj.t1); }, // lot R2g : puis un quai sauvage, comme l'auteur
       encore() { essayer(pj.t1); },
       fait: () => tousFinis([pj.t1[0]]) && tousLances(pj.t1), obs: () => resume(pj.t1),
     },
