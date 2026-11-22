@@ -652,12 +652,13 @@ function unloadAt(P) {
   P.lastUnloadedT = quayCapacity(P) - cap;
 }
 
-// 4. Expédition par charrettes : chaque ordre prend les charrettes libres, dans l'ordre
+// 4. Expédition par charrettes : les ordres sont servis du plus petit au plus gros (en tonnes), à égalité dans l'ordre de création (R2f)
 function transportGoods() {
   // Chaque entrepôt a sa flotte (charretiers payés par le Commerce) ; un trajet prend les charrettes de son entrepôt
   const free = new Map(warehouses().map(w => [w.id, cartsInService(w)]));
   const short = new Set();
-  for (const o of state.transports) {
+  const byTons = [...state.transports].sort((a, b) => a.qty * GOODS[a.good].tons - b.qty * GOODS[b.good].tons);
+  for (const o of byTons) {
     const from = depotById(o.from);
     const well = GOODS[o.good].well && from.id === state.port.depotId; // le puits du port ne tarit pas
     const available = well ? Infinity : from.stock[o.good] || 0;

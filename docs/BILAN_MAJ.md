@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Les ordres de transport sont servis du plus petit au plus gros : les outils et les vivres des camps ne sont plus bloqués par un gros ordre (R2f, point 1).
 - 22/11/2026 · Les recommandations des ministres se lisent au seul Gouverneur ; chaque ministère n’en garde qu’une ligne et un lien dans son Résumé (R9a, point 4).
 - 22/11/2026 · Le ministère des Participations publiques devient la Veille économique : seul le nom change (tutelle des entreprises publiques, politique du capital, friches) (R9a, point 3).
 - 22/11/2026 · La Santé et la Défense se fondent par leur propre bureau (Bureau de la santé, Bureau de la défense), plus par le dispensaire ni l’avant-poste ; une partie en cours garde ses ministères fondés (R9a, point 2).
