@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Le Bilan par bien montre la demande attendue de chaque bien, calculée une seule fois et lue par les règles des entreprises : ce que vous voyez est ce qu'elles décident (R10, partie 2 ; aucune règle ne change).
 - 22/11/2026 · Nouvelle page Économie › Production et coûts › Chaîne de prix : de l'étranger au ménage, bien par bien puis site par site, avec le coût de revient, les salaires payés sans travail et la marge (R10, partie 1 ; aucune règle ne change).
 - 22/11/2026 · Les navires qui attendent devant un port ne restent plus coincés : on peut les envoyer vers un autre port (Transports › Ports et navires, « Envoyer vers… »), ils sont libres deux semaines puis Rasi paie des surestaries au pays du navire, et au bout des deux semaines ils repartent seuls vers le port qui les déchargera le plus tôt ; un chantier garde aussi le matériau qu'il attend (version 37).
 - 22/11/2026 · Transports › Entrepôts dit ce que fait chaque vocation (ce qui entre, qui peut y prendre, où va la production), et les biens et les réserves d'un entrepôt ou du port se choisissent dans un volet « Biens et réserves » (une catégorie, puis ses biens) ; l'agence de la réserve stratégique reste au catalogue avec ses conditions (R2h).

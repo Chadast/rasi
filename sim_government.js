@@ -462,14 +462,14 @@ const REC_GEN = {
       const prod = sites.reduce((s, f) => s + siteOutputMonth(FACILITIES[t], f.wanted || FACILITIES[t].start), 0);
       const u = Math.max(0, (e.unsold || {})[g] || 0), b = goodMonth(g);
       // du stock qui s'accumule : réduire, ou trouver un débouché
-      const cover = producerCover(e, g); // invendus en semaines de ventes (patch 2, lot 6)
+      const ol = goodOutlook(g, e), cover = ol.coverSales; // invendus en semaines de ventes (perspective du bien, lot R10)
       if (u > 0 && cover !== null && cover > STAFFING.coverHigh) out.push({ key: 'unsold:' + t, prio: 60, title: `${ENTERPRISES[t].name} : du stock s’accumule`,
         text: `${ENTERPRISES[t].name} gardent ${cargo(g, u)} invendus (${coverText(cover)} de ventes). ${sites.some(f => staffMode(f) === 'auto') ? 'L’ajustement automatique réduit leurs effectifs chaque mois ; ' : 'Leurs sites sont en effectif fixe : réduire l’effectif, ou '}chercher un débouché : accord commercial, vente à l’étranger.`, go: goTo('holdings') });
       // le pays importe encore ce que l'entreprise produit : un site peut grandir
-      else if (sites.length && b.imp + exportDemandMonth(g).q > 0 && (cover === null || cover < STAFFING.coverLow)) {
+      else if (sites.length && b.imp + ol.exportUnmet.q > 0 && (cover === null || cover < STAFFING.coverLow)) {
         // le site qui peut grandir : un niveau d'abord, sinon une extension ; le plus de terre libre autour de lui
         const pick = sites.map(f => [f, nextGrowth(f)]).filter(([, gr]) => gr.kind)
-          .sort((a, c) => (a[1].kind === 'level' ? 0 : 1) - (c[1].kind === 'level' ? 0 : 1) || freeHa(cellOf(c[0])) - freeHa(cellOf(a[0])))[0], ex = exportDemandMonth(g);
+          .sort((a, c) => (a[1].kind === 'level' ? 0 : 1) - (c[1].kind === 'level' ? 0 : 1) || freeHa(cellOf(c[0])) - freeHa(cellOf(a[0])))[0], ex = ol.exportUnmet;
         if (pick && fxS('publicLevels', true) && fxS('entDoctrine') !== 'mixte') out.push({ key: 'grow:' + t, prio: 45, title: `${ENTERPRISES[t].name} : un site peut grandir`,
           text: `${ENTERPRISES[t].name} vendent ce qu’elles produisent${b.imp > 1e-6 ? ` et le pays importe encore ${cargo(g, b.imp)} par mois` : ''}${ex.q > 1e-6 ? `${b.imp > 1e-6 ? ' ;' : ', et'} l’étranger en attend ${cargo(g, ex.q)} de plus par mois` : ''}. ${growthCompareText(t, pick[0], pick[1])}`, go: goTo('holdings') });
       }

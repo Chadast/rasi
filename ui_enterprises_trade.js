@@ -58,7 +58,7 @@ function enterpriseSheetHtml(only) {
       // Doctrine mixte : l'entreprise embauche seule, l'État fixe le plancher ; ailleurs, fixe ou automatique au choix
       const adj = (fxS('entDoctrine') === 'mixte' ? 'automatique <small>(doctrine mixte)</small>' : `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`)
         + `<br><small>plancher</small> <input type="text" inputmode="numeric" value="${staffMin(f)}" data-staff-min="${f.id}" class="small" title="Plancher de l’État : effectif (personnes) que l’ajustement automatique ne franchit jamais, sauf robinet des Finances fermé ; au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site"> <small>≤ ${fmtP(staffFloorMax(f))}</small>`
-        + `<br><small>couverture ${coverText(f.cover ?? producerCover(entOf(f), def.output))}</small>`;
+        + `<br><small>couverture ${coverText(f.cover ?? goodOutlook(def.output, entOf(f)).cover)}</small>`;
       html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${adj}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }
     html += '</table>';

@@ -135,11 +135,6 @@ function personalities() {
 // ================= Ajustement des effectifs (patch 2, lot 6) =================
 // Ventes hebdomadaires moyennes d'un producteur (4 semaines), exportations comprises
 const avgWeeklySales = (e, g) => { const H = e.soldHist || []; return H.length ? H.reduce((t, h) => t + (h[g] || 0), 0) / H.length : 0; };
-// Couverture : invendus ÷ ventes hebdomadaires moyennes, en semaines (null : ni stock ni ventes)
-function producerCover(e, g) {
-  const u = Math.max(0, e.unsold[g] || 0), s = avgWeeklySales(e, g);
-  return s > 1e-6 ? u / s : u > 1e-6 ? Infinity : null;
-}
 // L'unité d'ajustement : une équipe type pour un atelier, un ouvrier N pour une exploitation (le contremaître ne bouge pas)
 const staffUnit = f => FACILITIES[f.type].crew || { N: 1 };
 const unitsOf = (f, staff) => Math.floor(Math.min(...Object.entries(staffUnit(f)).map(([q, n]) => (staff[q] || 0) / n)) + 1e-9);
@@ -199,7 +194,7 @@ function staffAdjustMonth() {
     if (!e || e.closed) continue;
     // Lot R5 : un ranch emploie un ouvrier par 20 têtes (ses soigneurs), quelles que soient ses ventes ou ses avances : son cheptel se constitue
     if (f.type === 'ranch') { const n = Math.min(maxOf(f, 'N'), Math.max(f.staffMin || 0, Math.ceil((f.herd || 0) / RANCH.headsPerWorker - 1e-9)), Math.floor(free.N + (f.wanted.N || 0) + 1e-9)); if (n !== f.wanted.N) { free.N -= n - (f.wanted.N || 0); f.wanted.N = n; } continue; }
-    const g = FACILITIES[f.type].output, cover = constructionCover(e, g) ?? producerCover(e, g);
+    const g = FACILITIES[f.type].output, cover = goodOutlook(g, e).cover; // la perspective du bien (lot R10, partie 2)
     // La famine appelle les fermes : sous le seuil, un site vivrier embauche quelle que soit sa marge ou son stock, et l'autocontrôle ne le réduit pas
     const famine = isFoodSite(f) && f.type !== 'ranch' && !!state.hh && state.hh.coverage < HEALTH.famineBelow, drink = f.firm || famine ? 0 : selfControlCut(f.type);
     f.cover = cover;

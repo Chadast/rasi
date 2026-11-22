@@ -256,33 +256,13 @@ function constructionDemandHtml() {
 const stockCover = g => { const u = weeklyUse(g); return u > 1e-6 ? physicalStock(g) / u : null; };
 const stockCoverText = g => { const w = stockCover(g); return w === null ? '—' : w >= 52 ? 'plus d’un an' : fmt(w) + ' sem.'; };
 function goodsBalance() {
-  const rows = {}, row = g => rows[g] = rows[g] || { cap: 0, buy: 0, wsFull: 0, req: 0, stopped: 0, causes: {}, prod: 0, indep: 0, ws: 0, sites: 0, hh: 0, impS: 0, impP: 0, exp: 0 };
-  const full = f => Object.fromEntries(Object.keys(FACILITIES[f.type].max).map(q => [q, maxOf(f, q)]));
-  for (const f of state.facilities) {
-    if (f.ruin) continue;
-    const def = FACILITIES[f.type];
-    if (def.output && GOODS[def.output]) {
-      const r = row(def.output);
-      r.cap += siteOutputMonth(def, full(f));
-      if (!(f.lastOutput > 1e-9)) { r.stopped++; const why = ((f.blockers || [])[0] || 'sans ouvriers').split(/ : | \(/)[0]; r.causes[why] = (r.causes[why] || 0) + 1; }
-    }
-    if (isWorkshop(def)) for (const [g, per] of Object.entries(inputsOf(def))) row(g).wsFull += def.crewOutputMonth * crewsOf(def, full(f)) * per;
-  }
-  for (const country in state.suppliers || {}) for (const g in state.suppliers[country]) {
-    const s = state.suppliers[country][g];
-    if (s.endDay > state.day && s.monthly > 0) row(g).buy += s.monthly;
-  }
-  for (const c of state.contracts || []) row(c.good).req += requiredVolume(c);
-  const h = state.goodsHist || [], m = h.length ? WEEKS_PER_MONTH / h.length : 0;
-  const sum = (g, k) => h.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
-  for (const g of new Set([...Object.keys(rows), ...h.flatMap(w => Object.keys(w))])) {
+  const rows = {}, h = state.goodsHist || [];
+  const goods = new Set([...state.facilities.filter(f => !f.ruin && FACILITIES[f.type].output).map(f => FACILITIES[f.type].output), ...Object.keys(state.suppliers || {}).flatMap(c => Object.keys(state.suppliers[c])),
+    ...(state.contracts || []).map(c => c.good), ...state.facilities.filter(f => !f.ruin && isWorkshop(FACILITIES[f.type])).flatMap(f => Object.keys(inputsOf(FACILITIES[f.type]))), ...h.flatMap(w => Object.keys(w))]);
+  for (const g of goods) {
     if (!GOODS[g] || GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
-    const r = row(g);
-    r.indep = sum(g, 'indep'); r.prod = sum(g, 'prod') + r.indep; r.cap += r.indep; // les indépendants : leur production réelle compte comme installée
-    r.ws = sum(g, 'inputs'); r.sites = sum(g, 'state') + sum(g, 'private'); r.hh = sum(g, 'households') + sum(g, 'housing');
-    r.impS = sum(g, 'importState'); r.impP = sum(g, 'importPrivate'); r.exp = sum(g, 'export');
+    rows[g] = goodOutlook(g); // la perspective du bien : ce que voit le joueur est ce que décident les entreprises
   }
-  for (const g in rows) { const r = rows[g]; r.demand = Math.max(r.ws, r.wsFull) + r.sites + r.hh + r.req; r.gap = r.prod + r.buy - r.demand; }
   return rows;
 }
 // Filtre du Bilan par bien : une direction de sites (« ministère:direction »), ses biens produits
@@ -296,7 +276,7 @@ function goodsBalanceHtml() {
   const c = (g, q) => q > 0.005 ? qtyLabel(g, q) : '—';
   let html = `<h3>Bilan par bien</h3><p>Afficher <select data-goods-filter="1">${goodsFilterOptions().map(([v, l]) => `<option value="${v}" ${v === flt ? 'selected' : ''}>${l}</option>`).join('')}</select> <small>par mois, moyenne des dernières semaines</small></p>`;
   if (!goods.length) return html + note('Aucun site, aucun échange.');
-  html += '<table class="grid"><tr><th>Bien</th><th>Capacité installée</th><th>Production réelle</th><th>Ateliers</th><th>Chantiers et camps</th><th>Ménages</th><th>Contrats d’achat · d’export</th><th>Écart</th><th>Importé</th><th>Exporté</th><th>Stock du pays (couverture)</th></tr>';
+  html += '<table class="grid"><tr><th>Bien</th><th>Capacité installée</th><th>Production réelle</th><th>Ateliers</th><th>Chantiers et camps</th><th>Ménages</th><th>Contrats d’achat · d’export</th><th>Écart</th><th>Demande attendue</th><th>Importé</th><th>Exporté</th><th>Stock du pays (couverture)</th></tr>';
   const gaps = [];
   for (const g of goods) {
     const r = R[g];
@@ -306,6 +286,7 @@ function goodsBalanceHtml() {
     const cw = stockCover(g);
     html += `<tr><td>${GOODS[g].name}</td><td>${c(g, r.cap)}${stop}</td><td>${c(g, r.prod)}${r.indep >= 0.005 ? `<br><small>dont indépendants ${qtyLabel(g, r.indep)}</small>` : ''}</td><td>${ws}</td><td>${c(g, r.sites)}</td><td>${c(g, r.hh)}</td><td>${r.buy + r.req > 0.005 ? `${c(g, r.buy)} · ${c(g, r.req)}` : '—'}</td>`
       + `<td class="${r.gap < -0.005 ? 'neg' : r.gap > 0.005 ? 'pos' : ''}">${Math.abs(r.gap) > 0.005 ? (r.gap > 0 ? '+' : '−') + qtyLabel(g, Math.abs(r.gap)) : '—'}</td>`
+      + `<td>${r.expected > 0.005 ? `${qtyLabel(g, r.expected)}<br><small>${r.construction ? 'projection de la construction' : [r.salesWeek > 0 ? 'ventes' : '', r.exportUnmet.q > 0.005 ? 'export' : '', r.famine > 0.005 ? 'famine' : ''].filter(Boolean).join(', ')}</small>` : '—'}</td>`
       + `<td>${c(g, r.impS + r.impP)}${r.impP > 0.005 ? `<br><small>dont commerçants ${qtyLabel(g, r.impP)}</small>` : ''}</td><td>${c(g, r.exp)}</td><td>${c(g, physicalStock(g))}${cw !== null ? `<br><small class="${cw < 2 ? 'warn' : ''}">${stockCoverText(g)}</small>` : ''}</td></tr>`;
   }
   html += '</table>';

@@ -482,24 +482,23 @@ const marketUnmetMonthlyValue = (g, weeks = 4) => marketUnmetUnits(g, weeks) * W
 function privateSignals() {
   const m = WEEKS_PER_MONTH, sig = {};
   const h = state.hh;
-  const unsoldOf = g => sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
   // Demande non servie : importations et manques des ateliers (marché intérieur), plus la demande d'exportation non servie ;
   // moins les invendus des producteurs du pays. L'huile de palme suit la règle commune.
-  const unserved = (g, domestic) => {
-    const ex = exportDemandMonth(g), unsold = unsoldOf(g);
+  const unserved = (o, domestic) => {
+    const g = o.g, ex = o.exportUnmet, unsold = o.stock;
     const total = domestic + ex.q, net = Math.max(0, total - unsold);
     return total > 1e-9 ? net * (domestic * marketPrice(g) + ex.v) / total : 0;
   };
-  sig.farm = Math.max(unserved('food', h ? qOf('food', h.supply.importT) * m : 0), foodForecastSignal('food'), marketUnmetMonthlyValue('food'));
+  { const o = goodOutlook('food'); sig.farm = Math.max(unserved(o, h ? qOf('food', h.supply.importT) * m : 0), o.foodForecast, o.marketUnmet); }
   for (const type of PRIVATE_TYPE_LIST.filter(t => t !== 'farm')) {
-    const g = FACILITIES[type].output;
-    sig[type] = Math.max(unserved(g, (GOODS[g].exportOnly ? 0 : state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m), marketUnmetMonthlyValue(g));
-    const cd = constructionDemand(g); // matériaux de construction : le manque projeté sur l'année qui vient (moins les invendus), par mois
-    if (cd) sig[type] = Math.max(sig[type], Math.max(0, cd.total - cd.cap - unsoldOf(g)) / 12 * marketPrice(g));
-    if (['fish', 'meat', 'milk', 'palmOil'].includes(g)) sig[type] = Math.max(sig[type], foodForecastSignal(g));
+    const g = FACILITIES[type].output, o = goodOutlook(g);
+    sig[type] = Math.max(unserved(o, (GOODS[g].exportOnly ? 0 : state.trade.imports[g] || 0) + (((state.lastWk || {}).short || {})[g] || 0) * m), o.marketUnmet);
+    const cd = o.construction; // matériaux de construction : le manque projeté sur l'année qui vient (moins les invendus), par mois
+    if (cd) sig[type] = Math.max(sig[type], Math.max(0, cd.total - cd.cap - o.stock) / 12 * marketPrice(g));
+    if (['fish', 'meat', 'milk', 'palmOil'].includes(g)) sig[type] = Math.max(sig[type], o.foodForecast);
     // Contrats d'export à venir : le plus haut volume exigé d'ici l'horizon, moins la capacité déjà en place
-    const peak = exportPeakAhead(g);
-    if (peak > 1e-9) sig[type] = Math.max(sig[type], Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - unsoldOf(g) / 12) * marketPrice(g));
+    const peak = o.exportPeak;
+    if (peak > 1e-9) sig[type] = Math.max(sig[type], Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - o.stock / 12) * marketPrice(g));
   }
   // Moins ce que produiront les sites en chantier (publics ou privés) ou déjà demandés : on n'investit pas deux fois sur la même demande
   for (const t of PRIVATE_TYPE_LIST) {

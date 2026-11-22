@@ -888,13 +888,65 @@ function projectConstructionDemand(g) {
   return { g, weeks: n, Y, V, share: Y > 0 ? V / Y : 0, growth, Y2: Y * idxC, V2: V * idxC, idxC, c, i, ws, res, u, other, base, idxI, w, projI, idx,
     demand, exportQ, total, cap, cover: total > 1e-6 ? cap / total : cap > 1e-6 ? Infinity : null };
 }
-// Couverture d'un producteur de matériaux : ses invendus ÷ ses ventes attendues (la demande projetée, à proportion de ses
-// capacités dans celles du pays), en semaines ; undefined hors de ces biens ou sans projection (on garde ses ventes réelles)
-function constructionCover(e, g) {
-  const d = constructionDemand(g);
-  if (!d || !(d.cap > 1e-6)) return undefined;
-  const exp = d.total / WEEKS_PER_YEAR * capYear(g, e) / d.cap, u = Math.max(0, e.unsold[g] || 0);
-  return exp > 1e-6 ? u / exp : u > 1e-6 ? Infinity : undefined;
+// ================= Perspective par bien (lot R10, partie 2) =================
+// Une seule fonction dit où en est un bien : capacité installée, production, stock, demande attendue, couverture. Les règles (effectifs
+// des sites, recommandations, signaux d'investissement privé) et les pages (Bilan par bien, fiche d'un site) la lisent ; aucune ne refait
+// ses calculs. Les montants sont par mois, en unités du bien. Avec un producteur (e), `cover` est sa couverture à lui, en semaines.
+const lazyProp = (o, k, f) => Object.defineProperty(o, k, { get() { const v = f(); Object.defineProperty(o, k, { value: v, enumerable: true }); return v; }, configurable: true, enumerable: true });
+const FOOD_LIKE = ['food', 'fish', 'meat', 'milk', 'palmOil'];
+function goodOutlook(g, e = null) {
+  const m = WEEKS_PER_MONTH, h = state.goodsHist || [], k = h.length ? m / h.length : 0;
+  const flow = key => h.reduce((t, w) => t + ((w[g] || {})[key] || 0), 0) * k; // flux du mois : moyenne des dernières semaines
+  const full = f => Object.fromEntries(Object.keys(FACILITIES[f.type].max).map(q => [q, maxOf(f, q)]));
+  const o = { g, cap: 0, buy: 0, wsFull: 0, req: 0, stopped: 0, causes: {}, sellers: sellersOf(g) };
+  // Capacité installée (sites à leur effectif maximal), sites à l'arrêt et leur cause, besoin des ateliers à pleine capacité
+  for (const f of state.facilities) {
+    if (f.ruin) continue;
+    const def = FACILITIES[f.type];
+    if (def.output === g) {
+      o.cap += siteOutputMonth(def, full(f));
+      if (!(f.lastOutput > 1e-9)) { o.stopped++; const why = ((f.blockers || [])[0] || 'sans ouvriers').split(/ : | \(/)[0]; o.causes[why] = (o.causes[why] || 0) + 1; }
+    }
+    if (isWorkshop(def) && inputsOf(def)[g]) o.wsFull += def.crewOutputMonth * crewsOf(def, full(f)) * inputsOf(def)[g];
+  }
+  for (const country in state.suppliers || {}) { const s = (state.suppliers[country] || {})[g]; if (s && s.endDay > state.day && s.monthly > 0) o.buy += s.monthly; }
+  for (const c of state.contracts || []) if (c.good === g) o.req += requiredVolume(c);
+  o.indep = flow('indep'); o.prod = flow('prod') + o.indep; o.cap += o.indep; // les indépendants : leur production réelle compte comme installée
+  o.ws = flow('inputs'); o.sites = flow('state') + flow('private'); o.hh = flow('households') + flow('housing');
+  o.impS = flow('importState'); o.impP = flow('importPrivate'); o.exp = flow('export');
+  o.demand = Math.max(o.ws, o.wsFull) + o.sites + o.hh + o.req; o.gap = o.prod + o.buy - o.demand;
+  // Stock des producteurs (invendus) et ventes lissées sur 4 semaines
+  o.stock = o.sellers.reduce((t, x) => t + Math.max(0, x.unsold[g] || 0), 0);
+  o.salesWeek = o.sellers.reduce((t, x) => t + avgWeeklySales(x, g), 0);
+  // Composantes de la demande, lues à la demande (certaines coûtent une boucle)
+  lazyProp(o, 'construction', () => constructionDemand(g)); // projection d'un matériau de construction (ou null)
+  lazyProp(o, 'exportUnmet', () => exportDemandMonth(g));   // { q, v } : demande d'exportation non servie, par mois
+  lazyProp(o, 'exportPeak', () => exportPeakAhead(g));      // volume mensuel le plus haut des contrats d'export à venir
+  lazyProp(o, 'marketUnmet', () => marketUnmetMonthlyValue(g)); // demande des ménages non servie sur les marchés, en valeur par mois
+  lazyProp(o, 'foodForecast', () => FOOD_LIKE.includes(g) ? foodForecastSignal(g) : 0); // vivres et poisson : demande attendue moins production prévue, en valeur
+  // La famine est une demande de vivres de plus : ce que les ménages n'ont pas pu manger, par mois
+  lazyProp(o, 'famine', () => { const hh = state.hh; return g === 'food' && hh && hh.needT > 0 && hh.coverage < 1 ? qOf('food', (1 - hh.coverage) * hh.needT) * m : 0; });
+  // Demande attendue par mois : pour un matériau de construction, la projection de l'année qui vient ; sinon les ventes lissées, la demande d'exportation
+  // non servie, le manque des ménages sur les marchés, la famine et le manque des ateliers à leur rythme
+  lazyProp(o, 'expected', () => {
+    const cd = o.construction;
+    if (cd) return cd.total / 12;
+    const unmetHh = marketRetail(g) > 0 ? o.marketUnmet / marketRetail(g) : 0;
+    return o.salesWeek * m + o.exportUnmet.q + unmetHh + o.famine + Math.max(0, o.wsFull - o.ws);
+  });
+  // Couverture de la production du pays : stock des producteurs ÷ demande attendue par semaine (null : rien à couvrir)
+  lazyProp(o, 'coverCountry', () => { const w = o.expected / m; return w > 1e-6 ? o.stock / w : o.stock > 1e-6 ? Infinity : null; });
+  // Couverture d'un producteur, en semaines (patch 2, lot 6) : invendus ÷ ventes lissées ; pour un matériau de construction, invendus ÷ ventes attendues
+  // (la demande projetée, à proportion de ses capacités dans celles du pays). null : ni stock ni ventes
+  if (e) {
+    const u = Math.max(0, e.unsold[g] || 0), s = avgWeeklySales(e, g);
+    o.coverSales = s > 1e-6 ? u / s : u > 1e-6 ? Infinity : null;
+    const cd = o.construction;
+    let cc;
+    if (cd && cd.cap > 1e-6) { const exp = cd.total / WEEKS_PER_YEAR * capYear(g, e) / cd.cap; cc = exp > 1e-6 ? u / exp : u > 1e-6 ? Infinity : undefined; }
+    o.cover = cc ?? o.coverSales;
+  }
+  return o;
 }
 const coverPct = c => c === null || c === undefined ? '—' : c === Infinity ? 'pas de demande' : fmt(c * 100) + ' %';
 // Commande spéciale proposée en cas de sur-demande : trois mois du manque, moins le stock du pays et ce qui est déjà en mer
