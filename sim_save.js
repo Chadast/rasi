@@ -217,7 +217,14 @@ function migrateForemenR6() {
 
 // ================= Sauvegarde =================
 const SAVE_KEY = 'rasi-sauvegarde';
-const SAVE_VERSION = 31; // à augmenter quand la forme de l'état change
+// Lot R8, partie 3 : les quatre plafonds annuels aux Finances ; la recherche et la réserve stratégique en reçoivent un (une fois)
+function migrateCapsR8() {
+  if (state.capsR8) return;
+  state.capsR8 = true;
+  annualCapCfg('research'); annualCapCfg('reserve'); annualCapState('research'); annualCapState('reserve');
+  addLog(`Finances : les quatre plafonds annuels (Travaux publics, avances aux entreprises publiques, recherche, réserve stratégique) se règlent au même endroit, Budget › Plafonds annuels. La recherche (${fmt(RESEARCH_CAP.absolute)} par an) et la réserve stratégique (${fmt(RESERVE_CAP.absolute)} par an) en reçoivent un, que le joueur peut changer.`);
+}
+const SAVE_VERSION = 32; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -265,6 +272,7 @@ function applyState(s) {
   migrateLivestockR5();
   migrateDemographyR6();
   migrateForemenR6();
+  migrateCapsR8();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

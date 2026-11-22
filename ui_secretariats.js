@@ -7,7 +7,7 @@ const SECRETARIATS = {
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['Indice des prix', ['Indice des prix']]]],
     ['Trésor', ['Salaires et prix', 'Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Défaut du Trésor']],
     ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
-    ['Budget', ['Recettes', 'Dépenses', '@opex', '@fn:entCap']],
+    ['Budget', ['Recettes', 'Dépenses', '@opex', '@fn:annualCaps']],
     ['Dette', ['Dette', 'Pénalités commerciales']],
     ['Fiscalité et douanes', ['Taux et droits', '@fn:customs']],
   ],
@@ -51,7 +51,7 @@ const SECRETARIATS = {
     ['Friches', ['@fn:holdingsFriches']],
   ],
   works: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Plafond de dépense', ['@fn:worksCap']]]],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Plafond de dépense', ['@fn:worksCapLink']]]],
     ['Routes', ['@fn:roads']],
     ['Camps', ['@fn:camps']],
     ['Corps des ouvriers', ['@fn:corps']],
@@ -177,8 +177,12 @@ const SEC_FN = {
   },
   dirResearch: (id, k) => directionResearchHtml(directionOf(k)),
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
-  worksCap: () => worksCapHtml(),
-  entCap: () => entCapHtml(),
+  // Lot R8 : les quatre plafonds annuels se règlent aux Finances ; les Travaux publics gardent une ligne et un lien
+  annualCaps: () => annualCapsHtml(),
+  worksCapLink: () => { const W = worksCapState(), cap = W.cap || worksCapAmount();
+    return '<h3>Plafond de dépense</h3><table>' + row(`Plafond ${W.year}`, `${fmt(W.spent)} / ${fmt(cap)} ${bar(cap > 0 ? Math.min(1, W.spent / cap) : 1, `${fmt(cap > 0 ? W.spent / cap * 100 : 100)} %`)}`)
+      + row('Réglage', goBtn('Finances › Budget › Plafonds annuels', 'finance', 'Budget', ENT_CAP_PAGE)) + '</table>'
+      + note('Le plafond annuel de dépense des Travaux publics se règle aux Finances, avec les trois autres plafonds annuels (avances aux entreprises publiques, recherche, réserve stratégique).'); },
   worksQueue: () => {
     const list = worksOrder(), sl = worksSlots(), running = list.filter(p => p.status === 'active').length;
     let html = `<h3>File des chantiers</h3><p><b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small></p>`;

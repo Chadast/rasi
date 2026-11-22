@@ -113,6 +113,7 @@ function tick() {
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
     ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
     ['worksCapWeek', worksCapWeek],       //    plafond annuel des Travaux publics : exercice, suspensions et reprises
+    ['annualCapsWeek', annualCapsWeek],   //    lot R8 : plafonds annuels de la recherche et de la réserve stratégique : exercice
     ['annualPlanWeek', annualPlanWeek],   //    objectifs annuels : écran du 1er octobre, préparation, démarrage du programme au 1er janvier
     ['startQueued', startQueued],         //    file des Travaux publics : les chantiers en attente démarrent s'il y a de la place
     ['advanceShips', advanceShips],       // 2. navires et caravanes d'importation

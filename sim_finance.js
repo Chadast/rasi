@@ -274,10 +274,44 @@ function worksCapWeek() {
   if (heldProjects('treasury').length) { for (const p of heldProjects('cap')) p.hold = { kind: 'treasury', cause: 'Trésor vide', day: state.day }; return; }
   resumeHeldProjects('cap', left, newYear ? `nouvel exercice ${y} des Travaux publics` : 'le plafond des Travaux publics le permet');
 }
+// ---------- Plafonds annuels de la recherche et de la réserve stratégique (lot R8), sur le modèle des Travaux publics ----------
+// Les quatre plafonds annuels sont réglés aux Finances (Budget › Plafonds annuels) : Travaux publics, avances aux entreprises
+// publiques, recherche, réserve stratégique. Mêmes trois modes (WORKS_CAP_MODES) ; modes relatifs fixés sur l'année close.
+// Recherche : plafond atteint, plus de nouveau programme, les programmes en cours sont suspendus (équipes rendues), reprise au 1er janvier.
+const ANNUAL_CAPS = { research: RESEARCH_CAP, reserve: RESERVE_CAP };
+const annualCapCfg = key => { const C = state.capCfg = state.capCfg || {}; return C[key] || (C[key] = { mode: ANNUAL_CAPS[key].mode, absolute: ANNUAL_CAPS[key].absolute, publicShare: ANNUAL_CAPS[key].publicShare, gdpShare: ANNUAL_CAPS[key].gdpShare }); };
+function annualCapState(key) {
+  const y = gameDate().getUTCFullYear(), C = state.capYear = state.capYear || {};
+  if (!C[key]) C[key] = { year: y, spent: 0, cap: 0, base: worksCapBase(y) };
+  return C[key];
+}
+function annualCapAmount(key) {
+  const c = annualCapCfg(key), b = annualCapState(key).base;
+  if (c.mode === 'absolute') return c.absolute;
+  if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
+  if (state.history.filter(r => r.gdp !== undefined).length < WORKS_CAP.minStatWeeks) return c.absolute;
+  return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
+}
+const annualCapLeft = key => { const S = annualCapState(key); return (S.cap || annualCapAmount(key)) - S.spent; };
+const noteAnnualCapSpend = (key, v) => { if (v > 0) annualCapState(key).spent += v; };
+// Chaque semaine : changement d'exercice (bilan gardé, compteur remis à zéro), plafond de l'année
+function annualCapsWeek() {
+  const y = gameDate().getUTCFullYear();
+  for (const key in ANNUAL_CAPS) {
+    let S = annualCapState(key);
+    if (S.year !== y) {
+      const H = state.capHist = state.capHist || {};
+      H[key] = [...(H[key] || []), { year: S.year, spent: S.spent, cap: S.cap, mode: annualCapCfg(key).mode, ...(S.paused ? { paused: S.paused } : {}) }].slice(-40);
+      addLog(`Exercice ${S.year} du plafond annuel de ${key === 'research' ? 'la recherche' : 'la réserve stratégique'} clos : ${fmt(S.spent)} dépensés pour un plafond de ${fmt(S.cap)}.`);
+      S = state.capYear[key] = { year: y, spent: 0, cap: 0, base: worksCapBase(y) };
+    }
+    S.cap = annualCapAmount(key);
+  }
+}
 // ---------- Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics ----------
 // Ce que le Trésor verse sur l'année civile aux entreprises publiques de production : avances de trésorerie, compléments des
 // chantiers programmés. Robinet fermé : plus d'avance, l'entreprise en déficit réduit aussitôt ses effectifs (tapCut).
-const ENT_CAP_PAGE = 'Robinet des entreprises publiques'; // sa page aux Finances › Budget
+const ENT_CAP_PAGE = 'Plafonds annuels'; // la page des quatre plafonds annuels, aux Finances › Budget (lot R8)
 const entCapCfg = () => state.entCapCfg || (state.entCapCfg = { mode: ENT_CAP.mode, absolute: ENT_CAP.absolute, publicShare: ENT_CAP.publicShare, gdpShare: ENT_CAP.gdpShare });
 function entCapState() {
   const y = gameDate().getUTCFullYear();

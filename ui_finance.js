@@ -124,7 +124,7 @@ function worksCapHtml() {
   const modeSel = `<select data-works-cap="mode">${Object.entries(WORKS_CAP_MODES).map(([k, l]) => `<option value="${k}"${c.mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-works-cap="absolute" class="small" style="width:7em"> par an`
     : `<input type="number" min="0" max="100" step="1" value="${Math.round(c[c.mode] * 100)}" data-works-cap="${c.mode}" class="small"> %`;
-  let html = '<h3>Plafond de dépense</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
+  let html = '<h3>Travaux publics</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
   html += row(`Plafond de l’exercice ${W.year}`, `<b>${fmt(cap)}</b> <small>(${early ? `valeur absolue tant que le pays n’a pas ${fmt(WORKS_CAP.minStatWeeks)} semaines de statistiques` : base})</small>`);
   html += row('Dépensé depuis le 1er janvier', `${fmt(W.spent)} ${bar(cap > 0 ? Math.min(1, W.spent / cap) : 1, `${fmt(cap > 0 ? W.spent / cap * 100 : 100)} %`)}`);
   html += row('Reste', left > 0 ? fmt(left) : `<span class="warn">plafond atteint : reprise au 1er janvier ${W.year + 1}</span>`);
@@ -146,7 +146,7 @@ function entCapHtml() {
   const modeSel = `<select data-ent-cap="mode">${Object.entries(WORKS_CAP_MODES).map(([k, l]) => `<option value="${k}"${c.mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-ent-cap="absolute" class="small" style="width:7em"> par an`
     : `<input type="number" min="0" max="100" step="1" value="${Math.round(c[c.mode] * 100)}" data-ent-cap="${c.mode}" class="small"> %`;
-  let html = `<h3>${ENT_CAP_PAGE}</h3><table>` + row('Mode', modeSel) + row('Valeur', val);
+  let html = '<h3>Avances aux entreprises publiques (le robinet)</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
   html += row(`Plafond de l’exercice ${E.year}`, `<b>${fmt(cap)}</b> <small>(${early ? `valeur absolue tant que le pays n’a pas ${fmt(WORKS_CAP.minStatWeeks)} semaines de statistiques` : base})</small>`);
   html += row('Versé depuis le 1er janvier', `${fmt(E.spent)} ${bar(cap > 0 ? Math.min(1, E.spent / cap) : 1, `${fmt(cap > 0 ? E.spent / cap * 100 : 100)} %`)}`);
   html += row('Reste', left > 0 ? fmt(left) : `<span class="warn">robinet fermé : plus d’avance jusqu’au 1er janvier ${E.year + 1}</span>`);
@@ -161,6 +161,38 @@ function entCapHtml() {
   if (H.length) html += '<table class="grid"><tr><th>Exercice</th><th>Mode</th><th>Plafond</th><th>Versé</th><th>Part du plafond</th><th>Robinet fermé</th></tr>'
     + H.slice().reverse().map(r => `<tr><td>${r.year}</td><td>${WORKS_CAP_MODES[r.mode] || ''}</td><td>${fmt(r.cap)}</td><td>${fmt(r.spent)}</td><td>${r.cap > 0 ? fmt(r.spent / r.cap * 100) + ' %' : ''}</td><td>${r.cuts ? 'oui' : 'non'}</td></tr>`).join('') + '</table>';
   return html + note(`Le robinet compte ce que le Trésor verse sur l’année civile aux entreprises publiques de production : les avances de trésorerie (quand leurs ventes ne paient plus leurs charges) et les compléments des chantiers programmés. Pas la ${DISTRIBUTION.name} ni la ${NATIONAL_TRANSPORT.name}, ni le fonds de roulement d’un site neuf. Trois modes, comme le plafond des Travaux publics : une valeur absolue, une part des dépenses publiques, ou un pourcentage du PIB (fixés pour l’année sur l’année close). Avant d’en arriver là, une entreprise qui vit d’avances réduit d’elle-même ses sites en effectif automatique, jusqu’au plancher de l’État (autocontrôle). Robinet fermé : l’avance de la semaine est la dernière, et l’entreprise ramène aussitôt tous ses sites, fixes compris et sous le plancher s’il le faut, à ce que ses ventes paient. Au 1er janvier, le compteur repart de zéro ; les sites réduits en effectif automatique réembauchent quand leurs ventes le permettent, les sites fixes attendent votre décision.`);
+}
+// Lot R8 : recherche et réserve stratégique, aux mêmes trois modes ; ce que dit le plafond de chacune est dans sa note
+function capCardHtml(key) {
+  const c = annualCapCfg(key), S = annualCapState(key), cap = S.cap || annualCapAmount(key), left = cap - S.spent, B = S.base;
+  const weeks = state.history.filter(r => r.gdp !== undefined).length, early = c.mode !== 'absolute' && !B && weeks < WORKS_CAP.minStatWeeks;
+  const of = (k, label) => B ? `${fmt(c[k] * 100)} % ${label} de ${B.year}, ${fmt(k === 'publicShare' ? B.publicSpending : B.gdp)}`
+    : `${fmt(c[k] * 100)} % ${label} des 12 derniers mois, ${fmt(k === 'publicShare' ? publicSpendingYear() : gdpYear())} (première année, annualisés : le plafond suit les statistiques)`;
+  const base = c.mode === 'publicShare' ? of('publicShare', 'des dépenses publiques') : c.mode === 'gdpShare' ? of('gdpShare', 'du PIB') : 'valeur fixée par le gouvernement';
+  const modeSel = `<select data-cap-key="${key}" data-cap="mode">${Object.entries(WORKS_CAP_MODES).map(([k, l]) => `<option value="${k}"${c.mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-cap-key="${key}" data-cap="absolute" class="small" style="width:7em"> par an`
+    : `<input type="number" min="0" max="100" step="1" value="${Math.round(c[c.mode] * 100)}" data-cap-key="${key}" data-cap="${c.mode}" class="small"> %`;
+  let html = `<h3>${key === 'research' ? 'Recherche' : 'Réserve stratégique nationale'}</h3><table>` + row('Mode', modeSel) + row('Valeur', val);
+  html += row(`Plafond de l’exercice ${S.year}`, `<b>${fmt(cap)}</b> <small>(${early ? `valeur absolue tant que le pays n’a pas ${fmt(WORKS_CAP.minStatWeeks)} semaines de statistiques` : base})</small>`);
+  html += row('Dépensé depuis le 1er janvier', `${fmt(S.spent)} ${bar(cap > 0 ? Math.min(1, S.spent / cap) : 1, `${fmt(cap > 0 ? S.spent / cap * 100 : 100)} %`)}`);
+  html += row('Reste', left > 0 ? fmt(left) : `<span class="warn">plafond atteint : reprise au 1er janvier ${S.year + 1}</span>`);
+  if (key === 'research') { const n = R_().programs.filter(p => p.paused && p.paused.startsWith('plafond')).length; html += row('Programmes suspendus au plafond', n ? `<span class="warn">${fmt(n)}</span> ${goBtn('Recherche', 'research', 'Arbres')}` : 'aucun'); }
+  html += '</table>';
+  const H = (state.capHist || {})[key] || [];
+  if (H.length) html += '<table class="grid"><tr><th>Exercice</th><th>Mode</th><th>Plafond</th><th>Dépensé</th><th>Part du plafond</th></tr>'
+    + H.slice().reverse().map(r => `<tr><td>${r.year}</td><td>${WORKS_CAP_MODES[r.mode] || ''}</td><td>${fmt(r.cap)}</td><td>${fmt(r.spent)}</td><td>${r.cap > 0 ? fmt(r.spent / r.cap * 100) + ' %' : ''}</td></tr>`).join('') + '</table>';
+  return html + note(key === 'research'
+    ? 'Le plafond compte ce que les programmes de recherche coûtent sur l’année civile (salaires des équipes et biens des essais). Plafond atteint : aucun nouveau programme, les programmes en cours sont suspendus et leurs équipes rendues ; ils reprennent au 1er janvier. L’apprentissage issu de la production ne coûte rien et continue.'
+    : 'Le plafond compte ce que la réserve stratégique achète sur l’année civile (une dépense en capital). Plafond atteint : elle n’achète plus avant le 1er janvier ; ses déblocages en cas de rupture ou de famine ne sont jamais limités. Elle se règle au Commerce › Réserve stratégique.');
+}
+// Finances › Budget › Plafonds annuels : les quatre plafonds, chacun aux trois modes
+function annualCapsHtml() {
+  const W = worksCapState(), E = entCapState(), Rr = annualCapState('research'), Rs = annualCapState('reserve');
+  const line = (name, S, cap) => `<tr><td>${name}</td><td>${fmt(S.spent)} / ${fmt(cap)}</td><td>${bar(cap > 0 ? Math.min(1, S.spent / cap) : 1, `${fmt(cap > 0 ? S.spent / cap * 100 : 100)} %`)}</td></tr>`;
+  return '<h3>Plafonds annuels</h3><table class="grid"><tr><th>Plafond</th><th>Dépensé / plafond</th><th></th></tr>'
+    + line('Travaux publics', W, W.cap || worksCapAmount()) + line('Avances aux entreprises publiques', E, E.cap || entCapAmount())
+    + line('Recherche', Rr, Rr.cap || annualCapAmount('research')) + line('Réserve stratégique nationale', Rs, Rs.cap || annualCapAmount('reserve')) + '</table>'
+    + worksCapHtml() + '<hr>' + entCapHtml() + '<hr>' + capCardHtml('research') + '<hr>' + capCardHtml('reserve');
 }
 // Défaut du Trésor (Finances › Trésor) : ce qui n'est pas payé, les chantiers suspendus faute de fonds, leur reprise, où libérer des ressources
 function treasuryDefaultHtml() {

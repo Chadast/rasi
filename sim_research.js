@@ -113,6 +113,7 @@ function startProgram(k, teams, pace = 'normal') {
   const n = Math.round(Number(teams));
   if (!(n >= 1 && n <= maxTeams())) return `Nombre d’équipes invalide : de 1 à ${fmt(maxTeams())}.`;
   if (!RESEARCH.paces[pace]) return 'Rythme inconnu.';
+  if (annualCapLeft('research') <= 0) return `Plafond annuel de la recherche atteint (${fmt(annualCapState('research').spent)} dépensés sur ${fmt(annualCapState('research').cap)}) : aucun nouveau programme avant le 1er janvier (Finances › Budget › Plafonds annuels).`;
   const plan = programPlan(k, n, pace);
   const p = { id: state.nextId++, tech: k, teams: n, pace, startDay: state.day, spent: 0, cost: plan.cost };
   R_().programs.push(p);
@@ -165,6 +166,8 @@ function researchWeek() {
   for (const p of R.programs) {
     const k = p.tech, left = techLeft(k);
     if (left <= 0) continue;
+    // Lot R8 : plafond annuel de la recherche atteint : le programme est suspendu, ses équipes rendues, jusqu'au 1er janvier
+    if (annualCapLeft('research') <= 0) { p.paused = 'plafond annuel de la recherche atteint (reprise au 1er janvier)'; p.staffed = false; p.working = 0; p.waiting = null; annualCapState('research').paused = (annualCapState('research').paused || 0) + 1; continue; }
     const can = Math.min(p.teams, ...Object.entries(RESEARCH.programTeam).map(([q, n]) => Math.floor((free[q] || 0) / n)));
     const miss = Object.entries(RESEARCH.programTeam).find(([q, n]) => (free[q] || 0) < n * p.teams);
     p.short = can < p.teams && can > 0 ? `${fmt(can)} équipe${can > 1 ? 's' : ''} sur ${fmt(p.teams)} : ${QNAMES_FREE[miss[0]]}` : null;
@@ -202,6 +205,7 @@ function researchWeek() {
     p.waiting = got < 0.999 ? `manque ${lack.map(g => GOODS[g].name.toLowerCase()).join(' et ') || 'de biens'} : ${fmt(got * 100)} % des essais de la semaine` : null;
     state.pendingOther += wages;  // salaires des équipes, primes comprises (payés par le Trésor) : des gens du pays
     p.spent += paid + wages;
+    noteAnnualCapSpend('research', paid + wages);
     p.wagesPaid = (p.wagesPaid || 0) + wages;
     p.goodsPaid = (p.goodsPaid || 0) + paid;
     p.lastSpend = paid + wages;

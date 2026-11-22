@@ -455,6 +455,11 @@ const WORKS_CAP = {
   gdpShare: 0.3,              // part du PIB de l'année close
   minStatWeeks: 4,            // tant que le pays n'a pas 4 semaines de statistiques, les modes relatifs prennent la valeur absolue
 };
+// Lot R8 : les deux autres plafonds annuels des Finances, aux mêmes trois modes (l'archive n'en donnait pas les valeurs : « sans plafond »).
+// Valeurs de départ : de quoi ne pas gêner une partie normale (un programme d'une équipe coûte ~22 000 à 43 000 sur un à deux ans ;
+// 1 000 caisses d'outils coûtent 25 000).
+const RESEARCH_CAP = { name: 'Recherche', mode: 'absolute', absolute: 100000, publicShare: 0.1, gdpShare: 0.05 };
+const RESERVE_CAP = { name: 'Réserve stratégique nationale', mode: 'absolute', absolute: 50000, publicShare: 0.05, gdpShare: 0.02 };
 const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
 const STOP_ORDER = ['economy', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'governor', 'interior', 'finance'];

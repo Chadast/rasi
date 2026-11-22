@@ -161,6 +161,17 @@ function setupUi() {
       render();
       return;
     }
+    // Plafonds annuels de la recherche et de la réserve stratégique (Finances › Budget › Plafonds annuels)
+    if (e.target.dataset.capKey) {
+      const key = e.target.dataset.capKey, c = annualCapCfg(key), f = e.target.dataset.cap;
+      if (f === 'mode') c.mode = WORKS_CAP_MODES[e.target.value] ? e.target.value : 'absolute';
+      else if (f === 'absolute') c.absolute = Math.max(0, Math.round(Number(e.target.value) || 0));
+      else c[f] = clamp((Number(e.target.value) || 0) / 100, 0, 1);
+      annualCapState(key).cap = annualCapAmount(key);
+      e.target.blur();
+      render();
+      return;
+    }
     // Plafond annuel des Travaux publics : mode et valeur (appliqués à la semaine suivante)
     if (e.target.dataset.worksCap) {
       const c = worksCapCfg(), f = e.target.dataset.worksCap;
