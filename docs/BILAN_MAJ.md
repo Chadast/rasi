@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Rien ne change dans le jeu : les règles du jeu quittent `CLAUDE.md` (175 Ko → 5 Ko) pour `docs/REGLES_DU_JEU.md`, et un plan d'allègement des régulateurs est proposé (`docs/PLAN_REGULATEURS.md`).
 - 22/11/2026 · Le crédit d’un ranch privé devient une obligation de 5 ans à 4 % (un an de grâce, un an de roulement où il rachète du capital, puis un crédit classique de 3 ans), et l’Agriculture a un compteur du cheptel national (bêtes vendables par mois).
 - 22/11/2026 · Les pays importent des peaux (Irin et Bahari en tête), les missions étrangères viennent plus souvent acheter ce dont Rasi a de l’invendu, et un ranch qui a besoin d’argent vend une part de son croît.
 - 22/11/2026 · Les sites n'emploient plus d'ouvriers qualifiés en permanence : au-delà de 10 ouvriers N, un contremaître (Q) en encadre 30 de plus quand il vaut son salaire, chaque N non encadré retire 1 % à la production du site (au plus 50 %), l'encadrement apporte 2 % ; les ateliers prennent des N à la place de leurs Q et deviennent un peu plus rentables.

@@ -14,11 +14,11 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 
 ## Règles pour toutes les sessions de code
 
-1. `CLAUDE.md` s'applique en entier (vanilla, texte visible en français, nombres arrondis, rien n'arrive par magie…).
+1. `CLAUDE.md` s'applique en entier (vanilla, texte visible en français, nombres arrondis, rien n'arrive par magie…). Les règles du jeu sont dans `docs/REGLES_DU_JEU.md` (l'ancien contenu de `CLAUDE.md`, depuis le 22 novembre 2026) : une consigne qui cite « `CLAUDE.md`, section X » désigne cette section de `docs/REGLES_DU_JEU.md`. Ne jamais le lire en entier : Grep, puis la section.
 2. **Ne lire que les fichiers que le lot nomme**, plus `docs/CARTE_DU_CODE.md` (après R0) pour trouver une fonction. Chercher avec Grep plutôt que lire des fichiers entiers.
 3. L'archive ChatGPT (`C:\Users\USER\Downloads\RASI_55_fichiers_expansion_prive_fonds_propres_10pct.zip`) est **une source à lire, jamais à copier en bloc** : elle a perdu des fonctions et changé des réglages sans le dire. La décomprimer dans un dossier à soi, hors du projet. Ne reprendre que ce que le lot demande, et garder tout ce que la vraie base fait déjà.
 4. Une partie sauvegardée avant le lot doit se charger : migration au chargement, sans effet la seconde fois, une ligne au journal si le joueur doit le savoir.
-5. Mettre à jour la section de `CLAUDE.md` qui décrit le système touché (ou en ajouter une, courte), et ajouter la ligne du lot en tête de `docs/BILAN_MAJ.md` (date, puis ce qui change pour le joueur, en une phrase).
+5. Mettre à jour la section de `docs/REGLES_DU_JEU.md` qui décrit le système touché (ou en ajouter une, courte), et ajouter la ligne du lot en tête de `docs/BILAN_MAJ.md` (date, puis ce qui change pour le joueur, en une phrase).
 6. **Vérifier dans le navigateur** (aperçu « rasi » de `.claude/launch.json`, port 8123) : la partie se charge sans erreur dans la console, le lot fait ce qu'il doit sur une partie neuve et sur une partie chargée, et une partie sans joueur tourne au moins 2 ans sans erreur (voir l'outil de R0).
 7. **Commiter sur `main` ses seuls fichiers** (jamais `git add -A`, jamais `.claude/launch.json`), avec un message en français qui dit ce qui change. **Ne pas pousser** : la discussion maîtresse pousse après vérification.
 8. Finir par un compte rendu court : ce qui est fait, ce qui ne l'est pas, ce qui a été vérifié et comment, les écarts avec la consigne et pourquoi.
@@ -49,6 +49,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R8 | Logement en briques, consommation de l'administration (20 %), réserve stratégique (`docs/RESERVE_STRATEGIQUE.md`) | archive et ta conception | R2 | le stock de sécurité de la politique commerciale (le fondre dans la réserve ?) et la dépense de la réserve en capital ou en courant ; déblocage, seuil, dossier et plafonds décidés le 22 novembre |
 | R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
 | R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser ; le délai d'une commande par mer, aller commander puis traverser, vient avec R1b : Bahari 8 semaines), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
+| G0-G5 | Allègement des régulateurs : mesurer, une perspective par bien, effectif cible, cascade de la caisse, prix seul sur le stock, signaux privés (remplace la piste contre l'oscillation de R10) | `docs/PLAN_REGULATEURS.md` | R6 | tes réponses aux 6 questions |
 | D1-D6 | Ministère de la Défense | `docs/V3_DEFENSE.md` | R9a, R11 pour l'écran | tes réponses aux 8 questions |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
