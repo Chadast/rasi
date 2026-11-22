@@ -257,6 +257,8 @@ const SELF_CONTROL = { weeks: 4, minCut: 0.1, maxCut: 0.25 };
 const RANCH = {
   density: 3,
   headsPerWorker: 20,
+  graceMonths: 12,              // prêt d'un ranch privé : un an de grâce à partir de l'arrivée du cheptel (particularité provisoire)
+  rateSurcharge: 0.01,          // … contre un taux un point plus haut (et une garantie de l'État, à décider)
   startHerd: 30,                // cheptel de départ : 30 têtes, importées par la Société nationale à la fin du chantier (jusque-là, ni lait ni croît)
   growthYear: 0.3,
   milkPerHeadMonth: 36,         // litres par tête et par mois (environ 40 % de vaches en lait, 3 litres par jour)

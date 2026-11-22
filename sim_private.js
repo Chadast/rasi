@@ -39,6 +39,10 @@ function payProject(p, cost) {
 
 // ---------- Financement privé (lot R3) ----------
 const privateRate = () => PRIVATE.loanRate + fxA('privateLoanRate');
+// Lot R5 (particularité provisoire, jusqu'à la mise à jour du capital) : le prêt d'un ranch a un an de grâce (ni intérêts ni capital) à partir de
+// l'arrivée du cheptel, contre un taux un peu plus haut (RANCH.rateSurcharge) et une garantie de l'État (à décider)
+const firmRate = x => privateRate() + (x && x.type === 'ranch' ? RANCH.rateSurcharge : 0);
+const inGrace = x => state.day < (x.graceUntil || 0);
 // Mensualité fixe d'un prêt sur PRIVATE.loanTermMonths mois
 function privateMonthlyPayment(principal, annualRate = privateRate()) {
   const n = PRIVATE.loanTermMonths, r = annualRate / 12;
@@ -48,7 +52,7 @@ function privateMonthlyPayment(principal, annualRate = privateRate()) {
 const wcMonths = t => FACILITIES[t].workingCapitalMonths || PRIVATE.workingCapitalMonths; // lot R5 : un ranch demande plus de fonds de départ (cheptel à constituer)
 const protectedCash = x => (x.wagesMonth || 0) * wcMonths(x.type) + (x.committedProjectCash || 0);
 // Le prêt a grossi (crédit complémentaire, découvert) : la mensualité se recalcule sur le capital restant, si le site est en service
-function refreshLoanPayment(x) { if (Number.isFinite(x.commissionedDay)) x.loanPayment = privateMonthlyPayment(x.loan); }
+function refreshLoanPayment(x) { if (Number.isFinite(x.commissionedDay)) x.loanPayment = privateMonthlyPayment(x.loan, firmRate(x)); }
 function ensurePrivateFinanceState() {
   state.privateFinanceQueue = state.privateFinanceQueue || [];
   state.privateFinanceHistory = state.privateFinanceHistory || [];
@@ -219,9 +223,9 @@ function firmsMonth() {
     if (x.awaitHerd) { x.lossMonths = 0; x.lastProfit = 0; x.financeStatus = 'construction'; x.monthMargin = 0; continue; } // ranch : pas de prêt ni de pertes comptées avant l'arrivée du cheptel
     if (!Number.isFinite(x.commissionedDay)) x.commissionedDay = Number.isFinite(site.openDay) ? site.openDay : state.day;
     if (!Number.isFinite(x.loanStartDay)) x.loanStartDay = x.commissionedDay;
-    if (!(x.loanPayment > 0) && x.loan > 0) x.loanPayment = privateMonthlyPayment(x.loan);
+    if (!(x.loanPayment > 0) && x.loan > 0) x.loanPayment = privateMonthlyPayment(x.loan, firmRate(x));
     x.financeStatus = 'operating';
-    const interest = x.loan * privateRate() / 12;
+    const interest = inGrace(x) ? 0 : x.loan * firmRate(x) / 12; // année de grâce d'un ranch : ni intérêts ni capital
     const profit = x.monthMargin - interest;
     x.monthMargin = 0;
     x.cash -= interest;
@@ -242,7 +246,7 @@ function firmsMonth() {
     // Impôt sur le bénéfice, puis la mensualité fixe : la part de capital due ce mois-ci, payée sur la trésorerie au-delà de ce qui est protégé
     let t = 0;
     if (profit > 0 && x.cash > 0) { t = profit * state.corporateTaxRate; x.cash -= t; x.taxPaid = (x.taxPaid || 0) + t; tax += t; }
-    if (x.loan > 0) {
+    if (x.loan > 0 && !inGrace(x)) {
       const principalDue = Math.min(x.loan, Math.max(0, (x.loanPayment || privateMonthlyPayment(x.loan)) - interest));
       const repay = Math.min(principalDue, Math.max(0, x.cash - protectedCash(x)));
       x.loan -= repay; x.cash -= repay; state.debt.reserve += repay;

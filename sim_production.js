@@ -243,7 +243,7 @@ function receiveStartHerd(f, d, ent) {
     const paid = buyGoods('cattle', o.qty, d, ent);
     ent.cash -= paid; bookAdd(ent, 'herd', paid);
     f.herd = o.qty; f.herdCost = paid; f.herdDay = state.day; o.arrived = true;
-    if (f.firm && ent.awaitHerd) { ent.awaitHerd = false; ent.commissionedDay = state.day; ent.loanStartDay = state.day; ent.loanPayment = privateMonthlyPayment(ent.loan); ent.lossMonths = 0; ent.monthMargin = 0; } // le prêt et la grâce commencent à l'arrivée du cheptel
+    if (f.firm && ent.awaitHerd) { ent.awaitHerd = false; ent.commissionedDay = state.day; ent.loanStartDay = state.day; ent.graceUntil = state.day + Math.round(RANCH.graceMonths * 30.44); ent.loanPayment = privateMonthlyPayment(ent.loan, firmRate(ent)); ent.lossMonths = 0; ent.monthMargin = 0; } // le prêt et la grâce commencent à l'arrivée du cheptel
     addLog(`${facilityName(f)} : le cheptel de départ (${fmt(o.qty)} têtes) est arrivé ; il a coûté ${fmt(paid)} (prix mondial, fret, douane et marge de la Société).`);
     return;
   }
