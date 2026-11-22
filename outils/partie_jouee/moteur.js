@@ -183,6 +183,21 @@
       const en = state.ships.filter(sh => sh.owner !== 'commission' && sh.status !== 'done' && sh.status !== 'anchor');
       const t = en.reduce((x, sh) => x + sh.qty * GOODS[sh.good].tons, 0);
       if (en.length > M.navires) { M.navires = en.length; M.tonnes = t; M.jour = state.day; } }
+    // Mouillage (R2g) : tonnes qui attendent devant chaque port, chantiers publics arrêtés faute de matériaux (dont un navire en porte), redirections et surestaries
+    { s.mouillage = {};
+      for (const sh of state.ships) if (sh.status === 'anchor') { const k = sh.portId || state.port.depotId; s.mouillage[k] = (s.mouillage[k] || 0) + sh.qty * GOODS[sh.good].tons; }
+      s.mouillageT = Object.values(s.mouillage).reduce((t, x) => t + x, 0);
+      const D = state.demurrage || {};
+      s.redirMain = D.manual || 0; s.redirAuto = D.auto || 0; s.surestaries = D.total || 0;
+      let mat = 0, mer = 0, mouille = 0;
+      for (const p of state.projects) {
+        if (p.status !== 'active' || p.working || p.type === 'road' || p.private || p.entType || !(p.blockers || []).some(x => /^manque/.test(x))) continue;
+        mat++;
+        const manque = Object.keys(p.materials || {}).filter(g => p.consumed[g] < p.materials[g] - 1e-6 && ((depotById(p.depotId) || { stock: {} }).stock[g] || 0) < 1);
+        const nav = state.ships.filter(sh => sh.status !== 'done' && manque.includes(sh.good));
+        if (nav.length) { mer++; if (nav.some(sh => sh.status === 'anchor')) mouille++; }
+      }
+      s.matSem = mat; s.matMer = mer; s.matMouille = mouille; }
     s.commercants = state.merchants.length;
     s.societes =state.firms.filter(x => !x.closed).length;
     s.societesPerte = state.firms.filter(x => !x.closed && (x.lossMonths || 0) >= 3).length;
@@ -231,6 +246,7 @@
       vivresMin: min('vivres'), vivresProdT: sum('vivresProdT'), vivresImpT: sum('vivresImpT'),
       chomage: z.chomage, chomRes: z.chomRes, chomCon: z.chomCon, chomeurs: z.chomeurs, chomeursCon: z.chomeursCon, indep: z.indep,
       corpsVoulu: z.corpsVoulu, corpsInscrits: z.corpsInscrits, corpsTravail: z.corpsTravail, corpsSans: z.corpsSans,
+      mouillage: z.mouillage, mouillageT: z.mouillageT, mouillageMax: Math.max(...S.map(s => s.mouillageT || 0)), redirMain: z.redirMain, redirAuto: z.redirAuto, surestaries: z.surestaries, matSem: sum('matSem'), matMer: sum('matMer'), matMouille: sum('matMouille'),
       enCours: z.enCours, places: z.places, enFile: z.enFile, arretes: Math.max(...S.map(s => s.arretes)),
       commercants: z.commercants, entrees: PJ.commercants.entrees.filter(e => moisDe(e.jour) === m).length, sorties: PJ.commercants.sorties.filter(e => moisDe(e.jour) === m).length,
       societes: z.societes, societesPerte: z.societesPerte, faillites: PJ.societes.faillites.filter(e => moisDe(e.jour) === m).length,

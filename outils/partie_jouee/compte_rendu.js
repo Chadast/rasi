@@ -42,6 +42,9 @@ window.PJ_COMPTE_RENDU = function (PJ) {
     ['Corps N : inscrits / au travail / sans chantier', m => `${n(m.corpsInscrits)} / ${n(m.corpsTravail)} / ${n(m.corpsSans)}`, m => m.corpsInscrits < m.corpsVoulu * 0.8 ? 'o' : ''],
     ['Chantiers en cours / places / en file', m => `${m.enCours} / ${m.places} / ${m.enFile}`, m => m.enFile > 0 && m.enCours < m.places ? 'o' : ''],
     ['Chantiers arrêtés > 4 sem.', m => m.arretes, m => m.arretes ? 'r' : ''],
+    ['Au mouillage (t) : total / par port', m => `${n(m.mouillageT)} / ${Object.entries(m.mouillage || {}).map(([k, t]) => 'port ' + k + ' : ' + n(t)).join(', ') || '—'}`, m => m.mouillageT > 300 ? 'o' : ''],
+    ['Chantiers publics sans matériaux (sem.) : en tout / un navire en porte / au mouillage', m => `${m.matSem} / ${m.matMer} / ${m.matMouille}`, m => m.matSem > 8 ? 'o' : ''],
+    ['Navires redirigés (main / seuls), surestaries cumulées', m => `${m.redirMain} / ${m.redirAuto}, ${n(m.surestaries)}`, () => ''],
     ['Commerçants (entrés / sortis)', m => `${m.commercants} (+${m.entrees} / −${m.sorties})`, m => m.sorties ? 'o' : ''],
     ['Sociétés privées (en perte ≥ 3 mois)', m => `${m.societes} (${m.societesPerte})`, m => m.societesPerte ? 'o' : ''],
     ['Faillites', m => m.faillites, m => m.faillites ? 'r' : ''],
@@ -87,6 +90,10 @@ window.PJ_COMPTE_RENDU = function (PJ) {
     <tr><td>Semaines de chantiers publics arrêtés sur « ouvriers Q » / sur « manque d’outils »</td><td>${sQ} / ${sOut}</td></tr>
     <tr><td>Demandes de licence d’importation d’outils</td><td>${lic}</td></tr>
     <tr><td>Chantiers arrêtés faute de matériaux : biens « en mer » / « en entrepôt »</td><td>${rouges.filter(a => /\(matériaux\)/.test(a.titre) && /en mer/.test(a.detail)).length} / ${rouges.filter(a => /\(matériaux\)/.test(a.titre) && /en entrepôt/.test(a.detail)).length} (sur ${rouges.filter(a => /\(matériaux\)/.test(a.titre)).length})</td></tr>
+    <tr><td>Semaines de chantiers publics arrêtés faute de matériaux : en tout / dont un navire en porte / dont au mouillage</td><td>${M.reduce((t, m) => t + m.matSem, 0)} / ${M.reduce((t, m) => t + m.matMer, 0)} / ${M.reduce((t, m) => t + m.matMouille, 0)}</td></tr>
+    <tr><td>Chômage moyen sur la partie / au plus haut</td><td>${M.length ? pc(M.reduce((t, m) => t + m.chomage, 0) / M.length) : '—'} / ${M.length ? pc(Math.max(...M.map(m => m.chomage))) : '—'}</td></tr>
+    <tr><td>Tonnes au mouillage : au plus haut (mois), à la fin</td><td>${M.length ? (() => { const m = M.reduce((a, b) => b.mouillageT > a.mouillageT ? b : a); return `${n(m.mouillageT)} t (${PJ.nomMois(m.mois)}) ; ${n(M[M.length - 1].mouillageT)} t` })() : '—'}</td></tr>
+    <tr><td>Navires redirigés à la main / tout seuls ; surestaries payées</td><td>${M.length ? `${M[M.length - 1].redirMain} / ${M[M.length - 1].redirAuto} ; ${n(M[M.length - 1].surestaries)}` : '—'}</td></tr>
     <tr><td>Navires en mer au plus fort (tonnes, date)</td><td>${PJ.mer ? `${PJ.mer.navires} navires, ${n(PJ.mer.tonnes)} t, le ${d(PJ.mer.jour)}` : '—'}</td></tr>
     <tr><td>Trésorerie à la fin</td><td>${M.length ? n(M[M.length - 1].treso) : '—'}</td></tr></table>`;
   const duree = PJ.finReel ? Math.round((PJ.finReel - PJ.debutReel) / 1000) : 0;
