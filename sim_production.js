@@ -476,6 +476,7 @@ function produce() {
     // Ce qui est déjà parti n'est plus en stock ; seul un bien périssable (lait, régimes) ne peut pas attendre qu'il arrive pour partir à son tour
     const pending = sumQty(state.transports, o => o.facility === f.id && o.good === og) + (GOODS[og].perishable ? 0 : sumQty(state.inTransit, t => t.facility === f.id && t.good === og));
     let toShip = (d.stock[og] || 0) - pending;
+    if (og === 'cattle' && f.herdOrder && !f.herdOrder.arrived) toShip -= f.herdOrder.qty; // le cheptel de départ qui arrive n'est pas une production à expédier
     const ship = (to, q) => {
       addTransport(og, q, d.id, to.id, null, f.id);
       const cost = q * landCost(og, d, to);
