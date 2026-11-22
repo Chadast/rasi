@@ -233,6 +233,11 @@ function orderStartHerd(f) {
   const r = cattleRoute(), err = placeImport('cattle', o.qty, false, 'snd', r, null, null, { herdFor: f.id });
   if (err) o.why = err; else { o.shipped = true; o.route = r; o.why = null; }
 }
+// Le ranch a-t-il besoin d'argent ? Caisse sous sa trésorerie protégée, avance du Trésor en cours, ou (ranch privé) mensualité due
+function ranchNeedsCash(f, ent) {
+  if (f.firm) return ent.cash < protectedCash(ent) || (!inGrace(ent) && !ent.awaitHerd && ent.cash < (ent.loanPayment || 0) + protectedCash(ent));
+  return (ent.advance || 0) > 0 || ent.cash < entSafetyReserve(f.type);
+}
 // Un ranch qui attend son cheptel : le bétail arrivé au port est amené par les charrettes (stockTargets) ; à l'arrivée, le ranch le paie
 function receiveStartHerd(f, d, ent) {
   const o = f.herdOrder;
@@ -242,7 +247,7 @@ function receiveStartHerd(f, d, ent) {
     d.stock.cattle -= o.qty;
     const paid = buyGoods('cattle', o.qty, d, ent);
     ent.cash -= paid; bookAdd(ent, 'herd', paid);
-    f.herd = o.qty; f.herdCost = paid; f.herdDay = state.day; o.arrived = true;
+    f.herd = o.qty; f.herdCost = paid; f.herdDay = state.day; o.arrived = true; f.keepHerd = o.qty; f.herdStartMonth = o.qty;
     if (f.firm && ent.awaitHerd) { ent.awaitHerd = false; ent.commissionedDay = state.day; ent.loanStartDay = state.day; ent.graceUntil = state.day + Math.round(RANCH.graceMonths * 30.44); ent.loanPayment = privateMonthlyPayment(ent.loan, firmRate(ent), firmTerm(ent)); ent.lossMonths = 0; ent.monthMargin = 0; } // le prêt et la grâce commencent à l'arrivée du cheptel
     addLog(`${facilityName(f)} : le cheptel de départ (${fmt(o.qty)} têtes) est arrivé ; il a coûté ${fmt(paid)} (prix mondial, fret, douane et marge de la Société).`);
     return;
@@ -431,7 +436,18 @@ function produce() {
     if (def.special === 'ranch') {
       const cap = ranchCapacity(f), feed = f.ranchFeed ?? 1, care = Math.min(1, (f.workers.N || 0) * RANCH.headsPerWorker / Math.max(1e-9, f.herd));
       f.herd += f.herd * RANCH.growthYear / WEEKS_PER_YEAR * feed * care; // croissance naturelle, au prorata des vivres et des soigneurs
-      const sell = Math.floor(f.herd - cap + 1e-9); // seul le surplus au-dessus du pré se vend : pas de vente forcée, le cheptel de départ se constitue
+      let sell = Math.floor(f.herd - cap + 1e-9); // au-dessus du pré, tout le surplus se vend
+      // Sous le pré : le ranch libère du bétail quand il a besoin d'argent et que la croissance soutenable (RANCH.keepGrowthYear) est assurée,
+      // une fois par mois, jamais sous son cheptel du début du mois. Le cheptel soutenable grandit chaque semaine de la croissance soutenable.
+      const day = gameDate(), mk = day.getUTCFullYear() * 12 + day.getUTCMonth();
+      if (f.keepHerd === undefined || !(f.herd > 0)) f.keepHerd = f.herd;
+      f.keepHerd = Math.max(f.keepHerd, 0) * (1 + (RANCH.keepGrowthYear || 0) / WEEKS_PER_YEAR);
+      if (f.herdMonth !== mk) { f.herdMonth = mk; f.herdStartMonth = f.herd; f.soldThisMonth = false; }
+      if (!(f.herd > 0)) { f.keepHerd = 0; }
+      if (sell < 1 && RANCH.keepGrowthYear && f.herd > 0 && !f.soldThisMonth && ranchNeedsCash(f, ent)) {
+        const extra = Math.floor(f.herd - Math.max(f.keepHerd, f.herdStartMonth || 0) + 1e-9);
+        if (extra >= 1) { sell = extra; f.soldThisMonth = true; f.keepHerd = f.herd - extra; }
+      }
       if (sell >= 1) { f.herd -= sell; also.cattle = sell; }
       if (feed < 0.999) f.blockers.push(`cheptel mal nourri : vivres à ${fmt(feed * 100)} % de la ration (ni lait ni croît au-delà)`);
       if (f.herd > cap + 1e-9) f.blockers.push('pré plein : les bêtes en trop se vendent à l’abattoir');
