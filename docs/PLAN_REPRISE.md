@@ -50,6 +50,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R10 | Prix intérieurs : séries sur 10 ans, puis une piste contre l'oscillation ; biens périssables | audit de la chaîne commerciale | R2 | ton choix après les séries |
 | R12 | Commandes groupées et négociants : prévisions des commerçants sur le délai réel (aller commander, revenir, traverser ; le délai d'une commande par mer, aller commander puis traverser, vient avec R1b : Bahari 8 semaines), Société nationale qui groupe, négociant qui affrète un navire entier et achète aux usines | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | la conception, à faire ensemble |
 | G0-G5 | Allègement des régulateurs : mesurer, une perspective par bien, effectif cible, cascade de la caisse, prix seul sur le stock, signaux privés (remplace la piste contre l'oscillation de R10) | `docs/PLAN_REGULATEURS.md` | R6 | tes réponses aux 6 questions |
+| P0-P5 | Chaîne de prix : voir la chaîne, ne payer que le travail fait, coût variable et complet, décider sur la marge (avec G2), transport dans le prix, marge du producteur | `docs/PLAN_CHAINE_PRIX.md` | G0 | tes réponses aux 7 questions |
 | D1-D6 | Ministère de la Défense | `docs/V3_DEFENSE.md` | R9a, R11 pour l'écran | tes réponses aux 8 questions |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.

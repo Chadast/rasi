@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/11/2026 · Rien ne change dans le jeu : proposition pour assainir la chaîne de prix, en faisant décider les producteurs sur leur marge et non plus sur leurs stocks (`docs/PLAN_CHAINE_PRIX.md`).
 - 22/11/2026 · 26 améliorations de plus à rechercher, tirées des filières de l’archive : palmeraie (9), huilerie (5), savonnerie (7), pêche (2), mine de fer, fonderie et forge (R7, partie 2).
 - 22/11/2026 · Les améliorations de la recherche s’enchaînent en arbres : une amélioration n’est disponible que si le stade d’avant de sa filière est au point (la charrue attelée demande aussi un ranch en service), avec deux filières neuves, cultures vivrières et carrières (R7, partie 1).
 - 22/11/2026 · Le crédit d’un ranch privé court sur 8 ans depuis l’arrivée du cheptel : un an de grâce, deux ans d’obligation à 8 % où il rachète du capital avec ses excédents, puis un crédit classique de 5 ans à 6 %.
