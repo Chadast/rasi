@@ -311,14 +311,16 @@ function merchantWeek(x, m, orders) {
   if (x.cash < work && (x.savings || 0) > 0) { const k = Math.min(x.savings, work - x.cash, Math.max(0, state.debt.reserve)); x.savings -= k; state.debt.reserve -= k; x.cash += k; }
   const cash0 = x.cash; x.cash = Math.max(0, x.cash - keep); const kept = cash0 - x.cash;
   let cashLimited = false; // le réassort a buté sur la caisse (et non sur la place ou l'offre)
-  for (const g of goods) {
+  // Lot R5 : le lait, la viande et l'huile d'abord (les ménages les achètent en premier), dans la limite de la demande de la semaine, sans attendre de la place : le stock de vivres ne les bloque pas
+  const PRIO = ['milk', 'meat', 'palmOil'];
+  for (const g of [...goods.filter(h => PRIO.includes(h)), ...goods.filter(h => !PRIO.includes(h))]) {
     const demand = (x.lastSold[g] || 0) + (x.lastUnserved[g] || 0);
     const wk = GOODS[g].perishable ? 1 : weeks; // le lait ne se garde pas : une semaine de stock
     addDomesticDemand(g, demand);
     const seedable = MERCHANTS.seedGoods.includes(g) ? goods.filter(h => MERCHANTS.seedGoods.includes(h)).length : 0;
     const seed = x.lastSalesWeek || !seedable ? 0 : merchantCapT(x) / seedable / 2 / GOODS[g].tons; // première semaine : la moitié des boutiques (matériaux : seulement le bois)
     let want = Math.max(0, Math.max(demand * wk, seed) - Math.max(0, x.stock[g] || 0));
-    want = Math.min(want, room / GOODS[g].tons);
+    if (!PRIO.includes(g)) want = Math.min(want, room / GOODS[g].tons);
     if (want <= 1e-6) continue;
     // Le surplus des indépendants (vivres), puis les producteurs, puis la Société nationale
     let got = 0, value = 0, indepBought = 0;

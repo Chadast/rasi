@@ -80,6 +80,9 @@ const STAMP_ART = {
   bloomery: '<path d="M20 54l4-30h12l4 30z"/><path d="M26 24c0-6 8-6 8 0M30 18c-2-4 2-6 0-10"/>',
   toolworks: '<path d="M14 46h30M18 46v6h22v-6"/><path d="M38 14l-12 20M34 12l8 4"/>',
   brickworks: '<path d="M12 50h36M12 42h36M12 34h36M20 34v8M32 34v8M26 42v8M38 42v8M18 50v0"/>',
+  oilMill: '<path d="M12 48h36M18 48V27h24v21M22 27l8-11 8 11M24 34h12M24 40h12"/><path d="M30 7c-3 5-5 7-5 10a5 5 0 0 0 10 0c0-3-2-5-5-10z"/>',
+  ranch: '<path d="M12 46h36M16 46V30l14-10 14 10v16"/><path d="M22 46v-8h8v8M34 34h6"/>',
+  slaughterhouse: '<path d="M14 48h32M18 48V28h24v20M18 28l12-10 12 10M30 34v8M26 38h8"/>',
   soapworks: '<rect x="18" y="32" width="24" height="18"/><circle cx="24" cy="24" r="4"/><circle cx="34" cy="18" r="3"/><circle cx="40" cy="26" r="2"/>',
 };
 function techStamp(k) {

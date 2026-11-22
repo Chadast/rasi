@@ -99,7 +99,7 @@
       attendu: 'contrat d’huile de palme et de bois brut signés, palmeraie commandée, avant le 31 décembre 1861', limite: J(1861, 12, 31),
       go() { pj.mission = null; pj.contrat = {}; pj.palm = null; return 'préparation des missions'; },
       encore() { exportations(); },
-      fait: () => !!pj.contrat.palmOil && !!pj.contrat.rawWood && !!pj.palm,
+      fait: () => !!pj.contrat.palmOil && !!pj.contrat.rawWood && !!pj.palm && (!pj.t6 || tousLances(pj.t6)),
       obs: () => `contrats : ${Object.entries(pj.contrat).map(([g, c]) => `${GOODS[g].name} ${c}`).join(', ') || 'aucun'} ; palmeraie ${pj.palm ? nomChantier(pj.palm) : 'pas commandée'} ; ${pj.notes || ''}`,
     },
     { // 7
@@ -113,7 +113,15 @@
   const PAYS = { palmOil: ['visiwani', 'bahari', 'far', 'irin'], rawWood: ['visiwani', 'miji'] };
   const MONTANT = { palmOil: 5, rawWood: 60 };
   function exportations() {
-    if (!pj.palm && !pj.palmTente) {
+    // Lot R5 : trois palmeraies nourrissent une huilerie (5 t d'huile par mois ≈ 33 t de noix ≈ 60 cueilleurs), puis un ranch et un abattoir
+    if (!pj.t6 && PROJECTS.oilMill) {
+      const prises = () => (pj.t6 || []).filter(t => t.type === 'palm' && t.p).map(t => ({ x: t.p.x, y: t.p.y }));
+      const pal = () => candidats('palm', prises())[0] || null;
+      pj.t6 = [{ type: 'palm', cell: pal }, { type: 'palm', cell: pal }, { type: 'palm', cell: pal }, { type: 'oilMill', cell: () => pj.t6[0].p ? cellAt(pj.t6[0].p.x, pj.t6[0].p.y) : null },
+        { type: 'ranch' }, { type: 'slaughterhouse' }];
+    }
+    if (pj.t6) { essayer(pj.t6); if (pj.t6[0].p) pj.palm = pj.t6[0].p; pj.notes = resume(pj.t6); }
+    else if (!pj.palm && !pj.palmTente) {
       const cs = candidats('palm'); pj.palmTente = true;
       const r = commander('palm', cs[0]); if (r.p) pj.palm = r.p; else { pj.palmTente = false; pj.notes = 'palmeraie : ' + r.err; }
     }

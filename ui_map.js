@@ -362,7 +362,7 @@ function renderMap() {
   }
   // Exploitations : rond de couleur avec leur initiale
   const facilitySpot = { logging: [0.32, 0.5], quarry: [0.68, 0.5], sawpit: [0.5, 0.36], farm: [0.5, 0.66], toolworks: [0.74, 0.74], palm: [0.26, 0.74], fishery: [0.74, 0.26],
-    charcoal: [0.26, 0.26], ironMine: [0.5, 0.5], soapworks: [0.14, 0.5], bloomery: [0.32, 0.86], clayPit: [0.68, 0.14], brickworks: [0.86, 0.5] }; // plusieurs sur une case
+    charcoal: [0.26, 0.26], ironMine: [0.5, 0.5], soapworks: [0.14, 0.5], bloomery: [0.32, 0.86], clayPit: [0.68, 0.14], brickworks: [0.86, 0.5], ranch: [0.2, 0.62], slaughterhouse: [0.82, 0.32], oilMill: [0.42, 0.18] }; // plusieurs sur une case
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
     const [ox, oy] = facilitySpot[f.type] || [0.5, 0.5];
