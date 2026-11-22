@@ -24,7 +24,7 @@ from pathlib import Path
 
 OUTIL = Path(__file__).resolve().parent
 DEPOT = OUTIL.parents[1]
-SCRIPTS_OUTIL = ['moteur.js', 'scenario.js', 'compte_rendu.js']
+SCRIPTS_OUTIL = ['releve.js', 'moteur.js', 'scenario.js', 'compte_rendu.js']
 MARQUE = '.partie_jouee'  # présent dans une copie faite par cet outil : elle peut être effacée et refaite
 
 
@@ -76,7 +76,18 @@ class Serveur(http.server.SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def do_POST(self):
-        if self.path.split('?')[0] != '/compte_rendu':
+        chemin = self.path.split('?')[0]
+        if chemin.startswith('/releve/') and chemin.endswith('.csv') and '..' not in chemin:
+            # relevé des prix et des régulateurs (releve.js) : releves/NOM_biens.csv, _mois.csv, _regulateurs.csv
+            corps = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+            racine = Path(self.directory) / 'releves'
+            racine.mkdir(exist_ok=True)
+            (racine / Path(chemin).name).write_bytes(corps)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'ok')
+            return
+        if chemin != '/compte_rendu':
             self.send_error(404)
             return
         corps = self.rfile.read(int(self.headers.get('Content-Length') or 0))

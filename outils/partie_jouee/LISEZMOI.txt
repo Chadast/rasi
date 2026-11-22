@@ -73,3 +73,12 @@ Ce que l'outil ne sait pas encore faire
 - Le scénario fixe 5 t d'huile de palme par mois à la mission, mais le pays répond avec son propre volume (le compte rendu le dit).
 - Il n'essaie pas de refuser ou de reporter les dossiers des ministères (seuls les dossiers du privé sont accordés).
 - Pour comparer avant et après un lot, jouer les deux copies et lire les deux comptes rendus (l'égalité exacte des deux parties n'est pas vérifiée).
+
+Relevé en CSV et partie sans joueur (lot R10)
+---------------------------------------------
+- releve.js relève, chaque semaine, une ligne par bien produit (prix, plafond d'import, couverture du prix, stock des producteurs, ventes, effectif voulu et pourvu,
+  sites en chômage technique, production, coût de revient, marge), chaque mois une ligne par entreprise (caisse, avances, dividendes, effectif) et le nombre de fois où
+  chaque régulateur a agi (selfControlCut, tapCut, distribution exceptionnelle, programme d'expansion, agrandissement automatique, effectifs). Il ne lit que le jeu.
+- À la fin d'une partie jouée ou sans joueur, les CSV sont envoyés au serveur : dossier releves/ de la copie, fichiers NOM_biens.csv, NOM_mois.csv, NOM_regulateurs.csv
+  (NOM vient de &nom=...). La partie jouée prend ?jouer&nom=jouee_avant ; la partie sans joueur de 10 ans : ?sansjoueur&annees=10&nom=sans_avant
+  (fondations et objectifs validés tels que proposés, aucun scénario ; la bande en haut donne les erreurs et l'audit de la monnaie ; window.PJ_FINI les garde).

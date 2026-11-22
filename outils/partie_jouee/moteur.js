@@ -17,7 +17,9 @@
   PJ.date = d => shortDate(d ?? state.day);
   const moisDe = d => { const t = dateOf(d); return t.getUTCFullYear() * 100 + t.getUTCMonth() + 1; };
   PJ.nomMois = k => new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(Math.floor(k / 100), k % 100 - 1, 1)));
-  const fin = params.get('jusqua') ? params.get('jusqua').split('-').map(Number) : [1863, 1, 1];
+  // ?sansjoueur&annees=10 : la partie sans joueur (fondations et objectifs validés tels que proposés, aucun scénario), relevé en CSV seulement
+  const sansJoueur = params.has('sansjoueur');
+  const fin = params.get('jusqua') ? params.get('jusqua').split('-').map(Number) : sansJoueur ? [1860 + Number(params.get('annees') || 10), 1, 1] : [1863, 1, 1];
 
   // ---------- Anomalies : rouge (grave) puis orange ; une même clé ne se répète pas, elle se compte ----------
   PJ.etapeCourante = 0;
@@ -220,6 +222,7 @@
     s.couts = {};
     for (const g of Object.keys(GOODS)) { try { const c = avgUnitCost(g); if (c != null && c > 0) s.couts[g] = { c, p: marketPrice(g), plafond: importParity(g) }; } catch (e) { /* bien sans producteur */ } }
     PJ.semaines.push(s);
+    if (window.RELEVE) RELEVE.semaine();
     if (PJ.scenario.chaqueSemaine) PJ.scenario.chaqueSemaine(s);
   }
   function noteAvance(nom, d) {
@@ -337,10 +340,11 @@
   // ---------- La partie ----------
   PJ.jouer = async function () {
     PJ.debutReel = new Date();
-    PJ.scenario = window.PJ_SCENARIO;
+    PJ.scenario = sansJoueur ? { chaqueJour() {}, chaqueSemaine() {}, finir() {} } : window.PJ_SCENARIO;
     espions();
     // « Nouvelle partie » (sans la question de confirmation)
     setSpeed(0); newGame(); hover = selected = null; ui.project = null; ui.bureau = null; cancelPick(); render();
+    if (window.RELEVE) RELEVE.installer();
     const jourFin = PJ.jour(...fin);
     PJ.jourFin = jourFin;
     let moisEnCours = moisDe(state.day), nErr = 0, n = 0;
@@ -366,6 +370,13 @@
     }
     try { finirMois(moisEnCours); } catch (e) { erreur('relevé', e.stack || e); }
     try { PJ.scenario.finir(); } catch (e) { erreur('scénario', e.stack || e); }
+    if (window.RELEVE) { afficher('Relevé en CSV…'); await souffler(); await RELEVE.envoyer(params.get('nom') || (sansJoueur ? 'sansjoueur' : 'jouee')); }
+    if (sansJoueur) {
+      const A = RELEVE.audit || {};
+      afficher(`Partie sans joueur finie : ${PJ.date()} · ${PJ.erreurs.length} erreurs JavaScript · audit de la monnaie : écart cumulé ${fmt(A.total || 0)}, plus grand écart d’un mois ${fmt(A.max || 0)}`);
+      window.PJ_FINI = { jour: state.day, erreurs: PJ.erreurs.map(e => e.msg), audit: A, nan: PJ.nan.length };
+      return;
+    }
     afficher('Contrôle de toutes les pages…'); await souffler();
     PJ.controlePages('fin de la partie');
     PJ.finReel = new Date();
@@ -383,5 +394,5 @@
     }
   };
 
-  if (params.has('jouer')) window.addEventListener('load', () => setTimeout(() => PJ.jouer().catch(e => { erreur('moteur', e.stack || e); afficher('Partie jouée interrompue : ' + e.message); }), 200));
+  if (params.has('jouer') || sansJoueur) window.addEventListener('load', () => setTimeout(() => PJ.jouer().catch(e => { erreur('moteur', e.stack || e); afficher('Partie jouée interrompue : ' + e.message); }), 200));
 })();

@@ -311,6 +311,7 @@ function produce() {
     const ent = entOf(f);
     const og = siteGood(f), unitT = GOODS[og].tons;
     f.blockers = [];
+    f.wk = { wages: 0, inputs: 0, transport: 0, wear: 0, idle: 0, out: 0 }; costSite = f; // lot R10 : le compte du site pour la semaine
     // Salaires impayés (subvention refusée) : les ouvriers sont partis
     if (ent.unpaid && ent.cash <= 0) f.blockers.push('salaires impayés : les ouvriers sont partis (subvention refusée)');
     if (ent.unpaid && ent.cash > 0) ent.unpaid = false;
@@ -370,7 +371,7 @@ function produce() {
     const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt(portReserveT(d))} t libres pour décharger les navires)` : ''} : la production attend que le stock se vende`
       : warehouses().some(w => takesOutput(w, og) && outputRoom(w, og) >= 1) ? `${store} : en attente des charrettes de l’entrepôt`
       : `${store} et aucun entrepôt n’a de place : la production attend que le stock se vende`);
-    let out;
+    let out, potential = 0; // potential : ce que les ouvriers d'un site primaire auraient produit sans stock plein, quota, repos ni forêt épuisée
     const tk = techEffects(f);
     const passing = healthFactorFor(f) * trainingFactor(f); // causes passagères (avec les outils manquants plus bas) : le coût normal les écarte
     tk.output *= leaderFactor(ent) * passing * foremanFactor(f); // lot R6 : l'encadrement joue comme les autres facteurs
@@ -405,6 +406,7 @@ function produce() {
       }
     } else {
       out = (f.workers.N || 0) * def.perWorkerMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
+      potential = out;
       const cf = cellOf(f);
       if (f.type === 'fishery') {
         const y = fishYield(cf); f.fishCapped = false;
@@ -419,7 +421,7 @@ function produce() {
             // Les pêcheurs en trop chôment : la pêcherie garde ceux qu'il faut pour la prise permise
             const n = f.workers.N || 0, keep = Math.min(n, Math.ceil(take / Math.max(1e-9, out / Math.max(1, n)) - 1e-9)), off = n - keep;
             if (off > 0) { f.workers.N = keep; free.N += off; state.facilityWorkers.N -= off; state.techIdle.N = (state.techIdle.N || 0) + off; }
-            out = take; f.fishCapped = true;
+            out = take; potential = take; f.fishCapped = true; // les pêcheurs en trop sont déjà rentrés : ils ne sont pas payés
             f.blockers.push(`quota de pêche : ${fmt(allow * GOODS.fish.tons * 1000)} kg permis cette semaine${cov < 0.99 ? `, ${fmt(take * GOODS.fish.tons * 1000)} kg pris (quota tenu à ${fmt(cov * 100)} % : efficacité de l’Agriculture)` : ''}${off > 0 ? ` ; ${fmtP(off)} pêcheur${off > 1 ? 's' : ''} au chômage` : ''}`);
           }
         }
@@ -491,6 +493,10 @@ function produce() {
       wages = paid;
     }
     state.weekProdWages += wages;
+    // Lot R10 : les salaires payés pour un travail qui n'a pas eu lieu (stock du site plein, quota, repos, forêt épuisée) : le coût fixe du site
+    const idleShare = potential > 1e-9 ? Math.max(0, 1 - out / potential) : 0;
+    f.wk.idle = wages * idleShare; f.wk.out = out;
+    ent.week.idleWages = (ent.week.idleWages || 0) + f.wk.idle;
     entCost(ent, 'wages', wages);
     toHH('wages', wages); // reçus par les ménages
     ent.week.output += out;
@@ -528,5 +534,6 @@ function produce() {
     if (dest.id !== d.id && q >= 1) ship(dest, q);
     }
   }
+  costSite = null;
   prospectWeek();
 }

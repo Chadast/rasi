@@ -128,10 +128,13 @@ function entSale(ent, amount) {
   ent.cum.sales += amount;
 }
 // Une charge payée par l'entreprise (salaires, intrants, transport, usure)
+// Lot R10 : pendant la production d'un site, ses charges s'inscrivent aussi à son propre compte de la semaine (f.wk)
+let costSite = null;
 function entCost(ent, kind, amount) {
   ent.cash -= amount;
   ent.week[kind] += amount;
   ent.cum[kind] += amount;
+  if (costSite && costSite.wk && costSite.wk[kind] !== undefined) costSite.wk[kind] += amount;
 }
 // Un intrant consommé : pris d'abord à l'entreprise qui le produit (vente entre entreprises), sinon au stock de l'État (cession)
 // Entre entreprises publiques, au prix de cession : coût de revient du vendeur plus une marge, au plus le prix du marché
@@ -775,6 +778,12 @@ function producerCostsWeek() {
     const mainP = e.type && FACILITIES[e.type] ? marketPrice(FACILITIES[e.type].output) : 0, ex = mainP > 0 ? (w.extra || 0) / mainP : 0;
     e.ucHist = [{ c: w.wages + w.inputs + w.transport + w.wear, q: w.output + ex, n: (e.normalWk ?? w.output) + ex }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
     e.normalWk = 0;
+  }
+  // Lot R10 : le compte de chaque site sur ses 8 dernières semaines (ce qu'il a produit, ce que cela a coûté, dont les salaires sans travail)
+  for (const f of state.facilities) {
+    if (f.ruin || !f.wk) continue;
+    f.ucHist = [f.wk, ...(f.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
+    f.wk = null;
   }
   if (gameDate().getUTCDate() <= 7) { staffAdjustMonth(); foremenMonth(); }
   if (gameDate().getUTCDate() <= 7) {

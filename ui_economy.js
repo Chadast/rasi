@@ -131,6 +131,73 @@ function costStructureHtml() {
   html += `<p>Historique des prix intérieurs : ${goBtn('Prix intérieurs', 'commerce', 'Marché intérieur', 'Prix intérieurs')}</p>`;
   return html + note(`Coût théorique : un site type à son effectif de départ, aux rendements du moment (améliorations au point comptées en plein), salaires, intrants (chacun à son propre coût théorique quand sa filière existe, sinon au prix du marché), usure des outils, sans marge ; puis le transport jusqu’au lieu choisi, depuis le site du pays le plus proche (ou le gisement confirmé), à ${fmt(LAND_RATE)} par tonne et par km. Prix réel : le prix intérieur et le coût de revient moyen des producteurs sur 8 semaines. Parité import : prix mondial, fret et douane au port d’arrivée, plus le transport jusqu’au lieu. Acheteur : le meilleur prix départ Rasi connu (contrat, accord, offre, étude de marché) ; le prix des autres pays reste inconnu tant qu’une mission ne l’a pas rapporté. Chiffres non retouchés : si une filière n’est compétitive que loin des ports, ou pas du tout, c’est ce que disent les paramètres.`);
 }
+// ---------- Économie › Production et coûts › Chaîne de prix (lot R10) ----------
+// De l'étranger au ménage, pour chaque bien produit à Rasi : prix mondial, fret, douane, parité au port ; prix intérieur ; ce que coûte
+// une unité aux producteurs (sur 8 semaines, site par site) et la marge ; ce que paie le commerçant et ce que paie le ménage.
+// Rien n'est décidé ici : la page lit ce que le jeu fait.
+const SITE_COST_KINDS = [['wages', 'salaires'], ['idle', 'salaires sans travail'], ['inputs', 'intrants'], ['transport', 'transport'], ['wear', 'outils']];
+// Ce qu'un site a coûté et produit sur ses semaines relevées (par unité) ; null sans relevé
+function siteCostSummary(f) {
+  const H = f.ucHist || [];
+  if (!H.length) return null;
+  const sum = k => H.reduce((t, x) => t + (x[k] || 0), 0), q = sum('out'), cost = { wages: sum('wages') - sum('idle'), idle: sum('idle'), inputs: sum('inputs'), transport: sum('transport'), wear: sum('wear') };
+  const total = Object.values(cost).reduce((t, v) => t + v, 0);
+  return { weeks: H.length, out: q, perWeek: q / H.length, cost, total, unit: q > 1e-6 ? total / q : null, perUnit: Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, q > 1e-6 ? v / q : null])) };
+}
+// De l'étranger au ménage, pour un bien : les maillons connus du jeu
+function priceChainRow(g) {
+  const price = marketPrice(g), world = GOODS[g].importPrice;
+  let parts = null;
+  if (!GOODS[g].localOnly && !GOODS[g].exportOnly) {
+    const b = bestRoute(g);
+    if (b) {
+      const cif = cifAt(b.route, g, b.port || state.port), duty = cif * customsFor(b.route, g);
+      parts = { route: b.route, world, freight: cif - world, duty, land: b.cost - cif - duty, parity: b.cost };
+    }
+  }
+  const sums = state.facilities.filter(f => !f.ruin && siteGood(f) === g).map(f => ({ f, s: siteCostSummary(f) })).filter(x => x.s);
+  const out = sums.reduce((a, x) => a + x.s.out, 0);
+  const unit = Object.fromEntries(SITE_COST_KINDS.map(([k]) => [k, out > 1e-6 ? sums.reduce((a, x) => a + x.s.cost[k], 0) / out : null]));
+  const cost = out > 1e-6 ? Object.values(unit).reduce((a, v) => a + v, 0) : null;
+  const ms = (state.merchants || []).filter(x => (x.stock[g] || 0) > 1e-6 && x.price[g]), w = ms.reduce((a, x) => a + x.stock[g], 0);
+  const trader = w > 0 ? { buys: ms.reduce((a, x) => a + (x.cost[g] || 0) * x.stock[g], 0) / w, asks: ms.reduce((a, x) => a + x.price[g] * x.stock[g], 0) / w } : null;
+  return { g, price, parts, sites: sums, cost, unit, margin: cost === null ? null : price - cost, trader, household: marketRetail(g) };
+}
+function priceChainHtml() {
+  if (!hqBuilt('economy')) return `<h3>Chaîne de prix</h3><p><span class="stamp">Bloqué</span> Pas d’étude des prix tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}).</p>`;
+  const goods = domesticGoods().filter(g => state.facilities.some(f => !f.ruin && siteGood(f) === g));
+  if (!goods.length) return '<h3>Chaîne de prix</h3><p>Aucun site ne produit encore : la chaîne se lit dès le premier site en activité.</p>';
+  const v = x => x === null || x === undefined ? '—' : fmt(x);
+  let html = '<h3>Chaîne de prix</h3><p>De l’étranger au ménage, par unité du bien, pour chaque bien produit à Rasi. Cliquer sur un bien montre ses sites un par un.</p>';
+  html += '<table class="grid fold"><tr><th rowspan="2">Bien</th><th colspan="4">Importé, rendu au port</th><th rowspan="2">Prix intérieur</th><th colspan="3">Producteurs (8 sem.)</th><th colspan="3">Commerce</th></tr>'
+    + '<tr><th>Prix mondial</th><th>Fret</th><th>Douane</th><th>Parité</th><th>Coût de revient</th><th>Dont salaires sans travail</th><th>Marge</th><th>Le commerçant paie</th><th>Prix demandé</th><th>Marge</th></tr>';
+  for (const g of goods) {
+    const r = priceChainRow(g), det = ui.chainGood === g, P = r.parts, unit = GOODS[g].unit.replace(/s$/, '');
+    const m = r.margin, tm = r.trader ? r.trader.asks / Math.max(1e-9, r.trader.buys) - 1 : null;
+    html += `<tr class="fold-item" data-action="chain-good" data-key="${g}" style="cursor:pointer" title="${det ? 'Replier' : 'Voir les sites'}"><td>${det ? '▾' : '▸'} ${GOODS[g].name} <small>(${unit})</small></td>`
+      + (P ? `<td>${fmt(P.world)}</td><td>${fmt(P.freight)}</td><td>${fmt(P.duty)}</td><td>${fmt(P.parity)}${P.land > 0.005 ? `<br><small>dont charroi ${fmt(P.land)}</small>` : ''}</td>` : '<td colspan="4"><small>ne s’importe pas</small></td>')
+      + `<td><b>${fmt(r.price)}</b></td><td>${v(r.cost)}</td><td>${r.unit.idle ? `<span class="${r.unit.idle > 0.05 * r.cost ? 'warn' : ''}">${fmt(r.unit.idle)}</span>` : '—'}</td>`
+      + `<td class="${m === null ? '' : m < 0 ? 'neg' : 'pos'}">${m === null ? '—' : fmtSigned(m)}</td>`
+      + (r.trader ? `<td>${fmt(r.trader.buys)}</td><td>${fmt(r.household)}</td><td>${fmtSigned(tm * 100)} %</td>` : '<td colspan="3"><small>pas en boutique</small></td>') + '</tr>';
+    if (!det) continue;
+    const head = SITE_COST_KINDS.map(([, n]) => `<th>${n}</th>`).join('');
+    let body = '';
+    for (const { f, s } of r.sites) {
+      const mg = s.unit === null ? null : r.price - s.unit, why = [];
+      if (s.perUnit.idle > 0.1 * (s.unit || 1)) why.push('ouvriers payés sans travail');
+      if (s.perUnit.transport > 0.3 * r.price) why.push('transport lourd');
+      if (s.perUnit.inputs > 0.5 * r.price) why.push('intrants chers');
+      if (s.perUnit.wear > 0.1 * r.price) why.push('outils');
+      if (f.techIdle) why.unshift('en chômage technique');
+      body += `<tr><td>${f.firm ? siteOwnerName(f) : `${siteOwnerName(f)} ${cellName(f)}`}</td><td>${fmtP(Object.values(f.workers || {}).reduce((a, n) => a + n, 0))} / ${fmtP(Object.values(f.wanted || {}).reduce((a, n) => a + n, 0))}</td><td>${fmt(s.perWeek)}</td>`
+        + SITE_COST_KINDS.map(([k]) => `<td>${v(s.perUnit[k])}</td>`).join('') + `<td><b>${v(s.unit)}</b></td><td class="${mg === null ? '' : mg < 0 ? 'neg' : 'pos'}">${mg === null ? '—' : fmtSigned(mg)}</td><td><small>${s.unit === null ? 'rien produit sur la période' : why.join(' ; ') || (mg < 0 ? 'prix sous le coût' : 'rentable')}</small></td></tr>`;
+    }
+    html += `<tr class="fold-item"><td colspan="12"><table class="grid"><tr><th>Site</th><th>Ouvriers (pourvus / voulus)</th><th>Production par semaine</th>${head}<th>Coût de revient</th><th>Marge</th><th>Pourquoi</th></tr>${body || '<tr><td colspan="11"><small>aucun relevé encore</small></td></tr>'}</table></td></tr>`;
+  }
+  html += '</table>';
+  html += `<p>Prix et historique : ${goBtn('Prix intérieurs', 'commerce', 'Marché intérieur', 'Prix intérieurs')} · coût théorique et comparaison avec l’étranger : ${goBtn('Structure des coûts', 'economy', 'Production et coûts', 'Structure des coûts')}</p>`;
+  return html + note(`Prix mondial, fret (avec la marge du vendeur étranger) et douane de la route la moins chère jusqu’au port d’arrivée : c’est le plafond du prix intérieur. Coût de revient : les charges des 8 dernières semaines de tous les sites du bien, divisées par ce qu’ils ont produit ; les salaires sans travail sont ceux d’ouvriers payés alors que leur site ne pouvait pas produire (stock du site plein, quota, repos, forêt épuisée). Le transport est le charroi du site jusqu’à l’entrepôt, à la charge du producteur. Le commerçant : ce qu’il a payé son stock et le prix qu’il demande, en moyenne pondérée par son stock ; la Société de distribution revend à son coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} %.`);
+}
 const hintsText = c => Object.entries(c.hints || {}).sort((a, b) => hintRank[b[1]] - hintRank[a[1]]).map(([t, l]) => `${DEPOSITS[t].toLowerCase()} ${HINT_NAMES[l]}`).join(', ');
 
 // Logement (Intérieur)
