@@ -140,6 +140,7 @@ const SEC_FN = {
   prospectStudies: () => prospectStudiesHtml(),
   deposits: () => depositsHtml(),
   fishBanks: () => fishBanksHtml(),
+  herdCounter: () => herdCounterHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
   holdingsFriches: () => holdingsFrichesHtml(),

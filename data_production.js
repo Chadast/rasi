@@ -258,8 +258,10 @@ const RANCH = {
   density: 3,
   headsPerWorker: 20,
   graceMonths: 12,              // prêt d'un ranch privé : un an de grâce à partir de l'arrivée du cheptel (particularité provisoire)
-  loanRate: 0.04,               // … un taux de 4 % au lieu de 6 %…
-  loanTermMonths: 60,           // … et un prêt sur 5 ans au lieu de 3 (secteur capitalistique)
+  loanRate: 0.04,               // … obligation à 4 % au lieu de 6 %, sur 5 ans (secteur capitalistique) : 1 an de grâce, puis…
+  rollMonths: 12,               // … un an de roulement (intérêts seuls, le ranch rachète du capital avec ses excédents : buybackShare), puis…
+  buybackShare: 1,              // … le solde devient un crédit classique de 3 ans au taux normal
+  loanTermMonths: 60,
   keepGrowthYear: 0.15,         // croissance soutenable du cheptel (la moitié des 30 %) : le croît au-delà se vend, chaque mois, si le ranch a besoin d'argent
   startHerd: 30,                // cheptel de départ : 30 têtes, importées par la Société nationale à la fin du chantier (jusque-là, ni lait ni croît)
   growthYear: 0.3,
