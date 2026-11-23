@@ -292,3 +292,49 @@ Le T compte les Q de tous les sites du conglomérat dans la case.
 3. **Les services urbains.** Il n'existe pas d'industrie des services. Des **indépendants** fourniraient des services (à concevoir : lesquels) aux ménages. Le **marché des services** se modélise comme celui des biens, avec la même idée que les biens de consommation : une demande des ménages dans le panier, une offre, un prix.
 
 Ces ajouts élargissent le périmètre : à placer dans l'ordre de travail avec l'équilibre du textile.
+
+## Expansion des trois ajouts (proposition, à corriger par l'auteur)
+
+### 1. Moteur comportemental des entrepreneurs
+
+Tous les entrepreneurs (chefs d'entreprise, fondateurs, commerçants) décident par le même moteur, chaque mois, avec un **profil** qui change le tri des options.
+
+**Ce que chacun a** (une partie existe déjà : compétence 1 à 5, orientation étatisme ↔ anarchisme, fortune ; le reste est nouveau) :
+- un **profil de comportement** : bâtisseur (celui d'aujourd'hui : il monte un site quand un signal le décide), dominant, créateur de valeur ou financier ;
+- une **aversion au risque** (0 à 1) et un **horizon** (mois) ;
+- une **caisse personnelle** (fortune réelle, qui bouge) ;
+- l'**orientation politique** existante, qui devient un frein ou un moteur : un chef proche de l'étatisme achète peu les actifs de l'État, un chef proche de l'anarchisme les achète volontiers.
+
+**Les options du mois** : monter un site, agrandir, intégrer (propension × marge sautée), acheter à l'État (cession ou licence), racheter à un autre propriétaire, restructurer, revendre, distribuer, attendre.
+
+**Le tri** : rendement attendu de l'option rapporté au coût du capital (taux du prêt, 6 %) et au PER du secteur, puis filtré par le profil. Dominant : n'accepte que les options qui renforcent sa filière (propension à intégrer). Créateur de valeur : retient celles qu'il peut revendre plus cher que le PER du secteur dans son horizon. Financier : seulement les parts minoritaires. Bâtisseur : seulement ce que le signal demande. L'aversion au risque écarte les options dont la perte possible dépasse sa caisse personnelle. Le poids de management borne le reste.
+
+**Lisible** : chaque décision (et chaque renoncement) laisse sa raison dans le journal de choix, comme les dossiers de l'épargne d'aujourd'hui.
+
+### 2. Industrie des produits laitiers
+
+Le lait (`milk`) est périssable, local et ne se commerce pas ; un ranch en fait 36 l par tête et par mois, un ouvrier tient 20 têtes (720 l) et les ménages n'en veulent que 10 % de leur besoin. La surproduction est donc structurelle.
+
+- **Nouveau site : laiterie** (secteur élevage, PER 4). Chaîne : **Ranch → Laiterie → produits laitiers** (beurre et fromage, un seul bien). Environ 8 litres de lait pour 1 kg.
+- **Nouveau bien : produits laitiers** (kg), **conservable, importable et exportable** (contrairement au lait) : c'est ce qui donne au lait un débouché hors des ménages et hors de la semaine. Prix de départ à calibrer (le lait vaut 0,35 le litre, soit environ 2,8 de lait par kg, plus la transformation).
+- **Taille** : une équipe de 2 N traite environ 5 000 l par mois (un ranch de 150 têtes), `max` 4 N.
+- **Propension à intégrer** : Laiterie ← Ranch **0,8 vers l'amont, 0,6 vers l'aval** (lait périssable : la distance impose la proximité, comme l'huilerie).
+- **Demande des ménages** : une part du budget alimentaire, comme `meatShare` et `oilShare` (à calibrer).
+- Les pays étrangers l'achètent par la même mécanique que les autres familles (nouvelle famille dans `FOREIGN_FAMILIES`, consommation et importation par pays).
+
+### 3. Les services urbains
+
+Un **service** est un bien qui ne se stocke pas, ne s'importe pas, ne s'exporte pas et se vend **sur place** (même lieu habité ou même district). Il se modélise comme les biens de consommation : une demande des ménages, une offre, un prix.
+
+- **Demande** : le panier a aujourd'hui `mobility: 0` et 35 % de biens. Proposition : **10 % du panier en services**, pris sur les biens (25 % de biens), répartis ci-dessous. Seuls les lieux habités à partir d'un bourg en demandent en volume.
+- **Offre** : des **indépendants de service** (statut nouveau, à côté des cultivateurs). Un indépendant sans terre libre, en bourg ou à la capitale, devient prestataire quand la demande n'est pas servie, avec le même signal que les investisseurs ; revenu informel non imposé comme aujourd'hui (`independentIncomeMonth`). Un service ne se stocke pas : une demande non servie dans la semaine est perdue ou se reporte, selon le service.
+- **Prix** : il se règle sur l'offre et la demande du lieu, comme celui des biens (lot R10), sans stock.
+
+| Service | Part du panier | Ménages servis par prestataire |
+|---|---|---|
+| Réparation et petit artisanat (cordonnier, couturier, forgeron de village) | 3 % | 30 |
+| Restauration et gargotes | 3 % | 15 |
+| Soins et hygiène (barbier, guérisseur, sage-femme) | 2 % | 40 |
+| Transport local (portage, charrette de place) | 2 % | 25 |
+
+- **Liens** : les **districts** (marchés, état civil) sont le cadre naturel d'un marché de services ; la **Santé** reste la politique des soins publics, ces prestataires privés s'y ajoutent ; les services entrent dans l'**indice des prix** du panier.
