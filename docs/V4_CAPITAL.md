@@ -295,7 +295,7 @@ Ces ajouts élargissent le périmètre : à placer dans l'ordre de travail avec 
 
 ## Expansion des trois ajouts (proposition, à corriger par l'auteur)
 
-### 1. Moteur comportemental des entrepreneurs
+### 1. Moteur comportemental des entrepreneurs (première version ; voir « Corrections » plus bas)
 
 Tous les entrepreneurs (chefs d'entreprise, fondateurs, commerçants) décident par le même moteur, chaque mois, avec un **profil** qui change le tri des options.
 
@@ -330,6 +330,8 @@ Un **service** est un bien qui ne se stocke pas, ne s'importe pas, ne s'exporte 
 - **Offre** : des **indépendants de service** (statut nouveau, à côté des cultivateurs). Un indépendant sans terre libre, en bourg ou à la capitale, devient prestataire quand la demande n'est pas servie, avec le même signal que les investisseurs ; revenu informel non imposé comme aujourd'hui (`independentIncomeMonth`). Un service ne se stocke pas : une demande non servie dans la semaine est perdue ou se reporte, selon le service.
 - **Prix** : il se règle sur l'offre et la demande du lieu, comme celui des biens (lot R10), sans stock.
 
+Tableau remplacé par la décision « un seul marché de services » plus bas :
+
 | Service | Part du panier | Ménages servis par prestataire |
 |---|---|---|
 | Réparation et petit artisanat (cordonnier, couturier, forgeron de village) | 3 % | 30 |
@@ -338,3 +340,36 @@ Un **service** est un bien qui ne se stocke pas, ne s'importe pas, ne s'exporte 
 | Transport local (portage, charrette de place) | 2 % | 25 |
 
 - **Liens** : les **districts** (marchés, état civil) sont le cadre naturel d'un marché de services ; la **Santé** reste la politique des soins publics, ces prestataires privés s'y ajoutent ; les services entrent dans l'**indice des prix** du panier.
+
+## Corrections et expansion (l'auteur, 24 novembre)
+
+### Moteur comportemental : la forme voulue
+
+Le moteur doit être fait de **fonctions** que le bot appelle seul sur **tous les éléments du jeu**, pour qu'il puisse faire des **propositions spontanées**, **céder des participations**, **augmenter son capital**, acheter, intégrer, redistribuer ou attendre : il **travaille son portefeuille**.
+
+- **Il part de variables existantes** : l'habitat de son groupe (où vivent ses membres, `state` des groupes) et la position de caisse de son groupe, plus ce que le jeu sait déjà de ses entreprises (marges, stocks, signaux).
+- **Ordre de décision** : 1) son **comportement** (dominant, créateur de valeur, financier, bâtisseur) et son **appétit de risque** ; 2) son **but** ; 3) selon le but, les **outils** dont il dispose (proposition spontanée, cession de participations, augmentation de capital, rachat, intégration, restructuration, distribution, attente).
+- **L'orientation politique est laissée de côté pour le moment** (elle sort de la première version).
+- **Question de l'auteur à trancher à la conception** : ce que l'intégration apporte. Distinguer deux apports : **financier** (sauter la marge d'un intermédiaire, garder la valeur dans le groupe, une caisse commune, l'impôt de groupe) et **opérationnel** (sécurité d'approvisionnement, débouché garanti, coordination des stocks, des entrepôts et de la logistique, prix de revient interne). Chaque lien d'une chaîne (table des propensions) a son poids financier et son poids opérationnel ; les enjeux se lisent dans la fiche du groupe.
+
+### Un vrai journal édité (ministère de la Communication)
+
+Le jeu aura un **vrai journal édité**, pas le journal de côté actuel. Il paraît chaque semaine avec **un article par grande décision** : qui a fait quoi (une cession, une acquisition, une augmentation de capital), les records battus, les plaintes de la population. Il est tenu par le ministère de la Communication (fondé par ce lot ; `V3.md` prévoyait seulement le Journal officiel). Les décisions du moteur comportemental y laissent leur raison.
+
+### Industrie et marchés
+
+- **Constat de l'auteur** : plus la partie avance, moins l'industrie recrute. À mesurer.
+- **Industrie du meuble** à ajouter à cette mise à jour : la demande industrielle de planches est médiocre ; le meuble en donne une.
+- **Biens de consommation** : avec tous les produits nouveaux (vêtements, produits laitiers, meubles, services), le bien générique risque d'être vidé de son sens. À examiner et à redéfinir.
+
+### Services : un seul marché, une demande selon le niveau de vie
+
+- **Pas de division en réparation, restauration, soins et transport** : la division alourdirait les mécaniques, sauf si elle crée une demande propre. Un seul bien, « services urbains ».
+- **Demande selon le revenu** : plus on est riche, plus la part du budget en services monte (par exemple 5 % chez les plus pauvres, davantage plus haut). Cela suppose des **niveaux de vie selon les salaires** : pour chaque tranche de salaire, une demande par bien.
+- **Offre** : les indépendants de services s'installent en bourg et à la capitale quand la demande n'est pas servie (confirmé).
+- **Emploi** : ces emplois donnent un flux qui ne dépend pas seulement de la production industrielle ; **plafond d'environ 30 % du tissu productif**, selon la période.
+- **Constat lié** : à l'augmentation de la productivité des agriculteurs, ils auraient dû recevoir 15 à 20 % d'augmentation de revenu que le fonctionnement du jeu ne leur donne pas. Un vrai marché de l'emploi, avec des échelles de salaires, le corrigera.
+
+### Calendrier de l'auteur
+
+La V4 est la dernière mise à jour que l'auteur modélise facilement. La mise à jour **sociale et politique** sera très compliquée ; la mise à jour **technologique** est déjà réglée dans sa base (il restera à connecter). **Le travail d'interface vient après la V4.** Construire soi-même les marchés est fastidieux : les districts reprendront les marchés, la structure et l'imposition.
