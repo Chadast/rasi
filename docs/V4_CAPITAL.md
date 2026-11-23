@@ -284,3 +284,11 @@ Le T compte les Q de tous les sites du conglomérat dans la case.
 À ajouter au lot : **l'État peut mettre des licences en vente.** Exemple de l'auteur : pour **booster la production de bois** (et d'autres), il met en vente des **licences forestières**. Les licences s'ajoutent aux cessions comme second moyen de faire entrer le privé dans une activité de l'État ; elles passent par la même idée d'offres et d'allocation (voir « Protocole d'une cession »).
 
 À concevoir : ce qu'une licence donne (zone, durée, quotas, droit d'exploiter), son prix et sa redevance, qui peut l'acheter (fortunes, conglomérats, épargne), et le lien avec les concessions de forêt, de pêcherie et de palmeraie qui existent déjà comme dossiers du joueur (`V3_CHOIX_FONDATEURS.md`, régime des forêts).
+
+## Trois ajouts à la mise à jour (l'auteur, 23 novembre)
+
+1. **Un moteur comportemental des entrepreneurs.** Les décisions d'un entrepreneur (investir, s'étendre, intégrer, vendre) suivent un comportement, pas seulement un signal de marché. Les trois comportements de conglomérat (dominant, créateur de valeur, financier) en sont le début ; à concevoir comme un moteur commun.
+2. **Une industrie des produits laitiers**, parce que le lait peut vite être surproduit (il se perd après une semaine ; les ménages n'en achètent que 10 % de leur besoin, `REGLES_DU_JEU.md`, lot R5). Elle donne au lait un débouché qui se conserve : beurre, fromage. À concevoir avec ses prix et son PER.
+3. **Les services urbains.** Il n'existe pas d'industrie des services. Des **indépendants** fourniraient des services (à concevoir : lesquels) aux ménages. Le **marché des services** se modélise comme celui des biens, avec la même idée que les biens de consommation : une demande des ménages dans le panier, une offre, un prix.
+
+Ces ajouts élargissent le périmètre : à placer dans l'ordre de travail avec l'équilibre du textile.
