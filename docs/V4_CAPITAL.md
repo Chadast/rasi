@@ -278,3 +278,9 @@ Le T compte les Q de tous les sites du conglomérat dans la case.
 ## Reste à concevoir (état au 22 novembre)
 
 Équilibre du secteur textile ; plafond par acheteur des cessions ; protocole détaillé et clauses des cessions ; licences ; méthode précise de valorisation (valeur comptable, PER par secteur) ; caisse personnelle des fondateurs ; ouverture du capital d'un conglomérat ; puis BTP, négociants et districts.
+
+## Mise en vente de licences (l'auteur, 23 novembre)
+
+À ajouter au lot : **l'État peut mettre des licences en vente.** Exemple de l'auteur : pour **booster la production de bois** (et d'autres), il met en vente des **licences forestières**. Les licences s'ajoutent aux cessions comme second moyen de faire entrer le privé dans une activité de l'État ; elles passent par la même idée d'offres et d'allocation (voir « Protocole d'une cession »).
+
+À concevoir : ce qu'une licence donne (zone, durée, quotas, droit d'exploiter), son prix et sa redevance, qui peut l'acheter (fortunes, conglomérats, épargne), et le lien avec les concessions de forêt, de pêcherie et de palmeraie qui existent déjà comme dossiers du joueur (`V3_CHOIX_FONDATEURS.md`, régime des forêts).
