@@ -57,6 +57,7 @@ function treasuryAdvances() {
   // Entreprises publiques de production (lot R10, partie 5) : plus d'avance automatique. Une entreprise en perte complète depuis 6 mois ouvre un
   // dossier (subventionner, réduire, reporter) ; la caisse ne paie que ce qu'elle a (chômage technique sinon). Une caisse qui passe sous zéro
   // (charroi, outils) est un découvert que les ventes de la semaine suivante comblent. Une avance d'une partie antérieure se rembourse comme avant.
+  // En État entrepreneur (correctif du 24 novembre), le Trésor avance la paie de la semaine qui manque (`produce`) ; elle se rembourse ici.
   entCapWeek();
   for (const t in state.enterprises) {
     const ent = state.enterprises[t];

@@ -162,7 +162,8 @@ function financeDeficit(a) {
   }
   // Trésorerie négative : obligations si le marché est ouvert (elles financent tout) ; sinon crédit de trésorerie,
   // mais seulement à hauteur du déficit courant de la semaine (fonctionnement, intérêts, pénalités, mensualités)
-  const currentDeficit = Math.max(0, -(a.own + a.endowment - a.opex - a.interest - (a.penalties || 0) - (a.loanPaid || 0)));
+  // la paie avancée aux entreprises publiques en État entrepreneur compte dans le déficit courant (correctif du 24 novembre)
+  const currentDeficit = Math.max(0, -(a.own + a.endowment - a.opex - a.interest - (a.penalties || 0) - (a.loanPaid || 0) - (a.wageAdvances || 0)));
   if (state.treasury < 0) {
     // Crédit de trésorerie plafonné : son encours ne dépasse pas quelques mois de dépenses récurrentes
     const creditOut = state.debt.bonds.filter(b => b.kind === 'crédit de trésorerie').reduce((t, b) => t + b.principal, 0);
@@ -649,6 +650,7 @@ function payAndCollect() {
   a.capital = state.pendingCapital;             // capital versé aux entreprises publiques
   a.subsidies = state.pendingSubsidies;
   a.advances = state.pendingAdvances || 0;          // avances aux entreprises publiques (prêts, hors dépenses récurrentes)
+  a.wageAdvances = state.wk.wageAdvances || 0;      // dont la paie avancée en État entrepreneur (le crédit de trésorerie peut la financer)
   a.advanceRepaid = state.wk.advanceRepaid || 0;    // remboursements des entreprises
   state.pendingImports = state.pendingOther = state.pendingForeign = state.pendingExports = state.pendingCapital = state.pendingSubsidies = state.pendingAdvances = 0;
   // Obligations arrivées à échéance : remboursement du principal

@@ -371,9 +371,17 @@ function produce() {
   const free = { ...state.workforce };
   // Lot R10, partie 4 : une entreprise publique ne paie ses ouvriers qu'avec sa caisse ; à court, la part qu'elle ne peut pas payer passe au
   // chômage technique (non payés, postes gardés). Une société privée emprunte à l'épargne, sinon ses ouvriers partent (plus bas).
-  const cashShare = new Map();
+  // Correctif du 24 novembre (choix de l'auteur) : en État entrepreneur, le Trésor avance ce qui manque à la caisse pour la paie de la semaine
+  // (avance remboursée sur les ventes, `treasuryAdvances`) ; le Trésor emprunte s'il le faut (`financeDeficit` compte l'avance dans le déficit courant).
+  const cashShare = new Map(), directed = fxS('entDoctrine') === 'etat';
   for (const t in state.enterprises) {
     const e = state.enterprises[t], payroll = publicSites(t).filter(x => !x.ruin).reduce((a, x) => a + Object.entries(x.wanted).reduce((y, [q, n]) => y + n * WAGES[q], 0), 0) / WEEKS_PER_MONTH;
+    if (directed && payroll > 0 && e.cash < payroll) {
+      const adv = payroll - e.cash;
+      if (!(e.advance > 0)) addLog(`Le Trésor avance la paie des ${ENTERPRISES[t].name} (État entrepreneur) : leur caisse ne la couvre plus. L’avance se rembourse sur leurs ventes ; le Trésor emprunte s’il le faut.`);
+      e.cash += adv; e.advance = (e.advance || 0) + adv;
+      state.pendingAdvances = (state.pendingAdvances || 0) + adv; flow('wageAdvances', adv);
+    }
     cashShare.set(e, payroll > 0 ? clamp(Math.max(0, e.cash) / payroll, 0, 1) : 1);
   }
   for (const f of state.facilities) {
@@ -427,11 +435,12 @@ function produce() {
     f.marginIdle = !!f.marginIdle; f.cashIdle = false;
     if (def.special !== 'ranch') { // les soigneurs d'un ranch ne se mettent pas au chômage : le cheptel meurt
       const price = marketPrice(og), mc = siteMarginalCost(f);
-      // Un site vivrier ne s'arrête pas sur sa marge tant que les ménages ne mangent pas à leur faim (la famine est une demande de vivres de plus)
-      const hungry = isFoodSite(f) && !!state.hh && state.hh.coverage < 1;
-      if (hungry) f.marginIdle = false;
+      // Un site vivrier ne s'arrête pas sur sa marge tant que les ménages ne mangent pas à leur faim (la famine est une demande de vivres de plus) ;
+      // en État entrepreneur, aucun site public ne s'arrête sur sa marge : il produit jusqu'à remplir son stock (correctif du 24 novembre)
+      const hungry = isFoodSite(f) && !!state.hh && state.hh.coverage < 1, noMarginStop = hungry || (!f.firm && directed);
+      if (noMarginStop) f.marginIdle = false;
       if (f.probe > 0) f.probe--;
-      else if (hungry) { /* pas d'arrêt sur la marge */ }
+      else if (noMarginStop) { /* pas d'arrêt sur la marge */ }
       else if (mc !== null && !f.marginIdle && price < mc - 1e-9) { f.marginIdle = true; f.marginWeeks = 0; addLog(`${facilityName(f)} : le prix (${fmt(price)}) ne couvre plus ce que coûte une tonne de plus (${fmt(mc)}), la production descend au minimum ; les ouvriers sont au chômage technique.`); }
       else if (mc !== null && f.marginIdle && price >= mc) { f.marginIdle = false; addLog(`${facilityName(f)} : le prix (${fmt(price)}) couvre de nouveau ce que coûte une tonne de plus (${fmt(mc)}), la production reprend.`); }
       if (f.marginIdle) {
