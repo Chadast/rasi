@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 24/11/2026 · Le premier navire laisse aussi 100 t de planches (les premiers chantiers ne calent plus), et le secteur privé n'est plus limité à 2 chantiers à la fois dans tout le pays : seuls les matériaux, les ouvriers, l'argent et 4 dossiers par mois le bornent.
 - 24/11/2026 · En État entrepreneur, les sites publics produisent même quand le prix ne couvre plus leur coût, jusqu'à remplir leur stock, et le Trésor avance la paie d'une entreprise publique à court de caisse, en empruntant s'il le faut.
 - 24/11/2026 · En effectif fixe (État entrepreneur), les contremaîtres (Q) de chaque site se règlent à la main, à côté des N, et le bouton « maximum » les pourvoit aussi ; le calcul automatique n'y touche plus.
 - 22/11/2026 · Les biens périssables (lait, noix de palme) se jugent sur une semaine de stock et leur prix bouge jusqu'à 10 % par semaine, sans soldes ; et la page des signaux d'investissement privé montre ses composantes (importé, marchés, construction, vivres, pic d'export, capacité) (R10, parties 7 et 8).

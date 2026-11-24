@@ -78,7 +78,7 @@ const PRIVATE = {
   loanRate: 0.06,            // intérêt annuel du prêt, versé à l'épargne
   repayShare: 0.5,           // part du bénéfice après impôt qui rembourse le prêt en plus de la mensualité (au-delà de la trésorerie protégée)
   keepReserveMonths: 1,      // l'épargne garde au moins un mois de dépenses récurrentes de l'État
-  maxProjects: 2,            // chantiers privés en même temps (dossiers en attente compris)
+  maxProjects: 999,          // chantiers privés en même temps (dossiers en attente compris) : plus de plafond global (24 novembre 2026), seuls comptent les matériaux, les ouvriers, l'argent et decisionsPerMonth
   workingCapitalMonths: 6,   // fonds de roulement emprunté avec le chantier (mois de salaires)
   requestDelayMonths: 1,     // délai entre le dossier de l'investisseur et la décision de l'épargne
   loanTermMonths: 36,        // durée du prêt : mensualité fixe

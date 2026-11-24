@@ -18,7 +18,7 @@ const START = {
 };
 
 // Ce que le premier navire a débarqué avec les colons (au port)
-const START_STOCK = { food: 300, tools: 30 }; // 300 sacs (30 t) de vivres
+const START_STOCK = { food: 300, tools: 30, sawnWood: 100 }; // 300 sacs (30 t) de vivres ; 100 t de planches (sans elles, les premiers chantiers calaient)
 
 // Pas d'intrants, pas de production : après 2 semaines sans intrants, les ouvriers d'un atelier passent au chômage technique
 const TECH_IDLE_WEEKS = 2;
