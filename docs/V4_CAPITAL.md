@@ -373,3 +373,5 @@ Le jeu aura un **vrai journal édité**, pas le journal de côté actuel. Il par
 ### Calendrier de l'auteur
 
 La V4 est la dernière mise à jour que l'auteur modélise facilement. La mise à jour **sociale et politique** sera très compliquée ; la mise à jour **technologique** est déjà réglée dans sa base (il restera à connecter). **Le travail d'interface vient après la V4.** Construire soi-même les marchés est fastidieux : les districts reprendront les marchés, la structure et l'imposition.
+
+Voir aussi `docs/V4_PRODUITS_ET_BATIMENTS.md` : récapitulatif des produits, des industries et des bâtiments (23 et 24 novembre).
