@@ -66,8 +66,10 @@ function ensurePrivateFinanceState() {
 function releaseState() {
   ensurePrivateFinanceState();
   const d = gameDate(), key = d.getUTCFullYear() * 12 + d.getUTCMonth();
-  if (!state.privFin.release || state.privFin.release.key !== key) state.privFin.release = { key, spent: 0, base: state.debt.reserve };
-  return state.privFin.release;
+  const R = state.privFin.release || (state.privFin.release = { key, spent: 0, base: state.debt.reserve, yKey: d.getUTCFullYear(), ySpent: 0, yBase: state.debt.reserve });
+  if (R.key !== key) Object.assign(R, { key, spent: 0, base: state.debt.reserve });
+  if (R.yKey === undefined || R.yKey !== d.getUTCFullYear()) Object.assign(R, { yKey: d.getUTCFullYear(), ySpent: 0, yBase: state.debt.reserve }); // l'année : la réserve projetée au premier versement de l'année
+  return R;
 }
 const privateRequestLabel = q => `${q.kind === 'new' ? 'site neuf' : q.kind === 'expansion' ? 'agrandissement' : 'reprise de friche'} : ${FACILITIES[q.type].name.toLowerCase()}`;
 // Un investisseur décidé dépose un dossier (site neuf, agrandissement, reprise de friche) ; l'épargne privée le décide un mois plus tard.
@@ -151,7 +153,9 @@ function processPrivateFinanceQueue() {
     let result = 'refused', reason = 'conditions non réunies à la date de versement', deferred = false;
     const floor = PRIVATE.keepReserveMonths * monthlyExpenses();
     const rel = releaseState();
-    const overRelease = a => a > 1e-9 && rel.spent > 0 && rel.spent + a > PRIVATE.releaseShare * rel.base; // le premier versement du mois passe toujours
+    // Deux plafonds : par mois (releaseShare de la réserve du mois) et par an (releaseYearShare de la réserve de l'année) ; le premier versement du mois et celui de l'année passent toujours
+    const overRelease = a => a > 1e-9 && ((rel.spent > 0 && rel.spent + a > PRIVATE.releaseShare * rel.base) || (rel.ySpent > 0 && rel.ySpent + a > PRIVATE.releaseYearShare * rel.yBase));
+    const spend = a => { rel.spent += a; rel.ySpent += a; };
     if (q.kind === 'new') {
       const site = cellAt(q.x, q.y), tpl = PROJECTS[facilityTemplate(q.type)];
       if (!privateTypes().includes(q.type)) reason = 'le régime du sous-sol ne l’autorise plus';
@@ -164,10 +168,10 @@ function processPrivateFinanceQueue() {
         if (overRelease(total)) { state.projects = state.projects.filter(x => x !== p); deferred = true; }
         else if (state.debt.reserve - total >= floor) {
           const firm = newFirm(q.type, `${def.name} privée ${cellName(site)}`, total, total);
-          state.debt.reserve -= total; state.firms.push(firm); rel.spent += total;
+          state.debt.reserve -= total; state.firms.push(firm); spend(total);
           p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
           const err = launchProject(p);
-          if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += total; rel.spent -= total; reason = err; }
+          if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += total; spend(-total); reason = err; }
           else { result = 'funded'; q.amount = total; reason = `chantier et fonds de roulement versés (${fmt(total)})`; addLog(`${firm.name} reçoit ${fmt(total)} de l’épargne, un mois après son dossier.`); }
         } else { state.projects = state.projects.filter(x => x !== p); reason = `réserve privée insuffisante après maintien du plancher de sécurité (il manque ${fmt(total - (state.debt.reserve - floor))})`; }
       } else reason = site ? siteError(tpl, site) : 'site devenu indisponible';
@@ -187,7 +191,7 @@ function processPrivateFinanceQueue() {
             deferred = true;
           } else if (credit <= 1e-9 || state.debt.reserve - credit >= floor) {
             if (credit > 0) {
-              state.debt.reserve -= credit; rel.spent += credit;
+              state.debt.reserve -= credit; spend(credit);
               firm.cash += credit; firm.loan = (firm.loan || 0) + credit; firm.borrowed = (firm.borrowed || 0) + credit; firm.repaid = false;
               refreshLoanPayment(firm);
             }
@@ -212,7 +216,7 @@ function processPrivateFinanceQueue() {
         const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(f.type) + (f.type === 'ranch' ? startHerdCost() : 0);
         if (overRelease(cash)) deferred = true;
         else if (state.debt.reserve - cash >= floor) {
-          state.debt.reserve -= cash; rel.spent += cash; // le prix va aux créanciers (l'épargne) : seul le fonds de roulement sort vraiment de la réserve
+          state.debt.reserve -= cash; spend(cash); // le prix va aux créanciers (l'épargne) : seul le fonds de roulement sort vraiment de la réserve
           const firm = newFirm(f.type, `${def.name} privée ${cellName(f)} (reprise)`, cash, price + cash, { commissionedDay: state.day, loanStartDay: state.day, facilityId: f.id });
           const name = f.ruin.firmName;
           state.firms.push(firm); f.ruin = null; f.firm = firm.id; f.wanted = { ...def.start };
@@ -225,7 +229,7 @@ function processPrivateFinanceQueue() {
     if (deferred) {
       q.waits = (q.waits || 0) + 1;
       if (q.waits <= PRIVATE.maxReleaseWaits) { q.dueDay = state.day + 28; state.privateFinanceQueue.push(q); continue; }
-      reason = `l’épargne ne verse pas plus de ${fmt(PRIVATE.releaseShare * 100)} % de sa réserve par mois, et ce dossier a attendu ${fmt(PRIVATE.maxReleaseWaits)} mois sans place`;
+      reason = `l’épargne ne verse pas plus de ${fmt(PRIVATE.releaseShare * 100)} % de sa réserve par mois ni ${fmt(PRIVATE.releaseYearShare * 100)} % par an, et ce dossier a attendu ${fmt(PRIVATE.maxReleaseWaits)} mois sans place`;
     }
     q.status = result; q.resolvedDay = state.day; q.reason = reason;
     state.privFin[result === 'funded' ? 'funded' : 'refused']++;
