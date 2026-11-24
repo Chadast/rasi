@@ -508,7 +508,7 @@ function createPlannedProject(s, o, year) {
 }
 function applyPlanAction(s) {
   if (!s.apply) return;
-  if (s.apply.do === 'staffMax') { const f = facilityById(s.apply.facilityId); if (f) for (const q in FACILITIES[f.type].max) f.wanted[q] = maxOf(f, q); }
+  if (s.apply.do === 'staffMax') { const f = facilityById(s.apply.facilityId); if (f) for (const q of staffKeys(FACILITIES[f.type])) f.wanted[q] = maxOf(f, q); }
 }
 // Valider le programme : les chantiers gardés deviennent « prévus », les réglages simples sont faits, le programme est gardé
 function validatePlanning() {

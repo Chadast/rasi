@@ -292,9 +292,10 @@ function trainingWeek() {
   addLog(`Formation : ${fmtP(done.length)} ouvrier${done.length > 1 ? 's' : ''} qualifié${done.length > 1 ? 's' : ''} (Q) de plus${done.length > 1 ? ', libres' : ', libre'} d’être embauché${done.length > 1 ? 's' : ''}.`);
 }
 // ================= Encadrement (lot R6) =================
-// Les sites n'emploient plus de Q en permanence : chaque mois, chaque site (public, fixe ou automatique, ou privé) appelle autant de contremaîtres
+// Les sites n'emploient plus de Q en permanence : chaque mois, chaque site en effectif automatique (public ou privé) appelle autant de contremaîtres
 // que valent leur salaire : le k-ième Q est appelé si la production qu'il fait gagner, au prix du marché, dépasse un salaire Q. Les contremaîtres
-// se pourvoient parmi les Q libres, sinon le poste reste vacant (il compte pour la formation).
+// se pourvoient parmi les Q libres, sinon le poste reste vacant (il compte pour la formation). En effectif fixe (État entrepreneur), le joueur
+// règle lui-même les contremaîtres de chaque site (correctif du 24 novembre) : le calcul mensuel n'y touche plus.
 // Valeur mensuelle de la production d'un site à l'effectif N voulu, sans effet d'encadrement : sortie au prix du marché, moins les intrants d'un atelier
 function siteValueMonth(f) {
   const def = FACILITIES[f.type], n = f.wanted.N || 0;
@@ -311,7 +312,7 @@ function foremenWanted(f) {
   return k;
 }
 function foremenMonth() {
-  for (const f of state.facilities) { if (f.ruin) continue; f.wanted.Q = foremenWanted(f); }
+  for (const f of state.facilities) { if (f.ruin || (!f.firm && staffMode(f) === 'fixed')) continue; f.wanted.Q = foremenWanted(f); }
 }
 // Producteurs d'un bien, au pluriel (« fermes » pour les vivres)
 const producersName = g => { const t = Object.keys(FACILITIES).find(k => FACILITIES[k].output === g); return t && ENTERPRISES[t] ? ENTERPRISES[t].name.replace(/ publi(que|c)s$/, '').toLowerCase() : 'producteurs'; };

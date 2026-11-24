@@ -93,7 +93,7 @@ function describeAction(b) {
     case 'corps-recall': return ['Travaux publics', 'rappeler le personnel de chantier'];
     case 'license': { const l = (state.licenses || []).find(x => x.id === id); const sh = licenseShareOf(b); return l && Number.isFinite(sh) && ['Commerce', `licence ${sh >= 1 ? 'accordée' : sh > 0 ? `accordée à ${fmt(sh * 100)} %` : 'refusée'} : ${l.name}, ${GOODS[l.good].name.toLowerCase()}, ${cargo(l.good, l.qty)} demandés`]; }
     case 'end-contract': { const c = state.contracts.find(x => x.id === id); return c && ['Commerce', `résilier le contrat : ${MARKETS[c.partner].name}, ${GOODS[c.good].name.toLowerCase()}`]; }
-    case 'staff-max': { const f = facilityById(id); for (const q in FACILITIES[f.type].max) f.wanted[q] = maxOf(f, q); break; }
+    case 'staff-max': { const f = facilityById(id); for (const q of staffKeys(FACILITIES[f.type])) f.wanted[q] = maxOf(f, q); break; } // contremaîtres compris
     case 'expand-site': { const f = facilityById(id); return f && ['Économie', `agrandir : ${facilityName(f)}`]; }
     case 'friche-takeover': { const f = facilityById(id); return f && ['Économie', `reprendre en régie : ${facilityName(f)} (${fmt(takeoverPrice(f))})`]; }
     case 'friche-demolish': { const f = facilityById(id); return f && ['Économie', `démolir : ${facilityName(f)}`]; }
