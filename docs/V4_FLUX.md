@@ -64,6 +64,31 @@ Il faut concevoir, **avant** le moteur de coûts de transport, le **moteur des c
 
 Source de la carte : le moteur de `rasi_geo_moteur.zip` (archive de l'auteur, Python, graine 1860, 100 × 100 km, pixels de 250 m, cases de 5 km ; relief, hydrographie et cours d'eau avec delta à 3 bras, géologie, ports, marais salants, forêts, espèces). Il produit `rasi_fields.npz` et `rasi_geodata.json` ; son étape d'hydrographie donne les versants. Il n'est pas encore dans le projet.
 
+## Travail de la semaine du 28 novembre (discussions de l'auteur avec ChatGPT)
+
+Seules les décisions que l'auteur a écrites lui-même sont retenues ici ; le reste de ces discussions (blocs du framework proposés par ChatGPT, inventaire de variables) est du matériau de travail, à valider.
+
+**Méthode de l'auteur** : framework de chaque acteur d'abord, puis inventaire transversal des variables (sans doublons : variable d'état, de décision ou de résultat ; propriétaire, lecteurs, mécanisme qui la modifie), relations entre acteurs, règles, cas concrets, et enfin le code.
+
+**Le producteur (exemple : exploitation forestière)**
+- Entreprise privée, secteur bois, établissement « exploitation forestière », case F17 (puis position X/Y et raccordement au réseau routier à la mise à jour de l'espace).
+- Ressource : une quantité de bois avec une durée de vie en années au rythme actuel de coupe et de repousse. Licence à vie, non transférable.
+- Capacité de référence : 60 t par mois pour 8 travailleurs. Capacité mobilisable : ce que permettent le personnel disponible et les approvisionnements activables. Programme de production : ce qu'impose le planning des contrats de vente.
+- Information : les capacités **installées** des concurrents et des clients industriels sont connues, pas leurs capacités **effectives**. Un producteur peut donc étendre ses capacités par anticipation, avant que la demande industrielle effective ne monte.
+
+**La centrale d'achat de ville**
+- Entité publique ; elle voit les ventes et les ruptures de ses commerçants, et remonte l'information au district et au ministère du Commerce.
+- Les commerçants reçoivent leurs marchandises **clés en main** (pas de logistique ni de stock modélisés chez eux).
+- Capacités : seulement l'entreposage et la distribution (capacité de réception et de manutention : non). La capacité de distribution dépend **uniquement des moyens de transport** (charrettes des navettes hebdomadaires dépôt-magasins), pas de l'entrepôt.
+- Obligation légale d'**un mois de stock**, fixée par le **district** (pas par la centrale), calculée sur la demande estimée et saisonnalisée, qui tient compte des ruptures constatées.
+
+**Le contrat et la bourse**
+- Tout contrat est **validé à la bourse** : une seule boucle de validation (local, interdistrict, international). La bourse ne vérifie rien : la **solvabilité** de l'acheteur relève de **son** protocole de décision.
+- **Pas de quantité minimale garantie** sur le marché intérieur (le seuil de 80 % reste propre aux contrats internationaux).
+- Le gabarit à définir est celui d'une **demande** et d'une **offre**, qui alimentent la bourse.
+- Une offre est rattachée à un **établissement de disponibilité**, jamais au siège de l'entreprise. Une entreprise de deux sites (F17, F18) publie deux offres, sauf si elle a un **entrepôt de groupage** où elle regroupe vraiment sa production. L'identité du vendeur et la localisation de l'offre sont deux informations distinctes.
+- Les calculs courants se font dans la bourse du district pendant la semaine ; les calculs les plus lourds (transport sur de longues distances, classements interdistricts) sont relégués au **marché interdistrict** du week-end, qui ne reçoit que les débits résiduels : un engagement déjà contractualisé n'y est jamais remis en concurrence.
+
 ## Ordre de travail proposé
 
 1. **Les 9 acteurs** : besoins, logique, outils, variables (la méthode ci-dessus), sur les cases actuelles, avec la distance entre cases comme coût de transport provisoire.
