@@ -2,12 +2,12 @@
 
 Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jour vérifiée puis poussée sur `main`, une ligne s'ajoute en tête du **journal** (en bas de ce fichier), dans le même commit, et l'auteur reçoit une notification.
 
-## En chiffres (au 15 novembre 2026)
+## En chiffres (au 28 novembre 2026)
 
-- **152 mises à jour en 8 jours**, du 8 au 15 novembre 2026.
-- Par jour : 11 (8 nov.), 17, 5, 13, 3, 36, 52 (14 nov.), 16 (15 nov.).
-- Dont 22 notes de conception (documents dans `docs/`, sans changement du jeu).
-- Le code : environ 15 600 lignes (`sim.js` 8 606, `ui.js` 4 857, `data.js` 1 580, `index.html` 523).
+- **341 mises à jour en 13 jours de travail**, du 8 au 28 novembre 2026.
+- Par jour : 11 (8 nov.), 17, 5, 13, 3, 36, 52 (14 nov.), 33 (15 nov.), puis 44 (21 nov.), **100 (22 nov.)**, 5, 6, 16 (28 nov.).
+- Depuis le premier bilan (15 novembre) : 186 mises à jour, dont 66 changent le jeu (une ligne chacune au journal) et environ 90 sont des plans et des notes de conception.
+- Le code : environ 20 800 lignes, rangées depuis le 21 novembre en 54 fichiers, un par système (au 15 novembre : 15 600 lignes en 4 fichiers).
 - En ligne : rasi-chi.vercel.app.
 
 ## Le bilan, étape par étape
@@ -71,11 +71,47 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 - Choix fondateurs revus : lot 1 textes honnêtes, lot 2 recherche par équipes et par rythme (essais en vrais biens), lot 3 pêche (quotas, repos biologique, bancs de poisson).
 - Niveaux des sites : 10 au plus, la forêt suit la politique forestière, la Scie passe-partout.
 - Conception : où vivent les gens, objectifs annuels du gouvernement, grands programmes nationaux, forêts.
+- Le soir : objectifs annuels (la partie s'arrête chaque 1er octobre, bilan au 1er janvier), comptes annuels des sociétés publiques, la population suit le travail, demande projetée des matériaux de construction, bâtiments prévus pour 10 niveaux, la pierre suit le lieu (briques en ville, calcaire à la campagne), doctrine mixte précisée.
+
+### 8. La reprise de l'archive (21 novembre) : série R
+
+- Audit de l'archive ChatGPT face à la vraie base ; le code est rangé en 52 fichiers, sans rien changer au jeu (R0).
+- Départ plus peuplé et plus tendu : 800 colons, 30 caisses d'outils au premier navire, ateliers en briques, ouvrages en calcaire (R1).
+- Chaîne commerciale : boutiques et dépôts, quatre commerçants de départ, la place de marché devient la licence (R2) ; bon de commande sur une seule page (R2d) ; fermes protégées de la famine (R2e).
+- Financement privé : dossier décidé un mois plus tard, prêt sur 36 mois, tous les sites ouverts au privé ; « bois scié » devient « planches » ; une commande par mer demande un voyage de commande (R3).
+- Économies étrangères : un profil par pays, une population et un PIB qui évoluent, la demande et les prix des pays en découlent (R4).
+- Élevage et transformation : ranch, abattoir, huilerie, noix de palme ; viande, lait et huile chez les ménages ; Agriculture en trois directions (R5).
+- Vivres +5 % et planches à 34 au prix mondial ; outil de test d'une partie de 3 ans jouée à la manière de l'auteur.
+
+### 9. La grande journée (22 novembre) : 100 mises à jour
+
+- Démographie (naissances, décès, enfants qui deviennent actifs à 18 ans), formation des N en Q, contremaîtres à la place des Q permanents (R6) ; l'État démarre avec 200 000.
+- Arbres de recherche : 26 améliorations de plus, deux filières neuves, une frise par arbre (R7).
+- L'administration consomme, logement en briques en ville, quatre plafonds annuels aux Finances, réserve stratégique nationale ; la famine commence sous 60 % (R8).
+- Dotation à 20 % du PIB, bureaux de la Santé et de la Défense, Veille économique, recommandations au seul Gouverneur (R9a).
+- Logistique : les commerçants prennent leur stock dans les entrepôts de distribution, chantiers servis par lots de 5 000, navires de 100 t, charrettes achetées au besoin, navires redirigés et surestaries, vocations des entrepôts expliquées (R2b, R2c, R2f, R2g, R2h).
+- Prix, marges et régulateurs : page Chaîne de prix, coût variable et coût complet, les producteurs décident sur leur marge, chômage technique au lieu de licenciements, caisse des entreprises publiques en dossiers, signaux privés, biens périssables (R10, parties 1 à 8).
+- Les règles du jeu quittent `CLAUDE.md` pour `docs/REGLES_DU_JEU.md` ; conception de la v4 (mise à jour du capital : conglomérats, cessions, valorisation), documents seulement.
+
+### 10. Réglages et pages allégées (23 au 28 novembre)
+
+- État entrepreneur : contremaîtres réglés à la main, sites publics qui produisent même à perte jusqu'à remplir leur stock, paie avancée par le Trésor.
+- Premier navire avec 100 t de planches ; le secteur privé n'a plus de quota de chantiers ni de dossiers, l'épargne verse au plus 4 % de sa réserve par mois et 35 % par an.
+- Les pays ont un cheptel qui mange des vivres et pèse dans leur PIB, les bœufs sur pied s'échangent avec leurs vivres de voyage (R5b).
+- Les ministères passent de 141 pages à 95 : une direction se lit comme un dossier (R11).
+- Cadrage de la v4 « flux » : dix acteurs, sensibilité de la population, boucle de décision de chaque acteur (documents).
+
+## Ce qui vient
+
+- **R13, le ministère de la Défense** : consigne complète, en deux sessions.
+- **La v4** : les flux (dix acteurs qui décident à partir de ce qu'ils voient), puis la mise à jour du capital (conglomérats, cessions d'entreprises publiques). R12 (commandes groupées des commerçants) y est fondu.
+- Plus tard : refonte de pages (politique commerciale, catalogue des chantiers, carte d'une case).
 
 ## Journal des mises à jour
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/11/2026 · Rien ne change dans le jeu : le bilan est mis à jour au 28 novembre (341 mises à jour, trois étapes de plus : la reprise de l'archive, la grande journée du 22 novembre, les réglages et les pages allégées, puis ce qui vient).
 - 28/11/2026 · Les ministères ont moins de pages (141 devenues 95) : une direction se lit comme un dossier, ses parties l’une sous l’autre (Agriculture, Industrie et Mines : une page par direction, avec ses sites, ses chantiers et un lien vers l’arbre de recherche), les Séries et les Importations se regroupent, l’indice des prix n’est plus qu’à l’Économie, et le défaut du Trésor s’affiche au Résumé des Finances quand il arrive ; aucune règle du jeu ne change.
 - 28/11/2026 · Les troupeaux des pays donnent autant de lait par tête que le ranch de Rasi : l'élevage pèse plus dans leur PIB (Aarin, pays d'éleveurs, en tire 57 % de son PIB hors services, au plafond de 60 % dès que sa richesse grandit ; Agba 12 %, Miji 5 %).
 - 28/11/2026 · Les pays ont un vrai cheptel qui mange des vivres et pèse dans leur PIB, et les bœufs sur pied s'échangent (Visiwani en achète, Aarin en vend) : une bête en voyage emporte ses 3 kg de vivres par jour de route, fournis par le vendeur et comptés dans le prix.
