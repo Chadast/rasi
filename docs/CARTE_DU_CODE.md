@@ -55,6 +55,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_diplomacy.js` | 927 | diplomatie : missions commerciales, contrats entre États, négociation, prêts et pays voisins (demande extérieure, transit). |
 | `sim_finance.js` | 896 | finances : couverture et population, flux de monnaie, plafond des Travaux publics, chantiers suspendus, robinet des entreprises publiques, dette, impôts, solde et audit de la monnaie. |
 | `sim_labor.js` | 249 | travail : budget de fonctionnement des ministères (OPEX), corps des ouvriers, marché du travail, ajustement des effectifs. |
+| `sim_defense.js` | 221 | Défense (lot R13a) : `coverBases`, `defenseNeeds` (besoins calculés chaque semaine), `defenseWeek` (plafond, rangs, recrutement), `defenseAssign` (agents en poste), `initDefense`, effets (`defenseCover`, `forestRuleHeld`, `customsKept`), dossier du plafond, ligne du plan annuel. |
 | `sim_government.js` | 679 | gouvernement : postes pourvus, fondation des ministères, ministres, sièges, portefeuilles, recommandations, dossiers. |
 | `sim_construction.js` | 674 | construction : file des chantiers des Travaux publics, camps, lancement, avancement, ouvriers et matériaux des chantiers. |
 | `sim_roads.js` | 204 | pistes et routes : tracé, segments d'une journée, camps mobiles, fronts de chantier. |

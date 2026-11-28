@@ -601,6 +601,12 @@ const DOSSIER_TYPES = {
     },
     accept() { state.taxRate = Math.min(taxMax(), state.taxRate + 0.02); return null; },
   },
+  // Lot R13a : un besoin de la Défense sans personne depuis 8 semaines (plafond atteint) : relever le plafond d'effectifs
+  defenseCap: {
+    ministry: 'defense',
+    check: () => defenseCapDossier(),
+    accept: () => defenseCapAccept(),
+  },
   police: {
     ministry: 'interior',
     check() {

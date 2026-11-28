@@ -110,7 +110,9 @@ function tick() {
     ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
     ['updateDistricts', updateDistricts], //    districts : un bourg de 1 000 habitants prend les cases autour de lui
     ['trainingWeek', trainingWeek],       //    lot R6 : formations finies (des N deviennent Q), coût de l'année
+    ['defenseWeek', defenseWeek],         //    lot R13a : besoins de la Défense, plafond d'effectifs, recrutement de ses corps
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
+    ['defenseAssign', defenseAssign],     //    lot R13a : agents présents de chaque corps, répartis selon les rangs
     ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
     ['worksCapWeek', worksCapWeek],       //    plafond annuel des Travaux publics : exercice, suspensions et reprises
     ['annualCapsWeek', annualCapsWeek],   //    lot R8 : plafonds annuels de la recherche et de la réserve stratégique : exercice

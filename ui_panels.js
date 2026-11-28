@@ -237,6 +237,9 @@ function spaceHtml(c) {
   const parts = occupiedParts(c);
   html += row('Occupée', parts.length ? `${fmt(occupiedHa(c))} ha <small>(${parts.map(([l, h]) => `${l} ${fmt(h)} ha`).join(' ; ')})</small>` : '—');
   html += row('Libre', `<b>${fmt(freeHa(c))} ha</b>${settlementCells().includes(c) ? ' <small>(places d’indépendants : 1 ha chacun)</small>' : ''}`);
+  { const v = state.defense && state.defense.view, k = c.x + ',' + c.y; // lot R13a : la couverture des corps de la Défense sur cette case
+    for (const n of v ? v.needs.filter(x => x.cells && x.cells.includes(k) && !x.covered) : [])
+      html += row(n.corps === 'fishing' ? 'Gardes-pêche' : 'Gardes forestiers', `<b class="neg">Non couvert</b> <small>(${esc(n.label)} : ${n.auth ? `${fmt((n.fill || 0) * 100)} % des agents en poste` : 'plafond d’effectifs atteint'})</small>`); }
   if (forestHa0(c) > 0) html += row('Forêt', `${fmt(forestHa(c))} ha sur ${fmt(forestHa0(c))} (${fmt(forestHa0(c) - forestHa(c))} ha défrichés)`);
   if (palmHa(c)) html += row('Palmeraie naturelle', `${fmt(palmHa(c))} ha · ${fmtP(palmMaxWorkers(c))} cueilleurs au plus`);
   if (seaSides(c)) {

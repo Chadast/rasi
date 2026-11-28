@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/11/2026 · Lot R13a : la Défense a ses quatre corps (Douanes, Gardes-pêche, Gardes forestiers, Troupes), dont les besoins se calculent chaque semaine, sous un plafond d’effectifs que le joueur relève aux objectifs du 1er octobre ou sur un dossier au Gouverneur ; un besoin non couvert perd ses droits de douane, son quota de pêche ou sa règle forestière, et la page « État des forces » le montre.
 - 28/11/2026 · Rien ne change dans le jeu : les sessions Claude de Rasi ne chargent plus 57 compétences sans rapport avec le jeu (marketing, données, opérations, design, bureautique), pour consommer moins de tokens à chaque action.
 - 28/11/2026 · Rien ne change dans le jeu : le bilan est mis à jour au 28 novembre (341 mises à jour, trois étapes de plus : la reprise de l'archive, la grande journée du 22 novembre, les réglages et les pages allégées, puis ce qui vient).
 - 28/11/2026 · Les ministères ont moins de pages (141 devenues 95) : une direction se lit comme un dossier, ses parties l’une sous l’autre (Agriculture, Industrie et Mines : une page par direction, avec ses sites, ses chantiers et un lien vers l’arbre de recherche), les Séries et les Importations se regroupent, l’indice des prix n’est plus qu’à l’Économie, et le défaut du Trésor s’affiche au Résumé des Finances quand il arrive ; aucune règle du jeu ne change.

@@ -34,7 +34,10 @@ function fishBanksHtml() {
   let html = `<h3>Bancs de poisson</h3><p>${esc(C.intro)}</p>`
     + `<p><b>Règle de pêche : ${esc(opt.name)}</b>${done ? '' : ' (fonctionnement de base, jusqu’à la fondation de l’Agriculture)'}. ${esc(opt.text)}</p>`;
   const fished = fishedCells();
-  if (fxA('fishQuota') > 0) html += `<p>Gardes-pêche : ${fmtP(fished.length * (FISHING.guardsPerCell.Q || 0))} Q pour ${fmtP(fished.length)} case${fished.length > 1 ? 's' : ''} qui pêche${fished.length > 1 ? 'nt' : ''} ; le quota est tenu à ${fmt(efficiency('agriculture') * 100)} % (efficacité de l’Agriculture : gardes en poste, budget, bureaux).</p>`;
+  if (fxA('fishQuota') > 0) {
+    const bases = ((state.defense && state.defense.view) || { needs: [] }).needs.filter(n => n.corps === 'fishing');
+    html += `<p>Gardes-pêche : ${fmtP(bases.length)} détachement${bases.length > 1 ? 's' : ''} pour ${fmtP(fished.length)} case${fished.length > 1 ? 's' : ''} qui pêche${fished.length > 1 ? 'nt' : ''} ; ${fmtP(bases.filter(n => n.covered).length)} au complet. Le quota n’est tenu que dans les cases couvertes, à proportion des agents en poste (voir ${goBtn('Défense › État des forces', 'defense', 'Secrétariat général', 'État des forces')}).</p>`;
+  }
   const coast = state.cells.filter(c => seaSides(c)), F0 = c => fishOf(c);
   const list = coast.filter(c => fished.includes(c) || F0(c).stock < F0(c).K * 0.99)
     .sort((a, b) => (fished.includes(b) - fished.includes(a)) || (F0(a).stock / F0(a).K - F0(b).stock / F0(b).K));

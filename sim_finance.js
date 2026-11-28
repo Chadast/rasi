@@ -115,7 +115,8 @@ function weeklyAccounts(F = state.lastWk || {}, actual = false) {
   const loanPaid = actual ? F.loanPaid || 0 : loanDueMonth() / WEEKS_PER_MONTH;
   const guarantee = F.guaranteeSeized || 0; // part de la douane saisie par un prêteur
   const own = tax + customs + quay + exportDuty + dividends + cartage + stateSales + corporateTax - guarantee;
-  return { tax, customs, quay, exportDuty, dividends, cartage, stateSales, corporateTax, guarantee, own, endowment, opex, works, interest, penalties, loanPaid,
+  const customsLost = F.customsLost || 0; // lot R13a : droits non perçus faute d'agents des Douanes (information : hors des recettes)
+  return { tax, customs, customsLost, quay, exportDuty, dividends, cartage, stateSales, corporateTax, guarantee, own, endowment, opex, works, interest, penalties, loanPaid,
            net: own + endowment - opex - works - interest - penalties - loanPaid };
 }
 

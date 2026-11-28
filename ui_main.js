@@ -41,6 +41,7 @@ function setupUi() {
   // Objectifs annuels : l'écran va jusqu'à la validation ; la cible d'un objectif se change dans sa case
   document.getElementById('planDialog')?.addEventListener('cancel', e => e.preventDefault());
   document.getElementById('planDialog')?.addEventListener('change', e => {
+    if (e.target.dataset.planDefcap) { planSetDefenseCap(e.target.dataset.planDefcap, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (!e.target.dataset.planTarget) return;
     planSetTarget(Number(e.target.dataset.planTarget), Number(String(e.target.value).replace(',', '.')));
     refreshPlanDialog();

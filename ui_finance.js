@@ -52,6 +52,7 @@ function financeSummary() {
   html += line(`Impôt sur les revenus (${fmt(state.taxRate * 100)} %, cases administrées)`, a.tax);
   html += line(`Douane (${fmt(customsRate() * 100)} %)`, a.customs || 0);
   if (a.guarantee) html += line('Douane saisie par un prêteur (garantie)', -a.guarantee, 'warn');
+  if (a.customsLost > 0.5) html += line('<i>Droits non perçus : brigades des Douanes incomplètes (contrebande), hors du total</i>', a.customsLost, 'warn');
   html += line('Droits de quai (commerçants)', a.quay || 0);
   html += line('Droits à l’exportation', a.exportDuty || 0);
   html += line('Dividendes des entreprises publiques', a.dividends || 0);
@@ -63,7 +64,11 @@ function financeSummary() {
   // Dépenses par poste
   html += '<h3>Dépenses</h3><table>';
   html += row('<i>Courantes</i>', '');
-  for (const id in MINISTRY_OPEX) if (opexRunning(id)) html += row(id === 'economy' ? 'Formation des ouvriers qualifiés (Économie)' : `Fonctionnement : ${bureauName(id)}`, fmtSigned(-opexRunning(id)));
+  for (const id in MINISTRY_OPEX) {
+    if (!opexRunning(id)) continue;
+    if (id === 'defense') { for (const [c, v] of Object.entries(defenseOpexParts())) if (v > 0.5) html += row(`Fonctionnement : Défense, ${DEFENSE.corps[c].name.toLowerCase()}`, fmtSigned(-v * funded('defense'))); continue; } // lot R13a : une ligne par corps
+    html += row(id === 'economy' ? 'Formation des ouvriers qualifiés (Économie)' : `Fonctionnement : ${bureauName(id)}`, fmtSigned(-opexRunning(id)));
+  }
   html += line('Intérêts de la dette', -(a.interest || 0));
   html += line('Pénalités commerciales', -(a.penalties || 0), a.penalties ? 'warn' : '');
   html += line('Mensualités des prêts bilatéraux', -(a.loanPaid || 0));

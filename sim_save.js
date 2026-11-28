@@ -271,7 +271,16 @@ function migratePricesR10() {
   for (const f of state.facilities) { f.wk = null; f.marginIdle = false; f.cashIdle = false; f.probe = 0; f.fullWeeks = 0; if (f.techIdle && f.idleWhy === undefined && !isWorkshop(FACILITIES[f.type])) f.techIdle = false; }
   addLog('Prix et marges (R10) : les producteurs décident sur leur marge, l’effectif voulu s’approche d’un quart par mois, et à court de caisse ou sous le coût d’une tonne de plus, les ouvriers passent au chômage technique (non payés, postes gardés) au lieu d’être licenciés.');
 }
-const SAVE_VERSION = 38; // à augmenter quand la forme de l'état change
+// Lot R13a : la douane du port et les gardes-pêche passent à la Défense ; le plafond d'effectifs vaut les besoins du moment, tous les
+// postes sont pourvus (rien ne change le premier jour)
+function migrateDefenseR13a() {
+  if (state.defense) return;
+  state.offices = state.offices.filter(o => o.type !== 'customs');
+  initDefense();
+  const D = state.defense;
+  addLog(`Défense : la douane du port${fxA('fishQuota') > 0 ? ', les gardes-pêche' : ''} et la garnison de l’avant-poste sont désormais des corps de la Défense (Douanes, Gardes-pêche, Gardes forestiers, Troupes), payés par elle. Plafond d’effectifs : ${fmtP(D.cap.Q)} Q et ${fmtP(D.cap.N)} N, soit les besoins d’aujourd’hui.`);
+}
+const SAVE_VERSION = 39; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -327,6 +336,7 @@ function applyState(s) {
   if (fromVersion < 36) migrateLotsR2c();
   if (fromVersion < 37) migrateAnchorageR2g();
   if (fromVersion < 38) migratePricesR10();
+  migrateDefenseR13a();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

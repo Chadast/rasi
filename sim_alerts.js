@@ -64,6 +64,12 @@ function computeAlerts() {
   const fin = goTo('finance'), works = goProjects();
   // Événements récents (prospection, recherche, friches…)
   for (const e of state.events || []) if (state.day - e.day <= ALERTS.eventWeeks * 7) add(e.key, e.level, e.text, e.go);
+  // Défense (lot R13a) : un besoin sans agents autorisés, ligne au ministère qui l'exprime
+  { const v = state.defense && state.defense.view, un = v ? v.needs.filter(n => !n.auth) : [];
+    if (un.length) {
+      const dgo = founded('defense') ? goTo('defense', 'Secrétariat général', 'État des forces') : goTo('interior');
+      add('defense:uncovered', un.some(n => n.wait >= DEFENSE.raiseWeeks) ? 0 : 1, `Défense : ${fmt(un.length)} besoin${un.length > 1 ? 's' : ''} non couvert${un.length > 1 ? 's' : ''} (plafond d’effectifs atteint) : ${un.slice(0, 3).map(n => n.label).join(', ')}${un.length > 3 ? '…' : ''} (${bureauName(DEFENSE.corps[un[0].corps].ministry)})`, dgo);
+    } }
   // Robinet annuel des entreprises publiques (Finances) : ce que le Trésor leur verse (subventions des dossiers, compléments de chantiers)
   { const E = entCapState(), cap = E.cap || entCapAmount(), go = goTo('finance', 'Budget', ENT_CAP_PAGE);
     if (cap > 0 && E.spent >= cap) add('entcap', 0, `Robinet des entreprises publiques fermé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus de subvention jusqu’au 1er janvier ${E.year + 1} ; à court de caisse, les ouvriers d’une entreprise passent au chômage technique.`, go);

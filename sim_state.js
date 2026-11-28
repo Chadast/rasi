@@ -111,6 +111,7 @@ function newGame(seed = MAP.seed) {
   createMerchants(TRADERS.startCash, START_MARKET);
   state.market.stock = {};
   refreshMarkets();
+  initDefense(); // lot R13a : les corps de la Défense (la douane du port dès 1860), plafond d'effectifs = besoins du moment
   ensureMoneyState(); // crée aussi la société de transport (capital versé par le Trésor) et les chefs d'entreprise
   addLog(`Débarquement de ${fmtP(START.colonists)} colons. Le navire a laissé ${cargo('food', START_STOCK.food)}, ${fmt(START_STOCK.tools)} caisses d’outils, ${cargo('sawnWood', START_STOCK.sawnWood)} et ${fmt(TRANSPORT.startCarts)} charrettes. Préfecture, poste de police et douane ouvrent au débarquement.`);
   // v3 : fondation de l'État. Le noyau (Gouverneur, Finances, Intérieur, Travaux publics) travaille dès le premier jour, dans des

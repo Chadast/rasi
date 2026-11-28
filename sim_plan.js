@@ -442,7 +442,7 @@ function payoutPreview(t) {
 
 // ---------- L'écran : ouverture, validation, préparation, démarrage ----------
 function openPlanning(year) {
-  state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {} };
+  state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false };
   computePlanSteps(state.planning);
   addLog(`Objectifs de l’année ${year} : les ministres présentent leurs propositions. La partie attend le programme.`);
 }
@@ -459,6 +459,13 @@ function planSetTarget(id, v) {
   if (!o || objDef(o).sense === 'done' || !isFinite(v)) return;
   o.target = objDef(o).unit === 'money' ? v : Math.max(0, v);
   computePlanSteps(state.planning);
+}
+// Plafond d'effectifs de la Défense (lot R13a) : proposé = besoins actuels + besoins des chantiers du programme ; modifiable
+function planSetDefenseCap(q, v) {
+  const pl = state.planning;
+  if (!pl || !isFinite(v)) return;
+  pl.defenseCap = { ...defensePlanCap(pl), [q]: Math.max(0, Math.round(v)) };
+  pl.defenseCapEdited = true;
 }
 function planAddObjective(key) {
   const pl = state.planning;
@@ -531,6 +538,8 @@ function validatePlanning() {
   state.plans[year] = { year, validatedDay: state.day, launched: false, cap: est.cap, total: est.total, order, budget: planBudget(est, year),
     objectives: objs.map(o => ({ id: o.id, kind: o.kind, arg: o.arg, key: o.key, ministry: o.ministry, desk: o.desk, author: o.author, target: o.target, base: o.base, source: o.source, mandatory: o.mandatory, why: o.why, dueDay: o.dueDay ?? null,
       steps: (pl.steps[o.id] || []).filter(s => s.keep).map(s => ({ key: s.key, kind: s.kind, name: s.name || s.text, where: s.where || null, projectId: s.projectId ?? null, cost: s.cost || 0, dropped: s.dropped || null })) })) };
+  state.plans[year].defenseCap = defensePlanCap(pl); // lot R13a : plafond d'effectifs de la Défense
+  state.plans[year].defenseCapEdited = !!pl.defenseCapEdited;
   for (const y in state.plans) if (Number(y) < year - 10) delete state.plans[y];
   state.planning = null;
   state.planDoneFor = year;
@@ -570,6 +579,7 @@ function prepareAnnualPlan(P) {
 // ceux commandés hors programme ; les chantiers en file reportés gardent leur rang dans le programme
 function launchAnnualPlan(P) {
   P.launched = true;
+  defenseApplyPlanCap(P);
   P.launchDay = state.day;
   const order = P.order.map(projectById).filter(p => p && (p.status === 'planned' || p.status === 'queued'));
   const others = worksOrder().filter(p => !order.includes(p));

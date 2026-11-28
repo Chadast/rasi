@@ -30,7 +30,7 @@ function adminPosts() {
   add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
   const teams = state.prospect ? state.prospect.teams || 0 : 0; // équipes permanentes de prospection de l'Économie
   if (teams && founded('economy')) for (const [q, n] of Object.entries(SURVEY.team)) add('mines', q, n * teams);
-  if (fxA('fishQuota') > 0) { const n = fishedCells().length; for (const [q, k] of Object.entries(FISHING.guardsPerCell)) if (n) add('agriculture', q, k * n); } // gardes-pêche
+  if (state.defense) for (const c in state.defense.staff) for (const q in state.defense.staff[c]) if (state.defense.staff[c][q]) add('defense', q, state.defense.staff[c][q]); // lot R13a : les corps de la Défense (douane, gardes-pêche, gardes forestiers, troupes)
   return by;
 }
 const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - laborPool(q)) : 0;

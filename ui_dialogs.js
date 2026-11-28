@@ -72,6 +72,10 @@ function planObjectivesHtml(pl) {
     html += '</table>';
   }
   if (!pl.objectives.length) html += '<p>Aucune proposition : les ministres n’ont rien de mesurable à proposer cette année.</p>';
+  const dc = defensePlanCap(pl), cur = state.defense ? state.defense.cap : { Q: 0, N: 0 };
+  html += `<h4>Défense</h4><table class="grid plan"><tr><th>Objectif</th><th>Aujourd’hui</th><th>Cible</th><th>Pourquoi</th></tr><tr><td><b>Plafond d’effectifs de la Défense</b></td><td>${fmtP(cur.Q)} Q, ${fmtP(cur.N)} N</td>`
+    + `<td><input type="number" class="small" min="0" step="1" value="${dc.Q}" data-plan-defcap="Q"> Q · <input type="number" class="small" min="0" step="1" value="${dc.N}" data-plan-defcap="N"> N</td>`
+    + `<td><small>${pl.defenseCapEdited ? 'fixé par vous' : 'besoins actuels des corps, plus ceux des chantiers du programme (ports, postes)'}</small></td></tr></table>`;
   const add = addableObjectives().filter(([k]) => !pl.objectives.some(o => o.key === k && o.keep));
   if (add.length) html += `<p>Ajouter un objectif : <select id="planAdd">${add.map(([k, l]) => `<option value="${esc(k)}">${l}</option>`).join('')}</select> ${button('plan-add', 'Ajouter', 'class="small"')}</p>`;
   return html;

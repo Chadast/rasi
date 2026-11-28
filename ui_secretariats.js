@@ -56,6 +56,7 @@ const SEC_FN = {
   prospectStudies: () => prospectStudiesHtml(),
   deposits: () => depositsHtml(),
   fishBanks: () => fishBanksHtml(),
+  defenseForces: () => defenseForcesHtml(),
   herdCounter: () => herdCounterHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
@@ -267,4 +268,37 @@ function corpsDeployHtml() {
     html += '</table>';
   }
   return html;
+}
+
+// Défense › État des forces (lot R13a, page provisoire) : effectifs et plafond, besoins par rang, détachements par lieu
+function defenseForcesHtml() {
+  const D = state.defense, v = D && D.view;
+  if (!D || !v) return '<p>Les corps de la Défense ne sont pas encore organisés.</p>';
+  const ids = defenseCorpsIds(), tot = { Q: 0, N: 0 };
+  for (const c of ids) for (const q of DEF_QS) tot[q] += D.staff[c][q] || 0;
+  let html = kpis([['Plafond d’effectifs', `${fmtP(D.cap.Q)} Q, ${fmtP(D.cap.N)} N`], ['Embauchés', `${fmtP(tot.Q)} Q, ${fmtP(tot.N)} N`],
+    ['Besoins du moment', `${fmtP(v.demand.Q)} Q, ${fmtP(v.demand.N)} N`], ['Besoins non couverts', fmtP(v.needs.filter(n => !n.covered).length), v.needs.some(n => !n.covered) ? 'neg' : '']]);
+  html += `<p>Les besoins se calculent chaque semaine d’après le pays (ports, postes frontière, cases qui pêchent, forêts exploitées). Le plafond fixe les agents que le Gouverneur autorise ; il se relève aux objectifs annuels du 1er octobre ou sur un dossier au Gouverneur.</p>`;
+  html += '<h3>Effectifs par corps</h3><table class="grid"><tr><th>Corps</th><th>Ministère</th><th>Besoin (Q / N)</th><th>Autorisé (Q / N)</th><th>Embauchés (Q / N)</th><th>En poste (Q / N)</th><th>Fonctionnement / mois</th></tr>';
+  const parts = defenseOpexParts();
+  for (const c of ids) {
+    const need = defenseSum(v.needs.filter(n => n.corps === c)), t = v.target[c], p = (v.present || {})[c] || { Q: 0, N: 0 };
+    html += `<tr><td>${esc(DEFENSE.corps[c].name)}</td><td>${bureauName(DEFENSE.corps[c].ministry)}</td><td>${fmtP(need.Q)} / ${fmtP(need.N)}</td><td>${fmtP(t.Q)} / ${fmtP(t.N)}</td><td>${fmtP(D.staff[c].Q)} / ${fmtP(D.staff[c].N)}</td><td>${fmtP(p.Q || 0)} / ${fmtP(p.N || 0)}</td><td>${fmt(parts[c] || 0)}</td></tr>`;
+  }
+  html += `<tr><th colspan="2">Total</th><td>${fmtP(v.demand.Q)} / ${fmtP(v.demand.N)}</td><td>${fmtP(D.cap.Q - v.left.Q)} / ${fmtP(D.cap.N - v.left.N)}</td><td>${fmtP(tot.Q)} / ${fmtP(tot.N)}</td><td></td><td>${fmt(defenseOpexMonth())}</td></tr></table>`;
+  html += '<h3>Ordre de priorité</h3><p>Quand le plafond ne suffit pas, les rangs du haut sont servis d’abord.</p><table class="grid"><tr><th>Rang</th><th>Besoins</th><th>Agents (Q / N)</th><th>Couverts</th><th></th></tr>';
+  D.order.forEach((r, i) => {
+    const ns = v.needs.filter(n => n.rankId === r), s = defenseSum(ns), ok = ns.filter(n => n.covered).length;
+    html += `<tr><td>${i + 1}. ${esc(DEFENSE.ranks[r].name)}</td><td>${fmtP(ns.length)}</td><td>${fmtP(s.Q)} / ${fmtP(s.N)}</td><td>${ns.length ? `${fmtP(ok)} sur ${fmtP(ns.length)}` : '—'}</td>`
+      + `<td>${i > 0 ? button('defense-rank', '↑', `data-rank="${r}" data-dir="-1" class="small"`) : ''} ${i < D.order.length - 1 ? button('defense-rank', '↓', `data-rank="${r}" data-dir="1" class="small"`) : ''}</td></tr>`;
+  });
+  html += '</table><h3>Détachements par lieu</h3>';
+  if (!v.needs.length) return html + '<p>Aucun besoin pour le moment.</p>';
+  html += '<table class="grid"><tr><th>Lieu</th><th>Corps</th><th>Agents requis (Q / N)</th><th>En poste (Q / N)</th><th>État</th></tr>';
+  for (const n of v.needs) {
+    const got = n.got || { Q: 0, N: 0 };
+    const st = !n.auth ? `Non couvert : plafond atteint${n.wait ? ` depuis ${fmtP(n.wait)} sem.` : ''}` : n.covered ? 'Au complet' : `Incomplet (${fmt((n.fill || 0) * 100)} %)`;
+    html += `<tr class="${n.covered ? '' : 'warn'}"><td>${esc(n.label)}</td><td>${esc(DEFENSE.corps[n.corps].name)}</td><td>${fmtP(n.staff.Q || 0)} / ${fmtP(n.staff.N || 0)}</td><td>${fmtP(got.Q)} / ${fmtP(got.N)}</td><td>${st}</td></tr>`;
+  }
+  return html + '</table>';
 }

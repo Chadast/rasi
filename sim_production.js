@@ -36,10 +36,12 @@ const rawPosts = (f, q, lvl = f.level || 1) => Math.round(FACILITIES[f.type].max
 // Un site sans emprise (forêt, palmeraie) est borné par la terre de sa case : la palmeraie par ses cueilleurs possibles, la forêt
 // par les bûcherons qu'elle nourrit durablement (rotation de 30 ans) ; les sites d'une même case se partagent la terre
 // Forêt qu'on peut couper : ce qui n'est pas en réserve (choix fondateur des forêts, Agriculture)
-const cuttableHa = c => Math.max(0, forestHa(c) - fxA('forestProtected') * forestHa0(c));
+// Lot R13a : la règle forestière (réserves, coupes réglées) n'existe que dans une case couverte par un poste de gardes forestiers
+const forestProtectedAt = c => forestRuleHeld(c) ? fxA('forestProtected') : 0;
+const cuttableHa = c => Math.max(0, forestHa(c) - forestProtectedAt(c) * forestHa0(c));
 // Coupe durable : en coupes réglées (politique) ou avec la Sylviculture (recherche), une exploitation ne grandit pas au-delà de ce
 // que la forêt rend sur sa rotation ; en exploitation libre, tant qu'il reste de quoi couper un an au nouveau niveau (on peut raser la case)
-const forestPolicy = f => hasRegrowth(f) ? 'silviculture' : chosenOption('agriculture', 'forets') === 'reglees' ? 'reglees' : 'libre';
+const forestPolicy = f => hasRegrowth(f) ? 'silviculture' : chosenOption('agriculture', 'forets') === 'reglees' && forestRuleHeld(cellOf(f)) ? 'reglees' : 'libre';
 function landPostsN(f) {
   if (f.type !== 'palm' && f.type !== 'logging') return Infinity;
   const c = cellOf(f), others = state.facilities.filter(x => x !== f && x.type === f.type && !x.ruin && x.x === f.x && x.y === f.y).reduce((t, x) => t + rawPosts(x, 'N'), 0);
@@ -524,21 +526,21 @@ function produce() {
         out *= y;
         if (fishRestNow()) { out = 0; f.fishCapped = true; f.blockers.push('repos biologique : la pêche est fermée en octobre (les pêcheurs sont payés)'); }
         else if (fxA('fishQuota') > 0 && out > 0) {
-          // Quota : la part de la pêcherie dans la prise permise de la case ; les gardes-pêche le font tenir (sinon, en partie)
+          // Quota : la part de la pêcherie dans la prise permise de la case ; les gardes-pêche de la Défense le font tenir dans les cases couvertes, à proportion de leur effectif
           const allow = fishAllowWeek(f) / GOODS.fish.tons;
           if (out > allow + 1e-9) {
-            const cov = clamp(efficiency('agriculture'), 0, 1), take = allow + (1 - cov) * (out - allow);
+            const cov = clamp(defenseCover('fishing', cf), 0, 1), take = allow + (1 - cov) * (out - allow);
             // Les pêcheurs en trop chôment : la pêcherie garde ceux qu'il faut pour la prise permise
             const n = f.workers.N || 0, keep = Math.min(n, Math.ceil(take / Math.max(1e-9, out / Math.max(1, n)) - 1e-9)), off = n - keep;
             if (off > 0) { f.workers.N = keep; free.N += off; state.facilityWorkers.N -= off; state.techIdle.N = (state.techIdle.N || 0) + off; }
             out = take; potential = take; f.fishCapped = true; // les pêcheurs en trop sont déjà rentrés : ils ne sont pas payés
-            f.blockers.push(`quota de pêche : ${fmt(allow * GOODS.fish.tons * 1000)} kg permis cette semaine${cov < 0.99 ? `, ${fmt(take * GOODS.fish.tons * 1000)} kg pris (quota tenu à ${fmt(cov * 100)} % : efficacité de l’Agriculture)` : ''}${off > 0 ? ` ; ${fmtP(off)} pêcheur${off > 1 ? 's' : ''} au chômage` : ''}`);
+            f.blockers.push(`quota de pêche : ${fmt(allow * GOODS.fish.tons * 1000)} kg permis cette semaine${cov < 0.99 ? `, ${fmt(take * GOODS.fish.tons * 1000)} kg pris (${cov <= 0 ? 'case non couverte par les Gardes-pêche : quota non tenu' : `quota tenu à ${fmt(cov * 100)} % : gardes-pêche en poste`})` : ''}${off > 0 ? ` ; ${fmtP(off)} pêcheur${off > 1 ? 's' : ''} au chômage` : ''}`);
           }
         }
       }
       if (f.type === 'logging') {
-        const open = Math.max(0, forestHa(cf) - fxA('forestProtected') * forestHa0(cf)); // les réserves forestières ne se coupent pas
-        out = Math.min(out * fxM('loggingOutput'), open * SPACE.forestTPerHa / GOODS.rawWood.tons / fxM('forestDepletion'));
+        const held = forestRuleHeld(cf), open = Math.max(0, forestHa(cf) - forestProtectedAt(cf) * forestHa0(cf)); // les réserves forestières ne se coupent pas
+        out = Math.min(out * (held ? fxM('loggingOutput') : 1), open * SPACE.forestTPerHa / GOODS.rawWood.tons / (held ? fxM('forestDepletion') : 1));
         if (open < 0.01 && forestHa(cf) >= 0.01) f.blockers.push('forêt en réserve : plus rien à couper hors de la réserve');
       }
       if (out > room + 1e-9) { full(); out = room; }
@@ -548,7 +550,7 @@ function produce() {
         if (f.fullWeeks >= TECH_IDLE_WEEKS) { f.techIdle = true; f.idleWhy = 'stock'; addLog(`${facilityName(f)} : ${fmt(TECH_IDLE_WEEKS)} semaines sans place pour sa production (stock du site plein), les ouvriers passent au chômage technique (non payés, postes gardés).`); }
       } else f.fullWeeks = 0;
       // La ressource : les hectares coupés disparaissent (sans sylviculture), le poisson pris sort du stock
-      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa * fxM('forestDepletion'); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
+      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa * (forestRuleHeld(cf) ? fxM('forestDepletion') : 1); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
       if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); F.wk = (F.wk || 0) + out * GOODS.fish.tons; }
     }
     d.stock[og] = (d.stock[og] || 0) + out;

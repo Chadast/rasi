@@ -61,8 +61,7 @@ function reassignLanding(except = null) {
   if (old !== except) for (const sh of state.ships) if (!sh.portId && sh.status !== 'done') sh.portId = old.depotId; // ils gardent leur destination
   state.extraPorts = [...(old !== except ? [old] : []), ...(state.extraPorts || []).filter(x => x !== best && x !== except)];
   state.port = best;
-  const d = depotById(best.depotId), customs = state.offices.find(o => o.type === 'customs');
-  if (customs) { customs.x = d.x; customs.y = d.y; }
+  const d = depotById(best.depotId);
   addLog(`${d.name} devient le port d’arrivée : navires sans autre destination, passagers, douane et réserve de charrettes.`);
 }
 function setPortVocation(depotId, vocation, good = null, on = true) {

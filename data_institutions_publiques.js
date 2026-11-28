@@ -16,9 +16,30 @@ const WORKS = {
   historyWeeks: 8,       // relevé hebdomadaire du corps : semaines gardées (page Corps des ouvriers)
   recallDecay: 0.1,      // renvoyés encore rappelables : −10 % par semaine
 };
+// Lot R13a : le ministère de la Défense. Quatre corps ; un détachement tient un poste ; les besoins sont calculés chaque semaine
+// (defenseNeeds, sim_defense.js), jamais saisis. Le plafond d'effectifs (Q, N) est autorisé par le Gouverneur.
+const DEFENSE = {
+  corps: {
+    customs: { name: 'Douanes', unit: 'brigade', staff: { Q: 1, N: 4 }, ministry: 'finance' },
+    fishing: { name: 'Gardes-pêche', unit: 'détachement', staff: { Q: 1, N: 4 }, ministry: 'agriculture', reach: 2,
+      boat: { sawnWood: 2, tools: 2 }, boatUpkeepT: 0.05 }, // la chaloupe en bois : à la construction, puis 0,05 t de planches par mois
+    forest: { name: 'Gardes forestiers', unit: 'poste', staff: { Q: 1, N: 2 }, ministry: 'agriculture', reach: 2 },
+    troops: { name: 'Troupes', unit: 'garnison', staff: { Q: 1, N: 6 }, ministry: 'defense' },
+  },
+  extendedBrigades: 2,  // un port agrandi (400 t par semaine) demande deux brigades
+  // Rangs de priorité, du premier servi au dernier ; le joueur change l'ordre (↑ ↓)
+  ranks: {
+    garrison: { name: 'Garnisons des postes frontière', corps: 'troops' },
+    customsArrival: { name: 'Douane du port d’arrivée', corps: 'customs' },
+    customsBorder: { name: 'Douane des postes frontière', corps: 'customs' },
+    customsPort: { name: 'Douane des autres ports', corps: 'customs' },
+    fishing: { name: 'Gardes-pêche', corps: 'fishing' },
+    forest: { name: 'Gardes forestiers', corps: 'forest' },
+  },
+  raiseWeeks: 8,        // un besoin non couvert depuis 8 semaines : dossier au Gouverneur (relèvement du plafond)
+};
 // Pêche (choix fondateurs revus, lot 3) : quotas tenus par des gardes-pêche, repos biologique ; bancs de poisson à l'Agriculture
 const FISHING = {
-  guardsPerCell: { Q: 1 },  // quotas : un garde-pêche (ouvrier qualifié) par case qui pêche, payé par l'Agriculture
   recoveryShare: 0.5,       // quotas : sous la moitié du banc, la prise permise est la moitié de ce qu'il se refait (il remonte)
   restMonth: 9,             // repos biologique : la pêche est fermée en octobre (0 = janvier)
   collapsedBelow: 0.25,     // banc effondré : sous le quart de son équilibre (les filets rapportent moitié moins)
@@ -287,15 +308,15 @@ const FOUNDING_CHOICES = {
   agriculture: {
     forets: { name: 'Forêts', default: 'libre', options: {
       libre:   { name: 'Exploitation libre', text: 'On coupe ce qu’il faut : la forêt recule au rythme des coupes, et une exploitation peut s’agrandir jusqu’à raser sa case (tant qu’il reste un an de coupe).' },
-      reglees: { name: 'Coupes réglées', text: 'Des coupes mesurées : 15 % de bois en moins, la forêt recule deux fois moins vite, et une exploitation ne s’agrandit pas au-delà de ce que la forêt de sa case rend sur 30 ans.', loggingOutput: 0.85, forestDepletion: 0.5 },
-      reserves:{ name: 'Réserves forestières', text: 'Un tiers de la forêt de chaque case est mis en réserve et ne se coupe jamais : les exploitations ne s’agrandissent que sur les deux tiers qui restent.', forestProtected: 1 / 3 },
+      reglees: { name: 'Coupes réglées', text: 'Des coupes mesurées : 15 % de bois en moins, la forêt recule deux fois moins vite, et une exploitation ne s’agrandit pas au-delà de ce que la forêt de sa case rend sur 30 ans. Chaque case qui a une exploitation doit être couverte par un poste de Gardes forestiers de la Défense (1 Q et 2 N, deux cases alentour) ; dans une case non couverte, la règle ne s’applique pas.', loggingOutput: 0.85, forestDepletion: 0.5 },
+      reserves:{ name: 'Réserves forestières', text: 'Un tiers de la forêt de chaque case est mis en réserve et ne se coupe jamais : les exploitations ne s’agrandissent que sur les deux tiers qui restent. Chaque case qui a une exploitation doit être couverte par un poste de Gardes forestiers de la Défense (1 Q et 2 N, deux cases alentour) ; dans une case non couverte, la réserve n’existe pas.', forestProtected: 1 / 3 },
     } },
     // Pêche (lot 3) : chaque case côtière a son banc. intro : les repères, montrés à la cérémonie au-dessus des options.
     peche: { name: 'Zones de pêche', default: 'libre',
       intro: 'Repères : chaque côté de mer d’une case porte 120 t de poisson à l’équilibre et se refait de 3 t par mois au plus (le plus vite à moitié plein). Une pêcherie de 4 pêcheurs prend 450 kg par mois. Sous la moitié du banc, les filets rapportent moins (à un quart, la moitié) ; si les pêcheries d’une case peuvent prendre plus de 6 t par mois et par côté, le banc s’effondre et met environ 4 ans à revenir à moitié.',
       options: {
       libre:  { name: 'Pêche libre', text: 'Rien n’est contrôlé : chaque pêcherie prend ce qu’elle peut, et un banc trop pêché peut s’effondrer.' },
-      quotas: { name: 'Quotas', text: 'Chaque case pêche au plus sa prise soutenable (3 t par mois par côté ; moins tant que le banc est sous la moitié, pour qu’il remonte), partagée entre ses pêcheries ; les pêcheurs en trop chôment. Il faut un garde-pêche (Q) par case qui pêche, payé par l’Agriculture. Le quota est tenu à proportion de l’efficacité de l’Agriculture (gardes en poste, budget, bureaux) : à 75 %, un quart de ce qui dépasse le quota est pêché quand même.', fishQuota: 1 },
+      quotas: { name: 'Quotas', text: 'Chaque case pêche au plus sa prise soutenable (3 t par mois par côté ; moins tant que le banc est sous la moitié, pour qu’il remonte), partagée entre ses pêcheries ; les pêcheurs en trop chôment. Il faut un détachement des Gardes-pêche de la Défense (1 Q et 4 N, une chaloupe) pour couvrir les cases à deux cases ou moins de sa base. Le quota n’est tenu que dans les cases couvertes, à proportion des gardes en poste : à 75 %, un quart de ce qui dépasse le quota est pêché quand même ; dans une case non couverte, il n’est pas tenu.', fishQuota: 1 },
       repos:  { name: 'Repos biologique', text: 'La pêche est fermée chaque année en octobre : aucune prise ce mois-là, les pêcheries paient leurs pêcheurs sans rien prendre. Le banc se refait 30 % plus vite : par côté, environ 4,3 t par mois de pêche restent soutenables au lieu de 3. Pas de gardes, mais rien n’empêche l’effondrement si l’on pêche trop.', fishRest: 1, fishRegrowth: 1.3 },
     } },
   },
@@ -374,16 +395,16 @@ const ENDOWMENT_LEGACY = [
 const OFFICE_TYPES = {
   prefecture: { name: 'Préfecture', short: 'P', ministry: 'interior', opexMonth: 1750, staff: { D: 1, Q: 3, N: 5 }, fullKm: 8, zeroKm: 15 },
   police: { name: 'Poste de police', short: 'G', ministry: 'interior', opexMonth: 900, staff: { Q: 1, N: 6 }, fullKm: 5, zeroKm: 10 },
-  // Avant-poste : un chef Q, six miliciens N, entretien ; tenu par la Défense
-  outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 1200, staff: { Q: 1, N: 6 }, fullKm: 5, zeroKm: 10 },
+  // Avant-poste (R13a) : l'entretien du poste seulement (440 par mois) ; la garnison (Troupes) et la brigade des Douanes sont des
+  // corps de la Défense (DEFENSE), recrutés et payés par elle. La douane du port n'est plus un bureau : c'est une brigade (DEFENSE.corps.customs)
+  outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 440, staff: {}, fullKm: 5, zeroKm: 10 },
   // Services sans portée de couverture (administration minimale du cahier des charges)
-  customs: { name: 'Douane du port', short: 'D', ministry: 'finance', opexMonth: 560, staff: { Q: 1, N: 4 }, noCoverage: true },
   cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
   civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
   dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, noCoverage: true },
 };
 // Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
-const START_OFFICES = ['prefecture', 'police', 'customs'];
+const START_OFFICES = ['prefecture', 'police'];
 const ADMIN_SCHEDULE = [
   { year: 2, type: 'cadastre' },
   { year: 3, type: 'civil' },
@@ -422,14 +443,14 @@ const BLOCKED_WITHOUT_HQ = {
 // staff : postes permanents payés au salaire de référence ; offices : bureaux sur le territoire ; carts : charretiers
 // effect : ce qu'un budget insuffisant dégrade (part financée f entre 0 et 1)
 const MINISTRY_OPEX = {
-  finance:  { label: 'Trésor, perception de l’impôt et douane', staff: { D: 1, Q: 1 }, offices: true, effect: 'Perception de l’impôt', floor: 0.7 },
+  finance:  { label: 'Trésor et perception de l’impôt (la douane est une brigade de la Défense)', staff: { D: 1, Q: 1 }, offices: true, effect: 'Perception de l’impôt', floor: 0.7 },
   works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
   interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
-  defense:  { label: 'Avant-postes de la frontière', offices: true, effect: 'Portée des avant-postes', floor: 0 },
+  defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
-  agriculture: { label: 'Gardes-pêche (quotas de pêche)', fishGuards: true, effect: 'Respect des quotas de pêche', floor: 0 },
+  agriculture: { label: 'Aucun service propre : les gardes-pêche et les gardes forestiers sont des corps de la Défense', effect: 'Aucun', floor: 0 },
   economy:  { label: 'Formation des ouvriers qualifiés (bourses et formateurs)', training: true, effect: 'Formation', floor: 0 },
   mines:    { label: 'Service des mines : équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
   industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
@@ -634,5 +655,5 @@ const MINISTRIES = {
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
   health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
-  defense: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]]],
+  defense: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['État des forces', ['@fn:defenseForces']]]]],
 };

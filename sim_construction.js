@@ -45,7 +45,7 @@ function moveInQueue(p, dir) {
 // Besoin mensuel de fonctionnement d'un ministère
 function opexNeed(id) {
   const o = MINISTRY_OPEX[id];
-  if (!o || !ministryActive(id)) return 0;
+  if (!o || (!ministryActive(id) && id !== 'defense')) return 0; // la Défense paie ses corps dès 1860, avant son siège
   let m = 0;
   const live = founded(id); // v3 : un ministère non fondé n'a ni personnel ni équipes (il ne paie que ses ouvrages)
   if (o.staff && live) for (const q in o.staff) m += o.staff[q] * WAGES[q];
@@ -56,7 +56,7 @@ function opexNeed(id) {
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
-  if (o.fishGuards && fxA('fishQuota') > 0) m += fishedCells().length * Object.entries(FISHING.guardsPerCell).reduce((t, [q, k]) => t + k * WAGES[q], 0); // gardes-pêche
+  if (o.defense) m += defenseOpexMonth(); // lot R13a : salaires des quatre corps, entretien des postes et des chaloupes
   if (o.training) m += trainingMonthCost(); // lot R6 : bourses des stagiaires et formateurs, payés aux ménages
   if (o.camps) m += pavedKm() * ROAD.pavedUpkeepPerKmMonth;
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);

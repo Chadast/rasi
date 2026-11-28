@@ -111,9 +111,10 @@ function importQuote(good, qty, route = null, portId = null, standing = false) {
   const tons = qty * g.tons + foodUnits * GOODS.food.tons;
   const value = qty * g.importPrice * (sellsAt(r, good) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1) + foodValue; // droit de transit compris
   const freight = tons * routeFreight(r, P);
-  const customs = (value + freight) * customsFor(r, good);
+  // Lot R13a : une douane incomplète perd ses droits à proportion des agents qui manquent (contrebande) : l'importateur ne les paie pas non plus
+  const customsFull = (value + freight) * customsFor(r, good), customs = customsFull * customsKept(ROUTES[r].mode === 'land' ? 'border' : P.depotId);
   return {
-    route: r, tons, value, freight, customs, foodUnits, foodValue,
+    route: r, tons, value, freight, customs, customsLost: customsFull - customs, foodUnits, foodValue,
     ships: Math.max(1, Math.ceil(tons / IMPORT.shipCapacityT)),
     cost: value + freight + customs,
     orderWeeks: standing ? 0 : orderWeeks(r),
@@ -140,6 +141,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
     state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: q.orderWeeks > 0 && !land ? 'order' : 'sea', orderUntil: state.day + q.orderWeeks * 7, route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty, ...(extra || {}) });
   }
   flow('customs', q.customs);
+  if (q.customsLost > 0) flow('customsLost', q.customsLost);
   if (!g.migrants) gflow(good, owner === 'private' || (extra && extra.forTraders) ? 'importPrivate' : 'importState', qty);
   if (owner === 'state') { state.pendingImports += q.cost; flow('goldOutState', q.value + q.freight); }
   else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); sndDetail('Importations (marchandise, fret, douane)', -q.cost); }
