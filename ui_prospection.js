@@ -7,7 +7,8 @@ const campaignForm = c => `<p data-camp-box>Campagne de reconnaissance autour de
 // Un nom de case qui ouvre sa fiche détaillée (et la choisit sur la carte)
 const cellLink = c => `<a href="#" data-action="cell-detail" data-x="${c.x}" data-y="${c.y}">${cellName(c)}</a>`;
 // Un lien vers une page de la prospection (Mines, Prospection)
-const prospectGo = (page, text) => `<a href="#" data-action="goto" data-id="mines" data-sec="Prospection" data-sub="${page}">${text}</a>`;
+const PROSPECT_PAGES = { 'Prospection': 'Prospection et campagnes', 'Campagnes': 'Prospection et campagnes', 'Cases à étudier': 'Cases à étudier et gisements reconnus', 'Gisements reconnus': 'Cases à étudier et gisements reconnus' };
+const prospectGo = (page, text) => `<a href="#" data-action="goto" data-id="mines" data-sec="Prospection" data-sub="${PROSPECT_PAGES[page]}">${text}</a>`;
 // Gisements reconnus (Mines › Prospection) : gisement, case, taille, exploitation
 function depositsHtml() {
   const known = state.cells.filter(c => c.found);

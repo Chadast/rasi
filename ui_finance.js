@@ -39,7 +39,7 @@ function financeSummary() {
   if (state.arrears > 0.5) html += row('<span class="warn">Arriérés de salaires et de fonctionnement</span>', `<span class="warn">${fmt(state.arrears)}</span>`);
   if (state.penaltiesDue > 0.5) html += row('<span class="warn">Pénalités commerciales dues</span>', `<span class="warn">${fmt(state.penaltiesDue)}</span>`);
   if (state.reserve && state.reserve.agency) { const lost = Object.values(state.reserve.goods).reduce((t, r) => t + (r.year && r.year.y === gameDate().getUTCFullYear() ? r.year.lostValue : 0), 0);
-    html += row('Réserve stratégique (valeur d’achat)', `${fmt(reserveValue())}${lost >= 0.5 ? ` <small>(pertes de stockage de l’année : ${fmt(lost)})</small>` : ''} ${goBtn('Réserve', 'commerce', 'Réserve stratégique')}`); }
+    html += row('Réserve stratégique (valeur d’achat)', `${fmt(reserveValue())}${lost >= 0.5 ? ` <small>(pertes de stockage de l’année : ${fmt(lost)})</small>` : ''} ${goBtn('Réserve', 'commerce', 'Stocks de l’État', 'Réserve stratégique')}`); }
   { const entCash = Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0) + state.snd.cash + (state.snt ? state.snt.cash : 0);
     html += row('Trésor et entreprises publiques ensemble', `${fmt(state.treasury + entCash)} <small>(entreprises : ${fmt(entCash)})</small> ${goBtn('Veille économique', 'holdings')}`); }
   { const y = gdpYear(), debt = publicDebt(), spend = publicSpendingYear();
@@ -111,8 +111,7 @@ function financeSummary() {
     for (const r of hist) html += `<tr><td>${shortDate(r.day - 7)}</td><td>${fmtSigned(r.net)}</td><td>${fmtSigned(-(r.capex || 0))}</td><td>${fmtSigned(r.borrowed || 0)}</td><td>${fmt(r.treasury)}</td></tr>`;
     html += '</table>';
   } else html += note('Pas encore de semaine écoulée.');
-
-  html += treasuryDefaultHtml();
+  // Lot R11 : le défaut du Trésor n'est plus une page ; il s'affiche au Résumé quand il arrive (SEC_FN.treasuryDefault)
   return html;
 }
 
@@ -185,7 +184,7 @@ function capCardHtml(key) {
     + H.slice().reverse().map(r => `<tr><td>${r.year}</td><td>${WORKS_CAP_MODES[r.mode] || ''}</td><td>${fmt(r.cap)}</td><td>${fmt(r.spent)}</td><td>${r.cap > 0 ? fmt(r.spent / r.cap * 100) + ' %' : ''}</td></tr>`).join('') + '</table>';
   return html + note(key === 'research'
     ? 'Le plafond compte ce que les programmes de recherche coûtent sur l’année civile (salaires des équipes et biens des essais). Plafond atteint : aucun nouveau programme, les programmes en cours sont suspendus et leurs équipes rendues ; ils reprennent au 1er janvier. L’apprentissage issu de la production ne coûte rien et continue.'
-    : 'Le plafond compte ce que la réserve stratégique achète sur l’année civile (une dépense en capital). Plafond atteint : elle n’achète plus avant le 1er janvier ; ses déblocages en cas de rupture ou de famine ne sont jamais limités. Elle se règle au Commerce › Réserve stratégique.');
+    : 'Le plafond compte ce que la réserve stratégique achète sur l’année civile (une dépense en capital). Plafond atteint : elle n’achète plus avant le 1er janvier ; ses déblocages en cas de rupture ou de famine ne sont jamais limités. Elle se règle au Commerce › Stocks de l’État › Réserve stratégique.');
 }
 // Finances › Budget › Plafonds annuels : les quatre plafonds, chacun aux trois modes
 function annualCapsHtml() {
@@ -211,7 +210,7 @@ function treasuryDefaultHtml() {
     if (t.length) html += `<p>Fonds disponibles pour la reprise : <b>${fmt(Math.max(0, resumeFunds()))}</b> <small>(trésorerie ${fmt(state.treasury)}, moins arriérés et pénalités dues, moins une réserve de ${fmt(BUDGET.resumeMonths)} mois de dépenses récurrentes)</small>. Le plus ancien, ${t[0].name}, reprend quand ils couvrent ${fmt(projectMonthNeed(t[0]))}.</p>`;
   }
   if (causes.length || held.length) html += `<p>Libérer des ressources : ${button('goto', 'Budgets des ministères', 'data-id="finance" data-sec="Budget"')} ${button('goto', 'File des chantiers', 'data-id="construction" data-page="Projets"')} ${button('goto', 'Dette', 'data-id="finance" data-sec="Dette"')}</p>`;
-  html += note('Défaut du Trésor : il ne peut plus payer une dépense (dépenses en capital sans financement, salaires et fonctionnement, pénalités commerciales, mensualités d’un prêt). À l’entrée en défaut, la partie se met en pause et cette page s’ouvre, une seule fois par épisode : la pause revient seulement après un retour à la solvabilité. Les chantiers publics sont suspendus un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + ' ; un chantier suspendu garde son avancement, ne paie ni ouvriers ni vivres, et rien de nouveau ne démarre. Ils reprennent seuls, le plus ancien d’abord, quand les fonds couvrent un mois de leurs dépenses au-delà d’une réserve d’un mois de dépenses récurrentes.');
+  html += note('Défaut du Trésor : il ne peut plus payer une dépense (dépenses en capital sans financement, salaires et fonctionnement, pénalités commerciales, mensualités d’un prêt). À l’entrée en défaut, la partie se met en pause et le Résumé des Finances s’ouvre, une seule fois par épisode : la pause revient seulement après un retour à la solvabilité. Les chantiers publics sont suspendus un ministère par semaine, dans cet ordre : ' + STOP_ORDER.map(bureauName).join(', ') + ' ; un chantier suspendu garde son avancement, ne paie ni ouvriers ni vivres, et rien de nouveau ne démarre. Ils reprennent seuls, le plus ancien d’abord, quand les fonds couvrent un mois de leurs dépenses au-delà d’une réserve d’un mois de dépenses récurrentes.');
   return html;
 }
 // Entrée en défaut du Trésor (appelée par la simulation, une fois par épisode) : pause, et la page du défaut aux Finances
@@ -220,8 +219,8 @@ function treasuryDefaultAlarm(causes) {
   ui.project = null; ui.enterprise = null; ui.cellView = null; ui.fullscreen = false;
   ui.bureau = 'finance'; ui.tab = 0;
   ui.portfolio = ui.portfolio || {}; ui.portfolio.finance = 'finance';
-  ui.secs.finance = 'Trésor';
-  ui.subs = ui.subs || {}; ui.subs['finance|Trésor'] = 'Défaut du Trésor';
+  ui.secs.finance = 'Secrétariat général';
+  ui.subs = ui.subs || {}; ui.subs['finance|Secrétariat général'] = 'Résumé';
   toast(`Défaut du Trésor : partie en pause. ${causes[0][0].toUpperCase() + causes[0].slice(1)}.`);
 }
 // Ventes d'un bien en une ligne (fiche de site, case) : le mois écoulé, l'invendu
@@ -339,7 +338,7 @@ function gdpHtml() {
   html += row('PIB par habitant', fmt(pop ? y / pop : 0) + ' par an');
   if (!hqBuilt('economy')) return html + '</table>' + `<p><span class="stamp">Bloqué</span> Ni vérification par les revenus, ni PIB par produit, par secteur ou par ministère tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
   html += row('Vérification par les revenus', `${fmt(yi)} <small>(écart ${fmtSigned(yi - y)} : salaires dus non payés, ou arriérés payés)</small>`);
-  html += row('Ratios des finances publiques', `dette et dépenses publiques en % du PIB ${goBtn('Finances', 'finance', 'Secrétariat général', 'Synthèse')}`);
+  html += row('Ratios des finances publiques', `dette et dépenses publiques en % du PIB ${goBtn('Finances', 'finance', 'Secrétariat général', 'Résumé')}`);
   html += '</table>';
   if (state.gdpParts && state.gdpIncome) {
     const P = state.gdpParts, I = state.gdpIncome, m = WEEKS_PER_MONTH;

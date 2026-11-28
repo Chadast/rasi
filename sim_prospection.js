@@ -124,7 +124,7 @@ function finishStudy(s) {
   c.studied = true;
   c.studies = (c.studies || 0) + 1;
   const missed = cellHash(state.seed, c.x, c.y, 200 + c.studies) < SURVEY.study.miss;
-  const go = goTo('mines', 'Prospection', 'Gisements reconnus');
+  const go = goTo('mines', 'Prospection', 'Cases à étudier et gisements reconnus');
   if (c.deposit && !missed) {
     c.found = c.deposit;
     c.foundSize = c.depositSize || 'medium';
@@ -173,7 +173,7 @@ function prospectWeek() {
       k.status = 'done'; k.endDay = state.day;
       const msg = `Campagne de reconnaissance ${k.name} terminée : ${fmt(k.cells.length)} case${k.cells.length > 1 ? 's' : ''}, ${k.hints ? `${fmt(k.hints)} avec des indices (dont ${fmt(k.strong)} fort${k.strong > 1 ? 's' : ''}), à étudier` : 'aucun indice'}.`;
       addLog(msg);
-      pushEvent('camp:' + k.id, 2, msg, goTo('mines', 'Prospection', 'Cases à étudier'));
+      pushEvent('camp:' + k.id, 2, msg, goTo('mines', 'Prospection', 'Cases à étudier et gisements reconnus'));
     }
   }
   P.idleTeams = teams;

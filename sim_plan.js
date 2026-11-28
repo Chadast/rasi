@@ -348,7 +348,7 @@ function objSteps(o, taken) {
     case 'relation': out.push(actionStep('rel:' + a, `Une mission auprès de ${MARKETS[a].name}, et des livraisons tenues`, 'Relations extérieures › Missions')); break;
     case 'tech': out.push(actionStep('tech:' + a, `Programme de recherche « ${TECHS[a].name} »${ministryActive('research') ? '' : ' (il faut d’abord le Bureau de la recherche)'}`, 'Recherche › Arbres')); break;
     case 'prospect': out.push(actionStep('prospect', `Campagne de reconnaissance${prospectState().teams ? '' : ' (former d’abord une équipe de prospection)'}`, 'Mines › Prospection')); break;
-    case 'study': { const [x, y] = String(a).split(',').map(Number); out.push(actionStep('study:' + a, `Lancer l’étude détaillée de ${cellName(cellAt(x, y))}`, 'Mines › Cases à étudier')); break; }
+    case 'study': { const [x, y] = String(a).split(',').map(Number); out.push(actionStep('study:' + a, `Lancer l’étude détaillée de ${cellName(cellAt(x, y))}`, 'Mines › Prospection › Cases à étudier et gisements reconnus')); break; }
     case 'building': {
       const b = buildingParts(a), here = p => !b.at || (p.x === b.x && p.y === b.y);
       const busy = state.projects.find(p => p.type === b.type && here(p) && ['active', 'queued', 'planned'].includes(p.status));

@@ -274,7 +274,7 @@ const PROJECTS = {
     materials: { sawnWood: 5, rawWood: 5 }, labor: { N: { monthMen: 10, max: 5 }, Q: { monthMen: 2, max: 2 } }, effect: { market: { depots: 2 } } },
   // Lot R8, partie 4 : l'agence de la réserve stratégique (sans elle, pas de réserve), du Commerce
   reserveAgency: { cat: 'administration', name: 'Agence de la réserve stratégique', ministry: 'commerce', site: 'town',
-    description: 'L’agence qui gère la réserve stratégique nationale : elle achète, garde et débloque les stocks de l’État (Commerce › Réserve stratégique). Sans elle, pas de réserve ; elle ouvre au catalogue les entrepôts de réserve, un par bien.',
+    description: 'L’agence qui gère la réserve stratégique nationale : elle achète, garde et débloque les stocks de l’État (Commerce › Stocks de l’État › Réserve stratégique). Sans elle, pas de réserve ; elle ouvre au catalogue les entrepôts de réserve, un par bien.',
     materials: { bricks: 15, sawnWood: 15, limestone: 10, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } }, effect: { reserveAgency: true } },
   hqTransport: { cat: 'administration', name: 'Capitainerie et bureau des transports', ministry: 'transport', site: 'coast', hq: true,
     description: 'Capitainerie et bureau des transports : quais et charrettes à plein régime.',

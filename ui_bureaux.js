@@ -5,7 +5,7 @@
 const goBtn = (label, id, sec, sub, page, filter) => button('goto', label, Object.entries({ id, sec, sub, page, filter })
   .filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ') + ' class="small"');
 // La page du marché du travail (où qu'elle vive)
-const laborLink = label => goBtn(label, 'economy', 'Emploi', 'Par compétence');
+const laborLink = label => goBtn(label, 'economy', 'Emploi', 'Vue d’ensemble');
 // Budget d'un ministère, dans son Résumé : le fonctionnement se règle aux Finances, les chantiers se suivent aux Chantiers
 function totalsHtml(id) {
   const projs = topProjects().filter(p => p.ministry === id && !selfBuilt(p));
@@ -33,7 +33,7 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
     if (part === '@opex') { out.push(`<div class="sec-wide"><h3>Fonctionnement (OPEX)</h3>${opexHtml(id)}</div>`); continue; }
     if (part === '@capex') { out.push(`<div class="sec-wide"><h3>Chantiers portés (CAPEX)</h3>${capexHtml(id)}</div>`); continue; }
     if (part === '@reforms') { if (BUREAU_REFORMS[id]) out.push(`<div class="sec-wide">${BUREAU_REFORMS[id]()}</div>`); continue; }
-    if (part.startsWith('@fn:')) { const [fn, ...arg] = part.slice(4).split(':'); out.push(`<div${WIDE_FN.has(fn) ? ' class="sec-wide"' : ''}>${SEC_FN[fn](id, arg.join(':'))}</div>`); continue; }
+    if (part.startsWith('@fn:')) { const [fn, ...arg] = part.slice(4).split(':'), h = SEC_FN[fn](id, arg.join(':')); if (h) out.push(`<div${WIDE_FN.has(fn) ? ' class="sec-wide"' : ''}>${h}</div>`); continue; }
     if (part === '@watch') { out.push(`<div class="sec-wide">${watchHtml(id)}</div>`); continue; }
     const [src, title] = part.includes(':') ? part.split(/:(.+)/) : [id, part];
     const sec = viewOf(src).sections.get(title);
@@ -55,7 +55,7 @@ function ministryHtml(host) {
   ui.portfolio = ui.portfolio || {};
   const id = ports.includes(ui.portfolio[host]) ? ui.portfolio[host] : host;
   const b = BUREAUS.find(x => x.id === host), secs = SECRETARIATS[id];
-  const cur = secs.find(([n]) => n === ui.secs[id]) ? ui.secs[id] : secs[0][0];
+  const cur = secs.find(([n]) => n === ui.secs[id]) ? ui.secs[id] : secs.find(([n]) => n === SEC_RENAMED[id + '|' + ui.secs[id]]) ? SEC_RENAMED[id + '|' + ui.secs[id]] : secs[0][0];
   const n = ports.reduce((t, p) => t + visibleDossiers(p).length, 0);
   const portTabs = ports.length > 1 ? `<nav class="portfolios"><span>Portefeuilles</span>${ports.map(p => { const k = visibleDossiers(p).length + (p === 'commerce' || (p === host && host === 'commerce') ? licPending().length : 0);
     return `<button data-action="open-portfolio" data-id="${host}" data-pid="${p}" class="${p === id ? 'active' : ''}">${bureauName(p)}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`; }).join('')}`
@@ -67,7 +67,7 @@ function ministryHtml(host) {
       + (p ? `${PROJECTS[type].name} : <a href="#" data-action="open-project" data-id="${p.id}">${statusText(p)}</a>` : button('prepare', `Préparer : ${PROJECTS[type].name.toLowerCase()}`, `data-type="${type}"`)) + '</p>';
   }
   const tabs = secs.map(([name]) => {
-    const k = visibleDossiers(id).filter(d => DOSSIER_SEC[d.type] === name).length + (name === 'Licences d’importation' ? licPending().length : 0);
+    const k = visibleDossiers(id).filter(d => DOSSIER_SEC[d.type] === name).length + (name === 'Importations' ? licPending().length : 0);
     return `<button data-action="open-sec" data-id="${id}" data-sec="${name}" class="${name === cur ? 'active' : ''}">${name}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`;
   }).join('');
   // Seconde rangée : les pages de la direction ouverte (s'il y en a plusieurs)
@@ -336,7 +336,7 @@ function governorLicensesHtml() {
   const L = (state.licenses || []).filter(l => l.status === 'pending');
   if (!L.length) return '';
   const value = L.reduce((t, l) => t + importQuote(l.good, l.qty).cost, 0);
-  return `<p><b>${fmt(L.length)} licence${L.length > 1 ? 's' : ''} d’importation en attente au Commerce</b> (${L.map(l => GOODS[l.good].name.toLowerCase()).filter((x, i, a) => a.indexOf(x) === i).join(', ')} ; ${fmt(value)} de sortie d’or). ${goBtn('Trancher au Commerce', 'commerce', 'Licences d’importation')}</p>`;
+  return `<p><b>${fmt(L.length)} licence${L.length > 1 ? 's' : ''} d’importation en attente au Commerce</b> (${L.map(l => GOODS[l.good].name.toLowerCase()).filter((x, i, a) => a.indexOf(x) === i).join(', ')} ; ${fmt(value)} de sortie d’or). ${goBtn('Trancher au Commerce', 'commerce', 'Importations', 'Licences d’importation')}</p>`;
 }
 function governorSummary() {
   let html = alertsHtml();
@@ -455,6 +455,11 @@ function sparkline(values, color = 'var(--ink)') {
   return `<svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+// Économie › Séries (lot R11) : une page, le thème se choisit dedans
+function seriesPageHtml() {
+  const i = Math.min(Math.max(0, Math.round(ui.seriesTheme || 0)), SERIES_THEMES.length - 1);
+  return '<nav class="sub-tabs">' + SERIES_THEMES.map(([theme], k) => button('series-theme', theme, `data-i="${k}" class="${k === i ? 'active' : ''}"`)).join('') + '</nav>' + seriesHtml(i);
+}
 function seriesHtml(i) {
   const h = state.history, [theme, charts] = SERIES_THEMES[i];
   if (!h.length) return `<h3>${theme}</h3>` + note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');

@@ -557,3 +557,82 @@ const OBJECTIVES = {
   study:        { name: 'Étude détaillée', ministry: 'mines', sense: 'done' },
   building:     { name: 'Bâtiment achevé', sense: 'done' },
 };
+
+// Lot R11 : les ministères en données. Un ministère = ses directions ; une direction = ses pages ; une page = ses parties, lues l'une sous l'autre
+// comme un dossier. Une partie est le titre d'une section de la vue du ministère, « ministère:titre » (la section d'un autre ministère), ou « @… » :
+// @kpis, @dossiers, @totals, @opex, @capex, @reforms, @watch, ou @fn:nom[:argument] (SEC_FN, ui_secretariats.js). Une direction à une seule page garde
+// le nom de la direction. Une page n'est jamais découpée en plusieurs : pour en ajouter une, l'écrire ici (ui_bureaux.js, secretariatPage, la montre).
+// « Plafonds annuels » est ENT_CAP_PAGE (sim_finance.js) : les liens du jeu l'écrivent par cette constante.
+const MINISTRY_HEAD = ['@kpis', '@dossiers', '@totals'];
+const directionEntry = (m, d) => [d.name, [[d.name, ['@fn:dirSites:' + m + ':' + d.id,
+  ...(d.id === 'fisheries' ? ['@fn:fishBanks'] : []), ...(d.id === 'livestock' ? ['@fn:herdCounter'] : []),
+  '@fn:dirProjects:' + m + ':' + d.id, '@fn:dirResearch:' + m + ':' + d.id]]]];
+const MINISTRIES = {
+  finance: [
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@fn:treasuryDefault', 'Synthèse', '@totals', '@fn:priceIndexLine']]]],
+    ['Trésor', [['Trésorerie', ['Projection sur 5 ans', 'Flux de trésorerie (4 semaines)']], ['Salaires et prix', ['Salaires et prix']]]],
+    ['Or et balance des paiements', [['Balance des paiements', ['Balance des paiements']], ['Audit de la monnaie', ['Audit de la monnaie']]]],
+    ['Budget', [['Recettes', ['Recettes']], ['Dépenses', ['Dépenses']], ['Fonctionnement', ['@opex']], ['Plafonds annuels', ['@fn:annualCaps']]]],
+    ['Dette', [['Dette', ['Dette', 'Pénalités commerciales']]]],
+    ['Fiscalité et douanes', [['Taux et droits', ['Taux et droits', '@fn:customs']]]],
+  ],
+  economy: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview', '@fn:empSkills']], ['Par employeur et par secteur', ['@fn:empEmployers', '@fn:empSectors']], ['Formation', ['@fn:empTraining']]]],
+    ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Demande de la construction', ['@fn:constructionDemand']], ['Structure des coûts', ['@fn:costStructure']], ['Chaîne de prix', ['@fn:priceChain']]]],
+    ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier, alimentation et indice des prix', ['Panier (par mois)', 'Alimentation', 'finance:Indice des prix']]]],
+    ['Séries', [['Séries', ['@fn:series']]]],
+    ['Secteur privé', [['Secteur privé', ['@fn:privateHealth', '@fn:privateSignals']]]],
+  ],
+  commerce: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Importations', [['Commande spéciale', ['Commande spéciale']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
+    ['Stocks de l’État', [['Société nationale', [DISTRIBUTION.name]], ['Réserve stratégique', ['@fn:reserve']]]],
+    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
+    ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']]]],
+  ],
+  transport: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Ports et navires', [['Ports', ['commerce:Ports']], ['Navires', ['commerce:Navires']]]],
+    ['Entrepôts', [['Entrepôts', ['commerce:Entrepôts']], ['Stocks par bien', ['commerce:Stocks par entrepôt']]]],
+    ['Transport', [['Charrettes', ['@fn:carts']], ['Flux en cours', ['commerce:Flux en cours']]]],
+  ],
+  industry: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d))],
+  mines: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ...DIRECTIONS.mines.map(d => directionEntry('mines', d)),
+    ['Prospection', [['Prospection et campagnes', ['@fn:prospectTeam', '@fn:prospectCampaigns']], ['Cases à étudier et gisements reconnus', ['@fn:prospectStudies', '@fn:deposits']]]],
+  ],
+  holdings: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Entreprises publiques', [['Entreprises publiques', ['@fn:holdings']]]],
+    ['Comptes annuels', [['Comptes annuels', ['@fn:accounts']]]],
+    ['Politique du capital', [['Politique du capital', ['@fn:capitalPolicy']], ['Répartition annuelle', ['@fn:annualPayouts']]]],
+    ['Friches', [['Friches', ['@fn:holdingsFriches']]]],
+  ],
+  works: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Plafond de dépense', ['@fn:worksCapLink']]]],
+    ['Routes', [['Routes', ['@fn:roads']]]],
+    ['Camps', [['Camps', ['@fn:camps']]]],
+    ['Corps des ouvriers', [['Corps des ouvriers', ['@fn:corps']]]],
+  ],
+  interior: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Population', ['Groupes de population']]]],
+    ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Districts', ['@fn:districts']], ['Où vivent les gens', ['@fn:residence']], ['Logement', ['Logement']]]],
+    ['Immigration', [['Attractivité', ['Attractivité']], ['Canaux', ['@reforms']]]],
+    ['Police', [['Police', ['@fn:police']]]],
+  ],
+  foreign: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Comptes rendus', ['Comptes rendus des missions']]]],
+    ['Missions', [['Préparer une mission', ['Préparer une mission', 'Destinations']], ['Missions', ['Missions en cours', '@fn:archiveMissions']]]],
+    ['Offres', [['Offres', ['Offres rapportées par les missions', '@fn:archiveOffers']]]],
+    ['Relations par pays', [['Relations', ['@fn:relations']], ['Fournisseurs et dossiers de marché', ['Fournisseurs trouvés', '@fn:marketFiles']], ['Voisins et transit vers Irin', ['@fn:countries', '@fn:transit']]]],
+  ],
+  agriculture: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]], ...DIRECTIONS.agriculture.map(d => directionEntry('agriculture', d))],
+  research: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
+  ],
+  health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
+  defense: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]]],
+};

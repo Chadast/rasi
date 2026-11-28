@@ -2,98 +2,15 @@
 // Rasi – interface : secrétariats (SECRETARIATS), contenu de leurs sections (SEC_FN), cache de vues.
 
 const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Ministères';
-const SECRETARIATS = {
-  finance: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Synthèse', ['Synthèse']], ['Indice des prix', ['Indice des prix']]]],
-    ['Trésor', ['Salaires et prix', 'Projection sur 5 ans', 'Flux de trésorerie (4 semaines)', 'Défaut du Trésor']],
-    ['Or et balance des paiements', ['Balance des paiements', 'Audit de la monnaie']],
-    ['Budget', ['Recettes', 'Dépenses', '@opex', '@fn:annualCaps']],
-    ['Dette', ['Dette', 'Pénalités commerciales']],
-    ['Fiscalité et douanes', ['Taux et droits', '@fn:customs']],
-  ],
-  economy: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']]]],
-    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par compétence', ['@fn:empSkills']], ['Par employeur', ['@fn:empEmployers']], ['Par secteur', ['@fn:empSectors']], ['Formation', ['@fn:empTraining']]]],
-    ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Demande de la construction', ['@fn:constructionDemand']], ['Structure des coûts', ['@fn:costStructure']], ['Chaîne de prix', ['@fn:priceChain']]]],
-    ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier', ['Panier (par mois)']], ['Alimentation', ['Alimentation']]]],
-    ['Séries', SERIES_THEMES.map(([theme], i) => [theme, ['@fn:series:' + i]])],
-    ['Secteur privé', [['Santé du secteur privé', ['@fn:privateHealth']], ['Signaux d’investissement', ['@fn:privateSignals']]]],
-  ],
-  commerce: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ['Importations', ['Commande spéciale (sans attendre le Commerce)', 'Routes']],
-    ['Politique commerciale', ['@fn:tradePolicy']],
-    ['Licences d’importation', ['@fn:licenses']],
-    ['Société nationale', [DISTRIBUTION.name]],
-    ['Réserve stratégique', ['@fn:reserve']],
-    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants']], ['Échanges par marché', ['@fn:marketTrade']], ['Prix intérieurs', ['@fn:domesticPrices']], ['Ventes par produit', ['Ventes par produit', 'economy:Prix du marché (au port)']], ['Indice des prix', ['finance:Indice des prix']], ['Archive', ['@fn:merchantsArchive']]]],
-    ['Contrats', [['En cours', ['@fn:stateContracts']], ['Accords commerciaux', ['Accords commerciaux']]]],
-  ],
-  transport: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ['Ports et navires', ['commerce:Ports', 'commerce:Navires']],
-    ['Entrepôts', [['Entrepôts', ['commerce:Entrepôts']], ['Stocks par bien', ['commerce:Stocks par entrepôt']]]],
-    ['Transport', ['@fn:carts', 'commerce:Flux en cours']],
-  ],
-  industry: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ...DIRECTIONS.industry.map(d => [d.name, directionPages('industry', d)]),
-  ],
-  mines: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ...DIRECTIONS.mines.map(d => [d.name, directionPages('mines', d)]),
-    ['Prospection', [['Prospection', ['@fn:prospectTeam']], ['Campagnes', ['@fn:prospectCampaigns']], ['Cases à étudier', ['@fn:prospectStudies']], ['Gisements reconnus', ['@fn:deposits']]]],
-  ],
-  holdings: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ['Entreprises publiques', ['@fn:holdings']],
-    ['Comptes annuels', ['@fn:accounts']],
-    ['Politique du capital', [['Politique du capital', ['@fn:capitalPolicy']], ['Répartition annuelle', ['@fn:annualPayouts']]]],
-    ['Friches', ['@fn:holdingsFriches']],
-  ],
-  works: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Plafond de dépense', ['@fn:worksCapLink']]]],
-    ['Routes', ['@fn:roads']],
-    ['Camps', ['@fn:camps']],
-    ['Corps des ouvriers', ['@fn:corps']],
-  ],
-  interior: [
-    ['Secrétariat général', [
-      ['Résumé', ['@kpis', '@dossiers', '@totals']],
-      ['Population', ['Groupes de population']],
-    ]],
-    ['Administration territoriale', [
-      ['Bureaux', ['@fn:offices']],
-      ['Districts', ['@fn:districts']],
-      ['Où vivent les gens', ['@fn:residence']],
-      ['Logement', ['Logement']],
-    ]],
-    ['Immigration', [
-      ['Attractivité', ['Attractivité']],
-      ['Canaux', ['@reforms']],
-    ]],
-    ['Police', ['@fn:police']],
-  ],
-  foreign: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Comptes rendus', ['Comptes rendus des missions']]]],
-    ['Missions', [['En cours', ['Préparer une mission', 'Destinations', 'Missions en cours']], ['Archive', ['@fn:archiveMissions']]]],
-    ['Offres', [['En cours', ['Offres rapportées par les missions']], ['Archive', ['@fn:archiveOffers']]]],
-    ['Relations par pays', [['Relations', ['@fn:relations', 'Fournisseurs trouvés']], ['Pays voisins', ['@fn:countries']], ['Dossiers de marché', ['@fn:marketFiles']], ['Transit vers Irin', ['@fn:transit']]]],
-  ],
-  agriculture: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ...DIRECTIONS.agriculture.map(d => [d.name, directionPages('agriculture', d)]),
-  ],
-  research: [
-    ['Secrétariat général', ['@kpis', '@dossiers', '@totals']],
-    ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
-  ],
-  health: [['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@totals']], ['Santé publique', ['Santé publique']]]]],
-  defense: [['Secrétariat général', ['@kpis', '@dossiers', '@totals']]],
-};
+// Lot R11 : la structure des ministères est une donnée (MINISTRIES, data_institutions_publiques.js) ; ce fichier n'en garde que le contenu des parties (SEC_FN)
+const SECRETARIATS = MINISTRIES;
 // Lot R9a : les recommandations des ministres se lisent au seul Gouverneur ; chaque ministère n'en garde qu'une ligne et un lien (recsLineHtml, dans son Résumé)
 // La recherche d'une filière est dans la direction qui gère ses sites ; un ministère sans filière n'a pas de page de veille
 // (toutes les améliorations sont au ministère de la Recherche, et une amélioration au point fait une alerte)
+// La page de l'indice des prix (Économie › Comptes de la nation), où le jeu renvoie
+const PRICE_INDEX_PAGE = 'Panier, alimentation et indice des prix';
+// Direction retirée par le lot R11 → direction qui l'a reprise (une partie chargée rouverte sur l'ancienne page)
+const SEC_RENAMED = { 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Société nationale': 'Stocks de l’État', 'commerce|Réserve stratégique': 'Stocks de l’État' };
 // Le secrétariat qui traite chaque type de dossier
 const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
@@ -151,7 +68,7 @@ const SEC_FN = {
   // Directions : les sites qu'elles gèrent (publics et privés)
   dirSites: (id, k) => {
     const d = directionOf(k), sites = state.facilities.filter(f => d.sites.includes(f.type));
-    const links = `<p>Production, consommation, échanges et stock de ses biens : ${button('goto', 'Bilan par bien', `data-id="economy" data-sec="Production et coûts" data-sub="Bilan par bien" data-gfilter="${k}" class="small"`)} · ventes et prix obtenus : ${goBtn('Ventes par produit', 'commerce', 'Marché intérieur', 'Ventes par produit')}</p>`;
+    const links = `<p>Production, consommation, échanges et stock de ses biens : ${button('goto', 'Bilan par bien', `data-id="economy" data-sec="Production et coûts" data-sub="Bilan par bien" data-gfilter="${k}" class="small"`)} · ventes et prix obtenus : ${goBtn('Ventes par produit', 'commerce', 'Marché intérieur', 'Prix')}</p>`;
     let html = `<h3>Sites</h3>`;
     if (!sites.length) return html + note('Aucun site.') + links;
     html += '<table class="grid"><tr><th>Site</th><th>Exploitant</th><th>Ouvriers</th><th>Production / mois</th><th>État</th></tr>';
@@ -261,7 +178,11 @@ const SEC_FN = {
   costStructure: () => costStructureHtml(),
   priceChain: () => priceChainHtml(),
   gdp: () => gdpHtml(),
-  series: (id, i) => seriesHtml(+i),
+  series: () => seriesPageHtml(),
+  // Finances › Résumé : le défaut du Trésor n'y figure que quand il arrive (lot R11)
+  treasuryDefault: () => treasuryDefaultCauses().length || heldProjects().length ? treasuryDefaultHtml() : '',
+  // L'indice des prix vit à l'Économie (Comptes de la nation) : ailleurs, une ligne et un lien
+  priceIndexLine: () => `<h3>Indice des prix</h3><p>Indice du panier : <b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small> ${goBtn('Détail à l’Économie', 'economy', 'Comptes de la nation', PRICE_INDEX_PAGE)}</p>`,
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
     + state.offices.map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(OFFICE_TYPES[o.type].opexMonth)}</td></tr>`).join('') + '</table>'
     + `<p>Couverture du territoire : ${fmt(coverageShare() * 100)} % ; population administrée : ${fmt(adminShare() * 100)} %.</p>`,

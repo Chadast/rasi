@@ -325,11 +325,11 @@ const REC_GEN = {
     // Prospection : rien de lancé, des indices forts sans étude, des gisements confirmés sans site
     const recon = state.cells.filter(c => c.reconned).length, mines = { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine' };
     if (!recon && !liveCampaigns().length && state.week >= 26) out.push({ key: 'prospect', prio: 40, title: 'Lancer une campagne de reconnaissance',
-      text: `Aucune reconnaissance n’a été menée : on ignore ce que contient le sous-sol (fer dans la chaîne de montagnes, argile, calcaire).${prospectState().teams ? '' : ` Il faut d’abord une équipe permanente de prospection (${fmt(teamWageMonth())} par mois).`} Une équipe reconnaît une zone de 3 × 3 cases en un mois environ.`, go: goTo('mines', 'Prospection', prospectState().teams ? 'Campagnes' : 'Prospection') });
+      text: `Aucune reconnaissance n’a été menée : on ignore ce que contient le sous-sol (fer dans la chaîne de montagnes, argile, calcaire).${prospectState().teams ? '' : ` Il faut d’abord une équipe permanente de prospection (${fmt(teamWageMonth())} par mois).`} Une équipe reconnaît une zone de 3 × 3 cases en un mois environ.`, go: goTo('mines', 'Prospection', 'Prospection et campagnes') });
     for (const c of state.cells) {
       const strong = Object.keys(c.hints || {}).find(k => c.hints[k] === 'strong');
       if (strong && !c.studied && !c.found && !studyOf(c)) out.push({ key: 'study:' + c.x + ':' + c.y, prio: 50, title: `Étudier l’indice fort en ${cellName(c)}`,
-        text: `La reconnaissance a relevé un indice fort de ${DEPOSITS[strong].toLowerCase()} en ${cellName(c)}. Une étude détaillée confirmerait le gisement et sa taille.`, go: goTo('mines', 'Prospection', 'Cases à étudier') });
+        text: `La reconnaissance a relevé un indice fort de ${DEPOSITS[strong].toLowerCase()} en ${cellName(c)}. Une étude détaillée confirmerait le gisement et sa taille.`, go: goTo('mines', 'Prospection', 'Cases à étudier et gisements reconnus') });
       if (c.found && mines[c.found] && !state.facilities.some(f => f.x === c.x && f.y === c.y && f.type === mines[c.found] && !f.ruin)) out.push({ key: 'deposit:' + c.x + ':' + c.y, prio: 55, title: `Exploiter le gisement de ${cellName(c)}`,
         text: `Gisement de ${DEPOSITS[c.found].toLowerCase()} confirmé en ${cellName(c)} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), sans site pour l’exploiter.`, go: goTo('construction') });
     }
@@ -356,7 +356,7 @@ const REC_GEN = {
     { const H = state.cpiHist || [];
       if (H.length >= 4) { const now = H[H.length - 1].v, before = H[H.length - 4].v, up = before ? now / before - 1 : 0;
         if (up > 0.03) out.push({ key: 'cpi', prio: 55, title: 'Les prix montent',
-          text: `L’indice des prix a pris ${fmtSigned(up * 100)} % en trois mois. Ce qui renchérit le plus le panier (vivres, bois de chauffe, biens importés) gagnerait à être produit dans le pays, ou importé à moindre douane.`, go: goTo('commerce', 'Marché intérieur', 'Indice des prix') }); } }
+          text: `L’indice des prix a pris ${fmtSigned(up * 100)} % en trois mois. Ce qui renchérit le plus le panier (vivres, bois de chauffe, biens importés) gagnerait à être produit dans le pays, ou importé à moindre douane.`, go: goTo('economy', 'Comptes de la nation', PRICE_INDEX_PAGE) }); } }
     for (const a of marketAlerts()) out.push({ key: a.key, prio: 45, title: 'Places de marché', text: a.text, go: a.go });
     for (const c of state.contracts) if (c.reason) out.push({ key: 'contract:' + c.id, prio: 60, title: `Contrat avec ${MARKETS[c.partner].name} : quelque chose coince`,
       text: `Le contrat de ${GOODS[c.good].name.toLowerCase()} avec ${MARKETS[c.partner].name} bloque : ${c.reason}. Une livraison manquée coûte une pénalité et dégrade la relation.`, go: goTo('commerce', 'Contrats') });
@@ -370,7 +370,7 @@ const REC_GEN = {
     }
     const L = (state.licenses || []).filter(l => l.status === 'pending');
     if (L.length) out.push({ key: 'licenses', prio: 50, title: 'Licences d’importation en attente',
-      text: `${fmt(L.length)} demande${L.length > 1 ? 's' : ''} de licence attend${L.length > 1 ? 'ent' : ''} : ${L.slice(0, 3).map(l => `${l.name} (${GOODS[l.good].name.toLowerCase()})`).join(', ')}. Sans licence, ces entreprises s’arrêtent faute d’intrants.`, go: goTo('commerce', 'Licences d’importation') });
+      text: `${fmt(L.length)} demande${L.length > 1 ? 's' : ''} de licence attend${L.length > 1 ? 'ent' : ''} : ${L.slice(0, 3).map(l => `${l.name} (${GOODS[l.good].name.toLowerCase()})`).join(', ')}. Sans licence, ces entreprises s’arrêtent faute d’intrants.`, go: goTo('commerce', 'Importations', 'Licences d’importation') });
     return out;
   },
   transport: () => {

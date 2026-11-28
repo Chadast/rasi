@@ -69,7 +69,7 @@ function computeAlerts() {
     if (cap > 0 && E.spent >= cap) add('entcap', 0, `Robinet des entreprises publiques fermé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus de subvention jusqu’au 1er janvier ${E.year + 1} ; à court de caisse, les ouvriers d’une entreprise passent au chômage technique.`, go);
     else if (cap > 0 && E.spent >= cap * ENT_CAP.warnShare) add('entcap', 1, `Robinet des entreprises publiques : ${fmt(E.spent / cap * 100)} % du plafond de l’année déjà versés (${fmt(E.spent)} sur ${fmt(cap)}).`, go); }
   // Lot R8 : la réserve stratégique débloque (rupture ou famine) : alerte Urgent, avec un lien vers sa page
-  for (const [g, r] of Object.entries(state.reserve ? state.reserve.goods : {})) if (r.lastRel > 0 && state.day <= r.relUntil) add('reserve:' + g, 0, `Réserve débloquée : ${GOODS[g].name.toLowerCase()}, ${r.relWhy} (${qtyLabel(g, r.lastRel)} cette semaine, ${qtyLabel(g, r.qty)} en stock).`, goTo('commerce', 'Réserve stratégique'));
+  for (const [g, r] of Object.entries(state.reserve ? state.reserve.goods : {})) if (r.lastRel > 0 && state.day <= r.relUntil) add('reserve:' + g, 0, `Réserve débloquée : ${GOODS[g].name.toLowerCase()}, ${r.relWhy} (${qtyLabel(g, r.lastRel)} cette semaine, ${qtyLabel(g, r.qty)} en stock).`, goTo('commerce', 'Stocks de l’État', 'Réserve stratégique'));
   // Recherche bloquée
   for (const p of (state.research && state.research.programs) || []) if (p.paused) add('rpause:' + p.tech, 1, `Recherche bloquée : « ${TECHS[p.tech].name} » (${p.paused}).`, goTo('research', 'Arbres'));
   // Chaînes de production : pénurie imminente d'un intrant (sites et chantiers)
@@ -141,7 +141,7 @@ function computeAlerts() {
   for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('transport', 'Ports et navires'));
   // Chantiers
   const held = heldProjects();
-  if (held.length) add('hold', 0, `${fmt(held.length)} chantier${held.length > 1 ? 's' : ''} suspendu${held.length > 1 ? 's' : ''} faute de fonds (${[...new Set(held.map(p => p.hold.cause))].join(', ')}) : ${held.map(p => p.name).join(', ')}.`, goTo('finance', 'Trésor', 'Défaut du Trésor'));
+  if (held.length) add('hold', 0, `${fmt(held.length)} chantier${held.length > 1 ? 's' : ''} suspendu${held.length > 1 ? 's' : ''} faute de fonds (${[...new Set(held.map(p => p.hold.cause))].join(', ')}) : ${held.map(p => p.name).join(', ')}.`, goTo('finance', 'Secrétariat général', 'Résumé'));
   for (const p of state.projects) {
     if (p.type !== 'road' && p.status === 'active' && !p.working && !p.hold && !p.private) add('block:' + p.id, 0, `Chantier bloqué : ${p.name} (${p.blockers.join(' ; ') || 'cause inconnue'}).`, { action: 'open-project', id: p.id });
     if (p.camp && p.camp.status === 'pending') add('camp:' + p.id, 1, `${p.name} : décider du sort du camp (démonter ou laisser).`, { action: 'open-project', id: p.id });
@@ -161,7 +161,7 @@ function computeAlerts() {
     if (!c.fish) continue;
     const st = fishStatus(c), F = c.fish;
     if (!st || st === 'healthy') continue;
-    add('fish:' + c.x + ',' + c.y, st === 'collapsed' ? 0 : 1, `Banc de poisson de ${cellName(c)} ${FISHING.statusNames[st]} : ${fmt(F.stock)} t sur ${fmt(F.K)} (la pêche rend ${fmt(fishYield(c) * 100)} %), prise du mois ${fmt(F.catchMonth || 0)} t pour ${fmt(fishMsyMonth(c))} t soutenables.`, goTo('agriculture', 'Pêcheries', 'Bancs de poisson'));
+    add('fish:' + c.x + ',' + c.y, st === 'collapsed' ? 0 : 1, `Banc de poisson de ${cellName(c)} ${FISHING.statusNames[st]} : ${fmt(F.stock)} t sur ${fmt(F.K)} (la pêche rend ${fmt(fishYield(c) * 100)} %), prise du mois ${fmt(F.catchMonth || 0)} t pour ${fmt(fishMsyMonth(c))} t soutenables.`, goTo('agriculture', 'Pêcheries'));
   }
   // Finances
   const spend = monthlyExpenses();
@@ -180,13 +180,13 @@ function computeAlerts() {
   if (!foundationDone('outpost') && mandateYear() >= 4) add('outpost', 1, `Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`, goTo('construction'));
   // Population
   const hs = state.hh;
-  if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Comptes de la nation', 'Alimentation'));
+  if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Comptes de la nation', PRICE_INDEX_PAGE));
   for (const a of housingAlerts()) add(a.key, a.level, a.text, a.go);
   for (const a of marketAlerts()) add(a.key, a.level, a.text, a.go);
   // Prix et salaires : inflation sur un an, prix intérieurs qui baissent
   { const inf = inflationYear();
     if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires n’en suivent que la moitié, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} % par an.`, goTo('finance', 'Trésor'));
-    for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix intérieurs')); }
+    for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix')); }
   const mute = state.alertMute || {};
   return A.filter(a => !(mute[a.key] > state.day)).sort((a, b) => a.level - b.level);
 }

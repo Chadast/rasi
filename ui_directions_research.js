@@ -50,32 +50,9 @@ function fishBanksHtml() {
   const rest = coast.length - list.length;
   return html + (rest ? note(`${fmt(rest)} autres cases côtières ont leur banc intact.`) : '');
 }
-function directionPages(m, d) {
-  const k = m + ':' + d.id;
-  return [
-    ['Sites', ['@fn:dirSites:' + k]],
-    ...(d.id === 'fisheries' ? [['Bancs de poisson', ['@fn:fishBanks']]] : []),
-    ...(d.id === 'livestock' ? [['Cheptel national', ['@fn:herdCounter']]] : []),
-    ['Projets', ['@fn:dirProjects:' + k]],
-    ['Recherche', ['@fn:dirResearch:' + k]],
-  ];
-}
 const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] || []).find(x => x.id === id); };
-// Une direction : une seule page (liste d'éléments) ou plusieurs pages ([[page, éléments], …]).
-// Une page qui assemble plusieurs sections est découpée : une page par section (chaque page tient en un écran) ;
-// les indicateurs, les dossiers et le budget du ministère (une ligne et un lien) forment le « Résumé ».
-const PART_NAMES = { '@opex': 'Fonctionnement', '@capex': 'Chantiers portés', '@totals': 'Budget du ministère', '@reforms': 'Réformes', '@watch': 'Veille',
-  '@fn:customs': 'Douane par produit', '@fn:tradePolicy': 'Politique commerciale', '@fn:transport': 'Société de transport', '@fn:carts': 'Charrettes', '@fn:corps': 'Personnel', '@fn:empOverview': 'Vue d’ensemble', '@fn:empSkills': 'Par compétence', '@fn:empEmployers': 'Par employeur', '@fn:empSectors': 'Par secteur',
-  '@fn:offices': 'Bureaux', '@fn:police': 'Police', '@fn:roads': 'Routes', '@fn:camps': 'Camps', '@fn:expansions': 'Agrandissements', '@fn:relations': 'Relations',
-  '@fn:domesticPrices': 'Prix intérieurs', '@fn:prospectTeam': 'Prospection', '@fn:prospectCampaigns': 'Campagnes', '@fn:prospectStudies': 'Cases à étudier', '@fn:stateContracts': 'Contrats', '@fn:licenses': 'Licences', '@fn:worksQueue': 'File', '@fn:annualPayouts': 'Répartition annuelle', '@fn:accounts': 'Comptes annuels', '@fn:residence': 'Où vivent les gens', '@fn:goodsBalance': 'Bilan par bien', '@fn:constructionDemand': 'Demande de la construction', '@fn:priceChain': 'Chaîne de prix', '@fn:fishBanks': 'Bancs de poisson', '@fn:annualCaps': ENT_CAP_PAGE, '@fn:reserve': 'Réserve stratégique' };
-const partName = p => PART_NAMES[p] || (p.startsWith('@') ? p.slice(1) : p.includes(':') ? p.split(/:(.+)/)[1] : p);
-function splitPage(name, parts) {
-  const head = parts.filter(p => p === '@kpis' || p === '@dossiers' || p === '@totals');
-  const rest = parts.filter(p => !head.includes(p));
-  if (rest.length + (head.length ? 1 : 0) <= 1) return [[name, parts]];
-  return [...(head.length ? [['Résumé', head]] : []), ...rest.map(p => [partName(p), [p]])];
-}
-const dirPages = entry => (Array.isArray(entry[1][0]) ? entry[1] : [[entry[0], entry[1]]]).flatMap(([n, parts]) => splitPage(n, parts));
+// Les pages d'une direction (lot R11) : écrites dans MINISTRIES (data_institutions_publiques.js), jamais découpées ici
+const dirPages = entry => entry[1];
 // Recherche d'une filière : une échelle d'améliorations, une ligne chacune (état, effet, moteur, ETA, action)
 function techState_(k) {
   const T = TECHS[k], R = R_(), prog = R.programs.find(p => p.tech === k);
@@ -230,9 +207,12 @@ function researchSectorHtml(i) {
 // Les arbres d'une direction de sites : ceux dont une amélioration porte sur ses sites (page « Recherche » de la direction)
 const directionTrees = d => activeTrees().filter(id => Object.values(TECHS).some(T => T.tree === id && (d.sites || []).includes(T.type)));
 function directionResearchHtml(d) {
+  // Lot R11 : une ligne par arbre de la filière et un lien ; la frise vit au ministère de la Recherche
   const ids = directionTrees(d);
-  return `<h3>Arbres de recherche</h3>` + (ids.length ? treeLegend() + ids.map(treeRowHtml).join('') : note('Aucune amélioration ne relève de cette direction pour l’instant.'))
-    + `<p>${goBtn('Tous les arbres (ministère de la Recherche)', 'research', 'Arbres')}</p>`;
+  return `<h3>Recherche</h3>` + (ids.length ? '<ul class="list">' + ids.map(id => {
+    const tr = RESEARCH_TREES[id], all = Object.keys(TECHS).filter(k => TECHS[k].tree === id), done = all.filter(techDone).length;
+    return `<li>${tr.name} : ${fmt(done)} au point sur ${fmt(all.length)} ${goBtn('Voir l’arbre', 'research', 'Arbres', tr.sector)}</li>`;
+  }).join('') + '</ul>' : note('Aucune amélioration ne relève de cette direction pour l’instant.'));
 }
 // La prochaine marche de chaque arbre : la première amélioration qui n'est pas encore au point (disponible d'abord), un timbre par arbre
 function nextStepsHtml() {

@@ -47,6 +47,7 @@ function onAction(btn) {
     case 'open-sec': ui.project = null; ui.enterprise = null; ui.bureau = btn.dataset.id; ui.secs[btn.dataset.id] = btn.dataset.sec; saveUiPrefs(); break;
     case 'list-page': ui.listPage = ui.listPage || {}; ui.listPage[btn.dataset.key] = Math.max(0, Number(btn.dataset.page)); break;
     case 'open-portfolio': ui.portfolio = ui.portfolio || {}; ui.portfolio[btn.dataset.id] = btn.dataset.pid; break;
+    case 'series-theme': ui.seriesTheme = Number(btn.dataset.i); break;
     case 'open-sub': ui.subs = ui.subs || {}; ui.subs[btn.dataset.key] = btn.dataset.sub; saveUiPrefs(); break;
     case 'panel-tab': ui.panelTab = btn.dataset.tab; break;
     case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;

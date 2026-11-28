@@ -618,7 +618,7 @@ function completeProject(p) {
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
   if (p.private && p.type === 'expand' && p.privateFunding) settlePrivateExpansionFinance(p); // les fonds non dépensés se libèrent, le crédit inutilisé retourne à l'épargne
-  if (tpl && tpl.effect && tpl.effect.reserveAgency) { reserveState().agency = true; addLog('Agence de la réserve stratégique ouverte : la réserve peut acheter dès qu’un entrepôt de réserve est bâti pour un bien (Commerce › Réserve stratégique).'); }
+  if (tpl && tpl.effect && tpl.effect.reserveAgency) { reserveState().agency = true; addLog('Agence de la réserve stratégique ouverte : la réserve peut acheter dès qu’un entrepôt de réserve est bâti pour un bien (Commerce › Stocks de l’État › Réserve stratégique).'); }
   if (tpl && tpl.effect && tpl.effect.reserveStore) { const g = tpl.effect.reserveStore; reserveState().stores.push({ good: g, x: p.x, y: p.y, depotId: p.depotId }); reserveGood(g); addLog(`Entrepôt de réserve ouvert en ${cellName(cellAt(p.x, p.y))} : ${fmt(reserveCapacityQ(g))} ${GOODS[g].unit} de ${GOODS[g].name.toLowerCase()} (${fmt(WAREHOUSE.capacityT)} t), réservé à l’État.`); }
   if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }

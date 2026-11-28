@@ -93,6 +93,26 @@ Format : direction : pages (les parties d'aujourd'hui qu'elles réunissent).
 | Les 7 autres | 38 | 38 |
 | **Total** | **140** | **94** |
 
+## Résultat du lot R11 (28 novembre 2026)
+
+Recompté sur la partie jouée du 1er juin 1862 (version 4597b65) : 141 pages avant. Depuis le constat du 1er janvier 1863 (140 pages), R10 a ajouté la **Chaîne de prix** (Économie › Production et coûts, gardée comme page : elle porte sur les biens produits). La structure est écrite dans `MINISTRIES` (`data_institutions_publiques.js`), page par page, sans découpage automatique.
+
+| Ministère | Avant | Après |
+|---|---|---|
+| Économie | 21 | 13 |
+| Finances | 17 | 11 |
+| Commerce | 16 | 11 |
+| Agriculture | 15 | 5 |
+| Relations extérieures | 13 | 8 |
+| Mines | 11 | 5 |
+| Industrie | 10 | 4 |
+| Intérieur, Recherche, Transports, Veille économique, Travaux publics, Santé, Défense | 38 | 38 |
+| **Total** | **141** | **95** |
+
+Écarts avec le découpage ci-dessus : l'Économie compte 13 pages et non 12 (la Chaîne de prix en plus). Les Séries sont une page où le thème se choisit (boutons en tête) ; l'indice des prix n'est qu'à l'Économie (Comptes de la nation › Panier, alimentation et indice des prix), avec une ligne et un lien aux Finances (Résumé) et au Commerce (Prix). Les directions Commerce « Société nationale » et « Réserve stratégique » forment « Stocks de l'État » ; « Politique commerciale » et « Licences d'importation » rejoignent « Importations ».
+
+Le Résumé de la Défense, de la Santé et des autres ministères sans changement garde ses pages ; le lot R13 ajoutera ses directions dans `MINISTRIES.defense`, sans autre changement.
+
 ## Ce qui reste hors de ce lot
 
 L'auteur trouve beaucoup de pages laides (22 novembre) : la refonte visuelle des pages est un chantier à part, qui partira de ce découpage (`docs/PLAN_REPRISE.md`, « Plus tard — Refonte des pages » : la politique commerciale, le catalogue des chantiers, la carte d'une case). Ce lot change la place des informations, pas leur dessin.

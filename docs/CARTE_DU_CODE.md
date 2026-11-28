@@ -40,7 +40,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `data_construction.js` | 68 | données de construction : réglages des bâtiments par nature (BUILDING), calculés une fois au chargement. |
 | `data_carte_espace.js` | 89 | données de la carte et de l'espace : surfaces utiles, carte et terrains, forêts, palmeraies, gisements, vitesses du jeu et calques. |
 | `data_research.js` | 208 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
-| `data_institutions_publiques.js` | 535 | données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations, licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels. |
+| `data_institutions_publiques.js` | 638 | données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations, licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels ; `MINISTRIES`, les directions et les pages de chaque ministère (lot R11). |
 
 ## Simulation (`sim_*.js`)
 
@@ -80,8 +80,8 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_dialogs.js` | 348 | interface : dialogues (district, fondation), écran des objectifs annuels, comptes annuels, vue d'une case en grand. |
 | `ui_map.js` | 496 | interface : dessin de la carte (fond en cache, repères, camps, navires). |
 | `ui_panels.js` | 371 | interface : bandeau du haut, infobulle de survol, gabarits HTML, panneau de la case, volet du bas. |
-| `ui_directions_research.js` | 276 | interface : pages de direction, bancs de poisson, recherche (timbres, programmes, frises des arbres), thèmes de séries. |
-| `ui_secretariats.js` | 344 | interface : secrétariats (SECRETARIATS), contenu de leurs sections (SEC_FN), cache de vues. |
+| `ui_directions_research.js` | 256 | interface : pages de direction, bancs de poisson, recherche (timbres, programmes, frises des arbres), thèmes de séries. |
+| `ui_secretariats.js` | 270 | interface : secrétariats (`SECRETARIATS` = `MINISTRIES`), contenu de leurs parties (SEC_FN), cache de vues. |
 | `ui_bureaux.js` | 476 | interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, Journal officiel, rapports annuels. |
 | `ui_prospection.js` | 149 | interface : prospection (équipe, campagnes, cases à étudier, gisements) et prix intérieurs. |
 | `ui_finance.js` | 451 | interface : Finances (synthèse, plafonds, défaut du Trésor, ventes, audit, PIB, balance des paiements, projections). |
@@ -152,7 +152,7 @@ Sections : Recherche, première tranche (phase 5) ; Arbres de recherche (lot R7)
 
 Déclarations : `RESEARCH_STAGES`, `RESEARCH`, `TECHS`, `RESEARCH_SECTORS`, `RESEARCH_TREES`, `RESEARCH_LINKS`, `TECH_NEEDS`.
 
-### `data_institutions_publiques.js` (535 lignes)
+### `data_institutions_publiques.js` (638 lignes)
 
 Sections : Santé (phase 6) ; Chefs d'entreprise (phase 6) : des données, sans comportement politique pour l'instant ; Société nationale de transport (phase 6) ; Fondation de l'État (v3, lot 1) ; Pistes ; Budget de fonctionnement des ministères (OPEX) ; Dette locale ; Audit de la monnaie (Finances) ; Loyauté des ministères et mécontentement ; Objectifs annuels (gouvernement, lot 2 de la consigne v3).
 
@@ -326,15 +326,15 @@ Sections : Petits gabarits HTML ; Panneau de droite : la case sélectionnée ; V
 
 Déclarations : `hudEls`, `hudEl`, `setHud`, `renderHud`, `formatTravel`, `row`, `renderHoverInfo`, `firstSentence`, `note`, `tidyPage`, `bar`, `button`, `etaText`, `queuedLine`, … (34 au total).
 
-### `ui_directions_research.js` (276 lignes)
+### `ui_directions_research.js` (256 lignes)
 
 Sections : Ministères en secrétariats.
 
-Déclarations : `fishBanksHtml`, `directionPages`, `directionOf`, `PART_NAMES`, `partName`, `splitPage`, `dirPages`, `techState_`, `STAMP_ART`, `techStamp`, `techStagesTable`, `techAdoptionHtml`, `paceIds`, `programOptions`, `techAction`, `activeTrees`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`, … (24 au total).
+Déclarations : `fishBanksHtml`, `directionOf`, `dirPages`, `techState_`, `STAMP_ART`, `techStamp`, `techStagesTable`, `techAdoptionHtml`, `paceIds`, `programOptions`, `techAction`, `activeTrees`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`, … (24 au total).
 
-### `ui_secretariats.js` (344 lignes)
+### `ui_secretariats.js` (270 lignes)
 
-Déclarations : `isMinistryId`, `SECRETARIATS`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
+Déclarations : `isMinistryId`, `SECRETARIATS`, `PRICE_INDEX_PAGE`, `SEC_RENAMED`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
 
 ### `ui_bureaux.js` (476 lignes)
 

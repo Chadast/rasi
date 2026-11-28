@@ -395,7 +395,7 @@ function treasuryDefaultWeek() {
   const causes = treasuryDefaultCauses();
   if (causes.length && !state.defaultEpisode) {
     state.defaultEpisode = { day: state.day, causes };
-    addLog(`Défaut du Trésor : ${causes.join(' ; ')}. Partie en pause : libérez des ressources aux Finances (Trésor › Défaut du Trésor).`);
+    addLog(`Défaut du Trésor : ${causes.join(' ; ')}. Partie en pause : libérez des ressources aux Finances (Finances › Résumé).`);
     if (BUDGET.pauseOnDefault && typeof treasuryDefaultAlarm === 'function') treasuryDefaultAlarm(causes);
   } else if (!causes.length && state.defaultEpisode) {
     addLog('Le Trésor est de nouveau solvable : tout est payé et aucun chantier n’attend de fonds.');
