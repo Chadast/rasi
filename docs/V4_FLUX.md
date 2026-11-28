@@ -19,17 +19,18 @@ Pour chacun des 9 acteurs, dans cet ordre, sans passer à l'étape suivante avan
 
 Les 4 étapes donnent une chaîne cohérente d'informations, de choix et d'incitations, puis la refonte d'une bonne partie des fonctions de `data_*.js`. Les variables ajoutées au coup par coup pour boucher un problème sont remplacées par cette chaîne.
 
-## Les 9 acteurs (du bas vers le haut)
+## Les 10 acteurs (du bas vers le haut)
 
 1. **Population** : dernier consommateur (le marché).
 2. **Commerçants** : vendent à la population.
 3. **Centrale d'achat de ville** : une ville regroupe plusieurs bourgs d'une case ayant la même centrale (rayon à fixer : 5 ou 10 km). Elle achète vraiment pour les commerçants des bourgs : ce n'est pas un entrepôt. Les commerçants lui envoient leurs ordres d'achat.
 4. **Unités de production** : vendent à la bourse du district, et achètent leurs intrants en tant qu'acheteurs (il n'y a pas d'acteur « consommateur industriel » à part : c'est une unité de production en mode acheteur).
-5. **Société nationale de distribution** : vendeuse à la bourse ; centrale d'importation et réserve stratégique à la fois (stock de 6 mois sur plusieurs produits, entrepôts dédiés) ; assure l'importation.
-6. **Société nationale, rôle d'exportation** : reçoit un contrat d'export, le découpe en ordres locaux sur les bourses de district, trouve preneur et met en place la logistique.
-7. **Centrale d'achat public (nationale)** : une seule centrale nationale (pas une par district) ; achète pour tous les bâtiments publics (énergie, outils, aliments…), au lieu d'un achat bâtiment par bâtiment. Elle organise elle-même son réseau logistique et peut y mettre beaucoup de charrettes.
-8. **Chantiers de construction** : autonomes ; ils reçoivent leur financement et achètent eux-mêmes.
-9. **Bourse de district** : le lieu où se rencontrent offres et demandes ; c'est elle qui fait l'appariement. C'est un acteur à part entière.
+5. **Société nationale d'importation** (la Société nationale de distribution, côté importation) : vendeuse à la bourse ; assure l'importation dans le pays.
+6. **Réserve nationale** (la Société nationale de distribution, côté réserve stratégique) : stock de 6 mois sur plusieurs produits, entrepôts dédiés. La Société nationale de distribution est ainsi scindée en deux acteurs (5 et 6) ; la « chaîne nationale de distribution » est cette même société, pas un acteur en plus.
+7. **Société nationale, rôle d'exportation** : reçoit un contrat d'export, le découpe en ordres locaux sur les bourses de district, trouve preneur et met en place la logistique.
+8. **Centrale d'achat public (nationale)** : une seule centrale nationale (pas une par district) ; achète pour tous les bâtiments publics (énergie, outils, aliments…), au lieu d'un achat bâtiment par bâtiment. Elle organise elle-même son réseau logistique et peut y mettre beaucoup de charrettes.
+9. **Chantiers de construction** : autonomes ; ils reçoivent leur financement et achètent eux-mêmes.
+10. **Bourse de district** : le lieu où se rencontrent offres et demandes ; c'est elle qui fait l'appariement. C'est un acteur à part entière.
 
 La Société nationale de transport reste le transporteur, payé pour chaque livraison.
 
@@ -40,8 +41,9 @@ La Société nationale de transport reste le transporteur, payé pour chaque liv
 - **Appariement** : pour une offre, on regarde toutes les demandes, avec le prix **corrigé du transport** ; ordre du prix maximal vers le prix minimal.
 - **Le vendeur reçoit toujours son prix.** Le transport s'ajoute et est payé par l'**acheteur** (le receveur de la marchandise), à la Société nationale de transport. Exemple : offre à 55 000 la tonne, transport de 5 000, coût rendu de 60 000 pour l'acheteur.
 - **Qui paie le transport** : celui qui reçoit à l'arrivée. Entre deux bâtiments d'un même propriétaire, c'est ce propriétaire. Seul le cas de l'export fait exception : l'**exportateur** paie le transport dans le pays (déduit du prix) ; à partir du port, il ne l'est plus.
-- La Société nationale de distribution est **scindée en deux** acteurs (importation et réserve, d'un côté ; exportation, de l'autre), comme dans la liste ci-dessus.
-- Les **commerçants** et la **population** (consommateurs finaux) sont des acteurs importants à coder.
+- **Pas de demande ni d'offre sans prix** : la bourse n'en accepte pas.
+- **Commerçants** : on réutilise le système qui existe déjà, sans le refondre. Les **négociants** sont supprimés pour le moment (ils serviront bien plus tard, avec la mise à jour du capital).
+- **Population** : on construit d'abord un moteur de **sensibilité** à certains produits ; la distinction par **revenu** vient après.
 - **Rythme** : la bourse de district apparie pendant la semaine ; le **week-end**, un marché **interdistrict** reprend les offres non exécutées et les redistribue hors de leur district.
 - **Contrats interdistricts** : pour un produit normalement disponible dans le district mais en déficit, durée de **3 mois**. Pour un produit qui n'existe pas dans le district, contrat de **1 an**.
 - Les parties peuvent **renégocier et prolonger** un contrat signé ; elles notifient la prolongation à la bourse du district.
