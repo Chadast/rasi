@@ -93,6 +93,31 @@ Seules les décisions que l'auteur a écrites lui-même sont retenues ici ; le r
 - Une offre est rattachée à un **établissement de disponibilité**, jamais au siège de l'entreprise. Une entreprise de deux sites (F17, F18) publie deux offres, sauf si elle a un **entrepôt de groupage** où elle regroupe vraiment sa production. L'identité du vendeur et la localisation de l'offre sont deux informations distinctes.
 - Les calculs courants se font dans la bourse du district pendant la semaine ; les calculs les plus lourds (transport sur de longues distances, classements interdistricts) sont relégués au **marché interdistrict** du week-end, qui ne reçoit que les débits résiduels : un engagement déjà contractualisé n'y est jamais remis en concurrence.
 
+## La population : moteur de sensibilité (décisions de l'auteur)
+
+Première version : **un seul ménage type**, sans distinction par revenu (elle vient après). Les 8 catégories sont toujours représentées, quel que soit le revenu. Pas d'expulsion : un ménage qui ne peut plus payer redescend l'échelle de remplissage.
+
+**Quatre natures de produit** : première nécessité ; normal compressible ; de classe (luxe) ; **d'affinité** (un produit normal un peu plus cher, mais incompressible : une famille côtière se rue sur le poisson dès qu'il est disponible). À terme, l'affinité pour le poisson dépend de la distance à la mer : plus on est près de la mer, plus le besoin est fort.
+
+**Pour chaque catégorie** : une quantité de base nécessaire, une échelle de remplissage du moyen le plus pauvre au plus riche, et pour chaque produit un seuil d'entrée qui dépend du **revenu par unité de consommation** et du **prix relatif** du produit.
+
+**Ordre entre catégories** : alimentaire solide, alimentaire liquide, logement, énergie, vêtement, transport, biens d'équipement (la santé et l'hygiène : place à fixer) ; l'épargne est le reste. **Deux passes** : (1) le besoin de base de chaque catégorie est rempli dans cet ordre avec le moyen le moins cher ; (2) le revenu restant monte les échelons, départagé par les prix relatifs. Une catégorie ne prend donc le pas que sur la base des autres, jamais sur leurs échelons supérieurs.
+
+**Correspondance avec les biens du jeu** (`GOODS`, `data_production.js`) :
+
+| Catégorie | Base | Normal | Luxe | Affinité |
+|---|---|---|---|---|
+| Alimentaire solide | Vivres | Huile de palme | Viande de bœuf | Poisson (côte) |
+| Alimentaire liquide | Eau | Lait | | |
+| Logement | Terre (auto-construction) | Briques | Planches | |
+| Énergie | Bois brut | Charbon de bois | | |
+| Vêtement | Peaux de bête | Biens de consommation | | |
+| Santé et hygiène | Savon | | | |
+| Transport | Marche | Charrettes à bœufs | | |
+| Biens d'équipement (mobilier compris) | Planches (on fait son meuble) et outils | Biens de consommation | | |
+
+Le jeu actuel fixe des parts de panier (poisson, viande, lait, huile dans `HOUSEHOLDS` ; savon dans `HEALTH`) : ce moteur les remplace par des seuils.
+
 ## Ordre de travail proposé
 
 1. **Les 9 acteurs** : besoins, logique, outils, variables (la méthode ci-dessus), sur les cases actuelles, avec la distance entre cases comme coût de transport provisoire.
