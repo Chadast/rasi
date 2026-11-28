@@ -272,7 +272,7 @@ const recDesks = () => [...new Set(BUREAUS.filter(b => b.group === 'Ministères'
 function goodMonth(g) {
   const h = state.goodsHist || [], m = h.length ? WEEKS_PER_MONTH / h.length : 0;
   const s = k => h.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
-  return { prod: s('prod') + s('indep'), use: s('inputs') + s('state') + s('private') + s('households') + s('housing'), imp: s('importState') + s('importPrivate'), exp: s('export') };
+  return { prod: s('prod') + s('indep'), use: s('inputs') + s('state') + s('private') + s('households') + s('housing') + s('trip'), imp: s('importState') + s('importPrivate'), exp: s('export') };
 }
 // Ce que chaque portefeuille peut recommander aujourd'hui : { key, prio (0-100), title, text, go }
 const REC_GEN = {

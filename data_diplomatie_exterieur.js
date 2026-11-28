@@ -50,7 +50,7 @@ const PRODUCTIVITY = {
 };
 // Familles de biens du profil. Bœufs et charbon minéral n'existent pas encore dans le jeu (lot R5) : leurs chiffres sont écrits, sans effet.
 const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'consumerGoods', 'hides'];
-const FUTURE_GOODS = { cattle: 'Bœufs', coal: 'Charbon minéral' };
+const FUTURE_GOODS = { coal: 'Charbon minéral' }; // lot R5b : les bœufs s'échangent
 const GOOD_SECTOR = { food: 'agriculture', cattle: 'livestock', fish: 'fishery', hides: 'livestock', rawWood: 'forestry', sawnWood: 'forestry', charcoal: 'forestry', coal: 'mining',
   limestone: 'mining', ironOre: 'mining', bricks: 'manufacturing', iron: 'manufacturing', tools: 'manufacturing', soap: 'manufacturing', consumerGoods: 'manufacturing', palmOil: 'cashCrops' };
 // Le profil de chaque pays : son texte (décision de l'auteur, 21 novembre 2026), sa productivité par secteur, et pour chaque famille
@@ -113,11 +113,13 @@ const DEMAND = {
   // Consommation de référence par habitant et par an (t ; briques en milliers, outils et biens de consommation en caisses ; bœufs en têtes)
   perCapitaYear: { food: 0.2, rawWood: 0.5, sawnWood: 0.02, fish: 0.008, limestone: 0.03, bricks: 0.01, soap: 0.002, charcoal: 0.03, palmOil: 0.003, tools: 0.05,
     consumerGoods: 1, cattle: 0.02, coal: 0.02, hides: 0.02 }, // peaux : 0,02 par habitant et par an = les bêtes que l'on mange (une peau par bête, comme le bœuf)
-  countedInUnits: ['bricks', 'tools', 'consumerGoods', 'hides'],
+  countedInUnits: ['bricks', 'tools', 'consumerGoods', 'hides', 'cattle'],
   // Effet de la richesse : (PIB par habitant ÷ celui de 1860) à la puissance 0,35 ; la viande est un produit de luxe (1,5)
   wealthExponent: 0.35, wealthExponentBy: { cattle: 1.5, hides: 1.5 },
-  // Les vivres que mange le bétail : têtes par habitant (profil) × vivres par tête et par an (t)
-  feedFoodTPerHeadYear: 0.1,
+  // Lot R5b : le cheptel d'un pays = habitants × têtes par habitant (profil de 1860) × (viande consommée aujourd'hui ÷ en 1860) ; il mange la ration
+  // du ranch de Rasi (RANCH.feed). Son élevage pèse dans le PIB : les bêtes vendues ou abattues (12 % du cheptel par an, un troupeau d'éleveurs donne
+  // moins que le ranch de Rasi, qui en tire 30 %) et le lait (0,3 du lait par tête du ranch), au prix du bœuf dans le pays
+  herdOfftake: 0.12, herdMilkRatio: 0.3, livestockMaxShare: 0.6, // livestockMaxShare : l'élevage ne dépasse jamais cette part du PIB hors services
   // Besoin de construction : grandit avec la richesse (PIB par habitant ÷ la moyenne de 1860 des six pays, puissance 0,3)
   wealthNeed: { goods: ['rawWood', 'sawnWood', 'limestone', 'bricks'], exponent: 0.3 },
   // Fer : consommé par habitant (t par an) ; une industrie du fer (Irin, Bahari, Agba) produit aussi ce qu'elle exporte (ironExportRatio du profil)

@@ -224,7 +224,7 @@ function outputDestination(f, g = siteGood(f)) {
 
 // Cheptel de départ d'un ranch (lot R5) : la Société nationale l'importe par mer (ou par la frontière), par la route la moins chère parmi les
 // pays qui élèvent des bœufs dans leur profil (sinon Bahari) : prix mondial, fret (0,3 t par tête) et douane ; le ranch le paie à la livraison
-// au prix de la Société (5 % de plus). Le bétail ne s'importe que pour cela, jusqu'au lot R5b.
+// au prix de la Société (5 % de plus). Il voyage avec ses vivres (lot R5b : importQuote les compte dans le prix rendu).
 function cattleRoute() {
   let best = null;
   for (const r in ROUTES) {

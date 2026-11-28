@@ -10,8 +10,8 @@
 // Les pages d'une direction qui gère des sites : sites, projets, recherche, statistiques (et la prospection pour les mines)
 // Agriculture › Pêcheries › Bancs de poisson : les repères et la règle de pêche (écrits à l'écran), puis chaque banc qui pêche
 // ou qui a été entamé, les cases qui pêchent d'abord
-// Compteur d'export du ministère de l'Agriculture (direction Élevage) : le cheptel national et ce qui est vendable par mois. Le bétail ne s'exporte pas
-// (aucun commerce de bétail avant le lot R5b) : le compteur dit ce que le secteur pourra proposer ; la viande ne s'exporte jamais, les peaux oui.
+// Compteur d'export du ministère de l'Agriculture (direction Élevage) : le cheptel national et ce qui est vendable par mois. Le bétail s'exporte sous
+// contrat (lot R5b, avec ses vivres de voyage) ; la viande ne s'exporte jamais, les peaux oui.
 function herdCounterHtml() {
   const ranches = state.facilities.filter(f => f.type === 'ranch' && !f.ruin), m = WEEKS_PER_MONTH;
   const herd = ranches.reduce((t, f) => t + (f.herd || 0), 0), cap = ranches.reduce((t, f) => t + ranchCapacity(f), 0);
@@ -24,7 +24,7 @@ function herdCounterHtml() {
   const unsold = sellersOf('cattle').reduce((t, e) => t + Math.max(0, e.unsold.cattle || 0), 0);
   let html = '<h3>Cheptel national</h3>' + kpis([['Cheptel', `${fmt(herd)} têtes sur ${fmt(cap)} de pré`], ['Ranchs', `${fmt(ranches.length)}${waiting ? ` (dont ${fmt(waiting)} en attente de leur cheptel)` : ''}`], ['Croît par mois', fmt(growth)],
     ['Vendable par mois', `${fmt(sellable)} têtes`], ['Bêtes invendues', fmt(unsold)], ['Viande par mois', `${fmt(meatMonth)} kg`], ['Peaux par mois', fmt(hidesMonth)]]);
-  html += note('Vendable par mois : le croît au-delà de la croissance soutenable (' + fmt((RANCH.keepGrowthYear || 0) * 100) + ' % par an), plus le surplus au-dessus des prés. Le bétail sur pied ne s’exporte pas encore (aucun commerce de bétail avant le lot R5b), la viande et le lait jamais ; les peaux s’exportent. Le secteur est particulier : ce compteur sert à ne pas promettre à l’étranger plus que le cheptel ne le permet.');
+  html += note('Vendable par mois : le croît au-delà de la croissance soutenable (' + fmt((RANCH.keepGrowthYear || 0) * 100) + ' % par an), plus le surplus au-dessus des prés. Le bétail sur pied s’exporte sous contrat, avec les vivres de sa traversée (3 kg par tête et par jour de route, à la charge du producteur) ; la viande et le lait jamais ; les peaux s’exportent. Le secteur est particulier : ce compteur sert à ne pas promettre à l’étranger plus que le cheptel ne le permet.');
   if (ranches.length) html += '<table class="grid"><tr><th>Ranch</th><th>Cheptel</th><th>Pré</th><th>État</th></tr>' + ranches.map(f => `<tr><td>${esc(facilityName(f))}</td><td>${fmt(f.herd || 0)}</td><td>${fmt(ranchCapacity(f))}</td><td>${f.herdOrder && !f.herdOrder.arrived ? 'attend son cheptel de départ' : (f.blockers || [])[0] ? esc(f.blockers[0]) : 'en activité'}</td></tr>`).join('') + '</table>';
   return html;
 }

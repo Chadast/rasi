@@ -27,9 +27,9 @@ const GOODS = {
   clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4 },
   bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30, fp: true },
   soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600 }, // prix de référence 0,6 le kg
-  // Lot R5 : élevage et huilerie. Le bétail sur pied reste sans commerce extérieur jusqu'au lot R5b (noTrade) ; le lait se perd après
+  // Lot R5 : élevage et huilerie. Le bétail sur pied s'échange depuis le lot R5b (liveTrade) ; le lait se perd après
   // une semaine, les noix de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
-  cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, localOnly: true, noTrade: true },
+  cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, localOnly: true, liveTrade: true }, // lot R5b : les bœufs s'échangent avec les pays, par contrat ou par fournisseur (liveTrade) ; jamais par les commerçants ni les importations automatiques (localOnly) ; ils voyagent avec leurs vivres (CATTLE_TRIP)
   milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.35, localOnly: true, noTrade: true, perishable: true },
   meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true },
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.02,  importPrice: 15, localOnly: true, fp: true },
@@ -263,9 +263,10 @@ const GROWTH = { paybackYears: 5 };
 // Lot R5 : le ranch (élevage bovin). Un site a un cheptel (f.herd) borné par ses hectares (SPACE.footprint.ranch × niveau) ; il vit de
 // lait et de bêtes en trop. Chaque semaine : les vivres (feed, un intrant essentiel : sans eux ni lait ni croît), le lait (par tête, au
 // prorata des vivres et des soigneurs), la croissance naturelle ; ce qui dépasse la capacité du pré est vendu sur pied (à l'abattoir).
-// density : têtes par hectare ; headsPerWorker : têtes par ouvrier N ; startHerd : le cheptel de départ s'importe (le bétail ne s'importe que pour ce
-// cheptel, jusqu'au lot R5b). Le cheptel de départ se constitue : 30 têtes, 30 % de croissance par an jusqu'au pré ; le ranch vit d'avances
+// density : têtes par hectare ; headsPerWorker : têtes par ouvrier N ; startHerd : le cheptel de départ s'importe (comme tout bétail importé, avec ses vivres de voyage : lot R5b). Le cheptel de départ se constitue : 30 têtes, 30 % de croissance par an jusqu'au pré ; le ranch vit d'avances
 // (ou, privé, de son capital de départ : workingCapitalMonths 36) au départ ; growthYear : croissance naturelle nette.
+// Lot R5b : une bête en voyage ne broute pas, elle part avec ses vivres pour tout le trajet (retenu le 22 novembre : 3 kg par tête et par jour)
+const CATTLE_TRIP = { foodKgPerDay: 3 };
 const RANCH = {
   density: 3,
   headsPerWorker: 20,

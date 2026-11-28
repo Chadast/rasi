@@ -897,16 +897,34 @@ function foreignEconomyAnnual() {
 const countryPop = c => FOREIGN_PROFILE[c] ? ensureForeignEconomies()[c].population : 0;
 const meanGdpPc1860 = () => Object.values(FOREIGN_PROFILE).reduce((t, P) => t + P.gdpPerCapita1860, 0) / Object.keys(FOREIGN_PROFILE).length;
 // Le PIB d'un pays : par habitant, total, par secteur (poids × facteur de productivité du niveau du secteur), plus les services
+// Lot R5b : le niveau de vie d'un pays (productivité et PIB par habitant) se lit sans passer par foreignMetrics, que le prix du bœuf appelle
+const foreignWealth = c => ensureForeignEconomies()[c].productivityIndex;
+const foreignGdpPc = c => FOREIGN_PROFILE[c].gdpPerCapita1860 * foreignWealth(c);
+// Cheptel d'un pays : habitants × têtes par habitant (1860) × (viande consommée par habitant aujourd'hui ÷ en 1860) : il grandit comme la viande
+const countryHerd = c => countryPop(c) * FOREIGN_PROFILE[c].livestockPerCapita * Math.pow(foreignWealth(c), DEMAND.wealthExponentBy.cattle);
+// Les vivres que mange son cheptel, par an (t) : la ration du ranch de Rasi
+const herdFoodT = c => countryHerd(c) * RANCH.feed.perHeadMonth * 12 * GOODS[RANCH.feed.good].tons;
+// Ce que l'élevage d'un pays donne dans l'année : les bêtes vendues ou abattues et le lait, au prix du bœuf dans le pays
+function livestockOutput(c) {
+  const herd = countryHerd(c), coef = buyCoefs(c, 'cattle').coef;
+  const beef = herd * DEMAND.herdOfftake * GOODS.cattle.importPrice * coef;
+  const milk = herd * DEMAND.herdMilkRatio * RANCH.milkPerHeadMonth * 12 * GOODS.milk.importPrice * coef;
+  return { herd, beef, milk, total: beef + milk };
+}
 function foreignMetrics(c) {
   const P = FOREIGN_PROFILE[c], E = P && ensureForeignEconomies()[c];
   if (!E) return { population: 0, gdp: 0, gdpPerCapita: 0, sectors: {}, growth: 0, wealth: 1 };
   const gdpPerCapita = P.gdpPerCapita1860 * E.productivityIndex, gdp = E.population * gdpPerCapita;
+  const base = gdp * (1 - P.serviceShare);
+  // L'élevage vaut ce que le cheptel donne (borné) ; les autres secteurs se partagent le reste (poids × productivité), le PIB total ne change pas
+  const L = livestockOutput(c), livestock = Math.min(L.total, base * DEMAND.livestockMaxShare);
   const raw = {}; let total = 0;
-  for (const s in FOREIGN_SECTORS) { raw[s] = FOREIGN_SECTORS[s].weight * PRODUCTIVITY[P.productivity[s]].factor; total += raw[s]; }
-  const sectors = {};
-  for (const s in raw) sectors[s] = gdp * (1 - P.serviceShare) * raw[s] / total;
+  for (const s in FOREIGN_SECTORS) { if (s === 'livestock') continue; raw[s] = FOREIGN_SECTORS[s].weight * PRODUCTIVITY[P.productivity[s]].factor; total += raw[s]; }
+  const sectors = { livestock };
+  for (const s in raw) sectors[s] = (base - livestock) * raw[s] / total;
   sectors.services = gdp * P.serviceShare;
-  return { population: E.population, gdp, gdpPerCapita, sectors, growth: foreignPopGrowth(gdpPerCapita), wealth: E.productivityIndex, candidatePool: E.candidatePool, productivityGrowth: P.productivityGrowth };
+  return { population: E.population, gdp, gdpPerCapita, sectors, growth: foreignPopGrowth(gdpPerCapita), wealth: E.productivityIndex, candidatePool: E.candidatePool, productivityGrowth: P.productivityGrowth,
+    herd: L.herd, herdFoodT: herdFoodT(c), livestock: { ...L, value: livestock } };
 }
 // Régularité : part des mois de contrat bien livrés sur les 12 derniers mois
 const regularity = c => { const h = (state.deliveryHist || {})[c] || []; return h.length ? h.filter(Boolean).length / h.length : 0.5; };
@@ -920,9 +938,8 @@ function captureShare(c, industry = false) {
 // Effet de la richesse sur la consommation : (PIB par habitant ÷ celui de 1860) à la puissance 0,35 (1,5 pour la viande) ;
 // le besoin de construction grandit en plus avec le niveau de vie du pays face à la moyenne de 1860 des six pays
 function wealthEffect(c, g) {
-  const m = foreignMetrics(c);
-  let w = Math.pow(m.wealth, DEMAND.wealthExponentBy[g] ?? DEMAND.wealthExponent);
-  if (DEMAND.wealthNeed.goods.includes(g)) w *= Math.pow(m.gdpPerCapita / meanGdpPc1860(), DEMAND.wealthNeed.exponent);
+  let w = Math.pow(foreignWealth(c), DEMAND.wealthExponentBy[g] ?? DEMAND.wealthExponent);
+  if (DEMAND.wealthNeed.goods.includes(g)) w *= Math.pow(foreignGdpPc(c) / meanGdpPc1860(), DEMAND.wealthNeed.exponent);
   return w;
 }
 // Besoin annuel d'un pays pour une famille : de ses habitants, et de son industrie (fer, outils, savon fabriqués sur place)
@@ -938,7 +955,7 @@ function countryDemandParts(c, g) {
   const P = FOREIGN_PROFILE[c], G = P && P.goods[g];
   if (!G) return { need: 0, industry: 0, general: 0, industrial: 0, imports: 0 };
   let need = consumptionYear(c, g);
-  if (g === 'food') need += countryPop(c) * P.livestockPerCapita * DEMAND.feedFoodTPerHeadYear; // les vivres que mange le bétail
+  if (g === 'food') need += herdFoodT(c); // les vivres que mange le cheptel (lot R5b : il grandit avec la richesse)
   let industry = ironProduction(c) * (DEMAND.ironPerT[g] || 0);                                 // les forges
   if (g === 'iron') industry += madeOnSite(c, 'tools') * DEMAND.ironPerToolCase;                 // les outils fabriqués sur place
   if (g === 'palmOil') industry += madeOnSite(c, 'soap') * DEMAND.soapOilPerT;                  // la savonnerie
@@ -956,7 +973,7 @@ function buyCoefs(c, g) {
   const P = FOREIGN_PROFILE[c], B = BUY_PRICE;
   const prod = PRODUCTIVITY[P.productivity[GOOD_SECTOR[g]]].price;
   const demand = B.demandBase + B.demandSlope * P.goods[g].import;
-  const living = Math.pow(foreignMetrics(c).gdpPerCapita / meanGdpPc1860(), B.livingExponent);
+  const living = Math.pow(foreignGdpPc(c) / meanGdpPc1860(), B.livingExponent);
   return { prod, demand, living, coef: clamp(prod * demand * living, B.min, B.max) };
 }
 // Le prix que paie le pays, départ Rasi : le prix de référence × le coefficient, avec le même ajustement du fret que partout

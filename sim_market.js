@@ -941,8 +941,9 @@ function goodOutlook(g, e = null) {
   for (const c of state.contracts || []) if (c.good === g) o.req += requiredVolume(c);
   o.indep = flow('indep'); o.prod = flow('prod') + o.indep; o.cap += o.indep; // les indépendants : leur production réelle compte comme installée
   o.ws = flow('inputs'); o.sites = flow('state') + flow('private'); o.hh = flow('households') + flow('housing');
+  o.trip = flow('trip'); // lot R5b : les vivres du bétail en voyage, mangés sur la route (consommation, hors du pays sans paiement à l'arrivée)
   o.impS = flow('importState'); o.impP = flow('importPrivate'); o.exp = flow('export');
-  o.demand = Math.max(o.ws, o.wsFull) + o.sites + o.hh + o.req; o.gap = o.prod + o.buy - o.demand;
+  o.demand = Math.max(o.ws, o.wsFull) + o.sites + o.hh + o.trip + o.req; o.gap = o.prod + o.buy - o.demand;
   // Stock des producteurs (invendus) et ventes lissées sur 4 semaines
   o.stock = o.sellers.reduce((t, x) => t + Math.max(0, x.unsold[g] || 0), 0);
   o.salesWeek = o.sellers.reduce((t, x) => t + avgWeeklySales(x, g), 0);

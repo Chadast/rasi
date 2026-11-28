@@ -8,14 +8,19 @@ const customsRate = () => state.customsRate ?? TRADE_TAX.customs;
 // Facteur de prix d'un pays vendeur pour un bien (0 s'il ne le vend pas). Bahari, la tutelle, vend de tout au prix mondial ;
 // les autres pays seulement ce qu'une mission y a trouvé (jalon 9). Un fournisseur exclusif ferme les autres routes de ce bien.
 function sellsAt(r, g) {
-  if (GOODS[g].well || GOODS[g].exportOnly || GOODS[g].migrants || GOODS[g].localOnly) return 0;
+  if (GOODS[g].well || GOODS[g].exportOnly || GOODS[g].migrants || (GOODS[g].localOnly && !GOODS[g].liveTrade)) return 0;
   for (const c in state.suppliers) if (c !== r && state.suppliers[c][g] && state.suppliers[c][g].exclusive) return 0;
   const s = (state.suppliers[r] || {})[g];
   if (s) return s.factor;
   const line = agreementLine(r, g, 'sell');
   if (line) return line.factor;
-  return ROUTES[r].sells === 'all' ? 1 : 0;
+  return ROUTES[r].sells === 'all' && !GOODS[g].liveTrade ? 1 : 0; // les bœufs ne s'achètent qu'à un fournisseur ou sous accord
 }
+// Lot R5b : les bœufs voyagent avec leurs vivres. Vivres de voyage d'une tête (en sacs de vivres) vers ou depuis un pays : la ration par jour × les jours de
+// la route (semaines × 7). Rien pour un autre bien.
+const tripFoodPerHead = (g, partner) => g === 'cattle' && ROUTES[partner] ? CATTLE_TRIP.foodKgPerDay / 1000 * ROUTES[partner].weeks * 7 / GOODS.food.tons : 0;
+// Poids d'une unité au quai et sur le navire : la tête et ses vivres
+const unitTonsOf = (g, partner) => GOODS[g].tons + tripFoodPerHead(g, partner) * GOODS.food.tons;
 // Accords commerciaux en vigueur
 const activeAgreements = () => (state.agreements || []).filter(a => a.endDay > state.day);
 const agreementLine = (country, g, side) => { for (const a of activeAgreements()) if (a.country === country) { const l = a.lines.find(x => x.good === g && x.side === side); if (l) return l; } return null; };
@@ -101,12 +106,14 @@ function importQuote(good, qty, route = null, portId = null, standing = false) {
   const g = GOODS[good];
   const r = route || (bestRoute(good) || { route: 'bahari' }).route;
   const P = (portId && allPorts().find(x => x.depotId === portId)) || state.port;
-  const tons = qty * g.tons;
-  const value = qty * g.importPrice * (sellsAt(r, good) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1); // droit de transit compris
+  // Lot R5b : le vendeur embarque les vivres du voyage des bêtes ; leur valeur au prix mondial s'ajoute à la marchandise, leur poids au fret
+  const foodUnits = qty * tripFoodPerHead(good, r), foodValue = foodUnits * GOODS.food.importPrice;
+  const tons = qty * g.tons + foodUnits * GOODS.food.tons;
+  const value = qty * g.importPrice * (sellsAt(r, good) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1) + foodValue; // droit de transit compris
   const freight = tons * routeFreight(r, P);
   const customs = (value + freight) * customsFor(r, good);
   return {
-    route: r, tons, value, freight, customs,
+    route: r, tons, value, freight, customs, foodUnits, foodValue,
     ships: Math.max(1, Math.ceil(tons / IMPORT.shipCapacityT)),
     cost: value + freight + customs,
     orderWeeks: standing ? 0 : orderWeeks(r),
@@ -127,7 +134,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   if (owner === 'snd' && q.cost > state.snd.cash) return `pénurie : la ${DISTRIBUTION.name} n’a que ${fmt(Math.max(0, state.snd.cash))} en caisse pour ${fmt(q.cost)}`;
   const R = ROUTES[q.route];
   const land = R.mode === 'land';
-  const perShip = IMPORT.shipCapacityT / g.tons;
+  const perShip = IMPORT.shipCapacityT / (q.tons / qty); // têtes par navire : une tête et ses vivres de voyage (lot R5b)
   for (let left = qty; left > 0; left -= perShip) {
     const name = land ? `Caravane de ${R.name}` : IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length];
     state.ships.push({ id: state.nextId++, name, good, qty: Math.min(left, perShip), orderDay: state.day, arriveDay: q.arriveDay, status: q.orderWeeks > 0 && !land ? 'order' : 'sea', orderUntil: state.day + q.orderWeeks * 7, route: q.route, owner, land, forDepot, portId: land ? null : toPort || state.port.depotId, unitCost: q.cost / qty, ...(extra || {}) });

@@ -86,9 +86,10 @@ function countriesHtml() {
     html += `<p>${P.text}</p>`;
     html += `<table>${row('Population', `${fmtP(m.population)} <small>(+${fmt(m.growth * 100)} % par an ; ${fmtP(m.candidatePool)} candidats possibles au départ)</small>`)}`
       + `${row('PIB', `${fmt(m.gdp)} <small>(${fmt(m.gdpPerCapita)} par habitant ; la productivité croît de ${fmt(m.productivityGrowth * 100)} % par an)</small>`)}`
+      + `${row('Cheptel', `${fmtP(m.herd)} têtes <small>(${fmt(P.livestockPerCapita * 100)} têtes pour 100 habitants en 1860, grandit avec la viande consommée ; mange ${fmt(m.herdFoodT)} t de vivres par an, soit ${fmt(m.herdFoodT / Math.max(1, countryDemandParts(c, 'food').need) * 100)} % de sa demande de vivres)</small>`)}`
       + `${row('Part captable par Rasi', `${fmt(cap.share * 100)} % <small>(base ${fmt(cap.base * 100)} %)</small>`)}</table>`;
     html += '<table class="grid"><tr><th>Secteur</th><th>Productivité</th><th>PIB du secteur</th><th>Part</th></tr>'
-      + Object.keys(FOREIGN_SECTORS).map(s => `<tr><td>${FOREIGN_SECTORS[s].name}</td><td>${PRODUCTIVITY[P.productivity[s]].name}</td><td>${fmt(m.sectors[s])}</td><td>${fmt(m.sectors[s] / m.gdp * 100)} %</td></tr>`).join('')
+      + Object.keys(FOREIGN_SECTORS).map(s => `<tr><td>${FOREIGN_SECTORS[s].name}</td><td>${PRODUCTIVITY[P.productivity[s]].name}</td><td>${fmt(m.sectors[s])}${s === 'livestock' ? `<br><small>bêtes ${fmt(m.livestock.beef)} + lait ${fmt(m.livestock.milk)}</small>` : ''}</td><td>${fmt(m.sectors[s] / m.gdp * 100)} %</td></tr>`).join('')
       + `<tr><td>Services</td><td>—</td><td>${fmt(m.sectors.services)}</td><td>${fmt(m.sectors.services / m.gdp * 100)} %</td></tr></table>`;
     const L = LENDERS[c], room = loanRoom(c);
     if (L) html += `<p><b>Capacité de prêt</b> : ${room ? `au plus ${fmt(room.ceiling)} par prêt (capacité du prêteur ${fmt(room.capacity)} — ${fmt(L.creditCapacityShare * 1000)} ‰ de son PIB —, dont ${fmt(room.outstanding)} déjà prêtés à Rasi ; taille de Rasi ${fmt(room.borrowerCeiling)}, soit ${fmt(L.borrowerShareCap * 100)} % de son PIB au moins ${fmt(L.minAmount)} ; plafond nominal ${fmt(L.max)})` : `au plus ${fmt(L.max)}`}.</p>`;
@@ -96,11 +97,11 @@ function countriesHtml() {
     html += '<table class="grid"><tr><th>Bien</th><th>Consomme</th><th>Importe</th><th>Demande du mois</th><th>Rasi en capte</th><th>Prix d’achat (départ Rasi)</th></tr>';
     for (const g of FOREIGN_FAMILIES) {
       const G = P.goods[g], future = !GOODS[g] || GOODS[g].noTrade, imp = countryImports(c, g);
-      const dem = future ? `${fmt(imp)} ${g === 'cattle' ? 'têtes' : 't'} <small>(${!GOODS[g] ? 'sans effet, pas encore dans le jeu' : g === 'cattle' ? 'sans effet : pas de commerce de bétail pour l’instant' : 'sans effet : ne s’exporte pas, pas de froid en 1860'})</small>` : DEMAND.countedInUnits.includes(g) ? qtyLabel(g, imp) : `${fmt(imp)} t`;
+      const dem = future ? `${fmt(imp)} t <small>(${!GOODS[g] ? 'sans effet, pas encore dans le jeu' : 'sans effet : ne s’exporte pas, pas de froid en 1860'})</small>` : DEMAND.countedInUnits.includes(g) ? qtyLabel(g, imp) : `${fmt(imp)} t`;
       const buy = M.buys[g];
       let price = '—';
       if (!future && G.import > 0 && rasiMakes(g)) { const q = foreignBuyPrice(c, g); price = `${fmt(q.price)} <small>(réf. ${fmt(q.reference)} × ${fmt(q.coef)} : productivité ${fmt(q.prod)}, demande ${fmt(q.demand)}, niveau de vie ${fmt(q.living)})</small>`; }
-      html += `<tr><td>${FUTURE_GOODS[g] || GOODS[g].name}</td><td>${fmt(G.consume)}</td><td>${G.import > 0 ? fmt(G.import * 100) + ' %' : '<small>exporte ou produit tout</small>'}</td><td>${G.import > 0 ? dem : '—'}</td><td>${buy ? cargo(g, buy[1]) : '—'}</td><td>${price}</td></tr>`;
+      html += `<tr><td>${FUTURE_GOODS[g] || (g === 'cattle' ? 'Bœufs sur pied' : GOODS[g].name)}</td><td>${fmt(G.consume)}</td><td>${G.import > 0 ? fmt(G.import * 100) + ' %' : '<small>exporte ou produit tout</small>'}</td><td>${G.import > 0 ? dem : '—'}</td><td>${buy ? cargo(g, buy[1]) : '—'}</td><td>${price}</td></tr>`;
     }
     html += '</table></div>';
   }

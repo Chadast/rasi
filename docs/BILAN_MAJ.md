@@ -76,6 +76,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 28/11/2026 · Les pays ont un vrai cheptel qui mange des vivres et pèse dans leur PIB, et les bœufs sur pied s'échangent (Visiwani en achète, Aarin en vend) : une bête en voyage emporte ses 3 kg de vivres par jour de route, fournis par le vendeur et comptés dans le prix.
 - 24/11/2026 · L'épargne privée ne verse plus que 4 % de sa réserve par mois et 35 % par an (la réserve au premier versement de l'année) ; un dossier qui ne tient pas est reporté d'un mois, jusqu'à un an, avant d'être refusé.
 - 24/11/2026 · Le secteur privé n'est plus limité à 4 dossiers par mois : l'épargne verse au plus 20 % de sa réserve par mois, et un dossier qui ne tient pas sous ce plafond est reporté d'un mois (six fois au plus) avant d'être refusé.
 - 24/11/2026 · Le premier navire laisse aussi 100 t de planches (les premiers chantiers ne calent plus), et le secteur privé n'est plus limité à 2 chantiers à la fois dans tout le pays : seuls les matériaux, les ouvriers, l'argent et 4 dossiers par mois le bornent.
