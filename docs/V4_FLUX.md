@@ -101,7 +101,7 @@ Première version : **un seul ménage type**, sans distinction par revenu (elle 
 
 **Pour chaque catégorie** : une quantité de base nécessaire, une échelle de remplissage du moyen le plus pauvre au plus riche, et pour chaque produit un seuil d'entrée qui dépend du **revenu par unité de consommation** et du **prix relatif** du produit.
 
-**Ordre entre catégories** : alimentaire solide, alimentaire liquide, logement, énergie, vêtement, transport, biens d'équipement (la santé et l'hygiène : place à fixer) ; l'épargne est le reste. **Deux passes** : (1) le besoin de base de chaque catégorie est rempli dans cet ordre avec le moyen le moins cher ; (2) le revenu restant monte les échelons, départagé par les prix relatifs. Une catégorie ne prend donc le pas que sur la base des autres, jamais sur leurs échelons supérieurs.
+**Ordre entre catégories** : alimentaire solide, alimentaire liquide, logement, énergie, vêtement et santé-hygiène (au même rang), transport, biens d'équipement ; l'épargne est le reste. **Deux passes** : (1) le besoin de base de chaque catégorie est rempli dans cet ordre avec le moyen le moins cher ; (2) le revenu restant monte les échelons, départagé par les prix relatifs. Une catégorie ne prend donc le pas que sur la base des autres, jamais sur leurs échelons supérieurs.
 
 **Correspondance avec les biens du jeu** (`GOODS`, `data_production.js`) :
 
