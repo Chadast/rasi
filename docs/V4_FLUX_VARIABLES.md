@@ -145,3 +145,15 @@ Les acteurs existants gardent leur fichier : chacun branche sa décision sur la 
 7. **Carte réelle** : positions, ratio de route, districts bornés par les fleuves.
 
 Chaque lot : migration de la partie sauvegardée (`VERSION`, ligne au journal), section de `REGLES_DU_JEU.md` mise à jour, vérification de l'audit de la monnaie.
+
+## 11. Structure du moteur d'acteur (lot 1) : décisions de l'auteur
+
+Horizons : **court terme = 1 semaine, moyen terme = 6 mois (26 semaines), long terme = 1 an (52 semaines)**. La boucle court terme tourne chaque semaine ; le moyen terme est remis en cause tous les semestres, le long terme tous les ans.
+
+- **Révisions étalées** : chaque acteur révise à une semaine propre (son identifiant modulo 26 ou 52), pour éviter un pic de calcul.
+- **Acteur pilote** : l'exploitation forestière (bois brut).
+- **Visibilité pour le joueur** : le joueur voit les niveaux visés, les projections et les écarts des **entreprises publiques** (page « Plan de l'acteur »). Il ne voit **pas** ceux des acteurs privés ; le moteur tourne pour eux comme pour les autres, sans page à l'écran.
+- **Nouveaux fichiers** (à signaler à `CARTE_DU_CODE.md` à l'écriture) : `data_decision.js` (horizons, profil de décision par type d'acteur : variables suivies, ce qu'il peut voir, leviers) et `sim_decision.js` (la boucle commune : observer, réviser les niveaux visés, calculer l'écart, actionner les leviers).
+- **Plan d'un acteur** : `a.plan = { targets, review, hist }` sur l'objet existant (entreprise, société, commerçants, Société nationale), avec un historique plafonné à 52 valeurs par variable.
+- **Insertion dans `tick()`** : une étape `actorsDecide` avant `logistics` et `produce`, puis `bourseWeek` (lot suivant). Les leviers ne déplacent aucune monnaie, seule la bourse déclenche des paiements : l'audit de la monnaie reste exact.
+- **Migration** : `SAVE_VERSION` monte, une seule fois, avec une ligne au journal ; chaque acteur existant reçoit son plan.
