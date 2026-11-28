@@ -146,7 +146,7 @@ Comparaison avec aujourd'hui : la douane garde le même coût (560 par mois par 
 5. **Postes frontière** : plusieurs, **un par pays frontalier** (l'auteur, 22 novembre : « plusieurs, 1 par pays frontalier »), chacun tenu par une garnison et une brigade des Douanes ; la contrebande et les entrées clandestines plus tard.
 6. **Piraterie** : plus tard.
 7. **Détachements** : les tailles du tableau 5.1 sont retenues pour l'instant, et la chaloupe en bois (2 t de planches et 2 caisses d'outils à la construction, 0,05 t de planches par mois). Plus tard, des effectifs réalistes : une garnison de 1 Q et 6 N ne tient pas une guerre, les troupes grandiront avec une vraie force armée.
-8. **Plafond d'effectifs** : pas encore décidé (relevé par dossier au fil de l'année, dans les objectifs annuels du 1er octobre, ou les deux).
+8. **Plafond d'effectifs** : **les deux** (l'auteur, 28 novembre). Le plafond se fixe dans les objectifs annuels du 1er octobre, pour l'année qui vient ; en cours d'année, un besoin non couvert depuis 8 semaines ouvre un dossier chiffré au Gouverneur (agents, coût par mois, besoins couverts), qui relève le plafond s'il l'accepte.
 
 ## 7. Découpage pour le code (après le lot R0 et ta validation)
 
