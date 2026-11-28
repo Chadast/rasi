@@ -19,6 +19,18 @@ Pour chacun des 9 acteurs, dans cet ordre, sans passer à l'étape suivante avan
 
 Les 4 étapes donnent une chaîne cohérente d'informations, de choix et d'incitations, puis la refonte d'une bonne partie des fonctions de `data_*.js`. Les variables ajoutées au coup par coup pour boucher un problème sont remplacées par cette chaîne.
 
+## Principe central : la boucle de décision de chaque acteur (l'auteur, 28 novembre)
+
+Le but du processus (flux d'informations, variables, façon dont elles se décident) est que **tous les acteurs décident autour de leurs variables**. Chaque acteur, par exemple une usine, passe **chaque semaine** par la même boucle et agit en conséquence :
+
+1. **Observer** : lire les variables qu'il a le droit de voir (les siennes, celles de la bourse, du marché).
+2. **Projeter** : établir ses projections à **court, moyen et long terme** (moteur de projection).
+3. **Se fixer un cap** : en déduire le **niveau visé** pour chacune de ses variables (stock, capacité, production, trésorerie, effectifs…).
+4. **Décider** (moteur de décision) : comparer les niveaux visés à la situation réelle et en déduire **ce qu'il doit faire sur le plan contractuel** pour atteindre ces niveaux : poster, renouveler ou renégocier des offres et des demandes, et agir en interne (produire, embaucher, investir).
+5. **Exécuter**, puis relire les résultats à la boucle suivante.
+
+Une décision est donc : **le niveau fixé pour une variable** et **les engagements contractuels pris pour l'atteindre**. Il y a un moteur de projection et un moteur de décision **dans chaque acteur** ; la bourse n'en a pas, elle apparie seulement.
+
 ## Les 10 acteurs (du bas vers le haut)
 
 1. **Population** : dernier consommateur (le marché).

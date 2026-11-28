@@ -114,8 +114,8 @@ Pas de quantité minimale garantie sur le marché intérieur. Contrats internati
 
 **Chaque semaine** (nouvelle étape à insérer dans la boucle de simulation, avant la production et le transport) :
 
-1. Mise à jour des **projections** de chaque acteur à partir de ce qu'il voit.
-2. **Publication** : les acteurs postent leurs offres, leurs demandes et leurs renouvellements.
+1. **Boucle de décision de chaque acteur** (voir `V4_FLUX.md`, « Principe central ») : observer, projeter à court, moyen et long terme, fixer les niveaux visés pour ses variables, en déduire les écarts.
+2. **Action contractuelle** : pour atteindre leurs niveaux visés, les acteurs postent, renouvellent ou renégocient leurs offres et leurs demandes, et lancent leurs actions internes.
 3. **Appariement local** par chaque bourse de district (classement par prix rendu, du prix maximal au prix minimal) ; **validation** des contrats.
 4. **Exécution** : livraison selon la périodicité, transport payé par le receveur, paiement, mise à jour des stocks et des comptes.
 5. **Résultats** : ventes, ruptures, besoins non satisfaits remontés aux centrales, au district et aux ministères.
@@ -136,11 +136,12 @@ Les acteurs existants gardent leur fichier : chacun branche sa décision sur la 
 
 ## 10. Découpage en lots (à numéroter dans la série R)
 
-1. **Bourse sur les cases actuelles** : gabarits, annonces, appariement local, contrats, avec la distance entre cases comme coût de transport provisoire.
-2. **Branchement des acteurs** un par un : producteurs, centrale de ville et commerçants, Société nationale (importation, réserve, exportation), centrale d'achat public, chantiers.
-3. **Marché interdistrict** et contrats de 3 mois et d'un an.
-4. **Moteur de sensibilité de la population**.
-5. **Moteur des choix** de placement des bâtiments et des déplacements des habitants.
-6. **Carte réelle** : positions, ratio de route, districts bornés par les fleuves.
+1. **Moteur d'acteur commun** : une boucle de projection et de décision générique (niveaux visés, écarts, actions contractuelles), réglée par les données de chaque acteur (variables suivies, horizons), sans moteur codé à la main par acteur.
+2. **Bourse sur les cases actuelles** : gabarits, annonces, appariement local, contrats, avec la distance entre cases comme coût de transport provisoire.
+3. **Branchement des acteurs** un par un : producteurs, centrale de ville et commerçants, Société nationale (importation, réserve, exportation), centrale d'achat public, chantiers.
+4. **Marché interdistrict** et contrats de 3 mois et d'un an.
+5. **Moteur de sensibilité de la population**.
+6. **Moteur des choix** de placement des bâtiments et des déplacements des habitants.
+7. **Carte réelle** : positions, ratio de route, districts bornés par les fleuves.
 
 Chaque lot : migration de la partie sauvegardée (`VERSION`, ligne au journal), section de `REGLES_DU_JEU.md` mise à jour, vérification de l'audit de la monnaie.
