@@ -118,8 +118,8 @@ const DEMAND = {
   wealthExponent: 0.35, wealthExponentBy: { cattle: 1.5, hides: 1.5 },
   // Lot R5b : le cheptel d'un pays = habitants × têtes par habitant (profil de 1860) × (viande consommée aujourd'hui ÷ en 1860) ; il mange la ration
   // du ranch de Rasi (RANCH.feed). Son élevage pèse dans le PIB : les bêtes vendues ou abattues (12 % du cheptel par an, un troupeau d'éleveurs donne
-  // moins que le ranch de Rasi, qui en tire 30 %) et le lait (0,3 du lait par tête du ranch), au prix du bœuf dans le pays
-  herdOfftake: 0.12, herdMilkRatio: 0.3, livestockMaxShare: 0.6, // livestockMaxShare : l'élevage ne dépasse jamais cette part du PIB hors services
+  // moins que le ranch de Rasi, qui en tire 30 %) et le lait (autant par tête que le ranch), au prix du bœuf dans le pays
+  herdOfftake: 0.12, herdMilkRatio: 1, livestockMaxShare: 0.6, // herdMilkRatio : autant de lait par tête que le ranch de Rasi (l'auteur, 28 novembre) ; livestockMaxShare : l'élevage ne dépasse jamais cette part du PIB hors services
   // Besoin de construction : grandit avec la richesse (PIB par habitant ÷ la moyenne de 1860 des six pays, puissance 0,3)
   wealthNeed: { goods: ['rawWood', 'sawnWood', 'limestone', 'bricks'], exponent: 0.3 },
   // Fer : consommé par habitant (t par an) ; une industrie du fer (Irin, Bahari, Agba) produit aussi ce qu'elle exporte (ironExportRatio du profil)
