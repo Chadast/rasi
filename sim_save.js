@@ -278,7 +278,8 @@ function migrateDefenseR13a() {
   state.offices = state.offices.filter(o => o.type !== 'customs');
   initDefense();
   const D = state.defense;
-  addLog(`Défense : la douane du port${fxA('fishQuota') > 0 ? ', les gardes-pêche' : ''} et la garnison de l’avant-poste sont désormais des corps de la Défense (Douanes, Gardes-pêche, Gardes forestiers, Troupes), payés par elle. Plafond d’effectifs : ${fmtP(D.cap.Q)} Q et ${fmtP(D.cap.N)} N, soit les besoins d’aujourd’hui.`);
+  const moved = ['la douane du port', fxA('fishQuota') > 0 ? 'les gardes-pêche' : '', state.offices.some(o => o.type === 'outpost') ? 'la garnison de l’avant-poste' : ''].filter(Boolean);
+  addLog(`Défense : ${moved.length > 1 ? moved.slice(0, -1).join(', ') + ' et ' + moved[moved.length - 1] : moved[0]} ${moved.length > 1 ? 'sont désormais des corps' : 'est désormais un corps'} de la Défense (qui en a quatre : Douanes, Gardes-pêche, Gardes forestiers, Troupes), ${moved.length > 1 ? 'payés' : 'payée'} par elle. Plafond d’effectifs : ${fmtP(D.cap.Q)} Q et ${fmtP(D.cap.N)} N, soit les besoins d’aujourd’hui.`);
 }
 const SAVE_VERSION = 39; // à augmenter quand la forme de l'état change
 
