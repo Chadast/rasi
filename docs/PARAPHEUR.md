@@ -16,8 +16,11 @@ Statut : **conception en cours, aucun code.** Ce document ne garde que les déci
 
 ## L'écran
 
-- Aujourd'hui l'écran a trois parties : la liste des bureaux à gauche, la carte au centre, et à droite le rapport de la case et le **Journal général**. Le journal quitte cette colonne (supprimé, ou placé plus bas) ; la colonne sert à une **image dans l'image** (« picture in picture »).
+- Aujourd'hui l'écran a trois parties : la liste des bureaux à gauche, la carte au centre, et à droite le rapport de la case et le **Journal général**.
+  - **Le rapport de la case n'est plus permanent** : il s'ouvre quand on clique sur une case. L'aperçu de la case sera retravaillé plus tard, dans une séance à lui.
+  - **L'image dans l'image, c'est le Journal général** : une petite fenêtre en bas, qu'on peut déplacer, et qui reste à l'écran partout, même dans les tableaux.
 - Quand on entre dans le parapheur, **il prend tout l'écran** : on ne voit rien d'autre.
+- **En haut, on passe d'une pièce à l'autre** : une flèche à gauche, une flèche à droite, et au milieu la pièce en cours (son numéro sur le total, son titre). Il peut y avoir 9, 10 ou 15 pièces : pas de rangée d'onglets.
 - **Trois zones** :
   1. **Un tiers pour la visualisation** : ce dont il s'agit, les explications techniques (par exemple une carte des cases concernées, un bilan, une courbe).
   2. **Au centre, le texte** : tout ce qu'on dit au joueur ; **en bas, la proposition** et les décisions.
