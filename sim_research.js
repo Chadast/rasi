@@ -250,10 +250,10 @@ function adoptTech(f, k) {
   f.techs[k] = { since: state.day, practice: RESEARCH.startYield };
 }
 // Modernisation des sites publics d'une entreprise : son entreprise paie les artisans du pays
-function modernize(type) {
+function modernize(type, ids = null) { // ids : les sites d'une ligne de la fiche (lot R14b) ; sans ids, tous les sites de l'entreprise
   const ent = enterpriseFor(type);
   let n = 0, cost = 0, noForeman = 0; const blocked = [];
-  for (const f of publicSites(type)) {
+  for (const f of publicSites(type).filter(x => !ids || ids.includes(x.id))) {
     if (adoptableTechs(f).length && !canAdopt(f)) { noForeman++; continue; }
     for (const k of adoptableTechs(f)) {
       const c = adoptCost(f);

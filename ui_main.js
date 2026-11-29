@@ -60,9 +60,14 @@ function setupUi() {
   // Menu des bureaux, à gauche
   const nav = document.getElementById('bureaus');
   let group = '';
-  for (const b of BUREAUS) {
+  const menu = [...BUREAUS.filter(b => b.group !== 'Ministères' || b.id === 'finance')];
+  const at = menu.findIndex(b => b.id === 'finance');
+  menu.splice(at, 1, ...MINISTRY_MENU_ORDER.map(id => BUREAUS.find(b => b.id === id)));
+  for (const b of menu) {
     if (b.group !== group) { group = b.group; nav.insertAdjacentHTML('beforeend', `<h4>${group}</h4>`); }
-    nav.insertAdjacentHTML('beforeend', `<button data-bureau="${b.id}">${b.name}</button>`);
+    const host = MINISTRY_HQ.hosts[b.id]; // en retrait : sous un ministère de tête, sauf Économie et Commerce (têtes de famille) et Relations extérieures
+    const sub = b.group === 'Ministères' && host && host !== 'governor' && (host !== 'finance' || b.id === 'works') ? ' class="sub"' : '';
+    nav.insertAdjacentHTML('beforeend', `<button data-bureau="${b.id}"${sub}>${b.name}</button>`);
   }
   nav.addEventListener('click', e => {
     const id = e.target.dataset && e.target.dataset.bureau;
@@ -80,7 +85,7 @@ function setupUi() {
     const btn = e.target.closest('[data-action]');
     if (!btn || btn.disabled) return;
     e.preventDefault();
-    onAction(btn);
+    onAction(btn, e);
   });
   // Saisies du volet : valeurs gardées dans ui ; réserves des entrepôts dans l'état
   const drawer = document.getElementById('bureau');
@@ -271,6 +276,15 @@ function setupUi() {
       e.target.blur();
       render();
       return;
+    }
+    if (e.target.dataset.sitesTarget) { // lot R14b : niveau visé de tous les sites d'une ligne
+      const ids = e.target.dataset.sitesTarget.split(',').map(Number), raw = e.target.value.trim();
+      toast(raw === '' || !Number.isFinite(Number(raw)) ? 'Tapez un niveau à atteindre.' : setSitesTarget(ids, Number(raw)) || 'Niveau visé fixé : l’entreprise lance les agrandissements, un niveau après l’autre');
+      e.target.blur(); render(); return;
+    }
+    if (e.target.dataset.sitesStaff) { // lot R14b : le même effectif pour tous les sites d'une ligne
+      setSitesStaff(e.target.dataset.sitesStaff.split(',').map(Number), e.target.value);
+      e.target.blur(); render(); return;
     }
     if (e.target.dataset.staffMode) {
       const f = facilityById(Number(e.target.dataset.staffMode));

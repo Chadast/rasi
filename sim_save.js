@@ -271,6 +271,12 @@ function migratePricesR10() {
   for (const f of state.facilities) { f.wk = null; f.marginIdle = false; f.cashIdle = false; f.probe = 0; f.fullWeeks = 0; if (f.techIdle && f.idleWhy === undefined && !isWorkshop(FACILITIES[f.type])) f.techIdle = false; }
   addLog('Prix et marges (R10) : les producteurs décident sur leur marge, l’effectif voulu s’approche d’un quart par mois, et à court de caisse ou sous le coût d’une tonne de plus, les ouvriers passent au chômage technique (non payés, postes gardés) au lieu d’être licenciés.');
 }
+// Lot R14b : les agrandissements des entreprises publiques sont leurs propres chantiers (niveau visé par site, f.targetLevel, absent au départ) ;
+// les agrandissements publics déjà lancés finissent comme avant ; un agrandissement d'entreprise resté en file est lancé par l'entreprise à la semaine suivante
+function migrateEntOwnWorksR14b() {
+  const stuck = state.projects.filter(p => p.entType && !p.private && p.status === 'queued').length;
+  addLog(`Entreprises publiques (R14b) : un agrandissement commandé sur leur fiche devient leur propre chantier (hors de la file des Travaux publics), avec un niveau visé par site ; les agrandissements déjà lancés finissent comme avant.${stuck ? ` ${fmt(stuck)} agrandissement${stuck > 1 ? 's' : ''} d’entreprise resté${stuck > 1 ? 's' : ''} en file sera lancé par l’entreprise.` : ''}`);
+}
 // Lot R13a : la douane du port et les gardes-pêche passent à la Défense ; le plafond d'effectifs vaut les besoins du moment, tous les
 // postes sont pourvus (rien ne change le premier jour)
 function migrateDefenseR13a() {
@@ -289,7 +295,7 @@ function migrateDefenseR13b() {
   const post = state.border ? ' ; l’avant-poste nord est le premier poste frontière' : '';
   addLog(`Défense : le Secrétariat général a un parapheur (besoins non couverts, demandes de relèvement du plafond, nominations des commandants, état de situation) ; les détachements se suivent un par un, ils marchent d’un poste à l’autre et vivent en camp loin des logements${post}.`);
 }
-const SAVE_VERSION = 40; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 41; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -345,6 +351,7 @@ function applyState(s) {
   if (fromVersion < 36) migrateLotsR2c();
   if (fromVersion < 37) migrateAnchorageR2g();
   if (fromVersion < 38) migratePricesR10();
+  if (fromVersion < 41) migrateEntOwnWorksR14b();
   migrateDefenseR13a();
   migrateDefenseR13b();
   migrateTechKeys();

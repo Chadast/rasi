@@ -33,10 +33,11 @@ function startQueued() {
   }
 }
 // Changer l'ordre de la file : monter ou descendre d'un rang
-function moveInQueue(p, dir) {
+function moveInQueue(p, dir, toTop) {
   const list = worksOrder();
   list.forEach((x, i) => { x.priority = i + 1; });
-  const i = list.indexOf(p), j = i + dir;
+  const i = list.indexOf(p), j = toTop ? 0 : i + dir; // lot R14b : Maj ou Ctrl + ↑ met le chantier en tête
+  if (toTop && i > 0) { list.splice(i, 1); list.unshift(p); list.forEach((x, k) => { x.priority = k + 1; }); return null; }
   if (i < 0 || j < 0 || j >= list.length) return 'Déjà en tête ou en fin de file.';
   [list[i].priority, list[j].priority] = [list[j].priority, list[i].priority];
   return null;

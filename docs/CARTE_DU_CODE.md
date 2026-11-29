@@ -364,7 +364,7 @@ Déclarations : `LAND_RATE`, `kmCells`, `northCell`, `COST_PLACES`, `costPlace`,
 
 Sections : Fiche d'une entreprise publique : ses comptes, ses sites, leurs effectifs et leurs agrandissements.
 
-Déclarations : `expandCell`, `enterpriseSheetHtml`, `countriesHtml`, `marketFilesHtml`, `transitHtml`, `merchantsHtml`, `holdingsSummary`, `holdingsHtml`, `LEDGER_LABELS`, `ledgerHtml`, `sndSheetHtml`, `sntSheetHtml`, `holdingsFrichesHtml`, `stockGoods`, … (24 au total).
+Déclarations : `expandCell`, `siteMonthMargin`, `entGroupsHtml`, `enterpriseSheetHtml`, `countriesHtml`, `marketFilesHtml`, `transitHtml`, `merchantsHtml`, `holdingsSummary`, `holdingsHtml`, `LEDGER_LABELS`, `ledgerHtml`, `sndSheetHtml`, `sntSheetHtml`, `holdingsFrichesHtml`, `stockGoods`, … (24 au total).
 
 Lot R2 : `merchantsHtml` (capacités des deux zones, files, commerçants) et `marketTradeHtml` (page « Échanges par marché », Commerce › Marché intérieur).
 

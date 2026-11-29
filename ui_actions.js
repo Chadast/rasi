@@ -29,7 +29,7 @@ function openBureau(id) {
 }
 
 // Actions des boutons du panneau et du volet (attribut data-action)
-function onAction(btn) {
+function onAction(btn, ev) {
   const id = Number(btn.dataset.id);
   const choice = describeAction(btn);
   ui.lastToast = null;
@@ -50,7 +50,10 @@ function onAction(btn) {
     case 'series-theme': ui.seriesTheme = Number(btn.dataset.i); break;
     case 'open-sub': ui.subs = ui.subs || {}; ui.subs[btn.dataset.key] = btn.dataset.sub; saveUiPrefs(); break;
     case 'panel-tab': ui.panelTab = btn.dataset.tab; break;
-    case 'expand-site': toast(createExpansion(facilityById(id)) || 'Agrandissement lancé'); break;
+    case 'expand-site': toast(setSitesTarget([id], null) || 'Ordre donné : l’entreprise lance l’agrandissement (son chantier, sur sa caisse)'); break; // lot R14b
+    case 'sites-grow': toast(setSitesTarget(btn.dataset.ids.split(',').map(Number), null) || 'Ordre donné : un niveau de plus pour chaque site de la ligne'); break;
+    case 'sites-modernize': toast(modernize(btn.dataset.type, btn.dataset.ids.split(',').map(Number)) || 'Sites modernisés'); break;
+    case 'ent-view': ui.entView = btn.dataset.view; break;
     case 'friche-takeover': toast(takeOverPublic(facilityById(id)) || 'Friche reprise en régie'); break;
     case 'friche-demolish': toast(demolish(facilityById(id)) || 'Friche démolie'); break;
     case 'demolish-site': { const f = facilityById(id); if (!f || !confirm(`Démolir ${facilityName(f)} pour ${fmt(DEMOLITION.cost)} ? On ne peut pas revenir en arrière.`)) return; toast(demolishBuilding('site', id) || 'Site démoli'); break; }
@@ -98,7 +101,7 @@ function onAction(btn) {
       }
       const err = launchProject(p); toast(err || (p.status === 'active' ? 'Chantier lancé' : 'Chantier commandé : en file d’attente aux Travaux publics')); break;
     }
-    case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1); if (err) toast(err); break; }
+    case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1, btn.dataset.action === 'prio-up' && !!ev && (ev.shiftKey || ev.ctrlKey)); if (err) toast(err); break; }
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
     case 'license': { const err = decideLicense(id, licenseShareOf(btn)); toast(err || 'Décision notée'); break; }

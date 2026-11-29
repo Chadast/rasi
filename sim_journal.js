@@ -95,6 +95,8 @@ function describeAction(b) {
     case 'end-contract': { const c = state.contracts.find(x => x.id === id); return c && ['Commerce', `résilier le contrat : ${MARKETS[c.partner].name}, ${GOODS[c.good].name.toLowerCase()}`]; }
     case 'staff-max': { const f = facilityById(id); for (const q of staffKeys(FACILITIES[f.type])) f.wanted[q] = maxOf(f, q); break; } // contremaîtres compris
     case 'expand-site': { const f = facilityById(id); return f && ['Économie', `agrandir : ${facilityName(f)}`]; }
+    case 'sites-grow': return ['Économie', `agrandir d’un niveau ${fmtP(b.dataset.ids.split(',').length)} site(s) de ${ENTERPRISES[b.dataset.type].name}`];
+    case 'sites-modernize': return ['Économie', `moderniser ${fmtP(b.dataset.ids.split(',').length)} site(s) de ${ENTERPRISES[b.dataset.type].name}`];
     case 'friche-takeover': { const f = facilityById(id); return f && ['Économie', `reprendre en régie : ${facilityName(f)} (${fmt(takeoverPrice(f))})`]; }
     case 'friche-demolish': { const f = facilityById(id); return f && ['Économie', `démolir : ${facilityName(f)}`]; }
     case 'demolish-site': { const f = facilityById(id); return f && ['Économie', `démolir : ${facilityName(f)}`]; }
@@ -126,6 +128,8 @@ function describeInput(t) {
   if (ds.whVocation) return ['Transports', `vocation de ${depotById(Number(ds.whVocation)).name} : ${WAREHOUSE_VOCATIONS[v] || v}`];
   if (ds.whGood) return ['Transports', `${depotById(Number(ds.whGood)).name}, dédié ${GOODS[ds.good].name.toLowerCase()} : ${v}`];
   if (ds.exportGood) return ['Transports', `${depotById(Number(ds.exportGood)).name}, export ${GOODS[ds.good].name.toLowerCase()} : ${v}`];
+  if (ds.sitesTarget) return ['Économie', `niveau visé pour ${fmtP(ds.sitesTarget.split(',').length)} site(s) de ${ENTERPRISES[ds.type].name} : ${v}`];
+  if (ds.sitesStaff) return ['Économie', `${fxS('entDoctrine') === 'mixte' ? 'plancher' : 'effectif N'} de ${fmtP(ds.sitesStaff.split(',').length)} site(s) de ${ENTERPRISES[ds.type].name} : ${v}`];
   if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
   if (ds.trainingPerMonth) return ['Économie', `départs en formation de Q par mois : ${v}`];
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];

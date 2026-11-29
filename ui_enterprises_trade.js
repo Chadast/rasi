@@ -6,7 +6,8 @@
 function expandCell(f) {
   const lvl = f.level || 1;
   const busy = state.projects.find(p => p.type === 'expand' && p.facilityId === f.id && p.status === 'active');
-  if (busy) return `${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a>`;
+  const aim = f.targetLevel ? `<br><small title="${f.targetWhy || ''}">niveau visé ${fmt(f.targetLevel)}${f.targetWhy ? ' · en attente : ' + f.targetWhy : ''}</small>` : '';
+  if (busy) return `${fmt(lvl)} · <a href="#" data-action="open-project" data-id="${busy.id}">agrandissement ${fmt(busy.progress * 100)} %</a>${aim}`;
   const demolish = f.firm ? '' : ' ' + button('demolish-site', `Démolir (${fmt(DEMOLITION.cost)})`, `data-id="${f.id}"`);
   const size = `<br><small>bâtiment de ${fmt(buildingSize(f))} niveaux</small>`;
   if (lvl >= depositMaxLevel(f)) return `${fmt(lvl)} <small>(maximum du gisement)</small>${demolish}`;
@@ -18,7 +19,45 @@ function expandCell(f) {
   const grow = !f.firm && fxS('entDoctrine') === 'mixte' ? `<small title="Doctrine mixte : l’entreprise monte ses sites de niveau elle-même, sur ses bénéfices ; vous pouvez bâtir de nouveaux sites depuis le catalogue des chantiers.">(l’entreprise décide)</small>`
     : button('expand-site', ext ? `Extension (niveaux ${fmt(buildingSize(f) + 1)} à ${fmt(buildingSize(f) + BUILDING.extensionPlaces)}), ${fmt(cost)}` : `Agrandir (niveau ${fmt(lvl + 1)}), ${fmt(cost)}`,
       `data-id="${f.id}" title="${why} Environ ${fmt(cost)} au prix d’aujourd’hui, ${fmt(wk)} semaine${wk > 1 ? 's' : ''} au moins."`);
-  return `${fmt(lvl)} ${grow}${size}${demolish}`;
+  return `${fmt(lvl)} ${grow}${aim}${size}${demolish}`;
+}
+// Lot R14b : les sites d'une entreprise en tableau croisé, une ligne par case ou par niveau, avec les actions du groupe
+const siteMonthMargin = f => { const s = siteCostSummary(f); return s ? (marketPrice(FACILITIES[f.type].output) * s.out - s.variable) / s.weeks * WEEKS_PER_MONTH : null; };
+function entGroupsHtml(t, view) {
+  const def = FACILITIES[t], m = WEEKS_PER_MONTH, sites = publicSites(t), refusal = siteGrowthRefusal(), mixte = fxS('entDoctrine') === 'mixte';
+  if (!sites.length) return note('Aucun site pour l’instant.');
+  const groups = new Map();
+  for (const f of sites) {
+    const key = view === 'niveau' ? f.level || 1 : `${f.x},${f.y}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(f);
+  }
+  const rows = [...groups.values()].sort((a, b) => view === 'niveau' ? (a[0].level || 1) - (b[0].level || 1) : cellName(a[0]).localeCompare(cellName(b[0])));
+  const line = (label, list, total) => {
+    const ids = list.map(f => f.id).join(','), live = list.filter(f => !f.ruin);
+    const levels = [...list.reduce((mp, f) => mp.set(f.level || 1, (mp.get(f.level || 1) || 0) + 1), new Map())].sort((a, b) => a[0] - b[0]);
+    const lv = view === 'niveau' ? fmt(list[0].level || 1) : levels.map(([l, n]) => list.length > 1 && levels.length > 1 ? `${fmt(n)} × ${fmt(l)}` : fmt(l)).join(', ');
+    const present = list.reduce((s, f) => s + (f.workers.N || 0) + (f.workers.Q || 0), 0), wanted = list.reduce((s, f) => s + Object.keys(def.max).reduce((x, q) => x + (f.wanted[q] || 0), 0), 0);
+    const out = list.reduce((s, f) => s + (f.lastOutput || 0), 0) * m;
+    const margins = list.map(siteMonthMargin).filter(x => x !== null), mg = margins.length ? margins.reduce((s, x) => s + x, 0) : null;
+    if (total) return `<tr><td><b>${label}</b></td><td>${fmt(list.length)}</td><td></td><td>${fmtP(present)} / ${fmtP(wanted)}</td><td>${cargo(def.output, out)}</td><td>${mg === null ? '—' : fmtSigned(mg)}</td><td colspan="2"></td></tr>`;
+    const growing = list.filter(f => state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && p.status === 'active')).length;
+    const aimed = live.filter(f => f.targetLevel), waiting = aimed.filter(f => f.targetWhy);
+    const aimTxt = `${aimed.length ? `visé : ${fmt(Math.max(...aimed.map(f => f.targetLevel)))} (${fmt(aimed.length)} site${aimed.length > 1 ? 's' : ''})` : ''}${growing ? ` · ${fmt(growing)} en chantier` : ''}${waiting.length ? `<br><span class="warn" title="${waiting[0].targetWhy}">${fmt(waiting.length)} en attente : ${waiting[0].targetWhy}</span>` : ''}`;
+    const techs =live.some(f => adoptableTechs(f).length);
+    const act = [];
+    if (!refusal && live.length) {
+      act.push(button('sites-grow', 'Agrandir d’un niveau', `data-ids="${ids}" data-type="${t}" title="Un niveau de plus pour chaque site de la ligne : l’entreprise lance elle-même les chantiers, sur sa caisse (le Trésor apporte ce qui manque)"`));
+      act.push(`<small>niveau visé</small> <input type="text" inputmode="numeric" class="small" data-sites-target="${ids}" data-type="${t}" title="Niveau que chaque site de la ligne doit atteindre (par exemple 10) ; les niveaux se lancent l’un après l’autre. Tapez le niveau actuel pour annuler. Tapez un niveau, puis Entrée">`);
+    } else if (refusal) act.push(`<small title="${refusal}">(l’entreprise décide)</small>`);
+    if (techs) act.push(button('sites-modernize', 'Moderniser', `data-ids="${ids}" data-type="${t}"`));
+    if (live.length && maxOf(live[0], 'N') > 0) act.push(`<small>${mixte ? 'plancher' : 'effectif N'} par site</small> <input type="text" inputmode="numeric" class="small" data-sites-staff="${ids}" data-type="${t}" value="${mixte ? staffMin(live[0]) : live[0].wanted.N || 0}" title="${mixte ? 'Le même plancher d’effectif pour chaque site de la ligne (au plus la moitié de l’effectif maximal de chaque site)' : 'Le même effectif d’ouvriers N voulu pour chaque site de la ligne (au plus son maximum)'} ; tapez un nombre, puis Entrée">`);
+    return `<tr><td><b>${label}</b></td><td>${fmt(list.length)}</td><td>${lv}</td><td>${fmtP(present)} / ${fmtP(wanted)}</td><td>${cargo(def.output, out)}</td><td>${mg === null ? '—' : fmtSigned(mg)}</td><td>${aimTxt || '—'}</td><td>${act.join(' ')}</td></tr>`;
+  };
+  return `<table class="grid"><tr><th>${view === 'niveau' ? 'Niveau' : 'Case'}</th><th>Sites</th><th>Niveaux</th><th>Pourvus / voulus</th><th>Production du mois</th><th>Marge du mois</th><th>Agrandissement</th><th>Actions du groupe</th></tr>`
+    + rows.map(list => line(view === 'niveau' ? `Niveau ${fmt(list[0].level || 1)}` : cellName(list[0]), list, false)).join('')
+    + line('Total de l’entreprise', sites, true) + '</table>'
+    + note('Les actions d’une ligne s’appliquent à chacun de ses sites. Un agrandissement commandé ici est un chantier de l’entreprise : hors de la file et du plafond des Travaux publics, ouvriers embauchés et payés par elle, sur sa caisse ; ce qui lui manque au-delà de sa réserve de sécurité, le Trésor l’apporte en capital (dans la limite du robinet annuel des entreprises), sinon le site attend et la raison est écrite. Pour régler un site à part (effectif, ajustement, démolition), lisez « site par site ».');
 }
 function enterpriseSheetHtml(only) {
   const e = enterpriseAccounts(only), m = WEEKS_PER_MONTH, w = e.week;
@@ -44,7 +83,10 @@ function enterpriseSheetHtml(only) {
     html += `<p>Modernisation : ${techs.length ? techs.map(k => TECHS[k].name).join(', ') + ' ' + modernizeAction(only) : 'rien à adopter pour l’instant'}.</p>`; }
   html += `<p>Ventes ${ofGood(FACILITIES[only].output)} : ${salesBrief(FACILITIES[only].output)}. ${button('open-sec', 'Détail au Commerce', `data-id="commerce" data-sec="Marché intérieur"`)}</p>`;
   html += doctrineLine() + `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; croissance sur ses bénéfices : ${growthStatus(only)}.</p>`;
-  html += '<h3>Sites</h3>';
+  const view = ui.entView || 'case';
+  html += '<h3>Sites</h3><p>Lecture : ' + [['case', 'par case'], ['niveau', 'par niveau'], ['site', 'site par site']].map(([v, t]) => v === view ? `<b>${t}</b>` : button('ent-view', t, `data-view="${v}"`)).join(' · ') + '</p>';
+  if (view !== 'site') html += entGroupsHtml(only, view);
+  if (view === 'site') {
     html += '<table class="grid"><tr><th>Exploitation</th><th>Effectif voulu</th><th>Ajustement</th><th>Présents</th><th>Production / sem.</th><th>Stock sur place</th><th>Expédiée vers</th><th>Niveau</th><th>Blocages</th></tr>';
     for (const f of publicSites(only)) {
       const def = FACILITIES[f.type];
@@ -66,6 +108,7 @@ function enterpriseSheetHtml(only) {
       html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${adj}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }
     html += '</table>';
+  }
     html += ledgerHtml(e.ent);
     html += note(`Effectif voulu, chaque mois : la production que le marché attend du site (sa part de la demande attendue du bien, famine comprise, plus la correction du stock des producteurs sur ${fmt(STAFFING.stockDrainMonths)} mois pour viser ${fmt(STAFFING.stockTargetWeeks)} semaines de ventes), divisée par ce que produit un ouvrier, au plus le maximum du site. L’effectif comble ${fmt(STAFFING.targetGap * 100)} % de l’écart chaque mois, à la hausse comme à la baisse ; un ouvrier de plus n’est embauché que s’il rapporte plus que son salaire (sa production au prix du marché, moins intrants, charroi et outils), sauf famine, s’il y a des actifs libres. Quand le prix ne couvre plus ce que coûte une tonne de plus, le site produit au minimum (son plancher) et ses ouvriers sont au chômage technique : non payés, postes gardés. De même quand la caisse de l’entreprise ne paie pas toute la paie. En mode fixe, l’effectif voulu ne bouge pas. Le plancher de l’État n’est jamais franchi (par défaut, aucun : c’est vous qui le fixez, au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site). ${fxS('entDoctrine') === 'etat' ? 'État entrepreneur : chaque site est fixe tant que vous ne le passez pas en automatique.' : fxS('entDoctrine') === 'mixte' ? 'Doctrine mixte : l’entreprise décide de l’effectif et des niveaux de ses sites ; vous réglez le plancher.' : ''}`)
       + note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);

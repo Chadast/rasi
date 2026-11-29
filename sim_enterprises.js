@@ -553,6 +553,7 @@ function closeBooks(year) {
 }
 // Chaque semaine : les chantiers programmés par les programmes d'expansion, à leur échéance
 function expansionProgramsWeek() {
+  entOwnWorksWeek(); // lot R14b : agrandissements commandés sur la fiche d'une entreprise (niveau visé)
   for (const t in state.enterprises) {
     const prog = state.enterprises[t].expansion;
     if (!prog) continue;
@@ -588,6 +589,75 @@ function unlockExpansionSlot(t, s) {
   ent.expansion.spent += s.cost;
   recordChoice('Entreprises publiques', `programme d’expansion : ${ENTERPRISES[t].name}`, `chantier débloqué (${fmt(s.cost)}${real > s.cost + 0.5 ? `, +${fmt(real - s.cost)} du Trésor` : ''}) — ${p.name}`);
   addLog(`${ENTERPRISES[t].name} : chantier du programme d’expansion débloqué (${fmt(s.cost)}) — ${p.name}.`);
+}
+// ---------- Agrandissements commandés sur la fiche d'une entreprise (lot R14b) ----------
+// Le joueur fixe un niveau visé par site (agrandir un niveau = viser le niveau d'après). L'entreprise lance elle-même, un chantier à la
+// fois par site, l'agrandissement suivant (un niveau, ou l'extension d'un bâtiment plein) jusqu'au niveau visé : chantier de l'entreprise,
+// hors de la file et du plafond des Travaux publics ; ouvriers embauchés et payés par elle, sur sa caisse. Ce qui manque à sa caisse
+// (au-delà de sa réserve de sécurité), le Trésor l'apporte en capital (robinet annuel des entreprises) ; sinon le site attend, avec la raison.
+function siteGrowthRefusal() {
+  if (fxS('entDoctrine') === 'mixte') return 'Doctrine industrielle (Économie), mixte : les entreprises montent seules leurs sites de niveau.';
+  if (!fxS('publicLevels', true)) return 'Doctrine industrielle (Économie), initiative privée : les sites publics ne grandissent plus.';
+  return null;
+}
+function entOwnStep(t, f) {
+  const lvl = f.level || 1;
+  if (!f.targetLevel || lvl >= f.targetLevel) { delete f.targetLevel; delete f.targetWhy; return; }
+  if (state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status))) { f.targetWhy = null; return; }
+  const refusal = siteGrowthRefusal();
+  if (refusal) { f.targetWhy = refusal; return; }
+  const g = nextGrowth(f);
+  if (!g.kind) { f.targetWhy = g.why; return; }
+  const ent = enterpriseFor(t), cost = specCost(g.spec);
+  const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
+  const free = Math.max(0, ent.cash - entSafetyReserve(t) - locked);
+  const room = () => Math.min(spendableCapital() - state.pendingCapital, entCapLeft());
+  const need = Math.max(0, cost - free);
+  if (need > room() + 1e-9) {
+    f.targetWhy = `la caisse de l’entreprise ne suffit pas (${fmt(free)} au-delà de sa réserve, pour ${fmt(cost)}) et le Trésor ne peut pas apporter les ${fmt(need)} qui manquent${need > entCapLeft() ? ' (robinet annuel des entreprises publiques atteint)' : ' (Trésor insuffisant)'}`;
+    return;
+  }
+  const before = state.projects.length, err = createExpansion(f, true);
+  if (err) { f.targetWhy = err; return; }
+  const p = state.projects[before];
+  p.name += ' (sur ordre, par l’entreprise)';
+  const real = projectPlan(p).total, needReal = Math.max(0, real - free), top = needReal <= room() + 1e-9 ? needReal : need;
+  if (top > 0) { ent.cash += top; ent.capital += top; state.pendingCapital += top; noteEntCap(t, 'topup', top); }
+  f.targetWhy = null;
+  addLog(`${ENTERPRISES[t].name} : ${p.name}, financé sur sa caisse${top > 0 ? ` et par ${fmt(top)} de capital du Trésor` : ''} (${fmt(real)} environ).`);
+}
+function entOwnWorksWeek() {
+  // Un agrandissement d'entreprise resté dans la file des Travaux publics (versions antérieures) est lancé par l'entreprise
+  for (const p of state.projects) if (p.entType && !p.private && p.status === 'queued') { const err = launchProject(p, true); if (err) p.blockers = [err]; }
+  for (const t in state.enterprises) for (const f of publicSites(t)) if (f.targetLevel) entOwnStep(t, f);
+}
+// Viser un niveau pour des sites d'une même entreprise ; to = null : un niveau de plus que le niveau actuel (ou visé)
+function setSitesTarget(ids, to) {
+  const refusal = siteGrowthRefusal();
+  if (refusal) return refusal;
+  let n = 0, last = null;
+  for (const id of ids) {
+    const f = facilityById(id);
+    if (!f || f.firm || f.ruin) continue;
+    const want = to === null ? Math.max(f.level || 1, f.targetLevel || 0) + 1 : Math.floor(to);
+    if (want <= (f.level || 1) && !f.targetLevel) continue;
+    if (want <= (f.level || 1)) { delete f.targetLevel; delete f.targetWhy; n++; continue; } // viser le niveau actuel annule l'ordre
+    f.targetLevel = Math.min(want, depositMaxLevel(f)); last = f; n++;
+  }
+  if (!n) return 'Rien à agrandir : le niveau visé n’est pas au-dessus du niveau actuel.';
+  entOwnWorksWeek();
+  const why = ids.map(i => facilityById(i)).filter(f => f && f.targetLevel && f.targetWhy).map(f => f.targetWhy)[0];
+  return why ? `Ordre donné pour ${fmtP(n)} site${n > 1 ? 's' : ''} ; en attente : ${why}.` : null;
+}
+// Un même effectif pour chaque site d'un groupe : l'effectif voulu (État entrepreneur, automatique ou fixe) ou le plancher (doctrine mixte)
+function setSitesStaff(ids, n) {
+  const mixte = fxS('entDoctrine') === 'mixte', want = Math.max(0, Math.floor(Number(n) || 0));
+  for (const id of ids) {
+    const f = facilityById(id);
+    if (!f || f.firm) continue;
+    if (mixte) f.staffMin = Math.min(want, staffFloorMax(f));
+    else if (maxOf(f, 'N') > 0) f.wanted.N = clamp(want, 0, maxOf(f, 'N'));
+  }
 }
 // ================= Journal de caisse des entreprises publiques =================
 // La caisse de chaque entreprise publique, par entité (Société de distribution, Société de transport, chaque entreprise)

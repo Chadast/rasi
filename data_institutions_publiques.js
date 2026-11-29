@@ -555,7 +555,10 @@ const BUREAUS = [
   { id: 'foreign', name: 'Relations extérieures', group: 'Ministères', role: 'Missions et relations avec les voisins.' },
   { id: 'research', name: 'Recherche', group: 'Ministères', role: 'Toutes les améliorations techniques et les programmes de recherche.' },
 ];
-const BUREAU_TABS = ['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
+// Ordre de la colonne de gauche (lot R14b) : chaque ministère sous celui qui le porte (MINISTRY_HQ.hosts), en retrait ;
+// BUREAUS garde son ordre (le tirage des ministres le suit).
+const MINISTRY_MENU_ORDER = ['finance', 'works', 'economy', 'holdings', 'industry', 'mines', 'agriculture', 'research', 'commerce', 'transport', 'interior', 'health', 'defense', 'foreign'];
+const BUREAU_TABS =['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
 
 // ================= Objectifs annuels (gouvernement, lot 2 de la consigne v3) =================
 // Le 1er octobre, la partie s'arrête sur l'écran des objectifs de l'année suivante : chaque ministre propose ses objectifs

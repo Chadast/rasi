@@ -150,6 +150,7 @@ function createExpansion(f, byEnt = false) {
   const tpl = PROJECTS[facilityTemplate(f.type)];
   const p = newProjectRecord({ type: 'expand', name: g.name, ministry: tpl.ministry, x: f.x, y: f.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.infrastructure] || 0, facilityId: f.id, ...(g.kind === 'extension' ? { extension: true } : {}) });
   if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; }
+  else if (byEnt) p.entType = f.type; // lot R14b : le chantier est celui de l'entreprise dès sa création, jamais dans la file des Travaux publics
   state.projects.push(p);
   const err = launchProject(p);
   if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
