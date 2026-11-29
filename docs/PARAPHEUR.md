@@ -1,0 +1,41 @@
+# Le parapheur (conception, à partir du 29 novembre 2026)
+
+Statut : **conception en cours, aucun code.** Ce document ne garde que les décisions de l'auteur ; la conception se fait dans la discussion. Origine : la partie de l'auteur de 1860 à 1876 (`PLAN_REPRISE.md`, R14) et son retour du 29 novembre.
+
+## Ce qu'est le parapheur
+
+- C'est **la mise à jour de l'espace des recommandations** d'aujourd'hui, pour la qualité de jeu, **pas un bureau général**. Il remplace la pile de fiches du bureau du Gouverneur (14 fiches aujourd'hui : alertes, dossiers, licences, missions urgentes, objectifs, recommandations…).
+- C'est le **nouvel espace de jeu** : ce qui demande une décision arrive sous forme de pièce, une à la fois, rangée par priorité. On peut toujours aller lire soi-même ce qu'on veut dans les ministères.
+- Il va bien plus loin que les recommandations : à terme, le long terme (directives sur 3 ans, plans quinquennaux), les questions transversales et la politique passent par lui. Son interface doit pouvoir accueillir ces mécaniques **sans devenir une charge de plus**.
+- Point de départ : le parapheur de la Défense (lot R13b : pièces numérotées, en-tête, décisions Approuvé, Ajourné, Rejeté).
+
+## Direction artistique
+
+- **Celle du jeu** : archives, colonisation, 1860-1960, tropiques (gravure, papier, encre, chemises cartonnées). Cible générale de l'auteur : à mi-chemin entre Victoria 3 (gestion macro et micro), TheoTown (visualisation de ce que l'administration bâtit) et Suzerain (immersion, et un jeu lisible pour des joueurs peu technocrates, utile pour la politique à venir).
+- Le récit visuel de tout le jeu viendra plus tard.
+
+## L'écran
+
+- Aujourd'hui l'écran a trois parties : la liste des bureaux à gauche, la carte au centre, et à droite le rapport de la case et le **Journal général**. Le journal quitte cette colonne (supprimé, ou placé plus bas) ; la colonne sert à une **image dans l'image** (« picture in picture »).
+- Quand on entre dans le parapheur, **il prend tout l'écran** : on ne voit rien d'autre.
+- **Trois zones** :
+  1. **Un tiers pour la visualisation** : ce dont il s'agit, les explications techniques (par exemple une carte des cases concernées, un bilan, une courbe).
+  2. **Au centre, le texte** : tout ce qu'on dit au joueur ; **en bas, la proposition** et les décisions.
+  3. **De l'autre côté, les parties prenantes** : toutes les personnes et tous les acteurs concernés, leur position et un résumé de leur position, avec leurs données.
+
+## Le rythme
+
+- **Une note trimestrielle de chaque ministère**, à lire : où l'on en est, quels sont les objectifs. Tous les trois mois, le joueur a quelque chose d'important à lire.
+- **Les demandes groupées et réglées à date fixe** (exemple : les concessions) : les demandes du mois s'accumulent et se règlent toutes le 15 ; ce jour-là, une seule pièce apparaît avec son délai de lecture ; le dernier jour du délai, la partie s'arrête et ouvre le parapheur sur elle.
+- Les événements importants arrêtent l'horloge (le renouvellement d'un contrat international d'abord : lot R14).
+
+## Le ton
+
+- **D'abord un langage administratif**, comme la Défense.
+- Plus tard, avec les personnages : un **référentiel de personnalités** donnera à chacun sa propre langue.
+
+## Plus tard (à concevoir)
+
+- Les **niveaux de délégation** (ce que le ministre décide seul, ce qui remonte) : toute une conception à faire.
+- Quelles informations de chaque ministère mènent au parapheur ; les **parapheurs des questions transversales**.
+- Le **ministère de la Communication** : le Journal officiel et le journal du pays.
