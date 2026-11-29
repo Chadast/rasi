@@ -267,6 +267,14 @@ function goodsBalance() {
 }
 // Filtre du Bilan par bien : une direction de sites (« ministère:direction »), ses biens produits
 const goodsFilterOptions = () => [['', 'tous les biens'], ...Object.entries(DIRECTIONS).flatMap(([m, ds]) => ds.filter(d => d.sites).map(d => [m + ':' + d.id, `${d.name} (${bureauName(m)})`]))];
+// Lot R14a : un bien en surplus (production − consommation − exportations) propose de chercher des acheteurs
+function seekBuyersHtml(g) {
+  if (GOODS[g].noTrade || GOODS[g].localOnly) return '';
+  const P = buyerSearchPlan(g);
+  if (P.monthly < 1) return '';
+  const tip = P.countries.length ? `${fmt(P.countries.length)} pays achètent déjà ce bien dans leur dossier de marché : une mission de vente de ${cargo(g, P.monthly)} par mois à ${fmt(P.price)} (le prix le plus haut connu) part vers chacun` : 'aucun dossier de marché n’achète ce bien : une étude de marché d’abord';
+  return `<br><small>surplus ${qtyLabel(g, P.monthly)} / mois</small><br>${button('seek-buyers', P.countries.length ? 'Chercher des acheteurs' : 'Étude de marché', `data-good="${g}" class="small" title="${esc(tip)}"`)}`;
+}
 function goodsBalanceHtml() {
   if (!hqBuilt('economy')) return `<h3>Bilan par bien</h3><p><span class="stamp">Bloqué</span> Pas de bilan par bien tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
   const R = goodsBalance(), order = Object.keys(GOODS), flt = ui.goodsFilter || '';
@@ -287,7 +295,7 @@ function goodsBalanceHtml() {
     html += `<tr><td>${GOODS[g].name}</td><td>${c(g, r.cap)}${stop}</td><td>${c(g, r.prod)}${r.indep >= 0.005 ? `<br><small>dont indépendants ${qtyLabel(g, r.indep)}</small>` : ''}</td><td>${ws}</td><td>${c(g, r.sites)}</td><td>${c(g, r.hh)}${r.trip > 0.005 ? `<br><small>+ ${qtyLabel(g, r.trip)} vivres du bétail en voyage</small>` : ''}</td><td>${r.buy + r.req > 0.005 ? `${c(g, r.buy)} · ${c(g, r.req)}` : '—'}</td>`
       + `<td class="${r.gap < -0.005 ? 'neg' : r.gap > 0.005 ? 'pos' : ''}">${Math.abs(r.gap) > 0.005 ? (r.gap > 0 ? '+' : '−') + qtyLabel(g, Math.abs(r.gap)) : '—'}</td>`
       + `<td>${r.expected > 0.005 ? `${qtyLabel(g, r.expected)}<br><small>${r.construction ? 'projection de la construction' : [r.salesWeek > 0 ? 'ventes' : '', r.exportUnmet.q > 0.005 ? 'export' : '', r.famine > 0.005 ? 'famine' : ''].filter(Boolean).join(', ')}</small>` : '—'}</td>`
-      + `<td>${c(g, r.impS + r.impP)}${r.impP > 0.005 ? `<br><small>dont commerçants ${qtyLabel(g, r.impP)}</small>` : ''}</td><td>${c(g, r.exp)}</td><td>${c(g, physicalStock(g))}${cw !== null ? `<br><small class="${cw < 2 ? 'warn' : ''}">${stockCoverText(g)}</small>` : ''}</td></tr>`;
+      + `<td>${c(g, r.impS + r.impP)}${r.impP > 0.005 ? `<br><small>dont commerçants ${qtyLabel(g, r.impP)}</small>` : ''}</td><td>${c(g, r.exp)}${seekBuyersHtml(g)}</td><td>${c(g, physicalStock(g))}${cw !== null ? `<br><small class="${cw < 2 ? 'warn' : ''}">${stockCoverText(g)}</small>` : ''}</td></tr>`;
   }
   html += '</table>';
   // En une phrase : le plus gros manque et la plus grosse surcapacité, en valeur

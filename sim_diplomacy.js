@@ -37,6 +37,7 @@ function renewalDelegations() {
   const R = RENEWAL;
   const send = (o, what) => {
     state.offers.push(o);
+    if (typeof renewalAlarm === 'function') renewalAlarm(o); // lot R14a : le renouvellement d'un contrat international est un point d'arrêt
     state.reports = [{ day: state.day, country: o.country, text: `délégation venue à Rasi, sans frais : ${what}` }, ...(state.reports || [])].slice(0, 12);
     addLog(`Délégation de ${MARKETS[o.country].name} (sans frais pour Rasi) : ${what}. L’offre attend aux ${ministryShown('foreign') ? 'Relations extérieures' : 'mains du Gouverneur'} jusqu’au terme (${shortDate(o.expiresDay)}).`);
   };

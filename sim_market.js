@@ -495,7 +495,8 @@ function merchantsWeek() {
 }
 // Attribution des places libres d'un marché, chaque semaine (ordre réglable dans MARKET.allocation) : chaque zone a ses places et sa file
 function allocatePlaces(m) {
-  const cap = Math.max(1, Math.floor(placesTotal(m) * MARKET.maxShare));
+  const equal = !!state.merchantEqual; // lot R14a, « Tous égaux » : la file d'abord, et au plus MARKET.equalCap places par commerçant
+  const cap = equal ? Math.min(MARKET.equalCap, Math.max(1, Math.floor(placesTotal(m) * MARKET.maxShare))) : Math.max(1, Math.floor(placesTotal(m) * MARKET.maxShare));
   const freeShops = () => Math.max(0, (m.shops || 0) - placesUsedShops(m));
   const freeDepots = () => Math.max(0, (m.depots || 0) - placesUsedDepots(m));
   const freeIn = zone => zone === 'depots' ? freeDepots() : freeShops();
@@ -504,7 +505,7 @@ function allocatePlaces(m) {
     if (merchantZone(x) === 'depots') x.depots++; else x.shops++;
     return true;
   };
-  for (const rule of MARKET.allocation) {
+  for (const rule of equal ? [...MARKET.allocation].sort((a, b) => (a === 'queue' ? 0 : 1) - (b === 'queue' ? 0 : 1)) : MARKET.allocation) {
     if (rule === 'incumbents') {
       // Les commerçants déjà installés : saturés, solvables, à jour ; le plus ancien d'abord, une place au plus par semaine, dans la zone de leur spécialité
       for (const x of merchantsAt(m).filter(x => merchantZonePlaces(x) > 0).sort((a, b) => a.since - b.since)) {
@@ -737,7 +738,7 @@ function priceBand(g) {
   return { ceil, floor: ceil * DOMESTIC_PRICE.techFloor, export: exp };
 }
 // Chaque semaine, après la production : la couverture (invendus des producteurs ÷ demande hebdomadaire moyenne sur 4 semaines).
-// Entre 2 et 6 semaines, le prix ne bouge pas ; au-delà, il baisse, en deçà, il monte, d'au plus 1 % par semaine selon l'écart
+// Entre 4 et 8 semaines (DOMESTIC_PRICE), le prix ne bouge pas ; au-delà, il baisse, en deçà, il monte, d'au plus 1 % par semaine selon l'écart
 function domesticPricesWeek() {
   const D = DOMESTIC_PRICE, dem = state.pdemand || {};
   state.pdemand = {};

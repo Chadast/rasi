@@ -274,6 +274,8 @@ function goodMonth(g) {
   const s = k => h.reduce((t, w) => t + ((w[g] || {})[k] || 0), 0) * m;
   return { prod: s('prod') + s('indep'), use: s('inputs') + s('state') + s('private') + s('households') + s('housing') + s('trip'), imp: s('importState') + s('importPrivate'), exp: s('export') };
 }
+// Surplus net d'un bien par mois : production − consommation intérieure − exportations (tous contrats) ; avec `withImports`, les importations comptent dans l'offre
+const netSurplus = (g, withImports = false) => { const b = goodMonth(g); return b.prod + (withImports ? b.imp : 0) - b.use - b.exp; };
 // Ce que chaque portefeuille peut recommander aujourd'hui : { key, prio (0-100), title, text, go }
 const REC_GEN = {
   // Économie et Agriculture : remplacer une importation par un site du pays
@@ -348,7 +350,7 @@ const REC_GEN = {
       const b = goodMonth(g), surplus = b.prod - b.use - b.exp;
       if (surplus * (GOODS[g].importPrice || 0) > RECOMMENDATIONS.importValueMonth && !activeAgreements().some(a => (a.lines || []).some(l => l.good === g)))
         out.push({ key: 'export:' + g, prio: 45, title: `Vendre ${ofGood(g).replace(/^de |^d’/, '')} à l’étranger`,
-          text: `Le pays produit ${cargo(g, surplus)} par mois de plus qu’il n’en consomme, sans acheteur à l’étranger. Une mission (accord commercial ou vente) écoulerait ce surplus.`, go: goTo('foreign', 'Missions') });
+          text: `Le pays produit ${cargo(g, surplus)} par mois de plus qu’il n’en consomme, sans acheteur à l’étranger. Le bouton « Chercher des acheteurs » du Bilan par bien envoie les missions de vente.`, go: goTo('economy', 'Production et coûts', 'Bilan par bien') });
     }
     { const d = portDepot(), fill = stockTons(d) / (capacityOf(d) || 1);
       if (fill > 0.6) out.push({ key: 'portfill', prio: 55 + fill * 35, title: 'Le port de débarquement se remplit',

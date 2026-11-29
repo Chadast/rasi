@@ -87,8 +87,8 @@ const MERCHANTS = {
 // l'offre grandit (gains de productivité), le prix baisse librement. Ce qui l'arrête, c'est la réaction des producteurs :
 // ils réduisent leurs effectifs, une société en perte fait faillite, et sous le prix d'un acheteur étranger, ils exportent d'abord.
 const DOMESTIC_PRICE = {
-  coverLow: 2,               // couverture sous 2 semaines de demande : le prix monte…
-  coverHigh: 6,              // … au-delà de 6 semaines : il baisse ; entre les deux, il ne bouge pas
+  coverLow: 4,               // couverture sous 4 semaines de demande : le prix monte…
+  coverHigh: 8,              // … au-delà de 8 semaines : il baisse ; entre les deux, il ne bouge pas
   maxStep: 0.01,             // pas = 1 % × min(1, écart relatif à la borne) : au plus 1 % par semaine
   demandWeeks: 4,            // demande hebdomadaire moyenne : sur les 4 dernières semaines
   techFloor: 0.05,           // borne technique (jamais sous 5 % du plafond, contre un prix nul) : ne sert pas dans une partie normale
@@ -116,6 +116,7 @@ const MARKET = {
   shareRounds: 8,            // tours de report de la demande d'un commerçant en rupture vers les autres
   // Ordre d'attribution des places libres (réforme future du Commerce : 'queue', 'seniority', 'auction')
   allocation: ['incumbents', 'queue'],
+  equalCap: 5,               // option « Tous égaux » (Commerce) : un commerçant ne tient pas plus de 5 places (boutiques et dépôts ensemble), dans tous les marchés ; les candidats en file passent avant les places en plus
 };
 // Ce que les colons ont apporté en 1860 : le premier stock des commerçants
 const START_MARKET = { food: 400, consumerGoods: 150 };

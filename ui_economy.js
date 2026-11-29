@@ -62,6 +62,28 @@ function knownBuyerPrices(g) {
   for (const [c, f] of Object.entries(state.marketFiles || {})) for (const b of f.buys || []) if (b.good === g) out.push({ country: c, price: b.price[1], low: b.price[0], from: 'étude de marché' });
   return out.sort((a, b) => b.price - a.price);
 }
+// Lot R14a, « Chercher des acheteurs » (Bilan par bien) : les pays dont le dossier de marché achète ce bien, au volume du surplus mensuel
+// et au prix le plus haut des dossiers connus (source « étude de marché »), du pays le plus offrant au moins offrant
+function buyerSearchPlan(g) {
+  const surplus = netSurplus(g), buyers = knownBuyerPrices(g).filter(b => b.from === 'étude de marché' && MISSIONS[b.country]);
+  return { surplus, monthly: Math.floor(surplus), price: buyers.length ? buyers[0].price : 0, countries: buyers.map(b => b.country) };
+}
+function seekBuyers(g) {
+  const P = buyerSearchPlan(g);
+  if (P.monthly < 1) return 'Pas de surplus à vendre ce mois-ci.';
+  if (!P.countries.length) { // aucun dossier de marché n'achète ce bien : une étude de marché d'abord
+    ui.mission.kind = 'study';
+    if (ministryShown('foreign')) { ui.project = null; ui.enterprise = null; ui.cellView = null; ui.bureau = 'foreign'; ui.tab = 0; ui.portfolio = ui.portfolio || {}; ui.portfolio.foreign = 'foreign'; ui.secs.foreign = 'Missions'; ui.subs = ui.subs || {}; ui.subs['foreign|Missions'] = 'Préparer une mission'; }
+    return 'Aucun dossier de marché n’achète ' + GOODS[g].name.toLowerCase() + ' : lancez une étude de marché (Relations extérieures › Missions).';
+  }
+  const sent = [], stayed = [];
+  for (const c of P.countries) {
+    const why = launchMission(c, { kind: 'sell', good: g, monthly: P.monthly, price: Math.round(P.price) });
+    (why ? stayed : sent).push(why ? { c, why } : c);
+  }
+  return `Missions de vente de ${cargo(g, P.monthly)} par mois à ${fmt(P.price)} : ${sent.length ? 'envoyées vers ' + sent.map(c => MARKETS[c].name).join(', ') : 'aucune ne part'}`
+    + (stayed.length ? ` ; ne partent pas : ${stayed.map(x => MARKETS[x.c].name).join(', ')} (${stayed[0].why})` : '') + '.';
+}
 function costStructure() {
   const P = costPlace(), port = cellOf(portDepot());
   const kmPortPlace = kmCells(port, P.cell) ?? 0;

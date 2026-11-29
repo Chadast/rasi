@@ -99,6 +99,32 @@ function knownLimitsText(o) {
   if (k.minFee) out.push(`droit de transit au moins ${fmt(k.minFee * 100)} %`);
   return out.length ? out.join(' ; ') : 'rien encore : un refus ou une contre-offre les révèle';
 }
+// Lot R14a : l'arrivée d'une délégation de renouvellement met la partie en pause et ouvre l'offre (Relations extérieures, ou le Gouverneur sans elles)
+function renewalAlarm(o) {
+  setSpeed(0);
+  ui.project = null; ui.enterprise = null; ui.cellView = null; ui.fullscreen = false;
+  ui.tab = 0;
+  if (ministryShown('foreign')) {
+    ui.bureau = 'foreign'; ui.portfolio = ui.portfolio || {}; ui.portfolio.foreign = 'foreign';
+    ui.secs.foreign = 'Offres'; ui.subs = ui.subs || {}; ui.subs['foreign|Offres'] = 'Offres';
+  } else ui.bureau = 'governor';
+  toast(`Renouvellement à décider avec ${MARKETS[o.country].name} : partie en pause.`);
+}
+// Lot R14a : le bilan du mois d'un bien du contrat à renouveler, et le surplus net aujourd'hui et après le renouvellement au volume proposé
+function renewalBalanceHtml(o) {
+  const goods = [];
+  if (o.kind === 'buyer') { const c = state.contracts.find(x => x.id === o.renewOf); goods.push({ g: o.good, old: c ? c.monthly : o.monthly, now: o.monthly, imp: false }); }
+  else if (o.kind === 'supplier') { const s = (state.suppliers[o.country] || {})[o.good]; goods.push({ g: o.good, old: s ? (s.monthly || 0) : o.monthly, now: o.monthly, imp: true }); }
+  else if (o.kind === 'agreement') for (const l of o.lines) if (l.side === 'buy') goods.push({ g: l.good, old: 0, now: 0, imp: false, agreement: true });
+  return goods.map(x => {
+    const b = goodMonth(x.g), s0 = netSurplus(x.g, x.imp), s1 = x.imp ? s0 + x.now - x.old : s0 + x.old - x.now;
+    const sur = (s, label) => `<span class="${s < -0.005 ? 'neg' : ''}">${label} ${s < -0.005 ? '−' : ''}${cargo(x.g, Math.abs(s))}</span>`;
+    return row(`Bilan du mois · ${GOODS[x.g].name.toLowerCase()}`,
+      `production ${cargo(x.g, b.prod)}, consommation intérieure ${cargo(x.g, b.use)}, exportations (tous contrats) ${cargo(x.g, b.exp)}${x.imp ? `, importations ${cargo(x.g, b.imp)}` : ''}<br>`
+      + (x.agreement ? `${sur(s0, 'surplus net aujourd’hui')} <small>(un accord fixe un plafond de vente, pas un volume obligatoire)</small>`
+        : `${sur(s0, 'surplus net aujourd’hui')} ; ${sur(s1, `après le renouvellement à ${cargo(x.g, x.now)} par mois`)}${s1 < -0.005 ? ' <small class="warn">le pays ne produirait pas de quoi tenir ce volume</small>' : ''}`));
+  }).join('');
+}
 function offerCard(o) {
   const name = MARKETS[o.country].name, rel = state.relations[o.country] ?? DIPLOMACY.relationStart, b = relationBoost(o.country);
   const [a1, a2] = NEGOTIATION.answerWeeks;
@@ -107,7 +133,8 @@ function offerCard(o) {
   const regText = o.kind === 'supplier'
     ? r => `${fmt(r * 100)} % des cargaisons déchargées à l’heure (moins de ${fmt(RENEWAL.supplierDelayOkDays)} jours de retard) : ${r >= RENEWAL.goodShare ? `jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume` : r < RENEWAL.badShare ? `−${fmt(RENEWAL.lessVolume * 100)} % de volume` : 'mêmes volumes'}`
     : r => `${fmt(r * 100)} % des mois bien livrés : ${r >= RENEWAL.goodShare ? `jusqu’à +${fmt(RENEWAL.moreVolume * 100)} % de volume` : r < RENEWAL.badShare ? 'moins de volume et un prix plus bas' : 'mêmes volumes'}`;
-  if (o.renewal) html += row('Renouvellement', `délégation venue à Rasi trois mois avant le terme (sans frais)${o.regularity !== undefined ? ` ; ${regText(o.regularity)}` : ''} ; il prend la suite au terme, sans préavis. Sans réponse avant le ${shortDate(o.expiresDay)}, l’engagement prend fin, sans perte de relation.`);
+  if (o.renewal) html += row('Renouvellement', `délégation venue à Rasi trois mois avant le terme (sans frais)${o.regularity !== undefined ? ` ; ${regText(o.regularity)}` : ''} ; il prend la suite au terme, sans préavis. Sans réponse avant le ${shortDate(o.expiresDay)}, l’engagement prend fin, sans perte de relation.`) + renewalBalanceHtml(o)
+    + row('Si vous refusez', `l’engagement se termine au terme (${shortDate(o.expiresDay)}), sans perte de relation.`);
   html += row('Offre actuelle', offerState(o));
   const gain = offerGain(o);
   if (gain) html += row('Rentabilité', gain);

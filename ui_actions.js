@@ -137,6 +137,7 @@ function onAction(btn) {
       toast(launchMission(md.country, mandate) || 'Mission partie');
       break;
     }
+    case 'seek-buyers': toast(seekBuyers(btn.dataset.good)); break;
     case 'accept-offer': toast(acceptOffer(id) || 'Offre acceptée'); break;
     case 'reject-offer': { const o = state.offers.find(x => x.id === id); if (o) archive('offers', o, 'écartée'); state.offers = state.offers.filter(o => o.id !== id); break; }
     case 'sp-preset': ui.spGood = btn.dataset.good; ui.spQty = Math.max(1, Math.round(Number(btn.dataset.qty) || 1)); // commande spéciale préparée, puis comme « goto »
