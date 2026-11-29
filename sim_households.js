@@ -294,7 +294,7 @@ function households() {
     income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), direct: sum(x => x.direct || 0) };
   const hs = housingState();
   // Besoin alimentaire : les ouvriers des camps mangent au camp
-  const inCamps = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0);
+  const inCamps = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0) + defenseCampAgents(); // les agents des camps de la Défense mangent au camp (R13b)
   const atHome = h.pop > 0 ? Math.max(0, 1 - inCamps / h.pop) : 1;
   // Prix de détail à la tonne (les vivres se comptent en sacs, le poisson en kg)
   const pT = g => retailPrice(g) / GOODS[g].tons;

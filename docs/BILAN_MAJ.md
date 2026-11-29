@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 29/11/2026 · La Défense peut bâtir un poste frontière par pays voisin (Agba, Aarin, Miji) avec sa garnison et sa brigade de douane, les agents marchent jusqu’à leur poste (ou vivent en camp, ravitaillés par l’entrepôt le plus proche), chaque corps a un commandant dont la compétence joue sur son effet, et le Secrétariat général a un parapheur qui range les documents par priorité avant la demande au Gouverneur.
 - 28/11/2026 · La Défense a ses quatre corps (Douanes, Gardes-pêche, Gardes forestiers, Troupes), dont les besoins se calculent chaque semaine, sous un plafond d’effectifs que le joueur relève aux objectifs du 1er octobre ou sur un dossier au Gouverneur ; un besoin non couvert perd ses droits de douane, son quota de pêche ou sa règle forestière, et la page « État des forces » le montre.
 - 28/11/2026 · Rien ne change dans le jeu : les sessions Claude de Rasi ne chargent plus 57 compétences sans rapport avec le jeu (marketing, données, opérations, design, bureautique), pour consommer moins de tokens à chaque action.
 - 28/11/2026 · Rien ne change dans le jeu : le bilan est mis à jour au 28 novembre (341 mises à jour, trois étapes de plus : la reprise de l'archive, la grande journée du 22 novembre, les réglages et les pages allégées, puis ce qui vient).

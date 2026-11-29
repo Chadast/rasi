@@ -59,7 +59,7 @@ function zoomAt(mx, my, factor) {
   canvas.classList.toggle('zoomed', z > 1);
   renderMap();
 }
-const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: true };
+const layersOn = { relief: true, coverage: false, population: true, flows: true, sites: true, defense: false };
 let hover = null, selected = null;
 // Choix sur la carte : { kind: 'site' | 'roadEnd', projectId }
 let pick = null;

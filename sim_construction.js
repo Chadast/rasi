@@ -129,6 +129,11 @@ function siteError(tpl, c, self = null) {
   { const need = PROJECTS[Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl)] && projectHa({ type: Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) });
     if (need > 0 && freeHa(c) + (self ? projectHa(self) : 0) < need) return `Pas assez de terre libre : ${fmt(freeHa(c))} ha utiles libres sur la case, il en faut ${fmt(need)}.`; }
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
+  if (tpl.effect && tpl.effect.office === 'borderPost') { // lot R13b : un seul poste frontière par pays frontalier, l'avant-poste nord tenant déjà le sien
+    if (!state.border) return 'Il faut d’abord l’avant-poste nord, le premier poste frontière.';
+    const k = borderCountryOf(c), at = borderPostCountries(self);
+    if (at[k]) return `Il y a déjà un poste frontière face à ${BORDER_COUNTRIES[k].name} (${at[k]}) : un seul par pays.`;
+  }
   if (tpl.site === 'market' && !(isCapital(c) || townsAt(c).length)) return 'Il faut le terrain de marché d’un bourg officiel ou de la capitale.';
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
@@ -152,6 +157,15 @@ function siteError(tpl, c, self = null) {
     return `Il y a déjà une ${FACILITIES[kind].name.toLowerCase()} sur cette case.`;
   if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
   return null;
+}
+
+// Les pays frontaliers qui ont déjà un poste (l'avant-poste nord, un poste bâti, ou un chantier de poste en cours) : pays → lieu
+function borderPostCountries(self = null) {
+  const out = {};
+  if (state.border) { const d = depotById(state.border.depotId); if (d) out[borderCountryOf(d)] = `l’avant-poste ${cellName(d)}`; }
+  for (const o of state.offices) if (o.type === 'borderPost') out[borderCountryOf(o)] = `le poste ${cellName(o)}`;
+  for (const p of state.projects) if (p !== self && p.type === 'borderPost' && ['active', 'queued', 'planned'].includes(p.status) && p.x !== undefined && p.x !== null) { const k = borderCountryOf(p); if (!out[k]) out[k] = `le chantier ${cellName(p)}`; }
+  return out;
 }
 
 // Emplacement proposé : le débarquement s'il convient, sinon la case valide la plus proche du port
@@ -622,6 +636,11 @@ function completeProject(p) {
   if (tpl && tpl.effect && tpl.effect.reserveStore) { const g = tpl.effect.reserveStore; reserveState().stores.push({ good: g, x: p.x, y: p.y, depotId: p.depotId }); reserveGood(g); addLog(`Entrepôt de réserve ouvert en ${cellName(cellAt(p.x, p.y))} : ${fmt(reserveCapacityQ(g))} ${GOODS[g].unit} de ${GOODS[g].name.toLowerCase()} (${fmt(WAREHOUSE.capacityT)} t), réservé à l’État.`); }
   if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
+  if (tpl && tpl.effect && tpl.effect.office === 'borderPost') {
+    const d = depotById(p.depotId), k = borderCountryOf(p);
+    if (d && !d.warehouse) d.name = `Poste frontière ${cellName(d)}`;
+    addLog(`Poste frontière ${cellName(p)} ouvert, face à ${BORDER_COUNTRIES[k].name} : une garnison et une brigade des Douanes de la Défense s’y affectent (selon le plafond d’effectifs). Il n’ouvre aucune route.`);
+  }
   // L'avant-poste nord est aussi le poste frontière : les routes de terre (Agba, Aarin, Miji) s'ouvrent, son dépôt devient un entrepôt
   if (tpl && tpl.effect && tpl.effect.office === 'outpost' && !state.border) {
     const d = depotById(p.depotId);

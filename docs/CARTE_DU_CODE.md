@@ -55,7 +55,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_diplomacy.js` | 927 | diplomatie : missions commerciales, contrats entre États, négociation, prêts et pays voisins (demande extérieure, transit). |
 | `sim_finance.js` | 896 | finances : couverture et population, flux de monnaie, plafond des Travaux publics, chantiers suspendus, robinet des entreprises publiques, dette, impôts, solde et audit de la monnaie. |
 | `sim_labor.js` | 249 | travail : budget de fonctionnement des ministères (OPEX), corps des ouvriers, marché du travail, ajustement des effectifs. |
-| `sim_defense.js` | 221 | Défense (lot R13a) : `coverBases`, `defenseNeeds` (besoins calculés chaque semaine), `defenseWeek` (plafond, rangs, recrutement), `defenseAssign` (agents en poste), `initDefense`, effets (`defenseCover`, `forestRuleHeld`, `customsKept`), dossier du plafond, ligne du plan annuel. |
+| `sim_defense.js` | 490 | Défense (lots R13a et R13b) : `coverBases`, `defenseNeeds` (besoins calculés chaque semaine), `defenseWeek` (plafond, rangs, recrutement), `defenseAssign` (agents en poste), `initDefense`, effets (`defenseCover`, `forestRuleHeld`, `customsKept`), dossier du plafond, ligne du plan annuel. Lot R13b : postes frontière dans les besoins, `defenseAssign` (suivi `post`/`march`/`free`, marche à pied), commandants (`commanderOf`, `defenseFactor`), camps (`defenseCampsWeek`), parapheur (`DOC_GENRES`, `defenseDocsWeek`, `defenseDocQueue`, `defenseDocDecide`), `defenseCapRefuse`. |
 | `sim_government.js` | 679 | gouvernement : postes pourvus, fondation des ministères, ministres, sièges, portefeuilles, recommandations, dossiers. |
 | `sim_construction.js` | 674 | construction : file des chantiers des Travaux publics, camps, lancement, avancement, ouvriers et matériaux des chantiers. |
 | `sim_roads.js` | 204 | pistes et routes : tracé, segments d'une journée, camps mobiles, fronts de chantier. |
@@ -82,7 +82,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_map.js` | 496 | interface : dessin de la carte (fond en cache, repères, camps, navires). |
 | `ui_panels.js` | 371 | interface : bandeau du haut, infobulle de survol, gabarits HTML, panneau de la case, volet du bas. |
 | `ui_directions_research.js` | 256 | interface : pages de direction, bancs de poisson, recherche (timbres, programmes, frises des arbres), thèmes de séries. |
-| `ui_secretariats.js` | 270 | interface : secrétariats (`SECRETARIATS` = `MINISTRIES`), contenu de leurs parties (SEC_FN), cache de vues. |
+| `ui_secretariats.js` | 393 | interface : secrétariats (`SECRETARIATS` = `MINISTRIES`), contenu de leurs parties (SEC_FN), cache de vues. |
 | `ui_bureaux.js` | 476 | interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, Journal officiel, rapports annuels. |
 | `ui_prospection.js` | 149 | interface : prospection (équipe, campagnes, cases à étudier, gisements) et prix intérieurs. |
 | `ui_finance.js` | 451 | interface : Finances (synthèse, plafonds, défaut du Trésor, ventes, audit, PIB, balance des paiements, projections). |
@@ -333,7 +333,9 @@ Sections : Ministères en secrétariats.
 
 Déclarations : `fishBanksHtml`, `directionOf`, `dirPages`, `techState_`, `STAMP_ART`, `techStamp`, `techStagesTable`, `techAdoptionHtml`, `paceIds`, `programOptions`, `techAction`, `activeTrees`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`, … (24 au total).
 
-### `ui_secretariats.js` (270 lignes)
+### `ui_secretariats.js` (393 lignes)
+
+Pages de la Défense (R13b) : `SEC_FN.defenseDocs`, `SEC_FN.defenseCorps`, `defenseDocsHtml`, `defenseCorpsHtml`, `defenseUnitHtml`.
 
 Déclarations : `isMinistryId`, `SECRETARIATS`, `PRICE_INDEX_PAGE`, `SEC_RENAMED`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
 

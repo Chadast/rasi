@@ -281,7 +281,15 @@ function migrateDefenseR13a() {
   const moved = ['la douane du port', fxA('fishQuota') > 0 ? 'les gardes-pêche' : '', state.offices.some(o => o.type === 'outpost') ? 'la garnison de l’avant-poste' : ''].filter(Boolean);
   addLog(`Défense : ${moved.length > 1 ? moved.slice(0, -1).join(', ') + ' et ' + moved[moved.length - 1] : moved[0]} ${moved.length > 1 ? 'sont désormais des corps' : 'est désormais un corps'} de la Défense (qui en a quatre : Douanes, Gardes-pêche, Gardes forestiers, Troupes), ${moved.length > 1 ? 'payés' : 'payée'} par elle. Plafond d’effectifs : ${fmtP(D.cap.Q)} Q et ${fmtP(D.cap.N)} N, soit les besoins d’aujourd’hui.`);
 }
-const SAVE_VERSION = 39; // à augmenter quand la forme de l'état change
+// Lot R13b : le suivi des détachements, les commandants et le parapheur ; le poste frontière (le premier est l'avant-poste)
+function migrateDefenseR13b() {
+  const D = state.defense;
+  if (!D || D.cmd) return;
+  initDefenseR13b();
+  const post = state.border ? ' ; l’avant-poste nord est le premier poste frontière' : '';
+  addLog(`Défense : le Secrétariat général a un parapheur (besoins non couverts, demandes de relèvement du plafond, nominations des commandants, état de situation) ; les détachements se suivent un par un, ils marchent d’un poste à l’autre et vivent en camp loin des logements${post}.`);
+}
+const SAVE_VERSION = 40; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -338,6 +346,7 @@ function applyState(s) {
   if (fromVersion < 37) migrateAnchorageR2g();
   if (fromVersion < 38) migratePricesR10();
   migrateDefenseR13a();
+  migrateDefenseR13b();
   migrateTechKeys();
   migrateFoundingChoices();
   migrateResearchPrograms();

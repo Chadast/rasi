@@ -70,6 +70,8 @@ function onAction(btn) {
     case 'plan-obj': { const err = planToggleObjective(id); if (err) toast(err); refreshPlanDialog(); return; }
     case 'plan-step': planToggleStep(id, btn.dataset.key); refreshPlanDialog(); return;
     case 'plan-add': { const v = document.getElementById('planAdd')?.value, err = v ? planAddObjective(v) : null; if (err) toast(err); refreshPlanDialog(); return; }
+    case 'defense-doc': { const err = defenseDocDecide(id, btn.dataset.choice); if (err) toast(err); break; }
+    case 'defense-unit': ui.defUnit = ui.defUnit === btn.dataset.key ? null : btn.dataset.key; break;
     case 'defense-rank': defenseMoveRank(btn.dataset.rank, Number(btn.dataset.dir) || 0); break;
     case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
     case 'plan-ok': { const err = validatePlanning(); document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au Journal officiel'); break; }

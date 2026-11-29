@@ -321,6 +321,18 @@ const PROJECTS = {
     labor: { N: { monthMen: 20, max: 10 }, Q: { monthMen: 6, max: 3 } },
     effect: { office: 'outpost' },
   },
+  // Lot R13b : un poste frontière par pays frontalier (Agba, Aarin, Miji), après l'avant-poste nord (le premier). Il ne change aucune route :
+  // il ajoute une garnison (Troupes) et une brigade des Douanes face à son pays, qui perçoit les droits des caravanes de ce pays
+  borderPost: {
+    cat: 'administration',
+    name: 'Poste frontière',
+    ministry: 'defense',
+    description: 'Poste fortifié sur la frontière nord, face à un des trois pays voisins (Agba à l’ouest, Aarin au milieu, Miji à l’est) : une garnison des Troupes et une brigade des Douanes. Un seul poste par pays ; l’avant-poste nord tient déjà le sien. Il n’ouvre ni ne ferme aucune route.',
+    site: 'border', repeatable: true,
+    materials: { sawnWood: 30, limestone: 20, bricks: 10, tools: 6 },
+    labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 2 } },
+    effect: { office: 'borderPost' },
+  },
   town: {
     cat: 'urbanisme',
     name: 'Premier urbanisme',

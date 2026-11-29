@@ -36,8 +36,22 @@ const DEFENSE = {
     fishing: { name: 'Gardes-pêche', corps: 'fishing' },
     forest: { name: 'Gardes forestiers', corps: 'forest' },
   },
-  raiseWeeks: 8,        // un besoin non couvert depuis 8 semaines : dossier au Gouverneur (relèvement du plafond)
+  raiseWeeks: 8,        // un besoin non couvert depuis 8 semaines : demande de relèvement du plafond au parapheur, puis dossier au Gouverneur
+  // Lot R13b : le détachement qui change de poste marche (temps de trajet à pied), le camp des détachements loin d'un lieu habitable,
+  // le commandant de chaque corps, le parapheur de la secrétaire
+  campFoodTPerAgentWeek: 0.005, // vivres d'un agent en camp : comme les ouvriers d'un camp de chantier (CAMP.foodTPerWorkerWeek)
+  campWaterTPerAgentWeek: 0.1,  // eau d'un agent en camp, quand la case n'a pas d'eau douce (CAMP.waterTPerWorkerWeek)
+  commander: { yearsPerPoint: 5, maxCompetence: 5 }, // un point de compétence tous les 5 ans de commandement, au plus 5
+  docs: { postponeDays: 28, keep: 12, rejectWaitDays: 56, number: 'Ministère de la Défense — Secrétariat général' },
 };
+// Les trois pays de la frontière nord (rangée y = 0), décidé le 28 novembre : Agba l'ouest (A1 à E1), Aarin le milieu (F1 à M1, le col J–K),
+// Miji de la case du fleuve à l'est (N1 à T1). Un poste frontière fait face au pays de sa case ; un seul poste par pays.
+const BORDER_COUNTRIES = {
+  agba:  { name: 'Agba',  fromX: 0,  toX: 4 },
+  aarin: { name: 'Aarin', fromX: 5,  toX: 12 },
+  miji:  { name: 'Miji',  fromX: 13, toX: 19 },
+};
+const borderCountryOf = c => Object.keys(BORDER_COUNTRIES).find(k => c.x >= BORDER_COUNTRIES[k].fromX && c.x <= BORDER_COUNTRIES[k].toX);
 // Pêche (choix fondateurs revus, lot 3) : quotas tenus par des gardes-pêche, repos biologique ; bancs de poisson à l'Agriculture
 const FISHING = {
   recoveryShare: 0.5,       // quotas : sous la moitié du banc, la prise permise est la moitié de ce qu'il se refait (il remonte)
@@ -398,6 +412,8 @@ const OFFICE_TYPES = {
   // Avant-poste (R13a) : l'entretien du poste seulement (440 par mois) ; la garnison (Troupes) et la brigade des Douanes sont des
   // corps de la Défense (DEFENSE), recrutés et payés par elle. La douane du port n'est plus un bureau : c'est une brigade (DEFENSE.corps.customs)
   outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 440, staff: {}, fullKm: 5, zeroKm: 10 },
+  // Poste frontière (R13b) : un par pays frontalier, comme l'avant-poste (le premier) ; garnison et brigade des Douanes sont des corps de la Défense
+  borderPost: { name: 'Poste frontière', short: 'F', ministry: 'defense', opexMonth: 440, staff: {}, fullKm: 5, zeroKm: 10 },
   // Services sans portée de couverture (administration minimale du cahier des charges)
   cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
   civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
@@ -655,5 +671,11 @@ const MINISTRIES = {
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
   health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
-  defense: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['État des forces', ['@fn:defenseForces']]]]],
+  defense: [
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Parapheur', ['@fn:defenseDocs']], ['État des forces', ['@fn:defenseForces']]]],
+    ['Douanes', [['Douanes', ['@fn:defenseCorps:customs']]]],
+    ['Gardes-pêche', [['Gardes-pêche', ['@fn:defenseCorps:fishing']]]],
+    ['Gardes forestiers', [['Gardes forestiers', ['@fn:defenseCorps:forest']]]],
+    ['Troupes', [['Troupes', ['@fn:defenseCorps:troops']]]],
+  ],
 };

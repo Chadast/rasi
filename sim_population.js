@@ -35,6 +35,7 @@ const healthCoverage = () => { let p = 0, h = 0; for (const c of state.cells) if
 const feverPlaces = () => {
   const out = new Map();
   for (const p of state.projects) if (p.camp && p.camp.status === 'active' && p.camp.occupants > 0) out.set(idx(p.x, p.y), { c: cellAt(p.x, p.y), n: p.camp.occupants, kind: 'camp' });
+  for (const k in ((state.defense || {}).camps || {})) { const x = state.defense.camps[k]; if (!out.has(idx(x.x, x.y))) out.set(idx(x.x, x.y), { c: cellAt(x.x, x.y), n: x.n, kind: 'camp' }); } // lot R13b : les camps des détachements de la Défense
   for (const c of state.cells) if (c.hamlet && c.pop > 0 && !out.has(idx(c.x, c.y))) out.set(idx(c.x, c.y), { c, n: c.pop, kind: 'hameau' });
   return [...out.values()];
 };

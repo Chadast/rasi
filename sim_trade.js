@@ -112,7 +112,7 @@ function importQuote(good, qty, route = null, portId = null, standing = false) {
   const value = qty * g.importPrice * (sellsAt(r, good) || 1) * (ROUTES[r].transit ? 1 + transitFee() : 1) + foodValue; // droit de transit compris
   const freight = tons * routeFreight(r, P);
   // Lot R13a : une douane incomplète perd ses droits à proportion des agents qui manquent (contrebande) : l'importateur ne les paie pas non plus
-  const customsFull = (value + freight) * customsFor(r, good), customs = customsFull * customsKept(ROUTES[r].mode === 'land' ? 'border' : P.depotId);
+  const customsFull = (value + freight) * customsFor(r, good), customs = customsFull * customsKept(ROUTES[r].mode === 'land' ? 'border' : P.depotId, r);
   return {
     route: r, tons, value, freight, customs, customsLost: customsFull - customs, foodUnits, foodValue,
     ships: Math.max(1, Math.ceil(tons / IMPORT.shipCapacityT)),

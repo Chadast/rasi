@@ -57,6 +57,8 @@ const SEC_FN = {
   deposits: () => depositsHtml(),
   fishBanks: () => fishBanksHtml(),
   defenseForces: () => defenseForcesHtml(),
+  defenseDocs: () => defenseDocsHtml(),
+  defenseCorps: (id, corps) => defenseCorpsHtml(corps),
   herdCounter: () => herdCounterHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
@@ -294,11 +296,98 @@ function defenseForcesHtml() {
   });
   html += '</table><h3>Détachements par lieu</h3>';
   if (!v.needs.length) return html + '<p>Aucun besoin pour le moment.</p>';
-  html += '<table class="grid"><tr><th>Lieu</th><th>Corps</th><th>Agents requis (Q / N)</th><th>En poste (Q / N)</th><th>État</th></tr>';
+  html += '<table class="grid"><tr><th>Lieu</th><th>Corps</th><th>Agents requis (Q / N)</th><th>En poste (Q / N)</th><th>En marche</th><th>État</th></tr>';
   for (const n of v.needs) {
     const got = n.got || { Q: 0, N: 0 };
     const st = !n.auth ? `Non couvert : plafond atteint${n.wait ? ` depuis ${fmtP(n.wait)} sem.` : ''}` : n.covered ? 'Au complet' : `Incomplet (${fmt((n.fill || 0) * 100)} %)`;
-    html += `<tr class="${n.covered ? '' : 'warn'}"><td>${esc(n.label)}</td><td>${esc(DEFENSE.corps[n.corps].name)}</td><td>${fmtP(n.staff.Q || 0)} / ${fmtP(n.staff.N || 0)}</td><td>${fmtP(got.Q)} / ${fmtP(got.N)}</td><td>${st}</td></tr>`;
+    html += `<tr class="${n.covered ? '' : 'warn'}"><td>${esc(n.label)}</td><td>${esc(DEFENSE.corps[n.corps].name)}</td><td>${fmtP(n.staff.Q || 0)} / ${fmtP(n.staff.N || 0)}</td><td>${fmtP(got.Q)} / ${fmtP(got.N)}</td><td>${n.marching && n.marching.Q + n.marching.N ? `${fmtP(n.marching.Q + n.marching.N)} (arrivée le ${esc(shortDate(n.arrive))})` : '—'}</td><td>${st}${(D.camps || {})[n.key] ? ' · camp' : ''}</td></tr>`;
   }
   return html + '</table>';
+}
+
+// Défense › Secrétariat général › Parapheur (lot R13b) : les documents à traiter rangés par priorité ; le premier est ouvert, le traiter ouvre le suivant
+function defenseDocHtml(d) {
+  const G = DOC_GENRES[d.genre];
+  let html = `<div class="doc" style="border:1px solid #8a7a5a;padding:10px 14px;background:#fbf7ec;margin:8px 0"><p style="margin:0"><small>Ministère de la Défense — Secrétariat général</small></p>`
+    + `<p style="margin:4px 0"><b>N° ${fmt(d.no)}</b> — ${esc(shortDate(d.day))} — <b>${esc(G.name)}</b></p>`
+    + `<p style="margin:2px 0"><b>Objet</b> : ${esc(d.subject)}</p><p style="margin:2px 0"><b>De</b> : ${esc(d.from)} · <b>À</b> : ${esc(d.to)}</p>`
+    + `<p>${esc(d.body)}</p><p>`;
+  for (const [c, label] of DOC_DECISIONS[d.genre]) html += button('defense-doc', label, `data-id="${d.id}" data-choice="${c}"`) + ' ';
+  return html + '</p></div>';
+}
+function defenseDocsHtml() {
+  const D = state.defense;
+  if (!D || !D.docs) return '<p>Le parapheur n’est pas encore ouvert.</p>';
+  const q = defenseDocQueue(), later = D.docs.filter(d => d.until > state.day).sort((a, b) => a.until - b.until);
+  let html = kpis([['Documents à traiter', fmt(q.length), q.length ? 'neg' : ''], ['Ajournés', fmt(later.length)], ['Traités (récents)', fmt(D.archive.length)]]);
+  html += '<p>La secrétaire range les documents par priorité : le plus urgent est ouvert, et traiter un document ouvre le suivant. Une demande de relèvement du plafond approuvée part chez le Gouverneur (dossier du ministère de la Défense).</p>';
+  if (!q.length) html += '<p><b>Le parapheur est vide.</b></p>';
+  else {
+    html += `<h3>À traiter : ${esc(DOC_GENRES[q[0].genre].name)} n° ${fmt(q[0].no)}</h3>` + defenseDocHtml(q[0]);
+    if (q.length > 1) {
+      html += '<h3>Les suivants, par priorité</h3><table class="grid"><tr><th>N°</th><th>Date</th><th>Genre</th><th>Objet</th></tr>';
+      for (const d of q.slice(1)) html += `<tr><td>${fmt(d.no)}</td><td>${esc(shortDate(d.day))}</td><td>${esc(DOC_GENRES[d.genre].name)}</td><td>${esc(d.subject)}</td></tr>`;
+      html += '</table>';
+    }
+  }
+  if (later.length) {
+    html += '<h3>Ajournés</h3><table class="grid"><tr><th>N°</th><th>Genre</th><th>Objet</th><th>Revient le</th></tr>';
+    for (const d of later) html += `<tr><td>${fmt(d.no)}</td><td>${esc(DOC_GENRES[d.genre].name)}</td><td>${esc(d.subject)}</td><td>${esc(shortDate(d.until))}</td></tr>`;
+    html += '</table>';
+  }
+  if (D.archive.length) {
+    html += '<h3>Derniers documents traités</h3><table class="grid"><tr><th>N°</th><th>Genre</th><th>Objet</th><th>Décision</th><th>Le</th></tr>';
+    for (const a of D.archive) html += `<tr><td>${fmt(a.no)}</td><td>${esc(DOC_GENRES[a.genre].name)}</td><td>${esc(a.subject)}</td><td>${esc(a.how)}</td><td>${esc(shortDate(a.closed))}</td></tr>`;
+    html += '</table>';
+  }
+  return html;
+}
+
+// Une page par corps : le commandant, la chaîne de commandement, les compagnies, les besoins et les détachements par lieu, avec leur fiche
+function defenseCorpsHtml(corps) {
+  const D = state.defense, v = D && D.view, C = DEFENSE.corps[corps];
+  if (!D || !v || !C) return '<p>Les corps de la Défense ne sont pas encore organisés.</p>';
+  const ns = v.needs.filter(n => n.corps === corps), tgt = v.target[corps], pres = (v.present || {})[corps] || { Q: 0, N: 0 };
+  const minister = ministerOf('defense');
+  let html = kpis([['Besoins', fmt(ns.length)], ['Couverts', `${fmt(ns.filter(n => n.covered).length)} sur ${fmt(ns.length)}`, ns.some(n => !n.covered) ? 'neg' : ''],
+    ['Embauchés (Q / N)', `${fmtP(D.staff[corps].Q)} / ${fmtP(D.staff[corps].N)}`], ['En marche', fmt(D.march.filter(m => m.corps === corps).length)]]);
+  html += `<h3>Commandement</h3><p><b>Commandant</b> : ${esc(defenseCommanderText(corps))}.</p>`
+    + `<p>Chaîne de commandement : ministre de la Défense${minister ? ` (${esc(minister.name)})` : ''} → commandant des ${esc(C.name)} → chef de compagnie → chef de détachement. `
+    + `La compétence du commandant joue sur l’effet du corps (±${fmt(FOUNDING.ministerEffect * 100)} % par point autour de 3)${corps === 'forest' ? ' ; le poste de gardes forestiers est tout ou rien, elle n’y joue pas' : corps === 'troops' ? ' ; une garnison n’a aucun effet aujourd’hui' : ''}.</p>`;
+  // Les compagnies : les agents du corps dans un district (le pays tant qu'il n'y a pas de district), sous un Q
+  const co = {};
+  for (const n of ns) { const c = cellAt(n.x, n.y), d = districtOf(c), k = d ? d.name : 'le pays'; const e = co[k] = co[k] || { Q: 0, N: 0, units: 0 }; e.Q += n.got.Q; e.N += n.got.N; e.units++; }
+  if (Object.keys(co).length) {
+    html += '<h3>Compagnies</h3><table class="grid"><tr><th>Compagnie</th><th>Détachements</th><th>Agents en poste (Q / N)</th><th>Chef</th></tr>'
+      + Object.entries(co).map(([k, e]) => `<tr><td>${esc(C.name)} — ${esc(k)}</td><td>${fmt(e.units)}</td><td>${fmtP(e.Q)} / ${fmtP(e.N)}</td><td>${e.Q ? 'un Q de la compagnie' : '—'}</td></tr>`).join('') + '</table>';
+  }
+  html += `<h3>Besoins et affectations par lieu</h3>`;
+  if (!ns.length) html += '<p>Aucun besoin pour ce corps pour le moment.</p>';
+  else {
+    html += '<table class="grid"><tr><th>Lieu</th><th>Requis (Q / N)</th><th>En poste (Q / N)</th><th>En marche</th><th>Situation</th><th></th></tr>';
+    for (const n of ns) {
+      const mq = n.marching ? n.marching.Q + n.marching.N : 0, camp = (D.camps || {})[n.key];
+      const st = !n.auth ? `<span class="warn">Non couvert : plafond atteint</span>` : n.covered ? 'Au complet' : mq ? `Incomplet : ${fmt(mq)} agent${mq > 1 ? 's' : ''} en route` : `Incomplet (${fmt(n.fill * 100)} %)`;
+      html += `<tr class="${n.covered ? '' : 'warn'}"><td>${esc(n.label)}</td><td>${fmtP(n.staff.Q || 0)} / ${fmtP(n.staff.N || 0)}</td><td>${fmtP(n.got.Q)} / ${fmtP(n.got.N)}</td><td>${mq ? `${fmt(mq)}, arrivée le ${esc(shortDate(n.arrive))}` : '—'}</td><td>${st}${camp ? ' · camp' : ''}</td>`
+        + `<td>${button('defense-unit', ui.defUnit === n.key ? 'Fermer' : 'Fiche', `data-key="${esc(n.key)}" class="small"`)}</td></tr>`;
+    }
+    html += '</table>';
+    const sel = ns.find(n => n.key === ui.defUnit);
+    if (sel) html += defenseUnitHtml(sel);
+  }
+  const cm = Object.values(D.camps || {}).filter(x => x.corps === corps);
+  if (cm.length) html += `<h3>Camps</h3><table class="grid"><tr><th>Camp</th><th>Agents</th><th>Eau</th><th>Ravitaillement</th></tr>${cm.map(x => `<tr><td>${esc(x.label)} (${esc(cellName(cellAt(x.x, x.y)))})</td><td>${fmtP(x.n)}</td><td>${x.water ? 'à livrer' : 'eau douce sur place'}</td><td>${x.fed >= 1 - 1e-9 ? 'assuré' : `<span class="warn">insuffisant (${fmt(x.fed * 100)} %)</span>`}</td></tr>`).join('')}</table><p>Les agents d’un camp mangent ce que l’entrepôt le plus proche livre, au prix du marché ; ils sont exposés aux fièvres comme les ouvriers d’un camp de chantier.</p>`;
+  html += `<p>Plafond et agents autorisés pour ce corps : ${fmtP(tgt.Q)} Q, ${fmtP(tgt.N)} N ; en poste ou libres : ${fmtP(pres.Q || 0)} Q, ${fmtP(pres.N || 0)} N.</p>`;
+  return html;
+}
+// La fiche d'un détachement : chaîne de commandement, effectifs, trajet, logement
+function defenseUnitHtml(n) {
+  const D = state.defense, C = DEFENSE.corps[n.corps], c = cellAt(n.x, n.y), camp = (D.camps || {})[n.key], dist = districtOf(c), minister = ministerOf('defense');
+  const marches = D.march.filter(m => m.key === n.key);
+  let html = `<div class="doc" style="border:1px solid #8a7a5a;padding:8px 12px;margin:8px 0"><h4 style="margin:0 0 4px">${esc(n.label)}</h4>`
+    + `<p style="margin:2px 0">Chaîne de commandement : ministre de la Défense${minister ? ` (${esc(minister.name)})` : ''} → commandant (${D.cmd[n.corps] ? esc(D.cmd[n.corps].name) : 'non nommé'}) → chef de compagnie (un Q de la compagnie de ${esc(dist ? dist.name : 'le pays')}) → chef de détachement (${n.got.Q ? 'un Q du détachement' : 'poste vacant'}).</p>`
+    + `<p style="margin:2px 0">Détachement : ${esc(C.unit)} de ${fmtP(n.staff.Q || 0)} Q et ${fmtP(n.staff.N || 0)} N ; en poste ${fmtP(n.got.Q)} Q et ${fmtP(n.got.N)} N.</p>`;
+  for (const m of marches) html += `<p style="margin:2px 0">En marche depuis ${esc(cellName(cellAt(m.x, m.y)))} : ${fmtP((m.Q || 0) + (m.N || 0))} agent${(m.Q || 0) + (m.N || 0) > 1 ? 's' : ''}, arrivée le ${esc(shortDate(m.arrive))} (non disponibles pendant le trajet).</p>`;
+  html += `<p style="margin:2px 0">Logement : ${camp ? `camp (loin de tout lieu habitable) ; ${camp.water ? 'eau à livrer' : 'eau douce sur place'} ; ravitaillement ${camp.fed >= 1 - 1e-9 ? 'assuré' : 'insuffisant'}` : (n.got.Q + n.got.N) ? 'loge près d’un lieu habitable, comme les ouvriers des sites' : '—'}.</p></div>`;
+  return html;
 }

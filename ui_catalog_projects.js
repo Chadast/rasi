@@ -80,7 +80,7 @@ function buildingSpecs(type) {
     const O = OFFICE_TYPES[eff.office];
     out.push(O.noCoverage ? '<b>Portée</b> : service sans couverture du territoire' : `<b>Couverture</b> : pleine à ${fmt(O.fullKm)} km, nulle au-delà de ${fmt(O.zeroKm)} km`);
     if (eff.office === 'dispensary') out.push(`<b>Soins</b> : pleins à ${fmt(HEALTH.fullKm)} km, nuls au-delà de ${fmt(HEALTH.zeroKm)} km ; fièvres −${fmt(HEALTH.healthCut * 100)} % ; ${fmt(HEALTH.dispensarySoapKgMonth)} kg de savon par mois`);
-    out.push(`<b>Fonctionnement</b> : ${fmt(O.opexMonth)} par mois (${bureauName(O.ministry)}), ${eff.office === 'outpost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} (Troupes, payées par la Défense)` : crewText(O.staff)}`);
+    out.push(`<b>Fonctionnement</b> : ${fmt(O.opexMonth)} par mois (${bureauName(O.ministry)}), ${eff.office === 'outpost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} (Troupes, payées par la Défense)` : eff.office === 'borderPost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} (Troupes) et une brigade des Douanes de ${crewText(DEFENSE.corps.customs.staff)} (payées par la Défense) ; un seul poste par pays frontalier` : crewText(O.staff)}`);
   }
   if (tpl.hq) {
     const m = tpl.ministry;

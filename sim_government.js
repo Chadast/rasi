@@ -606,6 +606,7 @@ const DOSSIER_TYPES = {
     ministry: 'defense',
     check: () => defenseCapDossier(),
     accept: () => defenseCapAccept(),
+    refuse: () => defenseCapRefuse(),
   },
   police: {
     ministry: 'interior',

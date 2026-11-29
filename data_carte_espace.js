@@ -86,4 +86,5 @@ const LAYERS = [
   { id: 'population', name: 'Population', key: '#B23A2E' },
   { id: 'flows', name: 'Flux et navires', key: '#9A6A45' },
   { id: 'sites', name: 'Chantiers et camps', key: '#C9A25A' },
+  { id: 'defense', name: 'Défense', key: '#7A3E5C' },
 ];

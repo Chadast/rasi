@@ -67,7 +67,7 @@ function computeAlerts() {
   // Défense (lot R13a) : un besoin sans agents autorisés, ligne au ministère qui l'exprime
   { const v = state.defense && state.defense.view, un = v ? v.needs.filter(n => !n.auth) : [];
     if (un.length) {
-      const dgo = founded('defense') ? goTo('defense', 'Secrétariat général', 'État des forces') : goTo('interior');
+      const dgo = founded('defense') ? goTo('defense', 'Secrétariat général', 'Parapheur') : goTo('interior');
       add('defense:uncovered', un.some(n => n.wait >= DEFENSE.raiseWeeks) ? 0 : 1, `Défense : ${fmt(un.length)} besoin${un.length > 1 ? 's' : ''} non couvert${un.length > 1 ? 's' : ''} (plafond d’effectifs atteint) : ${un.slice(0, 3).map(n => n.label).join(', ')}${un.length > 3 ? '…' : ''} (${bureauName(DEFENSE.corps[un[0].corps].ministry)})`, dgo);
     } }
   // Robinet annuel des entreprises publiques (Finances) : ce que le Trésor leur verse (subventions des dossiers, compléments de chantiers)

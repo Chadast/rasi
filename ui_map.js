@@ -194,6 +194,24 @@ function renderMap() {
     ctx.stroke();
   }
 
+  // Calque Défense (lot R13b) : les cases couvertes par chaque corps (deux cases autour d'une base de gardes-pêche ou de gardes forestiers,
+  // diagonales comprises ; la case elle-même pour une douane ou une garnison), un contour rouge pour un besoin non couvert
+  if (layersOn.defense && state.defense && state.defense.view) {
+    const hue = { customs: '184, 134, 11', fishing: '47, 122, 138', forest: '61, 122, 61', troops: '122, 62, 92' };
+    for (const n of state.defense.view.needs) {
+      const reach = DEFENSE.corps[n.corps].reach || 0;
+      if (n.auth) {
+        ctx.fillStyle = `rgba(${hue[n.corps]}, ${0.14 + 0.3 * (n.fill || 0)})`;
+        for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) { const c = cellAt(n.x + dx, n.y + dy); if (c) ctx.fillRect(c.x * k, c.y * k, k, k); }
+      } else {
+        ctx.strokeStyle = '#B23A2E'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+        ctx.strokeRect(n.x * k + 2, n.y * k + 2, k - 4, k - 4); ctx.setLineDash([]);
+      }
+      ctx.fillStyle = `rgb(${hue[n.corps]})`; ctx.font = `bold ${Math.max(9, k * 0.3)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText({ customs: 'D', fishing: 'P', forest: 'F', troops: 'T' }[n.corps], n.x * k + k * 0.5, n.y * k + k * 0.5);
+    }
+  }
+
   // Calque population
   if (layersOn.population) {
     ctx.textAlign = 'center';
