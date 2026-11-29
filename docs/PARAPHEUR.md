@@ -29,6 +29,22 @@ Statut : **conception en cours, aucun code.** Ce document ne garde que les déci
 - **Les demandes groupées et réglées à date fixe** (exemple : les concessions) : les demandes du mois s'accumulent et se règlent toutes le 15 ; ce jour-là, une seule pièce apparaît avec son délai de lecture ; le dernier jour du délai, la partie s'arrête et ouvre le parapheur sur elle.
 - Les événements importants arrêtent l'horloge (le renouvellement d'un contrat international d'abord : lot R14).
 
+## Le bureau du Gouverneur, fiche par fiche (retour du 29 novembre au soir)
+
+Principe : **on surveille, on ne gère pas au jour le jour.** À 20 000 habitants, le bureau montre déjà 161 alertes ; à terme, le pays en aura 300 000. Ce qui n'appelle pas de décision ne doit pas s'empiler.
+
+- **Alertes** : elles restent, mieux conçues. Si cette meilleure conception les fond dans le parapheur, c'est bien.
+  - Un **chantier bloqué** dit la vraie cause, par la chaîne du bien qui manque : absent du pays et pas commandé ; commandé, mais encore en mer (date d'arrivée) ; arrivé dans le pays, mais mal acheminé ; sur place.
+  - Exemple : « manque d'outils » alors que 10 000 caisses sont en mer n'apprend rien.
+- **À surveiller** (une centaine : stocks, entreprises privées en perte, transports en attente…) : remplacé par des **rapports périodiques**, par exemple sur la santé du secteur privé ou sur le logement. Leur contenu reste à concevoir.
+- **Demandes des ministères** et **recommandations** : deviennent les pièces du parapheur.
+- **Mécontentement** et **loyauté des ministères** : une seule bannière.
+- **Archives** : deux parties.
+  - **Décisions prises**, année par année : chaque pièce signée, ce qu'elle disait, le choix fait et ses conséquences.
+  - **Le rapport annuel.**
+- **Fondation de l'État** : rejoint le Journal officiel.
+- **Sauvegarder, Charger, Exporter, Journal des choix, Importer, Nouvelle partie** : regroupés dans un menu, parce qu'aujourd'hui ces boutons sont trop exposés (une partie a failli être supprimée par erreur).
+
 ## Le ton
 
 - **D'abord un langage administratif**, comme la Défense.
