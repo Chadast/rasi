@@ -116,7 +116,6 @@ const MARKET = {
   shareRounds: 8,            // tours de report de la demande d'un commerçant en rupture vers les autres
   // Ordre d'attribution des places libres (réforme future du Commerce : 'queue', 'seniority', 'auction')
   allocation: ['incumbents', 'queue'],
-  equalCap: 5,               // option « Tous égaux » (Commerce) : un commerçant ne tient pas plus de 5 places (boutiques et dépôts ensemble), dans tous les marchés ; les candidats en file passent avant les places en plus
 };
 // Ce que les colons ont apporté en 1860 : le premier stock des commerçants
 const START_MARKET = { food: 400, consumerGoods: 150 };

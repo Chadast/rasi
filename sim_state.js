@@ -35,7 +35,6 @@ function newGame(seed = MAP.seed) {
     taxRate: START.taxRate,
     customsRate: TRADE_TAX.customs,
     dividendRate: ENTERPRISE.dividendRate,
-    merchantEqual: false, // lot R14a, option « Tous égaux » du Commerce : la file avant les places en plus, au plus MARKET.equalCap places par commerçant
     border: null,       // poste frontière (avant-poste nord) : entrée des routes de terre
     market: { stock: { ...START_MARKET } }, // stock des commerçants (privé, hors des dépôts de l'État)
     hh: null,           // comptes des ménages et des commerçants de la semaine écoulée

@@ -203,7 +203,6 @@ function setupUi() {
       render();
       return;
     }
-    if (e.target.dataset.merchantEqual) { state.merchantEqual = e.target.checked; addLog(`Commerce : option « Tous égaux » ${state.merchantEqual ? 'activée' : 'désactivée'} pour les commerçants.`); e.target.blur(); render(); return; }
     if (e.target.dataset.policyRegime ||e.target.dataset.policyCap || e.target.dataset.policyDuty || e.target.dataset.policyWeeks) {
       const ds = e.target.dataset, f = ds.policyRegime || ds.policyCap || ds.policyDuty || ds.policyWeeks;
       const field = ds.policyRegime ? 'regime' : ds.policyCap ? 'cap' : ds.policyDuty ? 'duty' : 'weeks';

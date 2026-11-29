@@ -340,10 +340,7 @@ const demolishPortBtn = P => allPorts().length <= 1 ? '' : ' ' + button('demolis
 function tradePolicyHtml() {
   // Une liste fixe de familles (lignes groupées par famille) : jamais paginée
   const seen = hqBuilt('economy');
-  let html = `<h3>Commerçants des marchés</h3><p><label><input type="checkbox" data-merchant-equal="1" ${state.merchantEqual ? 'checked' : ''}> <b>Tous égaux</b></label> <small>${state.merchantEqual
-    ? `les candidats en file reçoivent les places libres avant les commerçants installés, et un commerçant ne tient pas plus de ${fmt(MARKET.equalCap)} places (boutiques et dépôts ensemble, dans tous les marchés) ; ceux qui en tiennent déjà plus les gardent`
-    : `sans l’option, les places en plus vont d’abord aux commerçants installés (les plus anciens), jusqu’à ${fmt(MARKET.maxShare * 100)} % des places d’un marché, puis aux candidats en file`}</small></p>`
-    + `<h3>Politique commerciale</h3><table class="grid fold"><tr><th>Famille</th><th>Régime</th><th>Plafond par mois (valeur)</th><th>Douane</th><th>Stock de sécurité (semaines)</th><th>Bien</th>${seen ? '<th>Couverture</th>' : ''}<th>État</th></tr>`;
+  let html = `<h3>Politique commerciale</h3><table class="grid fold"><tr><th>Famille</th><th>Régime</th><th>Plafond par mois (valeur)</th><th>Douane</th><th>Stock de sécurité (semaines)</th><th>Bien</th>${seen ? '<th>Couverture</th>' : ''}<th>État</th></tr>`;
   for (const f of Object.keys(TRADE_FAMILIES)) {
     const goods = famImports(f);
     if (!goods.length) continue; // huile et savon : rien ne s'importe
