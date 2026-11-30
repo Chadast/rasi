@@ -17,6 +17,7 @@ function setupUi() {
   document.getElementById('step').addEventListener('click', () => { const was = speed; setSpeed(0); do advanceDay(); while (state.day % 7); render(); setSpeed(was); });
   document.getElementById('dossiersBtn').addEventListener('click', () => openBureau('governor'));
   document.getElementById('save').addEventListener('click', saveGame);
+  setupCloud(); // lot BV4-1 : partie en ligne (bouton « En ligne », chemin de jeu, connexion)
   document.getElementById('load').addEventListener('click', loadGame);
   document.getElementById('savesBody')?.addEventListener('click', savesClick);
   document.getElementById('savesClose')?.addEventListener('click', () => document.getElementById('savesDialog').close());

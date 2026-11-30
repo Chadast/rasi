@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 30/11/2026 · Un bouton « En ligne » permet de se connecter par un lien envoyé par e-mail, de sauvegarder et charger la partie en ligne (une sauvegarde annuelle chaque 1er janvier), et d’envoyer en arrière-plan le registre de la partie (pays chaque semaine, détail chaque mois, clics et choix) pour l’étudier ensuite ; hors connexion, le jeu marche comme avant.
 - 29/11/2026 · La fiche d’une entreprise publique montre ses sites par case ou par niveau avec des actions de groupe ; ses agrandissements (avec un niveau visé) sont ses propres chantiers, hors de la file des Travaux publics ; Maj + clic sur ↑ met un chantier en tête ; les ministères sont rangés sous celui qui les porte.
 - 29/11/2026 · Le prix des vivres ne baisse plus sous 8 semaines de stock (il monte sous 4), le renouvellement d’un contrat avec l’étranger met la partie en pause avec le surplus net avant et après, le Bilan par bien propose « Chercher des acheteurs » pour un surplus.
 - 29/11/2026 · La Défense peut bâtir un poste frontière par pays voisin (Agba, Aarin, Miji) avec sa garnison et sa brigade de douane, les agents marchent jusqu’à leur poste (ou vivent en camp, ravitaillés par l’entrepôt le plus proche), chaque corps a un commandant dont la compétence joue sur son effet, et le Secrétariat général a un parapheur qui range les documents par priorité avant la demande au Gouverneur.

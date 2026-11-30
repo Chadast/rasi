@@ -19,6 +19,8 @@ function recordChoice(category, choice, result = '') {
     gdp12: Math.round(gdpYear()),
     ...choiceSnapshot(),
   });
+  const c = state.choices[state.choices.length - 1];
+  if (typeof cloudEvent === 'function') cloudEvent('choix', { category, choice, result, pop: c.pop, treasury: c.treasury }); // lot BV4-1 : partie en ligne
 }
 // Patch 2, lot 9 : prix et salaires, prix intérieurs, travail, commerce, production et échanges, quai, entreprises, relations
 function choiceSnapshot() {

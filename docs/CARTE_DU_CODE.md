@@ -9,6 +9,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Un ajout va dans le **fichier de son système** (voir les lignes ci-dessous) : une valeur ou un gabarit dans `data_*`, une règle dans `sim_*`, un affichage dans `ui_*`.
 - **Ordre au chargement** : une instruction exécutée au chargement (hors d'une fonction : un objet qui lit une autre constante, une boucle qui complète une table) doit venir **après** ce qu'elle lit dans l'ordre des scripts. Sinon, la mettre dans le fichier de ce dont elle dépend, juste après. Les fonctions, elles, peuvent appeler n'importe quel fichier.
 - Un **nouveau fichier** seulement pour un système nouveau : l'ajouter à `SCRIPTS` dans `index.html`, à sa place dans l'ordre, ici (une ligne), et le signaler.
+- Lot BV4-1 (partie en ligne, trois fichiers : `data_cloud.js` après `data_institutions_publiques.js`, `sim_cloud.js` après `sim_plan.js`, `ui_cloud.js` avant `ui_main.js`) : `CLOUD` ; `cloudWeeklyRow`, `cloudMonthlyRows` (registre), `cloudEvent`, `cloudWeek` (étape de `tick` après `recordStats`), `cloudFlush` (file d'envoi), `cloudGzip`/`cloudGunzip`, `cloudSaveOnline`, `cloudLoadOnline`, `cloudClickData` ; volet `openCloud`, `setupCloud` (appelé par `setupUi`) ; branchements : `state.gameUid` (`sim_state.js`), `migrateGameUidBV41` (`sim_save.js`, version 42), `recordChoice` (`sim_journal.js`), bouton `#online` (`index.html`).
 - Lot R14a (prix, renouvellements, acheteurs) : `DOMESTIC_PRICE.coverLow/coverHigh` (`data_freight_logistique_commerce_prix.js`) ; `renewalAlarm`, `renewalBalanceHtml`, `offerCard` (`ui_summaries.js`) ; `netSurplus` (`sim_government.js`) ; `buyerSearchPlan`, `seekBuyers` (`ui_economy.js`), `seekBuyersHtml` (`ui_labor_goods.js`), action `seek-buyers` (`ui_actions.js`).
 - Lot R3 (financement privé) : dans `sim_private.js`, `payProject`, `privateMonthlyPayment`, `protectedCash`, `queuePrivateFinance`, `processPrivateFinanceQueue` (étape de la semaine, après `firmsOverdraft`), `overpayPrivateLoan`, `fundPrivateProjectOverrun`, `settlePrivateExpansionFinance` (appelée par `completeProject`), `newFirm`, `firmsMonth`, puis les signaux (`exportPeakAhead`, `commercialStock`, `foodForecastSignal`, `marketUnmetMonthlyValue`, `privateSignals`), `privateTypes`, `privateInvest`, `startPrivateSite` ; `migrateFinanceR3` dans `sim_save.js` ; pages `privateHealthHtml` et `privateSignalsHtml` dans `ui_economy.js` (branchées dans `SECRETARIATS` et `SEC_FN`, `ui_secretariats.js`). Lot R1b : `orderWeeks` et `orderedLeadWeeks` dans `sim_trade.js` (à côté de `leadWeeks`), navires `status: 'order'` avancés par `advanceShips` (`sim_logistics.js`).
 - Lot R4 (économies étrangères) : données dans `data_diplomatie_exterieur.js` (`COUNTRIES`, `FOREIGN_SECTORS`, `PRODUCTIVITY`, `FOREIGN_FAMILIES`, `FOREIGN_PROFILE`, `FOREIGN_GROWTH`, `DEMAND`, `BUY_PRICE`, `SELL_FACTORS`, `LENDERS`) ; simulation dans `sim_diplomacy.js`, section « Pays voisins » : `ensureForeignEconomies`, `foreignEconomyAnnual`, `foreignMetrics`, `captureShare`, `wealthEffect`, `ironProduction`, `countryDemandParts`, `countryImports`, `buyCoefs`, `foreignBuyPrice`, `refreshMarkets`, `marketStudy`, et `loanRoom` (plafond des prêteurs, à côté de `loanOffers`) ; lot R5b : `countryHerd`, `herdFoodT`, `livestockOutput` (cheptel et élevage dans le PIB), `tripFoodPerHead` et `unitTonsOf` dans `sim_trade.js` (vivres de voyage des bœufs, comptés par `importQuote` et pris au port par `exportSurplus`/`sellExport` de `sim_logistics.js`) ; `migrateForeignR4` dans `sim_save.js` ; pages `countryKnown` et `countriesHtml` (une carte par pays) dans `ui_enterprises_trade.js`.
@@ -41,6 +42,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `data_construction.js` | 68 | données de construction : réglages des bâtiments par nature (BUILDING), calculés une fois au chargement. |
 | `data_carte_espace.js` | 89 | données de la carte et de l'espace : surfaces utiles, carte et terrains, forêts, palmeraies, gisements, vitesses du jeu et calques. |
 | `data_research.js` | 208 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
+| `data_cloud.js` | 18 | partie en ligne (lot BV4-1) : adresse et clé publique de la base, cadences des envois, clés du navigateur. |
 | `data_institutions_publiques.js` | 638 | données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations, licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels ; `MINISTRIES`, les directions et les pages de chaque ministère (lot R11). |
 
 ## Simulation (`sim_*.js`)
@@ -72,6 +74,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_space.js` | 137 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
 | `sim_journal.js` | 177 | journal des choix : audit et équilibrage, relevés, bilans annuels, export CSV. |
+| `sim_cloud.js` | 362 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
 | `sim_plan.js` | 831 | objectifs annuels : objectifs, marche à suivre, programme, ouverture et validation de l'écran d'octobre, budget, bilan et exceptions. |
 
 ## Interface (`ui_*.js`)
@@ -95,6 +98,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_summaries.js` | 211 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
 | `ui_catalog_projects.js` | 284 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
 | `ui_sheets.js` | 156 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
+| `ui_cloud.js` | 80 | interface : volet « En ligne » (connexion par lien e-mail, sauvegardes en ligne). |
 | `ui_actions.js` | 206 | interface : actions du joueur (sélection sur la carte, ouverture d'un bureau, onAction, clic sur la carte). |
 | `ui_main.js` | 368 | interface : mise en place (écouteurs, raccourcis clavier) et séquence de démarrage. |
 

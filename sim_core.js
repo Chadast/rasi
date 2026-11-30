@@ -155,6 +155,7 @@ function tick() {
     ['auditWeek', auditWeek],             //    audit de la monnaie : la semaine, et le mois quand il change
     ['producerCostsWeek', producerCostsWeek], // coût de revient des producteurs (8 dernières semaines) ; courbe des prix
     ['recordStats', recordStats],         //    statistiques de la semaine
+    ['cloudWeek', cloudWeek],             //    lot BV4-1 : registre de la partie en ligne (lecture seule ; rien sans connexion)
     ['alertsWeek', alertsWeek],           //    suivis des alertes (quai saturé, solde négatif)
     ['treasuryDefaultWeek', treasuryDefaultWeek], // défaut du Trésor : pause et Finances à l'entrée d'un épisode
     ['computeCoverage', computeCoverage], //    la couverture suit le budget de l'Intérieur

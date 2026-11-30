@@ -295,7 +295,11 @@ function migrateDefenseR13b() {
   const post = state.border ? ' ; l’avant-poste nord est le premier poste frontière' : '';
   addLog(`Défense : le Secrétariat général a un parapheur (besoins non couverts, demandes de relèvement du plafond, nominations des commandants, état de situation) ; les détachements se suivent un par un, ils marchent d’un poste à l’autre et vivent en camp loin des logements${post}.`);
 }
-const SAVE_VERSION = 41; // à augmenter quand la forme de l'état change
+// Lot BV4-1 : l'identité de la partie (partie en ligne), une seule fois
+function migrateGameUidBV41() {
+  if (!state.gameUid) state.gameUid = cloudNewId();
+}
+const SAVE_VERSION = 42; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -352,6 +356,8 @@ function applyState(s) {
   if (fromVersion < 37) migrateAnchorageR2g();
   if (fromVersion < 38) migratePricesR10();
   if (fromVersion < 41) migrateEntOwnWorksR14b();
+  if (fromVersion < 42) migrateGameUidBV41();
+  if (!state.gameUid) migrateGameUidBV41(); // filet : un fichier sans identité en reçoit une
   migrateDefenseR13a();
   migrateDefenseR13b();
   migrateTechKeys();
@@ -364,6 +370,7 @@ function applyState(s) {
   ui.project = null;
   cancelPick();
   afterMapChange();
+  cloudOnGameLoaded();
   render();
 }
 

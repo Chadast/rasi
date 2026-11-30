@@ -9,6 +9,7 @@ function newGame(seed = MAP.seed) {
   cells[idx(landing.x, landing.y)].pop = START.colonists;
   state = {
     version: SAVE_VERSION,
+    gameUid: cloudNewId(), // lot BV4-1 : l'identité de la partie pour la partie en ligne
     seed,
     fishLot3: true, // pêche (choix fondateurs, lot 3) : rien à migrer
     day: 0,
@@ -122,4 +123,5 @@ function newGame(seed = MAP.seed) {
   commissionShips();
   addLog(`La commission a affrété ${fmt(state.ships.filter(commissionShip).length)} navires : ils mouillent devant le port avec les matériaux de ${FOUNDING.commission.map(t => PROJECTS[t].name.toLowerCase()).join(', ')}. Chaque chantier recevra ce qu’il demande, débarqué sur le quai.`);
   openFounding('governor');
+  cloudOnGameLoaded(); // lot BV4-1 : une nouvelle partie reçoit sa ligne en ligne si on est connecté
 }
