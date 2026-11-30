@@ -52,13 +52,13 @@ function districtLoanText(d, b, granted) {
   const L = districtLoanCalc(d, b, granted), stop = districtStop(d);
   let t = L.need < 1 ? 'Aucun emprunt : la caisse, l’excédent et la dotation couvrent le programme' : L.loan > 0 ? `Emprunt prévu ${fmt(L.loan)} sur ${fmt(DISTRICT.loanYears)} ans à ${fmt(L.rate * 100)} %, mensualité ${fmt(L.pay)}` : 'Aucun emprunt possible';
   if (L.need >= 1 && stop) t += ` (le district ne peut pas emprunter : ${stop})`;
-  if (L.cutN > 0) t += `<br><span class="warn">programme réduit d’environ ${fmt(L.cutN)} extension${L.cutN > 1 ? 's' : ''} (${fmt(L.cut)}) : les mensualités ne dépassent jamais la moitié de l’excédent courant des 12 derniers mois</span>`;
+  if (L.cutN > 0) t += `.<br><span class="warn">Programme réduit d’environ ${fmt(L.cutN)} extension${L.cutN > 1 ? 's' : ''} (${fmt(L.cut)}) : les mensualités ne dépassent jamais la moitié de l’excédent courant des 12 derniers mois</span>`;
   return t;
 }
 // Page 4 de l'écran des objectifs : le vote des dotations
 function planDistrictsHtml(pl) {
   const Ds = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year);
-  let html = `<p>Au 1er septembre, chaque district a présenté son budget ${pl.year} : ses recettes propres, ses mensualités, le programme d’extensions de marché qu’il lui faut (une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants à la fin de l’année) et ce qu’il demande à l’État. La dotation est une dotation aux investissements : versée par douzièmes, du 1er janvier au 1er décembre. Vous pouvez la baisser ou la mettre à 0 ; ce que la coupe change est écrit sous chaque district.</p>`;
+  let html = `<p>Chaque district a présenté son budget ${pl.year} (au 1er septembre, ou à l’ouverture de cet écran pour une partie chargée après cette date) : ses recettes propres, ses mensualités, le programme d’extensions de marché qu’il lui faut (une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants à la fin de l’année) et ce qu’il demande à l’État. La dotation est une dotation aux investissements : versée par douzièmes, du 1er janvier au 1er décembre. Vous pouvez la baisser ou la mettre à 0 ; ce que la coupe change est écrit sous chaque district.</p>`;
   if (!Ds.length) return html + '<p>Aucun district n’a de budget à présenter.</p>';
   html += '<table class="grid plan"><tr><th>District</th><th>Recettes propres (12 mois)</th><th>Fonctionnement</th><th>Mensualités (12 mois)</th><th>Excédent courant</th><th>Programme</th><th>Caisse libre</th><th>Dotation demandée</th><th>Dotation accordée</th></tr>';
   let total = 0;
@@ -67,7 +67,7 @@ function planDistrictsHtml(pl) {
     total += g;
     html += `<tr><td><b>${esc(d.name)}</b></td><td>${fmt(b.rev12)}</td><td>${b.services ? fmt(b.services) : '0 <small>(aucun service pour l’instant)</small>'}</td><td>${fmt(b.pay12)}</td><td class="${b.surplus < 0 ? 'neg' : ''}">${fmtSigned(b.surplus)}</td>`
       + `<td>${progText(b.program)}</td><td>${fmt(b.free)}</td><td>${fmt(b.ask)}</td><td><input type="number" class="small" min="0" max="${b.ask}" step="1000" value="${g}" data-plan-dgrant="${d.id}"></td></tr>`
-      + `<tr><td colspan="9"><small>${b.growthSrc === 'aucune' ? 'Population supposée stable (pas encore un an de relevé)' : `Population attendue : ×${String(Math.round(b.growth * 100) / 100).replace('.', ',')} (croissance des 12 derniers mois ${b.growthSrc})`}.${d.hist.length ? '' : ' Aucun mois clos encore : les recettes propres sont comptées à 0.'} ${districtLoanText(d, b, g)}.</small></td></tr>`;
+      + `<tr><td colspan="9"><small>${b.growthSrc === 'aucune' ? 'Population supposée stable (pas encore un an de relevé)' : `Population attendue : ×${String(Math.round(b.growth * 100) / 100).replace('.', ',')} (croissance des 12 derniers mois ${b.growthSrc})`}.${b.rev12 < 0.5 ? ' Aucun mois clos au moment du budget : les recettes propres sont comptées à 0.' : ''} ${districtLoanText(d, b, g)}.</small></td></tr>`;
   }
   return html + `</table><p>Total accordé : <b>${fmt(total)}</b>, inscrit au budget prévisionnel de l’État sous « Dotations aux districts ».</p>`;
 }
