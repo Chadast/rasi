@@ -55,7 +55,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R12 | Commandes groupées : les commerçants envoient leur prévision à la Société nationale sur le délai réel (aller commander, revenir, traverser), et elle groupe les commandes de tous et importe pour eux. **Sans les négociants**, qui vont à la mise à jour du capital (décision du 22 novembre) | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | **remplacé** par la mise à jour des flux V4 (`docs/V4_FLUX.md`, décision du 28 novembre) : pas de code dans la série R |
 | R13 | Ministère de la Défense (anciennement D1 à D6) | `docs/V3_DEFENSE.md` (décisions du 22 novembre, section 6) | R9a, R11 pour l'écran | rien : consigne complète (section R13, deux sessions : R13a puis R13b ; plafond d'effectifs dans les objectifs annuels et par dossier, 28 novembre) |
 | R14 | Retour de la partie 1860-1876 : prix sur le stock (4 et 8 semaines), renouvellement d'un contrat international en point d'arrêt avec le surplus net, chercher des acheteurs depuis le Bilan par bien, commerçants « Tous égaux » (R14a) ; vue par case et actions groupées, agrandissements des entreprises publiques dans leur propre boucle avec un niveau visé, Maj + clic pour mettre un chantier en tête de file (R14b) | partie de l'auteur (journal et sauvegarde du 10 septembre 1876) et ses décisions du 29 novembre | R13b (fichiers en commun) | fait : R14a et R14b publiés le 29 novembre ; « Tous égaux » retiré par l'auteur (le monopole des commerçants n'est pas pour maintenant) |
-| R15 | Recherche : fenêtre de mise en place (1, 2 ou 3 ans) avant d'adopter, résultat choisi par curseurs (« réduire l'emploi de X % en gardant un surplus »), nouveaux échelons de recherche agricole qui libèrent de la main-d'œuvre | retour de partie de l'auteur (29 novembre) | R14 | conception dans la discussion ; prendra un numéro BV4 |
+| R15 | Recherche : arbres complets (10 paliers) des 16 bâtiments existants, recherches qui suppriment de l'emploi (cultures, palmeraie, un peu la forêt), recherche lancée depuis l'écran des objectifs, fenêtre de mise en place (1, 2 ou 3 ans), résultat choisi par curseurs | retour de partie de l'auteur (29 et 30 novembre) | R14 | conception dans la discussion (section « R15 — La recherche ») ; prendra un numéro BV4 |
 | BV4-1 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
 | BV4-2 à BV4-5 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (BV4-2) ; menu Partie, rapport de case au clic, journal flottant (BV4-3) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (BV4-4) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (BV4-5) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | BV4-2 avec BV4-1 ; BV4-3 après BV4-1 ; BV4-4 après BV4-2 et BV4-3 ; BV4-5 après BV4-4 | rien : lancé le 30 novembre (semaine 1) |
 
@@ -577,6 +577,41 @@ C'est un système nouveau : `sim_parapheur.js` (les pièces, la file, les décis
 - le 15, une pièce réunit les concessions du mois, et le 22 la partie s'arrête sur elle ;
 - le bureau du Gouverneur ne montre plus que ses six parties ;
 - une partie de 5 ans sans joueur tourne avec un audit exact.
+
+### R15 — La recherche (décisions de l'auteur des 29 et 30 novembre ; conception en cours, prendra un numéro BV4)
+
+**Point de départ**
+- Le classeur de l'auteur, `Audit_transversal_RASI_arbres_recherche.xlsx` (Téléchargements, 17 novembre), compte 40 arbres et 208 paliers.
+- Le jeu n'en a repris que 49 recherches, sur 13 arbres. La règle du lot R7 était : un palier n'entre que s'il a un effet chiffré et un bâtiment existant. Résultat : 23 recherches pour le palmier, 3 pour les cultures, 4 pour la pêche, 2 pour les carrières, aucune pour l'élevage.
+
+**Décisions**
+1. **Les arbres complets des bâtiments existants**, jusqu'à 10 paliers. Il y a 16 bâtiments, donc 18 arbres :
+   - cultures vivrières (ferme) ;
+   - troupeau et lait (ranch), viande (abattoir) ;
+   - pêche côtière (pêcherie) ;
+   - sylviculture et exploitation (exploitation forestière), sciage (fosse de sciage), charbon de bois (charbonnerie) ;
+   - calcaire (carrière), argile (argilière), briques (briqueterie) ;
+   - mine de fer, bas fourneau, forge ;
+   - palmeraie, huilerie, savonnerie.
+
+   Les paliers qui manquent au classeur (cultures, carrières, élevage, et les paliers 6 à 10 des autres) sont écrits par la session maîtresse et validés par l'auteur.
+2. **En attente, pas supprimés** : ces paliers restent notés ici, hors du jeu.
+   - **Ceux qui apportent un produit nouveau** : le vin de palme (tout l'arbre de la distillation), l'huile de palmiste, la potasse, les céramiques, la chaux et le ciment, l'acier, les engrais minéraux.
+   - **Ceux qui demandent un nouveau bâtiment** : la modernisation d'un site ne tient pas lieu de reconstruction. Ce sera un chantier à part, plus tard.
+3. **Deux sortes de recherches.**
+   - **Le rendement** existe déjà : plus de production par ouvrier, avec les mêmes postes.
+   - **La main-d'œuvre** est nouvelle : moins de postes pour la même production. Les postes du site sont divisés par un facteur, et la production par ouvrier multipliée par ce même facteur.
+4. **Combien d'emplois supprimer.**
+   - **Où** : surtout aux cultures et à la palmeraie ; un peu à la forêt, qui emploie déjà peu.
+   - **Le plancher** : un site au niveau 10 (le plus haut aujourd'hui) garde **au moins 15 à 20 personnes**. L'adoption d'une amélioration demande toujours un Q ou un T sur le site.
+   - **Les plafonds** : la ferme ne descend pas sous **1 ouvrier pour 5 ha** (110 postes au niveau 10, donc 22 à la fin). La palmeraie suit le même plafond (110, donc 22). La forêt est divisée par 2 au plus (55, donc 27).
+   - Les trois recherches agricoles déjà en jeu gardent leur effet.
+5. **Une recherche programmée à l'écran des objectifs** (1er octobre, programme de l'année suivante) **se lance toute seule** au ministère de la Recherche. Aujourd'hui, elle ne donne qu'une ligne de rappel vers Recherche › Arbres. Le nombre d'équipes, le rythme et la date de lancement restent à concevoir.
+6. **Déjà noté le 29 novembre** : une fenêtre de mise en place de 1, 2 ou 3 ans avant d'adopter, et le résultat choisi par curseurs (« réduire l'emploi de X % en gardant un surplus »).
+
+**Prochaine étape** : la liste des 18 arbres, palier par palier (nom, sorte, effet), à valider par l'auteur avant la consigne de code.
+
+**Plus tard** (l'auteur, 30 novembre) : après les flux d'information et la géographie, revenir sur ce que représente la programmation annuelle et pluriannuelle.
 
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
