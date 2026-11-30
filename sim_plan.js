@@ -346,7 +346,7 @@ function objSteps(o, taken) {
     case 'balance': case 'autonomy': case 'debt':
       out.push(actionStep('fin', 'Relever la douane ou l’impôt, différer les chantiers qui ne rapportent rien', 'Finances › Taux et droits')); break;
     case 'relation': out.push(actionStep('rel:' + a, `Une mission auprès de ${MARKETS[a].name}, et des livraisons tenues`, 'Relations extérieures › Missions')); break;
-    case 'tech': out.push(actionStep('tech:' + a, `Programme de recherche « ${TECHS[a].name} »${ministryActive('research') ? '' : ' (il faut d’abord le Bureau de la recherche)'}`, 'Recherche › Arbres')); break;
+    case 'tech': out.push(actionStep('tech:' + a, `Programme de recherche « ${TECHS[a].name} » : lancé le 1er janvier avec 1 équipe, rythme normal${ministryActive('research') ? '' : ' (il faut d’abord le Bureau de la recherche)'}`, 'Recherche › Arbres')); break;
     case 'prospect': out.push(actionStep('prospect', `Campagne de reconnaissance${prospectState().teams ? '' : ' (former d’abord une équipe de prospection)'}`, 'Mines › Prospection')); break;
     case 'study': { const [x, y] = String(a).split(',').map(Number); out.push(actionStep('study:' + a, `Lancer l’étude détaillée de ${cellName(cellAt(x, y))}`, 'Mines › Prospection › Cases à étudier et gisements reconnus')); break; }
     case 'building': {
@@ -600,6 +600,14 @@ function launchAnnualPlan(P) {
       n++;
     }
     p.priority = rank++;
+  }
+  // Lot BV4-6 : une étape « Programme de recherche » gardée se lance seule, avec 1 équipe au rythme normal ; un refus laisse une ligne au journal
+  for (const o of P.objectives || []) for (const s of o.steps || []) {
+    if (s.kind !== 'action' || !String(s.key).startsWith('a:tech:')) continue;
+    const k = String(s.key).slice(7);
+    if (!TECHS[k]) continue;
+    const err = startProgram(k, 1, 'normal');
+    if (err) addLog(`Programme ${P.year} : le programme de recherche « ${TECHS[k].name} » n’a pas pu partir (${err.replace(/\.$/, '')}) ; il reste à lancer à la main (Recherche › Arbres).`);
   }
   for (const p of state.projects.filter(x => x.hold && x.hold.kind === 'plan')) releaseProject(p, `programme ${P.year}`);
   if (state.corpsDismissed && n) recallCorps();

@@ -11,7 +11,7 @@ const goodsOfType = t => [FACILITIES[t].output, ...(FACILITIES[t].also || [])];
 const siteGoods = f => [siteGood(f), ...(FACILITIES[f.type].also || [])];
 const typesOf = g => Object.keys(FACILITIES).filter(t => goodsOfType(t).includes(g));
 const siteOut = (f, g) => siteGood(f) === g ? (f.lastOutput || 0) : ((f.lastAlso || {})[g] || 0); // production de la semaine d'un site, pour un bien
-const ranchCapacity = f => RANCH.density * siteHa('ranch', f.level || 1);
+const ranchCapacity = f => RANCH.density * (f.techs && Object.keys(f.techs).length ? techEffects(f).density : 1) * siteHa('ranch', f.level || 1); // lot BV4-6 : têtes par hectare des recherches d'élevage
 // Intrants d'un atelier : { bien: quantité par unité produite } (la charbonnerie, le bas fourneau, la forge, la briqueterie…)
 const inputsOf = def => def.inputs || (def.input ? { [def.input]: def.inputPerOutput } : {});
 const isWorkshop = def => !!def.crew;
@@ -24,7 +24,7 @@ const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLo
 // l'effectif maximal en N du site. Les postes d'un site : ses qualifications (N) plus les contremaîtres.
 const staffKeys = def => (def.max.Q === undefined ? [...Object.keys(def.max), 'Q'] : Object.keys(def.max));
 const foremanCap = f => Math.max(0, Math.ceil((maxOf(f, 'N') - FOREMAN.free) / FOREMAN.span - 1e-9));
-const maxOf = (f, q) => FACILITIES[f.type].max[q] === undefined ? (q === 'Q' ? foremanCap(f) : 0) : landCap(f, q, Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * ((f.level || 1) - 1))));
+const maxOf = (f, q) => FACILITIES[f.type].max[q] === undefined ? (q === 'Q' ? foremanCap(f) : 0) : landCap(f, q, rawPosts(f, q));
 // Facteur d'encadrement : bonus de management au prorata des N encadrés, moins 1 % par N non encadré au-delà du seuil (au plus 50 %)
 const supervisionFactor = (n, q) => n < 1 ? 1
   : 1 + FOREMAN.bonus * Math.min(1, q * FOREMAN.span / n) - Math.min(FOREMAN.floor, FOREMAN.lossPerN * Math.max(0, n - FOREMAN.free - q * FOREMAN.span));
@@ -32,7 +32,12 @@ const foremanFactor = f => supervisionFactor(f.workers.N || 0, f.workers.Q || 0)
 const unsupervised = f => Math.max(0, (f.workers.N || 0) - FOREMAN.free - (f.workers.Q || 0) * FOREMAN.span);
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
 // Postes d'un site à un niveau donné, avant le plafond de la terre
-const rawPosts = (f, q, lvl = f.level || 1) => Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * (lvl - 1)));
+// Lot BV4-6 : les recherches de main-d'œuvre divisent les postes N du site par leur facteur (laborFactor, au rendement de la pratique) ;
+// la production par ouvrier est multipliée d'autant (techEffects). Un demi-poste s'arrondit vers le bas (55 ÷ 2 = 27).
+const rawPosts = (f, q, lvl = f.level || 1) => {
+  const n = Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * (lvl - 1)));
+  return q === 'N' && n > 0 ? Math.max(1, Math.round(n / laborFactor(f) - 1e-6)) : n;
+};
 // Un site sans emprise (forêt, palmeraie) est borné par la terre de sa case : la palmeraie par ses cueilleurs possibles, la forêt
 // par les bûcherons qu'elle nourrit durablement (rotation de 30 ans) ; les sites d'une même case se partagent la terre
 // Forêt qu'on peut couper : ce qui n'est pas en réserve (choix fondateur des forêts, Agriculture)
@@ -45,8 +50,8 @@ const forestPolicy = f => hasRegrowth(f) ? 'silviculture' : chosenOption('agricu
 function landPostsN(f) {
   if (f.type !== 'palm' && f.type !== 'logging') return Infinity;
   const c = cellOf(f), others = state.facilities.filter(x => x !== f && x.type === f.type && !x.ruin && x.x === f.x && x.y === f.y).reduce((t, x) => t + rawPosts(x, 'N'), 0);
-  if (f.type === 'palm') return palmMaxWorkers(c) - others;
-  const years = forestPolicy(f) === 'libre' ? EXPAND.forestMinYears : SPACE.forestRotationYears;
+  if (f.type === 'palm') return palmMaxWorkers(c) / laborFactor(f) - others;
+  const years = forestPolicy(f) === 'libre' ? EXPAND.forestMinYears : forestRotation(f);
   return Math.floor(cuttableHa(c) / years / Math.max(1e-9, haPerLogger(f))) - others;
 }
 // Le niveau suivant ne sert que si le niveau actuel n'a pas déjà tous les postes que la terre permet (null s'il sert, sinon pourquoi)
@@ -56,7 +61,7 @@ function landLevelBlock(f, lvl = f.level || 1) {
   if (f.type === 'palm') return `La palmeraie de la case (${fmt(palmHa(cellOf(f)))} ha) ne fait vivre que ${fmt(Math.max(0, cap))} cueilleurs pour ce site : il les a déjà.`;
   const c = cellOf(f), pol = forestPolicy(f), ha = `${fmt(cuttableHa(c))} ha${fxA('forestProtected') ? ' hors réserve' : ''}`;
   return pol === 'libre' ? `La forêt qui reste sur la case (${ha}) ne donnerait plus un an de coupe à d’autres bûcherons : ce site en a déjà ${fmt(rawPosts(f, 'N', lvl))}.`
-    : `La forêt de la case (${ha}) ne rend durablement que ${fmt(Math.max(0, cap))} bûcherons pour ce site (rotation de ${fmt(SPACE.forestRotationYears)} ans, ${pol === 'reglees' ? 'coupes réglées' : 'sylviculture'}) : il les a déjà.`;
+    : `La forêt de la case (${ha}) ne rend durablement que ${fmt(Math.max(0, cap))} bûcherons pour ce site (rotation de ${fmt(forestRotation(f))} ans, ${pol === 'reglees' ? 'coupes réglées' : 'sylviculture'}) : il les a déjà.`;
 }
 // Niveau maximal d'un type de site (EXPAND.maxLevelByType) ; un site sur gisement ne dépasse pas non plus ce que la taille du gisement permet
 const typeMaxLevel = t => EXPAND.maxLevelByType[t] ?? EXPAND.maxLevel;
@@ -455,6 +460,8 @@ function produce() {
       if (!f.firm && (f.reducedUntil || 0) > state.day) { workShare = 0; f.reducedIdle = true; } else f.reducedIdle = false; // dossier « Réduire » (lot R10, partie 5) : chômage technique pendant 13 semaines
     }
     for (const q of staffKeys(def)) {
+      // Lot BV4-6 : une recherche de main-d'œuvre baisse le maximum du site ; l'effectif voulu suit, les ouvriers en trop redeviennent libres
+      if (laborFactor(f) > 1 && (f.wanted[q] || 0) > maxOf(f, q)) f.wanted[q] = maxOf(f, q);
       const want = Math.floor((f.wanted[q] || 0) * workShare + 1e-9);
       f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(want, maxOf(f, q), free[q] || 0)) + 1e-9);
       free[q] -= f.workers[q];
@@ -493,7 +500,10 @@ function produce() {
     if (isWorkshop(def)) {
       // Transformation : par équipe type, dans la limite du plus rare des intrants disponibles sur place
       const crews = crewsOf(def, f.workers);
-      let byLabor = crews * def.crewOutputMonth / WEEKS_PER_MONTH * toolFactor * tk.output;
+      let byLabor = crews * def.crewOutputMonth / WEEKS_PER_MONTH * toolFactor * tk.output * tk.meatHead; // viande par tête : la même équipe abat les mêmes têtes, qui donnent plus de kilos
+      // Lot BV4-6 : la ration se règle par tête (vivres par tête), le lait par tête ; les vivres d'un litre suivent l'un sur l'autre
+      if (f.type === 'slaughterhouse') tk.inputs.cattle = (tk.inputs.cattle || 1) / tk.meatHead; // moins de têtes par kilo de viande
+      if (def.special === 'ranch') { tk.inputs.food = (tk.inputs.food || 1) * tk.feed / tk.milk; byLabor *= tk.milk; }
       const ins = Object.entries(inputsOf(def)).map(([g, per]) => [g, per * (tk.inputs[g] || 1)]);
       const byInput = Math.min(...ins.map(([g, per]) => (d.stock[g] || 0) / per));
       // Ranch : le lait vient du cheptel (au prorata des soigneurs) ; les vivres mangés sont ceux du lait produit
@@ -501,7 +511,7 @@ function produce() {
       if (def.special === 'ranch') {
         if (f.herd === undefined) f.herd = 0;
         receiveStartHerd(f, d, ent);
-        herdMilk = f.herd * RANCH.milkPerHeadMonth / WEEKS_PER_MONTH * Math.min(1, (f.workers.N || 0) * RANCH.headsPerWorker / Math.max(1e-9, f.herd)) * toolFactor * tk.output;
+        herdMilk = f.herd * RANCH.milkPerHeadMonth / WEEKS_PER_MONTH * Math.min(1, (f.workers.N || 0) * RANCH.headsPerWorker / Math.max(1e-9, f.herd)) * toolFactor * tk.output * tk.milk;
         byLabor = Math.min(byLabor, herdMilk);
         f.ranchFeed = herdMilk > 1e-9 ? Math.min(1, byInput / herdMilk) : 1;
       }
@@ -541,7 +551,7 @@ function produce() {
       }
       if (f.type === 'logging') {
         const held = forestRuleHeld(cf), open = Math.max(0, forestHa(cf) - forestProtectedAt(cf) * forestHa0(cf)); // les réserves forestières ne se coupent pas
-        out = Math.min(out * (held ? fxM('loggingOutput') : 1), open * SPACE.forestTPerHa / GOODS.rawWood.tons / (held ? fxM('forestDepletion') : 1));
+        out = Math.min(out * (held ? fxM('loggingOutput') : 1), open * SPACE.forestTPerHa * tk.forestT / GOODS.rawWood.tons / (held ? fxM('forestDepletion') : 1));
         if (open < 0.01 && forestHa(cf) >= 0.01) f.blockers.push('forêt en réserve : plus rien à couper hors de la réserve');
       }
       if (out > room + 1e-9) { full(); out = room; }
@@ -551,7 +561,7 @@ function produce() {
         if (f.fullWeeks >= TECH_IDLE_WEEKS) { f.techIdle = true; f.idleWhy = 'stock'; addLog(`${facilityName(f)} : ${fmt(TECH_IDLE_WEEKS)} semaines sans place pour sa production (stock du site plein), les ouvriers passent au chômage technique (non payés, postes gardés).`); }
       } else f.fullWeeks = 0;
       // La ressource : les hectares coupés disparaissent (sans sylviculture), le poisson pris sort du stock
-      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / SPACE.forestTPerHa * (forestRuleHeld(cf) ? fxM('forestDepletion') : 1); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
+      if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / (SPACE.forestTPerHa * tk.forestT) * (forestRuleHeld(cf) ? fxM('forestDepletion') : 1); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
       if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); F.wk = (F.wk || 0) + out * GOODS.fish.tons; }
     }
     d.stock[og] = (d.stock[og] || 0) + out;
@@ -562,10 +572,10 @@ function produce() {
     f.totalOutput += out;
     // Autres biens du site : les peaux de l'abattoir (par kg de viande), les bêtes en trop du ranch (la croissance du cheptel)
     const also = {};
-    for (const [g, per] of Object.entries(def.byproducts || {})) also[g] = out * per;
+    for (const [g, per] of Object.entries(def.byproducts || {})) also[g] = out * per / (f.type === 'slaughterhouse' ? tk.meatHead : 1); // une tête, une peau : moins de peaux par tonne si la tête donne plus de viande
     if (def.special === 'ranch') {
       const cap = ranchCapacity(f), feed = f.ranchFeed ?? 1, care = Math.min(1, (f.workers.N || 0) * RANCH.headsPerWorker / Math.max(1e-9, f.herd));
-      f.herd += f.herd * RANCH.growthYear / WEEKS_PER_YEAR * feed * care; // croissance naturelle, au prorata des vivres et des soigneurs
+      f.herd += f.herd * RANCH.growthYear * tk.growth / WEEKS_PER_YEAR * feed * care; // croissance naturelle, au prorata des vivres et des soigneurs
       let sell = Math.floor(f.herd - cap + 1e-9); // au-dessus du pré, tout le surplus se vend
       // Sous le pré : le ranch libère du bétail quand il a besoin d'argent et que la croissance soutenable (RANCH.keepGrowthYear) est assurée,
       // une fois par mois, jamais sous son cheptel du début du mois. Le cheptel soutenable grandit chaque semaine de la croissance soutenable.

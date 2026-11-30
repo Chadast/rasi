@@ -98,17 +98,18 @@ function fishStatus(c) {
 // Palmeraie naturelle : 30 % d'une case de plage (et les basses terres humides à palmiers)
 const palmHa = c => isLandCell(c) && (c.terrain === 'beach' || c.palm) ? SPACE.cellHa * SPACE.palmShare : 0;
 const palmMaxWorkers = c => Math.floor(palmHa(c) * SPACE.palmTPerHaYear / SPACE.palmTPerWorkerYear);
-// Forêt : ha coupés par bûcheron et par an (la productivité les augmente)
-const haPerLogger = f => (FACILITIES.logging.perWorkerMonth * 12 / SPACE.forestTPerHa) * techEffects(f).output;
+// Forêt : ha coupés par bûcheron et par an (la productivité les augmente ; plus de bois par hectare, moins d'hectares coupés)
+const haPerLogger = f => { const t = techEffects(f); return (FACILITIES.logging.perWorkerMonth * 12 / (SPACE.forestTPerHa * t.forestT)) * t.output; };
 const hasRegrowth = f => Object.keys(f.techs || {}).some(k => TECHS[k].effect.regrowth);
-const sustainableLoggers = f => Math.floor(forestHa(cellOf(f)) / SPACE.forestRotationYears / Math.max(1e-9, haPerLogger(f)));
+const forestRotation = f => techEffects(f).rotation; // lot BV4-6 : 30 ans, puis 25, puis 20 avec les recherches de sylviculture
+const sustainableLoggers = f => Math.floor(forestHa(cellOf(f)) / forestRotation(f) / Math.max(1e-9, haPerLogger(f)));
 // Plafond d'un site selon la terre : palmiers de la case, forêt durable avec la sylviculture
 function landCap(f, q, n) { return Math.floor(landCap0(f, q, n) + 1e-9); } // un plafond de postes : en personnes entières
 function landCap0(f, q, n) {
   if (q !== 'N') return n;
   if (f.type === 'palm') { // les sites d'une même case se partagent ses cueilleurs possibles
     const others = state.facilities.filter(x => x !== f && x.type === 'palm' && !x.ruin && x.x === f.x && x.y === f.y).reduce((t, x) => t + (x.wanted.N || 0), 0);
-    return Math.max(0, Math.min(n, palmMaxWorkers(cellOf(f)) - others));
+    return Math.max(0, Math.min(n, palmMaxWorkers(cellOf(f)) / laborFactor(f) - others)); // un cueilleur en vaut F : la palmeraie en soutient F fois moins
   }
   if (f.type === 'logging' && hasRegrowth(f)) return Math.min(n, sustainableLoggers(f));
   return n;

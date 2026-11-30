@@ -5,10 +5,16 @@
 // ---------- Recherche (phase 5) ----------
 const R_ = () => state.research = state.research || { techs: {}, programs: [], learn: {} };
 const techState = k => R_().techs[k] = R_().techs[k] || { points: 0, done: false };
-const techDone = k => !!techState(k).done;
+// Lot BV4-6 : une recherche compte pour au point si une recherche d'un palier plus haut du même arbre l'est déjà (une lecture, rien d'écrit
+// dans la partie : une partie antérieure où seul le palier haut est acquis garde les paliers du dessous)
+const TECHS_OF_TREE = {};
+for (const k in TECHS) if (TECHS[k].tree) (TECHS_OF_TREE[TECHS[k].tree] = TECHS_OF_TREE[TECHS[k].tree] || []).push(k);
+const higherDoneTech = k => { const T = TECHS[k]; return T.tree ? (TECHS_OF_TREE[T.tree] || []).find(j => TECHS[j].stage > T.stage && (R_().techs[j] || {}).done) || null : null; };
+const techDone = k => !!techState(k).done || !!higherDoneTech(k);
+const techDoneDay = k => techState(k).doneDay ?? (higherDoneTech(k) ? techState(higherDoneTech(k)).doneDay : undefined) ?? state.day;
 // Lot R7 : une amélioration est disponible quand ses prérequis sont au point, que le stade d'avant de son arbre est franchi
 // (toutes les améliorations de ce stade au point), que les liens bloquants de son arbre sont ouverts et que sa condition propre tient
-const techsOfStage = (tree, level) => Object.keys(TECHS).filter(j => TECHS[j].tree === tree && TECHS[j].stage === level);
+const techsOfStage = (tree, level) => (TECHS_OF_TREE[tree] || []).filter(j => TECHS[j].stage === level);
 const stageDone = (tree, level) => techsOfStage(tree, level).every(techDone); // un stade sans amélioration compte pour franchi
 const stageBefore = k => Math.max(0, ...Object.values(TECHS).filter(T => T.tree === TECHS[k].tree && T.stage < TECHS[k].stage).map(T => T.stage)) || null;
 const blockingLinks = tree => RESEARCH_LINKS.filter(l => l.blocking && l.from === tree);
@@ -31,17 +37,38 @@ const techMinistry = k => PROJECTS[facilityTemplate(TECHS[k].type)].ministry;
 const techLeft = k => Math.max(0, TECHS[k].effort - techState(k).points);
 // L'apprentissage d'un secteur va à sa première amélioration disponible
 const learnsNow = k => Object.keys(TECHS).find(j => TECHS[j].type === TECHS[k].type && techAvailable(j)) === k;
-const techEffectText = e => e.regrowth ? 'la forêt se régénère (rotation de 30 ans) ; bûcherons limités à ce qu’elle rend' : [e.output ? `+${fmt(e.output * 100)} % de production par ouvrier` : '', ...Object.entries(e.inputs || {}).map(([g, v]) => `${fmt(v * 100)} % ${ofGood(g)} par unité`)].filter(Boolean).join(', ');
-// Effet des améliorations adoptées par un site, au rendement atteint par la pratique (70 % → 100 %)
+// Texte d'un effet, en clair (chiffres arrondis)
+const pctText = v => `${v < 0 ? '−' : '+'}${fmt(Math.abs(v) * 100)} %`;
+const techEffectText = e => [
+  e.regrowth ? `la forêt se régénère (rotation de ${fmt(SPACE.forestRotationYears)} ans) ; bûcherons limités à ce qu’elle rend` : '',
+  e.output ? `${pctText(e.output)} de production par ouvrier` : '',
+  e.labor ? `postes ÷ ${fmt(e.labor)} : même production avec moins d’ouvriers` : '',
+  ...Object.entries(e.inputs || {}).map(([g, v]) => `${fmt(v * 100)} % ${ofGood(g)} par unité`),
+  e.density ? `${pctText(e.density)} de têtes par hectare` : '',
+  e.growth ? `croît ${pctText(e.growth)}` : '',
+  e.feed ? `vivres par tête ${pctText(e.feed)}` : '',
+  e.milk ? `lait ${pctText(e.milk)} par tête` : '',
+  e.meatHead ? `viande par tête ${pctText(e.meatHead)}` : '',
+  e.forestT ? `bois par hectare ${pctText(e.forestT)}` : '',
+  e.rotation ? `rotation de la forêt ramenée à ${fmt(e.rotation)} ans` : '',
+].filter(Boolean).join(', ');
+// Effet des améliorations adoptées par un site, au rendement atteint par la pratique (50 % → 100 %). Toutes suivent la pratique :
+// facteur atteint = 1 + effet × pratique. labor : les postes du site sont divisés par r.labor (maxOf), la production par ouvrier (r.output)
+// multipliée d'autant ; density, growth, feed, milk, meatHead, forestT : multiplicateurs ; rotation : années de la forêt (la plus courte)
 function techEffects(f) {
-  const r = { output: 1, inputs: {} };
+  const r = { output: 1, inputs: {}, labor: 1, density: 1, growth: 1, feed: 1, milk: 1, meatHead: 1, forestT: 1, rotation: SPACE.forestRotationYears };
   for (const [k, a] of Object.entries(f.techs || {})) {
     const e = TECHS[k].effect, y = a.practice;
     if (e.output) r.output *= 1 + e.output * y;
+    if (e.labor) { const x = 1 + (e.labor - 1) * y; r.labor *= x; r.output *= x; }
+    for (const m of ['density', 'growth', 'feed', 'milk', 'meatHead', 'forestT']) if (e[m]) r[m] *= 1 + e[m] * y;
+    if (e.rotation) r.rotation = Math.min(r.rotation, SPACE.forestRotationYears + (e.rotation - SPACE.forestRotationYears) * y);
     for (const [g, v] of Object.entries(e.inputs || {})) r.inputs[g] = (r.inputs[g] || 1) * (1 + v * y);
   }
   return r;
 }
+// Facteur de main-d'œuvre atteint par un site (1 sans recherche de main-d'œuvre) : produit de 1 + (F − 1) × pratique
+const laborFactor = f => { let x = 1; for (const [k, a] of Object.entries(f.techs || {})) { const F = TECHS[k].effect.labor; if (F) x *= 1 + (F - 1) * a.practice; } return x; };
 function practiceTechs(f, active) {
   if (!active) return;
   for (const a of Object.values(f.techs || {})) a.practice = Math.min(1, a.practice + (1 - RESEARCH.startYield) / (RESEARCH.practiceMonths * WEEKS_PER_MONTH));
@@ -273,10 +300,10 @@ function watchHtml(id) {
   const mine = Object.keys(TECHS).some(k => techMinistry(k) === id);
   let html = mine ? researchHtml(id) : '<h3>Veille technologique</h3>' + note('Aucune amélioration ne relève de ce ministère pour l’instant.');
   const R = R_();
-  const recent = Object.keys(TECHS).filter(techDone).sort((a, b) => techState(b).doneDay - techState(a).doneDay).slice(0, 5);
+  const recent = Object.keys(TECHS).filter(techDone).sort((a, b) => techDoneDay(b) - techDoneDay(a)).slice(0, 5);
   if (!mine) {
     html += `<p>Dans le pays : ${fmt(Object.keys(TECHS).filter(techDone).length)} améliorations au point sur ${fmt(Object.keys(TECHS).length)}, ${fmt(R.programs.length)} programme${R.programs.length > 1 ? 's' : ''} en cours.</p>`;
-    if (recent.length) html += '<ul class="list">' + recent.map(k => `<li>${TECHS[k].name} (${FACILITIES[TECHS[k].type].name.toLowerCase()}) : au point le ${shortDate(techState(k).doneDay)}</li>`).join('') + '</ul>';
+    if (recent.length) html += '<ul class="list">' + recent.map(k => `<li>${TECHS[k].name} (${FACILITIES[TECHS[k].type].name.toLowerCase()}) : au point le ${shortDate(techDoneDay(k))}</li>`).join('') + '</ul>';
   }
   return html + `<p>${button('open-bureau', 'Toutes les recherches (ministère de la Recherche)', 'data-id="research"')}</p>`;
 }
@@ -326,7 +353,7 @@ function researchDoneTable(keys, showTutelle) {
     const T = TECHS[k], sites = state.facilities.filter(f => f.type === T.type && !f.ruin), adopted = sites.filter(f => (f.techs || {})[k]);
     const canAdopt = publicSites(T.type).some(f => !f.ruin && !(f.techs || {})[k]);
     html += `<tr><td><b>${T.name}</b><br><small>${FACILITIES[T.type].name} · ${techEffectText(T.effect)}</small></td>${showTutelle ? `<td>${bureauName(techMinistry(k))}</td>` : ''}`
-      + `<td>${shortDate(techState(k).doneDay)}</td><td>${fmt(adopted.length)} sur ${fmt(sites.length)}</td>`
+      + `<td>${shortDate(techDoneDay(k))}</td><td>${fmt(adopted.length)} sur ${fmt(sites.length)}</td>`
       + `<td>${adopted.length ? adopted.map(f => fmt(f.techs[k].practice * 100) + ' %').join(', ') : '—'}</td>`
       + `<td>${canAdopt ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau)`, `data-type="${T.type}"`) : ''}</td></tr>`;
   }

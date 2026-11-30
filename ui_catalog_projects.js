@@ -126,7 +126,7 @@ function techCardHtml(k, full = false, showTutelle = true) {
   const T = TECHS[k], t = techState(k), prog = R_().programs.find(p => p.tech === k), done = techDone(k);
   const canStart = !prog && techAvailable(k) && hqBuilt('research') && hqBuilt(techMinistry(k));
   let action;
-  if (done) action = `<small>Au point le ${shortDate(t.doneDay)}.</small>`;
+  if (done) action = `<small>Au point le ${shortDate(techDoneDay(k))}.</small>`;
   else if (prog) action = '<small>Programme en cours.</small>';
   else if (!techAvailable(k)) action = `<small class="warn">Attend : ${techWaiting(k).join(', ')}.</small>`;
   else if (!hqBuilt('research')) action = '<small>Programme impossible pour l’instant.</small>';

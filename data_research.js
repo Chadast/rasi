@@ -62,8 +62,8 @@ const TECHS = {
   clarifying:  { type: 'oilMill', tree: 'PAL-02', stage: 3,   name: 'Clarification de l’huile', description: 'L’huile est décantée et chauffée avant d’être mise en fûts : moins de pertes, une huile qui se garde et se vend mieux.', effect: { output: 0.1 }, effort: 1500, months: 9, requires: ['screwPress'] },
   temperedSaws: { type: 'sawpit', tree: 'BOI-03', stage: 2,   name: 'Scies trempées', description: 'Des lames de scie trempées qui gardent leur voie plus longtemps : moins d’affûtage, plus de planches par jour.', effect: { output: 0.15 }, effort: 1500, months: 9 },
   cuttingPlan: { type: 'sawpit', tree: 'BOI-03', stage: 3,    name: 'Débit rationnel des grumes', description: 'Chaque grume est tracée avant d’être sciée pour en tirer le plus de planches : moins de bois brut perdu en chutes.', effect: { inputs: { rawWood: -0.15 } }, effort: 2000, months: 12, requires: ['temperedSaws'] },
-  coveredKilns: { type: 'charcoal', tree: 'BOI-02', stage: 4, name: 'Meules couvertes', description: 'Des meules mieux couvertes de terre et de feuilles, mieux surveillées : moins de bois brûle pour rien.', effect: { inputs: { rawWood: -0.2 } }, effort: 1500, months: 9 },
-  brickKilns:  { type: 'charcoal', tree: 'BOI-02', stage: 4,  name: 'Fours à charbon en briques', description: 'Des fours en briques remplacent les meules de terre : la cuisson se règle, le charbon est meilleur et il faut moins de bois.', effect: { output: 0.15, inputs: { rawWood: -0.15 } }, effort: 3000, months: 12, requires: ['coveredKilns'] },
+  coveredKilns: { type: 'charcoal', tree: 'BOI-04', stage: 2, name: 'Meules couvertes', description: 'Des meules mieux couvertes de terre et de feuilles, mieux surveillées : moins de bois brûle pour rien.', effect: { inputs: { rawWood: -0.2 } }, effort: 1500, months: 9 },
+  brickKilns:  { type: 'charcoal', tree: 'BOI-04', stage: 3,  name: 'Fours à charbon en briques', description: 'Des fours en briques remplacent les meules de terre : la cuisson se règle, le charbon est meilleur et il faut moins de bois.', effect: { output: 0.15, inputs: { rawWood: -0.15 } }, effort: 3000, months: 12, requires: ['coveredKilns'] },
   bellows:     { type: 'bloomery', tree: 'MIN-04', stage: 3,  name: 'Soufflets à double effet', description: 'Des soufflets à double effet donnent un vent continu au bas fourneau : le feu est plus chaud et la loupe se forme plus vite.', effect: { output: 0.2 }, effort: 2500, months: 12, requires: ['coveredKilns'] },
   roasting:    { type: 'bloomery', tree: 'MIN-04', stage: 3,  name: 'Grillage du minerai', description: 'Le minerai est grillé et concassé avant d’entrer au fourneau : moins de minerai et de charbon pour une tonne de fer.', effect: { inputs: { ironOre: -0.15, charcoal: -0.1 } }, effort: 3000, months: 12, requires: ['bellows'] },
   dies:        { type: 'toolworks', tree: 'OUT-01', stage: 3, name: 'Étampes et gabarits', description: 'Des étampes et des gabarits pour forger les pièces courantes en série : un forgeron fait plus d’outils dans la journée.', effect: { output: 0.2 }, effort: 1500, months: 9 },
@@ -80,9 +80,9 @@ const TECHS = {
   palmNursery:   { type: 'palm', tree: 'PAL-01', stage: 5, name: 'Pépinières', description: 'Des pépinières font lever et grandir les jeunes plants avant de les repiquer : les remplacements sont plus sûrs et les vides se comblent.', effect: { output: 0.05 }, effort: 3000, months: 12 },
   palmPlantation: { type: 'palm', tree: 'PAL-01', stage: 6, name: 'Plantations organisées', description: 'Les palmiers sont plantés en lignes, à bonne distance, par blocs : la cueillette suit des allées au lieu d’errer dans le fourré.', effect: { output: 0.15 }, effort: 4500, months: 18 },
   palmAgronomy:  { type: 'palm', tree: 'PAL-01', stage: 7, name: 'Gestion agronomique', description: 'Calendrier d’entretien, suivi de chaque parcelle, remplacement des arbres qui déclinent : le rendement par ouvrier se tient d’une année à l’autre.', effect: { output: 0.1 }, effort: 4500, months: 18 },
-  palmMech:      { type: 'palm', tree: 'PAL-01', stage: 8, name: 'Exploitation mécanisée', description: 'Des voies légères et des chariots évacuent les régimes des parcelles, des outils de coupe plus lourds attaquent les hauts stipes : moins d’hommes au portage.', effect: { output: 0.15 }, effort: 6000, months: 24 },
+  palmMech:      { type: 'palm', tree: 'PAL-01', stage: 8, name: 'Exploitation mécanisée', description: 'Des voies légères et des chariots évacuent les régimes des parcelles, des outils de coupe plus lourds attaquent les hauts stipes : il faut moitié moins d’hommes pour la même cueillette.', effect: { labor: 2 }, effort: 6000, months: 24 },
   palmIntensive: { type: 'palm', tree: 'PAL-01', stage: 9, name: 'Gestion intensive', description: 'Densité, engrais et calendrier serrés, parcelles suivies une à une : on tire le plus possible de chaque palmier.', effect: { output: 0.15 }, effort: 6000, months: 24 },
-  palmAgro:      { type: 'palm', tree: 'PAL-01', stage: 10, name: 'Agro-industrie de plantation', description: 'La plantation tourne comme une entreprise : équipes spécialisées, transport interne, remplacement planifié ; un ouvrier y cueille deux fois plus qu’au départ.', effect: { output: 0.1 }, effort: 7500, months: 30 },
+  palmAgro:      { type: 'palm', tree: 'PAL-01', stage: 10, name: 'Agro-industrie de plantation', description: 'La plantation tourne comme une entreprise : équipes spécialisées, transport interne, remplacement planifié ; un ouvrier y cueille deux fois et demie plus que sur la plantation d’avant.', effect: { labor: 2.5 }, effort: 7500, months: 30 },
   millPrep:      { type: 'oilMill', tree: 'PAL-02', stage: 3, name: 'Préparation des fruits', description: 'Les régimes sont étuvés et égrappés avant le pressage : les fruits rendent mieux, il en faut moins pour la même huile.', effect: { inputs: { palmFruit: -0.06 } }, effort: 3750, months: 18 },
   millPress:     { type: 'oilMill', tree: 'PAL-02', stage: 4, name: 'Pressage mécanisé', description: 'Une presse robuste, mue par un manège ou une roue, remplace la force des bras : bien plus d’huile par ouvrier et moins de fruits perdus dans les tourteaux.', effect: { output: 0.4, inputs: { palmFruit: -0.09 } }, effort: 5000, months: 24 },
   millResidues:  { type: 'oilMill', tree: 'PAL-02', stage: 7, name: 'Valorisation des résidus', description: 'Les fibres et les coques des fruits pressés servent de combustible à la chaudière : l’huilerie brûle bien moins de bois brut.', effect: { inputs: { rawWood: -0.6 } }, effort: 5000, months: 24 },
@@ -102,89 +102,191 @@ const TECHS = {
   forgeCast:     { type: 'toolworks', tree: 'OUT-01', stage: 2, name: 'Outils en fonte', description: 'Les pièces simples (socs, pioches, marmites) sont coulées en fonte au lieu d’être forgées une à une : plus d’outils par jour, moins de fer à la pièce.', effect: { output: 0.15, inputs: { iron: -0.07 } }, effort: 1500, months: 9 },
   continuousKiln: { type: 'brickworks', tree: 'MIN-06', stage: 2, name: 'Four à feu continu', description: 'Un four où le feu avance de chambre en chambre sans s’éteindre : la cuisson demande bien moins de bois.', effect: { inputs: { rawWood: -0.3 } }, effort: 3000, months: 12, requires: ['moulds'] },
 };
+// ---------- Lot BV4-6 : les arbres complets des 16 bâtiments (docs/ARBRES_RECHERCHE.md, validé par l'auteur le 30 novembre) ----------
+// Effort et durée : la base de l'arbre × le facteur du palier (palier 2 : ×1, 3 : ×1,5 … 10 : ×5), avant le ×4 et le ×2 ci-dessous.
+// La base d'un arbre qui existait est celle de sa première amélioration ; un arbre neuf (troupeau, lait, viande, argile) part de 1 500 et 12 mois.
+// Effets : output (production par ouvrier), inputs (intrant par unité) ; labor : main-d'œuvre, les postes du site ÷ F et la production par
+// ouvrier × F ; density, growth, feed, milk : élevage (têtes par hectare, croît, vivres par tête, lait par tête) ; meatHead : viande par tête
+// (abattoir) ; forestT : bois par hectare ; rotation : années de rotation de la forêt. Tous suivent la pratique comme output et inputs.
+const TREE_BASE = {
+  'CUL-01': [2000, 12], 'ELE-01': [1500, 12], 'ELE-02': [1500, 12], 'ELE-03': [1500, 12], 'PEC-01': [1200, 6],
+  'BOI-01': [1200, 4.8], 'BOI-02': [1500, 6], 'BOI-03': [1500, 9], 'BOI-04': [1500, 9],
+  'CAR-01': [2500, 9], 'CAR-02': [1500, 12], 'MIN-06': [1200, 6], 'MIN-02': [1500, 6], 'MIN-04': [2500, 12], 'OUT-01': [1500, 9],
+  'PAL-02': [2500, 12], 'PAL-03': [1500, 6],
+};
+const addTech = (id, type, tree, stage, name, description, effect) => {
+  const [e, m] = TREE_BASE[tree], f = 1 + (stage - 2) * 0.5;
+  TECHS[id] = { type, tree, stage, name, description, effect, effort: e * f, months: m * f };
+};
+// Cultures vivrières
+addTech('farmTools', 'farm', 'CUL-01', 5, 'Outils attelés : herse, semoir, sarcleuse', 'Herse, semoir et sarcleuse tirés par les bœufs : un ouvrier tient deux fois plus de champs, la ferme a besoin de moitié moins de bras.', { labor: 2 });
+addTech('manure', 'farm', 'CUL-01', 6, 'Fumure : fumier des ranchs, compost', 'Le fumier des ranchs et le compost des déchets de la ferme sont épandus sur les champs : la terre rend plus et s’épuise moins.', { output: 0.15 });
+addTech('varieties', 'farm', 'CUL-01', 7, 'Sélection des variétés, champs d’essais', 'Des champs d’essais comparent les variétés ; on ne resème que les meilleures : des récoltes plus lourdes et plus sûres.', { output: 0.2 });
+addTech('threshing', 'farm', 'CUL-01', 8, 'Battage et décorticage à manège', 'Un manège à bœufs bat les grains et les décortique : le travail de la saison creuse se fait avec moins de monde.', { labor: 1.5 });
+addTech('smallHydraulics', 'farm', 'CUL-01', 9, 'Petite hydraulique : drainage, rigoles, bas-fonds', 'Des rigoles drainent les bas-fonds et amènent l’eau aux planches : les champs humides deviennent cultivables toute l’année.', { output: 0.15 });
+addTech('farmBlocks', 'farm', 'CUL-01', 10, 'Exploitation en blocs : attelages en équipes, calendrier des travaux', 'Les champs sont découpés en grands blocs travaillés par des équipes d’attelages, selon un calendrier fixé : un ouvrier conduit cinq hectares.', { labor: 1.7 });
+// Troupeau (ranch)
+addTech('herdPasture', 'ranch', 'ELE-01', 2, 'Gestion des pâturages : feux réglés, mise en défens', 'Les feux de brousse sont réglés et des parcelles mises en défens : l’herbe repousse mieux et le pré nourrit plus de bêtes.', { density: 0.1 });
+addTech('herdWater', 'ranch', 'ELE-01', 3, 'Points d’eau et parcours : puits, mares', 'Des puits et des mares jalonnent les parcours : les bêtes broutent plus loin du pré sans mourir de soif.', { density: 0.1 });
+addTech('herdCare', 'ranch', 'ELE-01', 4, 'Soins de base : détiquage, isolement des malades', 'Les bêtes sont détiquées, les malades isolés : moins de veaux perdus, un troupeau qui grossit plus vite.', { growth: 0.1 });
+addTech('herdRotation', 'ranch', 'ELE-01', 5, 'Pâturage tournant : parcs et clôtures', 'Le pré est divisé en parcs clôturés où le troupeau passe tour à tour : l’herbe a le temps de repousser.', { density: 0.15 });
+addTech('herdBreeding', 'ranch', 'ELE-01', 6, 'Choix des reproducteurs', 'Seuls les meilleurs taureaux et les meilleures vaches font souche : les veaux sont plus nombreux et plus robustes.', { growth: 0.1 });
+addTech('herdVaccine', 'ranch', 'ELE-01', 7, 'Vaccination : peste bovine, péripneumonie', 'On inocule le troupeau contre la peste bovine et la péripneumonie : les épizooties ne vident plus le pré.', { growth: 0.15 });
+addTech('herdReserves', 'ranch', 'ELE-01', 8, 'Réserves de saison sèche : foin, fourrage', 'Du foin et du fourrage sont mis en réserve pour la saison sèche : les bêtes mangent moins de vivres achetés.', { feed: -0.2 });
+addTech('herdLots', 'ranch', 'ELE-01', 9, 'Conduite du troupeau : lots par âge, sevrage, réforme', 'Le troupeau est conduit par lots d’âge, les veaux sevrés à date fixe et les vieilles bêtes réformées : le croît se tient.', { growth: 0.1 });
+addTech('herdRanching', 'ranch', 'ELE-01', 10, 'Élevage extensif organisé', 'Parcs, points d’eau et lots forment un seul système d’élevage extensif : le pré porte bien plus de têtes qu’en pâturage libre.', { density: 0.15 });
+// Lait (ranch)
+addTech('milkRoutine', 'ranch', 'ELE-02', 2, 'Traite réglée : heures fixes, deux traites', 'La traite se fait à heures fixes, deux fois par jour : les vaches donnent plus et plus régulièrement.', { milk: 0.1 });
+addTech('milkShelters', 'ranch', 'ELE-02', 3, 'Abris et parcs de nuit', 'Des abris et des parcs de nuit protègent les laitières de la pluie et des fauves : elles maigrissent moins.', { milk: 0.05 });
+addTech('milkClean', 'ranch', 'ELE-02', 4, 'Propreté de la traite : récipients, filtrage', 'Récipients lavés et lait filtré : moins de lait tourné, donc plus de lait vendu par tête.', { milk: 0.05 });
+addTech('milkSupplements', 'ranch', 'ELE-02', 5, 'Compléments de saison sèche', 'Des compléments (tourteaux, sel, vivres) en saison sèche soutiennent la lactation, mais chaque bête consomme plus.', { milk: 0.15, feed: 0.1 });
+addTech('milkSelect', 'ranch', 'ELE-02', 6, 'Choix des laitières', 'On garde pour la reproduction les meilleures laitières, repérées au pot : le troupeau donne plus de lait.', { milk: 0.15 });
+addTech('milkRations', 'ranch', 'ELE-02', 7, 'Rations réglées', 'Les rations sont pesées selon la production de chaque vache : plus de lait pour moins de vivres gaspillés.', { milk: 0.1, feed: -0.1 });
+addTech('milkDairy', 'ranch', 'ELE-02', 8, 'Laiterie de ferme : bidons, refroidissement à l’eau', 'Une laiterie de ferme avec bidons plongés dans l’eau fraîche : le lait se garde jusqu’à la vente.', { milk: 0.05 });
+addTech('milkCross', 'ranch', 'ELE-02', 9, 'Croisements laitiers : taureaux importés', 'Des taureaux de races laitières importés croisent les bêtes du pays : les génisses donnent bien plus de lait.', { milk: 0.15 });
+addTech('milkHerd', 'ranch', 'ELE-02', 10, 'Troupeau laitier conduit', 'Le troupeau est conduit pour le lait : lots, rations, traite et reproduction suivent un même plan.', { milk: 0.1 });
+// Viande (abattoir)
+addTech('meatYard', 'slaughterhouse', 'ELE-03', 2, 'Aire d’abattage pavée et lavée', 'Une aire pavée qu’on lave à grande eau : on travaille plus vite et la viande se gâte moins.', { output: 0.1 });
+addTech('meatKnives', 'slaughterhouse', 'ELE-03', 3, 'Couteaux, crochets, saignée réglée', 'Des couteaux et des crochets de fer, une saignée réglée : chaque équipe abat et découpe plus de bêtes.', { output: 0.15 });
+addTech('meatHoists', 'slaughterhouse', 'ELE-03', 4, 'Palans et rails de découpe', 'Des palans hissent les carcasses sur des rails de découpe : plus personne ne les porte à bras.', { output: 0.15 });
+addTech('meatOffal', 'slaughterhouse', 'ELE-03', 5, 'Abats récupérés', 'Foies, rognons, langues et os sont récupérés au lieu d’être jetés : chaque tête donne plus de viande vendable.', { meatHead: 0.1 });
+addTech('meatPen', 'slaughterhouse', 'ELE-03', 6, 'Parc d’attente nourri : bêtes reposées', 'Les bêtes attendent dans un parc, nourries et reposées, avant l’abattage : elles rendent plus de viande.', { meatHead: 0.1 });
+addTech('meatInspect', 'slaughterhouse', 'ELE-03', 7, 'Inspection des viandes : moins de saisies', 'Un inspecteur écarte seulement les pièces vraiment malsaines : moins de carcasses saisies pour rien.', { meatHead: 0.05 });
+addTech('meatLine', 'slaughterhouse', 'ELE-03', 8, 'Postes de travail en chaîne', 'Chaque ouvrier tient un poste fixe, la carcasse avance de poste en poste : l’équipe abat bien plus de bêtes.', { output: 0.2 });
+addTech('meatSalt', 'slaughterhouse', 'ELE-03', 9, 'Salage des morceaux invendus : moins de pertes', 'Les morceaux qu’on ne vend pas tout de suite sont salés : presque plus rien ne se perd.', { meatHead: 0.05 });
+addTech('meatOrganized', 'slaughterhouse', 'ELE-03', 10, 'Abattoir organisé : eau, hygiène, évacuation', 'Eau courante, caniveaux et évacuation des déchets : l’abattoir tourne sans arrêt ni souillure.', { output: 0.15 });
+// Pêche côtière
+addTech('beachSeine', 'fishery', 'PEC-01', 6, 'Sennes de plage : filets tirés du rivage', 'De grandes sennes sont tirées du rivage par des équipes entières : on prend les bancs qui longent la plage.', { output: 0.15 });
+addTech('seaCanoes', 'fishery', 'PEC-01', 7, 'Grandes pirogues de mer : bordées, plus de rameurs', 'Des pirogues à bordées et à nombreux rameurs franchissent la barre : on pêche plus loin et on rapporte plus.', { output: 0.15 });
+addTech('freshFish', 'fishery', 'PEC-01', 8, 'Poisson gardé frais : paniers, ombre, sel au débarquement', 'Paniers à l’ombre et sel au débarquement : moins de poisson perdu avant la vente.', { output: 0.1 });
+addTech('fishCalendar', 'fishery', 'PEC-01', 9, 'Calendrier des pêches : saisons, zones, repos des fonds', 'On pêche chaque zone à sa saison et on laisse les fonds se reposer : les prises par sortie remontent.', { output: 0.1 });
+addTech('fishFleet', 'fishery', 'PEC-01', 10, 'Flottille côtière organisée : patrons, entretien des pirogues', 'Des patrons dirigent la flottille, des charpentiers entretiennent les pirogues : moins de sorties perdues.', { output: 0.1 });
+// Sylviculture (forêt : bois par hectare, rotation)
+addTech('forestCare', 'logging', 'BOI-01', 2, 'Entretien des peuplements : dégagements, éclaircies', 'On dégage les jeunes arbres des lianes et on éclaircit les peuplements : le bois à l’hectare augmente.', { forestT: 0.05 });
+addTech('seedTrees', 'logging', 'BOI-01', 3, 'Choix des semenciers : arbres porte-graines gardés', 'Les plus beaux arbres sont gardés comme porte-graines : les repousses valent mieux que l’ancienne forêt.', { forestT: 0.05 });
+addTech('forestNursery', 'logging', 'BOI-01', 4, 'Pépinières forestières', 'Des pépinières élèvent les jeunes plants avant de les repiquer en forêt : les vides se comblent.', { forestT: 0.05 });
+addTech('forestInventory', 'logging', 'BOI-01', 6, 'Inventaire forestier : arbres utiles comptés par parcelle', 'Chaque parcelle est comptée : on sait où couper les arbres utiles et où laisser grandir.', { forestT: 0.1 });
+addTech('fastTrees', 'logging', 'BOI-01', 7, 'Essences à croissance rapide : teck, fromager', 'Le teck et le fromager, qui poussent vite, sont plantés en parcelles : la forêt se renouvelle en 25 ans au lieu de 30.', { rotation: 25 });
+addTech('fireBreaks', 'logging', 'BOI-01', 8, 'Pare-feux, lutte contre les feux de brousse', 'Des pare-feux et des brûlis précoces protègent la forêt des feux de brousse : moins de bois perdu chaque saison sèche.', { forestT: 0.1 });
+addTech('lineRegen', 'logging', 'BOI-01', 9, 'Régénération en lignes : plants repiqués', 'Les plants sont repiqués en lignes, bien espacés : la rotation passe de 25 à 20 ans.', { rotation: 20 });
+addTech('forestPlan', 'logging', 'BOI-01', 10, 'Aménagement forestier : plan de coupe par parcelle', 'Un plan de coupe fixe chaque année les parcelles à couper et celles à laisser : la forêt rend plus, durablement.', { forestT: 0.1 });
+// Exploitation forestière
+addTech('skidTracks', 'logging', 'BOI-02', 5, 'Pistes de débardage, coupes par parcelle', 'Des pistes tracées à l’avance et des coupes par parcelle : les attelages ne perdent plus de temps à chercher leur chemin.', { output: 0.1 });
+addTech('fellingTools', 'logging', 'BOI-02', 6, 'Outils d’abattage spécialisés : haches à double tranchant, tourne-billes', 'Haches à double tranchant et tourne-billes : l’abatteur taille et retourne le tronc sans l’aide de ses voisins.', { output: 0.1 });
+addTech('logWinches', 'logging', 'BOI-02', 7, 'Treuils de débardage à bras et à bœufs', 'Des treuils à bras et à bœufs halent les grumes jusqu’à la piste : il faut moins d’hommes au débardage.', { labor: 1.5 });
+addTech('timberSlides', 'logging', 'BOI-02', 8, 'Glissoirs et chemins de schlitte', 'Des glissoirs de bois laissent descendre les grumes à la pente : le débardage ne coûte presque plus d’efforts.', { output: 0.1 });
+addTech('fellingCrews', 'logging', 'BOI-02', 9, 'Équipes spécialisées : abatteurs, débardeurs, tronçonneurs', 'Chaque équipe a ses abatteurs, ses débardeurs et ses tronçonneurs : personne ne change plus d’outil toute la journée.', { output: 0.1 });
+addTech('lightRail', 'logging', 'BOI-02', 10, 'Voie légère de débardage : rails posés, wagonnets tirés par bœufs', 'Une voie légère et des wagonnets tirés par les bœufs évacuent le bois : la coupe se fait avec bien moins de monde.', { labor: 4 / 3 });
+// Sciage
+addTech('sawTrestles', 'sawpit', 'BOI-03', 4, 'Chevalets de sciage : grume levée au lieu de la fosse', 'La grume est hissée sur un chevalet au lieu d’être roulée dans la fosse : le scieur du dessus et celui du dessous travaillent mieux.', { output: 0.15 });
+addTech('sawSharpening', 'sawpit', 'BOI-03', 5, 'Affûtage et avoyage réglés : un affûteur par atelier', 'Un affûteur règle les dents et la voie des scies : elles ne se coincent plus et coupent plus droit.', { output: 0.1 });
+addTech('fixedSizes', 'sawpit', 'BOI-03', 6, 'Pièces aux mesures fixes : moins de reprises', 'Les planches se débitent à des mesures fixes : moins de pièces reprises ou mises au rebut.', { output: 0.05 });
+addTech('logHandling', 'sawpit', 'BOI-03', 7, 'Manutention des grumes : rouleaux et leviers', 'Rouleaux et leviers déplacent les grumes sans y consacrer toute une équipe.', { output: 0.1 });
+addTech('frameSaw', 'sawpit', 'BOI-03', 8, 'Scie de long à cadre', 'Une scie à cadre, tirée par deux hommes sur un chevalet : une coupe plus droite et plus rapide.', { output: 0.2 });
+addTech('airDrying', 'sawpit', 'BOI-03', 9, 'Séchage à l’air sous abri : moins de planches refusées', 'Les planches sèchent à l’air sous un abri avant la vente : moins de planches gauchies ou refusées.', { output: 0.05 });
+addTech('sawShop', 'sawpit', 'BOI-03', 10, 'Atelier de sciage organisé', 'Les postes de l’atelier (levage, sciage, affûtage, rangement) forment une suite réglée : l’équipe scie bien plus de planches.', { output: 0.15 });
+// Charbon de bois (les deux premières améliorations viennent de l'ancien arbre de l'exploitation forestière)
+addTech('driedWood', 'charcoal', 'BOI-04', 4, 'Bois choisi et séché à l’avance', 'Le bois est trié par grosseur et séché avant d’être mis en meule : il brûle moins de bois pour la même quantité de charbon.', { inputs: { rawWood: -0.1 } });
+addTech('kilnControl', 'charcoal', 'BOI-04', 5, 'Conduite de la cuisson : évents, veille de nuit', 'Des évents réglés et une veille de nuit conduisent la cuisson : moins de meules ratées.', { output: 0.1 });
+addTech('bigKilns', 'charcoal', 'BOI-04', 6, 'Fours plus grands, chargés par le haut', 'Des fours plus grands, chargés par le haut : une cuisson donne plus de charbon pour la même veille.', { output: 0.15 });
+addTech('kilnBattery', 'charcoal', 'BOI-04', 7, 'Fours en batterie : un charbonnier, plusieurs fours', 'Plusieurs fours alignés, conduits par un seul charbonnier qui passe de l’un à l’autre.', { output: 0.15 });
+addTech('charFines', 'charcoal', 'BOI-04', 8, 'Fines et poussiers récupérés', 'Les fines et les poussiers de charbon sont recueillis et agglomérés : moins de bois brûlé pour rien.', { inputs: { rawWood: -0.05 } });
+addTech('metalKilns', 'charcoal', 'BOI-04', 9, 'Fours métalliques démontables', 'Des fours en tôle qu’on démonte et remonte en lisière de coupe : on ne porte plus le bois, on le carbonise sur place.', { output: 0.15 });
+addTech('retorts', 'charcoal', 'BOI-04', 10, 'Cornues de carbonisation', 'Des cornues closes carbonisent le bois à l’abri de l’air : presque tout le bois devient du charbon.', { inputs: { rawWood: -0.15 } });
+// Calcaire
+addTech('quarryBenches', 'quarry', 'CAR-01', 4, 'Exploitation en gradins', 'Le front est taillé en gradins : on attaque plusieurs bancs à la fois sans se gêner.', { output: 0.15 });
+addTech('steelBars', 'quarry', 'CAR-01', 5, 'Barres à mine et coins d’acier (achetés comme outils)', 'Des barres à mine et des coins d’acier, achetés comme outils, remplacent les outils de fer doux.', { output: 0.1 });
+addTech('quarryRails', 'quarry', 'CAR-01', 6, 'Rails et wagonnets poussés à bras', 'Des rails et des wagonnets poussés à bras évacuent la pierre du front de taille.', { output: 0.15 });
+addTech('hammerDrilling', 'quarry', 'CAR-01', 7, 'Forage au fleuret à deux hommes', 'Un homme tient le fleuret, l’autre frappe à la masse : les trous de mine se percent plus vite.', { output: 0.15 });
+addTech('quarryCranes', 'quarry', 'CAR-01', 8, 'Chèvres et grues à bras', 'Des chèvres et des grues à bras soulèvent les blocs sans en charger dix hommes.', { output: 0.1 });
+addTech('measuredBlasting', 'quarry', 'CAR-01', 9, 'Tir réglé : charges mesurées', 'Les charges de poudre sont mesurées : les blocs se détachent entiers et moins de pierre est perdue en éclats.', { output: 0.1 });
+addTech('quarryPlan', 'quarry', 'CAR-01', 10, 'Carrière organisée : plan d’exploitation, équipes', 'Un plan d’exploitation et des équipes fixes par poste : la carrière tourne sans temps mort.', { output: 0.1 });
+// Argile
+addTech('clayAuger', 'clayPit', 'CAR-02', 2, 'Bancs repérés à la tarière', 'Des sondages à la tarière repèrent les bons bancs : on ne creuse plus à l’aveugle.', { output: 0.1 });
+addTech('clayShovels', 'clayPit', 'CAR-02', 3, 'Louchets et bêches à argile', 'Des louchets et des bêches faits pour l’argile collante remplacent les pelles de jardin.', { output: 0.15 });
+addTech('clayDrainage', 'clayPit', 'CAR-02', 4, 'Fosses vidées de leur eau : rigoles, seaux', 'Des rigoles et des seaux évacuent l’eau des fosses : on creuse même en saison des pluies.', { output: 0.1 });
+addTech('clayBarrows', 'clayPit', 'CAR-02', 5, 'Brouettes et planches de roulage', 'Des brouettes roulent sur des planches jusqu’à l’aire de dépôt : on ne porte plus l’argile en paniers.', { output: 0.15 });
+addTech('clayBenches', 'clayPit', 'CAR-02', 6, 'Extraction en gradins', 'La fosse est taillée en gradins : plusieurs fronts se travaillent à la fois sans s’ébouler.', { output: 0.1 });
+addTech('clayWeathering', 'clayPit', 'CAR-02', 7, 'Argile mise à pourrir sous abri, prête à l’avance', 'L’argile est mise à pourrir sous abri avant d’être livrée : elle est prête à mouler, moins de déchets.', { output: 0.1 });
+addTech('clayRails', 'clayPit', 'CAR-02', 8, 'Rails et wagonnets', 'Des rails et des wagonnets poussés à bras relient le front de la fosse à l’aire de stockage.', { output: 0.15 });
+addTech('clayMill', 'clayPit', 'CAR-02', 9, 'Broyeur à manège', 'Un broyeur à manège écrase les mottes : l’argile sort prête à l’emploi, sans pétrissage à bras.', { output: 0.15 });
+addTech('clayPlan', 'clayPit', 'CAR-02', 10, 'Argilière organisée', 'Fronts, brouettes, rails et broyeur sont réglés ensemble : l’argilière rend bien plus par ouvrier.', { output: 0.1 });
+// Briques
+addTech('coveredDrying', 'brickworks', 'MIN-06', 3, 'Aires de séchage couvertes : moins de briques fendues', 'Des aires couvertes protègent les briques crues du soleil et de la pluie : moins de briques fendues.', { output: 0.1 });
+addTech('tableMoulding', 'brickworks', 'MIN-06', 4, 'Moulage à la table : sable, frappe', 'On moule à la table, avec du sable et une frappe : les briques sont plus régulières et plus vite faites.', { output: 0.15 });
+addTech('pugMill', 'brickworks', 'MIN-06', 5, 'Malaxeur à manège', 'Un malaxeur à manège pétrit la terre : on ne la marche plus à pied.', { output: 0.15 });
+addTech('kilnSetting', 'brickworks', 'MIN-06', 6, 'Enfournement et cuisson réglés', 'Les briques sont enfournées selon un plan et la cuisson conduite à la couleur de la flamme : moins de bois pour la même fournée.', { inputs: { rawWood: -0.1 } });
+addTech('brickPress', 'brickworks', 'MIN-06', 7, 'Presse à briques à bras', 'Une presse à bras donne des briques denses et d’un seul coup : le moulage est bien plus rapide.', { output: 0.2 });
+addTech('openDryers', 'brickworks', 'MIN-06', 8, 'Séchoirs à claire-voie', 'Des séchoirs à claire-voie laissent l’air circuler entre les briques : elles sèchent en moitié moins de temps.', { output: 0.1 });
+addTech('brickSorting', 'brickworks', 'MIN-06', 9, 'Tri des briques : moins de rebuts', 'Les briques sont triées avant la cuisson : les défauts sont recyclés, il faut moins d’argile neuve.', { inputs: { clay: -0.1 } });
+addTech('brickFlow', 'brickworks', 'MIN-06', 10, 'Briqueterie en flux', 'Malaxage, moulage, séchage et cuisson s’enchaînent sans reprise : la briqueterie sort bien plus par équipe.', { output: 0.15 });
+// Mine de fer
+addTech('mineTimbering', 'ironMine', 'MIN-02', 3, 'Boisage des galeries', 'Les galeries sont étayées de bois : moins d’éboulements, des mineurs qui travaillent sans craindre le plafond.', { output: 0.1 });
+addTech('mineShafts', 'ironMine', 'MIN-02', 4, 'Puits et treuils à bras', 'Des puits et des treuils à bras remontent le minerai sans le porter dans les galeries.', { output: 0.15 });
+addTech('oreSorting', 'ironMine', 'MIN-02', 5, 'Tri du minerai au carreau', 'Le minerai est trié au carreau de la mine : on ne remonte plus la pierre stérile.', { output: 0.1 });
+addTech('mineDrilling', 'ironMine', 'MIN-02', 6, 'Fleuret et poudre', 'Le fleuret perce des trous qu’on charge de poudre : le front avance bien plus vite qu’au pic.', { output: 0.15 });
+addTech('mineRails', 'ironMine', 'MIN-02', 7, 'Rails et wagonnets de mine', 'Des rails et des wagonnets de mine roulent le minerai des galeries jusqu’au puits.', { output: 0.15 });
+addTech('mineDrainage', 'ironMine', 'MIN-02', 8, 'Exhaure : pompes à bras et à manège', 'Des pompes à bras et à manège vident l’eau des galeries : on descend plus bas sans noyer le front.', { output: 0.1 });
+addTech('mineAir', 'ironMine', 'MIN-02', 9, 'Aérage et lampes de sûreté', 'Des conduits d’aérage et des lampes de sûreté : on travaille longtemps au fond sans s’asphyxier.', { output: 0.1 });
+addTech('minePlan', 'ironMine', 'MIN-02', 10, 'Mine organisée : plan des galeries, postes', 'Un plan des galeries et des postes de travail réglés : la mine tourne sans se gêner d’un front à l’autre.', { output: 0.1 });
+// Bas fourneau
+addTech('tallShaft', 'bloomery', 'MIN-04', 4, 'Cuve surélevée', 'Une cuve plus haute préchauffe la charge avant la réduction : plus de fer et moins de charbon.', { output: 0.15, inputs: { charcoal: -0.1 } });
+addTech('mannerBlast', 'bloomery', 'MIN-04', 5, 'Soufflerie à manège', 'Une soufflerie mue par un manège donne un vent régulier sans qu’on pompe à bras.', { output: 0.15 });
+addTech('brickShaft', 'bloomery', 'MIN-04', 6, 'Cuve en briques réfractaires', 'Une cuve en briques réfractaires garde mieux la chaleur : le charbon se consume moins vite.', { inputs: { charcoal: -0.1 } });
+addTech('tiltHammer', 'bloomery', 'MIN-04', 7, 'Marteau à bascule pour la loupe', 'Un marteau à bascule cingle la loupe à la sortie du fourneau : le fer se forge plus vite.', { output: 0.15 });
+addTech('richSlag', 'bloomery', 'MIN-04', 8, 'Scories riches refondues', 'Les scories riches en fer sont refondues avec la charge : moins de minerai pour une tonne de fer.', { inputs: { ironOre: -0.1 } });
+addTech('hotBlast', 'bloomery', 'MIN-04', 9, 'Vent chauffé', 'Le vent est chauffé avant d’entrer dans le fourneau : on brûle bien moins de charbon.', { inputs: { charcoal: -0.15 } });
+addTech('foundryPlan', 'bloomery', 'MIN-04', 10, 'Fonderie organisée : charges pesées', 'Les charges sont pesées et chaque fournée notée : le fourneau tourne régulièrement, à plein rendement.', { output: 0.1 });
+// Outils (forge)
+addTech('tempering', 'toolworks', 'OUT-01', 5, 'Trempe et revenu réglés', 'Trempe et revenu réglés au feu et à l’huile : moins d’outils cassés à la sortie de la forge.', { output: 0.1 });
+addTech('tiltForge', 'toolworks', 'OUT-01', 6, 'Martinet à manège', 'Un martinet mû par un manège bat le fer à la place des forgerons : l’équipe forge bien plus de pièces.', { output: 0.2 });
+addTech('standardPatterns', 'toolworks', 'OUT-01', 7, 'Calibres et modèles standard', 'Des calibres et des modèles standard : les pièces sont interchangeables et se finissent plus vite.', { output: 0.15 });
+addTech('footGrinding', 'toolworks', 'OUT-01', 8, 'Meules à pédale, affûtage', 'Des meules à pédale affûtent les lames sans y consacrer un ouvrier à plein temps.', { output: 0.1 });
+addTech('toolShop', 'toolworks', 'OUT-01', 9, 'Atelier à postes : forge, trempe, emmanchage', 'Forge, trempe et emmanchage deviennent trois postes qui se relaient sur la même pièce.', { output: 0.15 });
+addTech('toolSeries', 'toolworks', 'OUT-01', 10, 'Forge en série', 'La forge travaille en série, du fer en barre à l’outil emmanché : plus de caisses, moins de fer perdu.', { output: 0.15, inputs: { iron: -0.05 } });
+// Huilerie
+addTech('fruitStripper', 'oilMill', 'PAL-02', 5, 'Égrappoir à manège', 'Un égrappoir à manège détache les fruits des régimes : on ne les égrène plus à la main.', { output: 0.15 });
+addTech('fruitDigester', 'oilMill', 'PAL-02', 6, 'Malaxeur-digesteur : fruits chauffés avant la presse', 'Les fruits sont chauffés et malaxés avant la presse : ils rendent plus d’huile, donc il en faut moins.', { inputs: { palmFruit: -0.05 } });
+addTech('settlingTanks', 'oilMill', 'PAL-02', 8, 'Décanteurs en série', 'Des cuves de décantation en série séparent l’huile de l’eau et des boues : moins d’huile perdue.', { output: 0.1 });
+// Savonnerie
+addTech('ashLye', 'soapworks', 'PAL-03', 2, 'Lessive de cendres réglée', 'La lessive de cendres est préparée sur place, à titre fixe : on dépense moins de bois à la faire.', { inputs: { rawWood: -0.1 } });
+addTech('moldedSoap', 'soapworks', 'PAL-03', 7, 'Pains moulés et séchés sur claies', 'Le savon est coulé en pains dans des moules puis séché sur des claies : la découpe va bien plus vite.', { output: 0.1 });
 // Adapter une technique à Rasi : effort × 4, rythme normal × 2 (RESEARCH.effortFactor, RESEARCH.monthsFactor)
 for (const T of Object.values(TECHS)) { T.effort *= RESEARCH.effortFactor; T.months *= RESEARCH.monthsFactor; }
 
 // ---------- Arbres de recherche (lot R7) ----------
 // Un arbre est une filière de procédés dont les stades se font dans l'ordre (arbres actifs seulement : ceux de l'archive ChatGPT
 // restés en pause n'existent pas ici). Chaque amélioration (TECHS) porte son arbre (`tree`) et son stade (`stage`). Un stade n'existe
-// que s'il porte au moins une amélioration : les stades sans effet chiffré ne se cherchent pas, leurs noms sont écrits dans le stade
-// suivant qui a un effet (`fused`) ; `start` est ce qu'on sait faire en 1860. Un stade est franchi quand toutes ses améliorations
+// que s'il porte au moins une amélioration (lot BV4-6 : les 18 arbres sont complets, du palier 2 au palier 10, sauf là où un palier
+// attend un produit ou un bâtiment nouveau, docs/ARBRES_RECHERCHE.md) ; `start` est ce qu'on sait faire en 1860. Un stade est franchi quand toutes ses améliorations
 // sont au point ; une amélioration n'est disponible que si le stade d'avant de son arbre est franchi (techWaiting, sim_research.js).
 // Un arbre sans stade (pas encore d'amélioration) n'apparaît nulle part.
 const RESEARCH_SECTORS = ['Bois', 'Palmier', 'Cultures et élevage', 'Pêche', 'Carrières, mines et fer', 'Outils'];
 const RESEARCH_TREES = {
-  'BOI-01': { sector: 'Bois', name: 'Sylviculture et régénération forestière', start: 'Connaissance des peuplements et des sols', stages: {
-    5: { name: 'Sylviculture organisée et rotations', fused: ['Entretien des peuplements', 'Sélection et régénération', 'Pépinières et replantation'] },
-  } },
-  'BOI-02': { sector: 'Bois', name: 'Exploitation forestière et débardage', start: 'Exploitation manuelle', stages: {
-    2: { name: 'Outils forestiers améliorés' },
-    3: { name: 'Débardage par traction animale' },
-    4: { name: 'Pistes forestières et coupes organisées' },
-  } },
-  'BOI-03': { sector: 'Bois', name: 'Sciage et transformation du bois', start: 'Sciage manuel traditionnel', stages: {
-    2: { name: 'Scies améliorées' },
-    3: { name: 'Débit rationnel des grumes' },
-  } },
-  'PAL-01': { sector: 'Palmier', name: 'Plantations et conduite des palmeraies', start: 'Connaissance des palmeraies naturelles', stages: {
-    2: { name: 'Techniques de récolte' },
-    3: { name: 'Entretien des palmeraies' },
-    4: { name: 'Sélection des plants' },
-    5: { name: 'Pépinières' },
-    6: { name: 'Plantations organisées' },
-    7: { name: 'Gestion agronomique' },
-    8: { name: 'Exploitation mécanisée' },
-    9: { name: 'Gestion intensive' },
-    10: { name: 'Agro-industrie de plantation' },
-  } },
-  'PAL-02': { sector: 'Palmier', name: 'Huilerie et extraction des huiles', start: 'Extraction traditionnelle', stages: {
-    2: { name: 'Pressage amélioré' },
-    3: { name: 'Préparation des fruits' },
-    4: { name: 'Pressage mécanisé' },
-    7: { name: 'Valorisation des résidus', fused: ['Séparation des noyaux', 'Extraction de l’huile de palmiste'] },
-    9: { name: 'Huilerie intégrée', fused: ['Récupération potassique des cendres'] },
-    10: { name: 'Complexe agro-industriel' },
-  } },
-  'PAL-03': { sector: 'Palmier', name: 'Savonnerie et saponification', start: 'Savonnerie artisanale', stages: {
-    3: { name: 'Maîtrise de la saponification', fused: ['Extraction de potasse et d’alcali'] },
-    4: { name: 'Formulation' },
-    5: { name: 'Équipements de cuisson' },
-    6: { name: 'Savonnerie semi-mécanisée' },
-    8: { name: 'Production mécanisée', fused: ['Utilisation de l’huile de palmiste'] },
-    9: { name: 'Intégration des approvisionnements' },
-    10: { name: 'Savonnerie industrielle' },
-  } },
-  'CUL-01': { sector: 'Cultures et élevage', name: 'Cultures vivrières', start: 'Houe', stages: {
-    2: { name: 'Semences adaptées au climat' },
-    3: { name: 'Charrue attelée' },
-    4: { name: 'Rotation et jachère' },
-  } },
-  'PEC-01': { sector: 'Pêche', name: 'Pêche côtière', start: 'Pêche côtière traditionnelle', stages: {
-    2: { name: 'Filets et engins améliorés' },
-    3: { name: 'Organisation des équipages' },
-    4: { name: 'Embarcations améliorées' },
-    5: { name: 'Capture professionnelle optimisée' },
-  } },
-  'CAR-01': { sector: 'Carrières, mines et fer', name: 'Carrières', start: 'Pic et masse', stages: {
-    2: { name: 'Poudre de mine' },
-    3: { name: 'Treuils et plans inclinés' },
-  } },
-  'MIN-02': { sector: 'Carrières, mines et fer', name: 'Exploitation minière', start: 'Exploitation artisanale', stages: {
-    2: { name: 'Organisation des chantiers miniers' },
-  } },
-  'MIN-04': { sector: 'Carrières, mines et fer', name: 'Métallurgie du fer et sidérurgie', start: 'Bas fourneau / réduction directe', stages: {
-    2: { name: 'Maîtrise de la fonte et du fer en barre' },
-    3: { name: 'Amélioration des fours et rendements' },
-  } },
-  'MIN-06': { sector: 'Carrières, mines et fer', name: 'Matériaux minéraux et céramiques', start: 'Extraction et préparation de l’argile', stages: {
-    2: { name: 'Briqueterie et cuisson' },
-  } },
-  'OUT-01': { sector: 'Outils', name: 'Outils traditionnels et métalliques', start: 'Forge et outils traditionnels', stages: {
-    2: { name: 'Outils en fonte' },
-    3: { name: 'Étampes et gabarits' },
-    4: { name: 'Récupération des chutes' },
-  } },
+  'CUL-01': { sector: 'Cultures et élevage', name: 'Cultures vivrières', start: 'Houe et semis à la main' },
+  'ELE-01': { sector: 'Cultures et élevage', name: 'Troupeau', start: 'Pâturage libre, bêtes locales' },
+  'ELE-02': { sector: 'Cultures et élevage', name: 'Lait', start: 'Traite à la main, veau sous la mère' },
+  'ELE-03': { sector: 'Cultures et élevage', name: 'Viande', start: 'Abattage sur aire de terre' },
+  'PEC-01': { sector: 'Pêche', name: 'Pêche côtière', start: 'Pirogue et filets de fibres' },
+  'BOI-01': { sector: 'Bois', name: 'Sylviculture et régénération forestière', start: 'Connaissance des peuplements et des sols' },
+  'BOI-02': { sector: 'Bois', name: 'Exploitation forestière et débardage', start: 'Abattage et débardage à bras' },
+  'BOI-03': { sector: 'Bois', name: 'Sciage', start: 'Sciage de long à la fosse' },
+  'BOI-04': { sector: 'Bois', name: 'Charbon de bois', start: 'Meules de terre' },
+  'CAR-01': { sector: 'Carrières, mines et fer', name: 'Calcaire', start: 'Pic et masse' },
+  'CAR-02': { sector: 'Carrières, mines et fer', name: 'Argile', start: 'Pelle et panier' },
+  'MIN-06': { sector: 'Carrières, mines et fer', name: 'Briques', start: 'Moulage à la main, cuisson en tas' },
+  'MIN-02': { sector: 'Carrières, mines et fer', name: 'Mine de fer', start: 'Exploitation artisanale' },
+  'MIN-04': { sector: 'Carrières, mines et fer', name: 'Bas fourneau', start: 'Bas fourneau, réduction directe' },
+  'OUT-01': { sector: 'Outils', name: 'Outils (forge)', start: 'Forge et outils traditionnels' },
+  'PAL-01': { sector: 'Palmier', name: 'Palmeraie', start: 'Palmeraies naturelles' },
+  'PAL-02': { sector: 'Palmier', name: 'Huilerie', start: 'Extraction traditionnelle : foulage' },
+  'PAL-03': { sector: 'Palmier', name: 'Savonnerie', start: 'Savonnerie artisanale' },
 };
+// Les paliers d'un arbre viennent de ses recherches (TECHS) : le nom d'un palier est celui de sa recherche (ou de ses deux recherches)
+for (const T of Object.values(TECHS)) {
+  const tree = RESEARCH_TREES[T.tree], st = tree.stages = tree.stages || {};
+  st[T.stage] = { name: st[T.stage] ? st[T.stage].name + ' ; ' + T.name.toLowerCase() : T.name };
+}
 // Liens entre arbres. Bloquant : toute amélioration de `from` attend que le stade `stage` de `to` soit franchi (un stade sans
 // amélioration compte pour franchi). Les autres (`blocking: false`) disent seulement qu'une filière aide l'autre : ils ne
 // paraissent que dans le détail d'un timbre.

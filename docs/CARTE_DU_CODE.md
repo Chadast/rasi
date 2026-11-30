@@ -18,6 +18,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Lot R2e (fermes et famine, contractuels Q) : `HEALTH.famineFoodShield` (`data_institutions_publiques.js`) ; `isFoodSite`, `famineFactorFor`, `healthFactorFor` (`sim_population.js`, utilisés par la production dans `sim_production.js`, qui garde aussi `ent.normalWk`, la production normale de la semaine) ; `normalUnitCost` (`sim_market.js`, historique `ucHist[].n`) et la branche famine de `staffAdjustMonth` (`sim_labor.js`) ; besoins cumulés par dépôt et par bien dans la boucle des cibles de `logistics` (`sim_logistics.js`) ; quota de Visiwani en Q : `visiwaniQuota`, `arrive`, `reuniteFamily` (`sim_population.js`), `IMMIGRATION.visiwani.qualPerYearMax`, carte des canaux (`ui_summaries.js`) ; migration `migrateFarmsR2e` (`sim_save.js`, version 28).
 - Lot R2d (bon de commande et déploiement du corps) : dans `sim_construction.js`, `orderSingle`, `orderLines`, `orderSync`, `orderCap`, `planAt`, `orderTotals`, `launchOrder` (après `defaultSite`) et `corpsRecord` (relevé hebdomadaire, appelé en fin de `workSites`) ; `WORKS.historyWeeks` dans `data_institutions_publiques.js` ; `orderSheetHtml` dans `ui_sheets.js` (remplace la fiche d'un chantier en préparation, sauf la piste) ; `corpsStateOf` et `corpsDeployHtml` à la fin de `ui_secretariats.js` (page Travaux publics › Corps des ouvriers) ; actions `order-add`, `order-remove`, `launch` et choix de case (`pick.line`) dans `ui_actions.js`, quantité dans `ui_main.js`, cases retenues dessinées dans `ui_map.js`, ligne du journal des choix dans `describeAction` (`sim_journal.js`).
 - Lot R7 (arbres de recherche) : `RESEARCH_SECTORS`, `RESEARCH_TREES`, `RESEARCH_LINKS`, `TECH_NEEDS` et les champs `tree` / `stage` des `TECHS` dans `data_research.js` ; la règle (`techsOfStage`, `stageDone`, `stageBefore`, `openLinks`, `techWaiting`, `techAvailable`) dans `sim_research.js` ; la frise (`techStamp`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`) dans `ui_directions_research.js`, la carte en grand (`techCardHtml(k, true)`) dans `ui_catalog_projects.js`, l'onglet « Arbres » du ministère de la Recherche dans `ui_secretariats.js` (`SECRETARIATS.research`, `researchSector`) ; styles `.frise`, `.tech-stamp.st-*` dans `index.html`.
+- Lot BV4-6 (les 18 arbres de recherche) : `TREE_BASE` et `addTech` (116 recherches nouvelles, effort et durée = base de l'arbre × facteur du palier) puis le remplissage des paliers de `RESEARCH_TREES` dans `data_research.js` ; `higherDoneTech` et `techDoneDay` (une recherche compte si un palier plus haut du même arbre l'est), `laborFactor`, les effets `labor`, `density`, `growth`, `feed`, `milk`, `meatHead`, `forestT`, `rotation` de `techEffects` et `techEffectText` dans `sim_research.js` ; `rawPosts`, `maxOf`, `landPostsN`, `ranchCapacity`, l'atelier et la forêt dans `sim_production.js` ; `forestRotation`, `haPerLogger`, `landCap0` dans `sim_space.js` ; lancement des programmes gardés au 1er janvier dans `launchAnnualPlan` (`sim_plan.js`).
 - Lot R8 (administration, logement en briques, plafonds, réserve) : partie 1 : `ADMIN_CONSUMPTION` (`data_institutions_publiques.js`), `adminWeek` (`sim_finance.js`, avant `payAndCollect`, étape `adminWeek` de `tick`), ligne « Achats de l'administration » dans `opexLine` (`ui_bureaux.js`) ; partie 2 : `HOUSING.durable` (`data_population.js`), `urbanCell` et les places en briques dans `housingWeek` (`sim_households.js`, `state.placesDurable`), page Logement dans `housingHtml` (`ui_economy.js`) ; partie 3 : `RESEARCH_CAP`, `RESERVE_CAP` (`data_institutions_publiques.js`), `annualCapCfg` et suivantes, `annualCapsWeek` (`sim_finance.js`), plafond de la recherche dans `researchWeek` et `startProgram` (`sim_research.js`), `annualCapsHtml` et `capCardHtml` (`ui_finance.js`), `worksCapLink` (`ui_secretariats.js`), `migrateCapsR8` (`sim_save.js`, version 32) ; partie 4 (nouveaux fichiers `sim_reserve.js` et `ui_reserve.js`, après `sim_research.js` et `ui_economy.js` dans `SCRIPTS`) : `RESERVE` (`data_institutions_publiques.js`), l'agence et `RESERVE_GOODS`, `RESERVE_STORE_TYPES`, gabarits `reserveStore_*` (`data_projets.js`, rangés avec les entrepôts dans `data_construction.js`), règles de site et d'achèvement dans `siteError` et `completeProject` (`sim_construction.js`), `reserveReleaseWeek` et `reserveBuyWeek` (étapes de `tick`), déchargement des cargaisons de la réserve dans `unloadAt` (`sim_logistics.js`), dossier `reserveImport` (`sim_government.js`), alerte (`sim_alerts.js`), flux `reserveSales` (`payAndCollect`, `pendingNet`), page `reserveHtml` (Commerce › Réserve stratégique), `migrateReserveR8` (version 33).
 - Lot R2g (navires et quais) : `ANCHORAGE` (`data_freight_logistique_commerce_prix.js`) ; `siteHold`, `freeStockLogi`, `freeStock` (`sim_logistics.js`, un chantier garde son matériau) ; `anchorageWeek`, `redirectShip`, `sendShip`, `portWaitWeeks`, `demurrageWeekly`, `payDemurrage` (`sim_logistics.js`, après `unloadPort`) ; `state.demurrage`, `migrateAnchorageR2g` (`sim_save.js`, version 37) ; `anchorWhy`, `anchorageCell`, `shipsHtml` (`ui_panels.js`), le tableau des ports (`ui_contracts.js`) et l'événement `data-redirect` (`ui_main.js`).
 - Lot R2f (petits ordres, outils, charrettes au besoin) : ordre par tonnes dans `transportGoods`, attente par entrepôt (`waitCartWeeks`, `waitT`), `transportWeek` et `transportHtml` (`sim_logistics.js`), `NATIONAL_TRANSPORT.clearWeeks` (`data_institutions_publiques.js`), `state.snt.plan` ; outils : `toolTripWeeks`, `toolStockWeeks` et la cible d'outils de `stockTargets` (`sim_logistics.js`, plus de licence pour les outils dans `logistics`) ; `migrateCartsR2f` (`sim_save.js`, version 35).
@@ -41,7 +42,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `data_projets.js` | 323 | données des projets : concessions, catégories, gabarits de chantiers (PROJECTS), résidence, bourgs. |
 | `data_construction.js` | 68 | données de construction : réglages des bâtiments par nature (BUILDING), calculés une fois au chargement. |
 | `data_carte_espace.js` | 89 | données de la carte et de l'espace : surfaces utiles, carte et terrains, forêts, palmeraies, gisements, vitesses du jeu et calques. |
-| `data_research.js` | 208 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
+| `data_research.js` | 310 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
 | `data_cloud.js` | 18 | partie en ligne (lot BV4-1) : adresse et clé publique de la base, cadences des envois, clés du navigateur. |
 | `data_institutions_publiques.js` | 638 | données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations, licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels ; `MINISTRIES`, les directions et les pages de chaque ministère (lot R11). |
 
@@ -69,9 +70,9 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_enterprises.js` | 744 | entreprises publiques : comptes, dividendes, investissement et expansion, répartition annuelle, rapports et comptes annuels, journal de caisse. |
 | `sim_private.js` | 354 | secteur privé : investisseurs, chantiers privés, sociétés, faillites et friches. |
 | `sim_reserve.js` | 150 | réserve stratégique nationale (lot R8) : stock à part, achats au marché, déblocage en cas de rupture ou de famine, pertes de stockage. |
-| `sim_research.js` | 366 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |
+| `sim_research.js` | 397 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |
 | `sim_prospection.js` | 180 | prospection et administration prévue : équipe permanente, campagnes, études de gisements, bureaux programmés. |
-| `sim_space.js` | 137 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
+| `sim_space.js` | 138 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
 | `sim_journal.js` | 177 | journal des choix : audit et équilibrage, relevés, bilans annuels, export CSV. |
 | `sim_cloud.js` | 362 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
@@ -152,7 +153,7 @@ Sections : Espace (v2 finale, lot 4) ; Carte ; Interface.
 
 Déclarations : `SPACE`, `MAP`, `TERRAINS`, `FOREST_SPEED`, `FOREST_THRESHOLD`, `PALMS`, `DEPOSITS`, `BASE_DAYS_PER_SECOND`, `SPEEDS`, `LAYERS`.
 
-### `data_research.js` (208 lignes)
+### `data_research.js` (310 lignes)
 
 Sections : Recherche, première tranche (phase 5) ; Arbres de recherche (lot R7).
 
@@ -276,7 +277,7 @@ Sections : Secteur privé ; Faillite et friches.
 
 Déclarations : `privateProjects`, `selfBuilt`, `privateStats`, `payProject`, `firmsMonth`, `liquidateFirm`, `friches`, `siteBuildCost`, `takeoverPrice`, `frichesMonth`, `removeFacility`, `takeOverPublic`, `takeOverPrivate`, `demolish`, … (24 au total).
 
-### `sim_research.js` (366 lignes)
+### `sim_research.js` (397 lignes)
 
 Sections : Recherche (phase 5).
 
@@ -286,7 +287,7 @@ Déclarations : `R_`, `techState`, `techDone`, `techsOfStage`, `stageDone`, `sta
 
 Déclarations : `openScheduledAdmin`, `prospectState`, `teamWageMonth`, `prospectTeams`, `zoneOf`, `hintRank`, `HINT_NAMES`, `bestHint`, `liveCampaigns`, `inCampaign`, `campaignCells`, `startCampaign`, `setCampaign`, `teamWeekCost`, … (25 au total).
 
-### `sim_space.js` (137 lignes)
+### `sim_space.js` (138 lignes)
 
 Sections : Espace (v2 finale, lot 4).
 
