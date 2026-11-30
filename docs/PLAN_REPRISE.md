@@ -59,6 +59,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | BV4-1 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
 | BV4-2 à BV4-5 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (BV4-2) ; menu Partie, rapport de case au clic, journal flottant (BV4-3) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (BV4-4) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (BV4-5) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | BV4-2 avec BV4-1 ; BV4-3 après BV4-1 ; BV4-4 après BV4-2 et BV4-3 ; BV4-5 après BV4-4 | rien : lancé le 30 novembre (semaine 1) |
 | BV4-6 | La recherche : les 18 arbres complets des bâtiments existants (165 recherches, dont 116 nouvelles), recherches de main-d'œuvre, d'élevage et de forêt, recherche du programme annuel lancée le 1er janvier | `docs/ARBRES_RECHERCHE.md` (validé par l'auteur le 30 novembre) | rien (fichiers séparés de BV4-2) | rien : lancé le 30 novembre |
+| BV4-7 | L'immigration par pays : départs selon l'écart de salaire, la guerre et la famine ; part captée par Rasi ; arrivées sur une promesse (le chômage peut monter) ; quais de passagers ; chaque pays voisin par son poste frontière ; réfugiés d'Aarin | `docs/V3_CHOIX_FONDATEURS.md` (modèle par pays validé en V3) et les décisions de l'auteur des 29 et 30 novembre | BV4-4 (sauvegarde) | conception en cours : le quai de passagers à fixer ; pause de l'auteur à la fin de BV4-4 |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -703,6 +704,38 @@ C'est un système nouveau : `sim_parapheur.js` (les pièces, la file, les décis
 - **Le programme annuel** : une étape de recherche gardée part le 1er janvier avec 1 équipe ; sans Bureau de la recherche, une ligne au journal dit pourquoi.
 - **La partie jouée** du lot T, avant et après (ports 8770 à 8779), comparée ligne à ligne : chaque écart a son explication.
 - **Une partie sans joueur de 5 ans** : audit de la monnaie à 0 chaque semaine, aucune erreur.
+
+### BV4-7 — L'immigration par pays (conception en cours ; décisions de l'auteur des 29 et 30 novembre)
+
+**Pourquoi** : la partie de l'auteur (1860 à 1876) compte 17 847 habitants, « très peu » pour lui (29 novembre). Les trois canaux sont des robinets à débit fixe, que l'attrait multiplie au plus par deux :
+- Bahari : environ 54 travailleurs par an ;
+- les marcheurs du Nord : 677 en 17 ans ;
+- Visiwani : le quota du joueur, le vrai moteur.
+
+L'attrait ne compte que les postes vacants, donc le chômage ne peut pas monter. Les réfugiés d'Aarin n'ont jamais été codés ; seule la guerre qui ferme la route l'est.
+
+**La base** : le modèle par pays validé en V3 et jamais codé (`docs/V3_CHOIX_FONDATEURS.md`, « Politique d'immigration : un modèle par pays »). Il comprend :
+- le potentiel de départ par pays ;
+- la part captée par Rasi, plafonnée ;
+- le curseur d'effort par pays ;
+- le chemin ;
+- Irin ;
+- les politiques Choisie, Ouverte et Qualifiée ;
+- l'attrait par qualification.
+
+S'y ajoutent les réfugiés d'Aarin de `docs/V3.md` : signaux dès 1866, puis environ 500 en 1868, 2 000 en 1869 et 2 500 en 1870.
+
+**Décisions**
+1. **L'objectif** : environ 50 000 habitants en 1876 dans une partie bien menée. L'auteur, 30 novembre : « c'est bien et très challengeant en soi ».
+2. **Les gens viennent sur une promesse** : le salaire multiplié par la chance d'y trouver un emploi, et non plus seulement des postes vacants. Le chômage peut alors monter, jusqu'à 20 % si Rasi paraît meilleur que le pays d'origine. C'est le souhait de l'auteur du 29 novembre ; la règle des « postes vacants moins chômeurs » du point 7 de la V3 tombe.
+3. **Par mer (Bahari, Visiwani)** : il faut des quais de transport de passagers, pas seulement les quais commerciaux. L'auteur, 30 novembre : « il faut des quais de transport, pas seulement des quais commerciaux ».
+4. **Par terre (Agba, Aarin, Miji)** : chaque pays seulement par le poste qui lui fait face, c'est-à-dire l'avant-poste nord ou un poste frontière du lot R13b. Les réfugiés de guerre font exception : « qui viennent quand ils veulent ».
+5. **Irin** (proposition de la session maîtresse, sans objection) : ses techniciens et ses diplômés arrivent avec leur épargne. La création de leurs sociétés attend la semaine du capital.
+6. **Les réfugiés** (proposition de la session maîtresse) : le calendrier de la V3. Ils passent la frontière où ils veulent, avec ou sans poste, que le canal soit ouvert ou fermé.
+
+**À fixer avec l'auteur avant la consigne** : la forme du quai de passagers, et ce que deviennent les navires de colons tant qu'il n'existe pas.
+
+**Ordre** : l'auteur fait une pause à la fin de BV4-4 (« pour aujourd'hui nous avons assez codé ce projet », 30 novembre). BV4-7 reprend ensuite, avec BV4-5.
 
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
