@@ -716,3 +716,16 @@ Facultative : sans connexion, le jeu marche exactement comme avant et rien ne s'
 - **Sauvegardes en ligne** : « Sauvegarder en ligne » (même contenu que l'export, compressé en gzip par `CompressionStream`, déposé dans le dépôt `saves`, puis sa ligne dans `saves`) ; « Charger en ligne » (liste de la partie, téléchargement, `applyState`) ; chaque 1er janvier, une sauvegarde `annuelle` sans rien demander.
 - **File** : en mémoire (plafond `CLOUD.maxQueued`) et dans `localStorage` (plafond `maxStoredChars`) ; une erreur réseau ou 5xx garde les lignes et réessaie ; un lot refusé (400, 409, 422) est jeté. À la fermeture de la page, envoi `keepalive` (~60 Ko).
 
+## Alertes par cause et quart des places (lot BV4-2)
+
+- **La chaîne du bien qui manque** (`materialChain`, `sim_construction.js`). Un chantier qui attend un bien dit où il en est :
+  - ni dans le pays ni commandé : il faut commander ;
+  - en mer, avec la date d'arrivée prévue ;
+  - dans le pays mais pas acheminé, avec la raison que la logistique a notée dans `state.supplyWhy` (stock réservé aux besoins d'un entrepôt, déjà promis à d'autres transports, ou transport bloqué) ;
+  - en route, avec le nombre de jours.
+
+  « Rien » et « pas acheminé » demandent une action (urgent) ; « en mer » et « en route » ne font qu'attendre (information, « rien à faire »).
+- **Une ligne par cause** (`computeAlerts`, `groupAlerts`, `blockedWorksAlerts`). Une ligne par bien qui manque aux chantiers, une par autre cause de blocage. Les alertes répétées d'un même type (sociétés en perte, friches, départs de commerçants, logements pleins, zones de marché pleines, marchés sans commerçant, entrepôts, relations…) se fondent en une ligne avec leur nombre et un lien ; une alerte seule garde son texte. « Masquer un mois » vaut pour la ligne.
+- **Transports** : un transport qui attend une marchandise en mer, en chemin ou produite sur place n'est pas une alerte (`arrivalExpected`).
+- **Quart des places** (`allocatePlaces`, `sim_market.js`). Un commerçant ne reçoit pas de place nouvelle au-delà du quart des places du marché (`MARKET.maxShare`), ni du quart des places de son type (boutiques ou dépôts, au moins une). Celui qui en tient déjà plus les garde.
+- Après le chargement d'une partie, les chantiers bloqués n'ont leur ligne qu'à la première semaine jouée.
