@@ -41,8 +41,8 @@
   body {
     display: grid;
     grid-template-rows: auto 1fr auto;
-    grid-template-columns: 212px 1fr 350px;
-    grid-template-areas: "top top top" "nav map panel" "nav bureau bureau";
+    grid-template-columns: 212px 1fr;
+    grid-template-areas: "top top" "nav map" "nav bureau";
     background: var(--bg);
     color: var(--ink);
     font: 15.5px/1.45 var(--serif);
@@ -93,6 +93,24 @@
   #step { font-size: 16.5px; padding: 6px 12px; letter-spacing: 0.06em; text-transform: uppercase; }
   .menu { display: flex; flex-wrap: wrap; gap: 4px; }
   .menu button { font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 8px; border-width: 1px; }
+  .partie { position: relative; }
+  #partieBtn { font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 10px; border-width: 1px; }
+  #partieMenu { position: absolute; right: 0; top: 100%; margin-top: 3px; z-index: 60; display: flex; flex-direction: column; min-width: 190px; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 0 6px 18px rgba(0,0,0,0.25); }
+  #partieMenu[hidden] { display: none; }
+  #partieMenu button { border: 0; border-bottom: 1px solid var(--line); text-align: left; padding: 7px 12px; font-size: 13px; }
+  #partieMenu hr { margin: 0; border: 0; border-top: 1.5px solid var(--ink); }
+  #confirmDialog { max-width: 460px; width: 92vw; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px 20px; background: var(--paper); color: var(--ink); }
+  #confirmDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); letter-spacing: 0.04em; }
+  #confirmDialog::backdrop { background: rgba(30, 36, 48, 0.35); }
+  #confirmDialog .choices { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  /* Journal général : petite fenêtre flottante, au-dessus de la carte et des bureaux */
+  #journalWin { position: fixed; right: 12px; bottom: 12px; z-index: 55; width: min(340px, calc(100vw - 24px)); background: var(--folder); border: 1.5px solid var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,0.28); display: flex; flex-direction: column; }
+  #journalWin .jw-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--paper); border-bottom: 3px double var(--ink); cursor: move; user-select: none; touch-action: none; font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: 0.12em; }
+  #journalWin .jw-bar b { flex: 1; font-weight: 600; }
+  #journalWin .jw-fold { padding: 0 8px; font-size: 14px; line-height: 1.3; letter-spacing: 0; cursor: pointer; }
+  #journalWin.folded .jw-bar { border-bottom: 0; }
+  #journalWin.folded .jw-body { display: none; }
+  #journalWin .jw-body { max-height: min(260px, 40vh); overflow-y: auto; padding: 4px 10px 6px; font-family: var(--typed); }
   .pos { color: var(--pos); }
   .neg { color: var(--neg); }
   #topbar .dossiers-btn { background: var(--accent); color: var(--paper); border-color: var(--accent); text-transform: uppercase; letter-spacing: 0.1em; }
@@ -118,9 +136,9 @@
     grid-area: bureau;
     padding: 10px 16px; background: var(--paper);
   }
-  body.drawer-open { grid-template-areas: "top top top" "nav bureau panel"; grid-template-rows: auto 1fr; height: auto; min-height: 100%; }
+  body.drawer-open { grid-template-areas: "top top" "nav bureau"; grid-template-rows: auto 1fr; height: auto; min-height: 100%; }
   body.drawer-open #mapwrap { display: none; }
-  body.drawer-open.picking { grid-template-areas: "top top top" "nav map panel"; height: 100%; }
+  body.drawer-open.picking { grid-template-areas: "top top" "nav map"; height: 100%; }
   body.drawer-open.picking #mapwrap { display: flex; }
   body.drawer-open.picking #bureau { display: none; }
   #bureau[hidden] { display: none; }
@@ -129,7 +147,7 @@
   .bureau-head .sub { color: var(--muted); font: 14.5px var(--sans); }
   .bureau-head .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
   .bureau-head .close { margin-left: auto; }
-  #bureau .note, #panel .note { font-size: 14.5px; color: var(--text2); font-style: italic; }
+  #bureau .note { font-size: 14.5px; color: var(--text2); font-style: italic; }
   #bureau h3 { margin: 12px 0 4px; font: 600 13.5px var(--sans); text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
   /* Dossiers : chaque section du volet est une chemise cartonnée, posée côte à côte avec les autres */
   .folders { margin-top: 0; }
@@ -169,8 +187,8 @@
   .folders.all .folder { border-radius: 0 4px 4px 4px; }
   #bureau .folders.all .folder > h3 { display: block; position: absolute; top: -18px; left: -1px; margin: 0; padding: 2px 10px 1px; background: var(--folder); border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 5px 5px 0 0; color: var(--ink); }
   /* Plein écran : le bureau prend toute la place sous la barre du haut */
-  body.bureau-full { grid-template-areas: "top top top" "bureau bureau bureau"; }
-  body.bureau-full #bureaus, body.bureau-full #panel { display: none; }
+  body.bureau-full { grid-template-areas: "top top" "bureau bureau"; }
+  body.bureau-full #bureaus { display: none; }
   .folder { position: relative; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 12px 14px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); min-width: 0; }
   #bureau .folder > h3 { display: none; }
   .folder.wide { grid-column: span 2; }
@@ -184,14 +202,6 @@
   .folder-tabs button.active { background: var(--folder); color: var(--ink); border-bottom-color: var(--folder); }
   .folder-tabs button.closed { background: transparent; color: var(--muted); }
   @media (max-width: 760px) { .folder.wide { grid-column: auto; } }
-  /* Panneau de droite : le dossier de la case et le journal général */
-  .case-file { background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; margin-top: 26px; position: relative; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
-  .case-file:first-child { margin-top: 20px; }
-  .case-file .file-tabs { position: absolute; top: -21px; left: -1px; display: flex; gap: 3px; max-width: calc(100% + 2px); }
-  .case-file .file-tabs button, .case-file .file-label { font-family: var(--typed); font-size: 12.5px; font-weight: bold; letter-spacing: 0; padding: 2px 7px; white-space: nowrap; background: var(--paper); border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 5px 5px 0 0; color: var(--muted); }
-  .case-file .file-tabs button.active, .case-file .file-label { background: var(--folder); color: var(--ink); }
-  .case-file .file-body { padding: 10px 12px; }
-  #panel .case-file h2 { font-family: var(--typed); }
   #bureau h3.fold { cursor: pointer; user-select: none; }
   #bureau h3.fold::before { content: '▾ '; }
   #bureau h3.fold.closed::before { content: '▸ '; }
@@ -406,19 +416,6 @@
   .zoombar button.active, .zoombar button.active:hover:not(:disabled) { background: var(--prussian); color: var(--paper); }
   #hoverinfo { padding: 4px 14px; font: 15.5px var(--sans); color: var(--muted); border-bottom: 1px solid var(--ink); background: var(--paper); min-height: 27px; }
 
-  /* Panneau de droite */
-  #panel { grid-area: panel; padding: 12px 14px; border-left: 1px solid var(--ink); overflow-y: auto; background: var(--paper); }
-  #panel h2 { margin: 0; font-size: 18px; }
-  #panel h3 { margin: 18px 0 4px; padding-bottom: 3px; border-bottom: 1px solid var(--ink); font: 600 13.5px var(--sans); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink); }
-  #panel .sub { margin: 2px 0 10px; color: var(--muted); font: 14px var(--sans); }
-  #panel table { width: 100%; border-collapse: collapse; }
-  #panel th { text-align: left; font: 500 14.5px var(--sans); color: var(--muted); padding: 3px 8px 3px 0; vertical-align: top; }
-  #panel td { text-align: right; padding: 3px 0; font-variant-numeric: tabular-nums; }
-  #panel tr + tr { border-top: 1px solid var(--line); }
-  #panel small { color: var(--muted); }
-  #panel .wide { width: 100%; margin-top: 8px; }
-  #panel p.warn { font-size: 14.5px; }
-
   #cellview { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px;
     background: rgba(40, 32, 20, 0.25); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
   #cellview[hidden] { display: none; }
@@ -470,30 +467,26 @@
   }
   #toast.show { opacity: 1; }
 
-  /* Lecture en demi-écran : un bureau ouvert prend aussi la place du panneau de la case */
-  body.drawer-open { grid-template-columns: 196px 1fr 300px; }
+  /* Lecture en demi-écran : un bureau ouvert prend la place de la carte */
+  body.drawer-open { grid-template-columns: 196px 1fr; }
   @media (max-width: 1150px) {
-    body.drawer-open { grid-template-areas: "top top" "nav bureau"; grid-template-columns: 186px 1fr; }
-    body.drawer-open #panel { display: none; }
-    body.drawer-open.picking { grid-template-areas: "top top top" "nav map panel"; grid-template-columns: 212px 1fr 350px; }
-    body.drawer-open.picking #panel { display: block; }
+    body.drawer-open { grid-template-columns: 186px 1fr; }
   }
   @media (max-width: 900px) {
     body {
       height: auto;
       grid-template-columns: 1fr;
-      grid-template-rows: auto auto auto auto auto;
-      grid-template-areas: "top" "map" "bureau" "panel" "nav";
+      grid-template-rows: auto auto auto auto;
+      grid-template-areas: "top" "map" "bureau" "nav";
     }
     #topbar { padding: 6px 14px; }
     #mapbox { height: calc(100vw - 16px); }
     #bureau { height: auto; }
-    body.drawer-open { grid-template-areas: "top" "bureau" "panel" "nav"; grid-template-rows: auto; }
-    body.drawer-open.picking { grid-template-areas: "top" "map" "panel" "nav"; }
+    body.drawer-open { grid-template-areas: "top" "bureau" "nav"; grid-template-rows: auto; }
+    body.drawer-open.picking { grid-template-areas: "top" "map" "nav"; }
     body.bureau-full { grid-template-areas: "top" "bureau"; }
     #bureaus { border-right: none; border-top: 1px solid var(--ink); flex-direction: row; flex-wrap: wrap; }
     #bureaus h4 { width: 100%; }
-    #panel { border-left: none; }
   }
 </style>
 </head>
@@ -517,13 +510,20 @@
       <button id="dossiersBtn" class="dossiers-btn" hidden></button>
     </div>
     <div class="menu">
-      <button id="online" title="Connexion et sauvegardes en ligne (facultatif : le jeu marche sans)">En ligne</button>
-      <button id="save" title="Sauvegarder la partie sous un nom ; plusieurs parties possibles">Sauvegarder</button>
-      <button id="load" title="Charger une partie sauvegardée (dont la sauvegarde automatique de chaque mois)">Charger</button>
-      <button id="export">Exporter</button>
-      <button id="choices" title="Télécharger le journal de tous vos choix, avec l’état du pays à chaque choix (CSV, pour un tableur)">Journal des choix</button>
-      <button id="import">Importer</button>
-      <button id="new">Nouvelle partie</button>
+      <div class="partie">
+        <button id="partieBtn" aria-haspopup="true" aria-expanded="false" title="Sauvegardes, import et export, nouvelle partie">Partie ▾</button>
+        <div id="partieMenu" hidden>
+          <button id="save" title="Sauvegarder la partie sous un nom ; plusieurs parties possibles">Sauvegarder</button>
+          <button id="load" title="Charger une partie sauvegardée (dont la sauvegarde automatique de chaque mois)">Charger</button>
+          <button id="online" title="Connexion et sauvegardes en ligne (facultatif : le jeu marche sans)">En ligne</button>
+          <hr>
+          <button id="export">Exporter</button>
+          <button id="choices" title="Télécharger le journal de tous vos choix, avec l’état du pays à chaque choix (CSV, pour un tableur)">Journal des choix</button>
+          <button id="import">Importer</button>
+          <hr>
+          <button id="new">Nouvelle partie</button>
+        </div>
+      </div>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
   </header>
@@ -549,7 +549,7 @@
     </div>
   </main>
 
-  <aside id="panel"></aside>
+  <div id="journalWin" role="log" aria-label="Journal général"></div>
   <section id="bureau" hidden></section>
   <div id="toast" role="status"></div>
 
@@ -558,6 +558,8 @@
   <dialog id="foundingDialog"><h3 id="foundingTitle">Fondation</h3><div id="foundingBody"></div>
     <p><button id="foundingOk" data-action="none">Fonder et inscrire au Journal officiel</button></p></dialog>
   <dialog id="planDialog"><h3 id="planTitle">Objectifs de l’année</h3><div id="planBody"></div></dialog>
+  <dialog id="confirmDialog"><h3 id="confirmTitle">Remplacer la partie ?</h3><p>La partie en cours sera remplacée.</p>
+    <div class="choices"><button id="confirmSave" data-action="none">Sauvegarder d’abord</button><button id="confirmGo" data-action="none">Remplacer</button><button id="confirmNo" data-action="none">Annuler</button></div></dialog>
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.

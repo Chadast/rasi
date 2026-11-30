@@ -257,14 +257,13 @@ function render() {
   renderPlanDialog();
   renderHud();
   renderMap();
-  renderPanel();
-  tidyPage(document.getElementById('panel'));
+  renderJournal();
   renderDrawer();
   renderHoverInfo();
   renderCellView();
 }
 
-// ---------- Vue d'une case (double-clic) : tout ce qu'elle contient, en grand ----------
+// ---------- Rapport d'une case (un clic sur la case ouvre cette fiche ; ×, Échap ou un clic ailleurs la ferme) : tout ce qu'elle contient, en grand ----------
 // Les éléments de la case, chacun avec son icône, sa couleur, une ligne d'état et l'action qui ouvre sa fiche
 function cellElements(c) {
   const els = [];

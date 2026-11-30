@@ -51,12 +51,31 @@ function setupUi() {
   const choicesBtn = document.getElementById('choices');
   if (choicesBtn) choicesBtn.addEventListener('click', exportChoices);
   const file = document.getElementById('importFile');
-  document.getElementById('import').addEventListener('click', () => file.click());
+  // Menu « Partie » : un seul bouton dans la barre ; il se ferme après un choix, avec Échap ou d'un clic ailleurs
+  const partieBtn = document.getElementById('partieBtn'), partieMenu = document.getElementById('partieMenu');
+  const showPartie = open => {
+    partieMenu.hidden = !open; partieBtn.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    partieMenu.style.left = 'auto'; partieMenu.style.right = '0'; // à droite du bouton ; à gauche s'il sortirait de l'écran (petit écran)
+    if (partieMenu.getBoundingClientRect().left < 4) { partieMenu.style.left = '0'; partieMenu.style.right = 'auto'; }
+  };
+  partieBtn.addEventListener('click', () => showPartie(partieMenu.hidden));
+  partieMenu.addEventListener('click', e => { if (e.target.closest('button')) showPartie(false); });
+  document.addEventListener('click', e => { if (!e.target.closest('.partie')) showPartie(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !partieMenu.hidden) showPartie(false); });
+  // Importer et Nouvelle partie remplacent la partie en cours : confirmation à trois choix
+  const confirmDlg = document.getElementById('confirmDialog');
+  let confirmThen = null;
+  const askReplace = (titre, then) => { confirmThen = then; document.getElementById('confirmTitle').textContent = titre; confirmDlg.showModal(); };
+  document.getElementById('confirmGo').addEventListener('click', () => { const f = confirmThen; confirmThen = null; confirmDlg.close(); if (f) f(); });
+  document.getElementById('confirmNo').addEventListener('click', () => { confirmThen = null; confirmDlg.close(); });
+  document.getElementById('confirmSave').addEventListener('click', () => { confirmThen = null; confirmDlg.close(); saveGame(); }); // la partie n'est pas remplacée : on sauvegarde, puis on recommence
+  confirmDlg.addEventListener('cancel', () => { confirmThen = null; });
+  document.getElementById('import').addEventListener('click', () => askReplace('Importer une partie', () => file.click()));
   file.addEventListener('change', () => { if (file.files[0]) importGame(file.files[0]); file.value = ''; });
-  document.getElementById('new').addEventListener('click', () => {
-    if (!confirm('Commencer une nouvelle partie ? La partie en cours sera perdue si elle n’est pas sauvegardée.')) return;
-    setSpeed(0); newGame(); hover = selected = null; ui.project = null; cancelPick(); render();
-  });
+  document.getElementById('new').addEventListener('click', () => askReplace('Nouvelle partie', () => {
+    setSpeed(0); newGame(); hover = selected = null; ui.project = null; ui.cellView = null; cancelPick(); render();
+  }));
 
   // Menu des bureaux, à gauche
   const nav = document.getElementById('bureaus');

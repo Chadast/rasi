@@ -212,7 +212,6 @@ function onMapClick(c) {
     orderSync(p);
     placeStone(p);
     cancelPick();
-  } else if (selected === c) { ui.cellView = { x: c.x, y: c.y }; } // deuxième clic : la fiche détaillée
-  else selected = c;
+  } else { selected = c; ui.cellView = { x: c.x, y: c.y }; } // un clic : le rapport de la case
   render();
 }

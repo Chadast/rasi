@@ -318,7 +318,7 @@ Déclarations : `speed`, `setSpeed`, `frame`, `canvas`, `ctx`, `view`, `ZOOM`, `
 
 ### `ui_dialogs.js` (348 lignes)
 
-Sections : Objectifs annuels : l'écran du 1er octobre, en trois pages (objectifs, marche à suivre, programme) ; Vue d'une case (double-clic) : tout ce qu'elle contient, en grand.
+Sections : Objectifs annuels : l'écran du 1er octobre, en trois pages (objectifs, marche à suivre, programme) ; Rapport d'une case (un clic sur la case) : tout ce qu'elle contient, en grand.
 
 Déclarations : `renderDistrictDialog`, `renderFoundingDialog`, `PLAN_PAGES`, `renderPlanDialog`, `refreshPlanDialog`, `planUnit`, `planStepOf`, `matsText`, `deskTitle`, `planObjectivesHtml`, `planStepsHtml`, `planProgramHtml`, `annualPlanHtml`, `plannedLine`, … (23 au total).
 
@@ -328,7 +328,7 @@ Déclarations : `baseCache`, `mapBase`, `drawBase`, `renderMap`, `mapRefsSig`, `
 
 ### `ui_panels.js` (371 lignes)
 
-Sections : Petits gabarits HTML ; Panneau de droite : la case sélectionnée ; Volet du bas : bureaux et fiches de projet.
+Sections : Petits gabarits HTML ; Journal général : fenêtre flottante déplaçable (`renderJournal`, `setupJournalWin`, BV4-3 ; le panneau de droite n'existe plus) ; Volet du bas : bureaux et fiches de projet.
 
 Déclarations : `hudEls`, `hudEl`, `setHud`, `renderHud`, `formatTravel`, `row`, `renderHoverInfo`, `firstSentence`, `note`, `tidyPage`, `bar`, `button`, `etaText`, `queuedLine`, … (34 au total).
 
@@ -412,5 +412,5 @@ Déclarations : `cancelPick`, `startPick`, `openBureau`, `onAction`, `onMapClick
 
 ### `ui_main.js` (368 lignes)
 
-Déclarations : `setupUi`.
+Déclarations : `setupUi` (dont le menu « Partie ▾ » et sa confirmation à trois choix, BV4-3).
 

@@ -56,7 +56,7 @@ function renderHoverInfo() {
     return;
   }
   const c = hover;
-  if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour l’ouvrir, double-cliquez pour la voir en grand.'; return; }
+  if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour ouvrir son rapport.'; return; }
   let t = `${cellName(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}${c.palm ? ', palmiers' : ''}`;
   if (isLandCell(c)) t += ` · ${fmt(c.alt)} m · ${formatTravel(travelDays(cellOf(portDepot()), c))} du port`;
   if (c.pop) t += ` · ${fmtP(c.pop)} hab.${c.hamlet ? ' (hameau)' : ''}`;
@@ -159,32 +159,62 @@ function shipsHtml() {
   }).join('') + '</ul>';
 }
 
-// ---------- Panneau de droite : la case sélectionnée ----------
-// Premier clic sur une case : l'essentiel (terrain, population, bâtiments) ; le deuxième clic ouvre la fiche détaillée
-function renderPanel() {
-  const c = selected || cellOf(portDepot());
-  const journal = state.log.slice(0, 14).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('');
-  document.getElementById('panel').innerHTML = `
-    <div class="case-file">
-      <div class="file-tabs"><span class="file-label">Rapport de la case</span></div>
-      <div class="file-body">${cellBriefHtml(c)}</div>
-    </div>
-    <div class="case-file journal-file">
-      <div class="file-tabs"><span class="file-label">Journal général</span></div>
-      <div class="file-body"><ul class="journal">${journal || '<li>Rien encore.</li>'}</ul></div>
-    </div>`;
+// ---------- Journal général : petite fenêtre flottante, au-dessus de tout ----------
+// Sa place et son état (replié ou non) sont gardés dans localStorage : une simple commodité, la page marche sans.
+const JOURNAL_KEY = 'rasi-journal-fenetre', JOURNAL_ENTRIES = 40;
+let journalPos = null; // { x, y, fold } ; x et y absents tant que la fenêtre est à sa place d'origine (en bas à droite)
+function journalLoadPos() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(JOURNAL_KEY)); } catch (e) { p = null; }
+  if (!p || typeof p !== 'object') p = {};
+  if (p.fold === undefined) p.fold = window.innerWidth < 700; // sur un petit écran, elle démarre repliée
+  return p;
 }
-// L'essentiel d'une case : terrain, population, bâtiments (un lien vers la fiche de chacun)
-function cellBriefHtml(c) {
-  let html = `<h2>Case ${cellName(c)}</h2><table>`;
-  html += row('Terrain', TERRAINS[c.terrain].name + (c.forest ? ', boisé' : '') + (c.palm ? ', palmeraie naturelle' : ''));
-  if (isLandCell(c)) html += row('Population', fmtP(c.pop) + (c.hamlet ? ' (hameau non officiel)' : ''));
-  if (isLandCell(c)) html += row('Prospection', `<a href="#" data-action="cell-detail" data-x="${c.x}" data-y="${c.y}">${prospectStage(c).text}</a>`);
-  html += '</table>';
-  const els = cellElements(c).filter(e => !['◈', '◆', '?'].includes(e.icon));
-  html += '<h3>Bâtiments</h3>' + (els.length ? '<ul class="list">' + els.map(e => `<li>${e.action ? `<a href="#" data-action="${e.action}" ${e.attrs}>${e.name}</a>` : e.name}`
-    + `${e.icon === '⚒' && e.fill !== undefined ? ` <small>${fmt(e.fill * 100)} %</small>` : ''}${e.warn ? ' <span class="stamp">Alerte</span>' : ''}</li>`).join('') + '</ul>' : note('Rien de bâti sur cette case.'));
-  return html + button('cell-detail', 'Tout voir sur cette case', `data-x="${c.x}" data-y="${c.y}" class="wide"`) + '<p class="sub">Ou cliquez de nouveau sur la case.</p>';
+function journalSavePos() { try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(journalPos)); } catch (e) { /* sans stockage : la fenêtre marche quand même */ } }
+// Garde la fenêtre entièrement à l'écran (la fenêtre du navigateur a pu rétrécir)
+function journalPlace() {
+  const w = document.getElementById('journalWin');
+  if (!w || !journalPos) return;
+  if (typeof journalPos.x === 'number' && typeof journalPos.y === 'number') {
+    const x = Math.max(0, Math.min(journalPos.x, window.innerWidth - w.offsetWidth)), y = Math.max(0, Math.min(journalPos.y, window.innerHeight - w.offsetHeight));
+    w.style.left = x + 'px'; w.style.top = y + 'px'; w.style.right = 'auto'; w.style.bottom = 'auto';
+  }
+  w.classList.toggle('folded', !!journalPos.fold);
+}
+function renderJournal() {
+  const w = document.getElementById('journalWin');
+  if (!w) return;
+  if (!journalPos) {
+    journalPos = journalLoadPos();
+    w.innerHTML = '<div class="jw-bar" title="Tirer pour déplacer"><b>Journal général</b><button class="jw-fold" id="jwFold" title="Replier ou déplier" aria-label="Replier ou déplier le journal">▾</button></div><div class="jw-body"><ul class="journal"></ul></div>';
+    setupJournalWin(w);
+  }
+  const body = w.querySelector('.jw-body'), top = body.scrollTop;
+  w.querySelector('ul.journal').innerHTML = state.log.slice(0, JOURNAL_ENTRIES).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') || '<li>Rien encore.</li>';
+  body.scrollTop = top;
+  w.querySelector('#jwFold').textContent = journalPos.fold ? '▴' : '▾';
+  journalPlace();
+}
+function setupJournalWin(w) {
+  const bar = w.querySelector('.jw-bar');
+  let drag = null;
+  bar.addEventListener('pointerdown', e => {
+    if (e.target.closest('#jwFold') || e.button > 0) return;
+    const r = w.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
+    bar.setPointerCapture(e.pointerId);
+  });
+  bar.addEventListener('pointermove', e => {
+    if (!drag) return;
+    drag.moved = true;
+    journalPos.x = e.clientX - drag.dx; journalPos.y = e.clientY - drag.dy;
+    journalPlace();
+  });
+  const end = () => { if (!drag) return; const moved = drag.moved; drag = null; if (moved) { const r = w.getBoundingClientRect(); journalPos.x = r.left; journalPos.y = r.top; journalSavePos(); } };
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+  w.querySelector('#jwFold').addEventListener('click', () => { journalPos.fold = !journalPos.fold; journalSavePos(); renderJournal(); });
+  window.addEventListener('resize', journalPlace);
 }
 // Fiche détaillée, partie « Production » : sites, chantier, stocks du dépôt
 function cellProductionHtml(c) {
