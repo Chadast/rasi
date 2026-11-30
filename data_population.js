@@ -95,7 +95,7 @@ const IMMIGRATION = {
     // lure : ce que Rasi promet en plus du salaire (la terre pour les colons, une industrie à fonder pour Irin) ; activeShare : part d'actifs de la famille
     // mix : qualification des actifs (N, Q, T, D) ; savings : épargne apportée par actif ; effortPerHead : coût d'un arrivant au curseur d'effort maximal
     bahari:   { way: 'sea',  group: 'founders', rate: 0.003,  lure: 1.3, activeShare: 0.25, mix: { N: 0.79, Q: 0.12, T: 0.06, D: 0.03 }, savings: { N: 300, Q: 300, T: 300, D: 300 }, effortPerHead: 50, everyWeeks: 6 },
-    visiwani: { way: 'sea',  group: 'contract', rate: 0.004,  lure: 1,   activeShare: 1,    mix: { N: 0.8, Q: 0.2, T: 0, D: 0 }, savings: { N: 0, Q: 0, T: 0, D: 0 }, effortPerHead: 40, everyWeeks: 13 },
+    visiwani: { way: 'sea',  group: 'contract', rate: 0.008,  lure: 1,   activeShare: 1,    mix: { N: 0.8, Q: 0.2, T: 0, D: 0 }, savings: { N: 0, Q: 0, T: 0, D: 0 }, effortPerHead: 40, everyWeeks: 13 },
     agba:     { way: 'land', group: 'migrants', rate: 0.003,  lure: 1,   activeShare: 0.25, mix: { N: 0.94, Q: 0.05, T: 0.01, D: 0 }, savings: { N: 100, Q: 100, T: 100, D: 100 }, effortPerHead: 20 },
     aarin:    { way: 'land', group: 'migrants', rate: 0.003,  lure: 1,   activeShare: 0.25, mix: { N: 0.93, Q: 0.06, T: 0.01, D: 0 }, savings: { N: 100, Q: 100, T: 100, D: 100 }, effortPerHead: 20 },
     miji:     { way: 'land', group: 'migrants', rate: 0.003,  lure: 1,   activeShare: 0.25, mix: { N: 0.9, Q: 0.08, T: 0.015, D: 0.005 }, savings: { N: 100, Q: 100, T: 100, D: 100 }, effortPerHead: 20 },

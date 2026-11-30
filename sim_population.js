@@ -304,8 +304,9 @@ function originModel(o, parts = immigrationParts()) {
     const barred = pol === 'qualifiee' && q === 'N';
     const share = barred ? 0 : Math.min(IMMIGRATION.maxShare, IMMIGRATION.maxShare * att * network * boost);
     let perYear = pop * O.rate * push * O.mix[q] * share;
-    if (quota) perYear = barred ? 0 : q === 'N' ? quota.n : q === 'Q' ? quota.q : 0; // Visiwani garde ses contrats : le quota du joueur, quel que soit le marché
-    rows[q] = { home, hire, promise, ratio, u, push, att, share, perYear, barred };
+    const market = perYear; // les candidats du marché, avant le quota
+    if (quota) perYear = barred ? 0 : Math.min(market, q === 'N' ? quota.n : q === 'Q' ? quota.q : 0); // Visiwani : le quota du joueur est un plafond
+    rows[q] = { home, hire, promise, ratio, u, push, att, share, perYear, market, barred };
     year += perYear;
   }
   const avgShare = year > 0 ? Object.values(rows).reduce((t, r) => t + r.share * r.perYear, 0) / year : 0;
@@ -495,6 +496,15 @@ function originWeek(o, parts) {
   const C = state.channels[o], O = IMMIGRATION.origin[o], I = immigState();
   const M = originModel(o, parts);
   if (pathBlock(o)) return;
+  if (o === 'visiwani') {
+    // Un navire au début de chaque trimestre, avec le quart du nombre annuel de N et de Q (le quota du joueur est un plafond)
+    if (state.week < C.next) return;
+    C.next = state.week + O.everyWeeks;
+    const plan = { N: Math.round(M.rows.N.perYear / 4), Q: Math.round(M.rows.Q.perYear / 4), T: 0, D: 0 };
+    const n = plan.N + plan.Q;
+    if (n >= 1) sendPassengers('contractWorkers', n, 'visiwani', plan);
+    return;
+  }
   for (const q of QS) C.acc[q] = Math.min((C.acc[q] || 0) + M.rows[q].perYear / 52, M.rows[q].perYear + 1);
   if (isLandOrigin(o)) {
     const byQ = {}; let n = 0;
@@ -512,14 +522,6 @@ function originWeek(o, parts) {
   C.next = state.week + O.everyWeeks;
   const plan = {}; let n = 0;
   for (const q of QS) { plan[q] = Math.floor(C.acc[q] + 1e-9); C.acc[q] -= plan[q]; n += plan[q]; }
-  if (o === 'visiwani') {
-    const Q = visiwaniQuota(), capN = Q.n * O.everyWeeks / 52 + 1, capQ = Q.q * O.everyWeeks / 52 + 1;
-    plan.N = Math.min(plan.N, Math.ceil(capN)); plan.Q = Math.min(plan.Q, Math.ceil(capQ)); plan.T = 0; plan.D = 0;
-    n = plan.N + plan.Q;
-    if (n < 1) return;
-    sendPassengers('contractWorkers', n, 'visiwani', plan);
-    return;
-  }
   sendPassengers('colonists', n, 'bahari', plan);
   addLog(`Un navire de ${fmtP(n)} colons quitte Bahari${effortOf('bahari') > 0 ? ` (passages payés au niveau ${fmt(effortOf('bahari'))} %)` : ''}.`);
 }
