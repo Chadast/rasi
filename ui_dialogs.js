@@ -138,7 +138,7 @@ function annualPlanHtml() {
   const y = planYearNow(), P = planOf(y), N = planOf(y + 1);
   let html = '<h3>Objectifs de l’année</h3>';
   const rev = ((state.yearReports || {}).plans || []).find(x => x.year === y - 1);
-  if (rev) html += `<p><b>Bilan ${rev.year}</b> : ${fmt(rev.met)} objectif${rev.met > 1 ? 's' : ''} atteint${rev.met > 1 ? 's' : ''} sur ${fmt(rev.objectives.length)}, ${fmt(rev.projects.filter(x => x.state === 'reporté').length)} chantier(s) du programme reporté(s) ; budget prévu face à l’exécuté. ${goBtn('Voir le bilan', 'governor', 'Archives : rapports annuels')}</p>`;
+  if (rev) html += `<p><b>Bilan ${rev.year}</b> : ${fmt(rev.met)} objectif${rev.met > 1 ? 's' : ''} atteint${rev.met > 1 ? 's' : ''} sur ${fmt(rev.objectives.length)}, ${fmt(rev.projects.filter(x => x.state === 'reporté').length)} chantier(s) du programme reporté(s) ; budget prévu face à l’exécuté. ${goBtn('Voir le bilan', 'governor', 'Archives')}</p>`;
   if (!P && !N) {
     const next = Math.max(ANNUAL_PLAN.firstYear, (state.planDoneFor || 0) >= y + 1 || gameDate().getUTCMonth() >= ANNUAL_PLAN.month ? y + 1 : y);
     return html + `<p>Prochain écran des objectifs : le 1er octobre ${next}, pour ${next + 1}. ${next === ANNUAL_PLAN.firstYear ? 'D’ici là, les chantiers se lancent un à un, comme aujourd’hui.' : ''}</p>`;
@@ -261,6 +261,7 @@ function render() {
   renderDrawer();
   renderHoverInfo();
   renderCellView();
+  renderParapheur();
 }
 
 // ---------- Rapport d'une case (un clic sur la case ouvre cette fiche ; ×, Échap ou un clic ailleurs la ferme) : tout ce qu'elle contient, en grand ----------

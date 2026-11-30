@@ -15,7 +15,7 @@ function setupUi() {
   speeds.addEventListener('click', e => { if (e.target.dataset.speed) setSpeed(Number(e.target.dataset.speed)); });
   // Une semaine d'un coup, puis le temps reprend à la vitesse d'avant (en pause s'il était en pause)
   document.getElementById('step').addEventListener('click', () => { const was = speed; setSpeed(0); do advanceDay(); while (state.day % 7); render(); setSpeed(was); });
-  document.getElementById('dossiersBtn').addEventListener('click', () => openBureau('governor'));
+  setupParapheur(); // lot BV4-4 : le bouton « Parapheur » ouvre l'écran des pièces
   document.getElementById('save').addEventListener('click', saveGame);
   setupCloud(); // lot BV4-1 : partie en ligne (bouton « En ligne », chemin de jeu, connexion)
   document.getElementById('load').addEventListener('click', loadGame);
@@ -405,12 +405,16 @@ function setupUi() {
 
   // Clavier : espace = pause/reprise, + et − = accélérer ou ralentir, Échap = annuler un choix, flèches = directions et pages
   document.addEventListener('keydown', e => {
+    if (ui.paraOpen) { // parapheur ouvert : Échap le ferme, ← → passent d'une pièce à l'autre
+      if (e.key === 'Escape') { paraClose(); return; }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') { paraNav(e.key === 'ArrowLeft' ? -1 : 1); e.preventDefault(); return; }
+    }
     if (e.key === 'Escape' && ui.cellView) { ui.cellView = null; renderCellView(); return; }
     if (e.key === 'Escape' && ui.cardOpen) { ui.cardOpen = null; render(); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     // Dans un bureau ouvert : ← → d'une direction à l'autre (ou d'une page à l'autre d'une institution, des Chantiers),
     // Maj + ← → d'une page à l'autre de la direction ouverte
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ui.bureau && !ui.project && !ui.enterprise && !ui.fullscreen && !ui.cardOpen && !ui.cellView) {
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ui.paraOpen && ui.bureau && !ui.project && !ui.enterprise && !ui.fullscreen && !ui.cardOpen && !ui.cellView) {
       const nav = e.shiftKey ? document.querySelector('#bureau .sub-tabs') : document.querySelector('#bureau .sec-tabs') || document.querySelector('#bureau .folder-tabs');
       const btns = nav ? [...nav.querySelectorAll('button')].filter(b => !b.disabled) : [];
       if (btns.length > 1) {

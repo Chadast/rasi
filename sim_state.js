@@ -10,6 +10,7 @@ function newGame(seed = MAP.seed) {
   state = {
     version: SAVE_VERSION,
     gameUid: cloudNewId(), // lot BV4-1 : l'identité de la partie pour la partie en ligne
+    parapheur: { next: 1, seen: {}, archive: [] }, // lot BV4-4 : numéros des pièces et archives des décisions
     seed,
     fishLot3: true, // pêche (choix fondateurs, lot 3) : rien à migrer
     day: 0,

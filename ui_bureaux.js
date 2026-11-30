@@ -105,7 +105,7 @@ function bureauHtml(id) {
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
       ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Ouvrir le bureau en plein écran, toutes les pages à la fois"')}
       ${button('close', '✕', 'class="close" title="Fermer"')}
-    </div>
+    </div>${id === 'governor' ? bannerHtml() : ''}
     <div class="bureau-body">${bureauTabHtml(id, ui.tab)}</div>`;
 }
 
@@ -351,9 +351,7 @@ function governorSummary() {
     const v = viewOf('foreign').sections;
     html += SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
   }
-  html += '<div class="cols"><div><h3>Mécontentement</h3>' + Object.keys(GROUPS).map(g => `<div class="meter"><span>${GROUPS[g]}</span>${bar(state.discontent[g] / 100, fmt(state.discontent[g]))}</div>`).join('')
-    + '<h3>Loyauté des ministères</h3>' + Object.keys(MINISTRY_OPEX).filter(ministryShown).map(id => `<div class="meter"><span>${bureauName(id)}</span>${bar(loyaltyOf(id) / 100, fmt(loyaltyOf(id)))}</div>`).join('') + '</div></div>';
-  return html + journalOfficielHtml() + annualReportsHtml();
+  return html + journalOfficielHtml() + archivesHtml();
 }
 // Fondation de l'État : chaque institution et ministère, sa fondation (faite ou prévue), son responsable, ses bureaux et sa capacité
 function foundingStateHtml() {
@@ -377,7 +375,7 @@ function journalOfficielHtml() {
 // Archives du Gouverneur : les rapports annuels (correctifs avant la v3, lot 5), consultables année par année
 function annualReportsHtml() {
   const R = state.yearReports || { economy: [], enterprises: [] };
-  let html = '<h3>Archives : rapports annuels</h3>';
+  let html = '<p class="dossiers-title">Rapports annuels</p>';
   if (!R.economy.length) return html + note('Le premier rapport paraît au 1er janvier, au bilan de l’année close.');
   const years = R.economy.map(e => e.year), y = years.includes(ui.reportYear) ? ui.reportYear : years[0];
   html += `<p class="gdp-tabs">${years.map(v => `<button data-action="report-year" data-year="${v}" class="${v === y ? 'active' : ''}">${v}</button>`).join(' ')}</p>`;

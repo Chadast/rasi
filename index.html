@@ -111,6 +111,47 @@
   #journalWin.folded .jw-bar { border-bottom: 0; }
   #journalWin.folded .jw-body { display: none; }
   #journalWin .jw-body { max-height: min(260px, 40vh); overflow-y: auto; padding: 4px 10px 6px; font-family: var(--typed); }
+  /* Parapheur du Gouverneur : écran plein, papier et encre, trois zones */
+  #parapheur { position: fixed; inset: 0; z-index: 70; background: var(--paper); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  #parapheur[hidden] { display: none; }
+  #parapheur .para-top { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 3px double var(--ink); flex-wrap: wrap; }
+  #parapheur .para-top h2 { margin: 0; font: 400 22px var(--display); letter-spacing: 0.04em; }
+  #parapheur .para-nav { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #parapheur .para-pos { flex: 1; min-width: 0; font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: 0.06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #parapheur .banner { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 4px 14px; border-bottom: 1px solid var(--line); font-size: 12px; background: var(--folder); }
+  #parapheur .banner > div, #bureau .banner > div { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+  #bureau .banner { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 12px; background: var(--folder); }
+  .banner .ban-title { font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; margin-right: 4px; }
+  .banner .ban-item.neg, .banner .ban-item.neg b { color: var(--neg); }
+  #parapheur .para-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; }
+  #parapheur .para-body > section { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 8px 14px; border-right: 1px solid var(--line); }
+  #parapheur .para-body > section:last-child { border-right: 0; }
+  #parapheur .para-body h3 { margin: 0 0 6px; font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; border-bottom: 1px solid var(--ink); padding-bottom: 3px; }
+  #parapheur .para-text h3 { font: 400 20px var(--display); text-transform: none; letter-spacing: 0.02em; }
+  #parapheur .para-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+  #parapheur .para-viz { overflow-y: auto; }
+  #parapheur .para-ref { margin: 0 0 4px; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+  #parapheur .para-decide { border-top: 3px double var(--ink); padding-top: 6px; background: var(--folder); margin: 0 -14px -8px; padding: 6px 14px 8px; }
+  #parapheur .para-decide p { margin: 4px 0; }
+  #parapheur .para-map, #parapheur .para-curve { width: 100%; height: auto; max-height: 40vh; border: 1px solid var(--ink); background: #fff8; }
+  #parapheur .para-cap { font-size: 12px; margin: 4px 0; }
+  #parapheur .para-bilan { width: 100%; }
+  #parapheur .stake { border-bottom: 1px dotted var(--ink); padding: 4px 0; }
+  #parapheur .stake p { margin: 2px 0; }
+  #parapheur .stance { float: right; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; border: 1.5px solid currentColor; padding: 0 5px; transform: rotate(-2deg); }
+  #parapheur .para-empty { padding: 16px 14px; }
+  @media (max-width: 900px) {
+    #parapheur { overflow-y: auto; }
+    #parapheur .para-body { display: block; flex: none; }
+    #parapheur .para-body > section { border-right: 0; border-bottom: 1px solid var(--line); }
+    #parapheur .para-scroll { overflow: visible; }
+    #parapheur .para-map, #parapheur .para-curve { max-height: 30vh; }
+    #parapheur .para-top h2 { font-size: 18px; flex: 1; }
+    #parapheur .para-nav { order: 3; flex: 1 0 100%; }
+    #parapheur .para-body table { width: 100%; }
+    #parapheur .para-pos { white-space: normal; }
+    #parapheur .para-decide { margin: 0 -14px; }
+  }
   .pos { color: var(--pos); }
   .neg { color: var(--neg); }
   #topbar .dossiers-btn { background: var(--accent); color: var(--paper); border-color: var(--accent); text-transform: uppercase; letter-spacing: 0.1em; }
@@ -507,7 +548,7 @@
     <div class="speeds" title="Espace : pause ou reprise · + et − : accélérer ou ralentir">
       <span id="speeds"></span>
       <button id="step" title="Avancer jusqu’à la semaine suivante">+1 sem.</button>
-      <button id="dossiersBtn" class="dossiers-btn" hidden></button>
+      <button id="parapheurBtn" class="dossiers-btn" hidden title="Le parapheur du Gouverneur : dossiers, licences, offres et recommandations qui attendent une décision"></button>
     </div>
     <div class="menu">
       <div class="partie">
@@ -551,6 +592,7 @@
 
   <div id="journalWin" role="log" aria-label="Journal général"></div>
   <section id="bureau" hidden></section>
+  <div id="parapheur" role="dialog" aria-label="Parapheur du Gouverneur" hidden></div>
   <div id="toast" role="status"></div>
 
   <dialog id="districtDialog"><h3>Un nouveau district</h3><div id="districtBody"></div>
@@ -602,6 +644,7 @@
       'sim_space.js',
       'sim_alerts.js',
       'sim_journal.js',
+      'sim_parapheur.js',
       'sim_plan.js',
       'sim_cloud.js',
       'ui_clock_view.js',
@@ -611,6 +654,7 @@
       'ui_directions_research.js',
       'ui_secretariats.js',
       'ui_bureaux.js',
+      'ui_parapheur.js',
       'ui_prospection.js',
       'ui_finance.js',
       'ui_economy.js',

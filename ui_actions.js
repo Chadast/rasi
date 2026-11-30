@@ -35,6 +35,7 @@ function onAction(btn, ev) {
   ui.lastToast = null;
   // Depuis la fiche d'une case, ce qui mène ailleurs (bureau, projet, entreprise) la referme
   if (ui.cellView && btn.closest('#cellview') && ['open-bureau', 'open-project', 'open-enterprise', 'open-sec', 'prepare'].includes(btn.dataset.action)) ui.cellView = null;
+  if (ui.paraOpen && btn.closest('#parapheur') && ['goto', 'open-sec', 'open-bureau', 'open-enterprise'].includes(btn.dataset.action)) ui.paraOpen = false; // aller voir ailleurs referme le parapheur
   switch (btn.dataset.action) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; ui.fullscreen = false; break;
     case 'fullscreen': ui.fullscreen = !ui.fullscreen; break;
@@ -104,10 +105,10 @@ function onAction(btn, ev) {
     case 'prio-up': case 'prio-down': { const err = moveInQueue(projectById(id), btn.dataset.action === 'prio-up' ? -1 : 1, btn.dataset.action === 'prio-up' && !!ev && (ev.shiftKey || ev.ctrlKey)); if (err) toast(err); break; }
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
-    case 'license': { const err = decideLicense(id, licenseShareOf(btn)); toast(err || 'Décision notée'); break; }
+    case 'license': { const err = parapheurDecide('license', id, licenseShareOf(btn)); toast(err || 'Décision notée'); break; }
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
-    case 'dossier-accept': { const err = decideDossier(id, 'accept'); if (err) toast(err); break; }
-    case 'dossier-postpone': decideDossier(id, 'postpone'); break;
+    case 'dossier-accept': { const err = parapheurDecide('dossier', id, 'accept'); if (err) toast(err); break; }
+    case 'dossier-postpone': parapheurDecide('dossier', id, 'postpone'); break;
     case 'survey': { const err = startStudy(cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); toast(err || 'Étude détaillée prévue'); break; }
     case 'study-checked': { const err = startStudies([...document.querySelectorAll('[data-study-pick]:checked')].map(x => state.cells[Number(x.dataset.studyPick)])); toast(err || 'Études détaillées prévues'); break; }
     case 'camp-start': {
@@ -116,7 +117,7 @@ function onAction(btn, ev) {
       toast(err || 'Campagne de reconnaissance lancée'); break;
     }
     case 'camp': { const err = setCampaign(id, btn.dataset.op); if (err) toast(err); break; }
-    case 'dossier-refuse': decideDossier(id, 'refuse'); break;
+    case 'dossier-refuse': parapheurDecide('dossier', id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;
     case 'special-order': if (!hqBuilt('commerce')) { toast('Pas de commande spéciale tant que le Commerce n’a pas son siège.'); break; } toast(placeImport(ui.spGood, Number(ui.spQty), false, GOODS[ui.spGood].fleet ? 'state' : 'snd') || 'Commande passée'); break;
@@ -141,8 +142,8 @@ function onAction(btn, ev) {
       break;
     }
     case 'seek-buyers': toast(seekBuyers(btn.dataset.good)); break;
-    case 'accept-offer': toast(acceptOffer(id) || 'Offre acceptée'); break;
-    case 'reject-offer': { const o = state.offers.find(x => x.id === id); if (o) archive('offers', o, 'écartée'); state.offers = state.offers.filter(o => o.id !== id); break; }
+    case 'accept-offer': toast(parapheurDecide('offer', id, 'accept') || 'Offre acceptée'); break;
+    case 'reject-offer': parapheurDecide('offer', id, 'refuse'); break;
     case 'sp-preset': ui.spGood = btn.dataset.good; ui.spQty = Math.max(1, Math.round(Number(btn.dataset.qty) || 1)); // commande spéciale préparée, puis comme « goto »
     case 'goto': {
       const m = btn.dataset.id;
@@ -167,7 +168,11 @@ function onAction(btn, ev) {
     case 'chain-good': ui.chainGood = ui.chainGood === btn.dataset.key ? null : btn.dataset.key; break;
     case 'cost-good': ui.costGood = ui.costGood === btn.dataset.key ? null : btn.dataset.key; break;
     case 'report-year': ui.reportYear = Number(btn.dataset.year); break; // un seul type déplié ; un second clic le referme
-    case 'rec-done': { const r = (state.recs || []).find(x => x.id === Number(btn.dataset.id)); if (r) { state.recs = state.recs.filter(x => x !== r); archive('recs', r, btn.dataset.outcome || 'classée'); } if (ui.cardOpen === 'rec:' + btn.dataset.id) ui.cardOpen = null; break; }
+    case 'rec-done': { parapheurDecide('rec', Number(btn.dataset.id), btn.dataset.outcome === 'suivie' ? 'suivie' : 'classée'); if (ui.cardOpen === 'rec:' + btn.dataset.id) ui.cardOpen = null; break; }
+    case 'para-open': paraOpen(); return;
+    case 'para-close': paraClose(); return;
+    case 'para-nav': paraNav(Number(btn.dataset.dir)); return;
+    case 'arch-open': ui.archNo = ui.archNo === Number(btn.dataset.no) ? null : Number(btn.dataset.no); break;
     case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
     case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;
     case 'counter-open': ui.counter = ui.counter === id ? null : id; break;

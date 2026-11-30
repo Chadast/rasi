@@ -25,8 +25,8 @@ function renderHud() {
   setHud('coverage', fmt(coverageShare() * 100) + ' %');
   const m = autonomyMonths();
   setHud('autonomy', autonomyText(m), m < 6 ? 'neg' : m < 12 ? '' : 'pos');
-  const n = visibleDossiers().length;
-  const btn = setHud('dossiersBtn', `${fmt(n)} dossier${n > 1 ? 's' : ''} en attente`);
+  const n = parapheurCount();
+  const btn = setHud('parapheurBtn', `Parapheur · ${fmt(n)} pièce${n > 1 ? 's' : ''}`);
   if (btn.hidden !== !n) btn.hidden = !n;
 }
 

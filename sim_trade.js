@@ -236,7 +236,7 @@ function decideLicense(id, share) {
 // La part lue sur un bouton de licence : fixe (data-share) ou tapée dans la case du pourcentage (data-pct)
 function licenseShareOf(btn) {
   if (btn.dataset.pct === undefined) return Number(btn.dataset.share);
-  const el = document.querySelector(`[data-lic-pct="${btn.dataset.id}"]`);
+  const sel = `[data-lic-pct="${btn.dataset.id}"]`, el = (btn.parentElement && btn.parentElement.querySelector(sel)) || document.querySelector(sel); // la case du même bloc d'abord (bureau et parapheur peuvent montrer la même licence)
   const v = Number(String(el ? el.value : '').replace(',', '.').replace('%', '').trim());
   return el && el.value.trim() !== '' && Number.isFinite(v) ? clamp(v, 0, 100) / 100 : NaN;
 }

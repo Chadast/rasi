@@ -11,6 +11,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Un **nouveau fichier** seulement pour un système nouveau : l'ajouter à `SCRIPTS` dans `index.html`, à sa place dans l'ordre, ici (une ligne), et le signaler.
 - Lot BV4-1 (partie en ligne, trois fichiers : `data_cloud.js` après `data_institutions_publiques.js`, `sim_cloud.js` après `sim_plan.js`, `ui_cloud.js` avant `ui_main.js`) : `CLOUD` ; `cloudWeeklyRow`, `cloudMonthlyRows` (registre), `cloudEvent`, `cloudWeek` (étape de `tick` après `recordStats`), `cloudFlush` (file d'envoi), `cloudGzip`/`cloudGunzip`, `cloudSaveOnline`, `cloudLoadOnline`, `cloudClickData` ; volet `openCloud`, `setupCloud` (appelé par `setupUi`) ; branchements : `state.gameUid` (`sim_state.js`), `migrateGameUidBV41` (`sim_save.js`, version 42), `recordChoice` (`sim_journal.js`), bouton `#online` (`index.html`).
 - Lot BV4-2 (alertes par cause, quart des places) : `materialWhere` (dates d'arrivée), `materialChain` et `supplyWhyText` (`sim_construction.js`, après `materialWhere`) ; `EVENT_GROUPS`, `capital`, `groupAlerts`, `blockedWorksAlerts` et `arrivalExpected` (`sim_alerts.js`, avant `computeAlerts`) ; `logistics` écrit `state.supplyWhy` (`sim_logistics.js`) ; plafond par type dans `allocatePlaces` (`sim_market.js`).
+- Lot BV4-4 (le parapheur du Gouverneur, deux fichiers : `sim_parapheur.js` après `sim_journal.js`, `ui_parapheur.js` après `ui_bureaux.js`) : `PARA`, `PARA_GENRES`, `parapheurState`, `paraList`, `parapheurQueue`, `parapheurCount`, `paraBuild` (la pièce : texte, proposition, parties prenantes, visualisation), `parapheurDecide` (appelle `decideDossier`, `decideLicense`, `acceptOffer` ou retire la recommandation, puis archive), `parapheurWeek` (étape de `tick` après `recommendationsWeek`), `PARA_IND`/`paraInd` (indicateurs relevés), `migrateParapheurBV44` ; côté interface `bannerHtml`, `renderParapheur` (appelé par `render`), `paraOpen`/`paraClose`/`paraNav`, `archivesHtml` ; branchements : `state.parapheur` (`sim_state.js`), `SAVE_VERSION` 43 (`sim_save.js`), cases `license`, `dossier-*`, `accept-offer`, `reject-offer`, `rec-done` et `para-*` de `onAction`, `#parapheur` et `#parapheurBtn` dans `index.html`.
 - Lot R14a (prix, renouvellements, acheteurs) : `DOMESTIC_PRICE.coverLow/coverHigh` (`data_freight_logistique_commerce_prix.js`) ; `renewalAlarm`, `renewalBalanceHtml`, `offerCard` (`ui_summaries.js`) ; `netSurplus` (`sim_government.js`) ; `buyerSearchPlan`, `seekBuyers` (`ui_economy.js`), `seekBuyersHtml` (`ui_labor_goods.js`), action `seek-buyers` (`ui_actions.js`).
 - Lot R3 (financement privé) : dans `sim_private.js`, `payProject`, `privateMonthlyPayment`, `protectedCash`, `queuePrivateFinance`, `processPrivateFinanceQueue` (étape de la semaine, après `firmsOverdraft`), `overpayPrivateLoan`, `fundPrivateProjectOverrun`, `settlePrivateExpansionFinance` (appelée par `completeProject`), `newFirm`, `firmsMonth`, puis les signaux (`exportPeakAhead`, `commercialStock`, `foodForecastSignal`, `marketUnmetMonthlyValue`, `privateSignals`), `privateTypes`, `privateInvest`, `startPrivateSite` ; `migrateFinanceR3` dans `sim_save.js` ; pages `privateHealthHtml` et `privateSignalsHtml` dans `ui_economy.js` (branchées dans `SECRETARIATS` et `SEC_FN`, `ui_secretariats.js`). Lot R1b : `orderWeeks` et `orderedLeadWeeks` dans `sim_trade.js` (à côté de `leadWeeks`), navires `status: 'order'` avancés par `advanceShips` (`sim_logistics.js`).
 - Lot R4 (économies étrangères) : données dans `data_diplomatie_exterieur.js` (`COUNTRIES`, `FOREIGN_SECTORS`, `PRODUCTIVITY`, `FOREIGN_FAMILIES`, `FOREIGN_PROFILE`, `FOREIGN_GROWTH`, `DEMAND`, `BUY_PRICE`, `SELL_FACTORS`, `LENDERS`) ; simulation dans `sim_diplomacy.js`, section « Pays voisins » : `ensureForeignEconomies`, `foreignEconomyAnnual`, `foreignMetrics`, `captureShare`, `wealthEffect`, `ironProduction`, `countryDemandParts`, `countryImports`, `buyCoefs`, `foreignBuyPrice`, `refreshMarkets`, `marketStudy`, et `loanRoom` (plafond des prêteurs, à côté de `loanOffers`) ; lot R5b : `countryHerd`, `herdFoodT`, `livestockOutput` (cheptel et élevage dans le PIB), `tripFoodPerHead` et `unitTonsOf` dans `sim_trade.js` (vivres de voyage des bœufs, comptés par `importQuote` et pris au port par `exportSurplus`/`sellExport` de `sim_logistics.js`) ; `migrateForeignR4` dans `sim_save.js` ; pages `countryKnown` et `countriesHtml` (une carte par pays) dans `ui_enterprises_trade.js`.
@@ -76,6 +77,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_space.js` | 138 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
 | `sim_journal.js` | 177 | journal des choix : audit et équilibrage, relevés, bilans annuels, export CSV. |
+| `sim_parapheur.js` | 250 | parapheur du Gouverneur (lot BV4-4) : pièces (dossiers, licences, offres, recommandations), file, décisions, archives et relevés à 3 et 12 mois, positions des parties prenantes. |
 | `sim_cloud.js` | 362 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
 | `sim_plan.js` | 831 | objectifs annuels : objectifs, marche à suivre, programme, ouverture et validation de l'écran d'octobre, budget, bilan et exceptions. |
 
@@ -90,6 +92,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_directions_research.js` | 256 | interface : pages de direction, bancs de poisson, recherche (timbres, programmes, frises des arbres), thèmes de séries. |
 | `ui_secretariats.js` | 393 | interface : secrétariats (`SECRETARIATS` = `MINISTRIES`), contenu de leurs parties (SEC_FN), cache de vues. |
 | `ui_bureaux.js` | 476 | interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, Journal officiel, rapports annuels. |
+| `ui_parapheur.js` | 139 | interface : parapheur du Gouverneur (écran plein en trois zones), bannière du mécontentement et de la loyauté, page Archives (décisions prises). |
 | `ui_prospection.js` | 149 | interface : prospection (équipe, campagnes, cases à étudier, gisements) et prix intérieurs. |
 | `ui_finance.js` | 451 | interface : Finances (synthèse, plafonds, défaut du Trésor, ventes, audit, PIB, balance des paiements, projections). |
 | `ui_reserve.js` | 45 | interface : Commerce › Réserve stratégique (lot R8). |
@@ -306,6 +309,12 @@ Sections : Journal des choix (audit et équilibrage).
 
 Déclarations : `recordChoice`, `choiceSnapshot`, `offerText`, `describeAction`, `describeInput`, `yearlyChoiceReview`, `choicesCsv`, `exportChoices`.
 
+### `sim_parapheur.js` (250 lignes)
+
+Sections : Les pièces ; Les indicateurs des conséquences ; Le détail d'une pièce ; Décider ; Chaque semaine.
+
+Déclarations : `PARA`, `PARA_GENRES`, `PARA_PREFIX`, `parapheurState`, `paraDossierGenre`, `paraList`, `parapheurQueue`, `parapheurCount`, `PARA_IND`, `paraInd`, `paraFmtInd`, `paraWatch`, `paraMinistryStake`, `paraTreasuryStake`, `paraGroupStakes`, `paraCountryStake`, `paraBuild`, `paraArchive`, `parapheurDecide`, `parapheurWeek`, `migrateParapheurBV44`.
+
 ### `sim_plan.js` (831 lignes)
 
 Sections : Objectifs annuels (gouvernement, lot 2 de la consigne v3) ; La marche à suivre : les chantiers et les autres étapes de chaque objectif ; Le programme de l'année face au plafond des Travaux publics ; L'écran : ouverture, validation, préparation, démarrage ; Objectifs annuels, lot 2 : budget prévisionnel et exécuté, bilan du 1er janvier, exceptions en dossiers.
@@ -345,6 +354,12 @@ Déclarations : `fishBanksHtml`, `directionOf`, `dirPages`, `techState_`, `STAMP
 Pages de la Défense (R13b) : `SEC_FN.defenseDocs`, `SEC_FN.defenseCorps`, `defenseDocsHtml`, `defenseCorpsHtml`, `defenseUnitHtml`.
 
 Déclarations : `isMinistryId`, `SECRETARIATS`, `PRICE_INDEX_PAGE`, `SEC_RENAMED`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
+
+### `ui_parapheur.js` (139 lignes)
+
+Sections : Bannière ; Visualisations ; Boutons de décision ; La pièce en trois zones ; Archives.
+
+Déclarations : `PARA_UI`, `PARA_STANCE`, `bannerHtml`, `paraMapSvg`, `paraCurveSvg`, `paraVizHtml`, `paraDecideHtml`, `paraLinkHtml`, `paraStakesHtml`, `paraSheetHtml`, `paraEmptyHtml`, `renderParapheur`, `paraOpen`, `paraClose`, `paraNav`, `archivesHtml`, `setupParapheur`.
 
 ### `ui_bureaux.js` (476 lignes)
 
