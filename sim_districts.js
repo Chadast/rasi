@@ -49,7 +49,8 @@ function districtTerritory(d) {
   return set;
 }
 const inDistrict = (d, c) => !!c && districtTerritory(d).has(idx(c.x, c.y));
-const districtCells = d => [...districtTerritory(d)].map(i => state.cells[i]);
+// Les cases dont ce district est le district (une case dans deux territoires va au plus ancien) : habitants et cases se comptent sans doublon
+const districtCells = d => [...districtTerritory(d)].map(i => state.cells[i]).filter(c => districtOf(c) === d);
 const districtPop = d => districtCells(d).reduce((t, c) => t + (c.pop || 0), 0);
 const districtById = id => (state.districts || []).find(d => d.id === id);
 
@@ -134,24 +135,27 @@ function districtLaunch(d, m, type) {
   const p = newProjectRecord({ type, name: tpl.name, ministry: tpl.ministry, x: m.x, y: m.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
   const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtCommitted(d);
   const wait = why => { if (!d.wait) d.wait = { market: marketName(m), ext: MARKET_EXT[type], need, have: Math.max(0, free), why: why || null }; };
-  if (free < need) { wait(); return; }
+  if (free < need) { wait(); return false; }
   state.projects.push(p);
   const err = launchProject(p);
-  if (err) { state.projects = state.projects.filter(x => x !== p); wait(err); return; }
+  if (err) { state.projects = state.projects.filter(x => x !== p); wait(err); return false; }
   addLog(`${d.name} : extension du ${marketName(m)} (${MARKET_EXT[type]}), devis ${fmt(quote)}.`);
+  return true;
 }
-// Une fois par mois : pour chaque marché de son territoire, des boutiques pour 100 habitants servis, plus si la file le demande ; des dépôts si la file le demande
+// Une fois par mois : pour chaque marché de son territoire, d'un coup autant d'extensions de boutiques qu'il en faut pour atteindre une boutique pour 100 habitants
+// servis (moins celles déjà en chantier), une de plus si la file attend sans place libre ; des dépôts si la file le demande. Chacune doit être couverte par la caisse.
+const marketWorks = (m, type) => state.projects.filter(p => p.type === type && p.x === m.x && p.y === m.y && ['planned', 'queued', 'active'].includes(p.status)).length;
 function districtBuildMarkets(d) {
   const pops = marketPops();
   d.wait = null;
   // Le marché le plus en retard d'abord (boutiques manquantes, puis file d'attente) : c'est lui qui passe en premier sur la caisse
   const late = m => Math.max(0, marketTarget(m, pops) - (m.shops || 0)) + (m.shopQueue || []).length + (m.depotQueue || []).length;
   for (const m of districtMarkets(d).sort((a, b) => late(b) - late(a) || a.key - b.key)) {
-    const target = marketTarget(m, pops);
-    const shopsLow = (m.shops || 0) < target || ((m.shopQueue || []).length > 0 && placesUsedShops(m) >= (m.shops || 0));
-    const depotsLow = (m.depotQueue || []).length > 0 && placesUsedDepots(m) >= (m.depots || 0);
-    if (shopsLow && !marketWork(m, 'marketShops')) districtLaunch(d, m, 'marketShops');
-    if (depotsLow && !marketWork(m, 'marketDepots')) districtLaunch(d, m, 'marketDepots');
+    const target = marketTarget(m, pops), shops = m.shops || 0, running = marketWorks(m, 'marketShops');
+    let n = Math.max(0, Math.ceil((target - shops - 10 * running) / 10));
+    if (!n && !running && (m.shopQueue || []).length > 0 && placesUsedShops(m) >= shops) n = 1;
+    for (let i = 0; i < n; i++) if (!districtLaunch(d, m, 'marketShops')) break;
+    if ((m.depotQueue || []).length > 0 && placesUsedDepots(m) >= (m.depots || 0) && !marketWork(m, 'marketDepots')) districtLaunch(d, m, 'marketDepots');
   }
   if (d.wait) d.waitSince = d.waitSince || state.day; else d.waitSince = null;
 }

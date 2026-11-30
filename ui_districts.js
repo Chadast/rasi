@@ -5,8 +5,10 @@
 function districtMarketWorkText(d, m) {
   const parts = [];
   for (const type of ['marketShops', 'marketDepots']) {
-    const p = marketWork(m, type);
-    if (p) parts.push(`${p.district === d.id ? 'du district' : 'de l’État'} : ${MARKET_EXT[type]}, ${p.status === 'active' ? fmt(p.progress * 100) + ' %' : 'en attente'}${p.district === d.id && p.blockers && p.blockers.length ? ` (${p.blockers[0]})` : ''}`);
+    const ps = state.projects.filter(p => p.type === type && p.x === m.x && p.y === m.y && ['planned', 'queued', 'active'].includes(p.status));
+    if (!ps.length) continue;
+    const own = ps.filter(p => p.district === d.id), act = ps.filter(p => p.status === 'active');
+    parts.push(`${fmt(ps.length)} extension${ps.length > 1 ? 's' : ''} (${MARKET_EXT[type]}) ${own.length === ps.length ? 'du district' : own.length ? 'dont ' + fmt(own.length) + ' du district' : 'de l’État'}, ${act.length ? fmt(act.length) + ' en cours, au plus avancé ' + fmt(Math.max(...act.map(p => p.progress)) * 100) + ' %' : 'en attente'}${own.length && own[0].blockers && own[0].blockers.length ? ` (${own[0].blockers[0]})` : ''}`);
   }
   if (d.wait && d.wait.market === marketName(m)) parts.push(`<span class="warn">attend l’argent : ${fmt(d.wait.have)} sur ${fmt(d.wait.need)}${d.wait.why ? ` (${d.wait.why})` : ''}</span>`);
   return parts.length ? parts.join(' ; ') : '—';
@@ -23,7 +25,7 @@ function districtsPageHtml() {
     + D.map(d => {
       ensureDistrictFinance(d);
       const m = d.month, towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
-      return `<tr><td>${d.name}</td><td>${cellName(d)}</td><td>${shortDate(d.day)}</td><td>${fmt(districtPop(d))}</td><td>${fmt(districtTerritory(d).size)}</td><td>${fmt(towns)}</td><td>${d.chief.name}, ${fmt(d.chief.age)} ans, ${d.chief.ethnicity}</td>`
+      return `<tr><td>${d.name}</td><td>${cellName(d)}</td><td>${shortDate(d.day)}</td><td>${fmt(districtPop(d))}</td><td>${fmt(districtCells(d).length)}</td><td>${fmt(towns)}</td><td>${d.chief.name}, ${fmt(d.chief.age)} ans, ${d.chief.ethnicity}</td>`
         + `<td>${fmt(d.cash)}</td><td>${fmt(m.rents)}</td><td>${fmt(m.tax)}</td><td>${fmt(m.works)}</td></tr>`;
     }).join('') + '</table>';
   for (const d of D) {

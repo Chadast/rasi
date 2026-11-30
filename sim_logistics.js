@@ -119,11 +119,11 @@ function haulersOf(o) {
 const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g && !t.gift);
 const promisedFrom = (d, g) => sumQty(state.transports, o => o.from === d.id && o.good === g);
 // Ce qu'un chantier (public ou privé) de ce dépôt attend encore de ce bien : voulu, moins consommé, moins ce que la commission a déjà donné,
-// moins ce qui est en route vers le dépôt (R2g). Gardé pour lui : ni les commerçants, ni le comptoir des ménages, ni un transport vers un autre lieu n'y touchent.
+// gardé pour lui : ni les commerçants, ni le comptoir des ménages, ni un transport vers un autre lieu n'y touchent.
 function siteHold(d, g) {
   let need = 0;
   for (const p of state.projects) if (p.status === 'active' && p.depotId === d.id && p.materials && g in p.materials) need += Math.max(0, p.materials[g] - (p.consumed[g] || 0) - giftOn(p, g));
-  return need > 0 ? Math.max(0, need - incomingTo(d, g)) : 0;
+  return need; // lot A1 : ce qui est en route ne le remplace pas : arrivé après les commerçants et le chantier de la semaine, il ne le nourrit que la semaine suivante, quand les commerçants auraient déjà tout pris
 }
 // Stock libre au sens de la logistique (le besoin des chantiers y est déjà compté à part, dans `held`)
 const freeStockLogi = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));

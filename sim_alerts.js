@@ -74,6 +74,8 @@ function groupAlerts(A) {
   }
   return out;
 }
+// Le nom d'un chantier dans une alerte : celui d'un district porte le nom du district
+const projectLabel = p => p.district ? `${(districtById(p.district) || { name: 'District' }).name} : ${p.name}` : p.name;
 // Les chantiers actifs et arrêtés : une ligne par bien qui manque (avec la chaîne du bien), une par autre cause
 function blockedWorksAlerts(add) {
   const mat = {}, other = {};
@@ -98,7 +100,7 @@ function blockedWorksAlerts(add) {
   }
   for (const c in other) {
     const ps = other[c];
-    add('blockc:' + c, 0, `${fmt(ps.length)} chantier${ps.length > 1 ? 's bloqués' : ' bloqué'} : ${c} (${ps.slice(0, 3).map(p => p.name).join(', ')}${ps.length > 3 ? '…' : ''}).`, goProjects());
+    add('blockc:' + c, 0, `${fmt(ps.length)} chantier${ps.length > 1 ? 's bloqués' : ' bloqué'} : ${c} (${ps.slice(0, 3).map(projectLabel).join(', ')}${ps.length > 3 ? '…' : ''}).`, goProjects());
   }
 }
 // Un transport bloqué est-il déjà « en route » ? Source à sec mais le bien est en mer, en chemin vers elle ou produit sur place
