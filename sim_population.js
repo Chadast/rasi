@@ -234,45 +234,165 @@ function vacancies() {
   const corps = Object.keys(state.corps).reduce((s, q) => s + Math.max(0, corpsWanted(q) - corpsHired(q)), 0);
   return { admin, sites, corps, total: admin + sites + corps };
 }
-// Attractivité pour un pays d'origine : postes vacants, salaire comparé à celui de l'origine, logement, sécurité.
-// Chaque composante entre 0 et 1 ; le total va de 0 à 2 (1 = moyen).
-function attractiveness(origin) {
-  const h = state.hh || householdEstimate();
-  const v = vacancies().total;
-  const jobs = clamp(0.5 + (v - (h.unemployed || 0)) / 60, 0, 1);
-  const hs = housingState();
-  const housing = clamp(0.5 + (hs.free - hs.total) / 200, 0, 1);
-  const avgDiscontent = Object.values(state.discontent).reduce((s, d) => s + d, 0) / Object.keys(state.discontent).length;
-  const security = clamp(adminShare() * (1 - avgDiscontent / 100), 0, 1);
-  const pay = WAGES.N * (origin === 'visiwani' ? state.channels.visiwani.wage : 1);
-  const wage = clamp(pay / IMMIGRATION.originWage[origin] / 2, 0, 1);
-  return { total: Math.max(0, (jobs + housing + security + wage) / 2 + fxA('attract')), parts: { jobs, wage, housing, security } }; // + choix fondateurs
+// ---------- Lot BV4-7 : l'immigration par pays ----------
+// Chaque pays d'origine envoie chaque année : sa population × un taux de départ × une poussée (écart de salaire, guerre d'Aarin, famine).
+// Rasi en capte une part, au plus IMMIGRATION.maxShare, qui monte avec la promesse (salaire × chance d'emploi, par qualification),
+// le logement, la sécurité, le réseau des siens déjà là et l'effort d'attraction. Les arrivants passent par un navire (quai) ou un poste frontière.
+const immigPolicy = () => chosenOption('interior', 'immigration') || 'choisie';
+const isLandOrigin = o => IMMIGRATION.origin[o].way === 'land';
+// Les canaux : un par pays (state.channels[pays]). Une partie d'avant le lot a « continent » (Agba, Aarin et Miji ensemble) : il se partage entre les trois.
+function ensureChannels() {
+  const C = state.channels, old = C.continent, out = { moved: false, continentOpen: false, subsidized: false };
+  for (const c of IMMIGRATION.countries) {
+    const x = C[c] = C[c] || { open: !!(old && old.open && isLandOrigin(c) && c !== 'irin') };
+    if (x.effort === undefined) x.effort = c === 'bahari' && x.subsidized ? 60 : 0;
+    if (!x.acc || typeof x.acc !== 'object') x.acc = {};
+    if (x.total === undefined) x.total = 0;
+    if (x.next === undefined) x.next = 0;
+  }
+  if (old) { out.moved = true; out.continentOpen = !!old.open; delete C.continent; }
+  out.subsidized = !!C.bahari.subsidized;
+  delete C.bahari.subsidized;
+  return out;
 }
-// Des passagers embarquent : ils voyagent comme une cargaison (quai, délai de la route)
-function sendPassengers(good, n, route) {
+const immigState = () => (state.immig = state.immig || { log: [], paid: {}, carry: {}, refugees: { total: 0, acc: 0, year: 0, logged: {} }, famine: {}, famineYear: 0, note: {} });
+// Chômage d'une qualification à Rasi (actifs sans emploi ni terre ÷ actifs)
+function unemploymentOf(q) {
+  const h = state.hh;
+  if (!h || !h.groups) return 0;
+  let act = 0, emp = 0;
+  for (const k in state.groups) { act += state.groups[k].actives[q] || 0; const x = h.groups[k]; if (x) emp += ((x.salaried || {})[q] || 0) + (q === 'N' ? x.indep || 0 : 0); }
+  return act > 0 ? clamp(1 - emp / act, 0, 1) : 0;
+}
+const countryOpen = o => immigPolicy() === 'ouverte' ? true : immigPolicy() === 'qualifiee' && isLandOrigin(o) && o !== 'irin' ? false : !!state.channels[o].open;
+const effortOf = o => Math.max(clamp(state.channels[o].effort || 0, 0, 100), immigPolicy() === 'ouverte' ? IMMIGRATION.openMinEffort : 0);
+// Le poste frontière qui fait face à un pays (l'avant-poste nord ou un poste bâti) : sa case, ou null
+function postCell(o) {
+  if (o === 'irin') return routeOpen('irin') && borderDepot() ? cellOf(borderDepot()) : null;
+  if (state.border) { const d = depotById(state.border.depotId); if (d && borderCountryOf(d) === o) return cellOf(d); }
+  for (const x of state.offices) if (x.type === 'borderPost' && borderCountryOf(x) === o) return cellAt(x.x, x.y);
+  return null;
+}
+// Quais des voyageurs : personnes par semaine à un port (un quai sur la case du port)
+const passengerQuaysAt = P => { const d = depotById(P.depotId); return d ? state.offices.filter(x => x.type === 'passengerQuay' && x.x === d.x && x.y === d.y).length : 0; };
+const passengerQuayCap = P => passengerQuaysAt(P) * IMMIGRATION.passengerQuay * Math.max(0.3, funded('transport') * staffed('transport'));
+// Le port où les navires de passagers vont : celui qui a un quai des voyageurs (le plus grand), sinon le port d'arrivée
+const passengerPortId = () => { const q = importPorts().filter(P => passengerQuaysAt(P) > 0).sort((a, b) => passengerQuayCap(b) - passengerQuayCap(a))[0]; return q ? q.depotId : undefined; };
+// Le logement et la sécurité de Rasi, communs à tous les pays (0 à 1)
+function immigrationParts() {
+  const hs = housingState(), pop = Math.max(200, 0.04 * totalPopulation());
+  const housing = clamp(0.5 + (hs.free - hs.total) / pop, 0, 1);
+  const avgDiscontent = Object.values(state.discontent).reduce((s, d) => s + d, 0) / Object.keys(state.discontent).length;
+  return { housing, security: clamp(adminShare() * (1 - avgDiscontent / 100), 0, 1) };
+}
+// Le modèle d'un pays : pour chaque qualification, salaire au pays, promesse de Rasi, poussée, part captée, arrivées par an
+function originModel(o, parts = immigrationParts()) {
+  const O = IMMIGRATION.origin[o], C = state.channels[o], P = IMMIGRATION.push, pol = immigPolicy();
+  const pop = countryPop(o), I = immigState();
+  const war = o === 'aarin' && state.aarinWarClosed ? P.war : 0, fam = I.famine[o] ? P.famine : 0;
+  const network = 1 + Math.min(IMMIGRATION.network.max, (C.total || 0) / IMMIGRATION.network.per);
+  const effort = effortOf(o), boost = 1 + IMMIGRATION.effort.boost * effort / 100;
+  const quota = o === 'visiwani' ? visiwaniQuota() : null;
+  const rows = {};
+  let year = 0;
+  for (const q of QS) {
+    const home = IMMIGRATION.wages[o][q], u = unemploymentOf(q);
+    const hire = WAGES[q] * (o === 'visiwani' ? state.channels.visiwani.wage : 1);
+    const promise = O.lure * hire * (1 - u), ratio = promise / home;
+    const push = clamp(1 + P.wageSlope * (ratio - 1), P.min, P.max) + war + fam;
+    const att = (2 * clamp((ratio - 0.6) / 1.2, 0, 1) + parts.housing + parts.security) / 4;
+    const barred = pol === 'qualifiee' && q === 'N';
+    const share = barred ? 0 : Math.min(IMMIGRATION.maxShare, IMMIGRATION.maxShare * att * network * boost);
+    let perYear = pop * O.rate * push * O.mix[q] * share;
+    if (quota) perYear = barred ? 0 : q === 'N' ? quota.n : q === 'Q' ? quota.q : 0; // Visiwani garde ses contrats : le quota du joueur, quel que soit le marché
+    rows[q] = { home, hire, promise, ratio, u, push, att, share, perYear, barred };
+    year += perYear;
+  }
+  const avgShare = year > 0 ? Object.values(rows).reduce((t, r) => t + r.share * r.perYear, 0) / year : 0;
+  return { rows, year, pop, network, effort, boost, war, famine: !!fam, share: avgShare, quota };
+}
+// Ce que le pays demande à Rasi pour que ses gens arrivent : null si le chemin est ouvert, sinon la raison en clair
+function pathBlock(o) {
+  if (!countryOpen(o)) return 'canal fermé';
+  if (o === 'irin') return routeOpen('irin') ? null : 'route fermée (poste frontière et accord de transit)';
+  if (isLandOrigin(o)) return postCell(o) ? null : `aucun poste frontière face à ${IMMIGRATION.names[o]}`;
+  return null;
+}
+// Des passagers embarquent : ils voyagent comme une cargaison (quai, délai de la route) ; plan : leurs personnes par qualification
+function sendPassengers(good, n, route, plan = null) {
   state.ships.push({ id: state.nextId++, name: IMMIGRATION_SHIP[route] + ' ' + IMPORT.shipNames[state.shipCount++ % IMPORT.shipNames.length],
-    good, qty: n, orderDay: state.day, arriveDay: state.day + leadWeeks(route) * 7, status: 'sea', route, owner: 'state' });
+    good, qty: n, orderDay: state.day, arriveDay: state.day + leadWeeks(route) * 7, status: 'sea', route, owner: 'state', portId: passengerPortId(), plan });
 }
 const IMMIGRATION_SHIP = { bahari: 'Navire de colons', visiwani: 'Navire de Visiwani' };
-// Arrivée : les nouveaux venus rejoignent leur groupe et s'installent sur la case d'arrivée
+// Les arrivants s'installent : leurs actifs (par qualification), leurs personnes à charge et leur épargne rejoignent le groupe
+const SETTLE_NOTE = { founders: 'rejoignent les fondateurs', contract: 'travaillent sous contrat', migrants: 'rejoignent les migrants' };
+function settle(o, byQ, cell, label) {
+  const O = IMMIGRATION.origin[o] || o, g = state.groups[O.group], I = immigState(), C = state.channels[o];
+  const carry = I.carry[o] = I.carry[o] || {};
+  let n = 0, actives = 0, savings = 0;
+  const give = {};
+  for (const q of QS) {
+    const k = Math.round(byQ[q] || 0);
+    if (k <= 0) continue;
+    n += k;
+    carry[q] = (carry[q] || 0) + k * O.activeShare;
+    const a = O.group === 'contract' ? k : Math.min(k, Math.floor(carry[q] + 1e-9));
+    carry[q] -= O.group === 'contract' ? 0 : a;
+    give[q] = a; actives += a; savings += a * (O.savings[q] || 0);
+    g.actives[q] = (g.actives[q] || 0) + a;
+  }
+  let deps = n - actives, people = n;
+  if (O.group === 'contract') { deps = Math.round(n * IMMIGRATION.visiwani.dependentsPerWorker); people = n + deps; g.dependents += deps; }
+  else addFamily(g, deps);
+  g.savings += savings;
+  if (savings) { state.debt.reserve += savings; extIn('immigrants', savings); }
+  cell.pop += people;
+  if (C) { C.total = (C.total || 0) + n; I.log.push({ day: state.day, c: o, n: people }); }
+  // L'effort d'attraction : recruteurs, passages payés et guides, payés à l'étranger par le Trésor
+  if (C && O.effortPerHead && effortOf(o) > 0) {
+    const cost = people * O.effortPerHead * effortOf(o) / 100;
+    state.pendingForeign += cost; extOut('foreign', cost);
+    I.paid[o] = (I.paid[o] || 0) + cost;
+  }
+  return { n, people, actives, give, savings };
+}
+// Arrivée d'un lot de passagers au port (ou d'une partie : le débarquement peut être lent)
 function arrive(groupKey, n, cell, ship = null) {
+  const route = ship && ship.route;
+  if (ship && ship.plan && IMMIGRATION.origin[route]) {
+    // Les personnes du navire par qualification : la part qui débarque, la dernière fois tout le reste
+    const left = ship.plan, before = ship.qty + n, byQ = {};
+    let got = 0;
+    for (const q of QS) { byQ[q] = ship.qty <= 1e-6 ? left[q] || 0 : Math.min(left[q] || 0, Math.round((left[q] || 0) * n / before)); got += byQ[q]; }
+    if (got < n) { const take = Math.min(n - got, left.N - byQ.N); byQ.N += take; got += take; }
+    for (const q of QS) left[q] = (left[q] || 0) - byQ[q];
+    const r = settle(route, byQ, cell);
+    const tech = (byQ.T || 0), qual = (byQ.Q || 0);
+    if (groupKey === 'contract') {
+      const C = state.channels.visiwani;
+      state.laborContracts.push({ id: state.nextId++, n: r.n, t: tech, q: qual, deps: r.people - r.n, arriveDay: state.day, endDay: state.day + Math.round(C.years * 365) });
+      addLog(`${fmtP(r.n)} travailleurs sous contrat de Visiwani débarquent${tech ? ` (dont ${fmtP(tech)} technicien${tech > 1 ? 's' : ''} T)` : ''}${qual ? ` (dont ${fmtP(qual)} ouvrier${qual > 1 ? 's' : ''} qualifié${qual > 1 ? 's' : ''} Q)` : ''}, pour ${fmt(C.years)} ans à ${fmt(C.wage * 100)} % du salaire de référence.`);
+    } else addLog(`${fmtP(r.people)} colons de Bahari débarquent (${fmtP(r.actives)} actifs) et rejoignent les fondateurs.`);
+    return;
+  }
+  // Navire parti avant le lot BV4-7 : l'ancien débarquement
   const g = state.groups[groupKey];
   let people = n;
   if (groupKey === 'founders') {
     const C = IMMIGRATION.bahari;
     const actives = Math.round(n * C.activeShare);
     let given = 0;
-    for (const [q, share] of Object.entries(C.mix)) { const k = q === 'N' ? 0 : Math.round(actives * share * fxM('bahariSkilled')); g.actives[q] = (g.actives[q] || 0) + k; given += k; }
+    for (const [q, share] of Object.entries(C.mix)) { const k = q === 'N' ? 0 : Math.round(actives * share); g.actives[q] = (g.actives[q] || 0) + k; given += k; }
     g.actives.N += actives - given;
     addFamily(g, n - actives);
     g.savings += actives * C.savingsPerActive;
     state.debt.reserve += actives * C.savingsPerActive; extIn('immigrants', actives * C.savingsPerActive);
     addLog(`${fmtP(n)} colons de Bahari débarquent (${fmtP(actives)} actifs) et rejoignent les fondateurs.`);
-  } else if (groupKey === 'contract') {
+  } else {
     const deps = Math.round(n * IMMIGRATION.visiwani.dependentsPerWorker);
-    const t = ship ? Math.min(n, ship.techsLeft || 0) : 0; // (navire parti avant le lot R2e : ses techniciens T débarquent d'abord)
+    const t = ship ? Math.min(n, ship.techsLeft || 0) : 0;
     if (ship) ship.techsLeft = (ship.techsLeft || 0) - t;
-    const q = ship ? Math.min(n - t, ship.qualsLeft || 0) : 0; // les ouvriers qualifiés Q du navire débarquent ensuite
+    const q = ship ? Math.min(n - t, ship.qualsLeft || 0) : 0;
     if (ship) ship.qualsLeft = (ship.qualsLeft || 0) - q;
     g.actives.N += n - t - q;
     g.actives.T = (g.actives.T || 0) + t;
@@ -281,14 +401,7 @@ function arrive(groupKey, n, cell, ship = null) {
     people = n + deps;
     const ch = state.channels.visiwani;
     state.laborContracts.push({ id: state.nextId++, n, t, q, deps, arriveDay: state.day, endDay: state.day + Math.round(ch.years * 365) });
-    addLog(`${fmtP(n)} travailleurs sous contrat de Visiwani débarquent${t ? ` (dont ${fmtP(t)} technicien${t > 1 ? 's' : ''} T)` : ''}${q ? ` (dont ${fmtP(q)} ouvrier${q > 1 ? 's' : ''} qualifié${q > 1 ? 's' : ''} Q)` : ''}, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * 100)} % du salaire de référence.`);
-  } else {
-    const C = IMMIGRATION.continent;
-    const actives = Math.round(n * C.activeShare);
-    g.actives.N += actives;
-    addFamily(g, n - actives);
-    g.savings += actives * C.savingsPerActive;
-    state.debt.reserve += actives * C.savingsPerActive; extIn('immigrants', actives * C.savingsPerActive);
+    addLog(`${fmtP(n)} travailleurs sous contrat de Visiwani débarquent, pour ${fmt(ch.years)} ans à ${fmt(ch.wage * 100)} % du salaire de référence.`);
   }
   cell.pop += people;
 }
@@ -325,33 +438,101 @@ function reuniteFamily(lc) {
   lc.gone = true;
   return arriving;
 }
+const deName = o => (/^[AEIOU]/.test(IMMIGRATION.names[o]) ? 'd’' : 'de ') + IMMIGRATION.names[o];
+// Chaque 1er janvier : les années de famine des pays voisins (une chance par pays), qui poussent plus de gens à partir
+function famineYearly() {
+  const I = immigState(), year = gameDate().getUTCFullYear();
+  if (I.famineYear === year) return;
+  I.famineYear = year;
+  I.famine = {};
+  const r = makeRng(state.seed * 7919 + year * 131);
+  for (const c of ['agba', 'aarin', 'miji', 'visiwani']) {
+    if (r() < IMMIGRATION.push.famineChance) { I.famine[c] = true; addLog(`Famine en ${IMMIGRATION.names[c]} cette année : plus de gens songent à partir.`); }
+  }
+}
+// Les réfugiés d'Aarin (1866 à 1870) : des signaux, puis des vagues ; ils passent la frontière face à Aarin, avec ou sans poste, que le canal soit ouvert ou non
+function refugeeCell() {
+  const post = postCell('aarin');
+  if (post) return post;
+  const B = BORDER_COUNTRIES.aarin;
+  const xs = []; for (let x = B.fromX; x <= B.toX; x++) xs.push(x);
+  const mid = (B.fromX + B.toX) / 2;
+  for (const x of xs.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))) { const c = cellAt(x, 0); if (c && isLandCell(c)) return c; }
+  return homeCell();
+}
+function refugeesWeek() {
+  const R = immigState().refugees, year = gameDate().getUTCFullYear(), plan = IMMIGRATION.refugees.byYear;
+  if (R.year !== year) {
+    R.year = year; R.acc = 0;
+    if (plan[year] && !R.logged[year]) {
+      R.logged[year] = true;
+      const post = postCell('aarin');
+      if (year <= 1867) {
+        addLog(`Aarin : des familles passent la frontière au nord, et le grain y renchérit${post ? ` ; le poste de ${cellName(post)} les voit passer` : ' ; sans poste face à Aarin, on ne sait que ce que disent les caravanes'}.`);
+        pushEvent('refugees:' + year, 1, 'Des familles d’Aarin passent la frontière nord : un filet de réfugiés, et des incidents à la frontière.', goTo('interior', 'Immigration'));
+      } else {
+        addLog(`Aarin : la guerre chasse ${fmtP(plan[year])} personnes cette année ; elles passent la frontière nord où elles veulent, avec ou sans poste.`);
+        pushEvent('refugees:' + year, 0, `Réfugiés d’Aarin : environ ${fmtP(plan[year])} personnes passent la frontière nord cette année. Il faut des logements et des vivres.`, goTo('interior', 'Immigration'));
+      }
+    }
+  }
+  R.acc += (plan[year] || 0) / 52;
+  const n = Math.floor(R.acc);
+  if (n < 1) return;
+  R.acc -= n;
+  const cell = refugeeCell(), north = Math.round(n * IMMIGRATION.refugees.staysNorth), south = n - north;
+  const ref = { N: 0.95, Q: 0.05 };
+  const place = (k, c) => { if (k > 0) settle('refugees', { N: Math.round(k * ref.N), Q: k - Math.round(k * ref.N) }, c); };
+  if (north > 0 && !isCapital(cell) && townsAt(cell).length === 0) cell.hamlet = true; // une part reste sur le plateau nord : un hameau
+  place(north, cell);
+  place(south, homeCell());
+  R.total += n;
+  immigState().log.push({ day: state.day, c: 'refugees', n });
+  immigState().note.refugees = (immigState().note.refugees || 0) + n;
+}
+// Un pays qui envoie : à pied (à l'arrivée du poste) ou par mer (un navire quand il y a assez de monde)
+function originWeek(o, parts) {
+  const C = state.channels[o], O = IMMIGRATION.origin[o], I = immigState();
+  const M = originModel(o, parts);
+  if (pathBlock(o)) return;
+  for (const q of QS) C.acc[q] = Math.min((C.acc[q] || 0) + M.rows[q].perYear / 52, M.rows[q].perYear + 1);
+  if (isLandOrigin(o)) {
+    const byQ = {}; let n = 0;
+    for (const q of QS) { byQ[q] = Math.floor(C.acc[q] + 1e-9); C.acc[q] -= byQ[q]; n += byQ[q]; }
+    if (n > 0) {
+      settle(o, byQ, postCell(o));
+      I.note[o] = (I.note[o] || 0) + n;
+    }
+    if (state.week % 4 === 0 && I.note[o] >= 1) { addLog(`${fmtP(I.note[o])} migrants ${deName(o)} sont arrivés ${o === 'irin' ? 'par la route de terre (techniciens et diplômés, avec leur épargne)' : `par le poste face à ${IMMIGRATION.names[o]}`} ces quatre dernières semaines.`); I.note[o] = 0; }
+    return;
+  }
+  if (state.week < C.next) return;
+  const total = QS.reduce((t, q) => t + Math.floor(C.acc[q] + 1e-9), 0);
+  if (total < 10) { C.next = state.week + 1; return; }
+  C.next = state.week + O.everyWeeks;
+  const plan = {}; let n = 0;
+  for (const q of QS) { plan[q] = Math.floor(C.acc[q] + 1e-9); C.acc[q] -= plan[q]; n += plan[q]; }
+  if (o === 'visiwani') {
+    const Q = visiwaniQuota(), capN = Q.n * O.everyWeeks / 52 + 1, capQ = Q.q * O.everyWeeks / 52 + 1;
+    plan.N = Math.min(plan.N, Math.ceil(capN)); plan.Q = Math.min(plan.Q, Math.ceil(capQ)); plan.T = 0; plan.D = 0;
+    n = plan.N + plan.Q;
+    if (n < 1) return;
+    sendPassengers('contractWorkers', n, 'visiwani', plan);
+    return;
+  }
+  sendPassengers('colonists', n, 'bahari', plan);
+  addLog(`Un navire de ${fmtP(n)} colons quitte Bahari${effortOf('bahari') > 0 ? ` (passages payés au niveau ${fmt(effortOf('bahari'))} %)` : ''}.`);
+}
 function immigrate() {
+  ensureChannels();
   const C = state.channels;
-  if (C.bahari.open && state.week >= C.bahari.next) {
-    C.bahari.next = state.week + IMMIGRATION.bahari.everyWeeks;
-    const n = Math.round(IMMIGRATION.bahari.baseShip * attractiveness('bahari').total * (C.bahari.subsidized ? IMMIGRATION.bahari.subsidyBoost : 1) * fxM('bahariShip'));
-    if (n > 0) {
-      if (C.bahari.subsidized) { state.pendingForeign += n * IMMIGRATION.bahari.subsidyPerHead; extOut('foreign', n * IMMIGRATION.bahari.subsidyPerHead); }
-      sendPassengers('colonists', n, 'bahari');
-      addLog(`Un navire de ${fmtP(n)} colons quitte Bahari${C.bahari.subsidized ? ` (passage subventionné : ${fmt(n * IMMIGRATION.bahari.subsidyPerHead)})` : ''}.`);
-    }
-  }
-  if (C.visiwani.open && state.week >= C.visiwani.next) {
-    C.visiwani.next = state.week + IMMIGRATION.visiwani.everyWeeks;
-    const Q = visiwaniQuota(), quarter = Q.n / 4, qualQuarter = Q.q / 4, at = attractiveness('visiwani').total;
-    const n = Math.round(Math.min(quarter, quarter * at)), nq = Math.round(Math.min(qualQuarter, qualQuarter * at));
-    if (n + nq > 0) { sendPassengers('contractWorkers', n + nq, 'visiwani'); state.ships[state.ships.length - 1].qualsLeft = nq; }
-  }
-  // Migrants du continent : spontanés, à pied, par le poste frontière
-  if (C.continent.open && borderDepot()) {
-    C.continent.acc += IMMIGRATION.continent.basePerWeek * attractiveness('continent').total * fxM('continentFlow');
-    const n = Math.floor(C.continent.acc);
-    if (n > 0) {
-      C.continent.acc -= n;
-      arrive('migrants', n, cellOf(borderDepot()));
-      C.continent.total = (C.continent.total || 0) + n;
-    }
-  }
+  famineYearly();
+  const parts = immigrationParts();
+  for (const o of IMMIGRATION.countries) originWeek(o, parts);
+  refugeesWeek();
+  // Journal du pays : les arrivées de 12 mois seulement
+  const I = immigState();
+  if (I.log.length > 400 || (I.log[0] && I.log[0].day < state.day - 400)) I.log = I.log.filter(x => x.day >= state.day - 370);
   // Fin des contrats : retour à Visiwani, sauf renouvellement (seulement pour ceux qui ont un emploi)
   // Les plus anciens gardent leur poste : les postes tenus par des contractuels vont d'abord aux lots arrivés les premiers
   let reunited = 0, families = 0;

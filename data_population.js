@@ -73,7 +73,6 @@ const DISCONTENT = { unemployment: 80, hunger: 100, precarious: 40, rate: 0.05 }
 // ---------- Immigration : canaux ouverts et réglés par l'Intérieur (onglet Réformes) ----------
 // Rien n'arrive par magie : navire au port, ou à pied au poste frontière.
 const IMMIGRATION = {
-  originWage: { bahari: 130, visiwani: 80, continent: 60 }, // salaire d'un manœuvre au pays d'origine
   bahari: { everyWeeks: 13, baseShip: 50, subsidyPerHead: 40, subsidyBoost: 1.6,
             activeShare: 0.25, mix: { N: 0.79, Q: 0.12, T: 0.06, D: 0.03 }, savingsPerActive: 300 }, // 6 % de techniciens (T) // épargne apportée : 3 mois de salaire de base par actif
   // Contractuels : ils n'apportent rien et renvoient chez eux une part de leur salaire (sortie d'or)
@@ -82,8 +81,45 @@ const IMMIGRATION = {
               familyAtRenewal: 2,   // regroupement familial : à son 2e renouvellement, le contractuel fait venir sa famille…
               familyDependents: 3,  // … 3 personnes à charge comme un résident ; il rejoint les migrants et n'envoie plus rien au pays
               quotaMaxShare: 0.1 }, // garde-fou : le quota annuel (N et Q ensemble) ne dépasse pas 10 % de la population
-  continent: { basePerWeek: 2.5, activeShare: 0.25, savingsPerActive: 100 },  // 1 mois de salaire de base par actif
+  continent: { activeShare: 0.25, savingsPerActive: 100 },  // 1 mois de salaire de base par actif (famille des migrants à pied)
   officeStaff: { Q: 1 },  // bureau de l'immigration, dès qu'un canal est ouvert
+
+  // ---- Lot BV4-7 : l'immigration par pays ----
+  // Chaque pays envoie, par an, sa population × un taux de départ × une poussée (écart de salaire, guerre, famine) ; Rasi en capte une part,
+  // au plus maxShare, qui monte avec la promesse (salaire × chance d'emploi), le logement, la sécurité, le réseau et l'effort d'attraction.
+  maxShare: 0.2,
+  countries: ['bahari', 'visiwani', 'agba', 'aarin', 'miji', 'irin'],
+  names: { bahari: 'Bahari', visiwani: 'Visiwani', agba: 'Agba', aarin: 'Aarin', miji: 'Miji', irin: 'Irin' },
+  origin: {
+    // way : 'sea' (navire de passagers) ou 'land' (poste frontière) ; group : groupe de Rasi où ils s'installent ; rate : taux de départ annuel de base
+    // lure : ce que Rasi promet en plus du salaire (la terre pour les colons, une industrie à fonder pour Irin) ; activeShare : part d'actifs de la famille
+    // mix : qualification des actifs (N, Q, T, D) ; savings : épargne apportée par actif ; effortPerHead : coût d'un arrivant au curseur d'effort maximal
+    bahari:   { way: 'sea',  group: 'founders', rate: 0.003,  lure: 1.3, activeShare: 0.25, mix: { N: 0.79, Q: 0.12, T: 0.06, D: 0.03 }, savings: { N: 300, Q: 300, T: 300, D: 300 }, effortPerHead: 50, everyWeeks: 6 },
+    visiwani: { way: 'sea',  group: 'contract', rate: 0.004,  lure: 1,   activeShare: 1,    mix: { N: 0.8, Q: 0.2, T: 0, D: 0 }, savings: { N: 0, Q: 0, T: 0, D: 0 }, effortPerHead: 40, everyWeeks: 13 },
+    agba:     { way: 'land', group: 'migrants', rate: 0.003,  lure: 1,   activeShare: 0.25, mix: { N: 0.94, Q: 0.05, T: 0.01, D: 0 }, savings: { N: 100, Q: 100, T: 100, D: 100 }, effortPerHead: 20 },
+    aarin:    { way: 'land', group: 'migrants', rate: 0.003,  lure: 1,   activeShare: 0.25, mix: { N: 0.93, Q: 0.06, T: 0.01, D: 0 }, savings: { N: 100, Q: 100, T: 100, D: 100 }, effortPerHead: 20 },
+    miji:     { way: 'land', group: 'migrants', rate: 0.003,  lure: 1,   activeShare: 0.25, mix: { N: 0.9, Q: 0.08, T: 0.015, D: 0.005 }, savings: { N: 100, Q: 100, T: 100, D: 100 }, effortPerHead: 20 },
+    // les réfugiés d'Aarin : sans taux de départ (un calendrier), sans épargne
+    refugees: { way: 'land', group: 'migrants', rate: 0, lure: 1, activeShare: 0.25, mix: { N: 0.95, Q: 0.05, T: 0, D: 0 }, savings: { N: 0, Q: 0, T: 0, D: 0 }, effortPerHead: 0 },
+    irin:     { way: 'land', group: 'migrants', rate: 0.0012, lure: 1.4, activeShare: 0.6,  mix: { N: 0, Q: 0.15, T: 0.55, D: 0.3 }, savings: { N: 0, Q: 600, T: 1500, D: 2500 }, effortPerHead: 60 },
+  },
+  // Salaire d'un travailleur au pays d'origine, par qualification (étalon : N à Rasi = 100). Irin et Bahari paient bien leurs T et D ; Visiwani a peu de techniciens.
+  wages: {
+    bahari:   { N: 130, Q: 210, T: 330, D: 520 },
+    visiwani: { N: 80,  Q: 120, T: 180, D: 300 },
+    agba:     { N: 60,  Q: 100, T: 170, D: 280 },
+    aarin:    { N: 55,  Q: 95,  T: 160, D: 260 },
+    miji:     { N: 70,  Q: 120, T: 200, D: 330 },
+    irin:     { N: 150, Q: 230, T: 280, D: 450 },
+  },
+  push: { wageSlope: 0.8, min: 0.4, max: 3, war: 1, famine: 0.8, famineChance: 0.08 }, // poussée = 1 + pente × (promesse ÷ salaire au pays − 1) + guerre (Aarin) + famine
+  network: { per: 5000, max: 0.4 },    // réseau : +1 % de part pour 50 des siens déjà à Rasi, au plus +40 %
+  effort: { boost: 0.8, step: 5 },     // curseur d'effort (0 à 100) : jusqu'à +80 % de la part captée
+  slowUnload: 25,                      // sans quai des voyageurs : passagers débarqués par semaine et par port, sur les quais commerciaux
+  passengerQuay: 200,                  // personnes débarquées par semaine par un quai des voyageurs, sans toucher aux quais commerciaux
+  openMinEffort: 25,                   // politique Ouverte : le curseur ne descend pas sous ce niveau
+  // Réfugiés d'Aarin (V3, 9.2) : signaux dès 1866, puis des vagues ; ils passent la frontière face à Aarin, avec ou sans poste, sans épargne
+  refugees: { byYear: { 1866: 40, 1867: 150, 1868: 500, 1869: 2000, 1870: 2500 }, staysNorth: 0.25 },
 };
 // Logement : les cases d'habitation des colons au débarquement, puis les bourgs (urbanisme) et les camps laissés
 // Phase 3 : le logement léger en bois est une demande intérieure de matériaux, financée par l'épargne des ménages.

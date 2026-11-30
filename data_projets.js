@@ -32,6 +32,18 @@ const PROJECTS = {
     labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 2, max: 2 } },
     effect: { jetty: 60 },
   },
+  // Lot BV4-7 : le quai des passagers. Les navires de colons et de contractuels y débarquent jusqu'à 200 personnes par semaine, sans prendre
+  // la capacité des quais commerciaux ; sans lui, ils débarquent lentement (25 par semaine et par port) sur les quais commerciaux.
+  passengerQuay: {
+    cat: 'ports',
+    name: 'Quai des voyageurs',
+    ministry: 'transport',
+    description: 'Un quai réservé aux passagers, avec abri et bureau d’accueil : il débarque jusqu’à 200 personnes par semaine sans prendre la capacité des quais commerciaux. Il ne sert qu’à la condition d’être bâti sur la case d’un port ou d’un quai sauvage ; sans lui, les navires de colons et de contractuels débarquent lentement (25 personnes par semaine et par port) sur les quais commerciaux.',
+    site: 'coast', repeatable: true,
+    materials: { sawnWood: 40, limestone: 30, tools: 6 },
+    labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 4, max: 3 } },
+    effect: { office: 'passengerQuay' },
+  },
   port: {
     cat: 'ports',
     name: 'Port initial',

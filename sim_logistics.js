@@ -778,7 +778,7 @@ function redirectShip(id, depotId) {
 function anchorageWeek() {
   for (const s of state.ships) {
     if (s.status === 'anchor' && s.anchorDay == null) s.anchorDay = state.day; // navire sans date de mouillage (commission) : le compte commence ici
-    if (s.anchorDay == null || s.land || s.status === 'done' || commissionShip(s)) continue;
+    if (s.anchorDay == null || s.land || s.status === 'done' || commissionShip(s) || GOODS[s.good].migrants) continue; // lot BV4-7 : pas de surestaries pour les navires de passagers
     const free = ANCHORAGE.freeWeeks * 7, age = anchorAgeDays(s);
     if (age >= free + 7) {
       const c = demurrageWeekly(s);
@@ -803,7 +803,26 @@ function unloadAt(P) {
   // Lot R2c : les lots des chantiers saturent le quai ; les vivres passent en tête tant que le pays ne mange pas à sa faim (couverture sous 100 %)
   const hungry = !!state.hh && state.hh.coverage < 1;
   const rank = s => commissionShip(s) ? 0 : ((blocksASite(s.good) && s.owner !== 'private' && !s.forTraders) || (hungry && s.good === 'food') ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
-  const queue = state.ships.filter(s => s.status === 'anchor' && (s.portId || state.port.depotId) === P.depotId).sort((a, b) => rank(a) - rank(b));
+  const here = state.ships.filter(s => s.status === 'anchor' && (s.portId || state.port.depotId) === P.depotId);
+  // Lot BV4-7 : les passagers. Un quai des voyageurs en débarque jusqu'à 200 par semaine sans prendre la capacité des quais commerciaux ;
+  // sans lui, ils débarquent lentement sur les quais commerciaux (25 par semaine et par port, dans la capacité qui reste)
+  { let pax = passengerQuayCap(P), slow = passengerQuaysAt(P) ? 0 : IMMIGRATION.slowUnload;
+    for (const s of here.filter(x => GOODS[x.good].migrants).sort((a, b) => (a.anchorDay ?? 0) - (b.anchorDay ?? 0) || a.id - b.id)) {
+      const g = GOODS[s.good], viaQuay = pax > 0;
+      const n = Math.floor(Math.min(s.qty + 1e-9, viaQuay ? pax : Math.min(slow, cap / g.tons + 1e-9)));
+      if (n <= 0) continue;
+      s.qty -= n;
+      if (viaQuay) pax -= n;
+      else {
+        slow -= n; cap -= n * g.tons;
+        flow('quay', n * g.tons * TRADE_TAX.quayPerTon);
+        if (s.owner === 'state') flow('quayState', n * g.tons * TRADE_TAX.quayPerTon);
+      }
+      arrive(g.migrants, n, cellOf(port), s);
+      if (s.qty <= 1e-6) { s.status = 'done'; addLog(`Le navire ${s.name} a fini de décharger.`); }
+    }
+  }
+  const queue = here.filter(s => !GOODS[s.good].migrants).sort((a, b) => rank(a) - rank(b));
   for (const s of queue) {
     if (cap <= 1e-9) break;
     if (commissionShip(s)) { cap -= unloadCommission(s, cap); continue; }

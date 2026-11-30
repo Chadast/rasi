@@ -295,11 +295,19 @@ function migrateDefenseR13b() {
   const post = state.border ? ' ; l’avant-poste nord est le premier poste frontière' : '';
   addLog(`Défense : le Secrétariat général a un parapheur (besoins non couverts, demandes de relèvement du plafond, nominations des commandants, état de situation) ; les détachements se suivent un par un, ils marchent d’un poste à l’autre et vivent en camp loin des logements${post}.`);
 }
+// Lot BV4-7 : l'immigration par pays. Les canaux de l'ancienne partie deviennent un canal par pays (une seule fois)
+function migrateImmigrationBV47() {
+  const r = ensureChannels();
+  const parts = [];
+  if (r && r.continentOpen) parts.push('le canal du continent ouvert est devenu trois canaux ouverts (Agba, Aarin, Miji : il faut un poste frontière face à chacun)');
+  if (r && r.subsidized) parts.push('les passages payés de Bahari sont devenus un effort d’attraction de 60 %');
+  addLog('Immigration par pays : ' + (parts.length ? parts.join(' ; ') : 'chaque pays voisin a maintenant son canal, son effort et sa page') + '.');
+}
 // Lot BV4-1 : l'identité de la partie (partie en ligne), une seule fois
 function migrateGameUidBV41() {
   if (!state.gameUid) state.gameUid = cloudNewId();
 }
-const SAVE_VERSION = 44; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 45; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -367,6 +375,7 @@ function applyState(s) {
   migrateBuildings();
   migrateFishing();
   if (fromVersion < 44) migrateDistrictsA1(); // lot A1 : caisse et historique de chaque district, taux de l'impôt du district
+  if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur
   hover = selected = null;
   ui.project = null;

@@ -876,7 +876,7 @@ function foreignYearStep(E, P) {
   E.population *= 1 + foreignPopGrowth(gdpPc);
   E.productivityIndex *= 1 + P.productivityGrowth;
   E.year += 1;
-  E.candidatePool = E.population * FOREIGN_GROWTH.candidateShare * clamp(1.8 - gdpPc / 1200, 0.45, 1.8);
+  E.candidatePool = E.population * IMMIGRATION.origin[Object.keys(FOREIGN_PROFILE).find(k => FOREIGN_PROFILE[k] === P)].rate; // lot BV4-7 : les candidats au départ de base, avant la poussée
 }
 // L'économie de chaque pays à la date du jeu : créée comme si elle avait commencé en 1860
 function ensureForeignEconomies() {
@@ -884,7 +884,7 @@ function ensureForeignEconomies() {
   for (const c in FOREIGN_PROFILE) {
     if (state.foreignEconomies[c]) continue;
     const P = FOREIGN_PROFILE[c];
-    const E = { population: COUNTRIES[c].pop1860, productivityIndex: 1, year: START.year, candidatePool: COUNTRIES[c].pop1860 * FOREIGN_GROWTH.candidateShare };
+    const E = { population: COUNTRIES[c].pop1860, productivityIndex: 1, year: START.year, candidatePool: COUNTRIES[c].pop1860 * IMMIGRATION.origin[c].rate };
     for (let i = 0; i < foreignElapsedYears(); i++) foreignYearStep(E, P);
     state.foreignEconomies[c] = E;
   }

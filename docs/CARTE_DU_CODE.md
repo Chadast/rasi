@@ -21,6 +21,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Lot R2d (bon de commande et déploiement du corps) : dans `sim_construction.js`, `orderSingle`, `orderLines`, `orderSync`, `orderCap`, `planAt`, `orderTotals`, `launchOrder` (après `defaultSite`) et `corpsRecord` (relevé hebdomadaire, appelé en fin de `workSites`) ; `WORKS.historyWeeks` dans `data_institutions_publiques.js` ; `orderSheetHtml` dans `ui_sheets.js` (remplace la fiche d'un chantier en préparation, sauf la piste) ; `corpsStateOf` et `corpsDeployHtml` à la fin de `ui_secretariats.js` (page Travaux publics › Corps des ouvriers) ; actions `order-add`, `order-remove`, `launch` et choix de case (`pick.line`) dans `ui_actions.js`, quantité dans `ui_main.js`, cases retenues dessinées dans `ui_map.js`, ligne du journal des choix dans `describeAction` (`sim_journal.js`).
 - Lot R7 (arbres de recherche) : `RESEARCH_SECTORS`, `RESEARCH_TREES`, `RESEARCH_LINKS`, `TECH_NEEDS` et les champs `tree` / `stage` des `TECHS` dans `data_research.js` ; la règle (`techsOfStage`, `stageDone`, `stageBefore`, `openLinks`, `techWaiting`, `techAvailable`) dans `sim_research.js` ; la frise (`techStamp`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`) dans `ui_directions_research.js`, la carte en grand (`techCardHtml(k, true)`) dans `ui_catalog_projects.js`, l'onglet « Arbres » du ministère de la Recherche dans `ui_secretariats.js` (`SECRETARIATS.research`, `researchSector`) ; styles `.frise`, `.tech-stamp.st-*` dans `index.html`.
 - Lot BV4-6 (les 18 arbres de recherche) : `TREE_BASE` et `addTech` (116 recherches nouvelles, effort et durée = base de l'arbre × facteur du palier) puis le remplissage des paliers de `RESEARCH_TREES` dans `data_research.js` ; `higherDoneTech` et `techDoneDay` (une recherche compte si un palier plus haut du même arbre l'est), `laborFactor`, les effets `labor`, `density`, `growth`, `feed`, `milk`, `meatHead`, `forestT`, `rotation` de `techEffects` et `techEffectText` dans `sim_research.js` ; `rawPosts`, `maxOf`, `landPostsN`, `ranchCapacity`, l'atelier et la forêt dans `sim_production.js` ; `forestRotation`, `haPerLogger`, `landCap0` dans `sim_space.js` ; lancement des programmes gardés au 1er janvier dans `launchAnnualPlan` (`sim_plan.js`).
+- Lot BV4-7 (l'immigration par pays) : `IMMIGRATION.origin`, `wages`, `push`, `network`, `effort`, `refugees` (`data_population.js`) ; `originModel`, `originWeek`, `settle`, `arrive`, `postCell`, `passengerQuayCap`, `refugeesWeek` (`sim_population.js`) ; débarquement des passagers dans `unloadAt` (`sim_logistics.js`) ; projet `passengerQuay` (`data_projets.js`) ; page Intérieur › Immigration (`ui_summaries.js`).
 - Lot R8 (administration, logement en briques, plafonds, réserve) : partie 1 : `ADMIN_CONSUMPTION` (`data_institutions_publiques.js`), `adminWeek` (`sim_finance.js`, avant `payAndCollect`, étape `adminWeek` de `tick`), ligne « Achats de l'administration » dans `opexLine` (`ui_bureaux.js`) ; partie 2 : `HOUSING.durable` (`data_population.js`), `urbanCell` et les places en briques dans `housingWeek` (`sim_households.js`, `state.placesDurable`), page Logement dans `housingHtml` (`ui_economy.js`) ; partie 3 : `RESEARCH_CAP`, `RESERVE_CAP` (`data_institutions_publiques.js`), `annualCapCfg` et suivantes, `annualCapsWeek` (`sim_finance.js`), plafond de la recherche dans `researchWeek` et `startProgram` (`sim_research.js`), `annualCapsHtml` et `capCardHtml` (`ui_finance.js`), `worksCapLink` (`ui_secretariats.js`), `migrateCapsR8` (`sim_save.js`, version 32) ; partie 4 (nouveaux fichiers `sim_reserve.js` et `ui_reserve.js`, après `sim_research.js` et `ui_economy.js` dans `SCRIPTS`) : `RESERVE` (`data_institutions_publiques.js`), l'agence et `RESERVE_GOODS`, `RESERVE_STORE_TYPES`, gabarits `reserveStore_*` (`data_projets.js`, rangés avec les entrepôts dans `data_construction.js`), règles de site et d'achèvement dans `siteError` et `completeProject` (`sim_construction.js`), `reserveReleaseWeek` et `reserveBuyWeek` (étapes de `tick`), déchargement des cargaisons de la réserve dans `unloadAt` (`sim_logistics.js`), dossier `reserveImport` (`sim_government.js`), alerte (`sim_alerts.js`), flux `reserveSales` (`payAndCollect`, `pendingNet`), page `reserveHtml` (Commerce › Réserve stratégique), `migrateReserveR8` (version 33).
 - Lot R2g (navires et quais) : `ANCHORAGE` (`data_freight_logistique_commerce_prix.js`) ; `siteHold`, `freeStockLogi`, `freeStock` (`sim_logistics.js`, un chantier garde son matériau) ; `anchorageWeek`, `redirectShip`, `sendShip`, `portWaitWeeks`, `demurrageWeekly`, `payDemurrage` (`sim_logistics.js`, après `unloadPort`) ; `state.demurrage`, `migrateAnchorageR2g` (`sim_save.js`, version 37) ; `anchorWhy`, `anchorageCell`, `shipsHtml` (`ui_panels.js`), le tableau des ports (`ui_contracts.js`) et l'événement `data-redirect` (`ui_main.js`).
 - Lot R2f (petits ordres, outils, charrettes au besoin) : ordre par tonnes dans `transportGoods`, attente par entrepôt (`waitCartWeeks`, `waitT`), `transportWeek` et `transportHtml` (`sim_logistics.js`), `NATIONAL_TRANSPORT.clearWeeks` (`data_institutions_publiques.js`), `state.snt.plan` ; outils : `toolTripWeeks`, `toolStockWeeks` et la cible d'outils de `stockTargets` (`sim_logistics.js`, plus de licence pour les outils dans `logistics`) ; `migrateCartsR2f` (`sim_save.js`, version 35).
@@ -37,7 +38,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | Fichier | Lignes | Contenu |
 |---|---|---|
 | `data_core.js` | 24 | données de base : constantes de temps (semaines, marche) et départ de 1860 (date, stock de départ). |
-| `data_population.js` | 114 | données de la population : salaires, ménages, groupes (Fondateurs, contractuels, migrants), corps des ouvriers, mécontentement, immigration, logement, qualifications et camps. |
+| `data_population.js` | 155 | données de la population : salaires, ménages, groupes (Fondateurs, contractuels, migrants), corps des ouvriers, mécontentement, immigration, logement, qualifications et camps. |
 | `data_production.js` | 213 | données de production : biens (GOODS), entreprises publiques, secteur privé, friches, agrandissements, effectifs, demande de la construction, comptes annuels, répartition du dividende, sites et tampons. |
 | `data_diplomatie_exterieur.js` | 154 | données de l'extérieur : marchés et pays voisins, demande extérieure, transit, missions, prêteurs, prêts, accords commerciaux, renouvellements et négociation. |
 | `data_freight_logistique_commerce_prix.js` | 192 | données de logistique et de commerce : charrettes et entrepôts, routes et fret, douane, exportations, commerçants, prix intérieurs, Société nationale de distribution, importations et ports. |
@@ -65,7 +66,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_government.js` | 679 | gouvernement : postes pourvus, fondation des ministères, ministres, sièges, portefeuilles, recommandations, dossiers. |
 | `sim_construction.js` | 674 | construction : file des chantiers des Travaux publics, camps, lancement, avancement, ouvriers et matériaux des chantiers. |
 | `sim_roads.js` | 204 | pistes et routes : tracé, segments d'une journée, camps mobiles, fronts de chantier. |
-| `sim_population.js` | 466 | population : santé, fièvres, naissances et décès, immigration et passagers, où vivent les gens. |
+| `sim_population.js` | 650 | population : santé, fièvres, naissances et décès, immigration par pays (candidats, part captée, chemin, passagers, quai des voyageurs, réfugiés), où vivent les gens. |
 | `sim_households.js` | 394 | ménages : revenus, panier, épargne, indépendants, répartition des actifs, logement et places. |
 | `sim_market.js` | 896 | marchés : ventes par produit, Société nationale de distribution, entreprises publiques (trésorerie, invendus), commerçants, panier et salaires, prix intérieurs, demande projetée des matériaux de construction. |
 | `sim_districts.js` | 185 | districts (lot A1) : territoire coupé au fleuve (rives, `districtTerritory`), caisse et relevés mensuels, impôt du district, extensions de marché bâties par le district, étape `districtsWeek`, alerte, migration 44. |
@@ -102,7 +103,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_enterprises_trade.js` | 356 | interface : fiches d'entreprises, pays et marchés, commerçants, veille économique, entrepôts, politique commerciale, vocations. |
 | `ui_contracts.js` | 252 | interface : contrats entre États en cartes, suivi, synthèses des transports et du commerce. |
 | `ui_labor_goods.js` | 303 | interface : listes de projets, marché du travail, emploi (4 vues), demande de la construction, bilan par bien. |
-| `ui_summaries.js` | 211 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
+| `ui_summaries.js` | 299 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
 | `ui_catalog_projects.js` | 284 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
 | `ui_sheets.js` | 156 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
 | `ui_cloud.js` | 80 | interface : volet « En ligne » (connexion par lien e-mail, sauvegardes en ligne). |
@@ -119,9 +120,9 @@ Sections : Étalon et temps ; Départ (1860).
 
 Déclarations : `WEEKS_PER_MONTH`, `WEEKS_PER_YEAR`, `WALK_KM_PER_DAY`, `START`, `START_STOCK`, `TECH_IDLE_WEEKS`.
 
-### `data_population.js` (114 lignes)
+### `data_population.js` (155 lignes)
 
-Sections : Ménages et commerçants (agrégés) ; Population en groupes et marché du travail (jalon 8) ; Immigration : canaux ouverts et réglés par l'Intérieur (onglet Réformes).
+Sections : Ménages et commerçants (agrégés) ; Population en groupes et marché du travail (jalon 8) ; Immigration par pays (lot BV4-7) : candidats, salaires, part captée, chemin, quai des voyageurs, réfugiés.
 
 Déclarations : `WAGES`, `HOUSEHOLDS`, `DEMOGRAPHY`, `GROUP_DEFS`, `START_GROUPS`, `CORPS_START`, `DISCONTENT`, `IMMIGRATION`, `HOUSING`, `QUALIFICATIONS`, `CAMP`, `GROUPS`.
 
@@ -243,11 +244,11 @@ Sections : Pistes.
 
 Déclarations : `stepKm`, `isMountain`, `roadCross`, `shortestPath`, `roadPoints`, `defaultRoadEnd`, `planRoad`, `segmentSpec`, `routeDaysWithRoad`, `launchRoad`, `moveFront`, `finishSegment`, `updateRoad`, `GDP_PARTS`, … (15 au total).
 
-### `sim_population.js` (466 lignes)
+### `sim_population.js` (650 lignes)
 
-Sections : Santé (phase 6) ; Démographie (lot R6) ; Chefs d'entreprise (phase 6) ; Immigration (jalon 8) ; Où vivent les gens (Spin V3, lot 1).
+Sections : Santé (phase 6) ; Démographie (lot R6) ; Chefs d'entreprise (phase 6) ; Immigration par pays (lot BV4-7) ; Où vivent les gens (Spin V3, lot 1).
 
-Déclarations : `healthFactorAt`, `removeFromGroups`, `removePeopleAt`, `healthCoverage`, `feverPlaces`, `healthMonth`, `healthSummary`, `ETHNICITIES`, `vacancies`, `attractiveness`, `sendPassengers`, `IMMIGRATION_SHIP`, `arrive`, `removePeople`, … (23 au total).
+Déclarations : `healthFactorAt`, `removeFromGroups`, `removePeopleAt`, `healthCoverage`, `feverPlaces`, `healthMonth`, `healthSummary`, `ETHNICITIES`, `vacancies`, `immigPolicy`, `ensureChannels`, `originModel`, `pathBlock`, `postCell`, `passengerQuayCap`, `settle`, `originWeek`, `refugeesWeek`, `sendPassengers`, `IMMIGRATION_SHIP`, `arrive`, `removePeople`, … (23 au total).
 
 ### `sim_households.js` (394 lignes)
 
@@ -405,11 +406,11 @@ Sections : Marché du travail : offre, demande, postes vacants, par qualificatio
 
 Déclarations : `archiveProjectsHtml`, `projectList`, `workforceTable`, `laborMarket`, `EMP_GROUPS`, `EMP_SECTORS`, `gdpPtype`, `employment`, `laborDiagnosis`, `empOverviewHtml`, `empSkillsHtml`, `empBlocked`, `empCells`, `empEmployersHtml`, … (23 au total).
 
-### `ui_summaries.js` (211 lignes)
+### `ui_summaries.js` (299 lignes)
 
 Sections : Intérieur : population, chômage, logement, immigration ; Relations extérieures : missions, offres, relations.
 
-Déclarations : `unemploymentRate`, `interiorSummary`, `offerState`, `offerGain`, `knownLimitsText`, `offerCard`, `foreignSummary`, `channelCardHtml`, `immigrationReforms`, `worksSummary`, `BUREAU_VIEWS`, `BUREAU_REFORMS`.
+Déclarations : `unemploymentRate`, `interiorSummary`, `offerState`, `offerGain`, `knownLimitsText`, `offerCard`, `foreignSummary`, `countryStateHtml`, `channelCardHtml`, `countryTableHtml`, `immigrationTableHtml`, `refugeesHtml`, `immigrationReforms`, `worksSummary`, `BUREAU_VIEWS`, `BUREAU_REFORMS`.
 
 ### `ui_catalog_projects.js` (284 lignes)
 

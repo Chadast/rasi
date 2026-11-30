@@ -107,7 +107,6 @@ for (const c in FOREIGN_PROFILE) {
 // Évolution : la population suit le PIB par habitant (tranches), le PIB par habitant suit la productivité
 const FOREIGN_GROWTH = {
   populationByGdp: [[250, 0.018], [500, 0.014], [1000, 0.011], [1800, 0.008], [Infinity, 0.006]], // [PIB par habitant au plus, croissance annuelle]
-  candidateShare: 0.012,   // part de la population qui pourrait émigrer (donnée affichée ; les canaux de Rasi ne changent pas dans ce lot)
 };
 const DEMAND = {
   // Consommation de référence par habitant et par an (t ; briques en milliers, outils et biens de consommation en caisses ; bœufs en têtes)

@@ -264,7 +264,7 @@ const FOUNDING = {
 // encore n'apparaît pas (elle arrive avec son lot), et un choix qui n'a plus qu'une option n'est pas proposé. Aucune option ne
 // touche au mécontentement (il attend la sociologie). Les choix retirés d'une partie antérieure : migrateFoundingChoices (sim.js).
 // Clés d'effet (une option n'a que celles qui la concernent) :
-//  multiplicateurs : endowment (dotation), bahariShip, continentFlow (arrivants), bahariSkilled (part des Q, T, D parmi les colons),
+//  multiplicateurs : endowment (dotation),
 //    indepYield (récolte des indépendants), loggingOutput, forestDepletion, fishRegrowth ;
 //  additions : attract (attractivité de tous les canaux), compensationPerHa (indemnité par hectare d'emprise d'un nouveau site),
 //    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (1 : quotas tenus par des gardes-pêche), fishRest (1 : repos d'octobre),
@@ -300,9 +300,9 @@ const FOUNDING_CHOICES = {
       egalite:    { name: 'Égalité', text: 'Quand les emplois manquent, chaque groupe en reçoit à proportion de ses actifs. La terre des indépendants reste aux fondateurs, puis aux migrants.', jobOrder: 'equal' },
     } },
     immigration: { name: 'Politique d’immigration', default: 'choisie', options: {
-      choisie:   { name: 'Choisie', text: 'Chaque canal d’immigration s’ouvre ou se ferme à la main, avec ses réglages.' },
-      ouverte:   { name: 'Ouverte', text: 'Attractivité +0,1 sur tous les canaux ; les navires de colons de Bahari arrivent 20 % plus pleins.', attract: 0.1, bahariShip: 1.2 },
-      qualifiee: { name: 'Qualifiée', text: 'Deux fois plus de Q, T et D parmi les colons de Bahari ; deux fois moins de migrants du continent.', bahariSkilled: 2, continentFlow: 0.5 },
+      choisie:   { name: 'Choisie', text: 'Chaque pays s’ouvre ou se ferme à la main, avec son effort d’attraction.' },
+      ouverte:   { name: 'Ouverte', text: 'Tous les pays sont ouverts, avec au moins 25 % d’effort d’attraction ; il faut toujours un port (quai) ou un poste frontière face au pays.' },
+      qualifiee: { name: 'Qualifiée', text: 'Plus aucun ouvrier N n’est accepté, ni de personne qui vient à pied d’Agba, d’Aarin ou de Miji ; Bahari, Visiwani (Q seulement) et Irin restent ouverts.' },
     } },
     // Régime foncier (venu de l'Agriculture) : comment on tient la terre ; il absorbe les « terres déjà occupées »
     foncier: { name: 'Régime foncier', default: 'domaine', options: {
@@ -364,7 +364,7 @@ const MANDATE = [
   { when: 'An 5', what: 'La moitié des terres agricoles des zones administrées titrées' },
   { when: 'An 10', what: 'Recettes propres couvrant 70 % du budget ordinaire', check: 'ownRevenue', year: 10 },
   { when: 'Permanent', what: 'Neutralité dans les conflits voisins ; milice seulement' },
-  { when: 'Dès 1869', what: 'Accueil des réfugiés selon un quota de la commission' },
+  { when: 'De 1866 à 1870', what: 'Réfugiés d’Aarin à la frontière nord : leur nombre suit le calendrier, avec ou sans poste, et il faut les loger et les nourrir' },
   { when: '1880', what: 'Lancement de la constituante' },
 ];
 // Socle obligatoire : les quatre projets d'ancrage du territoire
@@ -418,6 +418,8 @@ const OFFICE_TYPES = {
   cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
   civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
   dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, noCoverage: true },
+  // Quai des voyageurs (BV4-7) : débarque 200 personnes par semaine au port de sa case (IMMIGRATION.passengerQuay)
+  passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
 // Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
 const START_OFFICES = ['prefecture', 'police'];
@@ -661,7 +663,7 @@ const MINISTRIES = {
   interior: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Population', ['Groupes de population']]]],
     ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Districts', ['@fn:districts']], ['Où vivent les gens', ['@fn:residence']], ['Logement', ['Logement']]]],
-    ['Immigration', [['Attractivité', ['Attractivité']], ['Canaux', ['@reforms']]]],
+    ['Immigration', [['Attractivité', ['Attractivité']], ['Pays', ['@reforms']]]],
     ['Police', [['Police', ['@fn:police']]]],
   ],
   foreign: [

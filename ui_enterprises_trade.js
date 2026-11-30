@@ -127,7 +127,8 @@ function countriesHtml() {
     const C = COUNTRIES[c], P = FOREIGN_PROFILE[c], m = foreignMetrics(c), cap = captureShare(c), M = MARKETS[c], known = countryKnown(c);
     html += `<div class="card"><h4>${M.name}<small>${C.position} ; ${C.role}${C.areaKm2 ? ` ; ${fmt(C.areaKm2)} km²` : ''} · route ${routeOpen(c) ? 'ouverte' : '<span class="warn">fermée</span>'}${c === 'aarin' && !aarinOpen() ? ' (guerre)' : ''}${c === 'irin' ? ' (par la terre, avec un accord de transit)' : ''}</small></h4>`;
     html += `<p>${P.text}</p>`;
-    html += `<table>${row('Population', `${fmtP(m.population)} <small>(+${fmt(m.growth * 100)} % par an ; ${fmtP(m.candidatePool)} candidats possibles au départ)</small>`)}`
+    html += `<table>${row('Population', `${fmtP(m.population)} <small>(+${fmt(m.growth * 100)} % par an)</small>`)}`
+      + `${row('Départs vers Rasi', (() => { ensureChannels(); const O = IMMIGRATION.origin[c], om = originModel(c), blk = pathBlock(c); return `${fmtP(m.population * O.rate)} candidats au départ par an avant la poussée, ${fmtP(om.year)} que Rasi capte aujourd’hui (${fmt(om.share * 100)} % des candidats)${blk ? ` <small class="warn">(${blk})</small>` : ''} <small>${goBtn('Immigration', 'interior', 'Immigration')}</small>`; })())}`
       + `${row('PIB', `${fmt(m.gdp)} <small>(${fmt(m.gdpPerCapita)} par habitant ; la productivité croît de ${fmt(m.productivityGrowth * 100)} % par an)</small>`)}`
       + `${row('Cheptel', `${fmtP(m.herd)} têtes <small>(${fmt(P.livestockPerCapita * 100)} têtes pour 100 habitants en 1860, grandit avec la viande consommée ; mange ${fmt(m.herdFoodT)} t de vivres par an, soit ${fmt(m.herdFoodT / Math.max(1, countryDemandParts(c, 'food').need) * 100)} % de sa demande de vivres)</small>`)}`
       + `${row('Part captable par Rasi', `${fmt(cap.share * 100)} % <small>(base ${fmt(cap.base * 100)} %)</small>`)}</table>`;

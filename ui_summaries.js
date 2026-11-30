@@ -31,13 +31,7 @@ function interiorSummary() {
   html += '</table>' + note(`Les salariés travaillent pour l’administration, les entreprises publiques ou le corps des Travaux publics ; les contractuels passent en premier, ils viennent pour un emploi. Les indépendants vivent des terres et ateliers autour des lieux habités (${fmtP(independentSlots())} places : capitale, bourgs, hameaux). Les autres actifs sont au chômage : ni salaire, ni impôt ; ils vivent sur l’épargne de leur groupe.`);
   html += demographyHtml();
   // Attractivité
-  html += '<div class="cols"><div><h3>Attractivité</h3><table class="grid"><tr><th>Origine</th><th>Postes vacants</th><th>Salaire</th><th>Logement</th><th>Sécurité</th><th>Total</th></tr>';
-  for (const [o, label] of [['bahari', 'Bahari (colons)'], ['visiwani', 'Visiwani (contrats)'], ['continent', 'Continent (migrants)']]) {
-    const a = attractiveness(o);
-    html += `<tr><td>${label}</td>${['jobs', 'wage', 'housing', 'security'].map(k => `<td>${fmt(a.parts[k] * 100)} %</td>`).join('')}<td><b>${fmt(a.total * 100)} %</b></td></tr>`;
-  }
-  html += '</table>' + note('100 % : attractivité moyenne. Postes vacants face aux chômeurs ; salaire d’un manœuvre ici face à son pays ; logements libres face à l’habitat précaire ; couverture administrative et calme des groupes.') + '</div>';
-  html += '</div>';
+  html += '<h3>Attractivité</h3>' + immigrationTableHtml();
   html += housingHtml();
   return html;
 }
@@ -198,40 +192,85 @@ function foreignSummary() {
   return html;
 }
 
-// Onglet Réformes de l'Intérieur : ouvrir et régler les canaux d'immigration
-// Un canal d'immigration en carte (format du catalogue des chantiers) : titre, attractivité, résumé court.
-// Un clic l'ouvre en grand, sur fond flou, avec le détail et les réglages (case à cocher, champs).
+// Onglet Canaux de l'Intérieur (lot BV4-7) : un pays, une carte. Chaque carte dit où en est le chemin (navire et quai, poste frontière), ce que le pays envoie,
+// ce que Rasi en capte et ce que l'effort d'attraction coûte. Un clic l'ouvre en grand, avec les réglages.
+const arrivals12 = c => immigState().log.filter(x => x.c === c && x.day >= state.day - 365).reduce((t, x) => t + x.n, 0);
+const immigrationPolicyName = () => FOUNDING_CHOICES.interior.immigration.options[immigPolicy()].name;
+function countryStateHtml(o) {
+  const blk = pathBlock(o);
+  return blk ? `<span class="warn">${blk}</span>` : 'chemin ouvert';
+}
 function channelCardHtml(ch, full = false) {
-  const C = state.channels[ch];
-  const chk = (field, label) => `<label><input type="checkbox" data-channel="${ch}" data-field="${field}" ${C[field] ? 'checked' : ''}> ${label}</label>`;
+  ensureChannels();
+  const C = state.channels[ch], O = IMMIGRATION.origin[ch], M = originModel(ch), pol = immigPolicy();
+  const closedByPolicy = pol === 'qualifiee' && isLandOrigin(ch) && ch !== 'irin';
   const num = (field, min, max, step, value) => `<input type="number" min="${min}" max="${max}" step="${step}" value="${value}" data-channel="${ch}" data-field="${field}" class="small">`;
-  const att = fmt(attractiveness(ch).total * 100) + ' %';
-  const names = { bahari: 'Colons de Bahari', visiwani: 'Travailleurs sous contrat de Visiwani', continent: 'Migrants du continent' };
-  const head = `<b>${names[ch]}</b><br><small>attractivité ${att} · ${C.open ? 'canal ouvert' : '<span class="warn">fermé</span>'}</small>`;
-  let desc, controls;
-  if (ch === 'bahari') {
-    desc = `Un navire de colons tous les ${fmt(IMMIGRATION.bahari.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines) : des familles, ${fmt(IMMIGRATION.bahari.activeShare * 100)} % d’actifs, surtout N, des Q et quelques D. Environ ${fmtP(IMMIGRATION.bahari.baseShip)} personnes par navire à attractivité moyenne. Ils rejoignent les fondateurs.`;
-    controls = `${chk('open', 'Canal ouvert')}<br>${chk('subsidized', `Passage subventionné : ${fmt(IMMIGRATION.bahari.subsidyPerHead)} par personne, ${fmt((IMMIGRATION.bahari.subsidyBoost - 1) * 100)} % de colons en plus`)}`;
-  } else if (ch === 'visiwani') {
-    desc = `Des hommes seuls, N, et si vous le demandez des ouvriers qualifiés Q, recrutés par lots tous les trois mois (une semaine de mer). Ils repartent à la fin du contrat, sauf renouvellement. Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur. Ils sont embauchés après les résidents (fondateurs, puis migrants). À leur ${fmt(IMMIGRATION.visiwani.familyAtRenewal)}e renouvellement, ils font venir leur famille (${fmt(IMMIGRATION.visiwani.familyDependents)} personnes à charge chacun), deviennent résidents et n’envoient plus rien au pays.${state.reunitedTotal ? ` Déjà ${fmtP(state.reunitedTotal)} regroupés.` : ''}`;
-    controls = `${chk('open', 'Canal ouvert')}<br>Quota ${num('quotaPerYear', 0, 400, 10, C.quotaPerYear)} ouvriers N par an · ouvriers qualifiés Q ${num('qualPerYear', 0, IMMIGRATION.visiwani.qualPerYearMax, 1, C.qualPerYear || 0)} par an · durée ${num('years', 2, 3, 1, C.years)} ans · salaire ${num('wage', 100, 200, 5, Math.round(C.wage * 100))} % de l’étalon<br>${chk('renew', 'Renouveler les contrats de ceux qui ont un emploi')}<br><small class="${visiwaniQuota().capped ? 'warn' : ''}">Quota total (N et Q) plafonné à ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population : ${fmtP(visiwaniQuota().max)} par an aujourd’hui${visiwaniQuota().capped ? ` ; arrivées ramenées à ${fmtP(visiwaniQuota().n)} N et ${fmtP(visiwaniQuota().q)} Q` : ''}.</small>`;
-  } else {
-    desc = `Des familles Wakulima, spontanées, à pied par la frontière nord : ${fmt(IMMIGRATION.continent.activeShare * 100)} % d’actifs N, beaucoup de personnes à charge. Environ ${fmtP(IMMIGRATION.continent.basePerWeek * WEEKS_PER_MONTH)} par mois à attractivité moyenne.${borderDepot() ? '' : ' <span class="warn">Il faut d’abord un poste frontière (l’avant-poste nord).</span>'}`;
-    controls = chk('open', 'Frontière ouverte aux migrants');
-  }
-  const text = `<p>${desc}</p>` + (full ? `<p>${controls}</p>` : '');
+  const chk = (field, label) => `<label><input type="checkbox" data-channel="${ch}" data-field="${field}" ${C[field] ? 'checked' : ''}> ${label}</label>`;
+  const head = `<b>${IMMIGRATION.names[ch]}</b><br><small>${countryOpen(ch) ? 'ouvert' : '<span class="warn">fermé</span>'} · effort ${fmt(effortOf(ch))} % · ${fmtP(M.year)} attendus par an · ${fmtP(arrivals12(ch))} arrivés en 12 mois</small>`;
+  let desc;
+  if (ch === 'bahari') desc = `Des familles de colons (${fmt(O.activeShare * 100)} % d’actifs, surtout N, des Q, T et D), par navire de passagers environ toutes les ${fmt(O.everyWeeks)} semaines (traversée de ${fmt(leadWeeks('bahari'))} semaines). Ils rejoignent les fondateurs et apportent ${fmt(O.savings.N)} d’épargne par actif. Rasi promet la terre à défricher : ${fmt((O.lure - 1) * 100)} % de salaire espéré en plus.`;
+  else if (ch === 'visiwani') desc = `Des hommes seuls sous contrat, N et, si vous le demandez, ouvriers qualifiés Q, par navire de passagers tous les trois mois. Le quota du joueur est un plafond ; les candidats suivent l’écart de salaire. Ils repartent à la fin du contrat, sauf renouvellement ; à leur ${fmt(IMMIGRATION.visiwani.familyAtRenewal)}e renouvellement, ils font venir leur famille (${fmt(IMMIGRATION.visiwani.familyDependents)} personnes à charge chacun), deviennent résidents et n’envoient plus rien au pays.${state.reunitedTotal ? ` Déjà ${fmtP(state.reunitedTotal)} regroupés.` : ''} Le supplément de salaire au-delà de ${fmt(WAGES.N)} est payé par l’Intérieur.`;
+  else if (ch === 'irin') desc = `Peu de gens, surtout des techniciens (T) et des diplômés (D), par la route de terre quand elle est ouverte (poste frontière et accord de transit). Ils apportent une épargne élevée (${fmt(O.savings.T)} par T, ${fmt(O.savings.D)} par D), qui entre en or. Leurs sociétés ne se créent pas encore.`;
+  else desc = `Des familles Wakulima, à pied, seulement par le poste frontière qui fait face à ${IMMIGRATION.names[ch]} (l’avant-poste nord ou un poste bâti) : ${fmt(O.activeShare * 100)} % d’actifs, presque tous N, beaucoup de personnes à charge, ${fmt(O.savings.N)} d’épargne par actif.`;
+  const sea = O.way === 'sea';
+  const how = sea ? ` Ils débarquent au quai des voyageurs (${fmt(IMMIGRATION.passengerQuay)} par semaine) ou, sans lui, lentement sur les quais commerciaux (${fmt(IMMIGRATION.slowUnload)} par semaine et par port).` : '';
+  const effortLine = `Effort d’attraction (recruteurs, passages payés, guides) <input type="number" min="${pol === 'ouverte' ? IMMIGRATION.openMinEffort : 0}" max="100" step="${IMMIGRATION.effort.step}" value="${effortOf(ch)}" data-imm="${ch}" data-field="effort" class="small"> % <small>: jusqu’à +${fmt(IMMIGRATION.effort.boost * 100)} % de la part captée (au plus ${fmt(IMMIGRATION.maxShare * 100)} % des candidats) ; ${fmt(O.effortPerHead)} par arrivant à 100 %, payés à l’étranger par le Trésor${pol === 'ouverte' ? ` ; la politique Ouverte garde au moins ${fmt(IMMIGRATION.openMinEffort)} %` : ''}.</small>`;
+  let controls = `<label><input type="checkbox" data-imm="${ch}" data-field="open" ${countryOpen(ch) ? 'checked' : ''} ${pol === 'ouverte' || closedByPolicy ? 'disabled' : ''}> Canal ouvert</label>${pol === 'ouverte' ? ' <small>(la politique Ouverte ne laisse rien fermé)</small>' : closedByPolicy ? ' <small>(fermé par la politique Qualifiée : pas d’arrivée à pied de manœuvres)</small>' : ''}<br>${effortLine}`;
+  if (ch === 'visiwani') controls += `<br>Quota ${num('quotaPerYear', 0, 400, 10, C.quotaPerYear)} ouvriers N par an · ouvriers qualifiés Q ${num('qualPerYear', 0, IMMIGRATION.visiwani.qualPerYearMax, 1, C.qualPerYear || 0)} par an · durée ${num('years', 2, 3, 1, C.years)} ans · salaire ${num('wage', 100, 200, 5, Math.round(C.wage * 100))} % de l’étalon<br>${chk('renew', 'Renouveler les contrats de ceux qui ont un emploi')}<br><small class="${visiwaniQuota().capped ? 'warn' : ''}">Quota total (N et Q) plafonné à ${fmt(IMMIGRATION.visiwani.quotaMaxShare * 100)} % de la population : ${fmtP(visiwaniQuota().max)} par an aujourd’hui${visiwaniQuota().capped ? ` ; arrivées ramenées à ${fmtP(visiwaniQuota().n)} N et ${fmtP(visiwaniQuota().q)} Q` : ''}.</small>`;
+  const text = `<p>${desc}${how}</p><p><b>Chemin</b> : ${countryStateHtml(ch)}.</p>` + (full ? `<p>${controls}</p>` + countryTableHtml(ch, M) : '');
   const card = catalogCard('channel:' + ch, head, text, '', full);
-  return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="channel:${ch}" title="Cliquer pour régler ce canal">`);
+  return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="channel:${ch}" title="Cliquer pour régler ce pays">`);
+}
+// Le tableau d'un pays par qualification : salaire au pays, ce que Rasi promet, chômage, attrait, part captée, arrivées attendues
+function countryTableHtml(o, M = originModel(o)) {
+  let html = '<table class="grid"><tr><th>Qualification</th><th>Salaire au pays</th><th>Espéré à Rasi</th><th>Chômage à Rasi</th><th>Poussée</th><th>Attrait</th><th>Part captée</th><th>Attendus par an</th></tr>';
+  for (const q of QS) {
+    const r = M.rows[q];
+    if (!(IMMIGRATION.origin[o].mix[q] > 0)) continue;
+    html += `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmt(r.home)}</td><td>${fmt(r.promise)}</td><td>${fmt(r.u * 100)} %</td><td>×${(Math.round(r.push * 10) / 10).toString().replace('.', ',')}</td><td>${fmt(r.att * 100)} %</td><td>${r.barred ? '<span class="warn">fermé (Qualifiée)</span>' : fmt(r.share * 100) + ' %'}</td><td>${fmtP(r.perYear)}</td></tr>`;
+  }
+  return html + '</table>';
+}
+// Page Attractivité : tous les pays, une ligne par pays
+function immigrationTableHtml() {
+  ensureChannels();
+  const parts = immigrationParts();
+  let html = `<table class="grid"><tr><th>Pays</th><th>Chemin</th><th>Effort</th><th>Salaire d’un N au pays</th><th>Espéré à Rasi (N)</th><th>Chômage N</th><th>Attrait (N)</th><th>Part captée</th><th>Candidats par an</th><th>Attendus par an</th><th>Arrivés en 12 mois</th></tr>`;
+  for (const o of IMMIGRATION.countries) {
+    const M = originModel(o, parts), r = M.rows.N.barred || !IMMIGRATION.origin[o].mix.N ? M.rows.T : M.rows.N, ref = r === M.rows.N ? 'N' : 'T';
+    html += `<tr><td><b>${IMMIGRATION.names[o]}</b>${M.war ? ' <small class="warn">(guerre)</small>' : ''}${M.famine ? ' <small class="warn">(famine)</small>' : ''}</td><td>${countryStateHtml(o)}</td><td>${fmt(effortOf(o))} %</td><td>${fmt(r.home)}${ref === 'T' ? ' <small>(T)</small>' : ''}</td><td>${fmt(r.promise)}</td><td>${fmt(r.u * 100)} %</td><td>${fmt(r.att * 100)} %</td><td>${fmt(M.share * 100)} %</td><td>${fmtP(M.pop * IMMIGRATION.origin[o].rate)}</td><td><b>${fmtP(M.year)}</b></td><td>${fmtP(arrivals12(o))}</td></tr>`;
+  }
+  html += '</table>';
+  html += note(`Logement ${fmt(parts.housing * 100)} % et sécurité ${fmt(parts.security * 100)} % pèsent pour moitié dans l’attrait ; l’autre moitié est la promesse : le salaire d’embauche de Rasi × la chance d’y trouver un emploi (1 − le chômage de la qualification), comparé au salaire du pays. Le détail par qualification est sur la carte de chaque pays (Canaux). Rasi capte au plus ${fmt(IMMIGRATION.maxShare * 100)} % des candidats de chaque pays ; le chômage peut monter tant que Rasi paraît meilleur que le pays d’origine. Politique : ${immigrationPolicyName()}.`);
+  return html;
+}
+function refugeesHtml() {
+  const R = immigState().refugees, y = gameDate().getUTCFullYear(), plan = IMMIGRATION.refugees.byYear;
+  const ys = Object.keys(plan).map(Number);
+  return `<h3>Réfugiés d’Aarin</h3><p>${y < ys[0] ? `Aucun encore : les premiers signaux arrivent en ${ys[0]}.` : `${fmtP(R.total)} réfugiés arrivés depuis ${ys[0]}. Cette année, environ ${fmtP(plan[y] || 0)} passent la frontière nord.`} Ils passent où ils veulent, avec ou sans poste, que le canal soit ouvert ou non, sans épargne ; ${fmt(IMMIGRATION.refugees.staysNorth * 100)} % restent sur la frontière nord, dans un hameau, les autres vont vers les emplois. Calendrier : ${ys.map(x => `${x} : ${fmtP(plan[x])}`).join(' · ')}.</p>`;
 }
 function immigrationReforms() {
-  let html = '<h3>Canaux d’immigration</h3><p class="sub">Les travailleurs n’arrivent que par ces canaux : par navire au port, ou à pied au poste frontière. Cliquez une carte pour la régler.</p><div class="catalog">';
-  html += ['bahari', 'visiwani', 'continent'].map(ch => channelCardHtml(ch)).join('');
-  html += '</div>';
+  ensureChannels();
+  let html = `<h3>Pays d’origine</h3><p class="sub">Politique d’immigration : <b>${immigrationPolicyName()}</b> (choix fondateur de l’Intérieur). Les arrivants passent par un navire de passagers et un quai, ou à pied par le poste frontière qui fait face à leur pays. Cliquez une carte pour la régler.</p><div class="catalog">`;
+  html += IMMIGRATION.countries.map(ch => channelCardHtml(ch)).join('');
+  html += '</div>' + refugeesHtml();
+  const quays = state.offices.filter(x => x.type === 'passengerQuay');
+  html += `<p>Quais des voyageurs : ${quays.length ? quays.map(x => `${cellName(x)}${allPorts().some(P => { const d = depotById(P.depotId); return d && d.x === x.x && d.y === x.y; }) ? '' : ' <span class="warn">(sans port ni quai sauvage sur sa case : il ne sert à rien)</span>'}`).join(', ') : '<span class="warn">aucun</span> : les navires de passagers débarquent lentement (' + fmt(IMMIGRATION.slowUnload) + ' personnes par semaine et par port)'}. ${goBtn('Chantiers', 'construction', null, null, 'Projets', '')}</p>`;
   // Les contrats en cours (Visiwani) : une seule page pour les canaux et leurs contrats
   if (state.laborContracts.length) html += '<table class="grid"><tr><th>Contrats</th><th>Arrivés le</th><th>Fin</th></tr>' + state.laborContracts.map(c => `<tr><td>${fmtP(c.n)} travailleurs${c.t ? ` (dont ${fmtP(c.t)} techniciens T)` : ''}${c.q ? ` (dont ${fmtP(c.q)} ouvriers qualifiés Q)` : ''}</td><td>${shortDate(c.arriveDay)}</td><td>${shortDate(c.endDay)}</td></tr>`).join('') + '</table>';
   html += note('Chaque arrivant a besoin d’un logement (bourgs tracés par l’urbanisme, camps). Sans place, il s’installe en habitat précaire : mécontentement et risque sanitaire en hausse.');
   return html;
 }
+// Réglages d'un pays (case « ouvert » et curseur d'effort) : ils sont de l'Intérieur et passent par ce gestionnaire
+document.addEventListener('change', e => {
+  const o = e.target.dataset && e.target.dataset.imm;
+  if (!o || !state.channels[o]) return;
+  const C = state.channels[o], f = e.target.dataset.field;
+  if (f === 'open') { C.open = e.target.checked; if (C.open) addLog(`L’Intérieur ouvre le canal de ${IMMIGRATION.names[o]}.`); }
+  else if (f === 'effort') C.effort = clamp(Math.round((Number(e.target.value) || 0) / IMMIGRATION.effort.step) * IMMIGRATION.effort.step, 0, 100);
+  updateLabor();
+  render();
+});
 
 // Travaux publics, Résumé : la file en une ligne (elle vit aux Chantiers › Projets) et la productivité des chantiers
 function worksSummary() {
