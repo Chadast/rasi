@@ -52,8 +52,9 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R10 | Prix, marges et régulateurs : les commerçants règlent leur prix sur le stock, les producteurs décident sur leur marge ; 1 mesurer et voir la chaîne de prix ; 2 une perspective par bien ; 3 coût variable et coût complet ; 4 les producteurs décident sur leur marge (effectif, production, croissance ; chômage technique quand la caisse manque) ; 5 la caisse des entreprises en cascade ; 6 le prix seul sur le stock ; 7 les signaux privés ; 8 les biens périssables | `docs/PLAN_REGULATEURS.md`, `docs/PLAN_CHAINE_PRIX.md`, audit de la chaîne commerciale | R6 | rien : tes réponses du 22 novembre (section R10) ; parties 1 à 4 d'abord, puis 5 à 8 |
 | R12 | Commandes groupées : les commerçants envoient leur prévision à la Société nationale sur le délai réel (aller commander, revenir, traverser), et elle groupe les commandes de tous et importe pour eux. **Sans les négociants**, qui vont à la mise à jour du capital (décision du 22 novembre) | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | **remplacé** par la mise à jour des flux V4 (`docs/V4_FLUX.md`, décision du 28 novembre) : pas de code dans la série R |
 | R13 | Ministère de la Défense (anciennement D1 à D6) | `docs/V3_DEFENSE.md` (décisions du 22 novembre, section 6) | R9a, R11 pour l'écran | rien : consigne complète (section R13, deux sessions : R13a puis R13b ; plafond d'effectifs dans les objectifs annuels et par dossier, 28 novembre) |
-| R14 | Retour de la partie 1860-1876 : prix sur le stock (4 et 8 semaines), renouvellement d'un contrat international en point d'arrêt avec le surplus net, chercher des acheteurs depuis le Bilan par bien, commerçants « Tous égaux » (R14a) ; vue par case et actions groupées, agrandissements des entreprises publiques dans leur propre boucle avec un niveau visé, Maj + clic pour mettre un chantier en tête de file (R14b) | partie de l'auteur (journal et sauvegarde du 10 septembre 1876) et ses décisions du 29 novembre | R13b (fichiers en commun) | rien : chiffres fixés le 29 novembre (hausse sous 4 semaines, plafond de 5 places) ; lancé le 29 novembre |
+| R14 | Retour de la partie 1860-1876 : prix sur le stock (4 et 8 semaines), renouvellement d'un contrat international en point d'arrêt avec le surplus net, chercher des acheteurs depuis le Bilan par bien, commerçants « Tous égaux » (R14a) ; vue par case et actions groupées, agrandissements des entreprises publiques dans leur propre boucle avec un niveau visé, Maj + clic pour mettre un chantier en tête de file (R14b) | partie de l'auteur (journal et sauvegarde du 10 septembre 1876) et ses décisions du 29 novembre | R13b (fichiers en commun) | fait : R14a et R14b publiés le 29 novembre ; « Tous égaux » retiré par l'auteur (le monopole des commerçants n'est pas pour maintenant) |
 | R15 | Recherche : fenêtre de mise en place (1, 2 ou 3 ans) avant d'adopter, résultat choisi par curseurs (« réduire l'emploi de X % en gardant un surplus »), nouveaux échelons de recherche agricole qui libèrent de la main-d'œuvre | retour de partie de l'auteur (29 novembre) | R14 | conception dans la discussion |
+| R16 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -421,6 +422,68 @@ Deux sessions à la suite, **après R13b** (fichiers en commun : `ui_actions.js`
 **Vérifier** (chaque session, pour ce qu'elle fait) : partie jouée du lot T avant et après (aucune anomalie de plus sans explication, toutes les pages s'affichent, aucune erreur JS ni NaN) ; partie sans joueur de 5 ans avec un audit de la monnaie exact ; une partie sauvegardée avant le lot se charge, dont la sauvegarde de l'auteur (`C:\Users\USER\Downloads\rasi-1876-09-10.json`, à copier hors du projet). Sur cette sauvegarde : le prix des vivres ne baisse plus sous 8 semaines de stock ; la prochaine délégation de renouvellement met la partie en pause et la carte montre le surplus net avant et après ; « Chercher des acheteurs » part vers les pays des dossiers de marché au prix le plus haut ; avec « Tous égaux », une place libre va au premier candidat en file ; la vue par case des Fermes publiques montre leurs 33 fermes (6 en G15, 6 en G16, 6 en G17…) et un agrandissement de groupe sur G16 lance les 6 ; un niveau visé de 10 sur une ferme monte niveau après niveau sans entrer dans la file des Travaux publics ; Maj + clic sur ↑ met un chantier en tête.
 
 **Fichiers** : R14a : `data_freight_logistique_commerce_prix.js`, `sim_diplomacy.js`, `ui_summaries.js`, `ui_labor_goods.js`, `ui_actions.js`, `sim_government.js`, `sim_market.js`, la page de la politique commerciale. R14b : `ui_enterprises_trade.js`, `ui_actions.js`, `data_institutions_publiques.js` (`BUREAUS`), `ui_main.js` (colonne des bureaux), `sim_production.js`, `sim_construction.js`, `sim_enterprises.js` (programme d'expansion), `sim_save.js`, `ui_secretariats.js`, `ui_catalog_projects.js`. Les deux : `docs/REGLES_DU_JEU.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`.
+
+### R16 — Partie en ligne : sauvegardes, registre statistique, chemin de jeu (demande de l'auteur, 29 novembre)
+
+But : l'auteur joue de longues parties (25 ans) et veut les étudier ensuite : ce qui a marché, ce qui n'a pas marché, ce qu'il faut équilibrer. Le jeu envoie donc ses données à une base Supabase, pour l'auteur seul pour l'instant (d'autres joueurs plus tard). **Pas tout l'état chaque semaine** (environ 5 Go pour 17 ans, sans intérêt) : un registre choisi, plus une sauvegarde complète chaque 1er janvier.
+
+**La base existe déjà** (créée par la session maîtresse, ne pas la modifier) : projet `rasi`, adresse `https://tyzsootteohorbdwpxtt.supabase.co`, clé publique `sb_publishable_MNrp3fqJKvm6SpnsUlBxaw_R5egrU5A` (publique par nature, sa place est dans le code ; jamais d'autre clé). Toutes les tables ont une colonne `owner` remplie par la base (`auth.uid()`) et une sécurité par ligne qui ne montre à chacun que ses lignes :
+- `games` (`id`, `name`, `page_version`, `save_version`, `last_day`, `updated_at`) : une partie ;
+- `saves` (`game_id`, `kind` = `manuelle`, `automatique` ou `annuelle`, `label`, `game_day`, `page_version`, `save_version`, `path`, `bytes`) : l'état compressé est dans le dépôt `saves`, au chemin `<owner>/<game_id>/<id>.json.gz` ;
+- `weekly_stats` (`game_id`, `week`, `game_day`, `data` jsonb), clé (`game_id`, `week`) ;
+- `monthly_stats` (`game_id`, `month`, `kind` = `cases`, `sites`, `societes`, `commercants`, `biens` ou `groupes`, `game_day`, `data` jsonb), clé (`game_id`, `month`, `kind`) ;
+- `events` (`game_id`, `game_day`, `kind` = `clic`, `choix` ou `decision`, `data` jsonb, `at` = heure réelle).
+
+**Règles** :
+- Appels directs (`fetch`) aux interfaces REST de Supabase, **aucune bibliothèque**. La compression passe par `CompressionStream('gzip')` et `DecompressionStream` du navigateur.
+- Le jeu ne doit jamais attendre le réseau ni ralentir : tout envoi part en arrière-plan. Une erreur réseau laisse les lignes en file (en mémoire, et dans `localStorage` jusqu'à un plafond raisonnable) et on réessaie plus tard.
+- Sans connexion, le jeu marche exactement comme avant.
+- Aucun effet sur la monnaie ni sur la simulation.
+
+1. **Connexion par lien e-mail** (flux implicite) :
+   - Un bouton « En ligne » dans la barre du haut ouvre un volet. Il est à côté de Sauvegarder… et rejoindra le menu Partie plus tard. Le volet rappelle de sauvegarder avant d'ouvrir le lien, qui peut ouvrir un nouvel onglet.
+   - Le joueur tape son adresse ; le jeu appelle `POST /auth/v1/otp?redirect_to=<adresse de la page>` avec `{ email, create_user: true }`.
+   - Au retour du lien, la page lit `#access_token`, `refresh_token` et `expires_in` dans l'adresse, les garde dans `localStorage` (clé à part, hors de la sauvegarde) et efface l'adresse (`history.replaceState`). Elle renouvelle le jeton avant son terme (`POST /auth/v1/token?grant_type=refresh_token`).
+   - Un bouton « Se déconnecter ».
+   - L'adresse e-mail ne va nulle part ailleurs et n'entre jamais dans la sauvegarde.
+2. **Une identité de partie** : `state.gameUid`, créé à la nouvelle partie. Une migration en donne un aux parties antérieures (`SAVE_VERSION` +1). À la connexion, la partie en cours obtient sa ligne `games` (nom : celui de la sauvegarde, sinon « Partie du <date de jeu> »). Le lien `gameUid` → `games.id` reste dans `localStorage`.
+3. **Sauvegardes en ligne** :
+   - « Sauvegarder en ligne » (même contenu que l'export) : l'état est compressé, déposé dans `saves` (`POST /storage/v1/object/saves/<chemin>`), puis sa ligne est ajoutée à la table `saves`.
+   - « Charger en ligne » montre la liste des sauvegardes de la partie (date de jeu, type, taille, date réelle). Le jeu télécharge, décompresse, puis charge comme d'habitude, migrations comprises.
+   - **Chaque 1er janvier**, une sauvegarde `annuelle`, sans rien demander.
+4. **Registre hebdomadaire** : à la fin de chaque semaine, une ligne `weekly_stats` qui réunit :
+   - le dernier relevé de `state.history` (`sim_finance.js`) ;
+   - `choiceSnapshot()` (`sim_journal.js`) ;
+   - la population et le mécontentement par groupe, la loyauté par ministère.
+
+   L'envoi est groupé (par exemple toutes les 4 semaines, et à la fermeture de la page avec `keepalive`), en `upsert` (`Prefer: resolution=merge-duplicates`).
+5. **Registre mensuel** : à la fin de chaque mois, une ligne par famille :
+   - `cases` : par case, la population, le logement, les emplois ;
+   - `sites` : par site public ou privé, le type, le niveau, l'effectif, la production, la marge du mois ;
+   - `societes` : la caisse, la dette, les mois de pertes, la production ;
+   - `commercants` : les places, le stock, l'épargne, la caisse ;
+   - `biens` : par bien, la production, la consommation, les importations, les exportations, le prix, le stock, la couverture (`goodMonth` et `priceInfo`) ;
+   - `groupes` : les actifs par qualification, les personnes à charge, les enfants, l'épargne, le mécontentement.
+
+   Chaque famille est un seul objet `data` (identifiant → valeurs), sans texte inutile.
+6. **Chemin de jeu** :
+   - Chaque clic (un écouteur sur le document) devient un événement `clic`. Il note l'action (`data-action` et ses `data-*`, sinon l'identifiant ou le texte court du bouton), où l'on est (bureau, section, page, fiche ouverte), le jour de jeu et l'heure réelle.
+   - **Jamais le contenu d'un champ de texte**, et surtout pas l'adresse e-mail. Les nombres saisis dans les champs du jeu, oui.
+   - Chaque `recordChoice` (`sim_journal.js`) envoie aussi un événement `choix`.
+   - L'envoi est groupé : toutes les 30 secondes, ou tous les 50 événements.
+7. **Le volet « En ligne »** dit l'état en une ligne : connecté ou non, partie enregistrée ou non, dernier envoi, lignes en attente. Une case « Enregistrer cette partie » est cochée par défaut une fois connecté. Rien d'autre à l'écran.
+8. **Fichiers** :
+   - un système nouveau, donc trois fichiers : `data_cloud.js` (adresse, clé, cadences), `sim_cloud.js` (registre, file, envois) et `ui_cloud.js` (volet, connexion). Chacun reçoit sa ligne dans `docs/CARTE_DU_CODE.md` et sa place dans la liste des scripts de `index.html` ;
+   - les branchements : `sim_save.js` (identité, migration), `sim_journal.js` (choix), `ui_main.js` (bouton) ;
+   - une section courte « Partie en ligne » à la fin de `docs/REGLES_DU_JEU.md`, et la ligne de `docs/BILAN_MAJ.md`.
+
+**Vérifier** :
+- Sans connexion, une partie de 5 ans sans joueur tourne comme avant : audit de la monnaie exact, aucune erreur, et les files ne grossissent pas sans fin.
+- Les lignes du registre se construisent ; mesurer la taille d'une semaine et d'un mois.
+- La compression aller-retour rend l'état à l'identique.
+- Une partie antérieure se charge, dont la sauvegarde de l'auteur.
+- Un appel sans jeton à une table rend une liste vide ou un refus : la sécurité tient.
+- **La connexion réelle** se vérifie avec l'auteur, qui se connecte lui-même : la session de code ne crée aucun compte.
 
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
@@ -823,3 +886,11 @@ Constat de l'auteur, en jouant : au début, on importe de très gros lots (150 t
 4. **Entrepôts : dire qui envoie quoi où, et choisir les biens par catégorie.** La page Transports › Entrepôts doit expliquer chaque vocation (collecte, distribution, dédié, polyvalent : ce qui y entre, ce qui en sort, qui peut y prendre). Le choix des biens d'un entrepôt dédié se fait dans un volet à part : on choisit d'abord une catégorie (vivres, matériaux…), puis ses biens. L'auteur juge les entrepôts dédiés prioritaires.
 5. **Avec la mise à jour du capital** : des contrats d'approvisionnement entre acteurs (un ranch réserve une part des vivres d'une ferme).
 
+
+### Plus tard — Penser par logiques, pas seulement par ministères (l'auteur, 29 novembre)
+
+Pas de code pour l'instant : c'est une méthode pour les mises à jour à venir.
+- **Auditer chaque logique ligne par ligne** : logistique, diffusion des technologies, sécurité, santé, éducation… Pour chacune, comment chaque ligne agit sur les autres, afin d'approfondir chaque mécanique.
+- **Sortir de la logique purement ministérielle.** Un même problème traverse plusieurs ministères : un chantier qui ne reçoit pas ses biens à temps, ou une entreprise dont l'entrepôt est plein, sont des problèmes de logistique, quel que soit le ministère qui les voit.
+- Les ministères peuvent aider s'ils sont bien définis, ce qui n'est pas encore le cas.
+- **Les fiches de rapport et d'alerte se conçoivent au fur et à mesure**, à partir des problèmes rencontrés en jouant (voir `docs/PARAPHEUR.md`, « Le bureau du Gouverneur »).
