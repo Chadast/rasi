@@ -26,6 +26,8 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 
 ## Ordre des lots
 
+**La série R est finie** (décision de l'auteur, 30 novembre 2026) : c'était la reprise, de R0 à R14. Les lots qui préparent la V4 s'appellent **BV4-1, BV4-2…** (« before V4 »). R15, la recherche, reste à concevoir et prendra un numéro BV4 quand elle sera prête.
+
 | Lot | Contenu | Source | Après | En attente de |
 |---|---|---|---|---|
 | **R0** | Découper la vraie base en fichiers par système, sans rien changer | disposition de l'archive | — | rien : prêt |
@@ -53,9 +55,9 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R12 | Commandes groupées : les commerçants envoient leur prévision à la Société nationale sur le délai réel (aller commander, revenir, traverser), et elle groupe les commandes de tous et importe pour eux. **Sans les négociants**, qui vont à la mise à jour du capital (décision du 22 novembre) | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | **remplacé** par la mise à jour des flux V4 (`docs/V4_FLUX.md`, décision du 28 novembre) : pas de code dans la série R |
 | R13 | Ministère de la Défense (anciennement D1 à D6) | `docs/V3_DEFENSE.md` (décisions du 22 novembre, section 6) | R9a, R11 pour l'écran | rien : consigne complète (section R13, deux sessions : R13a puis R13b ; plafond d'effectifs dans les objectifs annuels et par dossier, 28 novembre) |
 | R14 | Retour de la partie 1860-1876 : prix sur le stock (4 et 8 semaines), renouvellement d'un contrat international en point d'arrêt avec le surplus net, chercher des acheteurs depuis le Bilan par bien, commerçants « Tous égaux » (R14a) ; vue par case et actions groupées, agrandissements des entreprises publiques dans leur propre boucle avec un niveau visé, Maj + clic pour mettre un chantier en tête de file (R14b) | partie de l'auteur (journal et sauvegarde du 10 septembre 1876) et ses décisions du 29 novembre | R13b (fichiers en commun) | fait : R14a et R14b publiés le 29 novembre ; « Tous égaux » retiré par l'auteur (le monopole des commerçants n'est pas pour maintenant) |
-| R15 | Recherche : fenêtre de mise en place (1, 2 ou 3 ans) avant d'adopter, résultat choisi par curseurs (« réduire l'emploi de X % en gardant un surplus »), nouveaux échelons de recherche agricole qui libèrent de la main-d'œuvre | retour de partie de l'auteur (29 novembre) | R14 | conception dans la discussion |
-| R16 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
-| R17 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (R17a) ; menu Partie, rapport de case au clic, journal flottant (R17b) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (R17c) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (R17d) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | R17a avec R16 ; R17b après R16 ; R17c après R17a et R17b ; R17d après R17c | rien : lancé le 30 novembre (semaine 1) |
+| R15 | Recherche : fenêtre de mise en place (1, 2 ou 3 ans) avant d'adopter, résultat choisi par curseurs (« réduire l'emploi de X % en gardant un surplus »), nouveaux échelons de recherche agricole qui libèrent de la main-d'œuvre | retour de partie de l'auteur (29 novembre) | R14 | conception dans la discussion ; prendra un numéro BV4 |
+| BV4-1 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
+| BV4-2 à BV4-5 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (BV4-2) ; menu Partie, rapport de case au clic, journal flottant (BV4-3) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (BV4-4) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (BV4-5) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | BV4-2 avec BV4-1 ; BV4-3 après BV4-1 ; BV4-4 après BV4-2 et BV4-3 ; BV4-5 après BV4-4 | rien : lancé le 30 novembre (semaine 1) |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -424,7 +426,7 @@ Deux sessions à la suite, **après R13b** (fichiers en commun : `ui_actions.js`
 
 **Fichiers** : R14a : `data_freight_logistique_commerce_prix.js`, `sim_diplomacy.js`, `ui_summaries.js`, `ui_labor_goods.js`, `ui_actions.js`, `sim_government.js`, `sim_market.js`, la page de la politique commerciale. R14b : `ui_enterprises_trade.js`, `ui_actions.js`, `data_institutions_publiques.js` (`BUREAUS`), `ui_main.js` (colonne des bureaux), `sim_production.js`, `sim_construction.js`, `sim_enterprises.js` (programme d'expansion), `sim_save.js`, `ui_secretariats.js`, `ui_catalog_projects.js`. Les deux : `docs/REGLES_DU_JEU.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`.
 
-### R16 — Partie en ligne : sauvegardes, registre statistique, chemin de jeu (demande de l'auteur, 29 novembre)
+### BV4-1 — Partie en ligne : sauvegardes, registre statistique, chemin de jeu (demande de l'auteur, 29 novembre)
 
 But : l'auteur joue de longues parties (25 ans) et veut les étudier ensuite : ce qui a marché, ce qui n'a pas marché, ce qu'il faut équilibrer. Le jeu envoie donc ses données à une base Supabase, pour l'auteur seul pour l'instant (d'autres joueurs plus tard). **Pas tout l'état chaque semaine** (environ 5 Go pour 17 ans, sans intérêt) : un registre choisi, plus une sauvegarde complète chaque 1er janvier.
 
@@ -486,7 +488,7 @@ But : l'auteur joue de longues parties (25 ans) et veut les étudier ensuite : c
 - Un appel sans jeton à une table rend une liste vide ou un refus : la sécurité tient.
 - **La connexion réelle** se vérifie avec l'auteur, qui se connecte lui-même : la session de code ne crée aucun compte.
 
-### R17 — Bureau du Gouverneur et parapheur (décisions de l'auteur du 29 novembre, semaine 1)
+### BV4-2 à BV4-5 — Bureau du Gouverneur et parapheur (décisions de l'auteur du 29 novembre, semaine 1)
 
 La conception est dans `docs/PARAPHEUR.md` : la lire avant de coder.
 - **Le principe** : on surveille, on ne gère pas au jour le jour. À 18 000 habitants, la sauvegarde de l'auteur montre déjà 161 alertes, et il vise 300 000 habitants.
@@ -496,9 +498,9 @@ La conception est dans `docs/PARAPHEUR.md` : la lire avant de coder.
 
 Quatre sessions, dans l'ordre des fichiers.
 
-**Les docs pendant que R16 tourne** : R16 et R17a tournent en même temps. R17a ne touche donc pas `docs/REGLES_DU_JEU.md`, `docs/BILAN_MAJ.md` ni `docs/CARTE_DU_CODE.md`. Elle écrit le texte de ces documents dans son compte rendu, et la session maîtresse le place au moment de pousser. R17b, R17c et R17d tiennent leurs docs elles-mêmes.
+**Les docs pendant que BV4-1 tourne** : BV4-1 et BV4-2 tournent en même temps. BV4-2 ne touche donc pas `docs/REGLES_DU_JEU.md`, `docs/BILAN_MAJ.md` ni `docs/CARTE_DU_CODE.md`. Elle écrit le texte de ces documents dans son compte rendu, et la session maîtresse le place au moment de pousser. BV4-3, BV4-4 et BV4-5 tiennent leurs docs elles-mêmes.
 
-#### R17a — Les alertes par cause (avec R16)
+#### BV4-2 — Les alertes par cause (avec BV4-1)
 
 1. **La chaîne du bien qui manque** (`materialWhere`, blocages des chantiers, `sim_construction.js` ; `logistics`, `sim_logistics.js`). Un chantier qui attend un bien dit où en est ce bien, dans cet ordre :
    - **ni dans le pays ni commandé** : il faut commander ;
@@ -515,9 +517,9 @@ Quatre sessions, dans l'ordre des fichiers.
 
 **Vérifier**, sur la sauvegarde de l'auteur : le nombre de lignes d'alerte (161 avant) et leur texte ; les 6 fermes de G16 et l'entrepôt G15 disent pourquoi les planches ne viennent pas ; aucun transport « en attente d'arrivage » en alerte ; une partie de 5 ans sans joueur avec un audit exact.
 
-#### R17b — L'écran : menu Partie, rapport de case au clic, journal flottant (après R16)
+#### BV4-3 — L'écran : menu Partie, rapport de case au clic, journal flottant (après BV4-1)
 
-1. **Le menu Partie.** Les boutons Sauvegarder, Charger, Exporter, Journal des choix, Importer, Nouvelle partie, et « En ligne » (R16), deviennent un seul bouton « Partie ▾ » dans la barre du haut.
+1. **Le menu Partie.** Les boutons Sauvegarder, Charger, Exporter, Journal des choix, Importer, Nouvelle partie, et « En ligne » (BV4-1), deviennent un seul bouton « Partie ▾ » dans la barre du haut.
    - « Nouvelle partie » et « Importer » remplacent la partie en cours : ils demandent d'abord confirmation (« La partie en cours sera remplacée. ») avec trois choix : Sauvegarder d'abord, Remplacer, Annuler.
 2. **Le rapport de la case n'est plus permanent.** La colonne de droite (`renderPanel`, `ui_panels.js` ; `#panel` dans `index.html`) disparaît et la carte prend la largeur.
    - Un clic sur une case ouvre son rapport (la fiche `#cellview`, `ui_dialogs.js`) ; on le ferme avec ×, avec Échap, ou en cliquant ailleurs.
@@ -530,7 +532,7 @@ Quatre sessions, dans l'ordre des fichiers.
 
 **Vérifier** : le menu et ses deux confirmations ; un clic sur une case ouvre puis ferme son rapport ; le journal se déplace, se replie et reste à sa place après rechargement ; à la largeur d'un portable, rien ne déborde.
 
-#### R17c — Le parapheur du Gouverneur (après R17a et R17b)
+#### BV4-4 — Le parapheur du Gouverneur (après BV4-2 et BV4-3)
 
 C'est un système nouveau : `sim_parapheur.js` (les pièces, la file, les décisions, les archives) et `ui_parapheur.js` (l'écran). Il s'inspire du parapheur de la Défense (`sim_defense.js`, `DOC_GENRES` ; `defenseDocsHtml`, `ui_secretariats.js`), qui reste celui de son ministère.
 
@@ -557,7 +559,7 @@ C'est un système nouveau : `sim_parapheur.js` (les pièces, la file, les décis
 
 **Vérifier**, sur la sauvegarde de l'auteur : chaque genre de pièce s'affiche dans les trois zones ; les flèches passent de l'une à l'autre ; une décision a le même effet qu'avant (concession, licence, dossier) et entre aux archives ; trois mois de jeu plus tard, le relevé des conséquences s'ajoute ; une partie de 5 ans sans joueur avec un audit exact ; une partie antérieure se charge.
 
-#### R17d — Le rythme et le bureau du Gouverneur réorganisé (après R17c)
+#### BV4-5 — Le rythme et le bureau du Gouverneur réorganisé (après BV4-4)
 
 1. **La note trimestrielle de chaque ministère**, une pièce à lire les 1er janvier, avril, juillet et octobre. On la classe d'un bouton « Lu ». Elle contient :
    - où en est le ministère : ses chiffres clés et l'écart avec le trimestre d'avant ;
