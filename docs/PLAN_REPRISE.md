@@ -60,6 +60,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | BV4-2 à BV4-5 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (BV4-2) ; menu Partie, rapport de case au clic, journal flottant (BV4-3) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (BV4-4) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (BV4-5) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | BV4-2 avec BV4-1 ; BV4-3 après BV4-1 ; BV4-4 après BV4-2 et BV4-3 ; BV4-5 après BV4-4 | rien : lancé le 30 novembre (semaine 1) |
 | BV4-6 | La recherche : les 18 arbres complets des bâtiments existants (165 recherches, dont 116 nouvelles), recherches de main-d'œuvre, d'élevage et de forêt, recherche du programme annuel lancée le 1er janvier | `docs/ARBRES_RECHERCHE.md` (validé par l'auteur le 30 novembre) | rien (fichiers séparés de BV4-2) | rien : lancé le 30 novembre |
 | BV4-7 | L'immigration par pays : départs selon l'écart de salaire, la guerre et la famine ; part captée par Rasi ; arrivées sur une promesse (le chômage peut monter) ; quais de passagers ; chaque pays voisin par son poste frontière ; réfugiés d'Aarin | `docs/V3_CHOIX_FONDATEURS.md` (modèle par pays validé en V3) et les décisions de l'auteur des 29 et 30 novembre | BV4-4 (sauvegarde) | conception faite, consigne à écrire ; pause de l'auteur à la fin de BV4-4 |
+| Districts A1 à D | Les districts deviennent une administration locale : territoire de 10 km coupé au fleuve, caisse, impôt sur le revenu (2 %), loyers des places, marchés bâtis par le district (A1) ; budget de septembre, dotation votée en octobre, emprunt (A2) ; état civil, police, dispensaire (B) ; cadastre local et impôt foncier à 10 % des loyers (C) ; pistes et entretien des voies (D). Pas un lot BV4 : la dernière mise à jour avant la V4 | décisions de l'auteur du 30 novembre (section « Districts ») | A1, puis A2, B, C, D à la suite (mêmes fichiers) | A1 : lancé le 30 novembre ; A2 à D : consignes à compléter avant leur lancement |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -738,6 +739,83 @@ S'y ajoutent les réfugiés d'Aarin de `docs/V3.md` : signaux dès 1866, puis en
 - Tant qu'il n'existe pas, les navires de colons et de contractuels « débarquent lentement » sur les quais commerciaux, comme aujourd'hui (l'auteur, 30 novembre).
 
 **Ordre** : l'auteur fait une pause à la fin de BV4-4 (« pour aujourd'hui nous avons assez codé ce projet », 30 novembre). BV4-7 reprend ensuite, avec BV4-5.
+
+### Districts — l'administration locale (décisions de l'auteur du 30 novembre ; dernière mise à jour avant la V4)
+
+**D'où ça vient** : l'auteur, le 30 novembre : « la qualité du marché intérieur dépend des districts. Si j'ai eu énormément de problèmes avec la consommation interne, c'était à cause du district : il n'y a pas une force autonome qui construit les marchés et qui s'assure qu'il y a assez de marché pour la population. » Aujourd'hui un district n'a aucun effet (`REGLES_DU_JEU.md`, « Districts »). Ce n'est pas un lot BV4 : on le finit avant de démarrer la V4.
+
+**Décisions de l'auteur (30 novembre), à ne pas redemander**
+- **Territoire** : « on est toujours à base des 10 km, avec un coupage au niveau des grands fleuves » ; « il y a un fleuve qu'on connaît bien, c'est lui qui va nous servir : le district prend la case du fleuve, mais pas au-delà ». Un bourg bâti sur le fleuve garde la rive qui a le plus de terre dans son carré (validé).
+- **Pas de bourse de district** pour l'instant ; on fait « le budget, les impôts et les bâtiments du district lui-même ».
+- **Marchés** : « une boutique pour 100 habitants, et on construit plus si la file le demande ». Le district bâtit comme une société privée (embauche parmi les actifs libres, paie salaires et matériaux sur sa caisse) : validé.
+- **Impôt sur le revenu du district** : un seul taux pour tous les districts, 2 % au départ, en plus de celui de l'État (validé). **Loyers des places de marché** : au district (validé).
+- **Budget** : « l'État verse sa dotation, et les districts présentent leur budget pour l'année suivante en septembre ». La dotation est une dotation aux investissements.
+- **Emprunt** : « les districts peuvent emprunter pour construire, par mensualités, en cas d'insuffisance de la dotation aux investissements centrale, mais ne doivent jamais avoir un solde courant négatif ».
+- **Services** : état civil, dispensaire, postes de police ; « l'impôt foncier, donc cadastre » ; routes, « et l'entretien des voies », pistes comprises.
+- **Cadastre** : « un service continu local qui assure l'enregistrement et la collecte de l'impôt foncier » (pas de brigades de recensement). **Impôt foncier : 10 % des loyers**.
+
+**Le système d'ensemble** (chiffres de la partie de 1876, prix d'importation, par mois, pour 1 000 habitants ; propositions de la session maîtresse sans objection, marquées *) :
+
+| | Qui paie | Assiette, taux | 1 000 hab. | Session |
+|---|---|---|---|---|
+| Impôt sur le revenu du district | salariés, fondateurs | salaires et bénéfices, 2 % (2 pour un N à 100) | ≈ 580 | A1 |
+| Loyers des places de marché | commerçants | 10 par place et par semaine | ≈ 430 | A1 |
+| Impôt foncier | propriétaires | 10 % des loyers touchés | ≈ 810 | C |
+| Dotation de l'État | Trésor | votée le 1er octobre, investissement seulement | — | A2 |
+| Emprunt | épargne privée | 10 ans*, mensualité fixe, au plus la moitié de l'excédent courant* | — | A2 |
+| État civil | district | 1 Q + 1 N, 260 ; un pour 2 500 hab. | 260 | B |
+| Police | district | 1 Q + 6 N, 900 ; un poste par bourg à plus de 5 km d'un poste* | 900 | B |
+| Dispensaire | district | 1 T + 2 N et savon, 462 ; un par bourg sans soins pleins* | 462 | B |
+| Cadastre | district | 1 Q + 1 N, 260 ; un pour 2 500 hab.* | 260 | C |
+| Entretien des voies | district (Travaux publics hors district) | pistes 1 par km*, routes empierrées 4 par km | selon km | D |
+
+Le solde courant (recettes propres moins fonctionnement et mensualités) n'est jamais négatif : les services s'ouvrent dans l'ordre état civil, cadastre, police, dispensaire*, l'entretien des voies passant avant tout ; le dernier attend que les recettes montent. Les bâtiments que l'État a déjà restent à l'État ; le district bâtit là où il en manque (*). L'État peut toujours agrandir un marché lui-même (V3, 7.3 : « l'État peut aider un district en construisant à l'avance »).
+
+#### A1 — Territoire au fleuve, caisse, impôt sur le revenu, loyers des places, marchés bâtis par le district
+
+1. **Territoire** (`districtOf` dans `sim_government.js`, le reste dans le nouveau `sim_districts.js`).
+   - Une case est au district si elle est dans son carré (`DISTRICT.radius`, 10 km) **et** sur la même rive que son siège. Une case d'eau intérieure (fleuve, lagune) du carré en fait partie si elle touche (4 voisines) une case de cette rive.
+   - **Rive** : ensemble de cases de terre (ni mer, ni fleuve, ni lagune) reliées par leurs 4 voisines sans passer par l'eau. Calculée une fois en mémoire (la carte ne change pas), jamais sauvegardée. Dire dans le compte rendu combien de rives la carte compte et leur taille, et vérifier que le fleuve sépare bien les deux bords.
+   - Siège sur une case d'eau : la rive qui a le plus de cases de terre dans son carré. Une case dans deux territoires : au plus ancien district (comme aujourd'hui).
+   - Tout ce qui lit le territoire suit : contour sur la carte (`ui_map.js`, aujourd'hui un carré : tracer le bord case par case), page Districts, fiche de case, campagne de prospection sur un district (`sim_prospection.js`, les cases du territoire au lieu du carré), compagnies de la Défense (`ui_secretariats.js`). Grep `DISTRICT.radius` et `districtOf`.
+   - Parties en cours : le territoire se recalcule (rien n'est stocké) ; un bourg de 1 000 habitants qui se retrouve hors de tout district en devient un par la règle actuelle (`updateDistricts`, fenêtre de nommage).
+2. **Caisse du district** : `d.cash` (0 à la naissance dans A1 ; la dotation vient avec A2), les sommes du mois en cours et un historique de 24 mois (loyers, impôt, chantiers, caisse en fin de mois). Nouveau compte dans l'audit de la monnaie (`moneyAccounts`, `MONEY_LABELS` : « Districts » ; `pendingNet` si l'impôt est en attente). La caisse n'est jamais négative.
+3. **Impôt sur le revenu du district**.
+   - `state.districtTaxRate`, `DISTRICT.taxRate` 0,02, réglable sur la page Districts ; le taux de l'État plus celui du district ne dépasse jamais `TAX.incomeMax` (le taux du district est réduit d'autant, et la page le dit).
+   - Assiette : le revenu imposable des ménages (salaires et bénéfices, celle de l'impôt de l'État, `groupIncomes`), à proportion de la population qui vit dans les cases du district ; même facteur de collecte que l'impôt de l'État. Jamais plus que le revenu (la règle actuelle `Math.min(income, …)` couvre les deux impôts).
+   - Payé à la même étape que l'impôt de l'État, versé à la caisse de chaque district. Les ménages dépensent d'autant moins : rien par magie.
+   - Dans A1, toute la population du district paie. La session B réservera l'impôt à la population enregistrée à l'état civil.
+4. **Loyers des places de marché** (`sim_market.js`, le loyer qui va aujourd'hui à `state.treasury`) : à la caisse du district dont le territoire contient le marché ; un marché hors district reste au Trésor. La ligne du Trésor baisse d'autant : les pages du budget de l'État et leurs textes restent justes.
+5. **Le district bâtit ses marchés** (une fois par mois, au premier relevé du mois ; ajouter l'étape à « Boucle de simulation » si elle est nouvelle).
+   - Pour chaque marché de son territoire (capitale, bourgs officiels ; `ensureMarket` existe déjà pour chaque bourg) :
+     - **boutiques** : cible = arrondi supérieur des habitants servis par ce marché ÷ `DISTRICT.peoplePerShop` (100). Habitants servis : ceux des cases dont ce marché est le plus proche (`marketOf`, comme `marketShares`). Une extension (`marketShops`, 10 boutiques) si les boutiques sont sous la cible, **ou** si des candidats attendent dans `shopQueue` sans boutique libre ;
+     - **dépôts** : une extension (`marketDepots`, 2 dépôts) si des candidats attendent dans `depotQueue` sans dépôt libre.
+   - Un seul chantier du district par marché et par zone à la fois ; un chantier de l'État en cours sur le même marché compte.
+   - Le district ne lance un chantier que si sa caisse couvre le devis ; sinon la page dit « attend l'argent : X sur Y ».
+   - **Le chantier du district** (`p.district = d.id`) : dans la file des chantiers sous le nom du district (`ownerName`) ; il se bâtit comme un chantier privé (lot 4 : embauche parmi les actifs libres, jamais le corps des Travaux publics ; matériaux achetés comme un chantier privé), salaires et matériaux payés sur la caisse du district. Reprendre les chemins du code privé (`p.private`) sans en faire une société. Il n'entre ni dans le budget, ni dans l'OPEX, ni dans les prévisions de l'État (`sim_finance.js`, la boucle qui écarte `p.private` et `p.entType`), ni dans le programme annuel.
+   - Une ligne au journal au lancement : « District de X : extension du marché de Y (10 boutiques), devis Z ».
+6. **Page Intérieur › Districts** (nouveau `ui_districts.js`, appelé depuis `ui_secretariats.js`) : une ligne par district (siège, habitants, bourgs, cases, chef, caisse, recettes du mois : loyers et impôt, dépenses du mois : chantiers) ; ses marchés (boutiques prises sur le total, cible, candidats en attente, dépôts) et son chantier en cours ou son attente d'argent ; le réglage du taux. Le texte ne dit que ce que le district fait dans A1.
+7. **Alerte** (style BV4-2, une ligne par cause) : « N districts attendent l'argent d'un marché depuis plus de 2 mois », avec le lien vers la page.
+8. **Sauvegarde** : `SAVE_VERSION` 44, migration une seule fois : chaque district reçoit sa caisse à 0 et son historique ; `state.districtTaxRate` ; une ligne au journal qui ne nomme que ce qui existe (territoire au fleuve, caisse, impôt, loyers, marchés). Ne pas toucher `VERSION` dans `index.html` (seulement les deux lignes des nouveaux scripts).
+9. **Documents** : section « Districts » de `docs/REGLES_DU_JEU.md` (Grep « Districts** »), « Boucle de simulation » si une étape s'ajoute, `docs/CARTE_DU_CODE.md` (deux fichiers nouveaux), la ligne en tête de `docs/BILAN_MAJ.md`.
+
+**Pas dans A1** : dotation, budget de septembre, emprunt (A2) ; état civil, police, dispensaire, et l'impôt réservé à la population enregistrée (B) ; cadastre et impôt foncier (C) ; pistes et entretien (D) ; bourse de district.
+
+**Fichiers** : nouveaux `sim_districts.js` et `ui_districts.js` (deux lignes dans la liste des scripts de `index.html`) ; `data_institutions_publiques.js` (`DISTRICT`), `sim_government.js` (`districtOf` seulement, le moins de lignes possible), `sim_households.js`, `sim_finance.js`, `sim_market.js`, `sim_construction.js`, `sim_core.js` si une étape s'ajoute, `sim_save.js`, `sim_prospection.js`, `ui_secretariats.js`, `ui_map.js`, `sim_alerts.js` ; les trois documents.
+
+**Vérifier**
+- **Partie neuve** : la capitale devient district à 1 000 habitants ; son contour s'arrête au fleuve ; le nombre de rives et leur taille.
+- **La partie de l'auteur** (`rasi-1876-09-10.json`, Téléchargements) se charge : districts recalculés (cases qui sortent, districts qui naissent de l'autre rive) ; après 3 mois, par district : loyers et impôt encaissés, boutiques avant et après face à la cible, chantiers lancés ; la ligne des loyers du Trésor baisse du même montant ; audit de la monnaie à 0 chaque semaine pendant un an.
+- Une caisse de district n'est jamais négative ; aucun chantier sans l'argent ; aucun chantier de district dans le budget de l'État ; un chantier de district embauche des actifs libres, pas le corps, et se lit « District de X » dans la file.
+- **La partie jouée** du lot T, avant et après (ports 8780 à 8789), comparée ligne à ligne : demande non servie des ménages, ventes du comptoir de dépannage, commerçants, couverture alimentaire, prix ; chaque écart a son explication.
+- **Une partie sans joueur de 5 ans** : audit à 0 chaque semaine, aucune erreur. **Une sauvegarde de la version d'avant** se charge.
+
+#### A2 à D — à compléter avant leur lancement (contenu décidé)
+
+- **A2, budget et emprunt** : le 1er septembre, chaque district présente son budget de l'année suivante en deux parties. Fonctionnement : recettes propres au rythme des 12 derniers mois, moins les services et les mensualités. Investissement : son programme chiffré, payé par l'excédent courant, puis la dotation demandée, puis l'emprunt. Le 1er octobre, une page « Districts » de l'écran des objectifs montre la demande de chaque district ; par défaut accordée, le Gouverneur la coupe ou la refuse district par district ; le total entre au budget prévisionnel de l'État (`planBudget`, ligne « Dotations aux districts »). Le Trésor verse par douzièmes ; dotation de premier établissement à la naissance d'un district (son premier programme et son fonctionnement jusqu'au 31 décembre ; le montant dans la fenêtre de nommage). Emprunt sur l'épargne privée, 10 ans, mensualité fixe au taux des obligations de l'État, seulement pour les chantiers, si la mensualité ne prend pas plus de la moitié de l'excédent courant des 12 derniers mois ; si l'excédent tombe quand même sous les mensualités, plus de chantier ni d'emprunt, une alerte. Bilan du 1er janvier : prévu face à l'exécuté.
+- **B, services** : état civil (un pour 2 500 habitants ; l'impôt du district ne porte plus que sur la population enregistrée), police (un poste par bourg à plus de 5 km d'un poste), dispensaire (un par bourg sans soins pleins) ; ouverts dans l'ordre état civil, police, dispensaire, selon ce que le solde courant permet.
+- **C, cadastre** : un bureau du cadastre du district (1 Q + 1 N, le bâtiment de l'état civil ; un pour 2 500 habitants) enregistre en continu logements, terres et sites, et collecte chaque mois l'impôt foncier : 10 % des loyers touchés par les propriétaires, sur la part enregistrée. Le Bureau du cadastre de l'État et le régime des titres ne changent pas.
+- **D, voies** : pistes du district entre son siège et ses bourgs, hameaux, sites et entrepôts (environ 410 par km). Entretien : pistes 1 par km et par mois (nouveau), routes empierrées 4 (règle actuelle) ; payé par le district dans son territoire, par les Travaux publics ailleurs ; sans entretien, l'état d'une piste baisse de 1 à 0 en un an, puis la piste disparaît. Parties en cours : toutes les pistes en bon état.
 
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
