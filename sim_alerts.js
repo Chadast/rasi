@@ -59,11 +59,59 @@ function siteInputWeek(f, g) {
   const def = FACILITIES[f.type], per = inputsOf(def)[g] || 0;
   return per * siteOutputMonth(def, f.wanted || def.start) / WEEKS_PER_MONTH;
 }
+// Une ligne par cause (BV4-2) : les alertes qui se répètent portent un groupe { id, noun, name } ; à deux ou plus, elles se fondent en une
+// ligne « N <noun> : noms », qui mène à la même page ; seule, une alerte garde son texte.
+const EVENT_GROUPS = { friche: 'nouvelles friches (faillites)', mexit: 'commerçants sortis de la course', plandrop: 'chantiers du programme qui ne peuvent pas démarrer', expimp: 'chantiers d’expansion impossibles' };
+const capital = t => t.charAt(0).toUpperCase() + t.slice(1);
+function groupAlerts(A) {
+  const out = [], groups = {};
+  for (const a of A) { if (a.grp) (groups[a.grp.id] = groups[a.grp.id] || []).push(a); else out.push(a); }
+  for (const id in groups) {
+    const xs = groups[id];
+    if (xs.length === 1) { out.push(xs[0]); continue; }
+    const names = xs.map(a => a.grp.name).filter(Boolean), more = names.length > 4 ? '…' : '';
+    out.push({ key: id, level: Math.min(...xs.map(a => a.level)), text: `${fmt(xs.length)} ${xs[0].grp.noun}${names.length ? ' : ' + names.slice(0, 4).join(', ') + more : ''}.`, go: xs[0].go });
+  }
+  return out;
+}
+// Les chantiers actifs et arrêtés : une ligne par bien qui manque (avec la chaîne du bien), une par autre cause
+function blockedWorksAlerts(add) {
+  const mat = {}, other = {};
+  for (const p of state.projects) {
+    if (p.type === 'road' || p.status !== 'active' || p.working || p.hold || p.private || !p.blockMat) continue; // sans blockMat : partie chargée, la prochaine semaine le dira
+    const goods = [...new Set((p.blockMat || []).map(x => x.good))];
+    for (const g of goods) (mat[g] = mat[g] || []).push(p);
+    const rest = p.blockers.filter(b => !b.startsWith('manque ')).map(b => b.split(' : ')[0].split(' (')[0]);
+    if (!goods.length && !rest.length) rest.push('cause inconnue');
+    for (const c of new Set(rest)) (other[c] = other[c] || []).push(p);
+  }
+  for (const g in mat) {
+    const ps = mat[g], ch = ps.map(p => materialChain(g, depotById(p.depotId), p)), at = st => ch.filter(c => c.stage === st);
+    const w = materialWhere(g, null), parts = [];
+    if (at('none').length) parts.push('ni dans le pays ni commandé : il faut commander');
+    if (at('country').length) parts.push(`${cargo(g, w.port)} dans le pays, mais pas acheminé (${[...new Set(at('country').map(c => c.why))].slice(0, 2).join(' ; ')})`);
+    if (at('sea').length && w.sea >= 0.5) parts.push(w.seaDay == null ? `${cargo(g, w.sea)} en mer, au mouillage` : `${cargo(g, w.sea)} en mer, arrivée prévue le ${shortDate(w.seaDay)}`);
+    const rd = at('road').map(c => c.w.roadDay).filter(x => x != null);
+    if (rd.length) parts.push(`en route, arrivée dans ${fmt(Math.max(1, Math.min(...rd) - state.day))} jour${Math.min(...rd) - state.day >= 2 ? 's' : ''}`);
+    const act = at('none').length + at('country').length > 0;
+    add('blockmat:' + g, act ? 0 : 2, `${capital(GOODS[g].name)} : ${fmt(ps.length)} chantier${ps.length > 1 ? 's attendent' : ' attend'} ; ${parts.join(' ; ')}${act ? '' : ' (rien à faire)'}.`, goProjects());
+  }
+  for (const c in other) {
+    const ps = other[c];
+    add('blockc:' + c, 0, `${fmt(ps.length)} chantier${ps.length > 1 ? 's bloqués' : ' bloqué'} : ${c} (${ps.slice(0, 3).map(p => p.name).join(', ')}${ps.length > 3 ? '…' : ''}).`, goProjects());
+  }
+}
+// Un transport bloqué est-il déjà « en route » ? Source à sec mais le bien est en mer, en chemin vers elle ou produit sur place
+function arrivalExpected(o) {
+  const from = depotById(o.from);
+  return state.ships.some(s => s.good === o.good && s.status !== 'done') || state.inTransit.some(t => t.to === o.from && t.good === o.good)
+    || state.facilities.some(f => !f.ruin && f.depotId === from.id && siteGoods(f).includes(o.good)) || localOutput(o.good) > 0;
+}
 function computeAlerts() {
-  const A = [], add = (key, level, text, go) => A.push({ key, level, text, go });
+  const A = [], add = (key, level, text, go, grp) => A.push({ key, level, text, go, grp });
   const fin = goTo('finance'), works = goProjects();
   // Événements récents (prospection, recherche, friches…)
-  for (const e of state.events || []) if (state.day - e.day <= ALERTS.eventWeeks * 7) add(e.key, e.level, e.text, e.go);
+  for (const e of state.events || []) if (state.day - e.day <= ALERTS.eventWeeks * 7) add(e.key, e.level, e.text, e.go, EVENT_GROUPS[e.key.split(':')[0]] && { id: 'ev:' + e.key.split(':')[0], noun: EVENT_GROUPS[e.key.split(':')[0]] });
   // Défense (lot R13a) : un besoin sans agents autorisés, ligne au ministère qui l'exprime
   { const v = state.defense && state.defense.view, un = v ? v.needs.filter(n => !n.auth) : [];
     if (un.length) {
@@ -77,7 +125,7 @@ function computeAlerts() {
   // Lot R8 : la réserve stratégique débloque (rupture ou famine) : alerte Urgent, avec un lien vers sa page
   for (const [g, r] of Object.entries(state.reserve ? state.reserve.goods : {})) if (r.lastRel > 0 && state.day <= r.relUntil) add('reserve:' + g, 0, `Réserve débloquée : ${GOODS[g].name.toLowerCase()}, ${r.relWhy} (${qtyLabel(g, r.lastRel)} cette semaine, ${qtyLabel(g, r.qty)} en stock).`, goTo('commerce', 'Stocks de l’État', 'Réserve stratégique'));
   // Recherche bloquée
-  for (const p of (state.research && state.research.programs) || []) if (p.paused) add('rpause:' + p.tech, 1, `Recherche bloquée : « ${TECHS[p.tech].name} » (${p.paused}).`, goTo('research', 'Arbres'));
+  for (const p of (state.research && state.research.programs) || []) if (p.paused) add('rpause:' + p.tech, 1, `Recherche bloquée : « ${TECHS[p.tech].name} » (${p.paused}).`, goTo('research', 'Arbres'), { id: 'rpause', noun: 'recherches bloquées', name: TECHS[p.tech].name });
   // Chaînes de production : pénurie imminente d'un intrant (sites et chantiers)
   for (const f of state.facilities) {
     if (f.ruin || !Object.keys(inputsOf(FACILITIES[f.type])).length) continue;
@@ -85,7 +133,7 @@ function computeAlerts() {
       const need = siteInputWeek(f, g);
       if (need <= 1e-6) continue;
       const have = physicalStock(g), weeks = have / need;
-      if (weeks < ALERTS.shortageWeeks) add(`short:${f.id}:${g}`, weeks < 0.5 ? 0 : 1, `Pénurie imminente : ${GOODS[g].name.toLowerCase()} pour ${facilityName(f)} (${fmt(weeks)} semaine${weeks >= 2 ? 's' : ''} de besoin en stock).`, goTo('transport', 'Entrepôts'));
+      if (weeks < ALERTS.shortageWeeks) add(`short:${f.id}:${g}`, weeks < 0.5 ? 0 : 1, `Pénurie imminente : ${GOODS[g].name.toLowerCase()} pour ${facilityName(f)} (${fmt(weeks)} semaine${weeks >= 2 ? 's' : ''} de besoin en stock).`, goTo('transport', 'Entrepôts'), { id: 'short:' + g, noun: `sites en pénurie imminente de ${GOODS[g].name.toLowerCase()}`, name: facilityName(f) });
     }
   }
   for (const p of state.projects) {
@@ -95,18 +143,18 @@ function computeAlerts() {
       const left = p.materials[m] - (p.consumed[m] || 0);
       if (left <= 1e-6) continue;
       const pace = p.materials[m] / weeks, have = physicalStock(m);
-      if (have < left && have < pace * ALERTS.shortageWeeks) add(`pshort:${p.id}:${m}`, 1, `Pénurie imminente : ${GOODS[m].name.toLowerCase()} pour le chantier « ${p.name} » (${fmt(have / pace)} semaine${have / pace >= 2 ? 's' : ''} de besoin en stock).`, { action: 'open-project', id: p.id });
+      if (have < left && have < pace * ALERTS.shortageWeeks) add(`pshort:${p.id}:${m}`, 1, `Pénurie imminente : ${GOODS[m].name.toLowerCase()} pour le chantier « ${p.name} » (${fmt(have / pace)} semaine${have / pace >= 2 ? 's' : ''} de besoin en stock).`, { action: 'open-project', id: p.id }, { id: 'pshort:' + m, noun: `chantiers en pénurie imminente de ${GOODS[m].name.toLowerCase()}`, name: p.name });
     }
   }
   // Accumulation en entrepôt
   for (const d of warehouses()) {
     const fill = stockTons(d) / (capacityOf(d) || 1);
-    if (fill > ALERTS.pileFill) add('pile:' + d.id, 1, `Entrepôt ${d.name} plein à ${fmt(fill * 100)} %.`, goTo('transport', 'Entrepôts'));
+    if (fill > ALERTS.pileFill) add('pile:' + d.id, 1, `Entrepôt ${d.name} plein à ${fmt(fill * 100)} %.`, goTo('transport', 'Entrepôts'), { id: 'pile', noun: 'entrepôts presque pleins', name: d.name });
     for (const g in d.stock) {
       const q = d.stock[g] || 0;
       if (q < 1 || GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
       const use = weeklyUse(g);
-      if (use > 0 && q > use * ALERTS.pileWeeks) add(`pileg:${d.id}:${g}`, 2, `Accumulation à ${d.name} : ${cargo(g, q)}, plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation.`, goTo('transport', 'Entrepôts'));
+      if (use > 0 && q > use * ALERTS.pileWeeks) add(`pileg:${d.id}:${g}`, 2, `Accumulation à ${d.name} : ${cargo(g, q)}, plus de ${fmt(ALERTS.pileWeeks)} semaines de consommation.`, goTo('transport', 'Entrepôts'), { id: 'pileg', noun: 'accumulations de stock en entrepôt', name: `${d.name} (${GOODS[g].name.toLowerCase()})` });
     }
   }
   // Excédent invendu chez un producteur
@@ -115,7 +163,7 @@ function computeAlerts() {
     if (!g) continue;
     const prod = state.facilities.filter(f => f.type === t && !f.firm && !f.ruin).reduce((s, f) => s + siteOutputMonth(FACILITIES[t], f.wanted || FACILITIES[t].start), 0);
     const u = Math.max(0, (e.unsold || {})[g] || 0);
-    if (prod > 0 && u > prod * ALERTS.unsoldMonths) add('unsold:' + t, 1, `Excédent invendu : ${ENTERPRISES[t].name} garde ${cargo(g, u)} (plus d’un mois de production).`, goTo('commerce', 'Marché intérieur'));
+    if (prod > 0 && u > prod * ALERTS.unsoldMonths) add('unsold:' + t, 1, `Excédent invendu : ${ENTERPRISES[t].name} garde ${cargo(g, u)} (plus d’un mois de production).`, goTo('commerce', 'Marché intérieur'), { id: 'unsold', noun: 'producteurs avec un excédent invendu', name: ENTERPRISES[t].name });
   }
   // Contrats : livraison du mois en retard
   const dom = gameDate().getUTCDate();
@@ -123,7 +171,7 @@ function computeAlerts() {
     const req = requiredVolume(c);
     if (!req) continue;
     const due = req * dom / 30.44;
-    if ((c.monthDelivered || 0) < due * ALERTS.lateShare) add('late:' + c.id, 0, `Livraison en retard pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered || 0)} expédiés sur ${fmt(due)} exigés à ce jour${c.reason ? ` (${c.reason})` : ''}.`, goTo('commerce', 'Contrats'));
+    if ((c.monthDelivered || 0) < due * ALERTS.lateShare) add('late:' + c.id, 0, `Livraison en retard pour ${MARKETS[c.partner].name} : ${cargo(c.good, c.monthDelivered || 0)} expédiés sur ${fmt(due)} exigés à ce jour${c.reason ? ` (${c.reason})` : ''}.`, goTo('commerce', 'Contrats'), { id: 'late', noun: 'livraisons en retard', name: MARKETS[c.partner].name });
   }
   // Contrats en danger : ce qui reste à livrer ce mois dépasse les invendus des producteurs et leur production d'ici la fin du mois
   { const owe = {}, weeksLeft = Math.max(0, (30.44 - dom) / 7);
@@ -132,7 +180,7 @@ function computeAlerts() {
       const left = owe[g].reduce((t, [, l]) => t + l, 0), can = stockOwners(g).prod + sndOldStock(g) + localOutput(g) * weeksLeft;
       if (can >= left) continue;
       for (const [c, l] of owe[g]) if (!A.some(a => a.key === 'late:' + c.id))
-        add('risk:' + c.id, 1, `Contrat en danger : ${MARKETS[c.partner].name} attend encore ${cargo(g, l)} ce mois-ci ; le pays n’en aura que ${cargo(g, can)} (invendus des producteurs et production d’ici la fin du mois${owe[g].length > 1 ? ', pour tous les contrats de ce bien' : ''}). Pénalité si le volume manque.`, goTo('commerce', 'Contrats'));
+        add('risk:' + c.id, 1, `Contrat en danger : ${MARKETS[c.partner].name} attend encore ${cargo(g, l)} ce mois-ci ; le pays n’en aura que ${cargo(g, can)} (invendus des producteurs et production d’ici la fin du mois${owe[g].length > 1 ? ', pour tous les contrats de ce bien' : ''}). Pénalité si le volume manque.`, goTo('commerce', 'Contrats'), { id: 'risk', noun: 'contrats en danger', name: MARKETS[c.partner].name });
     }
   }
   // Délégations venues pour un renouvellement : « À surveiller », puis « Urgent » le dernier mois avant le terme
@@ -141,33 +189,39 @@ function computeAlerts() {
     add('renew:' + o.id, urgent ? 0 : 1, `${urgent ? 'Sans réponse, l’engagement prend fin le ' + shortDate(o.expiresDay) + ' : ' : 'Délégation de ' + MARKETS[o.country].name + ' : '}${offerText(o)} ; répondre avant le ${shortDate(o.expiresDay)}${o.pending ? ' (contre-proposition en attente de réponse)' : ''}.`, goTo('foreign', 'Offres'));
   }
   for (const o of state.offers) if (o.expiresDay - state.day < ALERTS.offerWeeks * 7 && !o.pending && !o.renewal)
-    add('offer:' + o.id, 1, `Offre de ${MARKETS[o.country].name} : expire le ${shortDate(o.expiresDay)} (${offerText(o)}).`, goTo('foreign', 'Offres'));
-  for (const k in state.relations) if (state.relations[k] < ALERTS.relationBelow) add('rel:' + k, 1, `Relation avec ${MARKETS[k].name} à ${fmt(state.relations[k])} : ses offres se resserrent.`, goTo('foreign', 'Relations par pays'));
+    add('offer:' + o.id, 1, `Offre de ${MARKETS[o.country].name} : expire le ${shortDate(o.expiresDay)} (${offerText(o)}).`, goTo('foreign', 'Offres'), { id: 'offer', noun: 'offres qui expirent bientôt', name: MARKETS[o.country].name });
+  for (const k in state.relations) if (state.relations[k] < ALERTS.relationBelow) add('rel:' + k, 1, `Relation avec ${MARKETS[k].name} à ${fmt(state.relations[k])} : ses offres se resserrent.`, goTo('foreign', 'Relations par pays'), { id: 'rel', noun: 'relations qui se dégradent', name: `${MARKETS[k].name} (${fmt(state.relations[k])})` });
   // Port : quai saturé
   for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('transport', 'Ports et navires'));
   // Chantiers
   const held = heldProjects();
   if (held.length) add('hold', 0, `${fmt(held.length)} chantier${held.length > 1 ? 's' : ''} suspendu${held.length > 1 ? 's' : ''} faute de fonds (${[...new Set(held.map(p => p.hold.cause))].join(', ')}) : ${held.map(p => p.name).join(', ')}.`, goTo('finance', 'Secrétariat général', 'Résumé'));
-  for (const p of state.projects) {
-    if (p.type !== 'road' && p.status === 'active' && !p.working && !p.hold && !p.private) add('block:' + p.id, 0, `Chantier bloqué : ${p.name} (${p.blockers.join(' ; ') || 'cause inconnue'}).`, { action: 'open-project', id: p.id });
-    if (p.camp && p.camp.status === 'pending') add('camp:' + p.id, 1, `${p.name} : décider du sort du camp (démonter ou laisser).`, { action: 'open-project', id: p.id });
-  }
+  blockedWorksAlerts(add);
+  for (const p of state.projects) if (p.camp && p.camp.status === 'pending') add('camp:' + p.id, 1, `${p.name} : décider du sort du camp (démonter ou laisser).`, { action: 'open-project', id: p.id }, { id: 'camp', noun: 'camps de chantier à trancher', name: p.name });
   const queued = worksOrder().filter(p => p.status === 'queued'), sl = worksSlots();
   if (queued.length && sl.why) add('queue', 1, `${fmt(queued.length)} chantier${queued.length > 1 ? 's' : ''} en attente (${sl.why}).`, works);
-  for (const o of state.transports) if (o.blocked && !o.project) add('tr:' + o.to, 1, `Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`, goTo('transport', 'Transport'));
+  // Transports bloqués : un transport qui attend une marchandise en mer, en chemin ou produite sur place n'est pas une alerte
+  for (const o of state.transports) {
+    if (!o.blocked || o.project) continue;
+    const empty = o.blocked.startsWith('stock vide');
+    if (empty && arrivalExpected(o)) continue;
+    const kind = empty ? 'empty' : /charrette/.test(o.blocked) ? 'carts' : 'other';
+    add('tr:' + o.id, 1, `Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`, goTo('transport', 'Transport'),
+      { id: 'tr:' + kind, noun: { empty: 'transports dont la source est à sec, sans arrivage en vue', carts: 'transports arrêtés faute de charrettes libres', other: 'transports bloqués' }[kind], name: depotById(o.to).name });
+  }
   for (const [g, e] of Object.entries(state.importBlocked || {})) add('imp:' + g, 1, `Importation ${ofGood(g)} bloquée (${e.toLowerCase().replace(/.$/, '')}).`, goTo('commerce', 'Importations'));
   // Économie
-  for (const x of state.firms) if (!x.closed && (x.lossMonths || 0) >= ALERTS.lossMonths) add('loss:' + x.id, 1, `${x.name} : ${fmt(x.lossMonths)} mois de pertes d’affilée (faillite à ${fmt(PRIVATE.bankruptMonths)}).`, goTo('economy', 'Secteur privé'));
+  for (const x of state.firms) if (!x.closed && (x.lossMonths || 0) >= ALERTS.lossMonths) add('loss:' + x.id, 1, `${x.name} : ${fmt(x.lossMonths)} mois de pertes d’affilée (faillite à ${fmt(PRIVATE.bankruptMonths)}).`, goTo('economy', 'Secteur privé'), { id: 'loss', noun: `sociétés en pertes d’affilée (faillite à ${fmt(PRIVATE.bankruptMonths)} mois)`, name: `${x.name} (${fmt(x.lossMonths)})` });
   for (const f of friches()) {
     const left = FRICHE.decayMonths - (state.day - f.ruin.since) / 30.44;
-    if (left < ALERTS.fricheRuinMonths) add('ruin:' + f.id, 1, `Friche de ${f.ruin.firmName} en ${cellName(f)} : en ruine dans ${fmt(Math.max(0, left))} mois sans repreneur.`, goTo('holdings', 'Friches'));
+    if (left < ALERTS.fricheRuinMonths) add('ruin:' + f.id, 1, `Friche de ${f.ruin.firmName} en ${cellName(f)} : en ruine dans ${fmt(Math.max(0, left))} mois sans repreneur.`, goTo('holdings', 'Friches'), { id: 'ruin', noun: 'friches bientôt en ruine sans repreneur', name: `${f.ruin.firmName} (${fmt(Math.max(0, left))} mois)` });
   }
   // Pêche : bancs surpêchés (À surveiller) ou effondrés (Urgent)
   for (const c of state.cells) {
     if (!c.fish) continue;
     const st = fishStatus(c), F = c.fish;
     if (!st || st === 'healthy') continue;
-    add('fish:' + c.x + ',' + c.y, st === 'collapsed' ? 0 : 1, `Banc de poisson de ${cellName(c)} ${FISHING.statusNames[st]} : ${fmt(F.stock)} t sur ${fmt(F.K)} (la pêche rend ${fmt(fishYield(c) * 100)} %), prise du mois ${fmt(F.catchMonth || 0)} t pour ${fmt(fishMsyMonth(c))} t soutenables.`, goTo('agriculture', 'Pêcheries'));
+    add('fish:' + c.x + ',' + c.y, st === 'collapsed' ? 0 : 1, `Banc de poisson de ${cellName(c)} ${FISHING.statusNames[st]} : ${fmt(F.stock)} t sur ${fmt(F.K)} (la pêche rend ${fmt(fishYield(c) * 100)} %), prise du mois ${fmt(F.catchMonth || 0)} t pour ${fmt(fishMsyMonth(c))} t soutenables.`, goTo('agriculture', 'Pêcheries'), { id: 'fish', noun: 'bancs de poisson surpêchés ou effondrés', name: cellName(c) });
   }
   // Finances
   const spend = monthlyExpenses();
@@ -175,8 +229,8 @@ function computeAlerts() {
   if ((state.negMonths || 0) >= ALERTS.negativeMonths) add('neg', 0, `Solde courant négatif ${fmt(state.negMonths)} mois de suite (${fmtSigned(currentBalance())} par mois).`, fin);
   for (const id in MINISTRY_OPEX) {
     if (!ministryShown(id) && !MINISTRY_HQ.hosts[id]) continue;
-    if (loyaltyOf(id) < LOYALTY.warnBelow) add('loyal:' + id, 1, `Ministère ${bureauName(id)} : loyauté ${fmt(loyaltyOf(id))}, au bord de la rupture.`, goTo(id));
-    if (opexNeed(id) && funded(id) < BUDGET.underfundedBelow) add('fund:' + id, 1, `Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`, goTo('finance', 'Budget'));
+    if (loyaltyOf(id) < LOYALTY.warnBelow) add('loyal:' + id, 1, `Ministère ${bureauName(id)} : loyauté ${fmt(loyaltyOf(id))}, au bord de la rupture.`, goTo(id), { id: 'loyal', noun: 'ministères au bord de la rupture', name: bureauName(id) });
+    if (opexNeed(id) && funded(id) < BUDGET.underfundedBelow) add('fund:' + id, 1, `Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`, goTo('finance', 'Budget'), { id: 'fund', noun: 'ministères sous-financés', name: `${bureauName(id)} (${fmt(funded(id) * 100)} %)` });
   }
   { const n = visibleDossiers(null).length + (state.licenses || []).filter(l => l.status === 'pending').length;
     if (n) add('requests', 0, `${fmtP(n)} demande${n > 1 ? 's' : ''} des ministères attend${n > 1 ? 'ent' : ''} votre décision (dossiers, concessions, licences).`, { action: 'goto', id: 'governor', page: 'Demandes des ministères' }); }
@@ -187,14 +241,14 @@ function computeAlerts() {
   // Population
   const hs = state.hh;
   if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Comptes de la nation', PRICE_INDEX_PAGE));
-  for (const a of housingAlerts()) add(a.key, a.level, a.text, a.go);
-  for (const a of marketAlerts()) add(a.key, a.level, a.text, a.go);
+  for (const a of housingAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
+  for (const a of marketAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
   // Prix et salaires : inflation sur un an, prix intérieurs qui baissent
   { const inf = inflationYear();
     if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires n’en suivent que la moitié, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} % par an.`, goTo('finance', 'Trésor'));
-    for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix')); }
+    for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix'), { id: 'pdrop', noun: 'prix intérieurs en forte baisse', name: GOODS[a.key.split(':')[1]].name }); }
   const mute = state.alertMute || {};
-  return A.filter(a => !(mute[a.key] > state.day)).sort((a, b) => a.level - b.level);
+  return groupAlerts(A.filter(a => !(mute[a.key] > state.day))).filter(a => !(mute[a.key] > state.day)).sort((a, b) => a.level - b.level);
 }
 // Logement : un bourg plein à 90 % (le détail par bourg vient avec le modèle de l'espace)
 function housingAlerts() {
@@ -202,7 +256,7 @@ function housingAlerts() {
   for (const c of state.cells) {
     if (!(isCapital(c) || townsAt(c).length)) continue;
     const lots = lotsAt(c);
-    if (lots > 0 && c.pop >= lots * ALERTS.housingFull) out.push({ key: 'housing:' + c.x + ':' + c.y, level: 1, text: `Logements de ${isCapital(c) ? 'la capitale' : townsAt(c)[0].name} pleins à ${fmt(c.pop / lots * 100)} % (${fmtP(c.pop)} habitants pour ${fmt(lots)} lots) : il faut un nouveau bourg (${fmt(freeHa(c))} ha libres sur la case).`, go: goTo('construction') });
+    if (lots > 0 && c.pop >= lots * ALERTS.housingFull) out.push({ key: 'housing:' + c.x + ':' + c.y, level: 1, text: `Logements de ${isCapital(c) ? 'la capitale' : townsAt(c)[0].name} pleins à ${fmt(c.pop / lots * 100)} % (${fmtP(c.pop)} habitants pour ${fmt(lots)} lots) : il faut un nouveau bourg (${fmt(freeHa(c))} ha libres sur la case).`, go: goTo('construction'), grp: { id: 'housing', noun: 'bourgs aux logements pleins (nouveau bourg à bâtir)', name: `${isCapital(c) ? 'la capitale' : townsAt(c)[0].name} (${fmt(c.pop / lots * 100)} %)` } });
   }
   return out;
 }
@@ -212,8 +266,8 @@ function marketAlerts() {
   for (const m of Object.values(state.markets || {})) {
     // Une file qui attend dans une zone pleine : il faut l'extension de cette zone (10 boutiques ou 2 dépôts)
     for (const [q, used, total, zone, ext] of [[m.shopQueue || [], placesUsedShops(m), m.shops || 0, 'boutiques', 'Extension de marché (10 boutiques)'], [m.depotQueue || [], placesUsedDepots(m), m.depots || 0, 'dépôts', 'Extension de marché (2 dépôts)']])
-      if (q.length && used >= total) out.push({ key: 'mfull:' + zone + ':' + m.key, level: 1, text: `${marketName(m)} : zone des ${zone} pleine, ${fmt(q.length)} candidat${q.length > 1 ? 's' : ''} en file d’attente (bâtir « ${ext} »).`, go: goTo('construction') });
-    if (!merchantsAt(m).length && (marketCell(m).pop || 0) > 0) out.push({ key: 'mnone:' + m.key, level: 1, text: `${marketName(m)} sans commerçant${placesTotal(m) ? '' : ' ni place aménagée'} : la Société nationale y tient un comptoir de dépannage (+${fmt((MARKET.rushRelief - 1) * 100)} %).`, go: goTo('commerce', 'Marché intérieur') });
+      if (q.length && used >= total) out.push({ key: 'mfull:' + zone + ':' + m.key, level: 1, text: `${marketName(m)} : zone des ${zone} pleine, ${fmt(q.length)} candidat${q.length > 1 ? 's' : ''} en file d’attente (bâtir « ${ext} »).`, go: goTo('construction'), grp: { id: 'mfull:' + zone, noun: `zones de ${zone} pleines, avec des candidats en file`, name: marketName(m) } });
+    if (!merchantsAt(m).length && (marketCell(m).pop || 0) > 0) out.push({ key: 'mnone:' + m.key, level: 1, text: `${marketName(m)} sans commerçant${placesTotal(m) ? '' : ' ni place aménagée'} : la Société nationale y tient un comptoir de dépannage (+${fmt((MARKET.rushRelief - 1) * 100)} %).`, go: goTo('commerce', 'Marché intérieur'), grp: { id: 'mnone', noun: 'marchés sans commerçant (comptoir de dépannage de la Société nationale)', name: marketName(m) } });
   }
   return out;
 }

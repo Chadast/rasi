@@ -316,6 +316,7 @@ function agreementSales() {
 function logistics() {
   state.trade = { imports: {}, exports: {} };
   state.importBlocked = {};
+  state.supplyWhy = {}; // pourquoi un besoin reste sans source (lu par les chantiers bloqués, BV4-2)
   const port = portDepot();
   const shortfall = {}; // « bien|route » → quantité à importer
   const licNeeds = {};  // « entreprise|bien » → ce qui manque, à importer sous licence
@@ -360,6 +361,16 @@ function logistics() {
           }
         }
         if (left <= 0.01) break;
+      }
+      // Un besoin resté sans source : on note pourquoi le stock du pays ne vient pas (réservé aux besoins de son dépôt, ou déjà promis)
+      if (left > 0.01) {
+        const y = { reserved: [], promised: false };
+        for (const w of state.depots) {
+          if (w.id === t.depot.id || w.mobile || (w.stock[t.good] || 0) < 0.5) continue;
+          if (freeStockLogi(w, t.good) <= 0.01) y.promised = true;
+          else if (freeStockLogi(w, t.good) - ((!w.warehouse || refill ? held : heldExport)[w.id + ':' + t.good] || 0) <= 0.01) y.reserved.push(w.name);
+        }
+        state.supplyWhy[t.depot.id + ':' + t.good] = y;
       }
       carry[gk] = (carry[gk] || 0) + Math.max(0, left); // ce qui reste à servir ne compte pas deux fois pour le besoin suivant
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée

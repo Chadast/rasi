@@ -107,7 +107,7 @@ const MARKET = {
   capitalDepots: 2,          // … et 2 dépôts (zone des matériaux)
   townShops: 0,              // un nouveau bourg a son terrain de marché, à aménager (extension)
   shopT: 5, depotT: 50,      // capacité d'une boutique (12 m², 25 m² avec les allées) et d'un dépôt de bois (100 m², 300 m²)
-  maxShare: 0.25,            // un commerçant ne tient pas plus de 25 % des places d'un marché
+  maxShare: 0.25,            // pas de place nouvelle au-delà de 25 % des places d'un marché, ni de 25 % des places d'un même type (BV4-2)
   unpaidWeeks: 4,            // une place impayée 4 semaines est reprise
   rushRelief: 1.25,          // comptoir de dépannage : dans un bourg sans commerçant, la Société vend directement à +25 %
   // Parts de marché : chaque commerçant attire une part de la demande = ses places × (prix le plus bas ÷ son prix)^4.

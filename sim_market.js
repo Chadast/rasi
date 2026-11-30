@@ -499,8 +499,11 @@ function allocatePlaces(m) {
   const freeShops = () => Math.max(0, (m.shops || 0) - placesUsedShops(m));
   const freeDepots = () => Math.max(0, (m.depots || 0) - placesUsedDepots(m));
   const freeIn = zone => zone === 'depots' ? freeDepots() : freeShops();
+  // Un quart au plus des places d'un même type (boutiques d'un côté, dépôts de l'autre) : pour les places nouvelles seulement,
+  // celui qui en tient déjà plus les garde (BV4-2)
+  const zoneCap = zone => Math.max(1, Math.floor((zone === 'depots' ? m.depots || 0 : m.shops || 0) * MARKET.maxShare));
   const give = x => {
-    if (x.shops + x.depots >= cap || freeIn(merchantZone(x)) <= 0) return false;
+    if (x.shops + x.depots >= cap || merchantZonePlaces(x) >= zoneCap(merchantZone(x)) || freeIn(merchantZone(x)) <= 0) return false;
     if (merchantZone(x) === 'depots') x.depots++; else x.shops++;
     return true;
   };

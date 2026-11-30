@@ -383,15 +383,45 @@ function launchProject(p, promote = false) {
 }
 
 
-// Où se trouve un matériau manquant : sur place, en route, au port, en mer
+// Où se trouve un matériau manquant : sur place, en route, au port, en mer (avec les dates d'arrivée les plus proches)
 function materialWhere(m, d) {
-  const port = portDepot();
+  const trs = d ? state.inTransit.filter(t => t.to === d.id && t.good === m && !t.gift) : [];
+  const seas = state.ships.filter(s => s.good === m && !commissionShip(s)); // la cargaison de la commission est comptée à part
+  const afloat = seas.filter(s => s.status !== 'anchor');
   return {
     site: d ? d.stock[m] || 0 : 0,
-    road: d ? sumQty(state.inTransit, t => t.to === d.id && t.good === m && !t.gift) : 0,
+    road: sumQty(trs, () => true),
+    roadDay: trs.length ? Math.min(...trs.map(t => t.arriveDay)) : null,
     port: warehouses().filter(w => !d || w.id !== d.id).reduce((s, w) => s + (w.stock[m] || 0), 0),
-    sea: sumQty(state.ships, s => s.good === m && !commissionShip(s)), // la cargaison de la commission est comptée à part
+    sea: sumQty(seas, () => true),
+    seaDay: afloat.length ? Math.min(...afloat.map(s => s.arriveDay)) : null, // null : tout est déjà au mouillage
   };
+}
+// La chaîne d'un bien qui manque (BV4-2), de la plus lointaine à la plus proche : rien (à commander), en mer, dans le pays mais pas
+// acheminé, en route. Rend { stage: 'none' | 'sea' | 'country' | 'road', text, why } : « country » et « none » demandent une
+// action ; « sea » et « road » attendent seulement. Le « sur place » n'est plus le bien : c'est autre chose.
+function materialChain(m, d, p = null) {
+  const w = materialWhere(m, d), u = GOODS[m].unit;
+  const parts = [];
+  if (w.sea >= 0.5) parts.push(w.seaDay == null ? `${fmt(w.sea)} ${u} en mer, au mouillage (déchargement en cours)` : `${fmt(w.sea)} ${u} en mer, arrivée prévue le ${shortDate(w.seaDay)}`);
+  let why = null;
+  if (w.port >= 0.5 && w.road < 0.5) {
+    why = supplyWhyText(d, m, p);
+    parts.push(`${fmt(w.port)} ${u} dans le pays, mais pas acheminé (${why})`);
+  } else if (w.port >= 0.5) parts.push(`${fmt(w.port)} ${u} en entrepôt`);
+  if (w.road >= 0.5) parts.push(`${fmt(w.road)} ${u} en route, arrivée dans ${fmt(Math.max(1, w.roadDay - state.day))} jour${w.roadDay - state.day >= 2 ? 's' : ''}`);
+  const stage = w.port >= 0.5 && w.road < 0.5 ? 'country' : w.road >= 0.5 ? 'road' : w.sea >= 0.5 ? 'sea' : 'none';
+  return { stage, why, w, text: parts.length ? parts.join(' ; ') : 'ni dans le pays ni commandé : il faut commander' };
+}
+// Pourquoi un bien en entrepôt ne vient pas à un dépôt : ce que la logistique a noté quand le besoin est resté sans source,
+// sinon ce qui bloque le transport déjà décidé
+function supplyWhyText(d, m, p) {
+  const y = d && (state.supplyWhy || {})[d.id + ':' + m];
+  if (y && y.reserved && y.reserved.length) return `stock réservé aux besoins de ${y.reserved.slice(0, 2).join(', ')}${y.reserved.length > 2 ? '…' : ''}`;
+  if (y && y.promised) return 'stock déjà promis à d’autres transports';
+  const o = d && state.transports.find(x => x.to === d.id && x.good === m && x.blocked);
+  if (o) return o.blocked.replace(/ \(à affecter au Commerce\)$/, '').replace(/^stock vide /, 'source vide ');
+  return 'transport décidé, départ la semaine prochaine';
 }
 
 // 6. Chantiers : ouvriers dans la limite du plafond, avancement selon le facteur le plus limitant
@@ -409,7 +439,7 @@ function workSites() {
   for (const p of [...state.projects].sort((a, b) => rank(a) - rank(b))) {
     if (p.status !== 'active' || p.type === 'road') continue;
     const d = depotById(p.depotId);
-    const blockers = [];
+    const blockers = [], blockMat = [];
 
     const pool = selfBuilt(p) ? pfree : free;
     // Suspendu faute de fonds (Trésor vide, ou plafond des Travaux publics) : en liste avec son avancement, sans ouvriers ni salaires ni vivres
@@ -481,10 +511,9 @@ function workSites() {
       for (const m in p.materials) {
         if (capOf[m] > matCap + 1e-9) continue;
         if (p.private) { blockers.push(`manque ${ofGood(m)} chez les marchands de matériaux et au comptoir de la Société nationale`); continue; }
-        const w = materialWhere(m, d);
-        const u = GOODS[m].unit;
-        const where = [w.road >= 0.5 && `${fmt(w.road)} ${u} en route`, w.port >= 0.5 && `${fmt(w.port)} ${u} en entrepôt`, w.sea >= 0.5 && `${fmt(w.sea)} ${u} en mer`].filter(Boolean);
-        blockers.push(`manque ${ofGood(m)} sur le chantier` + (where.length ? ` (${where.join(', ')})` : ' : ni en stock ni commandé'));
+        const ch = materialChain(m, d, p);
+        blockMat.push({ good: m, stage: ch.stage });
+        blockers.push(`manque ${ofGood(m)} sur le chantier : ${ch.text}`);
       }
     }
     const before = p.progress;
@@ -524,12 +553,13 @@ function workSites() {
     if (selfBuilt(p)) { payProject(p, wages); toHH('wages', wages); flow('privateBuildWages', wages); } // payés par la société ou l'entreprise, pas par le Trésor
     else state.weekWages += wages;
 
-    if (advanced !== p.working || (!advanced && blockers.join() !== p.blockers.join())) {
+    if (advanced !== p.working || (!advanced && blockers.join().replace(/[\d,\s]+/g, '#') !== p.blockers.join().replace(/[\d,\s]+/g, '#'))) {
       p.history.unshift({ day: state.day, msg: advanced ? 'Le chantier avance.' : 'Arrêt : ' + (blockers.join(' ; ') || 'cause inconnue') + '.' });
       if (p.history.length > 30) p.history.length = 30;
     }
     p.working = advanced;
     p.blockers = blockers;
+    p.blockMat = blockMat; // les biens qui manquent, avec leur étape dans la chaîne (alertes par cause)
     p.qBlockedWeeks = blockers.some(b => b.includes('ouvrier Q')) ? (p.qBlockedWeeks || 0) + 1 : 0;
 
     if (!selfBuilt(p)) noteWorksSpend((p.spent || 0) - spent0);
