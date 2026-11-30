@@ -11,7 +11,7 @@ const PARA = {
   concDay: 15,             // lot BV4-5 : les demandes de concession du mois se règlent le 15…
   concReadDays: 7,         // …avec sept jours de lecture : le 22, la partie s'arrête sur la pièce
   mandateDays: 183,        // une échéance du Mandat à moins de 6 mois devient une pièce
-  notesKept: 24,           // notes trimestrielles lues gardées (les non lues ne partent jamais)
+  notesKept: 24,           // notes trimestrielles lues gardées (une note non lue est classée quand la suivante du même ministère arrive)
 };
 const PARA_GENRES = {
   defense: { name: 'Demande de la Défense', prio: 10 },
@@ -110,7 +110,8 @@ function paraQuarterNotes() {
     for (const o of (pl && pl.objectives) || []) if (o.ministry === id) { try { goals.push(`${objTitle(o)} : ${objTargetText(o)} ; aujourd’hui ${objFmt(o, objValue(o))}${objMet(o) ? ' (atteint)' : ''}.`); } catch (e) { /* objectif illisible */ } }
     const watch = [...al, ...staffEv].filter(a => paraWatchOf(a) === id).map(a => a.text);
     const recs = (state.recs || []).filter(r => r.ministry === id).length;
-    P.notes.push({ key: `note:${id}:${qid}`, ministry: id, day: state.day, q: label, subject: `Note trimestrielle de ${bureauName(id)}, ${label}`, figs, goals, watch, recs, read: 0 });
+    for (const o of P.notes) if (o.ministry === id && !o.read) o.read = state.day + 1; // une note non lue est classée quand la suivante du même ministère arrive
+    P.notes.push({ key: `note:${id}:${qid}`, ministry: id, day: state.day, q: label, subject: `Note trimestrielle du ministère ${bureauName(id)}, ${label}`, figs, goals, watch, recs, read: 0 });
   }
   const read = P.notes.filter(n => n.read);
   for (const n of read.slice(0, Math.max(0, read.length - PARA.notesKept))) P.notes.splice(P.notes.indexOf(n), 1);
