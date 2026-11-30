@@ -655,7 +655,7 @@ function checkThresholds() {
 
 // Un dossier qu'on ne peut pas payer (trésorerie et crédit épuisés) attend, sans revenir à l'écran, jusqu'à ce qu'il le soit
 const payable = d => !d.cost || d.cost <= spendableCapital();
-const visibleDossiers = ministry => state.dossiers.filter(d => d.until <= state.day && payable(d) && (ministryActive(d.ministry) || ministryHost(d.ministry)) && (!ministry || d.ministry === ministry));
+const visibleDossiers = ministry => state.dossiers.filter(d => d.until <= state.day && !(d.type === 'concession' && concessionDay(d) > state.day) && payable(d) && (ministryActive(d.ministry) || ministryHost(d.ministry)) && (!ministry || d.ministry === ministry));
 const waitingDossiers = () => state.dossiers.filter(d => d.until <= state.day && !payable(d));
 
 function decideDossier(id, choice) {

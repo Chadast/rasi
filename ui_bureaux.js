@@ -237,34 +237,11 @@ function kpis(items) {
   return '<div class="kpis">' + items.map(([l, v, cls]) => `<div><span>${l}</span><b class="${cls || ''}">${v}</b></div>`).join('') + '</div>';
 }
 
-// Missions urgentes : les bâtiments exigés par la commission (feuille de route de la tutelle) et les sièges des ministères
+// Le Mandat de la Commission (lot BV4-5, ex-« missions urgentes ») : les bâtiments exigés par la tutelle et les sièges des ministères,
+// une page fixe du bureau du Gouverneur ; les échéances à moins de 6 mois deviennent des pièces du parapheur (`mandateItems`, sim_parapheur.js)
 function urgentMissionsHtml() {
-  const roadmapTypes = ROADMAP.map(r => r.project || hqType(r.ministry));
-  const portfolioOf = id => ministryHost(id) === 'governor' ? 'du Gouverneur' : 'des ' + bureauName(ministryHost(id));
-  const hqWhy = id => founded(id) ? `${id === 'governor' ? 'le Gouverneur' : 'le ministère ' + bureauName(id)} quitte ses bureaux de fortune (${fmt(hqFactor(id) * 100)} % de capacité aujourd’hui)`
-    : `détache le ministère ${bureauName(id)} (aujourd’hui un portefeuille ${portfolioOf(id)})`;
-  const items = [];
-  for (const r of ROADMAP) {
-    if (r.ministry) {
-      // Siège d'un ministère : échéance en mois depuis le débarquement
-      if (hqBuilt(r.ministry)) continue;
-      const dueDay = Math.round(r.months * 30.44), left = dueDay - state.day;
-      items.push({ type: hqType(r.ministry), why: `Exigé par la commission avant le ${shortDate(dueDay)} ; ${hqWhy(r.ministry)}`,
-        stamp: left < 0 ? 'En retard' : left <= 61 ? 'Bientôt' : '', due: dueDay });
-      continue;
-    }
-    if (state.offices.some(o => o.type === r.office)) continue;
-    const late = mandateYear() > r.year, due = mandateYear() >= r.year;
-    const m = Object.keys(MINISTRY_HQ.peripheral).find(k => MINISTRY_HQ.peripheral[k] === r.project);
-    items.push({ type: r.project, why: `Exigé par la commission en ${START.year + r.year - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: (r.year) * 365 });
-  }
-  items.sort((a, b) => a.due - b.due);
-  for (const id of [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)]) {
-    const type = hqType(id);
-    if (hqBuilt(id) || roadmapTypes.includes(type)) continue;
-    items.push({ type, why: hqWhy(id).replace(/^./, c => c.toUpperCase()), stamp: '' });
-  }
-  let html = '<h3>Missions urgentes</h3>';
+  const items = mandateItems();
+  let html = '<h3>Mandat</h3>';
   if (!items.length) return html + note('Tout est bâti.');
   html += '<table class="grid"><tr><th>Bâtiment</th><th>Pourquoi</th><th>État</th><th></th></tr>';
   for (const it of items) {
@@ -298,7 +275,7 @@ function recsLineHtml(ministry) {
   const R = (state.recs || []).filter(r => r.ministry === ministry);
   if (!R.length) return '';
   const unread = R.filter(r => r.status === 'new').length;
-  return `<p>${fmt(R.length)} recommandation${R.length > 1 ? 's' : ''} de ce ministère${unread ? ` (${fmt(unread)} à lire)` : ''}, lue${R.length > 1 ? 's' : ''} chez le Gouverneur ${goBtn('Recommandations des ministres', 'governor', undefined, undefined, 'Recommandations des ministres')}</p>`;
+  return `<p>${fmt(R.length)} recommandation${R.length > 1 ? 's' : ''} de ce ministère${unread ? ` (${fmt(unread)} à lire)` : ''}, lue${R.length > 1 ? 's' : ''} au parapheur du Gouverneur ${button('para-open', 'Ouvrir le parapheur', 'class="small"')}</p>`;
 }
 // Les recommandations de tous les ministres, au Gouverneur
 function recsHtml(ministry) {
@@ -338,24 +315,31 @@ function governorLicensesHtml() {
   const value = L.reduce((t, l) => t + importQuote(l.good, l.qty).cost, 0);
   return `<p><b>${fmt(L.length)} licence${L.length > 1 ? 's' : ''} d’importation en attente au Commerce</b> (${L.map(l => GOODS[l.good].name.toLowerCase()).filter((x, i, a) => a.indexOf(x) === i).join(', ')} ; ${fmt(value)} de sortie d’or). ${goBtn('Trancher au Commerce', 'commerce', 'Importations', 'Licences d’importation')}</p>`;
 }
+// Le bureau du Gouverneur (lot BV4-5) : sous la bannière, cinq pages dans cet ordre : Parapheur, Alertes, Mandat, Journal officiel, Archives
 function governorSummary() {
-  let html = alertsHtml();
-  html += '<h3>Demandes des ministères</h3>' + dossiersHtml(null) + governorLicensesHtml();
-  html += urgentMissionsHtml();
-  html += annualPlanHtml();
-  html += foundingStateHtml();
-  html += recsHtml(null);
+  return parapheurPageHtml() + alertsHtml() + urgentMissionsHtml() + journalOfficielHtml() + archivesHtml();
+}
+function parapheurPageHtml() {
+  const L = parapheurQueue(), n = L.length;
+  let html = '<h3>Parapheur</h3>';
+  if (!n) html += note('Le parapheur est vide : rien n’attend de décision ni de lecture.');
+  else {
+    const by = {};
+    for (const x of L) by[x.genre] = (by[x.genre] || 0) + 1;
+    html += `<p><b>${fmt(n)} pièce${n > 1 ? 's' : ''}</b> à décider ou à lire : ${Object.entries(by).map(([g, k]) => `${PARA_GENRES[g].name.toLowerCase()} : ${fmt(k)}`).join(' ; ')}.</p>`;
+  }
+  html += `<p>${button('para-open', n ? 'Ouvrir le parapheur' : 'Ouvrir le parapheur (vide)')}</p>`;
   // Sans Relations extérieures, une mission de prospection à la fois
   if (!ministryShown('foreign')) {
     delete viewCache.foreign;
     const v = viewOf('foreign').sections;
     html += SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
   }
-  return html + journalOfficielHtml() + archivesHtml();
+  return html;
 }
 // Fondation de l'État : chaque institution et ministère, sa fondation (faite ou prévue), son responsable, ses bureaux et sa capacité
 function foundingStateHtml() {
-  let html = '<h3>Fondation de l’État</h3><table class="grid"><tr><th>Institution</th><th>Fondation</th><th>Responsable</th><th>Bureaux</th><th>Capacité</th></tr>';
+  let html = '<h4>Fondation de l’État</h4><table class="grid"><tr><th>Institution</th><th>Fondation</th><th>Responsable</th><th>Bureaux</th><th>Capacité</th></tr>';
   for (const id of foundable()) {
     const F = (state.foundings || {})[id], when = foundingDayOf(id), L = ministerOf(id), host = ministryHost(id);
     const fond = F ? (F.done ? `fondé le ${shortDate(F.doneDay ?? F.day)}` : F.day > state.day ? `cérémonie le ${shortDate(F.day)}` : '<span class="stamp">Cérémonie à faire</span>') : when !== null ? `prévue le ${shortDate(when)}` : `à l’achèvement de ${PROJECTS[hqType(id)].name.toLowerCase()}`;
@@ -367,7 +351,7 @@ function foundingStateHtml() {
 // Journal officiel : chaque nomination et chaque choix fondateur (date, ministère, ministre, option), le plus récent d'abord
 function journalOfficielHtml() {
   const J = state.journal || [];
-  let html = '<h3>Journal officiel</h3>';
+  let html = '<h3>Journal officiel</h3>' + foundingStateHtml() + '<h4>Nominations et choix fondateurs</h4>';
   if (!J.length) return html + note('Rien n’est encore inscrit.');
   return html + '<table class="grid"><tr><th>Date</th><th>Institution</th><th>Responsable</th><th>Objet</th><th>Décision</th></tr>'
     + J.slice().reverse().map(j => `<tr><td>${shortDate(j.day)}</td><td>${j.ministry === 'governor' ? 'Gouverneur' : bureauName(j.ministry)}</td><td>${esc(j.minister)}</td><td>${esc(j.what)}</td><td>${esc(j.option)}</td></tr>`).join('') + '</table>';

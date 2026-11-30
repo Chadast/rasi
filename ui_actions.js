@@ -172,6 +172,13 @@ function onAction(btn, ev) {
     case 'para-open': paraOpen(); return;
     case 'para-close': paraClose(); return;
     case 'para-nav': paraNav(Number(btn.dataset.dir)); return;
+    case 'para-read': parapheurRead(btn.dataset.key); break; // lot BV4-5 : « Lu » classe une note ou une échéance du Mandat
+    case 'conc-decide': { // lot BV4-5 : les concessions du mois, une à une ou toutes d'un coup
+      const ids = btn.dataset.id === 'all' ? concessionsDue().map(d => d.id) : [id], r = parapheurDecideConcessions(ids, btn.dataset.choice);
+      const n = r.n, word = btn.dataset.choice === 'accept' ? 'accordée' : 'refusée';
+      toast(r.errs.length ? r.errs[0] : n ? `${fmt(n)} concession${n > 1 ? 's' : ''} ${word}${n > 1 ? 's' : ''}` : 'Aucune demande à régler');
+      break;
+    }
     case 'arch-open': ui.archNo = ui.archNo === Number(btn.dataset.no) ? null : Number(btn.dataset.no); break;
     case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
     case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;

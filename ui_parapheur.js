@@ -46,6 +46,9 @@ function paraVizHtml(p) {
 // ---------- Les boutons de décision : les actions qui existent déjà ----------
 function paraDecideHtml(p) {
   const id = `data-id="${p.id}"`;
+  if (p.kind === 'conc') return `${button('conc-decide', 'Tout accorder', 'data-id="all" data-choice="accept"')} ${button('conc-decide', 'Tout refuser', 'data-id="all" data-choice="refuse"')}`;
+  if (p.kind === 'mandate') return button('para-read', 'Lu', `data-key="${esc(p.key)}"`);
+  if (p.kind === 'note') return `${button('para-read', 'Lu', `data-key="${esc(p.key)}"`)} ${button('para-read', 'Toutes les notes lues', 'data-key="all-notes" class="small"')}`;
   if (p.kind === 'dossier') {
     const d = p.d;
     return `${button('dossier-accept', d.acceptLabel || 'Accepter', id)} ${button('dossier-postpone', `Reporter (${fmt(DOSSIER.postponeWeeks)} sem.)`, id)} ${button('dossier-refuse', d.refuseLabel || 'Refuser', id)}`
@@ -58,6 +61,8 @@ function paraDecideHtml(p) {
 // Où le ministère traite la pièce, s'il y a une page (le même lien que sur les dossiers)
 function paraLinkHtml(p) {
   if (p.kind === 'dossier' && SECRETARIATS[p.ministry]) { const sec = DOSSIER_SEC[p.d.type] || 'Secrétariat général'; return button('open-sec', `Ouvrir : ${bureauName(p.ministry)} › ${sec}`, `data-id="${p.ministry}" data-sec="${esc(sec)}" class="small"`); }
+  if (p.kind === 'mandate') return goBtn('Voir le Mandat', 'governor', undefined, undefined, 'Mandat');
+  if (p.kind === 'note') return goBtn('Voir ' + bureauName(p.ministry), p.ministry);
   if (p.kind === 'license') return goBtn('Voir au Commerce', 'commerce', 'Importations', 'Licences d’importation');
   if (p.kind === 'offer') return goBtn('Voir aux Relations extérieures', 'foreign');
   if (p.kind === 'rec') return goBtn('Voir ' + bureauName(p.ministry), p.ministry);
@@ -69,13 +74,28 @@ function paraStakesHtml(p) {
   return p.stakes.map(s => { const [lab, cls] = PARA_STANCE[s.stance] || ['—', '']; return `<div class="stake"><div class="stake-head"><b>${esc(s.who)}</b> <small>${esc(s.kind)}</small> <span class="stance ${cls}">${lab}</span></div><p>${esc(s.line)}${s.figure ? ` <b>${esc(s.figure)}</b>` : ''}</p></div>`; }).join('')
     + (p.stakesNote ? note(p.stakesNote) : '') + note('Une position se déduit de règles simples : le ministère est réservé sous la loyauté d’alerte, les Finances jugent le coût à la part du capital disponible, les groupes selon le mécontentement qu’un refus ou un accord leur ferait.');
 }
+// Ce que certaines pièces ajoutent au texte : les demandes de concession (une décision chacune) et les rubriques d'une note
+function paraExtraHtml(p) {
+  let html = '';
+  if (p.rows) html += '<table class="grid"><tr><th>Demande</th><th>Ministère</th><th></th></tr>' + p.rows.map(r => `<tr><td>${esc(r.title)}</td><td>${esc(bureauName(r.ministry))}</td><td>${button('conc-decide', 'Accorder', `data-id="${r.id}" data-choice="accept" class="small"`)} ${button('conc-decide', 'Refuser', `data-id="${r.id}" data-choice="refuse" class="small"`)}</td></tr>`).join('') + '</table>';
+  for (const s of p.sections || []) html += `<h4>${esc(s.title)}</h4><ul class="list">${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  return html;
+}
+// Un événement important arrête l'horloge et ouvre le parapheur sur sa pièce (seulement si la partie tourne : rien à arrêter sinon)
+function paraStopOn(key, msg) {
+  if (typeof speed === 'undefined' || speed <= 0) return;
+  setSpeed(0);
+  ui.paraKey = key; ui.paraOpen = true; ui.paraHtml = '';
+  toast(msg);
+  render();
+}
 function paraSheetHtml(p, q, i) {
   const prio = p.kind === 'rec' ? (p.src.prio >= 70 ? 'haute' : p.src.prio >= 45 ? 'normale' : 'basse') : p.prio < 30 ? 'haute' : 'normale';
   const nav = `${button('para-nav', '◀', `data-dir="-1" title="Pièce précédente (←)" aria-label="Pièce précédente" ${i > 0 ? '' : 'disabled'}`)}<span class="para-pos">Pièce ${fmt(i + 1)} sur ${fmt(q.length)} · ${esc(p.subject)}</span>${button('para-nav', '▶', `data-dir="1" title="Pièce suivante (→)" aria-label="Pièce suivante" ${i < q.length - 1 ? '' : 'disabled'}`)}`;
   return `<div class="para-top"><h2>Parapheur du Gouverneur</h2><div class="para-nav">${nav}</div>${button('para-close', 'Fermer (Échap)', 'class="close"')}</div>${bannerHtml()}`
     + `<div class="para-body"><section class="para-viz"><h3>Situation</h3>${paraVizHtml(p)}</section>`
     + `<section class="para-text"><div class="para-scroll"><p class="para-ref">Pièce n° ${fmt(p.no)} · ${esc(p.genreName)} · ${esc(bureauName(p.ministry))} · ${shortDate(p.day)} · priorité ${prio}</p>`
-    + `<h3>${esc(p.subject)}</h3><p>${esc(p.text)}</p><table>${p.facts.map(r => row(r[0], esc(r[1]))).join('')}</table></div>`
+    + `<h3>${esc(p.subject)}</h3><p>${esc(p.text)}</p><table>${p.facts.map(r => row(r[0], esc(r[1]))).join('')}</table>${paraExtraHtml(p)}</div>`
     + `<div class="para-decide"><p><b>Proposition</b> : ${esc(p.proposal)}</p><p>${paraDecideHtml(p)} ${paraLinkHtml(p)}</p></div></section>`
     + `<section class="para-stake"><h3>Parties prenantes</h3><div class="para-scroll">${paraStakesHtml(p)}</div></section></div>`;
 }

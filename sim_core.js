@@ -83,6 +83,7 @@ function advanceDay() {
   if (gameDate().getUTCDate() === 1) recordChoice('Relevé mensuel', `relevé du ${shortDate(state.day)}`);
   if (gameDate().getUTCDate() === 1 && gameDate().getUTCMonth() === ANNUAL_PLAN.month) annualPlanOpen();
   if (gameDate().getUTCDate() === 1 && gameDate().getUTCMonth() === 0) { const P = planOf(planYearNow()); if (P && !P.launched) launchAnnualPlan(P); }
+  parapheurDay();
   if (state.day % 7 === 0) tick();
   else { renderHud(); renderMap(); }
 }
