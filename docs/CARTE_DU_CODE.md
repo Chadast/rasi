@@ -219,7 +219,7 @@ Déclarations : `freeDiplomats`, `between`, `launchMission`, `contractMonths`, `
 
 Sections : Chantiers suspendus faute de fonds (correctifs avant la v3, lot 2) ; Plafond annuel de dépense des Travaux publics (correctifs avant la v3, lot 3) ; Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics ; Audit de la monnaie.
 
-Déclarations : `computeCoverage`, `totalPopulation`, `gameDate`, `mandateYear`, `coverageShare`, `currentEndowment`, `flow`, `lastFlow`, `toHH`, `gflow`, `opexConsumed`, `corpsWage`, `worksProd`, `worksStaffNeed`, … (90 au total).
+Déclarations : `officeReach`, `capacityFactor`, `capacityReach`, `officeWorks`, `computeCoverage`, `totalPopulation`, `gameDate`, `mandateYear`, `coverageShare`, `currentEndowment`, `flow`, `lastFlow`, `toHH`, `gflow`, `opexConsumed`, `corpsWage`, `worksProd`, `worksStaffNeed`, … (90 au total).
 
 ### `sim_labor.js` (249 lignes)
 

@@ -434,10 +434,20 @@ function districtServiceNeeds(d) {
     if (districtOf(c) !== d || civil.some(o => Math.abs(o.x - c.x) <= r && Math.abs(o.y - c.y) <= r)) continue;
     civil.push({ x: c.x, y: c.y }); out.push({ type: 'civil', c });
   }
-  const police = have('police');
-  for (const c of places) if (!near(police, c, DISTRICT.policeKm)) { police.push({ x: c.x, y: c.y }); out.push({ type: 'police', c }); }
-  const disp = have('dispensary');
-  for (const c of places) if (!near(disp, c, DISTRICT.dispensaryKm)) { disp.push({ x: c.x, y: c.y }); out.push({ type: 'dispensary', c }); }
+  // Police et dispensaire : un poste sert `capacity` habitants, partagés entre les cases qu'il atteint (computeCoverage) ; le district bâtit dans la
+  // case de son territoire qui a le plus d'habitants non servis, tant qu'une case en garde au moins DISTRICT.serviceMinUnserved (plusieurs postes par case possibles)
+  const cells = districtCells(d).filter(c => c.pop > 0);
+  for (const type of ['police', 'dispensary']) {
+    const kind = o => type === 'police' ? (o.type === 'police' || o.type === 'prefecture') : o.type === 'dispensary';
+    const list = [...state.offices.filter(o => kind(o) && officeWorks(o)), ...state.projects.filter(p => kind(p) && ['planned', 'queued', 'active'].includes(p.status))].map(o => ({ type: o.type, x: o.x, y: o.y }));
+    for (let n = 0; n < DISTRICT.serviceMaxPerKind; n++) {
+      const f = capacityFactor(list, capacityReach);
+      let worst = null, most = DISTRICT.serviceMinUnserved - 1e-9;
+      for (const c of cells) { const u = c.pop * (1 - f(c)); if (u > most) { most = u; worst = c; } }
+      if (!worst) break;
+      list.push({ type, x: worst.x, y: worst.y }); out.push({ type, c: worst });
+    }
+  }
   return out;
 }
 // Une fois par mois, après les marchés : un seul service en chantier à la fois. Il ne se lance que si la caisse couvre le devis ET si les recettes

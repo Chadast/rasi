@@ -407,8 +407,8 @@ const ENDOWMENT_LEGACY = [
 // Bureaux administratifs : coût mensuel et portée de couverture (km)
 // staff : postes de chaque bureau, pourvus sur le marché du travail (sinon postes vacants)
 const OFFICE_TYPES = {
-  prefecture: { name: 'Préfecture', short: 'P', ministry: 'interior', opexMonth: 1750, staff: { D: 1, Q: 3, N: 5 }, fullKm: 8, zeroKm: 15 },
-  police: { name: 'Poste de police', short: 'G', ministry: 'interior', opexMonth: 900, staff: { Q: 1, N: 6 }, fullKm: 5, zeroKm: 10 },
+  prefecture: { name: 'Préfecture', short: 'P', ministry: 'interior', opexMonth: 1750, staff: { D: 1, Q: 3, N: 5 }, capacity: 2000, fullKm: 8, zeroKm: 15 },
+  police: { name: 'Poste de police', short: 'G', ministry: 'interior', opexMonth: 900, staff: { Q: 1, N: 6 }, capacity: 2000, fullKm: 5, zeroKm: 10 },
   // Avant-poste (R13a) : l'entretien du poste seulement (440 par mois) ; la garnison (Troupes) et la brigade des Douanes sont des
   // corps de la Défense (DEFENSE), recrutés et payés par elle. La douane du port n'est plus un bureau : c'est une brigade (DEFENSE.corps.customs)
   outpost: { name: 'Avant-poste', short: 'A', ministry: 'defense', opexMonth: 440, staff: {}, fullKm: 5, zeroKm: 10 },
@@ -417,7 +417,7 @@ const OFFICE_TYPES = {
   // Services sans portée de couverture (administration minimale du cahier des charges)
   cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
   civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
-  dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, noCoverage: true },
+  dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, capacity: 2000, noCoverage: true }, // capacity : habitants soignés (lot B)
   // Quai des voyageurs (BV4-7) : débarque 200 personnes par semaine au port de sa case (IMMIGRATION.passengerQuay)
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
@@ -435,7 +435,7 @@ const ADMIN_SCHEDULE = [
 // Lot A2 : budget présenté le 1er septembre (budgetMonth 8 = septembre), dotation aux investissements votée en octobre et versée par douzièmes,
 // emprunt sur l'épargne privée (loanYears ans, au taux des obligations, mensualités au plus loanShare de l'excédent courant), réserve de trésorerie.
 const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
-  serviceMargin: 1.1, policeKm: 5, dispensaryKm: 5, // seuils du choix des lieux des postes de police et dispensaires (districtServiceNeeds)
+  serviceMargin: 1.1, serviceMinUnserved: 1000, serviceMaxPerKind: 10, // choix des lieux des postes de police et dispensaires (districtServiceNeeds) : au moins 1 000 habitants non servis dans une case, 10 postes de chaque sorte au plus dans le programme
    budgetMonth: 8, loanYears: 10, loanShare: 0.5, reserveMonths: 3, reviewYears: 3,
   // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa
   syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };

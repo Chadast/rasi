@@ -4,29 +4,49 @@
 
 
 // Couverture : pleine dans un rayon, puis décroissante jusqu'à zéro ; meilleure valeur retenue
+// Portée d'un bureau sur une case, de 0 à 1 (pleine jusqu'à fullKm, nulle à zeroKm ; une route porte l'administration plus loin)
+const officeReach = (full, zero, o, c, roadKm = 0) => {
+  const d = Math.max(0, Math.hypot(c.x - o.x, c.y - o.y) * MAP.cellKm - (c.road ? roadKm : 0));
+  return d <= full ? 1 : d >= zero ? 0 : 1 - (d - full) / (zero - full);
+};
+// Lot B : la capacité des postes. Chaque poste (police, préfecture, dispensaire : `capacity` habitants) répartit sa capacité entre les cases
+// qu'il atteint, au prorata de leur population pondérée par sa portée ; le facteur d'une case = min(1, capacité reçue ÷ population), 1 pour une case vide.
+function capacityFactor(list, reachOf) {
+  const cells = state.cells.filter(c => isLandCell(c) && c.pop > 0), recv = new Map();
+  for (const o of list) {
+    const w = cells.map(c => reachOf(o, c) * c.pop), tot = w.reduce((a, b) => a + b, 0), cap = OFFICE_TYPES[o.type].capacity;
+    if (tot > 0) cells.forEach((c, i) => { if (w[i] > 0) recv.set(c, (recv.get(c) || 0) + cap * w[i] / tot); });
+  }
+  return c => c.pop > 0 ? Math.min(1, (recv.get(c) || 0) / c.pop) : 1;
+}
+// Portée d'un poste à capacité (police, préfecture, dispensaire) sur une case : celle de son type
+const capacityReach = (o, c) => o.type === 'dispensary' ? officeReach(HEALTH.fullKm, HEALTH.zeroKm, o, c)
+  : officeReach(OFFICE_TYPES[o.type].fullKm * fxM('coverage'), OFFICE_TYPES[o.type].zeroKm * fxM('coverage'), o, c, ROAD.coverageKm);
+const officeWorks = o => !o.district || districtOfficeFactor(o) > 0; // un bureau de district fermé n'a ni capacité ni portée
 function computeCoverage() {
   const reach = fxM('coverage'); // portée de l'administration selon les choix fondateurs du Gouverneur
+  const eff = o => o.district ? districtOfficeFactor(o) : funded(OFFICE_TYPES[o.type].ministry) * staffed(OFFICE_TYPES[o.type].ministry); // lot B : un bureau de district a son facteur propre
+  const police = state.offices.filter(o => OFFICE_TYPES[o.type].capacity && !OFFICE_TYPES[o.type].noCoverage && officeWorks(o));
+  const policeCap = capacityFactor(police, capacityReach);
+  const doctors = state.offices.filter(o => o.type === 'dispensary' && officeWorks(o));
+  const healthCap = capacityFactor(doctors, capacityReach);
   for (const c of state.cells) {
     let best = 0;
     if (isLandCell(c)) {
       for (const o of state.offices) {
         const t = OFFICE_TYPES[o.type];
         if (t.noCoverage) continue;
-        const d = Math.max(0, Math.hypot(c.x - o.x, c.y - o.y) * MAP.cellKm - (c.road ? ROAD.coverageKm : 0)); // une route porte l'administration plus loin
-        // couverture × capacité du bureau (le budget du ministère qui le tient)
-        const full = t.fullKm * reach, zero = t.zeroKm * reach;
-        const v = (d <= full ? 1 : d >= zero ? 0 : 1 - (d - full) / (zero - full)) * (o.district ? districtOfficeFactor(o) : funded(t.ministry) * staffed(t.ministry)); // lot B : un bureau de district a son facteur propre
+        const v = officeReach(t.fullKm * reach, t.zeroKm * reach, o, c, ROAD.coverageKm) * eff(o) * (t.capacity ? policeCap(c) : 1); // la police et la préfecture : × le facteur de capacité de la case
         best = Math.max(best, v);
       }
     }
     c.coverage = best;
-    // Soins : les dispensaires, pleins à 5 km, rien au-delà de 10 km (le budget et les postes de la Santé)
+    // Soins : les dispensaires, pleins à 5 km, rien au-delà de 10 km (le budget et les postes de la Santé), × le facteur de capacité de la case
     let h = 0;
     if (isLandCell(c)) for (const o of state.offices.filter(x => x.type === 'dispensary')) {
-      const d = Math.hypot(c.x - o.x, c.y - o.y) * MAP.cellKm;
-      h = Math.max(h, (d <= HEALTH.fullKm ? 1 : d >= HEALTH.zeroKm ? 0 : 1 - (d - HEALTH.fullKm) / (HEALTH.zeroKm - HEALTH.fullKm)) * (o.district ? districtOfficeFactor(o) : funded('health') * staffed('health') * ((state.dispensarySoap ?? 1) ? 1 : 0.5)));
+      h = Math.max(h, officeReach(HEALTH.fullKm, HEALTH.zeroKm, o, c) * (o.district ? districtOfficeFactor(o) : funded('health') * staffed('health') * ((state.dispensarySoap ?? 1) ? 1 : 0.5)));
     }
-    c.health = h;
+    c.health = h * healthCap(c);
   }
 }
 

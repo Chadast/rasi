@@ -150,7 +150,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued', 'planned'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
   const dist = !!(self && self.district); // lot B : un service du district se bâtit même si l'État a déjà son bureau (un seul par case)
   if (tpl.effect && tpl.effect.office && !tpl.repeatable && !dist && state.offices.some(o => !o.district && o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
-  if (tpl.effect && tpl.effect.office && (tpl.repeatable || dist) && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
+  if (tpl.effect && tpl.effect.office && (tpl.repeatable || dist) && !(dist && OFFICE_TYPES[tpl.effect.office].capacity) && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
   // Public et privé bâtissent côte à côte sur une case, dans la limite de la terre libre ; seuls un gisement et une palmeraie
   // naturelle n'ont qu'un site par case (leur taille fixe déjà ce qu'on en tire)
   const kind = tpl.effect && tpl.effect.facility;
