@@ -432,7 +432,10 @@ const ADMIN_SCHEDULE = [
 // une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
 // Lot A1 : le carré s'arrête au fleuve (une case est au district si elle est sur la même rive que son siège) ; caisse du district ;
 // impôt sur le revenu de 2 % en plus de celui de l'État ; une boutique de marché pour 100 habitants servis.
+// Lot A2 : budget présenté le 1er septembre (budgetMonth 8 = septembre), dotation aux investissements votée en octobre et versée par douzièmes,
+// emprunt sur l'épargne privée (loanYears ans, au taux des obligations, mensualités au plus loanShare de l'excédent courant), réserve de trésorerie.
 const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
+  budgetMonth: 8, loanYears: 10, loanShare: 0.5, reserveMonths: 3, reviewYears: 3,
   // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa
   syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };
 // Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)

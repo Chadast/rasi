@@ -35,6 +35,7 @@ function newGame(seed = MAP.seed) {
     pendingImports: 0,
     pendingOther: 0,  // dépenses ponctuelles (dossiers acceptés)
     taxRate: START.taxRate,
+    grantsDue: {}, // lot A2 : dotations du Trésor aux districts, payées à l'étape des paiements
     districtTaxRate: DISTRICT.taxRate, // lot A1 : l'impôt sur le revenu des districts, un seul taux pour tous
     customsRate: TRADE_TAX.customs,
     dividendRate: ENTERPRISE.dividendRate,

@@ -375,6 +375,7 @@ function annualReportsHtml() {
     + '</table></div><div><table>'
     + row('Recettes propres (impôts, douane, dividendes…)', fmt(E.own)) + row('Dotation de la commission', fmt(E.endowment)) + row('<b>Recettes</b>', `<b>${fmt(E.revenue)}</b>`)
     + row('Dépenses courantes', fmtSigned(-E.current)) + row('Dépenses en capital', fmtSigned(-E.capital))
+    + (E.districtGrants >= 0.5 ? row('dont dotations aux districts', fmtSigned(-E.districtGrants)) : '')
     + (Math.abs(E.other) >= 1 ? row('Autres (remboursements, missions à l’étranger)', fmtSigned(-E.other)) : '') + row('<b>Dépenses</b>', `<b>${fmtSigned(-E.expenses)}</b>`)
     + row('Solde courant', fmtSigned(E.currentBalance)) + row('<b>Solde budgétaire</b>', `<b>${fmtSigned(E.balance)}</b>`)
     + row('Dette publique au 31 décembre', fmt(E.debt)) + row('Dette en % du PIB', E.debtGdp === null ? '—' : fmt(E.debtGdp * 100) + ' %')

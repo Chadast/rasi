@@ -12,7 +12,8 @@ function renderDistrictDialog() {
   const c = cellAt(d.x, d.y);
   document.getElementById('districtBody').innerHTML = `<p>${isCapital(c) ? 'La capitale' : cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants : un district naît autour d’elle (${fmt(districtTerritory(d).size)} cases, jusqu’au fleuve).</p>`
     + `<p><label>Nom du district<br><input id="districtName" type="text" maxlength="60" value="${esc(d.name)}"></label></p>`
-    + `<p><label>Chef du district<br><input id="districtGov" type="text" maxlength="60" value="${esc(d.chief.name)}"></label><br><small>${esc(d.chief.ethnicity)}, ${fmt(d.chief.age)} ans, compétence ${fmt(d.chief.competence)}/5 · ${politicsText(d.chief.politics)}</small></p>`;
+    + `<p><label>Chef du district<br><input id="districtGov" type="text" maxlength="60" value="${esc(d.chief.name)}"></label><br><small>${esc(d.chief.ethnicity)}, ${fmt(d.chief.age)} ans, compétence ${fmt(d.chief.competence)}/5 · ${politicsText(d.chief.politics)}</small></p>`
+    + districtFirstGrantHtml(d);
   dlg.showModal();
 }
 // v3 : cérémonie de fondation — nommer le responsable parmi 2 ou 3 candidats et faire les choix fondateurs (la partie est en pause)
@@ -30,9 +31,9 @@ function renderFoundingDialog() {
   document.getElementById('foundingBody').innerHTML = html + `<p><small>Inscrit au Journal officiel (Gouverneur).${Object.keys(choices).length ? ' Les choix fondateurs ne se refont pas.' : ''}</small></p>`;
   dlg.showModal();
 }
-// ---------- Objectifs annuels : l'écran du 1er octobre, en trois pages (objectifs, marche à suivre, programme) ----------
+// ---------- Objectifs annuels : l'écran du 1er octobre, en quatre pages (objectifs, marche à suivre, programme, districts) ----------
 // La partie est en pause tant que le programme n'est pas validé ; l'écran attend la fin d'une cérémonie de fondation.
-const PLAN_PAGES = ['Objectifs', 'Marche à suivre', 'Programme'];
+const PLAN_PAGES = ['Objectifs', 'Marche à suivre', 'Programme', 'Districts'];
 function renderPlanDialog() {
   const dlg = document.getElementById('planDialog');
   if (!dlg || !state.planning || dlg.open || state.founding || document.getElementById('foundingDialog')?.open || document.getElementById('districtDialog')?.open) return;
@@ -45,7 +46,7 @@ function refreshPlanDialog() {
   if (!pl || !dlg) return;
   document.getElementById('planTitle').textContent = `Objectifs de l’année ${pl.year}`;
   const tabs = '<p class="plan-tabs">' + PLAN_PAGES.map((t, i) => i === pl.page ? `<b>${i + 1}. ${t}</b>` : button('plan-page', `${i + 1}. ${t}`, `data-page="${i}" class="small"`)).join(' · ') + '</p>';
-  const body = [planObjectivesHtml, planStepsHtml, planProgramHtml][pl.page](pl);
+  const body = [planObjectivesHtml, planStepsHtml, planProgramHtml, planDistrictsHtml][pl.page](pl);
   const nav = `<p class="plan-nav">${pl.page > 0 ? button('plan-page', '← Précédent', `data-page="${pl.page - 1}"`) : ''} `
     + (pl.page < PLAN_PAGES.length - 1 ? button('plan-page', 'Suivant →', `data-page="${pl.page + 1}"`) : button('plan-ok', `Valider le programme ${pl.year}`)) + '</p>';
   document.getElementById('planBody').innerHTML = tabs + body + nav;
@@ -187,7 +188,7 @@ function planReviewHtml(rep) {
     + '<table class="grid"><tr><th>Poste</th><th>Prévu</th><th>Exécuté</th><th>Écart</th></tr>'
     + line('Recettes propres (impôts, douane, dividendes…)', B.own, D.own, 1) + line('Dotation de la commission', B.endowment, D.endowment, 1)
     + line('Dépenses courantes (fonctionnement, intérêts…)', B.current, D.current, -1) + line('<b>Solde courant</b>', cb, cd, 1)
-    + line('Chantiers publics (programme)', B.works, D.works, -1) + line('Plafond des Travaux publics', B.cap, D.cap, 0) + '</table>';
+    + line('Chantiers publics (programme)', B.works, D.works, -1) + ((B.districtGrants || D.districtGrants) ? line('Dotations aux districts (investissement)', B.districtGrants || 0, D.districtGrants || 0, -1) : '') + line('Plafond des Travaux publics', B.cap, D.cap, 0) + '</table>';
   const ms = [...new Set([...Object.keys(B.by || {}), ...Object.keys(D.by || {})])].filter(m => BUREAUS.some(b => b.id === m));
   if (ms.length) {
     const g = (o, m, f) => Math.round(((o || {})[m] || {})[f] || 0), over = (m, f) => g(D.by, m, f) > g(B.by, m, f) * 1.05 + 1 ? 'neg' : '';

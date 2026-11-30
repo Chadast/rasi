@@ -442,7 +442,8 @@ function payoutPreview(t) {
 
 // ---------- L'écran : ouverture, validation, préparation, démarrage ----------
 function openPlanning(year) {
-  state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false };
+  districtsPresentBudgets(year); // lot A2 : un district qui n'a pas présenté son budget en septembre (partie chargée entre-temps) le présente à l'ouverture de l'écran
+  state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false, dgrants: {} };
   computePlanSteps(state.planning);
   addLog(`Objectifs de l’année ${year} : les ministres présentent leurs propositions. La partie attend le programme.`);
 }
@@ -466,6 +467,12 @@ function planSetDefenseCap(q, v) {
   if (!pl || !isFinite(v)) return;
   pl.defenseCap = { ...defensePlanCap(pl), [q]: Math.max(0, Math.round(v)) };
   pl.defenseCapEdited = true;
+}
+// Dotation accordée à un district (lot A2) : au plus ce qu'il demande, jamais moins de 0
+function planSetDistrictGrant(id, v) {
+  const pl = state.planning, d = districtById(id);
+  if (!pl || !d || !d.budget || d.budget.year !== pl.year || !isFinite(v)) return;
+  pl.dgrants[id] = clamp(Math.round(v), 0, d.budget.ask);
 }
 function planAddObjective(key) {
   const pl = state.planning;
@@ -534,6 +541,7 @@ function validatePlanning() {
   }
   for (const o of objs) for (const s of pl.steps[o.id] || []) if (s.kind === 'action' && s.keep) applyPlanAction(s);
   const est = programRows(pl);
+  est.districtGrants = districtsVote(year, pl.dgrants || {}); // lot A2 : dotations accordées aux districts
   state.plans = state.plans || {};
   state.plans[year] = { year, validatedDay: state.day, launched: false, cap: est.cap, total: est.total, order, budget: planBudget(est, year),
     objectives: objs.map(o => ({ id: o.id, kind: o.kind, arg: o.arg, key: o.key, ministry: o.ministry, desk: o.desk, author: o.author, target: o.target, base: o.base, source: o.source, mandatory: o.mandatory, why: o.why, dueDay: o.dueDay ?? null,
@@ -681,7 +689,7 @@ function planBudget(est, year) {
   const add = (m, f, v) => { if (!m || !(v > 0.5)) return; const x = by[m] = by[m] || { opex: 0, capex: 0 }; x[f] += v; };
   for (const m in MINISTRY_OPEX) add(m, 'opex', opexRunning(m) * 12);
   for (const r of est.rows) add(r.ministry, 'capex', r.cost);
-  return { own: sum('own'), endowment: endowmentForecast(year), current: sum('recurring'), works: est.total, cap: est.cap, by };
+  return { own: sum('own'), endowment: endowmentForecast(year), current: sum('recurring'), works: est.total, cap: est.cap, by, districtGrants: est.districtGrants || 0 };
 }
 // Relevés de l'année du programme : au premier relevé de l'année, la dépense déjà faite par chaque chantier public en cours ;
 // chaque semaine, le fonctionnement consommé par chaque ministère
@@ -732,7 +740,7 @@ function reviewAnnualPlan(Q) {
   const add = (m, f, v) => { if (!m || !(v > 0.5)) return; const x = by[m] = by[m] || { opex: 0, capex: 0 }; x[f] += v; };
   for (const m in X.opex) add(m, 'opex', X.opex[m]);
   for (const p of state.projects) if (!selfBuilt(p)) add(p.ministry, 'capex', p.id in X.base ? (p.spent || 0) - X.base[p.id] : p.id >= X.maxId ? p.spent || 0 : 0);
-  const done = { own: eco ? eco.own : null, endowment: eco ? eco.endowment : null, current: eco ? eco.current : null, works: W ? W.spent : null, cap: W ? W.cap : null, by };
+  const done = { own: eco ? eco.own : null, endowment: eco ? eco.endowment : null, current: eco ? eco.current : null, works: W ? W.spent : null, cap: W ? W.cap : null, by, districtGrants: districtGrantsYear(Q.year) };
   const projects = Q.order.map(id => { const p = projectById(id); return { name: p ? p.name : 'chantier retiré', ministry: p ? p.ministry : null, state: !p ? 'retiré' : p.status === 'done' ? 'achevé' : 'reporté' }; });
   const met = objectives.filter(x => x.met).length;
   R.plans = [{ year: Q.year, objectives, met, projects, budget: Q.budget || null, done, partial: !Q.exec }, ...(R.plans || []).filter(x => x.year !== Q.year)].slice(0, 40);

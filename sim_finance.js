@@ -598,8 +598,8 @@ function recordStats() {
   state.history.push({
     day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, exports: a.exports, wages: a.works, expenses: a.expenses, recurring: a.recurring,
     debt: state.debt.bonds.reduce((s, b) => s + b.principal, 0), reserve: state.debt.reserve,
-    capex: (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0), borrowed: a.borrowed || 0,
-    customs: a.customs, own: a.own, endow: a.endowment, unemployment: unemploymentRate(), ...unemploymentParts(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
+    capex: (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0) + (a.districtGrants || 0), borrowed: a.borrowed || 0,
+    customs: a.customs, own: a.own, endow: a.endowment, dgrants: a.districtGrants || 0, unemployment: unemploymentRate(), ...unemploymentParts(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
     goldOut: a.goldOut, goldIn: a.goldIn, entCash: Object.values(state.enterprises).reduce((s, e) => s + e.cash, 0) + state.snd.cash,
     pop: Math.round(totalPopulation()), kids: Object.values(state.groups).reduce((t, g) => t + childCount(g), 0), actives: Object.values(state.groups).reduce((t, g) => t + groupActives(g), 0),
     birthsM: demoSum((state.demo || {}).last, 'births'), deathsM: demoSum((state.demo || {}).last, 'deaths') + demoSum((state.demo || {}).last, 'famine') + demoSum((state.demo || {}).last, 'fever'), coverage: coverageShare(), stockT, workers: used,
@@ -668,12 +668,15 @@ function payAndCollect() {
   a.net += a.adminBudget - a.adminBuys;
   a.reserveSales = state.wk.reserveSales || 0;   // lot R8 : déblocages de la réserve stratégique, vendus à la Société nationale (recette en capital)
   a.net += a.reserveSales;
+  a.districtGrants = districtGrantsTotal(); // lot A2 : dotations aux investissements versées aux caisses des districts (dépense en capital)
+  a.net -= a.districtGrants;
   a.net += a.exports + a.advanceRepaid - a.imports - a.other - a.foreign - a.repay - a.stateBuys - a.capital - a.subsidies - a.advances;
-  a.expenses = a.opex + a.works + a.interest + a.penalties + a.loanPaid + a.imports + a.other + a.foreign + a.repay + a.stateBuys + a.capital + a.subsidies + a.advances - a.adminBudget + a.adminBuys;
+  a.expenses = a.opex + a.works + a.interest + a.penalties + a.loanPaid + a.imports + a.other + a.foreign + a.repay + a.stateBuys + a.capital + a.subsidies + a.advances + a.districtGrants - a.adminBudget + a.adminBuys;
   // Dépenses récurrentes : fonctionnement, subventions aux entreprises publiques, intérêts (hors chantiers, achats, importations, capital, remboursements)
   a.recurring = a.opex + a.subsidies + a.interest + a.penalties + a.loanPaid - a.adminBudget + a.adminBuys;
   state.treasury += a.net;
   districtsCollectTax(); // lot A1 : l'impôt des districts entre dans leurs caisses
+  districtsPayGrants();  // lot A2 : les dotations du Trésor aussi
   if (state.hh) state.hh.taxPending = false; // l'impôt de la semaine est encaissé
   // Où va l'argent du Trésor : salaires et achats de fonctionnement aux ménages ; intérêts et remboursements des obligations
   // et du crédit de trésorerie à l'épargne privée qui les a prêtés ; la dotation vient de l'étranger
@@ -741,7 +744,7 @@ const EXT_LABELS = {
 };
 const AUDIT_STEPS = {
   between: 'Décisions du joueur entre deux semaines (commandes, dossiers, prêts, recapitalisations)',
-  openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
+  openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', districtsWeek: 'Districts (relevé du mois, mensualités)', districtLoansWeek: 'Districts (emprunts à l’épargne)', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
   immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', merchantsWeek: 'Commerçants (places, réassort)', landWeek: 'Espace (forêt, poisson, terres)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
   roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', logistics: 'Logistique, importations et exportations',
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société nationale de transport (salaires, charrettes)', produce: 'Production (salaires, intrants, charroi des entreprises)',

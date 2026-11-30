@@ -147,6 +147,7 @@ function tick() {
     ['treasuryAdvances', treasuryAdvances], //  avances du Trésor aux entreprises à court de trésorerie, et remboursements
     ['firmsOverdraft', firmsOverdraft],   //    les sociétés privées à court empruntent à l'épargne
     ['processPrivateFinanceQueue', processPrivateFinanceQueue], // dossiers des investisseurs privés arrivés à échéance : versés ou refusés
+    ['districtLoansWeek', districtLoansWeek], //  lot A2 : emprunts des districts, sur l'enveloppe de l'épargne, après les dossiers privés
     ['payDividends', payDividends],       //    dividendes du mois
     ['expansionProgramsWeek', expansionProgramsWeek], //  chantiers programmés par les répartitions annuelles, à leur échéance
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade

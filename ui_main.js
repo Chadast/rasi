@@ -23,7 +23,7 @@ function setupUi() {
   document.getElementById('savesClose')?.addEventListener('click', () => document.getElementById('savesDialog').close());
   document.getElementById('districtOk')?.addEventListener('click', e => {
     e.preventDefault();
-    nameDistrict(state.namingDistrict, document.getElementById('districtName').value, document.getElementById('districtGov').value);
+    nameDistrict(state.namingDistrict, document.getElementById('districtName').value, document.getElementById('districtGov').value, Number(String(document.getElementById('districtGrant')?.value || 0).replace(',', '.')));
     document.getElementById('districtDialog').close();
     render();
   });
@@ -42,6 +42,7 @@ function setupUi() {
   // Objectifs annuels : l'écran va jusqu'à la validation ; la cible d'un objectif se change dans sa case
   document.getElementById('planDialog')?.addEventListener('cancel', e => e.preventDefault());
   document.getElementById('planDialog')?.addEventListener('change', e => {
+    if (e.target.dataset.planDgrant) { planSetDistrictGrant(Number(e.target.dataset.planDgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.planDefcap) { planSetDefenseCap(e.target.dataset.planDefcap, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (!e.target.dataset.planTarget) return;
     planSetTarget(Number(e.target.dataset.planTarget), Number(String(e.target.value).replace(',', '.')));

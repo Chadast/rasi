@@ -419,7 +419,7 @@ function annualReports(year) {
     views: state.yearViews && state.yearViews.year === year ? state.yearViews.views : null,
     inflation: snap.inflation, cpi: snap.cpi, wageN: WAGES.N, wageIndex: snap.wageIndex, realWage: snap.realWage,
     actives: snap.actives, salaried: snap.salaried, indep: snap.indep, unemployed: snap.unemployed, unemployment: unemploymentRate(), unempAvg, contract: snap.contract,
-    own, endowment, revenue: own + endowment, expenses, current, capital, other: expenses - current - capital,
+    own, endowment, revenue: own + endowment, expenses, current, capital, districtGrants: sum('dgrants'), other: expenses - current - capital,
     balance: own + endowment - expenses, currentBalance: own + endowment - current, debt, debtGdp: gdp > 0 ? debt / gdp : null,
     works: W ? { spent: W.spent, cap: W.cap, mode: (state.worksCapCfg || WORKS_CAP).mode } : null });
   delete state.reportPartialFrom;

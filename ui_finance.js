@@ -27,7 +27,7 @@ function financeSummary() {
   // Synthèse
   const pa = weeklyAccounts(); // même base que le solde courant de la barre du haut
   const rec = pa.own + pa.endowment, cur = pa.opex + pa.interest + pa.penalties + pa.loanPaid;
-  const capex = (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0);
+  const capex = (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0) + (a.districtGrants || 0);
   html += '<h3>Synthèse</h3><table>';
   html += row('Recettes courantes / mois', fmt(rec * m));
   html += row('Dépenses courantes / mois', fmtSigned(-cur * m));
@@ -45,7 +45,7 @@ function financeSummary() {
   { const y = gdpYear(), debt = publicDebt(), spend = publicSpendingYear();
     html += row('Dette publique', `${fmt(debt)} · ${y > 0 ? fmt(debt / y * 100) : '—'} % du PIB`);
     html += row('Dépenses publiques (12 mois)', `${fmt(spend)} · ${y > 0 ? fmt(spend / y * 100) : '—'} % du PIB <small>(PIB sur 12 mois : ${fmt(y)})</small> ${goBtn('PIB', 'economy', 'Comptes de la nation', 'PIB')}`); }
-  html += '</table>' + note('Solde courant : recettes moins fonctionnement, intérêts, pénalités commerciales et mensualités. Dette publique : obligations, crédit de trésorerie, prêts étrangers, arriérés et pénalités dues. Besoin de financement : le solde courant moins les dépenses en capital (chantiers, matériaux, importations, missions et dossiers, capital et avances aux entreprises). Le crédit de trésorerie ne finance que le déficit courant ; les dépenses en capital demandent de la trésorerie, des obligations ou un crédit bilatéral.');
+  html += '</table>' + note('Solde courant : recettes moins fonctionnement, intérêts, pénalités commerciales et mensualités. Dette publique : obligations, crédit de trésorerie, prêts étrangers, arriérés et pénalités dues. Besoin de financement : le solde courant moins les dépenses en capital (chantiers, matériaux, importations, missions et dossiers, capital et avances aux entreprises, dotations aux districts). Le crédit de trésorerie ne finance que le déficit courant ; les dépenses en capital demandent de la trésorerie, des obligations ou un crédit bilatéral.');
 
   // Recettes par source
   html += '<h3>Recettes</h3><table>';
@@ -79,6 +79,7 @@ function financeSummary() {
   html += line('Prospections, dossiers (payés dans le pays)', -(a.other || 0));
   html += line('Missions et passages subventionnés (payés à l’étranger)', -(a.foreign || 0));
   html += line('Capital et avances aux entreprises', -((a.capital || 0) + (a.advances || 0)));
+  if ((state.history.slice(-4).some(r => r.dgrants)) || (state.districts || []).some(d => d.budget && d.budget.voted && d.budget.granted > 0)) html += line('Dotations aux districts (investissement, moyenne des 4 dernières semaines)', -(state.history.slice(-4).reduce((t, r) => t + (r.dgrants || 0), 0) / 4));
   if (a.repay) html += line('Remboursement d’obligations', -a.repay);
   html += '</table>' + note('Le personnel de chantier des Travaux publics (corps des ouvriers, techniciens de chantier) est une dépense en capital, même entre deux chantiers : il ne compte jamais au fonctionnement. À l’œuvre sur un chantier, ses salaires sont imputés au projet. Il reste payé sur le budget des Travaux publics (curseur du fonctionnement).');
 

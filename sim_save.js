@@ -307,7 +307,7 @@ function migrateImmigrationBV47() {
 function migrateGameUidBV41() {
   if (!state.gameUid) state.gameUid = cloudNewId();
 }
-const SAVE_VERSION = 45; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 46; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -375,6 +375,7 @@ function applyState(s) {
   migrateBuildings();
   migrateFishing();
   if (fromVersion < 44) migrateDistrictsA1(); // lot A1 : caisse et historique de chaque district, taux de l'impôt du district
+  if (fromVersion < 46) migrateDistrictsA2(); // lot A2 : budget, emprunts et bilans des districts, dotations dues
   if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur
   hover = selected = null;

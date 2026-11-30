@@ -241,7 +241,7 @@ function suggestDistrictName(_, s) {
   return `District de ${s.name}`;
 }
 // Le joueur nomme le district et son chef
-function nameDistrict(id, name, governor) {
+function nameDistrict(id, name, governor, grant = 0) {
   const d = (state.districts || []).find(x => x.id === id);
   if (!d) return;
   const clean = v => String(v || '').replace(/[<>&"]/g, '').trim().slice(0, 60); // texte libre : jamais du HTML
@@ -251,7 +251,9 @@ function nameDistrict(id, name, governor) {
   d.naming = false;
   state.namingDistrict = null;
   addLog(`${d.name} : ${d.chief.name} est nommé chef du district.`);
-  recordChoice('Intérieur', `district nommé : ${d.name}, chef ${d.chief.name}`);
+  const gr = clamp(Math.round(Number(grant) || 0), 0, districtFirstGrantProposal(d)); // lot A2 : dotation de premier établissement, versée avec les paiements de la semaine
+  if (gr > 0) { districtGrantDue(d, gr); addLog(`${d.name} : dotation de premier établissement de ${fmt(gr)} (investissement), versée par le Trésor.`); }
+  recordChoice('Intérieur', `district nommé : ${d.name}, chef ${d.chief.name}${gr > 0 ? `, dotation de premier établissement ${fmt(gr)}` : ''}`);
 }
 // État civil : la population enregistrée, à 2 cases (10 km) d'un bureau de l'état civil
 function registeredPop() {
