@@ -85,7 +85,7 @@ const PRIVATE = {
   expansionOverrunShare: 0.10, // provision de dépassement ajoutée au devis d'un agrandissement privé
   decisionsPerMonth: 999,    // plus de nombre fixe de dossiers par mois (24 novembre 2026) : c'est releaseShare qui borne
   releaseShare: 0.04,        // l'épargne ne verse pas plus de 4 % de sa réserve (celle du premier versement du mois) par mois ; un dossier seul, plus gros que cela, passe s'il est le premier du mois
-  releaseYearShare: 0.35,    // … ni plus de 35 % de la réserve (celle du premier versement de l'année) par an ; le premier versement de l'année passe de même
+  releaseYearShare: 0.35,    // … ni plus de 35 % du solde projeté de fin d'année (réserve + versements déjà faits + entrées nettes attendues d'ici décembre) par an ; le premier versement de l'année passe de même
   maxReleaseWaits: 13,       // un dossier reporté faute de place sous les plafonds attend au plus 13 fois 28 jours (un an), puis il est refusé
   lookAheadMonths: 24,       // horizon des pics d'exportation (signal)
   stockHorizonMonths: 3,     // le stock commercial couvre 3 mois de demande (signal des vivres)

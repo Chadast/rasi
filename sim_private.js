@@ -66,10 +66,22 @@ function ensurePrivateFinanceState() {
 function releaseState() {
   ensurePrivateFinanceState();
   const d = gameDate(), key = d.getUTCFullYear() * 12 + d.getUTCMonth();
-  const R = state.privFin.release || (state.privFin.release = { key, spent: 0, base: state.debt.reserve, yKey: d.getUTCFullYear(), ySpent: 0, yBase: state.debt.reserve });
-  if (R.key !== key) Object.assign(R, { key, spent: 0, base: state.debt.reserve });
-  if (R.yKey === undefined || R.yKey !== d.getUTCFullYear()) Object.assign(R, { yKey: d.getUTCFullYear(), ySpent: 0, yBase: state.debt.reserve }); // l'année : la réserve projetée au premier versement de l'année
+  const R = state.privFin.release || (state.privFin.release = { key, spent: 0, base: state.debt.reserve, yKey: d.getUTCFullYear(), ySpent: 0, flows: [] });
+  if (R.key !== key) {
+    // Fin de mois : l'entrée nette d'épargne du mois écoulé (épargne des ménages, remboursements, intérêts), hors ce que l'épargne a versé
+    R.flows = R.flows || [];
+    if (Number.isFinite(R.base) && key > R.key) R.flows.push((state.debt.reserve - R.base + R.spent) / (key - R.key)); // plusieurs mois sans appel : la moyenne par mois
+    if (R.flows.length > 3) R.flows.shift();
+    Object.assign(R, { key, spent: 0, base: state.debt.reserve });
+  }
+  if (R.yKey !== d.getUTCFullYear()) Object.assign(R, { yKey: d.getUTCFullYear(), ySpent: 0 });
   return R;
+}
+// Solde projeté de fin d'année : la réserve d'aujourd'hui, ce que l'épargne a déjà versé cette année, et les entrées nettes attendues d'ici décembre
+// (moyenne des derniers mois × mois restants, mois en cours compris). Le plafond annuel se prend sur ce solde, pas sur la réserve du moment.
+function projectedYearReserve(R) {
+  const f = R.flows || [], avg = f.length ? f.reduce((t, v) => t + v, 0) / f.length : 0, left = 12 - gameDate().getUTCMonth();
+  return Math.max(0, state.debt.reserve + R.ySpent + avg * left);
 }
 const privateRequestLabel = q => `${q.kind === 'new' ? 'site neuf' : q.kind === 'expansion' ? 'agrandissement' : 'reprise de friche'} : ${FACILITIES[q.type].name.toLowerCase()}`;
 // Un investisseur décidé dépose un dossier (site neuf, agrandissement, reprise de friche) ; l'épargne privée le décide un mois plus tard.
@@ -154,7 +166,7 @@ function processPrivateFinanceQueue() {
     const floor = PRIVATE.keepReserveMonths * monthlyExpenses();
     const rel = releaseState();
     // Deux plafonds : par mois (releaseShare de la réserve du mois) et par an (releaseYearShare de la réserve de l'année) ; le premier versement du mois et celui de l'année passent toujours
-    const overRelease = a => a > 1e-9 && ((rel.spent > 0 && rel.spent + a > PRIVATE.releaseShare * rel.base) || (rel.ySpent > 0 && rel.ySpent + a > PRIVATE.releaseYearShare * rel.yBase));
+    const overRelease = a => a > 1e-9 && ((rel.spent > 0 && rel.spent + a > PRIVATE.releaseShare * rel.base) || (rel.ySpent > 0 && rel.ySpent + a > PRIVATE.releaseYearShare * projectedYearReserve(rel)));
     const spend = a => { rel.spent += a; rel.ySpent += a; };
     if (q.kind === 'new') {
       const site = cellAt(q.x, q.y), tpl = PROJECTS[facilityTemplate(q.type)];
