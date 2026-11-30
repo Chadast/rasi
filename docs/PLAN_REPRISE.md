@@ -26,7 +26,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 
 ## Ordre des lots
 
-**La série R est finie** (décision de l'auteur, 30 novembre 2026) : c'était la reprise, de R0 à R14. Les lots qui préparent la V4 s'appellent **BV4-1, BV4-2…** (« before V4 »). R15, la recherche, reste à concevoir et prendra un numéro BV4 quand elle sera prête.
+**La série R est finie** (décision de l'auteur, 30 novembre 2026) : c'était la reprise, de R0 à R14. Les lots qui préparent la V4 s'appellent **BV4-1, BV4-2…** (« before V4 »). R15, la recherche, est devenue le lot BV4-6 (arbres validés le 30 novembre).
 
 | Lot | Contenu | Source | Après | En attente de |
 |---|---|---|---|---|
@@ -55,9 +55,10 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R12 | Commandes groupées : les commerçants envoient leur prévision à la Société nationale sur le délai réel (aller commander, revenir, traverser), et elle groupe les commandes de tous et importe pour eux. **Sans les négociants**, qui vont à la mise à jour du capital (décision du 22 novembre) | ton explication (audit de la chaîne commerciale, point 4) | R2, R10 | **remplacé** par la mise à jour des flux V4 (`docs/V4_FLUX.md`, décision du 28 novembre) : pas de code dans la série R |
 | R13 | Ministère de la Défense (anciennement D1 à D6) | `docs/V3_DEFENSE.md` (décisions du 22 novembre, section 6) | R9a, R11 pour l'écran | rien : consigne complète (section R13, deux sessions : R13a puis R13b ; plafond d'effectifs dans les objectifs annuels et par dossier, 28 novembre) |
 | R14 | Retour de la partie 1860-1876 : prix sur le stock (4 et 8 semaines), renouvellement d'un contrat international en point d'arrêt avec le surplus net, chercher des acheteurs depuis le Bilan par bien, commerçants « Tous égaux » (R14a) ; vue par case et actions groupées, agrandissements des entreprises publiques dans leur propre boucle avec un niveau visé, Maj + clic pour mettre un chantier en tête de file (R14b) | partie de l'auteur (journal et sauvegarde du 10 septembre 1876) et ses décisions du 29 novembre | R13b (fichiers en commun) | fait : R14a et R14b publiés le 29 novembre ; « Tous égaux » retiré par l'auteur (le monopole des commerçants n'est pas pour maintenant) |
-| R15 | Recherche : arbres complets (10 paliers) des 16 bâtiments existants, recherches qui suppriment de l'emploi (cultures, palmeraie, un peu la forêt), recherche lancée depuis l'écran des objectifs, fenêtre de mise en place (1, 2 ou 3 ans), résultat choisi par curseurs | retour de partie de l'auteur (29 et 30 novembre) | R14 | conception dans la discussion (section « R15 — La recherche ») ; prendra un numéro BV4 |
+| R15 | Recherche : arbres complets (10 paliers) des 16 bâtiments existants, recherches qui suppriment de l'emploi (cultures, palmeraie, un peu la forêt), recherche lancée depuis l'écran des objectifs, fenêtre de mise en place (1, 2 ou 3 ans), résultat choisi par curseurs | retour de partie de l'auteur (29 et 30 novembre) | R14 | arbres validés le 30 novembre (`docs/ARBRES_RECHERCHE.md`) : codés au lot BV4-6 ; fenêtre et curseurs plus tard |
 | BV4-1 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
 | BV4-2 à BV4-5 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (BV4-2) ; menu Partie, rapport de case au clic, journal flottant (BV4-3) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (BV4-4) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (BV4-5) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | BV4-2 avec BV4-1 ; BV4-3 après BV4-1 ; BV4-4 après BV4-2 et BV4-3 ; BV4-5 après BV4-4 | rien : lancé le 30 novembre (semaine 1) |
+| BV4-6 | La recherche : les 18 arbres complets des bâtiments existants (165 recherches, dont 116 nouvelles), recherches de main-d'œuvre, d'élevage et de forêt, recherche du programme annuel lancée le 1er janvier | `docs/ARBRES_RECHERCHE.md` (validé par l'auteur le 30 novembre) | rien (fichiers séparés de BV4-2) | rien : lancé le 30 novembre |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -609,9 +610,99 @@ C'est un système nouveau : `sim_parapheur.js` (les pièces, la file, les décis
 5. **Une recherche programmée à l'écran des objectifs** (1er octobre, programme de l'année suivante) **se lance toute seule** au ministère de la Recherche. Aujourd'hui, elle ne donne qu'une ligne de rappel vers Recherche › Arbres. Le nombre d'équipes, le rythme et la date de lancement restent à concevoir.
 6. **Déjà noté le 29 novembre** : une fenêtre de mise en place de 1, 2 ou 3 ans avant d'adopter, et le résultat choisi par curseurs (« réduire l'emploi de X % en gardant un surplus »).
 
-**Prochaine étape** : la liste des 18 arbres, palier par palier (nom, sorte, effet), à valider par l'auteur avant la consigne de code.
+**Fait** : la liste des 18 arbres, palier par palier, validée telle quelle par l'auteur le 30 novembre (`docs/ARBRES_RECHERCHE.md`). Le code est le lot BV4-6. La fenêtre de mise en place et les curseurs (point 6) restent à concevoir, avec la programmation annuelle.
 
 **Plus tard** (l'auteur, 30 novembre) : après les flux d'information et la géographie, revenir sur ce que représente la programmation annuelle et pluriannuelle.
+
+### BV4-6 — La recherche : les 18 arbres (validés par l'auteur le 30 novembre)
+
+**La source** : `docs/ARBRES_RECHERCHE.md`, validé tel quel par l'auteur le 30 novembre. Il donne, arbre par arbre et palier par palier, le nom, la sorte, l'effet et l'état (existe, nouveau, changé, déplacé) de chaque recherche, puis la liste « En attente ». Les décisions sont dans la section « R15 — La recherche » ci-dessus. Le lot code ce document, sans rien y ajouter.
+
+**Ce que le joueur verra** : Recherche › Arbres montre 18 arbres complets jusqu'au palier 10, au lieu de 13 arbres incomplets. Certaines recherches suppriment des postes : le site produit autant avec moins de monde, et les ouvriers en trop redeviennent libres. L'élevage, la viande, le charbon de bois et l'argile ont enfin leurs recherches. Une recherche gardée au programme annuel se lance seule le 1er janvier.
+
+**Ce qui ne change pas** :
+- l'adoption site par site (modernisation, un Q ou un T sur le site, formation, montée de 50 % à 100 % avec la pratique) ;
+- les équipes, les rythmes et le plafond annuel de la recherche ;
+- l'effet et l'effort des recherches déjà en jeu, sauf les deux de la palmeraie marquées « changé ».
+
+**À faire**
+
+1. **Les recherches** (`data_research.js`, `TECHS`). Ajouter les 116 recherches nouvelles du document. Chacune a :
+   - un nom et une description d'une phrase, dans le ton des descriptions existantes (un procédé qu'un site de 1860-1960 peut adopter) ;
+   - son effet, son arbre (`tree`) et son palier (`stage`).
+
+   **Effort et durée** : la base de l'arbre × le facteur du palier (palier 2 : ×1, 3 : ×1,5, 4 : ×2… 10 : ×5), avant le ×4 et le ×2 de `RESEARCH.effortFactor` et `monthsFactor`.
+   - La base d'un arbre qui existe : l'effort et la durée de sa première recherche.
+   - Un arbre neuf (troupeau, lait, viande, argile) part de 1 500 et 12 mois, comme les arbres neufs du lot R7.
+   - L'arbre du charbon de bois part de la base de `coveredKilns`.
+
+   **Les recherches existantes** gardent leur effet et leur effort, avec trois exceptions :
+   - `palmMech` devient une recherche de main-d'œuvre (postes ÷ 2) ;
+   - `palmAgro` aussi (postes ÷ 2,5) ;
+   - `coveredKilns` et `brickKilns` quittent l'arbre `BOI-02` pour l'arbre neuf du charbon de bois (paliers 2 et 3), avec leur effet.
+2. **Les arbres** (`RESEARCH_TREES`).
+   - Les 18 arbres du document, avec leurs paliers 2 à 10 nommés comme dans le document ; le palier 1 est le `start`.
+   - Cinq arbres neufs, rangés dans les secteurs existants (`RESEARCH_SECTORS` ne change pas). Proposition d'identifiants :
+     - troupeau `ELE-01`, lait `ELE-02`, viande `ELE-03` (Cultures et élevage) ;
+     - charbon de bois `BOI-04` (Bois) ;
+     - argile `CAR-02` (Carrières, mines et fer).
+   - Les noms fusionnés (`fused`) d'un palier qui a maintenant sa propre recherche disparaissent.
+   - Aucun nom de produit ou de bâtiment « en attente » ne paraît dans les arbres.
+3. **Les effets nouveaux** (`techEffects`, puis chaque endroit où le chiffre est lu). Tous suivent la pratique comme les effets d'aujourd'hui : 50 % de l'effet à l'adoption, 100 % après 12 mois.
+   - **Main-d'œuvre** (facteur F).
+     - Le facteur atteint est 1 + (F − 1) × pratique. Les postes maximaux du site (`maxOf`) sont divisés par lui, et la production par ouvrier multipliée d'autant : le site produit autant pendant que ses postes baissent.
+     - Les ouvriers au-delà du nouveau maximum quittent le site par le chemin qui existe déjà quand l'effectif voulu dépasse le maximum. Ils redeviennent libres ; personne ne disparaît.
+     - Ferme : la surface ne change pas (`sim_space.js`, les hectares d'une ferme se calculent sur les postes sans ce facteur ; un ouvrier tient F fois plus d'hectares).
+     - Palmeraie : même règle, si sa surface se lit sur ses postes.
+     - Exploitation forestière : un bûcheron coupe F fois plus d'hectares (`haPerLogger`), donc la forêt soutient moins de bûcherons.
+   - **Élevage** (ranch).
+     - Têtes par hectare : `ranchCapacity`, `RANCH.density`.
+     - Croît : `RANCH.growthYear`.
+     - Vivres par tête.
+     - Lait par tête : `RANCH.milkPerHeadMonth`.
+   - **Viande par tête** (abattoir) : les kilos de viande par tête montent (130 kg aujourd'hui) ; une tête donne toujours une peau.
+   - **Forêt** (site d'exploitation forestière), pour le site qui a adopté la recherche :
+     - la rotation, `SPACE.forestRotationYears` : 30, puis 25, puis 20 ans ;
+     - le bois par hectare, `SPACE.forestTPerHa`.
+
+     Là où le calcul se fait par case et non par site, choisir le plus simple et le dire dans le compte rendu.
+   - **Le texte de chaque effet** (`techEffectText`), en français, chiffres arrondis, par exemple « postes ÷ 2 : même production avec moitié moins d'ouvriers » ou « +10 % de têtes par hectare ».
+4. **Les parties en cours** (proposition de la session maîtresse, sans changer l'état sauvegardé). Une recherche compte pour au point si une recherche d'un palier plus haut du même arbre l'est déjà dans la partie.
+   - C'est une lecture (`techDone`), pas une écriture : pas de `SAVE_VERSION`, pas de migration.
+   - Cas concernés : sylviculture paliers 2 à 4 sous la sylviculture (5) ; huilerie paliers 5 et 6 sous la valorisation des résidus (7) ; savonnerie palier 2 sous la saponification (3) et palier 7 sous la production mécanisée (8).
+   - Dans une partie neuve, la sylviculture attend maintenant les paliers 2 à 4 de son arbre.
+5. **La recherche du programme annuel se lance seule** (proposition de la session maîtresse : le 1er janvier, 1 équipe, rythme normal).
+   - Dans `launchAnnualPlan` (`sim_plan.js`), chaque étape « Programme de recherche » gardée lance son programme : `startProgram(k, 1, 'normal')`.
+   - Si `startProgram` refuse (pas de Bureau de la recherche, plafond atteint, recherche indisponible), une ligne au journal donne sa raison, et l'étape reste un rappel vers Recherche › Arbres.
+   - Le texte de l'étape à l'écran des objectifs dit ce qui se passera : « lancé le 1er janvier avec 1 équipe, rythme normal ».
+6. **Les pages** : Recherche › Arbres et le détail d'une recherche montrent les nouveaux arbres et les nouveaux effets sans NaN ; la fiche d'un site montre ses postes maximaux réduits.
+7. **Les documents** : la section de la recherche dans `docs/REGLES_DU_JEU.md` (Grep « techEffects », « TECHS », « Arbres »), `docs/CARTE_DU_CODE.md` si une fonction s'ajoute, la ligne en tête de `docs/BILAN_MAJ.md`.
+
+**Pas dans ce lot** :
+- la fenêtre de mise en place (1, 2 ou 3 ans) et les curseurs ;
+- les recherches en attente (produits nouveaux, bâtiments nouveaux, reconstruction d'un site) ;
+- la programmation pluriannuelle.
+
+**Fichiers** : `data_research.js`, `sim_research.js`, `sim_production.js`, `sim_space.js`, `sim_labor.js` si l'effectif en dépend, `sim_plan.js`, `ui_directions_research.js` si la page des arbres l'exige ; les trois documents ci-dessus. Ne pas toucher `sim_save.js` (si l'état doit changer, le demander d'abord dans le chat) ni `VERSION`. BV4-2 tourne en même temps sur d'autres fichiers (`sim_alerts.js`, `sim_construction.js`, `sim_logistics.js`, `sim_market.js`, `data_freight_logistique_commerce_prix.js`) : ne pas y toucher.
+
+**Vérifier**
+- **La partie de l'auteur** (`rasi-1876-09-10.json`, dans les Téléchargements) se charge :
+  - Recherche › Arbres montre les 18 arbres, sans NaN ;
+  - les paliers plus bas d'une recherche acquise comptent pour au point.
+- **Une ferme qui adopte « Outils attelés »** :
+  - ses postes maximaux baissent vers la moitié en 12 mois ;
+  - sa production reste à 2 % près ;
+  - sa surface ne change pas ;
+  - les ouvriers en trop sont comptés libres.
+- **Une palmeraie** qui a `palmMech` : postes ÷ 2.
+- **Les planchers, par le calcul**, au niveau 10 avec toutes les recherches de main-d'œuvre : ferme 22 postes, palmeraie 22, exploitation forestière 27.
+- **Ranch, abattoir et forêt** : chaque effet nouveau change le bon chiffre :
+  - têtes par hectare, croît, vivres et lait ;
+  - kilos par tête et peaux par tonne ;
+  - bûcherons soutenus par la forêt.
+- **Le programme annuel** : une étape de recherche gardée part le 1er janvier avec 1 équipe ; sans Bureau de la recherche, une ligne au journal dit pourquoi.
+- **La partie jouée** du lot T, avant et après (ports 8770 à 8779), comparée ligne à ligne : chaque écart a son explication.
+- **Une partie sans joueur de 5 ans** : audit de la monnaie à 0 chaque semaine, aucune erreur.
 
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
