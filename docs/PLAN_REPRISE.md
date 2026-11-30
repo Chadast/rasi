@@ -55,6 +55,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | R14 | Retour de la partie 1860-1876 : prix sur le stock (4 et 8 semaines), renouvellement d'un contrat international en point d'arrêt avec le surplus net, chercher des acheteurs depuis le Bilan par bien, commerçants « Tous égaux » (R14a) ; vue par case et actions groupées, agrandissements des entreprises publiques dans leur propre boucle avec un niveau visé, Maj + clic pour mettre un chantier en tête de file (R14b) | partie de l'auteur (journal et sauvegarde du 10 septembre 1876) et ses décisions du 29 novembre | R13b (fichiers en commun) | fait : R14a et R14b publiés le 29 novembre ; « Tous égaux » retiré par l'auteur (le monopole des commerçants n'est pas pour maintenant) |
 | R15 | Recherche : fenêtre de mise en place (1, 2 ou 3 ans) avant d'adopter, résultat choisi par curseurs (« réduire l'emploi de X % en gardant un surplus »), nouveaux échelons de recherche agricole qui libèrent de la main-d'œuvre | retour de partie de l'auteur (29 novembre) | R14 | conception dans la discussion |
 | R16 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
+| R17 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (R17a) ; menu Partie, rapport de case au clic, journal flottant (R17b) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (R17c) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (R17d) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | R17a avec R16 ; R17b après R16 ; R17c après R17a et R17b ; R17d après R17c | rien : lancé le 30 novembre (semaine 1) |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -484,6 +485,96 @@ But : l'auteur joue de longues parties (25 ans) et veut les étudier ensuite : c
 - Une partie antérieure se charge, dont la sauvegarde de l'auteur.
 - Un appel sans jeton à une table rend une liste vide ou un refus : la sécurité tient.
 - **La connexion réelle** se vérifie avec l'auteur, qui se connecte lui-même : la session de code ne crée aucun compte.
+
+### R17 — Bureau du Gouverneur et parapheur (décisions de l'auteur du 29 novembre, semaine 1)
+
+La conception est dans `docs/PARAPHEUR.md` : la lire avant de coder.
+- **Le principe** : on surveille, on ne gère pas au jour le jour. À 18 000 habitants, la sauvegarde de l'auteur montre déjà 161 alertes, et il vise 300 000 habitants.
+- **Les alertes** disent ce qui va mal et pourquoi, une ligne par cause.
+- **Le parapheur** porte ce qui demande une décision.
+- **Les notes trimestrielles** portent ce qu'il faut lire.
+
+Quatre sessions, dans l'ordre des fichiers.
+
+**Les docs pendant que R16 tourne** : R16 et R17a tournent en même temps. R17a ne touche donc pas `docs/REGLES_DU_JEU.md`, `docs/BILAN_MAJ.md` ni `docs/CARTE_DU_CODE.md`. Elle écrit le texte de ces documents dans son compte rendu, et la session maîtresse le place au moment de pousser. R17b, R17c et R17d tiennent leurs docs elles-mêmes.
+
+#### R17a — Les alertes par cause (avec R16)
+
+1. **La chaîne du bien qui manque** (`materialWhere`, blocages des chantiers, `sim_construction.js` ; `logistics`, `sim_logistics.js`). Un chantier qui attend un bien dit où en est ce bien, dans cet ordre :
+   - **ni dans le pays ni commandé** : il faut commander ;
+   - **commandé, en mer** : arrivée prévue le …, rien à faire ;
+   - **dans le pays, mais pas acheminé** : la raison, que la logistique note quand un besoin reste sans source. Par exemple : le stock est réservé aux besoins de son propre entrepôt, il n'y a pas de charrettes, ou le stock est dans un entrepôt de collecte. Exemple de la sauvegarde de l'auteur : 62 t de planches sont en entrepôt, mais aucune charrette ne les porte aux 6 fermes de G16 ni à l'entrepôt G15 ;
+   - **en route** : arrivée dans … jours ;
+   - **sur place** : ce n'est plus le bien, c'est autre chose (ouvriers, fonds).
+2. **Une ligne par cause, pas par chantier** (`computeAlerts`, `sim_alerts.js` ; `alertsHtml`, `ui_bureaux.js`).
+   - Chantiers : « Planches : 8 chantiers attendent ; 62 t dans le pays, non acheminées (réservées à l'entrepôt G15) », avec un lien vers la liste.
+   - Le même regroupement vaut pour tout ce qui se répète : transports, sociétés en perte, départs de commerçants, friches, logements pleins, zones de marché pleines, marchés sans commerçant. Chaque ligne donne le compte et mène à la page qui détaille.
+   - **Ce qui est déjà en route n'est pas une alerte** : un transport qui attend une marchandise en mer ou en chemin n'en fait pas (58 lignes de ce genre dans la sauvegarde de l'auteur).
+   - Le niveau (urgent, à surveiller, information) reste.
+3. **Un quart des places au plus, par type** (`allocatePlaces`, `sim_market.js` ; la règle de l'auteur). Un commerçant ne reçoit pas de place nouvelle au-delà du quart des places d'un marché, ni au-delà du quart des places d'un même type (boutiques d'un côté, dépôts de l'autre). Celui qui en tient déjà plus les garde : on ne reprend rien.
+
+**Vérifier**, sur la sauvegarde de l'auteur : le nombre de lignes d'alerte (161 avant) et leur texte ; les 6 fermes de G16 et l'entrepôt G15 disent pourquoi les planches ne viennent pas ; aucun transport « en attente d'arrivage » en alerte ; une partie de 5 ans sans joueur avec un audit exact.
+
+#### R17b — L'écran : menu Partie, rapport de case au clic, journal flottant (après R16)
+
+1. **Le menu Partie.** Les boutons Sauvegarder, Charger, Exporter, Journal des choix, Importer, Nouvelle partie, et « En ligne » (R16), deviennent un seul bouton « Partie ▾ » dans la barre du haut.
+   - « Nouvelle partie » et « Importer » remplacent la partie en cours : ils demandent d'abord confirmation (« La partie en cours sera remplacée. ») avec trois choix : Sauvegarder d'abord, Remplacer, Annuler.
+2. **Le rapport de la case n'est plus permanent.** La colonne de droite (`renderPanel`, `ui_panels.js` ; `#panel` dans `index.html`) disparaît et la carte prend la largeur.
+   - Un clic sur une case ouvre son rapport (la fiche `#cellview`, `ui_dialogs.js`) ; on le ferme avec ×, avec Échap, ou en cliquant ailleurs.
+   - Le contenu du rapport ne change pas : il sera retravaillé dans une séance à part.
+3. **Le journal flottant**, l'image dans l'image. Le Journal général devient une petite fenêtre en bas à droite, posée au-dessus de tout, carte et pages des bureaux :
+   - on la déplace en tirant sa barre de titre ;
+   - on la replie d'un clic ;
+   - sa place et son état sont gardés dans `localStorage`, une simple commodité, entourée d'un `try` ;
+   - elle montre les dernières entrées et défile en elle-même.
+
+**Vérifier** : le menu et ses deux confirmations ; un clic sur une case ouvre puis ferme son rapport ; le journal se déplace, se replie et reste à sa place après rechargement ; à la largeur d'un portable, rien ne déborde.
+
+#### R17c — Le parapheur du Gouverneur (après R17a et R17b)
+
+C'est un système nouveau : `sim_parapheur.js` (les pièces, la file, les décisions, les archives) et `ui_parapheur.js` (l'écran). Il s'inspire du parapheur de la Défense (`sim_defense.js`, `DOC_GENRES` ; `defenseDocsHtml`, `ui_secretariats.js`), qui reste celui de son ministère.
+
+1. **Les pièces.** Chaque pièce a un numéro, une date, un genre, un ministère d'origine, une priorité, un objet, un texte, une proposition et ses décisions. Elle vient de ce qui demande aujourd'hui une décision du Gouverneur :
+   - les dossiers (`state.dossiers`, `DOSSIER_TYPES`, `decideDossier`, `sim_government.js`), concessions comprises ;
+   - les licences d'importation en attente ;
+   - les recommandations des ministres (`state.recs`) ;
+   - les offres et les renouvellements des pays ;
+   - les demandes que la Défense transmet au Gouverneur.
+
+   La décision appelle les fonctions qui existent déjà : rien ne change dans les règles.
+2. **L'écran, en plein écran.** Le bouton « Parapheur · N pièces » de la barre du haut remplace `#dossiersBtn` ; dedans, on ne voit rien d'autre.
+   - **En haut** : une flèche à gauche, une flèche à droite (les flèches du clavier aussi), et au milieu « Pièce n sur N · objet ». À côté, la bannière mécontentement et loyauté (point 4) et « Fermer » (Échap).
+   - **Trois zones** :
+     - **un tiers pour la visualisation** : selon le genre, une petite carte des cases concernées, un bilan chiffré, ou une courbe tirée de `state.history` ;
+     - **au centre, le texte**, et en bas la proposition et les boutons de décision ;
+     - **à droite, les parties prenantes** : les ministères, les groupes de population, les pays ou les entreprises concernés, chacun avec sa position (pour, contre, réservé), une phrase et un chiffre. Cette première version déduit les positions de règles simples, écrites dans `REGLES_DU_JEU.md`.
+   - **Le style est celui du jeu** : papier, encre, chemise cartonnée (la palette de `index.html`), et le ton administratif de la Défense.
+3. **Les archives, « Décisions prises ».** Chaque pièce signée est gardée, année par année : ce qu'elle disait, le choix fait, et ses conséquences.
+   - Les conséquences sont les indicateurs qui la concernent, notés au jour de la décision, puis 3 mois et 12 mois plus tard. Le relevé s'ajoute tout seul.
+   - Une page « Archives » au bureau du Gouverneur réunit « Décisions prises » et « Rapports annuels » (`annualReportsHtml`).
+4. **La bannière mécontentement et loyauté.** Une seule bande remplace les deux fiches : le mécontentement par groupe, la loyauté par ministère, les valeurs basses en rouge. Elle est en tête du bureau du Gouverneur et du parapheur.
+5. **L'état sauvegardé** : `state.parapheur` (file, numéros, archives), avec `SAVE_VERSION` +1 et une migration qui ne joue qu'une fois. Les dossiers et les recommandations en cours entrent dans le parapheur.
+
+**Vérifier**, sur la sauvegarde de l'auteur : chaque genre de pièce s'affiche dans les trois zones ; les flèches passent de l'une à l'autre ; une décision a le même effet qu'avant (concession, licence, dossier) et entre aux archives ; trois mois de jeu plus tard, le relevé des conséquences s'ajoute ; une partie de 5 ans sans joueur avec un audit exact ; une partie antérieure se charge.
+
+#### R17d — Le rythme et le bureau du Gouverneur réorganisé (après R17c)
+
+1. **La note trimestrielle de chaque ministère**, une pièce à lire les 1er janvier, avril, juillet et octobre. On la classe d'un bouton « Lu ». Elle contient :
+   - où en est le ministère : ses chiffres clés et l'écart avec le trimestre d'avant ;
+   - ses objectifs de l'année (les objectifs annuels) ;
+   - **ce qui était « à surveiller »**, rangé par logique : la santé du secteur privé (sociétés en perte, friches, départs de commerçants) à l'Économie ; le logement et les bourgs à l'Intérieur ; les marchés et les commerçants au Commerce ; les entrepôts et les transports aux Transports.
+
+   C'est la première forme des rapports périodiques. L'auteur en corrigera le contenu en jouant.
+2. **Les demandes réglées le 15.** Les demandes de concession du mois s'accumulent sans pièce. Le 15, une seule pièce « Demandes de concession du mois » les réunit, avec un délai de lecture de 7 jours (« lecture jusqu'au 22 »). Le dernier jour du délai, la partie s'arrête (vitesse 0) et ouvre le parapheur sur elle. On peut accorder ou refuser chaque demande, ou toutes d'un coup.
+3. **Le Mandat de la Commission.** Les « missions urgentes » (`urgentMissionsHtml`) deviennent une page fixe, « Mandat », au bureau du Gouverneur. Une pièce arrive quand une échéance du mandat est à moins de 6 mois.
+4. **Le Journal officiel** reçoit la Fondation de l'État (`foundingStateHtml`, `journalOfficielHtml`).
+5. **Le bureau du Gouverneur réorganisé**, dans cet ordre : la bannière ; le parapheur (nombre de pièces, bouton pour l'ouvrir) ; les alertes par cause ; le Mandat ; le Journal officiel ; les Archives. Les autres fiches d'aujourd'hui disparaissent : leurs contenus sont dans le parapheur, les notes ou les archives.
+
+**Vérifier**, sur la sauvegarde de l'auteur :
+- au 1er janvier suivant, les notes arrivent ;
+- le 15, une pièce réunit les concessions du mois, et le 22 la partie s'arrête sur elle ;
+- le bureau du Gouverneur ne montre plus que ses six parties ;
+- une partie de 5 ans sans joueur tourne avec un audit exact.
 
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
