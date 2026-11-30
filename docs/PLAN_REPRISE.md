@@ -59,7 +59,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | BV4-1 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
 | BV4-2 à BV4-5 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (BV4-2) ; menu Partie, rapport de case au clic, journal flottant (BV4-3) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (BV4-4) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (BV4-5) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | BV4-2 avec BV4-1 ; BV4-3 après BV4-1 ; BV4-4 après BV4-2 et BV4-3 ; BV4-5 après BV4-4 | rien : lancé le 30 novembre (semaine 1) |
 | BV4-6 | La recherche : les 18 arbres complets des bâtiments existants (165 recherches, dont 116 nouvelles), recherches de main-d'œuvre, d'élevage et de forêt, recherche du programme annuel lancée le 1er janvier | `docs/ARBRES_RECHERCHE.md` (validé par l'auteur le 30 novembre) | rien (fichiers séparés de BV4-2) | rien : lancé le 30 novembre |
-| BV4-7 | L'immigration par pays : départs selon l'écart de salaire, la guerre et la famine ; part captée par Rasi ; arrivées sur une promesse (le chômage peut monter) ; quais de passagers ; chaque pays voisin par son poste frontière ; réfugiés d'Aarin | `docs/V3_CHOIX_FONDATEURS.md` (modèle par pays validé en V3) et les décisions de l'auteur des 29 et 30 novembre | BV4-4 (sauvegarde) | conception en cours : le quai de passagers à fixer ; pause de l'auteur à la fin de BV4-4 |
+| BV4-7 | L'immigration par pays : départs selon l'écart de salaire, la guerre et la famine ; part captée par Rasi ; arrivées sur une promesse (le chômage peut monter) ; quais de passagers ; chaque pays voisin par son poste frontière ; réfugiés d'Aarin | `docs/V3_CHOIX_FONDATEURS.md` (modèle par pays validé en V3) et les décisions de l'auteur des 29 et 30 novembre | BV4-4 (sauvegarde) | conception faite, consigne à écrire ; pause de l'auteur à la fin de BV4-4 |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -733,7 +733,9 @@ S'y ajoutent les réfugiés d'Aarin de `docs/V3.md` : signaux dès 1866, puis en
 5. **Irin** (proposition de la session maîtresse, sans objection) : ses techniciens et ses diplômés arrivent avec leur épargne. La création de leurs sociétés attend la semaine du capital.
 6. **Les réfugiés** (proposition de la session maîtresse) : le calendrier de la V3. Ils passent la frontière où ils veulent, avec ou sans poste, que le canal soit ouvert ou fermé.
 
-**À fixer avec l'auteur avant la consigne** : la forme du quai de passagers, et ce que deviennent les navires de colons tant qu'il n'existe pas.
+**Le quai de passagers** :
+- Un bâtiment nouveau, « Quai des voyageurs », bâti dans un port. Il débarque un nombre de personnes par semaine, sans prendre la capacité des quais commerciaux. C'est une proposition de la session maîtresse, sans objection ; ses chiffres seront fixés dans la consigne.
+- Tant qu'il n'existe pas, les navires de colons et de contractuels « débarquent lentement » sur les quais commerciaux, comme aujourd'hui (l'auteur, 30 novembre).
 
 **Ordre** : l'auteur fait une pause à la fin de BV4-4 (« pour aujourd'hui nous avons assez codé ce projet », 30 novembre). BV4-7 reprend ensuite, avec BV4-5.
 
