@@ -428,7 +428,9 @@ const ADMIN_SCHEDULE = [
 ];
 // Districts : un bourg (ou la capitale) de 1 000 habitants devient un district, qui tient les cases à 2 cases (10 km) autour ;
 // une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
-const DISTRICT = { minPop: 1000, radius: 2,
+// Lot A1 : le carré s'arrête au fleuve (une case est au district si elle est sur la même rive que son siège) ; caisse du district ;
+// impôt sur le revenu de 2 % en plus de celui de l'État ; une boutique de marché pour 100 habitants servis.
+const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
   // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa
   syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };
 // Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)

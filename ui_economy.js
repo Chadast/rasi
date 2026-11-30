@@ -331,6 +331,7 @@ function economySummary() {
     html += row('Revenu des indépendants', fmt(hh.independent * m) + ' / mois');
     html += row('Loyers, charroi et marges', fmt(hh.profits * m) + ' / mois');
     html += row('Impôt payé', fmtSigned(-hh.tax * m) + ' / mois');
+    if (hh.dtax) html += row('Impôt du district', fmtSigned(-hh.dtax * m) + ' / mois');
     html += '</table><h3>Panier (par mois)</h3><table>';
     // Ressources en monnaie : le revenu disponible (après impôt et envois des contractuels), plus l'épargne puisée pour manger
     const drawn = hh.drawn || 0, base = hh.disposable + drawn;

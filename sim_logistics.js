@@ -167,7 +167,7 @@ const lotOrdered = (p, m) => p.lots && m in p.lots.ordered ? p.lots.ordered[m] :
 const lotHeld = (p, m) => Math.max(0, lotOrdered(p, m) - (p.consumed[m] || 0)); // commandé, pas encore consommé : sur place, en route ou en mer
 const lotUnit = m => { const q = importQuote(m, 1); return q.cost > 0 ? q.cost : sndPrice(m); }; // coût rendu d'une unité : prix, fret et douane
 const lotNeedLeft = (p, m) => Math.max(0, p.materials[m] - commissionCover(p, m) - lotOrdered(p, m)); // ce qu'il reste à commander
-const lotProjects = () => state.projects.filter(p => p.status === 'active' && p.type !== 'road' && p.depotId && !p.hold && !p.private);
+const lotProjects = () => state.projects.filter(p => p.status === 'active' && p.type !== 'road' && p.depotId && !p.hold && !buysAtMarket(p));
 // Un lot est en cours tant que ce qui a été commandé n'est pas arrivé sur le chantier (sur place + déjà consommé)
 function lotOpen(p) {
   const d = depotById(p.depotId);
@@ -211,7 +211,7 @@ function stockTargets() {
   for (const p of state.projects) {
     if (p.status !== 'active' || p.type === 'road' || !p.depotId || p.hold) continue; // un chantier suspendu faute de fonds ne réclame rien
     const d = depotById(p.depotId);
-    const buysAtMerchants = !!p.private; // une société privée achète ses matériaux chez les marchands (R2) : la logistique ne les lui livre plus
+    const buysAtMerchants = buysAtMarket(p); // une société privée achète ses matériaux chez les marchands (R2) : la logistique ne les lui livre plus
     const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
     // Lot R2c : le chantier réclame ce qu'il a commandé par lots (projectLots) et n'a pas encore consommé
     if (!buysAtMerchants) for (const m in p.materials) add(d, m, lotHeld(p, m), p.id, false, false, lic);

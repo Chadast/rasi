@@ -302,9 +302,14 @@ function addToStock(x, g, q, unitCost) {
 }
 // La semaine d'un commerçant : place, vendeurs, son salaire, réassort, transport, prix
 function merchantWeek(x, m, orders) {
-  // 1. La place (au district, c'est-à-dire au Trésor)
+  // 1. La place (au district dont le territoire contient le marché, sinon au Trésor)
   const rent = (x.shops + x.depots) * MARKET.placeRentWeek;
-  if (x.cash >= rent) { x.cash -= rent; state.treasury += rent; state.wk.marketRent = (state.wk.marketRent || 0) + rent; x.unpaid = 0; }
+  if (x.cash >= rent) {
+    x.cash -= rent;
+    const dist = districtOf(marketCell(m)); // lot A1 : la place est louée au district dont le territoire contient le marché ; hors district, au Trésor
+    if (dist) districtCredit(dist, 'rents', rent); else { state.treasury += rent; state.wk.marketRent = (state.wk.marketRent || 0) + rent; }
+    x.unpaid = 0;
+  }
   else x.unpaid = (x.unpaid || 0) + 1;
   // 2. Les vendeurs (un par boutique en plus de la première), puis le commerçant lui-même
   const vendors = Math.max(0, x.shops + x.depots - 1), wages = vendors * WAGES.N / WEEKS_PER_MONTH;

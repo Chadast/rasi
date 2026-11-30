@@ -86,7 +86,7 @@ const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === '
 // ================= Chantiers =================
 const projectById = id => byId(state.projects, id);
 const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued' && p.status !== 'planned');
-const ownerName = p => p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : bureauName(p.ministry);
+const ownerName = p => p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : bureauName(p.ministry);
 const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // les segments s'affichent dans la fiche de leur piste
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
@@ -452,6 +452,14 @@ function workSites() {
       p.etaReason = p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`;
       continue;
     }
+    // Lot A1 : un chantier de district ne travaille que si la caisse du district peut payer sa semaine (la caisse ne descend jamais sous zéro)
+    if (p.district && !districtCanPay(p)) {
+      for (const q in p.workers) p.workers[q] = 0;
+      p.working = false;
+      p.blockers = ['la caisse du district ne couvre pas la semaine'];
+      p.eta = null; p.etaReason = 'la caisse du district ne couvre pas la semaine';
+      continue;
+    }
     const spent0 = p.spent || 0; // dépense de la semaine, comptée au plafond des Travaux publics (chantiers publics)
 
     const present = {};
@@ -502,7 +510,7 @@ function workSites() {
     for (const m in p.materials) {
       let fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : d.stock[m] || 0; // la commission en apporte encore : on l'attend
       // Une société privée achète ses matériaux chez les marchands de matériaux (sinon au comptoir de la Société nationale) : lot R2
-      if (p.private) fromDepot += materialAvailableNear(cellAt(p.x, p.y), m);
+      if (buysAtMarket(p)) fromDepot += materialAvailableNear(cellAt(p.x, p.y), m);
       capOf[m] = (p.consumed[m] + fromDepot + giftOn(p, m)) / p.materials[m];
       matCap = Math.min(matCap, capOf[m]);
     }
@@ -510,7 +518,7 @@ function workSites() {
     if (matCap < Math.min(laborCap, 1) - 1e-9) {
       for (const m in p.materials) {
         if (capOf[m] > matCap + 1e-9) continue;
-        if (p.private) { blockers.push(`manque ${ofGood(m)} chez les marchands de matériaux et au comptoir de la Société nationale`); continue; }
+        if (buysAtMarket(p)) { blockers.push(`manque ${ofGood(m)} chez les marchands de matériaux et au comptoir de la Société nationale`); continue; }
         const ch = materialChain(m, d, p);
         blockMat.push({ good: m, stage: ch.stage });
         blockers.push(`manque ${ofGood(m)} sur le chantier : ${ch.text}`);
@@ -520,7 +528,7 @@ function workSites() {
     const advanced = next > before + 1e-9;
     for (const m in p.materials) {
       const use = next * p.materials[m] - p.consumed[m];
-      if (p.private && use <= 1e-9 && p.materials[m] - p.consumed[m] > 1e-6) {
+      if (buysAtMarket(p) && use <= 1e-9 && p.materials[m] - p.consumed[m] > 1e-6) {
         // Chantier privé bloqué faute de ce matériau : sa demande de la semaine reste, c'est le signal des marchands de matériaux
         buyMaterials(cellAt(p.x, p.y), m, 0, 0, Math.min(p.materials[m] - p.consumed[m], privateWeeklyNeed(p, m)));
       }
@@ -528,14 +536,14 @@ function workSites() {
         const gift = Math.min(use, giftOn(p, m)); // livré par la commission : rien à payer
         if (gift > 0) p.gift[m] -= gift;
         const bought = use - gift;
-        const fromDepot = p.private ? Math.min(bought, d.stock[m] || 0) : bought; // une société privée prend d'abord ce qui est déjà sur le chantier (parties antérieures)
+        const fromDepot = buysAtMarket(p) ? Math.min(bought, d.stock[m] || 0) : bought; // une société privée prend d'abord ce qui est déjà sur le chantier (parties antérieures)
         d.stock[m] = Math.max(0, (d.stock[m] || 0) - fromDepot); p.consumed[m] += use;
-        gflow(m, p.private ? 'private' : 'state', use);
+        gflow(m, buysAtMarket(p) ? 'private' : 'state', use);
         gflow(m, 'build', use); // la construction : demande projetée des matériaux
         // Les matériaux sont achetés à leur propriétaire (producteur ou Société de distribution) : par l'État ; une société privée
         // achète chez les marchands de matériaux du marché de sa case, sinon au comptoir de la Société nationale (+25 %) : lot R2
         let cost = fromDepot > 1e-9 ? buyGoods(m, fromDepot, d) : 0;
-        if (p.private && bought - fromDepot > 1e-9) { const need = bought - fromDepot; cost += buyMaterials(cellAt(p.x, p.y), m, need, Infinity, Math.max(need, Math.min(p.materials[m] - p.consumed[m] + use, privateWeeklyNeed(p, m)))).paid; }
+        if (buysAtMarket(p) && bought - fromDepot > 1e-9) { const need = bought - fromDepot; cost += buyMaterials(cellAt(p.x, p.y), m, need, Infinity, Math.max(need, Math.min(p.materials[m] - p.consumed[m] + use, privateWeeklyNeed(p, m)))).paid; }
         p.spent += cost;
         payProject(p, cost);
       }

@@ -500,7 +500,7 @@ function budgetProjection(years = 5) {
   }
   // Investissements engagés : reste à payer des chantiers publics, réparti jusqu'à leur ETA
   for (const p of state.projects) {
-    if (p.private || p.entType || !['active', 'queued'].includes(p.status) || p.type === 'segment') continue;
+    if (p.private || p.entType || p.district || !['active', 'queued'].includes(p.status) || p.type === 'segment') continue;
     let left;
     if (p.type === 'road') left = projectPlan(p).total - p.segments.map(projectById).filter(Boolean).reduce((t, x) => t + (x.spent || 0), 0);
     else left = projectPlan(p).total - (p.spent || 0);
@@ -673,6 +673,7 @@ function payAndCollect() {
   // Dépenses récurrentes : fonctionnement, subventions aux entreprises publiques, intérêts (hors chantiers, achats, importations, capital, remboursements)
   a.recurring = a.opex + a.subsidies + a.interest + a.penalties + a.loanPaid - a.adminBudget + a.adminBuys;
   state.treasury += a.net;
+  districtsCollectTax(); // lot A1 : l'impôt des districts entre dans leurs caisses
   if (state.hh) state.hh.taxPending = false; // l'impôt de la semaine est encaissé
   // Où va l'argent du Trésor : salaires et achats de fonctionnement aux ménages ; intérêts et remboursements des obligations
   // et du crédit de trésorerie à l'épargne privée qui les a prêtés ; la dotation vient de l'étranger
@@ -903,15 +904,16 @@ function moneyAccounts() {
       + Object.values(state.markets || {}).reduce((t, m) => t + merchantQueue(m).reduce((s, c) => s + c.cash, 0), 0),
     households: (state.hoard || 0) + state.debt.reserve + (P.wages || 0) + (P.profits || 0) + (P.indep || 0) + (state.housingPurse || 0),
     owners: state.ownersCash || 0,
+    districts: (state.districts || []).reduce((t, d) => t + (d.cash || 0), 0), // lot A1 : la caisse de chaque district
   };
 }
 const MONEY_LABELS = { treasury: 'Trésor', enterprises: 'Entreprises publiques', snd: DISTRIBUTION.name, snt: NATIONAL_TRANSPORT.name, firms: 'Sociétés privées', traders: 'Commerçants',
-  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)' };
+  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts' };
 const moneyTotal = () => Object.values(moneyAccounts()).reduce((t, v) => t + v, 0);
 // Ce que le Trésor a déjà engagé ou gagné dans la semaine sans l'avoir encore payé ou encaissé (réglé au paiement de la semaine)
 function pendingNet() {
   const F = state.wk || {};
-  const tax = state.hh && state.hh.taxPending ? state.hh.tax : 0;
+  const tax = state.hh && state.hh.taxPending ? state.hh.tax + (state.hh.dtax || 0) : 0; // l'impôt de l'État et celui des districts, payés ensemble
   const own = tax + (F.customs || 0) + (F.quay || 0) - (F.quayState || 0) + (F.exportDuty || 0) + (F.dividends || 0) + (F.cartage || 0)
     + (F.stateSales || 0) + (F.corporateTax || 0) - (F.guaranteeSeized || 0);
   return own + (F.advanceRepaid || 0) - (F.stateBuys || 0) - (F.adminBuys || 0) + (F.reserveSales || 0) - (F.penalties || 0) - (F.loanPaid || 0)

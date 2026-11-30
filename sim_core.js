@@ -135,6 +135,7 @@ function tick() {
     ['residenceWeek', residenceWeek],     //    où vivent les gens : chacun va habiter près de son travail
     ['reserveReleaseWeek', reserveReleaseWeek], //  lot R8 : réserve stratégique : déblocage (rupture, famine) avant les commerçants
     ['merchantsWeek', merchantsWeek],     //    commerçants : places, entrées et sorties, réassort, prix
+    ['districtsWeek', districtsWeek],     //    lot A1 : districts : relevé du mois, marchés à bâtir
     ['households', households],           //    ménages : revenus, panier, achats chez les commerçants
     ['housingWeek', housingWeek],         //    logement : places bâties et entretenues sur l'épargne, abris du quai
     ['vacancies', () => { state.vacancyWeeks = vacancies().total >= 5 ? (state.vacancyWeeks || 0) + 1 : 0; }],

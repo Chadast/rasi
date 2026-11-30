@@ -156,14 +156,23 @@ function renderMap() {
     ctx.setLineDash([]);
   }
 
-  // Districts : leur carré de 10 km, en tireté d'encre, et leur nom en haut à gauche
+  // Districts : leur territoire (le carré de 10 km, coupé au fleuve), bord tracé case par case en tireté d'encre, et leur nom en haut à gauche
   for (const d of state.districts || []) {
-    const R = DISTRICT.radius;
-    const x0 = Math.max(0, d.x - R), y0 = Math.max(0, d.y - R), x1 = Math.min(S, d.x + R + 1), y1 = Math.min(S, d.y + R + 1);
+    const T = districtTerritory(d);
+    let x0 = S, y0 = S;
     ctx.strokeStyle = '#1E2430';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([5, 3, 1, 3]);
-    ctx.strokeRect(x0 * k + 1, y0 * k + 1, (x1 - x0) * k - 2, (y1 - y0) * k - 2);
+    ctx.beginPath();
+    for (const i of T) {
+      const cx = i % S, cy = (i / S) | 0, px = cx * k, py = cy * k;
+      if (cy < y0 || (cy === y0 && cx < x0)) { y0 = cy; x0 = cx; }
+      if (!T.has(idx(cx, cy - 1)) || cy === 0) { ctx.moveTo(px + 1, py + 1); ctx.lineTo(px + k - 1, py + 1); }
+      if (!T.has(idx(cx, cy + 1)) || cy === S - 1) { ctx.moveTo(px + 1, py + k - 1); ctx.lineTo(px + k - 1, py + k - 1); }
+      if (!T.has(idx(cx - 1, cy)) || cx === 0) { ctx.moveTo(px + 1, py + 1); ctx.lineTo(px + 1, py + k - 1); }
+      if (!T.has(idx(cx + 1, cy)) || cx === S - 1) { ctx.moveTo(px + k - 1, py + 1); ctx.lineTo(px + k - 1, py + k - 1); }
+    }
+    ctx.stroke();
     ctx.setLineDash([]);
     ctx.font = `600 ${Math.max(9, k * 0.28) | 0}px ${MAP_FONT}`;
     ctx.textAlign = 'left';

@@ -82,6 +82,7 @@ Un tick = **une semaine de jeu**. L’horloge avance **jour par jour** et le tic
 4. **Transporter** les stocks vers les chantiers et les camps (selon le temps de trajet et la capacité de transport).
 5. **Produire** dans les exploitations existantes (bois brut, calcaire) et la scierie si elle existe.
 6. **Faire travailler les chantiers** (voir plus bas).
+   Après les commerçants, `districtsWeek` : au changement de mois, chaque district clôt son relevé et décide ses extensions de marché (section « Districts »).
 7. **Payer** les dépenses (OPEX, salaires des chantiers, importations) et **encaisser** les recettes (impôt, dotation).
 8. **Vérifier les seuils** et générer les dossiers des ministères.
 9. Redessiner l’interface.
@@ -748,3 +749,12 @@ Conception : `docs/PARAPHEUR.md`. Code : `sim_parapheur.js`, `ui_parapheur.js`. 
 - **Écran** : bouton « Parapheur · N pièces » (barre du haut), écran plein ; ← → ou les flèches de l'écran passent d'une pièce à l'autre, Échap ferme. Trois zones : la situation (carte des environs d'une case, courbe sur 52 semaines, ou chiffres du jour), le texte avec la proposition et les décisions en bas, les parties prenantes. Aller voir ailleurs (lien vers un bureau) referme l'écran.
 - **Partie antérieure** : `SAVE_VERSION` 43 ; `migrateParapheurBV44` joue une fois (`fromVersion < 43`), crée `state.parapheur`, numérote ce qui attend déjà et écrit une ligne au journal du jeu qui ne nomme que ce qui existe dans la partie.
 - Hors de ce lot (BV4-5) : notes trimestrielles, demandes réglées le 15, Mandat, Journal officiel, réorganisation du bureau du Gouverneur.
+
+## Districts (lot A1)
+
+- **Territoire** : un bourg ou la capitale de 1 000 habitants devient un district (`DISTRICT.minPop`). Il tient les cases du carré de 2 cases autour de son siège (10 km), **sur la même rive** : le fleuve et la lagune coupent (`riverBanks`, rives = cases de terre reliées par 4 voisines, calculées en mémoire), et les cases d'eau intérieure du carré qui touchent la rive en font partie. Siège sur l'eau : la rive qui a le plus de terre dans son carré. Une case dans deux territoires va au district le plus ancien (`districtOf`).
+- **Caisse** : `d.cash`, jamais négative. Elle reçoit les loyers des places de marché de son territoire (ils ne vont plus au Trésor) et l'impôt du district ; elle paie les chantiers du district. Relevé du mois (`d.month`) et 24 mois d'historique (`d.hist`).
+- **Impôt du district** : 2 % du revenu (`state.districtTaxRate`, réglé sur la page Districts, un taux pour tous), en plus de celui de l'État ; la somme des deux ne dépasse jamais `TAX.incomeMax` (le taux du district est réduit au besoin). Seule la part de la population qui vit dans un district le paie ; il est partagé entre les districts selon leurs habitants, et payé avec l'impôt de l'État.
+- **Marchés bâtis par le district** : une fois par mois, pour chaque marché de son territoire, une extension de 10 boutiques si les boutiques sont moins nombreuses que les habitants servis ÷ 100 (arrondi au-dessus) ou si des commerçants font la queue sans place libre ; une extension de dépôts si des candidats attendent un dépôt. Un seul chantier par marché et par type (un chantier de l'État compte). Le chantier est celui d'une entreprise privée : il engage des actifs libres, achète ses matériaux aux commerçants, paie sur la caisse ; il n'entre ni au budget de l'État, ni aux prévisions. Il ne part que si la caisse couvre le devis majoré de 15 % (`safetyMargin`) après les chantiers déjà engagés ; sinon la page dit « attend l'argent : X sur Y ». Chaque semaine, un chantier du district ne travaille que si la caisse couvre sa semaine. Le marché le plus en retard passe en premier. Les districts sans nom (`d.naming`) ne bâtissent pas encore.
+- **Alerte** : « N districts attendent l'argent d'un marché depuis plus de 2 mois ». L'alerte « marché plein » ne s'affiche pas pour un marché de district (c'est lui qui l'étend).
+- **Partie antérieure** : version 44, migration `migrateDistrictsA1` (taux et caisses), une ligne au journal.

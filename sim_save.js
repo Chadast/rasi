@@ -299,7 +299,7 @@ function migrateDefenseR13b() {
 function migrateGameUidBV41() {
   if (!state.gameUid) state.gameUid = cloudNewId();
 }
-const SAVE_VERSION = 43; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 44; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -366,6 +366,7 @@ function applyState(s) {
   migrateMixedStaffing();
   migrateBuildings();
   migrateFishing();
+  if (fromVersion < 44) migrateDistrictsA1(); // lot A1 : caisse et historique de chaque district, taux de l'impôt du district
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur
   hover = selected = null;
   ui.project = null;

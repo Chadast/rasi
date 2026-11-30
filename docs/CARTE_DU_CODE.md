@@ -68,6 +68,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_population.js` | 466 | population : santé, fièvres, naissances et décès, immigration et passagers, où vivent les gens. |
 | `sim_households.js` | 394 | ménages : revenus, panier, épargne, indépendants, répartition des actifs, logement et places. |
 | `sim_market.js` | 896 | marchés : ventes par produit, Société nationale de distribution, entreprises publiques (trésorerie, invendus), commerçants, panier et salaires, prix intérieurs, demande projetée des matériaux de construction. |
+| `sim_districts.js` | 185 | districts (lot A1) : territoire coupé au fleuve (rives, `districtTerritory`), caisse et relevés mensuels, impôt du district, extensions de marché bâties par le district, étape `districtsWeek`, alerte, migration 44. |
 | `sim_production.js` | 376 | production locale : sites en régie, ateliers et intrants, tampons, forêts, emprises, production hebdomadaire. |
 | `sim_enterprises.js` | 744 | entreprises publiques : comptes, dividendes, investissement et expansion, répartition annuelle, rapports et comptes annuels, journal de caisse. |
 | `sim_private.js` | 354 | secteur privé : investisseurs, chantiers privés, sociétés, faillites et friches. |
@@ -91,6 +92,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_panels.js` | 371 | interface : bandeau du haut, infobulle de survol, gabarits HTML, panneau de la case, volet du bas. |
 | `ui_directions_research.js` | 256 | interface : pages de direction, bancs de poisson, recherche (timbres, programmes, frises des arbres), thèmes de séries. |
 | `ui_secretariats.js` | 393 | interface : secrétariats (`SECRETARIATS` = `MINISTRIES`), contenu de leurs parties (SEC_FN), cache de vues. |
+| `ui_districts.js` | 43 | interface : page Intérieur › Districts (territoire, caisse, taux de l'impôt, marchés et chantiers du district). |
 | `ui_bureaux.js` | 476 | interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, Journal officiel, rapports annuels. |
 | `ui_parapheur.js` | 139 | interface : parapheur du Gouverneur (écran plein en trois zones), bannière du mécontentement et de la loyauté, page Archives (décisions prises). |
 | `ui_prospection.js` | 149 | interface : prospection (équipe, campagnes, cases à étudier, gisements) et prix intérieurs. |

@@ -36,9 +36,10 @@ const bestHint = c => Object.entries(c.hints || {}).sort((a, b) => hintRank[b[1]
 const liveCampaigns = () => prospectState().campaigns.filter(k => k.status === 'active' || k.status === 'paused');
 const inCampaign = c => liveCampaigns().some(k => k.cells.slice(k.done).includes(idx(c.x, c.y)));
 // Les cases d'une campagne : la terre pas encore reconnue de la zone ; les terrains de la ressource cible d'abord, puis les plus proches
-function campaignCells(o, radius, target) {
+function campaignCells(o, radius, target, district = null) {
   const near = c => Math.hypot(c.x - o.x, c.y - o.y), match = c => target && (DEPOSIT_TERRAINS[target] || []).includes(c.terrain) ? 0 : 1;
-  return state.cells.filter(c => isLandCell(c) && !c.reconned && Math.abs(c.x - o.x) <= radius && Math.abs(c.y - o.y) <= radius && !inCampaign(c))
+  // Un district : les cases de son territoire (jusqu'au fleuve), pas son carré
+  return state.cells.filter(c => isLandCell(c) && !c.reconned && (district ? inDistrict(district, c) : Math.abs(c.x - o.x) <= radius && Math.abs(c.y - o.y) <= radius) && !inCampaign(c))
     .sort((a, b) => match(a) - match(b) || near(a) - near(b));
 }
 function startCampaign(x, y, radius = 1, target = null, districtId = null) {
@@ -49,7 +50,7 @@ function startCampaign(x, y, radius = 1, target = null, districtId = null) {
   if (!c) return 'Case inconnue.';
   radius = district ? DISTRICT.radius : clamp(Math.round(Number(radius) || 0), 0, SURVEY.radiusMax);
   if (!DEPOSIT_TERRAINS[target]) target = null;
-  const cells = campaignCells(c, radius, target);
+  const cells = campaignCells(c, radius, target, district);
   if (!cells.length) return 'Toutes les cases de terre de cette zone sont déjà reconnues, ou dans une campagne en cours.';
   const name = district ? district.name : `autour de ${cellName(c)}${radius ? ` (rayon ${radius})` : ''}`;
   P.campaigns.push({ id: state.nextId++, name, x: c.x, y: c.y, radius, district: district ? district.id : null, target, cells: cells.map(z => idx(z.x, z.y)),

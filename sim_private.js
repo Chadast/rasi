@@ -5,7 +5,9 @@
 // ================= Secteur privé =================
 const privateProjects = () => state.projects.filter(p => p.private && p.status === 'active');
 // Un chantier qui embauche et paie lui-même : celui d'une société privée, ou l'agrandissement financé par une entreprise publique
-const selfBuilt = p => p.private || !!p.entType;
+const selfBuilt = p => p.private || !!p.entType || !!p.district; // lot A1 : le district bâtit lui-même, sur sa caisse
+// Un chantier qui achète ses matériaux chez les marchands (une société privée, ou un district : lot A1), la logistique de l'État ne les lui livre pas
+const buysAtMarket = p => !!p.private || !!p.district;
 // Ce qu'un chantier privé achète par semaine d'un matériau, à son rythme minimal : sa demande aux marchands, même quand il est bloqué (lot R2)
 const privateWeeklyNeed = (p, g) => p.materials[g] / Math.max(1, projectPlan(p).minWeeks || 1);
 // Chantiers privés (correctifs avant la v3, lot 4) : autoconstruction, hors régie ; compteurs depuis le début de la partie
@@ -15,6 +17,7 @@ const privateStats = () => ({ started: state.projects.filter(p => p.private).len
 // Un agrandissement privé a son budget (lot R3) : le devis plus la provision, d'abord sur les fonds propres, puis sur le crédit
 // complémentaire ; un dépassement au-delà de la provision se finance en cours de route (fundPrivateProjectOverrun).
 function payProject(p, cost) {
+  if (p.district) return districtPay(p, cost); // lot A1 : la caisse du district
   if (p.private) {
     const firm = firmById(p.firmId);
     if (!firm) return;

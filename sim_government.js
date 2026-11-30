@@ -210,8 +210,9 @@ function addDiscontent(groups) {
 }
 
 // Districts : un bourg officiel (ou la capitale) qui atteint 1 000 habitants devient un district ; il tient le carré de
-// 2 cases autour de lui (10 km). Une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
-const districtOf = c => c && (state.districts || []).find(d => Math.abs(d.x - c.x) <= DISTRICT.radius && Math.abs(d.y - c.y) <= DISTRICT.radius);
+// 2 cases autour de lui (10 km), sur la même rive du fleuve (lot A1 : territoire dans sim_districts.js). Une ville qui naît ensuite
+// dans ce territoire en fait partie. Un chef de district à sa tête.
+const districtOf = c => c && (state.districts || []).find(d => inDistrict(d, c));
 function updateDistricts() {
   state.districts = state.districts || [];
   const seats = state.towns.map(t => ({ x: t.x, y: t.y, name: isCapital(cellAt(t.x, t.y)) ? 'la capitale' : cellName(t) }));
@@ -221,10 +222,11 @@ function updateDistricts() {
     if (c.pop < DISTRICT.minPop || districtOf(c)) continue;
     state.nextId++;
     const d = { id: state.nextId++, x: s.x, y: s.y, name: suggestDistrictName(d0 => d0, s), day: state.day, chief: makeLeader(true), naming: true };
+    ensureDistrictFinance(d);
     state.districts.push(d);
     state.namingDistrict = d.id; // le joueur nomme le district et son chef (fenêtre ; la partie se met en pause)
     const towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
-    addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt((2 * DISTRICT.radius + 1) ** 2)} cases autour, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
+    addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt(districtTerritory(d).size)} cases, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
   }
 }
 // Une suggestion de nom de district (le joueur la change librement)

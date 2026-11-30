@@ -220,6 +220,7 @@ function setupUi() {
         if (up) addDiscontent({ founders: up * 100 * (up > 0 ? TAX.discontentPerPoint : TAX.reliefPerPoint), migrants: up * 100 * (up > 0 ? TAX.discontentPerPoint / 2 : TAX.reliefPerPoint / 2) });
         state.taxRate = nv;
       }
+      else if (e.target.dataset.rate === 'district') state.districtTaxRate = Math.min(taxMax(), v); // lot A1 : l'impôt du district (la page dit ce qui est appliqué)
       else if (e.target.dataset.rate === 'customs') state.customsRate = Math.min(customsMax(), v);
       else if (e.target.dataset.rate === 'corporate') state.corporateTaxRate = Math.min(0.5, v);
       else if (e.target.dataset.rate === 'entReserve') state.entReserveMonths = clamp(Math.round(v * 100), 0, 24);

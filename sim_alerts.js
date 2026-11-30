@@ -78,7 +78,7 @@ function groupAlerts(A) {
 function blockedWorksAlerts(add) {
   const mat = {}, other = {};
   for (const p of state.projects) {
-    if (p.type === 'road' || p.status !== 'active' || p.working || p.hold || p.private || !p.blockMat) continue; // sans blockMat : partie chargée, la prochaine semaine le dira
+    if (p.type === 'road' || p.status !== 'active' || p.working || p.hold || buysAtMarket(p) || !p.blockMat) continue; // sans blockMat : partie chargée, la prochaine semaine le dira
     const goods = [...new Set((p.blockMat || []).map(x => x.good))];
     for (const g of goods) (mat[g] = mat[g] || []).push(p);
     const rest = p.blockers.filter(b => !b.startsWith('manque ')).map(b => b.split(' : ')[0].split(' (')[0]);
@@ -137,7 +137,7 @@ function computeAlerts() {
     }
   }
   for (const p of state.projects) {
-    if (p.status !== 'active' || p.type === 'road' || p.private) continue; // un chantier privé achète chez les marchands (R2)
+    if (p.status !== 'active' || p.type === 'road' || buysAtMarket(p)) continue; // un chantier privé achète chez les marchands (R2)
     const weeks = Math.max(1, projectPlan(p).minWeeks || 1);
     for (const m in p.materials) {
       const left = p.materials[m] - (p.consumed[m] || 0);
@@ -243,6 +243,7 @@ function computeAlerts() {
   if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Comptes de la nation', PRICE_INDEX_PAGE));
   for (const a of housingAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
   for (const a of marketAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
+  for (const a of districtAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
   // Prix et salaires : inflation sur un an, prix intérieurs qui baissent
   { const inf = inflationYear();
     if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires n’en suivent que la moitié, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} % par an.`, goTo('finance', 'Trésor'));
@@ -266,7 +267,7 @@ function marketAlerts() {
   for (const m of Object.values(state.markets || {})) {
     // Une file qui attend dans une zone pleine : il faut l'extension de cette zone (10 boutiques ou 2 dépôts)
     for (const [q, used, total, zone, ext] of [[m.shopQueue || [], placesUsedShops(m), m.shops || 0, 'boutiques', 'Extension de marché (10 boutiques)'], [m.depotQueue || [], placesUsedDepots(m), m.depots || 0, 'dépôts', 'Extension de marché (2 dépôts)']])
-      if (q.length && used >= total) out.push({ key: 'mfull:' + zone + ':' + m.key, level: 1, text: `${marketName(m)} : zone des ${zone} pleine, ${fmt(q.length)} candidat${q.length > 1 ? 's' : ''} en file d’attente (bâtir « ${ext} »).`, go: goTo('construction'), grp: { id: 'mfull:' + zone, noun: `zones de ${zone} pleines, avec des candidats en file`, name: marketName(m) } });
+      if (q.length && used >= total && !districtOf(marketCell(m))) out.push({ key: 'mfull:' + zone + ':' + m.key, level: 1, text: `${marketName(m)} : zone des ${zone} pleine, ${fmt(q.length)} candidat${q.length > 1 ? 's' : ''} en file d’attente (bâtir « ${ext} »).`, go: goTo('construction'), grp: { id: 'mfull:' + zone, noun: `zones de ${zone} pleines, avec des candidats en file`, name: marketName(m) } });
     if (!merchantsAt(m).length && (marketCell(m).pop || 0) > 0) out.push({ key: 'mnone:' + m.key, level: 1, text: `${marketName(m)} sans commerçant${placesTotal(m) ? '' : ' ni place aménagée'} : la Société nationale y tient un comptoir de dépannage (+${fmt((MARKET.rushRelief - 1) * 100)} %).`, go: goTo('commerce', 'Marché intérieur'), grp: { id: 'mnone', noun: 'marchés sans commerçant (comptoir de dépannage de la Société nationale)', name: marketName(m) } });
   }
   return out;

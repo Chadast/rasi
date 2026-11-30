@@ -211,17 +211,7 @@ const SEC_FN = {
     return html + '<p>Prospection libre : l’envoyé rapporte une à trois offres choisies par le pays.</p>';
   },
   // Intérieur : les districts, leur chef, et la population enregistrée à l'état civil
-  districts: () => {
-    const D = state.districts || [], pop = totalPopulation(), reg = registeredPop();
-    let html = `<h3>Districts</h3><p>Un bourg (ou la capitale) de ${fmt(DISTRICT.minPop)} habitants devient un district : il tient les cases à ${fmt(DISTRICT.radius)} cases autour de lui (${fmt(DISTRICT.radius * MAP.cellKm)} km).</p>`;
-    html += D.length ? '<table class="grid"><tr><th>District</th><th>Siège</th><th>Depuis</th><th>Habitants</th><th>Bourgs</th><th>Gouverneur</th></tr>'
-      + D.map(d => {
-        const cells = state.cells.filter(c => districtOf(c) === d);
-        return `<tr><td>${d.name}</td><td>${cellName(d)}</td><td>${shortDate(d.day)}</td><td>${fmt(cells.reduce((t, c) => t + c.pop, 0))}</td><td>${fmt(state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length)}</td><td>${d.chief.name}, ${fmt(d.chief.age)} ans, ${d.chief.ethnicity}</td></tr>`;
-      }).join('') + '</table>' : '<p>Aucun district pour l’instant.</p>';
-    html += `<h3>État civil</h3><p>Population enregistrée : <b>${fmtP(reg)}</b> sur ${fmtP(pop)} (${fmt(pop ? reg / pop * 100 : 0)} %), à ${fmt(OFFICE_TYPES.civil.registerCells * MAP.cellKm)} km d’un bureau de l’état civil.</p>`;
-    return html;
-  },
+  districts: () => districtsPageHtml(), // lot A1 : voir ui_districts.js
   loans: () => {
     const loans = state.loans || [];
     return '<h3>Prêts bilatéraux</h3>' + (loans.length ? '<table class="grid"><tr><th>Prêteur</th><th>Encours</th><th>Mensualité</th><th>État</th></tr>'

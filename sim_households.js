@@ -56,6 +56,7 @@ function groupIncomes(P = null) {
   P = P || estimatePurse(A);
   const share = adminShare() * efficiency('finance');
   const rate = state.taxRate * share * fxM('taxCollect');
+  const dRate = districtRateEff() * share * fxM('taxCollect'), cover = districtCover(); // lot A1 : même facteur de collecte que l'impôt de l'État
   // Capitation (par actif) et impôt foncier (hectares des indépendants, places de logement) : base fiscale choisie à la fondation des Finances
   const placesAll = Object.values(state.places || {}).reduce((t, v) => t + v, 0), popAll = Object.values(A).reduce((t, a) => t + a.pop, 0) || 1;
   const totW = Object.values(A).reduce((t, a) => t + a.wages, 0), totI = Object.values(A).reduce((t, a) => t + a.indep, 0);
@@ -67,7 +68,9 @@ function groupIncomes(P = null) {
     const profits = k === 'founders' ? P.profits : 0;
     const taxable = wages + profits, income = wages + independent + profits;
     const direct = (fxA('capitation') * a.actives + fxA('landTax') * a.indep * indepHa() + fxA('landTaxPlace') * placesAll * a.pop / popAll) / WEEKS_PER_MONTH * share;
-    out[k] = { ...a, wages, profits, independent, income, taxable, direct, tax: Math.min(income, taxable * rate + direct) }; // jamais plus que le revenu
+    const tax = Math.min(income, taxable * rate + direct); // jamais plus que le revenu
+    const dtax = Math.min(Math.max(0, income - tax), taxable * dRate * cover); // lot A1 : l'impôt du district, sur la part de la population qui vit dans un district
+    out[k] = { ...a, wages, profits, independent, income, taxable, direct, tax, dtax };
   }
   return out;
 }
@@ -81,7 +84,7 @@ function householdEstimate() {
   const sum = f => Object.values(G).reduce((s, x) => s + f(x), 0);
   return { groups: G, pop: sum(x => x.pop), actives: sum(x => x.actives), employed: sum(x => x.salariedN), independents: sum(x => x.indep),
     unemployed: sum(x => x.unemployed), wages: sum(x => x.wages), independent: sum(x => x.independent), profits: sum(x => x.profits),
-    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), direct: sum(x => x.direct || 0) };
+    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), dtax: sum(x => x.dtax || 0), direct: sum(x => x.direct || 0) };
 }
 // ---------- Logement (phase 3) ----------
 // Places bâties par case (state.places) ; les lots disent combien on peut en bâtir sur la case
@@ -291,7 +294,7 @@ function households() {
   const sum = f => Object.values(G0).reduce((s, x) => s + f(x), 0);
   const h = { groups: G0, pop: sum(x => x.pop), actives: sum(x => x.actives), employed: sum(x => x.salariedN), independents: sum(x => x.indep),
     unemployed: sum(x => x.unemployed), wages: sum(x => x.wages), independent: sum(x => x.independent), profits: sum(x => x.profits),
-    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), direct: sum(x => x.direct || 0) };
+    income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), dtax: sum(x => x.dtax || 0), dShares: districtTaxShares(), direct: sum(x => x.direct || 0) };
   const hs = housingState();
   // Besoin alimentaire : les ouvriers des camps mangent au camp
   const inCamps = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0) + defenseCampAgents(); // les agents des camps de la Défense mangent au camp (R13b)
@@ -306,9 +309,9 @@ function households() {
   let remitted = 0;
   for (const k in h.groups) {
     const x = h.groups[k], grp = state.groups[k];
-    const remit = k === 'contract' ? Math.max(0, x.income - x.tax) * IMMIGRATION.visiwani.remitShare : 0;
+    const remit = k === 'contract' ? Math.max(0, x.income - x.tax - x.dtax) * IMMIGRATION.visiwani.remitShare : 0;
     remitted += remit;
-    const disposable = Math.max(0, x.income - x.tax - remit);
+    const disposable = Math.max(0, x.income - x.tax - x.dtax - remit);
     const uc = (x.actives * HOUSEHOLDS.ucActive + Math.max(0, x.pop - x.actives) * HOUSEHOLDS.ucDependent) * atHome;
     const needT = uc * HOUSEHOLDS.foodNeedTPerUCMonth / WEEKS_PER_MONTH;
     const kindShare = x.actives > 0 ? Math.min(1, x.indep / x.actives) : 0; // ménages d'indépendants
