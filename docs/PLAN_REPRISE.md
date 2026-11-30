@@ -59,7 +59,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | BV4-1 | Partie en ligne (Supabase) : connexion par lien e-mail, sauvegardes en ligne compressées, registre statistique (chaque semaine pour le pays, chaque mois pour les cases, sites, sociétés, commerçants, biens et groupes), chemin de jeu (clics, choix) | demande de l'auteur (29 novembre) : étudier ses parties longues | rien | base créée le 29 novembre (projet `rasi`, offre gratuite) ; lancé le 30 novembre |
 | BV4-2 à BV4-5 | Bureau du Gouverneur et parapheur, en quatre sessions : alertes par cause et quart des places par type (BV4-2) ; menu Partie, rapport de case au clic, journal flottant (BV4-3) ; parapheur plein écran, pièces, décisions archivées avec leurs conséquences (BV4-4) ; notes trimestrielles, demandes du 15, Mandat, Journal officiel, bureau du Gouverneur réorganisé (BV4-5) | `docs/PARAPHEUR.md` (décisions de l'auteur du 29 novembre) | BV4-2 avec BV4-1 ; BV4-3 après BV4-1 ; BV4-4 après BV4-2 et BV4-3 ; BV4-5 après BV4-4 | rien : lancé le 30 novembre (semaine 1) |
 | BV4-6 | La recherche : les 18 arbres complets des bâtiments existants (165 recherches, dont 116 nouvelles), recherches de main-d'œuvre, d'élevage et de forêt, recherche du programme annuel lancée le 1er janvier | `docs/ARBRES_RECHERCHE.md` (validé par l'auteur le 30 novembre) | rien (fichiers séparés de BV4-2) | rien : lancé le 30 novembre |
-| BV4-7 | L'immigration par pays : départs selon l'écart de salaire, la guerre et la famine ; part captée par Rasi ; arrivées sur une promesse (le chômage peut monter) ; quais de passagers ; chaque pays voisin par son poste frontière ; réfugiés d'Aarin | `docs/V3_CHOIX_FONDATEURS.md` (modèle par pays validé en V3) et les décisions de l'auteur des 29 et 30 novembre | BV4-4 (sauvegarde) | conception faite, consigne à écrire ; pause de l'auteur à la fin de BV4-4 |
+| BV4-7 | L'immigration par pays : départs selon l'écart de salaire, la guerre et la famine ; part captée par Rasi ; arrivées sur une promesse (le chômage peut monter) ; quais de passagers ; chaque pays voisin par son poste frontière ; réfugiés d'Aarin | `docs/V3_CHOIX_FONDATEURS.md` (modèle par pays validé en V3) et les décisions de l'auteur des 29 et 30 novembre | BV4-4 (sauvegarde) | rien : consigne écrite, lancé le 30 novembre avec BV4-5 (fichiers séparés) |
 | Districts A1 à D | Les districts deviennent une administration locale : territoire de 10 km coupé au fleuve, caisse, impôt sur le revenu (2 %), loyers des places, marchés bâtis par le district (A1) ; budget de septembre, dotation votée en octobre, emprunt (A2) ; état civil, police, dispensaire (B) ; cadastre local et impôt foncier à 10 % des loyers (C) ; pistes et entretien des voies (D). Pas un lot BV4 : la dernière mise à jour avant la V4 | décisions de l'auteur du 30 novembre (section « Districts ») | A1, puis A2, B, C, D à la suite (mêmes fichiers) | A1 : lancé le 30 novembre ; A2 à D : consignes à compléter avant leur lancement |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
@@ -581,6 +581,12 @@ C'est un système nouveau : `sim_parapheur.js` (les pièces, la file, les décis
 - le bureau du Gouverneur ne montre plus que ses six parties ;
 - une partie de 5 ans sans joueur tourne avec un audit exact.
 
+**En même temps que BV4-7** (l'immigration, 30 novembre). Les deux sessions travaillent dans le même dossier, sur des fichiers séparés.
+- **Fichiers de BV4-5** : `sim_parapheur.js`, `ui_parapheur.js`, `ui_bureaux.js`, `sim_government.js` (les demandes de concession), `sim_core.js` (une étape du jour, si le 15 et le 22 en demandent une), `ui_clock_view.js` (l'arrêt du 22), `ui_actions.js`, `ui_main.js`, `ui_dialogs.js`, et `index.html` pour le CSS seulement.
+- **Pas de `sim_save.js`** : BV4-7 monte `SAVE_VERSION` à 44. Ce que BV4-5 garde (notes lues, demandes du mois, échéances signalées) va dans `state.parapheur`, avec des valeurs par défaut lues sans migration. Si ce n'est pas possible, le demander dans le chat.
+- **Pas de `data_institutions_publiques.js`**, ni des documents (`docs/REGLES_DU_JEU.md`, `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`) : BV4-7 les tient. BV4-5 écrit dans son compte rendu le texte exact à y mettre (section des règles, lignes de la carte, ligne du bilan, et tout changement dans `data_institutions_publiques.js`). La session maîtresse le place au moment de pousser.
+- **Le texte du Mandat** sur les réfugiés est changé par BV4-7 : BV4-5 lit le Mandat tel qu'il est, sans en réécrire les lignes.
+
 ### R15 — La recherche (décisions de l'auteur des 29 et 30 novembre ; conception en cours, prendra un numéro BV4)
 
 **Point de départ**
@@ -738,7 +744,70 @@ S'y ajoutent les réfugiés d'Aarin de `docs/V3.md` : signaux dès 1866, puis en
 - Un bâtiment nouveau, « Quai des voyageurs », bâti dans un port. Il débarque un nombre de personnes par semaine, sans prendre la capacité des quais commerciaux. C'est une proposition de la session maîtresse, sans objection ; ses chiffres seront fixés dans la consigne.
 - Tant qu'il n'existe pas, les navires de colons et de contractuels « débarquent lentement » sur les quais commerciaux, comme aujourd'hui (l'auteur, 30 novembre).
 
-**Ordre** : l'auteur fait une pause à la fin de BV4-4 (« pour aujourd'hui nous avons assez codé ce projet », 30 novembre). BV4-7 reprend ensuite, avec BV4-5.
+**Ordre** : l'auteur a fait une pause à la fin de BV4-4, puis a dit « continue les implémentations » (30 novembre). BV4-7 tourne en même temps que BV4-5, sur des fichiers séparés (voir « Fichiers »).
+
+**À faire**
+
+1. **Les pays d'origine** : Bahari et Visiwani par mer ; Agba, Aarin et Miji à pied ; Irin par la route de terre, quand elle est ouverte (`routeOpen('irin')`, poste frontière et accord de transit, comme pour le commerce).
+   - **Les candidats au départ de chaque pays, par an** : sa population (`foreignMetrics(c).population`) × un taux de base de 0,1 % × la poussée.
+   - **La poussée** monte avec :
+     - l'écart entre le salaire au pays et ce qu'on espère gagner à Rasi ;
+     - la guerre d'Aarin (`state.aarinWarClosed`) ;
+     - la famine.
+   - **Les salaires d'origine** : une table pays × qualification (N, Q, T, D), qui remplace `IMMIGRATION.originWage`. Elle part des chiffres d'aujourd'hui pour les manœuvres (Bahari 130, Visiwani 80, continent 60). Irin et Bahari paient bien leurs T et D ; Visiwani a peu de techniciens.
+   - La page de chaque pays affiche déjà « candidats possibles au départ » (`candidatePool`) : elle doit dire le nouveau chiffre.
+2. **La part que Rasi capte**, par pays et par qualification : au plus 20 % des candidats. Elle monte avec l'attrait de Rasi :
+   - **la promesse** (décision 2) : le salaire d'embauche à Rasi pour la qualification × (1 − son taux de chômage), comparé au salaire au pays. Les postes vacants ne sont plus une condition, donc le chômage peut monter tant que Rasi paraît meilleur ;
+   - **le logement et la sécurité**, comme aujourd'hui (`attractiveness`, `sim_population.js`, à refaire par pays et par qualification) ;
+   - **l'effet de réseau** : plus un groupe est nombreux à Rasi, plus les siens viennent (Wakulima pour les pays de terre).
+3. **L'effort d'attraction, un curseur par pays** (Intérieur › Immigration) : recruteurs, passages payés, primes d'installation. Il coûte au Trésor, chaque somme a un receveur et l'audit reste exact. Il relève la part captée, avec un effet plafonné. Le passage subventionné de Bahari d'aujourd'hui (`subsidyPerHead`) en devient une forme.
+4. **Le chemin** (décisions 3 et 4).
+   - **Par mer** : un bâtiment nouveau, « Quai des voyageurs », dans la famille Ports, aux Transports, sur une case de côte qui a déjà un port ou un quai sauvage.
+     - Il débarque jusqu'à 200 personnes par semaine (proposition), sans prendre la capacité des quais commerciaux.
+     - Sans lui, les passagers débarquent lentement sur les quais commerciaux : au plus 25 personnes par semaine et par port (proposition), en plus de ce qu'ils prennent aujourd'hui dans la capacité.
+     - Un navire de passagers qui attend au mouillage ne paie pas de surestaries (proposition).
+     - Le débarquement de fondation (les 800 colons de 1860) ne change pas.
+   - **Par terre** : chaque pays voisin seulement par le poste qui lui fait face (`borderCountryOf`, `borderPostCountries` dans `sim_construction.js`), c'est-à-dire l'avant-poste nord ou un poste frontière. Sans poste face à un pays, personne n'en vient, sauf les réfugiés.
+5. **Visiwani garde ses contrats** : le quota du joueur devient un plafond, et les candidats suivent l'écart de salaire. Le regroupement familial ne change pas.
+6. **Irin** (décision 5) : peu de gens, surtout des T et des D, qui apportent une épargne élevée (une entrée d'or). La création de leurs sociétés attend la semaine du capital.
+7. **La politique d'immigration** (choix fondateur de l'Intérieur, `FOUNDING_CHOICES`, `data_institutions_publiques.js`) prend le sens validé en V3 :
+   - **Choisie** : chaque pays s'ouvre ou se ferme à la main, avec son curseur.
+   - **Ouverte** : tous les pays ouverts en permanence, sans pouvoir les fermer ; le curseur ne descend pas sous un minimum.
+   - **Qualifiée** : seulement les gens de métier (colons sélectionnés de Bahari, Q sous contrat de Visiwani, Irin) ; les arrivées à pied et les contrats de manœuvres sont fermés ; le curseur ne vise que les Q, T et D.
+
+   Le texte de chaque option dit ce que le jeu fait.
+8. **Les réfugiés d'Aarin** (décision 6).
+   - Des signaux dès 1866 : un filet de réfugiés, des lignes au journal sur les prix et les incidents à la frontière.
+   - Puis environ 500 en 1868, 2 000 en 1869 et 2 500 en 1870, étalés sur chaque année. Ils arrivent sans épargne, dans le groupe des migrants (Wakulima).
+   - Ils passent la frontière face à Aarin, avec ou sans poste, que la politique les ouvre ou non. Sans poste, ils arrivent sur une case de la frontière nord face à Aarin.
+   - Une part reste sur le plateau nord (un hameau, comme un camp laissé) ; les autres vont vers les emplois, comme les autres arrivants.
+   - Le Mandat de la Commission dit « Dès 1869 : Accueil des réfugiés selon un quota de la commission ». Ce texte doit dire ce que le jeu fait.
+9. **La page Intérieur › Immigration**, avec un tableau pays × qualification : salaire au pays, ce qu'on espère à Rasi, chômage, attrait, effort, chemin (poste, quai, route), arrivées attendues par an et arrivées réelles des 12 derniers mois. Les cartes des canaux (`channelCardHtml`, `immigrationReforms`, `ui_summaries.js`) deviennent une carte par pays.
+10. **L'état sauvegardé** : `SAVE_VERSION` 43 → 44, avec une migration qui ne joue qu'une fois. Les canaux d'aujourd'hui (`state.channels`) deviennent les pays : un canal ouvert ouvre son pays, le passage subventionné devient un effort. Une ligne au journal ne nomme que ce qui existe dans la partie.
+
+**Le chiffre visé** : environ 50 000 habitants en 1876 dans une partie bien menée (décision 1). La session règle les taux pour s'en approcher et donne ses chiffres :
+- la population et le chômage à la fin de la partie jouée du lot T (1863) ;
+- les mêmes chiffres chaque année d'une partie sans joueur, sur autant d'années que le temps le permet (17 au mieux).
+
+**Fichiers** (BV4-5 tourne en même temps : ne toucher que ceux-ci) :
+- le code : `data_population.js`, `sim_population.js`, `data_projets.js` (le quai), `sim_logistics.js` (le débarquement), `sim_diplomacy.js` et `data_diplomatie_exterieur.js` (pays, guerre, réfugiés), `sim_trade.js` si `borderDepot` change, `data_institutions_publiques.js` (la politique d'immigration, le texte du Mandat, les pages de l'Intérieur), `ui_summaries.js`, `ui_enterprises_trade.js` (la page d'un pays), `sim_save.js` ;
+- les documents : `docs/REGLES_DU_JEU.md` (sections de l'immigration), `docs/CARTE_DU_CODE.md`, `docs/BILAN_MAJ.md`.
+
+Ne pas toucher : `sim_core.js`, `sim_parapheur.js`, `ui_parapheur.js`, `ui_bureaux.js`, `sim_government.js`, `ui_clock_view.js`, `index.html`. Si l'un d'eux doit changer, le demander dans le chat.
+
+**Vérifier**
+- **Partie neuve** :
+  - les 800 colons de 1860 débarquent comme avant ;
+  - un navire de colons débarque lentement sans quai des voyageurs, puis vite avec ;
+  - aucun migrant d'Agba sans poste face à Agba.
+- **Réfugiés** : partie sans joueur jusqu'en 1871 ; les vagues de 1868, 1869 et 1870 arrivent par la frontière d'Aarin, une part reste sur le plateau nord.
+- **Chômage** : il peut dépasser les postes vacants, puis les arrivées ralentissent quand il monte.
+- **La partie de l'auteur** (`rasi-1876-09-10.json`) se charge :
+  - la migration joue une fois, avec sa ligne au journal ;
+  - la page de l'Immigration s'affiche sans NaN ;
+  - 10 semaines de jeu donnent un audit de la monnaie à 0.
+- **La partie jouée du lot T**, avant et après, comparée ligne à ligne : les écarts de population et de chômage sont voulus, les autres expliqués.
+- **Une partie sans joueur de 5 ans au moins** : aucune erreur, audit à 0 chaque semaine.
 
 ### Districts — l'administration locale (décisions de l'auteur du 30 novembre ; dernière mise à jour avant la V4)
 
