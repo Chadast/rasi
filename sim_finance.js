@@ -15,7 +15,7 @@ function computeCoverage() {
         const d = Math.max(0, Math.hypot(c.x - o.x, c.y - o.y) * MAP.cellKm - (c.road ? ROAD.coverageKm : 0)); // une route porte l'administration plus loin
         // couverture × capacité du bureau (le budget du ministère qui le tient)
         const full = t.fullKm * reach, zero = t.zeroKm * reach;
-        const v = (d <= full ? 1 : d >= zero ? 0 : 1 - (d - full) / (zero - full)) * funded(t.ministry) * staffed(t.ministry);
+        const v = (d <= full ? 1 : d >= zero ? 0 : 1 - (d - full) / (zero - full)) * (o.district ? districtOfficeFactor(o) : funded(t.ministry) * staffed(t.ministry)); // lot B : un bureau de district a son facteur propre
         best = Math.max(best, v);
       }
     }
@@ -24,7 +24,7 @@ function computeCoverage() {
     let h = 0;
     if (isLandCell(c)) for (const o of state.offices.filter(x => x.type === 'dispensary')) {
       const d = Math.hypot(c.x - o.x, c.y - o.y) * MAP.cellKm;
-      h = Math.max(h, (d <= HEALTH.fullKm ? 1 : d >= HEALTH.zeroKm ? 0 : 1 - (d - HEALTH.fullKm) / (HEALTH.zeroKm - HEALTH.fullKm)) * funded('health') * staffed('health') * ((state.dispensarySoap ?? 1) ? 1 : 0.5));
+      h = Math.max(h, (d <= HEALTH.fullKm ? 1 : d >= HEALTH.zeroKm ? 0 : 1 - (d - HEALTH.fullKm) / (HEALTH.zeroKm - HEALTH.fullKm)) * (o.district ? districtOfficeFactor(o) : funded('health') * staffed('health') * ((state.dispensarySoap ?? 1) ? 1 : 0.5)));
     }
     c.health = h;
   }
@@ -422,7 +422,7 @@ function gdpWeek() {
     production: prod.reduce((t, e) => t + va(e), 0),
     independents: indep,
     construction: (a.works || 0) + (F.privateBuildWages || 0),
-    publicServices: (a.opex || 0) + (a.other || 0),
+    publicServices: (a.opex || 0) + (a.other || 0) + (F.districtServices || 0), // lot B : le personnel des services de district
     trade: (hh.traderMargin || 0) + sndMargin,
     transport: Math.max(0, services - rent) + (state.snt && state.snt.lastWeek ? state.snt.lastWeek.revenue : 0),
     housing: rent,
@@ -548,6 +548,7 @@ function gdpViews(gdp) {
   // Services publics au coût, répartis par ministère selon leur fonctionnement
   const opex = (a.opex || 0) + (a.other || 0), need = Object.keys(MINISTRY_OPEX).reduce((t, id) => t + opexRunning(id), 0);
   for (const id of Object.keys(MINISTRY_OPEX)) if (need > 0) add(`Services publics : ${bureauName(id)}`, opex * opexRunning(id) / need, 'tertiary', 'public', id, 'publicServices', bureauName(id));
+  add('Services publics : districts', F.districtServices || 0, 'tertiary', 'public', 'interior', 'publicServices', 'Districts');
   add('Commerçants (marges)', hh.traderMargin || 0, 'tertiary', 'private', 'commerce', 'trade');
   add(DISTRIBUTION.name, Math.max(0, state.snd.week.sales - state.snd.week.cogs), 'tertiary', 'public', 'commerce', 'trade');
   const services = (F.hh_services || 0) + (F.hh_rent || 0), rent = F.hh_rent || 0;
@@ -573,7 +574,7 @@ function gdpViews(gdp) {
   state.gdpExtPrev = { x: ext.in.exports || 0, m: ext.out.imports || 0 };
   const sp = hh.spent || {};
   const uses = {
-    current: (sp.food || 0) + (sp.energy || 0) + (sp.goods || 0) + (sp.mobility || 0) + (sp.rent || 0) + (a.opex || 0) + (a.other || 0),
+    current: (sp.food || 0) + (sp.energy || 0) + (sp.goods || 0) + (sp.mobility || 0) + (sp.rent || 0) + (a.opex || 0) + (a.other || 0) + (F.districtServices || 0),
     capital: (a.works || 0) + (a.stateBuys || 0),
     interest: a.interest || 0,
     investment: F.privateBuildWages || 0,

@@ -43,7 +43,7 @@ function healthMonth() {
   const H = HEALTH;
   state.deaths = state.deaths || { famine: 0, fever: 0, left: 0 };
   // Savon des dispensaires : acheté aux producteurs par la Santé ; sans lui, leurs soins comptent à moitié
-  const disp = state.offices.filter(o => o.type === 'dispensary');
+  const disp = state.offices.filter(o => o.type === 'dispensary' && !o.district); // les dispensaires de l'État (ceux des districts ont leur savon : sim_districts.js)
   if (disp.length) {
     const need = disp.length * H.dispensarySoapKgMonth / 1000;
     let got = 0;
@@ -85,9 +85,9 @@ function healthMonth() {
 }
 // Santé (ministère) : couverture, famine, fièvres, savon
 function healthSummary() {
-  const disp = state.offices.filter(o => o.type === 'dispensary'), D = state.deaths || {};
+  const disp = state.offices.filter(o => o.type === 'dispensary' && !o.district), D = state.deaths || {};
   let html = kpis([
-    ['Dispensaires', fmt(disp.length)],
+    ['Dispensaires', fmt(disp.length) + (state.offices.some(o => o.district && o.type === 'dispensary') ? ` (et ${fmt(state.offices.filter(o => o.district && o.type === 'dispensary' && o.open).length)} de districts ouverts)` : '')],
     ['Population soignée', fmt(healthCoverage() * 100) + ' %'],
     ['Couverture alimentaire', fmt((state.hh ? state.hh.coverage : 1) * 100) + ' %', state.hh && state.hh.coverage < HEALTH.famineBelow ? 'neg' : ''],
     ['Savon des ménages', fmt((state.soapCoverage || 0) * 100) + ' %'],

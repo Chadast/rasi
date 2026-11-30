@@ -51,7 +51,7 @@ function opexNeed(id) {
   const live = founded(id); // v3 : un ministère non fondé n'a ni personnel ni équipes (il ne paie que ses ouvrages)
   if (o.staff && live) for (const q in o.staff) m += o.staff[q] * WAGES[q];
   if (o.corps) for (const q in state.corps) m += corpsPayroll(q) * corpsWage(q); // payé au chantier : les seuls appelés
-  if (o.offices) m += state.offices.filter(x => OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex');
+  if (o.offices) m += state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex');
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + PORT_LEVELS[portLevel(P)].opexMonth, 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
@@ -148,8 +148,9 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'town' && !townAt(c) && !(c.x === state.landing.x && c.y === state.landing.y)) return 'Il faut un bourg officiel (ou la capitale, au débarquement).';
   if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
   if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued', 'planned'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
-  if (tpl.effect && tpl.effect.office && !tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
-  if (tpl.effect && tpl.effect.office && tpl.repeatable && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
+  const dist = !!(self && self.district); // lot B : un service du district se bâtit même si l'État a déjà son bureau (un seul par case)
+  if (tpl.effect && tpl.effect.office && !tpl.repeatable && !dist && state.offices.some(o => !o.district && o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
+  if (tpl.effect && tpl.effect.office && (tpl.repeatable || dist) && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
   // Public et privé bâtissent côte à côte sur une case, dans la limite de la terre libre ; seuls un gisement et une palmeraie
   // naturelle n'ont qu'un site par case (leur taille fixe déjà ce qu'on en tire)
   const kind = tpl.effect && tpl.effect.facility;
@@ -432,7 +433,7 @@ function workSites() {
   for (const q in state.workforce) free[q] = corpsSize(q); // le corps des Travaux publics, dans la limite des capacités
   // Les chantiers privés embauchent eux-mêmes parmi les actifs libres (hors corps et exploitations)
   const pfree = {};
-  for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsAtWork(q)); // les inscrits du corps sans chantier sont libres
+  for (const q in state.workforce) pfree[q] = Math.max(0, availableLabor(q) - corpsAtWork(q) - districtJobs(q)); // les inscrits du corps sans chantier sont libres ; le personnel des services de district est pris
   state.privateBuilders = {};
   // Les ouvriers du corps vont aux chantiers dans l'ordre de priorité de la file (un segment suit sa piste)
   const rank = p => selfBuilt(p) ? 0 : p.type === 'segment' ? prioOf(projectById(p.parent) || p) : prioOf(p);
@@ -673,7 +674,8 @@ function completeProject(p) {
   if (p.private && p.type === 'expand' && p.privateFunding) settlePrivateExpansionFinance(p); // les fonds non dépensés se libèrent, le crédit inutilisé retourne à l'épargne
   if (tpl && tpl.effect && tpl.effect.reserveAgency) { reserveState().agency = true; addLog('Agence de la réserve stratégique ouverte : la réserve peut acheter dès qu’un entrepôt de réserve est bâti pour un bien (Commerce › Stocks de l’État › Réserve stratégique).'); }
   if (tpl && tpl.effect && tpl.effect.reserveStore) { const g = tpl.effect.reserveStore; reserveState().stores.push({ good: g, x: p.x, y: p.y, depotId: p.depotId }); reserveGood(g); addLog(`Entrepôt de réserve ouvert en ${cellName(cellAt(p.x, p.y))} : ${fmt(reserveCapacityQ(g))} ${GOODS[g].unit} de ${GOODS[g].name.toLowerCase()} (${fmt(WAREHOUSE.capacityT)} t), réservé à l’État.`); }
-  if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
+  if (tpl && tpl.effect && tpl.effect.office && p.district) districtOpenOffice(p); // lot B : le service du district s'ouvre, son personnel est embauché
+  else if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
   if (tpl && tpl.effect && tpl.effect.office === 'borderPost') {
     const d = depotById(p.depotId), k = borderCountryOf(p);

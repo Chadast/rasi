@@ -58,7 +58,7 @@ function mandateItems() {
         stamp: left < 0 ? 'En retard' : left <= 61 ? 'Bientôt' : '', due: dueDay });
       continue;
     }
-    if (state.offices.some(o => o.type === r.office)) continue;
+    if (state.offices.some(o => !o.district && o.type === r.office)) continue;
     const late = mandateYear() > r.year, due = mandateYear() >= r.year;
     const m = Object.keys(MINISTRY_HQ.peripheral).find(k => MINISTRY_HQ.peripheral[k] === r.project);
     items.push({ type: r.project, why: `Exigé par la commission en ${START.year + r.year - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: (r.year) * 365 });

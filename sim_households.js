@@ -22,7 +22,7 @@ function allocateLabor() {
   const left = {};
   for (const k in state.groups) left[k] = { ...state.groups[k].actives };
   for (const q of QS) {
-    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsAtWork(q) : 0) + ((state.privateBuilders || {})[q] || 0) + ((state.researchStaff || {})[q] || 0);
+    let jobs = Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0) + (state.facilityWorkers[q] || 0) + merchantJobs(q) + (state.corps[q] ? corpsAtWork(q) : 0) + ((state.privateBuilders || {})[q] || 0) + ((state.researchStaff || {})[q] || 0) + districtJobs(q);
     const want = GROUP_ORDER_JOBS.reduce((t, k) => t + (left[k][q] || 0), 0);
     const ratio = fxS('jobOrder', 'priority') === 'equal' && want > jobs ? jobs / want : 1; // égalité : chacun à proportion de ses actifs
     for (const k of GROUP_ORDER_JOBS) {

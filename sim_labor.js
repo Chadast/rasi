@@ -22,7 +22,7 @@ function adminPosts() {
   const by = {};
   const add = (id, q, n) => { by[id] = by[id] || {}; by[id][q] = (by[id][q] || 0) + n; };
   for (const id in MINISTRY_OPEX) if (founded(id)) for (const q in MINISTRY_OPEX[id].staff || {}) add(id, q, MINISTRY_OPEX[id].staff[q]); // v3 : pas de personnel avant la fondation
-  for (const o of state.offices) for (const q in OFFICE_TYPES[o.type].staff || {}) add(OFFICE_TYPES[o.type].ministry, q, OFFICE_TYPES[o.type].staff[q]);
+  for (const o of state.offices) if (!o.district) for (const q in OFFICE_TYPES[o.type].staff || {}) add(OFFICE_TYPES[o.type].ministry, q, OFFICE_TYPES[o.type].staff[q]);
   if (immigrationOpen()) for (const q in IMMIGRATION.officeStaff) add('interior', q, IMMIGRATION.officeStaff[q]);
   add('transport', 'N', totalCarts());
   for (const P of allPorts()) for (const [q, n] of Object.entries(PORT_LEVELS[portLevel(P)].staff)) add('transport', q, n);
@@ -47,7 +47,7 @@ const corpsPayroll = q => Math.min(corpsHired(q), corpsDemand(q));  // le besoin
 const corpsAtWork = q => Math.min(corpsSize(q), corpsDemand(q));    // sur les chantiers (payés)
 const corpsIdle = q => Math.max(0, corpsHired(q) - corpsAtWork(q)); // inscrits sans chantier : sans salaire
 // Les autres employeurs qui puisent après le corps à l'œuvre : chantiers privés, commerçants, équipes de recherche
-const corpsRivals = q => ((state.privateBuilders || {})[q] || 0) + merchantJobs(q) + ((state.researchStaff || {})[q] || 0);
+const corpsRivals = q => ((state.privateBuilders || {})[q] || 0) + merchantJobs(q) + ((state.researchStaff || {})[q] || 0) + districtJobs(q);
 // Corps des ouvriers : le personnel de chantier embauché (state.corpsStaff) suit l'effectif maximal voulu (state.corps),
 // par rappel des renvoyés encore disponibles, puis par recrutement, avec un délai. Le personnel administratif est à part (OPEX).
 function corpsWeek() {

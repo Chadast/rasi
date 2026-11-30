@@ -7,7 +7,7 @@ function openScheduledAdmin() {
   // Le cahier des charges exige ces bureaux à leur année : ils se bâtissent en briques (chantier « Administration ») ; un rappel
   state.adminReminded = state.adminReminded || {};
   for (const a of ADMIN_SCHEDULE) {
-    if (mandateYear() < a.year || state.offices.some(o => o.type === a.type) || state.adminReminded[a.type]) continue;
+    if (mandateYear() < a.year || state.offices.some(o => !o.district && o.type === a.type) || state.adminReminded[a.type]) continue;
     state.adminReminded[a.type] = true;
     addLog(`La commission attend cette année : ${OFFICE_TYPES[a.type].name.toLowerCase()}. Il se bâtit en briques (Chantiers, famille « Administration »).`);
   }

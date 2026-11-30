@@ -257,8 +257,8 @@ function nameDistrict(id, name, governor, grant = 0) {
 }
 // État civil : la population enregistrée, à 2 cases (10 km) d'un bureau de l'état civil
 function registeredPop() {
-  const offices = state.offices.filter(o => o.type === 'civil'), r = OFFICE_TYPES.civil.registerCells;
-  return state.cells.filter(c => offices.some(o => Math.abs(o.x - c.x) <= r && Math.abs(o.y - c.y) <= r)).reduce((t, c) => t + c.pop, 0);
+  const reg = registeredCells(); // lot B : les bureaux de l'État et ceux des districts (ouverts et pourvus)
+  return state.cells.reduce((t, c) => t + (reg.has(idx(c.x, c.y)) ? c.pop : 0), 0);
 }
 
 // ================= Recommandations des ministres =================

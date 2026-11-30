@@ -187,12 +187,13 @@ const SEC_FN = {
   // L'indice des prix vit à l'Économie (Comptes de la nation) : ailleurs, une ligne et un lien
   priceIndexLine: () => `<h3>Indice des prix</h3><p>Indice du panier : <b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small> ${goBtn('Détail à l’Économie', 'economy', 'Comptes de la nation', PRICE_INDEX_PAGE)}</p>`,
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
-    + state.offices.map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(OFFICE_TYPES[o.type].opexMonth)}</td></tr>`).join('') + '</table>'
+    + state.offices.filter(o => !o.district).map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(OFFICE_TYPES[o.type].opexMonth)}</td></tr>`).join('') + '</table>'
     + `<p>Couverture du territoire : ${fmt(coverageShare() * 100)} % ; population administrée : ${fmt(adminShare() * 100)} %.</p>`,
   police: () => {
     const posts = state.offices.filter(o => o.type === 'police');
+    const dposts = posts.filter(o => o.district), spost = posts.filter(o => !o.district);
     const unadmin = state.cells.filter(c => c.pop > 0 && c.coverage <= 0.5);
-    return '<h3>Police</h3>' + (posts.length ? '<ul class="list">' + posts.map(o => `<li>Poste de police en ${cellName(o)}</li>`).join('') + '</ul>' : note('Aucun poste.'))
+    return '<h3>Police</h3>' + (posts.length ? '<ul class="list">' + spost.map(o => `<li>Poste de police en ${cellName(o)}</li>`).join('') + dposts.map(o => `<li>Poste de police du district ${(districtById(o.district) || { name: '' }).name} en ${cellName(o)}${o.open ? '' : ' (fermé faute de recettes)'}</li>`).join('') + '</ul>' : note('Aucun poste.'))
       + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmtP(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
   },
   stateContracts: () => stateContractsHtml(),

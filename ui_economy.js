@@ -265,7 +265,7 @@ function commissionSummary() {
   for (const o of MANDATE) {
     let st = '<small>hors prototype</small>';
     if (o.check === 'outpost') st = foundationDone('outpost') ? '<b class="pos">fait</b>' : year > o.year ? '<span class="warn">en retard</span>' : `à faire avant le ${mandateDeadline(o.year)}`;
-    if (o.offices) st = o.offices.every(t => state.offices.some(x => x.type === t)) ? '<b class="pos">fait</b>' : year > Number(o.when.replace(/\D/g, '')) ? '<span class="warn">en retard</span>' : 'à bâtir (Gouverneur, missions urgentes)';
+    if (o.offices) st = o.offices.every(t => state.offices.some(x => !x.district && x.type === t)) ? '<b class="pos">fait</b>' : year > Number(o.when.replace(/\D/g, '')) ? '<span class="warn">en retard</span>' : 'à bâtir (Gouverneur, missions urgentes)';
     if (o.check === 'admin') {
       const done = ADMIN_PLAN.filter(a => hqBuilt(a.ministry)).length, late = ADMIN_PLAN.filter(a => !hqBuilt(a.ministry) && state.day > a.months * 30.44).length;
       st = `${fmt(done)} siège${done > 1 ? 's' : ''} sur ${fmt(ADMIN_PLAN.length)}${late ? ` · <span class="warn">${fmt(late)} en retard</span>` : ''}`;

@@ -1,5 +1,6 @@
 'use strict';
 // Rasi – page Intérieur › Districts (lot A1) : territoire, caisse, recettes et dépenses du mois, marchés et leurs extensions.
+// Lot B : les services du district (état civil, police, dispensaire), la population enregistrée.
 // Lot A2 : budget de l'année, dotation, emprunts, bilan ; page 4 de l'écran des objectifs ; dotation de premier établissement.
 
 // Le chantier d'un marché dans un district : en cours (avancement), ou en attente d'argent
@@ -18,16 +19,16 @@ function districtsPageHtml() {
   const D = state.districts || [], pop = totalPopulation(), reg = registeredPop(), pops = marketPops();
   const eff = districtRateEff(), set = districtRateSet();
   let html = `<h3>Districts</h3><p>Un bourg (ou la capitale) de ${fmt(DISTRICT.minPop)} habitants devient un district : il tient les cases à ${fmt(DISTRICT.radius)} cases autour de lui (${fmt(DISTRICT.radius * MAP.cellKm)} km), jusqu’au fleuve sans le passer. `
-    + `Chaque district a sa caisse : elle reçoit les loyers des places de marché de son territoire et l’impôt du district sur le revenu, et elle paie les extensions de marché que le district bâtit lui-même (une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants servis, plus si des commerçants attendent une place).</p>`;
+    + `Chaque district a sa caisse : elle reçoit les loyers des places de marché de son territoire et l’impôt du district sur le revenu, et elle paie les extensions de marché que le district bâtit lui-même (une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants servis, plus si des commerçants attendent une place). Il bâtit aussi, un à la fois et dans cet ordre, son état civil, ses postes de police et son dispensaire là où il en manque, et paie leur personnel et le savon : un service ne s’ouvre que si la caisse couvre le devis et si les recettes d’un mois couvrent les mensualités et les services avec ${fmt((DISTRICT.serviceMargin - 1) * 100)} % de marge. L’impôt du district ne porte que sur la population enregistrée à l’état civil.</p>`;
   html += `<div class="form">Impôt du district sur le revenu <input type="number" min="0" max="${fmt(taxMax() * 100)}" step="0.5" value="${Math.round(set * 1000) / 10}" data-rate="district" class="small"> % (un seul taux pour tous les districts, en plus de l’impôt de l’État : ${fmt(state.taxRate * 100)} %, au plus ${fmt(taxMax() * 100)} % à eux deux)</div>`;
   if (eff < set - 1e-9) html += `<p class="warn">Le taux appliqué est de ${fmt(eff * 100)} % : l’impôt de l’État et celui du district ne dépassent jamais ${fmt(taxMax() * 100)} % à eux deux.</p>`;
   if (!D.length) return html + '<p>Aucun district pour l’instant.</p>' + districtCivilHtml(pop, reg);
-  html += '<table class="grid"><tr><th>District</th><th>Siège</th><th>Depuis</th><th>Habitants</th><th>Cases</th><th>Bourgs</th><th>Chef</th><th>Caisse</th><th>Loyers du mois</th><th>Impôt du mois</th><th>Chantiers du mois</th></tr>'
+  html += '<table class="grid"><tr><th>District</th><th>Siège</th><th>Depuis</th><th>Habitants</th><th>Cases</th><th>Bourgs</th><th>Chef</th><th>Caisse</th><th>Loyers du mois</th><th>Impôt du mois</th><th>Chantiers du mois</th><th>Services du mois</th></tr>'
     + D.map(d => {
       ensureDistrictFinance(d);
       const m = d.month, towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
       return `<tr><td>${d.name}</td><td>${cellName(d)}</td><td>${shortDate(d.day)}</td><td>${fmt(districtPop(d))}</td><td>${fmt(districtCells(d).length)}</td><td>${fmt(towns)}</td><td>${d.chief.name}, ${fmt(d.chief.age)} ans, ${d.chief.ethnicity}</td>`
-        + `<td>${fmt(d.cash)}</td><td>${fmt(m.rents)}</td><td>${fmt(m.tax)}</td><td>${fmt(m.works)}</td></tr>`;
+        + `<td>${fmt(d.cash)}</td><td>${fmt(m.rents)}</td><td>${fmt(m.tax)}</td><td>${fmt(m.works)}</td><td>${fmt(m.svc || 0)}</td></tr>`;
     }).join('') + '</table>';
   for (const d of D) {
     const ms = districtMarkets(d), h = d.hist.slice(0, 12), sum = k => h.reduce((t, r) => t + r[k], 0);
@@ -37,16 +38,41 @@ function districtsPageHtml() {
         + `<td>${fmt((m.shopQueue || []).length)} pour une boutique, ${fmt((m.depotQueue || []).length)} pour un dépôt</td><td>${fmt(placesUsedDepots(m))} / ${fmt(m.depots || 0)}</td><td>${districtMarketWorkText(d, m)}</td></tr>`).join('') + '</table>'
       : '<p>Aucun marché sur ce territoire.</p>';
     html += h.length ? `<p><small>Les ${fmt(h.length)} derniers mois clos : loyers ${fmt(sum('rents'))}, impôt ${fmt(sum('tax'))}, chantiers ${fmt(sum('works'))}.</small></p>` : '';
+    html += districtServicesHtml(d);
     html += districtBudgetHtml(d);
   }
   return html + districtCivilHtml(pop, reg);
 }
 function districtCivilHtml(pop, reg) {
-  return `<h3>État civil</h3><p>Population enregistrée : <b>${fmtP(reg)}</b> sur ${fmtP(pop)} (${fmt(pop ? reg / pop * 100 : 0)} %), à ${fmt(OFFICE_TYPES.civil.registerCells * MAP.cellKm)} km d’un bureau de l’état civil.</p>`;
+  return `<h3>État civil</h3><p>Population enregistrée : <b>${fmtP(reg)}</b> sur ${fmtP(pop)} (${fmt(pop ? reg / pop * 100 : 0)} %), à ${fmt(OFFICE_TYPES.civil.registerCells * MAP.cellKm)} km d’un bureau de l’état civil, de l’État ou d’un district (ouvert, avec au moins un poste pourvu).</p>`;
+}
+// Lot B : les services d'un district : bureaux, postes pourvus, coût du mois, ce que le district attend pour le suivant
+const pctOf = (a, b) => fmt(b > 0 ? a / b * 100 : 0) + ' %';
+function districtServicesHtml(d) {
+  const offs = districtOffices(d), S = d.services || {}, P = districtPops(), cells = districtCells(d), pop = districtPop(d);
+  const reg = P.by.get(d) || 0, present = cells.reduce((t, c) => t + (c.coverage > 0.5 ? c.pop || 0 : 0), 0), healed = cells.reduce((t, c) => t + (c.pop || 0) * (c.health || 0), 0);
+  let html = `<h4>${esc(d.name)} : services</h4>`;
+  html += `<p>Enregistrés à l’état civil : <b>${fmtP(reg)}</b> sur ${fmtP(pop)} (${pctOf(reg, pop)}) : seuls eux paient l’impôt du district. Présence de l’État dans le district : ${pctOf(present, pop)} des habitants. Soignés : ${pctOf(healed, pop)}.</p>`;
+  if (offs.length) html += '<table class="grid"><tr><th>Service</th><th>Lieu</th><th>Postes pourvus</th><th>État</th><th>Coût du mois</th></tr>'
+    + offs.map(o => {
+      const [got, all] = officePosts(o), cost = o.open ? serviceWages(o.type, o.staff || {}) + serviceSoapEst(o.type) : 0;
+      const state_ = o.open ? `ouvert${o.type === 'dispensary' && !o.soap ? ' <span class="warn">(sans savon : soins à moitié)</span>' : ''}` : `<span class="warn">fermé faute de recettes depuis le ${shortDate(o.closedDay)}</span>`;
+      return `<tr><td>${SERVICE_NAME[o.type]}</td><td>${cellName(o)}</td><td class="${o.open && got < all ? 'warn' : ''}">${o.open ? `${fmt(got)} sur ${fmt(all)}` : '—'}</td><td>${state_}</td><td>${o.open ? fmt(cost) : '—'}</td></tr>`;
+    }).join('') + '</table>';
+  else html += '<p>Aucun service du district pour l’instant.</p>';
+  if (offs.some(o => o.open && officePosts(o)[0] < officePosts(o)[1])) html += '<p><small>Un poste non pourvu (aucun actif de cette qualification libre) ne se paie pas et baisse l’effet du service ; l’embauche reprend chaque mois.</small></p>';
+  const works = districtProjects(d).filter(p => PROJECTS[p.type].effect && PROJECTS[p.type].effect.office);
+  for (const p of works) html += `<p>En chantier : ${SERVICE_NAME[PROJECTS[p.type].effect.office]} à ${cellName(p)}, ${p.status === 'active' ? `${fmt(p.progress * 100)} %${p.blockers && p.blockers.length ? ` (${p.blockers[0]})` : ''}` : 'en attente'}.</p>`;
+  const w = S.wait, next = districtServiceNeeds(d)[0];
+  if (!works.length) {
+    if (w) html += `<p class="warn">Prochain service, ${w.label} : ${w.kind === 'cash' ? `attend l’argent : ${fmt(w.have)} sur ${fmt(w.need)}` : w.kind === 'rev' ? `attend des recettes : ${fmt(w.have)} par mois sur ${fmt(w.need)}` : w.why}.</p>`;
+    else if (!next) html += '<p><small>Tout le territoire est couvert : plus rien à bâtir pour l’instant.</small></p>';
+  }
+  return html;
 }
 
 // ---------- Lot A2 ----------
-const progText = pr => pr.n ? `${fmt(pr.n)} extension${pr.n > 1 ? 's' : ''} (${[pr.shops ? `boutiques : ${fmt(pr.shops)}` : '', pr.depots ? `dépôts : ${fmt(pr.depots)}` : ''].filter(Boolean).join(', ')}), ${fmt(pr.cost)}` : 'aucune extension';
+const progText = pr => pr.n ? `${fmt(pr.n)} chantier${pr.n > 1 ? 's' : ''} (${[pr.shops ? `extensions de boutiques : ${fmt(pr.shops)}` : '', pr.depots ? `extensions de dépôts : ${fmt(pr.depots)}` : '', pr.services ? `services : ${fmt(pr.services)}` : ''].filter(Boolean).join(', ')}), ${fmt(pr.cost)}` : 'aucun chantier';
 // Ce que dit le calcul de l'emprunt pour une dotation accordée
 function districtLoanText(d, b, granted) {
   const L = districtLoanCalc(d, b, granted), stop = districtStop(d);
@@ -58,14 +84,14 @@ function districtLoanText(d, b, granted) {
 // Page 4 de l'écran des objectifs : le vote des dotations
 function planDistrictsHtml(pl) {
   const Ds = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year);
-  let html = `<p>Chaque district a présenté son budget ${pl.year} (au 1er septembre, ou à l’ouverture de cet écran pour une partie chargée après cette date) : ses recettes propres, ses mensualités, le programme d’extensions de marché qu’il lui faut (une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants à la fin de l’année) et ce qu’il demande à l’État. La dotation est une dotation aux investissements : versée par douzièmes, du 1er janvier au 1er décembre. Vous pouvez la baisser ou la mettre à 0 ; ce que la coupe change est écrit sous chaque district.</p>`;
+  let html = `<p>Chaque district a présenté son budget ${pl.year} (au 1er septembre, ou à l’ouverture de cet écran pour une partie chargée après cette date) : ses recettes propres, ses mensualités, le programme de chantiers qu’il lui faut (extensions de marché pour une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants à la fin de l’année, et les services à bâtir : état civil, police, dispensaire), le fonctionnement de ses services (douze mois de ceux qui sont ouverts, plus ceux du programme à partir de leur achèvement estimé) et ce qu’il demande à l’État. La dotation est une dotation aux investissements : versée par douzièmes, du 1er janvier au 1er décembre. Vous pouvez la baisser ou la mettre à 0 ; ce que la coupe change est écrit sous chaque district.</p>`;
   if (!Ds.length) return html + '<p>Aucun district n’a de budget à présenter.</p>';
   html += '<table class="grid plan"><tr><th>District</th><th>Recettes propres (12 mois)</th><th>Fonctionnement</th><th>Mensualités (12 mois)</th><th>Excédent courant</th><th>Programme</th><th>Caisse libre</th><th>Dotation demandée</th><th>Dotation accordée</th></tr>';
   let total = 0;
   for (const d of Ds) {
     const b = d.budget, g = clamp(Math.round(pl.dgrants[d.id] ?? b.ask), 0, b.ask);
     total += g;
-    html += `<tr><td><b>${esc(d.name)}</b></td><td>${fmt(b.rev12)}</td><td>${b.services ? fmt(b.services) : '0 <small>(aucun service pour l’instant)</small>'}</td><td>${fmt(b.pay12)}</td><td class="${b.surplus < 0 ? 'neg' : ''}">${fmtSigned(b.surplus)}</td>`
+    html += `<tr><td><b>${esc(d.name)}</b></td><td>${fmt(b.rev12)}</td><td>${b.services ? fmt(b.services) : '0 <small>(aucun service ouvert ni à bâtir)</small>'}</td><td>${fmt(b.pay12)}</td><td class="${b.surplus < 0 ? 'neg' : ''}">${fmtSigned(b.surplus)}</td>`
       + `<td>${progText(b.program)}</td><td>${fmt(b.free)}</td><td>${fmt(b.ask)}</td><td><input type="number" class="small" min="0" max="${b.ask}" step="1000" value="${g}" data-plan-dgrant="${d.id}"></td></tr>`
       + `<tr><td colspan="9"><small>${b.growthSrc === 'aucune' ? 'Population supposée stable (pas encore un an de relevé)' : `Population attendue : ×${String(Math.round(b.growth * 100) / 100).replace('.', ',')} (croissance des 12 derniers mois ${b.growthSrc})`}.${b.rev12 < 0.5 ? ' Aucun mois clos au moment du budget : les recettes propres sont comptées à 0.' : ''} ${districtLoanText(d, b, g)}.</small></td></tr>`;
   }
@@ -74,8 +100,8 @@ function planDistrictsHtml(pl) {
 // Fenêtre de nommage : la dotation de premier établissement
 function districtFirstGrantHtml(d) {
   const v = districtFirstGrantProposal(d), pr = districtProgram(d, 1);
-  if (v < 1) return '<p><small>Aucune extension de marché n’est nécessaire tout de suite : pas de dotation de premier établissement. Le premier budget du district sera présenté au 1er septembre.</small></p>';
-  return `<p><label>Dotation de premier établissement (investissement)<br><input id="districtGrant" type="number" min="0" max="${v}" step="1000" value="${v}"></label><br><small>Le coût des extensions qu’il faut tout de suite pour une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants : ${progText(pr)}. Versée en une fois par le Trésor ; vous pouvez la baisser ou la mettre à 0. Ensuite le district suit le calendrier : son premier budget au 1er septembre.</small></p>`;
+  if (v < 1) return '<p><small>Aucune extension de marché ni aucun service n’est nécessaire tout de suite : pas de dotation de premier établissement. Le premier budget du district sera présenté au 1er septembre.</small></p>';
+  return `<p><label>Dotation de premier établissement (investissement)<br><input id="districtGrant" type="number" min="0" max="${v}" step="1000" value="${v}"></label><br><small>Le coût des chantiers qu’il faut tout de suite (une boutique pour ${fmt(DISTRICT.peoplePerShop)} habitants, état civil, police et dispensaire là où il en manque) : ${progText(pr)}. Versée en une fois par le Trésor ; vous pouvez la baisser ou la mettre à 0. Ensuite le district suit le calendrier : son premier budget au 1er septembre.</small></p>`;
 }
 // Sur la page Districts : le budget de l'année, les versements, les emprunts, le dernier bilan
 function districtBudgetHtml(d) {
@@ -103,7 +129,8 @@ function districtBudgetHtml(d) {
       + `<tr><td>Dotation de l’État</td><td>${P && P.granted !== null ? fmt(P.granted) : '—'}</td><td>${fmt(D.grants)}</td></tr>`
       + `<tr><td>Emprunt tiré</td><td>${P && P.loan !== null ? fmt(P.loan) : '—'}</td><td>${fmt(D.drawn)}</td></tr>`
       + `<tr><td>Mensualités payées</td><td>—</td><td>${fmt(D.loanPaid)}</td></tr>`
-      + `<tr><td>Chantiers</td><td>${P ? `${fmt(P.n)} extension${P.n > 1 ? 's' : ''}, ${fmt(P.cost)}` : '—'}</td><td>${fmt(D.ext)} lancée${D.ext > 1 ? 's' : ''}, ${fmt(D.works)} dépensés</td></tr>`
+      + `<tr><td>Services (personnel et savon)</td><td>${P && P.services !== undefined ? fmt(P.services) : '—'}</td><td>${fmt(D.svc || 0)}</td></tr>`
+      + `<tr><td>Chantiers</td><td>${P ? `${fmt(P.n)} chantier${P.n > 1 ? 's' : ''}, ${fmt(P.cost)}` : '—'}</td><td>${fmt(D.ext)} extension${D.ext > 1 ? 's' : ''} lancée${D.ext > 1 ? 's' : ''}, ${fmt(D.works)} dépensés</td></tr>`
       + `<tr><td>Caisse au 31 décembre</td><td></td><td>${fmt(r.cash)}${r.arrears > 0.5 ? ` <span class="warn">(arriéré ${fmt(r.arrears)})</span>` : ''}</td></tr></table>`;
   }
   return html;

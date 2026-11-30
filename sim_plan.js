@@ -31,7 +31,7 @@ function buildingDone(arg) {
   const here = o => !b.at || (o.x === b.x && o.y === b.y);
   const m = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)].find(id => hqType(id) === b.type);
   if (m && !b.at) return hqBuilt(m);
-  if (eff.office && state.offices.some(o => o.type === eff.office && here(o))) return true;
+  if (eff.office && state.offices.some(o => !o.district && o.type === eff.office && here(o))) return true;
   if (eff.facility && state.facilities.some(f => f.type === eff.facility && !f.ruin && here(f))) return true;
   return state.projects.some(p => p.type === b.type && p.status === 'done' && here(p));
 }
