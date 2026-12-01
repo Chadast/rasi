@@ -26,6 +26,7 @@ L'auteur n'est pas développeur : il joue en ligne, puis discute. En cas de dout
 - **Une étape à la fois** : terminer et faire valider un lot avant de passer au suivant.
 - Identifiants du code en anglais ; **tout le texte visible en français**.
 - Tout nombre affiché est arrondi ; une personne s'affiche toujours en entier (`fmtP`).
+- **Une page tient sur un écran d'ordinateur (1440 × 900), sans défiler.** On y met des grilles et des panneaux côte à côte, les chiffres clés en tête et le détail au clic. La DA papier est un style (filets, tampons, Libre Caslon), pas une longue feuille à lire de haut en bas. L'auteur, le 1er décembre 2026, appelle « péché capital » tout mettre en vertical.
 - **Règles du jeu à jour** : un lot qui change une règle met à jour sa section dans `docs/REGLES_DU_JEU.md` (ou en ajoute une, courte, à la fin), jamais ce fichier-ci. `CLAUDE.md` ne reçoit que des règles de travail.
 - **Parties antérieures** : un changement de l'état sauvegardé monte `VERSION` (`sim_save.js`) et ajoute une migration qui ne joue qu'une fois, avec une ligne au journal ; une partie d'une version antérieure doit toujours se charger.
 - **Bilan et notification** : chaque mise à jour vérifiée puis poussée sur `main` ajoute sa ligne en tête du journal de `docs/BILAN_MAJ.md` (la date, puis ce qui change pour le joueur, en une phrase), dans le même commit ; après le push, une notification à l'auteur (outil `PushNotification`, une ligne en français). Un hook du projet (`.claude/settings.json`, `.claude/hooks/apres-push.js`) le rappelle après chaque push réussi.

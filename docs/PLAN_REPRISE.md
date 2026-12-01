@@ -1411,6 +1411,23 @@ Passer d'une interface de tableur à une interface de discussion : le bureau du 
 - **Horizon** : des directives sur 3 ans, puis des plans quinquennaux ; chaque secteur et ministère propose des actions avec des marges de manœuvre ; le joueur en valide trois, une ou aucune, et voit ce qu'elles coûtent. Les ministères pas encore dédoublés proposent aussi.
 - **Échéances anticipées** : par exemple « en telle année, la part de Bahari dans le PIB baisse : comment s'y prépare-t-on ? », discuté par tout le gouvernement avant de trancher.
 - **Mission d'export de vivres** (version complète, après la première de R14) : la fiche montre la capacité installée et ce qu'il faut faire pour l'atteindre, et lance un appel pour un volume de production donné.
+- **Audit de production d'un bien** (l'auteur, 1er décembre). Une proposition d'augmenter une production (aujourd'hui les recommandations « Produire planches dans le pays », « un site peut grandir ») ne sert que si elle vient avec un audit du bien. Exemple de l'auteur : le bois.
+  - **L'état** : la capacité installée, la capacité en cours d'installation (chantiers) et la production réelle.
+  - **Ce qui bloque la hausse**, maillon par maillon :
+    - la ressource (terre, forêt épuisée, gisement) ;
+    - les sites ;
+    - la main-d'œuvre (N, Q, encadrement) ;
+    - les intrants (outils, matériaux) ;
+    - le transport et les débouchés ;
+    - l'argent.
+  - **Les leviers** que le joueur peut actionner, selon son modèle d'État :
+    - bâtir plus (État producteur) ;
+    - subventionner la construction privée (État mixte) ;
+    - mettre en œuvre une technologie ;
+    - former ou faire venir des travailleurs ;
+    - passer un contrat d'achat avec un pays, si la ressource est épuisée ou si la production du pays ne suffit pas selon ses critères.
+  - **À faire pour chaque bien** : dire quels sont ses enjeux. Les vivres sont un cas à part, à voir.
+  - Ce qui existe déjà et pourra servir : la perspective d'un bien (`goodOutlook`, `docs/PLAN_REGULATEURS.md`), la proposition de « Bilan par bien » à l'Économie (`docs/ECRANS_EN_DOUBLE.md`) et `growthCompareText`.
 - **Plus tard encore** : diversification (coton, huile de palme) une fois cette façon de jouer installée ; politique interne, diplomatie régionale et Défense greffées sur ce fonctionnement. Cible de l'auteur : à mi-chemin entre Victoria (macro et micro), TheoTown (visualisation) et Suzerain (narration).
 
 ### Plus tard — Refonte des pages (l'auteur, 22 novembre : « il faut une refonte »)
