@@ -1105,6 +1105,31 @@ Suite du retour, le même jour (lecture de la sauvegarde et remarques de l'auteu
 9. **Dette locale.** Les obligations placées dans le pays (à 6 % pour celles regardées) sont passées de 3,1 millions en janvier 1869 à 6,6 millions en avril 1870.
 10. **Objectifs de l'auteur pour la décennie 1870.** Sortir de la dépendance aux vivres sans perdre la production : améliorer la technique et agrandir les fermes existantes plutôt qu'en construire, sauf dans de nouvelles régions. Exporter des planches au nord et de l'huile au sud, puis chercher le charbon de bois et les briques pour la construction.
 
+Deuxième suite (sauvegarde chargée dans le jeu et interrogée) :
+
+11. **Pourquoi les vivres partent par E15.**
+    - Un bien n'a qu'un port d'export : le port d'export le plus proche de son plus gros site (`exportPort`). Pour les vivres, c'est la ferme d'Exploitations E14 (niveau 25), donc le quai sauvage E15.
+    - Chaque port d'export reçoit aussi la production des biens cochés chez lui (`takesOutput`). E15 (600 t) est plein de bois brut (598 t), E16 (900 t) aussi (867 t). Or le bois brut ne part que par F17, son propre port d'export : il reste bloqué sur ces deux quais.
+    - Les vivres des contrats n'entrent plus à E15 : 9 sacs par semaine. Pendant ce temps, le port F17 (2 600 t, quai de 400 t par semaine) garde 1 127 t de vivres et a de la place.
+    - Demande de l'auteur : « il faut décentraliser tout ça ».
+    - Proposition (session maîtresse) : un contrat ou un accord part de tout port d'export du bien, d'abord de celui qui a le stock ; un port d'export ne reçoit que ce qu'il peut expédier.
+12. **Le PIB et les exportations.**
+    - La production est comptée au prix du marché intérieur au moment où elle sort (`ent.week.valued`, `sim_production.js`). Une vente à l'étranger plus chère n'ajoute rien : l'écart (145 − 44 le sac) n'est dans aucune part de `gdpWeek`.
+    - Le PIB est en prix courants : quand les prix baissent, il baisse même si l'on produit plus.
+    - Le stock invendu est compté à sa valeur de marché : les fermes publiques produisent pour 76 000 par semaine et en vendent 30 000.
+    - L'auteur juge que le PIB ne représente pas la vraie création de valeur.
+13. **Planches.** Il reste environ 3 000 t de planches à fournir aux chantiers en cours ou en attente, pour 439 t produites par mois.
+    - Répartition : ranchs privés 874 t (42 chantiers), bourgs 660, agrandissements 421, huileries 270, ports 245, scieries 206, fermes 157.
+    - Pour l'auteur, ce n'est pas un manque de capacité, mais une montée brutale de la demande (fermes publiques visées au niveau 25).
+14. **D'où vient la dette.**
+    - Les fermes publiques ont reçu 5,39 millions d'avances du Trésor pour payer leurs salaires, sur 6,6 millions de dette locale. En une semaine, elles paient 81 000 de salaires pour 30 000 de ventes, et 32 984 sacs restent invendus.
+    - Dépenses de l'État la dernière semaine : 106 000, dont 67 000 d'avances pour les salaires des entreprises publiques. Recherche : 6 000 par semaine. Intérêts : 7 800 par semaine.
+    - Lecture de l'auteur : construction sans fin, recherche, personnel public qui grossit, et surtout les fermes publiques déficitaires.
+15. **Districts (demande de l'auteur).**
+    - Les districts bâtissent eux-mêmes leurs bourgs ; sinon, avoir des districts ne sert à rien.
+    - La police et les dispensaires de l'État qui sont sur le territoire d'un district lui sont transférés quand le bâtiment du district est construit : l'État central ne garde rien.
+    - Aujourd'hui, le district ne bâtit marchés et services que là où ceux de l'État manquent, et les bureaux de l'État restent à l'État (lot B).
+
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
 Tout est décidé (audit de l'archive, décisions du 21 novembre). Deux parties : **A**, le financement privé de l'archive (nouveauté 1, avec un délai de décision d'**1 mois** au lieu de 3) ; **B**, le lot R1b (« planches » et délai d'une commande par mer, section R1b ci-dessus), fait dans le même lot. Les chantiers privés achètent déjà chez les marchands depuis R2 : ne pas y toucher. Ne pas commencer le patch des commerçants qui achètent dans les entrepôts (R2b).
