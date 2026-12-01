@@ -63,6 +63,8 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | Districts A1 à D | Les districts deviennent une administration locale : territoire de 10 km coupé au fleuve, caisse, impôt sur le revenu (2 %), loyers des places, marchés bâtis par le district (A1) ; budget de septembre, dotation votée en octobre, emprunt (A2) ; état civil, police, dispensaire (B) ; cadastre local et impôt foncier à 10 % des loyers (C) ; pistes et entretien des voies (D). Pas un lot BV4 : la dernière mise à jour avant la V4 | décisions de l'auteur du 30 novembre (section « Districts ») | A1, puis A2, B, C, D à la suite (mêmes fichiers) | A1 et A2 : en ligne le 30 novembre ; B : lancé le 30 novembre ; C et D : consignes complètes, **en pause**, à faire avec la V4 la semaine prochaine (décision de l'auteur du 30 novembre) |
 | BV4-8 | Le parapheur refait : la pile à gauche (« À décider », « À lire »), la pièce comme une feuille avec la situation, les avis en marge et le visa ; notes du trimestre et Mandat en une pièce chacun ; une recommandation qui revient remplace l'ancienne au lieu de s'empiler | retour de l'auteur du 1er décembre (`docs/PARAPHEUR.md`) | Districts B | fait, en ligne le 1er décembre (20261325) |
 | BV4-9 | Le parapheur devient l'onglet Parapheur du bureau du Gouverneur (plus d'écran à part), la feuille prend toute la largeur en deux colonnes, et les Alertes y entrent comme troisième partie de la pile, « À surveiller » | retour de l'auteur du 1er décembre | BV4-8 | consigne écrite, **pas lancée** : l'auteur a arrêté de coder (1er décembre) ; il décide quand |
+| BV4-10 | Plus de port attitré : un contrat ou un accord part de tout port d'export du bien, d'abord de celui qui a le stock ; un port d'export ne reçoit la production que pour ce qu'il expédiera. Le PIB compte une exportation à son prix de vente et se lit aussi à prix de 1860 | retour de la partie 1860-1870 (1er décembre) | BV4-8 | consigne écrite, lancée le 1er décembre |
+| BV4-11 | Les districts bâtissent leurs bourgs (ou demandent une dotation sur 6 mois) ; à sa naissance, un district reçoit la police, les dispensaires et l'état civil de l'État sur son territoire, avec une dotation d'un an de fonctionnement ; l'État ne bâtit plus ces bâtiments sur un territoire de district | retour de la partie 1860-1870 (1er décembre) | Districts B | consigne écrite, lancée le 1er décembre |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -1067,6 +1069,58 @@ L'auteur, après BV4-8 : « de base, le parapheur devait être dans le bureau du
 - ← → parcourent la pile, mais pas dans un champ de saisie.
 - À 375 px de large, rien ne déborde.
 - La partie du lot T, avant et après, se compare ligne à ligne. Seul le nombre de pages peut changer (l'onglet Alertes disparaît) : le dire.
+- Une partie sans joueur de 5 ans garde l'audit à 0.
+
+### BV4-10 — Plus de port attitré, et le PIB des exportations (retour de la partie 1860-1870)
+
+Décision de l'auteur (1er décembre) : « Il ne faut pas un port attitré. La logique du port attitré partait du fait que je ne produirais tout que depuis un seul bâtiment. Or, ce n'est pas ce que je fais. » Et sur le PIB : « j'ai l'impression que le PIB est artificiellement tiré vers le bas » ; un sac vendu 145 à l'étranger ne compte que 44. Constat sur sa sauvegarde (avril 1870), voir « Retour de la partie 1860-1870 », points 11 et 12. Pas de changement de l'état sauvegardé : ni `SAVE_VERSION`, ni migration.
+
+1. **Plus de port attitré** (`exportPort`, `sim_logistics.js`). Les ports d'export d'un bien sont tous ceux qui l'ont coché, avec le même repli qu'aujourd'hui (sinon tout port d'export, sinon tout port polyvalent ; un port d'import n'expédie jamais).
+   - **Expédition** (contrats, puis accords commerciaux par mer) : la quantité de la semaine part de ces ports, d'abord de celui qui a le plus de stock libre du bien, puis des suivants, chacun dans la limite de son quai restant (`quayLeft`), jusqu'à la quantité voulue. Le rattrapage du mois et les pénalités ne changent pas.
+   - **Acheminement** (`stockTargets`) : le volume d'un mois va vers le port d'export du bien le plus proche du plus gros stock libre du bien, et jamais vers un port plein (on passe au suivant). Ce que d'autres ports d'export du bien ont déjà en stock compte en déduction.
+   - **La production qui entre dans un port d'export** (`takesOutput`, `outputRoom`) : un port d'export ne reçoit la production d'un bien coché que dans la limite de ce que les contrats et accords de ce bien en feront partir dans les 4 semaines qui viennent ; au-delà, elle va aux entrepôts. Aucun bien ne doit plus remplir un quai qui ne l'expédie pas.
+   - La fiche du contrat (`ui_contracts.js`) dit de quel(s) port(s) il est parti cette semaine ; le motif de retard nomme le port bloqué et pourquoi (quai plein, stock absent).
+   - Les contrats par terre (poste frontière) ne changent pas. Si un contrat par terre de la sauvegarde de l'auteur ne livre pas (Agba et Miji, par le poste frontière K1), en dire la cause dans le compte rendu, sans la corriger.
+2. **Le PIB compte une exportation à son prix de vente** (`sellExport`, `gdpWeek`). La production reste comptée au prix intérieur quand elle sort ; à la vente à l'étranger, l'écart entre le prix de vente (hors droit de sortie, déjà compté dans les impôts) et le prix intérieur du jour s'ajoute au PIB de la semaine, dans une part nouvelle « Exportations au-dessus du prix intérieur » (`GDP_PARTS`, `sim_roads.js`), et du côté des revenus à l'excédent des entreprises (`GDP_INCOME`), pour que les deux côtés restent égaux. L'écart peut être négatif (vente sous le prix intérieur).
+3. **Le PIB à prix de 1860.** Sur la page Finances › PIB (`gdpHtml`, `ui_finance.js`), à côté du PIB du mois et de l'année : le même ÷ l'indice des prix du jour (`priceIndex()`), avec le libellé « à prix de 1860 (indice des prix du jour) ». Calculé à l'affichage, rien de sauvegardé.
+4. **Effets à dire dans le compte rendu** : les plafonds réglés en pourcentage du PIB (recherche, et tout autre) montent avec le PIB ; les mesurer sur la sauvegarde de l'auteur.
+
+**Hors de ce lot** : les districts (BV4-11), les charrettes, la vente des charrettes oisives, la règle des améliorations, les contrats par terre.
+
+**Fichiers** : `sim_logistics.js` ; `sim_finance.js` (`gdpWeek`) ; `sim_roads.js` (`GDP_PARTS`, `GDP_INCOME`) ; `ui_finance.js` ; `ui_contracts.js` ; `docs/REGLES_DU_JEU.md` (sections des ports et vocations, des contrats et du PIB). Pas `docs/BILAN_MAJ.md` : la session maîtresse écrit la ligne.
+
+**Vérifier**
+- Sur la sauvegarde de l'auteur (`C:/Users/USER/Downloads/rasi-1870-04-12.json`, à copier dans le dossier servi et charger avec `applyState`), 8 semaines : les contrats de vivres par mer livrent au moins 90 % de leur rythme de la semaine, depuis F17, E16 ou E15 ; les pénalités du mois tombent ; E15 et E16 ne sont plus pleins de bois brut ; les ventes des fermes publiques montent (`state.enterprises.farm.week.sales`). Donner les chiffres avant et après.
+- Le PIB de la semaine sur cette sauvegarde, avant et après ; la part nouvelle ; le PIB à prix de 1860.
+- La partie du lot T, avant et après, ligne à ligne : expliquer chaque écart.
+- Une partie sans joueur de 5 ans garde l'audit à 0.
+
+### BV4-11 — Les districts bâtissent leurs bourgs et reçoivent les services de l'État (retour de la partie 1860-1870)
+
+Décisions de l'auteur (1er décembre) :
+- « Les districts doivent construire eux-mêmes les bourgs. Ici, ça ne sert à rien d'avoir construit des districts. »
+- « L'infrastructure policière, de santé qui est construite avant un district lui est transférée. L'État central ne garde rien. »
+- « C'est lors de la création que ces services sont transférés. Donc, c'est une question de dotation. Parce que par après, moi, je ne vais plus rien construire. »
+- Un district qui n'a pas l'argent d'un bourg : « On attend qu'il ait l'argent. Oui, bien sûr, on attend. Ou alors il fait une demande de dotation sur les 6 [mois] suivants. »
+
+Ce lot change l'état sauvegardé : `SAVE_VERSION` 49, une migration.
+
+1. **Le district bâtit ses bourgs** (`sim_districts.js`, une fois par mois, avec les marchés et les services). Quand une case habitée de son territoire est pleine (la règle de l'objectif « Habitat précaire » : habitants ≥ lots × `ALERTS.housingFull`, `sim_plan.js`), le district lance un chantier « Premier urbanisme » (`town`) sur une case de son territoire (comme `planCell`, restreint à ses cases), payé par sa caisse (`districtPay`), comme chantier du district (`p.district`). Un bourg en chantier à la fois par district. Condition d'ouverture : celle des services (la caisse couvre le devis majoré après les chantiers engagés). Les bourgs entrent au programme du budget de septembre (`districtProgram`).
+2. **Pas l'argent : il attend, ou il demande une dotation sur 6 mois.** S'il n'a pas l'argent, il envoie au Gouverneur une pièce du parapheur « Demande de dotation » (le bourg, le lieu, le devis, ce qui manque), « accorder » ou « refuser ». Accordée : le manque est versé en six fois, un sixième à chaque changement de mois (comme les douzièmes, `state.grantsDue`, `districtsPayGrants`), et le chantier part quand la caisse le couvre. Refusée : il attend son argent, et ne redemande pas avant 6 mois. Une seule demande en cours par district.
+3. **L'État ne bâtit plus de bourg, de poste de police, de dispensaire ni d'état civil sur un territoire de district.** `siteError` (`sim_construction.js`) refuse ces chantiers sur une case d'un district : « Territoire du district de X : c'est le district qui bâtit ici. » Les objectifs annuels (habitat précaire, couverture, santé) sautent les cases des districts. Les chantiers de l'État déjà commencés continuent ; à leur fin, le bâtiment va au district (point 4).
+4. **À sa naissance, le district reçoit les services de l'État sur son territoire** : postes de police, dispensaires et bureaux d'état civil (pas la préfecture, ni les bureaux des ministères). Ils deviennent des bureaux du district (`district: d.id`) : hors du budget des ministères et des postes de l'État, payés par sa caisse, aux règles du lot B. La dotation de premier établissement proposée au nommage (`districtFirstGrantProposal`) ajoute 12 mois de fonctionnement de ces services ; le joueur peut la baisser.
+5. **Parties en cours** : la migration transfère aux districts déjà nés les services de l'État sur leur territoire, et leur verse en une fois, avec les paiements de la semaine, 12 mois de fonctionnement de ces services (Trésor → caisse du district, sans écart d'audit). Une ligne au journal par district, qui nomme ce qui est transféré et la somme.
+6. La page Districts (`ui_districts.js`) montre le bourg en chantier ou attendu, la demande de dotation et ses versements, les services reçus de l'État.
+
+**Hors de ce lot** : les ports et le PIB (BV4-10), les marchés (inchangés), l'emprunt (inchangé).
+
+**Fichiers** : `sim_districts.js` ; `sim_plan.js` ; `sim_construction.js` ; `sim_parapheur.js` (le genre de la pièce) ; `sim_save.js` ; `ui_districts.js` ; `ui_parapheur.js` si la pièce a besoin d'un rendu ; `ui_dialogs.js` (dotation au nommage) ; `docs/REGLES_DU_JEU.md` (section « Districts »). Pas `docs/BILAN_MAJ.md` : la session maîtresse écrit la ligne.
+
+**Vérifier**
+- La sauvegarde de l'auteur (`C:/Users/USER/Downloads/rasi-1870-04-12.json`) se charge : la migration joue une fois, ses lignes au journal nomment les services transférés, l'audit reste à 0 sur 10 semaines.
+- Sur une partie gardée avec un district : quand une case de son territoire est pleine, le district lance un bourg ; sans argent, la demande de dotation arrive au parapheur ; accordée, six versements, puis le chantier ; refusée, pas de nouvelle demande avant 6 mois.
+- L'État ne peut plus lancer de bourg, de police, de dispensaire ni d'état civil sur une case de district, et le message le dit.
+- La partie du lot T, avant et après, ligne à ligne : expliquer chaque écart.
 - Une partie sans joueur de 5 ans garde l'audit à 0.
 
 ### Retour de la partie 1860-1870 (l'auteur, 1er décembre) : constats, rien de lancé
