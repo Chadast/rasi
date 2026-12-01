@@ -22,8 +22,9 @@ const PARA_GENRES = {
   license: { name: 'Licence d’importation', prio: 40 },
   rec: { name: 'Recommandation d’un ministre', prio: 60 },
   concessions: { name: 'Demandes de concession du mois', prio: 30 },
-  mandate: { name: 'Échéance du Mandat', prio: 35 },
+  mandate: { name: 'Échéances du Mandat', prio: 35 },
   note: { name: 'Note trimestrielle', prio: 50 },
+  notes: { name: 'Notes trimestrielles', prio: 50 }, // lot BV4-8 : les notes non lues d'un trimestre forment une liasse
 };
 const PARA_PREFIX = { dossier: 'dos', license: 'lic', offer: 'off', rec: 'rec' };
 
@@ -126,10 +127,12 @@ function parapheurDay() {
     if (p && typeof paraStopOn === 'function') paraStopOn(p.key, 'Demandes de concession du mois : la partie s’arrête, le délai de lecture est écoulé.');
   }
 }
-// « Lu » : une note ou une échéance du Mandat quitte le parapheur
+// « Lu » : les notes d'un trimestre (clé `notes:<trimestre>`) ou les échéances du Mandat (clé `mandate`) quittent le parapheur
 function parapheurRead(key) {
   const P = parapheurState();
   if (key === 'all-notes') { for (const n of P.notes) n.read = n.read || state.day + 1; return; }
+  if (key.startsWith('notes:')) { for (const n of P.notes) if (!n.read && paraNoteQ(n) === key.slice(6)) n.read = state.day + 1; return; }
+  if (key === 'mandate') { for (const m of paraMandateDue()) P.read['man:' + m.type] = state.day + 1; return; }
   const n = P.notes.find(x => x.key === key);
   if (n) n.read = n.read || state.day + 1;
   else if (key.startsWith('man:')) P.read[key] = state.day + 1;
@@ -153,12 +156,15 @@ function paraDossierGenre(d) {
   return d.type === 'visit' ? 'country' : d.type === 'agreementRenewal' ? 'renewal' : d.type === 'concession' ? 'concession' : d.type === 'defenseCap' ? 'defense' : 'dossier';
 }
 const paraUp = t => t.charAt(0).toUpperCase() + t.slice(1);
+// Le trimestre d'une note (la fin de sa clé `note:<ministère>:<trimestre>`) ; les échéances du Mandat à moins de 6 mois et encore à lire
+const paraNoteQ = n => n.key.split(':')[2];
+const paraMandateDue = () => mandateItems().filter(m => m.due !== undefined && m.due - state.day <= PARA.mandateDays && !parapheurState().read['man:' + m.type]);
 // Toutes les pièces, y compris celles qu'on ne voit pas encore (dossier reporté, dossier qu'on ne peut pas payer)
 function paraList() {
   const P = parapheurState(), out = [];
   const add = (key, kind, id, genre, ministry, day, subject, hidden, extra = 0) => {
     const seen = P.seen[key] || (P.seen[key] = { no: P.next++, day: state.day });
-    out.push({ key, kind, id, genre, ministry, day, subject, hidden, no: seen.no, prio: PARA_GENRES[genre].prio + extra });
+    out.push({ key, kind, id, genre, ministry, day, subject, hidden, no: seen.no, prio: PARA_GENRES[genre].prio + extra, urgent: PARA_GENRES[genre].prio < 30 });
   };
   for (const d of state.dossiers || []) {
     const hidden = d.type === 'concession' || !(d.until <= state.day && payable(d) && (ministryActive(d.ministry) || ministryHost(d.ministry))); // une concession passe par la pièce du mois
@@ -166,17 +172,21 @@ function paraList() {
   }
   for (const l of licPending()) add('lic:' + l.id, 'license', l.id, 'license', 'commerce', l.day, `${l.name} : ${cargo(l.good, l.qty)} à importer`, false);
   for (const o of state.offers || []) if (!o.pending && o.expiresDay > state.day) add('off:' + o.id, 'offer', o.id, o.renewal ? 'renewal' : 'country', 'foreign', o.day || state.day, paraUp(offerText(o)), false);
-  for (const r of state.recs || []) add('rec:' + r.id, 'rec', r.id, 'rec', r.ministry, r.day, r.title, false, (100 - Math.min(100, r.prio || 0)) / 100);
+  for (const r of state.recs || []) { add('rec:' + r.id, 'rec', r.id, 'rec', r.ministry, r.day, r.title, false, (100 - Math.min(100, r.prio || 0)) / 100); out[out.length - 1].urgent = (r.prio || 0) >= 70; }
   // Lot BV4-5 : une seule pièce pour les demandes de concession du mois, une par échéance du Mandat proche, une note par ministère et par trimestre
   const cs = concessionsDue();
   if (cs.length) { const day = Math.min(...cs.map(concessionDay)); add('conc:' + day, 'conc', day, 'concessions', 'governor', day, `Demandes de concession du mois : ${fmt(cs.length)} à régler`, false); }
-  for (const m of mandateItems()) if (m.due !== undefined && m.due - state.day <= PARA.mandateDays && !P.read['man:' + m.type])
-    add('man:' + m.type, 'mandate', m.type, 'mandate', 'governor', Math.max(0, m.due - PARA.mandateDays), `Mandat : ${PROJECTS[m.type].name}, échéance le ${shortDate(m.due)}`, false);
-  for (const n of P.notes) if (!n.read) add(n.key, 'note', n.key, 'note', n.ministry, n.day, n.subject, false);
+  // Lot BV4-8 : une seule pièce pour les échéances du Mandat proches, une seule liasse par trimestre pour les notes non lues
+  const md = paraMandateDue();
+  if (md.length) add('mandate', 'mandate', 'mandate', 'mandate', 'governor', Math.max(0, Math.min(...md.map(m => m.due)) - PARA.mandateDays), `Mandat : ${fmt(md.length)} échéance${md.length > 1 ? 's' : ''} à moins de 6 mois`, false);
+  const unread = P.notes.filter(n => !n.read);
+  for (const q of [...new Set(unread.map(paraNoteQ))]) { const ns = unread.filter(n => paraNoteQ(n) === q); add('notes:' + q, 'notes', q, 'notes', 'governor', ns[0].day, `Notes du ${ns[0].q}`, false); }
   return out;
 }
 // La file que le Gouverneur voit : par priorité de genre, puis par numéro
-const parapheurQueue = () => paraList().filter(p => !p.hidden).sort((a, b) => a.prio - b.prio || a.no - b.no);
+// À décider d'abord (par priorité de genre, puis par numéro), puis À lire (le Mandat, les notes)
+const paraToRead = p => p.kind === 'mandate' || p.kind === 'notes';
+const parapheurQueue = () => paraList().filter(p => !p.hidden).sort((a, b) => paraToRead(a) - paraToRead(b) || a.prio - b.prio || a.no - b.no);
 const parapheurCount = () => paraList().filter(p => !p.hidden).length;
 
 // ---------- Les indicateurs des conséquences ----------
@@ -279,7 +289,7 @@ function paraBuild(p) {
     }
     const cell = paraCellOf(d);
     out.viz = cell ? { kind: 'map', x: cell.x, y: cell.y } : d.type === 'tax' ? { kind: 'curve', title: 'Trésorerie', lines: [['Trésorerie', r => r.treasury]] }
-      : d.type === 'immigration' ? { kind: 'curve', title: 'Chômage (%)', lines: [['Chômage', r => (r.unemployment || 0) * 100]] } : { kind: 'bilan', rows: paraBilan() };
+      : d.type === 'immigration' ? { kind: 'curve', title: 'Chômage (%)', lines: [['Chômage', r => (r.unemployment || 0) * 100]] } : d.cost > 0 ? { kind: 'bilan', rows: paraBilan() } : null; // sans case ni courbe, le bilan ne reste que si le dossier coûte
   } else if (p.kind === 'license') {
     const l = (state.licenses || []).find(x => x.id === p.id && x.status === 'pending');
     if (!l) return null;
@@ -298,7 +308,7 @@ function paraBuild(p) {
       line: `Produisent déjà ${cargo(l.good, prod)} par mois, face à un besoin de ${cargo(l.good, l.monthly)}.`, figure: cargo(l.good, prod) + ' / mois' });
     else { const cover = l.monthly > 0 ? stock / l.monthly : 99; out.stakes.push({ who: 'Stock du pays', kind: 'Marché', stance: cover >= 6 ? 'contre' : cover >= 1 ? 'réservé' : 'pour',
       line: `Rien d’important n’est produit ici ; le stock couvre ${fmt(Math.min(cover, 99))} mois de besoins.`, figure: cargo(l.good, stock) }); }
-    out.viz = { kind: 'bilan', rows: [['Stock du pays', cargo(l.good, stock)], ['Production par mois', cargo(l.good, prod)], ['Besoin par mois', cargo(l.good, l.monthly)], ['Prix du marché', fmt(marketPrice(l.good))], ['Sortie d’or', q ? fmt(q.cost) : '—'], ['Trésorerie', fmt(state.treasury)]] };
+    out.viz = { kind: 'bilan', rows: [['Stock du pays', cargo(l.good, stock)], ['Production par mois', cargo(l.good, prod)], ['Besoin par mois', cargo(l.good, l.monthly)], ['Prix du marché', fmt(marketPrice(l.good))]] };
   } else if (p.kind === 'offer') {
     const o = (state.offers || []).find(x => x.id === p.id);
     if (!o) return null;
@@ -331,40 +341,38 @@ function paraBuild(p) {
     }
     out.viz = { kind: 'bilan', rows: [...[...new Set(cs.map(d => d.data.type))].map(t => [FACILITIES[t].name, `${fmt(cs.filter(d => d.data.type === t).length)} demande${cs.filter(d => d.data.type === t).length > 1 ? 's' : ''} ; ${fmt(state.facilities.filter(f => f.type === t && !f.ruin).length)} site${state.facilities.filter(f => f.type === t && !f.ruin).length > 1 ? 's' : ''} en tout`]), ['Chômage', fmt(unemploymentRate() * 100) + ' %'], ['Trésorerie', fmt(state.treasury)]] };
   } else if (p.kind === 'mandate') {
-    const it = mandateItems().find(x => x.type === p.id);
-    if (!it || it.due === undefined) return null;
-    const left = it.due - state.day, proj = topProjects().find(x => x.type === it.type);
-    Object.assign(out, { watch: ['treasury'], text: `Une échéance du Mandat de la Commission approche : ${PROJECTS[it.type].name}. ${it.why}. ${left >= 0 ? `Il reste ${fmt(left / 30.44)} mois.` : `L’échéance est dépassée de ${fmt(-left / 30.44)} mois.`}`,
-      proposal: 'Prendre connaissance de l’échéance et la classer (« Lu »). Le bâtiment se commande aux Travaux publics ; le Mandat se suit aussi à sa page, au bureau du Gouverneur.', refusal: '' });
-    out.facts = [['Bâtiment', PROJECTS[it.type].name], ['Échéance', shortDate(it.due)], ['État', proj ? (proj.status === 'active' ? `en chantier, ${etaText(proj)}` : statusText(proj)) : 'à lancer']];
-    out.stakes.push({ who: 'Commission de tutelle', kind: 'Tutelle', stance: left < 0 ? 'contre' : 'réservé', line: `Exige ce bâtiment avant le ${shortDate(it.due)}.`, figure: left < 0 ? 'en retard' : `${fmt(left / 30.44)} mois` });
-    out.stakes.push(paraMinistryStake('works', proj ? 'Porte le chantier.' : 'Bâtit le chantier quand on le lui commande.'));
-    out.viz = { kind: 'bilan', rows: [['Échéance', shortDate(it.due)], ['Chantier', proj ? statusText(proj) : 'à lancer'], ...paraBilan()] };
-  } else if (p.kind === 'note') {
-    const n = (parapheurState().notes || []).find(x => x.key === p.id);
-    if (!n) return null;
-    Object.assign(out, { src: n, watch: [], text: `Note du ministère ${bureauName(n.ministry)} sur le ${n.q}, remise le ${shortDate(n.day)}. Les chiffres sont ceux du jour de la remise ; l’écart est mesuré avec la note du trimestre d’avant${n.figs.some(f => f.d === null) ? ' (pas encore de note d’avant pour certains chiffres)' : ''}.`,
-      proposal: 'Prendre connaissance de la note, puis la classer (« Lu »). Elle n’appelle aucune décision.', refusal: '' });
-    out.sections = [
-      { title: 'Objectifs de l’année', lines: n.goals.length ? n.goals : ['Aucun objectif de l’année ne porte sur ce ministère.'] },
-      { title: 'Ce qui était à surveiller', lines: n.watch.length ? n.watch : ['Rien à signaler dans ce que le jeu surveille pour ce ministère.'] },
-    ];
-    if (n.recs) out.sections.push({ title: 'Recommandations', lines: [`${fmt(n.recs)} recommandation${n.recs > 1 ? 's' : ''} de ce ministère ${n.recs > 1 ? 'étaient' : 'était'} en attente au jour de la note.`] });
-    out.facts = [['Ministère', bureauName(n.ministry)], ['Trimestre', n.q]];
-    out.stakes.push(paraMinistryStake(n.ministry, 'Remet sa note trimestrielle.'));
-    out.viz = { kind: 'bilan', rows: n.figs.map(f => [f.l, paraFmtInd(f.u, f.v) + (f.d === null ? '' : ` (${fmtSigned(f.d)}${f.u === '%' ? ' pt' : ''} sur le trimestre)`)]) };
+    // Lot BV4-8 : une seule pièce, un tableau des échéances proches (la plus proche d'abord)
+    const items = paraMandateDue().sort((x, y) => x.due - y.due);
+    if (!items.length) return null;
+    const late = items.filter(m => m.due < state.day).length;
+    out.rows = items.map(m => {
+      const proj = topProjects().find(x => x.type === m.type), left = m.due - state.day;
+      return { name: PROJECTS[m.type].name, due: shortDate(m.due), late: left < 0, state: proj ? (proj.status === 'active' ? `en chantier, ${etaText(proj)}` : statusText(proj)) : 'à lancer' };
+    });
+    out.stamp = late ? 'En retard' : '';
+    Object.assign(out, { watch: [], text: `${fmt(items.length)} échéance${items.length > 1 ? 's' : ''} du Mandat de la Commission ${items.length > 1 ? 'tombent' : 'tombe'} dans les six prochains mois${late ? ` (dont ${fmt(late)} déjà dépassée${late > 1 ? 's' : ''})` : ''}. Chaque bâtiment se commande aux Travaux publics.`,
+      proposal: 'Prendre connaissance des échéances et les classer (« Lu »). Le Mandat se suit aussi à sa page, au bureau du Gouverneur.', refusal: '' });
+    out.stakes.push({ who: 'Commission de tutelle', kind: 'Tutelle', stance: late ? 'contre' : 'réservé', line: late ? `Attend ${fmt(late)} bâtiment${late > 1 ? 's' : ''} déjà exigé${late > 1 ? 's' : ''}.` : 'Attend ces bâtiments aux dates exigées.', figure: `${fmt(items.length)} échéance${items.length > 1 ? 's' : ''}` });
+    out.stakes.push(paraMinistryStake('works', 'Bâtit ce qu’on lui commande.'));
+  } else if (p.kind === 'notes') {
+    // Lot BV4-8 : la liasse des notes d'un trimestre, une section par ministère
+    const ns = (parapheurState().notes || []).filter(x => !x.read && paraNoteQ(x) === p.id);
+    if (!ns.length) return null;
+    Object.assign(out, { watch: [], text: `Les ${fmt(ns.length)} notes du ${ns[0].q}, remises le ${shortDate(ns[0].day)}. Les chiffres sont ceux du jour de la remise ; l’écart est mesuré avec la note du trimestre d’avant${ns.some(n => n.figs.some(f => f.d === null)) ? ' (pas encore de note d’avant pour certains chiffres)' : ''}.`,
+      proposal: 'Prendre connaissance des notes, puis les classer (« Lu »). Elles n’appellent aucune décision.', refusal: '' });
+    out.sections = ns.map(n => ({ ministry: n.ministry, title: bureauName(n.ministry),
+      figs: n.figs.map(f => [f.l, paraFmtInd(f.u, f.v) + (f.d === null ? '' : ` (${fmtSigned(f.d)}${f.u === '%' ? ' pt' : ''})`)]),
+      goals: n.goals, watch: n.watch, recs: n.recs }));
   } else {
     const r = (state.recs || []).find(x => x.id === p.id);
     if (!r) return null;
     Object.assign(out, { src: r, watch: paraWatch(p, r), text: r.text,
       proposal: 'Suivre la recommandation (ouvrir la page concernée, puis la classer comme suivie), ou la classer sans suite.',
       refusal: 'Classée sans suite, elle ne revient pas avant ' + fmt(RECOMMENDATIONS.repeatDays) + ' jours.' });
-    out.facts = [['Auteur', `${r.author}, compétence ${fmt(r.competence)}/5`], ['Ministère', bureauName(r.ministry)], ['Urgence', `${fmt(r.prio)} sur 100`]];
-    out.stakes.push(paraMinistryStake(r.ministry, `${r.author} signale : ${r.title.toLowerCase()}.`));
-    out.viz = { kind: 'bilan', rows: [['Loyauté du ministère', fmt(loyaltyOf(r.ministry))], ['Fonctionnement financé', fmt(funded(r.ministry) * 100) + ' %'], ...paraBilan()] };
+    out.byline = `${r.author}, compétence ${fmt(r.competence)}/5`;
+    const l = loyaltyOf(r.ministry);
+    out.stakes.push({ who: `${bureauName(r.ministry)}, ${r.author}`, kind: 'Ministère', stance: l < LOYALTY.warnBelow ? 'réservé' : 'pour', line: 'attend la réponse du Gouverneur.', figure: `loyauté ${fmt(l)}` });
   }
-  const only = out.stakes.length === 1;
-  if (only) out.stakesNote = 'Aucune autre partie n’est touchée par cette pièce.';
   return out;
 }
 

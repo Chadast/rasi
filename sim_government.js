@@ -512,8 +512,13 @@ function issueRecommendation(desk, c) {
     for (const x of xs) if (!recent.has(x.key) && (!best || x.prio > best.prio)) best = { ...x, ministry: m };
   }
   if (!best) return;
-  state.recs.unshift({ id: state.nextId++, day: state.day, desk, ministry: best.ministry, author: c.author.name, competence: c.author.competence,
-    key: best.key, prio: Math.round(best.prio), title: best.title, text: best.text, go: best.go, status: 'new' });
+  const fresh = { day: state.day, desk, ministry: best.ministry, author: c.author.name, competence: c.author.competence,
+    key: best.key, prio: Math.round(best.prio), title: best.title, text: best.text, go: best.go, status: 'new' };
+  // Lot BV4-8 : une recommandation qui revient met à jour celle qui attend (elle garde son numéro), au lieu de s'empiler
+  const waiting = state.recs.find(r => r.key === best.key);
+  // (un numéro d'identifiant est quand même consommé : sinon tous les identifiants suivants se décalent et la suite de la partie change, sans rapport avec les recommandations)
+  if (waiting) { state.nextId++; Object.assign(waiting, fresh); addLog(`Recommandation (${desk === 'governor' ? 'Gouverneur' : bureauName(desk)}) : ${best.title} (mise à jour).`); return; }
+  state.recs.unshift({ id: state.nextId++, ...fresh });
   while (state.recs.length > RECOMMENDATIONS.keep) archive('recs', state.recs.pop(), 'ancienne');
   addLog(`Recommandation (${desk === 'governor' ? 'Gouverneur' : bureauName(desk)}) : ${best.title}.`);
 }

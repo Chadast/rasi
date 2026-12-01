@@ -1,8 +1,10 @@
 'use strict';
-// Rasi – interface : le parapheur du Gouverneur (lot BV4-4). Un écran plein, une pièce à la fois ; les archives des décisions.
+// Rasi – interface : le parapheur du Gouverneur (lots BV4-4 et BV4-8). Un écran plein : la pile à gauche (À décider, À lire), la pièce comme une feuille au centre ; les archives des décisions.
 
 const PARA_UI = { discontentRed: 50, mapSpan: 4, curveWeeks: 52 };
-const PARA_STANCE = { pour: ['Pour', 'pos'], contre: ['Contre', 'neg'], 'réservé': ['Réservé', ''] };
+const PARA_STANCE = { pour: ['Pour', 'st-pour'], contre: ['Contre', 'st-contre'], 'réservé': ['Réservé', 'st-reserve'] };
+// Les titres des genres dans la pile
+const PARA_GROUPS = { defense: 'Demandes de la Défense', renewal: 'Renouvellements', dossier: 'Dossiers des ministères', country: 'Offres de pays', concessions: 'Concessions du mois', license: 'Licences d’importation', rec: 'Recommandations' };
 
 // ---------- Bannière : mécontentement par groupe, loyauté par ministère ; les valeurs basses (loyauté) ou hautes (mécontentement) en rouge ----------
 function bannerHtml() {
@@ -47,8 +49,7 @@ function paraVizHtml(p) {
 function paraDecideHtml(p) {
   const id = `data-id="${p.id}"`;
   if (p.kind === 'conc') return `${button('conc-decide', 'Tout accorder', 'data-id="all" data-choice="accept"')} ${button('conc-decide', 'Tout refuser', 'data-id="all" data-choice="refuse"')}`;
-  if (p.kind === 'mandate') return button('para-read', 'Lu', `data-key="${esc(p.key)}"`);
-  if (p.kind === 'note') return `${button('para-read', 'Lu', `data-key="${esc(p.key)}"`)} ${button('para-read', 'Toutes les notes lues', 'data-key="all-notes" class="small"')}`;
+  if (p.kind === 'mandate' || p.kind === 'notes') return button('para-read', 'Lu', `data-key="${esc(p.key)}"`);
   if (p.kind === 'dossier') {
     const d = p.d;
     return `${button('dossier-accept', d.acceptLabel || 'Accepter', id)} ${button('dossier-postpone', `Reporter (${fmt(DOSSIER.postponeWeeks)} sem.)`, id)} ${button('dossier-refuse', d.refuseLabel || 'Refuser', id)}`
@@ -62,23 +63,29 @@ function paraDecideHtml(p) {
 function paraLinkHtml(p) {
   if (p.kind === 'dossier' && SECRETARIATS[p.ministry]) { const sec = DOSSIER_SEC[p.d.type] || 'Secrétariat général'; return button('open-sec', `Ouvrir : ${bureauName(p.ministry)} › ${sec}`, `data-id="${p.ministry}" data-sec="${esc(sec)}" class="small"`); }
   if (p.kind === 'mandate') return goBtn('Voir le Mandat', 'governor', undefined, undefined, 'Mandat');
-  if (p.kind === 'note') return goBtn('Voir ' + bureauName(p.ministry), p.ministry);
   if (p.kind === 'license') return goBtn('Voir au Commerce', 'commerce', 'Importations', 'Licences d’importation');
   if (p.kind === 'offer') return goBtn('Voir aux Relations extérieures', 'foreign');
   if (p.kind === 'rec') return goBtn('Voir ' + bureauName(p.ministry), p.ministry);
   return '';
 }
 
-// ---------- La pièce, en trois zones ----------
+// ---------- La pièce, comme une feuille ----------
+const PARA_STANCE_HELP = 'Une position se déduit de règles simples : le ministère est réservé sous la loyauté d’alerte, les Finances jugent le coût à la part du capital disponible, les groupes selon le mécontentement qu’un refus ou un accord leur ferait.';
+// Les avis en marge : une ligne par partie prenante, sa position en petit tampon, puis le chiffre
 function paraStakesHtml(p) {
-  return p.stakes.map(s => { const [lab, cls] = PARA_STANCE[s.stance] || ['—', '']; return `<div class="stake"><div class="stake-head"><b>${esc(s.who)}</b> <small>${esc(s.kind)}</small> <span class="stance ${cls}">${lab}</span></div><p>${esc(s.line)}${s.figure ? ` <b>${esc(s.figure)}</b>` : ''}</p></div>`; }).join('')
-    + (p.stakesNote ? note(p.stakesNote) : '') + note('Une position se déduit de règles simples : le ministère est réservé sous la loyauté d’alerte, les Finances jugent le coût à la part du capital disponible, les groupes selon le mécontentement qu’un refus ou un accord leur ferait.');
+  return p.stakes.map(s => { const [lab, cls] = PARA_STANCE[s.stance] || ['—', '']; return `<p class="margin"><b>${esc(s.who)}</b> : ${esc(s.line)} <span class="stance ${cls}">${lab}</span>${s.figure ? ` <span class="fig">${esc(s.figure)}</span>` : ''}</p>`; }).join('');
 }
-// Ce que certaines pièces ajoutent au texte : les demandes de concession (une décision chacune) et les rubriques d'une note
+// Ce que certaines pièces ajoutent au texte : les concessions (une décision chacune), les échéances du Mandat, les sections des notes
 function paraExtraHtml(p) {
   let html = '';
-  if (p.rows) html += '<table class="grid"><tr><th>Demande</th><th>Ministère</th><th></th></tr>' + p.rows.map(r => `<tr><td>${esc(r.title)}</td><td>${esc(bureauName(r.ministry))}</td><td>${button('conc-decide', 'Accorder', `data-id="${r.id}" data-choice="accept" class="small"`)} ${button('conc-decide', 'Refuser', `data-id="${r.id}" data-choice="refuse" class="small"`)}</td></tr>`).join('') + '</table>';
-  for (const s of p.sections || []) html += `<h4>${esc(s.title)}</h4><ul class="list">${s.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+  if (p.kind === 'conc') html += '<table class="grid"><tr><th>Demande</th><th>Ministère</th><th></th></tr>' + p.rows.map(r => `<tr><td>${esc(r.title)}</td><td>${esc(bureauName(r.ministry))}</td><td>${button('conc-decide', 'Accorder', `data-id="${r.id}" data-choice="accept" class="small"`)} ${button('conc-decide', 'Refuser', `data-id="${r.id}" data-choice="refuse" class="small"`)}</td></tr>`).join('') + '</table>';
+  if (p.kind === 'mandate') html += '<table class="grid"><tr><th>Bâtiment</th><th>Échéance</th><th>État</th></tr>' + p.rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.due)}</td><td>${r.late ? '<b class="late">en retard</b> · ' : ''}${esc(r.state)}</td></tr>`).join('') + '</table>';
+  if (p.kind === 'notes') for (const s of p.sections) {
+    html += `<h4>${esc(s.title)}</h4><table class="grid">${s.figs.map(r => row(esc(r[0]), esc(r[1]))).join('')}</table>`;
+    const lines = [...s.goals, ...s.watch.map(w => 'À surveiller : ' + w)];
+    if (lines.length) html += `<ul class="list">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+    if (s.recs) html += `<p class="para-cap">${fmt(s.recs)} recommandation${s.recs > 1 ? 's' : ''} en attente au jour de la note.</p>`;
+  }
   return html;
 }
 // Un événement important arrête l'horloge et ouvre le parapheur sur sa pièce (seulement si la partie tourne : rien à arrêter sinon)
@@ -89,19 +96,41 @@ function paraStopOn(key, msg) {
   toast(msg);
   render();
 }
+function paraCounts(q) { return { dec: q.filter(x => !paraToRead(x)).length, read: q.filter(paraToRead).length }; }
+function paraTopHtml(q) {
+  const c = paraCounts(q);
+  return `<div class="para-top"><h2>Parapheur du Gouverneur</h2><span class="para-count">${q.length ? `${fmt(c.dec)} à décider · ${fmt(c.read)} à lire` : 'Aucune pièce en attente'}</span>${button('para-close', 'Fermer (Échap)', 'class="close"')}</div>${bannerHtml()}`;
+}
+// La pile : « À décider » (un titre par genre, repliable), puis « À lire » (replié au départ)
+const paraNarrow = () => window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+const paraFolded = k => { ui.paraFold = ui.paraFold || {}; return ui.paraFold[k] !== undefined ? ui.paraFold[k] : (k === 'read' || paraNarrow()); };
+function paraPileHtml(q, key) {
+  const rowHtml = p => `<button data-action="para-pick" data-key="${esc(p.key)}" class="para-row${p.key === key ? ' open' : ''}" title="${esc(p.subject)}"><span class="pr-subject">${p.urgent ? '<i class="dot" title="Priorité haute"></i>' : ''}${esc(p.subject)}</span><small>${esc(bureauName(p.ministry))} · n° ${fmt(p.no)} · ${shortDate(p.day)}</small></button>`;
+  const group = (k, title, list) => {
+    const folded = paraFolded(k), shown = folded ? list.filter(p => p.key === key) : list;
+    return `<div class="para-group"><button data-action="para-fold" data-key="${esc(k)}" class="para-gh" aria-expanded="${!folded}"><span>${folded ? '▸' : '▾'}</span> ${esc(title)} · ${fmt(list.length)}</button>${shown.map(rowHtml).join('')}</div>`;
+  };
+  const dec = q.filter(x => !paraToRead(x)), rd = q.filter(paraToRead);
+  let html = '';
+  if (dec.length) {
+    html += '<h3>À décider</h3>';
+    for (const g of [...new Set(dec.map(x => x.genre))]) html += group('g:' + g, PARA_GROUPS[g] || PARA_GENRES[g].name, dec.filter(x => x.genre === g));
+  }
+  if (rd.length) html += '<h3>À lire</h3>' + group('read', 'Notes et Mandat', rd);
+  return html;
+}
 function paraSheetHtml(p, q, i) {
-  const prio = p.kind === 'rec' ? (p.src.prio >= 70 ? 'haute' : p.src.prio >= 45 ? 'normale' : 'basse') : p.prio < 30 ? 'haute' : 'normale';
-  const nav = `${button('para-nav', '◀', `data-dir="-1" title="Pièce précédente (←)" aria-label="Pièce précédente" ${i > 0 ? '' : 'disabled'}`)}<span class="para-pos">Pièce ${fmt(i + 1)} sur ${fmt(q.length)} · ${esc(p.subject)}</span>${button('para-nav', '▶', `data-dir="1" title="Pièce suivante (→)" aria-label="Pièce suivante" ${i < q.length - 1 ? '' : 'disabled'}`)}`;
-  return `<div class="para-top"><h2>Parapheur du Gouverneur</h2><div class="para-nav">${nav}</div>${button('para-close', 'Fermer (Échap)', 'class="close"')}</div>${bannerHtml()}`
-    + `<div class="para-body"><section class="para-viz"><h3>Situation</h3>${paraVizHtml(p)}</section>`
-    + `<section class="para-text"><div class="para-scroll"><p class="para-ref">Pièce n° ${fmt(p.no)} · ${esc(p.genreName)} · ${esc(bureauName(p.ministry))} · ${shortDate(p.day)} · priorité ${prio}</p>`
-    + `<h3>${esc(p.subject)}</h3><p>${esc(p.text)}</p><table>${p.facts.map(r => row(r[0], esc(r[1]))).join('')}</table>${paraExtraHtml(p)}</div>`
-    + `<div class="para-decide"><p><b>Proposition</b> : ${esc(p.proposal)}</p><p>${paraDecideHtml(p)} ${paraLinkHtml(p)}</p></div></section>`
-    + `<section class="para-stake"><h3>Parties prenantes</h3><div class="para-scroll">${paraStakesHtml(p)}</div></section></div>`;
+  const stamp = p.stamp || (p.urgent ? 'Urgent' : '');
+  const head = [bureauName(p.ministry), `pièce n° ${fmt(p.no)}`, shortDate(p.day), p.genreName, p.byline].filter(Boolean).map(esc).join(' · ');
+  const nav = `${button('para-nav', '◀', `data-dir="-1" title="Pièce précédente (←)" aria-label="Pièce précédente" ${i > 0 ? '' : 'disabled'}`)}<span class="para-pos">${fmt(i + 1)} sur ${fmt(q.length)}</span>${button('para-nav', '▶', `data-dir="1" title="Pièce suivante (→)" aria-label="Pièce suivante" ${i < q.length - 1 ? '' : 'disabled'}`)}`;
+  const viz = paraVizHtml(p);
+  return `<article class="para-sheet"><div class="para-scroll"><div class="sheet-head"><span>${head}</span>${stamp ? `<span class="tampon">${esc(stamp)}</span>` : ''}</div>`
+    + `<h3>${esc(p.subject)}</h3><p>${esc(p.text)}</p>${p.facts.length ? `<table class="facts">${p.facts.map(r => row(r[0], esc(r[1]))).join('')}</table>` : ''}${viz ? `<div class="para-viz">${viz}</div>` : ''}${paraExtraHtml(p)}`
+    + (p.stakes.length ? `<h4 class="avis" title="${esc(PARA_STANCE_HELP)}">Avis</h4>${paraStakesHtml(p)}` : '') + '</div>'
+    + `<div class="para-visa"><p><b>Proposition</b> : ${esc(p.proposal)}</p><p class="visa-btns">${paraDecideHtml(p)}</p><p class="visa-foot">${paraLinkHtml(p)}<span class="para-nav">${nav}</span></p></div></article>`;
 }
 function paraEmptyHtml() {
-  return `<div class="para-top"><h2>Parapheur du Gouverneur</h2><div class="para-nav"><span class="para-pos">Aucune pièce en attente</span></div>${button('para-close', 'Fermer (Échap)', 'class="close"')}</div>${bannerHtml()}`
-    + `<div class="para-empty">${note('Le parapheur est vide : aucun dossier, aucune licence, aucune offre ni recommandation n’attend de décision du Gouverneur. Les décisions déjà prises sont aux archives du bureau du Gouverneur.')}<p>${goBtn('Décisions prises (Archives)', 'governor', 'Archives')}</p></div>`;
+  return `${paraTopHtml([])}<div class="para-empty">${note('Le parapheur est vide : aucun dossier, aucune licence, aucune offre ni recommandation n’attend de décision du Gouverneur. Les décisions déjà prises sont aux archives du bureau du Gouverneur.')}<p>${goBtn('Décisions prises (Archives)', 'governor', 'Archives')}</p></div>`;
 }
 function renderParapheur() {
   const el = document.getElementById('parapheur');
@@ -116,12 +145,12 @@ function renderParapheur() {
     if (i < 0) i = Math.min(ui.paraIdx || 0, q.length - 1);
     ui.paraIdx = i; ui.paraKey = q[i].key;
     const p = paraBuild(q[i]);
-    html = p ? paraSheetHtml(p, q, i) : paraEmptyHtml();
+    html = p ? `${paraTopHtml(q)}<div class="para-body"><aside class="para-pile"><div class="para-scroll">${paraPileHtml(q, ui.paraKey)}</div></aside><section class="para-page">${paraSheetHtml({ ...p, urgent: q[i].urgent }, q, i)}</section></div>` : paraEmptyHtml();
   }
   if (html === ui.paraHtml && !el.hidden) return; // rien n'a changé : on ne touche pas à la page (défilement et saisie conservés)
   const keep = [...el.querySelectorAll('.para-scroll')].map(x => x.scrollTop), sameKey = ui.paraHtmlKey === ui.paraKey;
   el.innerHTML = html; el.hidden = false; ui.paraHtml = html; ui.paraHtmlKey = ui.paraKey;
-  if (sameKey) el.querySelectorAll('.para-scroll').forEach((x, n) => { x.scrollTop = keep[n] || 0; });
+  el.querySelectorAll('.para-scroll').forEach((x, n) => { if (n === 0 || sameKey) x.scrollTop = keep[n] || 0; }); // la pile garde son défilement ; la feuille, seulement si c'est la même pièce
 }
 function paraOpen() { ui.paraOpen = true; ui.paraHtml = ''; render(); }
 function paraClose() { ui.paraOpen = false; render(); }

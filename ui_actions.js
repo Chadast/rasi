@@ -172,6 +172,8 @@ function onAction(btn, ev) {
     case 'para-open': paraOpen(); return;
     case 'para-close': paraClose(); return;
     case 'para-nav': paraNav(Number(btn.dataset.dir)); return;
+    case 'para-pick': ui.paraKey = btn.dataset.key; return render(); // lot BV4-8 : un clic sur une ligne de la pile ouvre la pièce
+    case 'para-fold': ui.paraFold = ui.paraFold || {}; ui.paraFold[btn.dataset.key] = !paraFolded(btn.dataset.key); return render();
     case 'para-read': parapheurRead(btn.dataset.key); break; // lot BV4-5 : « Lu » classe une note ou une échéance du Mandat
     case 'conc-decide': { // lot BV4-5 : les concessions du mois, une à une ou toutes d'un coup
       const ids = btn.dataset.id === 'all' ? concessionsDue().map(d => d.id) : [id], r = parapheurDecideConcessions(ids, btn.dataset.choice);

@@ -307,7 +307,17 @@ function migrateImmigrationBV47() {
 function migrateGameUidBV41() {
   if (!state.gameUid) state.gameUid = cloudNewId();
 }
-const SAVE_VERSION = 47; // à augmenter quand la forme de l'état change
+// Lot BV4-8 : une recommandation par sujet. Pour chaque clé en double, la plus récente reste ; les autres vont aux archives, « remplacée ».
+function migrateRecsDedupBV48() {
+  const keep = new Map();
+  for (const r of state.recs || []) { const k = keep.get(r.key); if (!k || r.day > k.day || (r.day === k.day && r.id > k.id)) keep.set(r.key, r); }
+  const gone = (state.recs || []).filter(r => keep.get(r.key) !== r);
+  if (!gone.length) return;
+  state.recs = state.recs.filter(r => keep.get(r.key) === r);
+  for (const r of gone.reverse()) archive('recs', r, 'remplacée');
+  addLog(`Recommandations en double : ${fmt(gone.length)} ${gone.length > 1 ? 'remplacées' : 'remplacée'} par la plus récente du même sujet.`);
+}
+const SAVE_VERSION = 48; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -378,6 +388,7 @@ function applyState(s) {
   if (fromVersion < 46) migrateDistrictsA2(); // lot A2 : budget, emprunts et bilans des districts, dotations dues
   if (fromVersion < 47) migrateDistrictsB(); // lot B : services des districts, impôt sur la population enregistrée
   if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
+  if (fromVersion < 48) migrateRecsDedupBV48(); // lot BV4-8 : une recommandation par sujet
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur
   hover = selected = null;
   ui.project = null;
