@@ -80,6 +80,15 @@ Il faut concevoir, **avant** le moteur de coûts de transport, le **moteur des c
 
 Source de la carte : le moteur de `rasi_geo_moteur.zip` (archive de l'auteur, Python, graine 1860, 100 × 100 km, pixels de 250 m, cases de 5 km ; relief, hydrographie et cours d'eau avec delta à 3 bras, géologie, ports, marais salants, forêts, espèces). Il produit `rasi_fields.npz` et `rasi_geodata.json` ; son étape d'hydrographie donne les versants. Il n'est pas encore dans le projet.
 
+## Idées de l'auteur pour la géographie (1er décembre 2026), à concevoir
+
+- **Le passage du jeu en 2D vers la 3D** (ou une vue isométrique, à trancher au début de la géographie) : un énorme travail graphique, surtout sur les bâtiments (agrandissements, paliers, nouvelles techniques). Bâtiments par modules (proposition de la session maîtresse : une unité dessinée, qu'une règle de disposition répète ; un palier change les pièces de l'unité).
+- **Deux axes** : le palier (ce qu'est une unité) et l'agrandissement (combien d'unités, ou quelle surface).
+- **Croissance par surface** : surtout les champs, des parcelles qui s'étendent. La forêt et la palmeraie sont des bâtiments techniques (et on ne plante pas encore de palmeraie). Les entrepôts et le port s'étendent aussi par surface. **Par unités** : les ateliers, les marchés. Le reste au cas par cas.
+- **Pas de place réservée pour tous les niveaux** : ne pas bloquer l'espace de 10 niveaux pour un seul bâtiment. À l'achat, l'équivalent de 5 places, que l'on peut acheter ; qui croît vite achète plus d'espace ; au pire, il achète un voisin et restructure pour atteindre le niveau maximal (c'est l'idée de la restructuration).
+- **Zones industrielles** (prévues depuis le début, jamais faites) : un espace de 5 hectares, extensible par le district qui le contrôle. Dedans : des infrastructures de stockage, des zones par métier (par exemple la zone des ateliers de coupe de bois, avec la superficie dédiée à ce métier), des voies. À noter : la carte du moteur géographique a des pixels de 250 m (6,25 hectares) ; une zone de 5 hectares tient dans un pixel.
+- **Après le capital** : les nouvelles chaînes de produits.
+
 ## Travail de la semaine du 28 novembre (discussions de l'auteur avec ChatGPT)
 
 Seules les décisions que l'auteur a écrites lui-même sont retenues ici ; le reste de ces discussions (blocs du framework proposés par ChatGPT, inventaire de variables) est du matériau de travail, à valider.
