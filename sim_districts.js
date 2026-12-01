@@ -1,6 +1,7 @@
 'use strict';
 // Rasi – districts (lot A1) : territoire coupé au fleuve, caisse, impôt sur le revenu du district, loyers des places de marché,
 // marchés bâtis par le district lui-même. Lot A2 : budget, dotation, emprunt. Lot B : services du district (état civil, police, dispensaire).
+// Lot BV4-11 : le district bâtit ses bourgs (ou demande une dotation sur 6 mois) et reçoit à sa naissance les services de l'État sur son territoire.
 
 // ================= Territoire =================
 // Une rive : des cases de terre (ni mer, ni fleuve, ni lagune) reliées par leurs 4 voisines sans passer par l'eau.
@@ -70,6 +71,7 @@ function ensureDistrictFinance(d) {
   d.launched = d.launched || [];
   if (d.arrears === undefined) d.arrears = 0;
   d.services = d.services || { wait: null }; // lot B : ce que le district attend pour son service suivant
+  d.town = d.town || { wait: null, ask: null, grant: null, noAskUntil: 0, noAskWhy: null, since: null }; // lot BV4-11 : son bourg attendu, sa demande de dotation, ses versements
   d.ytd = d.ytd || newDistrictYtd();
 }
 // Un mouvement de la caisse, compté dans le mois en cours et dans l'année
@@ -237,7 +239,10 @@ function districtProgram(d, growth = 1) {
   const sv = districtServicesProgram(d); // lot B : les bâtiments de service prévus, au devis du jour
   items.push(...sv.items);
   cost += sv.cost;
-  return { items, cost, shops, depots, services: sv.items.length, run12: sv.run12, n: shops + depots + sv.items.length };
+  const tw = districtTownProgram(d, growth); // lot BV4-11 : les bourgs des cases pleines
+  items.push(...tw.items);
+  cost += tw.cost;
+  return { items, cost, shops, depots, services: sv.items.length, towns: tw.items.length, run12: sv.run12, n: shops + depots + sv.items.length + tw.items.length };
 }
 // L'emprunt que permet le budget pour une dotation accordée donnée : le besoin (programme moins caisse, excédent et dotation), plafonné
 // par la règle (mensualités au plus la moitié de l'excédent courant des 12 derniers mois) ; le reste est un programme qui ne sera pas financé
@@ -288,7 +293,8 @@ function districtsVote(year, grants = {}) {
   return total;
 }
 // Dotation de premier établissement : le coût des extensions qu'il faut tout de suite pour une boutique pour 100 habitants (le premier programme)
-const districtFirstGrantProposal = d => Math.ceil(districtProgram(d, 1).cost);
+// Lot BV4-11 : plus douze mois de fonctionnement des services reçus de l'État (ceux du programme sont déjà dans le budget de septembre)
+const districtFirstGrantProposal = d => Math.ceil(districtProgram(d, 1).cost + districtServicesCost(d) * DISTRICT.serviceYearMonths);
 
 // ================= Versements et emprunts (lot A2) =================
 // L'argent que le Trésor doit aux districts, payé à l'étape des paiements de la semaine (state.grantsDue : id du district → somme)
@@ -504,7 +510,8 @@ function districtServicesMonth(d) {
   for (const o of offs) if (o.open) districtHire(o);
   const open = offs.filter(o => o.open);
   const total = () => open.reduce((t, o) => t + officeMonthCost(o), 0);
-  while (open.length && d.cash < total()) districtCloseOffice(d, open.pop(), `la caisse, ${fmt(d.cash)}, ne couvre pas le mois des services`);
+  const due = (state.grantsDue || {})[d.id] || 0; // une dotation due cette semaine arrive avec les paiements : elle compte déjà
+  while (open.length && d.cash + due < total()) districtCloseOffice(d, open.pop(), `la caisse, ${fmt(d.cash)}, ne couvre pas le mois des services`);
   districtStaffRecount();
   for (const o of open) {
     const wages = serviceWages(o.type, o.staff) * officeMonthRatio(o);
@@ -538,6 +545,109 @@ function districtServicesProgram(d) {
   return { items, cost, run12 };
 }
 
+// ================= Les bourgs du district (lot BV4-11) =================
+// Une case de son territoire est pleine quand ses habitants atteignent ALERTS.housingFull de ses lots (la règle de l'objectif « Habitat précaire ») :
+// le district y lance « Premier urbanisme », un bourg à la fois, payé par sa caisse. Sans l'argent il attend, ou il demande au Gouverneur (pièce du
+// parapheur) une dotation du manque, versée en six fois à chaque changement de mois ; refusée, il n'en redemande pas avant 6 mois.
+const townWorkAt = c => state.projects.some(p => p.type === 'town' && p.x === c.x && p.y === c.y && ['planned', 'queued', 'active'].includes(p.status));
+const districtTownWork = d => state.projects.find(p => p.type === 'town' && p.district === d.id && ['planned', 'queued', 'active'].includes(p.status));
+const cellFull = (c, growth = 1) => c.pop > 0 && c.pop * growth >= lotsAt(c) * ALERTS.housingFull;
+// Les cases pleines du territoire, sans bourg déjà en chantier, la plus en excès d'abord
+const districtFullCells = (d, growth = 1) => districtCells(d).filter(c => isLandCell(c) && cellFull(c, growth) && !townWorkAt(c)).sort((a, b) => (b.pop - lotsAt(b)) - (a.pop - lotsAt(a)) || a.y - b.y || a.x - b.x);
+function districtTownProgram(d, growth = 1) {
+  const tpl = PROJECTS.town, items = [];
+  let cost = 0;
+  for (const c of districtFullCells(d, growth)) {
+    const unit = projectPlan({ type: 'town', status: 'draft', x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 }).total;
+    items.push({ market: `bourg de ${cellName(c)}`, type: 'town', n: 1, unit });
+    cost += unit;
+  }
+  return { items, cost };
+}
+// La demande de dotation : une pièce du parapheur (dossier de l'Intérieur) ; une seule par district
+const districtAskDossier = d => d.town.ask && state.dossiers.find(x => x.id === d.town.ask.dossier && x.type === 'districtGrant');
+function districtAskGrant(d, c, need, have) {
+  const T = d.town, amount = Math.ceil(need - have), per = Math.ceil(amount / DISTRICT.grantInstalments);
+  const id = state.nextId++;
+  state.dossiers.push({ id, type: 'districtGrant', ministry: 'interior', day: state.day, until: 0, cost: amount, noPenalty: true, groups: {}, data: { districtId: d.id, x: c.x, y: c.y, amount },
+    title: `Demande de dotation : bourg de ${cellName(c)} (${d.name})`,
+    text: `${d.name} a une case pleine à ${cellName(c)} (${fmt(c.pop)} habitants pour ${fmt(lotsAt(c))} lots) et veut y tracer un bourg, « Premier urbanisme ». Le devis, avec la marge de sécurité, est de ${fmt(need)} ; sa caisse libre n’en a que ${fmt(have)}. Il demande le manque, ${fmt(amount)}.`,
+    effect: `Accorder : le Trésor verse ${fmt(amount)} à la caisse du district en ${fmt(DISTRICT.grantInstalments)} fois (environ ${fmt(per)} à chaque changement de mois) ; le chantier part dès que la caisse couvre le devis. Refuser : le district attend d’avoir l’argent et ne redemande pas avant ${fmt(Math.round(DISTRICT.askRefusedDays / 30.44))} mois.`,
+    delay: `${fmt(DISTRICT.grantInstalments)} mois`, refusal: 'Le district attend son argent ; les habitants restent mal logés.', acceptLabel: 'Accorder', refuseLabel: 'Refuser' });
+  T.ask = { dossier: id, day: state.day, amount };
+  addLog(`Dossier du ministère ${bureauName('interior')} : demande de dotation du ${d.name} pour un bourg à ${cellName(c)} (${fmt(amount)}).`);
+}
+// Le Gouverneur décide (appelé par decideDossier) : accorder = six versements ; refuser = pas de nouvelle demande avant 6 mois
+function decideDistrictGrant(dos, accept) {
+  state.dossiers = state.dossiers.filter(x => x !== dos);
+  const d = districtById(dos.data.districtId);
+  if (!d) return null;
+  ensureDistrictFinance(d);
+  d.town.ask = null;
+  if (accept) {
+    d.town.grant = { total: dos.data.amount, left: DISTRICT.grantInstalments, per: dos.data.amount / DISTRICT.grantInstalments, day: state.day };
+    addLog(`${d.name} : dotation de ${fmt(dos.data.amount)} accordée pour son bourg, versée en ${fmt(DISTRICT.grantInstalments)} fois.`);
+  } else {
+    d.town.noAskUntil = state.day + DISTRICT.askRefusedDays; d.town.noAskWhy = 'demande refusée';
+    addLog(`${d.name} : dotation refusée pour son bourg ; le district attend d’avoir l’argent (pas de nouvelle demande avant le ${shortDate(d.town.noAskUntil)}).`);
+  }
+  return null;
+}
+// Une fois par mois, avec les marchés : versement du sixième de la dotation, puis le bourg
+function districtTownMonth(d) {
+  const T = d.town;
+  if (T.grant && T.grant.left > 0) { // le Trésor verse avec les paiements de la semaine, comme les douzièmes
+    districtGrantDue(d, T.grant.per);
+    T.grant.left--;
+    if (T.grant.left <= 0) { addLog(`${d.name} : dernier versement de la dotation du bourg.`); T.grant = null; T.noAskUntil = state.day + DISTRICT.askRefusedDays; T.noAskWhy = 'dotation versée'; }
+  }
+  T.wait = null;
+  const open = districtAskDossier(d);
+  if (T.ask && !open) T.ask = null;
+  const work = districtTownWork(d), c = work ? null : districtFullCells(d)[0];
+  if (work || !c) { // un bourg en chantier, ou plus de case pleine : plus de demande en cours
+    T.since = null;
+    if (open) { state.dossiers = state.dossiers.filter(x => x !== open); T.ask = null; }
+    return;
+  }
+  const tpl = PROJECTS.town, label = `bourg de ${cellName(c)}`;
+  const p = newProjectRecord({ type: 'town', name: tpl.name, ministry: tpl.ministry, x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
+  const stop = districtStop(d);
+  if (stop) { T.wait = { label, kind: 'stop', why: stop }; T.since = T.since || state.day; return; }
+  const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
+  const wait = (kind, why) => { T.wait = { label, kind, need, have: Math.max(0, free), why: why || null }; T.since = T.since || state.day; };
+  if (free < need) {
+    wait('cash');
+    if (!open && !(T.grant && T.grant.left > 0) && state.day >= (T.noAskUntil || 0)) districtAskGrant(d, c, need, Math.max(0, free));
+    return;
+  }
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); wait('err', err); return; }
+  T.since = null;
+  if (open) { state.dossiers = state.dossiers.filter(x => x !== open); T.ask = null; }
+  d.ytd.ext = (d.ytd.ext || 0) + 1;
+  addLog(`${d.name} : ${label} (Premier urbanisme), devis ${fmt(quote)}.`);
+}
+
+// ================= Les services de l'État reçus à la naissance du district (lot BV4-11) =================
+// Les bureaux de l'État (état civil, police, dispensaire) sur son territoire deviennent des bureaux du district (aux règles du lot B). Ni la préfecture
+// ni les bureaux des ministères. `fromState` : ils comptent encore comme présents pour les exigences de la commission (le Mandat).
+const TRANSFERRED_OFFICES = ['civil', 'police', 'dispensary'];
+const stateOffice = o => !o.district || !!o.fromState;
+function districtTakeOffice(d, o) {
+  Object.assign(o, { district: d.id, open: true, staff: {}, soap: true, seq: state.nextId++, since: state.day, paid: state.day, fromState: true });
+  districtHire(o);
+}
+function districtTakeStateServices(d) {
+  const got = state.offices.filter(o => !o.district && TRANSFERRED_OFFICES.includes(o.type) && districtOf(cellAt(o.x, o.y)) === d);
+  for (const o of got) districtTakeOffice(d, o);
+  if (got.length) { districtStaffRecount(); computeCoverage(); }
+  return got;
+}
+const SERVICE_PLURAL = { civil: ['bureau d’état civil', 'bureaux d’état civil'], police: ['poste de police', 'postes de police'], dispensary: ['dispensaire', 'dispensaires'] };
+const districtTakenText = got => TRANSFERRED_OFFICES.map(t => [t, got.filter(o => o.type === t).length]).filter(x => x[1]).map(([t, n]) => `${fmt(n)} ${SERVICE_PLURAL[t][n > 1 ? 1 : 0]}`).join(', ');
+
 // ================= La semaine d'un district =================
 function districtsWeek() {
   const key = districtMonthKey(), date = dateOf(state.day), month = date.getUTCMonth(), year = date.getUTCFullYear();
@@ -554,6 +664,7 @@ function districtsWeek() {
       districtPayLoans(d);
       districtServicesMonth(d); // lot B : personnel, salaires, savon, fermeture faute de recettes
       districtBuildMarkets(d);
+      districtTownMonth(d); // lot BV4-11 : versement de la dotation d'un bourg, puis le bourg d'une case pleine
       districtBuildServices(d); // lot B : état civil, police, dispensaire, après les marchés
     }
   }
@@ -595,4 +706,18 @@ function migrateDistrictsB() {
   state.districtStaff = state.districtStaff || {};
   for (const d of state.districts || []) ensureDistrictFinance(d);
   if ((state.districts || []).length) addLog('Districts : chacun bâtit et tient ses services, dans l’ordre état civil, postes de police et dispensaires, tant que ses recettes couvrent leur fonctionnement ; l’impôt du district ne porte plus que sur la population enregistrée à l’état civil.');
+}
+// Partie antérieure (une seule fois, SAVE_VERSION 49) : chaque district né reçoit les services de l'État sur son territoire, avec 12 mois de fonctionnement
+// (Trésor → caisse, versés avec les paiements de la semaine) ; il bâtit désormais lui-même ses bourgs
+function migrateDistrictsBV411() {
+  state.grantsDue = state.grantsDue || {};
+  for (const d of state.districts || []) {
+    ensureDistrictFinance(d);
+    const got = districtTakeStateServices(d);
+    if (!got.length) continue;
+    if (d.naming) { addLog(`${d.name} : reçoit de l’État ${districtTakenText(got)} de son territoire ; la dotation de premier établissement, proposée au nommage, couvre ${fmt(DISTRICT.serviceYearMonths)} mois de leur fonctionnement.`); continue; }
+    const sum = Math.round(districtServicesCost(d) * DISTRICT.serviceYearMonths);
+    districtGrantDue(d, sum);
+    addLog(`${d.name} : reçoit de l’État ${districtTakenText(got)} de son territoire, désormais à la charge de sa caisse ; dotation de ${fmt(sum)} pour ${fmt(DISTRICT.serviceYearMonths)} mois de fonctionnement. Le district bâtit lui-même ses bourgs.`);
+  }
 }

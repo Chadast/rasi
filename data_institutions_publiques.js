@@ -437,6 +437,7 @@ const ADMIN_SCHEDULE = [
 const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
   serviceMargin: 1.1, serviceMinUnserved: 1000, serviceMaxPerKind: 10, // choix des lieux des postes de police et dispensaires (districtServiceNeeds) : au moins 1 000 habitants non servis dans une case, 10 postes de chaque sorte au plus dans le programme
    budgetMonth: 8, loanYears: 10, loanShare: 0.5, reserveMonths: 3, reviewYears: 3,
+   grantInstalments: 6, askRefusedDays: 183, serviceYearMonths: 12, // lot BV4-11 : dotation d'un bourg versée en six fois ; délai avant une nouvelle demande refusée ; mois de fonctionnement des services reçus de l'État
   // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa
   syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };
 // Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)

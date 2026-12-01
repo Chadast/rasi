@@ -31,7 +31,7 @@ function buildingDone(arg) {
   const here = o => !b.at || (o.x === b.x && o.y === b.y);
   const m = [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)].find(id => hqType(id) === b.type);
   if (m && !b.at) return hqBuilt(m);
-  if (eff.office && state.offices.some(o => !o.district && o.type === eff.office && here(o))) return true;
+  if (eff.office && state.offices.some(o => stateOffice(o) && o.type === eff.office && here(o))) return true;
   if (eff.facility && state.facilities.some(f => f.type === eff.facility && !f.ruin && here(f))) return true;
   return state.projects.some(p => p.type === b.type && p.status === 'done' && here(p));
 }
@@ -332,7 +332,7 @@ function objSteps(o, taken) {
     }
     case 'precarious': {
       const cap = homeCell(), lots = lotsAt(cap);
-      if (cap.pop >= lots * ALERTS.housingFull) { const c = planCell('town', taken, cap); if (c) { taken.add('town:' + c.x + ':' + c.y); out.push(projectStep('town', c)); } }
+      if (!districtOf(cap) && cap.pop >= lots * ALERTS.housingFull) { const c = planCell('town', taken, cap); if (c) { taken.add('town:' + c.x + ':' + c.y); out.push(projectStep('town', c)); } }
       out.push(actionStep('wood', 'Bois des places (bois brut et quelques planches) : le garder en stock à portée des bourgs', 'Économie › Bilan par bien'));
       break;
     }

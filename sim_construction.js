@@ -104,8 +104,10 @@ const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
 const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' : 'de ') + GOODS[g].name.toLowerCase();
 
 const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine'];
+const DISTRICT_ONLY = ['town', 'police', 'dispensary', 'civil']; // lot BV4-11 : sur un territoire de district, c'est le district qui les bâtit
 function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
+  if (!(self && self.district) && DISTRICT_ONLY.includes(Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl))) { const dd = districtOf(c); if (dd) return `Territoire de « ${dd.name} » : c’est le district qui bâtit ici.`; }
   if (tpl.needsTech && !techDone(tpl.needsTech)) return `Il faut d’abord la recherche « ${TECHS[tpl.needsTech].name} » (${FACILITIES[TECHS[tpl.needsTech].type].name.toLowerCase()}).`;
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
   // Lot R8 : l'agence de la réserve stratégique (une seule, après le bureau du commerce) et ses entrepôts (un par bien, près du port, une fois l'agence bâtie)
@@ -675,7 +677,12 @@ function completeProject(p) {
   if (tpl && tpl.effect && tpl.effect.reserveAgency) { reserveState().agency = true; addLog('Agence de la réserve stratégique ouverte : la réserve peut acheter dès qu’un entrepôt de réserve est bâti pour un bien (Commerce › Stocks de l’État › Réserve stratégique).'); }
   if (tpl && tpl.effect && tpl.effect.reserveStore) { const g = tpl.effect.reserveStore; reserveState().stores.push({ good: g, x: p.x, y: p.y, depotId: p.depotId }); reserveGood(g); addLog(`Entrepôt de réserve ouvert en ${cellName(cellAt(p.x, p.y))} : ${fmt(reserveCapacityQ(g))} ${GOODS[g].unit} de ${GOODS[g].name.toLowerCase()} (${fmt(WAREHOUSE.capacityT)} t), réservé à l’État.`); }
   if (tpl && tpl.effect && tpl.effect.office && p.district) districtOpenOffice(p); // lot B : le service du district s'ouvre, son personnel est embauché
-  else if (tpl && tpl.effect && tpl.effect.office) { state.offices.push({ type: tpl.effect.office, x: p.x, y: p.y }); computeCoverage(); }
+  else if (tpl && tpl.effect && tpl.effect.office) {
+    const o = { type: tpl.effect.office, x: p.x, y: p.y }, dd = TRANSFERRED_OFFICES.includes(o.type) ? districtOf(cellAt(p.x, p.y)) : null;
+    state.offices.push(o);
+    if (dd) { districtTakeOffice(dd, o); districtStaffRecount(); addLog(`${dd.name} : reçoit de l’État ${districtTakenText([o])} à ${cellName(o)}, chantier de l’État fini sur son territoire.`); } // lot BV4-11
+    computeCoverage();
+  }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }
   if (tpl && tpl.effect && tpl.effect.office === 'borderPost') {
     const d = depotById(p.depotId), k = borderCountryOf(p);

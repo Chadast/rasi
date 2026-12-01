@@ -224,9 +224,11 @@ function updateDistricts() {
     const d = { id: state.nextId++, x: s.x, y: s.y, name: suggestDistrictName(d0 => d0, s), day: state.day, chief: makeLeader(true), naming: true };
     ensureDistrictFinance(d);
     state.districts.push(d);
+    const got = districtTakeStateServices(d); // lot BV4-11 : à sa naissance, le district reçoit les services de l'État sur son territoire
     state.namingDistrict = d.id; // le joueur nomme le district et son chef (fenêtre ; la partie se met en pause)
     const towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
     addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt(districtTerritory(d).size)} cases, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
+    if (got.length) addLog(`${d.name} : reçoit de l’État ${districtTakenText(got)} de son territoire ; ils sont désormais à la charge de sa caisse.`);
   }
 }
 // Une suggestion de nom de district (le joueur la change librement)
@@ -622,7 +624,7 @@ const DOSSIER_TYPES = {
   police: {
     ministry: 'interior',
     check() {
-      const c = state.cells.find(x => x.hamlet && x.coverage <= 0.5 && !state.offices.some(o => o.x === x.x && o.y === x.y));
+      const c = state.cells.find(x => x.hamlet && x.coverage <= 0.5 && !districtOf(x) && !state.offices.some(o => o.x === x.x && o.y === x.y)); // lot BV4-11 : pas sur un territoire de district
       if (!c) return null;
       return {
         title: `Hameau non administré en ${cellName(c)}`,
@@ -700,6 +702,7 @@ function decideDossier(id, choice) {
   }
   // Lot R10, partie 5 : une entreprise publique en perte depuis 6 mois : subventionner (accepter) ou réduire (refuser) ; reporter laisse le dossier
   if (d.type === 'entLoss' && choice !== 'postpone') return decideEntLoss(d, choice);
+  if (d.type === 'districtGrant' && choice !== 'postpone') return decideDistrictGrant(d, choice === 'accept'); // lot BV4-11 : dotation d'un bourg de district
   // Le camp d'un chantier fini : deux choix sans pénalité (garder ou démonter)
   if (d.type === 'camp' && choice !== 'postpone') {
     decideCamp(projectById(d.data.projectId), choice === 'accept');
