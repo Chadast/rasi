@@ -76,5 +76,6 @@ function setupCloud() {
   document.getElementById('online')?.addEventListener('click', openCloud);
   cloudListen();
   const back = cloudStart();
-  if (back) { toast('Connecté'); setTimeout(openCloud, 300); }
+  if (back === 'error') setTimeout(openCloud, 300); // lien expiré ou refusé : le volet dit quoi faire
+  else if (back) { toast('Connecté'); setTimeout(openCloud, 300); }
 }

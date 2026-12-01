@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 01/12/2026 · Quand le lien de connexion reçu par e-mail a expiré ou a déjà servi, le volet « En ligne » s'ouvre et dit de redemander un lien, au lieu de ne rien dire.
 - 01/12/2026 · Une route empierrée posée sur une piste existante ne fait plus planter la partie : elle attend son calcaire comme tout chantier.
 - 01/12/2026 · Les districts bâtissent eux-mêmes leurs bourgs quand une case de leur territoire est pleine, ou vous demandent au parapheur une dotation versée en six mois ; à leur naissance, ils reçoivent la police, les dispensaires et l'état civil de l'État sur leur territoire, avec un an de fonctionnement, et l'État ne bâtit plus ces bâtiments chez eux.
 - 01/12/2026 · Plus de port attitré : un contrat ou un accord part de tous les ports qui exportent le bien, d'abord de celui qui a le stock, et un port d'export ne se remplit plus de ce qu'il n'expédie pas ; le PIB compte une exportation à son prix de vente et se lit aussi à prix de 1860.

@@ -162,10 +162,20 @@ async function cloudRefresh() {
   } catch (e) { return false; }
 }
 async function cloudFresh() { if (cloud.session && cloud.session.expires - Date.now() < CLOUD.refreshMarginSeconds * 1000) await cloudRefresh(); }
-// Lien e-mail : la page s'ouvre avec #access_token=… ; on garde le jeton, on efface l'adresse
+// Lien e-mail : la page s'ouvre avec #access_token=… ; on garde le jeton, on efface l'adresse.
+// Lien refusé par Supabase (#error=…, par exemple otp_expired) : on rend 'error' et le volet « En ligne » dit quoi faire.
 function cloudReadHash() {
-  if (typeof location === 'undefined' || !location.hash || !/access_token=/.test(location.hash)) return false;
-  const p = new URLSearchParams(location.hash.slice(1)), a = p.get('access_token');
+  if (typeof location === 'undefined' || !location.hash) return false;
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get('error') || p.get('error_code')) {
+    cloud.authMsg = p.get('error_code') === 'otp_expired'
+      ? 'Le lien de connexion a expiré ou a déjà servi. Redemandez-en un, puis cliquez seulement sur le dernier e-mail reçu, une seule fois, dans l’heure.'
+      : 'La connexion par le lien a échoué. Redemandez un lien.';
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* rien */ }
+    return 'error';
+  }
+  if (!/access_token=/.test(location.hash)) return false;
+  const a = p.get('access_token');
   if (!a) return false;
   cloudSetSession(a, p.get('refresh_token') || '', Number(p.get('expires_in')) || 3600);
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* rien */ }
