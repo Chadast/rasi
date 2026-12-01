@@ -61,7 +61,8 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | BV4-6 | La recherche : les 18 arbres complets des bâtiments existants (165 recherches, dont 116 nouvelles), recherches de main-d'œuvre, d'élevage et de forêt, recherche du programme annuel lancée le 1er janvier | `docs/ARBRES_RECHERCHE.md` (validé par l'auteur le 30 novembre) | rien (fichiers séparés de BV4-2) | rien : lancé le 30 novembre |
 | BV4-7 | L'immigration par pays : départs selon l'écart de salaire, la guerre et la famine ; part captée par Rasi ; arrivées sur une promesse (le chômage peut monter) ; quais de passagers ; chaque pays voisin par son poste frontière ; réfugiés d'Aarin | `docs/V3_CHOIX_FONDATEURS.md` (modèle par pays validé en V3) et les décisions de l'auteur des 29 et 30 novembre | BV4-4 (sauvegarde) | rien : consigne écrite, lancé le 30 novembre avec BV4-5 (fichiers séparés) |
 | Districts A1 à D | Les districts deviennent une administration locale : territoire de 10 km coupé au fleuve, caisse, impôt sur le revenu (2 %), loyers des places, marchés bâtis par le district (A1) ; budget de septembre, dotation votée en octobre, emprunt (A2) ; état civil, police, dispensaire (B) ; cadastre local et impôt foncier à 10 % des loyers (C) ; pistes et entretien des voies (D). Pas un lot BV4 : la dernière mise à jour avant la V4 | décisions de l'auteur du 30 novembre (section « Districts ») | A1, puis A2, B, C, D à la suite (mêmes fichiers) | A1 et A2 : en ligne le 30 novembre ; B : lancé le 30 novembre ; C et D : consignes complètes, **en pause**, à faire avec la V4 la semaine prochaine (décision de l'auteur du 30 novembre) |
-| BV4-8 | Le parapheur refait : la pile à gauche (« À décider », « À lire »), la pièce comme une feuille avec la situation, les avis en marge et le visa ; notes du trimestre et Mandat en une pièce chacun ; une recommandation qui revient remplace l'ancienne au lieu de s'empiler | retour de l'auteur du 1er décembre (`docs/PARAPHEUR.md`) | Districts B | rien : lancé le 1er décembre |
+| BV4-8 | Le parapheur refait : la pile à gauche (« À décider », « À lire »), la pièce comme une feuille avec la situation, les avis en marge et le visa ; notes du trimestre et Mandat en une pièce chacun ; une recommandation qui revient remplace l'ancienne au lieu de s'empiler | retour de l'auteur du 1er décembre (`docs/PARAPHEUR.md`) | Districts B | fait, en ligne le 1er décembre (20261325) |
+| BV4-9 | Le parapheur devient l'onglet Parapheur du bureau du Gouverneur (plus d'écran à part), la feuille prend toute la largeur en deux colonnes, et les Alertes y entrent comme troisième partie de la pile, « À surveiller » | retour de l'auteur du 1er décembre | BV4-8 | rien : lancé le 1er décembre |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -1030,6 +1031,43 @@ Constat et maquette : `docs/PARAPHEUR.md`, « Retour du 1er décembre 2026 ». L
 - Une sauvegarde de la version 47 qui contient des doublons se charge, et la migration joue une fois, avec sa ligne au journal.
 - La partie jouée du lot T, avant (version 20261324) et après, se compare ligne à ligne : aucun écart n'est attendu, hors du nombre de recommandations.
 - Une partie sans joueur de 5 ans garde l'audit de la monnaie à 0.
+
+### BV4-9 — Le parapheur dans le bureau du Gouverneur, en grand, avec les alertes (retour de l'auteur du 1er décembre)
+
+L'auteur, après BV4-8 : « de base, le parapheur devait être dans le bureau du gouverneur, pas être quelque part en haut. Le parapheur est très mal placé actuellement. Ça te sort de la logique du jeu. » Il devait être un onglet du bureau, qui fond des onglets inutiles en quelque chose d'opérationnel. Il a choisi d'y fondre **les Alertes** (et seulement elles). Sur son écran (ThinkPad E15, 15,6 pouces, 1920 × 1080), « la fiche, même si elle est bien conçue, prend très peu d'espace ». La règle de `CLAUDE.md` s'applique : une page tient sur un écran, sans défiler. C'est un lot d'interface : aucune règle du jeu ne change, et l'état sauvegardé non plus.
+
+1. **Le parapheur est l'onglet « Parapheur » du bureau du Gouverneur** (`governorSummary`, `parapheurPageHtml`, `ui_bureaux.js`).
+   - L'onglet montre le parapheur lui-même, dans la zone du bureau : la liste des bureaux à gauche et l'en-tête du Gouverneur, avec sa bannière, restent visibles.
+   - L'écran plein à part (`#parapheur`, `paraOpen`, `paraClose`, « Fermer (Échap) ») disparaît, ainsi que le résumé et le bouton « Ouvrir le parapheur ».
+   - Le bouton du haut, « Parapheur · N pièces », reste : il ouvre Gouverneur › Parapheur.
+   - L'arrêt du 22 sur les concessions (`paraStopOn`) ouvre ce même onglet, sur la pièce.
+   - Les liens qui menaient à Gouverneur › Alertes mènent au Parapheur.
+   - ← → passent d'une ligne de la pile à l'autre quand l'onglet est affiché, jamais pendant une saisie.
+2. **Toute la largeur.** Pile et feuille occupent la zone du bureau, sur la hauteur de la fenêtre ; la pile et la feuille défilent chacune à part, jamais la page.
+   - La feuille n'est plus limitée à 680 px.
+   - Quand la zone fait au moins 1 000 px, la feuille a deux colonnes : à gauche (environ 60 %), le texte, les faits, la situation et les tableaux (concessions, Mandat, notes) ; à droite, les avis, puis le visa (proposition, boutons, lien, ◀ ▶).
+   - En dessous de 1 000 px, une seule colonne.
+   - La liasse des notes garde ses cartes côte à côte, sur toute la largeur de la feuille.
+3. **« À surveiller » : les alertes deviennent la troisième partie de la pile**, entre « À décider » et « À lire ». L'onglet « Alertes » disparaît.
+   - Trois groupes, selon le niveau (`ALERT_LEVELS` : Urgent, À surveiller, Information). Chaque ligne est une alerte telle que `computeAlerts` la donne aujourd'hui, déjà regroupée par cause. Le groupe « Information » est replié au départ.
+   - Un clic ouvre l'alerte sur la feuille : le tampon de son niveau, son texte, le lien vers la page où agir (celui d'`alertLink`) et « Masquer un mois » (la même action `mute-alert`).
+   - Une alerte n'est pas une pièce : pas de numéro, pas d'archive. Le compte du bouton du haut ne compte que les pièces, comme aujourd'hui.
+4. Les autres onglets du Gouverneur restent : Mission de prospection, Offres rapportées par les missions, Mandat, Journal officiel, Archives. Le Parapheur vient en premier.
+5. **Téléphone** (sous 900 px) : comme aujourd'hui, la pile au-dessus de la feuille, repliée, et rien ne déborde.
+
+**Hors de ce lot** : les autres onglets, la page Mandat, les rapports périodiques, le contenu des alertes, l'audit de production d'un bien.
+
+**Fichiers** : `ui_bureaux.js` (bureau du Gouverneur, alertes) ; `ui_parapheur.js` ; `ui_actions.js` (raccourcis, clics) ; `index.html` (la feuille de style du parapheur, le bouton du haut et la balise `#parapheur`) ; `ui_dialogs.js` ou le fichier de `render` si l'appel à `renderParapheur` y change ; `sim_alerts.js` et `sim_parapheur.js`, seulement pour les liens vers les Alertes ; `docs/REGLES_DU_JEU.md` (« Le parapheur du Gouverneur », « Alertes par cause ») ; `docs/BILAN_MAJ.md` ; `docs/CARTE_DU_CODE.md`.
+
+**Vérifier**
+- À 1536 × 730 (l'écran de l'auteur, à 125 %) puis à 1280 × 650, une capture de Gouverneur › Parapheur pour : une recommandation, un dossier avec carte, une licence, les concessions du mois, la liasse des notes, le Mandat, une alerte de chaque niveau. Rien ne fait défiler la page, et la feuille remplit la largeur.
+- Le bouton du haut et l'arrêt du 22 ouvrent l'onglet, sur la bonne pièce.
+- Chaque décision et « Lu » marchent comme avant.
+- « Masquer un mois » retire l'alerte de la pile.
+- ← → parcourent la pile, mais pas dans un champ de saisie.
+- À 375 px de large, rien ne déborde.
+- La partie du lot T, avant et après, se compare ligne à ligne. Seul le nombre de pages peut changer (l'onglet Alertes disparaît) : le dire.
+- Une partie sans joueur de 5 ans garde l'audit à 0.
 
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
