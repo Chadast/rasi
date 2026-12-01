@@ -94,9 +94,9 @@ function enterpriseSheetHtml(only) {
       const wanted = fxS('entDoctrine') === 'mixte' // doctrine mixte : l'entreprise décide de l'effectif, l'État ne fixe que le plancher
         ? Object.keys(def.max).map(q => `${q} ${fmtP(f.wanted[q] || 0)} <small>/ ${fmtP(maxOf(f, q))}</small>`).join(' ') + ' <small>(l’entreprise décide)</small>'
         : Object.keys(def.max).map(q => `${q} <input type="text" inputmode="numeric" value="${f.wanted[q] || 0}" data-staff="${f.id}" data-q="${q}" class="small" title="Tapez un effectif, puis Entrée"> <small>/ ${fmtP(maxOf(f, q))}</small>`).join(' ')
-          // En effectif fixe, le joueur règle aussi les contremaîtres (Q) ; en automatique, le site les appelle seul quand ils valent leur salaire
-          + (def.max.Q === undefined && staffMode(f) === 'fixed' ? ' ' + (maxOf(f, 'Q') > 0
-            ? `Q <input type="text" inputmode="numeric" value="${f.wanted.Q || 0}" data-staff="${f.id}" data-q="Q" class="small" title="Contremaîtres : chacun encadre ${fmt(FOREMAN.span)} N au-delà des ${fmt(FOREMAN.free)} premiers ; tapez un nombre, puis Entrée"> <small>/ ${fmtP(maxOf(f, 'Q'))} contremaître${maxOf(f, 'Q') > 1 ? 's' : ''}</small>`
+          // En effectif fixe, les contremaîtres (Q) suivent les N, assez pour les encadrer tous (correctif du 1er décembre) ; en automatique, le site les appelle seul quand ils valent leur salaire
+          + (foremenFollow(f) ? ' ' + (maxOf(f, 'Q') > 0
+            ? `<span title="Contremaîtres : chacun encadre ${fmt(FOREMAN.span)} N au-delà des ${fmt(FOREMAN.free)} premiers ; leur nombre suit les N">Q ${fmtP(foremenFor(f, f.wanted.N || 0))} <small>/ ${fmtP(maxOf(f, 'Q'))} contremaître${maxOf(f, 'Q') > 1 ? 's' : ''} (suivent les N)</small></span>`
             : `<small>Q : aucun poste de contremaître (${fmt(FOREMAN.free)} N au plus)</small>`) : '')
           + ` ${button('staff-max', 'maximum', `data-id="${f.id}"`)}`;
       const present = `${fmtP(f.workers.N || 0)} N` + (f.wanted.Q || f.workers.Q ? ` · ${fmtP(f.workers.Q || 0)} / ${fmtP(f.wanted.Q || 0)} contremaître${(f.wanted.Q || 0) > 1 ? 's' : ''} (Q)` : '') + (unsupervised(f) > 0 ? `<br><span class="stamp">${fmtP(unsupervised(f))} N sans contremaître : −${fmt(Math.min(FOREMAN.floor, FOREMAN.lossPerN * unsupervised(f)) * 100)} %</span>` : '');

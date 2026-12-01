@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 01/12/2026 · En État entrepreneur, les contremaîtres (Q) suivent les ouvriers : chaque site public en effectif fixe embauche assez de Q pour encadrer tous ses N (60 N, 2 Q), sans case à régler ; les palmeraies publiques ne perdent plus la moitié de leur production.
 - 01/12/2026 · Quand le lien de connexion reçu par e-mail a expiré ou a déjà servi, le volet « En ligne » s'ouvre et dit de redemander un lien, au lieu de ne rien dire.
 - 01/12/2026 · Une route empierrée posée sur une piste existante ne fait plus planter la partie : elle attend son calcaire comme tout chantier.
 - 01/12/2026 · Les districts bâtissent eux-mêmes leurs bourgs quand une case de leur territoire est pleine, ou vous demandent au parapheur une dotation versée en six mois ; à leur naissance, ils reçoivent la police, les dispensaires et l'état civil de l'État sur leur territoire, avec un an de fonctionnement, et l'État ne bâtit plus ces bâtiments chez eux.

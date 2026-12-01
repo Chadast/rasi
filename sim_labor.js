@@ -294,8 +294,8 @@ function trainingWeek() {
 // ================= Encadrement (lot R6) =================
 // Les sites n'emploient plus de Q en permanence : chaque mois, chaque site en effectif automatique (public ou privé) appelle autant de contremaîtres
 // que valent leur salaire : le k-ième Q est appelé si la production qu'il fait gagner, au prix du marché, dépasse un salaire Q. Les contremaîtres
-// se pourvoient parmi les Q libres, sinon le poste reste vacant (il compte pour la formation). En effectif fixe (État entrepreneur), le joueur
-// règle lui-même les contremaîtres de chaque site (correctif du 24 novembre) : le calcul mensuel n'y touche plus.
+// se pourvoient parmi les Q libres, sinon le poste reste vacant (il compte pour la formation). En effectif fixe (État entrepreneur), les contremaîtres
+// suivent les N chaque semaine, assez pour les encadrer tous (foremenFor, sim_production.js ; correctif du 1er décembre) : le calcul mensuel n'y touche pas.
 // Valeur mensuelle de la production d'un site à l'effectif N voulu, sans effet d'encadrement : sortie au prix du marché, moins les intrants d'un atelier
 function siteValueMonth(f) {
   const def = FACILITIES[f.type], n = f.wanted.N || 0;

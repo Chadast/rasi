@@ -326,6 +326,7 @@ function setupUi() {
     if (e.target.dataset.staff) {
       const f = facilityById(Number(e.target.dataset.staff)), q = e.target.dataset.q;
       f.wanted[q] = clamp(Math.floor(Number(e.target.value) || 0), 0, maxOf(f, q));
+      if (foremenFollow(f)) f.wanted.Q = foremenFor(f, f.wanted.N || 0); // les contremaîtres suivent les N
       e.target.blur();
       render();
       return;

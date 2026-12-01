@@ -657,6 +657,7 @@ function setSitesStaff(ids, n) {
     if (!f || f.firm) continue;
     if (mixte) f.staffMin = Math.min(want, staffFloorMax(f));
     else if (maxOf(f, 'N') > 0) f.wanted.N = clamp(want, 0, maxOf(f, 'N'));
+    if (foremenFollow(f)) f.wanted.Q = foremenFor(f, f.wanted.N || 0); // les contremaîtres suivent les N (correctif du 1er décembre)
   }
 }
 // ================= Journal de caisse des entreprises publiques =================

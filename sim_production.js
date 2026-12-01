@@ -30,6 +30,9 @@ const supervisionFactor = (n, q) => n < 1 ? 1
   : 1 + FOREMAN.bonus * Math.min(1, q * FOREMAN.span / n) - Math.min(FOREMAN.floor, FOREMAN.lossPerN * Math.max(0, n - FOREMAN.free - q * FOREMAN.span));
 const foremanFactor = f => supervisionFactor(f.workers.N || 0, f.workers.Q || 0);
 const unsupervised = f => Math.max(0, (f.workers.N || 0) - FOREMAN.free - (f.workers.Q || 0) * FOREMAN.span);
+// Correctif du 1er décembre : en effectif fixe (État entrepreneur), les contremaîtres suivent les N, assez pour les encadrer tous
+const foremenFor = (f, n) => Math.min(maxOf(f, 'Q'), Math.max(0, Math.ceil((n - FOREMAN.free) / FOREMAN.span - 1e-9)));
+const foremenFollow = f => FACILITIES[f.type].max.Q === undefined && !f.firm && staffMode(f) === 'fixed';
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
 // Postes d'un site à un niveau donné, avant le plafond de la terre
 // Lot BV4-6 : les recherches de main-d'œuvre divisent les postes N du site par leur facteur (laborFactor, au rendement de la pratique) ;
@@ -462,7 +465,10 @@ function produce() {
     for (const q of staffKeys(def)) {
       // Lot BV4-6 : une recherche de main-d'œuvre baisse le maximum du site ; l'effectif voulu suit, les ouvriers en trop redeviennent libres
       if (laborFactor(f) > 1 && (f.wanted[q] || 0) > maxOf(f, q)) f.wanted[q] = maxOf(f, q);
-      const want = Math.floor((f.wanted[q] || 0) * workShare + 1e-9);
+      // Effectif fixe : les postes de contremaître suivent les N voulus ; on n'en embauche pas plus que n'en demandent les N présents
+      if (q === 'Q' && foremenFollow(f)) f.wanted.Q = foremenFor(f, f.wanted.N || 0);
+      let want = Math.floor((f.wanted[q] || 0) * workShare + 1e-9);
+      if (q === 'Q' && foremenFollow(f)) want = Math.min(want, foremenFor(f, f.workers.N || 0));
       f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(want, maxOf(f, q), free[q] || 0)) + 1e-9);
       free[q] -= f.workers[q];
       state.facilityWorkers[q] += f.workers[q];

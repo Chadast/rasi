@@ -1183,7 +1183,7 @@ Deuxième suite (sauvegarde chargée dans le jeu et interrogée) :
     - Les districts bâtissent eux-mêmes leurs bourgs ; sinon, avoir des districts ne sert à rien.
     - La police et les dispensaires de l'État qui sont sur le territoire d'un district lui sont transférés quand le bâtiment du district est construit : l'État central ne garde rien.
     - Aujourd'hui, le district ne bâtit marchés et services que là où ceux de l'État manquent, et les bureaux de l'État restent à l'État (lot B).
-16. **L'emploi des contremaîtres (Q) n'est pas automatique** (l'auteur : « un dernier défaut est la non-automatisation de l'emploi des Q »).
+16. **L'emploi des contremaîtres (Q) n'est pas automatique** (l'auteur : « un dernier défaut est la non-automatisation de l'emploi des Q »). **Fait, en ligne le 1er décembre (20261328)** : la proposition ci-dessous, acceptée par l'auteur (« Oui, corrige »).
     - En effectif fixe (État entrepreneur), le joueur règle à la main les Q de chaque site, et le calcul mensuel n'y touche pas (`foremenMonth`, `sim_labor.js`, correctif du 24 novembre). Quand un site grandit par niveaux, ses Q ne suivent pas.
     - Sur la sauvegarde d'avril 1870 : 6 palmeraies publiques de 60 N sans aucun Q perdent 50 % de leur production (le plancher de `FOREMAN`) ; 2 exploitations forestières de 55 N avec 1 Q perdent 15 % ; 10 fermes publiques perdent de 1 à 7 % ; 3 huileries 2 %.
     - Proposition (session maîtresse) : en effectif fixe, le joueur règle les N et les Q suivent seuls, assez pour encadrer tous les N (`ceil((N − 10) / 30)`, dans la limite du site), à chaque mois et à chaque changement d'effectif. Faute de Q libres, le poste reste vacant (règle actuelle). L'effectif automatique garde son calcul (un Q s'il vaut son salaire).
