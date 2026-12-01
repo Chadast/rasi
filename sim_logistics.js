@@ -255,17 +255,27 @@ function stockTargets() {
   // Contrats de vente : le volume d'un mois est acheminé des entrepôts vers le port (par mer) ou le poste frontière (par terre),
   // jamais importé pour être revendu
   const border = borderDepot();
+  // Ce que les autres ports d'export du bien ont déjà en stock part de là : il vient en déduction du volume à acheminer (une seule fois par bien)
+  const portStockUsed = {};
+  const onOtherPorts = (g, at, q) => {
+    const other = exportPorts(g).filter(d => d.id !== at.id).reduce((t, d) => t + freeStockLogi(d, g), 0), use = Math.min(q, Math.max(0, other - (portStockUsed[g] || 0)));
+    portStockUsed[g] = (portStockUsed[g] || 0) + use;
+    return q - use;
+  };
   for (const c of state.contracts) {
-    const at = ROUTES[c.partner].mode === 'land' ? border : exportPort(c.good);
-    if (at) { add(at, c.good, c.monthly, null, false, true); if (tripFoodPerHead(c.good, c.partner) > 0) add(at, 'food', c.monthly * tripFoodPerHead(c.good, c.partner), null, false, true); } // les bœufs arrivent au port avec leurs vivres de voyage (R5b)
+    const sea = ROUTES[c.partner].mode !== 'land';
+    const at = sea ? exportPort(c.good, c.monthly) : border;
+    const q = at && sea ? onOtherPorts(c.good, at, c.monthly) : c.monthly;
+    if (at) { add(at, c.good, q, null, false, true); if (tripFoodPerHead(c.good, c.partner) > 0) add(at, 'food', q * tripFoodPerHead(c.good, c.partner), null, false, true); } // les bœufs arrivent au port avec leurs vivres de voyage (R5b)
   }
   // Accords commerciaux : l'excédent par rapport à la demande intérieure part seul vers le pays qui achète
   const surplusLeft = {};
   for (const x of agreementSales()) {
     if (!(x.good in surplusLeft)) surplusLeft[x.good] = Math.min(nationalSurplus(x.good, [...targets.values()]), exportSupply(x.good, x.price));
     const q = Math.min(surplusLeft[x.good], x.left);
-    const at = x.sea ? exportPort(x.good) : border;
-    if (at && q > 0.5) { add(at, x.good, q, null, false, true); surplusLeft[x.good] -= q; if (tripFoodPerHead(x.good, x.a.country) > 0) add(at, 'food', q * tripFoodPerHead(x.good, x.a.country), null, false, true); }
+    const at = x.sea ? exportPort(x.good, Number.isFinite(x.left) ? x.left : 1) : border;
+    const qa = at && x.sea ? onOtherPorts(x.good, at, q) : q;
+    if (at && q > 0.5) { if (qa > 0) add(at, x.good, qa, null, false, true); surplusLeft[x.good] -= q; if (qa > 0 && tripFoodPerHead(x.good, x.a.country) > 0) add(at, 'food', qa * tripFoodPerHead(x.good, x.a.country), null, false, true); }
   }
   return [...targets.values()];
 }
@@ -430,14 +440,55 @@ function logistics() {
 // 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai
 // Prix FOB : ce que l'acheteur paierait ailleurs (prix mondial et son fret habituel), moins le fret depuis Rasi
 const exportPrice = (g, partner) => (GOODS[g].importPrice + (EXPORT.refFreightPerTon - ROUTES[partner].freightPerTon) * GOODS[g].tons) * (ROUTES[partner].transit ? 1 - transitFee() : 1);
-// Le port d'où part un export par mer : un port d'export de ce bien, sinon un port polyvalent, sinon n'importe quel port ;
-// le plus proche du site qui produit le plus de ce bien
-function exportPort(g) {
-  const f = state.facilities.filter(x => FACILITIES[x.type].output === g).sort((a, b) => b.lastOutput - a.lastOutput)[0];
-  // Un port d'export de ce bien ; sinon un port d'export ; sinon un polyvalent ; un port d'import n'expédie jamais
+// Les ports d'où part un export par mer : tous les ports d'export de ce bien, sinon tous les ports d'export, sinon tous les polyvalents ;
+// un port d'import n'expédie jamais. Il n'y a pas de port attitré : un contrat ou un accord part de chacun d'eux, dans la limite de son quai.
+function exportPorts(g) {
   const all = allPorts(), ded = all.filter(P => exportsGood(P, g)), exp = all.filter(P => vocationOf(P) === 'export'), mixed = all.filter(P => vocationOf(P) === 'mixed');
-  const list = ded.length ? ded : exp.length ? exp : mixed;
-  return list.length ? depotById(nearestPort(f ? depotById(f.depotId) : portDepot(), list).depotId) : null;
+  return (ded.length ? ded : exp.length ? exp : mixed).map(P => depotById(P.depotId));
+}
+// Le port où l'on achemine le volume d'un mois (qty) : le port d'export du bien le plus proche du plus gros stock libre du bien,
+// jamais un port plein (sauf si tous le sont) ; sans stock, le plus proche du site qui produit le plus
+function exportPort(g, qty = 1) {
+  const ports = exportPorts(g);
+  if (!ports.length) return null;
+  let site = null, best = 0;
+  for (const d of state.depots) { if (d.mobile) continue; const q = freeStockLogi(d, g); if (q > best) { best = q; site = d; } }
+  if (!site) { const f = state.facilities.filter(x => FACILITIES[x.type].output === g).sort((a, b) => b.lastOutput - a.lastOutput)[0]; site = f ? depotById(f.depotId) : portDepot(); }
+  const roomy = ports.filter(d => freeSpace(d) >= Math.max(1, qty) * GOODS[g].tons), list = roomy.length ? roomy : ports;
+  return list.slice().sort((a, b) => cartDays(cellOf(a), cellOf(site)) - cartDays(cellOf(b), cellOf(site)))[0];
+}
+// Ce que les contrats et accords par mer d'un bien feront partir dans les 4 semaines qui viennent (en unités) ; une ligne d'accord sans
+// plafond compte ce que les producteurs ont à vendre, au plus quatre semaines de quai
+function exportPlan4(g) {
+  let q = 0;
+  for (const c of state.contracts) if (c.good === g && ROUTES[c.partner].mode === 'sea' && c.endDay > state.day) q += c.monthly / WEEKS_PER_MONTH * 4;
+  for (const x of agreementSales()) if (x.good === g && x.sea) q += Number.isFinite(x.left) ? x.left : Math.min(exportSupply(g, x.price), exportPorts(g).reduce((t, d) => t + quayCapacity(portOf(d.id)), 0) * 4 / GOODS[g].tons);
+  return q;
+}
+// La place (t) que les ports d'export d'un bien offrent à la production : le plan de 4 semaines moins leur stock et ce qui arrive
+const exportIntake = g => Math.max(0, exportPlan4(g) - exportPorts(g).reduce((t, d) => t + (d.stock[g] || 0) + incomingTo(d, g), 0)) * GOODS[g].tons;
+// Charge un bien sur les ports d'export, d'abord celui qui a le plus de stock libre, chacun dans la limite de son quai restant.
+// Rend ce qui part de chaque port (le stock et le quai sont déjà débités) et les motifs des ports qui avaient du stock sans pouvoir expédier.
+function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
+  const tf = tripFoodPerHead(g, partner), unitT = unitTonsOf(g, partner), sea = ROUTES[partner].mode === 'sea', parts = [], notes = [];
+  let left = wanted;
+  for (const from of ports.slice().sort((a, b) => free(b) - free(a))) {
+    if (left < 0.5) break;
+    const avail = free(from);
+    if (avail < 0.5) continue;
+    const quay = sea ? (quayLeft[from.id] ?? 0) / unitT : Infinity, foodFree = tf > 0 ? Math.max(0, (from.stock.food || 0) - foodKeep(from) - promisedFrom(from, 'food')) : Infinity;
+    const q = Math.min(left, avail, quay, tf > 0 ? foodFree / tf : Infinity);
+    if (q < 0.5) {
+      if (quay < 0.5) notes.push(`quai de ${from.name} saturé cette semaine (${cargo(g, avail)} en stock là-bas)`);
+      else notes.push(`${from.name} : manque ${cargo('food', Math.max(1, Math.ceil(Math.min(left, avail) * tf - foodFree)))} pour la traversée (${fmt(CATTLE_TRIP.foodKgPerDay)} kg par tête et par jour, ${fmt(ROUTES[partner].weeks * 7)} jours)`);
+      continue;
+    }
+    from.stock[g] -= q;
+    if (sea) { quayLeft[from.id] -= q * unitT; state.quayLoaded[from.id] = (state.quayLoaded[from.id] || 0) + q * unitT; }
+    parts.push({ from, qty: q });
+    left -= q;
+  }
+  return { parts, notes };
 }
 const exportDutyRate = g => TRADE_TAX.exportDutyGoods.includes(g) ? TRADE_TAX.exportDuty : 0;
 
@@ -452,38 +503,37 @@ function exportSurplus(held, heldAll = held, targets = []) {
     c.lastQty = 0;
     c.lastRevenue = 0;
     c.reason = null;
-    const from = ROUTES[c.partner].mode === 'sea' ? exportPort(g) : entryDepot(c.partner);
-    if (!from) { c.reason = ROUTES[c.partner].mode === 'sea' ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
+    const sea = ROUTES[c.partner].mode === 'sea';
+    const ports = sea ? exportPorts(g) : [entryDepot(c.partner)].filter(Boolean);
+    if (!ports.length) { c.reason = sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
+    const main = sea ? exportPort(g, c.monthly) : ports[0]; // le port où l'on achemine le volume du mois
+    c.fromId = main.id;
+    c.sentFrom = [];
     const price = c.price ?? exportPrice(g, c.partner);
     if (price <= 0) { c.reason = `invendable : le fret depuis Rasi (${fmt(ROUTES[c.partner].freightPerTon * GOODS[g].tons)}) dépasse ce que l’acheteur paie`; continue; }
-    const keep = (held[from.id + ':' + g] || 0) + promisedFrom(from, g);
-    const surplus = (from.stock[g] || 0) - keep;
-    const sea = ROUTES[c.partner].mode === 'sea';
-    const pid = from.id;
     const owned = exportSupply(g);
     // Rattrapage et avance : le plafond hebdomadaire n'est jamais sous le rythme normal (monthly ÷ semaines), mais s'il reste
     // du retard sur le mois (semaines manquées), on peut rattraper jusqu'au reste du mois exigé en une seule semaine, et même
     // l'expédier d'avance si le stock le permet.
     const weekPace = c.monthly / WEEKS_PER_MONTH, catchUp = Math.max(0, requiredVolume(c) - (c.monthDelivered || 0));
     // Lot R5b : les bêtes partent avec leurs vivres de voyage, pris au port ; sans eux, elles ne partent pas
-    const tf = tripFoodPerHead(g, c.partner), unitT = unitTonsOf(g, c.partner), foodFree = tf > 0 ? Math.max(0, (from.stock.food || 0) - (held[from.id + ':food'] || 0) - promisedFrom(from, 'food')) : Infinity;
-    const wanted = Math.min(surplus, owned, Math.max(weekPace, catchUp), sea ? (quayLeft[pid] ?? 0) / unitT : Infinity);
-    const qty = Math.min(wanted, tf > 0 ? foodFree / tf : Infinity);
-    c.fromId = from.id;
+    const wanted = Math.min(owned, Math.max(weekPace, catchUp));
+    const free = d => (d.stock[g] || 0) - (held[d.id + ':' + g] || 0) - promisedFrom(d, g);
+    const load = loadFromPorts(g, c.partner, ports, wanted, free, d => held[d.id + ':food'] || 0, quayLeft);
+    const qty = load.parts.reduce((t, x) => t + x.qty, 0);
     if (qty < 0.5) {
-      c.reason = owned < 0.5 ? sndNoExport(g)
-        : surplus < 0.5 ? contractShortReason(c, from, held) : wanted >= 0.5 && tf > 0 ? `manque ${cargo('food', Math.max(1, Math.ceil(wanted * tf - foodFree)))} pour la traversée (${fmt(CATTLE_TRIP.foodKgPerDay)} kg par tête et par jour, ${fmt(ROUTES[c.partner].weeks * 7)} jours)` : 'quai occupé par les déchargements cette semaine';
+      c.reason = owned < 0.5 ? sndNoExport(g) : load.notes.length ? load.notes.join(' ; ') : contractShortReason(c, main, held);
       continue;
     }
-    from.stock[g] -= qty;
-    if (sea) { quayLeft[pid] -= qty * unitT; state.quayLoaded[pid] = (state.quayLoaded[pid] || 0) + qty * unitT; }
+    c.fromId = load.parts[0].from.id;
+    c.sentFrom = load.parts.map(x => ({ id: x.from.id, qty: x.qty }));
     c.lastQty = qty;
     c.total += qty;
     c.monthDelivered = (c.monthDelivered || 0) + qty;
     c.lastRevenue = qty * price;
     const gl = c.guaranteeLoan && (state.loans || []).find(l => l.id === c.guaranteeLoan && l.stage === 9 && l.arrears > 0);
     if (gl) { const k = Math.min(gl.arrears, c.lastRevenue); gl.arrears -= k; flow('guaranteeSeized', k); extOut('guarantee', k); } // le prêteur se paie sur la vente
-    sellExport(g, qty, price, false, c.partner, from);
+    for (const x of load.parts) sellExport(g, x.qty, price, false, c.partner, x.from);
   }
   // Accords commerciaux : l'excédent part chaque semaine, au prix de l'accord, dans la limite du plafond et du quai
   state.agreementSold = state.agreementSold || {};
@@ -498,38 +548,39 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const first = state.prices && state.prices[g] && marketPrice(g) < x.price;
     if (!(g in surplusLeft)) surplusLeft[g] = first ? Infinity : nationalSurplus(g, targets);
     if (surplusLeft[g] < 0.5) { rec.reason = 'pas d’excédent : la demande intérieure (chantiers, ateliers, réserves' + (householdKeep(g) ? ', vivres des ménages' : '') + ') prend tout'; continue; }
-    const from = x.sea ? exportPort(g) : borderDepot();
-    if (!from) { rec.reason = x.sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais' : 'route de terre fermée : il faut un poste frontière'; continue; }
-    const avail = (from.stock[g] || 0) - ((first ? held : heldAll)[from.id + ':' + g] || 0) - promisedFrom(from, g);
+    const border = x.sea ? null : borderDepot();
+    const ports = x.sea ? exportPorts(g) : [border].filter(Boolean);
+    if (!ports.length) { rec.reason = x.sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais' : 'route de terre fermée : il faut un poste frontière'; continue; }
+    const main = x.sea ? exportPort(g, Number.isFinite(x.left) ? x.left : 1) : ports[0]; // le port où l'on achemine l'excédent
     const owned = exportSupply(g, x.price);
     if (owned < 0.5) {
       rec.reason = exportableStock(g) >= 0.5 ? `prix de l’accord (${fmt(x.price)}) sous le coût de revient des producteurs : rien n’est vendu à perte`
         : sndNoExport(g);
       continue;
     }
-    const tf = tripFoodPerHead(g, x.a.country), unitT = unitTonsOf(g, x.a.country), foodFree = tf > 0 ? Math.max(0, (from.stock.food || 0) - (heldAll[from.id + ':food'] || 0) - promisedFrom(from, 'food')) : Infinity;
-    const wanted = Math.min(avail, owned, surplusLeft[g], x.left, x.sea ? (quayLeft[from.id] ?? 0) / unitT : Infinity);
-    const qty = Math.min(wanted, tf > 0 ? foodFree / tf : Infinity);
+    const wanted = Math.min(owned, surplusLeft[g], x.left);
+    const free = d => (d.stock[g] || 0) - ((first ? held : heldAll)[d.id + ':' + g] || 0) - promisedFrom(d, g);
+    const load = loadFromPorts(g, x.a.country, ports, wanted, free, d => heldAll[d.id + ':food'] || 0, quayLeft);
+    const qty = load.parts.reduce((t, p) => t + p.qty, 0);
     if (qty < 0.5) {
-      const enRoute = sumQty(state.transports, o => o.to === from.id && o.good === g);
-      rec.reason = avail < 0.5 ? (enRoute > 0.5 ? `${cargo(g, enRoute)} en route vers ${from.name}` : `excédent pas encore acheminé vers ${from.name}`) : wanted >= 0.5 && tf > 0 ? `manque ${cargo('food', Math.max(1, Math.ceil(wanted * tf - foodFree)))} pour la traversée` : 'quai occupé par les déchargements cette semaine';
+      const enRoute = sumQty(state.transports, o => o.to === main.id && o.good === g);
+      rec.reason = load.notes.length ? load.notes.join(' ; ') : enRoute > 0.5 ? `${cargo(g, enRoute)} en route vers ${main.name}` : `excédent pas encore acheminé vers ${main.name}`;
       continue;
     }
-    from.stock[g] -= qty;
-    if (x.sea) { quayLeft[from.id] -= qty * unitT; state.quayLoaded[from.id] = (state.quayLoaded[from.id] || 0) + qty * unitT; }
     surplusLeft[g] -= qty;
     rec.qty = qty;
     rec.revenue = qty * x.price;
+    rec.from = load.parts.map(p => ({ id: p.from.id, qty: p.qty }));
     state.agreementSold[x.key] = (state.agreementSold[x.key] || 0) + qty;
     const rev = (state.agreementRevenue = state.agreementRevenue || {});
     rev[x.key] = (rev[x.key] || 0) + qty * x.price;
     // Notification : la première vente d'une ligne d'accord
     if (!x.l.started) {
       x.l.started = true;
-      addLog(`Accord avec ${MARKETS[x.a.country].name} : l’excédent de ${GOODS[g].name.toLowerCase()} part désormais automatiquement (${cargo(g, qty)} cette semaine, à ${fmt(x.price)} l’unité, depuis ${from.name}).`);
+      addLog(`Accord avec ${MARKETS[x.a.country].name} : l’excédent de ${GOODS[g].name.toLowerCase()} part désormais automatiquement (${cargo(g, qty)} cette semaine, à ${fmt(x.price)} l’unité, depuis ${load.parts.map(p => p.from.name).join(', ')}).`);
       toast(`Vente sous accord : ${GOODS[g].name.toLowerCase()} vers ${MARKETS[x.a.country].name}`);
     }
-    sellExport(g, qty, x.price, true, x.a.country, from);
+    for (const p of load.parts) sellExport(g, p.qty, x.price, true, x.a.country, p.from);
   }
 }
 // Une vente à l'étranger : le vendeur est l'entreprise qui a produit ce bien (son invendu), sinon la Société de distribution
@@ -561,6 +612,7 @@ function sellExport(g, qty, price, floor = false, partner = null, from = null) {
       const tf = from ? tripFoodPerHead(g, partner) : 0;
       if (tf > 0) { const fu = Math.min(take * tf, from.stock.food || 0); from.stock.food -= fu; gflow('food', 'trip', fu); entCost(ent, 'inputs', buyGoods('food', fu, from, ent)); }
       entSale(ent, take * price - take / qty * duty);
+      { const gap = take * (price - marketPrice(g)); flow('exportGap', gap); if (Object.values(state.enterprises).includes(ent)) flow('exportGapPub', gap); } // PIB : l'écart entre le prix de vente (droit de sortie à part, il est dans les impôts) et le prix intérieur compté à la production
       fromEnt += take;
     }
     // L'or n'entre que pour ce qui a réellement un vendeur : le producteur encaisse, le droit de sortie va au Trésor

@@ -199,6 +199,6 @@ function updateRoad(r) {
 // - logement : loyers payés par les ménages ;
 // - impôts sur les produits : douane et droit de sortie (passage du prix de base au prix du marché).
 const GDP_PARTS = { production: 'Sites de production (primaire et secondaire)', independents: 'Indépendants', construction: 'Construction', publicServices: 'Services publics',
-  trade: 'Commerce', transport: 'Transport privé (charroi, cabotage)', housing: 'Logement', taxes: 'Impôts sur les produits' };
+  trade: 'Commerce', transport: 'Transport privé (charroi, cabotage)', housing: 'Logement', exportGap: 'Exportations au-dessus du prix intérieur', taxes: 'Impôts sur les produits' };
 const GDP_INCOME = { wages: 'Salaires reçus', mixed: 'Revenu des indépendants (en nature et en monnaie)', surplus: 'Excédent des entreprises',
   margins: 'Marges des commerçants et de la Société', rents: 'Loyers et services privés', taxes: 'Impôts sur les produits' };

@@ -446,12 +446,13 @@ function gdpWeek() {
     trade: (hh.traderMargin || 0) + sndMargin,
     transport: Math.max(0, services - rent) + (state.snt && state.snt.lastWeek ? state.snt.lastWeek.revenue : 0),
     housing: rent,
+    exportGap: F.exportGap || 0, // une exportation vendue plus (ou moins) cher que le prix intérieur compté à la production
     taxes,
   };
   const income = {
     wages: F.hh_wages || 0,
     mixed: indep,
-    surplus: prod.reduce((t, e) => t + va(e) - (e.week.wages || 0), 0) + (state.snt && state.snt.lastWeek ? state.snt.lastWeek.revenue - state.snt.lastWeek.wages : 0),
+    surplus: prod.reduce((t, e) => t + va(e) - (e.week.wages || 0), 0) + (F.exportGap || 0) + (state.snt && state.snt.lastWeek ? state.snt.lastWeek.revenue - state.snt.lastWeek.wages : 0),
     margins: (hh.traderMargin || 0) + sndMargin,
     rents: services,
     taxes,
@@ -575,6 +576,7 @@ function gdpViews(gdp) {
   add('Charroi et cabotage privés', Math.max(0, services - rent), 'tertiary', 'private', 'transport', 'trade');
   if (state.snt && state.snt.lastWeek) add('Société nationale de transport', state.snt.lastWeek.revenue || 0, 'tertiary', 'public', 'transport', 'trade');
   add('Logement (loyers)', rent, 'tertiary', 'private', 'interior', 'housing', 'Loyers');
+  { const gp = F.exportGapPub || 0; add('Exportations au-dessus du prix intérieur (producteurs publics)', gp, 'tertiary', 'public', 'commerce', 'trade', 'Exportations au-dessus du prix intérieur'); add('Exportations au-dessus du prix intérieur (producteurs privés)', (F.exportGap || 0) - gp, 'tertiary', 'private', 'commerce', 'trade', 'Exportations au-dessus du prix intérieur'); }
   add('Douane, droit de sortie, droits de quai', gdp.parts.taxes || 0, 'taxes', 'public', 'finance', 'taxes');
   const sum = f => E.filter(f).reduce((t, e) => t + e.value, 0);
   const sectors = {}, ministries = {}, products = {};

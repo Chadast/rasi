@@ -107,15 +107,16 @@ function contractCard(x, full = false) {
 }
 function contractTrack(c) {
   const g = c.good;
-  const from = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot() : exportPort(g));
+  const from = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot() : exportPort(g, c.monthly));
   if (!from) return ROUTES[c.partner].mode === 'land' ? '<span class="warn">Route de terre fermée : il faut un poste frontière (avant-poste nord).</span>'
     : '<span class="warn">Aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires).</span>';
   const req = requiredVolume(c), left = Math.max(0, req - (c.monthDelivered || 0));
-  const enRoute = sumQty(state.transports, o => o.to === from.id && o.good === g);
-  const src = feedText(g);
+  const dest = ROUTES[c.partner].mode === 'land' ? from : exportPort(g, c.monthly) || from; // le port où l'on achemine le volume du mois
+  const enRoute = sumQty(state.transports, o => o.to === dest.id && o.good === g);
+  const src = feedText(g), sent = (c.sentFrom || []).filter(x => depotById(x.id));
   const parts = [
-    `Départ : ${from.name} (${cargo(g, from.stock[g] || 0)} sur place)`,
-    `en route vers lui : ${cargo(g, enRoute)}`,
+    sent.length ? `Parti cette semaine de ${sent.map(x => `${depotById(x.id).name} (${cargo(g, x.qty)})`).join(', ')}` : `Rien n’est parti cette semaine (${from.name} : ${cargo(g, from.stock[g] || 0)} sur place)`,
+    `acheminement vers ${dest.name} (${cargo(g, dest.stock[g] || 0)} sur place) : ${cargo(g, enRoute)} en route`,
     `acheminé ce mois : ${src || 'rien encore'}`,
     req ? `reste à livrer ce mois : <b>${cargo(g, left)}</b>` : `préavis jusqu’au ${shortDate(contractStart(c))}`,
   ];
