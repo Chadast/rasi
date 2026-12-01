@@ -511,6 +511,7 @@ function workSites() {
     let matCap = 1;
     const capOf = {};
     for (const m in p.materials) {
+      if (!(p.materials[m] > 0)) continue; // un matériau demandé à 0 (route empierrée sur une piste : ni bois ni outils) ne freine rien ; sinon 0 ÷ 0
       let fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : d.stock[m] || 0; // la commission en apporte encore : on l'attend
       // Une société privée achète ses matériaux chez les marchands de matériaux (sinon au comptoir de la Société nationale) : lot R2
       if (buysAtMarket(p)) fromDepot += materialAvailableNear(cellAt(p.x, p.y), m);
