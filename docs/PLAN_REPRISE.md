@@ -1084,6 +1084,27 @@ Sauvegarde du 12 avril 1870 : 32 000 habitants, 204 commerçants, 151 sociétés
 4. **Le « grand massacre » du privé agricole.** Parmi les sociétés privées créées depuis 1860, beaucoup sont fermées : 49 fermes sur 78, 43 pêcheries sur 58, 34 scieries sur 61, les 8 exploitations forestières et 11 ranchs sur 83. Pendant ce temps, le prix des vivres est passé de 147 le sac (1863) à 44 (1870), alors que les fermes publiques s'agrandissaient sur ordre. Le chômage n'a pas suivi (1 à 2 %) : les transports ont pris la main-d'œuvre, avec 1 940 charrettes en service, chacune avec son charretier.
    - Ce qui manque pour comprendre : une société fermée ne garde ni sa date ni sa raison de fermeture, et le journal des choix ne note pas les fermetures. On ne peut donc pas dater le massacre ni le relier au Nord.
 
+Suite du retour, le même jour (lecture de la sauvegarde et remarques de l'auteur) :
+
+5. **Améliorations et sites neufs.** L'auteur se souvient d'une règle : quand 60 à 70 % des sites ont adopté une amélioration, les nouveaux sites sont construits avec, quitte à coûter plus cher. Cette règle n'existe ni dans le code ni dans les documents. Aujourd'hui, un site neuf naît sans amélioration et doit être modernisé ensuite (`adoptTech`, `sim_research.js`).
+   - Pour le privé, c'est pire : un site de 10 N ou moins n'a pas de contremaître et ne peut rien adopter (`FOREMAN.free`, lot R6).
+   - Situation en avril 1870 : 38 fermes publiques, 3 180 N, toutes modernisées ; 6 fermes privées qui produisent, 30 N, aucune modernisée. Depuis 1860, 49 sociétés de ferme ont fermé. Le prix du sac est passé de 147 à 44.
+   - Demande de l'auteur : la règle des sites neufs équipés d'office.
+6. **Charrettes.**
+   - Charge : 0,5 t hors piste, 1 t sur piste, 1,5 t sur route empierrée (`CART_SURFACE`). L'auteur trouve 1 t trop peu et veut une recherche pour améliorer la charrette.
+   - Emploi : les charretiers sont embauchés à la semaine par la Société nationale de transport. L'auteur veut qu'on pense dès maintenant à la façon dont ces emplois disparaîtront à terme.
+   - Prix : une charrette à bœufs importée coûte 200 (`GOODS.cart`), moins qu'un bœuf (380). C'est incohérent : il faut du fer, du bois, des planches et des bœufs.
+   - Idée de l'auteur : une mise à jour réservée aux charrettes.
+7. **Contrats de vente non livrés.** Les dix contrats en cours sont des ventes : vivres à 118-145 le sac (44 dans le pays), huile de palme, bois brut. Ceux de vivres ne livrent presque rien.
+   - 31 000 sacs dorment dans les entrepôts, dont 21 000 autour du port F17. Le port d'expédition choisi est le quai sauvage E15, où il n'y a rien.
+   - Cause probable : `exportPort` prend le port d'export le plus proche de la plus grosse ferme, pas de l'endroit où est le stock.
+   - Coût : environ 368 000 de pénalités cumulées, et des points de relation perdus.
+8. **Recul du PIB en 1870.** Le PIB de la semaine passe d'environ 225 000 (fin 1869) à 209 000 (février-avril 1870), soit −7 %.
+   - Le PIB compte la production au prix du marché. En trois mois, le sac est passé de 50 à 44 (−12 %), alors que la production monte (6 500 puis 7 650 sacs par mois). Ce prix explique une bonne part du recul.
+   - Les exportations du mois sont tombées de 240 000 (juillet 1869) à 33 000 (avril 1870).
+9. **Dette locale.** Les obligations placées dans le pays (à 6 % pour celles regardées) sont passées de 3,1 millions en janvier 1869 à 6,6 millions en avril 1870.
+10. **Objectifs de l'auteur pour la décennie 1870.** Sortir de la dépendance aux vivres sans perdre la production : améliorer la technique et agrandir les fermes existantes plutôt qu'en construire, sauf dans de nouvelles régions. Exporter des planches au nord et de l'huile au sud, puis chercher le charbon de bois et les briques pour la construction.
+
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
 Tout est décidé (audit de l'archive, décisions du 21 novembre). Deux parties : **A**, le financement privé de l'archive (nouveauté 1, avec un délai de décision d'**1 mois** au lieu de 3) ; **B**, le lot R1b (« planches » et délai d'une commande par mer, section R1b ci-dessus), fait dans le même lot. Les chantiers privés achètent déjà chez les marchands depuis R2 : ne pas y toucher. Ne pas commencer le patch des commerçants qui achètent dans les entrepôts (R2b).
