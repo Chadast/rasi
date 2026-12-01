@@ -80,12 +80,13 @@ function paraExtraHtml(p) {
   let html = '';
   if (p.kind === 'conc') html += '<table class="grid"><tr><th>Demande</th><th>Ministère</th><th></th></tr>' + p.rows.map(r => `<tr><td>${esc(r.title)}</td><td>${esc(bureauName(r.ministry))}</td><td>${button('conc-decide', 'Accorder', `data-id="${r.id}" data-choice="accept" class="small"`)} ${button('conc-decide', 'Refuser', `data-id="${r.id}" data-choice="refuse" class="small"`)}</td></tr>`).join('') + '</table>';
   if (p.kind === 'mandate') html += '<table class="grid"><tr><th>Bâtiment</th><th>Échéance</th><th>État</th></tr>' + p.rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.due)}</td><td>${r.late ? '<b class="late">en retard</b> · ' : ''}${esc(r.state)}</td></tr>`).join('') + '</table>';
-  if (p.kind === 'notes') for (const s of p.sections) {
-    html += `<h4>${esc(s.title)}</h4><table class="grid">${s.figs.map(r => row(esc(r[0]), esc(r[1]))).join('')}</table>`;
+  // Les notes côte à côte, une carte par ministère : la liasse se lit d'un regard, sans défiler (retour de l'auteur du 1er décembre)
+  if (p.kind === 'notes') html += '<div class="para-notes">' + p.sections.map(s => {
     const lines = [...s.goals, ...s.watch.map(w => 'À surveiller : ' + w)];
-    if (lines.length) html += `<ul class="list">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
-    if (s.recs) html += `<p class="para-cap">${fmt(s.recs)} recommandation${s.recs > 1 ? 's' : ''} en attente au jour de la note.</p>`;
-  }
+    return `<section class="note-card"><h4>${esc(s.title)}</h4><table class="grid">${s.figs.map(r => row(esc(r[0]), esc(r[1]))).join('')}</table>`
+      + (lines.length ? `<ul class="list">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '')
+      + (s.recs ? `<p class="para-cap">${fmt(s.recs)} recommandation${s.recs > 1 ? 's' : ''} en attente au jour de la note.</p>` : '') + '</section>';
+  }).join('') + '</div>';
   return html;
 }
 // Un événement important arrête l'horloge et ouvre le parapheur sur sa pièce (seulement si la partie tourne : rien à arrêter sinon)
@@ -124,7 +125,7 @@ function paraSheetHtml(p, q, i) {
   const head = [bureauName(p.ministry), `pièce n° ${fmt(p.no)}`, shortDate(p.day), p.genreName, p.byline].filter(Boolean).map(esc).join(' · ');
   const nav = `${button('para-nav', '◀', `data-dir="-1" title="Pièce précédente (←)" aria-label="Pièce précédente" ${i > 0 ? '' : 'disabled'}`)}<span class="para-pos">${fmt(i + 1)} sur ${fmt(q.length)}</span>${button('para-nav', '▶', `data-dir="1" title="Pièce suivante (→)" aria-label="Pièce suivante" ${i < q.length - 1 ? '' : 'disabled'}`)}`;
   const viz = paraVizHtml(p);
-  return `<article class="para-sheet"><div class="para-scroll"><div class="sheet-head"><span>${head}</span>${stamp ? `<span class="tampon">${esc(stamp)}</span>` : ''}</div>`
+  return `<article class="para-sheet${p.kind === 'notes' ? ' wide' : ''}"><div class="para-scroll"><div class="sheet-head"><span>${head}</span>${stamp ? `<span class="tampon">${esc(stamp)}</span>` : ''}</div>`
     + `<h3>${esc(p.subject)}</h3><p>${esc(p.text)}</p>${p.facts.length ? `<table class="facts">${p.facts.map(r => row(r[0], esc(r[1]))).join('')}</table>` : ''}${viz ? `<div class="para-viz">${viz}</div>` : ''}${paraExtraHtml(p)}`
     + (p.stakes.length ? `<h4 class="avis" title="${esc(PARA_STANCE_HELP)}">Avis</h4>${paraStakesHtml(p)}` : '') + '</div>'
     + `<div class="para-visa"><p><b>Proposition</b> : ${esc(p.proposal)}</p><p class="visa-btns">${paraDecideHtml(p)}</p><p class="visa-foot">${paraLinkHtml(p)}<span class="para-nav">${nav}</span></p></div></article>`;

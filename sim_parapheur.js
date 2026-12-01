@@ -164,7 +164,7 @@ function paraList() {
   const P = parapheurState(), out = [];
   const add = (key, kind, id, genre, ministry, day, subject, hidden, extra = 0) => {
     const seen = P.seen[key] || (P.seen[key] = { no: P.next++, day: state.day });
-    out.push({ key, kind, id, genre, ministry, day, subject, hidden, no: seen.no, prio: PARA_GENRES[genre].prio + extra, urgent: PARA_GENRES[genre].prio < 30 });
+    out.push({ key, kind, id, genre, ministry, day, subject, hidden, no: seen.no, prio: PARA_GENRES[genre].prio + extra, urgent: PARA_GENRES[genre].prio < 20 }); // « Urgent » : la Défense et les renouvellements (un dossier ordinaire n'est pas urgent)
   };
   for (const d of state.dossiers || []) {
     const hidden = d.type === 'concession' || !(d.until <= state.day && payable(d) && (ministryActive(d.ministry) || ministryHost(d.ministry))); // une concession passe par la pièce du mois

@@ -137,6 +137,11 @@
   #parapheur .para-page { min-width: 0; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
   #parapheur .para-sheet { width: 100%; max-width: 680px; min-height: 0; max-height: 100%; display: flex; flex-direction: column; background: #f9f5ea; border: 1px solid var(--folder-edge); box-shadow: 0 2px 10px rgba(30,36,48,0.22); }
   #parapheur .para-sheet > .para-scroll { padding: 14px 22px 8px; }
+  #parapheur .para-sheet.wide { max-width: 1180px; }
+  #parapheur .para-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 22px; }
+  #parapheur .note-card { min-width: 0; font-size: 12.5px; }
+  #parapheur .note-card table { width: 100%; }
+  #parapheur .note-card .list { margin: 4px 0; padding-left: 16px; }
   #parapheur .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 4px; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; color: var(--sienna); }
   #parapheur .tampon { flex: none; color: var(--accent); border: 2px solid var(--accent); padding: 1px 8px; transform: rotate(4deg); font: 700 13px var(--sans); letter-spacing: 0.14em; }
   #parapheur .para-sheet h3 { margin: 4px 0 8px; font: 400 24px/1.2 var(--display); letter-spacing: 0.02em; }
@@ -629,7 +634,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261324';
+    const VERSION = '20261325';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
