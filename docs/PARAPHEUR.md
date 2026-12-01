@@ -70,7 +70,7 @@ Maquette montrée à l'auteur, qui l'aime bien :
 
 L'auteur trouve que, faite ainsi, « ça remplit tout ».
 
-**Décision : pas de code pour l'instant.** L'auteur joue d'abord une partie de 20 ans, en État producteur, puis décide de la refonte. Un État producteur demandera au parapheur bien plus d'outils que cette maquette.
+**Décision.** L'auteur voulait d'abord jouer une partie de 20 ans en État producteur, puis il a changé d'avis le même jour : « fais l'update, le parapheur me donne la paresse ». La maquette est codée au lot BV4-8 (`PLAN_REPRISE.md`). Les outils de l'État producteur, qui demanderont au parapheur bien plus que cette maquette, viendront après sa partie.
 
 ## Plus tard (à concevoir)
 

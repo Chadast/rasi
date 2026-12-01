@@ -61,6 +61,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | BV4-6 | La recherche : les 18 arbres complets des bâtiments existants (165 recherches, dont 116 nouvelles), recherches de main-d'œuvre, d'élevage et de forêt, recherche du programme annuel lancée le 1er janvier | `docs/ARBRES_RECHERCHE.md` (validé par l'auteur le 30 novembre) | rien (fichiers séparés de BV4-2) | rien : lancé le 30 novembre |
 | BV4-7 | L'immigration par pays : départs selon l'écart de salaire, la guerre et la famine ; part captée par Rasi ; arrivées sur une promesse (le chômage peut monter) ; quais de passagers ; chaque pays voisin par son poste frontière ; réfugiés d'Aarin | `docs/V3_CHOIX_FONDATEURS.md` (modèle par pays validé en V3) et les décisions de l'auteur des 29 et 30 novembre | BV4-4 (sauvegarde) | rien : consigne écrite, lancé le 30 novembre avec BV4-5 (fichiers séparés) |
 | Districts A1 à D | Les districts deviennent une administration locale : territoire de 10 km coupé au fleuve, caisse, impôt sur le revenu (2 %), loyers des places, marchés bâtis par le district (A1) ; budget de septembre, dotation votée en octobre, emprunt (A2) ; état civil, police, dispensaire (B) ; cadastre local et impôt foncier à 10 % des loyers (C) ; pistes et entretien des voies (D). Pas un lot BV4 : la dernière mise à jour avant la V4 | décisions de l'auteur du 30 novembre (section « Districts ») | A1, puis A2, B, C, D à la suite (mêmes fichiers) | A1 et A2 : en ligne le 30 novembre ; B : lancé le 30 novembre ; C et D : consignes complètes, **en pause**, à faire avec la V4 la semaine prochaine (décision de l'auteur du 30 novembre) |
+| BV4-8 | Le parapheur refait : la pile à gauche (« À décider », « À lire »), la pièce comme une feuille avec la situation, les avis en marge et le visa ; notes du trimestre et Mandat en une pièce chacun ; une recommandation qui revient remplace l'ancienne au lieu de s'empiler | retour de l'auteur du 1er décembre (`docs/PARAPHEUR.md`) | Districts B | rien : lancé le 1er décembre |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -985,6 +986,50 @@ Le solde courant (recettes propres moins fonctionnement et mensualités) n'est j
 **Fichiers** : `sim_districts.js`, `ui_districts.js`, `data_institutions_publiques.js` (`ROAD`, `DISTRICT`), `sim_construction.js` (`roadsWeek`, `opexRunning`), `sim_roads.js` (le moins de lignes possible), `ui_map.js`, la page des Travaux publics, `sim_save.js` ; les documents.
 
 **Vérifier** : la partie de l'auteur, 1 an : l'entretien payé par chaque district et par les Travaux publics (km et sommes lus), les pistes du district lancées et achevées, aucune piste perdue tant que l'entretien est payé ; **cas forcé** : un district sans recettes : ses pistes s'usent et l'une disparaît au bout d'un an, la caisse reste positive ; audit à 0 chaque semaine ; partie jouée du lot T avant et après (ports 8830 à 8839) ligne à ligne, chaque écart de temps de trajet expliqué ; partie sans joueur de 5 ans ; sauvegarde de la version d'avant.
+
+### BV4-8 — Le parapheur refait (retour de l'auteur du 1er décembre)
+
+Constat et maquette : `docs/PARAPHEUR.md`, « Retour du 1er décembre 2026 ». L'auteur a d'abord voulu attendre sa partie de 20 ans, puis il a changé d'avis le même jour : « fais l'update, le parapheur me donne la paresse ». C'est un lot de présentation. **L'effet d'une décision ne change pas** : les mêmes fonctions décident (`parapheurDecide`, `parapheurDecideConcessions`, `parapheurRead`). Seule exception : le point 7, les doublons.
+
+1. **L'écran.** Il reste plein écran, et la bannière (mécontentement, loyauté) ne change pas.
+   - La barre du haut montre « Parapheur du Gouverneur », le compte (« 7 à décider · 2 à lire ») et Fermer (Échap). L'objet de la pièce n'y figure plus : il est dans la feuille.
+   - En dessous, deux zones sur le fond « table » (`--bg`) : la pile à gauche (environ 260 px) et la feuille au centre. Les colonnes « Situation » et « Parties prenantes » disparaissent.
+2. **La pile.**
+   - Elle a deux parties. « À décider » réunit, dans l'ordre de `parapheurQueue`, la Défense, les renouvellements, les dossiers, les offres, les concessions du mois, les licences et les recommandations. « À lire » réunit les notes et le Mandat.
+   - Dans « À décider », les pièces sont rangées sous le titre de leur genre, avec leur nombre (« Recommandations · 7 »). Un clic sur ce titre replie ou déplie le genre.
+   - « À lire » est replié au départ : l'auteur trouve qu'une pile longue « remplit tout ». Ce qui est replié est retenu pendant la partie (`ui`), mais pas sauvegardé.
+   - Chaque pièce tient sur une ligne : l'objet court (coupé avec « … »), puis, en petit, le ministère, le numéro et la date. Un point carmin marque une priorité haute. La pièce ouverte est surlignée (fond `--folder`, filet carmin à gauche).
+   - Un clic sur une ligne ouvre la pièce. ← → et les flèches sous la feuille passent toujours d'une pièce à l'autre, dans l'ordre de la pile, genres repliés compris.
+3. **Deux liasses à lire, au lieu de pièces une par une.**
+   - **Les notes trimestrielles** non lues d'un même trimestre forment une seule pièce, « Notes du 2e trimestre 1860 » (clé `notes:<qid>`). Elle a une section par ministère : ses chiffres avec l'écart, ses objectifs, ce qui était à surveiller et ses recommandations en attente. « Lu » classe toutes ces notes : les deux boutons d'aujourd'hui deviennent un seul.
+   - **Le Mandat** devient une seule pièce, « Mandat : 3 échéances à moins de 6 mois » (clé `mandate`). Elle montre un tableau (bâtiment, échéance, état), la plus proche d'abord, avec « en retard » en carmin. « Lu » classe les échéances qui y figurent. Une échéance qui entre plus tard dans les 6 mois fait revenir la pièce, avec elle seule. Le lien « Voir le Mandat » reste.
+   - Les numéros (`seen`) et `P.read['man:…']` gardent leur forme : rien à migrer.
+4. **La feuille**, c'est-à-dire la pièce au centre. Sa largeur de lecture est d'environ 680 px au plus, sur un papier plus clair que `--paper`, avec un bord `--folder-edge`.
+   - **L'en-tête** tient sur une ligne, en petites capitales : ministère, « pièce n° », date et genre. À droite, un **tampon** incliné en carmin dit « Urgent » pour une priorité haute ou « En retard » pour une échéance dépassée ; sinon, pas de tampon.
+   - **L'objet** apparaît une seule fois, en titre (`--display`), suivi du **texte**.
+   - **Les faits** ne restent que s'ils ne répètent ni l'en-tête ni le texte. Les notes (Ministère, Trimestre) et les recommandations (Ministère) n'en ont plus. L'auteur et l'urgence d'une recommandation passent dans l'en-tête (« Ifé Balo, compétence 2/5 »). Les dossiers, licences, offres et concessions gardent les leurs.
+   - **La situation** (carte, courbe ou chiffres) se place dans la feuille, sous le texte, et seulement si elle porte sur la pièce. Le « bilan » générique (trésorerie, capital, solde) disparaît des recommandations, des échéances du Mandat et des notes. Un dossier sans case ni courbe ne le garde que s'il coûte quelque chose.
+   - **Les avis en marge** : une ligne par partie prenante, avec un filet à gauche, sur le modèle « Commerce, Ifé Balo : … ». Viennent ensuite la position, en petit tampon (pour en `--pos`, réservé en `--sienna`, contre en carmin), puis le chiffre. La phrase « Aucune autre partie n'est touchée » disparaît. L'explication des règles des positions passe dans une infobulle (`title`) sur le titre « Avis ».
+   - **Le visa** se trouve en bas de la feuille, après un filet double. Il donne d'abord « Proposition : … », puis les boutons de décision : ceux d'aujourd'hui, avec les mêmes libellés, dessinés en tampons (bordure bleu de Prusse, la première décision en plein). Suivent le lien vers la page du ministère, puis ◀ « 3 sur 9 » ▶.
+   - La feuille défile si elle est longue ; la pile défile à part.
+5. **Téléphone** (largeur sous 900 px) : la pile passe au-dessus de la feuille. Elle est repliée par défaut, sauf la ligne de la pièce ouverte. Rien ne déborde en largeur.
+6. **Pile vide** : comme aujourd'hui, avec le lien vers les Archives.
+7. **Recommandations en double** (`issueRecommendation`, `sim_government.js`).
+   - Une recommandation dont la clé (`key`) est déjà en attente dans `state.recs` ne s'ajoute plus. La recommandation en attente est **mise à jour** (date, texte, urgence, auteur). Elle garde son id, donc son numéro de pièce. Le journal le dit (« … (mise à jour) »). Le reste ne change pas (`repeatDays`).
+   - **Partie antérieure** : `SAVE_VERSION` passe à 48, avec une migration qui joue une fois. Pour chaque clé en double, la recommandation la plus récente reste ; les autres vont aux archives des recommandations comme « remplacée ». Une ligne s'écrit au journal du jeu, seulement s'il y avait des doublons.
+
+**Hors de ce lot** : approuver une recommandation pour lancer ce qu'elle propose, qui est un changement de règle à concevoir plus tard ; les outils de l'État producteur ; la page Archives ; le parapheur de la Défense ; le bureau du Gouverneur.
+
+**Fichiers** : `ui_parapheur.js` ; `index.html`, pour la feuille de style du parapheur seulement ; `sim_parapheur.js` (les liasses dans `paraList` et `paraBuild`, `parapheurRead`) ; `sim_government.js` (`issueRecommendation`) ; `sim_save.js` (version et migration) ; `ui_actions.js` (clics de la pile et des genres) ; `docs/REGLES_DU_JEU.md` (« Le parapheur du Gouverneur ») ; `docs/BILAN_MAJ.md` ; `docs/CARTE_DU_CODE.md` si une section s'ajoute.
+
+**Vérifier**
+- Une partie neuve avancée de 200 jours (`advanceDay`) montre une pile en deux parties, « À décider » et « À lire ». Chaque recommandation n'y figure qu'une fois, et il n'y a qu'une pièce pour les notes et une pour le Mandat.
+- Pour chaque genre de pièce (dossier avec carte, licence, offre, concessions du mois, recommandation, notes, Mandat), une capture de la feuille montre qu'il n'y a aucune zone vide et que l'objet n'est écrit qu'une fois. Chaque bouton décide comme avant : la pièce part aux archives avec son relevé.
+- Le clic dans la pile, ← →, Échap, le pliage et le dépliage fonctionnent, ainsi que l'arrêt du 22 qui ouvre la pièce des concessions.
+- À 375 px de large, rien ne déborde.
+- Une sauvegarde de la version 47 qui contient des doublons se charge, et la migration joue une fois, avec sa ligne au journal.
+- La partie jouée du lot T, avant (version 20261324) et après, se compare ligne à ligne : aucun écart n'est attendu, hors du nombre de recommandations.
+- Une partie sans joueur de 5 ans garde l'audit de la monnaie à 0.
 
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
