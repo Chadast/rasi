@@ -1069,6 +1069,21 @@ L'auteur, après BV4-8 : « de base, le parapheur devait être dans le bureau du
 - La partie du lot T, avant et après, se compare ligne à ligne. Seul le nombre de pages peut changer (l'onglet Alertes disparaît) : le dire.
 - Une partie sans joueur de 5 ans garde l'audit à 0.
 
+### Retour de la partie 1860-1870 (l'auteur, 1er décembre) : constats, rien de lancé
+
+Sauvegarde du 12 avril 1870 : 32 000 habitants, 204 commerçants, 151 sociétés privées actives.
+
+1. **Lenteur après 8 ans de jeu.** Mesurée sur la sauvegarde, une semaine prend 2,6 s, dont 2,2 s pour les commerçants (`merchantsWeek`).
+   - Cause : pour chaque bien, chaque commerçant passe les 80 producteurs un par un (`merchantBuyFromProducers` → `buyFromSeller`), même ceux qui n'ont rien à vendre. À chaque appel, il retrie les 14 entrepôts par distance et relit leur stock libre : environ 5 000 appels par semaine.
+   - Correctif proposé : ne passer que les producteurs qui ont du stock, trier les entrepôts une fois, et s'arrêter quand les entrepôts sont vides.
+2. **« +1 sem. » cliqué plusieurs fois.** Le clic calcule la semaine d'un bloc (2,6 s). Les clics faits pendant ce temps attendent, puis jouent chacun une semaine : 4 clics donnent 4 semaines.
+   - Correctif proposé : ignorer un clic fait pendant le calcul, et griser le bouton.
+3. **Le calendrier.** Dans la simulation, les semaines sont complètes : la semaine se calcule chaque dimanche (le 1er janvier 1860 était un dimanche), soit du lundi au dimanche, sans coupure au changement d'année. En revanche, ce qui est mensuel ou annuel tombe un jour fixe, en pleine semaine : relevé du mois et notes du trimestre le 1er, programme de l'année le 1er janvier, ouverture du programme le 1er du mois prévu, concessions le 15 et le 22. Certains de ces événements arrêtent l'horloge en pleine semaine. Les dates n'affichent pas le jour de la semaine.
+   - Demande de l'auteur : des semaines complètes, sans coupure. Si la semaine finit le 2 janvier, on va jusqu'au 2 janvier. Les jours de la semaine (lundi, mardi…) s'affichent.
+   - Lecture proposée : tout ce qui est mensuel ou annuel se joue à la fin de la semaine qui contient la date. À confirmer par l'auteur.
+4. **Le « grand massacre » du privé agricole.** Sur les sociétés privées jamais créées, beaucoup sont fermées : 49 fermes sur 78, 43 pêcheries sur 58, 34 scieries sur 61, les 8 exploitations forestières et 11 ranchs sur 83. Pendant ce temps, le prix des vivres est passé de 147 le sac (1863) à 44 (1870), alors que les fermes publiques s'agrandissaient sur ordre. Le chômage n'a pas suivi (1 à 2 %) : les transports ont pris la main-d'œuvre, avec 1 940 charrettes en service, chacune avec son charretier.
+   - Ce qui manque pour comprendre : une société fermée ne garde ni sa date ni sa raison de fermeture, et le journal des choix ne note pas les fermetures. On ne peut donc pas dater le massacre ni le relier au Nord.
+
 ### R3 — Financement privé avec délai, et R1b (consigne complète)
 
 Tout est décidé (audit de l'archive, décisions du 21 novembre). Deux parties : **A**, le financement privé de l'archive (nouveauté 1, avec un délai de décision d'**1 mois** au lieu de 3) ; **B**, le lot R1b (« planches » et délai d'une commande par mer, section R1b ci-dessus), fait dans le même lot. Les chantiers privés achètent déjà chez les marchands depuis R2 : ne pas y toucher. Ne pas commencer le patch des commerçants qui achètent dans les entrepôts (R2b).
