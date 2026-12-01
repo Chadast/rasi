@@ -53,6 +53,25 @@ Principe : **on surveille, on ne gère pas au jour le jour.** À 20 000 habitant
 - **D'abord un langage administratif**, comme la Défense.
 - Plus tard, avec les personnages : un **référentiel de personnalités** donnera à chacun sa propre langue.
 
+## Retour du 1er décembre 2026 : « le parapheur est horrible »
+
+Constat, dans une partie de test avancée de 6 mois : 26 pièces.
+- **Une pile sans sommaire** : on passe les pièces une à une avec les flèches. Ce qui est à décider (concessions, recommandations) est mêlé à ce qui est à lire (7 échéances du Mandat, 4 notes trimestrielles).
+- **Des doublons** : une recommandation qui revient chaque mois s'ajoute à l'ancienne au lieu de la remplacer (« Le port de débarquement se remplit » en mars et en juillet). Cela fait 7 doublons sur 14 recommandations.
+- **Trois colonnes presque vides** : la « Situation » montre des chiffres sans rapport avec la pièce, et les « Parties prenantes » une seule ligne la plupart du temps.
+- **L'objet est dit trois fois**, et le tableau sous le texte répète le texte.
+- **Une recommandation n'est pas une décision** : « Suivie » veut dire aller faire la chose ailleurs, puis revenir.
+
+Maquette montrée à l'auteur, qui l'aime bien :
+- à gauche, la pile en deux parties, « À décider » et « À lire » (les notes du trimestre en une liasse, les échéances du Mandat en une pièce) ;
+- au centre, la pièce comme une feuille (en-tête du ministère, tampon, texte court, un seul visuel utile) ;
+- les avis en marge, dans la feuille ;
+- en bas, le visa, avec une vraie proposition et trois décisions : approuver, ajourner, rejeter.
+
+L'auteur trouve que, faite ainsi, « ça remplit tout ».
+
+**Décision : pas de code pour l'instant.** L'auteur joue d'abord une partie de 20 ans, en État producteur, puis décide de la refonte. Un État producteur demandera au parapheur bien plus d'outils que cette maquette.
+
 ## Plus tard (à concevoir)
 
 - Les **niveaux de délégation** (ce que le ministre décide seul, ce qui remonte) : toute une conception à faire.
