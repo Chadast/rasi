@@ -111,8 +111,14 @@ function renderMap() {
     if (p.type === 'segment') {
       const last = p.path.length - 1;
       const front = p.status === 'done' ? last : p.status === 'active' ? Math.floor(p.progress * last + 1e-9) : 0;
-      line(p.path, 0, front, '#6b4423', []);
-      line(p.path, front, last, 'rgba(107, 68, 35, 0.7)', [k * 0.2, k * 0.15]);
+      if (p.status === 'done') { // lot D : tronçon par tronçon, d'après l'état des cases : une piste usée (sous ROAD.trackWornBelow) est plus pâle, une piste disparue ne se voit plus
+        for (let i = 1; i <= last; i++) {
+          const a = cellAt(p.path[i - 1][0], p.path[i - 1][1]), b = cellAt(p.path[i][0], p.path[i][1]);
+          if (!(a.road || a.paved) || !(b.road || b.paved)) continue;
+          line(p.path, i - 1, i, Math.min(a.trackCondition ?? 1, b.trackCondition ?? 1) < ROAD.trackWornBelow ? 'rgba(107, 68, 35, 0.35)' : '#6b4423', []);
+        }
+      } else line(p.path, 0, front, '#6b4423', []);
+      if (p.status !== 'done') line(p.path, front, last, 'rgba(107, 68, 35, 0.7)', [k * 0.2, k * 0.15]);
     } else if (p.type === 'road' && p.status === 'draft' && (ui.project === p.id || (pick && pick.projectId === p.id))) {
       line(p.route, 0, p.route.length - 1, '#d9a400', [k * 0.25, k * 0.15]);
     }

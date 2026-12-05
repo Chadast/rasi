@@ -58,7 +58,7 @@ const districtById = id => (state.districts || []).find(d => d.id === id);
 // ================= Caisse =================
 const districtMonthKey = () => { const dt = dateOf(state.day); return dt.getUTCFullYear() * 12 + dt.getUTCMonth(); };
 const districtYearNow = () => dateOf(state.day).getUTCFullYear();
-const newDistrictYtd = () => ({ y: districtYearNow(), from: state.day, rents: 0, tax: 0, land: 0, works: 0, grants: 0, drawn: 0, loanPaid: 0, ext: 0, svc: 0 });
+const newDistrictYtd = () => ({ y: districtYearNow(), from: state.day, rents: 0, tax: 0, land: 0, works: 0, grants: 0, drawn: 0, loanPaid: 0, ext: 0, svc: 0, roads: 0, pistes: 0 });
 function ensureDistrictFinance(d) {
   if (d.cash === undefined) d.cash = 0;
   d.month = d.month || { key: districtMonthKey(), rents: 0, tax: 0, land: 0, works: 0 };
@@ -72,6 +72,7 @@ function ensureDistrictFinance(d) {
   if (d.arrears === undefined) d.arrears = 0;
   d.services = d.services || { wait: null }; // lot B : ce que le district attend pour son service suivant
   d.town = d.town || { wait: null, ask: null, grant: null, noAskUntil: 0, noAskWhy: null, since: null }; // lot BV4-11 : son bourg attendu, sa demande de dotation, ses versements
+  d.road = d.road || { unpaid: 0, wait: null, next: null, skip: {} }; // lot D : l'entretien des voies du mois (part non payée), la piste attendue, les points sans tracé
   d.cadastre = d.cadastre || { share: 0 }; // lot C : la part enregistrée des logements du district (habitants), qui ne baisse jamais
   d.ytd = d.ytd || newDistrictYtd();
 }
@@ -97,13 +98,14 @@ function districtPay(p, cost) {
 }
 // Ce que les chantiers en cours du district doivent encore dépenser (devis moins dépensé) : l'argent déjà promis
 const districtProjects = d => state.projects.filter(p => p.district === d.id && ['active', 'queued'].includes(p.status));
-const districtCommitted = d => districtProjects(d).reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0);
+const districtCommitted = d => districtProjects(d).filter(p => p.type !== 'road').reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.spent || 0)), 0);
 // La caisse peut-elle payer la semaine de ce chantier ? (sinon il attend, la caisse ne descend jamais sous zéro)
 function districtCanPay(p) {
   const d = districtById(p.district);
   if (!d) return false;
   const plan = projectPlan(p);
-  return (d.cash || 0) - districtReserve(d) >= Math.min(Math.max(0, plan.total - (p.spent || 0)), plan.total / Math.max(1, plan.minWeeks) * 2);
+  const pace = plan.total / Math.max(1, plan.minWeeks); // lot D : au moins une semaine de dépense, même quand le devis est déjà dépensé (un camp de piste qui attend des ouvriers continue de dépenser)
+  return (d.cash || 0) - districtReserve(d) >= Math.max(Math.min(Math.max(0, plan.total - (p.spent || 0)), pace * 2), pace);
 }
 
 // ================= Emprunts, réserve, arriéré (lot A2) =================
@@ -121,6 +123,7 @@ const districtReserve = d => DISTRICT.reserveMonths * districtLoanPay(d) + (d.ar
 // Pourquoi ce district ne lance plus de chantier ni n'emprunte : un arriéré de mensualités, ou des recettes qui ne couvrent plus les mensualités
 function districtStop(d) {
   if ((d.arrears || 0) > 0.5) return `arriéré de mensualités : ${fmt(d.arrears)}`;
+  if (d.road && d.road.unpaid > 0.01) return `entretien des voies impayé (${fmt(d.road.cost - d.road.paid)} sur ${fmt(d.road.cost)} le mois dernier)`;
   if ((d.loans || []).length && districtLoanPay(d) > 0 && districtRev12(d) < districtLoanPay(d) * 12) return 'ses recettes des 12 derniers mois ne couvrent plus ses mensualités';
   return null;
 }
@@ -227,6 +230,71 @@ function districtBuildMarkets(d) {
   if (d.wait) d.waitSince = d.waitSince || state.day; else d.waitSince = null;
 }
 
+// ================= Les voies du district (lot D) =================
+// Dans son territoire, la caisse du district paie l'entretien des voies (1 par km de piste, 4 par km de route empierrée, ROAD) au changement de mois, après
+// les mensualités et avant les services ; ailleurs ce sont les Travaux publics (opexNeed). Une part non payée use les voies (roadsWeek) : la piste perd 1/52
+// par semaine et disparaît à 0. Une fois par mois, après les marchés et les services, il relie son siège au point le plus proche de son territoire qui ne l'est pas.
+const districtRoadCost = d => roadUpkeep(roadKm(d)); // par mois
+function districtRoadsMonth(d) {
+  const k = roadKm(d), cost = roadUpkeep(k), paid = Math.min(Math.max(0, d.cash), cost);
+  if (paid > 0) { d.cash -= paid; districtBook(d, 'roads', paid); toHH('wages', paid); flow('districtServices', paid); }
+  const R = d.road;
+  R.track = k.track; R.paved = k.paved; R.cost = cost; R.paid = paid; R.unpaid = cost > 0.5 ? Math.max(0, 1 - paid / cost) : 0;
+  if (R.unpaid > 0.01 && !R.warned) { R.warned = true; addLog(`${d.name} : la caisse ne couvre pas l’entretien des voies (${fmt(paid)} payés sur ${fmt(cost)}) ; les pistes s’usent.`); }
+  else if (R.unpaid <= 0.01) R.warned = false;
+}
+const districtRoadWork = d => state.projects.find(p => p.type === 'road' && p.district === d.id && ['planned', 'queued', 'active'].includes(p.status));
+// Les cases reliées au siège par des pistes (huit voisines), siège compris s'il a une piste
+function roadComponent(seat) {
+  const seen = new Set();
+  if (!seat || !(seat.road || seat.paved)) return seen;
+  const todo = [seat];
+  seen.add(idx(seat.x, seat.y));
+  while (todo.length) {
+    const c = todo.pop();
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const n = (dx || dy) && cellAt(c.x + dx, c.y + dy);
+      if (n && (n.road || n.paved) && !seen.has(idx(n.x, n.y))) { seen.add(idx(n.x, n.y)); todo.push(n); }
+    }
+  }
+  return seen;
+}
+// Le point reliable (bourg, hameau, site, entrepôt, chantier) de son territoire, le plus proche du siège, qui n'est pas encore relié à lui par la route
+function districtRoadTarget(d, comp) {
+  const seat = cellAt(d.x, d.y), skip = d.road.skip || {};
+  return roadPoints().filter(pt => {
+    const c = cellAt(pt.x, pt.y);
+    return districtOf(c) === d && c !== seat && !comp.has(idx(pt.x, pt.y)) && !(state.day - (skip[pt.x + ',' + pt.y] ?? -1e9) < DISTRICT.roadSkipDays);
+  }).sort((a, b) => Math.hypot(a.x - seat.x, a.y - seat.y) - Math.hypot(b.x - seat.x, b.y - seat.y))[0] || null;
+}
+function districtBuildRoad(d) {
+  const R = d.road;
+  R.wait = null; R.next = null;
+  if (districtRoadWork(d)) return;
+  const seat = cellAt(d.x, d.y), comp = roadComponent(seat), pt = districtRoadTarget(d, comp);
+  if (!pt) return;
+  const from = comp.size ? [...comp].map(i => state.cells[i]).sort((a, b) => Math.hypot(a.x - pt.x, a.y - pt.y) - Math.hypot(b.x - pt.x, b.y - pt.y))[0] : seat;
+  const tpl = PROJECTS.road;
+  const p = newProjectRecord({ type: 'road', name: `Piste vers ${pt.name}`, ministry: tpl.ministry, x: from.x, y: from.y, from: { x: from.x, y: from.y }, dest: { x: pt.x, y: pt.y }, paved: false, segments: [], plan: [], route: [], district: d.id });
+  planRoad(p);
+  if (!p.plan.length) { R.skip[pt.x + ',' + pt.y] = state.day; return; }
+  const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
+  const up = (p.route || []).filter(([x, y]) => !cellAt(x, y).road).length * MAP.cellKm * ROAD.trackUpkeepPerKmMonth, label = `piste vers ${pt.name}`;
+  R.next = { name: pt.name, x: pt.x, y: pt.y, quote, up, weeks: projectPlan(p).minWeeks, km: p.plan.reduce((t, s) => t + s.km, 0) };
+  const wait = (kind, n, h, why) => { R.wait = { label, kind, need: n, have: h, why: why || null }; R.waitSince = R.waitSince || state.day; };
+  const stop = districtStop(d);
+  if (stop) { wait('stop', 0, 0, stop); return; }
+  const rev = districtRev12(d) / 12, needRev = (districtLoanPay(d) + districtRoadCost(d) + up + districtServicesCost(d)) * DISTRICT.serviceMargin;
+  if (rev < needRev) { wait('rev', needRev, rev); return; }
+  if (free < need) { wait('cash', need, Math.max(0, free)); return; }
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); R.skip[pt.x + ',' + pt.y] = state.day; wait('err', need, free, err); return; }
+  addLog(`${d.name} : ${label} (${fmt(R.next.km)} km), devis ${fmt(quote)}.`);
+  R.waitSince = null; R.next = null;
+  d.ytd.pistes = (d.ytd.pistes || 0) + 1;
+}
+
 // ================= Budget du 1er septembre (lot A2) =================
 // Le coût d'une extension de marché au devis du jour (sans créer de chantier)
 function districtQuote(m, type) {
@@ -266,7 +334,10 @@ function districtProgram(d, growth = 1) {
   const tw = districtTownProgram(d, growth); // lot BV4-11 : les bourgs des cases pleines
   items.push(...tw.items);
   cost += tw.cost;
-  return { items, cost, shops, depots, services: sv.items.length, towns: tw.items.length, run12: sv.run12, n: shops + depots + sv.items.length + tw.items.length };
+  const nx = !districtRoadWork(d) && d.road && d.road.next, monthsToJan = 12 - dateOf(state.day).getUTCMonth(); // lot D : la piste qu'il attend (devis du dernier relevé du mois), son entretien dès son achèvement
+  let run12 = sv.run12;
+  if (nx) { items.push({ market: `piste vers ${nx.name}`, type: 'road', n: 1, unit: nx.quote }); cost += nx.quote; run12 += nx.up * clamp(12 - (1 + Math.ceil(nx.weeks / WEEKS_PER_MONTH) - monthsToJan), 0, 12); }
+  return { items, cost, shops, depots, services: sv.items.length, towns: tw.items.length, roads: nx ? 1 : 0, run12, n: shops + depots + sv.items.length + tw.items.length + (nx ? 1 : 0) };
 }
 // L'emprunt que permet le budget pour une dotation accordée donnée : le besoin (programme moins caisse, excédent et dotation), plafonné
 // par la règle (mensualités au plus la moitié de l'excédent courant des 12 derniers mois) ; le reste est un programme qui ne sera pas financé
@@ -286,10 +357,10 @@ function districtBudgetDue(d, year) {
 }
 function districtBudgetPresent(d, year) {
   ensureDistrictFinance(d);
-  const rev12 = districtRev12(d), pay12 = districtLoanPay(d) * 12, g = districtGrowth(d), program = districtProgram(d, g.value), services = districtServicesCost(d) * 12 + program.run12; // lot B : 12 mois des services ouverts, plus ceux du programme à partir de leur achèvement
+  const rev12 = districtRev12(d), pay12 = districtLoanPay(d) * 12, g = districtGrowth(d), program = districtProgram(d, g.value), services = (districtServicesCost(d) + districtRoadCost(d)) * 12 + program.run12; // lot B : 12 mois des services ouverts, plus ceux du programme à partir de leur achèvement
   const free = Math.max(0, d.cash - districtReserve(d) - districtCommitted(d)), surplus = rev12 - services - pay12;
   const ask = Math.ceil(Math.max(0, program.cost - free - Math.max(0, surplus)));
-  const b = { year, day: state.day, rev12, land12: districtLand12(d), services, servicesOpen: districtServicesCost(d) * 12, pay12, surplus, growth: g.value, growthSrc: g.src, program, free, ask, granted: ask, voted: false, months: 0, drawn: 0 };
+  const b = { year, day: state.day, rev12, land12: districtLand12(d), services, servicesOpen: districtServicesCost(d) * 12, roads12: districtRoadCost(d) * 12, pay12, surplus, growth: g.value, growthSrc: g.src, program, free, ask, granted: ask, voted: false, months: 0, drawn: 0 };
   const L = districtLoanCalc(d, b, ask);
   Object.assign(b, { loan: L.loan, loanPay: L.pay, cut: L.cut, cutN: L.cutN, loanLeft: 0 });
   d.budgetPrev = d.budget;
@@ -318,7 +389,7 @@ function districtsVote(year, grants = {}) {
 }
 // Dotation de premier établissement : le coût des extensions qu'il faut tout de suite pour une boutique pour 100 habitants (le premier programme)
 // Lot BV4-11 : plus douze mois de fonctionnement des services reçus de l'État (ceux du programme sont déjà dans le budget de septembre)
-const districtFirstGrantProposal = d => Math.ceil(districtProgram(d, 1).cost + districtServicesCost(d) * DISTRICT.serviceYearMonths);
+const districtFirstGrantProposal = d => Math.ceil(districtProgram(d, 1).cost + (districtServicesCost(d) + districtRoadCost(d)) * DISTRICT.serviceYearMonths);
 
 // ================= Versements et emprunts (lot A2) =================
 // L'argent que le Trésor doit aux districts, payé à l'étape des paiements de la semaine (state.grantsDue : id du district → somme)
@@ -383,7 +454,7 @@ function districtPayLoans(d) {
 function districtCloseYear(d) {
   const y = d.ytd, b = districtBudgetFor(d, y.y);
   d.review.unshift({ year: y.y, from: y.from, partial: dateOf(y.from).getUTCMonth() > 0 || dateOf(y.from).getUTCDate() > 7, planned: b ? { rev12: b.rev12, surplus: b.surplus, cost: b.program.cost, n: b.program.n, services: b.services, ask: b.ask, granted: b.voted ? b.granted : null, loan: b.voted ? b.loan : null, loanPay: b.voted ? b.loanPay : null, cutN: b.cutN } : null,
-    done: { svc: y.svc || 0, rents: y.rents, tax: y.tax, land: y.land || 0, grants: y.grants, drawn: y.drawn, loanPaid: y.loanPaid, works: y.works, ext: y.ext || 0 }, cash: d.cash, arrears: d.arrears || 0 });
+    done: { svc: y.svc || 0, rents: y.rents, tax: y.tax, land: y.land || 0, grants: y.grants, drawn: y.drawn, loanPaid: y.loanPaid, works: y.works, ext: y.ext || 0, roads: y.roads || 0, pistes: y.pistes || 0 }, cash: d.cash, arrears: d.arrears || 0 });
   d.review.length = Math.min(d.review.length, DISTRICT.reviewYears);
   if (b) b.loanLeft = 0;
   d.ytd = newDistrictYtd();
@@ -495,7 +566,7 @@ function districtServiceNeeds(d) {
 function districtBuildServices(d) {
   const S = d.services;
   S.wait = null;
-  if (districtProjects(d).some(p => PROJECTS[p.type].effect && PROJECTS[p.type].effect.office)) return;
+  if (districtProjects(d).some(p => ((PROJECTS[p.type] || {}).effect || {}).office)) return;
   const next = districtServiceNeeds(d)[0];
   if (!next) { S.waitSince = null; return; }
   const label = `${SERVICE_NAME[next.type]} à ${cellName(next.c)}`, tpl = PROJECTS[next.type] || null;
@@ -504,7 +575,7 @@ function districtBuildServices(d) {
   if (closed) { wait('closed', 0, 0, `${SERVICE_NAME[closed.type]} de ${cellName(closed)} fermé : il rouvre d’abord`); return; }
   const stop = districtStop(d);
   if (stop) { wait('stop', 0, 0, stop); return; }
-  const rev = districtRev12(d) / 12, needRev = (districtLoanPay(d) + districtServicesCost(d) + serviceCost(next.type)) * DISTRICT.serviceMargin;
+  const rev = districtRev12(d) / 12, needRev = (districtLoanPay(d) + districtRoadCost(d) + districtServicesCost(d) + serviceCost(next.type)) * DISTRICT.serviceMargin;
   if (rev < needRev) { wait('rev', needRev, rev); return; }
   if (next.type === 'districtCadastre') { // lot C : pas de chantier, le bureau s'ouvre dans l'état civil si la caisse couvre un mois et demi de ses salaires
     const need = serviceCost(next.type) * 1.5, free = d.cash - districtReserve(d) - districtCommitted(d);
@@ -577,7 +648,7 @@ function districtServicesMonth(d) {
   // Réouverture : le plus ancien service fermé, quand les recettes d'un mois couvrent mensualités et services avec la marge, et la caisse le mois
   const shut = offs.find(o => !o.open && o.closedDay !== state.day);
   if (shut && !districtStop(d)) {
-    const run = districtServicesCost(d) + serviceCost(shut.type);
+    const run = districtRoadCost(d) + districtServicesCost(d) + serviceCost(shut.type);
     if (districtRev12(d) / 12 >= (districtLoanPay(d) + run) * DISTRICT.serviceMargin && d.cash - districtReserve(d) >= run * 1.5) {
       shut.open = true; shut.staff = {}; shut.paid = state.day; shut.soap = true;
       districtHire(shut); districtStaffRecount();
@@ -722,10 +793,12 @@ function districtsWeek() {
       const b = districtBudgetFor(d, year);
       if (b && b.voted && b.granted > 0 && b.months < 12) { b.months++; districtGrantDue(d, b.granted / 12); }
       districtPayLoans(d);
+      districtRoadsMonth(d); // lot D : l'entretien des voies, avant les services
       districtServicesMonth(d); // lot B : personnel, salaires, savon, fermeture faute de recettes
       districtBuildMarkets(d);
       districtTownMonth(d); // lot BV4-11 : versement de la dotation d'un bourg, puis le bourg d'une case pleine
       districtBuildServices(d); // lot B : état civil, police, dispensaire, après les marchés
+      districtBuildRoad(d); // lot D : la piste vers le point le plus proche qui n'est pas relié, après les marchés et les services
     }
   }
   // Premier relevé de septembre : les budgets de l'année suivante
@@ -786,4 +859,11 @@ function migrateDistrictsBV411() {
 function migrateDistrictsC() {
   for (const d of state.districts || []) { ensureDistrictFinance(d); d.cadastre = { share: 0 }; }
   if ((state.districts || []).length) addLog(`Districts : chacun ouvre un cadastre dans son état civil (un bureau pour ${fmt(DISTRICT.cadastrePop)} habitants, après l’état civil et avant la police), qui enregistre ${fmt(DISTRICT.cadastreStep)} habitants par mois et par bureau ; le district touche ${fmt(DISTRICT.landTaxRate * 100)} % des loyers des logements enregistrés, pris sur les bénéfices des propriétaires.`);
+}
+// Partie antérieure (une seule fois, SAVE_VERSION 51) : toutes les pistes sont en bon état ; chaque district paie l'entretien des voies de son territoire
+// (les Travaux publics, celui des autres) et relie son siège aux points de son territoire par des pistes
+function migrateDistrictsD() {
+  for (const c of state.cells) if (c.road && !c.paved) c.trackCondition = 1;
+  for (const d of state.districts || []) { ensureDistrictFinance(d); d.road = { unpaid: 0, wait: null, next: null, skip: {} }; }
+  addLog(`Entretien des voies : ${fmt(ROAD.trackUpkeepPerKmMonth)} par km de piste et ${fmt(ROAD.pavedUpkeepPerKmMonth)} par km de route empierrée et par mois, payé par le district dans son territoire, par les Travaux publics ailleurs ; sans entretien, une piste s’use en un an puis disparaît. Toutes les pistes sont en bon état.${(state.districts || []).length ? ' Chaque district relie son siège, par des pistes, aux points de son territoire qui n’y sont pas reliés.' : ''}`);
 }

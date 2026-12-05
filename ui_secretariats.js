@@ -162,7 +162,11 @@ const SEC_FN = {
   },
   roads: () => {
     const roads = topProjects().filter(p => p.type === 'road');
-    let html = `<h3>Routes</h3><p>${fmt(state.cells.filter(c => c.road && !c.paved).length * MAP.cellKm)} km de piste · ${fmt(pavedKm())} km de route empierrée (cantonniers : ${fmt(pavedKm() * ROAD.pavedUpkeepPerKmMonth)} par mois)</p>`;
+    const out = roadKm(null), inside = state.cells.filter(c => (c.road || c.paved) && districtOf(c)).length * MAP.cellKm, cond = state.cells.filter(c => c.road && !c.paved && !districtOf(c)), avg = cond.length ? cond.reduce((t, c) => t + (c.trackCondition ?? 1), 0) / cond.length : 1;
+    const unpaid = 1 - funded('works') * staffed('works');
+    let html = `<h3>Routes</h3><p>Hors des districts : ${fmt(out.track)} km de piste (état moyen ${fmt(avg * 100)} %) · ${fmt(out.paved)} km de route empierrée. Entretien à la charge des Travaux publics : ${fmt(roadUpkeep(out))} par mois (${fmt(ROAD.trackUpkeepPerKmMonth)} par km de piste, ${fmt(ROAD.pavedUpkeepPerKmMonth)} par km de route empierrée, payé aux cantonniers, compté dans leur fonctionnement). `
+      + (unpaid > 0.005 ? `<span class="warn">Le fonctionnement des Travaux publics n’est pas couvert : les pistes perdent ${fmt(unpaid * ROAD.trackDecayPerWeek * 100)} % d’état par semaine et disparaissent à 0 (en un an sans aucun entretien).</span> ` : '')
+      + `Dans les districts : ${fmt(inside)} km de voies, entretenues par la caisse de chaque district.</p>`;
     html += roads.length ? projectList(roads) : note('Aucune route. On la lance depuis « Chantiers », entre deux entrepôts, bourgs ou l’avant-poste.');
     return html + button('prepare', 'Préparer une route', 'data-type="road"');
   },

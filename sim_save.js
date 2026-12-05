@@ -317,7 +317,7 @@ function migrateRecsDedupBV48() {
   for (const r of gone.reverse()) archive('recs', r, 'remplacée');
   addLog(`Recommandations en double : ${fmt(gone.length)} ${gone.length > 1 ? 'remplacées' : 'remplacée'} par la plus récente du même sujet.`);
 }
-const SAVE_VERSION = 50; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 51; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -389,6 +389,7 @@ function applyState(s) {
   if (fromVersion < 47) migrateDistrictsB(); // lot B : services des districts, impôt sur la population enregistrée
   if (fromVersion < 49) migrateDistrictsBV411(); // lot BV4-11 : les districts reçoivent les services de l'État sur leur territoire, bâtissent leurs bourgs
   if (fromVersion < 50) migrateDistrictsC(); // lot C : cadastre des districts, impôt foncier
+  if (fromVersion < 51) migrateDistrictsD(); // lot D : pistes en bon état, entretien des voies, pistes du district
   if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
   if (fromVersion < 48) migrateRecsDedupBV48(); // lot BV4-8 : une recommandation par sujet
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur

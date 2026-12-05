@@ -391,6 +391,9 @@ const ROAD = {
   pavedLimestonePerKm: 25, pavedLaborFactor: 1.5,
   pavedUpkeepPerKmMonth: 4,    // cantonniers : environ 1 N pour 25 km
   pavedDecayPerWeek: 0.02,     // sans entretien, l'empierrement s'use (de 1 à 0 en un an à budget nul) puis redevient piste
+  trackUpkeepPerKmMonth: 1,    // lot D : cantonniers d'une piste (district dans son territoire, Travaux publics ailleurs)
+  trackDecayPerWeek: 1 / 52,   // lot D : sans entretien, l'état d'une piste baisse de 1 à 0 en un an, puis la piste disparaît
+  trackWornBelow: 0.5,         // lot D : sous cet état, la piste se voit plus pâle sur la carte
   coverageKm: 5,               // le long d'une route, l'administration porte 5 km plus loin
 };
 
@@ -439,6 +442,7 @@ const ADMIN_SCHEDULE = [
 const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
   serviceMargin: 1.1, serviceMinUnserved: 1000, serviceMaxPerKind: 10, // choix des lieux des postes de police et dispensaires (districtServiceNeeds) : au moins 1 000 habitants non servis dans une case, 10 postes de chaque sorte au plus dans le programme
    landTaxRate: 0.1, cadastrePop: 2500, cadastreStep: 250, // lot C : impôt foncier = 10 % des loyers ; un bureau du cadastre pour 2 500 habitants, il enregistre 250 habitants par mois
+   roadSkipDays: 365, // lot D : un point que la piste du district n'a pas pu rejoindre (aucun tracé) n'est pas retenté avant un an
    budgetMonth: 8, loanYears: 10, loanShare: 0.5, reserveMonths: 3, reviewYears: 3,
    grantInstalments: 6, askRefusedDays: 183, serviceYearMonths: 12, // lot BV4-11 : dotation d'un bourg versée en six fois ; délai avant une nouvelle demande refusée ; mois de fonctionnement des services reçus de l'État
   // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa

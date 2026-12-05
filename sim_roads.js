@@ -116,7 +116,7 @@ function launchRoad(p) {
   p.travelBefore = cartDays(from, cellAt(p.dest.x, p.dest.y));
   p.segments = p.plan.map((s, i) => {
     const seg = newProjectRecord({
-      type: 'segment', parent: p.id, index: i, ministry: p.ministry, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued', paved: !!p.paved,
+      type: 'segment', parent: p.id, index: i, ministry: p.ministry, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued', paved: !!p.paved, district: p.district,
       path: s.path, km: s.km, crossings: s.crossings, x: s.path[0][0], y: s.path[0][1],
       materials: s.materials, labor: s.labor,
     });
@@ -150,7 +150,7 @@ function moveFront(p, d) {
 
 // Segment achevé : la piste existe, les trajets raccourcissent, la fin du segment devient une étape
 function finishSegment(p) {
-  for (const [x, y] of p.path) { const c = cellAt(x, y); c.road = true; if (p.paved) { c.paved = true; c.condition = 1; } }
+  for (const [x, y] of p.path) { const c = cellAt(x, y); c.road = true; c.trackCondition = 1; if (p.paved) { c.paved = true; c.condition = 1; } }
   const [ex, ey] = p.path[p.path.length - 1];
   p.x = ex;
   p.y = ey;

@@ -59,24 +59,44 @@ function opexNeed(id) {
   if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
   if (o.defense) m += defenseOpexMonth(); // lot R13a : salaires des quatre corps, entretien des postes et des chaloupes
   if (o.training) m += trainingMonthCost(); // lot R6 : bourses des stagiaires et formateurs, payés aux ménages
-  if (o.camps) m += pavedKm() * ROAD.pavedUpkeepPerKmMonth;
+  if (o.camps) m += roadUpkeep(roadKm(null)); // lot D : pistes et routes empierrées hors de tout district (dans un district, c'est sa caisse)
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
   return m;
 }
 // Kilomètres de route empierrée (cantonniers des Travaux publics)
 const pavedKm = () => state.cells.filter(c => c.paved).length * MAP.cellKm;
-// Chaque semaine : sans budget d'entretien, l'empierrement s'use et redevient piste
+// Lot D : kilomètres de piste et de route empierrée dans un district (d) ou hors de tout district (null) ; une case empierrée compte comme route
+function roadKm(d) {
+  const k = { track: 0, paved: 0 };
+  for (const c of state.cells) if ((c.road || c.paved) && (districtOf(c) || null) === d) k[c.paved ? 'paved' : 'track'] += MAP.cellKm;
+  return k;
+}
+// Ce que coûte l'entretien de ces kilomètres par mois : 1 par km de piste, 4 par km de route empierrée (cantonniers : un paiement de service aux ménages)
+const roadUpkeep = k => k.track * ROAD.trackUpkeepPerKmMonth + k.paved * ROAD.pavedUpkeepPerKmMonth;
+// Chaque semaine, sans entretien payé : l'empierrement s'use et redevient piste, la piste s'use puis disparaît (lot D).
+// La part non payée : hors district, celle du budget des Travaux publics ; dans un district, celle que sa caisse n'a pas couverte ce mois-ci.
 function roadsWeek() {
-  const wear = ROAD.pavedDecayPerWeek * (1 - funded('works') * staffed('works'));
-  if (wear <= 0) { for (const c of state.cells) if (c.paved) c.condition = Math.min(1, (c.condition ?? 1) + 0.01); return; }
-  let lost = 0;
+  const out = 1 - funded('works') * staffed('works'), lost = { paved: 0, track: {} };
   for (const c of state.cells) {
-    if (!c.paved) continue;
-    c.condition = (c.condition ?? 1) - wear;
-    if (c.condition <= 0) { c.paved = false; lost++; }
+    if (!c.road && !c.paved) continue;
+    const dd = districtOf(c), unpaid = dd ? (dd.road ? dd.road.unpaid : 0) : out;
+    if (c.paved) {
+      const wear = ROAD.pavedDecayPerWeek * unpaid;
+      if (wear <= 0) { c.condition = Math.min(1, (c.condition ?? 1) + 0.01); continue; }
+      c.condition = (c.condition ?? 1) - wear;
+      if (c.condition <= 0) { c.paved = false; lost.paved++; }
+    } else {
+      const wear = ROAD.trackDecayPerWeek * unpaid;
+      if (wear <= 0) { if (c.trackCondition < 1) c.trackCondition = Math.min(1, c.trackCondition + 0.01); continue; }
+      c.trackCondition = (c.trackCondition ?? 1) - wear;
+      if (c.trackCondition <= 0) { c.road = false; delete c.trackCondition; const k = dd ? dd.name : 'hors district'; lost.track[k] = (lost.track[k] || 0) + 1; }
+    }
   }
-  if (lost) { addLog(`Faute d’entretien, ${fmt(lost * MAP.cellKm)} km de route empierrée redeviennent piste.`); afterMapChange(); }
+  const tracks = Object.entries(lost.track);
+  if (lost.paved) addLog(`Faute d’entretien, ${fmt(lost.paved * MAP.cellKm)} km de route empierrée redeviennent piste.`);
+  for (const [k, n] of tracks) addLog(`Faute d’entretien (${k}), ${fmt(n * MAP.cellKm)} km de piste disparaissent.`);
+  if (lost.paved || tracks.length) afterMapChange();
 }
 // Supplément de salaire promis aux travailleurs sous contrat, payé par l'Intérieur
 const contractPremiumMonth = () => ((state.groups.contract.actives.N || 0) * WAGES.N + (state.groups.contract.actives.T || 0) * WAGES.T) * Math.max(0, state.channels.visiwani.wage - 1);
