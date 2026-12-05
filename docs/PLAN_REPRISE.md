@@ -65,6 +65,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | BV4-9 | Le parapheur devient l'onglet Parapheur du bureau du Gouverneur (plus d'écran à part), la feuille prend toute la largeur en deux colonnes, et les Alertes y entrent comme troisième partie de la pile, « À surveiller » | retour de l'auteur du 1er décembre | BV4-8 | consigne écrite, **pas lancée** : l'auteur a arrêté de coder (1er décembre) ; il décide quand |
 | BV4-10 | Plus de port attitré : un contrat ou un accord part de tout port d'export du bien, d'abord de celui qui a le stock ; un port d'export ne reçoit la production que pour ce qu'il expédiera. Le PIB compte une exportation à son prix de vente et se lit aussi à prix de 1860 | retour de la partie 1860-1870 (1er décembre) | BV4-8 | fait, en ligne le 1er décembre (20261326) |
 | BV4-11 | Les districts bâtissent leurs bourgs (ou demandent une dotation sur 6 mois) ; à sa naissance, un district reçoit la police, les dispensaires et l'état civil de l'État sur son territoire, avec une dotation d'un an de fonctionnement ; l'État ne bâtit plus ces bâtiments sur un territoire de district | retour de la partie 1860-1870 (1er décembre) | Districts B | fait, en ligne le 1er décembre (20261326) ; reste : les contrats par terre (poste frontière K1) ne livrent pas |
+| V4A-0 | Le district de la capitale dès 1860 : toutes les règles des districts au premier jour ; sa bourse servira aussi les territoires hors district | décisions de l'auteur du 5 décembre (premier bloc de la mise à jour des flux, `docs/V4_FLUX.md`) | Districts D | lancé le 5 décembre ; la bourse en observation (V4A-1) suit |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
 
@@ -1122,6 +1123,30 @@ Ce lot change l'état sauvegardé : `SAVE_VERSION` 49, une migration.
 - L'État ne peut plus lancer de bourg, de police, de dispensaire ni d'état civil sur une case de district, et le message le dit.
 - La partie du lot T, avant et après, ligne à ligne : expliquer chaque écart.
 - Une partie sans joueur de 5 ans garde l'audit à 0.
+
+### V4A-0 — Le district de la capitale dès 1860 (décisions de l'auteur du 5 décembre)
+
+**D'où ça vient** : la mise à jour des flux d'information (`docs/V4_FLUX.md`) commence par la bourse (décision de l'auteur, 5 décembre : « pour faciliter le développement, on va commencer par la bourse »). Une bourse vit dans un district, et dans les parties de test aucun district ne naît avant 5 ans. L'auteur, 5 décembre : « pour les territoires hors district, on fait donc un district par défaut à la capitale au lancement », et il choisit que ce soit **un vrai district dès 1860** (caisse, impôt, loyers, marchés, services, budget), pas seulement une bourse rattachée à la capitale. Ce lot fait ce district ; la bourse (V4A-1, en observation) vient après, sur ce district.
+
+**Décisions de l'auteur (5 décembre), à ne pas redemander** : la capitale est un district dès le lancement, avec toutes les règles des districts (A1 à D, BV4-11) ; les territoires hors de tout district passeront par sa bourse (V4A-1) ; transport : la règle actuelle.
+
+1. **Naissance au lancement** : à la création d'une partie neuve (`sim_state.js`), le district de la capitale naît le 1er janvier 1860 par le même chemin qu'un district qui atteint `DISTRICT.minPop` (`updateDistricts`, `nameDistrict` dans `sim_government.js`), sans condition de population. Pas de second chemin de naissance : réutiliser celui qui existe, avec une seule exception pour la capitale au premier jour.
+2. **La fenêtre de nommage** s'ouvre au premier jour comme pour tout district (nom, chef, dotation de premier établissement d'A2, que le Gouverneur peut mettre à 0). Proposition de la session maîtresse : nom proposé « District de » + le nom de la capitale.
+3. **Toutes les règles des districts s'appliquent dès 1860, sans exception** : territoire de 10 km coupé au fleuve, caisse, impôt de 2 % (sur la population enregistrée à l'état civil : 0 tant qu'aucun état civil n'enregistre la capitale), loyers des places de marché (ils quittent le Trésor dès 1860), marchés bâtis par le district, services (état civil, cadastre, police, dispensaire), pistes et entretien, budget du 1er septembre 1860 et vote d'octobre. BV4-11 aussi : l'État ne bâtit plus bourg, police, dispensaire ni état civil sur ce territoire.
+4. **Ce qui ne change pas** : hors de ce territoire, rien ; les autres districts naissent comme aujourd'hui ; les sièges des ministères et les bâtiments de l'État autres que ceux de BV4-11 restent à l'État.
+5. **Mesurer et dire** (c'est le cœur de la vérification, car ce lot change la partie dès le début) : sur la partie jouée du lot T, avant et après, la date à laquelle la capitale a son état civil, sa police, son dispensaire et ses extensions de marché ; la caisse du district mois par mois ; ce que le Trésor ne touche plus (loyers, et ce que l'impôt du district prend aux ménages) ; la couverture alimentaire, la demande non servie, les ventes des commerçants. Si une étape du scénario du lot T (`outils/partie_jouee/scenario.js`) devient impossible (l'État ne peut plus bâtir un bâtiment qu'elle demande), l'adapter au plus simple et le dire.
+6. **Parties antérieures** : rien ne change (une partie en cours garde ses districts tels qu'ils sont). Si l'état sauvegardé ne change pas, pas de `SAVE_VERSION`.
+7. **Documents** : section « Districts » de `docs/REGLES_DU_JEU.md` (la capitale est un district dès 1860), `docs/CARTE_DU_CODE.md` si besoin, la ligne en tête de `docs/BILAN_MAJ.md`.
+
+**Pas dans V4A-0** : la bourse et ses annonces (V4A-1) ; toute autre règle des districts.
+
+**Fichiers** : `sim_state.js`, `sim_government.js` (le moins de lignes possible), `sim_districts.js` si la naissance du premier jour le demande, `ui_main.js` ou `ui_dialogs.js` si la fenêtre de nommage doit s'ouvrir au premier jour, `outils/partie_jouee/scenario.js` seulement si une étape devient impossible ; les documents.
+
+**Vérifier**
+- **Partie neuve** : le district de la capitale existe le 1er janvier 1860, sa fenêtre de nommage s'ouvre, sa dotation de premier établissement se verse ou se refuse ; son contour s'arrête au fleuve.
+- **Un an** : ses services s'ouvrent dans l'ordre quand ses recettes le permettent ; aucune caisse négative ; audit de la monnaie à 0 chaque semaine.
+- **La partie jouée** du lot T avant et après (ports 8840 à 8849), comparée ligne à ligne : ici des écarts sont attendus ; chacun a son explication et ses chiffres (point 5).
+- **Une partie sans joueur de 5 ans** : audit à 0, aucune erreur ; **une sauvegarde de la version d'avant** se charge et garde ses districts.
 
 ### Retour de la partie 1860-1870 (l'auteur, 1er décembre) : constats, rien de lancé
 
