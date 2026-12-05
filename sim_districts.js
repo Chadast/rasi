@@ -58,10 +58,10 @@ const districtById = id => (state.districts || []).find(d => d.id === id);
 // ================= Caisse =================
 const districtMonthKey = () => { const dt = dateOf(state.day); return dt.getUTCFullYear() * 12 + dt.getUTCMonth(); };
 const districtYearNow = () => dateOf(state.day).getUTCFullYear();
-const newDistrictYtd = () => ({ y: districtYearNow(), from: state.day, rents: 0, tax: 0, works: 0, grants: 0, drawn: 0, loanPaid: 0, ext: 0, svc: 0 });
+const newDistrictYtd = () => ({ y: districtYearNow(), from: state.day, rents: 0, tax: 0, land: 0, works: 0, grants: 0, drawn: 0, loanPaid: 0, ext: 0, svc: 0 });
 function ensureDistrictFinance(d) {
   if (d.cash === undefined) d.cash = 0;
-  d.month = d.month || { key: districtMonthKey(), rents: 0, tax: 0, works: 0 };
+  d.month = d.month || { key: districtMonthKey(), rents: 0, tax: 0, land: 0, works: 0 };
   d.hist = d.hist || [];
   // lot A2 : budget de l'année (d.budget, et celui d'avant), emprunts, arriéré de mensualités, bilans des années closes
   if (d.budget === undefined) d.budget = null;
@@ -72,6 +72,7 @@ function ensureDistrictFinance(d) {
   if (d.arrears === undefined) d.arrears = 0;
   d.services = d.services || { wait: null }; // lot B : ce que le district attend pour son service suivant
   d.town = d.town || { wait: null, ask: null, grant: null, noAskUntil: 0, noAskWhy: null, since: null }; // lot BV4-11 : son bourg attendu, sa demande de dotation, ses versements
+  d.cadastre = d.cadastre || { share: 0 }; // lot C : la part enregistrée des logements du district (habitants), qui ne baisse jamais
   d.ytd = d.ytd || newDistrictYtd();
 }
 // Un mouvement de la caisse, compté dans le mois en cours et dans l'année
@@ -79,7 +80,7 @@ function districtBook(d, kind, v) {
   d.month[kind] = (d.month[kind] || 0) + v;
   d.ytd[kind] = (d.ytd[kind] || 0) + v;
 }
-// Une recette (kind : rents ou tax) entre dans la caisse du district
+// Une recette (kind : rents, tax ou land) entre dans la caisse du district
 function districtCredit(d, kind, v) {
   if (!(v > 0)) return;
   ensureDistrictFinance(d);
@@ -110,7 +111,11 @@ function districtCanPay(p) {
 const districtLoanPay = d => (d.loans || []).reduce((t, l) => t + (l.left > 0 ? l.payment : 0), 0);
 function districtRev12(d) { // recettes propres des 12 derniers mois clos ; moins de 12 mois connus : la moyenne des mois connus × 12
   const h = (d.hist || []).slice(0, 12);
-  return h.length ? h.reduce((t, r) => t + (r.rents || 0) + (r.tax || 0), 0) / h.length * 12 : 0;
+  return h.length ? h.reduce((t, r) => t + (r.rents || 0) + (r.tax || 0) + (r.land || 0), 0) / h.length * 12 : 0;
+}
+function districtLand12(d) { // dont l'impôt foncier (lot C), même rythme
+  const h = (d.hist || []).slice(0, 12);
+  return h.length ? h.reduce((t, r) => t + (r.land || 0), 0) / h.length * 12 : 0;
 }
 const districtReserve = d => DISTRICT.reserveMonths * districtLoanPay(d) + (d.arrears || 0);
 // Pourquoi ce district ne lance plus de chantier ni n'emprunte : un arriéré de mensualités, ou des recettes qui ne couvrent plus les mensualités
@@ -152,6 +157,25 @@ function districtsCollectTax() {
   const hh = state.hh;
   if (!hh || !hh.taxPending || !(hh.dtax > 0)) return;
   for (const [id, share] of hh.dShares || []) { const d = districtById(id); if (d) districtCredit(d, 'tax', hh.dtax * share); }
+}
+
+// ================= Impôt foncier (lot C) =================
+// Chaque semaine, à l'étape du loyer (housingWeek) : 10 % des loyers touchés par les propriétaires pour les locataires du district, × la part enregistrée
+// par son cadastre. Pris sur les loyers des propriétaires (leurs bénéfices), versé à la caisse du district ; renvoie le total prélevé.
+function districtsLandTax(rent) {
+  if (!(rent > 0)) return 0;
+  const P = districtPops();
+  if (!(P.all > 0)) return 0;
+  let total = 0;
+  for (const d of state.districts || []) {
+    ensureDistrictFinance(d);
+    const share = d.cadastre.share, pop = P.byAll.get(d) || 0;
+    if (!(share > 0) || !(pop > 0)) continue;
+    const v = rent * DISTRICT.landTaxRate * (pop / P.all) * Math.min(1, share / pop);
+    districtCredit(d, 'land', v);
+    total += v;
+  }
+  return total;
 }
 
 // ================= Marchés =================
@@ -265,7 +289,7 @@ function districtBudgetPresent(d, year) {
   const rev12 = districtRev12(d), pay12 = districtLoanPay(d) * 12, g = districtGrowth(d), program = districtProgram(d, g.value), services = districtServicesCost(d) * 12 + program.run12; // lot B : 12 mois des services ouverts, plus ceux du programme à partir de leur achèvement
   const free = Math.max(0, d.cash - districtReserve(d) - districtCommitted(d)), surplus = rev12 - services - pay12;
   const ask = Math.ceil(Math.max(0, program.cost - free - Math.max(0, surplus)));
-  const b = { year, day: state.day, rev12, services, servicesOpen: districtServicesCost(d) * 12, pay12, surplus, growth: g.value, growthSrc: g.src, program, free, ask, granted: ask, voted: false, months: 0, drawn: 0 };
+  const b = { year, day: state.day, rev12, land12: districtLand12(d), services, servicesOpen: districtServicesCost(d) * 12, pay12, surplus, growth: g.value, growthSrc: g.src, program, free, ask, granted: ask, voted: false, months: 0, drawn: 0 };
   const L = districtLoanCalc(d, b, ask);
   Object.assign(b, { loan: L.loan, loanPay: L.pay, cut: L.cut, cutN: L.cutN, loanLeft: 0 });
   d.budgetPrev = d.budget;
@@ -359,7 +383,7 @@ function districtPayLoans(d) {
 function districtCloseYear(d) {
   const y = d.ytd, b = districtBudgetFor(d, y.y);
   d.review.unshift({ year: y.y, from: y.from, partial: dateOf(y.from).getUTCMonth() > 0 || dateOf(y.from).getUTCDate() > 7, planned: b ? { rev12: b.rev12, surplus: b.surplus, cost: b.program.cost, n: b.program.n, services: b.services, ask: b.ask, granted: b.voted ? b.granted : null, loan: b.voted ? b.loan : null, loanPay: b.voted ? b.loanPay : null, cutN: b.cutN } : null,
-    done: { svc: y.svc || 0, rents: y.rents, tax: y.tax, grants: y.grants, drawn: y.drawn, loanPaid: y.loanPaid, works: y.works, ext: y.ext || 0 }, cash: d.cash, arrears: d.arrears || 0 });
+    done: { svc: y.svc || 0, rents: y.rents, tax: y.tax, land: y.land || 0, grants: y.grants, drawn: y.drawn, loanPaid: y.loanPaid, works: y.works, ext: y.ext || 0 }, cash: d.cash, arrears: d.arrears || 0 });
   d.review.length = Math.min(d.review.length, DISTRICT.reviewYears);
   if (b) b.loanLeft = 0;
   d.ytd = newDistrictYtd();
@@ -373,10 +397,11 @@ function districtGrantsYear(year) {
 // Des bureaux de state.offices avec district: d.id (mêmes types et mêmes effets que ceux de l'État), mais leur facteur est celui du district :
 // ouvert ou fermé × la part de leurs postes pourvus (× 0,5 pour un dispensaire sans savon). Ils n'entrent ni dans le fonctionnement des
 // ministères, ni dans leurs postes. Le personnel est embauché parmi les actifs libres (state.districtStaff : compté comme employé).
-const SERVICE_ORDER = ['civil', 'police', 'dispensary'];
-const SERVICE_NAME = { civil: 'état civil', police: 'poste de police', dispensary: 'dispensaire' };
+const SERVICE_ORDER = ['civil', 'districtCadastre', 'police', 'dispensary']; // l'ordre dans lequel les services s'ouvrent (et, à l'envers, ferment)
+const SERVICE_NAME = { civil: 'état civil', districtCadastre: 'cadastre', police: 'poste de police', dispensary: 'dispensaire' };
 const districtJobs = q => (state.districtStaff || {})[q] || 0;
-const districtOffices = d => state.offices.filter(o => o.district === d.id).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+const districtOffices = d => state.offices.filter(o => o.district === d.id).sort((a, b) => SERVICE_ORDER.indexOf(a.type) - SERVICE_ORDER.indexOf(b.type) || (a.seq || 0) - (b.seq || 0));
+const districtCadastreOffices = d => districtOffices(d).filter(o => o.type === 'districtCadastre');
 function districtStaffRecount() {
   const S = state.districtStaff = {};
   for (const o of state.offices) if (o.district && o.open) for (const q in o.staff) S[q] = (S[q] || 0) + o.staff[q];
@@ -426,7 +451,13 @@ function districtOpenOffice(p) {
   const [got, all] = officePosts(o);
   if (d) addLog(`${d.name} : ${SERVICE_NAME[type]} ouvert à ${cellName(o)}, ${fmt(got)} postes pourvus sur ${fmt(all)}.`);
 }
-// Ce qui manque au district, dans l'ordre état civil, police, dispensaire (les bureaux et les chantiers déjà là, de l'État comme des districts, comptent) :
+// Lot C : le bureau de l'état civil où s'installe le cadastre : celui qui l'abrite déjà, sinon le plus peuplé du territoire (de l'État, ou d'un district et ouvert)
+function districtCadastreHost(d) {
+  const civ = state.offices.filter(o => o.type === 'civil' && (!o.district || o.open) && districtOf(cellAt(o.x, o.y)) === d);
+  const own = districtCadastreOffices(d)[0], same = own && civ.find(o => o.x === own.x && o.y === own.y);
+  return same || civ.sort((a, b) => (cellAt(b.x, b.y).pop || 0) - (cellAt(a.x, a.y).pop || 0) || (a.seq || 0) - (b.seq || 0))[0] || null;
+}
+// Ce qui manque au district, dans l'ordre état civil, cadastre, police, dispensaire (les bureaux et les chantiers déjà là, de l'État comme des districts, comptent) :
 // la liste de ce qu'il faut bâtir pour tout couvrir, un lieu à la fois (le plus peuplé d'abord ; l'état civil commence par le siège)
 function districtServiceNeeds(d) {
   const seat = cellAt(d.x, d.y), landing = state.landing && cellAt(state.landing.x, state.landing.y);
@@ -440,6 +471,9 @@ function districtServiceNeeds(d) {
     if (districtOf(c) !== d || civil.some(o => Math.abs(o.x - c.x) <= r && Math.abs(o.y - c.y) <= r)) continue;
     civil.push({ x: c.x, y: c.y }); out.push({ type: 'civil', c });
   }
+  // Cadastre (lot C) : un bureau de plus tant que la population dépasse 2 500 × ses bureaux, dans le bureau de l'état civil du territoire (sans chantier)
+  const missing = Math.ceil(districtPop(d) / DISTRICT.cadastrePop - 1e-9) - districtCadastreOffices(d).length, host = missing > 0 ? districtCadastreHost(d) : null;
+  if (host) for (let i = 0; i < missing; i++) out.push({ type: 'districtCadastre', c: cellAt(host.x, host.y) });
   // Police et dispensaire : un poste sert `capacity` habitants, partagés entre les cases qu'il atteint (computeCoverage) ; le district bâtit dans la
   // case de son territoire qui a le plus d'habitants non servis, tant qu'une case en garde au moins DISTRICT.serviceMinUnserved (plusieurs postes par case possibles)
   const cells = districtCells(d).filter(c => c.pop > 0);
@@ -464,7 +498,7 @@ function districtBuildServices(d) {
   if (districtProjects(d).some(p => PROJECTS[p.type].effect && PROJECTS[p.type].effect.office)) return;
   const next = districtServiceNeeds(d)[0];
   if (!next) { S.waitSince = null; return; }
-  const label = `${SERVICE_NAME[next.type]} à ${cellName(next.c)}`, tpl = PROJECTS[next.type];
+  const label = `${SERVICE_NAME[next.type]} à ${cellName(next.c)}`, tpl = PROJECTS[next.type] || null;
   const wait = (kind, need, have, why) => { S.wait = { type: next.type, label, kind, need, have, why: why || null }; S.waitSince = S.waitSince || state.day; };
   const closed = districtOffices(d).find(o => !o.open);
   if (closed) { wait('closed', 0, 0, `${SERVICE_NAME[closed.type]} de ${cellName(closed)} fermé : il rouvre d’abord`); return; }
@@ -472,6 +506,17 @@ function districtBuildServices(d) {
   if (stop) { wait('stop', 0, 0, stop); return; }
   const rev = districtRev12(d) / 12, needRev = (districtLoanPay(d) + districtServicesCost(d) + serviceCost(next.type)) * DISTRICT.serviceMargin;
   if (rev < needRev) { wait('rev', needRev, rev); return; }
+  if (next.type === 'districtCadastre') { // lot C : pas de chantier, le bureau s'ouvre dans l'état civil si la caisse couvre un mois et demi de ses salaires
+    const need = serviceCost(next.type) * 1.5, free = d.cash - districtReserve(d) - districtCommitted(d);
+    if (free < need) { wait('cash', need, Math.max(0, free)); return; }
+    const o = { type: next.type, x: next.c.x, y: next.c.y, district: d.id, open: true, staff: {}, seq: state.nextId++, since: state.day, paid: state.day };
+    state.offices.push(o);
+    districtHire(o); districtStaffRecount();
+    const [got, all] = officePosts(o);
+    S.waitSince = null;
+    addLog(`${d.name} : ${districtCadastreOffices(d).length > 1 ? 'un bureau de plus du cadastre' : 'cadastre ouvert'} dans l’état civil de ${cellName(o)}, ${fmt(got)} postes pourvus sur ${fmt(all)}.`);
+    return;
+  }
   const p = newProjectRecord({ type: next.type, name: tpl.name, ministry: tpl.ministry, x: next.c.x, y: next.c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), district: d.id });
   const quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
   if (free < need) { wait('cash', need, Math.max(0, free)); return; }
@@ -502,6 +547,15 @@ function districtSoap(d, o) {
   districtBook(d, 'svc', paid);
   o.soap = got >= need * 0.5 - 1e-9;
 }
+// Lot C : l'enregistrement continu. La part enregistrée monte de 250 habitants par bureau du cadastre ouvert (× ses postes pourvus), sans dépasser
+// 2 500 par bureau ouvert ni la population du district ; elle ne baisse jamais (un bureau fermé n'enregistre plus, ce qui l'est le reste)
+function districtRegisterMonth(d, open) {
+  const C = d.cadastre, cads = open.filter(o => o.type === 'districtCadastre');
+  const step = cads.reduce((t, o) => t + DISTRICT.cadastreStep * districtOfficeFill(o), 0), cap = Math.min(DISTRICT.cadastrePop * cads.length, districtPop(d));
+  const was = C.share;
+  C.share = Math.max(was, Math.min(was + step, cap));
+  C.step = C.share - was; // ce qui s'est ajouté ce mois-ci
+}
 // Au changement de mois, après les mensualités et avant les chantiers : embauche des postes vacants, fermeture du dernier service si la caisse
 // ne couvre pas le mois, salaires et savon payés sur la caisse, réouverture d'un service fermé quand les recettes le permettent
 function districtServicesMonth(d) {
@@ -513,6 +567,7 @@ function districtServicesMonth(d) {
   const due = (state.grantsDue || {})[d.id] || 0; // une dotation due cette semaine arrive avec les paiements : elle compte déjà
   while (open.length && d.cash + due < total()) districtCloseOffice(d, open.pop(), `la caisse, ${fmt(d.cash)}, ne couvre pas le mois des services`);
   districtStaffRecount();
+  districtRegisterMonth(d, open);
   for (const o of open) {
     const wages = serviceWages(o.type, o.staff) * officeMonthRatio(o);
     if (wages > 0) { d.cash -= wages; districtBook(d, 'svc', wages); toHH('wages', wages); flow('districtServices', wages); }
@@ -535,6 +590,11 @@ function districtServicesProgram(d) {
   const items = [], monthsToJan = 12 - dateOf(state.day).getUTCMonth();
   let cost = 0, run12 = 0, at = 0;
   for (const n of districtServiceNeeds(d)) {
+    if (n.type === 'districtCadastre') { // lot C : pas de chantier, il s'ouvre le mois suivant ; son fonctionnement entre dans le budget
+      at += 1;
+      run12 += serviceCost(n.type) * clamp(12 - (at - monthsToJan), 0, 12);
+      continue;
+    }
     const tpl = PROJECTS[n.type], q = { type: n.type, status: 'draft', x: n.c.x, y: n.c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 };
     const plan = projectPlan(q);
     at += 1 + Math.ceil(plan.minWeeks / WEEKS_PER_MONTH);
@@ -658,7 +718,7 @@ function districtsWeek() {
     if (d.month.key !== key) { // le mois a changé : relevé du mois écoulé, versement du douzième, mensualités, puis le district décide ses chantiers
       d.hist.unshift({ ...d.month, cash: d.cash, pop: districtPop(d) });
       d.hist.length = Math.min(d.hist.length, DISTRICT.historyMonths);
-      d.month = { key, rents: 0, tax: 0, works: 0 };
+      d.month = { key, rents: 0, tax: 0, land: 0, works: 0 };
       const b = districtBudgetFor(d, year);
       if (b && b.voted && b.granted > 0 && b.months < 12) { b.months++; districtGrantDue(d, b.granted / 12); }
       districtPayLoans(d);
@@ -720,4 +780,10 @@ function migrateDistrictsBV411() {
     districtGrantDue(d, sum);
     addLog(`${d.name} : reçoit de l’État ${districtTakenText(got)} de son territoire, désormais à la charge de sa caisse ; dotation de ${fmt(sum)} pour ${fmt(DISTRICT.serviceYearMonths)} mois de fonctionnement. Le district bâtit lui-même ses bourgs.`);
   }
+}
+// Partie antérieure (une seule fois, SAVE_VERSION 50) : chaque district reçoit son cadastre (part enregistrée à 0) ; l'impôt foncier de 10 % des loyers
+// ne porte que sur ce que le cadastre a enregistré
+function migrateDistrictsC() {
+  for (const d of state.districts || []) { ensureDistrictFinance(d); d.cadastre = { share: 0 }; }
+  if ((state.districts || []).length) addLog(`Districts : chacun ouvre un cadastre dans son état civil (un bureau pour ${fmt(DISTRICT.cadastrePop)} habitants, après l’état civil et avant la police), qui enregistre ${fmt(DISTRICT.cadastreStep)} habitants par mois et par bureau ; le district touche ${fmt(DISTRICT.landTaxRate * 100)} % des loyers des logements enregistrés, pris sur les bénéfices des propriétaires.`);
 }

@@ -419,6 +419,8 @@ const OFFICE_TYPES = {
   civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
   dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, capacity: 2000, noCoverage: true }, // capacity : habitants soignés (lot B)
   // Quai des voyageurs (BV4-7) : débarque 200 personnes par semaine au port de sa case (IMMIGRATION.passengerQuay)
+  // Cadastre du district (lot C) : service continu du district, sans chantier ; il s'installe dans un bureau de l'état civil de son territoire ; noSite : ni emprise, ni pastille sur la carte
+  districtCadastre: { name: 'Cadastre du district', short: 'K', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, noSite: true },
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
 // Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
@@ -436,6 +438,7 @@ const ADMIN_SCHEDULE = [
 // emprunt sur l'épargne privée (loanYears ans, au taux des obligations, mensualités au plus loanShare de l'excédent courant), réserve de trésorerie.
 const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, historyMonths: 24, safetyMargin: 1.15, waitAlertMonths: 2,
   serviceMargin: 1.1, serviceMinUnserved: 1000, serviceMaxPerKind: 10, // choix des lieux des postes de police et dispensaires (districtServiceNeeds) : au moins 1 000 habitants non servis dans une case, 10 postes de chaque sorte au plus dans le programme
+   landTaxRate: 0.1, cadastrePop: 2500, cadastreStep: 250, // lot C : impôt foncier = 10 % des loyers ; un bureau du cadastre pour 2 500 habitants, il enregistre 250 habitants par mois
    budgetMonth: 8, loanYears: 10, loanShare: 0.5, reserveMonths: 3, reviewYears: 3,
    grantInstalments: 6, askRefusedDays: 183, serviceYearMonths: 12, // lot BV4-11 : dotation d'un bourg versée en six fois ; délai avant une nouvelle demande refusée ; mois de fonctionnement des services reçus de l'État
   // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa

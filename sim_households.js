@@ -207,6 +207,9 @@ function housingWeek() {
     const tenants = pop > 0 ? (groupPop(state.groups.contract) + groupPop(state.groups.migrants)) / pop : 0;
     const left = Math.max(0, budget), rentPaid = left * tenants;
     toHH('profits', rentPaid, 'rent');
+    const land = districtsLandTax(rentPaid); // lot C : l'impôt foncier du district, pris sur les loyers des propriétaires
+    state.purse.profits -= land;
+    rec.landTax = land;
     state.debt.reserve += left - rentPaid;
     rec.rent = rentPaid;
     budget = 0;

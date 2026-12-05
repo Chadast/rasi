@@ -44,7 +44,7 @@ function occupiedParts(c) {
     else if (state.border && state.border.depotId === d.id) add(d.name, SPACE.outpostHa);
   }
   const inTown = isCapital(c) || townsAt(c).length > 0;
-  for (const o of state.offices.filter(at)) if (!inTown) add(OFFICE_TYPES[o.type].name, SPACE.officeHa);
+  for (const o of state.offices.filter(at)) if (!inTown && !OFFICE_TYPES[o.type].noSite) add(OFFICE_TYPES[o.type].name, SPACE.officeHa);
   if (c.road || c.paved) add(c.paved ? 'route empierrée' : 'piste', SPACE.roadHaPerKm * MAP.cellKm);
   for (const p of state.projects.filter(p => at(p) && ['active', 'queued'].includes(p.status) && p.type !== 'expand')) add(`chantier : ${p.name}`, projectHa(p));
   return parts;

@@ -421,6 +421,7 @@ function renderMap() {
 
   // Bureaux
   for (const o of state.offices) {
+    if (OFFICE_TYPES[o.type].noSite) continue;
     const x = (o.x + 1) * k - k * 0.36, y = o.y * k + 2;
     ctx.fillStyle = '#1E2430';
     ctx.fillRect(x, y, k * 0.34, k * 0.34);

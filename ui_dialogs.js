@@ -279,7 +279,7 @@ function cellElements(c) {
   for (const w of whs) els.push({ icon: '▣', color: '#6b5a3a', name: isPortDepot(w) ? 'Entrepôt du port' : w.name,
     info: `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t · ${fmt(w.carts || 0)} charrettes`, fill: stockTons(w) / capacityOf(w), action: 'open-bureau', attrs: 'data-id="transport"' });
   if (!whs.length && d && Object.values(d.stock).some(q => q >= 0.5)) els.push({ icon: '▤', color: '#8a7a5a', name: d.name, info: Object.entries(d.stock).filter(([g, q]) => q >= 0.5 && !GOODS[g].well).map(([g, q]) => cargo(g, q)).slice(0, 3).join(', ') });
-  for (const o of state.offices.filter(atC)) {
+  for (const o of state.offices.filter(atC).filter(x => !OFFICE_TYPES[x.type].noSite)) {
     const t = OFFICE_TYPES[o.type];
     els.push({ icon: t.short, color: '#3b4a6b', name: t.name, info: `${bureauName(t.ministry)} · ${fmt(t.opexMonth)} par mois`, action: 'open-bureau', attrs: `data-id="${t.ministry}"` });
   }

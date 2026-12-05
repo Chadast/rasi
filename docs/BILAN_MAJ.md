@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 05/12/2026 · Chaque district ouvre un cadastre dans son état civil (un bureau pour 2 500 habitants), qui enregistre 250 habitants par mois et par bureau ; le district touche 10 % des loyers des logements enregistrés, pris sur les bénéfices des propriétaires, et le budget de septembre compte cet impôt foncier dans ses recettes et le cadastre dans son fonctionnement.
 - 01/12/2026 · En État entrepreneur, les contremaîtres (Q) suivent les ouvriers : chaque site public en effectif fixe embauche assez de Q pour encadrer tous ses N (60 N, 2 Q), sans case à régler ; les palmeraies publiques ne perdent plus la moitié de leur production.
 - 01/12/2026 · Quand le lien de connexion reçu par e-mail a expiré ou a déjà servi, le volet « En ligne » s'ouvre et dit de redemander un lien, au lieu de ne rien dire.
 - 01/12/2026 · Une route empierrée posée sur une piste existante ne fait plus planter la partie : elle attend son calcaire comme tout chantier.
