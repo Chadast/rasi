@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 05/12/2026 · La capitale est un district dès le 1er janvier 1860 : sa fenêtre de nommage s’ouvre au premier jour, ses loyers de marché vont à sa caisse, et l’État ne bâtit plus bourg, police, dispensaire ni état civil sur son territoire.
 - 05/12/2026 · Chaque district paie l’entretien des pistes (1 par km et par mois) et des routes empierrées de son territoire avant ses services, et les Travaux publics celui des autres voies ; sans entretien, une piste s’use en un an puis disparaît (plus pâle sur la carte quand elle est usée) ; chaque district trace aussi des pistes de son siège vers les points de son territoire qui n’y sont pas reliés.
 - 05/12/2026 · Chaque district ouvre un cadastre dans son état civil (un bureau pour 2 500 habitants), qui enregistre 250 habitants par mois et par bureau ; le district touche 10 % des loyers des logements enregistrés, pris sur les bénéfices des propriétaires, et le budget de septembre compte cet impôt foncier dans ses recettes et le cadastre dans son fonctionnement.
 - 01/12/2026 · En État entrepreneur, les contremaîtres (Q) suivent les ouvriers : chaque site public en effectif fixe embauche assez de Q pour encadrer tous ses N (60 N, 2 Q), sans case à régler ; les palmeraies publiques ne perdent plus la moitié de leur production.

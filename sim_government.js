@@ -219,15 +219,16 @@ function updateDistricts() {
   if (!townAt(homeCell())) seats.unshift({ x: state.landing.x, y: state.landing.y, name: 'la capitale' });
   for (const s of seats) {
     const c = cellAt(s.x, s.y);
-    if (c.pop < DISTRICT.minPop || districtOf(c)) continue;
+    const launch = state.day === 0 && isCapital(c); // lot V4A-0 : la capitale est un district dès le premier jour, sans condition de population
+    if ((c.pop < DISTRICT.minPop && !launch) || districtOf(c)) continue;
     state.nextId++;
-    const d = { id: state.nextId++, x: s.x, y: s.y, name: suggestDistrictName(d0 => d0, s), day: state.day, chief: makeLeader(true), naming: true };
+    const d = { id: state.nextId++, x: s.x, y: s.y, name: launch ? 'District de la capitale' : suggestDistrictName(d0 => d0, s), day: state.day, chief: makeLeader(true), naming: true };
     ensureDistrictFinance(d);
     state.districts.push(d);
     const got = districtTakeStateServices(d); // lot BV4-11 : à sa naissance, le district reçoit les services de l'État sur son territoire
     state.namingDistrict = d.id; // le joueur nomme le district et son chef (fenêtre ; la partie se met en pause)
     const towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
-    addLog(`${d.name} : ${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district (${fmt(districtTerritory(d).size)} cases, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
+    addLog(`${d.name} : ${launch ? 'la capitale est un district dès le lancement' : `${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district`} (${fmt(districtTerritory(d).size)} cases, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
     if (got.length) addLog(`${d.name} : reçoit de l’État ${districtTakenText(got)} de son territoire ; ils sont désormais à la charge de sa caisse.`);
   }
 }

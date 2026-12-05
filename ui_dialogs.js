@@ -10,7 +10,7 @@ function renderDistrictDialog() {
   if (!d) { state.namingDistrict = null; return; }
   if (typeof setSpeed === 'function') setSpeed(0);
   const c = cellAt(d.x, d.y);
-  document.getElementById('districtBody').innerHTML = `<p>${isCapital(c) ? 'La capitale' : cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants : un district naît autour d’elle (${fmt(districtTerritory(d).size)} cases, jusqu’au fleuve).</p>`
+  document.getElementById('districtBody').innerHTML = `<p>${d.day === 0 ? 'La capitale est un district dès le lancement' : `${isCapital(c) ? 'La capitale' : cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants : un district naît autour d’elle`} (${fmt(districtTerritory(d).size)} cases, jusqu’au fleuve).</p>`
     + `<p><label>Nom du district<br><input id="districtName" type="text" maxlength="60" value="${esc(d.name)}"></label></p>`
     + `<p><label>Chef du district<br><input id="districtGov" type="text" maxlength="60" value="${esc(d.chief.name)}"></label><br><small>${esc(d.chief.ethnicity)}, ${fmt(d.chief.age)} ans, compétence ${fmt(d.chief.competence)}/5 · ${politicsText(d.chief.politics)}</small></p>`
     + districtFirstGrantHtml(d);
