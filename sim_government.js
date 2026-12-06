@@ -255,7 +255,7 @@ function nameDistrict(id, name, governor, grant = 0) {
   state.namingDistrict = null;
   addLog(`${d.name} : ${d.chief.name} est nommé chef du district.`);
   const gr = clamp(Math.round(Number(grant) || 0), 0, districtFirstGrantProposal(d)); // lot A2 : dotation de premier établissement, versée avec les paiements de la semaine
-  if (gr > 0) { districtGrantDue(d, gr); addLog(`${d.name} : dotation de premier établissement de ${fmt(gr)} (investissement), versée par le Trésor.`); }
+  if (gr > 0) { const P = districtFirstGrantParts(d); d.firstOp = { monthly: gr * P.op / Math.max(1, P.inv + P.op) / P.months, until: P.until }; districtGrantDue(d, gr); addLog(`${d.name} : dotation de premier établissement de ${fmt(gr)} (investissement), versée par le Trésor.`); }
   recordChoice('Intérieur', `district nommé : ${d.name}, chef ${d.chief.name}${gr > 0 ? `, dotation de premier établissement ${fmt(gr)}` : ''}`);
 }
 // État civil : la population enregistrée, à 2 cases (10 km) d'un bureau de l'état civil

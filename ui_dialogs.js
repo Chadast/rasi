@@ -188,7 +188,7 @@ function planReviewHtml(rep) {
     + '<table class="grid"><tr><th>Poste</th><th>Prévu</th><th>Exécuté</th><th>Écart</th></tr>'
     + line('Recettes propres (impôts, douane, dividendes…)', B.own, D.own, 1) + line('Dotation de la commission', B.endowment, D.endowment, 1)
     + line('Dépenses courantes (fonctionnement, intérêts…)', B.current, D.current, -1) + line('<b>Solde courant</b>', cb, cd, 1)
-    + line('Chantiers publics (programme)', B.works, D.works, -1) + ((B.districtGrants || D.districtGrants) ? line('Dotations aux districts (investissement)', B.districtGrants || 0, D.districtGrants || 0, -1) : '') + line('Plafond des Travaux publics', B.cap, D.cap, 0) + '</table>';
+    + line('Chantiers publics (programme)', B.works, D.works, -1) + ((B.districtGrants || D.districtGrants) ? line('Dotations aux districts (investissement et fonctionnement)', B.districtGrants || 0, D.districtGrants || 0, -1) : '') + line('Plafond des Travaux publics', B.cap, D.cap, 0) + '</table>';
   const ms = [...new Set([...Object.keys(B.by || {}), ...Object.keys(D.by || {})])].filter(m => BUREAUS.some(b => b.id === m));
   if (ms.length) {
     const g = (o, m, f) => Math.round(((o || {})[m] || {})[f] || 0), over = (m, f) => g(D.by, m, f) > g(B.by, m, f) * 1.05 + 1 ? 'neg' : '';

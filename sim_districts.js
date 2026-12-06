@@ -119,7 +119,7 @@ function districtLand12(d) { // dont l'impôt foncier (lot C), même rythme
   const h = (d.hist || []).slice(0, 12);
   return h.length ? h.reduce((t, r) => t + (r.land || 0), 0) / h.length * 12 : 0;
 }
-const districtReserve = d => DISTRICT.reserveMonths * districtLoanPay(d) + (d.arrears || 0);
+const districtReserve = d => DISTRICT.reserveMonths * (districtLoanPay(d) + districtServicesCost(d) + districtRoadCost(d)) + (d.arrears || 0); // V4A-0 : la réserve garde aussi 3 mois de services et d'entretien : un chantier ne mange pas l'argent des salaires
 // Pourquoi ce district ne lance plus de chantier ni n'emprunte : un arriéré de mensualités, ou des recettes qui ne couvrent plus les mensualités
 function districtStop(d) {
   if ((d.arrears || 0) > 0.5) return `arriéré de mensualités : ${fmt(d.arrears)}`;
@@ -284,7 +284,7 @@ function districtBuildRoad(d) {
   const wait = (kind, n, h, why) => { R.wait = { label, kind, need: n, have: h, why: why || null }; R.waitSince = R.waitSince || state.day; };
   const stop = districtStop(d);
   if (stop) { wait('stop', 0, 0, stop); return; }
-  const rev = districtRev12(d) / 12, needRev = (districtLoanPay(d) + districtRoadCost(d) + up + districtServicesCost(d)) * DISTRICT.serviceMargin;
+  const rev = districtIncome(d), needRev = (districtLoanPay(d) + districtRoadCost(d) + up + districtServicesCost(d)) * DISTRICT.serviceMargin;
   if (rev < needRev) { wait('rev', needRev, rev); return; }
   if (free < need) { wait('cash', need, Math.max(0, free)); return; }
   state.projects.push(p);
@@ -335,9 +335,9 @@ function districtProgram(d, growth = 1) {
   items.push(...tw.items);
   cost += tw.cost;
   const nx = !districtRoadWork(d) && d.road && d.road.next, monthsToJan = 12 - dateOf(state.day).getUTCMonth(); // lot D : la piste qu'il attend (devis du dernier relevé du mois), son entretien dès son achèvement
-  let run12 = sv.run12;
-  if (nx) { items.push({ market: `piste vers ${nx.name}`, type: 'road', n: 1, unit: nx.quote }); cost += nx.quote; run12 += nx.up * clamp(12 - (1 + Math.ceil(nx.weeks / WEEKS_PER_MONTH) - monthsToJan), 0, 12); }
-  return { items, cost, shops, depots, services: sv.items.length, towns: tw.items.length, roads: nx ? 1 : 0, run12, n: shops + depots + sv.items.length + tw.items.length + (nx ? 1 : 0) };
+  let run12 = sv.run12, runMonth = sv.runMonth;
+  if (nx) { items.push({ market: `piste vers ${nx.name}`, type: 'road', n: 1, unit: nx.quote }); cost += nx.quote; run12 += nx.up * clamp(12 - (1 + Math.ceil(nx.weeks / WEEKS_PER_MONTH) - monthsToJan), 0, 12); runMonth += nx.up; }
+  return { items, cost, shops, depots, services: sv.items.length, towns: tw.items.length, roads: nx ? 1 : 0, run12, runMonth, n: shops + depots + sv.items.length + tw.items.length + (nx ? 1 : 0) };
 }
 // L'emprunt que permet le budget pour une dotation accordée donnée : le besoin (programme moins caisse, excédent et dotation), plafonné
 // par la règle (mensualités au plus la moitié de l'excédent courant des 12 derniers mois) ; le reste est un programme qui ne sera pas financé
@@ -360,7 +360,9 @@ function districtBudgetPresent(d, year) {
   const rev12 = districtRev12(d), pay12 = districtLoanPay(d) * 12, g = districtGrowth(d), program = districtProgram(d, g.value), services = (districtServicesCost(d) + districtRoadCost(d)) * 12 + program.run12; // lot B : 12 mois des services ouverts, plus ceux du programme à partir de leur achèvement
   const free = Math.max(0, d.cash - districtReserve(d) - districtCommitted(d)), surplus = rev12 - services - pay12;
   const ask = Math.ceil(Math.max(0, program.cost - free - Math.max(0, surplus)));
-  const b = { year, day: state.day, rev12, land12: districtLand12(d), services, servicesOpen: districtServicesCost(d) * 12, roads12: districtRoadCost(d) * 12, pay12, surplus, growth: g.value, growthSrc: g.src, program, free, ask, granted: ask, voted: false, months: 0, drawn: 0 };
+  // V4A-0 : le fonctionnement n'est jamais présenté en négatif : le district demande à l'État le manque pour faire tourner tous ses services, ouverts et prévus (une année pleine), mensualités comprises, avec la marge des services (DISTRICT.serviceMargin)
+  const opAsk = Math.ceil(Math.max(0, ((districtServicesCost(d) + districtRoadCost(d) + program.runMonth) * 12 + pay12) * DISTRICT.serviceMargin - rev12));
+  const b = { year, day: state.day, rev12, land12: districtLand12(d), services, servicesOpen: districtServicesCost(d) * 12, roads12: districtRoadCost(d) * 12, pay12, surplus, growth: g.value, growthSrc: g.src, program, free, ask, granted: ask, opAsk, opGranted: opAsk, voted: false, months: 0, drawn: 0 };
   const L = districtLoanCalc(d, b, ask);
   Object.assign(b, { loan: L.loan, loanPay: L.pay, cut: L.cut, cutN: L.cutN, loanLeft: 0 });
   d.budgetPrev = d.budget;
@@ -372,24 +374,39 @@ function districtsPresentBudgets(year) {
   const done = [];
   for (const d of state.districts || []) if (districtBudgetDue(d, year)) done.push(districtBudgetPresent(d, year));
   if (!done.length) return;
-  const cost = done.reduce((t, b) => t + b.program.cost, 0), ask = done.reduce((t, b) => t + b.ask, 0);
-  addLog(`${done.length > 1 ? `Les ${fmt(done.length)} districts présentent leur` : 'Le district présente son'} budget ${year} : programme ${fmt(cost)}, dotation demandée ${fmt(ask)}.`);
+  const cost = done.reduce((t, b) => t + b.program.cost, 0), ask = done.reduce((t, b) => t + b.ask, 0), opAsk = done.reduce((t, b) => t + b.opAsk, 0);
+  addLog(`${done.length > 1 ? `Les ${fmt(done.length)} districts présentent leur` : 'Le district présente son'} budget ${year} : programme ${fmt(cost)}, dotation d’investissement demandée ${fmt(ask)}, dotation de fonctionnement demandée ${fmt(opAsk)}.`);
 }
 // Le vote (validation de l'écran d'octobre) : dotation accordée par district (par défaut la demande), emprunt recalculé ; renvoie le total accordé
-function districtsVote(year, grants = {}) {
+function districtsVote(year, grants = {}, opGrants = {}) {
   let total = 0;
   for (const d of state.districts || []) {
     const b = d.budget;
     if (!b || b.voted || b.year !== year) continue;
     const g = clamp(Math.round(Number(grants[d.id] ?? b.ask) || 0), 0, b.ask), L = districtLoanCalc(d, b, g);
-    Object.assign(b, { granted: g, voted: true, loan: L.loan, loanPay: L.pay, cut: L.cut, cutN: L.cutN, loanLeft: L.loan });
-    total += g;
+    const og = clamp(Math.round(Number(opGrants[d.id] ?? b.opAsk) || 0), 0, b.opAsk || 0); // V4A-0 : dotation de fonctionnement accordée
+    Object.assign(b, { granted: g, opGranted: og, voted: true, loan: L.loan, loanPay: L.pay, cut: L.cut, cutN: L.cutN, loanLeft: L.loan });
+    total += g + og;
   }
   return total;
 }
 // Dotation de premier établissement : le coût des extensions qu'il faut tout de suite pour une boutique pour 100 habitants (le premier programme)
 // Lot BV4-11 : plus douze mois de fonctionnement des services reçus de l'État (ceux du programme sont déjà dans le budget de septembre)
-const districtFirstGrantProposal = d => Math.ceil(districtProgram(d, 1).cost + (districtServicesCost(d) + districtRoadCost(d)) * DISTRICT.serviceYearMonths);
+// V4A-0 : elle couvre aussi le fonctionnement de ses services jusqu'au 31 décembre qui suit son premier budget (au moins 12 mois), services ouverts et services du programme
+function districtFirstGrantParts(d) {
+  const dt = dateOf(state.day), m = dt.getUTCMonth(), y = dt.getUTCFullYear() + (m < DISTRICT.budgetMonth ? 1 : 2);
+  const months = Math.max(DISTRICT.serviceYearMonths, (y - dt.getUTCFullYear()) * 12 - m), pr = districtProgram(d, 1);
+  const op = Math.ceil((districtServicesCost(d) + districtRoadCost(d) + pr.runMonth) * months * DISTRICT.serviceMargin); // tous ses services, ouverts et prévus, avec la marge des services
+  return { inv: Math.ceil(pr.cost), op, months, until: Math.round((Date.UTC(y, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000), program: pr };
+}
+const districtFirstGrantProposal = d => { const p = districtFirstGrantParts(d); return p.inv + p.op; };
+// Ce que la dotation de fonctionnement versée (ou celle du premier établissement) apporte par mois : elle compte avec les recettes propres pour ouvrir et garder les services
+function districtOpSupport(d) {
+  const b = districtBudgetFor(d, dateOf(state.day).getUTCFullYear());
+  if (b && b.voted) return (b.opGranted || 0) / 12;
+  return d.firstOp && state.day < d.firstOp.until ? d.firstOp.monthly : 0;
+}
+const districtIncome = d => districtRev12(d) / 12 + districtOpSupport(d); // par mois
 
 // ================= Versements et emprunts (lot A2) =================
 // L'argent que le Trésor doit aux districts, payé à l'étape des paiements de la semaine (state.grantsDue : id du district → somme)
@@ -453,7 +470,7 @@ function districtPayLoans(d) {
 // Au 1er janvier : le bilan de l'année close, prévu face à l'exécuté
 function districtCloseYear(d) {
   const y = d.ytd, b = districtBudgetFor(d, y.y);
-  d.review.unshift({ year: y.y, from: y.from, partial: dateOf(y.from).getUTCMonth() > 0 || dateOf(y.from).getUTCDate() > 7, planned: b ? { rev12: b.rev12, surplus: b.surplus, cost: b.program.cost, n: b.program.n, services: b.services, ask: b.ask, granted: b.voted ? b.granted : null, loan: b.voted ? b.loan : null, loanPay: b.voted ? b.loanPay : null, cutN: b.cutN } : null,
+  d.review.unshift({ year: y.y, from: y.from, partial: dateOf(y.from).getUTCMonth() > 0 || dateOf(y.from).getUTCDate() > 7, planned: b ? { rev12: b.rev12, surplus: b.surplus, cost: b.program.cost, n: b.program.n, services: b.services, ask: b.ask, granted: b.voted ? b.granted + (b.opGranted || 0) : null, loan: b.voted ? b.loan : null, loanPay: b.voted ? b.loanPay : null, cutN: b.cutN } : null,
     done: { svc: y.svc || 0, rents: y.rents, tax: y.tax, land: y.land || 0, grants: y.grants, drawn: y.drawn, loanPaid: y.loanPaid, works: y.works, ext: y.ext || 0, roads: y.roads || 0, pistes: y.pistes || 0 }, cash: d.cash, arrears: d.arrears || 0 });
   d.review.length = Math.min(d.review.length, DISTRICT.reviewYears);
   if (b) b.loanLeft = 0;
@@ -571,11 +588,11 @@ function districtBuildServices(d) {
   if (!next) { S.waitSince = null; return; }
   const label = `${SERVICE_NAME[next.type]} à ${cellName(next.c)}`, tpl = PROJECTS[next.type] || null;
   const wait = (kind, need, have, why) => { S.wait = { type: next.type, label, kind, need, have, why: why || null }; S.waitSince = S.waitSince || state.day; };
-  const closed = districtOffices(d).find(o => !o.open);
+  const closed = districtOffices(d).find(o => !o.open && SERVICE_ORDER.indexOf(o.type) <= SERVICE_ORDER.indexOf(next.type)); // V4A-0 : un service fermé plus loin dans l'ordre ne bloque pas celui qui le précède
   if (closed) { wait('closed', 0, 0, `${SERVICE_NAME[closed.type]} de ${cellName(closed)} fermé : il rouvre d’abord`); return; }
   const stop = districtStop(d);
   if (stop) { wait('stop', 0, 0, stop); return; }
-  const rev = districtRev12(d) / 12, needRev = (districtLoanPay(d) + districtRoadCost(d) + districtServicesCost(d) + serviceCost(next.type)) * DISTRICT.serviceMargin;
+  const rev = districtIncome(d), needRev = (districtLoanPay(d) + districtRoadCost(d) + districtServicesCost(d) + serviceCost(next.type)) * DISTRICT.serviceMargin;
   if (rev < needRev) { wait('rev', needRev, rev); return; }
   if (next.type === 'districtCadastre') { // lot C : pas de chantier, le bureau s'ouvre dans l'état civil si la caisse couvre un mois et demi de ses salaires
     const need = serviceCost(next.type) * 1.5, free = d.cash - districtReserve(d) - districtCommitted(d);
@@ -649,7 +666,7 @@ function districtServicesMonth(d) {
   const shut = offs.find(o => !o.open && o.closedDay !== state.day);
   if (shut && !districtStop(d)) {
     const run = districtRoadCost(d) + districtServicesCost(d) + serviceCost(shut.type);
-    if (districtRev12(d) / 12 >= (districtLoanPay(d) + run) * DISTRICT.serviceMargin && d.cash - districtReserve(d) >= run * 1.5) {
+    if (districtIncome(d) >= (districtLoanPay(d) + run) * DISTRICT.serviceMargin && d.cash - districtReserve(d) >= run * 1.5) {
       shut.open = true; shut.staff = {}; shut.paid = state.day; shut.soap = true;
       districtHire(shut); districtStaffRecount();
       addLog(`${d.name} : ${SERVICE_NAME[shut.type]} de ${cellName(shut)} rouvert, les recettes le permettent de nouveau.`);
@@ -659,8 +676,9 @@ function districtServicesMonth(d) {
 // Pour le budget : les services qu'il faudra bâtir (au devis du jour), et leur fonctionnement à partir de leur achèvement estimé (un à la fois)
 function districtServicesProgram(d) {
   const items = [], monthsToJan = 12 - dateOf(state.day).getUTCMonth();
-  let cost = 0, run12 = 0, at = 0;
+  let cost = 0, run12 = 0, at = 0, runMonth = 0; // runMonth : ce que coûteront par mois tous les services prévus, une fois ouverts
   for (const n of districtServiceNeeds(d)) {
+    runMonth += serviceCost(n.type);
     if (n.type === 'districtCadastre') { // lot C : pas de chantier, il s'ouvre le mois suivant ; son fonctionnement entre dans le budget
       at += 1;
       run12 += serviceCost(n.type) * clamp(12 - (at - monthsToJan), 0, 12);
@@ -673,7 +691,7 @@ function districtServicesProgram(d) {
     items.push({ market: `${SERVICE_NAME[n.type]} à ${cellName(n.c)}`, type: n.type, n: 1, unit: plan.total });
     cost += plan.total; run12 += serviceCost(n.type) * months;
   }
-  return { items, cost, run12 };
+  return { items, cost, run12, runMonth };
 }
 
 // ================= Les bourgs du district (lot BV4-11) =================
@@ -791,7 +809,7 @@ function districtsWeek() {
       d.hist.length = Math.min(d.hist.length, DISTRICT.historyMonths);
       d.month = { key, rents: 0, tax: 0, land: 0, works: 0 };
       const b = districtBudgetFor(d, year);
-      if (b && b.voted && b.granted > 0 && b.months < 12) { b.months++; districtGrantDue(d, b.granted / 12); }
+      if (b && b.voted && b.granted + (b.opGranted || 0) > 0 && b.months < 12) { b.months++; districtGrantDue(d, (b.granted + (b.opGranted || 0)) / 12); }
       districtPayLoans(d);
       districtRoadsMonth(d); // lot D : l'entretien des voies, avant les services
       districtServicesMonth(d); // lot B : personnel, salaires, savon, fermeture faute de recettes
@@ -803,6 +821,11 @@ function districtsWeek() {
   }
   // Premier relevé de septembre : les budgets de l'année suivante
   if (month === DISTRICT.budgetMonth) districtsPresentBudgets(year + 1);
+  // V4A-0 : avant le premier écran des objectifs (octobre 1861), il n'y a pas de page de vote : à partir du 1er octobre, les dotations demandées sont accordées telles quelles
+  if (month > DISTRICT.budgetMonth && year + 1 <= ANNUAL_PLAN.firstYear && (state.districts || []).some(d => d.budget && d.budget.year === year + 1 && !d.budget.voted)) {
+    const total = districtsVote(year + 1);
+    if (total > 0) addLog(`Les dotations demandées par les districts pour ${year + 1} sont accordées telles quelles (${fmt(total)}) : l’écran des objectifs ne s’ouvre qu’à partir de ${ANNUAL_PLAN.firstYear}.`);
+  }
 }
 // Alertes (une ligne par cause) : des districts attendent l'argent d'un marché ; des districts ne couvrent plus leurs mensualités
 function districtAlerts() {

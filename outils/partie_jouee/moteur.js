@@ -352,7 +352,7 @@
       // Cérémonies de fondation, objectifs annuels et districts : validés tels que proposés
       try {
         autoFound(); autoPlan();
-        if (state.namingDistrict) nameDistrict(state.namingDistrict, '', '');
+        if (state.namingDistrict) nameDistrict(state.namingDistrict, '', '', districtFirstGrantProposal(state.districts.find(x => x.id === state.namingDistrict))); // accepte la dotation proposée, comme l'auteur
         PJ.scenario.chaqueJour();
       } catch (e) { erreur('scénario', e.stack || e); }
       try { advanceDay(); }

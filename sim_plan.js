@@ -443,7 +443,7 @@ function payoutPreview(t) {
 // ---------- L'écran : ouverture, validation, préparation, démarrage ----------
 function openPlanning(year) {
   districtsPresentBudgets(year); // lot A2 : un district qui n'a pas présenté son budget en septembre (partie chargée entre-temps) le présente à l'ouverture de l'écran
-  state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false, dgrants: {} };
+  state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false, dgrants: {}, ogrants: {} };
   computePlanSteps(state.planning);
   addLog(`Objectifs de l’année ${year} : les ministres présentent leurs propositions. La partie attend le programme.`);
 }
@@ -473,6 +473,12 @@ function planSetDistrictGrant(id, v) {
   const pl = state.planning, d = districtById(id);
   if (!pl || !d || !d.budget || d.budget.year !== pl.year || !isFinite(v)) return;
   pl.dgrants[id] = clamp(Math.round(v), 0, d.budget.ask);
+}
+// V4A-0 : dotation de fonctionnement accordée à un district (au plus le manque qu'il demande)
+function planSetDistrictOpGrant(id, v) {
+  const pl = state.planning, d = districtById(id);
+  if (!pl || !d || !d.budget || d.budget.year !== pl.year || !isFinite(v)) return;
+  (pl.ogrants = pl.ogrants || {})[id] = clamp(Math.round(v), 0, d.budget.opAsk || 0);
 }
 function planAddObjective(key) {
   const pl = state.planning;
@@ -541,7 +547,7 @@ function validatePlanning() {
   }
   for (const o of objs) for (const s of pl.steps[o.id] || []) if (s.kind === 'action' && s.keep) applyPlanAction(s);
   const est = programRows(pl);
-  est.districtGrants = districtsVote(year, pl.dgrants || {}); // lot A2 : dotations accordées aux districts
+  est.districtGrants = districtsVote(year, pl.dgrants || {}, pl.ogrants || {}); // lot A2 : dotations accordées aux districts
   state.plans = state.plans || {};
   state.plans[year] = { year, validatedDay: state.day, launched: false, cap: est.cap, total: est.total, order, budget: planBudget(est, year),
     objectives: objs.map(o => ({ id: o.id, kind: o.kind, arg: o.arg, key: o.key, ministry: o.ministry, desk: o.desk, author: o.author, target: o.target, base: o.base, source: o.source, mandatory: o.mandatory, why: o.why, dueDay: o.dueDay ?? null,
