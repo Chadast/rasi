@@ -35,11 +35,11 @@ Un quai polyvalent prend tout à son débit de base (150 t/semaine). Un équipem
 
 | Catégorie | Biens | Équipement (1860) | Débit pour la catégorie | Dockers en plus |
 |---|---|---|---|---|
-| Vrac solide | minerai de fer, calcaire, argile, charbon de bois | trémies, tombereaux, pelles | +50 % | +6 N (le plus lourd à la main) |
-| Bois | bois brut, planches | grue à bras, parc à bois | +50 % | +4 N |
+| Vrac solide | minerai de fer, calcaire, argile, charbon de bois, briques | trémies, tombereaux, pelles | +50 % | +6 N (le plus lourd à la main) |
+| Bois et barres (pièces longues) | bois brut, planches, fer en barres | grue à bras, parc à bois | +50 % | +4 N |
 | Liquides | huile de palme (plus tard pétrole, vin…) | cuves, fûts, pompes à bras | +100 % (pompé, peu de main) | +2 N |
 | Sacs | vivres, noix de palme | palans, magasin couvert | +50 % | +4 N |
-| Marchandises diverses | outils, biens de consommation, savon, fer en barres, briques, peaux, charrettes | palans, hangar fermé | +30 % (colis variés) | +4 N |
+| Caisses et ballots (l'auteur, 6 décembre : « les cartonnables ou caisses de bois ») | outils, biens de consommation, savon, peaux (en ballots), charrettes (démontées en caisses) | palans, hangar fermé | +50 % | +4 N |
 | Bétail et passagers | bétail sur pied, colons, travailleurs sous contrat | passerelle, parc à bestiaux, abri (l'actuel quai des voyageurs) | ce quai compte en têtes, pas en tonnes | +2 N, 1 Q |
 
 Les biens frais (poisson, viande, lait) ne s'échangent pas avec l'étranger aujourd'hui : pas de catégorie tant que la glace n'existe pas. En plus de la catégorie, un quai est réglé sur l'import, l'export ou les deux.
