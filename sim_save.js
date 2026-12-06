@@ -326,10 +326,10 @@ function migrateWarehouseOwnersV4E() {
     if (GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
     for (const e of sellersOf(g)) {
       const extra = Math.max(0, e.unsold[g] || 0) - sellerOnHand(e, g);
-      if (extra > 0.01) { e.unsold[g] -= extra; sndReceive(g, extra, marketPrice(g)); moved += extra * GOODS[g].tons; }
+      if (extra > 0.01) { const pay = extra * marketPrice(g); e.unsold[g] -= extra; sndReceive(g, extra, marketPrice(g)); entSale(e, pay); state.snd.cash -= pay; moved += extra * GOODS[g].tons; } // la Société paie le producteur : aucun transfert gratuit
     }
   }
-  addLog(`Entrepôts : chacun a désormais un propriétaire (le premier de la capitale est à la centrale d’achat public, les autres à la Société de distribution ; le port et le poste frontière ne sont que des zones de transit). La production reste sur les sites${moved > 0.5 ? ` ; ${fmt(moved)} t d’invendus des producteurs rangés en entrepôt sont passés à la Société` : ''}.`);
+  addLog(`Entrepôts : chacun a désormais un propriétaire (le premier de la capitale est à la centrale d’achat public, les autres à la Société de distribution ; le port et le poste frontière ne sont que des zones de transit). La production reste sur les sites${moved > 0.5 ? ` ; ${fmt(moved)} t d’invendus des producteurs rangés en entrepôt sont achetés par la Société au prix du marché` : ''}.`);
 }
 const SAVE_VERSION = 55; // à augmenter quand la forme de l'état change
 
