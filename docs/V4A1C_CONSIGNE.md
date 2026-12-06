@@ -27,3 +27,7 @@ L'auteur, 6 décembre : « chacun fixe son prix avec des contraintes, c'est le b
 5. Sauvegarde (prix gardés dans les annonces, migration), règles du jeu (la section « Prix sur le stock » dit ce qui reste), bilan.
 
 **Vérifier** : partie jouée avant/après, prix des intrants principaux (bois brut, planches, noix de palme, huile, minerai, fer, outils) semaine par semaine : pas d'oscillation de plus de 5 % aller-retour sur 4 semaines ; aucun prix hors bornes ; audit à 0 ; sauvegarde de 1870, 10 semaines.
+
+# Ordre de la suite (l'auteur, 6 décembre)
+
+V4A-1c (centrales), puis V4A-1p (prix à la bourse), **puis les chantiers de construction** (« par après ce sera les chantiers de construction ») : chaque chantier, public, privé ou de district, poste ses demandes de matériaux à la bourse et les paie avec son financement (fiche 9 de `V4_FLUX_FICHES.md`) ; les lots commandés à la Société (`projectLots`) et leur acheminement par l'État disparaissent, sans ancien chemin gardé. Consigne à écrire quand V4A-1p sera vérifié. Restent ensuite la Société d'importation et la réserve, puis la centrale de ville refaite avec de vrais ordres des commerçants.
