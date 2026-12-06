@@ -24,10 +24,10 @@ Statut : **conception, aucun code.** Lot de la phase 2 (avec l'export).
   4. **Spécialités** : import, export, et **par type de produit** (vrac, liquides, bois, caisses…) ; une spécialité par type **augmente la capacité** du quai pour ce type mais **demande plus de personnel**, selon le type.
   5. **Un quai permet 5 ha d'entrepôts** : la surface d'entrepôt du port est liée au nombre de quais.
   6. Les ports des parties en cours deviennent des quais (plage 0, quai sauvage 1 petit, port initial 1, port agrandi 3) : accepté.
-  7. **Facturation** : le déchargement d'une marchandise se facture (à celui à qui elle appartient) ; plus tard, comme tout appartient à quelqu'un, des **surestaries** d'entreposage : une marchandise laissée sur le port jusqu'à sa revente paie un droit de stationnement, plafonné à **50 % du prix du marché**.
+  7. **Facturation** : le déchargement d'une marchandise se facture (à celui à qui elle appartient) ; plus tard, comme tout appartient à quelqu'un, des **surestaries** d'entreposage : une marchandise laissée sur le port jusqu'à sa revente paie un droit de stationnement (tarif à proposer).
 - **6 décembre** : « dans cette mise à jour logistique, il faut voir le **commerce terrestre avec le nord** » (routes de terre vers Agba, Aarin, Miji par les postes frontière) : à concevoir avec les ports et les charrettes.
 
-- **6 décembre, précisions** : 5 ha d'entrepôts par quai = **5 niveaux d'entrepôt** par quai. Les surestaries montent avec le temps jusqu'à **50 % du prix du marché au bout de 6 mois** ; passé 6 mois, la marchandise est **saisie et revendue** (à la bourse).
+- **6 décembre, précisions** : 5 ha d'entrepôts par quai = **5 niveaux d'entrepôt** par quai. Passé **6 mois**, la marchandise est **saisie et liquidée à 50 % du prix du marché** (l'auteur, 6 décembre : « on saisit et on revend »). Correction du 6 décembre : les 50 % sont le prix de liquidation, pas un plafond des surestaries.
 
 ## Catégories de quai (proposition, biens du jeu actuel)
 
