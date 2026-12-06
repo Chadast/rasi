@@ -263,6 +263,7 @@ function buyFromSeller(ent, g, qty, payer = null, whs = null) {
   if (!ent || qty <= 0) return 0;
   let left = Math.min(qty, ent.unsold[g] || 0);
   let got = 0;
+  if (!(left > 1e-9)) { ent.unsold[g] = ent.unsold[g] || 0; return 0; } // rien à prendre : pas de tri des entrepôts (30 vendeurs par achat de commerçant)
   for (const w of byDistanceFrom(portDepot(), whs || warehouses())) {
     const take = Math.min(left, freeStock(w, g));
     if (take <= 1e-9) continue;
