@@ -249,9 +249,11 @@ function bourseWeek() {
   for (const a of demands) { const w = weekOfBourse(a.b.B, a.good); w.bidHi = Math.max(w.bidHi ?? 0, a.price); }
   for (const B of allBourses()) for (const g in B.week) { const w = B.week[g]; if (w.lo === null && Number.isFinite(w.askLo)) w.lo = w.askLo; if (w.hi === null && w.bidHi > 0) w.hi = w.bidHi; }
   state.bourseNeeds = [];
+  for (const z of centralSites()) z.short = {}; // lot V4A-1c : ce que la centrale n'a pas obtenu cette semaine (elle relève son prix maximal la semaine suivante)
   for (const a of demands) if (a.res > 0.01) {
     const w = weekOfBourse(a.b.B, a.good), unmet = Math.min(a.res, a.full - (used.get(a.site + '|' + a.good + '|d') || 0));
     w.unmetDemandQ += a.res;
+    if (a.site < 0 && unmet > 0.01) a.f.short[a.good] = true;
     // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe, sans licence (stockTargets)
     if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && bestRoute(a.good, a.depot)) {
       state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good,
@@ -286,11 +288,14 @@ function bourseMatch(offers, demands, scope) {
 }
 function bourseSign(o, dm, q, tc, scope) {
   const B = dm.b.B, months = BOURSE.commitMonths;
-  const c = { id: state.nextId++, scope, buyer: dm.actor, seller: o.actor, siteFrom: o.site, siteTo: dm.site, good: o.good, flowMonthly: q, unitPrice: o.price,
+  // La centrale d'export est un intermédiaire à prix fixe : le producteur reçoit le prix du contrat étranger moins sa marge et moins le transport (son prix maximal moins le transport), pas son prix de demande ;
+  // la centrale paie le transport à part et ne garde que sa marge
+  const price = dm.actor === 'cen:exp' ? Math.max(o.price, dm.price - tc) : o.price;
+  const c = { id: state.nextId++, scope, buyer: dm.actor, seller: o.actor, siteFrom: o.site, siteTo: dm.site, good: o.good, flowMonthly: q, unitPrice: price,
     transportCost: tc, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
   B.contracts.push(c); B.signed++;
   const w = weekOfBourse(B, o.good); w.signedQ += q;
-  notePrice(B, o.good, o.price);
+  notePrice(B, o.good, price);
 }
 
 // ---------- L'exécution : la livraison part dès que la production sort ----------

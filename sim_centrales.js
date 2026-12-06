@@ -39,7 +39,15 @@ function capSpecs() {
   const T = {};
   for (const t of state.capTargets || []) if (GOODS[t.good] && !GOODS[t.good].well && !GOODS[t.good].fleet) T[t.good] = (T[t.good] || 0) + t.qty;
   z.specs = Object.entries(T).filter(([, q]) => q > 0.05).map(([g, q]) => ({ g, flowMonthly: q, T: q, kind: 'inputs' }));
+  // Prix maximal : celui d'une unité publique (BOURSE.publicBidFactor × le prix du bien) ; un besoin resté sans preneur la semaine passée le relève de 25 %
+  // (jusqu'à CENTRALES.capRaiseMax fois), le Trésor payant la différence ; il retombe de 10 % par semaine quand le besoin est servi
+  z.raise = z.raise || {};
   z.bids = {};
+  for (const s of z.specs) {
+    const r = z.raise[s.g] || 1;
+    z.raise[s.g] = (z.short || {})[s.g] ? Math.min(CENTRALES.capRaiseMax, r * 1.25) : Math.max(1, r * 0.9);
+    z.bids[s.g] = marketPrice(s.g) * BOURSE.publicBidFactor * z.raise[s.g];
+  }
 }
 // Centrale d'export : pour chaque contrat ou accord en vigueur, un débit mensuel demandé au port d'où part le bien ; le prix maximal est le prix de
 // vente moins sa marge de 2 % ; un contrat que ce prix, transport retiré, n'attire aucun vendeur reste sans preneur (écran Bourse)
