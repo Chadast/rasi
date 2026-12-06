@@ -69,6 +69,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | V4A-1a | Phase 1 : la bourse de district et le commerce des unités de production, pour de vrai : stock possédé par établissement, offres vendues une semaine en avance, avances mensuelles des entreprises publiques, outils demandés comme un intrant, importation automatique d'un intrant que personne ne vend ; offres et demandes d'intrants, appariement (offre la moins chère d'abord, contrats partiels), livraison, paiement, transport et commission de 0,1 % ; page « Bourse » | décisions de l'auteur des 5 et 6 décembre ; `docs/V4_FLUX*.md` | V4A-0 (fichiers des districts) | consigne écrite (section V4A-1) |
 | V4A-1b | Phase 1 : tous les autres acteurs existants passent par contrat avec leur logique d'aujourd'hui (Société nationale : importation, réserve, exportation ; approvisionnement des entrepôts et commerçants ; bâtiments publics ; chantiers) ; marché interdistrict du week-end | l'auteur, 6 décembre : « tous les acteurs qui existent actuellement passent par contrat » | V4A-1a | à écrire après l'état des lieux de V4A-1a |
 | V4A-1c | Phase 1 : créer les nouvelles entités et les brancher à la bourse : la **centrale d'achat public** (tous les bâtiments de l'État), la **centrale d'achat de ville** (approvisionnement des commerçants), la **centrale d'export** (contrats internationaux) ; elles remplacent les chemins de V4A-1b pour ces échanges | l'auteur, 6 décembre : « 1c on crée toutes les nouvelles entités et on les branche : centrale publique, ville et export » | V4A-1b | à écrire après V4A-1b |
+| BV4-2 | Partie en ligne : le volet « En ligne » liste toutes les parties du joueur et leurs sauvegardes, pas seulement celle qui est ouverte | l'auteur, 6 décembre : « lance une session juste pour cette mise à jour » (il ne retrouvait pas sa partie 1860-1871 dans un navigateur neuf) | BV4-1 | consigne écrite (section BV4-2) |
 | V4A-2 à V4A-4 | Phase 2 : corriger les mécanismes qui souffrent du passage par contrat : l'export (V4A-2), la construction (V4A-3), la distribution (V4A-4) | l'auteur, 6 décembre | V4A-1b | à écrire après la phase 1 |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
@@ -1192,6 +1193,19 @@ Ce lot change l'état sauvegardé : `SAVE_VERSION` 49, une migration.
 - **La partie jouée** du lot T, avant et après (ports 8850 à 8859), comparée ligne à ligne. **Des écarts sont attendus** : pour chaque bien d'intrant, dire où il allait avant et où il va maintenant, et expliquer chaque anomalie rouge nouvelle et chaque écart de production, de prix ou de durée.
 - **Une partie sans joueur de 5 ans** : audit à 0 chaque semaine, aucune erreur, aucun NaN ; **une sauvegarde de la version d'avant** se charge.
 - **La vitesse** : durée moyenne d'une semaine (8 semaines, après 2 de chauffe), avant et après, sur la partie sans joueur à 5 ans et, si l'auteur l'a déposée, sur sa sauvegarde de 1870 ; pour chaque étape de la semaine qui change (`bourseWeek`, `logistics`, `merchantsWeek`, production), sa part. Une semaine plus lente qu'avant est un défaut à expliquer, pas un résultat.
+
+### BV4-2 — Retrouver toutes ses parties en ligne (l'auteur, 6 décembre)
+
+**D'où ça vient** : l'auteur veut charger sa sauvegarde en ligne du 1er janvier 1870 pour l'exporter en fichier (mesure de la vitesse, V4A-1a). Dans un navigateur où cette partie n'est pas ouverte, le volet « En ligne » ne la montre pas : `cloudListSaves` (`sim_cloud.js`) ne lit que les sauvegardes de la partie ouverte (`cloudLink(state.gameUid)`, lien gardé dans le navigateur). L'auteur, 6 décembre : « lance une session juste pour cette mise à jour ».
+
+1. **Le volet « En ligne »**, une fois connecté (`ui_cloud.js`, `cloudShowSaves`) : la liste de **toutes les parties du joueur** (table `games` : nom, dernier jour de jeu, mise à jour), la partie ouverte en tête et marquée ; un clic sur une partie montre ses sauvegardes (table `saves`, filtrée par `game_id`), avec le bouton « Charger » d'aujourd'hui. Une page tient sur l'écran (1440 × 900) : tableau compact, détail au clic.
+2. **Charger une sauvegarde d'une autre partie** : `cloudLoadOnline` marche déjà (il rattache la partie chargée à son identifiant en ligne) ; vérifier qu'après ce chargement, la suite de la partie s'enregistre bien dans **cette** partie en ligne (pas dans une nouvelle), et que la partie ouverte avant n'est pas modifiée.
+3. **Rien d'autre** : pas de changement de la base (tables, règles de sécurité : ne pas y toucher), pas de suppression de parties ou de sauvegardes, pas de bibliothèque. L'état sauvegardé ne change pas (pas de `SAVE_VERSION`).
+4. **Documents** : la section « Partie en ligne » de `docs/REGLES_DU_JEU.md` (Grep sur « Partie en ligne »), la ligne du bilan.
+
+**Fichiers** : `sim_cloud.js`, `ui_cloud.js`, éventuellement le CSS de `index.html` (pas `VERSION`), les documents.
+
+**Vérifier** : sans connexion réelle (la session n'a pas le compte de l'auteur), avec des réponses simulées de `cloudFetch` dans le navigateur intégré : deux parties, des sauvegardes dans chacune ; la liste s'affiche, le clic montre les bonnes sauvegardes, le chargement appelle le bon chemin ; sans connexion, le volet est comme avant ; 0 erreur JS. La partie jouée du lot T, avant et après : identique.
 
 ### Retour de la partie 1860-1870 (l'auteur, 1er décembre) : constats, rien de lancé
 
