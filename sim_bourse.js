@@ -305,9 +305,11 @@ function bourseWeek() {
     const w = weekOfBourse(a.b.B, a.good), unmet = Math.min(a.res, a.full - (used.get(a.site + '|' + a.good + '|d') || 0));
     w.unmetDemandQ += a.res;
     // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe, sans licence (stockTargets)
+    // Lot V4A-1r : la quantité importée ne dépasse pas la place libre du dépôt acheteur (essai : ne rien importer d'un bien déjà en vente sans preneur a vidé la caisse de l'État sur la partie jouée, retiré)
     if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
-      state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good,
-        qty: ((a.f.paid || {})[a.good] || 0) + unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks) });
+      const want = ((a.f.paid || {})[a.good] || 0) + unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks);
+      const room = (a.depot.stock[a.good] || 0) + freeSpace(a.depot) / GOODS[a.good].tons; // la place libre du dépôt, sans compter ce qui s'y trouve déjà
+      if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good, qty: Math.min(want, room) });
     }
     a.b.B.unmet.push({ good: a.good, site: a.site, flowMonthly: a.res });
   }
