@@ -15,6 +15,8 @@ Statut : **conception, aucun code.** Lot de la phase 2 (avec l'export).
 - **6 décembre** : « il faut la longueur de plage pour décider de combien de quais nous ferons » : le nombre de quais d'un port est borné par la longueur de côte utilisable de sa case. Le jeu la calcule déjà : `coastM(c)` (`sim_space.js` : côtés de mer × `SPACE.coastKmPerSide` × part de côte selon le terrain, `SPACE.coastShare`). Proposition : un quai par tranche de côte (longueur d'un quai à fixer, par exemple 200 m), la fiche de la case et celle du port disent combien de quais la côte permet encore.
 - **6 décembre** : l'interface « à la entreprise publique » : la page du port suit le modèle de la **fiche d'une entreprise publique** (en-tête avec les chiffres clés, panneaux côte à côte, un quai par carte, leviers sur place, détail au clic), pas une longue page qui défile.
 
+- **6 décembre** : « on part sur du 100 m » : un quai fait 100 m en 1860 (poste pour un voilier ou un premier vapeur de 40 à 70 m) ; nombre de quais d'une case = côte utilisable (`coastM`) ÷ 100 m. « Après, on fera l'arbre de recherche et l'industrie navale » : l'allongement des quais (150 m vers 1900, 200 m vers 1950) viendra avec la recherche et les navires.
+
 ## Proposition de la session maîtresse (à valider)
 
 1. Un port grandit par **quais** : chaque quai ajouté donne du débit (proposition : +150 t/semaine), avec sa spécialité ; nombre de quais borné par la case (côte, surface).
