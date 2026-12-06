@@ -25,10 +25,9 @@ Presque tout le monde stocke dans les mêmes entrepôts publics, avec un registr
 | Port | zone de transit (5 niveaux d'entrepôt par quai, surestaries, saisie à 6 mois : `V4_PORTS.md`) |
 | Postes frontière | plus tard, avec le commerce terrestre avec le nord |
 
-Ligne non tranchée : « entrepôts publics de la case » (voir questions).
+Surplus des producteurs (l'auteur) : « ils virent et ne surproduisent pas » : un site plein licencie et produit moins, rien ne part ailleurs (correction 2 de V4A-1c). « Plus tard, les groupes pourront faire des entrepôts. » La mention « entrepôts publics de la case » était une erreur de l'auteur.
 
 ## Questions ouvertes
 
-1. Un producteur dont le site est plein : où va le surplus, puisque les entrepôts publics disparaissent (la CV de sa case, un entrepôt qu'il bâtit, ou la production s'arrête) ?
-2. À la mise à jour, à qui va chaque entrepôt public existant (proposition : celui de la capitale à la CAP, ceux du port et des docks à la SI, ceux de collecte et de distribution à la CV de leur case) ? Le stock qui s'y trouve suit son propriétaire.
-3. Les conditions d'extension d'un entrepôt (CE d'abord) : qui décide, qui paie, quel déclencheur (taux de remplissage pendant N semaines) : sujet « règles pour construire plus d'entrepôts ».
+1. À la mise à jour, à qui va chaque entrepôt public existant (proposition : celui de la capitale à la CAP, ceux du port et des docks à la SI, ceux de collecte et de distribution à la CV de leur case) ? Le stock qui s'y trouve suit son propriétaire.
+2. Les conditions d'extension d'un entrepôt (CE d'abord) : qui décide, qui paie, quel déclencheur (taux de remplissage pendant N semaines) : sujet « règles pour construire plus d'entrepôts ».
