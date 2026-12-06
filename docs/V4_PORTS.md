@@ -12,6 +12,9 @@ Statut : **conception, aucun code.** Lot de la phase 2 (avec l'export).
 - **6 décembre** : « on peut spécialiser plutôt les quais d'un port » : un port a plusieurs **quais**, chacun spécialisé (import, export, polyvalent, et à terme par bien : huile, bois…), au lieu d'un port entier spécialisé.
 - **6 décembre** : « le port est une question gouvernementale » : agrandir un port ou ajouter un quai est une décision du gouvernement (le joueur, par ses ministères), pas du district ni d'un automatisme.
 
+- **6 décembre** : « il faut la longueur de plage pour décider de combien de quais nous ferons » : le nombre de quais d'un port est borné par la longueur de côte utilisable de sa case. Le jeu la calcule déjà : `coastM(c)` (`sim_space.js` : côtés de mer × `SPACE.coastKmPerSide` × part de côte selon le terrain, `SPACE.coastShare`). Proposition : un quai par tranche de côte (longueur d'un quai à fixer, par exemple 200 m), la fiche de la case et celle du port disent combien de quais la côte permet encore.
+- **6 décembre** : l'interface « à la entreprise publique » : la page du port suit le modèle de la **fiche d'une entreprise publique** (en-tête avec les chiffres clés, panneaux côte à côte, un quai par carte, leviers sur place, détail au clic), pas une longue page qui défile.
+
 ## Proposition de la session maîtresse (à valider)
 
 1. Un port grandit par **quais** : chaque quai ajouté donne du débit (proposition : +150 t/semaine), avec sa spécialité ; nombre de quais borné par la case (côte, surface).
@@ -22,5 +25,4 @@ Statut : **conception, aucun code.** Lot de la phase 2 (avec l'export).
 
 ## Questions ouvertes
 
-- Limite : nombre de quais fixé (par exemple 10) ou par la géographie de la côte (profondeur, abri) ?
 - Calendrier : phase 2 après les chantiers, ou tout de suite en parallèle de la bourse (fichiers différents) ?
