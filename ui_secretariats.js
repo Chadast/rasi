@@ -35,7 +35,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
   tradePolicy: () => tradePolicyHtml(),
   privateHealth: () => privateHealthHtml(),
@@ -62,6 +62,7 @@ const SEC_FN = {
   herdCounter: () => herdCounterHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
+  bourse: () => bourseHtml(), // lot V4A-1a : la bourse de district (ui_bourse.js)
   holdingsFriches: () => holdingsFrichesHtml(),
   archiveOffers: () => archivedOffersHtml() || '<h3>Archive des offres</h3>' + note('Aucune offre archivée.'),
   archiveMissions: () => archivedMissionsHtml() || '<h3>Archive des missions</h3>' + note('Aucune mission revenue.'),

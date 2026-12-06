@@ -30,6 +30,7 @@ function districtsPageHtml() {
       return `<tr><td>${d.name}</td><td>${cellName(d)}</td><td>${shortDate(d.day)}</td><td>${fmt(districtPop(d))}</td><td>${fmt(districtCells(d).length)}</td><td>${fmt(towns)}</td><td>${d.chief.name}, ${fmt(d.chief.age)} ans, ${d.chief.ethnicity}</td>`
         + `<td>${fmt(d.cash)}</td><td>${fmt(m.rents)}</td><td>${fmt(m.tax)}</td><td>${fmt(m.land || 0)}</td><td>${fmt(m.works)}</td><td>${fmt(m.svc || 0)}</td></tr>`;
     }).join('') + '</table>';
+  html += `<p>Chaque district tient une bourse où les unités de production vendent et achètent leurs intrants (commission de ${fmt(BOURSE.commission * 1000)} pour mille à sa caisse) : ${goBtn('Ouvrir la bourse', 'holdings', 'Bourse', 'Bourse')}</p>`;
   for (const d of D) {
     const ms = districtMarkets(d), h = d.hist.slice(0, 12), sum = k => h.reduce((t, r) => t + (r[k] || 0), 0);
     html += `<h4>${d.name} : marchés</h4>`;

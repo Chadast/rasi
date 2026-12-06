@@ -665,6 +665,7 @@ const MINISTRIES = {
     ['Comptes annuels', [['Comptes annuels', ['@fn:accounts']]]],
     ['Politique du capital', [['Politique du capital', ['@fn:capitalPolicy']], ['Répartition annuelle', ['@fn:annualPayouts']]]],
     ['Friches', [['Friches', ['@fn:holdingsFriches']]]],
+    ['Bourse', [['Bourse', ['@fn:bourse']]]],
   ],
   works: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Plafond de dépense', ['@fn:worksCapLink']]]],

@@ -89,6 +89,7 @@ function deliverArrivals() {
     if (t.gift) { const p = projectById(t.project); if (p) (p.gift = p.gift || {})[t.good] = giftOn(p, t.good) + t.qty; continue; }
     const d = depotById(t.to);
     d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
+    if (t.contract) { bourseArrive(t); continue; } // contrat de la bourse : l'acheteur paie à l'arrivée (sim_bourse.js)
     const order = state.transports.find(o => o.id === t.order);
     const stillMoving = state.inTransit.some(x => x.order === t.order);
     if (!order && !stillMoving && !t.project && !t.facility && t.total >= 1) addLog(`Livraison terminée : ${cargo(t.good, t.total)} à ${d.name}.`);
@@ -139,25 +140,8 @@ function workshopInputNeed(f, g) {
   const weeks = GOODS[g].perishable ? 1 : LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks); // un intrant périssable : une semaine
   return crewsOf(def, f.wanted) * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks;
 }
-// Outils d'un site (R2f) : le trajet du fournisseur actuel, c'est aller commander puis revenir avec les outils ; le stock visé couvre
-// 1,2 fois ce trajet (le 0,2 couvre une hausse de la production). Pour un outil importé : le délai d'une commande par mer (aller la
-// passer, puis la traversée) ; pour la forge du pays : l'aller-retour de la charrette. Plusieurs fournisseurs : le plus long.
-let toolCtx = null; // cache d'un jour (jamais sauvegardé)
-function toolTripWeeks(f) {
-  const d = depotById(f.depotId);
-  const c = toolCtx && toolCtx.day === state.day && toolCtx.state === state ? toolCtx : (toolCtx = { day: state.day, state, forges: null, import: null, trips: {} });
-  if (c.forges === null) {
-    c.forges = state.facilities.filter(x => !x.ruin && FACILITIES[x.type].output === 'tools' && x.lastOutput > 0);
-    const need = state.facilities.reduce((t, x) => t + (x.ruin ? 0 : Object.values(x.wanted).reduce((s, n) => s + n, 0)), 0) * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH;
-    c.import = !GOODS.tools.localOnly && localOutput('tools') < need - 1e-9; // la forge ne couvre pas l'usure du pays : le reste s'importe
-  }
-  if (c.trips[d.id] !== undefined) return c.trips[d.id];
-  let weeks = 0;
-  if (c.import) { const b = bestRoute('tools', d); if (b) weeks = Math.max(weeks, orderedLeadWeeks(b.route)); }
-  for (const x of c.forges) weeks = Math.max(weeks, Math.max(1, 2 * cartDays(cellOf(depotById(x.depotId)), cellOf(d)) / 7));
-  return c.trips[d.id] = weeks;
-}
-const toolStockWeeks = f => (toolTripWeeks(f) || ENTERPRISE.toolBufferWeeks / 1.2) * 1.2;
+// Outils d'un site : depuis le lot V4A-1a, chaque site les demande à la bourse comme un intrant (sa consommation mensuelle = son usure, avec une réserve
+// fixe de ENTERPRISE.toolBufferWeeks semaines, sim_bourse.js) ; la cible qui sautait avec le délai du fournisseur (toolTripWeeks, toolStockWeeks) n'existe plus.
 // ---------- Commandes des chantiers publics par lots (lot R2c) ----------
 // Un chantier public commande un lot de LOGISTICS.lotValue (en valeur, au coût rendu), réparti entre ses matériaux au prorata de ce qui lui
 // reste à recevoir (s'il lui en faut moins, il commande tout). À la réception d'un lot, s'il n'a pas sur place et en route de quoi couvrir
@@ -227,13 +211,11 @@ function stockTargets() {
   }
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
-    // Outils (R2f) : l'usure de 1,2 fois le trajet du fournisseur, livrée sur le site ; la Société nationale groupe et importe, sans licence
-    const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
-    add(depotById(f.depotId), 'tools', crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH * toolStockWeeks(f), null, false, false, licKeyOf(f));
     if (def.special === 'ranch' && !f.ruin && f.herdOrder && f.herdOrder.shipped && !f.herdOrder.arrived) add(depotById(f.depotId), 'cattle', f.herdOrder.qty); // le cheptel de départ, du port au ranch
-    if (!isWorkshop(def) || f.ruin) continue;
-    for (const g of Object.keys(inputsOf(def))) add(depotById(f.depotId), g, workshopInputNeed(f, g), null, false, false, licKeyOf(f));
   }
+  // Lot V4A-1a : les intrants et les outils des unités de production ne sont plus acheminés d'office ; seul ce qui est resté sans preneur à la bourse
+  // et que le pays peut importer est un besoin (la Société nationale l'importe, sans licence), en plus de ce que le site a déjà payé par contrat
+  for (const n of state.bourseNeeds || []) add(depotById(n.depotId), n.good, n.qty, null, false, false, null);
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
   {
     const hs = housingState(), want = Math.min(HOUSING.maxPlacesPerWeek, Math.max(0, hs.pop * (1 + HOUSING.vacancy) - hs.usable)) * 4;
@@ -334,6 +316,7 @@ function logistics() {
   projectLots(); // les chantiers publics commandent leur prochain lot avant que les besoins soient comptés
   const targets = stockTargets();
   for (const t of targets) if (!t.noImport) held[t.depot.id + ':' + t.good] = (held[t.depot.id + ':' + t.good] || 0) + t.qty; // ce qu'on achemine pour l'export reste vendable
+  for (const f of state.facilities) if (f.paid) for (const g in f.paid) if (f.paid[g] > 0) held[f.depotId + ':' + g] = (held[f.depotId + ':' + g] || 0) + f.paid[g]; // les intrants payés par contrat restent à leur site
   // Pour l'export, seuls les besoins des chantiers, camps et ateliers sont gardés : les contrats peuvent puiser dans les réserves
   const heldExport = {};
   for (const t of targets) if (!t.noImport) heldExport[t.depot.id + ':' + t.good] = (heldExport[t.depot.id + ':' + t.good] || 0) + t.qty - t.reserve;
@@ -931,7 +914,7 @@ function transportGoods() {
       state.snd.cash -= cost; bookAdd(state.snd, 'cabotage', cost); // la Société paie le caboteur
       flow('cabotage', cost);
       toHH('profits', cost, 'services');      // revenu privé (patrons de barque)
-      state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
+      state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
       continue;
     }
     // Les charrettes de l'entrepôt qui reçoit d'abord (il vient chercher), puis celles de l'entrepôt de départ
@@ -957,9 +940,9 @@ function transportGoods() {
     if (!well) from.stock[o.good] = available - sent;
     o.qty -= sent;
     o.blocked = null;
-    state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
+    state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
-    if (!o.facility && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); }
+    if (!o.facility && !o.contract && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
   }
   for (const w of warehouses()) {
     w.cartsUsed = cartsInService(w) - (free.get(w.id) || 0);

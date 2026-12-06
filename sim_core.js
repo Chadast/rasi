@@ -126,6 +126,7 @@ function tick() {
     ['foreignVisits', foreignVisits],     //    missions étrangères venues d'elles-mêmes
     ['roadsWeek', roadsWeek],             //    entretien des routes empierrées
     ['unloadPort', unloadPort],           // 3. déchargement au port
+    ['bourseWeek', bourseWeek],           //    lot V4A-1a : bourses de district : annonces des unités de production, appariement, contrats, besoins sans preneur
     ['logistics', logistics],             // 4. logistique automatique : besoins, entrepôts, importations, exportations
     ['transportGoods', transportGoods],   //    les charrettes partent
     ['transportWeek', transportWeek],     //    société de transport : charretiers, achats de charrettes

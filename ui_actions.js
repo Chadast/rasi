@@ -142,6 +142,7 @@ function onAction(btn, ev) {
       break;
     }
     case 'seek-buyers': toast(seekBuyers(btn.dataset.good)); break;
+    case 'bourse-good': ui.bourseKey = btn.dataset.key; ui.bourseGood = btn.dataset.good || null; break; // lot V4A-1a : page Bourse
     case 'accept-offer': toast(parapheurDecide('offer', id, 'accept') || 'Offre acceptée'); break;
     case 'reject-offer': parapheurDecide('offer', id, 'refuse'); break;
     case 'sp-preset': ui.spGood = btn.dataset.good; ui.spQty = Math.max(1, Math.round(Number(btn.dataset.qty) || 1)); // commande spéciale préparée, puis comme « goto »

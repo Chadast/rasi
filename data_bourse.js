@@ -1,0 +1,24 @@
+'use strict';
+// Rasi – données de la bourse de district (lot V4A-1a) : réglages, gabarits d'une annonce et d'un contrat, libellés.
+// Les noms de variables sont ceux de docs/V4_FLUX_VARIABLES.md (§2) : flowMonthly (débit mensuel), unitPrice (prix du vendeur),
+// transportCost (coût de transport par unité, payé par le receveur), lifeWeeks (durée de vie d'une annonce), commitMonths (durée d'engagement).
+
+const BOURSE = {
+  commission: 0.001,     // part de chaque transaction versée à la caisse du district qui tient la bourse (V4_FLUX_OBJECTIFS.md)
+  lifeWeeks: 4,          // durée de vie d'une annonce : au-delà, un contrat non livré devient défaillant
+  commitMonths: 1,       // durée d'engagement par défaut d'un contrat ; il est resigné à l'échéance tant que le besoin dure
+  lateWeeks: 1,          // une livraison due et non partie depuis cette durée met le contrat « en retard »
+  minBidFactor: 1.15,    // le prix maximal d'une demande ne descend pas sous 115 % du prix du bien (le prix national garde la main)
+  publicBidFactor: 2,    // prix maximal d'une unité de production publique : 2 fois le prix du bien (l'État entrepreneur ne s'arrête pas sur sa marge)
+  noMarginBidFactor: 2,  // prix maximal d'une société privée sans historique de coûts
+  weeklyCapFactor: 2,    // un contrat ne livre jamais plus de 2 fois son débit hebdomadaire en une semaine (rattrapage compris)
+  closedKept: 40,        // contrats clos gardés par bourse (page Bourse)
+  topOnPage: 14,         // produits montrés sur la page Bourse
+};
+// Les états d'un contrat
+const CONTRACT_STATUS = { valid: 'valide', late: 'en retard', done: 'terminé', failed: 'défaillant' };
+// Gabarit d'une annonce (V4_FLUX_FICHES.md, « Gabarits »). side : 'offer' | 'demand'
+const newAnnonce = (side, a) => ({ side, actor: a.actor, site: a.site, good: a.good, flowMonthly: a.flowMonthly, price: a.price,
+  kind: a.kind || 'inputs', stockAvail: a.stockAvail || 0, commitMonths: BOURSE.commitMonths, lifeWeeks: BOURSE.lifeWeeks, postedWeek: a.week, flowResidual: a.flowMonthly, status: 'ouverte' });
+// Une bourse vide (une par district ; celle de la capitale sert aussi hors district)
+const newBourse = () => ({ contracts: [], closed: [], prices: {}, week: {}, unmet: [], nextContract: 1, commission: 0, posted: 0, signed: 0 });

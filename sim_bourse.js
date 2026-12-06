@@ -1,0 +1,370 @@
+'use strict';
+// Rasi – la bourse de district (lot V4A-1a) : le stock possédé par établissement, les annonces des unités de production (offres et demandes
+// d'intrants, outils compris), l'appariement de chaque semaine, les contrats (signature, livraison, paiement à l'arrivée), la commission du
+// district, les avances mensuelles du Trésor aux entreprises publiques, et les besoins sans preneur que la Société importe.
+// Ce que le lot remplace pour les unités de production : l'achat au prix national (buyInput) de leurs intrants et de leurs outils, l'expédition
+// d'office de leur production vers les ateliers voisins, et leur part de stockTargets (intrants, outils). Voir REGLES_DU_JEU.md, « Bourse ».
+
+// ---------- Le stock possédé par un établissement ----------
+// f.own[bien] : ce que cet établissement possède (sa production non vendue) ; la somme sur les établissements d'une entreprise égale son invendu
+// (ent.unsold) : l'invendu reste le total de l'entreprise pour les chemins qui ne passent pas encore par la bourse (commerçants, export, chantiers).
+// f.paid[bien] : l'intrant ou l'outil acheté par contrat, arrivé et payé, dans le dépôt de l'acheteur ; f.paidCost[bien] : ce qu'il a coûté (rendu).
+const siteOwn = f => f.own || (f.own = {});
+const sitePaid = f => f.paid || (f.paid = {});
+const sitePaidCost = f => f.paidCost || (f.paidCost = {});
+const entPrivate = e => !!e.private;
+// Le rapprochement de la propriété : chaque entreprise garde la somme de ses établissements égale à son invendu (une vente par un autre chemin
+// que la bourse réduit tous ses établissements au prorata), et ce qui est payé par contrat ne dépasse jamais ce que le dépôt contient.
+function siteOwnSync() {
+  const by = new Map();
+  for (const f of state.facilities) { const e = entOf(f); if (e) { const l = by.get(e); if (l) l.push(f); else by.set(e, [f]); } }
+  for (const [e, sites] of by) {
+    const goods = new Set();
+    for (const f of sites) for (const g of siteGoods(f)) goods.add(g);
+    for (const g of goods) {
+      const mine = sites.filter(f => siteGoods(f).includes(g));
+      let S = 0;
+      for (const f of mine) { const o = siteOwn(f); if (!(o[g] > 0)) o[g] = 0; S += o[g]; }
+      const U = Math.max(0, (e.unsold || {})[g] || 0);
+      if (S > U + 1e-9) { const k = S > 0 ? U / S : 0; for (const f of mine) siteOwn(f)[g] *= k; }
+      else if (U > S + 1e-9) {
+        // l'excédent va à l'établissement qui a le plus de ce bien dans son dépôt (sinon au premier)
+        let best = mine[0], bq = -1;
+        for (const f of mine) { const q = (depotById(f.depotId).stock[g] || 0); if (q > bq) { bq = q; best = f; } }
+        siteOwn(best)[g] += U - S;
+      }
+    }
+  }
+  const per = new Map(); // « dépôt:bien » → { total, sites }
+  for (const f of state.facilities) if (f.paid) for (const g in f.paid) {
+    if (!(f.paid[g] > 1e-9)) { f.paid[g] = 0; if (f.paidCost) f.paidCost[g] = 0; continue; }
+    const k = f.depotId + ':' + g, x = per.get(k) || { total: 0, sites: [] };
+    x.total += f.paid[g]; x.sites.push(f); per.set(k, x);
+  }
+  for (const [k, x] of per) {
+    const [did, g] = k.split(':'), have = Math.max(0, depotById(Number(did)).stock[g] || 0);
+    if (x.total > have + 1e-9) { const m = have / x.total; for (const f of x.sites) { f.paid[g] *= m; if (f.paidCost) f.paidCost[g] *= m; } }
+  }
+}
+// Ce que les établissements d'un dépôt possèdent déjà (leur production, leurs intrants payés) : le reste du stock du dépôt vient d'ailleurs
+// (importation de la Société, entrepôt) et reste accessible à l'ancien chemin d'achat
+const depotPaid = (d, g) => { let t = 0; for (const f of state.facilities) if (f.depotId === d.id && f.paid) t += f.paid[g] || 0; return t; };
+const depotOwnHere = (d, g) => { let t = 0; for (const f of state.facilities) if (f.depotId === d.id && f.own) t += f.own[g] || 0; return t; };
+// Ce dont un établissement dispose comme intrant (ou outil) : ce qu'il a payé par contrat, plus ce qui est arrivé d'ailleurs dans son dépôt
+const inputStock = (f, g, d) => Math.max(0, (f.paid && f.paid[g]) || 0) + Math.max(0, (d.stock[g] || 0) - depotPaid(d, g) - depotOwnHere(d, g));
+// Un intrant ou un outil consommé : d'abord ce qui est déjà payé par contrat (son coût est inscrit au site à cette occasion, sans mouvement
+// d'argent), le reste par l'ancien chemin (ce qui est arrivé par la Société, sans contrat). Le stock du dépôt est déjà diminué par l'appelant.
+function useInput(f, ent, g, qty, kind, d) {
+  if (!(qty > 0)) return;
+  const P = sitePaid(f), C = sitePaidCost(f), have = P[g] || 0, used = Math.min(qty, have);
+  if (used > 1e-12) {
+    const cost = have > 1e-12 ? (C[g] || 0) * used / have : 0;
+    P[g] = have - used; C[g] = Math.max(0, (C[g] || 0) - cost);
+    gflow(g, 'inputs', used);
+    if (costSite && costSite.wk && costSite.wk[kind] !== undefined) costSite.wk[kind] += cost;
+  }
+  const rest = qty - used;
+  if (rest > 1e-9) buyInput(ent, g, rest, kind, d);
+}
+// Le stock d'un bien périssable perdu dans un dépôt : ce qui était payé par contrat part d'abord (le reste sort de l'invendu, spoilReconcile)
+function bourseSpoilPaid(d, g, q) {
+  let left = q;
+  for (const f of state.facilities) if (f.depotId === d.id && f.paid && f.paid[g] > 0 && left > 0) {
+    const k = Math.min(left, f.paid[g]), c = f.paid[g] > 0 ? (f.paidCost[g] || 0) * k / f.paid[g] : 0;
+    f.paid[g] -= k; f.paidCost[g] = Math.max(0, (f.paidCost[g] || 0) - c); left -= k;
+  }
+}
+
+// ---------- Les bourses ----------
+const capitalDistrict = () => (state.districts || []).find(d => isCapital(cellAt(d.x, d.y)));
+// La bourse d'une case : celle de son district, sinon celle de la capitale ; sans aucun district (partie d'avant), la bourse « hors district »
+function bourseOfCell(c) {
+  const d = districtOf(c) || capitalDistrict();
+  if (d) return { key: d.id, B: d.bourse || (d.bourse = newBourse()), d };
+  return { key: 0, B: state.bourseHD || (state.bourseHD = newBourse()), d: null };
+}
+const allBourses = () => [...(state.districts || []).filter(d => d.bourse).map(d => d.bourse), ...(state.bourseHD ? [state.bourseHD] : [])];
+function findContract(id) {
+  for (const B of allBourses()) {
+    const c = B.contracts.find(x => x.id === id) || B.closed.find(x => x.id === id);
+    if (c) return { c, B };
+  }
+  return null;
+}
+const activeContracts = () => allBourses().flatMap(B => B.contracts);
+const siteLabel = f => f.firm ? ((firmById(f.firm) || {}).name || 'société') : ENTERPRISES[f.type].name;
+
+// ---------- Les annonces d'un établissement ----------
+let specCache = null;
+// Ce qu'un établissement demande : intrants de son atelier et outils de ses ouvriers. flowMonthly : sa consommation ; T : le stock visé
+// (workshopInputNeed pour un intrant, ENTERPRISE.toolBufferWeeks semaines d'usure pour les outils : une réserve fixe)
+function demandSpecs(f) {
+  const c = specCache && specCache.day === state.day && specCache.state === state ? specCache : (specCache = { day: state.day, state, map: new Map() });
+  const hit = c.map.get(f);
+  if (hit) return hit;
+  const out = [], def = FACILITIES[f.type];
+  if (!f.ruin) {
+    if (isWorkshop(def)) {
+      const outMonth = siteOutputMonth(def, f.wanted);
+      for (const [g, per] of Object.entries(inputsOf(def))) {
+        const flow = outMonth * per;
+        if (flow > 1e-6) out.push({ g, flowMonthly: flow, T: workshopInputNeed(f, g), kind: 'inputs' });
+      }
+    }
+    const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
+    if (crew > 0) { const flow = crew * ENTERPRISE.toolWearPerWorkerMonth; out.push({ g: 'tools', flowMonthly: flow, T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'wear' }); }
+  }
+  c.map.set(f, out);
+  return out;
+}
+// Le prix maximal d'une demande : pour une société privée, le prix au-delà duquel la marge du site devient négative (prix de vente de son bien,
+// moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique : 2 fois le prix du bien.
+function bidPrice(f, g) {
+  const p = marketPrice(g);
+  if (!f.firm) return p * BOURSE.publicBidFactor;
+  const def = FACILITIES[f.type], per = g === 'tools' ? null : inputsOf(def)[g], S = siteCostSummary(f);
+  if (!per || !S || S.out < 1e-6) return p * BOURSE.noMarginBidFactor;
+  const unitOther = (S.cost.wages + S.cost.transport + S.cost.wear) / S.out; // autres coûts variables par unité, hors intrants
+  const room = marketPrice(siteGood(f)) - unitOther;
+  return Math.max(p * BOURSE.minBidFactor, room / per);
+}
+// Ce qu'un établissement peut offrir : sa production prévue (au mois) et ce qu'il a déjà en dépôt, à vendre dans le mois
+function offerSpecs(f) {
+  const out = [];
+  if (f.ruin) return out;
+  const d = depotById(f.depotId), def = FACILITIES[f.type], O = siteOwn(f);
+  for (const g of siteGoods(f)) {
+    let held = 0;
+    if (g === 'cattle' && f.herdOrder && !f.herdOrder.arrived) held = f.herdOrder.qty; // le cheptel de départ du ranch n'est pas à vendre
+    const avail = Math.max(0, Math.min(O[g] || 0, (d.stock[g] || 0) - promisedFrom(d, g) - held));
+    let fc = siteOut(f, g) * WEEKS_PER_MONTH;
+    if (!(fc > 0) && g === siteGood(f) && !isWorkshop(def) && !f.techIdle) fc = siteOutputMonth(def, f.workers) * 0.9; // site primaire qui démarre : sa capacité présente
+    const flow = fc + avail;
+    if (flow > 0.01) out.push({ g, flowMonthly: flow, stockAvail: avail });
+  }
+  return out;
+}
+
+// ---------- Une semaine de bourse ----------
+const weekOfBourse = (B, g) => B.week[g] || (B.week[g] = { offerQ: 0, demandQ: 0, signedQ: 0, inForceQ: 0, unmetDemandQ: 0, unmetOfferQ: 0, lo: null, hi: null, tonsOut: 0 });
+function notePrice(B, g, p) {
+  const P = B.prices[g] || (B.prices[g] = { lo: p, hi: p });
+  const w = weekOfBourse(B, g);
+  w.lo = w.lo === null ? p : Math.min(w.lo, p); w.hi = w.hi === null ? p : Math.max(w.hi, p);
+  P.lo = P.lo === undefined ? p : Math.min(P.lo, p); P.hi = P.hi === undefined ? p : Math.max(P.hi, p);
+}
+// Avance mensuelle du Trésor à une entreprise publique dont la caisse ne couvre pas ses contrats d'achat du mois
+function bourseAdvances(demandsByEnt) {
+  const mk = districtMonthKey();
+  for (const t in state.enterprises) {
+    const e = state.enterprises[t];
+    if (e.bourseAdvMonth === mk) continue;
+    e.bourseAdvMonth = mk;
+    const M = (demandsByEnt.get(e) || 0), need = M - Math.max(0, e.cash);
+    if (need < 1) continue;
+    if (!(e.advance > 0)) addLog(`Le Trésor avance à ${ENTERPRISES[t].name} ses achats d’intrants et d’outils du mois (${fmt(need)}) : sa caisse ne couvre pas ses contrats. L’avance se rembourse sur ses ventes.`);
+    e.cash += need; e.advance = (e.advance || 0) + need;
+    state.pendingAdvances = (state.pendingAdvances || 0) + need; flow('inputAdvances', need);
+  }
+}
+function closeContract(B, c, status) {
+  c.status = status;
+  B.contracts = B.contracts.filter(x => x !== c);
+  B.closed.unshift(c);
+  if (B.closed.length > BOURSE.closedKept) B.closed.length = BOURSE.closedKept;
+}
+// Étape de la semaine, avant la logistique : rapprochement de la propriété, échéances, annonces, appariement, besoins sans preneur
+function bourseWeek() {
+  specCache = null;
+  siteOwnSync();
+  const bourses = new Map(); // clé → { B, d }
+  for (const f of state.facilities) { const b = bourseOfCell(cellOf(f)); f.bourse = b.key; if (!bourses.has(b.key)) bourses.set(b.key, b); }
+  for (const B of allBourses()) { B.week = {}; B.unmet = []; }
+  for (const x of bourses.values()) { x.B.week = {}; x.B.unmet = []; }
+  // Échéances : un contrat échu, dont un établissement a disparu, ou défaillant (en retard depuis la durée de vie d'une annonce), se clôt
+  for (const B of allBourses()) for (const c of [...B.contracts]) {
+    const fs = byId(state.facilities, c.siteFrom), fb = byId(state.facilities, c.siteTo);
+    if (c.status === 'failed') closeContract(B, c, 'failed');
+    else if (state.day >= c.endDay || !fs || !fb || fs.ruin || fb.ruin) closeContract(B, c, 'done');
+  }
+  // Annonces
+  const offers = [], demands = [], demandsByEnt = new Map();
+  const used = new Map(); // « établissement|bien|côté » → débit déjà sous contrat
+  for (const B of allBourses()) for (const c of B.contracts) {
+    if (c.status === 'done') continue;
+    used.set(c.siteFrom + '|' + c.good + '|o', (used.get(c.siteFrom + '|' + c.good + '|o') || 0) + c.flowMonthly);
+    used.set(c.siteTo + '|' + c.good + '|d', (used.get(c.siteTo + '|' + c.good + '|d') || 0) + c.flowMonthly);
+  }
+  const firmBudget = new Map();
+  for (const f of state.facilities) {
+    if (f.ruin) continue;
+    const bx = bourses.get(f.bourse), ent = entOf(f);
+    if (!ent) continue;
+    for (const s of offerSpecs(f)) {
+      const a = newAnnonce('offer', { actor: licKeyOf(f), site: f.id, good: s.g, flowMonthly: s.flowMonthly, price: marketPrice(s.g), stockAvail: s.stockAvail, week: state.week });
+      a.res = Math.max(0, s.flowMonthly - (used.get(f.id + '|' + s.g + '|o') || 0)); a.b = bx; a.f = f; a.depot = depotById(f.depotId);
+      weekOfBourse(bx.B, s.g).offerQ += s.flowMonthly;
+      offers.push(a);
+    }
+    for (const s of demandSpecs(f)) {
+      const price = marketPrice(s.g);
+      let post = s.flowMonthly;
+      if (entPrivate(ent)) { // solvabilité : une société ne poste que ce que sa caisse couvre sur un mois
+        const left = firmBudget.has(ent) ? firmBudget.get(ent) : Math.max(0, ent.cash);
+        const value = post * price, ok = Math.min(value, left);
+        post = value > 1e-9 ? post * ok / value : post;
+        firmBudget.set(ent, left - ok);
+      } else demandsByEnt.set(ent, (demandsByEnt.get(ent) || 0) + post * price);
+      const a = newAnnonce('demand', { actor: licKeyOf(f), site: f.id, good: s.g, flowMonthly: post, price: bidPrice(f, s.g), kind: s.kind, week: state.week });
+      a.res = Math.max(0, post - (used.get(f.id + '|' + s.g + '|d') || 0)); a.b = bx; a.f = f; a.depot = depotById(f.depotId); a.full = s.flowMonthly;
+      weekOfBourse(bx.B, s.g).demandQ += s.flowMonthly;
+      demands.push(a);
+    }
+  }
+  bourseAdvances(demandsByEnt);
+  // Appariement : d'abord dans chaque bourse, puis ce qui reste entre les bourses (repli provisoire en attendant le marché interdistrict, V4A-1b)
+  bourseMatch(offers, demands, 'local');
+  if (bourses.size > 1) bourseMatch(offers, demands, 'interdistrict');
+  // Résultats de la semaine
+  // Le couloir de prix : le prix le plus bas et le plus haut des contrats en vigueur ; sans contrat, la meilleure offre (la moins chère) et la demande la plus offrante
+  for (const B of allBourses()) for (const c of B.contracts) { const w = weekOfBourse(B, c.good); w.inForceQ += c.flowMonthly; notePrice(B, c.good, c.unitPrice); }
+  for (const a of offers) { const w = weekOfBourse(a.b.B, a.good); if (a.res > 0.01) w.unmetOfferQ += a.res; w.askLo = Math.min(w.askLo ?? Infinity, a.price); }
+  for (const a of demands) { const w = weekOfBourse(a.b.B, a.good); w.bidHi = Math.max(w.bidHi ?? 0, a.price); }
+  for (const B of allBourses()) for (const g in B.week) { const w = B.week[g]; if (w.lo === null && Number.isFinite(w.askLo)) w.lo = w.askLo; if (w.hi === null && w.bidHi > 0) w.hi = w.bidHi; }
+  state.bourseNeeds = [];
+  for (const a of demands) if (a.res > 0.01) {
+    const w = weekOfBourse(a.b.B, a.good), unmet = Math.min(a.res, a.full - (used.get(a.site + '|' + a.good + '|d') || 0));
+    w.unmetDemandQ += a.res;
+    // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe, sans licence (stockTargets)
+    if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && bestRoute(a.good, a.depot)) {
+      state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good,
+        qty: ((a.f.paid || {})[a.good] || 0) + unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks) });
+    }
+    a.b.B.unmet.push({ good: a.good, site: a.site, flowMonthly: a.res });
+  }
+  for (const x of bourses.values()) { x.B.posted = Object.values(x.B.week).reduce((t, w) => t + w.offerQ + w.demandQ, 0); }
+}
+// Pour chaque offre, de la moins chère à la plus chère, les demandes de la plus offrante à la moins offrante (prix maximal moins transport) ;
+// contrats partiels des deux côtés ; la bourse ne vérifie rien et valide tout ce qui se recoupe.
+function bourseMatch(offers, demands, scope) {
+  const todo = offers.filter(o => o.res > 0.01).sort((a, b) => a.price - b.price);
+  for (const o of todo) {
+    const cands = [];
+    for (const dm of demands) {
+      if (dm.good !== o.good || dm.res <= 0.01 || dm.site === o.site) continue;
+      if (scope === 'local' ? dm.b.key !== o.b.key : dm.b.key === o.b.key) continue;
+      const tc = landCost(o.good, o.depot, dm.depot);
+      if (dm.price + 1e-9 < o.price + tc) continue; // prix maximal ≥ prix de l'offre + transport (règle actuelle)
+      cands.push({ dm, tc, rank: dm.price - tc });
+    }
+    cands.sort((a, b) => b.rank - a.rank);
+    for (const x of cands) {
+      if (o.res <= 0.01) break;
+      const q = Math.min(o.res, x.dm.res);
+      if (q <= 0.01) continue;
+      bourseSign(o, x.dm, q, x.tc, scope);
+      o.res -= q; x.dm.res -= q;
+    }
+  }
+}
+function bourseSign(o, dm, q, tc, scope) {
+  const B = dm.b.B, months = BOURSE.commitMonths;
+  const c = { id: state.nextId++, scope, buyer: dm.actor, seller: o.actor, siteFrom: o.site, siteTo: dm.site, good: o.good, flowMonthly: q, unitPrice: o.price,
+    transportCost: tc, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
+  B.contracts.push(c); B.signed++;
+  const w = weekOfBourse(B, o.good); w.signedQ += q;
+  notePrice(B, o.good, o.price);
+}
+
+// ---------- L'exécution : la livraison part dès que la production sort ----------
+const contractIncoming = (fb, g) => sumQty(state.transports, o => o.contract && o.siteTo === fb.id && o.good === g) + sumQty(state.inTransit, t => t.contract && t.siteTo === fb.id && t.good === g);
+// Ce que l'acheteur voudrait recevoir cette semaine : de quoi remonter son stock payé jusqu'à la cible plus une semaine de consommation
+function buyerWeekNeed(fb, g) {
+  const s = demandSpecs(fb).find(x => x.g === g);
+  if (!s) return 0;
+  return Math.max(0, s.T + s.flowMonthly / WEEKS_PER_MONTH - ((fb.paid && fb.paid[g]) || 0) - contractIncoming(fb, g));
+}
+function bourseShipSite(f) {
+  f.bDay = state.day;
+  const mine = activeContracts().filter(c => c.siteFrom === f.id && c.status !== 'done');
+  if (!mine.length) return;
+  const ent = entOf(f), ds = depotById(f.depotId), O = siteOwn(f);
+  for (const c of mine.sort((a, b) => a.id - b.id)) {
+    const fb = byId(state.facilities, c.siteTo);
+    if (!fb || !ent) continue;
+    const db = depotById(fb.depotId), g = c.good;
+    const total = activeContracts().filter(x => x.siteTo === fb.id && x.good === g && x.status !== 'done').reduce((t, x) => t + x.flowMonthly, 0);
+    const want = buyerWeekNeed(fb, g) * (total > 0 ? c.flowMonthly / total : 1);
+    const cap = c.flowMonthly / WEEKS_PER_MONTH * BOURSE.weeklyCapFactor;
+    const held = g === 'cattle' && f.herdOrder && !f.herdOrder.arrived ? f.herdOrder.qty : 0;
+    const avail = Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - promisedFrom(ds, g) - held));
+    const q = Math.min(want, cap, avail);
+    if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) { c.late = (c.late || 0) + 1; c.status = c.late >= BOURSE.lifeWeeks ? 'failed' : c.late >= BOURSE.lateWeeks ? 'late' : 'valid'; }
+    else if (q >= Math.min(want, cap) * 0.5 - 1e-9) { c.late = 0; c.status = 'valid'; }
+    if (q < 1e-4) continue;
+    ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée
+    if (ds.id === db.id) { bourseArrive({ contract: c.id, siteTo: fb.id, good: g, qty: q, to: db.id }); continue; }
+    state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: ds.id, to: db.id, project: null, facility: null, contract: c.id, siteTo: fb.id, blocked: null });
+  }
+}
+// Après la boucle des sites : les établissements dont le contrat attend et qui n'ont pas produit cette semaine
+function bourseShipRest() {
+  for (const f of state.facilities) if (f.bDay !== state.day && !f.ruin) bourseShipSite(f);
+}
+// Une livraison de contrat est arrivée : l'acheteur paie le vendeur (prix du contrat), le transport à la Société de transport et la commission
+// à la caisse du district qui tient la bourse ; la marchandise est à lui
+function bourseArrive(t) {
+  const hit = findContract(t.contract), q = t.qty;
+  if (!hit) return;
+  const { c, B } = hit, g = c.good;
+  const fs = byId(state.facilities, c.siteFrom), fb = byId(state.facilities, t.siteTo || c.siteTo);
+  const seller = fs && entOf(fs), buyer = fb && entOf(fb);
+  if (!buyer) return;
+  if (!seller) return; // vendeur disparu : la marchandise arrivée n'a plus de propriétaire, le rapprochement des stocks la reprend
+  const amount = q * c.unitPrice, fee = q * c.transportCost;
+  const d = (state.districts || []).find(x => x.bourse === B);
+  const comm = d ? amount * BOURSE.commission : 0;
+  addDomesticDemand(g, q);
+  noteSold(seller, g, q); entSale(seller, amount); recordSale(g, q, amount, 'domestic');
+  entCost(buyer, c.kind || 'inputs', amount + fee + comm);
+  if (fee > 0) { if (state.snt) sntBill(fee); else flow('cartage', fee); }
+  if (comm > 0) { districtCredit(d, 'bourse', comm); B.commission += comm; }
+  const P = sitePaid(fb), C = sitePaidCost(fb);
+  P[g] = (P[g] || 0) + q; C[g] = (C[g] || 0) + amount + fee + comm;
+  c.delivered += q; c.paid += amount;
+  const w = weekOfBourse(B, g); w.tonsOut += q;
+}
+// Contrats en cours ou clos d'un produit (page Bourse)
+function bourseContractsOf(B, g) { return [...B.contracts, ...B.closed].filter(c => c.good === g); }
+
+// ---------- Sauvegarde : migration (une seule fois, version 52) ----------
+// Chaque district existant reçoit sa bourse ; l'invendu de chaque entreprise est réparti entre ses établissements au prorata de ce qui est
+// physiquement dans leurs dépôts (ce qui ne se retrouve nulle part reste à l'établissement qui a le plus de stock, sinon au premier : l'invendu
+// de l'entreprise ne change pas).
+function migrateBourseV4A1a() {
+  for (const d of state.districts || []) d.bourse = d.bourse || newBourse();
+  let n = 0, lost = 0;
+  const by = new Map();
+  for (const f of state.facilities) { const e = entOf(f); if (e) { const l = by.get(e); if (l) l.push(f); else by.set(e, [f]); } }
+  for (const [e, sites] of by) {
+    const goods = new Set();
+    for (const f of sites) for (const g of siteGoods(f)) goods.add(g);
+    for (const g of goods) {
+      const U = Math.max(0, (e.unsold || {})[g] || 0), mine = sites.filter(f => siteGoods(f).includes(g));
+      for (const f of mine) siteOwn(f)[g] = 0;
+      if (U <= 1e-9) continue;
+      const phys = mine.map(f => Math.max(0, depotById(f.depotId).stock[g] || 0));
+      const P = phys.reduce((t, x) => t + x, 0);
+      if (P > 1e-9) mine.forEach((f, i) => { siteOwn(f)[g] = U * phys[i] / P; });
+      else { siteOwn(mine[0])[g] = U; lost += U; }
+      n++;
+    }
+  }
+  if (n) addLog(`Bourse de district : le stock invendu (${fmt(n)} couple${n > 1 ? 's' : ''} entreprise-bien) est réparti entre les établissements, au prorata de leurs dépôts` + (lost > 0.5 ? ` (${fmt(Math.round(lost))} unités introuvables en dépôt sont rattachées au premier établissement).` : '.'));
+  else addLog('Bourse de district : ouverte ; chaque établissement possède désormais son propre stock invendu.');
+}
+
+// Ce que la bourse a déjà transféré à un acheteur sans que la marchandise ait fini d'arriver, ou qu'il a payée et gardée : à lui, pas à la Société
+// (le rapprochement des stocks, settleStateUse, en tient compte)
+const boursePaidStock = g => state.facilities.reduce((t, f) => t + Math.max(0, (f.paid && f.paid[g]) || 0), 0)
+  + sumQty(state.transports, o => o.contract && o.good === g) + sumQty(state.inTransit, t => t.contract && t.good === g);

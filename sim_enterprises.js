@@ -19,7 +19,7 @@ const physicalStock = g => state.depots.reduce((s, d) => s + Math.max(0, d.stock
 function settleStateUse() {
   for (const g in GOODS) {
     if (GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
-    const owned = sellersOf(g).reduce((t, e) => t + (e.unsold[g] || 0), 0);
+    const owned = sellersOf(g).reduce((t, e) => t + (e.unsold[g] || 0), 0) + boursePaidStock(g);
     const gap = physicalStock(g) - owned - (state.snd.stock[g] || 0);
     if (gap > 0.01) { sndReceive(g, gap, marketPrice(g)); bookAdd(state.snd, 'recovered', gap * marketPrice(g)); }                                   // récupéré (camp démonté…) : à la Société
     else if (gap < -0.01) {
