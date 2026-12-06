@@ -514,6 +514,12 @@ function produce() {
       }
       out = Math.min(byLabor, byInput, room);
       if (room < Math.min(byLabor, byInput) - 1e-9) full();
+      // Lot V4A-1q : un atelier dont le site et les entrepôts sont pleins ne paie pas ses ouvriers à vide : comme un site primaire, deux semaines sans place
+      // pour sa production et ses ouvriers passent au chômage technique (non payés, postes gardés) jusqu'à ce que la place d'une semaine soit revenue
+      if (def.special !== 'ranch' && room < 1e-9 && Math.min(byLabor, byInput) > 1e-9) {
+        f.fullWeeks = (f.fullWeeks || 0) + 1;
+        if (f.fullWeeks >= TECH_IDLE_WEEKS) { f.techIdle = true; f.idleWhy = 'stock'; addLog(`${facilityName(f)} : ${fmt(TECH_IDLE_WEEKS)} semaines sans place pour sa production (site et entrepôts pleins), les ouvriers passent au chômage technique (non payés, postes gardés).`); }
+      } else if (def.special !== 'ranch') f.fullWeeks = 0;
       for (const [g, per] of ins) {
         const have = inputStock(f, g, d);
         if (have / per < byLabor - 1e-9) {

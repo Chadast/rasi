@@ -201,7 +201,16 @@ function staffAdjustMonth() {
     const e = entOf(f);
     if (!e || e.closed) continue;
     // Lot R5 : un ranch emploie un ouvrier par 20 têtes (ses soigneurs), quelles que soient ses ventes : son cheptel se constitue
-    if (f.type === 'ranch') { const n = Math.min(maxOf(f, 'N'), Math.max(f.staffMin || 0, Math.ceil((f.herd || 0) / RANCH.headsPerWorker - 1e-9)), Math.floor(free.N + (f.wanted.N || 0) + 1e-9)); if (n !== f.wanted.N) { free.N -= n - (f.wanted.N || 0); f.wanted.N = n; } continue; }
+    // Borne (lot V4A-1q) : un ranch qui vend peu de son lait n'embauche pas tous les soigneurs du cheptel : au plus la part du lait vendue sur les 8 dernières semaines
+    // (au moins un soigneur ; sans huit semaines d'ouverture, pas de borne)
+    if (f.type === 'ranch') {
+      let need = Math.ceil((f.herd || 0) / RANCH.headsPerWorker - 1e-9);
+      const eR = entOf(f), H = eR && eR.soldHist8 || [];
+      if (H.length >= STAFFING.ranchSalesWeeks && state.day - (f.openDay ?? -1e9) >= STAFFING.ranchSalesWeeks * 7 && f.herd > 0) {
+        const sold = H.reduce((t, h) => t + (h[FACILITIES.ranch.output] || 0), 0) / H.length, pot = f.herd * RANCH.milkPerHeadMonth / WEEKS_PER_MONTH;
+        need = Math.min(need, Math.max(1, Math.ceil(need * Math.min(1, sold / Math.max(1e-9, pot)) - 1e-9)));
+      }
+      const n = Math.min(maxOf(f, 'N'), Math.max(f.staffMin || 0, need), Math.floor(free.N + (f.wanted.N || 0) + 1e-9)); if (n !== f.wanted.N) { free.N -= n - (f.wanted.N || 0); f.wanted.N = n; } continue; }
     const g = FACILITIES[f.type].output, o = goodOutlook(g, e), cover = o.cover; // la perspective du bien (lot R10, partie 2)
     // La famine appelle les fermes : le manque de vivres des ménages est une demande de plus (perspective du bien) ; un site vivrier embauche alors sans regarder sa marge
     const famine = isFoodSite(f) && !!state.hh && state.hh.coverage < HEALTH.famineBelow;

@@ -12,7 +12,10 @@ const BOURSE = {
   publicBidFactor: 2,    // prix maximal d'une unité de production publique : 2 fois le prix du bien (l'État entrepreneur ne s'arrête pas sur sa marge)
   noMarginBidFactor: 2,  // prix maximal d'une société privée sans historique de coûts
   weeklyCapFactor: 2,    // un contrat ne livre jamais plus de 2 fois son débit hebdomadaire en une semaine (rattrapage compris)
-  closedKept: 40,        // contrats clos gardés par bourse (page Bourse)
+  stockCoverWeeks: 4,    // un vendeur dont le stock dépasse 4 semaines de son offre baisse son prix plus vite…
+  stockCoverStep: 4,     // … 1 % de plus par tranche de 4 semaines de couverture au-delà…
+  dropMax: 0.05,         // … au plus 5 % par semaine (jamais sous son coût variable : la borne basse de son prix)
+  closedKept: 40,       // contrats clos gardés par bourse (page Bourse)
   topOnPage: 14,         // produits montrés sur la page Bourse
 };
 // Les centrales de la bourse (lot V4A-1c)

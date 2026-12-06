@@ -126,6 +126,7 @@ const STAFFING = {
   stockTargetWeeks: 4,       // stock des producteurs visé : 4 semaines de la demande attendue
   stockDrainMonths: 3,       // l'écart avec ce stock se comble en 3 mois
   salesWeeks: 4,             // ventes moyennes : sur les 4 dernières semaines
+  ranchSalesWeeks: 8,        // un ranch borne son effectif par ses ventes de lait des 8 dernières semaines (soigneurs au prorata de la part du lait vendue)
   graceWeeks: 8,             // un site ouvert depuis moins de 8 semaines n'est pas ajusté (pas encore de ventes)
 };
 const ENTERPRISE = {

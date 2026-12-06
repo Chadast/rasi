@@ -811,6 +811,7 @@ function producerCostsWeek() {
   const siteWk = new Map();
   for (const f of state.facilities) if (!f.ruin && f.wk) { const e = entOf(f), x = siteWk.get(e) || { idle: 0, amort: 0 }; x.idle += f.wk.idle || 0; x.amort += f.wk.amort || 0; siteWk.set(e, x); }
   for (const e of [...Object.values(state.enterprises), ...(state.firms || [])]) {
+    e.soldHist8 = [e.soldWk || {}, ...(e.soldHist8 || [])].slice(0, STAFFING.ranchSalesWeeks); // les ventes des 8 dernières semaines (borne de l'effectif d'un ranch)
     e.soldHist = [e.soldWk || {}, ...(e.soldHist || [])].slice(0, STAFFING.salesWeeks); e.soldWk = {};
     const w = e.week; if (!w) continue;
     // Les autres biens du site (bétail du ranch, peaux de l'abattoir) comptent en équivalent du bien principal, à leur valeur : le coût de revient reste comparable à son prix

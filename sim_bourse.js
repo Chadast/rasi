@@ -165,7 +165,9 @@ function bourseUpdatePrices(offers, demands) {
   for (const a of offers) {
     if (!a.f || a.f.acct || !(a.flowMonthly > 0.01)) continue;
     const taken = (a.flowMonthly - a.res) / a.flowMonthly, cur = askPrice(a.f, a.good), st = stepOf(a.good), b = askBounds(a.f, a.good);
-    const next = taken >= 0.99 ? cur * (1 + st) : taken < 0.5 ? cur * (1 - st) : cur;
+    // Trop de stock (lot V4A-1q) : au-delà de BOURSE.stockCoverWeeks semaines de couverture de l'offre, la baisse prend 1 % de plus par tranche de 4 semaines, au plus 5 % par semaine
+    const cover = (a.stockAvail || 0) / (a.flowMonthly / WEEKS_PER_MONTH), dn = GOODS[a.good].perishable ? st : Math.min(BOURSE.dropMax, Math.max(st, Math.ceil((cover - BOURSE.stockCoverWeeks) / BOURSE.stockCoverStep - 1e-9) * 0.01));
+    const next = taken >= 0.99 ? cur * (1 + st) : taken < 0.5 ? cur * (1 - dn) : cur;
     (a.f.ask = a.f.ask || {})[a.good] = clamp(next, b.floor, b.ceil);
     a.price = a.f.ask[a.good];
   }
