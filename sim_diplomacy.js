@@ -339,16 +339,9 @@ function loansMonth() {
 function deliverInKind(l, maxValue) {
   const g = l.inKind.good, price = l.inKind.price;
   let want = Math.min(maxValue / price, exportableStock(g));
-  let value = 0, sent = 0;
-  for (const w of byDistanceFrom(portDepot(), warehouses())) {
-    if (want <= 1e-9) break;
-    const k = Math.min(want, Math.max(0, w.stock[g] || 0));
-    if (k <= 1e-9) continue;
-    w.stock[g] -= k; want -= k; sent += k;
-  }
-  let left = sent;
-  for (const e of exportSellers(g).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b))) {
-    const k = Math.min(left, Math.max(0, e.unsold[g] || 0));
+  let value = 0, left = want;
+  for (const e of exportSellers(g).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b))) { // lot V4E : la marchandise sort des sites des producteurs, qui la vendent
+    const k = takeFromSeller(e, g, Math.min(left, Math.max(0, e.unsold[g] || 0)));
     if (k <= 0) continue;
     e.unsold[g] = (e.unsold[g] || 0) - k; noteSold(e, g, k); entSale(e, k * price); left -= k; value += k * price;
   }

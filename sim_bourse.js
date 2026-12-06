@@ -118,6 +118,31 @@ function demandSpecs(f) {
   c.map.set(f, out);
   return out;
 }
+// Lot V4E : l'invendu d'un producteur reste sur ses sites (son stock) ; on ne l'achète qu'à lui, et la marchandise sort de ses dépôts, le plus fourni d'abord.
+// Rend les dépôts de ses sites qui produisent ce bien, sans doublon, avec ce qui y est libre (ni promis à un transport, ni sous contrat de la bourse, ni payé par un atelier du dépôt)
+function sellerDepots(ent, g) {
+  const seen = new Set(), out = [];
+  for (const f of state.facilities) {
+    if (f.ruin || seen.has(f.depotId) || !siteGoods(f).includes(g) || entOf(f) !== ent) continue;
+    seen.add(f.depotId);
+    const d = depotById(f.depotId);
+    if (d) out.push({ d, free: Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - (bourseHold.get(d.id + ':' + g) || 0) - depotPaid(d, g)) });
+  }
+  return out.sort((a, b) => b.free - a.free);
+}
+const sellerOnHand = (ent, g) => Math.min(Math.max(0, ent.unsold[g] || 0), sellerDepots(ent, g).reduce((t, x) => t + x.free, 0));
+// Sort du stock des sites du producteur la quantité achetée (au plus ce qu'ils ont) ; rend ce qui est sorti
+function takeFromSeller(ent, g, qty) {
+  let left = Math.min(qty, Math.max(0, ent.unsold[g] || 0)), got = 0;
+  for (const x of sellerDepots(ent, g)) {
+    if (left <= 1e-9) break;
+    const k = Math.min(left, x.free);
+    if (k <= 1e-9) continue;
+    x.d.stock[g] -= k; left -= k; got += k;
+    // la propriété par site se recale en début de semaine (siteOwnSync)
+  }
+  return got;
+}
 // Le prix maximal d'une demande (lot V4A-1p : chacun fixe son prix). La borne : pour une société privée, le prix au-delà duquel la marge du site devient
 // négative (prix de vente de son bien, moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique :
 // 2 fois le prix du bien ; la centrale d'achat public : la parité import (le Trésor paie) ; la centrale d'export a un prix fixe (le prix du contrat moins sa marge).

@@ -18,6 +18,13 @@ function centralSite(id, kind, acct, name, depot) {
   const C = centralState();
   let z = C.sites.find(s => s.id === id);
   if (!z) { z = { id, kind, acct, name, depotId: depot.id, x: depot.x, y: depot.y, paid: {}, paidCost: {}, out: {}, specs: [], bids: {} }; C.sites.push(z); centralAcct(acct, name); }
+  if (z.depotId !== depot.id) { // lot V4E : son entrepôt a changé (le premier entrepôt de la capitale vient d'être bâti) : ce qu'elle possédait au port part par ses charrettes
+    const old = depotById(z.depotId);
+    if (old) for (const g in z.paid) {
+      const q = Math.min(z.paid[g] || 0, Math.max(0, (old.stock[g] || 0) - promisedFrom(old, g)));
+      if (q >= 0.01 && !GOODS[g].well) state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: old.id, to: depot.id, project: null, facility: null, payer: z.acct, blocked: null });
+    }
+  }
   z.depotId = depot.id; z.x = depot.x; z.y = depot.y;
   return z;
 }
@@ -25,11 +32,9 @@ const ownedBy = (z, g) => Math.max(0, z.paid[g] || 0) + Math.max(0, z.out[g] || 
 const centralPaidStock = g => centralSites().reduce((t, z) => t + ownedBy(z, g), 0);
 const capSite = () => centralSites().find(s => s.kind === 'cap') || null;
 // L'entrepôt de la capitale (le dépôt le plus proche du débarquement qui est un entrepôt), sinon le dépôt du port
+// Lot V4E : son entrepôt est celui que le jeu lui a attribué (le premier bâti à la capitale) ; sans lui, le port en transit
 function capitalDepot() {
-  const hc = homeCell();
-  const ws = warehouses().filter(d => !d.mobile && !d.demolished);
-  ws.sort((a, b) => Math.abs(a.x - hc.x) + Math.abs(a.y - hc.y) - Math.abs(b.x - hc.x) - Math.abs(b.y - hc.y));
-  return ws[0] || portDepot();
+  return state.depots.find(d => d.warehouse && !d.demolished && d.owner === 'cap') || portDepot();
 }
 
 // ---------- Les demandes de la semaine ----------
@@ -159,11 +164,11 @@ function centralesWeek() {
   if (!state.centrales) return;
   const C = state.centrales;
   centralCover();
-  // Rapprochement : une centrale ne possède jamais plus que ce qu'il y a dans son dépôt (le reste a été pris par un autre chemin)
+  // Pertes : une centrale ne possède jamais plus que ce qu'il y a dans son dépôt (marchandise périssable perdue) ; plus aucun autre chemin n'y prend (lot V4E)
   for (const z of C.sites) {
     const d = depotById(z.depotId);
     for (const g in z.paid) {
-      const have = Math.max(0, d ? d.stock[g] || 0 : 0);
+      const have = Math.max(0, d ? (d.stock[g] || 0) + incomingTo(d, g) : 0);
       if (z.paid[g] > have + 1e-9) { const k = have > 0 ? have / z.paid[g] : 0; z.paidCost[g] *= k; z.paid[g] = have; }
       if (!(z.paid[g] > 1e-9)) { z.paid[g] = 0; z.paidCost[g] = 0; }
     }

@@ -221,7 +221,7 @@ function commerceSummary() {
     const v = whVocationOf(w);
     // Un résumé et un bouton : les biens et les réserves se choisissent dans un volet, par catégorie (warehouseCardHtml)
     const reserves = isPortDepot(w) && w.id !== port.id ? '<small>port</small>' : warehouseSummary(w)
-      + (v === 'collect' && !isPortDepot(w) ? '' : `<br>${button('card-open', 'Biens et réserves', `data-card="wh:${w.id}"`)}`);
+      + (whPrivate(w) ? '' : `<br>${button('card-open', 'Biens et réserves', `data-card="wh:${w.id}"`)}`);
     const carts = w.id === port.id ? `${fmt(w.carts || 0)} <small>(réserve de flotte)</small>`
       : `<input type="number" min="0" step="1" value="${w.carts || 0}" data-carts="${w.id}" class="small">`;
     html += `<tr><td>${w.name} <small>(${cellName(w)})</small></td><td>${warehouseVocationCell(w)}</td><td>${bar(Math.min(1, stockTons(w) / capacityOf(w)), `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t`)}</td>`

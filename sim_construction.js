@@ -436,7 +436,7 @@ function materialChain(m, d, p = null) {
   const stage = w.port >= 0.5 && w.road < 0.5 ? 'country' : w.road >= 0.5 ? 'road' : w.sea >= 0.5 ? 'sea' : 'none';
   // Lot V4A-1r : un dépôt sans place pour le bien ne manque pas d'une commande : le texte dit « dépôt plein »
   const full = stage === 'none' && !!d && (d.warehouse || isPortDepot(d)) && freeSpace(d) < 0.5;
-  return { stage, why, w, full, text: parts.length ? parts.join(' ; ') : full ? `${d.name} plein : pas de place pour recevoir ce bien` : 'ni dans le pays ni commandé : il faut commander' };
+  return { stage, why, w, full, text: parts.length ? parts.join(' ; ') : full ? `${d.name} plein (${d.warehouse ? whOwnerText(d) : 'stock du site'}) : pas de place pour recevoir ce bien` : 'ni dans le pays ni commandé : il faut commander' };
 }
 // Pourquoi un bien en entrepôt ne vient pas à un dépôt : ce que la logistique a noté quand le besoin est resté sans source,
 // sinon ce qui bloque le transport déjà décidé
@@ -732,6 +732,7 @@ function completeProject(p) {
     const d = depotById(p.depotId);
     d.warehouse = true;
     d.reserve = d.reserve || {};
+    assignWarehouseOwner(d); // lot V4E
     const others = warehouses().filter(w => w !== d && w.x === d.x && w.y === d.y).length;
     if (d.id !== state.port.depotId) d.name = `Entrepôt ${cellName(d)}${others ? ' ' + (others + 1) : ''}`;
     d.capacity = d.capacity || WAREHOUSE.capacityT;

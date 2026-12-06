@@ -314,7 +314,7 @@ function defenseMoveRank(id, dir) {
 function defenseCampsWeek() {
   const D = state.defense, v = D && D.view;
   if (!v) return;
-  const camps = {}, ws = warehouses();
+  const camps = {}, ws = sndWarehouses(); // lot V4E : les camps de la défense achètent chez la Société, dans ses entrepôts
   for (const n of v.needs) {
     const agents = (n.got.Q || 0) + (n.got.N || 0);
     if (!agents) continue;

@@ -47,7 +47,7 @@ function healthMonth() {
   if (disp.length) {
     const need = disp.length * H.dispensarySoapKgMonth / 1000;
     let got = 0;
-    for (const w of byDistanceFrom(portDepot(), warehouses())) {
+    for (const w of byDistanceFrom(portDepot(), sndWarehouses())) {
       const k = Math.min(need - got, Math.max(0, freeStock(w, 'soap')));
       if (k <= 1e-9) continue;
       w.stock.soap -= k; got += k;

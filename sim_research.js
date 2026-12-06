@@ -105,8 +105,8 @@ function researchDepot(create = false) {
   return d || null;
 }
 function researchStores() {
-  const c = researchCell(), d = researchDepot(), near = reachableWarehouses(c);
-  return [d, ...(near.length ? near : byDistanceFrom(c, warehouses()).slice(0, 1))].filter(Boolean);
+  // lot V4E : un bâtiment public n'a pas de stock hors de son dépôt : la centrale d'achat public lui livre ses biens, il ne prend plus dans les entrepôts
+  return [researchDepot()].filter(Boolean);
 }
 const trialPrice = g => priceNear(researchCell(), g); // prix d'aujourd'hui, au plus cher à portée (producteurs ou Société nationale)
 // Avec n équipes et un rythme : semaines jusqu'au bout (la pratique continue d'aider) et ce que cela coûte, poste par poste

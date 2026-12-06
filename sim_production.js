@@ -204,7 +204,7 @@ function openFacility(p, type) {
 // Vocation d'un entrepôt (Transports › Entrepôts) : polyvalent ; collecte (il reçoit la production des sites, sans réserves) ;
 // distribution (ses réserves servent chantiers, camps et ateliers ; il ne reçoit pas la production) ; dédié (les biens cochés seulement).
 // Les besoins des chantiers, camps et ateliers installés dans l'entrepôt passent toujours. Un port suit sa propre vocation.
-const whVocationOf = w => w.vocation || 'mixed';
+const whVocationOf = w => !w.vocation || w.vocation === 'collect' ? 'mixed' : w.vocation; // lot V4E : la collecte n'existe plus (la production reste sur le site)
 const whAccepts = (w, g, kind) => { if (portAt(w)) return true; const v = whVocationOf(w);
   return v === 'mixed' || (v === 'collect' ? kind === 'output' : v === 'distrib' ? kind === 'reserve' : (w.goods || []).includes(g)); };
 // Un entrepôt reçoit-il la production des sites ? Un port est un lieu de transit : il ne garde pas la production du pays,
@@ -228,10 +228,8 @@ const siteStockTons = d => { const fs = state.facilities.filter(f => f.depotId =
   return Object.entries(d.stock).reduce((t, [g, q]) => t + (out.has(g) && !GOODS[g].well ? Math.max(0, q) * GOODS[g].tons : 0), 0); };
 // Où va la production : à l'entrepôt le plus proche qui a de la place ; si aucun n'en a, elle reste sur le site
 // (stockage du site, puis arrêt) : un entrepôt plein refuse, il ne déborde plus
-function outputDestination(f, g = siteGood(f)) {
-  const near = byDistanceFrom(depotById(f.depotId), warehouses());
-  return near.find(w => (w.id === f.depotId && !portAt(w)) || (takesOutput(w, g) && outputRoom(w, g) >= 1)) || depotById(f.depotId);
-}
+// Lot V4E : la production reste sur le site, qui est son entrepôt ; elle part sous contrat de la bourse, du site vers l'acheteur
+function outputDestination(f, g = siteGood(f)) { return depotById(f.depotId); }
 
 // Cheptel de départ d'un ranch (lot R5) : la Société nationale l'importe par mer (ou par la frontière), par la route la moins chère parmi les
 // pays qui élèvent des bœufs dans leur profil (sinon Bahari) : prix mondial, fret (0,3 t par tête) et douane ; le ranch le paie à la livraison
@@ -308,6 +306,8 @@ function spoilReconcile(lost) {
   }
 }
 
+// Lot V4E : le stockage d'un site croît de 25 % de sa capacité initiale par niveau (60 t, 75 t, 90 t…) : celui de son plus haut niveau
+const siteStorageT = d => SITE_STORAGE_T * (1 + SITE_STORAGE_LEVEL * (Math.max(1, ...state.facilities.filter(f => f.depotId === d.id).map(f => f.level || 1)) - 1));
 // Place qu'a le site pour sa production, en unités du bien (lot R10 : lue aussi pour rappeler les ouvriers d'un site au chômage technique)
 function siteRoomUnits(f, d, def, og) {
   const unitT = GOODS[og].tons;
@@ -316,7 +316,7 @@ function siteRoomUnits(f, d, def, og) {
   return GOODS[og].perishable ? Infinity // lait, régimes : perdus après une semaine, la place ne les arrête pas (les charrettes viennent les prendre)
     : d.warehouse ? outputRoom(d, og) / unitT
     : bufT ? Math.max(0, bufT - Math.max(0, d.stock[og] || 0) * unitT) / unitT
-    : netT > 1e-9 ? Math.max(0, SITE_STORAGE_T - siteStockTons(d)) / netT : siteStockTons(d) < SITE_STORAGE_T ? Infinity : 0;
+    : netT > 1e-9 ? Math.max(0, siteStorageT(d) - siteStockTons(d)) / netT : siteStockTons(d) < siteStorageT(d) ? Infinity : 0;
 }
 // Ce que coûterait le site à bâtir : son chantier d'origine et ses niveaux (lot R10 : sert à l'amortissement du coût complet)
 function siteCapex(f) {
@@ -341,28 +341,6 @@ function siteMarginalCost(f) {
   if (H.filter(x => (x.out || 0) > 1e-9).length < MARGIN_IDLE.minWeeks) return null;
   const s = siteCostSummary(f);
   return s && s.unitVariable;
-}
-// Expédition de tout le stock produit d'un site, par charrettes de l'État, vers sa destination : l'entreprise paie le charroi
-function shipSiteOutput(f, d, ent) {
-    for (const og of siteGoods(f)) {
-    const unitT = GOODS[og].tons;
-    // Ce qui est déjà parti n'est plus en stock ; seul un bien périssable (lait, régimes) ne peut pas attendre qu'il arrive pour partir à son tour
-    const pending = sumQty(state.transports, o => o.facility === f.id && o.good === og) + (GOODS[og].perishable ? 0 : sumQty(state.inTransit, t => t.facility === f.id && t.good === og));
-    let toShip = (d.stock[og] || 0) - pending - sumQty(state.transports, o => o.contract && o.from === d.id && o.good === og) - depotPaid(d, og); // ce qui part sous contrat (bourse) ou a déjà été payé par un atelier du dépôt n'est plus à expédier
-    if (og === 'cattle' && f.herdOrder && !f.herdOrder.arrived) toShip -= f.herdOrder.qty; // le cheptel de départ qui arrive n'est pas une production à expédier
-    const ship = (to, q) => {
-      addTransport(og, q, d.id, to.id, null, f.id);
-      const cost = q * landCost(og, d, to);
-      entCost(ent, 'transport', cost);
-      if (state.snt) sntBill(cost); else flow('cartage', cost);
-      toShip -= q;
-    };
-    // Lot V4A-1a : plus d'expédition d'office vers les ateliers voisins : ils achètent à la bourse (sim_bourse.js), et ce qui part sous contrat
-    // est déjà en route. Ce qui reste sans acheteur : à l'entrepôt le plus proche qui a de la place, dans la limite de cette place ; sinon il reste sur le site
-    const dest = outputDestination(f, og);
-    const q = Math.min(toShip, outputRoom(dest, og) / unitT);
-    if (dest.id !== d.id && q >= 1) ship(dest, q);
-    }
 }
 // 5. Production : les exploitations prennent leurs ouvriers en premier, produisent, expédient
 function produce() {
@@ -413,9 +391,9 @@ function produce() {
     if (f.techIdle && f.idleWhy !== 'stock' && inputWeeks >= (perishIn ? 0.05 : 1)) { f.techIdle = false; f.noInputWeeks = 0; addLog(`${facilityName(f)} : les intrants sont là, les ouvriers en chômage technique sont rappelés.`); }
     if (f.techIdle) {
       for (const q of staffKeys(def)) { f.workers[q] = 0; state.techIdle[q] = (state.techIdle[q] || 0) + Math.min(f.wanted[q] || 0, maxOf(f, q)); }
-      f.blockers.push(f.idleWhy === 'stock' ? `chômage technique : stock du site plein (${fmt(SITE_STORAGE_T)} t) et personne pour le vider ; les ouvriers ne sont pas payés` : `chômage technique : pas d’intrants (${insMonth.map(([g]) => ofGood(g).replace(/^d(e |’)/, '')).join(', ')})`);
+      f.blockers.push(f.idleWhy === 'stock' ? `chômage technique : stock du site plein (${fmt(siteStorageT(d))} t), la production attend un acheteur à la bourse ; les ouvriers ne sont pas payés` : `chômage technique : pas d’intrants (${insMonth.map(([g]) => ofGood(g).replace(/^d(e |’)/, '')).join(', ')})`);
       f.lastOutput = 0;
-      if (f.idleWhy === 'stock') { bourseShipSite(f); shipSiteOutput(f, d, ent); } // les charrettes continuent de vider le site
+      if (f.idleWhy === 'stock') bourseShipSite(f); // les contrats de la bourse continuent de vider le site
       continue;
     }
     // Un poste est pourvu par les habitants de la case ou des 8 voisines ; au-delà, il faut un bourg, un hameau ou un camp
@@ -484,10 +462,9 @@ function produce() {
     // Un site primaire a son propre tampon (3 mois de production) : il ne s'arrête que s'il est plein
     const bufT = !d.warehouse && bufferedSite(f) ? depotBufferT(d, og) : 0;
     const room = siteRoomUnits(f, d, def, og);
-    const store = bufT ? `tampon du site plein (${fmt(bufT)} t, ${fmt(SITE_BUFFER.months)} mois de production)` : `stockage du site plein (${fmt(SITE_STORAGE_T)} t)`;
+    const store = bufT ? `tampon du site plein (${fmt(bufT)} t, ${fmt(SITE_BUFFER.months)} mois de production)` : `stockage du site plein (${fmt(siteStorageT(d))} t)`;
     const full = () => f.blockers.push(d.warehouse ? `${d.name} plein${isPortDepot(d) ? ` (le port garde ${fmt(portReserveT(d))} t libres pour décharger les navires)` : ''} : la production attend que le stock se vende`
-      : warehouses().some(w => takesOutput(w, og) && outputRoom(w, og) >= 1) ? `${store} : en attente des charrettes de l’entrepôt`
-      : `${store} et aucun entrepôt n’a de place : la production attend que le stock se vende`);
+      : `${store} : la production attend que le stock se vende à la bourse`);
     let out, potential = 0; // potential : ce que les ouvriers d'un site primaire auraient produit sans stock plein, quota, repos ni forêt épuisée
     const tk = techEffects(f);
     const passing = healthFactorFor(f) * trainingFactor(f); // causes passagères (avec les outils manquants plus bas) : le coût normal les écarte
@@ -518,7 +495,7 @@ function produce() {
       // pour sa production et ses ouvriers passent au chômage technique (non payés, postes gardés) jusqu'à ce que la place d'une semaine soit revenue
       if (def.special !== 'ranch' && room < 1e-9 && Math.min(byLabor, byInput) > 1e-9) {
         f.fullWeeks = (f.fullWeeks || 0) + 1;
-        if (f.fullWeeks >= TECH_IDLE_WEEKS) { f.techIdle = true; f.idleWhy = 'stock'; addLog(`${facilityName(f)} : ${fmt(TECH_IDLE_WEEKS)} semaines sans place pour sa production (site et entrepôts pleins), les ouvriers passent au chômage technique (non payés, postes gardés).`); }
+        if (f.fullWeeks >= TECH_IDLE_WEEKS) { f.techIdle = true; f.idleWhy = 'stock'; addLog(`${facilityName(f)} : ${fmt(TECH_IDLE_WEEKS)} semaines sans place pour sa production (stock du site plein), les ouvriers passent au chômage technique (non payés, postes gardés).`); }
       } else if (def.special !== 'ranch') f.fullWeeks = 0;
       for (const [g, per] of ins) {
         const have = inputStock(f, g, d);
@@ -637,8 +614,7 @@ function produce() {
     ent.cum.output += out;
     ent.week.valued += out * marketPrice(og);
     ent.cum.valued += out * marketPrice(og);
-    bourseShipSite(f); // lot V4A-1a : les contrats de la bourse partent en premier, dès que la production sort
-    shipSiteOutput(f, d, ent);
+    bourseShipSite(f); // lot V4A-1a : les contrats de la bourse partent, dès que la production sort ; le reste reste sur le site (lot V4E)
   }
   costSite = null;
   bourseShipRest();

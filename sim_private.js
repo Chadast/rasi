@@ -341,7 +341,7 @@ function liquidateFirm(x) {
       state.traders.cash -= take * price;
       state.market.stock.food = (state.market.stock.food || 0) + take;
       let left = take;
-      for (const w of warehouses()) { const k = Math.min(left, Math.max(0, w.stock.food || 0)); w.stock.food -= k; left -= k; if (left <= 1e-9) break; }
+      for (const w of sndWarehouses()) { const k = Math.min(left, Math.max(0, w.stock.food || 0)); w.stock.food -= k; left -= k; if (left <= 1e-9) break; }
     } else {
       state.snd.cash -= take * price; state.snd.week.purchases += take * price; state.snd.cum.purchases += take * price;
       sndReceive(g, take, price);
@@ -408,7 +408,8 @@ function evacuate(d, held) {
   for (const g of Object.keys(d.stock)) {
     if (GOODS[g].well) continue;
     let q = (d.stock[g] || 0) - (held[d.id + ':' + g] || 0) - sumQty(state.transports, o => o.from === d.id && o.good === g);
-    for (const w of byDistanceFrom(d, warehouses().filter(x => takesOutput(x, g) || whAccepts(x, g, 'reserve')))) {
+    const o = d.owner || 'snd', shared = ['snd', 'port', 'border'];
+    for (const w of byDistanceFrom(d, warehouses().filter(x => (whOwner(x) === o || (shared.includes(o) && shared.includes(whOwner(x)))) && whAccepts(x, g, 'reserve')))) { // lot V4E : le stock d'un entrepôt démoli part chez le même propriétaire
       if (q < 1) break;
       const n = Math.min(q, freeSpace(w) / GOODS[g].tons);
       if (n >= 1) { addTransport(g, n, d.id, w.id); q -= n; }
@@ -441,6 +442,7 @@ function demolishBuilding(kind, id) {
   if (DEMOLITION.cost > spendableCapital()) return NO_CAPITAL;
   state.pendingOther += DEMOLITION.cost;
   const name = d.name, P = portAt(d);
+  d.owner = whOwner(d); // le propriétaire de ce qui reste dans le dépôt (lot V4E)
   if (P) {
     if (P === state.port) reassignLanding(P); // son rôle de port d'arrivée passe à un autre port
     state.extraPorts = state.extraPorts.filter(x => x !== P);
@@ -499,7 +501,7 @@ function exportPeakAhead(g, months = PRIVATE.lookAheadMonths) {
 // Stock commercial du pays : entrepôts et boutiques des commerçants = ce que les ménages peuvent atteindre
 // (les réserves de l'État ne sont pas distinguées dans les entrepôts : approximation par le stock libre)
 function commercialStock(g) {
-  return warehouses().reduce((t, w) => t + freeStock(w, g), 0) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
+  return sndWarehouses().reduce((t, w) => t + freeStock(w, g), 0) + sellersOf(g).reduce((t, e) => t + sellerOnHand(e, g), 0) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
 }
 // Signal d'investissement pour les vivres et le poisson : demande attendue (ménages, camps, contrats d'export) moins la production
 // prévue et le stock commercial

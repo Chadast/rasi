@@ -101,6 +101,27 @@ function deliverArrivals() {
 // l'entrepôt le plus proche qui a du stock, les entrepôts se remplissent depuis le port, et le Commerce
 // importe ce qui manque au pays (après stocks, cargaisons en mer et production locale attendue).
 const warehouses = () => state.depots.filter(d => d.warehouse);
+// Lot V4E : chaque entrepôt a un propriétaire (d.owner) et lui seul y met et y prend. « cap » : la centrale d'achat public (à la capitale) ; « exp » : la centrale
+// d'export ; « reserve » : la réserve nationale ; « snd » : la Société de distribution (importation) ; « port » et « border » : zones de transit (le port et le poste
+// frontière ne sont le stock de personne, sauf celui de la Société tant qu'elle n'a aucun autre entrepôt). Un site de producteur, un chantier ont leur propre dépôt.
+const WH_PRIVATE = ['cap', 'exp', 'reserve'];
+const whOwner = d => d.owner || (portAt(d) ? 'port' : state.border && state.border.depotId === d.id ? 'border' : 'snd');
+const WH_OWNER_NAME = { cap: 'la centrale d’achat public', exp: 'la centrale d’export', reserve: 'la réserve nationale', snd: 'la Société de distribution', port: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt', border: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt' };
+// Attribution d'un entrepôt neuf (hors port et poste frontière) : le premier bâti à la capitale (son district) est celui de la centrale d'achat public ; les autres, à la Société
+function assignWarehouseOwner(d) {
+  if (d.owner || portAt(d) || (state.border && state.border.depotId === d.id)) return;
+  const c = cellAt(d.x, d.y), cd = capitalDistrict(), atCapital = isCapital(c) || (cd && districtOf(c) === cd);
+  d.owner = atCapital && !state.depots.some(x => x !== d && x.warehouse && x.owner === 'cap') ? 'cap' : 'snd';
+}
+// Ce que la fiche d'un entrepôt dit de son propriétaire
+const whOwnerText = d => { const o = whOwner(d); return o === 'port' || o === 'border' ? 'zone de transit (stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt)' : 'entrepôt de ' + WH_OWNER_NAME[o]; };
+const whPrivate = d => WH_PRIVATE.includes(whOwner(d));
+const sndHasWarehouse = () => state.depots.some(d => d.warehouse && !d.demolished && whOwner(d) === 'snd');
+// Les entrepôts où la Société de distribution a son stock, et d'où prennent ceux qui lui achètent (commerçants, comptoir, État) : les siens, et les zones de transit
+// (port, poste frontière) où ce qu'elle vient de décharger attend de partir (portTransit) ; son stock d'avance et ses réserves ne vont qu'à ses entrepôts, au port seulement au démarrage
+// L'entrepôt où la Société garde son stock d'avance : son entrepôt le plus proche du port, sinon le port
+const sndStockDepot = () => byDistanceFrom(portDepot(), warehouses().filter(d => whOwner(d) === 'snd' && !d.demolished))[0] || portDepot();
+const sndWarehouses = () => warehouses().filter(d => { const o = whOwner(d); return o === 'snd' || o === 'port' || o === 'border'; });
 // Capacité et place libre d'un entrepôt (en tonnes)
 const capacityOf = d => { const P = allPorts().find(x => x.depotId === d.id);
   return P ? PORT_LEVELS[portLevel(P)].capacityT + (d.annexes || 0) * WAREHOUSE.capacityT : (d.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * ((d.level || 1) - 1)); };
@@ -127,8 +148,8 @@ function siteHold(d, g) {
   return need; // lot A1 : ce qui est en route ne le remplace pas : arrivé après les commerçants et le chantier de la semaine, il ne le nourrit que la semaine suivante, quand les commerçants auraient déjà tout pris
 }
 // Stock libre au sens de la logistique (le besoin des chantiers y est déjà compté à part, dans `held`)
-const freeStockLogi = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - (bourseHold.get(d.id + ':' + g) || 0)); // lot V4A-1c : la livraison d'une semaine des contrats de la bourse n'est pas au choix de la logistique
-const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - siteHold(d, g));
+const freeStockLogi = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - (bourseHold.get(d.id + ':' + g) || 0) - centralPaidAtAll(d, g)); // lot V4A-1c : la livraison d'une semaine des contrats de la bourse n'est pas au choix de la logistique
+const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - siteHold(d, g) - centralPaidAtAll(d, g)); // lot V4E : jamais ce qu'une centrale possède dans ce dépôt
 const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
 const localOutput = g => state.facilities.filter(f => !f.ruin && siteGoods(f).includes(g)).reduce((s, f) => s + siteOut(f, g), 0);
 
@@ -192,7 +213,7 @@ function stockTargets() {
     if (isReserve) t.reserve += qty;
     targets.set(k, t);
   };
-  const port = portDepot();
+  const port = sndStockDepot(); // lot V4E : le stock d'avance de la Société va dans son entrepôt (le port seulement au démarrage)
   for (const p of state.projects) {
     if (p.status !== 'active' || p.type === 'road' || !p.depotId || p.hold) continue; // un chantier suspendu faute de fonds ne réclame rien
     const d = depotById(p.depotId);
@@ -231,7 +252,7 @@ function stockTargets() {
   const rw = progs.length ? researchDepot(true) : null;
   if (rw) for (const p of progs) for (const [g, q] of Object.entries(trialGoodsFor(trialValueWeek(p.tech, p.working || p.teams, p.pace), p.pace)))
     add(rw, g, q * (RESEARCH.trialStockWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks)), null, false, false, null, true);
-  for (const w of warehouses()) for (const g in w.reserve || {}) if (whAccepts(w, g, 'reserve')) add(w, g, w.reserve[g], null, true);
+  for (const w of warehouses().filter(x => !whPrivate(x))) for (const g in w.reserve || {}) if (whAccepts(w, g, 'reserve')) add(whOwner(w) === 'snd' ? w : sndStockDepot(), g, w.reserve[g], null, true); // lot V4E : la réserve fixée au port ou au poste frontière est gardée dans l'entrepôt de la Société (au port tant qu'elle n'en a pas)
   // Stock de sécurité (politique commerciale) : tant de semaines de consommation du pays, gardées au port d'arrivée
   for (const f in state.tradePolicy || {}) { const n = famPolicy(f).safetyWeeks || 0;
     if (n > 0 && TRADE_FAMILIES[f]) for (const g of famImports(f)) { const q = n * weeklyUse(g); if (q >= 1) add(port, g, q, null, true); } }
@@ -295,7 +316,7 @@ function logistics() {
   state.capTargets = targets.filter(t => t.cap).map(t => ({ depotId: t.depot.id, good: t.good, qty: t.qty })); // lot V4A-1c : ce que la centrale d'achat public livre
   for (const t of targets) if (!t.noImport) held[t.depot.id + ':' + t.good] = (held[t.depot.id + ':' + t.good] || 0) + t.qty; // ce qu'on achemine pour l'export reste vendable
   for (const f of state.facilities) if (f.paid) for (const g in f.paid) if (f.paid[g] > 0) held[f.depotId + ':' + g] = (held[f.depotId + ':' + g] || 0) + f.paid[g]; // les intrants payés par contrat restent à leur site
-  for (const z of centralSites()) for (const g in z.paid) if (z.paid[g] > 0) held[z.depotId + ':' + g] = (held[z.depotId + ':' + g] || 0) + z.paid[g]; // le stock des centrales reste à leur entrepôt
+  // lot V4E : le stock des centrales reste à leur entrepôt (freeStockLogi et freeStock le déduisent)
   // Pour l'export, seuls les besoins des chantiers, camps et ateliers sont gardés : les contrats peuvent puiser dans les réserves
   const heldExport = {};
   for (const t of targets) if (!t.noImport) heldExport[t.depot.id + ':' + t.good] = (heldExport[t.depot.id + ':' + t.good] || 0) + t.qty - t.reserve;
@@ -319,7 +340,7 @@ function logistics() {
       // Un chantier, un camp ou un atelier installé dans un entrepôt reste un besoin de site, servi en priorité
       const refill = isW && !t.project && !t.noImport;
       if (isW) left = Math.min(left, freeSpace(t.depot) / GOODS[t.good].tons + (GOODS[t.good].well ? Infinity : 0));
-      const sources = state.depots.filter(w => w.id !== t.depot.id && !w.mobile && freeStockLogi(w, t.good) > 0.01);
+      const sources = state.depots.filter(w => w.id !== t.depot.id && !w.mobile && freeStockLogi(w, t.good) > 0.01); // lot V4E : freeStockLogi laisse à la centrale ce qu'elle possède dans son entrepôt ; le reste (la marchandise d'un autre) repart
       for (const w of byDistanceFrom(t.depot, sources)) {
         // Chaque source garde ce que ses propres chantiers, camps et ateliers attendent. Un entrepôt qui se remplit ne prend
         // que le surplus des autres (réserves comprises) ; un chantier, un camp, un atelier ou un contrat d'export peut prendre les réserves.
@@ -397,7 +418,28 @@ function logistics() {
     requestLicense(x.lic, x.good, x.left, licMonthly(x.lic, x.good), x.depot.id);
   }
   shipLicenses();
+  portTransit(held);
   exportSurplus(heldExport, held, targets);
+}
+// Lot V4E : le port et le poste frontière sont des zones de transit. Une fois la Société dotée d'un entrepôt, ce qu'elle a déchargé là et que personne n'attend
+// (ni chantier, ni centrale, ni contrat) part à son entrepôt le plus proche qui a de la place et qui accepte le bien ; sans place, la marchandise reste au quai
+// (le port plein arrête les navires, et la fiche du port dit que l'entrepôt de la Société est plein)
+function portTransit(held) {
+  state.transitBlocked = {};
+  if (!sndHasWarehouse()) return;
+  const dests = state.depots.filter(w => w.warehouse && !w.demolished && whOwner(w) === 'snd');
+  const zones = [...allPorts().map(P => depotById(P.depotId)), state.border && depotById(state.border.depotId), ...warehouses().filter(whPrivate)].filter(Boolean); // et l'entrepôt d'une centrale : ce qui n'est pas à elle repart chez son propriétaire
+  for (const P of zones) for (const g of Object.keys(P.stock)) {
+    if (GOODS[g].well || GOODS[g].fleet) continue;
+    let q = freeStockLogi(P, g) - (held[P.id + ':' + g] || 0) - siteHold(P, g);
+    if (q < 1) continue;
+    for (const w of byDistanceFrom(P, dests.filter(x => whAccepts(x, g, 'reserve')))) {
+      if (q < 1) break;
+      const n = Math.min(q, freeSpace(w) / GOODS[g].tons);
+      if (n >= 1) { addTransport(g, n, P.id, w.id); q -= n; }
+    }
+    if (q >= 1) (state.transitBlocked[P.id] = state.transitBlocked[P.id] || {})[g] = q; // sans place chez la Société
+  }
 }
 
 // 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai

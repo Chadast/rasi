@@ -317,7 +317,21 @@ function migrateRecsDedupBV48() {
   for (const r of gone.reverse()) archive('recs', r, 'remplacée');
   addLog(`Recommandations en double : ${fmt(gone.length)} ${gone.length > 1 ? 'remplacées' : 'remplacée'} par la plus récente du même sujet.`);
 }
-const SAVE_VERSION = 54; // à augmenter quand la forme de l'état change
+// Lot V4E : chaque entrepôt a un propriétaire. Attribution simple d'une ancienne partie : le premier entrepôt de la capitale (par ordre de création) est celui de la
+// centrale d'achat public, les autres sont à la Société ; l'invendu des producteurs rangé dans un entrepôt public passe à la Société (au prix du marché), ce qu'ils gardent sur leurs sites reste à eux
+function migrateWarehouseOwnersV4E() {
+  for (const d of state.depots.filter(x => x.warehouse).sort((a, b) => a.id - b.id)) assignWarehouseOwner(d);
+  let moved = 0;
+  if (state.snd) for (const g in GOODS) {
+    if (GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
+    for (const e of sellersOf(g)) {
+      const extra = Math.max(0, e.unsold[g] || 0) - sellerOnHand(e, g);
+      if (extra > 0.01) { e.unsold[g] -= extra; sndReceive(g, extra, marketPrice(g)); moved += extra * GOODS[g].tons; }
+    }
+  }
+  addLog(`Entrepôts : chacun a désormais un propriétaire (le premier de la capitale est à la centrale d’achat public, les autres à la Société de distribution ; le port et le poste frontière ne sont que des zones de transit). La production reste sur les sites${moved > 0.5 ? ` ; ${fmt(moved)} t d’invendus des producteurs rangés en entrepôt sont passés à la Société` : ''}.`);
+}
+const SAVE_VERSION = 55; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -392,6 +406,7 @@ function applyState(s) {
   if (fromVersion < 51) migrateDistrictsD(); // lot D : pistes en bon état, entretien des voies, pistes du district
   if (fromVersion < 53) migrateCentralesV4A1c(); // lot V4A-1c : les centrales de la bourse
   if (fromVersion < 54) addLog('Bourse : chaque vendeur et chaque acheteur fixe désormais son prix (±1 % par semaine selon ce que la bourse lui a pris), et le prix d’un bien échangé à la bourse est la moyenne de ses contrats du mois.'); // lot V4A-1p
+  if (fromVersion < 55) migrateWarehouseOwnersV4E(); // lot V4E : le propriétaire de chaque entrepôt
   if (fromVersion < 52) migrateBourseV4A1a(); // lot V4A-1a : une bourse par district, le stock invendu réparti entre les établissements
   if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
   if (fromVersion < 48) migrateRecsDedupBV48(); // lot BV4-8 : une recommandation par sujet

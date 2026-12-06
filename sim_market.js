@@ -261,31 +261,29 @@ function marketSupplyPeriod(m, g, field, weeks = 4) {
 // un commerçant achète à la Société nationale et aux producteurs ; il ne demande aucune licence d'importation. Un bien compte dans la demande
 // non servie s'il est disponible : en stock à la Société, invendu chez un producteur du pays, ou importable par la Société sur la prévision des commerçants.
 const importableGood = g => !GOODS[g].localOnly && !GOODS[g].exportOnly && !GOODS[g].well && !DISTRIBUTION.noForecastImport.includes(g) && !!bestRoute(g);
-// Lot R2b : un commerçant n'achète aux producteurs que dans les entrepôts de distribution, polyvalents ou dédiés au bien (jamais la collecte,
-// ni le stock resté sur un site) ; sans un tel entrepôt, le stock d'un producteur n'atteint pas le marché
-const merchantWarehouses = g => warehouses().filter(w => whAccepts(w, g, 'reserve'));
+// Lot V4E : un commerçant achète à un producteur sur ses sites (le stock du producteur est chez lui) et à la Société dans les entrepôts de distribution de celle-ci,
+// polyvalents ou dédiés au bien (jamais la collecte)
+const merchantWarehouses = g => sndWarehouses().filter(w => whAccepts(w, g, 'reserve'));
 const producerOffer = g => {
   if (GOODS[g].well) return 0;
   const owned = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
   if (owned <= 0.01) return 0;
-  return Math.min(owned, merchantWarehouses(g).reduce((t, w) => t + freeStock(w, g), 0));
+  return sellersOf(g).reduce((t, e) => t + sellerOnHand(e, g), 0); // lot V4E : l'invendu d'un producteur est sur ses sites, d'où le commerçant le prend
 };
 const localSupply = g => (state.snd.stock[g] || 0) > 0.01 || producerOffer(g) > 0.01;
 const unservedCounts = (m, g) => localSupply(g) || importableGood(g);
 // Transport du dépôt jusqu'au marché, au tarif des charrettes (le dépôt le plus proche)
 function haulCostPerT(m) {
-  const c = marketCell(m), w = byDistanceFrom(c, warehouses())[0];
+  const c = marketCell(m), w = byDistanceFrom(c, sndWarehouses())[0];
   return w ? kmBetween(w, c) * LAND.costPerTonKm : 0;
 }
 // Achat chez un producteur, payé par le commerçant : le stock sort d'un entrepôt qui vend aux commerçants (merchantWarehouses)
 function merchantBuyFromProducers(x, g, qty) {
   let got = 0;
-  const whs = merchantWarehouses(g);
-  if (!whs.length) return 0;
   for (const ent of sellersOf(g)) {
     if (got >= qty - 1e-9) break;
     const can = Math.min(qty - got, x.cash / Math.max(1e-9, marketPrice(g)));
-    got += buyFromSeller(ent, g, can, x, whs);
+    got += buyFromSeller(ent, g, can, x);
   }
   return got;
 }
@@ -295,7 +293,7 @@ function merchantBuyFromSnd(x, g, qty) {
   if (k <= 1e-9) return 0;
   // Le stock de la Société sort de ses entrepôts (le plus proche du port d'abord)
   let left = k;
-  for (const w of byDistanceFrom(portDepot(), warehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
+  for (const w of byDistanceFrom(portDepot(), sndWarehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
   const got = k - left;
   x.cash -= sndSell(g, got);
   return got;
@@ -596,7 +594,7 @@ function shop(goods, money, want = null, perT = false, cat = null) {
         let q = Math.min(budget / unit, wantLeft ? wantLeft[g] ?? 0 : Infinity, state.snd.stock[g] || 0);
         if (q <= 1e-9) continue;
         let left = q;
-        for (const w of byDistanceFrom(portDepot(), warehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
+        for (const w of byDistanceFrom(portDepot(), sndWarehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
         q -= left;
         const paid = sndSell(g, q) * MARKET.rushRelief; state.snd.cash += paid - paid / MARKET.rushRelief; state.snd.week.sales += paid - paid / MARKET.rushRelief; state.snd.cum.sales += paid - paid / MARKET.rushRelief;
         budget -= paid; spent += paid; got[g] = (got[g] || 0) + q;

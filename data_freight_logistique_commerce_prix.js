@@ -157,7 +157,7 @@ const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPer
 // Vocation d'un port (Transports › Ports et navires)
 const PORT_VOCATIONS = { mixed: 'Polyvalent', import: 'Import', export: 'Export' };
 // Vocation d'un entrepôt (Transports › Entrepôts)
-const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', collect: 'Collecte', distrib: 'Distribution', goods: 'Dédié' };
+const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', distrib: 'Distribution', goods: 'Dédié' };
 // Niveaux d'un port : déchargement (t par semaine), entrepôt du port (t), fonctionnement (dockers, entretien) et postes
 const PORT_LEVELS = {
   beach:    { name: 'Débarquement sur la plage', unload: 25,  capacityT: 300,  opexMonth: 0,    staff: {} },
@@ -196,6 +196,7 @@ const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 // Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte
 // (les sites primaires ont leur propre tampon, SITE_BUFFER)
 const SITE_STORAGE_T = 60;
+const SITE_STORAGE_LEVEL = 0.25; // lot V4E : +25 % de la capacité initiale par niveau du site
 
 // Prix de référence
 const PRICES = {

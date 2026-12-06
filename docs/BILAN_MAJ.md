@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 06/12/2026 — Chaque entrepôt a désormais un propriétaire : le premier entrepôt de la capitale est celui de la centrale d’achat public, les autres sont à la Société de distribution, le port n’est plus qu’une zone de transit où ce qu’elle décharge part à son entrepôt, et la production des sites reste sur place (stockage de 60 t, plus 25 % par niveau) jusqu’à ce que la bourse l’emporte.
 - 06/12/2026 · À la bourse, chaque vendeur et chaque acheteur fixe désormais son prix (1 % par semaine selon ce qu’il vend ou obtient, jusqu’à 5 % quand un stock déborde) et le prix d’un bien est la moyenne des contrats du mois, avec la moyenne et la tendance sur la page Bourse ; un atelier plein met ses ouvriers au chômage technique, un ranch embauche selon ses ventes de lait, et au port les vivres déchargent en premier.
 - 06/12/2026 · Deux centrales ouvrent à la bourse : la centrale d’achat public fournit les camps, le logement, les quais et la recherche, la centrale d’export achète pour les contrats et accords de vente à l’étranger ; chacune a sa ligne et sa fiche sur la page Bourse.
 

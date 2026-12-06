@@ -103,7 +103,7 @@ function housingSites() {
     .filter(x => x.deficit > 0 && x.room > 0).sort((a, b) => (isCapital(b.c) - isCapital(a.c)) || b.deficit - a.deficit);
 }
 // Matériaux à portée d'une case : les entrepôts à moins de quelques jours de charrette, les plus proches d'abord
-const reachableWarehouses = c => byDistanceFrom(c, warehouses().filter(w => cartDays(cellOf(w), c) <= HOUSING.reachCartDays));
+const reachableWarehouses = c => byDistanceFrom(c, sndWarehouses().filter(w => cartDays(cellOf(w), c) <= HOUSING.reachCartDays));
 const placeCost = () => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * sndPrice(g), 0);
 // Les matériaux du logement s'achètent chez les marchands de matériaux du marché de la case, sinon au comptoir de la Société (lot R2) : voir sim_market.js
 // Le prix le plus haut auquel un bien s'achète à portée d'une case : aux producteurs (prix du marché) ou à la Société (prix rendu au dépôt)
@@ -258,20 +258,11 @@ function buyFromEnterprise(g, qty) {
   for (const ent of sellersOf(g)) if (got < qty) got += buyFromSeller(ent, g, qty - got);
   return got;
 }
-// whs : les entrepôts où l'on peut prendre le bien (les commerçants : ceux qui vendent, lot R2b) ; sans lui, tous
 function buyFromSeller(ent, g, qty, payer = null, whs = null) {
   if (!ent || qty <= 0) return 0;
-  let left = Math.min(qty, ent.unsold[g] || 0);
-  let got = 0;
-  if (!(left > 1e-9)) { ent.unsold[g] = ent.unsold[g] || 0; return 0; } // rien à prendre : pas de tri des entrepôts (30 vendeurs par achat de commerçant)
-  for (const w of byDistanceFrom(portDepot(), whs || warehouses())) {
-    const take = Math.min(left, freeStock(w, g));
-    if (take <= 1e-9) continue;
-    w.stock[g] -= take;
-    left -= take;
-    got += take;
-    if (left <= 1e-9) break;
-  }
+  const left = Math.min(qty, ent.unsold[g] || 0);
+  if (!(left > 1e-9)) { ent.unsold[g] = ent.unsold[g] || 0; return 0; } // rien à prendre : pas de tri des dépôts (30 vendeurs par achat de commerçant)
+  const got = takeFromSeller(ent, g, left); // lot V4E : sorti des sites du producteur
   ent.unsold[g] = (ent.unsold[g] || 0) - got; // jamais undefined − 0 : c'était le NaN des sociétés neuves
   noteSold(ent, g, got);
   entSale(ent, got * marketPrice(g));
