@@ -19,6 +19,11 @@ Une charrette (`GOODS.cart`) s'importe à 200, bœufs compris, dure 10 ans (`car
 
 - **6 décembre** : le transport va monter, ce qui va **comprimer les produits lourds** : argile, calcaire, bois (et « CC »). « Il faut monitorer. »
 
+- **6 décembre, charrettes point par point** :
+  1. Centrale de niveau 1 (40 charrettes, 80 bœufs, 2 Q charrons, 8 N bouviers ; +40 par niveau, 10 niveaux) : acceptée.
+  2. Le corps de la charrette s'appelle le **carrosse** (texte du jeu). Goulot : « 400 charrettes en 5 ans, on risque de créer un goulot énorme » : un charron fabrique **un carrosse par semaine** (avec un apprenti N) ; **pas d'atelier qui grandit à part** (« ça va juste compliquer un bâtiment, pas de croissance différée ») : la centrale grandit d'un bloc ; ce que le pays ne fabrique pas, la Société d'importation l'importe automatiquement (règle des besoins non servis, la fiche le dit).
+  3. Pâture : « un super ranch là pour 500 ha, c'est étrange » : **aucune terre comptée à la centrale** ; les bœufs paissent en route et sur les terres communes (compris dans le forfait) et reçoivent au dépôt **1 sac de vivres par mois** chacun. Les ranchs élèvent et vendent les bœufs, sans les nourrir pour la centrale.
+
 ## Suivi des biens lourds (à mettre dans la vérification du lot)
 
 Biens dont le transport pèse le plus par rapport au prix (prix mondial par tonne) : argile 4, calcaire 5, bois brut 8, briques 12, planches 34, minerai de fer 40, charbon de bois 150. Avant et après le lot, sur la partie jouée et la sauvegarde de 1870 : part du transport dans le prix rendu, prix intérieur, volume produit, carrières, briqueteries et scieries en perte ou fermées, coût d'un chantier type (le port, une école). Un seuil d'alerte, par exemple le transport au-delà de 50 % du prix rendu, se dit sur l'écran Bourse.
