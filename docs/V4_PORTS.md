@@ -35,7 +35,8 @@ Un quai polyvalent prend tout à son débit de base (150 t/semaine). Un équipem
 
 | Catégorie | Biens | Équipement (1860) | Débit pour la catégorie | Dockers en plus |
 |---|---|---|---|---|
-| Vrac solide | minerai de fer, calcaire, argile, charbon de bois, briques | trémies, tombereaux, pelles | +50 % | +6 N (le plus lourd à la main) |
+| Vrac solide | minerai de fer, calcaire, argile, charbon de bois | trémies, tombereaux, pelles | +50 % | +6 N (le plus lourd à la main) |
+| Matériaux empilés (l'auteur, 6 décembre) | briques (plus tard tuiles, carreaux, pierres taillées) | chaîne de manutention, aire d'empilage | +30 % (casse, à la main) | +6 N |
 | Bois et barres (pièces longues) | bois brut, planches, fer en barres | grue à bras, parc à bois | +50 % | +4 N |
 | Liquides | huile de palme (plus tard pétrole, vin…) | cuves, fûts, pompes à bras | +100 % (pompé, peu de main) | +2 N |
 | Sacs | vivres, noix de palme | palans, magasin couvert | +50 % | +4 N |
