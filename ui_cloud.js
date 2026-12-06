@@ -35,16 +35,22 @@ async function cloudShowSaves() {
   const box = document.getElementById('cloudSaves');
   if (!box) return;
   box.innerHTML = '<p><small>Chargement de la liste…</small></p>';
-  let games;
-  try { games = await cloudListGames(); } catch (e) { box.innerHTML = '<p>La liste n’a pas pu être lue. Réessayez plus tard.</p>'; return; }
+  let games, counts;
+  try { [games, counts] = await Promise.all([cloudListGames(), cloudCountSaves()]); } catch (e) { box.innerHTML = '<p>La liste n’a pas pu être lue. Réessayez plus tard.</p>'; return; }
   const L = state.gameUid ? cloudLink(state.gameUid) : null, openId = L && L.id || null;
-  games.sort((a, b) => (b.id === openId) - (a.id === openId)); // tri stable : le reste garde l'ordre de la base
-  if (!games.length) { box.innerHTML = '<p><small>Aucune partie en ligne pour ce compte.</small></p>'; return; }
+  const all = games.length;
+  // Seules les parties qui ont une sauvegarde en ligne, plus la partie ouverte ; la plus avancée en tête
+  games = games.filter(g => counts[g.id] || g.id === openId);
+  games.forEach(g => { g.nSaves = counts[g.id] || 0; });
+  games.sort((a, b) => (b.last_day || 0) - (a.last_day || 0));
+  const hidden = all - games.length;
+  const note = hidden ? `<p><small>${fmtP(hidden)} partie${hidden > 1 ? 's' : ''} sans sauvegarde en ligne ${hidden > 1 ? 'sont masquées' : 'est masquée'}.</small></p>` : '';
+  if (!games.length) { box.innerHTML = '<p><small>Aucune sauvegarde en ligne sur ce compte.</small></p>' + note; return; }
   box.cloudGames = games;
-  box.innerHTML = '<div class="cloudGames"><table class="grid"><tr><th>Partie</th><th>Dernier jour de jeu</th><th>Mise à jour</th></tr>'
-    + games.map((g, i) => `<tr data-cloud-game="${i}" class="clickable"><td>${esc(g.name || 'Partie')}${g.id === openId ? ' <b>(ouverte)</b>' : ''}</td><td>${g.last_day != null ? esc(shortDate(g.last_day)) : '—'}</td><td>${g.updated_at ? esc(cloudFmtDate(g.updated_at)) : '—'}</td></tr>`).join('')
-    + '</table></div><div id="cloudGameSaves"><p><small>Cliquez sur une partie pour voir ses sauvegardes.</small></p></div>';
-  if (openId) cloudShowGameSaves(games.findIndex(g => g.id === openId));
+  box.innerHTML = '<div class="cloudGames"><table class="grid"><tr><th>Partie</th><th>Sauvegardes</th><th>Mise à jour</th></tr>'
+    + games.map((g, i) => `<tr data-cloud-game="${i}" class="clickable"><td>${g.last_day != null ? 'Partie arrivée au ' + esc(shortDate(g.last_day)) : esc(g.name || 'Partie')}${g.id === openId ? ' <b>(ouverte)</b>' : ''}</td><td>${g.nSaves}</td><td>${g.updated_at ? esc(cloudFmtDate(g.updated_at)) : '—'}</td></tr>`).join('')
+    + '</table></div>' + note + '<div id="cloudGameSaves"><p><small>Cliquez sur une partie pour voir ses sauvegardes.</small></p></div>';
+  if (openId) { const k = games.findIndex(g => g.id === openId); if (k >= 0) cloudShowGameSaves(k); }
 }
 async function cloudShowGameSaves(i) {
   const box = document.getElementById('cloudSaves'), out = document.getElementById('cloudGameSaves');

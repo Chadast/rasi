@@ -86,7 +86,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
 | `sim_journal.js` | 177 | journal des choix : audit et équilibrage, relevés, bilans annuels, export CSV. |
 | `sim_parapheur.js` | 431 | parapheur du Gouverneur (lots BV4-4, BV4-5 et BV4-8) : pièces (dossiers, licences, offres, recommandations, concessions du mois, liasse du Mandat, liasse des notes du trimestre), file, décisions, archives et relevés à 3 et 12 mois, positions des parties prenantes, jour du parapheur (1er du trimestre, 15 et 22). |
-| `sim_cloud.js` | 383 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
+| `sim_cloud.js` | 391 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
 | `sim_plan.js` | 831 | objectifs annuels : objectifs, marche à suivre, programme, ouverture et validation de l'écran d'octobre, budget, bilan et exceptions. |
 
 ## Interface (`ui_*.js`)
@@ -112,7 +112,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_summaries.js` | 299 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
 | `ui_catalog_projects.js` | 284 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
 | `ui_sheets.js` | 156 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
-| `ui_cloud.js` | 102 | interface : volet « En ligne » (connexion par lien e-mail, liste de toutes les parties du compte, sauvegardes de la partie choisie). |
+| `ui_cloud.js` | 108 | interface : volet « En ligne » (connexion par lien e-mail, liste de toutes les parties du compte, sauvegardes de la partie choisie). |
 | `ui_bourse.js` | 38 | interface : page « Bourse » (offre, demande, contrats et couloir des prix par produit, par district). |
 | `ui_actions.js` | 206 | interface : actions du joueur (sélection sur la carte, ouverture d'un bureau, onAction, clic sur la carte). |
 | `ui_main.js` | 368 | interface : mise en place (écouteurs, raccourcis clavier) et séquence de démarrage. |

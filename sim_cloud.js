@@ -304,6 +304,14 @@ async function cloudListGames() {
   if (!res.ok) throw new Error('parties ' + res.status);
   return res.json();
 }
+// Nombre de sauvegardes par partie, en une seule requête : { game_id: nombre } (la base plafonne une réponse à ~1000 lignes ; au-delà, le nombre est un minimum)
+async function cloudCountSaves() {
+  const res = await cloudFetch('/rest/v1/saves?select=game_id&limit=1000');
+  if (!res.ok) throw new Error('compte ' + res.status);
+  const n = {};
+  for (const r of await res.json()) n[r.game_id] = (n[r.game_id] || 0) + 1;
+  return n;
+}
 // Les sauvegardes d'une partie en ligne (par défaut : la partie ouverte)
 async function cloudListSaves(gameId) {
   if (gameId === undefined) { const L = cloudLink(state.gameUid); gameId = L && L.id; }
