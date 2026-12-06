@@ -111,6 +111,8 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 06/12/2026 · Deux centrales ouvrent à la bourse : la centrale d’achat public fournit les camps, le logement, les quais et la recherche, la centrale d’export achète pour les contrats et accords de vente à l’étranger ; chacune a sa ligne et sa fiche sur la page Bourse.
+
 - 06/12/2026 · Le volet « En ligne » ne montre plus que les parties qui ont des sauvegardes (plus la partie ouverte), la plus avancée en tête, nommées par leur date de jeu avec leur nombre de sauvegardes ; les parties vides sont comptées et masquées.
 - 06/12/2026 · Les usines et les ateliers achètent leurs intrants et leurs outils à d’autres unités de production par contrats, publiés sur une bourse par district (nouvelle page Bourse) : le stock appartient à chaque établissement, l’acheteur paie le vendeur, le transport et une commission de 1 pour mille au district.
 - 06/12/2026 · Le volet « En ligne » liste toutes vos parties, la partie ouverte en tête : un clic sur l’une montre ses sauvegardes, et on retrouve ainsi sa partie dans un navigateur neuf.

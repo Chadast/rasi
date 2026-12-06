@@ -303,7 +303,7 @@ const LEDGER_LABELS = {
   between: 'Décisions du joueur (recapitalisation, licences…)', logistics: 'Importations et approvisionnement des dépôts', merchantsWeek: 'Ventes aux commerçants (et rachats de stocks)',
   households: 'Ventes aux ménages et comptoir de dépannage', housingWeek: 'Bois du logement et abris du quai', workSites: 'Ventes aux chantiers de l’État et camps',
   produce: 'Production : salaires, intrants, charroi, outils', transportGoods: 'Charroi facturé', transportWeek: 'Charretiers, charrettes achetées',
-  unloadPort: 'Droits de quai', bourseWeek: 'Bourse de district (avances aux entreprises publiques)', treasuryAdvances: 'Avances du Trésor (reçues ou remboursées)', payDividends: 'Dividendes au Trésor (acomptes trimestriels, solde en décembre)',
+  unloadPort: 'Droits de quai', bourseWeek: 'Bourse de district (avances aux entreprises publiques et aux centrales)', centralesWeek: 'Centrales de la bourse (livraisons, remboursements)', treasuryAdvances: 'Avances du Trésor (reçues ou remboursées)', payDividends: 'Dividendes au Trésor (acomptes trimestriels, solde en décembre)',
   payAndCollect: 'Paiements du Trésor', settleStateUse: 'Rapprochement des stocks', researchWeek: 'Modernisation (recherche)',
 };
 function ledgerHtml(e) {

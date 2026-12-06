@@ -15,6 +15,14 @@ const BOURSE = {
   closedKept: 40,        // contrats clos gardés par bourse (page Bourse)
   topOnPage: 14,         // produits montrés sur la page Bourse
 };
+// Les centrales de la bourse (lot V4A-1c)
+const CENTRALES = {
+  capName: 'Centrale d’achat public', expName: 'Centrale d’export', villeName: 'Centrale d’achat de ville',
+  exportBufferWeeks: 2,  // la centrale d'export garde deux semaines de ses ventes au port
+  keepMonths: 0.5,       // une caisse de centrale rembourse l'avance du Trésor au-delà d'un demi-mois de ses achats
+  villeMargin: 0.02,     // la centrale de ville revend au coût rendu plus 2 %
+  villeStockMonths: 1,   // stock obligatoire : un mois des ventes des commerçants de la case
+};
 // Les états d'un contrat
 const CONTRACT_STATUS = { valid: 'valide', late: 'en retard', done: 'terminé', failed: 'défaillant' };
 // Gabarit d'une annonce (V4_FLUX_FICHES.md, « Gabarits »). side : 'offer' | 'demand'

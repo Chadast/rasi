@@ -769,7 +769,7 @@ const AUDIT_STEPS = {
   between: 'Décisions du joueur entre deux semaines (commandes, dossiers, prêts, recapitalisations)',
   openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', districtsWeek: 'Districts (relevé du mois, mensualités)', districtLoansWeek: 'Districts (emprunts à l’épargne)', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
   immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', merchantsWeek: 'Commerçants (places, réassort)', landWeek: 'Espace (forêt, poisson, terres)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
-  roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', bourseWeek: 'Bourse de district (avances aux entreprises publiques)', logistics: 'Logistique, importations et exportations',
+  roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', bourseWeek: 'Bourse de district (avances aux entreprises publiques et aux centrales)', centralesWeek: 'Centrales de la bourse (livraisons, remboursements)', logistics: 'Logistique, importations et exportations',
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société nationale de transport (salaires, charrettes)', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
   housingWeek: 'Logement (achats de bois par les ménages, abris du quai)',
@@ -931,10 +931,11 @@ function moneyAccounts() {
     households: (state.hoard || 0) + state.debt.reserve + (P.wages || 0) + (P.profits || 0) + (P.indep || 0) + (state.housingPurse || 0),
     owners: state.ownersCash || 0,
     districts: (state.districts || []).reduce((t, d) => t + (d.cash || 0), 0), // lot A1 : la caisse de chaque district
+    centrales: centralCash(), // lot V4A-1c : les caisses des centrales de la bourse
   };
 }
 const MONEY_LABELS = { treasury: 'Trésor', enterprises: 'Entreprises publiques', snd: DISTRIBUTION.name, snt: NATIONAL_TRANSPORT.name, firms: 'Sociétés privées', traders: 'Commerçants',
-  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts' };
+  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts', centrales: 'Centrales de la bourse' };
 const moneyTotal = () => Object.values(moneyAccounts()).reduce((t, v) => t + v, 0);
 // Ce que le Trésor a déjà engagé ou gagné dans la semaine sans l'avoir encore payé ou encaissé (réglé au paiement de la semaine)
 function pendingNet() {

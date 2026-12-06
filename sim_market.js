@@ -64,6 +64,7 @@ function buyGoods(g, qty, d = null, buyer = null) {
   if (qty <= 0 || GOODS[g].well) return 0;
   addDomesticDemand(g, qty);
   let left = qty, paid = 0;
+  if (!(buyer && buyer.private)) { const r = capSell(g, left); paid += r.paid; left -= r.q; } // lot V4A-1c : un bâtiment public prend d'abord ce que la centrale d'achat public lui a livré, à son prix de revient
   for (const seller of sellersOf(g)) {
     if (seller === buyer || left <= 1e-9) continue;
     const take = Math.min(left, seller.unsold[g] || 0);
@@ -116,7 +117,7 @@ const enterpriseOf = g => { const t = typesOf(g)[0]; return t ? state.enterprise
 const sellersOf = g => { const ts = typesOf(g); return [...ts.map(t => state.enterprises[t]), ...(state.firms || []).filter(x => ts.includes(x.type))].filter(Boolean); };
 const firmById = id => byId(state.firms, id);
 // Le compte d'un site : sa société privée, sinon l'entreprise publique de son thème
-const entOf = f => f.firm ? firmById(f.firm) : enterpriseFor(f.type);
+const entOf = f => f.acct ? state.centrales.accts[f.acct] : f.firm ? firmById(f.firm) : enterpriseFor(f.type); // lot V4A-1c : une centrale (site à numéro négatif) a sa propre caisse
 const publicSites = type => state.facilities.filter(f => f.type === type && !f.firm);
 const margin = a => a.sales - a.wages - a.inputs - a.transport - a.wear;
 // Une vente encaissée par l'entreprise

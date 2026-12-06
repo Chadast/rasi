@@ -1,0 +1,246 @@
+'use strict';
+// Rasi – les centrales de la bourse (lot V4A-1c) : la centrale d'achat public (une, nationale, entrepôt à la capitale), la centrale d'export
+// (la Société nationale, rôle d'exportation, un point de réception par port) et, au second temps du lot, les centrales d'achat de ville.
+// Une centrale est un acheteur de la bourse comme un établissement : un « site » à numéro négatif (state.centrales.sites) qui publie ses demandes,
+// signe des contrats, paie à l'arrivée et possède ce qui est arrivé (site.paid), avec une caisse à elle (state.centrales.accts) que le Trésor avance
+// chaque mois. Ce qu'elle possède n'est pas dans l'invendu d'un producteur ni dans le stock de la Société : boursePaidStock le compte.
+
+const centralState = () => state.centrales || (state.centrales = { accts: {}, sites: [] });
+const centralSites = () => state.centrales ? state.centrales.sites : [];
+const siteById = id => id < 0 ? centralSites().find(s => s.id === id) || null : byId(state.facilities, id);
+const centralAcctOf = z => centralState().accts[z.acct];
+function centralAcct(key, name) {
+  const C = centralState();
+  return C.accts[key] || (C.accts[key] = { name, cash: 0, advance: 0, unsold: {}, week: emptyAccounts(), cum: emptyAccounts(), advMonth: -1, advanced: 0 });
+}
+// Le site d'une centrale en un dépôt (créé à la première demande) ; sa position suit son dépôt
+function centralSite(id, kind, acct, name, depot) {
+  const C = centralState();
+  let z = C.sites.find(s => s.id === id);
+  if (!z) { z = { id, kind, acct, name, depotId: depot.id, x: depot.x, y: depot.y, paid: {}, paidCost: {}, out: {}, specs: [], bids: {} }; C.sites.push(z); centralAcct(acct, name); }
+  z.depotId = depot.id; z.x = depot.x; z.y = depot.y;
+  return z;
+}
+const ownedBy = (z, g) => Math.max(0, z.paid[g] || 0) + Math.max(0, z.out[g] || 0);
+const centralPaidStock = g => centralSites().reduce((t, z) => t + ownedBy(z, g), 0);
+const capSite = () => centralSites().find(s => s.kind === 'cap') || null;
+// L'entrepôt de la capitale (le dépôt le plus proche du débarquement qui est un entrepôt), sinon le dépôt du port
+function capitalDepot() {
+  const hc = homeCell();
+  const ws = warehouses().filter(d => !d.mobile && !d.demolished);
+  ws.sort((a, b) => Math.abs(a.x - hc.x) + Math.abs(a.y - hc.y) - Math.abs(b.x - hc.x) - Math.abs(b.y - hc.y));
+  return ws[0] || portDepot();
+}
+
+// ---------- Les demandes de la semaine ----------
+// Centrale d'achat public : la somme, par bien, de ce que les bâtiments publics attendent dans leurs dépôts (stockTargets de la semaine passée)
+function capSpecs() {
+  const z = centralSite(-1, 'cap', 'cap', CENTRALES.capName, capitalDepot());
+  const T = {};
+  for (const t of state.capTargets || []) if (GOODS[t.good] && !GOODS[t.good].well && !GOODS[t.good].fleet) T[t.good] = (T[t.good] || 0) + t.qty;
+  z.specs = Object.entries(T).filter(([, q]) => q > 0.05).map(([g, q]) => ({ g, flowMonthly: q, T: q, kind: 'inputs' }));
+  z.bids = {};
+}
+// Centrale d'export : pour chaque contrat ou accord en vigueur, un débit mensuel demandé au port d'où part le bien ; le prix maximal est le prix de
+// vente (un contrat ferme ne descend jamais sous le prix du bien majoré : il faut tenir parole)
+function exportSpecs() {
+  const want = new Map(), seen = new Set();
+  const addX = (depot, g, flow, bid) => {
+    if (!depot || !(flow > 0.01)) return;
+    const k = depot.id + '|' + g, w = want.get(k) || { depot, g, flow: 0, val: 0 };
+    w.flow += flow; w.val += flow * bid; want.set(k, w);
+  };
+  for (const c of state.contracts) {
+    if (c.endDay <= state.day) continue;
+    const sea = ROUTES[c.partner].mode !== 'land', at = sea ? exportPort(c.good, c.monthly) : borderDepot();
+    const price = c.price ?? exportPrice(c.good, c.partner);
+    if (!at || !(price > 0)) continue;
+    addX(at, c.good, c.monthly, Math.max(price, marketPrice(c.good) * BOURSE.minBidFactor));
+    const tf = tripFoodPerHead(c.good, c.partner);
+    if (tf > 0) addX(at, 'food', c.monthly * tf, marketPrice('food') * BOURSE.publicBidFactor);
+  }
+  for (const x of agreementSales()) {
+    const g = x.good, at = x.sea ? exportPort(g, Number.isFinite(x.left) ? x.left : 1) : borderDepot();
+    if (!at) continue;
+    const quay = x.sea ? exportPorts(g).reduce((t, d) => t + quayCapacity(portOf(d.id)), 0) * WEEKS_PER_MONTH / Math.max(1e-9, GOODS[g].tons) : Infinity;
+    const flow = Math.min(Number.isFinite(x.left) ? x.left : Infinity, quay, localOutput(g) * WEEKS_PER_MONTH + exportableStock(g, x.price));
+    if (!(flow > 0.5)) continue;
+    addX(at, g, flow, x.price);
+    const tf = tripFoodPerHead(g, x.a.country);
+    if (tf > 0) addX(at, 'food', flow * tf, marketPrice('food') * BOURSE.publicBidFactor);
+  }
+  for (const z of centralSites()) if (z.kind === 'exp') { z.specs = []; z.bids = {}; }
+  for (const w of want.values()) {
+    const z = centralSite(-10000000 - w.depot.id, 'exp', 'exp', CENTRALES.expName, w.depot);
+    z.specs.push({ g: w.g, flowMonthly: w.flow, T: w.flow / WEEKS_PER_MONTH * CENTRALES.exportBufferWeeks, kind: 'inputs' });
+    z.bids[w.g] = w.val / w.flow; seen.add(z);
+  }
+}
+// Appelée par bourseWeek, avant les annonces : les demandes de chaque centrale
+function centralsPrepare() {
+  if (!state.snd) return;
+  capSpecs();
+  exportSpecs();
+}
+// Les demandes des centrales entrent dans les annonces de la bourse (même forme que celles d'un établissement)
+function centralDemands(bourses, used, demands) {
+  const value = {};
+  for (const z of centralSites()) {
+    const d = depotById(z.depotId);
+    if (!d) continue;
+    const bx = bourseOfCell(cellOf(z));
+    if (!bourses.has(bx.key)) bourses.set(bx.key, bx);
+    for (const s of z.specs || []) {
+      const price = z.bids[s.g] || marketPrice(s.g) * BOURSE.publicBidFactor;
+      const a = newAnnonce('demand', { actor: 'cen:' + z.kind, site: z.id, good: s.g, flowMonthly: s.flowMonthly, price, kind: s.kind, week: state.week });
+      a.res = Math.max(0, s.flowMonthly - (used.get(z.id + '|' + s.g + '|d') || 0)); a.b = bx; a.f = z; a.depot = d; a.full = s.flowMonthly;
+      weekOfBourse(bx.B, s.g).demandQ += s.flowMonthly;
+      demands.push(a);
+      value[z.acct] = (value[z.acct] || 0) + s.flowMonthly * marketPrice(s.g);
+    }
+  }
+  centralAdvances(value);
+}
+// Avance mensuelle du Trésor à une centrale dont la caisse ne couvre pas ses achats du mois
+function centralAdvances(value) {
+  const mk = districtMonthKey();
+  for (const k in value) {
+    const e = centralState().accts[k];
+    if (!e || e.advMonth === mk) continue;
+    e.advMonth = mk;
+    const need = value[k] - Math.max(0, e.cash);
+    if (need < 1) continue;
+    if (!(e.advance > 0)) addLog(`Le Trésor avance à la ${e.name.toLowerCase()} ses achats du mois (${fmt(need)}) : sa caisse ne couvre pas ses contrats. L’avance se rembourse sur ses ventes.`);
+    e.cash += need; e.advance = (e.advance || 0) + need; e.advanced = (e.advanced || 0) + need;
+    state.pendingAdvances = (state.pendingAdvances || 0) + need; flow('inputAdvances', need);
+  }
+}
+
+// ---------- Ce que la centrale d'achat public vend ----------
+// Un bâtiment public consomme un bien que la centrale possède (chez lui ou à la capitale) : il le paie au prix de revient de la centrale
+function capSell(g, qty) {
+  const z = capSite();
+  if (!z || !(qty > 0)) return { q: 0, paid: 0 };
+  const have = ownedBy(z, g);
+  if (have <= 1e-9) return { q: 0, paid: 0 };
+  const q = Math.min(qty, have), cost = z.paidCost[g] || 0, amount = cost * q / have;
+  const fromOut = Math.min(q, Math.max(0, z.out[g] || 0));
+  z.out[g] = (z.out[g] || 0) - fromOut; z.paid[g] = Math.max(0, (z.paid[g] || 0) - (q - fromOut));
+  z.paidCost[g] = Math.max(0, cost - amount);
+  entSale(centralAcctOf(z), amount);
+  return { q, paid: amount };
+}
+
+// ---------- Ce que la centrale d'export vend ----------
+const exportCentralStock = g => centralSites().reduce((t, z) => t + (z.kind === 'exp' ? Math.max(0, z.paid[g] || 0) : 0), 0);
+const exportHeldAt = (d, g) => centralSites().reduce((t, z) => t + (z.kind === 'exp' && z.depotId === d.id ? Math.max(0, z.paid[g] || 0) : 0), 0);
+// Une cargaison part du port `from` : la centrale vend ce qu'elle y possède au prix du contrat (le droit de sortie va au Trésor) ; rend la quantité vendue
+function exportCentralSell(g, qty, price, dutyUnit, partner, from) {
+  if (!(qty > 1e-9)) return 0;
+  let done = 0;
+  for (const z of centralSites()) {
+    if (z.kind !== 'exp' || (from && z.depotId !== from.id) || done >= qty - 1e-9) continue;
+    const have = Math.max(0, z.paid[g] || 0), take = Math.min(qty - done, have);
+    if (take <= 1e-9) continue;
+    const acct = centralAcctOf(z), cost = (z.paidCost[g] || 0) * take / have;
+    z.paid[g] = have - take; z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) - cost);
+    // les vivres de la traversée (bétail) : pris au port, ceux que la centrale possède sont comptés à leur prix de revient, le reste est acheté
+    const tf = from ? tripFoodPerHead(g, partner) : 0;
+    if (tf > 0) {
+      const fu = Math.min(take * tf, from.stock.food || 0); from.stock.food -= fu; gflow('food', 'trip', fu);
+      const own = Math.min(fu, Math.max(0, z.paid.food || 0)), foodCost = (z.paidCost.food || 0) * (z.paid.food > 0 ? own / z.paid.food : 0);
+      z.paid.food = Math.max(0, (z.paid.food || 0) - own); z.paidCost.food = Math.max(0, (z.paidCost.food || 0) - foodCost);
+      entCost(acct, 'inputs', foodCost + (fu - own > 1e-9 ? buyGoods('food', fu - own, from, acct) : 0));
+    }
+    entSale(acct, take * (price - dutyUnit));
+    flow('exportGap', take * (price - marketPrice(g)));
+    done += take;
+  }
+  return done;
+}
+
+// ---------- L'étape de la semaine (après la bourse, avant la logistique) ----------
+function centralesWeek() {
+  if (!state.centrales) return;
+  const C = state.centrales;
+  // Rapprochement : une centrale ne possède jamais plus que ce qu'il y a dans son dépôt (le reste a été pris par un autre chemin)
+  for (const z of C.sites) {
+    const d = depotById(z.depotId);
+    for (const g in z.paid) {
+      const have = Math.max(0, d ? d.stock[g] || 0 : 0);
+      if (z.paid[g] > have + 1e-9) { const k = have > 0 ? have / z.paid[g] : 0; z.paidCost[g] *= k; z.paid[g] = have; }
+      if (!(z.paid[g] > 1e-9)) { z.paid[g] = 0; z.paidCost[g] = 0; }
+    }
+    for (const g in z.out) {
+      const have = Math.max(0, physicalStock(g));
+      if (z.out[g] > have + 1e-9) { const k = have > 0 ? have / z.out[g] : 0; z.paidCost[g] *= k; z.out[g] = have; }
+      if (!(z.out[g] > 1e-9)) z.out[g] = 0;
+    }
+  }
+  capWeek();
+  // Remboursement : une caisse qui dépasse un mois de ses achats rembourse l'avance du Trésor
+  for (const k in C.accts) {
+    const e = C.accts[k];
+    if (!(e.advance > 0)) continue;
+    const month = C.sites.filter(z => z.acct === k).reduce((t, z) => t + (z.specs || []).reduce((s, x) => s + x.flowMonthly * marketPrice(x.g), 0), 0);
+    const repay = Math.min(e.advance, Math.max(0, e.cash - month * CENTRALES.keepMonths));
+    if (repay > 1e-6) { e.cash -= repay; e.advance -= repay; flow('advanceRepaid', repay); if (e.advance < 1) e.advance = 0; }
+  }
+}
+// La centrale d'achat public : prend à la Société ce qu'elle a importé pour elle à la capitale, puis livre à chaque bâtiment ce qui lui manque
+function capWeek() {
+  const z = capSite();
+  if (!z) return;
+  const acct = centralAcctOf(z), cd = depotById(z.depotId);
+  // Un besoin sans preneur à la bourse que le pays peut importer : la Société l'importe à la capitale (bourseNeeds) ; la centrale le lui achète
+  for (const n of state.bourseNeeds || []) {
+    if (n.site !== z.id) continue;
+    const g = n.good, owned = ownedBy(z, g), want = Math.max(0, ((z.specs.find(s => s.g === g) || {}).T || 0) - owned);
+    const here = Math.max(0, (cd.stock[g] || 0) - promisedFrom(cd, g) - centralPaidAtAll(cd, g));
+    const q = Math.min(want, state.snd.stock[g] || 0, here);
+    if (q > 0.01) {
+      const cost = sndSell(g, q, cd);
+      entCost(acct, 'inputs', cost); gflow(g, 'inputs', q);
+      z.paid[g] = (z.paid[g] || 0) + q; z.paidCost[g] = (z.paidCost[g] || 0) + cost;
+    }
+  }
+  // Livraison : chaque dépôt de bâtiment public est ramené à sa cible avec ce que la centrale a à la capitale (charrettes de la Société de transport, payées par la centrale)
+  const todo = new Map();
+  for (const t of state.capTargets || []) { const k = t.depotId + '|' + t.good; todo.set(k, (todo.get(k) || 0) + t.qty); }
+  for (const [k, qty] of todo) {
+    const [did, g] = k.split('|'), d = depotById(Number(did));
+    if (!d || GOODS[g].well) continue;
+    const base = Math.max(0, Math.min(z.paid[g] || 0, (cd.stock[g] || 0) - promisedFrom(cd, g)));
+    if (d.id === cd.id) continue;
+    const q = Math.min(base, qty - (d.stock[g] || 0) - incomingTo(d, g));
+    if (q < 0.01) continue;
+    const have = ownedBy(z, g), cost = (z.paidCost[g] || 0);
+    state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: cd.id, to: d.id, project: null, facility: null, payer: z.acct, blocked: null });
+    z.paid[g] -= q; z.out[g] = (z.out[g] || 0) + q; z.paidCost[g] = cost; void have;
+  }
+}
+const centralPaidAtAll = (d, g) => centralSites().reduce((t, z) => t + (z.depotId === d.id ? Math.max(0, z.paid[g] || 0) : 0), 0);
+const centralCash = () => state.centrales ? Object.values(state.centrales.accts).reduce((t, e) => t + e.cash, 0) : 0;
+
+// Une centrale sans avance en cours verse au Trésor ce que sa caisse a de plus qu'un mois de ses achats (le produit des ventes à l'export, surtout)
+function centralesDividend() {
+  const C = state.centrales;
+  if (!C) return 0;
+  let total = 0;
+  for (const k in C.accts) {
+    const e = C.accts[k];
+    if (e.advance > 0 || e.cash <= 0) continue;
+    const month = C.sites.filter(z => z.acct === k).reduce((t, z) => t + (z.specs || []).reduce((s, x) => s + x.flowMonthly * marketPrice(x.g), 0), 0);
+    const pay = e.cash - Math.max(month, 1);
+    if (pay < 1) continue;
+    e.cash -= pay; e.dividends = (e.dividends || 0) + pay; total += pay;
+    addLog(`${e.name} : le surplus de ${fmt(pay)} au-delà d’un mois d’achats remonte au Trésor.`);
+  }
+  return total;
+}
+
+// ---------- Sauvegarde : migration (une seule fois, version 53) ----------
+function migrateCentralesV4A1c() {
+  state.centrales = state.centrales || { accts: {}, sites: [] };
+  addLog('Bourse : trois centrales ouvrent (achat public, export' + '). Les besoins des bâtiments publics et les contrats d’export passent désormais par elles ; le stock qui attendait au port pour l’export reste à la Société et part comme avant.');
+}

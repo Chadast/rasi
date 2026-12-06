@@ -99,6 +99,7 @@ let specCache = null;
 // Ce qu'un établissement demande : intrants de son atelier et outils de ses ouvriers. flowMonthly : sa consommation ; T : le stock visé
 // (workshopInputNeed pour un intrant, ENTERPRISE.toolBufferWeeks semaines d'usure pour les outils : une réserve fixe)
 function demandSpecs(f) {
+  if (f.acct) return f.specs || []; // une centrale : ses demandes sont calculées par sim_centrales.js
   const c = specCache && specCache.day === state.day && specCache.state === state ? specCache : (specCache = { day: state.day, state, map: new Map() });
   const hit = c.map.get(f);
   if (hit) return hit;
@@ -120,6 +121,7 @@ function demandSpecs(f) {
 // Le prix maximal d'une demande : pour une société privée, le prix au-delà duquel la marge du site devient négative (prix de vente de son bien,
 // moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique : 2 fois le prix du bien.
 function bidPrice(f, g) {
+  if (f.acct) return (f.bids && f.bids[g]) || marketPrice(g) * BOURSE.publicBidFactor;
   const p = marketPrice(g);
   if (!f.firm) return p * BOURSE.publicBidFactor;
   const def = FACILITIES[f.type], per = g === 'tools' ? null : inputsOf(def)[g], S = siteCostSummary(f);
@@ -174,6 +176,19 @@ function closeContract(B, c, status) {
   if (B.closed.length > BOURSE.closedKept) B.closed.length = BOURSE.closedKept;
 }
 // Étape de la semaine, avant la logistique : rapprochement de la propriété, échéances, annonces, appariement, besoins sans preneur
+// Ce que les contrats en vigueur font partir cette semaine de chaque dépôt (clé « dépôt:bien ») : la logistique n'y touche pas
+let bourseHold = new Map();
+function bourseHoldCompute() {
+  const m = new Map();
+  for (const c of activeContracts()) {
+    if (c.status === 'done') continue;
+    const fs = siteById(c.siteFrom);
+    if (!fs || fs.id < 0) continue;
+    const k = fs.depotId + ':' + c.good;
+    m.set(k, (m.get(k) || 0) + c.flowMonthly / WEEKS_PER_MONTH);
+  }
+  bourseHold = m;
+}
 function bourseWeek() {
   specCache = null;
   siteOwnSync();
@@ -183,7 +198,7 @@ function bourseWeek() {
   for (const x of bourses.values()) { x.B.week = {}; x.B.unmet = []; }
   // Échéances : un contrat échu, dont un établissement a disparu, ou défaillant (en retard depuis la durée de vie d'une annonce), se clôt
   for (const B of allBourses()) for (const c of [...B.contracts]) {
-    const fs = byId(state.facilities, c.siteFrom), fb = byId(state.facilities, c.siteTo);
+    const fs = siteById(c.siteFrom), fb = siteById(c.siteTo);
     if (c.status === 'failed') closeContract(B, c, 'failed');
     else if (state.day >= c.endDay || !fs || !fb || fs.ruin || fb.ruin) closeContract(B, c, 'done');
   }
@@ -221,10 +236,12 @@ function bourseWeek() {
       demands.push(a);
     }
   }
+  centralsPrepare(); centralDemands(bourses, used, demands);
   bourseAdvances(demandsByEnt);
   // Appariement : d'abord dans chaque bourse, puis ce qui reste entre les bourses (repli provisoire en attendant le marché interdistrict, V4A-1b)
   bourseMatch(offers, demands, 'local');
   if (bourses.size > 1) bourseMatch(offers, demands, 'interdistrict');
+  bourseHoldCompute();
   // Résultats de la semaine
   // Le couloir de prix : le prix le plus bas et le plus haut des contrats en vigueur ; sans contrat, la meilleure offre (la moins chère) et la demande la plus offrante
   for (const B of allBourses()) for (const c of B.contracts) { const w = weekOfBourse(B, c.good); w.inForceQ += c.flowMonthly; notePrice(B, c.good, c.unitPrice); }
@@ -290,14 +307,15 @@ function bourseShipSite(f) {
   if (!mine.length) return;
   const ent = entOf(f), ds = depotById(f.depotId), O = siteOwn(f);
   for (const c of mine.sort((a, b) => a.id - b.id)) {
-    const fb = byId(state.facilities, c.siteTo);
+    const fb = siteById(c.siteTo);
     if (!fb || !ent) continue;
     const db = depotById(fb.depotId), g = c.good;
     const total = activeContracts().filter(x => x.siteTo === fb.id && x.good === g && x.status !== 'done').reduce((t, x) => t + x.flowMonthly, 0);
     const want = buyerWeekNeed(fb, g) * (total > 0 ? c.flowMonthly / total : 1);
     const cap = c.flowMonthly / WEEKS_PER_MONTH * BOURSE.weeklyCapFactor;
     const held = g === 'cattle' && f.herdOrder && !f.herdOrder.arrived ? f.herdOrder.qty : 0;
-    const avail = Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - promisedFrom(ds, g) - held));
+    // le contrat passe avant les envois ordinaires du même dépôt (vers les entrepôts des commerçants) : seuls les autres contrats sont déjà promis
+    const avail = Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
     const q = Math.min(want, cap, avail);
     if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) { c.late = (c.late || 0) + 1; c.status = c.late >= BOURSE.lifeWeeks ? 'failed' : c.late >= BOURSE.lateWeeks ? 'late' : 'valid'; }
     else if (q >= Math.min(want, cap) * 0.5 - 1e-9) { c.late = 0; c.status = 'valid'; }
@@ -317,7 +335,7 @@ function bourseArrive(t) {
   const hit = findContract(t.contract), q = t.qty;
   if (!hit) return;
   const { c, B } = hit, g = c.good;
-  const fs = byId(state.facilities, c.siteFrom), fb = byId(state.facilities, t.siteTo || c.siteTo);
+  const fs = siteById(c.siteFrom), fb = siteById(t.siteTo || c.siteTo);
   const seller = fs && entOf(fs), buyer = fb && entOf(fb);
   if (!buyer) return;
   if (!seller) return; // vendeur disparu : la marchandise arrivée n'a plus de propriétaire, le rapprochement des stocks la reprend
@@ -366,5 +384,5 @@ function migrateBourseV4A1a() {
 
 // Ce que la bourse a déjà transféré à un acheteur sans que la marchandise ait fini d'arriver, ou qu'il a payée et gardée : à lui, pas à la Société
 // (le rapprochement des stocks, settleStateUse, en tient compte)
-const boursePaidStock = g => state.facilities.reduce((t, f) => t + Math.max(0, (f.paid && f.paid[g]) || 0), 0)
+const boursePaidStock = g => centralPaidStock(g) + state.facilities.reduce((t, f) => t + Math.max(0, (f.paid && f.paid[g]) || 0), 0)
   + sumQty(state.transports, o => o.contract && o.good === g) + sumQty(state.inTransit, t => t.contract && t.good === g);

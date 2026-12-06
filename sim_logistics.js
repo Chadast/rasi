@@ -127,7 +127,7 @@ function siteHold(d, g) {
   return need; // lot A1 : ce qui est en route ne le remplace pas : arrivé après les commerçants et le chantier de la semaine, il ne le nourrit que la semaine suivante, quand les commerçants auraient déjà tout pris
 }
 // Stock libre au sens de la logistique (le besoin des chantiers y est déjà compté à part, dans `held`)
-const freeStockLogi = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g));
+const freeStockLogi = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - (bourseHold.get(d.id + ':' + g) || 0)); // lot V4A-1c : la livraison d'une semaine des contrats de la bourse n'est pas au choix de la logistique
 const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - siteHold(d, g));
 const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
 const localOutput = g => state.facilities.filter(f => !f.ruin && siteGoods(f).includes(g)).reduce((s, f) => s + siteOut(f, g), 0);
@@ -183,10 +183,11 @@ function projectLots() {
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
   // lic : l'entreprise (publique ou privée) dont c'est le besoin ; une importation nouvelle lui demande une licence du Commerce
-  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null) => {
+  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false) => {
     if (qty <= 0) return;
-    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : ''); // le volume à exporter est un besoin à part, jamais importé
-    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic };
+    cap = cap && !GOODS[good].well && !GOODS[good].fleet; // l'eau du puits n'a pas de prix ni de vendeur : elle garde son chemin
+    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : ''); // le volume à exporter est un besoin à part, jamais importé
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
     targets.set(k, t);
@@ -199,7 +200,7 @@ function stockTargets() {
     const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
     // Lot R2c : le chantier réclame ce qu'il a commandé par lots (projectLots) et n'a pas encore consommé
     if (!buysAtMerchants) for (const m in p.materials) add(d, m, lotHeld(p, m), p.id, false, false, lic);
-    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic);
+    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic, !buysAtMerchants); // lot V4A-1c : les camps publics se servent à la centrale d'achat public
   }
   // Objectifs annuels : d'octobre à décembre, les matériaux des premiers chantiers prévus attendent au port d'arrivée
   for (const p of planPrepProjects()) { const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / Math.max(1, projectPlan(p).minWeeks)); for (const m in p.materials) add(port, m, p.materials[m] * share); }
@@ -222,43 +223,19 @@ function stockTargets() {
     const site = housingSites()[0];
     const w = site && reachableWarehouses(site.c)[0];
     const upkeep = Object.values(state.places || {}).reduce((t, n) => t + n, 0) * HOUSING.upkeepYear / WEEKS_PER_YEAR * 4;
-    if (w) for (const [g, q] of Object.entries(HOUSING.perPlace)) add(w, g, (want + upkeep) * q); // le stock du comptoir de dépannage ; les marchands de matériaux s'y réassortissent (R2)
-    for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', (QUAY_SHEDS[portLevel(P)] || 0) / WEEKS_PER_MONTH * 4);
+    if (w) for (const [g, q] of Object.entries(HOUSING.perPlace)) add(w, g, (want + upkeep) * q, null, false, false, null, true); // le stock du comptoir de dépannage ; les marchands de matériaux s'y réassortissent (R2)
+    for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', (QUAY_SHEDS[portLevel(P)] || 0) / WEEKS_PER_MONTH * 4, null, false, false, null, true);
   }
   // Recherche : quelques semaines des biens des essais des programmes qui travaillent (plus la traversée s'ils s'importent), à son dépôt
   const progs = ((state.research && state.research.programs) || []).filter(p => TECHS[p.tech] && !p.paused && techLeft(p.tech) > 0);
   const rw = progs.length ? researchDepot(true) : null;
   if (rw) for (const p of progs) for (const [g, q] of Object.entries(trialGoodsFor(trialValueWeek(p.tech, p.working || p.teams, p.pace), p.pace)))
-    add(rw, g, q * (RESEARCH.trialStockWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks)));
+    add(rw, g, q * (RESEARCH.trialStockWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks)), null, false, false, null, true);
   for (const w of warehouses()) for (const g in w.reserve || {}) if (whAccepts(w, g, 'reserve')) add(w, g, w.reserve[g], null, true);
   // Stock de sécurité (politique commerciale) : tant de semaines de consommation du pays, gardées au port d'arrivée
   for (const f in state.tradePolicy || {}) { const n = famPolicy(f).safetyWeeks || 0;
     if (n > 0 && TRADE_FAMILIES[f]) for (const g of famImports(f)) { const q = n * weeklyUse(g); if (q >= 1) add(port, g, q, null, true); } }
-  // Contrats de vente : le volume d'un mois est acheminé des entrepôts vers le port (par mer) ou le poste frontière (par terre),
-  // jamais importé pour être revendu
-  const border = borderDepot();
-  // Ce que les autres ports d'export du bien ont déjà en stock part de là : il vient en déduction du volume à acheminer (une seule fois par bien)
-  const portStockUsed = {};
-  const onOtherPorts = (g, at, q) => {
-    const other = exportPorts(g).filter(d => d.id !== at.id).reduce((t, d) => t + freeStockLogi(d, g), 0), use = Math.min(q, Math.max(0, other - (portStockUsed[g] || 0)));
-    portStockUsed[g] = (portStockUsed[g] || 0) + use;
-    return q - use;
-  };
-  for (const c of state.contracts) {
-    const sea = ROUTES[c.partner].mode !== 'land';
-    const at = sea ? exportPort(c.good, c.monthly) : border;
-    const q = at && sea ? onOtherPorts(c.good, at, c.monthly) : c.monthly;
-    if (at) { add(at, c.good, q, null, false, true); if (tripFoodPerHead(c.good, c.partner) > 0) add(at, 'food', q * tripFoodPerHead(c.good, c.partner), null, false, true); } // les bœufs arrivent au port avec leurs vivres de voyage (R5b)
-  }
-  // Accords commerciaux : l'excédent par rapport à la demande intérieure part seul vers le pays qui achète
-  const surplusLeft = {};
-  for (const x of agreementSales()) {
-    if (!(x.good in surplusLeft)) surplusLeft[x.good] = Math.min(nationalSurplus(x.good, [...targets.values()]), exportSupply(x.good, x.price));
-    const q = Math.min(surplusLeft[x.good], x.left);
-    const at = x.sea ? exportPort(x.good, Number.isFinite(x.left) ? x.left : 1) : border;
-    const qa = at && x.sea ? onOtherPorts(x.good, at, q) : q;
-    if (at && q > 0.5) { if (qa > 0) add(at, x.good, qa, null, false, true); surplusLeft[x.good] -= q; if (qa > 0 && tripFoodPerHead(x.good, x.a.country) > 0) add(at, 'food', qa * tripFoodPerHead(x.good, x.a.country), null, false, true); }
-  }
+  // Lot V4A-1c : les contrats et accords d'export ne sont plus acheminés d'office vers le port : la centrale d'export les demande à la bourse (sim_centrales.js)
   return [...targets.values()];
 }
 // ---------- Ventes sous accord commercial ----------
@@ -287,8 +264,8 @@ function sndOldStock(g) {
   return Math.max(0, Math.min(low, snd.stock[g] || 0) - ((snd.reservedLast || {})[g] || 0));
 }
 // Ce qui peut partir à l'étranger : l'invendu des producteurs et le vieux stock de la Société
-const exportSupply = (g, price = null) => exportableStock(g, price) + sndOldStock(g);
-const sndNoExport = g => `aucun stock de producteur à vendre : ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui ne l’exporte qu’après ${fmt(DISTRIBUTION.oldStockWeeks)} semaines en stock (soldes sans effet)`;
+const exportSupply = (g, price = null) => exportCentralStock(g) + sndOldStock(g); // lot V4A-1c : ce que la centrale d'export a acheté à la bourse, et le vieux stock de la Société
+const sndNoExport = g => `la centrale d’export n’a encore rien acheté à la bourse pour ce bien (offres des producteurs trop chères pour le prix du contrat, ou marchandise pas encore arrivée au port) ; ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui ne l’exporte qu’après ${fmt(DISTRIBUTION.oldStockWeeks)} semaines en stock`;
 // Les lignes « le pays achète » des accords en vigueur, du meilleur prix au moins bon, avec ce qu'elles prennent encore ce mois
 // (plafond de l'accord, ou sans limite). Une ligne déjà servie par un contrat ferme est laissée au contrat.
 function agreementSales() {
@@ -315,8 +292,10 @@ function logistics() {
   const held = {}; // ce que chaque dépôt doit garder (réserves et besoins sur place) : non exportable, clé « dépôt:bien »
   projectLots(); // les chantiers publics commandent leur prochain lot avant que les besoins soient comptés
   const targets = stockTargets();
+  state.capTargets = targets.filter(t => t.cap).map(t => ({ depotId: t.depot.id, good: t.good, qty: t.qty })); // lot V4A-1c : ce que la centrale d'achat public livre
   for (const t of targets) if (!t.noImport) held[t.depot.id + ':' + t.good] = (held[t.depot.id + ':' + t.good] || 0) + t.qty; // ce qu'on achemine pour l'export reste vendable
   for (const f of state.facilities) if (f.paid) for (const g in f.paid) if (f.paid[g] > 0) held[f.depotId + ':' + g] = (held[f.depotId + ':' + g] || 0) + f.paid[g]; // les intrants payés par contrat restent à leur site
+  for (const z of centralSites()) for (const g in z.paid) if (z.paid[g] > 0) held[z.depotId + ':' + g] = (held[z.depotId + ':' + g] || 0) + z.paid[g]; // le stock des centrales reste à leur entrepôt
   // Pour l'export, seuls les besoins des chantiers, camps et ateliers sont gardés : les contrats peuvent puiser dans les réserves
   const heldExport = {};
   for (const t of targets) if (!t.noImport) heldExport[t.depot.id + ':' + t.good] = (heldExport[t.depot.id + ':' + t.good] || 0) + t.qty - t.reserve;
@@ -326,6 +305,7 @@ function logistics() {
   // d'outils d'une seule, et tournaient une semaine sur deux à 50 %)
   const cumNeed = {}, carry = {};
   for (const t of targets) {
+    if (t.cap) continue; // lot V4A-1c : servi par la centrale d'achat public, plus par la logistique
     const gk = t.depot.id + ':' + t.good + (t.noImport ? ':export' : '');
     cumNeed[gk] = (cumNeed[gk] || 0) + t.qty;
     let left = Math.min(t.qty, cumNeed[gk] - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good) - (carry[gk] || 0));
@@ -501,7 +481,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const weekPace = c.monthly / WEEKS_PER_MONTH, catchUp = Math.max(0, requiredVolume(c) - (c.monthDelivered || 0));
     // Lot R5b : les bêtes partent avec leurs vivres de voyage, pris au port ; sans eux, elles ne partent pas
     const wanted = Math.min(owned, Math.max(weekPace, catchUp));
-    const free = d => (d.stock[g] || 0) - (held[d.id + ':' + g] || 0) - promisedFrom(d, g);
+    const free = d => (d.stock[g] || 0) - (held[d.id + ':' + g] || 0) + exportHeldAt(d, g) - promisedFrom(d, g);
     const load = loadFromPorts(g, c.partner, ports, wanted, free, d => held[d.id + ':food'] || 0, quayLeft);
     const qty = load.parts.reduce((t, x) => t + x.qty, 0);
     if (qty < 0.5) {
@@ -542,7 +522,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
       continue;
     }
     const wanted = Math.min(owned, surplusLeft[g], x.left);
-    const free = d => (d.stock[g] || 0) - ((first ? held : heldAll)[d.id + ':' + g] || 0) - promisedFrom(d, g);
+    const free = d => (d.stock[g] || 0) - ((first ? held : heldAll)[d.id + ':' + g] || 0) + exportHeldAt(d, g) - promisedFrom(d, g);
     const load = loadFromPorts(g, x.a.country, ports, wanted, free, d => heldAll[d.id + ':food'] || 0, quayLeft);
     const qty = load.parts.reduce((t, p) => t + p.qty, 0);
     if (qty < 0.5) {
@@ -584,20 +564,8 @@ function sellExport(g, qty, price, floor = false, partner = null, from = null) {
       snd.oldExported[g] = (snd.oldExported[g] || 0) + old;
       fromEnt += old;
     }
-    // Puis les moins chers d'abord : chaque producteur vend son invendu
-    const sellers = exportSellers(g, floor ? price : null).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b));
-    for (const ent of sellers) {
-      const take = Math.min(qty - fromEnt, ent.unsold[g] || 0);
-      if (take <= 0) continue;
-      ent.unsold[g] -= take;
-      noteSold(ent, g, take);
-      // Lot R5b : le producteur fournit les vivres de la traversée (pris au port, achetés au prix intérieur) : ils comptent dans son coût de revient
-      const tf = from ? tripFoodPerHead(g, partner) : 0;
-      if (tf > 0) { const fu = Math.min(take * tf, from.stock.food || 0); from.stock.food -= fu; gflow('food', 'trip', fu); entCost(ent, 'inputs', buyGoods('food', fu, from, ent)); }
-      entSale(ent, take * price - take / qty * duty);
-      { const gap = take * (price - marketPrice(g)); flow('exportGap', gap); if (Object.values(state.enterprises).includes(ent)) flow('exportGapPub', gap); } // PIB : l'écart entre le prix de vente (droit de sortie à part, il est dans les impôts) et le prix intérieur compté à la production
-      fromEnt += take;
-    }
+    // Puis la centrale d'export : ce qu'elle a acheté à la bourse et fait venir au port ; la Société nationale encaisse le prix de la vente
+    fromEnt += exportCentralSell(g, qty - fromEnt, price, duty / qty, partner, from);
     // L'or n'entre que pour ce qui a réellement un vendeur : le producteur encaisse, le droit de sortie va au Trésor
     const revenue = fromEnt * price;
     flow('exportDuty', fromEnt / Math.max(1e-9, qty) * duty);
@@ -942,7 +910,8 @@ function transportGoods() {
     o.blocked = null;
     state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
-    if (!o.facility && !o.contract && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
+    if (o.payer && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); entCost(centralState().accts[o.payer], 'transport', fee); sntBill(fee); } // lot V4A-1c : les charrettes d'une centrale sont payées par sa caisse
+    else if (!o.facility && !o.contract && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
   }
   for (const w of warehouses()) {
     w.cartsUsed = cartsInService(w) - (free.get(w.id) || 0);

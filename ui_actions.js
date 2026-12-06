@@ -142,6 +142,7 @@ function onAction(btn, ev) {
       break;
     }
     case 'seek-buyers': toast(seekBuyers(btn.dataset.good)); break;
+    case 'bourse-central': ui.bourseCentrale = btn.dataset.key; break; // lot V4A-1c : fiche d'une centrale
     case 'bourse-good': ui.bourseKey = btn.dataset.key; ui.bourseGood = btn.dataset.good || null; break; // lot V4A-1a : page Bourse
     case 'accept-offer': toast(parapheurDecide('offer', id, 'accept') || 'Offre acceptée'); break;
     case 'reject-offer': parapheurDecide('offer', id, 'refuse'); break;

@@ -644,7 +644,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Importations', [['Commande spéciale', ['Commande spéciale']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Stocks de l’État', [['Société nationale', [DISTRIBUTION.name]], ['Réserve stratégique', ['@fn:reserve']]]],
-    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
+    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Bourse', ['@fn:bourse']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
     ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']]]],
   ],
   transport: [

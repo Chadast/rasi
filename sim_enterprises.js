@@ -172,6 +172,7 @@ function payDividends() {
   // Distribution exceptionnelle : une société dont la trésorerie atteint 6 mois de chiffre d'affaires en verse la moitié au Trésor
   for (const t in state.enterprises) total += exceptionalPayout(state.enterprises[t], ENTERPRISES[t].name, state.enterprises[t].cum.sales);
   total += exceptionalPayout(snd, DISTRIBUTION.name, snd.cum.sales);
+  total += centralesDividend(); // lot V4A-1c : la caisse d'une centrale au-delà de deux mois de ses achats remonte au Trésor
   if (T) total += exceptionalPayout(T, NATIONAL_TRANSPORT.name, T.cum.revenue);
   state.lastDividends = total;
   flow('dividends', total);
