@@ -11,13 +11,14 @@ Statut : **conception, aucun code.** Partie 1 de la V4, étape logistique (avec 
 ## Décisions de l'auteur
 
 - **6 décembre** : « l'avant-poste nord est normalement administratif, et il faut un **poste juxtaposé** pour commercialiser » : l'avant-poste n'ouvre plus de route de commerce ; une route de terre s'ouvre par un poste juxtaposé (les douanes des deux pays au même endroit) face au pays.
-- **6 décembre** : « le col n'est pas une contrainte » : le col d'Irin ne limite pas la route.
+- **6 décembre** : « le col n'est pas une contrainte ».
+- **6 décembre** : **tout ce qui touche à Irin est suspendu** (« suspends le dev autour d'Irin ») : Irin garde ses règles actuelles ; rien de cette conception ne s'applique à lui.
 
 ## Propositions de la session maîtresse (à valider)
 
-1. **Poste juxtaposé** : un par pays voisin (Agba, Aarin, Miji ; Irin par le col), bâti face à lui (projet du Commerce, douane de la Défense) ; il demande un accord avec le pays (Relations extérieures) ; il ouvre la route de ce pays ; il a un entrepôt de **transit** (mêmes surestaries que le port, saisie à 6 mois).
+1. **Poste juxtaposé** : un par pays voisin (Agba, Aarin, Miji), bâti face à lui (projet du Commerce, douane de la Défense) ; il demande un accord avec le pays (Relations extérieures) ; il ouvre la route de ce pays ; il a un entrepôt de **transit** (mêmes surestaries que le port, saisie à 6 mois).
 2. **De l'autre côté**, des caravanes étrangères apportent les importations au poste et y prennent les exportations ; leur fret est payé par l'acheteur, comme sur mer. De ce côté-ci, les charrettes de Rasi font le reste.
-3. **Débit d'une route** : un nombre de tonnes par semaine, comme le quai d'un port (le col d'Irin n'est pas une contrainte).
+3. **Débit d'une route** : un nombre de tonnes par semaine, comme le quai d'un port.
 4. **Ce qui voyage par terre** : le coût du transport fait le tri (biens chers et légers, bétail sur pied ; le bois brut ou le calcaire restent sur la mer), sans interdiction.
 5. **Acteurs** : la centrale d'export livre ses contrats terrestres au poste du pays ; la Société d'importation importe par lui.
 6. **Guerre d'Aarin** : ferme sa route certains mois (règle actuelle), le poste le dit.
