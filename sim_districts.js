@@ -359,10 +359,11 @@ function districtBudgetPresent(d, year) {
   ensureDistrictFinance(d);
   const rev12 = districtRev12(d), pay12 = districtLoanPay(d) * 12, g = districtGrowth(d), program = districtProgram(d, g.value), services = (districtServicesCost(d) + districtRoadCost(d)) * 12 + program.run12; // lot B : 12 mois des services ouverts, plus ceux du programme à partir de leur achèvement
   const free = Math.max(0, d.cash - districtReserve(d) - districtCommitted(d)), surplus = rev12 - services - pay12;
-  const ask = Math.ceil(Math.max(0, program.cost - free - Math.max(0, surplus)));
   // V4A-0 : le fonctionnement n'est jamais présenté en négatif : le district demande à l'État le manque pour faire tourner tous ses services, ouverts et prévus (une année pleine), mensualités comprises, avec la marge des services (DISTRICT.serviceMargin)
-  const opAsk = Math.ceil(Math.max(0, ((districtServicesCost(d) + districtRoadCost(d) + program.runMonth) * 12 + pay12) * DISTRICT.serviceMargin - rev12));
-  const b = { year, day: state.day, rev12, land12: districtLand12(d), services, servicesOpen: districtServicesCost(d) * 12, roads12: districtRoadCost(d) * 12, pay12, surplus, growth: g.value, growthSrc: g.src, program, free, ask, granted: ask, opAsk, opGranted: opAsk, voted: false, months: 0, drawn: 0 };
+  // La caisse libre passe d'abord au fonctionnement, puis à l'investissement ; la dotation ne couvre que le reste
+  const opGap = Math.max(0, ((districtServicesCost(d) + districtRoadCost(d) + program.runMonth) * 12 + pay12) * DISTRICT.serviceMargin - rev12), opFree = Math.min(free, opGap);
+  const opAsk = Math.ceil(opGap - opFree), ask = Math.ceil(Math.max(0, program.cost - (free - opFree) - Math.max(0, surplus)));
+  const b = { year, day: state.day, rev12, land12: districtLand12(d), services, servicesOpen: districtServicesCost(d) * 12, roads12: districtRoadCost(d) * 12, pay12, surplus, growth: g.value, growthSrc: g.src, program, free: free - opFree, ask, granted: ask, opAsk, opFree, opGranted: opAsk, voted: false, months: 0, drawn: 0 };
   const L = districtLoanCalc(d, b, ask);
   Object.assign(b, { loan: L.loan, loanPay: L.pay, cut: L.cut, cutN: L.cutN, loanLeft: 0 });
   d.budgetPrev = d.budget;
@@ -396,7 +397,8 @@ function districtsVote(year, grants = {}, opGrants = {}) {
 function districtFirstGrantParts(d) {
   const dt = dateOf(state.day), m = dt.getUTCMonth(), y = dt.getUTCFullYear() + (m < DISTRICT.budgetMonth ? 1 : 2);
   const months = Math.max(DISTRICT.serviceYearMonths, (y - dt.getUTCFullYear()) * 12 - m), pr = districtProgram(d, 1);
-  const op = Math.ceil((districtServicesCost(d) + districtRoadCost(d) + pr.runMonth) * months * DISTRICT.serviceMargin); // tous ses services, ouverts et prévus, avec la marge des services
+  const free = Math.max(0, d.cash - districtReserve(d) - districtCommitted(d));
+  const op = Math.max(0, Math.ceil((districtServicesCost(d) + districtRoadCost(d) + pr.runMonth) * months * DISTRICT.serviceMargin) - free); // tous ses services, ouverts et prévus, avec la marge, moins la caisse libre
   return { inv: Math.ceil(pr.cost), op, months, until: Math.round((Date.UTC(y, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000), program: pr };
 }
 const districtFirstGrantProposal = d => { const p = districtFirstGrantParts(d); return p.inv + p.op; };

@@ -120,6 +120,10 @@ function districtLoanText(d, b, granted) {
 }
 // V4A-0 : ce que change la dotation de fonctionnement accordée (à la saisie)
 function districtOpCutText(d, b, og) {
+  const free = (b.opFree || 0) > 0.5 ? ` Caisse disponible déduite : ${fmt(b.opFree)}.` : '';
+  return free + districtOpCutCore(d, b, og);
+}
+function districtOpCutCore(d, b, og) {
   if (!(b.opAsk > 0)) return 'Ses recettes propres couvrent son fonctionnement : pas de dotation de fonctionnement demandée.';
   if (og >= b.opAsk) return `Dotation de fonctionnement : le manque de ${fmt(b.opAsk)} est couvert, le budget de fonctionnement est à l’équilibre.`;
   const open = districtOffices(d).filter(o => o.open).reverse().map(o => SERVICE_NAME[o.type]).join(', ');
