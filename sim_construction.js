@@ -434,7 +434,9 @@ function materialChain(m, d, p = null) {
   } else if (w.port >= 0.5) parts.push(`${fmt(w.port)} ${u} en entrepôt`);
   if (w.road >= 0.5) parts.push(`${fmt(w.road)} ${u} en route, arrivée dans ${fmt(Math.max(1, w.roadDay - state.day))} jour${w.roadDay - state.day >= 2 ? 's' : ''}`);
   const stage = w.port >= 0.5 && w.road < 0.5 ? 'country' : w.road >= 0.5 ? 'road' : w.sea >= 0.5 ? 'sea' : 'none';
-  return { stage, why, w, text: parts.length ? parts.join(' ; ') : 'ni dans le pays ni commandé : il faut commander' };
+  // Lot V4A-1r : un dépôt sans place pour le bien ne manque pas d'une commande : le texte dit « dépôt plein »
+  const full = stage === 'none' && !!d && (d.warehouse || isPortDepot(d)) && freeSpace(d) < 0.5;
+  return { stage, why, w, full, text: parts.length ? parts.join(' ; ') : full ? `${d.name} plein : pas de place pour recevoir ce bien` : 'ni dans le pays ni commandé : il faut commander' };
 }
 // Pourquoi un bien en entrepôt ne vient pas à un dépôt : ce que la logistique a noté quand le besoin est resté sans source,
 // sinon ce qui bloque le transport déjà décidé

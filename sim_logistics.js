@@ -803,9 +803,8 @@ function unloadAt(P) {
   const port = depotById(P.depotId);
   let room = Math.max(0, capacityOf(port) - stockTons(port)); // un entrepôt de port plein : les navires attendent au mouillage
   // Priorité : ce qui bloque un chantier, puis les équipes, les charrettes et les vivres des commerçants, puis les petites cargaisons
-  // Lot R2c : les lots des chantiers saturent le quai ; les vivres passent en tête tant que le pays ne mange pas à sa faim (couverture sous 100 %)
-  const hungry = !!state.hh && state.hh.coverage < 1;
-  const rank = s => commissionShip(s) ? 0 : ((blocksASite(s.good) && s.owner !== 'private' && !s.forTraders) || (hungry && s.good === 'food') ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
+  // Lot R2c : les lots des chantiers saturent le quai ; les vivres passent en tête (lot V4A-1r : toujours, avant un bien non vital, la place du port étant comptée)
+  const rank = s => commissionShip(s) ? 0 : ((blocksASite(s.good) && s.owner !== 'private' && !s.forTraders) || s.good === 'food' ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
   const here = state.ships.filter(s => s.status === 'anchor' && (s.portId || state.port.depotId) === P.depotId);
   // Lot BV4-7 : les passagers. Un quai des voyageurs en débarque jusqu'à 200 par semaine sans prendre la capacité des quais commerciaux ;
   // sans lui, ils débarquent lentement sur les quais commerciaux (25 par semaine et par port, dans la capacité qui reste)

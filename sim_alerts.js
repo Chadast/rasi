@@ -90,7 +90,7 @@ function blockedWorksAlerts(add) {
   for (const g in mat) {
     const ps = mat[g], ch = ps.map(p => materialChain(g, depotById(p.depotId), p)), at = st => ch.filter(c => c.stage === st);
     const w = materialWhere(g, null), parts = [];
-    if (at('none').length) parts.push('ni dans le pays ni commandé : il faut commander');
+    if (at('none').length) parts.push(at('none').every(c => c.full) ? 'dépôt plein : pas de place pour recevoir ce bien' : 'ni dans le pays ni commandé : il faut commander');
     if (at('country').length) parts.push(`${cargo(g, w.port)} dans le pays, mais pas acheminé (${[...new Set(at('country').map(c => c.why))].slice(0, 2).join(' ; ')})`);
     if (at('sea').length && w.sea >= 0.5) parts.push(w.seaDay == null ? `${cargo(g, w.sea)} en mer, au mouillage` : `${cargo(g, w.sea)} en mer, arrivée prévue le ${shortDate(w.seaDay)}`);
     const rd = at('road').map(c => c.w.roadDay).filter(x => x != null);
