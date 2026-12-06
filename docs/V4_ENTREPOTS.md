@@ -27,7 +27,12 @@ Presque tout le monde stocke dans les mêmes entrepôts publics, avec un registr
 
 Surplus des producteurs (l'auteur) : « ils virent et ne surproduisent pas » : un site plein licencie et produit moins, rien ne part ailleurs (correction 2 de V4A-1c). « Plus tard, les groupes pourront faire des entrepôts. » La mention « entrepôts publics de la case » était une erreur de l'auteur.
 
+## Attribution des entrepôts existants (choix de la session maîtresse)
+
+L'auteur, 6 décembre : « je ne rejoue pas les parties anciennes, sinon pour tester ; fais tes choix sur la partie de 1870 ». Une ancienne partie doit toujours se charger, mais l'attribution n'a pas besoin d'être fine.
+- **Maintenant (correction D, centrales)** : l'entrepôt public de la capitale devient celui de la CAP (dans une partie neuve, le premier entrepôt bâti à la capitale en 1860). La CE prend un entrepôt annexe des docks s'il y en a un ; sinon elle passe par le port en transit et son entrepôt est mis en chantier (Commerce) à son premier contrat d'export. La marchandise d'un autre propriétaire qui se trouve dans un entrepôt attribué reste à son propriétaire et part au plus tôt (transport payé par lui).
+- **Lot SI et réserve** : les autres entrepôts publics vont à la SI (ceux du port et des docks, et ceux qui gardent son stock) ; **lot CV** : ceux de collecte et de distribution d'une case passent à la CV de cette case.
+
 ## Questions ouvertes
 
-1. À la mise à jour, à qui va chaque entrepôt public existant (proposition : celui de la capitale à la CAP, ceux du port et des docks à la SI, ceux de collecte et de distribution à la CV de leur case) ? Le stock qui s'y trouve suit son propriétaire.
-2. Les conditions d'extension d'un entrepôt (CE d'abord) : qui décide, qui paie, quel déclencheur (taux de remplissage pendant N semaines) : sujet « règles pour construire plus d'entrepôts ».
+1. Les conditions d'extension d'un entrepôt (CE d'abord) : qui décide, qui paie, quel déclencheur (taux de remplissage pendant N semaines) : sujet « règles pour construire plus d'entrepôts ».
