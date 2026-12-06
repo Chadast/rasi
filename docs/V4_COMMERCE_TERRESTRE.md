@@ -14,6 +14,17 @@ Statut : **conception, aucun code.** Partie 1 de la V4, étape logistique (avec 
 - **6 décembre** : « le col n'est pas une contrainte ».
 - **6 décembre** : **tout ce qui touche à Irin est suspendu** (« suspends le dev autour d'Irin ») : Irin garde ses règles actuelles ; rien de cette conception ne s'applique à lui.
 
+- **6 décembre, géographie** : Rasi est l'Afrique du Sud, Miji le Zimbabwe, Agba la Namibie, Aarin le Botswana, Irin le pays enclavé au nord ; la chaîne de montagnes occupe les 60 à 80 km, puis vient le plateau (80 à 100 km) : le col ne gêne pas le commerce. La particularité d'Irin est d'être enclavé.
+- **6 décembre, validé** : un **accord de commerce** avec le pays (nouvel outil diplomatique) est exigé pour bâtir et faire tourner son poste juxtaposé ; propositions 4 à 8 ci-dessous validées ; pas de débit par route (irréaliste) : la limite est le poste, qui s'agrandit par niveaux ; la route change le coût et la durée, pas le volume. La gestion des ports et des postes par la centrale d'export viendra avec la mise à jour conceptuelle. À la fin de la partie 1 (flux), audit du code mort de la logistique et du commerce.
+- **6 décembre, surestaries du poste** : celles du port (2 semaines gratuites, 0,5 par tonne et par semaine, saisie et liquidation à 50 % du prix du marché à 6 mois).
+
+## Le poste juxtaposé (proposition de la session maîtresse, chiffres de départ)
+
+- Un par pays (Agba, Aarin, Miji), à côté de son poste frontière ; décision du joueur au Commerce ; exige l'accord de commerce.
+- Grandit d'un bloc par niveaux (1 à 5) : par niveau, **50 t par semaine** dédouanées (une charrette porte 1 t sur piste : environ deux caravanes de 25 chars), 200 têtes de bétail par semaine, **100 t** d'entrepôt de transit, 1 Q douanier et 4 N manutentionnaires de Rasi. Niveau 1 : 30 t de planches, 20 t de calcaire, 10 t de briques, 6 outils ; chaque niveau en plus : 20 t de planches, 10 t de calcaire, 4 outils.
+- Entrepôts dédiés : cour d'arrivée (importations des caravanes, enlevées par les charrettes de Rasi), cour de départ (contrats de la centrale d'export, emportés par les caravanes), enclos (bétail). Le poste n'est le stock de personne. Dédouanement facturé au coût + 10 % ; la douane s'y perçoit. Poste saturé : les caravanes attendent en file de l'autre côté, la fiche le dit.
+- Page du poste sur le modèle du port, sur un écran.
+
 ## Propositions de la session maîtresse (à valider)
 
 1. **Poste juxtaposé** : un par pays voisin (Agba, Aarin, Miji), bâti face à lui (projet du Commerce, douane de la Défense) ; il demande un accord avec le pays (Relations extérieures) ; il ouvre la route de ce pays ; il a un entrepôt de **transit** (mêmes surestaries que le port, saisie à 6 mois).
