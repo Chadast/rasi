@@ -17,6 +17,24 @@ Statut : **conception, aucun code.** Lot de la phase 2 (avec l'export).
 
 - **6 décembre** : « on part sur du 100 m » : un quai fait 100 m en 1860 (poste pour un voilier ou un premier vapeur de 40 à 70 m) ; nombre de quais d'une case = côte utilisable (`coastM`) ÷ 100 m. « Après, on fera l'arbre de recherche et l'industrie navale » : l'allongement des quais (150 m vers 1900, 200 m vers 1950) viendra avec la recherche et les navires.
 
+- **6 décembre, réponses point par point** :
+  1. Un quai de 100 m débite **150 t par semaine** : accepté.
+  2. Personnel : l'auteur s'étonne de « juste 10 personnes » pour 150 t ; proposition révisée : 1 Q (chef de quai) + 12 N dockers par quai de base (le port initial d'aujourd'hui a 1 Q + 6 N pour 150 t).
+  3. Coût d'un quai : à proposer par rapport aux autres bâtiments (voir plus bas).
+  4. **Spécialités** : import, export, et **par type de produit** (vrac, liquides, bois, caisses…) ; une spécialité par type **augmente la capacité** du quai pour ce type mais **demande plus de personnel**, selon le type.
+  5. **Un quai permet 5 ha d'entrepôts** : la surface d'entrepôt du port est liée au nombre de quais.
+  6. Les ports des parties en cours deviennent des quais (plage 0, quai sauvage 1 petit, port initial 1, port agrandi 3) : accepté.
+  7. **Facturation** : le déchargement d'une marchandise se facture (à celui à qui elle appartient) ; plus tard, comme tout appartient à quelqu'un, des **surestaries** d'entreposage : une marchandise laissée sur le port jusqu'à sa revente paie un droit de stationnement, plafonné à **50 % du prix du marché**.
+- **6 décembre** : « dans cette mise à jour logistique, il faut voir le **commerce terrestre avec le nord** » (routes de terre vers Agba, Aarin, Miji par les postes frontière) : à concevoir avec les ports et les charrettes.
+
+## Coût d'un quai (proposition, par rapport aux chantiers actuels)
+
+Repères actuels : quai sauvage 30 t de planches et 5 outils (60 t/semaine) ; port initial 300 t de planches, 600 t de calcaire, 20 outils (150 t/semaine) ; agrandissement 300 t de planches, 1 000 t de calcaire, 120 t de briques, 40 outils (+250 t/semaine).
+- **Quai en bois** (1860) : 100 t de planches, 10 outils ; entretien 2 t de planches par mois ; dure 15 ans.
+- **Quai en pierre** : 150 t de planches, 500 t de calcaire, 40 t de briques, 15 outils ; entretien faible ; durable (un peu moins cher que le port initial d'aujourd'hui, qui portait aussi son entrepôt).
+- **Spécialité par type** : un équipement (par exemple cuves pour les liquides, grue à bras pour le bois) : environ un tiers du prix du quai, +50 % de débit pour ce type, +4 N.
+- **Entrepôts du port** (5 ha par quai) : au prix des entrepôts actuels, par niveaux.
+
 ## Proposition de la session maîtresse (à valider)
 
 1. Un port grandit par **quais** : chaque quai ajouté donne du débit (proposition : +150 t/semaine), avec sa spécialité ; nombre de quais borné par la case (côte, surface).

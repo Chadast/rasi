@@ -14,6 +14,14 @@ Une charrette (`GOODS.cart`) s'importe à 200, bœufs compris, dure 10 ans (`car
 - **6 décembre** : « le forfait de 4,2 a été calculé sur les coûts de production du service » : il n'est pas arbitraire ; la nouvelle règle garde ce principe, mais le coût se recalcule à partir des coûts réels de chaque centrale (charretiers, ration, usure, entretien) au lieu d'un nombre fixé une fois.
 - **6 décembre** : la centrale de transport **n'est pas réservée à la Société de transport** : « il y a plusieurs gros consommateurs de transport maintenant : la centrale d'export ; les centrales des grandes cases plus tard ; les grands groupes intégrés ou gros producteurs ». Tout acteur qui transporte beaucoup peut bâtir sa centrale et avoir sa flotte ; il transporte alors pour lui-même à son coût, au lieu de payer la Société de transport. La Société de transport reste le transporteur de ceux qui n'en ont pas.
 
+- **6 décembre, réponses** : (1) taille de la centrale : à proposer ; (2) personnel : accepté (charrons Q, bouviers N, un pour 10 bœufs) ; (3) consommation : **planches, fer, outils, et vivres pour les bœufs** ; (4) **n'importe où pour le moment** (la mise à jour de la géographie changera la règle) ; (5) le retour à la centrale est déjà dans le **forfait quotidien** ; (6) charrettes actuelles rattachées à une centrale créée d'office : accepté.
+- **6 décembre** : « mets à jour le bœuf dans le jeu » : la ration du bœuf devient réaliste ; l'auteur accepte que les prix soient revus, le transport devenant plus cher.
+
+## Taille de la centrale et ration (proposition)
+
+- **Centrale niveau 1** : 40 charrettes, 80 bœufs ; personnel 2 Q charrons, 8 N bouviers ; chantier 40 t de planches, 20 t de calcaire, 5 outils ; +40 charrettes par niveau, jusqu'à 10 niveaux. Une caisse : 0,3 t de planches, 0,02 t de fer, outils ; dure 10 ans.
+- **Ration réaliste** : un bœuf de trait d'environ 450 kg mange environ 10 kg de fourrage sec par jour (3,6 t par an) ; le jeu donne aujourd'hui 0,12 t par an (0,1 sac par mois), trente fois moins. Proposition : la plus grande part vient de la **pâture** (sans prix, sur la terre de la case de la centrale ou du ranch), et le bœuf reçoit en plus **1 sac de vivres par mois** (0,1 t ; trois fois plus pendant les mois de travail lourd si l'on veut raffiner) ; même règle pour le bétail des ranchs et des pays (`herdFoodT`, `countryHerd`). Effet à mesurer : demande de vivres des ranchs et des pays, prix des vivres, coût du transport.
+
 ## Proposition de la session maîtresse (à valider)
 
 1. **La centrale de transport** : bâtiment d'un acteur (la Société de transport d'abord, chantier ; une première au port d'arrivée dès 1860 ; puis la centrale d'export, plus tard les centrales des grandes cases, les grands groupes et gros producteurs) ; elle fabrique les caisses (planches, un peu de fer, outils, charrons Q et ouvriers N), loge les bœufs, entretient la flotte ; une charrette est rattachée à une centrale et y revient.
