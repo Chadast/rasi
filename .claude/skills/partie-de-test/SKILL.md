@@ -73,6 +73,20 @@ gaps   // que des 0
 
 **Piège** : `tick()` est l'étape de la **semaine**, et `advanceDay()` celle du **jour**. Appeler `tick()` en boucle fait passer des semaines sans que les jours avancent : l'état devient faux.
 
+## 5 bis. La sauvegarde de 1870 : un vrai test, pas seulement l'audit
+
+`sauvegardes/rasi-1870-01-02.json` (jamais commitée) est une partie où toutes les mécaniques majeures tournent : bourse, centrales, Société, réserve, ports, charrettes, districts, entreprises privées. L'auteur, 6 décembre 2026 : s'en servir pour tester, pas seulement pour l'audit.
+
+À chaque lot qui touche l'économie ou la logistique : charger la sauvegarde dans la version **d'avant** et dans celle **du lot** (même méthode qu'en partie 4, `releves/s1870.json`), faire **26 semaines** dans chacune et relever **chaque semaine** :
+- couverture alimentaire des ménages, chômage ;
+- caisse de la Société, trésorerie de l'État, écart de l'audit ;
+- stock d'outils du pays ; tonnes au port par bien ; navires au mouillage ;
+- entreprises fermées ; chantiers arrêtés faute de matériaux ;
+- importations de la Société par bien ; achats et ventes de la réserve ;
+- et ce que le lot change en propre.
+
+Comparer les deux colonnes semaine par semaine et expliquer chaque écart dans le compte rendu. Le lire avant de mettre en ligne.
+
 ## 6. La partie sans joueur
 
 `?sansjoueur&annees=5&nom=sans_apres` : les fondations et les objectifs sont validés tels que proposés, sans scénario. La bande du haut donne les erreurs et l'audit, et `window.PJ_FINI` garde le résultat. Les relevés CSV arrivent dans `releves/` (voir `LISEZMOI.txt`).
