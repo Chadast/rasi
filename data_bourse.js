@@ -19,7 +19,8 @@ const BOURSE = {
 const CENTRALES = {
   capName: 'Centrale d’achat public', expName: 'Centrale d’export', villeName: 'Centrale d’achat de ville',
   exportBufferWeeks: 2,  // la centrale d'export garde deux semaines de ses ventes au port
-  keepMonths: 0.5,       // une caisse de centrale rembourse l'avance du Trésor au-delà d'un demi-mois de ses achats
+  keepMonths: 0.25,      // une caisse de centrale rembourse l'avance du Trésor au-delà d'un quart de mois de ses achats
+  exportMargin: 0.02,    // la centrale d'export, intermédiaire, ne garde que sa marge : 2 % du prix du contrat étranger (proposition)
   villeMargin: 0.02,     // la centrale de ville revend au coût rendu plus 2 %
   villeStockMonths: 1,   // stock obligatoire : un mois des ventes des commerçants de la case
 };

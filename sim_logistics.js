@@ -305,7 +305,7 @@ function logistics() {
   // d'outils d'une seule, et tournaient une semaine sur deux à 50 %)
   const cumNeed = {}, carry = {};
   for (const t of targets) {
-    if (t.cap) continue; // lot V4A-1c : servi par la centrale d'achat public, plus par la logistique
+    // lot V4A-1c : un besoin `cap` est servi d'abord par la centrale d'achat public (centralesWeek, avant la logistique : ses livraisons en route comptent déjà) ; ce qu'elle n'a pas pu acheter à la bourse garde l'ancien chemin
     const gk = t.depot.id + ':' + t.good + (t.noImport ? ':export' : '');
     cumNeed[gk] = (cumNeed[gk] || 0) + t.qty;
     let left = Math.min(t.qty, cumNeed[gk] - (t.depot.stock[t.good] || 0) - incomingTo(t.depot, t.good) - (carry[gk] || 0));
