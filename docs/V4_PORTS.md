@@ -27,6 +27,23 @@ Statut : **conception, aucun code.** Lot de la phase 2 (avec l'export).
   7. **Facturation** : le déchargement d'une marchandise se facture (à celui à qui elle appartient) ; plus tard, comme tout appartient à quelqu'un, des **surestaries** d'entreposage : une marchandise laissée sur le port jusqu'à sa revente paie un droit de stationnement, plafonné à **50 % du prix du marché**.
 - **6 décembre** : « dans cette mise à jour logistique, il faut voir le **commerce terrestre avec le nord** » (routes de terre vers Agba, Aarin, Miji par les postes frontière) : à concevoir avec les ports et les charrettes.
 
+- **6 décembre, précisions** : 5 ha d'entrepôts par quai = **5 niveaux d'entrepôt** par quai. Les surestaries montent avec le temps jusqu'à **50 % du prix du marché au bout de 6 mois** ; passé 6 mois, la marchandise est **saisie et revendue** (à la bourse).
+
+## Catégories de quai (proposition, biens du jeu actuel)
+
+Un quai polyvalent prend tout à son débit de base (150 t/semaine). Un équipement le spécialise dans une catégorie : son débit pour elle monte, il lui faut plus de dockers, et les autres catégories passent toujours, au débit de base.
+
+| Catégorie | Biens | Équipement (1860) | Débit pour la catégorie | Dockers en plus |
+|---|---|---|---|---|
+| Vrac solide | minerai de fer, calcaire, argile, charbon de bois | trémies, tombereaux, pelles | +50 % | +6 N (le plus lourd à la main) |
+| Bois | bois brut, planches | grue à bras, parc à bois | +50 % | +4 N |
+| Liquides | huile de palme (plus tard pétrole, vin…) | cuves, fûts, pompes à bras | +100 % (pompé, peu de main) | +2 N |
+| Sacs | vivres, noix de palme | palans, magasin couvert | +50 % | +4 N |
+| Marchandises diverses | outils, biens de consommation, savon, fer en barres, briques, peaux, charrettes | palans, hangar fermé | +30 % (colis variés) | +4 N |
+| Bétail et passagers | bétail sur pied, colons, travailleurs sous contrat | passerelle, parc à bestiaux, abri (l'actuel quai des voyageurs) | ce quai compte en têtes, pas en tonnes | +2 N, 1 Q |
+
+Les biens frais (poisson, viande, lait) ne s'échangent pas avec l'étranger aujourd'hui : pas de catégorie tant que la glace n'existe pas. En plus de la catégorie, un quai est réglé sur l'import, l'export ou les deux.
+
 ## Coût d'un quai (proposition, par rapport aux chantiers actuels)
 
 Repères actuels : quai sauvage 30 t de planches et 5 outils (60 t/semaine) ; port initial 300 t de planches, 600 t de calcaire, 20 outils (150 t/semaine) ; agrandissement 300 t de planches, 1 000 t de calcaire, 120 t de briques, 40 outils (+250 t/semaine).

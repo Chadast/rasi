@@ -17,6 +17,12 @@ Une charrette (`GOODS.cart`) s'importe à 200, bœufs compris, dure 10 ans (`car
 - **6 décembre, réponses** : (1) taille de la centrale : à proposer ; (2) personnel : accepté (charrons Q, bouviers N, un pour 10 bœufs) ; (3) consommation : **planches, fer, outils, et vivres pour les bœufs** ; (4) **n'importe où pour le moment** (la mise à jour de la géographie changera la règle) ; (5) le retour à la centrale est déjà dans le **forfait quotidien** ; (6) charrettes actuelles rattachées à une centrale créée d'office : accepté.
 - **6 décembre** : « mets à jour le bœuf dans le jeu » : la ration du bœuf devient réaliste ; l'auteur accepte que les prix soient revus, le transport devenant plus cher.
 
+- **6 décembre** : le transport va monter, ce qui va **comprimer les produits lourds** : argile, calcaire, bois (et « CC »). « Il faut monitorer. »
+
+## Suivi des biens lourds (à mettre dans la vérification du lot)
+
+Biens dont le transport pèse le plus par rapport au prix (prix mondial par tonne) : argile 4, calcaire 5, bois brut 8, briques 12, planches 34, minerai de fer 40, charbon de bois 150. Avant et après le lot, sur la partie jouée et la sauvegarde de 1870 : part du transport dans le prix rendu, prix intérieur, volume produit, carrières, briqueteries et scieries en perte ou fermées, coût d'un chantier type (le port, une école). Un seuil d'alerte, par exemple le transport au-delà de 50 % du prix rendu, se dit sur l'écran Bourse.
+
 ## Taille de la centrale et ration (proposition)
 
 - **Centrale niveau 1** : 40 charrettes, 80 bœufs ; personnel 2 Q charrons, 8 N bouviers ; chantier 40 t de planches, 20 t de calcaire, 5 outils ; +40 charrettes par niveau, jusqu'à 10 niveaux. Une caisse : 0,3 t de planches, 0,02 t de fer, outils ; dure 10 ans.
