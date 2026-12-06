@@ -30,18 +30,39 @@ function openCloud() {
   if (!d.open) d.showModal();
 }
 const cloudFmtDate = s => new Date(s).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+// Le volet liste toutes les parties du joueur (la partie ouverte en tête) ; un clic sur une partie montre ses sauvegardes.
 async function cloudShowSaves() {
   const box = document.getElementById('cloudSaves');
   if (!box) return;
   box.innerHTML = '<p><small>Chargement de la liste…</small></p>';
+  let games;
+  try { games = await cloudListGames(); } catch (e) { box.innerHTML = '<p>La liste n’a pas pu être lue. Réessayez plus tard.</p>'; return; }
+  const L = state.gameUid ? cloudLink(state.gameUid) : null, openId = L && L.id || null;
+  games.sort((a, b) => (b.id === openId) - (a.id === openId)); // tri stable : le reste garde l'ordre de la base
+  if (!games.length) { box.innerHTML = '<p><small>Aucune partie en ligne pour ce compte.</small></p>'; return; }
+  box.cloudGames = games;
+  box.innerHTML = '<div class="cloudGames"><table class="grid"><tr><th>Partie</th><th>Dernier jour de jeu</th><th>Mise à jour</th></tr>'
+    + games.map((g, i) => `<tr data-cloud-game="${i}" class="clickable"><td>${esc(g.name || 'Partie')}${g.id === openId ? ' <b>(ouverte)</b>' : ''}</td><td>${g.last_day != null ? esc(shortDate(g.last_day)) : '—'}</td><td>${g.updated_at ? esc(cloudFmtDate(g.updated_at)) : '—'}</td></tr>`).join('')
+    + '</table></div><div id="cloudGameSaves"><p><small>Cliquez sur une partie pour voir ses sauvegardes.</small></p></div>';
+  if (openId) cloudShowGameSaves(games.findIndex(g => g.id === openId));
+}
+async function cloudShowGameSaves(i) {
+  const box = document.getElementById('cloudSaves'), out = document.getElementById('cloudGameSaves');
+  if (!box || !out || !box.cloudGames || !box.cloudGames[i]) return;
+  box.querySelectorAll('tr[data-cloud-game]').forEach(tr => tr.classList.toggle('sel', tr.dataset.cloudGame === String(i)));
+  out.innerHTML = '<p><small>Chargement des sauvegardes…</small></p>';
+  box.cloudSel = i;
   let list;
-  try { list = await cloudListSaves(); } catch (e) { box.innerHTML = '<p>La liste n’a pas pu être lue. Réessayez plus tard.</p>'; return; }
-  if (!list.length) { box.innerHTML = '<p><small>Aucune sauvegarde en ligne pour cette partie.</small></p>'; return; }
-  box.innerHTML = '<table class="grid"><tr><th>Date de jeu</th><th>Type</th><th>Taille</th><th>Enregistrée le</th><th></th></tr>'
-    + list.map((r, i) => `<tr><td>${esc(shortDate(r.game_day))}</td><td>${esc(r.kind)}</td><td>${fmt((r.bytes || 0) / 1024)} Ko</td><td>${esc(cloudFmtDate(r.created_at))}</td><td><button data-cloud-load="${i}">Charger</button></td></tr>`).join('') + '</table>';
+  try { list = await cloudListSaves(box.cloudGames[i].id); } catch (e) { if (box.cloudSel === i) out.innerHTML = '<p>La liste n’a pas pu être lue. Réessayez plus tard.</p>'; return; }
+  if (box.cloudSel !== i) return; // un autre clic est passé entre-temps
+  if (!list.length) { out.innerHTML = '<p><small>Aucune sauvegarde en ligne pour cette partie.</small></p>'; return; }
+  out.innerHTML = '<div class="cloudGames"><table class="grid"><tr><th>Date de jeu</th><th>Type</th><th>Taille</th><th>Enregistrée le</th><th></th></tr>'
+    + list.map((r, k) => `<tr><td>${esc(shortDate(r.game_day))}</td><td>${esc(r.kind)}</td><td>${fmt((r.bytes || 0) / 1024)} Ko</td><td>${esc(cloudFmtDate(r.created_at))}</td><td><button data-cloud-load="${k}">Charger</button></td></tr>`).join('') + '</table></div>';
   box.cloudList = list;
 }
 async function cloudPanelClick(e) {
+  const gr = e.target.closest('tr[data-cloud-game]');
+  if (gr) { cloudShowGameSaves(Number(gr.dataset.cloudGame)); return; }
   const b = e.target.closest('button, input');
   if (!b) return;
   if (b.id === 'cloudClose') { cloudDlg().close(); return; }

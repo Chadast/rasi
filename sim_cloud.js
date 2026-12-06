@@ -298,10 +298,17 @@ async function cloudSaveOnline(kind, label, quiet) {
     return null;
   } catch (e) { cloud.lastError = 'sauvegarde'; return 'La sauvegarde en ligne a échoué (' + (e && e.message || 'réseau') + '). Réessayez plus tard.'; }
 }
-async function cloudListSaves() {
-  const L = cloudLink(state.gameUid);
-  if (!L || !L.id) return [];
-  const res = await cloudFetch(`/rest/v1/saves?game_id=eq.${L.id}&select=id,kind,label,game_day,save_version,path,bytes,created_at&order=created_at.desc&limit=100`);
+// Toutes les parties du joueur (la sécurité par ligne de la base ne rend que les siennes), la plus récemment mise à jour d'abord
+async function cloudListGames() {
+  const res = await cloudFetch('/rest/v1/games?select=id,name,last_day,updated_at&order=updated_at.desc&limit=100');
+  if (!res.ok) throw new Error('parties ' + res.status);
+  return res.json();
+}
+// Les sauvegardes d'une partie en ligne (par défaut : la partie ouverte)
+async function cloudListSaves(gameId) {
+  if (gameId === undefined) { const L = cloudLink(state.gameUid); gameId = L && L.id; }
+  if (!gameId) return [];
+  const res = await cloudFetch(`/rest/v1/saves?game_id=eq.${encodeURIComponent(gameId)}&select=id,kind,label,game_day,save_version,path,bytes,created_at&order=created_at.desc&limit=100`);
   if (!res.ok) throw new Error('liste ' + res.status);
   return res.json();
 }
@@ -310,6 +317,10 @@ async function cloudLoadOnline(row) {
   if (!res.ok) throw new Error('téléchargement ' + res.status);
   const s = JSON.parse(await cloudGunzip(new Uint8Array(await res.arrayBuffer())));
   const gameId = (row.path || '').split('/')[1];
+  // Le lien identité → partie en ligne doit exister AVANT applyState : celui-ci appelle cloudOnGameLoaded, qui créerait sinon une nouvelle partie en ligne.
+  // Une très vieille sauvegarde sans identité en reçoit une ici, pour que le lien puisse être posé.
+  if (!s.gameUid && gameId) s.gameUid = cloudNewId();
+  if (s.gameUid && gameId) cloudSetLink(s.gameUid, { id: gameId, rec: true });
   applyState(s); // migrations comprises ; rend à la partie son identité
   if (state.gameUid && gameId) cloudSetLink(state.gameUid, { id: gameId, rec: true });
   cloudOnGameLoaded();
