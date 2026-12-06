@@ -70,6 +70,7 @@ On repart de la vraie base (`main`). On la découpe d'abord en fichiers par syst
 | V4A-1b | Phase 1 : tous les autres acteurs existants passent par contrat avec leur logique d'aujourd'hui (Société nationale : importation, réserve, exportation ; approvisionnement des entrepôts et commerçants ; bâtiments publics ; chantiers) ; marché interdistrict du week-end | l'auteur, 6 décembre : « tous les acteurs qui existent actuellement passent par contrat » | V4A-1a | à écrire après l'état des lieux de V4A-1a |
 | V4A-1c | Phase 1 : créer les nouvelles entités et les brancher à la bourse : la **centrale d'achat public** (tous les bâtiments de l'État), la **centrale d'achat de ville** (approvisionnement des commerçants), la **centrale d'export** (contrats internationaux) ; elles remplacent les chemins de V4A-1b pour ces échanges | l'auteur, 6 décembre : « 1c on crée toutes les nouvelles entités et on les branche : centrale publique, ville et export » | V4A-1b | à écrire après V4A-1b |
 | BV4-2 | Partie en ligne : le volet « En ligne » liste toutes les parties du joueur et leurs sauvegardes, pas seulement celle qui est ouverte | l'auteur, 6 décembre : « lance une session juste pour cette mise à jour » (il ne retrouvait pas sa partie 1860-1871 dans un navigateur neuf) | BV4-1 | consigne écrite (section BV4-2) |
+| BV4-3 | Partie en ligne : le volet ne montre que les parties qui ont des sauvegardes (plus la partie ouverte), la plus avancée en tête, chacune nommée par sa date de jeu | l'auteur, 6 décembre (capture : 6 parties vides « Partie du 1 janv. 1860 » cachaient la sienne, 8e ligne sous le défilement) | BV4-2 (en ligne, 20261329) | consigne écrite (section BV4-3) |
 | V4A-2 à V4A-4 | Phase 2 : corriger les mécanismes qui souffrent du passage par contrat : l'export (V4A-2), la construction (V4A-3), la distribution (V4A-4) | l'auteur, 6 décembre | V4A-1b | à écrire après la phase 1 |
 
 Les lots qui peuvent tourner ensemble (fichiers séparés), une fois R0 fait : R4 avec R6 ; R10 avec R4 ou R6. La discussion maîtresse confirme au cas par cas.
@@ -1206,6 +1207,19 @@ Ce lot change l'état sauvegardé : `SAVE_VERSION` 49, une migration.
 **Fichiers** : `sim_cloud.js`, `ui_cloud.js`, éventuellement le CSS de `index.html` (pas `VERSION`), les documents.
 
 **Vérifier** : sans connexion réelle (la session n'a pas le compte de l'auteur), avec des réponses simulées de `cloudFetch` dans le navigateur intégré : deux parties, des sauvegardes dans chacune ; la liste s'affiche, le clic montre les bonnes sauvegardes, le chargement appelle le bon chemin ; sans connexion, le volet est comme avant ; 0 erreur JS. La partie jouée du lot T, avant et après : identique.
+
+### BV4-3 — Un volet « En ligne » lisible (l'auteur, 6 décembre)
+
+**D'où ça vient** : en 20261329, l'auteur, connecté sur une autre machine, ne trouvait pas sa partie 1860-1871 : son compte a 11 parties, toutes nommées « Partie du 1 janv. 1860 » ; 8 sont vides (une ligne `games` est créée dès qu'une partie s'ouvre connectée, `cloudEnsureGame`), et la sienne était la 8e, cachée sous le défilement de la liste (190 px). L'auteur : « Oui, lance-la ».
+
+1. **La liste** (`ui_cloud.js`, `cloudShowSaves`) : seulement les parties qui ont au moins une sauvegarde en ligne, plus la partie ouverte (marquée « ouverte ») ; triées par dernier jour de jeu, la plus avancée en tête ; nommées par leur date de jeu (« Partie arrivée au 23 juil. 1871 ») plutôt que par `name` ; une colonne « Sauvegardes » (nombre). Une ligne en dessous dit combien de parties sans sauvegarde sont masquées. Le nombre de sauvegardes par partie se lit en une requête (`saves?select=game_id`), pas une par partie.
+2. **Pas de défilement caché** : la liste des parties et celle des sauvegardes tiennent sans barre de défilement pour 8 lignes ; au-delà, défilement visible.
+3. **Rien d'autre** : ne pas changer la création des parties en ligne ni la base, ne rien supprimer.
+4. **Documents** : la section « Partie en ligne » des règles, la ligne du bilan.
+
+**Fichiers** : `ui_cloud.js`, `sim_cloud.js` si besoin, le CSS de `index.html` (pas `VERSION`), les documents.
+
+**Vérifier** : la session maîtresse teste dans le navigateur avec des réponses simulées (11 parties dont 3 avec sauvegardes) ; la session de code relit et commite.
 
 ### Retour de la partie 1860-1870 (l'auteur, 1er décembre) : constats, rien de lancé
 
