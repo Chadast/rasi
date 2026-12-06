@@ -20,7 +20,6 @@ const CENTRALES = {
   capName: 'Centrale d’achat public', expName: 'Centrale d’export', villeName: 'Centrale d’achat de ville',
   exportBufferWeeks: 2,  // la centrale d'export garde deux semaines de ses ventes au port
   keepMonths: 0,         // une caisse de centrale rembourse tout de suite l'avance du Trésor : elle ne garde rien (un découvert se couvre la semaine suivante)
-  capRaiseMax: 3,        // la centrale d'achat public relève son prix maximal d'un besoin sans preneur jusqu'à 3 fois (le Trésor paie), puis la Société importe
   exportMargin: 0.02,    // la centrale d'export, intermédiaire, ne garde que sa marge : 2 % du prix du contrat étranger (proposition)
   villeMargin: 0.02,     // la centrale de ville revend au coût rendu plus 2 %
   villeStockMonths: 1,   // stock obligatoire : un mois des ventes des commerçants de la case

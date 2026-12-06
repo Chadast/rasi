@@ -118,10 +118,11 @@ function demandSpecs(f) {
   c.map.set(f, out);
   return out;
 }
-// Le prix maximal d'une demande : pour une société privée, le prix au-delà duquel la marge du site devient négative (prix de vente de son bien,
-// moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique : 2 fois le prix du bien.
-function bidPrice(f, g) {
-  if (f.acct) return (f.bids && f.bids[g]) || marketPrice(g) * BOURSE.publicBidFactor;
+// Le prix maximal d'une demande (lot V4A-1p : chacun fixe son prix). La borne : pour une société privée, le prix au-delà duquel la marge du site devient
+// négative (prix de vente de son bien, moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique :
+// 2 fois le prix du bien ; la centrale d'achat public : la parité import (le Trésor paie) ; la centrale d'export a un prix fixe (le prix du contrat moins sa marge).
+function bidBound(f, g) {
+  if (f.acct) return f.kind === 'exp' ? ((f.bids && f.bids[g]) || marketPrice(g)) : importParity(g);
   const p = marketPrice(g);
   if (!f.firm) return p * BOURSE.publicBidFactor;
   const def = FACILITIES[f.type], per = g === 'tools' ? null : inputsOf(def)[g], S = siteCostSummary(f);
@@ -129,6 +130,54 @@ function bidPrice(f, g) {
   const unitOther = (S.cost.wages + S.cost.transport + S.cost.wear) / S.out; // autres coûts variables par unité, hors intrants
   const room = marketPrice(siteGood(f)) - unitOther;
   return Math.max(p * BOURSE.minBidFactor, room / per);
+}
+// Le prix gardé d'une semaine à l'autre (f.bid[g]) ; au départ, la borne d'une unité de production (la centrale d'achat public : le double du prix du bien, sans dépasser la parité import)
+function bidPrice(f, g) {
+  if (f.acct && f.kind === 'exp') return (f.bids && f.bids[g]) || marketPrice(g);
+  const b = bidBound(f, g), cur = f.bid && f.bid[g];
+  if (cur > 0) return Math.min(cur, b);
+  return f.acct ? Math.min(marketPrice(g) * BOURSE.publicBidFactor, b) : b;
+}
+// Le prix demandé par un vendeur (f.ask[g]), gardé d'une semaine à l'autre ; au départ, le prix du bien. Jamais sous son coût variable d'une unité ni au-dessus de la parité import
+function askBounds(f, g) {
+  const ceil = importParity(g);
+  let floor = priceBand(g).floor;
+  if (g === siteGood(f)) { const e = entOf(f), v = e ? variableUnitCost(e) : null; if (v > 0) floor = Math.max(floor, v); }
+  return { floor: Math.min(floor, ceil), ceil };
+}
+function askPrice(f, g) {
+  const b = askBounds(f, g), cur = f.ask && f.ask[g];
+  return clamp(cur > 0 ? cur : marketPrice(g), b.floor, b.ceil);
+}
+// Le prix d'un bien échangé à la bourse : la moyenne, pondérée par le débit, des contrats en vigueur et de ceux clos depuis un mois, hors export (null s'il n'y en a pas)
+function bourseAvgPrice(g) {
+  let v = 0, q = 0;
+  for (const B of allBourses()) for (const c of [...B.contracts, ...B.closed]) {
+    if (c.good !== g || c.buyer === 'cen:exp' || c.status === 'failed' || c.endDay < state.day - 31) continue;
+    v += c.unitPrice * c.flowMonthly; q += c.flowMonthly;
+  }
+  return q > 0.01 ? v / q : null;
+}
+// Après l'appariement : le vendeur dont l'offre est prise en entier monte son prix de 1 %, celui dont moins de la moitié est prise le baisse de 1 % (10 % pour un bien périssable) ;
+// l'acheteur servi en entier baisse son prix maximal de 1 % (sans passer sous le dernier prix payé), servi à moins de la moitié le monte de 1 %, jusqu'à sa borne
+function bourseUpdatePrices(offers, demands) {
+  const stepOf = g => GOODS[g].perishable ? PERISHABLE.priceMaxStep : 0.01;
+  for (const a of offers) {
+    if (!a.f || a.f.acct || !(a.flowMonthly > 0.01)) continue;
+    const taken = (a.flowMonthly - a.res) / a.flowMonthly, cur = askPrice(a.f, a.good), st = stepOf(a.good), b = askBounds(a.f, a.good);
+    const next = taken >= 0.99 ? cur * (1 + st) : taken < 0.5 ? cur * (1 - st) : cur;
+    (a.f.ask = a.f.ask || {})[a.good] = clamp(next, b.floor, b.ceil);
+    a.price = a.f.ask[a.good];
+  }
+  for (const a of demands) {
+    const f = a.f;
+    if (!f || (f.acct && f.kind === 'exp') || !(a.full > 0.01)) continue;
+    const served = (a.full - a.res) / a.full, cur = bidPrice(f, a.good), st = stepOf(a.good), bound = bidBound(f, a.good);
+    let next = cur;
+    if (served >= 0.99) next = Math.max(cur * (1 - st), (f.lastPaid && f.lastPaid[a.good]) || 0);
+    else if (served < 0.5) next = cur * (1 + st);
+    (f.bid = f.bid || {})[a.good] = Math.min(Math.max(next, 0), bound);
+  }
 }
 // Ce qu'un établissement peut offrir : sa production prévue (au mois) et ce qu'il a déjà en dépôt, à vendre dans le mois
 function offerSpecs(f) {
@@ -216,7 +265,7 @@ function bourseWeek() {
     const bx = bourses.get(f.bourse), ent = entOf(f);
     if (!ent) continue;
     for (const s of offerSpecs(f)) {
-      const a = newAnnonce('offer', { actor: licKeyOf(f), site: f.id, good: s.g, flowMonthly: s.flowMonthly, price: marketPrice(s.g), stockAvail: s.stockAvail, week: state.week });
+      const a = newAnnonce('offer', { actor: licKeyOf(f), site: f.id, good: s.g, flowMonthly: s.flowMonthly, price: askPrice(f, s.g), stockAvail: s.stockAvail, week: state.week });
       a.res = Math.max(0, s.flowMonthly - (used.get(f.id + '|' + s.g + '|o') || 0)); a.b = bx; a.f = f; a.depot = depotById(f.depotId);
       weekOfBourse(bx.B, s.g).offerQ += s.flowMonthly;
       offers.push(a);
@@ -241,6 +290,7 @@ function bourseWeek() {
   // Appariement : d'abord dans chaque bourse, puis ce qui reste entre les bourses (repli provisoire en attendant le marché interdistrict, V4A-1b)
   bourseMatch(offers, demands, 'local');
   if (bourses.size > 1) bourseMatch(offers, demands, 'interdistrict');
+  bourseUpdatePrices(offers, demands);
   bourseHoldCompute();
   // Résultats de la semaine
   // Le couloir de prix : le prix le plus bas et le plus haut des contrats en vigueur ; sans contrat, la meilleure offre (la moins chère) et la demande la plus offrante
@@ -249,13 +299,11 @@ function bourseWeek() {
   for (const a of demands) { const w = weekOfBourse(a.b.B, a.good); w.bidHi = Math.max(w.bidHi ?? 0, a.price); }
   for (const B of allBourses()) for (const g in B.week) { const w = B.week[g]; if (w.lo === null && Number.isFinite(w.askLo)) w.lo = w.askLo; if (w.hi === null && w.bidHi > 0) w.hi = w.bidHi; }
   state.bourseNeeds = [];
-  for (const z of centralSites()) z.short = {}; // lot V4A-1c : ce que la centrale n'a pas obtenu cette semaine (elle relève son prix maximal la semaine suivante)
   for (const a of demands) if (a.res > 0.01) {
     const w = weekOfBourse(a.b.B, a.good), unmet = Math.min(a.res, a.full - (used.get(a.site + '|' + a.good + '|d') || 0));
     w.unmetDemandQ += a.res;
-    if (a.site < 0 && unmet > 0.01) a.f.short[a.good] = true;
     // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe, sans licence (stockTargets)
-    if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && bestRoute(a.good, a.depot)) {
+    if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
       state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good,
         qty: ((a.f.paid || {})[a.good] || 0) + unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks) });
     }
@@ -293,6 +341,7 @@ function bourseSign(o, dm, q, tc, scope) {
   const price = dm.actor === 'cen:exp' ? Math.max(o.price, dm.price - tc) : o.price;
   const c = { id: state.nextId++, scope, buyer: dm.actor, seller: o.actor, siteFrom: o.site, siteTo: dm.site, good: o.good, flowMonthly: q, unitPrice: price,
     transportCost: tc, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
+  (dm.f.lastPaid = dm.f.lastPaid || {})[o.good] = price + tc;
   B.contracts.push(c); B.signed++;
   const w = weekOfBourse(B, o.good); w.signedQ += q;
   notePrice(B, o.good, price);

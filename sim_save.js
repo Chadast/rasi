@@ -317,7 +317,7 @@ function migrateRecsDedupBV48() {
   for (const r of gone.reverse()) archive('recs', r, 'remplacée');
   addLog(`Recommandations en double : ${fmt(gone.length)} ${gone.length > 1 ? 'remplacées' : 'remplacée'} par la plus récente du même sujet.`);
 }
-const SAVE_VERSION = 53; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 54; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -391,6 +391,7 @@ function applyState(s) {
   if (fromVersion < 50) migrateDistrictsC(); // lot C : cadastre des districts, impôt foncier
   if (fromVersion < 51) migrateDistrictsD(); // lot D : pistes en bon état, entretien des voies, pistes du district
   if (fromVersion < 53) migrateCentralesV4A1c(); // lot V4A-1c : les centrales de la bourse
+  if (fromVersion < 54) addLog('Bourse : chaque vendeur et chaque acheteur fixe désormais son prix (±1 % par semaine selon ce que la bourse lui a pris), et le prix d’un bien échangé à la bourse est la moyenne de ses contrats du mois.'); // lot V4A-1p
   if (fromVersion < 52) migrateBourseV4A1a(); // lot V4A-1a : une bourse par district, le stock invendu réparti entre les établissements
   if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
   if (fromVersion < 48) migrateRecsDedupBV48(); // lot BV4-8 : une recommandation par sujet

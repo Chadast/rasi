@@ -771,6 +771,9 @@ function domesticPricesWeek() {
     const per = GOODS[g].perishable, lo = per ? Math.min(D.coverLow, PERISHABLE.shelfWeeks) : D.coverLow, hi = per ? Math.min(D.coverHigh, PERISHABLE.shelfWeeks) : D.coverHigh, step = per ? PERISHABLE.priceMaxStep : D.maxStep;
     if (cover > hi) p *= 1 - step * Math.min(1, (cover - hi) / hi);
     else if (cover < lo) p *= 1 + step * Math.min(1, (lo - cover) / lo);
+    const avg = bourseAvgPrice(g); // lot V4A-1p : un bien échangé à la bourse vaut la moyenne de ses contrats du mois ; la règle du stock ne reste que pour les autres
+    if (avg !== null) p = avg;
+    if (avg !== null || (state.avgHist || {})[g]) { state.avgHist = state.avgHist || {}; state.avgHist[g] = [avg, ...(state.avgHist[g] || [])].slice(0, 5); } // pour la tendance sur 4 semaines (page Bourse)
     state.prices[g] = clamp(p, b.floor, b.ceil);
     state.priceInfo[g] = { supply, demand, exportWeek, cover, floor: b.floor, ceil: b.ceil, export: b.export };
   }

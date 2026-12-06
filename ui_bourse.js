@@ -21,17 +21,19 @@ function bourseHtml() {
   }
   if (list.length > 1) html += '<div class="form">' + list.map(x => button('bourse-good', x.name, `data-key="${x.key}" data-good="" ${x === sel ? 'class="small on"' : 'class="small"'}`)).join(' ') + '</div>';
   html += centralesHtml();
+  const bourseAvgCell = g => { const h = (state.avgHist || {})[g]; return h && h[0] != null ? fmt(h[0]) : '—'; };
+  const bourseTrendCell = g => { const h = (state.avgHist || {})[g]; return h && h[0] != null && h[4] != null && h[4] > 0 ? `${fmtSigned((h[0] / h[4] - 1) * 100)} %` : '—'; };
   const week = Object.entries(B.week).filter(([g]) => GOODS[g]).sort((a, b) => (b[1].offerQ + b[1].demandQ) - (a[1].offerQ + a[1].demandQ)).slice(0, BOURSE.topOnPage);
   const act = B.contracts.length, late = B.contracts.filter(c => c.status !== 'valid').length;
   html += `<p><b>${sel.name}</b> : ${fmt(act)} contrat${act > 1 ? 's' : ''} en vigueur${late ? ` (dont ${fmt(late)} en retard)` : ''}, ${fmt(B.signed || 0)} signés depuis l’ouverture, commission encaissée ${sel.d ? fmt(B.commission || 0) : '0 (aucun district pour la recevoir)'}.</p>`;
   if (!week.length) return html + '<p>Aucune annonce cette semaine.</p>';
   const goodSel = ui.bourseGood && GOODS[ui.bourseGood] && String(ui.bourseKey) === String(sel.key) ? ui.bourseGood : week[0][0];
   const q = (g, v) => v > 0.005 ? qtyLabel(g, v) : '—';
-  let left = '<table class="grid"><tr><th>Produit</th><th>Offre / mois</th><th>Demande / mois</th><th>Sous contrat / mois</th><th>Offre sans preneur</th><th>Demande sans preneur</th><th>Prix le plus bas</th><th>Prix le plus haut</th></tr>';
+  let left = '<table class="grid"><tr><th>Produit</th><th>Offre / mois</th><th>Demande / mois</th><th>Sous contrat / mois</th><th>Offre sans preneur</th><th>Demande sans preneur</th><th>Prix le plus bas</th><th>Prix le plus haut</th><th>Moyenne des contrats</th><th>Tendance 4 sem.</th></tr>';
   for (const [g, w] of week) {
     left += `<tr${g === goodSel ? ' class="sel"' : ''}><td>${button('bourse-good', GOODS[g].name, `data-key="${sel.key}" data-good="${g}" class="small"`)}</td><td>${q(g, w.offerQ)}</td><td>${q(g, w.demandQ)}</td><td>${q(g, w.inForceQ)}</td>`
       + `<td class="${w.unmetOfferQ > 0.005 ? 'warn' : ''}">${q(g, w.unmetOfferQ)}</td><td class="${w.unmetDemandQ > 0.005 ? 'warn' : ''}">${q(g, w.unmetDemandQ)}</td>`
-      + `<td>${w.lo === null ? '—' : fmt(w.lo)}</td><td>${w.hi === null ? '—' : fmt(w.hi)}</td></tr>`;
+      + `<td>${w.lo === null ? '—' : fmt(w.lo)}</td><td>${w.hi === null ? '—' : fmt(w.hi)}</td><td>${bourseAvgCell(g)}</td><td>${bourseTrendCell(g)}</td></tr>`;
   }
   left += '</table>';
   const cs = bourseContractsOf(B, goodSel).slice(0, 14);
