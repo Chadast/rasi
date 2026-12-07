@@ -352,6 +352,8 @@ function migrateQuaysV4L1() {
   const names = [];
   for (const P of allPorts()) {
     const n = portQuays(P), before = P.unloadTPerWeek || 0;
+    const lvl = P.level || (P.unloadTPerWeek >= 400 ? 'extended' : P.built ? 'port' : P.jetty ? 'jetty' : 'beach'); // niveau d'avant
+    P.wild = lvl === 'jetty' && n ? 1 : 0; // lot V4-L1 (correction du 7 décembre) : un ancien quai sauvage reste un quai sauvage (60 t)
     setQuays(P, n);
     delete P.level; delete P.jetty;
     if (n) names.push(`${depotById(P.depotId).name} ${fmt(n)} quai${n > 1 ? 's' : ''}`);
@@ -383,7 +385,20 @@ function migrateChantiersAutonomesV4A1b() {
   const n = state.projects.filter(p => p.status === 'active' && p.type !== 'road').length;
   if (n) addLog(`Chantiers : ${fmt(n)} chantier${n > 1 ? 's' : ''} en cours devien${n > 1 ? 'nent' : 't'} acheteur${n > 1 ? 's' : ''} de la bourse, chacun avec son financement ; les chantiers privés n’achètent plus chez les marchands. Ce qui est déjà sur place ou en route reste au chantier.`);
 }
-const SAVE_VERSION = 61; // à augmenter quand la forme de l'état change
+// Lot V4-L1 (correction du 7 décembre 2026) : le quai sauvage revient. Un port que la migration 59 avait converti d'un ancien quai sauvage (son dépôt s'appelle « Quai sauvage … »
+// ou « Plage de débarquement » rebaptisée) redevient un quai sauvage de 60 t ; un quai en bois bâti depuis reste en bois.
+function migrateWildQuaysV4L1() {
+  const names = [];
+  for (const P of allPorts()) {
+    if (P.wild !== undefined) continue;
+    const d = depotById(P.depotId), n = portQuays(P);
+    P.wild = d && /^Quai sauvage/.test(d.name) && n >= 1 ? 1 : 0;
+    setQuays(P, n);
+    if (P.wild) names.push(d.name);
+  }
+  addLog(names.length ? `Ports : le quai sauvage revient (appontement de bois, 60 t par semaine, 2 dockers, ni équipement ni abri). ${names.join(', ')} ${names.length > 1 ? 'redeviennent des quais sauvages' : 'redevient un quai sauvage'} ; les quais en bois bâtis depuis restent en bois.` : 'Ports : le quai sauvage revient (appontement de bois, 60 t par semaine, 2 dockers, ni équipement ni abri) ; aucun de vos quais n’en était un.');
+}
+const SAVE_VERSION = 62; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -467,6 +482,7 @@ function applyState(s) {
   if (fromVersion < 58) migrateChantiersV4A1b(); // lot V4A-1b-chantiers : les chantiers demandent à la bourse
   if (fromVersion < 59) migrateQuaysV4L1(); // lot V4-L1 : les ports par quais
   if (fromVersion < 60) migrateQuayCatsV4L1(); // lot V4-L1 : catégories de quais, droits de stationnement
+  if (fromVersion < 62) migrateWildQuaysV4L1(); // lot V4-L1 (correction) : le quai sauvage revient
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   hover = selected = null;
   ui.project = null;

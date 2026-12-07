@@ -155,7 +155,7 @@ const PORT_VOCATIONS = { mixed: 'Polyvalent', import: 'Import', export: 'Export'
 const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', distrib: 'Distribution', goods: 'Dédié' };
 // Un port grandit par quais (lot V4-L1) : un quai fait 100 m (le nombre de quais d'une case est bornée par sa côte utilisable, coastM ÷ 100 m), débite 150 t
 // par semaine et emploie 1 Q (chef de quai) et 12 N (dockers) ; sans quai, la plage débite 25 t. L'entrepôt du port : 600 t par quai (300 t sans quai).
-const QUAY = { lengthM: 100, tPerWeek: 150, beachT: 25, staff: { Q: 1, N: 12 }, opexMonth: 400, warehouseT: 600, beachWarehouseT: 300 };
+const QUAY = { lengthM: 100, tPerWeek: 150, beachT: 25, wildT: 60, wildStaff: { N: 2 }, wildOpex: 250, staff: { Q: 1, N: 12 }, opexMonth: 400, warehouseT: 600, beachWarehouseT: 300 };
 // Lot V4-L1 : un quai polyvalent prend tout à son débit de base ; un équipement le spécialise dans une catégorie de biens : son débit pour elle monte de `gain`
 // (en part du débit de base), il lui faut `N` dockers de plus ; les autres biens passent au débit de base. L'équipement est un chantier des Transports (le tiers d'un quai en bois).
 // Le bétail et les passagers gardent le quai des voyageurs (BV4-7) ; les biens frais ne s'échangent pas avec l'étranger.

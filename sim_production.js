@@ -126,9 +126,9 @@ function warehouseGrowthRecord(w) {
 }
 // Lot V4-L1 : bâtir un quai de plus sur le port même (en bois ou en pierre) : un chantier des Transports, borné par la côte de la case
 function expandPort(P, kind = 'wood') {
-  const d = depotById(P.depotId), type = kind === 'stone' ? 'port' : 'jetty', tpl = PROJECTS[type];
+  const d = depotById(P.depotId), type = kind === 'stone' ? 'port' : kind === 'wild' ? 'wildQuay' : 'jetty', tpl = PROJECTS[type];
   if (portQuays(P) >= quayLimit(P)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(P))} au plus).`;
-  if (state.projects.some(p => (p.type === 'port' || p.type === 'jetty') && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status))) return 'Un quai est déjà en chantier ici.';
+  if (state.projects.some(p => ['port', 'jetty', 'wildQuay'].includes(p.type) && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status))) return 'Un quai est déjà en chantier ici.';
   const p = newProjectRecord({ type, name: `${tpl.name} : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
     materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
   state.projects.push(p);
@@ -140,7 +140,7 @@ function expandPort(P, kind = 'wood') {
 function equipPort(P, cat) {
   const d = depotById(P.depotId), tpl = PROJECTS.quayGear, c = QUAY_CATS[cat];
   if (!c) return 'Catégorie inconnue.';
-  if (!portQuays(P)) return 'Il faut un quai avant de l’équiper.';
+  if (!(portQuays(P) - portWild(P))) return 'Il faut un quai en bois ou en pierre avant de l’équiper (un quai sauvage ne s’équipe pas).';
   if (!(P.cats || []).some(x => !x)) return 'Tous les quais de ce port sont équipés.';
   if (quayGearBusy(P)) return 'Un équipement est déjà en chantier ici.';
   const p = newProjectRecord({ type: 'quayGear', gear: cat, name: `${tpl.name} (${c.name.toLowerCase()}) : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,

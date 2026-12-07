@@ -193,24 +193,24 @@ function commerceSummary() {
   html += '<h3>Ports</h3><div class="portgrid">';
   for (const P of allPorts()) {
     const d = depotById(P.depotId), n = portQuays(P), lim = quayLimit(P);
-    const busy = state.projects.find(x => (x.type === 'port' || x.type === 'jetty') && x.x === d.x && x.y === d.y && ['active', 'queued'].includes(x.status));
+    const busy = state.projects.find(x => ['port', 'jetty', 'wildQuay'].includes(x.type) && x.x === d.x && x.y === d.y && ['active', 'queued'].includes(x.status));
     const act = busy ? `<small>quai en chantier : ${fmt(busy.progress * 100)} %</small>`
-      : n < lim ? button('expand-port', 'Quai en bois', `data-id="${P.depotId}" data-kind="wood"`) + button('expand-port', 'Quai en pierre', `data-id="${P.depotId}" data-kind="stone"`)
+      : n < lim ? button('expand-port', 'Quai sauvage', `data-id="${P.depotId}" data-kind="wild" title="30 planches, 60 t par semaine, 2 dockers"`) + button('expand-port', 'Quai en bois', `data-id="${P.depotId}" data-kind="wood"`) + button('expand-port', 'Quai en pierre', `data-id="${P.depotId}" data-kind="stone"`)
       : '<small>côte pleine</small>';
     const held = Object.values(state.portHold || {}).filter(h => h.port === P.depotId);
     const heldT = held.reduce((t, h) => t + h.q * GOODS[h.good].tons, 0), heldFees = held.reduce((t, h) => t + h.fees, 0);
     const cap = quayCapacity(P), occ = cap > 0 ? Math.min(1, (P.lastUnloadedT || 0) / cap) : 0;
-    const cats = quayCats(P), free = n - cats.length;
+    const wild = portWild(P), cats = quayCats(P), free = n - wild - cats.length;
     const quayCard = (title, c) => {
-      const cat = c ? QUAY_CATS[c] : null, q = n ? QUAY.tPerWeek + (cat ? QUAY.tPerWeek * cat.gain : 0) : QUAY.beachT;
-      return `<div class="quaycard"><b>${title}</b> · ${cat ? cat.name.toLowerCase() : n ? 'polyvalent' : 'sans quai'}<br>${fmt(q)} t/sem. · ${fmt(occ * 100)} %</div>`;
+      const cat = c && c !== 'wild' ? QUAY_CATS[c] : null, q = c === 'wild' ? QUAY.wildT : n ? QUAY.tPerWeek + (cat ? QUAY.tPerWeek * cat.gain : 0) : QUAY.beachT;
+      return `<div class="quaycard"><b>${title}</b> · ${c === 'wild' ? 'sauvage, sans équipement' : cat ? cat.name.toLowerCase() : n ? 'polyvalent' : 'sans quai'}<br>${fmt(q)} t/sem. · ${fmt(occ * 100)} %</div>`;
     };
     const equip = n && free > 0 && !state.projects.some(x => x.type === 'quayGear' && ['active', 'queued'].includes(x.status) && x.x === d.x && x.y === d.y)
       ? ' <small>Équiper un quai :</small> ' + Object.keys(QUAY_CATS).map(c => button('equip-port', QUAY_CATS[c].name, `data-id="${P.depotId}" data-cat="${c}" title="${QUAY_CATS[c].gear} : +${fmt(QUAY_CATS[c].gain * 100)} % de débit pour ces biens"`)).join('') : '';
     let cardsHtml = n ? '' : quayCard('Plage', null);
-    for (let i = 0; i < n; i++) cardsHtml += quayCard(`Quai ${i + 1}`, (P.cats || [])[i] || null);
+    for (let i = 0; i < n; i++) cardsHtml += i < wild ? quayCard(`Quai ${i + 1}`, 'wild') : quayCard(`Quai ${i + 1}`, (P.cats || [])[i - wild] || null);
     html += `<div class="portcard"><div class="pc-head"><b>${d.name}</b> <small>(${cellName(d)})</small> ${vocationCell(P)}</div>`
-      + `<div class="pc-stats">${fmt(P.lastUnloadedT || 0)} t déchargées sur ${fmt(cap)} t · quais ${fmt(n)} sur ${fmt(lim)} · entretien ${fmt(QUAY.opexMonth * n)} / mois<br>`
+      + `<div class="pc-stats">${fmt(P.lastUnloadedT || 0)} t déchargées sur ${fmt(cap)} t · quais ${fmt(n)} sur ${fmt(lim)} · entretien ${fmt(QUAY.opexMonth * (n - wild) + QUAY.wildOpex * wild)} / mois<br>`
       + `Mouillage : ${anchorageCell(P).replace('<br>', ' · ')} · au quai : ${fmt(heldT)} t laissées${heldFees ? `, droits ${fmt(heldFees)}` : ''} · entrepôt ${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t${P.full ? ' <span class="warn">plein</span>' : ''}</div>`
       + `<div class="pc-quays">${cardsHtml}</div><div class="pc-acts">${act}${busy ? '' : demolishPortBtn(P)}${equip}</div></div>`;
   }

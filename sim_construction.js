@@ -53,7 +53,7 @@ function opexNeed(id) {
   if (o.corps) for (const q in state.corps) m += corpsPayroll(q) * corpsWage(q); // payé au chantier : les seuls appelés
   if (o.offices) m += state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex');
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
-  if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * portQuays(P), 0);
+  if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * (portQuays(P) - portWild(P)) + QUAY.wildOpex * portWild(P), 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
@@ -790,9 +790,10 @@ function gearQuay(p) {
 }
 // Lot V4-L1 : un quai achevé s'ajoute au port de la case (jusqu'à ce que la côte en permette), ou ouvre un port à un quai sur une case qui n'en a pas
 function buildQuay(p, kind) {
-  const d = depotById(p.depotId), what = kind === 'stone' ? 'en pierre' : 'en bois';
+  const d = depotById(p.depotId), what = kind === 'stone' ? 'en pierre' : kind === 'wild' ? 'sauvage' : 'en bois';
   const P = allPorts().find(x => x.depotId === d.id);
   if (P) {
+    if (kind === 'wild') P.wild = portWild(P) + 1;
     setQuays(P, portQuays(P) + 1);
     if (P === state.port && d.name === PORT.name) d.name = `${PORT.builtName} ${cellName(d)}`;
     addLog(`${d.name} : quai ${what} achevé, ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} (${fmt(P.unloadTPerWeek)} t par semaine à quai, entrepôt de ${fmt(capacityOf(d))} t).`);
@@ -803,7 +804,7 @@ function buildQuay(p, kind) {
   d.carts = d.carts || 0;
   d.name = `Port ${cellName(d)}`;
   state.extraPorts = state.extraPorts || [];
-  const NP = { depotId: d.id, quays: 0, unloadTPerWeek: 0, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true };
+  const NP = { depotId: d.id, quays: 0, unloadTPerWeek: 0, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true, wild: kind === 'wild' ? 1 : 0 };
   setQuays(NP, 1);
   state.extraPorts.push(NP);
   addLog(`${d.name} ouvert : un quai ${what}, ${fmt(NP.unloadTPerWeek)} t par semaine. Choisissez sa vocation aux Transports (polyvalent, import, export) et affectez-lui des charrettes.`);

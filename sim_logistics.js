@@ -40,14 +40,19 @@ const isPortDepot = d => allPorts().some(P => P.depotId === d.id);
 // Lot V4-L1 : les quais d'un port (anciennes parties : déduits de l'ancien niveau), la limite de la côte, ce qu'un quai de plus donne
 const portQuays = P => P.quays != null ? P.quays : (P.unloadTPerWeek >= 400 ? 3 : P.built || P.jetty ? 1 : 0);
 const quayLimit = P => { const d = depotById(P.depotId); return Math.max(1, Math.floor(coastM(cellOf(d)) / QUAY.lengthM)); };
-const quayShed = P => portQuays(P) * QUAY_SHEDS.perQuay; // planches par mois des abris du quai
-function setQuays(P, n) { P.quays = n; P.unloadTPerWeek = n ? n * QUAY.tPerWeek : QUAY.beachT; P.built = n >= 1; P.cats = (P.cats || []).slice(0, n); while (P.cats.length < n) P.cats.push(null); }
+const portWild = P => Math.min(P.wild || 0, portQuays(P)); // les quais sauvages du port (60 t, 2 dockers, ni équipement ni abri)
+const quayShed = P => (portQuays(P) - portWild(P)) * QUAY_SHEDS.perQuay; // planches par mois des abris du quai
+function setQuays(P, n) { P.quays = n; P.wild = Math.min(P.wild || 0, n); const reg = n - P.wild; P.unloadTPerWeek = n ? P.wild * QUAY.wildT + reg * QUAY.tPerWeek : QUAY.beachT; P.built = n >= 1; P.cats = (P.cats || []).slice(0, reg); while (P.cats.length < reg) P.cats.push(null); }
 // Lot V4-L1 : les équipements de quai (une catégorie par quai) ; le débit en plus pour une catégorie suit les dockers pourvus comme le quai
 const quayCats = P => (P.cats || []).filter(Boolean);
 const quayGearBusy = P => { const d = depotById(P.depotId); return state.projects.some(p => p.type === 'quayGear' && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status)); };
 function quayBonus(P, c) { const n = quayCats(P).filter(x => x === c).length, r = P.unloadTPerWeek > 0 ? quayCapacity(P) / P.unloadTPerWeek : 0; return n * QUAY.tPerWeek * QUAY_CATS[c].gain * r; }
 // Le droit de déchargement : le coût d'un docker (un chef de quai et douze dockers pour 150 t) plus 10 %, payé par le propriétaire de la marchandise
-const quayFeePerT = () => (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) / WEEKS_PER_MONTH / QUAY.tPerWeek * (1 + PORT_FEES.margin);
+const quayFeePerT = P => {
+  const w = P && portQuays(P) ? portWild(P) : 0, reg = P && portQuays(P) ? portQuays(P) - w : 1; // sans quai : le tarif d'un quai ordinaire
+  const wages = reg * (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) + w * QUAY.wildStaff.N * WAGES.N;
+  return wages / WEEKS_PER_MONTH / (P && portQuays(P) ? P.unloadTPerWeek : QUAY.tPerWeek) * (1 + PORT_FEES.margin);
+};
 // Quai effectif : il faut payer et pourvoir les dockers du Commerce
 const quayCapacity = P => P.unloadTPerWeek * (portQuays(P) === 0 ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
 const nearestPort = (d, list = allPorts()) => list.slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
@@ -134,7 +139,7 @@ const sndStockDepot = () => byDistanceFrom(portDepot(), warehouses().filter(d =>
 const sndWarehouses = () => warehouses().filter(d => { const o = whOwner(d); return o === 'snd' || o === 'port' || o === 'border'; });
 // Capacité et place libre d'un entrepôt (en tonnes)
 const capacityOf = d => { const P = allPorts().find(x => x.depotId === d.id);
-  return P ? (portQuays(P) ? portQuays(P) * QUAY.warehouseT : QUAY.beachWarehouseT) + (d.annexes || 0) * WAREHOUSE.capacityT : (d.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * ((d.level || 1) - 1)); };
+  return P ? (portQuays(P) - portWild(P) ? (portQuays(P) - portWild(P)) * QUAY.warehouseT : QUAY.beachWarehouseT) + (d.annexes || 0) * WAREHOUSE.capacityT : (d.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * ((d.level || 1) - 1)); };
 const stockTons = d => Object.entries(d.stock).reduce((t, [g, q]) => t + (GOODS[g].well ? 0 : Math.max(0, q) * GOODS[g].tons), 0);
 const incomingTons = d => state.transports.filter(o => o.to === d.id).reduce((t, o) => t + o.qty * GOODS[o.good].tons, 0)
   + state.inTransit.filter(x => x.to === d.id && !x.gift).reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
@@ -904,8 +909,8 @@ function unloadAt(P) {
       if (viaQuay) pax -= n;
       else {
         slow -= n; cap -= n * g.tons;
-        flow('quay', n * g.tons * quayFeePerT());
-        if (s.owner === 'state') flow('quayState', n * g.tons * quayFeePerT());
+        flow('quay', n * g.tons * quayFeePerT(P));
+        if (s.owner === 'state') flow('quayState', n * g.tons * quayFeePerT(P));
       }
       arrive(g.migrants, n, cellOf(port), s);
       if (s.qty <= 1e-6) { s.status = 'done'; addLog(`Le navire ${s.name} a fini de décharger.`); }
@@ -928,7 +933,7 @@ function unloadAt(P) {
     cap -= n * g.tons - viaGear;
     if (stored) room -= n * g.tons;
     // Droit de quai, payé par le propriétaire de la cargaison (l'État se le paie à lui-même)
-    const fee = n * g.tons * quayFeePerT(); // lot V4-L1 : coût des dockers plus 10 %
+    const fee = n * g.tons * quayFeePerT(P); // lot V4-L1 : coût des dockers plus 10 %
     flow('quay', fee);
     if (s.owner === 'state') flow('quayState', fee);
     if (s.owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); } // la Société paie son droit de quai
