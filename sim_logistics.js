@@ -186,11 +186,11 @@ const chantierWant = (p, m) => {
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
   // lic : l'entreprise (publique ou privée) dont c'est le besoin ; une importation nouvelle lui demande une licence du Commerce
-  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false, build = false) => {
+  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false) => {
     if (qty <= 0) return;
     cap = cap && !GOODS[good].well && !GOODS[good].fleet; // l'eau du puits n'a pas de prix ni de vendeur : elle garde son chemin
-    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : '') + (build ? ':b' : ''); // le volume à exporter est un besoin à part, jamais importé
-    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy, build };
+    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : ''); // le volume à exporter est un besoin à part, jamais importé
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
     targets.set(k, t);
@@ -199,11 +199,9 @@ function stockTargets() {
   for (const p of state.projects) {
     if (p.status !== 'active' || p.type === 'road' || !p.depotId || p.hold) continue; // un chantier suspendu faute de fonds ne réclame rien
     const d = depotById(p.depotId);
-    const buysAtMerchants = buysAtMarket(p); // une société privée achète ses matériaux chez les marchands (R2) : la logistique ne les lui livre plus
     const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
-    // Lot V4A-1b-chantiers : le chantier demande à la bourse (par la centrale d'achat public) de quoi couvrir ses prochaines semaines de travaux
-    if (!buysAtMerchants) for (const m in p.materials) if (p.materials[m] > 0) add(d, m, chantierWant(p, m), p.id, false, false, lic, true, false, true);
-    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic, !buysAtMerchants); // lot V4A-1c : les camps publics se servent à la centrale d'achat public
+    // Lot V4A-1b-chantiers (refait) : les matériaux du chantier ne sont plus un besoin d'État : il les demande lui-même à la bourse (chantierSpecs, sim_centrales.js)
+    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic, !p.private); // lot V4A-1c : les camps publics se servent à la centrale d'achat public
   }
   // Lot V4A-1b-chantiers : plus de matériaux d'État au port pour les chantiers prévus ni pour le segment suivant d'une piste : un chantier demande à son démarrage
   for (const f of state.facilities) {
@@ -287,7 +285,7 @@ function logistics() {
   const licNeeds = {};  // « entreprise|bien » → ce qui manque, à importer sous licence
   const held = {}; // ce que chaque dépôt doit garder (réserves et besoins sur place) : non exportable, clé « dépôt:bien »
   const targets = stockTargets();
-  state.capTargets = targets.filter(t => t.cap).map(t => ({ depotId: t.depot.id, good: t.good, qty: t.qty, build: t.build })); // lot V4A-1c : ce que la centrale d'achat public livre
+  state.capTargets = targets.filter(t => t.cap).map(t => ({ depotId: t.depot.id, good: t.good, qty: t.qty })); // lot V4A-1c : ce que la centrale d'achat public livre
   for (const t of targets) if (!t.noImport) held[t.depot.id + ':' + t.good] = (held[t.depot.id + ':' + t.good] || 0) + t.qty; // ce qu'on achemine pour l'export reste vendable
   for (const f of state.facilities) if (f.paid) for (const g in f.paid) if (f.paid[g] > 0) held[f.depotId + ':' + g] = (held[f.depotId + ':' + g] || 0) + f.paid[g]; // les intrants payés par contrat restent à leur site
   // lot V4E : le stock des centrales reste à leur entrepôt (freeStockLogi et freeStock le déduisent)

@@ -52,7 +52,7 @@ function bourseHtml() {
 function centralesView() {
   const C = state.centrales;
   if (!C) return [];
-  return Object.keys(C.accts).map(k => {
+  return Object.keys(C.accts).filter(k => !k.startsWith('build:')).map(k => { // les chantiers ont leur ligne à part
     const e = C.accts[k], sites = C.sites.filter(z => z.acct === k), ids = new Set(sites.map(z => z.id));
     const stock = {};
     for (const z of sites) for (const g of new Set([...Object.keys(z.paid), ...Object.keys(z.out || {})])) { const q = ownedBy(z, g); if (q > 0.05) stock[g] = (stock[g] || 0) + q; }
@@ -73,9 +73,10 @@ function centralesHtml() {
   units.demands = state.facilities.filter(f => !f.ruin).reduce((t, f) => t + demandSpecs(f).length, 0);
   let html = '<table class="grid"><tr><th>Acheteur</th><th>Demandes</th><th>Contrats en vigueur</th><th>Sans preneur</th><th>Stock</th><th>Caisse</th><th>Avance du Trésor</th></tr>';
   html += `<tr><td>Unités de production</td><td>${fmt(units.demands)}</td><td>${fmt(units.contracts)}</td><td class="${units.unmet ? 'warn' : ''}">${fmt(units.unmet)}</td><td colspan="3">intrants et outils des sites de l’État et des sociétés</td></tr>`;
-  // lot V4A-1b-chantiers : les chantiers publics et de district demandent leurs matériaux par la centrale d'achat public
-  const bt = (state.capTargets || []).filter(t => t.build), bp = state.projects.filter(p => p.status === 'active' && p.type !== 'road' && !buysAtMarket(p) && !p.hold).length;
-  html += `<tr><td>Chantiers</td><td>${fmt(bt.length)}</td><td colspan="5">${fmt(bp)} chantier${bp > 1 ? 's' : ''} en cours demande${bp > 1 ? 'nt' : ''} ce qu’il lui faut pour ${fmt(LOGISTICS.lotCoverWeeks)} semaines de travaux, par la centrale d’achat public (sa ligne ci-dessous) ; la fiche d’un chantier dit où en est chaque matériau.</td></tr>`;
+  // lot V4A-1b-chantiers : chaque chantier en cours (public, de district, privé) est un acheteur à part ; une ligne pour tous
+  const bs = centralSites().filter(z => z.kind === 'build'), bids = new Set(bs.map(z => z.id)), bu = [];
+  for (const B of allBourses()) for (const u of B.unmet) if (bids.has(u.site)) bu.push(u);
+  html += `<tr><td>Chantiers</td><td>${fmt(bs.reduce((t, z) => t + (z.specs || []).length, 0))}</td><td>${fmt(activeContracts().filter(c => bids.has(c.siteTo)).length)}</td><td class="${bu.length ? 'warn' : ''}">${fmt(bu.length)}</td><td colspan="3">${fmt(bs.length)} chantier${bs.length > 1 ? 's' : ''} en cours : chacun demande ce qu’il lui faut pour ${fmt(LOGISTICS.lotCoverWeeks)} semaines de travaux et le paie sur son financement ; sa fiche dit où en est chaque matériau</td></tr>`;
   for (const x of L) html += `<tr${x.key === ui.bourseCentrale ? ' class="sel"' : ''}><td>${button('bourse-central', x.e.name, `data-key="${x.key}" class="small"`)}</td><td>${fmt(x.demands)}</td><td>${fmt(x.contracts.length)}</td>`
     + `<td class="${x.unmet.length ? 'warn' : ''}">${fmt(x.unmet.length)}</td><td>${stockTxt(x.stock)}</td><td>${fmt(x.e.cash)}</td><td>${fmt(x.e.advance || 0)}</td></tr>`;
   html += '</table>';

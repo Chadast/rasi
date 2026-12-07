@@ -419,20 +419,21 @@ function materialWhere(m, d) {
     seaDay: afloat.length ? Math.min(...afloat.map(s => s.arriveDay)) : null, // null : tout est déjà au mouillage
   };
 }
-// Lot V4A-1b-chantiers : où en est la demande d'un chantier public ou de district à la bourse, pour un matériau.
+// Lot V4A-1b-chantiers : où en est la demande d'un chantier à la bourse, pour un matériau.
 // Rend { want, onSite, road, held, contracts, text } ; text dit pourquoi rien n'arrive quand rien n'arrive.
 function chantierDemand(p, m) {
-  const z = capSite(), d = depotById(p.depotId), w = materialWhere(m, d);
-  const want = chantierWant(p, m), held = z ? Math.max(0, z.paid[m] || 0) : 0;
+  const z = chantierSiteOf(p), d = depotById(p.depotId), w = materialWhere(m, d);
+  const want = chantierWant(p, m), held = z ? ownedBy(z, m) : 0;
   const cs = z ? activeContracts().filter(c => c.siteTo === z.id && c.good === m) : [];
   const flow = cs.reduce((t, c) => t + c.flowMonthly, 0);
   const need = (state.bourseNeeds || []).find(n => z && n.site === z.id && n.good === m);
   let text;
+  const cash = p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity;
   if (p.hold) text = 'chantier suspendu faute de fonds : il ne demande rien';
+  else if (want >= 0.5 && cash <= 0) text = p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien';
   else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
   else if (w.site + w.road >= want - 0.5) text = 'couvert : sur place ou en route';
-  else if (held >= 0.5) text = 'acheté, en entrepôt à la capitale : les charrettes l’apportent';
-  else if (flow > 0.01) text = 'acheté à la bourse, en route vers l’entrepôt de la capitale';
+  else if (flow > 0.01) text = 'acheté à la bourse, en route vers le chantier';
   else if (need) text = need.noBuy ? 'sans vendeur, et le prix du chantier est sous le prix d’importation : la Société n’importe pas' : 'sans vendeur à la bourse : la Société l’importe, en attente du navire';
   else if (!GOODS[m].well && !importableGood(m)) text = 'aucun vendeur à la bourse, et ce bien ne s’importe pas';
   else text = 'demande publiée à la bourse, aucun vendeur ne l’accepte à ce prix';
@@ -454,7 +455,7 @@ function materialChain(m, d, p = null) {
   const stage = w.port >= 0.5 && w.road < 0.5 ? 'country' : w.road >= 0.5 ? 'road' : w.sea >= 0.5 ? 'sea' : 'none';
   // Lot V4A-1r : un dépôt sans place pour le bien ne manque pas d'une commande : le texte dit « dépôt plein »
   const full = stage === 'none' && !!d && (d.warehouse || isPortDepot(d)) && freeSpace(d) < 0.5;
-  if (p && !p.private && stage === 'none' && !full) parts.push(chantierDemand(p, m).text); // lot V4A-1b-chantiers : la demande à la bourse dit pourquoi rien n'arrive
+  if (p && stage === 'none' && !full) parts.push(chantierDemand(p, m).text); // lot V4A-1b-chantiers : la demande à la bourse dit pourquoi rien n'arrive
   return { stage, why, w, full, text: parts.length ? parts.join(' ; ') : full ? `${d.name} plein (${d.warehouse ? whOwnerText(d) : 'stock du site'}) : pas de place pour recevoir ce bien` : 'ni dans le pays ni commandé : il faut commander' };
 }
 // Pourquoi un bien en entrepôt ne vient pas à un dépôt : ce que la logistique a noté quand le besoin est resté sans source,
@@ -554,8 +555,6 @@ function workSites() {
     for (const m in p.materials) {
       if (!(p.materials[m] > 0)) continue; // un matériau demandé à 0 (route empierrée sur une piste : ni bois ni outils) ne freine rien ; sinon 0 ÷ 0
       let fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : d.stock[m] || 0; // la commission en apporte encore : on l'attend
-      // Une société privée achète ses matériaux chez les marchands de matériaux (sinon au comptoir de la Société nationale) : lot R2
-      if (buysAtMarket(p)) fromDepot += materialAvailableNear(cellAt(p.x, p.y), m);
       capOf[m] = (p.consumed[m] + fromDepot + giftOn(p, m)) / p.materials[m];
       matCap = Math.min(matCap, capOf[m]);
     }
@@ -563,7 +562,6 @@ function workSites() {
     if (matCap < Math.min(laborCap, 1) - 1e-9) {
       for (const m in p.materials) {
         if (capOf[m] > matCap + 1e-9) continue;
-        if (buysAtMarket(p)) { blockers.push(`manque ${ofGood(m)} chez les marchands de matériaux et au comptoir de la Société nationale`); continue; }
         const ch = materialChain(m, d, p);
         blockMat.push({ good: m, stage: ch.stage });
         blockers.push(`manque ${ofGood(m)} sur le chantier : ${ch.text}`);
@@ -573,22 +571,19 @@ function workSites() {
     const advanced = next > before + 1e-9;
     for (const m in p.materials) {
       const use = next * p.materials[m] - p.consumed[m];
-      if (buysAtMarket(p) && use <= 1e-9 && p.materials[m] - p.consumed[m] > 1e-6) {
-        // Chantier privé bloqué faute de ce matériau : sa demande de la semaine reste, c'est le signal des marchands de matériaux
-        buyMaterials(cellAt(p.x, p.y), m, 0, 0, Math.min(p.materials[m] - p.consumed[m], privateWeeklyNeed(p, m)));
-      }
       if (use > 0) {
         const gift = Math.min(use, giftOn(p, m)); // livré par la commission : rien à payer
         if (gift > 0) p.gift[m] -= gift;
         const bought = use - gift;
-        const fromDepot = buysAtMarket(p) ? Math.min(bought, d.stock[m] || 0) : bought; // une société privée prend d'abord ce qui est déjà sur le chantier (parties antérieures)
+        const fromDepot = bought;
         d.stock[m] = Math.max(0, (d.stock[m] || 0) - fromDepot); p.consumed[m] += use;
-        gflow(m, buysAtMarket(p) ? 'private' : 'state', use);
+        gflow(m, p.private ? 'private' : 'state', use);
         gflow(m, 'build', use); // la construction : demande projetée des matériaux
-        // Les matériaux sont achetés à leur propriétaire (producteur ou Société de distribution) : par l'État ; une société privée
-        // achète chez les marchands de matériaux du marché de sa case, sinon au comptoir de la Société nationale (+25 %) : lot R2
-        let cost = fromDepot > 1e-9 ? buyGoods(m, fromDepot, d) : 0;
-        if (buysAtMarket(p) && bought - fromDepot > 1e-9) { const need = bought - fromDepot; cost += buyMaterials(cellAt(p.x, p.y), m, need, Infinity, Math.max(need, Math.min(p.materials[m] - p.consumed[m] + use, privateWeeklyNeed(p, m)))).paid; }
+        // Ce que le chantier a acheté à la bourse est à lui et déjà payé (à l'arrivée) : rien à payer à la consommation. Le reste (un stock d'avant, une cargaison d'une
+        // ancienne partie) est acheté à son propriétaire (producteur ou Société de distribution).
+        const z = chantierSiteOf(p), own = z ? Math.min(fromDepot, ownedBy(z, m)) : 0;
+        if (own > 1e-9) { const have = ownedBy(z, m), fromOut = Math.min(own, Math.max(0, z.out[m] || 0)); z.paidCost[m] = Math.max(0, (z.paidCost[m] || 0) * (1 - own / have)); z.out[m] = (z.out[m] || 0) - fromOut; z.paid[m] = Math.max(0, (z.paid[m] || 0) - (own - fromOut)); }
+        let cost = fromDepot - own > 1e-9 ? buyGoods(m, fromDepot - own, d) : 0;
         p.spent += cost;
         payProject(p, cost);
       }

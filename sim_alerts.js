@@ -80,7 +80,7 @@ const projectLabel = p => p.district ? `${(districtById(p.district) || { name: '
 function blockedWorksAlerts(add) {
   const mat = {}, other = {};
   for (const p of state.projects) {
-    if (p.type === 'road' || p.status !== 'active' || p.working || p.hold || buysAtMarket(p) || !p.blockMat) continue; // sans blockMat : partie chargée, la prochaine semaine le dira
+    if (p.type === 'road' || p.status !== 'active' || p.working || p.hold || !p.blockMat) continue; // sans blockMat : partie chargée, la prochaine semaine le dira
     const goods = [...new Set((p.blockMat || []).map(x => x.good))];
     for (const g of goods) (mat[g] = mat[g] || []).push(p);
     const rest = p.blockers.filter(b => !b.startsWith('manque ')).map(b => b.split(' : ')[0].split(' (')[0]);
@@ -139,7 +139,7 @@ function computeAlerts() {
     }
   }
   for (const p of state.projects) {
-    if (p.status !== 'active' || p.type === 'road' || buysAtMarket(p)) continue; // un chantier privé achète chez les marchands (R2)
+    if (p.status !== 'active' || p.type === 'road') continue;
     const weeks = Math.max(1, projectPlan(p).minWeeks || 1);
     for (const m in p.materials) {
       const left = p.materials[m] - (p.consumed[m] || 0);

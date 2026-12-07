@@ -377,7 +377,15 @@ function migrateQuayCatsV4L1() {
   state.portHold = {};
   addLog(`Ports : chaque quai peut être équipé pour une catégorie de biens (vrac, empilé, bois, liquides, sacs, caisses). Le déchargement est facturé au propriétaire de la cargaison au coût des dockers plus ${fmt(PORT_FEES.margin * 100)} % ; une marchandise laissée au port paie ${fmt(PORT_FEES.storagePerTWeek)} par tonne et par semaine après ${fmt(PORT_FEES.storageFreeWeeks)} semaines, et ${fmt(PORT_FEES.liquidateWeeks)} semaines plus tard elle est vendue à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix, le produit revenant au port.`);
 }
-const SAVE_VERSION = 60; // à augmenter quand la forme de l'état change
+// Lot V4A-1b-chantiers (refait) : chaque chantier en cours (public, de district, privé) est son propre acheteur de la bourse, à son dépôt. La centrale d'achat public ne lui livre plus rien,
+// les chantiers privés n'achètent plus chez les marchands. Ce qui est déjà au dépôt d'un chantier ou en route pour lui reste à lui et se paie à la consommation comme avant ; ses demandes
+// reprennent à la bourse dès la semaine suivante (les sites des chantiers se créent d'eux-mêmes).
+function migrateChantiersAutonomesV4A1b() {
+  state.capTargets = (state.capTargets || []).filter(t => !t.build);
+  const n = state.projects.filter(p => p.status === 'active' && p.type !== 'road').length;
+  if (n) addLog(`Chantiers : ${fmt(n)} chantier${n > 1 ? 's' : ''} en cours devien${n > 1 ? 'nent' : 't'} acheteur${n > 1 ? 's' : ''} de la bourse, chacun avec son financement ; les chantiers privés n’achètent plus chez les marchands. Ce qui est déjà sur place ou en route reste au chantier.`);
+}
+const SAVE_VERSION = 61; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -462,6 +470,7 @@ function applyState(s) {
   if (fromVersion < 58) migrateChantiersV4A1b(); // lot V4A-1b-chantiers : les chantiers demandent à la bourse
   if (fromVersion < 59) migrateQuaysV4L1(); // lot V4-L1 : les ports par quais
   if (fromVersion < 60) migrateQuayCatsV4L1(); // lot V4-L1 : catégories de quais, droits de stationnement
+  if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   hover = selected = null;
   ui.project = null;
   cancelPick();
