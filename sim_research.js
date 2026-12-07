@@ -284,7 +284,7 @@ function equipWeek(f, ent, d) {
   const total = siteEquipTools(f);
   if (total <= 0) { f.equipHave = 1; return; }
   const h = equipHave(f), wear = equipWearMonth(f) / WEEKS_PER_MONTH, want = wear + (1 - h) * total;
-  const reserve = 2 * Object.values(f.workers || {}).reduce((t, n) => t + n, 0) * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH; // les outils des ouvriers passent d'abord : 2 semaines gardées
+  const reserve = ENTERPRISE.toolBufferWeeks * Object.values(f.workers || {}).reduce((t, n) => t + n, 0) * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH; // les outils des ouvriers passent d'abord : la réserve de 4 semaines (toolBufferWeeks) est gardée
   const used = Math.min(want, Math.max(0, inputStock(f, 'tools', d) - reserve));
   if (used > 0) { d.stock.tools = (d.stock.tools || 0) - used; useInput(f, ent, 'tools', used, 'wear', d); }
   f.equipHave = Math.max(0, Math.min(1, h + (used - wear) / total));
