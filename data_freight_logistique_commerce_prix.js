@@ -156,7 +156,7 @@ const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', distrib: 'Distribution', good
 // par semaine et emploie 1 Q (chef de quai) et 12 N (dockers) ; sans quai, la plage débite 25 t. L'entrepôt du port : 600 t par quai (300 t sans quai).
 const QUAY = { lengthM: 100, tPerWeek: 150, beachT: 25, wildT: 60, wildStaff: { N: 2 }, wildOpex: 250, staff: { Q: 1, N: 12 }, opexMonth: 400, warehouseT: 600, beachWarehouseT: 300 };
 // L'autorité portuaire (une entreprise publique) agrandit son port elle-même : quai utilisé à 80 % pendant 8 semaines de suite, elle bâtit un quai
-// en bois à ses frais (la tutelle avance si sa caisse ne suffit pas), dans la limite de la côte (7 décembre 2026, décision de l'auteur)
+// en bois sur ses recettes, quand sa caisse couvre le chantier (sans avance de la tutelle), dans la limite de la côte (7 décembre 2026, décision de l'auteur)
 const PORT_EXPAND = { growFill: 0.8, growWeeks: 8, kind: 'wood' };
 // Lot V4-L1 : un quai polyvalent prend tout à son débit de base ; un équipement le spécialise dans une catégorie de biens : son débit pour elle monte de `gain`
 // (en part du débit de base), il lui faut `N` dockers de plus ; les autres biens passent au débit de base. L'équipement est un chantier des Transports (le tiers d'un quai en bois).

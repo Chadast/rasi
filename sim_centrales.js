@@ -282,11 +282,19 @@ const warehouseOwnerKey = d => { const o = whOwner(d); return o === 'port' ? (al
 // L'agrandissement des entrepôts à propriétaire (centrales, y compris de ville, Société, réserve) : plein à 80 % pendant 8 semaines de suite,
 // le propriétaire en fait agrandir un niveau, à ses frais (sa caisse ; à découvert, le Trésor lui avance)
 // L'autorité portuaire agrandit son port : un quai de plus quand le sien tourne à PORT_EXPAND.growFill depuis growWeeks semaines (P.quayUse,
-// calculé chaque semaine dans sim_alerts.js) ; un seul chantier de quai à la fois, dans la limite de la côte ; sur la caisse du port (expandPort)
+// calculé chaque semaine dans sim_alerts.js), si sa caisse couvre le chantier ; un seul chantier de quai à la fois, dans la limite de la côte (expandPort)
+// Le coût attendu d'un quai (matériaux au prix du marché, main-d'œuvre au salaire) : ce que la caisse du port doit couvrir avant de lancer
+function portQuayCost(kind) {
+  const tpl = PROJECTS[kind === 'stone' ? 'port' : kind === 'wild' ? 'wildQuay' : 'jetty'];
+  return Object.entries(tpl.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0)
+    + Object.entries(tpl.labor).reduce((t, [k, l]) => t + l.monthMen * WAGES[k], 0);
+}
 function quaysGrowWeek() {
   for (const P of allPorts()) {
     P.fillWeeks = (P.quayUse || 0) >= PORT_EXPAND.growFill ? (P.fillWeeks || 0) + 1 : 0;
     if (P.fillWeeks < PORT_EXPAND.growWeeks) continue;
+    const a = centralState().accts['port:' + P.depotId], cost = portQuayCost(PORT_EXPAND.kind);
+    if (!a || a.cash < cost) continue; // une entreprise publique bâtit sur ses recettes : elle attend d'avoir de quoi payer
     P.fillWeeks = 0; // en cas de refus (côte pleine, quai déjà en chantier), on retente dans 8 semaines
     const err = expandPort(P, PORT_EXPAND.kind);
     if (!err) addLog(`${depotById(P.depotId).name} : l’autorité portuaire bâtit un quai de plus à ses frais, son quai tourne à ${fmt(PORT_EXPAND.growFill * 100)} % depuis ${fmt(PORT_EXPAND.growWeeks)} semaines.`);
