@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 07/12/2026 — Nettoyage : une fonction morte de la bourse (`takeFromSeller`) retirée ; la partie jouée est identique.
 - 07/12/2026 — Une autorité portuaire par port (caisse, droits de quai, liquidations) ; quais et entrepôts se bâtissent sur la caisse de leur propriétaire, le Trésor avance si elle manque ; l’entrepôt quitte le catalogue de l’État.
 - 07/12/2026 — Le poste juxtaposé est une entité à caisse : personnel, dédouanement au coût plus 10 %, droits d’attente et saisie comme au port, fiche dans la table des Routes.
 - 07/12/2026 — Les indépendants revendent de nouveau leur surplus de vivres aux commerçants de vivres, au prix du marché.

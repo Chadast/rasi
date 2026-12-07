@@ -163,18 +163,6 @@ function sellerDepots(ent, g) {
   return out.sort((a, b) => b.free - a.free);
 }
 const sellerOnHand = (ent, g) => Math.min(Math.max(0, ent.unsold[g] || 0), sellerDepots(ent, g).reduce((t, x) => t + x.free, 0));
-// Sort du stock des sites du producteur la quantité achetée (au plus ce qu'ils ont) ; rend ce qui est sorti
-function takeFromSeller(ent, g, qty) {
-  let left = Math.min(qty, Math.max(0, ent.unsold[g] || 0)), got = 0;
-  for (const x of sellerDepots(ent, g)) {
-    if (left <= 1e-9) break;
-    const k = Math.min(left, x.free);
-    if (k <= 1e-9) continue;
-    x.d.stock[g] -= k; left -= k; got += k;
-    // la propriété par site se recale en début de semaine (siteOwnSync)
-  }
-  return got;
-}
 // Le prix maximal d'une demande (lot V4A-1p : chacun fixe son prix). La borne : pour une société privée, le prix au-delà duquel la marge du site devient
 // négative (prix de vente de son bien, moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique :
 // 2 fois le prix du bien ; la centrale d'achat public : la parité import (le Trésor paie) ; la centrale d'export a un prix fixe (le prix du contrat moins sa marge).
