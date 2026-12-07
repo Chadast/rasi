@@ -188,11 +188,11 @@ const TRANSPORT = { startCarts: 25, cartTons: 1, driverWageMonth: WAGES.N };
 // les autres biens (tonnes, milliers de briques…) jamais par moins d'une unité. La fraction reste sur place : une caisse entamée se consomme sur le site.
 const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes'];
 // Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).
-// Le gain des routes vient surtout de la charge et de la régularité.
+// Le gain des routes vient surtout de la charge et de la régularité. Charges relevées de 50 % le 7 décembre 2026 (décision de l'auteur) : le charroi rendait le bien plus cher que lui-même sur 5 à 15 km.
 const CART_SURFACE = {
-  offroad: { name: 'hors piste',      speed: 0.4, load: 0.5 },  // ~12 km par jour, sur terrain plat
-  track:   { name: 'piste',           speed: 0.7, load: 1 },    // ~20 km par jour
-  paved:   { name: 'route empierrée', speed: 0.9, load: 1.5 },  // ~27 km par jour, praticable toute l'année
+  offroad: { name: 'hors piste',      speed: 0.4, load: 0.75 },  // ~12 km par jour, sur terrain plat
+  track:   { name: 'piste',           speed: 0.7, load: 1.5 },    // ~20 km par jour
+  paved:   { name: 'route empierrée', speed: 0.9, load: 2.25 },  // ~27 km par jour, praticable toute l'année
 };
 // Lot V4-L2 : une charrette = un carrosse et 2 bœufs dressés ; son coût d'un jour de route se recalcule sur les prix (cartCosts, sim_logistics.js) :
 // charretier, ration des bœufs (1 sac de vivres par bœuf et par mois, la pâture est comprise), bouviers (un pour 10 bœufs), usure du carrosse et des bœufs.
