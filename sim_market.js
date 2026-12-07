@@ -269,7 +269,13 @@ function merchantWeek(x, m) {
     if (!PRIO.includes(g)) want = Math.min(want, room / GOODS[g].tons);
     if (want <= 1e-6) continue;
     // Lot V4-CV : son ordre va à la centrale de sa ville, qui livre clés en main au coût rendu plus 2 % ; plus aucun achat hors de la bourse
-    const z = villeSiteOf(m), buy = z ? villeOrder(z, x, g, want) : { q: 0, value: 0 }, got = buy.q, value = buy.value;
+    // Le surplus des indépendants (vivres) : seuls acteurs hors bourse, ils le vendent directement aux commerçants de vivres, au prix du marché, payé par le commerçant
+    let indepGot = 0, indepValue = 0;
+    if (g === 'food' && state.indepSurplus > 1e-6) {
+      const k = Math.min(want, state.indepSurplus, x.cash / Math.max(1e-9, marketPrice('food')));
+      if (k > 1e-9) { state.indepSurplus -= k; state.indepSold = (state.indepSold || 0) + k; x.cash -= k * marketPrice('food'); toHH('indep', k * marketPrice('food')); gflow('food', 'indep', k); indepGot = k; indepValue = k * marketPrice('food'); }
+    }
+    const z = villeSiteOf(m), buy = z && want - indepGot > 1e-6 ? villeOrder(z, x, g, want - indepGot) : { q: 0, value: 0 }, got = buy.q + indepGot, value = buy.value + indepValue;
     const sm = (m.supplyWeek = m.supplyWeek || {})[g] = (m.supplyWeek || {})[g] || { requested: 0, delivered: 0, unfilled: 0 };
     sm.requested += want; sm.delivered += got; sm.unfilled += Math.max(0, want - got);
     if (got < want - 1e-6 && x.cash < (want - got) * villeUnitPrice(z, g) && servableGood(g)) cashLimited = true;
