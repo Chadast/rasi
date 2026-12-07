@@ -254,8 +254,6 @@ function migrateCartsR2f() {
   state.snt.plan = state.snt.plan || [];
   addLog(`${NATIONAL_TRANSPORT.name} : elle achète désormais ses charrettes au besoin (celles qu’il faut pour écouler en ${NATIONAL_TRANSPORT.clearWeeks} semaines ce qui attend), dans la limite de sa caisse.`);
 }
-// Lot R2c : les chantiers publics commandaient leurs matériaux par lots ; depuis le lot V4A-1b-chantiers ils les demandent à la bourse (migrateChantiersV4A1b)
-function migrateLotsR2c() {}
 // Lot R2g : un navire déjà au mouillage reçoit le jour du chargement comme jour de mouillage (pas de surestaries pour le passé)
 function migrateAnchorageR2g() {
   for (const sh of state.ships) if (sh.status === 'anchor' && sh.anchorDay == null) sh.anchorDay = state.day;
@@ -354,6 +352,8 @@ function migrateQuaysV4L1() {
   const names = [];
   for (const P of allPorts()) {
     const n = portQuays(P), before = P.unloadTPerWeek || 0;
+    const lvl = P.level || (P.unloadTPerWeek >= 400 ? 'extended' : P.built ? 'port' : P.jetty ? 'jetty' : 'beach'); // niveau d'avant
+    P.wild = lvl === 'jetty' && n ? 1 : 0; // lot V4-L1 (correction du 7 décembre) : un ancien quai sauvage reste un quai sauvage (60 t)
     setQuays(P, n);
     delete P.level; delete P.jetty;
     if (n) names.push(`${depotById(P.depotId).name} ${fmt(n)} quai${n > 1 ? 's' : ''}`);
@@ -377,7 +377,36 @@ function migrateQuayCatsV4L1() {
   state.portHold = {};
   addLog(`Ports : chaque quai peut être équipé pour une catégorie de biens (vrac, empilé, bois, liquides, sacs, caisses). Le déchargement est facturé au propriétaire de la cargaison au coût des dockers plus ${fmt(PORT_FEES.margin * 100)} % ; une marchandise laissée au port paie ${fmt(PORT_FEES.storagePerTWeek)} par tonne et par semaine après ${fmt(PORT_FEES.storageFreeWeeks)} semaines, et ${fmt(PORT_FEES.liquidateWeeks)} semaines plus tard elle est vendue à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix, le produit revenant au port.`);
 }
-const SAVE_VERSION = 60; // à augmenter quand la forme de l'état change
+// Lot V4A-1b-chantiers (refait) : chaque chantier en cours (public, de district, privé) est son propre acheteur de la bourse, à son dépôt. La centrale d'achat public ne lui livre plus rien,
+// les chantiers privés n'achètent plus chez les marchands. Ce qui est déjà au dépôt d'un chantier ou en route pour lui reste à lui et se paie à la consommation comme avant ; ses demandes
+// reprennent à la bourse dès la semaine suivante (les sites des chantiers se créent d'eux-mêmes).
+function migrateChantiersAutonomesV4A1b() {
+  state.capTargets = (state.capTargets || []).filter(t => !t.build);
+  const n = state.projects.filter(p => p.status === 'active' && p.type !== 'road').length;
+  if (n) addLog(`Chantiers : ${fmt(n)} chantier${n > 1 ? 's' : ''} en cours devien${n > 1 ? 'nent' : 't'} acheteur${n > 1 ? 's' : ''} de la bourse, chacun avec son financement ; les chantiers privés n’achètent plus chez les marchands. Ce qui est déjà sur place ou en route reste au chantier.`);
+}
+// Lot V4-L1 (correction du 7 décembre 2026) : le quai sauvage revient. Un port que la migration 59 avait converti d'un ancien quai sauvage (son dépôt s'appelle « Quai sauvage … »
+// ou « Plage de débarquement » rebaptisée) redevient un quai sauvage de 60 t ; un quai en bois bâti depuis reste en bois.
+function migrateWildQuaysV4L1() {
+  const names = [];
+  for (const P of allPorts()) {
+    if (P.wild !== undefined) continue;
+    const d = depotById(P.depotId), n = portQuays(P);
+    P.wild = d && /^Quai sauvage/.test(d.name) && n >= 1 ? 1 : 0;
+    setQuays(P, n);
+    if (P.wild) names.push(d.name);
+  }
+  addLog(names.length ? `Ports : le quai sauvage revient (appontement de bois, 60 t par semaine, 2 dockers, ni équipement ni abri). ${names.join(', ')} ${names.length > 1 ? 'redeviennent des quais sauvages' : 'redevient un quai sauvage'} ; les quais en bois bâtis depuis restent en bois.` : 'Ports : le quai sauvage revient (appontement de bois, 60 t par semaine, 2 dockers, ni équipement ni abri) ; aucun de vos quais n’en était un.');
+}
+// Lot V4-B6 : tout échange de biens passe par la bourse. Les ranchs qui attendaient leur cheptel de départ le demandent à la bourse (la commande directe à la Société disparaît) ;
+// ce que les chantiers avaient commandé « hors bourse » (state.lotWeek) n'existe plus.
+function migrateToutParLaBourseV4B6() {
+  delete state.lotWeek;
+  let n = 0;
+  for (const f of state.facilities) if (f.herdOrder && !f.herdOrder.arrived) { f.herdOrder.shipped = true; f.herdOrder.why = null; n++; }
+  addLog(`Bourse : plus aucun échange de biens hors de la bourse (sauf la vente au détail des commerçants et le transport)${n ? ` ; ${n > 1 ? n + ' ranchs demandent' : 'un ranch demande'} leur cheptel de départ à la bourse` : ''}.`);
+}
+const SAVE_VERSION = 63; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -430,7 +459,6 @@ function applyState(s) {
   migrateEndowmentR9a();
   if (fromVersion < 34) migrateHqHealthDefenseR9a();
   if (fromVersion < 35) migrateCartsR2f();
-  if (fromVersion < 36) migrateLotsR2c();
   if (fromVersion < 37) migrateAnchorageR2g();
   if (fromVersion < 38) migratePricesR10();
   if (fromVersion < 41) migrateEntOwnWorksR14b();
@@ -462,6 +490,9 @@ function applyState(s) {
   if (fromVersion < 58) migrateChantiersV4A1b(); // lot V4A-1b-chantiers : les chantiers demandent à la bourse
   if (fromVersion < 59) migrateQuaysV4L1(); // lot V4-L1 : les ports par quais
   if (fromVersion < 60) migrateQuayCatsV4L1(); // lot V4-L1 : catégories de quais, droits de stationnement
+  if (fromVersion < 62) migrateWildQuaysV4L1(); // lot V4-L1 (correction) : le quai sauvage revient
+  if (fromVersion < 63) migrateToutParLaBourseV4B6(); // lot V4-B6
+  if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   hover = selected = null;
   ui.project = null;
   cancelPick();

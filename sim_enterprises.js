@@ -140,8 +140,9 @@ function payDividends() {
   for (const x of state.firms) x.monthMargin = (x.monthMargin || 0) + margin(x.week);
   // Le bénéfice de la Société compte toutes ses charges : ventes − coût des ventes − déchargement − surestaries − charroi − cabotage (ce que son livre a ajouté cette semaine)
   { const b = state.snd.book || {}, charges = (b.quay || 0) + (b.demurrage || 0) + (b.transport || 0) + (b.cabotage || 0);
-    state.snd.monthMargin += state.snd.week.sales - state.snd.week.cogs - (state.snd.chargesSeen == null ? 0 : Math.max(0, charges - state.snd.chargesSeen));
-    state.snd.chargesSeen = charges; }
+    const delta = state.snd.chargesSeen == null ? 0 : Math.max(0, charges - state.snd.chargesSeen);
+    state.snd.monthMargin += state.snd.week.sales - state.snd.week.cogs - delta;
+    state.snd.chargesSeen = charges; state.snd.chargesRoll = [delta, ...(state.snd.chargesRoll || [])].slice(0, 4); }
   const m = gameDate().getUTCMonth();
   if (m === state.month) return;
   state.month = m;
@@ -384,7 +385,7 @@ function enterpriseTotals() {
   }
   if (state.snd) out.snd = { name: DISTRIBUTION.name, good: null, output: null, sales: state.snd.cum.sales || 0, costs: state.snd.cum.cogs || 0, invest: 0,
     dividends: state.snd.dividends || 0, cash: state.snd.cash || 0, staff: null, sites: null };
-  if (state.snt) out.snt = { name: NATIONAL_TRANSPORT.name, good: null, output: null, sales: state.snt.cum.revenue || 0, costs: state.snt.cum.wages || 0, invest: state.snt.cum.carts || 0,
+  if (state.snt) out.snt = { name: NATIONAL_TRANSPORT.name, good: null, output: null, sales: state.snt.cum.revenue || 0, costs: (state.snt.cum.wages || 0) + (state.snt.cum.feed || 0), invest: state.snt.cum.carts || 0,
     dividends: state.snt.dividends || 0, cash: state.snt.cash || 0, staff: cartsInService(), sites: null };
   return out;
 }
@@ -745,6 +746,8 @@ function sndImportRule(g) {
   if (regimeOf(g) === 'closed') { R.blocked = 'importation fermée (politique commerciale)'; return; }
   let qty = need;
   if (regimeOf(g) === 'capped') qty = Math.min(qty, Math.floor(capLeft(g)));
+  { const unit = Math.max(1e-9, importQuote(g, 1, b.route).cost), afford = Math.floor(Math.max(0, snd.cash) / unit); // lot « manque de capital » : ce que la caisse a empêché de commander, en quantité et en valeur
+    if (afford < qty) { R.cashShort = qty - afford; R.cashShortValue = (qty - afford) * unit; } }
   qty = Math.min(qty, Math.floor(Math.max(0, snd.cash) / Math.max(1e-9, importQuote(g, 1, b.route).cost)));
   if (!(qty > 0) || qty * GOODS[g].importPrice < TRADERS.minImportValue) { R.blocked = qty > 0 ? 'commande trop petite : elle attend que l’écart grandisse' : 'caisse de la Société insuffisante'; return; }
   const err = placeImport(g, qty, true, 'snd', b.route, null, ROUTES[b.route].mode === 'sea' ? b.entry.id : null, { forTraders: true });

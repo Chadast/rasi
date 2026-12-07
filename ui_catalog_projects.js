@@ -63,7 +63,10 @@ function buildingSpecs(type) {
     out.push(`<b>Agrandissement</b> : +${fmt(EXPAND.perLevel * 100)} % de postes par niveau, sans plafond (terre libre de la case)${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' (selon la taille du gisement)' : ''}`);
     if (ENTERPRISES[eff.facility]) out.push(`<b>Exploitant</b> : ${ENTERPRISES[eff.facility].name}, avec sa propre trésorerie`);
   }
-  if (eff.quay) {
+  if (eff.quay === 'wild') {
+    out.push(`<b>Déchargement</b> : ${fmt(QUAY.wildT)} t par semaine (plage : ${fmt(QUAY.beachT)} t) ; il compte pour un quai dans la limite de la côte, sans équipement ni abri`);
+    out.push(`<b>Fonctionnement</b> : ${fmt(QUAY.wildOpex)} par mois (Transports), ${crewText(QUAY.wildStaff)} de dockers`);
+  } else if (eff.quay) {
     out.push(`<b>Déchargement</b> : ${fmt(QUAY.tPerWeek)} t par semaine et par quai de ${fmt(QUAY.lengthM)} m (plage : ${fmt(QUAY.beachT)} t) ; la côte de la case borne le nombre de quais`);
     out.push(`<b>Entrepôt du port</b> : ${fmt(QUAY.warehouseT)} t par quai ; plein, les navires attendent au mouillage`);
     out.push(`<b>Fonctionnement</b> : ${fmt(QUAY.opexMonth)} par mois (Transports), ${crewText(QUAY.staff)} de dockers et d’entretien par quai`);

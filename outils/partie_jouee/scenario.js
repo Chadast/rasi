@@ -47,7 +47,7 @@
     { // 1
       titre: 'Bureau des ingénieurs, puis l’entrepôt', action: 'Bâtir le Bureau des ingénieurs (siège des Travaux publics), tout premier bâtiment, le 1er janvier 1860, puis un entrepôt près du port en deuxième chantier, puis un quai sauvage en troisième.',
       attendu: 'Bureau des ingénieurs achevé avant le 30 avril 1860, entrepôt et quai sauvage commandés', limite: J(1860, 4, 30),
-      go() { pj.t1 = [{ type: 'hqWorks' }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[0] }, { type: 'jetty', cell: () => candidats('jetty').filter(c => travelDays(homeCell(), c) > 1)[0] || candidats('jetty')[1] }]; essayer(pj.t1); return resume(pj.t1); }, // lot R2g : puis un quai sauvage, comme l'auteur
+      go() { pj.t1 = [{ type: 'hqWorks' }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[0] }, { type: 'wildQuay', cell: () => candidats('wildQuay').filter(c => travelDays(homeCell(), c) > 1)[0] || candidats('wildQuay')[1] }]; essayer(pj.t1); return resume(pj.t1); }, // lot R2g : puis un quai sauvage, comme l'auteur
       encore() { essayer(pj.t1); },
       fait: () => tousFinis([pj.t1[0]]) && tousLances(pj.t1), obs: () => resume(pj.t1),
     },
@@ -87,7 +87,7 @@
       go() {
         const hq = ['hqFinance', 'hqInterior', 'hqTransport', 'hqHoldings', 'hqIndustry', 'hqMines', 'hqAgriculture', 'hqResearch', 'hqHealth', 'hqDefense', 'dispensary'];
         pj.t5 = [...hq, 'cadastre', 'civil', 'police', 'outpost'].map(type => ({ type }));
-        pj.t5.push({ type: 'jetty', cell: () => candidats('jetty')[0] }, { type: 'jetty', cell: () => candidats('jetty').filter(c => travelDays(homeCell(), c) > 1)[0] || candidats('jetty')[1] });
+        pj.t5.push({ type: 'wildQuay', cell: () => candidats('wildQuay')[0] }, { type: 'wildQuay', cell: () => candidats('wildQuay').filter(c => travelDays(homeCell(), c) > 1)[0] || candidats('wildQuay')[1] });
         pj.t5.push({ type: 'road' }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[4] }, { type: 'warehouse', cell: () => candidats('warehouse', [state.landing])[6] });
         essayer(pj.t5); return resume(pj.t5);
       },
@@ -155,6 +155,8 @@
   }
 
   // ---------- Ce que l'auteur fait dès que le jeu le permet, quelle que soit l'étape ----------
+  const VIVRES = { sacs: 500 };                  // test court terme : commande spéciale de vivres en janvier 1860
+  const FERMES = 3;                              // fermes vivrières lancées en 1860 (une couvre 7 à 17 t par mois, le besoin est d'environ 11 t)
   const OUTILS = { special: 100, mensuel: 20 }; // caisses d'outils : commande spéciale, puis fourniture régulière par mois
   const QUOTA = { N: 0, Q: 40 };                 // contractuels de Visiwani par an : des Q seulement, comme l'auteur (patch des contractuels, lot R2e)
   const Q_BASE = 10;                              // cible de Q du corps avant l'arrivée des contractuels
@@ -175,6 +177,33 @@
         PJ.ligne(etape, { action: `Relever la cible de Q du corps : ${avant} → ${voulu}`, attendu: `${voulu} Q voulus (${Q_BASE} + ${Math.floor(state.groups.contract.actives.Q || 0)} contractuels Q)`, observe: `${state.corps.Q} voulus, ${corpsHired('Q')} inscrits, ${corpsAtWork('Q')} au travail`, ok: state.corps.Q === voulu });
       }
     }
+    // Test court terme (7 décembre 2026) : le joueur passe une commande spéciale de 500 sacs de vivres dès qu'il le peut (dès janvier 1860), puis lance des fermes vivrières
+    if (!pj.cmdVivres && state.day % 7 === 0) {
+      ui.spGood = 'food'; ui.spQty = VIVRES.sacs;
+      const t = PJ.clic('special-order');
+      const nav = state.ships.find(x => x.good === 'food' && x.qty >= VIVRES.sacs - 1 && x.owner !== 'private' && x.orderDay === state.day);
+      pj.essaisVivres = (pj.essaisVivres || 0) + 1;
+      if (nav) { pj.cmdVivres = { jour: state.day, ship: nav.id, qty: nav.qty, route: nav.route }; PJ.ligne(etape, { action: `Commande spéciale de ${VIVRES.sacs} sacs de vivres (le ${dateTxt()}, essai ${pj.essaisVivres})`, attendu: 'commande passée', observe: t || 'passée', ok: true }); }
+      else if (/pénurie/.test(t || '') && (pj.recap || 0) < 8 && state.day >= (pj.recapJour || 0)) { // le joueur recapitalise la Société (avance du Trésor) puis recommande
+        const r = PJ.clic('recapitalize'); pj.recap = (pj.recap || 0) + 1; pj.recapJour = state.day + 7;
+        PJ.ligne(etape, { action: `Recapitaliser la Société avant la commande de vivres (${pj.recap}re fois)`, attendu: 'caisse relevée', observe: `${t} ; ${r || 'fait'} ; caisse ${fmt(state.snd.cash)}`, ok: true });
+      }
+      else if (pj.essaisVivres === 1 || pj.essaisVivres % 13 === 0) PJ.ligne(etape, { action: `Commande spéciale de ${VIVRES.sacs} sacs de vivres (essai ${pj.essaisVivres})`, attendu: 'commande passée', observe: t || 'refusée', ok: false });
+    }
+    // le Bureau du commerce passe en tête dès qu'il est commandé (la commande spéciale l'exige), les fermes viennent juste derrière, une fois le Bureau des ingénieurs fini
+    const hqC = pj.t3 && pj.t3.find(t => t.type === 'hqCommerce');
+    if (hqC && hqC.p && !hqC.enTete && ['queued', 'active'].includes(hqC.p.status)) { for (let i = 0; i < 60 && worksOrder()[0] !== hqC.p; i++) PJ.clic('prio-up', { id: hqC.p.id }); hqC.enTete = true; }
+    // L'alerte « manque de capital » du Commerce : le joueur recapitalise du montant proposé, puis classe la recommandation
+    if (state.day % 7 === 0) {
+      const r = (state.recs || []).find(x => x.key === 'sndcapital' && x.act);
+      if (r) {
+        const cash0 = state.snd.cash, montant = r.act.amount, t = PJ.clic('recapitalize', { amount: montant });
+        pj.recaps = pj.recaps || []; pj.recaps.push({ jour: state.day, voulu: montant, verse: Math.round(state.snd.cash - cash0) });
+        PJ.ligne(etape, { action: `Alerte « manque de capital » : recapitaliser la Société de ${fmt(montant)}`, attendu: 'caisse relevée', observe: `${t || 'fait'} ; caisse ${fmt(cash0)} → ${fmt(state.snd.cash)}`, ok: state.snd.cash > cash0 });
+        PJ.clic('rec-done', { id: r.id, outcome: 'suivie' });
+      }
+    }
+    if (state.day % 7 === 0 && !pj.fermesLancees && hqBuilt('commerce') && pj.t1 && pj.t1[0].p && pj.t1[0].p.status === 'done') fermes(); // les fermes viennent avec la commande spéciale : le Bureau du commerce d'abord
     // Commande spéciale d'outils dès que le Commerce a son siège
     if (!pj.cmdOutils && hqBuilt('commerce') && state.day % 7 === 0) {
       ui.spGood = 'tools'; ui.spQty = OUTILS.special;
@@ -194,6 +223,49 @@
         const t = PJ.clic('launch-mission');
         const m = state.missions[state.missions.length - 1];
         if (m && m.country === 'bahari' && m.mandate.good === 'tools' && !m.seen) { m.seen = true; pj.mOutils = { id: m.id }; PJ.ligne(etape, { action: `Mission vers Bahari : acheter ${OUTILS.mensuel} caisses d’outils par mois`, attendu: 'mission partie', observe: t || 'partie', ok: true }); }
+      }
+    }
+  }
+
+  // Fermes vivrières : commandées dès que le jeu le permet, placées en tête de la file, matériaux manquants commandés à la main comme le ferait un joueur
+  function fermes() {
+    pj.fermes = pj.fermes || [];
+    while (pj.fermes.length < FERMES) pj.fermes.push({ type: 'farm', cell: () => candidats('farm', pj.fermes.filter(t => t.p).map(t => ({ x: t.p.x, y: t.p.y })))[0] || null, jours: [], blocs: {}, sortie: [], deb: null });
+    essayer(pj.fermes);
+    for (const t of pj.fermes) if (t.p && !t.cmd) { t.cmd = state.day; PJ.ligne(PJ.etapeCourante || 1, { action: `Ferme vivrière commandée : ${nomChantier(t.p)}`, attendu: 'commandée', observe: `le ${dateTxt()}`, ok: true }); }
+    for (const t of pj.fermes) if (t.p && !t.enTete && ['queued', 'active'].includes(t.p.status)) {
+      const hqC = pj.t3 && pj.t3.find(x => x.type === 'hqCommerce');
+      for (let i = 0; i < 60 && worksOrder()[0] !== t.p && !(hqC && hqC.p && worksOrder()[0] === hqC.p && hqC.p.status !== 'done'); i++) PJ.clic('prio-up', { id: t.p.id });
+      t.enTete = true;
+    }
+    if (pj.fermes.every(t => t.p)) pj.fermesLancees = true;
+  }
+  // Chaque semaine : suivi des fermes, déblocage de ce qui manque, production après ouverture
+  function suiviFermes() {
+    if (!pj.fermes) return;
+    const mois = dateOf(state.day).getUTCMonth(), debutMois = dateOf(state.day).getUTCDate() <= 7;
+    for (const t of pj.fermes) {
+      if (!t.p) continue;
+      const p = t.p, b = (p.blockers && p.blockers[0]) || (p.status === 'active' ? '' : p.status);
+      if (p.status !== 'done' && b) t.blocs[b] = (t.blocs[b] || 0) + 1;
+      if (p.status === 'active' && !t.lance) t.lance = state.day;
+      if (p.status === 'done' && !t.ouverture) t.ouverture = p.endDay;
+      // un joueur commande à la main ce qui manque (outils, planches) quand le chantier attend un matériau
+      if (['queued', 'active'].includes(p.status) && state.day % 14 === 0) for (const m in p.materials) {
+        const reste = Math.ceil(p.materials[m] - (p.consumed[m] || 0));
+        if (reste <= 0 || !/mat|manque|attend|stock/i.test(b || '') || !GOODS[m]) continue;
+        if (state.ships.some(x => x.good === m && x.status !== 'done' && x.owner !== 'private')) continue;
+        if (!hqBuilt('commerce')) continue;
+        ui.spGood = m; ui.spQty = reste; const r = PJ.clic('special-order');
+        PJ.ligne(PJ.etapeCourante || 1, { action: `Commande spéciale de ${reste} ${GOODS[m].name.toLowerCase()} pour la ferme de ${cellName(cellAt(p.x, p.y))}`, attendu: 'commande passée', observe: r || 'passée', ok: true });
+        t.blocs['commande spéciale de ' + GOODS[m].name.toLowerCase()] = state.day;
+      }
+      if (debutMois && state.day % 28 < 7 && p.status !== 'done') PJ.ligne(PJ.etapeCourante || 1, { type: 'chantier', action: `Suivi mensuel de la ferme de ${cellName(cellAt(p.x, p.y))}`, attendu: 'avance', observe: `${p.status}, ${fmt(p.progress * 100)} % ; ouvriers ${JSON.stringify(p.workers)} ; ${b || 'rien ne bloque'}`, ok: p.status !== 'queued' || (t.blocs[b] || 0) < 8 });
+      if (p.status === 'done') {
+        const f = state.facilities.find(x => x.type === 'farm' && x.x === p.x && x.y === p.y);
+        const an = dateOf(state.day).getUTCFullYear();
+        if (f && (an === 1861 || an === 1862)) t.sortie.push(f.lastOutput || 0);
+        if (f) t.fac = f;
       }
     }
   }
@@ -260,6 +332,15 @@
 
   // ---------- Chaque semaine : achèvements des chantiers du scénario et recrutement du corps ----------
   function chaqueSemaine(s) {
+    suiviFermes();
+    // les 500 sacs : le navire, son arrivée au quai, puis les vivres achetés par les ménages
+    if (pj.cmdVivres) {
+      const V = pj.cmdVivres, nav = state.ships.find(x => x.id === V.ship);
+      V.serie = V.serie || [];
+      if (nav && !V.arrive && nav.status === 'anchor') V.arrive = state.day;
+      if ((!nav || nav.status === 'done') && !V.fini) V.fini = state.day;
+      V.serie.push([state.day, Math.round((state.hh.supply || {}).farmT * 100) / 100, Math.round(state.hh.coverage * 100)]);
+    }
     for (const p of state.projects) {
       if (!projets.has(p.id) || p.status !== 'done' || rapportes.has(p.id)) continue;
       rapportes.add(p.id);
@@ -278,6 +359,20 @@
   }
 
   function finir() {
+    { const R = pj.recaps || [], tot = R.reduce((t, x) => t + x.verse, 0);
+      PJ.ligne(PJ.etapeCourante, { type: 'chantier', action: 'Recapitalisations de la Société (alerte « manque de capital »)', attendu: 'faites quand l’alerte paraît', observe: `${R.length} versements, ${fmt(tot)} au total : ${R.map(x => dateTxt(x.jour) + ' ' + fmt(x.verse)).join(' ; ') || 'aucun'}`, ok: true }); }
+    if (pj.cmdVivres) {
+      const V = pj.cmdVivres, an = V.serie.filter(x => x[0] >= (V.fini || V.arrive || 0)), avant = V.serie.filter(x => x[0] < (V.arrive || 0)).slice(-8);
+      const somme = l => l.reduce((t, x) => t + x[1], 0);
+      PJ.ligne(PJ.etapeCourante, { type: 'chantier', action: `Les ${VIVRES.sacs} sacs de vivres`, attendu: 'arrivés jusqu’aux ménages',
+        observe: `commandés le ${dateTxt(V.jour)} (${fmt(V.qty)} sacs) ; au mouillage le ${V.arrive ? dateTxt(V.arrive) : 'jamais'} ; déchargés le ${V.fini ? dateTxt(V.fini) : 'jamais'} ; vivres achetés par les ménages dans les 12 semaines suivantes : ${fmt(somme(an.slice(0, 12)))} t (8 semaines avant : ${fmt(somme(avant))} t), couverture ${an.slice(0, 12).map(x => x[2]).join('/')} %`, ok: !!V.fini });
+    } else PJ.ligne(PJ.etapeCourante, { type: 'chantier', action: `Les ${VIVRES.sacs} sacs de vivres`, attendu: 'commande passée', observe: `jamais passée (${pj.essaisVivres || 0} essais)`, ok: false });
+    for (const t of pj.fermes || []) {
+      const bl = Object.entries(t.blocs).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k} (${n})`).join(' ; ');
+      const sem = t.sortie.length, moy = sem ? t.sortie.reduce((a, b) => a + b, 0) / sem : 0;
+      PJ.ligne(PJ.etapeCourante, { type: 'chantier', action: `Ferme vivrière ${t.p ? cellName(cellAt(t.p.x, t.p.y)) : '(jamais commandée : ' + t.err + ')'}`, attendu: 'ouverte en 1860',
+        observe: t.p ? `commandée le ${dateTxt(t.cmd)}, lancée le ${t.lance ? dateTxt(t.lance) : 'jamais'}, ouverte le ${t.ouverture ? dateTxt(t.ouverture) : 'jamais'} ; blocages : ${bl || 'aucun'} ; production en 1861-62 : ${fmt(moy)} t par semaine en moyenne sur ${sem} semaines` : t.err, ok: !!t.ouverture });
+    }
     for (const e of etapes) if (!e.cloturee && etapes.indexOf(e) <= courant) cloturer(e, !!e.fait());
     // les chantiers du scénario jamais finis
     for (const p of state.projects) if (projets.has(p.id) && p.status !== 'done') {

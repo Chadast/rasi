@@ -33,6 +33,17 @@ const PROJECTS = {
     labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
     effect: { quay: 'stone' },
   },
+  // Le quai sauvage (la solution intermédiaire de l'auteur, rendu le 7 décembre 2026) : un appontement de bois, 60 t par semaine, 2 dockers ; il compte pour un quai dans la limite de côte
+  wildQuay: {
+    cat: 'ports',
+    name: 'Quai sauvage',
+    ministry: 'transport',
+    description: 'Appontement de bois sur pilotis, sans maçonnerie : 60 t par semaine au lieu de 25 sur la plage, pour un dixième du prix d’un port. Sur la plage du débarquement, le premier quai sauvage remplace les 25 t de la plage ; ailleurs sur la côte, il ouvre un petit point d’arrivée. Il compte pour un quai dans la limite de la côte, ne s’équipe pas, et un quai en bois ou en pierre peut s’y ajouter.',
+    site: 'coast', repeatable: true,
+    materials: { sawnWood: 30, tools: 5 },
+    labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 2, max: 2 } },
+    effect: { quay: 'wild' },
+  },
   // Lot V4-L1 : l'équipement d'un quai (une catégorie de biens, au choix à la commande) : le tiers d'un quai en bois
   quayGear: {
     cat: 'ports',

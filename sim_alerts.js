@@ -80,7 +80,7 @@ const projectLabel = p => p.district ? `${(districtById(p.district) || { name: '
 function blockedWorksAlerts(add) {
   const mat = {}, other = {};
   for (const p of state.projects) {
-    if (p.type === 'road' || p.status !== 'active' || p.working || p.hold || buysAtMarket(p) || !p.blockMat) continue; // sans blockMat : partie chargée, la prochaine semaine le dira
+    if (p.type === 'road' || p.status !== 'active' || p.working || p.hold || !p.blockMat) continue; // sans blockMat : partie chargée, la prochaine semaine le dira
     const goods = [...new Set((p.blockMat || []).map(x => x.good))];
     for (const g of goods) (mat[g] = mat[g] || []).push(p);
     const rest = p.blockers.filter(b => !b.startsWith('manque ')).map(b => b.split(' : ')[0].split(' (')[0]);
@@ -139,7 +139,7 @@ function computeAlerts() {
     }
   }
   for (const p of state.projects) {
-    if (p.status !== 'active' || p.type === 'road' || buysAtMarket(p)) continue; // un chantier privé achète chez les marchands (R2)
+    if (p.status !== 'active' || p.type === 'road') continue;
     const weeks = Math.max(1, projectPlan(p).minWeeks || 1);
     for (const m in p.materials) {
       const left = p.materials[m] - (p.consumed[m] || 0);
@@ -179,7 +179,7 @@ function computeAlerts() {
   { const owe = {}, weeksLeft = Math.max(0, (30.44 - dom) / 7);
     for (const c of state.contracts) { const left = requiredVolume(c) - (c.monthDelivered || 0); if (left > 0.5) (owe[c.good] = owe[c.good] || []).push([c, left]); }
     for (const g in owe) {
-      const left = owe[g].reduce((t, [, l]) => t + l, 0), can = stockOwners(g).prod + sndOldStock(g) + localOutput(g) * weeksLeft;
+      const left = owe[g].reduce((t, [, l]) => t + l, 0), can = stockOwners(g).prod + localOutput(g) * weeksLeft;
       if (can >= left) continue;
       for (const [c, l] of owe[g]) if (!A.some(a => a.key === 'late:' + c.id))
         add('risk:' + c.id, 1, `Contrat en danger : ${MARKETS[c.partner].name} attend encore ${cargo(g, l)} ce mois-ci ; le pays n’en aura que ${cargo(g, can)} (invendus des producteurs et production d’ici la fin du mois${owe[g].length > 1 ? ', pour tous les contrats de ce bien' : ''}). Pénalité si le volume manque.`, goTo('commerce', 'Contrats'), { id: 'risk', noun: 'contrats en danger', name: MARKETS[c.partner].name });
@@ -270,7 +270,7 @@ function marketAlerts() {
     // Une file qui attend dans une zone pleine : il faut l'extension de cette zone (10 boutiques ou 2 dépôts)
     for (const [q, used, total, zone, ext] of [[m.shopQueue || [], placesUsedShops(m), m.shops || 0, 'boutiques', 'Extension de marché (10 boutiques)'], [m.depotQueue || [], placesUsedDepots(m), m.depots || 0, 'dépôts', 'Extension de marché (2 dépôts)']])
       if (q.length && used >= total && !districtOf(marketCell(m))) out.push({ key: 'mfull:' + zone + ':' + m.key, level: 1, text: `${marketName(m)} : zone des ${zone} pleine, ${fmt(q.length)} candidat${q.length > 1 ? 's' : ''} en file d’attente (bâtir « ${ext} »).`, go: goTo('construction'), grp: { id: 'mfull:' + zone, noun: `zones de ${zone} pleines, avec des candidats en file`, name: marketName(m) } });
-    if (!merchantsAt(m).length && (marketCell(m).pop || 0) > 0) out.push({ key: 'mnone:' + m.key, level: 1, text: `${marketName(m)} sans commerçant${placesTotal(m) ? '' : ' ni place aménagée'} : la Société nationale y tient un comptoir de dépannage (+${fmt((MARKET.rushRelief - 1) * 100)} %).`, go: goTo('commerce', 'Marché intérieur'), grp: { id: 'mnone', noun: 'marchés sans commerçant (comptoir de dépannage de la Société nationale)', name: marketName(m) } });
+    if (!merchantsAt(m).length && (marketCell(m).pop || 0) > 0) out.push({ key: 'mnone:' + m.key, level: 1, text: `${marketName(m)} sans commerçant${placesTotal(m) ? '' : ' ni place aménagée'} : les ménages n’y achètent rien tant qu’un commerçant ne s’y installe pas.`, go: goTo('commerce', 'Marché intérieur'), grp: { id: 'mnone', noun: 'marchés sans commerçant', name: marketName(m) } });
   }
   return out;
 }

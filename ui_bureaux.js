@@ -253,6 +253,12 @@ function urgentMissionsHtml() {
   return html + '</table>';
 }
 // Une alerte : un lien qui mène là où l'on agit, et « masquer un mois »
+// Le bouton « Recapitaliser de X » (la Société manque de capital) : si le Trésor n'a pas X, il propose ce qu'il peut verser et le dit
+function recapitalizeButton(amount) {
+  const room = Math.max(0, Math.floor(spendableCapital()));
+  return room >= amount ? button('recapitalize', `Recapitaliser de ${fmt(amount)}`, `data-amount="${amount}" class="small"`)
+    : button('recapitalize', `Recapitaliser de ${fmt(room)}`, `data-amount="${amount}" class="small" title="Il en faudrait ${fmt(amount)} : le Trésor ne peut verser que ${fmt(room)}"`) + ` <small class="warn">le Trésor ne peut pas verser ${fmt(amount)}</small>`;
+}
 function alertLink(a) {
   const g = a.go || {};
   const attrs = Object.entries({ id: g.id, sec: g.sec, sub: g.sub, page: g.page, good: g.good, qty: g.qty }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
@@ -266,7 +272,7 @@ function recCardHtml(r, full = false) {
   const first = (r.text.match(/^.*?\.(\s|$)/) || [r.text])[0]; // la première phrase, au plus 160 signes
   const summary = first.length > 160 ? first.slice(0, 150).replace(/\s\S*$/, '') + '…' : first;
   const text = full ? `<p>${r.text}</p>` : `<p>${summary}</p>`;
-  const foot = `${alertLink({ text: 'Y aller', go: r.go })} ${button('rec-done', 'Suivie', `data-id="${r.id}" data-outcome="suivie" class="small"`)} ${button('rec-done', 'Classer', `data-id="${r.id}" data-outcome="classée" class="small"`)}`;
+  const foot = `${r.act ? recapitalizeButton(r.act.amount) + ' ' : ''}${alertLink({ text: 'Y aller', go: r.go })} ${button('rec-done', 'Suivie', `data-id="${r.id}" data-outcome="suivie" class="small"`)} ${button('rec-done', 'Classer', `data-id="${r.id}" data-outcome="classée" class="small"`)}`;
   const card = catalogCard('rec:' + r.id, head, text, foot, full);
   return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="rec:${r.id}" title="Cliquer pour lire la recommandation en entier">`);
 }
@@ -276,15 +282,6 @@ function recsLineHtml(ministry) {
   if (!R.length) return '';
   const unread = R.filter(r => r.status === 'new').length;
   return `<p>${fmt(R.length)} recommandation${R.length > 1 ? 's' : ''} de ce ministère${unread ? ` (${fmt(unread)} à lire)` : ''}, lue${R.length > 1 ? 's' : ''} au parapheur du Gouverneur ${button('para-open', 'Ouvrir le parapheur', 'class="small"')}</p>`;
-}
-// Les recommandations de tous les ministres, au Gouverneur
-function recsHtml(ministry) {
-  const all = ministry === null, R = (state.recs || []).filter(r => all || r.ministry === ministry);
-  let html = `<h3>Recommandations${all ? ' des ministres' : ''}</h3>`;
-  if (!R.length) return html + note('Aucune recommandation pour l’instant.');
-  const unread = R.filter(r => r.status === 'new').length;
-  if (unread) html += `<p>${button('rec-read', 'Tout marquer comme lu', all ? '' : `data-ministry="${ministry}"`)}</p>`;
-  return html + '<div class="catalog recs">' + R.map(r => recCardHtml(r)).join('') + '</div>';
 }
 function alertsHtml() {
   const al = computeAlerts();
@@ -307,13 +304,6 @@ function licenseContext(g) {
   const stock = nationalStock(g) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
   const prod = goodMonth(g).prod;
   return `${cargo(g, stock)} en stock${prod >= 0.5 ? `, ${cargo(g, prod)} produits par mois` : ''}`;
-}
-// Les licences d'importation en attente (Commerce), à trancher aussi depuis le bureau du Gouverneur
-function governorLicensesHtml() {
-  const L = (state.licenses || []).filter(l => l.status === 'pending');
-  if (!L.length) return '';
-  const value = L.reduce((t, l) => t + importQuote(l.good, l.qty).cost, 0);
-  return `<p><b>${fmt(L.length)} licence${L.length > 1 ? 's' : ''} d’importation en attente au Commerce</b> (${L.map(l => GOODS[l.good].name.toLowerCase()).filter((x, i, a) => a.indexOf(x) === i).join(', ')} ; ${fmt(value)} de sortie d’or). ${goBtn('Trancher au Commerce', 'commerce', 'Importations', 'Licences d’importation')}</p>`;
 }
 // Le bureau du Gouverneur (lot BV4-5) : sous la bannière, cinq pages dans cet ordre : Parapheur, Alertes, Mandat, Journal officiel, Archives
 function governorSummary() {

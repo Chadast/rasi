@@ -45,7 +45,7 @@ function contractPartsDelivery(x) {
   detail += row('Acheminement', `<small>${contractTrack(c)}</small>`);
   detail += row('Renégociation', `<small>${x.renegotiation}</small>`);
   detail += row('Pour honorer', `<small>${needsText(g, c.monthly)}</small>`);
-  detail += '</table>' + note(`Partent à l’export le stock invendu des producteurs, puis le vieux stock de la ${DISTRIBUTION.name} (gardé plus de ${fmt(DISTRIBUTION.oldStockWeeks)} semaines).`);
+  detail += '</table>' + note(`Partent à l’export les biens que la centrale d’export a achetés à la bourse.`);
   return { head, short, detail, foot: button('end-contract', 'Résilier', `data-id="${c.id}" class="small"`) };
 }
 // Achat (fournisseur trouvé par une mission) : une cargaison par mois, commandée par la Société nationale
@@ -157,7 +157,7 @@ function commerceSummary() {
     const stockValue = Object.entries(snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (snd.avg[g] || marketPrice(g)), 0);
     const short = Object.entries(state.importBlocked || {}).filter(([, e]) => /pénurie/.test(e));
     html += `<h3>${DISTRIBUTION.name}</h3><p>Trésorerie <b class="${snd.cash < 1000 ? 'warn' : ''}">${fmt(snd.cash)}</b>${snd.advance > 0 ? ` <small class="warn">(avance du Trésor : ${fmt(snd.advance)})</small>` : ''} · stocks ${fmt(stockValue)} · ventes ${fmt(snd.week.sales * m)} / mois. `
-      + `${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)} ${button('open-enterprise', 'Fiche de la Société', 'data-type="snd"')}</p>`;
+      + `${(() => { const N = sndCapitalNeed(); return N ? recapitalizeButton(N.amount) + ' ' : ''; })()}${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)} ${button('open-enterprise', 'Fiche de la Société', 'data-type="snd"')}</p>`;
     if (short.length) html += `<p class="warn">Pénurie : ${short.map(([g]) => GOODS[g].name.toLowerCase()).join(', ')} ne peuvent pas être importés, faute de trésorerie de la Société.</p>`;
     html += note(`Elle importe ce que l’État commande et ce qui manque sous les réserves des entrepôts (seuils minimaux), détient les stocks du port et des entrepôts, et les revend au coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} % : aux chantiers de l’État, aux entreprises publiques, aux sociétés privées. Sans trésorerie, elle n’importe plus. Les commerçants gardent les biens de consommation des ménages.`);
   }
@@ -193,24 +193,24 @@ function commerceSummary() {
   html += '<h3>Ports</h3><div class="portgrid">';
   for (const P of allPorts()) {
     const d = depotById(P.depotId), n = portQuays(P), lim = quayLimit(P);
-    const busy = state.projects.find(x => (x.type === 'port' || x.type === 'jetty') && x.x === d.x && x.y === d.y && ['active', 'queued'].includes(x.status));
+    const busy = state.projects.find(x => ['port', 'jetty', 'wildQuay'].includes(x.type) && x.x === d.x && x.y === d.y && ['active', 'queued'].includes(x.status));
     const act = busy ? `<small>quai en chantier : ${fmt(busy.progress * 100)} %</small>`
-      : n < lim ? button('expand-port', 'Quai en bois', `data-id="${P.depotId}" data-kind="wood"`) + button('expand-port', 'Quai en pierre', `data-id="${P.depotId}" data-kind="stone"`)
+      : n < lim ? button('expand-port', 'Quai sauvage', `data-id="${P.depotId}" data-kind="wild" title="30 planches, 60 t par semaine, 2 dockers"`) + button('expand-port', 'Quai en bois', `data-id="${P.depotId}" data-kind="wood"`) + button('expand-port', 'Quai en pierre', `data-id="${P.depotId}" data-kind="stone"`)
       : '<small>côte pleine</small>';
     const held = Object.values(state.portHold || {}).filter(h => h.port === P.depotId);
     const heldT = held.reduce((t, h) => t + h.q * GOODS[h.good].tons, 0), heldFees = held.reduce((t, h) => t + h.fees, 0);
     const cap = quayCapacity(P), occ = cap > 0 ? Math.min(1, (P.lastUnloadedT || 0) / cap) : 0;
-    const cats = quayCats(P), free = n - cats.length;
+    const wild = portWild(P), cats = quayCats(P), free = n - wild - cats.length;
     const quayCard = (title, c) => {
-      const cat = c ? QUAY_CATS[c] : null, q = n ? QUAY.tPerWeek + (cat ? QUAY.tPerWeek * cat.gain : 0) : QUAY.beachT;
-      return `<div class="quaycard"><b>${title}</b> · ${cat ? cat.name.toLowerCase() : n ? 'polyvalent' : 'sans quai'}<br>${fmt(q)} t/sem. · ${fmt(occ * 100)} %</div>`;
+      const cat = c && c !== 'wild' ? QUAY_CATS[c] : null, q = c === 'wild' ? QUAY.wildT : n ? QUAY.tPerWeek + (cat ? QUAY.tPerWeek * cat.gain : 0) : QUAY.beachT;
+      return `<div class="quaycard"><b>${title}</b> · ${c === 'wild' ? 'sauvage, sans équipement' : cat ? cat.name.toLowerCase() : n ? 'polyvalent' : 'sans quai'}<br>${fmt(q)} t/sem. · ${fmt(occ * 100)} %</div>`;
     };
     const equip = n && free > 0 && !state.projects.some(x => x.type === 'quayGear' && ['active', 'queued'].includes(x.status) && x.x === d.x && x.y === d.y)
       ? ' <small>Équiper un quai :</small> ' + Object.keys(QUAY_CATS).map(c => button('equip-port', QUAY_CATS[c].name, `data-id="${P.depotId}" data-cat="${c}" title="${QUAY_CATS[c].gear} : +${fmt(QUAY_CATS[c].gain * 100)} % de débit pour ces biens"`)).join('') : '';
     let cardsHtml = n ? '' : quayCard('Plage', null);
-    for (let i = 0; i < n; i++) cardsHtml += quayCard(`Quai ${i + 1}`, (P.cats || [])[i] || null);
+    for (let i = 0; i < n; i++) cardsHtml += i < wild ? quayCard(`Quai ${i + 1}`, 'wild') : quayCard(`Quai ${i + 1}`, (P.cats || [])[i - wild] || null);
     html += `<div class="portcard"><div class="pc-head"><b>${d.name}</b> <small>(${cellName(d)})</small> ${vocationCell(P)}</div>`
-      + `<div class="pc-stats">${fmt(P.lastUnloadedT || 0)} t déchargées sur ${fmt(cap)} t · quais ${fmt(n)} sur ${fmt(lim)} · entretien ${fmt(QUAY.opexMonth * n)} / mois<br>`
+      + `<div class="pc-stats">${fmt(P.lastUnloadedT || 0)} t déchargées sur ${fmt(cap)} t · quais ${fmt(n)} sur ${fmt(lim)} · entretien ${fmt(QUAY.opexMonth * (n - wild) + QUAY.wildOpex * wild)} / mois<br>`
       + `Mouillage : ${anchorageCell(P).replace('<br>', ' · ')} · au quai : ${fmt(heldT)} t laissées${heldFees ? `, droits ${fmt(heldFees)}` : ''} · entrepôt ${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t${P.full ? ' <span class="warn">plein</span>' : ''}</div>`
       + `<div class="pc-quays">${cardsHtml}</div><div class="pc-acts">${act}${busy ? '' : demolishPortBtn(P)}${equip}</div></div>`;
   }

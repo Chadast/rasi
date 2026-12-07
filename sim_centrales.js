@@ -31,6 +31,8 @@ function centralSite(id, kind, acct, name, depot) {
 const ownedBy = (z, g) => Math.max(0, z.paid[g] || 0) + Math.max(0, z.out[g] || 0);
 const centralPaidStock = g => centralSites().reduce((t, z) => t + ownedBy(z, g), 0);
 const capSite = () => centralSites().find(s => s.kind === 'cap') || null;
+// Lot V4A-1b-chantiers (refait) : chaque chantier en cours (public, de district ou privé) est un acheteur de la bourse à son dépôt, avec son site, son numéro et sa propre caisse
+const chantierSiteOf = p => centralSites().find(s => s.kind === 'build' && s.project === p.id) || null;
 // L'entrepôt de la capitale (le dépôt le plus proche du débarquement qui est un entrepôt), sinon le dépôt du port
 // Lot V4E : son entrepôt est celui que le jeu lui a attribué (le premier bâti à la capitale) ; sans lui, le port en transit
 function capitalDepot() {
@@ -71,7 +73,7 @@ function capSpecs() {
   const z = centralSite(-1, 'cap', 'cap', CENTRALES.capName, capitalDepot());
   const T = {};
   for (const t of state.capTargets || []) if (GOODS[t.good] && !GOODS[t.good].well && !GOODS[t.good].fleet) {
-    // La centrale ne demande que ce qui manque : la cible de chaque dépôt (chantier, camp, atelier) moins ce qu'il a et ce qui arrive
+    // La centrale ne demande que ce qui manque : la cible de chaque dépôt (camp, atelier) moins ce qu'il a et ce qui arrive
     const d = depotById(t.depotId);
     T[t.good] = (T[t.good] || 0) + (d ? Math.max(0, t.qty - (d.stock[t.good] || 0) - incomingTo(d, t.good)) : t.qty);
   }
@@ -79,6 +81,49 @@ function capSpecs() {
   for (const g in T) T[g] = Math.max(0, T[g] - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0)); // moins ce que la centrale détient déjà (en entrepôt ou en route)
   z.specs = Object.entries(T).filter(([, q]) => q > 0.05).map(([g, q]) => ({ g, flowMonthly: q, T: q, kind: 'inputs' }));
   z.bids = {}; // son prix maximal se fixe à la bourse comme celui de tout acheteur (bidPrice, V4A-1p) : départ le double du prix du bien, borne la parité import
+}
+// Les chantiers : un site par chantier en cours, au dépôt du chantier. Il demande, matériau par matériau, de quoi couvrir les LOGISTICS.lotCoverWeeks prochaines semaines
+// de son calendrier (chantierWant), moins ce qu'il a déjà sur place et en route. Un chantier suspendu ne demande rien. Un chantier de district ou privé ne signe pas plus que sa caisse ;
+// l'État est tenu par le plafond des Travaux publics (le chantier se suspend, sim_finance.js). Le prix maximal de chacun se fixe à la bourse (bidPrice) : borne la parité import.
+function chantierSpecs() {
+  for (const p of state.projects) {
+    if (p.status !== 'active' || p.type === 'road' || !p.depotId || !p.materials) continue;
+    const d = depotById(p.depotId);
+    if (!d) continue;
+    const z = centralSite(-(30000000 + p.id), 'build', 'build:' + p.id, 'Chantier ' + p.name, d);
+    z.project = p.id; z.specs = []; z.bids = {};
+    if (p.hold) continue;
+    const T = {};
+    for (const m in p.materials) {
+      if (!(p.materials[m] > 0) || !GOODS[m] || GOODS[m].well || GOODS[m].fleet) continue;
+      const q = Math.max(0, chantierWant(p, m) - (d.stock[m] || 0) - incomingTo(d, m));
+      if (q > 0.05) T[m] = q;
+    }
+    // Lot V4-B3 : les vivres du camp s'achètent à la bourse comme les matériaux, par le chantier (plus de centrale d'achat public ni d'achat de repli)
+    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) {
+      if (!GOODS[g] || GOODS[g].well) continue;
+      const q = Math.max(0, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1) - Math.min(d.stock[g] || 0, ownedBy(z, g)) - incomingTo(d, g));
+      if (q > 0.05) T[g] = (T[g] || 0) + q;
+    }
+    const value = Object.entries(T).reduce((t, [g, q]) => t + q * marketPrice(g), 0);
+    const cash = p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity; // ce que son financement couvre
+    const k = value > 0 && cash < value ? Math.max(0, cash) / value : 1;
+    z.specs = Object.entries(T).filter(([, q]) => q * k > 0.05).map(([g, q]) => ({ g, flowMonthly: q * k, T: q * k, kind: 'inputs' }));
+  }
+}
+// Un chantier fini ou abandonné rend ses marchandises (déjà payées, elles restent au dépôt) et ferme son site quand plus aucun contrat ne l'attend
+function chantiersRelease() {
+  const C = centralState();
+  C.sites = C.sites.filter(z => {
+    if (z.kind !== 'build') return true;
+    const p = projectById(z.project);
+    if (p && p.status === 'active') return true;
+    z.paid = {}; z.paidCost = {}; z.out = {}; z.specs = [];
+    const a = C.accts[z.acct];
+    if (activeContracts().some(c => c.siteTo === z.id) || (a && (a.advance > 0 || a.cash < -1e-6))) return true;
+    delete C.accts[z.acct];
+    return false;
+  });
 }
 // Centrale d'export : pour chaque contrat ou accord en vigueur, un débit mensuel demandé au port d'où part le bien ; le prix maximal est le prix de
 // vente moins sa marge de 2 % ; un contrat que ce prix, transport retiré, n'attire aucun vendeur reste sans preneur (écran Bourse)
@@ -119,8 +164,10 @@ function exportSpecs() {
 function centralsPrepare() {
   if (!state.snd) return;
   capSpecs();
+  chantierSpecs();
   exportSpecs();
   villeSpecs();
+  reserveSpecs();
 }
 // Les demandes des centrales entrent dans les annonces de la bourse (même forme que celles d'un établissement)
 function centralDemands(bourses, used, demands) {
@@ -145,10 +192,34 @@ function centralCover() {
     const e = centralState().accts[k];
     if (!(e.cash < 0)) continue;
     const need = -e.cash;
+    // Un chantier paie ses achats à l'arrivée, sur son propre financement (l'État, la caisse du district, la société) : jamais d'avance du Trésor
+    const bz = k.startsWith('build:') ? centralSites().find(z => z.acct === k) : null, bp = bz && projectById(bz.project);
+    if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
+    if (bp) { payProject(bp, need); bp.spent += need; if (!selfBuilt(bp)) noteWorksSpend(need); e.cash = 0; continue; }
     if (!(e.advance > 0)) addLog(`Le Trésor avance à la ${e.name.toLowerCase()} ce que ses achats ont dépassé de sa caisse (${fmt(need)}). L’avance se rembourse sur ses ventes.`);
     e.cash = 0; e.advance = (e.advance || 0) + need; e.advanced = (e.advanced || 0) + need;
     state.pendingAdvances = (state.pendingAdvances || 0) + need; flow('inputAdvances', need);
   }
+}
+
+// Lot V4-B6 : ce qu'un site acheteur a payé à la bourse se consomme sur place, sans rien payer de plus (le chantier, le district) ; rend ce qui a été consommé
+function siteUse(z, g, q) {
+  const have = z ? ownedBy(z, g) : 0, own = Math.min(q, have);
+  if (own <= 1e-9) return 0;
+  const fromOut = Math.min(own, Math.max(0, z.out[g] || 0));
+  z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) * (1 - own / have)); z.out[g] = (z.out[g] || 0) - fromOut; z.paid[g] = Math.max(0, (z.paid[g] || 0) - (own - fromOut));
+  return own;
+}
+// Un achat public (camps de la défense, essais de la recherche, savon des dispensaires, abris de quai, ration des bœufs) : le bâtiment prend dans son dépôt ce que la centrale
+// d'achat public y a livré (acheté à la bourse), et la lui paie à son prix de revient ; sans livraison, il n'a rien. Rend { got, paid } ; le stock du dépôt est diminué.
+function publicTake(w, g, need) {
+  const z = capSite();
+  if (!z || !(need > 1e-9)) return { got: 0, paid: 0 };
+  const k = Math.min(need, Math.max(0, freeStock(w, g)), Math.max(0, z.out[g] || 0) + (w.id === z.depotId ? Math.max(0, z.paid[g] || 0) : 0));
+  if (!(k > 1e-9)) return { got: 0, paid: 0 };
+  const r = capSell(g, k);
+  w.stock[g] = Math.max(0, (w.stock[g] || 0) - r.q);
+  return { got: r.q, paid: r.paid };
 }
 
 // ---------- Ce que la centrale d'achat public vend ----------
@@ -170,7 +241,7 @@ function capSell(g, qty) {
 // Une par marché qui a des commerçants (une entité publique rattachée à la ville), avec une caisse commune à toutes. Les commerçants lui passent leurs ordres (merchantWeek) et
 // elle leur livre clés en main, au coût rendu (prix de la bourse, transport, commission) plus 2 %. Elle achète à la bourse de quoi servir ces ordres et tenir un mois de ventes
 // (le stock obligatoire du district), sur la demande estimée : la moyenne des 4 dernières semaines de ventes et de ruptures de ses commerçants. Ce que la bourse ne lui
-// donne pas, la Société de distribution le lui vend sur son stock (centralImports) : elle reste la seule importatrice. Son entrepôt est dans sa case ; la première ville
+// donne pas, la Société de distribution l'offre à la bourse (elle importe pour son stock) : la centrale n'achète qu'à la bourse. Son entrepôt est dans sa case ; la première ville
 // (la capitale) a le sien dès le premier jour, déjà bâti ; une autre ville qui n'en a pas passe par l'entrepôt de centrale de ville le plus proche, sinon par celui de la capitale.
 const villeSites = () => centralSites().filter(z => z.kind === 'ville');
 const villeSiteOf = m => villeSites().find(z => z.market === m.key) || null;
@@ -226,35 +297,6 @@ function villeOrder(z, x, g, qty) {
   w.got += k;
   return { q: k, value: amount };
 }
-// Ce que la bourse ne lui apporte pas encore : la Société lui vend ce qu'elle a en stock (au prix de la Société), ses charrettes l'apportent (payées par la centrale).
-// Le manque est son stock visé, moins ce qu'elle a, ce qui arrive et une semaine de ses contrats de la bourse
-function villeSupply(z) {
-  const cd = depotById(z.depotId), acct = centralAcctOf(z);
-  if (!cd) return;
-  for (const sp of z.specs || []) villeFromSnd(z, cd, acct, sp);
-}
-function villeFromSnd(z, cd, acct, sp) {
-  const g = sp.g, contracts = activeContracts().filter(c => c.siteTo === z.id && c.good === g).reduce((t, c) => t + c.flowMonthly, 0) / WEEKS_PER_MONTH;
-  const room = freeSpace(cd) / GOODS[g].tons;
-  let want = Math.min(Math.max(0, sp.T - ownedBy(z, g) - incomingTo(cd, g) - contracts), state.snd.stock[g] || 0, room);
-  if (want < 0.01) return;
-  let left = want;
-  // ce que la Société a déjà déposé dans l'entrepôt de la centrale (ses importations y arrivent : bourseNeeds) se vend sur place, sans charrette, avant tout le reste
-  for (const w of [cd, ...byDistanceFrom(cd, sndWarehouses().filter(x => x.id !== cd.id))]) {
-    const t = Math.min(left, freeStock(w, g));
-    if (t < 0.01) continue;
-    if (w.id !== cd.id) state.transports.push({ id: state.nextId++, good: g, qty: t, total: t, from: w.id, to: cd.id, project: null, facility: null, payer: z.acct, blocked: null });
-    left -= t;
-    if (left < 0.01) break;
-  }
-  const q = want - left;
-  if (q < 0.01) return;
-  const cost = sndSell(g, q, cd);
-  entCost(acct, 'inputs', cost); gflow(g, 'inputs', q);
-  z.paid[g] = (z.paid[g] || 0) + q; z.paidCost[g] = (z.paidCost[g] || 0) + cost;
-  z.fromSnd = z.fromSnd || {}; z.fromSnd[g] = (z.fromSnd[g] || 0) + q;
-}
-
 // ---------- Ce que la centrale d'export vend ----------
 const exportCentralStock = g => centralSites().reduce((t, z) => t + (z.kind === 'exp' ? Math.max(0, z.paid[g] || 0) : 0), 0);
 const exportHeldAt = (d, g) => centralSites().reduce((t, z) => t + (z.kind === 'exp' && z.depotId === d.id ? Math.max(0, z.paid[g] || 0) : 0), 0);
@@ -271,10 +313,10 @@ function exportCentralSell(g, qty, price, dutyUnit, partner, from) {
     // les vivres de la traversée (bétail) : pris au port, ceux que la centrale possède sont comptés à leur prix de revient, le reste est acheté
     const tf = from ? tripFoodPerHead(g, partner) : 0;
     if (tf > 0) {
-      const fu = Math.min(take * tf, from.stock.food || 0); from.stock.food -= fu; gflow('food', 'trip', fu);
-      const own = Math.min(fu, Math.max(0, z.paid.food || 0)), foodCost = (z.paidCost.food || 0) * (z.paid.food > 0 ? own / z.paid.food : 0);
+      const fu = Math.min(take * tf, from.stock.food || 0, Math.max(0, z.paid.food || 0)); from.stock.food -= fu; // lot V4-B1 : seulement les vivres que la centrale a achetés à la bourse gflow('food', 'trip', fu);
+      const own = fu, foodCost = (z.paidCost.food || 0) * (z.paid.food > 0 ? own / z.paid.food : 0);
       z.paid.food = Math.max(0, (z.paid.food || 0) - own); z.paidCost.food = Math.max(0, (z.paidCost.food || 0) - foodCost);
-      entCost(acct, 'inputs', foodCost + (fu - own > 1e-9 ? buyGoods('food', fu - own, from, acct) : 0));
+      entCost(acct, 'inputs', foodCost);
     }
     entSale(acct, take * (price - dutyUnit));
     flow('exportGap', take * (price - marketPrice(g)));
@@ -303,7 +345,7 @@ function centralesWeek() {
     }
   }
   capWeek();
-  for (const z of villeSites()) villeSupply(z);
+  chantiersRelease();
   // Remboursement : une caisse qui dépasse un mois de ses achats rembourse l'avance du Trésor
   for (const k in C.accts) {
     const e = C.accts[k];
@@ -318,7 +360,6 @@ function capWeek() {
   const z = capSite();
   if (!z) return;
   const acct = centralAcctOf(z), cd = depotById(z.depotId);
-  centralImports();
   // Livraison : chaque dépôt de bâtiment public est ramené à sa cible avec ce que la centrale a à la capitale (charrettes de la Société de transport, payées par la centrale)
   const todo = new Map();
   for (const t of state.capTargets || []) { const k = t.depotId + '|' + t.good; todo.set(k, (todo.get(k) || 0) + t.qty); }
@@ -332,22 +373,6 @@ function capWeek() {
     const have = ownedBy(z, g), cost = (z.paidCost[g] || 0);
     state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: cd.id, to: d.id, project: null, facility: null, payer: z.acct, blocked: null });
     z.paid[g] -= q; z.out[g] = (z.out[g] || 0) + q; z.paidCost[g] = cost; void have;
-  }
-}
-// Un besoin sans preneur à la bourse que le pays peut importer : la Société l'importe au dépôt de la centrale (bourseNeeds) ; la centrale le lui achète
-function centralImports() {
-  for (const n of state.bourseNeeds || []) {
-    const z = n.site < 0 ? siteById(n.site) : null;
-    if (!z) continue;
-    if (z.kind === 'ville') continue; // une centrale de ville est servie par villeSupply
-    const g = n.good, cd = depotById(z.depotId), acct = centralAcctOf(z), owned = ownedBy(z, g), want = Math.max(0, ((z.specs.find(x => x.g === g) || {}).T || 0) - owned);
-    const here = Math.max(0, (cd.stock[g] || 0) - promisedFrom(cd, g) - centralPaidAtAll(cd, g));
-    const q = Math.min(want, state.snd.stock[g] || 0, here);
-    if (q > 0.01) {
-      const cost = sndSell(g, q, cd);
-      entCost(acct, 'inputs', cost); gflow(g, 'inputs', q);
-      z.paid[g] = (z.paid[g] || 0) + q; z.paidCost[g] = (z.paidCost[g] || 0) + cost;
-    }
   }
 }
 const centralPaidAtAll = (d, g) => centralSites().reduce((t, z) => t + (z.depotId === d.id ? Math.max(0, z.paid[g] || 0) : 0), 0);

@@ -218,12 +218,9 @@ function researchWeek() {
       let q = need[g] * got;
       gflow(g, 'state', q);
       gflow(g, 'research', q); // les essais de la recherche : part « intrants » des biens hybrides
-      for (const w of stores) {
-        const take = Math.min(q, Math.max(0, freeStock(w, g)));
-        if (take <= 1e-9) continue;
-        w.stock[g] -= take;
-        paid += buyGoods(g, take, w);
-        q -= take;
+      for (const w of stores) { // lot V4-B6 : ce que la centrale d'achat public y a livré (acheté à la bourse), à son prix de revient
+        const r = publicTake(w, g, q);
+        paid += r.paid; q -= r.got;
         if (q <= 1e-9) break;
       }
     }

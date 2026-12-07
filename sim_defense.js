@@ -310,10 +310,12 @@ function defenseMoveRank(id, dir) {
 // ---------- Les camps des détachements (lot R13b) ----------
 // Un détachement en poste loin d'un lieu habitable vit dans un camp : ses agents mangent (et boivent, sans eau douce sur la case) ce que l'entrepôt le plus
 // proche peut livrer, comme les ouvriers d'un camp de chantier ; les camps sont exposés aux fièvres (sim_population.js). Faute de vivres, le camp est signalé.
+// L'entrepôt (hors entrepôts privés) le plus proche d'un camp : c'est là que la centrale d'achat public livre ses vivres
+const campDepotFor = c => byDistanceFrom(c, warehouses().filter(w => !whPrivate(w) && !w.demolished))[0] || portDepot();
 function defenseCampsWeek() {
   const D = state.defense, v = D && D.view;
   if (!v) return;
-  const camps = {}, ws = sndWarehouses(); // lot V4E : les camps de la défense achètent chez la Société, dans ses entrepôts
+  const camps = {}, ws = sndWarehouses(); // l'eau du puits vient du port ; les vivres, de l'entrepôt le plus proche, que la centrale d'achat public approvisionne (lot V4-B6)
   for (const n of v.needs) {
     const agents = (n.got.Q || 0) + (n.got.N || 0);
     if (!agents) continue;
@@ -324,12 +326,11 @@ function defenseCampsWeek() {
       if (!(t > 0)) continue;
       const need = qOf(good, agents * t);
       let got = 0;
-      for (const w of ws.slice().sort((a, b) => travelDays(c, cellOf(a)) - travelDays(c, cellOf(b)))) {
-        const k = Math.min(need - got, Math.max(0, freeStock(w, good)));
-        if (!(k > 1e-9) || !isFinite(k)) continue;
-        got += k;
-        if (!GOODS[good].well) { w.stock[good] -= k; flow('stateBuys', buyGoods(good, k, w)); } // le puits du port ne tarit pas et n'a pas de prix : l'eau en vient sans achat ni baisse de stock
-        if (got >= need - 1e-9) break;
+      if (GOODS[good].well) { // le puits du port ne tarit pas et n'a pas de prix : l'eau en vient sans achat ni baisse de stock
+        for (const w of ws.slice().sort((a, b) => travelDays(c, cellOf(a)) - travelDays(c, cellOf(b)))) { const k = Math.min(need - got, Math.max(0, freeStock(w, good))); if (k > 1e-9 && isFinite(k)) got += k; if (got >= need - 1e-9) break; }
+      } else {
+        const w = campDepotFor(c), r = w ? publicTake(w, good, need) : { got: 0, paid: 0 };
+        got = r.got; flow('stateBuys', r.paid);
       }
       gflow(good, 'state', got);
       camp.fed = Math.min(camp.fed, need > 0 ? got / need : 1);

@@ -10,8 +10,6 @@ const LOGISTICS = {
   importLeadWeeks: 6,     // la production locale attendue sur ce délai compte avant d'importer
   inputBufferWeeks: 4,    // stock d'intrant visé dans un atelier (bois brut d'une scierie)
   minImportValue: 100,    // en dessous de cette valeur, on n'affrète pas de navire
-  supplyHorizonWeeks: 8,  // flux tendus : un chantier ne réclame que ce qu'il consommera dans ces semaines
-  nextSegmentAt: 0.5,     // à mi-segment, les besoins du segment suivant de la piste comptent déjà
   // Le stock du pays d'abord : tant qu'il reste au moins une unité libre d'un bien quelque part (1 t, 1 caisse, 1 millier),
   // pas d'importation automatique de ce bien. Plus de plafond de tonnage en mer par bien (lot R2c) : un navire porte au plus
   // IMPORT.shipCapacityT, et un gros lot part sur plusieurs navires à la fois.
@@ -108,7 +106,6 @@ const MARKET = {
   shopT: 5, depotT: 50,      // capacité d'une boutique (12 m², 25 m² avec les allées) et d'un dépôt de bois (100 m², 300 m²)
   maxShare: 0.25,            // pas de place nouvelle au-delà de 25 % des places d'un marché, ni de 25 % des places d'un même type (BV4-2)
   unpaidWeeks: 4,            // une place impayée 4 semaines est reprise
-  rushRelief: 1.25,          // comptoir de dépannage : dans un bourg sans commerçant, la Société vend directement à +25 %
   // Parts de marché : chaque commerçant attire une part de la demande = ses places × (prix le plus bas ÷ son prix)^4.
   // Il ne vend pas plus que son stock : ce qu'il ne peut pas servir se reporte sur les autres. 10 % plus cher : 68 % du poids.
   priceElasticity: 4,
@@ -157,7 +154,7 @@ const PORT_VOCATIONS = { mixed: 'Polyvalent', import: 'Import', export: 'Export'
 const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', distrib: 'Distribution', goods: 'Dédié' };
 // Un port grandit par quais (lot V4-L1) : un quai fait 100 m (le nombre de quais d'une case est bornée par sa côte utilisable, coastM ÷ 100 m), débite 150 t
 // par semaine et emploie 1 Q (chef de quai) et 12 N (dockers) ; sans quai, la plage débite 25 t. L'entrepôt du port : 600 t par quai (300 t sans quai).
-const QUAY = { lengthM: 100, tPerWeek: 150, beachT: 25, staff: { Q: 1, N: 12 }, opexMonth: 400, warehouseT: 600, beachWarehouseT: 300 };
+const QUAY = { lengthM: 100, tPerWeek: 150, beachT: 25, wildT: 60, wildStaff: { N: 2 }, wildOpex: 250, staff: { Q: 1, N: 12 }, opexMonth: 400, warehouseT: 600, beachWarehouseT: 300 };
 // Lot V4-L1 : un quai polyvalent prend tout à son débit de base ; un équipement le spécialise dans une catégorie de biens : son débit pour elle monte de `gain`
 // (en part du débit de base), il lui faut `N` dockers de plus ; les autres biens passent au débit de base. L'équipement est un chantier des Transports (le tiers d'un quai en bois).
 // Le bétail et les passagers gardent le quai des voyageurs (BV4-7) ; les biens frais ne s'échangent pas avec l'étranger.
@@ -186,7 +183,7 @@ const CABOTAGE = { freightPerTon: 3, weeks: 1 };
 const ANCHORAGE = { freeWeeks: 2, rate: 0.5 };
 
 // Transport à terre hors route : charrettes à bœufs à la vitesse de marche
-const TRANSPORT = { startCarts: 10, cartTons: 1, driverWageMonth: WAGES.N };
+const TRANSPORT = { startCarts: 25, cartTons: 1, driverWageMonth: WAGES.N };
 // Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).
 // Le gain des routes vient surtout de la charge et de la régularité.
 const CART_SURFACE = {
@@ -194,8 +191,11 @@ const CART_SURFACE = {
   track:   { name: 'piste',           speed: 0.7, load: 1 },    // ~20 km par jour
   paved:   { name: 'route empierrée', speed: 0.9, load: 1.5 },  // ~27 km par jour, praticable toute l'année
 };
-// Coût d'une charrette (attelage et charretier) par jour de route : hors piste, 0,5 t à 12 km/j → 0,7 par tonne et par km
-const CART_DAY_COST = 4.2;
+// Lot V4-L2 : une charrette = un carrosse et 2 bœufs dressés ; son coût d'un jour de route se recalcule sur les prix (cartCosts, sim_logistics.js) :
+// charretier, ration des bœufs (1 sac de vivres par bœuf et par mois, la pâture est comprise), bouviers (un pour 10 bœufs), usure du carrosse et des bœufs.
+// Un carrosse : 0,3 t de planches, 0,02 t de fer, 1 caisse d'outils, et une semaine d'un charron Q avec son apprenti N ; il dure 10 ans. Un bœuf sert environ 8 ans ;
+// environ 5 % des bœufs achetés sont inaptes au dressage (8 semaines, ration et bouvier compris) et revendus. Hors piste, 0,5 t à 12 km/j : le tarif suit ce coût.
+const CART_REAL = { carriage: { sawnWood: 0.3, iron: 0.02, tools: 1 }, carriageLifeYears: 10, oxPerCart: 2, oxLifeYears: 8, oxPerHerder: 10, rationSacsMonth: 1, trainWeeks: 8, unfit: 0.05, daysPerMonth: 30 };
 // Tarif du charroi : l'aller et le retour de la charrette, une demi-journée de chargement et de déchargement,
 // et 10 % pour l'usure de l'attelage et de la charrette
 const CART_TARIFF = { roundTrip: 2, handlingDays: 0.5, wear: 0.1 };
@@ -206,9 +206,3 @@ const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 const SITE_STORAGE_T = 60;
 const SITE_STORAGE_LEVEL = 0.25; // lot V4E : +25 % de la capacité initiale par niveau du site
 
-// Prix de référence
-const PRICES = {
-  grain: 0.25, fish: 1,                   // par kg
-  rawWood: 8, sawnWood: 28, limestone: 5, // par tonne
-  bricks: 30,                             // les 1 000
-};

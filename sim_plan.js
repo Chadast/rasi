@@ -315,7 +315,7 @@ function objSteps(o, taken) {
     case 'exports': out.push(actionStep('sell:' + a, `Trouver un acheteur ${ofGood(a)} : mission de vente ou accord commercial`, 'Relations extérieures › Missions')); break;
     case 'quay': {
       const q = quayNext(), c = q.at && !siteError(PROJECTS[q.type], q.at) ? q.at : planCell(q.type, taken);
-      const busy = state.projects.find(p => ['port', 'jetty'].includes(p.type) && ['active', 'queued', 'planned'].includes(p.status));
+      const busy = state.projects.find(p => ['port', 'jetty', 'wildQuay'].includes(p.type) && ['active', 'queued', 'planned'].includes(p.status));
       if (busy) out.push(existingStep(busy)); else if (c) { taken.add(q.type + ':' + c.x + ':' + c.y); out.push(projectStep(q.type, c)); }
       break;
     }

@@ -116,7 +116,7 @@ function orderSheetHtml(p) {
 }
 
 // ---------- Fiche de suivi de projet ----------
-// Lot V4A-1b-chantiers : la demande d'un chantier public ou de district à la bourse, matériau par matériau
+// Lot V4A-1b-chantiers : la demande d'un chantier à la bourse, matériau par matériau
 function lotsHtml(p) {
   let h = '<h3>Demandes à la bourse</h3>';
   const rows = Object.keys(p.materials).filter(m => p.materials[m] > 0 && p.consumed[m] < p.materials[m] - 1e-6).map(m => {
@@ -124,8 +124,8 @@ function lotsHtml(p) {
     return `<tr><td>${GOODS[m].name}</td><td>${fmt(c.want)}</td><td>${fmt(c.onSite)}</td><td>${fmt(c.road)}</td><td>${fmt(c.held)}</td><td><small>${c.text}</small></td></tr>`;
   }).join('');
   if (!rows) return h + note('Plus rien à demander : tout est reçu ou consommé.');
-  h += `<table class="grid"><tr><th></th><th>Demandé</th><th>Sur place</th><th>En route</th><th>À la centrale</th><th>Où ça en est</th></tr>${rows}</table>`;
-  return h + note(`Le chantier demande à la bourse, par la centrale d’achat public, de quoi couvrir ses ${fmt(LOGISTICS.lotCoverWeeks)} prochaines semaines de travaux. La centrale paie à l’arrivée et ses charrettes livrent ; le chantier paie ce qu’il consomme, au prix de revient de la centrale.`);
+  h += `<table class="grid"><tr><th></th><th>Demandé</th><th>Sur place</th><th>En route</th><th>Acheté, à lui</th><th>Où ça en est</th></tr>${rows}</table>`;
+  return h + note(`Le chantier demande lui-même à la bourse de quoi couvrir ses ${fmt(LOGISTICS.lotCoverWeeks)} prochaines semaines de travaux. Il paie à l’arrivée, sur son financement, et ce qui est arrivé est à lui jusqu’à ce qu’il le consomme ; le transport jusqu’au chantier est à sa charge.`);
 }
 function projectSheetHtml(p) {
   if (p.type === 'road') return roadSheetHtml(p);
@@ -138,7 +138,7 @@ function projectSheetHtml(p) {
   let html = `
     <div class="bureau-head">
       ${seg ? button('open-project', '← Piste entière', `data-id="${p.parent}"`) : button('back', '← Chantiers')}
-      <h2>${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.district ? 'chantier du district : ouvriers embauchés parmi les actifs libres, salaires et matériaux payés sur la caisse du district' : p.private ? 'montage privé, ouvriers embauchés par la société, matériaux achetés à l’État' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${seg ? `${fmt(p.km)} km, ${cellName(cellAt(...p.path[0]))} → ${cellName(cellAt(...p.path[p.path.length - 1]))} · front en ${cellName(site)}` : cellName(site)} · ${statusText(p)}</span>
+      <h2>${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.district ? 'chantier du district : ouvriers embauchés parmi les actifs libres, salaires et matériaux payés sur la caisse du district' : p.private ? 'montage privé, ouvriers embauchés par la société, matériaux achetés à la bourse' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${seg ? `${fmt(p.km)} km, ${cellName(cellAt(...p.path[0]))} → ${cellName(cellAt(...p.path[p.path.length - 1]))} · front en ${cellName(site)}` : cellName(site)} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">`;
@@ -165,8 +165,8 @@ function projectSheetHtml(p) {
   }
   html += '</table>';
   if (byCommission) html += note('Les navires de la commission apportent les matériaux de ce bâtiment : débarqués sur le quai (en concurrence avec le commerce) et portés directement sur le chantier, sans rien payer.');
-  html += note(p.private ? 'Un chantier privé achète ses matériaux aux marchands de sa ville, qui s’approvisionnent à la centrale d’achat de la ville.' : 'Les matériaux viennent de la bourse (voir plus bas) ; la commission apporte seulement ceux de ses bâtiments.');
-  if (p.status === 'active' && !buysAtMarket(p)) html += lotsHtml(p);
+  html += note('Les matériaux viennent de la bourse (voir plus bas) ; la commission apporte seulement ceux de ses bâtiments.');
+  if (p.status === 'active') html += lotsHtml(p);
   html += '</div>';
 
   // Ouvriers et logement

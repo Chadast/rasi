@@ -23,7 +23,6 @@ const hqBuilt = id => !hqType(id) || (state.hqGranted || []).includes(id) || sta
 // sans dépense propre. Fondé sans bâtiment, il travaille dans des bureaux de fortune (FOUNDING.makeshift).
 const founded = id => !hqType(id) || !!(state.foundings || {})[id] || hqBuilt(id);
 const ministryActive = id => !MINISTRY_HQ.peripheral[id] || founded(id);
-const ministryLimited = id => !!MINISTRY_HQ.essential[id] && !hqBuilt(id);
 // Compétence du ministre (ou du gouverneur) : ±3 % d'efficacité par point autour de 3
 const ministerOf = id => { const P = state.people || {}; return id === 'governor' ? P.governor : (P.ministers || {})[id]; };
 const ministerFactor = id => { const L = ministerOf(id); return L ? 1 + FOUNDING.ministerEffect * ((L.competence || 3) - 3) : 1; };
@@ -96,7 +95,6 @@ function foundingDayOf(id) {
   return null;
 }
 const foundable = () => [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
-const foundingDone = id => !!((state.foundings || {})[id] || {}).done;
 // Prochaine cérémonie due : la plus ancienne fondation dont la cérémonie n'est pas faite
 const nextFounding = () => Object.keys(state.foundings || {}).filter(k => !state.foundings[k].done && state.day >= state.foundings[k].day)
   .sort((a, b) => state.foundings[a].day - state.foundings[b].day)[0] || null;
@@ -504,6 +502,28 @@ function recommendationsWeek() {
     while (state.day >= state.recNext[desk] && guard--) { issueRecommendation(desk, c); state.recNext[desk] += c.days; }
     if (state.recNext[desk] < state.day) state.recNext[desk] = state.day + c.days;
   }
+}
+// Le manque de capital de la Société de distribution : son ministère de tutelle (le Commerce) le dit dès que la caisse a empêché une importation, chiffre ce qui n'a pas pu être
+// commandé et propose la recapitalisation (valeur des commandes bloquées plus un mois de charges, au millier supérieur). Mise à jour chaque semaine tant que le blocage dure.
+function sndCapitalNeed() {
+  const snd = state.snd, items = [];
+  for (const g in snd.rules || {}) { const R = snd.rules[g]; if (R && R.cashShortValue > 0) items.push({ g, qty: R.cashShort, value: R.cashShortValue }); }
+  if (!items.length) return null;
+  const value = items.reduce((t, x) => t + x.value, 0), month = (snd.chargesRoll || []).reduce((t, x) => t + x, 0);
+  return { items, value, month, amount: Math.ceil((value + month) / 1000) * 1000 };
+}
+function sndCapitalRecWeek() {
+  const N = sndCapitalNeed(); if (!N) return;
+  const desk = deskOf('commerce'), c = recCadence(desk); if (!c.days || !recDesks().includes(desk)) return;
+  const snd = state.snd;
+  const text = `La ${DISTRIBUTION.name} n’a pas pu commander, faute de caisse : ${N.items.map(x => `${cargo(x.g, x.qty)} (${fmt(x.value)})`).join(', ')}, soit ${fmt(N.value)}. Sa caisse est de ${fmt(snd.cash)}${snd.advance > 0 ? ` et elle doit ${fmt(snd.advance)} d’avance au Trésor` : ''} ; ses charges courantes font environ ${fmt(N.month)} par mois. Recapitaliser la Société de ${fmt(N.amount)} (la valeur des commandes bloquées plus un mois de charges) lui rendrait ses importations.`;
+  const fresh = { day: state.day, desk, ministry: 'commerce', author: c.author.name, competence: c.author.competence, key: 'sndcapital', prio: 99, title: 'La Société de distribution manque de capital',
+    text, go: goTo('commerce', 'Stocks de l’État', 'Société nationale'), act: { action: 'recapitalize', amount: N.amount }, status: 'new' };
+  const waiting = state.recs.find(r => r.key === 'sndcapital');
+  if (waiting) { state.nextId++; Object.assign(waiting, fresh); return; }
+  state.recs.unshift({ id: state.nextId++, ...fresh });
+  while (state.recs.length > RECOMMENDATIONS.keep) archive('recs', state.recs.pop(), 'ancienne');
+  addLog(`Recommandation (Commerce) : ${fresh.title}.`);
 }
 function issueRecommendation(desk, c) {
   const recent = new Set(state.recs.concat((state.archive || {}).recs || []).filter(r => state.day - r.day < RECOMMENDATIONS.repeatDays).map(r => r.key));

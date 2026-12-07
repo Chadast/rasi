@@ -354,9 +354,6 @@ function renderDrawer() {
 
 // Sections repliables et listes courtes : chaque titre replie ce qui le suit jusqu'au titre suivant,
 // et une longue liste ne montre que ses premières lignes. Les choix du joueur sont gardés (et retenus par ce navigateur).
-const FOLDED_BY_DEFAULT = ['Lancer un projet', 'Journal des chantiers', 'Prix du marché (au port)', 'Routes', 'Dernières semaines',
-  'Lancer une mission commerciale', 'Commande spéciale',
-  'Attractivité', 'Ménages', 'Commerçants', 'Navires', 'Flux en cours', 'Historique'];
 const LIST_LIMIT = 8;
 try { Object.assign(ui, JSON.parse(localStorage.getItem('rasi-interface') || '{}')); } catch (e) { /* stockage indisponible */ }
 ui.folds = ui.folds || {};

@@ -111,7 +111,13 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 07/12/2026 · Tous les échanges de biens passent par la bourse : la Société publie son stock en offres, les centrales, la réserve, les chantiers et les bâtiments publics y achètent ; le comptoir de dépannage disparaît.
+- 07/12/2026 · Le quai sauvage revient : 30 planches, 60 t par semaine, la solution intermédiaire avant le quai en bois.
 - 07/12/2026 · Remise en ligne, corrigée : la Société de distribution n'achète plus de bois brut à l'étranger tant qu'une forêt du pays existe, elle ne verse plus son trésor au Trésor au bout de six mois, et la centrale d'achat public ne demande plus que ce qui lui manque.
+- 07/12/2026 · Nettoyage du code : vingt-quatre fonctions et constantes que plus rien n'appelait disparaissent ; rien ne change pour le joueur (la partie jouée donne exactement les mêmes chiffres).
+- 07/12/2026 · Une charrette coûte désormais ce que coûtent son carrosse et ses deux bœufs, et le charroi ce que coûtent son charretier et la ration de ses bœufs (un sac de vivres par bœuf et par mois) ; la partie commence avec 25 charrettes.
+- 07/12/2026 · Chaque chantier (public, de district ou privé) achète désormais lui-même ses matériaux à la bourse, pour six semaines de travaux, et les paie sur son propre financement ; la centrale d'achat public et les marchands de matériaux ne s'en occupent plus.
+- 07/12/2026 · Quand la Société de distribution n'a plus assez de caisse pour importer, le ministre du Commerce le signale en recommandation prioritaire, chiffre ce qui n'a pas pu être commandé et propose un bouton « Recapitaliser de X » qui verse du Trésor ce qu'il faut.
 - 07/12/2026 · Les quais peuvent être équipés par catégorie de biens, le déchargement est facturé au propriétaire de la cargaison, les marchandises oubliées au port paient puis sont vendues à la Société après six mois ; la Société de distribution verse son dividende sans plafond, sur un bénéfice net de toutes ses charges.
 - 07/12/2026 · Les ports grandissent par quais de 100 m (150 t par semaine, un chef de quai et douze dockers chacun) ; le nombre de quais d’une case est borné par sa côte, et les Transports bâtissent un quai en bois ou en pierre à la fois.
 - 07/12/2026 · Les chantiers publics et de district n’attendent plus de lots de la Société : ils demandent leurs matériaux à la bourse, de quoi couvrir six semaines de travaux, par la centrale d’achat public ; leur fiche dit, matériau par matériau, où en est la demande et pourquoi rien n’arrive.

@@ -624,14 +624,7 @@ function districtCloseOffice(d, o, why) {
 // Soin : 20 kg de savon par mois, pris dans les entrepôts les plus proches du port comme ceux des dispensaires de l'État, payés au vendeur sur la caisse
 function districtSoap(d, o) {
   const need = HEALTH.dispensarySoapKgMonth / 1000 * officeMonthRatio(o);
-  let got = 0, paid = 0;
-  for (const w of byDistanceFrom(portDepot(), sndWarehouses())) {
-    const k = Math.min(need - got, Math.max(0, freeStock(w, 'soap')));
-    if (k <= 1e-9) continue;
-    w.stock.soap -= k; got += k;
-    paid += buyGoods('soap', k, w);
-    if (got >= need - 1e-9) break;
-  }
+  const r = publicTake(capitalDepot(), 'soap', need), got = r.got, paid = r.paid; // lot V4-B6 : le savon vient de la centrale d'achat public (acheté à la bourse), payé par la caisse du district
   gflow('soap', 'state', got);
   d.cash -= paid;
   districtBook(d, 'svc', paid);
