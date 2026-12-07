@@ -130,7 +130,7 @@ function dividendStep(x, profit, quarterEnd, finalDue) {
   else want = Math.max(0, x.qMargin) * state.dividendRate * ENTERPRISE.interimShare;
   x.qMargin = 0;
   const div = blocked ? 0 : Math.min(want, x.cash);
-  if (div > 0) { x.cash -= div; x.dividends = (x.dividends || 0) + div; x.yDivPaid = (x.yDivPaid || 0) + div; }
+  if (div > 0) { x.cash -= div; x.dividends = (x.dividends || 0) + div; x.yDivPaid = (x.yDivPaid || 0) + div; plAdd(x, 'dividends', div); }
   if (finalDue) { x.yMargin = 0; x.yDivPaid = 0; }
   return div;
 }
@@ -142,6 +142,9 @@ function payDividends() {
   { const b = state.snd.book || {}, charges = (b.quay || 0) + (b.demurrage || 0) + (b.transport || 0) + (b.cabotage || 0);
     const delta = state.snd.chargesSeen == null ? 0 : Math.max(0, charges - state.snd.chargesSeen);
     state.snd.monthMargin += state.snd.week.sales - state.snd.week.cogs - delta;
+    { const S = state.snd, seen = S.plSeen || (S.plSeen = { ...b }); // compte de résultat : ventes, coût des ventes, charges par nature
+      plAdd(S, 'sales', S.week.sales); plAdd(S, 'cogs', S.week.cogs);
+      for (const k of ['quay', 'demurrage', 'transport', 'cabotage', 'lost']) { plAdd(S, k, Math.max(0, (b[k] || 0) - (seen[k] || 0))); seen[k] = b[k] || 0; } }
     state.snd.chargesSeen = charges; state.snd.chargesRoll = [delta, ...(state.snd.chargesRoll || [])].slice(0, 4); }
   const m = gameDate().getUTCMonth();
   if (m === state.month) return;
@@ -758,8 +761,26 @@ function sndImportRule(g) {
 }
 // Valeur du stock de la Société (au coût moyen) : une caisse qui baisse peut être un stock qui monte
 const sndStockValue = () => Object.entries(state.snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (state.snd.avg[g] || marketPrice(g)), 0);
+// Compte de résultat (7 décembre 2026, demande de l'auteur) : chaque entreprise publique et chaque autorité portuaire tient, mois par mois,
+// ses produits et ses charges par nature (e.pl.month), à côté de son journal de caisse. Lignes : voir PL_LINES (ui_enterprises_trade.js).
+function plAdd(e, k, v) { if (!e || !(Math.abs(v) > 1e-9)) return; const P = e.pl = e.pl || { month: {}, hist: [] }; P.month[k] = (P.month[k] || 0) + v; }
+// Les comptes qui tiennent un compte de résultat : les entreprises publiques et les autorités portuaires
+function plHolders() {
+  const out = Object.entries(publicEntities()).map(([k, e]) => [k, e]);
+  for (const P of allPorts()) { const a = centralState().accts['port:' + P.depotId]; if (a) out.push(['port:' + P.depotId, a]); }
+  return out;
+}
+// Valeur du stock invendu d'une entreprise de production, à son coût d'exploitation (sinon au prix du marché) : sa variation entre au compte de résultat
+const plStockValue = e => { if (!e.type || !FACILITIES[e.type]) return 0; const g = FACILITIES[e.type].output, c = operatingUnitCost(e); return (e.unsold[g] || 0) * (c ?? marketPrice(g)); };
 // Chaque mois : le mois écoulé passe à l'historique (6 mois gardés), avec la caisse et le stock de fin de mois
 function ledgerMonth() {
+  { const label = dateOf(state.day - 8).toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+    for (const [, e] of plHolders()) {
+      const P = e.pl = e.pl || { month: {}, hist: [] }, sv = plStockValue(e);
+      if (e.type && FACILITIES[e.type]) P.month.stockVar = sv - (P.stockStart ?? sv);
+      P.hist = [{ label, ...P.month, cash: e.cash }, ...(P.hist || [])].slice(0, 6);
+      P.month = {}; P.stockStart = sv;
+    } }
   const label = dateOf(state.day - 8).toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
   for (const [k, e] of Object.entries(publicEntities())) {
     const L = e.ledger = e.ledger || { month: {}, hist: [] };

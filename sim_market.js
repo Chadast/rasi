@@ -705,6 +705,10 @@ function producerCostsWeek() {
     const mainP = e.type && FACILITIES[e.type] ? marketPrice(FACILITIES[e.type].output) : 0, ex = mainP > 0 ? (w.extra || 0) / mainP : 0;
     const sw = siteWk.get(e) || { idle: 0, amort: 0 }, c = w.wages + w.inputs + w.transport + w.wear;
     e.ucHist = [{ c, v: c - sw.idle, a: sw.amort, q: w.output + ex, n: (e.normalWk ?? w.output) + ex }, ...(e.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
+    if (e.type && state.enterprises[e.type] === e) { // compte de résultat du mois (plAdd, sim_enterprises.js)
+      plAdd(e, 'sales', w.sales); plAdd(e, 'wages', w.wages - sw.idle); plAdd(e, 'idle', sw.idle); plAdd(e, 'inputs', w.inputs);
+      plAdd(e, 'transport', w.transport); plAdd(e, 'wear', w.wear); plAdd(e, 'amort', sw.amort); plAdd(e, 'output', w.output);
+    }
     e.normalWk = 0;
     // Lot R10, partie 5 : une entreprise publique de production en perte complète (ventes moins charges et amortissement) compte ses semaines de perte et ses pertes de caisse
     if (e.type && state.enterprises[e.type] === e) {

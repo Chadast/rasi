@@ -64,15 +64,15 @@ function quayBonus(P, c) { const n = quayCats(P).filter(x => x === c).length, r 
 // lui avance, remboursé sur ses droits). La cargaison de l'État ne lui paie rien (l'État se la paie à lui-même).
 const portAcct = P => centralAcct('port:' + P.depotId, 'Autorité portuaire de ' + ((depotById(P.depotId) || {}).name || 'port'));
 const quayStaffWeek = P => { const w = portWild(P), reg = portQuays(P) - w; return (reg * (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) + w * QUAY.wildStaff.N * WAGES.N + quayCats(P).reduce((t, c) => t + QUAY_CATS[c].N * WAGES.N, 0)) / WEEKS_PER_MONTH; };
-function portDue(P, fee, owner) { if (owner === 'state') { flow('quay', fee); flow('quayState', fee); } else portAcct(P).cash += fee; }
+function portDue(P, fee, owner) { if (owner === 'state') { flow('quay', fee); flow('quayState', fee); } else { const a = portAcct(P); a.cash += fee; plAdd(a, 'dues', fee); } }
 function portAuthWeek() {
   for (const P of allPorts()) {
     const a = centralState().accts['port:' + P.depotId];
     if (!a || a.advance > 0) continue; // d'abord rembourser l'avance du Trésor (centralesWeek)
     const wage = quayStaffWeek(P), pay = Math.min(Math.max(0, a.cash), wage);
-    if (pay > 0) { a.cash -= pay; flow('quay', pay); }
+    if (pay > 0) { a.cash -= pay; flow('quay', pay); plAdd(a, 'dockers', pay); }
     const extra = Math.max(0, a.cash - PORT_FEES.authKeepWeeks * wage);
-    if (extra > 0) { a.cash -= extra; flow('quay', extra); }
+    if (extra > 0) { a.cash -= extra; flow('quay', extra); plAdd(a, 'reversed', extra); }
   }
 }
 // Le droit de déchargement : le coût d'un docker (un chef de quai et douze dockers pour 150 t) plus 10 %, payé par le propriétaire de la marchandise
@@ -641,6 +641,7 @@ function transportWeek() {
   if (eaten > 1e-9) { gflow('food', 'state', eaten); const feed = fr.paid; T.cash -= feed; T.week.feed = feed; T.cum.feed = (T.cum.feed || 0) + feed; }
   T.feedShort = Math.max(0, sacs - eaten); // les sacs qui ont manqué cette semaine (la fiche le dit)
   T.monthMargin += T.week.revenue - T.week.wages - (T.week.feed || 0);
+  plAdd(T, 'sales', T.week.revenue); plAdd(T, 'wages', T.week.wages); plAdd(T, 'feed', T.week.feed || 0); // compte de résultat
   T.lastWeek = T.week; T.week = { revenue: 0, wages: 0, feed: 0 };
   // Charrettes au besoin (R2f) : pour chaque entrepôt dont des transports attendent, la Société compte les charrettes qu'il faut pour
   // écouler en `clearWeeks` semaines ce qui attend (en plus de ce qui roule déjà), moins celles qu'il a et celles déjà commandées ;
@@ -881,7 +882,7 @@ function portHoldWeek() {
         const taken = Math.min(q, d.stock[g] || 0);
         if (taken > 0.01) {
           const pay = taken * marketPrice(g) * PORT_FEES.liquidateShare;
-          state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); holdSink(P.depotId, pay);
+          state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); holdSink(P.depotId, pay, 'liquidations');
           z.paid[g] = Math.max(0, z.paid[g] - taken); z.paidCost[g] = (z.paidCost[g] || 0) * (z.paid[g] / q);
           state.portLiquidated = (state.portLiquidated || 0) + pay;
           addLog(`Au port de ${d.name}, ${cargo(g, taken)} laissés plus de ${fmt(PORT_FEES.liquidateWeeks)} semaines à ${z.name || 'une centrale'} sont saisis et vendus à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix du marché : ${fmt(pay)} reviennent au port, le propriétaire ne touche rien.`);

@@ -32,9 +32,9 @@ function payProject(p, cost) {
       firm.committedProjectCash = Math.max(0, (firm.committedProjectCash || 0) - covered);
       if (amount > covered + 1e-7) F.unfundedOverrun = (F.unfundedOverrun || 0) + amount - covered;
     }
-  } else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; bookAdd(e, 'capex', cost); }
-  else if (p.ownerPay === 'snd') { state.snd.cash -= cost; bookAdd(state.snd, 'capex', cost); } // un entrepôt bâti ou agrandi par son propriétaire : la Société…
-  else if (p.ownerPay) ownerAcctOf(p.ownerPay).cash -= cost; // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
+  } else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; bookAdd(e, 'capex', cost); plAdd(e, 'capex', cost); }
+  else if (p.ownerPay === 'snd') { state.snd.cash -= cost; bookAdd(state.snd, 'capex', cost); plAdd(state.snd, 'capex', cost); } // un entrepôt bâti ou agrandi par son propriétaire : la Société…
+  else if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash -= cost; plAdd(a, 'capex', cost); } // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
   else flow('stateBuys', cost);
 }
 

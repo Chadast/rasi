@@ -203,19 +203,26 @@ function commerceSummary() {
     const wild = portWild(P), cats = quayCats(P), free = n - wild - cats.length;
     const quayCard = (title, c) => {
       const cat = c && c !== 'wild' ? QUAY_CATS[c] : null, q = c === 'wild' ? QUAY.wildT : n ? QUAY.tPerWeek + (cat ? QUAY.tPerWeek * cat.gain : 0) : QUAY.beachT;
-      return `<div class="quaycard"><b>${title}</b> · ${c === 'wild' ? 'sauvage, sans équipement' : cat ? cat.name.toLowerCase() : n ? 'polyvalent' : 'sans quai'}<br>${fmt(q)} t/sem. · ${fmt(occ * 100)} %</div>`;
+      return `<div class="quaycard"><b>${title}</b> · ${c === 'wild' ? 'sauvage, sans équipement' : cat ? cat.name.toLowerCase() : n ? 'généraliste' : 'sans quai'}<br>${fmt(q)} t/sem. · ${fmt(occ * 100)} %</div>`;
     };
     const equip = n && free > 0 && !state.projects.some(x => x.type === 'quayGear' && ['active', 'queued'].includes(x.status) && x.x === d.x && x.y === d.y)
       ? ' <small>Équiper un quai :</small> ' + Object.keys(QUAY_CATS).map(c => button('equip-port', QUAY_CATS[c].name, `data-id="${P.depotId}" data-cat="${c}" title="${QUAY_CATS[c].gear} : +${fmt(QUAY_CATS[c].gain * 100)} % de débit pour ces biens"`)).join('') : '';
     let cardsHtml = n ? '' : quayCard('Plage', null);
     for (let i = 0; i < n; i++) cardsHtml += i < wild ? quayCard(`Quai ${i + 1}`, 'wild') : quayCard(`Quai ${i + 1}`, (P.cats || [])[i - wild] || null);
-    html += `<div class="portcard"><div class="pc-head"><b>${d.name}</b> <small>(${cellName(d)})</small> ${vocationCell(P)}</div>`
-      + `<div class="pc-stats">${fmt(P.lastUnloadedT || 0)} t déchargées sur ${fmt(cap)} t · quais ${fmt(n)} sur ${fmt(lim)} · entretien ${fmt(QUAY.opexMonth * (n - wild) + QUAY.wildOpex * wild)} / mois<br>`
-      + `Mouillage : ${anchorageCell(P).replace('<br>', ' · ')} · au quai : ${fmt(heldT)} t laissées${heldFees ? `, droits ${fmt(heldFees)}` : ''} · entrepôt ${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t${P.full ? ' <span class="warn">plein</span>' : ''}</div>`
+    // Ce que le port sait faire : ses modules (quais, équipements, quai des passagers), pas une vocation
+    const byCat = {}; for (const c of cats) byCat[c] = (byCat[c] || 0) + 1;
+    const mods = [n ? `${fmt(n)} quai${n > 1 ? 's' : ''} sur ${fmt(lim)}` : 'la plage seule',
+      ...(wild ? [`${fmt(wild)} sauvage${wild > 1 ? 's' : ''}`] : []), ...(free > 0 ? [`${fmt(free)} généraliste${free > 1 ? 's' : ''}`] : []),
+      ...Object.entries(byCat).map(([c, k]) => `${fmt(k)} ${QUAY_CATS[c].name.toLowerCase()}`), ...(passengerQuaysAt(P) ? ['quai des passagers'] : [])];
+    const acct = centralState().accts['port:' + P.depotId] || { cash: 0 }, last = portPlLast(acct), res = (last.dues || 0) + (last.holdFees || 0) + (last.liquidations || 0) - (last.dockers || 0);
+    html += `<div class="portcard"><div class="pc-head"><b>${d.name}</b> <small>(${cellName(d)})</small> ${vocationCell(P)} <a href="#" data-action="open-enterprise" data-type="port:${P.depotId}"><small>autorité portuaire</small></a></div>`
+      + `<div class="pc-stats"><b>${mods.join(' · ')}</b><br>Quai utilisé à <b class="${occ >= PORT_EXPAND.growFill ? 'warn' : ''}">${fmt(occ * 100)} %</b> : ${fmt(P.lastUnloadedT || 0)} t sur ${fmt(cap)} t · mouillage : ${anchorageCell(P).replace('<br>', ' · ')}<br>`
+      + `Entrepôt ${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t${P.full ? ' <span class="warn">plein</span>' : ''}${heldT >= 0.5 ? ` · laissé au quai ${fmt(heldT)} t` : ''} · autorité : caisse ${fmt(acct.cash)}, résultat ${fmtSigned(res)} par mois</div>`
       + `<div class="pc-quays">${cardsHtml}</div><div class="pc-acts">${act}${busy ? '' : demolishPortBtn(P)}${equip}</div></div>`;
   }
   html += '</div>';
-  html += note('Un quai fait ' + fmt(QUAY.lengthM) + ' m et débite ' + fmt(QUAY.tPerWeek) + ' t par semaine (la plage : ' + fmt(QUAY.beachT) + ' t) ; il emploie un chef de quai et ' + fmt(QUAY.staff.N) + ' dockers. Un quai équipé pour une catégorie (vrac, empilé, bois, liquides, sacs, caisses) débite davantage de ces biens et emploie des dockers de plus. Le déchargement est facturé au propriétaire de la cargaison au coût des dockers plus ' + fmt(PORT_FEES.margin * 100) + ' %. Un navire reste libre ' + fmt(ANCHORAGE.freeWeeks) + ' semaines au mouillage, puis son propriétaire paie des surestaries ; une marchandise laissée au port est libre ' + fmt(PORT_FEES.storageFreeWeeks) + ' semaines, puis ' + fmt(PORT_FEES.storagePerTWeek) + ' par tonne et par semaine, et après ' + fmt(PORT_FEES.liquidateWeeks) + ' semaines elle est vendue à la Société à ' + fmt(PORT_FEES.liquidateShare * 100) + ' % du prix : le produit revient au port.');
+  html += note('Tout port reçoit et expédie ; ce qu’il sait faire vient de ses quais. Un quai généraliste débite ' + fmt(QUAY.tPerWeek) + ' t par semaine (la plage : ' + fmt(QUAY.beachT) + ' t) ; équipé pour une catégorie, il débite davantage de ces biens. L’autorité portuaire bâtit un quai de plus sur ses recettes quand le sien tourne à ' + fmt(PORT_EXPAND.growFill * 100) + ' % pendant ' + fmt(PORT_EXPAND.growWeeks) + ' semaines.')
+    + `<details><summary>Droits de port</summary>${note('Déchargement facturé au propriétaire de la cargaison au coût des dockers plus ' + fmt(PORT_FEES.margin * 100) + ' %. Navire libre ' + fmt(ANCHORAGE.freeWeeks) + ' semaines au mouillage, puis surestaries. Marchandise laissée au port : libre ' + fmt(PORT_FEES.storageFreeWeeks) + ' semaines, puis ' + fmt(PORT_FEES.storagePerTWeek) + ' par tonne et par semaine ; après ' + fmt(PORT_FEES.liquidateWeeks) + ' semaines, vendue à la Société à ' + fmt(PORT_FEES.liquidateShare * 100) + ' % du prix, au profit du port.')}</details>`;
 
   // Routes : délai et fret
   // La fiche du poste : personnel, caisse, tarif de dédouanement, cours d'arrivée et de départ, corral

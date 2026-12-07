@@ -109,7 +109,7 @@ function enterpriseSheetHtml(only) {
     }
     html += '</table>';
   }
-    html += ledgerHtml(e.ent);
+    html += `<div class="cols"><div>${plHtml(e.ent, 'ent')}</div><div>${costStructureHtml(only)}</div></div>` + ledgerFold(e.ent);
     html += note(`Effectif voulu, chaque mois : la production que le marché attend du site (sa part de la demande attendue du bien, famine comprise, plus la correction du stock des producteurs sur ${fmt(STAFFING.stockDrainMonths)} mois pour viser ${fmt(STAFFING.stockTargetWeeks)} semaines de ventes), divisée par ce que produit un ouvrier, au plus le maximum du site. L’effectif comble ${fmt(STAFFING.targetGap * 100)} % de l’écart chaque mois, à la hausse comme à la baisse ; un ouvrier de plus n’est embauché que s’il rapporte plus que son salaire (sa production au prix du marché, moins intrants, charroi et outils), sauf famine, s’il y a des actifs libres. Quand le prix ne couvre plus ce que coûte une tonne de plus, le site produit au minimum (son plancher) et ses ouvriers sont au chômage technique : non payés, postes gardés. De même quand la caisse de l’entreprise ne paie pas toute la paie. En mode fixe, l’effectif voulu ne bouge pas. Le plancher de l’État n’est jamais franchi (par défaut, aucun : c’est vous qui le fixez, au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site). ${fxS('entDoctrine') === 'etat' ? 'État entrepreneur : chaque site est fixe tant que vous ne le passez pas en automatique.' : fxS('entDoctrine') === 'mixte' ? 'Doctrine mixte : l’entreprise décide de l’effectif et des niveaux de ses sites ; vous réglez le plancher.' : ''}`)
       + note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
@@ -296,6 +296,14 @@ function holdingsHtml() {
       + `<td class="${mg < 0 ? 'warn' : ''}">${fmtSigned(mg * m)}<br><small>cumul ${fmtSigned(margin(e.cum))}</small></td>`
       + `<td>${cargo(FACILITIES[t].output, e.unsold)}<br><small>${fmt(e.unsoldValue)}</small></td>${cash(t, ENTERPRISES[t].name, e.ent)}</tr>`;
   }
+  // Les autorités portuaires (une entreprise publique par port) : droits encaissés, dockers remboursés, résultat du dernier mois complet
+  for (const P of allPorts()) {
+    const d = depotById(P.depotId), a = centralState().accts['port:' + P.depotId] || { cash: 0, advance: 0 }, last = portPlLast(a);
+    const res = (last.dues || 0) + (last.holdFees || 0) + (last.liquidations || 0) - (last.dockers || 0);
+    html += `<tr><td>${link('port:' + P.depotId, 'Autorité portuaire de ' + d.name)}<br><small>quais, droits de port</small></td><td>${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''}</td>`
+      + `<td>${fmt((P.lastUnloadedT || 0) * m)} t déchargées</td><td>${fmt((last.dues || 0) + (last.holdFees || 0) + (last.liquidations || 0))}</td><td class="${res < 0 ? 'warn' : ''}">${fmtSigned(res)}</td><td>—</td>`
+      + `<td class="${a.cash < 0 ? 'warn' : ''}">${fmt(a.cash)}</td><td>—</td><td class="${a.advance > 0 ? 'warn' : ''}">${fmt(a.advance || 0)}</td><td>${fmt(portPlSum(a, 'reversed'))} <small>reversés</small></td></tr>`;
+  }
   html += '</table>';
   return html + note('Montants par mois, d’après la semaine écoulée. Seules les ventes encaissées sont un revenu (à l’État quand ses chantiers prennent le stock, aux commerçants, à l’export) ; le stock invendu reste à l’entreprise. « Caisse ce mois » : la variation de sa trésorerie depuis le début du mois. Cliquez une entreprise pour sa fiche : comptes détaillés (salaires, intrants, transport, usure), journal de caisse et leviers (effectifs, agrandissement, modernisation). Le dividende et la réserve se règlent à la page « Politique du capital ».');
 }
@@ -306,6 +314,54 @@ const LEDGER_LABELS = {
   unloadPort: 'Droits de quai', bourseWeek: 'Bourse de district (avances aux entreprises publiques et aux centrales)', centralesWeek: 'Centrales de la bourse (livraisons, remboursements)', treasuryAdvances: 'Avances du Trésor (reçues ou remboursées)', payDividends: 'Dividendes au Trésor (acomptes trimestriels, solde en décembre)',
   payAndCollect: 'Paiements du Trésor', settleStateUse: 'Rapprochement des stocks', researchWeek: 'Modernisation (recherche)',
 };
+// Compte de résultat (7 décembre 2026) : produits (+) et charges (−) par nature, mois par mois ; « = » : sous-total
+const PL_LINES = {
+  ent: [['sales', 'Ventes encaissées', 1], ['stockVar', 'Variation du stock invendu (au coût)', 1], ['=', 'Production de la période'], ['wages', 'Salaires du travail', -1],
+    ['idle', 'Salaires sans travail', -1], ['inputs', 'Intrants', -1], ['transport', 'Charroi', -1], ['wear', 'Usure des outils', -1], ['=', 'Excédent brut d’exploitation'],
+    ['amort', 'Amortissement des sites', -1], ['=', 'Résultat']],
+  snd: [['sales', 'Ventes', 1], ['cogs', 'Coût des marchandises vendues', -1], ['=', 'Marge commerciale'], ['quay', 'Déchargement', -1], ['demurrage', 'Surestaries', -1],
+    ['transport', 'Charroi', -1], ['cabotage', 'Cabotage', -1], ['lost', 'Stock sorti sans paiement', -1], ['=', 'Résultat']],
+  snt: [['sales', 'Charroi facturé', 1], ['wages', 'Charretiers', -1], ['feed', 'Ration des bœufs', -1], ['=', 'Résultat']],
+  port: [['dues', 'Droits de déchargement', 1], ['holdFees', 'Droits d’attente', 1], ['liquidations', 'Marchandises saisies et vendues', 1], ['dockers', 'Dockers (remboursés au Trésor)', -1], ['=', 'Résultat']],
+};
+const PL_BELOW = [['capex', 'Investissements (chantiers sur sa caisse)'], ['dividends', 'Dividendes versés au Trésor'], ['reversed', 'Excédent reversé au Trésor']];
+function plHtml(e, kind) {
+  const P = e.pl || { month: {}, hist: [] };
+  const now = { label: 'Mois en cours', ...P.month, cash: e.cash };
+  if (kind === 'ent') { const sv = plStockValue(e); now.stockVar = sv - (P.stockStart ?? sv); }
+  const cols = [now, ...(P.hist || []).slice(0, 3)];
+  const cell = (v, strong) => `<td class="${v < -0.5 ? 'warn' : ''}">${strong ? '<b>' : ''}${Math.abs(v) < 0.5 ? '—' : fmtSigned(v)}${strong ? '</b>' : ''}</td>`;
+  let html = '<h3>Compte de résultat</h3><table class="grid"><tr><th></th>' + cols.map(c => `<th>${c.label}</th>`).join('') + '</tr>';
+  const run = cols.map(() => 0);
+  for (const [k, name, sign] of PL_LINES[kind]) {
+    if (k === '=') { html += `<tr><td><b>${name}</b></td>` + run.map(v => cell(v, true)).join('') + '</tr>'; continue; }
+    const vals = cols.map(c => (c[k] || 0) * sign);
+    vals.forEach((v, i) => { run[i] += v; });
+    if (vals.some(v => Math.abs(v) >= 0.5)) html += `<tr><td>${name}</td>` + vals.map(v => cell(v)).join('') + '</tr>';
+  }
+  const below = PL_BELOW.filter(([k]) => cols.some(c => Math.abs(c[k] || 0) >= 0.5));
+  for (const [k, name] of below) html += `<tr><td><small>${name}</small></td>` + cols.map(c => cell(-(c[k] || 0))).join('') + '</tr>';
+  html += '<tr><td>Caisse en fin de mois</td>' + cols.map((c, i) => `<td>${fmt(c.cash || 0)}${i === 0 ? ' <small>(aujourd’hui)</small>' : ''}</td>`).join('') + '</tr></table>';
+  if (!(P.hist || []).length && !Object.keys(P.month).length) html += note('Le compte se remplit semaine après semaine.');
+  return html;
+}
+// Coût de revient d'une unité, poste par poste, sur les 8 dernières semaines de tous les sites de l'entreprise
+function costStructureHtml(type) {
+  const g = FACILITIES[type].output, S = publicSites(type).filter(f => !f.ruin).map(siteCostSummary).filter(Boolean);
+  const out = S.reduce((t, s) => t + s.out, 0);
+  let html = `<h3>Coût de revient ${ofGood(g)}</h3>`;
+  if (out < 1e-6) return html + note('Pas encore de production relevée.');
+  const parts = [['wages', 'Salaires du travail'], ['idle', 'Salaires sans travail'], ['inputs', 'Intrants'], ['transport', 'Charroi'], ['wear', 'Usure des outils'], ['amort', 'Amortissement']]
+    .map(([k, n]) => [n, S.reduce((t, s) => t + (s.cost[k] || 0), 0) / out]);
+  const unit = parts.reduce((t, [, v]) => t + v, 0), p = marketPrice(g);
+  html += `<table class="grid"><tr><th>Poste</th><th>Par ${GOODS[g].unit === 't' ? 'tonne' : GOODS[g].unit.replace(/s$/, '')}</th><th>Part</th></tr>`;
+  for (const [n, v] of parts) if (v >= 0.005) html += `<tr><td>${n}</td><td>${fmt(v)}</td><td>${fmt(unit > 0 ? v / unit * 100 : 0)} %</td></tr>`;
+  html += `<tr><td><b>Coût complet</b></td><td><b>${fmt(unit)}</b></td><td>100 %</td></tr>`;
+  html += `<tr><td>Prix du marché</td><td>${fmt(p)}</td><td></td></tr><tr><td><b>Marge par unité</b></td><td class="${p < unit ? 'warn' : ''}"><b>${fmtSigned(p - unit)}</b></td><td></td></tr></table>`;
+  return html + note(`${fmt(S.length)} site${S.length > 1 ? 's' : ''}, ${cargo(g, out)} produits sur les dernières semaines relevées.`);
+}
+// Le journal de caisse, replié : le détail technique, étape par étape
+const ledgerFold = e => `<details><summary>Journal de caisse (détail par étape de la semaine)</summary>${ledgerHtml(e)}</details>`;
 function ledgerHtml(e) {
   const L = e.ledger || { month: {}, hist: [] };
   const cols = [{ label: 'Mois en cours', flows: L.month, detail: L.detail || {} }, ...(L.hist || []).slice(0, 3)];
@@ -348,7 +404,30 @@ function sndSheetHtml() {
   html += note(`Elle n’importe plus sur ses ventes. Un bien produit dans le pays : elle n’importe que le manque de la bourse (volume demandé moins volume offert, ramené au volume demandé : le spread), quand il dépasse ${fmt(SPREAD.threshold * 100)} % (${fmt(SPREAD.foodThreshold * 100)} % pour les vivres) depuis ${fmt(SPREAD.importAfterWeeks)} semaines de suite et que la réserve de ce bien est vide ou n’existe pas ; elle commande alors le manque d’un mois et la durée du trajet. Un bien que personne ne produit (les outils) : un flux régulier, le quart de l’écart chaque semaine entre son stock visé (la demande moyenne de la bourse sur 3 mois, pour le délai de ses dernières livraisons plus un mois) et ce qu’elle a, stock et en mer ; la première fois, elle attend un mois pour voir les offres de la bourse. La demande de la bourse compte celle des commerçants.`);
   const rows = Object.entries(snd.stock).filter(([, q]) => q > 0.01).map(([g, q]) => [g, q, q * (snd.avg[g] || marketPrice(g)), weeklyUse(g)]).sort((a, b) => b[2] - a[2]);
   html += '<h3>Stocks</h3>' + (rows.length ? '<table class="grid"><tr><th>Bien</th><th>Quantité</th><th>Valeur (au coût)</th><th>Couverture</th></tr>' + rows.map(([g, q, v, u]) => `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, q)}</td><td>${fmt(v)}</td><td>${u > 0 ? fmt(q / u) + ' sem.' : '<span class="warn">rien ne se vend</span>'}${(snd.clearance || {})[g] ? ` <span class="stamp amber">Soldé −${fmt(snd.clearance[g] * 100)} %</span>` : ''}</td></tr>`).join('') + '</table>' + note(`Un stock qui dort (plus de ${fmt(DISTRIBUTION.clearanceWeeks)} semaines de ventes) est soldé : vendu ${fmt(DISTRIBUTION.clearanceDiscount * 100)} % moins cher, pour libérer la caisse.`) : note('Aucun stock.'));
-  html += ledgerHtml(snd);
+  html += plHtml(snd, 'snd') + ledgerFold(snd);
+  return html + '</div>';
+}
+// Autorité portuaire : le dernier mois complet de son compte de résultat (sinon le mois en cours), et un cumul sur l'historique gardé
+const portPlLast = a => (a.pl && a.pl.hist && a.pl.hist[0]) || (a.pl && a.pl.month) || {};
+const portPlSum = (a, k) => a.pl ? [a.pl.month, ...(a.pl.hist || [])].reduce((t, x) => t + (x[k] || 0), 0) : 0;
+// Fiche d'une autorité portuaire : une entreprise publique par port (personne morale, caisse, compte de résultat, croissance de ses quais)
+function portAuthSheetHtml(depotId) {
+  const P = allPorts().find(x => x.depotId === depotId), d = depotById(depotId);
+  if (!P || !d) return `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>Port disparu</h2>${button('close', '✕', 'class="close" title="Fermer"')}</div>`;
+  const a = centralState().accts['port:' + depotId] || { cash: 0, advance: 0 }, cost = portQuayCost(PORT_EXPAND.kind), use = P.quayUse || 0;
+  let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>Autorité portuaire de ${d.name}</h2><span class="sub">Entreprise publique · ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} · ${cellName(d)}</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
+  html += kpis([
+    ['Caisse', fmt(a.cash), a.cash < 0 ? 'neg' : ''], ['Avance du Trésor', fmt(a.advance || 0), a.advance > 0 ? 'neg' : ''],
+    ['Quai utilisé', fmt(use * 100) + ' %', use >= PORT_EXPAND.growFill ? 'neg' : ''], ['Débit', fmt(quayCapacity(P)) + ' t / sem.'],
+    ['Dockers', fmt(quayStaffWeek(P) * WEEKS_PER_MONTH) + ' / mois'], ['Droit de déchargement', fmt(quayFeePerT(P)) + ' / t'],
+  ]);
+  const lim = quayLimit(P), building = state.projects.some(p => ['port', 'jetty', 'wildQuay'].includes(p.type) && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status));
+  const grow = portQuays(P) >= lim ? 'la côte ne permet plus de quai'
+    : building ? 'un quai est en chantier'
+    : use >= PORT_EXPAND.growFill ? `quai saturé depuis ${fmt(P.fillWeeks || 0)} semaine${(P.fillWeeks || 0) > 1 ? 's' : ''} sur ${fmt(PORT_EXPAND.growWeeks)} ; ${a.cash >= cost ? 'la caisse couvre un quai' : `il manque ${fmt(cost - a.cash)} à la caisse`}`
+    : `rien à bâtir : le quai tourne sous ${fmt(PORT_EXPAND.growFill * 100)} %`;
+  html += `<p>Croissance : ${grow}. Un quai en bois coûte environ ${fmt(cost)}. ${button('open-sec', 'Le port aux Transports', 'data-id="transport" data-sec="Ports et navires"')}</p>`;
+  html += plHtml(a, 'port');
   return html + '</div>';
 }
 // Fiche de la Société nationale de transport
@@ -356,7 +435,7 @@ function sntSheetHtml() {
   const T = state.snt;
   let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>${NATIONAL_TRANSPORT.name}</h2><span class="sub">Entreprise publique · charrettes, charretiers, charroi facturé</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
   html += typeof transportHtml === 'function' ? transportHtml() : '';
-  html += ledgerHtml(T);
+  html += plHtml(T, 'snt') + ledgerFold(T);
   return html + '</div>';
 }
 function holdingsFrichesHtml() {
@@ -419,7 +498,7 @@ const WAREHOUSE_VOCATION_HELP = {
 };
 const warehousePathNote = () => ('<p class="sub">' + 'Chaque entrepôt a un propriétaire, et lui seul y met et y prend : les entrepôts que vous bâtissez sont à la Société de distribution, sauf le premier de la capitale, qui est celui de la centrale d’achat public ; le port et le poste frontière ne sont que des zones de transit. La production d’un site reste sur le site (son stockage), jusqu’à ce qu’un contrat de la bourse l’emporte. '
   + 'La vocation décide de ce qui entre dans un entrepôt de la Société : chantiers, camps et ateliers (une scierie, un ranch) se servent par charrettes dans ses entrepôts, et les commerçants y achètent dans les polyvalents, de distribution et dédiés. '
-  + 'Ce que les chantiers, camps et ateliers bâtis sur la case même de l’entrepôt attendent passe toujours. Un port suit la vocation de son port (Ports et navires).</p>');
+  + 'Ce que les chantiers, camps et ateliers bâtis sur la case même de l’entrepôt attendent passe toujours. Un port reçoit tout ce qui arrive par mer, et ce qu’un contrat ou un accord fera partir.</p>');
 // Les catégories du volet « Biens et réserves » : les familles de biens (politique commerciale), plus « Autres biens » pour les stockables qui n'en ont pas
 function whCategories() {
   const sg = stockGoods(), used = new Set();
@@ -440,7 +519,7 @@ function warehouseSummary(w) {
   if (tb) parts.push(`<span class="warn">${fmt(Object.keys(tb).length)} bien${Object.keys(tb).length > 1 ? 's' : ''} sans place : les entrepôts de la Société de distribution sont pleins (${Object.keys(tb).map(g => GOODS[g].name.toLowerCase()).slice(0, 3).join(', ')})</span>`);
   return `<small>${parts.join(' · ')}</small>`;
 }
-// Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié ; un port suit la sienne (Ports et navires)
+// Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié ; un port n'en a pas
 function warehouseVocationCell(w) {
   const P = portAt(w);
   if (P) return '<small>port</small>';
