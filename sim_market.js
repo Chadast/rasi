@@ -296,6 +296,7 @@ function merchantBuyFromSnd(x, g, qty) {
   for (const w of byDistanceFrom(portDepot(), sndWarehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
   const got = k - left;
   x.cash -= sndSell(g, got);
+  (state.merchSnd = state.merchSnd || {})[g] = (state.merchSnd[g] || 0) + got; // lot V4E-2 : la demande des commerçants servie par la Société
   return got;
 }
 function addToStock(x, g, q, unitCost) {
@@ -353,7 +354,7 @@ function merchantWeek(x, m, orders) {
       got += k; value += k * marketPrice('food'); indepBought += k;
       gflow('food', 'indep', k);
     }
-    const p = merchantBuyFromProducers(x, g, want - got); got += p; value += p * marketPrice(g);
+    const p = merchantBuyFromProducers(x, g, want - got); got += p; (state.merchProd = state.merchProd || {})[g] = (state.merchProd[g] || 0) + p; /* lot V4E-2 : l'offre des producteurs aux commerçants, hors bourse */ value += p * marketPrice(g);
     const s = merchantBuyFromSnd(x, g, want - got); got += s; value += s * sndPrice(g);
     const sm = (m.supplyWeek = m.supplyWeek || {})[g] = (m.supplyWeek || {})[g] || { requested: 0, delivered: 0, producers: 0, distribution: 0, unfilled: 0, signalSnd: 0 };
     sm.requested += want; sm.delivered += got; sm.producers += p + indepBought; sm.distribution += s; sm.unfilled += Math.max(0, want - got);

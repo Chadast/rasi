@@ -204,11 +204,11 @@ function projectLots() {
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
   // lic : l'entreprise (publique ou privée) dont c'est le besoin ; une importation nouvelle lui demande une licence du Commerce
-  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false) => {
+  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false) => {
     if (qty <= 0) return;
     cap = cap && !GOODS[good].well && !GOODS[good].fleet; // l'eau du puits n'a pas de prix ni de vendeur : elle garde son chemin
     const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : ''); // le volume à exporter est un besoin à part, jamais importé
-    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap };
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
     targets.set(k, t);
@@ -237,7 +237,7 @@ function stockTargets() {
   }
   // Lot V4A-1a : les intrants et les outils des unités de production ne sont plus acheminés d'office ; seul ce qui est resté sans preneur à la bourse
   // et que le pays peut importer est un besoin (la Société nationale l'importe, sans licence), en plus de ce que le site a déjà payé par contrat
-  for (const n of state.bourseNeeds || []) add(depotById(n.depotId), n.good, n.qty, null, false, false, null);
+  for (const n of state.bourseNeeds || []) add(depotById(n.depotId), n.good, n.qty, null, false, false, null, false, !!n.noBuy); // noBuy : prix trop bas pour importer, le pays sert ce qu'il a
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
   {
     const hs = housingState(), want = Math.min(HOUSING.maxPlacesPerWeek, Math.max(0, hs.pop * (1 + HOUSING.vacancy) - hs.usable)) * 4;
@@ -369,6 +369,8 @@ function logistics() {
       carry[gk] = (carry[gk] || 0) + Math.max(0, left); // ce qui reste à servir ne compte pas deux fois pour le besoin suivant
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
+    if (left > 0.01 && t.noBuy) continue; // lot V4E-2 : le prix maximal de l'acheteur ne couvre pas le prix rendu de l'importation
+    if (left > 0.01 && (state.spread || {})[t.good]) { if (!t.noImport) { state.lotWeek = state.lotWeek || {}; state.lotWeek[t.good] = (state.lotWeek[t.good] || 0) + left; } continue; } // ce qui manque aux chantiers, camps et ateliers compte dans la demande du bien (hors bourse)
     if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic && t.good !== 'tools') { // les outils ne demandent plus de licence (R2f) : la Société groupe et importe
       if (!bestRoute(t.good, t.depot)) continue; // ne s'importe pas (charbon, minerai, argile…) : pas de licence possible
       // Besoin d'une entreprise : la Société nationale n'importe que sous licence du Commerce
@@ -481,7 +483,7 @@ function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
     if (left < 0.5) break;
     const avail = free(from);
     if (avail < 0.5) continue;
-    const quay = sea ? (quayLeft[from.id] ?? 0) / unitT : Infinity, foodFree = tf > 0 ? Math.max(0, (from.stock.food || 0) - foodKeep(from) - promisedFrom(from, 'food')) : Infinity;
+    const qd = quayOf(from), quay = sea ? (quayLeft[qd] ?? 0) / unitT : Infinity, foodFree = tf > 0 ? Math.max(0, (from.stock.food || 0) - foodKeep(from) - promisedFrom(from, 'food')) : Infinity;
     const q = Math.min(left, avail, quay, tf > 0 ? foodFree / tf : Infinity);
     if (q < 0.5) {
       if (quay < 0.5) notes.push(`quai de ${from.name} saturé cette semaine (${cargo(g, avail)} en stock là-bas)`);
@@ -489,7 +491,7 @@ function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
       continue;
     }
     from.stock[g] -= q;
-    if (sea) { quayLeft[from.id] -= q * unitT; state.quayLoaded[from.id] = (state.quayLoaded[from.id] || 0) + q * unitT; }
+    if (sea) { quayLeft[qd] -= q * unitT; state.quayLoaded[qd] = (state.quayLoaded[qd] || 0) + q * unitT; }
     parts.push({ from, qty: q });
     left -= q;
   }
@@ -510,6 +512,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     c.reason = null;
     const sea = ROUTES[c.partner].mode === 'sea';
     const ports = sea ? exportPorts(g) : [entryDepot(c.partner)].filter(Boolean);
+    const loads = sea ? loadPoints(ports) : ports; // lot V4E-2 : et l'entrepôt de la centrale d'export, chargé sur le quai du port
     if (!ports.length) { c.reason = sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
     const main = sea ? exportPort(g, c.monthly) : ports[0]; // le port où l'on achemine le volume du mois
     c.fromId = main.id;
@@ -524,7 +527,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     // Lot R5b : les bêtes partent avec leurs vivres de voyage, pris au port ; sans eux, elles ne partent pas
     const wanted = Math.min(owned, Math.max(weekPace, catchUp));
     const free = d => (d.stock[g] || 0) - (held[d.id + ':' + g] || 0) + exportHeldAt(d, g) - promisedFrom(d, g);
-    const load = loadFromPorts(g, c.partner, ports, wanted, free, d => held[d.id + ':food'] || 0, quayLeft);
+    const load = loadFromPorts(g, c.partner, loads, wanted, free, d => held[d.id + ':food'] || 0, quayLeft);
     const qty = load.parts.reduce((t, x) => t + x.qty, 0);
     if (qty < 0.5) {
       c.reason = owned < 0.5 ? sndNoExport(g) : load.notes.length ? load.notes.join(' ; ') : contractShortReason(c, main, held);
@@ -565,7 +568,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     }
     const wanted = Math.min(owned, surplusLeft[g], x.left);
     const free = d => (d.stock[g] || 0) - ((first ? held : heldAll)[d.id + ':' + g] || 0) + exportHeldAt(d, g) - promisedFrom(d, g);
-    const load = loadFromPorts(g, x.a.country, ports, wanted, free, d => heldAll[d.id + ':food'] || 0, quayLeft);
+    const load = loadFromPorts(g, x.a.country, x.sea ? loadPoints(ports) : ports, wanted, free, d => heldAll[d.id + ':food'] || 0, quayLeft);
     const qty = load.parts.reduce((t, p) => t + p.qty, 0);
     if (qty < 0.5) {
       const enRoute = sumQty(state.transports, o => o.to === main.id && o.good === g);
@@ -717,6 +720,13 @@ function transportHtml() {
   return html + note(`La société sert l’État (ses chantiers et la Société de distribution), les entreprises publiques et le privé ; elle facture chaque trajet au temps et à la charge (${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour), embauche ses charretiers à la semaine (seule entité à le faire : on ne paie que les charrettes qui roulent), verse un dividende au Trésor au même taux que les entreprises publiques, et achète au besoin : chaque semaine, pour chaque entrepôt dont des transports attendent, elle compte les charrettes qu’il faut pour écouler en ${fmt(NATIONAL_TRANSPORT.clearWeeks)} semaines ce qui attend, déplace d’abord ses charrettes oisives, puis commande le reste d’un coup (plusieurs commandes peuvent être en mer) ; sa limite est sa caisse, qui garde toujours ${fmt(NATIONAL_TRANSPORT.keepMonths)} mois de salaires de ses charretiers. Les flux sont sur la carte (calque « Flux »), en rouge quand l’entrepôt de départ est saturé.`);
 }
 
+// Lot V4E-2 : le délai réel d'une cargaison de la Société, de la commande au déchargement (les 4 dernières par bien : sa prévision du flux régulier)
+function recordSndDelay(s) {
+  if (s.owner !== 'snd' || !state.snd || !(s.orderDay >= 0)) return;
+  const h = state.snd.delays = state.snd.delays || {}, l = h[s.good] = h[s.good] || [];
+  l.unshift(state.day - s.orderDay);
+  l.length = Math.min(l.length, SPREAD.delaysKept);
+}
 // 2. Les navires arrivés mouillent devant le port
 function advanceShips() {
   for (const s of state.ships) {
@@ -730,6 +740,7 @@ function advanceShips() {
       else if (s.forTraders) tradersReceive(s, s.qty);
       else { d.stock[s.good] = (d.stock[s.good] || 0) + s.qty; sndReceive(s.good, s.qty, s.unitCost || importParity(s.good)); }
       s.status = 'done';
+      recordSndDelay(s);
       if (s.owner !== 'private') addLog(`${s.name} arrive au poste frontière avec ${cargo(s.good, s.qty)}.`);
       if (s.supplierKey) recordSupplierDelay(s);
       continue;
@@ -894,6 +905,7 @@ function unloadAt(P) {
     else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || importParity(s.good)); }
     if (s.qty <= 1e-6) {
       s.status = 'done';
+      recordSndDelay(s);
       if (s.owner !== 'private') addLog(`Le navire ${s.name} a fini de décharger.`);
       if (s.supplierKey) recordSupplierDelay(s);
     }

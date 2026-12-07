@@ -37,6 +37,33 @@ function capitalDepot() {
   return state.depots.find(d => d.warehouse && !d.demolished && d.owner === 'cap') || portDepot();
 }
 
+// ---------- Les entrepôts de départ (lot V4E-2) ----------
+// Les vestiges de l'ancienne base arrière militaire : dès le premier jour, l'entrepôt du port a 5 niveaux (le port et 4 annexes) et chaque centrale active
+// (achat public, export) et la Société de distribution ont un entrepôt déjà bâti, à leur nom (pas pour la centrale de ville). L'entrepôt de la centrale
+// d'export reçoit les points de réception de ses contrats (exportSpecs) et charge sur le quai du port le plus proche (loadPoints).
+const START_DOCK_ANNEXES = 4;
+const expWarehouses = () => state.depots.filter(d => d.warehouse && !d.demolished && d.owner === 'exp');
+const expDepotFor = at => at && byDistanceFrom(at, expWarehouses())[0] || at; // le point de réception d'un port : l'entrepôt de la centrale
+function foundStartWarehouses() {
+  if (!state.snd || !state.depots.length) return [];
+  const port = portDepot(), made = [];
+  if (port && !port.startDocks) { port.startDocks = true; if (!(port.annexes > 0)) { port.annexes = START_DOCK_ANNEXES; made.push('docks'); } }
+  const taken = new Set(), has = o => o === 'snd' ? sndHasWarehouse() : state.depots.some(d => d.warehouse && !d.demolished && d.owner === o);
+  for (const o of ['cap', 'exp', 'snd']) {
+    if (has(o)) continue;
+    let c = null;
+    for (let i = 0; i < 20 && !c; i++) { const x = planCell('warehouse', taken, cellOf(port)); if (!x) break; taken.add('warehouse:' + x.x + ':' + x.y); if (!depotAt(x)) c = x; }
+    if (!c) continue;
+    const n = state.depots.filter(w => w.warehouse && w.x === c.x && w.y === c.y).length;
+    state.depots.push({ id: state.nextId++, name: `Entrepôt ${cellName(c)}${n ? ' ' + (n + 1) : ''}`, x: c.x, y: c.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0, owner: o });
+    made.push(o);
+  }
+  return made;
+}
+// Les points de chargement d'un export par mer : les ports d'export, et l'entrepôt de la centrale (il charge sur le quai du port le plus proche)
+const loadPoints = ports => [...ports, ...expWarehouses().filter(d => !ports.includes(d))];
+const quayOf = d => d.owner === 'exp' ? (byDistanceFrom(d, allPorts().map(P => depotById(P.depotId)))[0] || d).id : d.id;
+
 // ---------- Les demandes de la semaine ----------
 // Centrale d'achat public : la somme, par bien, de ce que les bâtiments publics attendent dans leurs dépôts (stockTargets de la semaine passée)
 function capSpecs() {
@@ -57,7 +84,7 @@ function exportSpecs() {
   };
   for (const c of state.contracts) {
     if (c.endDay <= state.day) continue;
-    const sea = ROUTES[c.partner].mode !== 'land', at = sea ? exportPort(c.good, c.monthly) : borderDepot();
+    const sea = ROUTES[c.partner].mode !== 'land', at = sea ? expDepotFor(exportPort(c.good, c.monthly)) : borderDepot();
     const price = c.price ?? exportPrice(c.good, c.partner);
     if (!at || !(price > 0)) continue;
     addX(at, c.good, c.monthly, price * (1 - CENTRALES.exportMargin)); // prix du contrat moins la marge ; le transport jusqu'au port se retranche à l'appariement
@@ -65,7 +92,7 @@ function exportSpecs() {
     if (tf > 0) addX(at, 'food', c.monthly * tf, marketPrice('food') * BOURSE.publicBidFactor);
   }
   for (const x of agreementSales()) {
-    const g = x.good, at = x.sea ? exportPort(g, Number.isFinite(x.left) ? x.left : 1) : borderDepot();
+    const g = x.good, at = x.sea ? expDepotFor(exportPort(g, Number.isFinite(x.left) ? x.left : 1)) : borderDepot();
     if (!at) continue;
     const quay = x.sea ? exportPorts(g).reduce((t, d) => t + quayCapacity(portOf(d.id)), 0) * WEEKS_PER_MONTH / Math.max(1e-9, GOODS[g].tons) : Infinity;
     const flow = Math.min(Number.isFinite(x.left) ? x.left : Infinity, quay, localOutput(g) * WEEKS_PER_MONTH + exportableStock(g, x.price));

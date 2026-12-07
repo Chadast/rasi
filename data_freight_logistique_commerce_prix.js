@@ -131,10 +131,8 @@ const DISTRIBUTION = {
   capital: 30000,        // capital d'une partie ancienne (la Société existait avant cette règle)
   margin: 0.05,          // marge de distribution sur le coût rendu
   recapital: 10000,      // recapitalisation par le Trésor, à la demande du joueur
-  forecastWeeks: 4,      // prévision de la demande : moyenne des ventes des 4 dernières semaines
-  coverWeeks: 3,         // elle importe de quoi couvrir le délai de livraison plus 3 semaines de ventes
-  keepCashShare: 0.2,    // elle garde un cinquième de son capital en caisse pour les besoins de l'État
-  noForecastImport: ['fish'], // le poisson vient des pêcheries du pays : la Société n'en importe pas sur prévision
+  forecastWeeks: 4,      // moyenne des ventes des 4 dernières semaines : sert aux soldes (plus d'importation sur cette prévision depuis V4E-2, voir SPREAD)
+  noForecastImport: ['fish'], // le poisson vient des pêcheries du pays : la Société n'en importe pas
   // 2. Soldes : un stock qui dort (plus de 26 semaines de ventes, ou rien ne se vend) est vendu 30 % moins cher
   clearanceWeeks: 26,
   clearanceDiscount: 0.3,
