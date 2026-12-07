@@ -254,12 +254,8 @@ function migrateCartsR2f() {
   state.snt.plan = state.snt.plan || [];
   addLog(`${NATIONAL_TRANSPORT.name} : elle achète désormais ses charrettes au besoin (celles qu’il faut pour écouler en ${NATIONAL_TRANSPORT.clearWeeks} semaines ce qui attend), dans la limite de sa caisse.`);
 }
-// Lot R2c : les chantiers publics en cours commandent leurs matériaux par lots ; ce qu'ils ont déjà consommé compte comme déjà commandé,
-// et le prochain lot part à la semaine suivante (les stocks et cargaisons déjà là sont déduits par la logistique)
-function migrateLotsR2c() {
-  for (const p of state.projects) if (p.status === 'active' && p.type !== 'road' && !p.private && !p.lots) p.lots = { ordered: { ...p.consumed }, list: [] };
-  addLog(`Chantiers publics : ils commandent désormais leurs matériaux par lots de ${fmt(LOGISTICS.lotValue)}, renouvelés pour couvrir ${LOGISTICS.lotCoverWeeks} semaines de travaux ; un navire porte au plus ${fmt(IMPORT.shipCapacityT)} t, et un gros lot part sur plusieurs navires.`);
-}
+// Lot R2c : les chantiers publics commandaient leurs matériaux par lots ; depuis le lot V4A-1b-chantiers ils les demandent à la bourse (migrateChantiersV4A1b)
+function migrateLotsR2c() {}
 // Lot R2g : un navire déjà au mouillage reçoit le jour du chargement comme jour de mouillage (pas de surestaries pour le passé)
 function migrateAnchorageR2g() {
   for (const sh of state.ships) if (sh.status === 'anchor' && sh.anchorDay == null) sh.anchorDay = state.day;
@@ -331,7 +327,57 @@ function migrateWarehouseOwnersV4E() {
   }
   addLog(`Entrepôts : chacun a désormais un propriétaire (le premier de la capitale est à la centrale d’achat public, les autres à la Société de distribution ; le port et le poste frontière ne sont que des zones de transit). La production reste sur les sites${moved > 0.5 ? ` ; ${fmt(moved)} t d’invendus des producteurs rangés en entrepôt sont achetés par la Société au prix du marché` : ''}.`);
 }
-const SAVE_VERSION = 55; // à augmenter quand la forme de l'état change
+// Lot V4E-2 : la Société n'importe plus sur la prévision de ses ventes (règles 2 et 3, spread de la bourse), la réserve suit ce spread, la centrale d'export bâtit son entrepôt.
+// Une ancienne partie : le spread se relève dès la semaine suivante (le délai de 8 semaines recommence), la centrale lance son chantier si elle n'a pas d'entrepôt.
+function migrateImportsV4E2() {
+  state.spread = state.spread || {};
+  if (state.snd) { delete state.snd.forecast; state.snd.rules = {}; }
+  const made = foundStartWarehouses();
+  addLog('Importations : la Société de distribution n’importe plus sur la prévision de ses ventes ; elle importe le déficit d’un bien produit dans le pays quand le spread de la bourse dépasse le seuil depuis ' + fmt(SPREAD.importAfterWeeks) + ' semaines, et un flux régulier pour un bien que personne ne produit'
+    + (reserveState().agency ? ' ; la réserve stratégique vend et achète selon ce spread' : '') + (made.length ? ' ; vestiges de l’ancienne base arrière : ' + [made.includes('docks') ? 'le port passe à 5 niveaux' : '', made.includes('cap') ? 'la centrale d’achat public' : '', made.includes('exp') ? 'la centrale d’export' : '', made.includes('snd') ? 'la Société de distribution' : ''].filter(Boolean).join(', ').replace(/^le port passe à 5 niveaux, /, 'le port passe à 5 niveaux ; entrepôt de départ pour : ') + '.' : '.'));
+}
+// Lot V4-CV : les centrales d'achat de ville. Les commerçants lui passent leurs ordres et n'achètent plus aux producteurs ni à la Société ; leur stock reste le leur.
+// Une centrale s'ouvre par marché qui a des commerçants (dès la semaine suivante) ; la première ville reçoit l'entrepôt de la base arrière.
+// Lot V4A-1b-chantiers : les lots commandés à la Société disparaissent. Ce qui est déjà au dépôt d'un chantier ou en route lui appartient ; un lot
+// commandé et pas encore acheté est annulé, le chantier le redemande à la bourse (par la centrale d'achat public).
+function migrateChantiersV4A1b() {
+  let n = 0;
+  for (const p of state.projects) {
+    if (p.lots && p.status === 'active' && p.type !== 'road') n++;
+    delete p.lots;
+  }
+  if (n) addLog(`Chantiers : les ${fmt(n)} chantier${n > 1 ? 's' : ''} public${n > 1 ? 's' : ''} en cours ne commandent plus de lots à la Société ; ils demandent leurs matériaux à la bourse, par la centrale d’achat public. Ce qui était déjà sur place ou en route leur reste ; un lot pas encore acheté est annulé et redemandé.`);
+}
+// Lot V4-L1 : le port grandit par quais. Plage → 0 quai (25 t par semaine gardées), quai sauvage → 1 quai, port initial → 1 quai, port agrandi → 3 quais ;
+// stocks et navires gardés. Un agrandissement de port en cours devient un quai en pierre.
+function migrateQuaysV4L1() {
+  const names = [];
+  for (const P of allPorts()) {
+    const n = portQuays(P), before = P.unloadTPerWeek || 0;
+    setQuays(P, n);
+    delete P.level; delete P.jetty;
+    if (n) names.push(`${depotById(P.depotId).name} ${fmt(n)} quai${n > 1 ? 's' : ''}`);
+  }
+  let moved = 0;
+  for (const p of state.projects) if (p.type === 'portExpand') { p.type = 'port'; moved++; }
+  addLog(names.length ? `Ports : ils grandissent désormais par quais de 100 m (150 t par semaine, un chef de quai et 12 dockers chacun) : ${names.join(', ')}.${moved ? ` ${fmt(moved)} agrandissement${moved > 1 ? 's' : ''} en cours devien${moved > 1 ? 'nent' : 't'} un quai en pierre.` : ''} La plage garde ses 25 t par semaine tant qu’il n’y a pas de quai.` : 'Ports : ils grandiront désormais par quais de 100 m (150 t par semaine) ; la plage garde ses 25 t par semaine tant qu’il n’y a pas de quai.');
+}
+function migrateVilleV4CV() {
+  state.centrales = state.centrales || { accts: {}, sites: [] };
+  delete state.merchProd; delete state.merchSnd; if (state.snd) delete state.snd.missedWeek;
+  const ms = Object.values(state.markets || {}).filter(m => merchantsWithPlace(m).length).sort((a, b) => (isCapital(marketCell(b)) ? 1 : 0) - (isCapital(marketCell(a)) ? 1 : 0));
+  const had = villeWarehouses().length;
+  if (ms.length) villeDepotFor(ms[0]);
+  addLog(ms.length ? `Centrales de ville : ${fmt(ms.length)} centrale${ms.length > 1 ? 's' : ''} d’achat de ville s’ouvre${ms.length > 1 ? 'nt' : ''} (une par marché de commerçants) ; les commerçants lui passent leurs ordres et n’achètent plus aux producteurs ni à la Société hors de la bourse, leur stock reste le leur`
+    + (!had && villeWarehouses().length ? ` ; la première ville reçoit l’entrepôt de la base arrière (${villeWarehouses()[0].name}).` : '.') : 'Centrales de ville : aucune ne s’ouvre, il n’y a pas encore de commerçant ; elles s’ouvriront avec le premier.');
+}
+// Lot V4-L1 (suite) : les quais reçoivent leurs catégories (aucune au départ) et le registre des marchandises laissées au port
+function migrateQuayCatsV4L1() {
+  for (const P of allPorts()) setQuays(P, portQuays(P));
+  state.portHold = {};
+  addLog(`Ports : chaque quai peut être équipé pour une catégorie de biens (vrac, empilé, bois, liquides, sacs, caisses). Le déchargement est facturé au propriétaire de la cargaison au coût des dockers plus ${fmt(PORT_FEES.margin * 100)} % ; une marchandise laissée au port paie ${fmt(PORT_FEES.storagePerTWeek)} par tonne et par semaine après ${fmt(PORT_FEES.storageFreeWeeks)} semaines, et ${fmt(PORT_FEES.liquidateWeeks)} semaines plus tard elle est vendue à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix, le produit revenant au port.`);
+}
+const SAVE_VERSION = 60; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -407,10 +453,15 @@ function applyState(s) {
   if (fromVersion < 53) migrateCentralesV4A1c(); // lot V4A-1c : les centrales de la bourse
   if (fromVersion < 54) addLog('Bourse : chaque vendeur et chaque acheteur fixe désormais son prix (±1 % par semaine selon ce que la bourse lui a pris), et le prix d’un bien échangé à la bourse est la moyenne de ses contrats du mois.'); // lot V4A-1p
   if (fromVersion < 55) migrateWarehouseOwnersV4E(); // lot V4E : le propriétaire de chaque entrepôt
+  if (fromVersion < 56) migrateImportsV4E2(); // lot V4E-2 : importations de la Société sur le spread, réserve sur le spread, entrepôt de la centrale d'export
   if (fromVersion < 52) migrateBourseV4A1a(); // lot V4A-1a : une bourse par district, le stock invendu réparti entre les établissements
   if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
   if (fromVersion < 48) migrateRecsDedupBV48(); // lot BV4-8 : une recommandation par sujet
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur
+  if (fromVersion < 57) migrateVilleV4CV(); // lot V4-CV : les centrales d'achat de ville (la dernière : elle lit les marchés)
+  if (fromVersion < 58) migrateChantiersV4A1b(); // lot V4A-1b-chantiers : les chantiers demandent à la bourse
+  if (fromVersion < 59) migrateQuaysV4L1(); // lot V4-L1 : les ports par quais
+  if (fromVersion < 60) migrateQuayCatsV4L1(); // lot V4-L1 : catégories de quais, droits de stationnement
   hover = selected = null;
   ui.project = null;
   cancelPick();

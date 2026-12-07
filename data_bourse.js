@@ -20,12 +20,26 @@ const BOURSE = {
 };
 // Les centrales de la bourse (lot V4A-1c)
 const CENTRALES = {
-  capName: 'Centrale d’achat public', expName: 'Centrale d’export', villeName: 'Centrale d’achat de ville',
+  capName: 'Centrale d’achat public', expName: 'Centrale d’export', villeName: 'Centrales d’achat de ville',
   exportBufferWeeks: 2,  // la centrale d'export garde deux semaines de ses ventes au port
   keepMonths: 0,         // une caisse de centrale rembourse tout de suite l'avance du Trésor : elle ne garde rien (un découvert se couvre la semaine suivante)
   exportMargin: 0.02,    // la centrale d'export, intermédiaire, ne garde que sa marge : 2 % du prix du contrat étranger (proposition)
   villeMargin: 0.02,     // la centrale de ville revend au coût rendu plus 2 %
   villeStockMonths: 1,   // stock obligatoire : un mois des ventes des commerçants de la case
+};
+// Lot V4E-2 : le spread de volume de la bourse = (volume demandé − volume offert) ÷ volume demandé, sur les 4 dernières semaines. La demande compte celle des annonces
+// des unités de production et des centrales, (dont les centrales de ville, qui portent les ordres des commerçants) ; l'offre, celle des producteurs.
+const SPREAD = {
+  weeks: 4,              // le spread se lit sur les 4 dernières semaines
+  threshold: 0.2,        // seuil : 20 % pour tous les biens
+  foodThreshold: 0.1,    // 10 % pour les vivres
+  importAfterWeeks: 8,   // un bien produit dans le pays : la Société importe quand le spread dépasse le seuil depuis 8 semaines de suite
+  histWeeks: 13,         // semaines gardées (3 mois : la prévision de la demande d'un bien que personne ne produit)
+  fluxWaitDays: 30,      // un bien que personne ne produit : la première fois, un mois d'attente pour voir les offres de la bourse
+  fluxShare: 0.25,       // chaque semaine, elle commande le quart de l'écart entre son stock visé et ce qu'elle a (stock plus en mer)
+  fluxCoverMonths: 1,    // stock visé = prévision × (délai mesuré + 1 mois)
+  delaysKept: 4,         // délai mesuré sur les 4 dernières livraisons de la Société
+  delayMarginWeeks: 4,   // plafond de la mesure : le trajet commandé plus 4 semaines
 };
 // Les états d'un contrat
 const CONTRACT_STATUS = { valid: 'valide', late: 'en retard', done: 'terminé', failed: 'défaillant' };

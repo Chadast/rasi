@@ -238,8 +238,8 @@ function housingHtml() {
   const cells = state.cells.filter(c => c.pop > 0 || placesAt(c) > 0);
   if (cells.length) html += '<table class="grid"><tr><th>Case</th><th>Habitants</th><th>Places</th><th>Lots</th><th>État présent</th></tr>'
     + cells.map(c => `<tr><td>${cellName(c)}${townAt(c) ? ' · ' + townAt(c).name : isCapital(c) ? ' · capitale' : c.hamlet ? ' · hameau' : ''}</td><td>${fmtP(c.pop)}</td><td>${fmt(placesAt(c))}</td><td>${fmt(lotsAt(c))}</td><td>${statePresent(c) ? 'oui' : '<span class="warn">non</span>'}</td></tr>`).join('') + '</table>';
-  const ports = allPorts().filter(P => QUAY_SHEDS[portLevel(P)]);
-  if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(QUAY_SHEDS[portLevel(P)])} t de planches par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
+  const ports = allPorts().filter(P => quayShed(P) > 0);
+  if (ports.length) html += `<p>Zone du quai : ${ports.map(P => `${depotById(P.depotId).name} ${fmt(quayShed(P))} t de planches par mois${P.shedShort ? ' <span class="warn">(abris délabrés : quai à ' + fmt(QUAY_SHEDS.shortQuay * 100) + ' %)</span>' : ''}`).join(' ; ')} (Commerce).</p>`;
   return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent sur leur épargne, en briques dans les villes (capitale, bourgs) quand les briques, les planches et le calcaire sont à portée, en bois sinon, (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
 }
 

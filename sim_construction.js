@@ -53,7 +53,7 @@ function opexNeed(id) {
   if (o.corps) for (const q in state.corps) m += corpsPayroll(q) * corpsWage(q); // payé au chantier : les seuls appelés
   if (o.offices) m += state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex');
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
-  if (o.ports) m += allPorts().reduce((t, P) => t + PORT_LEVELS[portLevel(P)].opexMonth, 0);
+  if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * portQuays(P), 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
@@ -160,9 +160,8 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'market' && !(isCapital(c) || townsAt(c).length)) return 'Il faut le terrain de marché d’un bourg officiel ou de la capitale.';
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
-  if (tpl.effect && tpl.effect.unloadTPerWeek && portHere && portHere.built) return 'Il y a déjà un port ici.';
-  if (tpl.effect && tpl.effect.portLevel && !(portHere && portLevel(portHere) === 'port')) return 'Il faut un port initial sur cette case.';
-  if (tpl.effect && tpl.effect.jetty && portHere && portHere.unloadTPerWeek >= tpl.effect.jetty) return 'Il y a déjà un quai ici.';
+  if (tpl.effect && tpl.effect.quay && portHere && portQuays(portHere) >= quayLimit(portHere)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(portHere))} quai${quayLimit(portHere) > 1 ? 's' : ''} de ${fmt(QUAY.lengthM)} m).`;
+  if (tpl.effect && tpl.effect.quay && !portHere && coastM(c) < QUAY.lengthM) return 'La côte de cette case est trop courte pour un quai de 100 m.';
   if (tpl.site === 'limestone' && c.found !== 'limestone') return 'Il faut un gisement de calcaire confirmé : faire une étude détaillée d’abord.';
   if (tpl.site === 'iron' && c.found !== 'iron') return 'Il faut un gisement de fer confirmé par une étude détaillée.';
   if (tpl.site === 'clay' && c.found !== 'clay') return 'Il faut un gisement d’argile confirmé par une étude détaillée.';
@@ -216,7 +215,7 @@ function orderCap(type, c) {
   const tpl = PROJECTS[type], err = siteError(tpl, c);
   if (err) return { max: 0, err };
   const e = tpl.effect || {};
-  if (orderSingle(type) || e.office || e.unloadTPerWeek || e.jetty || e.portLevel || e.facility && ONE_PER_CELL.includes(e.facility) || tpl.site === 'palm') return { max: 1, err: null };
+  if (orderSingle(type) || e.office || e.quay || e.facility && ONE_PER_CELL.includes(e.facility) || tpl.site === 'palm') return { max: 1, err: null };
   const ha = projectHa({ type });
   let max = ha > 0 ? Math.floor((freeHa(c) + 1e-9) / ha) : 99;
   if (tpl.site === 'fishing') max = Math.min(max, Math.floor(shoreFreeM(c) / SPACE.fisheryShoreM + 1e-9));
@@ -377,7 +376,7 @@ function launchProject(p, promote = false) {
     if (!d) { d = { id: state.nextId++, name: 'Camp de la piste', x: site.x, y: site.y, stock: {}, mobile: true }; state.depots.push(d); }
   } else {
     const here = state.depots.filter(x => x.x === site.x && x.y === site.y && !x.mobile), eff = (PROJECTS[p.type] || {}).effect || {};
-    if (eff.unloadTPerWeek || eff.jetty || eff.portLevel) d = here.find(x => isPortDepot(x)); // un port grandit sur place, n'avale rien
+    if (eff.quay) d = here.find(x => isPortDepot(x)); // un port grandit sur place, n'avale rien
     else if (eff.facility) d = here.find(x => !x.warehouse); // un site : le dépôt des sites de la case
     else {
       d = here[0];
@@ -420,6 +419,25 @@ function materialWhere(m, d) {
     seaDay: afloat.length ? Math.min(...afloat.map(s => s.arriveDay)) : null, // null : tout est déjà au mouillage
   };
 }
+// Lot V4A-1b-chantiers : où en est la demande d'un chantier public ou de district à la bourse, pour un matériau.
+// Rend { want, onSite, road, held, contracts, text } ; text dit pourquoi rien n'arrive quand rien n'arrive.
+function chantierDemand(p, m) {
+  const z = capSite(), d = depotById(p.depotId), w = materialWhere(m, d);
+  const want = chantierWant(p, m), held = z ? Math.max(0, z.paid[m] || 0) : 0;
+  const cs = z ? activeContracts().filter(c => c.siteTo === z.id && c.good === m) : [];
+  const flow = cs.reduce((t, c) => t + c.flowMonthly, 0);
+  const need = (state.bourseNeeds || []).find(n => z && n.site === z.id && n.good === m);
+  let text;
+  if (p.hold) text = 'chantier suspendu faute de fonds : il ne demande rien';
+  else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
+  else if (w.site + w.road >= want - 0.5) text = 'couvert : sur place ou en route';
+  else if (held >= 0.5) text = 'acheté, en entrepôt à la capitale : les charrettes l’apportent';
+  else if (flow > 0.01) text = 'acheté à la bourse, en route vers l’entrepôt de la capitale';
+  else if (need) text = need.noBuy ? 'sans vendeur, et le prix du chantier est sous le prix d’importation : la Société n’importe pas' : 'sans vendeur à la bourse : la Société l’importe, en attente du navire';
+  else if (!GOODS[m].well && !importableGood(m)) text = 'aucun vendeur à la bourse, et ce bien ne s’importe pas';
+  else text = 'demande publiée à la bourse, aucun vendeur ne l’accepte à ce prix';
+  return { want, onSite: w.site, road: w.road, held, flow, text };
+}
 // La chaîne d'un bien qui manque (BV4-2), de la plus lointaine à la plus proche : rien (à commander), en mer, dans le pays mais pas
 // acheminé, en route. Rend { stage: 'none' | 'sea' | 'country' | 'road', text, why } : « country » et « none » demandent une
 // action ; « sea » et « road » attendent seulement. Le « sur place » n'est plus le bien : c'est autre chose.
@@ -436,6 +454,7 @@ function materialChain(m, d, p = null) {
   const stage = w.port >= 0.5 && w.road < 0.5 ? 'country' : w.road >= 0.5 ? 'road' : w.sea >= 0.5 ? 'sea' : 'none';
   // Lot V4A-1r : un dépôt sans place pour le bien ne manque pas d'une commande : le texte dit « dépôt plein »
   const full = stage === 'none' && !!d && (d.warehouse || isPortDepot(d)) && freeSpace(d) < 0.5;
+  if (p && !p.private && stage === 'none' && !full) parts.push(chantierDemand(p, m).text); // lot V4A-1b-chantiers : la demande à la bourse dit pourquoi rien n'arrive
   return { stage, why, w, full, text: parts.length ? parts.join(' ; ') : full ? `${d.name} plein (${d.warehouse ? whOwnerText(d) : 'stock du site'}) : pas de place pour recevoir ce bien` : 'ni dans le pays ni commandé : il faut commander' };
 }
 // Pourquoi un bien en entrepôt ne vient pas à un dépôt : ce que la logistique a noté quand le besoin est resté sans source,
@@ -673,13 +692,8 @@ function completeProject(p) {
   p.endDay = state.day;
   p.eta = state.day;
   for (const q in p.workers) p.workers[q] = 0;
-  if (tpl && tpl.effect && tpl.effect.unloadTPerWeek) buildPort(p, tpl.effect.unloadTPerWeek);
-  if (tpl && tpl.effect && tpl.effect.jetty) buildJetty(p, tpl.effect.jetty);
-  if (tpl && tpl.effect && tpl.effect.portLevel) {
-    const P = allPorts().find(x => x.depotId === p.depotId);
-    if (P) { P.level = tpl.effect.portLevel; P.unloadTPerWeek = PORT_LEVELS[P.level].unload; addLog(`${depotById(P.depotId).name} agrandi : ${fmt(P.unloadTPerWeek)} t par semaine à quai, entrepôt de ${fmt(PORT_LEVELS[P.level].capacityT)} t.`); }
-  }
-  if (tpl && tpl.effect && (tpl.effect.unloadTPerWeek || tpl.effect.jetty || tpl.effect.portLevel)) reassignLanding(); // le port d'arrivée : le plus grand quai d'import
+  if (tpl && tpl.effect && tpl.effect.gear) gearQuay(p); // lot V4-L1 : l'équipement d'un quai
+  if (tpl && tpl.effect && tpl.effect.quay) { buildQuay(p, tpl.effect.quay); reassignLanding(); } // lot V4-L1 // le port d'arrivée : le plus grand quai d'import
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (p.type === 'expand' && p.warehouseId) {
     const w = depotById(p.warehouseId);
@@ -772,47 +786,34 @@ function campDossier(p) {
   });
 }
 
-// Le port achevé devient le point de déchargement des navires
-// Quai sauvage achevé : au débarquement, il accélère la plage ; ailleurs, il ouvre un petit point d'arrivée
-function buildJetty(p, tons) {
-  const d = depotById(p.depotId);
+// Lot V4-L1 : l'équipement achevé spécialise le premier quai libre du port dans sa catégorie
+function gearQuay(p) {
+  const P = allPorts().find(x => { const q = depotById(x.depotId); return q && q.x === p.x && q.y === p.y; }), c = QUAY_CATS[p.gear], d = P && depotById(P.depotId);
+  if (!P || !c) return;
+  const i = (P.cats || []).findIndex(x => !x);
+  if (i < 0) { addLog(`${d.name} : l’équipement (${c.gear}) n’a plus de quai libre à spécialiser.`); return; }
+  P.cats[i] = p.gear;
+  addLog(`${d.name} : le quai ${fmt(i + 1)} est équipé pour ${c.name.toLowerCase()} (${c.gear}) : +${fmt(c.gain * 100)} % de débit pour ces biens, ${fmt(c.N)} dockers de plus.`);
+}
+// Lot V4-L1 : un quai achevé s'ajoute au port de la case (jusqu'à ce que la côte en permette), ou ouvre un port à un quai sur une case qui n'en a pas
+function buildQuay(p, kind) {
+  const d = depotById(p.depotId), what = kind === 'stone' ? 'en pierre' : 'en bois';
   const P = allPorts().find(x => x.depotId === d.id);
   if (P) {
-    P.unloadTPerWeek = Math.max(P.unloadTPerWeek, tons);
-    P.jetty = true;
-    if (portLevel(P) === 'beach' || P.level === 'beach') P.level = 'jetty';
-    if (!P.built && P === state.port) d.name = 'Quai sauvage du débarquement';
-    addLog(`${d.name} : quai sauvage achevé, ${fmt(P.unloadTPerWeek)} t par semaine.`);
+    setQuays(P, portQuays(P) + 1);
+    if (P === state.port && d.name === PORT.name) d.name = `${PORT.builtName} ${cellName(d)}`;
+    addLog(`${d.name} : quai ${what} achevé, ${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''} (${fmt(P.unloadTPerWeek)} t par semaine à quai, entrepôt de ${fmt(capacityOf(d))} t).`);
     return;
   }
   d.warehouse = true;
   d.reserve = d.reserve || {};
   d.carts = d.carts || 0;
-  d.name = `Quai sauvage ${cellName(d)}`;
-  state.extraPorts.push({ depotId: d.id, level: 'jetty', unloadTPerWeek: tons, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: false, jetty: true });
-  addLog(`${d.name} ouvert : ${fmt(tons)} t par semaine. Les importations destinées à sa région y arrivent ; affectez-lui des charrettes au Commerce.`);
-}
-function buildPort(p, unloadTPerWeek) {
-  const d = depotById(p.depotId);
-  const here = allPorts().find(x => x.depotId === d.id);
-  if (here) {
-    // Une plage ou un quai sauvage devient un port moderne, sur place : il garde son entrepôt, ses charrettes et sa vocation
-    here.unloadTPerWeek = Math.max(here.unloadTPerWeek || 0, unloadTPerWeek);
-    here.built = true;
-    here.level = 'port';
-    d.name = `Port ${cellName(d)}`;
-    addLog(`${d.name} : le quai devient un port moderne (${fmt(unloadTPerWeek)} t par semaine).`);
-  } else {
-    // Un port de plus : son quai, son mouillage, son entrepôt ; sa vocation se choisit aux Transports
-    d.warehouse = true;
-    d.reserve = d.reserve || {};
-    d.carts = d.carts || 0;
-    d.name = `Port ${cellName(d)}`;
-    state.extraPorts = state.extraPorts || [];
-    state.extraPorts.push({ depotId: d.id, level: 'port', unloadTPerWeek, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true });
-    addLog(`${d.name} ouvert : ${fmt(unloadTPerWeek)} t par semaine à quai. Choisissez sa vocation aux Transports (polyvalent, import, export) et affectez-lui des charrettes.`);
-  }
-  reassignLanding();
+  d.name = `Port ${cellName(d)}`;
+  state.extraPorts = state.extraPorts || [];
+  const NP = { depotId: d.id, quays: 0, unloadTPerWeek: 0, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true };
+  setQuays(NP, 1);
+  state.extraPorts.push(NP);
+  addLog(`${d.name} ouvert : un quai ${what}, ${fmt(NP.unloadTPerWeek)} t par semaine. Choisissez sa vocation aux Transports (polyvalent, import, export) et affectez-lui des charrettes.`);
 }
 
 // Premier urbanisme achevé : la case devient un bourg officiel, où les ouvriers peuvent loger

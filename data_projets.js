@@ -11,26 +11,38 @@ const CONCESSION = { types: ['palm', 'fishery', 'logging'], refusedWaitWeeks: 13
 // Familles de chantiers, pour parcourir le catalogue
 const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 'Ports', administration: 'Administration', urbanisme: 'Urbanisme' };
 const PROJECTS = {
-  // Agrandissement d'un port initial : 400 t par semaine à quai, entrepôt de 2 000 t
-  portExpand: {
-    name: 'Agrandissement du port',
-    ministry: 'transport', cat: 'ports',
-    description: 'Nouveaux quais, grues à bras, magasins : 400 t par semaine à quai et un entrepôt de 2 000 t.',
-    site: 'coast', repeatable: true, hidden: true,
-    materials: { sawnWood: 300, limestone: 1000, bricks: 120, tools: 40 },
-    labor: { N: { monthMen: 120, max: 25 }, Q: { monthMen: 40, max: 8 } },
-    effect: { portLevel: 'extended' },
-  },
-  // Quai sauvage : un appontement de bois sur pilotis, sans maçonnerie, en attendant le port moderne
+  // Lot V4-L1 : le port grandit par quais. « jetty » est le quai en bois, « port » le quai en pierre (les noms internes restent) : chacun ajoute un quai
+  // de 100 m (150 t par semaine) à la case côtière ; sur une case sans port, il ouvre un port à un quai.
   jetty: {
     cat: 'ports',
-    name: 'Quai sauvage',
+    name: 'Quai en bois',
     ministry: 'transport',
-    description: 'Appontement de bois sur pilotis, sans maçonnerie : 60 t par semaine au lieu de 25 sur la plage, pour un dixième du prix d’un port. Sur la plage du débarquement, il accélère le débarquement ; ailleurs sur la côte, il ouvre un petit point d’arrivée. Un port moderne pourra ensuite s’y bâtir.',
+    description: 'Un quai de 100 m en bois sur pilotis : 150 t par semaine, 1 chef de quai et 12 dockers, entretien de 2 t de planches par mois. Sur la plage du débarquement, le premier quai remplace les 25 t de la plage. Le nombre de quais d’une case est borné par sa côte.',
     site: 'coast', repeatable: true,
-    materials: { sawnWood: 30, tools: 5 },
-    labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 2, max: 2 } },
-    effect: { jetty: 60 },
+    materials: { sawnWood: 100, tools: 10 },
+    labor: { N: { monthMen: 20, max: 10 }, Q: { monthMen: 4, max: 2 } },
+    effect: { quay: 'wood' },
+  },
+  port: {
+    cat: 'ports',
+    name: 'Quai en pierre',
+    ministry: 'transport',
+    description: 'Un quai de 100 m maçonné : 150 t par semaine, 1 chef de quai et 12 dockers, durable. Le nombre de quais d’une case est borné par sa côte ; chaque quai porte 600 t d’entrepôt de port.',
+    site: 'coast', repeatable: true,
+    materials: { sawnWood: 150, limestone: 500, bricks: 40, tools: 15 },
+    labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
+    effect: { quay: 'stone' },
+  },
+  // Lot V4-L1 : l'équipement d'un quai (une catégorie de biens, au choix à la commande) : le tiers d'un quai en bois
+  quayGear: {
+    cat: 'ports',
+    name: 'Équipement de quai',
+    ministry: 'transport',
+    description: 'Spécialise un quai du port dans une catégorie de biens (vrac, briques, bois, liquides, sacs, caisses) : son débit pour elle monte, il lui faut des dockers de plus. Le prix est le tiers d’un quai en bois ; un quai porte un seul équipement.',
+    site: 'coast', repeatable: true, hidden: true,
+    materials: { sawnWood: 33, tools: 3 },
+    labor: { N: { monthMen: 7, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { gear: true },
   },
   // Lot BV4-7 : le quai des passagers. Les navires de colons et de contractuels y débarquent jusqu'à 200 personnes par semaine, sans prendre
   // la capacité des quais commerciaux ; sans lui, ils débarquent lentement (25 par semaine et par port) sur les quais commerciaux.
@@ -43,16 +55,6 @@ const PROJECTS = {
     materials: { sawnWood: 40, limestone: 30, tools: 6 },
     labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 4, max: 3 } },
     effect: { office: 'passengerQuay' },
-  },
-  port: {
-    cat: 'ports',
-    name: 'Port initial',
-    ministry: 'transport',
-    description: 'Quai, appontement et entrepôt : multiplie la capacité de déchargement des navires. On peut en bâtir plusieurs : chaque port reçoit les importations destinées à sa région.',
-    site: 'coast', repeatable: true, laterName: 'Port secondaire',
-    materials: { sawnWood: 300, limestone: 600, tools: 20 },
-    labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
-    effect: { unloadTPerWeek: 150 },
   },
   // Exploitations : construites par les Travaux publics, exploitées en régie par l'Économie (FACILITIES)
   // site : 'forest' = case boisée ; 'limestone' = gisement de calcaire reconnu par prospection ; 'land' = toute case de terre

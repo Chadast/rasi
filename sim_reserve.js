@@ -2,9 +2,11 @@
 // Rasi – réserve stratégique nationale (lot R8, partie 4 ; conception : docs/RESERVE_STRATEGIQUE.md).
 // Un stock de l'État que l'on ne touche pas en temps normal, pour passer une rupture ou une famine (pas les prix).
 // Sans l'agence (bâtie au Commerce), pas de réserve ; un bien sans son entrepôt dédié n'a pas de réserve. Le stock est à part :
-// jamais vendu aux commerçants, jamais exporté, jamais compté comme stock libre du pays. Il se remplit en achetant au marché
-// (commerçants) comme une ligne de demande de plus, jamais au stock de la Société nationale ni à l'importation ; il se débloque
-// en vendant à la Société nationale au coût d'achat moyen. Un achat est une dépense en capital, une vente une recette en capital.
+// jamais vendu aux commerçants, jamais exporté, jamais compté comme stock libre du pays. Lot V4E-2 : elle suit le spread de volume de la bourse de chaque
+// bien (sim_bourse.js, spreadWeek ; seuil 20 %, 10 % pour les vivres). Au-dessus de +seuil, elle vend, au prix de la bourse, juste de quoi ramener le spread au seuil ;
+// en dessous de −seuil, elle achète aux producteurs le surplus sans preneur, au coût moyen du producteur, juste de quoi le ramener au seuil, jusqu'à la cible du joueur.
+// Jamais d'achat au stock de la Société nationale ni à l'importation. Rupture et famine la débloquent comme avant, au coût d'achat moyen. Un achat est une
+// dépense en capital, une vente une recette en capital.
 
 const reserveState = () => state.reserve || (state.reserve = { agency: false, stores: [], goods: {} });
 const reserveStoreOf = g => reserveState().stores.find(s => s.good === g);
@@ -35,42 +37,32 @@ const reserveFree = g => physicalStock(g) + (state.merchants || []).reduce((t, x
 const reserveArriving = (g, days = RESERVE.shortWeeks * 7) => state.ships.some(s => s.good === g && s.status !== 'done' && s.qty > 0 && s.arriveDay <= state.day + days);
 const reserveCoverage = g => { const u = reserveWeeklyUse(g); return u > 0 ? reserveGood(g).qty / u : 0; };
 
-// Achète chez les commerçants, les moins chers d'abord : un vendeur comme un autre, qui voit sa vente et la demande du marché
-function reserveMerchantBuy(g, qty, money) {
+// Achète aux producteurs le surplus de leur invendu, à leur coût moyen (le prix de revient de l'entreprise) : le stock sort de leurs sites, ils encaissent
+function reserveSellerBuy(g, qty, money) {
   let left = qty, paid = 0, got = 0;
-  const ms = Object.values(state.markets || {});
-  for (const m of ms) {
-    let soldM = 0, paidM = 0;
-    for (const x of merchantsAt(m).filter(y => (y.stock[g] || 0) > 1e-9 && y.price[g]).sort((a, b) => a.price[g] - b.price[g])) {
-      if (left <= 1e-9) break;
-      const k = Math.min(left, x.stock[g], Math.max(0, money - paid) / x.price[g]);
-      if (k <= 1e-9) continue;
-      x.stock[g] -= k; x.cash += k * x.price[g]; x.sold[g] = (x.sold[g] || 0) + k; x.salesWeek += k * x.price[g];
-      paid += k * x.price[g]; paidM += k * x.price[g]; soldM += k; left -= k; got += k;
-    }
-    recordMarketTrade(m, g, soldM, soldM, paidM);
-  }
-  // Ce qui n'a pas trouvé de vendeur reste une demande non servie du premier marché (signal d'entrée des commerçants)
-  const m0 = ms[0];
-  if (m0 && left > 1e-8 && unservedCounts(m0, g)) {
-    const value = left * marketRetail(g);
-    m0.unservedWeek = (m0.unservedWeek || 0) + value;
-    m0.unservedGoods = m0.unservedGoods || {}; m0.unservedGoods[g] = (m0.unservedGoods[g] || 0) + value;
-    const eligible = merchantsAt(m0).filter(x => canSellAtZone(x, g));
-    for (const x of eligible) x.unserved[g] = (x.unserved[g] || 0) + left / eligible.length;
+  for (const ent of sellersOf(g)) {
+    if (left <= 1e-9) break;
+    const unit = Math.max(1e-6, sellerUnitCost(ent) || marketPrice(g));
+    const want = Math.min(left, sellerOnHand(ent, g), Math.max(0, money - paid) / unit);
+    if (want <= 1e-9) continue;
+    const k = takeFromSeller(ent, g, want);
+    if (k <= 1e-9) continue;
+    ent.unsold[g] = Math.max(0, (ent.unsold[g] || 0) - k);
+    noteSold(ent, g, k); entSale(ent, k * unit); recordSale(g, k, k * unit, 'domestic');
+    paid += k * unit; left -= k; got += k;
   }
   return { got, paid };
 }
 
 // Débloque qty du bien : vendu à la Société nationale au coût d'achat moyen, elle le distribue comme d'habitude
-function reserveSell(g, qty, why) {
-  const r = reserveGood(g), y = reserveYear(g), unit = reserveAvgCost(g), port = portDepot();
+function reserveSell(g, qty, why, price = null) {
+  const r = reserveGood(g), y = reserveYear(g), avg = reserveAvgCost(g), unit = price > 0 ? price : avg, port = portDepot(); // price : le prix de la bourse (vente au spread) ; sinon le coût d'achat moyen
   let q = Math.min(qty, r.qty);
   q = Math.min(q, Math.max(0, state.snd.cash) / Math.max(1e-9, unit));                         // la Société paie : sa caisse limite
   q = Math.min(q, Math.max(0, capacityOf(port) - stockTons(port)) / GOODS[g].tons);          // et le quai doit pouvoir le recevoir
   if (!(q > 1e-6)) return 0;
   const value = q * unit;
-  r.qty -= q; r.value = Math.max(0, r.value - value);
+  r.qty -= q; r.value = Math.max(0, r.value - q * avg);
   if (r.qty < 1e-6) { r.qty = 0; r.value = 0; }
   state.snd.cash -= value; state.snd.week.purchases += value; state.snd.cum.purchases += value;
   sndDetail('Achats à la réserve stratégique', -value);
@@ -108,7 +100,15 @@ function reserveReleaseWeek() {
       let need = famine ? u * (1 - cov) / Math.max(cov, 0.3) : rupture ? RESERVE.shortWeeks * u - free : 0; // de quoi revenir à 100 % de couverture, ou à 2 semaines
       if (!(need > 0)) need = r.lastRel || 0;                                                               // les 2 semaines de queue : le même rythme
       r.lastRel = reserveSell(g, Math.min(need, r.qty), r.relWhy);
-    } else r.lastRel = 0;
+    } else {
+      r.lastRel = 0;
+      // Lot V4E-2 : le spread au-dessus du seuil : elle vend à la bourse, au prix de la bourse, juste de quoi le ramener au seuil
+      const e = (state.spread || {})[g], thr = spreadThreshold(g);
+      if (e && e.spread !== null && e.spread > thr) {
+        const q = reserveSell(g, Math.min(r.qty, (e.spread - thr) * e.demandMonth / WEEKS_PER_MONTH), 'spread', bourseAvgPrice(g) || marketPrice(g));
+        if (q > 0) { spreadNote(g, q); r.spreadSold = (r.spreadSold || 0) + q; r.lastSpreadSale = state.day; }
+      }
+    }
   }
 }
 // Déblocage à la main (bouton et quantité) : un bien, une quantité
@@ -122,7 +122,8 @@ function reserveManualRelease(g, qty) {
   return null;
 }
 
-// Chaque semaine, après les ménages : la réserve achète au plus un huitième de l'écart, au marché, comme une demande de plus
+// Chaque semaine, après les ménages : sous −seuil de spread (le surplus sans preneur), la réserve l'achète aux producteurs, juste de quoi ramener le spread au seuil,
+// jusqu'à la cible du joueur, à leur coût moyen (lot V4E-2)
 function reserveBuyWeek() {
   const R = reserveState();
   if (!R.agency) return;
@@ -134,21 +135,25 @@ function reserveBuyWeek() {
     if (!(u > 0)) { r.status = 'aucune consommation relevée : rien à viser'; continue; }
     if (gap <= 1e-6) { r.status = 'pleine'; r.notFound = 0; continue; }
     if (state.day <= r.relUntil) { r.status = `débloquée (${r.relWhy})`; continue; }
-    const want = Math.min(gap * RESERVE.buyShare, reserveRoomQ(g));
     // La réserve ne crée pas la pénurie qu'elle combat : pas d'achat quand le bien manque déjà
     if (reserveFree(g) < RESERVE.shortWeeks * u) { r.notFound++; r.status = `attend : le bien manque déjà dans le pays (${fmt(r.notFound)} sem.)`; continue; }
+    const e = (state.spread || {})[g], thr = spreadThreshold(g);
+    if (!e || e.spread === null) { r.status = 'pas de spread : la bourse n’a ni offre ni demande de ce bien'; continue; }
+    if (e.spread > -thr) { r.status = `attend : spread de ${fmtSigned(e.spread * 100) || '0'} %, elle n’achète qu’en dessous de −${fmt(thr * 100)} %`; continue; }
+    const want = Math.min((-e.spread - thr) * e.demandMonth / WEEKS_PER_MONTH, gap, reserveRoomQ(g));
     const capLeft = annualCapLeft('reserve'), money = Math.min(capLeft, spendableCapital());
     if (capLeft <= 0) { r.status = `plafond annuel atteint (reprise au 1er janvier ${y.y + 1})`; continue; }
     if (money <= 1e-6) { r.status = 'trésorerie insuffisante (dépense en capital)'; continue; }
-    const b = reserveMerchantBuy(g, want, money);
+    const b = reserveSellerBuy(g, want, money);
     if (b.got > 1e-9) {
       r.qty += b.got; r.value += b.paid; r.notFound = 0;
       y.bought += b.got; y.boughtValue += b.paid;
       noteAnnualCapSpend('reserve', b.paid);
       flow('stateBuys', b.paid);                      // dépense en capital : payée par le Trésor au paiement de la semaine
       gflow(g, 'reserveIn', b.got);
+      spreadNote(g, -b.got);                          // le surplus acheté ne pèse plus sur le spread
       r.status = 'se remplit';
-    } else { r.notFound++; r.status = `rien à acheter depuis ${fmt(r.notFound)} semaine${r.notFound > 1 ? 's' : ''}`; }
+    } else { r.notFound++; r.status = `rien à acheter depuis ${fmt(r.notFound)} semaine${r.notFound > 1 ? 's' : ''} : aucun producteur n’a de surplus sur ses sites`; }
   }
 }
 // Cargaison importée pour la réserve (dossier accepté) : elle entre dans son entrepôt, à son prix d'achat

@@ -11,7 +11,7 @@ function bourseHtml() {
   let html = '<h3>Bourse</h3>';
   if (!list.length) return html + '<p>Aucune bourse pour l’instant : la bourse de la capitale s’ouvre avec son district.</p>';
   const sel = list.find(x => String(x.key) === String(ui.bourseKey)) || list[0], B = sel.B;
-  html += `<p>Chaque semaine, les unités de production (sites de l’État et sociétés privées) y publient ce qu’elles ont à vendre et ce que leur production consomme (intrants et outils). L’offre la moins chère passe en premier, les contrats peuvent être partiels des deux côtés, l’acheteur paie le prix du vendeur, le transport à la Société nationale de transport et une commission de ${fmt(BOURSE.commission * 1000)} pour mille au district. La bourse de la capitale sert aussi tout ce qui est hors district. Les ventes aux commerçants, à la Société, à la réserve, et aux chantiers gardent leurs règles ; les centrales d’achat public et d’export achètent à la bourse comme les unités de production.</p>`;
+  html += `<p>Chaque semaine, les unités de production (sites de l’État et sociétés privées) y publient ce qu’elles ont à vendre et ce que leur production consomme (intrants et outils). L’offre la moins chère passe en premier, les contrats peuvent être partiels des deux côtés, l’acheteur paie le prix du vendeur, le transport à la Société nationale de transport et une commission de ${fmt(BOURSE.commission * 1000)} pour mille au district. La bourse de la capitale sert aussi tout ce qui est hors district. Les ventes à la Société, à la réserve, et aux chantiers gardent leurs règles ; les centrales d’achat public, d’export et de ville achètent à la bourse comme les unités de production (les commerçants ne s’approvisionnent plus qu’auprès de la centrale de leur ville).</p>`;
   { // chiffres clés : le pays, puis le district choisi (contrats, débit échangé et sans preneur par mois, commission, avances du Trésor)
     const sum = (Bs, f) => Bs.reduce((t, b) => t + f(b), 0), flowOf = (b, k) => Object.values(b.week).reduce((t, w) => t + (w[k] || 0), 0);
     const line = (name, Bs) => `<tr><td><b>${name}</b></td><td>${fmt(sum(Bs, b => b.contracts.length))}</td><td>${fmt(sum(Bs, b => flowOf(b, 'inForceQ')))}</td><td>${fmt(sum(Bs, b => flowOf(b, 'unmetDemandQ')))}</td><td>${fmt(sum(Bs, b => flowOf(b, 'unmetOfferQ')))}</td><td>${fmt(sum(Bs, b => b.commission || 0))}</td></tr>`;
@@ -73,11 +73,24 @@ function centralesHtml() {
   units.demands = state.facilities.filter(f => !f.ruin).reduce((t, f) => t + demandSpecs(f).length, 0);
   let html = '<table class="grid"><tr><th>Acheteur</th><th>Demandes</th><th>Contrats en vigueur</th><th>Sans preneur</th><th>Stock</th><th>Caisse</th><th>Avance du Trésor</th></tr>';
   html += `<tr><td>Unités de production</td><td>${fmt(units.demands)}</td><td>${fmt(units.contracts)}</td><td class="${units.unmet ? 'warn' : ''}">${fmt(units.unmet)}</td><td colspan="3">intrants et outils des sites de l’État et des sociétés</td></tr>`;
+  // lot V4A-1b-chantiers : les chantiers publics et de district demandent leurs matériaux par la centrale d'achat public
+  const bt = (state.capTargets || []).filter(t => t.build), bp = state.projects.filter(p => p.status === 'active' && p.type !== 'road' && !buysAtMarket(p) && !p.hold).length;
+  html += `<tr><td>Chantiers</td><td>${fmt(bt.length)}</td><td colspan="5">${fmt(bp)} chantier${bp > 1 ? 's' : ''} en cours demande${bp > 1 ? 'nt' : ''} ce qu’il lui faut pour ${fmt(LOGISTICS.lotCoverWeeks)} semaines de travaux, par la centrale d’achat public (sa ligne ci-dessous) ; la fiche d’un chantier dit où en est chaque matériau.</td></tr>`;
   for (const x of L) html += `<tr${x.key === ui.bourseCentrale ? ' class="sel"' : ''}><td>${button('bourse-central', x.e.name, `data-key="${x.key}" class="small"`)}</td><td>${fmt(x.demands)}</td><td>${fmt(x.contracts.length)}</td>`
     + `<td class="${x.unmet.length ? 'warn' : ''}">${fmt(x.unmet.length)}</td><td>${stockTxt(x.stock)}</td><td>${fmt(x.e.cash)}</td><td>${fmt(x.e.advance || 0)}</td></tr>`;
   html += '</table>';
   const sel = L.find(x => x.key === ui.bourseCentrale);
-  if (sel) {
+  if (sel && sel.key === 'ville') { // une ligne par centrale de ville : sa ville, son stock, les ordres de ses commerçants de la semaine passée
+    html += `<div class="panel"><h4>${sel.e.name}</h4><p>Une centrale par marché de commerçants, une caisse commune : caisse ${fmt(sel.e.cash)}, avance du Trésor ${fmt(sel.e.advance || 0)}. Elle livre les commerçants au coût rendu plus ${fmt(CENTRALES.villeMargin * 100)} %, avec un stock d’un mois de leurs ventes.</p>`
+      + '<table class="grid"><tr><th>Ville</th><th>Entrepôt</th><th>Stock</th><th>Ordres de la semaine</th><th>Servis</th><th>Ruptures</th><th>Charrettes</th></tr>'
+      + sel.sites.map(z => {
+        const o = Object.values(z.last || {}).reduce((t, v) => t + v.ord, 0), got = Object.values(z.last || {}).reduce((t, v) => t + v.got, 0);
+        const miss = Object.entries(z.last || {}).filter(([g, v]) => v.ord > 0.5 && v.ord - v.got > 0.2 * v.ord).sort((a, b) => (b[1].ord - b[1].got) - (a[1].ord - a[1].got)).slice(0, 3).map(([g]) => GOODS[g].name.toLowerCase());
+        const st = {}; for (const g of Object.keys(z.paid)) { const q = ownedBy(z, g); if (q > 0.05) st[g] = q; }
+        const carts = state.transports.filter(t => t.payer === 'ville' && t.to === z.depotId).length;
+        return `<tr><td>${z.market in state.markets ? marketName(state.markets[z.market]) : '—'}</td><td>${(depotById(z.depotId) || { name: '—' }).name}</td><td>${stockTxt(st)}</td><td>${fmt(o)}</td><td>${fmt(got)}</td><td class="${miss.length ? 'warn' : ''}">${miss.length ? miss.join(', ') : '—'}</td><td>${fmt(carts)}</td></tr>`;
+      }).join('') + '</table></div>';
+  } else if (sel) {
     const miss = sel.unmet.slice(0, 6).map(u => `${GOODS[u.good].name.toLowerCase()} (${qtyLabel(u.good, u.flowMonthly)} par mois)`);
     const cartsQ = sel.carts.reduce((t, o) => t + o.qty, 0);
     html += `<div class="panel"><h4>${sel.e.name}</h4><p>Stock : ${stockTxt(sel.stock)}. Caisse ${fmt(sel.e.cash)}, avance du Trésor ${fmt(sel.e.advance || 0)} (reçue ${fmt(sel.e.advanced || 0)} depuis l’ouverture). `

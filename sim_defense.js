@@ -30,9 +30,9 @@ function defenseNeeds() {
   const out = [];
   const add = n => out.push({ staff: { ...DEFENSE.corps[n.corps].staff }, ministry: DEFENSE.corps[n.corps].ministry, ...n });
   for (const P of allPorts()) {
-    const d = depotById(P.depotId), arrival = P === state.port, lvl = portLevel(P);
-    if (!d || (!arrival && lvl === 'beach')) continue; // le port d'arrivée a sa douane dès 1860, même sur la plage
-    const units = lvl === 'extended' ? DEFENSE.extendedBrigades : 1;
+    const d = depotById(P.depotId), arrival = P === state.port, nq = portQuays(P);
+    if (!d || (!arrival && nq === 0)) continue; // le port d'arrivée a sa douane dès 1860, même sur la plage
+    const units = nq >= 3 ? DEFENSE.extendedBrigades : 1;
     for (let i = 1; i <= units; i++) add({ key: `customs:port:${P.depotId}:${i}`, corps: 'customs', kind: 'port', rankId: arrival ? 'customsArrival' : 'customsPort', depotId: P.depotId, x: d.x, y: d.y,
       label: `Douane de ${d.name}${units > 1 ? ` (brigade ${i})` : ''}` });
   }
@@ -282,8 +282,7 @@ function defensePlanProposal(pl) {
   let extra = 0;
   for (const o of pl.objectives.filter(x => x.keep)) for (const s of pl.steps[o.id] || []) {
     if (!s.keep || s.kind !== 'project') continue;
-    if (s.type === 'portExpand') extra++;
-    else if ((s.type === 'jetty' || s.type === 'port') && !known.has(s.x + ',' + s.y) && !seen.has(s.x + ',' + s.y)) { seen.add(s.x + ',' + s.y); extra++; }
+    if ((s.type === 'jetty' || s.type === 'port') && !known.has(s.x + ',' + s.y) && !seen.has(s.x + ',' + s.y)) { seen.add(s.x + ',' + s.y); extra++; }
   }
   const b = DEFENSE.corps.customs.staff;
   return { Q: base.Q + extra * b.Q, N: base.N + extra * b.N, extra };

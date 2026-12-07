@@ -26,7 +26,7 @@ function projectHa(p) {
   if (tpl.effect.facility) return siteHa(tpl.effect.facility);
   if (tpl.effect.town) return townHa(TOWN.housing);
   if (tpl.effect.warehouse) return SPACE.warehouseHa * 2;
-  if (tpl.effect.unloadTPerWeek || tpl.effect.jetty) return SPACE.portHa;
+  if (tpl.effect.quay) return SPACE.portHa;
   if (tpl.effect.office) return SPACE.officeHa;
   return 0;
 }

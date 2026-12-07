@@ -437,7 +437,7 @@ function demolishBuilding(kind, id) {
   const d = depotById(id);
   if (!d || !d.warehouse) return 'Cet entrepôt n’existe plus.';
   if (isPortDepot(d) && allPorts().length <= 1) return 'Le dernier port ne se démolit pas : les navires ont besoin d’un point d’arrivée.';
-  const growing = p => p.status !== 'done' && (p.warehouseId === d.id || (p.depotId === d.id && ((PROJECTS[p.type] || {}).effect || {}).portLevel));
+  const growing = p => p.status !== 'done' && (p.warehouseId === d.id || (p.depotId === d.id && ((PROJECTS[p.type] || {}).effect || {}).quay));
   if (state.projects.some(growing)) return 'Un agrandissement est en cours sur ce bâtiment.';
   if (DEMOLITION.cost > spendableCapital()) return NO_CAPITAL;
   state.pendingOther += DEMOLITION.cost;

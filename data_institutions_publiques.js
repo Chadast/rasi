@@ -135,7 +135,7 @@ const TRADE_POLICY = {
   maxSafetyWeeks: 26,
 };
 // Zone du quai : entrepôts et abris en planches, entretenus par le Commerce (t par mois selon le niveau du port)
-const QUAY_SHEDS = { beach: 0, jetty: 1, port: 3, extended: 8, shortQuay: 0.85 };
+const QUAY_SHEDS = { perQuay: 2.5, shortQuay: 0.85 }; // planches par mois et par quai (abris et magasins) ; sans eux le quai tourne à 85 %
 // Démolir un bâtiment (entrepôt, quai sauvage ou port hors port principal, site public) : une équipe locale payée par le Trésor,
 // tout de suite. Le stock reste sur place, sans entrepôt : la logistique le reprend quand on en a besoin ailleurs.
 const DEMOLITION = { cost: 300 };
@@ -518,7 +518,6 @@ const RESERVE_CAP = { name: 'Réserve stratégique nationale', mode: 'absolute',
 // Lot R8, partie 4 : la réserve stratégique nationale (docs/RESERVE_STRATEGIQUE.md)
 const RESERVE = {
   maxTargetWeeks: 26,        // cible par bien : de 0 à 26 semaines de consommation du pays
-  buyShare: 1 / 8,           // au plus un huitième de l'écart à la cible, chaque semaine
   shortWeeks: 2,             // un bien manque déjà (pas d'achat, déblocage) sous 2 semaines de consommation libre du pays
   stopWeeks: 2,              // le déblocage s'arrête 2 semaines après la fin de la condition
   notFoundWeeks: 13,         // introuvable 3 mois : dossier d'importation spéciale au Gouverneur

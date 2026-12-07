@@ -216,7 +216,7 @@ function housingWeek() {
   }
   // 4. Le quai : abris et magasins en planches, payés par le Commerce
   for (const Pt of allPorts()) {
-    const need = (QUAY_SHEDS[portLevel(Pt)] || 0) / WEEKS_PER_MONTH;
+    const need = quayShed(Pt) / WEEKS_PER_MONTH;
     if (need <= 0) { Pt.shedShort = false; continue; }
     const d = depotById(Pt.depotId);
     const k = Math.min(need, freeStock(d, 'sawnWood'));

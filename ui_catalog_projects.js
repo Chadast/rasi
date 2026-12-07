@@ -63,13 +63,11 @@ function buildingSpecs(type) {
     out.push(`<b>Agrandissement</b> : +${fmt(EXPAND.perLevel * 100)} % de postes par niveau, sans plafond (terre libre de la case)${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' (selon la taille du gisement)' : ''}`);
     if (ENTERPRISES[eff.facility]) out.push(`<b>Exploitant</b> : ${ENTERPRISES[eff.facility].name}, avec sa propre trésorerie`);
   }
-  const portKey = eff.portLevel || (eff.jetty ? 'jetty' : eff.unloadTPerWeek ? 'port' : null);
-  if (portKey) {
-    const L = PORT_LEVELS[portKey];
-    out.push(`<b>Déchargement</b> : ${fmt(L.unload)} t par semaine (plage : ${fmt(PORT_LEVELS.beach.unload)} t)`);
-    out.push(`<b>Entrepôt du port</b> : ${fmt(L.capacityT)} t ; plein, les navires attendent au mouillage`);
-    out.push(`<b>Fonctionnement</b> : ${fmt(L.opexMonth)} par mois (Commerce), ${crewText(L.staff)} de dockers et d’entretien`);
-    if (QUAY_SHEDS[portKey]) out.push(`<b>Abris du quai</b> : ${fmt(QUAY_SHEDS[portKey])} t de planches par mois ; sans eux, le quai tourne à ${fmt(QUAY_SHEDS.shortQuay * 100)} %`);
+  if (eff.quay) {
+    out.push(`<b>Déchargement</b> : ${fmt(QUAY.tPerWeek)} t par semaine et par quai de ${fmt(QUAY.lengthM)} m (plage : ${fmt(QUAY.beachT)} t) ; la côte de la case borne le nombre de quais`);
+    out.push(`<b>Entrepôt du port</b> : ${fmt(QUAY.warehouseT)} t par quai ; plein, les navires attendent au mouillage`);
+    out.push(`<b>Fonctionnement</b> : ${fmt(QUAY.opexMonth)} par mois (Transports), ${crewText(QUAY.staff)} de dockers et d’entretien par quai`);
+    out.push(`<b>Abris du quai</b> : ${fmt(QUAY_SHEDS.perQuay)} t de planches par mois ; sans eux, le quai tourne à ${fmt(QUAY_SHEDS.shortQuay * 100)} %`);
   }
   if (eff.warehouse) {
     out.push(`<b>Capacité</b> : ${fmt(WAREHOUSE.capacityT)} t, agrandissable par niveaux (en briques, 1 ha de terre par niveau)`);
