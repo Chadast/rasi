@@ -248,7 +248,7 @@ const whVocationOf = w => !w.vocation || w.vocation === 'collect' ? 'mixed' : w.
 const whAccepts = (w, g, kind) => { if (portAt(w)) return true; const v = whVocationOf(w);
   return v === 'mixed' || (v === 'collect' ? kind === 'output' : v === 'distrib' ? kind === 'reserve' : (w.goods || []).includes(g)); };
 // Un entrepôt reçoit-il la production des sites ? Un port est un lieu de transit : il ne garde pas la production du pays,
-// sauf un port d'export pour les biens qu'il exporte ; un entrepôt : selon sa vocation
+// sauf un port pour un bien qu'un contrat ou un accord fera partir ; un entrepôt : selon sa vocation
 const takesOutput = (w, g) => { const P = portAt(w); return P ? exportsGood(P, g) : whAccepts(w, g, 'output'); };
 function setWarehouseVocation(id, vocation, good = null, on = true) {
   const w = depotById(id);

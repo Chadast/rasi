@@ -62,9 +62,9 @@ function foundStartWarehouses() {
   }
   return made;
 }
-// Les points de chargement d'un export par mer : les ports d'export, et l'entrepôt de la centrale (il charge sur le quai du port le plus proche)
+// Les points de chargement d'un export par mer : les ports, et l'entrepôt de la centrale (il charge sur le quai du port le plus proche)
 const loadPoints = ports => [...ports, ...expWarehouses().filter(d => !ports.includes(d))];
-// le quai d'un entrepôt de la centrale est celui du port d'export le plus proche parmi ceux du chargement (jamais un quai d'import)
+// le quai d'un entrepôt de la centrale est celui du port le plus proche parmi ceux du chargement
 const quayOf = (d, docks) => d.owner === 'exp' ? (byDistanceFrom(d, docks && docks.length ? docks : allPorts().map(P => depotById(P.depotId)))[0] || d).id : d.id;
 
 // ---------- Les demandes de la semaine ----------
@@ -281,6 +281,17 @@ const ownerAcctOf = key => key.startsWith('port:') ? portAcct(allPorts().find(P 
 const warehouseOwnerKey = d => { const o = whOwner(d); return o === 'port' ? (allPorts().some(P => P.depotId === d.id) ? 'port:' + d.id : null) : ['cap', 'exp', 'ville', 'reserve', 'snd'].includes(o) ? o : null; };
 // L'agrandissement des entrepôts à propriétaire (centrales, y compris de ville, Société, réserve) : plein à 80 % pendant 8 semaines de suite,
 // le propriétaire en fait agrandir un niveau, à ses frais (sa caisse ; à découvert, le Trésor lui avance)
+// L'autorité portuaire agrandit son port : un quai de plus quand le sien tourne à PORT_EXPAND.growFill depuis growWeeks semaines (P.quayUse,
+// calculé chaque semaine dans sim_alerts.js) ; un seul chantier de quai à la fois, dans la limite de la côte ; sur la caisse du port (expandPort)
+function quaysGrowWeek() {
+  for (const P of allPorts()) {
+    P.fillWeeks = (P.quayUse || 0) >= PORT_EXPAND.growFill ? (P.fillWeeks || 0) + 1 : 0;
+    if (P.fillWeeks < PORT_EXPAND.growWeeks) continue;
+    P.fillWeeks = 0; // en cas de refus (côte pleine, quai déjà en chantier), on retente dans 8 semaines
+    const err = expandPort(P, PORT_EXPAND.kind);
+    if (!err) addLog(`${depotById(P.depotId).name} : l’autorité portuaire bâtit un quai de plus à ses frais, son quai tourne à ${fmt(PORT_EXPAND.growFill * 100)} % depuis ${fmt(PORT_EXPAND.growWeeks)} semaines.`);
+  }
+}
 function warehousesGrowWeek() {
   for (const d of state.depots) {
     const key = d.warehouse && !d.demolished ? warehouseOwnerKey(d) : null;
@@ -394,6 +405,7 @@ function centralesWeek() {
     if (repay > 1e-6) { e.cash -= repay; e.advance -= repay; flow('advanceRepaid', repay); if (e.advance < 1) e.advance = 0; }
   }
   warehousesGrowWeek();
+  quaysGrowWeek();
 }
 // La centrale d'achat public : prend à la Société ce qu'elle a importé pour elle à la capitale, puis livre à chaque bâtiment ce qui lui manque
 function capWeek() {

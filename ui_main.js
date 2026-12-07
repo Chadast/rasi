@@ -255,14 +255,6 @@ function setupUi() {
       render();
       return;
     }
-    if (e.target.dataset.vocation || e.target.dataset.exportGood) {
-      const err = e.target.dataset.vocation ? setPortVocation(Number(e.target.dataset.vocation), e.target.value)
-        : setPortVocation(Number(e.target.dataset.exportGood), null, e.target.dataset.good, e.target.checked);
-      if (err) toast(err);
-      e.target.blur();
-      render();
-      return;
-    }
     if (e.target.dataset.carts) {
       // Affecter des charrettes à un entrepôt : prises à la flotte du port, ou rendues au port
       const w = depotById(Number(e.target.dataset.carts)), port = portDepot();

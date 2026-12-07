@@ -109,7 +109,7 @@ function contractTrack(c) {
   const g = c.good;
   const from = depotById(c.fromId) || (ROUTES[c.partner].mode === 'land' ? borderDepot() : exportPort(g, c.monthly));
   if (!from) return ROUTES[c.partner].mode === 'land' ? '<span class="warn">Route de terre fermée : il faut un poste frontière (avant-poste nord).</span>'
-    : '<span class="warn">Aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires).</span>';
+    : '<span class="warn">Aucun port : il faut un quai (Transports › Ports et navires).</span>';
   const req = requiredVolume(c), left = Math.max(0, req - (c.monthDelivered || 0));
   const dest = ROUTES[c.partner].mode === 'land' ? from : exportPort(g, c.monthly) || from; // le port où l'on achemine le volume du mois
   const enRoute = sumQty(state.transports, o => o.to === dest.id && o.good === g);

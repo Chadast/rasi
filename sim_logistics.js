@@ -84,20 +84,19 @@ const quayFeePerT = P => {
 // Quai effectif : il faut payer et pourvoir les dockers du Commerce
 const quayCapacity = P => P.unloadTPerWeek * (portQuays(P) === 0 ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
 const nearestPort = (d, list = allPorts()) => list.slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
-// Vocation d'un port, choisie aux Transports : polyvalent (tout), import (navires d'importation, passagers ; il ne reçoit pas la
-// production des autres sites), export (il reçoit la production des biens choisis et c'est de là qu'ils partent à l'étranger)
-const vocationOf = P => P.vocation || 'mixed';
+// Ports modulaires (7 décembre 2026, décision de l'auteur) : plus de vocation import, export ou par bien. Tout port importe et exporte ;
+// ce qu'il sait faire vient de ses modules (quais, équipements par catégorie, quai des passagers, abris, entrepôt). Un quai est généraliste
+// tant qu'il n'est pas équipé.
 const portAt = d => allPorts().find(P => P.depotId === d.id); // le port de ce dépôt, ou rien
-const exportsGood = (P, g) => vocationOf(P) === 'export' && (P.exportGoods || []).includes(g);
-// Ports où arrivent les importations : tous sauf ceux d'export, s'il en reste un
-const importPorts = () => { const all = allPorts(), ok = all.filter(P => vocationOf(P) !== 'export'); return ok.length ? ok : all; };
-// Le port d'arrivée (state.port) : le port d'import au plus grand quai, sinon un port polyvalent, sinon n'importe lequel. Il reçoit
+// Un port reçoit un bien pour l'exporter quand un contrat ou un accord le fera partir (exportBound, sim_market.js)
+const exportsGood = (P, g) => !!P && !!g && exportBound(g);
+const importPorts = () => allPorts();
+// Le port d'arrivée (state.port) : le port au plus grand débit de quai. Il reçoit
 // les navires qui n'ont pas d'autre destination, les passagers, l'eau du puits, la douane et la réserve de charrettes.
 function reassignLanding(except = null) {
   const all = allPorts().filter(P => P !== except);
   if (!all.length) return;
-  const tier = v => all.filter(P => vocationOf(P) === v);
-  const pool = tier('import').length ? tier('import') : tier('mixed').length ? tier('mixed') : all;
+  const pool = all;
   const best = pool.slice().sort((a, b) => b.unloadTPerWeek - a.unloadTPerWeek)[0];
   const old = state.port;
   if (old !== except && pool.includes(old) && old.unloadTPerWeek >= best.unloadTPerWeek) return;
@@ -106,14 +105,6 @@ function reassignLanding(except = null) {
   state.port = best;
   const d = depotById(best.depotId);
   addLog(`${d.name} devient le port d’arrivée : navires sans autre destination, passagers, douane et réserve de charrettes.`);
-}
-function setPortVocation(depotId, vocation, good = null, on = true) {
-  const P = allPorts().find(x => x.depotId === depotId);
-  if (!P) return 'Ce port n’existe plus.';
-  if (good) { const set = new Set(P.exportGoods || []); if (on) set.add(good); else set.delete(good); P.exportGoods = [...set]; }
-  else P.vocation = ['mixed', 'import', 'export'].includes(vocation) ? vocation : 'mixed';
-  reassignLanding();
-  return null;
 }
 const depotAt = c => state.depots.find(d => d.x === c.x && d.y === c.y);
 const cellOf = o => cellAt(o.x, o.y);
@@ -442,13 +433,12 @@ function portTransit(held) {
 // 4 b. Exportations : le surplus du port part vers les pays sous contrat, dans la limite du contrat et du quai
 // Prix FOB : ce que l'acheteur paierait ailleurs (prix mondial et son fret habituel), moins le fret depuis Rasi
 const exportPrice = (g, partner) => (GOODS[g].importPrice + (EXPORT.refFreightPerTon - ROUTES[partner].freightPerTon) * GOODS[g].tons) * (ROUTES[partner].transit ? 1 - transitFee() : 1);
-// Les ports d'où part un export par mer : tous les ports d'export de ce bien, sinon tous les ports d'export, sinon tous les polyvalents ;
-// un port d'import n'expédie jamais. Il n'y a pas de port attitré : un contrat ou un accord part de chacun d'eux, dans la limite de son quai.
+// Les ports d'où part un export par mer : tous (ports modulaires). Il n'y a pas de port attitré : un contrat ou un accord part de chacun
+// d'eux, dans la limite de son quai ; le volume du mois va au port le plus proche du stock qui a de la place (exportPort).
 function exportPorts(g) {
-  const all = allPorts(), ded = all.filter(P => exportsGood(P, g)), exp = all.filter(P => vocationOf(P) === 'export'), mixed = all.filter(P => vocationOf(P) === 'mixed');
-  return (ded.length ? ded : exp.length ? exp : mixed).map(P => depotById(P.depotId));
+  return allPorts().map(P => depotById(P.depotId));
 }
-// Le port où l'on achemine le volume d'un mois (qty) : le port d'export du bien le plus proche du plus gros stock libre du bien,
+// Le port où l'on achemine le volume d'un mois (qty) : le port le plus proche du plus gros stock libre du bien,
 // jamais un port plein (sauf si tous le sont) ; sans stock, le plus proche du site qui produit le plus
 function exportPort(g, qty = 1) {
   const ports = exportPorts(g);
@@ -467,9 +457,9 @@ function exportPlan4(g) {
   for (const x of agreementSales()) if (x.good === g && x.sea) q += Number.isFinite(x.left) ? x.left : Math.min(exportSupply(g, x.price), exportPorts(g).reduce((t, d) => t + quayCapacity(portOf(d.id)), 0) * 4 / GOODS[g].tons);
   return q;
 }
-// La place (t) que les ports d'export d'un bien offrent à la production : le plan de 4 semaines moins leur stock et ce qui arrive
+// La place (t) que les ports offrent à la production : le plan de 4 semaines moins leur stock et ce qui arrive
 const exportIntake = g => Math.max(0, exportPlan4(g) - exportPorts(g).reduce((t, d) => t + (d.stock[g] || 0) + incomingTo(d, g), 0)) * GOODS[g].tons;
-// Charge un bien sur les ports d'export, d'abord celui qui a le plus de stock libre, chacun dans la limite de son quai restant.
+// Charge un bien sur les ports, d'abord celui qui a le plus de stock libre, chacun dans la limite de son quai restant.
 // Rend ce qui part de chaque port (le stock et le quai sont déjà débités) et les motifs des ports qui avaient du stock sans pouvoir expédier.
 function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
   const tf = tripFoodPerHead(g, partner), unitT = unitTonsOf(g, partner), sea = ROUTES[partner].mode === 'sea', parts = [], notes = [];
@@ -510,7 +500,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     const sea = ROUTES[c.partner].mode === 'sea';
     const ports = sea ? exportPorts(g) : [entryDepot(c.partner)].filter(Boolean);
     const loads = sea ? loadPoints(ports) : ports; // lot V4E-2 : et l'entrepôt de la centrale d'export, chargé sur le quai du port
-    if (!ports.length) { c.reason = sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais (Transports › Ports et navires)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
+    if (!ports.length) { c.reason = sea ? 'aucun port : il faut un quai (Transports › Ports et navires)' : 'route de terre fermée : il faut un poste frontière (avant-poste nord)'; continue; }
     const main = sea ? exportPort(g, c.monthly) : ports[0]; // le port où l'on achemine le volume du mois
     c.fromId = main.id;
     c.sentFrom = [];
@@ -555,7 +545,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     if (surplusLeft[g] < 0.5) { rec.reason = 'pas d’excédent : la demande intérieure (chantiers, ateliers, réserves' + (householdKeep(g) ? ', vivres des ménages' : '') + ') prend tout'; continue; }
     const border = x.sea ? null : borderDepot(x.a.country);
     const ports = x.sea ? exportPorts(g) : [border].filter(Boolean);
-    if (!ports.length) { rec.reason = x.sea ? 'aucun port d’export ni polyvalent : un port d’import n’expédie jamais' : 'route de terre fermée : il faut un poste frontière'; continue; }
+    if (!ports.length) { rec.reason = x.sea ? 'aucun port : il faut un quai' : 'route de terre fermée : il faut un poste frontière'; continue; }
     const main = x.sea ? exportPort(g, Number.isFinite(x.left) ? x.left : 1) : ports[0]; // le port où l'on achemine l'excédent
     const owned = exportSupply(g, x.price);
     if (owned < 0.5) {
@@ -835,7 +825,7 @@ function sendShip(s, depotId, auto, why = '') {
   demurrageBook()[auto ? 'auto' : 'manual']++;
   addLog(`Le navire ${s.name} (${cargo(s.good, s.qty)}) quitte le mouillage de ${from.name} pour ${to.name}${why}.`);
 }
-// Le joueur envoie un navire au mouillage vers un autre port d'importation
+// Le joueur envoie un navire au mouillage vers un autre port
 function redirectShip(id, depotId) {
   const s = state.ships.find(x => x.id === id);
   if (!s || s.status !== 'anchor') return 'Ce navire n’est plus au mouillage.';

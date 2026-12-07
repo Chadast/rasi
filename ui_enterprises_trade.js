@@ -443,7 +443,7 @@ function warehouseSummary(w) {
 // Vocation d'un entrepôt : polyvalent, collecte, distribution, dédié ; un port suit la sienne (Ports et navires)
 function warehouseVocationCell(w) {
   const P = portAt(w);
-  if (P) return `<small>port : ${PORT_VOCATIONS[vocationOf(P)].toLowerCase()}</small>`;
+  if (P) return '<small>port</small>';
   if (whPrivate(w)) return `<small>${whOwnerText(w)}</small>`;
   const v = whVocationOf(w);
   return `<select data-wh-vocation="${w.id}">${Object.entries(WAREHOUSE_VOCATIONS).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select><br><small>${WAREHOUSE_VOCATION_HELP[v]}</small>`;
@@ -471,15 +471,8 @@ function warehouseCardHtml(id) {
   }
   return html + '</table></div>';
 }
-// Vocation d'un port : polyvalent, import, export (avec ses biens)
-const exportableGoods = () => [...new Set(Object.keys(FACILITIES).flatMap(goodsOfType))].filter(g => GOODS[g] && !GOODS[g].well && !GOODS[g].noTrade);
-function vocationCell(P) {
-  const v = vocationOf(P);
-  let html = `<select data-vocation="${P.depotId}">${Object.entries(PORT_VOCATIONS).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
-  if (P === state.port) html += ' <small>port d’arrivée</small>';
-  if (v === 'export') html += '<br>' + exportableGoods().map(g => `<label class="small"><input type="checkbox" data-export-good="${P.depotId}" data-good="${g}" ${exportsGood(P, g) ? 'checked' : ''}> ${GOODS[g].name.toLowerCase()}</label>`).join(' ');
-  return html;
-}
+// Rôle d'un port sur sa carte : tout port importe et exporte ; seul le port d'arrivée a un rôle à part
+const vocationCell = P => P === state.port ? '<small>port d’arrivée</small>' : '';
 // Suivi d'un contrat : départ, stock au départ, en route, acheminé ce mois et d'où, reste à livrer, cause du manque
 // Phase d'un contrat : préavis, montée à 50 %, plein volume (avec les dates)
 function contractPhase(c) {

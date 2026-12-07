@@ -100,11 +100,10 @@ function entCost(ent, kind, amount) {
 const exportBound = g => (state.contracts || []).some(c => c.good === g && requiredVolume(c) > (c.monthDelivered || 0) + 1e-6)
   || activeAgreements().some(a => routeOpen(a.country) && a.lines.some(l => l.good === g && l.side === 'buy'));
 const portReserveT = w => Math.min(LOGISTICS.portShipReserve * IMPORT.shipCapacityT, capacityOf(w) * LOGISTICS.portReserveMaxShare);
-// Un port d'export ne reçoit la production d'un bien coché que pour ce que les contrats et accords en feront partir dans les 4 semaines
-// (exportIntake, sim_logistics.js), moins ce que ses ports d'export du bien ont déjà en stock ou en route : le reste va aux entrepôts
+// Un port ne reçoit la production d'un bien à exporter que pour ce que les contrats et accords en feront partir dans les 4 semaines
+// (exportIntake, sim_logistics.js), moins ce que les ports ont déjà en stock ou en route : le reste va aux entrepôts
 const outputRoom = (w, g) => !isPortDepot(w) ? freeSpace(w)
   : g && exportsGood(portAt(w), g) ? Math.min(freeSpace(w), exportIntake(g))
-  : g && exportBound(g) ? freeSpace(w)
   : Math.max(0, capacityOf(w) - portReserveT(w) - stockTons(w) - incomingTons(w));
 
 // ================= Commerçants individuels et marchés (v2 finale, lot 6) =================
