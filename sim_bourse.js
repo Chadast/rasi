@@ -448,6 +448,8 @@ const spreadThreshold = g => MERCHANTS.specialties.food.includes(g) ? SPREAD.foo
 function spreadWeek() {
   const S = state.spread = state.spread || {}, tot = {};
   for (const B of allBourses()) for (const g in B.week) { const w = B.week[g], t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += w.demandQ; t.o += w.offerQ; if (w.netHi !== undefined) t.n = Math.max(t.n ?? -Infinity, w.netHi); }
+  const lots = state.lotWeek || {}; state.lotWeek = {}; // ce que les chantiers ont commandé à la Société la semaine passée (hors bourse)
+  for (const g in lots) if (GOODS[g] && !GOODS[g].well) { const t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += lots[g]; } // ce qui manque aux chantiers, camps et ateliers (hors bourse) compte dans la demande du bien, par mois
   // Les commerçants achètent hors bourse : aux producteurs (de l'offre) et à la Société ; ce qu'ils n'ont pas pu avoir est de la demande sans preneur
   const mp = state.merchProd || {}, ms = state.merchSnd || {}, un = {};
   state.merchProd = {}; state.merchSnd = {};
