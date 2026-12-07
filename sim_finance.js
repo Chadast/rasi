@@ -452,7 +452,7 @@ function gdpWeek() {
   const income = {
     wages: F.hh_wages || 0,
     mixed: indep,
-    surplus: prod.reduce((t, e) => t + va(e) - (e.week.wages || 0), 0) + (F.exportGap || 0) + (state.snt && state.snt.lastWeek ? state.snt.lastWeek.revenue - state.snt.lastWeek.wages : 0),
+    surplus: prod.reduce((t, e) => t + va(e) - (e.week.wages || 0), 0) + (F.exportGap || 0) + (state.snt && state.snt.lastWeek ? state.snt.lastWeek.revenue - state.snt.lastWeek.wages - (state.snt.lastWeek.feed || 0) : 0),
     margins: (hh.traderMargin || 0) + sndMargin,
     rents: services,
     taxes,

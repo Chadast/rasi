@@ -603,6 +603,22 @@ function createTransportCompany() {
   state.snt = { cash: capital, capital, advance: 0, dividends: 0, monthMargin: 0, week: { revenue: 0, wages: 0 }, cum: { revenue: 0, wages: 0, carts: 0 }, cartsBought: 0, plan: [], createdDay: state.day };
   return capital;
 }
+// Lot V4-L2 : le coût réel d'une charrette sur les prix du jour (gardé pour la journée : le tarif est lu des milliers de fois par semaine)
+let cartCostMemo = { day: -1, v: null };
+function cartCosts() {
+  if (cartCostMemo.day === state.day && cartCostMemo.v) return cartCostMemo.v;
+  const R = CART_REAL, W = WAGES, mp = g => (state.prices && state.prices[g]) || GOODS[g].importPrice; // le prix intérieur du bien (jamais marketPrice : il passe par le coût du charroi)
+  const ration = R.rationSacsMonth * mp('food'); // un bœuf, un mois
+  const herder = W.N / R.oxPerHerder; // le bouvier d'un bœuf, un mois
+  const carriage = Object.entries(R.carriage).reduce((t, [g, q]) => t + q * mp(g), 0) + (W.Q + W.N) / WEEKS_PER_MONTH; // un charron et son apprenti, une semaine
+  const ox = mp('cattle') * (1 + R.unfit) + R.trainWeeks / WEEKS_PER_MONTH * (ration + herder); // achat (les inaptes en sus) et dressage
+  const unit = carriage + R.oxPerCart * ox; // une charrette neuve
+  const day = (W.N + R.oxPerCart * (ration + herder)) / R.daysPerMonth + carriage / (R.carriageLifeYears * 365) + R.oxPerCart * ox / (R.oxLifeYears * 365);
+  return (cartCostMemo = { day: state.day, v: { carriage, ox, ration, unit, day } }).v;
+}
+const cartDayCost = () => cartCosts().day;
+// Le prix d'une charrette neuve à l'importation (carrosse et 2 bœufs dressés) suit les prix ; avant la partie, l'ancien prix
+Object.defineProperty(GOODS.cart, 'importPrice', { configurable: true, get: () => typeof state !== 'undefined' && state && state.prices ? Math.round(cartCosts().unit) : 830 });
 // Facturer un transport : la société encaisse
 function sntBill(amount) {
   if (!state.snt || !(amount > 0)) return;
@@ -618,8 +634,13 @@ function transportWeek() {
   T.busyCarts = busy;
   T.cash -= wages; T.week.wages += wages; T.cum.wages += wages;
   toHH('wages', wages);
-  T.monthMargin += T.week.revenue - T.week.wages;
-  T.lastWeek = T.week; T.week = { revenue: 0, wages: 0 };
+  // Lot V4-L2 : les bœufs mangent chaque semaine, au travail ou non : 1 sac de vivres par bœuf et par mois (la pâture est comprise), pris dans l'entrepôt le mieux garni et payé
+  const sacs = totalCarts() * CART_REAL.oxPerCart * CART_REAL.rationSacsMonth / WEEKS_PER_MONTH, fw = warehouses().slice().sort((a, b) => (b.stock.food || 0) - (a.stock.food || 0))[0];
+  const eaten = fw ? Math.min(sacs, fw.stock.food || 0) : 0;
+  if (eaten > 1e-9) { fw.stock.food -= eaten; gflow('food', 'state', eaten); const feed = buyGoods('food', eaten, fw); T.cash -= feed; T.week.feed = feed; T.cum.feed = (T.cum.feed || 0) + feed; }
+  T.feedShort = Math.max(0, sacs - eaten); // les sacs qui ont manqué cette semaine (la fiche le dit)
+  T.monthMargin += T.week.revenue - T.week.wages - (T.week.feed || 0);
+  T.lastWeek = T.week; T.week = { revenue: 0, wages: 0, feed: 0 };
   // Charrettes au besoin (R2f) : pour chaque entrepôt dont des transports attendent, la Société compte les charrettes qu'il faut pour
   // écouler en `clearWeeks` semaines ce qui attend (en plus de ce qui roule déjà), moins celles qu'il a et celles déjà commandées ;
   // elle déplace d'abord ses charrettes oisives, puis commande le reste d'un coup, dans la limite de sa caisse (un mois de salaires gardé)
@@ -675,7 +696,7 @@ function transportHtml() {
   const sea = state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
   html += row('Charrettes en mer', sea.length ? `${fmt(sea.reduce((t, x) => t + x.qty, 0))} (${sea.length} commande${sea.length > 1 ? 's' : ''}, la première arrive le ${shortDate(Math.min(...sea.map(x => x.arriveDay)))})` : 'aucune');
   html += row('Dividendes versés', fmt(T.dividends || 0));
-  html += row('Tarif', `${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour, aller et retour, plus une demi-journée de manutention et ${fmt(CART_TARIFF.wear * 100)} % d’usure ; à l’aller seul, environ ${(Math.round(CART_DAY_COST / (CART_SURFACE.offroad.load * CART_SURFACE.offroad.speed * WALK_KM_PER_DAY) * 100) / 100).toLocaleString('fr-FR')} par tonne et par km hors piste, ${(Math.round(CART_DAY_COST / (CART_SURFACE.track.load * CART_SURFACE.track.speed * WALK_KM_PER_DAY) * 100) / 100).toLocaleString('fr-FR')} sur piste`);
+  html += row('Tarif', `${(Math.round(cartDayCost() * 10) / 10).toLocaleString('fr-FR')} par charrette et par jour (charretier, ration des bœufs, bouviers, usure du carrosse et des bœufs), aller et retour, plus une demi-journée de manutention et ${fmt(CART_TARIFF.wear * 100)} % d’usure ; à l’aller seul, environ ${(Math.round(cartDayCost() / (CART_SURFACE.offroad.load * CART_SURFACE.offroad.speed * WALK_KM_PER_DAY) * 100) / 100).toLocaleString('fr-FR')} par tonne et par km hors piste, ${(Math.round(cartDayCost() / (CART_SURFACE.track.load * CART_SURFACE.track.speed * WALK_KM_PER_DAY) * 100) / 100).toLocaleString('fr-FR')} sur piste`);
   html += '</table>';
   // Ce qu'il faudrait, ce qui est commandé, ce que la caisse empêche (R2f)
   const plan = T.plan || [];
@@ -690,7 +711,7 @@ function transportHtml() {
     html += '</table>';
   } else html += note('Aucun transport n’attend de charrette cette semaine.');
   html += `<p>Capacité et saturation de chaque entrepôt : ${button('goto', 'Transports › Charrettes', 'data-id="transport" data-sec="Transport" data-sub="Charrettes" class="small"')}</p>`;
-  return html + note(`La société sert l’État (ses chantiers et la Société de distribution), les entreprises publiques et le privé ; elle facture chaque trajet au temps et à la charge (${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour), embauche ses charretiers à la semaine (seule entité à le faire : on ne paie que les charrettes qui roulent), verse un dividende au Trésor au même taux que les entreprises publiques, et achète au besoin : chaque semaine, pour chaque entrepôt dont des transports attendent, elle compte les charrettes qu’il faut pour écouler en ${fmt(NATIONAL_TRANSPORT.clearWeeks)} semaines ce qui attend, déplace d’abord ses charrettes oisives, puis commande le reste d’un coup (plusieurs commandes peuvent être en mer) ; sa limite est sa caisse, qui garde toujours ${fmt(NATIONAL_TRANSPORT.keepMonths)} mois de salaires de ses charretiers. Les flux sont sur la carte (calque « Flux »), en rouge quand l’entrepôt de départ est saturé.`);
+  return html + note(`La société sert l’État (ses chantiers et la Société de distribution), les entreprises publiques et le privé ; elle facture chaque trajet au temps et à la charge (${(Math.round(cartDayCost() * 10) / 10).toLocaleString('fr-FR')} par charrette et par jour), embauche ses charretiers à la semaine (seule entité à le faire : on ne paie que les charrettes qui roulent), verse un dividende au Trésor au même taux que les entreprises publiques, et achète au besoin : chaque semaine, pour chaque entrepôt dont des transports attendent, elle compte les charrettes qu’il faut pour écouler en ${fmt(NATIONAL_TRANSPORT.clearWeeks)} semaines ce qui attend, déplace d’abord ses charrettes oisives, puis commande le reste d’un coup (plusieurs commandes peuvent être en mer) ; sa limite est sa caisse, qui garde toujours ${fmt(NATIONAL_TRANSPORT.keepMonths)} mois de salaires de ses charretiers. Les flux sont sur la carte (calque « Flux »), en rouge quand l’entrepôt de départ est saturé.`);
 }
 
 // Lot V4E-2 : le délai réel d'une cargaison de la Société, de la commande à son arrivée au mouillage (caravane : au déchargement) (les 4 dernières par bien : sa prévision du flux régulier)

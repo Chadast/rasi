@@ -63,7 +63,7 @@ const entryDepot = (r, d = null) => ROUTES[r].mode === 'sea' ? (d ? depotById(ne
 const kmBetween = (a, b) => travelDays(cellOf(a), cellOf(b)) * WALK_KM_PER_DAY;
 // Transport terrestre en charrette d'un dépôt à l'autre
 // Coût du charroi d'une unité entre deux dépôts : aller et retour, manutention, usure (le tarif de la Société de transport)
-const landCost = (g, a, b) => { const ca = cellOf(a), cb = cellOf(b); if (ca === cb) return 0; return GOODS[g].tons * (CART_TARIFF.roundTrip * cartDays(ca, cb) + CART_TARIFF.handlingDays) * CART_DAY_COST * (1 + CART_TARIFF.wear) / cartLoad(ca, cb); };
+const landCost = (g, a, b) => { const ca = cellOf(a), cb = cellOf(b); if (ca === cb) return 0; return GOODS[g].tons * (CART_TARIFF.roundTrip * cartDays(ca, cb) + CART_TARIFF.handlingDays) * cartDayCost() * (1 + CART_TARIFF.wear) / cartLoad(ca, cb); };
 // Coût rendu à l'entrée du pays (prix et fret), par unité
 // Distance d'un port au côté d'où viennent les navires d'une route (0 = sur ce côté, 1 = à l'opposé)
 function sideDistance(r, P) {

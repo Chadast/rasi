@@ -385,7 +385,7 @@ function enterpriseTotals() {
   }
   if (state.snd) out.snd = { name: DISTRIBUTION.name, good: null, output: null, sales: state.snd.cum.sales || 0, costs: state.snd.cum.cogs || 0, invest: 0,
     dividends: state.snd.dividends || 0, cash: state.snd.cash || 0, staff: null, sites: null };
-  if (state.snt) out.snt = { name: NATIONAL_TRANSPORT.name, good: null, output: null, sales: state.snt.cum.revenue || 0, costs: state.snt.cum.wages || 0, invest: state.snt.cum.carts || 0,
+  if (state.snt) out.snt = { name: NATIONAL_TRANSPORT.name, good: null, output: null, sales: state.snt.cum.revenue || 0, costs: (state.snt.cum.wages || 0) + (state.snt.cum.feed || 0), invest: state.snt.cum.carts || 0,
     dividends: state.snt.dividends || 0, cash: state.snt.cash || 0, staff: cartsInService(), sites: null };
   return out;
 }
