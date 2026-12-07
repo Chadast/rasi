@@ -253,6 +253,12 @@ function urgentMissionsHtml() {
   return html + '</table>';
 }
 // Une alerte : un lien qui mène là où l'on agit, et « masquer un mois »
+// Le bouton « Recapitaliser de X » (la Société manque de capital) : si le Trésor n'a pas X, il propose ce qu'il peut verser et le dit
+function recapitalizeButton(amount) {
+  const room = Math.max(0, Math.floor(spendableCapital()));
+  return room >= amount ? button('recapitalize', `Recapitaliser de ${fmt(amount)}`, `data-amount="${amount}" class="small"`)
+    : button('recapitalize', `Recapitaliser de ${fmt(room)}`, `data-amount="${amount}" class="small" title="Il en faudrait ${fmt(amount)} : le Trésor ne peut verser que ${fmt(room)}"`) + ` <small class="warn">le Trésor ne peut pas verser ${fmt(amount)}</small>`;
+}
 function alertLink(a) {
   const g = a.go || {};
   const attrs = Object.entries({ id: g.id, sec: g.sec, sub: g.sub, page: g.page, good: g.good, qty: g.qty }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
@@ -266,7 +272,7 @@ function recCardHtml(r, full = false) {
   const first = (r.text.match(/^.*?\.(\s|$)/) || [r.text])[0]; // la première phrase, au plus 160 signes
   const summary = first.length > 160 ? first.slice(0, 150).replace(/\s\S*$/, '') + '…' : first;
   const text = full ? `<p>${r.text}</p>` : `<p>${summary}</p>`;
-  const foot = `${alertLink({ text: 'Y aller', go: r.go })} ${button('rec-done', 'Suivie', `data-id="${r.id}" data-outcome="suivie" class="small"`)} ${button('rec-done', 'Classer', `data-id="${r.id}" data-outcome="classée" class="small"`)}`;
+  const foot = `${r.act ? recapitalizeButton(r.act.amount) + ' ' : ''}${alertLink({ text: 'Y aller', go: r.go })} ${button('rec-done', 'Suivie', `data-id="${r.id}" data-outcome="suivie" class="small"`)} ${button('rec-done', 'Classer', `data-id="${r.id}" data-outcome="classée" class="small"`)}`;
   const card = catalogCard('rec:' + r.id, head, text, foot, full);
   return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="rec:${r.id}" title="Cliquer pour lire la recommandation en entier">`);
 }

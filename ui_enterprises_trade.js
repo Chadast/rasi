@@ -331,7 +331,7 @@ function sndSheetHtml() {
     ['Caisse', fmt(snd.cash), snd.cash < 1000 ? 'neg' : ''], ['Stock (au coût)', fmt(stock)], ['En mer', fmt(sea)], ['Avoir total', fmt(snd.cash + stock + sea)],
     ['Capital apporté', fmt(snd.capital + (snd.recapitalized || 0) * 0)], ['Avance du Trésor', fmt(snd.advance || 0), snd.advance > 0 ? 'neg' : ''], ['Dividendes versés', fmt(snd.dividends)],
   ]);
-  html += `<p>Chef : ${leaderText(snd.leader)}. ${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)}</p>`;
+  { const N = sndCapitalNeed(); html += `<p>Chef : ${leaderText(snd.leader)}. ${N ? recapitalizeButton(N.amount) + ' ' : ''}${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)}</p>`; }
   html += note(`Avoir = caisse + stock + cargaisons en mer. S’il monte, la Société gagne de l’argent même quand sa caisse baisse : elle a acheté du stock. Elle revend au coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} % et verse au Trésor le dividende sur sa marge.`);
   const rules = Object.entries(snd.rules || {}).filter(([, R]) => R.rule).sort((x, y) => (y[1].rule === 'flux') - (x[1].rule === 'flux') || (((state.spread || {})[y[0]] || {}).demandMonth || 0) - (((state.spread || {})[x[0]] || {}).demandMonth || 0));
   html += '<h3>Pourquoi elle importe, ou non</h3>';

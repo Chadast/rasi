@@ -82,11 +82,12 @@ function describeAction(b) {
     case 'research-stop': { const k = b.dataset.tech; return [bureauName(techMinistry(k)), `programme arrêté : ${TECHS[k].name}`]; }
     case 'modernize': return ['Économie', `moderniser : ${ENTERPRISES[b.dataset.type].name}`];
     case 'recapitalize': {
-      if (DISTRIBUTION.recapital > spendableCapital()) { toast(NO_CAPITAL); break; }
-      state.snd.cash += DISTRIBUTION.recapital; state.snd.capital += DISTRIBUTION.recapital; state.snd.recapitalized += DISTRIBUTION.recapital;
-      state.pendingCapital += DISTRIBUTION.recapital;
-      addLog(`Le Trésor recapitalise la ${DISTRIBUTION.name} : +${fmt(DISTRIBUTION.recapital)}.`);
-      toast('Société recapitalisée');
+      const want = Number(b.dataset.amount) > 0 ? Math.round(Number(b.dataset.amount)) : DISTRIBUTION.recapital, room = Math.max(0, Math.floor(spendableCapital())), amount = Math.min(want, room);
+      if (!(amount > 0)) { toast(NO_CAPITAL); break; }
+      state.snd.cash += amount; state.snd.capital += amount; state.snd.recapitalized += amount;
+      state.pendingCapital += amount;
+      addLog(`Le Trésor recapitalise la ${DISTRIBUTION.name} : +${fmt(amount)}${amount < want ? ` (le Trésor ne pouvait pas verser les ${fmt(want)} demandés)` : ''}.`);
+      toast(amount < want ? `Société recapitalisée de ${fmt(amount)} seulement : le Trésor ne peut pas verser ${fmt(want)}` : 'Société recapitalisée');
       break;
     }
     case 'recruit-diplomat': return ['Relations extérieures', 'recruter un envoyé'];
@@ -106,7 +107,7 @@ function describeAction(b) {
     case 'expand-warehouse': { const w = depotById(id); return w && ['Commerce', `agrandir : ${w.name}`]; }
     case 'expand-port': { const w = depotById(id); return w && ['Transports', `bâtir un quai : ${w.name}`]; }
     case 'agreement-contract': return ['Commerce', `contrat sous accord : ${GOODS[b.dataset.good].name.toLowerCase()}`];
-    case 'recapitalize': return ['Commerce', `recapitaliser la ${DISTRIBUTION.name} : +${fmt(DISTRIBUTION.recapital)}`];
+    case 'recapitalize': return ['Commerce', `recapitaliser la ${DISTRIBUTION.name} : +${fmt(Number(b.dataset.amount) > 0 ? Number(b.dataset.amount) : DISTRIBUTION.recapital)}`];
     case 'staff-max': { const f = facilityById(id); return f && ['Économie', `effectif maximal de ${facilityName(f)}`]; }
   }
   return null;

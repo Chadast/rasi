@@ -193,6 +193,16 @@
     // le Bureau du commerce passe en tête dès qu'il est commandé (la commande spéciale l'exige), les fermes viennent juste derrière, une fois le Bureau des ingénieurs fini
     const hqC = pj.t3 && pj.t3.find(t => t.type === 'hqCommerce');
     if (hqC && hqC.p && !hqC.enTete && ['queued', 'active'].includes(hqC.p.status)) { for (let i = 0; i < 60 && worksOrder()[0] !== hqC.p; i++) PJ.clic('prio-up', { id: hqC.p.id }); hqC.enTete = true; }
+    // L'alerte « manque de capital » du Commerce : le joueur recapitalise du montant proposé, puis classe la recommandation
+    if (state.day % 7 === 0) {
+      const r = (state.recs || []).find(x => x.key === 'sndcapital' && x.act);
+      if (r) {
+        const cash0 = state.snd.cash, montant = r.act.amount, t = PJ.clic('recapitalize', { amount: montant });
+        pj.recaps = pj.recaps || []; pj.recaps.push({ jour: state.day, voulu: montant, verse: Math.round(state.snd.cash - cash0) });
+        PJ.ligne(etape, { action: `Alerte « manque de capital » : recapitaliser la Société de ${fmt(montant)}`, attendu: 'caisse relevée', observe: `${t || 'fait'} ; caisse ${fmt(cash0)} → ${fmt(state.snd.cash)}`, ok: state.snd.cash > cash0 });
+        PJ.clic('rec-done', { id: r.id, outcome: 'suivie' });
+      }
+    }
     if (state.day % 7 === 0 && !pj.fermesLancees && hqBuilt('commerce') && pj.t1 && pj.t1[0].p && pj.t1[0].p.status === 'done') fermes(); // les fermes viennent avec la commande spéciale : le Bureau du commerce d'abord
     // Commande spéciale d'outils dès que le Commerce a son siège
     if (!pj.cmdOutils && hqBuilt('commerce') && state.day % 7 === 0) {
@@ -349,6 +359,8 @@
   }
 
   function finir() {
+    { const R = pj.recaps || [], tot = R.reduce((t, x) => t + x.verse, 0);
+      PJ.ligne(PJ.etapeCourante, { type: 'chantier', action: 'Recapitalisations de la Société (alerte « manque de capital »)', attendu: 'faites quand l’alerte paraît', observe: `${R.length} versements, ${fmt(tot)} au total : ${R.map(x => dateTxt(x.jour) + ' ' + fmt(x.verse)).join(' ; ') || 'aucun'}`, ok: true }); }
     if (pj.cmdVivres) {
       const V = pj.cmdVivres, an = V.serie.filter(x => x[0] >= (V.fini || V.arrive || 0)), avant = V.serie.filter(x => x[0] < (V.arrive || 0)).slice(-8);
       const somme = l => l.reduce((t, x) => t + x[1], 0);

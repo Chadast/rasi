@@ -167,6 +167,7 @@ function tick() {
     ['updateMorale', updateMorale],       //    loyauté des ministères, mécontentement
     ['checkThresholds', checkThresholds], // 8. seuils et dossiers des ministères
     ['recommendationsWeek', recommendationsWeek], // rapports spontanés des ministres (selon leur compétence)
+    ['sndCapitalRecWeek', sndCapitalRecWeek], // le manque de capital de la Société de distribution (le Commerce)
     ['parapheurWeek', parapheurWeek],     //    lot BV4-4 : numéros des pièces, relevés des décisions à 3 et 12 mois
   ]) { tickStep = name; fn(); }
   tickStep = null;     //    la semaine est complète : plus rien à défaire
