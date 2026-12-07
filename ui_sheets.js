@@ -116,18 +116,16 @@ function orderSheetHtml(p) {
 }
 
 // ---------- Fiche de suivi de projet ----------
-// Lots commandés par un chantier public (R2c) : ses derniers lots, ce qui est en mer et quand ça arrive
+// Lot V4A-1b-chantiers : la demande d'un chantier public ou de district à la bourse, matériau par matériau
 function lotsHtml(p) {
-  const sea = m => state.ships.filter(s => s.good === m && !commissionShip(s) && s.owner !== 'private' && !s.license && s.status !== 'done');
-  let h = '<h3>Commandes par lots</h3>';
-  if (!p.lots.list.length) return h + note(`Aucun lot commandé pour l’instant : un lot vaut au plus ${fmt(LOGISTICS.lotValue)} (au coût rendu) et part à la prochaine semaine de logistique.`);
-  h += '<table class="grid"><tr><th>Lot du</th><th>Valeur</th><th>Matériaux commandés</th></tr>';
-  for (const l of p.lots.list) h += `<tr><td>${shortDate(l.day)}</td><td>${fmt(l.value)}</td><td>${Object.entries(l.goods).map(([m, q]) => qtyLabel(m, q)).join(', ')}</td></tr>`;
-  h += '</table>';
-  const rows = Object.keys(p.materials).map(m => { const ss = sea(m), q = ss.reduce((t, s) => t + s.qty, 0);
-    return q >= 0.5 ? `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, q)}</td><td>${ss.length} navire${ss.length > 1 ? 's' : ''}</td><td>le ${shortDate(Math.min(...ss.map(s => s.arriveDay)))}</td></tr>` : ''; }).join('');
-  h += rows ? `<table class="grid"><tr><th>En mer (tous chantiers)</th><th>Quantité</th><th>Navires</th><th>Premier arrivé</th></tr>${rows}</table>` : note('Rien en mer pour ce chantier.');
-  return h + note(`Un lot se sert dans le stock du pays, puis dans sa production, puis à l’importation. Quand un lot est arrivé, le chantier en commande un autre s’il n’a pas, sur place et en route, de quoi couvrir ses ${fmt(LOGISTICS.lotCoverWeeks)} prochaines semaines de travaux.`);
+  let h = '<h3>Demandes à la bourse</h3>';
+  const rows = Object.keys(p.materials).filter(m => p.materials[m] > 0 && p.consumed[m] < p.materials[m] - 1e-6).map(m => {
+    const c = chantierDemand(p, m);
+    return `<tr><td>${GOODS[m].name}</td><td>${fmt(c.want)}</td><td>${fmt(c.onSite)}</td><td>${fmt(c.road)}</td><td>${fmt(c.held)}</td><td><small>${c.text}</small></td></tr>`;
+  }).join('');
+  if (!rows) return h + note('Plus rien à demander : tout est reçu ou consommé.');
+  h += `<table class="grid"><tr><th></th><th>Demandé</th><th>Sur place</th><th>En route</th><th>À la centrale</th><th>Où ça en est</th></tr>${rows}</table>`;
+  return h + note(`Le chantier demande à la bourse, par la centrale d’achat public, de quoi couvrir ses ${fmt(LOGISTICS.lotCoverWeeks)} prochaines semaines de travaux. La centrale paie à l’arrivée et ses charrettes livrent ; le chantier paie ce qu’il consomme, au prix de revient de la centrale.`);
 }
 function projectSheetHtml(p) {
   if (p.type === 'road') return roadSheetHtml(p);
@@ -167,8 +165,8 @@ function projectSheetHtml(p) {
   }
   html += '</table>';
   if (byCommission) html += note('Les navires de la commission apportent les matériaux de ce bâtiment : débarqués sur le quai (en concurrence avec le commerce) et portés directement sur le chantier, sans rien payer.');
-  html += note('Provenance automatique : l’entrepôt le plus proche, puis la production locale, et le Commerce importe le reste par la route la moins chère (prix au marché, douane comprise).');
-  if (p.lots && p.status === 'active' && !buysAtMarket(p)) html += lotsHtml(p);
+  html += note(p.private ? 'Un chantier privé achète ses matériaux aux marchands de sa ville, qui s’approvisionnent à la centrale d’achat de la ville.' : 'Les matériaux viennent de la bourse (voir plus bas) ; la commission apporte seulement ceux de ses bâtiments.');
+  if (p.status === 'active' && !buysAtMarket(p)) html += lotsHtml(p);
   html += '</div>';
 
   // Ouvriers et logement

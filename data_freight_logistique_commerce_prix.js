@@ -18,7 +18,6 @@ const LOGISTICS = {
   minNationalStock: 1,
   // Commandes des chantiers publics par lots (lot R2c) : un lot vaut au plus 5 000 (au coût rendu) ; à la réception d'un lot, un chantier qui
   // n'a pas sur place et en route de quoi couvrir ses 6 prochaines semaines de travail en commande un autre (aller commander, puis traverser)
-  lotValue: 5000,
   lotCoverWeeks: 6,
   // Le port garde libre de quoi décharger ce nombre de navires (IMPORT.shipCapacityT chacun), au plus cette part de sa place :
   // la production des sites ne remplit que le reste. Un bien attendu à l'export (contrat, accord) y entre toujours, dans la limite de la place.

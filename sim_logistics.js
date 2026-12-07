@@ -163,52 +163,24 @@ function workshopInputNeed(f, g) {
 }
 // Outils d'un site : depuis le lot V4A-1a, chaque site les demande à la bourse comme un intrant (sa consommation mensuelle = son usure, avec une réserve
 // fixe de ENTERPRISE.toolBufferWeeks semaines, sim_bourse.js) ; la cible qui sautait avec le délai du fournisseur (toolTripWeeks, toolStockWeeks) n'existe plus.
-// ---------- Commandes des chantiers publics par lots (lot R2c) ----------
-// Un chantier public commande un lot de LOGISTICS.lotValue (en valeur, au coût rendu), réparti entre ses matériaux au prorata de ce qui lui
-// reste à recevoir (s'il lui en faut moins, il commande tout). À la réception d'un lot, s'il n'a pas sur place et en route de quoi couvrir
-// ses 6 prochaines semaines de travail, il en commande un autre. Le lot se sert dans le stock du pays, puis la production, puis à
-// l'importation (la logistique ci-dessous). p.lots = { ordered: quantité cumulée commandée par matériau (consommé compris), list: derniers lots }.
-const lotOrdered = (p, m) => p.lots && m in p.lots.ordered ? p.lots.ordered[m] : (p.consumed[m] || 0);
-const lotHeld = (p, m) => Math.max(0, lotOrdered(p, m) - (p.consumed[m] || 0)); // commandé, pas encore consommé : sur place, en route ou en mer
-const lotUnit = m => { const q = importQuote(m, 1); return q.cost > 0 ? q.cost : sndPrice(m); }; // coût rendu d'une unité : prix, fret et douane
-const lotNeedLeft = (p, m) => Math.max(0, p.materials[m] - commissionCover(p, m) - lotOrdered(p, m)); // ce qu'il reste à commander
-const lotProjects = () => state.projects.filter(p => p.status === 'active' && p.type !== 'road' && p.depotId && !p.hold && !buysAtMarket(p));
-// Un lot est en cours tant que ce qui a été commandé n'est pas arrivé sur le chantier (sur place + déjà consommé)
-function lotOpen(p) {
-  const d = depotById(p.depotId);
-  return Object.keys(p.lots.ordered).some(m => p.materials[m] && (p.consumed[m] || 0) + (d.stock[m] || 0) + commissionCover(p, m) < p.lots.ordered[m] - 0.5);
-}
-// Les 6 prochaines semaines de travail sont-elles couvertes, matériau par matériau ?
-function lotCovered(p) {
-  const weeks = Math.max(1, projectPlan(p).minWeeks);
-  return Object.keys(p.materials).every(m => {
-    const left = Math.max(0, p.materials[m] - p.consumed[m] - commissionCover(p, m)); // ce qu'il reste à tirer des stocks
-    return lotHeld(p, m) >= Math.min(left, p.materials[m] / weeks * LOGISTICS.lotCoverWeeks) - 0.5;
-  });
-}
-function projectLots() {
-  for (const p of lotProjects()) {
-    if (!p.lots) p.lots = { ordered: { ...p.consumed }, list: [] };
-    if (lotOpen(p) || lotCovered(p)) continue;
-    const need = Object.keys(p.materials).filter(m => lotNeedLeft(p, m) > 0.01);
-    if (!need.length) continue;
-    const total = need.reduce((s, m) => s + lotNeedLeft(p, m) * lotUnit(m), 0);
-    const k = total > LOGISTICS.lotValue ? LOGISTICS.lotValue / total : 1; // au prorata de ce qui reste à recevoir ; moins qu'un lot : tout
-    const goods = {};
-    for (const m of need) { const q = lotNeedLeft(p, m) * k; goods[m] = q; p.lots.ordered[m] = lotOrdered(p, m) + q; }
-    p.lots.list.unshift({ day: state.day, goods, value: Math.min(total, LOGISTICS.lotValue) });
-    p.lots.list.length = Math.min(p.lots.list.length, 6);
-  }
-}
+// ---------- Les chantiers à la bourse (lot V4A-1b-chantiers) ----------
+// Plus de lots commandés à la Société : chaque chantier public ou de district demande ses matériaux à la bourse (par la centrale d'achat
+// public, qui achète, paie à l'arrivée et livre au dépôt du chantier par charrettes). Ce qu'il demande : de quoi couvrir les LOGISTICS.lotCoverWeeks
+// prochaines semaines de son calendrier (matériau par matériau), sans dépasser ce qui lui reste à recevoir. Un chantier suspendu ne demande rien.
+// Les chantiers privés passent par les marchands de matériaux, qui s'approvisionnent à la centrale d'achat de leur ville (lot V4-CV).
+const chantierWant = (p, m) => {
+  const left = Math.max(0, p.materials[m] - (p.consumed[m] || 0) - commissionCover(p, m)); // ce qu'il reste à tirer des stocks
+  return Math.min(left, p.materials[m] / Math.max(1, projectPlan(p).minWeeks) * LOGISTICS.lotCoverWeeks);
+};
 // Ce que chaque dépôt doit avoir : matériaux des chantiers, vivres et eau des camps, intrant des ateliers, réserves
 function stockTargets() {
   const targets = new Map(); // clé « dépôt:bien » → { depot, good, qty, reserve, project }
   // lic : l'entreprise (publique ou privée) dont c'est le besoin ; une importation nouvelle lui demande une licence du Commerce
-  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false) => {
+  const add = (depot, good, qty, project = null, isReserve = false, noImport = false, lic = null, cap = false, noBuy = false, build = false) => {
     if (qty <= 0) return;
     cap = cap && !GOODS[good].well && !GOODS[good].fleet; // l'eau du puits n'a pas de prix ni de vendeur : elle garde son chemin
-    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : ''); // le volume à exporter est un besoin à part, jamais importé
-    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy };
+    const k = depot.id + ':' + good + (noImport ? ':export' : '') + (lic ? ':' + lic : '') + (cap ? ':cap' : '') + (build ? ':b' : ''); // le volume à exporter est un besoin à part, jamais importé
+    const t = targets.get(k) || { depot, good, qty: 0, reserve: 0, project, noImport, lic, cap, noBuy, build };
     t.qty += qty;
     if (isReserve) t.reserve += qty;
     targets.set(k, t);
@@ -219,18 +191,11 @@ function stockTargets() {
     const d = depotById(p.depotId);
     const buysAtMerchants = buysAtMarket(p); // une société privée achète ses matériaux chez les marchands (R2) : la logistique ne les lui livre plus
     const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
-    // Lot R2c : le chantier réclame ce qu'il a commandé par lots (projectLots) et n'a pas encore consommé
-    if (!buysAtMerchants) for (const m in p.materials) add(d, m, lotHeld(p, m), p.id, false, false, lic);
+    // Lot V4A-1b-chantiers : le chantier demande à la bourse (par la centrale d'achat public) de quoi couvrir ses prochaines semaines de travaux
+    if (!buysAtMerchants) for (const m in p.materials) if (p.materials[m] > 0) add(d, m, chantierWant(p, m), p.id, false, false, lic, true, false, true);
     if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic, !buysAtMerchants); // lot V4A-1c : les camps publics se servent à la centrale d'achat public
   }
-  // Objectifs annuels : d'octobre à décembre, les matériaux des premiers chantiers prévus attendent au port d'arrivée
-  for (const p of planPrepProjects()) { const share = Math.min(1, LOGISTICS.supplyHorizonWeeks / Math.max(1, projectPlan(p).minWeeks)); for (const m in p.materials) add(port, m, p.materials[m] * share); }
-  // Piste : passé la moitié d'un segment, les matériaux du suivant sont attendus au port
-  for (const r of state.projects.filter(x => x.type === 'road' && x.status === 'active')) {
-    const segs = r.segments.map(projectById);
-    const active = segs.find(s => s.status === 'active'), next = segs.find(s => s.status === 'queued');
-    if (active && next && active.progress >= LOGISTICS.nextSegmentAt) for (const m in next.materials) add(port, m, next.materials[m]);
-  }
+  // Lot V4A-1b-chantiers : plus de matériaux d'État au port pour les chantiers prévus ni pour le segment suivant d'une piste : un chantier demande à son démarrage
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
     if (def.special === 'ranch' && !f.ruin && f.herdOrder && f.herdOrder.shipped && !f.herdOrder.arrived) add(depotById(f.depotId), 'cattle', f.herdOrder.qty); // le cheptel de départ, du port au ranch
@@ -311,9 +276,8 @@ function logistics() {
   const shortfall = {}; // « bien|route » → quantité à importer
   const licNeeds = {};  // « entreprise|bien » → ce qui manque, à importer sous licence
   const held = {}; // ce que chaque dépôt doit garder (réserves et besoins sur place) : non exportable, clé « dépôt:bien »
-  projectLots(); // les chantiers publics commandent leur prochain lot avant que les besoins soient comptés
   const targets = stockTargets();
-  state.capTargets = targets.filter(t => t.cap).map(t => ({ depotId: t.depot.id, good: t.good, qty: t.qty })); // lot V4A-1c : ce que la centrale d'achat public livre
+  state.capTargets = targets.filter(t => t.cap).map(t => ({ depotId: t.depot.id, good: t.good, qty: t.qty, build: t.build })); // lot V4A-1c : ce que la centrale d'achat public livre
   for (const t of targets) if (!t.noImport) held[t.depot.id + ':' + t.good] = (held[t.depot.id + ':' + t.good] || 0) + t.qty; // ce qu'on achemine pour l'export reste vendable
   for (const f of state.facilities) if (f.paid) for (const g in f.paid) if (f.paid[g] > 0) held[f.depotId + ':' + g] = (held[f.depotId + ':' + g] || 0) + f.paid[g]; // les intrants payés par contrat restent à leur site
   // lot V4E : le stock des centrales reste à leur entrepôt (freeStockLogi et freeStock le déduisent)

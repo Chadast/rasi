@@ -420,6 +420,25 @@ function materialWhere(m, d) {
     seaDay: afloat.length ? Math.min(...afloat.map(s => s.arriveDay)) : null, // null : tout est déjà au mouillage
   };
 }
+// Lot V4A-1b-chantiers : où en est la demande d'un chantier public ou de district à la bourse, pour un matériau.
+// Rend { want, onSite, road, held, contracts, text } ; text dit pourquoi rien n'arrive quand rien n'arrive.
+function chantierDemand(p, m) {
+  const z = capSite(), d = depotById(p.depotId), w = materialWhere(m, d);
+  const want = chantierWant(p, m), held = z ? Math.max(0, z.paid[m] || 0) : 0;
+  const cs = z ? activeContracts().filter(c => c.siteTo === z.id && c.good === m) : [];
+  const flow = cs.reduce((t, c) => t + c.flowMonthly, 0);
+  const need = (state.bourseNeeds || []).find(n => z && n.site === z.id && n.good === m);
+  let text;
+  if (p.hold) text = 'chantier suspendu faute de fonds : il ne demande rien';
+  else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
+  else if (w.site + w.road >= want - 0.5) text = 'couvert : sur place ou en route';
+  else if (held >= 0.5) text = 'acheté, en entrepôt à la capitale : les charrettes l’apportent';
+  else if (flow > 0.01) text = 'acheté à la bourse, en route vers l’entrepôt de la capitale';
+  else if (need) text = need.noBuy ? 'sans vendeur, et le prix du chantier est sous le prix d’importation : la Société n’importe pas' : 'sans vendeur à la bourse : la Société l’importe, en attente du navire';
+  else if (!GOODS[m].well && !importableGood(m)) text = 'aucun vendeur à la bourse, et ce bien ne s’importe pas';
+  else text = 'demande publiée à la bourse, aucun vendeur ne l’accepte à ce prix';
+  return { want, onSite: w.site, road: w.road, held, flow, text };
+}
 // La chaîne d'un bien qui manque (BV4-2), de la plus lointaine à la plus proche : rien (à commander), en mer, dans le pays mais pas
 // acheminé, en route. Rend { stage: 'none' | 'sea' | 'country' | 'road', text, why } : « country » et « none » demandent une
 // action ; « sea » et « road » attendent seulement. Le « sur place » n'est plus le bien : c'est autre chose.
@@ -436,6 +455,7 @@ function materialChain(m, d, p = null) {
   const stage = w.port >= 0.5 && w.road < 0.5 ? 'country' : w.road >= 0.5 ? 'road' : w.sea >= 0.5 ? 'sea' : 'none';
   // Lot V4A-1r : un dépôt sans place pour le bien ne manque pas d'une commande : le texte dit « dépôt plein »
   const full = stage === 'none' && !!d && (d.warehouse || isPortDepot(d)) && freeSpace(d) < 0.5;
+  if (p && !p.private && stage === 'none' && !full) parts.push(chantierDemand(p, m).text); // lot V4A-1b-chantiers : la demande à la bourse dit pourquoi rien n'arrive
   return { stage, why, w, full, text: parts.length ? parts.join(' ; ') : full ? `${d.name} plein (${d.warehouse ? whOwnerText(d) : 'stock du site'}) : pas de place pour recevoir ce bien` : 'ni dans le pays ni commandé : il faut commander' };
 }
 // Pourquoi un bien en entrepôt ne vient pas à un dépôt : ce que la logistique a noté quand le besoin est resté sans source,

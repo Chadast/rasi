@@ -254,12 +254,8 @@ function migrateCartsR2f() {
   state.snt.plan = state.snt.plan || [];
   addLog(`${NATIONAL_TRANSPORT.name} : elle achète désormais ses charrettes au besoin (celles qu’il faut pour écouler en ${NATIONAL_TRANSPORT.clearWeeks} semaines ce qui attend), dans la limite de sa caisse.`);
 }
-// Lot R2c : les chantiers publics en cours commandent leurs matériaux par lots ; ce qu'ils ont déjà consommé compte comme déjà commandé,
-// et le prochain lot part à la semaine suivante (les stocks et cargaisons déjà là sont déduits par la logistique)
-function migrateLotsR2c() {
-  for (const p of state.projects) if (p.status === 'active' && p.type !== 'road' && !p.private && !p.lots) p.lots = { ordered: { ...p.consumed }, list: [] };
-  addLog(`Chantiers publics : ils commandent désormais leurs matériaux par lots de ${fmt(LOGISTICS.lotValue)}, renouvelés pour couvrir ${LOGISTICS.lotCoverWeeks} semaines de travaux ; un navire porte au plus ${fmt(IMPORT.shipCapacityT)} t, et un gros lot part sur plusieurs navires.`);
-}
+// Lot R2c : les chantiers publics commandaient leurs matériaux par lots ; depuis le lot V4A-1b-chantiers ils les demandent à la bourse (migrateChantiersV4A1b)
+function migrateLotsR2c() {}
 // Lot R2g : un navire déjà au mouillage reçoit le jour du chargement comme jour de mouillage (pas de surestaries pour le passé)
 function migrateAnchorageR2g() {
   for (const sh of state.ships) if (sh.status === 'anchor' && sh.anchorDay == null) sh.anchorDay = state.day;
@@ -342,6 +338,16 @@ function migrateImportsV4E2() {
 }
 // Lot V4-CV : les centrales d'achat de ville. Les commerçants lui passent leurs ordres et n'achètent plus aux producteurs ni à la Société ; leur stock reste le leur.
 // Une centrale s'ouvre par marché qui a des commerçants (dès la semaine suivante) ; la première ville reçoit l'entrepôt de la base arrière.
+// Lot V4A-1b-chantiers : les lots commandés à la Société disparaissent. Ce qui est déjà au dépôt d'un chantier ou en route lui appartient ; un lot
+// commandé et pas encore acheté est annulé, le chantier le redemande à la bourse (par la centrale d'achat public).
+function migrateChantiersV4A1b() {
+  let n = 0;
+  for (const p of state.projects) {
+    if (p.lots && p.status === 'active' && p.type !== 'road') n++;
+    delete p.lots;
+  }
+  if (n) addLog(`Chantiers : les ${fmt(n)} chantier${n > 1 ? 's' : ''} public${n > 1 ? 's' : ''} en cours ne commandent plus de lots à la Société ; ils demandent leurs matériaux à la bourse, par la centrale d’achat public. Ce qui était déjà sur place ou en route leur reste ; un lot pas encore acheté est annulé et redemandé.`);
+}
 function migrateVilleV4CV() {
   state.centrales = state.centrales || { accts: {}, sites: [] };
   delete state.merchProd; delete state.merchSnd; if (state.snd) delete state.snd.missedWeek;
@@ -351,7 +357,7 @@ function migrateVilleV4CV() {
   addLog(ms.length ? `Centrales de ville : ${fmt(ms.length)} centrale${ms.length > 1 ? 's' : ''} d’achat de ville s’ouvre${ms.length > 1 ? 'nt' : ''} (une par marché de commerçants) ; les commerçants lui passent leurs ordres et n’achètent plus aux producteurs ni à la Société hors de la bourse, leur stock reste le leur`
     + (!had && villeWarehouses().length ? ` ; la première ville reçoit l’entrepôt de la base arrière (${villeWarehouses()[0].name}).` : '.') : 'Centrales de ville : aucune ne s’ouvre, il n’y a pas encore de commerçant ; elles s’ouvriront avec le premier.');
 }
-const SAVE_VERSION = 57; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 58; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -433,6 +439,7 @@ function applyState(s) {
   if (fromVersion < 48) migrateRecsDedupBV48(); // lot BV4-8 : une recommandation par sujet
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur
   if (fromVersion < 57) migrateVilleV4CV(); // lot V4-CV : les centrales d'achat de ville (la dernière : elle lit les marchés)
+  if (fromVersion < 58) migrateChantiersV4A1b(); // lot V4A-1b-chantiers : les chantiers demandent à la bourse
   hover = selected = null;
   ui.project = null;
   cancelPick();

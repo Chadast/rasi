@@ -70,7 +70,11 @@ const quayOf = (d, docks) => d.owner === 'exp' ? (byDistanceFrom(d, docks && doc
 function capSpecs() {
   const z = centralSite(-1, 'cap', 'cap', CENTRALES.capName, capitalDepot());
   const T = {};
-  for (const t of state.capTargets || []) if (GOODS[t.good] && !GOODS[t.good].well && !GOODS[t.good].fleet) T[t.good] = (T[t.good] || 0) + t.qty;
+  for (const t of state.capTargets || []) if (GOODS[t.good] && !GOODS[t.good].well && !GOODS[t.good].fleet) {
+    // Lot V4A-1b-chantiers : un chantier ne demande que ce qui manque à son dépôt (sur place et en route compris) ; un camp, sa cible entière
+    const d = t.build ? depotById(t.depotId) : null;
+    T[t.good] = (T[t.good] || 0) + (d ? Math.max(0, t.qty - (d.stock[t.good] || 0) - incomingTo(d, t.good)) : t.qty);
+  }
   z.specs = Object.entries(T).filter(([, q]) => q > 0.05).map(([g, q]) => ({ g, flowMonthly: q, T: q, kind: 'inputs' }));
   z.bids = {}; // son prix maximal se fixe à la bourse comme celui de tout acheteur (bidPrice, V4A-1p) : départ le double du prix du bien, borne la parité import
 }
