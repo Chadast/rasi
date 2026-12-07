@@ -259,6 +259,37 @@ function villeDepotFor(m) {
 const villeGoods = m => [...new Set(merchantsWithPlace(m).flatMap(x => MERCHANTS.specialties[x.specialty]))];
 // Le prix d'un bien chez la centrale : son coût rendu moyen plus 2 % (à défaut de stock, le prix du marché plus 2 %)
 const villeUnitPrice = (z, g) => { const have = z ? Math.max(0, z.paid[g] || 0) : 0; return ((have > 1e-9 && z.paidCost[g] > 0 ? z.paidCost[g] / have : marketPrice(g)) * (1 + CENTRALES.villeMargin)); };
+// Une centrale de ville sans entrepôt dans sa case en fait bâtir un (sur la caisse de la centrale, que le Trésor avance si elle est à découvert) ; elle passe par le plus proche en attendant
+function ensureVilleWarehouse(m) {
+  const c = marketCell(m);
+  if (villeWarehouses().some(d => d.x === c.x && d.y === c.y)) return;
+  if (state.projects.some(p => p.warehouseOwner === 'ville' && p.x === c.x && p.y === c.y && ['draft', 'planned', 'queued', 'active'].includes(p.status))) return;
+  if (m.whTryDay !== undefined && state.day - m.whTryDay < 28) return; // un chantier refusé (case, ministère) se retente tous les mois
+  m.whTryDay = state.day;
+  const tpl = PROJECTS.warehouse;
+  const p = newProjectRecord({ type: 'warehouse', name: `${tpl.name} : ${marketName(m)}`, ministry: tpl.ministry, x: c.x, y: c.y,
+    materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), ownerPay: 'ville', warehouseOwner: 'ville' });
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return; }
+  addLog(`La centrale de ville de ${marketName(m)} fait bâtir son entrepôt (sur sa caisse).`);
+}
+// L'agrandissement des entrepôts à propriétaire (centrales, y compris de ville, Société, réserve) : plein à 80 % pendant 8 semaines de suite,
+// le propriétaire en fait agrandir un niveau, à ses frais (sa caisse ; à découvert, le Trésor lui avance)
+function warehousesGrowWeek() {
+  for (const d of state.depots) {
+    if (!d.warehouse || d.demolished || isPortDepot(d) || !['cap', 'exp', 'reserve', 'ville', 'snd'].includes(whOwner(d))) continue;
+    d.fillWeeks = stockTons(d) / Math.max(1, capacityOf(d)) >= WAREHOUSE_EXPAND.growFill ? (d.fillWeeks || 0) + 1 : 0;
+    if (d.fillWeeks < WAREHOUSE_EXPAND.growWeeks) continue;
+    if (state.projects.some(p => p.type === 'expand' && p.warehouseId === d.id && ['active', 'queued', 'planned'].includes(p.status))) continue;
+    d.fillWeeks = 0; // en cas de refus, on retente dans 8 semaines
+    const p = newProjectRecord({ ...warehouseGrowthRecord(d), ownerPay: whOwner(d) });
+    state.projects.push(p);
+    const err = launchProject(p);
+    if (err) { state.projects = state.projects.filter(x => x !== p); continue; }
+    addLog(`${d.name} (${WH_OWNER_NAME[whOwner(d)]}) est plein à ${fmt(WAREHOUSE_EXPAND.growFill * 100)} % depuis ${fmt(WAREHOUSE_EXPAND.growWeeks)} semaines : son propriétaire le fait agrandir.`);
+  }
+}
 function villeSpecs() {
   const C = centralState();
   for (const t of state.towns || []) ensureMarket(cellOf(t));
@@ -268,6 +299,7 @@ function villeSpecs() {
     const xs = merchantsWithPlace(m);
     if (!xs.length) continue;
     if (!m.villeId) m.villeId = -(20000000 + (C.seq = (C.seq || 0) + 1));
+    villeDepotFor(m); ensureVilleWarehouse(m);
     const z = centralSite(m.villeId, 'ville', 'ville', CENTRALES.villeName, villeDepotFor(m));
     z.market = m.key; z.wk = z.wk || {};
     const w = {};
@@ -354,6 +386,7 @@ function centralesWeek() {
     const repay = Math.min(e.advance, Math.max(0, e.cash - month * CENTRALES.keepMonths));
     if (repay > 1e-6) { e.cash -= repay; e.advance -= repay; flow('advanceRepaid', repay); if (e.advance < 1) e.advance = 0; }
   }
+  warehousesGrowWeek();
 }
 // La centrale d'achat public : prend à la Société ce qu'elle a importé pour elle à la capitale, puis livre à chaque bâtiment ce qui lui manque
 function capWeek() {

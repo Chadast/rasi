@@ -104,7 +104,7 @@ const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === '
 // ================= Chantiers =================
 const projectById = id => byId(state.projects, id);
 const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued' && p.status !== 'planned');
-const ownerName = p => p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : bureauName(p.ministry);
+const ownerName = p => p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
 const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // les segments s'affichent dans la fiche de leur piste
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
@@ -732,6 +732,7 @@ function completeProject(p) {
     const d = depotById(p.depotId);
     d.warehouse = true;
     d.reserve = d.reserve || {};
+    if (p.warehouseOwner && !d.owner) d.owner = p.warehouseOwner; // l'entrepôt bâti par une centrale de ville est le sien
     assignWarehouseOwner(d); // lot V4E
     const others = warehouses().filter(w => w !== d && w.x === d.x && w.y === d.y).length;
     if (d.id !== state.port.depotId) d.name = `Entrepôt ${cellName(d)}${others ? ' ' + (others + 1) : ''}`;
