@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 07/12/2026 — Le poste juxtaposé est une entité à caisse : personnel, dédouanement au coût plus 10 %, droits d’attente et saisie comme au port, fiche dans la table des Routes.
 - 07/12/2026 — Les indépendants revendent de nouveau leur surplus de vivres aux commerçants de vivres, au prix du marché.
 - 07/12/2026 — Commerce terrestre : Agba, Aarin et Miji s’ouvrent par un accord de commerce et un poste juxtaposé (jusqu’à 5 niveaux, 50 t par semaine et par niveau) ; l’avant-poste nord n’ouvre plus de route (sauf Irin) ; une partie ancienne reçoit son poste de niveau 1.
 - 07/12/2026 — Entrepôts : un entrepôt de centrale, de la réserve ou de la Société plein à 80 % pendant 8 semaines est agrandi aux frais de son propriétaire ; chaque centrale de ville fait bâtir son entrepôt dans sa case.

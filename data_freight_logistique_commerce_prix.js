@@ -202,7 +202,7 @@ const CART_TARIFF = { roundTrip: 2, handlingDays: 0.5, wear: 0.1 };
 // Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
 // Poste juxtaposé (commerce terrestre avec Agba, Aarin, Miji ; conception du 6 décembre 2026) : un par pays, de 1 à 5 niveaux ;
 // par niveau, 50 t par semaine dédouanées (entrées et sorties), 200 têtes de bétail, 100 t d'entrepôt de transit
-const POSTS = { tPerLevel: 50, cattlePerLevel: 200, transitTPerLevel: 100, maxLevel: 5,
+const POSTS = { staff: { Q: 1, N: 4 }, margin: 0.10, tPerLevel: 50, cattlePerLevel: 200, transitTPerLevel: 100, maxLevel: 5,
   expand: { materials: { sawnWood: 20, limestone: 10, tools: 4 }, labor: { N: { monthMen: 6, max: 4 }, Q: { monthMen: 2, max: 1 } } } };
 const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 // Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte

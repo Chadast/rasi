@@ -218,13 +218,19 @@ function commerceSummary() {
   html += note('Un quai fait ' + fmt(QUAY.lengthM) + ' m et débite ' + fmt(QUAY.tPerWeek) + ' t par semaine (la plage : ' + fmt(QUAY.beachT) + ' t) ; il emploie un chef de quai et ' + fmt(QUAY.staff.N) + ' dockers. Un quai équipé pour une catégorie (vrac, empilé, bois, liquides, sacs, caisses) débite davantage de ces biens et emploie des dockers de plus. Le déchargement est facturé au propriétaire de la cargaison au coût des dockers plus ' + fmt(PORT_FEES.margin * 100) + ' %. Un navire reste libre ' + fmt(ANCHORAGE.freeWeeks) + ' semaines au mouillage, puis son propriétaire paie des surestaries ; une marchandise laissée au port est libre ' + fmt(PORT_FEES.storageFreeWeeks) + ' semaines, puis ' + fmt(PORT_FEES.storagePerTWeek) + ' par tonne et par semaine, et après ' + fmt(PORT_FEES.liquidateWeeks) + ' semaines elle est vendue à la Société à ' + fmt(PORT_FEES.liquidateShare * 100) + ' % du prix : le produit revient au port.');
 
   // Routes : délai et fret
+  // La fiche du poste : personnel, caisse, tarif de dédouanement, cours d'arrivée et de départ, corral
+  const postFiche = (r, P) => {
+    const d = depotById(P.depotId), a = postAcct(r), dep = centralSites().filter(z => z.depotId === d.id).reduce((t, z) => t + Object.entries(z.paid).reduce((u, [g, q]) => u + Math.max(0, q) * GOODS[g].tons, 0), 0);
+    const heads = d.stock.cattle || 0, arr = Math.max(0, stockTons(d) - heads * GOODS.cattle.tons - dep);
+    return `personnel : ${fmt(P.level * POSTS.staff.Q)} Q et ${fmt(P.level * POSTS.staff.N)} N (${fmt(P.wages || postStaffWeek(P))} par semaine) · caisse ${fmt(a.cash)}${a.advance > 0 ? `, avance du Trésor ${fmt(a.advance)}` : ''} · dédouanement ${fmt(postFeePerT(P))} la tonne (coût + ${fmt(POSTS.margin * 100)} %) · cour d’arrivée ${fmt(arr)} t, cour de départ ${fmt(dep)} t, sur ${fmt(capacityOf(d))} t · corral ${fmt(heads)} / ${fmt(POSTS.cattlePerLevel * P.level)} têtes`;
+  };
   const postCell = r => {
     if (ROUTES[r].mode === 'sea' || r === 'irin') return '<small>—</small>';
     const P = postOf(r), busy = state.projects.find(p => ['active', 'queued', 'planned'].includes(p.status) && (p.postCountry === r || (p.type === 'juxtaPost' && borderCountryOf(p) === r)));
     const acc = tradeAccord(r) ? '' : button('sign-accord', 'Signer l’accord de commerce', `data-id="${r}"`);
     if (busy) return `<small><a href="#" data-action="open-project" data-id="${busy.id}">${busy.type === 'juxtaPost' ? 'poste' : 'agrandissement'} en chantier ${fmt(busy.progress * 100)} %</a></small>`;
     if (!P) return `${acc}${acc ? '<br>' : ''}${tradeAccord(r) ? button('build-post', 'Bâtir le poste', `data-id="${r}"`) : ''}`;
-    return `niveau ${fmt(P.level)} sur ${fmt(POSTS.maxLevel)} · ${fmt(P.last ? P.last.t : 0)} / ${fmt(postCapT(P))} t par semaine${P.last && P.last.jam > 0 ? ` <span class="warn">file : ${fmt(P.last.jam)} t</span>` : ''}${P.level < POSTS.maxLevel ? '<br>' + button('expand-post', 'Agrandir', `data-id="${r}"`) : ''}`;
+    return `niveau ${fmt(P.level)} sur ${fmt(POSTS.maxLevel)} · ${fmt(P.last ? P.last.t : 0)} / ${fmt(postCapT(P))} t par semaine${P.last && P.last.jam > 0 ? ` <span class="warn">file : ${fmt(P.last.jam)} t</span>` : ''}${P.level < POSTS.maxLevel ? '<br>' + button('expand-post', 'Agrandir', `data-id="${r}"`) : ''}<br><small>${postFiche(r, P)}</small>`;
   };
   html += '<h3>Routes</h3><table class="grid"><tr><th>Route</th><th>Mode</th><th>Délai</th><th>Fret par tonne</th><th>Vend à Rasi</th><th>État</th><th>Poste juxtaposé</th></tr>';
   for (const r in ROUTES) {

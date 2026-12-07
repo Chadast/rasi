@@ -460,7 +460,7 @@ function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
     }
     from.stock[g] -= q;
     if (sea) { quayLeft[qd] -= q * unitT; state.quayLoaded[qd] = (state.quayLoaded[qd] || 0) + q * unitT; }
-    else if (post) post.tWeek = (post.tWeek || 0) + q * unitT; // le poste dédouane aussi ce qui sort
+    else if (post) { post.tWeek = (post.tWeek || 0) + q * unitT; postCharge(partner, q * unitT, 'exp'); } // le poste dédouane aussi ce qui sort, facturé à la centrale d'export
     parts.push({ from, qty: q });
     left -= q;
   }
@@ -706,6 +706,7 @@ function recordSndDelay(s) {
 }
 // 2. Les navires arrivés mouillent devant le port
 function advanceShips() {
+  postsWeek();
   for (const P of Object.values(state.posts || {})) { P.last = { t: P.tWeek || 0, jam: P.jam || 0 }; P.tWeek = 0; P.heads = 0; P.jam = 0; } // le débit du poste se compte par semaine
   for (const s of state.ships) {
     if (s.status === 'order' && state.day >= s.orderUntil) s.status = 'sea'; // la commande est passée : le navire chargé repart (R1b)
@@ -718,6 +719,7 @@ function advanceShips() {
         const t = s.qty * GOODS[s.good].tons, h = s.good === 'cattle' ? s.qty : 0;
         if (P.tWeek > 0 && (P.tWeek + t > postCapT(P) + 1e-9 || P.heads + h > POSTS.cattlePerLevel * P.level)) { P.jam = (P.jam || 0) + t; continue; }
         P.tWeek += t; P.heads += h;
+        postCharge(s.route, t, s.owner === 'snd' || s.forTraders ? 'snd' : s.owner); // dédouanement
       }
       if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
       else if (s.forTraders) tradersReceive(s, s.qty);
@@ -840,7 +842,7 @@ function anchorageWeek() {
 function portHoldWeek() {
   const H = state.portHold = state.portHold || {};
   const seen = new Set();
-  for (const P of allPorts()) for (const z of centralSites()) {
+  for (const P of [...allPorts(), ...Object.values(state.posts || {})]) for (const z of centralSites()) {
     if (z.depotId !== P.depotId) continue;
     const acct = centralAcctOf(z), d = depotById(P.depotId);
     for (const g in z.paid) {
@@ -853,7 +855,7 @@ function portHoldWeek() {
       const w = Math.floor((state.day - H[k].since) / 7) - PORT_FEES.storageFreeWeeks;
       if (w > 0) { // une semaine de droit
         const fee = q * GOODS[g].tons * PORT_FEES.storagePerTWeek;
-        entCost(acct, 'transport', fee); flow('quay', fee); H[k].fees += fee;
+        entCost(acct, 'transport', fee); holdSink(P.depotId, fee); H[k].fees += fee;
         state.portFees = (state.portFees || 0) + fee;
       }
       if (state.day - H[k].since >= PORT_FEES.liquidateWeeks * 7) { // saisie et liquidation
@@ -861,7 +863,7 @@ function portHoldWeek() {
         const taken = Math.min(q, d.stock[g] || 0);
         if (taken > 0.01) {
           const pay = taken * marketPrice(g) * PORT_FEES.liquidateShare;
-          state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); flow('quay', pay);
+          state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); holdSink(P.depotId, pay);
           z.paid[g] = Math.max(0, z.paid[g] - taken); z.paidCost[g] = (z.paidCost[g] || 0) * (z.paid[g] / q);
           state.portLiquidated = (state.portLiquidated || 0) + pay;
           addLog(`Au port de ${d.name}, ${cargo(g, taken)} laissés plus de ${fmt(PORT_FEES.liquidateWeeks)} semaines à ${z.name || 'une centrale'} sont saisis et vendus à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix du marché : ${fmt(pay)} reviennent au port, le propriétaire ne touche rien.`);
