@@ -136,7 +136,7 @@ function exportSpecs() {
   };
   for (const c of state.contracts) {
     if (c.endDay <= state.day) continue;
-    const sea = ROUTES[c.partner].mode !== 'land', at = sea ? expDepotFor(exportPort(c.good, c.monthly)) : borderDepot();
+    const sea = ROUTES[c.partner].mode !== 'land', at = sea ? expDepotFor(exportPort(c.good, c.monthly)) : borderDepot(c.partner);
     const price = c.price ?? exportPrice(c.good, c.partner);
     if (!at || !(price > 0)) continue;
     addX(at, c.good, c.monthly, price * (1 - CENTRALES.exportMargin)); // prix du contrat moins la marge ; le transport jusqu'au port se retranche à l'appariement
@@ -144,7 +144,7 @@ function exportSpecs() {
     if (tf > 0) addX(at, 'food', c.monthly * tf, marketPrice('food') * BOURSE.publicBidFactor);
   }
   for (const x of agreementSales()) {
-    const g = x.good, at = x.sea ? expDepotFor(exportPort(g, Number.isFinite(x.left) ? x.left : 1)) : borderDepot();
+    const g = x.good, at = x.sea ? expDepotFor(exportPort(g, Number.isFinite(x.left) ? x.left : 1)) : borderDepot(x.a.country);
     if (!at) continue;
     const quay = x.sea ? exportPorts(g).reduce((t, d) => t + quayCapacity(portOf(d.id)), 0) * WEEKS_PER_MONTH / Math.max(1e-9, GOODS[g].tons) : Infinity;
     const flow = Math.min(Number.isFinite(x.left) ? x.left : Infinity, quay, localOutput(g) * WEEKS_PER_MONTH + exportableStock(g, x.price));

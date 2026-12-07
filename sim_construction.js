@@ -153,6 +153,14 @@ function siteError(tpl, c, self = null) {
   { const need = PROJECTS[Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl)] && projectHa({ type: Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) });
     if (need > 0 && freeHa(c) + (self ? projectHa(self) : 0) < need) return `Pas assez de terre libre : ${fmt(freeHa(c))} ha utiles libres sur la case, il en faut ${fmt(need)}.`; }
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
+  if (tpl.effect && tpl.effect.post) { // poste juxtaposé : sur la case de notre poste frontière, face à un pays qui a signé l'accord de commerce
+    const k = borderCountryOf(c), at = k && borderPostCell(k);
+    if (!k) return 'Il faut une case de la frontière nord.';
+    if (!tradeAccord(k)) return `Il faut d’abord un accord de commerce avec ${BORDER_COUNTRIES[k].name}.`;
+    if (!at) return `Il faut d’abord un poste frontière (ou l’avant-poste nord) face à ${BORDER_COUNTRIES[k].name}.`;
+    if (at.x !== c.x || at.y !== c.y) return `Le poste juxtaposé se bâtit à côté de notre poste frontière, en ${cellName(at)}.`;
+    if (postOf(k)) return `Il y a déjà un poste juxtaposé face à ${BORDER_COUNTRIES[k].name}.`;
+  }
   if (tpl.effect && tpl.effect.office === 'borderPost') { // lot R13b : un seul poste frontière par pays frontalier, l'avant-poste nord tenant déjà le sien
     if (!state.border) return 'Il faut d’abord l’avant-poste nord, le premier poste frontière.';
     const k = borderCountryOf(c), at = borderPostCountries(self);
@@ -381,7 +389,7 @@ function launchProject(p, promote = false) {
     else if (eff.facility) d = here.find(x => !x.warehouse); // un site : le dépôt des sites de la case
     else {
       d = here[0];
-      if (d && d.warehouse && eff.warehouse) d = null; // un entrepôt est un bâtiment à part : là où il y a déjà un entrepôt ou un port, il a son propre dépôt
+      if (d && (eff.post || (d.warehouse && eff.warehouse))) d = null; // le poste juxtaposé a son propre dépôt, comme un entrepôt // un entrepôt est un bâtiment à part : là où il y a déjà un entrepôt ou un port, il a son propre dépôt
     }
     if (!d) { d = { id: state.nextId++, name: 'Chantier : ' + p.name, x: site.x, y: site.y, stock: {} }; state.depots.push(d); }
   }
@@ -721,7 +729,19 @@ function completeProject(p) {
     d.capacity = WAREHOUSE.borderCapacityT;
     d.carts = d.carts || 0;
     state.border = { depotId: d.id };
-    addLog(`${d.name} ouvert : les caravanes d’Agba, d’Aarin et de Miji peuvent entrer par le nord.`);
+    addLog(`${d.name} ouvert : il administre la frontière. Une route de terre vers Agba, Aarin ou Miji s’ouvre par un accord de commerce et un poste juxtaposé (Commerce) ; Irin, par un accord de transit.`);
+  }
+  if (tpl && tpl.effect && tpl.effect.post) { // le poste juxtaposé : son dépôt devient l'entrepôt de transit (100 t par niveau), le stock de personne
+    const d = depotById(p.depotId), k = borderCountryOf(p);
+    d.warehouse = true; d.reserve = d.reserve || {}; d.owner = 'border'; d.capacity = POSTS.transitTPerLevel; d.level = 1; d.carts = d.carts || 0;
+    d.name = `Poste juxtaposé ${cellName(d)} (${BORDER_COUNTRIES[k].name})`;
+    (state.posts = state.posts || {})[k] = { depotId: d.id, level: 1, tWeek: 0, heads: 0, jam: 0 };
+    addLog(`${d.name} ouvert : la route de terre d’${BORDER_COUNTRIES[k].name} est ouverte (${fmt(POSTS.tPerLevel)} t par semaine, ${fmt(POSTS.transitTPerLevel)} t d’entrepôt de transit).`);
+  }
+  if (p.type === 'expand' && p.postCountry && postOf(p.postCountry)) {
+    const P = postOf(p.postCountry), d = depotById(P.depotId);
+    P.level = Math.min(POSTS.maxLevel, P.level + 1); d.level = P.level;
+    addLog(`${d.name} agrandi : niveau ${fmt(P.level)}, ${fmt(postCapT(P))} t par semaine, ${fmt(capacityOf(d))} t de transit.`);
   }
   if (tpl && tpl.effect && tpl.effect.town) foundTown(p);
   if (tpl && tpl.effect && tpl.effect.warehouse && allPorts().some(P => P.depotId === p.depotId) && depotById(p.depotId).warehouse) {

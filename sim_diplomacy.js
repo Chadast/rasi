@@ -366,7 +366,7 @@ function foreignVisits() {
   const discoveries = state.cells.filter(c => c.found).length + state.facilities.length;
   for (const c of countries) {
     const land = ROUTES[c].mode === 'land';
-    const infra = land ? (borderDepot() ? 1.5 : 0.2) : (allPorts().some(P => P.built) ? 1.5 : 0.6);
+    const infra = land ? (borderDepot(c) && (c === 'irin' || postOpen(c)) ? 1.5 : 0.2) : (allPorts().some(P => P.built) ? 1.5 : 0.6);
     const rel = state.relations[c] ?? DIPLOMACY.relationStart;
     const chance = VISITS.perYear / WEEKS_PER_YEAR / countries.length * infra * (rel / 50) * (1 + Math.min(1, discoveries / 10)) * hosted;
     if (r() >= chance || state.dossiers.some(d => d.type === 'visit' && d.data.country === c)) continue;

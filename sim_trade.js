@@ -56,10 +56,57 @@ function setTradePolicy(f, field, raw) {
 }
 // Douane d'une importation : le taux du bien (politique commerciale), réduit sur les produits couverts par un accord avec baisse réciproque
 const customsFor = (r, g) => customsGood(g) * (1 - agreementCut(r, g));
-const borderDepot = () => state.border ? depotById(state.border.depotId) : null;
-const routeOpen = r => ROUTES[r].mode === 'sea' || (!!borderDepot() && (r !== 'aarin' || aarinOpen())
-  && (!ROUTES[r].transit || (!!activeTransit() && (activeTransit().via !== 'aarin' || aarinOpen()))));
-const entryDepot = (r, d = null) => ROUTES[r].mode === 'sea' ? (d ? depotById(nearestPort(d, importPorts()).depotId) : portDepot()) : borderDepot();
+// Commerce terrestre (conception V4 du 6 décembre) : l'avant-poste nord est administratif ; Agba, Aarin et Miji s'ouvrent chacun par un poste juxtaposé
+// (state.posts[pays] : dépôt de transit, niveau, débit de la semaine), qui exige un accord de commerce (state.tradeAccords[pays]). Irin garde ses règles : l'avant-poste et l'accord de transit.
+const postOf = r => (state.posts || {})[r] || null;
+const postByDepot = d => d ? Object.keys(state.posts || {}).find(k => state.posts[k].depotId === d.id) || null : null;
+const tradeAccord = r => !!(state.tradeAccords || {})[r];
+const borderDepot = (r = null) => { const P = r && postOf(r); return P ? depotById(P.depotId) : state.border ? depotById(state.border.depotId) : null; };
+const postOpen = r => !!postOf(r) && tradeAccord(r) && (r !== 'aarin' || aarinOpen());
+const routeOpen = r => ROUTES[r].mode === 'sea' || (r === 'irin' ? !!borderDepot() && (!ROUTES.irin.transit || (!!activeTransit() && (activeTransit().via !== 'aarin' || aarinOpen()))) : postOpen(r));
+const postCapT = P => POSTS.tPerLevel * P.level;
+const postRoomT = P => Math.max(0, postCapT(P) - (P.tWeek || 0));
+const entryDepot = (r, d = null) => ROUTES[r].mode === 'sea' ? (d ? depotById(nearestPort(d, importPorts()).depotId) : portDepot()) : borderDepot(r);
+// Le poste frontière (ou l'avant-poste) qui fait face à un pays : sa case, que le poste juxtaposé partage
+function borderPostCell(k) {
+  if (state.border) { const d = depotById(state.border.depotId); if (d && borderCountryOf(d) === k) return { x: d.x, y: d.y }; }
+  const o = state.offices.find(x => x.type === 'borderPost' && borderCountryOf(x) === k);
+  return o ? { x: o.x, y: o.y } : null;
+}
+function signTradeAccord(k) {
+  if (!BORDER_COUNTRIES[k]) return 'Pays inconnu.';
+  if (tradeAccord(k)) return 'L’accord de commerce avec ' + BORDER_COUNTRIES[k].name + ' est déjà signé.';
+  (state.tradeAccords = state.tradeAccords || {})[k] = { day: state.day };
+  addLog(`Accord de commerce signé avec ${BORDER_COUNTRIES[k].name} : un poste juxtaposé peut ouvrir la route de terre.`);
+  return null;
+}
+// Bâtir le poste juxtaposé face à un pays (au Commerce) : sur la case de notre poste frontière, avec l'accord de commerce
+function buildPost(k) {
+  const tpl = PROJECTS.juxtaPost, at = borderPostCell(k);
+  if (!BORDER_COUNTRIES[k]) return 'Pays inconnu.';
+  if (postOf(k)) return 'Il y a déjà un poste juxtaposé face à ' + BORDER_COUNTRIES[k].name + '.';
+  if (!tradeAccord(k)) return `Il faut d’abord un accord de commerce avec ${BORDER_COUNTRIES[k].name}.`;
+  if (!at) return `Il faut d’abord un poste frontière (ou l’avant-poste nord) face à ${BORDER_COUNTRIES[k].name}.`;
+  if (state.projects.some(p => p.type === 'juxtaPost' && borderCountryOf(p) === k && ['active', 'queued', 'planned'].includes(p.status))) return 'Un poste juxtaposé est déjà en chantier face à ce pays.';
+  const p = newProjectRecord({ type: 'juxtaPost', name: `${tpl.name} : ${BORDER_COUNTRIES[k].name}`, ministry: tpl.ministry, x: at.x, y: at.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  return null;
+}
+// Un niveau de plus (au plus 5) : 20 t de planches, 10 t de calcaire, 4 outils
+function expandPost(k) {
+  const P = postOf(k);
+  if (!P) return 'Pas de poste juxtaposé face à ce pays.';
+  if (P.level >= POSTS.maxLevel) return `Le poste est au niveau maximal (${fmt(POSTS.maxLevel)}).`;
+  if (state.projects.some(p => p.type === 'expand' && p.postCountry === k && ['active', 'queued', 'planned'].includes(p.status))) return 'Un agrandissement de ce poste est déjà en cours.';
+  const d = depotById(P.depotId), E = POSTS.expand;
+  const p = newProjectRecord({ type: 'expand', name: `Agrandissement du poste juxtaposé : ${BORDER_COUNTRIES[k].name} (niveau ${fmt(P.level + 1)})`, ministry: PROJECTS.juxtaPost.ministry, x: d.x, y: d.y, materials: { ...E.materials }, labor: JSON.parse(JSON.stringify(E.labor)), postCountry: k });
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  return null;
+}
 const kmBetween = (a, b) => travelDays(cellOf(a), cellOf(b)) * WALK_KM_PER_DAY;
 // Transport terrestre en charrette d'un dépôt à l'autre
 // Coût du charroi d'une unité entre deux dépôts : aller et retour, manutention, usure (le tarif de la Société de transport)
@@ -83,7 +130,7 @@ function bestRoute(g, d = portDepot()) {
     // Par mer : le port le moins cher, fret de la route jusqu'à ce port puis transport terrestre jusqu'au dépôt
     const ports = ROUTES[r].mode === 'sea' ? importPorts() : [null];
     for (const P of ports) {
-      const entry = P ? depotById(P.depotId) : borderDepot();
+      const entry = P ? depotById(P.depotId) : borderDepot(r);
       const cost = cifAt(r, g, P || state.port) * (1 + customsFor(r, g)) + landCost(g, entry, d);
       if (!best || cost < best.cost) best = { route: r, cost, entry, port: P };
     }
@@ -262,7 +309,7 @@ function shipLicenses() {
 // Cargaison importée par la Société pour les commerçants : livrée à leurs magasins, facturée au coût rendu plus la marge de la Société
 function tradersReceive(s, n) {
   // Commande groupée des commerçants : la Société l'a importée et payée ; elle la garde et la leur revend (cession au prix de la Société)
-  const at = s.land ? borderDepot() : (depotById(s.portId) || portDepot());
+  const at = s.land ? borderDepot(s.route) : (depotById(s.portId) || portDepot());
   at.stock[s.good] = (at.stock[s.good] || 0) + n;
   sndReceive(s.good, n, s.unitCost || importParity(s.good));
   return;

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 07/12/2026 — Commerce terrestre : Agba, Aarin et Miji s’ouvrent par un accord de commerce et un poste juxtaposé (jusqu’à 5 niveaux, 50 t par semaine et par niveau) ; l’avant-poste nord n’ouvre plus de route (sauf Irin) ; une partie ancienne reçoit son poste de niveau 1.
 - 07/12/2026 — Entrepôts : un entrepôt de centrale, de la réserve ou de la Société plein à 80 % pendant 8 semaines est agrandi aux frais de son propriétaire ; chaque centrale de ville fait bâtir son entrepôt dans sa case.
 - 07/12/2026 — PIB par produit : le différentiel d’export va dans la ligne du produit (« Différentiel d’export : vivres »…), la marge des commerçants se détaille par bien, et un produit se déplie au clic sur ses sources ; les totaux ne changent pas.
 - 07/12/2026 · Tous les échanges de biens passent par la bourse : la Société publie son stock en offres, les centrales, la réserve, les chantiers et les bâtiments publics y achètent ; le comptoir de dépannage disparaît.

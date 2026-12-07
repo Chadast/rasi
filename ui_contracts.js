@@ -218,12 +218,20 @@ function commerceSummary() {
   html += note('Un quai fait ' + fmt(QUAY.lengthM) + ' m et débite ' + fmt(QUAY.tPerWeek) + ' t par semaine (la plage : ' + fmt(QUAY.beachT) + ' t) ; il emploie un chef de quai et ' + fmt(QUAY.staff.N) + ' dockers. Un quai équipé pour une catégorie (vrac, empilé, bois, liquides, sacs, caisses) débite davantage de ces biens et emploie des dockers de plus. Le déchargement est facturé au propriétaire de la cargaison au coût des dockers plus ' + fmt(PORT_FEES.margin * 100) + ' %. Un navire reste libre ' + fmt(ANCHORAGE.freeWeeks) + ' semaines au mouillage, puis son propriétaire paie des surestaries ; une marchandise laissée au port est libre ' + fmt(PORT_FEES.storageFreeWeeks) + ' semaines, puis ' + fmt(PORT_FEES.storagePerTWeek) + ' par tonne et par semaine, et après ' + fmt(PORT_FEES.liquidateWeeks) + ' semaines elle est vendue à la Société à ' + fmt(PORT_FEES.liquidateShare * 100) + ' % du prix : le produit revient au port.');
 
   // Routes : délai et fret
-  html += '<h3>Routes</h3><table class="grid"><tr><th>Route</th><th>Mode</th><th>Délai</th><th>Fret par tonne</th><th>Vend à Rasi</th><th>État</th></tr>';
+  const postCell = r => {
+    if (ROUTES[r].mode === 'sea' || r === 'irin') return '<small>—</small>';
+    const P = postOf(r), busy = state.projects.find(p => ['active', 'queued', 'planned'].includes(p.status) && (p.postCountry === r || (p.type === 'juxtaPost' && borderCountryOf(p) === r)));
+    const acc = tradeAccord(r) ? '' : button('sign-accord', 'Signer l’accord de commerce', `data-id="${r}"`);
+    if (busy) return `<small><a href="#" data-action="open-project" data-id="${busy.id}">${busy.type === 'juxtaPost' ? 'poste' : 'agrandissement'} en chantier ${fmt(busy.progress * 100)} %</a></small>`;
+    if (!P) return `${acc}${acc ? '<br>' : ''}${tradeAccord(r) ? button('build-post', 'Bâtir le poste', `data-id="${r}"`) : ''}`;
+    return `niveau ${fmt(P.level)} sur ${fmt(POSTS.maxLevel)} · ${fmt(P.last ? P.last.t : 0)} / ${fmt(postCapT(P))} t par semaine${P.last && P.last.jam > 0 ? ` <span class="warn">file : ${fmt(P.last.jam)} t</span>` : ''}${P.level < POSTS.maxLevel ? '<br>' + button('expand-post', 'Agrandir', `data-id="${r}"`) : ''}`;
+  };
+  html += '<h3>Routes</h3><table class="grid"><tr><th>Route</th><th>Mode</th><th>Délai</th><th>Fret par tonne</th><th>Vend à Rasi</th><th>État</th><th>Poste juxtaposé</th></tr>';
   for (const r in ROUTES) {
     const R = ROUTES[r];
     const found = Object.keys(state.suppliers[r] || {}).map(g => `${GOODS[g].name.toLowerCase()} (${fmt(state.suppliers[r][g].factor * 100)} %)`);
     const sells = R.sells === 'all' ? 'de tout, au prix mondial' + (found.length ? ' ; ' + found.join(', ') : '') : found.length ? found.join(', ') : '<small>rien : aucun fournisseur trouvé</small>';
-    html += `<tr><td>${R.name}</td><td>${R.mode === 'sea' ? 'mer, par le port' : 'terre, par le poste frontière'}</td><td>${fmt(orderedLeadWeeks(r))} sem.${orderWeeks(r) ? ` <small>(dont ${fmt(orderWeeks(r))} pour aller passer la commande)</small>` : ''}</td><td>${fmt(R.freightPerTon)}${R.mode === 'land' ? ' + transport terrestre' : ''}</td><td>${sells}</td><td>${routeOpen(r) ? 'ouverte' : '<span class="warn">fermée : pas de poste frontière</span>'}</td></tr>`;
+    html += `<tr><td>${R.name}</td><td>${R.mode === 'sea' ? 'mer, par le port' : 'terre, par le poste juxtaposé'}</td><td>${fmt(orderedLeadWeeks(r))} sem.${orderWeeks(r) ? ` <small>(dont ${fmt(orderWeeks(r))} pour aller passer la commande)</small>` : ''}</td><td>${fmt(R.freightPerTon)}${R.mode === 'land' ? ' + transport terrestre' : ''}</td><td>${sells}</td><td>${routeOpen(r) ? 'ouverte' : `<span class="warn">fermée : ${R.mode === 'sea' ? '' : r === 'irin' ? 'pas de poste frontière ni d’accord de transit' : !postOf(r) ? (tradeAccord(r) ? 'pas de poste juxtaposé' : 'pas d’accord de commerce') : !tradeAccord(r) ? 'pas d’accord de commerce' : 'route fermée (guerre)'}</span>`}</td><td>${postCell(r)}</td></tr>`;
   }
   html += '</table>' + note(`Transport terrestre : ${fmt(LAND.costPerTonKm)} par tonne et par km. Pour un site du nord, la frontière est souvent moins chère que le port.`);
 
