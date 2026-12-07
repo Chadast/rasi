@@ -16,7 +16,7 @@ Statut : **conception, aucun code.** Partie 1 de la V4, étape logistique (avec 
 
 - **6 décembre, géographie** : Rasi est l'Afrique du Sud, Miji le Zimbabwe, Agba la Namibie, Aarin le Botswana, Irin le pays enclavé au nord ; la chaîne de montagnes occupe les 60 à 80 km, puis vient le plateau (80 à 100 km) : le col ne gêne pas le commerce. La particularité d'Irin est d'être enclavé.
 - **6 décembre, validé** : un **accord de commerce** avec le pays (nouvel outil diplomatique) est exigé pour bâtir et faire tourner son poste juxtaposé ; propositions 4 à 8 ci-dessous validées ; pas de débit par route (irréaliste) : la limite est le poste, qui s'agrandit par niveaux ; la route change le coût et la durée, pas le volume. La gestion des ports et des postes par la centrale d'export viendra avec la mise à jour conceptuelle. À la fin de la partie 1 (flux), audit du code mort de la logistique et du commerce.
-- **6 décembre, surestaries du poste** : celles du port (2 semaines gratuites, 0,5 par tonne et par semaine, saisie et liquidation à 50 % du prix du marché à 6 mois).
+- **6 décembre, surestaries du poste** : celles du port (2 semaines gratuites, 0,5 par tonne et par semaine, saisie et liquidation à 50 % du prix du marché à 6 mois, le produit revenant au poste).
 
 ## Le poste juxtaposé (proposition de la session maîtresse, chiffres de départ)
 

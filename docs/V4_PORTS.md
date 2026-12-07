@@ -27,7 +27,7 @@ Statut : **conception, aucun code.** Lot de la phase 2 (avec l'export).
   7. **Facturation** : le déchargement d'une marchandise se facture (à celui à qui elle appartient) ; plus tard, comme tout appartient à quelqu'un, des **surestaries** d'entreposage : une marchandise laissée sur le port jusqu'à sa revente paie un droit de stationnement : 2 semaines gratuites, puis **0,5 par tonne et par semaine** (facturé au propriétaire, versé au port) ; la Société n'en paie pas tant que le port lui sert d'entrepôt au démarrage (V4E) (validé par l'auteur le 6 décembre).
 - **6 décembre** : « dans cette mise à jour logistique, il faut voir le **commerce terrestre avec le nord** » (routes de terre vers Agba, Aarin, Miji par les postes frontière) : à concevoir avec les ports et les charrettes.
 
-- **6 décembre, précisions** : 5 ha d'entrepôts par quai = **5 niveaux d'entrepôt** par quai. Passé **6 mois**, la marchandise est **saisie et liquidée à 50 % du prix du marché** (l'auteur, 6 décembre : « on saisit et on revend »). Correction du 6 décembre : les 50 % sont le prix de liquidation, pas un plafond des surestaries.
+- **6 décembre, précisions** : 5 ha d'entrepôts par quai = **5 niveaux d'entrepôt** par quai. Passé **6 mois**, la marchandise est **saisie et liquidée à 50 % du prix du marché** (l'auteur, 6 décembre : « on saisit et on revend »). Le **produit de la liquidation revient au port** (l'auteur, 7 décembre). Correction du 6 décembre : les 50 % sont le prix de liquidation, pas un plafond des surestaries.
 
 ## Catégories de quai (proposition, biens du jeu actuel)
 
