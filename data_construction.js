@@ -11,6 +11,7 @@
 // écrite en calcaire et convertie selon la case (stone ci-dessous) ; 'template' = la composition du gabarit lui-même. À ajuster en jouant.
 const BUILDING = {
   size: 10,                  // un bâtiment est prévu pour 10 niveaux (EXPAND.maxLevelByType, WAREHOUSE_EXPAND.maxLevel)
+  levelCostFrom: 10, levelCostStep: 0.1, // lot V4I-1 (point 5) : à partir du niveau 10, chaque niveau d'un site de production coûte 10 % de plus que le précédent (matériaux, main-d'œuvre, durée)
   extensionPlaces: 5,        // une extension ajoute 5 places (niveaux 11 à 15, puis 16 à 20…)
   extensionShare: 0.5,       // une extension coûte la moitié du bâtiment (matériaux et travail)
   maxMonths: 5,              // un site neuf prend au plus environ 5 mois : l'équipe grandit un peu s'il le faut

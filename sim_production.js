@@ -79,6 +79,17 @@ const whBuildingSize = w => WAREHOUSE_EXPAND.maxLevel + BUILDING.extensionPlaces
 // Un chantier (matériaux et travail) : son coût aux prix de la Société nationale et aux salaires, sa durée minimale en mois
 const specCost = s => Object.entries(s.materials).reduce((t, [m, q]) => t + q * sndPrice(m), 0) + Object.entries(s.labor).reduce((t, [q, l]) => t + l.monthMen * WAGES[q], 0);
 const specMonths = s => Math.max(0, ...Object.values(s.labor).map(l => l.monthMen / Math.max(1, l.max)));
+// Lot V4I-1 (point 5) : le niveau n d'un site de production coûte la fiche d'un niveau × 1,1^(n − 10) à partir du niveau 10 (1,6 au niveau 15, 2,6 au 20, 4,3 au 25) ;
+// un seul calcul pour le chantier, les choix d'investissement, les textes, la valeur de reprise et l'amortissement. L'extension et les entrepôts ne changent pas.
+const levelCostFactor = n => Math.pow(1 + BUILDING.levelCostStep, Math.max(0, n - BUILDING.levelCostFrom));
+function levelSpecAt(f, n = (f.level || 1) + 1) { // la fiche (avant conversion en pierre) du niveau n du site f
+  const t = PROJECTS[facilityTemplate(f.type)].levelSpec, k = levelCostFactor(n);
+  if (k === 1) return t;
+  const labor = JSON.parse(JSON.stringify(t.labor));
+  for (const q in labor) labor[q].monthMen *= k; // plus de travail pour la même équipe : la durée monte du même facteur
+  return { ...t, materials: Object.fromEntries(Object.entries(t.materials).map(([g, v]) => [g, v * k])), labor };
+}
+const levelsCostOf = (f, upTo = f.level || 1, c = null) => { let t = 0; for (let n = 2; n <= upTo; n++) { const s = levelSpecAt(f, n); t += specCost(c ? stoneSpec(s, c) : s); } return t; }; // ce que les niveaux 2 à upTo ont coûté
 const cloneSpec = s => ({ materials: { ...s.materials }, labor: JSON.parse(JSON.stringify(s.labor)) });
 // La pierre suit la nature du chantier, jamais le lieu : un bâtiment (ateliers, entrepôts) se bâtit en briques, une infrastructure
 // (ports, quais, docks, routes) en calcaire. Les chantiers sont écrits en calcaire, converti à valeur égale au prix mondial.
@@ -113,7 +124,8 @@ function nextGrowth(f) {
   { const why = landLevelBlock(f, lvl); if (why) return { why }; }
   { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return { why: `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.` }; }
   if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, stoneOfFacility(f)), name: `Extension : ${facilityName(f)} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
-  return { kind: 'level', base: tpl.levelSpec, spec: withEquip(f, stoneSpec(tpl.levelSpec, stoneOfFacility(f))), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
+  const lvSpec = levelSpecAt(f, lvl + 1);
+  return { kind: 'level', base: lvSpec, spec: withEquip(f, stoneSpec(lvSpec, stoneOfFacility(f))), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
 }
 // Lot V4I-1 : un niveau de plus porte l'équipement de ses recherches adoptées (les outils, et les bœufs de la charrue)
 function withEquip(f, spec) {
@@ -350,7 +362,7 @@ function siteRoomUnits(f, d, def, og) {
 function siteCapex(f) {
   const tpl = PROJECTS[facilityTemplate(f.type)];
   if (!tpl || !tpl.materials) return 0;
-  return specCost(tpl) + Math.max(0, (f.level || 1) - 1) * (tpl.levelSpec && tpl.levelSpec.materials ? specCost(tpl.levelSpec) : 0);
+  return specCost(tpl) + (tpl.levelSpec && tpl.levelSpec.materials ? levelsCostOf(f) : 0);
 }
 const siteAmortWeek = f => siteCapex(f) / (ACCOUNTING.siteLifeYears * WEEKS_PER_YEAR);
 // Ce qu'un site a coûté et produit sur ses semaines relevées (f.ucHist, 8 semaines) ; null sans relevé
