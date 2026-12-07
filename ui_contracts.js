@@ -45,7 +45,7 @@ function contractPartsDelivery(x) {
   detail += row('Acheminement', `<small>${contractTrack(c)}</small>`);
   detail += row('Renégociation', `<small>${x.renegotiation}</small>`);
   detail += row('Pour honorer', `<small>${needsText(g, c.monthly)}</small>`);
-  detail += '</table>' + note(`Partent à l’export le stock invendu des producteurs, puis le vieux stock de la ${DISTRIBUTION.name} (gardé plus de ${fmt(DISTRIBUTION.oldStockWeeks)} semaines).`);
+  detail += '</table>' + note(`Partent à l’export les biens que la centrale d’export a achetés à la bourse.`);
   return { head, short, detail, foot: button('end-contract', 'Résilier', `data-id="${c.id}" class="small"`) };
 }
 // Achat (fournisseur trouvé par une mission) : une cargaison par mois, commandée par la Société nationale

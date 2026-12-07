@@ -117,13 +117,7 @@ const homeDays = c => Math.min(travelDays(homeCell(), c), ...state.towns.map(t =
 const needsCamp = p => p.type === 'segment' || !housedNear(cellAt(p.x, p.y));
 const campKit = p => Object.fromEntries(Object.entries(CAMP.kitPerPlace).map(([g, q]) => [g, Math.ceil(q * maxWorkers(p))]));
 // Lot V4-B3 : ce que le chantier consomme sort de ce qu'il a acheté à la bourse (son site) : plus d'achat de repli au propriétaire du stock du dépôt
-function chantierUse(p, g, q) {
-  const z = chantierSiteOf(p), have = z ? ownedBy(z, g) : 0, own = Math.min(q, have);
-  if (own <= 1e-9) return 0;
-  const fromOut = Math.min(own, Math.max(0, z.out[g] || 0));
-  z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) * (1 - own / have)); z.out[g] = (z.out[g] || 0) - fromOut; z.paid[g] = Math.max(0, (z.paid[g] || 0) - (own - fromOut));
-  return own;
-}
+const chantierUse = (p, g, q) => siteUse(chantierSiteOf(p), g, q);
 const chantierOwned = (p, g) => { const z = chantierSiteOf(p); return z ? ownedBy(z, g) : 0; };
 const campNeeds = p => [['food', qOf('food', CAMP.foodTPerWorkerWeek)], ['water', p.camp && p.camp.water ? CAMP.waterTPerWorkerWeek : 0]].filter(n => n[1] > 0);
 const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);

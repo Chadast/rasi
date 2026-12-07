@@ -202,6 +202,26 @@ function centralCover() {
   }
 }
 
+// Lot V4-B6 : ce qu'un site acheteur a payé à la bourse se consomme sur place, sans rien payer de plus (le chantier, le district) ; rend ce qui a été consommé
+function siteUse(z, g, q) {
+  const have = z ? ownedBy(z, g) : 0, own = Math.min(q, have);
+  if (own <= 1e-9) return 0;
+  const fromOut = Math.min(own, Math.max(0, z.out[g] || 0));
+  z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) * (1 - own / have)); z.out[g] = (z.out[g] || 0) - fromOut; z.paid[g] = Math.max(0, (z.paid[g] || 0) - (own - fromOut));
+  return own;
+}
+// Un achat public (camps de la défense, essais de la recherche, savon des dispensaires, abris de quai, ration des bœufs) : le bâtiment prend dans son dépôt ce que la centrale
+// d'achat public y a livré (acheté à la bourse), et la lui paie à son prix de revient ; sans livraison, il n'a rien. Rend { got, paid } ; le stock du dépôt est diminué.
+function publicTake(w, g, need) {
+  const z = capSite();
+  if (!z || !(need > 1e-9)) return { got: 0, paid: 0 };
+  const k = Math.min(need, Math.max(0, freeStock(w, g)), Math.max(0, z.out[g] || 0) + (w.id === z.depotId ? Math.max(0, z.paid[g] || 0) : 0));
+  if (!(k > 1e-9)) return { got: 0, paid: 0 };
+  const r = capSell(g, k);
+  w.stock[g] = Math.max(0, (w.stock[g] || 0) - r.q);
+  return { got: r.q, paid: r.paid };
+}
+
 // ---------- Ce que la centrale d'achat public vend ----------
 // Un bâtiment public consomme un bien que la centrale possède (chez lui ou à la capitale) : il le paie au prix de revient de la centrale
 function capSell(g, qty) {

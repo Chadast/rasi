@@ -338,12 +338,14 @@ function loansMonth() {
 // producteurs au prix convenu (dépense intérieure), la dette baisse d'autant. Renvoie la valeur livrée.
 function deliverInKind(l, maxValue) {
   const g = l.inKind.good, price = l.inKind.price;
-  let want = Math.min(maxValue / price, exportableStock(g));
-  let value = 0, left = want;
-  for (const e of exportSellers(g).sort((a, b) => sellerUnitCost(a) - sellerUnitCost(b))) { // lot V4E : la marchandise sort des sites des producteurs, qui la vendent
-    const k = takeFromSeller(e, g, Math.min(left, Math.max(0, e.unsold[g] || 0)));
-    if (k <= 0) continue;
-    e.unsold[g] = (e.unsold[g] || 0) - k; noteSold(e, g, k); entSale(e, k * price); left -= k; value += k * price;
+  let left = Math.min(maxValue / price, exportCentralStock(g)), value = 0;
+  for (const z of centralSites()) { // lot V4-B6 : la marchandise est celle que la centrale d'export a achetée à la bourse, à son port ; elle la vend au prêteur au prix convenu
+    if (z.kind !== 'exp' || left <= 1e-9) continue;
+    const have = Math.max(0, z.paid[g] || 0), take = Math.min(left, have), d = depotById(z.depotId);
+    if (take <= 1e-9) continue;
+    z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) * (1 - take / have)); z.paid[g] = have - take;
+    if (d) d.stock[g] = Math.max(0, (d.stock[g] || 0) - take);
+    entSale(centralAcctOf(z), take * price); left -= take; value += take * price;
   }
   if (value <= 0) return 0;
   flow('stateBuys', value);

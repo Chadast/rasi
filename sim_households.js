@@ -102,25 +102,9 @@ function housingSites() {
   return state.cells.filter(c => c.pop > 0 && statePresent(c)).map(c => ({ c, deficit: c.pop - placesAt(c), room: lotsAt(c) - placesAt(c) }))
     .filter(x => x.deficit > 0 && x.room > 0).sort((a, b) => (isCapital(b.c) - isCapital(a.c)) || b.deficit - a.deficit);
 }
-// Matériaux à portée d'une case : les entrepôts à moins de quelques jours de charrette, les plus proches d'abord
-const reachableWarehouses = c => byDistanceFrom(c, sndWarehouses().filter(w => cartDays(cellOf(w), c) <= HOUSING.reachCartDays));
-const placeCost = () => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * sndPrice(g), 0);
-// Les matériaux du logement s'achètent chez les marchands de matériaux du marché de la case, sinon au comptoir de la Société (lot R2) : voir sim_market.js
-// Le prix le plus haut auquel un bien s'achète à portée d'une case : aux producteurs (prix du marché) ou à la Société (prix rendu au dépôt)
-const priceNear = (c, g) => Math.max(marketPrice(g), sndPrice(g), ...reachableWarehouses(c).map(w => sndPrice(g, w)));
-// Prend des matériaux dans les entrepôts à portée et les achète à leurs propriétaires, dans la limite d'un budget ; renvoie ce qui a été payé
-function takeMaterials(c, g, qty, budget = Infinity) {
-  let left = qty, paid = 0;
-  for (const w of reachableWarehouses(c)) {
-    const k = Math.min(left, freeStock(w, g), Math.max(0, budget - paid) / Math.max(1e-9, marketPrice(g), sndPrice(g, w)));
-    if (k <= 1e-9) continue;
-    w.stock[g] -= k;
-    paid += buyGoods(g, k, w);
-    left -= k;
-    if (left <= 1e-9) break;
-  }
-  return { got: qty - left, paid };
-}
+// Lot V4-B6 : le comptoir de dépannage de la Société disparaît ; les matériaux du logement s'achètent chez les marchands de matériaux du marché de la case (vente au détail), qui
+// s'approvisionnent à la centrale d'achat de leur ville, donc à la bourse
+const priceNear = (c, g) => materialPriceNear(c, g);
 const availableNear = (c, g) => materialAvailableNear(c, g);
 // Chaque semaine : les ménages bâtissent des places là où il en manque (épargne et bois permettant), entretiennent le stock ;
 // le quai entretient ses abris. Sans épargne ou sans bois : habitat précaire (mécontentement, déjà compté).
@@ -218,8 +202,8 @@ function housingWeek() {
     const need = quayShed(Pt) / WEEKS_PER_MONTH;
     if (need <= 0) { Pt.shedShort = false; continue; }
     const d = depotById(Pt.depotId);
-    const k = Math.min(need, freeStock(d, 'sawnWood'));
-    if (k > 1e-9) { d.stock.sawnWood -= k; const paid = buyGoods('sawnWood', k, d); flow('stateBuys', paid); gflow('sawnWood', 'state', k); }
+    const r = publicTake(d, 'sawnWood', need), k = r.got; // lot V4-B6 : le bois des abris vient de la centrale d'achat public
+    if (k > 1e-9) { flow('stateBuys', r.paid); gflow('sawnWood', 'state', k); }
     rec.quay += k;
     Pt.shedShort = k < need * 0.5;
     if (Pt.shedShort) rec.quayShort += need - k;
@@ -251,19 +235,6 @@ function housingState() {
   return { capacity, usable, pop, free: Math.max(0, capacity - pop), precarious, total, risk: pop ? total / pop : 0 };
 }
 const retailPrice = g => marketPrice(g) * (1 + TRADERS.margin);
-function buyFromSeller(ent, g, qty, payer = null, whs = null) {
-  if (!ent || qty <= 0) return 0;
-  const left = Math.min(qty, ent.unsold[g] || 0);
-  if (!(left > 1e-9)) { ent.unsold[g] = ent.unsold[g] || 0; return 0; } // rien à prendre : pas de tri des dépôts (30 vendeurs par achat de commerçant)
-  const got = takeFromSeller(ent, g, left); // lot V4E : sorti des sites du producteur
-  ent.unsold[g] = (ent.unsold[g] || 0) - got; // jamais undefined − 0 : c'était le NaN des sociétés neuves
-  noteSold(ent, g, got);
-  entSale(ent, got * marketPrice(g));
-  if (payer) payer.cash -= got * marketPrice(g); else state.traders.cash -= got * marketPrice(g); // payé par le commerçant, qui revend aux ménages
-  recordSale(g, got, got * marketPrice(g), 'domestic');
-  return got;
-}
-
 function households() {
   const B = HOUSEHOLDS.basket;
   // Les propriétaires des sociétés privées touchent leurs bénéfices au fil du mois

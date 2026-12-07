@@ -46,14 +46,8 @@ function healthMonth() {
   const disp = state.offices.filter(o => o.type === 'dispensary' && !o.district); // les dispensaires de l'État (ceux des districts ont leur savon : sim_districts.js)
   if (disp.length) {
     const need = disp.length * H.dispensarySoapKgMonth / 1000;
-    let got = 0;
-    for (const w of byDistanceFrom(portDepot(), sndWarehouses())) {
-      const k = Math.min(need - got, Math.max(0, freeStock(w, 'soap')));
-      if (k <= 1e-9) continue;
-      w.stock.soap -= k; got += k;
-      flow('stateBuys', buyGoods('soap', k, w));
-      if (got >= need - 1e-9) break;
-    }
+    const r = publicTake(capitalDepot(), 'soap', need), got = r.got; // lot V4-B6 : par la centrale d'achat public, qui l'achète à la bourse
+    flow('stateBuys', r.paid);
     gflow('soap', 'state', got);
     state.dispensarySoap = got >= need * 0.5 ? 1 : 0;
   }

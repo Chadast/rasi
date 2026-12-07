@@ -209,19 +209,21 @@ function stockTargets() {
   // Lot V4A-1b-chantiers : plus de matériaux d'État au port pour les chantiers prévus ni pour le segment suivant d'une piste : un chantier demande à son démarrage
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
-    if (def.special === 'ranch' && !f.ruin && f.herdOrder && f.herdOrder.shipped && !f.herdOrder.arrived) add(depotById(f.depotId), 'cattle', f.herdOrder.qty); // le cheptel de départ, du port au ranch
   }
   // Lot V4A-1a : les intrants et les outils des unités de production ne sont plus acheminés d'office ; seul ce qui est resté sans preneur à la bourse
   // et que le pays peut importer est un besoin (la Société nationale l'importe, sans licence), en plus de ce que le site a déjà payé par contrat
   for (const n of state.bourseNeeds || []) add(depotById(n.depotId), n.good, n.qty, null, false, false, null, false, !!n.noBuy); // noBuy : prix trop bas pour importer, le pays sert ce qu'il a
   // Logement et quai : quatre semaines de bois, à l'entrepôt le plus proche de chaque chantier de places, et au port
   {
-    const hs = housingState(), want = Math.min(HOUSING.maxPlacesPerWeek, Math.max(0, hs.pop * (1 + HOUSING.vacancy) - hs.usable)) * 4;
-    const site = housingSites()[0];
-    const w = site && reachableWarehouses(site.c)[0];
-    const upkeep = Object.values(state.places || {}).reduce((t, n) => t + n, 0) * HOUSING.upkeepYear / WEEKS_PER_YEAR * 4;
-    if (w) for (const [g, q] of Object.entries(HOUSING.perPlace)) add(w, g, (want + upkeep) * q, null, false, false, null, true); // le stock du comptoir de dépannage ; les marchands de matériaux s'y réassortissent (R2)
+    // Lot V4-B6 : le bois du logement n'a plus de stock du comptoir : les marchands de matériaux s'approvisionnent à la centrale de leur ville
     for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', quayShed(P) / WEEKS_PER_MONTH * 4, null, false, false, null, true);
+  }
+  // Lot V4-B6 : ce que la centrale d'achat public livre aux bâtiments publics : savon des dispensaires, vivres des camps de la défense, ration des bœufs de la Société de transport
+  {
+    const disp = state.offices.filter(o => o.type === 'dispensary').length;
+    if (disp) add(capitalDepot(), 'soap', disp * HEALTH.dispensarySoapKgMonth / 1000 * 2, null, false, false, null, true);
+    for (const k in ((state.defense && state.defense.camps) || {})) { const cp = state.defense.camps[k]; add(campDepotFor(cp), 'food', qOf('food', cp.n * DEFENSE.campFoodTPerAgentWeek) * 2, null, false, false, null, true); }
+    if (state.snt) add(capitalDepot(), 'food', totalCarts() * CART_REAL.oxPerCart * CART_REAL.rationSacsMonth / WEEKS_PER_MONTH * 2, null, false, false, null, true);
   }
   // Recherche : quelques semaines des biens des essais des programmes qui travaillent (plus la traversée s'ils s'importent), à son dépôt
   const progs = ((state.research && state.research.programs) || []).filter(p => TECHS[p.tech] && !p.paused && techLeft(p.tech) > 0);
@@ -246,23 +248,14 @@ function nationalSurplus(g, targets) {
   return stock - kept - householdKeep(g);
 }
 // Qui peut exporter : les producteurs (entreprises publiques et sociétés privées), sur leur invendu.
-// La Société de distribution vend à l'intérieur (chantiers, entreprises, sociétés) ; seul son vieux stock s'exporte (sndOldStock).
+// La Société de distribution vend à l'intérieur (chantiers, entreprises, sociétés) ; son stock part à la bourse.
 // Avec un prix plancher (vente sous accord), un producteur ne vend pas en dessous de son coût de revient.
 const sellerUnitCost = e => e.cum && e.cum.output >= 1 ? (e.cum.wages + e.cum.inputs + e.cum.transport + e.cum.wear) / e.cum.output : 0;
 const exportSellers = (g, price = null) => sellersOf(g).filter(e => price === null || sellerUnitCost(e) <= price);
 const exportableStock = (g, price = null) => exportSellers(g, price).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
-// Vieux stock de la Société : le plus bas de son stock sur les 26 dernières semaines (ce qui est resté tout ce temps), au-delà de
-// ce que l'État attend (réserves des entrepôts, chantiers, camps, ateliers). Les soldes n'ont pas suffi : il part à l'export
-// en priorité, avant le stock des producteurs, et sans plancher de prix (on vide le stock)
-function sndOldStock(g) {
-  const snd = state.snd, h = (snd && snd.ageHist) || [];
-  if (h.length < DISTRIBUTION.oldStockWeeks || GOODS[g].well || GOODS[g].liveTrade) return 0; // le bétail ne s'exporte que par les producteurs (R5b : leurs vivres de voyage)
-  const low = Math.min(...h.map(x => x[g] || 0));
-  return Math.max(0, Math.min(low, snd.stock[g] || 0) - ((snd.reservedLast || {})[g] || 0));
-}
 // Ce qui peut partir à l'étranger : l'invendu des producteurs et le vieux stock de la Société
-const exportSupply = (g, price = null) => exportCentralStock(g) + sndOldStock(g); // lot V4A-1c : ce que la centrale d'export a acheté à la bourse, et le vieux stock de la Société
-const sndNoExport = g => `la centrale d’export n’a encore rien acheté à la bourse pour ce bien (offres des producteurs trop chères pour le prix du contrat, ou marchandise pas encore arrivée au port) ; ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui ne l’exporte qu’après ${fmt(DISTRIBUTION.oldStockWeeks)} semaines en stock`;
+const exportSupply = (g, price = null) => exportCentralStock(g); // lot V4A-1c : ce que la centrale d'export a acheté à la bourse, et le vieux stock de la Société
+const sndNoExport = g => `la centrale d’export n’a encore rien acheté à la bourse pour ce bien (offres des producteurs trop chères pour le prix du contrat, ou marchandise pas encore arrivée au port) ; ce qui est en entrepôt appartient à la ${DISTRIBUTION.name}, qui l’offre à la bourse`;
 // Les lignes « le pays achète » des accords en vigueur, du meilleur prix au moins bon, avec ce qu'elles prennent encore ce mois
 // (plafond de l'accord, ou sans limite). Une ligne déjà servie par un contrat ferme est laissée au contrat.
 function agreementSales() {
@@ -345,7 +338,7 @@ function logistics() {
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
     if (left > 0.01 && t.noBuy) continue; // lot V4E-2 : le prix maximal de l'acheteur ne couvre pas le prix rendu de l'importation
-    if (left > 0.01 && (state.spread || {})[t.good]) { if (!t.noImport) { state.lotWeek = state.lotWeek || {}; state.lotWeek[t.good] = (state.lotWeek[t.good] || 0) + left; } continue; } // ce qui manque aux chantiers, camps et ateliers compte dans la demande du bien (hors bourse)
+    if (left > 0.01 && (state.spread || {})[t.good]) continue;
     if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic && t.good !== 'tools') { // les outils ne demandent plus de licence (R2f) : la Société groupe et importe
       if (!bestRoute(t.good, t.depot)) continue; // ne s'importe pas (charbon, minerai, argile…) : pas de licence possible
       // Besoin d'une entreprise : la Société nationale n'importe que sous licence du Commerce
@@ -572,20 +565,7 @@ function sellExport(g, qty, price, floor = false, partner = null, from = null) {
   {
     const duty = qty * price * (exportDutyRate(g) + fxA('exportLevy')); // droit de sortie, et prélèvement de l'office de commercialisation
     let fromEnt = 0;
-    // D'abord le vieux stock de la Société de distribution (gardé plus de 26 semaines malgré les soldes), sans plancher de prix
-    const old = Math.min(qty, sndOldStock(g));
-    if (old > 1e-9) {
-      const snd = state.snd, amount = old * price - old / qty * duty, cogs = old * (snd.avg[g] || marketPrice(g));
-      snd.stock[g] -= old;
-      snd.cash += amount;
-      sndDetail('Ventes à l’export (vieux stock)', amount); sndDetail('Coût des ventes (au prix d’achat)', -cogs);
-      for (const k of ['week', 'cum']) { snd[k].sales += amount; snd[k].cogs += cogs; }
-      snd.oldExported = snd.oldExported || {};
-      if (!snd.oldExported[g]) addLog(`${DISTRIBUTION.name} : son ${GOODS[g].name.toLowerCase()} gardé depuis plus de ${fmt(DISTRIBUTION.oldStockWeeks)} semaines part à l’export en priorité (${cargo(g, old)} cette semaine, à ${fmt(price)} l’unité).`);
-      snd.oldExported[g] = (snd.oldExported[g] || 0) + old;
-      fromEnt += old;
-    }
-    // Puis la centrale d'export : ce qu'elle a acheté à la bourse et fait venir au port ; la Société nationale encaisse le prix de la vente
+    // La centrale d'export : ce qu'elle a acheté à la bourse (lot V4-B6 : le vieux stock de la Société ne part plus en direct : elle l'offre à la bourse) et fait venir au port ; la Société nationale encaisse le prix de la vente
     fromEnt += exportCentralSell(g, qty - fromEnt, price, duty / qty, partner, from);
     // L'or n'entre que pour ce qui a réellement un vendeur : le producteur encaisse, le droit de sortie va au Trésor
     const revenue = fromEnt * price;
@@ -638,9 +618,9 @@ function transportWeek() {
   T.cash -= wages; T.week.wages += wages; T.cum.wages += wages;
   toHH('wages', wages);
   // Lot V4-L2 : les bœufs mangent chaque semaine, au travail ou non : 1 sac de vivres par bœuf et par mois (la pâture est comprise), pris dans l'entrepôt le mieux garni et payé
-  const sacs = totalCarts() * CART_REAL.oxPerCart * CART_REAL.rationSacsMonth / WEEKS_PER_MONTH, fw = warehouses().slice().sort((a, b) => (b.stock.food || 0) - (a.stock.food || 0))[0];
-  const eaten = fw ? Math.min(sacs, fw.stock.food || 0) : 0;
-  if (eaten > 1e-9) { fw.stock.food -= eaten; gflow('food', 'state', eaten); const feed = buyGoods('food', eaten, fw); T.cash -= feed; T.week.feed = feed; T.cum.feed = (T.cum.feed || 0) + feed; }
+  const sacs = totalCarts() * CART_REAL.oxPerCart * CART_REAL.rationSacsMonth / WEEKS_PER_MONTH, fw = capitalDepot();
+  const fr = publicTake(fw, 'food', sacs), eaten = fr.got; // lot V4-B6 : les vivres des bœufs viennent de la centrale d'achat public (acheté à la bourse), à son prix de revient
+  if (eaten > 1e-9) { gflow('food', 'state', eaten); const feed = fr.paid; T.cash -= feed; T.week.feed = feed; T.cum.feed = (T.cum.feed || 0) + feed; }
   T.feedShort = Math.max(0, sacs - eaten); // les sacs qui ont manqué cette semaine (la fiche le dit)
   T.monthMargin += T.week.revenue - T.week.wages - (T.week.feed || 0);
   T.lastWeek = T.week; T.week = { revenue: 0, wages: 0, feed: 0 };

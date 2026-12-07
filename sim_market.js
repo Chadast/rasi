@@ -379,13 +379,14 @@ function merchantsWeek() {
     if (!idle && !broke && !losing && !x.lostPlace) continue;
     const why = x.lostPlace ? 'sa place lui a été reprise' : idle ? `rien vendu depuis ${fmt(x.noSaleWeeks)} semaines` : losing ? `${fmt(x.lossMonths)} mois de pertes d’affilée` : 'patrimoine sous zéro';
     let back = 0;
-    for (const [g, q] of Object.entries(x.stock)) {
+    const zv = villeSiteOf(state.markets[x.market]), dv = zv && depotById(zv.depotId), av = zv && centralAcctOf(zv);
+    for (const [g, q] of Object.entries(x.stock)) { // lot V4-B6 : sa centrale de ville reprend son stock à son coût moyen (sans centrale, il est perdu)
       if (q <= 1e-9) continue;
-      const v = q * marketPrice(g) * MERCHANTS.exitBuyback;
-      const k = Math.min(v, Math.max(0, state.snd.cash));
-      state.snd.cash -= k; x.cash += k; back += k;
-      sndReceive(g, q * (k / Math.max(1e-9, v)), marketPrice(g) * MERCHANTS.exitBuyback);
-      portDepot().stock[g] = (portDepot().stock[g] || 0) + q * (k / Math.max(1e-9, v));
+      if (!zv) continue;
+      const cost = q * (x.cost[g] || marketPrice(g));
+      x.cash += cost; back += cost; av.cash -= cost;
+      zv.paid[g] = (zv.paid[g] || 0) + q; zv.paidCost[g] = (zv.paidCost[g] || 0) + cost;
+      dv.stock[g] = (dv.stock[g] || 0) + q;
     }
     state.debt.reserve += Math.max(0, x.cash); // ce qui reste retourne à l'épargne de sa famille
     if (x.cash < 0) state.debt.reserve += x.cash;
@@ -517,7 +518,7 @@ function marketShares() {
 const servableGood = g => (state.snd.stock[g] || 0) > 0.01 || producerOffer(g) > 0.01
   || (!GOODS[g].localOnly && !GOODS[g].exportOnly && !DISTRIBUTION.noForecastImport.includes(g) && !!bestRoute(g));
 // Les ménages achètent chez les commerçants selon leurs parts de marché (places et prix, dans la limite du stock) ;
-// un bourg sans commerçant a le comptoir de dépannage de la Société (+25 %).
+// un bourg sans commerçant n'achète rien (le comptoir de dépannage a disparu au lot V4-B6).
 // want : { g: unités voulues } (ou Infinity) ; money : budget ; perT : comparer les prix à la tonne (vivres et poisson, want en tonnes)
 function shop(goods, money, want = null, perT = false, cat = null) {
   const got = {}; let spent = 0;
@@ -543,21 +544,7 @@ function shop(goods, money, want = null, perT = false, cat = null) {
     };
     const sellers = merchantsAt(m).filter(x => x.shops + x.depots > 0);
     if (!sellers.length) {
-      // Comptoir de dépannage : la Société nationale vend directement, à +25 %
-      for (const g of goods) {
-        if (budget <= 1e-6) break;
-        const unit = sndPrice(g) * MARKET.rushRelief;
-        let q = Math.min(budget / unit, wantLeft ? wantLeft[g] ?? 0 : Infinity, state.snd.stock[g] || 0);
-        if (q <= 1e-9) continue;
-        let left = q;
-        for (const w of byDistanceFrom(portDepot(), sndWarehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
-        q -= left;
-        const paid = sndSell(g, q) * MARKET.rushRelief; state.snd.cash += paid - paid / MARKET.rushRelief; state.snd.week.sales += paid - paid / MARKET.rushRelief; state.snd.cum.sales += paid - paid / MARKET.rushRelief;
-        budget -= paid; spent += paid; got[g] = (got[g] || 0) + q;
-        soldBy[g] = (soldBy[g] || 0) + q; revBy[g] = (revBy[g] || 0) + paid;
-        if (wantLeft) wantLeft[g] -= q;
-        m.comptoir = (m.comptoir || 0) + paid;
-      }
+      // Lot V4-B6 : un bourg sans commerçant n'a plus de comptoir de dépannage : les ménages n'y achètent rien
       record();
       continue;
     }
@@ -611,18 +598,17 @@ function shop(goods, money, want = null, perT = false, cat = null) {
 // ================= Les matériaux des ménages et du privé passent par les marchands (lot R2) =================
 // Les ménages (construction et entretien des places de logement) et les sociétés privées (leurs chantiers) achètent leurs matériaux
 // chez les marchands de matériaux du marché qui sert leur case, au prix du marchand (le moins cher d'abord) ; sans marchand ou sans
-// stock, au comptoir de dépannage de la Société nationale (+25 %), depuis les entrepôts à portée. L'État (chantiers publics,
+// stock, rien (le comptoir de dépannage de la Société a disparu au lot V4-B6). L'État (chantiers publics,
 // entreprises publiques, camps) passe par la Société nationale et la logistique ; les intrants des ateliers restent livrés par les sites.
 const materialMerchants = (c, g) => { const m = marketOf(c); return m ? merchantsAt(m).filter(x => x.depots > 0 && (x.stock[g] || 0) > 1e-9 && x.price[g]) : []; };
 const merchantStockNear = (c, g) => materialMerchants(c, g).reduce((t, x) => t + x.stock[g], 0);
-const comptoirPriceNear = (c, g) => Math.max(marketPrice(g), sndPrice(g), ...reachableWarehouses(c).map(w => sndPrice(g, w))) * MARKET.rushRelief;
 // Prix auquel un ménage ou une société privée achète un bien de construction près d'une case : le marchand (le plus cher qui a du stock, par prudence), sinon le comptoir
 function materialPriceNear(c, g) {
   const xs = materialMerchants(c, g), pm = xs.length ? Math.max(...xs.map(x => x.price[g])) : 0;
-  return pm > 0 && merchantStockNear(c, g) >= 1 ? pm : Math.max(pm, comptoirPriceNear(c, g));
+  return pm > 0 ? pm : marketRetail(g); // sans marchand à stock : le prix de détail du bien
 }
-// Ce qu'on peut acheter près d'une case : le stock des marchands et celui des entrepôts à portée (comptoir)
-const materialAvailableNear = (c, g) => merchantStockNear(c, g) + reachableWarehouses(c).reduce((t, w) => t + Math.max(0, freeStock(w, g)), 0);
+// Ce qu'on peut acheter près d'une case : le stock des marchands
+const materialAvailableNear = (c, g) => merchantStockNear(c, g);
 // Achat de qty (au plus budget) ; want : ce qui était demandé en tout, pour le suivi du marché (une demande bloquée compte aussi : c'est le signal des marchands)
 // Renvoie { got, paid } ; l'acheteur paie paid, qui revient aux marchands, aux producteurs ou à la Société nationale
 function buyMaterials(c, g, qty, budget = Infinity, want = qty) {
@@ -646,14 +632,6 @@ function buyMaterials(c, g, qty, budget = Infinity, want = qty) {
       const eligible = merchantsAt(m).filter(x => canSellAtZone(x, g));
       for (const x of eligible) x.unserved[g] = (x.unserved[g] || 0) + unmet / eligible.length;
     }
-  }
-  // Comptoir de dépannage : la Société nationale (et les producteurs dont le stock est à l'entrepôt) vend à +25 % ce que les marchands n'ont pas
-  if (left > 1e-9 && budget - paid > 0) {
-    const r = takeMaterials(c, g, left, (budget - paid) / MARKET.rushRelief);
-    const extra = r.paid * (MARKET.rushRelief - 1);
-    state.snd.cash += extra; state.snd.week.sales += extra; state.snd.cum.sales += extra;
-    if (m) m.comptoir = (m.comptoir || 0) + r.paid + extra;
-    paid += r.paid + extra; left -= r.got;
   }
   return { got: Math.max(0, qty) - left, paid };
 }

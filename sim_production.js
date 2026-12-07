@@ -259,11 +259,11 @@ function cattleRoute() {
   return best ? best.r : 'bahari';
 }
 const startHerdCost = () => importQuote('cattle', RANCH.startHerd, cattleRoute()).cost * (1 + DISTRIBUTION.margin);
+// Lot V4-B6 : le cheptel de départ est une demande du ranch à la bourse (la Société l'importe pour son stock et l'offre) ; plus de commande directe
 function orderStartHerd(f) {
   const o = f.herdOrder;
-  if (!o || o.shipped || !state.snd) return;
-  const r = cattleRoute(), err = placeImport('cattle', o.qty, false, 'snd', r, null, null, { herdFor: f.id });
-  if (err) o.why = err; else { o.shipped = true; o.route = r; o.why = null; }
+  if (!o || o.shipped) return;
+  o.shipped = true; o.why = null;
 }
 // Le ranch a-t-il besoin d'argent ? Caisse sous sa trésorerie protégée, avance du Trésor en cours, ou (ranch privé) mensualité due
 function ranchNeedsCash(f, ent) {
@@ -275,17 +275,17 @@ function receiveStartHerd(f, d, ent) {
   const o = f.herdOrder;
   if (!o || o.arrived) return;
   if (!o.shipped) { orderStartHerd(f); }
-  if (o.shipped && (d.stock.cattle || 0) >= o.qty - 1e-9) {
-    d.stock.cattle -= o.qty;
-    const paid = buyGoods('cattle', o.qty, d, ent);
-    ent.cash -= paid; bookAdd(ent, 'herd', paid);
+  if (o.shipped && ((f.paid && f.paid.cattle) || 0) >= o.qty - 1e-9) {
+    const have = f.paid.cattle, paid = (f.paidCost.cattle || 0) * o.qty / have; // payé à l'arrivée du contrat de la bourse
+    f.paid.cattle = have - o.qty; f.paidCost.cattle = Math.max(0, (f.paidCost.cattle || 0) - paid);
+    d.stock.cattle = Math.max(0, (d.stock.cattle || 0) - o.qty);
+    bookAdd(ent, 'herd', paid); // déjà débité de la caisse à l'arrivée du contrat
     f.herd = o.qty; f.herdCost = paid; f.herdDay = state.day; o.arrived = true; f.keepHerd = o.qty; f.herdStartMonth = o.qty;
     if (f.firm && ent.awaitHerd) { ent.awaitHerd = false; ent.commissionedDay = state.day; ent.loanStartDay = state.day; ent.graceUntil = state.day + Math.round(RANCH.graceMonths * 30.44); ent.loanPayment = privateMonthlyPayment(ent.loan, firmRate(ent), firmTerm(ent)); ent.lossMonths = 0; ent.monthMargin = 0; } // le prêt et la grâce commencent à l'arrivée du cheptel
-    addLog(`${facilityName(f)} : le cheptel de départ (${fmt(o.qty)} têtes) est arrivé ; il a coûté ${fmt(paid)} (prix mondial, fret, douane et marge de la Société).`);
+    addLog(`${facilityName(f)} : le cheptel de départ (${fmt(o.qty)} têtes) est arrivé ; il a coûté ${fmt(paid)} (prix de la bourse).`);
     return;
   }
-  const sh = state.ships.find(s => s.herdFor === f.id);
-  f.blockers.push(!o.shipped ? `cheptel de départ à commander (${o.why || 'en attente'}) : ni lait ni croît` : sh ? `cheptel de départ commandé, arrivée prévue le ${shortDate(sh.arriveDay)} : ni lait ni croît` : 'cheptel de départ arrivé au port, en route vers le ranch : ni lait ni croît');
+  f.blockers.push('cheptel de départ demandé à la bourse (la Société l’importe et l’offre) : ni lait ni croît');
 }
 
 // Lot R5 : les biens périssables (lait, régimes de palme) ne se gardent pas d'une semaine à l'autre. Au début de la production, ce qui

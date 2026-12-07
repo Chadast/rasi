@@ -143,6 +143,7 @@ function demandSpecs(f) {
         if (flow > 1e-6) out.push({ g, flowMonthly: flow, T: workshopInputNeed(f, g), kind: 'inputs' });
       }
     }
+    if (def.special === 'ranch' && f.herdOrder && !f.herdOrder.arrived) out.push({ g: 'cattle', flowMonthly: f.herdOrder.qty, T: f.herdOrder.qty, kind: 'inputs' }); // lot V4-B6 : le cheptel de départ
     const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
     if (crew > 0) { const flow = crew * ENTERPRISE.toolWearPerWorkerMonth; out.push({ g: 'tools', flowMonthly: flow, T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'wear' }); }
   }
@@ -516,8 +517,6 @@ const spreadThreshold = g => MERCHANTS.specialties.food.includes(g) ? SPREAD.foo
 function spreadWeek() {
   const S = state.spread = state.spread || {}, tot = {};
   for (const B of allBourses()) for (const g in B.week) { const w = B.week[g], t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += w.demandQ; t.o += w.offerQ; if (w.netHi !== undefined) t.n = Math.max(t.n ?? -Infinity, w.netHi); }
-  const lots = state.lotWeek || {}; state.lotWeek = {}; // ce que les chantiers ont commandé à la Société la semaine passée (hors bourse)
-  for (const g in lots) if (GOODS[g] && !GOODS[g].well) { const t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += lots[g]; } // ce qui manque aux chantiers, camps et ateliers (hors bourse) compte dans la demande du bien, par mois
   for (const g in S) if (!tot[g]) tot[g] = { d: 0, o: 0 };
   for (const g in tot) {
     const e = S[g] || (S[g] = { hist: [], over: 0, spread: null });
