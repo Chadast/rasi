@@ -277,7 +277,7 @@ Lot R2 : `housingWeek` achètent les matériaux par `buyMaterials` (marchands de
 
 Sections : Ventes par produit (Commerce) ; Société nationale de distribution ; Entreprises publiques : trésorerie, invendus, comptes ; Commerçants individuels et marchés (v2 finale, lot 6 ; lot R2 : deux zones, suivi des échanges, importations sans licence) ; Les matériaux des ménages et du privé passent par les marchands (lot R2) ; Prix du panier et salaires (v2 finale, lot 5) ; Prix intérieurs (patch « prix intérieurs ») ; Demande projetée des matériaux de construction (Spin V3, lot 2).
 
-Déclarations : `salesOf`, `recordSale`, `recordOutput`, `rollSales`, `rollSalesMonth`, `sndNew`, `sndPrice`, `sndSell`, `sndReceive`, `buyGoods`, `createDistribution`, `emptyAccounts`, `enterpriseFor`, … (90 au total).
+Déclarations : `salesOf`, `recordSale`, `recordOutput`, `rollSales`, `rollSalesMonth`, `sndNew`, `sndPrice` (estimation de coût, plus une vente), `sndReceive`, `createDistribution`, `emptyAccounts`, `enterpriseFor`, … (90 au total).
 
 Lot R2 (déclarés ici, dans l'ordre du fichier) : `placesUsedShops`, `placesUsedDepots`, `merchantQueue`, `merchantZone`, `merchantZonePlaces`, `merchantsWithPlace`, `canSellAtZone`, `specialtyOf`, `merchantStartCapital`, `recordMarketTrade`, `marketPeriod`, `marketSupplyPeriod`, `importableGood`, `localSupply`, `unservedCounts`, `dropPlace`, `materialMerchants`, `merchantStockNear`, `comptoirPriceNear`, `materialPriceNear`, `materialAvailableNear`, `buyMaterials`.
 

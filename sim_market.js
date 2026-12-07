@@ -39,51 +39,11 @@ const sndNew = () => ({ cash: 0, capital: 0, stock: {}, avg: {}, week: { sales: 
   monthMargin: 0, dividends: 0, advance: 0, recapitalized: 0 });
 // Prix de vente de la Société : coût rendu au dépôt (prix mondial, fret, douane, transport terrestre) plus sa marge
 const sndPrice = (g, d = null) => { const b = !GOODS[g].exportOnly && bestRoute(g, d || portDepot()); return (b ? b.cost : g === 'cattle' ? importQuote(g, 1, cattleRoute()).cost : marketPrice(g)) * (1 + DISTRIBUTION.margin) * (1 - ((((state.snd && state.snd.clearance) || {})[g]) || 0)); };
-// La Société vend une quantité de son stock : encaisse, sort le coût moyen du stock
-function sndSell(g, qty, d = null) {
-  const snd = state.snd;
-  qty = Math.min(qty, snd.stock[g] || 0);
-  if (qty <= 1e-9) return 0;
-  const amount = qty * sndPrice(g, d);
-  snd.stock[g] -= qty;
-  snd.cash += amount;
-  sndDetail('Ventes', amount); sndDetail('Coût des ventes (au prix d’achat)', -qty * (snd.avg[g] || marketPrice(g)));
-  snd.soldWeek = snd.soldWeek || {}; snd.soldWeek[g] = (snd.soldWeek[g] || 0) + qty;
-  for (const k of ['week', 'cum']) { snd[k].sales += amount; snd[k].cogs += qty * (snd.avg[g] || marketPrice(g)); }
-  return amount;
-}
 // La Société reçoit des marchandises (importées, ou apportées) : son coût moyen se met à jour
 function sndReceive(g, qty, unitCost) {
   const snd = state.snd, have = snd.stock[g] || 0;
   snd.avg[g] = (have * (snd.avg[g] || unitCost) + qty * unitCost) / Math.max(1e-9, have + qty);
   snd.stock[g] = have + qty;
-}
-// Quelqu'un prend un bien dans un dépôt : il l'achète d'abord aux producteurs qui l'ont mis en stock (prix du marché),
-// puis à la Société (son prix). Aucun transfert n'est gratuit. Renvoie ce que l'acheteur paie.
-function buyGoods(g, qty, d = null, buyer = null) {
-  if (qty <= 0 || GOODS[g].well) return 0;
-  addDomesticDemand(g, qty);
-  let left = qty, paid = 0;
-  if (!(buyer && buyer.private)) { const r = capSell(g, left); paid += r.paid; left -= r.q; } // lot V4A-1c : un bâtiment public prend d'abord ce que la centrale d'achat public lui a livré, à son prix de revient
-  for (const seller of sellersOf(g)) {
-    if (seller === buyer || left <= 1e-9) continue;
-    const take = Math.min(left, seller.unsold[g] || 0);
-    if (take <= 0) continue;
-    seller.unsold[g] -= take;
-    noteSold(seller, g, take);
-    entSale(seller, take * marketPrice(g));
-    recordSale(g, take, take * marketPrice(g), 'domestic');
-    paid += take * marketPrice(g);
-    left -= take;
-  }
-  if (left > 1e-9) {
-    const fromSnd = Math.min(left, state.snd.stock[g] || 0);
-    paid += sndSell(g, fromSnd, d);
-    left -= fromSnd;
-    if (left > 1e-6) paid += left * sndPrice(g, d); // reste sans propriétaire connu : facturé par la Société quand même
-    if (left > 1e-6) { state.snd.cash += left * sndPrice(g, d); state.snd.week.sales += left * sndPrice(g, d); state.snd.cum.sales += left * sndPrice(g, d); }
-  }
-  return paid;
 }
 // Création de la Société : capital en argent versé par le Trésor, et apport des stocks que l'État détenait déjà
 function createDistribution() {
@@ -135,15 +95,6 @@ function entCost(ent, kind, amount) {
   ent.cum[kind] += amount;
   if (costSite && costSite.wk && costSite.wk[kind] !== undefined) costSite.wk[kind] += amount;
 }
-// Un intrant consommé : pris d'abord à l'entreprise qui le produit (vente entre entreprises), sinon au stock de l'État (cession)
-// Entre entreprises publiques, au prix de cession : coût de revient du vendeur plus une marge, au plus le prix du marché
-// Aucun transfert gratuit : tout bien qui change de compte est vendu au prix du marché (ou au prix de la Société de distribution)
-function buyInput(ent, g, qty, kind = 'inputs', d = null) {
-  if (qty <= 0) return;
-  gflow(g, 'inputs', qty);
-  entCost(ent, kind, buyGoods(g, qty, d, ent));
-}
-
 // Place qu'un entrepôt accorde à la production des sites (t) : sa place libre ; au port, seulement jusqu'à une part de sa
 // capacité moins la réserve des navires (LOGISTICS.portShipReserve) ; un bien attendu à l'export passe sans réserve
 const exportBound = g => (state.contracts || []).some(c => c.good === g && requiredVolume(c) > (c.monthDelivered || 0) + 1e-6)

@@ -104,6 +104,7 @@ function housingSites() {
 }
 // Lot V4-B6 : le comptoir de dépannage de la Société disparaît ; les matériaux du logement s'achètent chez les marchands de matériaux du marché de la case (vente au détail), qui
 // s'approvisionnent à la centrale d'achat de leur ville, donc à la bourse
+const placeCost = () => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * sndPrice(g), 0); // estimation affichée
 const priceNear = (c, g) => materialPriceNear(c, g);
 const availableNear = (c, g) => materialAvailableNear(c, g);
 // Chaque semaine : les ménages bâtissent des places là où il en manque (épargne et bois permettant), entretiennent le stock ;

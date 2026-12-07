@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 07/12/2026 · Tous les échanges de biens passent par la bourse : la Société publie son stock en offres, les centrales, la réserve, les chantiers et les bâtiments publics y achètent ; le comptoir de dépannage disparaît.
 - 07/12/2026 · Le quai sauvage revient : 30 planches, 60 t par semaine, la solution intermédiaire avant le quai en bois.
 - 07/12/2026 · Remise en ligne, corrigée : la Société de distribution n'achète plus de bois brut à l'étranger tant qu'une forêt du pays existe, elle ne verse plus son trésor au Trésor au bout de six mois, et la centrale d'achat public ne demande plus que ce qui lui manque.
 - 07/12/2026 · Nettoyage du code : vingt-quatre fonctions et constantes que plus rien n'appelait disparaissent ; rien ne change pour le joueur (la partie jouée donne exactement les mêmes chiffres).
