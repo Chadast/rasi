@@ -184,6 +184,9 @@ const ANCHORAGE = { freeWeeks: 2, rate: 0.5 };
 
 // Transport à terre hors route : charrettes à bœufs à la vitesse de marche
 const TRANSPORT = { startCarts: 25, cartTons: 1, driverWageMonth: WAGES.N };
+// Lots entiers (7 décembre 2026, décision de l'auteur) : ce qui se compte dans ces unités ne bouge que par unités entières (lotUp, lotDown, sim_logistics.js) ;
+// les autres biens (tonnes, milliers de briques…) jamais par moins d'une unité. La fraction reste sur place : une caisse entamée se consomme sur le site.
+const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes'];
 // Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).
 // Le gain des routes vient surtout de la charge et de la régularité.
 const CART_SURFACE = {

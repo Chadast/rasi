@@ -21,7 +21,7 @@ function centralSite(id, kind, acct, name, depot) {
   if (z.depotId !== depot.id) { // lot V4E : son entrepôt a changé (le premier entrepôt de la capitale vient d'être bâti) : ce qu'elle possédait au port part par ses charrettes
     const old = depotById(z.depotId);
     if (old) for (const g in z.paid) {
-      const q = Math.min(z.paid[g] || 0, Math.max(0, (old.stock[g] || 0) - promisedFrom(old, g)));
+      const q = lotDown(g, Math.min(z.paid[g] || 0, Math.max(0, (old.stock[g] || 0) - promisedFrom(old, g))));
       if (q >= 0.01 && !GOODS[g].well) state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: old.id, to: depot.id, project: null, facility: null, payer: z.acct, blocked: null });
     }
   }
@@ -408,7 +408,9 @@ function capWeek() {
     if (!d || GOODS[g].well) continue;
     const base = Math.max(0, Math.min(z.paid[g] || 0, (cd.stock[g] || 0) - promisedFrom(cd, g)));
     if (d.id === cd.id) continue;
-    const q = Math.min(base, qty - (d.stock[g] || 0) - incomingTo(d, g));
+    const gap = qty - (d.stock[g] || 0) - incomingTo(d, g);
+    if (gap < 0.01) continue;
+    const q = lotDown(g, Math.min(base, lotUp(g, gap))); // lots entiers
     if (q < 0.01) continue;
     const have = ownedBy(z, g), cost = (z.paidCost[g] || 0);
     state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: cd.id, to: d.id, project: null, facility: null, payer: z.acct, blocked: null });

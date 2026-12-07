@@ -2,6 +2,18 @@
 // Rasi – logistique : ports, quais, entrepôts, transport à terre, charrettes, navires, flux automatiques,
 // ventes sous accord commercial et Société nationale de transport.
 
+// Lots entiers (WHOLE_UNITS) : un acheteur arrondit son besoin au lot supérieur, un vendeur ce qu'il expédie au lot inférieur.
+// Un bien à l'unité : unités entières ; un autre bien : au moins 1 (1 t, 1 millier), au-delà sans arrondi. L'eau du puits n'est pas concernée.
+const isWholeGood = g => WHOLE_UNITS.includes(GOODS[g].unit);
+function lotUp(g, q) {
+  if (!(q > 1e-6) || GOODS[g].well) return Math.max(0, q || 0);
+  return isWholeGood(g) ? Math.ceil(q - 1e-6) : Math.max(1, q);
+}
+function lotDown(g, q) {
+  if (!(q > 1e-6) || GOODS[g].well) return Math.max(0, q || 0);
+  return isWholeGood(g) ? Math.floor(q + 1e-6) : (q >= 1 - 1e-6 ? q : 0);
+}
+
 
 // Mouillage : la case de mer la plus proche du débarquement
 function findAnchorage(cells, landing) {
@@ -329,7 +341,7 @@ function logistics() {
         // Chaque source garde ce que ses propres chantiers, camps et ateliers attendent. Un entrepôt qui se remplit ne prend
         // que le surplus des autres (réserves comprises) ; un chantier, un camp, un atelier ou un contrat d'export peut prendre les réserves.
         const keep = (!w.warehouse || refill ? held : heldExport)[w.id + ':' + t.good] || 0;
-        const take = Math.min(left, freeStockLogi(w, t.good) - keep);
+        const take = lotDown(t.good, Math.min(lotUp(t.good, left), freeStockLogi(w, t.good) - keep)); // lots entiers
         if (take > 0.01) {
           addTransport(t.good, take, w.id, t.depot.id, t.project);
           left -= take;
@@ -420,7 +432,7 @@ function portTransit(held) {
     if (q < 1) continue;
     for (const w of byDistanceFrom(P, dests.filter(x => whAccepts(x, g, 'reserve')))) {
       if (q < 1) break;
-      const n = Math.min(q, freeSpace(w) / GOODS[g].tons);
+      const n = lotDown(g, Math.min(q, freeSpace(w) / GOODS[g].tons));
       if (n >= 1) { addTransport(g, n, P.id, w.id); q -= n; }
     }
     if (q >= 1) (state.transitBlocked[P.id] = state.transitBlocked[P.id] || {})[g] = q; // sans place chez la Société
@@ -966,8 +978,9 @@ function transportGoods() {
     const from = depotById(o.from);
     const well = GOODS[o.good].well && from.id === state.port.depotId; // le puits du port ne tarit pas
     const available = well ? Infinity : from.stock[o.good] || 0;
-    const want = Math.min(o.qty, available);
-    if (want <= 1e-9) { o.blocked = `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
+    // Lots entiers : un ordre part par lots ; le reste d'un ordre plus petit qu'un lot (partie antérieure) part tel quel, s'il est là
+    const want = o.qty < lotUp(o.good, 1e-5) - 1e-9 ? (available >= o.qty - 1e-9 ? o.qty : 0) : lotDown(o.good, Math.min(o.qty, available));
+    if (want <= 1e-9) { o.blocked = available > 1e-9 ? `moins d’un lot (${fmt(available)} ${GOODS[o.good].unit}) ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage` : `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
     // Entre deux ports, le cabotage par mer quand il revient moins cher que la charrette
     const toD = depotById(o.to);
     if (isPortDepot(from) && isPortDepot(toD) && CABOTAGE.freightPerTon < landCost(o.good, from, toD) / Math.max(1e-9, GOODS[o.good].tons)) {
@@ -982,16 +995,19 @@ function transportGoods() {
       continue;
     }
     // Les charrettes de l'entrepôt qui reçoit d'abord (il vient chercher), puis celles de l'entrepôt de départ
+    // Voyages entiers : un voyage prend une charrette entière, aller et retour, même à moitié vide ; une charrette fait plusieurs voyages
+    // dans la semaine sur un trajet court. Ce qui part est un nombre de lots entiers.
     const unitsPerCart = cartTonsPerWeek(o) / GOODS[o.good].tons;
-    let sent = 0;
+    const tripsPerCartWeek = 7 / (2 * Math.max(1e-6, tripDays(o))), unitsPerTrip = unitsPerCart / tripsPerCartWeek;
     const hs = haulersOf(o);
+    const freeCartWeeks = hs.reduce((t, h) => t + Math.max(0, free.get(h.id) || 0), 0);
+    let sent = Math.min(want, Math.floor(freeCartWeeks * tripsPerCartWeek + 1e-9) * unitsPerTrip);
+    if (sent < want - 1e-9) sent = lotDown(o.good, sent);
+    let cartWeeks = sent > 1e-9 ? Math.ceil(sent / unitsPerTrip - 1e-9) / tripsPerCartWeek : 0;
     for (const h of hs) {
-      const f = free.get(h.id) || 0;
-      if (f <= 1e-9) continue;
-      const carts = Math.min(f, (want - sent) / unitsPerCart);
-      sent += carts * unitsPerCart;
-      free.set(h.id, f - carts);
-      if (want - sent <= 1e-9) break;
+      if (cartWeeks <= 1e-9) break;
+      const f = Math.max(0, free.get(h.id) || 0), n = Math.min(f, cartWeeks);
+      if (n > 0) { free.set(h.id, f - n); cartWeeks -= n; }
     }
     // Ce qui attend des charrettes (pas du stock) : en charrettes·semaines, pour la Société de transport (R2f)
     if (want - sent > 1e-9) { const k = hs[0].id; waiting[k] = (waiting[k] || 0) + (want - sent) / unitsPerCart; waitingT[k] = (waitingT[k] || 0) + (want - sent) * GOODS[o.good].tons; }

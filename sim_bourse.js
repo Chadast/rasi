@@ -451,12 +451,13 @@ function bourseShipSite(f) {
     if (!fb || !ent) continue;
     const db = depotById(fb.depotId), g = c.good;
     const total = activeContracts().filter(x => x.siteTo === fb.id && x.good === g && x.status !== 'done').reduce((t, x) => t + x.flowMonthly, 0);
-    const want = buyerWeekNeed(fb, g) * (total > 0 ? c.flowMonthly / total : 1);
-    const cap = c.flowMonthly / (fb.kind === 'build' ? 1 : WEEKS_PER_MONTH) * BOURSE.weeklyCapFactor; // lot V4-B6 : un lot de chantier (un seul voyage de matériaux) part en une ou deux semaines, pas étalé sur le mois : sinon le dernier reste d'un chantier (0,05 caisse) le bloque des semaines
+    const need = buyerWeekNeed(fb, g) * (total > 0 ? c.flowMonthly / total : 1);
+    const want = need > 1e-3 ? lotUp(g, need) : 0; // lots entiers : l'acheteur reçoit des unités entières, au moins une
+    const cap = lotUp(g, c.flowMonthly / (fb.kind === 'build' ? 1 : WEEKS_PER_MONTH) * BOURSE.weeklyCapFactor); // lot V4-B6 : un lot de chantier (un seul voyage de matériaux) part en une ou deux semaines, pas étalé sur le mois : sinon le dernier reste d'un chantier (0,05 caisse) le bloque des semaines
     const held = g === 'cattle' && f.herdOrder && !f.herdOrder.arrived ? f.herdOrder.qty : 0;
     // le contrat passe avant les envois ordinaires du même dépôt (vers les entrepôts des commerçants) : seuls les autres contrats sont déjà promis
     const avail = f.res ? Math.max(0, Math.min((state.reserve.goods[g] || {}).qty || 0, freeSpace(ds) / GOODS[g].tons)) : f.snd ? Math.max(0, Math.min(state.snd.stock[g] || 0, sndOwnAt(ds, g))) : Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
-    const q = Math.min(want, cap, avail);
+    const q = lotDown(g, Math.min(want, cap, avail)); // le vendeur expédie des lots entiers ; la fraction reste chez lui
     if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) { c.late = (c.late || 0) + 1; c.status = c.late >= BOURSE.lifeWeeks ? 'failed' : c.late >= BOURSE.lateWeeks ? 'late' : 'valid'; }
     else if (q >= Math.min(want, cap) * 0.5 - 1e-9) { c.late = 0; c.status = 'valid'; }
     if (q < 1e-4) continue;

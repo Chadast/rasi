@@ -409,7 +409,7 @@ function evacuate(d, held) {
     const o = d.owner || 'snd', shared = ['snd', 'port', 'border'];
     for (const w of byDistanceFrom(d, warehouses().filter(x => (whOwner(x) === o || (shared.includes(o) && shared.includes(whOwner(x)))) && whAccepts(x, g, 'reserve')))) { // lot V4E : le stock d'un entrepôt démoli part chez le même propriétaire
       if (q < 1) break;
-      const n = Math.min(q, freeSpace(w) / GOODS[g].tons);
+      const n = lotDown(g, Math.min(q, freeSpace(w) / GOODS[g].tons));
       if (n >= 1) { addTransport(g, n, d.id, w.id); q -= n; }
     }
   }
