@@ -443,10 +443,26 @@ function chantierDemand(p, m) {
   else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
   else if (w.site + w.road >= want - 0.5) text = 'couvert : sur place ou en route';
   else if (flow > 0.01) text = 'acheté à la bourse, en route vers le chantier';
+  else if (z && (text = transportTooDear(m, d, bidPrice(z, m)))) { /* le bien est à vendre dans le pays, le transport le rend trop cher */ }
   else if (need) text = need.noBuy ? 'sans vendeur, et le prix du chantier est sous le prix d’importation : la Société n’importe pas' : 'sans vendeur à la bourse : la Société l’importe, en attente du navire';
   else if (!GOODS[m].well && !importableGood(m)) text = 'aucun vendeur à la bourse, et ce bien ne s’importe pas';
   else text = 'demande publiée à la bourse, aucun vendeur ne l’accepte à ce prix';
   return { want, onSite: w.site, road: w.road, held, flow, text };
+}
+// Le bien est en vente dans le pays (stock de la Société, invendu d'un producteur), mais l'offre la moins chère rendue au dépôt (prix + charrettes)
+// dépasse ce que l'acheteur paie : rend le texte, sinon null
+function transportTooDear(m, d, bid) {
+  if (!d || GOODS[m].well) return null;
+  let best = null;
+  const see = (dep, q, ask) => { if (q < 1 || dep.id === d.id) return; const tc = landCost(m, dep, d); if (!best || ask + tc < best.ask + best.tc) best = { ask, tc, q }; };
+  for (const dep of state.depots) {
+    if (dep.demolished || !state.snd || !((state.snd.stock[m] || 0) > 1)) continue;
+    const q = sndOwnAt(dep, m), z = q >= 1 && centralState().sites.find(s => s.id === sndSiteId(dep)); // lecture seule : on ne crée pas le site de la Société
+    if (z) see(dep, q, askPrice(z, m));
+  }
+  for (const f of state.facilities) if (!f.ruin && siteGoods(f).includes(m)) { const dep = depotById(f.depotId); if (dep) see(dep, Math.min(siteOwn(f)[m] || 0, dep.stock[m] || 0), askPrice(f, m)); }
+  if (!best || best.ask + best.tc <= bid) return null;
+  return `en vente dans le pays, mais trop cher rendu ici : ${fmt(best.ask)} le bien + ${fmt(best.tc)} de charrettes, le chantier paie au plus ${fmt(bid)}`;
 }
 // La chaîne d'un bien qui manque (BV4-2), de la plus lointaine à la plus proche : rien (à commander), en mer, dans le pays mais pas
 // acheminé, en route. Rend { stage: 'none' | 'sea' | 'country' | 'road', text, why } : « country » et « none » demandent une
@@ -475,7 +491,9 @@ function supplyWhyText(d, m, p) {
   if (y && y.promised) return 'stock déjà promis à d’autres transports';
   const o = d && state.transports.find(x => x.to === d.id && x.good === m && x.blocked);
   if (o) return o.blocked.replace(/ \(à affecter au Commerce\)$/, '').replace(/^stock vide /, 'source vide ');
-  return 'transport décidé, départ la semaine prochaine';
+  if (state.transports.some(x => x.to === (d && d.id) && x.good === m)) return 'transport décidé, départ la semaine prochaine';
+  if (p && !(GOODS[m].well)) return chantierDemand(p, m).text; // aucun transport n'existe : ce que dit la bourse (prix, transport trop cher, vendeur)
+  return 'aucun transport décidé';
 }
 
 // 6. Chantiers : ouvriers dans la limite du plafond, avancement selon le facteur le plus limitant
