@@ -416,7 +416,20 @@ function migratePostesV4T1() {
   state.tradeAccords[k] = state.tradeAccords[k] || { day: state.day };
   addLog(`Commerce terrestre : l’avant-poste ne tient plus que la frontière ; un poste juxtaposé et un accord de commerce avec ${BORDER_COUNTRIES[k].name} gardent sa route ouverte (les autres routes de terre demandent leur poste).`);
 }
-const SAVE_VERSION = 64; // à augmenter quand la forme de l'état change
+// Lot V4I-1, une seule fois : une recherche déjà adoptée garde sa pratique et compte son équipement comme déjà présent (payée avec les anciennes règles) ;
+// une ferme qui a la charrue achète ses bœufs à la bourse comme un besoin ordinaire et garde +25 % tant qu'ils ne sont pas arrivés ; aucun bien n'est donné.
+// Les recherches qui remplissent déjà les conditions du standard y entrent.
+function migrateEquipV4I1() {
+  let sites = 0, ploughs = 0;
+  for (const f of state.facilities || []) for (const [k, a] of Object.entries(f.techs || {})) {
+    if (!TECHS[k] || a.equip !== undefined) continue;
+    a.equip = equipOf(k) * (f.level || 1); sites++;
+    if (TECHS[k].equipGoods) { a.oxen = 0; a.fed = 1; a.ageDebt = 0; ploughs++; }
+  }
+  updateStandards();
+  addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
+}
+const SAVE_VERSION = 65; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -503,7 +516,9 @@ function applyState(s) {
   if (fromVersion < 62) migrateWildQuaysV4L1(); // lot V4-L1 (correction) : le quai sauvage revient
   if (fromVersion < 63) migrateToutParLaBourseV4B6(); // lot V4-B6
   if (fromVersion < 64) migratePostesV4T1(); // lot V4-T1
+  if (fromVersion < 65) migrateEquipV4I1(); // lot V4I-1 : l'équipement des recherches déjà adoptées
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
+  applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)
   hover = selected = null;
   ui.project = null;
   cancelPick();

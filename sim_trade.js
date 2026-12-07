@@ -246,7 +246,7 @@ function licMonthly(key, g) {
   for (const f of state.facilities) {
     if (f.ruin || licKeyOf(f) !== key) continue;
     const def = FACILITIES[f.type];
-    if (g === 'tools') m += Object.values(f.wanted).reduce((s, n) => s + n, 0) * ENTERPRISE.toolWearPerWorkerMonth;
+    if (g === 'tools') m += siteToolWearMonth(f, Object.values(f.wanted).reduce((s, n) => s + n, 0));
     const per = isWorkshop(def) && inputsOf(def)[g];
     if (per) m += crewsOf(def, f.wanted) * def.crewOutputMonth * per;
   }

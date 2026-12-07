@@ -782,7 +782,7 @@ function inputNeedYear(g) {
   for (const f of state.facilities) {
     if (f.ruin) continue;
     s += siteInputWeek(f, g) * WEEKS_PER_YEAR;
-    if (g === 'tools') s += Object.values(f.wanted || {}).reduce((t, n) => t + n, 0) * ENTERPRISE.toolWearPerWorkerMonth * 12;
+    if (g === 'tools') s += siteToolWearMonth(f, Object.values(f.wanted || {}).reduce((t, n) => t + n, 0)) * 12;
   }
   return s;
 }

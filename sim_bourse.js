@@ -145,7 +145,8 @@ function demandSpecs(f) {
     }
     if (def.special === 'ranch' && f.herdOrder && !f.herdOrder.arrived) out.push({ g: 'cattle', flowMonthly: f.herdOrder.qty, T: f.herdOrder.qty, kind: 'inputs' }); // lot V4-B6 : le cheptel de départ
     const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
-    if (crew > 0) { const flow = crew * ENTERPRISE.toolWearPerWorkerMonth; out.push({ g: 'tools', flowMonthly: flow, T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'wear' }); }
+    if (crew > 0 || siteEquipTools(f) > 0) { const flow = siteToolWearMonth(f, crew); out.push({ g: 'tools', flowMonthly: flow, T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'wear' }); }
+    out.push(...siteEquipNeeds(f)); // lot V4I-1 : vivres et renouvellement des bœufs de la charrue
   }
   c.map.set(f, out);
   return out;
