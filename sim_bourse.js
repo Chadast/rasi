@@ -336,7 +336,9 @@ function bourseWeek() {
     // Lot V4A-1r : la quantité importée ne dépasse pas la place libre du dépôt acheteur (essai : ne rien importer d'un bien déjà en vente sans preneur a vidé la caisse de l'État sur la partie jouée, retiré)
     const cheap = a.price < importParity(a.good) - 1e-6; // lot V4E-2 : son prix maximal ne couvre pas le prix rendu de l'importation : pas un déficit à importer
     if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
-      const want = ((a.f.paid || {})[a.good] || 0) + unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks);
+      let want = ((a.f.paid || {})[a.good] || 0) + unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks);
+      const sp = a.f.kind && a.f.specs ? a.f.specs.find(x => x.g === a.good) : null; // une centrale n'importe pas plus que son stock visé
+      if (sp) want = Math.min(want, Math.max(0, sp.T));
       const room = (a.depot.stock[a.good] || 0) + freeSpace(a.depot) / GOODS[a.good].tons; // la place libre du dépôt, sans compter ce qui s'y trouve déjà
       if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good, qty: Math.min(want, room), noBuy: cheap, unmet });
     }
@@ -463,8 +465,8 @@ function spreadWeek() {
     e.over = e.spread !== null && e.spread > spreadThreshold(g) ? (e.over || 0) + 1 : 0;
   }
 }
-// Un bien est produit dans le pays tant que la bourse a eu une offre sur les 4 dernières semaines (sinon : règle du flux régulier de la Société)
-const spreadProduced = g => { const e = (state.spread || {})[g]; return !!e && e.hist.slice(0, SPREAD.weeks).some(x => x.o > 0.01); };
+// Un bien est produit dans le pays tant qu'un établissement qui le fait existe ou se bâtit (sinon : règle du flux régulier de la Société)
+const spreadProduced = g => state.facilities.some(f => !f.ruin && siteGoods(f).includes(g)) || (state.projects || []).some(p => p.status === 'active' && FACILITIES[p.type] && [FACILITIES[p.type].output, ...(FACILITIES[p.type].also || [])].includes(g)); // des établissements de ce bien existent (ou leur chantier est ouvert) : pas une offre vue sur 4 semaines
 // Ce que la réserve vend ou achète change le volume offert de la semaine suivante (flux mensuel : une quantité hebdomadaire × semaines par mois)
 function spreadNote(g, qty) { const e = ((state.spread = state.spread || {})[g] = state.spread[g] || { hist: [], over: 0, spread: null }); e.extra = (e.extra || 0) + qty * WEEKS_PER_MONTH; }
 

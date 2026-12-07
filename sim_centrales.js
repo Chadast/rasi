@@ -71,10 +71,12 @@ function capSpecs() {
   const z = centralSite(-1, 'cap', 'cap', CENTRALES.capName, capitalDepot());
   const T = {};
   for (const t of state.capTargets || []) if (GOODS[t.good] && !GOODS[t.good].well && !GOODS[t.good].fleet) {
-    // Lot V4A-1b-chantiers : un chantier ne demande que ce qui manque à son dépôt (sur place et en route compris) ; un camp, sa cible entière
-    const d = t.build ? depotById(t.depotId) : null;
+    // La centrale ne demande que ce qui manque : la cible de chaque dépôt (chantier, camp, atelier) moins ce qu'il a et ce qui arrive
+    const d = depotById(t.depotId);
     T[t.good] = (T[t.good] || 0) + (d ? Math.max(0, t.qty - (d.stock[t.good] || 0) - incomingTo(d, t.good)) : t.qty);
   }
+  const zd = depotById(z.depotId);
+  for (const g in T) T[g] = Math.max(0, T[g] - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0)); // moins ce que la centrale détient déjà (en entrepôt ou en route)
   z.specs = Object.entries(T).filter(([, q]) => q > 0.05).map(([g, q]) => ({ g, flowMonthly: q, T: q, kind: 'inputs' }));
   z.bids = {}; // son prix maximal se fixe à la bourse comme celui de tout acheteur (bidPrice, V4A-1p) : départ le double du prix du bien, borne la parité import
 }
@@ -204,7 +206,9 @@ function villeSpecs() {
       const D = z.hist.reduce((t, h) => t + (h[g] || 0), 0) / z.hist.length; // la demande estimée de la semaine
       if (!(D > 0.01) || GOODS[g].well) continue;
       const flow = D * WEEKS_PER_MONTH;
-      z.specs.push({ g, flowMonthly: flow, T: GOODS[g].perishable ? D : flow * CENTRALES.villeStockMonths, kind: 'inputs' });
+      const Tg = GOODS[g].perishable ? D : flow * CENTRALES.villeStockMonths, cdv = depotById(z.depotId);
+      if (cdv && ownedBy(z, g) + incomingTo(cdv, g) >= Tg) continue; // son stock visé est atteint (en dépôt ou en route) : elle ne demande rien de plus
+      z.specs.push({ g, flowMonthly: flow, T: Tg, kind: 'inputs' });
     }
   }
 }
@@ -235,7 +239,8 @@ function villeFromSnd(z, cd, acct, sp) {
   let want = Math.min(Math.max(0, sp.T - ownedBy(z, g) - incomingTo(cd, g) - contracts), state.snd.stock[g] || 0, room);
   if (want < 0.01) return;
   let left = want;
-  for (const w of byDistanceFrom(cd, sndWarehouses())) {
+  // ce que la Société a déjà déposé dans l'entrepôt de la centrale (ses importations y arrivent : bourseNeeds) se vend sur place, sans charrette, avant tout le reste
+  for (const w of [cd, ...byDistanceFrom(cd, sndWarehouses().filter(x => x.id !== cd.id))]) {
     const t = Math.min(left, freeStock(w, g));
     if (t < 0.01) continue;
     if (w.id !== cd.id) state.transports.push({ id: state.nextId++, good: g, qty: t, total: t, from: w.id, to: cd.id, project: null, facility: null, payer: z.acct, blocked: null });

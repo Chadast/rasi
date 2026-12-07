@@ -41,7 +41,13 @@ const isPortDepot = d => allPorts().some(P => P.depotId === d.id);
 const portQuays = P => P.quays != null ? P.quays : (P.unloadTPerWeek >= 400 ? 3 : P.built || P.jetty ? 1 : 0);
 const quayLimit = P => { const d = depotById(P.depotId); return Math.max(1, Math.floor(coastM(cellOf(d)) / QUAY.lengthM)); };
 const quayShed = P => portQuays(P) * QUAY_SHEDS.perQuay; // planches par mois des abris du quai
-function setQuays(P, n) { P.quays = n; P.unloadTPerWeek = n ? n * QUAY.tPerWeek : QUAY.beachT; P.built = n >= 1; }
+function setQuays(P, n) { P.quays = n; P.unloadTPerWeek = n ? n * QUAY.tPerWeek : QUAY.beachT; P.built = n >= 1; P.cats = (P.cats || []).slice(0, n); while (P.cats.length < n) P.cats.push(null); }
+// Lot V4-L1 : les équipements de quai (une catégorie par quai) ; le débit en plus pour une catégorie suit les dockers pourvus comme le quai
+const quayCats = P => (P.cats || []).filter(Boolean);
+const quayGearBusy = P => { const d = depotById(P.depotId); return state.projects.some(p => p.type === 'quayGear' && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status)); };
+function quayBonus(P, c) { const n = quayCats(P).filter(x => x === c).length, r = P.unloadTPerWeek > 0 ? quayCapacity(P) / P.unloadTPerWeek : 0; return n * QUAY.tPerWeek * QUAY_CATS[c].gain * r; }
+// Le droit de déchargement : le coût d'un docker (un chef de quai et douze dockers pour 150 t) plus 10 %, payé par le propriétaire de la marchandise
+const quayFeePerT = () => (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) / WEEKS_PER_MONTH / QUAY.tPerWeek * (1 + PORT_FEES.margin);
 // Quai effectif : il faut payer et pourvoir les dockers du Commerce
 const quayCapacity = P => P.unloadTPerWeek * (portQuays(P) === 0 ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
 const nearestPort = (d, list = allPorts()) => list.slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
@@ -689,7 +695,7 @@ function transportHtml() {
   return html + note(`La société sert l’État (ses chantiers et la Société de distribution), les entreprises publiques et le privé ; elle facture chaque trajet au temps et à la charge (${CART_DAY_COST.toLocaleString('fr-FR')} par charrette et par jour), embauche ses charretiers à la semaine (seule entité à le faire : on ne paie que les charrettes qui roulent), verse un dividende au Trésor au même taux que les entreprises publiques, et achète au besoin : chaque semaine, pour chaque entrepôt dont des transports attendent, elle compte les charrettes qu’il faut pour écouler en ${fmt(NATIONAL_TRANSPORT.clearWeeks)} semaines ce qui attend, déplace d’abord ses charrettes oisives, puis commande le reste d’un coup (plusieurs commandes peuvent être en mer) ; sa limite est sa caisse, qui garde toujours ${fmt(NATIONAL_TRANSPORT.keepMonths)} mois de salaires de ses charretiers. Les flux sont sur la carte (calque « Flux »), en rouge quand l’entrepôt de départ est saturé.`);
 }
 
-// Lot V4E-2 : le délai réel d'une cargaison de la Société, de la commande au déchargement (les 4 dernières par bien : sa prévision du flux régulier)
+// Lot V4E-2 : le délai réel d'une cargaison de la Société, de la commande à son arrivée au mouillage (caravane : au déchargement) (les 4 dernières par bien : sa prévision du flux régulier)
 function recordSndDelay(s) {
   if (s.owner !== 'snd' || !state.snd || !(s.orderDay >= 0)) return;
   const h = state.snd.delays = state.snd.delays || {}, l = h[s.good] = h[s.good] || [];
@@ -715,7 +721,7 @@ function advanceShips() {
       continue;
     }
     s.status = 'anchor';
-    if (s.anchorDay == null) s.anchorDay = state.day; // le compte des deux semaines libres commence à la première arrivée (R2g)
+    if (s.anchorDay == null) { s.anchorDay = state.day; recordSndDelay(s); } // le compte des deux semaines libres commence à la première arrivée (R2g) ; le délai de la Société se mesure jusqu'ici, l'attente au quai ne gonfle pas son stock visé
     if (s.owner !== 'private') addLog(`Le navire ${s.name} mouille devant ${depotById(s.portId || state.port.depotId).name} avec ${cargo(s.good, s.qty)}.`);
   }
   state.ships = state.ships.filter(s => s.status !== 'done');
@@ -742,6 +748,7 @@ function recordSupplierDelay(s) {
 }
 function unloadPort() {
   for (const P of allPorts()) unloadAt(P);
+  portHoldWeek();
   anchorageWeek();
   state.ships = state.ships.filter(s => s.status !== 'done');
 }
@@ -819,9 +826,50 @@ function anchorageWeek() {
     }
   }
 }
+// Lot V4-L1 : une marchandise laissée au port paie un droit de stationnement (2 semaines libres, puis 0,5 par tonne et par semaine), payé par son propriétaire ; passé
+// 6 mois, elle est saisie et vendue à la Société à 50 % du prix du marché : le produit revient au port, le propriétaire ne touche rien. La Société ne paie rien : le port est
+// son entrepôt de départ (V4E). Ici, le propriétaire est une centrale dont l'entrepôt est le port. Le décompte repart de zéro quand le propriétaire en retire.
+function portHoldWeek() {
+  const H = state.portHold = state.portHold || {};
+  const seen = new Set();
+  for (const P of allPorts()) for (const z of centralSites()) {
+    if (z.depotId !== P.depotId) continue;
+    const acct = centralAcctOf(z), d = depotById(P.depotId);
+    for (const g in z.paid) {
+      const q = Math.max(0, z.paid[g] || 0), k = z.id + '|' + g;
+      if (!(q > 0.01)) continue;
+      seen.add(k);
+      const h = H[k];
+      if (!h || q < h.q - 1e-6) H[k] = { q, since: state.day, fees: 0, good: g, site: z.id, port: P.depotId };
+      else h.q = q;
+      const w = Math.floor((state.day - H[k].since) / 7) - PORT_FEES.storageFreeWeeks;
+      if (w > 0) { // une semaine de droit
+        const fee = q * GOODS[g].tons * PORT_FEES.storagePerTWeek;
+        entCost(acct, 'transport', fee); flow('quay', fee); H[k].fees += fee;
+        state.portFees = (state.portFees || 0) + fee;
+      }
+      if (state.day - H[k].since >= PORT_FEES.liquidateWeeks * 7) { // saisie et liquidation
+        const amount = q * marketPrice(g) * PORT_FEES.liquidateShare, tons = q * GOODS[g].tons;
+        const taken = Math.min(q, d.stock[g] || 0);
+        if (taken > 0.01) {
+          const pay = taken * marketPrice(g) * PORT_FEES.liquidateShare;
+          state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); flow('quay', pay);
+          z.paid[g] = Math.max(0, z.paid[g] - taken); z.paidCost[g] = (z.paidCost[g] || 0) * (z.paid[g] / q);
+          state.portLiquidated = (state.portLiquidated || 0) + pay;
+          addLog(`Au port de ${d.name}, ${cargo(g, taken)} laissés plus de ${fmt(PORT_FEES.liquidateWeeks)} semaines à ${z.name || 'une centrale'} sont saisis et vendus à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix du marché : ${fmt(pay)} reviennent au port, le propriétaire ne touche rien.`);
+        }
+        void amount; void tons;
+        delete H[k];
+      }
+    }
+  }
+  for (const k in H) if (!seen.has(k)) delete H[k];
+}
 function unloadAt(P) {
   P.full = false;
   let cap = quayCapacity(P);
+  const catLeft = {}; for (const c of new Set(quayCats(P))) catLeft[c] = quayBonus(P, c); // le débit en plus de chaque catégorie équipée, pour ses seuls biens
+  const cap0 = cap + Object.values(catLeft).reduce((t, x) => t + x, 0);
   const port = depotById(P.depotId);
   let room = Math.max(0, capacityOf(port) - stockTons(port)); // un entrepôt de port plein : les navires attendent au mouillage
   // Priorité : ce qui bloque un chantier, puis les équipes, les charrettes et les vivres des commerçants, puis les petites cargaisons
@@ -839,8 +887,8 @@ function unloadAt(P) {
       if (viaQuay) pax -= n;
       else {
         slow -= n; cap -= n * g.tons;
-        flow('quay', n * g.tons * TRADE_TAX.quayPerTon);
-        if (s.owner === 'state') flow('quayState', n * g.tons * TRADE_TAX.quayPerTon);
+        flow('quay', n * g.tons * quayFeePerT());
+        if (s.owner === 'state') flow('quayState', n * g.tons * quayFeePerT());
       }
       arrive(g.migrants, n, cellOf(port), s);
       if (s.qty <= 1e-6) { s.status = 'done'; addLog(`Le navire ${s.name} a fini de décharger.`); }
@@ -848,24 +896,27 @@ function unloadAt(P) {
   }
   const queue = here.filter(s => !GOODS[s.good].migrants).sort((a, b) => rank(a) - rank(b));
   for (const s of queue) {
-    if (cap <= 1e-9) break;
+    const cat = quayCatOf(s.good), bonus = cat ? (catLeft[cat] || 0) : 0;
+    if (cap + bonus <= 1e-9) continue;
     if (commissionShip(s)) { cap -= unloadCommission(s, cap); continue; }
     const g = GOODS[s.good];
     const whole = g.fleet || g.migrants; // une charrette ou une personne débarque entière
     const forRes = !!s.forReserve && !!reserveStoreOf(s.good);
     const stored = !whole && s.owner !== 'private' && !forRes; // la commande des commerçants entre aussi au stock du port (tradersReceive)
-    const limit = stored ? Math.min(cap, room) : cap;
+    const limit = stored ? Math.min(cap + bonus, room) : cap + bonus;
     const n = Math.min(s.qty, whole ? Math.floor(limit / g.tons) : limit / g.tons, forRes ? reserveRoomQ(s.good) : Infinity);
     if (n <= 0) { if (stored && room <= 1e-9) P.full = true; continue; }
     s.qty -= n;
-    cap -= n * g.tons;
+    const viaGear = Math.min(bonus, n * g.tons); if (cat && viaGear > 0) catLeft[cat] -= viaGear; // d'abord le débit de l'équipement, puis celui du quai
+    cap -= n * g.tons - viaGear;
     if (stored) room -= n * g.tons;
     // Droit de quai, payé par le propriétaire de la cargaison (l'État se le paie à lui-même)
-    flow('quay', n * g.tons * TRADE_TAX.quayPerTon);
-    if (s.owner === 'state') flow('quayState', n * g.tons * TRADE_TAX.quayPerTon);
-    if (s.owner === 'snd') { state.snd.cash -= n * g.tons * TRADE_TAX.quayPerTon; bookAdd(state.snd, 'quay', n * g.tons * TRADE_TAX.quayPerTon); } // la Société paie son droit de quai
-    if (s.owner === 'private') state.traders.cash -= n * g.tons * TRADE_TAX.quayPerTon; // les commerçants paient le leur
-    if (s.owner === 'snt') { state.snt.cash -= n * g.tons * TRADE_TAX.quayPerTon; bookAdd(state.snt, 'quay', n * g.tons * TRADE_TAX.quayPerTon); } // la société de transport aussi (ses charrettes)
+    const fee = n * g.tons * quayFeePerT(); // lot V4-L1 : coût des dockers plus 10 %
+    flow('quay', fee);
+    if (s.owner === 'state') flow('quayState', fee);
+    if (s.owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); } // la Société paie son droit de quai
+    if (s.owner === 'private') state.traders.cash -= fee; // les commerçants paient le leur
+    if (s.owner === 'snt') { state.snt.cash -= fee; bookAdd(state.snt, 'quay', fee); } // la société de transport aussi (ses charrettes)
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
@@ -874,12 +925,11 @@ function unloadAt(P) {
     else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || importParity(s.good)); }
     if (s.qty <= 1e-6) {
       s.status = 'done';
-      recordSndDelay(s);
       if (s.owner !== 'private') addLog(`Le navire ${s.name} a fini de décharger.`);
       if (s.supplierKey) recordSupplierDelay(s);
     }
   }
-  P.lastUnloadedT = quayCapacity(P) - cap;
+  P.lastUnloadedT = cap0 - cap - Object.values(catLeft).reduce((t, x) => t + x, 0);
 }
 
 // 4. Expédition par charrettes : les ordres sont servis du plus petit au plus gros (en tonnes), à égalité dans l'ordre de création (R2f)

@@ -138,7 +138,10 @@ function dividendStep(x, profit, quarterEnd, finalDue) {
 function payDividends() {
   for (const t in state.enterprises) state.enterprises[t].monthMargin += margin(state.enterprises[t].week);
   for (const x of state.firms) x.monthMargin = (x.monthMargin || 0) + margin(x.week);
-  state.snd.monthMargin += state.snd.week.sales - state.snd.week.cogs;
+  // Le bénéfice de la Société compte toutes ses charges : ventes − coût des ventes − déchargement − surestaries − charroi − cabotage (ce que son livre a ajouté cette semaine)
+  { const b = state.snd.book || {}, charges = (b.quay || 0) + (b.demurrage || 0) + (b.transport || 0) + (b.cabotage || 0);
+    state.snd.monthMargin += state.snd.week.sales - state.snd.week.cogs - (state.snd.chargesSeen == null ? 0 : Math.max(0, charges - state.snd.chargesSeen));
+    state.snd.chargesSeen = charges; }
   const m = gameDate().getUTCMonth();
   if (m === state.month) return;
   state.month = m;
@@ -171,7 +174,6 @@ function payDividends() {
   if (T) { const tp = T.monthMargin; T.monthMargin = 0; total += dividendStep(T, tp, quarterEnd, finalDue); }
   // Distribution exceptionnelle : une société dont la trésorerie atteint 6 mois de chiffre d'affaires en verse la moitié au Trésor
   for (const t in state.enterprises) total += exceptionalPayout(state.enterprises[t], ENTERPRISES[t].name, state.enterprises[t].cum.sales);
-  total += exceptionalPayout(snd, DISTRIBUTION.name, snd.cum.sales);
   total += centralesDividend(); // lot V4A-1c : la caisse d'une centrale au-delà de deux mois de ses achats remonte au Trésor
   if (T) total += exceptionalPayout(T, NATIONAL_TRANSPORT.name, T.cum.revenue);
   state.lastDividends = total;

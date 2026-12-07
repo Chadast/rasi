@@ -37,7 +37,7 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
     if (part === '@watch') { out.push(`<div class="sec-wide">${watchHtml(id)}</div>`); continue; }
     const [src, title] = part.includes(':') ? part.split(/:(.+)/) : [id, part];
     const sec = viewOf(src).sections.get(title);
-    if (sec) out.push(`<div class="${/table class="grid"/.test(sec) ? 'sec-wide' : ''}">${sec}</div>`);
+    if (sec) out.push(`<div class="${/table class="grid"|class="portgrid"/.test(sec) ? 'sec-wide' : ''}">${sec}</div>`);
   }
   // Secrétariat général : tout ce que la vue contient et qui n'est rangé nulle part
   if (general) {

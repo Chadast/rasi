@@ -158,6 +158,21 @@ const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', distrib: 'Distribution', good
 // Un port grandit par quais (lot V4-L1) : un quai fait 100 m (le nombre de quais d'une case est bornée par sa côte utilisable, coastM ÷ 100 m), débite 150 t
 // par semaine et emploie 1 Q (chef de quai) et 12 N (dockers) ; sans quai, la plage débite 25 t. L'entrepôt du port : 600 t par quai (300 t sans quai).
 const QUAY = { lengthM: 100, tPerWeek: 150, beachT: 25, staff: { Q: 1, N: 12 }, opexMonth: 400, warehouseT: 600, beachWarehouseT: 300 };
+// Lot V4-L1 : un quai polyvalent prend tout à son débit de base ; un équipement le spécialise dans une catégorie de biens : son débit pour elle monte de `gain`
+// (en part du débit de base), il lui faut `N` dockers de plus ; les autres biens passent au débit de base. L'équipement est un chantier des Transports (le tiers d'un quai en bois).
+// Le bétail et les passagers gardent le quai des voyageurs (BV4-7) ; les biens frais ne s'échangent pas avec l'étranger.
+const QUAY_CATS = {
+  bulk:    { name: 'Vrac solide',        gear: 'trémies, tombereaux et pelles',  goods: ['ironOre', 'limestone', 'clay', 'charcoal'], gain: 0.5, N: 6 },
+  stacked: { name: 'Matériaux empilés',  gear: 'chaîne de manutention et aire d’empilage', goods: ['bricks'],                  gain: 0.3, N: 6 },
+  timber:  { name: 'Bois et barres',     gear: 'grue à bras et parc à bois',     goods: ['rawWood', 'sawnWood', 'ironBars'],         gain: 0.5, N: 4 },
+  liquid:  { name: 'Liquides',           gear: 'cuves, fûts et pompes à bras',   goods: ['palmOil'],                                 gain: 1,   N: 2 },
+  sacks:   { name: 'Sacs',               gear: 'palans et magasin couvert',      goods: ['food', 'palmFruit'],                       gain: 0.5, N: 4 },
+  crates:  { name: 'Caisses et ballots', gear: 'palans et hangar fermé',         goods: ['tools', 'consumerGoods', 'soap', 'hides'], gain: 0.5, N: 4 },
+};
+const quayCatOf = g => Object.keys(QUAY_CATS).find(c => QUAY_CATS[c].goods.includes(g)) || null;
+// Un quai décharge au coût de ses dockers plus 10 % (la marge de toute société publique) ; une marchandise laissée au port (hors la Société, dont il est l'entrepôt de départ)
+// paie un droit de stationnement après 2 semaines libres ; passé 6 mois, elle est saisie et liquidée au port à 50 % du prix du marché (le produit revient au port).
+const PORT_FEES = { margin: 0.10, storageFreeWeeks: 2, storagePerTWeek: 0.5, liquidateWeeks: 26, liquidateShare: 0.5 };
 // Fret selon le port d'arrivée : un port proche du côté d'où vient le navire paie moins de fret et attend moins
 // (côté de la carte par route maritime ; jusqu'à ±15 % de fret, une semaine de plus pour le côté opposé)
 const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west', far: 'south' };

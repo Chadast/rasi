@@ -371,7 +371,13 @@ function migrateVilleV4CV() {
   addLog(ms.length ? `Centrales de ville : ${fmt(ms.length)} centrale${ms.length > 1 ? 's' : ''} d’achat de ville s’ouvre${ms.length > 1 ? 'nt' : ''} (une par marché de commerçants) ; les commerçants lui passent leurs ordres et n’achètent plus aux producteurs ni à la Société hors de la bourse, leur stock reste le leur`
     + (!had && villeWarehouses().length ? ` ; la première ville reçoit l’entrepôt de la base arrière (${villeWarehouses()[0].name}).` : '.') : 'Centrales de ville : aucune ne s’ouvre, il n’y a pas encore de commerçant ; elles s’ouvriront avec le premier.');
 }
-const SAVE_VERSION = 59; // à augmenter quand la forme de l'état change
+// Lot V4-L1 (suite) : les quais reçoivent leurs catégories (aucune au départ) et le registre des marchandises laissées au port
+function migrateQuayCatsV4L1() {
+  for (const P of allPorts()) setQuays(P, portQuays(P));
+  state.portHold = {};
+  addLog(`Ports : chaque quai peut être équipé pour une catégorie de biens (vrac, empilé, bois, liquides, sacs, caisses). Le déchargement est facturé au propriétaire de la cargaison au coût des dockers plus ${fmt(PORT_FEES.margin * 100)} % ; une marchandise laissée au port paie ${fmt(PORT_FEES.storagePerTWeek)} par tonne et par semaine après ${fmt(PORT_FEES.storageFreeWeeks)} semaines, et ${fmt(PORT_FEES.liquidateWeeks)} semaines plus tard elle est vendue à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix, le produit revenant au port.`);
+}
+const SAVE_VERSION = 60; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -455,6 +461,7 @@ function applyState(s) {
   if (fromVersion < 57) migrateVilleV4CV(); // lot V4-CV : les centrales d'achat de ville (la dernière : elle lit les marchés)
   if (fromVersion < 58) migrateChantiersV4A1b(); // lot V4A-1b-chantiers : les chantiers demandent à la bourse
   if (fromVersion < 59) migrateQuaysV4L1(); // lot V4-L1 : les ports par quais
+  if (fromVersion < 60) migrateQuayCatsV4L1(); // lot V4-L1 : catégories de quais, droits de stationnement
   hover = selected = null;
   ui.project = null;
   cancelPick();

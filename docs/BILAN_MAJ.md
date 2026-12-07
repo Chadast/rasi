@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 07/12/2026 · Les quais peuvent être équipés par catégorie de biens, le déchargement est facturé au propriétaire de la cargaison, les marchandises oubliées au port paient puis sont vendues à la Société après six mois ; la Société de distribution verse son dividende sans plafond, sur un bénéfice net de toutes ses charges.
 - 07/12/2026 · Les ports grandissent par quais de 100 m (150 t par semaine, un chef de quai et douze dockers chacun) ; le nombre de quais d’une case est borné par sa côte, et les Transports bâtissent un quai en bois ou en pierre à la fois.
 - 07/12/2026 · Les chantiers publics et de district n’attendent plus de lots de la Société : ils demandent leurs matériaux à la bourse, de quoi couvrir six semaines de travaux, par la centrale d’achat public ; leur fiche dit, matériau par matériau, où en est la demande et pourquoi rien n’arrive.
 - 07/12/2026 · Chaque case qui a des commerçants a sa centrale d’achat de ville : les commerçants lui passent leurs ordres et reçoivent leurs marchandises au coût rendu plus 2 %, elle achète à la bourse et tient un mois de stock dans un entrepôt de la ville ; les commerçants n’achètent plus aux producteurs ni à la Société.

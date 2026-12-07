@@ -189,19 +189,33 @@ function commerceSummary() {
     html += '</table>';
   }
 
-  // Ports : quais, débit, entrepôt, fonctionnement, quai de plus (lot V4-L1)
-  html += '<h3>Ports</h3><table class="grid"><tr><th>Port</th><th>Vocation</th><th>Quais</th><th>Quai effectif</th><th>Entrepôt du port</th><th>Au mouillage</th><th>Fonctionnement</th><th></th></tr>';
+  // Ports : une carte par quai (catégorie, débit, occupation, navires, stock au quai, surestaries) (lot V4-L1)
+  html += '<h3>Ports</h3><div class="portgrid">';
   for (const P of allPorts()) {
     const d = depotById(P.depotId), n = portQuays(P), lim = quayLimit(P);
     const busy = state.projects.find(x => (x.type === 'port' || x.type === 'jetty') && x.x === d.x && x.y === d.y && ['active', 'queued'].includes(x.status));
     const act = busy ? `<small>quai en chantier : ${fmt(busy.progress * 100)} %</small>`
       : n < lim ? button('expand-port', 'Quai en bois', `data-id="${P.depotId}" data-kind="wood"`) + button('expand-port', 'Quai en pierre', `data-id="${P.depotId}" data-kind="stone"`)
       : '<small>côte pleine</small>';
-    const act2 = busy ? '' : demolishPortBtn(P);
-    html += `<tr><td>${d.name} <small>(${cellName(d)})</small></td><td>${vocationCell(P)}</td><td>${n ? fmt(n) : 'plage'} <small>sur ${fmt(lim)} permis par la côte</small></td><td>${fmt(quayCapacity(P))} t / sem. <small>sur ${fmt(P.unloadTPerWeek)}</small></td>`
-      + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${anchorageCell(P)}</td><td>${fmt(QUAY.opexMonth * n)} / mois</td><td>${act}${act2}</td></tr>`;
+    const held = Object.values(state.portHold || {}).filter(h => h.port === P.depotId);
+    const heldT = held.reduce((t, h) => t + h.q * GOODS[h.good].tons, 0), heldFees = held.reduce((t, h) => t + h.fees, 0);
+    const cap = quayCapacity(P), occ = cap > 0 ? Math.min(1, (P.lastUnloadedT || 0) / cap) : 0;
+    const cats = quayCats(P), free = n - cats.length;
+    const quayCard = (title, c) => {
+      const cat = c ? QUAY_CATS[c] : null, q = n ? QUAY.tPerWeek + (cat ? QUAY.tPerWeek * cat.gain : 0) : QUAY.beachT;
+      return `<div class="quaycard"><b>${title}</b> · ${cat ? cat.name.toLowerCase() : n ? 'polyvalent' : 'sans quai'}<br>${fmt(q)} t/sem. · ${fmt(occ * 100)} %</div>`;
+    };
+    const equip = n && free > 0 && !state.projects.some(x => x.type === 'quayGear' && ['active', 'queued'].includes(x.status) && x.x === d.x && x.y === d.y)
+      ? ' <small>Équiper un quai :</small> ' + Object.keys(QUAY_CATS).map(c => button('equip-port', QUAY_CATS[c].name, `data-id="${P.depotId}" data-cat="${c}" title="${QUAY_CATS[c].gear} : +${fmt(QUAY_CATS[c].gain * 100)} % de débit pour ces biens"`)).join('') : '';
+    let cardsHtml = n ? '' : quayCard('Plage', null);
+    for (let i = 0; i < n; i++) cardsHtml += quayCard(`Quai ${i + 1}`, (P.cats || [])[i] || null);
+    html += `<div class="portcard"><div class="pc-head"><b>${d.name}</b> <small>(${cellName(d)})</small> ${vocationCell(P)}</div>`
+      + `<div class="pc-stats">${fmt(P.lastUnloadedT || 0)} t déchargées sur ${fmt(cap)} t · quais ${fmt(n)} sur ${fmt(lim)} · entretien ${fmt(QUAY.opexMonth * n)} / mois<br>`
+      + `Mouillage : ${anchorageCell(P).replace('<br>', ' · ')} · au quai : ${fmt(heldT)} t laissées${heldFees ? `, droits ${fmt(heldFees)}` : ''} · entrepôt ${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t${P.full ? ' <span class="warn">plein</span>' : ''}</div>`
+      + `<div class="pc-quays">${cardsHtml}</div><div class="pc-acts">${act}${busy ? '' : demolishPortBtn(P)}${equip}</div></div>`;
   }
-  html += '</table>' + note('Un quai fait ' + fmt(QUAY.lengthM) + ' m et débite ' + fmt(QUAY.tPerWeek) + ' t par semaine (la plage : ' + fmt(QUAY.beachT) + ' t) ; il emploie un chef de quai et ' + fmt(QUAY.staff.N) + ' dockers, et porte ' + fmt(QUAY.warehouseT) + ' t d’entrepôt de port. Le nombre de quais d’une case est borné par sa côte. Les dockers et l’entretien sont payés par les Transports : un budget ou des postes insuffisants ralentissent le quai. Un entrepôt de port plein laisse les navires au mouillage : ils y sont libres ' + fmt(ANCHORAGE.freeWeeks) + ' semaines ; au-delà, le propriétaire de la cargaison paie des surestaries.');
+  html += '</div>';
+  html += note('Un quai fait ' + fmt(QUAY.lengthM) + ' m et débite ' + fmt(QUAY.tPerWeek) + ' t par semaine (la plage : ' + fmt(QUAY.beachT) + ' t) ; il emploie un chef de quai et ' + fmt(QUAY.staff.N) + ' dockers. Un quai équipé pour une catégorie (vrac, empilé, bois, liquides, sacs, caisses) débite davantage de ces biens et emploie des dockers de plus. Le déchargement est facturé au propriétaire de la cargaison au coût des dockers plus ' + fmt(PORT_FEES.margin * 100) + ' %. Un navire reste libre ' + fmt(ANCHORAGE.freeWeeks) + ' semaines au mouillage, puis son propriétaire paie des surestaries ; une marchandise laissée au port est libre ' + fmt(PORT_FEES.storageFreeWeeks) + ' semaines, puis ' + fmt(PORT_FEES.storagePerTWeek) + ' par tonne et par semaine, et après ' + fmt(PORT_FEES.liquidateWeeks) + ' semaines elle est vendue à la Société à ' + fmt(PORT_FEES.liquidateShare * 100) + ' % du prix : le produit revient au port.');
 
   // Routes : délai et fret
   html += '<h3>Routes</h3><table class="grid"><tr><th>Route</th><th>Mode</th><th>Délai</th><th>Fret par tonne</th><th>Vend à Rasi</th><th>État</th></tr>';

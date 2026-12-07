@@ -692,6 +692,7 @@ function completeProject(p) {
   p.endDay = state.day;
   p.eta = state.day;
   for (const q in p.workers) p.workers[q] = 0;
+  if (tpl && tpl.effect && tpl.effect.gear) gearQuay(p); // lot V4-L1 : l'équipement d'un quai
   if (tpl && tpl.effect && tpl.effect.quay) { buildQuay(p, tpl.effect.quay); reassignLanding(); } // lot V4-L1 // le port d'arrivée : le plus grand quai d'import
   if (tpl && tpl.effect && tpl.effect.facility) openFacility(p, tpl.effect.facility);
   if (p.type === 'expand' && p.warehouseId) {
@@ -785,6 +786,15 @@ function campDossier(p) {
   });
 }
 
+// Lot V4-L1 : l'équipement achevé spécialise le premier quai libre du port dans sa catégorie
+function gearQuay(p) {
+  const P = allPorts().find(x => { const q = depotById(x.depotId); return q && q.x === p.x && q.y === p.y; }), c = QUAY_CATS[p.gear], d = P && depotById(P.depotId);
+  if (!P || !c) return;
+  const i = (P.cats || []).findIndex(x => !x);
+  if (i < 0) { addLog(`${d.name} : l’équipement (${c.gear}) n’a plus de quai libre à spécialiser.`); return; }
+  P.cats[i] = p.gear;
+  addLog(`${d.name} : le quai ${fmt(i + 1)} est équipé pour ${c.name.toLowerCase()} (${c.gear}) : +${fmt(c.gain * 100)} % de débit pour ces biens, ${fmt(c.N)} dockers de plus.`);
+}
 // Lot V4-L1 : un quai achevé s'ajoute au port de la case (jusqu'à ce que la côte en permette), ou ouvre un port à un quai sur une case qui n'en a pas
 function buildQuay(p, kind) {
   const d = depotById(p.depotId), what = kind === 'stone' ? 'en pierre' : 'en bois';

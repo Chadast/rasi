@@ -33,6 +33,17 @@ const PROJECTS = {
     labor: { N: { monthMen: 60, max: 15 }, Q: { monthMen: 20, max: 5 } },
     effect: { quay: 'stone' },
   },
+  // Lot V4-L1 : l'équipement d'un quai (une catégorie de biens, au choix à la commande) : le tiers d'un quai en bois
+  quayGear: {
+    cat: 'ports',
+    name: 'Équipement de quai',
+    ministry: 'transport',
+    description: 'Spécialise un quai du port dans une catégorie de biens (vrac, briques, bois, liquides, sacs, caisses) : son débit pour elle monte, il lui faut des dockers de plus. Le prix est le tiers d’un quai en bois ; un quai porte un seul équipement.',
+    site: 'coast', repeatable: true, hidden: true,
+    materials: { sawnWood: 33, tools: 3 },
+    labor: { N: { monthMen: 7, max: 4 }, Q: { monthMen: 1, max: 1 } },
+    effect: { gear: true },
+  },
   // Lot BV4-7 : le quai des passagers. Les navires de colons et de contractuels y débarquent jusqu'à 200 personnes par semaine, sans prendre
   // la capacité des quais commerciaux ; sans lui, ils débarquent lentement (25 par semaine et par port) sur les quais commerciaux.
   passengerQuay: {

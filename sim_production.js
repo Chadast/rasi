@@ -136,6 +136,20 @@ function expandPort(P, kind = 'wood') {
   if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
   return null;
 }
+// Lot V4-L1 : équiper un quai du port pour une catégorie de biens : un chantier des Transports, un seul à la fois, sur un quai encore polyvalent
+function equipPort(P, cat) {
+  const d = depotById(P.depotId), tpl = PROJECTS.quayGear, c = QUAY_CATS[cat];
+  if (!c) return 'Catégorie inconnue.';
+  if (!portQuays(P)) return 'Il faut un quai avant de l’équiper.';
+  if (!(P.cats || []).some(x => !x)) return 'Tous les quais de ce port sont équipés.';
+  if (quayGearBusy(P)) return 'Un équipement est déjà en chantier ici.';
+  const p = newProjectRecord({ type: 'quayGear', gear: cat, name: `${tpl.name} (${c.name.toLowerCase()}) : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
+    materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  return null;
+}
 // Agrandir un entrepôt ou les docks : un niveau à prix fixe (BUILDING), une extension de 5 places au-delà de 10 ; la capacité de départ s'ajoute à chaque niveau
 function expandWarehouse(w) {
   if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de cet entrepôt est déjà en cours.';
