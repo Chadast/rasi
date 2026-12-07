@@ -52,14 +52,20 @@ const techEffectText = e => [
   e.forestT ? `bois par hectare ${pctText(e.forestT)}` : '',
   e.rotation ? `rotation de la forêt ramenée à ${fmt(e.rotation)} ans` : '',
 ].filter(Boolean).join(', ');
-// Effet des améliorations adoptées par un site, au rendement atteint par la pratique (50 % → 100 %). Toutes suivent la pratique :
-// facteur atteint = 1 + effet × pratique. labor : les postes du site sont divisés par r.labor (maxOf), la production par ouvrier (r.output)
-// multipliée d'autant ; density, growth, feed, milk, meatHead, forestT : multiplicateurs ; rotation : années de la forêt (la plus courte)
+// Effet des améliorations adoptées par un site, au rendement atteint par la pratique (0 → 100 % en RESEARCH.practiceMonths mois d'activité).
+// Toutes suivent la pratique : facteur atteint = 1 + effet × pratique. labor : les postes du site sont divisés par r.labor (maxOf), la production
+// par ouvrier (r.output) multipliée d'autant ; density, growth, feed, milk, meatHead, forestT : multiplicateurs ; rotation : années de la forêt (la plus courte)
+// Lot V4I-1 : la charrue donne +40 % avec son troupeau de trait au complet et nourri ; sans lui, +25 % (ploughEffect)
+const oxenTarget = (f, k) => ((TECHS[k].equipGoods || {}).cattle || 0) * (f.level || 1);
+function ploughEffect(f, k, a) {
+  const T = TECHS[k], target = oxenTarget(f, k), share = target > 0 && a.oxen !== undefined ? Math.min(1, a.oxen / target) : 1;
+  return (T.effectNoOxen + (T.effect.output - T.effectNoOxen) * share) * (a.fed ?? 1);
+}
 function techEffects(f) {
-  const r = { output: 1, inputs: {}, labor: 1, density: 1, growth: 1, feed: 1, milk: 1, meatHead: 1, forestT: 1, rotation: SPACE.forestRotationYears };
+  const h = equipHave(f), r = { output: 1, inputs: {}, labor: 1, density: 1, growth: 1, feed: 1, milk: 1, meatHead: 1, forestT: 1, rotation: SPACE.forestRotationYears };
   for (const [k, a] of Object.entries(f.techs || {})) {
-    const e = TECHS[k].effect, y = a.practice;
-    if (e.output) r.output *= 1 + e.output * y;
+    const e = TECHS[k].effect, y = a.practice * h, o = TECHS[k].effectNoOxen !== undefined ? ploughEffect(f, k, a) : e.output;
+    if (o) r.output *= 1 + o * y;
     if (e.labor) { const x = 1 + (e.labor - 1) * y; r.labor *= x; r.output *= x; }
     for (const m of ['density', 'growth', 'feed', 'milk', 'meatHead', 'forestT']) if (e[m]) r[m] *= 1 + e[m] * y;
     if (e.rotation) r.rotation = Math.min(r.rotation, SPACE.forestRotationYears + (e.rotation - SPACE.forestRotationYears) * y);
@@ -68,10 +74,10 @@ function techEffects(f) {
   return r;
 }
 // Facteur de main-d'œuvre atteint par un site (1 sans recherche de main-d'œuvre) : produit de 1 + (F − 1) × pratique
-const laborFactor = f => { let x = 1; for (const [k, a] of Object.entries(f.techs || {})) { const F = TECHS[k].effect.labor; if (F) x *= 1 + (F - 1) * a.practice; } return x; };
+const laborFactor = f => { let x = 1; const h = equipHave(f); for (const [k, a] of Object.entries(f.techs || {})) { const F = TECHS[k].effect.labor; if (F) x *= 1 + (F - 1) * a.practice * h; } return x; };
 function practiceTechs(f, active) {
   if (!active) return;
-  for (const a of Object.values(f.techs || {})) a.practice = Math.min(1, a.practice + (1 - RESEARCH.startYield) / (RESEARCH.practiceMonths * WEEKS_PER_MONTH));
+  for (const a of Object.values(f.techs || {})) a.practice = Math.min(1, a.practice + 1 / (RESEARCH.practiceMonths * WEEKS_PER_MONTH));
 }
 // Un programme (choix fondateurs revus, lot 2) : une quantité de travail (l'effort qui reste), menée par 1, 2 ou 3 équipes, à un
 // rythme (normal, urgent, très urgent). Une équipe seule au rythme normal coûte ses salaires (RESEARCH.programTeam) et ses essais
@@ -250,46 +256,172 @@ function researchWeek() {
     R.programs = R.programs.filter(p => p.tech !== k);
     addLog(`Recherche : « ${TECHS[k].name} » est au point (${techEffectText(TECHS[k].effect)}). Chaque ${FACILITIES[TECHS[k].type].name.toLowerCase()} doit maintenant l’adopter (modernisation).`);
   }
-  // Les sociétés privées modernisent d'elles-mêmes quand leur caisse le permet
-  // (il leur faut un contremaître (Q) ou un technicien (T) sur le site ; elles n'embauchent plus de Q pour cela : lot R6)
+  // Les sociétés privées modernisent quand le gain de 12 mois dépasse le coût du chantier et que leur caisse le permet
+  // (il leur faut un contremaître (Q) ou un technicien (T) sur le site : lot R6) ; un chantier à la fois par société et par semaine
   for (const f of state.facilities.filter(x => x.firm && !x.ruin)) {
     const x = firmById(f.firm);
-    if (!adoptableTechs(f).length || !x || x.closed) continue;
-    if (!canAdopt(f)) continue; // lot R6 : un site de 10 N ou moins n'a pas de contremaître et garde sa vieille technique
+    if (!x || x.closed || !adoptableTechs(f).length || !canAdopt(f)) continue;
     for (const k of adoptableTechs(f)) {
-      const c = adoptCost(f);
-      if (x.cash > c + (x.wagesMonth || 0)) { x.cash -= c; toHH('wages', c); adoptTech(f, k); }
+      const c = modernCost(f, k);
+      if (techGainMonth(k, marketPrice) * (f.level || 1) * 12 > c && x.cash > c + (x.wagesMonth || 0)) { if (!startModernization(f, k)) break; }
     }
   }
+  updateStandards();
 }
 // Pour adopter une amélioration, un site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
 const canAdopt = f => RESEARCH.adoptNeeds.some(q => (f.workers[q] || 0) >= 1);
-// Formation des ouvriers : pendant 4 semaines après une adoption, le site produit 25 % de moins
-const trainingUntil = f => Math.max(0, ...Object.values(f.techs || {}).map(a => a.since + RESEARCH.trainingWeeks * 7));
-const trainingFactor = f => state.day < trainingUntil(f) ? 1 - RESEARCH.trainingCut : 1;
-const adoptableTechs = f => Object.keys(TECHS).filter(k => TECHS[k].type === f.type && techDone(k) && !(f.techs || {})[k]);
-const adoptCost = f => RESEARCH.adoptCost * (f.level || 1);
-function adoptTech(f, k) {
-  f.techs = f.techs || {};
-  f.techs[k] = { since: state.day, practice: RESEARCH.startYield };
+const modernProject = (f, k) => state.projects.find(p => p.type === 'expand' && p.facilityId === f.id && p.techKey === k && ['active', 'queued'].includes(p.status));
+const adoptableTechs = f => Object.keys(TECHS).filter(k => TECHS[k].type === f.type && techDone(k) && !(f.techs || {})[k] && !modernProject(f, k));
+// ---------- Lot V4I-1 : équipement, chantier de modernisation, standard ----------
+const equipOf = k => TECHS[k].equip || 0;                          // caisses d'outils par niveau de site
+const equipOxenOf = k => (TECHS[k].equipGoods || {}).cattle || 0;   // bœufs d'attelage par niveau (la charrue)
+const siteEquipTools = f => Object.values(f.techs || {}).reduce((t, a) => t + (a.equip || 0), 0);
+const equipWearMonth = f => siteEquipTools(f) * RESEARCH.equipWearYear / 12; // caisses d'outils usées par mois, en plus de celles des ouvriers
+// Part de l'équipement du site qui est en place (0 à 1) : l'usure de l'équipement non remplacée la fait baisser, des outils en plus la refont monter.
+// Elle ne multiplie que l'effet des recherches (jamais la production de base) : sans outils, le site perd ses gains, pas sa production d'avant
+const equipHave = f => f.equipHave ?? 1;
+function equipWeek(f, ent, d) {
+  const total = siteEquipTools(f);
+  if (total <= 0) { f.equipHave = 1; return; }
+  const h = equipHave(f), wear = equipWearMonth(f) / WEEKS_PER_MONTH, want = wear + (1 - h) * total;
+  const reserve = ENTERPRISE.toolBufferWeeks * Object.values(f.workers || {}).reduce((t, n) => t + n, 0) * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH; // les outils des ouvriers passent d'abord : la réserve de 4 semaines (toolBufferWeeks) est gardée
+  const used = Math.min(want, Math.max(0, inputStock(f, 'tools', d) - reserve));
+  if (used > 0) { d.stock.tools = (d.stock.tools || 0) - used; useInput(f, ent, 'tools', used, 'wear', d); }
+  f.equipHave = Math.max(0, Math.min(1, h + (used - wear) / total));
+  if (f.equipHave < 0.999) f.blockers.push(`équipement usé : ${fmt(f.equipHave * 100)} % des outils d’équipement en place, les recherches adoptées ne donnent que cette part de leur effet`);
 }
-// Modernisation des sites publics d'une entreprise : son entreprise paie les artisans du pays
+const siteToolWearMonth = (f, crew) => crew * ENTERPRISE.toolWearPerWorkerMonth + equipWearMonth(f);
+// Gain mensuel d'une recherche pour un site de niveau 1 à effectif maximal, à un prix donné (d'import pour les données, de la bourse pour le privé) :
+// production en plus, intrants économisés, postes en moins (1 − 1/F) × postes × 100 ; les effets d'élevage et de forêt se comptent sur la valeur du bien
+function techGainMonth(k, price = g => GOODS[g].importPrice) {
+  const T = TECHS[k], def = FACILITIES[T.type], e = T.effect, ins = inputsOf(def);
+  const outMonth = isWorkshop(def) ? def.crewOutputMonth * Math.floor(crewsOf(def, def.max) + 1e-9) : def.perWorkerMonth * def.max.N;
+  const value = outMonth * price(def.output);
+  let gain = (e.output || 0) * value;
+  for (const [g, v] of Object.entries(e.inputs || {})) gain += -v * (ins[g] || 0) * outMonth * price(g);
+  if (e.labor) gain += (1 - 1 / e.labor) * def.max.N * WAGES.N;
+  for (const m of ['density', 'milk', 'meatHead', 'forestT']) if (e[m]) gain += e[m] * value;
+  if (e.growth) gain += e.growth * RANCH.growthYear / 12 * def.max.N * RANCH.headsPerWorker * price('cattle');
+  if (e.feed) gain += -e.feed * (ins.food || 0) * outMonth * price('food');
+  if (e.rotation) gain += (SPACE.forestRotationYears - e.rotation) / SPACE.forestRotationYears * value;
+  if (e.regrowth) gain += 0.1 * value;
+  return gain;
+}
+const ficheValue = type => { const tpl = PROJECTS[facilityTemplate(type)], m = tpl.baseMaterials || tpl.materials;
+  return Object.entries(m).reduce((t, [g, q]) => t + q * GOODS[g].importPrice, 0) + Object.values(tpl.labor).reduce((t, l, i) => t + l.monthMen * WAGES[Object.keys(tpl.labor)[i]], 0); };
+// Le calcul des valeurs de TECH_EQUIP (data_research.js) : 3 mois de gain ÷ 25, plafonné à la fiche ÷ 25 pour les paliers 2 à 5 ; la charrue est fixée à 30
+const techEquipCalc = k => { const T = TECHS[k], raw = techGainMonth(k) * 3 / GOODS.tools.importPrice, cap = T.stage <= 5 ? ficheValue(T.type) / GOODS.tools.importPrice : Infinity;
+  return T.equipGoods ? 30 : Math.max(1, Math.round(Math.min(raw, cap))); };
+// Le chantier de modernisation : les outils d'équipement (et les bœufs), 10 % des matériaux de base du bâtiment, une petite équipe
+function modernSpec(f, k) {
+  const tpl = PROJECTS[facilityTemplate(f.type)], lvl = f.level || 1, materials = {}, labor = {};
+  for (const [g, q] of Object.entries(tpl.baseMaterials || tpl.materials)) { const n = Math.ceil(q * RESEARCH.modernMatShare - 1e-9); if (n > 0) materials[g] = n; }
+  if (equipOf(k) > 0) materials.tools = (materials.tools || 0) + equipOf(k) * lvl;
+  for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) materials[g] = (materials[g] || 0) + n * lvl;
+  for (const [q, n] of Object.entries(RESEARCH.modernCrew)) labor[q] = { monthMen: n * RESEARCH.modernWeeks / WEEKS_PER_MONTH, max: n };
+  return { materials, labor };
+}
+const modernCost = (f, k, price = marketPrice) => { const s = modernSpec(f, k);
+  return Object.entries(s.materials).reduce((t, [g, q]) => t + q * price(g), 0) + Object.entries(s.labor).reduce((t, [q, l]) => t + l.monthMen * WAGES[q], 0); };
+function startModernization(f, k) {
+  const spec = modernSpec(f, k), tpl = PROJECTS[facilityTemplate(f.type)], sp = stoneSpec(spec, stoneOfFacility(f));
+  const p = newProjectRecord({ type: 'expand', name: `Modernisation : ${TECHS[k].name.toLowerCase()} (${facilityName(f)})`, ministry: tpl.ministry, x: f.x, y: f.y,
+    materials: sp.materials, labor: sp.labor, stoneT: spec.materials[BUILDING.stone.infrastructure] || 0, facilityId: f.id, techKey: k });
+  if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; } else p.entType = f.type; // le propriétaire paie : la société, ou l'entreprise du site
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  return null;
+}
+// Le chantier fini : l'équipement est en place, l'adaptation commence (pratique 0). Un bâtiment neuf du standard part à pratique 1.
+function adoptTech(f, k, fresh = false) {
+  f.techs = f.techs || {};
+  const a = f.techs[k] = { since: state.day, practice: fresh ? 1 : 0, equip: equipOf(k) * (f.level || 1) };
+  if (TECHS[k].equipGoods) { a.oxen = oxenTarget(f, k); a.fed = 1; a.ageDebt = 0; }
+}
+// Les bœufs d'attelage d'un site : ceux qui arrivent de la bourse rejoignent l'attelage, un bœuf vieilli est remplacé par un acheté (sinon l'attelage diminue),
+// les vivres de la semaine sont pris au stock payé du site ; a.fed est la part nourrie
+function oxenWeek(f, ent, d) {
+  for (const [k, a] of Object.entries(f.techs || {})) {
+    if (a.oxen === undefined) continue;
+    const target = oxenTarget(f, k), arrive = Math.min(Math.floor(inputStock(f, 'cattle', d) + 1e-9), Math.max(0, Math.ceil(target - a.oxen - 1e-9)));
+    if (arrive > 0) { d.stock.cattle = (d.stock.cattle || 0) - arrive; useInput(f, ent, 'cattle', arrive, 'inputs', d); a.oxen += arrive; }
+    a.ageDebt = (a.ageDebt || 0) + a.oxen / (RESEARCH.oxLifeYears * WEEKS_PER_YEAR);
+    if (a.ageDebt >= 1) {
+      a.ageDebt -= 1;
+      if (inputStock(f, 'cattle', d) >= 1 - 1e-9) { d.stock.cattle = (d.stock.cattle || 0) - 1; useInput(f, ent, 'cattle', 1, 'inputs', d); } // le bœuf de réserve prend la place
+      else a.oxen = Math.max(0, a.oxen - 1);
+    }
+    const eat = a.oxen * RESEARCH.oxFoodMonth / WEEKS_PER_MONTH, got = Math.min(eat, inputStock(f, 'food', d));
+    if (got > 0) { d.stock.food = (d.stock.food || 0) - got; useInput(f, ent, 'food', got, 'inputs', d); }
+    a.fed = eat > 1e-9 ? got / eat : 1;
+    if (a.fed < 0.999) f.blockers.push(`attelage de la charrue : ${fmt(a.fed * 100)} des vivres des bœufs (la charrue y perd son effet)`);
+    else if (target - a.oxen > 0.5) f.blockers.push(`attelage de la charrue : ${fmt(a.oxen)} bœufs sur ${fmt(target)} (l’effet reste à ${fmt(ploughEffect(f, k, a) * 100)} %)`);
+  }
+}
+// Ce que l'équipement d'un site demande à la bourse en plus des outils : vivres et renouvellement de ses bœufs
+function siteEquipNeeds(f) {
+  const out = [];
+  for (const [k, a] of Object.entries(f.techs || {})) {
+    if (a.oxen === undefined) continue;
+    const short = Math.max(0, oxenTarget(f, k) - a.oxen), food = a.oxen * RESEARCH.oxFoodMonth;
+    if (food > 1e-6) out.push({ g: 'food', flowMonthly: food, T: food / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'inputs' });
+    if (short > 0 || a.oxen > 0) out.push({ g: 'cattle', flowMonthly: a.oxen / (RESEARCH.oxLifeYears * 12) + short / 24, T: Math.min(short, Math.ceil(oxenTarget(f, k) / 16)) + (a.oxen > 0 ? 1 : 0), kind: 'inputs' }); // l'attelage se bâtit en deux ans, par lots d'un seizième : le bœuf coûte 380
+  }
+  return out;
+}
+// Standard du pays : une recherche l'est 7 ans après sa mise au point, ou dès que 70 % des sites de ce type l'ont adoptée (acquis pour toujours)
+const techStandard = k => !!techState(k).standardDay;
+const standardTechs = type => Object.keys(TECHS).filter(k => TECHS[k].type === type && techStandard(k));
+function updateStandards() {
+  let changed = false;
+  for (const k in TECHS) {
+    const T = TECHS[k], t = techState(k);
+    if (t.standardDay || !techDone(k)) continue;
+    const sites = state.facilities.filter(f => f.type === T.type && !f.ruin), share = sites.length ? sites.filter(f => (f.techs || {})[k]).length / sites.length : 0;
+    const old = state.day - techDoneDay(k) >= RESEARCH.standardYears * 365;
+    if (!old && (sites.length < RESEARCH.standardMinSites || share < RESEARCH.standardShare - 1e-9)) continue;
+    t.standardDay = state.day; changed = true;
+    addLog(`Standard : « ${T.name} » entre dans la fiche des ${FACILITIES[T.type].name.toLowerCase()}s neuves (${old ? `${fmt(RESEARCH.standardYears)} ans après sa mise au point` : `${fmt(share * 100)} % des sites l’ont adoptée`}) : un bâtiment neuf l’a d’emblée, à pratique 1, et coûte ${fmt(equipOf(k))} caisses d’outils${equipOxenOf(k) ? ` et ${fmt(equipOxenOf(k))} bœufs` : ''} de plus.`);
+  }
+  if (changed) applyStandards();
+}
+// La fiche d'un bâtiment est sa fiche de base plus les recherches du standard (les outils d'équipement, et les bœufs de la charrue) : PROJECTS[…].materials la porte
+// pour tous les écrans ; un chantier déjà lancé garde la sienne (il en a copié les matériaux)
+function applyStandards() {
+  for (const t in FACILITIES) {
+    const key = facilityTemplate(t), tpl = key && PROJECTS[key];
+    if (!tpl) continue;
+    if (!tpl.baseMaterials) tpl.baseMaterials = { ...tpl.materials };
+    const m = { ...tpl.baseMaterials };
+    for (const k of standardTechs(t)) {
+      if (equipOf(k) > 0) m.tools = (m.tools || 0) + equipOf(k);
+      for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) m[g] = (m[g] || 0) + n;
+    }
+    tpl.materials = m;
+  }
+}
+// Un bâtiment neuf ouvre avec les recherches du standard, à pratique 1
+const adoptStandards = f => { for (const k of standardTechs(f.type)) adoptTech(f, k, true); };
+// Modernisation des sites publics d'une entreprise : un petit chantier par site et par recherche, payé par l'entreprise
 function modernize(type, ids = null) { // ids : les sites d'une ligne de la fiche (lot R14b) ; sans ids, tous les sites de l'entreprise
   const ent = enterpriseFor(type);
-  let n = 0, cost = 0, noForeman = 0; const blocked = [];
+  let n = 0, noForeman = 0, cost = 0, short = null;
   for (const f of publicSites(type).filter(x => !ids || ids.includes(x.id))) {
     if (adoptableTechs(f).length && !canAdopt(f)) { noForeman++; continue; }
     for (const k of adoptableTechs(f)) {
-      const c = adoptCost(f);
-      if (ent.cash < c) return n ? `${fmtP(n)} adoptions faites ; la trésorerie de l’entreprise ne suffit pas pour la suite.` : `Trésorerie de l’entreprise insuffisante (${fmt(c)} par site).`;
-      ent.cash -= c; toHH('wages', c); bookAdd(ent, 'modern', c); cost += c; n++;
-      adoptTech(f, k);
+      const c = modernCost(f, k);
+      if (ent.cash < cost + c) { short = c; break; }
+      const err = startModernization(f, k);
+      if (err) return err;
+      cost += c; n++;
     }
+    if (short !== null) break;
   }
   const why = noForeman ? `${fmtP(noForeman)} site${noForeman > 1 ? 's' : ''} trop petit${noForeman > 1 ? 's' : ''} pour avoir un contremaître (Q) : un site garde sa vieille technique tant qu’il a ${fmt(FOREMAN.free)} ouvriers N ou moins ; il adoptera dès qu’il grandit.` : '';
-  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} modernisation${n > 1 ? 's' : ''} de site (${fmt(cost)}) ; ${fmt(RESEARCH.trainingWeeks)} semaines de formation à −${fmt(RESEARCH.trainingCut * 100)} %, puis rendement à ${fmt(RESEARCH.startYield * 100)} %, et 100 % avec la pratique.${why ? ' ' + why : ''}`);
-  const bl = blocked.length ? `${blocked[0][0].toUpperCase()}${blocked[0].slice(1)}${blocked.length > 1 ? ` (et ${fmt(blocked.length - 1)} autre${blocked.length > 2 ? 's' : ''} site${blocked.length > 2 ? 's' : ''})` : ''}.` : '';
-  return n ? null : why || bl || 'Rien à moderniser.';
+  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} chantier${n > 1 ? 's' : ''} de modernisation lancé${n > 1 ? 's' : ''} (environ ${fmt(cost)} aux prix d’aujourd’hui, payés par l’entreprise) ; ensuite ${fmt(RESEARCH.practiceMonths)} mois d’adaptation, sans jamais produire moins qu’avant.${short !== null ? ' La trésorerie de l’entreprise ne suffit pas pour la suite.' : ''}${why ? ' ' + why : ''}`);
+  if (n) return null;
+  return short !== null ? `Trésorerie de l’entreprise insuffisante (environ ${fmt(short)} par chantier).` : why || 'Rien à moderniser.';
 }
 // Veille technologique d'un ministère : les améliorations dont il a la tutelle (lancement des programmes ici aussi),
 // et ce qui vient d'aboutir ailleurs dans le pays
@@ -343,16 +475,29 @@ function researchRunningTable(keys, showTutelle) {
   return html + '</table>';
 }
 
+// Ce que la recherche demande à un site, en clair (lot V4I-1)
+function equipText(k, short = false) {
+  const n = equipOf(k), ox = equipOxenOf(k);
+  const gear = `${fmt(n)} caisses d’outils${ox ? ` et ${fmt(ox)} bœufs` : ''} par niveau`;
+  if (short) return gear;
+  return `Équipement : ${gear}, achetés à la bourse par le chantier de modernisation (avec ${fmt(RESEARCH.modernMatShare * 100)} % des matériaux de base du bâtiment et ${fmt(RESEARCH.modernCrew.N)} ouvriers N pendant ${fmt(RESEARCH.modernWeeks)} semaines), payé par le propriétaire du site ; ensuite ${fmt(RESEARCH.practiceMonths)} mois d’adaptation (pratique de 0 à 100 %), sans jamais produire moins qu’avant. `
+    + `Les outils d’équipement s’usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an et se rachètent à la bourse.${ox ? ` Chaque bœuf mange ${NUM_FR.format(RESEARCH.oxFoodMonth)} sac de vivres par mois et se renouvelle en ${fmt(RESEARCH.oxLifeYears)} ans (achetés à la bourse) ; sans son troupeau, la charrue ne donne que +${fmt(TECHS[k].effectNoOxen * 100)} %.` : ''}`;
+}
+function standardText(k, sites, adopted) {
+  if (techStandard(k)) return `depuis le ${shortDate(techState(k).standardDay)}`;
+  const share = sites.length ? adopted.length / sites.length : 0;
+  return `le ${shortDate(techDoneDay(k) + RESEARCH.standardYears * 365)}, ou à ${fmt(RESEARCH.standardShare * 100)} % des sites (${fmt(share * 100)} %)`;
+}
 // Améliorations au point : adoption site par site
 function researchDoneTable(keys, showTutelle) {
-  let html = `<table class="grid"><tr><th>Amélioration</th>${showTutelle ? '<th>Tutelle</th>' : ''}<th>Au point le</th><th>Sites</th><th>Rendement</th><th></th></tr>`;
+  let html = `<table class="grid"><tr><th>Amélioration</th>${showTutelle ? '<th>Tutelle</th>' : ''}<th>Au point le</th><th>Sites</th><th>Pratique</th><th>Standard</th><th></th></tr>`;
   for (const k of keys) {
     const T = TECHS[k], sites = state.facilities.filter(f => f.type === T.type && !f.ruin), adopted = sites.filter(f => (f.techs || {})[k]);
     const canAdopt = publicSites(T.type).some(f => !f.ruin && !(f.techs || {})[k]);
     html += `<tr><td><b>${T.name}</b><br><small>${FACILITIES[T.type].name} · ${techEffectText(T.effect)}</small></td>${showTutelle ? `<td>${bureauName(techMinistry(k))}</td>` : ''}`
       + `<td>${shortDate(techDoneDay(k))}</td><td>${fmt(adopted.length)} sur ${fmt(sites.length)}</td>`
-      + `<td>${adopted.length ? adopted.map(f => fmt(f.techs[k].practice * 100) + ' %').join(', ') : '—'}</td>`
-      + `<td>${canAdopt ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau)`, `data-type="${T.type}"`) : ''}</td></tr>`;
+      + `<td>${adopted.length ? adopted.map(f => fmt(f.techs[k].practice * 100) + ' %').join(', ') : '—'}</td><td>${standardText(k, sites, adopted)}</td>`
+      + `<td>${canAdopt ? button('modernize', `Moderniser (un chantier par site : ${equipText(k, true)})`, `data-type="${T.type}"`) : ''}</td></tr>`;
   }
   return html + '</table>';
 }
@@ -390,5 +535,5 @@ function researchHtml(ministry, title = ministry ? 'Veille technologique' : 'Tou
   }
 
   html += '<h3>Au point</h3>' + (done.length ? researchDoneTable(done, showTutelle) : note('Aucune pour l’instant.'));
-  return html + note(`Pas de points de recherche communs : chaque amélioration avance par l’apprentissage (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par son secteur va à la première amélioration disponible) et par un programme, mené par 1 à ${fmt(maxTeams())} équipes, à un rythme normal, urgent ou très urgent : une équipe seule au rythme normal coûte le moins ; plus d’équipes vont plus vite mais coûtent plus au total (elles refont en partie les mêmes essais), l’urgence aussi (heures supplémentaires, prime de stress, achats massifs). Les essais prennent des outils et des biens de consommation aux entrepôts à portée du Bureau de la recherche. Une amélioration au point s’adopte site par site (modernisation, payée par l’entreprise ; les sociétés privées le font d’elles-mêmes) ; son rendement part de ${fmt(RESEARCH.startYield * 100)} % et monte à 100 % en ${fmt(RESEARCH.practiceMonths)} mois d’activité (adaptation au climat tropical).`);
+  return html + note(`Pas de points de recherche communs : chaque amélioration avance par l’apprentissage (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par son secteur va à la première amélioration disponible) et par un programme, mené par 1 à ${fmt(maxTeams())} équipes, à un rythme normal, urgent ou très urgent : une équipe seule au rythme normal coûte le moins ; plus d’équipes vont plus vite mais coûtent plus au total (elles refont en partie les mêmes essais), l’urgence aussi (heures supplémentaires, prime de stress, achats massifs). Les essais prennent des outils et des biens de consommation aux entrepôts à portée du Bureau de la recherche. Une amélioration au point s’adopte site par site : un petit chantier de modernisation (les outils d’équipement de la recherche, ${fmt(RESEARCH.modernMatShare * 100)} % des matériaux de base du bâtiment, ${fmt(RESEARCH.modernCrew.N)} ouvriers N pendant ${fmt(RESEARCH.modernWeeks)} semaines), acheté à la bourse et payé par le propriétaire (l’entreprise pour un site public ; la société pour un site privé, qui s’en charge d’elle-même quand le gain de douze mois dépasse le coût et que sa caisse le permet), puis ${fmt(RESEARCH.practiceMonths)} mois d’adaptation pendant lesquels l’effet monte de 0 à 100 % ; la production du site ne passe jamais sous son niveau d’avant. Les outils d’équipement s’usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an. Une amélioration devient le standard du pays ${fmt(RESEARCH.standardYears)} ans après sa mise au point, ou plus tôt quand ${fmt(RESEARCH.standardShare * 100)} % des sites de son type l’ont adoptée : tout bâtiment neuf lancé ensuite l’a d’emblée, à 100 %, et sa fiche de construction compte ses outils (et les bœufs de la charrue) en plus ; un chantier déjà lancé garde sa fiche.`);
 }

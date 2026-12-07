@@ -225,7 +225,7 @@ function entInvestStatus(t) {
     const opts = publicSites(t).filter(f => { const l = f.level || 1;
       return !f.ruin && l < siteMaxLevel(f) && !landLevelBlock(f, l) && siteHa(f.type, l + 1) - siteHa(f.type, l) <= freeHa(cellOf(f)) + 1e-9
         && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status)); })
-      .map(f => ({ site: f, spec: stoneSpec(tpl.levelSpec, stoneOfFacility(f)), cost: specCost(stoneSpec(tpl.levelSpec, stoneOfFacility(f))),
+      .map(f => ({ site: f, spec: stoneSpec(levelSpecAt(f), stoneOfFacility(f)), cost: specCost(stoneSpec(levelSpecAt(f), stoneOfFacility(f))),
         label: `monter ${facilityName(f)} au niveau ${fmt((f.level || 1) + 1)}`, posts: q => maxOf({ ...f, level: (f.level || 1) + 1 }, q) - maxOf(f, q) }));
     opts.sort((a, b) => a.cost - b.cost); // le niveau le moins cher d'abord
     // tous ses sites sont plafonnés (niveau maximal, gisement, terre, forêt) : elle bâtit un site neuf, là où elle le choisit
@@ -250,7 +250,7 @@ function entInvestStatus(t) {
     const freeQ = Math.max(0, availableLabor(q) - corpsAtWork(q));
     if (added > freeQ) return { ok: false, why: `pas assez d’actifs ${q} libres (${fmtP(freeQ)} pour ${fmtP(added)} postes)` };
   }
-  const spec = stoneSpec(PROJECTS[facilityTemplate(t)].levelSpec, stoneOfFacility(f)); // un niveau, à prix fixe, dans la pierre de sa nature
+  const spec = stoneSpec(levelSpecAt(f), stoneOfFacility(f)); // le prochain niveau, dans la pierre de sa nature
   for (const [m, q] of Object.entries(spec.materials)) {
     const have = physicalStock(m);
     if (have < q) return { ok: false, why: `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays (${qtyLabel(m, have)} pour ${qtyLabel(m, q)})` };
@@ -297,11 +297,11 @@ function entChargesMonth(t) {
 // site neuf ailleurs ; coût, durée, terre, places de chantier, et laquelle revient le moins cher par poste gagné
 function growthCompareText(t, f, gr) {
   const tpl = PROJECTS[facilityTemplate(t)], base = Object.values(FACILITIES[t].max).reduce((s, n) => s + n, 0), lvl = f.level || 1;
-  const lvS = stoneSpec(tpl.levelSpec, stoneOfFacility(f)), extS = stoneSpec(tpl.extensionSpec, stoneOfFacility(f));
+  const lvS = stoneSpec(levelSpecAt(f), stoneOfFacility(f)), extS = stoneSpec(tpl.extensionSpec, stoneOfFacility(f));
   const wk = s => Math.max(1, Math.ceil(specMonths(s) * WEEKS_PER_MONTH - 1e-9)), lv = specCost(lvS), ext = specCost(extS);
   const ha = siteHa(t, lvl + 1) - siteHa(t, lvl), nw = siteBuildCost(t), haNew = siteHa(t, 1);
   const up = gr.kind === 'level'
-    ? { cost: lv, what: 'le niveau', text: `monter ${facilityName(f)} au niveau ${fmt(lvl + 1)} coûte ${fmt(lv)} (${fmt(wk(tpl.levelSpec))} sem.${ha > 1e-9 ? `, ${fmt(ha)} ha de plus` : ''})` }
+    ? { cost: lv, what: 'le niveau', text: `monter ${facilityName(f)} au niveau ${fmt(lvl + 1)} coûte ${fmt(lv)} (${fmt(wk(lvS))} sem.${ha > 1e-9 ? `, ${fmt(ha)} ha de plus` : ''})` }
     : { cost: ext + lv, what: 'l’extension et son premier niveau', text: `le bâtiment de ${facilityName(f)} est plein : une extension (${fmt(BUILDING.extensionPlaces)} niveaux de plus) coûte ${fmt(ext)} (${fmt(wk(tpl.extensionSpec))} sem.), puis ${fmt(lv)} par niveau` };
   const perUp = up.cost / (base * EXPAND.perLevel), perNew = nw / base;
   return `Pour grandir : ${up.text} ; un site neuf ailleurs coûte ${fmt(nw)} (${fmt(wk(tpl))} sem.${haNew > 1e-9 ? `, ${fmt(haNew)} ha` : ''}, une case de plus, et il se bâtit en parallèle). `
@@ -314,14 +314,15 @@ function expansionCandidates(t) {
   if (!tpl) return [];
   const out = [], exts = [], gain = EXPAND.perLevel;
   for (const f of publicSites(t).filter(x => !x.ruin && fxS('publicLevels', true))) {
-    const lvlCost = specCost(stoneSpec(tpl.levelSpec, stoneOfFacility(f))), extCost = specCost(stoneSpec(tpl.extensionSpec, stoneOfFacility(f))); // la pierre de sa nature
+    const lvlCost = specCost(stoneSpec(levelSpecAt(f), stoneOfFacility(f))), extCost = specCost(stoneSpec(tpl.extensionSpec, stoneOfFacility(f))); // la pierre de sa nature
     let lvl = f.level || 1, freeLeft = freeHa(cellOf(f)); // sans gisement, le niveau maximal n'est borné que par la terre libre
     // (la terre libre de la case, ou pour une forêt ou une palmeraie, sans emprise, la terre qui la nourrit : landLevelBlock)
     for (let guard = 0; guard < 100 && lvl < siteMaxLevel(f) && !landLevelBlock(f, lvl); guard++) { // garde technique : jamais de boucle sans fin
       const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl);
       if (extra > freeLeft + 1e-9) break; // plus de terre libre sur la case : s'arrête ici, comme createExpansion
       freeLeft -= extra;
-      out.push({ kind: 'expand', facilityId: f.id, cost: lvlCost, perCap: lvlCost / gain });
+      const lc = specCost(stoneSpec(levelSpecAt(f, lvl + 1), stoneOfFacility(f))); // le niveau lvl + 1 à son prix
+      out.push({ kind: 'expand', facilityId: f.id, cost: lc, perCap: lc / gain });
       lvl++;
     }
     if ((f.level || 1) >= buildingSize(f) && nextGrowth(f).kind === 'extension') exts.push({ kind: 'extension', facilityId: f.id, cost: extCost, perCap: (extCost + lvlCost) / gain });

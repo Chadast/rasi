@@ -699,9 +699,14 @@ function completeProject(p) {
     const f = facilityById(p.facilityId);
     if (f) { f.ext = (f.ext || 0) + 1; addLog(`${facilityName(f)} : extension bâtie, ${fmt(buildingSize(f))} niveaux possibles.`); }
   }
-  if (p.type === 'expand' && p.facilityId && !p.extension) {
+  if (p.type === 'expand' && p.facilityId && p.techKey) { // lot V4I-1 : la modernisation finie, l'équipement est en place et l'adaptation commence
+    const f = facilityById(p.facilityId);
+    if (f && !f.ruin && !(f.techs || {})[p.techKey]) { adoptTech(f, p.techKey); addLog(`${facilityName(f)} : modernisation achevée (${TECHS[p.techKey].name.toLowerCase()}) ; l’effet monte de 0 à 100 % en ${fmt(RESEARCH.practiceMonths)} mois d’activité, sans jamais produire moins qu’avant.`); }
+  }
+  if (p.type === 'expand' && p.facilityId && !p.extension && !p.techKey) {
     const f = facilityById(p.facilityId);
     if (f && (f.firm || p.entType)) for (const q in f.wanted) if (q !== 'Q') f.wanted[q] = maxOf({ ...f, level: (f.level || 1) + 1 }, q); // la société (ou l'entreprise) embauche aux nouveaux postes
+    if (f) for (const [k, a] of Object.entries(f.techs || {})) { a.equip = (a.equip || 0) + equipOf(k); if (a.oxen !== undefined) a.oxen += equipOxenOf(k); } // lot V4I-1 : l'équipement du niveau de plus (dans le chantier)
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
   if (p.private && p.type === 'expand' && p.privateFunding) settlePrivateExpansionFinance(p); // les fonds non dépensés se libèrent, le crédit inutilisé retourne à l'épargne

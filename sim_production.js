@@ -36,10 +36,11 @@ const foremenFollow = f => FACILITIES[f.type].max.Q === undefined && !f.firm && 
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
 // Postes d'un site à un niveau donné, avant le plafond de la terre
 // Lot BV4-6 : les recherches de main-d'œuvre divisent les postes N du site par leur facteur (laborFactor, au rendement de la pratique) ;
-// la production par ouvrier est multipliée d'autant (techEffects). Un demi-poste s'arrondit vers le bas (55 ÷ 2 = 27).
+// la production par ouvrier est multipliée d'autant (techEffects). Lot V4I-1 : un demi-poste s'arrondit vers le haut (55 ÷ 2 = 28), pour que la production
+// du site ne passe jamais sous son niveau d'avant pendant l'adaptation.
 const rawPosts = (f, q, lvl = f.level || 1) => {
   const n = Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * (lvl - 1)));
-  return q === 'N' && n > 0 ? Math.max(1, Math.round(n / laborFactor(f) - 1e-6)) : n;
+  return q === 'N' && n > 0 ? Math.max(1, Math.ceil(n / laborFactor(f) - 1e-6)) : n;
 };
 // Un site sans emprise (forêt, palmeraie) est borné par la terre de sa case : la palmeraie par ses cueilleurs possibles, la forêt
 // par les bûcherons qu'elle nourrit durablement (rotation de 30 ans) ; les sites d'une même case se partagent la terre
@@ -78,6 +79,17 @@ const whBuildingSize = w => WAREHOUSE_EXPAND.maxLevel + BUILDING.extensionPlaces
 // Un chantier (matériaux et travail) : son coût aux prix de la Société nationale et aux salaires, sa durée minimale en mois
 const specCost = s => Object.entries(s.materials).reduce((t, [m, q]) => t + q * sndPrice(m), 0) + Object.entries(s.labor).reduce((t, [q, l]) => t + l.monthMen * WAGES[q], 0);
 const specMonths = s => Math.max(0, ...Object.values(s.labor).map(l => l.monthMen / Math.max(1, l.max)));
+// Lot V4I-1 (point 5) : le niveau n d'un site de production coûte la fiche d'un niveau × 1,1^(n − 10) à partir du niveau 10 (1,6 au niveau 15, 2,6 au 20, 4,3 au 25) ;
+// un seul calcul pour le chantier, les choix d'investissement, les textes, la valeur de reprise et l'amortissement. L'extension et les entrepôts ne changent pas.
+const levelCostFactor = n => Math.pow(1 + BUILDING.levelCostStep, Math.max(0, n - BUILDING.levelCostFrom));
+function levelSpecAt(f, n = (f.level || 1) + 1) { // la fiche (avant conversion en pierre) du niveau n du site f
+  const t = PROJECTS[facilityTemplate(f.type)].levelSpec, k = levelCostFactor(n);
+  if (k === 1) return t;
+  const labor = JSON.parse(JSON.stringify(t.labor));
+  for (const q in labor) labor[q].monthMen *= k; // plus de travail pour la même équipe : la durée monte du même facteur
+  return { ...t, materials: Object.fromEntries(Object.entries(t.materials).map(([g, v]) => [g, v * k])), labor };
+}
+const levelsCostOf = (f, upTo = f.level || 1, c = null) => { let t = 0; for (let n = 2; n <= upTo; n++) { const s = levelSpecAt(f, n); t += specCost(c ? stoneSpec(s, c) : s); } return t; }; // ce que les niveaux 2 à upTo ont coûté
 const cloneSpec = s => ({ materials: { ...s.materials }, labor: JSON.parse(JSON.stringify(s.labor)) });
 // La pierre suit la nature du chantier, jamais le lieu : un bâtiment (ateliers, entrepôts) se bâtit en briques, une infrastructure
 // (ports, quais, docks, routes) en calcaire. Les chantiers sont écrits en calcaire, converti à valeur égale au prix mondial.
@@ -112,7 +124,17 @@ function nextGrowth(f) {
   { const why = landLevelBlock(f, lvl); if (why) return { why }; }
   { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return { why: `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.` }; }
   if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, stoneOfFacility(f)), name: `Extension : ${facilityName(f)} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
-  return { kind: 'level', base: tpl.levelSpec, spec: stoneSpec(tpl.levelSpec, stoneOfFacility(f)), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
+  const lvSpec = levelSpecAt(f, lvl + 1);
+  return { kind: 'level', base: lvSpec, spec: withEquip(f, stoneSpec(lvSpec, stoneOfFacility(f))), name: `Agrandissement : ${facilityName(f)} (niveau ${fmt(lvl + 1)})` };
+}
+// Lot V4I-1 : un niveau de plus porte l'équipement de ses recherches adoptées (les outils, et les bœufs de la charrue)
+function withEquip(f, spec) {
+  const s = cloneSpec(spec);
+  for (const k of Object.keys(f.techs || {})) {
+    if (equipOf(k) > 0) s.materials.tools = (s.materials.tools || 0) + equipOf(k);
+    for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) s.materials[g] = (s.materials[g] || 0) + n;
+  }
+  return s;
 }
 function warehouseGrowth(w) {
   const lvl = whLevel(w), size = whBuildingSize(w), tpl = PROJECTS.warehouse, docks = isPortDepot(w);
@@ -195,6 +217,7 @@ function openFacility(p, type) {
   const shared = state.facilities.some(o => o.depotId === d.id);
   if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
   state.facilities.push(f);
+  adoptStandards(f); // lot V4I-1 : les recherches du standard du pays, à pratique 1
   const comp = siteHa(type) * fxA('compensationPerHa'); // régime foncier (Intérieur) : indemnité aux cultivateurs, par hectare d'emprise
   if (comp > 0) { if (p.firmId) { const x = firmById(p.firmId); x.cash -= comp; toHH('profits', comp, 'compensation'); } else state.pendingOther += comp;
     addLog(`${facilityName(f)} : ${fmt(comp)} d’indemnités versées aux occupants des terres.`); }
@@ -339,7 +362,7 @@ function siteRoomUnits(f, d, def, og) {
 function siteCapex(f) {
   const tpl = PROJECTS[facilityTemplate(f.type)];
   if (!tpl || !tpl.materials) return 0;
-  return specCost(tpl) + Math.max(0, (f.level || 1) - 1) * (tpl.levelSpec && tpl.levelSpec.materials ? specCost(tpl.levelSpec) : 0);
+  return specCost(tpl) + (tpl.levelSpec && tpl.levelSpec.materials ? levelsCostOf(f) : 0);
 }
 const siteAmortWeek = f => siteCapex(f) / (ACCOUNTING.siteLifeYears * WEEKS_PER_YEAR);
 // Ce qu'un site a coûté et produit sur ses semaines relevées (f.ucHist, 8 semaines) ; null sans relevé
@@ -466,12 +489,14 @@ function produce() {
     else if (f.cashIdle) f.blockers.push('caisse insuffisante : une part des ouvriers est au chômage technique (non payés, postes gardés)');
     // Outils : chaque ouvrier en use un peu ; sans outils sur le site, le rendement baisse
     const crew = Object.values(f.workers).reduce((s, n) => s + n, 0);
-    const wear = crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH;
+    oxenWeek(f, ent, d); // lot V4I-1 : l'attelage de la charrue (bœufs arrivés, renouvelés, nourris)
+    const wear = crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH; // l'usure par ouvrier seule fait baisser le rendement
     const toolsUsed = Math.min(wear, inputStock(f, 'tools', d));
     d.stock.tools = (d.stock.tools || 0) - toolsUsed;
     useInput(f, ent, 'tools', toolsUsed, 'wear', d); // les outils payés par contrat à la bourse
     const toolFactor = wear > 0 && toolsUsed < wear - 1e-9 ? ENTERPRISE.noToolsOutput + (1 - ENTERPRISE.noToolsOutput) * toolsUsed / wear : 1;
     if (toolFactor < 1) f.blockers.push(`outils usés : rendement à ${fmt(toolFactor * 100)} %`);
+    equipWeek(f, ent, d); // lot V4I-1 : l'usure de l'équipement (10 % par an) ne touche que l'effet des recherches
     // Le site n'a qu'un petit stockage : plein, il attend que les charrettes de l'entrepôt viennent chercher
     // Place pour la production : dans un entrepôt, celle qu'il accorde à la production (au port, sa part : le reste attend
     // les navires). Sur un site, son stockage, où un atelier libère la place de ses intrants (seul compte ce qu'il ajoute en
@@ -484,10 +509,9 @@ function produce() {
       : `${store} : la production attend que le stock se vende à la bourse`);
     let out, potential = 0; // potential : ce que les ouvriers d'un site primaire auraient produit sans stock plein, quota, repos ni forêt épuisée
     const tk = techEffects(f);
-    const passing = healthFactorFor(f) * trainingFactor(f); // causes passagères (avec les outils manquants plus bas) : le coût normal les écarte
+    const passing = healthFactorFor(f); // causes passagères (avec les outils manquants plus bas) : le coût normal les écarte
     tk.output *= leaderFactor(ent) * passing * foremanFactor(f); // lot R6 : l'encadrement joue comme les autres facteurs
     if (unsupervised(f) > 0) f.blockers.push(`${fmtP(unsupervised(f))} ouvriers N sans contremaître au-delà de ${fmt(FOREMAN.free)} : production −${fmt(Math.min(FOREMAN.floor, FOREMAN.lossPerN * unsupervised(f)) * 100)} %`);
-    if (trainingFactor(f) < 1) f.blockers.push(`formation des ouvriers (modernisation) : production −${fmt(RESEARCH.trainingCut * 100)} % jusqu’au ${shortDate(trainingUntil(f))}`);
     if (isWorkshop(def)) {
       // Transformation : par équipe type, dans la limite du plus rare des intrants disponibles sur place
       const crews = crewsOf(def, f.workers);

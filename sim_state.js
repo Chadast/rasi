@@ -123,6 +123,7 @@ function newGame(seed = MAP.seed) {
   state.foundings = Object.fromEntries(Object.entries(FOUNDING.core).map(([id, w]) => [id, { day: w * 7, done: false }]));
   state.journal = [];
   state.founding = null;
+  applyStandards(); // lot V4I-1 : la fiche des bâtiments sans standard (une partie chargée avant a pu garder le standard de la sienne)
   commissionShips();
   foundStartWarehouses(); // lot V4E-2 : le port à 5 niveaux et les entrepôts de départ des centrales et de la Société (vestiges de la base arrière)
   addLog(`La commission a affrété ${fmt(state.ships.filter(commissionShip).length)} navires : ils mouillent devant le port avec les matériaux de ${FOUNDING.commission.map(t => PROJECTS[t].name.toLowerCase()).join(', ')}. Chaque chantier recevra ce qu’il demande, débarqué sur le quai.`);

@@ -97,7 +97,7 @@ function techStamp(k) {
     + `<svg viewBox="0 0 60 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${STAMP_ART[T.type] || '<circle cx="30" cy="32" r="14"/>'}</g></svg>`
     + `<span class="tech-name">${T.name}</span><span class="tech-state">${label}</span>${doing ? bar(Math.min(1, t.points / T.effort), fmtP(Math.min(1, t.points / T.effort) * 100) + ' %') : ''}</button>`
     + `<small class="tech-effect">${techEffectText(T.effect)}</small>`
-    + `<small class="tech-adopt">${done ? (sites.length ? `${fmt(adopted.length)} site${adopted.length > 1 ? 's' : ''} sur ${fmt(sites.length)}` : 'aucun site') : 'pas encore au point'}</small>`
+    + `<small class="tech-adopt">${done ? (sites.length ? `${fmt(adopted.length)} site${adopted.length > 1 ? 's' : ''} sur ${fmt(sites.length)}` : 'aucun site') + (techStandard(k) ? ' · standard du pays' : '') : 'pas encore au point'}</small>`
     + links.map(l => `<small class="warn">demande : ${linkWaitText(l)} ${button('goto', 'voir', `data-id="research" data-sec="Arbres" data-sub="${esc(RESEARCH_TREES[l.to].sector)}" data-tree="${l.to}" class="small"`)}</small>`).join('')
     + (others.length ? `<small class="warn">attend : ${others.join(', ')}</small>` : '') + '</div>';
 }
@@ -122,10 +122,11 @@ function techAdoptionHtml(k) {
   if (!techDone(k)) return '';
   const sites = state.facilities.filter(f => f.type === T.type && !f.ruin);
   if (!sites.length) return `<p><b>Adoption</b> : aucun ${FACILITIES[T.type].name.toLowerCase()} pour l’instant.</p>`;
-  let html = '<h5>Adoption site par site</h5><table class="grid"><tr><th>Site</th><th>État</th><th>Rendement</th></tr>';
+  let html = `<h5>Adoption site par site</h5><p><small>${equipText(k)}</small></p><table class="grid"><tr><th>Site</th><th>État</th><th>Pratique</th></tr>`;
   for (const f of sites) {
     const a = (f.techs || {})[k];
-    html += `<tr><td>${esc(facilityName(f))}</td><td>${a ? `adoptée le ${shortDate(a.since)}` : canAdopt(f) ? 'pas encore adoptée' : 'pas encore adoptée (ni Q ni T sur le site)'}</td><td>${a ? fmt(a.practice * 100) + ' %' : '—'}</td></tr>`;
+    const mp = modernProject(f, k);
+    html += `<tr><td>${esc(facilityName(f))}</td><td>${a ? `adoptée le ${shortDate(a.since)}` : mp ? `chantier de modernisation à ${fmt(mp.progress * 100)} %` : canAdopt(f) ? 'pas encore adoptée' : 'pas encore adoptée (ni Q ni T sur le site)'}</td><td>${a ? fmt(a.practice * 100) + ' %' : '—'}</td></tr>`;
   }
   return html + `</table><p>${modernizeAction(T.type, k)}</p>`;
 }
@@ -164,7 +165,7 @@ function programOptions(k, canStart) {
 // Le bouton de modernisation d'un type de site (rien s'il n'y a rien à adopter)
 function modernizeAction(type, k = null) {
   const any = publicSites(type).some(f => !f.ruin && adoptableTechs(f).some(j => !k || j === k));
-  return any ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
+  return any ? button('modernize', `Moderniser (un chantier par site ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
 }
 // Le choix d'un programme : nombre d'équipes et rythme (chaque option avec sa durée et son coût), et le bouton de lancement
 const rsChoice = k => { const f = (ui.rs || {})[k] || {};

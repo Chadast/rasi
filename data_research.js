@@ -13,7 +13,7 @@ const RESEARCH_STAGES = [
 // Pas de points communs : chaque amélioration avance par l'apprentissage (la production cumulée de son secteur) et par des
 // programmes de recherche lancés par le ministère de la Recherche, avec 1, 2 ou 3 équipes et un rythme (choix fondateurs revus, lot 2).
 // effort : en monnaie, au rythme normal (months) ; output : production par ouvrier ; inputs : intrants par unité produite.
-// Une amélioration acquise s'adopte site par site (modernisation) ; son rendement part de 70 % et monte à 100 % avec la pratique.
+// Une amélioration acquise s'adopte site par site (modernisation : un petit chantier, puis 6 mois de pratique de 0 à 100 %).
 // Patch 2, lot 5 : ces techniques existent ailleurs en 1860, mais les adapter à Rasi (climat, sols, bêtes de trait, matériaux
 // locaux) demande des spécialistes, des essais ratés et plusieurs années. La recherche mobilise des gens et coûte cher.
 const RESEARCH = {
@@ -38,12 +38,19 @@ const RESEARCH = {
   monthsFactor: 2,        // rythme normal : 2 fois sa durée de base (6 à 18 mois deviennent 12 à 36)
   programTeam: { D: 1, T: 2, N: 4 }, // une équipe : 1 diplômé, 2 techniciens et 4 ouvriers, pris sur les actifs libres, payés par le Trésor ;
                           // il travaille avec les équipes qu'on peut pourvoir, et se met en pause s'il n'en pourvoit aucune
-  adoptCost: 500,         // modernisation d'un site, par niveau du site (payée par son entreprise)
-  trainingWeeks: 4,       // à l'adoption, 4 semaines de formation des ouvriers…
-  trainingCut: 0.25,      // … pendant lesquelles le site produit 25 % de moins
   adoptNeeds: ['T', 'Q'], // pour adopter, le site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
-  startYield: 0.5,        // rendement d'une amélioration à l'adoption (50 % de l'effet), puis 100 % après 12 mois d'activité
-  practiceMonths: 12,     // mois d'activité pour atteindre 100 %
+  // Lot V4I-1 : moderniser un site = un petit chantier (les outils d'équipement de la recherche, un dixième des matériaux de base du bâtiment,
+  // une petite équipe), payé par le propriétaire, puis une adaptation : la pratique va de 0 à 1 en practiceMonths mois d'activité.
+  // Plus de paiement aux artisans, plus de formation à −25 %, plus de départ à 50 % : la production ne descend jamais sous son niveau d'avant.
+  practiceMonths: 6,      // mois d'activité pour que la pratique aille de 0 à 100 % après le chantier
+  modernMatShare: 0.1,    // le chantier de modernisation : 10 % des matériaux de base de la fiche du bâtiment
+  modernCrew: { N: 4 },   // … et 4 N …
+  modernWeeks: 2,         // … pendant 2 semaines
+  equipWearYear: 0.1,     // usure de l'équipement : 10 % des outils d'équipement du site par an (s'ajoute à l'usure par ouvrier), rachetés à la bourse
+  standardYears: 7,       // une recherche devient le standard du pays 7 ans après sa mise au point…
+  standardShare: 0.7, standardMinSites: 5,     // … ou plus tôt quand 70 % des sites de ce type l'ont adoptée : tout bâtiment neuf l'a alors, à pratique 1
+  oxFoodMonth: 0.2,       // une charrue attelée : chaque bœuf mange 0,2 sac de vivres par mois (acheté à la bourse)
+  oxLifeYears: 8,         // … et se renouvelle en 8 ans (1/8 du troupeau de trait par an, acheté à la bourse)
 };
 const TECHS = {
   axes:        { type: 'logging', tree: 'BOI-02', stage: 2,   name: 'Haches et coins de qualité', description: 'Des haches d’acier trempé et des coins de fer au lieu des outils de traite : l’abattage va plus vite et les manches cassent moins.', effect: { output: 0.15 }, effort: 1500, months: 6 },
@@ -53,7 +60,7 @@ const TECHS = {
   blasting:    { type: 'quarry', tree: 'CAR-01', stage: 2,    name: 'Poudre de mine', description: 'La poudre noire fend le banc de calcaire en gros blocs au lieu du pic et de la masse : beaucoup plus de pierre par journée.', effect: { output: 0.25 }, effort: 2500, months: 9 },
   winches:     { type: 'quarry', tree: 'CAR-01', stage: 3,    name: 'Treuils et plans inclinés', description: 'Des treuils à bras et des plans inclinés remontent les blocs du fond de la carrière : on exploite plus profond sans perdre d’hommes au portage.', effect: { output: 0.2 }, effort: 3000, months: 12, requires: ['blasting'] },
   seeds:       { type: 'farm', tree: 'CUL-01', stage: 2,      name: 'Semences adaptées au climat', description: 'Des variétés de céréales et de tubercules choisies pour la saison des pluies et la chaleur, sélectionnées sur les parcelles d’essai.', effect: { output: 0.15 }, effort: 2000, months: 12 },
-  plough:      { type: 'farm', tree: 'CUL-01', stage: 3,      name: 'Charrue attelée', description: 'Une charrue tirée par des bœufs remplace la houe : un homme retourne bien plus de terre dans la journée.', effect: { output: 0.25 }, effort: 3500, months: 18, requires: ['seeds'] },
+  plough:      { type: 'farm', tree: 'CUL-01', stage: 3,      name: 'Charrue attelée', description: 'Une charrue tirée par des bœufs remplace la houe : un homme retourne bien plus de terre dans la journée. Le site s’équipe de charrues (outils) et d’un troupeau de trait, nourri de vivres et renouvelé en 8 ans, le tout acheté à la bourse.', effect: { output: 0.4 }, effectNoOxen: 0.25, equipGoods: { cattle: 6 }, effort: 3500, months: 18, requires: ['seeds'] },
   fallow:      { type: 'farm', tree: 'CUL-01', stage: 4,      name: 'Rotation et jachère', description: 'Les cultures tournent d’une année à l’autre et une partie des champs se repose : la terre s’épuise moins vite.', effect: { output: 0.1 }, effort: 2500, months: 12, requires: ['plough'] },
   cottonNets:  { type: 'fishery', tree: 'PEC-01', stage: 2,   name: 'Filets de coton', description: 'Des filets de coton tressé, plus légers et plus grands que les filets de fibres : plus de poisson par sortie.', effect: { output: 0.2 }, effort: 1200, months: 6 },
   sailCanoe:   { type: 'fishery', tree: 'PEC-01', stage: 4,   name: 'Pirogue à voile', description: 'Une voile sur la pirogue : on va plus loin au large, plus vite, et on rentre avec la brise.', effect: { output: 0.25 }, effort: 2500, months: 12, requires: ['cottonNets'] },
@@ -253,6 +260,34 @@ addTech('ashLye', 'soapworks', 'PAL-03', 2, 'Lessive de cendres réglée', 'La l
 addTech('moldedSoap', 'soapworks', 'PAL-03', 7, 'Pains moulés et séchés sur claies', 'Le savon est coulé en pains dans des moules puis séché sur des claies : la découpe va bien plus vite.', { output: 0.1 });
 // Adapter une technique à Rasi : effort × 4, rythme normal × 2 (RESEARCH.effortFactor, RESEARCH.monthsFactor)
 for (const T of Object.values(TECHS)) { T.effort *= RESEARCH.effortFactor; T.months *= RESEARCH.monthsFactor; }
+
+// ---------- Lot V4I-1 : l'équipement de chaque recherche ----------
+// equip : caisses d'outils (le bien « outils », aucun bien nouveau) que la recherche demande par niveau de site : à la modernisation (chantier),
+// à la construction d'un bâtiment neuf quand elle est le standard du pays, puis 10 % d'usure par an. Valeurs écrites en dur : 3 mois du gain mensuel
+// de la recherche (au prix d'import, pour un niveau à effectif maximal) ÷ 25 (le prix d'une caisse) ; paliers 2 à 5 plafonnés à la valeur de la fiche
+// de construction du bâtiment ÷ 25 ; paliers 6 à 10 sans plafond. Le calcul est techEquipCalc() (sim_research.js) ; la charrue : 30 caisses et 6 bœufs.
+const TECH_EQUIP = {
+  axes: 13, oxSkidding: 17, silviculture: 9, crosscutSaw: 9, blasting: 18, winches: 14, seeds: 40, plough: 30, fallow: 27, cottonNets: 43,
+  sailCanoe: 48, screwPress: 306, clarifying: 122, temperedSaws: 37, cuttingPlan: 11, coveredKilns: 14, brickKilns: 43, bellows: 11, roasting: 38,
+  dies: 34, scrap: 5, moulds: 29, palmHarvest: 29, palmCare: 29, palmSelect: 29, palmNursery: 15, palmPlantation: 44, palmAgronomy: 29,
+  palmMech: 120, palmIntensive: 44, palmAgro: 144, millPrep: 64, millPress: 307, millResidues: 2, millIntegrated: 565, millComplex: 277,
+  soapCraft: 9, soapFormula: 7, soapKettles: 5, soapSemi: 13, soapMech: 18, soapSupply: 1, soapIndustry: 18, fishCrews: 22, fishPro: 32,
+  mineWorks: 35, bloomIron: 69, forgeCast: 27, continuousKiln: 9, farmTools: 95, manure: 40, varieties: 54, threshing: 80, smallHydraulics: 40,
+  farmBlocks: 99, herdPasture: 24, herdWater: 24, herdCare: 18, herdRotation: 36, herdBreeding: 18, herdVaccine: 27, herdReserves: 52, herdLots: 18,
+  herdRanching: 36, milkRoutine: 24, milkShelters: 12, milkClean: 12, milkSupplements: 10, milkSelect: 36, milkRations: 50, milkDairy: 12,
+  milkCross: 36, milkHerd: 24, meatYard: 131, meatKnives: 155, meatHoists: 155, meatOffal: 131, meatPen: 131, meatInspect: 66, meatLine: 262,
+  meatSalt: 66, meatOrganized: 197, beachSeine: 32, seaCanoes: 32, freshFish: 22, fishCalendar: 22, fishFleet: 22, forestCare: 4, seedTrees: 4,
+  forestNursery: 4, forestInventory: 9, fastTrees: 14, fireBreaks: 9, lineRegen: 29, forestPlan: 9, skidTracks: 9, fellingTools: 9, logWinches: 40,
+  timberSlides: 9, fellingCrews: 9, lightRail: 30, sawTrestles: 37, sawSharpening: 24, fixedSizes: 12, logHandling: 24, frameSaw: 49, airDrying: 12,
+  sawShop: 37, driedWood: 7, kilnControl: 22, bigKilns: 32, kilnBattery: 32, charFines: 3, metalKilns: 32, retorts: 10, quarryBenches: 11,
+  steelBars: 7, quarryRails: 11, hammerDrilling: 11, quarryCranes: 7, measuredBlasting: 7, quarryPlan: 7, clayAuger: 4, clayShovels: 6,
+  clayDrainage: 4, clayBarrows: 6, clayBenches: 4, clayWeathering: 4, clayRails: 6, clayMill: 6, clayPlan: 4, coveredDrying: 14, tableMoulding: 22,
+  pugMill: 22, kilnSetting: 3, brickPress: 29, openDryers: 14, brickSorting: 4, brickFlow: 22, mineTimbering: 17, mineShafts: 26, oreSorting: 17,
+  mineDrilling: 26, mineRails: 26, mineDrainage: 17, mineAir: 17, minePlan: 17, tallShaft: 41, mannerBlast: 8, brickShaft: 32, tiltHammer: 8,
+  richSlag: 4, hotBlast: 49, foundryPlan: 5, tempering: 17, tiltForge: 34, standardPatterns: 25, footGrinding: 17, toolShop: 25, toolSeries: 27,
+  fruitStripper: 184, fruitDigester: 53, settlingTanks: 122, ashLye: 1, moldedSoap: 3,
+};
+for (const k in TECHS) TECHS[k].equip = TECH_EQUIP[k] ?? 0;
 
 // ---------- Arbres de recherche (lot R7) ----------
 // Un arbre est une filière de procédés dont les stades se font dans l'ordre (arbres actifs seulement : ceux de l'archive ChatGPT

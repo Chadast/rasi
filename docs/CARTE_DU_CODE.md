@@ -303,7 +303,7 @@ Déclarations : `privateProjects`, `selfBuilt`, `privateStats`, `payProject`, `f
 
 Sections : Recherche (phase 5).
 
-Déclarations : `R_`, `techState`, `techDone`, `techsOfStage`, `stageDone`, `stageBefore`, `blockingLinks`, `techWaiting`, `techAvailable`, `techMinistry`, `techLeft`, `learnsNow`, `techEffectText`, `techEffects`, `practiceTechs`, `nominalWeeks`, `maxTeams`, `paceOf`, `trialsWeek`, … (51 au total).
+Déclarations : `R_`, `techState`, `techDone`, `techsOfStage`, `stageDone`, `stageBefore`, `blockingLinks`, `techWaiting`, `techAvailable`, `techMinistry`, `techLeft`, `learnsNow`, `techEffectText`, `techEffects`, `ploughEffect`, `practiceTechs`, `nominalWeeks`, `maxTeams`, `paceOf`, `trialsWeek`, … ; lot V4I-1 : `techGainMonth`, `techEquipCalc`, `modernSpec`, `modernCost`, `startModernization`, `adoptTech`, `oxenWeek`, `siteEquipNeeds`, `siteToolWearMonth`, `updateStandards`, `applyStandards`, `adoptStandards`, `modernize` (plus de 70 au total).
 
 ### `sim_prospection.js` (180 lignes)
 

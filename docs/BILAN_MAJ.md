@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 07/12/2026 — Moderniser un site est un petit chantier d’outils payé par son propriétaire, puis 6 mois d’adaptation sans jamais produire moins qu’avant ; la charrue demande 6 bœufs ; une recherche devient le standard après 7 ans ou à 70 % des sites (bâtiments neufs plus chers mais à 100 %) ; l’équipement s’use de 10 % par an ; à partir du niveau 10, chaque niveau coûte 10 % de plus que le précédent.
 - 07/12/2026 — Une centrale de ville sans entrepôt travaille en flux tendu (stock visé = une semaine, pas de réserve) ; sa ligne de la Bourse le dit.
 - 07/12/2026 — Nettoyage : une fonction morte de la bourse (`takeFromSeller`) retirée ; la partie jouée est identique.
 - 07/12/2026 — Une autorité portuaire par port (caisse, droits de quai, liquidations) ; quais et entrepôts se bâtissent sur la caisse de leur propriétaire, le Trésor avance si elle manque ; l’entrepôt quitte le catalogue de l’État.
