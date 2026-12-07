@@ -145,7 +145,11 @@ function demandSpecs(f) {
     }
     if (def.special === 'ranch' && f.herdOrder && !f.herdOrder.arrived) out.push({ g: 'cattle', flowMonthly: f.herdOrder.qty, T: f.herdOrder.qty, kind: 'inputs' }); // lot V4-B6 : le cheptel de départ
     const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
-    if (crew > 0 || siteEquipTools(f) > 0) { const flow = siteToolWearMonth(f, crew); out.push({ g: 'tools', flowMonthly: flow, T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'wear' }); }
+    if (crew > 0 || siteEquipTools(f) > 0) { // lot V4I-1 : les outils des ouvriers d'abord ; ceux de l'équipement ne sont demandés que quand la réserve des ouvriers est faite (sinon ils les privent de leurs outils)
+      const wk = siteToolWearMonth(f, crew) - equipWearMonth(f), ok = wk <= 0 || inputStock(f, 'tools', null) + contractIncoming(f, 'tools') >= wk / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks - 1e-9;
+      const flow = ok ? siteToolWearMonth(f, crew) : wk;
+      if (flow > 0) out.push({ g: 'tools', flowMonthly: flow, T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'wear' });
+    }
     out.push(...siteEquipNeeds(f)); // lot V4I-1 : vivres et renouvellement des bœufs de la charrue
   }
   c.map.set(f, out);
