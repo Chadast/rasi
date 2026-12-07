@@ -34,7 +34,7 @@ function payProject(p, cost) {
     }
   } else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; bookAdd(e, 'capex', cost); }
   else if (p.ownerPay === 'snd') { state.snd.cash -= cost; bookAdd(state.snd, 'capex', cost); } // un entrepôt bâti ou agrandi par son propriétaire : la Société…
-  else if (p.ownerPay) { const e = centralAcct(p.ownerPay, p.ownerPay); e.cash -= cost; } // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
+  else if (p.ownerPay) ownerAcctOf(p.ownerPay).cash -= cost; // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
   else flow('stateBuys', cost);
 }
 

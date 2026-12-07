@@ -129,7 +129,8 @@ function expandPort(P, kind = 'wood') {
   const d = depotById(P.depotId), type = kind === 'stone' ? 'port' : kind === 'wild' ? 'wildQuay' : 'jetty', tpl = PROJECTS[type];
   if (portQuays(P) >= quayLimit(P)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(P))} au plus).`;
   if (state.projects.some(p => ['port', 'jetty', 'wildQuay'].includes(p.type) && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status))) return 'Un quai est déjà en chantier ici.';
-  const p = newProjectRecord({ type, name: `${tpl.name} : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
+  const p = newProjectRecord({ type, name: `${tpl.name} : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y, ownerPay: 'port:' + P.depotId, // le quai se bâtit sur la caisse de l'autorité portuaire
+
     materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
   state.projects.push(p);
   const err = launchProject(p);
@@ -143,7 +144,7 @@ function equipPort(P, cat) {
   if (!(portQuays(P) - portWild(P))) return 'Il faut un quai en bois ou en pierre avant de l’équiper (un quai sauvage ne s’équipe pas).';
   if (!(P.cats || []).some(x => !x)) return 'Tous les quais de ce port sont équipés.';
   if (quayGearBusy(P)) return 'Un équipement est déjà en chantier ici.';
-  const p = newProjectRecord({ type: 'quayGear', gear: cat, name: `${tpl.name} (${c.name.toLowerCase()}) : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
+  const p = newProjectRecord({ type: 'quayGear', gear: cat, ownerPay: 'port:' + P.depotId, name: `${tpl.name} (${c.name.toLowerCase()}) : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
     materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
   state.projects.push(p);
   const err = launchProject(p);
@@ -154,7 +155,8 @@ function equipPort(P, cat) {
 function expandWarehouse(w) {
   if (postByDepot(w)) return 'Un poste juxtaposé s’agrandit depuis la table des routes (Commerce).';
   if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de cet entrepôt est déjà en cours.';
-  const p = newProjectRecord(warehouseGrowthRecord(w)); // un niveau à prix fixe, ou une extension de 5 places si le bâtiment est plein
+  const key = warehouseOwnerKey(w);
+  const p = newProjectRecord({ ...warehouseGrowthRecord(w), ...(key ? { ownerPay: key } : {}) }); // l'agrandissement est payé par le propriétaire de l'entrepôt (l'État ne bâtit plus d'entrepôt) ; un niveau à prix fixe, ou une extension de 5 places si le bâtiment est plein
   state.projects.push(p);
   const err = launchProject(p);
   if (err) { state.projects = state.projects.filter(x => x !== p); return err; }

@@ -243,7 +243,7 @@ const PROJECTS = {
     name: 'Entrepôt',
     ministry: 'transport',
     description: 'Entrepôt intermédiaire, n’importe où à terre : il reçoit la production voisine, sert les chantiers, camps et ateliers de son rayon, se réapprovisionne auprès des autres entrepôts selon ses réserves, et a sa propre flotte de charrettes.',
-    site: 'land', repeatable: true,
+    site: 'land', repeatable: true, hidden: true, // l'État ne bâtit plus d'entrepôt : chaque propriétaire bâtit le sien sur sa caisse
     materials: { sawnWood: 40, limestone: 30, tools: 5 },
     labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },
     effect: { warehouse: true },

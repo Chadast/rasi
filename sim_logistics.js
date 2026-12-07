@@ -47,6 +47,22 @@ function setQuays(P, n) { P.quays = n; P.wild = Math.min(P.wild || 0, n); const 
 const quayCats = P => (P.cats || []).filter(Boolean);
 const quayGearBusy = P => { const d = depotById(P.depotId); return state.projects.some(p => p.type === 'quayGear' && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status)); };
 function quayBonus(P, c) { const n = quayCats(P).filter(x => x === c).length, r = P.unloadTPerWeek > 0 ? quayCapacity(P) / P.unloadTPerWeek : 0; return n * QUAY.tPerWeek * QUAY_CATS[c].gain * r; }
+// L'autorité portuaire : une personne morale par port, avec sa caisse (compte 'port:<dépôt>'). Elle encaisse le déchargement, les droits d'attente et les liquidations,
+// rembourse au Trésor (qui emploie les dockers) leur coût et lui reverse ce qui dépasse sa réserve ; elle bâtit ses quais et ses entrepôts sur sa caisse (à découvert, le Trésor
+// lui avance, remboursé sur ses droits). La cargaison de l'État ne lui paie rien (l'État se la paie à lui-même).
+const portAcct = P => centralAcct('port:' + P.depotId, 'Autorité portuaire de ' + ((depotById(P.depotId) || {}).name || 'port'));
+const quayStaffWeek = P => { const w = portWild(P), reg = portQuays(P) - w; return (reg * (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) + w * QUAY.wildStaff.N * WAGES.N + quayCats(P).reduce((t, c) => t + QUAY_CATS[c].N * WAGES.N, 0)) / WEEKS_PER_MONTH; };
+function portDue(P, fee, owner) { if (owner === 'state') { flow('quay', fee); flow('quayState', fee); } else portAcct(P).cash += fee; }
+function portAuthWeek() {
+  for (const P of allPorts()) {
+    const a = centralState().accts['port:' + P.depotId];
+    if (!a || a.advance > 0) continue; // d'abord rembourser l'avance du Trésor (centralesWeek)
+    const wage = quayStaffWeek(P), pay = Math.min(Math.max(0, a.cash), wage);
+    if (pay > 0) { a.cash -= pay; flow('quay', pay); }
+    const extra = Math.max(0, a.cash - PORT_FEES.authKeepWeeks * wage);
+    if (extra > 0) { a.cash -= extra; flow('quay', extra); }
+  }
+}
 // Le droit de déchargement : le coût d'un docker (un chef de quai et douze dockers pour 150 t) plus 10 %, payé par le propriétaire de la marchandise
 const quayFeePerT = P => {
   const w = P && portQuays(P) ? portWild(P) : 0, reg = P && portQuays(P) ? portQuays(P) - w : 1; // sans quai : le tarif d'un quai ordinaire
@@ -460,7 +476,7 @@ function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
     }
     from.stock[g] -= q;
     if (sea) { quayLeft[qd] -= q * unitT; state.quayLoaded[qd] = (state.quayLoaded[qd] || 0) + q * unitT; }
-    else if (post) post.tWeek = (post.tWeek || 0) + q * unitT; // le poste dédouane aussi ce qui sort
+    else if (post) { post.tWeek = (post.tWeek || 0) + q * unitT; postCharge(partner, q * unitT, 'exp'); } // le poste dédouane aussi ce qui sort, facturé à la centrale d'export
     parts.push({ from, qty: q });
     left -= q;
   }
@@ -706,6 +722,7 @@ function recordSndDelay(s) {
 }
 // 2. Les navires arrivés mouillent devant le port
 function advanceShips() {
+  postsWeek(); portAuthWeek();
   for (const P of Object.values(state.posts || {})) { P.last = { t: P.tWeek || 0, jam: P.jam || 0 }; P.tWeek = 0; P.heads = 0; P.jam = 0; } // le débit du poste se compte par semaine
   for (const s of state.ships) {
     if (s.status === 'order' && state.day >= s.orderUntil) s.status = 'sea'; // la commande est passée : le navire chargé repart (R1b)
@@ -718,6 +735,7 @@ function advanceShips() {
         const t = s.qty * GOODS[s.good].tons, h = s.good === 'cattle' ? s.qty : 0;
         if (P.tWeek > 0 && (P.tWeek + t > postCapT(P) + 1e-9 || P.heads + h > POSTS.cattlePerLevel * P.level)) { P.jam = (P.jam || 0) + t; continue; }
         P.tWeek += t; P.heads += h;
+        postCharge(s.route, t, s.owner === 'snd' || s.forTraders ? 'snd' : s.owner); // dédouanement
       }
       if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
       else if (s.forTraders) tradersReceive(s, s.qty);
@@ -840,7 +858,7 @@ function anchorageWeek() {
 function portHoldWeek() {
   const H = state.portHold = state.portHold || {};
   const seen = new Set();
-  for (const P of allPorts()) for (const z of centralSites()) {
+  for (const P of [...allPorts(), ...Object.values(state.posts || {})]) for (const z of centralSites()) {
     if (z.depotId !== P.depotId) continue;
     const acct = centralAcctOf(z), d = depotById(P.depotId);
     for (const g in z.paid) {
@@ -853,7 +871,7 @@ function portHoldWeek() {
       const w = Math.floor((state.day - H[k].since) / 7) - PORT_FEES.storageFreeWeeks;
       if (w > 0) { // une semaine de droit
         const fee = q * GOODS[g].tons * PORT_FEES.storagePerTWeek;
-        entCost(acct, 'transport', fee); flow('quay', fee); H[k].fees += fee;
+        entCost(acct, 'transport', fee); holdSink(P.depotId, fee); H[k].fees += fee;
         state.portFees = (state.portFees || 0) + fee;
       }
       if (state.day - H[k].since >= PORT_FEES.liquidateWeeks * 7) { // saisie et liquidation
@@ -861,7 +879,7 @@ function portHoldWeek() {
         const taken = Math.min(q, d.stock[g] || 0);
         if (taken > 0.01) {
           const pay = taken * marketPrice(g) * PORT_FEES.liquidateShare;
-          state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); flow('quay', pay);
+          state.snd.cash -= pay; sndReceive(g, taken, marketPrice(g) * PORT_FEES.liquidateShare); holdSink(P.depotId, pay);
           z.paid[g] = Math.max(0, z.paid[g] - taken); z.paidCost[g] = (z.paidCost[g] || 0) * (z.paid[g] / q);
           state.portLiquidated = (state.portLiquidated || 0) + pay;
           addLog(`Au port de ${d.name}, ${cargo(g, taken)} laissés plus de ${fmt(PORT_FEES.liquidateWeeks)} semaines à ${z.name || 'une centrale'} sont saisis et vendus à la Société à ${fmt(PORT_FEES.liquidateShare * 100)} % du prix du marché : ${fmt(pay)} reviennent au port, le propriétaire ne touche rien.`);
@@ -895,8 +913,7 @@ function unloadAt(P) {
       if (viaQuay) pax -= n;
       else {
         slow -= n; cap -= n * g.tons;
-        flow('quay', n * g.tons * quayFeePerT(P));
-        if (s.owner === 'state') flow('quayState', n * g.tons * quayFeePerT(P));
+        portDue(P, n * g.tons * quayFeePerT(P), s.owner);
       }
       arrive(g.migrants, n, cellOf(port), s);
       if (s.qty <= 1e-6) { s.status = 'done'; addLog(`Le navire ${s.name} a fini de décharger.`); }
@@ -920,8 +937,7 @@ function unloadAt(P) {
     if (stored) room -= n * g.tons;
     // Droit de quai, payé par le propriétaire de la cargaison (l'État se le paie à lui-même)
     const fee = n * g.tons * quayFeePerT(P); // lot V4-L1 : coût des dockers plus 10 %
-    flow('quay', fee);
-    if (s.owner === 'state') flow('quayState', fee);
+    portDue(P, fee, s.owner);
     if (s.owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); } // la Société paie son droit de quai
     if (s.owner === 'private') state.traders.cash -= fee; // les commerçants paient le leur
     if (s.owner === 'snt') { state.snt.cash -= fee; bookAdd(state.snt, 'quay', fee); } // la société de transport aussi (ses charrettes)

@@ -316,7 +316,8 @@ function households() {
   const milkEqT = (K1.got.milk || 0) * HOUSEHOLDS.milkFoodKgPerLitre / 1000;
   const F2 = shop(['food', 'fish'], food - F1.spent - M1.spent - O1.spent - K1.spent, { food: Math.max(0, wantT - tOf('fish', F1.got.fish || 0) - tOf('meat', M1.got.meat || 0) - tOf('palmOil', O1.got.palmOil || 0) - milkEqT) }, true, 'food');
   const F = { spent: F1.spent + M1.spent + O1.spent + K1.spent + F2.spent, got: { food: F2.got.food || 0, fish: (F1.got.fish || 0) + (F2.got.fish || 0), meat: M1.got.meat || 0, milk: K1.got.milk || 0, palmOil: O1.got.palmOil || 0 } };
-  const farmT = tOf('food', F.got.food || 0), fishT = tOf('fish', F.got.fish || 0), meatT = tOf('meat', F.got.meat || 0), oilT = tOf('palmOil', F.got.palmOil || 0), indepT = 0, importT = 0;
+  const farmT = tOf('food', F.got.food || 0), fishT = tOf('fish', F.got.fish || 0), meatT = tOf('meat', F.got.meat || 0), oilT = tOf('palmOil', F.got.palmOil || 0), indepT = tOf('food', state.indepSold || 0), importT = 0;
+  state.indepSold = 0;
   const unspentFood = Math.max(0, food - F.spent);
   savings += unspentFood; // vivres introuvables : l'argent reste
   traderSales += F.spent;
@@ -331,8 +332,7 @@ function households() {
   gflow('food', 'indep', qOf('food', kindT));
   gflow('food', 'households', qOf('food', kindT) + (F.got.food || 0));
   // L'indépendant non vendu : sa famille le mange ou le garde (rien ne disparaît en monnaie)
-  state.indepSurplus = 0;
-  const indepPaid = { food: 0 };
+  const indepPaid = { food: 0 }; // le surplus des indépendants qui reste (state.indepSurplus) est vendu aux commerçants de vivres (merchantWeek) ; l'invendu, la famille le mange ou le garde
   // Énergie : bois de chauffe chez les marchands de bois ; à défaut, ramassé et vendu par les indépendants
   const E = shop(['rawWood'], energy, null, false, 'materials');
   const regieT = E.got.rawWood || 0;

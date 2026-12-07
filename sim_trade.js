@@ -65,6 +65,26 @@ const borderDepot = (r = null) => { const P = r && postOf(r); return P ? depotBy
 const postOpen = r => !!postOf(r) && tradeAccord(r) && (r !== 'aarin' || aarinOpen());
 const routeOpen = r => ROUTES[r].mode === 'sea' || (r === 'irin' ? !!borderDepot() && (!ROUTES.irin.transit || (!!activeTransit() && (activeTransit().via !== 'aarin' || aarinOpen()))) : postOpen(r));
 const postCapT = P => POSTS.tPerLevel * P.level;
+// Le poste est une entité publique à caisse (compte 'post:<pays>' des centrales) : son personnel (1 Q et 4 N par niveau) est payé sur sa caisse (à découvert, le Trésor avance) ;
+// il facture le dédouanement au coût du personnel plus 10 % (à la tonne, au débit plein) au propriétaire de la marchandise, et encaisse les droits d'attente et les liquidations
+const postAcct = k => centralAcct('post:' + k, 'Poste juxtaposé de ' + BORDER_COUNTRIES[k].name);
+const postStaffWeek = P => P.level * (WAGES.Q * POSTS.staff.Q + WAGES.N * POSTS.staff.N) / WEEKS_PER_MONTH;
+const postFeePerT = P => postStaffWeek(P) * (1 + POSTS.margin) / postCapT(P);
+function postsWeek() {
+  for (const k in state.posts || {}) { const P = state.posts[k], w = postStaffWeek(P); postAcct(k).cash -= w; toHH('wages', w); P.wages = w; }
+}
+// Le dédouanement d'une cargaison (tonnes) : facturé à son propriétaire, encaissé par le poste ; rend le montant
+function postCharge(k, tons, owner) {
+  const P = postOf(k), fee = P ? tons * postFeePerT(P) : 0;
+  if (!(fee > 0)) return 0;
+  if (owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); }
+  else if (owner === 'exp') entCost(centralAcct('exp', CENTRALES.expName), 'transport', fee);
+  else return 0; // les autres propriétaires (commission, commerçants en direct) ne paient pas encore
+  postAcct(k).cash += fee; P.fees = (P.fees || 0) + fee;
+  return fee;
+}
+// Ce que le port encaisse (droits d'attente, liquidation) : le Trésor ; au poste juxtaposé, sa caisse
+const holdSink = (depotId, amount) => { const k = postByDepot({ id: depotId }), P = allPorts().find(x => x.depotId === depotId); if (k) postAcct(k).cash += amount; else if (P) portAcct(P).cash += amount; else flow('quay', amount); };
 const postRoomT = P => Math.max(0, postCapT(P) - (P.tWeek || 0));
 const entryDepot = (r, d = null) => ROUTES[r].mode === 'sea' ? (d ? depotById(nearestPort(d, importPorts()).depotId) : portDepot()) : borderDepot(r);
 // Le poste frontière (ou l'avant-poste) qui fait face à un pays : sa case, que le poste juxtaposé partage

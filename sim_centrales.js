@@ -274,20 +274,26 @@ function ensureVilleWarehouse(m) {
   if (err) { state.projects = state.projects.filter(x => x !== p); return; }
   addLog(`La centrale de ville de ${marketName(m)} fait bâtir son entrepôt (sur sa caisse).`);
 }
+// Le compte qui paie ce qu'un propriétaire fait bâtir : une centrale ('cap', 'exp', 'ville', 'reserve'), la Société ('snd') ou l'autorité d'un port ('port:<dépôt>').
+// Sa caisse paie ; à découvert, sa tutelle avance (le Trésor : centralCover, ou l'avance de la Société), remboursée sur ses recettes
+const ownerAcctOf = key => key.startsWith('port:') ? portAcct(allPorts().find(P => P.depotId === Number(key.slice(5))) || { depotId: Number(key.slice(5)) })
+  : centralAcct(key, { cap: CENTRALES.capName, exp: CENTRALES.expName, ville: CENTRALES.villeName, reserve: 'Réserve stratégique' }[key] || key);
+const warehouseOwnerKey = d => { const o = whOwner(d); return o === 'port' ? (allPorts().some(P => P.depotId === d.id) ? 'port:' + d.id : null) : ['cap', 'exp', 'ville', 'reserve', 'snd'].includes(o) ? o : null; };
 // L'agrandissement des entrepôts à propriétaire (centrales, y compris de ville, Société, réserve) : plein à 80 % pendant 8 semaines de suite,
 // le propriétaire en fait agrandir un niveau, à ses frais (sa caisse ; à découvert, le Trésor lui avance)
 function warehousesGrowWeek() {
   for (const d of state.depots) {
-    if (!d.warehouse || d.demolished || isPortDepot(d) || !['cap', 'exp', 'reserve', 'ville', 'snd'].includes(whOwner(d))) continue;
+    const key = d.warehouse && !d.demolished ? warehouseOwnerKey(d) : null;
+    if (!key) continue;
     d.fillWeeks = stockTons(d) / Math.max(1, capacityOf(d)) >= WAREHOUSE_EXPAND.growFill ? (d.fillWeeks || 0) + 1 : 0;
     if (d.fillWeeks < WAREHOUSE_EXPAND.growWeeks) continue;
     if (state.projects.some(p => p.type === 'expand' && p.warehouseId === d.id && ['active', 'queued', 'planned'].includes(p.status))) continue;
     d.fillWeeks = 0; // en cas de refus, on retente dans 8 semaines
-    const p = newProjectRecord({ ...warehouseGrowthRecord(d), ownerPay: whOwner(d) });
+    const p = newProjectRecord({ ...warehouseGrowthRecord(d), ownerPay: key });
     state.projects.push(p);
     const err = launchProject(p);
     if (err) { state.projects = state.projects.filter(x => x !== p); continue; }
-    addLog(`${d.name} (${WH_OWNER_NAME[whOwner(d)]}) est plein à ${fmt(WAREHOUSE_EXPAND.growFill * 100)} % depuis ${fmt(WAREHOUSE_EXPAND.growWeeks)} semaines : son propriétaire le fait agrandir.`);
+    addLog(`${d.name} (${WH_OWNER_NAME[whOwner(d)] || 'autorité portuaire'}) est plein à ${fmt(WAREHOUSE_EXPAND.growFill * 100)} % depuis ${fmt(WAREHOUSE_EXPAND.growWeeks)} semaines : son propriétaire le fait agrandir.`);
   }
 }
 function villeSpecs() {

@@ -169,7 +169,7 @@ const QUAY_CATS = {
 const quayCatOf = g => Object.keys(QUAY_CATS).find(c => QUAY_CATS[c].goods.includes(g)) || null;
 // Un quai décharge au coût de ses dockers plus 10 % (la marge de toute société publique) ; une marchandise laissée au port (hors la Société, dont il est l'entrepôt de départ)
 // paie un droit de stationnement après 2 semaines libres ; passé 6 mois, elle est saisie et liquidée au port à 50 % du prix du marché (le produit revient au port).
-const PORT_FEES = { margin: 0.10, storageFreeWeeks: 2, storagePerTWeek: 0.5, liquidateWeeks: 26, liquidateShare: 0.5 };
+const PORT_FEES = { authKeepWeeks: 26, margin: 0.10, storageFreeWeeks: 2, storagePerTWeek: 0.5, liquidateWeeks: 26, liquidateShare: 0.5 };
 // Fret selon le port d'arrivée : un port proche du côté d'où vient le navire paie moins de fret et attend moins
 // (côté de la carte par route maritime ; jusqu'à ±15 % de fret, une semaine de plus pour le côté opposé)
 const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west', far: 'south' };
@@ -202,7 +202,7 @@ const CART_TARIFF = { roundTrip: 2, handlingDays: 0.5, wear: 0.1 };
 // Entrepôts : capacité de stockage (t). Les charrettes sont rattachées à un entrepôt : elles partent de lui ou viennent à lui.
 // Poste juxtaposé (commerce terrestre avec Agba, Aarin, Miji ; conception du 6 décembre 2026) : un par pays, de 1 à 5 niveaux ;
 // par niveau, 50 t par semaine dédouanées (entrées et sorties), 200 têtes de bétail, 100 t d'entrepôt de transit
-const POSTS = { tPerLevel: 50, cattlePerLevel: 200, transitTPerLevel: 100, maxLevel: 5,
+const POSTS = { staff: { Q: 1, N: 4 }, margin: 0.10, tPerLevel: 50, cattlePerLevel: 200, transitTPerLevel: 100, maxLevel: 5,
   expand: { materials: { sawnWood: 20, limestone: 10, tools: 4 }, labor: { N: { monthMen: 6, max: 4 }, Q: { monthMen: 2, max: 1 } } } };
 const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 // Stockage d'un site de production sans entrepôt sur sa case : plein, la production s'arrête jusqu'à la collecte
