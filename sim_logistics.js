@@ -104,9 +104,9 @@ const warehouses = () => state.depots.filter(d => d.warehouse);
 // Lot V4E : chaque entrepôt a un propriétaire (d.owner) et lui seul y met et y prend. « cap » : la centrale d'achat public (à la capitale) ; « exp » : la centrale
 // d'export ; « reserve » : la réserve nationale ; « snd » : la Société de distribution (importation) ; « port » et « border » : zones de transit (le port et le poste
 // frontière ne sont le stock de personne, sauf celui de la Société tant qu'elle n'a aucun autre entrepôt). Un site de producteur, un chantier ont leur propre dépôt.
-const WH_PRIVATE = ['cap', 'exp', 'reserve'];
+const WH_PRIVATE = ['cap', 'exp', 'reserve', 'ville'];
 const whOwner = d => d.owner || (portAt(d) ? 'port' : state.border && state.border.depotId === d.id ? 'border' : 'snd');
-const WH_OWNER_NAME = { cap: 'la centrale d’achat public', exp: 'la centrale d’export', reserve: 'la réserve nationale', snd: 'la Société de distribution', port: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt', border: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt' };
+const WH_OWNER_NAME = { cap: 'la centrale d’achat public', exp: 'la centrale d’export', ville: 'la centrale de ville', reserve: 'la réserve nationale', snd: 'la Société de distribution', port: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt', border: 'zone de transit : le stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt' };
 // Attribution d'un entrepôt neuf (hors port et poste frontière) : le premier bâti à la capitale (son district) est celui de la centrale d'achat public ; les autres, à la Société
 function assignWarehouseOwner(d) {
   if (d.owner || portAt(d) || (state.border && state.border.depotId === d.id)) return;

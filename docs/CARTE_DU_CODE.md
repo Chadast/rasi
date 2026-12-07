@@ -80,7 +80,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_production.js` | 376 | production locale : sites en régie, ateliers et intrants, tampons, forêts, emprises, production hebdomadaire. |
 | `sim_enterprises.js` | 744 | entreprises publiques : comptes, dividendes, investissement et expansion, répartition annuelle, rapports et comptes annuels, journal de caisse. |
 | `sim_bourse.js` | 370 | bourse de district (lot V4A-1a) : stock par établissement (`siteOwn`, `useInput`, `inputStock`), annonces d'offre et de demande, appariement, contrats, livraison et paiement à l'arrivée, avances du Trésor, migration 52 ; étape `bourseWeek`. |
-| `sim_centrales.js` | 245 | centrales de la bourse (lot V4A-1c) : centrale d’achat public et centrale d’export (sites à numéro négatif, caisses, demandes, livraisons, ventes à l’export, dividende), migration 53. |
+| `sim_centrales.js` | 245 | centrales de la bourse (lot V4A-1c) et centrales d’achat de ville (lot V4-CV : `villeSpecs`, `villeOrder`, `villeSupply`) : centrale d’achat public et centrale d’export (sites à numéro négatif, caisses, demandes, livraisons, ventes à l’export, dividende), migration 53. |
 | `sim_private.js` | 354 | secteur privé : investisseurs, chantiers privés, sociétés, faillites et friches. |
 | `sim_reserve.js` | 150 | réserve stratégique nationale (lot R8) : stock à part, achats au marché, déblocage en cas de rupture ou de famine, pertes de stockage. |
 | `sim_research.js` | 397 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |

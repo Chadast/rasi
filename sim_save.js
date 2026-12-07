@@ -340,7 +340,18 @@ function migrateImportsV4E2() {
   addLog('Importations : la Société de distribution n’importe plus sur la prévision de ses ventes ; elle importe le déficit d’un bien produit dans le pays quand le spread de la bourse dépasse le seuil depuis ' + fmt(SPREAD.importAfterWeeks) + ' semaines, et un flux régulier pour un bien que personne ne produit'
     + (reserveState().agency ? ' ; la réserve stratégique vend et achète selon ce spread' : '') + (made.length ? ' ; vestiges de l’ancienne base arrière : ' + [made.includes('docks') ? 'le port passe à 5 niveaux' : '', made.includes('cap') ? 'la centrale d’achat public' : '', made.includes('exp') ? 'la centrale d’export' : '', made.includes('snd') ? 'la Société de distribution' : ''].filter(Boolean).join(', ').replace(/^le port passe à 5 niveaux, /, 'le port passe à 5 niveaux ; entrepôt de départ pour : ') + '.' : '.'));
 }
-const SAVE_VERSION = 56; // à augmenter quand la forme de l'état change
+// Lot V4-CV : les centrales d'achat de ville. Les commerçants lui passent leurs ordres et n'achètent plus aux producteurs ni à la Société ; leur stock reste le leur.
+// Une centrale s'ouvre par marché qui a des commerçants (dès la semaine suivante) ; la première ville reçoit l'entrepôt de la base arrière.
+function migrateVilleV4CV() {
+  state.centrales = state.centrales || { accts: {}, sites: [] };
+  delete state.merchProd; delete state.merchSnd; if (state.snd) delete state.snd.missedWeek;
+  const ms = Object.values(state.markets || {}).filter(m => merchantsWithPlace(m).length).sort((a, b) => (isCapital(marketCell(b)) ? 1 : 0) - (isCapital(marketCell(a)) ? 1 : 0));
+  const had = villeWarehouses().length;
+  if (ms.length) villeDepotFor(ms[0]);
+  addLog(ms.length ? `Centrales de ville : ${fmt(ms.length)} centrale${ms.length > 1 ? 's' : ''} d’achat de ville s’ouvre${ms.length > 1 ? 'nt' : ''} (une par marché de commerçants) ; les commerçants lui passent leurs ordres et n’achètent plus aux producteurs ni à la Société hors de la bourse, leur stock reste le leur`
+    + (!had && villeWarehouses().length ? ` ; la première ville reçoit l’entrepôt de la base arrière (${villeWarehouses()[0].name}).` : '.') : 'Centrales de ville : aucune ne s’ouvre, il n’y a pas encore de commerçant ; elles s’ouvriront avec le premier.');
+}
+const SAVE_VERSION = 57; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -421,6 +432,7 @@ function applyState(s) {
   if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
   if (fromVersion < 48) migrateRecsDedupBV48(); // lot BV4-8 : une recommandation par sujet
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur
+  if (fromVersion < 57) migrateVilleV4CV(); // lot V4-CV : les centrales d'achat de ville (la dernière : elle lit les marchés)
   hover = selected = null;
   ui.project = null;
   cancelPick();

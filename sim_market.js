@@ -239,7 +239,7 @@ function createMerchants(cash, stock) {
   }
 }
 // Suivi des échanges par marché et par bien, par semaine : demande, ventes, demande non satisfaite, recettes (tradeWeek) ;
-// et le réassort des commerçants : demandé, reçu, acheté aux producteurs, acheté à la Société, non obtenu, transmis à la prévision (supplyWeek)
+// et le réassort des commerçants : demandé, reçu de la centrale de ville, non obtenu (supplyWeek)
 function recordMarketTrade(m, g, demand, sold, revenue) {
   if (!(demand > 0) && !(sold > 0)) return;
   m.tradeWeek = m.tradeWeek || {};
@@ -258,12 +258,10 @@ function marketSupplyPeriod(m, g, field, weeks = 4) {
   return total;
 }
 // Licence de commerçant : le droit d'avoir sa place de marché (droit d'entrée de MERCHANTS.license). Tant qu'il n'est pas négociant (lot R12),
-// un commerçant achète à la Société nationale et aux producteurs ; il ne demande aucune licence d'importation. Un bien compte dans la demande
+// un commerçant achète à la centrale d'achat de sa ville ; il ne demande aucune licence d'importation. Un bien compte dans la demande
 // non servie s'il est disponible : en stock à la Société, invendu chez un producteur du pays, ou importable par la Société sur la prévision des commerçants.
 const importableGood = g => !GOODS[g].localOnly && !GOODS[g].exportOnly && !GOODS[g].well && !DISTRIBUTION.noForecastImport.includes(g) && !!bestRoute(g);
-// Lot V4E : un commerçant achète à un producteur sur ses sites (le stock du producteur est chez lui) et à la Société dans les entrepôts de distribution de celle-ci,
-// polyvalents ou dédiés au bien (jamais la collecte)
-const merchantWarehouses = g => sndWarehouses().filter(w => whAccepts(w, g, 'reserve'));
+// Lot V4-CV : un commerçant ne s'approvisionne plus qu'auprès de la centrale d'achat de sa ville (sim_centrales.js), qui achète à la bourse
 const producerOffer = g => {
   if (GOODS[g].well) return 0;
   const owned = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
@@ -274,30 +272,8 @@ const localSupply = g => (state.snd.stock[g] || 0) > 0.01 || producerOffer(g) > 
 const unservedCounts = (m, g) => localSupply(g) || importableGood(g);
 // Transport du dépôt jusqu'au marché, au tarif des charrettes (le dépôt le plus proche)
 function haulCostPerT(m) {
-  const c = marketCell(m), w = byDistanceFrom(c, sndWarehouses())[0];
+  const c = marketCell(m), z = villeSiteOf(m), w = z ? depotById(z.depotId) : byDistanceFrom(c, sndWarehouses())[0]; // lot V4-CV : du dépôt de la centrale de ville
   return w ? kmBetween(w, c) * LAND.costPerTonKm : 0;
-}
-// Achat chez un producteur, payé par le commerçant : le stock sort d'un entrepôt qui vend aux commerçants (merchantWarehouses)
-function merchantBuyFromProducers(x, g, qty) {
-  let got = 0;
-  for (const ent of sellersOf(g)) {
-    if (got >= qty - 1e-9) break;
-    const can = Math.min(qty - got, x.cash / Math.max(1e-9, marketPrice(g)));
-    got += buyFromSeller(ent, g, can, x);
-  }
-  return got;
-}
-function merchantBuyFromSnd(x, g, qty) {
-  const unit = sndPrice(g);
-  const k = Math.min(qty, state.snd.stock[g] || 0, x.cash / Math.max(1e-9, unit));
-  if (k <= 1e-9) return 0;
-  // Le stock de la Société sort de ses entrepôts (le plus proche du port d'abord)
-  let left = k;
-  for (const w of byDistanceFrom(portDepot(), sndWarehouses())) { const t = Math.min(left, freeStock(w, g)); if (t > 0) { w.stock[g] -= t; left -= t; } if (left <= 1e-9) break; }
-  const got = k - left;
-  x.cash -= sndSell(g, got);
-  (state.merchSnd = state.merchSnd || {})[g] = (state.merchSnd[g] || 0) + got; // lot V4E-2 : la demande des commerçants servie par la Société
-  return got;
 }
 function addToStock(x, g, q, unitCost) {
   if (q <= 1e-9) return;
@@ -306,7 +282,7 @@ function addToStock(x, g, q, unitCost) {
   x.stock[g] = had + q;
 }
 // La semaine d'un commerçant : place, vendeurs, son salaire, réassort, transport, prix
-function merchantWeek(x, m, orders) {
+function merchantWeek(x, m) {
   // 1. La place (au district dont le territoire contient le marché, sinon au Trésor)
   const rent = (x.shops + x.depots) * MARKET.placeRentWeek;
   if (x.cash >= rent) {
@@ -346,24 +322,11 @@ function merchantWeek(x, m, orders) {
     let want = Math.max(0, Math.max(demand * wk, seed) - Math.max(0, x.stock[g] || 0));
     if (!PRIO.includes(g)) want = Math.min(want, room / GOODS[g].tons);
     if (want <= 1e-6) continue;
-    // Le surplus des indépendants (vivres), puis les producteurs, puis la Société nationale
-    let got = 0, value = 0, indepBought = 0;
-    if (g === 'food' && state.indepSurplus > 1e-6) {
-      const k = Math.min(want, state.indepSurplus, x.cash / Math.max(1e-9, marketPrice('food')));
-      state.indepSurplus -= k; x.cash -= k * marketPrice('food'); toHH('indep', k * marketPrice('food'));
-      got += k; value += k * marketPrice('food'); indepBought += k;
-      gflow('food', 'indep', k);
-    }
-    const p = merchantBuyFromProducers(x, g, want - got); got += p; (state.merchProd = state.merchProd || {})[g] = (state.merchProd[g] || 0) + p; /* lot V4E-2 : l'offre des producteurs aux commerçants, hors bourse */ value += p * marketPrice(g);
-    const s = merchantBuyFromSnd(x, g, want - got); got += s; value += s * sndPrice(g);
-    const sm = (m.supplyWeek = m.supplyWeek || {})[g] = (m.supplyWeek || {})[g] || { requested: 0, delivered: 0, producers: 0, distribution: 0, unfilled: 0, signalSnd: 0 };
-    sm.requested += want; sm.delivered += got; sm.producers += p + indepBought; sm.distribution += s; sm.unfilled += Math.max(0, want - got);
-    if (got < want - 1e-6 && x.cash < (want - got) * Math.min(marketPrice(g), sndPrice(g)) && servableGood(g)) cashLimited = true;
-    // Ce qui manque vraiment (pas l'amorce), ramené à la semaine : la Société le saura. (C'est un stock visé sur plusieurs
-    // semaines ; compté tel quel comme une demande hebdomadaire, il faisait surimporter la Société.)
-    const signalSnd = Math.max(0, Math.min(want, demand * wk) - got) / Math.max(1, wk);
-    sm.signalSnd += signalSnd;
-    orders[g] = (orders[g] || 0) + signalSnd;
+    // Lot V4-CV : son ordre va à la centrale de sa ville, qui livre clés en main au coût rendu plus 2 % ; plus aucun achat hors de la bourse
+    const z = villeSiteOf(m), buy = z ? villeOrder(z, x, g, want) : { q: 0, value: 0 }, got = buy.q, value = buy.value;
+    const sm = (m.supplyWeek = m.supplyWeek || {})[g] = (m.supplyWeek || {})[g] || { requested: 0, delivered: 0, unfilled: 0 };
+    sm.requested += want; sm.delivered += got; sm.unfilled += Math.max(0, want - got);
+    if (got < want - 1e-6 && x.cash < (want - got) * villeUnitPrice(z, g) && servableGood(g)) cashLimited = true;
     // 4. Le transport du dépôt jusqu'au marché, au tarif des charrettes
     const tr = Math.min(Math.max(0, x.cash), got * GOODS[g].tons * haul);
     x.cash -= tr; toHH('profits', tr, 'services');
@@ -481,10 +444,7 @@ function merchantsWeek() {
     allocatePlaces(m);
   }
   // La semaine de chaque commerçant
-  const orders = {};
-  for (const x of state.merchants) { const m = state.markets[x.market]; if (m && x.shops + x.depots > 0) merchantWeek(x, m, orders); }
-  // Les commandes groupées : ce qui a manqué aux commerçants entre dans la prévision de la Société nationale (ils n'importent pas)
-  state.snd.missedWeek = orders;
+  for (const x of state.merchants) { const m = state.markets[x.market]; if (m && x.shops + x.depots > 0) merchantWeek(x, m); }
   sndForecastImports();
   // Négociants : fonction en pause (MERCHANTS.negociants, lot R12) ; sinon le patrimoine atteint la valeur d'une ferme privée neuve et de son fonds de roulement
   const th = MERCHANTS.negociants ? negociantThreshold() : Infinity;

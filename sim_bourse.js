@@ -147,7 +147,7 @@ function takeFromSeller(ent, g, qty) {
 // négative (prix de vente de son bien, moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique :
 // 2 fois le prix du bien ; la centrale d'achat public : la parité import (le Trésor paie) ; la centrale d'export a un prix fixe (le prix du contrat moins sa marge).
 function bidBound(f, g) {
-  if (f.acct) return f.kind === 'exp' ? ((f.bids && f.bids[g]) || marketPrice(g)) : importParity(g);
+  if (f.acct) return f.kind === 'exp' ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : importParity(g); // lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
   const p = marketPrice(g);
   if (!f.firm) return p * BOURSE.publicBidFactor;
   const def = FACILITIES[f.type], per = g === 'tools' ? null : inputsOf(def)[g], S = siteCostSummary(f);
@@ -338,7 +338,7 @@ function bourseWeek() {
     if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
       const want = ((a.f.paid || {})[a.good] || 0) + unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks);
       const room = (a.depot.stock[a.good] || 0) + freeSpace(a.depot) / GOODS[a.good].tons; // la place libre du dépôt, sans compter ce qui s'y trouve déjà
-      if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good, qty: Math.min(want, room), noBuy: cheap });
+      if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good, qty: Math.min(want, room), noBuy: cheap, unmet });
     }
     a.b.B.unmet.push({ good: a.good, site: a.site, flowMonthly: a.res });
   }
@@ -450,14 +450,6 @@ function spreadWeek() {
   for (const B of allBourses()) for (const g in B.week) { const w = B.week[g], t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += w.demandQ; t.o += w.offerQ; if (w.netHi !== undefined) t.n = Math.max(t.n ?? -Infinity, w.netHi); }
   const lots = state.lotWeek || {}; state.lotWeek = {}; // ce que les chantiers ont commandé à la Société la semaine passée (hors bourse)
   for (const g in lots) if (GOODS[g] && !GOODS[g].well) { const t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += lots[g]; } // ce qui manque aux chantiers, camps et ateliers (hors bourse) compte dans la demande du bien, par mois
-  // Les commerçants achètent hors bourse : aux producteurs (de l'offre) et à la Société ; ce qu'ils n'ont pas pu avoir est de la demande sans preneur
-  const mp = state.merchProd || {}, ms = state.merchSnd || {}, un = {};
-  state.merchProd = {}; state.merchSnd = {};
-  for (const x of state.merchants || []) for (const g in (x.lastUnserved || {})) un[g] = (un[g] || 0) + x.lastUnserved[g];
-  for (const g of new Set([...Object.keys(mp), ...Object.keys(ms), ...Object.keys(un)])) if (GOODS[g] && !GOODS[g].well) {
-    const t = tot[g] || (tot[g] = { d: 0, o: 0 });
-    t.d += ((mp[g] || 0) + (ms[g] || 0) + (un[g] || 0)) * WEEKS_PER_MONTH; t.o += (mp[g] || 0) * WEEKS_PER_MONTH;
-  }
   for (const g in S) if (!tot[g]) tot[g] = { d: 0, o: 0 };
   for (const g in tot) {
     const e = S[g] || (S[g] = { hist: [], over: 0, spread: null });
