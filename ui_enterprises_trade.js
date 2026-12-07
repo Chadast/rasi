@@ -109,7 +109,7 @@ function enterpriseSheetHtml(only) {
     }
     html += '</table>';
   }
-    html += `<div class="cols"><div>${plHtml(e.ent, 'ent')}</div><div>${costStructureHtml(only)}</div></div>` + ledgerFold(e.ent);
+    html += `<div class="cols"><div>${plHtml(e.ent, 'ent')}</div><div>${entUnitCostHtml(only)}</div></div>` + ledgerFold(e.ent);
     html += note(`Effectif voulu, chaque mois : la production que le marché attend du site (sa part de la demande attendue du bien, famine comprise, plus la correction du stock des producteurs sur ${fmt(STAFFING.stockDrainMonths)} mois pour viser ${fmt(STAFFING.stockTargetWeeks)} semaines de ventes), divisée par ce que produit un ouvrier, au plus le maximum du site. L’effectif comble ${fmt(STAFFING.targetGap * 100)} % de l’écart chaque mois, à la hausse comme à la baisse ; un ouvrier de plus n’est embauché que s’il rapporte plus que son salaire (sa production au prix du marché, moins intrants, charroi et outils), sauf famine, s’il y a des actifs libres. Quand le prix ne couvre plus ce que coûte une tonne de plus, le site produit au minimum (son plancher) et ses ouvriers sont au chômage technique : non payés, postes gardés. De même quand la caisse de l’entreprise ne paie pas toute la paie. En mode fixe, l’effectif voulu ne bouge pas. Le plancher de l’État n’est jamais franchi (par défaut, aucun : c’est vous qui le fixez, au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site). ${fxS('entDoctrine') === 'etat' ? 'État entrepreneur : chaque site est fixe tant que vous ne le passez pas en automatique.' : fxS('entDoctrine') === 'mixte' ? 'Doctrine mixte : l’entreprise décide de l’effectif et des niveaux de ses sites ; vous réglez le plancher.' : ''}`)
       + note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
@@ -346,7 +346,7 @@ function plHtml(e, kind) {
   return html;
 }
 // Coût de revient d'une unité, poste par poste, sur les 8 dernières semaines de tous les sites de l'entreprise
-function costStructureHtml(type) {
+function entUnitCostHtml(type) {
   const g = FACILITIES[type].output, S = publicSites(type).filter(f => !f.ruin).map(siteCostSummary).filter(Boolean);
   const out = S.reduce((t, s) => t + s.out, 0);
   let html = `<h3>Coût de revient ${ofGood(g)}</h3>`;
