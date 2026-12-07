@@ -84,7 +84,7 @@ function postCharge(k, tons, owner) {
   return fee;
 }
 // Ce que le port encaisse (droits d'attente, liquidation) : le Trésor ; au poste juxtaposé, sa caisse
-const holdSink = (depotId, amount) => { const k = postByDepot({ id: depotId }); if (k) postAcct(k).cash += amount; else flow('quay', amount); };
+const holdSink = (depotId, amount) => { const k = postByDepot({ id: depotId }), P = allPorts().find(x => x.depotId === depotId); if (k) postAcct(k).cash += amount; else if (P) portAcct(P).cash += amount; else flow('quay', amount); };
 const postRoomT = P => Math.max(0, postCapT(P) - (P.tWeek || 0));
 const entryDepot = (r, d = null) => ROUTES[r].mode === 'sea' ? (d ? depotById(nearestPort(d, importPorts()).depotId) : portDepot()) : borderDepot(r);
 // Le poste frontière (ou l'avant-poste) qui fait face à un pays : sa case, que le poste juxtaposé partage

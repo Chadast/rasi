@@ -169,7 +169,7 @@ const QUAY_CATS = {
 const quayCatOf = g => Object.keys(QUAY_CATS).find(c => QUAY_CATS[c].goods.includes(g)) || null;
 // Un quai décharge au coût de ses dockers plus 10 % (la marge de toute société publique) ; une marchandise laissée au port (hors la Société, dont il est l'entrepôt de départ)
 // paie un droit de stationnement après 2 semaines libres ; passé 6 mois, elle est saisie et liquidée au port à 50 % du prix du marché (le produit revient au port).
-const PORT_FEES = { margin: 0.10, storageFreeWeeks: 2, storagePerTWeek: 0.5, liquidateWeeks: 26, liquidateShare: 0.5 };
+const PORT_FEES = { authKeepWeeks: 26, margin: 0.10, storageFreeWeeks: 2, storagePerTWeek: 0.5, liquidateWeeks: 26, liquidateShare: 0.5 };
 // Fret selon le port d'arrivée : un port proche du côté d'où vient le navire paie moins de fret et attend moins
 // (côté de la carte par route maritime ; jusqu'à ±15 % de fret, une semaine de plus pour le côté opposé)
 const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west', far: 'south' };
