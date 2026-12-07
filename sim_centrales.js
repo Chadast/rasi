@@ -307,7 +307,7 @@ function villeSpecs() {
     if (!m.villeId) m.villeId = -(20000000 + (C.seq = (C.seq || 0) + 1));
     villeDepotFor(m); ensureVilleWarehouse(m);
     const z = centralSite(m.villeId, 'ville', 'ville', CENTRALES.villeName, villeDepotFor(m));
-    z.market = m.key; z.wk = z.wk || {};
+    z.market = m.key; z.wk = z.wk || {}; z.noStock = !villeWarehouses().some(d => d.x === marketCell(m).x && d.y === marketCell(m).y);
     const w = {};
     for (const x of xs) for (const g of MERCHANTS.specialties[x.specialty]) w[g] = (w[g] || 0) + (x.lastSold[g] || 0) + (x.lastUnserved[g] || 0); // ventes et ruptures constatées
     z.hist = [w, ...(z.hist || [])].slice(0, 4);
@@ -315,7 +315,8 @@ function villeSpecs() {
       const D = z.hist.reduce((t, h) => t + (h[g] || 0), 0) / z.hist.length; // la demande estimée de la semaine
       if (!(D > 0.01) || GOODS[g].well) continue;
       const flow = D * WEEKS_PER_MONTH;
-      const Tg = GOODS[g].perishable ? D : flow * CENTRALES.villeStockMonths, cdv = depotById(z.depotId);
+      const noStock = z.noStock; // sans entrepôt dans sa case : flux tendu, pas de stock visé (elle n'achète que les ordres de la semaine)
+      const Tg = GOODS[g].perishable || noStock ? D : flow * CENTRALES.villeStockMonths, cdv = depotById(z.depotId);
       if (cdv && ownedBy(z, g) + incomingTo(cdv, g) >= Tg) continue; // son stock visé est atteint (en dépôt ou en route) : elle ne demande rien de plus
       z.specs.push({ g, flowMonthly: flow, T: Tg, kind: 'inputs' });
     }

@@ -89,7 +89,7 @@ function centralesHtml() {
         const miss = Object.entries(z.last || {}).filter(([g, v]) => v.ord > 0.5 && v.ord - v.got > 0.2 * v.ord).sort((a, b) => (b[1].ord - b[1].got) - (a[1].ord - a[1].got)).slice(0, 3).map(([g]) => GOODS[g].name.toLowerCase());
         const st = {}; for (const g of Object.keys(z.paid)) { const q = ownedBy(z, g); if (q > 0.05) st[g] = q; }
         const carts = state.transports.filter(t => t.payer === 'ville' && t.to === z.depotId).length;
-        return `<tr><td>${z.market in state.markets ? marketName(state.markets[z.market]) : '—'}</td><td>${(depotById(z.depotId) || { name: '—' }).name}</td><td>${stockTxt(st)}</td><td>${fmt(o)}</td><td>${fmt(got)}</td><td class="${miss.length ? 'warn' : ''}">${miss.length ? miss.join(', ') : '—'}</td><td>${fmt(carts)}</td></tr>`;
+        return `<tr><td>${z.market in state.markets ? marketName(state.markets[z.market]) : '—'}</td><td>${(depotById(z.depotId) || { name: '—' }).name}${z.noStock ? '<br><small class="warn">sans entrepôt : flux tendu, pas de stock</small>' : ''}</td><td>${stockTxt(st)}</td><td>${fmt(o)}</td><td>${fmt(got)}</td><td class="${miss.length ? 'warn' : ''}">${miss.length ? miss.join(', ') : '—'}</td><td>${fmt(carts)}</td></tr>`;
       }).join('') + '</table></div>';
   } else if (sel) {
     const miss = sel.unmet.slice(0, 6).map(u => `${GOODS[u.good].name.toLowerCase()} (${qtyLabel(u.good, u.flowMonthly)} par mois)`);
