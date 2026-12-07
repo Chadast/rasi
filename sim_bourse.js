@@ -2,7 +2,7 @@
 // Rasi – la bourse de district (lot V4A-1a) : le stock possédé par établissement, les annonces des unités de production (offres et demandes
 // d'intrants, outils compris), l'appariement de chaque semaine, les contrats (signature, livraison, paiement à l'arrivée), la commission du
 // district, les avances mensuelles du Trésor aux entreprises publiques, et les besoins sans preneur que la Société importe.
-// Ce que le lot remplace pour les unités de production : l'achat au prix national (buyInput) de leurs intrants et de leurs outils, l'expédition
+// Ce que le lot remplace pour les unités de production : l'achat au prix national (buyInput, supprimé au lot V4-B4) de leurs intrants et de leurs outils, l'expédition
 // d'office de leur production vers les ateliers voisins, et leur part de stockTargets (intrants, outils). Voir REGLES_DU_JEU.md, « Bourse ».
 
 // ---------- Le stock possédé par un établissement ----------
@@ -71,13 +71,13 @@ function siteOwnSync() {
   }
 }
 // Ce que les établissements d'un dépôt possèdent déjà (leur production, leurs intrants payés) : le reste du stock du dépôt vient d'ailleurs
-// (importation de la Société, entrepôt) et reste accessible à l'ancien chemin d'achat
+// (importation de la Société, entrepôt) est à la Société, qui l'offre à la bourse
 const depotPaid = (d, g) => { let t = 0; for (const f of state.facilities) if (f.depotId === d.id && f.paid) t += f.paid[g] || 0; return t; };
 const depotOwnHere = (d, g) => { let t = 0; for (const f of state.facilities) if (f.depotId === d.id && f.own) t += f.own[g] || 0; return t; };
-// Ce dont un établissement dispose comme intrant (ou outil) : ce qu'il a payé par contrat, plus ce qui est arrivé d'ailleurs dans son dépôt
-const inputStock = (f, g, d) => Math.max(0, (f.paid && f.paid[g]) || 0) + Math.max(0, (d.stock[g] || 0) - depotPaid(d, g) - depotOwnHere(d, g));
-// Un intrant ou un outil consommé : d'abord ce qui est déjà payé par contrat (son coût est inscrit au site à cette occasion, sans mouvement
-// d'argent), le reste par l'ancien chemin (ce qui est arrivé par la Société, sans contrat). Le stock du dépôt est déjà diminué par l'appelant.
+// Lot V4-B4 : ce dont un établissement dispose comme intrant (ou outil) : ce qu'il a acheté à la bourse, payé à l'arrivée ; rien d'autre (plus d'achat de repli)
+const inputStock = (f, g, d) => Math.max(0, (f.paid && f.paid[g]) || 0);
+// Un intrant ou un outil consommé : ce qui est payé par contrat (son coût est inscrit au site à cette occasion, sans mouvement d'argent).
+// Le stock du dépôt est déjà diminué par l'appelant.
 function useInput(f, ent, g, qty, kind, d) {
   if (!(qty > 0)) return;
   const P = sitePaid(f), C = sitePaidCost(f), have = P[g] || 0, used = Math.min(qty, have);
@@ -87,8 +87,6 @@ function useInput(f, ent, g, qty, kind, d) {
     gflow(g, 'inputs', used);
     if (costSite && costSite.wk && costSite.wk[kind] !== undefined) costSite.wk[kind] += cost;
   }
-  const rest = qty - used;
-  if (rest > 1e-9) buyInput(ent, g, rest, kind, d);
 }
 // Le stock d'un bien périssable perdu dans un dépôt : ce qui était payé par contrat part d'abord (le reste sort de l'invendu, spoilReconcile)
 function bourseSpoilPaid(d, g, q) {

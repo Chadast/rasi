@@ -466,7 +466,7 @@ function produce() {
     const wear = crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH;
     const toolsUsed = Math.min(wear, inputStock(f, 'tools', d));
     d.stock.tools = (d.stock.tools || 0) - toolsUsed;
-    useInput(f, ent, 'tools', toolsUsed, 'wear', d); // d'abord les outils payés par contrat à la bourse, le reste par l'ancien chemin
+    useInput(f, ent, 'tools', toolsUsed, 'wear', d); // les outils payés par contrat à la bourse
     const toolFactor = wear > 0 && toolsUsed < wear - 1e-9 ? ENTERPRISE.noToolsOutput + (1 - ENTERPRISE.noToolsOutput) * toolsUsed / wear : 1;
     if (toolFactor < 1) f.blockers.push(`outils usés : rendement à ${fmt(toolFactor * 100)} %`);
     // Le site n'a qu'un petit stockage : plein, il attend que les charrettes de l'entrepôt viennent chercher
