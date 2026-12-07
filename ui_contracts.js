@@ -189,18 +189,19 @@ function commerceSummary() {
     html += '</table>';
   }
 
-  // Ports : niveau, quai, entrepôt, fonctionnement, agrandissement
-  html += '<h3>Ports</h3><table class="grid"><tr><th>Port</th><th>Vocation</th><th>Niveau</th><th>Quai effectif</th><th>Entrepôt du port</th><th>Au mouillage</th><th>Fonctionnement</th><th></th></tr>';
+  // Ports : quais, débit, entrepôt, fonctionnement, quai de plus (lot V4-L1)
+  html += '<h3>Ports</h3><table class="grid"><tr><th>Port</th><th>Vocation</th><th>Quais</th><th>Quai effectif</th><th>Entrepôt du port</th><th>Au mouillage</th><th>Fonctionnement</th><th></th></tr>';
   for (const P of allPorts()) {
-    const d = depotById(P.depotId), L = PORT_LEVELS[portLevel(P)];
-    const busy = state.projects.find(x => x.type === 'portExpand' && x.depotId === P.depotId && x.status === 'active');
-    const act = portLevel(P) === 'port' ? (busy ? `<small>agrandissement ${fmt(busy.progress * 100)} %</small>` : button('expand-port', 'Agrandir (400 t / sem., 2 000 t)', `data-id="${P.depotId}"`))
-      : portLevel(P) === 'extended' ? '<small>niveau maximal</small>' : '<small>quai sauvage ou port à bâtir aux Chantiers</small>';
+    const d = depotById(P.depotId), n = portQuays(P), lim = quayLimit(P);
+    const busy = state.projects.find(x => (x.type === 'port' || x.type === 'jetty') && x.x === d.x && x.y === d.y && ['active', 'queued'].includes(x.status));
+    const act = busy ? `<small>quai en chantier : ${fmt(busy.progress * 100)} %</small>`
+      : n < lim ? button('expand-port', 'Quai en bois', `data-id="${P.depotId}" data-kind="wood"`) + button('expand-port', 'Quai en pierre', `data-id="${P.depotId}" data-kind="stone"`)
+      : '<small>côte pleine</small>';
     const act2 = busy ? '' : demolishPortBtn(P);
-    html += `<tr><td>${d.name} <small>(${cellName(d)})</small></td><td>${vocationCell(P)}</td><td>${L.name}</td><td>${fmt(quayCapacity(P))} t / sem. <small>sur ${fmt(P.unloadTPerWeek)}</small></td>`
-      + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${anchorageCell(P)}</td><td>${fmt(L.opexMonth)} / mois</td><td>${act}${act2}</td></tr>`;
+    html += `<tr><td>${d.name} <small>(${cellName(d)})</small></td><td>${vocationCell(P)}</td><td>${n ? fmt(n) : 'plage'} <small>sur ${fmt(lim)} permis par la côte</small></td><td>${fmt(quayCapacity(P))} t / sem. <small>sur ${fmt(P.unloadTPerWeek)}</small></td>`
+      + `<td>${bar(Math.min(1, stockTons(d) / capacityOf(d)), `${fmt(stockTons(d))} / ${fmt(capacityOf(d))} t`)}${P.full ? '<small class="warn">plein : des navires attendent</small>' : ''}</td><td>${anchorageCell(P)}</td><td>${fmt(QUAY.opexMonth * n)} / mois</td><td>${act}${act2}</td></tr>`;
   }
-  html += '</table>' + note('Niveaux : plage (25 t par semaine, 300 t), quai sauvage (60 t, 300 t), port initial (150 t, 600 t), port agrandi (400 t, 2 000 t). Dockers et entretien sont payés par les Transports : un budget ou des postes insuffisants ralentissent le quai. Un entrepôt de port plein laisse les navires au mouillage : ils y sont libres ' + fmt(ANCHORAGE.freeWeeks) + ' semaines ; au-delà, le propriétaire de la cargaison paie des surestaries au pays du navire (le fret de ce qui reste à bord, divisé par la durée du voyage) et, à la fin des deux semaines, le navire part seul vers le port de Rasi qui le déchargera le plus tôt (une seule fois). On peut aussi envoyer un navire au mouillage vers un autre port (liste « Navires », en bas de la page ; les navires des commerçants ne se redirigent pas) : une semaine de cabotage, et ce qu’il porte est ensuite acheminé depuis ce port jusqu’au même chantier ou dépôt. Chaque région importe par le port le moins cher (fret selon le côté d’où vient la route) ; entre deux ports, les marchandises passent par cabotage quand c’est moins cher que la charrette.');
+  html += '</table>' + note('Un quai fait ' + fmt(QUAY.lengthM) + ' m et débite ' + fmt(QUAY.tPerWeek) + ' t par semaine (la plage : ' + fmt(QUAY.beachT) + ' t) ; il emploie un chef de quai et ' + fmt(QUAY.staff.N) + ' dockers, et porte ' + fmt(QUAY.warehouseT) + ' t d’entrepôt de port. Le nombre de quais d’une case est borné par sa côte. Les dockers et l’entretien sont payés par les Transports : un budget ou des postes insuffisants ralentissent le quai. Un entrepôt de port plein laisse les navires au mouillage : ils y sont libres ' + fmt(ANCHORAGE.freeWeeks) + ' semaines ; au-delà, le propriétaire de la cargaison paie des surestaries.');
 
   // Routes : délai et fret
   html += '<h3>Routes</h3><table class="grid"><tr><th>Route</th><th>Mode</th><th>Délai</th><th>Fret par tonne</th><th>Vend à Rasi</th><th>État</th></tr>';

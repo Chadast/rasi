@@ -135,7 +135,7 @@ const TRADE_POLICY = {
   maxSafetyWeeks: 26,
 };
 // Zone du quai : entrepôts et abris en planches, entretenus par le Commerce (t par mois selon le niveau du port)
-const QUAY_SHEDS = { beach: 0, jetty: 1, port: 3, extended: 8, shortQuay: 0.85 };
+const QUAY_SHEDS = { perQuay: 2.5, shortQuay: 0.85 }; // planches par mois et par quai (abris et magasins) ; sans eux le quai tourne à 85 %
 // Démolir un bâtiment (entrepôt, quai sauvage ou port hors port principal, site public) : une équipe locale payée par le Trésor,
 // tout de suite. Le stock reste sur place, sans entrepôt : la logistique le reprend quand on en a besoin ailleurs.
 const DEMOLITION = { cost: 300 };

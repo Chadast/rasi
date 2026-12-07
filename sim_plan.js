@@ -100,11 +100,10 @@ function mkObjective(kind, arg = null, f = {}) {
   o.base = objValue(o);
   return o;
 }
-// Quai : le niveau suivant du port d'arrivée (plage → quai sauvage → port → port agrandi), ou un quai sauvage de plus
+// Quai : un quai de plus au port d'arrivée (lot V4-L1), ou un quai en bois sur une autre case si la côte est pleine
 function quayNext() {
-  const P = state.port, lvl = portLevel(P), next = { beach: 'jetty', jetty: 'port', port: 'extended' }[lvl];
-  return next ? { gain: PORT_LEVELS[next].unload - (P.unloadTPerWeek || 0), type: next === 'extended' ? 'portExpand' : next, at: cellOf(portDepot()) }
-    : { gain: PORT_LEVELS.jetty.unload, type: 'jetty', at: null };
+  const P = state.port;
+  return { gain: QUAY.tPerWeek - (portQuays(P) ? 0 : QUAY.beachT), type: 'jetty', at: portQuays(P) < quayLimit(P) ? cellOf(portDepot()) : null }; // un quai en bois de plus au port d'arrivée, ou un nouveau port
 }
 const quayObjective = f => mkObjective('quay', null, { ...f, target: roundTarget(nominalQuay() + quayNext().gain) });
 const coverageTarget = () => Math.min(100, Math.ceil((adminCoverage() + 10) / 5) * 5);
@@ -316,7 +315,7 @@ function objSteps(o, taken) {
     case 'exports': out.push(actionStep('sell:' + a, `Trouver un acheteur ${ofGood(a)} : mission de vente ou accord commercial`, 'Relations extérieures › Missions')); break;
     case 'quay': {
       const q = quayNext(), c = q.at && !siteError(PROJECTS[q.type], q.at) ? q.at : planCell(q.type, taken);
-      const busy = state.projects.find(p => ['portExpand', 'port', 'jetty'].includes(p.type) && ['active', 'queued', 'planned'].includes(p.status));
+      const busy = state.projects.find(p => ['port', 'jetty'].includes(p.type) && ['active', 'queued', 'planned'].includes(p.status));
       if (busy) out.push(existingStep(busy)); else if (c) { taken.add(q.type + ':' + c.x + ':' + c.y); out.push(projectStep(q.type, c)); }
       break;
     }

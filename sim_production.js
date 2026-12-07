@@ -124,12 +124,12 @@ function warehouseGrowthRecord(w) {
   const g = warehouseGrowth(w);
   return { type: 'expand', name: g.name, ministry: PROJECTS.warehouse.ministry, x: w.x, y: w.y, ...cloneSpec(g.spec), stoneT: g.base.materials[BUILDING.stone.infrastructure] || 0, warehouseId: w.id, ...(g.kind === 'extension' ? { extension: true } : {}) };
 }
-// Agrandir un port initial : un chantier sur le port même
-function expandPort(P) {
-  if (portLevel(P) !== 'port') return portLevel(P) === 'extended' ? 'Ce port est déjà agrandi.' : 'Il faut d’abord un port initial (le chantier « Port »).';
-  if (state.projects.some(p => p.type === 'portExpand' && p.x === depotById(P.depotId).x && p.y === depotById(P.depotId).y && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de ce port est déjà en cours.';
-  const d = depotById(P.depotId), tpl = PROJECTS.portExpand;
-  const p = newProjectRecord({ type: 'portExpand', name: `Agrandissement : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
+// Lot V4-L1 : bâtir un quai de plus sur le port même (en bois ou en pierre) : un chantier des Transports, borné par la côte de la case
+function expandPort(P, kind = 'wood') {
+  const d = depotById(P.depotId), type = kind === 'stone' ? 'port' : 'jetty', tpl = PROJECTS[type];
+  if (portQuays(P) >= quayLimit(P)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(P))} au plus).`;
+  if (state.projects.some(p => (p.type === 'port' || p.type === 'jetty') && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status))) return 'Un quai est déjà en chantier ici.';
+  const p = newProjectRecord({ type, name: `${tpl.name} : ${d.name}`, ministry: tpl.ministry, x: d.x, y: d.y,
     materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
   state.projects.push(p);
   const err = launchProject(p);

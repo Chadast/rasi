@@ -155,13 +155,9 @@ const PORT = { name: 'Port de débarquement', builtName: 'Port', beachUnloadTPer
 const PORT_VOCATIONS = { mixed: 'Polyvalent', import: 'Import', export: 'Export' };
 // Vocation d'un entrepôt (Transports › Entrepôts)
 const WAREHOUSE_VOCATIONS = { mixed: 'Polyvalent', distrib: 'Distribution', goods: 'Dédié' };
-// Niveaux d'un port : déchargement (t par semaine), entrepôt du port (t), fonctionnement (dockers, entretien) et postes
-const PORT_LEVELS = {
-  beach:    { name: 'Débarquement sur la plage', unload: 25,  capacityT: 300,  opexMonth: 0,    staff: {} },
-  jetty:    { name: 'Quai sauvage',              unload: 60,  capacityT: 300,  opexMonth: 250,  staff: { N: 2 } },
-  port:     { name: 'Port initial',              unload: 150, capacityT: 600,  opexMonth: 800,  staff: { Q: 1, N: 6 } },
-  extended: { name: 'Port agrandi',              unload: 400, capacityT: 2000, opexMonth: 1800, staff: { Q: 2, N: 14 } },
-};
+// Un port grandit par quais (lot V4-L1) : un quai fait 100 m (le nombre de quais d'une case est bornée par sa côte utilisable, coastM ÷ 100 m), débite 150 t
+// par semaine et emploie 1 Q (chef de quai) et 12 N (dockers) ; sans quai, la plage débite 25 t. L'entrepôt du port : 600 t par quai (300 t sans quai).
+const QUAY = { lengthM: 100, tPerWeek: 150, beachT: 25, staff: { Q: 1, N: 12 }, opexMonth: 400, warehouseT: 600, beachWarehouseT: 300 };
 // Fret selon le port d'arrivée : un port proche du côté d'où vient le navire paie moins de fret et attend moins
 // (côté de la carte par route maritime ; jusqu'à ±15 % de fret, une semaine de plus pour le côté opposé)
 const ROUTE_SIDE = { visiwani: 'east', bahari: 'south', irin: 'west', far: 'south' };

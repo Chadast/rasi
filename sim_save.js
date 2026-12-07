@@ -348,6 +348,20 @@ function migrateChantiersV4A1b() {
   }
   if (n) addLog(`Chantiers : les ${fmt(n)} chantier${n > 1 ? 's' : ''} public${n > 1 ? 's' : ''} en cours ne commandent plus de lots à la Société ; ils demandent leurs matériaux à la bourse, par la centrale d’achat public. Ce qui était déjà sur place ou en route leur reste ; un lot pas encore acheté est annulé et redemandé.`);
 }
+// Lot V4-L1 : le port grandit par quais. Plage → 0 quai (25 t par semaine gardées), quai sauvage → 1 quai, port initial → 1 quai, port agrandi → 3 quais ;
+// stocks et navires gardés. Un agrandissement de port en cours devient un quai en pierre.
+function migrateQuaysV4L1() {
+  const names = [];
+  for (const P of allPorts()) {
+    const n = portQuays(P), before = P.unloadTPerWeek || 0;
+    setQuays(P, n);
+    delete P.level; delete P.jetty;
+    if (n) names.push(`${depotById(P.depotId).name} ${fmt(n)} quai${n > 1 ? 's' : ''}`);
+  }
+  let moved = 0;
+  for (const p of state.projects) if (p.type === 'portExpand') { p.type = 'port'; moved++; }
+  addLog(names.length ? `Ports : ils grandissent désormais par quais de 100 m (150 t par semaine, un chef de quai et 12 dockers chacun) : ${names.join(', ')}.${moved ? ` ${fmt(moved)} agrandissement${moved > 1 ? 's' : ''} en cours devien${moved > 1 ? 'nent' : 't'} un quai en pierre.` : ''} La plage garde ses 25 t par semaine tant qu’il n’y a pas de quai.` : 'Ports : ils grandiront désormais par quais de 100 m (150 t par semaine) ; la plage garde ses 25 t par semaine tant qu’il n’y a pas de quai.');
+}
 function migrateVilleV4CV() {
   state.centrales = state.centrales || { accts: {}, sites: [] };
   delete state.merchProd; delete state.merchSnd; if (state.snd) delete state.snd.missedWeek;
@@ -357,7 +371,7 @@ function migrateVilleV4CV() {
   addLog(ms.length ? `Centrales de ville : ${fmt(ms.length)} centrale${ms.length > 1 ? 's' : ''} d’achat de ville s’ouvre${ms.length > 1 ? 'nt' : ''} (une par marché de commerçants) ; les commerçants lui passent leurs ordres et n’achètent plus aux producteurs ni à la Société hors de la bourse, leur stock reste le leur`
     + (!had && villeWarehouses().length ? ` ; la première ville reçoit l’entrepôt de la base arrière (${villeWarehouses()[0].name}).` : '.') : 'Centrales de ville : aucune ne s’ouvre, il n’y a pas encore de commerçant ; elles s’ouvriront avec le premier.');
 }
-const SAVE_VERSION = 58; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 59; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -440,6 +454,7 @@ function applyState(s) {
   if (fromVersion < 43) migrateParapheurBV44(); // lot BV4-4 : dossiers, licences, offres et recommandations en cours entrent au parapheur
   if (fromVersion < 57) migrateVilleV4CV(); // lot V4-CV : les centrales d'achat de ville (la dernière : elle lit les marchés)
   if (fromVersion < 58) migrateChantiersV4A1b(); // lot V4A-1b-chantiers : les chantiers demandent à la bourse
+  if (fromVersion < 59) migrateQuaysV4L1(); // lot V4-L1 : les ports par quais
   hover = selected = null;
   ui.project = null;
   cancelPick();

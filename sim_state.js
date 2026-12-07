@@ -26,7 +26,7 @@ function newGame(seed = MAP.seed) {
     trade: { imports: {}, exports: {} }, // ce qui est entré et sorti la semaine passée
     importBlocked: {},  // biens que le Commerce n'a pas pu importer (trésorerie)
     pendingExports: 0,  // recettes d'exportation à encaisser au prochain tick
-    port: { depotId: 1, level: 'beach', unloadTPerWeek: PORT.beachUnloadTPerWeek, anchorage: findAnchorage(cells, landing), lastUnloadedT: 0 },
+    port: { depotId: 1, quays: 0, unloadTPerWeek: PORT.beachUnloadTPerWeek, anchorage: findAnchorage(cells, landing), lastUnloadedT: 0 },
     extraPorts: [],     // ports suivants : chacun son quai, son mouillage, ses navires
     cartsUsed: 0,
     ships: [],      // navires commandés : en mer, puis au mouillage

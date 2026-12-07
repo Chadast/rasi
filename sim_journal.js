@@ -103,9 +103,8 @@ function describeAction(b) {
     case 'friche-demolish': { const f = facilityById(id); return f && ['Économie', `démolir : ${facilityName(f)}`]; }
     case 'demolish-site': { const f = facilityById(id); return f && ['Économie', `démolir : ${facilityName(f)}`]; }
     case 'demolish-warehouse': case 'demolish-port': { const w = depotById(id); return w && ['Transports', `démolir : ${w.name}`]; }
-    case 'expand-port': toast(expandPort(allPorts().find(P => P.depotId === id)) || 'Agrandissement du port lancé'); break;
     case 'expand-warehouse': { const w = depotById(id); return w && ['Commerce', `agrandir : ${w.name}`]; }
-    case 'expand-port': { const w = depotById(id); return w && ['Commerce', `agrandir le port : ${w.name}`]; }
+    case 'expand-port': { const w = depotById(id); return w && ['Transports', `bâtir un quai : ${w.name}`]; }
     case 'agreement-contract': return ['Commerce', `contrat sous accord : ${GOODS[b.dataset.good].name.toLowerCase()}`];
     case 'recapitalize': return ['Commerce', `recapitaliser la ${DISTRIBUTION.name} : +${fmt(DISTRIBUTION.recapital)}`];
     case 'staff-max': { const f = facilityById(id); return f && ['Économie', `effectif maximal de ${facilityName(f)}`]; }

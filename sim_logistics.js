@@ -37,9 +37,13 @@ const allPorts = () => [state.port, ...(state.extraPorts || [])];
 const portOf = id => allPorts().find(P => P.depotId === id) || state.port;
 const isPortDepot = d => allPorts().some(P => P.depotId === d.id);
 // Niveau d'un port (anciennes parties : déduit du quai)
-const portLevel = P => P.level || (P.unloadTPerWeek >= 400 ? 'extended' : P.built ? 'port' : P.jetty ? 'jetty' : 'beach');
+// Lot V4-L1 : les quais d'un port (anciennes parties : déduits de l'ancien niveau), la limite de la côte, ce qu'un quai de plus donne
+const portQuays = P => P.quays != null ? P.quays : (P.unloadTPerWeek >= 400 ? 3 : P.built || P.jetty ? 1 : 0);
+const quayLimit = P => { const d = depotById(P.depotId); return Math.max(1, Math.floor(coastM(cellOf(d)) / QUAY.lengthM)); };
+const quayShed = P => portQuays(P) * QUAY_SHEDS.perQuay; // planches par mois des abris du quai
+function setQuays(P, n) { P.quays = n; P.unloadTPerWeek = n ? n * QUAY.tPerWeek : QUAY.beachT; P.built = n >= 1; }
 // Quai effectif : il faut payer et pourvoir les dockers du Commerce
-const quayCapacity = P => P.unloadTPerWeek * (portLevel(P) === 'beach' ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
+const quayCapacity = P => P.unloadTPerWeek * (portQuays(P) === 0 ? 1 : Math.max(0.3, funded('transport') * staffed('transport'))) * (P.shedShort ? QUAY_SHEDS.shortQuay : 1);
 const nearestPort = (d, list = allPorts()) => list.slice().sort((a, b) => cartDays(cellOf(depotById(a.depotId)), cellOf(d)) - cartDays(cellOf(depotById(b.depotId)), cellOf(d)))[0];
 // Vocation d'un port, choisie aux Transports : polyvalent (tout), import (navires d'importation, passagers ; il ne reçoit pas la
 // production des autres sites), export (il reçoit la production des biens choisis et c'est de là qu'ils partent à l'étranger)
@@ -124,7 +128,7 @@ const sndStockDepot = () => byDistanceFrom(portDepot(), warehouses().filter(d =>
 const sndWarehouses = () => warehouses().filter(d => { const o = whOwner(d); return o === 'snd' || o === 'port' || o === 'border'; });
 // Capacité et place libre d'un entrepôt (en tonnes)
 const capacityOf = d => { const P = allPorts().find(x => x.depotId === d.id);
-  return P ? PORT_LEVELS[portLevel(P)].capacityT + (d.annexes || 0) * WAREHOUSE.capacityT : (d.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * ((d.level || 1) - 1)); };
+  return P ? (portQuays(P) ? portQuays(P) * QUAY.warehouseT : QUAY.beachWarehouseT) + (d.annexes || 0) * WAREHOUSE.capacityT : (d.capacity || WAREHOUSE.capacityT) * (1 + WAREHOUSE_EXPAND.perLevel * ((d.level || 1) - 1)); };
 const stockTons = d => Object.entries(d.stock).reduce((t, [g, q]) => t + (GOODS[g].well ? 0 : Math.max(0, q) * GOODS[g].tons), 0);
 const incomingTons = d => state.transports.filter(o => o.to === d.id).reduce((t, o) => t + o.qty * GOODS[o.good].tons, 0)
   + state.inTransit.filter(x => x.to === d.id && !x.gift).reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
@@ -210,7 +214,7 @@ function stockTargets() {
     const w = site && reachableWarehouses(site.c)[0];
     const upkeep = Object.values(state.places || {}).reduce((t, n) => t + n, 0) * HOUSING.upkeepYear / WEEKS_PER_YEAR * 4;
     if (w) for (const [g, q] of Object.entries(HOUSING.perPlace)) add(w, g, (want + upkeep) * q, null, false, false, null, true); // le stock du comptoir de dépannage ; les marchands de matériaux s'y réassortissent (R2)
-    for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', (QUAY_SHEDS[portLevel(P)] || 0) / WEEKS_PER_MONTH * 4, null, false, false, null, true);
+    for (const P of allPorts()) add(depotById(P.depotId), 'sawnWood', quayShed(P) / WEEKS_PER_MONTH * 4, null, false, false, null, true);
   }
   // Recherche : quelques semaines des biens des essais des programmes qui travaillent (plus la traversée s'ils s'importent), à son dépôt
   const progs = ((state.research && state.research.programs) || []).filter(p => TECHS[p.tech] && !p.paused && techLeft(p.tech) > 0);
