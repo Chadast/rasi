@@ -167,6 +167,7 @@ function centralsPrepare() {
   chantierSpecs();
   exportSpecs();
   villeSpecs();
+  reserveSpecs();
 }
 // Les demandes des centrales entrent dans les annonces de la bourse (même forme que celles d'un établissement)
 function centralDemands(bourses, used, demands) {
@@ -193,6 +194,7 @@ function centralCover() {
     const need = -e.cash;
     // Un chantier paie ses achats à l'arrivée, sur son propre financement (l'État, la caisse du district, la société) : jamais d'avance du Trésor
     const bz = k.startsWith('build:') ? centralSites().find(z => z.acct === k) : null, bp = bz && projectById(bz.project);
+    if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
     if (bp) { payProject(bp, need); bp.spent += need; if (!selfBuilt(bp)) noteWorksSpend(need); e.cash = 0; continue; }
     if (!(e.advance > 0)) addLog(`Le Trésor avance à la ${e.name.toLowerCase()} ce que ses achats ont dépassé de sa caisse (${fmt(need)}). L’avance se rembourse sur ses ventes.`);
     e.cash = 0; e.advance = (e.advance || 0) + need; e.advanced = (e.advanced || 0) + need;

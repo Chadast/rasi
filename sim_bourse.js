@@ -22,7 +22,16 @@ function sndSite(d) {
   if (!z) { z = { id: sndSiteId(d), kind: 'snd', snd: true, name: DISTRIBUTION.name, depotId: d.id, x: d.x, y: d.y, paid: {}, paidCost: {}, out: {}, specs: [], bids: {} }; C.sites.push(z); }
   return z;
 }
-const sellerOf = f => f.snd ? state.snd : entOf(f);
+// La réserve stratégique vend aussi par la bourse : un site (kind 'res') au dépôt du port, dont l'offre est ce que reserveOffer a décidé pour la semaine
+function resSite() {
+  const C = centralState(), d = portDepot();
+  let z = C.sites.find(s => s.id === -60000000);
+  if (!z) { z = { id: -60000000, kind: 'res', res: true, name: 'Réserve stratégique', depotId: d.id, x: d.x, y: d.y, paid: {}, paidCost: {}, out: {}, specs: [], bids: {} }; C.sites.push(z); }
+  z.depotId = d.id; z.x = d.x; z.y = d.y;
+  return z;
+}
+const sellerOf = f => f.snd ? state.snd : f.res ? null : entOf(f);
+const fixedBid = f => f.acct && (f.kind === 'exp' || f.kind === 'reserve'); // un acheteur à prix fixe : la centrale d'export, la réserve
 const sndOwnAt = (d, g) => Math.max(0, freeStock(d, g) - depotPaid(d, g) - depotOwnHere(d, g)); // ce que personne d'autre ne possède dans ce dépôt est à la Société (le rapprochement des stocks, settleStateUse)
 // Ce que la Société a de libre dans chaque entrepôt (à elle, ni promis, ni payé par un acheteur, ni à un producteur), au plus son stock comptable
 function sndOfferSpecs() {
@@ -169,7 +178,7 @@ function takeFromSeller(ent, g, qty) {
 // négative (prix de vente de son bien, moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique :
 // 2 fois le prix du bien ; la centrale d'achat public : la parité import (le Trésor paie) ; la centrale d'export a un prix fixe (le prix du contrat moins sa marge).
 function bidBound(f, g) {
-  if (f.acct) return f.kind === 'exp' ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : importParity(g) * (1 + DISTRIBUTION.margin); // lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
+  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : importParity(g) * (1 + DISTRIBUTION.margin); // lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
   const p = marketPrice(g);
   if (!f.firm) return p * BOURSE.publicBidFactor;
   const def = FACILITIES[f.type], per = g === 'tools' ? null : inputsOf(def)[g], S = siteCostSummary(f);
@@ -180,7 +189,7 @@ function bidBound(f, g) {
 }
 // Le prix gardé d'une semaine à l'autre (f.bid[g]) ; au départ, la borne d'une unité de production (la centrale d'achat public : le double du prix du bien, sans dépasser la parité import)
 function bidPrice(f, g) {
-  if (f.acct && f.kind === 'exp') return (f.bids && f.bids[g]) || marketPrice(g);
+  if (fixedBid(f)) return (f.bids && f.bids[g]) || marketPrice(g);
   const b = bidBound(f, g), cur = f.bid && f.bid[g];
   if (cur > 0) return Math.min(cur, b);
   return f.acct ? Math.min(marketPrice(g) * BOURSE.publicBidFactor, b) : b;
@@ -212,7 +221,7 @@ function bourseAvgPrice(g) {
 function bourseUpdatePrices(offers, demands) {
   const stepOf = g => GOODS[g].perishable ? PERISHABLE.priceMaxStep : 0.01;
   for (const a of offers) {
-    if (!a.f || a.f.acct || !(a.flowMonthly > 0.01)) continue;
+    if (!a.f || a.f.acct || a.f.res || !(a.flowMonthly > 0.01)) continue;
     const taken = (a.flowMonthly - a.res) / a.flowMonthly, cur = askPrice(a.f, a.good), st = stepOf(a.good), b = askBounds(a.f, a.good);
     // Trop de stock (lot V4A-1q) : au-delà de BOURSE.stockCoverWeeks semaines de couverture de l'offre, la baisse prend 1 % de plus par tranche de 4 semaines, au plus 5 % par semaine
     const cover = (a.stockAvail || 0) / (a.flowMonthly / WEEKS_PER_MONTH), dn = GOODS[a.good].perishable ? st : Math.min(BOURSE.dropMax, Math.max(st, Math.ceil((cover - BOURSE.stockCoverWeeks) / BOURSE.stockCoverStep - 1e-9) * 0.01));
@@ -222,7 +231,7 @@ function bourseUpdatePrices(offers, demands) {
   }
   for (const a of demands) {
     const f = a.f;
-    if (!f || (f.acct && f.kind === 'exp') || !(a.full > 0.01)) continue;
+    if (!f || fixedBid(f) || !(a.full > 0.01)) continue;
     const served = (a.full - a.res) / a.full, cur = bidPrice(f, a.good), st = stepOf(a.good), bound = bidBound(f, a.good);
     let next = cur;
     if (served >= 0.99) next = Math.max(cur * (1 - st), (f.lastPaid && f.lastPaid[a.good]) || 0);
@@ -283,7 +292,7 @@ function bourseHoldCompute() {
   for (const c of activeContracts()) {
     if (c.status === 'done') continue;
     const fs = siteById(c.siteFrom);
-    if (!fs || (fs.id < 0 && !fs.snd)) continue;
+    if (!fs || (fs.id < 0 && !fs.snd) || fs.res) continue;
     const k = fs.depotId + ':' + c.good;
     m.set(k, (m.get(k) || 0) + c.flowMonthly / WEEKS_PER_MONTH);
   }
@@ -344,6 +353,16 @@ function bourseWeek() {
     weekOfBourse(bx.B, s.g).offerQ += flow;
     offers.push(a);
   }
+  for (const g in (state.reserve && state.reserve.agency ? state.reserve.goods : {})) { // l'offre de la réserve : ce qu'elle a décidé de mettre en vente cette semaine
+    const r = state.reserve.goods[g], o = r.offer;
+    if (!o || o.until < state.day || !(r.qty > 1e-6)) continue;
+    const z = resSite(), bx = bourseOfCell(cellOf(z)); if (!bourses.has(bx.key)) bourses.set(bx.key, bx);
+    const flow = Math.min(o.q, r.qty) * WEEKS_PER_MONTH;
+    z.ask = z.ask || {}; z.ask[g] = o.price;
+    const a = newAnnonce('offer', { actor: 'res', site: z.id, good: g, flowMonthly: flow, price: o.price, stockAvail: Math.min(o.q, r.qty), week: state.week });
+    a.res = Math.max(0, flow - (used.get(z.id + '|' + g + '|o') || 0)); a.b = bx; a.f = z; a.depot = depotById(z.depotId);
+    weekOfBourse(bx.B, g).offerQ += flow; offers.push(a);
+  }
   centralsPrepare(); centralDemands(bourses, used, demands);
   bourseAdvances(demandsByEnt);
   // Appariement : d'abord dans chaque bourse, puis ce qui reste entre les bourses (repli provisoire en attendant le marché interdistrict, V4A-1b)
@@ -367,7 +386,7 @@ function bourseWeek() {
     // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe, sans licence (stockTargets)
     // Lot V4A-1r : la quantité importée ne dépasse pas la place libre du dépôt acheteur (essai : ne rien importer d'un bien déjà en vente sans preneur a vidé la caisse de l'État sur la partie jouée, retiré)
     const cheap = a.price < importParity(a.good) * (1 + DISTRIBUTION.margin) - 1e-6; // lot V4-B1 : son prix maximal ne couvre pas le prix de la Société (parité import + marge) // lot V4E-2 : son prix maximal ne couvre pas le prix rendu de l'importation : pas un déficit à importer
-    if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
+    if (unmet > 0.01 && !(a.f.acct && a.f.kind === 'reserve') && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
       const sd = sndStockDepot(); // lot V4-B1 : la Société importe pour son stock, jamais au dépôt de l'acheteur ; elle l'offre ensuite à la bourse
       let want = unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks);
       const sp = a.f.kind && a.f.specs ? a.f.specs.find(x => x.g === a.good) : null; // une centrale n'importe pas plus que son stock visé
@@ -438,12 +457,18 @@ function bourseShipSite(f) {
     const cap = c.flowMonthly / WEEKS_PER_MONTH * BOURSE.weeklyCapFactor;
     const held = g === 'cattle' && f.herdOrder && !f.herdOrder.arrived ? f.herdOrder.qty : 0;
     // le contrat passe avant les envois ordinaires du même dépôt (vers les entrepôts des commerçants) : seuls les autres contrats sont déjà promis
-    const avail = f.snd ? Math.max(0, Math.min(state.snd.stock[g] || 0, sndOwnAt(ds, g))) : Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
+    const avail = f.res ? Math.max(0, Math.min((state.reserve.goods[g] || {}).qty || 0, freeSpace(ds) / GOODS[g].tons)) : f.snd ? Math.max(0, Math.min(state.snd.stock[g] || 0, sndOwnAt(ds, g))) : Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
     const q = Math.min(want, cap, avail);
     if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) { c.late = (c.late || 0) + 1; c.status = c.late >= BOURSE.lifeWeeks ? 'failed' : c.late >= BOURSE.lateWeeks ? 'late' : 'valid'; }
     else if (q >= Math.min(want, cap) * 0.5 - 1e-9) { c.late = 0; c.status = 'valid'; }
     if (q < 1e-4) continue;
-    if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée
+    if (f.res) { // la réserve sort son stock à part : il entre dans le dépôt du port, d'où il part
+      const r = reserveGood(g), y = reserveYear(g), avg = reserveAvgCost(g);
+      r.qty = Math.max(0, r.qty - q); r.value = Math.max(0, r.value - q * avg); if (r.qty < 1e-6) { r.qty = 0; r.value = 0; }
+      if (r.offer) r.offer.q = Math.max(0, r.offer.q - q);
+      y.released += q; y.releasedValue += q * c.unitPrice; gflow(g, 'reserveOut', q);
+      ds.stock[g] = (ds.stock[g] || 0) + q;
+    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée
     if (ds.id === db.id) { bourseArrive({ contract: c.id, siteTo: fb.id, good: g, qty: q, to: db.id }); continue; }
     state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: ds.id, to: db.id, project: null, facility: null, contract: c.id, siteTo: fb.id, blocked: null });
   }
@@ -451,7 +476,7 @@ function bourseShipSite(f) {
 // Après la boucle des sites : les établissements dont le contrat attend et qui n'ont pas produit cette semaine
 function bourseShipRest() {
   for (const f of state.facilities) if (f.bDay !== state.day && !f.ruin) bourseShipSite(f);
-  for (const z of centralSites()) if (z.snd && z.bDay !== state.day) bourseShipSite(z); // la Société : ses contrats de la bourse
+  for (const z of centralSites()) if ((z.snd || z.res) && z.bDay !== state.day) bourseShipSite(z); // la Société et la réserve : leurs contrats de la bourse
 }
 // Une livraison de contrat est arrivée : l'acheteur paie le vendeur (prix du contrat), le transport à la Société de transport et la commission
 // à la caisse du district qui tient la bourse ; la marchandise est à lui
@@ -462,12 +487,13 @@ function bourseArrive(t) {
   const fs = siteById(c.siteFrom), fb = siteById(t.siteTo || c.siteTo);
   const seller = fs && sellerOf(fs), buyer = fb && entOf(fb);
   if (!buyer) return;
-  if (!seller) return; // vendeur disparu : la marchandise arrivée n'a plus de propriétaire, le rapprochement des stocks la reprend
+  if (!fs || (!seller && !fs.res)) return; // vendeur disparu : la marchandise arrivée n'a plus de propriétaire, le rapprochement des stocks la reprend
   const amount = q * c.unitPrice, fee = q * c.transportCost;
   const d = (state.districts || []).find(x => x.bourse === B);
   const comm = d ? amount * BOURSE.commission : 0;
   addDomesticDemand(g, q);
-  noteSold(seller, g, q); entSale(seller, amount); recordSale(g, q, amount, 'domestic');
+  if (fs.res) { flow('reserveSales', amount); recordSale(g, q, amount, 'domestic'); } // la réserve : recette en capital du Trésor
+  else { noteSold(seller, g, q); entSale(seller, amount); recordSale(g, q, amount, 'domestic'); }
   if (fs.snd) { // la Société encaisse : ventes et coût des ventes comme sndSell
     const snd = state.snd, cogs = q * (snd.avg[g] || marketPrice(g));
     sndDetail('Ventes', amount); sndDetail('Coût des ventes (au prix d’achat)', -cogs);
