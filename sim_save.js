@@ -331,16 +331,7 @@ function migrateWarehouseOwnersV4E() {
   }
   addLog(`Entrepôts : chacun a désormais un propriétaire (le premier de la capitale est à la centrale d’achat public, les autres à la Société de distribution ; le port et le poste frontière ne sont que des zones de transit). La production reste sur les sites${moved > 0.5 ? ` ; ${fmt(moved)} t d’invendus des producteurs rangés en entrepôt sont achetés par la Société au prix du marché` : ''}.`);
 }
-// Lot V4E-2 : la Société n'importe plus sur la prévision de ses ventes (règles 2 et 3, spread de la bourse), la réserve suit ce spread, la centrale d'export bâtit son entrepôt.
-// Une ancienne partie : le spread se relève dès la semaine suivante (le délai de 8 semaines recommence), la centrale lance son chantier si elle n'a pas d'entrepôt.
-function migrateImportsV4E2() {
-  state.spread = state.spread || {};
-  if (state.snd) { delete state.snd.forecast; state.snd.rules = {}; }
-  const made = foundStartWarehouses();
-  addLog('Importations : la Société de distribution n’importe plus sur la prévision de ses ventes ; elle importe le déficit d’un bien produit dans le pays quand le spread de la bourse dépasse le seuil depuis ' + fmt(SPREAD.importAfterWeeks) + ' semaines, et un flux régulier pour un bien que personne ne produit'
-    + (reserveState().agency ? ' ; la réserve stratégique vend et achète selon ce spread' : '') + (made.length ? ' ; vestiges de l’ancienne base arrière : ' + [made.includes('docks') ? 'le port passe à 5 niveaux' : '', made.includes('cap') ? 'la centrale d’achat public' : '', made.includes('exp') ? 'la centrale d’export' : '', made.includes('snd') ? 'la Société de distribution' : ''].filter(Boolean).join(', ').replace(/^le port passe à 5 niveaux, /, 'le port passe à 5 niveaux ; entrepôt de départ pour : ') + '.' : '.'));
-}
-const SAVE_VERSION = 56; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 55; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -416,7 +407,6 @@ function applyState(s) {
   if (fromVersion < 53) migrateCentralesV4A1c(); // lot V4A-1c : les centrales de la bourse
   if (fromVersion < 54) addLog('Bourse : chaque vendeur et chaque acheteur fixe désormais son prix (±1 % par semaine selon ce que la bourse lui a pris), et le prix d’un bien échangé à la bourse est la moyenne de ses contrats du mois.'); // lot V4A-1p
   if (fromVersion < 55) migrateWarehouseOwnersV4E(); // lot V4E : le propriétaire de chaque entrepôt
-  if (fromVersion < 56) migrateImportsV4E2(); // lot V4E-2 : importations de la Société sur le spread, réserve sur le spread, entrepôt de la centrale d'export
   if (fromVersion < 52) migrateBourseV4A1a(); // lot V4A-1a : une bourse par district, le stock invendu réparti entre les établissements
   if (fromVersion < 45) migrateImmigrationBV47(); // lot BV4-7 : un canal par pays
   if (fromVersion < 48) migrateRecsDedupBV48(); // lot BV4-8 : une recommandation par sujet

@@ -518,6 +518,7 @@ const RESERVE_CAP = { name: 'Réserve stratégique nationale', mode: 'absolute',
 // Lot R8, partie 4 : la réserve stratégique nationale (docs/RESERVE_STRATEGIQUE.md)
 const RESERVE = {
   maxTargetWeeks: 26,        // cible par bien : de 0 à 26 semaines de consommation du pays
+  buyShare: 1 / 8,           // au plus un huitième de l'écart à la cible, chaque semaine
   shortWeeks: 2,             // un bien manque déjà (pas d'achat, déblocage) sous 2 semaines de consommation libre du pays
   stopWeeks: 2,              // le déblocage s'arrête 2 semaines après la fin de la condition
   notFoundWeeks: 13,         // introuvable 3 mois : dossier d'importation spéciale au Gouverneur

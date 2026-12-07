@@ -124,7 +124,6 @@ function newGame(seed = MAP.seed) {
   state.journal = [];
   state.founding = null;
   commissionShips();
-  foundStartWarehouses(); // lot V4E-2 : le port à 5 niveaux et les entrepôts de départ des centrales et de la Société (vestiges de la base arrière)
   addLog(`La commission a affrété ${fmt(state.ships.filter(commissionShip).length)} navires : ils mouillent devant le port avec les matériaux de ${FOUNDING.commission.map(t => PROJECTS[t].name.toLowerCase()).join(', ')}. Chaque chantier recevra ce qu’il demande, débarqué sur le quai.`);
   updateDistricts(); // lot V4A-0 : le district de la capitale naît le 1er janvier 1860 (sa fenêtre de nommage s'ouvre au premier jour)
   openFounding('governor');

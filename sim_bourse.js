@@ -323,10 +323,7 @@ function bourseWeek() {
   // Le couloir de prix : le prix le plus bas et le plus haut des contrats en vigueur ; sans contrat, la meilleure offre (la moins chère) et la demande la plus offrante
   for (const B of allBourses()) for (const c of B.contracts) { const w = weekOfBourse(B, c.good); w.inForceQ += c.flowMonthly; notePrice(B, c.good, c.unitPrice); }
   for (const a of offers) { const w = weekOfBourse(a.b.B, a.good); if (a.res > 0.01) w.unmetOfferQ += a.res; w.askLo = Math.min(w.askLo ?? Infinity, a.price); }
-  for (const a of demands) {
-    const w = weekOfBourse(a.b.B, a.good); w.bidHi = Math.max(w.bidHi ?? 0, a.price);
-    if (a.res > 0.01) w.netHi = Math.max(w.netHi ?? -Infinity, a.price); // lot V4E-2 : le plus offrant des acheteurs sans preneur ; sa borne est déjà la parité import (bidBound)
-  }
+  for (const a of demands) { const w = weekOfBourse(a.b.B, a.good); w.bidHi = Math.max(w.bidHi ?? 0, a.price); }
   for (const B of allBourses()) for (const g in B.week) { const w = B.week[g]; if (w.lo === null && Number.isFinite(w.askLo)) w.lo = w.askLo; if (w.hi === null && w.bidHi > 0) w.hi = w.bidHi; }
   state.bourseNeeds = [];
   for (const a of demands) if (a.res > 0.01) {
@@ -334,16 +331,14 @@ function bourseWeek() {
     w.unmetDemandQ += a.res;
     // Un besoin resté sans preneur, et que le pays peut importer : la Société nationale l'importe, sans licence (stockTargets)
     // Lot V4A-1r : la quantité importée ne dépasse pas la place libre du dépôt acheteur (essai : ne rien importer d'un bien déjà en vente sans preneur a vidé la caisse de l'État sur la partie jouée, retiré)
-    const cheap = a.price < importParity(a.good) - 1e-6; // lot V4E-2 : son prix maximal ne couvre pas le prix rendu de l'importation : pas un déficit à importer
     if (unmet > 0.01 && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
       const want = ((a.f.paid || {})[a.good] || 0) + unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks);
       const room = (a.depot.stock[a.good] || 0) + freeSpace(a.depot) / GOODS[a.good].tons; // la place libre du dépôt, sans compter ce qui s'y trouve déjà
-      if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good, qty: Math.min(want, room), noBuy: cheap });
+      if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: a.depot.id, good: a.good, qty: Math.min(want, room) });
     }
     a.b.B.unmet.push({ good: a.good, site: a.site, flowMonthly: a.res });
   }
   for (const x of bourses.values()) { x.B.posted = Object.values(x.B.week).reduce((t, w) => t + w.offerQ + w.demandQ, 0); }
-  spreadWeek();
 }
 // Pour chaque offre, de la moins chère à la plus chère, les demandes de la plus offrante à la moins offrante (prix maximal moins transport) ;
 // contrats partiels des deux côtés ; la bourse ne vérifie rien et valide tout ce qui se recoupe.
@@ -440,42 +435,6 @@ function bourseArrive(t) {
   c.delivered += q; c.paid += amount;
   const w = weekOfBourse(B, g); w.tonsOut += q;
 }
-// ---------- Le spread de volume (lot V4E-2) ----------
-// Chaque semaine, par bien : le volume demandé et le volume offert (flux mensuels), toutes bourses ensemble. La demande compte aussi celle des commerçants (ils achètent
-// aux producteurs hors bourse : sans elle, le spread des vivres ne verrait jamais le manque) ; l'offre, celle des producteurs, avec ce que la réserve a vendu (en plus)
-// ou acheté (en moins) la semaine passée. Le spread est lu sur les 4 dernières semaines : (demandé − offert) ÷ demandé.
-const spreadThreshold = g => MERCHANTS.specialties.food.includes(g) ? SPREAD.foodThreshold : SPREAD.threshold;
-function spreadWeek() {
-  const S = state.spread = state.spread || {}, tot = {};
-  for (const B of allBourses()) for (const g in B.week) { const w = B.week[g], t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += w.demandQ; t.o += w.offerQ; if (w.netHi !== undefined) t.n = Math.max(t.n ?? -Infinity, w.netHi); }
-  const lots = state.lotWeek || {}; state.lotWeek = {}; // ce que les chantiers ont commandé à la Société la semaine passée (hors bourse)
-  for (const g in lots) if (GOODS[g] && !GOODS[g].well) { const t = tot[g] || (tot[g] = { d: 0, o: 0 }); t.d += lots[g]; } // ce qui manque aux chantiers, camps et ateliers (hors bourse) compte dans la demande du bien, par mois
-  // Les commerçants achètent hors bourse : aux producteurs (de l'offre) et à la Société ; ce qu'ils n'ont pas pu avoir est de la demande sans preneur
-  const mp = state.merchProd || {}, ms = state.merchSnd || {}, un = {};
-  state.merchProd = {}; state.merchSnd = {};
-  for (const x of state.merchants || []) for (const g in (x.lastUnserved || {})) un[g] = (un[g] || 0) + x.lastUnserved[g];
-  for (const g of new Set([...Object.keys(mp), ...Object.keys(ms), ...Object.keys(un)])) if (GOODS[g] && !GOODS[g].well) {
-    const t = tot[g] || (tot[g] = { d: 0, o: 0 });
-    t.d += ((mp[g] || 0) + (ms[g] || 0) + (un[g] || 0)) * WEEKS_PER_MONTH; t.o += (mp[g] || 0) * WEEKS_PER_MONTH;
-  }
-  for (const g in S) if (!tot[g]) tot[g] = { d: 0, o: 0 };
-  for (const g in tot) {
-    const e = S[g] || (S[g] = { hist: [], over: 0, spread: null });
-    e.hist.unshift({ d: tot[g].d, o: Math.max(0, tot[g].o + (e.extra || 0)), n: tot[g].n ?? null });
-    e.extra = 0;
-    e.hist.length = Math.min(e.hist.length, SPREAD.histWeeks);
-    const h = e.hist.slice(0, SPREAD.weeks), D = h.reduce((t, x) => t + x.d, 0), O = h.reduce((t, x) => t + x.o, 0);
-    e.spread = D > 0.01 ? (D - O) / D : null;
-    e.demandMonth = D / h.length; e.offerMonth = O / h.length;
-    const ns = h.map(x => x.n).filter(x => x !== null && x !== undefined); e.netHi = ns.length ? Math.max(...ns) : null; // le meilleur prix net au port des demandes sans preneur, sur 4 semaines
-    e.over = e.spread !== null && e.spread > spreadThreshold(g) ? (e.over || 0) + 1 : 0;
-  }
-}
-// Un bien est produit dans le pays tant que la bourse a eu une offre sur les 4 dernières semaines (sinon : règle du flux régulier de la Société)
-const spreadProduced = g => { const e = (state.spread || {})[g]; return !!e && e.hist.slice(0, SPREAD.weeks).some(x => x.o > 0.01); };
-// Ce que la réserve vend ou achète change le volume offert de la semaine suivante (flux mensuel : une quantité hebdomadaire × semaines par mois)
-function spreadNote(g, qty) { const e = ((state.spread = state.spread || {})[g] = state.spread[g] || { hist: [], over: 0, spread: null }); e.extra = (e.extra || 0) + qty * WEEKS_PER_MONTH; }
-
 // Contrats en cours ou clos d'un produit (page Bourse)
 function bourseContractsOf(B, g) { return [...B.contracts, ...B.closed].filter(c => c.good === g); }
 

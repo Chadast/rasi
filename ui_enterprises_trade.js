@@ -333,19 +333,12 @@ function sndSheetHtml() {
   ]);
   html += `<p>Chef : ${leaderText(snd.leader)}. ${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)}</p>`;
   html += note(`Avoir = caisse + stock + cargaisons en mer. S’il monte, la Société gagne de l’argent même quand sa caisse baisse : elle a acheté du stock. Elle revend au coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} % et verse au Trésor le dividende sur sa marge.`);
-  const rules = Object.entries(snd.rules || {}).filter(([, R]) => R.rule).sort((x, y) => (y[1].rule === 'flux') - (x[1].rule === 'flux') || (((state.spread || {})[y[0]] || {}).demandMonth || 0) - (((state.spread || {})[x[0]] || {}).demandMonth || 0));
-  html += '<h3>Pourquoi elle importe, ou non</h3>';
-  html += rules.length ? '<table class="grid"><tr><th>Bien</th><th>Cas</th><th>Ce que dit la bourse</th><th>En stock</th><th>En mer</th><th>Visé</th><th>Cette semaine</th></tr>'
-    + rules.map(([g, R]) => {
-      const sp = R.rule === 'spread'
-        ? `spread ${R.spread === null || R.spread === undefined ? '—' : fmtSigned(R.spread * 100) || '0'} % (seuil ${fmt(R.thr * 100)} %), au-dessus depuis ${fmt(R.weeks)} sem.${reserveState().goods[g] && reserveState().goods[g].qty > 0.5 ? ` <small>réserve : ${qtyLabel(g, reserveState().goods[g].qty)}</small>` : ''}`
-        : `demande moyenne de 3 mois : ${qtyLabel(g, R.monthly || 0)} par mois`;
-      const aim = R.target ? (R.rule === 'spread' ? `${qtyLabel(g, R.target)} <small>(manque d’un mois et trajet de ${fmt(R.lead)} sem.)</small>` : `${qtyLabel(g, R.target)} <small>(délai ${R.measured ? 'mesuré' : 'prévu'} de ${fmt(R.delay)} sem. et un mois)</small>`) : '—';
-      const act = R.ordered ? `commande ${qtyLabel(g, R.ordered)}` : R.blocked ? `<span class="warn">${R.blocked}</span>` : `<small>${R.why || '—'}</small>`;
-      return `<tr><td>${GOODS[g].name}</td><td>${R.rule === 'spread' ? 'produit dans le pays' : 'personne ne le produit'}</td><td>${sp}</td><td>${qtyLabel(g, R.stock || 0)}</td><td>${qtyLabel(g, R.sea || 0)}</td><td>${aim}</td><td>${act}</td></tr>`;
-    }).join('') + '</table>'
-    : note('Rien à la bourse pour l’instant : elle n’a aucune raison d’importer.');
-  html += note(`Elle n’importe plus sur ses ventes. Un bien produit dans le pays : elle n’importe que le manque de la bourse (volume demandé moins volume offert, ramené au volume demandé : le spread), quand il dépasse ${fmt(SPREAD.threshold * 100)} % (${fmt(SPREAD.foodThreshold * 100)} % pour les vivres) depuis ${fmt(SPREAD.importAfterWeeks)} semaines de suite et que la réserve de ce bien est vide ou n’existe pas ; elle commande alors le manque d’un mois et la durée du trajet. Un bien que personne ne produit (les outils) : un flux régulier, le quart de l’écart chaque semaine entre son stock visé (la demande moyenne de la bourse sur 3 mois, pour le délai de ses dernières livraisons plus un mois) et ce qu’elle a, stock et en mer ; la première fois, elle attend un mois pour voir les offres de la bourse. La demande de la bourse compte celle des commerçants.`);
+  const F = snd.forecast || {};
+  html += '<h3>Prévision de la demande</h3>';
+  html += Object.keys(F).length ? '<table class="grid"><tr><th>Bien</th><th>Vendu par semaine (4 sem.)</th><th>Stock visé</th><th>En stock</th><th>En mer</th><th>Commandé cette semaine</th></tr>'
+    + Object.entries(F).sort((a, b) => b[1].weekly - a[1].weekly).map(([g, f]) => `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, f.weekly)}</td><td>${qtyLabel(g, f.target)}</td><td>${qtyLabel(g, f.stock)}</td><td>${qtyLabel(g, f.sea)}</td><td>${f.ordered ? qtyLabel(g, f.ordered) : f.blocked ? `<span class="warn">${f.blocked}</span>` : '—'}</td></tr>`).join('') + '</table>'
+    : note('Pas encore de ventes : la prévision se fait sur ce qu’elle vend.');
+  html += note(`Elle importe selon ce qu’elle a vendu ces ${fmt(DISTRIBUTION.forecastWeeks)} dernières semaines (et ce que les commerçants n’ont pas trouvé), pour couvrir le délai de livraison et ${fmt(DISTRIBUTION.coverWeeks)} semaines, moins ce que les producteurs du pays ont déjà ; elle garde ${fmt(DISTRIBUTION.keepCashShare * 100)} % de son capital en caisse pour les besoins de l’État.`);
   const rows = Object.entries(snd.stock).filter(([, q]) => q > 0.01).map(([g, q]) => [g, q, q * (snd.avg[g] || marketPrice(g)), weeklyUse(g)]).sort((a, b) => b[2] - a[2]);
   html += '<h3>Stocks</h3>' + (rows.length ? '<table class="grid"><tr><th>Bien</th><th>Quantité</th><th>Valeur (au coût)</th><th>Couverture</th></tr>' + rows.map(([g, q, v, u]) => `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, q)}</td><td>${fmt(v)}</td><td>${u > 0 ? fmt(q / u) + ' sem.' : '<span class="warn">rien ne se vend</span>'}${(snd.clearance || {})[g] ? ` <span class="stamp amber">Soldé −${fmt(snd.clearance[g] * 100)} %</span>` : ''}</td></tr>`).join('') + '</table>' + note(`Un stock qui dort (plus de ${fmt(DISTRIBUTION.clearanceWeeks)} semaines de ventes) est soldé : vendu ${fmt(DISTRIBUTION.clearanceDiscount * 100)} % moins cher, pour libérer la caisse.`) : note('Aucun stock.'));
   html += ledgerHtml(snd);
