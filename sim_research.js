@@ -62,9 +62,9 @@ function ploughEffect(f, k, a) {
   return (T.effectNoOxen + (T.effect.output - T.effectNoOxen) * share) * (a.fed ?? 1);
 }
 function techEffects(f) {
-  const r = { output: 1, inputs: {}, labor: 1, density: 1, growth: 1, feed: 1, milk: 1, meatHead: 1, forestT: 1, rotation: SPACE.forestRotationYears };
+  const h = equipHave(f), r = { output: 1, inputs: {}, labor: 1, density: 1, growth: 1, feed: 1, milk: 1, meatHead: 1, forestT: 1, rotation: SPACE.forestRotationYears };
   for (const [k, a] of Object.entries(f.techs || {})) {
-    const e = TECHS[k].effect, y = a.practice, o = TECHS[k].effectNoOxen !== undefined ? ploughEffect(f, k, a) : e.output;
+    const e = TECHS[k].effect, y = a.practice * h, o = TECHS[k].effectNoOxen !== undefined ? ploughEffect(f, k, a) : e.output;
     if (o) r.output *= 1 + o * y;
     if (e.labor) { const x = 1 + (e.labor - 1) * y; r.labor *= x; r.output *= x; }
     for (const m of ['density', 'growth', 'feed', 'milk', 'meatHead', 'forestT']) if (e[m]) r[m] *= 1 + e[m] * y;
@@ -74,7 +74,7 @@ function techEffects(f) {
   return r;
 }
 // Facteur de main-d'œuvre atteint par un site (1 sans recherche de main-d'œuvre) : produit de 1 + (F − 1) × pratique
-const laborFactor = f => { let x = 1; for (const [k, a] of Object.entries(f.techs || {})) { const F = TECHS[k].effect.labor; if (F) x *= 1 + (F - 1) * a.practice; } return x; };
+const laborFactor = f => { let x = 1; const h = equipHave(f); for (const [k, a] of Object.entries(f.techs || {})) { const F = TECHS[k].effect.labor; if (F) x *= 1 + (F - 1) * a.practice * h; } return x; };
 function practiceTechs(f, active) {
   if (!active) return;
   for (const a of Object.values(f.techs || {})) a.practice = Math.min(1, a.practice + 1 / (RESEARCH.practiceMonths * WEEKS_PER_MONTH));
@@ -277,6 +277,18 @@ const equipOf = k => TECHS[k].equip || 0;                          // caisses d'
 const equipOxenOf = k => (TECHS[k].equipGoods || {}).cattle || 0;   // bœufs d'attelage par niveau (la charrue)
 const siteEquipTools = f => Object.values(f.techs || {}).reduce((t, a) => t + (a.equip || 0), 0);
 const equipWearMonth = f => siteEquipTools(f) * RESEARCH.equipWearYear / 12; // caisses d'outils usées par mois, en plus de celles des ouvriers
+// Part de l'équipement du site qui est en place (0 à 1) : l'usure de l'équipement non remplacée la fait baisser, des outils en plus la refont monter.
+// Elle ne multiplie que l'effet des recherches (jamais la production de base) : sans outils, le site perd ses gains, pas sa production d'avant
+const equipHave = f => f.equipHave ?? 1;
+function equipWeek(f, ent, d) {
+  const total = siteEquipTools(f);
+  if (total <= 0) { f.equipHave = 1; return; }
+  const h = equipHave(f), wear = equipWearMonth(f) / WEEKS_PER_MONTH, want = wear + (1 - h) * total;
+  const used = Math.min(want, Math.max(0, inputStock(f, 'tools', d)));
+  if (used > 0) { d.stock.tools = (d.stock.tools || 0) - used; useInput(f, ent, 'tools', used, 'wear', d); }
+  f.equipHave = Math.max(0, Math.min(1, h + (used - wear) / total));
+  if (f.equipHave < 0.999) f.blockers.push(`équipement usé : ${fmt(f.equipHave * 100)} % des outils d’équipement en place, les recherches adoptées ne donnent que cette part de leur effet`);
+}
 const siteToolWearMonth = (f, crew) => crew * ENTERPRISE.toolWearPerWorkerMonth + equipWearMonth(f);
 // Gain mensuel d'une recherche pour un site de niveau 1 à effectif maximal, à un prix donné (d'import pour les données, de la bourse pour le privé) :
 // production en plus, intrants économisés, postes en moins (1 − 1/F) × postes × 100 ; les effets d'élevage et de forêt se comptent sur la valeur du bien
@@ -367,7 +379,7 @@ function updateStandards() {
     if (t.standardDay || !techDone(k)) continue;
     const sites = state.facilities.filter(f => f.type === T.type && !f.ruin), share = sites.length ? sites.filter(f => (f.techs || {})[k]).length / sites.length : 0;
     const old = state.day - techDoneDay(k) >= RESEARCH.standardYears * 365;
-    if (!old && share < RESEARCH.standardShare - 1e-9) continue;
+    if (!old && (sites.length < RESEARCH.standardMinSites || share < RESEARCH.standardShare - 1e-9)) continue;
     t.standardDay = state.day; changed = true;
     addLog(`Standard : « ${T.name} » entre dans la fiche des ${FACILITIES[T.type].name.toLowerCase()}s neuves (${old ? `${fmt(RESEARCH.standardYears)} ans après sa mise au point` : `${fmt(share * 100)} % des sites l’ont adoptée`}) : un bâtiment neuf l’a d’emblée, à pratique 1, et coûte ${fmt(equipOf(k))} caisses d’outils${equipOxenOf(k) ? ` et ${fmt(equipOxenOf(k))} bœufs` : ''} de plus.`);
   }

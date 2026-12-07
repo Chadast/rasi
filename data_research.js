@@ -48,7 +48,7 @@ const RESEARCH = {
   modernWeeks: 2,         // … pendant 2 semaines
   equipWearYear: 0.1,     // usure de l'équipement : 10 % des outils d'équipement du site par an (s'ajoute à l'usure par ouvrier), rachetés à la bourse
   standardYears: 7,       // une recherche devient le standard du pays 7 ans après sa mise au point…
-  standardShare: 0.7,     // … ou plus tôt quand 70 % des sites de ce type l'ont adoptée : tout bâtiment neuf l'a alors, à pratique 1
+  standardShare: 0.7, standardMinSites: 5,     // … ou plus tôt quand 70 % des sites de ce type l'ont adoptée : tout bâtiment neuf l'a alors, à pratique 1
   oxFoodMonth: 0.2,       // une charrue attelée : chaque bœuf mange 0,2 sac de vivres par mois (acheté à la bourse)
   oxLifeYears: 8,         // … et se renouvelle en 8 ans (1/8 du troupeau de trait par an, acheté à la bourse)
 };

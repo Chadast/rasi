@@ -478,12 +478,13 @@ function produce() {
     // Outils : chaque ouvrier en use un peu ; sans outils sur le site, le rendement baisse
     const crew = Object.values(f.workers).reduce((s, n) => s + n, 0);
     oxenWeek(f, ent, d); // lot V4I-1 : l'attelage de la charrue (bœufs arrivés, renouvelés, nourris)
-    const wear = siteToolWearMonth(f, crew) / WEEKS_PER_MONTH; // l'usure des ouvriers, plus celle de l'équipement du site (10 % par an)
+    const wear = crew * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH; // l'usure par ouvrier seule fait baisser le rendement
     const toolsUsed = Math.min(wear, inputStock(f, 'tools', d));
     d.stock.tools = (d.stock.tools || 0) - toolsUsed;
     useInput(f, ent, 'tools', toolsUsed, 'wear', d); // les outils payés par contrat à la bourse
     const toolFactor = wear > 0 && toolsUsed < wear - 1e-9 ? ENTERPRISE.noToolsOutput + (1 - ENTERPRISE.noToolsOutput) * toolsUsed / wear : 1;
     if (toolFactor < 1) f.blockers.push(`outils usés : rendement à ${fmt(toolFactor * 100)} %`);
+    equipWeek(f, ent, d); // lot V4I-1 : l'usure de l'équipement (10 % par an) ne touche que l'effet des recherches
     // Le site n'a qu'un petit stockage : plein, il attend que les charrettes de l'entrepôt viennent chercher
     // Place pour la production : dans un entrepôt, celle qu'il accorde à la production (au port, sa part : le reste attend
     // les navires). Sur un site, son stockage, où un atelier libère la place de ses intrants (seul compte ce qu'il ajoute en
