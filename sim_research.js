@@ -366,7 +366,7 @@ function siteEquipNeeds(f) {
     if (a.oxen === undefined) continue;
     const short = Math.max(0, oxenTarget(f, k) - a.oxen), food = a.oxen * RESEARCH.oxFoodMonth;
     if (food > 1e-6) out.push({ g: 'food', flowMonthly: food, T: food / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'inputs' });
-    if (short > 0 || a.oxen > 0) out.push({ g: 'cattle', flowMonthly: short + a.oxen / (RESEARCH.oxLifeYears * 12), T: Math.ceil(short + (a.oxen > 0 ? 1 : 0)), kind: 'inputs' });
+    if (short > 0 || a.oxen > 0) out.push({ g: 'cattle', flowMonthly: a.oxen / (RESEARCH.oxLifeYears * 12) + short / 24, T: Math.min(short, Math.ceil(oxenTarget(f, k) / 16)) + (a.oxen > 0 ? 1 : 0), kind: 'inputs' }); // l'attelage se bâtit en deux ans, par lots d'un seizième : le bœuf coûte 380
   }
   return out;
 }
