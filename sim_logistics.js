@@ -479,11 +479,12 @@ const exportIntake = g => Math.max(0, exportPlan4(g) - exportPorts(g).reduce((t,
 function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
   const tf = tripFoodPerHead(g, partner), unitT = unitTonsOf(g, partner), sea = ROUTES[partner].mode === 'sea', parts = [], notes = [];
   let left = wanted;
+  const docks = ports.filter(p => p.owner !== 'exp');
   for (const from of ports.slice().sort((a, b) => free(b) - free(a))) {
     if (left < 0.5) break;
     const avail = free(from);
     if (avail < 0.5) continue;
-    const qd = quayOf(from), quay = sea ? (quayLeft[qd] ?? 0) / unitT : Infinity, foodFree = tf > 0 ? Math.max(0, (from.stock.food || 0) - foodKeep(from) - promisedFrom(from, 'food')) : Infinity;
+    const qd = quayOf(from, docks), quay = sea ? (quayLeft[qd] ?? 0) / unitT : Infinity, foodFree = tf > 0 ? Math.max(0, (from.stock.food || 0) - foodKeep(from) - promisedFrom(from, 'food')) : Infinity;
     const q = Math.min(left, avail, quay, tf > 0 ? foodFree / tf : Infinity);
     if (q < 0.5) {
       if (quay < 0.5) notes.push(`quai de ${from.name} saturé cette semaine (${cargo(g, avail)} en stock là-bas)`);

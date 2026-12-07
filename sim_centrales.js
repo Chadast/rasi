@@ -62,7 +62,8 @@ function foundStartWarehouses() {
 }
 // Les points de chargement d'un export par mer : les ports d'export, et l'entrepôt de la centrale (il charge sur le quai du port le plus proche)
 const loadPoints = ports => [...ports, ...expWarehouses().filter(d => !ports.includes(d))];
-const quayOf = d => d.owner === 'exp' ? (byDistanceFrom(d, allPorts().map(P => depotById(P.depotId)))[0] || d).id : d.id;
+// le quai d'un entrepôt de la centrale est celui du port d'export le plus proche parmi ceux du chargement (jamais un quai d'import)
+const quayOf = (d, docks) => d.owner === 'exp' ? (byDistanceFrom(d, docks && docks.length ? docks : allPorts().map(P => depotById(P.depotId)))[0] || d).id : d.id;
 
 // ---------- Les demandes de la semaine ----------
 // Centrale d'achat public : la somme, par bien, de ce que les bâtiments publics attendent dans leurs dépôts (stockTargets de la semaine passée)
