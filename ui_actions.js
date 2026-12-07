@@ -61,6 +61,9 @@ function onAction(btn, ev) {
     case 'demolish-warehouse': case 'demolish-port': { const w = depotById(id); if (!w || !confirm(`Démolir ${w.name} pour ${fmt(DEMOLITION.cost)} ? Son stock restera sur place, ses charrettes iront à l’entrepôt le plus proche. On ne peut pas revenir en arrière.`)) return; toast(demolishBuilding('warehouse', id) || 'Bâtiment démoli'); break; }
     case 'equip-port': toast(equipPort(allPorts().find(P => P.depotId === id), btn.dataset.cat) || 'Équipement lancé'); break; // lot V4-L1
     case 'expand-port': toast(expandPort(allPorts().find(P => P.depotId === id), btn.dataset.kind) || 'Quai lancé'); break; // lot V4-L1
+    case 'sign-accord': toast(signTradeAccord(btn.dataset.id) || 'Accord de commerce signé'); break; // lot V4-T1
+    case 'build-post': toast(buildPost(btn.dataset.id) || 'Poste juxtaposé lancé'); break;
+    case 'expand-post': toast(expandPost(btn.dataset.id) || 'Agrandissement du poste lancé'); break;
     case 'expand-warehouse': toast(expandWarehouse(depotById(id)) || 'Agrandissement de l’entrepôt lancé'); break;
     case 'back': ui.project = null; ui.bureau = 'construction'; break;
     case 'prepare': {
@@ -164,7 +167,8 @@ function onAction(btn, ev) {
       break;
     }
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
-    case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; break;
+    case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; ui.gdpOpenProd = null; break;
+    case 'gdp-prod': ui.gdpOpenProd = ui.gdpOpenProd === btn.dataset.key ? null : btn.dataset.key; break;
     case 'emp-open': ui.empOpen = ui.empOpen === btn.dataset.key ? null : btn.dataset.key; break;
     case 'acc-open': ui.accOpen = ui.accOpen === btn.dataset.key ? null : btn.dataset.key; break; // une seule société dépliée
     case 'acc-year': ui.accYear = Number(btn.dataset.year); break;

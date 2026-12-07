@@ -182,11 +182,11 @@ function transitHtml() {
 function supplySourcesHtml() {
   const goods = [...new Set(Object.values(MERCHANTS.specialties).flat())].filter(g => GOODS[g]);
   let html = '<h3>Approvisionnement des commerçants, par bien</h3>';
-  html += '<table class="grid"><tr><th>Bien</th><th>Stock de la ' + DISTRIBUTION.name + '</th><th>Invendus des producteurs</th><th>Offerts en entrepôt</th><th>Entrepôts qui vendent</th><th>Ce qui se passe</th></tr>';
+  html += '<table class="grid"><tr><th>Bien</th><th>Stock de la ' + DISTRIBUTION.name + '</th><th>Invendus des producteurs</th><th>Offerts en entrepôt</th><th>Entrepôts qui en ont</th><th>Ce qui se passe</th></tr>';
   let blocked = false;
   for (const g of goods) {
     const snd = Math.max(0, state.snd.stock[g] || 0), owned = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
-    const offer = producerOffer(g), whs = merchantWarehouses(g).length, u = GOODS[g].unit;
+    const offer = producerOffer(g), whs = state.depots.filter(d => !d.mobile && (d.stock[g] || 0) > 0.01).length, u = GOODS[g].unit;
     let what = '';
     if (owned > 0.01 && offer <= 0.01) { blocked = true; what = `<span class="warn">les invendus des producteurs n’atteignent pas le marché : aucun entrepôt de distribution, polyvalent ou dédié ne les offre</span>`; }
     else if (owned > 0.01) what = 'la centrale de ville achète ce stock à la bourse, pour les commerçants';

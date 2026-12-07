@@ -248,6 +248,15 @@ const PROJECTS = {
     labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 3, max: 2 } },
     effect: { warehouse: true },
   },
+  // Poste juxtaposé : les douanes des deux pays au même endroit, face à Agba, Aarin ou Miji (un accord de commerce l'exige) ; il ouvre la route de terre de ce pays
+  juxtaPost: {
+    cat: 'transport', name: 'Poste juxtaposé', ministry: 'commerce',
+    description: 'Poste de dédouanement commun avec un pays voisin (Agba, Aarin ou Miji), à côté de notre poste frontière : il exige un accord de commerce avec ce pays et ouvre sa route de terre. Débit : 50 t par semaine et par niveau (5 niveaux), 100 t d’entrepôt de transit par niveau.',
+    site: 'border', hidden: true,
+    materials: { sawnWood: 30, limestone: 20, bricks: 10, tools: 6 },
+    labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 2 } },
+    effect: { post: true },
+  },
   // Agrandissement d'un site de production (depuis la fiche de son entreprise) : chiffré d'après le gabarit du site
   expand: {
     name: 'Agrandissement',

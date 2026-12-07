@@ -114,7 +114,8 @@ const EXPAND = { maxLevel: 10,
   forestMinYears: 1,
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
-const WAREHOUSE_EXPAND = { maxLevel: 10, // un bâtiment de 10 niveaux (5 de plus par extension), 1 ha de terre par niveau
+const WAREHOUSE_EXPAND = { growFill: 0.8, growWeeks: 8, // un entrepôt à propriétaire plein à 80 % pendant 8 semaines de suite : son propriétaire en agrandit un niveau, à ses frais
+  maxLevel: 10, // un bâtiment de 10 niveaux (5 de plus par extension), 1 ha de terre par niveau
   perLevel: 1 };              // un niveau : +300 t ; coût fixe (BUILDING), au-delà de 10 une extension de 5 places
 // Patch 2, lot 6 : une fois par mois, chaque site (public ou privé) ajuste son effectif selon ses ventes.
 // Couverture = invendus ÷ ventes hebdomadaires moyennes sur 4 semaines, exportations comprises.

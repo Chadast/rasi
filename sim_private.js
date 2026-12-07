@@ -5,7 +5,7 @@
 // ================= Secteur privé =================
 const privateProjects = () => state.projects.filter(p => p.private && p.status === 'active');
 // Un chantier qui embauche et paie lui-même : celui d'une société privée, ou l'agrandissement financé par une entreprise publique
-const selfBuilt = p => p.private || !!p.entType || !!p.district; // lot A1 : le district bâtit lui-même, sur sa caisse
+const selfBuilt = p => p.private || !!p.entType || !!p.district || !!p.ownerPay; // lot A1 : le district bâtit lui-même, sur sa caisse
 // Chantiers privés (correctifs avant la v3, lot 4) : autoconstruction, hors régie ; compteurs depuis le début de la partie
 // Chantiers privés lancés et achevés depuis le début de la partie (les projets achevés restent dans la liste)
 const privateStats = () => ({ started: state.projects.filter(p => p.private).length, done: state.projects.filter(p => p.private && p.status === 'done').length });
@@ -33,6 +33,8 @@ function payProject(p, cost) {
       if (amount > covered + 1e-7) F.unfundedOverrun = (F.unfundedOverrun || 0) + amount - covered;
     }
   } else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; bookAdd(e, 'capex', cost); }
+  else if (p.ownerPay === 'snd') { state.snd.cash -= cost; bookAdd(state.snd, 'capex', cost); } // un entrepôt bâti ou agrandi par son propriétaire : la Société…
+  else if (p.ownerPay) { const e = centralAcct(p.ownerPay, p.ownerPay); e.cash -= cost; } // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
   else flow('stateBuys', cost);
 }
 

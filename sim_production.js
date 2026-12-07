@@ -152,6 +152,7 @@ function equipPort(P, cat) {
 }
 // Agrandir un entrepôt ou les docks : un niveau à prix fixe (BUILDING), une extension de 5 places au-delà de 10 ; la capacité de départ s'ajoute à chaque niveau
 function expandWarehouse(w) {
+  if (postByDepot(w)) return 'Un poste juxtaposé s’agrandit depuis la table des routes (Commerce).';
   if (state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued'].includes(p.status))) return 'Un agrandissement de cet entrepôt est déjà en cours.';
   const p = newProjectRecord(warehouseGrowthRecord(w)); // un niveau à prix fixe, ou une extension de 5 places si le bâtiment est plein
   state.projects.push(p);

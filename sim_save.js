@@ -406,7 +406,17 @@ function migrateToutParLaBourseV4B6() {
   for (const f of state.facilities) if (f.herdOrder && !f.herdOrder.arrived) { f.herdOrder.shipped = true; f.herdOrder.why = null; n++; }
   addLog(`Bourse : plus aucun échange de biens hors de la bourse (sauf la vente au détail des commerçants et le transport)${n ? ` ; ${n > 1 ? n + ' ranchs demandent' : 'un ranch demande'} leur cheptel de départ à la bourse` : ''}.`);
 }
-const SAVE_VERSION = 63; // à augmenter quand la forme de l'état change
+// Lot V4-T1 : le commerce terrestre passe par un poste juxtaposé et un accord de commerce par pays (Agba, Aarin, Miji) ; une partie dont l'avant-poste
+// ouvrait déjà ces routes reçoit un poste juxtaposé de niveau 1 sur le dépôt de l'avant-poste, pour le pays qu'il regarde, et l'accord correspondant
+function migratePostesV4T1() {
+  state.posts = state.posts || {}; state.tradeAccords = state.tradeAccords || {};
+  const d = state.border && depotById(state.border.depotId), k = d && borderCountryOf(d);
+  if (!k || state.posts[k]) return;
+  state.posts[k] = { depotId: d.id, level: 1, tWeek: 0, heads: 0, jam: 0 };
+  state.tradeAccords[k] = state.tradeAccords[k] || { day: state.day };
+  addLog(`Commerce terrestre : l’avant-poste ne tient plus que la frontière ; un poste juxtaposé et un accord de commerce avec ${BORDER_COUNTRIES[k].name} gardent sa route ouverte (les autres routes de terre demandent leur poste).`);
+}
+const SAVE_VERSION = 64; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -492,6 +502,7 @@ function applyState(s) {
   if (fromVersion < 60) migrateQuayCatsV4L1(); // lot V4-L1 : catégories de quais, droits de stationnement
   if (fromVersion < 62) migrateWildQuaysV4L1(); // lot V4-L1 (correction) : le quai sauvage revient
   if (fromVersion < 63) migrateToutParLaBourseV4B6(); // lot V4-B6
+  if (fromVersion < 64) migratePostesV4T1(); // lot V4-T1
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   hover = selected = null;
   ui.project = null;
