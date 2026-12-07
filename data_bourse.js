@@ -9,6 +9,7 @@ const BOURSE = {
   commitMonths: 1,       // durée d'engagement par défaut d'un contrat ; il est resigné à l'échéance tant que le besoin dure
   lateWeeks: 1,          // une livraison due et non partie depuis cette durée met le contrat « en retard »
   minBidFactor: 1.15,    // le prix maximal d'une demande ne descend pas sous 115 % du prix du bien (le prix national garde la main)
+  buildBidFactor: 1.5,   // un chantier paie jusqu'à 1,5 fois la parité import rendue chez lui (décision de l'auteur, 7 décembre 2026 : le charroi pèse, les vivres chers renchérissent tout)
   publicBidFactor: 2,    // prix maximal d'une unité de production publique : 2 fois le prix du bien (l'État entrepreneur ne s'arrête pas sur sa marge)
   noMarginBidFactor: 2,  // prix maximal d'une société privée sans historique de coûts
   weeklyCapFactor: 2,    // un contrat ne livre jamais plus de 2 fois son débit hebdomadaire en une semaine (rattrapage compris)

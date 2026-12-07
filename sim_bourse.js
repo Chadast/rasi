@@ -174,7 +174,7 @@ const sellerOnHand = (ent, g) => Math.min(Math.max(0, ent.unsold[g] || 0), selle
 // Le transport terrestre du stock de la Société (son dépôt) jusqu'au dépôt de l'acheteur public : sans lui, la parité import +5 % ne couvre jamais l'offre rendue
 const publicHaul = (f, g) => { const d = depotById(f.depotId); return d ? landCost(g, sndStockDepot(), d) : 0; };
 function bidBound(f, g) {
-  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
+  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
   const p = marketPrice(g);
   if (!f.firm) return p * BOURSE.publicBidFactor;
   const def = FACILITIES[f.type], per = g === 'tools' ? null : inputsOf(def)[g], S = siteCostSummary(f);
@@ -188,6 +188,7 @@ function bidPrice(f, g) {
   if (fixedBid(f)) return (f.bids && f.bids[g]) || marketPrice(g);
   const b = bidBound(f, g), cur = f.bid && f.bid[g];
   if (cur > 0) return Math.min(cur, b);
+  if (f.kind === 'build') return b; // un chantier ouvre à sa borne : il veut ses matériaux tout de suite, pas après des semaines de +1 %
   return f.acct ? Math.min(marketPrice(g) * BOURSE.publicBidFactor, b) : b;
 }
 // Le prix demandé par un vendeur (f.ask[g]), gardé d'une semaine à l'autre ; au départ, le prix du bien. Jamais sous son coût variable d'une unité ni au-dessus de la parité import
