@@ -557,25 +557,41 @@ function gdpViews(gdp) {
   const va = e => (e.week.valued || 0) - (e.week.inputs || 0) - (e.week.transport || 0) - (e.week.wear || 0);
   const E = [];
   // ptype, product : le type de produit (GDP_PRODUCT_TYPES) et le produit dans ce type (vue par produit)
-  const add = (name, value, sector, owner, ministry, ptype, product) => { if (Math.abs(value) > 1e-6) E.push({ name, value, sector, owner, ministry, ptype, product: product || name }); };
+  const add = (name, value, sector, owner, ministry, ptype, product, sub) => { if (Math.abs(value) > 1e-6) E.push({ name, value, sector, owner, ministry, ptype, product: product || name, sub: sub || name }); };
+  const goodType = g => Object.keys(GDP_PRODUCT_TYPES).find(k => (GDP_PRODUCT_TYPES[k].sites || []).some(t => FACILITIES[t] && FACILITIES[t].output === g)) || 'trade';
   const siteType = t => Object.keys(GDP_PRODUCT_TYPES).find(k => (GDP_PRODUCT_TYPES[k].sites || []).includes(t)) || 'materials';
   const siteGood = t => GOODS[FACILITIES[t].output].name;
-  for (const t in state.enterprises) add(ENTERPRISES[t].name, va(state.enterprises[t]), SITE_SECTOR[t] || 'secondary', 'public', siteMinistry(t), siteType(t), siteGood(t));
-  for (const x of state.firms || []) if (!x.closed) add(x.name, va(x), SITE_SECTOR[x.type] || 'secondary', 'private', siteMinistry(x.type), siteType(x.type), siteGood(x.type));
-  add('Indépendants (cultures vivrières)', (hh.independent || 0) + (hh.kindValue || 0), 'primary', 'private', 'agriculture', 'food', 'Vivres des indépendants');
+  for (const t in state.enterprises) add(ENTERPRISES[t].name, va(state.enterprises[t]), SITE_SECTOR[t] || 'secondary', 'public', siteMinistry(t), siteType(t), siteGood(t), ENTERPRISES[t].name);
+  for (const x of state.firms || []) if (!x.closed) add(x.name, va(x), SITE_SECTOR[x.type] || 'secondary', 'private', siteMinistry(x.type), siteType(x.type), siteGood(x.type), `Sociétés privées : ${FACILITIES[x.type].name}`);
+  add('Indépendants (cultures vivrières)', (hh.independent || 0) + (hh.kindValue || 0), 'primary', 'private', 'agriculture', 'food', GOODS.food.name, 'Indépendants (cultures vivrières)');
   add('Chantiers de l’État', a.works || 0, 'secondary', 'public', 'works', 'construction'); // personnel de chantier compris
   add('Chantiers privés', F.privateBuildWages || 0, 'secondary', 'private', 'works', 'construction');
   // Services publics au coût, répartis par ministère selon leur fonctionnement
   const opex = (a.opex || 0) + (a.other || 0), need = Object.keys(MINISTRY_OPEX).reduce((t, id) => t + opexRunning(id), 0);
   for (const id of Object.keys(MINISTRY_OPEX)) if (need > 0) add(`Services publics : ${bureauName(id)}`, opex * opexRunning(id) / need, 'tertiary', 'public', id, 'publicServices', bureauName(id));
   add('Services publics : districts', F.districtServices || 0, 'tertiary', 'public', 'interior', 'publicServices', 'Districts');
-  add('Commerçants (marges)', hh.traderMargin || 0, 'tertiary', 'private', 'commerce', 'trade');
+  { // marge des commerçants : une sous-ligne par bien vendu (le reste, s'il y en a, sous « Autres biens »)
+    const byG = {};
+    for (const x of state.merchants || []) for (const g in x.salesG || {}) byG[g] = (byG[g] || 0) + x.salesG[g] * x.margin / (1 + x.margin);
+    let rest = hh.traderMargin || 0;
+    for (const g in byG) { add(`Commerçants (marges) : ${GOODS[g].name}`, byG[g], 'tertiary', 'private', 'commerce', 'trade', 'Commerçants (marges)', GOODS[g].name); rest -= byG[g]; }
+    add('Commerçants (marges)', rest, 'tertiary', 'private', 'commerce', 'trade', 'Commerçants (marges)', 'Autres biens');
+  }
   add(DISTRIBUTION.name, Math.max(0, state.snd.week.sales - state.snd.week.cogs), 'tertiary', 'public', 'commerce', 'trade');
   const services = (F.hh_services || 0) + (F.hh_rent || 0), rent = F.hh_rent || 0;
   add('Charroi et cabotage privés', Math.max(0, services - rent), 'tertiary', 'private', 'transport', 'trade');
   if (state.snt && state.snt.lastWeek) add('Société nationale de transport', state.snt.lastWeek.revenue || 0, 'tertiary', 'public', 'transport', 'trade');
   add('Logement (loyers)', rent, 'tertiary', 'private', 'interior', 'housing', 'Loyers');
-  { const gp = F.exportGapPub || 0; add('Exportations au-dessus du prix intérieur (producteurs publics)', gp, 'tertiary', 'public', 'commerce', 'trade', 'Exportations au-dessus du prix intérieur'); add('Exportations au-dessus du prix intérieur (producteurs privés)', (F.exportGap || 0) - gp, 'tertiary', 'private', 'commerce', 'trade', 'Exportations au-dessus du prix intérieur'); }
+  { // différentiel d'export : dans la ligne du produit lui-même (vendu par la centrale d'export, publique) ; le reste sans bien connu va au commerce
+    let rest = F.exportGap || 0;
+    for (const k in F) if (k.startsWith('exportGap:')) {
+      const g = k.slice(10);
+      if (!GOODS[g]) continue;
+      add(`Différentiel d’export : ${GOODS[g].name}`, F[k], 'tertiary', 'public', 'commerce', goodType(g), GOODS[g].name, `Différentiel d’export : ${GOODS[g].name}`);
+      rest -= F[k];
+    }
+    add('Exportations au-dessus du prix intérieur', rest, 'tertiary', 'public', 'commerce', 'trade');
+  }
   add('Douane, droit de sortie, droits de quai', gdp.parts.taxes || 0, 'taxes', 'public', 'finance', 'taxes');
   const sum = f => E.filter(f).reduce((t, e) => t + e.value, 0);
   const sectors = {}, ministries = {}, products = {};
@@ -584,8 +600,9 @@ function gdpViews(gdp) {
     s.total += e.value; s.items.push([e.name, e.value]);
     ministries[e.ministry] = (ministries[e.ministry] || 0) + e.value;
     // Par produit : les producteurs publics et privés d'un même bien s'additionnent
-    const p = products[e.ptype] = products[e.ptype] || { total: 0, items: {} };
+    const p = products[e.ptype] = products[e.ptype] || { total: 0, items: {}, subs: {} };
     p.total += e.value; p.items[e.product] = (p.items[e.product] || 0) + e.value;
+    const sb = p.subs[e.product] = p.subs[e.product] || {}; sb[e.sub] = (sb[e.sub] || 0) + e.value;
   }
   // Impôts sur les produits : un produit par impôt
   if (products.taxes) products.taxes.items = { 'Douane': a.customs || 0, 'Droit de sortie': a.exportDuty || 0, 'Droits de quai': a.quay || 0 };

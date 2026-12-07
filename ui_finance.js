@@ -302,8 +302,13 @@ function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois')
       if (!s || Math.abs(s.total) < 1e-6) continue;
       const open = ui.gdpOpen === k;
       html += `<tr class="fold-head${open ? ' open' : ''}" data-action="gdp-type" data-type="${k}" title="${open ? 'Replier' : 'Voir les produits'}"><td><span class="fold-mark">${open ? '▾' : '▸'}</span> ${GDP_PRODUCT_TYPES[k].name}</td><td>${fmt(s.total * m)}</td><td>${pc(s.total)}</td></tr>`;
-      if (open) html += Object.entries(s.items).filter(([, v]) => Math.abs(v) > 1e-6).sort((a, b) => b[1] - a[1])
-        .map(([n, v]) => `<tr class="fold-item"><td>${n}</td><td>${fmt(v * m)}</td><td>${pc(v)}</td></tr>`).join('');
+      if (open) html += Object.entries(s.items).filter(([, v]) => Math.abs(v) > 1e-6).sort((a, b) => b[1] - a[1]).map(([n, v]) => {
+        // un produit à plusieurs sources (fermes publiques, privées, indépendants, différentiel d'export…) se déplie sur ses sous-lignes
+        const subs = Object.entries((s.subs || {})[n] || {}).filter(([, x]) => Math.abs(x) > 1e-6).sort((a, b) => b[1] - a[1]);
+        const key = k + '|' + n, more = subs.length > 1, po = more && ui.gdpOpenProd === key;
+        return `<tr class="fold-item${more ? ' fold-head' : ''}"${more ? ` data-action="gdp-prod" data-key="${key}" title="${po ? 'Replier' : 'Voir le détail'}"` : ''}><td>${more ? `<span class="fold-mark">${po ? '▾' : '▸'}</span> ` : ''}${n}</td><td>${fmt(v * m)}</td><td>${pc(v)}</td></tr>`
+          + (po ? subs.map(([sn, sv]) => `<tr class="fold-item"><td>&nbsp;&nbsp;&nbsp;&nbsp;<small>${sn}</small></td><td><small>${fmt(sv * m)}</small></td><td><small>${pc(sv)}</small></td></tr>`).join('') : '');
+      }).join('');
     }
     html += `<tr><td><b>PIB</b></td><td><b>${fmt(tot * m)}</b></td><td>100 %</td></tr></table>`;
   }

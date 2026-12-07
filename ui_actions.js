@@ -164,7 +164,8 @@ function onAction(btn, ev) {
       break;
     }
     case 'gdp-view': ui.gdpView = btn.dataset.view; break;
-    case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; break;
+    case 'gdp-type': ui.gdpOpen = ui.gdpOpen === btn.dataset.type ? null : btn.dataset.type; ui.gdpOpenProd = null; break;
+    case 'gdp-prod': ui.gdpOpenProd = ui.gdpOpenProd === btn.dataset.key ? null : btn.dataset.key; break;
     case 'emp-open': ui.empOpen = ui.empOpen === btn.dataset.key ? null : btn.dataset.key; break;
     case 'acc-open': ui.accOpen = ui.accOpen === btn.dataset.key ? null : btn.dataset.key; break; // une seule société dépliée
     case 'acc-year': ui.accYear = Number(btn.dataset.year); break;

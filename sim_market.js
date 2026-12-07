@@ -407,7 +407,7 @@ function merchantsWeek() {
       x.monthMargin = (x.monthMargin || 0) + x.salesWeek * x.margin / (1 + x.margin);
       x.monthCost = (x.monthCost || 0) + places * MARKET.placeRentWeek + Math.max(0, places - 1) * WAGES.N / WEEKS_PER_MONTH + (x.drawWeek || 0);
     }
-    x.lastSold = x.sold; x.sold = {}; x.lastUnserved = x.unserved; x.unserved = {}; x.lastSalesWeek = x.salesWeek; x.salesWeek = 0;
+    x.lastSold = x.sold; x.sold = {}; x.lastUnserved = x.unserved; x.unserved = {}; x.lastSalesWeek = x.salesWeek; x.salesWeek = 0; x.salesG = {};
   }
 }
 // Attribution des places libres d'un marché, chaque semaine (ordre réglable dans MARKET.allocation) : chaque zone a ses places et sa file
@@ -518,7 +518,7 @@ function shop(goods, money, want = null, perT = false, cat = null) {
       let bought = 0;
       for (const [o, q] of buys) {
         if (q <= 1e-9) continue;
-        o.x.stock[o.g] -= q; o.x.cash += q * o.unit; o.x.sold[o.g] = (o.x.sold[o.g] || 0) + q; o.x.salesWeek += q * o.unit;
+        o.x.stock[o.g] -= q; o.x.cash += q * o.unit; o.x.sold[o.g] = (o.x.sold[o.g] || 0) + q; o.x.salesWeek += q * o.unit; (o.x.salesG = o.x.salesG || {})[o.g] = (o.x.salesG[o.g] || 0) + q * o.unit;
         soldBy[o.g] = (soldBy[o.g] || 0) + q; revBy[o.g] = (revBy[o.g] || 0) + q * o.unit;
         budget -= q * o.unit; spent += q * o.unit; got[o.g] = (got[o.g] || 0) + q; bought += q * o.unit;
         if (wantLeft) { if (perT) { const k = Object.keys(wantLeft)[0]; wantLeft[k] -= q * GOODS[o.g].tons; } else wantLeft[o.g] -= q; }
@@ -569,7 +569,7 @@ function buyMaterials(c, g, qty, budget = Infinity, want = qty) {
     if (left <= 1e-9) break;
     const k = Math.min(left, x.stock[g], Math.max(0, budget - paid) / x.price[g]);
     if (k <= 1e-9) continue;
-    x.stock[g] -= k; x.cash += k * x.price[g]; x.sold[g] = (x.sold[g] || 0) + k; x.salesWeek += k * x.price[g];
+    x.stock[g] -= k; x.cash += k * x.price[g]; x.sold[g] = (x.sold[g] || 0) + k; x.salesWeek += k * x.price[g]; (x.salesG = x.salesG || {})[g] = (x.salesG[g] || 0) + k * x.price[g];
     paid += k * x.price[g]; merchantPaid += k * x.price[g]; left -= k; fromMerchants += k;
   }
   const demand = Math.max(want, qty);

@@ -319,7 +319,7 @@ function exportCentralSell(g, qty, price, dutyUnit, partner, from) {
       entCost(acct, 'inputs', foodCost);
     }
     entSale(acct, take * (price - dutyUnit));
-    flow('exportGap', take * (price - marketPrice(g)));
+    { const gap = take * (price - marketPrice(g)); flow('exportGap', gap); flow('exportGap:' + g, gap); } // par bien : le PIB le range dans la ligne du produit
     done += take;
   }
   return done;
