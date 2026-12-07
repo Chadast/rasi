@@ -96,8 +96,8 @@ function chantierSpecs() {
     const T = {};
     for (const m in p.materials) {
       if (!(p.materials[m] > 0) || !GOODS[m] || GOODS[m].well || GOODS[m].fleet) continue;
-      const q = Math.max(0, chantierWant(p, m) - (d.stock[m] || 0) - incomingTo(d, m));
-      if (q > 0.05) T[m] = q;
+      const q = Math.max(0, chantierWant(p, m) - ownedBy(z, m) - contractIncoming(z, m)); // ce que le chantier possède (pas tout le stock du dépôt, qu'il partage avec d'autres) et ce qui arrive pour lui
+      if (q > 0.001) T[m] = Math.max(q, 0.06); // lot V4-B6 : le dernier reste d'un matériau (moins de 0,05) se demande quand même : sinon le chantier restait à 99,8 % pendant des mois
     }
     // Lot V4-B3 : les vivres du camp s'achètent à la bourse comme les matériaux, par le chantier (plus de centrale d'achat public ni d'achat de repli)
     if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) {

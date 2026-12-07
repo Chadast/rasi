@@ -178,8 +178,10 @@ function takeFromSeller(ent, g, qty) {
 // Le prix maximal d'une demande (lot V4A-1p : chacun fixe son prix). La borne : pour une société privée, le prix au-delà duquel la marge du site devient
 // négative (prix de vente de son bien, moins ses autres coûts variables par unité, divisé par ce qu'il faut d'intrant par unité) ; une entreprise publique :
 // 2 fois le prix du bien ; la centrale d'achat public : la parité import (le Trésor paie) ; la centrale d'export a un prix fixe (le prix du contrat moins sa marge).
+// Le transport terrestre du stock de la Société (son dépôt) jusqu'au dépôt de l'acheteur public : sans lui, la parité import +5 % ne couvre jamais l'offre rendue
+const publicHaul = (f, g) => { const d = depotById(f.depotId); return d ? landCost(g, sndStockDepot(), d) : 0; };
 function bidBound(f, g) {
-  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : importParity(g) * (1 + DISTRIBUTION.margin); // lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
+  if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
   const p = marketPrice(g);
   if (!f.firm) return p * BOURSE.publicBidFactor;
   const def = FACILITIES[f.type], per = g === 'tools' ? null : inputsOf(def)[g], S = siteCostSummary(f);
@@ -388,10 +390,12 @@ function bourseWeek() {
     // Lot V4A-1r : la quantité importée ne dépasse pas la place libre du dépôt acheteur (essai : ne rien importer d'un bien déjà en vente sans preneur a vidé la caisse de l'État sur la partie jouée, retiré)
     const cheap = a.price < importParity(a.good) * (1 + DISTRIBUTION.margin) - 1e-6; // lot V4-B1 : son prix maximal ne couvre pas le prix de la Société (parité import + marge) // lot V4E-2 : son prix maximal ne couvre pas le prix rendu de l'importation : pas un déficit à importer
     if (unmet > 0.01 && !(a.f.acct && a.f.kind === 'reserve') && !GOODS[a.good].well && !GOODS[a.good].fleet && (bestRoute(a.good, a.depot) || (state.snd && (state.snd.stock[a.good] || 0) > 1))) { // importable, ou déjà en stock à la Société (une route fermée ne coupe pas ce qu'elle a)
-      const sd = sndStockDepot(); // lot V4-B1 : la Société importe pour son stock, jamais au dépôt de l'acheteur ; elle l'offre ensuite à la bourse
-      let want = unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + LOGISTICS.importLeadWeeks);
+      let sd = sndStockDepot(); // lot V4-B1 : la Société importe pour son stock, jamais au dépôt de l'acheteur ; elle l'offre ensuite à la bourse
+      const rt = bestRoute(a.good, a.depot), lead = rt ? orderedLeadWeeks(rt.route) : LOGISTICS.importLeadWeeks; // le délai réel de la route
+      let want = unmet / WEEKS_PER_MONTH * (LOGISTICS.inputBufferWeeks + lead); // lot V4-B6 : le délai réel de la route
+      if ((sd.stock[a.good] || 0) + freeSpace(sd) / GOODS[a.good].tons < want && portDepot().id !== sd.id) sd = portDepot(); // lot V4-B6 : son entrepôt est plein (du bois que personne n'achète) : le bien reste au port, d'où elle l'offre
       const sp = a.f.kind && a.f.specs ? a.f.specs.find(x => x.g === a.good) : null; // une centrale n'importe pas plus que son stock visé
-      if (sp) want = Math.min(want, Math.max(0, sp.T));
+      if (sp) want = Math.min(want, Math.max(0, sp.T) + (a.f.kind === 'ville' ? sp.flowMonthly / WEEKS_PER_MONTH * (lead + 3) : 0)); // le stock visé ; la centrale de ville y ajoute ce que ses commerçants consomment pendant le voyage de la commande (sinon elle ne l'a jamais en stock)
       const room = (sd.stock[a.good] || 0) + freeSpace(sd) / GOODS[a.good].tons; // la place libre de son entrepôt, sans compter ce qui s'y trouve déjà
       if (room > 0.01) state.bourseNeeds.push({ site: a.site, depotId: sd.id, good: a.good, qty: Math.min(want, room), noBuy: cheap, unmet });
     }
@@ -455,7 +459,7 @@ function bourseShipSite(f) {
     const db = depotById(fb.depotId), g = c.good;
     const total = activeContracts().filter(x => x.siteTo === fb.id && x.good === g && x.status !== 'done').reduce((t, x) => t + x.flowMonthly, 0);
     const want = buyerWeekNeed(fb, g) * (total > 0 ? c.flowMonthly / total : 1);
-    const cap = c.flowMonthly / WEEKS_PER_MONTH * BOURSE.weeklyCapFactor;
+    const cap = c.flowMonthly / (fb.kind === 'build' ? 1 : WEEKS_PER_MONTH) * BOURSE.weeklyCapFactor; // lot V4-B6 : un lot de chantier (un seul voyage de matériaux) part en une ou deux semaines, pas étalé sur le mois : sinon le dernier reste d'un chantier (0,05 caisse) le bloque des semaines
     const held = g === 'cattle' && f.herdOrder && !f.herdOrder.arrived ? f.herdOrder.qty : 0;
     // le contrat passe avant les envois ordinaires du même dépôt (vers les entrepôts des commerçants) : seuls les autres contrats sont déjà promis
     const avail = f.res ? Math.max(0, Math.min((state.reserve.goods[g] || {}).qty || 0, freeSpace(ds) / GOODS[g].tons)) : f.snd ? Math.max(0, Math.min(state.snd.stock[g] || 0, sndOwnAt(ds, g))) : Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
