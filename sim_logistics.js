@@ -370,7 +370,6 @@ function logistics() {
       if (refill && t.depot.id !== port.id && t.reserve >= t.qty) continue; // une réserve d'entrepôt se remplit depuis le pays, jamais par une importation dédiée
     }
     if (left > 0.01 && t.noBuy) continue; // lot V4E-2 : le prix maximal de l'acheteur ne couvre pas le prix rendu de l'importation
-    if (left > 0.01 && (state.spread || {})[t.good]) { if (!t.noImport) { state.lotWeek = state.lotWeek || {}; state.lotWeek[t.good] = (state.lotWeek[t.good] || 0) + left; } continue; } // ce qui manque aux chantiers, camps et ateliers compte dans la demande du bien (hors bourse)
     if (left > 0.01 && !GOODS[t.good].well && !t.noImport && t.lic && t.good !== 'tools') { // les outils ne demandent plus de licence (R2f) : la Société groupe et importe
       if (!bestRoute(t.good, t.depot)) continue; // ne s'importe pas (charbon, minerai, argile…) : pas de licence possible
       // Besoin d'une entreprise : la Société nationale n'importe que sous licence du Commerce
