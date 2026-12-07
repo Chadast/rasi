@@ -204,7 +204,7 @@ function stockTargets() {
     const d = depotById(p.depotId);
     const lic = licKeyOfProject(p); // les chantiers de l'État : licence automatique
     // Lot V4A-1b-chantiers (refait) : les matériaux du chantier ne sont plus un besoin d'État : il les demande lui-même à la bourse (chantierSpecs, sim_centrales.js)
-    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) add(d, g, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1), p.id, false, false, lic, !p.private); // lot V4A-1c : les camps publics se servent à la centrale d'achat public
+    // Lot V4-B3 : les vivres du camp d'un chantier sont demandés à la bourse par le site du chantier (chantierSpecs)
   }
   // Lot V4A-1b-chantiers : plus de matériaux d'État au port pour les chantiers prévus ni pour le segment suivant d'une piste : un chantier demande à son démarrage
   for (const f of state.facilities) {

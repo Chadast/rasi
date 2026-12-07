@@ -99,6 +99,12 @@ function chantierSpecs() {
       const q = Math.max(0, chantierWant(p, m) - (d.stock[m] || 0) - incomingTo(d, m));
       if (q > 0.05) T[m] = q;
     }
+    // Lot V4-B3 : les vivres du camp s'achètent à la bourse comme les matériaux, par le chantier (plus de centrale d'achat public ni d'achat de repli)
+    if (p.camp && p.camp.status === 'active') for (const [g, rate] of campNeeds(p)) {
+      if (!GOODS[g] || GOODS[g].well) continue;
+      const q = Math.max(0, maxWorkers(p) * rate * (CAMP.bufferWeeks + 1) - Math.min(d.stock[g] || 0, ownedBy(z, g)) - incomingTo(d, g));
+      if (q > 0.05) T[g] = (T[g] || 0) + q;
+    }
     const value = Object.entries(T).reduce((t, [g, q]) => t + q * marketPrice(g), 0);
     const cash = p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity; // ce que son financement couvre
     const k = value > 0 && cash < value ? Math.max(0, cash) / value : 1;

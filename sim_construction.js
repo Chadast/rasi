@@ -116,6 +116,15 @@ const maxWorkers = p => Object.values(p.labor).reduce((s, l) => s + l.max, 0);
 const homeDays = c => Math.min(travelDays(homeCell(), c), ...state.towns.map(t => travelDays(cellOf(t), c)));
 const needsCamp = p => p.type === 'segment' || !housedNear(cellAt(p.x, p.y));
 const campKit = p => Object.fromEntries(Object.entries(CAMP.kitPerPlace).map(([g, q]) => [g, Math.ceil(q * maxWorkers(p))]));
+// Lot V4-B3 : ce que le chantier consomme sort de ce qu'il a acheté à la bourse (son site) : plus d'achat de repli au propriétaire du stock du dépôt
+function chantierUse(p, g, q) {
+  const z = chantierSiteOf(p), have = z ? ownedBy(z, g) : 0, own = Math.min(q, have);
+  if (own <= 1e-9) return 0;
+  const fromOut = Math.min(own, Math.max(0, z.out[g] || 0));
+  z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) * (1 - own / have)); z.out[g] = (z.out[g] || 0) - fromOut; z.paid[g] = Math.max(0, (z.paid[g] || 0) - (own - fromOut));
+  return own;
+}
+const chantierOwned = (p, g) => { const z = chantierSiteOf(p); return z ? ownedBy(z, g) : 0; };
 const campNeeds = p => [['food', qOf('food', CAMP.foodTPerWorkerWeek)], ['water', p.camp && p.camp.water ? CAMP.waterTPerWorkerWeek : 0]].filter(n => n[1] > 0);
 const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
 // « de planches », « d’outils »
@@ -524,7 +533,7 @@ function workSites() {
       let fed = 1;
       for (const [good, rate] of campNeeds(p)) {
         if (!total) break;
-        const share = (d.stock[good] || 0) / (total * rate);
+        const share = Math.min(d.stock[good] || 0, chantierOwned(p, good)) / (total * rate); // lot V4-B3 : les vivres du camp sont ceux que le chantier a achetés
         if (share < 1) {
           const w = materialWhere(good, d);
           const none = good === 'food' && w.road + w.port + w.sea < 0.5 ? ' ; plus aucun vivre au port ni en mer : en commander au Commerce' : '';
@@ -535,12 +544,9 @@ function workSites() {
       for (const q in present) present[q] = Math.floor(present[q] * Math.min(1, fed));
       const stay = Object.values(present).reduce((s, n) => s + n, 0);
       for (const [good, rate] of campNeeds(p)) {
-        const eaten = Math.min(d.stock[good] || 0, stay * rate);
+        const eaten = chantierUse(p, good, Math.min(d.stock[good] || 0, stay * rate));
         gflow(good, 'state', eaten);
-        d.stock[good] = Math.max(0, (d.stock[good] || 0) - stay * rate);
-        const cost = buyGoods(good, eaten, d);
-        payProject(p, cost);
-        p.spent += cost;
+        d.stock[good] = Math.max(0, (d.stock[good] || 0) - eaten); // déjà payé à l'arrivée par la caisse du chantier
       }
       p.camp.occupants = stay;
     }
@@ -552,7 +558,7 @@ function workSites() {
     const capOf = {};
     for (const m in p.materials) {
       if (!(p.materials[m] > 0)) continue; // un matériau demandé à 0 (route empierrée sur une piste : ni bois ni outils) ne freine rien ; sinon 0 ÷ 0
-      let fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : d.stock[m] || 0; // la commission en apporte encore : on l'attend
+      let fromDepot = commissionCover(p, m) > giftOn(p, m) + 1e-6 ? 0 : Math.min(d.stock[m] || 0, chantierOwned(p, m)); // la commission en apporte encore : on l'attend
       capOf[m] = (p.consumed[m] + fromDepot + giftOn(p, m)) / p.materials[m];
       matCap = Math.min(matCap, capOf[m]);
     }
@@ -573,17 +579,10 @@ function workSites() {
         const gift = Math.min(use, giftOn(p, m)); // livré par la commission : rien à payer
         if (gift > 0) p.gift[m] -= gift;
         const bought = use - gift;
-        const fromDepot = bought;
-        d.stock[m] = Math.max(0, (d.stock[m] || 0) - fromDepot); p.consumed[m] += use;
-        gflow(m, p.private ? 'private' : 'state', use);
-        gflow(m, 'build', use); // la construction : demande projetée des matériaux
-        // Ce que le chantier a acheté à la bourse est à lui et déjà payé (à l'arrivée) : rien à payer à la consommation. Le reste (un stock d'avant, une cargaison d'une
-        // ancienne partie) est acheté à son propriétaire (producteur ou Société de distribution).
-        const z = chantierSiteOf(p), own = z ? Math.min(fromDepot, ownedBy(z, m)) : 0;
-        if (own > 1e-9) { const have = ownedBy(z, m), fromOut = Math.min(own, Math.max(0, z.out[m] || 0)); z.paidCost[m] = Math.max(0, (z.paidCost[m] || 0) * (1 - own / have)); z.out[m] = (z.out[m] || 0) - fromOut; z.paid[m] = Math.max(0, (z.paid[m] || 0) - (own - fromOut)); }
-        let cost = fromDepot - own > 1e-9 ? buyGoods(m, fromDepot - own, d) : 0;
-        p.spent += cost;
-        payProject(p, cost);
+        const fromDepot = chantierUse(p, m, bought); // lot V4-B3 : ce que le chantier a acheté à la bourse est à lui et déjà payé (à l'arrivée) ; rien d'autre ne se consomme
+        d.stock[m] = Math.max(0, (d.stock[m] || 0) - fromDepot); p.consumed[m] += gift + fromDepot;
+        gflow(m, p.private ? 'private' : 'state', gift + fromDepot);
+        gflow(m, 'build', gift + fromDepot); // la construction : demande projetée des matériaux
       }
     }
     for (const q in p.labor) p.laborDone[q] = next * p.labor[q].monthMen;
