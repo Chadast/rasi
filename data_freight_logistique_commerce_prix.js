@@ -10,8 +10,6 @@ const LOGISTICS = {
   importLeadWeeks: 6,     // la production locale attendue sur ce délai compte avant d'importer
   inputBufferWeeks: 4,    // stock d'intrant visé dans un atelier (bois brut d'une scierie)
   minImportValue: 100,    // en dessous de cette valeur, on n'affrète pas de navire
-  supplyHorizonWeeks: 8,  // flux tendus : un chantier ne réclame que ce qu'il consommera dans ces semaines
-  nextSegmentAt: 0.5,     // à mi-segment, les besoins du segment suivant de la piste comptent déjà
   // Le stock du pays d'abord : tant qu'il reste au moins une unité libre d'un bien quelque part (1 t, 1 caisse, 1 millier),
   // pas d'importation automatique de ce bien. Plus de plafond de tonnage en mer par bien (lot R2c) : un navire porte au plus
   // IMPORT.shipCapacityT, et un gros lot part sur plusieurs navires à la fois.
@@ -209,9 +207,3 @@ const WAREHOUSE = { capacityT: 300, borderCapacityT: 200, startCartsBorder: 0 };
 const SITE_STORAGE_T = 60;
 const SITE_STORAGE_LEVEL = 0.25; // lot V4E : +25 % de la capacité initiale par niveau du site
 
-// Prix de référence
-const PRICES = {
-  grain: 0.25, fish: 1,                   // par kg
-  rawWood: 8, sawnWood: 28, limestone: 5, // par tonne
-  bricks: 30,                             // les 1 000
-};

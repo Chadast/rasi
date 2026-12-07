@@ -1,7 +1,6 @@
 'use strict';
 // Rasi – interface : secrétariats (SECRETARIATS), contenu de leurs sections (SEC_FN), cache de vues.
 
-const isMinistryId = id => (BUREAUS.find(b => b.id === id) || {}).group === 'Ministères';
 // Lot R11 : la structure des ministères est une donnée (MINISTRIES, data_institutions_publiques.js) ; ce fichier n'en garde que le contenu des parties (SEC_FN)
 const SECRETARIATS = MINISTRIES;
 // Lot R9a : les recommandations des ministres se lisent au seul Gouverneur ; chaque ministère n'en garde qu'une ligne et un lien (recsLineHtml, dans son Résumé)

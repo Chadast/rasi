@@ -35,7 +35,6 @@ function reserveWeeklyUse(g) {
 // Stock libre du pays, hors réserve : les entrepôts (producteurs et Société nationale), ce qui est en route à terre, les commerçants
 const reserveFree = g => physicalStock(g) + (state.merchants || []).reduce((t, x) => t + Math.max(0, (x.stock || {})[g] || 0), 0);
 const reserveArriving = (g, days = RESERVE.shortWeeks * 7) => state.ships.some(s => s.good === g && s.status !== 'done' && s.qty > 0 && s.arriveDay <= state.day + days);
-const reserveCoverage = g => { const u = reserveWeeklyUse(g); return u > 0 ? reserveGood(g).qty / u : 0; };
 
 // Achète aux producteurs le surplus de leur invendu, à leur coût moyen (le prix de revient de l'entreprise) : le stock sort de leurs sites, ils encaissent
 function reserveSellerBuy(g, qty, money) {

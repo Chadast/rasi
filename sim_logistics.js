@@ -139,8 +139,6 @@ const stockTons = d => Object.entries(d.stock).reduce((t, [g, q]) => t + (GOODS[
 const incomingTons = d => state.transports.filter(o => o.to === d.id).reduce((t, o) => t + o.qty * GOODS[o.good].tons, 0)
   + state.inTransit.filter(x => x.to === d.id && !x.gift).reduce((t, x) => t + x.qty * GOODS[x.good].tons, 0);
 const freeSpace = d => Math.max(0, capacityOf(d) - stockTons(d) - incomingTons(d));
-// La flotte qui fait un trajet : celle de l'entrepôt de départ, sinon de l'entrepôt d'arrivée, sinon de l'entrepôt le plus proche
-function haulerOf(o) { return haulersOf(o)[0]; }
 // Les flottes qui peuvent faire ce trajet, dans l'ordre. L'entrepôt qui reçoit envoie ses charrettes chercher la marchandise
 // (collecte vers l'entrepôt régional ou central) ; vers un chantier, un camp ou un atelier, c'est l'entrepôt qui livre.
 function haulersOf(o) {

@@ -110,8 +110,6 @@ function enterpriseFor(type) {
   if (!state.enterprises[type]) state.enterprises[type] = { type, cash: 0, capital: 0, unsold: {}, week: emptyAccounts(), cum: emptyAccounts(), monthMargin: 0, dividends: 0, subsidies: 0, unpaid: false, leader: makeLeader(true) };
   return state.enterprises[type];
 }
-// L'entreprise qui produit ce bien (une par bien dans le prototype)
-const enterpriseOf = g => { const t = typesOf(g)[0]; return t ? state.enterprises[t] : null; };
 // Tous ceux qui vendent un bien produit ici : l'entreprise publique du thème, puis les sociétés privées
 // Lot R5 : un bien peut venir de plusieurs types de sites (l'huile : palmeraies et huileries ; le bétail : ranchs ; les peaux : abattoirs)
 const sellersOf = g => { const ts = typesOf(g); return [...ts.map(t => state.enterprises[t]), ...(state.firms || []).filter(x => ts.includes(x.type))].filter(Boolean); };
@@ -179,8 +177,6 @@ const merchantZonePlaces = x => merchantZone(x) === 'depots' ? (x.depots || 0) :
 const merchantsWithPlace = m => merchantsAt(m).filter(x => x.shops + x.depots > 0);
 const canSellAtZone = (x, g) => (MERCHANTS.specialties[x.specialty] || []).includes(g) && merchantZonePlaces(x) > 0;
 const specialtyOf = g => Object.keys(MERCHANTS.specialties).find(k => MERCHANTS.specialties[k].includes(g)) || null;
-// Un marchand de matériaux qui a un dépôt sur ce marché
-const hasMaterialsMerchant = m => !!m && merchantsAt(m).some(x => x.specialty === 'materials' && x.depots > 0);
 const merchantCapT = x => x.shops * MARKET.shopT + x.depots * MARKET.depotT;
 const merchantStockT = x => Object.entries(x.stock).reduce((t, [g, q]) => t + Math.max(0, q) * GOODS[g].tons, 0);
 const merchantStockValue = x => Object.entries(x.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (x.cost[g] || marketPrice(g)), 0);
@@ -189,7 +185,6 @@ const merchantWealth = x => x.cash + merchantStockValue(x) + (x.savings || 0); /
 const merchantExitWealth = x => x.cash + (x.savings || 0) + Object.entries(x.stock).reduce((t, [g, q]) => t + Math.max(0, q) * marketPrice(g) * MERCHANTS.exitBuyback, 0);
 const negociantThreshold = () => siteBuildCost('farm') + FACILITIES.farm.start.N * WAGES.N * 3; // une ferme privée neuve et son fonds de roulement (fonction en pause : MERCHANTS.negociants)
 const merchantCount = () => (state.merchants || []).length;
-const traderCount = merchantCount;
 const negociantCount = () => (state.merchants || []).filter(x => x.negociant).length;
 // Marge du mois (sur ses 4 dernières semaines de ventes) et frais fixes de ses places (loyer, un vendeur par place en plus de la première)
 const merchantMarginMonth = x => { const H = x.salesHist || [x.lastSalesWeek || 0]; return H.reduce((t, v) => t + v, 0) / Math.max(1, H.length) * WEEKS_PER_MONTH * x.margin / (1 + x.margin); };
@@ -745,7 +740,6 @@ function domesticPricesWeek() {
 const ucSum = (e, k, q = 'q') => { const H = e.ucHist || []; const d = H.reduce((t, x) => t + (q === 'n' ? (x.n ?? x.q) : x.q), 0); return d >= 1e-6 ? H.reduce((t, x) => t + (k === 'v' ? (x.v ?? x.c) : k === 'full' ? x.c + (x.a || 0) : x.c), 0) / d : null; };
 const variableUnitCost = e => ucSum(e, 'v');                 // coût variable d'une unité (null sans production)
 const recentUnitCost = e => ucSum(e, 'full');                // coût complet d'une unité : celui que lit le joueur
-const normalUnitCost = e => ucSum(e, 'full', 'n');           // coût complet normal : les mêmes charges divisées par ce que le site aurait produit sans les causes passagères
 const operatingUnitCost = e => ucSum(e, 'c');                // charges d'exploitation d'une unité, sans amortissement (comptes annuels : valeur des stocks)
 // Lot R10, partie 4 : un agrandissement se décide si la marge complète du producteur, avant amortissement (c'est le remboursement du chantier), le rembourse en
 // GROWTH.paybackYears ans : ce que produit de plus le site (un niveau, ou un site neuf à l'effectif de départ) × (prix − charges d'exploitation d'une unité) × 5 ≥ le coût.

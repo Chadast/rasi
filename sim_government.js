@@ -23,7 +23,6 @@ const hqBuilt = id => !hqType(id) || (state.hqGranted || []).includes(id) || sta
 // sans dépense propre. Fondé sans bâtiment, il travaille dans des bureaux de fortune (FOUNDING.makeshift).
 const founded = id => !hqType(id) || !!(state.foundings || {})[id] || hqBuilt(id);
 const ministryActive = id => !MINISTRY_HQ.peripheral[id] || founded(id);
-const ministryLimited = id => !!MINISTRY_HQ.essential[id] && !hqBuilt(id);
 // Compétence du ministre (ou du gouverneur) : ±3 % d'efficacité par point autour de 3
 const ministerOf = id => { const P = state.people || {}; return id === 'governor' ? P.governor : (P.ministers || {})[id]; };
 const ministerFactor = id => { const L = ministerOf(id); return L ? 1 + FOUNDING.ministerEffect * ((L.competence || 3) - 3) : 1; };
@@ -96,7 +95,6 @@ function foundingDayOf(id) {
   return null;
 }
 const foundable = () => [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)];
-const foundingDone = id => !!((state.foundings || {})[id] || {}).done;
 // Prochaine cérémonie due : la plus ancienne fondation dont la cérémonie n'est pas faite
 const nextFounding = () => Object.keys(state.foundings || {}).filter(k => !state.foundings[k].done && state.day >= state.foundings[k].day)
   .sort((a, b) => state.foundings[a].day - state.foundings[b].day)[0] || null;

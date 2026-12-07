@@ -64,8 +64,6 @@ function opexNeed(id) {
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
   return m;
 }
-// Kilomètres de route empierrée (cantonniers des Travaux publics)
-const pavedKm = () => state.cells.filter(c => c.paved).length * MAP.cellKm;
 // Lot D : kilomètres de piste et de route empierrée dans un district (d) ou hors de tout district (null) ; une case empierrée compte comme route
 function roadKm(d) {
   const k = { track: 0, paved: 0 };

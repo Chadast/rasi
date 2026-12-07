@@ -326,7 +326,6 @@ function sendPassengers(good, n, route, plan = null) {
 }
 const IMMIGRATION_SHIP = { bahari: 'Navire de colons', visiwani: 'Navire de Visiwani' };
 // Les arrivants s'installent : leurs actifs (par qualification), leurs personnes à charge et leur épargne rejoignent le groupe
-const SETTLE_NOTE = { founders: 'rejoignent les fondateurs', contract: 'travaillent sous contrat', migrants: 'rejoignent les migrants' };
 function settle(o, byQ, cell, label) {
   const O = IMMIGRATION.origin[o] || o, g = state.groups[O.group], I = immigState(), C = state.channels[o];
   const carry = I.carry[o] = I.carry[o] || {};

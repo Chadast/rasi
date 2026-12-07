@@ -1,7 +1,6 @@
 'use strict';
 // Rasi – interface : Commerce › Réserve stratégique (lot R8, partie 4). La règle est dans sim_reserve.js.
 
-const RESERVE_PAGE = 'Réserve stratégique';
 function reserveHtml() {
   const R = reserveState(), prep = type => `${button('prepare', 'Préparer', `data-type="${type}"`)}`;
   let html = '<h3>Réserve stratégique nationale</h3>';

@@ -78,7 +78,6 @@ function currentEndowment() {
 const endowmentForecast = year => year === gameDate().getUTCFullYear() ? currentEndowment() : endowmentBaseFor(year, gdpYear()) * fxM('endowment');
 // Flux de la semaine en cours (douane, quai, dividendes, ventes de l'État, or…)
 const flow = (k, v) => { state.wk[k] = (state.wk[k] || 0) + v; };
-const lastFlow = k => (state.lastWk || {})[k] || 0;
 // Un paiement reçu par les ménages (salaires, bénéfices, ventes des indépendants), noté pour le PIB par les revenus
 const toHH = (kind, v, tag = kind) => { state.purse[kind] += v; flow('hh_' + tag, v); };
 // Bilan d'un bien dans la semaine : production, consommations, échanges (pour le Bilan par bien de l'Économie)

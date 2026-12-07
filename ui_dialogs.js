@@ -134,32 +134,6 @@ function planProgramHtml(pl) {
   html += `<p><small>Fixé au 1er janvier sur la trésorerie du 31 décembre (${fmt(ANNUAL_PAYOUT.dividendShare * 100)} % de dividende, ${fmt((1 - ANNUAL_PAYOUT.dividendShare - ANNUAL_PAYOUT.expansionShare) * 100)} % de réserve, ${fmt(ANNUAL_PAYOUT.expansionShare * 100)} % d’expansion). Ces chantiers sont payés par les entreprises : ils ne comptent pas dans le plafond. Les chantiers privés restent à part.</small></p>`;
   return html;
 }
-// Gouverneur : les objectifs de l'année en cours (et le programme de l'année qui vient, d'octobre à décembre)
-function annualPlanHtml() {
-  const y = planYearNow(), P = planOf(y), N = planOf(y + 1);
-  let html = '<h3>Objectifs de l’année</h3>';
-  const rev = ((state.yearReports || {}).plans || []).find(x => x.year === y - 1);
-  if (rev) html += `<p><b>Bilan ${rev.year}</b> : ${fmt(rev.met)} objectif${rev.met > 1 ? 's' : ''} atteint${rev.met > 1 ? 's' : ''} sur ${fmt(rev.objectives.length)}, ${fmt(rev.projects.filter(x => x.state === 'reporté').length)} chantier(s) du programme reporté(s) ; budget prévu face à l’exécuté. ${goBtn('Voir le bilan', 'governor', 'Archives')}</p>`;
-  if (!P && !N) {
-    const next = Math.max(ANNUAL_PLAN.firstYear, (state.planDoneFor || 0) >= y + 1 || gameDate().getUTCMonth() >= ANNUAL_PLAN.month ? y + 1 : y);
-    return html + `<p>Prochain écran des objectifs : le 1er octobre ${next}, pour ${next + 1}. ${next === ANNUAL_PLAN.firstYear ? 'D’ici là, les chantiers se lancent un à un, comme aujourd’hui.' : ''}</p>`;
-  }
-  for (const X of [P, N].filter(Boolean)) {
-    const ids = X.order, ps = ids.map(projectById).filter(Boolean);
-    const cnt = st => ps.filter(st).length;
-    html += `<h4>Programme ${X.year}</h4><p>Arrêté le ${shortDate(X.validatedDay)} : ${fmt(X.objectives.length)} objectif${X.objectives.length > 1 ? 's' : ''}, ${fmt(ids.length)} chantier${ids.length > 1 ? 's' : ''} (${fmt(X.total)} pour un plafond estimé de ${fmt(X.cap)}). `
-      + (X.launched ? `Achevés : ${fmt(cnt(p => p.status === 'done'))} · en cours : ${fmt(cnt(p => p.status === 'active'))} · en file : ${fmt(cnt(p => p.status === 'queued'))}.` : `Les chantiers entrent dans la file le 1er janvier ${X.year} ; la préparation est en cours.`) + '</p>';
-    html += '<table class="grid"><tr><th>Objectif</th><th>Porté par</th><th>Cible</th><th>Aujourd’hui</th><th>Chantiers</th></tr>';
-    for (const o of X.objectives) {
-      const sp = o.steps.filter(s => s.projectId !== null).map(s => projectById(s.projectId)).filter(Boolean);
-      const work = sp.length ? sp.map(p => `<a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a> <small>(${statusText(p)})</small>`).join('<br>') : '—';
-      const met = objMet(o) ? ' <span class="stamp blue">Atteint</span>' : '';
-      html += `<tr><td><b>${objTitle(o)}</b>${o.mandatory ? ' <small>(commission)</small>' : ''}</td><td>${deskTitle(o.ministry)}</td><td>${objTargetText(o)}</td><td>${objFmt(o, objValue(o))}${met}</td><td>${work}</td></tr>`;
-    }
-    html += '</table>';
-  }
-  return html;
-}
 // Fiche d'un chantier prévu au programme
 const plannedLine = p => {
   const P = planOf(p.planYear), o = P && P.objectives.find(x => x.id === p.objectiveId);

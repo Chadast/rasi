@@ -98,15 +98,6 @@ function segmentSpec(path, paved = false) {
   };
 }
 
-// Temps de trajet le long du tracé une fois la piste faite
-function routeDaysWithRoad(path) {
-  let t = 0;
-  for (let i = 1; i < path.length; i++) {
-    const a = cellAt(path[i - 1][0], path[i - 1][1]), b = cellAt(path[i][0], path[i][1]);
-    t += (roadCross(a) + roadCross(b)) / 2 * (stepKm(path[i - 1], path[i]) / MAP.cellKm);
-  }
-  return t;
-}
 
 // Lancement : un sous-chantier par segment, lancés l'un après l'autre
 function launchRoad(p) {

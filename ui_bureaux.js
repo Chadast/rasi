@@ -283,15 +283,6 @@ function recsLineHtml(ministry) {
   const unread = R.filter(r => r.status === 'new').length;
   return `<p>${fmt(R.length)} recommandation${R.length > 1 ? 's' : ''} de ce ministère${unread ? ` (${fmt(unread)} à lire)` : ''}, lue${R.length > 1 ? 's' : ''} au parapheur du Gouverneur ${button('para-open', 'Ouvrir le parapheur', 'class="small"')}</p>`;
 }
-// Les recommandations de tous les ministres, au Gouverneur
-function recsHtml(ministry) {
-  const all = ministry === null, R = (state.recs || []).filter(r => all || r.ministry === ministry);
-  let html = `<h3>Recommandations${all ? ' des ministres' : ''}</h3>`;
-  if (!R.length) return html + note('Aucune recommandation pour l’instant.');
-  const unread = R.filter(r => r.status === 'new').length;
-  if (unread) html += `<p>${button('rec-read', 'Tout marquer comme lu', all ? '' : `data-ministry="${ministry}"`)}</p>`;
-  return html + '<div class="catalog recs">' + R.map(r => recCardHtml(r)).join('') + '</div>';
-}
 function alertsHtml() {
   const al = computeAlerts();
   let html = '<h3>Alertes</h3>';
@@ -313,13 +304,6 @@ function licenseContext(g) {
   const stock = nationalStock(g) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
   const prod = goodMonth(g).prod;
   return `${cargo(g, stock)} en stock${prod >= 0.5 ? `, ${cargo(g, prod)} produits par mois` : ''}`;
-}
-// Les licences d'importation en attente (Commerce), à trancher aussi depuis le bureau du Gouverneur
-function governorLicensesHtml() {
-  const L = (state.licenses || []).filter(l => l.status === 'pending');
-  if (!L.length) return '';
-  const value = L.reduce((t, l) => t + importQuote(l.good, l.qty).cost, 0);
-  return `<p><b>${fmt(L.length)} licence${L.length > 1 ? 's' : ''} d’importation en attente au Commerce</b> (${L.map(l => GOODS[l.good].name.toLowerCase()).filter((x, i, a) => a.indexOf(x) === i).join(', ')} ; ${fmt(value)} de sortie d’or). ${goBtn('Trancher au Commerce', 'commerce', 'Importations', 'Licences d’importation')}</p>`;
 }
 // Le bureau du Gouverneur (lot BV4-5) : sous la bannière, cinq pages dans cet ordre : Parapheur, Alertes, Mandat, Journal officiel, Archives
 function governorSummary() {

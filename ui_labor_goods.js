@@ -21,13 +21,6 @@ function projectList(list, withArchive = true) {
     </li>`).join('') + '</ul>';
 }
 
-function workforceTable() {
-  const used = {};
-  for (const p of state.projects) if (p.status === 'active') for (const q in p.workers) used[q] = (used[q] || 0) + p.workers[q];
-  return '<table class="grid"><tr><th></th><th>Actifs</th><th>Administration</th><th>Exploitations</th><th>Corps voulu</th><th>Corps présent</th><th>Sur chantier</th></tr>' + QS.map(q =>
-    `<tr><td>${QUALIFICATIONS[q]}</td><td>${fmtP(laborPool(q))}</td><td>${fmt(Math.min(laborPool(q), state.labor ? state.labor.total[q] || 0 : 0))}${adminVacant(q) ? ` <small class="warn">(${fmtP(adminVacant(q))} vacants)</small>` : ''}</td><td>${fmtP(state.facilityWorkers[q] || 0)}</td><td>${q in state.corps ? fmtP(state.corps[q]) : '—'}</td><td>${q in state.corps ? fmtP(corpsSize(q)) : '—'}</td><td>${fmtP(used[q] || 0)}</td></tr>`).join('') + '</table>'
-    + note('Réserve de main-d’œuvre : les actifs de tous les groupes. L’administration y puise d’abord, puis les exploitations, puis le corps des ouvriers des Travaux publics (effectif réglé dans leur OPEX, payé au chantier, salaires imputés aux chantiers). Pour plus d’actifs : les canaux d’immigration de l’Intérieur.');
-}
 
 // ---------- Marché du travail : offre, demande, postes vacants, par qualification ----------
 // Demande = postes de l'administration + effectifs voulus des sites + corps voulu + ouvriers des chantiers privés.

@@ -166,17 +166,6 @@ function modernizeAction(type, k = null) {
   const any = publicSites(type).some(f => !f.ruin && adoptableTechs(f).some(j => !k || j === k));
   return any ? button('modernize', `Moderniser (${fmt(RESEARCH.adoptCost)} par site et niveau ; il faut un Q ou un T sur le site)`, `data-type="${type}"`) : '';
 }
-// L'action possible sur une amélioration (programme, arrêt, modernisation)
-function techAction(k) {
-  const T = TECHS[k], type = T.type, prog = R_().programs.find(p => p.tech === k);
-  if (prog) return button('research-stop', 'Arrêter le programme', `data-tech="${k}"`);
-  if (techDone(k)) return modernizeAction(type, k);
-  if (techAvailable(k) && hqBuilt('research') && !hqBuilt(techMinistry(k))) return `<small>Attend le siège : ${bureauName(techMinistry(k))}</small>`;
-  if (techAvailable(k) && hqBuilt('research')) {
-    return programPicker(k, 'Lancer un programme');
-  }
-  return !hqBuilt('research') ? `<small>Programme : il faut le ${PROJECTS.hqResearch.name.toLowerCase()}</small>` : '';
-}
 // Le choix d'un programme : nombre d'équipes et rythme (chaque option avec sa durée et son coût), et le bouton de lancement
 const rsChoice = k => { const f = (ui.rs || {})[k] || {};
   return { teams: Math.min(maxTeams(), Math.max(1, Math.round(Number(f.teams) || 1))), pace: RESEARCH.paces[f.pace] ? f.pace : 'normal' }; };

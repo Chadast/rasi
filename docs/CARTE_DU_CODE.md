@@ -22,7 +22,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Lot R4 (économies étrangères) : données dans `data_diplomatie_exterieur.js` (`COUNTRIES`, `FOREIGN_SECTORS`, `PRODUCTIVITY`, `FOREIGN_FAMILIES`, `FOREIGN_PROFILE`, `FOREIGN_GROWTH`, `DEMAND`, `BUY_PRICE`, `SELL_FACTORS`, `LENDERS`) ; simulation dans `sim_diplomacy.js`, section « Pays voisins » : `ensureForeignEconomies`, `foreignEconomyAnnual`, `foreignMetrics`, `captureShare`, `wealthEffect`, `ironProduction`, `countryDemandParts`, `countryImports`, `buyCoefs`, `foreignBuyPrice`, `refreshMarkets`, `marketStudy`, et `loanRoom` (plafond des prêteurs, à côté de `loanOffers`) ; lot R5b : `countryHerd`, `herdFoodT`, `livestockOutput` (cheptel et élevage dans le PIB), `tripFoodPerHead` et `unitTonsOf` dans `sim_trade.js` (vivres de voyage des bœufs, comptés par `importQuote` et pris au port par `exportSurplus`/`sellExport` de `sim_logistics.js`) ; `migrateForeignR4` dans `sim_save.js` ; pages `countryKnown` et `countriesHtml` (une carte par pays) dans `ui_enterprises_trade.js`.
 - Lot R5 (élevage, transformation) : `RANCH`, biens `cattle` `milk` `meat` `hides` `palmFruit` et sites `ranch` `slaughterhouse` `oilMill` dans `data_production.js` ; `cattleRoute`, `startHerdCost`, `orderStartHerd`, `receiveStartHerd` (cheptel de départ importé), `ranchNeedsCash`, `ranchBond`/`firmRate` (obligation de ranch, `sim_private.js`), `herdCounterHtml` (compteur du cheptel, `ui_directions_research.js`), `siteGood`, `goodsOfType`, `typesOf`, `siteOut`, `ranchCapacity`, le ranch en atelier à cheptel dans `produce`, les périssables (`spoilStart`, `spoilEnd`, `spoilMerchants`) dans `sim_production.js` ; viande et lait des ménages dans `households` (`sim_households.js`) ; `migrateLivestockR5` (version 29) dans `sim_save.js` .
 - Lot R6 (démographie, formation, encadrement) : `DEMOGRAPHY` (`data_population.js`) ; `demographyMonth`, `ageChildren`, `killInGroup`, `spreadByPop`, `addFamily`, `removeDependents`, `kidsOf`, `migrateDemographyR6` (`sim_population.js`, appelé chaque mois depuis `payDividends`, `sim_enterprises.js`) ; `demographyHtml` (`ui_summaries.js`) ; `TRAINING` (`data_population.js`), `trainingMonth`, `trainingWeek`, `qVacancies`, `trainingSources` (`sim_labor.js` ; mensuel depuis `payDividends`, hebdomadaire dans `tick`, `sim_core.js`), `MINISTRY_OPEX.economy` (`data_institutions_publiques.js`, `opexNeed`), `empTrainingHtml` (`ui_labor_goods.js`) ; `FOREMAN`, `FACILITIES` sans Q (`data_production.js`), `supervisionFactor`, `foremanFactor`, `foremanCap`, `staffKeys` (`sim_production.js`), `foremenWanted`, `foremenMonth` (`sim_labor.js`, appelé depuis `sim_market.js` avec `staffAdjustMonth`), `migrateForemenR6` (`sim_save.js`, version 31) ; séries `actives`, `kids`, `birthsM`, `deathsM` (`recordStats`, `sim_finance.js`) ; migration version 30 (`sim_save.js`).
-- Lot R2e (fermes et famine, contractuels Q) : `HEALTH.famineFoodShield` (`data_institutions_publiques.js`) ; `isFoodSite`, `famineFactorFor`, `healthFactorFor` (`sim_population.js`, utilisés par la production dans `sim_production.js`, qui garde aussi `ent.normalWk`, la production normale de la semaine) ; `normalUnitCost` (`sim_market.js`, historique `ucHist[].n`) et la branche famine de `staffAdjustMonth` (`sim_labor.js`) ; besoins cumulés par dépôt et par bien dans la boucle des cibles de `logistics` (`sim_logistics.js`) ; quota de Visiwani en Q : `visiwaniQuota`, `arrive`, `reuniteFamily` (`sim_population.js`), `IMMIGRATION.visiwani.qualPerYearMax`, carte des canaux (`ui_summaries.js`) ; migration `migrateFarmsR2e` (`sim_save.js`, version 28).
+- Lot R2e (fermes et famine, contractuels Q) : `HEALTH.famineFoodShield` (`data_institutions_publiques.js`) ; `isFoodSite`, `famineFactorFor`, `healthFactorFor` (`sim_population.js`, utilisés par la production dans `sim_production.js`, qui garde aussi `ent.normalWk`, la production normale de la semaine) ; la branche famine de `staffAdjustMonth` (`sim_labor.js`) ; besoins cumulés par dépôt et par bien dans la boucle des cibles de `logistics` (`sim_logistics.js`) ; quota de Visiwani en Q : `visiwaniQuota`, `arrive`, `reuniteFamily` (`sim_population.js`), `IMMIGRATION.visiwani.qualPerYearMax`, carte des canaux (`ui_summaries.js`) ; migration `migrateFarmsR2e` (`sim_save.js`, version 28).
 - Lot R2d (bon de commande et déploiement du corps) : dans `sim_construction.js`, `orderSingle`, `orderLines`, `orderSync`, `orderCap`, `planAt`, `orderTotals`, `launchOrder` (après `defaultSite`) et `corpsRecord` (relevé hebdomadaire, appelé en fin de `workSites`) ; `WORKS.historyWeeks` dans `data_institutions_publiques.js` ; `orderSheetHtml` dans `ui_sheets.js` (remplace la fiche d'un chantier en préparation, sauf la piste) ; `corpsStateOf` et `corpsDeployHtml` à la fin de `ui_secretariats.js` (page Travaux publics › Corps des ouvriers) ; actions `order-add`, `order-remove`, `launch` et choix de case (`pick.line`) dans `ui_actions.js`, quantité dans `ui_main.js`, cases retenues dessinées dans `ui_map.js`, ligne du journal des choix dans `describeAction` (`sim_journal.js`).
 - Lot R7 (arbres de recherche) : `RESEARCH_SECTORS`, `RESEARCH_TREES`, `RESEARCH_LINKS`, `TECH_NEEDS` et les champs `tree` / `stage` des `TECHS` dans `data_research.js` ; la règle (`techsOfStage`, `stageDone`, `stageBefore`, `openLinks`, `techWaiting`, `techAvailable`) dans `sim_research.js` ; la frise (`techStamp`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`) dans `ui_directions_research.js`, la carte en grand (`techCardHtml(k, true)`) dans `ui_catalog_projects.js`, l'onglet « Arbres » du ministère de la Recherche dans `ui_secretariats.js` (`SECRETARIATS.research`, `researchSector`) ; styles `.frise`, `.tech-stamp.st-*` dans `index.html`.
 - Lot BV4-6 (les 18 arbres de recherche) : `TREE_BASE` et `addTech` (116 recherches nouvelles, effort et durée = base de l'arbre × facteur du palier) puis le remplissage des paliers de `RESEARCH_TREES` dans `data_research.js` ; `higherDoneTech` et `techDoneDay` (une recherche compte si un palier plus haut du même arbre l'est), `laborFactor`, les effets `labor`, `density`, `growth`, `feed`, `milk`, `meatHead`, `forestT`, `rotation` de `techEffects` et `techEffectText` dans `sim_research.js` ; `rawPosts`, `maxOf`, `landPostsN`, `ranchCapacity`, l'atelier et la forêt dans `sim_production.js` ; `forestRotation`, `haPerLogger`, `landCap0` dans `sim_space.js` ; lancement des programmes gardés au 1er janvier dans `launchAnnualPlan` (`sim_plan.js`).
@@ -30,7 +30,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 - Lot R8 (administration, logement en briques, plafonds, réserve) : partie 1 : `ADMIN_CONSUMPTION` (`data_institutions_publiques.js`), `adminWeek` (`sim_finance.js`, avant `payAndCollect`, étape `adminWeek` de `tick`), ligne « Achats de l'administration » dans `opexLine` (`ui_bureaux.js`) ; partie 2 : `HOUSING.durable` (`data_population.js`), `urbanCell` et les places en briques dans `housingWeek` (`sim_households.js`, `state.placesDurable`), page Logement dans `housingHtml` (`ui_economy.js`) ; partie 3 : `RESEARCH_CAP`, `RESERVE_CAP` (`data_institutions_publiques.js`), `annualCapCfg` et suivantes, `annualCapsWeek` (`sim_finance.js`), plafond de la recherche dans `researchWeek` et `startProgram` (`sim_research.js`), `annualCapsHtml` et `capCardHtml` (`ui_finance.js`), `worksCapLink` (`ui_secretariats.js`), `migrateCapsR8` (`sim_save.js`, version 32) ; partie 4 (nouveaux fichiers `sim_reserve.js` et `ui_reserve.js`, après `sim_research.js` et `ui_economy.js` dans `SCRIPTS`) : `RESERVE` (`data_institutions_publiques.js`), l'agence et `RESERVE_GOODS`, `RESERVE_STORE_TYPES`, gabarits `reserveStore_*` (`data_projets.js`, rangés avec les entrepôts dans `data_construction.js`), règles de site et d'achèvement dans `siteError` et `completeProject` (`sim_construction.js`), `reserveReleaseWeek` et `reserveBuyWeek` (étapes de `tick`), déchargement des cargaisons de la réserve dans `unloadAt` (`sim_logistics.js`), dossier `reserveImport` (`sim_government.js`), alerte (`sim_alerts.js`), flux `reserveSales` (`payAndCollect`, `pendingNet`), page `reserveHtml` (Commerce › Réserve stratégique), `migrateReserveR8` (version 33).
 - Lot R2g (navires et quais) : `ANCHORAGE` (`data_freight_logistique_commerce_prix.js`) ; `siteHold`, `freeStockLogi`, `freeStock` (`sim_logistics.js`, un chantier garde son matériau) ; `anchorageWeek`, `redirectShip`, `sendShip`, `portWaitWeeks`, `demurrageWeekly`, `payDemurrage` (`sim_logistics.js`, après `unloadPort`) ; `state.demurrage`, `migrateAnchorageR2g` (`sim_save.js`, version 37) ; `anchorWhy`, `anchorageCell`, `shipsHtml` (`ui_panels.js`), le tableau des ports (`ui_contracts.js`) et l'événement `data-redirect` (`ui_main.js`).
 - Lot R2f (petits ordres, outils, charrettes au besoin) : ordre par tonnes dans `transportGoods`, attente par entrepôt (`waitCartWeeks`, `waitT`), `transportWeek` et `transportHtml` (`sim_logistics.js`), `NATIONAL_TRANSPORT.clearWeeks` (`data_institutions_publiques.js`), `state.snt.plan` ; outils : `toolTripWeeks`, `toolStockWeeks` et la cible d'outils de `stockTargets` (`sim_logistics.js`, plus de licence pour les outils dans `logistics`) ; `migrateCartsR2f` (`sim_save.js`, version 35).
-- Lot R2c (commandes par lots des chantiers publics) : `projectLots`, `lotHeld`, `lotOpen`, `lotCovered` (`sim_logistics.js`, avant `stockTargets`), `LOGISTICS.lotValue` et `lotCoverWeeks`, `IMPORT.shipCapacityT` à 100 (`data_freight_logistique_commerce_prix.js`), `lotsHtml` (`ui_sheets.js`), `migrateLotsR2c` (`sim_save.js`, version 36).
+- Lot R2c (commandes par lots des chantiers publics) : `projectLots`, `lotHeld`, `lotOpen`, `lotCovered` (`sim_logistics.js`, avant `stockTargets`), `LOGISTICS.lotValue` et `lotCoverWeeks`, `IMPORT.shipCapacityT` à 100 (`data_freight_logistique_commerce_prix.js`), `lotsHtml` (`ui_sheets.js`) (`sim_save.js`, version 36).
 - Lot V4-L1 (ports par quais) : `QUAY` (`data_freight_logistique_commerce_prix.js`, remplace `PORT_LEVELS`), `portQuays`, `quayLimit`, `quayShed`, `setQuays` (`sim_logistics.js`, avant `quayCapacity`), `buildQuay` (`sim_construction.js`), `expandPort(P, kind)` (`sim_production.js`), `migrateQuaysV4L1` (`sim_save.js`), tableau des ports (`ui_contracts.js`).
 - Lot V4-L1, suite (quais équipés, droits de port) : `QUAY_CATS`, `quayCatOf`, `PORT_FEES` (`data_freight_logistique_commerce_prix.js`), `quayCats`, `quayBonus`, `quayFeePerT`, `portHoldWeek` et `unloadAt` par catégories (`sim_logistics.js`), gabarit `quayGear` (`data_projets.js`), `gearQuay` (`sim_construction.js`), `equipPort` (`sim_production.js`), dockers par catégorie (`sim_labor.js`), cartes des ports (`ui_contracts.js`, action `equip-port` dans `ui_actions.js`), `migrateQuayCatsV4L1` (`sim_save.js`, version 60) ; dividende de la Société net de ses charges dans `payDividends` (`sim_enterprises.js`).
 - Alerte « manque de capital » de la Société : `sndCapitalNeed`, `sndCapitalRecWeek` (`sim_government.js`, avant `issueRecommendation` ; étape de `tick` dans `sim_core.js`), `R.cashShort` dans `sndImportRule` et `snd.chargesRoll` dans `payDividends` (`sim_enterprises.js`), action `recapitalize` avec montant (`sim_journal.js`), `recapitalizeButton` (`ui_bureaux.js`).
@@ -233,7 +233,7 @@ Déclarations : `freeDiplomats`, `between`, `launchMission`, `contractMonths`, `
 
 Sections : Chantiers suspendus faute de fonds (correctifs avant la v3, lot 2) ; Plafond annuel de dépense des Travaux publics (correctifs avant la v3, lot 3) ; Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics ; Audit de la monnaie.
 
-Déclarations : `officeReach`, `capacityFactor`, `capacityReach`, `officeWorks`, `computeCoverage`, `totalPopulation`, `gameDate`, `mandateYear`, `coverageShare`, `currentEndowment`, `flow`, `lastFlow`, `toHH`, `gflow`, `opexConsumed`, `corpsWage`, `worksProd`, `worksStaffNeed`, … (90 au total).
+Déclarations : `officeReach`, `capacityFactor`, `capacityReach`, `officeWorks`, `computeCoverage`, `totalPopulation`, `gameDate`, `mandateYear`, `coverageShare`, `currentEndowment`, `flow`, `toHH`, `gflow`, `opexConsumed`, `corpsWage`, `worksProd`, `worksStaffNeed`, … (90 au total).
 
 ### `sim_labor.js` (249 lignes)
 
@@ -245,19 +245,19 @@ Déclarations : `budgetShare`, `funded`, `bureauName`, `theMinistry`, `QS`, `gro
 
 Sections : Fondation de l'État (v3, lot 1) ; Recommandations des ministres ; Dossiers des ministères.
 
-Déclarations : `updateLabor`, `staffed`, `hqType`, `hqBuilt`, `founded`, `ministryActive`, `ministryLimited`, `ministerOf`, `ministerFactor`, `makeshiftOf`, `deskCapacity`, `portfoliosOf`, `overload`, `hqFactor`, … (65 au total).
+Déclarations : `updateLabor`, `staffed`, `hqType`, `hqBuilt`, `founded`, `ministryActive`, `ministerOf`, `ministerFactor`, `makeshiftOf`, `deskCapacity`, `portfoliosOf`, `overload`, `hqFactor`, … (65 au total).
 
 ### `sim_construction.js` (674 lignes)
 
 Sections : File des chantiers des Travaux publics (maître d'œuvre) ; Chantiers.
 
-Déclarations : `publicWork`, `prioOf`, `worksOrder`, `crewSize`, `worksSlots`, `startQueued`, `moveInQueue`, `opexNeed`, `pavedKm`, `roadKm`, `roadUpkeep`, `roadsWeek`, `contractPremiumMonth`, `keptCamps`, `projectById`, `projectAt`, … (46 au total).
+Déclarations : `publicWork`, `prioOf`, `worksOrder`, `crewSize`, `worksSlots`, `startQueued`, `moveInQueue`, `opexNeed`, `roadKm`, `roadUpkeep`, `roadsWeek`, `contractPremiumMonth`, `keptCamps`, `projectById`, `projectAt`, … (46 au total).
 
 ### `sim_roads.js` (204 lignes)
 
 Sections : Pistes.
 
-Déclarations : `stepKm`, `isMountain`, `roadCross`, `shortestPath`, `roadPoints`, `defaultRoadEnd`, `planRoad`, `segmentSpec`, `routeDaysWithRoad`, `launchRoad`, `moveFront`, `finishSegment`, `updateRoad`, `GDP_PARTS`, … (15 au total).
+Déclarations : `stepKm`, `isMountain`, `roadCross`, `shortestPath`, `roadPoints`, `defaultRoadEnd`, `planRoad`, `segmentSpec`, `launchRoad`, `moveFront`, `finishSegment`, `updateRoad`, `GDP_PARTS`, … (15 au total).
 
 ### `sim_population.js` (650 lignes)
 
@@ -271,15 +271,15 @@ Sections : Ménages et commerçants (agrégés) ; Logement (phase 3).
 
 Déclarations : `adminShare`, `indepHa`, `independentSlots`, `GROUP_ORDER_JOBS`, `GROUP_ORDER_LAND`, `allocateLabor`, `groupIncomes`, `estimatePurse`, `householdEstimate`, `placesAt`, `isCapital`, `lotsAt`, `statePresent`, `housingSites`, … (27 au total).
 
-Lot R2 : `housingWeek` et `placeCostAt` achètent les matériaux par `buyMaterials` (marchands de matériaux, sinon comptoir de la Société) ; `availableNear` lit `materialAvailableNear`.
+Lot R2 : `housingWeek` achètent les matériaux par `buyMaterials` (marchands de matériaux, sinon comptoir de la Société) ; `availableNear` lit `materialAvailableNear`.
 
 ### `sim_market.js` (896 lignes)
 
 Sections : Ventes par produit (Commerce) ; Société nationale de distribution ; Entreprises publiques : trésorerie, invendus, comptes ; Commerçants individuels et marchés (v2 finale, lot 6 ; lot R2 : deux zones, suivi des échanges, importations sans licence) ; Les matériaux des ménages et du privé passent par les marchands (lot R2) ; Prix du panier et salaires (v2 finale, lot 5) ; Prix intérieurs (patch « prix intérieurs ») ; Demande projetée des matériaux de construction (Spin V3, lot 2).
 
-Déclarations : `salesOf`, `recordSale`, `recordOutput`, `rollSales`, `rollSalesMonth`, `sndNew`, `sndPrice`, `sndSell`, `sndReceive`, `buyGoods`, `createDistribution`, `emptyAccounts`, `enterpriseFor`, `enterpriseOf`, … (90 au total).
+Déclarations : `salesOf`, `recordSale`, `recordOutput`, `rollSales`, `rollSalesMonth`, `sndNew`, `sndPrice`, `sndSell`, `sndReceive`, `buyGoods`, `createDistribution`, `emptyAccounts`, `enterpriseFor`, … (90 au total).
 
-Lot R2 (déclarés ici, dans l'ordre du fichier) : `placesUsedShops`, `placesUsedDepots`, `merchantQueue`, `merchantZone`, `merchantZonePlaces`, `merchantsWithPlace`, `canSellAtZone`, `specialtyOf`, `hasMaterialsMerchant`, `merchantStartCapital`, `recordMarketTrade`, `marketPeriod`, `marketSupplyPeriod`, `importableGood`, `localSupply`, `unservedCounts`, `dropPlace`, `materialMerchants`, `merchantStockNear`, `comptoirPriceNear`, `materialPriceNear`, `materialAvailableNear`, `buyMaterials`.
+Lot R2 (déclarés ici, dans l'ordre du fichier) : `placesUsedShops`, `placesUsedDepots`, `merchantQueue`, `merchantZone`, `merchantZonePlaces`, `merchantsWithPlace`, `canSellAtZone`, `specialtyOf`, `merchantStartCapital`, `recordMarketTrade`, `marketPeriod`, `marketSupplyPeriod`, `importableGood`, `localSupply`, `unservedCounts`, `dropPlace`, `materialMerchants`, `merchantStockNear`, `comptoirPriceNear`, `materialPriceNear`, `materialAvailableNear`, `buyMaterials`.
 
 ### `sim_production.js` (376 lignes)
 
@@ -349,7 +349,7 @@ Déclarations : `speed`, `setSpeed`, `frame`, `canvas`, `ctx`, `view`, `ZOOM`, `
 
 Sections : Objectifs annuels : l'écran du 1er octobre, en trois pages (objectifs, marche à suivre, programme) ; Rapport d'une case (un clic sur la case) : tout ce qu'elle contient, en grand.
 
-Déclarations : `renderDistrictDialog`, `renderFoundingDialog`, `PLAN_PAGES`, `renderPlanDialog`, `refreshPlanDialog`, `planUnit`, `planStepOf`, `matsText`, `deskTitle`, `planObjectivesHtml`, `planStepsHtml`, `planProgramHtml`, `annualPlanHtml`, `plannedLine`, … (23 au total).
+Déclarations : `renderDistrictDialog`, `renderFoundingDialog`, `PLAN_PAGES`, `renderPlanDialog`, `refreshPlanDialog`, `planUnit`, `planStepOf`, `matsText`, `deskTitle`, `planObjectivesHtml`, `planStepsHtml`, `planProgramHtml`, `plannedLine`, … (23 au total).
 
 ### `ui_map.js` (496 lignes)
 
@@ -365,13 +365,13 @@ Déclarations : `hudEls`, `hudEl`, `setHud`, `renderHud`, `formatTravel`, `row`,
 
 Sections : Ministères en secrétariats.
 
-Déclarations : `fishBanksHtml`, `directionOf`, `dirPages`, `techState_`, `STAMP_ART`, `techStamp`, `techStagesTable`, `techAdoptionHtml`, `paceIds`, `programOptions`, `techAction`, `activeTrees`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`, … (24 au total).
+Déclarations : `fishBanksHtml`, `directionOf`, `dirPages`, `techState_`, `STAMP_ART`, `techStamp`, `techStagesTable`, `techAdoptionHtml`, `paceIds`, `programOptions`, `activeTrees`, `treeRowHtml`, `researchSectorHtml`, `directionResearchHtml`, `nextStepsHtml`, … (24 au total).
 
 ### `ui_secretariats.js` (393 lignes)
 
 Pages de la Défense (R13b) : `SEC_FN.defenseDocs`, `SEC_FN.defenseCorps`, `defenseDocsHtml`, `defenseCorpsHtml`, `defenseUnitHtml`.
 
-Déclarations : `isMinistryId`, `SECRETARIATS`, `PRICE_INDEX_PAGE`, `SEC_RENAMED`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
+Déclarations : `SECRETARIATS`, `PRICE_INDEX_PAGE`, `SEC_RENAMED`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
 
 ### `ui_parapheur.js` (188 lignes)
 
@@ -419,7 +419,7 @@ Déclarations : `contractBadge`, `contractKey`, `contractMeter`, `contractWeekBa
 
 Sections : Marché du travail : offre, demande, postes vacants, par qualification ; Économie › Emploi : le marché du travail par compétence, par employeur et par secteur ; Économie › Production et coûts › Demande de la construction (Spin V3, lot 2) ; Économie › Production et coûts › Bilan par bien (fusion du Tableau de bord et du Bilan des ressources).
 
-Déclarations : `archiveProjectsHtml`, `projectList`, `workforceTable`, `laborMarket`, `EMP_GROUPS`, `EMP_SECTORS`, `gdpPtype`, `employment`, `laborDiagnosis`, `empOverviewHtml`, `empSkillsHtml`, `empBlocked`, `empCells`, `empEmployersHtml`, … (23 au total).
+Déclarations : `archiveProjectsHtml`, `projectList`, `laborMarket`, `EMP_GROUPS`, `EMP_SECTORS`, `gdpPtype`, `employment`, `laborDiagnosis`, `empOverviewHtml`, `empSkillsHtml`, `empBlocked`, `empCells`, `empEmployersHtml`, … (23 au total).
 
 ### `ui_summaries.js` (299 lignes)
 

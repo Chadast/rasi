@@ -108,7 +108,6 @@ const placeCost = () => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t
 // Les matériaux du logement s'achètent chez les marchands de matériaux du marché de la case, sinon au comptoir de la Société (lot R2) : voir sim_market.js
 // Le prix le plus haut auquel un bien s'achète à portée d'une case : aux producteurs (prix du marché) ou à la Société (prix rendu au dépôt)
 const priceNear = (c, g) => Math.max(marketPrice(g), sndPrice(g), ...reachableWarehouses(c).map(w => sndPrice(g, w)));
-const placeCostAt = c => Object.entries(HOUSING.perPlace).reduce((t, [g, q]) => t + q * materialPriceNear(c, g), 0);
 // Prend des matériaux dans les entrepôts à portée et les achète à leurs propriétaires, dans la limite d'un budget ; renvoie ce qui a été payé
 function takeMaterials(c, g, qty, budget = Infinity) {
   let left = qty, paid = 0;
@@ -252,12 +251,6 @@ function housingState() {
   return { capacity, usable, pop, free: Math.max(0, capacity - pop), precarious, total, risk: pop ? total / pop : 0 };
 }
 const retailPrice = g => marketPrice(g) * (1 + TRADERS.margin);
-// Les commerçants achètent à une entreprise publique, dans les entrepôts, au prix du marché
-function buyFromEnterprise(g, qty) {
-  let got = 0;
-  for (const ent of sellersOf(g)) if (got < qty) got += buyFromSeller(ent, g, qty - got);
-  return got;
-}
 function buyFromSeller(ent, g, qty, payer = null, whs = null) {
   if (!ent || qty <= 0) return 0;
   const left = Math.min(qty, ent.unsold[g] || 0);
@@ -268,11 +261,6 @@ function buyFromSeller(ent, g, qty, payer = null, whs = null) {
   entSale(ent, got * marketPrice(g));
   if (payer) payer.cash -= got * marketPrice(g); else state.traders.cash -= got * marketPrice(g); // payé par le commerçant, qui revend aux ménages
   recordSale(g, got, got * marketPrice(g), 'domestic');
-  return got;
-}
-function takeMarket(g, qty) {
-  const got = Math.max(0, Math.min(qty, state.market.stock[g] || 0));
-  state.market.stock[g] = (state.market.stock[g] || 0) - got;
   return got;
 }
 

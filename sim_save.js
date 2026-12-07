@@ -254,8 +254,6 @@ function migrateCartsR2f() {
   state.snt.plan = state.snt.plan || [];
   addLog(`${NATIONAL_TRANSPORT.name} : elle achète désormais ses charrettes au besoin (celles qu’il faut pour écouler en ${NATIONAL_TRANSPORT.clearWeeks} semaines ce qui attend), dans la limite de sa caisse.`);
 }
-// Lot R2c : les chantiers publics commandaient leurs matériaux par lots ; depuis le lot V4A-1b-chantiers ils les demandent à la bourse (migrateChantiersV4A1b)
-function migrateLotsR2c() {}
 // Lot R2g : un navire déjà au mouillage reçoit le jour du chargement comme jour de mouillage (pas de surestaries pour le passé)
 function migrateAnchorageR2g() {
   for (const sh of state.ships) if (sh.status === 'anchor' && sh.anchorDay == null) sh.anchorDay = state.day;
@@ -438,7 +436,6 @@ function applyState(s) {
   migrateEndowmentR9a();
   if (fromVersion < 34) migrateHqHealthDefenseR9a();
   if (fromVersion < 35) migrateCartsR2f();
-  if (fromVersion < 36) migrateLotsR2c();
   if (fromVersion < 37) migrateAnchorageR2g();
   if (fromVersion < 38) migratePricesR10();
   if (fromVersion < 41) migrateEntOwnWorksR14b();
