@@ -274,6 +274,7 @@ function firmsMonth() {
     if (x.awaitHerd) { x.lossMonths = 0; x.lastProfit = 0; x.financeStatus = 'construction'; x.monthMargin = 0; continue; } // ranch : pas de prêt ni de pertes comptées avant l'arrivée du cheptel
     if (!Number.isFinite(x.commissionedDay)) x.commissionedDay = Number.isFinite(site.openDay) ? site.openDay : state.day;
     if (!Number.isFinite(x.loanStartDay)) x.loanStartDay = x.commissionedDay;
+    if (!x.graceSet) { x.graceSet = true; x.graceUntil = Math.max(x.graceUntil || 0, x.commissionedDay + Math.round(PRIVATE.graceMonths * 30.44)); } // sursis de démarrage
     if (!(x.loanPayment > 0) && x.loan > 0) x.loanPayment = privateMonthlyPayment(x.loan, firmRate(x), firmTerm(x));
     x.financeStatus = 'operating';
     const interest = inGrace(x) ? 0 : x.loan * firmRate(x) / 12; // année de grâce d'un ranch : ni intérêts ni capital
@@ -282,12 +283,7 @@ function firmsMonth() {
     x.cash -= interest;
     state.debt.reserve += interest;
     x.interestPaid = (x.interestPaid || 0) + interest;
-    x.lossMonths = profit < 0 ? (x.lossMonths || 0) + 1 : 0;
-    // Six mois de pertes d'affilée : faillite. Le site ferme, l'épargne prêtée est perdue.
-    if (x.lossMonths >= (FACILITIES[x.type].bankruptMonths || PRIVATE.bankruptMonths)) { // un ranch constitue son cheptel : il tient plus longtemps
-      liquidateFirm(x);
-      continue;
-    }
+    x.lossMonths = inGrace(x) ? 0 : profit < 0 ? (x.lossMonths || 0) + 1 : 0; // le sursis ne compte pas les mois de perte
     // Concessions du sous-sol : une redevance sur les ventes du mois des mines privées, au Trésor
     if (fxA('royalty') > 0 && MINING_TYPES.includes(x.type)) {
       const sales = (x.cum || {}).sales || 0, r = Math.min(Math.max(0, x.cash), Math.max(0, sales - (x.royaltyBase ?? sales)) * fxA('royalty'));
@@ -309,7 +305,10 @@ function firmsMonth() {
       state.privFin.installments++;
       if (repay >= principalDue - 1e-6) { state.privFin.installmentsPaid++; x.loanMonthsPaid = (x.loanMonthsPaid || 0) + 1; }
       x.lastScheduledPayment = interest + principalDue; x.lastPrincipalPayment = repay; x.paymentShortfall = Math.max(0, principalDue - repay);
-    }
+    } else x.paymentShortfall = 0;
+    // Défense, puis cessation de paiements : la faillite ne vient plus des pertes seules, mais d'une caisse vide plusieurs mois de suite
+    firmDefense(x, site, profit);
+    if ((x.unpaidMonths || 0) >= PRIVATE.defaultMonths) { liquidateFirm(x); continue; }
     if (profit <= 0 || x.cash <= 0) { x.lastProfit = profit; continue; }
     const after = Math.min(profit - t, Math.max(0, x.cash));
     // Remboursement anticipé : la moitié du bénéfice après impôt, au-delà de la trésorerie protégée
@@ -326,6 +325,41 @@ function firmsMonth() {
   state.lastCorporateTax = tax;
   flow('corporateTax', tax);
   state.privateIncomeMonth = owners; // revenu des propriétaires (fondateurs), versé au mois suivant
+}
+// Défense d'une société contre la faillite (8 décembre 2026) : en perte, elle écoule son stock à prix bas (x.distress, askBounds) ;
+// après deux mois de perte ou avec moins de deux mois de salaires en caisse, elle ramène son site au plancher (le chômage technique suit
+// si la caisse ne paie plus la paie) ; revenue au bénéfice, elle sort de difficulté et réembauche (privateInvest). Elle est en cessation
+// de paiements un mois où sa caisse ne couvre plus une semaine de salaires alors qu'elle perd ou n'a pas payé son échéance.
+function firmDefense(x, f, profit) {
+  const wagesM = x.wagesMonth || 0, broke = !inGrace(x) && x.cash < wagesM / WEEKS_PER_MONTH && (profit < 0 || (x.paymentShortfall || 0) > 0);
+  x.unpaidMonths = broke ? (x.unpaidMonths || 0) + 1 : 0;
+  if (x.lossMonths === 0 && !broke) {
+    if (x.distress) addLog(`${x.name} sort de difficulté : elle redevient bénéficiaire.`);
+    x.distress = 0; return;
+  }
+  if (!x.distress) { x.distress = 1; addLog(`${x.name} est en difficulté : elle écoule son stock à prix bas.`); }
+  if (x.distress < 2 && f && (x.lossMonths >= 2 || x.cash < 2 * wagesM)) {
+    x.distress = 2;
+    const U = staffUnit(f), minU = Math.ceil(staffMin(f) / unitSize(f) - 1e-9);
+    for (const [q, k] of Object.entries(U)) f.wanted[q] = Math.min(f.wanted[q] || 0, minU * k);
+    addLog(`${x.name} ramène ${facilityName(f).toLowerCase()} à son effectif plancher pour tenir.`);
+  }
+  if (broke) addLog(`${x.name} ne peut plus payer (${fmt(x.unpaidMonths)} mois sur ${fmt(PRIVATE.defaultMonths)} avant la faillite).`);
+}
+// Filtre d'entrée (8 décembre 2026) : avant de déposer un dossier, l'investisseur estime le coût de revient d'une unité au lieu choisi, à
+// l'effectif de départ : salaires, intrants au prix du marché, charroi jusqu'à l'entrepôt ou au port le plus proche, mensualité du prêt
+// (chantier et fonds de roulement). Il n'investit que si ce coût reste PRIVATE.entryMargin sous le prix du marché.
+function newSiteViability(type, site, buildCost = null) {
+  const def = FACILITIES[type], g = def.output, out = siteOutputMonth(def);
+  if (!(out > 0)) return { ok: true };
+  const wagesM = Object.entries(def.start || {}).reduce((t, [q, n]) => t + n * (WAGES[q] || 0), 0);
+  const inputsU = Object.entries(def.inputs || {}).reduce((t, [i, q]) => t + q * marketPrice(i), 0);
+  const buyers = [...warehouses(), portDepot()].filter(Boolean);
+  const haulU = buyers.length ? Math.min(...buyers.map(w => landCost(g, site, w))) : 0;
+  const build = buildCost ?? specCost(PROJECTS[facilityTemplate(type)]);
+  const serviceM = privateMonthlyPayment(build + PRIVATE.workingCapitalMonths * wagesM);
+  const unit = wagesM / out + inputsU + haulU + serviceM / out, price = marketPrice(g);
+  return { ok: price >= unit * (1 + PRIVATE.entryMargin), unit, price };
 }
 // ---------- Faillite et friches ----------
 // Faillite : les ouvriers retournent au marché du travail, les stocks sont rachetés à prix réduit (Société nationale ;
@@ -363,7 +397,7 @@ function liquidateFirm(x) {
   if (f) f.ruin = { since: state.day, firmName: x.name };
   if (f) pushEvent('friche:' + f.id, 1, `Nouvelle friche : ${x.name} a fait faillite en ${cellName(f)} (reprise, démolition ou abandon).`, goTo('holdings', 'Friches'));
   state.bankruptcies = (state.bankruptcies || 0) + 1;
-  addLog(`Faillite de ${x.name} : six mois de pertes. Les ouvriers retournent au marché du travail ; stocks rachetés ${fmt(sold)} ; ${fmt(back)} remboursés à l’épargne, ${fmt(x.lostLoan)} perdus. Le site devient une friche${f ? ` en ${cellName(f)}` : ''} : reprise, démolition ou abandon (Économie).`);
+  addLog(`Faillite de ${x.name} : cessation de paiements (${fmt(PRIVATE.defaultMonths)} mois sans pouvoir payer). Les ouvriers retournent au marché du travail ; stocks rachetés ${fmt(sold)} ; ${fmt(back)} remboursés à l’épargne, ${fmt(x.lostLoan)} perdus. Le site devient une friche${f ? ` en ${cellName(f)}` : ''} : reprise, démolition ou abandon (Économie).`);
 }
 const friches = () => state.facilities.filter(f => f.ruin);
 // Coût de construction d'origine d'un site, et prix de reprise d'une friche
@@ -605,14 +639,15 @@ function privateInvest() {
   for (const t of privateTypes().filter(t => sig[t] >= PRIVATE.minSignal).sort((a, b) => sig[b] - sig[a])) {
     if (decisions <= 0 || slots() <= 0) return;
     const f = friches().find(x => x.type === t && !state.privateFinanceQueue.some(q => q.facilityId === x.id));
-    if (f && queuePrivateFinance({ kind: 'takeover', type: t, facilityId: f.id })) decisions--;
+    if (f && newSiteViability(t, f, 0).ok && queuePrivateFinance({ kind: 'takeover', type: t, facilityId: f.id })) decisions--; // une reprise doit aussi tenir
   }
   const tried = new Set();
   const waiting = t => CONCESSION.types.includes(t) && !fxS('concessionAuto', false)
     && (state.dossiers.some(d => d.type === 'concession' && d.data.type === t) || ((state.concessionRefused || {})[t] || 0) > state.day);
   while (decisions > 0 && slots() > 0) {
     const type = privateTypes().filter(t => sig[t] >= PRIVATE.minSignal && !tried.has(t) && !waiting(t)).sort((a, b) => sig[b] - sig[a])
-      .find(t => { const tpl = PROJECTS[facilityTemplate(t)]; return !siteError(tpl, privateSite(tpl)); });
+      .find(t => { const tpl = PROJECTS[facilityTemplate(t)], s = privateSite(tpl); if (siteError(tpl, s)) return false;
+        const v = newSiteViability(t, s); if (!v.ok) { tried.add(t); state.privFin.notViable = (state.privFin.notViable || 0) + 1; } return v.ok; }); // filtre d'entrée
     if (!type) return;
     tried.add(type);
     decisions--;

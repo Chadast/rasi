@@ -369,14 +369,14 @@ function privateHealthHtml() {
   let html = '<h3>Santé du secteur privé</h3>';
   if (!firms.length) html += note('Aucune société privée.');
   else {
-    html += '<table class="grid"><tr><th>Société</th><th>Activité</th><th>État</th><th>Production / mois</th><th>Marge / mois</th><th>Trésorerie</th><th>Prêt restant</th><th>Mensualité</th><th>Mois de pertes</th></tr>';
+    html += '<table class="grid"><tr><th>Société</th><th>Activité</th><th>État</th><th>Production / mois</th><th>Marge / mois</th><th>Trésorerie</th><th>Prêt restant</th><th>Mensualité</th><th>Défense</th></tr>';
     for (const x of firms) {
       const f = x.facilityId ? facilityById(x.facilityId) : null;
       const proj = state.projects.find(p => p.firmId === x.id && p.status === 'active');
       const st = x.closed ? '<span class="warn">en faillite</span>' : proj ? `chantier ${fmt(proj.progress * 100)} %${proj.type === 'expand' ? ' (agrandissement)' : ''}` : f && !f.ruin ? (f.blockers.length ? `<span class="warn">${f.blockers[0]}</span>` : 'en activité') : '—';
       const operating = Number.isFinite(x.commissionedDay);
       const mens = x.loan > 0 ? (operating ? `${fmt(x.loanPayment || privateMonthlyPayment(x.loan))}<br><small>${fmt(x.loanMonthsPaid || 0)} / ${fmt(PRIVATE.loanTermMonths)} payées${x.paymentShortfall > 0.5 ? ' · <span class="warn">en retard</span>' : ''}</small>` : '<small>à la mise en service</small>') : '—';
-      html += `<tr><td><b>${x.name}</b></td><td>${FACILITIES[x.type].name}</td><td>${st}</td><td>${f && !f.ruin && !x.closed ? cargo(FACILITIES[x.type].output, x.week.output * m) : '—'}</td><td>${x.closed ? '—' : fmtSigned(margin(x.week) * m)}</td><td class="${x.cash < 0 ? 'warn' : ''}">${fmt(x.cash)}${x.committedProjectCash > 1 ? `<br><small>dont ${fmt(x.committedProjectCash)} réservés au chantier</small>` : ''}</td><td>${fmt(x.loan)}${x.extraRepaid > 0.5 ? `<br><small>${fmt(x.extraRepaid)} remboursés d’avance</small>` : ''}</td><td>${mens}</td><td class="${(x.lossMonths || 0) >= 3 ? 'warn' : ''}">${x.closed ? '—' : `${fmt(x.lossMonths || 0)} / ${fmt(PRIVATE.bankruptMonths)}`}</td></tr>`;
+      html += `<tr><td><b>${x.name}</b></td><td>${FACILITIES[x.type].name}</td><td>${st}</td><td>${f && !f.ruin && !x.closed ? cargo(FACILITIES[x.type].output, x.week.output * m) : '—'}</td><td>${x.closed ? '—' : fmtSigned(margin(x.week) * m)}</td><td class="${x.cash < 0 ? 'warn' : ''}">${fmt(x.cash)}${x.committedProjectCash > 1 ? `<br><small>dont ${fmt(x.committedProjectCash)} réservés au chantier</small>` : ''}</td><td>${fmt(x.loan)}${x.extraRepaid > 0.5 ? `<br><small>${fmt(x.extraRepaid)} remboursés d’avance</small>` : ''}</td><td>${mens}</td><td class="${(x.unpaidMonths || 0) >= 1 ? 'warn' : ''}">${x.closed ? '—' : inGrace(x) ? 'sursis' : (x.unpaidMonths || 0) > 0 ? `impayés ${fmt(x.unpaidMonths)} / ${fmt(PRIVATE.defaultMonths)}` : x.distress === 2 ? 'au plancher' : x.distress === 1 ? 'vente à prix bas' : '—'}</td></tr>`;
     }
     html += '</table>';
   }

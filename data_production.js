@@ -91,7 +91,12 @@ const PRIVATE = {
   stockHorizonMonths: 3,     // le stock commercial couvre 3 mois de demande (signal des vivres)
   minSignal: 300,            // valeur mensuelle de la demande non servie qui décide un investisseur
   types: 'all',              // tous les sites de FACILITIES sont ouverts au privé (PRIVATE_TYPE_LIST), sous réserve du sous-sol et de la doctrine
-  bankruptMonths: 6,         // mois de pertes d'affilée avant la faillite
+  bankruptMonths: 6,         // (ancienne règle, plus utilisée : la faillite vient de la cessation de paiements, defaultMonths)
+  // Filtre d'entrée, sursis et défense contre la faillite (8 décembre 2026, décisions de l'auteur)
+  entryMargin: 0.10,         // un site neuf ne se finance que si son coût de revient estimé (salaires, intrants, charroi jusqu'à l'acheteur, mensualité) reste 10 % sous le prix du marché
+  graceMonths: 6,            // sursis : ni échéance ni intérêts, ni mois de perte comptés, pendant 6 mois à partir de la mise en service
+  defaultMonths: 3,          // cessation de paiements : 3 mois d'affilée sans caisse (moins d'une semaine de salaires) en perte ou en retard d'échéance, alors faillite
+  fireSaleFloor: 0.85,       // en difficulté, la société vend jusqu'à 85 % de son coût variable pour écouler son stock
 };
 
 // Friches : le site d'une société en faillite. Ses stocks sont rachetés à prix réduit, son bâtiment ne bloque plus la case ;

@@ -196,7 +196,7 @@ function askBounds(f, g) {
   if (f.snd) { const cost = state.snd.avg[g] || marketPrice(g); return { floor: cost, ceil: Math.max(cost, importParity(g) * (1 + DISTRIBUTION.margin)) }; } // la Société : jamais sous son coût rendu
   const ceil = importParity(g);
   let floor = priceBand(g).floor;
-  if (g === siteGood(f)) { const e = entOf(f), v = e ? variableUnitCost(e) : null; if (v > 0) floor = Math.max(floor, v); }
+  if (g === siteGood(f)) { const e = entOf(f), v = e ? variableUnitCost(e) : null; if (v > 0) floor = Math.max(floor, v * (e.distress ? PRIVATE.fireSaleFloor : 1)); } // en difficulté : vente à prix bas
   return { floor: Math.min(floor, ceil), ceil };
 }
 function askPrice(f, g) {
