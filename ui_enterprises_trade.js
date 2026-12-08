@@ -68,6 +68,7 @@ function enterpriseSheetHtml(only) {
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">`;
+  html += `<p>${button('recapitalize-ent', `Recapitaliser (+${fmt(ENT_RECAP)} du Trésor)`, `data-type="${only}"`)} <small>caisse ${fmt(enterpriseFor(only).cash)}</small></p>`;
   html += kpis([
     ['Ouvriers', `${fmtP(e.workers.N)} N${e.workers.Q ? ' · ' + fmtP(e.workers.Q) + ' Q' : ''}`],
     ['Production', cargo(FACILITIES[only].output, w.output * m) + ' / mois'],
@@ -324,7 +325,7 @@ const PL_LINES = {
   snt: [['sales', 'Charroi facturé', 1], ['wages', 'Charretiers', -1], ['feed', 'Ration des bœufs', -1], ['=', 'Résultat']],
   port: [['dues', 'Droits de déchargement', 1], ['holdFees', 'Droits d’attente', 1], ['liquidations', 'Marchandises saisies et vendues', 1], ['dockers', 'Dockers (remboursés au Trésor)', -1], ['=', 'Résultat']],
 };
-const PL_BELOW = [['capex', 'Investissements (chantiers sur sa caisse)'], ['dividends', 'Dividendes versés au Trésor'], ['reversed', 'Excédent reversé au Trésor']];
+const PL_BELOW = [['recap', 'Recapitalisation par le Trésor', 1], ['capex', 'Investissements (chantiers sur sa caisse)'], ['dividends', 'Dividendes versés au Trésor'], ['reversed', 'Excédent reversé au Trésor']];
 function plHtml(e, kind) {
   const P = e.pl || { month: {}, hist: [] };
   const now = { label: 'Mois en cours', ...P.month, cash: e.cash };
@@ -340,7 +341,7 @@ function plHtml(e, kind) {
     if (vals.some(v => Math.abs(v) >= 0.5)) html += `<tr><td>${name}</td>` + vals.map(v => cell(v)).join('') + '</tr>';
   }
   const below = PL_BELOW.filter(([k]) => cols.some(c => Math.abs(c[k] || 0) >= 0.5));
-  for (const [k, name] of below) html += `<tr><td><small>${name}</small></td>` + cols.map(c => cell(-(c[k] || 0))).join('') + '</tr>';
+  for (const [k, name, sign = -1] of below) html += `<tr><td><small>${name}</small></td>` + cols.map(c => cell(sign * (c[k] || 0))).join('') + '</tr>';
   html += '<tr><td>Caisse en fin de mois</td>' + cols.map((c, i) => `<td>${fmt(c.cash || 0)}${i === 0 ? ' <small>(aujourd’hui)</small>' : ''}</td>`).join('') + '</tr></table>';
   if (!(P.hist || []).length && !Object.keys(P.month).length) html += note('Le compte se remplit semaine après semaine.');
   return html;
@@ -434,6 +435,7 @@ function portAuthSheetHtml(depotId) {
 function sntSheetHtml() {
   const T = state.snt;
   let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>${NATIONAL_TRANSPORT.name}</h2><span class="sub">Entreprise publique · charrettes, charretiers, charroi facturé</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
+  html += `<p>${button('recapitalize-ent', `Recapitaliser (+${fmt(ENT_RECAP)} du Trésor)`, 'data-type="snt"')} <small>caisse ${fmt(T.cash)}</small></p>`;
   html += typeof transportHtml === 'function' ? transportHtml() : '';
   html += plHtml(T, 'snt') + ledgerFold(T);
   return html + '</div>';

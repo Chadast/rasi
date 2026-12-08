@@ -777,6 +777,17 @@ function sndImportRule(g) {
 }
 // Valeur du stock de la Société (au coût moyen) : une caisse qui baisse peut être un stock qui monte
 const sndStockValue = () => Object.entries(state.snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (state.snd.avg[g] || marketPrice(g)), 0);
+// Recapitalisation d'une entreprise publique de production ou de la Société de transport par le Trésor (ENT_RECAP), décidée par le joueur :
+// capital apporté, payé par le Trésor (pendingCapital), compté au robinet de l'année sans être bloqué par lui. Rend un message d'erreur ou null.
+function recapitalizeEnt(t) {
+  const e = t === 'snt' ? state.snt : state.enterprises[t];
+  if (!e) return 'Entreprise introuvable.';
+  const v = ENT_RECAP;
+  if (v > spendableCapital()) return NO_CAPITAL;
+  e.cash += v; e.capital = (e.capital || 0) + v; state.pendingCapital += v; noteEntCap(t, 'topup', v); plAdd(e, 'recap', v);
+  addLog(`Le Trésor recapitalise ${t === 'snt' ? 'la ' + NATIONAL_TRANSPORT.name : ENTERPRISES[t].name} : +${fmt(v)} de capital.`);
+  return null;
+}
 // Compte de résultat (7 décembre 2026, demande de l'auteur) : chaque entreprise publique et chaque autorité portuaire tient, mois par mois,
 // ses produits et ses charges par nature (e.pl.month), à côté de son journal de caisse. Lignes : voir PL_LINES (ui_enterprises_trade.js).
 function plAdd(e, k, v) { if (!e || !(Math.abs(v) > 1e-9)) return; const P = e.pl = e.pl || { month: {}, hist: [] }; P.month[k] = (P.month[k] || 0) + v; }

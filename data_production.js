@@ -249,6 +249,9 @@ const SITE_BUFFER = { months: 3, types: ['logging', 'quarry', 'ironMine', 'clayP
 // Société de distribution ni la Société de transport, ni le fonds de roulement d'un site neuf). Mêmes trois modes (WORKS_CAP_MODES).
 // Robinet fermé : plus d'avance ; une entreprise qui ne paie plus ses charges réduit aussitôt ses effectifs (fixes compris,
 // sous le plancher s'il le faut) à ce que ses ventes paient. Au 1er janvier, le compteur repart de zéro.
+// Recapitaliser une entreprise publique (8 décembre 2026, demande de l'auteur) : le joueur apporte ce montant du Trésor, d'un clic, à une
+// entreprise tombée sans caisse (elle ne peut plus acheter ses intrants ni payer ses ouvriers et ne s'en relève pas seule)
+const ENT_RECAP = 5000;
 const ENT_CAP = {
   mode: 'absolute',           // mode par défaut : 'absolute', 'publicShare' ou 'gdpShare'
   absolute: 20000,            // valeur absolue, par an

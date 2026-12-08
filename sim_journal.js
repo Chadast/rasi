@@ -81,6 +81,7 @@ function describeAction(b) {
     case 'research-start': { const k = b.dataset.tech, f = (ui.rs || {})[k] || {}, n = Number(b.dataset.teams || f.teams || 1), pace = b.dataset.pace || f.pace || 'normal'; return ['Recherche', `programme de recherche : ${TECHS[k].name}, ${teamsLabel(n)}, rythme ${paceLabel(pace)} (tutelle : ${bureauName(techMinistry(k))})`]; }
     case 'research-stop': { const k = b.dataset.tech; return [bureauName(techMinistry(k)), `programme arrêté : ${TECHS[k].name}`]; }
     case 'modernize': return ['Économie', `moderniser : ${ENTERPRISES[b.dataset.type].name}`];
+    case 'recapitalize-ent': return ['Économie', `recapitaliser : ${b.dataset.type === 'snt' ? NATIONAL_TRANSPORT.name : ENTERPRISES[b.dataset.type].name} (+${fmt(ENT_RECAP)})`];
     case 'recapitalize': {
       const want = Number(b.dataset.amount) > 0 ? Math.round(Number(b.dataset.amount)) : DISTRIBUTION.recapital, room = Math.max(0, Math.floor(spendableCapital())), amount = Math.min(want, room);
       if (!(amount > 0)) { toast(NO_CAPITAL); break; }
