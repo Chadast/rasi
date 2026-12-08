@@ -1043,3 +1043,9 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 ## Fiche d'un chantier : ce qui est à lui (8 décembre 2026)
 
 - Onglets Matériaux et Demandes à la bourse (`lotsHtml`, `projectSheetHtml`, `ui_sheets.js` ; `chantierDemand`, `sim_construction.js`) : on n'y voit plus le stock de tous les propriétaires du dépôt, les charrettes de tout le monde ni les navires du pays. Colonnes : besoin (ses semaines de travaux), en stock (payé, au dépôt), en livraison (ses contrats), manque, dépôt, autres (le stock du dépôt qui appartient à d'autres et qu'il doit acheter), état. « Couvert » ne se dit que de ce qui est à lui. Quantités arrondies (`qtyShort`) : unités entières, une décimale au plus pour le reste.
+
+## Recapitaliser, fonds de roulement, bœufs nourris par la ferme (8 décembre 2026, demandes de l'auteur)
+
+- **Recapitaliser** (`ENT_RECAP` 5 000, `data_production.js` ; `recapitalizeEnt`, `sim_enterprises.js` ; action `recapitalize-ent`) : un bouton sur la fiche de chaque entreprise publique de production et de la Société de transport ; le Trésor apporte 5 000 de capital (`pendingCapital`), hors du robinet annuel des entreprises (qui reste aux avances). Refusé si le Trésor ne peut pas payer (`NO_CAPITAL`). Ligne « Recapitalisation par le Trésor » sous le compte de résultat.
+- **Fonds de roulement** (`workingReserve`, `dividendStep`) : le dividende ne prend que la caisse au-delà de N mois de charges d'exploitation (salaires, intrants, charroi, usure d'après les semaines relevées ; pour la Société, son coût des ventes du dernier mois ; pour la Société de transport, charretiers et ration), N = `entReserveMonths()`.
+- **Bœufs d'une ferme** (`oxenWeek`, `siteEquipNeeds`, `sim_research.js`) : une ferme vivrière nourrit ses bœufs de sa propre récolte au site (autoconsommation : ni achat ni vente) et ne publie plus de demande de vivres à la bourse ; un autre site équipé de bœufs achète leurs vivres comme avant.
