@@ -158,7 +158,10 @@ function bestRoute(g, d = portDepot()) {
   return best;
 }
 // Parité importation : le coût de l'importation la moins chère, rendue au port (l'huile de palme, qui ne s'importe pas, au prix mondial)
-const importParity = g => { if (GOODS[g].exportOnly) return GOODS[g].importPrice; const b = bestRoute(g); return b ? b.cost : GOODS[g].importPrice; };
+// Sans route qui vend le bien aujourd'hui (les bœufs, achetés à un fournisseur ou sous accord), la parité est ce que la Société a payé
+// pour celui qu'elle a en stock, au moins le prix de référence : sinon un chantier n'offre jamais assez pour l'acheter (8 décembre 2026)
+const importParity = g => { if (GOODS[g].exportOnly) return GOODS[g].importPrice; const b = bestRoute(g); if (b) return b.cost;
+  const S = state.snd; return S && (S.stock[g] || 0) > 0.5 && S.avg[g] > GOODS[g].importPrice ? S.avg[g] : GOODS[g].importPrice; };
 // Prix du marché intérieur : pour un bien produit à Rasi, le prix intérieur (jamais au-dessus de la parité import) ;
 // pour les autres, la parité import
 const marketPrice = g => { const p = state.prices && state.prices[g]; const imp = importParity(g); return p ? Math.min(p, imp) : imp; };
