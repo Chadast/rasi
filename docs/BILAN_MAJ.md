@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 08/12/2026 — Un chantier fini ne perd plus ses matériaux restants : la Société les rachète et rembourse son propriétaire ; un chantier en pause garde les siens ; les commerçants achètent et les exports partent par unités entières.
 - 08/12/2026 — Chaque entreprise publique et chaque port ont un compte de résultat mensuel et un coût de revient poste par poste (le journal de caisse est replié) ; chaque autorité portuaire a sa fiche à la Veille, la carte d'un port dit ce qu'il sait faire, et les vignettes de recherche ont toutes la même taille.
 - 07/12/2026 — Plus de ports « import » ou « export » : tout port reçoit et expédie, ce qu'il sait faire vient de ses quais et de leurs équipements, et l'autorité portuaire bâtit elle-même un quai de plus, sur ses recettes, quand le sien est saturé.
 - 07/12/2026 — Les caisses, sacs et têtes ne voyagent plus qu'à l'unité entière et un voyage prend une charrette entière ; les charrettes portent 50 % de plus ; les chantiers paient jusqu'à 1,5 fois le prix d'un bien importé livré chez eux, tout de suite ; la fiche d'un chantier dit quand les charrettes rendent un bien trop cher au lieu d'annoncer un départ qui n'existe pas.
