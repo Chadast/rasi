@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 08/12/2026 — Deux robinets du Trésor pour les entreprises publiques, l'exploitation et les agrandissements, chacun avec son plafond ; chaque entreprise peut être débranchée de l'un ou de l'autre (par exemple les fermes des agrandissements).
 - 08/12/2026 — Un bouton recapitalise une entreprise publique de 5 000 ; le dividende ne prend plus le fonds de roulement des entreprises ; les fermes nourrissent leurs bœufs de leur propre récolte.
 - 08/12/2026 — La fiche d'un chantier ne montre plus le stock des autres comme s'il était à lui : ce qui est à lui, ce qui est en route vers lui, ce qui manque, et à part ce que d'autres ont dans le même entrepôt.
 - 08/12/2026 — Les bœufs importés se vendent enfin aux chantiers : un bien qu'aucune route ne vend aujourd'hui est évalué à ce que la Société l'a payé, plus au prix de référence.
