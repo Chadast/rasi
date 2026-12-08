@@ -127,7 +127,7 @@ function lotsHtml(p) {
     return `<tr><td>${GOODS[m].name}</td><td>${qtyShort(m, c.want)}</td><td>${qtyShort(m, c.held)}</td><td>${qtyShort(m, c.mineRoad)}</td><td class="${c.missing >= 0.5 ? 'warn' : ''}">${qtyShort(m, c.missing)}</td><td>${qtyShort(m, c.others)}</td><td><small>${c.text}</small></td></tr>`;
   }).join('');
   if (!rows) return h + note('Plus rien à demander : tout est reçu ou consommé.');
-  h += `<table class="grid"><tr><th></th><th>Il lui faut</th><th>À lui, ici</th><th>À lui, en route</th><th>Manque</th><th>Ici, à d’autres</th><th>Où ça en est</th></tr>${rows}</table>`;
+  h += `<table class="grid"><tr><th></th><th>Besoin</th><th>En stock</th><th>En livraison</th><th>Manque</th><th>Dépôt, autres</th><th>État</th></tr>${rows}</table>`;
   return h + note(`Le chantier demande lui-même à la bourse de quoi couvrir ses ${fmt(LOGISTICS.lotCoverWeeks)} prochaines semaines de travaux. Il paie à l’arrivée, sur son financement, et ce qui est arrivé est à lui jusqu’à ce qu’il le consomme ; le transport jusqu’au chantier est à sa charge.`);
 }
 function projectSheetHtml(p) {
@@ -161,7 +161,7 @@ function projectSheetHtml(p) {
 
   // Matériaux
   const byCommission = FOUNDING.commission.includes(p.type); // bâtiment d'institution : la commission en apporte les matériaux
-  html += `<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>À lui, ici</th><th>À lui, en route</th>${byCommission ? '<th>Commission</th>' : ''}</tr>`;
+  html += `<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>En stock</th><th>En livraison</th>${byCommission ? '<th>Commission</th>' : ''}</tr>`;
   for (const m in p.materials) {
     const c = p.status === 'active' ? chantierDemand(p, m) : { held: 0, mineRoad: 0 }; // seulement ce qui est à lui, pas le stock des autres ni les navires du pays
     html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${qtyShort(m, p.consumed[m] || 0)}</td><td>${qtyShort(m, c.held)}</td><td>${qtyShort(m, c.mineRoad)}</td>${byCommission ? `<td>${fmt(commissionCover(p, m))}</td>` : ''}</tr>`;

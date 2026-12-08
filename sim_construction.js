@@ -445,7 +445,7 @@ function chantierDemand(p, m) {
   if (p.hold) text = 'chantier suspendu faute de fonds : il ne demande rien';
   else if (want >= 0.5 && cash <= 0) text = p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien';
   else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
-  else if (missing < 0.5) text = 'couvert : à lui, sur place ou en route';
+  else if (missing < 0.5) text = 'couvert';
   else if (flow > 0.01) text = 'acheté à la bourse, en route vers le chantier';
   else if (z && (text = transportTooDear(m, d, bidPrice(z, m)))) { /* le bien est à vendre dans le pays, le transport le rend trop cher */ }
   else if (need) text = need.noBuy ? 'sans vendeur, et le prix du chantier est sous le prix d’importation : la Société n’importe pas' : 'sans vendeur à la bourse : la Société l’importe, en attente du navire';
