@@ -95,11 +95,14 @@ function techStamp(k) {
   const others = done || open ? [] : techWaiting(k).filter(x => !linkTexts.includes(x));
   return `<div class="stamp-cell"><button class="tech-stamp ${cls}" data-action="card-open" data-card="tech:${k}" title="${(T.description || '').replace(/"/g, '&quot;')}">`
     + `<svg viewBox="0 0 60 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${STAMP_ART[T.type] || '<circle cx="30" cy="32" r="14"/>'}</g></svg>`
-    + `<span class="tech-name">${T.name}</span><span class="tech-state">${label}</span>${doing ? bar(Math.min(1, t.points / T.effort), fmtP(Math.min(1, t.points / T.effort) * 100) + ' %') : ''}</button>`
-    + `<small class="tech-effect">${techEffectText(T.effect)}</small>`
+    + `<span class="tech-name" title="${esc(T.name)}">${T.name}</span><span class="tech-state">${label}</span>${doing ? bar(Math.min(1, t.points / T.effort), fmtP(Math.min(1, t.points / T.effort) * 100) + ' %') : ''}</button>`
+    + `<small class="tech-effect" title="${esc(techEffectText(T.effect).replace(/<[^>]+>/g, ''))}">${techEffectText(T.effect)}</small>`
     + `<small class="tech-adopt">${done ? (sites.length ? `${fmt(adopted.length)} site${adopted.length > 1 ? 's' : ''} sur ${fmt(sites.length)}` : 'aucun site') + (techStandard(k) ? ' · standard du pays' : '') : 'pas encore au point'}</small>`
-    + links.map(l => `<small class="warn">demande : ${linkWaitText(l)} ${button('goto', 'voir', `data-id="research" data-sec="Arbres" data-sub="${esc(RESEARCH_TREES[l.to].sector)}" data-tree="${l.to}" class="small"`)}</small>`).join('')
-    + (others.length ? `<small class="warn">attend : ${others.join(', ')}</small>` : '') + '</div>';
+    // Une seule ligne d'attente, courte ; le détail est au survol et dans la carte ouverte
+    + (() => { const all = [...links.map(l => 'demande : ' + linkWaitText(l)), ...(others.length ? ['attend : ' + others.join(', ')] : [])];
+      if (!all.length) return '';
+      const short = all.length === 1 ? all[0] : `attend ${fmt(all.length)} conditions`, l = links[0];
+      return `<small class="warn" title="${esc(all.join(' ; '))}">${short}${l ? ' ' + button('goto', 'voir', `data-id="research" data-sec="Arbres" data-sub="${esc(RESEARCH_TREES[l.to].sector)}" data-tree="${l.to}" class="small"`) : ''}</small>`; })() + '</div>';
 }
 // Les étapes d'une recherche : ce qui se passe, où, et quand (dates estimées)
 function techStagesTable(k) {
@@ -186,7 +189,7 @@ function treeRowHtml(id) {
   const tr = RESEARCH_TREES[id], all = Object.keys(TECHS).filter(k => TECHS[k].tree === id), done = all.filter(techDone).length;
   const cols = treeLevels(id).map(n => {
     const st = tr.stages[n], fused = st.fused && st.fused.length ? `<small class="fused">reprend : ${st.fused.map(x => x.toLowerCase()).join(' ; ')}</small>` : '';
-    return `<div class="frise-stage"><p class="frise-name"><b>${st.name}</b></p><div class="frise-techs">${techsOfStage(id, n).map(techStamp).join('')}</div>${fused}</div>`;
+    return `<div class="frise-stage"><p class="frise-name" title="${esc(st.name)}"><b>${st.name}</b></p><div class="frise-techs">${techsOfStage(id, n).map(techStamp).join('')}</div>${fused}</div>`;
   }).join('');
   return `<div class="tree-row" data-tree-row="${id}"><p class="tree-head"><b>${tr.name}</b> <small>· ${fmt(done)} au point sur ${fmt(all.length)} · départ en 1860 : ${tr.start.toLowerCase()}</small></p><div class="frise">${cols}</div></div>`;
 }
