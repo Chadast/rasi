@@ -1031,3 +1031,7 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Reliquat d'un chantier** (`chantiersRelease`, `refundProject`, `sim_private.js`) : un chantier en file, prévu, en pause ou arrêté garde ce qu'il a payé ; un chantier fini rend son reliquat : la Société le rachète à son coût (au plus le prix du marché), l'argent revient à qui a payé le chantier (État, district, société, entreprise, centrale). Avant, le reliquat perdait son propriétaire et la Société le recevait sans payer.
 - **Unités entières** : un commerçant achète à la centrale de ville des unités entières (`villeOrder`) ; une cargaison d'export se charge par unités entières, le reste d'un contrat part tel quel (`loadFromPorts`).
 - **Transport, état des lieux** : un bien d'un contrat de la bourse change de propriétaire au chargement et se paie à l'arrivée ; les charrettes d'une centrale sont payées par sa caisse, celles d'un producteur par lui ; tout autre trajet (logistique de l'État, collectes, transferts entre entrepôts) est encore payé par la Société de distribution, quel que soit le propriétaire du bien. À revoir à la pause architecture.
+
+## Plus d'eau (8 décembre 2026, décision de l'auteur)
+
+- Les camps de chantier (`campNeeds`, `sim_construction.js`) et les camps de la Défense (`sim_defense.js`) ne demandent plus d'eau, seulement des vivres : l'eau bloquait des chantiers sans rien apporter au jeu. Le bien « Eau » reste défini mais plus rien ne le demande. Sauvegarde 67, `migrateSansEau` (retire `p.camp.water` et les ordres d'eau en attente).
