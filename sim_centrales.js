@@ -112,12 +112,23 @@ function chantierSpecs() {
   }
 }
 // Un chantier fini ou abandonné rend ses marchandises (déjà payées, elles restent au dépôt) et ferme son site quand plus aucun contrat ne l'attend
+// Flux réels (8 décembre 2026) : un chantier en pause ou en file garde ce qu'il a payé ; un chantier fini rend son reliquat : la Société le
+// rachète à son coût (au plus le prix du marché) et l'argent revient au propriétaire du chantier (refundProject). Avant, le reliquat perdait
+// son propriétaire et le rapprochement des stocks le donnait à la Société sans paiement.
 function chantiersRelease() {
   const C = centralState();
   C.sites = C.sites.filter(z => {
     if (z.kind !== 'build') return true;
     const p = projectById(z.project);
-    if (p && p.status === 'active') return true;
+    if (p && ['active', 'queued', 'planned', 'paused', 'stopped'].includes(p.status)) return true;
+    const d = depotById(z.depotId);
+    for (const g in z.paid) {
+      const q = Math.min(Math.max(0, z.paid[g] || 0), d ? Math.max(0, d.stock[g] || 0) : 0);
+      if (!(q > 1e-6) || !p || p.ownerPay === 'snd') continue; // la Société, propriétaire du chantier, garde son reliquat sans se payer elle-même
+      const unit = Math.min(marketPrice(g), z.paid[g] > 1e-9 ? (z.paidCost[g] || 0) / z.paid[g] : marketPrice(g)), amount = q * unit;
+      state.snd.cash -= amount; sndReceive(g, q, unit); sndDetail(`Reliquat de chantier racheté : ${GOODS[g].name.toLowerCase()}`, -amount);
+      refundProject(p, amount);
+    }
     z.paid = {}; z.paidCost = {}; z.out = {}; z.specs = [];
     const a = C.accts[z.acct];
     if (activeContracts().some(c => c.siteTo === z.id) || (a && (a.advance > 0 || a.cash < -1e-6))) return true;
@@ -347,7 +358,7 @@ function villeOrder(z, x, g, qty) {
   w.ord += qty;
   const d = depotById(z.depotId), have = Math.max(0, z.paid[g] || 0);
   if (!d || have <= 1e-9) return { q: 0, value: 0 };
-  const unit = villeUnitPrice(z, g), k = Math.min(qty, have, Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g)), x.cash / Math.max(1e-9, unit));
+  const unit = villeUnitPrice(z, g), k = lotDown(g, Math.min(lotUp(g, qty), have, Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g)), x.cash / Math.max(1e-9, unit))); // lots entiers : le commerçant achète des caisses, des sacs entiers
   if (k <= 1e-9) return { q: 0, value: 0 };
   const cost = (z.paidCost[g] || 0) * k / have, amount = k * unit;
   d.stock[g] -= k; z.paid[g] = have - k; z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) - cost);

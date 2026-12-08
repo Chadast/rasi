@@ -470,7 +470,7 @@ function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
     const avail = free(from);
     if (avail < 0.5) continue;
     const qd = quayOf(from, docks), post = sea ? null : postOf(partner), quay = sea ? (quayLeft[qd] ?? 0) / unitT : post ? postRoomT(post) / unitT : Infinity, foodFree = tf > 0 ? Math.max(0, (from.stock.food || 0) - foodKeep(from) - promisedFrom(from, 'food')) : Infinity;
-    const q = Math.min(left, avail, quay, tf > 0 ? foodFree / tf : Infinity);
+    const raw = Math.min(left, avail, quay, tf > 0 ? foodFree / tf : Infinity), q = left < 1 && raw >= left - 1e-9 ? left : lotDown(g, raw); // lots entiers : on charge des unités entières (le reste d'un contrat part tel quel)
     if (q < 0.5) {
       if (quay < 0.5) notes.push(`quai de ${from.name} saturé cette semaine (${cargo(g, avail)} en stock là-bas)`);
       else notes.push(`${from.name} : manque ${cargo('food', Math.max(1, Math.ceil(Math.min(left, avail) * tf - foodFree)))} pour la traversée (${fmt(CATTLE_TRIP.foodKgPerDay)} kg par tête et par jour, ${fmt(ROUTES[partner].weeks * 7)} jours)`);

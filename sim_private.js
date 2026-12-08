@@ -12,6 +12,15 @@ const privateStats = () => ({ started: state.projects.filter(p => p.private).len
 // Qui paie une dépense du chantier : la société, l'entreprise publique, ou l'État (achats de l'État).
 // Un agrandissement privé a son budget (lot R3) : le devis plus la provision, d'abord sur les fonds propres, puis sur le crédit
 // complémentaire ; un dépassement au-delà de la provision se finance en cours de route (fundPrivateProjectOverrun).
+// L'inverse de payProject : un reliquat de chantier racheté rend l'argent à celui qui a payé le chantier
+function refundProject(p, amount) {
+  if (!(amount > 0)) return;
+  if (p.district) { const d = districtById(p.district); if (d) { d.cash += amount; districtBook(d, 'works', -amount); } return; }
+  if (p.private) { const firm = firmById(p.firmId); if (firm) firm.cash += amount; else state.snd.cash += amount; return; }
+  if (p.entType) { const e = enterpriseFor(p.entType); e.cash += amount; bookAdd(e, 'capex', -amount); plAdd(e, 'capex', -amount); return; }
+  if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash += amount; plAdd(a, 'capex', -amount); return; }
+  flow('stateBuys', -amount);
+}
 function payProject(p, cost) {
   if (p.district) return districtPay(p, cost); // lot A1 : la caisse du district
   if (p.private) {
