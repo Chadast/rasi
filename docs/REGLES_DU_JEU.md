@@ -1035,3 +1035,7 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 ## Plus d'eau (8 décembre 2026, décision de l'auteur)
 
 - Les camps de chantier (`campNeeds`, `sim_construction.js`) et les camps de la Défense (`sim_defense.js`) ne demandent plus d'eau, seulement des vivres : l'eau bloquait des chantiers sans rien apporter au jeu. Le bien « Eau » reste défini mais plus rien ne le demande. Sauvegarde 67, `migrateSansEau` (retire `p.camp.water` et les ordres d'eau en attente).
+
+## Parité d'un bien sans route ouverte (8 décembre 2026)
+
+- `importParity` (`sim_trade.js`) : quand aucune route ne vend le bien aujourd'hui (les bœufs, `liveTrade`, ne s'achètent qu'à un fournisseur ou sous accord), la parité est le coût moyen payé par la Société pour son stock (`state.snd.avg`), s'il dépasse le prix de référence. Avant, elle retombait au prix de référence (380 la tête) : un chantier offrait au plus 1,5 fois cette parité, la Société ne vendait jamais sous son coût (720 la tête importée de Bahari), et rien ne se signait.
