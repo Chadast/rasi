@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 08/12/2026 — La fiche d'un chantier ne montre plus le stock des autres comme s'il était à lui : ce qui est à lui, ce qui est en route vers lui, ce qui manque, et à part ce que d'autres ont dans le même entrepôt.
 - 08/12/2026 — Les bœufs importés se vendent enfin aux chantiers : un bien qu'aucune route ne vend aujourd'hui est évalué à ce que la Société l'a payé, plus au prix de référence.
 - 08/12/2026 — Plus d'eau à livrer : les camps de chantier et de la Défense ne demandent que des vivres.
 - 08/12/2026 — Un chantier fini ne perd plus ses matériaux restants : la Société les rachète et rembourse son propriétaire ; un chantier en pause garde les siens ; les commerçants achètent et les exports partent par unités entières.

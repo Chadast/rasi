@@ -1039,3 +1039,7 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 ## Parité d'un bien sans route ouverte (8 décembre 2026)
 
 - `importParity` (`sim_trade.js`) : quand aucune route ne vend le bien aujourd'hui (les bœufs, `liveTrade`, ne s'achètent qu'à un fournisseur ou sous accord), la parité est le coût moyen payé par la Société pour son stock (`state.snd.avg`), s'il dépasse le prix de référence. Avant, elle retombait au prix de référence (380 la tête) : un chantier offrait au plus 1,5 fois cette parité, la Société ne vendait jamais sous son coût (720 la tête importée de Bahari), et rien ne se signait.
+
+## Fiche d'un chantier : ce qui est à lui (8 décembre 2026)
+
+- Onglets Matériaux et Demandes à la bourse (`lotsHtml`, `projectSheetHtml`, `ui_sheets.js` ; `chantierDemand`, `sim_construction.js`) : on n'y voit plus le stock de tous les propriétaires du dépôt, les charrettes de tout le monde ni les navires du pays. Colonnes : il lui faut (ses semaines de travaux), à lui ici (payé, au dépôt), à lui en route (ses contrats), manque, ici à d'autres (le stock du dépôt qu'il doit acheter), où ça en est. « Couvert » ne se dit que de ce qui est à lui. Quantités arrondies (`qtyShort`) : unités entières, une décimale au plus pour le reste.
