@@ -14,6 +14,22 @@ const enterprisesMarginWeek = () => Object.values(state.enterprises).reduce((t, 
 
 // Ce que les chantiers et les camps de l'État ont pris dans les stocks des entreprises : l'État le leur paie au prix du marché
 const physicalStock = g => state.depots.reduce((s, d) => s + Math.max(0, d.stock[g] || 0), 0) + sumQty(state.inTransit, t => t.good === g);
+// Audit des biens (8 décembre 2026) : l'écart entre le stock physique d'un bien (dépôts et cargaisons) et ce que ses propriétaires
+// déclarent (invendu des producteurs, biens payés à la bourse, stock de la Société). Mesuré après chaque étape de la semaine comme
+// l'audit de la monnaie : un écart qui naît dans une étape est un bien qui a bougé sans transaction. Actif en partie de test seulement
+// (GOODS_AUDIT), car il parcourt tous les dépôts pour chaque bien.
+const GOODS_AUDIT = typeof location !== 'undefined' && /[?&](jouer|sansjoueur|audit)/.test(location.search);
+const auditGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].fleet && !GOODS[g].migrants);
+const goodsGap = g => physicalStock(g) - sellersOf(g).reduce((t, e) => t + (e.unsold[g] || 0), 0) - boursePaidStock(g) - (state.snd.stock[g] || 0);
+function goodsAuditMark(step) {
+  if (!GOODS_AUDIT) return;
+  const A = state.goodsAudit = state.goodsAudit || { last: {}, steps: {} };
+  for (const g of auditGoods()) {
+    const gap = goodsGap(g), d = gap - (A.last[g] ?? gap);
+    if (Math.abs(d) > 1e-6) { const S = A.steps[step] = A.steps[step] || {}; S[g] = (S[g] || 0) + d; }
+    A.last[g] = gap;
+  }
+}
 // Rapprochement des stocks : chaque tonne en dépôt a un propriétaire (producteur ou Société de distribution).
 // Les ventes sont toutes facturées au moment où le bien est pris ; ceci ne corrige que les arrondis et les matériaux récupérés.
 function settleStateUse() {
