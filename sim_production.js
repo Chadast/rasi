@@ -396,7 +396,7 @@ function produce() {
   const cashShare = new Map(), directed = fxS('entDoctrine') === 'etat';
   for (const t in state.enterprises) {
     const e = state.enterprises[t], payroll = publicSites(t).filter(x => !x.ruin).reduce((a, x) => a + Object.entries(x.wanted).reduce((y, [q, n]) => y + n * WAGES[q], 0), 0) / WEEKS_PER_MONTH;
-    if (directed && payroll > 0 && e.cash < payroll) {
+    if (directed && entLinked(t, 'opex') && payroll > 0 && e.cash < payroll) {
       const adv = payroll - e.cash;
       if (!(e.advance > 0)) addLog(`Le Trésor avance la paie des ${ENTERPRISES[t].name} (État entrepreneur) : leur caisse ne la couvre plus. L’avance se rembourse sur leurs ventes ; le Trésor emprunte s’il le faut.`);
       e.cash += adv; e.advance = (e.advance || 0) + adv;

@@ -258,6 +258,7 @@ const ENT_CAP = {
   publicShare: 0.05,          // part des dépenses publiques de l'année close
   gdpShare: 0.02,             // part du PIB de l'année close
   warnShare: 0.75,            // alerte « À surveiller » au-delà de 75 % du robinet
+  capexAbsolute: 20000,       // deux robinets (8 décembre 2026, décision de l'auteur) : celui-ci, à part, pour les apports du Trésor aux agrandissements (par an)
 };
 // Lot R10, partie 4 : un site dont le prix ne couvre plus ce que coûte une tonne de plus produit au minimum (son plancher, zéro en privé) ; ses ouvriers
 // restent inscrits sans être payés. Après probeAfterWeeks semaines à l'arrêt, il reprend probeWeeks semaines pour mesurer son coût à nouveau.

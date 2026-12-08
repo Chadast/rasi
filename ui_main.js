@@ -179,6 +179,7 @@ function setupUi() {
       return;
     }
     // Robinet annuel des entreprises publiques (Finances) : mode et valeur, comme le plafond des Travaux publics
+    if (e.target.dataset.entCapex) { state.entCapexCap = Math.max(0, Math.round(Number(e.target.value) || 0)); e.target.blur(); render(); return; }
     if (e.target.dataset.entCap) {
       const c = entCapCfg(), f = e.target.dataset.entCap;
       if (f === 'mode') c.mode = WORKS_CAP_MODES[e.target.value] ? e.target.value : 'absolute';

@@ -360,9 +360,27 @@ function entCapAmount() {
   return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
 }
 const entCapLeft = () => { const E = entCapState(); return (E.cap || entCapAmount()) - E.spent; };
+// Deux robinets (8 décembre 2026, décision de l'auteur) : le premier (ci-dessus) pour l'exploitation (subventions de perte, avances de paie),
+// le second pour les apports aux agrandissements (capex), avec son propre plafond annuel ; un agrandissement ne vide plus le robinet de l'exploitation.
+// Chaque entreprise peut être débranchée de l'un ou de l'autre (entLinked).
+const entCapexCfgAmount = () => state.entCapexCap ?? ENT_CAP.capexAbsolute;
+function entCapexState() {
+  const y = gameDate().getUTCFullYear();
+  if (!state.entCapex || state.entCapex.year !== y) state.entCapex = { year: y, spent: 0, by: {} };
+  return state.entCapex;
+}
+const entCapexLeft = () => entCapexCfgAmount() - entCapexState().spent;
+const entLinked = (t, kind) => !(state.entLinks && state.entLinks[t] && state.entLinks[t][kind] === false);
+function toggleEntLink(t, kind) {
+  const L = state.entLinks = state.entLinks || {}, x = L[t] = L[t] || {};
+  x[kind] = !entLinked(t, kind);
+  const name = t === 'snt' ? NATIONAL_TRANSPORT.name : ENTERPRISES[t].name;
+  addLog(`${name} : ${kind === 'opex' ? 'subventions et avances de paie du Trésor' : 'apports du Trésor aux agrandissements'} ${x[kind] ? 'rebranchés' : 'débranchés'}.`);
+}
 // Un versement du Trésor à une entreprise publique, compté au robinet de l'année (par entreprise et par nature)
 function noteEntCap(t, kind, v) {
   if (!(v > 0)) return;
+  if (kind === 'topup') { const C = entCapexState(); C.spent += v; C.by[t] = (C.by[t] || 0) + v; return; } // robinet des agrandissements
   const E = entCapState(), b = E.by[t] = E.by[t] || { advance: 0, topup: 0 };
   E.spent += v; b[kind] = (b[kind] || 0) + v;
 }

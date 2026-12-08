@@ -111,6 +111,7 @@ function onAction(btn, ev) {
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
     case 'license': { const err = parapheurDecide('license', id, licenseShareOf(btn)); toast(err || 'Décision notée'); break; }
+    case 'ent-link': toggleEntLink(btn.dataset.type, btn.dataset.kind); break;
     case 'recapitalize-ent': { const err = recapitalizeEnt(btn.dataset.type); toast(err || 'Entreprise recapitalisée'); break; }
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'dossier-accept': { const err = parapheurDecide('dossier', id, 'accept'); if (err) toast(err); break; }

@@ -153,7 +153,7 @@ function entCapHtml() {
   const modeSel = `<select data-ent-cap="mode">${Object.entries(WORKS_CAP_MODES).map(([k, l]) => `<option value="${k}"${c.mode === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const val = c.mode === 'absolute' ? `<input type="number" min="0" step="1000" value="${Math.round(c.absolute)}" data-ent-cap="absolute" class="small" style="width:7em"> par an`
     : `<input type="number" min="0" max="100" step="1" value="${Math.round(c[c.mode] * 100)}" data-ent-cap="${c.mode}" class="small"> %`;
-  let html = '<h3>Versements aux entreprises publiques (le robinet)</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
+  let html = '<h3>Robinet de l’exploitation (subventions, avances de paie)</h3><table>' + row('Mode', modeSel) + row('Valeur', val);
   html += row(`Plafond de l’exercice ${E.year}`, `<b>${fmt(cap)}</b> <small>(${early ? `valeur absolue tant que le pays n’a pas ${fmt(WORKS_CAP.minStatWeeks)} semaines de statistiques` : base})</small>`);
   html += row('Versé depuis le 1er janvier', `${fmt(E.spent)} ${bar(cap > 0 ? Math.min(1, E.spent / cap) : 1, `${fmt(cap > 0 ? E.spent / cap * 100 : 100)} %`)}`);
   html += row('Reste', left > 0 ? fmt(left) : `<span class="warn">robinet fermé : plus de subvention jusqu’au 1er janvier ${E.year + 1}</span>`);
@@ -168,6 +168,17 @@ function entCapHtml() {
   if (H.length) html += '<table class="grid"><tr><th>Exercice</th><th>Mode</th><th>Plafond</th><th>Versé</th><th>Part du plafond</th><th>Robinet fermé</th></tr>'
     + H.slice().reverse().map(r => `<tr><td>${r.year}</td><td>${WORKS_CAP_MODES[r.mode] || ''}</td><td>${fmt(r.cap)}</td><td>${fmt(r.spent)}</td><td>${r.cap > 0 ? fmt(r.spent / r.cap * 100) + ' %' : ''}</td><td>${r.cuts ? 'oui' : 'non'}</td></tr>`).join('') + '</table>';
   return html + note(`Le robinet compte ce que le Trésor verse sur l’année civile aux entreprises publiques de production : les subventions des dossiers « perte depuis 6 mois » (jamais au-delà de ce que le robinet laisse), les compléments des chantiers programmés et, dans les parties antérieures, des avances. Pas la ${DISTRIBUTION.name} ni la ${NATIONAL_TRANSPORT.name}, ni le fonds de roulement d’un site neuf. Trois modes, comme le plafond des Travaux publics : une valeur absolue, une part des dépenses publiques, ou un pourcentage du PIB (fixés pour l’année sur l’année close). Il n’y a plus d’avance automatique : à court de caisse, une entreprise met ses ouvriers au chômage technique ; en perte complète depuis 6 mois, elle ouvre un dossier (subventionner, réduire, reporter) ; fermer se fait depuis sa fiche. Au 1er janvier, le compteur repart de zéro.`);
+}
+// Le second robinet (8 décembre 2026) : les apports du Trésor aux agrandissements des entreprises publiques, et qui est branché à quoi
+function entCapexHtml() {
+  const C = entCapexState(), cap = entCapexCfgAmount(), left = cap - C.spent;
+  let html = '<h3>Robinet des agrandissements (apports en capital)</h3><table>'
+    + row('Plafond par an', `<input type="number" min="0" step="1000" value="${Math.round(cap)}" data-ent-capex="1" class="small" style="width:7em">`)
+    + row('Versé depuis le 1er janvier', `${fmt(C.spent)} ${bar(cap > 0 ? Math.min(1, C.spent / cap) : 1, `${fmt(cap > 0 ? C.spent / cap * 100 : 100)} %`)}`)
+    + row('Reste', left > 0 ? fmt(left) : '<span class="warn">fermé jusqu’au 1er janvier</span>') + '</table>';
+  html += '<table class="grid"><tr><th>Entreprise</th><th>Apports cette année</th><th>Branchements</th></tr>'
+    + Object.keys(state.enterprises).filter(t => publicSites(t).some(f => !f.ruin)).map(t => `<tr><td>${ENTERPRISES[t].name}</td><td>${fmt((C.by || {})[t] || 0)}</td><td>${entLinkButtons(t)}</td></tr>`).join('') + '</table>';
+  return html + note('Une entreprise débranchée des agrandissements ne s’agrandit que sur sa caisse, au-delà de sa réserve ; débranchée de l’exploitation, elle ne reçoit ni subvention de perte ni avance de paie. Le bouton « Recapitaliser » de sa fiche reste toujours possible.');
 }
 // Lot R8 : recherche et réserve stratégique, aux mêmes trois modes ; ce que dit le plafond de chacune est dans sa note
 function capCardHtml(key) {
@@ -197,9 +208,9 @@ function annualCapsHtml() {
   const W = worksCapState(), E = entCapState(), Rr = annualCapState('research'), Rs = annualCapState('reserve');
   const line = (name, S, cap) => `<tr><td>${name}</td><td>${fmt(S.spent)} / ${fmt(cap)}</td><td>${bar(cap > 0 ? Math.min(1, S.spent / cap) : 1, `${fmt(cap > 0 ? S.spent / cap * 100 : 100)} %`)}</td></tr>`;
   return '<h3>Plafonds annuels</h3><table class="grid"><tr><th>Plafond</th><th>Dépensé / plafond</th><th></th></tr>'
-    + line('Travaux publics', W, W.cap || worksCapAmount()) + line('Avances aux entreprises publiques', E, E.cap || entCapAmount())
+    + line('Travaux publics', W, W.cap || worksCapAmount()) + line('Entreprises publiques : exploitation', E, E.cap || entCapAmount()) + line('Entreprises publiques : agrandissements', entCapexState(), entCapexCfgAmount())
     + line('Recherche', Rr, Rr.cap || annualCapAmount('research')) + line('Réserve stratégique nationale', Rs, Rs.cap || annualCapAmount('reserve')) + '</table>'
-    + worksCapHtml() + '<hr>' + entCapHtml() + '<hr>' + capCardHtml('research') + '<hr>' + capCardHtml('reserve');
+    + worksCapHtml() + '<hr>' + entCapHtml() + '<hr>' + entCapexHtml() + '<hr>' + capCardHtml('research') + '<hr>' + capCardHtml('reserve');
 }
 // Défaut du Trésor (Finances › Trésor) : ce qui n'est pas payé, les chantiers suspendus faute de fonds, leur reprise, où libérer des ressources
 function treasuryDefaultHtml() {

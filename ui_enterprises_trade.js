@@ -68,7 +68,7 @@ function enterpriseSheetHtml(only) {
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">`;
-  html += `<p>${button('recapitalize-ent', `Recapitaliser (+${fmt(ENT_RECAP)} du Trésor)`, `data-type="${only}"`)} <small>caisse ${fmt(enterpriseFor(only).cash)}</small></p>`;
+  html += `<p>${button('recapitalize-ent', `Recapitaliser (+${fmt(ENT_RECAP)} du Trésor)`, `data-type="${only}"`)} <small>caisse ${fmt(enterpriseFor(only).cash)}</small> · ${entLinkButtons(only)}</p>`;
   html += kpis([
     ['Ouvriers', `${fmtP(e.workers.N)} N${e.workers.Q ? ' · ' + fmtP(e.workers.Q) + ' Q' : ''}`],
     ['Production', cargo(FACILITIES[only].output, w.output * m) + ' / mois'],
@@ -315,6 +315,9 @@ const LEDGER_LABELS = {
   unloadPort: 'Droits de quai', bourseWeek: 'Bourse de district (avances aux entreprises publiques et aux centrales)', centralesWeek: 'Centrales de la bourse (livraisons, remboursements)', treasuryAdvances: 'Avances du Trésor (reçues ou remboursées)', payDividends: 'Dividendes au Trésor (acomptes trimestriels, solde en décembre)',
   payAndCollect: 'Paiements du Trésor', settleStateUse: 'Rapprochement des stocks', researchWeek: 'Modernisation (recherche)',
 };
+// Les deux robinets du Trésor pour une entreprise : branché ou débranché, d'un clic (8 décembre 2026)
+const entLinkButtons = t => ['opex', 'capex'].map(k => button('ent-link', `${k === 'opex' ? 'Exploitation' : 'Agrandissements'} : ${entLinked(t, k) ? 'branché' : 'débranché'}`,
+  `data-type="${t}" data-kind="${k}" class="small" title="${k === 'opex' ? 'Subventions de perte et avances de paie du Trésor' : 'Apports du Trésor quand sa caisse ne suffit pas pour s’agrandir'}"`)).join(' ');
 // Compte de résultat (7 décembre 2026) : produits (+) et charges (−) par nature, mois par mois ; « = » : sous-total
 const PL_LINES = {
   ent: [['sales', 'Ventes encaissées', 1], ['stockVar', 'Variation du stock invendu (au coût)', 1], ['=', 'Production de la période'], ['wages', 'Salaires du travail', -1],
