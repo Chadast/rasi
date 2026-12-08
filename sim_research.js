@@ -352,8 +352,13 @@ function oxenWeek(f, ent, d) {
       if (inputStock(f, 'cattle', d) >= 1 - 1e-9) { d.stock.cattle = (d.stock.cattle || 0) - 1; useInput(f, ent, 'cattle', 1, 'inputs', d); } // le bœuf de réserve prend la place
       else a.oxen = Math.max(0, a.oxen - 1);
     }
-    const eat = a.oxen * RESEARCH.oxFoodMonth / WEEKS_PER_MONTH, got = Math.min(eat, inputStock(f, 'food', d));
-    if (got > 0) { d.stock.food = (d.stock.food || 0) - got; useInput(f, ent, 'food', got, 'inputs', d); }
+    // Une ferme nourrit ses bœufs de sa propre récolte d'abord (autoconsommation : ni achat ni vente, le coût est déjà dans sa production) ;
+    // elle n'achète à la bourse que ce qui manque (8 décembre 2026, demande de l'auteur)
+    const eat = a.oxen * RESEARCH.oxFoodMonth / WEEKS_PER_MONTH;
+    const own = siteOwn(f), self = ent && FACILITIES[f.type].output === 'food' ? Math.min(eat, Math.max(0, own.food || 0), Math.max(0, (ent.unsold && ent.unsold.food) || 0), Math.max(0, d.stock.food || 0)) : 0;
+    if (self > 0) { d.stock.food -= self; ent.unsold.food -= self; own.food -= self; }
+    const bought = Math.min(eat - self, inputStock(f, 'food', d)), got = self + bought;
+    if (bought > 0) { d.stock.food = (d.stock.food || 0) - bought; useInput(f, ent, 'food', bought, 'inputs', d); }
     a.fed = eat > 1e-9 ? got / eat : 1;
     if (a.fed < 0.999) f.blockers.push(`attelage de la charrue : ${fmt(a.fed * 100)} des vivres des bœufs (la charrue y perd son effet)`);
     else if (target - a.oxen > 0.5) f.blockers.push(`attelage de la charrue : ${fmt(a.oxen)} bœufs sur ${fmt(target)} (l’effet reste à ${fmt(ploughEffect(f, k, a) * 100)} %)`);
@@ -365,7 +370,7 @@ function siteEquipNeeds(f) {
   for (const [k, a] of Object.entries(f.techs || {})) {
     if (a.oxen === undefined) continue;
     const short = Math.max(0, oxenTarget(f, k) - a.oxen), food = a.oxen * RESEARCH.oxFoodMonth;
-    if (food > 1e-6) out.push({ g: 'food', flowMonthly: food, T: food / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'inputs' });
+    if (food > 1e-6 && FACILITIES[f.type].output !== 'food') out.push({ g: 'food', flowMonthly: food, T: food / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'inputs' }); // une ferme se nourrit de sa récolte
     if (short > 0 || a.oxen > 0) out.push({ g: 'cattle', flowMonthly: a.oxen / (RESEARCH.oxLifeYears * 12) + short / 24, T: Math.min(short, Math.ceil(oxenTarget(f, k) / 16)) + (a.oxen > 0 ? 1 : 0), kind: 'inputs' }); // l'attelage se bâtit en deux ans, par lots d'un seizième : le bœuf coûte 380
   }
   return out;

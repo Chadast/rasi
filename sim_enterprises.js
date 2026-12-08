@@ -137,6 +137,16 @@ function decideEntLoss(d, choice) {
 
 // Dividendes (lot R10, partie 5) : à chaque fin de trimestre, un acompte faible (ENTERPRISE.interimShare du taux sur les bénéfices du trimestre) ;
 // en décembre, le dividende final : le taux sur les bénéfices de l'année, moins les acomptes déjà versés. Rien sans bénéfice, sans caisse, ni avec une avance.
+// Fonds de roulement d'une entreprise publique (8 décembre 2026, demande de l'auteur) : ce que coûtent N mois de son exploitation (salaires,
+// intrants, charroi, usure ; pour la Société, ses achats revendus), N = la réserve réglée aux Finances (entReserveMonths). Le dividende ne
+// prend que la caisse au-delà : une industrie qui achète beaucoup d'intrants garde de quoi les payer.
+function workingReserve(x) {
+  let monthCost = 0;
+  if (x === state.snd) monthCost = ((x.pl && x.pl.hist && x.pl.hist[0]) || {}).cogs || 0;
+  else if (x === state.snt) { const w = x.lastWeek || {}; monthCost = ((w.wages || 0) + (w.feed || 0)) * WEEKS_PER_MONTH; }
+  else if (x.ucHist && x.ucHist.length) monthCost = x.ucHist.reduce((t, h) => t + (h.c || 0), 0) / x.ucHist.length * WEEKS_PER_MONTH;
+  return monthCost * entReserveMonths();
+}
 function dividendStep(x, profit, quarterEnd, finalDue) {
   x.qMargin = (x.qMargin || 0) + profit; x.yMargin = (x.yMargin || 0) + profit;
   if (!quarterEnd) return 0;
@@ -145,7 +155,7 @@ function dividendStep(x, profit, quarterEnd, finalDue) {
   if (finalDue) { want = Math.max(0, x.yMargin * state.dividendRate - (x.yDivPaid || 0)); }
   else want = Math.max(0, x.qMargin) * state.dividendRate * ENTERPRISE.interimShare;
   x.qMargin = 0;
-  const div = blocked ? 0 : Math.min(want, x.cash);
+  const div = blocked ? 0 : Math.min(want, Math.max(0, x.cash - workingReserve(x))); // jamais dans le fonds de roulement
   if (div > 0) { x.cash -= div; x.dividends = (x.dividends || 0) + div; x.yDivPaid = (x.yDivPaid || 0) + div; plAdd(x, 'dividends', div); }
   if (finalDue) { x.yMargin = 0; x.yDivPaid = 0; }
   return div;
