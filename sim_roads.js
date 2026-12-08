@@ -136,7 +136,6 @@ function moveFront(p, d) {
   const [x, y] = p.path[i];
   p.x = d.x = x;
   p.y = d.y = y;
-  if (p.camp) p.camp.water = !hasFreshWater(cellAt(x, y));
 }
 
 // Segment achevé : la piste existe, les trajets raccourcissent, la fin du segment devient une étape

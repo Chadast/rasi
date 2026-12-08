@@ -178,7 +178,7 @@ function projectSheetHtml(p) {
   html += '</table>';
   if (p.camp) {
     const cs = { active: 'en service', pending: 'chantier fini, à démonter ou laisser', hamlet: 'laissé : hameau non officiel', dismantled: 'démonté' }[p.camp.status];
-    html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmtP(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}${p.camp.water ? row('Eau sur place', fmt(d.stock.water || 0) + ' t') : row('Eau', 'fleuve à côté')}</table>`;
+    html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmtP(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}</table>`;
     if (p.camp.status === 'pending') html += `<p>Décision en attente au dossier des Travaux publics. ${button('camp-keep', 'Garder le camp', `data-id="${p.id}"`)} ${button('camp-remove', 'Démonter', `data-id="${p.id}"`)}</p>`;
   } else html += note('Site dans le rayon de trajet quotidien des logements : pas de camp.');
   html += '</div>';

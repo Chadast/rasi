@@ -119,7 +119,8 @@ const campKit = p => Object.fromEntries(Object.entries(CAMP.kitPerPlace).map(([g
 // Lot V4-B3 : ce que le chantier consomme sort de ce qu'il a acheté à la bourse (son site) : plus d'achat de repli au propriétaire du stock du dépôt
 const chantierUse = (p, g, q) => siteUse(chantierSiteOf(p), g, q);
 const chantierOwned = (p, g) => { const z = chantierSiteOf(p); return z ? ownedBy(z, g) : 0; };
-const campNeeds = p => [['food', qOf('food', CAMP.foodTPerWorkerWeek)], ['water', p.camp && p.camp.water ? CAMP.waterTPerWorkerWeek : 0]].filter(n => n[1] > 0);
+// Un camp ne demande que des vivres : l'eau a été retirée du jeu le 8 décembre 2026 (décision de l'auteur : elle bloquait des chantiers sans rien apporter au jeu)
+const campNeeds = p => [['food', qOf('food', CAMP.foodTPerWorkerWeek)]].filter(n => n[1] > 0);
 const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
 // « de planches », « d’outils »
 const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' : 'de ') + GOODS[g].name.toLowerCase();
@@ -399,7 +400,7 @@ function launchProject(p, promote = false) {
   p.status = 'active';
   p.startDay = state.day;
   if (needsCamp(p)) {
-    p.camp = { status: 'active', water: !hasFreshWater(site), occupants: 0 };
+    p.camp = { status: 'active', occupants: 0 };
     // Baraques et outillage du camp : livrés avec les matériaux (le camp mobile de la piste se contente de tentes)
     if (p.type !== 'segment') {
       p.campKit = campKit(p);

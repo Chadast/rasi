@@ -321,8 +321,8 @@ function defenseCampsWeek() {
     if (!agents) continue;
     const c = cellAt(n.x, n.y);
     if (!c || housedNear(c)) continue;
-    const water = !hasFreshWater(c), camp = camps[n.key] = { x: n.x, y: n.y, n: agents, water, fed: 1, label: n.label, corps: n.corps };
-    for (const [good, t] of [['food', DEFENSE.campFoodTPerAgentWeek], ['water', water ? DEFENSE.campWaterTPerAgentWeek : 0]]) {
+    const camp = camps[n.key] = { x: n.x, y: n.y, n: agents, fed: 1, label: n.label, corps: n.corps };
+    for (const [good, t] of [['food', DEFENSE.campFoodTPerAgentWeek]]) { // l'eau des camps est retirée du jeu (8 décembre 2026)
       if (!(t > 0)) continue;
       const need = qOf(good, agents * t);
       let got = 0;

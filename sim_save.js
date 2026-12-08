@@ -371,6 +371,12 @@ function migrateVilleV4CV() {
   addLog(ms.length ? `Centrales de ville : ${fmt(ms.length)} centrale${ms.length > 1 ? 's' : ''} d’achat de ville s’ouvre${ms.length > 1 ? 'nt' : ''} (une par marché de commerçants) ; les commerçants lui passent leurs ordres et n’achètent plus aux producteurs ni à la Société hors de la bourse, leur stock reste le leur`
     + (!had && villeWarehouses().length ? ` ; la première ville reçoit l’entrepôt de la base arrière (${villeWarehouses()[0].name}).` : '.') : 'Centrales de ville : aucune ne s’ouvre, il n’y a pas encore de commerçant ; elles s’ouvriront avec le premier.');
 }
+// Plus d'eau (8 décembre 2026) : les camps ne demandent plus d'eau ; les ordres d'eau en attente sont annulés
+function migrateSansEau() {
+  for (const p of state.projects) if (p.camp) delete p.camp.water;
+  state.transports = state.transports.filter(o => o.good !== 'water');
+  addLog('Les camps de chantier ne demandent plus d’eau : seuls les vivres leur sont livrés.');
+}
 // Ports modulaires (7 décembre 2026) : la vocation des ports (import, export, biens cochés) disparaît ; tout port importe et exporte
 function migratePortsModulaires() {
   let n = 0;
@@ -436,7 +442,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 66; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 67; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -524,6 +530,7 @@ function applyState(s) {
   if (fromVersion < 63) migrateToutParLaBourseV4B6(); // lot V4-B6
   if (fromVersion < 64) migratePostesV4T1(); // lot V4-T1
   if (fromVersion < 65) migrateEquipV4I1(); // lot V4I-1 : l'équipement des recherches déjà adoptées
+  if (fromVersion < 67) migrateSansEau(); // plus d'eau dans les camps
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)

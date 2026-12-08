@@ -371,7 +371,7 @@ function defenseCorpsHtml(corps) {
     if (sel) html += defenseUnitHtml(sel);
   }
   const cm = Object.values(D.camps || {}).filter(x => x.corps === corps);
-  if (cm.length) html += `<h3>Camps</h3><table class="grid"><tr><th>Camp</th><th>Agents</th><th>Eau</th><th>Ravitaillement</th></tr>${cm.map(x => `<tr><td>${esc(x.label)} (${esc(cellName(cellAt(x.x, x.y)))})</td><td>${fmtP(x.n)}</td><td>${x.water ? 'à livrer' : 'eau douce sur place'}</td><td>${x.fed >= 1 - 1e-9 ? 'assuré' : `<span class="warn">insuffisant (${fmt(x.fed * 100)} %)</span>`}</td></tr>`).join('')}</table><p>Les agents d’un camp mangent ce que l’entrepôt le plus proche livre, au prix du marché ; ils sont exposés aux fièvres comme les ouvriers d’un camp de chantier.</p>`;
+  if (cm.length) html += `<h3>Camps</h3><table class="grid"><tr><th>Camp</th><th>Agents</th><th>Ravitaillement</th></tr>${cm.map(x => `<tr><td>${esc(x.label)} (${esc(cellName(cellAt(x.x, x.y)))})</td><td>${fmtP(x.n)}</td><td>${x.fed >= 1 - 1e-9 ? 'assuré' : `<span class="warn">insuffisant (${fmt(x.fed * 100)} %)</span>`}</td></tr>`).join('')}</table><p>Les agents d’un camp mangent ce que l’entrepôt le plus proche livre, au prix du marché ; ils sont exposés aux fièvres comme les ouvriers d’un camp de chantier.</p>`;
   html += `<p>Plafond et agents autorisés pour ce corps : ${fmtP(tgt.Q)} Q, ${fmtP(tgt.N)} N ; en poste ou libres : ${fmtP(pres.Q || 0)} Q, ${fmtP(pres.N || 0)} N.</p>`;
   return html;
 }
@@ -383,6 +383,6 @@ function defenseUnitHtml(n) {
     + `<p style="margin:2px 0">Chaîne de commandement : ministre de la Défense${minister ? ` (${esc(minister.name)})` : ''} → commandant (${D.cmd[n.corps] ? esc(D.cmd[n.corps].name) : 'non nommé'}) → chef de compagnie (un Q de la compagnie de ${esc(dist ? dist.name : 'le pays')}) → chef de détachement (${n.got.Q ? 'un Q du détachement' : 'poste vacant'}).</p>`
     + `<p style="margin:2px 0">Détachement : ${esc(C.unit)} de ${fmtP(n.staff.Q || 0)} Q et ${fmtP(n.staff.N || 0)} N ; en poste ${fmtP(n.got.Q)} Q et ${fmtP(n.got.N)} N.</p>`;
   for (const m of marches) html += `<p style="margin:2px 0">En marche depuis ${esc(cellName(cellAt(m.x, m.y)))} : ${fmtP((m.Q || 0) + (m.N || 0))} agent${(m.Q || 0) + (m.N || 0) > 1 ? 's' : ''}, arrivée le ${esc(shortDate(m.arrive))} (non disponibles pendant le trajet).</p>`;
-  html += `<p style="margin:2px 0">Logement : ${camp ? `camp (loin de tout lieu habitable) ; ${camp.water ? 'eau à livrer' : 'eau douce sur place'} ; ravitaillement ${camp.fed >= 1 - 1e-9 ? 'assuré' : 'insuffisant'}` : (n.got.Q + n.got.N) ? 'loge près d’un lieu habitable, comme les ouvriers des sites' : '—'}.</p></div>`;
+  html += `<p style="margin:2px 0">Logement : ${camp ? `camp (loin de tout lieu habitable) ; ravitaillement ${camp.fed >= 1 - 1e-9 ? 'assuré' : 'insuffisant'}` : (n.got.Q + n.got.N) ? 'loge près d’un lieu habitable, comme les ouvriers des sites' : '—'}.</p></div>`;
   return html;
 }
