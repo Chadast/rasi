@@ -434,6 +434,9 @@ function materialWhere(m, d) {
 function chantierDemand(p, m) {
   const z = chantierSiteOf(p), d = depotById(p.depotId), w = materialWhere(m, d);
   const want = chantierWant(p, m), held = z ? ownedBy(z, m) : 0;
+  // Ce qui est à lui : payé et au dépôt (held), ou acheté et en route vers lui (transports et charrettes de ses contrats) ; le reste du dépôt est à d'autres
+  const mineRoad = z ? [...state.transports, ...state.inTransit].filter(t => t.siteTo === z.id && t.good === m).reduce((t, x) => t + (x.qty || 0), 0) : 0;
+  const others = Math.max(0, w.site - (z ? Math.max(0, z.paid[m] || 0) : 0)), missing = Math.max(0, want - held - mineRoad);
   const cs = z ? activeContracts().filter(c => c.siteTo === z.id && c.good === m) : [];
   const flow = cs.reduce((t, c) => t + c.flowMonthly, 0);
   const need = (state.bourseNeeds || []).find(n => z && n.site === z.id && n.good === m);
@@ -442,13 +445,13 @@ function chantierDemand(p, m) {
   if (p.hold) text = 'chantier suspendu faute de fonds : il ne demande rien';
   else if (want >= 0.5 && cash <= 0) text = p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien';
   else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
-  else if (w.site + w.road >= want - 0.5) text = 'couvert : sur place ou en route';
+  else if (missing < 0.5) text = 'couvert : à lui, sur place ou en route';
   else if (flow > 0.01) text = 'acheté à la bourse, en route vers le chantier';
   else if (z && (text = transportTooDear(m, d, bidPrice(z, m)))) { /* le bien est à vendre dans le pays, le transport le rend trop cher */ }
   else if (need) text = need.noBuy ? 'sans vendeur, et le prix du chantier est sous le prix d’importation : la Société n’importe pas' : 'sans vendeur à la bourse : la Société l’importe, en attente du navire';
   else if (!GOODS[m].well && !importableGood(m)) text = 'aucun vendeur à la bourse, et ce bien ne s’importe pas';
   else text = 'demande publiée à la bourse, aucun vendeur ne l’accepte à ce prix';
-  return { want, onSite: w.site, road: w.road, held, flow, text };
+  return { want, onSite: w.site, road: w.road, held, mineRoad, others, missing, flow, text };
 }
 // Le bien est en vente dans le pays (stock de la Société, invendu d'un producteur), mais l'offre la moins chère rendue au dépôt (prix + charrettes)
 // dépasse ce que l'acheteur paie : rend le texte, sinon null
