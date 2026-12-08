@@ -788,13 +788,13 @@ function sndImportRule(g) {
 // Valeur du stock de la Société (au coût moyen) : une caisse qui baisse peut être un stock qui monte
 const sndStockValue = () => Object.entries(state.snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (state.snd.avg[g] || marketPrice(g)), 0);
 // Recapitalisation d'une entreprise publique de production ou de la Société de transport par le Trésor (ENT_RECAP), décidée par le joueur :
-// capital apporté, payé par le Trésor (pendingCapital), compté au robinet de l'année sans être bloqué par lui. Rend un message d'erreur ou null.
+// capital apporté, payé par le Trésor (pendingCapital), hors du robinet annuel des entreprises. Rend un message d'erreur ou null.
 function recapitalizeEnt(t) {
   const e = t === 'snt' ? state.snt : state.enterprises[t];
   if (!e) return 'Entreprise introuvable.';
   const v = ENT_RECAP;
   if (v > spendableCapital()) return NO_CAPITAL;
-  e.cash += v; e.capital = (e.capital || 0) + v; state.pendingCapital += v; noteEntCap(t, 'topup', v); plAdd(e, 'recap', v);
+  e.cash += v; e.capital = (e.capital || 0) + v; state.pendingCapital += v; plAdd(e, 'recap', v); // décision du joueur : hors du robinet annuel, qui reste aux avances
   addLog(`Le Trésor recapitalise ${t === 'snt' ? 'la ' + NATIONAL_TRANSPORT.name : ENTERPRISES[t].name} : +${fmt(v)} de capital.`);
   return null;
 }
