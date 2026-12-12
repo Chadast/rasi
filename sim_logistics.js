@@ -601,11 +601,11 @@ function sellExport(g, qty, price, floor = false, partner = null, from = null) {
 // L'ordre des cases du fleuve, du nord (où il entre) à la lagune : la position d'un port fluvial sur le fleuve
 let riverOrderMemo = null;
 function riverOrder() {
-  if (riverOrderMemo && riverOrderMemo.cells === state.map) return riverOrderMemo.pos;
-  const cells = (state.map || []).filter(c => c && c.terrain === 'river'), key = c => c.x + ',' + c.y, by = new Map(cells.map(c => [key(c), c]));
+  if (riverOrderMemo && riverOrderMemo.cells === state.cells) return riverOrderMemo.pos;
+  const cells = (state.cells || []).filter(c => c && c.terrain === 'river'), key = c => c.x + ',' + c.y, by = new Map(cells.map(c => [key(c), c]));
   const pos = new Map(); let cur = cells.slice().sort((a, b) => a.y - b.y || Math.abs(a.x - MAP.riverEastCol) - Math.abs(b.x - MAP.riverEastCol))[0], i = 0;
   while (cur && !pos.has(key(cur))) { pos.set(key(cur), i++); cur = [[0, 1], [-1, 0], [1, 0], [0, -1]].map(([dx, dy]) => by.get((cur.x + dx) + ',' + (cur.y + dy))).find(n => n && !pos.has(key(n))); }
-  riverOrderMemo = { cells: state.map, pos };
+  riverOrderMemo = { cells: state.cells, pos };
   return pos;
 }
 const riverPos = d => { const p = riverOrder().get(d.x + ',' + d.y); return p === undefined ? null : p; };
