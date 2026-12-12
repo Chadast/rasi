@@ -690,13 +690,16 @@ function ateliersInit() {
   if (state.ateliers) return;
   const port = portDepot();
   state.ateliers = ATELIERS.founders.map(F => ({ id: F.id, name: F.name, origin: F.origin, profile: F.profile, margin: F.margin, wage: F.wage, productivity: F.productivity,
-    firmId: state.nextId++, cash: ATELIERS.capital, capital: ATELIERS.capital, level: 1, depotId: port && port.id, staffQ: ATELIERS.coreQ, staffN: 0, keptQ: ATELIERS.coreQ, keptN: 0, idleWeeks: 0, months: [], cum: { sales: 0, wages: 0, inputs: 0, penalties: 0 } }));
+    firmId: state.nextId++, week: emptyAccounts(), unsold: {}, mat: {}, sites: [], plants: [], stall: {}, stallMonths: {}, costMonths: {}, consMonth: {}, lostLoc: {}, cash: ATELIERS.capital, capital: ATELIERS.capital, level: 1, depotId: port && port.id, staffQ: ATELIERS.coreQ, staffN: 0, keptQ: ATELIERS.coreQ, keptN: 0, idleWeeks: 0, months: [], cum: { sales: 0, wages: 0, inputs: 0, penalties: 0 } }));
   state.orders = state.orders || [];
   const total = ATELIERS.capital * ATELIERS.founders.length;
   flow('goldIn', total); extIn('investment', total); // l'argent des fondateurs entre dans le pays
   addLog(`Trois Ateliers et Chantiers s'installent au port, chacun avec ${fmt(ATELIERS.capital)} venus de l'étranger : ${state.ateliers.map(a => `${a.name} (${a.origin})`).join(', ')}.`);
 }
-const atelierCapQ = a => a.level * ATELIERS.levelQ * a.productivity;            // semaines de Q par semaine
+const atelierCapQ = a => (a.level + (a.sites || []).reduce((t, s) => t + s.level, 0)) * ATELIERS.levelQ * a.productivity; // semaines de Q par semaine, tous ses Ateliers
+// Un chaland se construit sur une cale au bord du fleuve : seul un conglomérat qui y a un Atelier peut répondre
+const atelierRiver = a => { const d = depotById(a.depotId); return (d && (d.riverPort || cellAt(d.x, d.y).terrain === 'river')) || (a.sites || []).some(s => s.river); };
+const canMake = (a, k) => k !== 'barge' || atelierRiver(a);
 const atelierUnitCost = (a, k) => { const P = ATELIERS.products[k]; return Object.entries(P.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0) + (P.Q * WAGES.Q + P.N * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity; };
 const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * ATELIERS.products[o.product].Q, 0) / Math.max(1e-9, atelierCapQ(a));
 const orderClient = c => c === 'stf' ? state.stf : c === 'snt' ? state.snt : c === 'snd' ? state.snd : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
@@ -710,13 +713,17 @@ function placeOrder(client, product, qty, wantWeeks) {
   ateliersInit();
   const C = orderClient(client), Pj = orderProject(client);
   if ((!C && !Pj) || !(qty >= 1)) return null;
-  const bids = ateliers().map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + a.margin), due: state.day + Math.ceil(atelierBacklogWeeks(a) + qty * ATELIERS.products[product].Q / atelierCapQ(a)) * 7 }));
+  const able = ateliers().filter(a => canMake(a, product));
+  for (const a of ateliers()) if (!canMake(a, product)) a.lostLoc[product] = (a.lostLoc[product] || 0) + 1; // un marché perdu faute d'être au bon endroit
+  if (!able.length) return null;
+  const bids = able.map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + a.margin), due: state.day + Math.ceil(atelierBacklogWeeks(a) + qty * ATELIERS.products[product].Q / atelierCapQ(a)) * 7 }));
   const inTime = bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price - y.price);
   const win = inTime[0] || bids.sort((x, y) => x.due - y.due)[0];
   const dep = win.price * ATELIERS.deposit[0];
   if (C && C.cash < dep) return null;
   clientPay(client, dep); win.a.cash += dep;
-  const o = { id: state.nextId++, client, product, qty, done: 0, price: win.price, paid: dep, dueDay: win.due, atelier: win.a.id, day: state.day, status: 'open', lateWeeks: 0,
+  const P0 = ATELIERS.products[product], mat0 = Object.entries(P0.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0);
+  const o = { id: state.nextId++, client, product, qty, done: 0, price: win.price, paid: dep, dueDay: win.due, atelier: win.a.id, day: state.day, status: 'open', lateWeeks: 0, idx0: mat0, matShare: mat0 / Math.max(1e-9, atelierUnitCost(win.a, product)),
     bids: bids.map(b => ({ a: b.a.id, price: b.price, due: b.due })) };
   state.orders.push(o);
   addLog(`Commande publique : ${orderClientName(client)} commande ${fmtP(qty)} ${ATELIERS.products[product].name}${qty > 1 ? 's' : ''} à ${win.a.name} (${fmt(win.price)}, livraison le ${shortDate(win.due)}).`);
@@ -740,7 +747,7 @@ function deliverUnit(o) {
 // Chaque semaine : chaque Atelier sert son carnet par date de livraison, achète ses matières, paie ses ouvriers selon son profil
 function ateliersWeek() {
   if (!state.ateliers && state.day >= 0) ateliersInit();
-  for (const a of ateliers()) if (!a.firmId) a.firmId = state.nextId++; // une partie de la version 20261354
+  for (const a of ateliers()) { if (!a.firmId) a.firmId = state.nextId++; for (const [k, v] of Object.entries({ week: emptyAccounts(), unsold: {}, mat: {}, sites: [], plants: [], stall: {}, stallMonths: {}, costMonths: {}, consMonth: {}, lostLoc: {} })) if (a[k] === undefined) a[k] = v; for (const k in emptyAccounts()) if (a.cum[k] === undefined) a.cum[k] = 0; } // parties antérieures
   const zd = capitalDepot(), z = capSite();
   // Les matières des commandes ouvertes (4 semaines de travail au plus), demandées à la bourse par la centrale d'achat public
   state.atelierWants = {};
@@ -748,17 +755,42 @@ function ateliersWeek() {
   // Ce que la centrale d'achat public détient au dépôt de la capitale (ses achats pour les Ateliers y arrivent)
   const has = g => z && zd ? Math.max(0, Math.min(zd.stock[g] || 0, Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
   const take = (g, q) => { const r = capSell(g, Math.min(q, has(g))); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - r.q); return { got: r.q, paid: r.paid }; };
+  // Ses propres usines d'abord (12 décembre 2026) : leur production lui revient au prix de revient (même caisse), par le marché du transport
+  for (const a of ateliers()) {
+    const need = {}; let room = atelierCapQ(a) * 4;
+    for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay)) { const P = ATELIERS.products[o.product], n = Math.min(o.qty - o.done, Math.floor(room / P.Q)); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) need[g] = (need[g] || 0) + n * q; }
+    for (const id of a.plants || []) { const f = facilityById(id); if (!f || f.ruin) continue; const g = FACILITIES[f.type].output; if (!(need[g] > 0)) continue;
+      const onWay = sumQty(state.transports, t => t.atelierMat === a.id && t.good === g) + sumQty(state.inTransit, t => t.atelierMat === a.id && t.good === g);
+      const want = need[g] - (a.mat[g] || 0) - onWay, fd = depotById(f.depotId), O = siteOwn(f);
+      const q = lotDown(g, Math.min(want, O[g] || 0, (fd && fd.stock[g]) || 0));
+      if (!(q > 0) || !fd) continue;
+      O[g] -= q; a.unsold[g] = Math.max(0, (a.unsold[g] || 0) - q);
+      if (fd.id === a.depotId) a.mat[g] = (a.mat[g] || 0) + q;
+      else state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: fd.id, to: a.depotId, project: null, facility: null, atelierPays: a.id, atelierMat: a.id, blocked: null });
+      need[g] -= q;
+      if (state.atelierWants && state.atelierWants[g]) state.atelierWants[g] = Math.max(0, state.atelierWants[g] - q);
+    }
+  }
   for (const a of ateliers()) {
     let budget = atelierCapQ(a), usedQ = 0, usedN = 0;
     for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay)) {
       const P = ATELIERS.products[o.product];
-      while (o.done < o.qty && budget >= P.Q - 1e-9 && Object.entries(P.materials).every(([g, q]) => has(g) >= q - 1e-9)) {
-        for (const [g, q] of Object.entries(P.materials)) { const r = take(g, q); a.cash -= r.paid; a.cum.inputs += r.paid; gflow(g, 'state', r.got); }
+      const hasA = g => (a.mat[g] || 0) + has(g);
+      while (o.done < o.qty && budget >= P.Q - 1e-9 && Object.entries(P.materials).every(([g, q]) => hasA(g) >= q - 1e-9)) {
+        for (const [g, q] of Object.entries(P.materials)) {
+          const own = Math.min(q, a.mat[g] || 0); if (own > 0) { a.mat[g] -= own; const d = depotById(a.depotId); if (d) d.stock[g] = Math.max(0, (d.stock[g] || 0) - own); gflow(g, 'private', own); }
+          if (q - own > 1e-9) { const r = take(g, q - own); a.cash -= r.paid; a.cum.inputs += r.paid; gflow(g, 'state', r.got); }
+          a.consMonth[g] = (a.consMonth[g] || 0) + q;
+        }
         budget -= P.Q; usedQ += P.Q; usedN += P.N; o.done++; deliverUnit(o);
-        const pay = k => { const v = o.price * ATELIERS.deposit[k]; clientPay(o.client, v); a.cash += v; a.cum.sales += v; o.paid += v; };
+        // Clause de révision : une commande de plus de 3 mois suit le prix de ses matières (planches, fer, outils) à chaque versement
+        const idx = Object.entries(P.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0), rev = o.dueDay - o.day > ATELIERS.indexAfterDays && o.idx0 > 0 ? 1 + (o.matShare || 0) * (idx / o.idx0 - 1) : 1;
+        const pay = k => { const v = o.price * ATELIERS.deposit[k] * rev; clientPay(o.client, v); a.cash += v; a.cum.sales += v; o.paid += v; };
         if (o.done * 2 >= o.qty && !o.half) { o.half = true; pay(1); }
         if (o.done >= o.qty) { pay(2); o.status = 'done'; o.doneDay = state.day; addLog(`${a.name} a livré ${fmtP(o.qty)} ${P.name}${o.qty > 1 ? 's' : ''} à ${orderClientName(o.client)}.`); }
       }
+      // Ce qui l'a arrêté cette semaine : une matière manquante (motif « assurer ses flux »)
+      if (o.done < o.qty && budget >= P.Q - 1e-9) for (const [g, q] of Object.entries(P.materials)) if (hasA(g) < q - 1e-9) a.stall[g] = (a.stall[g] || 0) + 1;
       // Retard : au-delà d'une semaine après la date promise, 2 % de la commande par semaine, payés au client
       if (o.status === 'open' && state.day > o.dueDay + 7) { const v = o.price * ATELIERS.penaltyWeek; o.lateWeeks++; a.cash -= v; a.cum.penalties += v; clientReceive(o.client, v); }
     }
@@ -782,7 +814,8 @@ function ateliersWeek() {
     const mi = Math.floor(state.day / 30.44);
     if (mi !== a.monthIdx) {
       a.monthIdx = mi;
-      // L'Atelier bâtit son hall comme tout le monde : un chantier à sa charge (matériaux à la bourse, ouvriers du corps)
+      atelierDirection(a, wages);
+      // Capacité : l'Atelier bâtit son hall comme tout le monde : un chantier à sa charge (matériaux à la bourse, ouvriers du corps)
       if (!a.building && atelierBacklogWeeks(a) > ATELIERS.backlogWeeksToGrow && a.level < ATELIERS.maxLevel && a.cash > ATELIERS.levelCost + wages * WEEKS_PER_MONTH * 3) {
         const d = depotById(a.depotId) || portDepot();
         const p = newProjectRecord({ type: 'atelierLevel', name: `${a.name} : hall ${a.level + 1}`, ministry: 'industry', x: d.x, y: d.y, materials: { ...ATELIERS.build.materials }, labor: JSON.parse(JSON.stringify(ATELIERS.build.labor)) });
@@ -794,3 +827,49 @@ function ateliersWeek() {
     }
   }
 }
+// La direction d'un conglomérat, chaque mois (12 décembre 2026) : un nouvel Atelier (capacité au-delà du niveau 5, ou livrabilité : un marché
+// perdu faute d'être au bord du fleuve) ; une usine d'intrants intégrée à sa source (assurer ses flux, baisser son coût de revient), si sa
+// consommation fait au moins la moitié d'un site de niveau 1. Chaque profil a ses seuils (ATELIERS.ruptureMonths, costGain).
+function atelierChantier(a, type, c, extra) {
+  const p = extra ? newProjectRecord({ type, name: `${a.name} : ${PROJECTS[type].name.toLowerCase()}`, ministry: 'industry', x: c.x, y: c.y, materials: { ...ATELIERS.build.materials }, labor: JSON.parse(JSON.stringify(ATELIERS.build.labor)) })
+    : createProject(facilityTemplate(type));
+  p.x = c.x; p.y = c.y; p.private = true; p.firmId = a.firmId; if (!extra) p.name = `${PROJECTS[facilityTemplate(type)].name} (${a.name})`;
+  if (extra) state.projects.push(p); // createProject l'a déjà ajouté
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return null; }
+  return p;
+}
+function atelierDirection(a, wages) {
+  const reserve = wages * WEEKS_PER_MONTH * 3, live = id => { const p = id && projectById(id); return p && p.status !== 'done' && p.status !== 'stopped'; };
+  // Livrabilité et capacité : un nouvel Atelier
+  if (!live(a.buildingSite)) {
+    const wantRiver = (a.lostLoc.barge || 0) > 0 && !atelierRiver(a), full = a.level >= ATELIERS.maxLevel && atelierBacklogWeeks(a) > ATELIERS.backlogWeeksToGrow;
+    if ((wantRiver || full) && a.cash > ATELIERS.levelCost + reserve) {
+      const cap = capitalDepot(), rp = wantRiver ? state.depots.filter(d => d.riverPort).sort((x, y) => Math.hypot(x.x - cap.x, x.y - cap.y) - Math.hypot(y.x - cap.x, y.y - cap.y))[0] : depotById(a.depotId);
+      const pay = a.profile === 'margin' ? 2 * ATELIERS.levelCost < atelierBacklogWeeks(a) * atelierCapQ(a) * 50 : true; // Bahari : seulement s'il se rembourse vite
+      if (rp && pay) { const p = atelierChantier(a, 'atelierSite', cellAt(rp.x, rp.y), true); if (p) { a.buildingSite = p.id; a.lostLoc.barge = 0; addLog(`${a.name} lance un nouvel Atelier en ${cellName(rp)}${wantRiver ? ' : il perdait les chalands faute de cale au bord du fleuve' : ' : son carnet déborde'}.`); } }
+    }
+  }
+  // Usines d'intrants : par matière, la consommation du mois, les ruptures et l'écart de prix
+  for (const [g, chain] of Object.entries(ATELIERS.chains)) {
+    const cons = a.consMonth[g] || 0, fin = chain[chain.length - 1], def = FACILITIES[fin];
+    a.stallMonths[g] = (a.stall[g] || 0) >= 2 ? (a.stallMonths[g] || 0) + 1 : 0;
+    const own = siteOutputMonth(def, def.start), wagesU = Object.entries(def.start).reduce((t, [q, n]) => t + n * WAGES[q], 0) / Math.max(1e-9, own);
+    const inputsU = Object.entries(inputsOf(def)).filter(([gi]) => !chain.includes(Object.keys(FACILITIES).find(t => FACILITIES[t].output === gi))).reduce((t, [gi, per]) => t + per * marketPrice(gi), 0);
+    const ownCost = wagesU + inputsU + (chain.length > 1 ? Object.entries(inputsOf(def)).reduce((t, [gi, per]) => t + per * marketPrice(gi) * 0.5, 0) : 0);
+    a.costMonths[g] = marketPrice(g) > ownCost * ATELIERS.costGain[a.profile] ? (a.costMonths[g] || 0) + 1 : 0;
+    const has = (a.plants || []).some(id => { const f = facilityById(id); return f && !f.ruin && FACILITIES[f.type].output === g; }) || state.projects.some(p => p.firmId === a.firmId && p.status !== 'done' && chain.includes((PROJECTS[p.type] && PROJECTS[p.type].effect || {}).facility));
+    const why = a.stallMonths[g] >= ATELIERS.ruptureMonths[a.profile] ? 'ruptures' : a.costMonths[g] >= ATELIERS.costMonths ? 'coût' : null;
+    a.consMonth[g] = 0; a.stall[g] = 0;
+    if (has || !why || cons < own * ATELIERS.volumeShare) continue;
+    // Le site : la source la plus proche de l'Atelier (forêt, gisement) ; toute la chaîne y est bâtie, intégrée ; une forge au port
+    const d = depotById(a.depotId), first = PROJECTS[facilityTemplate(chain[0])];
+    const c = chain.length === 1 ? cellAt(d.x, d.y) : state.cells.filter(x => isLandCell(x) && !siteError(first, x)).sort((x, y) => Math.hypot(x.x - d.x, x.y - d.y) - Math.hypot(y.x - d.x, y.y - d.y))[0];
+    if (!c) continue;
+    const cost = chain.reduce((t, ty) => { const tp = PROJECTS[facilityTemplate(ty)]; return t + Object.entries(tp.materials).reduce((s, [m, q]) => s + q * marketPrice(m), 0) + Object.entries(tp.labor).reduce((s, [q, l]) => s + l.monthMen * WAGES[q], 0); }, 0);
+    if (a.cash < cost + reserve) continue;
+    const made = chain.map(ty => atelierChantier(a, ty, c, false)).filter(Boolean);
+    if (made.length) addLog(`${a.name} bâtit ${chain.map(ty => FACILITIES[ty].name.toLowerCase()).join(' et ')} en ${cellName(c)} (${why === 'ruptures' ? 'pour ne plus manquer de' : 'pour payer moins cher'} ${GOODS[g].name.toLowerCase()}).`);
+  }
+}
+

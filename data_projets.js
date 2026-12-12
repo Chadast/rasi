@@ -89,6 +89,14 @@ const PROJECTS = {
     labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 2, max: 2 } },
     effect: { facility: 'quarry' },
   },
+  atelierSite: {
+    cat: 'production',
+    name: 'Nouvel Atelier',
+    ministry: 'industry',
+    description: 'Un second Atelier d’un des conglomérats : au bord du fleuve pour les chalands, ou là où son carnet déborde. Bâti et payé par le conglomérat.',
+    site: 'land', hidden: true, materials: {}, labor: {},
+    effect: { atelierSite: true },
+  },
   atelierLevel: {
     cat: 'production',
     name: 'Agrandissement d’un Atelier',

@@ -353,6 +353,10 @@ function localEmployment() {
   for (const p of state.projects) if (p.status === 'active') addJ(p.x, p.y, Object.values(p.workers || {}).reduce((t, n) => t + n, 0));
   for (const a of state.ateliers || []) { const d = depotById(a.depotId); if (d) addJ(d.x, d.y, (a.staffQ || 0) + (a.staffN || 0)); }
   for (const w of warehouses()) addJ(w.x, w.y, Math.ceil(w.cartsUsed || 0));
+  // L'administration : le personnel de chaque ministère sur la case de son siège (sinon la capitale), celui des bureaux sur leur case
+  const capC = cellOf(capitalDepot() || portDepot());
+  for (const id in MINISTRY_OPEX) if (founded(id)) { const hq = state.projects.find(p => p.type === hqType(id) && p.status === 'done'), n = Object.values(MINISTRY_OPEX[id].staff || {}).reduce((t, v) => t + v, 0); addJ(hq ? hq.x : capC.x, hq ? hq.y : capC.y, n); }
+  for (const o of state.offices) addJ(o.x, o.y, Object.values((OFFICE_TYPES[o.type] || {}).staff || {}).reduce((t, v) => t + v, 0));
   const U = Object.values((state.hh && state.hh.groups) || {}).reduce((t, x) => t + Math.max(0, x.unemployed || 0), 0);
   const popAll = cells.reduce((t, c) => t + (c.pop || 0), 0), E = [...jobs.values()].reduce((t, n) => t + n, 0);
   const rate = popAll > 0 ? Math.min(1, (E + U) / popAll) : 0;

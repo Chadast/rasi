@@ -796,6 +796,7 @@ function completeProject(p) {
   }
   if (p.type === 'segment') finishSegment(p);
   if (p.type === 'railLine') openRailLine(p);
+  if (p.type === 'atelierSite') { const a = firmById(p.firmId); if (a) { (a.sites = a.sites || []).push({ depotId: p.depotId, level: 1, river: cellAt(p.x, p.y).terrain === 'river' }); a.buildingSite = null; addLog(`${a.name} ouvre un nouvel Atelier en ${cellName(cellAt(p.x, p.y))}.`); } }
   if (p.type === 'atelierLevel') { const a = firmById(p.firmId); if (a) { a.level++; a.building = null; addLog(`${a.name} ouvre un hall de plus (niveau ${fmt(a.level)}).`); } } // 12 décembre 2026 : la ligne ouvre, ses gares et sa compagnie
   // Le camp d'un chantier privé est démonté par la société elle-même : ce n'est pas un dossier de l'État
   if (p.camp && selfBuilt(p)) p.camp.status = 'dismantled';

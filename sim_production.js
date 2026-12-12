@@ -223,7 +223,8 @@ function openFacility(p, type) {
     addLog(`${facilityName(f)} : ${fmt(comp)} d’indemnités versées aux occupants des terres.`); }
   if (p.firmId) {
     const firm = firmById(p.firmId);
-    f.firm = firm.id;
+    f.firm = firm.firmId || firm.id;
+    if (firm.profile) { (firm.plants = firm.plants || []).push(f.id); addLog(`${firm.name} ouvre ${FACILITIES[type].name.toLowerCase()} en ${cellName(f)}, intégrée à sa chaîne.`); return; } // une usine d'un conglomérat (12 décembre 2026)
     firm.facilityId = f.id;
     // Mise en service : les échéances du prêt et le décompte des mois de pertes commencent. Un ranch attend son cheptel : sa période de grâce
     // ne commence qu'à l'arrivée des bêtes (receiveStartHerd), pas à la fin du chantier

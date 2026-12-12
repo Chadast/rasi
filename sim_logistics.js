@@ -124,6 +124,7 @@ function deliverArrivals() {
     const d = depotById(t.to);
     d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
     if (t.contract) { bourseArrive(t); continue; } // contrat de la bourse : l'acheteur paie à l'arrivée (sim_bourse.js)
+    if (t.atelierMat) { const A = ateliers().find(a => a.id === t.atelierMat); if (A) (A.mat = A.mat || {})[t.good] = (A.mat[t.good] || 0) + t.qty; continue; } // les matières de ses propres usines
     const order = state.transports.find(o => o.id === t.order);
     const stillMoving = state.inTransit.some(x => x.order === t.order);
     if (!order && !stillMoving && !t.project && !t.facility && t.total >= 1) addLog(`Livraison terminée : ${cargo(t.good, t.total)} à ${d.name}.`);
@@ -1281,7 +1282,7 @@ function transportGoods() {
       if (r && r.q > 1e-9) {
         if (!well) from.stock[o.good] = available - r.q;
         o.qty -= r.q; o.blocked = null; available -= r.q; want -= r.q;
-        state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: r.q, total: o.total, to: o.to, arriveDay: state.day + r.days, rail: true, carrier: 'rail:' + r.L.id, fee: o.contract ? r.fee : undefined });
+        state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: r.q, total: o.total, to: o.to, arriveDay: state.day + r.days, rail: true, carrier: 'rail:' + r.L.id, fee: o.contract ? r.fee : undefined , atelierMat: o.atelierMat });
         if (!o.contract) { payOrderFee(o, r.fee); railBill(r.L, r.fee); }
         if (want <= 1e-9) continue;
       }
@@ -1299,7 +1300,7 @@ function transportGoods() {
           state.stf.free -= t / perBargeWeek; state.stf.cur.t += t;
           if (!well) from.stock[o.good] = available - q;
           o.qty -= q; o.blocked = null; wantLeft = want - q;
-          state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: q, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(R.goDays + 0.5), river: true, carrier: 'stf', fee: o.contract ? fee : undefined });
+          state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: q, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(R.goDays + 0.5), river: true, carrier: 'stf', fee: o.contract ? fee : undefined , atelierMat: o.atelierMat });
           if (!o.contract) { payOrderFee(o, fee); stfBill(fee); }
           if (wantLeft <= 1e-9) continue;
         }
@@ -1339,7 +1340,7 @@ function transportGoods() {
         state.portersWeek.n += used; state.portersWeek.t += carried * GOODS[o.good].tons; state.portersWeek.cost += porterFee;
         if (!well) from.stock[o.good] = (from.stock[o.good] ?? available) - carried;
         o.qty -= carried;
-        state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: carried, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(days), porters: true, porterFee: o.contract ? porterFee : undefined });
+        state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: carried, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(days), porters: true, porterFee: o.contract ? porterFee : undefined , atelierMat: o.atelierMat });
         if (!o.contract) { payOrderFee(o, porterFee); toHH('profits', porterFee, 'services'); }
       }
     }
@@ -1364,7 +1365,7 @@ function transportGoods() {
     o.blocked = null;
     // Une charrette à moitié pleine est une charrette consommée (12 décembre 2026) : la facture compte des voyages entiers
     const tripFee = Math.ceil(sent / unitsPerTrip - 1e-9) * unitsPerTrip * landCost(o.good, from, depotById(o.to));
-    state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)), fee: o.contract ? tripFee : undefined });
+    state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)), fee: o.contract ? tripFee : undefined, atelierMat: o.atelierMat });
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
     if (o.atelierPays && state.snt) { payOrderFee(o, tripFee); sntBill(tripFee); } // les Ateliers paient le transport de ce qu'ils livrent
     else if (o.payer && state.snt) { const fee = tripFee; entCost(centralState().accts[o.payer], 'transport', fee); sntBill(fee); } // lot V4A-1c : les charrettes d'une centrale sont payées par sa caisse
