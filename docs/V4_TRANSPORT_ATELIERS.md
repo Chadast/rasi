@@ -162,4 +162,12 @@ Correctifs de l'auteur (en ligne en 20261355) : porteurs localisés par la popul
 23. (corrigé en 20261357) La livrabilité vérifie tout chantier ; l'emploi est localisé par case (postes pris d'abord dans la case, puis chez les voisines, ramenés au chômage du pays).
 24. Les poids des pièces lourdes sont mes estimations d'époque.
 
-**Pas encore codé** : la direction à quatre motifs (seul le motif capacité existe : un hall de plus quand le carnet dépasse 3 mois), les usines d'intrants bâties à côté par un conglomérat, la clause de révision des prix, les trois BTP (plus tard, décision de l'auteur).
+Direction des conglomérats (en ligne en 20261358) :
+
+25. Les usines d'un conglomérat partagent sa caisse : la production qui lui revient passe au prix de revient sans vente interne ; la marge de 5 % de Bahari entre filiales n'a donc pas d'effet.
+26. Le motif « bond technologique » n'a pas encore d'objet : les Ateliers n'ont pas d'améliorations à eux ; les usines suivent les règles d'amélioration ordinaires.
+27. Une usine plus chère que le marché n'est pas encore fermée ni vendue après 6 mois.
+28. Le coût de revient d'une usine à bâtir est estimé sur ses salaires de départ et ses intrants au prix du marché (la moitié pour la matière de sa propre chaîne).
+29. La règle « toujours intégrée à sa source » s'applique aux usines des conglomérats, pas encore aux autres constructeurs.
+
+**Reste, sur décision de l'auteur** : les trois BTP.

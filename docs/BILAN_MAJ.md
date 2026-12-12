@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 12/12/2026 · Les conglomérats ouvrent de nouveaux Ateliers (au bord du fleuve pour les chalands) et bâtissent leurs propres usines d'intrants, toujours intégrées à leur source (scierie avec son bûcheron, fonderie avec sa mine) ; les postes de l'administration comptent sur la case de leur siège.
 - 12/12/2026 · L'emploi se compte case par case (la fiche d'une case montre postes, actifs et chômeurs), chaque chantier lance son appel d'offres de machines aux Ateliers, et aucun chantier ne se lance là où ses machines lourdes ne peuvent pas arriver.
 - 12/12/2026 · Les améliorations qui ajoutent des machines (presses, treuils, manèges…) les font fabriquer par les Ateliers et Chantiers, et une machine trop lourde pour les charrettes de la case exige une route empierrée, une gare ou un port.
 - 12/12/2026 · Les porteurs viennent des chômeurs de la case, le rail suit le tracé d'une piste et ses trains ne partent qu'avec leur charbon, les Ateliers bâtissent leurs halls et gardent leurs ouvriers de façon réaliste.

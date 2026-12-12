@@ -1134,3 +1134,14 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Les porteurs** d'un ordre sont les chômeurs de sa case de départ et de ses voisines.
 - **Le charbon du rail** est gardé à la gare du bout de ligne le plus proche de la capitale (`L.fuelStation`).
 
+## Les conglomérats : direction, nouveaux Ateliers, usines d'intrants (12 décembre 2026, décisions de l'auteur)
+
+- **La direction** (`atelierDirection`, chaque mois) décide pour toutes les unités du conglomérat.
+- **Capacité** : un hall de plus quand le carnet dépasse 3 mois (jusqu'au niveau 5), puis un nouvel Atelier (projet `atelierSite`).
+- **Livrabilité** : un chaland se construit sur une cale au bord du fleuve ; un conglomérat sans Atelier au bord du fleuve ne répond pas à un appel d'offres de chalands (`canMake`). Après un marché perdu, il bâtit un Atelier au port fluvial le plus proche de la capitale. Bahari ne le fait que si son carnet le rembourse vite.
+- **Usines d'intrants** (`ATELIERS.chains`) : pour ses planches, son fer et ses outils, le conglomérat bâtit sa propre usine quand une matière lui a manqué (ruptures : dès 1 mois pour Irin, 2 pour Visiwani, jamais pour Bahari) ou quand le prix du marché dépasse son propre coût de revient depuis 3 mois (Bahari exige 10 % de gain). Sa demande doit faire au moins la moitié de la production d'un site de niveau 1.
+- **Toujours intégrée à sa source** quand la matière première souffre du transport : la scierie avec son exploitation forestière, la fonderie avec sa mine, la briqueterie avec son argilière, bâties ensemble sur la case de la source la plus proche ; la forge au port.
+- **Comptes** : les usines sont des sites du conglomérat, sur sa caisse ; leur production lui revient d'abord, au prix de revient (même caisse), par le marché du transport payé par l'Atelier ; le surplus se vend à la bourse.
+- **Clause de révision** : une commande de plus de 3 mois suit, à chaque versement, le prix de ses matières.
+- **L'emploi par case** compte aussi le personnel des ministères sur la case de leur siège (sinon la capitale) et celui des bureaux sur leur case.
+
