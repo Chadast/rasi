@@ -136,4 +136,21 @@ Lots 1 à 5 (en ligne en 20261352) :
 8. Le fleuve : les chalands sont importés (8 semaines, payés à l'étranger) en attendant les Ateliers ; le fleuve ne sert qu'entre deux ports fluviaux ; la capacité se compte en semaines de chaland ; au départ le prix est celui de la charrette (cher), il baisse ensuite par la règle des 5 %.
 9. Partie de test 1860-1863 : rouges 62 → 58, famines 13 → 2, audit exact ; les semaines de chantiers arrêtés varient beaucoup d'une partie à l'autre (248 à 420 selon les variantes), surtout par les navires au mouillage, sans lien net avec ces lots.
 
-(lots suivants à remplir)
+Lot 6, le rail (en ligne en 20261353) :
+
+10. Une ligne est droite entre les deux cases (pas de tracé optimisé) ; chaque case a une gare, qui est un entrepôt de 100 t (un entrepôt déjà là sert de gare).
+11. Les locomotives sont importées sans navire ni quai (payées à l'étranger, en service dans 8 semaines) ; « par la mer ou par le nord » n'est pas encore distingué.
+12. Les ingénieurs T du chantier sont comptés avec les Q (les chantiers n'ont que des N et des Q).
+13. Charbon et entretien sont achetés à la centrale d'achat public ; s'ils manquent, les trains roulent quand même (pas encore d'arrêt faute de charbon).
+14. Le rail ne sert qu'entre deux gares d'une même ligne ; pas encore de passage d'une ligne à l'autre (embranchements), pas de personnel de gare.
+15. Le premier mois, avant toute demande enregistrée, une gare n'a pas de quota (premier arrivé, premier servi).
+
+Lot 7, les Ateliers (premier lot, en ligne en 20261354) :
+
+16. Les trois Ateliers sont créés au premier jour de la partie (et au chargement d'une partie antérieure) ; leurs noms sont provisoires.
+17. Clients branchés : la compagnie du fleuve (chalands), les compagnies de chemin de fer (wagons), la Société des charrettes (carrosses en nombre). Les locomotives restent importées.
+18. Les matières passent par la centrale d'achat public (les Ateliers n'ont pas encore leur place à la bourse).
+19. Agrandir un Atelier coûte 20 000 payés aux gens du bâtiment, sans chantier, en attendant les sociétés de BTP.
+20. Sans commandes en 1860, les Ateliers perdent de l'argent (Visiwani surtout) ; la défense ramène leurs effectifs ; leur vrai marché, l'équipement des améliorations, n'est pas encore branché.
+
+**Pas encore codé** (lot 7, suite) : l'équipement des améliorations commandé aux Ateliers (machines), la livrabilité (pièce la plus lourde), la direction à quatre motifs, les usines d'intrants à côté, la clause de révision, la livraison en pièces détachées, les trois BTP.

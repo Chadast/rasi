@@ -752,9 +752,9 @@ function ateliersWeek() {
     const fullQ = a.level * ATELIERS.levelQ, fullN = a.level * ATELIERS.levelN;
     a.staffQ = a.profile === 'margin' ? Math.ceil(usedQ / a.productivity) : fullQ;
     a.staffN = a.profile === 'workers' ? fullN : Math.min(fullN, Math.ceil(usedN / a.productivity));
-    // Défense : sous 6 mois de salaires en caisse, même Visiwani ramène ses effectifs à moitié ; caisse vide : deux Q pour garder le savoir
+    // Défense : sous 6 mois de salaires en caisse, même Visiwani ramène ses effectifs à moitié ; caisse vide : seulement le travail des commandes
     const fullWages = (fullQ * WAGES.Q + fullN * WAGES.N) * a.wage;
-    if (a.cash < 0) { a.staffQ = Math.min(a.staffQ, 2); a.staffN = 0; }
+    if (a.cash < 0) { a.staffQ = 0; a.staffN = 0; } // caisse vide : l'Atelier ne garde que le travail des commandes
     else if (a.cash < 6 * fullWages) { a.staffQ = Math.min(a.staffQ, Math.ceil(fullQ / 2)); a.staffN = Math.min(a.staffN, Math.ceil(fullN / 2)); }
     a.staffQ = Math.max(a.staffQ, Math.ceil(usedQ / a.productivity)); a.staffN = Math.max(a.staffN, Math.ceil(usedN / a.productivity));
     const wages = (a.staffQ * WAGES.Q + a.staffN * WAGES.N) * a.wage / WEEKS_PER_MONTH;

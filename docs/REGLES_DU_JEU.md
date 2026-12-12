@@ -1110,3 +1110,7 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Le marché des commandes publiques** (`placeOrder`, page du ministère de l'Industrie) : le client (compagnie du fleuve pour ses chalands, compagnie de chemin de fer pour ses wagons) publie sa commande ; chaque Atelier répond prix (coût plus sa marge) et date (d'après son carnet) ; le client retient le moins cher qui tient le délai, sinon le plus rapide. Acomptes 30 % à la commande, 30 % à mi-parcours, 40 % à la livraison ; au-delà d'une semaine de retard, l'Atelier paie 2 % de la commande par semaine.
 - **La production** (`ateliersWeek`) : chaque semaine, le carnet est servi par date promise ; les matières sont achetées à la centrale d'achat public ; une unité finie est livrée tout de suite. Les locomotives restent importées.
 - **La direction** : chaque mois, un niveau de plus quand le carnet dépasse 3 mois et que la caisse le permet (20 000, payés aux gens du bâtiment en attendant les sociétés de BTP).
+- **Ses matières** (`state.atelierWants`) : la centrale d'achat public les demande à la bourse pour les commandes ouvertes (4 semaines de travail au plus) et les cède au prix de revient au dépôt de la capitale.
+- **Les carrosses du parc** : quand il manque au moins 5 charrettes, la Société des charrettes commande des carrosses aux Ateliers (une commande à la fois) ; ils attendent au parc les bœufs (`T.carriages`).
+- **Défense** : sous 6 mois de salaires en caisse, l'Atelier ramène ses effectifs à moitié ; caisse vide, il ne paie que le travail des commandes.
+
