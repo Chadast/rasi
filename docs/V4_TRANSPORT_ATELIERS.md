@@ -158,8 +158,8 @@ Correctifs de l'auteur (en ligne en 20261355) : porteurs localisés par la popul
 Équipement des améliorations (en ligne en 20261356) :
 
 21. Un seul bien « machines », en pièces (une pièce par caisse d'équipement d'avant), plutôt qu'un bien par machine ; la classification suit la Sheet (41 améliorations « Machine »).
-22. La Société de distribution commande les machines aux Ateliers au lieu de les importer ; si les Ateliers sont en retard, les chantiers attendent (pas de secours par l'importation).
-23. La livrabilité ne bloque que la modernisation d'un site existant ; un bâtiment neuf au standard du pays n'est pas encore vérifié.
+22. (corrigé en 20261357) Les machines sont des contrats de machinerie passés par chaque chantier aux Ateliers, jamais importées.
+23. (corrigé en 20261357) La livrabilité vérifie tout chantier ; l'emploi est localisé par case (postes pris d'abord dans la case, puis chez les voisines, ramenés au chômage du pays).
 24. Les poids des pièces lourdes sont mes estimations d'époque.
 
 **Pas encore codé** : la direction à quatre motifs (seul le motif capacité existe : un hall de plus quand le carnet dépasse 3 mois), les usines d'intrants bâties à côté par un conglomérat, la clause de révision des prix, les trois BTP (plus tard, décision de l'auteur).
