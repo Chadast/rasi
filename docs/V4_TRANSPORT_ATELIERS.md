@@ -1,0 +1,127 @@
+# V4 : le marché du transport, le fleuve, le rail et les Ateliers (conception, 12 décembre 2026)
+
+Statut : **conçu avec l'auteur le 12 décembre 2026, à coder par lots** (ordre en bas). Remplace la partie « centrale de transport » de `V4_CHARRETTES.md` (scindée en charronnerie et parc). Les arbitrages pris au codage sont listés en fin de document, lot par lot.
+
+## Ce qui ne change pas
+
+- L'arrivée par mer (mouillage, quai, entrepôt du port, surestaries, droit d'attente) : « modèle parfait ». L'écran du port est mauvais : il ira au tour page par page (bible UI).
+- Les créateurs d'ordres de transport et le prix du charroi (ration des bœufs au prix des vivres).
+- Le goulot du port est l'investissement du joueur : Rasi part démuni.
+- Les chemins, la capacité des routes et le placement automatique viendront avec la mise à jour géographique.
+
+## 1. Unités entières
+
+- Une charrette chargée à moitié est une charrette consommée : capacité **et facture** par voyage entier.
+- Un contrat de la bourse porte des unités entières pour les biens à unités (`WHOLE_UNITS`) : 12 sacs, jamais 11,5. Seule la consommation entame un sac.
+- Un wagon ou une cale se partage en tonnes entre expéditeurs (groupage) ; les unités restent entières. Ce moteur servira aussi au fret naval.
+- Peau de bête : 10 kg (au lieu de 20).
+
+## 2. Contenants
+
+Chaque bien a un contenant, qui décide des modes possibles. Une charge de porteur = 25 kg ; au-delà, rien ne se porte.
+
+| Bien | Contenant | Porté | Wagon |
+|---|---|---|---|
+| Bois brut | grume 500 kg | non | plat |
+| Planches | botte 100 kg | non | plat |
+| Fer en barres | botte 50 kg | non | plat |
+| Calcaire, argile, minerai | vrac, panier 25 kg | oui | ouvert |
+| Charbon de bois | sac 25 kg | oui | couvert |
+| Briques | charge de 10 briques (25 kg) | oui | ouvert |
+| Outils | caisse 50 kg | non | couvert |
+| Vivres | sac 100 kg | non | couvert |
+| Biens de consommation | ballot 50 kg | non | couvert |
+| Savon | caisse 25 kg | oui | couvert |
+| Huile de palme | **fût 200 kg** | non | couvert |
+| Noix de palme | panier 25 kg | oui | couvert |
+| Poisson | panier 25 kg | oui | couvert |
+| Viande | baril 100 kg | non | couvert |
+| Lait | bidon 20 l | oui | couvert |
+| Peaux | à la pièce (10 kg) | oui | couvert |
+| Bétail | il marche | — | bestiaux |
+
+Les unités et les prix du jeu ne changent pas : le contenant est une règle de transport. **Les contenants en bois sont achetés par les usines** (planches) : outils 5 kg par caisse, savon 0,12 t par t, viande 0,15 kg par kg, huile 0,15 t par t. Sacs, paniers, ballots : fibres, sans matière. Les biens importés arrivent emballés.
+
+## 3. Le marché du transport
+
+- **Un seul pool** : tous les ordres (contrats, logistique de l'État, centrales, transferts) y passent.
+- **Le vendeur assume le transport** : il le réserve et le paie ; son prix est rendu chez l'acheteur.
+- **Date de livraison impérative** ; le retard se compte à la livraison, plus à l'expédition.
+- **Pénalités à deux niveaux**, **2 % de la valeur par semaine de retard** : la charrette était là mais rien à charger → le vendeur ; la marchandise était prête mais pas la charrette → le transporteur.
+- **Classement** quand les charrettes manquent : 1. vivres ; 2. matériaux de chantier ; 3. livraisons aux bâtiments alimentaires ; 4. livraisons aux bâtiments qui produisent pour la construction ; 5. outils ; 6. le reste, au plus offrant selon la marge ; 7. en dernier, les transferts d'entrepôt à entrepôt. Les ordres publics de priorité de l'État (selon la crise) passent avant.
+- **Refus faute de place** → les autres moyens : porteurs, cabotage.
+- **Porteurs** : des indépendants (pas la Société des charrettes), limités par les chômeurs de la case ; un emploi passe toujours avant le portage. 25 kg, 25 km par jour, payés comme des N ; environ 10 par t·km aller et retour.
+- **Option porteurs dans le contrat** : à l'appariement, chaque partie les accepte, les refuse ou fixe une distance maximale. Quand le transport revient à l'émetteur, c'est lui qui choisit et assume.
+- **L'alerte** naît de ce marché : livraisons en retard faute de transport, lisibles (une ligne par entrepôt, détail au clic).
+- La Société nationale de transport devient la **Société des charrettes de Rasi**.
+
+## 4. Charronnerie et parc à charrettes
+
+- La centrale du 6 décembre se scinde : **charronnerie** (bâtiment libre : charrons Q, apprentis N, planches, fer, outils → carrosses, bien nouveau, vendu à la bourse, importable) et **parc à charrettes** (étable et dépôt : achète carrosses et 2 bœufs, dresse 8 semaines, nourrit ; d'où partent les charrettes).
+- Le parc est ouvert à toutes les sociétés de transport, pour vendre un service de porte à porte.
+- Chaque gare et chaque port fluvial a son parc ; en cas de manque, il appelle l'agence locale de la Société des charrettes (pour l'instant : la flotte de l'entrepôt).
+
+## 5. Le fleuve
+
+- Le fleuve entre au nord en colonne 14, descend jusqu'à la rangée 13, puis coule vers l'ouest jusqu'à la lagune (colonne 6) : environ 105 km.
+- **Société des transports fluviaux** (entreprise publique) ; ports fluviaux avec entrepôt ; premier chantier : le port du poste frontière nord, là où le fleuve entre.
+- **Chalands** de 20 t (8 N et un patron Q), environ 1 000, 15 ans, construits par les Ateliers sur une cale au bord du fleuve. Pas de pirogues. 40 km/jour en descente, 15 en remontée.
+- Coût : 0,07 à 0,15 par t·km. Entretien : 5 % de la coque en planches par an, outils.
+
+## 6. Le rail
+
+- **Projet de l'État**, proposé par le ministère des Transports quand le volume entre deux cases dépasse **200 t par mois** ; le ministère tient les statistiques des flux entre cases.
+- **Une compagnie par ligne** (publique). Extension d'un bout de ligne = même compagnie ; départ d'une gare au milieu = embranchement, nouvelle ligne et nouvelle compagnie ; ses wagons passent sur la grande ligne et comptent dans le quota de la gare de jonction.
+- **Chaque case traversée a une gare**, avec un parc à charrettes.
+- Voie unique métrique avec évitements (150 m) ; doublement plus tard, en amélioration.
+- Construction : par km, 60 mois-hommes N, 5 Q, 0,5 T, 40 t de rails, 70 t de planches (traverses), 500 t de calcaire (ballast), fer et outils : environ 20 000 par km, 100 000 par case. Le chantier avance de case en case ; chaque tronçon fini ouvre.
+- Locomotive importée d'Irin (environ 20 000, 25 ans) : par la mer (port) ou par une connexion ferroviaire au nord. Wagon de 10 t (environ 1 000) par les Ateliers.
+- **Un train porte 100 t au plus** (10 wagons). **Une ligne qui passe par le col roule en double locomotive.**
+- Équipe : un mécanicien T, un chauffeur Q, deux serre-freins N. Combustible : **charbon de bois**, 1,2 t par 100 km (2,4 en double traction). 20 km/h, de jour ; nord-sud en environ une journée ; 3 allers-retours par semaine. Un train pour deux cantons au plus.
+- Entretien : un cantonnier N pour 2 km ; par km et par an, 9 t de planches, 1 t de fer, un peu de calcaire, 1 caisse d'outils. Atelier : ajusteur et forgeron Q.
+- **Quotas par tronçon** pour chaque gare de départ, recalculés chaque mois d'après la capacité et la **demande des 6 derniers mois, refus compris**. Une gare nouvelle part avec la moitié de sa part égale. **Pas de redistribution** de la place non utilisée.
+
+## 7. Prix du rail et du fleuve
+
+Au départ, le prix à la tonne de la charrette sur le même trajet. Chaque mois, baisse de 5 % tant que la demande monte sans que le bénéfice baisse. Garde-fous : au-delà de 90 % de remplissage, remonte d'un cran ; jugé sur deux mois ; bénéfice en baisse deux mois de suite → remonte d'un cran ; jamais sous le coût d'exploitation.
+
+## 8. Les Ateliers et Chantiers
+
+- **Conglomérats privés**, trois au départ (lecture B : trois Ateliers et, plus tard, trois BTP), fondés par de riches hommes d'affaires immigrés, avec leur argent (apport de capital venu de l'étranger, compté dans la balance des paiements) :
+  - **Visiwani** (pays de cultures de rente) : égard aux travailleurs ; paie au-dessus du marché, garde ses ouvriers dans les creux, marge faible ; investit d'abord pour assurer ses flux et l'emploi ;
+  - **Bahari** : la marge avant tout ; prix hauts, licencie vite ; investit pour baisser ses coûts, remboursement court (moins de 3 ans) ;
+  - **Irin** : la productivité ; investit tôt dans les améliorations et le bond technologique.
+- **Pas de recette fixe** : chaque commande décrit ses matières et ses heures. Peu de coûts fixes. Ils consomment des outils.
+- **Produits** : carrosses en série, wagons, chalands, équipement des améliorations (machines). Locomotives : plus tard.
+- **Sur commande** : appel d'offres publié au **marché des commandes publiques du ministère de l'Industrie** ; chaque Atelier répond prix et date (d'après son carnet) ; le client retient le moins cher qui tient la date. Carnet servi **par date de livraison**. Acomptes 30 / 30 / 40 ; 2 % par semaine de retard. Clause de révision sur planches et fer pour une commande de plus de 3 mois.
+- **Livraison** (le vendeur assume) : en pièces détachées par charrettes, montées sur place ; un wagon roule sur la ligne si l'Atelier est sur une ligne ; un chaland se construit sur une cale au bord du fleuve.
+- **Livrabilité** : la pièce la plus lourde décide du mode (charrette 0,75 t hors piste, 1,5 t piste, 2,25 t route ; au-delà rail, fleuve ou mer). Un site ne monte au niveau d'une amélioration que si son équipement peut lui être livré ; la fiche dit ce qui bloque.
+- 5 niveaux ; niveau 1 : 10 Q, 10 N ; +10 Q et +10 N par niveau, un contremaître T par niveau dès le 3. Capital de départ : environ 40 000 chacun. En 1860, les trois s'installent au port.
+- **La direction décide** (pas le site) : chaque mois, elle liste les investissements possibles de toutes ses filiales et les finance par ordre de priorité, dans la limite de sa caisse (moins sa réserve) et de son crédit. Quatre motifs : assurer ses flux, baisser son coût de revient, le bond technologique (agrandir pour atteindre le seuil d'une amélioration), la capacité (carnet au-delà de la capacité depuis 3 mois ; elle agrandit pour la demande qui dure, pas pour un pic).
+- **Usine d'intrants à côté** : déclenchée par une rupture (pénalités ou arrêts sur 2 mois) ou un prix (le prix payé dépasse depuis 3 mois le prix de revient d'un site neuf) ; conditions : consommer au moins 50 % de la production d'un site de niveau 1, et produire moins cher que le marché ; sur sa case (cluster : transport gratuit dans la case avant la mise à jour géographique) ; vente entre filiales au prix de revient (Irin, Visiwani) ou au prix de revient + 5 % (Bahari) ; fermée ou vendue après 6 mois plus chère que le marché.
+
+## 9. L'équipement des améliorations
+
+Une amélioration est un **changement de process** (savoir-faire : recherche et apprentissage, sans marchandise), une **reconstruction** (ouvrage : chantier de matériaux) ou un **ajout d'équipement** (machines des Ateliers, outils à main de la forge, bœufs). Construire un bâtiment, c'est son chantier **plus la commande de l'équipement** des dernières améliorations du pays.
+
+Intrants vivants : les plants restent importés automatiquement ; seul le bœuf de débardage s'achète à la bourse (comme ceux de la charrue) ; les semences ne changent pas ; la réserve de saison sèche est un stock minimal de vivres à garder ; poudre, vaccins et sel arrivent dans les navires de biens de consommation. La palmeraie mécanisée applique les règles du rail à sa voie interne.
+
+Classement des 165 améliorations : la Sheet « Équipement des améliorations » (artifact de l'auteur).
+
+## Plus tard (séances à part)
+
+BTP ; subsidiarité d'entreprise (agences par district ou centre de demande) ; détail de l'industrie ; substituabilité des combustibles (fin de V4) ; page des flux du ministère des Transports ; saisonnalité du fleuve.
+
+## Ordre des lots
+
+1. Unités entières (contrats, facture des charrettes, peaux 10 kg).
+2. Contenants (règle de transport, planches des contenants en bois).
+3. Marché du transport (pool, classement, vendeur payeur, dates, pénalités, porteurs, option, alerte).
+4. Charronnerie et parc à charrettes.
+5. Fleuve.
+6. Rail.
+7. Ateliers et équipement des améliorations.
+
+## Arbitrages pris au codage
+
+(à remplir lot par lot)
