@@ -699,8 +699,8 @@ function ateliersInit() {
 const atelierCapQ = a => a.level * ATELIERS.levelQ * a.productivity;            // semaines de Q par semaine
 const atelierUnitCost = (a, k) => { const P = ATELIERS.products[k]; return Object.entries(P.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0) + (P.Q * WAGES.Q + P.N * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity; };
 const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * ATELIERS.products[o.product].Q, 0) / Math.max(1e-9, atelierCapQ(a));
-const orderClient = c => c === 'stf' ? state.stf : c === 'snt' ? state.snt : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
-const orderClientName = c => c === 'stf' ? RIVER.name : c === 'snt' ? NATIONAL_TRANSPORT.name : (orderClient(c) || {}).name || c;
+const orderClient = c => c === 'stf' ? state.stf : c === 'snt' ? state.snt : c === 'snd' ? state.snd : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
+const orderClientName = c => c === 'stf' ? RIVER.name : c === 'snt' ? NATIONAL_TRANSPORT.name : c === 'snd' ? DISTRIBUTION.name : (orderClient(c) || {}).name || c;
 // Une commande publique : l'appel d'offres, le choix, le premier acompte
 function placeOrder(client, product, qty, wantWeeks) {
   ateliersInit();
@@ -723,6 +723,7 @@ function deliverUnit(o) {
   if (o.product === 'barge' && C) C.barges = (C.barges || 0) + 1;
   else if (o.product === 'wagon' && C) C.wagons = (C.wagons || 0) + 1;
   else if (o.product === 'carriage' && C) C.carriages = (C.carriages || 0) + 1; // au parc de la Société des charrettes
+  else if (o.product === 'machines') { const d = depotById((ateliers().find(a => a.id === o.atelier) || {}).depotId) || portDepot(); d.stock.machines = (d.stock.machines || 0) + 1; sndReceive('machines', 1, o.price / o.qty); } // à la Société, qui les vend aux chantiers
 }
 // Chaque semaine : chaque Atelier sert son carnet par date de livraison, achète ses matières, paie ses ouvriers selon son profil
 function ateliersWeek() {

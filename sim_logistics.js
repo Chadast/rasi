@@ -390,6 +390,8 @@ function logistics() {
     if (qty <= 0) continue;
     // Petite commande : inutile si une cargaison apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
     if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !commissionShip(x) && !x.license)) continue;
+    // Les machines des améliorations : la Société les commande aux Ateliers et Chantiers du pays plutôt que de les importer (12 décembre 2026)
+    if (g === 'machines' && ateliers().length) { const open = (state.orders || []).filter(o => o.client === 'snd' && o.status === 'open').reduce((t, o) => t + o.qty - o.done, 0); const n = Math.ceil(qty - open); if (n >= 1) placeOrder('snd', 'machines', n, 8); continue; }
     if (regimeOf(g) === 'closed') { state.importBlocked[g] = 'importation fermée (politique commerciale, Commerce)'; continue; }
     if (qty > capLeft(g)) { qty = Math.floor(capLeft(g)); if (qty < 1) { state.importBlocked[g] = `plafond d’importation du mois atteint (${fmt(policyOf(g).cap || 0)} pour ${TRADE_FAMILIES[familyOf(g)].name.toLowerCase()}, politique commerciale)`; continue; } }
     const err = placeImport(g, qty, true, 'snd', r, null, toPort);

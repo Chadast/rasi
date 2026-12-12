@@ -316,14 +316,25 @@ const techEquipCalc = k => { const T = TECHS[k], raw = techGainMonth(k) * 3 / GO
 function modernSpec(f, k) {
   const tpl = PROJECTS[facilityTemplate(f.type)], lvl = f.level || 1, materials = {}, labor = {};
   for (const [g, q] of Object.entries(tpl.baseMaterials || tpl.materials)) { const n = Math.ceil(q * RESEARCH.modernMatShare - 1e-9); if (n > 0) materials[g] = n; }
-  if (equipOf(k) > 0) materials.tools = (materials.tools || 0) + equipOf(k) * lvl;
+  if (equipOf(k) > 0) materials[equipGood(k)] = (materials[equipGood(k)] || 0) + equipOf(k) * lvl;
   for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) materials[g] = (materials[g] || 0) + n * lvl;
   for (const [q, n] of Object.entries(RESEARCH.modernCrew)) labor[q] = { monthMen: n * RESEARCH.modernWeeks / WEEKS_PER_MONTH, max: n };
   return { materials, labor };
 }
 const modernCost = (f, k, price = marketPrice) => { const s = modernSpec(f, k);
   return Object.entries(s.materials).reduce((t, [g, q]) => t + q * price(g), 0) + Object.entries(s.labor).reduce((t, [q, l]) => t + l.monthMen * WAGES[q], 0); };
+// Ce qu'une case peut recevoir d'une pièce (t) : charrette selon la route, illimité avec une gare, un port fluvial ou un port de mer
+function cellHeavyCap(c) {
+  if (state.depots.some(d => d.x === c.x && d.y === c.y && (d.lineId || d.riverPort)) || allPorts().some(P => { const d = depotById(P.depotId); return d && d.x === c.x && d.y === c.y; })) return Infinity;
+  return c.paved ? CART_SURFACE.paved.load : c.road ? CART_SURFACE.track.load : CART_SURFACE.offroad.load;
+}
+function deliveryError(f, k) {
+  const t = HEAVY_PIECE_T[k], c = cellOf(f);
+  if (!t || !c || t <= cellHeavyCap(c) + 1e-9) return null;
+  return `L’équipement de « ${TECHS[k].name} » a une pièce de ${fmt(t)} t : ${cellName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut une route empierrée${t > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
+}
 function startModernization(f, k) {
+  { const e = deliveryError(f, k); if (e) return e; }
   const spec = modernSpec(f, k), tpl = PROJECTS[facilityTemplate(f.type)], sp = stoneSpec(spec, stoneOfFacility(f));
   const p = newProjectRecord({ type: 'expand', name: `Modernisation : ${TECHS[k].name.toLowerCase()} (${facilityName(f)})`, ministry: tpl.ministry, x: f.x, y: f.y,
     materials: sp.materials, labor: sp.labor, stoneT: spec.materials[BUILDING.stone.infrastructure] || 0, facilityId: f.id, techKey: k });
@@ -400,7 +411,7 @@ function applyStandards() {
     if (!tpl.baseMaterials) tpl.baseMaterials = { ...tpl.materials };
     const m = { ...tpl.baseMaterials };
     for (const k of standardTechs(t)) {
-      if (equipOf(k) > 0) m.tools = (m.tools || 0) + equipOf(k);
+      if (equipOf(k) > 0) m[equipGood(k)] = (m[equipGood(k)] || 0) + equipOf(k);
       for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) m[g] = (m[g] || 0) + n;
     }
     tpl.materials = m;

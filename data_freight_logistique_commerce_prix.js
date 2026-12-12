@@ -189,7 +189,7 @@ const ANCHORAGE = { freeWeeks: 2, rate: 0.5 };
 const TRANSPORT = { startCarts: 25, cartTons: 1, driverWageMonth: WAGES.N };
 // Lots entiers (7 décembre 2026, décision de l'auteur) : ce qui se compte dans ces unités ne bouge que par unités entières (lotUp, lotDown, sim_logistics.js) ;
 // les autres biens (tonnes, milliers de briques…) jamais par moins d'une unité. La fraction reste sur place : une caisse entamée se consomme sur le site.
-const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes', 'carrosses', 'chalands'];
+const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes', 'carrosses', 'chalands', 'pièces'];
 // Contenants (12 décembre 2026) : dans quoi chaque bien voyage ; ils décident des modes possibles. kg : poids d'un contenant ;
 // porte : un porteur le prend (25 kg au plus) ; wagon : couvert, plat, ouvert ou bestiaux. Les unités et les prix du jeu ne changent pas.
 const PORTER_LOAD_KG = 25;
@@ -206,6 +206,7 @@ const CONTAINERS = {
   cattle: { name: 'sur pied', kg: 300, wagon: 'bestiaux', walks: true },
   carriage: { name: 'carrosse', kg: 350, wagon: 'plat' },
   rails: { name: 'botte de rails', kg: 200, wagon: 'plat' },
+  machines: { name: 'pièce détachée', kg: 100, wagon: 'plat' },
 };
 const portable = g => !!CONTAINERS[g] && !CONTAINERS[g].walks && CONTAINERS[g].kg <= PORTER_LOAD_KG;
 // Marché du transport (12 décembre 2026) : un seul pool d'ordres, servi par classe de priorité quand les charrettes manquent ;

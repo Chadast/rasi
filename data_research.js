@@ -288,6 +288,16 @@ const TECH_EQUIP = {
   fruitStripper: 184, fruitDigester: 53, settlingTanks: 122, ashLye: 1, moldedSoap: 3,
 };
 for (const k in TECHS) TECHS[k].equip = TECH_EQUIP[k] ?? 0;
+// L'équipement des améliorations (12 décembre 2026) : une amélioration qui ajoute des machines les commande aux Ateliers et Chantiers (bien
+// « machines », une pièce par caisse d'équipement) ; les autres gardent les caisses d'outils de la forge. L'entretien se fait en outils.
+const MACHINE_TECHS = ['logWinches', 'lightRail', 'frameSaw', 'metalKilns', 'retorts', 'winches', 'quarryRails', 'quarryCranes', 'clayRails', 'clayMill',
+  'pugMill', 'brickPress', 'mineRails', 'mineDrainage', 'bellows', 'mannerBlast', 'tiltHammer', 'hotBlast', 'tiltForge', 'footGrinding', 'plough',
+  'farmTools', 'threshing', 'palmMech', 'screwPress', 'clarifying', 'millPrep', 'millPress', 'fruitStripper', 'fruitDigester', 'settlingTanks',
+  'millIntegrated', 'millComplex', 'soapKettles', 'soapSemi', 'soapMech', 'soapIndustry', 'sailCanoe', 'seaCanoes', 'meatHoists', 'meatLine'];
+const equipGood = k => MACHINE_TECHS.includes(k) ? 'machines' : 'tools';
+// Livrabilité : la pièce la plus lourde de certaines machines (t) ; une charrette porte 0,75 t hors piste, 1,5 t sur piste, 2,25 t sur route ;
+// au-delà, il faut une gare, un port fluvial ou un port de mer dans la case
+const HEAVY_PIECE_T = { retorts: 1.5, clayMill: 1.5, millPress: 2.5, millIntegrated: 4, millComplex: 4, soapMech: 3, soapIndustry: 3 };
 
 // ---------- Arbres de recherche (lot R7) ----------
 // Un arbre est une filière de procédés dont les stades se font dans l'ordre (arbres actifs seulement : ceux de l'archive ChatGPT

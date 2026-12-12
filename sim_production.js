@@ -131,7 +131,7 @@ function nextGrowth(f) {
 function withEquip(f, spec) {
   const s = cloneSpec(spec);
   for (const k of Object.keys(f.techs || {})) {
-    if (equipOf(k) > 0) s.materials.tools = (s.materials.tools || 0) + equipOf(k);
+    if (equipOf(k) > 0) s.materials[equipGood(k)] = (s.materials[equipGood(k)] || 0) + equipOf(k);
     for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) s.materials[g] = (s.materials[g] || 0) + n;
   }
   return s;
