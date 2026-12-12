@@ -759,6 +759,7 @@ function ateliersWeek() {
   for (const a of ateliers()) {
     const need = {}; let room = atelierCapQ(a) * 4;
     for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay)) { const P = ATELIERS.products[o.product], n = Math.min(o.qty - o.done, Math.floor(room / P.Q)); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) need[g] = (need[g] || 0) + n * q; }
+    a.needMonth = a.needMonth || {}; for (const [g, q] of Object.entries(need)) a.needMonth[g] = (a.needMonth[g] || 0) + q / 4; // ce que son carnet demande, semaine après semaine
     for (const id of a.plants || []) { const f = facilityById(id); if (!f || f.ruin) continue; const g = FACILITIES[f.type].output; if (!(need[g] > 0)) continue;
       const onWay = sumQty(state.transports, t => t.atelierMat === a.id && t.good === g) + sumQty(state.inTransit, t => t.atelierMat === a.id && t.good === g);
       const want = need[g] - (a.mat[g] || 0) - onWay, fd = depotById(f.depotId), O = siteOwn(f);
@@ -852,7 +853,7 @@ function atelierDirection(a, wages) {
   }
   // Usines d'intrants : par matière, la consommation du mois, les ruptures et l'écart de prix
   for (const [g, chain] of Object.entries(ATELIERS.chains)) {
-    const cons = a.consMonth[g] || 0, fin = chain[chain.length - 1], def = FACILITIES[fin];
+    const cons = Math.max(a.consMonth[g] || 0, (a.needMonth || {})[g] || 0), fin = chain[chain.length - 1], def = FACILITIES[fin];
     a.stallMonths[g] = (a.stall[g] || 0) >= 2 ? (a.stallMonths[g] || 0) + 1 : 0;
     const own = siteOutputMonth(def, def.start), wagesU = Object.entries(def.start).reduce((t, [q, n]) => t + n * WAGES[q], 0) / Math.max(1e-9, own);
     const inputsU = Object.entries(inputsOf(def)).filter(([gi]) => !chain.includes(Object.keys(FACILITIES).find(t => FACILITIES[t].output === gi))).reduce((t, [gi, per]) => t + per * marketPrice(gi), 0);
@@ -860,7 +861,7 @@ function atelierDirection(a, wages) {
     a.costMonths[g] = marketPrice(g) > ownCost * ATELIERS.costGain[a.profile] ? (a.costMonths[g] || 0) + 1 : 0;
     const has = (a.plants || []).some(id => { const f = facilityById(id); return f && !f.ruin && FACILITIES[f.type].output === g; }) || state.projects.some(p => p.firmId === a.firmId && p.status !== 'done' && chain.includes((PROJECTS[p.type] && PROJECTS[p.type].effect || {}).facility));
     const why = a.stallMonths[g] >= ATELIERS.ruptureMonths[a.profile] ? 'ruptures' : a.costMonths[g] >= ATELIERS.costMonths ? 'coût' : null;
-    a.consMonth[g] = 0; a.stall[g] = 0;
+    a.consMonth[g] = 0; a.stall[g] = 0; if (a.needMonth) a.needMonth[g] = 0;
     if (has || !why || cons < own * ATELIERS.volumeShare) continue;
     // Le site : la source la plus proche de l'Atelier (forêt, gisement) ; toute la chaîne y est bâtie, intégrée ; une forge au port
     const d = depotById(a.depotId), first = PROJECTS[facilityTemplate(chain[0])];
