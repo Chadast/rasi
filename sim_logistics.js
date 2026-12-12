@@ -867,16 +867,21 @@ function transportWeek() {
     if (missing < 1) continue;
     { const z = capSite(), zd = z && depotById(z.depotId);
       const has = g => z && zd ? Math.max(0, Math.min(freeStock(zd, g), Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
-      const n = Math.min(missing, Math.floor(has('carriage') + 1e-9), Math.floor(has('cattle') / CART_REAL.oxPerCart + 1e-9));
+      const own = Math.floor(T.carriages || 0);
+      const n = Math.min(missing, Math.floor(own + has('carriage') + 1e-9), Math.floor(has('cattle') / CART_REAL.oxPerCart + 1e-9));
       if (n >= 1) {
-        const a = publicTake(zd, 'carriage', n), b = publicTake(zd, 'cattle', n * CART_REAL.oxPerCart), paid = a.paid + b.paid;
+        const fromOwn = Math.min(n, own); T.carriages = (T.carriages || 0) - fromOwn; // les carrosses des Ateliers, déjà payés
+        const a = n - fromOwn > 0 ? publicTake(zd, 'carriage', n - fromOwn) : { paid: 0 }, b = publicTake(zd, 'cattle', n * CART_REAL.oxPerCart), paid = a.paid + b.paid;
         T.cash -= paid; T.cum.carts = (T.cum.carts || 0) + paid; plAdd(T, 'capex', paid);
         T.parc.push({ depotId: w.id, n, readyDay: state.day + CART_REAL.trainWeeks * 7 });
         line.assembled = n; missing -= n;
         addLog(`${N.name} : ${fmtP(n)} charrette${n > 1 ? 's' : ''} assemblée${n > 1 ? 's' : ''} au parc pour ${w.name} (carrosses et bœufs : ${fmt(paid)}), en dressage 8 semaines.`);
       }
       // Ce qui manque encore, la centrale d'achat public le demande à la bourse pour le parc
-      state.sntWants.carriage += Math.max(0, missing); state.sntWants.cattle += Math.max(0, missing) * CART_REAL.oxPerCart;
+      const pendingC = (state.orders || []).filter(o => o.client === 'snt' && o.status === 'open').reduce((t, o) => t + o.qty - o.done, 0);
+      state.sntWants.carriage += Math.max(0, missing - Math.floor(T.carriages || 0) - pendingC); state.sntWants.cattle += Math.max(0, missing) * CART_REAL.oxPerCart;
+      // Les carrosses en nombre se commandent aussi aux Ateliers et Chantiers (une commande à la fois)
+      if (missing >= 5 && ateliers().length && !(state.orders || []).some(o => o.client === 'snt' && o.status === 'open')) placeOrder('snt', 'carriage', Math.ceil(missing), 6);
       // Le parc attend 4 semaines ses carrosses et ses bœufs ; au-delà, la Société importe des charrettes complètes (bœufs dressés)
       w.parcWaitWeeks = missing >= 1 ? (w.parcWaitWeeks || 0) + 1 : 0;
       if (missing < 1 || w.parcWaitWeeks < 4) continue;

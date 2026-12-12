@@ -699,8 +699,8 @@ function ateliersInit() {
 const atelierCapQ = a => a.level * ATELIERS.levelQ * a.productivity;            // semaines de Q par semaine
 const atelierUnitCost = (a, k) => { const P = ATELIERS.products[k]; return Object.entries(P.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0) + (P.Q * WAGES.Q + P.N * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity; };
 const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * ATELIERS.products[o.product].Q, 0) / Math.max(1e-9, atelierCapQ(a));
-const orderClient = c => c === 'stf' ? state.stf : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
-const orderClientName = c => c === 'stf' ? RIVER.name : (orderClient(c) || {}).name || c;
+const orderClient = c => c === 'stf' ? state.stf : c === 'snt' ? state.snt : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
+const orderClientName = c => c === 'stf' ? RIVER.name : c === 'snt' ? NATIONAL_TRANSPORT.name : (orderClient(c) || {}).name || c;
 // Une commande publique : l'appel d'offres, le choix, le premier acompte
 function placeOrder(client, product, qty, wantWeeks) {
   ateliersInit();
@@ -722,11 +722,15 @@ function deliverUnit(o) {
   const C = orderClient(o.client);
   if (o.product === 'barge' && C) C.barges = (C.barges || 0) + 1;
   else if (o.product === 'wagon' && C) C.wagons = (C.wagons || 0) + 1;
+  else if (o.product === 'carriage' && C) C.carriages = (C.carriages || 0) + 1; // au parc de la Société des charrettes
 }
 // Chaque semaine : chaque Atelier sert son carnet par date de livraison, achète ses matières, paie ses ouvriers selon son profil
 function ateliersWeek() {
   if (!state.ateliers && state.day >= 0) ateliersInit();
   const zd = capitalDepot(), z = capSite();
+  // Les matières des commandes ouvertes (4 semaines de travail au plus), demandées à la bourse par la centrale d'achat public
+  state.atelierWants = {};
+  for (const a of ateliers()) { let room = atelierCapQ(a) * 4; for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay)) { const P = ATELIERS.products[o.product], n = Math.min(o.qty - o.done, Math.floor(room / P.Q)); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) state.atelierWants[g] = (state.atelierWants[g] || 0) + n * q; } }
   const has = g => z && zd ? Math.max(0, Math.min(freeStock(zd, g), Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
   for (const a of ateliers()) {
     let budget = atelierCapQ(a), usedQ = 0, usedN = 0;
@@ -746,6 +750,11 @@ function ateliersWeek() {
     const fullQ = a.level * ATELIERS.levelQ, fullN = a.level * ATELIERS.levelN;
     a.staffQ = a.profile === 'margin' ? Math.ceil(usedQ / a.productivity) : fullQ;
     a.staffN = a.profile === 'workers' ? fullN : Math.min(fullN, Math.ceil(usedN / a.productivity));
+    // Défense : sous 6 mois de salaires en caisse, même Visiwani ramène ses effectifs à moitié ; caisse vide : deux Q pour garder le savoir
+    const fullWages = (fullQ * WAGES.Q + fullN * WAGES.N) * a.wage;
+    if (a.cash < 0) { a.staffQ = Math.min(a.staffQ, 2); a.staffN = 0; }
+    else if (a.cash < 6 * fullWages) { a.staffQ = Math.min(a.staffQ, Math.ceil(fullQ / 2)); a.staffN = Math.min(a.staffN, Math.ceil(fullN / 2)); }
+    a.staffQ = Math.max(a.staffQ, Math.ceil(usedQ / a.productivity)); a.staffN = Math.max(a.staffN, Math.ceil(usedN / a.productivity));
     const wages = (a.staffQ * WAGES.Q + a.staffN * WAGES.N) * a.wage / WEEKS_PER_MONTH;
     a.cash -= wages; a.cum.wages += wages; toHH('wages', wages);
     a.usedQ = usedQ;
