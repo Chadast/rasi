@@ -1086,3 +1086,10 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Le carrosse** (`GOODS.carriage`, en unités entières) : le corps de la charrette. **La charronnerie** (`FACILITIES.cartwright`, projet `cartwright`, construction libre, ouverte au privé) : un charron et son apprenti font un carrosse par semaine, avec 0,3 t de planches, 20 kg de fer et une caisse d'outils. Le carrosse s'importe aussi.
 - **Le parc à charrettes** (`transportWeek`, `T.parc`) : quand un entrepôt manque de charrettes, la Société des charrettes de Rasi déplace d'abord ses charrettes oisives, puis assemble au parc un carrosse et 2 bœufs par charrette, achetés à la centrale d'achat public (qui les demande à la bourse : `state.sntWants`, `capSpecs`). Les bœufs sont dressés 8 semaines, puis la charrette rejoint son entrepôt.
 - **Le secours** : si le parc attend ses carrosses ou ses bœufs plus de 4 semaines pour un entrepôt, la Société importe des charrettes complètes comme avant.
+
+## Le fleuve (12 décembre 2026, décisions de l'auteur)
+
+- **Port fluvial** (projet `riverPort`, sur une case du fleuve) : un appontement et un entrepôt. Le premier fonde la **Société des transports fluviaux** (`state.stf`, capital de 5 000 apporté par le Trésor, `riverCompany`).
+- **Les chalands** (`RIVER`) : 20 t, 8 bateliers N et un patron Q payés chaque semaine, entretien en planches (20 % de la coque par an), 40 km par jour en descente et 15 en remontée. La compagnie commande ses chalands quand des marchandises ont attendu le fleuve (8 semaines, payés à l'étranger), en gardant un mois de salaires.
+- **Le transport** (`riverTrip`, `transportGoods`) : entre deux ports fluviaux, le fleuve passe avant les charrettes, dans la limite des chalands de la semaine (aller et retour). La position sur le fleuve (`riverOrder`) dit le sens du courant.
+- **Le prix** : au départ celui de la charrette sur le même trajet ; chaque mois, −5 % tant que la demande monte sans que le bénéfice baisse ; +5 % au-delà de 90 % de remplissage ou après deux mois de bénéfice en baisse ; jamais sous le coût d'exploitation d'un voyage.
