@@ -642,7 +642,9 @@ function riverWeek() {
   const perBargeWeek = RIVER.bargeT * 7 / 6, need = Math.ceil(S.waitT / perBargeWeek - 1e-9) - S.ordered.reduce((t, b) => t + b.n, 0);
   const price = GOODS.barge.importPrice, keep = (S.barges + 1) * (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q);
   const n = Math.max(0, Math.min(need, Math.floor((S.cash - keep) / price)));
-  if (n >= 1) { const cost = n * price; S.cash -= cost; S.cum.barges += cost; plAdd(S, 'capex', cost); flow('goldOutState', cost); S.ordered.push({ n, readyDay: state.day + 56 }); addLog(`${RIVER.name} : ${fmtP(n)} chaland${n > 1 ? 's' : ''} commandé${n > 1 ? 's' : ''} (${fmt(cost)}), en service dans 8 semaines.`); }
+  const open = (state.orders || []).some(o => o.client === 'stf' && o.status === 'open');
+  if (n >= 1 && !open && ateliers().length && placeOrder('stf', 'barge', n, 8)) { /* commandés aux Ateliers et Chantiers (12 décembre 2026) */ }
+  else if (n >= 1 && !open && !ateliers().length) { const cost = n * price; S.cash -= cost; S.cum.barges += cost; plAdd(S, 'capex', cost); flow('goldOutState', cost); S.ordered.push({ n, readyDay: state.day + 56 }); addLog(`${RIVER.name} : ${fmtP(n)} chaland${n > 1 ? 's' : ''} commandé${n > 1 ? 's' : ''} (${fmt(cost)}), en service dans 8 semaines.`); }
   S.lastWeek = S.week; S.week = { revenue: 0, wages: 0 };
   // Le prix, chaque mois : baisse de 5 % tant que la demande monte sans que le bénéfice baisse ; remonte si les chalands sont pleins à 90 %
   // ou si le bénéfice baisse deux mois de suite ; jamais sous le coût d'exploitation (riverTrip)
@@ -760,8 +762,10 @@ function railWeek() {
     // La flotte : ce qui a attendu, d'abord des wagons (10 par train), puis une locomotive (deux sur un col)
     if (L.waitT > RAIL.trainT * 0.5 && !L.ordered.length) {
       const sets = Math.max(1, L.pass ? Math.floor(L.locos / 2) : L.locos);
-      if (L.wagons < sets * RAIL.trainT / RAIL.wagonT) railBuy(L, 0, sets * RAIL.trainT / RAIL.wagonT - L.wagons);
-      else railBuy(L, L.pass ? 2 : 1, RAIL.trainT / RAIL.wagonT);
+      const wantW = sets * RAIL.trainT / RAIL.wagonT - L.wagons, openW = (state.orders || []).some(o => o.client === 'rail:' + L.id && o.status === 'open');
+      if (wantW >= 1 && ateliers().length) { if (!openW) placeOrder('rail:' + L.id, 'wagon', wantW, 8); } // les wagons viennent des Ateliers et Chantiers
+      else if (wantW >= 1) railBuy(L, 0, wantW);
+      else railBuy(L, L.pass ? 2 : 1, ateliers().length ? 0 : RAIL.trainT / RAIL.wagonT);
     }
     L.waitT = 0; L.used = {};
     const mi = Math.floor(state.day / 30.44);

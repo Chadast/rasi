@@ -25,6 +25,7 @@ function adminPosts() {
   for (const o of state.offices) if (!o.district) for (const q in OFFICE_TYPES[o.type].staff || {}) add(OFFICE_TYPES[o.type].ministry, q, OFFICE_TYPES[o.type].staff[q]);
   if (immigrationOpen()) for (const q in IMMIGRATION.officeStaff) add('interior', q, IMMIGRATION.officeStaff[q]);
   add('transport', 'N', totalCarts());
+  for (const a of state.ateliers || []) { add('industry', 'Q', a.staffQ || 0); add('industry', 'N', a.staffN || 0); } // les Ateliers et Chantiers
   for (const L of state.railLines || []) { add('transport', 'T', L.locos * RAIL.crew.T); add('transport', 'Q', L.locos * RAIL.crew.Q); add('transport', 'N', L.locos * RAIL.crew.N + Math.ceil(L.km / RAIL.cantonnierKm)); } // équipes des trains et cantonniers
   if (state.stf) { add('transport', 'N', state.stf.barges * RIVER.crew.N); add('transport', 'Q', state.stf.barges * RIVER.crew.Q); } // bateliers et patrons des chalands
   for (const P of allPorts()) { for (const [q, n] of Object.entries(QUAY.staff)) add('transport', q, n * (portQuays(P) - portWild(P))); add('transport', 'N', QUAY.wildStaff.N * portWild(P)); for (const c of quayCats(P)) add('transport', 'N', QUAY_CATS[c].N); } // lot V4-L1 : un chef de quai et douze dockers par quai

@@ -680,3 +680,84 @@ function privateSite(tpl) {
   return state.cells.filter(c => isLandCell(c) && !siteError(tpl, c) && !asked.some(q => q.x === c.x && q.y === c.y))
     .sort((a, b) => Math.min(...ws.map(w => cartDays(cellOf(w), a))) - Math.min(...ws.map(w => cartDays(cellOf(w), b))))[0] || homeCell();
 }
+
+// ================= Les Ateliers et Chantiers (12 décembre 2026) =================
+// Trois conglomérats privés, au port, sur commande : le marché des commandes publiques (ministère de l'Industrie). Un client publie
+// une commande (produit, quantité, délai) ; chaque Atelier répond prix et date d'après son carnet ; le client retient le moins cher
+// qui tient le délai, sinon le plus rapide. Acomptes 30 / 30 / 40 ; 2 % par semaine de retard, payés au client.
+const ateliers = () => state.ateliers || [];
+function ateliersInit() {
+  if (state.ateliers) return;
+  const port = portDepot();
+  state.ateliers = ATELIERS.founders.map(F => ({ id: F.id, name: F.name, origin: F.origin, profile: F.profile, margin: F.margin, wage: F.wage, productivity: F.productivity,
+    cash: ATELIERS.capital, capital: ATELIERS.capital, level: 1, depotId: port && port.id, staffQ: 0, staffN: 0, months: [], cum: { sales: 0, wages: 0, inputs: 0, penalties: 0 } }));
+  state.orders = state.orders || [];
+  const total = ATELIERS.capital * ATELIERS.founders.length;
+  flow('goldIn', total); extIn('investment', total); // l'argent des fondateurs entre dans le pays
+  addLog(`Trois Ateliers et Chantiers s'installent au port, chacun avec ${fmt(ATELIERS.capital)} venus de l'étranger : ${state.ateliers.map(a => `${a.name} (${a.origin})`).join(', ')}.`);
+}
+const atelierCapQ = a => a.level * ATELIERS.levelQ * a.productivity;            // semaines de Q par semaine
+const atelierUnitCost = (a, k) => { const P = ATELIERS.products[k]; return Object.entries(P.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0) + (P.Q * WAGES.Q + P.N * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity; };
+const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * ATELIERS.products[o.product].Q, 0) / Math.max(1e-9, atelierCapQ(a));
+const orderClient = c => c === 'stf' ? state.stf : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
+const orderClientName = c => c === 'stf' ? RIVER.name : (orderClient(c) || {}).name || c;
+// Une commande publique : l'appel d'offres, le choix, le premier acompte
+function placeOrder(client, product, qty, wantWeeks) {
+  ateliersInit();
+  const C = orderClient(client);
+  if (!C || !(qty >= 1)) return null;
+  const bids = ateliers().map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + a.margin), due: state.day + Math.ceil(atelierBacklogWeeks(a) + qty * ATELIERS.products[product].Q / atelierCapQ(a)) * 7 }));
+  const inTime = bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price - y.price);
+  const win = inTime[0] || bids.sort((x, y) => x.due - y.due)[0];
+  const dep = win.price * ATELIERS.deposit[0];
+  if (C.cash < dep) return null;
+  C.cash -= dep; plAdd(C, 'capex', dep); win.a.cash += dep;
+  const o = { id: state.nextId++, client, product, qty, done: 0, price: win.price, paid: dep, dueDay: win.due, atelier: win.a.id, day: state.day, status: 'open', lateWeeks: 0,
+    bids: bids.map(b => ({ a: b.a.id, price: b.price, due: b.due })) };
+  state.orders.push(o);
+  addLog(`Commande publique : ${orderClientName(client)} commande ${fmtP(qty)} ${ATELIERS.products[product].name}${qty > 1 ? 's' : ''} à ${win.a.name} (${fmt(win.price)}, livraison le ${shortDate(win.due)}).`);
+  return o;
+}
+function deliverUnit(o) {
+  const C = orderClient(o.client);
+  if (o.product === 'barge' && C) C.barges = (C.barges || 0) + 1;
+  else if (o.product === 'wagon' && C) C.wagons = (C.wagons || 0) + 1;
+}
+// Chaque semaine : chaque Atelier sert son carnet par date de livraison, achète ses matières, paie ses ouvriers selon son profil
+function ateliersWeek() {
+  if (!state.ateliers && state.day >= 0) ateliersInit();
+  const zd = capitalDepot(), z = capSite();
+  const has = g => z && zd ? Math.max(0, Math.min(freeStock(zd, g), Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
+  for (const a of ateliers()) {
+    let budget = atelierCapQ(a), usedQ = 0, usedN = 0;
+    for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay)) {
+      const P = ATELIERS.products[o.product];
+      while (o.done < o.qty && budget >= P.Q - 1e-9 && Object.entries(P.materials).every(([g, q]) => has(g) >= q - 1e-9)) {
+        for (const [g, q] of Object.entries(P.materials)) { const r = publicTake(zd, g, q); a.cash -= r.paid; a.cum.inputs += r.paid; gflow(g, 'state', r.got); }
+        budget -= P.Q; usedQ += P.Q; usedN += P.N; o.done++; deliverUnit(o);
+        const C = orderClient(o.client), pay = k => { const v = o.price * ATELIERS.deposit[k]; if (C) { C.cash -= v; plAdd(C, 'capex', v); } a.cash += v; a.cum.sales += v; o.paid += v; };
+        if (o.done * 2 >= o.qty && !o.half) { o.half = true; pay(1); }
+        if (o.done >= o.qty) { pay(2); o.status = 'done'; o.doneDay = state.day; addLog(`${a.name} a livré ${fmtP(o.qty)} ${P.name}${o.qty > 1 ? 's' : ''} à ${orderClientName(o.client)}.`); }
+      }
+      // Retard : au-delà d'une semaine après la date promise, 2 % de la commande par semaine, payés au client
+      if (o.status === 'open' && state.day > o.dueDay + 7) { const C = orderClient(o.client), v = o.price * ATELIERS.penaltyWeek; o.lateWeeks++; a.cash -= v; a.cum.penalties += v; if (C) { C.cash += v; plAdd(C, 'penaltiesIn', v); } }
+    }
+    // Les ouvriers : Visiwani garde tout son monde et paie 10 % de plus ; Irin garde ses Q ; Bahari ne paie que le travail fait
+    const fullQ = a.level * ATELIERS.levelQ, fullN = a.level * ATELIERS.levelN;
+    a.staffQ = a.profile === 'margin' ? Math.ceil(usedQ / a.productivity) : fullQ;
+    a.staffN = a.profile === 'workers' ? fullN : Math.min(fullN, Math.ceil(usedN / a.productivity));
+    const wages = (a.staffQ * WAGES.Q + a.staffN * WAGES.N) * a.wage / WEEKS_PER_MONTH;
+    a.cash -= wages; a.cum.wages += wages; toHH('wages', wages);
+    a.usedQ = usedQ;
+    // La direction, chaque mois : un niveau de plus quand le carnet dépasse 3 mois et que la caisse le permet (le chantier est payé aux
+    // gens du bâtiment en attendant les sociétés de BTP)
+    const mi = Math.floor(state.day / 30.44);
+    if (mi !== a.monthIdx) {
+      a.monthIdx = mi;
+      if (atelierBacklogWeeks(a) > ATELIERS.backlogWeeksToGrow && a.level < ATELIERS.maxLevel && a.cash > ATELIERS.levelCost + wages * WEEKS_PER_MONTH) {
+        a.cash -= ATELIERS.levelCost; toHH('profits', ATELIERS.levelCost, 'services'); a.level++;
+        addLog(`${a.name} s'agrandit (niveau ${fmt(a.level)}) : son carnet dépasse trois mois.`);
+      }
+    }
+  }
+}

@@ -804,7 +804,7 @@ const AUDIT_STEPS = {
   openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', districtsWeek: 'Districts (relevé du mois, mensualités)', districtLoansWeek: 'Districts (emprunts à l’épargne)', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
   immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', merchantsWeek: 'Commerçants (places, réassort)', landWeek: 'Espace (forêt, poisson, terres)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
   roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', bourseWeek: 'Bourse de district (avances aux entreprises publiques et aux centrales)', centralesWeek: 'Centrales de la bourse (livraisons, remboursements)', logistics: 'Logistique, importations et exportations',
-  transportGoods: 'Charroi et cabotage', transportWeek: 'Société des charrettes de Rasi (salaires, charrettes)', riverWeek: 'Transports fluviaux (bateliers, chalands)', railWeek: 'Chemins de fer (équipes, charbon, matériel)', produce: 'Production (salaires, intrants, charroi des entreprises)',
+  transportGoods: 'Charroi et cabotage', transportWeek: 'Société des charrettes de Rasi (salaires, charrettes)', riverWeek: 'Transports fluviaux (bateliers, chalands)', railWeek: 'Chemins de fer (équipes, charbon, matériel)', ateliersWeek: 'Ateliers et Chantiers', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
   housingWeek: 'Logement (achats de bois par les ménages, abris du quai)',
   adminWeek: 'Achats de l’administration (biens de consommation et bois scié)',
@@ -959,6 +959,7 @@ function moneyAccounts() {
     enterprises: Object.values(state.enterprises).reduce((t, e) => t + e.cash, 0),
     snd: state.snd.cash,
     snt: state.snt ? state.snt.cash : 0,
+    ateliers: (state.ateliers || []).reduce((t, a) => t + a.cash, 0),
     carriers: (state.stf ? state.stf.cash : 0) + (state.railLines || []).reduce((t, L) => t + L.cash, 0), // 12 décembre 2026 : la compagnie du fleuve (puis celles du rail)
     firms: (state.firms || []).reduce((t, x) => t + x.cash, 0),
     traders: ((state.traders || {}).cash || 0) + (state.merchants || []).reduce((t, x) => t + x.cash, 0)
@@ -969,7 +970,7 @@ function moneyAccounts() {
     centrales: centralCash(), // lot V4A-1c : les caisses des centrales de la bourse
   };
 }
-const MONEY_LABELS = { treasury: 'Trésor', enterprises: 'Entreprises publiques', snd: DISTRIBUTION.name, snt: NATIONAL_TRANSPORT.name, carriers: 'Fleuve et rail', firms: 'Sociétés privées', traders: 'Commerçants',
+const MONEY_LABELS = { treasury: 'Trésor', enterprises: 'Entreprises publiques', snd: DISTRIBUTION.name, snt: NATIONAL_TRANSPORT.name, carriers: 'Fleuve et rail', ateliers: 'Ateliers et Chantiers', firms: 'Sociétés privées', traders: 'Commerçants',
   households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts', centrales: 'Centrales de la bourse' };
 const moneyTotal = () => Object.values(moneyAccounts()).reduce((t, v) => t + v, 0);
 // Ce que le Trésor a déjà engagé ou gagné dans la semaine sans l'avoir encore payé ou encaissé (réglé au paiement de la semaine)

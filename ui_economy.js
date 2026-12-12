@@ -286,8 +286,19 @@ function sitesKpis(m) {
   const stopped = sites.filter(f => !(f.lastOutput > 1e-9)).length;
   return [['Sites', fmt(sites.length)], ['Ouvriers', fmtP(workers)], ['Production / mois', fmt(value)], ['Sites à l’arrêt', fmt(stopped), stopped ? 'neg' : '']];
 }
+// Le marché des commandes publiques (12 décembre 2026) : les Ateliers et Chantiers, leurs carnets, les commandes ouvertes
+function ateliersHtml() {
+  if (!ateliers().length) return '';
+  const PROF = { workers: 'les travailleurs d’abord', margin: 'la marge d’abord', productivity: 'la productivité d’abord' };
+  let h = '<h4>Ateliers et Chantiers : commandes publiques</h4><table class="grid"><tr><th>Atelier</th><th>Fondateur</th><th>Niveau</th><th>Caisse</th><th>Carnet</th><th>Ouvriers Q / N</th></tr>';
+  h += ateliers().map(a => `<tr><td>${a.name}</td><td>${a.origin} : ${PROF[a.profile]}</td><td>${fmt(a.level)}</td><td class="${a.cash < 0 ? 'warn' : ''}">${fmt(a.cash)}</td><td>${fmt(atelierBacklogWeeks(a))} sem.</td><td>${fmtP(a.staffQ || 0)} / ${fmtP(a.staffN || 0)}</td></tr>`).join('') + '</table>';
+  const open = (state.orders || []).filter(o => o.status === 'open' || state.day - (o.doneDay || 0) < 60).slice(-8);
+  if (open.length) h += '<table class="grid"><tr><th>Client</th><th>Commande</th><th>Atelier</th><th>Prix</th><th>Livré</th><th>Date promise</th></tr>'
+    + open.map(o => `<tr><td>${orderClientName(o.client)}</td><td>${fmtP(o.qty)} ${ATELIERS.products[o.product].name}${o.qty > 1 ? 's' : ''}</td><td>${(ateliers().find(a => a.id === o.atelier) || {}).name || ''}</td><td>${fmt(o.price)}</td><td>${fmtP(o.done)} / ${fmtP(o.qty)}</td><td class="${o.lateWeeks ? 'warn' : ''}">${shortDate(o.dueDay)}${o.lateWeeks ? ` · ${fmt(o.lateWeeks)} sem. de retard` : ''}</td></tr>`).join('') + '</table>';
+  return h;
+}
 function industrySummary() {
-  return kpis(sitesKpis('industry')) + `<p>Production, consommation et stock de leurs biens : ${goBtn('Bilan par bien', 'economy', 'Production et coûts', 'Bilan par bien')} · ce que coûte chaque produit : ${goBtn('Structure des coûts', 'economy', 'Production et coûts', 'Structure des coûts')}</p>`;
+  return ateliersHtml() + kpis(sitesKpis('industry')) + `<p>Production, consommation et stock de leurs biens : ${goBtn('Bilan par bien', 'economy', 'Production et coûts', 'Bilan par bien')} · ce que coûte chaque produit : ${goBtn('Structure des coûts', 'economy', 'Production et coûts', 'Structure des coûts')}</p>`;
 }
 function minesSummary() {
   const P = prospectState();

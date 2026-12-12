@@ -265,6 +265,23 @@ const SITE_BUFFER = { months: 3, types: ['logging', 'quarry', 'ironMine', 'clayP
 // Recapitaliser une entreprise publique (8 décembre 2026, demande de l'auteur) : le joueur apporte ce montant du Trésor, d'un clic, à une
 // entreprise tombée sans caisse (elle ne peut plus acheter ses intrants ni payer ses ouvriers et ne s'en relève pas seule)
 const ENT_RECAP = 5000;
+// Les Ateliers et Chantiers (12 décembre 2026) : trois conglomérats privés fondés en 1860 au port par des hommes d'affaires immigrés, avec leur
+// argent (apport de capital de l'étranger) ; sur commande, sans recette fixe : chaque produit dit ses matières et ses semaines de travail.
+// profile : workers (Visiwani : paie 10 % de plus, garde ses ouvriers, marge faible), margin (Bahari : marge haute, ne paie que le travail fait),
+// productivity (Irin : 25 % plus productif, garde ses Q)
+const ATELIERS = {
+  capital: 40000, levelQ: 10, levelN: 10, maxLevel: 5, levelCost: 20000, backlogWeeksToGrow: 13, deposit: [0.3, 0.3, 0.4], penaltyWeek: 0.02,
+  founders: [
+    { id: 'visiwani', name: 'Ateliers et Chantiers Mwinyi', origin: 'Visiwani', profile: 'workers', margin: 0.05, wage: 1.1, productivity: 1 },
+    { id: 'bahari', name: 'Ateliers et Chantiers de la Baie', origin: 'Bahari', profile: 'margin', margin: 0.25, wage: 1, productivity: 1 },
+    { id: 'irin', name: 'Ateliers et Chantiers d’Irin', origin: 'Irin', profile: 'productivity', margin: 0.12, wage: 1, productivity: 1.25 },
+  ],
+  products: {
+    barge: { name: 'chaland', materials: { sawnWood: 4, iron: 0.2, tools: 3 }, Q: 8, N: 4 },
+    wagon: { name: 'wagon', materials: { sawnWood: 1.5, iron: 0.5, tools: 2 }, Q: 2, N: 2 },
+    carriage: { name: 'carrosse', materials: { sawnWood: 0.3, iron: 0.02, tools: 1 }, Q: 0.5, N: 0.5 },
+  },
+};
 const ENT_CAP = {
   mode: 'absolute',           // mode par défaut : 'absolute', 'publicShare' ou 'gdpShare'
   absolute: 20000,            // valeur absolue, par an

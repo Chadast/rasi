@@ -132,7 +132,8 @@ function tick() {
     ['transportGoods', transportGoods],   //    les charrettes partent
     ['transportWeek', transportWeek],     //    société de transport : charretiers, achats de charrettes
     ['riverWeek', riverWeek],
-    ['railWeek', railWeek],               //    12 décembre 2026 : les compagnies de chemin de fer             //    12 décembre 2026 : la compagnie du fleuve (bateliers, chalands, prix)
+    ['railWeek', railWeek],
+    ['ateliersWeek', ateliersWeek],       //    12 décembre 2026 : les Ateliers et Chantiers (commandes publiques)               //    12 décembre 2026 : les compagnies de chemin de fer             //    12 décembre 2026 : la compagnie du fleuve (bateliers, chalands, prix)
     ['produce', produce],                 // 5. production locale et prospections
     ['domesticPricesWeek', domesticPricesWeek], // prix intérieurs : l'offre locale face à la demande intérieure
     ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
