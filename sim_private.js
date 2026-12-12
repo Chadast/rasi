@@ -700,18 +700,22 @@ const atelierCapQ = a => a.level * ATELIERS.levelQ * a.productivity;            
 const atelierUnitCost = (a, k) => { const P = ATELIERS.products[k]; return Object.entries(P.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0) + (P.Q * WAGES.Q + P.N * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity; };
 const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * ATELIERS.products[o.product].Q, 0) / Math.max(1e-9, atelierCapQ(a));
 const orderClient = c => c === 'stf' ? state.stf : c === 'snt' ? state.snt : c === 'snd' ? state.snd : c && c.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === c) : null;
-const orderClientName = c => c === 'stf' ? RIVER.name : c === 'snt' ? NATIONAL_TRANSPORT.name : c === 'snd' ? DISTRIBUTION.name : (orderClient(c) || {}).name || c;
+// Un chantier est client par son propriétaire (État, district, société, entreprise publique) : il paie comme ses matériaux (payProject)
+const orderProject = c => c && c.startsWith && c.startsWith('proj:') ? projectById(+c.slice(5)) : null;
+function clientPay(c, v) { const p = orderProject(c); if (p) { payProject(p, v); p.spent = (p.spent || 0) + v; return; } const C = orderClient(c); if (C) { C.cash -= v; plAdd(C, 'capex', v); } }
+function clientReceive(c, v) { const p = orderProject(c); if (p) { refundProject(p, v); return; } const C = orderClient(c); if (C) { C.cash += v; plAdd(C, 'penaltiesIn', v); } }
+const orderClientName = c => orderProject(c) ? 'Chantier ' + orderProject(c).name : c === 'stf' ? RIVER.name : c === 'snt' ? NATIONAL_TRANSPORT.name : c === 'snd' ? DISTRIBUTION.name : (orderClient(c) || {}).name || c;
 // Une commande publique : l'appel d'offres, le choix, le premier acompte
 function placeOrder(client, product, qty, wantWeeks) {
   ateliersInit();
-  const C = orderClient(client);
-  if (!C || !(qty >= 1)) return null;
+  const C = orderClient(client), Pj = orderProject(client);
+  if ((!C && !Pj) || !(qty >= 1)) return null;
   const bids = ateliers().map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + a.margin), due: state.day + Math.ceil(atelierBacklogWeeks(a) + qty * ATELIERS.products[product].Q / atelierCapQ(a)) * 7 }));
   const inTime = bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price - y.price);
   const win = inTime[0] || bids.sort((x, y) => x.due - y.due)[0];
   const dep = win.price * ATELIERS.deposit[0];
-  if (C.cash < dep) return null;
-  C.cash -= dep; plAdd(C, 'capex', dep); win.a.cash += dep;
+  if (C && C.cash < dep) return null;
+  clientPay(client, dep); win.a.cash += dep;
   const o = { id: state.nextId++, client, product, qty, done: 0, price: win.price, paid: dep, dueDay: win.due, atelier: win.a.id, day: state.day, status: 'open', lateWeeks: 0,
     bids: bids.map(b => ({ a: b.a.id, price: b.price, due: b.due })) };
   state.orders.push(o);
@@ -723,6 +727,13 @@ function deliverUnit(o) {
   if (o.product === 'barge' && C) C.barges = (C.barges || 0) + 1;
   else if (o.product === 'wagon' && C) C.wagons = (C.wagons || 0) + 1;
   else if (o.product === 'carriage' && C) C.carriages = (C.carriages || 0) + 1; // au parc de la Société des charrettes
+  else if (o.product === 'machines' && orderProject(o.client)) {
+    const p = orderProject(o.client), a = ateliers().find(x => x.id === o.atelier), from = depotById(a && a.depotId) || portDepot(), to = depotById(p.depotId);
+    const z = chantierSiteOf(p);
+    if (z) { sitePaid(z).machines = (sitePaid(z).machines || 0) + 1; sitePaidCost(z).machines = (sitePaidCost(z).machines || 0) + o.price / o.qty; }
+    if (to && to.id !== from.id) state.transports.push({ id: state.nextId++, good: 'machines', qty: 1, total: 1, from: from.id, to: to.id, project: p.id, facility: null, siteTo: z ? z.id : null, atelierPays: a && a.id, blocked: null }), from.stock.machines = (from.stock.machines || 0) + 1;
+    else if (to) to.stock.machines = (to.stock.machines || 0) + 1;
+  }
   else if (o.product === 'machines') { const d = depotById((ateliers().find(a => a.id === o.atelier) || {}).depotId) || portDepot(); d.stock.machines = (d.stock.machines || 0) + 1; sndReceive('machines', 1, o.price / o.qty); } // à la Société, qui les vend aux chantiers
 }
 // Chaque semaine : chaque Atelier sert son carnet par date de livraison, achète ses matières, paie ses ouvriers selon son profil
@@ -743,12 +754,12 @@ function ateliersWeek() {
       while (o.done < o.qty && budget >= P.Q - 1e-9 && Object.entries(P.materials).every(([g, q]) => has(g) >= q - 1e-9)) {
         for (const [g, q] of Object.entries(P.materials)) { const r = take(g, q); a.cash -= r.paid; a.cum.inputs += r.paid; gflow(g, 'state', r.got); }
         budget -= P.Q; usedQ += P.Q; usedN += P.N; o.done++; deliverUnit(o);
-        const C = orderClient(o.client), pay = k => { const v = o.price * ATELIERS.deposit[k]; if (C) { C.cash -= v; plAdd(C, 'capex', v); } a.cash += v; a.cum.sales += v; o.paid += v; };
+        const pay = k => { const v = o.price * ATELIERS.deposit[k]; clientPay(o.client, v); a.cash += v; a.cum.sales += v; o.paid += v; };
         if (o.done * 2 >= o.qty && !o.half) { o.half = true; pay(1); }
         if (o.done >= o.qty) { pay(2); o.status = 'done'; o.doneDay = state.day; addLog(`${a.name} a livré ${fmtP(o.qty)} ${P.name}${o.qty > 1 ? 's' : ''} à ${orderClientName(o.client)}.`); }
       }
       // Retard : au-delà d'une semaine après la date promise, 2 % de la commande par semaine, payés au client
-      if (o.status === 'open' && state.day > o.dueDay + 7) { const C = orderClient(o.client), v = o.price * ATELIERS.penaltyWeek; o.lateWeeks++; a.cash -= v; a.cum.penalties += v; if (C) { C.cash += v; plAdd(C, 'penaltiesIn', v); } }
+      if (o.status === 'open' && state.day > o.dueDay + 7) { const v = o.price * ATELIERS.penaltyWeek; o.lateWeeks++; a.cash -= v; a.cum.penalties += v; clientReceive(o.client, v); }
     }
     // Les ouvriers, de façon réaliste (12 décembre 2026, demande de l'auteur) : on n'embauche que pour les commandes ; puis chacun selon son profil.
     // Bahari ne garde que le travail fait. Irin garde ses Q formés (la moitié d'un hall), qu'il ne retrouverait pas. Visiwani garde tout le monde

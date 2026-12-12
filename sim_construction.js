@@ -359,6 +359,7 @@ function addTransport(good, qty, from, to, project = null, facility = null) {
 function launchProject(p, promote = false) {
   const tplL = PROJECTS[p.type];
   placeStone(p); // briques pour un bâtiment, calcaire pour une infrastructure
+  { const e = projectDeliveryError(p); if (e) return e; } // livrabilité des machines lourdes (12 décembre 2026)
   if (!selfBuilt(p) && p.type !== 'segment' && p.ministry) {
     if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${bureauName(p.ministry)} n’existe pas encore : bâtir d’abord ${PROJECTS[hqType(p.ministry)].name.toLowerCase()}.`;
   }

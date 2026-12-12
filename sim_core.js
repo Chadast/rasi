@@ -113,6 +113,7 @@ function tick() {
     ['trainingWeek', trainingWeek],       //    lot R6 : formations finies (des N deviennent Q), coût de l'année
     ['defenseWeek', defenseWeek],         //    lot R13a : besoins de la Défense, plafond d'effectifs, recrutement de ses corps
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
+    ['localEmployment', localEmployment], //    12 décembre 2026 : l'emploi et le chômage par case
     ['defenseAssign', defenseAssign],     //    lot R13a : agents présents de chaque corps, répartis selon les rangs
     ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
     ['worksCapWeek', worksCapWeek],       //    plafond annuel des Travaux publics : exercice, suspensions et reprises

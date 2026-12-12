@@ -300,6 +300,7 @@ function cellHtml(c) {
   const town = townAt(c);
   if (town) html += `<h3>${town.name}</h3><table>${row('Fondé le', shortDate(town.day))}${row('Lots', fmt(town.housing))}${row('Places bâties', fmt(placesAt(c)))}${row('Habitants', fmtP(c.pop))}</table>` + note('Bourg officiel : les ouvriers des chantiers proches y logent, sans camp ; les ménages y bâtissent leurs places sur les lots tracés.');
   else if (c.pop > 0 && isLandCell(c)) html += `<p>Logement : ${fmt(placesAt(c))} places bâties pour ${fmtP(c.pop)} habitants (${fmt(lotsAt(c))} lots)${statePresent(c) ? '' : ' — l’État n’est pas présent : les ménages n’y bâtissent pas'}.</p>`;
+  if (c.pop > 0 && c.actives !== undefined) html += `<p>Emploi : ${fmtP(c.jobs || 0)} postes dans la case, ${fmtP(c.actives)} actifs, ${fmtP(c.unemployed || 0)} chômeurs</p>`;
   return html;
 }
 

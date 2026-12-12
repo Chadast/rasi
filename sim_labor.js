@@ -342,3 +342,30 @@ function priceDropAlerts() {
 }
 // Le relevé du prix intérieur d'il y a un an (courbe mensuelle)
 function priceYearAgo(g) { const H = state.priceHist || []; const r = H.length >= 13 ? H[H.length - 13] : null; return r && r.p[g] ? r : null; }
+
+// ---------- L'emploi par case (12 décembre 2026, demande de l'auteur) ----------
+// Chaque semaine, les postes de chaque case (sites, chantiers, Ateliers, charretiers de ses entrepôts) sont pris d'abord par ses habitants
+// actifs, puis par ceux des huit cases voisines ; ce qui reste d'actifs est le chômage de la case, ramené au chômage du pays
+// (c.jobs, c.actives, c.unemployed). Les porteurs viennent de là.
+function localEmployment() {
+  const cells = state.cells, jobs = new Map(), key = (x, y) => x + ',' + y, addJ = (x, y, n) => { if (n > 0) jobs.set(key(x, y), (jobs.get(key(x, y)) || 0) + n); };
+  for (const f of state.facilities) if (!f.ruin) addJ(f.x, f.y, Object.values(f.workers || {}).reduce((t, n) => t + n, 0));
+  for (const p of state.projects) if (p.status === 'active') addJ(p.x, p.y, Object.values(p.workers || {}).reduce((t, n) => t + n, 0));
+  for (const a of state.ateliers || []) { const d = depotById(a.depotId); if (d) addJ(d.x, d.y, (a.staffQ || 0) + (a.staffN || 0)); }
+  for (const w of warehouses()) addJ(w.x, w.y, Math.ceil(w.cartsUsed || 0));
+  const U = Object.values((state.hh && state.hh.groups) || {}).reduce((t, x) => t + Math.max(0, x.unemployed || 0), 0);
+  const popAll = cells.reduce((t, c) => t + (c.pop || 0), 0), E = [...jobs.values()].reduce((t, n) => t + n, 0);
+  const rate = popAll > 0 ? Math.min(1, (E + U) / popAll) : 0;
+  const free = new Map();
+  for (const c of cells) if (c.pop > 0) free.set(key(c.x, c.y), c.pop * rate);
+  for (const [k, n] of jobs) {
+    const [x, y] = k.split(',').map(Number); let need = n;
+    const own = free.get(k) || 0, t0 = Math.min(own, need); free.set(k, own - t0); need -= t0;
+    if (need > 0) { const nb = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && free.get(key(x + dx, y + dy)) > 0) nb.push(key(x + dx, y + dy));
+      const avail = nb.reduce((t, kk) => t + free.get(kk), 0), take = Math.min(need, avail);
+      for (const kk of nb) free.set(kk, free.get(kk) - take * free.get(kk) / Math.max(1e-9, avail)); }
+  }
+  const rawU = [...free.values()].reduce((t, v) => t + Math.max(0, v), 0), scale = rawU > 0 ? U / rawU : 0;
+  for (const c of cells) { const k = key(c.x, c.y); c.jobs = Math.round(jobs.get(k) || 0); c.actives = Math.round((c.pop || 0) * rate); c.unemployed = Math.floor(Math.max(0, free.get(k) || 0) * scale); }
+}
+

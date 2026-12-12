@@ -328,6 +328,16 @@ function cellHeavyCap(c) {
   if (state.depots.some(d => d.x === c.x && d.y === c.y && (d.lineId || d.riverPort)) || allPorts().some(P => { const d = depotById(P.depotId); return d && d.x === c.x && d.y === c.y; })) return Infinity;
   return c.paved ? CART_SURFACE.paved.load : c.road ? CART_SURFACE.track.load : CART_SURFACE.offroad.load;
 }
+// Livrabilité de tout chantier (12 décembre 2026) : la pièce la plus lourde des machines qu'il attend (site neuf au standard du pays,
+// agrandissement d'un site et ses améliorations, modernisation) doit pouvoir arriver dans sa case
+function projectDeliveryError(p) {
+  if (!(p.materials && p.materials.machines > 0)) return null;
+  const f = p.facilityId ? facilityById(p.facilityId) : null, tpl = PROJECTS[p.type], type = f ? f.type : tpl && tpl.effect && tpl.effect.facility;
+  const keys = p.techKey ? [p.techKey] : f ? Object.keys(f.techs || {}) : type ? standardTechs(type) : [];
+  const k = keys.filter(x => HEAVY_PIECE_T[x]).sort((a, b) => HEAVY_PIECE_T[b] - HEAVY_PIECE_T[a])[0], c = cellAt(p.x, p.y);
+  if (!k || !c || HEAVY_PIECE_T[k] <= cellHeavyCap(c) + 1e-9) return null;
+  return `L’équipement de « ${TECHS[k].name} » a une pièce de ${fmt(HEAVY_PIECE_T[k])} t : ${cellName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut une route empierrée${HEAVY_PIECE_T[k] > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
+}
 function deliveryError(f, k) {
   const t = HEAVY_PIECE_T[k], c = cellOf(f);
   if (!t || !c || t <= cellHeavyCap(c) + 1e-9) return null;

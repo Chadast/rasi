@@ -391,7 +391,7 @@ function logistics() {
     // Petite commande : inutile si une cargaison apporte déjà ce bien ; sinon on la passe (sans elle, le chantier attendrait)
     if (qty * GOODS[g].importPrice < LOGISTICS.minImportValue && state.ships.some(x => x.good === g && x.owner !== 'private' && !commissionShip(x) && !x.license)) continue;
     // Les machines des améliorations : la Société les commande aux Ateliers et Chantiers du pays plutôt que de les importer (12 décembre 2026)
-    if (g === 'machines' && ateliers().length) { const open = (state.orders || []).filter(o => o.client === 'snd' && o.status === 'open').reduce((t, o) => t + o.qty - o.done, 0); const n = Math.ceil(qty - open); if (n >= 1) placeOrder('snd', 'machines', n, 8); continue; }
+    if (g === 'machines') { state.importBlocked[g] = 'les machines se commandent aux Ateliers et Chantiers, par appel d’offres des chantiers'; continue; }
     if (regimeOf(g) === 'closed') { state.importBlocked[g] = 'importation fermée (politique commerciale, Commerce)'; continue; }
     if (qty > capLeft(g)) { qty = Math.floor(capLeft(g)); if (qty < 1) { state.importBlocked[g] = `plafond d’importation du mois atteint (${fmt(policyOf(g).cap || 0)} pour ${TRADE_FAMILIES[familyOf(g)].name.toLowerCase()}, politique commerciale)`; continue; } }
     const err = placeImport(g, qty, true, 'snd', r, null, toPort);
@@ -690,6 +690,7 @@ function openRailLine(p) {
     d.lineId = L.id; d.station = true; L.stations.push(d.id);
   }
   (state.railLines = state.railLines || []).push(L);
+  { const cap = capitalDepot(), st = L.stations.map(depotById); L.fuelStation = (cap ? st.sort((a, b) => Math.hypot(a.x - cap.x, a.y - cap.y) - Math.hypot(b.x - cap.x, b.y - cap.y))[0] : st[0]).id; }
   railBuy(L, 1, 10);
   addLog(`${L.name} ouverte : ${fmt(L.km)} km, ${L.stations.length} gares${L.pass ? ', en double locomotive (elle passe un col)' : ''} ; une locomotive et 10 wagons commandés.`);
   afterMapChange();
@@ -710,7 +711,7 @@ function railCapWeek(L, noFuel = false) {
   if (sets < 1 || L.wagons < 1) return 0;
   const oneWayDays = Math.max(0.5, (L.km / RAIL.kmh + L.stations.length * RAIL.stopHours) / RAIL.hoursPerDay);
   let trains = sets * 7 / (2 * oneWayDays + 0.5);
-  // Un train ne part qu'avec son charbon chargé : la compagnie en garde aux deux bouts de la ligne (L.fuelT)
+  // Un train ne part qu'avec son charbon chargé : la compagnie garde son charbon à la gare du bout sud, la plus proche de la capitale (L.fuelStation)
   if (!noFuel && L.fuelT !== undefined) trains = Math.min(trains, (L.fuelT || 0) / Math.max(1e-9, railFuelTrip(L)));
   return trains * Math.min(RAIL.trainT, Math.floor(L.wagons / sets) * RAIL.wagonT);
 }
@@ -763,7 +764,7 @@ function railWeek() {
     const wages = (L.locos * crewMonth + L.km / RAIL.cantonnierKm * WAGES.N) / WEEKS_PER_MONTH;
     L.cash -= wages; L.cur.cost += wages; toHH('wages', wages); plAdd(L, 'wages', wages);
     // Le charbon des trains qui ont roulé, et l'entretien de la voie : achetés à la centrale d'achat public
-    // Le charbon brûlé par les trains partis, puis le stock des deux bouts refait (deux semaines de trains à pleine charge) ; l'entretien de la voie
+    // Le charbon brûlé par les trains partis, puis le stock de la gare de la capitale refait (deux semaines de trains à pleine charge) ; l'entretien de la voie
     const usedT = Object.values(L.used).reduce((t, v) => Math.max(t, v), 0), trips = Math.ceil(usedT / RAIL.trainT - 1e-9);
     L.fuelT = Math.max(0, (L.fuelT || 0) - trips * railFuelTrip(L));
     const zd = capitalDepot(), z = capSite();
@@ -1204,6 +1205,12 @@ function unloadAt(P) {
   P.lastUnloadedT = cap0 - cap - Object.values(catLeft).reduce((t, x) => t + x, 0);
 }
 
+// Qui paie le transport d'un ordre sans contrat : un Atelier (ses livraisons), une centrale (sa caisse), sinon la Société de distribution
+function payOrderFee(o, fee) {
+  const A = o.atelierPays ? ateliers().find(a => a.id === o.atelierPays) : null;
+  if (A) { A.cash -= fee; A.cum.transport = (A.cum.transport || 0) + fee; return; }
+  if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else { state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); }
+}
 // Marché du transport (12 décembre 2026) : la classe de priorité d'un ordre (1 à 7, TRANSPORT_CLASSES) ; 0 s'il relève de l'ordre public de priorité
 function transportClass(o) {
   const dest = o.siteTo ? siteById(o.siteTo) : o.facility ? facilityById(o.facility) : null;
@@ -1239,9 +1246,8 @@ function transportGoods() {
   const short = new Set(), waiting = {}, waitingT = {};
   // Les porteurs : des chômeurs qui portent à la journée (un emploi passe avant) ; leur nombre est compté sur tout le pays
   // Localisés (12 décembre 2026) : les chômeurs d'une case et de ses voisines, d'après leur population et le chômage du pays
-  const unemployedAll = Object.values((state.hh && state.hh.groups) || {}).reduce((t, x) => t + Math.max(0, x.unemployed || 0), 0);
-  const popAll = state.cells.reduce((t, c) => t + (c.pop || 0), 0), uRate = popAll > 0 ? unemployedAll / popAll : 0;
-  const portersLeft = new Map(), portersAt = c => { const k = c.x + ',' + c.y; if (!portersLeft.has(k)) { let pop = 0; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const n = inMap(c.x + dx, c.y + dy) && cellAt(c.x + dx, c.y + dy); if (n) pop += n.pop || 0; } portersLeft.set(k, Math.floor(pop * uRate)); } return portersLeft.get(k); };
+  // Les chômeurs de la case de départ et de ses voisines (emploi par case : localEmployment, sim_labor.js), une fois par semaine
+  const portersLeft = new Map(), portersAt = c => { const k = c.x + ',' + c.y; if (!portersLeft.has(k)) { let u = 0; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const n = inMap(c.x + dx, c.y + dy) && cellAt(c.x + dx, c.y + dy); if (n) u += n.unemployed || 0; } portersLeft.set(k, u); } return portersLeft.get(k); };
   state.portersWeek = { n: 0, t: 0, cost: 0 };
   if (state.stf) { state.stf.free = state.stf.barges; state.stf.cur.cap += state.stf.barges * RIVER.bargeT * 7 / 6; }
   const cls = new Map(state.transports.map(o => [o, transportClass(o)]));
@@ -1276,7 +1282,7 @@ function transportGoods() {
         if (!well) from.stock[o.good] = available - r.q;
         o.qty -= r.q; o.blocked = null; available -= r.q; want -= r.q;
         state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: r.q, total: o.total, to: o.to, arriveDay: state.day + r.days, rail: true, carrier: 'rail:' + r.L.id, fee: o.contract ? r.fee : undefined });
-        if (!o.contract) { if (o.payer) entCost(centralState().accts[o.payer], 'transport', r.fee); else { state.snd.cash -= r.fee; bookAdd(state.snd, 'transport', r.fee); } railBill(r.L, r.fee); }
+        if (!o.contract) { payOrderFee(o, r.fee); railBill(r.L, r.fee); }
         if (want <= 1e-9) continue;
       }
     }
@@ -1294,7 +1300,7 @@ function transportGoods() {
           if (!well) from.stock[o.good] = available - q;
           o.qty -= q; o.blocked = null; wantLeft = want - q;
           state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: q, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(R.goDays + 0.5), river: true, carrier: 'stf', fee: o.contract ? fee : undefined });
-          if (!o.contract) { if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else { state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); } stfBill(fee); }
+          if (!o.contract) { payOrderFee(o, fee); stfBill(fee); }
           if (wantLeft <= 1e-9) continue;
         }
       }
@@ -1334,7 +1340,7 @@ function transportGoods() {
         if (!well) from.stock[o.good] = (from.stock[o.good] ?? available) - carried;
         o.qty -= carried;
         state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: carried, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(days), porters: true, porterFee: o.contract ? porterFee : undefined });
-        if (!o.contract) { if (o.payer) entCost(centralState().accts[o.payer], 'transport', porterFee); else { state.snd.cash -= porterFee; bookAdd(state.snd, 'transport', porterFee); } toHH('profits', porterFee, 'services'); }
+        if (!o.contract) { payOrderFee(o, porterFee); toHH('profits', porterFee, 'services'); }
       }
     }
     // Retard faute de transport : la marchandise était prête mais pas la charrette ; au-delà d'une semaine, le transporteur paie
@@ -1360,7 +1366,8 @@ function transportGoods() {
     const tripFee = Math.ceil(sent / unitsPerTrip - 1e-9) * unitsPerTrip * landCost(o.good, from, depotById(o.to));
     state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)), fee: o.contract ? tripFee : undefined });
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
-    if (o.payer && state.snt) { const fee = tripFee; entCost(centralState().accts[o.payer], 'transport', fee); sntBill(fee); } // lot V4A-1c : les charrettes d'une centrale sont payées par sa caisse
+    if (o.atelierPays && state.snt) { payOrderFee(o, tripFee); sntBill(tripFee); } // les Ateliers paient le transport de ce qu'ils livrent
+    else if (o.payer && state.snt) { const fee = tripFee; entCost(centralState().accts[o.payer], 'transport', fee); sntBill(fee); } // lot V4A-1c : les charrettes d'une centrale sont payées par sa caisse
     else if (!o.facility && !o.contract && state.snt) { const fee = tripFee; state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
   }
   for (const w of warehouses()) {
