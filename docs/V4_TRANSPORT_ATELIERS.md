@@ -155,4 +155,11 @@ Lot 7, les Ateliers (premier lot, en ligne en 20261354) :
 
 Correctifs de l'auteur (en ligne en 20261355) : porteurs localisés par la population de la case et de ses voisines × le taux de chômage du pays (le jeu ne localise pas encore l'emploi lui-même) ; rail tracé comme une piste ; charbon aux deux bouts (un seul stock compté pour les deux) ; halls des Ateliers bâtis par chantier ; emploi réaliste par profil (arbitrages 3, 10, 13, 19 et 20 remplacés).
 
-**Pas encore codé** (lot 7, suite) : l'équipement des améliorations commandé aux Ateliers (machines), la livrabilité (pièce la plus lourde), la direction à quatre motifs, les usines d'intrants à côté, la clause de révision, la livraison en pièces détachées, les trois BTP.
+Équipement des améliorations (en ligne en 20261356) :
+
+21. Un seul bien « machines », en pièces (une pièce par caisse d'équipement d'avant), plutôt qu'un bien par machine ; la classification suit la Sheet (41 améliorations « Machine »).
+22. La Société de distribution commande les machines aux Ateliers au lieu de les importer ; si les Ateliers sont en retard, les chantiers attendent (pas de secours par l'importation).
+23. La livrabilité ne bloque que la modernisation d'un site existant ; un bâtiment neuf au standard du pays n'est pas encore vérifié.
+24. Les poids des pièces lourdes sont mes estimations d'époque.
+
+**Pas encore codé** : la direction à quatre motifs (seul le motif capacité existe : un hall de plus quand le carnet dépasse 3 mois), les usines d'intrants bâties à côté par un conglomérat, la clause de révision des prix, les trois BTP (plus tard, décision de l'auteur).
