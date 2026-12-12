@@ -731,13 +731,15 @@ function ateliersWeek() {
   // Les matières des commandes ouvertes (4 semaines de travail au plus), demandées à la bourse par la centrale d'achat public
   state.atelierWants = {};
   for (const a of ateliers()) { let room = atelierCapQ(a) * 4; for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay)) { const P = ATELIERS.products[o.product], n = Math.min(o.qty - o.done, Math.floor(room / P.Q)); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) state.atelierWants[g] = (state.atelierWants[g] || 0) + n * q; } }
-  const has = g => z && zd ? Math.max(0, Math.min(freeStock(zd, g), Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
+  // Ce que la centrale d'achat public détient au dépôt de la capitale (ses achats pour les Ateliers y arrivent)
+  const has = g => z && zd ? Math.max(0, Math.min(zd.stock[g] || 0, Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
+  const take = (g, q) => { const r = capSell(g, Math.min(q, has(g))); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - r.q); return { got: r.q, paid: r.paid }; };
   for (const a of ateliers()) {
     let budget = atelierCapQ(a), usedQ = 0, usedN = 0;
     for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay)) {
       const P = ATELIERS.products[o.product];
       while (o.done < o.qty && budget >= P.Q - 1e-9 && Object.entries(P.materials).every(([g, q]) => has(g) >= q - 1e-9)) {
-        for (const [g, q] of Object.entries(P.materials)) { const r = publicTake(zd, g, q); a.cash -= r.paid; a.cum.inputs += r.paid; gflow(g, 'state', r.got); }
+        for (const [g, q] of Object.entries(P.materials)) { const r = take(g, q); a.cash -= r.paid; a.cum.inputs += r.paid; gflow(g, 'state', r.got); }
         budget -= P.Q; usedQ += P.Q; usedN += P.N; o.done++; deliverUnit(o);
         const C = orderClient(o.client), pay = k => { const v = o.price * ATELIERS.deposit[k]; if (C) { C.cash -= v; plAdd(C, 'capex', v); } a.cash += v; a.cum.sales += v; o.paid += v; };
         if (o.done * 2 >= o.qty && !o.half) { o.half = true; pay(1); }

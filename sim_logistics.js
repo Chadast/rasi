@@ -866,12 +866,13 @@ function transportWeek() {
     missing -= inParc; line.parc = inParc;
     if (missing < 1) continue;
     { const z = capSite(), zd = z && depotById(z.depotId);
-      const has = g => z && zd ? Math.max(0, Math.min(freeStock(zd, g), Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
+      const has = g => z && zd ? Math.max(0, Math.min(zd.stock[g] || 0, Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
+      const take = (g, q) => { const r = capSell(g, Math.min(q, has(g))); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - r.q); return { got: r.q, paid: r.paid }; };
       const own = Math.floor(T.carriages || 0);
       const n = Math.min(missing, Math.floor(own + has('carriage') + 1e-9), Math.floor(has('cattle') / CART_REAL.oxPerCart + 1e-9));
       if (n >= 1) {
         const fromOwn = Math.min(n, own); T.carriages = (T.carriages || 0) - fromOwn; // les carrosses des Ateliers, déjà payés
-        const a = n - fromOwn > 0 ? publicTake(zd, 'carriage', n - fromOwn) : { paid: 0 }, b = publicTake(zd, 'cattle', n * CART_REAL.oxPerCart), paid = a.paid + b.paid;
+        const a = n - fromOwn > 0 ? take('carriage', n - fromOwn) : { paid: 0 }, b = take('cattle', n * CART_REAL.oxPerCart), paid = a.paid + b.paid;
         T.cash -= paid; T.cum.carts = (T.cum.carts || 0) + paid; plAdd(T, 'capex', paid);
         T.parc.push({ depotId: w.id, n, readyDay: state.day + CART_REAL.trainWeeks * 7 });
         line.assembled = n; missing -= n;
