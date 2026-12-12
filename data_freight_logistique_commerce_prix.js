@@ -190,6 +190,22 @@ const TRANSPORT = { startCarts: 25, cartTons: 1, driverWageMonth: WAGES.N };
 // Lots entiers (7 décembre 2026, décision de l'auteur) : ce qui se compte dans ces unités ne bouge que par unités entières (lotUp, lotDown, sim_logistics.js) ;
 // les autres biens (tonnes, milliers de briques…) jamais par moins d'une unité. La fraction reste sur place : une caisse entamée se consomme sur le site.
 const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes'];
+// Contenants (12 décembre 2026) : dans quoi chaque bien voyage ; ils décident des modes possibles. kg : poids d'un contenant ;
+// porte : un porteur le prend (25 kg au plus) ; wagon : couvert, plat, ouvert ou bestiaux. Les unités et les prix du jeu ne changent pas.
+const PORTER_LOAD_KG = 25;
+const CONTAINERS = {
+  rawWood: { name: 'grume', kg: 500, wagon: 'plat' },        sawnWood: { name: 'botte', kg: 100, wagon: 'plat' },
+  iron: { name: 'botte', kg: 50, wagon: 'plat' },             limestone: { name: 'vrac', kg: 25, wagon: 'ouvert' },
+  clay: { name: 'vrac', kg: 25, wagon: 'ouvert' },            ironOre: { name: 'vrac', kg: 25, wagon: 'ouvert' },
+  charcoal: { name: 'sac', kg: 25, wagon: 'couvert' },        bricks: { name: 'charge de 10 briques', kg: 25, wagon: 'ouvert' },
+  tools: { name: 'caisse', kg: 50, wagon: 'couvert' },        food: { name: 'sac', kg: 100, wagon: 'couvert' },
+  consumerGoods: { name: 'ballot', kg: 50, wagon: 'couvert' }, soap: { name: 'caisse', kg: 25, wagon: 'couvert' },
+  palmOil: { name: 'fût', kg: 200, wagon: 'couvert' },        palmFruit: { name: 'panier', kg: 25, wagon: 'couvert' },
+  fish: { name: 'panier', kg: 25, wagon: 'couvert' },         meat: { name: 'baril', kg: 100, wagon: 'couvert' },
+  milk: { name: 'bidon', kg: 20, wagon: 'couvert' },          hides: { name: 'peau', kg: 10, wagon: 'couvert' },
+  cattle: { name: 'sur pied', kg: 300, wagon: 'bestiaux', walks: true },
+};
+const portable = g => !!CONTAINERS[g] && !CONTAINERS[g].walks && CONTAINERS[g].kg <= PORTER_LOAD_KG;
 // Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).
 // Le gain des routes vient surtout de la charge et de la régularité. Charges relevées de 50 % le 7 décembre 2026 (décision de l'auteur) : le charroi rendait le bien plus cher que lui-même sur 5 à 15 km.
 const CART_SURFACE = {

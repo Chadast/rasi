@@ -372,6 +372,11 @@ function migrateVilleV4CV() {
     + (!had && villeWarehouses().length ? ` ; la première ville reçoit l’entrepôt de la base arrière (${villeWarehouses()[0].name}).` : '.') : 'Centrales de ville : aucune ne s’ouvre, il n’y a pas encore de commerçant ; elles s’ouvriront avec le premier.');
 }
 // Plus d'eau (8 décembre 2026) : les camps ne demandent plus d'eau ; les ordres d'eau en attente sont annulés
+// Unités entières (12 décembre 2026) : un contrat de sacs, de caisses ou de têtes porte un nombre entier d'unités par mois
+function migrateUnitesEntieres() {
+  for (const c of activeContracts()) if (isWholeGood(c.good)) c.flowMonthly = Math.max(1, Math.round(c.flowMonthly));
+  addLog('Les contrats de la bourse portent désormais des unités entières (sacs, caisses, têtes) ; une charrette à moitié pleine se paie entière.');
+}
 function migrateSansEau() {
   for (const p of state.projects) if (p.camp) delete p.camp.water;
   state.transports = state.transports.filter(o => o.good !== 'water');
@@ -442,7 +447,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 67; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 68; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -531,6 +536,7 @@ function applyState(s) {
   if (fromVersion < 64) migratePostesV4T1(); // lot V4-T1
   if (fromVersion < 65) migrateEquipV4I1(); // lot V4I-1 : l'équipement des recherches déjà adoptées
   if (fromVersion < 67) migrateSansEau(); // plus d'eau dans les camps
+  if (fromVersion < 68) migrateUnitesEntieres(); // contrats en unités entières
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)

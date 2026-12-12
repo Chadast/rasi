@@ -414,10 +414,14 @@ function bourseMatch(offers, demands, scope) {
     cands.sort((a, b) => b.rank - a.rank);
     for (const x of cands) {
       if (o.res <= 0.01) break;
-      const q = Math.min(o.res, x.dm.res);
+      // Unités entières (12 décembre 2026) : un contrat de sacs, de caisses ou de têtes porte un nombre entier d'unités ; arrondi au-dessus
+      // si le vendeur l'a, sinon au-dessous ; seule la consommation entame une unité
+      const raw = Math.min(o.res, x.dm.res);
+      let q = raw;
+      if (isWholeGood(o.good)) { q = Math.ceil(raw - 1e-6); if (q > o.res + 1e-6) q = Math.floor(raw + 1e-6); if (q < 1) continue; }
       if (q <= 0.01) continue;
       bourseSign(o, x.dm, q, x.tc, scope);
-      o.res -= q; x.dm.res -= q;
+      o.res -= q; x.dm.res = Math.max(0, x.dm.res - q);
     }
   }
 }
@@ -488,7 +492,7 @@ function bourseArrive(t) {
   const seller = fs && sellerOf(fs), buyer = fb && entOf(fb);
   if (!buyer) return;
   if (!fs || (!seller && !fs.res)) return; // vendeur disparu : la marchandise arrivée n'a plus de propriétaire, le rapprochement des stocks la reprend
-  const amount = q * c.unitPrice, fee = q * c.transportCost;
+  const amount = q * c.unitPrice, fee = t.fee != null ? t.fee : q * c.transportCost; // le charroi se facture au voyage entier (transportGoods)
   const d = (state.districts || []).find(x => x.bourse === B);
   const comm = d ? amount * BOURSE.commission : 0;
   addDomesticDemand(g, q);

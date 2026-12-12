@@ -1062,3 +1062,12 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Sursis de démarrage** (`PRIVATE.graceMonths` 6) : pendant les 6 mois qui suivent la mise en service, ni intérêts ni échéance, ni mois de perte comptés (`graceUntil` ; l'année de grâce d'un ranch reste si elle est plus longue).
 - **Défense** (`firmDefense`) : une société en perte écoule son stock à prix bas (plancher de son prix de vente à 85 % de son coût variable, `PRIVATE.fireSaleFloor`, `askBounds`) ; après deux mois de perte ou avec moins de deux mois de salaires en caisse, elle ramène son site à l'effectif plancher ; redevenue bénéficiaire, elle sort de difficulté et réembauche (`privateInvest`).
 - **Faillite** : plus après six mois de pertes, mais en cessation de paiements : `PRIVATE.defaultMonths` (3) mois d'affilée où sa caisse ne couvre plus une semaine de salaires alors qu'elle perd ou n'a pas payé son échéance (`x.unpaidMonths`). La colonne « Défense » du tableau des sociétés dit : sursis, vente à prix bas, au plancher, impayés n / 3.
+
+## Unités entières et contenants (12 décembre 2026, décisions de l'auteur ; conception : `docs/V4_TRANSPORT_ATELIERS.md`)
+
+- **Contrats en unités entières** (`bourseMatch`, `sim_bourse.js`) : un contrat d'un bien compté en sacs, caisses, têtes ou peaux porte un nombre entier d'unités par mois, arrondi au-dessus si le vendeur l'a, sinon au-dessous. Seule la consommation entame une unité. Les contrats des parties antérieures sont arrondis au chargement.
+- **Voyages entiers facturés** (`transportGoods`) : une charrette à moitié pleine se paie entière ; le charroi d'un ordre se facture au nombre de voyages, chacun au prix d'un voyage plein. Un contrat de la bourse emporte ce prix jusqu'à l'arrivée (`fee`), où l'acheteur le paie.
+- **Peau de bête** : 10 kg (au lieu de 20).
+- **Contenants** (`CONTAINERS`, `PORTER_LOAD_KG`, `portable`) : chaque bien dit dans quoi il voyage (grume, botte, vrac, sac, caisse, ballot, fût, panier, baril, bidon, peau, sur pied), son poids et son type de wagon. Seul un contenant de 25 kg au plus se porte à dos d'homme. Les unités et les prix ne changent pas.
+- **Les contenants en bois s'achètent** : les usines achètent les planches de leurs caisses, fûts et barils (forge : 5 kg par caisse d'outils ; savonnerie : 0,12 t par t ; huilerie : 0,15 t par t ; abattoir : 0,15 kg par kg de viande).
+

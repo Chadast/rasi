@@ -1011,10 +1011,12 @@ function transportGoods() {
     if (!well) from.stock[o.good] = available - sent;
     o.qty -= sent;
     o.blocked = null;
-    state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)) });
+    // Une charrette à moitié pleine est une charrette consommée (12 décembre 2026) : la facture compte des voyages entiers
+    const tripFee = Math.ceil(sent / unitsPerTrip - 1e-9) * unitsPerTrip * landCost(o.good, from, depotById(o.to));
+    state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)), fee: o.contract ? tripFee : undefined });
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
-    if (o.payer && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); entCost(centralState().accts[o.payer], 'transport', fee); sntBill(fee); } // lot V4A-1c : les charrettes d'une centrale sont payées par sa caisse
-    else if (!o.facility && !o.contract && state.snt) { const fee = sent * landCost(o.good, from, depotById(o.to)); state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
+    if (o.payer && state.snt) { const fee = tripFee; entCost(centralState().accts[o.payer], 'transport', fee); sntBill(fee); } // lot V4A-1c : les charrettes d'une centrale sont payées par sa caisse
+    else if (!o.facility && !o.contract && state.snt) { const fee = tripFee; state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
   }
   for (const w of warehouses()) {
     w.cartsUsed = cartsInService(w) - (free.get(w.id) || 0);

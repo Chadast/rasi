@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 12/12/2026 · Les contrats de la bourse portent des unités entières (12 sacs, jamais 11,5), une charrette à moitié pleine se paie entière, et les usines achètent les planches de leurs caisses, fûts et barils.
 - 08/12/2026 — Le privé n'investit plus que si son site sera rentable, a 6 mois de sursis après la mise en service, se défend en difficulté (vente à prix bas, effectif plancher) et ne fait faillite qu'en cessation de paiements.
 - 08/12/2026 — Deux robinets du Trésor pour les entreprises publiques, l'exploitation et les agrandissements, chacun avec son plafond ; chaque entreprise peut être débranchée de l'un ou de l'autre (par exemple les fermes des agrandissements).
 - 08/12/2026 — Un bouton recapitalise une entreprise publique de 5 000 ; le dividende ne prend plus le fonds de roulement des entreprises ; les fermes nourrissent leurs bœufs de leur propre récolte.
