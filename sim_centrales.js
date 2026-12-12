@@ -77,6 +77,8 @@ function capSpecs() {
     const d = depotById(t.depotId);
     T[t.good] = (T[t.good] || 0) + (d ? Math.max(0, t.qty - (d.stock[t.good] || 0) - incomingTo(d, t.good)) : t.qty);
   }
+  // Le parc à charrettes de la Société des charrettes (12 décembre 2026) : carrosses et bœufs à assembler
+  for (const [g, q] of Object.entries(state.sntWants || {})) if (q > 0) T[g] = (T[g] || 0) + q;
   const zd = depotById(z.depotId);
   for (const g in T) T[g] = Math.max(0, T[g] - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0)); // moins ce que la centrale détient déjà (en entrepôt ou en route)
   z.specs = Object.entries(T).filter(([, q]) => q > 0.05).map(([g, q]) => ({ g, flowMonthly: q, T: q, kind: 'inputs' }));

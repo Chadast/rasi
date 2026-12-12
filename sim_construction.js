@@ -132,6 +132,7 @@ function siteError(tpl, c, self = null) {
   if (!(self && self.district) && DISTRICT_ONLY.includes(Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl))) { const dd = districtOf(c); if (dd) return `Territoire de « ${dd.name} » : c’est le district qui bâtit ici.`; }
   if (tpl.needsTech && !techDone(tpl.needsTech)) return `Il faut d’abord la recherche « ${TECHS[tpl.needsTech].name} » (${FACILITIES[TECHS[tpl.needsTech].type].name.toLowerCase()}).`;
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
+  if (tpl.site === 'river' && c.terrain !== 'river') return 'Ce projet doit être au bord du fleuve.';
   // Lot R8 : l'agence de la réserve stratégique (une seule, après le bureau du commerce) et ses entrepôts (un par bien, près du port, une fois l'agence bâtie)
   if (tpl.effect && tpl.effect.reserveAgency) {
     if (!hqBuilt('commerce')) return 'Il faut d’abord le bureau du commerce.';
@@ -784,6 +785,7 @@ function completeProject(p) {
     const others = warehouses().filter(w => w !== d && w.x === d.x && w.y === d.y).length;
     if (d.id !== state.port.depotId) d.name = `Entrepôt ${cellName(d)}${others ? ' ' + (others + 1) : ''}`;
     d.capacity = d.capacity || WAREHOUSE.capacityT;
+    if (tpl.effect.riverPort) { d.riverPort = true; d.name = `Port fluvial ${cellName(d)}`; riverCompany(); addLog(`${d.name} ouvert : les chalands de la ${RIVER.name} y chargent.`); }
     // Une première flotte, prise au port s'il en a assez ; le reste s'affecte ou s'achète au Commerce
     const port = portDepot();
     const moved = d.id === port.id ? 0 : Math.min(2, Math.max(0, (port.carts || 0) - 4));

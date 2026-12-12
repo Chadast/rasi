@@ -189,7 +189,7 @@ const ANCHORAGE = { freeWeeks: 2, rate: 0.5 };
 const TRANSPORT = { startCarts: 25, cartTons: 1, driverWageMonth: WAGES.N };
 // Lots entiers (7 décembre 2026, décision de l'auteur) : ce qui se compte dans ces unités ne bouge que par unités entières (lotUp, lotDown, sim_logistics.js) ;
 // les autres biens (tonnes, milliers de briques…) jamais par moins d'une unité. La fraction reste sur place : une caisse entamée se consomme sur le site.
-const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes'];
+const WHOLE_UNITS = ['caisses', 'sacs', 'têtes', 'peaux', 'charrettes', 'personnes', 'carrosses', 'chalands'];
 // Contenants (12 décembre 2026) : dans quoi chaque bien voyage ; ils décident des modes possibles. kg : poids d'un contenant ;
 // porte : un porteur le prend (25 kg au plus) ; wagon : couvert, plat, ouvert ou bestiaux. Les unités et les prix du jeu ne changent pas.
 const PORTER_LOAD_KG = 25;
@@ -204,8 +204,25 @@ const CONTAINERS = {
   fish: { name: 'panier', kg: 25, wagon: 'couvert' },         meat: { name: 'baril', kg: 100, wagon: 'couvert' },
   milk: { name: 'bidon', kg: 20, wagon: 'couvert' },          hides: { name: 'peau', kg: 10, wagon: 'couvert' },
   cattle: { name: 'sur pied', kg: 300, wagon: 'bestiaux', walks: true },
+  carriage: { name: 'carrosse', kg: 350, wagon: 'plat' },
 };
 const portable = g => !!CONTAINERS[g] && !CONTAINERS[g].walks && CONTAINERS[g].kg <= PORTER_LOAD_KG;
+// Marché du transport (12 décembre 2026) : un seul pool d'ordres, servi par classe de priorité quand les charrettes manquent ;
+// la classe 0 est l'ordre public de priorité de l'État (state.transportDecree, une des classes 1 à 7)
+const TRANSPORT_MARKET = {
+  penaltyWeek: 0.02,   // 2 % de la valeur en retard, par semaine, payés à l'acheteur par le fautif (vendeur ou transporteur)
+  franchiseWeeks: 1,   // une semaine de retard sans pénalité
+  porterKmDay: 25,     // un porteur fait 25 km par jour avec sa charge
+  porterMaxKm: 50,     // option porteurs d'un contrat : acceptés jusqu'à 50 km (deux jours de marche)
+};
+const TRANSPORT_CLASSES = ['Ordre public de priorité', 'Vivres', 'Matériaux de chantier', 'Livraisons aux bâtiments alimentaires',
+  'Livraisons aux bâtiments de la construction', 'Outils', 'Le reste, au plus offrant', 'Transferts d’entrepôt à entrepôt'];
+// Le fleuve (12 décembre 2026) : la Société des transports fluviaux, ses ports et ses chalands de 20 t ; prix calé sur la charrette, baissé de 5 %
+// par mois tant que la demande monte sans que le bénéfice baisse (garde-fous : remonte au-delà de 90 % de remplissage ou après 2 mois de bénéfice en baisse)
+const RIVER = { name: 'Société des transports fluviaux', capital: 5000, bargeT: 20, crew: { N: 8, Q: 1 }, downKmDay: 40, upKmDay: 15,
+  bargeLifeYears: 15, upkeepPlanksYear: 0.2, priceStep: 0.05, fullUse: 0.9, minFactor: 0.1, startBarges: 0 };
+const FOOD_SITES = ['farm', 'fishery', 'ranch', 'slaughterhouse', 'palm', 'oilMill'];
+const BUILD_SITES = ['logging', 'sawpit', 'quarry', 'clayPit', 'brickworks'];
 // Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).
 // Le gain des routes vient surtout de la charge et de la régularité. Charges relevées de 50 % le 7 décembre 2026 (décision de l'auteur) : le charroi rendait le bien plus cher que lui-même sur 5 à 15 km.
 const CART_SURFACE = {

@@ -75,7 +75,7 @@ function buildingSpecs(type) {
   if (eff.warehouse) {
     out.push(`<b>Capacité</b> : ${fmt(WAREHOUSE.capacityT)} t, agrandissable par niveaux (en briques, 1 ha de terre par niveau)`);
     out.push('<b>Rôle</b> : reçoit la production voisine, sert les chantiers, camps et ateliers les plus proches, garde ses réserves');
-    out.push('<b>Charrettes</b> : sa propre flotte, louée à la Société nationale de transport');
+    out.push('<b>Charrettes</b> : sa propre flotte, louée à la Société des charrettes de Rasi');
   }
   if (eff.office && OFFICE_TYPES[eff.office]) {
     const O = OFFICE_TYPES[eff.office];

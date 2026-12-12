@@ -64,7 +64,7 @@ const FISHING = {
 
 // Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
 const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', ranch: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', clayPit: 'primary',
-  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', brickworks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', oilMill: 'secondary' };
+  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', cartwright: 'secondary', brickworks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', oilMill: 'secondary' };
 const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', taxes: 'Impôts sur les produits' };
 // PIB par type de produit (Finances, PIB et ratios, vue par défaut) : une ligne par type, qui se déplie sur les produits qui le forment.
 // sites : les types de sites (publics et privés) dont la valeur ajoutée va à ce type, un produit par bien fabriqué.
@@ -144,7 +144,7 @@ const DEMOLITION = { cost: 300 };
 const DIRECTIONS = {
   industry: [
     { id: 'light', name: 'Industrie légère', sites: ['sawpit', 'brickworks', 'soapworks'] },
-    { id: 'heavy', name: 'Industrie lourde', sites: ['charcoal', 'bloomery', 'toolworks'] },
+    { id: 'heavy', name: 'Industrie lourde', sites: ['charcoal', 'bloomery', 'toolworks', 'cartwright'] },
     { id: 'food', name: 'Transformation alimentaire', sites: ['slaughterhouse', 'oilMill'] },
   ],
   mines: [
@@ -197,7 +197,7 @@ const LEADERS = {
 // Les charrettes passent à une entreprise publique : trésorerie propre, charroi facturé à qui le demande (État, Société de
 // distribution, entreprises publiques, privé), salaires des charretiers à sa charge, achats de charrettes comme investissements.
 const NATIONAL_TRANSPORT = {
-  name: 'Société nationale de transport',
+  name: 'Société des charrettes de Rasi',
   capitalMonths: 3,           // capital de départ : trois mois de salaires des charretiers, versés par le Trésor
   clearWeeks: 2,              // elle compte les charrettes qu'il faut pour écouler en 2 semaines ce qui attend (R2f), et commande le manque d'un coup
   keepMonths: 1,              // elle garde un mois de salaires avant d'investir

@@ -35,6 +35,9 @@ const GOODS = {
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.01,  importPrice: 15, localOnly: true, fp: true },
   palmFruit: { name: 'Noix de palme',      unit: 't',          tons: 1,     importPrice: 222, localOnly: true, noTrade: true, perishable: true, fp: true }, // premier rang : la palmeraie est rentable (0,55 t par cueilleur, 122 %) ; l'huilerie, de deuxième rang, est limite rentable même à ce plafond (110 %)
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
+  // Charronnerie (12 décembre 2026) : le carrosse, corps de la charrette, fabriqué par les charrons ; la charrette = un carrosse et 2 bœufs dressés
+  carriage:  { name: 'Carrosses',          unit: 'carrosses',  tons: 0.35, importPrice: 110 },
+  barge:     { name: 'Chalands', unit: 'chalands', tons: 4, importPrice: 1000, fleet: true }, // le chaland de 20 t (8 bateliers et un patron)
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
   // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
   colonists: { name: 'Colons de Bahari',   unit: 'personnes',  tons: 0.115, importPrice: 0, migrants: 'founders' },
@@ -67,6 +70,7 @@ const ENTERPRISES = {
   ranch:     { name: 'Ranchs publics' },
   slaughterhouse: { name: 'Abattoirs publics' },
   oilMill:   { name: 'Huileries publiques' },
+  cartwright: { name: 'Charronneries publiques' },
 };
 // ---------- Secteur privé (investisseurs) ----------
 // Un entrepreneur emprunte à l'épargne du pays (réserve privée), bâtit un site, le fait tourner, paie l'impôt sur les sociétés,
@@ -115,7 +119,7 @@ const FRICHE = {
 // sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
 const EXPAND = { maxLevel: 10,
   maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10,
-    bloomery: 10, toolworks: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, oilMill: 10 },
+    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, oilMill: 10 },
   forestMinYears: 1,
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
@@ -211,6 +215,9 @@ const FACILITIES = {
   // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
   toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.03, charcoal: 0.03, sawnWood: 0.005 },
              crew: { N: 2 }, crewOutputMonth: 14, max: { N: 8 }, start: { N: 2 } },
+  // Charronnerie (12 décembre 2026) : un charron et son apprenti font un carrosse par semaine (0,3 t de planches, 20 kg de fer, une caisse d'outils)
+  cartwright: { name: 'Charronnerie', short: 'C', color: '#7a5a3a', output: 'carriage', inputs: { sawnWood: 0.3, iron: 0.02, tools: 1 },
+             crew: { N: 2 }, crewOutputMonth: 4.3, max: { N: 8 }, start: { N: 2 } },
   // Charbonnerie en meules, en lisière de forêt : 6 t de bois brut pour 1 t de charbon, environ 1 t par ouvrier et par mois
   charcoal: { name: 'Charbonnerie', short: 'K', color: '#2b2b2b', output: 'charcoal', inputs: { rawWood: 6 },
              crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12 }, start: { N: 4 } },

@@ -597,6 +597,65 @@ function sellExport(g, qty, price, floor = false, partner = null, from = null) {
   }
 }
 
+// ---------- Le fleuve : Société des transports fluviaux (12 décembre 2026) ----------
+// L'ordre des cases du fleuve, du nord (où il entre) à la lagune : la position d'un port fluvial sur le fleuve
+let riverOrderMemo = null;
+function riverOrder() {
+  if (riverOrderMemo && riverOrderMemo.cells === state.map) return riverOrderMemo.pos;
+  const cells = (state.map || []).filter(c => c && c.terrain === 'river'), key = c => c.x + ',' + c.y, by = new Map(cells.map(c => [key(c), c]));
+  const pos = new Map(); let cur = cells.slice().sort((a, b) => a.y - b.y || Math.abs(a.x - MAP.riverEastCol) - Math.abs(b.x - MAP.riverEastCol))[0], i = 0;
+  while (cur && !pos.has(key(cur))) { pos.set(key(cur), i++); cur = [[0, 1], [-1, 0], [1, 0], [0, -1]].map(([dx, dy]) => by.get((cur.x + dx) + ',' + (cur.y + dy))).find(n => n && !pos.has(key(n))); }
+  riverOrderMemo = { cells: state.map, pos };
+  return pos;
+}
+const riverPos = d => { const p = riverOrder().get(d.x + ',' + d.y); return p === undefined ? null : p; };
+function riverCompany() {
+  if (state.stf) return state.stf;
+  state.treasury -= RIVER.capital; // le capital de départ, apporté par le Trésor
+  state.stf = { cash: RIVER.capital, capital: RIVER.capital, barges: RIVER.startBarges, factor: 1, ordered: [], free: 0, week: { revenue: 0, wages: 0 }, cum: { revenue: 0, wages: 0, barges: 0 }, months: [], monthIdx: Math.floor(state.day / 30.44), cur: { t: 0, revenue: 0, cost: 0, cap: 0 }, waitT: 0 };
+  addLog(`${RIVER.name} fondée (capital ${fmt(RIVER.capital)}, apporté par le Trésor).`);
+  return state.stf;
+}
+function stfBill(amount) { const S = state.stf; S.cash += amount; S.week.revenue += amount; S.cum.revenue += amount; S.cur.revenue += amount; plAdd(S, 'sales', amount); }
+// Le transporteur d'un trajet reçoit son prix : la Société des charrettes, ou la compagnie du fleuve
+function carrierBill(carrier, fee) { if (!(fee > 0)) return; if (carrier === 'stf' && state.stf) stfBill(fee); else if (state.snt) sntBill(fee); else flow('cartage', fee); }
+// Un trajet par le fleuve entre deux ports fluviaux : jours (aller et retour), prix à la tonne (calé sur la charrette, baissé par la compagnie)
+function riverTrip(a, b, g) {
+  const pa = riverPos(a), pb = riverPos(b);
+  if (pa === null || pb === null || pa === pb) return null;
+  const km = Math.abs(pa - pb) * MAP.cellKm, down = pb > pa;
+  const goDays = km / (down ? RIVER.downKmDay : RIVER.upKmDay), backDays = km / (down ? RIVER.upKmDay : RIVER.downKmDay);
+  const cartPerT = landCost(g, a, b) / Math.max(1e-9, GOODS[g].tons);
+  const opPerT = (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q) / 30 * (goDays + backDays + 1) / RIVER.bargeT; // coût d'exploitation d'un voyage, à la tonne
+  return { km, goDays, roundDays: goDays + backDays + 1, perT: Math.max(opPerT, cartPerT * state.stf.factor), opPerT };
+}
+// Chaque semaine : les bateliers sont payés, les chalands commandés arrivent, la flotte suit ce qui attend, et chaque mois le prix se règle
+function riverWeek() {
+  const S = state.stf;
+  if (!S) return;
+  S.ordered = S.ordered.filter(b => { if (b.readyDay > state.day) return true; S.barges += b.n; addLog(`${RIVER.name} : ${fmtP(b.n)} chaland${b.n > 1 ? 's' : ''} mis en service.`); return false; });
+  const wages = S.barges * (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q) / WEEKS_PER_MONTH;
+  S.cash -= wages; S.week.wages += wages; S.cum.wages += wages; S.cur.cost += wages; toHH('wages', wages); plAdd(S, 'wages', wages);
+  // Entretien : 20 % de la coque en planches par an, achetées à la centrale d'achat public
+  if (S.barges) { const r = publicTake(capitalDepot(), 'sawnWood', S.barges * RIVER.upkeepPlanksYear / 52); if (r.got > 1e-9) { S.cash -= r.paid; S.cur.cost += r.paid; plAdd(S, 'inputs', r.paid); gflow('sawnWood', 'state', r.got); } }
+  // La flotte : ce qui a attendu le fleuve cette semaine, en chalands ; commandés d'un coup (8 semaines), dans la limite de la caisse (un mois de salaires gardé)
+  const perBargeWeek = RIVER.bargeT * 7 / 6, need = Math.ceil(S.waitT / perBargeWeek - 1e-9) - S.ordered.reduce((t, b) => t + b.n, 0);
+  const price = GOODS.barge.importPrice, keep = (S.barges + 1) * (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q);
+  const n = Math.max(0, Math.min(need, Math.floor((S.cash - keep) / price)));
+  if (n >= 1) { const cost = n * price; S.cash -= cost; S.cum.barges += cost; plAdd(S, 'capex', cost); flow('goldOutState', cost); S.ordered.push({ n, readyDay: state.day + 56 }); addLog(`${RIVER.name} : ${fmtP(n)} chaland${n > 1 ? 's' : ''} commandé${n > 1 ? 's' : ''} (${fmt(cost)}), en service dans 8 semaines.`); }
+  S.lastWeek = S.week; S.week = { revenue: 0, wages: 0 };
+  // Le prix, chaque mois : baisse de 5 % tant que la demande monte sans que le bénéfice baisse ; remonte si les chalands sont pleins à 90 %
+  // ou si le bénéfice baisse deux mois de suite ; jamais sous le coût d'exploitation (riverTrip)
+  const mi = Math.floor(state.day / 30.44);
+  if (mi !== S.monthIdx) {
+    const m = { t: S.cur.t, profit: S.cur.revenue - S.cur.cost, use: S.cur.cap > 1e-9 ? S.cur.t / S.cur.cap : 0 }, p = S.months[S.months.length - 1], pp = S.months[S.months.length - 2];
+    if (m.use > RIVER.fullUse || (p && pp && m.profit < p.profit && p.profit < pp.profit)) S.factor = Math.min(1, S.factor * (1 + RIVER.priceStep));
+    else if (p && m.t > p.t + 1e-9 && m.profit >= p.profit - 1e-9) S.factor = Math.max(RIVER.minFactor, S.factor * (1 - RIVER.priceStep));
+    S.months.push(m); if (S.months.length > 12) S.months.shift();
+    S.monthIdx = mi; S.cur = { t: 0, revenue: 0, cost: 0, cap: 0 };
+  }
+  S.waitT = 0;
+}
 // ---------- Société nationale de transport (phase 6) ----------
 function createTransportCompany() {
   const T = NATIONAL_TRANSPORT;
@@ -647,6 +706,9 @@ function transportWeek() {
   // écouler en `clearWeeks` semaines ce qui attend (en plus de ce qui roule déjà), moins celles qu'il a et celles déjà commandées ;
   // elle déplace d'abord ses charrettes oisives, puis commande le reste d'un coup, dans la limite de sa caisse (un mois de salaires gardé)
   T.plan = [];
+  // Parc à charrettes (12 décembre 2026) : les charrettes dressées sortent du parc 8 semaines après l'assemblage (un carrosse et 2 bœufs)
+  T.parc = (T.parc || []).filter(b => { if (b.readyDay > state.day) return true; const d = depotById(b.depotId) || capitalDepot(); d.carts = (d.carts || 0) + b.n; addLog(`${N.name} : ${fmtP(b.n)} charrette${b.n > 1 ? 's' : ''} dressée${b.n > 1 ? 's' : ''} sortent du parc pour ${d.name}.`); return false; });
+  state.sntWants = { carriage: 0, cattle: 0 };
   const wageKeep = TRANSPORT.driverWageMonth * N.keepMonths;
   const atSea = () => state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
   for (const w of warehouses().filter(x => x.waitCartWeeks > 1e-9).sort((a, b) => b.waitCartWeeks - a.waitCartWeeks)) {
@@ -665,6 +727,27 @@ function transportWeek() {
       if (missing < 1) break;
     }
     if (missing < 1) continue;
+    // Puis assembler au parc : des carrosses (charronneries, ou importés par la Société) et 2 bœufs chacun, achetés par la centrale d'achat public
+    // à la bourse ; dressés 8 semaines. Ce qui est déjà au parc pour cet entrepôt compte.
+    const inParc = T.parc.filter(b => b.depotId === w.id).reduce((t, b) => t + b.n, 0);
+    missing -= inParc; line.parc = inParc;
+    if (missing < 1) continue;
+    { const z = capSite(), zd = z && depotById(z.depotId);
+      const has = g => z && zd ? Math.max(0, Math.min(freeStock(zd, g), Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
+      const n = Math.min(missing, Math.floor(has('carriage') + 1e-9), Math.floor(has('cattle') / CART_REAL.oxPerCart + 1e-9));
+      if (n >= 1) {
+        const a = publicTake(zd, 'carriage', n), b = publicTake(zd, 'cattle', n * CART_REAL.oxPerCart), paid = a.paid + b.paid;
+        T.cash -= paid; T.cum.carts = (T.cum.carts || 0) + paid; plAdd(T, 'capex', paid);
+        T.parc.push({ depotId: w.id, n, readyDay: state.day + CART_REAL.trainWeeks * 7 });
+        line.assembled = n; missing -= n;
+        addLog(`${N.name} : ${fmtP(n)} charrette${n > 1 ? 's' : ''} assemblée${n > 1 ? 's' : ''} au parc pour ${w.name} (carrosses et bœufs : ${fmt(paid)}), en dressage 8 semaines.`);
+      }
+      // Ce qui manque encore, la centrale d'achat public le demande à la bourse pour le parc
+      state.sntWants.carriage += Math.max(0, missing); state.sntWants.cattle += Math.max(0, missing) * CART_REAL.oxPerCart;
+      // Le parc attend 4 semaines ses carrosses et ses bœufs ; au-delà, la Société importe des charrettes complètes (bœufs dressés)
+      w.parcWaitWeeks = missing >= 1 ? (w.parcWaitWeeks || 0) + 1 : 0;
+      if (missing < 1 || w.parcWaitWeeks < 4) continue;
+    }
     // Puis commander le reste d'un coup ; elle garde un mois de salaires de ses charretiers (ceux d'aujourd'hui, des commandes en mer et des nouvelles)
     const inSea = atSea().reduce((t, x) => t + x.qty, 0);
     const affordable = n => { const q = importQuote('cart', n); return T.cash - q.cost >= Math.max(1, busy + inSea + n) * wageKeep ? q : null; };
@@ -686,7 +769,7 @@ function cartCapacityWeek(w) {
 }
 function transportHtml() {
   const T = state.snt;
-  if (!T) return '<h3>Société nationale de transport</h3>' + note('Pas encore créée.');
+  if (!T) return '<h3>Société des charrettes de Rasi</h3>' + note('Pas encore créée.');
   const L = T.lastWeek || { revenue: 0, wages: 0 }, m = WEEKS_PER_MONTH;
   let html = `<h3>${NATIONAL_TRANSPORT.name}</h3><table>`;
   html += row('Chef', leaderText(T.leader));
@@ -694,7 +777,16 @@ function transportHtml() {
   html += row('Charroi facturé', `${fmt(L.revenue * m)} / mois`);
   html += row('Salaires des charretiers', `${fmt(L.wages * m)} / mois (embauchés à la semaine : ${fmt(T.busyCarts || 0)} charrettes en route sur ${fmt(totalCarts())})`);
   html += row('Marge', `${fmtSigned((L.revenue - L.wages) * m)} / mois`);
+  // Marché du transport (12 décembre 2026) : l'ordre public de priorité, les porteurs et les pénalités de la semaine
+  const dec = state.transportDecree || 0;
+  html += row('Ordre public de priorité', [0, 1, 2, 3, 4, 5, 6].map(k => `<button class="small${k === dec ? ' on' : ''}" data-action="transport-decree" data-k="${k}">${k ? TRANSPORT_CLASSES[k] : 'Aucun'}</button>`).join(' ')
+    + `<br><small>Quand les charrettes manquent : vivres, chantiers, bâtiments alimentaires, bâtiments de la construction, outils, le reste au plus offrant, transferts entre entrepôts. L’ordre public fait passer une classe en tête.</small>`);
+  const PW = state.portersWeek, PN = state.penaltiesWeek;
+  if (PW && PW.n) html += row('Porteurs (semaine)', `${fmtP(PW.n)} porteurs, ${fmt(PW.t)} t, ${fmt(PW.cost)} payés aux indépendants`);
+  if (PN && (PN.carrier || PN.seller)) html += row('Pénalités de retard (semaine)', `transporteur ${fmt(PN.carrier)} · vendeurs ${fmt(PN.seller)}`);
   html += row('Investissements', `${fmt(T.cartsBought || 0)} charrettes achetées (${fmt(T.cum.carts || 0)})`);
+  const parcN = (T.parc || []).reduce((t, b) => t + b.n, 0);
+  html += row('Au parc (dressage)', parcN ? `${fmtP(parcN)} charrette${parcN > 1 ? 's' : ''}, la première sort le ${shortDate(Math.min(...T.parc.map(b => b.readyDay)))}` : 'aucune' + ((state.sntWants && state.sntWants.carriage) ? ` · la centrale d’achat cherche ${fmtP(state.sntWants.carriage)} carrosses et ${fmtP(state.sntWants.cattle)} bœufs` : ''));
   const sea = state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
   html += row('Charrettes en mer', sea.length ? `${fmt(sea.reduce((t, x) => t + x.qty, 0))} (${sea.length} commande${sea.length > 1 ? 's' : ''}, la première arrive le ${shortDate(Math.min(...sea.map(x => x.arriveDay)))})` : 'aucune');
   html += row('Dividendes versés', fmt(T.dividends || 0));
@@ -959,18 +1051,53 @@ function unloadAt(P) {
   P.lastUnloadedT = cap0 - cap - Object.values(catLeft).reduce((t, x) => t + x, 0);
 }
 
-// 4. Expédition par charrettes : les ordres sont servis du plus petit au plus gros (en tonnes), à égalité dans l'ordre de création (R2f)
+// Marché du transport (12 décembre 2026) : la classe de priorité d'un ordre (1 à 7, TRANSPORT_CLASSES) ; 0 s'il relève de l'ordre public de priorité
+function transportClass(o) {
+  const dest = o.siteTo ? siteById(o.siteTo) : o.facility ? facilityById(o.facility) : null;
+  const k = o.good === 'food' ? 1 : (o.project || (dest && dest.kind === 'build')) ? 2 : dest && FOOD_SITES.includes(dest.type) ? 3
+    : dest && BUILD_SITES.includes(dest.type) ? 4 : o.good === 'tools' ? 5
+    : (!o.contract && !o.project && !o.facility && !o.siteTo && !o.payer) ? 7 : 6;
+  return state.transportDecree && k === state.transportDecree ? 0 : k;
+}
+// Valeur d'un ordre à la tonne : ce que son payeur peut mettre (classe 6, au plus offrant)
+const orderValuePerT = o => { const c = o.contract ? (findContract(o.contract) || {}).c : null; return (c ? c.unitPrice : marketPrice(o.good)) / Math.max(1e-6, GOODS[o.good].tons); };
+// Distance à vol d'oiseau entre deux dépôts (km)
+const depotKm = (a, b) => { const ca = cellOf(a), cb = cellOf(b); return Math.hypot(ca.x - cb.x, ca.y - cb.y) * MAP.cellKm; };
+// Le contrat d'un ordre accepte-t-il les porteurs ? (option du contrat ; ordres sans contrat : jusqu'à la distance par défaut)
+const portersAllowed = (o, km) => { const c = o.contract ? (findContract(o.contract) || {}).c : null; const max = c && c.porterMaxKm != null ? c.porterMaxKm : TRANSPORT_MARKET.porterMaxKm; return max > 0 && km <= max + 1e-9; };
+// Une pénalité de retard : le fautif paie l'acheteur (aucun paiement sans payeur ni receveur)
+function latePenalty(payer, buyer, amount, why) {
+  if (!(amount > 1e-9) || !buyer) return 0;
+  if (payer === 'snt') { if (!state.snt) return 0; state.snt.cash -= amount; plAdd(state.snt, 'penalties', amount); }
+  else if (payer === 'res') flow('reserveSales', -amount);
+  else if (payer === 'snd') { state.snd.cash -= amount; bookAdd(state.snd, 'penalties', amount); }
+  else if (payer) { payer.cash -= amount; plAdd(payer, 'penalties', amount); }
+  else return 0;
+  buyer.cash += amount; plAdd(buyer, 'penaltiesIn', amount);
+  state.penaltiesWeek = state.penaltiesWeek || { carrier: 0, seller: 0 }; state.penaltiesWeek[why] += amount;
+  return amount;
+}
+// 4. Expédition : un seul marché du transport ; les ordres passent par classe de priorité (ordre public de l'État, vivres, chantiers,
+// bâtiments alimentaires, bâtiments de la construction, outils, le reste au plus offrant, transferts entre entrepôts en dernier) ;
+// dans une classe, du plus petit au plus gros (R2f), sauf le reste : du plus offrant au moins offrant
 function transportGoods() {
   // Chaque entrepôt a sa flotte (charretiers payés par le Commerce) ; un trajet prend les charrettes de son entrepôt
   const free = new Map(warehouses().map(w => [w.id, cartsInService(w)]));
   const short = new Set(), waiting = {}, waitingT = {};
-  const byTons = [...state.transports].sort((a, b) => a.qty * GOODS[a.good].tons - b.qty * GOODS[b.good].tons);
+  // Les porteurs : des chômeurs qui portent à la journée (un emploi passe avant) ; leur nombre est compté sur tout le pays
+  let porters = Object.values((state.hh && state.hh.groups) || {}).reduce((t, x) => t + Math.max(0, Math.floor(x.unemployed || 0)), 0);
+  state.portersWeek = { n: 0, t: 0, cost: 0 };
+  if (state.stf) { state.stf.free = state.stf.barges; state.stf.cur.cap += state.stf.barges * RIVER.bargeT * 7 / 6; }
+  const cls = new Map(state.transports.map(o => [o, transportClass(o)]));
+  const byTons = [...state.transports].sort((a, b) => cls.get(a) - cls.get(b)
+    || (cls.get(a) === 6 ? orderValuePerT(b) - orderValuePerT(a) : a.qty * GOODS[a.good].tons - b.qty * GOODS[b.good].tons));
   for (const o of byTons) {
+    o.cls = cls.get(o);
     const from = depotById(o.from);
     const well = GOODS[o.good].well && from.id === state.port.depotId; // le puits du port ne tarit pas
-    const available = well ? Infinity : from.stock[o.good] || 0;
+    let available = well ? Infinity : from.stock[o.good] || 0;
     // Lots entiers : un ordre part par lots ; le reste d'un ordre plus petit qu'un lot (partie antérieure) part tel quel, s'il est là
-    const want = o.qty < lotUp(o.good, 1e-5) - 1e-9 ? (available >= o.qty - 1e-9 ? o.qty : 0) : lotDown(o.good, Math.min(o.qty, available));
+    let want = o.qty < lotUp(o.good, 1e-5) - 1e-9 ? (available >= o.qty - 1e-9 ? o.qty : 0) : lotDown(o.good, Math.min(o.qty, available));
     if (want <= 1e-9) { o.blocked = available > 1e-9 ? `moins d’un lot (${fmt(available)} ${GOODS[o.good].unit}) ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage` : `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
     // Entre deux ports, le cabotage par mer quand il revient moins cher que la charrette
     const toD = depotById(o.to);
@@ -985,6 +1112,26 @@ function transportGoods() {
       state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
       continue;
     }
+    // Le fleuve entre deux ports fluviaux : moins cher que la charrette, dans la limite des chalands de la semaine (12 décembre 2026)
+    let wantLeft = want;
+    if (state.stf && from.riverPort && toD.riverPort && !(o.facility && !o.contract && !o.payer)) {
+      const R = riverTrip(from, toD, o.good);
+      if (R) {
+        const perBargeWeek = RIVER.bargeT * 7 / R.roundDays, capT = state.stf.free * perBargeWeek;
+        const q = lotDown(o.good, Math.min(want, capT / GOODS[o.good].tons));
+        state.stf.waitT += Math.max(0, want - q) * GOODS[o.good].tons;
+        if (q > 1e-9) {
+          const t = q * GOODS[o.good].tons, fee = t * R.perT;
+          state.stf.free -= t / perBargeWeek; state.stf.cur.t += t;
+          if (!well) from.stock[o.good] = available - q;
+          o.qty -= q; o.blocked = null; wantLeft = want - q;
+          state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: q, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(R.goDays + 0.5), river: true, carrier: 'stf', fee: o.contract ? fee : undefined });
+          if (!o.contract) { if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else { state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); } stfBill(fee); }
+          if (wantLeft <= 1e-9) continue;
+        }
+      }
+    }
+    if (wantLeft < want) { if (!well) available -= want - wantLeft; want = wantLeft; }
     // Les charrettes de l'entrepôt qui reçoit d'abord (il vient chercher), puis celles de l'entrepôt de départ
     // Voyages entiers : un voyage prend une charrette entière, aller et retour, même à moitié vide ; une charrette fait plusieurs voyages
     // dans la semaine sur un trajet court. Ce qui part est un nombre de lots entiers.
@@ -1002,13 +1149,42 @@ function transportGoods() {
     }
     // Ce qui attend des charrettes (pas du stock) : en charrettes·semaines, pour la Société de transport (R2f)
     if (want - sent > 1e-9) { const k = hs[0].id; waiting[k] = (waiting[k] || 0) + (want - sent) / unitsPerCart; waitingT[k] = (waitingT[k] || 0) + (want - sent) * GOODS[o.good].tons; }
+    // Faute de charrettes, les porteurs : un bien de 25 kg au plus par contenant, si le contrat les accepte à cette distance ;
+    // payés à la journée comme des N, aller et retour, par celui qui paie le charroi ; revenu des ménages (indépendants)
+    let carried = 0, porterFee = 0;
+    const km = depotKm(from, depotById(o.to));
+    if (want - sent > 1e-9 && porters >= 1 && portable(o.good) && portersAllowed(o, km) && !(o.facility && !o.contract && !o.payer)) {
+      const days = Math.max(0.5, km / TRANSPORT_MARKET.porterKmDay), perPorterWeek = PORTER_LOAD_KG / 1000 * 7 / (2 * days) / GOODS[o.good].tons;
+      const need = want - sent, nPort = Math.min(porters, Math.ceil(need / perPorterWeek - 1e-9));
+      carried = lotDown(o.good, Math.min(need, nPort * perPorterWeek));
+      if (carried > 1e-9) {
+        const used = Math.ceil(carried / perPorterWeek - 1e-9);
+        porters -= used;
+        porterFee = carried * GOODS[o.good].tons * 1000 / PORTER_LOAD_KG * 2 * days * WAGES.N / 30;
+        state.portersWeek.n += used; state.portersWeek.t += carried * GOODS[o.good].tons; state.portersWeek.cost += porterFee;
+        if (!well) from.stock[o.good] = (from.stock[o.good] ?? available) - carried;
+        o.qty -= carried;
+        state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: carried, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(days), porters: true, porterFee: o.contract ? porterFee : undefined });
+        if (!o.contract) { if (o.payer) entCost(centralState().accts[o.payer], 'transport', porterFee); else { state.snd.cash -= porterFee; bookAdd(state.snd, 'transport', porterFee); } toHH('profits', porterFee, 'services'); }
+      }
+    }
+    // Retard faute de transport : la marchandise était prête mais pas la charrette ; au-delà d'une semaine, le transporteur paie
+    // 2 % de la valeur en retard par semaine à l'acheteur d'un contrat
+    const stuck = want - sent - carried;
+    if (stuck > 1e-9) {
+      o.lateWeeks = (o.lateWeeks || 0) + 1;
+      if (o.contract && o.lateWeeks > TRANSPORT_MARKET.franchiseWeeks) {
+        const hit = findContract(o.contract), fb = hit && siteById(hit.c.siteTo);
+        if (hit && fb) latePenalty('snt', entOf(fb), stuck * hit.c.unitPrice * TRANSPORT_MARKET.penaltyWeek, 'carrier');
+      }
+    } else o.lateWeeks = 0;
     if (sent <= 1e-9) {
       const h = hs[0];
-      o.blocked = h.carts ? `toutes les charrettes de ${hs.map(x => x.name).join(' et de ')} sont occupées` : `${h.name} n’a aucune charrette (à affecter au Commerce)`;
+      o.blocked = carried > 1e-9 ? null : h.carts ? `toutes les charrettes de ${hs.map(x => x.name).join(' et de ')} sont occupées` : `${h.name} n’a aucune charrette (à affecter au Commerce)`;
       hs.forEach(x => short.add(x.id));
       continue;
     }
-    if (!well) from.stock[o.good] = available - sent;
+    if (!well) from.stock[o.good] = available - sent - carried;
     o.qty -= sent;
     o.blocked = null;
     // Une charrette à moitié pleine est une charrette consommée (12 décembre 2026) : la facture compte des voyages entiers

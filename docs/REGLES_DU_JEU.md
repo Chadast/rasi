@@ -1071,3 +1071,18 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Contenants** (`CONTAINERS`, `PORTER_LOAD_KG`, `portable`) : chaque bien dit dans quoi il voyage (grume, botte, vrac, sac, caisse, ballot, fût, panier, baril, bidon, peau, sur pied), son poids et son type de wagon. Seul un contenant de 25 kg au plus se porte à dos d'homme. Les unités et les prix ne changent pas.
 - **Les contenants en bois s'achètent** : les usines achètent les planches de leurs caisses, fûts et barils (forge : 5 kg par caisse d'outils ; savonnerie : 0,12 t par t ; huilerie : 0,15 t par t ; abattoir : 0,15 kg par kg de viande).
 
+
+## Marché du transport (12 décembre 2026, décisions de l'auteur ; conception : `docs/V4_TRANSPORT_ATELIERS.md`)
+
+- **Un seul pool** (`transportGoods`, `transportClass`, `sim_logistics.js`) : tous les ordres de transport passent par classe de priorité quand les charrettes manquent : 1 vivres, 2 matériaux de chantier, 3 livraisons aux bâtiments alimentaires (`FOOD_SITES`), 4 livraisons aux bâtiments de la construction (`BUILD_SITES`), 5 outils, 6 le reste au plus offrant (valeur à la tonne), 7 transferts d'entrepôt à entrepôt. Dans une classe, les petits ordres d'abord (R2f). **L'ordre public de priorité** (`state.transportDecree`, page de la Société des charrettes) fait passer une classe en tête.
+- **Le vendeur assume le transport** (`bourseSign`, `bourseArrive`, `sim_bourse.js`) : un contrat signé depuis cette version a un prix rendu chez l'acheteur (prix de l'offre + transport, `sellerPays`) ; le vendeur paie le charroi et les porteurs à l'arrivée, l'acheteur le prix rendu et la commission. Les contrats antérieurs gardent l'ancienne règle.
+- **Retard et pénalités** (`latePenalty`, `TRANSPORT_MARKET`) : 2 % de la valeur en retard par semaine, au-delà d'une semaine de franchise, payés à l'acheteur. Rien à charger (le vendeur n'expédie pas sa livraison) : le vendeur paie. Marchandise prête mais pas de charrette ni de porteur : la Société des charrettes paie (contrats de la bourse).
+- **Porteurs** : faute de charrettes, un bien dont le contenant fait 25 kg au plus part à dos d'homme, si le contrat les accepte à cette distance (`porterMaxKm`, 50 km par défaut ; ordres sans contrat : même limite). Ce sont des chômeurs (comptés sur tout le pays), 25 km par jour, payés comme des N à la journée, aller et retour, par celui qui paie le charroi ; leur salaire est un revenu des ménages.
+- **L'alerte** : une ligne par entrepôt d'arrivée où des livraisons sont en retard faute de transport (tonnes, contrats, chantiers, charrettes en mer) ; l'alerte « faute de charrettes libres » ordre par ordre disparaît.
+- La Société nationale de transport s'appelle désormais **Société des charrettes de Rasi**.
+
+## Charronnerie et parc à charrettes (12 décembre 2026, décisions de l'auteur)
+
+- **Le carrosse** (`GOODS.carriage`, en unités entières) : le corps de la charrette. **La charronnerie** (`FACILITIES.cartwright`, projet `cartwright`, construction libre, ouverte au privé) : un charron et son apprenti font un carrosse par semaine, avec 0,3 t de planches, 20 kg de fer et une caisse d'outils. Le carrosse s'importe aussi.
+- **Le parc à charrettes** (`transportWeek`, `T.parc`) : quand un entrepôt manque de charrettes, la Société des charrettes de Rasi déplace d'abord ses charrettes oisives, puis assemble au parc un carrosse et 2 bœufs par charrette, achetés à la centrale d'achat public (qui les demande à la bourse : `state.sntWants`, `capSpecs`). Les bœufs sont dressés 8 semaines, puis la charrette rejoint son entrepôt.
+- **Le secours** : si le parc attend ses carrosses ou ses bœufs plus de 4 semaines pour un entrepôt, la Société importe des charrettes complètes comme avant.

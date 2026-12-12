@@ -208,9 +208,18 @@ function computeAlerts() {
     const empty = o.blocked.startsWith('stock vide');
     if (empty && arrivalExpected(o)) continue;
     const kind = empty ? 'empty' : /charrette/.test(o.blocked) ? 'carts' : 'other';
+    if (kind === 'carts') continue; // marché du transport : le manque de charrettes se lit en livraisons en retard (ci-dessous)
     add('tr:' + o.id, 1, `Transport vers ${depotById(o.to).name} bloqué : ${o.blocked}.`, goTo('transport', 'Transport'),
       { id: 'tr:' + kind, noun: { empty: 'transports dont la source est à sec, sans arrivage en vue', carts: 'transports arrêtés faute de charrettes libres', other: 'transports bloqués' }[kind], name: depotById(o.to).name });
   }
+  // Livraisons en retard faute de transport (12 décembre 2026) : une ligne par entrepôt d'arrivée, avec les charrettes en mer
+  { const late = new Map();
+    for (const o of state.transports) if ((o.lateWeeks || 0) > TRANSPORT_MARKET.franchiseWeeks) { const x = late.get(o.to) || { n: 0, t: 0, c: 0, p: 0 }; x.n++; x.t += o.qty * GOODS[o.good].tons; if (o.contract) x.c++; if (o.project) x.p++; late.set(o.to, x); }
+    const sea = state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done'), seaN = sea.reduce((t, x) => t + x.qty, 0);
+    const seaTxt = seaN ? ` ; ${fmt(seaN)} charrettes en mer, la première le ${shortDate(Math.min(...sea.map(x => x.arriveDay || state.day)))}` : ' ; aucune charrette commandée';
+    for (const [k, x] of late) { const d = depotById(k); if (!d) continue;
+      add('late:' + k, 1, `${fmt(x.n)} livraison${x.n > 1 ? 's' : ''} en retard faute de transport vers ${d.name} : ${fmt(x.t)} t${x.c ? `, dont ${fmt(x.c)} sous contrat` : ''}${x.p ? `, ${fmt(x.p)} pour des chantiers` : ''}${seaTxt}.`, goTo('transport', 'Transport'),
+        { id: 'late', noun: 'entrepôts où des livraisons attendent faute de transport', name: `${d.name} (${fmt(x.t)} t)` }); } }
   for (const [g, e] of Object.entries(state.importBlocked || {})) add('imp:' + g, 1, `Importation ${ofGood(g)} bloquée (${e.toLowerCase().replace(/.$/, '')}).`, goTo('commerce', 'Importations'));
   // Économie
   for (const x of state.firms) if (!x.closed && (x.lossMonths || 0) >= ALERTS.lossMonths) add('loss:' + x.id, 1, `${x.name} : ${fmt(x.lossMonths)} mois de pertes d’affilée (faillite à ${fmt(PRIVATE.bankruptMonths)}).`, goTo('economy', 'Secteur privé'), { id: 'loss', noun: `sociétés en pertes d’affilée (faillite à ${fmt(PRIVATE.bankruptMonths)} mois)`, name: `${x.name} (${fmt(x.lossMonths)})` });

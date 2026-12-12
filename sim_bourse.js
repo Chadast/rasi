@@ -429,10 +429,12 @@ function bourseSign(o, dm, q, tc, scope) {
   const B = dm.b.B, months = BOURSE.commitMonths;
   // La centrale d'export est un intermédiaire à prix fixe : le producteur reçoit le prix du contrat étranger moins sa marge et moins le transport (son prix maximal moins le transport), pas son prix de demande ;
   // la centrale paie le transport à part et ne garde que sa marge
-  const price = dm.actor === 'cen:exp' ? Math.max(o.price, dm.price - tc) : o.price;
+  // Le vendeur assume le transport (12 décembre 2026) : le prix du contrat est rendu chez l'acheteur (prix de l'offre + transport) ;
+  // le vendeur réserve et paie le charroi. Option porteurs : acceptés jusqu'à la distance par défaut
+  const price = (dm.actor === 'cen:exp' ? Math.max(o.price, dm.price - tc) : o.price) + tc;
   const c = { id: state.nextId++, scope, buyer: dm.actor, seller: o.actor, siteFrom: o.site, siteTo: dm.site, good: o.good, flowMonthly: q, unitPrice: price,
-    transportCost: tc, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
-  (dm.f.lastPaid = dm.f.lastPaid || {})[o.good] = price + tc;
+    transportCost: tc, sellerPays: true, porterMaxKm: TRANSPORT_MARKET.porterMaxKm, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
+  (dm.f.lastPaid = dm.f.lastPaid || {})[o.good] = price;
   B.contracts.push(c); B.signed++;
   const w = weekOfBourse(B, o.good); w.signedQ += q;
   notePrice(B, o.good, price);
@@ -463,7 +465,11 @@ function bourseShipSite(f) {
     // le contrat passe avant les envois ordinaires du même dépôt (vers les entrepôts des commerçants) : seuls les autres contrats sont déjà promis
     const avail = f.res ? Math.max(0, Math.min((state.reserve.goods[g] || {}).qty || 0, freeSpace(ds) / GOODS[g].tons)) : f.snd ? Math.max(0, Math.min(state.snd.stock[g] || 0, sndOwnAt(ds, g))) : Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
     const q = lotDown(g, Math.min(want, cap, avail)); // le vendeur expédie des lots entiers ; la fraction reste chez lui
-    if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) { c.late = (c.late || 0) + 1; c.status = c.late >= BOURSE.lifeWeeks ? 'failed' : c.late >= BOURSE.lateWeeks ? 'late' : 'valid'; }
+    if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) {
+      c.late = (c.late || 0) + 1; c.status = c.late >= BOURSE.lifeWeeks ? 'failed' : c.late >= BOURSE.lateWeeks ? 'late' : 'valid';
+      // Rien à charger : le vendeur paie à l'acheteur 2 % de la valeur en retard par semaine, au-delà d'une semaine (12 décembre 2026)
+      if (c.sellerPays && c.late > TRANSPORT_MARKET.franchiseWeeks) latePenalty(f.res ? 'res' : f.snd ? 'snd' : ent, entOf(fb), (Math.min(want, cap) - q) * c.unitPrice * TRANSPORT_MARKET.penaltyWeek, 'seller');
+    }
     else if (q >= Math.min(want, cap) * 0.5 - 1e-9) { c.late = 0; c.status = 'valid'; }
     if (q < 1e-4) continue;
     if (f.res) { // la réserve sort son stock à part : il entre dans le dépôt du port, d'où il part
@@ -492,7 +498,7 @@ function bourseArrive(t) {
   const seller = fs && sellerOf(fs), buyer = fb && entOf(fb);
   if (!buyer) return;
   if (!fs || (!seller && !fs.res)) return; // vendeur disparu : la marchandise arrivée n'a plus de propriétaire, le rapprochement des stocks la reprend
-  const amount = q * c.unitPrice, fee = t.fee != null ? t.fee : q * c.transportCost; // le charroi se facture au voyage entier (transportGoods)
+  const amount = q * c.unitPrice, fee = t.fee != null ? t.fee : q * c.transportCost, porterFee = t.porterFee || 0; // le charroi se facture au voyage entier (transportGoods)
   const d = (state.districts || []).find(x => x.bourse === B);
   const comm = d ? amount * BOURSE.commission : 0;
   addDomesticDemand(g, q);
@@ -504,11 +510,20 @@ function bourseArrive(t) {
     snd.soldWeek = snd.soldWeek || {}; snd.soldWeek[g] = (snd.soldWeek[g] || 0) + q;
     snd.week.cogs += cogs; snd.cum.cogs += cogs;
   }
-  entCost(buyer, c.kind || 'inputs', amount + fee + comm);
-  if (fee > 0) { if (state.snt) sntBill(fee); else flow('cartage', fee); }
+  if (c.sellerPays) { // le vendeur paie le charroi et les porteurs ; l'acheteur paie le prix rendu et la commission
+    entCost(buyer, c.kind || 'inputs', amount + comm);
+    const carriage = fee + porterFee;
+    if (carriage > 0) { if (fs.res) flow('reserveSales', -carriage); else if (fs.snd) { state.snd.cash -= carriage; bookAdd(state.snd, 'transport', carriage); } else if (seller) entCost(seller, 'transport', carriage); }
+    if (fee > 0) carrierBill(t.carrier, fee);
+    if (porterFee > 0) toHH('profits', porterFee, 'services');
+  } else {
+    entCost(buyer, c.kind || 'inputs', amount + fee + porterFee + comm);
+    if (fee > 0) carrierBill(t.carrier, fee);
+    if (porterFee > 0) toHH('profits', porterFee, 'services');
+  }
   if (comm > 0) { districtCredit(d, 'bourse', comm); B.commission += comm; }
   const P = sitePaid(fb), C = sitePaidCost(fb);
-  P[g] = (P[g] || 0) + q; C[g] = (C[g] || 0) + amount + fee + comm;
+  P[g] = (P[g] || 0) + q; C[g] = (C[g] || 0) + amount + comm + (c.sellerPays ? 0 : fee + porterFee);
   c.delivered += q; c.paid += amount;
   const w = weekOfBourse(B, g); w.tonsOut += q;
 }
