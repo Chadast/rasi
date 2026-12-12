@@ -667,7 +667,8 @@ function railPath(a, b) {
 }
 // Le chantier d'une ligne : par km, travail et matériaux (RAIL.perKm), ×2 sur un col ou en montagne
 function railSpec(a, b) {
-  const path = railPath(a, b), km = (path.length - 1) * MAP.cellKm, hard = path.some(([x, y]) => ['pass', 'mountain'].includes(cellAt(x, y).terrain));
+  // Tracé comme une piste : le chemin le plus rapide (12 décembre 2026, décision de l'auteur), sinon la ligne droite
+  const path = shortestPath(cellAt(a.x, a.y), cellAt(b.x, b.y)) || railPath(a, b), km = path.slice(1).reduce((t, c, i) => t + stepKm(path[i], c), 0), hard = path.some(([x, y]) => ['pass', 'mountain'].includes(cellAt(x, y).terrain));
   const f = hard ? 2 : 1, P = RAIL.perKm, materials = {};
   for (const g of ['rails', 'sawnWood', 'limestone', 'iron', 'tools']) materials[g] = Math.ceil(P[g] * km * (g === 'rails' || g === 'sawnWood' ? 1 : f));
   return { path, km, pass: path.some(([x, y]) => cellAt(x, y).terrain === 'pass'), materials,
@@ -677,7 +678,8 @@ const railLines = () => state.railLines || [];
 const railOf = d => d && d.lineId ? railLines().find(L => L.id === d.lineId) : null;
 // Une ligne finie : une gare (un entrepôt) par case, une compagnie publique avec son capital (une locomotive et 10 wagons commandés)
 function openRailLine(p) {
-  const L = { id: state.nextId++, name: p.name, path: p.path, km: p.km, pass: !!p.pass, stations: [], cash: RAIL.capital, capital: RAIL.capital,
+  const cumKm = [0]; for (let i = 1; i < p.path.length; i++) cumKm.push(cumKm[i - 1] + stepKm(p.path[i - 1], p.path[i]));
+  const L = { id: state.nextId++, name: p.name, path: p.path, km: p.km, cumKm, fuelT: 0, pass: !!p.pass, stations: [], cash: RAIL.capital, capital: RAIL.capital,
     locos: 0, wagons: 0, ordered: [], factor: 1, free: {}, used: {}, demand: [], curDemand: {}, quotas: {}, months: [], monthIdx: Math.floor(state.day / 30.44), cur: { t: 0, revenue: 0, cost: 0, cap: 0 }, waitT: 0, openedDay: state.day };
   state.treasury -= RAIL.capital;
   for (const [x, y] of p.path) {
@@ -699,11 +701,15 @@ function railBuy(L, locos, wagons) {
   return true;
 }
 // Capacité d'une ligne dans un sens, par semaine (t) : trains par semaine × charge d'un train
-function railCapWeek(L) {
+// Charbon d'un aller et retour (t), double sur un col
+const railFuelTrip = L => L.km * 2 / 100 * RAIL.charcoalPer100Km * (L.pass ? 2 : 1);
+function railCapWeek(L, noFuel = false) {
   const sets = L.pass ? Math.floor(L.locos / 2) : L.locos;
   if (sets < 1 || L.wagons < 1) return 0;
   const oneWayDays = Math.max(0.5, (L.km / RAIL.kmh + L.stations.length * RAIL.stopHours) / RAIL.hoursPerDay);
-  const trains = sets * 7 / (2 * oneWayDays + 0.5);
+  let trains = sets * 7 / (2 * oneWayDays + 0.5);
+  // Un train ne part qu'avec son charbon chargé : la compagnie en garde aux deux bouts de la ligne (L.fuelT)
+  if (!noFuel && L.fuelT !== undefined) trains = Math.min(trains, (L.fuelT || 0) / Math.max(1e-9, railFuelTrip(L)));
   return trains * Math.min(RAIL.trainT, Math.floor(L.wagons / sets) * RAIL.wagonT);
 }
 // Part d'une gare de départ sur un tronçon : demande des 6 derniers mois (refus compris) ; une gare sans passé : la moitié de sa part égale
@@ -741,7 +747,7 @@ function railShip(o, from, to, want) {
   const t = q * GOODS[o.good].tons;
   for (const k of legs) { const key = dir + ':' + k + ':' + i; L.used[key] = (L.used[key] || 0) + t; }
   L.waitT += wantT - t; L.cur.t += t;
-  const km = Math.abs(j - i) * MAP.cellKm, cartPerT = landCost(o.good, from, to) / Math.max(1e-9, GOODS[o.good].tons);
+  const km = L.cumKm ? Math.abs(L.cumKm[j] - L.cumKm[i]) : Math.abs(j - i) * MAP.cellKm, cartPerT = landCost(o.good, from, to) / Math.max(1e-9, GOODS[o.good].tons);
   const opPerT = ((RAIL.crew.T * WAGES.T + RAIL.crew.Q * WAGES.Q + RAIL.crew.N * WAGES.N) / 30 / RAIL.hoursPerDay * (km / RAIL.kmh) * 2 + km / 100 * RAIL.charcoalPer100Km * marketPrice('charcoal') * 2) * (L.pass ? 2 : 1) / RAIL.trainT;
   const days = Math.max(1, Math.ceil((km / RAIL.kmh + Math.abs(j - i) * RAIL.stopHours) / RAIL.hoursPerDay));
   return { L, q, fee: t * Math.max(opPerT, cartPerT * L.factor), days };
@@ -755,9 +761,15 @@ function railWeek() {
     const wages = (L.locos * crewMonth + L.km / RAIL.cantonnierKm * WAGES.N) / WEEKS_PER_MONTH;
     L.cash -= wages; L.cur.cost += wages; toHH('wages', wages); plAdd(L, 'wages', wages);
     // Le charbon des trains qui ont roulé, et l'entretien de la voie : achetés à la centrale d'achat public
-    const usedT = Object.values(L.used).reduce((t, v) => Math.max(t, v), 0), trainKm = usedT / RAIL.trainT * L.km * 2 * (L.pass ? 2 : 1);
-    const buy = (g, q) => { if (!(q > 1e-9)) return; const r = publicTake(capitalDepot(), g, q); if (r.got > 1e-9) { L.cash -= r.paid; L.cur.cost += r.paid; plAdd(L, 'inputs', r.paid); gflow(g, 'state', r.got); } };
-    buy('charcoal', trainKm / 100 * RAIL.charcoalPer100Km);
+    // Le charbon brûlé par les trains partis, puis le stock des deux bouts refait (deux semaines de trains à pleine charge) ; l'entretien de la voie
+    const usedT = Object.values(L.used).reduce((t, v) => Math.max(t, v), 0), trips = Math.ceil(usedT / RAIL.trainT - 1e-9);
+    L.fuelT = Math.max(0, (L.fuelT || 0) - trips * railFuelTrip(L));
+    const zd = capitalDepot(), z = capSite();
+    const has = g => z && zd ? Math.max(0, Math.min(zd.stock[g] || 0, Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
+    const buy = (g, q) => { q = Math.min(q, has(g)); if (!(q > 1e-9)) return 0; const r = capSell(g, q); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - r.q); L.cash -= r.paid; L.cur.cost += r.paid; plAdd(L, 'inputs', r.paid); gflow(g, 'state', r.q); return r.q; };
+    const fuelTarget = 2 * railCapWeek(L, true) / RAIL.trainT * railFuelTrip(L);
+    L.fuelT += buy('charcoal', Math.max(0, fuelTarget - L.fuelT));
+    state.railWants = state.railWants || {}; state.railWants['L' + L.id] = Math.max(0, fuelTarget - L.fuelT);
     for (const [g, q] of Object.entries(RAIL.upkeepKmYear)) buy(g, q * L.km / 52);
     // La flotte : ce qui a attendu, d'abord des wagons (10 par train), puis une locomotive (deux sur un col)
     if (L.waitT > RAIL.trainT * 0.5 && !L.ordered.length) {
@@ -1224,7 +1236,10 @@ function transportGoods() {
   const free = new Map(warehouses().map(w => [w.id, cartsInService(w)]));
   const short = new Set(), waiting = {}, waitingT = {};
   // Les porteurs : des chômeurs qui portent à la journée (un emploi passe avant) ; leur nombre est compté sur tout le pays
-  let porters = Object.values((state.hh && state.hh.groups) || {}).reduce((t, x) => t + Math.max(0, Math.floor(x.unemployed || 0)), 0);
+  // Localisés (12 décembre 2026) : les chômeurs d'une case et de ses voisines, d'après leur population et le chômage du pays
+  const unemployedAll = Object.values((state.hh && state.hh.groups) || {}).reduce((t, x) => t + Math.max(0, x.unemployed || 0), 0);
+  const popAll = state.cells.reduce((t, c) => t + (c.pop || 0), 0), uRate = popAll > 0 ? unemployedAll / popAll : 0;
+  const portersLeft = new Map(), portersAt = c => { const k = c.x + ',' + c.y; if (!portersLeft.has(k)) { let pop = 0; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const n = inMap(c.x + dx, c.y + dy) && cellAt(c.x + dx, c.y + dy); if (n) pop += n.pop || 0; } portersLeft.set(k, Math.floor(pop * uRate)); } return portersLeft.get(k); };
   state.portersWeek = { n: 0, t: 0, cost: 0 };
   if (state.stf) { state.stf.free = state.stf.barges; state.stf.cur.cap += state.stf.barges * RIVER.bargeT * 7 / 6; }
   const cls = new Map(state.transports.map(o => [o, transportClass(o)]));
@@ -1304,13 +1319,14 @@ function transportGoods() {
     // payés à la journée comme des N, aller et retour, par celui qui paie le charroi ; revenu des ménages (indépendants)
     let carried = 0, porterFee = 0;
     const km = depotKm(from, depotById(o.to));
+    const porters = portersAt(cellOf(from));
     if (want - sent > 1e-9 && porters >= 1 && portable(o.good) && portersAllowed(o, km) && !(o.facility && !o.contract && !o.payer)) {
       const days = Math.max(0.5, km / TRANSPORT_MARKET.porterKmDay), perPorterWeek = PORTER_LOAD_KG / 1000 * 7 / (2 * days) / GOODS[o.good].tons;
       const need = want - sent, nPort = Math.min(porters, Math.ceil(need / perPorterWeek - 1e-9));
       carried = lotDown(o.good, Math.min(need, nPort * perPorterWeek));
       if (carried > 1e-9) {
         const used = Math.ceil(carried / perPorterWeek - 1e-9);
-        porters -= used;
+        portersLeft.set(cellOf(from).x + ',' + cellOf(from).y, porters - used);
         porterFee = carried * GOODS[o.good].tons * 1000 / PORTER_LOAD_KG * 2 * days * WAGES.N / 30;
         state.portersWeek.n += used; state.portersWeek.t += carried * GOODS[o.good].tons; state.portersWeek.cost += porterFee;
         if (!well) from.stock[o.good] = (from.stock[o.good] ?? available) - carried;

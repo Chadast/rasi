@@ -270,7 +270,8 @@ const ENT_RECAP = 5000;
 // profile : workers (Visiwani : paie 10 % de plus, garde ses ouvriers, marge faible), margin (Bahari : marge haute, ne paie que le travail fait),
 // productivity (Irin : 25 % plus productif, garde ses Q)
 const ATELIERS = {
-  capital: 40000, levelQ: 10, levelN: 10, maxLevel: 5, levelCost: 20000, backlogWeeksToGrow: 13, deposit: [0.3, 0.3, 0.4], penaltyWeek: 0.02,
+  capital: 40000, levelQ: 10, levelN: 10, maxLevel: 5, levelCost: 20000, coreQ: 2, shortTimeWeeks: 13, shortTimePay: 0.5,
+  build: { materials: { sawnWood: 40, bricks: 20, limestone: 20, tools: 10 }, labor: { N: { monthMen: 30, max: 10 }, Q: { monthMen: 6, max: 3 } } }, backlogWeeksToGrow: 13, deposit: [0.3, 0.3, 0.4], penaltyWeek: 0.02,
   founders: [
     { id: 'visiwani', name: 'Ateliers et Chantiers Mwinyi', origin: 'Visiwani', profile: 'workers', margin: 0.05, wage: 1.1, productivity: 1 },
     { id: 'bahari', name: 'Ateliers et Chantiers de la Baie', origin: 'Bahari', profile: 'margin', margin: 0.25, wage: 1, productivity: 1 },

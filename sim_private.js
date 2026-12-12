@@ -690,7 +690,7 @@ function ateliersInit() {
   if (state.ateliers) return;
   const port = portDepot();
   state.ateliers = ATELIERS.founders.map(F => ({ id: F.id, name: F.name, origin: F.origin, profile: F.profile, margin: F.margin, wage: F.wage, productivity: F.productivity,
-    cash: ATELIERS.capital, capital: ATELIERS.capital, level: 1, depotId: port && port.id, staffQ: 0, staffN: 0, months: [], cum: { sales: 0, wages: 0, inputs: 0, penalties: 0 } }));
+    firmId: state.nextId++, cash: ATELIERS.capital, capital: ATELIERS.capital, level: 1, depotId: port && port.id, staffQ: ATELIERS.coreQ, staffN: 0, keptQ: ATELIERS.coreQ, keptN: 0, idleWeeks: 0, months: [], cum: { sales: 0, wages: 0, inputs: 0, penalties: 0 } }));
   state.orders = state.orders || [];
   const total = ATELIERS.capital * ATELIERS.founders.length;
   flow('goldIn', total); extIn('investment', total); // l'argent des fondateurs entre dans le pays
@@ -727,6 +727,7 @@ function deliverUnit(o) {
 // Chaque semaine : chaque Atelier sert son carnet par date de livraison, achète ses matières, paie ses ouvriers selon son profil
 function ateliersWeek() {
   if (!state.ateliers && state.day >= 0) ateliersInit();
+  for (const a of ateliers()) if (!a.firmId) a.firmId = state.nextId++; // une partie de la version 20261354
   const zd = capitalDepot(), z = capSite();
   // Les matières des commandes ouvertes (4 semaines de travail au plus), demandées à la bourse par la centrale d'achat public
   state.atelierWants = {};
@@ -748,16 +749,19 @@ function ateliersWeek() {
       // Retard : au-delà d'une semaine après la date promise, 2 % de la commande par semaine, payés au client
       if (o.status === 'open' && state.day > o.dueDay + 7) { const C = orderClient(o.client), v = o.price * ATELIERS.penaltyWeek; o.lateWeeks++; a.cash -= v; a.cum.penalties += v; if (C) { C.cash += v; plAdd(C, 'penaltiesIn', v); } }
     }
-    // Les ouvriers : Visiwani garde tout son monde et paie 10 % de plus ; Irin garde ses Q ; Bahari ne paie que le travail fait
-    const fullQ = a.level * ATELIERS.levelQ, fullN = a.level * ATELIERS.levelN;
-    a.staffQ = a.profile === 'margin' ? Math.ceil(usedQ / a.productivity) : fullQ;
-    a.staffN = a.profile === 'workers' ? fullN : Math.min(fullN, Math.ceil(usedN / a.productivity));
-    // Défense : sous 6 mois de salaires en caisse, même Visiwani ramène ses effectifs à moitié ; caisse vide : seulement le travail des commandes
-    const fullWages = (fullQ * WAGES.Q + fullN * WAGES.N) * a.wage;
-    if (a.cash < 0) { a.staffQ = 0; a.staffN = 0; } // caisse vide : l'Atelier ne garde que le travail des commandes
-    else if (a.cash < 6 * fullWages) { a.staffQ = Math.min(a.staffQ, Math.ceil(fullQ / 2)); a.staffN = Math.min(a.staffN, Math.ceil(fullN / 2)); }
-    a.staffQ = Math.max(a.staffQ, Math.ceil(usedQ / a.productivity)); a.staffN = Math.max(a.staffN, Math.ceil(usedN / a.productivity));
-    const wages = (a.staffQ * WAGES.Q + a.staffN * WAGES.N) * a.wage / WEEKS_PER_MONTH;
+    // Les ouvriers, de façon réaliste (12 décembre 2026, demande de l'auteur) : on n'embauche que pour les commandes ; puis chacun selon son profil.
+    // Bahari ne garde que le travail fait. Irin garde ses Q formés (la moitié d'un hall), qu'il ne retrouverait pas. Visiwani garde tout le monde
+    // en chômage partiel (payé à moitié) pendant 3 mois sans travail, puis ne garde que son noyau de Q ; il paie 10 % de plus.
+    const fullQ = a.level * ATELIERS.levelQ, fullN = a.level * ATELIERS.levelN, needQ = Math.ceil(usedQ / a.productivity), needN = Math.ceil(usedN / a.productivity);
+    a.idleWeeks = usedQ > 1e-9 ? 0 : (a.idleWeeks || 0) + 1;
+    if (a.profile === 'margin') { a.keptQ = needQ; a.keptN = needN; }
+    else if (a.profile === 'productivity') { a.keptQ = Math.min(fullQ, Math.max(needQ, Math.min(a.keptQ || 0, Math.ceil(fullQ / 2)), ATELIERS.coreQ)); a.keptN = needN; }
+    else if (a.idleWeeks > ATELIERS.shortTimeWeeks || a.cash < 0) { a.keptQ = Math.max(needQ, ATELIERS.coreQ); a.keptN = needN; }
+    else { a.keptQ = Math.min(fullQ, Math.max(a.keptQ || 0, needQ)); a.keptN = Math.min(fullN, Math.max(a.keptN || 0, needN)); }
+    a.staffQ = Math.max(a.keptQ, needQ); a.staffN = Math.max(a.keptN, needN);
+    // Ceux qui n'ont pas de travail cette semaine sont payés à moitié chez Visiwani (chômage partiel), à plein chez Irin (ses Q gardés)
+    const idleQ = Math.max(0, a.staffQ - needQ), idleN = Math.max(0, a.staffN - needN), idlePay = a.profile === 'workers' ? ATELIERS.shortTimePay : 1;
+    const wages = ((needQ + idleQ * idlePay) * WAGES.Q + (needN + idleN * idlePay) * WAGES.N) * a.wage / WEEKS_PER_MONTH;
     a.cash -= wages; a.cum.wages += wages; toHH('wages', wages);
     a.usedQ = usedQ;
     // La direction, chaque mois : un niveau de plus quand le carnet dépasse 3 mois et que la caisse le permet (le chantier est payé aux
@@ -765,9 +769,14 @@ function ateliersWeek() {
     const mi = Math.floor(state.day / 30.44);
     if (mi !== a.monthIdx) {
       a.monthIdx = mi;
-      if (atelierBacklogWeeks(a) > ATELIERS.backlogWeeksToGrow && a.level < ATELIERS.maxLevel && a.cash > ATELIERS.levelCost + wages * WEEKS_PER_MONTH) {
-        a.cash -= ATELIERS.levelCost; toHH('profits', ATELIERS.levelCost, 'services'); a.level++;
-        addLog(`${a.name} s'agrandit (niveau ${fmt(a.level)}) : son carnet dépasse trois mois.`);
+      // L'Atelier bâtit son hall comme tout le monde : un chantier à sa charge (matériaux à la bourse, ouvriers du corps)
+      if (!a.building && atelierBacklogWeeks(a) > ATELIERS.backlogWeeksToGrow && a.level < ATELIERS.maxLevel && a.cash > ATELIERS.levelCost + wages * WEEKS_PER_MONTH * 3) {
+        const d = depotById(a.depotId) || portDepot();
+        const p = newProjectRecord({ type: 'atelierLevel', name: `${a.name} : hall ${a.level + 1}`, ministry: 'industry', x: d.x, y: d.y, materials: { ...ATELIERS.build.materials }, labor: JSON.parse(JSON.stringify(ATELIERS.build.labor)) });
+        p.private = true; p.firmId = a.firmId;
+        state.projects.push(p);
+        const err = launchProject(p);
+        if (err) state.projects = state.projects.filter(x => x !== p); else { a.building = p.id; addLog(`${a.name} lance le chantier d'un hall de plus : son carnet dépasse trois mois.`); }
       }
     }
   }

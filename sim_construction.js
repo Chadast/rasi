@@ -794,7 +794,8 @@ function completeProject(p) {
     addLog(`${d.name} ouvert (${fmt(capacityOf(d))} t) : la production voisine y est livrée, les chantiers voisins s’y servent${moved ? `, ${fmt(moved)} charrettes y sont rattachées` : ' ; il n’a pas encore de charrettes'}. Réserves et flotte se règlent au Commerce.`);
   }
   if (p.type === 'segment') finishSegment(p);
-  if (p.type === 'railLine') openRailLine(p); // 12 décembre 2026 : la ligne ouvre, ses gares et sa compagnie
+  if (p.type === 'railLine') openRailLine(p);
+  if (p.type === 'atelierLevel') { const a = firmById(p.firmId); if (a) { a.level++; a.building = null; addLog(`${a.name} ouvre un hall de plus (niveau ${fmt(a.level)}).`); } } // 12 décembre 2026 : la ligne ouvre, ses gares et sa compagnie
   // Le camp d'un chantier privé est démonté par la société elle-même : ce n'est pas un dossier de l'État
   if (p.camp && selfBuilt(p)) p.camp.status = 'dismantled';
   else if (p.camp) { p.camp.status = 'pending'; campDossier(p); }

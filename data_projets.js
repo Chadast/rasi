@@ -89,6 +89,14 @@ const PROJECTS = {
     labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 2, max: 2 } },
     effect: { facility: 'quarry' },
   },
+  atelierLevel: {
+    cat: 'production',
+    name: 'Agrandissement d’un Atelier',
+    ministry: 'industry',
+    description: 'Un hall de plus pour un des Ateliers et Chantiers : 10 Q et 10 N de plus. Bâti et payé par l’Atelier.',
+    site: 'land', hidden: true, materials: {}, labor: {},
+    effect: { atelierLevel: true },
+  },
   railLine: {
     cat: 'ports',
     name: 'Ligne de chemin de fer',
