@@ -618,7 +618,7 @@ function riverCompany() {
 }
 function stfBill(amount) { const S = state.stf; S.cash += amount; S.week.revenue += amount; S.cum.revenue += amount; S.cur.revenue += amount; plAdd(S, 'sales', amount); }
 // Le transporteur d'un trajet reçoit son prix : la Société des charrettes, ou la compagnie du fleuve
-function carrierBill(carrier, fee) { if (!(fee > 0)) return; if (carrier === 'stf' && state.stf) stfBill(fee); else if (state.snt) sntBill(fee); else flow('cartage', fee); }
+function carrierBill(carrier, fee) { if (!(fee > 0)) return; const L = carrier && carrier.startsWith && carrier.startsWith('rail:') ? railLines().find(x => 'rail:' + x.id === carrier) : null; if (L) railBill(L, fee); else if (carrier === 'stf' && state.stf) stfBill(fee); else if (state.snt) sntBill(fee); else flow('cartage', fee); }
 // Un trajet par le fleuve entre deux ports fluviaux : jours (aller et retour), prix à la tonne (calé sur la charrette, baissé par la compagnie)
 function riverTrip(a, b, g) {
   const pa = riverPos(a), pb = riverPos(b);
@@ -655,6 +655,135 @@ function riverWeek() {
     S.monthIdx = mi; S.cur = { t: 0, revenue: 0, cost: 0, cap: 0 };
   }
   S.waitT = 0;
+}
+// ---------- Le rail (12 décembre 2026) ----------
+// Les cases d'une ligne droite entre deux cases (pas à pas, sans diagonale)
+function railPath(a, b) {
+  const out = [[a.x, a.y]]; let x = a.x, y = a.y;
+  while (x !== b.x || y !== b.y) { if (Math.abs(b.x - x) >= Math.abs(b.y - y)) x += Math.sign(b.x - x); else y += Math.sign(b.y - y); out.push([x, y]); }
+  return out;
+}
+// Le chantier d'une ligne : par km, travail et matériaux (RAIL.perKm), ×2 sur un col ou en montagne
+function railSpec(a, b) {
+  const path = railPath(a, b), km = (path.length - 1) * MAP.cellKm, hard = path.some(([x, y]) => ['pass', 'mountain'].includes(cellAt(x, y).terrain));
+  const f = hard ? 2 : 1, P = RAIL.perKm, materials = {};
+  for (const g of ['rails', 'sawnWood', 'limestone', 'iron', 'tools']) materials[g] = Math.ceil(P[g] * km * (g === 'rails' || g === 'sawnWood' ? 1 : f));
+  return { path, km, pass: path.some(([x, y]) => cellAt(x, y).terrain === 'pass'), materials,
+    labor: { N: { monthMen: Math.ceil(P.N * km * f), max: 120 }, Q: { monthMen: Math.ceil((P.Q + P.T) * km * f), max: 12 } } }; // les ingénieurs T comptés avec les Q (les chantiers n'ont que des N et des Q)
+}
+const railLines = () => state.railLines || [];
+const railOf = d => d && d.lineId ? railLines().find(L => L.id === d.lineId) : null;
+// Une ligne finie : une gare (un entrepôt) par case, une compagnie publique avec son capital (une locomotive et 10 wagons commandés)
+function openRailLine(p) {
+  const L = { id: state.nextId++, name: p.name, path: p.path, km: p.km, pass: !!p.pass, stations: [], cash: RAIL.capital, capital: RAIL.capital,
+    locos: 0, wagons: 0, ordered: [], factor: 1, free: {}, used: {}, demand: [], curDemand: {}, quotas: {}, months: [], monthIdx: Math.floor(state.day / 30.44), cur: { t: 0, revenue: 0, cost: 0, cap: 0 }, waitT: 0, openedDay: state.day };
+  state.treasury -= RAIL.capital;
+  for (const [x, y] of p.path) {
+    let d = state.depots.find(w => w.x === x && w.y === y && w.warehouse && !w.lineId);
+    if (!d) { d = { id: state.nextId++, name: `Gare ${cellName(cellAt(x, y))}`, x, y, stock: {}, warehouse: true, reserve: {}, capacity: RAIL.stationCapacityT, carts: 0 }; state.depots.push(d); if (typeof assignWarehouseOwner === 'function') assignWarehouseOwner(d); }
+    d.lineId = L.id; d.station = true; L.stations.push(d.id);
+  }
+  (state.railLines = state.railLines || []).push(L);
+  railBuy(L, 1, 10);
+  addLog(`${L.name} ouverte : ${fmt(L.km)} km, ${L.stations.length} gares${L.pass ? ', en double locomotive (elle passe un col)' : ''} ; une locomotive et 10 wagons commandés.`);
+  afterMapChange();
+}
+// Achat de locomotives (Irin, par la mer) et de wagons : payés à l'étranger, en service dans 8 semaines
+function railBuy(L, locos, wagons) {
+  const cost = locos * RAIL.locoPrice + wagons * RAIL.wagonPrice;
+  if (!(cost > 0) || L.cash < cost) return false;
+  L.cash -= cost; plAdd(L, 'capex', cost); flow('goldOutState', cost);
+  L.ordered.push({ locos, wagons, readyDay: state.day + RAIL.orderWeeks * 7 });
+  return true;
+}
+// Capacité d'une ligne dans un sens, par semaine (t) : trains par semaine × charge d'un train
+function railCapWeek(L) {
+  const sets = L.pass ? Math.floor(L.locos / 2) : L.locos;
+  if (sets < 1 || L.wagons < 1) return 0;
+  const oneWayDays = Math.max(0.5, (L.km / RAIL.kmh + L.stations.length * RAIL.stopHours) / RAIL.hoursPerDay);
+  const trains = sets * 7 / (2 * oneWayDays + 0.5);
+  return trains * Math.min(RAIL.trainT, Math.floor(L.wagons / sets) * RAIL.wagonT);
+}
+// Part d'une gare de départ sur un tronçon : demande des 6 derniers mois (refus compris) ; une gare sans passé : la moitié de sa part égale
+function railShare(L, dir, leg, origin) {
+  const key = dir + ':' + leg, Q = L.quotas[key];
+  if (!Q) return 1;
+  return Q[origin] ?? Q.newShare ?? 0;
+}
+function railQuotas(L) {
+  const sum = {};
+  for (const m of L.demand) for (const [k, v] of Object.entries(m)) { const [dir, leg, o] = k.split(':'); const kk = dir + ':' + leg; (sum[kk] = sum[kk] || {})[o] = (sum[kk][o] || 0) + v; }
+  L.quotas = {};
+  for (const [kk, by] of Object.entries(sum)) {
+    const [dir, leg] = kk.split(':').map(Number), origins = [];
+    for (let s = 0; s < L.stations.length; s++) if (dir > 0 ? s <= leg : s > leg) origins.push(String(s));
+    const fresh = origins.filter(o => !(by[o] > 0)), eq = 1 / Math.max(1, origins.length), newShare = eq * RAIL.newStationShare;
+    const total = origins.reduce((t, o) => t + (by[o] || 0), 0), rest = 1 - newShare * fresh.length, Q = { newShare };
+    for (const o of origins) Q[o] = by[o] > 0 ? rest * by[o] / Math.max(1e-9, total) : newShare;
+    L.quotas[kk] = Q;
+  }
+}
+// Un trajet par le rail entre deux gares de la même ligne : ce qui part (t), dans la limite de la capacité et du quota de la gare de départ
+function railShip(o, from, to, want) {
+  const L = railOf(from);
+  if (!L || L !== railOf(to)) return null;
+  const i = L.stations.indexOf(from.id), j = L.stations.indexOf(to.id);
+  if (i < 0 || j < 0 || i === j) return null;
+  const dir = j > i ? 1 : -1, legs = []; for (let k = Math.min(i, j); k < Math.max(i, j); k++) legs.push(k);
+  const capT = railCapWeek(L), wantT = want * GOODS[o.good].tons;
+  for (const k of legs) { const key = dir + ':' + k + ':' + i; L.curDemand[key] = (L.curDemand[key] || 0) + wantT; }
+  let roomT = Infinity;
+  for (const k of legs) { const key = dir + ':' + k + ':' + i; roomT = Math.min(roomT, capT * railShare(L, dir, k, String(i)) - (L.used[key] || 0)); }
+  const q = lotDown(o.good, Math.max(0, Math.min(want, roomT / GOODS[o.good].tons)));
+  if (q <= 1e-9) { L.waitT += wantT; return { L, q: 0 }; }
+  const t = q * GOODS[o.good].tons;
+  for (const k of legs) { const key = dir + ':' + k + ':' + i; L.used[key] = (L.used[key] || 0) + t; }
+  L.waitT += wantT - t; L.cur.t += t;
+  const km = Math.abs(j - i) * MAP.cellKm, cartPerT = landCost(o.good, from, to) / Math.max(1e-9, GOODS[o.good].tons);
+  const opPerT = ((RAIL.crew.T * WAGES.T + RAIL.crew.Q * WAGES.Q + RAIL.crew.N * WAGES.N) / 30 / RAIL.hoursPerDay * (km / RAIL.kmh) * 2 + km / 100 * RAIL.charcoalPer100Km * marketPrice('charcoal') * 2) * (L.pass ? 2 : 1) / RAIL.trainT;
+  const days = Math.max(1, Math.ceil((km / RAIL.kmh + Math.abs(j - i) * RAIL.stopHours) / RAIL.hoursPerDay));
+  return { L, q, fee: t * Math.max(opPerT, cartPerT * L.factor), days };
+}
+function railBill(L, fee) { L.cash += fee; L.cur.revenue += fee; plAdd(L, 'sales', fee); }
+// Chaque semaine, pour chaque ligne : matériel livré, équipes, cantonniers, charbon, entretien ; flotte au besoin ; chaque mois, prix et quotas
+function railWeek() {
+  for (const L of railLines()) {
+    L.ordered = L.ordered.filter(b => { if (b.readyDay > state.day) return true; L.locos += b.locos; L.wagons += b.wagons; addLog(`${L.name} : ${b.locos ? fmtP(b.locos) + ' locomotive(s) ' : ''}${b.wagons ? fmtP(b.wagons) + ' wagon(s) ' : ''}en service.`); return false; });
+    const crewMonth = RAIL.crew.T * WAGES.T + RAIL.crew.Q * WAGES.Q + RAIL.crew.N * WAGES.N;
+    const wages = (L.locos * crewMonth + L.km / RAIL.cantonnierKm * WAGES.N) / WEEKS_PER_MONTH;
+    L.cash -= wages; L.cur.cost += wages; toHH('wages', wages); plAdd(L, 'wages', wages);
+    // Le charbon des trains qui ont roulé, et l'entretien de la voie : achetés à la centrale d'achat public
+    const usedT = Object.values(L.used).reduce((t, v) => Math.max(t, v), 0), trainKm = usedT / RAIL.trainT * L.km * 2 * (L.pass ? 2 : 1);
+    const buy = (g, q) => { if (!(q > 1e-9)) return; const r = publicTake(capitalDepot(), g, q); if (r.got > 1e-9) { L.cash -= r.paid; L.cur.cost += r.paid; plAdd(L, 'inputs', r.paid); gflow(g, 'state', r.got); } };
+    buy('charcoal', trainKm / 100 * RAIL.charcoalPer100Km);
+    for (const [g, q] of Object.entries(RAIL.upkeepKmYear)) buy(g, q * L.km / 52);
+    // La flotte : ce qui a attendu, d'abord des wagons (10 par train), puis une locomotive (deux sur un col)
+    if (L.waitT > RAIL.trainT * 0.5 && !L.ordered.length) {
+      const sets = Math.max(1, L.pass ? Math.floor(L.locos / 2) : L.locos);
+      if (L.wagons < sets * RAIL.trainT / RAIL.wagonT) railBuy(L, 0, sets * RAIL.trainT / RAIL.wagonT - L.wagons);
+      else railBuy(L, L.pass ? 2 : 1, RAIL.trainT / RAIL.wagonT);
+    }
+    L.waitT = 0; L.used = {};
+    const mi = Math.floor(state.day / 30.44);
+    if (mi !== L.monthIdx) {
+      L.demand.push(L.curDemand); if (L.demand.length > RAIL.quotaMonths) L.demand.shift(); L.curDemand = {};
+      railQuotas(L);
+      const m = { t: L.cur.t, profit: L.cur.revenue - L.cur.cost, use: L.cur.cap > 1e-9 ? L.cur.t / L.cur.cap : 0 }, p = L.months[L.months.length - 1], pp = L.months[L.months.length - 2];
+      if (m.use > RAIL.fullUse || (p && pp && m.profit < p.profit && p.profit < pp.profit)) L.factor = Math.min(1, L.factor * (1 + RAIL.priceStep));
+      else if (p && m.t > p.t + 1e-9 && m.profit >= p.profit - 1e-9) L.factor = Math.max(RAIL.minFactor, L.factor * (1 - RAIL.priceStep));
+      L.months.push(m); if (L.months.length > 12) L.months.shift();
+      L.monthIdx = mi; L.cur = { t: 0, revenue: 0, cost: 0, cap: 0 };
+    }
+    L.cur.cap += railCapWeek(L);
+  }
+}
+// Les flux entre cases, pour le ministère des Transports : tonnes demandées ce mois et le mois passé, par paire de cases
+function noteFlow(a, b, t) {
+  const F = state.odFlows = state.odFlows || { m: Math.floor(state.day / 30.44), cur: {}, last: {} }, mi = Math.floor(state.day / 30.44);
+  if (mi !== F.m) { F.last = F.cur; F.cur = {}; F.m = mi; }
+  if (a.x === b.x && a.y === b.y) return;
+  const k = [a.x + ',' + a.y, b.x + ',' + b.y].sort().join('>');
+  F.cur[k] = (F.cur[k] || 0) + t;
 }
 // ---------- Société nationale de transport (phase 6) ----------
 function createTransportCompany() {
@@ -1111,6 +1240,18 @@ function transportGoods() {
       toHH('profits', cost, 'services');      // revenu privé (patrons de barque)
       state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
       continue;
+    }
+    noteFlow(from, toD, want * GOODS[o.good].tons);
+    // Le rail entre deux gares de la même ligne (12 décembre 2026) : dans la limite de la capacité et du quota de la gare de départ
+    if (from.lineId && toD.lineId && !(o.facility && !o.contract && !o.payer)) {
+      const r = railShip(o, from, toD, want);
+      if (r && r.q > 1e-9) {
+        if (!well) from.stock[o.good] = available - r.q;
+        o.qty -= r.q; o.blocked = null; available -= r.q; want -= r.q;
+        state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: r.q, total: o.total, to: o.to, arriveDay: state.day + r.days, rail: true, carrier: 'rail:' + r.L.id, fee: o.contract ? r.fee : undefined });
+        if (!o.contract) { if (o.payer) entCost(centralState().accts[o.payer], 'transport', r.fee); else { state.snd.cash -= r.fee; bookAdd(state.snd, 'transport', r.fee); } railBill(r.L, r.fee); }
+        if (want <= 1e-9) continue;
+      }
     }
     // Le fleuve entre deux ports fluviaux : moins cher que la charrette, dans la limite des chalands de la semaine (12 décembre 2026)
     let wantLeft = want;

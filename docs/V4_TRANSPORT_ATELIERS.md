@@ -124,4 +124,16 @@ BTP ; subsidiarité d'entreprise (agences par district ou centre de demande) ; d
 
 ## Arbitrages pris au codage
 
-(à remplir lot par lot)
+Lots 1 à 5 (en ligne en 20261352) :
+
+1. Un contrat de biens à unités s'arrondit au-dessus si le vendeur a l'unité de plus, sinon au-dessous.
+2. Les contenants sont une règle de transport : unités, prix et recettes inchangés, sauf les planches des contenants en bois, qui sont un intrant ordinaire (une forge sans planches s'arrête comme sans fer).
+3. Les porteurs sont comptés sur tout le pays (le jeu ne connaît pas les chômeurs par case) ; payés comme un revenu des ménages ; pas pour les ordres d'un atelier sans payeur (le charroi de ces ordres n'est pas facturé non plus aujourd'hui).
+4. Ordres sans contrat : porteurs acceptés jusqu'à 50 km, comme l'option par défaut des contrats ; le joueur ne règle pas encore l'option.
+5. Pénalité du transporteur : seulement sur les contrats de la bourse, payée par la Société des charrettes. Pénalité du vendeur : comptée à l'expédition (livraison de la semaine non partie), seulement sur les contrats signés depuis cette version (`sellerPays`). Les contrats antérieurs gardent l'acheteur payeur du transport.
+6. Le parc à charrettes est à la capitale (le dépôt de la centrale d'achat public), sans bâtiment ; les bœufs en dressage ne mangent pas encore ; après 4 semaines sans carrosses ni bœufs, la Société importe des charrettes complètes (le secours garde le jeu jouable en 1860).
+7. Les charrons sont comptés comme des N (le jeu n'a que des équipes N dans les ateliers).
+8. Le fleuve : les chalands sont importés (8 semaines, payés à l'étranger) en attendant les Ateliers ; le fleuve ne sert qu'entre deux ports fluviaux ; la capacité se compte en semaines de chaland ; au départ le prix est celui de la charrette (cher), il baisse ensuite par la règle des 5 %.
+9. Partie de test 1860-1863 : rouges 62 → 58, famines 13 → 2, audit exact ; les semaines de chantiers arrêtés varient beaucoup d'une partie à l'autre (248 à 420 selon les variantes), surtout par les navires au mouillage, sans lien net avec ces lots.
+
+(lots suivants à remplir)

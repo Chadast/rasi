@@ -600,6 +600,36 @@ const DOSSIER_TYPES = {
       return null;
     },
   },
+  // Le rail (12 décembre 2026) : le ministère propose une ligne quand plus de 200 t par mois passent entre deux cases sans ligne
+  railLine: {
+    ministry: 'transport',
+    check() {
+      const F = state.odFlows; if (!F) return null;
+      const best = Object.entries(F.last || {}).filter(([, t]) => t >= RAIL.volumeT).sort((a, b) => b[1] - a[1])
+        .map(([k, t]) => { const [a, b] = k.split('>').map(s => { const [x, y] = s.split(',').map(Number); return { x, y }; }); return { a, b, t }; })
+        .find(r => Math.abs(r.a.x - r.b.x) + Math.abs(r.a.y - r.b.y) >= 2 && !railLines().some(L => [r.a, r.b].every(c => L.path.some(([x, y]) => x === c.x && y === c.y)))
+          && !state.projects.some(p => p.type === 'railLine' && p.status !== 'done'));
+      if (!best) return null;
+      const S = railSpec(best.a, best.b), cost = Object.entries(S.materials).reduce((t, [g, q]) => t + q * importParity(g), 0) + S.labor.N.monthMen * WAGES.N + S.labor.Q.monthMen * WAGES.Q;
+      return {
+        title: `Chemin de fer ${cellName(cellAt(best.a.x, best.a.y))} – ${cellName(cellAt(best.b.x, best.b.y))}`,
+        text: `${fmt(best.t)} t ont circulé le mois dernier entre ces deux cases. Une ligne de ${fmt(S.km)} km (${S.path.length} gares${S.pass ? ', double locomotive au col' : ''}) les porterait bien moins cher que les charrettes.`,
+        cost: cost + RAIL.capital, delay: 'un chantier de plusieurs mois',
+        effect: `Chantier : ${fmt(S.materials.rails)} t de rails (Irin), ${fmt(S.materials.sawnWood)} t de planches, ${fmt(S.materials.limestone)} t de calcaire, ${fmtP(S.labor.N.monthMen)} mois-hommes ; puis une compagnie au capital de ${fmt(RAIL.capital)}.`,
+        refusal: 'Les charrettes continuent de porter ce trafic.',
+        data: { a: best.a, b: best.b },
+      };
+    },
+    accept: d => {
+      const S = railSpec(d.data.a, d.data.b);
+      const p = newProjectRecord({ type: 'railLine', name: `Chemin de fer ${cellName(cellAt(d.data.a.x, d.data.a.y))} – ${cellName(cellAt(d.data.b.x, d.data.b.y))}`, ministry: 'transport',
+        x: d.data.a.x, y: d.data.a.y, path: S.path, km: S.km, pass: S.pass, materials: S.materials, labor: S.labor });
+      state.projects.push(p);
+      const err = launchProject(p);
+      if (err) state.projects = state.projects.filter(x => x !== p);
+      return err;
+    },
+  },
   carts: {
     ministry: 'commerce',
     check() {

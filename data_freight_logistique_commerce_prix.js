@@ -205,6 +205,7 @@ const CONTAINERS = {
   milk: { name: 'bidon', kg: 20, wagon: 'couvert' },          hides: { name: 'peau', kg: 10, wagon: 'couvert' },
   cattle: { name: 'sur pied', kg: 300, wagon: 'bestiaux', walks: true },
   carriage: { name: 'carrosse', kg: 350, wagon: 'plat' },
+  rails: { name: 'botte de rails', kg: 200, wagon: 'plat' },
 };
 const portable = g => !!CONTAINERS[g] && !CONTAINERS[g].walks && CONTAINERS[g].kg <= PORTER_LOAD_KG;
 // Marché du transport (12 décembre 2026) : un seul pool d'ordres, servi par classe de priorité quand les charrettes manquent ;
@@ -221,6 +222,14 @@ const TRANSPORT_CLASSES = ['Ordre public de priorité', 'Vivres', 'Matériaux de
 // par mois tant que la demande monte sans que le bénéfice baisse (garde-fous : remonte au-delà de 90 % de remplissage ou après 2 mois de bénéfice en baisse)
 const RIVER = { name: 'Société des transports fluviaux', capital: 5000, bargeT: 20, crew: { N: 8, Q: 1 }, downKmDay: 40, upKmDay: 15,
   bargeLifeYears: 15, upkeepPlanksYear: 0.2, priceStep: 0.05, fullUse: 0.9, minFactor: 0.1, startBarges: 0 };
+// Le rail (12 décembre 2026) : projet de l'État, une compagnie par ligne, une gare par case ; voie unique métrique ; trains de 100 t ;
+// double locomotive sur une ligne qui passe par un col ; charbon de bois ; quotas par tronçon et par gare de départ (demande des 6 derniers mois)
+const RAIL = { volumeT: 200, trainT: 100, wagonT: 10, kmh: 20, hoursPerDay: 11, stopHours: 0.25,
+  crew: { T: 1, Q: 1, N: 2 }, cantonnierKm: 2, charcoalPer100Km: 1.2,
+  locoPrice: 20000, wagonPrice: 1000, orderWeeks: 8, capital: 32000,
+  perKm: { N: 60, Q: 5, T: 0.5, rails: 40, sawnWood: 70, limestone: 500, iron: 2, tools: 5 },
+  upkeepKmYear: { sawnWood: 9, iron: 1, tools: 1 }, quotaMonths: 6, newStationShare: 0.5, stationCapacityT: 100,
+  priceStep: 0.05, fullUse: 0.9, minFactor: 0.05 };
 const FOOD_SITES = ['farm', 'fishery', 'ranch', 'slaughterhouse', 'palm', 'oilMill'];
 const BUILD_SITES = ['logging', 'sawpit', 'quarry', 'clayPit', 'brickworks'];
 // Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).

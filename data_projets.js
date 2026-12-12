@@ -89,6 +89,14 @@ const PROJECTS = {
     labor: { N: { monthMen: 10, max: 8 }, Q: { monthMen: 2, max: 2 } },
     effect: { facility: 'quarry' },
   },
+  railLine: {
+    cat: 'ports',
+    name: 'Ligne de chemin de fer',
+    ministry: 'transport',
+    description: 'Une voie métrique unique, une gare dans chaque case traversée : proposée par le ministère des Transports quand le volume entre deux cases le justifie.',
+    site: 'land', hidden: true, materials: {}, labor: {},
+    effect: { railLine: true },
+  },
   riverPort: {
     cat: 'ports',
     name: 'Port fluvial',

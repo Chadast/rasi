@@ -37,6 +37,7 @@ const GOODS = {
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   // Charronnerie (12 décembre 2026) : le carrosse, corps de la charrette, fabriqué par les charrons ; la charrette = un carrosse et 2 bœufs dressés
   carriage:  { name: 'Carrosses',          unit: 'carrosses',  tons: 0.35, importPrice: 110 },
+  rails:     { name: 'Rails',              unit: 't',          tons: 1,    importPrice: 200 }, // rails d'acier, importés d'Irin
   barge:     { name: 'Chalands', unit: 'chalands', tons: 4, importPrice: 1000, fleet: true }, // le chaland de 20 t (8 bateliers et un patron)
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
   // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
