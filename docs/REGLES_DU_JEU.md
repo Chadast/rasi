@@ -1114,3 +1114,11 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Les carrosses du parc** : quand il manque au moins 5 charrettes, la Société des charrettes commande des carrosses aux Ateliers (une commande à la fois) ; ils attendent au parc les bœufs (`T.carriages`).
 - **Défense** : sous 6 mois de salaires en caisse, l'Atelier ramène ses effectifs à moitié ; caisse vide, il ne paie que le travail des commandes.
 
+## Correctifs du 12 décembre 2026 (demandes de l'auteur)
+
+- **Porteurs localisés** : les porteurs d'un ordre viennent de la case de départ et de ses huit voisines : leur population multipliée par le taux de chômage du pays ; chaque case a son propre vivier dans la semaine.
+- **Rail tracé comme une piste** (`railSpec`) : le chemin le plus rapide (`shortestPath`), les km comptés pas à pas (`cumKm`).
+- **Charbon chargé avant le départ** (`railCapWeek`, `L.fuelT`) : un train ne part qu'avec le charbon de son aller et retour ; la compagnie garde aux deux bouts de la ligne deux semaines de charbon à pleine charge, acheté à la centrale d'achat public (qui le demande à la bourse) ; sans charbon, pas de train.
+- **Les Ateliers bâtissent leurs halls** (projet `atelierLevel`) : un chantier à leur charge, comme une société privée (40 t de planches, 20 000 briques, 20 t de calcaire, 10 caisses d'outils, 30 mois-hommes N, 6 Q).
+- **L'emploi des Ateliers, réaliste** : on n'embauche que pour les commandes. Bahari ne garde que le travail fait ; Irin garde ses Q formés (jusqu'à la moitié d'un hall) ; Visiwani garde tout le monde en chômage partiel (payé à moitié) pendant 3 mois sans travail, puis ne garde que son noyau de 2 Q, et paie 10 % de plus. Au départ, chacun n'a que son noyau.
+

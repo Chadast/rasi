@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 12/12/2026 · Les porteurs viennent des chômeurs de la case, le rail suit le tracé d'une piste et ses trains ne partent qu'avec leur charbon, les Ateliers bâtissent leurs halls et gardent leurs ouvriers de façon réaliste.
 - 12/12/2026 · Trois Ateliers et Chantiers privés (Visiwani, Bahari, Irin) s'installent au port avec leur capital et fabriquent sur commande les chalands, les wagons et les carrosses ; leurs commandes se lisent au ministère de l'Industrie.
 - 12/12/2026 · Le chemin de fer : le ministère des Transports propose une ligne au-delà de 200 t par mois entre deux cases ; une gare par case, une compagnie par ligne, quotas par gare, double locomotive au col.
 - 12/12/2026 · Marché du transport : les vivres puis les chantiers passent en premier quand les charrettes manquent (ordre public de priorité possible), le vendeur paie le transport, les retards coûtent 2 % par semaine au fautif, des porteurs prennent les petits colis, les contrats portent des unités entières ; charronnerie et parc à charrettes ; ports fluviaux et chalands sur le fleuve.

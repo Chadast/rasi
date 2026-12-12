@@ -153,4 +153,6 @@ Lot 7, les Ateliers (premier lot, en ligne en 20261354) :
 19. Agrandir un Atelier coûte 20 000 payés aux gens du bâtiment, sans chantier, en attendant les sociétés de BTP.
 20. Sans commandes en 1860, les Ateliers perdent de l'argent (Visiwani surtout) ; la défense ramène leurs effectifs ; leur vrai marché, l'équipement des améliorations, n'est pas encore branché.
 
+Correctifs de l'auteur (en ligne en 20261355) : porteurs localisés par la population de la case et de ses voisines × le taux de chômage du pays (le jeu ne localise pas encore l'emploi lui-même) ; rail tracé comme une piste ; charbon aux deux bouts (un seul stock compté pour les deux) ; halls des Ateliers bâtis par chantier ; emploi réaliste par profil (arbitrages 3, 10, 13, 19 et 20 remplacés).
+
 **Pas encore codé** (lot 7, suite) : l'équipement des améliorations commandé aux Ateliers (machines), la livrabilité (pièce la plus lourde), la direction à quatre motifs, les usines d'intrants à côté, la clause de révision, la livraison en pièces détachées, les trois BTP.
