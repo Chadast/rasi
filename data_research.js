@@ -328,7 +328,7 @@ function machineOf(k) {
   const m = MACHINES[k]; if (!m) return null;
   const C = MACHINE_CLASSES[m[1]], f = m[3] || 1, mat = {};
   for (const g of ['iron', 'sawnWood', 'rawWood', 'tools']) if (C[g] > 0) mat[g] = C[g] * f;
-  return { name: m[0], cls: m[1], materials: mat, Q: (C.Q + C.T) * f, N: C.N * f, T: C.T * f, weight: C.weight * f, piece: m[2] || C.piece, bySea: !!C.bySea };
+  return { name: m[0], cls: m[1], materials: mat, Q: (C.Q + 2 * C.T) * f, N: C.N * f, T: C.T * f, weight: C.weight * f, piece: m[2] || C.piece, bySea: !!C.bySea }; // deux semaines de Q remplacent une semaine de T
 }
 // Livrabilité : la pièce la plus lourde de certaines machines (t) ; une charrette porte 0,75 t hors piste, 1,5 t sur piste, 2,25 t sur route ;
 // au-delà, il faut une gare, un port fluvial ou un port de mer dans la case

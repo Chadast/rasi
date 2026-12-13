@@ -742,16 +742,16 @@ function railShip(o, from, to, want) {
   const i = L.stations.indexOf(from.id), j = L.stations.indexOf(to.id);
   if (i < 0 || j < 0 || i === j) return null;
   const dir = j > i ? 1 : -1, legs = []; for (let k = Math.min(i, j); k < Math.max(i, j); k++) legs.push(k);
-  const capT = railCapWeek(L), wantT = want * GOODS[o.good].tons;
+  const capT = railCapWeek(L), wantT = want * tonsOf(o);
   for (const k of legs) { const key = dir + ':' + k + ':' + i; L.curDemand[key] = (L.curDemand[key] || 0) + wantT; }
   let roomT = Infinity;
   for (const k of legs) { const key = dir + ':' + k + ':' + i; roomT = Math.min(roomT, capT * railShare(L, dir, k, String(i)) - (L.used[key] || 0)); }
-  const q = lotDown(o.good, Math.max(0, Math.min(want, roomT / GOODS[o.good].tons)));
+  const q = lotDown(o.good, Math.max(0, Math.min(want, roomT / tonsOf(o))));
   if (q <= 1e-9) { L.waitT += wantT; return { L, q: 0 }; }
-  const t = q * GOODS[o.good].tons;
+  const t = q * tonsOf(o);
   for (const k of legs) { const key = dir + ':' + k + ':' + i; L.used[key] = (L.used[key] || 0) + t; }
   L.waitT += wantT - t; L.cur.t += t;
-  const km = L.cumKm ? Math.abs(L.cumKm[j] - L.cumKm[i]) : Math.abs(j - i) * MAP.cellKm, cartPerT = landCost(o.good, from, to) / Math.max(1e-9, GOODS[o.good].tons);
+  const km = L.cumKm ? Math.abs(L.cumKm[j] - L.cumKm[i]) : Math.abs(j - i) * MAP.cellKm, cartPerT = landCost(o.good, from, to) / Math.max(1e-9, tonsOf(o));
   const opPerT = ((RAIL.crew.T * WAGES.T + RAIL.crew.Q * WAGES.Q + RAIL.crew.N * WAGES.N) / 30 / RAIL.hoursPerDay * (km / RAIL.kmh) * 2 + km / 100 * RAIL.charcoalPer100Km * marketPrice('charcoal') * 2) * (L.pass ? 2 : 1) / RAIL.trainT;
   const days = Math.max(1, Math.ceil((km / RAIL.kmh + Math.abs(j - i) * RAIL.stopHours) / RAIL.hoursPerDay));
   return { L, q, fee: t * Math.max(opPerT, cartPerT * L.factor), days };
@@ -1212,6 +1212,9 @@ function payOrderFee(o, fee) {
   if (A) { A.cash -= fee; A.cum.transport = (A.cum.transport || 0) + fee; return; }
   if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else { state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); }
 }
+// Le poids d'une unité d'un ordre : celui du bien, ou celui d'une machine (13 décembre 2026 : une charrette entière pour la pièce lourde, indivisible,
+// et le reste compté 1,5 fois, encombrant)
+const tonsOf = o => o.tonsEach || GOODS[o.good].tons;
 // Marché du transport (12 décembre 2026) : la classe de priorité d'un ordre (1 à 7, TRANSPORT_CLASSES) ; 0 s'il relève de l'ordre public de priorité
 function transportClass(o) {
   const dest = o.siteTo ? siteById(o.siteTo) : o.facility ? facilityById(o.facility) : null;
@@ -1264,8 +1267,8 @@ function transportGoods() {
     if (want <= 1e-9) { o.blocked = available > 1e-9 ? `moins d’un lot (${fmt(available)} ${GOODS[o.good].unit}) ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage` : `stock vide ${from.id === state.port.depotId ? 'au port' : 'à ' + from.name}, en attente d’arrivage`; continue; }
     // Entre deux ports, le cabotage par mer quand il revient moins cher que la charrette
     const toD = depotById(o.to);
-    if (isPortDepot(from) && isPortDepot(toD) && CABOTAGE.freightPerTon < landCost(o.good, from, toD) / Math.max(1e-9, GOODS[o.good].tons)) {
-      const cost = want * GOODS[o.good].tons * CABOTAGE.freightPerTon;
+    if (isPortDepot(from) && isPortDepot(toD) && CABOTAGE.freightPerTon < landCost(o.good, from, toD) / Math.max(1e-9, tonsOf(o))) {
+      const cost = want * tonsOf(o) * CABOTAGE.freightPerTon;
       if (!well) from.stock[o.good] = available - want;
       o.qty -= want;
       o.blocked = null;
@@ -1275,7 +1278,7 @@ function transportGoods() {
       state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
       continue;
     }
-    noteFlow(from, toD, want * GOODS[o.good].tons);
+    noteFlow(from, toD, want * tonsOf(o));
     // Le rail entre deux gares de la même ligne (12 décembre 2026) : dans la limite de la capacité et du quota de la gare de départ
     if (from.lineId && toD.lineId && !(o.facility && !o.contract && !o.payer)) {
       const r = railShip(o, from, toD, want);
@@ -1293,10 +1296,10 @@ function transportGoods() {
       const R = riverTrip(from, toD, o.good);
       if (R) {
         const perBargeWeek = RIVER.bargeT * 7 / R.roundDays, capT = state.stf.free * perBargeWeek;
-        const q = lotDown(o.good, Math.min(want, capT / GOODS[o.good].tons));
-        state.stf.waitT += Math.max(0, want - q) * GOODS[o.good].tons;
+        const q = lotDown(o.good, Math.min(want, capT / tonsOf(o)));
+        state.stf.waitT += Math.max(0, want - q) * tonsOf(o);
         if (q > 1e-9) {
-          const t = q * GOODS[o.good].tons, fee = t * R.perT;
+          const t = q * tonsOf(o), fee = t * R.perT;
           state.stf.free -= t / perBargeWeek; state.stf.cur.t += t;
           if (!well) from.stock[o.good] = available - q;
           o.qty -= q; o.blocked = null; wantLeft = want - q;
@@ -1310,7 +1313,7 @@ function transportGoods() {
     // Les charrettes de l'entrepôt qui reçoit d'abord (il vient chercher), puis celles de l'entrepôt de départ
     // Voyages entiers : un voyage prend une charrette entière, aller et retour, même à moitié vide ; une charrette fait plusieurs voyages
     // dans la semaine sur un trajet court. Ce qui part est un nombre de lots entiers.
-    const unitsPerCart = cartTonsPerWeek(o) / GOODS[o.good].tons;
+    const unitsPerCart = cartTonsPerWeek(o) / tonsOf(o);
     const tripsPerCartWeek = 7 / (2 * Math.max(1e-6, tripDays(o))), unitsPerTrip = unitsPerCart / tripsPerCartWeek;
     const hs = haulersOf(o);
     const freeCartWeeks = hs.reduce((t, h) => t + Math.max(0, free.get(h.id) || 0), 0);
@@ -1323,21 +1326,21 @@ function transportGoods() {
       if (n > 0) { free.set(h.id, f - n); cartWeeks -= n; }
     }
     // Ce qui attend des charrettes (pas du stock) : en charrettes·semaines, pour la Société de transport (R2f)
-    if (want - sent > 1e-9) { const k = hs[0].id; waiting[k] = (waiting[k] || 0) + (want - sent) / unitsPerCart; waitingT[k] = (waitingT[k] || 0) + (want - sent) * GOODS[o.good].tons; }
+    if (want - sent > 1e-9) { const k = hs[0].id; waiting[k] = (waiting[k] || 0) + (want - sent) / unitsPerCart; waitingT[k] = (waitingT[k] || 0) + (want - sent) * tonsOf(o); }
     // Faute de charrettes, les porteurs : un bien de 25 kg au plus par contenant, si le contrat les accepte à cette distance ;
     // payés à la journée comme des N, aller et retour, par celui qui paie le charroi ; revenu des ménages (indépendants)
     let carried = 0, porterFee = 0;
     const km = depotKm(from, depotById(o.to));
     const porters = portersAt(cellOf(from));
     if (want - sent > 1e-9 && porters >= 1 && portable(o.good) && portersAllowed(o, km) && !(o.facility && !o.contract && !o.payer)) {
-      const days = Math.max(0.5, km / TRANSPORT_MARKET.porterKmDay), perPorterWeek = PORTER_LOAD_KG / 1000 * 7 / (2 * days) / GOODS[o.good].tons;
+      const days = Math.max(0.5, km / TRANSPORT_MARKET.porterKmDay), perPorterWeek = PORTER_LOAD_KG / 1000 * 7 / (2 * days) / tonsOf(o);
       const need = want - sent, nPort = Math.min(porters, Math.ceil(need / perPorterWeek - 1e-9));
       carried = lotDown(o.good, Math.min(need, nPort * perPorterWeek));
       if (carried > 1e-9) {
         const used = Math.ceil(carried / perPorterWeek - 1e-9);
         portersLeft.set(cellOf(from).x + ',' + cellOf(from).y, porters - used);
-        porterFee = carried * GOODS[o.good].tons * 1000 / PORTER_LOAD_KG * 2 * days * WAGES.N / 30;
-        state.portersWeek.n += used; state.portersWeek.t += carried * GOODS[o.good].tons; state.portersWeek.cost += porterFee;
+        porterFee = carried * tonsOf(o) * 1000 / PORTER_LOAD_KG * 2 * days * WAGES.N / 30;
+        state.portersWeek.n += used; state.portersWeek.t += carried * tonsOf(o); state.portersWeek.cost += porterFee;
         if (!well) from.stock[o.good] = (from.stock[o.good] ?? available) - carried;
         o.qty -= carried;
         state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: carried, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(days), porters: true, porterFee: o.contract ? porterFee : undefined , atelierMat: o.atelierMat });
@@ -1364,7 +1367,7 @@ function transportGoods() {
     o.qty -= sent;
     o.blocked = null;
     // Une charrette à moitié pleine est une charrette consommée (12 décembre 2026) : la facture compte des voyages entiers
-    const tripFee = Math.ceil(sent / unitsPerTrip - 1e-9) * unitsPerTrip * landCost(o.good, from, depotById(o.to));
+    const tripFee = Math.ceil(sent / unitsPerTrip - 1e-9) * unitsPerTrip * landCost(o.good, from, depotById(o.to)) * tonsOf(o) / GOODS[o.good].tons;
     state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: sent, total: o.total, to: o.to, arriveDay: state.day + Math.ceil(tripDays(o)), fee: o.contract ? tripFee : undefined, atelierMat: o.atelierMat });
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
     if (o.atelierPays && state.snt) { payOrderFee(o, tripFee); sntBill(tripFee); } // les Ateliers paient le transport de ce qu'ils livrent

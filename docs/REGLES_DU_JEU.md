@@ -1154,4 +1154,6 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Les limites d'un Atelier** : deux commandes en cours par hall au plus (les autres attendent par date promise) ; une commande n'occupe jamais plus d'un hall ; une pièce de plus de 1,5 t demande un hall de niveau 3 au moins (un bateau se construit sur la plage). Une machine avance semaine après semaine ; ses matières s'achètent quand elle commence.
 - **Le bond technologique** des usines d'un conglomérat : elles se modernisent quand le gain rembourse le chantier en 3 ans (Irin), 2 ans (Visiwani) ou 1 an (Bahari).
 - **Fermeture** : une usine d'un conglomérat qui produit plus cher que le marché pendant 6 mois est fermée et devient une friche.
+- **Le transport d'une machine** (`tonsOf`, `tonsEach`, 13 décembre 2026) : sa pièce la plus lourde occupe une charrette entière (indivisible), le reste de son poids compte 1,5 fois (encombrant) ; la machine part d'un seul bloc quand assez de charrettes sont libres la même semaine.
+- **Deux semaines de Q remplacent une semaine de T** dans la fabrication d'une machine à vapeur (les Ateliers n'ont pas d'ajusteurs T).
 

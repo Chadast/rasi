@@ -745,8 +745,11 @@ function deliverUnit(o) {
     const p = orderProject(o.client), a = ateliers().find(x => x.id === o.atelier), from = depotById(a && a.depotId) || portDepot(), to = depotById(p.depotId);
     const z = chantierSiteOf(p);
     if (z) { sitePaid(z).machines = (sitePaid(z).machines || 0) + 1; sitePaidCost(z).machines = (sitePaidCost(z).machines || 0) + o.price / o.qty; }
-    const same = to && state.transports.find(t => t.good === 'machines' && t.from === from.id && t.to === to.id && t.project === p.id && t.atelierPays === (a && a.id));
-    if (to && to.id !== from.id) { if (same) { same.qty += 1; same.total += 1; } else state.transports.push({ id: state.nextId++, good: 'machines', qty: 1, total: 1, from: from.id, to: to.id, project: p.id, facility: null, siteTo: z ? z.id : null, atelierPays: a && a.id, blocked: null }); from.stock.machines = (from.stock.machines || 0) + 1; }
+    // Le transport d'une machine : la pièce lourde occupe une charrette entière (indivisible), le reste compte 1,5 fois son poids
+    const M = machineOf(o.product.startsWith('m:') ? o.product.slice(2) : ''), load = to ? Math.min(cellHeavyCap(cellAt(to.x, to.y)), CART_SURFACE.paved.load) : CART_SURFACE.track.load;
+    const tonsEach = M ? Math.max(M.piece, load) + 1.5 * Math.max(0, M.weight - M.piece) : GOODS.machines.tons;
+    const same = to && state.transports.find(t => t.good === 'machines' && t.from === from.id && t.to === to.id && t.project === p.id && t.atelierPays === (a && a.id) && t.tonsEach === tonsEach);
+    if (to && to.id !== from.id) { if (same) { same.qty += 1; same.total += 1; } else state.transports.push({ id: state.nextId++, good: 'machines', qty: 1, total: 1, from: from.id, to: to.id, project: p.id, facility: null, siteTo: z ? z.id : null, atelierPays: a && a.id, tonsEach, blocked: null }); from.stock.machines = (from.stock.machines || 0) + 1; }
     else if (to) to.stock.machines = (to.stock.machines || 0) + 1;
   }
   else if (o.product === 'machines') { const d = depotById((ateliers().find(a => a.id === o.atelier) || {}).depotId) || portDepot(); d.stock.machines = (d.stock.machines || 0) + 1; sndReceive('machines', 1, o.price / o.qty); } // à la Société, qui les vend aux chantiers
