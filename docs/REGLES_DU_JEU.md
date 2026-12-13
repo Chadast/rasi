@@ -1224,3 +1224,11 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Plus de plafond à la parité d'import** : ni pour le prix intérieur, ni pour le prix demandé par un vendeur (`askBounds`). L'acheteur, lui, compte toujours le moins cher des deux (`marketPrice` = le plus bas du prix intérieur et de la parité d'import) : un bien du pays plus cher que l'import ne se vend pas (le fer de Rasi face à celui d'Irin).
 - **La savonnerie** sort 1,2 t par équipe de 3 et par mois.
 - Les prix internationaux, et donc les PIB et les prix d'Irin, restent provisoires.
+
+## Rail : embranchements, personnel des gares, arrivée des locomotives (13 décembre 2026, décisions de l'auteur)
+
+- **Embranchement** (`openRailLine`, `linesAt`) : une ligne qui part d'une gare existante est une nouvelle ligne, avec sa compagnie ; la gare devient une gare de jonction (`d.lines`). Une marchandise passe d'une ligne à l'autre à la jonction (`railShip`) : deux trajets, chacun dans la capacité et le quota de sa ligne (sur la grande ligne, elle compte dans le quota de la gare de jonction) ; prix et jours s'additionnent, et chaque compagnie touche la part de son trajet.
+- **Quotas** (inchangé, précisé) : une gare nouvelle reçoit la moitié de sa part égale (10 gares : 5 %), les autres gardent leur répartition sur le reste (95 %).
+- **Personnel** (`RAIL.stationCrew`, `shopCrew`) : par gare, un chef de gare Q et deux hommes d'équipe N, sur la case de la gare ; par ligne, un atelier (ajusteur et forgeron Q).
+- **Locomotives** (`railEntry`) : elles arrivent par la mer (port relié au rail) ou par le nord (poste frontière relié au rail), directement ou par une jonction ; une ligne qui ne touche ni l'un ni l'autre n'en reçoit pas (le journal le dit).
+- Les ingénieurs T des chantiers restent comptés avec les Q (les chantiers n'embauchent que des N et des Q).

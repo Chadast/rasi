@@ -230,7 +230,8 @@ const RAIL = { volumeT: 200, trainT: 100, wagonT: 10, kmh: 20, hoursPerDay: 11, 
   locoPrice: 20000, wagonPrice: 1000, orderWeeks: 8, capital: 32000,
   perKm: { N: 60, Q: 5, T: 0.5, rails: 40, sawnWood: 70, limestone: 500, iron: 2, tools: 5 },
   upkeepKmYear: { sawnWood: 9, iron: 1, tools: 1 }, quotaMonths: 6, newStationShare: 0.5, stationCapacityT: 100,
-  priceStep: 0.05, fullUse: 0.9, minFactor: 0.05 };
+  priceStep: 0.05, fullUse: 0.9, minFactor: 0.05,
+  stationCrew: { Q: 1, N: 2 }, shopCrew: { Q: 2 } }; // 13 décembre 2026 : par gare, un chef de gare Q et deux hommes d'équipe N ; par ligne, l'atelier (ajusteur et forgeron Q)
 const FOOD_SITES = ['farm', 'fishery', 'ranch', 'slaughterhouse', 'palm', 'oilMill'];
 const BUILD_SITES = ['logging', 'sawpit', 'quarry', 'clayPit', 'brickworks'];
 // Charrettes à bœufs selon la surface (vitesse par rapport à la marche, 1 = 30 km par jour ; charge par charrette).

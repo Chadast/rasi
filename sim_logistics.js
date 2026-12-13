@@ -621,7 +621,8 @@ function riverCompany() {
 }
 function stfBill(amount) { const S = state.stf; S.cash += amount; S.week.revenue += amount; S.cum.revenue += amount; S.cur.revenue += amount; plAdd(S, 'sales', amount); }
 // Le transporteur d'un trajet reçoit son prix : la Société des charrettes, ou la compagnie du fleuve
-function carrierBill(carrier, fee) { if (!(fee > 0)) return; const L = carrier && carrier.startsWith && carrier.startsWith('rail:') ? railLines().find(x => 'rail:' + x.id === carrier) : null; if (L) railBill(L, fee); else if (carrier === 'stf' && state.stf) stfBill(fee); else if (state.snt) sntBill(fee); else flow('cartage', fee); }
+function carrierBill(carrier, fee) { if (!(fee > 0)) return; if (carrier && carrier.startsWith && carrier.startsWith('rail:') && carrier.includes('*')) { for (const part of carrier.slice(5).split('+')) { const [id, sh] = part.split('*'), L = railLines().find(x => x.id === +id); if (L) railBill(L, fee * +sh); } return; } // deux lignes par une jonction
+  const L = carrier && carrier.startsWith && carrier.startsWith('rail:') ? railLines().find(x => 'rail:' + x.id === carrier) : null; if (L) railBill(L, fee); else if (carrier === 'stf' && state.stf) stfBill(fee); else if (state.snt) sntBill(fee); else flow('cartage', fee); }
 // Un trajet par le fleuve entre deux ports fluviaux : jours (aller et retour), prix à la tonne (calé sur la charrette, baissé par la compagnie)
 function riverTrip(a, b, g) {
   const pa = riverPos(a), pb = riverPos(b);
@@ -679,16 +680,22 @@ function railSpec(a, b) {
 }
 const railLines = () => state.railLines || [];
 const railOf = d => d && d.lineId ? railLines().find(L => L.id === d.lineId) : null;
+// Les lignes d'une gare : une gare de jonction en a plusieurs (13 décembre 2026 : embranchements)
+const linesAt = d => d ? (d.lines || (d.lineId ? [d.lineId] : [])).map(id => railLines().find(L => L.id === id)).filter(Boolean) : [];
 // Une ligne finie : une gare (un entrepôt) par case, une compagnie publique avec son capital (une locomotive et 10 wagons commandés)
 function openRailLine(p) {
   const cumKm = [0]; for (let i = 1; i < p.path.length; i++) cumKm.push(cumKm[i - 1] + stepKm(p.path[i - 1], p.path[i]));
   const L = { id: state.nextId++, name: p.name, path: p.path, km: p.km, cumKm, fuelT: 0, pass: !!p.pass, stations: [], cash: RAIL.capital, capital: RAIL.capital,
     locos: 0, wagons: 0, ordered: [], factor: 1, free: {}, used: {}, demand: [], curDemand: {}, quotas: {}, months: [], monthIdx: Math.floor(state.day / 30.44), cur: { t: 0, revenue: 0, cost: 0, cap: 0 }, waitT: 0, openedDay: state.day };
   state.treasury -= RAIL.capital;
+  // Une gare par case ; une gare déjà là (une autre ligne) devient une gare de jonction : la nouvelle ligne est un embranchement, ses wagons
+  // passent sur la grande ligne et comptent dans le quota de la gare de jonction (13 décembre 2026)
   for (const [x, y] of p.path) {
-    let d = state.depots.find(w => w.x === x && w.y === y && w.warehouse && !w.lineId);
+    let d = state.depots.find(w => w.x === x && w.y === y && w.station) || state.depots.find(w => w.x === x && w.y === y && w.warehouse && !w.lineId);
     if (!d) { d = { id: state.nextId++, name: `Gare ${cellName(cellAt(x, y))}`, x, y, stock: {}, warehouse: true, reserve: {}, capacity: RAIL.stationCapacityT, carts: 0 }; state.depots.push(d); if (typeof assignWarehouseOwner === 'function') assignWarehouseOwner(d); }
-    d.lineId = L.id; d.station = true; L.stations.push(d.id);
+    if (d.lineId && d.lineId !== L.id) { d.lines = [...new Set([...(d.lines || [d.lineId]), L.id])]; L.junctions = [...(L.junctions || []), d.id]; }
+    else d.lineId = L.id;
+    d.station = true; L.stations.push(d.id);
   }
   (state.railLines = state.railLines || []).push(L);
   { const cap = capitalDepot(), st = L.stations.map(depotById); L.fuelStation = (cap ? st.sort((a, b) => Math.hypot(a.x - cap.x, a.y - cap.y) - Math.hypot(b.x - cap.x, b.y - cap.y))[0] : st[0]).id; }
@@ -697,9 +704,25 @@ function openRailLine(p) {
   afterMapChange();
 }
 // Achat de locomotives (Irin, par la mer) et de wagons : payés à l'étranger, en service dans 8 semaines
+// Une locomotive arrive par la mer (débarquée dans un port relié au rail) ou par le nord (par un poste frontière relié au rail) : une ligne
+// qui ne touche ni l'un ni l'autre, par elle-même ou par ses jonctions, n'en reçoit pas (13 décembre 2026, décision de l'auteur)
+function railEntry(L) {
+  const seen = new Set(), todo = [L];
+  while (todo.length) {
+    const x = todo.pop(); if (seen.has(x.id)) continue; seen.add(x.id);
+    for (const id of x.stations) {
+      const d = depotById(id); if (!d) continue;
+      if (allPorts().some(P => { const pd = depotById(P.depotId); return pd && pd.x === d.x && pd.y === d.y; })) return { by: 'mer', d };
+      if (state.offices.some(o => o.type === 'borderPost' && o.x === d.x && o.y === d.y)) return { by: 'le nord', d };
+      for (const y of linesAt(d)) if (!seen.has(y.id)) todo.push(y);
+    }
+  }
+  return null;
+}
 function railBuy(L, locos, wagons) {
   const cost = locos * RAIL.locoPrice + wagons * RAIL.wagonPrice;
   if (!(cost > 0) || L.cash < cost) return false;
+  if (locos > 0 && !railEntry(L)) { if (!L.noEntryLogged) { L.noEntryLogged = true; addLog(`${L.name} : aucune locomotive ne peut arriver : la ligne ne touche ni un port ni un poste frontière, ni par elle-même ni par une jonction.`); } return false; }
   L.cash -= cost; plAdd(L, 'capex', cost); flow('goldOutState', cost);
   L.ordered.push({ locos, wagons, readyDay: state.day + RAIL.orderWeeks * 7 });
   return true;
@@ -737,15 +760,31 @@ function railQuotas(L) {
 }
 // Un trajet par le rail entre deux gares de la même ligne : ce qui part (t), dans la limite de la capacité et du quota de la gare de départ
 function railShip(o, from, to, want) {
-  const L = railOf(from);
-  if (!L || L !== railOf(to)) return null;
+  // Sur une même ligne (la gare de jonction compte pour chacune de ses lignes)
+  const A = linesAt(from), B = linesAt(to), same = A.find(L => B.includes(L));
+  if (same) return railShipOn(same, o, from, to, want);
+  // D'une ligne à l'autre par une gare de jonction : deux trajets, chacun dans sa capacité et son quota ; le prix et les jours s'additionnent
+  for (const L1 of A) for (const L2 of B) {
+    const J = L1.stations.map(depotById).find(d => d && linesAt(d).includes(L2));
+    if (!J) continue;
+    const r1 = railShipOn(L1, o, from, J, want, true), r2 = r1 && railShipOn(L2, o, J, to, want, true);
+    if (!r1 || !r2) continue;
+    const q = Math.min(r1.room, r2.room, want);
+    const a = railShipOn(L1, o, from, J, q), b = railShipOn(L2, o, J, to, q);
+    if (!(a.q > 1e-9) || !(b.q > 1e-9)) return { L: L1, q: 0 };
+    return { L: L1, q: Math.min(a.q, b.q), fee: a.fee + b.fee, days: a.days + b.days, parts: [[L1.id, a.fee], [L2.id, b.fee]] };
+  }
+  return null;
+}
+function railShipOn(L, o, from, to, want, probe = false) {
   const i = L.stations.indexOf(from.id), j = L.stations.indexOf(to.id);
   if (i < 0 || j < 0 || i === j) return null;
   const dir = j > i ? 1 : -1, legs = []; for (let k = Math.min(i, j); k < Math.max(i, j); k++) legs.push(k);
   const capT = railCapWeek(L), wantT = want * tonsOf(o);
-  for (const k of legs) { const key = dir + ':' + k + ':' + i; L.curDemand[key] = (L.curDemand[key] || 0) + wantT; }
   let roomT = Infinity;
   for (const k of legs) { const key = dir + ':' + k + ':' + i; roomT = Math.min(roomT, capT * railShare(L, dir, k, String(i)) - (L.used[key] || 0)); }
+  if (probe) return { room: Math.max(0, roomT / tonsOf(o)) };
+  for (const k of legs) { const key = dir + ':' + k + ':' + i; L.curDemand[key] = (L.curDemand[key] || 0) + wantT; }
   const q = lotDown(o.good, Math.max(0, Math.min(want, roomT / tonsOf(o))));
   if (q <= 1e-9) { L.waitT += wantT; return { L, q: 0 }; }
   const t = q * tonsOf(o);
@@ -762,7 +801,8 @@ function railWeek() {
   for (const L of railLines()) {
     L.ordered = L.ordered.filter(b => { if (b.readyDay > state.day) return true; L.locos += b.locos; L.wagons += b.wagons; addLog(`${L.name} : ${b.locos ? fmtP(b.locos) + ' locomotive(s) ' : ''}${b.wagons ? fmtP(b.wagons) + ' wagon(s) ' : ''}en service.`); return false; });
     const crewMonth = RAIL.crew.T * WAGES.T + RAIL.crew.Q * WAGES.Q + RAIL.crew.N * WAGES.N;
-    const wages = (L.locos * crewMonth + L.km / RAIL.cantonnierKm * WAGES.N) / WEEKS_PER_MONTH;
+    const staffMonth = L.stations.length * (RAIL.stationCrew.Q * WAGES.Q + RAIL.stationCrew.N * WAGES.N) + RAIL.shopCrew.Q * WAGES.Q; // le personnel des gares et l'atelier de la ligne
+    const wages = (L.locos * crewMonth + L.km / RAIL.cantonnierKm * WAGES.N + staffMonth) / WEEKS_PER_MONTH;
     L.cash -= wages; L.cur.cost += wages; toHH('wages', wages); plAdd(L, 'wages', wages);
     // Le charbon des trains qui ont roulé, et l'entretien de la voie : achetés à la centrale d'achat public
     // Le charbon brûlé par les trains partis, puis le stock de la gare de la capitale refait (deux semaines de trains à pleine charge) ; l'entretien de la voie
@@ -1296,8 +1336,9 @@ function transportGoods() {
       if (r && r.q > 1e-9) {
         if (!well) from.stock[o.good] = available - r.q;
         o.qty -= r.q; o.blocked = null; available -= r.q; want -= r.q;
-        state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: r.q, total: o.total, to: o.to, arriveDay: state.day + r.days, rail: true, carrier: 'rail:' + r.L.id, fee: o.contract ? r.fee : undefined , atelierMat: o.atelierMat });
-        if (!o.contract) { payOrderFee(o, r.fee); railBill(r.L, r.fee); }
+        const carrier = r.parts ? 'rail:' + r.parts.map(([id, f]) => id + '*' + (r.fee > 0 ? f / r.fee : 0.5)).join('+') : 'rail:' + r.L.id; // deux lignes : le prix se partage selon leurs trajets
+        state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: r.q, total: o.total, to: o.to, arriveDay: state.day + r.days, rail: true, carrier, fee: o.contract ? r.fee : undefined , atelierMat: o.atelierMat });
+        if (!o.contract) { payOrderFee(o, r.fee); if (r.parts) for (const [id, f] of r.parts) railBill(railLines().find(x => x.id === id), f); else railBill(r.L, r.fee); }
         if (want <= 1e-9) continue;
       }
     }
