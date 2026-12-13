@@ -137,9 +137,9 @@ const PROJECTS = {
     cat: 'transport',
     name: 'Parc à charrettes',
     ministry: 'transport',
-    description: 'Un enclos, une étable et un hangar en planches à côté d’un entrepôt : on y assemble les charrettes (un carrosse et deux bœufs) et on dresse les bœufs pendant 8 semaines, dix charrettes à la fois. Bâti sur sa caisse par qui veut un service de charrettes.',
+    description: 'Un enclos, une étable et un hangar à côté d’un entrepôt : on y assemble les charrettes (un carrosse et deux bœufs) et on dresse les bœufs pendant 8 semaines, dix charrettes à la fois. Bâti sur sa caisse par qui veut un service de charrettes.',
     site: 'land', repeatable: true, hidden: true,
-    materials: { sawnWood: 14, tools: 3 }, // enclos, étable et hangar en planches
+    materials: { sawnWood: 10, bricks: 3, tools: 3 },
     labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 1, max: 1 } },
     effect: { cartPark: true },
   },
