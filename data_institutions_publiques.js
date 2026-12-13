@@ -223,7 +223,8 @@ const SURVEY = {
 // Taille d'un gisement : niveau maximal du site qui l'exploite
 const DEPOSIT_SIZES = { small: { name: 'petit', maxLevel: 2 }, medium: { name: 'moyen', maxLevel: 3 }, large: { name: 'grand', maxLevel: 5 } };
 // Terrains où chaque gisement est géologiquement possible (les fausses pistes aussi)
-const DEPOSIT_TERRAINS = { limestone: ['ridge'], clay: ['plain', 'lagoon'], iron: ['mountain', 'pass'], coal: ['plateau'], sulfur: ['mountain', 'pass'] };
+// Lot G1 : d'après la carte réelle (où tombent ses gisements)
+const DEPOSIT_TERRAINS = { limestone: ['plateau', 'plain', 'ridge', 'mountain', 'pass'], clay: ['plain', 'beach', 'ridge', 'lagoon'], iron: ['mountain', 'pass', 'beach'], coal: ['mountain', 'pass', 'plateau'], sulfur: ['mountain', 'pass', 'plateau'] };
 
 // Sièges des ministères : Finances et Intérieur existent dès 1860, en grands ministères fusionnés. Un ministère sans siège est
 // un portefeuille de son hôte (hosts), avec toutes ses pages ; l'hôte est débordé : chaque portefeuille en plus fait baisser
