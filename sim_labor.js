@@ -186,7 +186,8 @@ function staffTargetUnits(f, o, minU, maxU) {
   const def = FACILITIES[f.type], perUnit = siteOutputMonth(def, staffUnit(f));
   const fullOut = siteOutputMonth(def, Object.fromEntries(Object.keys(def.max).map(q => [q, maxOf(f, q)])));
   const capSites = o.cap - (o.indep || 0), share = capSites > 1e-9 ? Math.min(1, fullOut / capSites) : 1; // la part du site dans ce que les sites du pays peuvent produire
-  const need = (o.expected + (STAFFING.stockTargetWeeks * o.expected / WEEKS_PER_MONTH - o.stock) / STAFFING.stockDrainMonths) * share;
+  const weeks = siteHasCat(f, 'occasional') ? SUPPLY_RULES.occasionalWeeks : STAFFING.stockTargetWeeks; // un vendeur occasionnel garde 8 semaines de production pour les chantiers
+  const need = (o.expected + (weeks * o.expected / WEEKS_PER_MONTH - o.stock) / STAFFING.stockDrainMonths) * share;
   return clamp(Math.ceil(need / Math.max(1e-9, perUnit) - 1e-9), minU, maxU);
 }
 // Un ouvrier de plus (une unité d'effectif) rapporte-t-il plus que son salaire ? Sa production au prix du marché, moins ce qu'elle coûte hors salaires

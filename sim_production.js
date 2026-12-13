@@ -293,6 +293,15 @@ function orderStartHerd(f) {
   o.shipped = true; o.why = null;
 }
 // Le ranch a-t-il besoin d'argent ? Caisse sous sa trésorerie protégée, avance du Trésor en cours, ou (ranch privé) mensualité due
+// La valeur d'actif d'une tête gardée sous le pré : chaque mois, son lait et son croît moins sa ration et son soigneur, sur sa vie restante,
+// actualisés à 6 % l'an, plus sa viande à la réforme (options des fiches de décision, retenues le 13 décembre 2026)
+function headAssetValue(f) {
+  const R = SUPPLY_RULES, r = R.headDiscountYear / 12, n = R.headLifeMonths, tk = techEffects(f);
+  const net = RANCH.milkPerHeadMonth * (tk.milk || 1) * marketPrice('milk') + RANCH.growthYear * (tk.growth || 1) / 12 * marketPrice('cattle')
+    - RANCH.feed.perHeadMonth * marketPrice(RANCH.feed.good) - WAGES.N / RANCH.headsPerWorker;
+  const annuity = (1 - Math.pow(1 + r, -n)) / r, meat = 130 * marketPrice('meat'); // une tête donne 130 kg de viande (abattoir)
+  return Math.max(0, net) * annuity + meat * Math.pow(1 + r, -n);
+}
 function ranchNeedsCash(f, ent) {
   if (f.firm) return ent.cash < protectedCash(ent) || (!inGrace(ent) && !ent.awaitHerd && ent.cash < (ent.loanPayment || 0) + protectedCash(ent));
   return (ent.advance || 0) > 0 || ent.cash < entSafetyReserve(f.type);
@@ -616,7 +625,8 @@ function produce() {
       f.keepHerd = Math.max(f.keepHerd, 0) * (1 + (RANCH.keepGrowthYear || 0) / WEEKS_PER_YEAR);
       if (f.herdMonth !== mk) { f.herdMonth = mk; f.herdStartMonth = f.herd; f.soldThisMonth = false; }
       if (!(f.herd > 0)) { f.keepHerd = 0; }
-      if (sell < 1 && RANCH.keepGrowthYear && f.herd > 0 && !f.soldThisMonth && ranchNeedsCash(f, ent)) {
+      // Sous le pré, une tête ne se vend que si son prix dépasse sa valeur d'actif (option retenue le 13 décembre 2026)
+      if (sell < 1 && RANCH.keepGrowthYear && f.herd > 0 && !f.soldThisMonth && ranchNeedsCash(f, ent) && marketPrice('cattle') >= headAssetValue(f)) {
         const extra = Math.floor(f.herd - Math.max(f.keepHerd, f.herdStartMonth || 0) + 1e-9);
         if (extra >= 1) { sell = extra; f.soldThisMonth = true; f.keepHerd = f.herd - extra; }
       }

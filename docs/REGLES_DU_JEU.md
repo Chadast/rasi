@@ -1232,3 +1232,15 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Personnel** (`RAIL.stationCrew`, `shopCrew`) : par gare, un chef de gare Q et deux hommes d'équipe N, sur la case de la gare ; par ligne, un atelier (ajusteur et forgeron Q).
 - **Locomotives** (`railEntry`) : elles arrivent par la mer (port relié au rail) ou par le nord (poste frontière relié au rail), directement ou par une jonction ; une ligne qui ne touche ni l'un ni l'autre n'en reçoit pas (le journal le dit).
 - Les ingénieurs T des chantiers restent comptés avec les Q (les chantiers n'embauchent que des N et des Q).
+
+## Options d'approvisionnement des fiches de décision (20261370)
+
+Retenues par l'auteur le 13 décembre 2026 ; constantes dans `SUPPLY_RULES` (`data_production.js`).
+
+- **Producteur à flux tendu** (`siteCategoriesWeek`) : un atelier dont le dépôt (`siteStorageT`) ne peut pas tenir 2 semaines de ses intrants en tonnes. Il signe avec plusieurs fournisseurs : dans `bourseMatch`, un contrat ne couvre que 60 % de son besoin mensuel.
+- **Prix d'arrêt** (`bidBound`) : un site arrêté faute d'intrant monte son prix maximal de 5 % par semaine d'arrêt (`f.noInputWeeks`), au plus deux fois.
+- **Contrats longs** (`bourseSign`) : 6 mois pour un gros utilisateur de matières premières (catégorie `mp`), 3 mois pour un producteur à flux tendu, 1 mois sinon.
+- **Marge de sécurité** (`demandSpecs`) : le stock visé d'intrants grossit de la part des contrats en cours de ses fournisseurs qui ont été en retard (`f.supplyRisk`, jusqu'au double).
+- **Contrat d'enlèvement palmeraie → huilerie** : l'huilerie prend toute l'offre de fruits de la palmeraie (jusqu'à une fois et demie sa demande), au prix de la palmeraie moins un rabais (`offtakeDiscount`) : 6 % l'an sur ses semaines de stock d'huile (bornées de 1 à 8), plus l'écart moyen relatif du prix de l'huile sur les dernières semaines ; rabais au plus 50 %.
+- **Valeur d'actif d'une tête** (`headAssetValue`) : sous la capacité du pré, le ranch qui manque d'argent ne vend une tête que si le prix du bétail atteint sa valeur : le revenu net mensuel (lait, croît, moins ration et part du gardien) actualisé à 6 % l'an sur 96 mois, plus 130 kg de viande à la réforme, actualisés. Au-dessus de la capacité, le surplus se vend comme avant.
+- **Vendeur occasionnel** (`staffTargetUnits`) : il vise 8 semaines de production en stock pour les chantiers, au lieu de 4.

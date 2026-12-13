@@ -89,7 +89,7 @@ const SITE_CATEGORIES = {
   herd:       { name: 'producteur différencié', in: 12, out: 8 },                    // valeur du troupeau ÷ coût du mois, en mois
   occasional: { name: 'vendeur occasionnel', in: 0.5, out: 0.4 },                    // part des ventes qui va aux chantiers
   perishable: { name: 'flux très tendu périssable' },                                // achète ou vend un bien périssable (dès le premier, tant qu'il en touche)
-  tenseProd:  { name: 'producteur à flux tendu' },                                   // lecture de la fiche (2.4), à confirmer : un atelier qui a reçu des intrants au moins 3 semaines sur 4
+  tenseProd:  { name: 'producteur à flux tendu', weeks: 2 },                         // définition de l'auteur (13 décembre) : un atelier qui ne peut pas stocker 2 semaines de ses intrants (processus vorace)
   tenseSell:  { name: 'vendeur à flux tendu', share: 0.05 },                         // définition de l'auteur (13 décembre) : il vend un bien périssable, ou il tient au moins 5 % du marché de son bien (le marché sent son absence)
   weeks: 13,
 };
@@ -100,6 +100,19 @@ const PERISH_SALE = { leadDays: 14, margin: 1.05 };
 // d'un vendeur n'est plus plafonné à la parité d'import : c'est la concurrence des importations qui le borne (l'acheteur prend le moins cher).
 const OPENING_MARGIN = 0.2;
 const PRICE_RULES = [{ g: 'palmOil', of: 'food', x: 1.8 }, { g: 'iron', of: 'charcoal', x: 10 }, { g: 'soap', of: 'palmOil', x: 0.9 }];
+// Les options des fiches de décision retenues par l'auteur (13 décembre 2026)
+const SUPPLY_RULES = {
+  firstSupplierShare: 0.6,   // un producteur à flux tendu signe avec plusieurs fournisseurs : un contrat ne couvre que 60 % de son besoin
+  stopBidStep: 0.05,         // un site arrêté faute d'intrant monte son prix maximal de 5 % par semaine d'arrêt…
+  stopBidMax: 2,             // … jusqu'à deux fois
+  mpMonths: 6, tenseMonths: 3, // contrats longs : 6 mois pour un gros utilisateur de matières premières, 3 pour un producteur à flux tendu
+  lateMargin: 1,             // marge de sécurité : le stock visé grossit de la part des livraisons en retard de ses fournisseurs (jusqu'au double)
+  offtakeRate: 0.06,         // contrat d'enlèvement palmeraie → huilerie : rabais = 6 % l'an sur le capital immobilisé (semaines de stock d'huile)…
+  offtakeStockWeeks: [1, 8], // … bornées de 1 à 8 semaines…
+  occasionalWeeks: 8,        // un vendeur occasionnel garde 8 semaines de production en stock pour les chantiers
+  headDiscountYear: 0.06,    // valeur d'actif d'une tête : son revenu net actualisé à 6 % l'an sur sa vie restante, plus sa viande à la réforme
+  headLifeMonths: 96,
+};
 const PRIVATE = {
   corporateTax: 0.15,        // impôt sur les sociétés : part du bénéfice du mois (réglable aux Finances)
   loanRate: 0.06,            // intérêt annuel du prêt, versé à l'épargne

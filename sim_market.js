@@ -101,7 +101,12 @@ function siteCategoriesWeek(f) {
   const last4 = H.slice(0, 4), cats = new Set(f.cats || []), before = [...cats].sort().join();
   for (const k of ['labor', 'mp', 'tech', 'herd', 'occasional']) { if (cats.has(k) ? share[k] < S[k].out : share[k] >= S[k].in) cats[cats.has(k) ? 'delete' : 'add'](k); }
   if (goods.some(g => GOODS[g] && GOODS[g].perishable)) cats.add('perishable'); else cats.delete('perishable');
-  if (isWorkshop(def) && last4.filter(x => x.bought).length >= 3) cats.add('tenseProd'); else cats.delete('tenseProd');
+  // producteur à flux tendu : un atelier dont le dépôt ne tient pas 2 semaines de ses intrants
+  const inT = isWorkshop(def) ? siteOutputMonth(def, f.wanted || def.start) / WEEKS_PER_MONTH * Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0, dep = depotById(f.depotId);
+  if (inT > 1e-9 && dep && S.tenseProd.weeks * inT > siteStorageT(dep)) cats.add('tenseProd'); else cats.delete('tenseProd');
+  // la marge de sécurité : la part des livraisons en retard de ses fournisseurs (contrats en cours)
+  const mineC = activeContracts().filter(c => c.siteTo === f.id && c.status !== 'done');
+  f.supplyRisk = mineC.length ? Math.min(SUPPLY_RULES.lateMargin, mineC.filter(c => (c.late || 0) > 0).length / mineC.length) : 0;
   const g0 = siteGood(f), mine = sum('out'), all = state.facilities.reduce((t, x) => t + (!x.ruin && siteGood(x) === g0 ? (x.catHist || []).reduce((u, w) => u + (w.out || 0), 0) : 0), 0);
   share.market = all > 1e-9 ? mine / all : 0;
   if ((GOODS[g0] && GOODS[g0].perishable && mine > 0) || share.market >= S.tenseSell.share) cats.add('tenseSell'); else cats.delete('tenseSell');

@@ -132,6 +132,10 @@ let specCache = null;
 // (workshopInputNeed pour un intrant, ENTERPRISE.toolBufferWeeks semaines d'usure pour les outils : une réserve fixe)
 function demandSpecs(f) {
   if (f.acct || f.atelier) return f.specs || []; // une centrale : ses demandes sont calculées par sim_centrales.js ; un Atelier, par ateliersWeek
+  if (f.supplyRisk > 0 && !f.kind) return demandSpecsRaw(f).map(s => s.kind === 'inputs' ? { ...s, T: s.T * (1 + f.supplyRisk) } : s); // marge de sécurité selon les retards de ses fournisseurs
+  return demandSpecsRaw(f);
+}
+function demandSpecsRaw(f) {
   const c = specCache && specCache.day === state.day && specCache.state === state ? specCache : (specCache = { day: state.day, state, map: new Map() });
   const hit = c.map.get(f);
   if (hit) return hit;
@@ -186,6 +190,11 @@ function bidBound(f, g) {
     const lost = (1 - ENTERPRISE.noToolsOutput) * S.perWeek * WEEKS_PER_MONTH * marketPrice(siteGood(f));
     if (need > 1e-6) return Math.max(p * (f.firm ? BOURSE.noMarginBidFactor : BOURSE.publicBidFactor), lost / need);
   }
+  // Un site arrêté faute d'intrant monte son prix maximal de 5 % par semaine d'arrêt (option retenue le 13 décembre 2026), jusqu'à deux fois
+  if (inputsOf(def)[g] && (f.noInputWeeks || 0) > 0) return bidBoundBase(f, g, p, def, S) * Math.min(SUPPLY_RULES.stopBidMax, Math.pow(1 + SUPPLY_RULES.stopBidStep, f.noInputWeeks));
+  return bidBoundBase(f, g, p, def, S);
+}
+function bidBoundBase(f, g, p, def, S) {
   // Un gros utilisateur de matières premières, public compris (fiches de décision 2.2) : au plus ce que sa marge permet sur sa matière
   if (!f.firm && !(siteHasCat(f, 'mp') && inputsOf(def)[g])) return p * BOURSE.publicBidFactor;
   const per = g === 'tools' ? null : inputsOf(def)[g];
@@ -427,24 +436,40 @@ function bourseMatch(offers, demands, scope) {
       if (o.res <= 0.01) break;
       // Unités entières (12 décembre 2026) : un contrat de sacs, de caisses ou de têtes porte un nombre entier d'unités ; arrondi au-dessus
       // si le vendeur l'a, sinon au-dessous ; seule la consommation entame une unité
-      const raw = Math.min(o.res, x.dm.res);
+      let raw = Math.min(o.res, x.dm.res);
+      const fbs = x.dm.site > 0 ? facilityById(x.dm.site) : null, fs = o.site > 0 ? facilityById(o.site) : null;
+      // Un producteur à flux tendu signe avec plusieurs fournisseurs : un contrat ne couvre que 60 % de sa demande de la semaine
+      if (fbs && siteHasCat(fbs, 'tenseProd')) raw = Math.min(raw, Math.max(lotUp(o.good, 0.01), x.dm.flowMonthly * SUPPLY_RULES.firstSupplierShare));
+      // Contrat d'enlèvement : l'huilerie prend toute la récolte de la palmeraie (jusqu'à une fois et demie sa demande)
+      const offtake = fs && fbs && fs.type === 'palm' && fbs.type === 'oilMill' && o.good === 'palmFruit';
+      if (offtake) raw = Math.min(o.res, x.dm.res * 1.5);
       let q = raw;
       if (isWholeGood(o.good)) { q = Math.ceil(raw - 1e-6); if (q > o.res + 1e-6) q = Math.floor(raw + 1e-6); if (q < 1) continue; }
       if (q <= 0.01) continue;
-      bourseSign(o, x.dm, q, x.tc, scope);
+      bourseSign(o, x.dm, q, x.tc, scope, offtake);
       o.res -= q; x.dm.res = Math.max(0, x.dm.res - q);
     }
   }
 }
-function bourseSign(o, dm, q, tc, scope) {
-  const B = dm.b.B, months = BOURSE.commitMonths;
+// Le rabais d'un contrat d'enlèvement : 6 % l'an sur le capital que l'huilerie immobilise (ses semaines de stock d'huile, de 1 à 8), plus une prime
+// pour le risque de prix (l'écart moyen du prix de l'huile sur les dernières semaines, en part de sa moyenne)
+function offtakeDiscount(fb) {
+  const e = entOf(fb), S = siteCostSummary(fb), wk = S && S.perWeek > 1e-9 ? ((e && e.unsold && e.unsold.palmOil) || 0) / S.perWeek : 1;
+  const [lo, hi] = SUPPLY_RULES.offtakeStockWeeks, H = ((state.avgHist || {}).palmOil || []).filter(v => v > 0);
+  const m = H.length ? H.reduce((t, v) => t + v, 0) / H.length : 0, vol = m > 0 ? H.reduce((t, v) => t + Math.abs(v - m), 0) / H.length / m : 0;
+  return Math.min(0.5, SUPPLY_RULES.offtakeRate * clamp(wk, lo, hi) / 52 + vol);
+}
+function bourseSign(o, dm, q, tc, scope, offtake = false) {
+  const fbS = dm.site > 0 ? facilityById(dm.site) : null;
+  const B = dm.b.B, months = fbS && siteHasCat(fbS, 'mp') ? SUPPLY_RULES.mpMonths : fbS && siteHasCat(fbS, 'tenseProd') ? SUPPLY_RULES.tenseMonths : BOURSE.commitMonths; // contrats longs (options retenues)
   // La centrale d'export est un intermédiaire à prix fixe : le producteur reçoit le prix du contrat étranger moins sa marge et moins le transport (son prix maximal moins le transport), pas son prix de demande ;
   // la centrale paie le transport à part et ne garde que sa marge
   // Le vendeur assume le transport (12 décembre 2026) : le prix du contrat est rendu chez l'acheteur (prix de l'offre + transport) ;
   // le vendeur réserve et paie le charroi. Option porteurs : acceptés jusqu'à la distance par défaut
-  const price = (dm.actor === 'cen:exp' ? Math.max(o.price, dm.price - tc) : o.price) + tc;
+  const disc = offtake && fbS ? offtakeDiscount(fbS) : 0; // le rabais du contrat d'enlèvement, sur le prix de la palmeraie
+  const price = (dm.actor === 'cen:exp' ? Math.max(o.price, dm.price - tc) : o.price * (1 - disc)) + tc;
   const c = { id: state.nextId++, scope, buyer: dm.actor, seller: o.actor, siteFrom: o.site, siteTo: dm.site, good: o.good, flowMonthly: q, unitPrice: price,
-    transportCost: tc, sellerPays: true, porterMaxKm: TRANSPORT_MARKET.porterMaxKm, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
+    offtake: offtake || undefined, discount: disc || undefined, transportCost: tc, sellerPays: true, porterMaxKm: TRANSPORT_MARKET.porterMaxKm, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
   if (GOODS[o.good].perishable && o.site > 0) { c.startDay += PERISH_SALE.leadDays; c.endDay += PERISH_SALE.leadDays; } // un périssable se vend deux semaines à l'avance (S-2) : la première livraison part dans deux semaines
   (dm.f.lastPaid = dm.f.lastPaid || {})[o.good] = price;
   B.contracts.push(c); B.signed++;
