@@ -107,7 +107,8 @@ function chantierSpecs() {
           if (n - done >= 1) placeOrder('proj:' + p.id, 'm:' + k, n - done, 8);
         }
         continue; }
-      const q = Math.max(0, chantierWant(p, m) - ownedBy(z, m) - contractIncoming(z, m)); // ce que le chantier possède (pas tout le stock du dépôt, qu'il partage avec d'autres) et ce qui arrive pour lui
+      let q = Math.max(0, chantierWant(p, m) - ownedBy(z, m) - contractIncoming(z, m)); // ce que le chantier possède
+      if (m === 'tools' && p.techKey) q = Math.min(q, Math.ceil(p.materials.tools / 8)); // une modernisation achète ses outils peu à peu, sur 8 semaines (décision du 10 décembre) : une vague de modernisations ne vide plus le stock en une semaine (pas tout le stock du dépôt, qu'il partage avec d'autres) et ce qui arrive pour lui
       if (q > 0.001) T[m] = Math.max(q, 0.06); // lot V4-B6 : le dernier reste d'un matériau (moins de 0,05) se demande quand même : sinon le chantier restait à 99,8 % pendant des mois
     }
     // Lot V4-B3 : les vivres du camp s'achètent à la bourse comme les matériaux, par le chantier (plus de centrale d'achat public ni d'achat de repli)

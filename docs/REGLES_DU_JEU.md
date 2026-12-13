@@ -1188,3 +1188,19 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Décisions du 10 décembre appliquées** : 10 kg de fer par caisse d'outils (au lieu de 30) ; parts de la demande de construction recalées chaque année, à partir de 1865, sur les 5 années précédentes ; ferme et palmeraie refaites en capital contre travail (ferme : postes divisés par 1,86, 1,4 et 1,67 avec les outils attelés, le battage et l'exploitation en blocs, charrue +25 %, +15 % sans bœufs ; palmeraie : gains de production de 1 à 3 %, postes divisés par 1,25 et 1,33).
 - **Reportés à l'ajustement global des prix et des demandes** : le poisson et la viande périssables et leurs prix d'ouverture (essayés : les pêcheries font faillite et les famines reviennent), le lait à 0,67, la savonnerie à 1,2 t par équipe avec le savon à 0,9 fois l'huile, le fer à 10 fois le charbon, l'huile à 1,8 fois les vivres, le prix d'ouverture coût + 20 % et la fin du plafond à la parité d'import.
 - Un Atelier n'emprunte jamais à l'épargne du pays pour payer les ouvriers de ses usines (correctif d'une valeur NaN).
+
+## Les catégories calculées et leurs règles (13 décembre 2026, fiches de décision par type de bâtiment, décisions du 10 décembre)
+
+- **Chaque site a ses catégories** (`siteCategoriesWeek`, `SITE_CATEGORIES`, `f.cats`), cumulables, calculées chaque semaine sur ses 13 dernières semaines, chaque coût au prix du marché, même ce qu'il produit lui-même (la récolte que mangent les bœufs, les planches de la scierie). Le coût est rangé en quatre parts : salaires ; matières premières ; intrants techniques (outils d'usure, entretien des machines, bœufs d'attelage et leurs vivres) ; le reste (transport, amortissement).
+  - exclusif de travail : salaires ≥ 60 % du coût (sortie sous 50 %) ;
+  - gros utilisateur de matières premières : ≥ 50 % (sortie sous 40 %) ;
+  - intrants techniques : ≥ 25 % (sortie sous 20 %) ;
+  - producteur différencié (ranch) : troupeau valant 12 mois de coûts (sortie sous 8) ;
+  - vendeur occasionnel : la moitié de ses ventes va aux chantiers (sortie sous 40 %) ;
+  - flux très tendu périssable : il achète ou vend un bien périssable ;
+  - producteur à flux tendu (lecture des sections 2.4, à confirmer par l'auteur) : un atelier qui a reçu des intrants au moins 3 semaines sur 4 ;
+  - vendeur à flux tendu (lecture de 2.6, à confirmer) : il vend au moins 3 semaines sur 4, et pas surtout aux chantiers.
+  Chaque changement s'inscrit au journal ; la fiche du site montre ses catégories et ses parts de coût.
+- **Les règles qui en dépendent** (`bidBound`, `askBounds`) : un site paie ses outils d'usure jusqu'à ce que lui coûterait leur rupture (la moitié de sa production d'un mois, rapportée aux caisses qu'il use par mois ; jamais moins qu'avant) ; un gros utilisateur de matières premières public paie sa matière au plus ce que sa marge permet, comme le privé (avant : 2 fois le prix) ; une entreprise publique à caisse vide qui vend à flux tendu vend jusqu'à 85 % de son coût variable, comme le privé en difficulté.
+- **Une modernisation achète ses outils peu à peu** (`chantierSpecs`) : au plus un huitième par semaine, sur 8 semaines ; une vague de modernisations ne vide plus le stock en une semaine.
+- Le crédit par horizon et le capital des centrales relèvent de la mise à jour finance (décision du 10 décembre) ; les options des fiches (plusieurs fournisseurs, contrats de 3 à 6 mois, marge de sécurité selon les retards, contrat d'enlèvement, bêtes à leur valeur d'actif, stock de 8 semaines des occasionnels) ne sont pas codées.

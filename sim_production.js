@@ -412,7 +412,7 @@ function produce() {
     const ent = entOf(f);
     const og = siteGood(f), unitT = GOODS[og].tons;
     f.blockers = [];
-    f.wk = { wages: 0, inputs: 0, transport: 0, wear: 0, idle: 0, out: 0, amort: siteAmortWeek(f) }; costSite = f; // lot R10 : le compte du site pour la semaine
+    f.wk = { wages: 0, inputs: 0, transport: 0, wear: 0, idle: 0, out: 0, amort: siteAmortWeek(f), catMP: 0, catTech: 0, sales: 0, salesBuild: 0, bought: 0 }; costSite = f; // lot R10 : le compte du site pour la semaine ; 13 décembre 2026 : ses parts pour les catégories (au prix du marché)
     // Salaires impayés (subvention refusée) : les ouvriers sont partis
     if (ent.unpaid && ent.cash <= 0) f.blockers.push('salaires impayés : les ouvriers sont partis (subvention refusée)');
     if (ent.unpaid && ent.cash > 0) ent.unpaid = false;

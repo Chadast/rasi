@@ -238,6 +238,7 @@ function cellProductionHtml(c) {
     const def = FACILITIES[f.type];
     html += `<h4>${def.name}</h4><table>${row('Ouvriers', Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)} ${q}`).join(' · '))}${row('Production', `${cargo(def.output, f.lastOutput)} / semaine`)}${row('Expédiée vers', outputDestination(f).name)}</table>`;
     if (f.blockers.length) html += `<p>${f.techIdle ? '<span class="stamp">Chômage technique</span>' : blockStamp(f.blockers)}</p>`;
+    if ((f.cats || []).length) html += `<p><small>Catégories (coûts des 13 dernières semaines) : ${f.cats.map(k => SITE_CATEGORIES[k].name).join(', ')}${f.catShare ? ` · salaires ${fmt(f.catShare.labor * 100)} %, matières ${fmt(f.catShare.mp * 100)} %, intrants techniques ${fmt(f.catShare.tech * 100)} %` : ''}</small></p>`; // 13 décembre 2026 : les catégories calculées (fiches de décision)
   }
   if (here.length) html += button('open-enterprise', `Ouvrir l’entreprise : ${ENTERPRISES[here[0].type].name}`, `data-type="${here[0].type}" class="wide"`);
   return html || note('Rien n’est produit sur cette case.');

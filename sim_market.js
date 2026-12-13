@@ -87,6 +87,29 @@ function entSale(ent, amount) {
   ent.cum.sales += amount;
 }
 // Une charge payée par l'entreprise (salaires, intrants, transport, usure)
+// Les catégories calculées d'un site (13 décembre 2026, fiches de décision, section 6) : ses parts de coût sur 13 semaines, au prix du marché ;
+// une catégorie entre à son seuil et ne sort que sous son seuil de sortie ; chaque changement s'inscrit au journal
+function siteCategoriesWeek(f) {
+  const H = f.catHist || [], S = SITE_CATEGORIES;
+  if (!H.length) return;
+  const sum = k => H.reduce((t, x) => t + (x[k] || 0), 0);
+  const wages = sum('wages'), mp = sum('catMP'), tech = sum('catTech'), other = sum('transport') + sum('amort'), cost = wages + mp + tech + other;
+  const sales = sum('sales'), build = sum('salesBuild'), monthCost = cost / H.length * WEEKS_PER_MONTH;
+  const share = { labor: cost > 1e-9 ? wages / cost : 0, mp: cost > 1e-9 ? mp / cost : 0, tech: cost > 1e-9 ? tech / cost : 0, occasional: sales > 1e-9 ? build / sales : 0,
+    herd: f.type === 'ranch' && monthCost > 1e-9 ? (f.herd || 0) * marketPrice('cattle') / monthCost : 0 };
+  const def = FACILITIES[f.type], goods = [siteGood(f), ...Object.keys(inputsOf(def))];
+  const last4 = H.slice(0, 4), cats = new Set(f.cats || []), before = [...cats].sort().join();
+  for (const k of ['labor', 'mp', 'tech', 'herd', 'occasional']) { if (cats.has(k) ? share[k] < S[k].out : share[k] >= S[k].in) cats[cats.has(k) ? 'delete' : 'add'](k); }
+  if (goods.some(g => GOODS[g] && GOODS[g].perishable)) cats.add('perishable'); else cats.delete('perishable');
+  if (isWorkshop(def) && last4.filter(x => x.bought).length >= 3) cats.add('tenseProd'); else cats.delete('tenseProd');
+  if (last4.filter(x => x.sales > 0).length >= 3 && !cats.has('occasional')) cats.add('tenseSell'); else cats.delete('tenseSell');
+  f.cats = [...cats]; f.catShare = share;
+  if (H.length >= 4 && before !== f.cats.slice().sort().join()) {
+    const was = new Set(before ? before.split(',') : []), add = f.cats.filter(k => !was.has(k)), rem = [...was].filter(k => k && !cats.has(k));
+    addLog(`${facilityName(f)} : ${add.length ? 'devient ' + add.map(k => S[k].name).join(', ') : ''}${add.length && rem.length ? ' ; ' : ''}${rem.length ? 'n’est plus ' + rem.map(k => S[k].name).join(', ') : ''}.`);
+  }
+}
+const siteHasCat = (f, k) => (f.cats || []).includes(k);
 // Lot R10 : pendant la production d'un site, ses charges s'inscrivent aussi à son propre compte de la semaine (f.wk)
 let costSite = null;
 function entCost(ent, kind, amount) {
@@ -720,6 +743,8 @@ function producerCostsWeek() {
   for (const f of state.facilities) {
     if (f.ruin || !f.wk) continue;
     f.ucHist = [f.wk, ...(f.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
+    f.catHist = [f.wk, ...(f.catHist || [])].slice(0, SITE_CATEGORIES.weeks);
+    siteCategoriesWeek(f);
     f.wk = null;
   }
   if (gameDate().getUTCDate() <= 7) { staffAdjustMonth(); foremenMonth(); }

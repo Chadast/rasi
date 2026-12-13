@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 13/12/2026 · Chaque site a ses catégories calculées sur ses coûts réels (exclusif de travail, matières premières, intrants techniques, troupeau, ventes aux chantiers, périssable, flux tendus) et en suit les règles : outils payés jusqu'au coût de leur rupture, matière payée selon la marge pour le public aussi, outils d'une modernisation achetés sur 8 semaines.
 - 13/12/2026 · Les Ateliers débordés réagissent selon leur profil (marge, heures supplémentaires, nouveau hall) et ne répondent plus au-delà de 6 mois ; l'Industrie montre le carnet national et fixe un ordre de priorité ; chaque chantier affiche le devis de ses machines ; fermes et palmeraies refaites en capital contre travail, 10 kg de fer par caisse d'outils.
 - 13/12/2026 · Les améliorations ont quatre sortes : machine, outils à main, ouvrage à rebâtir (matériaux et chantier) ou changement de procédé (sans marchandise, mais la production baisse d'abord et n'atteint son gain qu'en 12 mois) ; les machines ont une durée de vie et un entretien en outils et planches, et se remplacent usées.
 - 13/12/2026 · Un chantier refusé parce que sa machine ne peut pas arriver ne se retente qu'au bout de 6 mois, et les Transports proposent la piste ou la route qui manque ; le bétail s'importe comme les autres biens, et la Société des charrettes ne commande plus de carrosses sans bœufs.

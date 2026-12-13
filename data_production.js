@@ -79,6 +79,20 @@ const ENTERPRISES = {
 // rembourse son prêt sur ses bénéfices et verse le reste à ses propriétaires (revenu des ménages). Une fois remboursé, il recommence.
 // Lot R3 : un investisseur décidé dépose un dossier ; l'épargne privée le décide un mois plus tard. Le prêt s'amortit sur 36 mois
 // (mensualité fixe, première échéance à la mise en service) ; la société rembourse d'avance la moitié de son bénéfice après impôt.
+// Les catégories calculées d'un site (fiches de décision par type de bâtiment, section 6, décidées le 10 décembre 2026) : un site prend ou perd
+// une catégorie selon ce que coûte réellement son mois (moyenne de 13 semaines, au prix du marché, même ce qu'il produit lui-même), pas selon son type.
+// Entrée au seuil in, sortie sous le seuil out (l'écart évite qu'un site change de règles d'un mois à l'autre). Les catégories se cumulent.
+const SITE_CATEGORIES = {
+  labor:      { name: 'exclusif de travail', in: 0.6, out: 0.5 },                    // salaires ÷ coût du mois
+  mp:         { name: 'gros utilisateur de matières premières', in: 0.5, out: 0.4 },  // matières premières ÷ coût du mois
+  tech:       { name: 'intrants techniques', in: 0.25, out: 0.2 },                    // outils d'usure, entretien des machines, bœufs et leurs vivres ÷ coût du mois
+  herd:       { name: 'producteur différencié', in: 12, out: 8 },                    // valeur du troupeau ÷ coût du mois, en mois
+  occasional: { name: 'vendeur occasionnel', in: 0.5, out: 0.4 },                    // part des ventes qui va aux chantiers
+  perishable: { name: 'flux très tendu périssable' },                                // achète ou vend un bien périssable (dès le premier, tant qu'il en touche)
+  tenseProd:  { name: 'producteur à flux tendu' },                                   // lecture de la fiche (2.4), à confirmer : un atelier qui a reçu des intrants au moins 3 semaines sur 4
+  tenseSell:  { name: 'vendeur à flux tendu' },                                      // lecture de la fiche (2.6), à confirmer : il vend au moins 3 semaines sur 4, et pas surtout aux chantiers
+  weeks: 13,
+};
 const PRIVATE = {
   corporateTax: 0.15,        // impôt sur les sociétés : part du bénéfice du mois (réglable aux Finances)
   loanRate: 0.06,            // intérêt annuel du prêt, versé à l'épargne

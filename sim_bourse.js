@@ -87,8 +87,9 @@ const depotOwnHere = (d, g) => { let t = 0; for (const f of state.facilities) if
 const inputStock = (f, g, d) => Math.max(0, (f.paid && f.paid[g]) || 0);
 // Un intrant ou un outil consommé : ce qui est payé par contrat (son coût est inscrit au site à cette occasion, sans mouvement d'argent).
 // Le stock du dépôt est déjà diminué par l'appelant.
-function useInput(f, ent, g, qty, kind, d) {
+function useInput(f, ent, g, qty, kind, d, part) {
   if (!(qty > 0)) return;
+  if (f.wk) { const v = qty * marketPrice(g); if (part === 'tech' || kind === 'wear') f.wk.catTech += v; else f.wk.catMP += v; f.wk.bought = 1; } // les parts du coût du mois, au prix du marché (catégories calculées)
   const P = sitePaid(f), C = sitePaidCost(f), have = P[g] || 0, used = Math.min(qty, have);
   if (used > 1e-12) {
     const cost = have > 1e-12 ? (C[g] || 0) * used / have : 0;
@@ -177,8 +178,17 @@ function bidBound(f, g) {
   if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
   if (f.atelier) return importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g); // un Atelier (13 décembre 2026) : au plus le prix de la Société rendu chez lui, qu'il répercute dans ses prix
   const p = marketPrice(g);
-  if (!f.firm) return p * BOURSE.publicBidFactor;
-  const def = FACILITIES[f.type], per = g === 'tools' ? null : inputsOf(def)[g], S = siteCostSummary(f);
+  const def = FACILITIES[f.type], S = siteCostSummary(f);
+  // Un intrant technique (les outils d'usure) : le site paie jusqu'à ce que lui coûterait la rupture (fiches de décision 2.3, 13 décembre 2026) :
+  // sans outils il ne produit que la moitié ; la production perdue d'un mois, rapportée aux caisses qu'il use par mois. Jamais moins qu'avant.
+  if (g === 'tools' && S && S.out > 1e-6) {
+    const crew = Object.values(f.workers || {}).reduce((t, n) => t + n, 0), need = siteToolWearMonth(f, crew);
+    const lost = (1 - ENTERPRISE.noToolsOutput) * S.perWeek * WEEKS_PER_MONTH * marketPrice(siteGood(f));
+    if (need > 1e-6) return Math.max(p * (f.firm ? BOURSE.noMarginBidFactor : BOURSE.publicBidFactor), lost / need);
+  }
+  // Un gros utilisateur de matières premières, public compris (fiches de décision 2.2) : au plus ce que sa marge permet sur sa matière
+  if (!f.firm && !(siteHasCat(f, 'mp') && inputsOf(def)[g])) return p * BOURSE.publicBidFactor;
+  const per = g === 'tools' ? null : inputsOf(def)[g];
   if (!per || !S || S.out < 1e-6) return p * BOURSE.noMarginBidFactor;
   const unitOther = (S.cost.wages + S.cost.transport + S.cost.wear) / S.out; // autres coûts variables par unité, hors intrants
   const room = marketPrice(siteGood(f)) - unitOther;
@@ -197,7 +207,7 @@ function askBounds(f, g) {
   if (f.snd) { const cost = state.snd.avg[g] || marketPrice(g); return { floor: cost, ceil: Math.max(cost, importParity(g) * (1 + DISTRIBUTION.margin)) }; } // la Société : jamais sous son coût rendu
   const ceil = importParity(g);
   let floor = priceBand(g).floor;
-  if (g === siteGood(f)) { const e = entOf(f), v = e ? variableUnitCost(e) : null; if (v > 0) floor = Math.max(floor, v * (e.distress ? PRIVATE.fireSaleFloor : 1)); } // en difficulté : vente à prix bas
+  if (g === siteGood(f)) { const e = entOf(f), v = e ? variableUnitCost(e) : null; if (v > 0) floor = Math.max(floor, v * (e.distress || (!f.firm && e.cash <= 0 && siteHasCat(f, 'tenseSell')) ? PRIVATE.fireSaleFloor : 1)); } // en difficulté : vente à prix bas ; une entreprise publique à caisse vide qui vend à flux tendu aussi (fiches de décision 2.6)
   return { floor: Math.min(floor, ceil), ceil };
 }
 function askPrice(f, g) {
@@ -479,7 +489,7 @@ function bourseShipSite(f) {
       if (r.offer) r.offer.q = Math.max(0, r.offer.q - q);
       y.released += q; y.releasedValue += q * c.unitPrice; gflow(g, 'reserveOut', q);
       ds.stock[g] = (ds.stock[g] || 0) + q;
-    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée
+    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); if (f.wk) { f.wk.sales += q * c.unitPrice; if (fb.kind === 'build') f.wk.salesBuild += q * c.unitPrice; } } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée ; ses ventes de la semaine, dont aux chantiers (catégories)
     if (ds.id === db.id) { bourseArrive({ contract: c.id, siteTo: fb.id, good: g, qty: q, to: db.id }); continue; }
     state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: ds.id, to: db.id, project: null, facility: null, contract: c.id, siteTo: fb.id, blocked: null });
   }

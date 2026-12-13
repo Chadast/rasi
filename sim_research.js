@@ -331,7 +331,7 @@ function machinesWeek(f, ent, d) {
     const want = up[g] / WEEKS_PER_MONTH, own = siteOwn(f);
     // un site qui produit ce bien (la scierie et ses planches) se sert d'abord dans sa production
     const self = ent && FACILITIES[f.type].output === g ? Math.min(want, Math.max(0, own[g] || 0), Math.max(0, (ent.unsold && ent.unsold[g]) || 0), Math.max(0, d.stock[g] || 0)) : 0;
-    if (self > 0) { d.stock[g] -= self; ent.unsold[g] -= self; own[g] -= self; }
+    if (self > 0) { d.stock[g] -= self; ent.unsold[g] -= self; own[g] -= self; if (f.wk) f.wk.catTech += self * marketPrice(g); }
     const used = Math.min(want - self, Math.max(0, inputStock(f, g, d) - (g === 'tools' ? reserve : 0)));
     if (used > 0) { d.stock[g] = (d.stock[g] || 0) - used; useInput(f, ent, g, used, 'wear', d); }
     if (self + used < want - 1e-9) short = true;
@@ -461,20 +461,20 @@ function oxenWeek(f, ent, d) {
   for (const [k, a] of Object.entries(f.techs || {})) {
     if (a.oxen === undefined) continue;
     const target = oxenTarget(f, k), arrive = Math.min(Math.floor(inputStock(f, 'cattle', d) + 1e-9), Math.max(0, Math.ceil(target - a.oxen - 1e-9)));
-    if (arrive > 0) { d.stock.cattle = (d.stock.cattle || 0) - arrive; useInput(f, ent, 'cattle', arrive, 'inputs', d); a.oxen += arrive; }
+    if (arrive > 0) { d.stock.cattle = (d.stock.cattle || 0) - arrive; useInput(f, ent, 'cattle', arrive, 'inputs', d, 'tech'); a.oxen += arrive; }
     a.ageDebt = (a.ageDebt || 0) + a.oxen / (RESEARCH.oxLifeYears * WEEKS_PER_YEAR);
     if (a.ageDebt >= 1) {
       a.ageDebt -= 1;
-      if (inputStock(f, 'cattle', d) >= 1 - 1e-9) { d.stock.cattle = (d.stock.cattle || 0) - 1; useInput(f, ent, 'cattle', 1, 'inputs', d); } // le bœuf de réserve prend la place
+      if (inputStock(f, 'cattle', d) >= 1 - 1e-9) { d.stock.cattle = (d.stock.cattle || 0) - 1; useInput(f, ent, 'cattle', 1, 'inputs', d, 'tech'); } // le bœuf de réserve prend la place
       else a.oxen = Math.max(0, a.oxen - 1);
     }
     // Une ferme nourrit ses bœufs de sa propre récolte d'abord (autoconsommation : ni achat ni vente, le coût est déjà dans sa production) ;
     // elle n'achète à la bourse que ce qui manque (8 décembre 2026, demande de l'auteur)
     const eat = a.oxen * RESEARCH.oxFoodMonth / WEEKS_PER_MONTH;
     const own = siteOwn(f), self = ent && FACILITIES[f.type].output === 'food' ? Math.min(eat, Math.max(0, own.food || 0), Math.max(0, (ent.unsold && ent.unsold.food) || 0), Math.max(0, d.stock.food || 0)) : 0;
-    if (self > 0) { d.stock.food -= self; ent.unsold.food -= self; own.food -= self; }
+    if (self > 0) { d.stock.food -= self; ent.unsold.food -= self; own.food -= self; if (f.wk) f.wk.catTech += self * marketPrice('food'); } // sa récolte mangée compte au prix du marché (catégories)
     const bought = Math.min(eat - self, inputStock(f, 'food', d)), got = self + bought;
-    if (bought > 0) { d.stock.food = (d.stock.food || 0) - bought; useInput(f, ent, 'food', bought, 'inputs', d); }
+    if (bought > 0) { d.stock.food = (d.stock.food || 0) - bought; useInput(f, ent, 'food', bought, 'inputs', d, 'tech'); }
     a.fed = eat > 1e-9 ? got / eat : 1;
     if (a.fed < 0.999) f.blockers.push(`attelage de la charrue : ${fmt(a.fed * 100)} des vivres des bœufs (la charrue y perd son effet)`);
     else if (target - a.oxen > 0.5) f.blockers.push(`attelage de la charrue : ${fmt(a.oxen)} bœufs sur ${fmt(target)} (l’effet reste à ${fmt(ploughEffect(f, k, a) * 100)} %)`);
