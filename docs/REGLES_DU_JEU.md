@@ -1199,8 +1199,14 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
   - vendeur occasionnel : la moitié de ses ventes va aux chantiers (sortie sous 40 %) ;
   - flux très tendu périssable : il achète ou vend un bien périssable ;
   - producteur à flux tendu (lecture des sections 2.4, à confirmer par l'auteur) : un atelier qui a reçu des intrants au moins 3 semaines sur 4 ;
-  - vendeur à flux tendu (lecture de 2.6, à confirmer) : il vend au moins 3 semaines sur 4, et pas surtout aux chantiers.
+  - vendeur à flux tendu (définition de l'auteur, 13 décembre) : il vend un bien périssable, ou il tient au moins 5 % du marché de son bien (`share.market`, sa production sur 13 semaines rapportée à celle de tous les sites du même bien).
   Chaque changement s'inscrit au journal ; la fiche du site montre ses catégories et ses parts de coût.
 - **Les règles qui en dépendent** (`bidBound`, `askBounds`) : un site paie ses outils d'usure jusqu'à ce que lui coûterait leur rupture (la moitié de sa production d'un mois, rapportée aux caisses qu'il use par mois ; jamais moins qu'avant) ; un gros utilisateur de matières premières public paie sa matière au plus ce que sa marge permet, comme le privé (avant : 2 fois le prix) ; une entreprise publique à caisse vide qui vend à flux tendu vend jusqu'à 85 % de son coût variable, comme le privé en difficulté.
 - **Une modernisation achète ses outils peu à peu** (`chantierSpecs`) : au plus un huitième par semaine, sur 8 semaines ; une vague de modernisations ne vide plus le stock en une semaine.
 - Le crédit par horizon et le capital des centrales relèvent de la mise à jour finance (décision du 10 décembre) ; les options des fiches (plusieurs fournisseurs, contrats de 3 à 6 mois, marge de sécurité selon les retards, contrat d'enlèvement, bêtes à leur valeur d'actif, stock de 8 semaines des occasionnels) ne sont pas codées.
+
+## Noms des Ateliers, filiales de Bahari, lait (13 décembre 2026, décisions de l'auteur)
+
+- Les Ateliers portent le mot « atelier » dans la langue de leur fondateur : **Karakana Mwinyi** (swahili, Visiwani), **Bérébu Ligéey de la Baie** (wolof, Bahari), **Ilé-Iṣẹ́ d'Irin** (yoruba, Irin) ; sauvegarde 72, `migrateNomsAteliers`.
+- **Les filiales de Bahari se vendent au coût + 5 %** (`ATELIERS.internalMargin`) : ses matières venues de ses usines entrent à ce prix dans ses devis, et une usine de Bahari est fermée si le marché est moins cher que son coût + 5 % pendant 6 mois. Irin et Visiwani passent au coût.
+- **Le lait** vaut 0,67 le litre (coût 0,56 + 20 %) : il couvre la ration des bêtes.

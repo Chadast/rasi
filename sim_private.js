@@ -718,7 +718,10 @@ function atelierSite(a) {
   return z;
 }
 // Ce qu'une matière lui coûte : le dernier prix payé, rendu chez lui (sinon le prix du marché)
-const atelierMatPrice = (a, g) => (atelierSite(a).lastPaid || {})[g] || marketPrice(g);
+// Le coût de revient d'une usine (ses salaires de départ et ses intrants au prix du marché, par unité)
+const plantUnitCost = f => { const def = FACILITIES[f.type], out = siteOutputMonth(def, def.start); return Object.entries(def.start).reduce((t, [q, n]) => t + n * WAGES[q], 0) / Math.max(1e-9, out) + Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * marketPrice(g), 0); };
+// Ce qu'une matière lui coûte : ses propres usines d'abord, à leur coût (+ 5 % chez Bahari, dont chaque filiale doit vivre seule) ; sinon le dernier prix payé rendu, ou le prix du marché
+const atelierMatPrice = (a, g) => { const own = (a.plants || []).map(facilityById).find(f => f && !f.ruin && FACILITIES[f.type].output === g); return own ? plantUnitCost(own) * (1 + (ATELIERS.internalMargin[a.profile] || 0)) : (atelierSite(a).lastPaid || {})[g] || marketPrice(g); };
 // Le prix d'une unité : ses matières, son travail, et ses salaires fixes (ouvriers gardés sans travail) : a.overhead, la part de salaires payés
 // au-delà du travail fait, mesurée chaque mois (13 décembre 2026 : un Atelier qui ne vit pas à ce prix monte ses prix)
 const atelierUnitCost = (a, k) => { const P = prodDef(k); return Object.entries(P.materials).reduce((t, [g, q]) => t + q * atelierMatPrice(a, g), 0) + (P.Q * WAGES.Q + P.N * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity * (1 + (a.overhead || 0)); };
@@ -934,7 +937,7 @@ function atelierDirection(a, wages) {
   // Une usine qui produit plus cher que le marché pendant 6 mois est fermée (elle devient une friche, à reprendre)
   for (const id of [...(a.plants || [])]) {
     const f = facilityById(id); if (!f || f.ruin) { a.plants = a.plants.filter(x => x !== id); continue; }
-    const def = FACILITIES[f.type], out = siteOutputMonth(def, def.start), uc = Object.entries(def.start).reduce((t, [q, n]) => t + n * WAGES[q], 0) / Math.max(1e-9, out) + Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * marketPrice(g), 0);
+    const def = FACILITIES[f.type], uc = plantUnitCost(f) * (1 + (ATELIERS.internalMargin[a.profile] || 0)); // chez Bahari, la filiale doit aussi gagner ses 5 %
     f.overMonths = marketPrice(def.output) < uc ? (f.overMonths || 0) + 1 : 0;
     if (f.overMonths >= 6) { f.ruin = { since: state.day, firmName: a.name }; a.plants = a.plants.filter(x => x !== id); addLog(`${a.name} ferme ${def.name.toLowerCase()} en ${cellName(f)} : six mois plus chère que le marché.`); }
   }

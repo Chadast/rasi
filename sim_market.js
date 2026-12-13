@@ -102,7 +102,9 @@ function siteCategoriesWeek(f) {
   for (const k of ['labor', 'mp', 'tech', 'herd', 'occasional']) { if (cats.has(k) ? share[k] < S[k].out : share[k] >= S[k].in) cats[cats.has(k) ? 'delete' : 'add'](k); }
   if (goods.some(g => GOODS[g] && GOODS[g].perishable)) cats.add('perishable'); else cats.delete('perishable');
   if (isWorkshop(def) && last4.filter(x => x.bought).length >= 3) cats.add('tenseProd'); else cats.delete('tenseProd');
-  if (last4.filter(x => x.sales > 0).length >= 3 && !cats.has('occasional')) cats.add('tenseSell'); else cats.delete('tenseSell');
+  const g0 = siteGood(f), mine = sum('out'), all = state.facilities.reduce((t, x) => t + (!x.ruin && siteGood(x) === g0 ? (x.catHist || []).reduce((u, w) => u + (w.out || 0), 0) : 0), 0);
+  share.market = all > 1e-9 ? mine / all : 0;
+  if ((GOODS[g0] && GOODS[g0].perishable && mine > 0) || share.market >= S.tenseSell.share) cats.add('tenseSell'); else cats.delete('tenseSell');
   f.cats = [...cats]; f.catShare = share;
   if (H.length >= 4 && before !== f.cats.slice().sort().join()) {
     const was = new Set(before ? before.split(',') : []), add = f.cats.filter(k => !was.has(k)), rem = [...was].filter(k => k && !cats.has(k));

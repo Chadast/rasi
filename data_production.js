@@ -30,7 +30,7 @@ const GOODS = {
   // Lot R5 : élevage et huilerie. Le bétail sur pied s'échange depuis le lot R5b (liveTrade) ; le lait se perd après
   // une semaine, les noix de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
   cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, liveTrade: true }, // lot R5b : les bœufs voyagent avec leurs vivres (CATTLE_TRIP, liveTrade) ; 13 décembre 2026 : ils s'importent comme les autres biens (la Société importe ce que la bourse ne trouve pas)
-  milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.35, localOnly: true, noTrade: true, perishable: true }, // 13 décembre 2026 : le lait à 0,67 (couvrir la ration) attend l'ajustement global des prix
+  milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.67, localOnly: true, noTrade: true, perishable: true }, // 13 décembre 2026 (validé) : le lait couvre la ration des bêtes (coût 0,56 + 20 %)
   meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true }, // 13 décembre 2026 : viande périssable et à 3,66 reportées avec le poisson à l'ajustement global des prix et des demandes
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.01,  importPrice: 15, localOnly: true, fp: true },
   palmFruit: { name: 'Noix de palme',      unit: 't',          tons: 1,     importPrice: 222, localOnly: true, noTrade: true, perishable: true, fp: true }, // premier rang : la palmeraie est rentable (0,55 t par cueilleur, 122 %) ; l'huilerie, de deuxième rang, est limite rentable même à ce plafond (110 %)
@@ -90,7 +90,7 @@ const SITE_CATEGORIES = {
   occasional: { name: 'vendeur occasionnel', in: 0.5, out: 0.4 },                    // part des ventes qui va aux chantiers
   perishable: { name: 'flux très tendu périssable' },                                // achète ou vend un bien périssable (dès le premier, tant qu'il en touche)
   tenseProd:  { name: 'producteur à flux tendu' },                                   // lecture de la fiche (2.4), à confirmer : un atelier qui a reçu des intrants au moins 3 semaines sur 4
-  tenseSell:  { name: 'vendeur à flux tendu' },                                      // lecture de la fiche (2.6), à confirmer : il vend au moins 3 semaines sur 4, et pas surtout aux chantiers
+  tenseSell:  { name: 'vendeur à flux tendu', share: 0.05 },                         // définition de l'auteur (13 décembre) : il vend un bien périssable, ou il tient au moins 5 % du marché de son bien (le marché sent son absence)
   weeks: 13,
 };
 const PRIVATE = {
@@ -295,15 +295,17 @@ const ATELIERS = {
   // Un carnet plein (13 décembre 2026, décisions de l'auteur) : chaque profil réagit à sa façon. Bahari monte sa marge (+10 points par mois de
   // carnet au-delà du premier) ; Irin fait des heures supplémentaires (+25 % de capacité, payées 1,5 fois) au-delà de 3 mois de carnet ;
   // Visiwani garde son prix et bâtit un hall dès 2 mois de carnet. Au-delà de 6 mois de carnet, un Atelier ne répond plus aux appels d'offres.
+  internalMargin: { margin: 0.05 }, // 13 décembre 2026 : Bahari veut des filiales viables seules : elles se vendent au coût + 5 % (Irin et Visiwani au coût)
   scarcityMargin: 0.1, overtime: { share: 0.25, pay: 1.5, weeks: 13 }, growWeeks: { workers: 9, productivity: 13, margin: 13 }, maxBacklogWeeks: 26,
   // Les districts et le privé ne lancent un chantier que si ses machines arrivent en moins de 6 mois ; sinon ils attendent 6 mois
   autoMaxWeeks: 26,
   // L'ordre public de priorité des commandes (ministère de l'Industrie) : la classe choisie passe avant les autres, puis la date promise
   priorities: ['Aucune', 'Chantiers de l’État', 'Bâtiments alimentaires', 'Transports'],
   founders: [
-    { id: 'visiwani', name: 'Ateliers et Chantiers Mwinyi', origin: 'Visiwani', profile: 'workers', margin: 0.05, wage: 1.1, productivity: 1 },
-    { id: 'bahari', name: 'Ateliers et Chantiers de la Baie', origin: 'Bahari', profile: 'margin', margin: 0.25, wage: 1, productivity: 1 },
-    { id: 'irin', name: 'Ateliers et Chantiers d’Irin', origin: 'Irin', profile: 'productivity', margin: 0.12, wage: 1, productivity: 1.25 },
+    // 13 décembre 2026 : chacun porte le mot « atelier » dans la langue de son fondateur : swahili (Visiwani), wolof (Bahari), yoruba (Irin, « fer » en yoruba)
+    { id: 'visiwani', name: 'Karakana Mwinyi', origin: 'Visiwani', profile: 'workers', margin: 0.05, wage: 1.1, productivity: 1 },
+    { id: 'bahari', name: 'Bérébu Ligéey de la Baie', origin: 'Bahari', profile: 'margin', margin: 0.25, wage: 1, productivity: 1 },
+    { id: 'irin', name: 'Ilé-Iṣẹ́ d’Irin', origin: 'Irin', profile: 'productivity', margin: 0.12, wage: 1, productivity: 1.25 },
   ],
   products: {
     barge: { name: 'chaland', materials: { sawnWood: 4, iron: 0.2, tools: 3 }, Q: 8, N: 4 },

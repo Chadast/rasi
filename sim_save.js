@@ -376,6 +376,9 @@ function migrateVilleV4CV() {
 // Grille des machines (13 décembre 2026) : un chantier attend une machine par amélioration et par niveau, plus des pièces au nombre de caisses
 // 13 décembre 2026 : les améliorations déjà adoptées prennent leur sorte ; seuls les outils à main gardent des caisses d'équipement ; une machine
 // compte de son adoption pour sa durée de vie ; un procédé déjà adopté garde sa pratique (pas de creux rétroactif)
+function migrateNomsAteliers() {
+  for (const a of state.ateliers || []) { const F = ATELIERS.founders.find(x => x.id === a.id); if (!F || a.name === F.name) continue; const old = a.name; a.name = F.name; const z = (state.centrales && state.centrales.sites || []).find(s => s.atelier === a.id); if (z) z.name = F.name; addLog(`${old} prend le nom de ${F.name}.`); }
+}
 function migrateSortesAmeliorations() {
   let n = 0;
   for (const f of state.facilities) for (const [k, a] of Object.entries(f.techs || {})) {
@@ -475,7 +478,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 71; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 72; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -568,6 +571,7 @@ function applyState(s) {
   if (fromVersion < 69) migrateGrilleMachines(); // une machine par niveau
   if (fromVersion < 70) migrateAteliersBourse(); // les Ateliers achètent leurs matières à la bourse
   if (fromVersion < 71) migrateSortesAmeliorations(); // machines, outils à main, ouvrages, procédés
+  if (fromVersion < 72) migrateNomsAteliers(); // les Ateliers prennent le mot « atelier » dans la langue de leur fondateur
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)
