@@ -245,6 +245,9 @@ const CART_SURFACE = {
 // charretier, ration des bœufs (1 sac de vivres par bœuf et par mois, la pâture est comprise), bouviers (un pour 10 bœufs), usure du carrosse et des bœufs.
 // Un carrosse : 0,3 t de planches, 0,02 t de fer, 1 caisse d'outils, et une semaine d'un charron Q avec son apprenti N ; il dure 10 ans. Un bœuf sert environ 8 ans ;
 // environ 5 % des bœufs achetés sont inaptes au dressage (8 semaines, ration et bouvier compris) et revendus. Hors piste, 0,5 t à 12 km/j : le tarif suit ce coût.
+// Parc à charrettes (13 décembre 2026) : un bâtiment (enclos, étable, hangar) que bâtit sur sa caisse qui veut un service de charrettes ;
+// on y assemble un carrosse et 2 bœufs, dressés 8 semaines. 10 charrettes en dressage à la fois ; 2 bouviers (N) et un dresseur (Q)
+const CART_PARK = { slots: 10, crew: { N: 2, Q: 1 }, retryDays: 28 };
 const CART_REAL = { carriage: { sawnWood: 0.3, iron: 0.02, tools: 1 }, carriageLifeYears: 10, oxPerCart: 2, oxLifeYears: 8, oxPerHerder: 10, rationSacsMonth: 1, trainWeeks: 8, unfit: 0.05, daysPerMonth: 30 };
 // Tarif du charroi : l'aller et le retour de la charrette, une demi-journée de chargement et de déchargement,
 // et 10 % pour l'usure de l'attelage et de la charrette

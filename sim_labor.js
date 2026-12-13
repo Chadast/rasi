@@ -26,6 +26,7 @@ function adminPosts() {
   if (immigrationOpen()) for (const q in IMMIGRATION.officeStaff) add('interior', q, IMMIGRATION.officeStaff[q]);
   add('transport', 'N', totalCarts());
   for (const a of state.ateliers || []) { add('industry', 'Q', a.staffQ || 0); add('industry', 'N', a.staffN || 0); } // les Ateliers et Chantiers
+  for (const k of state.cartParks || []) { add('transport', 'Q', CART_PARK.crew.Q); add('transport', 'N', CART_PARK.crew.N); } // les dresseurs et bouviers des parcs à charrettes
   for (const L of state.railLines || []) { add('transport', 'T', L.locos * RAIL.crew.T); add('transport', 'Q', L.locos * RAIL.crew.Q + L.stations.length * RAIL.stationCrew.Q + RAIL.shopCrew.Q); add('transport', 'N', L.locos * RAIL.crew.N + Math.ceil(L.km / RAIL.cantonnierKm) + L.stations.length * RAIL.stationCrew.N); } // équipes des trains, cantonniers, personnel des gares et atelier de la ligne
   if (state.stf) { add('transport', 'N', state.stf.barges * RIVER.crew.N); add('transport', 'Q', state.stf.barges * RIVER.crew.Q); } // bateliers et patrons des chalands
   for (const P of allPorts()) { for (const [q, n] of Object.entries(QUAY.staff)) add('transport', q, n * (portQuays(P) - portWild(P))); add('transport', 'N', QUAY.wildStaff.N * portWild(P)); for (const c of quayCats(P)) add('transport', 'N', QUAY_CATS[c].N); } // lot V4-L1 : un chef de quai et douze dockers par quai
@@ -354,6 +355,7 @@ function localEmployment() {
   for (const p of state.projects) if (p.status === 'active') addJ(p.x, p.y, Object.values(p.workers || {}).reduce((t, n) => t + n, 0));
   for (const a of state.ateliers || []) { const d = depotById(a.depotId); if (d) addJ(d.x, d.y, (a.staffQ || 0) + (a.staffN || 0)); }
   for (const w of warehouses()) addJ(w.x, w.y, Math.ceil(w.cartsUsed || 0));
+  for (const k of state.cartParks || []) { const d = depotById(k.depotId); if (d) addJ(d.x, d.y, CART_PARK.crew.Q + CART_PARK.crew.N); } // le parc, sur la case de son entrepôt
   for (const L of state.railLines || []) for (const id of L.stations) { const d = depotById(id); if (d) addJ(d.x, d.y, RAIL.stationCrew.Q + RAIL.stationCrew.N); } // le personnel de chaque gare, sur sa case
   // L'administration : le personnel de chaque ministère sur la case de son siège (sinon la capitale), celui des bureaux sur leur case
   const capC = cellOf(capitalDepot() || portDepot());

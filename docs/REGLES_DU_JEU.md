@@ -1244,3 +1244,12 @@ Retenues par l'auteur le 13 décembre 2026 ; constantes dans `SUPPLY_RULES` (`da
 - **Contrat d'enlèvement palmeraie → huilerie** : l'huilerie prend toute l'offre de fruits de la palmeraie (jusqu'à une fois et demie sa demande), au prix de la palmeraie moins un rabais (`offtakeDiscount`) : 6 % l'an sur ses semaines de stock d'huile (bornées de 1 à 8), plus l'écart moyen relatif du prix de l'huile sur les dernières semaines ; rabais au plus 50 %.
 - **Valeur d'actif d'une tête** (`headAssetValue`) : sous la capacité du pré, le ranch qui manque d'argent ne vend une tête que si le prix du bétail atteint sa valeur : le revenu net mensuel (lait, croît, moins ration et part du gardien) actualisé à 6 % l'an sur 96 mois, plus 130 kg de viande à la réforme, actualisés. Au-dessus de la capacité, le surplus se vend comme avant.
 - **Vendeur occasionnel** (`staffTargetUnits`) : il vise 8 semaines de production en stock pour les chantiers, au lieu de 4.
+
+## Parc à charrettes, bâtiment (20261371)
+
+Décision de l'auteur du 13 décembre 2026 : le parc à charrettes est un bâtiment détenu par qui veut un service de charrettes.
+
+- **Le bâtiment** (`PROJECTS.cartPark`, `CART_PARK`) : un enclos, une étable et un hangar en planches à côté d'un entrepôt (14 t de planches, 3 caisses d'outils, 4 mois-hommes N et 1 Q). Il dresse 10 charrettes à la fois ; son personnel (2 bouviers N, 1 dresseur Q) est payé chaque semaine par son propriétaire et compte dans l'emploi de la case. Les parcs sont dans `state.cartParks`.
+- **La Société des charrettes** (`transportWeek`, `sntBuildPark`) : elle n'assemble que dans les places libres de ses parcs (`sntParkFree`), et la centrale d'achat public ne cherche des carrosses et des bœufs que pour ces places. Quand ses places ne suffisent pas, elle fait bâtir un parc à l'entrepôt qui manque de charrettes, sur sa caisse (`ownerPay: 'snt'`), un chantier à la fois, si sa caisse couvre le devis en gardant un mois de salaires ; un refus se retente au bout de 28 jours. En attendant, elle importe des charrettes complètes comme avant.
+- **Parties antérieures** (migration 73) : aucun parc n'existe ; la Société le fait bâtir ; les charrettes déjà en dressage le finissent.
+- **Pas encore** : le parc d'une société privée (pour ses propres transports ou pour vendre ses charrettes) et les dépôts de bœufs répartis.

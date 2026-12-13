@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 13/12/2026 · Le parc à charrettes devient un bâtiment : la Société des charrettes le fait bâtir sur sa caisse à côté d'un entrepôt (10 charrettes en dressage à la fois, 3 employés) ; sans place libre, elle importe des charrettes complètes.
 - 13/12/2026 · Les sites s'approvisionnent comme dans les fiches de décision : plusieurs fournisseurs pour ceux qui ne peuvent pas stocker, contrats de 3 à 6 mois, prix qui monte de 5 % par semaine d'arrêt, marge de sécurité selon les retards, contrat d'enlèvement palmeraie–huilerie avec rabais, ranch qui garde ses bêtes tant que leur prix est sous leur valeur, 8 semaines de stock pour les vendeurs occasionnels.
 - 13/12/2026 · Le rail a ses embranchements (passage d'une ligne à l'autre à la gare de jonction), son personnel de gare, et ses locomotives n'arrivent que par un port ou un poste frontière reliés au rail.
 - 13/12/2026 · Un bien produit dans le pays ouvre à son coût + 20 % ; l'huile vaut 1,8 fois les vivres, le fer 10 fois le charbon, le savon 0,9 fois l'huile ; plus de plafond à la parité d'import ; la savonnerie sort 1,2 t par équipe.

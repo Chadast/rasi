@@ -18,6 +18,7 @@ function refundProject(p, amount) {
   if (p.district) { const d = districtById(p.district); if (d) { d.cash += amount; districtBook(d, 'works', -amount); } return; }
   if (p.private) { const firm = firmById(p.firmId); if (firm) firm.cash += amount; else state.snd.cash += amount; return; }
   if (p.entType) { const e = enterpriseFor(p.entType); e.cash += amount; bookAdd(e, 'capex', -amount); plAdd(e, 'capex', -amount); return; }
+  if (p.ownerPay === 'snt') { state.snt.cash += amount; plAdd(state.snt, 'capex', -amount); return; } // la Société des charrettes
   if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash += amount; plAdd(a, 'capex', -amount); return; }
   flow('stateBuys', -amount);
 }
@@ -43,6 +44,7 @@ function payProject(p, cost) {
     }
   } else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; bookAdd(e, 'capex', cost); plAdd(e, 'capex', cost); }
   else if (p.ownerPay === 'snd') { state.snd.cash -= cost; bookAdd(state.snd, 'capex', cost); plAdd(state.snd, 'capex', cost); } // un entrepôt bâti ou agrandi par son propriétaire : la Société…
+  else if (p.ownerPay === 'snt') { state.snt.cash -= cost; state.snt.cum.parks = (state.snt.cum.parks || 0) + cost; plAdd(state.snt, 'capex', cost); } // son parc à charrettes : la Société des charrettes
   else if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash -= cost; plAdd(a, 'capex', cost); } // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
   else flow('stateBuys', cost);
 }

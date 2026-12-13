@@ -104,7 +104,7 @@ const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === '
 // ================= Chantiers =================
 const projectById = id => byId(state.projects, id);
 const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued' && p.status !== 'planned');
-const ownerName = p => p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
+const ownerName = p => p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay === 'snt' ? `${NATIONAL_TRANSPORT.name} (sur sa caisse)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
 const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // les segments s'affichent dans la fiche de leur piste
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
@@ -781,6 +781,11 @@ function completeProject(p) {
     addLog(`${d.name} agrandi : niveau ${fmt(P.level)}, ${fmt(postCapT(P))} t par semaine, ${fmt(capacityOf(d))} t de transit.`);
   }
   if (tpl && tpl.effect && tpl.effect.town) foundTown(p);
+  if (tpl && tpl.effect && tpl.effect.cartPark) { // le parc à charrettes : au propriétaire qui l'a bâti (la Société des charrettes)
+    const d = depotById(p.depotId);
+    (state.cartParks = state.cartParks || []).push({ id: p.id, depotId: p.depotId, owner: p.ownerPay === 'snt' ? 'snt' : p.ownerPay || 'snt' });
+    addLog(`Parc à charrettes ouvert à ${d ? d.name : 'l’entrepôt'} : ${fmt(CART_PARK.slots)} charrettes en dressage à la fois.`);
+  }
   if (tpl && tpl.effect && tpl.effect.warehouse && allPorts().some(P => P.depotId === p.depotId) && depotById(p.depotId).warehouse) {
     const d = depotById(p.depotId);
     d.annexes = (d.annexes || 0) + 1;
