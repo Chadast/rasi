@@ -355,8 +355,18 @@ function deliveryError(f, k) {
   if (!t || !c || machineDeliverable(k, c)) return null;
   return `L’équipement de « ${TECHS[k].name} » a une pièce de ${fmt(t)} t : ${cellName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut une route empierrée${t > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
 }
+// Un chantier refusé faute de pouvoir recevoir sa machine (13 décembre 2026, décision de l'auteur) : le site ne retente qu'au bout de 6 mois,
+// et le besoin remonte au ministère des Transports (noteDeliveryNeed), qui propose la piste ou la route (dossier machineRoad)
+function noteDeliveryNeed(c, piece, label) {
+  if (!c || !(piece > 0)) return;
+  const N = state.deliveryNeeds = state.deliveryNeeds || {}, key = c.x + ',' + c.y, e = N[key] || (N[key] = { x: c.x, y: c.y, piece: 0, labels: [], since: state.day });
+  e.piece = Math.max(e.piece, piece); e.day = state.day;
+  if (label && !e.labels.includes(label)) e.labels.push(label);
+}
 function startModernization(f, k) {
-  { const e = deliveryError(f, k); if (e) return e; }
+  const R = f.refused = f.refused || {};
+  if (R[k] && R[k].until > state.day) return R[k].why;
+  { const e = deliveryError(f, k); if (e) { R[k] = { until: state.day + RESEARCH.refusedRetryDays, why: e }; noteDeliveryNeed(cellOf(f), machineOf(k).piece, facilityName(f)); return e; } }
   const spec = modernSpec(f, k), tpl = PROJECTS[facilityTemplate(f.type)], sp = stoneSpec(spec, stoneOfFacility(f));
   const p = newProjectRecord({ type: 'expand', name: `Modernisation : ${TECHS[k].name.toLowerCase()} (${facilityName(f)})`, ministry: tpl.ministry, x: f.x, y: f.y,
     materials: sp.materials, labor: sp.labor, stoneT: spec.materials[BUILDING.stone.infrastructure] || 0, facilityId: f.id, techKey: k });
@@ -444,10 +454,11 @@ const adoptStandards = f => { for (const k of standardTechs(f.type)) adoptTech(f
 // Modernisation des sites publics d'une entreprise : un petit chantier par site et par recherche, payé par l'entreprise
 function modernize(type, ids = null) { // ids : les sites d'une ligne de la fiche (lot R14b) ; sans ids, tous les sites de l'entreprise
   const ent = enterpriseFor(type);
-  let n = 0, noForeman = 0, cost = 0, short = null;
+  let n = 0, noForeman = 0, noRoad = 0, cost = 0, short = null;
   for (const f of publicSites(type).filter(x => !ids || ids.includes(x.id))) {
     if (adoptableTechs(f).length && !canAdopt(f)) { noForeman++; continue; }
     for (const k of adoptableTechs(f)) {
+      if (deliveryError(f, k)) { noRoad++; noteDeliveryNeed(cellOf(f), machineOf(k).piece, facilityName(f)); continue; } // sa machine ne peut pas arriver : le reste continue
       const c = modernCost(f, k);
       if (ent.cash < cost + c) { short = c; break; }
       const err = startModernization(f, k);
@@ -457,9 +468,10 @@ function modernize(type, ids = null) { // ids : les sites d'une ligne de la fich
     if (short !== null) break;
   }
   const why = noForeman ? `${fmtP(noForeman)} site${noForeman > 1 ? 's' : ''} trop petit${noForeman > 1 ? 's' : ''} pour avoir un contremaître (Q) : un site garde sa vieille technique tant qu’il a ${fmt(FOREMAN.free)} ouvriers N ou moins ; il adoptera dès qu’il grandit.` : '';
-  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} chantier${n > 1 ? 's' : ''} de modernisation lancé${n > 1 ? 's' : ''} (environ ${fmt(cost)} aux prix d’aujourd’hui, payés par l’entreprise) ; ensuite ${fmt(RESEARCH.practiceMonths)} mois d’adaptation, sans jamais produire moins qu’avant.${short !== null ? ' La trésorerie de l’entreprise ne suffit pas pour la suite.' : ''}${why ? ' ' + why : ''}`);
+  const roadWhy = noRoad ? `${fmtP(noRoad)} amélioration${noRoad > 1 ? 's' : ''} attend${noRoad > 1 ? 'ent' : ''} une piste ou une route pour recevoir sa machine : les Transports le savent.` : '';
+  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} chantier${n > 1 ? 's' : ''} de modernisation lancé${n > 1 ? 's' : ''} (environ ${fmt(cost)} aux prix d’aujourd’hui, payés par l’entreprise) ; ensuite ${fmt(RESEARCH.practiceMonths)} mois d’adaptation, sans jamais produire moins qu’avant.${short !== null ? ' La trésorerie de l’entreprise ne suffit pas pour la suite.' : ''}${why ? ' ' + why : ''}${roadWhy ? ' ' + roadWhy : ''}`);
   if (n) return null;
-  return short !== null ? `Trésorerie de l’entreprise insuffisante (environ ${fmt(short)} par chantier).` : why || 'Rien à moderniser.';
+  return short !== null ? `Trésorerie de l’entreprise insuffisante (environ ${fmt(short)} par chantier).` : why || roadWhy || 'Rien à moderniser.';
 }
 // Veille technologique d'un ministère : les améliorations dont il a la tutelle (lancement des programmes ici aussi),
 // et ce qui vient d'aboutir ailleurs dans le pays

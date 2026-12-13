@@ -17,6 +17,7 @@ const RESEARCH_STAGES = [
 // Patch 2, lot 5 : ces techniques existent ailleurs en 1860, mais les adapter à Rasi (climat, sols, bêtes de trait, matériaux
 // locaux) demande des spécialistes, des essais ratés et plusieurs années. La recherche mobilise des gens et coûte cher.
 const RESEARCH = {
+  refusedRetryDays: 182,  // 13 décembre 2026 : un chantier refusé faute de pouvoir recevoir sa machine ne se retente qu'au bout de 6 mois
   learnShare: 0.005,      // apprentissage : 0,5 % de la valeur produite par le secteur compte comme effort de recherche
   // Un programme est une quantité de travail (l'effort qui reste) ; on choisit le nombre d'équipes et le rythme. Une équipe seule,
   // au rythme normal, coûte ses salaires (programTeam) et ses essais : l'effort étalé sur le rythme normal, acheté en vrais biens

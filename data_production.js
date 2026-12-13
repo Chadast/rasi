@@ -29,7 +29,7 @@ const GOODS = {
   soap:      { name: 'Savon',              unit: 't',          tons: 1,    importPrice: 600 }, // prix de référence 0,6 le kg
   // Lot R5 : élevage et huilerie. Le bétail sur pied s'échange depuis le lot R5b (liveTrade) ; le lait se perd après
   // une semaine, les noix de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
-  cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, localOnly: true, liveTrade: true }, // lot R5b : les bœufs s'échangent avec les pays, par contrat ou par fournisseur (liveTrade) ; jamais par les commerçants ni les importations automatiques (localOnly) ; ils voyagent avec leurs vivres (CATTLE_TRIP)
+  cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, liveTrade: true }, // lot R5b : les bœufs voyagent avec leurs vivres (CATTLE_TRIP, liveTrade) ; 13 décembre 2026 : ils s'importent comme les autres biens (la Société importe ce que la bourse ne trouve pas)
   milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.35, localOnly: true, noTrade: true, perishable: true },
   meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true },
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.01,  importPrice: 15, localOnly: true, fp: true },

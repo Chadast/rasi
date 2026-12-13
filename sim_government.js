@@ -346,6 +346,9 @@ const REC_GEN = {
     const out = REC_GEN.substitution('agriculture'), hh = state.hh;
     if (hh && hh.coverage < 0.98) out.push({ key: 'food', prio: hh.coverage < 0.9 ? 85 : 65, title: 'Nourrir le pays',
       text: `La couverture alimentaire est à ${fmt(hh.coverage * 100)} %. Une ferme vivrière ou une pêcherie de plus, près des bourgs, l’améliorerait plus sûrement que les importations.`, go: goTo('construction') });
+    // 13 décembre 2026 : la Société des charrettes attend des bœufs que personne ne vend ni n'importe
+    if (state.snt && (state.snt.noOxenWeeks || 0) >= 4) out.push({ key: 'oxen', prio: 70, title: 'Des bœufs pour les charrettes',
+      text: `Depuis ${fmt(state.snt.noOxenWeeks)} semaines, la ${NATIONAL_TRANSPORT.name} ne peut pas assembler de charrettes : aucun bœuf n’est à vendre dans le pays et aucune route ouverte ne vend de bétail. Un ranch lui rendrait ses attelages.`, go: goTo('construction') });
     return out;
   },
   commerce: () => {
@@ -624,6 +627,42 @@ const DOSSIER_TYPES = {
       const S = railSpec(d.data.a, d.data.b);
       const p = newProjectRecord({ type: 'railLine', name: `Chemin de fer ${cellName(cellAt(d.data.a.x, d.data.a.y))} – ${cellName(cellAt(d.data.b.x, d.data.b.y))}`, ministry: 'transport',
         x: d.data.a.x, y: d.data.a.y, path: S.path, km: S.km, pass: S.pass, materials: S.materials, labor: S.labor });
+      state.projects.push(p);
+      const err = launchProject(p);
+      if (err) state.projects = state.projects.filter(x => x !== p);
+      return err;
+    },
+  },
+  // 13 décembre 2026 (décision de l'auteur) : des sites attendent une machine qu'aucune charrette ne peut leur porter ; les Transports proposent
+  // la piste (pièce jusqu'à 1,5 t) ou la route empierrée (jusqu'à 2,25 t) depuis le réseau du port. Au-delà, il faut une gare ou un port : pas de dossier.
+  machineRoad: {
+    ministry: 'transport',
+    check() {
+      const N = state.deliveryNeeds || {};
+      for (const k in N) { const e = N[k], c = cellAt(e.x, e.y); if (!c || cellHeavyCap(c) >= e.piece - 1e-9 || state.day - (e.day || e.since) > 365) delete N[k]; } // réglé, ou plus personne n'attend depuis un an
+      const e = Object.values(N).filter(x => x.piece <= CART_SURFACE.paved.load + 1e-9 && !state.projects.some(p => p.type === 'road' && p.dest && p.dest.x === x.x && p.dest.y === x.y && p.status !== 'done' && p.status !== 'stopped'))
+        .sort((a, b) => b.labels.length - a.labels.length || a.since - b.since)[0];
+      if (!e) return null;
+      const dest = cellAt(e.x, e.y), paved = e.piece > CART_SURFACE.track.load + 1e-9, comp = roadComponent(cellOf(portDepot()));
+      const from = comp.size ? [...comp].map(i => state.cells[i]).sort((a, b) => Math.hypot(a.x - dest.x, a.y - dest.y) - Math.hypot(b.x - dest.x, b.y - dest.y))[0] : cellOf(portDepot());
+      const R = { from: { x: from.x, y: from.y }, dest: { x: dest.x, y: dest.y }, paved, plan: [], route: [] };
+      planRoad(R);
+      if (!R.plan.length) return null;
+      const km = R.plan.reduce((t, x) => t + x.km, 0), cost = R.plan.reduce((t, x) => t + Object.entries(x.materials).reduce((u, [g, q]) => u + q * marketPrice(g), 0) + Object.entries(x.labor).reduce((u, [q, l]) => u + l.monthMen * WAGES[q], 0), 0);
+      const kind = paved ? 'une route empierrée' : 'une piste', who = e.labels.slice(0, 3).join(', ') + (e.labels.length > 3 ? ` et ${fmtP(e.labels.length - 3)} autres` : '');
+      return {
+        title: `${paved ? 'Route empierrée' : 'Piste'} vers ${cellName(dest)} pour les machines`,
+        text: `${who} attend${e.labels.length > 1 ? 'ent' : ''} une machine dont la pièce la plus lourde pèse ${fmt(e.piece)} t ; en ${cellName(dest)}, une charrette ne porte que ${fmt(cellHeavyCap(dest))} t. Les chantiers refusés ne se retentent qu'au bout de 6 mois.`,
+        cost, delay: `un chantier de ${fmt(km)} km`,
+        effect: `Tracer ${kind} de ${fmt(km)} km depuis ${cellName(from)} (${R.plan.length} segment${R.plan.length > 1 ? 's' : ''}) : une charrette y portera ${fmt(paved ? CART_SURFACE.paved.load : CART_SURFACE.track.load)} t.`,
+        refusal: 'Ces sites gardent leur vieille technique.',
+        groups: {}, noPenalty: true, data: { from: R.from, dest: R.dest, paved },
+      };
+    },
+    accept(d) {
+      const tpl = PROJECTS.road, dest = cellAt(d.data.dest.x, d.data.dest.y);
+      const p = newProjectRecord({ type: 'road', name: `${d.data.paved ? 'Route empierrée' : 'Piste'} vers ${cellName(dest)}`, ministry: tpl.ministry, x: d.data.from.x, y: d.data.from.y, from: d.data.from, dest: d.data.dest, paved: d.data.paved, segments: [], plan: [], route: [] });
+      planRoad(p);
       state.projects.push(p);
       const err = launchProject(p);
       if (err) state.projects = state.projects.filter(x => x !== p);

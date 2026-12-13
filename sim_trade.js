@@ -14,7 +14,7 @@ function sellsAt(r, g) {
   if (s) return s.factor;
   const line = agreementLine(r, g, 'sell');
   if (line) return line.factor;
-  return ROUTES[r].sells === 'all' && !GOODS[g].liveTrade ? 1 : 0; // les bœufs ne s'achètent qu'à un fournisseur ou sous accord
+  return ROUTES[r].sells === 'all' ? 1 : 0; // 13 décembre 2026 : les bœufs s'importent comme les autres biens (Bahari vend de tout), avec leurs vivres de voyage
 }
 // Lot R5b : les bœufs voyagent avec leurs vivres. Vivres de voyage d'une tête (en sacs de vivres) vers ou depuis un pays : la ration par jour × les jours de
 // la route (semaines × 7). Rien pour un autre bien.

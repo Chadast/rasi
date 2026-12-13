@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 13/12/2026 · Un chantier refusé parce que sa machine ne peut pas arriver ne se retente qu'au bout de 6 mois, et les Transports proposent la piste ou la route qui manque ; le bétail s'importe comme les autres biens, et la Société des charrettes ne commande plus de carrosses sans bœufs.
 - 13/12/2026 · Les Ateliers et Chantiers achètent eux-mêmes leurs matières à la bourse (la Société de distribution importe ce qui manque), promettent des dates qui tiennent compte des matières et de leurs retards passés, et mettent leurs salaires fixes dans leurs prix : les machines arrivent en 18 semaines au lieu de 25.
 - 13/12/2026 · Une machine voyage d'un bloc (sa pièce lourde prend une charrette entière, le reste compte 1,5 fois son poids) et une machine à vapeur demande deux semaines de Q pour chaque semaine de T.
 - 13/12/2026 · Chaque amélioration demande une machine par niveau (pressoir, manège, pirogue…), au coût de sa fabrication selon la grille validée ; les Ateliers font deux commandes par hall et les grosses pièces au niveau 3 ; les usines des conglomérats se modernisent selon leur profil et ferment si elles produisent trop cher.

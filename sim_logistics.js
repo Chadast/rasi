@@ -896,9 +896,14 @@ function transportWeek() {
       }
       // Ce qui manque encore, la centrale d'achat public le demande à la bourse pour le parc
       const pendingC = (state.orders || []).filter(o => o.client === 'snt' && o.status === 'open').reduce((t, o) => t + o.qty - o.done, 0);
-      state.sntWants.carriage += Math.max(0, missing - Math.floor(T.carriages || 0) - pendingC); state.sntWants.cattle += Math.max(0, missing) * CART_REAL.oxPerCart;
+      // Pas de carrosses sans bœufs (13 décembre 2026, décision de l'auteur) : la Société ne les commande que si les bœufs sont là ou peuvent venir
+      // (importés, ou vendus par un ranch du pays) ; sinon le manque remonte à l'Agriculture (recommandation)
+      const oxenCan = has('cattle') >= CART_REAL.oxPerCart || !!bestRoute('cattle', zd || capitalDepot()) || state.facilities.some(f => !f.ruin && siteGoods(f).includes('cattle'));
+      T.noOxenWeeks = oxenCan ? 0 : (T.noOxenWeeks || 0) + 1;
+      state.sntWants.cattle += Math.max(0, missing) * CART_REAL.oxPerCart;
+      if (oxenCan) state.sntWants.carriage += Math.max(0, missing - Math.floor(T.carriages || 0) - pendingC);
       // Les carrosses en nombre se commandent aussi aux Ateliers et Chantiers (une commande à la fois)
-      if (missing >= 5 && ateliers().length && !(state.orders || []).some(o => o.client === 'snt' && o.status === 'open')) placeOrder('snt', 'carriage', Math.ceil(missing), 6);
+      if (oxenCan && missing >= 5 && ateliers().length && !(state.orders || []).some(o => o.client === 'snt' && o.status === 'open')) placeOrder('snt', 'carriage', Math.ceil(missing), 6);
       // Le parc attend 4 semaines ses carrosses et ses bœufs ; au-delà, la Société importe des charrettes complètes (bœufs dressés)
       w.parcWaitWeeks = missing >= 1 ? (w.parcWaitWeeks || 0) + 1 : 0;
       if (missing < 1 || w.parcWaitWeeks < 4) continue;
