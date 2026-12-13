@@ -89,7 +89,7 @@ function segmentSpec(path, paved = false) {
     Q += k * ROAD.laborQPerKm * f;
     wood += k * ROAD.sawnWoodPerKm;
     tools += k * ROAD.toolsPerKm;
-    if (c.terrain === 'river') { crossings++; N += ROAD.riverCrossing.N; Q += ROAD.riverCrossing.Q; wood += ROAD.riverCrossing.sawnWood; }
+    if (c.river) { crossings++; N += ROAD.riverCrossing.N; Q += ROAD.riverCrossing.Q; wood += ROAD.riverCrossing.sawnWood; }
   }
   return {
     path, km, crossings,

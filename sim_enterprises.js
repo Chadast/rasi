@@ -957,7 +957,7 @@ function savesClick(e) {
     toast('Sauvegarde supprimée');
   } else if (act === 'load') {
     try { readSlot(id); toast('Partie chargée : ' + name); document.getElementById('savesDialog').close(); return; }
-    catch (err) { toast(err.message === 'version' ? 'Sauvegarde d’une version plus récente du jeu' : 'Sauvegarde illisible'); }
+    catch (err) { toast(loadErrorText(err, 'Sauvegarde illisible')); }
   }
   openSaves();
 }
@@ -976,5 +976,5 @@ function exportGame() {
 function importGame(file) {
   file.text()
     .then(t => { applyState(JSON.parse(t)); toast('Partie importée'); })
-    .catch(() => toast('Fichier illisible'));
+    .catch(err => toast(loadErrorText(err, 'Fichier illisible')));
 }

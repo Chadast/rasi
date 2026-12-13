@@ -3,96 +3,72 @@
 
 
 // ================= Génération de la carte =================
+// Mise à jour géographique, lot G1 (13 décembre 2026) : la carte n'est plus générée. Chaque case est tirée de la carte réelle
+// du territoire (MAP_REAL, data_carte_reelle.js) selon les règles de MAP_RULES ; la graine ne sert plus qu'aux tirages du jeu.
 function generateMap(seed) {
-  const rng = makeRng(seed);
-  const coarse = makeNoise(rng, 5), fine = makeNoise(rng, 2), woods = makeNoise(rng, 3);
-  const relief = (x, y) => 0.65 * coarse(x + 0.5, y + 0.5) + 0.35 * fine(x + 0.5, y + 0.5);
-
-  // 1. Silhouette du cap : large au nord, qui se resserre vers la pointe sud
-  const edgeL = [], edgeR = [];
-  for (let y = 0; y < S; y++) {
-    const half = y <= 9 ? 8.6 : 8.6 - (y - 9) * 0.5;
-    edgeL.push(S / 2 - half + (rng() - 0.5) * 0.8);
-    edgeR.push(S / 2 + half + (rng() - 0.5) * 0.8);
+  const R = MAP_RULES, cells = [];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const [land, lagoon, alt, altMin, altMax, slope, forestHa0, palmHa0, riverKm, riverW, saltHa, island] = MAP_REAL.cells[y * S + x];
+    let terrain;
+    if (land < R.landMin) terrain = lagoon >= (1 - land) / 2 ? 'lagoon' : 'sea';
+    else if (land < R.coastMax) terrain = 'beach';
+    else if (alt < R.plainMaxAlt) terrain = 'plain';
+    else if (alt < R.hillsMaxAlt) terrain = 'ridge';
+    else if (alt < R.plateauMaxAlt && slope < R.plateauMaxSlope) terrain = 'plateau';
+    else terrain = 'mountain';
+    const landHa = land * SPACE.cellHa, real = terrain !== 'sea' && terrain !== 'lagoon';
+    cells.push({ x, y, terrain, bank: terrain, alt: real ? alt : 0, altMin, altMax, slope, landShare: land,
+      forestHa0: real ? forestHa0 : 0, forest: real && forestHa0 >= R.forestShare * landHa,
+      palmHa0: real ? palmHa0 : 0, palm: real && palmHa0 >= R.palmMinHa,
+      riverKm, riverW, saltHa, disputed: island > 0.5, deposit: null, pop: 0, coverage: 0 });
   }
-  const isLand = (x, y) => inMap(x, y) && y <= MAP.southmostLandRow && x + 0.5 > edgeL[y] && x + 0.5 < edgeR[y];
-
-  // 2. Fleuve : vient du voisin du nord, coule d'est en ouest derrière le dos d'âne, le perce vers la lagune
-  const riverPath = [];
-  const addRiver = (x, y) => {
-    if (isLand(x, y) && !riverPath.some(p => p[0] === x && p[1] === y)) riverPath.push([x, y]);
-  };
-  let rx = MAP.riverEastCol;
-  for (let y = 0; y < MAP.riverRow; y++) {
-    addRiver(rx, y);
-    if (rng() < 0.3) {
-      rx = clamp(rx + (rng() < 0.5 ? -1 : 1), MAP.riverEastCol - 1, MAP.riverEastCol + 1);
-      addRiver(rx, y);
-    }
+  // Les cols : les cases de montagne sur le passage le plus bas entre le plateau du nord et la plaine, puis un second, assez loin du premier
+  const passes = [];
+  for (let n = 0; n < R.passes; n++) {
+    const path = lowestCrossing(cells, c => passes.some(p => Math.abs(p.x - c.x) <= R.passGapCols));
+    if (!path) break;
+    for (const c of path) if (c.terrain === 'mountain') { c.terrain = c.bank = 'pass'; passes.push(c); }
   }
-  let ry = MAP.riverRow;
-  for (let x = rx; x >= MAP.riverMouthCol; x--) {
-    addRiver(x, ry);
-    if (x > MAP.riverMouthCol && rng() < 0.25) {
-      ry = ry === MAP.riverRow ? MAP.riverRow - 1 : MAP.riverRow;
-      addRiver(x, ry);
-    }
+  // Le fleuve principal : une donnée des cases qu'il traverse, plus un terrain
+  const riverPath = MAP_REAL.riverPath.map(([x, y]) => [x, y]);
+  for (const [x, y] of riverPath) cells[idx(x, y)].river = true;
+  // Gisements cachés : tous ceux de la case sont gardés (surface et épaisseur) ; le principal sert à la prospection.
+  // Sa taille vient de son volume (surface × épaisseur), rangé parmi ceux du même minerai : la moitié petits, 35 % moyens, 15 % grands
+  const vol = ([km2, m]) => km2 * m, byType = {};
+  for (const k in MAP_REAL.deposits) {
+    const [x, y] = k.split(',').map(Number), c = cells[idx(x, y)];
+    if (!isLandCell(c) || c.disputed) continue;
+    c.deposits = MAP_REAL.deposits[k];
+    c.deposit = Object.keys(c.deposits).sort((a, b) => vol(c.deposits[b]) - vol(c.deposits[a]))[0];
+    for (const t in c.deposits) (byType[t] = byType[t] || []).push(vol(c.deposits[t]));
   }
-  for (let y = ry + 1; y <= MAP.coastRows[0]; y++) addRiver(MAP.riverMouthCol, y);
-  const riverSet = new Set(riverPath.map(([x, y]) => idx(x, y)));
-
-  // 3. Terrain, altitude, forêt
-  const bandOf = y =>
-    y <= MAP.plateauRows[1] ? 'plateau' :
-    y <= MAP.mountainRows[1] ? 'mountain' :
-    y <= MAP.plainRows[1] ? 'plain' :
-    y < MAP.coastRows[0] ? 'ridge' : 'coast';
-
-  const cells = [];
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      const n = relief(x, y);
-      let bank = 'sea';
-      if (isLand(x, y)) {
-        const band = bandOf(y);
-        const nextToSea = !isLand(x - 1, y) || !isLand(x + 1, y) || !isLand(x, y - 1) || !isLand(x, y + 1);
-        if (band === 'mountain' && MAP.passCols.includes(x)) bank = 'pass';
-        else if (band === 'coast') bank = nextToSea ? 'beach' : 'lagoon';
-        else bank = band;
-      }
-      const river = riverSet.has(idx(x, y));
-      let alt = altitudeOf(bank, y, n);
-      if (river) alt = y >= MAP.riverRow - 1 ? 10 + 20 * n : alt * 0.8;
-      const threshold = FOREST_THRESHOLD[bank];
-      const forest = !river && threshold !== undefined && woods(x + 0.5, y + 0.5) + (rng() - 0.5) * 0.15 > threshold;
-      cells.push({ x, y, terrain: river ? 'river' : bank, bank, alt, forest, deposit: null, pop: 0, coverage: 0 });
-    }
+  for (const t in byType) byType[t].sort((a, b) => a - b);
+  for (const c of cells) if (c.deposit) {
+    const list = byType[c.deposit], rank = list.indexOf(vol(c.deposits[c.deposit])) / Math.max(1, list.length - 1);
+    c.depositSize = rank < R.depositShares[0] ? 'small' : rank < R.depositShares[1] ? 'medium' : 'large';
   }
-
-  // 4. Gisements cachés, cohérents avec le relief
-  const land = cells.filter(c => c.terrain !== 'sea');
-  for (const c of land) {
-    const nearRiver = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => riverSet.has(idx(c.x + dx, c.y + dy)));
-    if (c.terrain === 'ridge' && rng() < 0.35) c.deposit = 'limestone';
-    else if (c.terrain === 'plain' && nearRiver && rng() < 0.4) c.deposit = 'clay';
-  }
-  const peaks = land.filter(c => c.terrain === 'mountain').sort((a, b) => b.alt - a.alt);
-  if (peaks.length) peaks[0].deposit = 'iron';
-  if (peaks.length > 1) peaks[1 + Math.floor(rng() * (peaks.length - 1))].deposit = 'sulfur';
-  const plateau = land.filter(c => c.terrain === 'plateau' && !c.deposit);
-  for (let i = 0; i < 3 && plateau.length; i++) plateau.splice(Math.floor(rng() * plateau.length), 1)[0].deposit = 'coal';
-  // Phase 2 : d'autres veines de fer dans la chaîne de montagnes, et la taille de chaque gisement (tirage à part, la carte ne change pas)
-  for (const c of land) if ((c.terrain === 'mountain' || c.terrain === 'pass') && !c.deposit && cellHash(seed, c.x, c.y, 1) < 0.12) c.deposit = 'iron';
-  for (const c of land) if (c.deposit) c.depositSize = depositSizeOf(seed, c);
-
-  // 5. Palmeraies : basses terres humides, au bord de la lagune ou du fleuve
-  const wet = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const n = inMap(c.x + dx, c.y + dy) && cells[idx(c.x + dx, c.y + dy)]; return n && (n.terrain === 'lagoon' || n.terrain === 'river'); });
-  for (const c of land) {
-    if (c.forest || c.terrain === 'river' || c.terrain === 'lagoon' || c.alt > PALMS.maxAlt || !wet(c)) continue;
-    if (rng() < PALMS.chance) c.palm = true;
-  }
-
   return { cells, riverPath };
+}
+// Le passage nord-sud le plus bas : du bord nord à une case de plaine, en minimisant l'altitude la plus haute traversée
+function lowestCrossing(cells, banned) {
+  const worst = new Float64Array(S * S).fill(Infinity), prev = new Int32Array(S * S).fill(-1), done = new Uint8Array(S * S);
+  const ok = c => isLandCell(c) && !c.disputed && c.terrain !== 'beach' && !banned(c);
+  for (let x = 0; x < S; x++) { const c = cells[idx(x, 0)]; if (ok(c)) worst[idx(x, 0)] = c.alt; }
+  for (;;) {
+    let i = -1;
+    for (let j = 0; j < S * S; j++) if (!done[j] && worst[j] < Infinity && (i < 0 || worst[j] < worst[i])) i = j;
+    if (i < 0) return null;
+    done[i] = 1;
+    const c = cells[i];
+    if (c.terrain === 'plain') { const path = []; for (let k = i; k >= 0; k = prev[k]) path.push(cells[k]); return path; }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (!inMap(c.x + dx, c.y + dy)) continue;
+      const j = idx(c.x + dx, c.y + dy), n = cells[j];
+      if (done[j] || !ok(n)) continue;
+      const w = Math.max(worst[i], n.alt);
+      if (w < worst[j]) { worst[j] = w; prev[j] = i; }
+    }
+  }
 }
 
 // Tirage déterministe par case, indépendant du générateur de la carte
@@ -103,32 +79,10 @@ function cellHash(seed, x, y, k) {
   return (h >>> 0) / 4294967296;
 }
 const depositSizeOf = (seed, c) => { const r = cellHash(seed, c.x, c.y, 2); return r < 0.5 ? 'small' : r < 0.85 ? 'medium' : 'large'; };
-function altitudeOf(terrain, y, n) {
-  switch (terrain) {
-    case 'beach': return 2 + 8 * n;
-    case 'lagoon': return 1 + 2 * n;
-    case 'ridge': return 30 + 50 * n;
-    case 'plain': {
-      const t = (y - MAP.plainRows[0]) / (MAP.plainRows[1] - MAP.plainRows[0]);
-      return clamp(250 - 160 * t + (n - 0.5) * 40, 80, 250);
-    }
-    case 'mountain': return 550 + 450 * n;
-    case 'pass': return 480 + 60 * n;
-    case 'plateau': return 300 + 200 * n;
-    default: return 0;
-  }
-}
-
-// Site de débarquement : la plage la plus proche de l'embouchure du fleuve
-function findLanding(cells, riverPath) {
-  const [mx, my] = riverPath[riverPath.length - 1];
-  let best = null, bestD = Infinity;
-  for (const c of cells) {
-    if (c.terrain !== 'beach') continue;
-    const d = Math.hypot(c.x - mx, c.y - my);
-    if (d < bestD) { bestD = d; best = c; }
-  }
-  return { x: best.x, y: best.y };
+// Site de débarquement : le port naturel de la carte
+function findLanding() {
+  const p = MAP_REAL.sites.find(q => q.t === 'port_naturel');
+  return { x: p.x, y: p.y };
 }
 let travel = null;     // temps de trajet à pied entre cases (jours), cache S²×S²
 let cartTravel = null; // temps de trajet des charrettes selon la surface

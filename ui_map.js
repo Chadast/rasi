@@ -23,7 +23,7 @@ function drawBase(ctx, k) {
   // Terrain
   // Teintes de la charte : haute mer rayée, eaux côtières claires, plaine humide au bord du fleuve ;
   // sans le relief, les terres passent en papier uni et l'eau reste teintée
-  const nearRiver = c => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const n = cellAt(c.x + dx, c.y + dy); return n && n.terrain === 'river'; });
+  const nearRiver = c => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const n = cellAt(c.x + dx, c.y + dy); return n && n.river; });
   const stripe = Math.max(1, k / 10.5);
   for (const c of state.cells) {
     if (c.terrain === 'sea') {
@@ -67,17 +67,16 @@ function drawBase(ctx, k) {
     }
   }
 
-  // Fleuve
-  const path = state.riverPath;
+  // Cours d'eau (lot G1) : les tracés réels de la carte, épaissis selon leur largeur ; le fleuve principal ressort
   ctx.strokeStyle = '#2F5A7A';
-  ctx.lineWidth = Math.max(2.5, k * 0.12);
   ctx.lineJoin = ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo((path[0][0] + 0.5) * k, 0);
-  for (const [x, y] of path) ctx.lineTo((x + 0.5) * k, (y + 0.5) * k);
-  const [mx, my] = path[path.length - 1];
-  ctx.lineTo((mx + 0.5) * k, (my + 1) * k);
-  ctx.stroke();
+  for (const P of MAP_REAL.rivers) {
+    const w = Math.max(...P.map(p => p[2]));
+    ctx.lineWidth = Math.max(1, k * 0.12 * Math.min(1, w / 250));
+    ctx.beginPath();
+    P.forEach(([xk, yk], i) => { const px = xk / MAP.cellKm * k, py = (S * MAP.cellKm - yk) / MAP.cellKm * k; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+    ctx.stroke();
+  }
 }
 
 function renderMap() {

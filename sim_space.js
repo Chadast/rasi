@@ -6,10 +6,13 @@
 // Surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies ; places des indépendants ; logement à une case
 const forestHa0 = c => c.forestHa0 ?? (c.forest ? SPACE.cellHa * (1 - SPACE.forestUseful) : 0);
 const forestHa = c => Math.max(0, c.forestHa ?? forestHa0(c));
+// Lot G1 : la surface utile part des terres réelles de la case (hors eau), moins sa forêt mesurée ; une forêt défrichée devient utile
+const landHa = c => SPACE.cellHa * (c.landShare ?? 1);
 function usefulHa(c) {
   if (!isLandCell(c)) return 0;
-  if (forestHa0(c) > 0) return SPACE.cellHa * SPACE.forestUseful + (forestHa0(c) - forestHa(c)); // défriché : devient utile
-  return SPACE.cellHa * (SPACE.usefulShare[c.terrain] ?? 0.5);
+  const share = SPACE.usefulShare[c.terrain] ?? 0.5;
+  if (c.landShare === undefined && forestHa0(c) > 0) return SPACE.cellHa * SPACE.forestUseful + (forestHa0(c) - forestHa(c)); // carte d'avant G1
+  return Math.max(0, landHa(c) - forestHa0(c)) * share + (forestHa0(c) - forestHa(c));
 }
 const townHa = places => SPACE.townHa * places / SPACE.townPlaces;
 const townsAt = c => state.towns.filter(t => t.x === c.x && t.y === c.y);
@@ -96,7 +99,7 @@ function fishStatus(c) {
   return 'healthy';
 }
 // Palmeraie naturelle : 30 % d'une case de plage (et les basses terres humides à palmiers)
-const palmHa = c => isLandCell(c) && (c.terrain === 'beach' || c.palm) ? SPACE.cellHa * SPACE.palmShare : 0;
+const palmHa = c => !isLandCell(c) ? 0 : c.palmHa0 !== undefined ? (c.palm ? c.palmHa0 : 0) : (c.terrain === 'beach' || c.palm) ? SPACE.cellHa * SPACE.palmShare : 0; // lot G1 : palmeraie mesurée
 const palmMaxWorkers = c => Math.floor(palmHa(c) * SPACE.palmTPerHaYear / SPACE.palmTPerWorkerYear);
 // Forêt : ha coupés par bûcheron et par an (la productivité les augmente ; plus de bois par hectare, moins d'hectares coupés)
 const haPerLogger = f => { const t = techEffects(f); return (FACILITIES.logging.perWorkerMonth * 12 / (SPACE.forestTPerHa * t.forestT)) * t.output; };

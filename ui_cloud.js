@@ -95,7 +95,7 @@ async function cloudPanelClick(e) {
     const row = document.getElementById('cloudSaves').cloudList[Number(b.dataset.cloudLoad)];
     if (!row || !confirm('Remplacer la partie en cours par cette sauvegarde ?')) return;
     try { await cloudLoadOnline(row); toast('Partie chargée'); cloudDlg().close(); }
-    catch (err) { toast(err && err.message === 'version' ? 'Sauvegarde d’une version plus récente du jeu' : 'Sauvegarde illisible ou introuvable'); }
+    catch (err) { toast(loadErrorText(err, 'Sauvegarde illisible ou introuvable')); }
   }
 }
 // Mise en place (appelée par setupUi) : bouton, écouteurs du chemin de jeu, jeton, lien de retour

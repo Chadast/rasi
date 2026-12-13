@@ -109,7 +109,7 @@ const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // l
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
 const isCoast = c => isLandCell(c) && neighbors4(c).some(n => n.terrain === 'sea');
-const hasFreshWater = c => c.terrain === 'river' || neighbors4(c).some(n => n.terrain === 'river');
+const hasFreshWater = c => c.riverKm > 0 || c.river || neighbors4(c).some(n => n.river); // un cours d'eau dans la case, ou le fleuve à côté
 const maxWorkers = p => Object.values(p.labor).reduce((s, l) => s + l.max, 0);
 // Les équipes de piste logent toujours au camp, qui suit le front
 // Logements : le débarquement et les bourgs officiels ; temps de marche jusqu'au plus proche
@@ -132,7 +132,7 @@ function siteError(tpl, c, self = null) {
   if (!(self && self.district) && DISTRICT_ONLY.includes(Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl))) { const dd = districtOf(c); if (dd) return `Territoire de « ${dd.name} » : c’est le district qui bâtit ici.`; }
   if (tpl.needsTech && !techDone(tpl.needsTech)) return `Il faut d’abord la recherche « ${TECHS[tpl.needsTech].name} » (${FACILITIES[TECHS[tpl.needsTech].type].name.toLowerCase()}).`;
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
-  if (tpl.site === 'river' && c.terrain !== 'river') return 'Ce projet doit être au bord du fleuve.';
+  if (tpl.site === 'river' && !c.river) return 'Ce projet doit être au bord du fleuve.';
   // Lot R8 : l'agence de la réserve stratégique (une seule, après le bureau du commerce) et ses entrepôts (un par bien, près du port, une fois l'agence bâtie)
   if (tpl.effect && tpl.effect.reserveAgency) {
     if (!hqBuilt('commerce')) return 'Il faut d’abord le bureau du commerce.';
@@ -146,7 +146,7 @@ function siteError(tpl, c, self = null) {
     if (Math.max(Math.abs(c.x - port.x), Math.abs(c.y - port.y)) > RESERVE.storeDistance) return `L’entrepôt de réserve se bâtit près du port (à ${fmt(RESERVE.storeDistance)} cases au plus).`;
   }
   if (tpl.site === 'forest' && !c.forest) return 'Il faut une case boisée.';
-  if (tpl.site === 'plain' && !['plain', 'plateau', 'river'].includes(c.terrain)) return 'Il faut une terre plate (plaine, plateau ou vallée du fleuve).';
+  if (tpl.site === 'plain' && !['plain', 'plateau'].includes(c.terrain) && !(c.river && isLandCell(c) && c.terrain !== 'lagoon')) return 'Il faut une terre plate (plaine, plateau ou vallée du fleuve).';
   if (tpl.site === 'fishing' && !isCoast(c)) return 'Il faut une case au bord de la mer.';
   if (tpl.site === 'fishing' && shoreFreeM(c) < SPACE.fisheryShoreM) return `Plus de rivage accostable libre ici (${fmt(shoreFreeM(c))} m ; il en faut ${fmt(SPACE.fisheryShoreM)} par pêcherie).`;
   if (tpl.site === 'palm' && !palmHa(c)) return 'Il faut une case de plage ou une case à palmiers (basses terres humides).';
@@ -804,7 +804,7 @@ function completeProject(p) {
   }
   if (p.type === 'segment') finishSegment(p);
   if (p.type === 'railLine') openRailLine(p);
-  if (p.type === 'atelierSite') { const a = firmById(p.firmId); if (a) { (a.sites = a.sites || []).push({ depotId: p.depotId, level: 1, river: cellAt(p.x, p.y).terrain === 'river' }); a.buildingSite = null; addLog(`${a.name} ouvre un nouvel Atelier en ${cellName(cellAt(p.x, p.y))}.`); } }
+  if (p.type === 'atelierSite') { const a = firmById(p.firmId); if (a) { (a.sites = a.sites || []).push({ depotId: p.depotId, level: 1, river: !!cellAt(p.x, p.y).river }); a.buildingSite = null; addLog(`${a.name} ouvre un nouvel Atelier en ${cellName(cellAt(p.x, p.y))}.`); } }
   if (p.type === 'atelierLevel') { const a = firmById(p.firmId); if (a) { a.level++; a.building = null; addLog(`${a.name} ouvre un hall de plus (niveau ${fmt(a.level)}).`); } } // 12 décembre 2026 : la ligne ouvre, ses gares et sa compagnie
   // Le camp d'un chantier privé est démonté par la société elle-même : ce n'est pas un dossier de l'État
   if (p.camp && selfBuilt(p)) p.camp.status = 'dismantled';

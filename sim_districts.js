@@ -6,7 +6,7 @@
 // ================= Territoire =================
 // Une rive : des cases de terre (ni mer, ni fleuve, ni lagune) reliées par leurs 4 voisines sans passer par l'eau.
 // Calculée en mémoire une fois (la carte ne change pas), jamais sauvegardée.
-const isBankCell = c => !!c && c.terrain !== 'sea' && c.terrain !== 'river' && c.terrain !== 'lagoon';
+const isBankCell = c => !!c && c.terrain !== 'sea' && !c.river && c.terrain !== 'lagoon';
 let banksCache = null;
 function riverBanks() {
   if (banksCache && banksCache.cells === state.cells) return banksCache;

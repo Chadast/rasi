@@ -605,9 +605,7 @@ function sellExport(g, qty, price, floor = false, partner = null, from = null) {
 let riverOrderMemo = null;
 function riverOrder() {
   if (riverOrderMemo && riverOrderMemo.cells === state.cells) return riverOrderMemo.pos;
-  const cells = (state.cells || []).filter(c => c && c.terrain === 'river'), key = c => c.x + ',' + c.y, by = new Map(cells.map(c => [key(c), c]));
-  const pos = new Map(); let cur = cells.slice().sort((a, b) => a.y - b.y || Math.abs(a.x - MAP.riverEastCol) - Math.abs(b.x - MAP.riverEastCol))[0], i = 0;
-  while (cur && !pos.has(key(cur))) { pos.set(key(cur), i++); cur = [[0, 1], [-1, 0], [1, 0], [0, -1]].map(([dx, dy]) => by.get((cur.x + dx) + ',' + (cur.y + dy))).find(n => n && !pos.has(key(n))); }
+  const pos = new Map(); (state.riverPath || []).forEach(([x, y], i) => { if (!pos.has(x + ',' + y)) pos.set(x + ',' + y, i); }); // lot G1 : l'ordre du tracé réel
   riverOrderMemo = { cells: state.cells, pos };
   return pos;
 }

@@ -5,7 +5,7 @@
 function newGame(seed = MAP.seed) {
   for (const q in WAGES_BASE) WAGES[q] = WAGES_BASE[q];
   const { cells, riverPath } = generateMap(seed);
-  const landing = findLanding(cells, riverPath);
+  const landing = findLanding();
   cells[idx(landing.x, landing.y)].pop = START.colonists;
   state = {
     version: SAVE_VERSION,

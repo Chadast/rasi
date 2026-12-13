@@ -475,7 +475,11 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 71; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 72; // à augmenter quand la forme de l'état change
+// Lot G1 (13 décembre 2026) : la carte réelle remplace la carte générée ; les parties d'avant ne se chargent plus (décision de l'auteur)
+const FIRST_REAL_MAP_SAVE = 72;
+const loadErrorText = (err, other) => err && err.message === 'version' ? 'Sauvegarde d’une version plus récente du jeu'
+  : err && err.message === 'carte' ? 'Partie d’avant la nouvelle carte du territoire : elle ne peut plus se charger. Lancez une nouvelle partie.' : other;
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -498,6 +502,7 @@ function stripMarkup(o) {
 }
 function applyState(s) {
   if (!s || !Array.isArray(s.cells) || s.cells.length !== S * S || !s.landing) throw new Error('format');
+  if ((s.version || 0) < FIRST_REAL_MAP_SAVE) throw new Error('carte');
   stripMarkup(s);
   if (s.version > SAVE_VERSION) throw new Error('version');
   const older = s.version !== SAVE_VERSION;

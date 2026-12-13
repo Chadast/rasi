@@ -20,7 +20,7 @@ const fmtP = n => fmt(Math.round(n));
 const fmtSigned = n => (fmt(Math.abs(n)) === '0' ? '' : n > 0 ? '+' : '−') + fmt(Math.abs(n));
 const cellName = c => 'ABCDEFGHIJKLMNOPQRST'[c.x] + (c.y + 1);
 const cellAt = (x, y) => (inMap(x, y) ? state.cells[idx(x, y)] : null);
-const isLandCell = c => c && c.terrain !== 'sea';
+const isLandCell = c => c && c.terrain !== 'sea' && !c.disputed; // lot G1 : l'île disputée n'appartient pas encore au jeu
 
 // Aléatoire déterministe (mulberry32)
 function makeRng(seed) {

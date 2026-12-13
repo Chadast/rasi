@@ -700,7 +700,7 @@ function ateliersInit() {
 }
 const atelierCapQ = a => (a.level + (a.sites || []).reduce((t, s) => t + s.level, 0)) * ATELIERS.levelQ * a.productivity; // semaines de Q par semaine, tous ses Ateliers
 // Un chaland se construit sur une cale au bord du fleuve : seul un conglomérat qui y a un Atelier peut répondre
-const atelierRiver = a => { const d = depotById(a.depotId); return (d && (d.riverPort || cellAt(d.x, d.y).terrain === 'river')) || (a.sites || []).some(s => s.river); };
+const atelierRiver = a => { const d = depotById(a.depotId); return (d && (d.riverPort || cellAt(d.x, d.y).river)) || (a.sites || []).some(s => s.river); };
 // Les limites d'un Atelier (13 décembre 2026, validées par l'auteur) : deux commandes en cours par hall ; une commande n'occupe jamais plus d'un hall ;
 // une pièce de plus de 1,5 t demande un hall de niveau 3 au moins (sa grue et sa fonderie de pièces)
 const atelierHalls = a => a.level + (a.sites || []).reduce((t, s) => t + s.level, 0);

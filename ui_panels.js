@@ -57,7 +57,7 @@ function renderHoverInfo() {
   }
   const c = hover;
   if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour ouvrir son rapport.'; return; }
-  let t = `${cellName(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}${c.palm ? ', palmiers' : ''}`;
+  let t = `${cellName(c)} · ${TERRAINS[c.terrain].name}${c.disputed ? ', île disputée' : ''}${c.forest ? ', boisé' : ''}${c.palm ? ', palmiers' : ''}`;
   if (isLandCell(c)) t += ` · ${fmt(c.alt)} m · ${formatTravel(travelDays(cellOf(portDepot()), c))} du port`;
   if (c.pop) t += ` · ${fmtP(c.pop)} hab.${c.hamlet ? ' (hameau)' : ''}`;
   const town = townAt(c);
