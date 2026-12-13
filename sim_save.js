@@ -373,6 +373,15 @@ function migrateVilleV4CV() {
 }
 // Plus d'eau (8 décembre 2026) : les camps ne demandent plus d'eau ; les ordres d'eau en attente sont annulés
 // Unités entières (12 décembre 2026) : un contrat de sacs, de caisses ou de têtes porte un nombre entier d'unités par mois
+// Grille des machines (13 décembre 2026) : un chantier attend une machine par amélioration et par niveau, plus des pièces au nombre de caisses
+function migrateGrilleMachines() {
+  for (const p of state.projects) {
+    if (!(p.materials && p.materials.machines > 0) || p.status === 'done') continue;
+    if ((state.orders || []).some(o => o.client === 'proj:' + p.id && o.product === 'machines')) continue; // les commandes en pièces déjà passées vont à leur terme
+    p.materials.machines = Object.values(projectMachines(p)).reduce((t, n) => t + n, 0);
+  }
+  addLog('Grille des machines : chaque amélioration demande désormais une machine par niveau, fabriquée par les Ateliers et Chantiers.');
+}
 function migrateUnitesEntieres() {
   for (const c of activeContracts()) if (isWholeGood(c.good)) c.flowMonthly = Math.max(1, Math.round(c.flowMonthly));
   addLog('Les contrats de la bourse portent désormais des unités entières (sacs, caisses, têtes) ; une charrette à moitié pleine se paie entière.');
@@ -447,7 +456,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 68; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 69; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -537,6 +546,7 @@ function applyState(s) {
   if (fromVersion < 65) migrateEquipV4I1(); // lot V4I-1 : l'équipement des recherches déjà adoptées
   if (fromVersion < 67) migrateSansEau(); // plus d'eau dans les camps
   if (fromVersion < 68) migrateUnitesEntieres(); // contrats en unités entières
+  if (fromVersion < 69) migrateGrilleMachines(); // une machine par niveau
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)

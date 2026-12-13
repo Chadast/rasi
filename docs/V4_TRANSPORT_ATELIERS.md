@@ -170,4 +170,10 @@ Direction des conglomérats (en ligne en 20261358) :
 28. Le coût de revient d'une usine à bâtir est estimé sur ses salaires de départ et ses intrants au prix du marché (la moitié pour la matière de sa propre chaîne).
 29. La règle « toujours intégrée à sa source » s'applique aux usines des conglomérats, pas encore aux autres constructeurs.
 
+Grille des machines (en ligne en 20261359) :
+
+30. Une machine voyage comme une charge de 3 t (poids moyen) ; seule la livrabilité tient compte de sa vraie pièce la plus lourde.
+31. Les semaines de T d'une machine à vapeur sont faites par les Q de l'Atelier (pas encore d'ajusteurs T) et payées comme des Q.
+32. Les arbitrages 26 et 27 sont levés : le bond technologique s'applique aux usines des conglomérats, et une usine trop chère est fermée.
+
 **Reste, sur décision de l'auteur** : les trois BTP.

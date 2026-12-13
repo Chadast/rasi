@@ -741,7 +741,7 @@ function deliverUnit(o) {
   if (o.product === 'barge' && C) C.barges = (C.barges || 0) + 1;
   else if (o.product === 'wagon' && C) C.wagons = (C.wagons || 0) + 1;
   else if (o.product === 'carriage' && C) C.carriages = (C.carriages || 0) + 1; // au parc de la Société des charrettes
-  else if (o.product.startsWith('m:') && orderProject(o.client)) {
+  else if ((o.product.startsWith('m:') || o.product === 'machines') && orderProject(o.client)) {
     const p = orderProject(o.client), a = ateliers().find(x => x.id === o.atelier), from = depotById(a && a.depotId) || portDepot(), to = depotById(p.depotId);
     const z = chantierSiteOf(p);
     if (z) { sitePaid(z).machines = (sitePaid(z).machines || 0) + 1; sitePaidCost(z).machines = (sitePaidCost(z).machines || 0) + o.price / o.qty; }

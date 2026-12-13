@@ -1145,3 +1145,13 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - **Clause de révision** : une commande de plus de 3 mois suit, à chaque versement, le prix de ses matières.
 - **L'emploi par case** compte aussi le personnel des ministères sur la case de leur siège (sinon la capitale) et celui des bureaux sur leur case.
 
+## La grille des machines et les limites des Ateliers (13 décembre 2026, validées par l'auteur)
+
+- **Une machine par niveau** (`MACHINES`, `MACHINE_CLASSES`, `machineOf`, `data_research.js`) : chacune des 41 améliorations à machine demande une machine nommée (pressoir à vis, manège de battage, pirogue à voile…) par niveau du site (modernisation), une par amélioration adoptée (agrandissement), une par amélioration standard (site neuf).
+- **Son coût se calcule sur sa fabrication**, plus sur le gain : huit classes (attelage léger 223, levage 322, presse et cuves 630, manège 706, voie et wagonnets 770, grosse mécanique 1 419, vapeur 3 264, bateau 277 ; la grande pirogue de mer ×1,5), chacune avec ses matières (fer, planches, bois brut, outils), ses semaines de Q, N et T, son poids et sa pièce la plus lourde (quelques exceptions : broyeur 1,5 t, presse hydraulique 2,5 t, vapeur de savonnerie 3 t).
+- **Un appel d'offres par machine** (`projectMachines`, `chantierSpecs`) : le chantier commande chaque machine aux Ateliers (produit `m:` + code de l'amélioration), au prix de sa recette plus la marge de l'Atelier.
+- **Livrabilité** : la pièce la plus lourde de chaque machine doit pouvoir arriver dans la case ; un bateau arrive par la mer sur une case de côte.
+- **Les limites d'un Atelier** : deux commandes en cours par hall au plus (les autres attendent par date promise) ; une commande n'occupe jamais plus d'un hall ; une pièce de plus de 1,5 t demande un hall de niveau 3 au moins (un bateau se construit sur la plage). Une machine avance semaine après semaine ; ses matières s'achètent quand elle commence.
+- **Le bond technologique** des usines d'un conglomérat : elles se modernisent quand le gain rembourse le chantier en 3 ans (Irin), 2 ans (Visiwani) ou 1 an (Bahari).
+- **Fermeture** : une usine d'un conglomérat qui produit plus cher que le marché pendant 6 mois est fermée et devient une friche.
+
