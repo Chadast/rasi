@@ -22,13 +22,11 @@ function generateMap(seed) {
       palmHa0: real ? palmHa0 : 0, palm: real && palmHa0 >= R.palmMinHa,
       riverKm, riverW, saltHa, disputed: island > 0.5, deposit: null, pop: 0, coverage: 0 });
   }
-  // Les cols : les cases de montagne sur le passage le plus bas du nord vers les basses terres, puis un second, assez loin du premier
-  const passes = [];
-  for (let n = 0; n < R.passes; n++) {
-    const path = lowestCrossing(cells, c => passes.some(p => Math.abs(p.x - c.x) <= R.passGapCols));
-    if (!path) break;
-    for (const c of path) if (c.terrain === 'mountain') { c.terrain = c.bank = 'pass'; passes.push(c); }
-  }
+  // Les cols : une case de montagne au moins 100 m plus basse que ses deux voisines de montagne, à l'ouest et à l'est (un creux de la chaîne)
+  const at = (x, y) => inMap(x, y) ? cells[idx(x, y)] : null;
+  const cols = cells.filter(c => { const w = at(c.x - 1, c.y), e = at(c.x + 1, c.y);
+    return c.terrain === 'mountain' && w && e && w.terrain === 'mountain' && e.terrain === 'mountain' && c.alt < Math.min(w.alt, e.alt) - R.passDropM; });
+  for (const c of cols) c.terrain = c.bank = 'pass';
   // Le fleuve principal : une donnée des cases qu'il traverse, plus un terrain
   const riverPath = MAP_REAL.riverPath.map(([x, y]) => [x, y]);
   for (const [x, y] of riverPath) cells[idx(x, y)].river = true;
@@ -49,28 +47,6 @@ function generateMap(seed) {
   }
   return { cells, riverPath };
 }
-// Le passage le plus bas du plateau à la plaine (sans longer la côte), en minimisant l'altitude la plus haute traversée
-function lowestCrossing(cells, banned) {
-  const worst = new Float64Array(S * S).fill(Infinity), prev = new Int32Array(S * S).fill(-1), done = new Uint8Array(S * S);
-  const ok = c => isLandCell(c) && !c.disputed && c.terrain !== 'beach' && !banned(c);
-  for (const c of cells) if (c.terrain === 'plateau' && ok(c)) worst[idx(c.x, c.y)] = c.alt; // départ : le plateau du nord
-  for (;;) {
-    let i = -1;
-    for (let j = 0; j < S * S; j++) if (!done[j] && worst[j] < Infinity && (i < 0 || worst[j] < worst[i])) i = j;
-    if (i < 0) return null;
-    done[i] = 1;
-    const c = cells[i];
-    if (c.terrain === 'plain') { const path = []; for (let k = i; k >= 0; k = prev[k]) path.push(cells[k]); return path; } // arrivée : la plaine
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (!inMap(c.x + dx, c.y + dy)) continue;
-      const j = idx(c.x + dx, c.y + dy), n = cells[j];
-      if (done[j] || !ok(n)) continue;
-      const w = Math.max(worst[i], n.alt);
-      if (w < worst[j]) { worst[j] = w; prev[j] = i; }
-    }
-  }
-}
-
 // Tirage déterministe par case, indépendant du générateur de la carte
 function cellHash(seed, x, y, k) {
   let h = (seed * 374761393 + x * 668265263 + y * 2147483647 + k * 1274126177) | 0;

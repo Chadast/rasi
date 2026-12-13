@@ -50,8 +50,7 @@ const MAP_RULES = {
   hillsMaxAlt: 300,     // collines de 100 à 300 m
   plateauMaxAlt: 700,   // plateau de 300 à 700 m, si la pente moyenne reste sous 5° ; montagne au-delà
   plateauMaxSlope: 5,
-  passes: 2,            // deux cols : les passages les plus bas du nord à la plaine
-  passGapCols: 2,       // le second col est à plus de 2 colonnes du premier
+  passDropM: 100,       // un col : case de montagne au moins 100 m plus basse que ses voisines de montagne à l'ouest et à l'est
   forestShare: 0.3,     // une case est dite boisée quand la forêt couvre 30 % de ses terres (sa forêt se compte toujours en hectares)
   palmMinHa: 50,        // une palmeraie compte à partir de 50 ha
   depositShares: [0.5, 0.85], // taille d'un gisement, par rang de volume parmi ceux du même minerai : 50 % petits, 35 % moyens, 15 % grands
