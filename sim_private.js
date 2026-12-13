@@ -687,7 +687,7 @@ function privateSite(tpl) {
 // qui tient le délai, sinon le plus rapide. Acomptes 30 / 30 / 40 ; 2 % par semaine de retard, payés au client.
 const ateliers = () => state.ateliers || [];
 // Ce que fabrique un Atelier : un produit de la liste (chaland, wagon, carrosse), ou la machine d'une amélioration ('m:' + code, grille des machines)
-const prodDef = k => { if (k && k.startsWith('m:')) { const m = machineOf(k.slice(2)); return m && { name: m.name, materials: m.materials, Q: m.Q, N: m.N, piece: m.piece, tech: k.slice(2) }; } return ATELIERS.products[k]; };
+const prodDef = k => { if (k && k.startsWith('m:')) { const m = machineOf(k.slice(2)); return m && { name: m.name, materials: m.materials, Q: m.Q, N: m.N, piece: m.piece, bySea: m.bySea, tech: k.slice(2) }; } return ATELIERS.products[k]; };
 function ateliersInit() {
   if (state.ateliers) return;
   const port = portDepot();
@@ -705,7 +705,7 @@ const atelierRiver = a => { const d = depotById(a.depotId); return (d && (d.rive
 // une pièce de plus de 1,5 t demande un hall de niveau 3 au moins (sa grue et sa fonderie de pièces)
 const atelierHalls = a => a.level + (a.sites || []).reduce((t, s) => t + s.level, 0);
 const atelierBigHall = a => Math.max(a.level, ...(a.sites || []).map(s => s.level)) >= 3;
-const canMake = (a, k) => (k !== 'barge' || atelierRiver(a)) && !(prodDef(k) && prodDef(k).piece > 1.5 && !atelierBigHall(a));
+const canMake = (a, k) => (k !== 'barge' || atelierRiver(a)) && !(prodDef(k) && prodDef(k).piece > 1.5 && !prodDef(k).bySea && !atelierBigHall(a)); // un bateau se construit sur la plage, pas dans un hall
 const prodLabel = (k, n) => k && k.startsWith('m:') ? `${fmtP(n)} × ${prodDef(k).name}` : `${fmtP(n)} ${prodDef(k).name}${n > 1 ? 's' : ''}`;
 const atelierUnitCost = (a, k) => { const P = prodDef(k); return Object.entries(P.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0) + (P.Q * WAGES.Q + P.N * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity; };
 const atelierBacklogWeeks = a => state.orders.filter(o => o.atelier === a.id && o.status === 'open').reduce((t, o) => t + (o.qty - o.done) * prodDef(o.product).Q, 0) / Math.max(1e-9, atelierCapQ(a));
