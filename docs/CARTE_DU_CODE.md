@@ -55,6 +55,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `data_freight_logistique_commerce_prix.js` | 192 | données de logistique et de commerce : charrettes et entrepôts, routes et fret, douane, exportations, commerçants, prix intérieurs, Société nationale de distribution, importations et ports. |
 | `data_projets.js` | 323 | données des projets : concessions, catégories, gabarits de chantiers (PROJECTS), résidence, bourgs. |
 | `data_construction.js` | 68 | données de construction : réglages des bâtiments par nature (BUILDING), calculés une fois au chargement. |
+| `data_carte_reelle.js` | 8 | la carte réelle (lot G1) : le résumé des 400 cases tiré de la carte 3D, généré par `outils/carte/extraire.py` (ne pas modifier à la main). |
 | `data_carte_espace.js` | 89 | données de la carte et de l'espace : surfaces utiles, carte et terrains, forêts, palmeraies, gisements, vitesses du jeu et calques. |
 | `data_research.js` | 310 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
 | `data_cloud.js` | 18 | partie en ligne (lot BV4-1) : adresse et clé publique de la base, cadences des envois, clés du navigateur. |
@@ -173,7 +174,7 @@ Déclarations : `BUILDING`.
 
 Sections : Espace (v2 finale, lot 4) ; Carte ; Interface.
 
-Déclarations : `SPACE`, `MAP`, `TERRAINS`, `FOREST_SPEED`, `FOREST_THRESHOLD`, `PALMS`, `DEPOSITS`, `BASE_DAYS_PER_SECOND`, `SPEEDS`, `LAYERS`.
+Déclarations : `SPACE`, `MAP`, `MAP_RULES`, `TERRAINS`, `FOREST_SPEED`, `DEPOSITS`, `BASE_DAYS_PER_SECOND`, `SPEEDS`, `LAYERS`.
 
 ### `data_research.js` (310 lignes)
 

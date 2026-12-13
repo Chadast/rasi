@@ -1712,3 +1712,12 @@ Pas de code pour l'instant : c'est une méthode pour les mises à jour à venir.
 - **Sortir de la logique purement ministérielle.** Un même problème traverse plusieurs ministères : un chantier qui ne reçoit pas ses biens à temps, ou une entreprise dont l'entrepôt est plein, sont des problèmes de logistique, quel que soit le ministère qui les voit.
 - Les ministères peuvent aider s'ils sont bien définis, ce qui n'est pas encore le cas.
 - **Les fiches de rapport et d'alerte se conçoivent au fur et à mesure**, à partir des problèmes rencontrés en jouant (voir `docs/PARAPHEUR.md`, « Le bureau du Gouverneur »).
+
+### Mise à jour géographique (V4, partie 2) — ordre arrêté par l'auteur le 13 décembre 2026
+
+But : installer le concept d'espace. La carte 3D du territoire remplace la carte et le terrain du jeu. Seul impératif : la performance. Rien ne part en ligne avant que l'auteur ait testé la fin de la V4 partie 1.
+
+1. **G1 — les données** (fait le 13 décembre, branche `g1-carte-reelle`, pas en ligne) : les 400 cases tirées de la carte réelle (`MAP_REAL`, `MAP_RULES`), fleuve en donnée de case, forêt et palmeraie en hectares, gisements multiples gardés, débarquement au port naturel, parties d'avant refusées. Règles dans `REGLES_DU_JEU.md`, section « Carte ». Reste à faire dans un lot suivant : la prospection de plusieurs gisements par case (aujourd'hui, seul le plus gros se prospecte).
+2. **La revue de toutes les fiches du jeu par l'auteur**, juste avant le gros travail d'interface.
+3. **G2 — le rendu** : la vue 3D remplace la carte 2D, avec les calques et repères du jeu. À trancher avant : Three.js (bibliothèque, contraire à la règle « vanilla » sans accord de l'auteur) ou carte 2D en relief ombré tirée des mêmes données.
+4. Puis : assets, conditions des assets, moteur de placement automatique, calcul du transport (la mise à jour logistique s'y intègre).

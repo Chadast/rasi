@@ -67,8 +67,17 @@ Ce fichier décrit **comment le jeu fonctionne aujourd'hui**, système par syst�
 ## Carte
 
 - **100 × 100 km**, grille de **20 × 20 cases de 5 km**.
-- Pour le prototype, la carte est produite par une fonction déterministe à partir d’une graine, en suivant ce gabarit du sud au nord : mer et plage, lagune, **dos d’âne côtier** (30-80 m) percé par le fleuve, **fleuve d’est en ouest**, **plaine** (80-250 m), **chaîne de montagnes** avec un col central (500-1 000 m), **plateau nord** (300-500 m). Mer à l’ouest, au sud et à l’est ; frontière au nord.
-- Chaque case stocke : altitude, type de terrain, forêt (oui/non), gisement (caché), population, couverture administrative, temps de traversée.
+- **La carte réelle** (mise à jour géographique, lot G1, 13 décembre 2026) : la carte n'est plus générée. Elle vient de la carte 3D du territoire (`outils/carte/carte_3d_source.html`, 400 × 400 points de 250 m), résumée case par case par `outils/carte/extraire.py` dans `data_carte_reelle.js` (`MAP_REAL`). `generateMap` en tire les 400 cases selon `MAP_RULES` (règles validées par l'auteur) :
+  - **mer** sous 25 % de terre, ou **lagune** si l'eau est surtout de la lagune ; **côte** de 25 à 90 % de terre ;
+  - au-delà : **plaine** sous 100 m d'altitude moyenne, **collines** de 100 à 300 m (identifiant `ridge`), **plateau** de 300 à 700 m si la pente moyenne reste sous 5°, **montagne** sinon ;
+  - **col** : une case de montagne au moins 100 m plus basse que ses deux voisines de montagne, à l'ouest et à l'est (O5, K7, K8) ;
+  - **l'île disputée** (sud-ouest) est dessinée mais n'appartient pas encore au jeu (`c.disputed`, hors de `isLandCell`).
+- **Le fleuve n'est plus un terrain** : le fleuve principal (26 cases, de O1 à la lagune en H17, `state.riverPath`) est une donnée des cases qu'il traverse (`c.river`) ; chaque case garde aussi ses kilomètres de cours d'eau et la largeur du plus large (`riverKm`, `riverW`). L'eau douce (`hasFreshWater`) : un cours d'eau dans la case, ou le fleuve à côté. La carte dessine les 89 cours d'eau réels, épaissis selon leur largeur.
+- **Surfaces mesurées** : la surface utile part des terres réelles de la case (`landShare`), moins sa forêt mesurée en hectares (`forestHa0`), fois la part utile de son terrain ; une forêt défrichée devient utile. Une case est dite boisée quand la forêt couvre 30 % de ses terres. La palmeraie naturelle est mesurée (`palmHa0`, comptée à partir de 50 ha).
+- **Gisements** : une case garde tous ses gisements réels (`c.deposits` : surface en km², épaisseur en m) ; le plus gros en volume sert à la prospection (`c.deposit`). Sa taille vient de son rang parmi ceux du même minerai : la moitié petits, 35 % moyens, 15 % grands. Les terrains où chercher (`DEPOSIT_TERRAINS`) suivent la carte réelle.
+- **Débarquement** au port naturel de la carte (E17).
+- **Parties d'avant** : une sauvegarde d'avant la carte réelle (`SAVE_VERSION` < 72) ne se charge plus, avec un message (décision de l'auteur, 13 décembre 2026).
+- Chaque case stocke : altitude moyenne (et min, max), pente, part de terre, type de terrain, forêt (ha), palmeraie (ha), cours d'eau, gisements (cachés), population, couverture administrative, temps de traversée.
 - **Temps de trajet entre cases** calculé une fois et mis en cache ; recalculé seulement quand une route change. Pas de pathfinding par véhicule.
 - Rendu sur un `<canvas>`, avec des calques activables : relief, couverture, population, flux, chantiers.
 
@@ -1089,7 +1098,7 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 
 ## Le fleuve (12 décembre 2026, décisions de l'auteur)
 
-- **Port fluvial** (projet `riverPort`, sur une case du fleuve) : un appontement et un entrepôt. Le premier fonde la **Société des transports fluviaux** (`state.stf`, capital de 5 000 apporté par le Trésor, `riverCompany`).
+- **Port fluvial** (projet `riverPort`, sur une case du fleuve, `c.river` depuis le lot G1) : un appontement et un entrepôt. Le premier fonde la **Société des transports fluviaux** (`state.stf`, capital de 5 000 apporté par le Trésor, `riverCompany`).
 - **Les chalands** (`RIVER`) : 20 t, 8 bateliers N et un patron Q payés chaque semaine, entretien en planches (20 % de la coque par an), 40 km par jour en descente et 15 en remontée. La compagnie commande ses chalands quand des marchandises ont attendu le fleuve (8 semaines, payés à l'étranger), en gardant un mois de salaires.
 - **Le transport** (`riverTrip`, `transportGoods`) : entre deux ports fluviaux, le fleuve passe avant les charrettes, dans la limite des chalands de la semaine (aller et retour). La position sur le fleuve (`riverOrder`) dit le sens du courant.
 - **Le prix** : au départ celui de la charrette sur le même trajet ; chaque mois, −5 % tant que la demande monte sans que le bénéfice baisse ; +5 % au-delà de 90 % de remplissage ou après deux mois de bénéfice en baisse ; jamais sous le coût d'exploitation d'un voyage.
