@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 13/12/2026 · Les Ateliers et Chantiers achètent eux-mêmes leurs matières à la bourse (la Société de distribution importe ce qui manque), promettent des dates qui tiennent compte des matières et de leurs retards passés, et mettent leurs salaires fixes dans leurs prix : les machines arrivent en 18 semaines au lieu de 25.
 - 13/12/2026 · Une machine voyage d'un bloc (sa pièce lourde prend une charrette entière, le reste compte 1,5 fois son poids) et une machine à vapeur demande deux semaines de Q pour chaque semaine de T.
 - 13/12/2026 · Chaque amélioration demande une machine par niveau (pressoir, manège, pirogue…), au coût de sa fabrication selon la grille validée ; les Ateliers font deux commandes par hall et les grosses pièces au niveau 3 ; les usines des conglomérats se modernisent selon leur profil et ferment si elles produisent trop cher.
 - 12/12/2026 · Les conglomérats ouvrent de nouveaux Ateliers (au bord du fleuve pour les chalands) et bâtissent leurs propres usines d'intrants, toujours intégrées à leur source (scierie avec son bûcheron, fonderie avec sa mine) ; les postes de l'administration comptent sur la case de leur siège.

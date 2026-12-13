@@ -124,7 +124,7 @@ function deliverArrivals() {
     const d = depotById(t.to);
     d.stock[t.good] = (d.stock[t.good] || 0) + t.qty;
     if (t.contract) { bourseArrive(t); continue; } // contrat de la bourse : l'acheteur paie à l'arrivée (sim_bourse.js)
-    if (t.atelierMat) { const A = ateliers().find(a => a.id === t.atelierMat); if (A) (A.mat = A.mat || {})[t.good] = (A.mat[t.good] || 0) + t.qty; continue; } // les matières de ses propres usines
+    if (t.atelierMat) { const A = ateliers().find(a => a.id === t.atelierMat); if (A) { const z = atelierSite(A); z.paid[t.good] = (z.paid[t.good] || 0) + t.qty; } continue; } // les matières de ses propres usines (à son site d'acheteur)
     const order = state.transports.find(o => o.id === t.order);
     const stillMoving = state.inTransit.some(x => x.order === t.order);
     if (!order && !stillMoving && !t.project && !t.facility && t.total >= 1) addLog(`Livraison terminée : ${cargo(t.good, t.total)} à ${d.name}.`);
@@ -1109,7 +1109,7 @@ function portHoldWeek() {
   const H = state.portHold = state.portHold || {};
   const seen = new Set();
   for (const P of [...allPorts(), ...Object.values(state.posts || {})]) for (const z of centralSites()) {
-    if (z.depotId !== P.depotId) continue;
+    if (z.depotId !== P.depotId || z.atelier) continue; // un Atelier du port garde ses matières dans son propre stock (pas de droit de stationnement)
     const acct = centralAcctOf(z), d = depotById(P.depotId);
     for (const g in z.paid) {
       const q = Math.max(0, z.paid[g] || 0), k = z.id + '|' + g;

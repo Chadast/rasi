@@ -374,6 +374,13 @@ function migrateVilleV4CV() {
 // Plus d'eau (8 décembre 2026) : les camps ne demandent plus d'eau ; les ordres d'eau en attente sont annulés
 // Unités entières (12 décembre 2026) : un contrat de sacs, de caisses ou de têtes porte un nombre entier d'unités par mois
 // Grille des machines (13 décembre 2026) : un chantier attend une machine par amélioration et par niveau, plus des pièces au nombre de caisses
+// 13 décembre 2026 : les Ateliers achètent eux-mêmes leurs matières à la bourse ; leurs matières en stock passent à leur site d'acheteur
+function migrateAteliersBourse() {
+  delete state.atelierWants;
+  if (!state.ateliers) return;
+  for (const a of state.ateliers) { const z = atelierSite(a); for (const g in a.mat || {}) if (a.mat[g] > 0) z.paid[g] = (z.paid[g] || 0) + a.mat[g]; a.mat = {}; }
+  addLog('Les Ateliers et Chantiers achètent désormais leurs matières eux-mêmes à la bourse ; ce que personne ne vend, la Société de distribution l’importe.');
+}
 function migrateGrilleMachines() {
   for (const p of state.projects) {
     if (!(p.materials && p.materials.machines > 0) || p.status === 'done') continue;
@@ -456,7 +463,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 69; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 70; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -547,6 +554,7 @@ function applyState(s) {
   if (fromVersion < 67) migrateSansEau(); // plus d'eau dans les camps
   if (fromVersion < 68) migrateUnitesEntieres(); // contrats en unités entières
   if (fromVersion < 69) migrateGrilleMachines(); // une machine par niveau
+  if (fromVersion < 70) migrateAteliersBourse(); // les Ateliers achètent leurs matières à la bourse
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)
