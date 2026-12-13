@@ -18,7 +18,7 @@ const GOODS = {
   consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
   // Lot R5 : le poisson, la viande et le lait ne s'importent ni ne s'exportent (pas de froid en 1860) : localOnly (le plafond de leur prix
   // est leur prix de référence) et noTrade (jamais dans les contrats, accords, offres ni études de marché)
-  fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2, localOnly: true, noTrade: true }, // au kilo ; 13 décembre 2026 : poisson périssable et prix de 1,18 (décisions du 10 décembre) reportés à l'ajustement global des prix et des demandes : essayés, ils font faire faillite aux pêcheries et ramènent les famines dans la partie de test
+  fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2, localOnly: true, noTrade: true, perishable: true }, // au kilo ; 13 décembre 2026 (décision du 10 décembre) : périssable, vendu deux semaines à l'avance (S-2), la pêche réglée sur ce qui est vendu
   palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700 }, // lot R5 : l'huile s'échange comme les autres biens (et se mange : HOUSEHOLDS.oilShare) ; seuls les périssables ne s'échangent pas
   // Phase 2 : énergie et nouvelles chaînes. localOnly : ne voyage pas par mer (trop pondéreux ou trop fragile pour son prix) ;
   // importPrice sert alors de prix de référence intérieur. Briques : prix de référence 30 les 1 000 (cahier des charges).
@@ -31,7 +31,7 @@ const GOODS = {
   // une semaine, les noix de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
   cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, liveTrade: true }, // lot R5b : les bœufs voyagent avec leurs vivres (CATTLE_TRIP, liveTrade) ; 13 décembre 2026 : ils s'importent comme les autres biens (la Société importe ce que la bourse ne trouve pas)
   milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.67, localOnly: true, noTrade: true, perishable: true }, // 13 décembre 2026 (validé) : le lait couvre la ration des bêtes (coût 0,56 + 20 %)
-  meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true }, // 13 décembre 2026 : viande périssable et à 3,66 reportées avec le poisson à l'ajustement global des prix et des demandes
+  meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true, perishable: true }, // 13 décembre 2026 (décision du 10 décembre) : périssable, vendue en S-2 comme le poisson
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.01,  importPrice: 15, localOnly: true, fp: true },
   palmFruit: { name: 'Noix de palme',      unit: 't',          tons: 1,     importPrice: 222, localOnly: true, noTrade: true, perishable: true, fp: true }, // premier rang : la palmeraie est rentable (0,55 t par cueilleur, 122 %) ; l'huilerie, de deuxième rang, est limite rentable même à ce plafond (110 %)
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
@@ -93,6 +93,8 @@ const SITE_CATEGORIES = {
   tenseSell:  { name: 'vendeur à flux tendu', share: 0.05 },                         // définition de l'auteur (13 décembre) : il vend un bien périssable, ou il tient au moins 5 % du marché de son bien (le marché sent son absence)
   weeks: 13,
 };
+// Les périssables (13 décembre 2026, règle de l'auteur) : le contrat se vend deux semaines à l'avance (S-2) ; le producteur règle sa production sur ce qu'il a vendu
+const PERISH_SALE = { leadDays: 14, margin: 1.05 };
 const PRIVATE = {
   corporateTax: 0.15,        // impôt sur les sociétés : part du bénéfice du mois (réglable aux Finances)
   loanRate: 0.06,            // intérêt annuel du prêt, versé à l'épargne

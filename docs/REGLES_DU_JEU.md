@@ -1210,3 +1210,9 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - Les Ateliers portent le mot « atelier » dans la langue de leur fondateur : **Karakana Mwinyi** (swahili, Visiwani), **Bérébu Ligéey de la Baie** (wolof, Bahari), **Ilé-Iṣẹ́ d'Irin** (yoruba, Irin) ; sauvegarde 72, `migrateNomsAteliers`.
 - **Les filiales de Bahari se vendent au coût + 5 %** (`ATELIERS.internalMargin`) : ses matières venues de ses usines entrent à ce prix dans ses devis, et une usine de Bahari est fermée si le marché est moins cher que son coût + 5 % pendant 6 mois. Irin et Visiwani passent au coût.
 - **Le lait** vaut 0,67 le litre (coût 0,56 + 20 %) : il couvre la ration des bêtes.
+
+## Poisson et viande périssables, vendus en S-2 (13 décembre 2026, décision du 10 décembre et règle de l'auteur)
+
+- Le poisson et la viande sont périssables, comme le lait et les noix de palme : ce qui reste en stock d'une semaine sur l'autre se perd.
+- **Un contrat de périssable se vend deux semaines à l'avance** (`PERISH_SALE.leadDays`, `bourseSign`) : sa première livraison part 14 jours après la signature.
+- **Le producteur règle sa production sur ce qu'il a vendu** (`produce`, `f.perishCap`) : il produit ce que ses contrats en cours demandent cette semaine, plus 5 % ; le reste de ses ouvriers chôme (non payé). Le ranch garde ses soigneurs (le cheptel meurt sinon).

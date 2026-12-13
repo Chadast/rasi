@@ -445,6 +445,7 @@ function bourseSign(o, dm, q, tc, scope) {
   const price = (dm.actor === 'cen:exp' ? Math.max(o.price, dm.price - tc) : o.price) + tc;
   const c = { id: state.nextId++, scope, buyer: dm.actor, seller: o.actor, siteFrom: o.site, siteTo: dm.site, good: o.good, flowMonthly: q, unitPrice: price,
     transportCost: tc, sellerPays: true, porterMaxKm: TRANSPORT_MARKET.porterMaxKm, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
+  if (GOODS[o.good].perishable && o.site > 0) { c.startDay += PERISH_SALE.leadDays; c.endDay += PERISH_SALE.leadDays; } // un périssable se vend deux semaines à l'avance (S-2) : la première livraison part dans deux semaines
   (dm.f.lastPaid = dm.f.lastPaid || {})[o.good] = price;
   B.contracts.push(c); B.signed++;
   const w = weekOfBourse(B, o.good); w.signedQ += q;
@@ -461,7 +462,7 @@ function buyerWeekNeed(fb, g) {
 }
 function bourseShipSite(f) {
   f.bDay = state.day;
-  const mine = activeContracts().filter(c => c.siteFrom === f.id && c.status !== 'done');
+  const mine = activeContracts().filter(c => c.siteFrom === f.id && c.status !== 'done' && !(c.startDay > state.day)); // un contrat vendu à l'avance (S-2) ne livre qu'à partir de sa date
   if (!mine.length) return;
   const ent = sellerOf(f), ds = depotById(f.depotId), O = f.snd ? null : siteOwn(f);
   for (const c of mine.sort((a, b) => a.id - b.id)) {

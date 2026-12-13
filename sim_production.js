@@ -471,6 +471,13 @@ function produce() {
       }
       if (!f.firm) { const cs = cashShare.get(ent); if (cs !== undefined && cs < 0.999) { workShare *= cs; f.cashIdle = true; } }
       if (!f.firm && (f.reducedUntil || 0) > state.day) { workShare = 0; f.reducedIdle = true; } else f.reducedIdle = false; // dossier « Réduire » (lot R10, partie 5) : chômage technique pendant 13 semaines
+      // Un périssable (13 décembre 2026, règle S-2) : le site produit ce qu'il a vendu pour cette semaine, plus 5 % ; le reste de ses ouvriers chôme (non payé)
+      f.perishCap = null;
+      if (GOODS[og] && GOODS[og].perishable) {
+        const sold = activeContracts().filter(c => c.siteFrom === f.id && c.good === og && c.status !== 'done' && !(c.startDay > state.day)).reduce((t, c) => t + c.flowMonthly / WEEKS_PER_MONTH, 0);
+        const capW = siteOutputMonth(def, f.wanted) / WEEKS_PER_MONTH * (techEffects(f).output || 1);
+        if (capW > 1e-9) { const sh = Math.min(1, sold * PERISH_SALE.margin / capW); f.perishCap = sold; if (sh < workShare) { workShare = sh; f.blockers.push(`production réglée sur ce qui est vendu (${fmt(sold)} par semaine, contrats en S-2) : ${fmt((1 - sh) * 100)} % des ouvriers chôment`); } }
+      }
     }
     for (const q of staffKeys(def)) {
       // Lot BV4-6 : une recherche de main-d'œuvre baisse le maximum du site ; l'effectif voulu suit, les ouvriers en trop redeviennent libres
