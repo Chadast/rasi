@@ -1216,3 +1216,11 @@ Décisions de l'auteur du 7 décembre 2026 (`docs/V4I_TECHNIQUES_BATIMENTS.md`).
 - Le poisson et la viande sont périssables, comme le lait et les noix de palme : ce qui reste en stock d'une semaine sur l'autre se perd.
 - **Un contrat de périssable se vend deux semaines à l'avance** (`PERISH_SALE.leadDays`, `bourseSign`) : sa première livraison part 14 jours après la signature.
 - **Le producteur règle sa production sur ce qu'il a vendu** (`produce`, `f.perishCap`) : il produit ce que ses contrats en cours demandent cette semaine, plus 5 % ; le reste de ses ouvriers chôme (non payé). Le ranch garde ses soigneurs (le cheptel meurt sinon).
+
+## Prix intérieurs : ouverture, règles, fin du plafond (13 décembre 2026, économie unitaire validée)
+
+- **Prix d'ouverture** (`openingPrice`, `OPENING_MARGIN`) : un bien qui commence à être produit dans le pays prend pour prix intérieur le coût complet moyen de ses sites (8 dernières semaines) + 20 %, dès qu'un site a produit ; ensuite le marché le fait bouger comme avant.
+- **Les règles de prix** (`PRICE_RULES`, à la tonne, chaque semaine) : l'huile vaut 1,8 fois les vivres, le fer 10 fois le charbon de bois, le savon 0,9 fois l'huile (dans cet ordre).
+- **Plus de plafond à la parité d'import** : ni pour le prix intérieur, ni pour le prix demandé par un vendeur (`askBounds`). L'acheteur, lui, compte toujours le moins cher des deux (`marketPrice` = le plus bas du prix intérieur et de la parité d'import) : un bien du pays plus cher que l'import ne se vend pas (le fer de Rasi face à celui d'Irin).
+- **La savonnerie** sort 1,2 t par équipe de 3 et par mois.
+- Les prix internationaux, et donc les PIB et les prix d'Irin, restent provisoires.

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 13/12/2026 · Un bien produit dans le pays ouvre à son coût + 20 % ; l'huile vaut 1,8 fois les vivres, le fer 10 fois le charbon, le savon 0,9 fois l'huile ; plus de plafond à la parité d'import ; la savonnerie sort 1,2 t par équipe.
 - 13/12/2026 · Le poisson et la viande deviennent périssables : ils se vendent deux semaines à l'avance, et pêcheries et abattoirs produisent ce qu'ils ont vendu.
 - 13/12/2026 · Les Ateliers prennent le nom d'atelier dans la langue de leur fondateur (Karakana Mwinyi, Bérébu Ligéey de la Baie, Ilé-Iṣẹ́ d'Irin) ; les filiales de Bahari se vendent au coût + 5 % ; le lait passe à 0,67 ; un vendeur à flux tendu est celui qui vend un périssable ou tient 5 % de son marché.
 - 13/12/2026 · Chaque site a ses catégories calculées sur ses coûts réels (exclusif de travail, matières premières, intrants techniques, troupeau, ventes aux chantiers, périssable, flux tendus) et en suit les règles : outils payés jusqu'au coût de leur rupture, matière payée selon la marge pour le public aussi, outils d'une modernisation achetés sur 8 semaines.

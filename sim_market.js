@@ -679,6 +679,8 @@ function domesticPricesWeek() {
     const exportWeek = (state.contracts || []).filter(c => c.good === g).reduce((t, c) => t + requiredVolume(c), 0) / WEEKS_PER_MONTH; // contrats d'export
     const demand = state.pdemandHist.reduce((t, h) => t + (h[g] || 0), 0) / state.pdemandHist.length + exportWeek;
     const cover = demand > 1e-6 ? supply / demand : supply > 1e-6 ? Infinity : (D.coverLow + D.coverHigh) / 2;
+    // Un bien qui commence à être produit ouvre à son coût complet + 20 % (dès que ses sites ont un coût mesuré) ; un bien à règle suit sa règle
+    if (state.prices[g] === undefined && !PRICE_RULES.some(r => r.g === g)) { const op = openingPrice(g); if (op === null) continue; state.prices[g] = op; }
     let p = state.prices[g] ?? b.ceil;
     // Lot R10, partie 8 : un bien périssable ne se garde pas plus d'une semaine : sa couverture se juge sur cette durée et son prix bouge jusqu'à 10 % par semaine
     const per = GOODS[g].perishable, lo = per ? Math.min(D.coverLow, PERISHABLE.shelfWeeks) : D.coverLow, hi = per ? Math.min(D.coverHigh, PERISHABLE.shelfWeeks) : D.coverHigh, step = per ? PERISHABLE.priceMaxStep : D.maxStep;
@@ -687,9 +689,22 @@ function domesticPricesWeek() {
     const avg = bourseAvgPrice(g); // lot V4A-1p : un bien échangé à la bourse vaut la moyenne de ses contrats du mois ; la règle du stock ne reste que pour les autres
     if (avg !== null) p = avg;
     if (avg !== null || (state.avgHist || {})[g]) { state.avgHist = state.avgHist || {}; state.avgHist[g] = [avg, ...(state.avgHist[g] || [])].slice(0, 5); } // pour la tendance sur 4 semaines (page Bourse)
-    state.prices[g] = clamp(p, b.floor, b.ceil);
+    state.prices[g] = Math.max(p, b.floor); // plus de plafond à la parité d'import (13 décembre 2026) : l'acheteur, lui, prend le moins cher (marketPrice)
     state.priceInfo[g] = { supply, demand, exportWeek, cover, floor: b.floor, ceil: b.ceil, export: b.export };
   }
+  // Les règles de prix, à la tonne (dans l'ordre : l'huile suit les vivres, puis le savon suit l'huile)
+  for (const r of PRICE_RULES) {
+    if (!goods.includes(r.g)) continue;
+    const base = (state.prices[r.of] ?? marketPrice(r.of)) / GOODS[r.of].tons * GOODS[r.g].tons;
+    state.prices[r.g] = r.x * base;
+    if (state.priceInfo[r.g]) state.priceInfo[r.g].rule = `${NUM_FR.format(r.x)} fois le prix ${ofGood(r.of)}`;
+  }
+}
+// Le prix d'ouverture d'un bien produit dans le pays : le coût complet moyen de ses sites (8 dernières semaines), plus 20 % ; null tant qu'aucun site n'a produit
+function openingPrice(g) {
+  let c = 0, q = 0;
+  for (const f of state.facilities) { if (f.ruin || siteGood(f) !== g) continue; const s = siteCostSummary(f); if (s && s.out > 1e-6) { c += s.total; q += s.out; } }
+  return q > 1e-6 ? c / q * (1 + OPENING_MARGIN) : null;
 }
 // Coût d'un producteur, sur ses 8 dernières semaines (lot R10, partie 3), en deux parts :
 // - le coût VARIABLE d'une unité : ce que coûte une tonne de plus (intrants, usure, charroi, salaires des ouvriers qui ont travaillé) ;

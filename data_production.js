@@ -95,6 +95,11 @@ const SITE_CATEGORIES = {
 };
 // Les périssables (13 décembre 2026, règle de l'auteur) : le contrat se vend deux semaines à l'avance (S-2) ; le producteur règle sa production sur ce qu'il a vendu
 const PERISH_SALE = { leadDays: 14, margin: 1.05 };
+// Les prix intérieurs (économie unitaire, validée le 13 décembre 2026) : un bien produit dans le pays ouvre à son coût complet + 20 % ; certains
+// suivent une règle, à la tonne : le fer vaut 10 fois le charbon de bois, l'huile 1,8 fois les vivres, le savon 0,9 fois l'huile. Le prix
+// d'un vendeur n'est plus plafonné à la parité d'import : c'est la concurrence des importations qui le borne (l'acheteur prend le moins cher).
+const OPENING_MARGIN = 0.2;
+const PRICE_RULES = [{ g: 'palmOil', of: 'food', x: 1.8 }, { g: 'iron', of: 'charcoal', x: 10 }, { g: 'soap', of: 'palmOil', x: 0.9 }];
 const PRIVATE = {
   corporateTax: 0.15,        // impôt sur les sociétés : part du bénéfice du mois (réglable aux Finances)
   loanRate: 0.06,            // intérêt annuel du prêt, versé à l'épargne
@@ -252,7 +257,7 @@ const FACILITIES = {
   // Savonnerie (phase 6) : 1 Q + 2 N, environ 150 kg de savon par mois ; huile de palme, bois brut (la cendre se fait sur place),
   // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
   soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3, sawnWood: 0.12 },
-             crew: { N: 3 }, crewOutputMonth: 0.12, max: { N: 9 }, start: { N: 3 } }, // lot R5 : 0,12 t par équipe et par mois ; 13 décembre 2026 : les 1,2 t décidées le 10 décembre vont avec le savon à 0,9 fois le prix de l'huile, reportés ensemble à l'ajustement global des prix (seules, elles font perdre de l'argent à chaque tonne)
+             crew: { N: 3 }, crewOutputMonth: 1.2, max: { N: 9 }, start: { N: 3 } }, // 13 décembre 2026 (validé) : 1,2 t par équipe de 3 et par mois, avec le savon à 0,9 fois le prix de l'huile (PRICE_RULES)
   // Lot R5, élevage : le ranch a un cheptel (RANCH) ; son lait se vend aux ménages, ses bêtes en trop à l'abattoir (also). Les vivres sont
   // un intrant essentiel (0,1 sac par tête et par mois = 0,1 ÷ 36 sac par litre) : sans eux, ni lait ni croît. Un ouvrier pour 20 têtes
   // (le lait de 20 têtes : 720 litres par ouvrier et par mois) ; le lait est borné par le cheptel (ranchWeek)
