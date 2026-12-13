@@ -49,18 +49,18 @@ function generateMap(seed) {
   }
   return { cells, riverPath };
 }
-// Le passage nord-sud le plus bas : du bord nord jusqu'à la première case sous 300 m (collines ou plaine), en minimisant l'altitude la plus haute traversée
+// Le passage le plus bas du plateau à la plaine (sans longer la côte), en minimisant l'altitude la plus haute traversée
 function lowestCrossing(cells, banned) {
   const worst = new Float64Array(S * S).fill(Infinity), prev = new Int32Array(S * S).fill(-1), done = new Uint8Array(S * S);
   const ok = c => isLandCell(c) && !c.disputed && c.terrain !== 'beach' && !banned(c);
-  for (let x = 0; x < S; x++) { const c = cells[idx(x, 0)]; if (ok(c)) worst[idx(x, 0)] = c.alt; }
+  for (const c of cells) if (c.terrain === 'plateau' && ok(c)) worst[idx(c.x, c.y)] = c.alt; // départ : le plateau du nord
   for (;;) {
     let i = -1;
     for (let j = 0; j < S * S; j++) if (!done[j] && worst[j] < Infinity && (i < 0 || worst[j] < worst[i])) i = j;
     if (i < 0) return null;
     done[i] = 1;
     const c = cells[i];
-    if (c.alt < MAP_RULES.hillsMaxAlt && c.y > 0) { const path = []; for (let k = i; k >= 0; k = prev[k]) path.push(cells[k]); return path; } // la chaîne est franchie
+    if (c.terrain === 'plain') { const path = []; for (let k = i; k >= 0; k = prev[k]) path.push(cells[k]); return path; } // arrivée : la plaine
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!inMap(c.x + dx, c.y + dy)) continue;
       const j = idx(c.x + dx, c.y + dy), n = cells[j];
