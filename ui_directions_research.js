@@ -129,7 +129,7 @@ function techAdoptionHtml(k) {
   for (const f of sites) {
     const a = (f.techs || {})[k];
     const mp = modernProject(f, k);
-    html += `<tr><td>${esc(facilityName(f))}</td><td>${a ? `adoptée le ${shortDate(a.since)}` : mp ? `chantier de modernisation à ${fmt(mp.progress * 100)} %` : canAdopt(f) ? 'pas encore adoptée' : 'pas encore adoptée (ni Q ni T sur le site)'}</td><td>${a ? fmt(a.practice * 100) + ' %' : '—'}</td></tr>`;
+    html += `<tr><td>${esc(facilityName(f))}</td><td>${a ? `adoptée le ${shortDate(a.since)}` : mp ? `chantier de modernisation à ${fmt(mp.progress * 100)} %` : canAdopt(f) ? 'pas encore adoptée' : 'pas encore adoptée (ni Q ni T sur le site)'}</td><td>${a ? (a.practice < 0 ? `creux du nouveau procédé (${pctText(a.practice * RESEARCH.processDip * techGainShare(k))})` : fmt(a.practice * 100) + ' %') + (a.worn ? ' · machine usée' : '') : '—'}</td></tr>`;
   }
   return html + `</table><p>${modernizeAction(T.type, k)}</p>`;
 }

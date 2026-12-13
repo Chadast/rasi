@@ -16,7 +16,23 @@ const RESEARCH_STAGES = [
 // Une amélioration acquise s'adopte site par site (modernisation : un petit chantier, puis 6 mois de pratique de 0 à 100 %).
 // Patch 2, lot 5 : ces techniques existent ailleurs en 1860, mais les adapter à Rasi (climat, sols, bêtes de trait, matériaux
 // locaux) demande des spécialistes, des essais ratés et plusieurs années. La recherche mobilise des gens et coûte cher.
+// Les quatre sortes d'amélioration (13 décembre 2026, grille validée par l'auteur) : une machine des Ateliers (MACHINES), des outils à main de la forge
+// (HAND_TECHS : leurs caisses d'équipement), un ouvrage à rebâtir (BUILD_TECHS : matériaux et chantier), sinon un savoir-faire ou un intrant
+// (changement de procédé : aucune marchandise, mais la production baisse d'abord avant de monter, courbe en J)
+const HAND_TECHS = ['axes', 'crosscutSaw', 'fellingTools', 'temperedSaws', 'sawSharpening', 'logHandling', 'steelBars', 'hammerDrilling', 'clayAuger', 'clayShovels', 'clayBarrows',
+  'moulds', 'tableMoulding', 'mineDrilling', 'mineAir', 'dies', 'standardPatterns', 'palmHarvest', 'moldedSoap', 'cottonNets', 'beachSeine', 'milkClean', 'milkDairy', 'meatKnives'];
+const BUILD_TECHS = ['skidTracks', 'timberSlides', 'sawTrestles', 'airDrying', 'sawShop', 'brickKilns', 'bigKilns', 'kilnBattery', 'clayDrainage', 'clayWeathering',
+  'continuousKiln', 'coveredDrying', 'openDryers', 'mineTimbering', 'mineShafts', 'tallShaft', 'brickShaft', 'toolShop', 'smallHydraulics', 'herdWater', 'herdRotation',
+  'milkShelters', 'meatYard', 'meatPen', 'meatOrganized'];
+const techKind = k => MACHINES[k] ? 'machine' : HAND_TECHS.includes(k) ? 'tools' : BUILD_TECHS.includes(k) ? 'build' : 'process';
+const TECH_KIND_NAMES = { machine: 'machine des Ateliers', tools: 'outils à main', build: 'ouvrage à rebâtir', process: 'changement de procédé' };
+// Les caisses d'outils de la forge du pays durent plus longtemps quand ses procédés progressent (standard du pays) : l'usure par ouvrier baisse
+const TOOL_DURABILITY = { tempering: 0.85, forgeCast: 0.9, toolSeries: 0.85 };
 const RESEARCH = {
+  processMonths: 12,      // un changement de procédé : la production tombe d'abord (de la moitié du gain attendu), revient à son niveau au bout de 6 mois, atteint le gain plein à 12
+  processDip: 0.5,
+  rebuildMatShare: 0.3,   // un ouvrage à rebâtir : 30 % des matériaux de base du bâtiment …
+  rebuildWeeks: 6,        // … et 4 N pendant 6 semaines
   refusedRetryDays: 182,  // 13 décembre 2026 : un chantier refusé faute de pouvoir recevoir sa machine ne se retente qu'au bout de 6 mois
   learnShare: 0.005,      // apprentissage : 0,5 % de la valeur produite par le secteur compte comme effort de recherche
   // Un programme est une quantité de travail (l'effort qui reste) ; on choisit le nombre d'équipes et le rythme. Une équipe seule,
@@ -298,15 +314,18 @@ const MACHINE_TECHS = ['logWinches', 'lightRail', 'frameSaw', 'metalKilns', 'ret
 const equipGood = k => MACHINE_TECHS.includes(k) ? 'machines' : 'tools';
 // La grille des machines (13 décembre 2026, validée par l'auteur) : une machine par niveau, fabriquée par les Ateliers ; sa recette dépend de
 // sa classe (matières, semaines de Q, N et T, poids, pièce la plus lourde) ; son coût se calcule sur sa fabrication, plus sur le gain
+// 13 décembre 2026 (décision de l'auteur) : une machine s'use physiquement, pas en valeur : une durée de vie (life, en années ; au-delà, elle est
+// usée et l'amélioration ne donne plus que la moitié de son effet jusqu'à son remplacement) et un entretien par an (upkeep : caisses d'outils,
+// tonnes de planches) ; sans entretien, elle vieillit deux fois plus vite
 const MACHINE_CLASSES = {
-  light:  { name: 'attelage léger', iron: 0.3, sawnWood: 0.5, rawWood: 0, tools: 2, Q: 3, N: 0, T: 0, weight: 0.8, piece: 0.2 },
-  lift:   { name: 'levage', iron: 0.6, sawnWood: 1, rawWood: 0, tools: 2, Q: 4, N: 0, T: 0, weight: 1.6, piece: 0.4 },
-  press:  { name: 'presse et cuves', iron: 1.5, sawnWood: 1, rawWood: 0, tools: 3, Q: 8, N: 0, T: 0, weight: 2.5, piece: 0.8 },
-  manege: { name: 'manège', iron: 1, sawnWood: 2, rawWood: 0, tools: 4, Q: 8, N: 4, T: 0, weight: 3, piece: 0.8 },
-  track:  { name: 'voie et wagonnets', iron: 2.5, sawnWood: 1, rawWood: 0, tools: 3, Q: 4, N: 6, T: 0, weight: 3.5, piece: 0.3 },
-  heavy:  { name: 'grosse mécanique', iron: 3, sawnWood: 2, rawWood: 0, tools: 5, Q: 16, N: 8, T: 0, weight: 5, piece: 1.5 },
-  steam:  { name: 'vapeur', iron: 8, sawnWood: 3, rawWood: 0, tools: 10, Q: 40, N: 0, T: 4, weight: 11, piece: 4 },
-  boat:   { name: 'bateau', iron: 0.05, sawnWood: 0.5, rawWood: 3, tools: 1, Q: 3, N: 4, T: 0, weight: 3.5, piece: 3.5, bySea: true },
+  light:  { life: 8, upkeep: { tools: 0.5, sawnWood: 0.05 }, name: 'attelage léger', iron: 0.3, sawnWood: 0.5, rawWood: 0, tools: 2, Q: 3, N: 0, T: 0, weight: 0.8, piece: 0.2 },
+  lift:   { life: 15, upkeep: { tools: 0.5, sawnWood: 0.1 }, name: 'levage', iron: 0.6, sawnWood: 1, rawWood: 0, tools: 2, Q: 4, N: 0, T: 0, weight: 1.6, piece: 0.4 },
+  press:  { life: 15, upkeep: { tools: 0.75, sawnWood: 0.1 }, name: 'presse et cuves', iron: 1.5, sawnWood: 1, rawWood: 0, tools: 3, Q: 8, N: 0, T: 0, weight: 2.5, piece: 0.8 },
+  manege: { life: 12, upkeep: { tools: 1, sawnWood: 0.2 }, name: 'manège', iron: 1, sawnWood: 2, rawWood: 0, tools: 4, Q: 8, N: 4, T: 0, weight: 3, piece: 0.8 },
+  track:  { life: 10, upkeep: { tools: 0.75, sawnWood: 0.1 }, name: 'voie et wagonnets', iron: 2.5, sawnWood: 1, rawWood: 0, tools: 3, Q: 4, N: 6, T: 0, weight: 3.5, piece: 0.3 },
+  heavy:  { life: 20, upkeep: { tools: 1.25, sawnWood: 0.2 }, name: 'grosse mécanique', iron: 3, sawnWood: 2, rawWood: 0, tools: 5, Q: 16, N: 8, T: 0, weight: 5, piece: 1.5 },
+  steam:  { life: 25, upkeep: { tools: 2.5, sawnWood: 0.3 }, name: 'vapeur', iron: 8, sawnWood: 3, rawWood: 0, tools: 10, Q: 40, N: 0, T: 4, weight: 11, piece: 4 },
+  boat:   { life: 8, upkeep: { tools: 0.25, sawnWood: 0.05 }, name: 'bateau', iron: 0.05, sawnWood: 0.5, rawWood: 3, tools: 1, Q: 3, N: 4, T: 0, weight: 3.5, piece: 3.5, bySea: true },
 };
 const MACHINES = {
   logWinches: ['treuil de débardage', 'lift'], lightRail: ['voie légère et wagonnets', 'track'], frameSaw: ['scie à cadre', 'heavy'],

@@ -374,6 +374,18 @@ function migrateVilleV4CV() {
 // Plus d'eau (8 décembre 2026) : les camps ne demandent plus d'eau ; les ordres d'eau en attente sont annulés
 // Unités entières (12 décembre 2026) : un contrat de sacs, de caisses ou de têtes porte un nombre entier d'unités par mois
 // Grille des machines (13 décembre 2026) : un chantier attend une machine par amélioration et par niveau, plus des pièces au nombre de caisses
+// 13 décembre 2026 : les améliorations déjà adoptées prennent leur sorte ; seuls les outils à main gardent des caisses d'équipement ; une machine
+// compte de son adoption pour sa durée de vie ; un procédé déjà adopté garde sa pratique (pas de creux rétroactif)
+function migrateSortesAmeliorations() {
+  let n = 0;
+  for (const f of state.facilities) for (const [k, a] of Object.entries(f.techs || {})) {
+    if (!TECHS[k]) continue;
+    a.kind = techKind(k); n++;
+    if (a.kind !== 'tools') a.equip = 0;
+    if (a.kind === 'machine') { a.machines = f.level || 1; a.machineDay = a.since ?? state.day; }
+  }
+  if (n) addLog(`Les améliorations adoptées prennent leur sorte (${fmtP(n)}) : machines des Ateliers (durée de vie, entretien en outils et planches), outils à main, ouvrages, procédés.`);
+}
 // 13 décembre 2026 : les Ateliers achètent eux-mêmes leurs matières à la bourse ; leurs matières en stock passent à leur site d'acheteur
 function migrateAteliersBourse() {
   delete state.atelierWants;
@@ -463,7 +475,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 70; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 71; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -555,6 +567,7 @@ function applyState(s) {
   if (fromVersion < 68) migrateUnitesEntieres(); // contrats en unités entières
   if (fromVersion < 69) migrateGrilleMachines(); // une machine par niveau
   if (fromVersion < 70) migrateAteliersBourse(); // les Ateliers achètent leurs matières à la bourse
+  if (fromVersion < 71) migrateSortesAmeliorations(); // machines, outils à main, ouvrages, procédés
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)

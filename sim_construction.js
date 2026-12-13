@@ -725,12 +725,14 @@ function completeProject(p) {
   }
   if (p.type === 'expand' && p.facilityId && p.techKey) { // lot V4I-1 : la modernisation finie, l'équipement est en place et l'adaptation commence
     const f = facilityById(p.facilityId);
-    if (f && !f.ruin && !(f.techs || {})[p.techKey]) { adoptTech(f, p.techKey); addLog(`${facilityName(f)} : modernisation achevée (${TECHS[p.techKey].name.toLowerCase()}) ; l’effet monte de 0 à 100 % en ${fmt(RESEARCH.practiceMonths)} mois d’activité, sans jamais produire moins qu’avant.`); }
+    const a0 = f && (f.techs || {})[p.techKey];
+    if (p.replace && a0) { a0.machineDay = state.day; a0.worn = false; addLog(`${facilityName(f)} : ${machineOf(p.techKey).name} remplacé${MACHINES[p.techKey][0].endsWith('s') ? 's' : ''}, l’amélioration retrouve tout son effet.`); }
+    else if (f && !f.ruin && !a0) { adoptTech(f, p.techKey); addLog(`${facilityName(f)} : modernisation achevée (${TECHS[p.techKey].name.toLowerCase()}, ${TECH_KIND_NAMES[techKind(p.techKey)]}) ; l’effet monte de 0 à 100 % en ${fmt(RESEARCH.practiceMonths)} mois d’activité.`); }
   }
   if (p.type === 'expand' && p.facilityId && !p.extension && !p.techKey) {
     const f = facilityById(p.facilityId);
     if (f && (f.firm || p.entType)) for (const q in f.wanted) if (q !== 'Q') f.wanted[q] = maxOf({ ...f, level: (f.level || 1) + 1 }, q); // la société (ou l'entreprise) embauche aux nouveaux postes
-    if (f) for (const [k, a] of Object.entries(f.techs || {})) { a.equip = (a.equip || 0) + equipOf(k); if (a.oxen !== undefined) a.oxen += equipOxenOf(k); } // lot V4I-1 : l'équipement du niveau de plus (dans le chantier)
+    if (f) for (const [k, a] of Object.entries(f.techs || {})) { if (a.kind === 'tools' || a.kind === undefined) a.equip = (a.equip || 0) + equipOf(k); if (a.kind === 'machine') a.machines = (a.machines || 1) + 1; if (a.oxen !== undefined) a.oxen += equipOxenOf(k); } // lot V4I-1 : l'équipement du niveau de plus (dans le chantier) ; une machine de plus (13 décembre 2026)
     if (f) { f.level = (f.level || 1) + 1; addLog(`${facilityName(f)} agrandie : niveau ${fmt(f.level)}, ${Object.keys(FACILITIES[f.type].max).map(q => `${fmtP(maxOf(f, q))} postes ${q}`).join(', ')}.`); }
   }
   if (p.private && p.type === 'expand' && p.privateFunding) settlePrivateExpansionFinance(p); // les fonds non dépensés se libèrent, le crédit inutilisé retourne à l'épargne

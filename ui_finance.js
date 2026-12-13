@@ -422,7 +422,7 @@ function goldReturn(materials, tpl) {
   const out = siteOutputMonth(def);
   const unit = GOODS[g].exportOnly ? GOODS[g].importPrice : goldPrice(g); // exporté au prix mondial, ou importation évitée
   const crew = Object.values(def.start).reduce((s, n) => s + n, 0);
-  let inputs = crew * ENTERPRISE.toolWearPerWorkerMonth * goldPrice('tools');
+  let inputs = crew * toolWear() * goldPrice('tools');
   for (const [gi, per] of Object.entries(inputsOf(def))) if (!GOODS[gi].localOnly && localOutput(gi) * WEEKS_PER_MONTH < out * per) inputs += out * per * goldPrice(gi);
   const gain = (out * unit - inputs) * 12;
   const years = gain > 0 ? cost / gain : null;

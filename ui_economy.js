@@ -34,7 +34,7 @@ function theoCost(g, seen = new Set()) {
   const labor = {};
   for (const [q, n] of Object.entries(def.start)) if (n) labor[q] = n * WAGES[q] / out;
   const crew = Object.values(def.start).reduce((t, n) => t + n, 0);
-  const tools = crew * ENTERPRISE.toolWearPerWorkerMonth * marketPrice('tools') / out;
+  const tools = crew * toolWear() * marketPrice('tools') / out;
   const inputs = {};
   for (const [gi, per] of Object.entries(inputsOf(def))) {
     const sub = theoCost(gi, new Set(seen)), qty = per * (fx.inputs[gi] || 1);

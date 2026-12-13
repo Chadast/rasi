@@ -61,10 +61,16 @@ function ploughEffect(f, k, a) {
   const T = TECHS[k], target = oxenTarget(f, k), share = target > 0 && a.oxen !== undefined ? Math.min(1, a.oxen / target) : 1;
   return (T.effectNoOxen + (T.effect.output - T.effectNoOxen) * share) * (a.fed ?? 1);
 }
+// Le gain attendu d'une amélioration, en part de la production (pour le creux d'un changement de procédé)
+const techGainShare = k => { const e = TECHS[k].effect; return Math.max(0.05, (e.output || 0) + (e.labor ? e.labor - 1 : 0) - Object.values(e.inputs || {}).reduce((t, v) => t + v, 0)
+  + ['density', 'growth', 'milk', 'meatHead', 'forestT'].reduce((t, m) => t + Math.max(0, e[m] || 0), 0) + (e.feed ? -e.feed : 0)); };
+// La part de l'effet que donne une amélioration (13 décembre 2026) : l'équipement en place (outils à main), une machine usée la moitié
+const techHave = (f, k, a) => (a.kind === 'tools' || a.kind === undefined ? equipHave(f) : 1) * (a.worn ? 0.5 : 1);
 function techEffects(f) {
-  const h = equipHave(f), r = { output: 1, inputs: {}, labor: 1, density: 1, growth: 1, feed: 1, milk: 1, meatHead: 1, forestT: 1, rotation: SPACE.forestRotationYears };
+  const r = { output: 1, inputs: {}, labor: 1, density: 1, growth: 1, feed: 1, milk: 1, meatHead: 1, forestT: 1, rotation: SPACE.forestRotationYears };
   for (const [k, a] of Object.entries(f.techs || {})) {
-    const e = TECHS[k].effect, y = a.practice * h, o = TECHS[k].effectNoOxen !== undefined ? ploughEffect(f, k, a) : e.output;
+    if (a.practice < 0) { r.output *= 1 + a.practice * RESEARCH.processDip * techGainShare(k); continue; } // le creux d'un changement de procédé
+    const e = TECHS[k].effect, y = a.practice * techHave(f, k, a), o = TECHS[k].effectNoOxen !== undefined ? ploughEffect(f, k, a) : e.output;
     if (o) r.output *= 1 + o * y;
     if (e.labor) { const x = 1 + (e.labor - 1) * y; r.labor *= x; r.output *= x; }
     for (const m of ['density', 'growth', 'feed', 'milk', 'meatHead', 'forestT']) if (e[m]) r[m] *= 1 + e[m] * y;
@@ -74,10 +80,10 @@ function techEffects(f) {
   return r;
 }
 // Facteur de main-d'œuvre atteint par un site (1 sans recherche de main-d'œuvre) : produit de 1 + (F − 1) × pratique
-const laborFactor = f => { let x = 1; const h = equipHave(f); for (const [k, a] of Object.entries(f.techs || {})) { const F = TECHS[k].effect.labor; if (F) x *= 1 + (F - 1) * a.practice * h; } return x; };
+const laborFactor = f => { let x = 1; for (const [k, a] of Object.entries(f.techs || {})) { const F = TECHS[k].effect.labor; if (F && a.practice > 0) x *= 1 + (F - 1) * a.practice * techHave(f, k, a); } return x; };
 function practiceTechs(f, active) {
   if (!active) return;
-  for (const a of Object.values(f.techs || {})) a.practice = Math.min(1, a.practice + 1 / (RESEARCH.practiceMonths * WEEKS_PER_MONTH));
+  for (const a of Object.values(f.techs || {})) a.practice = Math.min(1, a.practice + (a.kind === 'process' ? 2 / (RESEARCH.processMonths * WEEKS_PER_MONTH) : 1 / (RESEARCH.practiceMonths * WEEKS_PER_MONTH))); // un procédé part de −1 (le creux) et atteint 1 en processMonths
 }
 // Un programme (choix fondateurs revus, lot 2) : une quantité de travail (l'effort qui reste), menée par 1, 2 ou 3 équipes, à un
 // rythme (normal, urgent, très urgent). Une équipe seule au rythme normal coûte ses salaires (RESEARCH.programTeam) et ses essais
@@ -262,13 +268,35 @@ function researchWeek() {
     const x = firmById(f.firm);
     if (!x || x.closed || !adoptableTechs(f).length || !canAdopt(f)) continue;
     for (const k of adoptableTechs(f)) {
-      const c = modernCost(f, k);
+      if (techKind(k) === 'process' && Object.values(f.techs || {}).some(a => a.kind === 'process' && a.practice < 1)) continue; // un changement de procédé à la fois
+      const c = modernCost(f, k) + (techKind(k) === 'process' ? techGainMonth(k, marketPrice) * (f.level || 1) * RESEARCH.processMonths / 8 : 0); // le creux d'un procédé coûte environ 1,5 mois de gain
       // Le bond technologique d'un conglomérat (13 décembre 2026) : Irin accepte 3 ans de remboursement, Visiwani 2, Bahari 1 (comme une société)
       const months = x.profile ? { productivity: 36, workers: 24, margin: 12 }[x.profile] : 12;
       if (techGainMonth(k, marketPrice) * (f.level || 1) * months > c && x.cash > c + (x.wagesMonth || 0)) { if (!startModernization(f, k)) break; }
     }
   }
+  machineReplacements();
   updateStandards();
+}
+// Une machine usée se remplace (13 décembre 2026) : un chantier d'une machine par niveau, commandée aux Ateliers, payé par le propriétaire du site
+// (la société ou l'entreprise), quand sa caisse le permet ; un remplacement à la fois par site
+function machineReplacements() {
+  for (const f of state.facilities) {
+    if (f.ruin) continue;
+    for (const [k, a] of Object.entries(f.techs || {})) {
+      if (!a.worn || state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && p.replace && !['done', 'stopped'].includes(p.status))) continue;
+      if (deliveryError(f, k)) { noteDeliveryNeed(cellOf(f), machineOf(k).piece, facilityName(f)); continue; }
+      const owner = f.firm ? firmById(f.firm) : enterpriseFor(f.type), n = a.machines || f.level || 1;
+      const p = newProjectRecord({ type: 'expand', name: `Remplacement : ${machineOf(k).name} (${facilityName(f)})`, ministry: PROJECTS[facilityTemplate(f.type)].ministry, x: f.x, y: f.y,
+        materials: { machines: n }, labor: { N: { monthMen: RESEARCH.modernCrew.N * RESEARCH.modernWeeks / WEEKS_PER_MONTH, max: RESEARCH.modernCrew.N } }, facilityId: f.id, techKey: k, replace: true });
+      if (!owner || owner.closed || owner.cash < projectPlan(p).total) continue;
+      if (f.firm) { p.private = true; p.firmId = f.firm; } else p.entType = f.type;
+      state.projects.push(p);
+      const err = launchProject(p);
+      if (err) state.projects = state.projects.filter(x => x !== p);
+      break;
+    }
+  }
 }
 // Pour adopter une amélioration, un site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
 const canAdopt = f => RESEARCH.adoptNeeds.some(q => (f.workers[q] || 0) >= 1);
@@ -286,13 +314,47 @@ function equipWeek(f, ent, d) {
   const total = siteEquipTools(f);
   if (total <= 0) { f.equipHave = 1; return; }
   const h = equipHave(f), wear = equipWearMonth(f) / WEEKS_PER_MONTH, want = wear + (1 - h) * total;
-  const reserve = ENTERPRISE.toolBufferWeeks * Object.values(f.workers || {}).reduce((t, n) => t + n, 0) * ENTERPRISE.toolWearPerWorkerMonth / WEEKS_PER_MONTH; // les outils des ouvriers passent d'abord : la réserve de 4 semaines (toolBufferWeeks) est gardée
+  const reserve = ENTERPRISE.toolBufferWeeks * Object.values(f.workers || {}).reduce((t, n) => t + n, 0) * toolWear() / WEEKS_PER_MONTH; // les outils des ouvriers passent d'abord : la réserve de 4 semaines (toolBufferWeeks) est gardée
   const used = Math.min(want, Math.max(0, inputStock(f, 'tools', d) - reserve));
   if (used > 0) { d.stock.tools = (d.stock.tools || 0) - used; useInput(f, ent, 'tools', used, 'wear', d); }
   f.equipHave = Math.max(0, Math.min(1, h + (used - wear) / total));
   if (f.equipHave < 0.999) f.blockers.push(`équipement usé : ${fmt(f.equipHave * 100)} % des outils d’équipement en place, les recherches adoptées ne donnent que cette part de leur effet`);
 }
-const siteToolWearMonth = (f, crew) => crew * ENTERPRISE.toolWearPerWorkerMonth + equipWearMonth(f);
+// Les machines d'un site, chaque semaine (13 décembre 2026) : leur entretien (outils, planches) pris au stock payé du site ; sans lui, elles
+// vieillissent deux fois plus vite ; passé leur durée de vie, elles sont usées (moitié de l'effet) jusqu'au remplacement
+function machinesWeek(f, ent, d) {
+  const up = machineUpkeepMonth(f);
+  if (!(up.tools + up.sawnWood > 0)) return;
+  const reserve = ENTERPRISE.toolBufferWeeks * Object.values(f.workers || {}).reduce((t, n) => t + n, 0) * toolWear() / WEEKS_PER_MONTH;
+  let short = false;
+  for (const g in up) {
+    const want = up[g] / WEEKS_PER_MONTH, own = siteOwn(f);
+    // un site qui produit ce bien (la scierie et ses planches) se sert d'abord dans sa production
+    const self = ent && FACILITIES[f.type].output === g ? Math.min(want, Math.max(0, own[g] || 0), Math.max(0, (ent.unsold && ent.unsold[g]) || 0), Math.max(0, d.stock[g] || 0)) : 0;
+    if (self > 0) { d.stock[g] -= self; ent.unsold[g] -= self; own[g] -= self; }
+    const used = Math.min(want - self, Math.max(0, inputStock(f, g, d) - (g === 'tools' ? reserve : 0)));
+    if (used > 0) { d.stock[g] = (d.stock[g] || 0) - used; useInput(f, ent, g, used, 'wear', d); }
+    if (self + used < want - 1e-9) short = true;
+  }
+  for (const [k, a] of Object.entries(f.techs || {})) {
+    if (a.kind !== 'machine' || !MACHINES[k]) continue;
+    if (short) a.machineDay = (a.machineDay ?? a.since) - 7; // sans entretien, une semaine de plus
+    const life = MACHINE_CLASSES[MACHINES[k][1]].life * 365;
+    a.worn = state.day - (a.machineDay ?? a.since) > life;
+    if (a.worn) f.blockers.push(`${machineOf(k).name} usé${MACHINES[k][0].endsWith('s') ? 's' : ''} : l’amélioration ne donne plus que la moitié de son effet jusqu’au remplacement`);
+  }
+  if (short) f.blockers.push('entretien des machines incomplet (outils ou planches) : elles s’usent deux fois plus vite');
+}
+// L'usure des outils par ouvrier : les caisses de la forge du pays durent plus longtemps quand ses procédés sont devenus le standard (TOOL_DURABILITY)
+const toolDurability = () => Object.entries(TOOL_DURABILITY).reduce((t, [k, v]) => t * (TECHS[k] && techStandard(k) ? v : 1), 1);
+const toolWear = () => ENTERPRISE.toolWearPerWorkerMonth * toolDurability();
+// L'entretien des machines d'un site, par mois (caisses d'outils, tonnes de planches) : leur classe, une machine par niveau
+function machineUpkeepMonth(f) {
+  const out = { tools: 0, sawnWood: 0 };
+  for (const [k, a] of Object.entries(f.techs || {})) { const m = MACHINES[k] && MACHINE_CLASSES[MACHINES[k][1]]; if (!m || a.kind !== 'machine') continue; for (const g in m.upkeep) out[g] += m.upkeep[g] * (a.machines || f.level || 1) / 12; }
+  return out;
+}
+const siteToolWearMonth = (f, crew) => crew * toolWear() + equipWearMonth(f) + machineUpkeepMonth(f).tools;
 // Gain mensuel d'une recherche pour un site de niveau 1 à effectif maximal, à un prix donné (d'import pour les données, de la bourse pour le privé) :
 // production en plus, intrants économisés, postes en moins (1 − 1/F) × postes × 100 ; les effets d'élevage et de forêt se comptent sur la valeur du bien
 function techGainMonth(k, price = g => GOODS[g].importPrice) {
@@ -315,13 +377,17 @@ const ficheValue = type => { const tpl = PROJECTS[facilityTemplate(type)], m = t
 const techEquipCalc = k => { const T = TECHS[k], raw = techGainMonth(k) * 3 / GOODS.tools.importPrice, cap = T.stage <= 5 ? ficheValue(T.type) / GOODS.tools.importPrice : Infinity;
   return T.equipGoods ? 30 : Math.max(1, Math.round(Math.min(raw, cap))); };
 // Le chantier de modernisation : les outils d'équipement (et les bœufs), 10 % des matériaux de base du bâtiment, une petite équipe
+// Le chantier d'une amélioration, selon sa sorte (13 décembre 2026) : une machine par niveau et 10 % des matériaux de base (son installation) ;
+// des outils à main, leurs caisses ; un ouvrage, 30 % des matériaux de base et 6 semaines de travail ; un procédé, rien (seulement les bœufs
+// d'un attelage s'il en demande)
 function modernSpec(f, k) {
-  const tpl = PROJECTS[facilityTemplate(f.type)], lvl = f.level || 1, materials = {}, labor = {};
-  for (const [g, q] of Object.entries(tpl.baseMaterials || tpl.materials)) { const n = Math.ceil(q * RESEARCH.modernMatShare - 1e-9); if (n > 0) materials[g] = n; }
-  if (machineOf(k)) materials.machines = (materials.machines || 0) + lvl; // une machine par niveau (13 décembre 2026)
-  else if (equipOf(k) > 0) materials.tools = (materials.tools || 0) + equipOf(k) * lvl;
+  const tpl = PROJECTS[facilityTemplate(f.type)], lvl = f.level || 1, materials = {}, labor = {}, kind = techKind(k);
+  const share = kind === 'machine' ? RESEARCH.modernMatShare : kind === 'build' ? RESEARCH.rebuildMatShare : 0, weeks = kind === 'build' ? RESEARCH.rebuildWeeks : RESEARCH.modernWeeks;
+  if (share) for (const [g, q] of Object.entries(tpl.baseMaterials || tpl.materials)) { const n = Math.ceil(q * share - 1e-9); if (n > 0) materials[g] = n; }
+  if (kind === 'machine') materials.machines = lvl; // une machine par niveau
+  else if (kind === 'tools' && equipOf(k) > 0) materials.tools = equipOf(k) * lvl;
   for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) materials[g] = (materials[g] || 0) + n * lvl;
-  for (const [q, n] of Object.entries(RESEARCH.modernCrew)) labor[q] = { monthMen: n * RESEARCH.modernWeeks / WEEKS_PER_MONTH, max: n };
+  if (kind !== 'process' || Object.keys(materials).length) for (const [q, n] of Object.entries(RESEARCH.modernCrew)) labor[q] = { monthMen: n * weeks / WEEKS_PER_MONTH, max: n };
   return { materials, labor };
 }
 const modernCost = (f, k, price = marketPrice) => { const s = modernSpec(f, k);
@@ -367,7 +433,12 @@ function startModernization(f, k) {
   const R = f.refused = f.refused || {};
   if (R[k] && R[k].until > state.day) return R[k].why;
   { const e = deliveryError(f, k); if (e) { R[k] = { until: state.day + RESEARCH.refusedRetryDays, why: e }; noteDeliveryNeed(cellOf(f), machineOf(k).piece, facilityName(f)); return e; } }
-  const spec = modernSpec(f, k), tpl = PROJECTS[facilityTemplate(f.type)], sp = stoneSpec(spec, stoneOfFacility(f));
+  const spec = modernSpec(f, k), tpl = PROJECTS[facilityTemplate(f.type)];
+  if (!Object.keys(spec.materials).length) { // un changement de procédé : aucune marchandise, aucun chantier ; la production baisse d'abord
+    adoptTech(f, k); addLog(`${facilityName(f)} : nouveau procédé (${TECHS[k].name.toLowerCase()}) ; la production baisse d’abord, revient à son niveau en ${fmt(RESEARCH.processMonths / 2)} mois et atteint le gain plein en ${fmt(RESEARCH.processMonths)} mois.`);
+    return null;
+  }
+  const sp = stoneSpec(spec, stoneOfFacility(f));
   const p = newProjectRecord({ type: 'expand', name: `Modernisation : ${TECHS[k].name.toLowerCase()} (${facilityName(f)})`, ministry: tpl.ministry, x: f.x, y: f.y,
     materials: sp.materials, labor: sp.labor, stoneT: spec.materials[BUILDING.stone.infrastructure] || 0, facilityId: f.id, techKey: k });
   if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; } else p.entType = f.type; // le propriétaire paie : la société, ou l'entreprise du site
@@ -379,7 +450,9 @@ function startModernization(f, k) {
 // Le chantier fini : l'équipement est en place, l'adaptation commence (pratique 0). Un bâtiment neuf du standard part à pratique 1.
 function adoptTech(f, k, fresh = false) {
   f.techs = f.techs || {};
-  const a = f.techs[k] = { since: state.day, practice: fresh ? 1 : 0, equip: equipOf(k) * (f.level || 1) };
+  const kind = techKind(k), lvl = f.level || 1;
+  const a = f.techs[k] = { since: state.day, kind, practice: fresh ? 1 : kind === 'process' ? -1 : 0, equip: kind === 'tools' ? equipOf(k) * lvl : 0 };
+  if (kind === 'machine') { a.machines = lvl; a.machineDay = state.day; }
   if (TECHS[k].equipGoods) { a.oxen = oxenTarget(f, k); a.fed = 1; a.ageDebt = 0; }
 }
 // Les bœufs d'attelage d'un site : ceux qui arrivent de la bourse rejoignent l'attelage, un bœuf vieilli est remplacé par un acheté (sinon l'attelage diminue),
@@ -410,6 +483,7 @@ function oxenWeek(f, ent, d) {
 // Ce que l'équipement d'un site demande à la bourse en plus des outils : vivres et renouvellement de ses bœufs
 function siteEquipNeeds(f) {
   const out = [];
+  { const w = machineUpkeepMonth(f).sawnWood; if (w > 1e-6 && FACILITIES[f.type].output !== 'sawnWood') out.push({ g: 'sawnWood', flowMonthly: w, T: w / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'wear' }); } // les planches de l'entretien des machines
   for (const [k, a] of Object.entries(f.techs || {})) {
     if (a.oxen === undefined) continue;
     const short = Math.max(0, oxenTarget(f, k) - a.oxen), food = a.oxen * RESEARCH.oxFoodMonth;
@@ -469,7 +543,7 @@ function modernize(type, ids = null) { // ids : les sites d'une ligne de la fich
   }
   const why = noForeman ? `${fmtP(noForeman)} site${noForeman > 1 ? 's' : ''} trop petit${noForeman > 1 ? 's' : ''} pour avoir un contremaître (Q) : un site garde sa vieille technique tant qu’il a ${fmt(FOREMAN.free)} ouvriers N ou moins ; il adoptera dès qu’il grandit.` : '';
   const roadWhy = noRoad ? `${fmtP(noRoad)} amélioration${noRoad > 1 ? 's' : ''} attend${noRoad > 1 ? 'ent' : ''} une piste ou une route pour recevoir sa machine : les Transports le savent.` : '';
-  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} chantier${n > 1 ? 's' : ''} de modernisation lancé${n > 1 ? 's' : ''} (environ ${fmt(cost)} aux prix d’aujourd’hui, payés par l’entreprise) ; ensuite ${fmt(RESEARCH.practiceMonths)} mois d’adaptation, sans jamais produire moins qu’avant.${short !== null ? ' La trésorerie de l’entreprise ne suffit pas pour la suite.' : ''}${why ? ' ' + why : ''}${roadWhy ? ' ' + roadWhy : ''}`);
+  if (n) addLog(`${ENTERPRISES[type].name} : ${fmtP(n)} chantier${n > 1 ? 's' : ''} de modernisation lancé${n > 1 ? 's' : ''} (environ ${fmt(cost)} aux prix d’aujourd’hui, payés par l’entreprise) ; ensuite l’adaptation (les changements de procédé font d’abord baisser la production).${short !== null ? ' La trésorerie de l’entreprise ne suffit pas pour la suite.' : ''}${why ? ' ' + why : ''}${roadWhy ? ' ' + roadWhy : ''}`);
   if (n) return null;
   return short !== null ? `Trésorerie de l’entreprise insuffisante (environ ${fmt(short)} par chantier).` : why || roadWhy || 'Rien à moderniser.';
 }
@@ -527,11 +601,17 @@ function researchRunningTable(keys, showTutelle) {
 
 // Ce que la recherche demande à un site, en clair (lot V4I-1)
 function equipText(k, short = false) {
-  const n = equipOf(k), ox = equipOxenOf(k);
-  const gear = `${fmt(n)} caisses d’outils${ox ? ` et ${fmt(ox)} bœufs` : ''} par niveau`;
+  const kind = techKind(k), n = equipOf(k), ox = equipOxenOf(k), M = machineOf(k), C = MACHINES[k] && MACHINE_CLASSES[MACHINES[k][1]];
+  const oxT = ox ? ` et ${fmt(ox)} bœufs` : '';
+  const gear = kind === 'machine' ? `1 ${M.name} par niveau${oxT}` : kind === 'tools' ? `${fmt(n)} caisses d’outils par niveau${oxT}` : kind === 'build' ? `un ouvrage à rebâtir${oxT}` : `un changement de procédé${ox ? `, ${fmt(ox)} bœufs par niveau` : ''}`;
   if (short) return gear;
-  return `Équipement : ${gear}, achetés à la bourse par le chantier de modernisation (avec ${fmt(RESEARCH.modernMatShare * 100)} % des matériaux de base du bâtiment et ${fmt(RESEARCH.modernCrew.N)} ouvriers N pendant ${fmt(RESEARCH.modernWeeks)} semaines), payé par le propriétaire du site ; ensuite ${fmt(RESEARCH.practiceMonths)} mois d’adaptation (pratique de 0 à 100 %), sans jamais produire moins qu’avant. `
-    + `Les outils d’équipement s’usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an et se rachètent à la bourse.${ox ? ` Chaque bœuf mange ${NUM_FR.format(RESEARCH.oxFoodMonth)} sac de vivres par mois et se renouvelle en ${fmt(RESEARCH.oxLifeYears)} ans (achetés à la bourse) ; sans son troupeau, la charrue ne donne que +${fmt(TECHS[k].effectNoOxen * 100)} %.` : ''}`;
+  const crew = w => `${fmt(RESEARCH.modernCrew.N)} ouvriers N pendant ${fmt(w)} semaines`;
+  const body = kind === 'machine' ? `Machine : ${gear}, commandée aux Ateliers et Chantiers, installée par un chantier (${fmt(RESEARCH.modernMatShare * 100)} % des matériaux de base du bâtiment, ${crew(RESEARCH.modernWeeks)}). Elle dure ${fmt(C.life)} ans et demande chaque année ${NUM_FR.format(C.upkeep.tools)} caisse d’outils et ${NUM_FR.format(C.upkeep.sawnWood)} t de planches d’entretien ; sans entretien, elle s’use deux fois plus vite ; usée, l’amélioration ne donne que la moitié de son effet jusqu’au remplacement, que le propriétaire lance seul.`
+    : kind === 'tools' ? `Outils à main : ${gear}, achetés à la bourse par un petit chantier (${crew(RESEARCH.modernWeeks)}) ; ils s’usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an et se rachètent à la bourse.`
+    : kind === 'build' ? `Ouvrage : ${fmt(RESEARCH.rebuildMatShare * 100)} % des matériaux de base du bâtiment et ${crew(RESEARCH.rebuildWeeks)}, achetés et payés par le propriétaire du site.`
+    : `Changement de procédé : aucune marchandise${ox ? ' (sauf les bœufs de l’attelage)' : ''}, mais la production baisse d’abord (jusqu’à ${pctText(-RESEARCH.processDip * techGainShare(k))}), revient à son niveau en ${fmt(RESEARCH.processMonths / 2)} mois et atteint le gain plein en ${fmt(RESEARCH.processMonths)} mois.`;
+  const ramp = kind === 'process' ? '' : ` Ensuite ${fmt(RESEARCH.practiceMonths)} mois d’adaptation (pratique de 0 à 100 %).`;
+  return body + ramp + ` Payé par le propriétaire du site.${ox ? ` Chaque bœuf mange ${NUM_FR.format(RESEARCH.oxFoodMonth)} sac de vivres par mois et se renouvelle en ${fmt(RESEARCH.oxLifeYears)} ans (achetés à la bourse) ; sans son troupeau, la charrue ne donne que +${fmt(TECHS[k].effectNoOxen * 100)} %.` : ''}`;
 }
 function standardText(k, sites, adopted) {
   if (techStandard(k)) return `depuis le ${shortDate(techState(k).standardDay)}`;
@@ -546,7 +626,7 @@ function researchDoneTable(keys, showTutelle) {
     const canAdopt = publicSites(T.type).some(f => !f.ruin && !(f.techs || {})[k]);
     html += `<tr><td><b>${T.name}</b><br><small>${FACILITIES[T.type].name} · ${techEffectText(T.effect)}</small></td>${showTutelle ? `<td>${bureauName(techMinistry(k))}</td>` : ''}`
       + `<td>${shortDate(techDoneDay(k))}</td><td>${fmt(adopted.length)} sur ${fmt(sites.length)}</td>`
-      + `<td>${adopted.length ? adopted.map(f => fmt(f.techs[k].practice * 100) + ' %').join(', ') : '—'}</td><td>${standardText(k, sites, adopted)}</td>`
+      + `<td>${adopted.length ? adopted.map(f => f.techs[k].practice < 0 ? 'creux' : fmt(f.techs[k].practice * 100) + ' %').join(', ') : '—'}</td><td>${standardText(k, sites, adopted)}</td>`
       + `<td>${canAdopt ? button('modernize', `Moderniser (un chantier par site : ${equipText(k, true)})`, `data-type="${T.type}"`) : ''}</td></tr>`;
   }
   return html + '</table>';
@@ -585,5 +665,5 @@ function researchHtml(ministry, title = ministry ? 'Veille technologique' : 'Tou
   }
 
   html += '<h3>Au point</h3>' + (done.length ? researchDoneTable(done, showTutelle) : note('Aucune pour l’instant.'));
-  return html + note(`Pas de points de recherche communs : chaque amélioration avance par l’apprentissage (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par son secteur va à la première amélioration disponible) et par un programme, mené par 1 à ${fmt(maxTeams())} équipes, à un rythme normal, urgent ou très urgent : une équipe seule au rythme normal coûte le moins ; plus d’équipes vont plus vite mais coûtent plus au total (elles refont en partie les mêmes essais), l’urgence aussi (heures supplémentaires, prime de stress, achats massifs). Les essais prennent des outils et des biens de consommation aux entrepôts à portée du Bureau de la recherche. Une amélioration au point s’adopte site par site : un petit chantier de modernisation (les outils d’équipement de la recherche, ${fmt(RESEARCH.modernMatShare * 100)} % des matériaux de base du bâtiment, ${fmt(RESEARCH.modernCrew.N)} ouvriers N pendant ${fmt(RESEARCH.modernWeeks)} semaines), acheté à la bourse et payé par le propriétaire (l’entreprise pour un site public ; la société pour un site privé, qui s’en charge d’elle-même quand le gain de douze mois dépasse le coût et que sa caisse le permet), puis ${fmt(RESEARCH.practiceMonths)} mois d’adaptation pendant lesquels l’effet monte de 0 à 100 % ; la production du site ne passe jamais sous son niveau d’avant. Les outils d’équipement s’usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an. Une amélioration devient le standard du pays ${fmt(RESEARCH.standardYears)} ans après sa mise au point, ou plus tôt quand ${fmt(RESEARCH.standardShare * 100)} % des sites de son type l’ont adoptée : tout bâtiment neuf lancé ensuite l’a d’emblée, à 100 %, et sa fiche de construction compte ses outils (et les bœufs de la charrue) en plus ; un chantier déjà lancé garde sa fiche.`);
+  return html + note(`Pas de points de recherche communs : chaque amélioration avance par l’apprentissage (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par son secteur va à la première amélioration disponible) et par un programme, mené par 1 à ${fmt(maxTeams())} équipes, à un rythme normal, urgent ou très urgent : une équipe seule au rythme normal coûte le moins ; plus d’équipes vont plus vite mais coûtent plus au total (elles refont en partie les mêmes essais), l’urgence aussi (heures supplémentaires, prime de stress, achats massifs). Les essais prennent des outils et des biens de consommation aux entrepôts à portée du Bureau de la recherche. Une amélioration au point s’adopte site par site, selon sa sorte, payée par le propriétaire (l’entreprise pour un site public ; la société pour un site privé, qui s’en charge d’elle-même quand le gain dépasse le coût et que sa caisse le permet) : une machine des Ateliers et son chantier d’installation, puis ${fmt(RESEARCH.practiceMonths)} mois d’adaptation ; des outils à main et un petit chantier ; un ouvrage à rebâtir (${fmt(RESEARCH.rebuildMatShare * 100)} % des matériaux de base du bâtiment, ${fmt(RESEARCH.rebuildWeeks)} semaines) ; ou un changement de procédé, sans marchandise, mais la production baisse d’abord et n’atteint le gain plein qu’en ${fmt(RESEARCH.processMonths)} mois. Une machine a une durée de vie et un entretien en outils et en planches ; les outils à main s’usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an. Une amélioration devient le standard du pays ${fmt(RESEARCH.standardYears)} ans après sa mise au point, ou plus tôt quand ${fmt(RESEARCH.standardShare * 100)} % des sites de son type l’ont adoptée : tout bâtiment neuf lancé ensuite l’a d’emblée, à 100 %, et sa fiche de construction compte ses outils (et les bœufs de la charrue) en plus ; un chantier déjà lancé garde sa fiche.`);
 }
