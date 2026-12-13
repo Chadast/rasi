@@ -377,6 +377,20 @@ function migrateVilleV4CV() {
 // 13 décembre 2026 : les améliorations déjà adoptées prennent leur sorte ; seuls les outils à main gardent des caisses d'équipement ; une machine
 // compte de son adoption pour sa durée de vie ; un procédé déjà adopté garde sa pratique (pas de creux rétroactif)
 // 13 décembre 2026 : le parc à charrettes devient un bâtiment que la Société fait bâtir ; les charrettes déjà en dressage finissent le leur
+// 13 décembre 2026 : la Société des charrettes achète elle-même ses carrosses et ses bœufs ; ceux que la centrale d'achat public détenait
+// pour elle, elle les lui achète à leur coût (ils restent dans le même entrepôt)
+function migrateAchatsSociteCharrettes() {
+  if (!state.snt || !state.centrales) return;
+  const cz = capSite(); if (!cz) return;
+  const z = sntSite(); let paid = 0;
+  for (const g of ['carriage', 'cattle']) {
+    const r = capSell(g, ownedBy(cz, g)); if (!(r.q > 0)) continue;
+    if (z.depotId !== cz.depotId) z.depotId = cz.depotId;
+    z.paid[g] = (z.paid[g] || 0) + r.q; z.paidCost[g] = (z.paidCost[g] || 0) + r.paid;
+    state.snt.cash -= r.paid; paid += r.paid; plAdd(state.snt, 'capex', r.paid);
+  }
+  addLog(`La Société des charrettes achète désormais elle-même ses carrosses et ses bœufs à la bourse${paid > 0 ? ` ; elle rachète à la centrale d'achat public ceux qu'elle détenait pour elle (${fmt(paid)})` : ''}.`);
+}
 function migrateParcsCharrettes() {
   state.cartParks = state.cartParks || [];
   addLog('Le parc à charrettes devient un bâtiment : la Société des charrettes le fera bâtir à l’entrepôt qui manque de charrettes ; les charrettes déjà en dressage le finissent.');
@@ -483,7 +497,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 73; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 74; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -577,7 +591,8 @@ function applyState(s) {
   if (fromVersion < 70) migrateAteliersBourse(); // les Ateliers achètent leurs matières à la bourse
   if (fromVersion < 71) migrateSortesAmeliorations(); // machines, outils à main, ouvrages, procédés
   if (fromVersion < 72) migrateNomsAteliers();
-  if (fromVersion < 73) migrateParcsCharrettes(); // le parc à charrettes devient un bâtiment // les Ateliers prennent le mot « atelier » dans la langue de leur fondateur
+  if (fromVersion < 73) migrateParcsCharrettes(); // le parc à charrettes devient un bâtiment
+  if (fromVersion < 74) migrateAchatsSociteCharrettes(); // la Société des charrettes achète elle-même ses carrosses et ses bœufs // les Ateliers prennent le mot « atelier » dans la langue de leur fondateur
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)

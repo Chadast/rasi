@@ -77,8 +77,6 @@ function capSpecs() {
     const d = depotById(t.depotId);
     T[t.good] = (T[t.good] || 0) + (d ? Math.max(0, t.qty - (d.stock[t.good] || 0) - incomingTo(d, t.good)) : t.qty);
   }
-  // Le parc à charrettes de la Société des charrettes (12 décembre 2026) : carrosses et bœufs à assembler
-  for (const [g, q] of Object.entries(state.sntWants || {})) if (q > 0) T[g] = (T[g] || 0) + q;
   { const f = Object.values(state.railWants || {}).reduce((t, q) => t + q, 0); if (f > 0) T.charcoal = (T.charcoal || 0) + f; } // le charbon des trains
   const zd = depotById(z.depotId);
   for (const g in T) T[g] = Math.max(0, T[g] - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0)); // moins ce que la centrale détient déjà (en entrepôt ou en route)
@@ -191,6 +189,25 @@ function centralsPrepare() {
   exportSpecs();
   villeSpecs();
   reserveSpecs();
+  sntSpecs();
+}
+// La Société des charrettes achète elle-même, à la bourse, les carrosses et les bœufs de son parc (13 décembre 2026 : une société qui
+// livre un service achète elle-même ce qui étend sa capacité). Son site d'acheteur est à l'entrepôt de son premier parc ; ses achats
+// se paient sur sa caisse à l'arrivée (centralCover). Elle ne demande que ce que sa caisse couvre en gardant un mois de salaires.
+function sntSite() {
+  const k = sntParks()[0], d = (k && depotById(k.depotId)) || capitalDepot();
+  return centralSite(-80000000, 'snt', 'snt', NATIONAL_TRANSPORT.name, d);
+}
+function sntSpecs() {
+  if (!state.snt) return;
+  const z = sntSite(), zd = depotById(z.depotId), T = state.snt;
+  z.specs = []; z.bids = {};
+  let left = Math.max(0, T.cash - TRANSPORT.driverWageMonth * NATIONAL_TRANSPORT.keepMonths * Math.max(1, T.busyCarts || 0));
+  for (const [g, q0] of Object.entries(state.sntWants || {})) {
+    let q = Math.max(0, q0 - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0));
+    const v = q * marketPrice(g); if (v > left) q = left / Math.max(1e-9, marketPrice(g)); left -= q * marketPrice(g);
+    if (q > 0.05) z.specs.push({ g, flowMonthly: q, T: q, kind: 'inputs' });
+  }
 }
 // Les demandes des centrales entrent dans les annonces de la bourse (même forme que celles d'un établissement)
 function centralDemands(bourses, used, demands) {
@@ -217,6 +234,7 @@ function centralCover() {
     const need = -e.cash;
     // Un chantier paie ses achats à l'arrivée, sur son propre financement (l'État, la caisse du district, la société) : jamais d'avance du Trésor
     const bz = k.startsWith('build:') ? centralSites().find(z => z.acct === k) : null, bp = bz && projectById(bz.project);
+    if (k === 'snt') { const T = state.snt; T.cash -= need; T.cum.parcBuys = (T.cum.parcBuys || 0) + need; plAdd(T, 'capex', need); e.cash = 0; continue; } // la Société des charrettes paie ses carrosses et ses bœufs sur sa caisse
     if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
     if (bp) { payProject(bp, need); bp.spent += need; if (!selfBuilt(bp)) noteWorksSpend(need); e.cash = 0; continue; }
     if (!(e.advance > 0)) addLog(`Le Trésor avance à la ${e.name.toLowerCase()} ce que ses achats ont dépassé de sa caisse (${fmt(need)}). L’avance se rembourse sur ses ventes.`);

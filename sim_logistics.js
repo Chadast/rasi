@@ -920,7 +920,7 @@ function transportWeek() {
       if (missing < 1) break;
     }
     if (missing < 1) continue;
-    // Puis assembler au parc : des carrosses (charronneries, ou importés par la Société) et 2 bœufs chacun, achetés par la centrale d'achat public
+    // Puis assembler au parc : des carrosses (charronneries, ou importés) et 2 bœufs chacun, que la Société achète elle-même
     // à la bourse ; dressés 8 semaines. Ce qui est déjà au parc pour cet entrepôt compte.
     const inParc = T.parc.filter(b => b.depotId === w.id).reduce((t, b) => t + b.n, 0);
     missing -= inParc; line.parc = inParc;
@@ -929,20 +929,21 @@ function transportWeek() {
     const free = sntParkFree();
     if (free < Math.min(missing, CART_PARK.slots)) sntBuildPark(w, wageKeep * Math.max(1, busy));
     line.parkFree = free;
-    if (free >= 1) { const z = capSite(), zd = z && depotById(z.depotId);
-      const has = g => z && zd ? Math.max(0, Math.min(zd.stock[g] || 0, Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
-      const take = (g, q) => { const r = capSell(g, Math.min(q, has(g))); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - r.q); return { got: r.q, paid: r.paid }; };
+    if (free >= 1) { const z = sntSite(), zd = depotById(z.depotId);
+      // Ses propres carrosses et bœufs, achetés à la bourse et déjà payés : ils sortent de son stock à leur coût d'achat (aucun paiement ici)
+      const has = g => zd ? Math.max(0, Math.min(zd.stock[g] || 0, Math.max(0, z.paid[g] || 0))) : 0;
+      const take = (g, q) => { q = Math.min(q, has(g)); const P = Math.max(1e-9, z.paid[g] || 0), cost = (z.paidCost[g] || 0) * q / P; z.paid[g] -= q; z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) - cost); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - q); return { got: q, paid: cost }; };
       const own = Math.floor(T.carriages || 0);
       const n = Math.min(missing, free, Math.floor(own + has('carriage') + 1e-9), Math.floor(has('cattle') / CART_REAL.oxPerCart + 1e-9));
       if (n >= 1) {
         const fromOwn = Math.min(n, own); T.carriages = (T.carriages || 0) - fromOwn; // les carrosses des Ateliers, déjà payés
         const a = n - fromOwn > 0 ? take('carriage', n - fromOwn) : { paid: 0 }, b = take('cattle', n * CART_REAL.oxPerCart), paid = a.paid + b.paid;
-        T.cash -= paid; T.cum.carts = (T.cum.carts || 0) + paid; plAdd(T, 'capex', paid);
+        T.cum.carts = (T.cum.carts || 0) + paid; // déjà payés à leur arrivée
         T.parc.push({ depotId: w.id, n, readyDay: state.day + CART_REAL.trainWeeks * 7, park: true });
         line.assembled = n; missing -= n;
         addLog(`${N.name} : ${fmtP(n)} charrette${n > 1 ? 's' : ''} assemblée${n > 1 ? 's' : ''} au parc pour ${w.name} (carrosses et bœufs : ${fmt(paid)}), en dressage 8 semaines.`);
       }
-      // Ce qui manque encore, la centrale d'achat public le demande à la bourse pour le parc
+      // Ce qui manque encore, la Société le demande elle-même à la bourse pour son parc (sntSpecs)
       // Les carrosses en nombre se commandent aux Ateliers et Chantiers (une commande à la fois), s'ils les livrent dans les 8 semaines ;
       // sinon la Société les achète (bourse, importation). Les bœufs ne se cherchent que pour les carrosses là ou livrés sous 4 semaines.
       const oxenCan = has('cattle') >= CART_REAL.oxPerCart || !!bestRoute('cattle', zd || capitalDepot()) || state.facilities.some(f => !f.ruin && siteGoods(f).includes('cattle'));
@@ -1021,7 +1022,7 @@ function transportHtml() {
   const parcN = (T.parc || []).reduce((t, b) => t + b.n, 0);
   const parks = sntParks(), parkP = state.projects.find(p => p.type === 'cartPark' && ['planned', 'queued', 'active'].includes(p.status));
   html += row('Parcs à charrettes', parks.length ? `${fmtP(parks.length)} (${parks.map(k => (depotById(k.depotId) || { name: '?' }).name).join(', ')}), ${fmtP(Math.max(0, sntParkFree()))} place${sntParkFree() > 1 ? 's' : ''} libre${sntParkFree() > 1 ? 's' : ''} sur ${fmtP(parks.length * CART_PARK.slots)} · personnel ${fmt(parks.length * (CART_PARK.crew.Q * WAGES.Q + CART_PARK.crew.N * WAGES.N))} / mois` : 'aucun : la Société importe ses charrettes complètes' + (parkP ? ` · un parc en chantier (${parkP.name})` : ''));
-  html += row('Au parc (dressage)', parcN ? `${fmtP(parcN)} charrette${parcN > 1 ? 's' : ''}, la première sort le ${shortDate(Math.min(...T.parc.map(b => b.readyDay)))}` : 'aucune' + ((state.sntWants && state.sntWants.carriage) ? ` · la centrale d’achat cherche ${fmtP(state.sntWants.carriage)} carrosses et ${fmtP(state.sntWants.cattle)} bœufs` : ''));
+  html += row('Au parc (dressage)', parcN ? `${fmtP(parcN)} charrette${parcN > 1 ? 's' : ''}, la première sort le ${shortDate(Math.min(...T.parc.map(b => b.readyDay)))}` : 'aucune' + ((state.sntWants && state.sntWants.carriage) ? ` · elle cherche à la bourse ${fmtP(state.sntWants.carriage)} carrosses et ${fmtP(state.sntWants.cattle)} bœufs` : ''));
   const sea = state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
   html += row('Charrettes en mer', sea.length ? `${fmt(sea.reduce((t, x) => t + x.qty, 0))} (${sea.length} commande${sea.length > 1 ? 's' : ''}, la première arrive le ${shortDate(Math.min(...sea.map(x => x.arriveDay)))})` : 'aucune');
   html += row('Dividendes versés', fmt(T.dividends || 0));

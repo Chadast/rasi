@@ -179,6 +179,11 @@ const sellerOnHand = (ent, g) => Math.min(Math.max(0, ent.unsold[g] || 0), selle
 // Le transport terrestre du stock de la Société (son dépôt) jusqu'au dépôt de l'acheteur public : sans lui, la parité import +5 % ne couvre jamais l'offre rendue
 const publicHaul = (f, g) => { const d = depotById(f.depotId); return d ? landCost(g, sndStockDepot(), d) : 0; };
 function bidBound(f, g) {
+  // La Société des charrettes (13 décembre 2026) : au plus le prix que la Société de distribution demande pour ce qu'elle a importé, rendu chez elle
+  // (ses bœufs importés par la terre lui coûtent plus que la parité import) ; sinon comme un acheteur public
+  if (f.acct && f.kind === 'snt') { const base = importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g), d = depotById(f.depotId);
+    const asks = sndOfferSpecs().filter(s => s.g === g && s.free > 0.01).map(s => askPrice(s.z, g) + (d ? landCost(g, depotById(s.z.depotId), d) : 0));
+    return Math.max(base, ...asks); }
   if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)
   if (f.atelier) return importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g); // un Atelier (13 décembre 2026) : au plus le prix de la Société rendu chez lui, qu'il répercute dans ses prix
   const p = marketPrice(g);
@@ -207,6 +212,7 @@ function bidBoundBase(f, g, p, def, S) {
 function bidPrice(f, g) {
   if (fixedBid(f)) return (f.bids && f.bids[g]) || marketPrice(g);
   const b = bidBound(f, g), cur = f.bid && f.bid[g];
+  if (f.kind === 'snt') return b; // la Société des charrettes paie tout de suite sa borne : ses entrepôts attendent des charrettes
   if (cur > 0) return Math.min(cur, b);
   if (f.kind === 'build' || f.atelier) return b; // un chantier (et un Atelier) ouvre à sa borne : il veut ses matériaux tout de suite, pas après des semaines de +1 %
   return f.acct ? Math.min(marketPrice(g) * BOURSE.publicBidFactor, b) : b;
