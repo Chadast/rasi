@@ -295,9 +295,44 @@ const MACHINE_TECHS = ['logWinches', 'lightRail', 'frameSaw', 'metalKilns', 'ret
   'farmTools', 'threshing', 'palmMech', 'screwPress', 'clarifying', 'millPrep', 'millPress', 'fruitStripper', 'fruitDigester', 'settlingTanks',
   'millIntegrated', 'millComplex', 'soapKettles', 'soapSemi', 'soapMech', 'soapIndustry', 'sailCanoe', 'seaCanoes', 'meatHoists', 'meatLine'];
 const equipGood = k => MACHINE_TECHS.includes(k) ? 'machines' : 'tools';
+// La grille des machines (13 décembre 2026, validée par l'auteur) : une machine par niveau, fabriquée par les Ateliers ; sa recette dépend de
+// sa classe (matières, semaines de Q, N et T, poids, pièce la plus lourde) ; son coût se calcule sur sa fabrication, plus sur le gain
+const MACHINE_CLASSES = {
+  light:  { name: 'attelage léger', iron: 0.3, sawnWood: 0.5, rawWood: 0, tools: 2, Q: 3, N: 0, T: 0, weight: 0.8, piece: 0.2 },
+  lift:   { name: 'levage', iron: 0.6, sawnWood: 1, rawWood: 0, tools: 2, Q: 4, N: 0, T: 0, weight: 1.6, piece: 0.4 },
+  press:  { name: 'presse et cuves', iron: 1.5, sawnWood: 1, rawWood: 0, tools: 3, Q: 8, N: 0, T: 0, weight: 2.5, piece: 0.8 },
+  manege: { name: 'manège', iron: 1, sawnWood: 2, rawWood: 0, tools: 4, Q: 8, N: 4, T: 0, weight: 3, piece: 0.8 },
+  track:  { name: 'voie et wagonnets', iron: 2.5, sawnWood: 1, rawWood: 0, tools: 3, Q: 4, N: 6, T: 0, weight: 3.5, piece: 0.3 },
+  heavy:  { name: 'grosse mécanique', iron: 3, sawnWood: 2, rawWood: 0, tools: 5, Q: 16, N: 8, T: 0, weight: 5, piece: 1.5 },
+  steam:  { name: 'vapeur', iron: 8, sawnWood: 3, rawWood: 0, tools: 10, Q: 40, N: 0, T: 4, weight: 11, piece: 4 },
+  boat:   { name: 'bateau', iron: 0.05, sawnWood: 0.5, rawWood: 3, tools: 1, Q: 3, N: 4, T: 0, weight: 3.5, piece: 3.5, bySea: true },
+};
+const MACHINES = {
+  logWinches: ['treuil de débardage', 'lift'], lightRail: ['voie légère et wagonnets', 'track'], frameSaw: ['scie à cadre', 'heavy'],
+  metalKilns: ['four métallique démontable', 'heavy'], retorts: ['cornue de carbonisation', 'heavy'], winches: ['treuil et plan incliné', 'lift'],
+  quarryRails: ['rails et wagonnets de carrière', 'track'], quarryCranes: ['chèvre et grue à bras', 'lift'], clayRails: ['rails et wagonnets d’argilière', 'track'],
+  clayMill: ['broyeur à manège', 'manege', 1.5], pugMill: ['malaxeur à manège', 'manege'], brickPress: ['presse à briques', 'press'],
+  mineRails: ['rails et wagonnets de mine', 'track'], mineDrainage: ['pompes d’exhaure à manège', 'manege'], bellows: ['soufflets à double effet', 'lift'],
+  mannerBlast: ['soufflerie à manège', 'manege'], tiltHammer: ['marteau à bascule', 'manege'], hotBlast: ['appareil à vent chauffé', 'heavy'],
+  tiltForge: ['martinet à manège', 'manege'], footGrinding: ['meules à pédale', 'light'], plough: ['charrues attelées', 'light'],
+  farmTools: ['herse, semoir et sarcleuse', 'light'], threshing: ['manège de battage', 'manege'], palmMech: ['voie de collecte et chariots', 'track'],
+  screwPress: ['pressoir à vis', 'press'], clarifying: ['cuves de clarification', 'press'], millPrep: ['cuves et pilons de préparation', 'press'],
+  millPress: ['presse hydraulique', 'heavy', 2.5], fruitStripper: ['égrappoir à manège', 'manege'], fruitDigester: ['malaxeur-digesteur', 'press'],
+  settlingTanks: ['décanteurs', 'press'], millIntegrated: ['machine à vapeur d’huilerie', 'steam'], millComplex: ['usine à vapeur agro-industrielle', 'steam'],
+  soapKettles: ['chaudrons de cuisson', 'press'], soapSemi: ['cuves et mélangeurs à manège', 'heavy'], soapMech: ['machine à vapeur de savonnerie', 'steam', 3],
+  soapIndustry: ['savonnerie à vapeur', 'steam', 3], sailCanoe: ['pirogue à voile', 'boat'], seaCanoes: ['grande pirogue de mer', 'boat', 5, 1.5],
+  meatHoists: ['palans et rails de découpe', 'lift'], meatLine: ['chaîne d’abattage', 'heavy'],
+};
+// La machine d'une amélioration : nom, recette (×1,5 pour la grande pirogue), pièce la plus lourde
+function machineOf(k) {
+  const m = MACHINES[k]; if (!m) return null;
+  const C = MACHINE_CLASSES[m[1]], f = m[3] || 1, mat = {};
+  for (const g of ['iron', 'sawnWood', 'rawWood', 'tools']) if (C[g] > 0) mat[g] = C[g] * f;
+  return { name: m[0], cls: m[1], materials: mat, Q: (C.Q + C.T) * f, N: C.N * f, T: C.T * f, weight: C.weight * f, piece: m[2] || C.piece, bySea: !!C.bySea };
+}
 // Livrabilité : la pièce la plus lourde de certaines machines (t) ; une charrette porte 0,75 t hors piste, 1,5 t sur piste, 2,25 t sur route ;
 // au-delà, il faut une gare, un port fluvial ou un port de mer dans la case
-const HEAVY_PIECE_T = { retorts: 1.5, clayMill: 1.5, millPress: 2.5, millIntegrated: 4, millComplex: 4, soapMech: 3, soapIndustry: 3 };
+const HEAVY_PIECE_T = { retorts: 1.5, clayMill: 1.5, millPress: 2.5, millIntegrated: 4, millComplex: 4, soapMech: 3, soapIndustry: 3 }; // remplacé par machineOf(k).piece (13 décembre 2026)
 
 // ---------- Arbres de recherche (lot R7) ----------
 // Un arbre est une filière de procédés dont les stades se font dans l'ordre (arbres actifs seulement : ceux de l'archive ChatGPT

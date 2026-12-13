@@ -101,7 +101,13 @@ function chantierSpecs() {
     for (const m in p.materials) {
       if (!(p.materials[m] > 0) || !GOODS[m] || GOODS[m].well || GOODS[m].fleet) continue;
       // Les machines : un appel d'offres du chantier aux Ateliers et Chantiers (contrat de machinerie), jamais la bourse ni l'importation
-      if (m === 'machines') { const left = Math.ceil(chantierWant(p, m) - ownedBy(z, m) - (state.orders || []).filter(o => o.client === 'proj:' + p.id && o.status === 'open').reduce((t, o) => t + o.qty - o.done, 0) - 1e-6); if (left >= 1 && ateliers().length) placeOrder('proj:' + p.id, 'machines', left, 8); continue; }
+      if (m === 'machines') { // une commande par machine (amélioration), pour ce qui n'est ni livré ni commandé
+        if (!ateliers().length) continue;
+        for (const [k, n] of Object.entries(projectMachines(p))) {
+          const done = (state.orders || []).filter(o => o.client === 'proj:' + p.id && o.product === 'm:' + k).reduce((t, o) => t + (o.status === 'open' ? o.qty : o.done), 0);
+          if (n - done >= 1) placeOrder('proj:' + p.id, 'm:' + k, n - done, 8);
+        }
+        continue; }
       const q = Math.max(0, chantierWant(p, m) - ownedBy(z, m) - contractIncoming(z, m)); // ce que le chantier possède (pas tout le stock du dépôt, qu'il partage avec d'autres) et ce qui arrive pour lui
       if (q > 0.001) T[m] = Math.max(q, 0.06); // lot V4-B6 : le dernier reste d'un matériau (moins de 0,05) se demande quand même : sinon le chantier restait à 99,8 % pendant des mois
     }

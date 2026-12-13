@@ -263,7 +263,9 @@ function researchWeek() {
     if (!x || x.closed || !adoptableTechs(f).length || !canAdopt(f)) continue;
     for (const k of adoptableTechs(f)) {
       const c = modernCost(f, k);
-      if (techGainMonth(k, marketPrice) * (f.level || 1) * 12 > c && x.cash > c + (x.wagesMonth || 0)) { if (!startModernization(f, k)) break; }
+      // Le bond technologique d'un conglomérat (13 décembre 2026) : Irin accepte 3 ans de remboursement, Visiwani 2, Bahari 1 (comme une société)
+      const months = x.profile ? { productivity: 36, workers: 24, margin: 12 }[x.profile] : 12;
+      if (techGainMonth(k, marketPrice) * (f.level || 1) * months > c && x.cash > c + (x.wagesMonth || 0)) { if (!startModernization(f, k)) break; }
     }
   }
   updateStandards();
@@ -316,7 +318,8 @@ const techEquipCalc = k => { const T = TECHS[k], raw = techGainMonth(k) * 3 / GO
 function modernSpec(f, k) {
   const tpl = PROJECTS[facilityTemplate(f.type)], lvl = f.level || 1, materials = {}, labor = {};
   for (const [g, q] of Object.entries(tpl.baseMaterials || tpl.materials)) { const n = Math.ceil(q * RESEARCH.modernMatShare - 1e-9); if (n > 0) materials[g] = n; }
-  if (equipOf(k) > 0) materials[equipGood(k)] = (materials[equipGood(k)] || 0) + equipOf(k) * lvl;
+  if (machineOf(k)) materials.machines = (materials.machines || 0) + lvl; // une machine par niveau (13 décembre 2026)
+  else if (equipOf(k) > 0) materials.tools = (materials.tools || 0) + equipOf(k) * lvl;
   for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) materials[g] = (materials[g] || 0) + n * lvl;
   for (const [q, n] of Object.entries(RESEARCH.modernCrew)) labor[q] = { monthMen: n * RESEARCH.modernWeeks / WEEKS_PER_MONTH, max: n };
   return { materials, labor };
@@ -330,17 +333,26 @@ function cellHeavyCap(c) {
 }
 // Livrabilité de tout chantier (12 décembre 2026) : la pièce la plus lourde des machines qu'il attend (site neuf au standard du pays,
 // agrandissement d'un site et ses améliorations, modernisation) doit pouvoir arriver dans sa case
+// Les machines qu'un chantier attend, par amélioration : une par niveau (modernisation), une par amélioration adoptée (agrandissement),
+// une par amélioration standard (site neuf)
+function projectMachines(p) {
+  const f = p.facilityId ? facilityById(p.facilityId) : null, tpl = PROJECTS[p.type], type = f ? f.type : tpl && tpl.effect && tpl.effect.facility, out = {};
+  if (p.techKey) { if (machineOf(p.techKey)) out[p.techKey] = f ? f.level || 1 : 1; }
+  else for (const k of f ? Object.keys(f.techs || {}) : type ? standardTechs(type) : []) if (machineOf(k)) out[k] = 1;
+  return out;
+}
+// Ce qu'une machine peut recevoir dans une case : un bateau arrive par la mer sur une case de côte
+const machineDeliverable = (k, c) => { const m = machineOf(k); return !m || m.piece <= cellHeavyCap(c) + 1e-9 || (m.bySea && isCoast(c)); };
 function projectDeliveryError(p) {
   if (!(p.materials && p.materials.machines > 0)) return null;
-  const f = p.facilityId ? facilityById(p.facilityId) : null, tpl = PROJECTS[p.type], type = f ? f.type : tpl && tpl.effect && tpl.effect.facility;
-  const keys = p.techKey ? [p.techKey] : f ? Object.keys(f.techs || {}) : type ? standardTechs(type) : [];
-  const k = keys.filter(x => HEAVY_PIECE_T[x]).sort((a, b) => HEAVY_PIECE_T[b] - HEAVY_PIECE_T[a])[0], c = cellAt(p.x, p.y);
-  if (!k || !c || HEAVY_PIECE_T[k] <= cellHeavyCap(c) + 1e-9) return null;
-  return `L’équipement de « ${TECHS[k].name} » a une pièce de ${fmt(HEAVY_PIECE_T[k])} t : ${cellName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut une route empierrée${HEAVY_PIECE_T[k] > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
+  const c = cellAt(p.x, p.y), k = c && Object.keys(projectMachines(p)).filter(x => !machineDeliverable(x, c)).sort((a, b) => machineOf(b).piece - machineOf(a).piece)[0];
+  if (!k) return null;
+  const t = machineOf(k).piece;
+  return `${machineOf(k).name[0].toUpperCase() + machineOf(k).name.slice(1)} (« ${TECHS[k].name} ») a une pièce de ${fmt(t)} t : ${cellName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut ${t > CART_SURFACE.track.load ? 'une route empierrée' : 'une piste'}${t > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
 }
 function deliveryError(f, k) {
-  const t = HEAVY_PIECE_T[k], c = cellOf(f);
-  if (!t || !c || t <= cellHeavyCap(c) + 1e-9) return null;
+  const c = cellOf(f), t = machineOf(k) && machineOf(k).piece;
+  if (!t || !c || machineDeliverable(k, c)) return null;
   return `L’équipement de « ${TECHS[k].name} » a une pièce de ${fmt(t)} t : ${cellName(c)} ne peut pas la recevoir (une charrette y porte ${fmt(cellHeavyCap(c))} t). Il faut une route empierrée${t > CART_SURFACE.paved.load ? ', une gare, un port fluvial ou un port de mer' : ''}.`;
 }
 function startModernization(f, k) {
@@ -421,7 +433,7 @@ function applyStandards() {
     if (!tpl.baseMaterials) tpl.baseMaterials = { ...tpl.materials };
     const m = { ...tpl.baseMaterials };
     for (const k of standardTechs(t)) {
-      if (equipOf(k) > 0) m[equipGood(k)] = (m[equipGood(k)] || 0) + equipOf(k);
+      if (machineOf(k)) m.machines = (m.machines || 0) + 1; else if (equipOf(k) > 0) m.tools = (m.tools || 0) + equipOf(k);
       for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) m[g] = (m[g] || 0) + n;
     }
     tpl.materials = m;

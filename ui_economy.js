@@ -294,7 +294,7 @@ function ateliersHtml() {
   h += ateliers().map(a => `<tr><td>${a.name}</td><td>${a.origin} : ${PROF[a.profile]}</td><td>${fmt(a.level)}</td><td class="${a.cash < 0 ? 'warn' : ''}">${fmt(a.cash)}</td><td>${fmt(atelierBacklogWeeks(a))} sem.</td><td>${fmtP(a.staffQ || 0)} / ${fmtP(a.staffN || 0)}</td></tr>`).join('') + '</table>';
   const open = (state.orders || []).filter(o => o.status === 'open' || state.day - (o.doneDay || 0) < 60).slice(-8);
   if (open.length) h += '<table class="grid"><tr><th>Client</th><th>Commande</th><th>Atelier</th><th>Prix</th><th>Livré</th><th>Date promise</th></tr>'
-    + open.map(o => `<tr><td>${orderClientName(o.client)}</td><td>${fmtP(o.qty)} ${ATELIERS.products[o.product].name}${o.qty > 1 ? 's' : ''}</td><td>${(ateliers().find(a => a.id === o.atelier) || {}).name || ''}</td><td>${fmt(o.price)}</td><td>${fmtP(o.done)} / ${fmtP(o.qty)}</td><td class="${o.lateWeeks ? 'warn' : ''}">${shortDate(o.dueDay)}${o.lateWeeks ? ` · ${fmt(o.lateWeeks)} sem. de retard` : ''}</td></tr>`).join('') + '</table>';
+    + open.map(o => `<tr><td>${orderClientName(o.client)}</td><td>${prodLabel(o.product, o.qty)}</td><td>${(ateliers().find(a => a.id === o.atelier) || {}).name || ''}</td><td>${fmt(o.price)}</td><td>${fmtP(o.done)} / ${fmtP(o.qty)}</td><td class="${o.lateWeeks ? 'warn' : ''}">${shortDate(o.dueDay)}${o.lateWeeks ? ` · ${fmt(o.lateWeeks)} sem. de retard` : ''}</td></tr>`).join('') + '</table>';
   return h;
 }
 function industrySummary() {
