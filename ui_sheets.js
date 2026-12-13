@@ -105,6 +105,7 @@ function orderSheetHtml(p) {
   if (!single) html += `<p>${button('order-add', 'Ajouter une case', `data-id="${p.id}"`)} <small>pour choisir une autre case sur la carte ; les cases retenues y sont marquées</small></p>`;
   const off = own ? null : offProgramImpact(tot.cost); // objectifs annuels : une commande hors programme
   const bad = lines.every(l => orderCap(p.type, cellAt(l.x, l.y)).max < 1);
+  html += machinesLine(p);
   html += `<h4 class="order-h">Totaux</h4><table>${row('Chantiers', fmt(tot.n))}${row('Coût prévu', `<b>${fmt(tot.cost)}</b>`)}`
     + `${row('Matériaux (sans les camps)', Object.keys(tot.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.materials[m])}`).join(', ') || '—')}`
     + `${Object.keys(tot.camp).length ? row('Matériel des camps (en plus)', Object.keys(tot.camp).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.camp[m])}`).join(', ')) : ''}</table>`;
@@ -129,6 +130,17 @@ function lotsHtml(p) {
   if (!rows) return h + note('Plus rien à demander : tout est reçu ou consommé.');
   h += `<table class="grid"><tr><th></th><th>Besoin</th><th>En stock</th><th>En livraison</th><th>Manque</th><th>Dépôt, autres</th><th>État</th></tr>${rows}</table>`;
   return h + note(`Le chantier demande lui-même à la bourse de quoi couvrir ses ${fmt(LOGISTICS.lotCoverWeeks)} prochaines semaines de travaux. Il paie à l’arrivée, sur son financement, et ce qui est arrivé est à lui jusqu’à ce qu’il le consomme ; le transport jusqu’au chantier est à sa charge.`);
+}
+// Les machines d'un chantier (13 décembre 2026) : les commandes passées, sinon le devis des Ateliers
+function machinesLine(p) {
+  if (!(p.materials && p.materials.machines > 0) || typeof projectMachines !== 'function' || !ateliers().length) return '';
+  const os = (state.orders || []).filter(o => o.client === 'proj:' + p.id && o.status === 'open');
+  const q = projectMachineQuote(p);
+  const parts = [];
+  if (os.length) parts.push(`commandées : ${os.map(o => `${prodLabel(o.product, o.qty)} chez ${(ateliers().find(a => a.id === o.atelier) || {}).name || ''}, promis${o.qty > 1 ? 'es' : 'e'} le ${shortDate(o.dueDay)}`).join(' ; ')}`);
+  if (q && q.who.length) parts.push(`devis des Ateliers pour le reste : ${fmt(q.price)}, livrées le ${shortDate(q.due)} (${q.who.join(', ')})`);
+  else if (!q) parts.push('aucun Atelier ne prend la commande aujourd’hui (carnets de plus de 6 mois)');
+  return parts.length ? `<p><small><b>Machines</b> : ${parts.join(' · ')}.</small></p>` : '';
 }
 function projectSheetHtml(p) {
   if (p.type === 'road') return roadSheetHtml(p);
@@ -170,6 +182,7 @@ function projectSheetHtml(p) {
   if (byCommission) html += note('Les navires de la commission apportent les matériaux de ce bâtiment : débarqués sur le quai (en concurrence avec le commerce) et portés directement sur le chantier, sans rien payer.');
   html += note('Les matériaux viennent de la bourse (voir plus bas) ; la commission apporte seulement ceux de ses bâtiments.');
   if (p.status === 'active') html += lotsHtml(p);
+  html += machinesLine(p);
   html += '</div>';
 
   // Ouvriers et logement

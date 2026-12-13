@@ -722,6 +722,37 @@ const atelierMatPrice = (a, g) => (atelierSite(a).lastPaid || {})[g] || marketPr
 // Le prix d'une unité : ses matières, son travail, et ses salaires fixes (ouvriers gardés sans travail) : a.overhead, la part de salaires payés
 // au-delà du travail fait, mesurée chaque mois (13 décembre 2026 : un Atelier qui ne vit pas à ce prix monte ses prix)
 const atelierUnitCost = (a, k) => { const P = prodDef(k); return Object.entries(P.materials).reduce((t, [g, q]) => t + q * atelierMatPrice(a, g), 0) + (P.Q * WAGES.Q + P.N * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity * (1 + (a.overhead || 0)); };
+// La marge d'un Atelier : celle de son profil ; Bahari la monte de 10 points par mois de carnet au-delà du premier (la rareté se paie)
+const atelierMargin = a => a.margin + (a.profile === 'margin' ? ATELIERS.scarcityMargin * Math.max(0, atelierBacklogWeeks(a) / WEEKS_PER_MONTH - 1) : 0);
+// Les heures supplémentaires d'Irin : +25 % de capacité quand son carnet dépasse 3 mois
+const atelierOvertime = a => a.profile === 'productivity' && atelierBacklogWeeks(a) > ATELIERS.overtime.weeks ? ATELIERS.overtime.share : 0;
+// Le devis des Ateliers pour une commande (sans la passer) : le moins cher qui tient le délai, sinon le plus rapide ; null si personne ne répond
+function atelierQuote(product, qty, wantWeeks = 8) {
+  const able = ateliers().filter(a => canMake(a, product) && atelierBacklogWeeks(a) <= ATELIERS.maxBacklogWeeks);
+  if (!able.length) return null;
+  const bids = able.map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + atelierMargin(a)), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + qty * prodDef(product).Q / Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity) + (a.slip || 0)) * 7 }));
+  return bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price - y.price)[0] || bids.sort((x, y) => x.due - y.due)[0];
+}
+// Le devis de toutes les machines d'un chantier : le prix total et la dernière date de livraison (null si une machine ne trouve personne)
+function projectMachineQuote(p) {
+  let price = 0, due = state.day, who = new Set();
+  for (const [k, n] of Object.entries(projectMachines(p))) {
+    const left = n - (state.orders || []).filter(o => o.client === 'proj:' + p.id && o.product === 'm:' + k).reduce((t, o) => t + (o.status === 'open' ? o.qty : o.done), 0);
+    if (left < 1) continue;
+    const q = atelierQuote('m:' + k, left); if (!q) return null;
+    price += q.price; due = Math.max(due, q.due); who.add(q.a.name);
+  }
+  return { price, due, who: [...who] };
+}
+// L'ordre public de priorité (ministère de l'Industrie) : une commande de la classe choisie passe d'abord
+function orderPriorityRank(o) {
+  const k = state.atelierPriority || 0;
+  if (!k) return 0;
+  const p = orderProject(o.client), ty = p && (p.facilityId ? (facilityById(p.facilityId) || {}).type : PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility);
+  const hit = k === 1 ? !!(p && !p.private && !p.district) : k === 2 ? !!(ty && FOOD_SITES.includes(ty)) : ['stf', 'snt'].includes(o.client) || String(o.client).startsWith('rail:');
+  return hit ? 0 : 1;
+}
+const orderQueue = a => state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => orderPriorityRank(x) - orderPriorityRank(y) || x.dueDay - y.dueDay);
 // Les semaines d'attente des matières d'une première unité : déjà là, 2 semaines si le pays en produit ou si la Société en a, sinon le délai de l'importation
 function atelierMatWait(a, k) {
   const z = atelierSite(a), d = depotById(z.depotId) || portDepot();
@@ -746,12 +777,12 @@ function placeOrder(client, product, qty, wantWeeks) {
   ateliersInit();
   const C = orderClient(client), Pj = orderProject(client);
   if ((!C && !Pj) || !(qty >= 1)) return null;
-  const able = ateliers().filter(a => canMake(a, product));
+  const able = ateliers().filter(a => canMake(a, product) && atelierBacklogWeeks(a) <= ATELIERS.maxBacklogWeeks); // carnet de plus de 6 mois : il ne répond plus
   for (const a of ateliers()) if (!canMake(a, product)) a.lostLoc[product] = (a.lostLoc[product] || 0) + 1; // un marché perdu faute d'être au bon endroit
   if (!able.length) return null;
   // La date promise (13 décembre 2026) : l'attente des matières, le carnet devant elle, le travail sur un seul hall, et le retard moyen de ses
   // dernières livraisons (a.slip, appris : un Atelier qui promet trop tôt allonge ses dates)
-  const bids = able.map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + a.margin), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + qty * prodDef(product).Q / Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity) + (a.slip || 0)) * 7 }));
+  const bids = able.map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + atelierMargin(a)), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + qty * prodDef(product).Q / Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity) + (a.slip || 0)) * 7 }));
   const inTime = bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price - y.price);
   const win = inTime[0] || bids.sort((x, y) => x.due - y.due)[0];
   const dep = win.price * ATELIERS.deposit[0];
@@ -794,7 +825,7 @@ function ateliersWeek() {
     const z = atelierSite(a), d0 = depotById(a.depotId);
     if (d0 && z.depotId !== d0.id) { z.depotId = d0.id; z.x = d0.x; z.y = d0.y; }
     const need = {}; let room = atelierCapQ(a) * 4;
-    for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay)) { const P = prodDef(o.product), n = Math.max(0, Math.min(o.qty - o.done - (o.started ? 1 : 0), Math.floor(room / P.Q))); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) need[g] = (need[g] || 0) + n * q; }
+    for (const o of orderQueue(a)) { const P = prodDef(o.product), n = Math.max(0, Math.min(o.qty - o.done - (o.started ? 1 : 0), Math.floor(room / P.Q))); room -= n * P.Q; for (const [g, q] of Object.entries(P.materials)) need[g] = (need[g] || 0) + n * q; }
     a.needMonth = a.needMonth || {}; for (const [g, q] of Object.entries(need)) a.needMonth[g] = (a.needMonth[g] || 0) + q / 4; // ce que son carnet demande, semaine après semaine
     const onWay = g => sumQty(state.transports, t => t.atelierMat === a.id && t.good === g) + sumQty(state.inTransit, t => t.atelierMat === a.id && t.good === g);
     for (const id of a.plants || []) { const f = facilityById(id); if (!f || f.ruin) continue; const g = FACILITIES[f.type].output; if (!(need[g] > 0)) continue;
@@ -817,9 +848,10 @@ function ateliersWeek() {
     }
   }
   for (const a of ateliers()) {
-    let budget = atelierCapQ(a), usedQ = 0, usedN = 0;
-    const hallQ = ATELIERS.levelQ * a.productivity;
-    for (const o of state.orders.filter(x => x.atelier === a.id && x.status === 'open').sort((x, y) => x.dueDay - y.dueDay).slice(0, 2 * atelierHalls(a))) {
+    const ot = atelierOvertime(a);
+    let budget = atelierCapQ(a) * (1 + ot), usedQ = 0, usedN = 0;
+    const hallQ = ATELIERS.levelQ * a.productivity * (1 + ot);
+    for (const o of orderQueue(a).slice(0, 2 * atelierHalls(a))) {
       const P = prodDef(o.product); let orderQ = hallQ; // une commande n'occupe jamais plus d'un hall
       const z = atelierSite(a), hasA = g => Math.max(0, z.paid[g] || 0) + Math.max(0, z.out[g] || 0);
       // Une unité commencée avance chaque semaine (les grosses machines prennent plusieurs semaines) ; ses matières s'achètent au démarrage
@@ -860,8 +892,10 @@ function ateliersWeek() {
     // Ceux qui n'ont pas de travail cette semaine sont payés à moitié chez Visiwani (chômage partiel), à plein chez Irin (ses Q gardés)
     const idleQ = Math.max(0, a.staffQ - needQ), idleN = Math.max(0, a.staffN - needN), idlePay = a.profile === 'workers' ? ATELIERS.shortTimePay : 1;
     const wages = ((needQ + idleQ * idlePay) * WAGES.Q + (needN + idleN * idlePay) * WAGES.N) * a.wage / WEEKS_PER_MONTH;
+    const overQ = Math.max(0, usedQ - atelierCapQ(a)), overPay = overQ / a.productivity * WAGES.Q * a.wage / WEEKS_PER_MONTH * (ATELIERS.overtime.pay - 1); // les heures supplémentaires : la part au-delà de la capacité, payée 1,5 fois
+    if (overPay > 0) { a.cash -= overPay; a.cum.wages += overPay; toHH('wages', overPay); }
     a.cash -= wages; a.cum.wages += wages; toHH('wages', wages);
-    a.usedQ = usedQ;
+    a.usedQ = usedQ; a.overtime = ot;
     a.ovPaid = (a.ovPaid || 0) + wages; a.ovWork = (a.ovWork || 0) + (usedQ * WAGES.Q + usedN * WAGES.N) * a.wage / WEEKS_PER_MONTH / a.productivity;
     // La direction, chaque mois : un niveau de plus quand le carnet dépasse 3 mois et que la caisse le permet (le chantier est payé aux
     // gens du bâtiment en attendant les sociétés de BTP)
@@ -873,7 +907,7 @@ function ateliersWeek() {
       a.ovPaid = 0; a.ovWork = 0;
       atelierDirection(a, wages);
       // Capacité : l'Atelier bâtit son hall comme tout le monde : un chantier à sa charge (matériaux à la bourse, ouvriers du corps)
-      if (!a.building && atelierBacklogWeeks(a) > ATELIERS.backlogWeeksToGrow && a.level < ATELIERS.maxLevel && a.cash > ATELIERS.levelCost + wages * WEEKS_PER_MONTH * 3) {
+      if (!a.building && atelierBacklogWeeks(a) > (ATELIERS.growWeeks[a.profile] ?? ATELIERS.backlogWeeksToGrow) && a.level < ATELIERS.maxLevel && a.cash > ATELIERS.levelCost + wages * WEEKS_PER_MONTH * 3) {
         const d = depotById(a.depotId) || portDepot();
         const p = newProjectRecord({ type: 'atelierLevel', name: `${a.name} : hall ${a.level + 1}`, ministry: 'industry', x: d.x, y: d.y, materials: { ...ATELIERS.build.materials }, labor: JSON.parse(JSON.stringify(ATELIERS.build.labor)) });
         p.private = true; p.firmId = a.firmId;

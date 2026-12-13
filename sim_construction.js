@@ -360,6 +360,12 @@ function launchProject(p, promote = false) {
   const tplL = PROJECTS[p.type];
   placeStone(p); // briques pour un bâtiment, calcaire pour une infrastructure
   { const e = projectDeliveryError(p); if (e) { const c = cellAt(p.x, p.y), M = Object.keys(projectMachines(p)).map(machineOf).filter(Boolean); noteDeliveryNeed(c, Math.max(0, ...M.map(m => m.piece)), p.name); return e; } } // livrabilité des machines lourdes (12 décembre 2026) ; le besoin remonte aux Transports (13 décembre)
+  // Les districts et le privé ne lancent pas un chantier dont les machines n'arriveraient pas avant 6 mois (13 décembre 2026, décision de l'auteur)
+  if ((p.private || p.district) && !(p.status === 'queued' || p.status === 'active') && p.materials && p.materials.machines > 0 && typeof projectMachineQuote === 'function' && ateliers().length) {
+    const q = projectMachineQuote(p);
+    if (!q) return 'Aucun Atelier ne prend la commande de ses machines (carnets de plus de 6 mois) : le chantier attend.';
+    if (q.due > state.day + ATELIERS.autoMaxWeeks * 7) return `Les Ateliers ne livreraient ses machines que le ${shortDate(q.due)} : le chantier attend.`;
+  }
   if (!selfBuilt(p) && p.type !== 'segment' && p.ministry) {
     if (!ministryActive(p.ministry) && !(tplL && hqType(p.ministry) === p.type)) return `Le ministère ${bureauName(p.ministry)} n’existe pas encore : bâtir d’abord ${PROJECTS[hqType(p.ministry)].name.toLowerCase()}.`;
   }

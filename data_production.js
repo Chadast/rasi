@@ -18,7 +18,7 @@ const GOODS = {
   consumerGoods: { name: 'Biens de consommation', unit: 'caisses', tons: 0.05, importPrice: 20 }, // vêtements, savon, divers
   // Lot R5 : le poisson, la viande et le lait ne s'importent ni ne s'exportent (pas de froid en 1860) : localOnly (le plafond de leur prix
   // est leur prix de référence) et noTrade (jamais dans les contrats, accords, offres ni études de marché)
-  fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2, localOnly: true, noTrade: true }, // au kilo ; ≈ 2 000 la tonne
+  fish:      { name: 'Poisson',            unit: 'kg',         tons: 0.001, importPrice: 2, localOnly: true, noTrade: true }, // au kilo ; 13 décembre 2026 : poisson périssable et prix de 1,18 (décisions du 10 décembre) reportés à l'ajustement global des prix et des demandes : essayés, ils font faire faillite aux pêcheries et ramènent les famines dans la partie de test
   palmOil:   { name: 'Huile de palme',     unit: 't',          tons: 1,    importPrice: 1700 }, // lot R5 : l'huile s'échange comme les autres biens (et se mange : HOUSEHOLDS.oilShare) ; seuls les périssables ne s'échangent pas
   // Phase 2 : énergie et nouvelles chaînes. localOnly : ne voyage pas par mer (trop pondéreux ou trop fragile pour son prix) ;
   // importPrice sert alors de prix de référence intérieur. Briques : prix de référence 30 les 1 000 (cahier des charges).
@@ -30,8 +30,8 @@ const GOODS = {
   // Lot R5 : élevage et huilerie. Le bétail sur pied s'échange depuis le lot R5b (liveTrade) ; le lait se perd après
   // une semaine, les noix de palme aussi (perishable : ce qui reste en stock d'une semaine à l'autre est perdu) ; la viande vaut 3,5 le kg
   cattle:    { name: 'Bétail sur pied',    unit: 'têtes',      tons: 0.3,   importPrice: 380, liveTrade: true }, // lot R5b : les bœufs voyagent avec leurs vivres (CATTLE_TRIP, liveTrade) ; 13 décembre 2026 : ils s'importent comme les autres biens (la Société importe ce que la bourse ne trouve pas)
-  milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.35, localOnly: true, noTrade: true, perishable: true },
-  meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true },
+  milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.35, localOnly: true, noTrade: true, perishable: true }, // 13 décembre 2026 : le lait à 0,67 (couvrir la ration) attend l'ajustement global des prix
+  meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true }, // 13 décembre 2026 : viande périssable et à 3,66 reportées avec le poisson à l'ajustement global des prix et des demandes
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.01,  importPrice: 15, localOnly: true, fp: true },
   palmFruit: { name: 'Noix de palme',      unit: 't',          tons: 1,     importPrice: 222, localOnly: true, noTrade: true, perishable: true, fp: true }, // premier rang : la palmeraie est rentable (0,55 t par cueilleur, 122 %) ; l'huilerie, de deuxième rang, est limite rentable même à ce plafond (110 %)
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
@@ -172,7 +172,7 @@ const CONSTRUCTION_DEMAND = {
   coverHigh: 1.25,              // au-delà de 125 % : surcapacité, les entreprises publiques n'agrandissent plus
   orderMonths: 3,               // commande spéciale proposée : trois mois du manque, moins le stock du pays et ce qui est en mer
   hybridBuildShare: 0.5,        // part de la construction dans l'indice d'un bien hybride au départ (deux parts égales)
-  recalYears: 5,                // parts recalibrées tous les 5 ans (1865, 1870…) sur les années précédentes
+  recalYears: 5,                // parts recalibrées chaque année, à partir de 1865, sur les 5 années précédentes (décision du 10 décembre)
   inputIndexMin: 0.5,           // indice des intrants (besoin au rythme d'aujourd'hui ÷ usage de l'année) : au moins 0,5…
   inputIndexMax: 2,             // … au plus 2
 };
@@ -215,7 +215,7 @@ const FACILITIES = {
   palm:    { name: 'Palmeraie', short: 'H', color: '#c0782a', output: 'palmFruit', also: ['palmOil'], perWorkerMonth: 0.55, max: { N: 20 }, start: { N: 10 } }, // also : l'huile d'une partie antérieure, encore à vendre
   // Forge (remplace l'atelier d'outillage) : 1 Q + 1 N → 14 caisses d'outils par mois ; 30 kg de fer en barre par caisse,
   // et environ 1 t de charbon de bois par tonne de fer. Dans un bourg, près de ses clients.
-  toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.03, charcoal: 0.03, sawnWood: 0.005 },
+  toolworks: { name: 'Forge', short: 'O', color: '#4a4a5a', output: 'tools', inputs: { iron: 0.01, charcoal: 0.03, sawnWood: 0.005 }, // 13 décembre 2026 (décision du 10 décembre) : 10 kg de fer par caisse au lieu de 30
              crew: { N: 2 }, crewOutputMonth: 14, max: { N: 8 }, start: { N: 2 } },
   // Charronnerie (12 décembre 2026) : un charron et son apprenti font un carrosse par semaine (0,3 t de planches, 20 kg de fer, une caisse d'outils)
   cartwright: { name: 'Charronnerie', short: 'C', color: '#7a5a3a', output: 'carriage', inputs: { sawnWood: 0.3, iron: 0.02, tools: 1 },
@@ -236,7 +236,7 @@ const FACILITIES = {
   // Savonnerie (phase 6) : 1 Q + 2 N, environ 150 kg de savon par mois ; huile de palme, bois brut (la cendre se fait sur place),
   // charbon de bois. Pour les ménages (poste « divers ») et les dispensaires.
   soapworks: { name: 'Savonnerie', short: 'V', color: '#5f8f8f', output: 'soap', inputs: { palmOil: 0.6, rawWood: 2, charcoal: 0.3, sawnWood: 0.12 },
-             crew: { N: 3 }, crewOutputMonth: 0.12, max: { N: 9 }, start: { N: 3 } }, // lot R5 : le savon à l'huile de palme sort 20 % moins vite (0,15 → 0,12 t par équipe et par mois)
+             crew: { N: 3 }, crewOutputMonth: 0.12, max: { N: 9 }, start: { N: 3 } }, // lot R5 : 0,12 t par équipe et par mois ; 13 décembre 2026 : les 1,2 t décidées le 10 décembre vont avec le savon à 0,9 fois le prix de l'huile, reportés ensemble à l'ajustement global des prix (seules, elles font perdre de l'argent à chaque tonne)
   // Lot R5, élevage : le ranch a un cheptel (RANCH) ; son lait se vend aux ménages, ses bêtes en trop à l'abattoir (also). Les vivres sont
   // un intrant essentiel (0,1 sac par tête et par mois = 0,1 ÷ 36 sac par litre) : sans eux, ni lait ni croît. Un ouvrier pour 20 têtes
   // (le lait de 20 têtes : 720 litres par ouvrier et par mois) ; le lait est borné par le cheptel (ranchWeek)
@@ -278,6 +278,14 @@ const ATELIERS = {
   ruptureMonths: { productivity: 1, workers: 2, margin: Infinity }, costGain: { productivity: 1, workers: 1, margin: 1.1 }, costMonths: 3, volumeShare: 0.5,
   indexAfterDays: 91,
   build: { materials: { sawnWood: 40, bricks: 20, limestone: 20, tools: 10 }, labor: { N: { monthMen: 30, max: 10 }, Q: { monthMen: 6, max: 3 } } }, backlogWeeksToGrow: 13, deposit: [0.3, 0.3, 0.4], penaltyWeek: 0.02,
+  // Un carnet plein (13 décembre 2026, décisions de l'auteur) : chaque profil réagit à sa façon. Bahari monte sa marge (+10 points par mois de
+  // carnet au-delà du premier) ; Irin fait des heures supplémentaires (+25 % de capacité, payées 1,5 fois) au-delà de 3 mois de carnet ;
+  // Visiwani garde son prix et bâtit un hall dès 2 mois de carnet. Au-delà de 6 mois de carnet, un Atelier ne répond plus aux appels d'offres.
+  scarcityMargin: 0.1, overtime: { share: 0.25, pay: 1.5, weeks: 13 }, growWeeks: { workers: 9, productivity: 13, margin: 13 }, maxBacklogWeeks: 26,
+  // Les districts et le privé ne lancent un chantier que si ses machines arrivent en moins de 6 mois ; sinon ils attendent 6 mois
+  autoMaxWeeks: 26,
+  // L'ordre public de priorité des commandes (ministère de l'Industrie) : la classe choisie passe avant les autres, puis la date promise
+  priorities: ['Aucune', 'Chantiers de l’État', 'Bâtiments alimentaires', 'Transports'],
   founders: [
     { id: 'visiwani', name: 'Ateliers et Chantiers Mwinyi', origin: 'Visiwani', profile: 'workers', margin: 0.05, wage: 1.1, productivity: 1 },
     { id: 'bahari', name: 'Ateliers et Chantiers de la Baie', origin: 'Bahari', profile: 'margin', margin: 0.25, wage: 1, productivity: 1 },

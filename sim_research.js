@@ -444,7 +444,7 @@ function startModernization(f, k) {
   if (f.firm) { p.private = true; p.firmId = f.firm; p.name += ' (privé)'; } else p.entType = f.type; // le propriétaire paie : la société, ou l'entreprise du site
   state.projects.push(p);
   const err = launchProject(p);
-  if (err) { state.projects = state.projects.filter(x => x !== p); return err; }
+  if (err) { state.projects = state.projects.filter(x => x !== p); if (f.firm) R[k] = { until: state.day + RESEARCH.refusedRetryDays, why: err }; return err; } // une société ne retente qu'au bout de 6 mois
   return null;
 }
 // Le chantier fini : l'équipement est en place, l'adaptation commence (pratique 0). Un bâtiment neuf du standard part à pratique 1.

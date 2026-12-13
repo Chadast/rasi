@@ -112,6 +112,7 @@ function onAction(btn, ev) {
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
     case 'license': { const err = parapheurDecide('license', id, licenseShareOf(btn)); toast(err || 'Décision notée'); break; }
     case 'ent-link': toggleEntLink(btn.dataset.type, btn.dataset.kind); break;
+    case 'atelier-priority': { const k = +btn.dataset.k; state.atelierPriority = k || 0; toast(k ? `Commandes des Ateliers : ${ATELIERS.priorities[k].toLowerCase()} d’abord` : 'Pas d’ordre de priorité aux Ateliers'); break; }
     case 'transport-decree': { const k = +btn.dataset.k; state.transportDecree = k || null; toast(k ? `Ordre public : ${TRANSPORT_CLASSES[k].toLowerCase()} d’abord` : 'Pas d’ordre public de priorité'); break; }
     case 'recapitalize-ent': { const err = recapitalizeEnt(btn.dataset.type); toast(err || 'Entreprise recapitalisée'); break; }
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;

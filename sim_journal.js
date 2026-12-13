@@ -82,6 +82,7 @@ function describeAction(b) {
     case 'research-stop': { const k = b.dataset.tech; return [bureauName(techMinistry(k)), `programme arrêté : ${TECHS[k].name}`]; }
     case 'modernize': return ['Économie', `moderniser : ${ENTERPRISES[b.dataset.type].name}`];
     case 'ent-link': return ['Finances', `${ENTERPRISES[b.dataset.type].name} : ${b.dataset.kind === 'opex' ? 'exploitation' : 'agrandissements'} ${entLinked(b.dataset.type, b.dataset.kind) ? 'débranchés' : 'rebranchés'} du Trésor`];
+    case 'atelier-priority': return ['Industrie', +b.dataset.k ? `priorité des commandes aux Ateliers : ${ATELIERS.priorities[+b.dataset.k].toLowerCase()}` : 'priorité des commandes aux Ateliers levée'];
     case 'transport-decree': return ['Transports', +b.dataset.k ? `ordre public de priorité : ${TRANSPORT_CLASSES[+b.dataset.k].toLowerCase()}` : 'ordre public de priorité levé'];
     case 'recapitalize-ent': return ['Économie', `recapitaliser : ${b.dataset.type === 'snt' ? NATIONAL_TRANSPORT.name : ENTERPRISES[b.dataset.type].name} (+${fmt(ENT_RECAP)})`];
     case 'recapitalize': {

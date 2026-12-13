@@ -640,7 +640,7 @@ function produce() {
     for (const q in f.workers) wages += f.workers[q] * WAGES[q] / WEEKS_PER_MONTH * clamp(busy, 0, 1);
     // Une société privée ne paie que ce qu'elle a (ou peut emprunter à l'épargne) : sinon ses ouvriers partent
     if (f.firm) {
-      if (ent.cash < wages) { const lent = Math.min(wages - Math.max(0, ent.cash), Math.max(0, state.debt.reserve)); state.debt.reserve -= lent; ent.cash += lent; ent.loan += lent; ent.repaid = false; }
+      if (ent.cash < wages && !ent.profile) { const lent = Math.min(wages - Math.max(0, ent.cash), Math.max(0, state.debt.reserve)); state.debt.reserve -= lent; ent.cash += lent; ent.loan += lent; ent.repaid = false; }
       const paid = Math.max(0, Math.min(wages, ent.cash));
       if (paid < wages - 1e-6) { ent.unpaid = true; f.blockers.push('salaires impayés : la société n’a plus de trésorerie'); }
       wages = paid;

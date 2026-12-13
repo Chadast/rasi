@@ -326,7 +326,14 @@ const REC_GEN = {
       text: `${x.name} est en perte depuis ${fmt(x.lossMonths)} mois. Une baisse de la douane sur ses intrants, ou une commande de l’État, l’aiderait à tenir ; sinon, faillite à ${fmt(PRIVATE.bankruptMonths)} mois.`, go: goTo('economy', 'Secteur privé') });
     return out;
   },
-  industry: () => REC_GEN.substitution('industry'),
+  industry: () => {
+    const out = REC_GEN.substitution('industry');
+    // 13 décembre 2026 : les Ateliers débordés ; le ministère le dit, avec le levier qu'il a (l'ordre de priorité des commandes)
+    const capQ = ateliers().reduce((t, a) => t + atelierCapQ(a), 0), backQ = ateliers().reduce((t, a) => t + atelierBacklogWeeks(a) * atelierCapQ(a), 0), wait = capQ > 0 ? backQ / capQ : 0;
+    if (wait > 13) out.push({ key: 'ateliersFull', prio: wait > ATELIERS.autoMaxWeeks ? 75 : 55, title: 'Les Ateliers et Chantiers débordent',
+      text: `Leurs carnets font ${fmt(wait / WEEKS_PER_MONTH)} mois de travail : les chantiers attendent leurs machines${wait > ATELIERS.autoMaxWeeks ? ', et les districts et le privé ne lancent plus ceux qui en demandent' : ''}. L’ordre de priorité des commandes fait passer d’abord une classe de chantiers ; les Ateliers bâtissent leurs halls d’eux-mêmes.`, go: goTo('industry') });
+    return out;
+  },
   mines: () => {
     const out = REC_GEN.substitution('mines');
     // Prospection : rien de lancé, des indices forts sans étude, des gisements confirmés sans site

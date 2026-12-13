@@ -745,7 +745,7 @@ function constructionRecord(gdp) {
     g[k] = [r((x.build || 0) + (x.housing || 0)), r(x.inputs || 0), r(x.research || 0), r((x.inputs || 0) + (x.state || 0) + (x.private || 0) + (x.households || 0) + (x.housing || 0))];
   }
   const yr = yearOfRecord({ day: state.day }), Y = state.constYears = state.constYears || {};
-  if (!Y[yr] && yr > START.year && (yr - START.year) % C.recalYears === 0) hybridRecal(yr); // premier relevé d'une année de recalibration
+  if (!Y[yr] && yr - START.year >= C.recalYears) hybridRecal(yr); // premier relevé de l'année : recalibration glissante sur les 5 années précédentes (décision du 10 décembre)
   state.constHist = [...(state.constHist || []), { day: state.day, y: r(gdp.total), v: r(((P.construction || {}).total || 0) + ((P.housing || {}).total || 0)), g }].slice(-2 * C.weeks);
   const e = Y[yr] = Y[yr] || {};
   for (const k of C.hybrid) { const a = e[k] = e[k] || [0, 0]; a[0] = r(a[0] + g[k][0]); a[1] = r(a[1] + g[k][1] + g[k][2]); }

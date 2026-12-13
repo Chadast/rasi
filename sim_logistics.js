@@ -860,6 +860,7 @@ function transportWeek() {
   state.sntWants = { carriage: 0, cattle: 0 };
   const wageKeep = TRANSPORT.driverWageMonth * N.keepMonths;
   const atSea = () => state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
+  let carrLeft = null; // les carrosses disponibles pour les bœufs à chercher, partagés entre les entrepôts
   for (const w of warehouses().filter(x => x.waitCartWeeks > 1e-9).sort((a, b) => b.waitCartWeeks - a.waitCartWeeks)) {
     const have = Math.floor(w.carts || 0), ordered = atSea().filter(x => x.forDepot === w.id);
     const orderedN = ordered.reduce((t, x) => t + x.qty, 0);
@@ -895,15 +896,20 @@ function transportWeek() {
         addLog(`${N.name} : ${fmtP(n)} charrette${n > 1 ? 's' : ''} assemblée${n > 1 ? 's' : ''} au parc pour ${w.name} (carrosses et bœufs : ${fmt(paid)}), en dressage 8 semaines.`);
       }
       // Ce qui manque encore, la centrale d'achat public le demande à la bourse pour le parc
-      const pendingC = (state.orders || []).filter(o => o.client === 'snt' && o.status === 'open').reduce((t, o) => t + o.qty - o.done, 0);
-      // Pas de carrosses sans bœufs (13 décembre 2026, décision de l'auteur) : la Société ne les commande que si les bœufs sont là ou peuvent venir
-      // (importés, ou vendus par un ranch du pays) ; sinon le manque remonte à l'Agriculture (recommandation)
+      // Les carrosses en nombre se commandent aux Ateliers et Chantiers (une commande à la fois), s'ils les livrent dans les 8 semaines ;
+      // sinon la Société les achète (bourse, importation). Les bœufs ne se cherchent que pour les carrosses là ou livrés sous 4 semaines.
       const oxenCan = has('cattle') >= CART_REAL.oxPerCart || !!bestRoute('cattle', zd || capitalDepot()) || state.facilities.some(f => !f.ruin && siteGoods(f).includes('cattle'));
       T.noOxenWeeks = oxenCan ? 0 : (T.noOxenWeeks || 0) + 1;
-      state.sntWants.cattle += Math.max(0, missing) * CART_REAL.oxPerCart;
+      const sntOrders = (state.orders || []).filter(o => o.client === 'snt' && o.status === 'open');
+      if (oxenCan && missing >= 5 && ateliers().length && !sntOrders.length) {
+        const q = atelierQuote('carriage', Math.ceil(missing), 8);
+        if (q && q.due <= state.day + 8 * 7) { const o = placeOrder('snt', 'carriage', Math.ceil(missing), 8); if (o) sntOrders.push(o); }
+      }
+      const pendingC = sntOrders.reduce((t, o) => t + o.qty - o.done, 0), soonC = sntOrders.filter(o => o.dueDay <= state.day + 28).reduce((t, o) => t + o.qty - o.done, 0);
+      if (carrLeft === null) carrLeft = Math.floor(T.carriages || 0) + Math.floor(has('carriage') + 1e-9) + soonC;
+      const oxFor = Math.max(0, Math.min(missing, carrLeft)); carrLeft -= oxFor;
+      state.sntWants.cattle += oxFor * CART_REAL.oxPerCart;
       if (oxenCan) state.sntWants.carriage += Math.max(0, missing - Math.floor(T.carriages || 0) - pendingC);
-      // Les carrosses en nombre se commandent aussi aux Ateliers et Chantiers (une commande à la fois)
-      if (oxenCan && missing >= 5 && ateliers().length && !(state.orders || []).some(o => o.client === 'snt' && o.status === 'open')) placeOrder('snt', 'carriage', Math.ceil(missing), 6);
       // Le parc attend 4 semaines ses carrosses et ses bœufs ; au-delà, la Société importe des charrettes complètes (bœufs dressés)
       w.parcWaitWeeks = missing >= 1 ? (w.parcWaitWeeks || 0) + 1 : 0;
       if (missing < 1 || w.parcWaitWeeks < 4) continue;
