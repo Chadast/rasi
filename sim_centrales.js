@@ -77,7 +77,6 @@ function capSpecs() {
     const d = depotById(t.depotId);
     T[t.good] = (T[t.good] || 0) + (d ? Math.max(0, t.qty - (d.stock[t.good] || 0) - incomingTo(d, t.good)) : t.qty);
   }
-  { const f = Object.values(state.railWants || {}).reduce((t, q) => t + q, 0); if (f > 0) T.charcoal = (T.charcoal || 0) + f; } // le charbon des trains
   const zd = depotById(z.depotId);
   for (const g in T) T[g] = Math.max(0, T[g] - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0)); // moins ce que la centrale détient déjà (en entrepôt ou en route)
   z.specs = Object.entries(T).filter(([, q]) => q > 0.05).map(([g, q]) => ({ g, flowMonthly: q, T: q, kind: 'inputs' }));
@@ -142,6 +141,7 @@ function chantiersRelease() {
     z.paid = {}; z.paidCost = {}; z.out = {}; z.specs = [];
     const a = C.accts[z.acct];
     if (activeContracts().some(c => c.siteTo === z.id) || (a && (a.advance > 0 || a.cash < -1e-6))) return true;
+    if (a && a.cash > 1e-9) { if (p) refundProject(p, a.cash); else flow('stateBuys', -a.cash); a.cash = 0; } // ce que la caisse du chantier a reçu (pénalités de retard des fournisseurs) revient à son propriétaire avant qu'elle ferme
     delete C.accts[z.acct];
     return false;
   });
@@ -207,9 +207,11 @@ function sntSpecs() {
   for (const k of parks.length ? parks : [null]) {
     const z = sntSite(k || undefined), zd = depotById(z.depotId);
     z.specs = []; z.bids = {};
-    const want = k ? W[k.id] || {} : {};
+    const want = { ...(k ? W[k.id] || {} : {}) };
+    // Les vivres de ses bœufs, au premier site : trois semaines de rations (14 décembre 2026)
+    if (z.id === -80000000) want.food = totalCarts() * CART_REAL.oxPerCart * CART_REAL.rationSacsMonth / WEEKS_PER_MONTH * 3;
     for (const [g, q0] of Object.entries(want)) {
-      let q = Math.max(0, q0 - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0));
+      let q = Math.max(0, q0 - ownedBy(z, g) - contractIncoming(z, g));
       const v = q * marketPrice(g); if (v > left) q = left / Math.max(1e-9, marketPrice(g)); left -= q * marketPrice(g);
       if (q > 0.05) z.specs.push({ g, flowMonthly: q, T: q, kind: 'inputs' });
     }
@@ -240,7 +242,8 @@ function centralCover() {
     const need = -e.cash;
     // Un chantier paie ses achats à l'arrivée, sur son propre financement (l'État, la caisse du district, la société) : jamais d'avance du Trésor
     const bz = k.startsWith('build:') ? centralSites().find(z => z.acct === k) : null, bp = bz && projectById(bz.project);
-    if (k === 'snt') { const T = state.snt; T.cash -= need; T.cum.parcBuys = (T.cum.parcBuys || 0) + need; plAdd(T, 'capex', need); e.cash = 0; continue; } // la Société des charrettes paie ses carrosses et ses bœufs sur sa caisse
+    if (k === 'snt') { const T = state.snt; T.cash -= need; T.cum.parcBuys = (T.cum.parcBuys || 0) + need; e.cash = 0; continue; } // (le compte de résultat les prend quand ils servent : au parc, ou mangés)
+    if (k === 'stf' || k.startsWith('rail:')) { const A = k === 'stf' ? state.stf : railLines().find(L => 'rail:' + L.id === k); if (A) { A.cash -= need; e.cash = 0; continue; } } // une compagnie de transport paie ses achats sur sa caisse // la Société des charrettes paie ses carrosses et ses bœufs sur sa caisse
     if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
     if (bp) { payProject(bp, need); bp.spent += need; if (!selfBuilt(bp)) noteWorksSpend(need); e.cash = 0; continue; }
     if (!(e.advance > 0)) addLog(`Le Trésor avance à la ${e.name.toLowerCase()} ce que ses achats ont dépassé de sa caisse (${fmt(need)}). L’avance se rembourse sur ses ventes.`);

@@ -637,18 +637,24 @@ function riverTrip(a, b, g) {
 function riverWeek() {
   const S = state.stf;
   if (!S) return;
-  S.ordered = S.ordered.filter(b => { if (b.readyDay > state.day) return true; S.barges += b.n; addLog(`${RIVER.name} : ${fmtP(b.n)} chaland${b.n > 1 ? 's' : ''} mis en service.`); return false; });
+  S.ordered = S.ordered.filter(b => { if (b.ship || b.readyDay > state.day) return true; S.barges += b.n; addLog(`${RIVER.name} : ${fmtP(b.n)} chaland${b.n > 1 ? 's' : ''} mis en service.`); return false; });
   const wages = S.barges * (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q) / WEEKS_PER_MONTH;
   S.cash -= wages; S.week.wages += wages; S.cum.wages += wages; S.cur.cost += wages; toHH('wages', wages); plAdd(S, 'wages', wages);
   // Entretien : 20 % de la coque en planches par an, achetées à la centrale d'achat public
-  if (S.barges) { const r = publicTake(capitalDepot(), 'sawnWood', S.barges * RIVER.upkeepPlanksYear / 52); if (r.got > 1e-9) { S.cash -= r.paid; S.cur.cost += r.paid; plAdd(S, 'inputs', r.paid); gflow('sawnWood', 'state', r.got); } }
+  // (14 décembre 2026) : la Société du fleuve achète elle-même ses planches à la bourse, payées à l'arrivée sur sa caisse
+  { const z = centralSite(-82000000, 'stf', 'stf', RIVER.name, capitalDepot()), zd = depotById(z.depotId), need = S.barges * RIVER.upkeepPlanksYear / 52;
+    const h = ownedBy(z, 'sawnWood'), q = Math.min(need, h, zd.stock.sawnWood || 0);
+    if (q > 1e-9) { const c = (z.paidCost.sawnWood || 0) * q / Math.max(1e-9, h), u = siteUse(z, 'sawnWood', q); zd.stock.sawnWood = Math.max(0, (zd.stock.sawnWood || 0) - u); S.cur.cost += c; plAdd(S, 'inputs', c); gflow('sawnWood', 'state', u); }
+    z.specs = []; z.bids = {};
+    let w = Math.max(0, need * 4 - ownedBy(z, 'sawnWood') - contractIncoming(z, 'sawnWood')); if (w * marketPrice('sawnWood') > Math.max(0, S.cash)) w = Math.max(0, S.cash) / Math.max(1e-9, marketPrice('sawnWood'));
+    if (w > 0.05) z.specs.push({ g: 'sawnWood', flowMonthly: w, T: w, kind: 'inputs' }); }
   // La flotte : ce qui a attendu le fleuve cette semaine, en chalands ; commandés d'un coup (8 semaines), dans la limite de la caisse (un mois de salaires gardé)
   const perBargeWeek = RIVER.bargeT * 7 / 6, need = Math.ceil(S.waitT / perBargeWeek - 1e-9) - S.ordered.reduce((t, b) => t + b.n, 0);
   const price = GOODS.barge.importPrice, keep = (S.barges + 1) * (RIVER.crew.N * WAGES.N + RIVER.crew.Q * WAGES.Q);
   const n = Math.max(0, Math.min(need, Math.floor((S.cash - keep) / price)));
   const open = (state.orders || []).some(o => o.client === 'stf' && o.status === 'open');
   if (n >= 1 && !open && ateliers().length && placeOrder('stf', 'barge', n, 8)) { /* commandés aux Ateliers et Chantiers (12 décembre 2026) */ }
-  else if (n >= 1 && !open && !ateliers().length) { const cost = n * price; S.cash -= cost; S.cum.barges += cost; plAdd(S, 'capex', cost); flow('goldOutState', cost); S.ordered.push({ n, readyDay: state.day + 56 }); addLog(`${RIVER.name} : ${fmtP(n)} chaland${n > 1 ? 's' : ''} commandé${n > 1 ? 's' : ''} (${fmt(cost)}), en service dans 8 semaines.`); }
+  else if (n >= 1 && !open && !ateliers().length && !placeImport('barge', n, true, 'stf')) { const cost = importQuote('barge', n).cost; S.cum.barges += cost; S.ordered.push({ n, ship: true, readyDay: state.day + 56 }); /* importés : en service à leur arrivée */ addLog(`${RIVER.name} : ${fmtP(n)} chaland${n > 1 ? 's' : ''} commandé${n > 1 ? 's' : ''} (${fmt(cost)}), en service dans 8 semaines.`); }
   S.lastWeek = S.week; S.week = { revenue: 0, wages: 0 };
   // Le prix, chaque mois : baisse de 5 % tant que la demande monte sans que le bénéfice baisse ; remonte si les chalands sont pleins à 90 %
   // ou si le bénéfice baisse deux mois de suite ; jamais sous le coût d'exploitation (riverTrip)
@@ -679,6 +685,8 @@ function railSpec(a, b) {
     labor: { N: { monthMen: Math.ceil(P.N * km * f), max: 120 }, Q: { monthMen: Math.ceil((P.Q + P.T) * km * f), max: 12 } } }; // les ingénieurs T comptés avec les Q (les chantiers n'ont que des N et des Q)
 }
 const railLines = () => state.railLines || [];
+// Le site d'acheteur d'une compagnie de chemin de fer à la bourse (son charbon, l'entretien de sa voie), à l'entrepôt de la capitale ; payé sur sa caisse
+const railSite = L => centralSite(-81000000 - L.id, 'rail', 'rail:' + L.id, L.name, capitalDepot());
 const railOf = d => d && d.lineId ? railLines().find(L => L.id === d.lineId) : null;
 // Les lignes d'une gare : une gare de jonction en a plusieurs (13 décembre 2026 : embranchements)
 const linesAt = d => d ? (d.lines || (d.lineId ? [d.lineId] : [])).map(id => railLines().find(L => L.id === id)).filter(Boolean) : [];
@@ -723,8 +731,12 @@ function railBuy(L, locos, wagons) {
   const cost = locos * RAIL.locoPrice + wagons * RAIL.wagonPrice;
   if (!(cost > 0) || L.cash < cost) return false;
   if (locos > 0 && !railEntry(L)) { if (!L.noEntryLogged) { L.noEntryLogged = true; addLog(`${L.name} : aucune locomotive ne peut arriver : la ligne ne touche ni un port ni un poste frontière, ni par elle-même ni par une jonction.`); } return false; }
-  L.cash -= cost; plAdd(L, 'capex', cost); flow('goldOutState', cost);
-  L.ordered.push({ locos, wagons, readyDay: state.day + RAIL.orderWeeks * 7 });
+  // Acheter, c'est importer (14 décembre 2026) : la compagnie commande, le navire (ou la caravane) apporte, elle paie le fret, la douane et le quai
+  const ql = locos > 0 ? importQuote('loco', locos) : null, qw = wagons > 0 ? importQuote('wagon', wagons) : null;
+  if (L.cash < (ql ? ql.cost : 0) + (qw ? qw.cost : 0)) return false;
+  if (locos > 0 && placeImport('loco', locos, true, 'rail:' + L.id)) return false;
+  if (wagons > 0) placeImport('wagon', wagons, true, 'rail:' + L.id);
+  L.ordered.push({ locos, wagons, ship: true, readyDay: Math.max(ql ? ql.arriveDay : 0, qw ? qw.arriveDay : 0) });
   return true;
 }
 // Capacité d'une ligne dans un sens, par semaine (t) : trains par semaine × charge d'un train
@@ -799,22 +811,28 @@ function railBill(L, fee) { L.cash += fee; L.cur.revenue += fee; plAdd(L, 'sales
 // Chaque semaine, pour chaque ligne : matériel livré, équipes, cantonniers, charbon, entretien ; flotte au besoin ; chaque mois, prix et quotas
 function railWeek() {
   for (const L of railLines()) {
-    L.ordered = L.ordered.filter(b => { if (b.readyDay > state.day) return true; L.locos += b.locos; L.wagons += b.wagons; addLog(`${L.name} : ${b.locos ? fmtP(b.locos) + ' locomotive(s) ' : ''}${b.wagons ? fmtP(b.wagons) + ' wagon(s) ' : ''}en service.`); return false; });
+    L.ordered = L.ordered.filter(b => { if (b.ship || b.readyDay > state.day) return true; /* une commande importée entre en service à son arrivée (fleetArrive) */ L.locos += b.locos; L.wagons += b.wagons; addLog(`${L.name} : ${b.locos ? fmtP(b.locos) + ' locomotive(s) ' : ''}${b.wagons ? fmtP(b.wagons) + ' wagon(s) ' : ''}en service.`); return false; });
     const crewMonth = RAIL.crew.T * WAGES.T + RAIL.crew.Q * WAGES.Q + RAIL.crew.N * WAGES.N;
     const staffMonth = L.stations.length * (RAIL.stationCrew.Q * WAGES.Q + RAIL.stationCrew.N * WAGES.N) + RAIL.shopCrew.Q * WAGES.Q; // le personnel des gares et l'atelier de la ligne
     const wages = (L.locos * crewMonth + L.km / RAIL.cantonnierKm * WAGES.N + staffMonth) / WEEKS_PER_MONTH;
     L.cash -= wages; L.cur.cost += wages; toHH('wages', wages); plAdd(L, 'wages', wages);
-    // Le charbon des trains qui ont roulé, et l'entretien de la voie : achetés à la centrale d'achat public
     // Le charbon brûlé par les trains partis, puis le stock de la gare de la capitale refait (deux semaines de trains à pleine charge) ; l'entretien de la voie
     const usedT = Object.values(L.used).reduce((t, v) => Math.max(t, v), 0), trips = Math.ceil(usedT / RAIL.trainT - 1e-9);
     L.fuelT = Math.max(0, (L.fuelT || 0) - trips * railFuelTrip(L));
-    const zd = capitalDepot(), z = capSite();
-    const has = g => z && zd ? Math.max(0, Math.min(zd.stock[g] || 0, Math.max(0, z.out[g] || 0) + Math.max(0, z.paid[g] || 0))) : 0;
-    const buy = (g, q) => { q = Math.min(q, has(g)); if (!(q > 1e-9)) return 0; const r = capSell(g, q); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - r.q); L.cash -= r.paid; L.cur.cost += r.paid; plAdd(L, 'inputs', r.paid); gflow(g, 'state', r.q); return r.q; };
+    // Son charbon et l'entretien de sa voie : la compagnie les achète elle-même à la bourse (14 décembre 2026), payés à l'arrivée sur sa caisse ;
+    // ils sortent de son stock à leur coût d'achat
+    const z = railSite(L), zd = depotById(z.depotId);
+    const has = g => zd ? Math.max(0, Math.min(zd.stock[g] || 0, ownedBy(z, g))) : 0;
+    const buy = (g, q) => { q = Math.min(q, has(g)); if (!(q > 1e-9)) return 0; const h = Math.max(1e-9, ownedBy(z, g)), c = (z.paidCost[g] || 0) * q / h, u = siteUse(z, g, q); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - u); L.cur.cost += c; plAdd(L, 'inputs', c); gflow(g, 'state', u); return u; };
     const fuelTarget = 2 * railCapWeek(L, true) / RAIL.trainT * railFuelTrip(L);
     L.fuelT += buy('charcoal', Math.max(0, fuelTarget - L.fuelT));
-    state.railWants = state.railWants || {}; state.railWants['L' + L.id] = Math.max(0, fuelTarget - L.fuelT);
     for (const [g, q] of Object.entries(RAIL.upkeepKmYear)) buy(g, q * L.km / 52);
+    // Ses demandes à la bourse : le charbon qui manque à son stock visé, 4 semaines d'entretien ; dans la limite de sa caisse
+    z.specs = []; z.bids = {}; let cash = Math.max(0, L.cash);
+    for (const [g, q0] of [['charcoal', fuelTarget], ...Object.entries(RAIL.upkeepKmYear).map(([g, q]) => [g, q * L.km / 52 * 4])]) {
+      let q = Math.max(0, (g === 'charcoal' ? q0 - L.fuelT : q0) - ownedBy(z, g) - contractIncoming(z, g)); if (q * marketPrice(g) > cash) q = cash / Math.max(1e-9, marketPrice(g)); cash -= q * marketPrice(g);
+      if (q > 0.05) z.specs.push({ g, flowMonthly: q, T: q, kind: 'inputs' });
+    }
     // La flotte : ce qui a attendu, d'abord des wagons (10 par train), puis une locomotive (deux sur un col)
     if (L.waitT > RAIL.trainT * 0.5 && !L.ordered.length) {
       const sets = Math.max(1, L.pass ? Math.floor(L.locos / 2) : L.locos);
@@ -887,9 +905,10 @@ function transportWeek() {
   if (parkPay > 0) { T.cash -= parkPay; T.week.wages += parkPay; T.cum.wages += parkPay; toHH('wages', parkPay); }
   toHH('wages', wages);
   // Lot V4-L2 : les bœufs mangent chaque semaine, au travail ou non : 1 sac de vivres par bœuf et par mois (la pâture est comprise), pris dans l'entrepôt le mieux garni et payé
-  const sacs = totalCarts() * CART_REAL.oxPerCart * CART_REAL.rationSacsMonth / WEEKS_PER_MONTH, fw = capitalDepot();
-  const fr = publicTake(fw, 'food', sacs), eaten = fr.got; // lot V4-B6 : les vivres des bœufs viennent de la centrale d'achat public (acheté à la bourse), à son prix de revient
-  if (eaten > 1e-9) { gflow('food', 'state', eaten); const feed = fr.paid; T.cash -= feed; T.week.feed = feed; T.cum.feed = (T.cum.feed || 0) + feed; }
+  // (14 décembre 2026) : la Société achète elle-même les vivres de ses bœufs à la bourse (sntSpecs), payés à l'arrivée ; ils sortent de son stock à leur coût
+  const sacs = totalCarts() * CART_REAL.oxPerCart * CART_REAL.rationSacsMonth / WEEKS_PER_MONTH, fz = sntSite(), fw = depotById(fz.depotId);
+  const fh = ownedBy(fz, 'food'), fq = Math.min(sacs, fh, fw.stock.food || 0), feedC = fq > 1e-9 ? (fz.paidCost.food || 0) * fq / Math.max(1e-9, fh) : 0, eaten = fq > 1e-9 ? siteUse(fz, 'food', fq) : 0;
+  if (eaten > 1e-9) { fw.stock.food = Math.max(0, (fw.stock.food || 0) - eaten); gflow('food', 'state', eaten); T.week.feed = feedC; T.cum.feed = (T.cum.feed || 0) + feedC; }
   T.feedShort = Math.max(0, sacs - eaten); // les sacs qui ont manqué cette semaine (la fiche le dit)
   T.monthMargin += T.week.revenue - T.week.wages - (T.week.feed || 0);
   plAdd(T, 'sales', T.week.revenue); plAdd(T, 'wages', T.week.wages); plAdd(T, 'feed', T.week.feed || 0); // compte de résultat
@@ -945,7 +964,7 @@ function transportWeek() {
       if (n >= 1) {
         const fromOwn = Math.min(n, own); T.carriages = (T.carriages || 0) - fromOwn; // les carrosses des Ateliers, déjà payés
         const a = n - fromOwn > 0 ? take('carriage', n - fromOwn) : { paid: 0 }, b = take('cattle', n * CART_REAL.oxPerCart), paid = a.paid + b.paid;
-        T.cum.carts = (T.cum.carts || 0) + paid; // déjà payés à leur arrivée
+        T.cum.carts = (T.cum.carts || 0) + paid; plAdd(T, 'capex', paid); // déjà payés à leur arrivée ; au compte de résultat quand ils servent
         T.parc.push({ depotId: w.id, parkId: kp.id, n, readyDay: state.day + CART_REAL.trainWeeks * 7, park: true });
         line.assembled = n; missing -= n;
         addLog(`${N.name} : ${fmtP(n)} charrette${n > 1 ? 's' : ''} assemblée${n > 1 ? 's' : ''} au parc pour ${w.name} (carrosses et bœufs : ${fmt(paid)}), en dressage 8 semaines.`);
@@ -1114,6 +1133,7 @@ function advanceShips() {
       }
       if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
       else if (s.forTraders) tradersReceive(s, s.qty);
+      else if (GOODS[s.good].fleet && fleetArrive(s, s.qty)) { /* une locomotive, un wagon ou un chaland de sa compagnie */ }
       else { d.stock[s.good] = (d.stock[s.good] || 0) + s.qty; sndReceive(s.good, s.qty, s.unitCost || importParity(s.good)); }
       s.status = 'done';
       recordSndDelay(s);
@@ -1316,8 +1336,10 @@ function unloadAt(P) {
     if (s.owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); } // la Société paie son droit de quai
     if (s.owner === 'private') state.traders.cash -= fee; // les commerçants paient le leur
     if (s.owner === 'snt') { state.snt.cash -= fee; bookAdd(state.snt, 'quay', fee); } // la société de transport aussi (ses charrettes)
+    if (transportOwner(s.owner)) { const A = transportOwner(s.owner); A.cash -= fee; plAdd(A, 'inputs', fee); } // une compagnie de chemin de fer, la Société du fleuve
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
+    else if (g.fleet && transportOwner(s.owner)) fleetArrive(s, n); // locomotives, wagons, chalands : en service chez leur compagnie
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
     else if (g.migrants) arrive(g.migrants, n, cellOf(port), s); // les passagers rejoignent leur groupe au port
     else if (forRes) reserveReceive(s, n); // cargaison de la réserve stratégique : dans son entrepôt, à son prix d'achat

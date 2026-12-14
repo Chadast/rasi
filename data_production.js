@@ -40,6 +40,8 @@ const GOODS = {
   machines:  { name: 'Machines',           unit: 'machines',   tons: 3,    importPrice: 900 }, // l'équipement des améliorations (presses, treuils, manèges…) : une pièce vaut une caisse d'outils d'équipement
   rails:     { name: 'Rails',              unit: 't',          tons: 1,    importPrice: 200 }, // rails d'acier, importés d'Irin
   barge:     { name: 'Chalands', unit: 'chalands', tons: 4, importPrice: 1000, fleet: true }, // le chaland de 20 t (8 bateliers et un patron)
+  loco:      { name: 'Locomotives', unit: 'locomotives', tons: 30, importPrice: 20000, fleet: true }, // une locomotive à vapeur, livrée par navire ou par la frontière (14 décembre 2026)
+  wagon:     { name: 'Wagons', unit: 'wagons', tons: 4, importPrice: 1000, fleet: true },
   cart:      { name: 'Charrettes à bœufs', unit: 'charrettes', tons: 0.5,  importPrice: 200, fleet: true },
   // Passagers des canaux d'immigration (jalon 8) : on ne les achète pas, ils voyagent sur les mêmes navires
   colonists: { name: 'Colons de Bahari',   unit: 'personnes',  tons: 0.115, importPrice: 0, migrants: 'founders' },

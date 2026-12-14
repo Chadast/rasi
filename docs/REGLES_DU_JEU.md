@@ -1269,3 +1269,16 @@ Règle de l'auteur du 13 décembre 2026 : une société qui livre un service ach
 - **Parc d'un Atelier** (`atelierParkWeek`, `atelierParkEntry`) : chaque mois, un Atelier bâtit un parc à son entrepôt, sur sa caisse, si la Société des charrettes a importé au moins 10 charrettes en 6 mois, qu'il vendrait une charrette dressée moins cher que l'import (`parkCartPrice` : carrosse, 2 bœufs et la part du personnel, plus sa marge) et que sa caisse couvre le chantier, 3 mois de personnel et 10 charrettes. Un seul parc d'Atelier à la fois. Il achète lui-même ses carrosses et ses bœufs à la bourse, paie son personnel, garde ses 10 places pleines tant qu'il n'a pas 10 charrettes prêtes.
 - **La vente** (`buyPrivateCarts`) : avant d'importer, la Société achète les charrettes dressées des Ateliers, la moins chère d'abord, si elle coûte moins que l'import et que sa caisse le permet ; elles viennent à pied.
 - **Prix maximal** (`bidBound`) : pour les bœufs et les carrosses, un Atelier offre jusqu'au prix de la Société de distribution rendu chez lui, comme la Société des charrettes.
+
+## Les compagnies de transport achètent elles-mêmes (20261375)
+
+Règle de l'auteur : une société qui livre un service achète elle-même ce qu'il lui faut. Le cabotage reste un tarif (décision du 14 décembre 2026).
+
+- **Fournitures** : chaque compagnie a son site d'acheteur à la bourse, à l'entrepôt de la capitale, payé sur sa caisse à l'arrivée (`centralCover`) ; ce qu'elle consomme sort de son stock à son coût d'achat et entre alors à son compte de résultat.
+  - Société des charrettes : les vivres de ses bœufs (3 semaines de rations visées, `sntSpecs`).
+  - Compagnie de chemin de fer (`railSite`) : son charbon (stock visé de deux semaines de trains) et 4 semaines d'entretien de la voie.
+  - Société du fleuve : 4 semaines de planches d'entretien des chalands.
+  La centrale d'achat public ne leur vend plus rien.
+- **Matériel importé** (`railBuy`, `riverWeek`, `fleetArrive`) : locomotives (`loco`), wagons (`wagon`) et chalands achetés hors des Ateliers s'importent comme tout bien : commande, navire ou caravane, droit de quai ou de poste payé par la compagnie ; ils entrent en service à leur arrivée.
+- **Prix maximal** : la Société des charrettes et les Ateliers offrent tout de suite le prix de la Société de distribution rendu chez eux pour les bœufs et les carrosses seulement ; leurs autres achats suivent la règle des acheteurs publics.
+- **Caisse d'un chantier fermé** (`chantiersRelease`) : ce qu'elle a reçu (pénalités de retard des fournisseurs) revient au propriétaire du chantier avant la fermeture.

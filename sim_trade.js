@@ -74,10 +74,22 @@ function postsWeek() {
   for (const k in state.posts || {}) { const P = state.posts[k], w = postStaffWeek(P); postAcct(k).cash -= w; toHH('wages', w); P.wages = w; }
 }
 // Le dédouanement d'une cargaison (tonnes) : facturé à son propriétaire, encaissé par le poste ; rend le montant
+// Le compte d'une compagnie de transport, propriétaire d'une importation : une ligne de chemin de fer ('rail:<id>') ou la Société du fleuve ('stf')
+const transportOwner = owner => owner === 'stf' ? state.stf : typeof owner === 'string' && owner.startsWith('rail:') ? railLines().find(L => 'rail:' + L.id === owner) || null : null;
+// Une locomotive, un wagon ou un chaland importé arrive : il entre en service chez sa compagnie (et sort de sa commande en cours)
+function fleetArrive(s, n) {
+  const A = transportOwner(s.owner); if (!A) return false;
+  const e = (A.ordered || []).find(b => b.ship && (s.good === 'loco' ? b.locos > 0 : s.good === 'wagon' ? b.wagons > 0 : b.n > 0));
+  if (s.good === 'loco') { A.locos += n; if (e) e.locos -= n; } else if (s.good === 'wagon') { A.wagons += n; if (e) e.wagons -= n; } else { A.barges += n; if (e) e.n -= n; }
+  A.ordered = (A.ordered || []).filter(b => !b.ship || (b.locos || 0) + (b.wagons || 0) + (b.n || 0) > 1e-9);
+  addLog(`${A.name || RIVER.name} : ${cargo(s.good, n)} ${n > 1 ? 'arrivent' : 'arrive'} et ${n > 1 ? 'entrent' : 'entre'} en service.`);
+  return true;
+}
 function postCharge(k, tons, owner) {
   const P = postOf(k), fee = P ? tons * postFeePerT(P) : 0;
   if (!(fee > 0)) return 0;
   if (owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); }
+  else if (transportOwner(owner)) { const A = transportOwner(owner); A.cash -= fee; plAdd(A, 'inputs', fee); }
   else if (owner === 'exp') entCost(centralAcct('exp', CENTRALES.expName), 'transport', fee);
   else return 0; // les autres propriétaires (commission, commerçants en direct) ne paient pas encore
   postAcct(k).cash += fee; P.fees = (P.fees || 0) + fee;
@@ -216,6 +228,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   if (owner === 'state') { state.pendingImports += q.cost; flow('goldOutState', q.value + q.freight); }
   else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); sndDetail('Importations (marchandise, fret, douane)', -q.cost); }
   else if (owner === 'snt') { state.snt.cash -= q.cost; flow('goldOutState', q.value + q.freight); }
+  else if (transportOwner(owner)) { const A = transportOwner(owner); A.cash -= q.cost; plAdd(A, 'capex', q.cost); flow('goldOutState', q.value + q.freight); } // une compagnie de chemin de fer, la Société du fleuve : leurs locomotives, wagons et chalands
   else {
     // Les commerçants paient leur cargaison (douane comprise) ; à court, ils empruntent à l'épargne
     const T = state.traders;

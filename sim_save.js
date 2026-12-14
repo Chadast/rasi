@@ -497,7 +497,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 75; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 76; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -593,6 +593,7 @@ function applyState(s) {
   if (fromVersion < 72) migrateNomsAteliers();
   if (fromVersion < 73) migrateParcsCharrettes(); // le parc à charrettes devient un bâtiment
   if (fromVersion < 74) migrateAchatsSociteCharrettes(); // la Société des charrettes achète elle-même ses carrosses et ses bœufs // les Ateliers prennent le mot « atelier » dans la langue de leur fondateur
+  if (fromVersion < 76) addLog('Les compagnies de transport achètent elles-mêmes leurs fournitures (vivres des bœufs, charbon, entretien de la voie, planches des chalands) ; locomotives, wagons et chalands importés viennent par navire.');
   if (fromVersion < 75) { state.snt && (state.snt.walking = state.snt.walking || []); state.sntWants = {}; addLog('Les charrettes vont à pied : du parc à leur entrepôt, et d’un entrepôt à l’autre ; la Société dresse au parc le plus proche ; un Atelier peut bâtir un parc pour lui vendre des charrettes dressées.'); }
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
