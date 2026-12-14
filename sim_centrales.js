@@ -194,19 +194,25 @@ function centralsPrepare() {
 // La Société des charrettes achète elle-même, à la bourse, les carrosses et les bœufs de son parc (13 décembre 2026 : une société qui
 // livre un service achète elle-même ce qui étend sa capacité). Son site d'acheteur est à l'entrepôt de son premier parc ; ses achats
 // se paient sur sa caisse à l'arrivée (centralCover). Elle ne demande que ce que sa caisse couvre en gardant un mois de salaires.
-function sntSite() {
-  const k = sntParks()[0], d = (k && depotById(k.depotId)) || capitalDepot();
-  return centralSite(-80000000, 'snt', 'snt', NATIONAL_TRANSPORT.name, d);
+// Un site d'acheteur par parc (dépôts répartis) ; sans parc, le premier attend à la capitale
+function sntSite(k = sntParks()[0]) {
+  const i = Math.max(0, k ? sntParks().indexOf(k) : 0), d = (k && depotById(k.depotId)) || capitalDepot();
+  return centralSite(-80000000 - i, 'snt', 'snt', NATIONAL_TRANSPORT.name, d);
 }
 function sntSpecs() {
   if (!state.snt) return;
-  const z = sntSite(), zd = depotById(z.depotId), T = state.snt;
-  z.specs = []; z.bids = {};
+  const T = state.snt, W = state.sntWants || {};
   let left = Math.max(0, T.cash - TRANSPORT.driverWageMonth * NATIONAL_TRANSPORT.keepMonths * Math.max(1, T.busyCarts || 0));
-  for (const [g, q0] of Object.entries(state.sntWants || {})) {
-    let q = Math.max(0, q0 - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0));
-    const v = q * marketPrice(g); if (v > left) q = left / Math.max(1e-9, marketPrice(g)); left -= q * marketPrice(g);
-    if (q > 0.05) z.specs.push({ g, flowMonthly: q, T: q, kind: 'inputs' });
+  const parks = sntParks();
+  for (const k of parks.length ? parks : [null]) {
+    const z = sntSite(k || undefined), zd = depotById(z.depotId);
+    z.specs = []; z.bids = {};
+    const want = k ? W[k.id] || {} : {};
+    for (const [g, q0] of Object.entries(want)) {
+      let q = Math.max(0, q0 - ownedBy(z, g) - (zd ? incomingTo(zd, g) : 0));
+      const v = q * marketPrice(g); if (v > left) q = left / Math.max(1e-9, marketPrice(g)); left -= q * marketPrice(g);
+      if (q > 0.05) z.specs.push({ g, flowMonthly: q, T: q, kind: 'inputs' });
+    }
   }
 }
 // Les demandes des centrales entrent dans les annonces de la bourse (même forme que celles d'un établissement)

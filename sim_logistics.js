@@ -899,8 +899,12 @@ function transportWeek() {
   // elle déplace d'abord ses charrettes oisives, puis commande le reste d'un coup, dans la limite de sa caisse (un mois de salaires gardé)
   T.plan = [];
   // Parc à charrettes (12 décembre 2026) : les charrettes dressées sortent du parc 8 semaines après l'assemblage (un carrosse et 2 bœufs)
-  T.parc = (T.parc || []).filter(b => { if (b.readyDay > state.day) return true; const d = depotById(b.depotId) || capitalDepot(); d.carts = (d.carts || 0) + b.n; addLog(`${N.name} : ${fmtP(b.n)} charrette${b.n > 1 ? 's' : ''} dressée${b.n > 1 ? 's' : ''} sortent du parc pour ${d.name}.`); return false; });
-  state.sntWants = { carriage: 0, cattle: 0 };
+  // Rien ne se déplace par magie (13 décembre 2026) : une charrette dressée part du parc vers son entrepôt à pied, au pas des bœufs ; les charrettes
+  // oisives qu'on déplace d'un entrepôt à l'autre aussi. En route, elles comptent pour l'entrepôt qui les attend
+  T.parc = (T.parc || []).filter(b => { if (b.readyDay > state.day) return true; const d = depotById(b.depotId) || capitalDepot(), k = b.parkId && (state.cartParks || []).find(x => x.id === b.parkId), from = (k && depotById(k.depotId)) || d;
+    cartsWalk(from, d, b.n, `${fmtP(b.n)} charrette${b.n > 1 ? 's' : ''} dressée${b.n > 1 ? 's' : ''} sortent du parc${from !== d ? ` de ${from.name}` : ''} pour ${d.name}`); return false; });
+  T.walking = (T.walking || []).filter(b => { if (b.arriveDay > state.day) return true; const d = depotById(b.depotId); if (d) d.carts = (d.carts || 0) + b.n; return false; });
+  state.sntWants = {};
   const wageKeep = TRANSPORT.driverWageMonth * N.keepMonths;
   const atSea = () => state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
   let carrLeft = null; // les carrosses disponibles pour les bœufs à chercher, partagés entre les entrepôts
@@ -910,13 +914,14 @@ function transportWeek() {
     const need = Math.ceil((w.cartsUsed || 0) + w.waitCartWeeks / N.clearWeeks - 1e-9);
     const line = { id: w.id, name: w.name, waitT: w.waitT, need, have, ordered: orderedN, arrive: ordered.length ? Math.min(...ordered.map(x => x.arriveDay)) : null, moved: 0, bought: 0, cost: 0, short: null };
     T.plan.push(line);
-    let missing = need - have - orderedN;
+    const walkN = T.walking.filter(b => b.depotId === w.id).reduce((t, b) => t + b.n, 0); line.walking = walkN;
+    let missing = need - have - orderedN - walkN;
     if (missing < 1) continue;
     // D'abord, déplacer des charrettes oisives d'un autre entrepôt
     for (const [x, idle] of warehouses().filter(x => x !== w && !(x.waitCartWeeks > 1e-9)).map(x => [x, Math.floor((x.carts || 0) - Math.ceil(x.cartsUsed || 0) - 1)]).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])) {
       const n = Math.min(idle, missing);
-      x.carts -= n; w.carts = (w.carts || 0) + n; line.moved += n; missing -= n;
-      addLog(`${N.name} : ${fmtP(n)} charrettes oisives de ${x.name} passent à ${w.name}, où ${fmt(w.waitT)} t attendent.`);
+      x.carts -= n; line.moved += n; missing -= n;
+      cartsWalk(x, w, n, `${fmtP(n)} charrettes oisives de ${x.name} partent pour ${w.name}, où ${fmt(w.waitT)} t attendent`);
       if (missing < 1) break;
     }
     if (missing < 1) continue;
@@ -926,10 +931,12 @@ function transportWeek() {
     missing -= inParc; line.parc = inParc;
     if (missing < 1) continue;
     // Le parc est un bâtiment : sans parc, ou ses places prises, la Société en fait bâtir un à cet entrepôt (sur sa caisse), puis importe en attendant
-    const free = sntParkFree();
-    if (free < Math.min(missing, CART_PARK.slots)) sntBuildPark(w, wageKeep * Math.max(1, busy));
-    line.parkFree = free;
-    if (free >= 1) { const z = sntSite(), zd = depotById(z.depotId);
+    // Le parc le plus proche qui a de la place, à moins de 5 jours de marche ; sinon la Société en fait bâtir un à cet entrepôt (dépôts répartis)
+    const near = sntParks().map(k => ({ k, days: cartDays(cellOf(depotById(k.depotId) || w), cellOf(w)), free: sntParkFree(k) })).filter(x => x.free >= 1).sort((a, b) => a.days - b.days)[0];
+    const kp = near && near.days <= CART_PARK.nearDays ? near.k : null, free = kp ? near.free : 0;
+    if (!kp || free < Math.min(missing, CART_PARK.slots)) sntBuildPark(w, wageKeep * Math.max(1, busy));
+    line.parkFree = free; line.park = kp ? (depotById(kp.depotId) || {}).name : null;
+    if (kp) { const z = sntSite(kp), zd = depotById(z.depotId);
       // Ses propres carrosses et bœufs, achetés à la bourse et déjà payés : ils sortent de son stock à leur coût d'achat (aucun paiement ici)
       const has = g => zd ? Math.max(0, Math.min(zd.stock[g] || 0, Math.max(0, z.paid[g] || 0))) : 0;
       const take = (g, q) => { q = Math.min(q, has(g)); const P = Math.max(1e-9, z.paid[g] || 0), cost = (z.paidCost[g] || 0) * q / P; z.paid[g] -= q; z.paidCost[g] = Math.max(0, (z.paidCost[g] || 0) - cost); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - q); return { got: q, paid: cost }; };
@@ -939,7 +946,7 @@ function transportWeek() {
         const fromOwn = Math.min(n, own); T.carriages = (T.carriages || 0) - fromOwn; // les carrosses des Ateliers, déjà payés
         const a = n - fromOwn > 0 ? take('carriage', n - fromOwn) : { paid: 0 }, b = take('cattle', n * CART_REAL.oxPerCart), paid = a.paid + b.paid;
         T.cum.carts = (T.cum.carts || 0) + paid; // déjà payés à leur arrivée
-        T.parc.push({ depotId: w.id, n, readyDay: state.day + CART_REAL.trainWeeks * 7, park: true });
+        T.parc.push({ depotId: w.id, parkId: kp.id, n, readyDay: state.day + CART_REAL.trainWeeks * 7, park: true });
         line.assembled = n; missing -= n;
         addLog(`${N.name} : ${fmtP(n)} charrette${n > 1 ? 's' : ''} assemblée${n > 1 ? 's' : ''} au parc pour ${w.name} (carrosses et bœufs : ${fmt(paid)}), en dressage 8 semaines.`);
       }
@@ -954,15 +961,19 @@ function transportWeek() {
         if (q && q.due <= state.day + 8 * 7) { const o = placeOrder('snt', 'carriage', Math.ceil(missing), 8); if (o) sntOrders.push(o); }
       }
       const pendingC = sntOrders.reduce((t, o) => t + o.qty - o.done, 0), soonC = sntOrders.filter(o => o.dueDay <= state.day + 28).reduce((t, o) => t + o.qty - o.done, 0);
-      if (carrLeft === null) carrLeft = Math.floor(T.carriages || 0) + Math.floor(has('carriage') + 1e-9) + soonC;
-      const room = Math.max(0, sntParkFree()); // le parc ne demande que ce que ses places peuvent dresser
-      const oxFor = Math.max(0, Math.min(missing, carrLeft, room)); carrLeft -= oxFor;
-      state.sntWants.cattle += oxFor * CART_REAL.oxPerCart;
-      if (oxenCan) state.sntWants.carriage += Math.max(0, Math.min(missing, room) - Math.floor(T.carriages || 0) - pendingC);
+      if (carrLeft === null) carrLeft = Math.floor(T.carriages || 0) + soonC; // les carrosses des Ateliers, partagés entre les parcs
+      const room = Math.max(0, sntParkFree(kp)), Wk = state.sntWants[kp.id] = state.sntWants[kp.id] || { carriage: 0, cattle: 0 }; // le parc ne demande que ce que ses places peuvent dresser
+      const hasC = Math.floor(has('carriage') + 1e-9);
+      const oxFor = Math.max(0, Math.min(missing, carrLeft + hasC, room)); carrLeft -= Math.max(0, oxFor - hasC);
+      Wk.cattle += oxFor * CART_REAL.oxPerCart;
+      if (oxenCan) Wk.carriage += Math.max(0, Math.min(missing, room) - Math.floor(T.carriages || 0) - pendingC);
       // Le parc attend 4 semaines ses carrosses et ses bœufs ; au-delà, la Société importe des charrettes complètes (bœufs dressés)
       w.parcWaitWeeks = missing >= 1 ? (w.parcWaitWeeks || 0) + 1 : 0;
       if (missing < 1 || w.parcWaitWeeks < 4) continue;
     }
+    // Puis les charrettes dressées d'un Atelier, si elles coûtent moins que l'import ; elles viennent à pied de son parc
+    missing -= buyPrivateCarts(w, missing, line, wageKeep * Math.max(1, busy));
+    if (missing < 1) continue;
     // Puis commander le reste d'un coup ; elle garde un mois de salaires de ses charretiers (ceux d'aujourd'hui, des commandes en mer et des nouvelles)
     const inSea = atSea().reduce((t, x) => t + x.qty, 0);
     const affordable = n => { const q = importQuote('cart', n); return T.cash - q.cost >= Math.max(1, busy + inSea + n) * wageKeep ? q : null; };
@@ -971,18 +982,46 @@ function transportWeek() {
     if (n < 1) { line.short = `sa caisse (${fmt(T.cash)}) ne permet pas d’acheter ${fmt(missing)} charrette${missing > 1 ? 's' : ''} (${fmt(importQuote('cart', missing).cost)}) en gardant un mois de salaires de ses charretiers (${fmt(Math.max(1, busy + inSea + 1) * wageKeep)})`; continue; }
     const err = placeImport('cart', n, true, 'snt', null, w.id);
     if (err) { line.short = err; continue; }
-    T.cartsBought += n; T.cum.carts += q.cost; line.bought = n; line.cost = q.cost; line.arrive = q.arriveDay;
+    T.cartsBought += n; T.cum.carts += q.cost; line.bought = n; (T.importLog = T.importLog || []).push({ day: state.day, n }); T.importLog = T.importLog.filter(x => x.day > state.day - 365); line.cost = q.cost; line.arrive = q.arriveDay;
     if (n < missing) line.short = `sa caisse n’a permis d’acheter ${n > 1 ? `que ${fmt(n)} charrettes` : 'qu’une charrette'} sur ${fmt(missing)}, en gardant un mois de salaires de ses charretiers`;
     addLog(`${N.name} : ${fmt(n)} charrettes commandées pour ${w.name}, où ${fmt(w.waitT)} t attendent (${fmt(q.cost)}, arrivée le ${shortDate(q.arriveDay)}).`);
   }
 }
 // Les parcs à charrettes de la Société, et leurs places libres (les charrettes déjà en dressage au parc les occupent)
 const sntParks = () => (state.cartParks || []).filter(k => k.owner === 'snt');
-const sntParkFree = () => sntParks().length * CART_PARK.slots - ((state.snt && state.snt.parc) || []).filter(b => b.park).reduce((t, b) => t + b.n, 0);
+// Les places libres d'un parc (ou de tous) : les anciens dressages sans parc noté comptent au premier
+const parkOfBatch = b => b.parkId || (sntParks()[0] || {}).id;
+const sntParkFree = k => k ? CART_PARK.slots - ((state.snt && state.snt.parc) || []).filter(b => b.park && parkOfBatch(b) === k.id).reduce((t, b) => t + b.n, 0)
+  : sntParks().reduce((t, x) => t + sntParkFree(x), 0);
+// Des charrettes qui partent à pied d'un dépôt vers un autre : elles arrivent au bout des jours de marche des bœufs
+function cartsWalk(from, to, n, text) {
+  const T = state.snt;
+  if (from === to || !from || !to) { if (to) to.carts = (to.carts || 0) + n; addLog(`${NATIONAL_TRANSPORT.name} : ${text}.`); return; }
+  const days = Math.max(1, Math.ceil(cartDays(cellOf(from), cellOf(to))));
+  (T.walking = T.walking || []).push({ depotId: to.id, from: from.id, n, arriveDay: state.day + days });
+  addLog(`${NATIONAL_TRANSPORT.name} : ${text} (${fmtP(days)} jour${days > 1 ? 's' : ''} de marche).`);
+}
+// La Société achète les charrettes dressées d'un Atelier, la moins chère d'abord, si elle coûte moins que l'import et que sa caisse le permet
+function buyPrivateCarts(w, missing, line, keep) {
+  const T = state.snt; let got = 0;
+  const unit = importQuote('cart', Math.max(1, missing)).cost / Math.max(1, missing);
+  const offers = (state.cartParks || []).filter(k => k.owner === 'atelier' && k.ready >= 1).map(k => ({ k, a: ateliers().find(a => a.id === k.atelierId) })).filter(x => x.a).map(x => ({ ...x, price: parkCartPrice(x.a, x.k) })).sort((a, b) => a.price - b.price);
+  for (const o of offers) {
+    if (got >= missing || o.price >= unit) break;
+    const n = Math.min(missing - got, Math.floor(o.k.ready + 1e-9), Math.floor(Math.max(0, T.cash - keep) / o.price));
+    if (n < 1) continue;
+    const v = n * o.price, c = o.k.readyCost * n / o.k.ready;
+    T.cash -= v; T.cartsBought += n; T.cum.carts += v; plAdd(T, 'capex', v);
+    o.a.cash += v; o.a.cum.sales += v; o.k.ready -= n; o.k.readyCost = Math.max(0, o.k.readyCost - c);
+    got += n; line.privBought = (line.privBought || 0) + n;
+    cartsWalk(depotById(o.k.depotId) || w, w, n, `${fmtP(n)} charrette${n > 1 ? 's' : ''} dressée${n > 1 ? 's' : ''} achetée${n > 1 ? 's' : ''} à ${o.a.name} (${fmt(v)}) partent pour ${w.name}`);
+  }
+  return got;
+}
 // La Société fait bâtir un parc à l'entrepôt qui manque de charrettes, un chantier à la fois, si sa caisse couvre le devis en gardant un mois de salaires
 function sntBuildPark(w, keep) {
   const T = state.snt;
-  if (state.projects.some(p => p.type === 'cartPark' && ['draft', 'planned', 'queued', 'active'].includes(p.status))) return;
+  if (state.projects.some(p => p.type === 'cartPark' && p.ownerPay === 'snt' && ['draft', 'planned', 'queued', 'active'].includes(p.status))) return;
   if (T.parkTryDay !== undefined && state.day - T.parkTryDay < CART_PARK.retryDays) return;
   const tpl = PROJECTS.cartPark;
   const cost = Object.entries(tpl.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0) + Object.entries(tpl.labor).reduce((t, [k, l]) => t + l.monthMen * WAGES[k], 0);
@@ -1022,7 +1061,12 @@ function transportHtml() {
   const parcN = (T.parc || []).reduce((t, b) => t + b.n, 0);
   const parks = sntParks(), parkP = state.projects.find(p => p.type === 'cartPark' && ['planned', 'queued', 'active'].includes(p.status));
   html += row('Parcs à charrettes', parks.length ? `${fmtP(parks.length)} (${parks.map(k => (depotById(k.depotId) || { name: '?' }).name).join(', ')}), ${fmtP(Math.max(0, sntParkFree()))} place${sntParkFree() > 1 ? 's' : ''} libre${sntParkFree() > 1 ? 's' : ''} sur ${fmtP(parks.length * CART_PARK.slots)} · personnel ${fmt(parks.length * (CART_PARK.crew.Q * WAGES.Q + CART_PARK.crew.N * WAGES.N))} / mois` : 'aucun : la Société importe ses charrettes complètes' + (parkP ? ` · un parc en chantier (${parkP.name})` : ''));
-  html += row('Au parc (dressage)', parcN ? `${fmtP(parcN)} charrette${parcN > 1 ? 's' : ''}, la première sort le ${shortDate(Math.min(...T.parc.map(b => b.readyDay)))}` : 'aucune' + ((state.sntWants && state.sntWants.carriage) ? ` · elle cherche à la bourse ${fmtP(state.sntWants.carriage)} carrosses et ${fmtP(state.sntWants.cattle)} bœufs` : ''));
+  const walk = (T.walking || []).reduce((t, b) => t + b.n, 0);
+  const Wv = Object.values(state.sntWants || {}).filter(x => x && typeof x === 'object'), wantC = Wv.reduce((t, x) => t + (x.carriage || 0), 0), wantB = Wv.reduce((t, x) => t + (x.cattle || 0), 0);
+  if (walk > 0) html += row('En route à pied', `${fmtP(walk)} charrette${walk > 1 ? 's' : ''} vers leur entrepôt (du parc, ou oisives déplacées)`);
+  const priv = (state.cartParks || []).filter(k => k.owner === 'atelier');
+  if (priv.length) html += row('Parcs des Ateliers', priv.map(k => { const a = ateliers().find(x => x.id === k.atelierId); return a ? `${a.name} : ${fmtP(k.ready)} prête${k.ready > 1 ? 's' : ''} à ${fmt(parkCartPrice(a, k))}, ${fmtP((k.training || []).reduce((t, b) => t + b.n, 0))} en dressage` : ''; }).join(' · '));
+  html += row('Au parc (dressage)', parcN ? `${fmtP(parcN)} charrette${parcN > 1 ? 's' : ''}, la première sort le ${shortDate(Math.min(...T.parc.map(b => b.readyDay)))}` : 'aucune' + (wantC + wantB > 0 ? ` · elle cherche à la bourse ${fmtP(wantC)} carrosses et ${fmtP(wantB)} bœufs` : ''));
   const sea = state.ships.filter(x => x.good === 'cart' && x.owner === 'snt' && x.status !== 'done');
   html += row('Charrettes en mer', sea.length ? `${fmt(sea.reduce((t, x) => t + x.qty, 0))} (${sea.length} commande${sea.length > 1 ? 's' : ''}, la première arrive le ${shortDate(Math.min(...sea.map(x => x.arriveDay)))})` : 'aucune');
   html += row('Dividendes versés', fmt(T.dividends || 0));

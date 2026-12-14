@@ -819,6 +819,47 @@ function deliverUnit(o) {
   else if (o.product === 'machines') { const d = depotById((ateliers().find(a => a.id === o.atelier) || {}).depotId) || portDepot(); d.stock.machines = (d.stock.machines || 0) + 1; sndReceive('machines', 1, o.price / o.qty); } // à la Société, qui les vend aux chantiers
 }
 // Chaque semaine : chaque Atelier sert son carnet par date de livraison, achète ses matières, paie ses ouvriers selon son profil
+// Le parc à charrettes d'un Atelier (13 décembre 2026) : il achète lui-même ses carrosses et ses bœufs à la bourse, les dresse 8 semaines,
+// et vend les charrettes dressées à la Société des charrettes (au coût de leurs carrosses, de leurs bœufs et du personnel, plus sa marge)
+const atelierPark = a => (state.cartParks || []).find(k => k.owner === 'atelier' && k.atelierId === a.id) || null;
+const parkCrewMonth = () => CART_PARK.crew.Q * WAGES.Q + CART_PARK.crew.N * WAGES.N;
+const parkCrewPerCart = () => parkCrewMonth() * CART_REAL.trainWeeks / WEEKS_PER_MONTH / CART_PARK.slots; // le personnel d'un dressage, par charrette
+const parkCartPrice = (a, k) => (k.ready > 1e-9 ? k.readyCost / k.ready : marketPrice('carriage') + CART_REAL.oxPerCart * marketPrice('cattle') + parkCrewPerCart()) * (1 + atelierMargin(a));
+function atelierParkWeek(a, z, cash) {
+  const k = atelierPark(a), d = depotById(a.depotId) || portDepot();
+  if (!k) { atelierParkEntry(a); return; }
+  const pay = parkCrewMonth() / WEEKS_PER_MONTH; a.cash -= pay; a.cum.wages += pay; toHH('wages', pay); // son personnel, chaque semaine
+  k.training = (k.training || []).filter(b => { if (b.readyDay > state.day) return true; k.ready += b.n; k.readyCost += b.cost + b.n * parkCrewPerCart(); return false; });
+  const inTrain = k.training.reduce((t, b) => t + b.n, 0), build = Math.max(0, CART_PARK.slots - inTrain - Math.ceil(k.ready - 1e-9));
+  const has = g => ownedBy(z, g), take = (g, q) => { const h = Math.max(1e-9, has(g)), c = (z.paidCost[g] || 0) * Math.min(q, h) / h, u = siteUse(z, g, q); const dd = depotById(z.depotId); if (dd) dd.stock[g] = Math.max(0, (dd.stock[g] || 0) - u); return c; };
+  const n = Math.min(build, Math.floor(has('carriage') + 1e-9), Math.floor(has('cattle') / CART_REAL.oxPerCart + 1e-9));
+  if (n >= 1) { const cost = take('carriage', n) + take('cattle', n * CART_REAL.oxPerCart); gflow('carriage', 'private', n); gflow('cattle', 'private', n * CART_REAL.oxPerCart);
+    k.training.push({ n, readyDay: state.day + CART_REAL.trainWeeks * 7, cost }); }
+  // Ce qui manque pour remplir ses places, il le demande à la bourse, dans la limite de sa caisse
+  const left = build - Math.max(0, n);
+  for (const [g, q0] of [['carriage', left], ['cattle', left * CART_REAL.oxPerCart]]) {
+    let q = Math.max(0, q0 - has(g) - contractIncoming(z, g)); const v = q * marketPrice(g); if (v > cash) q = Math.max(0, cash) / Math.max(1e-9, marketPrice(g)); cash -= q * marketPrice(g);
+    if (q > 0.05) z.specs.push({ g, flowMonthly: q, T: q, kind: 'inputs' });
+  }
+}
+// L'entrée : chaque mois, l'Atelier qui vendrait une charrette dressée moins cher que l'import bâtit un parc à son entrepôt, si la Société importe des charrettes
+function atelierParkEntry(a) {
+  if (a.parkBuilding || (a.parkTryDay !== undefined && state.day - a.parkTryDay < CART_PARK.retryDays) || !state.snt) return;
+  a.parkTryDay = state.day;
+  const imp = (state.snt.importLog || []).filter(x => x.day > state.day - CART_PARK.privateWindowDays).reduce((t, x) => t + x.n, 0);
+  if (imp < CART_PARK.privateMinImports || ateliers().some(b => b !== a && (b.parkBuilding || atelierPark(b)))) return;
+  const unit = importQuote('cart', CART_PARK.slots).cost / CART_PARK.slots, price = parkCartPrice(a, { ready: 0 });
+  const tpl = PROJECTS.cartPark, cost = Object.entries(tpl.materials).reduce((t, [g, q]) => t + q * marketPrice(g), 0) + Object.entries(tpl.labor).reduce((t, [k, l]) => t + l.monthMen * WAGES[k], 0);
+  if (price >= unit || a.cash < cost + CART_PARK.privateCashMonths * parkCrewMonth() + CART_PARK.slots * price) return;
+  const d = depotById(a.depotId) || portDepot();
+  const p = newProjectRecord({ type: 'cartPark', name: `${tpl.name} : ${a.name}`, ministry: tpl.ministry, x: d.x, y: d.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
+  p.private = true; p.firmId = a.firmId;
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); return; }
+  a.parkBuilding = p.id;
+  addLog(`${a.name} fait bâtir un parc à charrettes : la Société des charrettes en importe (${fmtP(imp)} en six mois) et il vendrait une charrette dressée ${fmt(price)} contre ${fmt(unit)} importée.`);
+}
 function ateliersWeek() {
   if (!state.ateliers && state.day >= 0) ateliersInit();
   for (const a of ateliers()) { if (!a.firmId) a.firmId = state.nextId++; for (const [k, v] of Object.entries({ week: emptyAccounts(), unsold: {}, mat: {}, sites: [], plants: [], stall: {}, stallMonths: {}, costMonths: {}, consMonth: {}, lostLoc: {} })) if (a[k] === undefined) a[k] = v; for (const k in emptyAccounts()) if (a.cum[k] === undefined) a.cum[k] = 0; } // parties antérieures
@@ -851,6 +892,7 @@ function ateliersWeek() {
       cash -= v * k;
       if (q * k > 1e-6) z.specs.push({ g, flowMonthly: q * k, T: q * k * (1 - 1 / WEEKS_PER_MONTH), kind: 'inputs' });
     }
+    atelierParkWeek(a, z, cash);
   }
   for (const a of ateliers()) {
     const ot = atelierOvertime(a);

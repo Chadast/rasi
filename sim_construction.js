@@ -783,7 +783,9 @@ function completeProject(p) {
   if (tpl && tpl.effect && tpl.effect.town) foundTown(p);
   if (tpl && tpl.effect && tpl.effect.cartPark) { // le parc à charrettes : au propriétaire qui l'a bâti (la Société des charrettes)
     const d = depotById(p.depotId);
-    (state.cartParks = state.cartParks || []).push({ id: p.id, depotId: p.depotId, owner: p.ownerPay === 'snt' ? 'snt' : p.ownerPay || 'snt' });
+    const at = p.private ? ateliers().find(a => a.firmId === p.firmId) : null; // le parc d'un Atelier : il vend ses charrettes dressées
+    (state.cartParks = state.cartParks || []).push(at ? { id: p.id, depotId: p.depotId, owner: 'atelier', atelierId: at.id, training: [], ready: 0, readyCost: 0 } : { id: p.id, depotId: p.depotId, owner: 'snt' });
+    if (at) at.parkBuilding = null;
     addLog(`Parc à charrettes ouvert à ${d ? d.name : 'l’entrepôt'} : ${fmt(CART_PARK.slots)} charrettes en dressage à la fois.`);
   }
   if (tpl && tpl.effect && tpl.effect.warehouse && allPorts().some(P => P.depotId === p.depotId) && depotById(p.depotId).warehouse) {

@@ -181,7 +181,7 @@ const publicHaul = (f, g) => { const d = depotById(f.depotId); return d ? landCo
 function bidBound(f, g) {
   // La Société des charrettes (13 décembre 2026) : au plus le prix que la Société de distribution demande pour ce qu'elle a importé, rendu chez elle
   // (ses bœufs importés par la terre lui coûtent plus que la parité import) ; sinon comme un acheteur public
-  if (f.acct && f.kind === 'snt') { const base = importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g), d = depotById(f.depotId);
+  if ((f.acct && f.kind === 'snt') || (f.atelier && (g === 'cattle' || g === 'carriage'))) { const base = importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g), d = depotById(f.depotId);
     const asks = sndOfferSpecs().filter(s => s.g === g && s.free > 0.01).map(s => askPrice(s.z, g) + (d ? landCost(g, depotById(s.z.depotId), d) : 0));
     return Math.max(base, ...asks); }
   if (f.acct) return fixedBid(f) ? ((f.bids && f.bids[g]) || marketPrice(g)) : f.kind === 'ville' ? marketPrice(g) * BOURSE.publicBidFactor : (importParity(g) * (1 + DISTRIBUTION.margin) + publicHaul(f, g)) * (f.kind === 'build' ? BOURSE.buildBidFactor : 1); // lot V4-B6 : plus le transport depuis le stock de la Société (son offre est au dépôt, +5 %) ; lot V4-B1 : un acheteur public paie au plus le prix de la Société (parité import + sa marge) ; lot V4-CV : la centrale de ville paie le transport d'un producteur du pays : le double du prix du bien (comme une unité de production publique)

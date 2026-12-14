@@ -1252,7 +1252,6 @@ Décision de l'auteur du 13 décembre 2026 : le parc à charrettes est un bâtim
 - **Le bâtiment** (`PROJECTS.cartPark`, `CART_PARK`) : un enclos, une étable et un hangar à côté d'un entrepôt (10 t de planches, 3 milliers de briques, 3 caisses d'outils, 4 mois-hommes N et 1 Q). Il dresse 10 charrettes à la fois ; son personnel (2 bouviers N, 1 dresseur Q) est payé chaque semaine par son propriétaire et compte dans l'emploi de la case. Les parcs sont dans `state.cartParks`.
 - **La Société des charrettes** (`transportWeek`, `sntBuildPark`) : elle n'assemble que dans les places libres de ses parcs (`sntParkFree`), et ne cherche des carrosses et des bœufs que pour ces places. Quand ses places ne suffisent pas, elle fait bâtir un parc à l'entrepôt qui manque de charrettes, sur sa caisse (`ownerPay: 'snt'`), un chantier à la fois, si sa caisse couvre le devis en gardant un mois de salaires ; un refus se retente au bout de 28 jours. En attendant, elle importe des charrettes complètes comme avant.
 - **Parties antérieures** (migration 73) : aucun parc n'existe ; la Société le fait bâtir ; les charrettes déjà en dressage le finissent.
-- **Pas encore** : le parc d'une société privée (pour ses propres transports ou pour vendre ses charrettes) et les dépôts de bœufs répartis.
 
 ## La Société des charrettes achète elle-même (20261373)
 
@@ -1262,3 +1261,11 @@ Règle de l'auteur du 13 décembre 2026 : une société qui livre un service ach
 - **Son prix** (`bidBound`, `bidPrice`) : elle offre tout de suite sa borne : le prix de la Société de distribution rendu chez elle, ou la parité import plus 5 % et le transport si c'est plus.
 - **Le paiement** (`centralCover`) : ses achats se paient sur sa caisse à leur arrivée. Au parc, les carrosses et les bœufs sortent de son stock à leur coût d'achat, sans nouveau paiement.
 - **Parties antérieures** (migration 74) : elle rachète à la centrale d'achat public, à leur coût, les carrosses et les bœufs que celle-ci détenait pour elle.
+
+## Parcs répartis, charrettes à pied et parcs des Ateliers (20261374)
+
+- **Rien ne se déplace par magie** (`cartsWalk`, `snt.walking`) : une charrette dressée part du parc vers l'entrepôt qui l'attend à pied, au pas des bœufs (`cartDays`) ; les charrettes oisives déplacées d'un entrepôt à l'autre aussi. En route, elles comptent pour l'entrepôt qui les attend.
+- **Parcs répartis** (`transportWeek`) : la Société dresse au parc le plus proche qui a de la place, s'il est à moins de 5 jours de marche de l'entrepôt (`CART_PARK.nearDays`) ; sinon elle fait bâtir un parc à cet entrepôt et importe en attendant. Chaque parc a son propre site d'acheteur à la bourse (`sntSite(k)`) et ses places (`sntParkFree(k)`).
+- **Parc d'un Atelier** (`atelierParkWeek`, `atelierParkEntry`) : chaque mois, un Atelier bâtit un parc à son entrepôt, sur sa caisse, si la Société des charrettes a importé au moins 10 charrettes en 6 mois, qu'il vendrait une charrette dressée moins cher que l'import (`parkCartPrice` : carrosse, 2 bœufs et la part du personnel, plus sa marge) et que sa caisse couvre le chantier, 3 mois de personnel et 10 charrettes. Un seul parc d'Atelier à la fois. Il achète lui-même ses carrosses et ses bœufs à la bourse, paie son personnel, garde ses 10 places pleines tant qu'il n'a pas 10 charrettes prêtes.
+- **La vente** (`buyPrivateCarts`) : avant d'importer, la Société achète les charrettes dressées des Ateliers, la moins chère d'abord, si elle coûte moins que l'import et que sa caisse le permet ; elles viennent à pied.
+- **Prix maximal** (`bidBound`) : pour les bœufs et les carrosses, un Atelier offre jusqu'au prix de la Société de distribution rendu chez lui, comme la Société des charrettes.
