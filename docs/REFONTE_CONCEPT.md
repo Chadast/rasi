@@ -8,7 +8,7 @@ Rasi se passe dans une Afrique de 1860-1890 où chaque État suit sa propre voie
 
 Le piège est une simulation historique à l'européenne où tous les pays partagent la même grammaire. Rasi s'en écarte sur quatre points.
 
-- **Une culture codifiée, pas une loi dans un menu :** dans Victoria 3, le régime foncier est une loi publique qu'on change d'un clic. Dans Rasi, une loi de distribution est la culture d'un peuple, codifiée : elle se voit sur la carte et ne change qu'avec les gens qui la portent.
+- **L'occupation, pas un régime foncier dans un menu :** dans Victoria 3, le régime foncier est une loi publique qu'on change d'un clic. Dans Rasi, la loi de distribution dit qui occupe quelle terre et pour en faire quoi, selon la distance et les ressources : elle se voit sur la carte et ne se décrète pas.
 - **Chaque voisin a sa voie, pas un menu commun :** les voisins ne choisissent pas dans la même liste de lois. Chacun a sa voie d'État propre, qui part de son histoire sans être enfermée dans un cadre.
 - **Un petit État fragile, pas une grande nation :** le joueur tient un territoire de 100 × 100 km sous mandat, et descend jusqu'à la case.
 - **Des gens dans l'espace, pas des populations en chiffres :** on voit les hameaux, les marchés et les troupeaux, plutôt que des tableaux de groupes sociaux.
@@ -25,22 +25,29 @@ Dans Victoria 3, les choix de gouvernance sont censés donner le pays et les sta
 Chaque pays prend une position sur ces trois axes, et cette position décide de ce qu'on voit sur la carte.
 
 1. **La voie d'État :** la tradition sert d'ancrage géographique et ouvre plusieurs chemins d'État possibles. Les pays ne convergent pas vers un système de gouvernance unique : royaume militaire, cités marchandes, État de plantation, confédération pastorale, État européen.
-2. **La loi de distribution de l'espace :** la question n'est pas de savoir si un pays est plein ou vide, mais selon quel principe l'espace s'occupe : qui a droit à la terre, à quel titre, et ce qu'il peut en faire. Ce n'est pas une loi publique : c'est une culture codifiée.
+2. **La loi de distribution de l'espace :** pourquoi un acteur veut une terre et pour en faire quoi, selon la distance et les ressources disponibles. C'est une question d'occupation, pas de propriété.
 3. **La centralisation :** le pouvoir et la richesse se concentrent dans une capitale, ou se répartissent entre plusieurs villes, chefferies et marchés.
 
-## Les lois de distribution et ce qu'elles montrent
+## La loi de distribution : qui occupe quelle terre, et pourquoi
 
-Chaque loi est une culture codifiée, pas un texte voté, et produit sa propre forme sur la carte. Une jachère ou un parcours de troupeaux n'est pas vide : il obéit à une autre loi que la parcelle.
+La loi de distribution ne dit pas à qui appartient la terre. Elle dit pourquoi un acteur veut une terre et pour en faire quoi, selon la distance et les ressources disponibles. La logique ci-dessous est une proposition.
 
-| Loi | Principe | Forme sur la carte |
-| --- | --- | --- |
-| Terre du lignage | Au premier occupant et à sa descendance ; elle se prête, ne se vend pas | Hameaux dispersés, champs autour, jachères longues en couronne |
-| Terre du souverain | Le souverain la possède et la concède contre un service, souvent militaire | Villages-garnisons, domaines royaux, colons installés par l'État |
-| Terre des troupeaux | Parcours communs : droit de passage et de puits, pas de parcelle | Couloirs de transhumance, puits, campements de saison |
-| Terre de mise en valeur | À qui la fait produire pour le marché, sous concession | Plantations en blocs réguliers, entrepôts, quartiers de travailleurs |
-| Terre-marchandise | Bien privé, cadastré, qui s'achète et se vend | Parcelles géométriques, clôtures, villes denses |
+1. **Chaque acteur a un usage :** se nourrir, vendre au marché, faire paître, couper du bois, ouvrir une mine, s'installer en ville.
+2. **Chaque terre a deux qualités :** ses ressources (sol, eau, bois, minerai, pâturage) et sa distance au marché, à la route ou au port.
+3. **L'acteur prend la terre où son usage rapporte le plus une fois le transport payé :** un produit lourd ou périssable reste près du marché, un produit léger et cher peut venir de loin, un troupeau marche seul et va le plus loin.
+4. **Il en sort une forme sur la carte :** des couronnes autour de chaque marché et des bandes le long des routes.
+5. **Là où deux usages rapportent presque autant, ils se disputent la terre :** c'est là que naissent les conflits et les marchés, comme entre champs et parcours en Aarin.
+6. **La culture ne change pas la règle :** elle change les usages qu'un peuple cherche et la distance qu'il accepte.
+7. **Le joueur ne décrète pas l'occupation :** une route, un port ou un rail rapproche des terres et redessine les couronnes.
 
-Un pays combine souvent deux lois. C'est à leur frontière que naissent les conflits et les marchés.
+| Usage | Ce qu'il cherche | Distance qu'il supporte | Forme sur la carte |
+| --- | --- | --- | --- |
+| Vivres | Sol fertile, eau | Courte, car lourd et périssable | Champs en couronne autour des hameaux et des marchés |
+| Bois et charbon de bois | Forêt | Moyenne, le long d'une route | Coupes le long des pistes |
+| Plantation pour l'export | Sol adapté, travailleurs | Longue si un port ou une route est proche | Blocs réguliers tournés vers le port |
+| Troupeaux | Pâturage, puits | Très longue, le bétail marche seul | Couloirs de transhumance, puits, campements |
+| Mine | Gisement | Pas de choix : là où est le gisement, la route suit | Camp minier, piste vers le marché |
+| Ville | Carrefour, marché | Au croisement des routes | Quartiers denses |
 
 ## Rasi
 
@@ -55,14 +62,14 @@ Rasi n'est pas un territoire vide à coloniser. C'est un État peu construit, d�
 
 Chaque voisin prend une voie d'État différente, ce qui donne six façons d'occuper l'espace.
 
-| Pays | Voie d'État | Loi de distribution | Centralisation | Appui historique |
+| Pays | Voie d'État | Occupation | Centralisation | Appui historique |
 | --- | --- | --- | --- | --- |
-| Visiwani | État de plantation | Mise en valeur pour l'export | Forte, autour des grands domaines | Zanzibar et Pemba, São Tomé |
-| Aarin | Peuples rivaux bloqués entre deux montagnes | Lignage pour les champs, troupeaux pour les parcours | Faible, chefferies rivales | Fouta-Djalon |
-| Agba | État militaire né d'un noyau fertile intérieur | Terre du souverain, concédée aux colons du plateau | Très forte, autour de l'armée | Samory Touré |
-| Miji | Petites nations marchandes | Lignage en montagne, familles marchandes sur la côte | Faible, chaque cité a son souverain | Cités haoussa |
+| Visiwani | État de plantation | Plantations d'huile sur les bons sols près des ports | Forte, autour des grands domaines | Zanzibar et Pemba, São Tomé |
+| Aarin | Peuples rivaux bloqués entre deux montagnes | Champs autour des hameaux, troupeaux sur les parcours | Faible, chefferies rivales | Fouta-Djalon |
+| Agba | État militaire né d'un noyau fertile intérieur | Colons installés par l'État sur le plateau fertile | Très forte, autour de l'armée | Samory Touré |
+| Miji | Petites nations marchandes | Champs en montagne, familles marchandes sur la côte | Faible, chaque cité a son souverain | Cités haoussa |
 | Irin | Grande puissance industrielle, voie ouverte | À définir | Ouverte, centralisée ou non | Bassar pour le fer |
-| Bahari | État européen, puissance maritime moyenne | Terre-marchandise cadastrée | Forte | Pays européen |
+| Bahari | État européen, puissance maritime moyenne | Exploitations privées autour des villes et du port | Forte | Pays européen |
 
 Un pays n'est pas forcément côtier : son socle peut être à l'intérieur, et certains peuples n'aiment même pas la mer. Chaque pays a sa place dans l'histoire, qui explique sa voie.
 
@@ -86,7 +93,7 @@ La forme d'une ville vient de la centralisation, son matériau vient du pays.
 
 ## Les marchés et le commerce
 
-Un marché naît là où deux lois de distribution se rencontrent : entre champs et parcours, entre forêt et savane, entre côte et intérieur. Salaga, grand marché de la cola entre forêt et savane, en est le modèle.
+Un marché naît là où deux usages de la terre se rencontrent : entre champs et parcours, entre forêt et savane, entre côte et intérieur. Salaga, grand marché de la cola entre forêt et savane, en est le modèle.
 
 - **Pays décentralisés :** ils multiplient les marchés périodiques, chacun tenu par sa cité ou sa chefferie.
 - **Pays centralisés :** ils concentrent le commerce dans la capitale et les ports d'État.
@@ -268,6 +275,9 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 15 déc. 16h10 | Occupation | Chaque usage prend la terre qui rapporte le plus une fois le transport payé ; couronnes autour des marchés, conflits là où deux usages se valent | Proposé |
+| 15 déc. 16h07 | Loi de distribution | Elle porte sur l'occupation, pas la propriété : pourquoi un acteur veut une terre et pour quoi faire, selon la distance et les ressources | Décidé |
+| 15 déc. 16h07 | Loi de distribution | Cinq régimes de propriété : lignage, souverain, troupeaux, mise en valeur, terre-marchandise | Refusé |
 | 15 déc. 15h48 | Criminalité | Elle devient une variable expliquée par les statistiques de fond, avec ses causes affichées | Décidé |
 | 15 déc. 15h29 | Méthode | Chaque décision est écrite et datée, comme dans un projet à plusieurs développeurs | Décidé |
 | 15 déc. 12h42 | Élections | Elles viendront plus tard, appuyées sur les jauges par district | Décidé |
