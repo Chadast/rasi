@@ -326,6 +326,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 15 déc. 17h01 | Méthode | Arrêt : faire le point sur les bases de la refonte avant de décliner les éléments un à un | Décidé |
 | 15 déc. 16h45 | Ferme | Parcours en quatre systèmes : champ de famille, petite ferme attelée, ferme commerciale, grande exploitation | Proposé |
 | 15 déc. 16h15 | Expansion | Trois forces (pression, attrait, coût du départ), pesées selon la priorité de chaque acteur et la culture de chaque peuple | Décidé |
 | 15 déc. 16h10 | Occupation | Chaque usage prend la terre qui rapporte le plus une fois le transport payé ; couronnes autour des marchés, conflits là où deux usages se valent | Décidé |
