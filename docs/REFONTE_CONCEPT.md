@@ -1,0 +1,294 @@
+> Conception de la refonte future de Rasi, tenue dans Claude Duet. Ce document ne décrit pas le jeu actuel et ne change rien au code. Le journal des décisions est à la fin.
+
+# Rasi : inspirations des grands éléments du jeu
+
+Rasi se passe dans une Afrique de 1860-1890 où chaque État suit sa propre voie. Pour chaque grand élément, la note pose la logique qui le fonde ; les références historiques ne servent que d'appui.
+
+## Ne pas refaire un Victoria 3
+
+Le piège est une simulation historique à l'européenne où tous les pays partagent la même grammaire. Rasi s'en écarte sur quatre points.
+
+- **Une culture codifiée, pas une loi dans un menu :** dans Victoria 3, le régime foncier est une loi publique qu'on change d'un clic. Dans Rasi, une loi de distribution est la culture d'un peuple, codifiée : elle se voit sur la carte et ne change qu'avec les gens qui la portent.
+- **Chaque voisin a sa voie, pas un menu commun :** les voisins ne choisissent pas dans la même liste de lois. Chacun a sa voie d'État propre, qui part de son histoire sans être enfermée dans un cadre.
+- **Un petit État fragile, pas une grande nation :** le joueur tient un territoire de 100 × 100 km sous mandat, et descend jusqu'à la case.
+- **Des gens dans l'espace, pas des populations en chiffres :** on voit les hameaux, les marchés et les troupeaux, plutôt que des tableaux de groupes sociaux.
+
+## Des façons de gouverner qu'on voit
+
+Dans Victoria 3, les choix de gouvernance sont censés donner le pays et les statistiques qu'on veut, mais le système n'est pas incarné : on lit les résultats, on ne voit pas les conséquences. Dans Rasi, le monde reste petit, sans grand chantier de plus, et chaque façon de gouverner laisse sa trace sur la carte : on la ressent et on la voit.
+
+- **Ce qui est déjà là :** beaucoup de questions et de choix, une gestion continue et fluide.
+- **Ce qui manque :** du corps. Le jeu est encore trop lisse, et la plupart des mises à jour qui en donneront sont des mises à jour d'interface et d'expérience.
+
+## Trois axes pour situer chaque pays
+
+Chaque pays prend une position sur ces trois axes, et cette position décide de ce qu'on voit sur la carte.
+
+1. **La voie d'État :** la tradition sert d'ancrage géographique et ouvre plusieurs chemins d'État possibles. Les pays ne convergent pas vers un système de gouvernance unique : royaume militaire, cités marchandes, État de plantation, confédération pastorale, État européen.
+2. **La loi de distribution de l'espace :** la question n'est pas de savoir si un pays est plein ou vide, mais selon quel principe l'espace s'occupe : qui a droit à la terre, à quel titre, et ce qu'il peut en faire. Ce n'est pas une loi publique : c'est une culture codifiée.
+3. **La centralisation :** le pouvoir et la richesse se concentrent dans une capitale, ou se répartissent entre plusieurs villes, chefferies et marchés.
+
+## Les lois de distribution et ce qu'elles montrent
+
+Chaque loi est une culture codifiée, pas un texte voté, et produit sa propre forme sur la carte. Une jachère ou un parcours de troupeaux n'est pas vide : il obéit à une autre loi que la parcelle.
+
+| Loi | Principe | Forme sur la carte |
+| --- | --- | --- |
+| Terre du lignage | Au premier occupant et à sa descendance ; elle se prête, ne se vend pas | Hameaux dispersés, champs autour, jachères longues en couronne |
+| Terre du souverain | Le souverain la possède et la concède contre un service, souvent militaire | Villages-garnisons, domaines royaux, colons installés par l'État |
+| Terre des troupeaux | Parcours communs : droit de passage et de puits, pas de parcelle | Couloirs de transhumance, puits, campements de saison |
+| Terre de mise en valeur | À qui la fait produire pour le marché, sous concession | Plantations en blocs réguliers, entrepôts, quartiers de travailleurs |
+| Terre-marchandise | Bien privé, cadastré, qui s'achète et se vend | Parcelles géométriques, clôtures, villes denses |
+
+Un pays combine souvent deux lois. C'est à leur frontière que naissent les conflits et les marchés.
+
+## Rasi
+
+Rasi n'est pas un territoire vide à coloniser. C'est un État peu construit, découpé dans Agba avec la bénédiction d'une puissance étrangère : le mandat international de 25 ans. Un conflit militaire reste latent entre les deux pays.
+
+- **Ce qu'il hérite :** le sud d'Agba, conquis depuis son bassin et tenu 50 à 100 ans, puis repris pour une raison encore à imaginer. Un chef local s'y est retrouvé semi-indépendant. Pour Agba, Rasi est un casus belli.
+- **Ce qui lui manque :** une administration, une capitale et des institutions, qu'il construit sous les yeux du joueur.
+- **Ce que veut dire le mandat :** une tutelle encombrante. Rasi est content d'avoir été libéré, mais la puissance qui l'a protégé pèse sur ses choix jusqu'à la fin du mandat.
+- **Appui historique :** la Confédération fante (1868-1873), jeune État qui se dote d'une constitution, et Abeokuta avec son administration moderne de 1865.
+
+## Les six voisins
+
+Chaque voisin prend une voie d'État différente, ce qui donne six façons d'occuper l'espace.
+
+| Pays | Voie d'État | Loi de distribution | Centralisation | Appui historique |
+| --- | --- | --- | --- | --- |
+| Visiwani | État de plantation | Mise en valeur pour l'export | Forte, autour des grands domaines | Zanzibar et Pemba, São Tomé |
+| Aarin | Peuples rivaux bloqués entre deux montagnes | Lignage pour les champs, troupeaux pour les parcours | Faible, chefferies rivales | Fouta-Djalon |
+| Agba | État militaire né d'un noyau fertile intérieur | Terre du souverain, concédée aux colons du plateau | Très forte, autour de l'armée | Samory Touré |
+| Miji | Petites nations marchandes | Lignage en montagne, familles marchandes sur la côte | Faible, chaque cité a son souverain | Cités haoussa |
+| Irin | Grande puissance industrielle, voie ouverte | À définir | Ouverte, centralisée ou non | Bassar pour le fer |
+| Bahari | État européen, puissance maritime moyenne | Terre-marchandise cadastrée | Forte | Pays européen |
+
+Un pays n'est pas forcément côtier : son socle peut être à l'intérieur, et certains peuples n'aiment même pas la mer. Chaque pays a sa place dans l'histoire, qui explique sa voie.
+
+Une chaîne de montagnes en U traverse tout le continent. Ses deux bras sont la chaîne d'Agba et celle de Miji, et sa base passe dans Rasi. Aarin est le bassin à l'intérieur du U, entre les deux bras. Les gens vivent derrière les montagnes et passent par des cols pour rejoindre la côte : personne ne s'y est replié naturellement.
+
+- **Visiwani :** le niveau de vie effectif de 4 à 5 sur 10 est celui des travailleurs. Le système de rente enrichit beaucoup quelques-uns, et laisse ceux du bas pauvres en argent mais avec une richesse relative.
+- **Aarin :** un conflit ancestral entre agriculteurs et éleveurs, bloqués entre deux montagnes ; la guerre civile vient du heurt entre leurs deux lois.
+- **Agba :** son bassin naturel, le plus fertile de la zone, est au bout de la courbe du U, sur le côté gauche. De là, Agba a maté tout le monde et pris de l'espace : vers la côte, à l'ouest, au sud et sur une partie des terres d'Aarin. Sa population vit de l'autre côté de la montagne et rejoint par des cols sa propre bande côtière, étroite, à la chilienne. Ce qu'il veut, c'est prendre Aarin et tout le bassin. Forte croissance démographique, État centralisé et fort. Comme l'empire de Samory Touré, il a une armée de métier, des ateliers qui fabriquent des fusils et des populations déplacées pour tenir le territoire.
+- **Miji :** plusieurs petites nations, sans pouvoir central, qui ont beaucoup échangé avec les Européens et en ont reçu des techniques, comme la charrue en fer. Une de leurs cités peut servir de plateforme d'échange international. Comme les cités haoussa sous le califat de Sokoto, chaque ville garde son souverain et son marché. Ce récit du transfert reste à revoir, car il paraît peu naturel.
+- **Irin :** le potentiel allemand de la zone, une grande puissance industrielle et économique dont la voie n'est pas figée : elle peut être centralisée ou décentralisée. Naturellement en avance, au climat favorable, Irin a vite tissé des liens avec tout le monde pour faire porter la pression de sa demande sur les autres plutôt que de la subir.
+- **Bahari :** pays européen. Le rétro-futur ne passe donc pas par lui, mais par les voies propres des États africains.
+
+## Les villes et l'architecture
+
+La forme d'une ville vient de la centralisation, son matériau vient du pays.
+
+- **Capitale-palais :** un État centralisé concentre tout autour du palais, des casernes et des entrepôts d'État (Agba).
+- **Réseau de cités :** un pouvoir décentralisé fait des villes de taille proche, chacune avec son marché et ses murs (Miji, Aarin).
+- **Comptoir :** un État de plantation fait des villes-entrepôts au bord de l'eau (Visiwani).
+- **Matériaux :** banco et palais décorés en savane, maisons à cour en forêt, pierre de corail et façades afro-brésiliennes sur la côte.
+
+## Les marchés et le commerce
+
+Un marché naît là où deux lois de distribution se rencontrent : entre champs et parcours, entre forêt et savane, entre côte et intérieur. Salaga, grand marché de la cola entre forêt et savane, en est le modèle.
+
+- **Pays décentralisés :** ils multiplient les marchés périodiques, chacun tenu par sa cité ou sa chefferie.
+- **Pays centralisés :** ils concentrent le commerce dans la capitale et les ports d'État.
+
+## Les transports et les routes
+
+Le tracé des routes suit la centralisation, leurs moyens suivent le terrain.
+
+- **État centralisé :** des routes qui rayonnent depuis la capitale, comme les grandes routes de l'Asante autour de Kumasi.
+- **Réseau décentralisé :** des pistes de caravanes, de marché en marché.
+- **Moyens :** porteurs en forêt, pirogues sur les fleuves et les lagunes, bœufs en savane ; le rail viendra plus tard.
+
+## La technique et le rétro-futur
+
+Chaque État adopte la technique qui sert sa voie, et son accès à la technique dépend de sa place dans l'histoire : Miji peut passer directement à la charrue en fer, Agba et Irin un peu moins.
+
+- **État militaire :** il copie et fabrique des armes, comme les ateliers de Samory Touré.
+- **Cités marchandes :** elles prennent l'imprimerie, le crédit et les poids et mesures.
+- **État de plantation :** il prend les machines de transformation et le stockage.
+
+Le rétro-futur, c'est cette technique de l'époque, fabriquée sur place et mise au service de la voie de chaque État.
+
+## Un parcours complet : l'huile de palme
+
+Monter en technique, ce n'est pas mieux outiller la même huilerie. C'est passer d'un système de production à un autre : le fruit, le travail et le profit changent de mains, et la carte change avec eux. Voici le parcours de l'huile, du foyer au domaine.
+
+**La règle pour toutes les industries :** dans la mesure du possible, chaque industrie passe par quatre niveaux : les indépendants, les petites entreprises, les moyennes entreprises, puis les grands groupes. On ne passe au niveau suivant qu'en accumulant du capital, et le dernier niveau est celui des grandes lignes industrielles. L'huile en est le premier exemple, un système par niveau : le pressage au foyer pour les indépendants, la presse de village pour les petites entreprises, l'huilerie d'achat pour les moyennes, le domaine intégré pour les grands groupes.
+
+| Système | Qui possède, qui travaille | D'où vient le fruit | Recherches de l'arbre actuel | Ce qu'on voit sur la carte |
+| --- | --- | --- | --- | --- |
+| 1. Pressage au foyer | Chaque famille ; les femmes font bouillir, piler et écumer les fruits | Palmiers épars autour des hameaux | Aucune : il n'y a pas de bâtiment | Aucun bâtiment : des fumées et des fosses autour des hameaux |
+| 2. Presse de village | Un chef, un aîné ou un marchand possède la presse ; les familles viennent presser contre une part | Les mêmes palmiers, portés à pied | Pressoir à vis, clarification, préparation des fruits (paliers 2 et 3) | Un abri de presse au centre du village, des sentiers de porteurs |
+| 3. Huilerie d'achat | Un marchand ou une société ; des ouvriers payés | Elle achète les régimes des petits planteurs, à moins d'une journée de portage | Pressage mécanisé, égrappoir, malaxeur (paliers 4 à 6) | Une huilerie entourée de son rayon d'achat, des postes d'achat, une piste ou une rivière |
+| 4. Domaine intégré | Une société ; des travailleurs salariés, souvent venus d'ailleurs | Ses propres plantations, en blocs | Résidus, décanteurs, huilerie intégrée, complexe agro-industriel (paliers 7 à 10) | Des blocs réguliers, un quartier de travailleurs, l'huilerie au milieu, une voie vers le port |
+
+### Ce qui fait passer d'un système à l'autre, et ce que ça casse
+
+- **Du foyer à la presse :** il faut un marché qui demande plus d'huile et un forgeron ou un importateur de presses. Le propriétaire de la presse prend la main sur la vente de l'huile. Les femmes gardent les amandes de palmiste, qu'elles cassent et vendent.
+- **De la presse à l'huilerie d'achat :** il faut une demande d'export pour une huile dure et propre, du capital et un moyen de transport, car un régime coupé doit être pressé en un ou deux jours. L'huilerie retire aux femmes le pressage et les amandes. Si presser à la maison rapporte plus aux familles que vendre les régimes, elles ne vendent pas : l'huilerie moderne tourne alors à vide. C'est la surprise que la logique doit laisser possible.
+- **De l'huilerie d'achat au domaine :** il faut des plantations à soi, pour ne plus dépendre des régimes des familles, et du capital pour attendre les premières récoltes.
+
+### Où en est chaque pays
+
+- **Aarin :** système 1.
+- **Visiwani :** les trois à la fois, ce qui explique ses trois transformateurs. Le domaine intégré est le système 4, l'acheteur de petits propriétaires est le système 3, et le collectif de gros propriétaires se tient entre les deux.
+- **Agba :** l'État centralisé peut sauter au système 4 en créant ses propres domaines, sans passer par les presses de village.
+- **Rasi :** part entre les systèmes 1 et 2. Le joueur ne choisit pas un palier : il décide où passent les routes vers les huileries, qui peut en ouvrir une et ce qu'il fait des femmes qui perdent le pressage. Les conséquences se voient : des fumées qui disparaissent autour des villages, un rayon d'achat qui se vide si les familles refusent de vendre.
+
+### Ce que ça change à ce qui est déjà validé
+
+- L'huilerie du jeu commence aujourd'hui en 1860 avec 4 ouvriers et 1,5 t d'huile par ouvrier et par mois : c'est déjà le système 2 ou 3. Le système 1 n'a ni bâtiment ni chiffres.
+- L'arbre de 10 paliers reste, mais il se découpe en systèmes : un pays ne monte pas un palier, il change de système, et chaque système garde ses propres paliers.
+- Les chiffres de l'économie unitaire de l'huile seront à refaire par système, quand le parcours sera validé.
+
+### Appui historique
+
+Après 1945, les huileries modernes installées au Nigeria manquent souvent de régimes, parce que les familles gagnent plus à presser elles-mêmes.
+
+## Arbre de recherche et passage entre niveaux
+
+La technologie arrive avec un changement de système de production, pas avec un meilleur outil dans la même entreprise. L'arbre suit donc les quatre niveaux d'entreprise.
+
+| Niveau | Paliers proposés | Exemple de l'huile |
+| --- | --- | --- |
+| Indépendants | 1 | Pressage au foyer |
+| Petites entreprises | 2 et 3 | Presse de village |
+| Moyennes entreprises | 4 à 6 | Huilerie d'achat |
+| Grands groupes | 7 à 10 | Domaine intégré |
+
+- **Autre option, des arbres plus longs :** une branche entière par niveau. Elle oblige à refaire l'économie unitaire, calibrée sur 10 paliers.
+- **La recherche avance toujours :** selon le profil du pays, son activité et ce qu'il met en recherche.
+- **Transfert de technique :** un palier s'ouvre sans payer la recherche, appris d'un voisin ou d'un partenaire.
+- **Transfert de système :** un acteur étranger installe directement un grand groupe.
+
+### Comment une industrie change de niveau
+
+1. **Croissance :** une entreprise accumule du capital et monte d'elle-même.
+2. **Rachat :** une entreprise plus grande achète les plus petites.
+3. **Regroupement :** plusieurs petits producteurs mettent leurs moyens en commun.
+4. **Création directe :** l'État ou un étranger ouvre le niveau supérieur d'un coup.
+
+Dans tous les cas, il faut le capital, la branche de recherche et assez de matière première à portée.
+
+### Ce que décide le joueur
+
+Le joueur ne monte pas un palier : il décide qui monte de niveau, avec cinq leviers.
+
+- **Recherche :** quelles branches avancent.
+- **Crédit :** qui peut emprunter pour grandir.
+- **Routes :** quelles matières premières arrivent à portée de quelle usine.
+- **Capital étranger :** des partenariats public-privé qui ouvrent un niveau d'un coup.
+- **Casse :** un secteur plus productif noie des niches viables, et ça se voit.
+
+## Civilisations et peuples
+
+Le continent tourne autour de deux grandes civilisations, celle du cœur d'Agba et celle du bassin central d'Irin, avec Bahari comme civilisation européenne. Des peuples plus petits vivent autour.
+
+- **Irin :** a assimilé son bassin en paix, sous un État central puissant.
+- **Agba :** plus petite, s'étend lentement et agressivement, et a tout à perdre.
+- **Le couple Irin et Agba :** l'Allemagne et l'Autriche vers 1900, avec un conflit latent entre les deux.
+- **Aarin :** sa civilisation agraire est majoritaire, un peu présente partout, presque absente de Miji. Les éleveurs, partagés avec Miji, se modernisent côté montagne et côte, et restent éleveurs à l'intérieur.
+- **Visiwani :** des rentiers et un prolétariat venu de partout.
+- **Bahari :** européenne, avec des Afro-Brésiliens possibles, pour l'ironie.
+- **Rasi :** un petit peuple, indépendant après la persécution d'Agba, et le passé d'Agba reste visible dans l'espace.
+
+| Où | Peuple de référence |
+| --- | --- |
+| Irin | Yoruba |
+| Agba | Wolof |
+| Aarin, agriculteurs | Xhosa |
+| Aarin et Miji, éleveurs | Hausa-Peul |
+| Visiwani, rentiers | Swahili |
+| Bahari | Européens |
+| Rasi | Agriculteurs xhosa |
+
+Dans le moteur actuel, rien ne dépend de la culture : tout dépend du groupe d'origine ou du pays. Les fondateurs de Rasi y sont des colons de Bahari, ce qui reproduit le colonialisme que la refonte veut quitter.
+
+## Culture, jauges et gouvernance
+
+La culture d'un peuple ne se règle pas par la loi. Elle bouge avec des chiffres réels du pays, qui donnent des jauges, et ces jauges ouvrent ou ferment les lois. Les possibilités restent infinies, dans le cadre africain.
+
+### Les statistiques de fond
+
+Mesurées par peuple et par district, hommes et femmes à part. Le joueur ne les règle jamais.
+
+1. **Emplois :** part des gens dans chaque niveau d'entreprise et part des métiers qualifiés.
+2. **Revenu :** niveau de vie sur 10, et son évolution sur dix ans.
+3. **Chômage :** part des actifs sans emploi.
+4. **Alphabétisation :** un taux pour les hommes, un pour les femmes.
+5. **Inégalité :** part du revenu qui va aux 10 % les plus riches.
+6. **Ville :** part des gens qui vivent en ville.
+7. **Mélange :** part d'étrangers et d'autres peuples dans le district.
+8. **Mémoire :** crises et répressions des trente dernières années.
+
+### Les jauges
+
+De 0 à 100, calculées pour chaque peuple avec une génération de retard. Chaque jauge affiche ses deux plus grosses causes, pour que les paradoxes restent lisibles. Chaque peuple part d'un point différent selon sa culture, mais les règles sont les mêmes pour tous.
+
+| Jauge | Ce qui la monte | Ce qui la baisse |
+| --- | --- | --- |
+| Droits des femmes | Alphabétisation des femmes, emplois qualifiés | Illettrisme masculin, pauvreté |
+| Tentation autoritaire | Chômage, revenu qui baisse, illettrisme masculin, mémoire de répression | Revenu qui monte, emplois qualifiés |
+| Envie de participer | Alphabétisation, ville, emplois qualifiés | Illettrisme, isolement |
+| Attente envers l'État | Chômage, pauvreté, inégalité | Multiplication des emplois qualifiés |
+| Ouverture aux étrangers | Revenu | Chômage fort dans un district mélangé |
+| Attachement local | Peuples d'éleveurs, chefs forts | Peuples centralisés, capitale qui sert bien |
+| Confiance dans l'État | Impôts qui reviennent en routes, écoles, emplois | Impôts sans retour |
+| Légitimité du pouvoir (pays) | Confiance de chaque peuple, pesée par sa taille | Défiance des grands peuples |
+| Cohésion (pays) | Peuples proches les uns des autres | Un peuple très loin des autres |
+| Criminalité (variable expliquée) | Chômage, pauvreté, inégalité, ville qui grandit vite | Emplois, revenu, confiance dans l'État |
+
+Exemple : Rasi s'enrichit, mais 70 % des hommes ne savent pas lire. Les droits des femmes restent bas, « à cause de l'illettrisme masculin, malgré le revenu ».
+
+### Ce qui change dans le jeu
+
+1. **Les lois :** trois familles, comme dans Victoria : politique, économique, droits humains. Chaque loi dépend d'une jauge : bloquée sous 40, agitée de 40 à 60, calme au dessus.
+2. **La saveur locale :** une même loi prend une forme différente selon le peuple, par exemple un conseil des anciens ou une cour de district à la place d'une assemblée.
+3. **Qui décide :** le pouvoir se compte en districts et en peuples avec leurs chefs, pas en groupes d'intérêts. Une loi passe avec l'accord des districts qui pèsent dans le régime en place.
+4. **La réforme :** une proposition, quelques mois de débat, l'accord des districts, puis une application progressive.
+5. **La crise qui force :** après une confrontation civile matée, une loi bloquée peut passer. La mémoire de répression monte et la tentation autoritaire reste haute tant que les chiffres n'ont pas rattrapé la loi.
+6. **Les effets sur l'économie :** la confiance règle la part des impôts vraiment payée, l'attente envers l'État pousse la demande d'emplois publics, et une cohésion faible déclenche grèves, émeutes ou départs.
+7. **Les événements :** chaque seuil franchi lance un événement à gérer, et le journal officiel du mois en fait son article. Sur PC, un générateur de texte intégré pourrait l'écrire.
+8. **Les élections, plus tard :** chaque district votera selon les jauges de ses peuples, et un candidat gagnera en promettant ce qu'elles réclament.
+
+## Pistes ouvertes
+
+Ces sujets sont soulevés mais pas encore conçus.
+
+- **La finance :** aujourd'hui tout le monde met son argent dans un pot public. Elle est à repenser pour le rétrofuturisme.
+- **Le marché :** à reconcevoir avec les routes. La règle du coût de distribution reste, devient plus rigide et entre dans la définition de l'investissement.
+- **Les cultures à traits généraux :** par exemple les cultures nomades commerciales, avec leur façon propre de vivre la transition technique et leur rapport à l'État.
+- **La ferme :** son parcours sur les quatre niveaux, comme pour l'huile.
+- **Les élections :** à concevoir plus tard, sur la base des jauges.
+- **Une version jouable :** cloner le jeu actuel et le déployer ailleurs, pour garder quelque chose de jouable pendant la refonte. C'est un travail de code, à faire hors de Duet.
+
+## Journal des décisions
+
+Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé veut dire dit ou validé par Charles, Proposé attend son accord, Refusé est écarté.
+
+| Date | Sujet | Point | Statut |
+| --- | --- | --- | --- |
+| 15 déc. 15h48 | Criminalité | Elle devient une variable expliquée par les statistiques de fond, avec ses causes affichées | Décidé |
+| 15 déc. 15h29 | Méthode | Chaque décision est écrite et datée, comme dans un projet à plusieurs développeurs | Décidé |
+| 15 déc. 12h42 | Élections | Elles viendront plus tard, appuyées sur les jauges par district | Décidé |
+| 15 déc. 11h39 | Gouvernance | Système en trois couches : statistiques de fond, jauges, mécaniques | Proposé |
+| 15 déc. 11h20 | Jauges | Quatre premières positions, seuils de 40 et 60 pour les lois | Proposé |
+| 14 déc. 17h45 | Indicateurs | Croiser emplois, revenu, chômage et alphabétisation pour situer chaque peuple, avec des paradoxes sourcés | Décidé |
+| 14 déc. 17h42 | Culture | Elle ne se gère pas par la loi : indicateurs en fond, événements et crises | Décidé |
+| 14 déc. 17h42 | Culture | La culture glisse vers les lois en une génération | Refusé |
+| 14 déc. 17h38 | Lois | Trois familles comme dans Victoria, saveurs locales par peuple, journal officiel mensuel | Décidé |
+| 14 déc. 17h38 | Lois | Trier les lois selon ce que l'économie change | Refusé |
+| 14 déc. 17h36 | Rasi | Un seul peuple : les agriculteurs xhosa, choisis par Claude | Proposé |
+| 14 déc. 17h35 | Peuples | Allocation des peuples validée | Décidé |
+| 14 déc. 17h19 | Civilisations | Deux grandes civilisations, Bahari européenne, peuples mineurs autour | Décidé |
+| 14 déc. 16h39 | Méthode | Séparer la refonte future des corrections du jeu actuel | Décidé |
+| 14 déc. 15h52 | Gameplay | Cinq leviers gardés ; la recherche avance selon le profil, l'activité et la recherche financée | Décidé |
+| 14 déc. 14h52 | Niveaux | Quatre façons de passer d'un niveau à l'autre | Proposé |
+| 14 déc. 14h51 | Recherche | Arbres plus longs, une branche par niveau | Proposé |
+| 14 déc. 14h44 | Recherche | Quatre tranches de paliers, une par niveau | Proposé |
+| 14 déc. 14h43 | Industries | Quatre niveaux : indépendants, petites, moyennes entreprises, grands groupes | Décidé |
+| 14 déc. 14h35 | Foncier | Foncier ajouté sans accord, retiré | Refusé |
+| 14 déc. 14h32 | Huile | Parcours complet en quatre systèmes | Décidé |
+| 14 déc. 14h30 | Technologie | Elle vient avec un changement de système de production | Décidé |
+| 14 déc. 14h19 | Géographie | Montagnes en U sur tout le continent, base dans Rasi | Décidé |
+| 14 déc. 13h44 | Méthode | Des logiques plutôt que des listes de références, sans refaire Victoria 3 | Décidé |
