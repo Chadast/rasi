@@ -279,6 +279,21 @@ Mesurées par peuple et par district, hommes et femmes à part. Le joueur ne les
 7. **Mélange :** part d'étrangers et d'autres peuples dans le district.
 8. **Mémoire :** crises et répressions des trente dernières années.
 
+Statistiques ajoutées en proposition, avec les jauges qu'elles nourrissent :
+
+- **Santé :** mortalité infantile et espérance de vie. Elle nourrit l'attente envers l'État, et une épidémie fait monter la tentation autoritaire.
+- **Faim :** part du revenu qui part dans les vivres, et mois de soudure difficiles. Elle nourrit la criminalité, la tentation autoritaire et les départs.
+- **Âge :** part des 15 à 29 ans. Elle nourrit l'envie de participer, et la criminalité quand le chômage est haut.
+- **Isolement :** temps de trajet jusqu'au marché, à l'école et au poste de l'État. Il nourrit l'attachement local et freine l'envie de participer.
+- **Services :** écoles, dispensaires et routes par habitant. Ils nourrissent la confiance dans l'État.
+- **Impôt :** part du revenu prise par l'impôt et la corvée. Il nourrit la confiance si les services suivent, la défiance sinon.
+- **Terre par habitant :** surface cultivable par habitant, à portée de marché. Elle nourrit la pression qui pousse à s'étendre et les conflits entre champs et parcours.
+- **Départs et arrivées :** part des gens partis vers les villes, les plantations ou l'étranger, et de ceux qui arrivent. Ils nourrissent le mélange et la cohésion.
+- **Travail contraint :** part des travailleurs sans droits, non citoyens ou sous contrat forcé. Il nourrit les droits humains et la tentation autoritaire.
+- **Capital étranger :** part des entreprises tenues par des étrangers. Il nourrit l'ouverture aux étrangers et la légitimité du pouvoir.
+- **Langue :** part des gens qui parlent la langue de l'État ou des affaires. Elle nourrit la cohésion et l'accès aux emplois qualifiés.
+- **Prix des vivres :** leur hausse sur un an. Elle déclenche des crises courtes.
+
 ### Les jauges
 
 De 0 à 100, calculées pour chaque peuple avec une génération de retard. Chaque jauge affiche ses deux plus grosses causes, pour que les paradoxes restent lisibles. Chaque peuple part d'un point différent selon sa culture, mais les règles sont les mêmes pour tous.
@@ -326,6 +341,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 15 déc. 17h22 | Statistiques de fond | Douze de plus : santé, faim, âge, isolement, services, impôt, terre par habitant, départs et arrivées, travail contraint, capital étranger, langue, prix des vivres | Proposé |
 | 15 déc. 17h01 | Méthode | Arrêt : faire le point sur les bases de la refonte avant de décliner les éléments un à un | Décidé |
 | 15 déc. 16h45 | Ferme | Parcours en quatre systèmes : champ de famille, petite ferme attelée, ferme commerciale, grande exploitation | Proposé |
 | 15 déc. 16h15 | Expansion | Trois forces (pression, attrait, coût du départ), pesées selon la priorité de chaque acteur et la culture de chaque peuple | Décidé |
