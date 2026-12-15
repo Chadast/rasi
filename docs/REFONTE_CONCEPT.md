@@ -30,7 +30,7 @@ Chaque pays prend une position sur ces trois axes, et cette position décide de 
 
 ## La loi de distribution : qui occupe quelle terre, et pourquoi
 
-La loi de distribution ne dit pas à qui appartient la terre. Elle dit pourquoi un acteur veut une terre et pour en faire quoi, selon la distance et les ressources disponibles. La logique ci-dessous est une proposition.
+La loi de distribution ne dit pas à qui appartient la terre. Elle dit pourquoi un acteur veut une terre et pour en faire quoi, selon la distance et les ressources disponibles. La logique ci-dessous est validée.
 
 1. **Chaque acteur a un usage :** se nourrir, vendre au marché, faire paître, couper du bois, ouvrir une mine, s'installer en ville.
 2. **Chaque terre a deux qualités :** ses ressources (sol, eau, bois, minerai, pâturage) et sa distance au marché, à la route ou au port.
@@ -48,6 +48,25 @@ La loi de distribution ne dit pas à qui appartient la terre. Elle dit pourquoi 
 | Troupeaux | Pâturage, puits | Très longue, le bétail marche seul | Couloirs de transhumance, puits, campements |
 | Mine | Gisement | Pas de choix : là où est le gisement, la route suit | Camp minier, piste vers le marché |
 | Ville | Carrefour, marché | Au croisement des routes | Quartiers denses |
+
+### Ce qui pousse à s'étendre
+
+Cette partie est une proposition. Personne ne bouge sans raison : un acteur cherche une nouvelle terre quand trois forces se combinent.
+
+1. **La pression :** sa terre ne suffit plus. La famille grandit, le sol s'épuise, le troupeau grossit, la forêt proche est coupée.
+2. **L'attrait :** une meilleure terre devient atteignable. Une route, un port ou un marché s'ouvre, ou le prix d'un produit monte.
+3. **Le coût du départ :** la distance, le défrichage, le danger, et ceux qu'on laisse derrière.
+
+L'acteur ne commence à chercher que sous la pression, et il part quand l'attrait dépasse le coût du départ. Chaque type d'acteur pèse ces forces avec sa propre priorité.
+
+| Acteur | Ce qui compte d'abord | Comment il s'étend |
+| --- | --- | --- |
+| Ménage paysan | Nourrir la famille sans risque | Pas à pas, près des siens, en défrichant la couronne suivante |
+| Éleveur | L'eau et l'herbe selon la saison | Il suit les parcours, évite les champs, recule ou force quand ils avancent |
+| Marchand et entreprise | La marge une fois le transport payé | Il saute vers la terre qui rapporte le plus, le long des routes et des ports |
+| État | Tenir le territoire et lever des revenus | Il occupe les cols, les frontières et les routes, et installe des colons |
+
+La culture d'un peuple change le poids de chaque force : le risque qu'il accepte, la distance qu'il consent et l'usage qu'il cherche d'abord.
 
 ## Rasi
 
@@ -275,7 +294,8 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
-| 15 déc. 16h10 | Occupation | Chaque usage prend la terre qui rapporte le plus une fois le transport payé ; couronnes autour des marchés, conflits là où deux usages se valent | Proposé |
+| 15 déc. 16h15 | Expansion | Trois forces (pression, attrait, coût du départ), pesées selon la priorité de chaque acteur et la culture de chaque peuple | Proposé |
+| 15 déc. 16h10 | Occupation | Chaque usage prend la terre qui rapporte le plus une fois le transport payé ; couronnes autour des marchés, conflits là où deux usages se valent | Décidé |
 | 15 déc. 16h07 | Loi de distribution | Elle porte sur l'occupation, pas la propriété : pourquoi un acteur veut une terre et pour quoi faire, selon la distance et les ressources | Décidé |
 | 15 déc. 16h07 | Loi de distribution | Cinq régimes de propriété : lignage, souverain, troupeaux, mise en valeur, terre-marchandise | Refusé |
 | 15 déc. 15h48 | Criminalité | Elle devient une variable expliquée par les statistiques de fond, avec ses causes affichées | Décidé |
