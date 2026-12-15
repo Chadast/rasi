@@ -51,7 +51,7 @@ La loi de distribution ne dit pas à qui appartient la terre. Elle dit pourquoi 
 
 ### Ce qui pousse à s'étendre
 
-Cette partie est une proposition. Personne ne bouge sans raison : un acteur cherche une nouvelle terre quand trois forces se combinent.
+Personne ne bouge sans raison : un acteur cherche une nouvelle terre quand trois forces se combinent.
 
 1. **La pression :** sa terre ne suffit plus. La famille grandit, le sol s'épuise, le troupeau grossit, la forêt proche est coupée.
 2. **L'attrait :** une meilleure terre devient atteignable. Une route, un port ou un marché s'ouvre, ou le prix d'un produit monte.
@@ -170,6 +170,38 @@ Monter en technique, ce n'est pas mieux outiller la même huilerie. C'est passer
 ### Appui historique
 
 Après 1945, les huileries modernes installées au Nigeria manquent souvent de régimes, parce que les familles gagnent plus à presser elles-mêmes.
+
+## Un deuxième parcours : la ferme de vivres
+
+Ce parcours est une proposition. Il suit la même règle que l'huile, quatre systèmes pour quatre niveaux, et il s'appuie sur la logique d'occupation : les vivres sont lourds et périssables, donc la ferme ne grandit que là où un marché est à portée.
+
+| Système | Qui la tient, qui travaille | Pour qui elle produit | Ce qu'on voit sur la carte |
+| --- | --- | --- | --- |
+| 1. Champ de famille | La famille, à la houe | Pour se nourrir ; le surplus va au marché périodique | Champs en couronne autour du hameau, longues jachères |
+| 2. Petite ferme attelée | Un aîné ou un paysan aisé, avec des bras loués ou des travaux en commun ; charrue et bœufs | Pour le marché du bourg voisin | Grands champs à la lisière, bœufs, greniers |
+| 3. Ferme commerciale | Un exploitant ou un marchand, avec des ouvriers payés | Pour la ville, par la route | Fermes le long des routes, charrettes, entrepôts à grain |
+| 4. Grande exploitation | Une société, avec des machines et des saisonniers | Pour les grandes villes et l'export, par le rail ou le port | Grands blocs d'un seul tenant, silos, voie ferrée |
+
+### Ce qui fait passer d'un système à l'autre, et ce que ça casse
+
+- **Du champ de famille à la ferme attelée :** il faut un bourg qui achète, une charrue en fer et des bœufs à nourrir. Les jachères raccourcissent et les champs mangent les parcours : c'est là que l'éleveur recule ou force.
+- **De la ferme attelée à la ferme commerciale :** il faut une route vers une ville et du capital pour les bêtes, les charrettes et les greniers. Ceux qui deviennent ouvriers ne cultivent plus leur propre nourriture : ils l'achètent, ce qui fait grandir la demande de vivres.
+- **De la ferme commerciale à la grande exploitation :** il faut des machines, du capital, de grands espaces d'un seul tenant et un rail ou un port vers un gros marché. Les petites fermes proches ne tiennent plus le prix : elles se replient sur leur propre table, ou leurs gens partent vers les villes et les plantations.
+- **La surprise possible :** si une famille gagne plus à manger sa récolte qu'à la vendre, la ville manque de vivres au milieu de terres fertiles.
+
+### Où en est chaque pays
+
+- **Aarin et Rasi :** surtout le système 1, quelques fermes attelées.
+- **Miji :** le système 2, grâce à la charrue en fer reçue des Européens.
+- **Agba :** les colons installés par l'État sur le plateau tiennent des fermes 2 et 3 que l'État organise.
+- **Irin :** le système 3, qui avance lentement, et il importe quand même une partie de ses vivres.
+- **Visiwani :** peu de fermes, car tout va à l'huile ; il importe ses vivres.
+- **Bahari :** les systèmes 3 et 4.
+
+### Ce que ça change à ce qui est déjà validé
+
+- La ferme du jeu actuel, 20 ha et 12 ouvriers au départ, plafonnée à 60 ha, correspond aux systèmes 2 et 3. Le système 1 n'a pas de bâtiment, et le 4 dépasse le plafond.
+- Rien n'est reporté dans le jeu actuel.
 
 ## Arbre de recherche et passage entre niveaux
 
@@ -294,7 +326,8 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
-| 15 déc. 16h15 | Expansion | Trois forces (pression, attrait, coût du départ), pesées selon la priorité de chaque acteur et la culture de chaque peuple | Proposé |
+| 15 déc. 16h45 | Ferme | Parcours en quatre systèmes : champ de famille, petite ferme attelée, ferme commerciale, grande exploitation | Proposé |
+| 15 déc. 16h15 | Expansion | Trois forces (pression, attrait, coût du départ), pesées selon la priorité de chaque acteur et la culture de chaque peuple | Décidé |
 | 15 déc. 16h10 | Occupation | Chaque usage prend la terre qui rapporte le plus une fois le transport payé ; couronnes autour des marchés, conflits là où deux usages se valent | Décidé |
 | 15 déc. 16h07 | Loi de distribution | Elle porte sur l'occupation, pas la propriété : pourquoi un acteur veut une terre et pour quoi faire, selon la distance et les ressources | Décidé |
 | 15 déc. 16h07 | Loi de distribution | Cinq régimes de propriété : lignage, souverain, troupeaux, mise en valeur, terre-marchandise | Refusé |
