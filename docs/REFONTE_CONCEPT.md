@@ -4,6 +4,17 @@
 
 Rasi se passe dans une Afrique de 1860-1890 où chaque État suit sa propre voie. Pour chaque grand élément, la note pose la logique qui le fonde ; les références historiques ne servent que d'appui.
 
+## Ce que couvre la refonte présente
+
+Décidé le 16 décembre. Les mouvements de fond (statistiques, jauges, criminalité, culture) sont finis. Ils serviront à une mise à jour future de la sociologie matérielle et relationnelle, pas au présent. Le processus de développement ne change pas : on fait la rétro-conception de ce qui existe déjà, et les nouveaux éléments arrivent au fil de l'eau.
+
+1. **Recherche et chaînes de valeur :** la recherche déplace le cœur de la création de valeur le long des chaînes. C'est le premier élément.
+2. **Formel et informel :** un clivage rendu possible par les quatre niveaux de technique, qui change la façon de voir le capital et l'épargne.
+3. **Marchés du bas vers le haut :** comment un marché naît, s'élargit, et comment l'État le formalise.
+4. **L'État et l'espace :** comment les districts s'installent, ce qu'est une ville et la région autour, comment marier le moteur actuel des bourgs avec un moteur de ville, l'urbanisme et l'administration territoriale.
+
+Hors périmètre : la finance et la sécurité. Décision encore ouverte, dans les mots de Charles : « comment est-ce qu'on peut raser si on part de la nouvelle base actuelle ».
+
 ## Ne pas refaire un Victoria 3
 
 Le piège est une simulation historique à l'européenne où tous les pays partagent la même grammaire. Rasi s'en écarte sur quatre points.
@@ -238,6 +249,45 @@ Le joueur ne monte pas un palier : il décide qui monte de niveau, avec cinq lev
 - **Capital étranger :** des partenariats public-privé qui ouvrent un niveau d'un coup.
 - **Casse :** un secteur plus productif noie des niches viables, et ça se voit.
 
+## Chaînes de valeur : la recherche déplace le cœur de valeur
+
+La définition est de Charles (décidée le 16 décembre). Le reste de cette partie est proposé.
+
+Le **cœur de valeur** d'une chaîne est le maillon où le rapport entre la valeur créée, le capital injecté et la barrière de capital à l'entrée est le meilleur. C'est là que l'argent se fait. Une recherche qui rend un maillon abondant y fait fondre les marges, et le cœur part vers le maillon devenu rare.
+
+### La logique
+
+1. **Trois mesures par maillon :** la valeur ajoutée par unité, le capital par unité de capacité, la barrière d'entrée (le capital minimum et le savoir pour ouvrir un site).
+2. **La barrière garde la marge :** une marge haute dure là où peu de monde peut entrer.
+3. **Une technique nouvelle enrichit d'abord celui qui l'a :** elle monte la barrière du maillon qui l'adopte. Puis elle se diffuse (transferts, machines moins chères, voisins), la barrière baisse, l'offre monte, le prix rejoint le coût.
+4. **Le cœur part vers ce qui bloque :** vers l'aval quand c'est la transformation qui manque de capacité ou de savoir ; vers l'amont quand c'est la matière qui devient rare (bonne terre, gisement, arbres qui mettent des années à produire).
+5. **Au bout, celui qui tient l'acheteur :** le négoce, puis la marque. Entre 1860 et 1960, ce sont les maisons de commerce, puis les premières marques.
+
+### Les parcours sur les chaînes du jeu
+
+| Chaîne | Où passe le cœur, dans l'ordre | Ce qui le fait bouger |
+| --- | --- | --- |
+| Sucre | Canne, sucrerie, raffinerie, préparations sucrées, marque | L'exemple de Charles. Grandes sucreries et betterave, puis raffinage en grand, puis biscuits et confiserie |
+| Huile de palme | Récolte et négoce, huilerie, savonnerie, marque, puis retour à la plantation | La presse mécanique, puis la savonnerie industrielle. Quand les usines manquent de fruit, le cœur remonte vers la plantation, qui met des années à produire |
+| Coton | Champ, tissage, confection | Déjà dit par Charles le 16 décembre : vêtement très cher au départ, quasi gratuit plus tard |
+| Fer | Charbon de bois et bas fourneau, forge et outils, machines | Haut fourneau puis charbon minéral : le fer devient banal, le cœur passe à ce qu'on en fait |
+| Bois | Abattage, sciage, menuiserie et construction | La scierie mécanique rend la planche banale |
+
+Le sens n'est pas toujours vers l'aval : l'huile montre un aller et retour. Chaque parcours doit rester réaliste au regard de l'histoire.
+
+### Ce que ça change dans les arbres actuels
+
+- **On garde les 16 arbres et leurs 10 paliers :** c'est de la rétro-conception, pas une table rase.
+- **Chaque palier dit ce qu'il fait au maillon :** il abaisse le coût (le maillon devient banal) ou il ouvre un maillon en aval (raffinerie, savonnerie de marque).
+- **Les arbres d'une même chaîne sont rangés** pour que le parcours historique soit le chemin le plus probable, sans être obligatoire.
+- **Les marchés font le déplacement :** là où tout le monde entre, les prix baissent et le capital file vers le maillon rare.
+- **La recherche des voisins compte aussi :** un tissu importé bon marché fait fondre le tissage de Rasi et renvoie son cœur au champ.
+- **Les quatre niveaux d'entreprise rendent la barrière visible :** un maillon tenu par des indépendants a des marges minces ; un maillon qui demande un grand groupe garde les siennes tant que personne ne rattrape.
+
+### Question ouverte
+
+Le déplacement sort-il des marchés tout seul, avec des arbres rangés pour rendre le parcours historique probable, ou suit-il un parcours écrit d'avance pour chaque chaîne ?
+
 ## Civilisations et peuples
 
 Le continent tourne autour de deux grandes civilisations, celle du cœur d'Agba et celle du bassin central d'Irin, avec Bahari comme civilisation européenne. Des peuples plus petits vivent autour.
@@ -333,6 +383,10 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 02h09 | Chaînes de valeur | La recherche déplace le cœur de valeur vers l'aval ou l'amont ; logique en cinq points et parcours du sucre, de l'huile, du coton, du fer et du bois | Proposé |
+| 16 déc. 02h09 | Chaînes de valeur | Cœur de valeur : le rapport entre valeur créée, capital injecté et barrière de capital à l'entrée | Décidé |
+| 16 déc. 02h09 | Périmètre | Refonte présente : recherche et chaînes de valeur, formel et informel, marchés du bas vers le haut, État et espace. Hors périmètre : finance et sécurité | Décidé |
+| 16 déc. 02h09 | Méthode | Mouvements de fond finis, gardés pour une future mise à jour de la sociologie ; processus inchangé : rétro-conception de l'existant, nouveaux éléments au fil de l'eau | Décidé |
 | 16 déc. 01h56 | Criminalité | Ce qui sépare propension et criminalité : la présence de l'État retient, les occasions poussent | Proposé |
 | 16 déc. 01h54 | Criminalité | Distinguer la propension à la criminalité (une jauge) et la criminalité constatée | Décidé |
 | 16 déc. 01h54 | Terre et espace | Ce secteur nourrit aussi l'attente envers l'État | Décidé |
