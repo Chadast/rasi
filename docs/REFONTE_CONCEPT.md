@@ -530,9 +530,9 @@ Le principe : le jeu reste jouable après chaque étape, et chaque étape s'appu
 5. **Les chaînes de valeur.** Quand les prix viennent des marchés, la marge suit la demande de bras d'elle-même ; il reste à retirer les taux fixés.
 6. **Les versants.** Avec la nouvelle carte, qui reste en dernier (décision du 13 déc.).
 
-### Question ouverte
+### Cloner ou transformer
 
-On transforme le jeu actuel étape par étape, ou on le clone pour garder la version actuelle jouable et on reconstruit sur la copie ?
+Décidé (Charles, 16 déc. 10h45) : cloner et reconstruire. La version actuelle reste jouable telle quelle, et la refonte se construit sur la copie, dans l'ordre ci-dessus.
 
 ## Civilisations et peuples
 
@@ -629,6 +629,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 10h45 | Cloner ou transformer le jeu | Cloner et reconstruire : la version actuelle reste jouable, la refonte se fait sur la copie | Décidé |
 | 16 déc. 10h47 | Reconstruire le jeu sur le moteur actuel | Ce qu'on garde et change par élément ; ordre : espace, ville, marché, formel et informel, chaînes de valeur, versants avec la nouvelle carte ; jouable à chaque étape | Proposé |
 | 16 déc. 10h34 | Qui crée le district | Le joueur crée le district ; il ne naît plus seul à 1 000 habitants (Charles) | Décidé |
 | 16 déc. 09h40 | Le redécoupage des districts | On sépare ou regroupe des versants : séparer un district trop grand (la ville devient son propre district), regrouper une ville coupée en deux, regrouper un district qui ne tient plus seul ; coût de siège, de partage et de mécontentement | Proposé |
