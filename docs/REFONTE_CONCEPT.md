@@ -285,6 +285,51 @@ Le sens n'est pas toujours vers l'aval : l'huile montre un aller et retour. Chaq
 - **Les marchés font le déplacement :** la demande qui explose fait la marge, l'investissement qui suit l'écrase. Le parcours écrit de chaque chaîne n'est que le chemin théorique.
 - **La recherche des voisins compte aussi :** un tissu importé bon marché fait fondre le tissage de Rasi et renvoie son cœur au champ.
 
+## Formel et informel
+
+L'idée est de Charles : les quatre niveaux de technique permettent un clivage entre secteur formel et secteur informel, qui change la façon de voir le capital et l'épargne. Le reste de cette partie est proposé.
+
+### Ce qui sépare les deux
+
+Ce n'est pas la taille, c'est le lien avec l'État. Une activité formelle est déclarée, paie l'impôt, tient des comptes ; en échange, elle emprunte à la banque, décroche des contrats publics et fait respecter ses contrats. Une activité informelle ne paie rien et ne suit aucune règle, mais elle n'a rien de tout cela.
+
+| Niveau | Plutôt |
+| --- | --- |
+| Indépendants | Informels |
+| Petites entreprises | Surtout informelles |
+| Moyennes entreprises | Partagées |
+| Grands groupes | Formels : ils ont besoin de l'État (concessions, crédit, ports) |
+
+### Le capital
+
+- **Capital informel :** outils, bêtes, stock, maison, droit d'usage d'une terre. Il est bien réel, mais sans titre ni comptes il ne sert pas de garantie. Il ne grandit que par le bénéfice remis dans l'affaire et l'aide de la famille.
+- **Capital formel :** inscrit, il sert de garantie, se prête, se vend, se partage en parts.
+
+### L'épargne
+
+- **Épargne informelle :** bétail, grain, bijoux, maison bâtie peu à peu, tontine. Elle protège la famille mais ne finance pas les usines du pays.
+- **Épargne formelle :** dépôts et obligations. Elle seule alimente le prêt aux sociétés, aux districts et au Trésor.
+- **Conséquence :** ce que le pays peut prêter à ses industries dépend de la part formelle de l'épargne, pas de l'épargne totale.
+
+### Le passage de l'un à l'autre
+
+1. **Le gain contre le coût :** une activité devient formelle quand ce qu'elle y gagne (crédit, contrats, marchés lointains, protection) dépasse ce qu'elle y perd (impôt, règles, démarches).
+2. **La mécanisation pousse vers le formel :** le maillon à bras, qui a la marge, peut rester informel ; le maillon qu'on mécanise a besoin de machines, donc de crédit, donc de passer au formel. La formalisation suit les bras qui partent.
+3. **La présence de l'État baisse le coût :** un bureau proche, des règles simples, des contrats qu'on fait respecter.
+4. **Le retour vers l'informel :** impôt trop lourd, État absent ou crise, et des activités ressortent de la formalité.
+
+### Ce qui existe déjà dans le jeu
+
+| Aujourd'hui | Dans la refonte |
+| --- | --- |
+| Les indépendants cultivent des vivres sur les hectares libres, ne paient pas d'impôt, vendent leur surplus hors bourse | Ils deviennent le secteur informel, étendu à tous les maillons à bras : champ, tissage à la main, confection, petit commerce |
+| Toute l'épargne des ménages va dans une seule réserve privée qui prête au privé, aux districts et au Trésor | Deux épargnes : seule la part formelle va dans la réserve |
+| Toute société privée est déclarée, paie 15 % d'impôt et emprunte à la réserve | Une petite entreprise peut rester informelle : pas d'impôt, pas de crédit de la réserve |
+
+### Question ouverte
+
+Le joueur peut-il forcer la formalisation (enregistrer, taxer), ou seulement la rendre intéressante ?
+
 ## Civilisations et peuples
 
 Le continent tourne autour de deux grandes civilisations, celle du cœur d'Agba et celle du bassin central d'Irin, avec Bahari comme civilisation européenne. Des peuples plus petits vivent autour.
@@ -380,6 +425,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 02h45 | Formel et informel | Le lien avec l'État sépare les deux ; deux capitaux, deux épargnes (seule la formelle prête aux industries) ; la mécanisation pousse vers le formel ; les indépendants actuels deviennent le secteur informel | Proposé |
 | 16 déc. 02h32 | Chaînes de valeur | Le goulot est le travail : la marge se concentre là où la demande de bras est la plus forte, et la mécanisation déplace les bras et la marge | Décidé |
 | 16 déc. 02h20 | Chaînes de valeur | Le cœur de valeur se déplace par les marchés ; le parcours écrit de chaque chaîne n'est que le chemin théorique | Décidé |
 | 16 déc. 02h20 | Chaînes de valeur | La marge est haute là où le besoin explose ; l'investissement suit la demande et écrase la marge ; les cycles s'empilent | Décidé |
