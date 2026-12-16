@@ -503,6 +503,37 @@ La question vient de Charles (16 déc. 09h38) : dans quelles conditions un distr
 
 Décidé (Charles, 16 déc. 10h34) : le joueur crée le district. Il ne naît plus seul à un seuil d'habitants.
 
+## Reconstruire le jeu sur le moteur actuel
+
+La question vient de Charles (16 déc. 10h43) : comment reconstruire le jeu avec le moteur actuel. C'est la phrase « comment raser si on part de la nouvelle base actuelle » de son vocal de 02h09. Tout ce qui suit est proposé ; rien n'est codé ici.
+
+### Ce qu'on garde et ce qu'on change
+
+| Élément | Ce que le moteur a déjà | Ce qui change |
+| --- | --- | --- |
+| Chaînes de valeur | Recherche par arbres, effet main-d'œuvre des procédés, réserve de main-d'œuvre, embauche si le poste paie | La marge vient du marché et suit la demande de bras, au lieu de taux fixés |
+| Formel et informel | Indépendants et leur surplus, sociétés privées (filtre d'entrée, sursis, défense, faillite, friche), contremaître au-delà de 10 N | Chaque acteur porte son niveau ; règle de reconversion ; levier de l'État à coût réel ; crédit réservé au formel |
+| Marché | Bourse avec contrats et prix par vendeur, centrales, charroi et prix rendus | Un prix par marché au lieu d'un prix national ; marché de bourg léger pour l'informel ; bourse seulement en ville |
+| Ville | Centrale de ville par case à commerçants, boutiques des marchés de district, logement en briques | La ville est un statut que prend un bourg quand son marché devient permanent ; une centrale par ville |
+| Installation et urbanisme | « Chacun vit près de son travail », lots et places, camp qui devient hameau, « Premier urbanisme » | Installation libre partout ; l'urbanisme régularise un quartier habité et reloge |
+| Vie avant l'État | Presque rien : un dossier « Hameau non administré » | Autorité locale et services informels de faible qualité |
+| Districts | Caisse, impôt sur l'enregistré, cadastre, services dans leur ordre, pistes, budget, dotations | Créés par le joueur ; s'appuyer sur l'autorité locale ou la remplacer ; redécoupage ; contour par versants avec la nouvelle carte |
+
+### Dans quel ordre
+
+Le principe : le jeu reste jouable après chaque étape, et chaque étape s'appuie sur la précédente.
+
+1. **L'espace d'abord.** Districts créés par le joueur, installation libre, urbanisme qui reloge, autorité locale hors district. C'est surtout un changement de règles sur un moteur qui existe ; le carré reste en attendant la nouvelle carte.
+2. **La ville.** Le statut de ville vient du marché permanent ; la centrale de ville passe de la case à la ville. Il faut l'espace avant.
+3. **Le marché.** Prix par marché, marché de bourg pour l'informel, bourse seulement en ville. C'est le plus gros chantier ; il a besoin de savoir où sont les villes.
+4. **Formel et informel.** Le niveau de chaque acteur, la reconversion, le levier de l'État. Il a besoin des trois étages du marché, puisque chaque niveau vend à un étage.
+5. **Les chaînes de valeur.** Quand les prix viennent des marchés, la marge suit la demande de bras d'elle-même ; il reste à retirer les taux fixés.
+6. **Les versants.** Avec la nouvelle carte, qui reste en dernier (décision du 13 déc.).
+
+### Question ouverte
+
+On transforme le jeu actuel étape par étape, ou on le clone pour garder la version actuelle jouable et on reconstruit sur la copie ?
+
 ## Civilisations et peuples
 
 Le continent tourne autour de deux grandes civilisations, celle du cœur d'Agba et celle du bassin central d'Irin, avec Bahari comme civilisation européenne. Des peuples plus petits vivent autour.
@@ -598,6 +629,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 10h47 | Reconstruire le jeu sur le moteur actuel | Ce qu'on garde et change par élément ; ordre : espace, ville, marché, formel et informel, chaînes de valeur, versants avec la nouvelle carte ; jouable à chaque étape | Proposé |
 | 16 déc. 10h34 | Qui crée le district | Le joueur crée le district ; il ne naît plus seul à 1 000 habitants (Charles) | Décidé |
 | 16 déc. 09h40 | Le redécoupage des districts | On sépare ou regroupe des versants : séparer un district trop grand (la ville devient son propre district), regrouper une ville coupée en deux, regrouper un district qui ne tient plus seul ; coût de siège, de partage et de mécontentement | Proposé |
 | 16 déc. 09h40 | Les districts et l'administration du territoire | Le district, c'est l'État qui arrive ; trois étages (autorité locale, district, État) ; s'appuyer sur l'autorité locale ou la remplacer ; ne taxer que ce qui est enregistré ; ville et district ne se recouvrent pas ; moteur actuel gardé | Proposé |
