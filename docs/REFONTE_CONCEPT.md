@@ -255,11 +255,13 @@ La définition, la mesure et la logique de marché sont de Charles (16 décembre
 
 Le **cœur de valeur** d'une chaîne est le maillon qui capte la plus grande part de la valeur créée sur toute la chaîne, au regard du capital injecté et de la barrière de capital à l'entrée. La mesure : sa part du prix final multipliée par sa marge. Un maillon qui pèse 20 % du prix avec 50 % de marge reçoit 10 % de la valeur de la chaîne. Aujourd'hui, dans la distribution alimentaire, les vraies matières premières font 1 à 5 % du prix ; le reste va aux salaires, au conditionnement, à la logistique et surtout à la distribution et au marketing.
 
+**La règle du jeu, selon Charles :** le goulot d'étranglement est le travail. La marge se concentre dans les maillons qui demandent le plus de bras. Là où le travail est intense, la marge est large ; quand la mécanisation arrive, les bras quittent ce maillon, sa marge se comprime, et le cœur part avec les bras.
+
 ### La logique
 
 1. **Deux mesures par maillon :** sa part du prix final et sa marge. Leur produit dit quelle part de la valeur de la chaîne lui revient.
-2. **La marge est haute là où le besoin explose :** quand le revenu monte, la demande d'un maillon grimpe plus vite que sa capacité. Exemple de Charles : on peut acheter de plus en plus de vêtements, et la marge de la confection explose.
-3. **L'investissement suit la demande et écrase la marge :** les capitaux arrivent sur ce maillon, la capacité rattrape la demande, le prix rejoint le coût.
+2. **La marge suit la demande de bras :** un besoin qui explose, quand le revenu monte, réclame des bras dans les maillons encore faits à la main. Au début du coton, les bras sont au champ et à la confection, et c'est là que sont les marges.
+3. **La mécanisation déplace les bras et la marge :** l'investissement qui suit la demande mécanise le maillon. Il lui faut moins de bras, sa marge se comprime, et les bras vont vers le maillon qui reste le plus lent.
 4. **Les cycles s'empilent :** des cycles plus anciens ont déjà transformé d'autres maillons. Chaque nouveau besoin qui explose déplace le cœur, vers l'aval ou vers l'amont.
 5. **Au bout, celui qui tient l'acheteur :** le négoce, puis la marque. Entre 1860 et 1960, ce sont les maisons de commerce, puis les premières marques.
 
@@ -269,7 +271,7 @@ Le **cœur de valeur** d'une chaîne est le maillon qui capte la plus grande par
 | --- | --- | --- |
 | Sucre | Canne, sucrerie, raffinerie, préparations sucrées, marque | L'exemple de Charles. Grandes sucreries et betterave, puis raffinage en grand, puis biscuits et confiserie |
 | Huile de palme | Récolte et négoce, huilerie, savonnerie, marque, puis retour à la plantation | La presse mécanique, puis la savonnerie industrielle. Quand les usines manquent de fruit, le cœur remonte vers la plantation, qui met des années à produire |
-| Coton | Champ, tissage, confection | Déjà dit par Charles le 16 décembre : vêtement très cher au départ, quasi gratuit plus tard |
+| Coton | Champ, tissage, confection | Vêtement très cher au départ, quasi gratuit plus tard (Charles). Chiffré dans la note sur les chaînes : le champ fait la moitié de la valeur au palier 1, le tissage est le goulot vers les paliers 3 à 5, la confection prend près des deux tiers à la fin |
 | Fer | Charbon de bois et bas fourneau, forge et outils, machines | Haut fourneau puis charbon minéral : le fer devient banal, le cœur passe à ce qu'on en fait |
 | Bois | Abattage, sciage, menuiserie et construction | La scierie mécanique rend la planche banale |
 
@@ -378,6 +380,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 02h32 | Chaînes de valeur | Le goulot est le travail : la marge se concentre là où la demande de bras est la plus forte, et la mécanisation déplace les bras et la marge | Décidé |
 | 16 déc. 02h20 | Chaînes de valeur | Le cœur de valeur se déplace par les marchés ; le parcours écrit de chaque chaîne n'est que le chemin théorique | Décidé |
 | 16 déc. 02h20 | Chaînes de valeur | La marge est haute là où le besoin explose ; l'investissement suit la demande et écrase la marge ; les cycles s'empilent | Décidé |
 | 16 déc. 02h20 | Chaînes de valeur | Mesure du cœur : part du prix final × marge (20 % du prix à 50 % de marge = 10 % de la valeur de la chaîne) | Décidé |
