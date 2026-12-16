@@ -499,9 +499,9 @@ La question vient de Charles (16 déc. 09h38) : dans quelles conditions un distr
 - **Regrouper quand un district ne tient plus seul.** Ses recettes ne couvrent pas ses services, même avec la dotation : il rejoint un voisin.
 - **Redécouper a un coût.** Il faut un nouveau siège, partager la caisse, les dettes, les services et le cadastre, et les chefs qui perdent du territoire sont mécontents.
 
-### Question ouverte
+### Qui crée le district
 
-Le district, le joueur le crée où et quand il veut, ou il naît seul comme aujourd'hui, à un seuil d'habitants ?
+Décidé (Charles, 16 déc. 10h34) : le joueur crée le district. Il ne naît plus seul à un seuil d'habitants.
 
 ## Civilisations et peuples
 
@@ -598,6 +598,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 10h34 | Qui crée le district | Le joueur crée le district ; il ne naît plus seul à 1 000 habitants (Charles) | Décidé |
 | 16 déc. 09h40 | Le redécoupage des districts | On sépare ou regroupe des versants : séparer un district trop grand (la ville devient son propre district), regrouper une ville coupée en deux, regrouper un district qui ne tient plus seul ; coût de siège, de partage et de mécontentement | Proposé |
 | 16 déc. 09h40 | Les districts et l'administration du territoire | Le district, c'est l'État qui arrive ; trois étages (autorité locale, district, État) ; s'appuyer sur l'autorité locale ou la remplacer ; ne taxer que ce qui est enregistré ; ville et district ne se recouvrent pas ; moteur actuel gardé | Proposé |
 | 16 déc. 03h22 | Comment les gens vivent avant l'État | Validé pour l'instant, à détailler plus tard (Charles) | Décidé |
