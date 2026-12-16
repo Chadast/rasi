@@ -251,16 +251,16 @@ Le joueur ne monte pas un palier : il décide qui monte de niveau, avec cinq lev
 
 ## Chaînes de valeur : la recherche déplace le cœur de valeur
 
-La définition est de Charles (décidée le 16 décembre). Le reste de cette partie est proposé.
+La définition, la mesure et la logique de marché sont de Charles (16 décembre). Les parcours par chaîne sont proposés.
 
-Le **cœur de valeur** d'une chaîne est le maillon où le rapport entre la valeur créée, le capital injecté et la barrière de capital à l'entrée est le meilleur. C'est là que l'argent se fait. Une recherche qui rend un maillon abondant y fait fondre les marges, et le cœur part vers le maillon devenu rare.
+Le **cœur de valeur** d'une chaîne est le maillon qui capte la plus grande part de la valeur créée sur toute la chaîne, au regard du capital injecté et de la barrière de capital à l'entrée. La mesure : sa part du prix final multipliée par sa marge. Un maillon qui pèse 20 % du prix avec 50 % de marge reçoit 10 % de la valeur de la chaîne. Aujourd'hui, dans la distribution alimentaire, les vraies matières premières font 1 à 5 % du prix ; le reste va aux salaires, au conditionnement, à la logistique et surtout à la distribution et au marketing.
 
 ### La logique
 
-1. **Trois mesures par maillon :** la valeur ajoutée par unité, le capital par unité de capacité, la barrière d'entrée (le capital minimum et le savoir pour ouvrir un site).
-2. **La barrière garde la marge :** une marge haute dure là où peu de monde peut entrer.
-3. **Une technique nouvelle enrichit d'abord celui qui l'a :** elle monte la barrière du maillon qui l'adopte. Puis elle se diffuse (transferts, machines moins chères, voisins), la barrière baisse, l'offre monte, le prix rejoint le coût.
-4. **Le cœur part vers ce qui bloque :** vers l'aval quand c'est la transformation qui manque de capacité ou de savoir ; vers l'amont quand c'est la matière qui devient rare (bonne terre, gisement, arbres qui mettent des années à produire).
+1. **Deux mesures par maillon :** sa part du prix final et sa marge. Leur produit dit quelle part de la valeur de la chaîne lui revient.
+2. **La marge est haute là où le besoin explose :** quand le revenu monte, la demande d'un maillon grimpe plus vite que sa capacité. Exemple de Charles : on peut acheter de plus en plus de vêtements, et la marge de la confection explose.
+3. **L'investissement suit la demande et écrase la marge :** les capitaux arrivent sur ce maillon, la capacité rattrape la demande, le prix rejoint le coût.
+4. **Les cycles s'empilent :** des cycles plus anciens ont déjà transformé d'autres maillons. Chaque nouveau besoin qui explose déplace le cœur, vers l'aval ou vers l'amont.
 5. **Au bout, celui qui tient l'acheteur :** le négoce, puis la marque. Entre 1860 et 1960, ce sont les maisons de commerce, puis les premières marques.
 
 ### Les parcours sur les chaînes du jeu
@@ -280,13 +280,8 @@ Le sens n'est pas toujours vers l'aval : l'huile montre un aller et retour. Chaq
 - **On garde les 16 arbres et leurs 10 paliers :** c'est de la rétro-conception, pas une table rase.
 - **Chaque palier dit ce qu'il fait au maillon :** il abaisse le coût (le maillon devient banal) ou il ouvre un maillon en aval (raffinerie, savonnerie de marque).
 - **Les arbres d'une même chaîne sont rangés** pour que le parcours historique soit le chemin le plus probable, sans être obligatoire.
-- **Les marchés font le déplacement :** là où tout le monde entre, les prix baissent et le capital file vers le maillon rare.
+- **Les marchés font le déplacement :** la demande qui explose fait la marge, l'investissement qui suit l'écrase. Le parcours écrit de chaque chaîne n'est que le chemin théorique.
 - **La recherche des voisins compte aussi :** un tissu importé bon marché fait fondre le tissage de Rasi et renvoie son cœur au champ.
-- **Les quatre niveaux d'entreprise rendent la barrière visible :** un maillon tenu par des indépendants a des marges minces ; un maillon qui demande un grand groupe garde les siennes tant que personne ne rattrape.
-
-### Question ouverte
-
-Le déplacement sort-il des marchés tout seul, avec des arbres rangés pour rendre le parcours historique probable, ou suit-il un parcours écrit d'avance pour chaque chaîne ?
 
 ## Civilisations et peuples
 
@@ -383,6 +378,10 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 02h20 | Chaînes de valeur | Le cœur de valeur se déplace par les marchés ; le parcours écrit de chaque chaîne n'est que le chemin théorique | Décidé |
+| 16 déc. 02h20 | Chaînes de valeur | La marge est haute là où le besoin explose ; l'investissement suit la demande et écrase la marge ; les cycles s'empilent | Décidé |
+| 16 déc. 02h20 | Chaînes de valeur | Mesure du cœur : part du prix final × marge (20 % du prix à 50 % de marge = 10 % de la valeur de la chaîne) | Décidé |
+| 16 déc. 02h20 | Chaînes de valeur | La barrière d'entrée garde la marge haute | Refusé |
 | 16 déc. 02h09 | Chaînes de valeur | La recherche déplace le cœur de valeur vers l'aval ou l'amont ; logique en cinq points et parcours du sucre, de l'huile, du coton, du fer et du bois | Proposé |
 | 16 déc. 02h09 | Chaînes de valeur | Cœur de valeur : le rapport entre valeur créée, capital injecté et barrière de capital à l'entrée | Décidé |
 | 16 déc. 02h09 | Périmètre | Refonte présente : recherche et chaînes de valeur, formel et informel, marchés du bas vers le haut, État et espace. Hors périmètre : finance et sécurité | Décidé |
