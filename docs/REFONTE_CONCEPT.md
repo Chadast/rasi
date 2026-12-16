@@ -335,6 +335,16 @@ Charles pose la question : les artisans ont de la marge de manœuvre, sans pouvo
 4. **Ils montent :** formels, ils empruntent, achètent des machines et deviennent une PME. C'est là que la formalisation pèse : sans elle, pas de crédit pour monter.
 5. **Ils tombent :** s'ils ne bougent pas à temps, ils redescendent au rang d'indépendant ou partent vers un emploi.
 
+### Le changement de maillon dans le jeu actuel (proposé)
+
+Charles demande comment modéliser le point 2 à partir de la structure actuelle. Presque tout existe déjà ; il manque une règle.
+
+- **Les salariés changent déjà de maillon :** un site qui se mécanise rend ses ouvriers à la réserve de main-d'œuvre, et un site n'embauche un ouvrier que s'il rapporte plus que son salaire. Le maillon qui demande des bras, et qui a la marge, les reprend.
+- **L'artisan est une société privée à petit site :** 10 ouvriers au plus. La règle actuelle dit déjà qu'un tel site n'a pas de contremaître et garde sa vieille technique. Passer au-delà de 10 ouvriers avec un contremaître, c'est devenir une PME, donc formelle.
+- **La société en perte se défend aujourd'hui :** vente à bas prix, effectif plancher, puis faillite après 3 mois où elle ne peut plus payer ; le site devient une friche.
+- **La règle à ajouter, la reconversion :** entre la défense et la faillite, l'artisan regarde les deux maillons voisins de sa chaîne (celui qui lui fournit, celui qui lui achète), prend celui qui gagne le plus par ouvrier, laisse son site en friche et reprend un site de ce type au prix d'une reprise de friche (40 % d'un site neuf), puisqu'il garde ses outils et son savoir-faire. Informel, il paie sur sa caisse ; formel, il peut emprunter à la réserve.
+- **Ce qui manque :** les services autour des machines (réparation, entretien) n'existent pas dans le jeu ; ce débouché attend.
+
 ### Ce qui existe déjà dans le jeu
 
 | Aujourd'hui | Dans la refonte |
@@ -438,6 +448,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 02h53 | Changement de maillon dans le jeu actuel | Les salariés passent déjà par la réserve de main-d'œuvre ; artisan = société privée à site de 10 ouvriers au plus ; une règle à ajouter : la reconversion vers le maillon voisin qui gagne le plus par ouvrier, entre la défense et la faillite, au prix d'une reprise de friche | Proposé |
 | 16 déc. 02h47 | Formel et informel : niveaux et levier | Indépendants informels, artisans formels ou non selon la politique du pays, PME formelles obligatoirement ; l'État pousse les artisans vers le formel par l'assurance et la garantie, à un coût réel ; l'informel décroche quand son maillon s'industrialise ou quand le prix du grain tombe | Décidé |
 | 16 déc. 02h47 | Comment jouent les artisans | Ils tiennent plus longtemps que l'indépendant, changent de maillon, sous-traitent, montent en PME s'ils sont formels, ou tombent | Proposé |
 | 16 déc. 02h45 | Formel et informel | Le lien avec l'État sépare les deux ; deux capitaux, deux épargnes (seule la formelle prête aux industries) ; la mécanisation pousse vers le formel ; les indépendants actuels deviennent le secteur informel | Proposé |
