@@ -298,9 +298,9 @@ async function cloudSaveOnline(kind, label, quiet) {
     return null;
   } catch (e) { cloud.lastError = 'sauvegarde'; return 'La sauvegarde en ligne a échoué (' + (e && e.message || 'réseau') + '). Réessayez plus tard.'; }
 }
-// Toutes les parties du joueur (la sécurité par ligne de la base ne rend que les siennes), la plus récemment mise à jour d'abord
+// Toutes les parties du joueur, sauf celles de la refonte (la sécurité par ligne de la base ne rend que les siennes), la plus récemment mise à jour d'abord
 async function cloudListGames() {
-  const res = await cloudFetch('/rest/v1/games?select=id,name,last_day,updated_at&order=updated_at.desc&limit=100');
+  const res = await cloudFetch('/rest/v1/games?select=id,name,last_day,updated_at&name=not.like.Refonte*&order=updated_at.desc&limit=100');
   if (!res.ok) throw new Error('parties ' + res.status);
   return res.json();
 }
