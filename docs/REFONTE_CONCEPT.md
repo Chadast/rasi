@@ -489,6 +489,16 @@ Demandé par Charles (16 déc. 02h09, puis « la suite » à 09h34). La décisio
 | Le district bâtit les bourgs quand une case est pleine | Les gens s'installent, le district urbanise et reloge |
 | Hors district, l'État fait tout | Hors district, l'autorité locale fait le peu qu'elle peut |
 
+### Le redécoupage (proposé)
+
+La question vient de Charles (16 déc. 09h38) : dans quelles conditions un district peut être redécoupé.
+
+- **La base reste les versants.** Redécouper, c'est séparer ou regrouper des versants, pas tracer une ligne au hasard.
+- **Séparer quand le district devient trop grand pour ce qu'il sert.** Ses services n'atteignent plus une partie de ses habitants, ou une ville y pèse tant que ses besoins écrasent ceux du reste. La ville peut alors devenir un district à elle, et le reste un district rural.
+- **Regrouper quand une ville déborde sur deux districts.** Une même ville avec deux caisses et deux budgets se bâtit mal ; on rassemble ses quartiers dans un seul district.
+- **Regrouper quand un district ne tient plus seul.** Ses recettes ne couvrent pas ses services, même avec la dotation : il rejoint un voisin.
+- **Redécouper a un coût.** Il faut un nouveau siège, partager la caisse, les dettes, les services et le cadastre, et les chefs qui perdent du territoire sont mécontents.
+
 ### Question ouverte
 
 Le district, le joueur le crée où et quand il veut, ou il naît seul comme aujourd'hui, à un seuil d'habitants ?
@@ -588,6 +598,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 09h40 | Le redécoupage des districts | On sépare ou regroupe des versants : séparer un district trop grand (la ville devient son propre district), regrouper une ville coupée en deux, regrouper un district qui ne tient plus seul ; coût de siège, de partage et de mécontentement | Proposé |
 | 16 déc. 09h40 | Les districts et l'administration du territoire | Le district, c'est l'État qui arrive ; trois étages (autorité locale, district, État) ; s'appuyer sur l'autorité locale ou la remplacer ; ne taxer que ce qui est enregistré ; ville et district ne se recouvrent pas ; moteur actuel gardé | Proposé |
 | 16 déc. 03h22 | Comment les gens vivent avant l'État | Validé pour l'instant, à détailler plus tard (Charles) | Décidé |
 | 16 déc. 03h16 | Comment les gens vivent avant l'État | Les familles se nourrissent elles-mêmes ; services de base entre habitants, de faible qualité ; une autorité locale choisie par les habitants ; l'État s'appuie dessus ou la remplace ; ce sont des services informels | Proposé |
