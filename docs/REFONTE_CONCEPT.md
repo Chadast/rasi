@@ -440,6 +440,24 @@ Décidé (Charles, 16 déc. 03h11) : il faut laisser les gens s'installer et urb
 | Le hameau non officiel n'est qu'un reste de camp d'ouvriers | L'habitat spontané est la façon normale dont un lieu se peuple |
 | Urbaniser ne déplace personne | Urbaniser reloge ceux qui sont mal placés, à la charge de l'État |
 
+### Comment les gens vivent avant l'État
+
+La question vient de Charles (16 déc. 03h13) : revoir comment les gens d'un lieu vivent avant que l'État arrive. Tout ce qui suit est proposé.
+
+Aujourd'hui, avant l'État, il n'y a presque rien : un hameau non officiel, un dossier « Hameau non administré », et tous les services (dispensaire, police, état civil, pistes) viennent de l'État ou du district.
+
+1. **Les familles se nourrissent d'abord elles-mêmes.** Champ, bétail, petit métier ; ce qui reste se vend au marché de bourg. C'est ce que font déjà les indépendants.
+2. **Les gens se donnent entre eux les services, en moins bien.** Un puits creusé par les familles, un guérisseur, des sentiers, une tontine ou un grenier commun pour les mauvaises années. Ils se paient en travail et en temps plus qu'en argent, et leur qualité est basse.
+3. **Une autorité locale naît.** Des anciens ou un chef, choisis par les habitants, règlent les disputes, disent qui occupe quelle terre et lèvent une petite contribution en nature pour ce qui est commun.
+4. **Quand l'État arrive, il trouve tout cela en place.** Il peut s'appuyer dessus (reconnaître le chef, reprendre le puits) : cela coûte peu, mais il contrôle moins. Ou il peut le remplacer (son dispensaire, sa police, son état civil) : cela coûte plus, il contrôle mieux, et le remplacement fâche ceux qui tenaient l'ancien arrangement.
+5. **Ce sont des services informels.** Ils sont à l'espace ce que les indépendants sont aux chaînes de valeur : ils tiennent tant que l'État n'est pas là, et décrochent quand ils ne suivent plus la taille du lieu.
+
+| Aujourd'hui | Dans la refonte |
+| --- | --- |
+| Sans l'État, un lieu n'a aucun service | Les habitants se donnent des services de base, de faible qualité |
+| Un hameau non administré est un dossier pour l'État | Un hameau a sa propre autorité locale avant l'État |
+| L'État pose ses services sur une case vide | L'État choisit de s'appuyer sur ce qui existe ou de le remplacer |
+
 ## Civilisations et peuples
 
 Le continent tourne autour de deux grandes civilisations, celle du cœur d'Agba et celle du bassin central d'Irin, avec Bahari comme civilisation européenne. Des peuples plus petits vivent autour.
@@ -535,6 +553,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 03h16 | Comment les gens vivent avant l'État | Les familles se nourrissent elles-mêmes ; services de base entre habitants, de faible qualité ; une autorité locale choisie par les habitants ; l'État s'appuie dessus ou la remplace ; ce sont des services informels | Proposé |
 | 16 déc. 03h11 | S'installer d'abord, urbaniser après | Les gens s'installent librement, l'État urbanise derrière et reloge les gens mal placés (Charles). Proposé : pas de services avant l'urbanisme, coût qui monte avec la densité, relogement sur place ou en périphérie | Décidé |
 | 16 déc. 03h08 | Comment naît une ville | La ville naît seule quand son marché devient permanent, sans reconnaissance de l'État (Charles) | Décidé |
 | 16 déc. 03h03 | La ville | Une ville est un bourg (ou plusieurs bourgs voisins) dont le marché est devenu permanent ; distincte du district, qui administre ; sa région est la zone de son marché ; le moteur des bourgs reste, la ville grandit avec le volume de son marché | Proposé |
