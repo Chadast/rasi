@@ -272,15 +272,15 @@ Elles sont rangées par secteur de la vie du pays, mesurées par peuple et par d
 
 | Secteur | Mesures de fond | Ce qu'elles nourrissent |
 | --- | --- | --- |
-| Population | Nombre, part des 15 à 29 ans, naissances, départs et arrivées | Envie de participer, criminalité, cohésion |
+| Population | Nombre, part des 15 à 29 ans, naissances, départs et arrivées | Envie de participer, propension à la criminalité, cohésion |
 | Santé | Mortalité infantile, espérance de vie, épidémies | Attente envers l'État ; une épidémie fait monter la tentation autoritaire |
-| Alimentation | Part du revenu dans les vivres, mois de soudure, prix des vivres sur un an, part importée | Criminalité, départs, crises courtes |
-| Terre et espace | Terre cultivable par habitant à portée de marché, part des gens en ville, temps de trajet jusqu'au marché, à l'école et au poste de l'État | Pression qui pousse à s'étendre, conflits entre champs et parcours, attachement local |
+| Alimentation | Part du revenu dans les vivres, mois de soudure, prix des vivres sur un an, part importée | Propension à la criminalité, départs, crises courtes |
+| Terre et espace | Terre cultivable par habitant à portée de marché, part des gens en ville, temps de trajet jusqu'au marché, à l'école et au poste de l'État | Pression qui pousse à s'étendre, conflits entre champs et parcours, attachement local, attente envers l'État |
 | Travail | Emplois par niveau d'entreprise, métiers qualifiés, chômage, travail contraint | Droits des femmes, tentation autoritaire, droits humains |
-| Revenu | Niveau de vie sur 10 et son évolution sur dix ans, part du revenu des 10 % les plus riches | Attente envers l'État, criminalité, tentation autoritaire |
+| Revenu | Niveau de vie sur 10 et son évolution sur dix ans, part du revenu des 10 % les plus riches | Attente envers l'État, propension à la criminalité, tentation autoritaire |
 | Savoir | Alphabétisation des hommes et des femmes, langue de l'État ou des affaires, écoles par habitant | Droits des femmes, envie de participer, accès aux emplois qualifiés |
 | État | Impôt et corvée, dispensaires et routes par habitant, part des litiges réglés par l'État plutôt que par les chefs | Confiance dans l'État, légitimité du pouvoir |
-| Sécurité | Criminalité, qui est elle même expliquée ; crises et répressions des trente dernières années | Tentation autoritaire |
+| Sécurité | Criminalité constatée, qui vient de la propension et de la présence de l'État ; crises et répressions des trente dernières années | Tentation autoritaire |
 | Peuples | Part d'étrangers et d'autres peuples dans le district | Ouverture aux étrangers, cohésion |
 | Ouverture | Part des entreprises tenues par des étrangers, part des échanges avec l'extérieur | Ouverture aux étrangers, légitimité du pouvoir |
 
@@ -299,9 +299,11 @@ De 0 à 100, calculées pour chaque peuple avec une génération de retard. Chaq
 | Confiance dans l'État | Impôts qui reviennent en routes, écoles, emplois | Impôts sans retour |
 | Légitimité du pouvoir (pays) | Confiance de chaque peuple, pesée par sa taille | Défiance des grands peuples |
 | Cohésion (pays) | Peuples proches les uns des autres | Un peuple très loin des autres |
-| Criminalité (variable expliquée) | Chômage, pauvreté, inégalité, ville qui grandit vite | Emplois, revenu, confiance dans l'État |
+| Propension à la criminalité | Chômage, pauvreté, inégalité, faim, beaucoup de jeunes, ville qui grandit vite | Emplois, revenu, confiance dans l'État |
 
 Exemple : Rasi s'enrichit, mais 70 % des hommes ne savent pas lire. Les droits des femmes restent bas, « à cause de l'illettrisme masculin, malgré le revenu ».
+
+**Propension et criminalité ne se confondent pas.** La propension dit combien de gens sont poussés vers le crime ; la criminalité constatée dit combien passent à l'acte. Ce qui les sépare est une proposition : la présence de l'État (police, justice, poste proche) retient, et les occasions (marchés riches, routes, villes) poussent. Un district pauvre mais tenu peut avoir peu de crimes, un district aisé mais sans État peut en avoir beaucoup.
 
 ### Ce qui change dans le jeu
 
@@ -331,6 +333,9 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 01h56 | Criminalité | Ce qui sépare propension et criminalité : la présence de l'État retient, les occasions poussent | Proposé |
+| 16 déc. 01h54 | Criminalité | Distinguer la propension à la criminalité (une jauge) et la criminalité constatée | Décidé |
+| 16 déc. 01h54 | Terre et espace | Ce secteur nourrit aussi l'attente envers l'État | Décidé |
 | 16 déc. 01h48 | Statistiques de fond | Rangées par secteur de la vie du pays (onze secteurs), ajout des naissances, des épidémies, de la part importée des vivres, des écoles, des litiges réglés par l'État et des échanges extérieurs | Proposé |
 | 15 déc. 17h22 | Statistiques de fond | Douze de plus : santé, faim, âge, isolement, services, impôt, terre par habitant, départs et arrivées, travail contraint, capital étranger, langue, prix des vivres | Proposé |
 | 15 déc. 17h01 | Méthode | Arrêt : faire le point sur les bases de la refonte avant de décliner les éléments un à un | Décidé |
