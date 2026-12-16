@@ -353,6 +353,44 @@ Charles demande comment modéliser le point 2 à partir de la structure actuelle
 | Toute l'épargne des ménages va dans une seule réserve privée qui prête au privé, aux districts et au Trésor | Deux épargnes : seule la part formelle va dans la réserve |
 | Toute société privée est déclarée, paie 15 % d'impôt et emprunte à la réserve | Un artisan peut rester informel si la politique du pays le permet ; une PME est toujours déclarée |
 
+## Le marché du bas vers le haut
+
+La direction est de Charles (16 déc.) : le marché part du bas, il naît, s'élargit, puis l'État le formalise. Le reste est proposé.
+
+### Aujourd'hui, le marché part du haut
+
+Tout est en place dès le premier jour : une bourse par district, une centrale d'achat public, une centrale d'export, une centrale par ville, et la Société nationale seule importatrice. Tout échange passe par la bourse, sauf la vente au détail et le transport. Le pays a un seul prix intérieur par bien. Seuls les indépendants vendent hors bourse : leur surplus de vivres forme un seul stock pour tout le pays.
+
+### Trois étages de marché
+
+| Étage | Où il naît | Qui y vend | Portée | Statut |
+| --- | --- | --- | --- | --- |
+| Marché de bourg | Jour de marché d'un bourg, d'un carrefour, d'une étape de route | Indépendants, artisans | Une journée de marche (30 km) | Informel |
+| Marché de ville | Une ville où des commerçants tiennent boutique toute la semaine | Artisans, commerçants, PME | Les routes à charrettes | Formel ou non |
+| Bourse | Là où l'État l'ouvre | PME, grands groupes, centrales | Routes, fleuve, rail, ports | Formelle |
+
+### Comment un marché naît, grandit et se formalise
+
+1. **Il naît d'un surplus qui rencontre un besoin :** quand des familles autour d'un bourg ont un surplus et que d'autres ont un besoin, un jour de marché s'installe. Sans surplus, pas de marché : on mange sa récolte.
+2. **Il monte d'étage avec le volume :** quand les échanges d'un marché de bourg dépassent ce qu'un jour par semaine absorbe, des commerçants s'installent à demeure, et c'est un marché de ville.
+3. **Il s'élargit avec le transport :** la zone d'un marché va jusqu'où le transport coûte moins que l'écart de prix. Une route, un fleuve ou un rail l'étendent. Quand deux zones se touchent, les commerçants achètent dans l'une pour vendre dans l'autre, et les deux prix se rapprochent. Le prix du pays naît de ces rapprochements ; il n'est pas donné au départ.
+4. **L'État le formalise :** ouvrir une bourse, c'est enregistrer les contrats, fixer les mesures, faire respecter les livraisons et prendre une commission. Le formel y gagne des contrats tenus et du crédit ; l'informel continue à côté, au marché de bourg.
+5. **Les quatre niveaux ne vendent pas au même étage :** indépendants au bourg, artisans au bourg et en ville, PME et grands groupes à la bourse. Quand un maillon passe à la PME, ses ventes montent d'étage.
+
+### Ce que ça change dans le jeu actuel
+
+| Aujourd'hui | Dans la refonte |
+| --- | --- |
+| Une bourse dans chaque district | La bourse s'ouvre là où l'État la décide ; ailleurs, marchés de bourg et de ville |
+| Tout échange passe par la bourse | Le formel passe par la bourse ; l'informel échange au marché de bourg, sans contrat ni commission |
+| Le surplus des indépendants forme un seul stock pour tout le pays | Il se vend au marché de bourg le plus proche, à son prix |
+| Un seul prix intérieur par bien | Un prix par marché ; les prix se rejoignent quand le transport relie les marchés |
+| Une centrale par case qui a un bourg avec des commerçants | Elle vient avec le marché de ville |
+
+### Question ouverte
+
+Le joueur peut-il ouvrir une bourse où il veut, ou seulement là où un marché de ville existe déjà ?
+
 ## Civilisations et peuples
 
 Le continent tourne autour de deux grandes civilisations, celle du cœur d'Agba et celle du bassin central d'Irin, avec Bahari comme civilisation européenne. Des peuples plus petits vivent autour.
@@ -448,6 +486,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 03h05 | Le marché du bas vers le haut | Trois étages (bourg informel, ville, bourse formelle) ; un marché naît d'un surplus, monte d'étage avec le volume, s'élargit avec le transport, l'État le formalise ; un prix par marché qui se rejoignent ; les quatre niveaux vendent à des étages différents | Proposé |
 | 16 déc. 02h53 | Changement de maillon dans le jeu actuel | Les salariés passent déjà par la réserve de main-d'œuvre ; artisan = société privée à site de 10 ouvriers au plus ; une règle à ajouter : la reconversion vers le maillon voisin qui gagne le plus par ouvrier, entre la défense et la faillite, au prix d'une reprise de friche | Proposé |
 | 16 déc. 02h47 | Formel et informel : niveaux et levier | Indépendants informels, artisans formels ou non selon la politique du pays, PME formelles obligatoirement ; l'État pousse les artisans vers le formel par l'assurance et la garantie, à un coût réel ; l'informel décroche quand son maillon s'industrialise ou quand le prix du grain tombe | Décidé |
 | 16 déc. 02h47 | Comment jouent les artisans | Ils tiennent plus longtemps que l'indépendant, changent de maillon, sous-traitent, montent en PME s'ils sont formels, ou tombent | Proposé |
