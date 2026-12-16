@@ -460,6 +460,39 @@ Aujourd'hui, avant l'État, il n'y a presque rien : un hameau non officiel, un d
 | Un hameau non administré est un dossier pour l'État | Un hameau a sa propre autorité locale avant l'État |
 | L'État pose ses services sur une case vide | L'État choisit de s'appuyer sur ce qui existe ou de le remplacer |
 
+## Les districts et l'administration du territoire
+
+Demandé par Charles (16 déc. 02h09, puis « la suite » à 09h34). La décision de l'auteur du 30 novembre tient (V4B) : un district est borné par les versants des cours d'eau, et le carré actuel sera remplacé. Le reste est proposé.
+
+### Aujourd'hui
+
+- Un bourg de 1 000 habitants devient seul un district, qui tient le carré de 2 cases autour de lui, sur la même rive. La capitale l'est dès 1860.
+- Le district a sa caisse : 2 % d'impôt sur la population enregistrée à l'état civil, les loyers des places de marché, un impôt foncier qui monte avec son cadastre.
+- Il bâtit les marchés, les services (état civil, cadastre, police, dispensaire, dans cet ordre), les pistes et leur entretien, et les bourgs.
+- Il présente un budget en septembre ; l'État lui verse des dotations ; il emprunte sur 10 ans.
+- Hors district, l'État fait tout. La préfecture et la douane restent à l'État partout.
+
+### Ce qui change (proposé)
+
+1. **Le district, c'est l'État qui arrive.** La ville naît seule, les gens s'installent seuls ; le district, lui, ne naît pas d'un seuil d'habitants. C'est l'État qui décide d'administrer un territoire, en le découpant le long des versants.
+2. **Trois étages d'administration.** L'autorité locale (anciens, chef de village ou de quartier), qui existe avant l'État ; le district, qui a une caisse, des services et un chef ; l'État, qui garde la préfecture, la douane et ce qui passe d'un district à l'autre.
+3. **À la création, l'État choisit son rapport à l'autorité locale.** S'appuyer dessus : le chef local est reconnu, il lève l'impôt et règle les disputes, cela coûte peu et va vite, mais l'État enregistre et contrôle moins. La remplacer : des agents du district, plus chers et plus lents à installer, un contrôle plus fort, et du mécontentement chez ceux qui tenaient l'ancien arrangement.
+4. **Le district ne taxe que ce qu'il enregistre.** C'est déjà la règle de l'impôt et du cadastre. Enregistrer les gens et les logements, c'est formaliser l'espace, comme déclarer une entreprise formalise une activité. Un quartier non urbanisé et non enregistré ne paie rien et ne reçoit rien.
+5. **Ville et district ne se recouvrent pas.** Le district suit les versants ; la région d'une ville suit son marché. Une ville peut donc servir plusieurs districts, et un district peut n'avoir qu'un bourg.
+6. **Le moteur actuel reste.** Caisse, impôt, services dans leur ordre, pistes, budget de septembre et dotations gardent leurs règles ; ce qui change, c'est qui crée le district, son contour, et son lien avec l'autorité locale.
+
+| Aujourd'hui | Dans la refonte |
+| --- | --- |
+| Un bourg de 1 000 habitants devient seul un district | L'État décide d'administrer un territoire et crée le district |
+| Le district tient le carré de 2 cases autour de son siège | Il suit les versants des cours d'eau (décision du 30 novembre) |
+| Deux étages : l'État et le district | Trois : autorité locale, district, État |
+| Le district bâtit les bourgs quand une case est pleine | Les gens s'installent, le district urbanise et reloge |
+| Hors district, l'État fait tout | Hors district, l'autorité locale fait le peu qu'elle peut |
+
+### Question ouverte
+
+Le district, le joueur le crée où et quand il veut, ou il naît seul comme aujourd'hui, à un seuil d'habitants ?
+
 ## Civilisations et peuples
 
 Le continent tourne autour de deux grandes civilisations, celle du cœur d'Agba et celle du bassin central d'Irin, avec Bahari comme civilisation européenne. Des peuples plus petits vivent autour.
@@ -555,6 +588,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 09h40 | Les districts et l'administration du territoire | Le district, c'est l'État qui arrive ; trois étages (autorité locale, district, État) ; s'appuyer sur l'autorité locale ou la remplacer ; ne taxer que ce qui est enregistré ; ville et district ne se recouvrent pas ; moteur actuel gardé | Proposé |
 | 16 déc. 03h22 | Comment les gens vivent avant l'État | Validé pour l'instant, à détailler plus tard (Charles) | Décidé |
 | 16 déc. 03h16 | Comment les gens vivent avant l'État | Les familles se nourrissent elles-mêmes ; services de base entre habitants, de faible qualité ; une autorité locale choisie par les habitants ; l'État s'appuie dessus ou la remplace ; ce sont des services informels | Proposé |
 | 16 déc. 03h11 | S'installer d'abord, urbaniser après | Les gens s'installent librement, l'État urbanise derrière et reloge les gens mal placés (Charles). Proposé : pas de services avant l'urbanisme, coût qui monte avec la densité, relogement sur place ou en périphérie | Décidé |
