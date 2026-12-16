@@ -387,9 +387,42 @@ Tout est en place dès le premier jour : une bourse par district, une centrale d
 | Un seul prix intérieur par bien | Un prix par marché ; les prix se rejoignent quand le transport relie les marchés |
 | Une centrale par case qui a un bourg avec des commerçants | Elle vient avec le marché de ville |
 
+### Où s'ouvre une bourse
+
+Décidé (Charles, 16 déc. 03h01) : une bourse ne s'ouvre que sur un marché de ville. Le jeu n'a pas encore de concept de ville : la section suivante en propose un.
+
+## La ville
+
+Le besoin vient de Charles (16 déc. 03h01) : la bourse demande un marché de ville, et le jeu n'a pas de concept de ville. Tout ce qui suit est proposé.
+
+### Aujourd'hui, le jeu a des bourgs, pas de villes
+
+- Un bourg naît d'un chantier « Premier urbanisme », posé par l'État ou par un district quand une case est pleine à 90 %. Un camp d'ouvriers resté habité devient un hameau non officiel.
+- Un bourg ou la capitale de 1 000 habitants devient un district : il tient le carré de 2 cases autour de lui, a une caisse, des impôts et des services, et bâtit ses propres bourgs.
+- Le mot « ville » ne désigne qu'une case qui a un bourg avec des commerçants : elle reçoit une centrale de ville. Le logement en briques vaut pour la capitale et pour tout bourg.
+
+Rien ne sépare donc un bourg de 300 habitants d'une ville de 50 000, sauf le chiffre.
+
+### Ce qu'est une ville (proposé)
+
+1. **Une ville, c'est un bourg dont le marché est devenu permanent.** Au bourg, on vend un jour par semaine ; en ville, des commerçants tiennent boutique toute la semaine. La ville naît du marché, comme l'étage « marché de ville » de la section précédente. Elle ne se bâtit pas d'un chantier.
+2. **Ville et district ne sont pas la même chose.** Le district est le territoire que l'État administre : caisse, impôt, services. La ville est l'endroit où l'on vit serré et où l'on échange. Un district peut ne pas avoir de ville ; une ville qui grandit peut déborder sur plusieurs cases, et des bourgs voisins qui se rejoignent forment une seule ville.
+3. **La région de la ville, c'est la zone de son marché.** Elle va jusqu'où le transport coûte moins que l'écart de prix avec la ville. Ce n'est pas un carré fixe : une route ou un fleuve l'étend, une ville voisine la borne.
+4. **Le moteur des bourgs reste, la ville s'y ajoute.** Les bourgs continuent de naître quand une case est pleine. Une fois qu'un bourg est devenu ville, ce qui le fait grandir change : ce n'est plus la place sur la case, mais le volume de son marché.
+5. **Ce que la ville a et que le bourg n'a pas :** des boutiques toute la semaine, la centrale de ville, et la seule place où l'État peut ouvrir une bourse.
+
+### Ce que ça change dans le jeu actuel
+
+| Aujourd'hui | Dans la refonte |
+| --- | --- |
+| « Ville » = une case avec un bourg et des commerçants | Ville = un ou plusieurs bourgs dont le marché est permanent |
+| La région d'un district = le carré de 2 cases | La région d'une ville = la zone de son marché |
+| Un district naît d'un bourg de 1 000 habitants | Inchangé ; la ville est un statut à part, qui vient du marché |
+| Une centrale de ville dans chaque case à commerçants | Une centrale par ville |
+
 ### Question ouverte
 
-Le joueur peut-il ouvrir une bourse où il veut, ou seulement là où un marché de ville existe déjà ?
+La ville naît-elle seule, quand son marché devient permanent, ou faut-il que l'État la reconnaisse ?
 
 ## Civilisations et peuples
 
@@ -486,6 +519,8 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 03h03 | La ville | Une ville est un bourg (ou plusieurs bourgs voisins) dont le marché est devenu permanent ; distincte du district, qui administre ; sa région est la zone de son marché ; le moteur des bourgs reste, la ville grandit avec le volume de son marché | Proposé |
+| 16 déc. 03h01 | Où s'ouvre une bourse | Une bourse ne s'ouvre que sur un marché de ville (Charles) | Décidé |
 | 16 déc. 03h05 | Le marché du bas vers le haut | Trois étages (bourg informel, ville, bourse formelle) ; un marché naît d'un surplus, monte d'étage avec le volume, s'élargit avec le transport, l'État le formalise ; un prix par marché qui se rejoignent ; les quatre niveaux vendent à des étages différents | Proposé |
 | 16 déc. 02h53 | Changement de maillon dans le jeu actuel | Les salariés passent déjà par la réserve de main-d'œuvre ; artisan = société privée à site de 10 ouvriers au plus ; une règle à ajouter : la reconversion vers le maillon voisin qui gagne le plus par ouvrier, entre la défense et la faillite, au prix d'une reprise de friche | Proposé |
 | 16 déc. 02h47 | Formel et informel : niveaux et levier | Indépendants informels, artisans formels ou non selon la politique du pays, PME formelles obligatoirement ; l'État pousse les artisans vers le formel par l'assurance et la garantie, à un coût réel ; l'informel décroche quand son maillon s'industrialise ou quand le prix du grain tombe | Décidé |
