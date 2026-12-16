@@ -444,6 +444,8 @@ Décidé (Charles, 16 déc. 03h11) : il faut laisser les gens s'installer et urb
 
 La question vient de Charles (16 déc. 03h13) : revoir comment les gens d'un lieu vivent avant que l'État arrive. Tout ce qui suit est proposé.
 
+Validé pour l'instant (Charles, 16 déc. 03h22) : bon tel quel, à détailler plus tard.
+
 Aujourd'hui, avant l'État, il n'y a presque rien : un hameau non officiel, un dossier « Hameau non administré », et tous les services (dispensaire, police, état civil, pistes) viennent de l'État ou du district.
 
 1. **Les familles se nourrissent d'abord elles-mêmes.** Champ, bétail, petit métier ; ce qui reste se vend au marché de bourg. C'est ce que font déjà les indépendants.
@@ -553,6 +555,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 03h22 | Comment les gens vivent avant l'État | Validé pour l'instant, à détailler plus tard (Charles) | Décidé |
 | 16 déc. 03h16 | Comment les gens vivent avant l'État | Les familles se nourrissent elles-mêmes ; services de base entre habitants, de faible qualité ; une autorité locale choisie par les habitants ; l'État s'appuie dessus ou la remplace ; ce sont des services informels | Proposé |
 | 16 déc. 03h11 | S'installer d'abord, urbaniser après | Les gens s'installent librement, l'État urbanise derrière et reloge les gens mal placés (Charles). Proposé : pas de services avant l'urbanisme, coût qui monte avec la densité, relogement sur place ou en périphérie | Décidé |
 | 16 déc. 03h08 | Comment naît une ville | La ville naît seule quand son marché devient permanent, sans reconnaissance de l'État (Charles) | Décidé |
