@@ -408,7 +408,7 @@ Rien ne sépare donc un bourg de 300 habitants d'une ville de 50 000, sauf le ch
 1. **Une ville, c'est un bourg dont le marché est devenu permanent.** Au bourg, on vend un jour par semaine ; en ville, des commerçants tiennent boutique toute la semaine. La ville naît du marché, comme l'étage « marché de ville » de la section précédente. Elle ne se bâtit pas d'un chantier.
 2. **Ville et district ne sont pas la même chose.** Le district est le territoire que l'État administre : caisse, impôt, services. La ville est l'endroit où l'on vit serré et où l'on échange. Un district peut ne pas avoir de ville ; une ville qui grandit peut déborder sur plusieurs cases, et des bourgs voisins qui se rejoignent forment une seule ville.
 3. **La région de la ville, c'est la zone de son marché.** Elle va jusqu'où le transport coûte moins que l'écart de prix avec la ville. Ce n'est pas un carré fixe : une route ou un fleuve l'étend, une ville voisine la borne.
-4. **Le moteur des bourgs reste, la ville s'y ajoute.** Les bourgs continuent de naître quand une case est pleine. Une fois qu'un bourg est devenu ville, ce qui le fait grandir change : ce n'est plus la place sur la case, mais le volume de son marché.
+4. **Les gens s'installent d'abord, l'État urbanise après.** Voir « S'installer d'abord, urbaniser après » plus bas. Une fois qu'un bourg est devenu ville, ce qui le fait grandir est le volume de son marché.
 5. **Ce que la ville a et que le bourg n'a pas :** des boutiques toute la semaine, la centrale de ville, et la seule place où l'État peut ouvrir une bourse.
 
 ### Ce que ça change dans le jeu actuel
@@ -423,6 +423,22 @@ Rien ne sépare donc un bourg de 300 habitants d'une ville de 50 000, sauf le ch
 ### Comment naît une ville
 
 Décidé (Charles, 16 déc. 03h08) : la ville naît seule, quand son marché devient permanent. L'État n'a pas à la reconnaître ; il garde la main par la bourse.
+
+### S'installer d'abord, urbaniser après
+
+Décidé (Charles, 16 déc. 03h11) : il faut laisser les gens s'installer et urbaniser derrière. Ses mots : « ce que ça veut dire en relogement des gens mal placés ». La suite est proposée.
+
+1. **L'installation est libre.** Les gens s'installent là où il y a du travail, de l'eau, une route ou un marché, sans lots tracés. C'est l'habitat spontané, comme le hameau non officiel d'aujourd'hui, qui devient la règle.
+2. **L'urbanisme vient sur du déjà habité.** L'État ou le district trace les voies, les lots et la place des services sur un quartier où des gens vivent déjà. Tant qu'il ne l'a pas fait, le quartier n'a pas de services.
+3. **Urbaniser, c'est reloger les gens mal placés.** Ceux qui sont sur le tracé d'une voie, d'une place ou d'un marché, ou sur une terre inondable, doivent partir. L'État paie leur relogement : une indemnité, ou un logement neuf.
+4. **Le choix du moment.** Urbaniser tôt coûte peu, car il y a peu de monde à déplacer, mais il faut deviner où la ville va pousser. Urbaniser tard coûte cher, car le quartier est dense, mais on sait alors où sont les besoins.
+5. **Le choix du lieu de relogement.** Sur place en densifiant, ce qui garde les gens près de leur travail mais coûte plus ; ou en périphérie, ce qui coûte moins mais les éloigne de leur travail.
+
+| Aujourd'hui | Dans la refonte |
+| --- | --- |
+| L'État ou le district pose un bourg (« Premier urbanisme ») quand une case est pleine à 90 % | Les gens s'installent librement ; l'urbanisme régularise un quartier déjà habité |
+| Le hameau non officiel n'est qu'un reste de camp d'ouvriers | L'habitat spontané est la façon normale dont un lieu se peuple |
+| Urbaniser ne déplace personne | Urbaniser reloge ceux qui sont mal placés, à la charge de l'État |
 
 ## Civilisations et peuples
 
@@ -519,6 +535,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 03h11 | S'installer d'abord, urbaniser après | Les gens s'installent librement, l'État urbanise derrière et reloge les gens mal placés (Charles). Proposé : pas de services avant l'urbanisme, coût qui monte avec la densité, relogement sur place ou en périphérie | Décidé |
 | 16 déc. 03h08 | Comment naît une ville | La ville naît seule quand son marché devient permanent, sans reconnaissance de l'État (Charles) | Décidé |
 | 16 déc. 03h03 | La ville | Une ville est un bourg (ou plusieurs bourgs voisins) dont le marché est devenu permanent ; distincte du district, qui administre ; sa région est la zone de son marché ; le moteur des bourgs reste, la ville grandit avec le volume de son marché | Proposé |
 | 16 déc. 03h01 | Où s'ouvre une bourse | Une bourse ne s'ouvre que sur un marché de ville (Charles) | Décidé |
