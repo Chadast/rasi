@@ -287,18 +287,18 @@ Le sens n'est pas toujours vers l'aval : l'huile montre un aller et retour. Chaq
 
 ## Formel et informel
 
-L'idée est de Charles : les quatre niveaux de technique permettent un clivage entre secteur formel et secteur informel, qui change la façon de voir le capital et l'épargne. Le reste de cette partie est proposé.
+Ce qui vient de Charles (16 déc.) : l'idée, les quatre niveaux et leur statut, le levier de l'État et la façon dont l'informel décroche. Le reste est proposé.
 
 ### Ce qui sépare les deux
 
 Ce n'est pas la taille, c'est le lien avec l'État. Une activité formelle est déclarée, paie l'impôt, tient des comptes ; en échange, elle emprunte à la banque, décroche des contrats publics et fait respecter ses contrats. Une activité informelle ne paie rien et ne suit aucune règle, mais elle n'a rien de tout cela.
 
-| Niveau | Plutôt |
+| Niveau | Statut |
 | --- | --- |
 | Indépendants | Informels |
-| Petites entreprises | Surtout informelles |
-| Moyennes entreprises | Partagées |
-| Grands groupes | Formels : ils ont besoin de l'État (concessions, crédit, ports) |
+| Artisans | Formels ou non, selon la gestion politique du pays |
+| PME | Formelles, obligatoirement |
+| Grands groupes | Formels |
 
 ### Le capital
 
@@ -315,8 +315,25 @@ Ce n'est pas la taille, c'est le lien avec l'État. Une activité formelle est d
 
 1. **Le gain contre le coût :** une activité devient formelle quand ce qu'elle y gagne (crédit, contrats, marchés lointains, protection) dépasse ce qu'elle y perd (impôt, règles, démarches).
 2. **La mécanisation pousse vers le formel :** le maillon à bras, qui a la marge, peut rester informel ; le maillon qu'on mécanise a besoin de machines, donc de crédit, donc de passer au formel. La formalisation suit les bras qui partent.
-3. **La présence de l'État baisse le coût :** un bureau proche, des règles simples, des contrats qu'on fait respecter.
+3. **Le levier de l'État (Charles) :** assurance, garantie de l'État et autres mécanismes augmentent la propension des artisans à devenir formels. Ils ont un coût réel pour l'État.
 4. **Le retour vers l'informel :** impôt trop lourd, État absent ou crise, et des activités ressortent de la formalité.
+
+### Quand l'informel décroche
+
+Selon Charles, arrivé à un moment, l'informel ne peut plus suivre financièrement et il éclate.
+
+- **Deux mouvements contraires :** la confection de tissus prend beaucoup de marge et s'industrialise en même temps. Ceux qui travaillent avec du capital derrière eux ont un bon niveau de vie, les autres non, et ils sortent de la course.
+- **Le paysan qui vend son grain :** l'agriculteur indépendant vend une part de son grain pour ses besoins hors agriculture. Quand le prix du grain tombe trop bas, cela ne sert plus à rien, et il part chercher un emploi.
+
+### Comment jouent les artisans (proposé)
+
+Charles pose la question : les artisans ont de la marge de manœuvre, sans pouvoir survivre à tout. Ce qui suit est une proposition.
+
+1. **Ils tiennent plus longtemps :** un peu de capital et un savoir-faire leur laissent du temps quand leur maillon change, là où l'indépendant sort tout de suite.
+2. **Ils changent de maillon :** quand le leur se mécanise, ils vont vers le maillon voisin qui demande encore des bras (retouche, sur-mesure, finition) ou vers les services autour des machines (réparation, entretien, vente). Ils suivent le goulot.
+3. **Ils sous-traitent :** ils font une partie du travail pour une PME ou un grand groupe.
+4. **Ils montent :** formels, ils empruntent, achètent des machines et deviennent une PME. C'est là que la formalisation pèse : sans elle, pas de crédit pour monter.
+5. **Ils tombent :** s'ils ne bougent pas à temps, ils redescendent au rang d'indépendant ou partent vers un emploi.
 
 ### Ce qui existe déjà dans le jeu
 
@@ -324,11 +341,7 @@ Ce n'est pas la taille, c'est le lien avec l'État. Une activité formelle est d
 | --- | --- |
 | Les indépendants cultivent des vivres sur les hectares libres, ne paient pas d'impôt, vendent leur surplus hors bourse | Ils deviennent le secteur informel, étendu à tous les maillons à bras : champ, tissage à la main, confection, petit commerce |
 | Toute l'épargne des ménages va dans une seule réserve privée qui prête au privé, aux districts et au Trésor | Deux épargnes : seule la part formelle va dans la réserve |
-| Toute société privée est déclarée, paie 15 % d'impôt et emprunte à la réserve | Une petite entreprise peut rester informelle : pas d'impôt, pas de crédit de la réserve |
-
-### Question ouverte
-
-Le joueur peut-il forcer la formalisation (enregistrer, taxer), ou seulement la rendre intéressante ?
+| Toute société privée est déclarée, paie 15 % d'impôt et emprunte à la réserve | Un artisan peut rester informel si la politique du pays le permet ; une PME est toujours déclarée |
 
 ## Civilisations et peuples
 
@@ -425,6 +438,8 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 02h47 | Formel et informel : niveaux et levier | Indépendants informels, artisans formels ou non selon la politique du pays, PME formelles obligatoirement ; l'État pousse les artisans vers le formel par l'assurance et la garantie, à un coût réel ; l'informel décroche quand son maillon s'industrialise ou quand le prix du grain tombe | Décidé |
+| 16 déc. 02h47 | Comment jouent les artisans | Ils tiennent plus longtemps que l'indépendant, changent de maillon, sous-traitent, montent en PME s'ils sont formels, ou tombent | Proposé |
 | 16 déc. 02h45 | Formel et informel | Le lien avec l'État sépare les deux ; deux capitaux, deux épargnes (seule la formelle prête aux industries) ; la mécanisation pousse vers le formel ; les indépendants actuels deviennent le secteur informel | Proposé |
 | 16 déc. 02h32 | Chaînes de valeur | Le goulot est le travail : la marge se concentre là où la demande de bras est la plus forte, et la mécanisation déplace les bras et la marge | Décidé |
 | 16 déc. 02h20 | Chaînes de valeur | Le cœur de valeur se déplace par les marchés ; le parcours écrit de chaque chaîne n'est que le chemin théorique | Décidé |
