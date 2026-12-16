@@ -420,9 +420,9 @@ Rien ne sépare donc un bourg de 300 habitants d'une ville de 50 000, sauf le ch
 | Un district naît d'un bourg de 1 000 habitants | Inchangé ; la ville est un statut à part, qui vient du marché |
 | Une centrale de ville dans chaque case à commerçants | Une centrale par ville |
 
-### Question ouverte
+### Comment naît une ville
 
-La ville naît-elle seule, quand son marché devient permanent, ou faut-il que l'État la reconnaisse ?
+Décidé (Charles, 16 déc. 03h08) : la ville naît seule, quand son marché devient permanent. L'État n'a pas à la reconnaître ; il garde la main par la bourse.
 
 ## Civilisations et peuples
 
@@ -519,6 +519,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 03h08 | Comment naît une ville | La ville naît seule quand son marché devient permanent, sans reconnaissance de l'État (Charles) | Décidé |
 | 16 déc. 03h03 | La ville | Une ville est un bourg (ou plusieurs bourgs voisins) dont le marché est devenu permanent ; distincte du district, qui administre ; sa région est la zone de son marché ; le moteur des bourgs reste, la ville grandit avec le volume de son marché | Proposé |
 | 16 déc. 03h01 | Où s'ouvre une bourse | Une bourse ne s'ouvre que sur un marché de ville (Charles) | Décidé |
 | 16 déc. 03h05 | Le marché du bas vers le haut | Trois étages (bourg informel, ville, bourse formelle) ; un marché naît d'un surplus, monte d'étage avec le volume, s'élargit avec le transport, l'État le formalise ; un prix par marché qui se rejoignent ; les quatre niveaux vendent à des étages différents | Proposé |
