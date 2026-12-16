@@ -268,31 +268,21 @@ La culture d'un peuple ne se règle pas par la loi. Elle bouge avec des chiffres
 
 ### Les statistiques de fond
 
-Mesurées par peuple et par district, hommes et femmes à part. Le joueur ne les règle jamais.
+Elles sont rangées par secteur de la vie du pays, mesurées par peuple et par district, hommes et femmes à part. Le joueur ne les règle jamais. Ce rangement est une proposition.
 
-1. **Emplois :** part des gens dans chaque niveau d'entreprise et part des métiers qualifiés.
-2. **Revenu :** niveau de vie sur 10, et son évolution sur dix ans.
-3. **Chômage :** part des actifs sans emploi.
-4. **Alphabétisation :** un taux pour les hommes, un pour les femmes.
-5. **Inégalité :** part du revenu qui va aux 10 % les plus riches.
-6. **Ville :** part des gens qui vivent en ville.
-7. **Mélange :** part d'étrangers et d'autres peuples dans le district.
-8. **Mémoire :** crises et répressions des trente dernières années.
-
-Statistiques ajoutées en proposition, avec les jauges qu'elles nourrissent :
-
-- **Santé :** mortalité infantile et espérance de vie. Elle nourrit l'attente envers l'État, et une épidémie fait monter la tentation autoritaire.
-- **Faim :** part du revenu qui part dans les vivres, et mois de soudure difficiles. Elle nourrit la criminalité, la tentation autoritaire et les départs.
-- **Âge :** part des 15 à 29 ans. Elle nourrit l'envie de participer, et la criminalité quand le chômage est haut.
-- **Isolement :** temps de trajet jusqu'au marché, à l'école et au poste de l'État. Il nourrit l'attachement local et freine l'envie de participer.
-- **Services :** écoles, dispensaires et routes par habitant. Ils nourrissent la confiance dans l'État.
-- **Impôt :** part du revenu prise par l'impôt et la corvée. Il nourrit la confiance si les services suivent, la défiance sinon.
-- **Terre par habitant :** surface cultivable par habitant, à portée de marché. Elle nourrit la pression qui pousse à s'étendre et les conflits entre champs et parcours.
-- **Départs et arrivées :** part des gens partis vers les villes, les plantations ou l'étranger, et de ceux qui arrivent. Ils nourrissent le mélange et la cohésion.
-- **Travail contraint :** part des travailleurs sans droits, non citoyens ou sous contrat forcé. Il nourrit les droits humains et la tentation autoritaire.
-- **Capital étranger :** part des entreprises tenues par des étrangers. Il nourrit l'ouverture aux étrangers et la légitimité du pouvoir.
-- **Langue :** part des gens qui parlent la langue de l'État ou des affaires. Elle nourrit la cohésion et l'accès aux emplois qualifiés.
-- **Prix des vivres :** leur hausse sur un an. Elle déclenche des crises courtes.
+| Secteur | Mesures de fond | Ce qu'elles nourrissent |
+| --- | --- | --- |
+| Population | Nombre, part des 15 à 29 ans, naissances, départs et arrivées | Envie de participer, criminalité, cohésion |
+| Santé | Mortalité infantile, espérance de vie, épidémies | Attente envers l'État ; une épidémie fait monter la tentation autoritaire |
+| Alimentation | Part du revenu dans les vivres, mois de soudure, prix des vivres sur un an, part importée | Criminalité, départs, crises courtes |
+| Terre et espace | Terre cultivable par habitant à portée de marché, part des gens en ville, temps de trajet jusqu'au marché, à l'école et au poste de l'État | Pression qui pousse à s'étendre, conflits entre champs et parcours, attachement local |
+| Travail | Emplois par niveau d'entreprise, métiers qualifiés, chômage, travail contraint | Droits des femmes, tentation autoritaire, droits humains |
+| Revenu | Niveau de vie sur 10 et son évolution sur dix ans, part du revenu des 10 % les plus riches | Attente envers l'État, criminalité, tentation autoritaire |
+| Savoir | Alphabétisation des hommes et des femmes, langue de l'État ou des affaires, écoles par habitant | Droits des femmes, envie de participer, accès aux emplois qualifiés |
+| État | Impôt et corvée, dispensaires et routes par habitant, part des litiges réglés par l'État plutôt que par les chefs | Confiance dans l'État, légitimité du pouvoir |
+| Sécurité | Criminalité, qui est elle même expliquée ; crises et répressions des trente dernières années | Tentation autoritaire |
+| Peuples | Part d'étrangers et d'autres peuples dans le district | Ouverture aux étrangers, cohésion |
+| Ouverture | Part des entreprises tenues par des étrangers, part des échanges avec l'extérieur | Ouverture aux étrangers, légitimité du pouvoir |
 
 ### Les jauges
 
@@ -341,6 +331,7 @@ Chaque point débattu dans la refonte, du plus récent au plus ancien. Décidé 
 
 | Date | Sujet | Point | Statut |
 | --- | --- | --- | --- |
+| 16 déc. 01h48 | Statistiques de fond | Rangées par secteur de la vie du pays (onze secteurs), ajout des naissances, des épidémies, de la part importée des vivres, des écoles, des litiges réglés par l'État et des échanges extérieurs | Proposé |
 | 15 déc. 17h22 | Statistiques de fond | Douze de plus : santé, faim, âge, isolement, services, impôt, terre par habitant, départs et arrivées, travail contraint, capital étranger, langue, prix des vivres | Proposé |
 | 15 déc. 17h01 | Méthode | Arrêt : faire le point sur les bases de la refonte avant de décliner les éléments un à un | Décidé |
 | 15 déc. 16h45 | Ferme | Parcours en quatre systèmes : champ de famille, petite ferme attelée, ferme commerciale, grande exploitation | Proposé |
