@@ -880,8 +880,8 @@ function migrateFinale(fromVersion) {
 
 // Plusieurs parties sauvegardées dans le navigateur : une liste (nom, date de jeu, date d'enregistrement),
 // chaque partie sous sa propre clé ; une sauvegarde automatique chaque mois de jeu, toujours au même emplacement.
-const SLOTS_KEY = 'rasi-parties';
-const slotKey = id => 'rasi-partie-' + id;
+const SLOTS_KEY = 'rasi-refonte-parties';
+const slotKey = id => 'rasi-refonte-partie-' + id;
 function slotList() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(SLOTS_KEY) || '[]'); } catch (e) { list = []; }
@@ -968,7 +968,7 @@ function exportGame() {
   const blob = new Blob([saveJson()], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `rasi-${gameDate().toISOString().slice(0, 10)}.json`;
+  a.download = `rasi-refonte-${gameDate().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

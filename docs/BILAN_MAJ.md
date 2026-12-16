@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 16/12/2026 · (refonte) Début de la refonte : la copie du jeu, à l'adresse d'aperçu de la branche refonte, garde ses propres sauvegardes ; la version actuelle reste jouable telle quelle sur rasi-chi.vercel.app.
 - 14/12/2026 · Les compagnies de transport achètent elles-mêmes leurs fournitures (vivres des bœufs, charbon et entretien de la voie, planches des chalands) ; locomotives, wagons et chalands importés arrivent par navire ou par la frontière.
 - 14/12/2026 · Les charrettes vont à pied (du parc à leur entrepôt, et d'un entrepôt à l'autre) ; la Société dresse au parc le plus proche ou en bâtit un ; un Atelier peut bâtir un parc et lui vendre des charrettes dressées moins chères que l'import.
 - 13/12/2026 · La Société des charrettes achète elle-même à la bourse, sur sa caisse, les carrosses et les bœufs de son parc ; la centrale d'achat public ne les achète plus pour elle.

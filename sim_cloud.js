@@ -198,7 +198,7 @@ async function cloudEnsureGame() {
   if (!cloudRecording()) return null;
   const uid = state.gameUid, L = cloudLink(uid);
   if (L && L.id) return L.id;
-  const body = { name: `Partie du ${shortDate(state.day)}`, page_version: typeof VERSION !== 'undefined' ? String(VERSION) : null, save_version: SAVE_VERSION, last_day: state.day };
+  const body = { name: `Refonte – partie du ${shortDate(state.day)}`, page_version: typeof VERSION !== 'undefined' ? String(VERSION) : null, save_version: SAVE_VERSION, last_day: state.day };
   const res = await cloudFetch('/rest/v1/games', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error('games ' + res.status);
   const j = await res.json();
@@ -300,7 +300,7 @@ async function cloudSaveOnline(kind, label, quiet) {
 }
 // Toutes les parties du joueur (la sécurité par ligne de la base ne rend que les siennes), la plus récemment mise à jour d'abord
 async function cloudListGames() {
-  const res = await cloudFetch('/rest/v1/games?select=id,name,last_day,updated_at&order=updated_at.desc&limit=100');
+  const res = await cloudFetch('/rest/v1/games?select=id,name,last_day,updated_at&name=like.Refonte*&order=updated_at.desc&limit=100');
   if (!res.ok) throw new Error('parties ' + res.status);
   return res.json();
 }

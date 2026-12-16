@@ -216,7 +216,7 @@ function migrateForemenR6() {
 }
 
 // ================= Sauvegarde =================
-const SAVE_KEY = 'rasi-sauvegarde';
+const SAVE_KEY = 'rasi-refonte-sauvegarde';
 // Lot R8, partie 3 : les quatre plafonds annuels aux Finances ; la recherche et la réserve stratégique en reçoivent un (une fois)
 function migrateCapsR8() {
   if (state.capsR8) return;

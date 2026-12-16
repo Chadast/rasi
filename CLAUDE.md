@@ -6,6 +6,13 @@ Un jeu de gestion d'État dans le navigateur. Le joueur gouverne **Rasi**, un te
 
 L'auteur n'est pas développeur : il joue en ligne, puis discute. En cas de doute ou de contradiction, **demander avant de décider**.
 
+## Deux versions du jeu (décision du 16 décembre 2026)
+
+- **`main`** est la version jouable actuelle, en ligne sur rasi-chi.vercel.app. Elle reste telle quelle : correctifs seulement, sur demande de l'auteur.
+- **`refonte`** (cette branche) est la copie sur laquelle on reconstruit le jeu en suivant `docs/REFONTE_CONCEPT.md`, dans l'ordre de sa partie « Reconstruire le jeu sur le moteur actuel ». Elle a sa propre adresse : l'aperçu Vercel de la branche.
+- Le travail de la refonte se commite et se pousse sur `refonte`, **jamais sur `main`**, et rien ne passe de `refonte` à `main` sans l'accord de l'auteur. Le skill « mettre-en-ligne » vaut ici avec `refonte` à la place de `main`.
+- Les sauvegardes sont séparées : clés du navigateur `rasi-refonte-…`, et parties en ligne nommées « Refonte – … » (la liste des parties en ligne de la refonte ne montre qu'elles). La refonte charge toujours une partie de la version actuelle ; l'inverse est refusé dès que `SAVE_VERSION` diffère.
+
 ## Où trouver quoi
 
 | Besoin | Fichier |

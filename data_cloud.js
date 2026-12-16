@@ -14,5 +14,5 @@ const CLOUD = {
   maxStoredChars: 600000,  // plafond de la file gardée dans le navigateur (au-delà, elle reste en mémoire seulement)
   keepaliveBytes: 60000,   // un envoi à la fermeture de la page ne dépasse pas ~64 Ko
   clickValueChars: 40,     // longueur maximale d'une valeur data-* notée dans un clic
-  keys: { session: 'rasi-cloud-session', games: 'rasi-cloud-games', queue: 'rasi-cloud-queue' }, // hors de la sauvegarde
+  keys: { session: 'rasi-refonte-cloud-session', games: 'rasi-refonte-cloud-games', queue: 'rasi-refonte-cloud-queue' }, // hors de la sauvegarde
 };
