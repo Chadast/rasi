@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 20/12/2026 · Les projets ont un seul gabarit de carte (timbre, capacité, coût estimé, durée en jours, ROI), le catalogue range la production en trois lignes, les bons de commande et les fiches de suivi passent en deux colonnes, et la piste se commande comme un bâtiment, avec des cases relais par lesquelles le tracé passe.
 - 16/12/2026 · La liste des parties en ligne ne montre plus les parties de la refonte, qui se joue à part sur sa propre adresse.
 - 14/12/2026 · Les compagnies de transport achètent elles-mêmes leurs fournitures (vivres des bœufs, charbon et entretien de la voie, planches des chalands) ; locomotives, wagons et chalands importés arrivent par navire ou par la frontière.
 - 14/12/2026 · Les charrettes vont à pied (du parc à leur entrepôt, et d'un entrepôt à l'autre) ; la Société dresse au parc le plus proche ou en bâtit un ; un Atelier peut bâtir un parc et lui vendre des charrettes dressées moins chères que l'import.

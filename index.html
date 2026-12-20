@@ -210,6 +210,8 @@
   .order-tot .pc-row span:last-child { font-weight: 700; }
   .order-tot { flex: 1; display: flex; flex-direction: column; } .order-tot > p:last-child { margin-top: auto; margin-bottom: 0; padding-top: 8px; }
   .road-pick { display: flex; gap: 6px; align-items: center; }
+  .order-cols.suivi { align-items: start; } .order-cols.suivi .order-card { justify-content: flex-start; } .order-cols.suivi .order-card .pc-sec { margin-top: 10px; }
+  .order-h5 { margin: 10px 0 4px; font: 700 12px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); }
   .road-pick select { width: 7em; }
   .order-sheet .order-h { margin: 14px 0 4px; padding-bottom: 3px; border-bottom: 1px solid var(--ink); font: 700 15px var(--serif); }
   #bureaus button { text-align: left; border: 0; font-weight: 500; font-size: 16.5px; letter-spacing: 0.02em; padding: 3px 8px; }
@@ -688,7 +690,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261376';
+    const VERSION = '20261377';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

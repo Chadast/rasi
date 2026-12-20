@@ -82,13 +82,13 @@ function projectWhat(type) {
   if (eff.town) return [`${fmt(TOWN.housing)} places de logement`, ''];
   if (eff.market) return [eff.market.shops ? `${fmt(eff.market.shops)} boutiques de plus` : `${fmt(eff.market.depots)} dépôts de plus`, ''];
   if (tpl.kind === 'road') return [`charrettes à ${fmt(CART_SURFACE.track.speed * 30)} km par jour`, ''];
-  return [firstSentence(tpl.description).replace(/\.$/, ''), ''];
+  return [firstSentence(tpl.description).replace(/\.$/, ''), '', true];
 }
 // Les sections de la carte dépliée : [titre, [[libellé, valeur], …], phrase éventuelle]
 function projectSections(type, info) {
   const tpl = PROJECTS[type], eff = tpl.effect || {}, F = tplFacility(tpl), { site, est, mats, access } = info;
-  const [what, start] = projectWhat(type);
-  const does = [[F ? 'Produit' : 'Capacité', what + start]];
+  const [what, start, generic] = projectWhat(type);
+  const does = generic ? [] : [[F ? 'Produit' : 'Capacité', what + start]];
   if (tpl.hq && !MINISTRY_HQ.peripheral[tpl.ministry]) does.push(['Sans lui', `le ministère agit à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${tpl.ministry === 'works' ? ` ; avec lui, les équipes de chantier passent de ${fmt(WORKS.crewPerSite)} à ${fmt(WORKS.crewPerSiteHq)} ouvriers` : ''}`]);
   if (eff.office === 'dispensary') does.push(['Soins', `pleins à ${fmt(HEALTH.fullKm)} km, nuls au-delà de ${fmt(HEALTH.zeroKm)} km ; fièvres −${fmt(HEALTH.healthCut * 100)} %`]);
   if (eff.town) does.push(['Ouvriers', 'les chantiers voisins n’ont plus besoin de camp']);
@@ -180,7 +180,7 @@ function stampHtml(type) {
     + `<rect x="4" y="4" width="22" height="28" fill="none" stroke="${col}" stroke-width="0.6"/><g transform="translate(3 6)" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${motif}</g></svg>`;
 }
 const cardRows = rows => rows.map(([k, v]) => `<div class="pc-row"><span>${k}</span><span>${v}</span></div>`).join('');
-const cardSection = (title, rows, extra = '') => rows && rows.length ? `<div class="pc-sec"><h5>${title}</h5>${cardRows(rows)}${extra}</div>` : '';
+const cardSection = (title, rows, extra = '') => (rows && rows.length) || extra ? `<div class="pc-sec"><h5>${title}</h5>${cardRows(rows)}${extra}</div>` : '';
 function projectCardHtml(type, info, full = false) {
   const tpl = PROJECTS[type];
   if (!info) {

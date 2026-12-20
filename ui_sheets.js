@@ -16,14 +16,14 @@ function roadSheetHtml(p) {
       <h2>${p.name}</h2><span class="sub">Porteur : ${bureauName(p.ministry)} · maître d’œuvre : Travaux publics · montage public · ${cellName(port)} → ${cellName(dest)} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
-    <div class="bureau-body">`;
+    <div class="bureau-body order-cols suivi">${roadCardHtml(p.name)}<div class="order-side"><div class="order-box"><h4>Avancement</h4>`;
   const now = travelDays(port, dest);
   html += kpis([
     ['Longueur', fmt(km) + ' km'],
     ['Segments', fmt(segs.length)],
     ['En charrette, départ → arrivée', planned ? `${formatTravel(cartDays(port, dest))} aujourd’hui` : `${formatTravel(cartDays(port, dest))} (avant : ${formatTravel(p.travelBefore)})`],
     ['Avancement', fmt(p.progress * 100) + ' %'],
-    ['ETA', draft ? `≥ ${fmt(plan.minWeeks)} sem.` : etaText(p)],
+    ['ETA', draft ? `au moins ${daysText(plan.minWeeks)}` : etaText(p)],
   ]);
   if (!draft) html += bar(p.progress);
   if (p.status === 'queued') html += queuedLine(p);
@@ -37,22 +37,20 @@ function roadSheetHtml(p) {
     if (!segs.length) html += '<p class="warn">Aucun tracé possible jusqu’à cette destination.</p>';
   }
 
-  html += '<h3>Segments</h3><table class="grid"><tr><th>#</th><th>De → à</th><th>km</th><th>Gués</th><th>N</th><th>Q</th><th>Planches</th><th>Calcaire</th><th>Outils</th><th>État</th><th>Avancement</th><th>ETA</th><th>Camp</th><th></th></tr>';
+  html += '</div><div class="order-box"><h4>Segments</h4>';
   segs.forEach((s, i) => {
     const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
     const camp = !s.camp ? '—' : { active: `${fmtP(s.camp.occupants)} au front`, pending: 'à décider', hamlet: 'hameau', dismantled: 'démonté' }[s.camp.status];
-    html += `<tr><td>${i + 1}</td><td>${cellName(a)} → ${cellName(b)}</td><td>${fmt(s.km)}</td><td>${fmt(s.crossings)}</td>`
-      + `<td>${fmt(s.labor.N.monthMen)} m-h</td><td>${fmt(s.labor.Q.monthMen)} m-h</td><td>${fmt(s.materials.sawnWood)} t</td><td>${fmt(s.materials.limestone || 0)} t</td><td>${fmt(s.materials.tools)}</td>`
-      + `<td>${planned ? 'prévu' : statusText(s)}</td><td>${planned ? '' : fmt(s.progress * 100) + ' %'}</td><td>${planned ? '' : s.status === 'queued' ? '' : etaText(s)}</td><td>${planned ? '' : camp}</td>`
-      + `<td>${planned ? '' : button('open-project', 'Fiche', `data-id="${s.id}"`)}</td></tr>`;
+    html += `<div class="order-site"><div class="order-site-top"><b>Segment ${i + 1}</b><span>${cellName(a)} → ${cellName(b)} · ${fmt(s.km)} km${s.crossings ? ` · ${fmt(s.crossings)} gué${s.crossings > 1 ? 's' : ''}` : ''}</span>${planned ? '' : `<span class="order-btns">${button('open-project', 'Fiche', `data-id="${s.id}"`)}</span>`}</div>`
+      + cardRows([['Travail', `${fmt(s.labor.N.monthMen)} mois-homme N · ${fmt(s.labor.Q.monthMen)} mois-homme Q`], ['Matériaux', Object.keys(s.materials).filter(m => s.materials[m]).map(m => cargo(m, s.materials[m])).join(' · ')]]
+        .concat(planned ? [] : [['État', `${statusText(s)} · ${fmt(s.progress * 100)} %${s.status === 'queued' ? '' : ` · ETA ${etaText(s)}`}`], ['Camp', camp]])) + '</div>';
   });
-  html += '</table>';
   if (!draft) {
     const pending = segs.filter(s => s.camp && s.camp.status === 'pending');
     for (const s of pending) html += `<p>Camp du segment ${s.index + 1} (étape en ${cellName(s)}) : ${button('camp-remove', 'Démonter', `data-id="${s.id}"`)} ${button('camp-keep', 'Laisser (hameau)', `data-id="${s.id}"`)}</p>`;
   }
 
-  html += '<div class="cols"><div><h3>Coûts</h3><table>';
+  html += '</div><div class="order-box order-tot"><h4>Coûts</h4><table>';
   html += row('Matériaux importés (prévu)', fmt(plan.materials));
   html += row('Salaires (prévu)', fmt(plan.labor));
   html += row('Vivres des camps (valeur prévue)', fmt(plan.camp));
@@ -67,7 +65,7 @@ function roadSheetHtml(p) {
     html += `<p>${button('launch', p.paved ? 'Lancer la route empierrée' : 'Lancer la piste', `data-id="${p.id}" ${!segs.length ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
   }
   html += '</div>';
-  if (!draft) html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  if (!draft) html += '<div class="order-box"><h4>Historique</h4><ul class="journal">' + p.history.slice(0, 6).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
   return html + '</div></div>';
 }
 
@@ -78,9 +76,7 @@ function orderSheetHtml(p) {
   const tpl = PROJECTS[p.type], lines = orderLines(p), single = orderSingle(p.type), own = selfBuilt(p);
   const c0 = cellAt(lines[0].x, lines[0].y), plan0 = planAt(p, c0), tot = orderTotals(p);
   const matsText = m => Object.keys(m).map(g => cargo(g, m[g])).join(' · ') || '—';
-  const S = projectSections(p.type, { site: c0, est: { cost: plan0.total, weeks: plan0.minWeeks }, mats: matsText(p.materials), access: '' });
-  S.cost.splice(3, 0, ['Travail', Object.entries(p.labor).map(([q, l]) => `${fmt(l.monthMen)} mois-homme ${q} (${fmt(l.max)} au plus)`).join(' · ')]);
-  const F = tplFacility(tpl), ent = F && ENTERPRISES[tpl.effect.facility];
+  const card = buildingCardHtml(p.type, { cost: plan0.total, weeks: plan0.minWeeks }, matsText(p.materials), [['Travail', Object.entries(p.labor).map(([q, l]) => `${fmt(l.monthMen)} mois-homme ${q} (${fmt(l.max)} au plus)`).join(' · ')]]);
   let html = `
     <div class="bureau-head">
       ${button('back', '← Chantiers')}
@@ -88,8 +84,7 @@ function orderSheetHtml(p) {
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body order-cols">
-    <div class="order-card"><div><div class="pc-head">${stampHtml(p.type)}<h4>${tpl.name}</h4></div><div class="pc-por">${bureauName(catalogMinistry(tpl))}${ent ? ` · ${ent.name}` : ''}</div></div>
-      ${cardSection('Ce qu’il fait', S.does, `<p class="pc-sent">${S.sentence}</p>`)}${cardSection('Ce qu’il coûte, par chantier', S.cost)}${cardSection('Pour tourner', S.run)}${cardSection('Règles', S.rules)}</div>
+    ${card}
     <div class="order-side"><div class="order-box"><h4>Emplacements</h4>`;
   lines.forEach((l, i) => {
     const c = cellAt(l.x, l.y), room = orderCap(p.type, c), pl = planAt(p, c), camp = (() => { const x = p.x, y = p.y; p.x = c.x; p.y = c.y; const r = needsCamp(p); p.x = x; p.y = y; return r; })();
@@ -111,11 +106,28 @@ function orderSheetHtml(p) {
   return html + '</div></div>';
 }
 
+// La carte de la piste (colonne de gauche du bon de commande et de la fiche de suivi)
+function roadCardHtml(name) {
+  const T = CART_SURFACE.track, P = CART_SURFACE.paved;
+  return `<div class="order-card"><div><div class="pc-head">${stampHtml('road')}<h4>${name}</h4></div><div class="pc-por">${bureauName(PROJECTS.road.ministry)}</div></div>
+      ${cardSection('Ce qu’il fait', [['Piste', `charrettes à ${fmt(T.speed * 30)} km par jour, ${NUM_FR.format(T.load)} t`], ['Route empierrée', `charrettes à ${fmt(P.speed * 30)} km par jour, ${NUM_FR.format(P.load)} t, toute l’année`]],
+        '<p class="pc-sent">Par segments d’une journée de marche ; chaque segment a son camp, qui avance avec le front.</p>')}
+      ${cardSection('Ce qu’il coûte, par km', [['Travail', `${NUM_FR.format(ROAD.laborNPerKm)} mois-homme N en terrain dégagé, plus selon le terrain et les gués`], ['Matériaux', `${cargo('sawnWood', ROAD.sawnWoodPerKm)} · ${cargo('tools', ROAD.toolsPerKm)} ; du calcaire en plus pour une route empierrée`], ['Camps', 'les vivres des ouvriers, en plus']])}
+      ${cardSection('Règles', [['Segments', `${fmt(ROAD.segmentKm)} km chacun, lancés l’un après l’autre`], ['Camps', 'à la fin d’un segment : démonter ou laisser en hameau']])}</div>`;
+}
+// La carte d'un bâtiment (colonne de gauche du bon de commande et de la fiche de suivi) ; extra : lignes ajoutées à « Ce qu'il coûte »
+function buildingCardHtml(type, est, mats, extra = []) {
+  const tpl = PROJECTS[type], F = tplFacility(tpl), ent = F && ENTERPRISES[tpl.effect.facility];
+  const S = projectSections(type, { site: null, est, mats, access: '' });
+  S.cost.splice(3, 0, ...extra);
+  return `<div class="order-card"><div><div class="pc-head">${stampHtml(type)}<h4>${tpl.name}</h4></div><div class="pc-por">${bureauName(catalogMinistry(tpl))}${ent ? ` · ${ent.name}` : ''}</div></div>
+      ${cardSection('Ce qu’il fait', S.does, `<p class="pc-sent">${S.sentence}</p>`)}${cardSection('Ce qu’il coûte, par chantier', S.cost)}${cardSection('Pour tourner', S.run)}${cardSection('Règles', S.rules)}</div>`;
+}
+
 // ---------- Bon de commande de la piste (20 décembre 2026) : même gabarit ; le tracé va de case en case, par les cases relais ----------
 function roadOrderHtml(p) {
   const port = p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot()), dest = cellAt(p.dest.x, p.dest.y);
   const plan = projectPlan(p), segs = p.plan, km = segs.reduce((s, x) => s + x.km, 0);
-  const T = CART_SURFACE.track, P = CART_SURFACE.paved;
   const pts = roadPoints();
   // Une liste de cases, par leur seul code
   const sel = (key, cur, line) => `<select data-road="${key}" data-id="${p.id}"${line !== undefined ? ` data-line="${line}"` : ''}>${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${cellName(q)}</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
@@ -126,11 +138,7 @@ function roadOrderHtml(p) {
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body order-cols">
-    <div class="order-card"><div><div class="pc-head">${stampHtml('road')}<h4>${p.name}</h4></div><div class="pc-por">${bureauName(PROJECTS.road.ministry)}</div></div>
-      ${cardSection('Ce qu’il fait', [['Piste', `charrettes à ${fmt(T.speed * 30)} km par jour, ${NUM_FR.format(T.load)} t`], ['Route empierrée', `charrettes à ${fmt(P.speed * 30)} km par jour, ${NUM_FR.format(P.load)} t, toute l’année`]],
-        '<p class="pc-sent">Par segments d’une journée de marche ; chaque segment a son camp, qui avance avec le front.</p>')}
-      ${cardSection('Ce qu’il coûte, par km', [['Travail', `${NUM_FR.format(ROAD.laborNPerKm)} mois-homme N en terrain dégagé, plus selon le terrain et les gués`], ['Matériaux', `${cargo('sawnWood', ROAD.sawnWoodPerKm)} · ${cargo('tools', ROAD.toolsPerKm)} ; du calcaire en plus pour une route empierrée`], ['Camps', 'les vivres des ouvriers, en plus']])}
-      ${cardSection('Règles', [['Segments', `${fmt(ROAD.segmentKm)} km chacun, lancés l’un après l’autre`], ['Camps', 'à la fin d’un segment : démonter ou laisser en hameau']])}</div>
+    ${roadCardHtml(p.name)}
     <div class="order-side"><div class="order-box"><h4>Tracé</h4>`;
   const via = p.via || [];
   html += `<div class="pc-row"><span>De</span><span class="road-pick">${sel('from', port)}${button('pick-road-start', 'Sur la carte', `data-id="${p.id}"`)}</span></div>`;
@@ -161,14 +169,14 @@ const qtyShort = (m, v) => v < 0.05 ? '—' : isWholeGood(m) ? fmt(Math.round(v)
 // ---------- Fiche de suivi de projet ----------
 // Lot V4A-1b-chantiers : la demande d'un chantier à la bourse, matériau par matériau
 function lotsHtml(p) {
-  let h = '<h3>Demandes à la bourse</h3>';
+  let h = '<h5 class="order-h5">Demandes à la bourse</h5>';
   // Uniquement ce qui est au chantier (à lui) ; le stock des autres propriétaires du même dépôt est à part : il faut l'acheter (8 décembre 2026)
   const rows = Object.keys(p.materials).filter(m => p.materials[m] > 0 && p.consumed[m] < p.materials[m] - 1e-6).map(m => {
     const c = chantierDemand(p, m);
-    return `<tr><td>${GOODS[m].name}</td><td>${qtyShort(m, c.want)}</td><td>${qtyShort(m, c.held)}</td><td>${qtyShort(m, c.mineRoad)}</td><td class="${c.missing >= 0.5 ? 'warn' : ''}">${qtyShort(m, c.missing)}</td><td>${qtyShort(m, c.others)}</td><td><small>${c.text}</small></td></tr>`;
-  }).join('');
-  if (!rows) return h + note('Plus rien à demander : tout est reçu ou consommé.');
-  h += `<table class="grid"><tr><th></th><th>Besoin</th><th>En stock</th><th>En livraison</th><th>Manque</th><th>Dépôt, autres</th><th>État</th></tr>${rows}</table>`;
+    return [GOODS[m].name, `besoin ${qtyShort(m, c.want)} · en stock ${qtyShort(m, c.held)} · en livraison ${qtyShort(m, c.mineRoad)} · <span class="${c.missing >= 0.5 ? 'warn' : ''}">manque ${qtyShort(m, c.missing)}</span> · dépôt, autres ${qtyShort(m, c.others)}<br><small>${c.text}</small>`];
+  });
+  if (!rows.length) return h + note('Plus rien à demander : tout est reçu ou consommé.');
+  h += cardRows(rows);
   return h + note(`Le chantier demande lui-même à la bourse de quoi couvrir ses ${fmt(LOGISTICS.lotCoverWeeks)} prochaines semaines de travaux. Il paie à l’arrivée, sur son financement, et ce qui est arrivé est à lui jusqu’à ce qu’il le consomme ; le transport jusqu’au chantier est à sa charge.`);
 }
 // Les machines d'un chantier (13 décembre 2026) : les commandes passées, sinon le devis des Ateliers
@@ -184,72 +192,49 @@ function machinesLine(p) {
 }
 function projectSheetHtml(p) {
   if (p.type === 'road') return p.status === 'draft' ? roadOrderHtml(p) : roadSheetHtml(p);
-  if (p.status === 'draft') return orderSheetHtml(p); // un chantier en préparation est un bon de commande, sur une seule page
+  if (p.status === 'draft') return orderSheetHtml(p); // un chantier en préparation est un bon de commande
+  // Fiche de suivi (20 décembre 2026) : même gabarit que le bon de commande ; à gauche le bâtiment, à droite l'avancement, les matériaux,
+  // les ouvriers, les coûts et l'historique, en blocs verticaux
   const tpl = PROJECTS[p.type];
-  const site = cellAt(p.x, p.y);
   const d = p.depotId ? depotById(p.depotId) : null;
   const plan = projectPlan(p);
   const seg = p.type === 'segment';
+  const matsText = m => Object.keys(m).map(g => cargo(g, m[g])).join(' · ') || '—';
+  const travail = ['Travail', Object.entries(p.labor).map(([q, l]) => `${fmt(l.monthMen)} mois-homme ${q} (${fmt(l.max)} au plus)`).join(' · ')];
+  const card = seg || !tpl ? roadCardHtml(seg && projectById(p.parent) ? projectById(p.parent).name : p.name) : buildingCardHtml(p.type, { cost: plan.total, weeks: plan.minWeeks }, matsText(p.materials), [travail]);
   let html = `
     <div class="bureau-head">
       ${seg ? button('open-project', '← Piste entière', `data-id="${p.parent}"`) : button('back', '← Chantiers')}
-      <h2>${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.district ? 'chantier du district : ouvriers embauchés parmi les actifs libres, salaires et matériaux payés sur la caisse du district' : p.private ? 'montage privé, ouvriers embauchés par la société, matériaux achetés à la bourse' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${seg ? `${fmt(p.km)} km, ${cellName(cellAt(...p.path[0]))} → ${cellName(cellAt(...p.path[p.path.length - 1]))} · front en ${cellName(site)}` : cellName(site)} · ${statusText(p)}</span>
+      <h2>${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.district ? 'chantier du district : ouvriers embauchés parmi les actifs libres, salaires et matériaux payés sur la caisse du district' : p.private ? 'montage privé' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${cellName(p)} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
-    <div class="bureau-body">`;
-
-  // En-tête : avancement et ETA
-  html += kpis([
-    ['Avancement', fmt(p.progress * 100) + ' %'],
-    ['ETA', etaText(p)],
-    ['Durée minimale', fmt(plan.minWeeks) + ' sem.'],
-    ['Facteur limitant', p.status === 'active' ? p.limiting : '—'],
-  ]) + bar(p.progress);
+    <div class="bureau-body order-cols suivi">${card}<div class="order-side">`;
+  // Avancement
+  html += `<div class="order-box"><h4>Avancement</h4>${bar(p.progress)}${cardRows([['ETA', etaText(p)], ['Durée standard', daysText(plan.minWeeks)], ['Facteur limitant', p.status === 'active' ? p.limiting : '—']])}`;
   if (p.status === 'active' && p.blockers.length) html += `<p class="warn"><b>${p.working ? 'Ralenti' : 'Arrêté'} :</b> ${p.blockers.join(' ; ')}.</p>`;
   if (p.status === 'queued') html += queuedLine(p);
   if (p.status === 'planned') html += plannedLine(p);
-
-  html += '<div class="cols">';
-
-  // Matériaux
-  const byCommission = FOUNDING.commission.includes(p.type); // bâtiment d'institution : la commission en apporte les matériaux
-  html += `<div><h3>Matériaux</h3><table class="grid"><tr><th></th><th>Requis</th><th>Utilisé</th><th>En stock</th><th>En livraison</th>${byCommission ? '<th>Commission</th>' : ''}</tr>`;
-  for (const m in p.materials) {
-    const c = p.status === 'active' ? chantierDemand(p, m) : { held: 0, mineRoad: 0 }; // seulement ce qui est à lui, pas le stock des autres ni les navires du pays
-    html += `<tr><td>${GOODS[m].name}</td><td>${qtyLabel(m, p.materials[m])}</td><td>${qtyShort(m, p.consumed[m] || 0)}</td><td>${qtyShort(m, c.held)}</td><td>${qtyShort(m, c.mineRoad)}</td>${byCommission ? `<td>${fmt(commissionCover(p, m))}</td>` : ''}</tr>`;
-  }
-  html += '</table>';
-  if (byCommission) html += note('Les navires de la commission apportent les matériaux de ce bâtiment : débarqués sur le quai (en concurrence avec le commerce) et portés directement sur le chantier, sans rien payer.');
-  html += note('Les matériaux viennent de la bourse (voir plus bas) ; la commission apporte seulement ceux de ses bâtiments.');
-  if (p.status === 'active') html += lotsHtml(p);
-  html += machinesLine(p);
   html += '</div>';
-
+  // Matériaux : une ligne par matériau
+  const byCommission = FOUNDING.commission.includes(p.type); // bâtiment d'institution : la commission en apporte les matériaux
+  html += '<div class="order-box"><h4>Matériaux</h4>' + cardRows(Object.keys(p.materials).map(m => {
+    const c = p.status === 'active' ? chantierDemand(p, m) : { held: 0, mineRoad: 0 }; // seulement ce qui est à lui
+    return [GOODS[m].name, `requis ${qtyLabel(m, p.materials[m])} · utilisé ${qtyShort(m, p.consumed[m] || 0)} · en stock ${qtyShort(m, c.held)} · en livraison ${qtyShort(m, c.mineRoad)}${byCommission ? ` · commission ${qtyShort(m, commissionCover(p, m))}` : ''}`];
+  }));
+  html += note(byCommission ? 'Les navires de la commission apportent les matériaux de ce bâtiment, portés directement sur le chantier, sans rien payer.' : 'Les matériaux viennent de la bourse ; la commission apporte seulement ceux de ses bâtiments.');
+  if (p.status === 'active') html += lotsHtml(p);
+  html += machinesLine(p) + '</div>';
   // Ouvriers et logement
-  html += '<div><h3>Ouvriers et logement</h3><table class="grid"><tr><th></th><th>Travail</th><th>Fait</th><th>Présents</th><th>Plafond</th></tr>';
-  for (const q in p.labor) {
-    const l = p.labor[q];
-    html += `<tr><td>${q}</td><td>${fmt(l.monthMen)} mois-h.</td><td>${fmt(p.laborDone[q])}</td><td>${fmtP(p.workers[q])}</td><td>${fmt(l.max)}</td></tr>`;
-  }
-  html += '</table>';
+  html += '<div class="order-box"><h4>Ouvriers et logement</h4>' + cardRows(Object.entries(p.labor).map(([q, l]) => [q, `${fmtP(p.workers[q])} présents (${fmt(l.max)} au plus) · ${fmt(p.laborDone[q])} mois-homme faits sur ${fmt(l.monthMen)}`]));
   if (p.camp) {
     const cs = { active: 'en service', pending: 'chantier fini, à démonter ou laisser', hamlet: 'laissé : hameau non officiel', dismantled: 'démonté' }[p.camp.status];
-    html += `<table>${row('Camp d’ouvriers', cs)}${row('Occupants', fmtP(p.camp.occupants))}${row('Vivres sur place', fmt(d.stock.food || 0) + ' t')}</table>`;
-    if (p.camp.status === 'pending') html += `<p>Décision en attente au dossier des Travaux publics. ${button('camp-keep', 'Garder le camp', `data-id="${p.id}"`)} ${button('camp-remove', 'Démonter', `data-id="${p.id}"`)}</p>`;
+    html += cardRows([['Camp d’ouvriers', `${cs} · ${fmtP(p.camp.occupants)} occupants · ${fmt(d ? d.stock.food || 0 : 0)} t de vivres sur place`]]);
+    if (p.camp.status === 'pending') html += `<p>${button('camp-keep', 'Garder le camp', `data-id="${p.id}"`)} ${button('camp-remove', 'Démonter', `data-id="${p.id}"`)}</p>`;
   } else html += note('Site dans le rayon de trajet quotidien des logements : pas de camp.');
   html += '</div>';
-
   // Coûts
-  html += '<div><h3>Coûts</h3><table>';
-  html += row('Matériaux importés (prévu)', fmt(plan.materials));
-  html += row('Salaires (prévu)', fmt(plan.labor));
-  if (plan.camp) html += row('Vivres du camp (valeur prévue)', fmt(plan.camp));
-  html += row('<b>Total prévu</b>', `<b>${fmt(plan.total)}</b>`);
-  html += row('<b>Engagé à ce jour</b>', `<b>${fmt(p.spent)}</b>`);
-  html += '</table>';
-  html += '</div>';
-
-  // Historique
-  html += '<div><h3>Historique</h3><ul class="journal">' + p.history.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul></div>';
+  html += `<div class="order-box order-tot"><h4>Coûts</h4>${cardRows([['Prévu', `${fmt(plan.total)}`], ['dont', `matériaux ${fmt(plan.materials)} · salaires ${fmt(plan.labor)}${plan.camp ? ` · vivres du camp ${fmt(plan.camp)}` : ''}`], ['Engagé à ce jour', fmt(p.spent)]])}</div>`;
+  // Historique : les dernières lignes
+  html += `<div class="order-box"><h4>Historique</h4><ul class="journal">${p.history.slice(0, 6).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('')}</ul></div>`;
   return html + '</div></div>';
 }
