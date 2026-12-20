@@ -71,48 +71,88 @@ function roadSheetHtml(p) {
   return html + '</div></div>';
 }
 
-// ---------- Bon de commande : un chantier en préparation, sur une seule page (lot R2d) ----------
-// Ce que fait le bâtiment, ses coûts par unité, la liste des emplacements (case et quantité), les totaux, un seul bouton.
+// ---------- Bon de commande : un chantier en préparation, en deux colonnes verticales (20 décembre 2026, décision de l'auteur) ----------
+// À gauche le bâtiment (gabarit de carte dépliée, avec le travail du chantier), étiré jusqu'à la fin des totaux, la place en trop
+// répartie entre ses sections ; à droite les emplacements, un bloc par case, puis les totaux et la commande.
 function orderSheetHtml(p) {
   const tpl = PROJECTS[p.type], lines = orderLines(p), single = orderSingle(p.type), own = selfBuilt(p);
-  const plan0 = planAt(p, cellAt(lines[0].x, lines[0].y)), tot = orderTotals(p);
+  const c0 = cellAt(lines[0].x, lines[0].y), plan0 = planAt(p, c0), tot = orderTotals(p);
+  const matsText = m => Object.keys(m).map(g => cargo(g, m[g])).join(' · ') || '—';
+  const S = projectSections(p.type, { site: c0, est: { cost: plan0.total, weeks: plan0.minWeeks }, mats: matsText(p.materials), access: '' });
+  S.cost.splice(3, 0, ['Travail', Object.entries(p.labor).map(([q, l]) => `${fmt(l.monthMen)} mois-homme ${q} (${fmt(l.max)} au plus)`).join(' · ')]);
+  const F = tplFacility(tpl), ent = F && ENTERPRISES[tpl.effect.facility];
   let html = `
     <div class="bureau-head">
       ${button('back', '← Chantiers')}
-      <h2>${p.name} : bon de commande</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.private ? 'montage privé' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · en préparation</span>
+      <h2>Bon de commande : ${p.name}</h2><span class="sub">Porteur : ${ownerName(p)} · ${p.private ? 'montage privé' : p.entType ? 'financé sur les bénéfices de l’entreprise, qui embauche elle-même' : 'maître d’œuvre : Travaux publics · montage public'} · ${statusText(p)}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
-    <div class="bureau-body order-sheet">
-    <p>${tpl.description}</p>
-    <h4 class="order-h">Par unité</h4>
-    <table class="grid"><tr><th>Coût prévu</th><th>Matériaux (hors camp)</th><th>Travail (effectif maximal)</th><th>Durée minimale</th><th>Retour en or</th></tr><tr>
-      <td>${fmt(plan0.total)}</td>
-      <td>${Object.keys(p.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, p.materials[m])}`).join(', ') || '—'}</td>
-      <td>${Object.entries(p.labor).map(([q, l]) => `${q} : ${fmt(l.monthMen)} mois-h. (${fmt(l.max)} au plus)`).join(' ; ')}</td>
-      <td>${fmt(plan0.minWeeks)} sem.</td>
-      <td>${p.materials ? goldReturn(p.materials, tpl).text : '—'}</td></tr></table>
-    <h4 class="order-h">Emplacements</h4>`;
-  html += '<table class="grid"><tr><th>Case</th><th>Terrain</th><th>Logements</th><th>Camp</th><th>État</th><th>Quantité</th><th>Coût</th><th></th></tr>';
+    <div class="bureau-body order-cols">
+    <div class="order-card"><div><div class="pc-head">${stampHtml(p.type)}<h4>${tpl.name}</h4></div><div class="pc-por">${bureauName(catalogMinistry(tpl))}${ent ? ` · ${ent.name}` : ''}</div></div>
+      ${cardSection('Ce qu’il fait', S.does, `<p class="pc-sent">${S.sentence}</p>`)}${cardSection('Ce qu’il coûte, par chantier', S.cost)}${cardSection('Pour tourner', S.run)}${cardSection('Règles', S.rules)}</div>
+    <div class="order-side"><div class="order-box"><h4>Emplacements</h4>`;
   lines.forEach((l, i) => {
     const c = cellAt(l.x, l.y), room = orderCap(p.type, c), pl = planAt(p, c), camp = (() => { const x = p.x, y = p.y; p.x = c.x; p.y = c.y; const r = needsCamp(p); p.x = x; p.y = y; return r; })();
-    html += `<tr><td><b>${cellName(c)}</b></td><td>${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}</td><td>${formatTravel(homeDays(c))}</td><td>${camp ? 'camp nécessaire' : 'rentrent le soir'}</td>`
-      + `<td>${room.err ? `<span class="warn">${room.err}</span>` : `possible, jusqu’à ${fmt(room.max)}`}</td>`
-      + `<td>${single || room.max <= 1 ? '1' : `<input type="number" class="small" min="1" max="${room.max}" step="1" value="${l.qty}" data-order-qty="1" data-id="${p.id}" data-line="${i}">`}</td>`
-      + `<td>${fmt(pl.total * (single ? 1 : l.qty))}</td>`
-      + `<td>${button('pick-site', 'Changer', `data-id="${p.id}" data-line="${i}" title="Choisir une autre case sur la carte"`)} ${lines.length > 1 ? button('order-remove', '✕', `data-id="${p.id}" data-line="${i}" title="Retirer cette case"`) : ''}</td></tr>`;
+    const qty = single || room.max <= 1 ? '1' : `<input type="number" class="small" min="1" max="${room.max}" step="1" value="${l.qty}" data-order-qty="1" data-id="${p.id}" data-line="${i}">`;
+    html += `<div class="order-site"><div class="order-site-top"><b>${cellName(c)}</b><span>${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}</span><span class="order-btns">${button('pick-site', 'Changer', `data-id="${p.id}" data-line="${i}" title="Choisir une autre case sur la carte"`)}${lines.length > 1 ? button('order-remove', 'Retirer', `data-id="${p.id}" data-line="${i}"`) : ''}</span></div>`
+      + cardRows([['Accès', `${formatTravel(homeDays(c))} depuis les logements ; ${camp ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'}`],
+        ['Possible', room.err ? `<span class="warn">${room.err}</span>` : `jusqu’à ${fmt(room.max)}`], ['Quantité', `${qty} · coût ${fmt(pl.total * (single ? 1 : l.qty))}`]]) + '</div>';
   });
-  html += '</table>';
-  if (!single) html += `<p>${button('order-add', 'Ajouter une case', `data-id="${p.id}"`)} <small>pour choisir une autre case sur la carte ; les cases retenues y sont marquées</small></p>`;
+  if (!single) html += button('order-add', 'Ajouter une case', `data-id="${p.id}"`);
+  html += '</div>';
   const off = own ? null : offProgramImpact(tot.cost); // objectifs annuels : une commande hors programme
   const bad = lines.every(l => orderCap(p.type, cellAt(l.x, l.y)).max < 1);
-  html += machinesLine(p);
-  html += `<h4 class="order-h">Totaux</h4><table>${row('Chantiers', fmt(tot.n))}${row('Coût prévu', `<b>${fmt(tot.cost)}</b>`)}`
-    + `${row('Matériaux (sans les camps)', Object.keys(tot.materials).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.materials[m])}`).join(', ') || '—')}`
-    + `${Object.keys(tot.camp).length ? row('Matériel des camps (en plus)', Object.keys(tot.camp).map(m => `${GOODS[m].name} ${qtyLabel(m, tot.camp[m])}`).join(', ')) : ''}</table>`;
-  if (off) html += `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; les chantiers passent devant ceux du programme encore en file. `
-    + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>';
   const label = own ? 'Lancer' + (tot.n > 1 ? ` ${fmt(tot.n)} chantiers` : ' le chantier') : `${off ? 'Commander hors programme' : 'Commander'} ${fmt(tot.n)} chantier${tot.n > 1 ? 's' : ''}`;
-  html += `<p>${button('launch', label, `data-id="${p.id}" ${bad ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p>`;
+  html += `<div class="order-box order-tot"><h4>Totaux</h4>${cardRows([['Chantiers', fmt(tot.n)], ['Coût estimé', fmt(tot.cost)], ['Matériaux', matsText(tot.materials)]]
+      .concat(Object.keys(tot.camp).length ? [['Matériel des camps', `en plus : ${matsText(tot.camp)}`]] : []))}${machinesLine(p)}`
+    + (off ? `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; les chantiers passent devant ceux du programme encore en file. `
+      + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>' : '')
+    + `<p>${button('launch', label, `data-id="${p.id}" ${bad ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p></div>`;
+  return html + '</div></div>';
+}
+
+// ---------- Bon de commande de la piste (20 décembre 2026) : même gabarit ; le tracé va de case en case, par les cases relais ----------
+function roadOrderHtml(p) {
+  const port = p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot()), dest = cellAt(p.dest.x, p.dest.y);
+  const plan = projectPlan(p), segs = p.plan, km = segs.reduce((s, x) => s + x.km, 0);
+  const T = CART_SURFACE.track, P = CART_SURFACE.paved;
+  const pts = roadPoints();
+  // Une liste de cases, par leur seul code
+  const sel = (key, cur, line) => `<select data-road="${key}" data-id="${p.id}"${line !== undefined ? ` data-line="${line}"` : ''}>${pts.map(q => `<option value="${q.x},${q.y}" ${q.x === cur.x && q.y === cur.y ? 'selected' : ''}>${cellName(q)}</option>`).join('')}${pts.some(q => q.x === cur.x && q.y === cur.y) ? '' : `<option selected value="${cur.x},${cur.y}">${cellName(cur)}</option>`}</select>`;
+  let html = `
+    <div class="bureau-head">
+      ${button('back', '← Chantiers')}
+      <h2>Bon de commande : ${p.name}</h2><span class="sub">maître d’œuvre : Travaux publics · montage public · ${statusText(p)}</span>
+      ${button('close', '✕', 'class="close" title="Fermer"')}
+    </div>
+    <div class="bureau-body order-cols">
+    <div class="order-card"><div><div class="pc-head">${stampHtml('road')}<h4>${p.name}</h4></div><div class="pc-por">${bureauName(PROJECTS.road.ministry)}</div></div>
+      ${cardSection('Ce qu’il fait', [['Piste', `charrettes à ${fmt(T.speed * 30)} km par jour, ${NUM_FR.format(T.load)} t`], ['Route empierrée', `charrettes à ${fmt(P.speed * 30)} km par jour, ${NUM_FR.format(P.load)} t, toute l’année`]],
+        '<p class="pc-sent">Par segments d’une journée de marche ; chaque segment a son camp, qui avance avec le front.</p>')}
+      ${cardSection('Ce qu’il coûte, par km', [['Travail', `${NUM_FR.format(ROAD.laborNPerKm)} mois-homme N en terrain dégagé, plus selon le terrain et les gués`], ['Matériaux', `${cargo('sawnWood', ROAD.sawnWoodPerKm)} · ${cargo('tools', ROAD.toolsPerKm)} ; du calcaire en plus pour une route empierrée`], ['Camps', 'les vivres des ouvriers, en plus']])}
+      ${cardSection('Règles', [['Segments', `${fmt(ROAD.segmentKm)} km chacun, lancés l’un après l’autre`], ['Camps', 'à la fin d’un segment : démonter ou laisser en hameau']])}</div>
+    <div class="order-side"><div class="order-box"><h4>Tracé</h4>`;
+  const via = p.via || [];
+  html += `<div class="pc-row"><span>De</span><span class="road-pick">${sel('from', port)}${button('pick-road-start', 'Sur la carte', `data-id="${p.id}"`)}</span></div>`;
+  via.forEach((v, i) => { html += `<div class="pc-row"><span>${i ? '' : 'Par'}</span><span class="road-pick">${sel('via', v, i)}${button('pick-road-via', 'Sur la carte', `data-id="${p.id}" data-line="${i}"`)}${button('road-via-remove', 'Retirer', `data-id="${p.id}" data-line="${i}"`)}</span></div>`; });
+  html += `<div class="pc-row"><span>${via.length ? '' : 'Par'}</span><span>${button('pick-road-via', 'Ajouter une case relais', `data-id="${p.id}" data-line="new"`)}</span></div>`;
+  html += `<div class="pc-row"><span>À</span><span class="road-pick">${sel('dest', dest)}${button('pick-road-end', 'Sur la carte', `data-id="${p.id}"`)}</span></div>`;
+  html += `<div class="pc-row"><span>Revêtement</span><span><select data-road="paved" data-id="${p.id}"><option value="0" ${p.paved ? '' : 'selected'}>piste</option><option value="1" ${p.paved ? 'selected' : ''}>route empierrée</option></select></span></div>`;
+  html += cardRows([['Aujourd’hui', `${formatTravel(cartDays(port, dest))} de charrette de ${cellName(port)} à ${cellName(dest)}`]]);
+  html += '<p class="pc-sent"><small>Le tracé va de case en case : du départ aux cases relais, dans l’ordre, puis à l’arrivée.</small></p>';
+  if (!segs.length) html += '<p class="warn">Aucun tracé possible par ces cases.</p>';
+  segs.forEach((s, i) => {
+    const a = cellAt(...s.path[0]), b = cellAt(...s.path[s.path.length - 1]);
+    html += `<div class="order-site"><div class="order-site-top"><b>Segment ${i + 1}</b><span>${cellName(a)} → ${cellName(b)} · ${fmt(s.km)} km${s.crossings ? ` · ${fmt(s.crossings)} gué${s.crossings > 1 ? 's' : ''}` : ''}</span></div>`
+      + cardRows([['Travail', `${fmt(s.labor.N.monthMen)} mois-homme N · ${fmt(s.labor.Q.monthMen)} mois-homme Q`], ['Matériaux', Object.keys(s.materials).filter(m => s.materials[m]).map(m => cargo(m, s.materials[m])).join(' · ')], ['Camp', 'il avance avec le front']]) + '</div>';
+  });
+  html += '</div>';
+  const off = offProgramImpact(plan.total); // objectifs annuels : une commande hors programme
+  html += `<div class="order-box order-tot"><h4>Totaux</h4>${cardRows([['Longueur', `${fmt(km)} km · ${fmt(segs.length)} segment${segs.length > 1 ? 's' : ''}`], ['Coût estimé', fmt(plan.total)],
+      ['dont', `matériaux ${fmt(plan.materials)} · salaires ${fmt(plan.labor)} · vivres des camps ${fmt(plan.camp)}`], ['Durée standard', daysText(plan.minWeeks)]])}`
+    + (off ? `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}). `
+      + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>' : '')
+    + `<p>${button('launch', p.paved ? 'Lancer la route empierrée' : 'Lancer la piste', `data-id="${p.id}" ${!segs.length ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p></div>`;
   return html + '</div></div>';
 }
 
@@ -143,7 +183,7 @@ function machinesLine(p) {
   return parts.length ? `<p><small><b>Machines</b> : ${parts.join(' · ')}.</small></p>` : '';
 }
 function projectSheetHtml(p) {
-  if (p.type === 'road') return roadSheetHtml(p);
+  if (p.type === 'road') return p.status === 'draft' ? roadOrderHtml(p) : roadSheetHtml(p);
   if (p.status === 'draft') return orderSheetHtml(p); // un chantier en préparation est un bon de commande, sur une seule page
   const tpl = PROJECTS[p.type];
   const site = cellAt(p.x, p.y);

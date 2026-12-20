@@ -23,7 +23,7 @@ function cardModalHtml() {
   if (!ui.cardOpen) return '';
   const [kind, id] = ui.cardOpen.split(':');
   const rec = kind === 'rec' && (state.recs || []).find(r => r.id === Number(id));
-  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, null, true) : rec ? recCardHtml(rec, true)
+  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, catalogInfo(id), true) : rec ? recCardHtml(rec, true)
     : kind === 'wh' ? warehouseCardHtml(Number(id))
     : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true)
     : kind === 'contract' ? (x => x ? contractCard(x, true) : '')(stateContracts().find(x => contractKey(x) === id)) : '';
@@ -44,82 +44,168 @@ function markCutCards(root) {
 // Une équipe en clair : « 5 N », « 1 Q + 1 N »
 const crewText = staff => Object.entries(staff).filter(([, n]) => n).map(([q, n]) => `${fmt(n)} ${q}`).join(' + ') || 'aucun poste';
 const wagesOf = staff => Object.entries(staff).reduce((t, [q, n]) => t + n * WAGES[q], 0);
-// Ce que fait le bâtiment une fois achevé : production, équipe, intrants pour un site ; capacité pour un port ou un entrepôt ;
-// portée pour un bureau ; effet sur le ministère pour un siège ; lots pour un bourg ; vitesse et charge pour une piste
-function buildingSpecs(type) {
-  const tpl = PROJECTS[type], eff = tpl.effect || {}, out = [];
-  if (eff.facility) {
-    const F = FACILITIES[eff.facility], g = F.output;
-    const maxStaff = F.max, startOut = siteOutputMonth(F, F.start), maxOut = siteOutputMonth(F, maxStaff);
-    out.push(`<b>Production</b> : ${cargo(g, startOut)} par mois à l’ouverture (${crewText(F.start)}), jusqu’à ${cargo(g, maxOut)} (${crewText(maxStaff)}) au niveau 1`);
-    out.push(isWorkshop(F) ? `<b>Équipe type</b> : ${crewText(F.crew)} pour ${cargo(g, F.crewOutputMonth)} par mois` : `<b>Rendement</b> : ${cargo(g, F.perWorkerMonth)} par ouvrier et par mois`);
+// ---------- Gabarit des cartes de projet (20 décembre 2026, décisions de l'auteur : docs du projet « gabarit-cartes-projet-rasi ») ----------
+// Une carte miniature (ce que fait le bâtiment, son coût et sa durée, son porteur) ; au clic, la carte dépliée en deux colonnes
+// (ce qu'il fait, ce qu'il coûte, possible ici, pour tourner, règles). Les capacités se donnent à 100 %, le démarrage en mention.
+const daysText = weeks => `${fmt(Math.max(1, Math.round(weeks * 7)))} jours`;
+function monthsText(m) {
+  if (m < 1) return 'moins d’un mois';
+  const y = Math.floor(m / 12), r = Math.round(m - y * 12);
+  if (!y) return `${fmt(r)} mois`;
+  return `${fmt(y)} an${y > 1 ? 's' : ''}${r ? ` et ${fmt(r)} mois` : ''}`;
+}
+const tplFacility = tpl => (tpl.effect && tpl.effect.facility && FACILITIES[tpl.effect.facility]) || null;
+// Ministère porteur affiché : les sièges des ministères (gouvernance) relèvent du Gouverneur dans le catalogue
+const catalogMinistry = tpl => tpl.hq ? 'governor' : tpl.ministry;
+// Part de la capacité au démarrage (effectif de départ sur effectif du niveau 1)
+function startShare(F) { const full = siteOutputMonth(F, F.max); return full > 0 ? siteOutputMonth(F, F.start) / full : 1; }
+const startNote = F => { const s = startShare(F); return s < 0.995 ? ` · démarre à ${fmt(Math.round(s * 100))} %` : ''; };
+// ROI : rentabilité pour la régie qui finance le site, à pleine capacité du niveau 1 et aux prix du marché d'aujourd'hui
+function projectROI(type, cost) {
+  const F = tplFacility(PROJECTS[type]); if (!F || !cost) return null;
+  const out = siteOutputMonth(F, F.max);
+  const inputs = Object.entries(inputsOf(F)).reduce((t, [i, q]) => t + q * out * marketPrice(i), 0);
+  const workers = Object.values(F.max).reduce((s, n) => s + n, 0);
+  const profit = out * marketPrice(F.output) - wagesOf(F.max) - inputs - workers * toolWear() * marketPrice('tools');
+  return profit > 0 ? `remboursé en ${monthsText(cost / profit)}` : 'jamais rentable au prix actuel';
+}
+// Ce que fait le bâtiment, en une ligne (carte miniature et première ligne de la carte dépliée)
+function projectWhat(type) {
+  const tpl = PROJECTS[type], eff = tpl.effect || {}, F = tplFacility(tpl);
+  if (F) return [`${cargo(F.output, siteOutputMonth(F, F.max))} / mois`, startNote(F)];
+  if (eff.quay === 'wild') return [`${fmt(QUAY.wildT)} t déchargées par semaine`, ''];
+  if (eff.quay) return [`${fmt(QUAY.tPerWeek)} t déchargées par semaine`, ''];
+  if (eff.warehouse) return [`${fmt(WAREHOUSE.capacityT)} t en entrepôt`, ''];
+  if (eff.reserveStore) return [`réserve de ${GOODS[eff.reserveStore].name.toLowerCase()}`, ''];
+  if (eff.office && OFFICE_TYPES[eff.office]) { const O = OFFICE_TYPES[eff.office]; return [O.noCoverage ? 'service sans couverture du territoire' : `couvre ${fmt(O.fullKm)} km autour`, '']; }
+  if (tpl.hq) return [MINISTRY_HQ.peripheral[tpl.ministry] ? `crée le ministère ${bureauName(tpl.ministry)}` : `${bureauName(tpl.ministry)} à pleine capacité`, ''];
+  if (eff.town) return [`${fmt(TOWN.housing)} places de logement`, ''];
+  if (eff.market) return [eff.market.shops ? `${fmt(eff.market.shops)} boutiques de plus` : `${fmt(eff.market.depots)} dépôts de plus`, ''];
+  if (tpl.kind === 'road') return [`charrettes à ${fmt(CART_SURFACE.track.speed * 30)} km par jour`, ''];
+  return [firstSentence(tpl.description).replace(/\.$/, ''), ''];
+}
+// Les sections de la carte dépliée : [titre, [[libellé, valeur], …], phrase éventuelle]
+function projectSections(type, info) {
+  const tpl = PROJECTS[type], eff = tpl.effect || {}, F = tplFacility(tpl), { site, est, mats, access } = info;
+  const [what, start] = projectWhat(type);
+  const does = [[F ? 'Produit' : 'Capacité', what + start]];
+  if (tpl.hq && !MINISTRY_HQ.peripheral[tpl.ministry]) does.push(['Sans lui', `le ministère agit à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${tpl.ministry === 'works' ? ` ; avec lui, les équipes de chantier passent de ${fmt(WORKS.crewPerSite)} à ${fmt(WORKS.crewPerSiteHq)} ouvriers` : ''}`]);
+  if (eff.office === 'dispensary') does.push(['Soins', `pleins à ${fmt(HEALTH.fullKm)} km, nuls au-delà de ${fmt(HEALTH.zeroKm)} km ; fièvres −${fmt(HEALTH.healthCut * 100)} %`]);
+  if (eff.town) does.push(['Ouvriers', 'les chantiers voisins n’ont plus besoin de camp']);
+  const cost = [['Coût estimé', est ? fmt(est.cost) : 'selon le tracé'], ['Durée standard', est ? daysText(est.weeks) : 'selon le tracé'], ['Matériaux', mats]];
+  const roi = est && projectROI(type, est.cost);
+  if (roi) cost.push(['ROI', roi]);
+  const run = [];
+  if (F) {
+    run.push(['Équipe', isWorkshop(F) ? `${crewText(F.crew)} par équipe ; ${crewText(F.max)} au niveau 1${startNote(F)}` : `${crewText(F.max)}${startNote(F)}`]);
     const ins = inputsOf(F);
-    if (Object.keys(ins).length) out.push(`<b>Intrants</b> pour ${qtyLabel(g, 1)} ${ofGood(g)} : ${Object.entries(ins).map(([i, q]) => cargo(i, q)).join(', ')}`);
-    out.push(`<b>Valeur produite</b> : environ ${fmt(startOut * marketPrice(g))} par mois au prix du marché, pour ${fmt(wagesOf(F.start))} de salaires`);
-    out.push(`<b>Usure des outils</b> : ${NUM_FR.format(Math.round(toolWear() * 1000) / 1000)} caisse par ouvrier et par mois`);
-    out.push(PROJECTS[eff.facility] && PROJECTS[eff.facility].bufferT
-      ? `<b>Stockage</b> : parc de ${fmt(PROJECTS[eff.facility].bufferT)} t sur le site, ${fmt(SITE_BUFFER.months)} mois de production à plein effectif (compris dans le coût, il grandit avec les niveaux) ; le site ne s’arrête que s’il est plein`
-      : `<b>Stockage</b> : ${fmt(SITE_STORAGE_T)} t sur place sans entrepôt ; plein, le site s’arrête (ouvriers au chômage technique) jusqu’à ce que la bourse emporte sa production ; +25 % de stockage par niveau`);
-    out.push(`<b>Agrandissement</b> : +${fmt(EXPAND.perLevel * 100)} % de postes par niveau, sans plafond (terre libre de la case)${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' (selon la taille du gisement)' : ''}`);
-    if (ENTERPRISES[eff.facility]) out.push(`<b>Exploitant</b> : ${ENTERPRISES[eff.facility].name}, avec sa propre trésorerie`);
+    if (Object.keys(ins).length) run.push(['Intrants', `pour ${qtyLabel(F.output, 1)} ${ofGood(F.output)} : ${Object.entries(ins).map(([i, q]) => cargo(i, q)).join(' · ')}`]);
+    run.push(['Consommables', `${NUM_FR.format(Math.round(toolWear() * 1000) / 1000)} caisse d’outils par ouvrier et par mois`]);
+    run.push(['Machines', tpl.materials && tpl.materials.machines ? `${fmt(tpl.materials.machines)} ; leur entretien s’ajoute chaque année` : 'aucune au départ']);
   }
-  if (eff.quay === 'wild') {
-    out.push(`<b>Déchargement</b> : ${fmt(QUAY.wildT)} t par semaine (plage : ${fmt(QUAY.beachT)} t) ; il compte pour un quai dans la limite de la côte, sans équipement ni abri`);
-    out.push(`<b>Fonctionnement</b> : ${fmt(QUAY.wildOpex)} par mois (Transports), ${crewText(QUAY.wildStaff)} de dockers`);
-  } else if (eff.quay) {
-    out.push(`<b>Déchargement</b> : ${fmt(QUAY.tPerWeek)} t par semaine et par quai de ${fmt(QUAY.lengthM)} m (plage : ${fmt(QUAY.beachT)} t) ; la côte de la case borne le nombre de quais`);
-    out.push(`<b>Entrepôt du port</b> : ${fmt(QUAY.warehouseT)} t par quai ; plein, les navires attendent au mouillage`);
-    out.push(`<b>Fonctionnement</b> : ${fmt(QUAY.opexMonth)} par mois (Transports), ${crewText(QUAY.staff)} de dockers et d’entretien par quai`);
-    out.push(`<b>Abris du quai</b> : ${fmt(QUAY_SHEDS.perQuay)} t de planches par mois ; sans eux, le quai tourne à ${fmt(QUAY_SHEDS.shortQuay * 100)} %`);
-  }
-  if (eff.warehouse) {
-    out.push(`<b>Capacité</b> : ${fmt(WAREHOUSE.capacityT)} t, agrandissable par niveaux (en briques, 1 ha de terre par niveau)`);
-    out.push('<b>Rôle</b> : reçoit la production voisine, sert les chantiers, camps et ateliers les plus proches, garde ses réserves');
-    out.push('<b>Charrettes</b> : sa propre flotte, louée à la Société des charrettes de Rasi');
+  if (eff.quay === 'wild') run.push(['Fonctionnement', `${fmt(QUAY.wildOpex)} par mois, ${crewText(QUAY.wildStaff)} de dockers`]);
+  else if (eff.quay) {
+    run.push(['Fonctionnement', `${fmt(QUAY.opexMonth)} par mois, ${crewText(QUAY.staff)} par quai`]);
+    run.push(['Abris du quai', `${fmt(QUAY_SHEDS.perQuay)} t de planches par mois ; sans eux, le quai tourne à ${fmt(QUAY_SHEDS.shortQuay * 100)} %`]);
   }
   if (eff.office && OFFICE_TYPES[eff.office]) {
     const O = OFFICE_TYPES[eff.office];
-    out.push(O.noCoverage ? '<b>Portée</b> : service sans couverture du territoire' : `<b>Couverture</b> : pleine à ${fmt(O.fullKm)} km, nulle au-delà de ${fmt(O.zeroKm)} km`);
-    if (eff.office === 'dispensary') out.push(`<b>Soins</b> : pleins à ${fmt(HEALTH.fullKm)} km, nuls au-delà de ${fmt(HEALTH.zeroKm)} km ; fièvres −${fmt(HEALTH.healthCut * 100)} % ; ${fmt(HEALTH.dispensarySoapKgMonth)} kg de savon par mois`);
-    out.push(`<b>Fonctionnement</b> : ${fmt(O.opexMonth)} par mois (${bureauName(O.ministry)}), ${eff.office === 'outpost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} (Troupes, payées par la Défense)` : eff.office === 'borderPost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} (Troupes) et une brigade des Douanes de ${crewText(DEFENSE.corps.customs.staff)} (payées par la Défense) ; un seul poste par pays frontalier` : crewText(O.staff)}`);
+    run.push(['Fonctionnement', `${fmt(O.opexMonth)} par mois (${bureauName(O.ministry)})`]);
+    run.push(['Équipe', eff.office === 'outpost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} (Défense)` : eff.office === 'borderPost' ? `garnison de ${crewText(DEFENSE.corps.troops.staff)} et douaniers ${crewText(DEFENSE.corps.customs.staff)} (Défense)` : crewText(O.staff)]);
+    if (eff.office === 'dispensary') run.push(['Consommables', `${fmt(HEALTH.dispensarySoapKgMonth)} kg de savon par mois`]);
   }
-  if (tpl.hq) {
-    const m = tpl.ministry;
-    if (MINISTRY_HQ.peripheral[m]) out.push(`<b>Effet</b> : le ministère ${bureauName(m)} n’existe qu’avec ce bâtiment`);
-    else out.push(`<b>Effet</b> : sans lui, le ministère ${bureauName(m)} agit à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${m === 'works' ? ` ; avec lui, les équipes de chantier passent de ${fmt(WORKS.crewPerSite)} à ${fmt(WORKS.crewPerSiteHq)} ouvriers` : ''}`);
+  if (eff.warehouse) run.push(['Charrettes', 'sa propre flotte, louée à la Société des charrettes de Rasi']);
+  if (eff.town) run.push(['Logement', `les ménages bâtissent en bois (${Object.entries(HOUSING.perPlace).map(([g, q]) => cargo(g, q)).join(' et ')} par place)`]);
+  const rules = [];
+  if (F) {
+    rules.push(['Stockage', PROJECTS[eff.facility] && PROJECTS[eff.facility].bufferT ? `parc de ${fmt(PROJECTS[eff.facility].bufferT)} t sur le site (${fmt(SITE_BUFFER.months)} mois de production)` : `${fmt(SITE_STORAGE_T)} t sur place, +25 % par niveau`]);
+    rules.push(['Niveau max', `${fmt((EXPAND.maxLevelByType || {})[eff.facility] || EXPAND.maxLevel)}, puis selon la terre libre de la case${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' et la taille du gisement' : ''}`]);
   }
-  if (eff.reserveAgency) {
-    const ok = b => b ? '✓' : '✗';
-    out.push(`<b>Conditions</b> : ${ok(hqBuilt('commerce'))} le bureau du commerce bâti ; ${ok(!reserveState().agency)} une seule agence ; sur un bourg officiel ou la capitale (✗ : il manque). Sur la case choisie, « Accès » dit ce qui l’empêche.`);
-  }
-  if (eff.town) {
-    out.push(`<b>Lots à bâtir</b> : ${fmt(TOWN.housing)} places de logement (un hameau sans urbanisme : ${fmt(HOUSING.unplannedLots)})`);
-    out.push(`<b>Logement</b> : les ménages y bâtissent leurs places en bois (${Object.entries(HOUSING.perPlace).map(([g, q]) => cargo(g, q)).join(' et ')} par place)`);
-    out.push('<b>Ouvriers</b> : les chantiers voisins n’ont plus besoin de camp');
-  }
-  if (tpl.kind === 'road') {
-    out.push(`<b>Segments</b> : ${fmt(ROAD.segmentKm)} km chacun (une journée de marche), chacun avec son camp`);
-    out.push(`<b>Charrettes</b> : ${Object.values(CART_SURFACE).map(S => `${S.name} ${fmt(S.speed * 30)} km par jour et ${NUM_FR.format(S.load)} t`).join(' ; ')}`);
-    out.push(`<b>Coût par km</b> : ${NUM_FR.format(ROAD.laborNPerKm)} mois-homme N, ${cargo('sawnWood', ROAD.sawnWoodPerKm)}, ${cargo('tools', ROAD.toolsPerKm)} en terrain dégagé`);
-  }
-  return out;
+  if (eff.quay && eff.quay !== 'wild') rules.push(['Entrepôt du port', `${fmt(QUAY.warehouseT)} t par quai ; plein, les navires attendent au mouillage`]);
+  if (eff.quay) rules.push(['Côte', 'la côte de la case borne le nombre de quais']);
+  if (eff.warehouse) rules.push(['Agrandissement', 'par niveaux, en briques, 1 ha de terre par niveau']);
+  if (eff.office === 'borderPost') rules.push(['Limite', 'un seul poste par pays frontalier']);
+  if (eff.reserveAgency) { const ok = b => b ? '✓' : '✗'; rules.push(['Conditions', `${ok(hqBuilt('commerce'))} bureau du commerce bâti ; ${ok(!reserveState().agency)} une seule agence ; sur un bourg officiel ou la capitale`]); }
+  const place = access && site ? [[cellName(site), access]] : null;
+  return { does, sentence: firstSentence(tpl.description), cost, place, run, rules };
 }
+// Timbre du bâtiment (direction artistique « timbres postaux », fait en code pour l'instant ; à refaire à la fin)
+const STAMP_COLORS = { primary: '#4f6b3a', intermediate: '#8a5a2b', final: '#8a3324', transport: '#2F5A7A', ports: '#1f4e6b', administration: '#5b4a7a', urbanisme: '#7a5b2b' };
+const STAMP_MOTIFS = {
+  tree: '<path d="M12 3l6 8h-3l4 5H5l4-5H6z"/><path d="M12 16v5"/>',
+  rocks: '<path d="M3 19l4-7 4 3 3-6 7 10z"/>',
+  pot: '<path d="M8 5h8M9 5c0 3-4 4-4 9a7 7 0 0014 0c0-5-4-6-4-9"/>',
+  pick: '<path d="M4 8c4-4 12-4 16 0M12 5l-6 15"/>',
+  wheat: '<path d="M12 21V6M12 9c-3-1-4-4-4-6 3 1 4 3 4 6zM12 9c3-1 4-4 4-6-3 1-4 3-4 6zM12 14c-3-1-4-4-4-6 3 1 4 3 4 6zM12 14c3-1 4-4 4-6-3 1-4 3-4 6z"/>',
+  fish: '<path d="M3 12c4-6 11-6 14 0-3 6-10 6-14 0zM17 12l4-4v8z"/><circle cx="8" cy="11" r="0.8"/>',
+  palm: '<path d="M12 21c0-6 1-10 1-12M13 9c-3-4-7-4-9-2M13 9c3-4 7-4 9-2M13 9c-1-3-4-5-6-5M13 9c1-3 4-5 6-5"/>',
+  cow: '<path d="M5 9h12l2 3v4h-2v3M7 16v3M5 9l-2-3M17 9l2-3M5 9v7h12"/>',
+  flame: '<path d="M12 3c3 4 6 6 6 11a6 6 0 01-12 0c0-3 2-5 3-7 1 2 2 3 3 3 0-3-1-5 0-7z"/>',
+  furnace: '<path d="M7 21V9l5-6 5 6v12zM10 21v-5h4v5"/>',
+  saw: '<path d="M3 15h18l-2-6H5zM5 15l1 2 1-2 1 2 1-2 1 2 1-2 1 2 1-2 1 2 1-2 1 2 1-2"/>',
+  drop: '<path d="M12 3c3 5 6 8 6 12a6 6 0 01-12 0c0-4 3-7 6-12z"/>',
+  hammer: '<path d="M5 6h9l2 3H5zM10 9l-2 12"/>',
+  soap: '<rect x="5" y="11" width="14" height="8" rx="2"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="5" r="1.5"/>',
+  bricks: '<path d="M3 8h18v12H3zM3 12h18M3 16h18M9 8v4M15 8v4M6 12v4M12 12v4M18 12v4M9 16v4M15 16v4"/>',
+  cleaver: '<path d="M4 5h11v8H4zM15 9h6"/>',
+  wheel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5"/><path d="M12 4v16M4 12h16M6 6l12 12M18 6L6 18"/>',
+  anchor: '<circle cx="12" cy="5" r="2"/><path d="M12 7v13M7 11h10M4 14c1 5 15 5 16 0"/>',
+  boat: '<path d="M3 15h18l-3 4H6zM12 15V4l6 9h-6"/>',
+  person: '<circle cx="12" cy="6" r="3"/><path d="M6 21c0-6 12-6 12 0"/>',
+  crate: '<path d="M4 7h16v13H4zM4 7l8 6 8-6M12 13v7"/>',
+  columns: '<path d="M3 9l9-5 9 5zM5 9v9M9 9v9M15 9v9M19 9v9M3 20h18"/>',
+  shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
+  book: '<path d="M4 5h7a2 2 0 012 2v13a2 2 0 00-2-2H4zM20 5h-7a2 2 0 00-2 2v13a2 2 0 012-2h7z"/>',
+  grid: '<path d="M4 4h16v16H4zM4 9h16M4 15h16M9 4v16M15 4v16"/>',
+  cross: '<path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/>',
+  flag: '<path d="M6 21V4M6 4h11l-3 4 3 4H6"/>',
+  barrier: '<path d="M4 21V10M20 21V10M2 10h20M6 10l-3 4M11 10l-3 4M16 10l-3 4M21 10l-3 4"/>',
+  stall: '<path d="M3 9l2-5h14l2 5zM5 9v11M19 9v11M3 9c1 2 3 2 4 0 1 2 3 2 4 0 1 2 3 2 4 0 1 2 3 2 4 0"/>',
+  houses: '<path d="M3 20v-8l5-4 5 4v8zM13 20v-6l4-3 4 3v6M7 20v-4h2v4"/>',
+  road: '<path d="M8 3L4 21M16 3l4 18M12 4v3M12 10v3M12 16v3"/>',
+  star: '<path d="M12 3l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/>',
+  cart: '<path d="M3 13h14v4H3zM17 15h4"/><circle cx="7" cy="19" r="2"/><circle cx="14" cy="19" r="2"/>',
+};
+const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
+  charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver',
+  cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
+  juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', outpost: 'flag', borderPost: 'barrier',
+  town: 'houses', road: 'road', reserveAgency: 'star', marketShops: 'stall', marketDepots: 'stall' };
+const tierOf = type => Object.keys(PROJECT_TIERS).find(k => PROJECT_TIERS[k].types.includes(type));
+function stampHtml(type) {
+  const tpl = PROJECTS[type];
+  const motif = STAMP_MOTIFS[STAMP_OF[type] || (tpl.hq ? 'columns' : type.startsWith('reserveStore_') ? 'crate' : 'star')];
+  const col = STAMP_COLORS[tierOf(type) || tpl.cat] || '#1E2430';
+  return `<svg class="stamp" viewBox="0 0 30 36" aria-hidden="true"><rect x="1" y="1" width="28" height="34" fill="#f3e9d2" stroke="${col}" stroke-width="1.6" stroke-dasharray="2 1.6"/>`
+    + `<rect x="4" y="4" width="22" height="28" fill="none" stroke="${col}" stroke-width="0.6"/><g transform="translate(3 6)" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${motif}</g></svg>`;
+}
+const cardRows = rows => rows.map(([k, v]) => `<div class="pc-row"><span>${k}</span><span>${v}</span></div>`).join('');
+const cardSection = (title, rows, extra = '') => rows && rows.length ? `<div class="pc-sec"><h5>${title}</h5>${cardRows(rows)}${extra}</div>` : '';
 function projectCardHtml(type, info, full = false) {
   const tpl = PROJECTS[type];
   if (!info) {
-    const est = templateEstimate(tpl);
-    info = { here: null, taken: !tpl.repeatable && state.projects.some(p => p.type === type), est,
-      mats: tpl.materials ? Object.entries(tpl.materials).map(([g, q]) => cargo(g, q)).join(', ') : 'selon le tracé', access: '' };
+    info = { here: null, taken: !tpl.repeatable && state.projects.some(p => p.type === type), est: templateEstimate(tpl),
+      mats: tpl.materials ? Object.entries(tpl.materials).map(([g, q]) => cargo(g, q)).join(' · ') : 'selon le tracé', access: '' };
   }
-  const { here, taken, est, mats, access } = info;
-  const specs = buildingSpecs(type);
+  const { here, taken, est } = info;
   const again = tpl.laterName && state.projects.some(p => p.type === type); // une deuxième route n'est plus la piste nord-sud
-  const head = `<b>${again ? tpl.laterName : tpl.name}</b> <small>· ${PROJECT_CATS[tpl.cat] || ''} · porteur : ${bureauName(tpl.ministry)}${FOUNDATION.includes(type) && !again ? ' · socle obligatoire' : ''}</small>`;
-  const text = `<p>${again && tpl.laterDescription ? tpl.laterDescription : tpl.description}</p>${specs.length ? `<ul class="specs">${specs.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`
-    + `<small>Matériaux : ${mats}${tpl.materials ? `<br>Or : ${goldReturn(tpl.materials, tpl).text}` : ''}${access ? `<br>Accès : ${access}` : ''}</small>`;
-  const foot = `<small>${est ? `≈ ${fmt(est.cost)} · au moins ${fmt(est.weeks)} semaines` : 'Coût et durée selon le tracé'}</small><br>`
-    + (taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`));
-  return catalogCard('project:' + type, head, text, foot, full);
+  const name = again ? tpl.laterName : tpl.name;
+  const F = tplFacility(tpl), ent = F && ENTERPRISES[tpl.effect.facility];
+  const socle = FOUNDATION.includes(type) && !again ? ' <span class="pc-tag">socle obligatoire</span>' : '';
+  const action = taken ? '<small>Déjà engagé.</small>' : button('prepare', here ? `Préparer en ${cellName(here)}` : 'Préparer', `data-type="${type}"`);
+  if (!full) {
+    const [what, start] = projectWhat(type);
+    return `<div class="pcard">${button('card-open', `<span class="pc-head">${stampHtml(type)}<b>${name}</b></span><span class="pc-por">${bureauName(catalogMinistry(tpl))}${socle}</span>`
+      + `<span class="pc-what">${what}${start}</span><span class="pc-kv"><span>Coût estimé</span><span>${est ? fmt(est.cost) : 'selon le tracé'}</span></span>`
+      + `<span class="pc-kv"><span>Durée standard</span><span>${est ? daysText(est.weeks) : 'selon le tracé'}</span></span>`, `data-card="project:${type}" class="pc-hit" title="Voir la carte en entier"`)}${action}</div>`;
+  }
+  const S = projectSections(type, info);
+  const pickBtn = button('catalog-pick', here ? 'Changer de case' : 'Choisir une case sur la carte', '');
+  return `<div class="card wide pcard-full">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}`
+    + `<div class="pc-head">${stampHtml(type)}<h4>${name}</h4></div><div class="pc-por">${bureauName(catalogMinistry(tpl))}${ent ? ` · ${ent.name}` : ''}${socle}</div>`
+    + `<div class="pc-cols"><div>${cardSection('Ce qu’il fait', S.does, `<p class="pc-sent">${S.sentence}</p>`)}${cardSection('Ce qu’il coûte', S.cost)}`
+    + `<div class="pc-sec"><h5>Possible ici</h5>${S.place ? cardRows(S.place) : '<p class="pc-sent">Aucune case choisie.</p>'}${pickBtn}</div></div>`
+    + `<div>${cardSection('Pour tourner', S.run)}${cardSection('Règles', S.rules)}</div></div><p>${action}</p></div>`;
 }
 // Carte d'une amélioration : courte dans le catalogue de la recherche ; en grand (frise des arbres, lot R7), elle porte aussi les étapes
 // du programme et leurs dates, la grille équipes × rythme avec « Lancer », et l'adoption site par site
@@ -148,38 +234,60 @@ function techCardHtml(k, full = false, showTutelle = true) {
   return full ? html.replace('<div class="card">', '<div class="card wide">') : html;
 }
 
-// Catalogue des chantiers : par famille ou par ministère de tutelle ; seulement ce qui est possible sur la case choisie
+// Ce que le catalogue sait d'un gabarit : case choisie, déjà engagé, estimation, matériaux, accès depuis l'entrepôt le plus proche
+function catalogInfo(type) {
+  const tpl = PROJECTS[type];
+  const here = ui.catalogHere && selected && isLandCell(selected) ? selected : null;
+  const taken = !tpl.repeatable && state.projects.some(p => p.type === type);
+  const est = templateEstimate(tpl);
+  const site = here || (tpl.kind === 'road' ? null : defaultSite(tpl));
+  const mats = tpl.materials ? Object.entries(tpl.materials).map(([g, q]) => cargo(g, q)).join(' · ') : 'selon le tracé';
+  let access = '';
+  if (site && tpl.kind !== 'road') {
+    const near = byDistanceFrom(site, warehouses())[0];
+    const err = siteError(tpl, site);
+    const d = cartDays(cellOf(near), site), camp = homeDays(site) > CAMP.commuteMaxDays ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir';
+    access = err ? `<span class="warn">${err}</span>` : `${d < 0.05 ? `à côté de l’entrepôt ${cellName(cellOf(near))}` : `${formatTravel(d)} de charrette depuis ${cellName(cellOf(near))}`} ; ${camp}`;
+  }
+  return { here, site, taken, est, mats, access };
+}
+// Catalogue des chantiers : par famille (la production en trois lignes) ou par ministère porteur (la gouvernance au Gouverneur) ;
+// « seulement la case choisie » montre la case et permet d'en choisir une autre sur la carte
 function catalogHtml() {
   const mode = ui.catalogMode || 'cat', filter = ui.catalogFilter || '';
   const here = ui.catalogHere && selected && isLandCell(selected) ? selected : null;
-  const groups = mode === 'cat' ? Object.entries(PROJECT_CATS) : [...new Set(Object.values(PROJECTS).map(t => t.ministry))].map(m => [m, bureauName(m)]);
+  const visible = Object.keys(PROJECTS).filter(type => {
+    const tpl = PROJECTS[type];
+    if (tpl.hidden || (tpl.needsAgency && !reserveState().agency)) return false;
+    // L'agence de la réserve reste au catalogue même quand la case choisie ne convient pas : la fiche dit pourquoi
+    return !(here && tpl.kind !== 'road' && siteError(tpl, here) && !(tpl.effect && tpl.effect.reserveAgency));
+  });
+  const ministries = [...new Set(Object.keys(PROJECTS).filter(t => !PROJECTS[t].hidden).map(t => catalogMinistry(PROJECTS[t])))];
+  const groups = mode === 'cat' ? Object.entries(PROJECT_CATS) : ministries.map(m => [m, bureauName(m)]);
   let html = `<div class="form">Parcourir ${button('catalog-mode', 'par type', `data-mode="cat" class="${mode === 'cat' ? 'active' : ''}"`)} ${button('catalog-mode', 'par ministère', `data-mode="ministry" class="${mode === 'ministry' ? 'active' : ''}"`)}
     · ${button('catalog-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${groups.map(([k, l]) => button('catalog-filter', l, `data-filter="${k}" class="${filter === k ? 'active' : ''}"`)).join(' ')}
-    · <label><input type="checkbox" data-catalog-here ${ui.catalogHere ? 'checked' : ''}> seulement la case ${selected ? cellName(selected) : 'choisie sur la carte'}</label></div>`;
-  html += '<div class="catalog">';
-  let shown = 0;
-  for (const type in PROJECTS) {
-    const tpl = PROJECTS[type];
-    if (tpl.hidden || (tpl.needsAgency && !reserveState().agency)) continue;
-    if (filter && (mode === 'cat' ? tpl.cat : tpl.ministry) !== filter) continue;
-    // L'agence de la réserve reste au catalogue même quand la case choisie ne convient pas : la fiche dit pourquoi
-    if (here && tpl.kind !== 'road' && siteError(tpl, here) && !(tpl.effect && tpl.effect.reserveAgency)) continue;
-    const taken = !tpl.repeatable && state.projects.some(p => p.type === type);
-    const est = templateEstimate(tpl);
-    const site = here || (tpl.kind === 'road' ? null : defaultSite(tpl));
-    const mats = tpl.materials ? Object.entries(tpl.materials).map(([g, q]) => cargo(g, q)).join(', ') : 'selon le tracé';
-    let access = '';
-    if (site && tpl.kind !== 'road') {
-      const near = byDistanceFrom(site, warehouses())[0];
-      const err = siteError(tpl, site);
-      access = err ? `<span class="warn">${err}</span>` : `${cellName(site)} : ${formatTravel(cartDays(cellOf(near), site))} en charrette depuis ${near.name}, ${homeDays(site) > CAMP.commuteMaxDays ? 'camp d’ouvriers nécessaire' : 'les ouvriers rentrent le soir'}`;
+    · <label><input type="checkbox" data-catalog-here ${ui.catalogHere ? 'checked' : ''}> seulement la case ${selected && isLandCell(selected) ? `<b>${cellName(selected)}</b>` : 'choisie'}</label> ${button('catalog-pick', selected && isLandCell(selected) ? 'Changer de case' : 'Choisir sur la carte')}</div>`;
+  // Les lignes : une par famille (la production en trois), ou une par ministère
+  const rows = [];
+  if (mode === 'cat') {
+    for (const [cat, label] of Object.entries(PROJECT_CATS)) {
+      if (filter && filter !== cat) continue;
+      if (cat === 'production') for (const k in PROJECT_TIERS) rows.push([PROJECT_TIERS[k].name, visible.filter(t => PROJECTS[t].cat === cat && PROJECT_TIERS[k].types.includes(t))]);
+      else rows.push([label, visible.filter(t => PROJECTS[t].cat === cat)]);
     }
-    shown++;
-    html += projectCardHtml(type, { here, taken, est, mats, access });
+  } else {
+    for (const m of ministries) if (!filter || filter === m) rows.push([bureauName(m), visible.filter(t => catalogMinistry(PROJECTS[t]) === m)]);
+  }
+  let shown = 0;
+  for (const [label, types] of rows) {
+    if (!types.length) continue;
+    shown += types.length;
+    html += `<h4 class="pc-line">${label}</h4><div class="catalog pcards">${types.map(t => projectCardHtml(t, catalogInfo(t))).join('')}</div>`;
   }
   if (!shown) html += note(here ? 'Aucun projet possible sur cette case.' : 'Aucun projet dans cette famille.');
-  return html + '</div>';
+  return html;
 }
+
 function constructionHtml() {
   const list = topProjects().filter(p => !p.private); // les chantiers privés ne passent pas par la régie : leur propre page
   const used = {};

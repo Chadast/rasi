@@ -10,6 +10,12 @@ const CONCESSION = { types: ['palm', 'fishery', 'logging'], refusedWaitWeeks: 13
 // site : 'coast' = case de terre au bord de la mer
 // Familles de chantiers, pour parcourir le catalogue
 const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 'Ports', administration: 'Administration', urbanisme: 'Urbanisme' };
+// Gabarit des cartes (20 décembre 2026, décision de l'auteur) : la production se range en trois lignes, comme les trois compartiments des industries
+const PROJECT_TIERS = {
+  primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'farm', 'fishery', 'palm'] },
+  intermediate: { name: 'Production intermédiaire', types: ['charcoal', 'bloomery', 'sawpit', 'oilMill', 'ranch'] },
+  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'cartwright'] },
+};
 const PROJECTS = {
   // Lot V4-L1 : le port grandit par quais. « jetty » est le quai en bois, « port » le quai en pierre (les noms internes restent) : chacun ajoute un quai
   // de 100 m (150 t par semaine) à la case côtière ; sur une case sans port, il ouvre un port à un quai.

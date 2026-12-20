@@ -59,7 +59,15 @@ function defaultRoadEnd(from = cellOf(portDepot())) {
 // Tracé le plus rapide du port à la destination, coupé en segments d'environ une journée de marche
 function planRoad(p) {
   const start = p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot());
-  const path = shortestPath(start, cellAt(p.dest.x, p.dest.y)) || [];
+  // Cases relais (20 décembre 2026, décision de l'auteur) : le tracé va de case en case, du départ aux relais dans l'ordre, puis à l'arrivée
+  const stops = [start, ...(p.via || []).map(v => cellAt(v.x, v.y)), cellAt(p.dest.x, p.dest.y)];
+  let path = [];
+  for (let i = 1; i < stops.length; i++) {
+    if (stops[i].x === stops[i - 1].x && stops[i].y === stops[i - 1].y) continue;
+    const leg = shortestPath(stops[i - 1], stops[i]);
+    if (!leg) { path = []; break; }
+    path = path.concat(path.length ? leg.slice(1) : leg);
+  }
   p.route = path;
   p.plan = [];
   if (path.length < 2) return;

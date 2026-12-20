@@ -43,6 +43,14 @@ function renderHoverInfo() {
   const el = document.getElementById('hoverinfo');
   if (pick) {
     const c = hover && isLandCell(hover) ? hover : null;
+    if (pick.kind === 'catalog') {
+      el.innerHTML = `<b>Case du catalogue</b> : cliquez une case à terre · Échap pour annuler${c ? ` · ${cellName(c)}` : ''}`;
+      return;
+    }
+    if (pick.kind === 'roadVia') {
+      el.innerHTML = `<b>Case relais de la route</b> : cliquez une case à terre · Échap pour annuler${c ? ` · ${cellName(c)}` : ''}`;
+      return;
+    }
     if (pick.kind === 'roadEnd' || pick.kind === 'roadStart') {
       const info = c ? ` · ${cellName(c)} : ${formatTravel(travelDays(cellOf(portDepot()), c))} de marche depuis le port${c.y === 0 ? ' (frontière nord)' : ''}` : '';
       el.innerHTML = `<b>${pick.kind === 'roadEnd' ? 'Arrivée' : 'Départ'} de la route</b> : cliquez n’importe quelle case à terre · Échap pour annuler${info}`;

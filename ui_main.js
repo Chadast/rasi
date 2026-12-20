@@ -141,6 +141,7 @@ function setupUi() {
     if (e.target.dataset.road) {
       const p = projectById(Number(e.target.dataset.id)), k = e.target.dataset.road;
       if (k === 'paved') p.paved = e.target.value === '1';
+      else if (k === 'via') { const [x, y] = e.target.value.split(',').map(Number); p.via = (p.via || []).slice(); p.via[Number(e.target.dataset.line)] = { x, y }; }
       else { const [x, y] = e.target.value.split(',').map(Number); p[k] = { x, y }; }
       planRoad(p);
       e.target.blur();

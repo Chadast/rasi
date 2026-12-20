@@ -196,6 +196,21 @@
   #bureaus h4 { margin: 14px 0 4px; padding-bottom: 5px; border-bottom: 1px solid var(--ink); font: 600 13.5px var(--sans); text-transform: uppercase; letter-spacing: 0.18em; color: var(--ink); }
   #bureaus h4::before { counter-increment: sec; content: counter(sec, upper-roman) ". "; color: var(--accent); }
   #bureaus h4:first-child { margin-top: 0; }
+  /* Bons de commande en deux colonnes (20 décembre 2026) : la carte à gauche s'étire jusqu'à la fin des totaux, la place en trop entre ses sections */
+  .order-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+  .order-card { border: 1.5px solid var(--ink); background: var(--paper); padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; }
+  .order-card .pc-head h4 { margin: 0; font: 700 19px/1.2 var(--serif); }
+  .order-side { display: flex; flex-direction: column; gap: 14px; }
+  .order-box { border: 1.5px solid var(--ink); background: var(--paper); padding: 12px 14px; }
+  .order-box h4 { margin: 0 0 6px; font: 700 17px var(--serif); }
+  .order-site { border: 1px solid var(--ink); padding: 6px 10px; margin: 6px 0; }
+  .order-site-top { display: flex; align-items: center; gap: 10px; }
+  .order-site-top b { font: 700 16px var(--serif); }
+  .order-btns { margin-left: auto; display: flex; gap: 6px; }
+  .order-tot .pc-row span:last-child { font-weight: 700; }
+  .order-tot { flex: 1; display: flex; flex-direction: column; } .order-tot > p:last-child { margin-top: auto; margin-bottom: 0; padding-top: 8px; }
+  .road-pick { display: flex; gap: 6px; align-items: center; }
+  .road-pick select { width: 7em; }
   .order-sheet .order-h { margin: 14px 0 4px; padding-bottom: 3px; border-bottom: 1px solid var(--ink); font: 700 15px var(--serif); }
   #bureaus button { text-align: left; border: 0; font-weight: 500; font-size: 16.5px; letter-spacing: 0.02em; padding: 3px 8px; }
   #bureaus button.sub { padding-left: 22px; font-size: 15.5px; }
@@ -432,6 +447,29 @@
   #bureau .opex td { vertical-align: top; }
   #bureau input.small { width: 48px; }
   .catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  /* Gabarit des cartes de projet (20 décembre 2026) : miniature et carte dépliée, timbres */
+  .pc-line { margin: 10px 0 4px; font: 700 13px var(--sans); text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+  .catalog.pcards { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
+  .pcard { border: 1px solid var(--ink); background: var(--paper); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .pcard .pc-hit { display: flex; flex-direction: column; gap: 5px; background: none; border: none; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; width: 100%; }
+  .pcard .pc-hit:hover b { text-decoration: underline; }
+  .pc-head { display: flex; align-items: center; gap: 8px; }
+  .pc-head b { font: 700 15.5px/1.2 var(--serif); }
+  .pc-head h4 { margin: 0; font: 700 19px/1.2 var(--serif); }
+  svg.stamp { width: 30px; height: 36px; flex: none; }
+  .pc-por { font-size: 12.5px; color: var(--muted); }
+  .pc-tag { border: 1px solid var(--accent); color: var(--accent); padding: 0 4px; font-size: 11.5px; margin-left: 4px; }
+  .pc-what { font-size: 14.5px; }
+  .pc-kv { display: flex; justify-content: space-between; gap: 8px; border-top: 1px dotted var(--line); padding-top: 4px; font-size: 13.5px; }
+  .pc-kv span:first-child { color: var(--muted); }
+  .pcard > button[data-action="prepare"], .pcard > small { align-self: flex-start; }
+  .pcard-full .pc-por { margin: 2px 0 6px; }
+  .pc-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 26px; }
+  .pc-sec { margin-bottom: 10px; }
+  .pc-sec h5 { margin: 6px 0 4px; font: 700 12px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); border-bottom: 1px solid var(--ink); padding-bottom: 2px; }
+  .pc-row { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 6px; padding: 2px 0; font-size: 14.5px; line-height: 1.35; }
+  .pc-row span:first-child { color: var(--muted); }
+  .pc-sent { margin: 4px 0; font-size: 14.5px; }
   .catalog .card { border: 1px solid var(--ink); padding: 7px 9px; background: var(--paper); font-size: 14.5px; height: 370px; display: flex; flex-direction: column; overflow: hidden; }
   .catalog .card .card-text { flex: 1; min-height: 0; overflow: hidden; position: relative; }
   .catalog .card .card-text.cut::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 28px; background: linear-gradient(transparent, var(--paper)); }

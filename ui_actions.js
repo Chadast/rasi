@@ -93,7 +93,10 @@ function onAction(btn, ev) {
     case 'pick-site': return startPick({ kind: 'site', projectId: id, line: btn.dataset.line !== undefined ? Number(btn.dataset.line) : 0 });
     case 'order-add': return startPick({ kind: 'site', projectId: id, line: 'new' }); // une case de plus au bon de commande
     case 'order-remove': { const p = projectById(id), L = orderLines(p); if (L.length > 1) L.splice(Number(btn.dataset.line), 1); orderSync(p); placeStone(p); break; }
+    case 'catalog-pick': ui.cardOpen = null; return startPick({ kind: 'catalog' });
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
+    case 'pick-road-via': return startPick({ kind: 'roadVia', projectId: id, line: btn.dataset.line });
+    case 'road-via-remove': { const p = projectById(id); if (p && p.via) { p.via.splice(Number(btn.dataset.line), 1); planRoad(p); } break; }
     case 'pick-road-start': return startPick({ kind: 'roadStart', projectId: id });
     case 'launch': {
       const p = projectById(id);
@@ -221,6 +224,18 @@ function onMapClick(c) {
     p[key] = { x: c.x, y: c.y };
     planRoad(p);
     if (!p.plan.length) { p[key] = was; planRoad(p); return toast('Aucun tracé possible jusqu’à cette case (même case, ou inaccessible à pied).'); }
+    cancelPick();
+  } else if (pick && pick.kind === 'roadVia') { // une case relais du tracé (nouvelle ou remplacée)
+    const p = projectById(pick.projectId);
+    if (!isLandCell(c)) return toast('Une route se trace à terre.');
+    const via = (p.via || []).slice(), i = pick.line === 'new' ? via.length : Number(pick.line);
+    via[i] = { x: c.x, y: c.y };
+    const was = p.via; p.via = via; planRoad(p);
+    if (!p.plan.length) { p.via = was; planRoad(p); return toast('Aucun tracé possible par cette case.'); }
+    cancelPick();
+  } else if (pick && pick.kind === 'catalog') { // la case du catalogue « Lancer un projet »
+    if (!isLandCell(c)) return toast('Choisissez une case à terre.');
+    selected = c; ui.catalogHere = true;
     cancelPick();
   } else if (pick && pick.kind === 'site') {
     const p = projectById(pick.projectId), L = orderLines(p);
