@@ -296,7 +296,7 @@ function renderMap() {
 
   } // fin des dépôts
 
-  // Calques à thème : les chiffres (emplois en haut à gauche, chômeurs en haut à droite, agriculture en bas à gauche, valeur produite en bas à droite)
+  // Calques à thème : les chiffres (emplois en haut à gauche, chômeurs en haut à droite, agriculture au milieu, valeur produite en bas)
   if (layersOn.jobs || layersOn.agri || layersOn.output) {
     const fs = Math.max(10, k * 0.3) | 0;
     ctx.font = `bold ${fs}px ${MAP_FONT}`;
@@ -310,8 +310,8 @@ function renderMap() {
       const key = c.x + ',' + c.y, x0 = c.x * k + 3, x1 = (c.x + 1) * k - 3, yt = c.y * k + k * 0.17, yb = (c.y + 1) * k - k * 0.17;
       if (layersOn.jobs && c.jobs > 0) tag(x0, yt, fmtShort(c.jobs), '#2F5A7A', 'left');
       if (layersOn.jobs && c.unemployed > 0) tag(x1, yt, fmtShort(c.unemployed), '#B23A2E', 'right');
-      if (layersOn.agri && theme.agri.get(key) >= 0.5) tag(x0, yb, fmtShort(theme.agri.get(key)), '#3D7A3D', 'left');
-      if (layersOn.output && theme.output.get(key) >= 0.5) tag(x1, yb, fmtShort(theme.output.get(key)), '#7A5A1E', 'right');
+      if (layersOn.agri && theme.agri.get(key) >= 0.5) tag(x0, (c.y + 0.5) * k, fmtShort(theme.agri.get(key)), '#3D7A3D', 'left');
+      if (layersOn.output && theme.output.get(key) >= 0.5) tag(x0, yb, fmtShort(theme.output.get(key)), '#7A5A1E', 'left');
     }
   }
 
