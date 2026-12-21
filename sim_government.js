@@ -242,13 +242,28 @@ function suggestDistrictName(_, s) {
   return `District de ${s.name}`;
 }
 // Le joueur nomme le district et son chef
-function nameDistrict(id, name, governor, grant = 0) {
+// Les trois candidats au poste de chef (revue de l'interface) : le chef tiré à la création et deux autres, gardés jusqu'à la nomination
+function districtChiefCandidates(d) {
+  if (!d.chiefCandidates) { d.chiefCandidates = [d.chief]; for (let i = 0; i < 2; i++) { state.nextId++; d.chiefCandidates.push(makeLeader(true)); } }
+  return d.chiefCandidates;
+}
+// Les noms proposés : le nom du lieu (celui tiré à la création), puis trois noms de DISTRICT_NAMES que personne ne porte encore
+function districtNameChoices(d) {
+  const r = makeRng(state.seed * 13 + d.id * 7), used = new Set((state.districts || []).map(x => x.name));
+  const free = DISTRICT_NAMES.filter(([n]) => !used.has(`District ${n}`));
+  const out = [{ name: d.name, lang: '', sense: '' }];
+  while (out.length < 4 && free.length) { const [n, lang, sense] = free.splice(Math.floor(r() * free.length), 1)[0]; out.push({ name: `District ${n}`, lang, sense }); }
+  return out;
+}
+function nameDistrict(id, name, governor, grant = 0, chief = null) {
   const d = (state.districts || []).find(x => x.id === id);
   if (!d) return;
   const clean = v => String(v || '').replace(/[<>&"]/g, '').trim().slice(0, 60); // texte libre : jamais du HTML
   const n = clean(name), g = clean(governor);
   if (n) d.name = n;
-  if (g) d.chief.name = g;
+  if (chief && chief.name) d.chief = chief; // un des candidats proposés (revue de l'interface)
+  else if (g) d.chief.name = g;
+  delete d.chiefCandidates;
   d.naming = false;
   state.namingDistrict = null;
   addLog(`${d.name} : ${d.chief.name} est nommé chef du district.`);

@@ -2,34 +2,148 @@
 // Rasi – interface : dialogues (district, fondation), écran des objectifs annuels, comptes annuels, vue d'une case en grand.
 
 
-// Un district vient d'apparaître : le joueur le nomme et nomme son chef (la partie est en pause)
+// Revue de l'interface (écrans du district et des fondations) : une fenêtre en étapes, une page par décision, la frise des étapes
+// en tête et un récapitulatif avant de valider. Les choix faits sont gardés dans WIZ pendant qu'on passe d'une page à l'autre.
+const WIZ = {};
+function wizStrip(names, at) {
+  return `<div class="wiz-strip">${names.map((n, i) => `<span class="${i === at ? 'on' : i < at ? 'done' : ''}">${i + 1}. ${n}</span>`).join('')}</div>`;
+}
+function wizNav(at, last, doneLabel) {
+  return `<div class="wiz-nav">${at > 0 ? '<button data-wiz="prev">← Précédent</button>' : '<span></span>'}`
+    + (at < last ? '<button data-wiz="next" class="primary">Suivant →</button>' : `<button data-wiz="done" class="primary">${doneLabel}</button>`) + '</div>';
+}
+const wizLetter = (paras, sign) => `<div class="wiz-letter">${paras.map(p => `<p>${p}</p>`).join('')}${sign ? `<p class="wiz-sign">${sign}</p>` : ''}</div>`;
+// Lit la page affichée avant d'en changer
+function wizRead(dlg, w) {
+  const r = name => (dlg.querySelector(`input[name="${name}"]:checked`) || {}).value;
+  if (w.kind === 'district') {
+    if (r('dname') !== undefined) w.name = Number(r('dname'));
+    if (r('dchief') !== undefined) w.chief = Number(r('dchief'));
+    const g = dlg.querySelector('#districtGrant'); if (g) w.grant = Number(String(g.value || 0).replace(',', '.'));
+  } else {
+    if (r('fcand') !== undefined) w.cand = Number(r('fcand'));
+    for (const k in FOUNDING_CHOICES[w.key] || {}) if (r('fc-' + k) !== undefined) w.choices[k] = r('fc-' + k);
+  }
+}
+function wizClick(e) {
+  const b = e.target.closest('[data-wiz]'); if (!b) return;
+  e.preventDefault();
+  const dlg = b.closest('dialog'), w = dlg.id === 'districtDialog' ? WIZ.district : WIZ.founding;
+  if (!w) return;
+  wizRead(dlg, w);
+  if (b.dataset.wiz === 'prev') w.step--;
+  else if (b.dataset.wiz === 'next') w.step++;
+  else return wizDone(dlg, w);
+  dlg.id === 'districtDialog' ? drawDistrictWizard() : drawFoundingWizard();
+}
+function wizDone(dlg, w) {
+  if (w.kind === 'district') {
+    const d = (state.districts || []).find(x => x.id === w.key);
+    if (d) nameDistrict(d.id, districtNameChoices(d)[w.name].name, '', w.grant, districtChiefCandidates(d)[w.chief]);
+    delete WIZ.district;
+    dlg.close();
+  } else {
+    const err = completeFounding(w.cand, w.choices);
+    delete WIZ.founding;
+    dlg.close();
+    toast(err || 'Fondation inscrite au Journal officiel');
+  }
+  render();
+}
+
+// Un district vient d'apparaître : le joueur le nomme, choisit son chef et lui accorde de quoi commencer (la partie est en pause)
+const DISTRICT_STEPS = ['Le district', 'Le nom', 'Le chef', 'Le budget', 'Récapitulatif'];
 function renderDistrictDialog() {
   const dlg = document.getElementById('districtDialog');
   if (!dlg || !state.namingDistrict || dlg.open) return;
   const d = (state.districts || []).find(x => x.id === state.namingDistrict);
   if (!d) { state.namingDistrict = null; return; }
   if (typeof setSpeed === 'function') setSpeed(0);
-  const c = cellAt(d.x, d.y);
-  document.getElementById('districtBody').innerHTML = `<p>${d.day === 0 ? 'La capitale est un district dès le lancement' : `${isCapital(c) ? 'La capitale' : cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants : un district naît autour d’elle`} (${fmt(districtTerritory(d).size)} cases, jusqu’au fleuve).</p>`
-    + `<p><label>Nom du district<br><input id="districtName" type="text" maxlength="60" value="${esc(d.name)}"></label></p>`
-    + `<p><label>Chef du district<br><input id="districtGov" type="text" maxlength="60" value="${esc(d.chief.name)}"></label><br><small>${esc(d.chief.ethnicity)}, ${fmt(d.chief.age)} ans, compétence ${fmt(d.chief.competence)}/5 · ${politicsText(d.chief.politics)}</small></p>`
-    + districtFirstGrantHtml(d);
+  if (!WIZ.district || WIZ.district.key !== d.id) WIZ.district = { kind: 'district', key: d.id, step: 0, name: 0, chief: 0, grant: districtFirstGrantProposal(d) };
+  drawDistrictWizard();
   dlg.showModal();
 }
-// v3 : cérémonie de fondation — nommer le responsable parmi 2 ou 3 candidats et faire les choix fondateurs (la partie est en pause)
+function drawDistrictWizard() {
+  const w = WIZ.district, d = (state.districts || []).find(x => x.id === w.key);
+  if (!d) return;
+  const c = cellAt(d.x, d.y), first = (state.districts || []).indexOf(d) === 0, size = fmt(districtTerritory(d).size);
+  const names = districtNameChoices(d), chiefs = districtChiefCandidates(d), P = districtFirstGrantParts(d), v = P.inv + P.op;
+  let html = wizStrip(DISTRICT_STEPS, w.step);
+  if (w.step === 0) html += `<h4>${first ? 'Le premier district de Rasi' : `Un district naît autour de ${isCapital(c) ? 'la capitale' : cellName(c)}`}</h4>` + wizLetter([
+    first ? `Rasi ouvre aujourd’hui son premier district. Autour de la capitale, sur ${size} cases jusqu’au fleuve, une administration locale tiendra désormais l’état civil, la police, les dispensaires, les marchés et les pistes.`
+      : `${isCapital(c) ? 'La capitale' : cellName(c)} vient de passer ${fmt(DISTRICT.minPop)} habitants. Un district naît autour d’elle : ${size} cases, jusqu’au fleuve. Il tiendra l’état civil, la police, les dispensaires, les marchés et les pistes de son territoire.`,
+    'Le district lève ses propres impôts et présente chaque année son budget, au 1er septembre. Le Trésor l’aide à démarrer : c’est la dotation de premier établissement.',
+    first ? `Les suivants naîtront de la même façon, chaque fois qu’une ville passera ${fmt(DISTRICT.minPop)} habitants.` : `Rasi compte désormais ${fmt(state.districts.length)} districts.`,
+    'Il vous revient de lui donner un nom, un chef et de quoi commencer.'], 'Votre secrétaire');
+  else if (w.step === 1) html += '<h4>Le nom du district</h4><p>Le secrétaire a préparé quatre noms. Celui que vous choisirez sera inscrit au Journal officiel.</p><div class="found-opts wiz-col">'
+    + names.map((n, i) => `<label class="found-opt"><input type="radio" name="dname" value="${i}"${i === w.name ? ' checked' : ''}> <b>${esc(n.name)}</b><br><small>${n.sense ? `en ${n.lang}, « ${esc(n.sense)} »` : 'le nom du lieu, tel qu’on l’appelle déjà'}</small></label>`).join('') + '</div>';
+  else if (w.step === 2) html += '<h4>Le chef du district</h4><p>Trois personnes se sont présentées pour diriger le district.</p><div class="found-opts wiz-col">'
+    + chiefs.map((L, i) => `<label class="found-opt"><input type="radio" name="dchief" value="${i}"${i === w.chief ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
+  else if (w.step === 3) {
+    html += '<h4>Le budget de premier établissement</h4>';
+    if (v < 1) html += '<p>Aucune extension de marché ni aucun service n’est nécessaire tout de suite : pas de dotation de premier établissement. Le premier budget du district sera présenté au 1er septembre.</p>';
+    else {
+      const label = it => it.type === 'road' || SERVICE_NAME[it.type] ? it.market.charAt(0).toUpperCase() + it.market.slice(1) : `${it.n > 1 ? `${fmt(it.n)} × ` : ''}${(PROJECTS[it.type] || {}).name || it.type} · ${it.market}`;
+      html += '<div class="cahier"><div class="cahier-col"><h4>Investissements</h4>'
+        + (P.program.items.length ? P.program.items.map(it => `<div class="compte-row"><span>${esc(label(it))}</span><b>${fmt(it.n * it.unit)}</b></div>`).join('') : '<p class="muted">Aucun chantier tout de suite.</p>')
+        + `<div class="compte-row total"><span>Total des investissements</span><b>${fmt(P.inv)}</b></div></div>`
+        + '<div class="cahier-col"><h4>Fonctionnement</h4>'
+        + `<div class="compte-row"><span>Services du district pendant ${fmt(P.months)} mois, avec ${fmt((DISTRICT.serviceMargin - 1) * 100)} % de marge, moins sa caisse</span><b>${fmt(P.op)}</b></div>`
+        + `<div class="compte-row total"><span>Dotation proposée</span><b>${fmt(v)}</b></div>`
+        + `<p><label>Dotation accordée<br><input id="districtGrant" type="number" min="0" max="${v}" step="1000" value="${clamp(Math.round(w.grant), 0, v)}"></label></p>`
+        + '<h4>Calendrier</h4>'
+        + '<div class="compte-row"><span>Versement</span><b>avec les paiements de la semaine</b></div>'
+        + `<div class="compte-row"><span>Le fonctionnement est couvert jusqu’au</span><b>${DATE_LONG.format(dateOf(P.until))}</b></div>`
+        + '<div class="compte-row"><span>Premier budget du district</span><b>présenté le 1er septembre</b></div></div></div>';
+    }
+  } else {
+    const n = names[w.name], L = chiefs[w.chief];
+    html += '<h4>Récapitulatif</h4><div class="cahier"><div class="cahier-col">'
+      + `<div class="compte-row"><span>Nom</span><b>${esc(n.name)}</b></div>${n.sense ? `<div class="compte-row"><span>Sens</span><b>en ${n.lang}, « ${esc(n.sense)} »</b></div>` : ''}`
+      + `<div class="compte-row"><span>Chef</span><b>${esc(L.name)}</b></div><div class="compte-row"><span>Territoire</span><b>${size} cases</b></div>`
+      + `<div class="compte-row total"><span>Dotation de premier établissement</span><b>${v < 1 ? 'aucune' : fmt(clamp(Math.round(w.grant), 0, v))}</b></div></div></div>`;
+  }
+  document.getElementById('districtBody').innerHTML = html + wizNav(w.step, DISTRICT_STEPS.length - 1, 'Créer le district');
+}
+
+// v3 : cérémonie de fondation — un contexte, la nomination parmi 2 ou 3 candidats, une page par choix fondateur, puis le récapitulatif
 function renderFoundingDialog() {
   const dlg = document.getElementById('foundingDialog');
   if (!dlg || !state.founding || dlg.open || document.getElementById('districtDialog')?.open) return;
   if (typeof setSpeed === 'function') setSpeed(0);
-  const f = state.founding, id = f.id, choices = FOUNDING_CHOICES[id] || {}, hq = PROJECTS[hqType(id)];
-  const gov = id === 'governor';
-  let html = `<p>${gov ? 'Le chef du pays prend ses fonctions.' : id in FOUNDING.core ? 'Le ministère travaille depuis le débarquement : la cérémonie le fonde officiellement.' : 'Le ministère n’est plus un simple portefeuille : il ouvre son propre bureau, avec son budget.'} `
-    + (hqBuilt(id) ? `Son bâtiment (${hq.name}) est achevé : pleine capacité.` : `Tant que son bâtiment (${hq.name}) n’est pas achevé, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de sa capacité.`) + '</p>';
-  html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === 0 ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité) · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
-  for (const [k, c] of Object.entries(choices)) html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p><small>${esc(c.intro)}</small></p>` : ''}<div class="found-opts">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === c.default ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
-  document.getElementById('foundingTitle').textContent = gov ? 'Fondation : le Gouverneur' : `Fondation du ministère : ${bureauName(id)}`;
-  document.getElementById('foundingBody').innerHTML = html + `<p><small>Inscrit au Journal officiel (Gouverneur).${Object.keys(choices).length ? ' Les choix fondateurs ne se refont pas.' : ''}</small></p>`;
+  const f = state.founding, choices = FOUNDING_CHOICES[f.id] || {};
+  if (!WIZ.founding || WIZ.founding.key !== f.id) WIZ.founding = { kind: 'founding', key: f.id, step: 0, cand: 0, choices: Object.fromEntries(Object.entries(choices).map(([k, c]) => [k, c.default])) };
+  const gov = f.id === 'governor';
+  document.getElementById('foundingTitle').textContent = gov ? 'Fondation : le Gouverneur' : `Fondation du ministère : ${bureauName(f.id)}`;
+  drawFoundingWizard();
   dlg.showModal();
+}
+function drawFoundingWizard() {
+  const w = WIZ.founding, f = state.founding;
+  if (!f) return;
+  const id = f.id, choices = Object.entries(FOUNDING_CHOICES[id] || {}), hq = PROJECTS[hqType(id)], gov = id === 'governor';
+  const steps = ['Le contexte', gov ? 'Le gouverneur' : 'Le ministre', ...choices.map(([, c]) => c.name), 'Récapitulatif'];
+  const role = (BUREAUS.find(b => b.id === id) || {}).role || '';
+  let html = wizStrip(steps, w.step);
+  if (w.step === 0) html += `<h4>${gov ? 'Le chef du pays prend ses fonctions' : `Le ministère ${bureauName(id)}`}</h4>` + wizLetter([
+    gov ? 'Rasi a désormais un gouvernement. La commission de tutelle remet le territoire à un gouverneur, qui en répond devant elle.'
+      : id in FOUNDING.core ? 'Le ministère travaille depuis le débarquement, avec les moyens du bord. La cérémonie le fonde officiellement.'
+      : 'Le ministère n’est plus un simple portefeuille : il ouvre son propre bureau, avec son budget.',
+    role && !gov ? `Sa charge : ${role.charAt(0).toLowerCase() + role.slice(1)}` : '',
+    hqBuilt(id) ? `Son bâtiment (${hq.name}) est achevé : il travaille à pleine capacité.` : `Tant que son bâtiment (${hq.name}) n’est pas achevé, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de sa capacité.`,
+    `Il vous revient de nommer ${gov ? 'le gouverneur' : 'son ministre'}${choices.length ? ` et de faire ${choices.length > 1 ? `ses ${fmt(choices.length)} choix fondateurs` : 'son choix fondateur'}, qui ne se refont pas` : ''}.`].filter(Boolean), 'Votre secrétaire');
+  else if (w.step === 1) html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts wiz-col">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === w.cand ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité) · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
+  else if (w.step < steps.length - 1) {
+    const [k, c] = choices[w.step - 2];
+    html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
+  } else {
+    const L = f.candidates[w.cand];
+    html += '<h4>Récapitulatif</h4><div class="cahier"><div class="cahier-col">'
+      + `<div class="compte-row"><span>${gov ? 'Gouverneur' : 'Ministre'}</span><b>${esc(L.name)}</b></div>`
+      + choices.map(([k, c]) => `<div class="compte-row"><span>${esc(c.name)}</span><b>${esc(c.options[w.choices[k]].name)}</b></div>`).join('')
+      + `</div></div>${choices.length ? '<p><small>Les choix fondateurs ne se refont pas.</small></p>' : ''}`;
+  }
+  document.getElementById('foundingBody').innerHTML = html + wizNav(w.step, steps.length - 1, 'Fonder et inscrire au Journal officiel');
 }
 // ---------- Objectifs annuels : l'écran du 1er octobre, en quatre pages (objectifs, marche à suivre, programme, districts) ----------
 // La partie est en pause tant que le programme n'est pas validé ; l'écran attend la fin d'une cérémonie de fondation.

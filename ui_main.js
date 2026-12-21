@@ -7,9 +7,9 @@ function setupUi() {
   const speeds = document.getElementById('speeds');
   for (const m of SPEEDS) {
     const dps = m * BASE_DAYS_PER_SECOND;
-    const label = m === 0 ? '‖' : '×' + (m === 0.5 ? '0,5' : m);
+    const label = m === 0 ? '‖' : String(SPEEDS.indexOf(m)); // revue de l'interface : 1, 2, 3, 4 plutôt que ×0,5, ×1… pour gagner de la place
     const title = m === 0 ? 'Pause' :
-      dps < 1 ? `1 jour toutes les ${fmt(1 / dps)} s` : `${fmt(dps)} jour${Math.round(dps) > 1 ? 's' : ''} par seconde`;
+      `Vitesse ${SPEEDS.indexOf(m)} (×${m === 0.5 ? '0,5' : m}) : ` + (dps < 1 ? `1 jour toutes les ${fmt(1 / dps)} s` : `${fmt(dps)} jour${Math.round(dps) > 1 ? 's' : ''} par seconde`);
     speeds.insertAdjacentHTML('beforeend', `<button data-speed="${m}" title="${title}">${label}</button>`);
   }
   speeds.addEventListener('click', e => { if (e.target.dataset.speed) setSpeed(Number(e.target.dataset.speed)); });
@@ -21,23 +21,8 @@ function setupUi() {
   document.getElementById('load').addEventListener('click', loadGame);
   document.getElementById('savesBody')?.addEventListener('click', savesClick);
   document.getElementById('savesClose')?.addEventListener('click', () => document.getElementById('savesDialog').close());
-  document.getElementById('districtOk')?.addEventListener('click', e => {
-    e.preventDefault();
-    nameDistrict(state.namingDistrict, document.getElementById('districtName').value, document.getElementById('districtGov').value, Number(String(document.getElementById('districtGrant')?.value || 0).replace(',', '.')));
-    document.getElementById('districtDialog').close();
-    render();
-  });
+  for (const id of ['districtDialog', 'foundingDialog']) document.getElementById(id)?.addEventListener('click', wizClick); // fenêtres en étapes (ui_dialogs.js)
   document.getElementById('districtDialog')?.addEventListener('cancel', e => e.preventDefault()); // il faut nommer le district
-  document.getElementById('foundingOk')?.addEventListener('click', e => {
-    e.preventDefault();
-    const dlg = document.getElementById('foundingDialog'), id = (state.founding || {}).id, ch = {};
-    const pick = Number((dlg.querySelector('input[name="fcand"]:checked') || {}).value || 0);
-    for (const k in FOUNDING_CHOICES[id] || {}) { const x = dlg.querySelector(`input[name="fc-${k}"]:checked`); if (x) ch[k] = x.value; }
-    const err = completeFounding(pick, ch);
-    dlg.close();
-    toast(err || 'Fondation inscrite au Journal officiel');
-    render();
-  });
   document.getElementById('foundingDialog')?.addEventListener('cancel', e => e.preventDefault()); // la cérémonie va jusqu'au bout
   // Objectifs annuels : l'écran va jusqu'à la validation ; la cible d'un objectif se change dans sa case
   document.getElementById('planDialog')?.addEventListener('cancel', e => e.preventDefault());
@@ -55,15 +40,18 @@ function setupUi() {
   const file = document.getElementById('importFile');
   // Menu « Partie » : un seul bouton dans la barre ; il se ferme après un choix, avec Échap ou d'un clic ailleurs
   const partieBtn = document.getElementById('partieBtn'), partieMenu = document.getElementById('partieMenu');
+  // Revue de l'interface : le menu met le jeu en pause et floute la table de jeu ; à la fermeture, la vitesse d'avant revient
+  const partieVeil = document.getElementById('partieVeil');
+  let partieSpeed = null;
   const showPartie = open => {
-    partieMenu.hidden = !open; partieBtn.setAttribute('aria-expanded', String(open));
-    if (!open) return;
-    partieMenu.style.left = 'auto'; partieMenu.style.right = '0'; // à droite du bouton ; à gauche s'il sortirait de l'écran (petit écran)
-    if (partieMenu.getBoundingClientRect().left < 4) { partieMenu.style.left = '0'; partieMenu.style.right = 'auto'; }
+    if (open === !partieMenu.hidden) return;
+    partieMenu.hidden = !open; partieVeil.hidden = !open; partieBtn.setAttribute('aria-expanded', String(open));
+    if (open) { partieSpeed = speed; setSpeed(0); }
+    else if (partieSpeed !== null) { const s = partieSpeed; partieSpeed = null; if (!document.querySelector('dialog[open]')) setSpeed(s); }
   };
   partieBtn.addEventListener('click', () => showPartie(partieMenu.hidden));
   partieMenu.addEventListener('click', e => { if (e.target.closest('button')) showPartie(false); });
-  document.addEventListener('click', e => { if (!e.target.closest('.partie')) showPartie(false); });
+  partieVeil.addEventListener('click', () => showPartie(false));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !partieMenu.hidden) showPartie(false); });
   // Importer et Nouvelle partie remplacent la partie en cours : confirmation à trois choix
   const confirmDlg = document.getElementById('confirmDialog');
@@ -124,7 +112,6 @@ function setupUi() {
     const choice = describeInput(e.target);
     if (choice) recordChoice(choice[0], choice[1]);
     if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
-    if (e.target.id === 'journalFilter') { ui.journalFilter = e.target.value; render(); return; }
     if (e.target.dataset.orderQty !== undefined) { // quantité d'une ligne du bon de commande, ramenée à ce que la case reçoit
       const p = projectById(Number(e.target.dataset.id)), l = p && orderLines(p)[Number(e.target.dataset.line)];
       if (l) {
@@ -134,7 +121,6 @@ function setupUi() {
       }
       e.target.blur(); render(); return;
     }
-    if (e.target.dataset.projFilter) { ui.projFilter = e.target.value; e.target.blur(); render(); return; }
     if (e.target.dataset.goodsFilter) { ui.goodsFilter = e.target.value; e.target.blur(); render(); return; }
     if (e.target.dataset.costPlace) { ui.costPlace = e.target.value; e.target.blur(); render(); return; }
     if ('catalogHere' in e.target.dataset) { ui.catalogHere = e.target.checked; render(); return; }

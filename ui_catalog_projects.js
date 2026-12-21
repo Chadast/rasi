@@ -262,7 +262,7 @@ function catalogHtml() {
     // L'agence de la réserve reste au catalogue même quand la case choisie ne convient pas : la fiche dit pourquoi
     return !(here && tpl.kind !== 'road' && siteError(tpl, here) && !(tpl.effect && tpl.effect.reserveAgency));
   });
-  const ministries = [...new Set(Object.keys(PROJECTS).filter(t => !PROJECTS[t].hidden).map(t => catalogMinistry(PROJECTS[t])))];
+  const ministries = [...new Set(Object.keys(PROJECTS).filter(t => !PROJECTS[t].hidden).map(t => catalogMinistry(PROJECTS[t])))].filter(m => m !== 'governor'); // revue de l'interface : les sièges (gouvernance) se lancent depuis le Gouverneur
   const groups = mode === 'cat' ? Object.entries(PROJECT_CATS) : ministries.map(m => [m, bureauName(m)]);
   let html = `<div class="form">Parcourir ${button('catalog-mode', 'par type', `data-mode="cat" class="${mode === 'cat' ? 'active' : ''}"`)} ${button('catalog-mode', 'par ministère', `data-mode="ministry" class="${mode === 'ministry' ? 'active' : ''}"`)}
     · ${button('catalog-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${groups.map(([k, l]) => button('catalog-filter', l, `data-filter="${k}" class="${filter === k ? 'active' : ''}"`)).join(' ')}
@@ -296,37 +296,50 @@ function constructionHtml() {
   const count = st => list.filter(p => st(p)).length;
   let html = `
     <div class="bureau-head">
-      <h2>Chantiers</h2><span class="sub">Toute la construction du territoire. Coûts et suivi restent au ministère porteur ; les Travaux publics sont maître d’œuvre.</span>
+      <h2>Chantiers</h2><span class="sub">Le tableau de bord de la construction du pays.</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">`;
-  html += kpis([
-    ['En cours', fmt(count(p => p.status === 'active' && p.working))],
-    ['Arrêtés', fmt(count(p => p.status === 'active' && !p.working && !p.hold)), count(p => p.status === 'active' && !p.working && !p.hold) ? 'neg' : ''],
-    ['Suspendus : fonds', fmt(count(p => p.status === 'active' && p.hold)), count(p => p.status === 'active' && p.hold) ? 'neg' : ''],
-    ['En file d’attente', fmt(count(p => p.status === 'queued'))],
-    ['En préparation', fmt(count(p => p.status === 'draft'))],
-    ['Prévus au programme', fmt(count(p => p.status === 'planned'))],
-    ['Achevés', fmt(count(p => p.status === 'done'))],
-    ['Ouvriers N sur chantier', `${fmtP(used.N || 0)} / ${fmtP(corpsSize('N'))} du corps`],
-    ['Ouvriers Q sur chantier', `${fmtP(used.Q || 0)} / ${fmtP(corpsSize('Q'))} du corps`],
-    ['Personnel de chantier (en capital)', fmt((a.works || 0) * WEEKS_PER_MONTH) + ' / mois'],
-    ['Productivité', fmt(efficiency('works') * 100) + ' %', efficiency('works') < 1 ? 'neg' : ''],
-  ]);
+  // Revue de l'interface (écran « Chantiers, résumé ») : deux colonnes comme un cahier ; à gauche les chantiers par état, en vertical,
+  // avec entre parenthèses ceux du programme de l'année et ceux lancés hors programme ; à droite le personnel
+  const open = list.filter(p => p.status !== 'done');
+  const inProg = p => !!(p.planYear || p.carriedTo);
+  const line = (label, xs, cls = '') => {
+    const n = xs.length, pr = xs.filter(inProg).length, sp = n && pr && pr < n ? ` <small>(${fmt(pr)} au programme, ${fmt(n - pr)} hors programme)</small>` : n && pr === n ? ' <small>(tous au programme)</small>' : '';
+    return `<div class="cahier-row"><span>${label}</span><b class="${n ? cls : ''}">${fmt(n)}</b>${sp}</div>`;
+  };
+  const sl0 = worksSlots();
+  html += `<div class="cahier"><div class="cahier-col"><h4>Les chantiers</h4>`
+    + line('Chantiers en tout', open)
+    + line('En préparation', open.filter(p => p.status === 'draft'))
+    + line('Prévus pour l’an prochain', open.filter(p => p.status === 'planned'))
+    + line('En attente', open.filter(p => p.status === 'queued'))
+    + line('En cours', open.filter(p => p.status === 'active' && p.working && !p.hold))
+    + line('Arrêtés', open.filter(p => p.status === 'active' && !p.working && !p.hold), 'neg')
+    + line('Impayés', open.filter(p => p.status === 'active' && p.hold), 'neg')
+    + `<p class="cahier-foot">${fmt(count(p => p.status === 'done'))} chantiers achevés depuis la fondation.</p></div>`
+    + `<div class="cahier-col"><h4>Le personnel</h4>`
+    + `<div class="cahier-row"><span>Ouvriers N sur chantier</span><b>${fmtP(used.N || 0)}</b> <small>sur ${fmtP(corpsSize('N'))} du corps</small></div>`
+    + `<div class="cahier-row"><span>Ouvriers Q sur chantier</span><b>${fmtP(used.Q || 0)}</b> <small>sur ${fmtP(corpsSize('Q'))} du corps</small></div>`
+    + `<div class="cahier-row"><span>Techniciens</span><b>${fmt(sl0.techs)}</b> <small>chantiers menés en même temps</small></div>`
+    + `<div class="cahier-row"><span>Places de chantier</span><b>${fmt(sl0.n)}</b> <small>la plus basse des limites : techniciens, budget, équipes</small></div>`
+    + `<div class="cahier-row"><span>Productivité</span><b class="${efficiency('works') < 1 ? 'neg' : ''}">${fmt(Math.round(efficiency('works') * 100))} %</b></div>`
+    + '</div></div>';
 
   // Une seule liste des chantiers publics : la file des Travaux publics (rang, raison de l'attente, priorité) et ceux en préparation
   html += '<h3>Projets</h3>';
   const order = worksOrder(), sl = worksSlots(), running = order.filter(p => p.status === 'active').length;
+  // Revue de l'interface : la capacité en une ligne, sans filtre ; un lien venu d'un ministère peut encore filtrer la liste
   const flt = ui.projFilter || '';
-  html += `<p>File des Travaux publics : <b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small>. `
-    + `Afficher <select data-proj-filter="1">${projFilterOptions(list).map(([v, l]) => `<option value="${v}" ${v === flt ? 'selected' : ''}>${l}</option>`).join('')}</select></p>`;
+  const fl = flt ? (projFilterOptions(list).find(([v]) => v === flt) || [])[1] : '';
+  html += `<p>En cours : <b>${fmt(running)}</b> / ${fmt(sl.n)}${fl ? ` · <small>seulement ${fl}</small> ${button('proj-unfilter', 'tout afficher', 'class="small"')}` : ''}</p>`;
   // Les chantiers prévus au programme de l'année qui vient (objectifs annuels) suivent la file, dans l'ordre du programme
   const plannedList = (planOf(planYearNow() + 1) || planOf(planYearNow()) || { order: [] }).order.map(projectById).filter(p => p && p.status === 'planned' && list.includes(p));
   const live = [...order, ...plannedList, ...list.filter(p => p.status === 'draft' || (p.status === 'planned' && !plannedList.includes(p)) || (p.status === 'active' && !order.includes(p)))].filter(p => projMatch(p, flt));
   const doneList = list.filter(p => p.status === 'done');
   if (!live.length) html += note(flt ? 'Aucun projet en cours pour ce choix.' : 'Aucun projet en cours. Choisissez-en un dans « Lancer un projet ».');
   else {
-    html += '<table class="grid"><tr><th>Rang</th><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th><th></th></tr>';
+    html += '<table class="grid" data-limit="12"><tr><th>Rang</th><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th><th></th></tr>';
     let wait = 0;
     for (const p of live) {
       const i = order.indexOf(p);
@@ -337,7 +350,7 @@ function constructionHtml() {
         : p.status === 'planned' ? `<br><small>entre dans la file le 1er janvier ${p.planYear}${plannedList.includes(p) ? `, n° ${fmt(plannedList.indexOf(p) + 1)} du programme` : ''}</small>` : '';
       const off = p.offProgram && p.status !== 'done' ? ' <span class="stamp amber">Hors programme</span>' : '';
       html += `<tr><td>${i >= 0 ? fmt(i + 1) : '—'}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${ownerName(p)}</td><td>${where}</td>`
-        + `<td>${statusText(p)}${off}${block}${why}</td><td>${p.status === 'draft' || p.status === 'planned' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : ''}</td>`
+        + `<td>${block ? block.trim() : statusText(p)}${off}${why}</td><td>${p.status === 'draft' || p.status === 'planned' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : ''}</td>`
         + `<td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td>`
         + `<td>${i >= 0 ? `${button('prio-up', '↑', `data-id="${p.id}" title="Monter d’un rang (Maj + clic ou Ctrl + clic : en tête de file)"${i === 0 ? 'disabled' : ''}`)} ${button('prio-down', '↓', `data-id="${p.id}" title="Descendre" ${i === order.length - 1 ? 'disabled' : ''}`)}` : ''}</td></tr>`;
     }
@@ -347,7 +360,6 @@ function constructionHtml() {
   html += privateProjectsHtml();
 
   html += '<h3>Lancer un projet</h3>' + catalogHtml();
-  html += journalHtml();
   return html + '</div>';
 }
 
@@ -372,28 +384,38 @@ function privateProjectsHtml() {
   const L = topProjects().filter(p => p.private), S = privateStats();
   const live = L.filter(p => p.status === 'active'), done = L.filter(p => p.status === 'done').sort((a, b) => b.endDay - a.endDay);
   const owner = p => (firmById(p.firmId) || {}).name || ownerName(p); // la société propriétaire
-  let html = `<h3>Chantiers privés</h3><p><b>${fmt(S.started)}</b> lancés depuis le début · <b>${fmt(live.length)}</b> en cours · <b>${fmt(S.done)}</b> achevés</p>`;
-  if (live.length) html += '<table class="grid"><tr><th>Propriétaire</th><th>Objet</th><th>Lieu</th><th>Ouvriers embauchés</th><th>Avancement</th><th>État</th><th>ETA</th></tr>'
-    + live.map(p => `<tr><td>${owner(p)}</td><td>${p.name.replace(/ \(privé\)$/, '')}</td><td>${cellName(p)}</td><td>${Object.entries(p.workers).filter(([, n]) => n > 0).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ') || '—'}</td>`
-      + `<td>${bar(p.progress)}</td><td>${p.working ? 'en cours' : 'arrêté'}${!p.working && p.blockers[0] ? ' ' + blockStamp(p.blockers) : ''}</td><td>${etaText(p)}</td></tr>`).join('') + '</table>';
+  const obj = p => p.name.replace(/ \(privé\)$/, '');
+  // Revue de l'interface : le récapitulatif d'abord (qui travaille, ce qui est engagé sur 3 mois, la tendance, ce qui freine)
+  const from = state.day - 91, before = state.day - 182;
+  const recent = L.filter(p => (p.startDay ?? Infinity) >= from), prev = L.filter(p => p.startDay !== null && p.startDay >= before && p.startDay < from);
+  const amount = xs => xs.reduce((t, p) => t + projectPlan(p).total, 0);
+  const a3 = amount(recent), a0 = amount(prev);
+  const workers = live.reduce((t, p) => t + Object.values(p.workers || {}).reduce((u, n) => u + n, 0), 0);
+  const stops = {};
+  for (const p of live) if (!p.working && p.blockers[0]) { const w = blockStamp(p.blockers).replace(/<[^>]+>/g, ''); stops[w] = (stops[w] || 0) + 1; }
+  const neck = Object.entries(stops).sort((x, y) => y[1] - x[1])[0];
+  const trend = !a0 && !a3 ? 'aucun chantier lancé depuis six mois' : !a0 ? 'en hausse : rien les trois mois d’avant' : a3 > a0 * 1.1 ? `en hausse (${fmt(a0)} les trois mois d’avant)` : a3 < a0 * 0.9 ? `en baisse (${fmt(a0)} les trois mois d’avant)` : `stable (${fmt(a0)} les trois mois d’avant)`;
+  let html = `<h3>Chantiers privés</h3><div class="cahier"><div class="cahier-col"><h4>Les trois derniers mois</h4>`
+    + `<div class="cahier-row"><span>Ouvriers sur les chantiers privés</span><b>${fmtP(workers)}</b></div>`
+    + `<div class="cahier-row"><span>Chantiers lancés</span><b>${fmt(recent.length)}</b> <small>pour ${fmt(a3)} engagés</small></div>`
+    + `<div class="cahier-row"><span>Tendance</span><b>${trend}</b></div>`
+    + `<div class="cahier-row"><span>Ce qui freine le plus</span><b>${neck ? `${neck[0]} (${fmt(neck[1])} chantier${neck[1] > 1 ? 's' : ''})` : 'rien en ce moment'}</b></div>`
+    + `<p class="cahier-foot">${fmt(S.started)} lancés depuis la fondation · ${fmt(live.length)} en cours · ${fmt(S.done)} achevés.</p></div>`;
+  // Les cinq derniers achevés, et la répartition des efforts par secteur, par case ou par propriétaire
+  const by = ui.privBy || 'cat';
+  const key = p => by === 'cell' ? cellName(p) : by === 'owner' ? owner(p) : (PROJECT_CATS[(PROJECTS[p.type] || {}).cat] || 'autre');
+  const parts = {};
+  for (const p of L) { const k = key(p); parts[k] = (parts[k] || 0) + projectPlan(p).total; }
+  const tot = Object.values(parts).reduce((t, v) => t + v, 0) || 1;
+  html += `<div class="cahier-col"><h4>Les cinq derniers achevés</h4>`
+    + (done.length ? done.slice(0, 5).map(p => `<div class="cahier-row"><span>${shortDate(p.endDay)}</span><b>${obj(p)}</b> <small>${cellName(p)} · ${owner(p)}</small></div>`).join('') : '<p class="muted">Aucun encore.</p>')
+    + `<h4 style="margin-top:12px">Où vont les efforts <span class="muted" style="font-size:13px;text-transform:none;letter-spacing:0">par ${button('priv-by', 'secteur', `data-by="cat" class="small${by === 'cat' ? ' active' : ''}"`)} ${button('priv-by', 'case', `data-by="cell" class="small${by === 'cell' ? ' active' : ''}"`)} ${button('priv-by', 'propriétaire', `data-by="owner" class="small${by === 'owner' ? ' active' : ''}"`)}</span></h4>`
+    + (L.length ? Object.entries(parts).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, v]) => `<div class="cahier-row"><span>${esc(String(k))}</span><b>${fmt(v / tot * 100)} %</b> <small>${fmt(v)}</small></div>`).join('') : '<p class="muted">Aucun chantier privé encore.</p>')
+    + '</div></div>';
+  html += '<h4>En cours</h4>';
+  if (live.length) html += '<table class="grid"><tr><th>Propriétaire</th><th>Objet</th><th>Lieu</th><th>Ouvriers</th><th>Avancement</th><th>État</th><th>ETA</th></tr>'
+    + live.map(p => `<tr><td>${owner(p)}</td><td>${obj(p)}</td><td>${cellName(p)}</td><td>${Object.entries(p.workers).filter(([, n]) => n > 0).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ') || '—'}</td>`
+      + `<td>${bar(p.progress)}</td><td>${p.working ? 'en cours' : p.blockers[0] ? blockStamp(p.blockers) : 'arrêté'}</td><td>${etaText(p)}</td></tr>`).join('') + '</table>';
   else html += note('Aucun chantier privé en cours.');
-  if (done.length) html += '<table class="grid"><tr><th>Achevé le</th><th>Propriétaire</th><th>Objet</th><th>Lieu</th><th>Coût</th></tr>'
-    + done.map(p => `<tr><td>${shortDate(p.endDay)}</td><td>${owner(p)}</td><td>${p.name.replace(/ \(privé\)$/, '')}</td><td>${cellName(p)}</td><td>${fmt(p.spent)}</td></tr>`).join('') + '</table>';
-  return html + note('Chantiers privés : les sociétés privées bâtissent et agrandissent leurs sites elles-mêmes, avec le même déroulement qu’un chantier public (ouvriers, matériaux, avancement). Elles embauchent parmi les actifs libres, jamais dans le corps des Travaux publics, paient elles-mêmes salaires et matériaux, et ne passent ni par la file, ni par le plafond annuel, ni par l’arrêt des chantiers publics quand le Trésor est vide : elles peuvent donc agrandir leur capacité avant l’État. Les Travaux publics ne les suivent pas ; cette liste est en lecture seule.');
-}
-// Journal des chantiers : tous les événements datés, filtrables par projet (les segments comptent pour leur piste)
-function journalHtml() {
-  const tops = topProjects().filter(p => p.status !== 'draft' && !p.private);
-  if (!tops.length) return '';
-  const owner = p => p.type === 'segment' ? projectById(p.parent) : p;
-  const entries = [];
-  for (const p of state.projects) {
-    const o = owner(p);
-    if (!o || o.status === 'draft' || o.private || (ui.journalFilter && String(o.id) !== ui.journalFilter)) continue;
-    for (const e of p.history) entries.push({ day: e.day, name: p.type === 'segment' ? `${o.name}, segment ${p.index + 1}` : p.name, msg: e.msg });
-  }
-  entries.sort((a, b) => b.day - a.day);
-  let html = `<h3>Journal des chantiers</h3><div class="form"><select id="journalFilter"><option value="">Tous les projets</option>${tops.map(p => `<option value="${p.id}" ${String(p.id) === ui.journalFilter ? 'selected' : ''}>${p.name}</option>`).join('')}</select></div>`;
-  html += entries.length ? '<ul class="journal">' + entries.slice(0, 60).map(e => `<li><span>${shortDate(e.day)}</span> <b>${e.name}</b> : ${e.msg}</li>`).join('') + '</ul>' : note('Rien encore.');
   return html;
 }

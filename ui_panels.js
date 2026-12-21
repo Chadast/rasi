@@ -27,7 +27,8 @@ function renderHud() {
   setHud('autonomy', autonomyText(m), m < 6 ? 'neg' : m < 12 ? '' : 'pos');
   const n = parapheurCount();
   const btn = setHud('parapheurBtn', `Parapheur · ${fmt(n)} pièce${n > 1 ? 's' : ''}`);
-  if (btn.hidden !== !n) btn.hidden = !n;
+  btn.classList.toggle('off', !n); // la place du bouton reste réservée : la barre du haut ne bouge pas quand une pièce arrive
+  if (btn.hidden) btn.hidden = false;
 }
 
 function formatTravel(days) {
@@ -314,7 +315,7 @@ function cellHtml(c) {
 }
 
 // ---------- Volet du bas : bureaux et fiches de projet ----------
-const ui = { bureau: null, tab: 0, project: null, spGood: 'tools', spQty: 10, journalFilter: '',
+const ui = { bureau: null, tab: 0, project: null, spGood: 'tools', spQty: 10,
   mission: { country: 'far', kind: 'sell', good: 'palmOil', monthly: 5, price: 0, factor: 0.9 } }; // mandat de la prochaine mission
 let drawerWasOpen = false;
 
@@ -426,10 +427,11 @@ function listLimits(el, scope) {
   ui.listPage = ui.listPage || {};
   [...el.querySelectorAll('table.grid:not(.fold), ul.list, ul.journal')].forEach((t, i) => { // une liste repliable reste courte d'elle-même
     const rows = (t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children]).filter(r => !r.hidden);
-    if (rows.length <= LIST_LIMIT) return;
-    const key = scope + '|' + i, pages = Math.ceil(rows.length / LIST_LIMIT);
+    const lim = Number(t.dataset.limit) || LIST_LIMIT; // une liste peut demander plus de lignes (data-limit)
+    if (rows.length <= lim) return;
+    const key = scope + '|' + i, pages = Math.ceil(rows.length / lim);
     const pg = Math.min(pages - 1, ui.listPage[key] || 0);
-    rows.forEach((r, j) => { r.hidden = Math.floor(j / LIST_LIMIT) !== pg; });
+    rows.forEach((r, j) => { r.hidden = Math.floor(j / lim) !== pg; });
     t.insertAdjacentHTML('afterend', `<div class="pager">${button('list-page', '‹', `data-key="${key}" data-page="${pg - 1}" ${pg ? '' : 'disabled'}`)} page ${fmt(pg + 1)} sur ${fmt(pages)} · ${fmt(rows.length)} lignes ${button('list-page', '›', `data-key="${key}" data-page="${pg + 1}" ${pg < pages - 1 ? '' : 'disabled'}`)}</div>`);
   });
 }

@@ -447,6 +447,14 @@ const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, h
    grantInstalments: 6, askRefusedDays: 183, serviceYearMonths: 12, // lot BV4-11 : dotation d'un bourg versée en six fois ; délai avant une nouvelle demande refusée ; mois de fonctionnement des services reçus de l'État
   // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa
   syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };
+// Revue de l'interface (fenêtre du district) : les noms que propose le secrétaire, chacun avec son sens et sa langue (jamais togolais)
+const DISTRICT_NAMES = [
+  ['Amani', 'swahili', 'la paix'], ['Umoja', 'swahili', 'l’unité'], ['Tumaini', 'swahili', 'l’espoir'], ['Baraka', 'swahili', 'la bénédiction'],
+  ['Kesho', 'swahili', 'demain'], ['Njia', 'swahili', 'le chemin'], ['Nguzo', 'swahili', 'le pilier'], ['Jàmm', 'wolof', 'la paix'],
+  ['Teranga', 'wolof', 'l’hospitalité'], ['Ndimbal', 'wolof', 'l’entraide'], ['Alafia', 'yoruba', 'la paix et la santé'], ['Ireti', 'yoruba', 'l’espérance'],
+  ['Ayo', 'yoruba', 'la joie'], ['Ola', 'yoruba', 'l’honneur'], ['Ubuntu', 'xhosa', 'l’humanité partagée'], ['Ithemba', 'xhosa', 'l’espoir'],
+  ['Ilanga', 'xhosa', 'le soleil'], ['Imbewu', 'xhosa', 'la semence'], ['Hakkille', 'peul', 'le bon sens'],
+];
 // Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)
 // Installation de l'administration exigée par la commission : un siège de ministère tous les 3 mois (mois depuis le débarquement)
 // v3 : les bâtiments du noyau (Résidence, Hôtel des finances, Préfecture en dur) sont attendus au 6e mois ; un siège est

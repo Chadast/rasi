@@ -85,6 +85,8 @@ function onAction(btn, ev) {
     case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
     case 'plan-ok': { const err = validatePlanning(); document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au Journal officiel'); break; }
     case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
+    case 'priv-by': ui.privBy = btn.dataset.by; break; // chantiers privés : la répartition par secteur, case ou propriétaire
+    case 'proj-unfilter': ui.projFilter = ''; break;
     case 'catalog-filter': ui.catalogFilter = btn.dataset.filter; break;
     case 'research-filter': ui.researchFilter = btn.dataset.filter; break;
     case 'card-open': ui.cardOpen = btn.dataset.card; break;
