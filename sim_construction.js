@@ -799,7 +799,7 @@ function completeProject(p) {
     if (p.warehouseOwner && !d.owner) d.owner = p.warehouseOwner; // l'entrepôt bâti par une centrale de ville est le sien
     assignWarehouseOwner(d); // lot V4E
     const others = warehouses().filter(w => w !== d && w.x === d.x && w.y === d.y).length;
-    if (d.id !== state.port.depotId) d.name = `Entrepôt ${cellName(d)}${others ? ' ' + (others + 1) : ''}`;
+    if (d.id !== state.port.depotId) d.name = `Entrepôt ${dePlace(cellAt(d.x, d.y))}${others ? ' ' + (others + 1) : ''}`;
     d.capacity = d.capacity || WAREHOUSE.capacityT;
     if (tpl.effect.riverPort) { d.riverPort = true; d.name = `Port fluvial ${cellName(d)}`; riverCompany(); addLog(`${d.name} ouvert : les chalands de la ${RIVER.name} y chargent.`); }
     // Une première flotte, prise au port s'il en a assez ; le reste s'affecte ou s'achète au Commerce

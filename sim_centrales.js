@@ -57,7 +57,7 @@ function foundStartWarehouses() {
     for (let i = 0; i < 20 && !c; i++) { const x = planCell('warehouse', taken, cellOf(port)); if (!x) break; taken.add('warehouse:' + x.x + ':' + x.y); if (!depotAt(x)) c = x; }
     if (!c) continue;
     const n = state.depots.filter(w => w.warehouse && w.x === c.x && w.y === c.y).length;
-    state.depots.push({ id: state.nextId++, name: `Entrepôt ${cellName(c)}${n ? ' ' + (n + 1) : ''}`, x: c.x, y: c.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0, owner: o });
+    state.depots.push({ id: state.nextId++, name: `Entrepôt ${dePlace(c)}${n ? ' ' + (n + 1) : ''}`, x: c.x, y: c.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0, owner: o });
     made.push(o);
   }
   return made;
@@ -300,7 +300,7 @@ function villeDepotFor(m) {
   const c = marketCell(m), here = villeWarehouses().find(d => d.x === c.x && d.y === c.y);
   if (here) return here;
   if (!villeWarehouses().length && state.depots.length && (isCapital(c) || !Object.values(state.markets).some(k => isCapital(marketCell(k))))) { // la première ville : l'entrepôt de la base arrière
-    const n = state.depots.filter(w => w.warehouse && w.x === c.x && w.y === c.y).length, d = { id: state.nextId++, name: `Entrepôt ${cellName(c)}${n ? ' ' + (n + 1) : ''}`, x: c.x, y: c.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, level: WAREHOUSE_EXPAND.maxLevel, carts: 0, owner: 'ville' }; // l'entrepôt de la base arrière : bâti à 10 niveaux
+    const n = state.depots.filter(w => w.warehouse && w.x === c.x && w.y === c.y).length, d = { id: state.nextId++, name: `Entrepôt ${dePlace(c)}${n ? ' ' + (n + 1) : ''}`, x: c.x, y: c.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, level: WAREHOUSE_EXPAND.maxLevel, carts: 0, owner: 'ville' }; // l'entrepôt de la base arrière : bâti à 10 niveaux
     state.depots.push(d);
     return d;
   }

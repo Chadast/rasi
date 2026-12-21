@@ -66,7 +66,7 @@ function renderHoverInfo() {
   }
   const c = hover;
   if (!c) { el.textContent = 'Survolez une case pour la décrire ; cliquez pour ouvrir son rapport.'; return; }
-  let t = `${cellName(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}${c.palm ? ', palmiers' : ''}`;
+  let t = `${placeLabel(c)} · ${TERRAINS[c.terrain].name}${c.forest ? ', boisé' : ''}${c.palm ? ', palmiers' : ''}`;
   if (isLandCell(c)) t += ` · ${fmt(c.alt)} m · ${formatTravel(travelDays(cellOf(portDepot()), c))} du port`;
   if (c.pop) t += ` · ${fmtP(c.pop)} hab.${c.hamlet ? ' (hameau)' : ''}`;
   const town = townAt(c);
@@ -264,7 +264,7 @@ function cellDepositHtml(c) {
 // Ce qui s'est passé sur une case : le journal qui la nomme, et l'historique de ses chantiers
 function cellJournal(c) {
   const name = cellName(c);
-  const re = new RegExp(`(^|[^A-Z0-9])${name}([^0-9]|$)`);
+  const re = new RegExp(`(^|[^A-Z0-9])${name}([^0-9]|$)${c.place ? `|${c.place.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` : ''}`);
   const list = state.log.filter(e => re.test(e.msg)).map(e => ({ day: e.day, msg: e.msg }));
   for (const p of state.projects.filter(p => p.x === c.x && p.y === c.y)) for (const e of p.history) list.push({ day: e.day, msg: `${p.name} : ${e.msg}` });
   return list.sort((a, b) => b.day - a.day).slice(0, 30);

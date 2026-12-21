@@ -395,6 +395,22 @@ function migrateParcsCharrettes() {
   state.cartParks = state.cartParks || [];
   addLog('Le parc à charrettes devient un bâtiment : la Société des charrettes le fera bâtir à l’entrepôt qui manque de charrettes ; les charrettes déjà en dressage le finissent.');
 }
+// Revue de l'interface : les noms de lieux. Les cases habitées ou bâties reçoivent leur nom ; « Entrepôt G17 2 » devient « Entrepôt de Kilo 2 »
+// et « Pêcherie privée F17 » devient « Pêcherie privée de Saba ». Le journal garde les anciens noms.
+function migrateNomsDeLieux() {
+  namePlaces();
+  const code = (x, y) => cellName({ x, y });
+  let n = 0;
+  for (const d of state.depots || []) {
+    const m = /^Entrepôt ([A-T]\d+)( \d+)?$/.exec(d.name || '');
+    if (m && m[1] === code(d.x, d.y)) { d.name = `Entrepôt ${dePlace(cellAt(d.x, d.y))}${m[2] || ''}`; n++; }
+  }
+  for (const x of state.firms || []) {
+    const f = (state.facilities || []).find(y => y.id === x.facilityId || y.firm === x.id), m = / privée ([A-T]\d+)( \(reprise\))?$/.exec(x.name || '');
+    if (f && m && m[1] === code(f.x, f.y)) { x.name = x.name.replace(/ privée [A-T]\d+/, ` privée ${dePlace(cellAt(f.x, f.y))}`); n++; }
+  }
+  addLog(`Les cases habitées ou bâties reçoivent un nom de lieu${n ? ` ; ${fmt(n)} entrepôts et sociétés prennent le nom du leur` : ''}.`);
+}
 function migrateNomsAteliers() {
   for (const a of state.ateliers || []) { const F = ATELIERS.founders.find(x => x.id === a.id); if (!F || a.name === F.name) continue; const old = a.name; a.name = F.name; const z = (state.centrales && state.centrales.sites || []).find(s => s.atelier === a.id); if (z) z.name = F.name; addLog(`${old} prend le nom de ${F.name}.`); }
 }
@@ -497,7 +513,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 76; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 77; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -595,6 +611,7 @@ function applyState(s) {
   if (fromVersion < 74) migrateAchatsSociteCharrettes(); // la Société des charrettes achète elle-même ses carrosses et ses bœufs // les Ateliers prennent le mot « atelier » dans la langue de leur fondateur
   if (fromVersion < 76) addLog('Les compagnies de transport achètent elles-mêmes leurs fournitures (vivres des bœufs, charbon, entretien de la voie, planches des chalands) ; locomotives, wagons et chalands importés viennent par navire.');
   if (fromVersion < 75) { state.snt && (state.snt.walking = state.snt.walking || []); state.sntWants = {}; addLog('Les charrettes vont à pied : du parc à leur entrepôt, et d’un entrepôt à l’autre ; la Société dresse au parc le plus proche ; un Atelier peut bâtir un parc pour lui vendre des charrettes dressées.'); }
+  if (fromVersion < 77) migrateNomsDeLieux(); // les cases habitées ou bâties reçoivent un nom de lieu ; entrepôts et sociétés le prennent
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation
   if (fromVersion < 61) migrateChantiersAutonomesV4A1b(); // lot V4A-1b-chantiers (refait) : les chantiers achètent eux-mêmes à la bourse
   applyStandards(); // lot V4I-1 : la fiche des bâtiments de la partie chargée (recherches du standard)

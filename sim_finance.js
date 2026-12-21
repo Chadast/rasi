@@ -858,7 +858,7 @@ function ensureMoneyState() {
   const restoreWarehouse = (d, p) => {
     p.whRestored = true;
     const n = warehouses().filter(w => w.x === d.x && w.y === d.y && !isPortDepot(w)).length;
-    state.depots.push({ id: state.nextId++, name: `Entrepôt ${cellName(d)}${n ? ' ' + (n + 1) : ''}`, x: d.x, y: d.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0 });
+    state.depots.push({ id: state.nextId++, name: `Entrepôt ${dePlace(cellAt(d.x, d.y))}${n ? ' ' + (n + 1) : ''}`, x: d.x, y: d.y, stock: {}, warehouse: true, reserve: {}, capacity: WAREHOUSE.capacityT, carts: 0 });
   };
   const whProjects = d => state.projects.filter(x => x.status === 'done' && !x.whRestored && x.depotId === d.id && ((PROJECTS[x.type] || {}).effect || {}).warehouse);
   for (const P of allPorts()) {

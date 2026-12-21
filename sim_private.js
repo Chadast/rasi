@@ -191,7 +191,7 @@ function processPrivateFinanceQueue() {
         const total = projectPlan(p).total + cash;
         if (overRelease(total)) { state.projects = state.projects.filter(x => x !== p); deferred = true; }
         else if (state.debt.reserve - total >= floor) {
-          const firm = newFirm(q.type, `${def.name} privée ${cellName(site)}`, total, total);
+          const firm = newFirm(q.type, `${def.name} privée ${dePlace(cellAt(site.x, site.y))}`, total, total);
           state.debt.reserve -= total; state.firms.push(firm); spend(total);
           p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
           const err = launchProject(p);
@@ -241,7 +241,7 @@ function processPrivateFinanceQueue() {
         if (overRelease(cash)) deferred = true;
         else if (state.debt.reserve - cash >= floor) {
           state.debt.reserve -= cash; spend(cash); // le prix va aux créanciers (l'épargne) : seul le fonds de roulement sort vraiment de la réserve
-          const firm = newFirm(f.type, `${def.name} privée ${cellName(f)} (reprise)`, cash, price + cash, { commissionedDay: state.day, loanStartDay: state.day, facilityId: f.id });
+          const firm = newFirm(f.type, `${def.name} privée ${dePlace(cellAt(f.x, f.y))} (reprise)`, cash, price + cash, { commissionedDay: state.day, loanStartDay: state.day, facilityId: f.id });
           const name = f.ruin.firmName;
           state.firms.push(firm); f.ruin = null; f.firm = firm.id; f.wanted = { ...def.start };
           result = 'funded'; q.amount = price + cash; reason = `friche reprise (${fmt(price)} aux créanciers) et fonds de roulement versé (${fmt(cash)})`;

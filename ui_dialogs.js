@@ -432,7 +432,7 @@ function renderCellView() {
   const log = cellJournal(c);
   const sec = (title, body) => `<section><h3>${title}</h3>${body}</section>`;
   const land = isLandCell(c);
-  el.innerHTML = `<div class="cv-card"><div class="cv-head"><b>Case ${cellName(c)}</b> <small>${TERRAINS[c.terrain].name}${c.forest ? ', boisée' : ''}${c.palm ? ', palmiers' : ''} · ${fmt(c.alt)} m · ${fmtP(c.pop)} habitants · couverture ${fmt(c.coverage * 100)} %</small>${button('close-cell', '✕', 'class="close" title="Fermer (Échap)"')}</div>`
+  el.innerHTML = `<div class="cv-card"><div class="cv-head"><b>${c.place ? `${esc(c.place)} · case ${cellName(c)}` : `Case ${cellName(c)}`}</b> <small>${TERRAINS[c.terrain].name}${c.forest ? ', boisée' : ''}${c.palm ? ', palmiers' : ''} · ${fmt(c.alt)} m · ${fmtP(c.pop)} habitants · couverture ${fmt(c.coverage * 100)} %</small>${button('close-cell', '✕', 'class="close" title="Fermer (Échap)"')}</div>`
     + `<div class="cv-body">${svg}<ul class="list">${list || '<li><small>Aucun élément.</small></li>'}</ul></div>`
     + `<div class="cv-sections">${sec('Production', cellProductionHtml(c))}${land ? sec('Gisements et prospection', cellDepositHtml(c)) : ''}`
     + `${land ? sec('Surface, forêt et côte', spaceHtml(c).replace('<h3>Espace</h3>', '')) : ''}${sec('Informations', cellHtml(c))}`

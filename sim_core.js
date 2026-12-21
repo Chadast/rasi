@@ -19,6 +19,26 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<':
 const fmtP = n => fmt(Math.round(n));
 const fmtSigned = n => (fmt(Math.abs(n)) === '0' ? '' : n > 0 ? '+' : '−') + fmt(Math.abs(n));
 const cellName = c => 'ABCDEFGHIJKLMNOPQRST'[c.x] + (c.y + 1);
+// Revue de l'interface : une case reçoit un nom de lieu à sa première installation (premiers habitants ou premier bâtiment), et le garde.
+// Syllabes des districts (inspiration yoruba, swahili…, jamais togolaise) ; un nom n'est porté que par une case.
+function placeName(c) {
+  if (!c) return '';
+  if (c.place) return c.place;
+  const S = DISTRICT.syllables, used = new Set(state.cells.map(x => x.place).filter(Boolean));
+  const r = makeRng(state.seed * 4099 + c.x * 131 + c.y * 7 + 17), pick = a => a[Math.floor(r() * a.length)];
+  let n = '';
+  for (let i = 0; i < 60 && (!n || used.has(n)); i++) n = pick(S.start) + pick(S.end);
+  for (let i = 2; used.has(n); i++) n = pick(S.start) + pick(S.end) + ' ' + ['', '', 'II', 'III', 'IV', 'V'][Math.min(i, 5)];
+  return (c.place = n);
+}
+const dePlace = c => { const n = placeName(c); return /^[AEIOUÉÈÊ]/.test(n) ? `d’${n}` : `de ${n}`; }; // « de Kilo », « d’Oyora »
+const placeLabel = c => c && c.place ? `${c.place} (${cellName(c)})` : c ? cellName(c) : '';      // « Kilo (G17) », ou le code seul
+// Chaque semaine : les cases où quelqu'un s'est installé reçoivent leur nom
+function namePlaces() {
+  const at = new Set();
+  for (const o of [...(state.facilities || []), ...(state.depots || []), ...(state.offices || []), ...(state.towns || [])]) if (o && o.x !== undefined) at.add(o.x + ',' + o.y);
+  for (const c of state.cells) if (!c.place && isLandCell(c) && (c.pop > 0 || at.has(c.x + ',' + c.y))) placeName(c);
+}
 const cellAt = (x, y) => (inMap(x, y) ? state.cells[idx(x, y)] : null);
 const isLandCell = c => c && c.terrain !== 'sea';
 
@@ -107,6 +127,7 @@ function tick() {
   state.snd.week = { sales: 0, cogs: 0, purchases: 0 };
   // Chaque étape est suivie par l'audit de la monnaie : un écart dit où l'argent apparaît ou disparaît
   const steps = [
+    ['namePlaces', namePlaces],           //    les cases habitées ou bâties reçoivent leur nom de lieu
     ['foundingWeek', foundingWeek],       //    fondation de l'État : ministères fondés à leur date, cérémonies
     ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
     ['updateDistricts', updateDistricts], //    districts : un bourg de 1 000 habitants prend les cases autour de lui
