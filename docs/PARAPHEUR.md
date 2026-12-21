@@ -77,3 +77,71 @@ L'auteur trouve que, faite ainsi, « ça remplit tout ».
 - Les **niveaux de délégation** (ce que le ministre décide seul, ce qui remonte) : toute une conception à faire.
 - Quelles informations de chaque ministère mènent au parapheur ; les **parapheurs des questions transversales**.
 - Le **ministère de la Communication** : le Journal officiel et le journal du pays.
+
+## Refonte des 20 et 21 décembre 2026 (remplace ce qui précède)
+
+Décisions prises avec l'auteur les 20 et 21 décembre 2026, avant tout code. Les maquettes validées sont dans `docs/maquettes/parapheur/` (images 1440 × 900). Rien de ce document n'est encore codé, sauf mention.
+
+### Le but
+- Rendre le jeu jouable par d'autres (version publique visée en janvier 2027). Le parapheur centralise l'espace du joueur : presque toutes ses actions s'y font. Le jeu doit « réfléchir la moitié du jeu » pour lui.
+- Hiérarchie : **parapheur** (presque toutes les actions) → **Chantiers** (bâtir ce que le parapheur ne propose pas) → **Cabinet** (informations essentielles de tous les ministères, archives des décisions majeures) → **ministère** (le détail ; on peut y lancer des chantiers).
+- Le bureau du Gouverneur devient le parapheur seul ; prospection, offres rapportées, alertes, mandat, journal officiel et archives passent au Cabinet. La bannière mécontentement et loyauté disparaît.
+
+### La page
+- Une page comme un ministère, dans le cadre du jeu (bandeau du haut, liste des ministères à gauche pour en sortir), pas un écran plein supplémentaire. Le parapheur arrête le temps tant qu'il est ouvert.
+- Les sujets sont des onglets (Alimentation, Emploi, Chantiers publics, Production, Commerce extérieur, Tutelle…), avec le nombre de pièces ; navigation pièce par pièce (◀ ▶).
+- Chaque pièce reprend le bon de commande : à gauche la carte (une lettre du ministre, « Monsieur le Gouverneur, … », en courts paragraphes, avec des lignes là où elles lisent mieux), à droite ce qu'on peut faire (une option = un bloc avec une phrase, son moment, son coût, « Retenir »), puis les Totaux et le bouton final. Pas de vide en bas : l'espace se répartit entre les sections ; les Totaux s'étirent.
+- Peu de chiffres : « c'est un jeu, pas un travail ».
+
+### Les sortes de pièces (une allure chacune)
+| Sorte | Bandeau, papier | Bouton final | Maquette |
+|---|---|---|---|
+| Dépêche urgente | carmin, carte encadrée, « à traiter avant le … » | Donner l'ordre | 01 |
+| Rapport mensuel | bleu de Prusse, papier ligné, trois grands chiffres, leviers proposés | Lu, appliquer / Lu, rien à faire | 02 |
+| Rapport de fonctionnement | vert, papier de cahier à marge rouge ; point sur 6 à 9 mois, à lire, aide à prendre en main le jeu ; pas de leviers | Lu | 03 |
+| Note de prospective | ocre, papier quadrillé, une courbe (ce qu'il faudra / ce qu'on peut fournir), date limite encadrée, voies possibles | Engager | 04 |
+| Budget | noir : demande budgétaire d'un ministère, session budgétaire | Accorder / Réduire / Renvoyer avec une consigne | 05, 06 |
+| Diplomatie | violet : offre entrante, mission (offre sortante), renégociation, accord commercial, réponse d'un pays | Envoyer nos conditions / Envoyer la mission / Tenter le tour suivant | 08 à 12 |
+| Tutelle | vert d'eau : rapport du Gouverneur à la Commission, chaque janvier | Remettre le rapport | 13 |
+
+### Ce qui ne va pas dans le parapheur actuel
+Pièces pas en pleine page ; neuf genres dans une seule file, sous la même forme ; pièces mal dessinées ; seulement Accepter, Reporter ou Refuser une proposition déjà écrite.
+
+### Orientations par sujet et par ministère
+- Penser par sujet : quel sujet, qui intervient, pour quelle question (ex. postes vacants : immigration, mais aussi productivité agricole ; santé : savon, eau, recrutement, formation, infrastructures).
+- La prospective suit des trajectoires : position actuelle, courbe actuelle, courbe à 3-5 ans, ce qu'on fait pour l'écart, avec des tests de résistance (ex. vivres −20 %). Consortium avec un ministère qui mène : marché du travail = Économie avec l'Intérieur ; productivité = Recherche.
+- Grande priorité publique tous les 5 ans ; les ministères alignent leurs efforts sur ce KPI.
+- Camps : un camp reste (bidonville), démonté seulement à la construction d'un bourg ; plus de pièce.
+- Chantiers : un point mensuel (Travaux publics avec un service de la statistique), pas une annonce par chantier ; dépassements de coût dedans ; le plafond face à la capacité (techniciens).
+- Alertes : elles viennent au parapheur, deviennent des notes du ministère de tutelle, disent quoi faire à court, moyen et long terme et l'étendue du danger.
+- Recommandations : trier ce qui devient rapport, prospective, ou disparaît.
+- Note trimestrielle du Cabinet : vue globale, visuelle (exécution du budget et du programme, ce qui est anormal).
+- Réglages permanents : les notes ministérielles en discutent et proposent une voie.
+- Défense : pas de parapheur propre ; elle entre dans celui du Gouverneur.
+- Entreprise publique en perte : pièce à reconstruire ; stratégie par entreprise (laisser place au privé, besoin public, fournisseur d'une industrie).
+- Offres des pays : négocier, ou donner les directives de négociation, depuis la pièce ; la pièce dit ce que le contrat pèse (ports, production, prix intérieurs) ; les ministères demandent ensuite de bâtir par des notes.
+- Licences : moteur à revoir (un seul importateur public) ; balance commerciale détaillée à ajouter au Commerce.
+
+### Le budget
+1. **1er septembre** : une demande par ministère (bilan, fonctionnement demandé, objectifs et chantiers, ce qu'il abandonne s'il reçoit moins) ; districts dans le même tableau ; échéances de la Commission d'office.
+2. **Début septembre** : note de cadrage des Finances (recettes, dette, emprunt possible, enveloppe, avis) ; **les Finances proposent tous les plafonds** (Travaux publics, recherche, réserve stratégique, entreprises publiques).
+3. **Septembre** : accorder, réduire, renvoyer avec une consigne ; réponse en 1 à 2 semaines ; compétence du ministre et loyauté.
+4. **Octobre** : conférence budgétaire (l'écran actuel des objectifs, nourri par ce qui est accordé).
+5. **Validation attendue au 1er novembre**, possible jusqu'en janvier ; tant que le budget n'est pas validé, l'ancien s'applique, et la tutelle le note.
+6. Préparation, démarrage au 1er janvier.
+- Les curseurs de budget des ministères et les modes de plafond disparaissent : le montant voté les remplace.
+
+### L'accord commercial (refait)
+Voir `docs/AUDIT_ACCORD_COMMERCIAL.md`.
+
+### Découpage prévu
+1. Squelette : page, sujets, expéditeurs, Défense fondue, camps sans pièce, alertes au parapheur, tri du bruit.
+2. Affaires courantes au gabarit d'urgence, point mensuel des chantiers.
+3. Rapports : rapports échelonnés, note du Cabinet, balance commerciale.
+4. Prospective : moteur de projection, premières notes.
+5. Entreprises publiques : lettres de mission, notes de gestion.
+6. Commerce extérieur : offres et négociation, licences de durée, accord commercial.
+7. Session budgétaire, grande priorité publique.
+
+### Au fond de la file
+Finances publiques (sections, familles de dettes, instruments du Trésor envers les sociétés publiques) ; une banque ; le rapport à la tutelle (Commission qui écrit, inspecte, tient la dotation, négocie ; mandat qui évolue vers l'autonomie) ; la loi pluriannuelle.
