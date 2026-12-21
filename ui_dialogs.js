@@ -90,7 +90,7 @@ function drawDistrictWizard() {
         + '<div class="cahier-col"><h4>Fonctionnement</h4>'
         + `<div class="compte-row"><span>Services du district pendant ${fmt(P.months)} mois, avec ${fmt((DISTRICT.serviceMargin - 1) * 100)} % de marge, moins sa caisse</span><b>${fmt(P.op)}</b></div>`
         + `<div class="compte-row total"><span>Dotation proposée</span><b>${fmt(v)}</b></div>`
-        + `<p><label>Dotation accordée<br><input id="districtGrant" type="number" min="0" max="${v}" step="1000" value="${clamp(Math.round(w.grant), 0, v)}"></label></p>`
+        + `<p><label>Dotation accordée<br><input id="districtGrant" type="number" min="0" max="${districtFirstGrantMax(d)}" step="1000" value="${clamp(Math.round(w.grant), 0, districtFirstGrantMax(d))}"></label><br><small>Au plus ${fmt(districtFirstGrantMax(d))}, ce que le Trésor peut dépenser. Au-delà de la proposition, le surplus reste dans la caisse du district.</small></p>`
         + '<h4>Calendrier</h4>'
         + '<div class="compte-row"><span>Versement</span><b>avec les paiements de la semaine</b></div>'
         + `<div class="compte-row"><span>Le fonctionnement est couvert jusqu’au</span><b>${DATE_LONG.format(dateOf(P.until))}</b></div>`
@@ -101,7 +101,7 @@ function drawDistrictWizard() {
     html += '<h4>Récapitulatif</h4><div class="cahier"><div class="cahier-col">'
       + `<div class="compte-row"><span>Nom</span><b>${esc(n.name)}</b></div>${n.sense ? `<div class="compte-row"><span>Sens</span><b>en ${n.lang}, « ${esc(n.sense)} »</b></div>` : ''}`
       + `<div class="compte-row"><span>Chef</span><b>${esc(L.name)}</b></div><div class="compte-row"><span>Territoire</span><b>${size} cases</b></div>`
-      + `<div class="compte-row total"><span>Dotation de premier établissement</span><b>${v < 1 ? 'aucune' : fmt(clamp(Math.round(w.grant), 0, v))}</b></div></div></div>`;
+      + `<div class="compte-row total"><span>Dotation de premier établissement</span><b>${v < 1 ? 'aucune' : fmt(clamp(Math.round(w.grant), 0, districtFirstGrantMax(d)))}</b></div></div></div>`;
   }
   document.getElementById('districtBody').innerHTML = html + wizNav(w.step, DISTRICT_STEPS.length - 1, 'Créer le district');
 }

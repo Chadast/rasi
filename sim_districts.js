@@ -402,6 +402,8 @@ function districtFirstGrantParts(d) {
   return { inv: Math.ceil(pr.cost), op, months, until: Math.round((Date.UTC(y, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000), program: pr };
 }
 const districtFirstGrantProposal = d => { const p = districtFirstGrantParts(d); return p.inv + p.op; };
+// Revue de l'interface : le joueur peut donner plus que la proposition, jusqu'à ce que le Trésor peut dépenser
+const districtFirstGrantMax = d => Math.max(districtFirstGrantProposal(d), Math.floor(spendable()));
 // Ce que la dotation de fonctionnement versée (ou celle du premier établissement) apporte par mois : elle compte avec les recettes propres pour ouvrir et garder les services
 function districtOpSupport(d) {
   const b = districtBudgetFor(d, dateOf(state.day).getUTCFullYear());

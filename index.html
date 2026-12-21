@@ -103,10 +103,9 @@
   #partieMenu { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 60; display: flex; flex-direction: column; min-width: 280px; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.3); }
   #partieMenu h4 { margin: 0; padding: 10px 14px 8px; font: 400 22px var(--display); letter-spacing: 0.04em; border-bottom: 3px double var(--ink); }
   #partieMenu[hidden] { display: none; }
-  /* Chantiers (revue de l'interface) : deux colonnes comme un cahier, lignes verticales */
-  .cahier { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1.5px solid var(--ink); background: var(--paper); margin-bottom: 12px; }
-  .cahier-col { padding: 10px 16px; }
-  .cahier-col + .cahier-col { border-left: 3px double var(--ink); }
+  /* Chantiers (revue de l'interface) : deux colonnes posées sur le fond beige, sans cadre ni papier, lignes verticales */
+  .cahier { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-bottom: 12px; }
+  .cahier-col { padding: 4px 0; }
   .cahier-col h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); border-bottom: 1px solid var(--ink); padding-bottom: 3px; }
   .cahier-row { display: grid; grid-template-columns: 15em auto 1fr; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px dotted var(--line); }
   .cahier-row > span { color: var(--muted); }
