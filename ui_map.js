@@ -112,6 +112,8 @@ function renderMap() {
 
   // Calques à thème (revue de l'interface) : la teinte de chaque case, sous les repères ; les chiffres viennent plus bas
   const theme = mapThemeValues();
+  // un voile de papier sur le fond quand un thème est allumé, pour que ses teintes se lisent même avec le relief
+  if (layersOn.jobs || layersOn.agri || layersOn.output) { ctx.fillStyle = 'rgba(241, 236, 223, 0.65)'; ctx.fillRect(0, 0, k * S, k * S); }
   for (const [id, hue] of [['agri', '61, 122, 61'], ['output', '176, 138, 46']]) {
     if (!layersOn[id]) continue;
     const vals = theme[id], max = Math.max(1, ...vals.values());
@@ -296,10 +298,11 @@ function renderMap() {
 
   // Calques à thème : les chiffres (emplois en haut à gauche, chômeurs en haut à droite, agriculture en bas à gauche, valeur produite en bas à droite)
   if (layersOn.jobs || layersOn.agri || layersOn.output) {
-    ctx.font = `bold ${Math.max(8, k * 0.22) | 0}px ${MAP_FONT}`;
+    const fs = Math.max(10, k * 0.3) | 0;
+    ctx.font = `bold ${fs}px ${MAP_FONT}`;
     ctx.textBaseline = 'middle';
     const tag = (x, y, text, color, align) => {
-      ctx.textAlign = align; const w = ctx.measureText(text).width, h = Math.max(8, k * 0.22) + 2, x0 = align === 'left' ? x : x - w;
+      ctx.textAlign = align; const w = ctx.measureText(text).width, h = fs + 2, x0 = align === 'left' ? x : x - w;
       ctx.fillStyle = 'rgba(241, 236, 223, 0.92)'; ctx.fillRect(x0 - 2, y - h / 2, w + 4, h);
       ctx.fillStyle = color; ctx.fillText(text, x, y + 1);
     };
