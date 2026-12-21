@@ -80,6 +80,20 @@ function drawBase(ctx, k) {
   ctx.stroke();
 }
 
+// Calques à thème : la valeur produite par mois de chaque case (tous les sites, aux prix du marché) et sa part agricole
+function mapThemeValues() {
+  const agri = new Map(), output = new Map();
+  for (const f of state.facilities || []) {
+    if (f.ruin) continue;
+    const v = siteGoods(f).reduce((t, g) => t + siteOut(f, g) * marketPrice(g), 0) * WEEKS_PER_MONTH, key = f.x + ',' + f.y;
+    if (!(v > 0)) continue;
+    output.set(key, (output.get(key) || 0) + v);
+    if ((PROJECTS[f.type] || {}).ministry === 'agriculture') agri.set(key, (agri.get(key) || 0) + v);
+  }
+  return { agri, output };
+}
+// Un nombre court pour la carte : 840, 1,2 k, 15 k
+const fmtShort = v => v >= 9950 ? `${fmt(Math.round(v / 1000))} k` : v >= 1000 ? `${(Math.round(v / 100) / 10).toLocaleString('fr-FR')} k` : fmt(Math.round(v));
 function renderMap() {
   if (!state) return;
   const k = view.cell, W = k * S, z = view.zoom, dpr = view.dpr;
@@ -96,6 +110,18 @@ function renderMap() {
   } else drawBase(ctx, k);
   ctx.lineJoin = ctx.lineCap = 'round';
 
+  // Calques à thème (revue de l'interface) : la teinte de chaque case, sous les repères ; les chiffres viennent plus bas
+  const theme = mapThemeValues();
+  for (const [id, hue] of [['agri', '61, 122, 61'], ['output', '176, 138, 46']]) {
+    if (!layersOn[id]) continue;
+    const vals = theme[id], max = Math.max(1, ...vals.values());
+    for (const [key, v] of vals) { const [x, y] = key.split(',').map(Number); ctx.fillStyle = `rgba(${hue}, ${0.15 + 0.45 * v / max})`; ctx.fillRect(x * k, y * k, k, k); }
+  }
+  if (layersOn.jobs) {
+    const max = Math.max(1, ...state.cells.map(c => c.unemployed || 0));
+    for (const c of state.cells) if (c.unemployed > 0) { ctx.fillStyle = `rgba(178, 58, 46, ${0.12 + 0.4 * c.unemployed / max})`; ctx.fillRect(c.x * k, c.y * k, k, k); }
+  }
+  if (layersOn.places) { // calque « Bâtiments et pistes » : pistes et étapes
   // Pistes : faites (trait plein), en travaux jusqu'au front, prévues (tirets)
   const line = (path, from, to, color, dash) => {
     if (to - from < 1) return;
@@ -138,6 +164,8 @@ function renderMap() {
     ctx.textBaseline = 'middle';
     ctx.fillText(s.n, (s.x + 0.5) * k, (s.y + 0.52) * k);
   }
+
+  } // fin des pistes et étapes
 
   // Quadrillage
   ctx.strokeStyle = 'rgba(30, 36, 48, 0.2)';
@@ -248,6 +276,7 @@ function renderMap() {
     }
   }
 
+  if (layersOn.places) { // dépôts
   // Dépôts hors du port : une caisse
   for (const d of state.depots) {
     if (d.id === state.port.depotId || state.facilities.some(f => f.depotId === d.id)) continue;
@@ -261,6 +290,26 @@ function renderMap() {
     ctx.moveTo(x, y); ctx.lineTo(x + k * 0.6, y + k * 0.4);
     ctx.moveTo(x + k * 0.6, y); ctx.lineTo(x, y + k * 0.4);
     ctx.stroke();
+  }
+
+  } // fin des dépôts
+
+  // Calques à thème : les chiffres (emplois en haut à gauche, chômeurs en haut à droite, agriculture en bas à gauche, valeur produite en bas à droite)
+  if (layersOn.jobs || layersOn.agri || layersOn.output) {
+    ctx.font = `bold ${Math.max(8, k * 0.22) | 0}px ${MAP_FONT}`;
+    ctx.textBaseline = 'middle';
+    const tag = (x, y, text, color, align) => {
+      ctx.textAlign = align; const w = ctx.measureText(text).width, h = Math.max(8, k * 0.22) + 2, x0 = align === 'left' ? x : x - w;
+      ctx.fillStyle = 'rgba(241, 236, 223, 0.92)'; ctx.fillRect(x0 - 2, y - h / 2, w + 4, h);
+      ctx.fillStyle = color; ctx.fillText(text, x, y + 1);
+    };
+    for (const c of state.cells) {
+      const key = c.x + ',' + c.y, x0 = c.x * k + 3, x1 = (c.x + 1) * k - 3, yt = c.y * k + k * 0.17, yb = (c.y + 1) * k - k * 0.17;
+      if (layersOn.jobs && c.jobs > 0) tag(x0, yt, fmtShort(c.jobs), '#2F5A7A', 'left');
+      if (layersOn.jobs && c.unemployed > 0) tag(x1, yt, fmtShort(c.unemployed), '#B23A2E', 'right');
+      if (layersOn.agri && theme.agri.get(key) >= 0.5) tag(x0, yb, fmtShort(theme.agri.get(key)), '#3D7A3D', 'left');
+      if (layersOn.output && theme.output.get(key) >= 0.5) tag(x1, yb, fmtShort(theme.output.get(key)), '#7A5A1E', 'right');
+    }
   }
 
   // Calque flux : ordres de transport en cours, chargements sur la route, navires
@@ -346,6 +395,7 @@ function renderMap() {
   }
 
 
+  if (layersOn.places) { // calque « Bâtiments et pistes » : bourgs, gisements, prospections, exploitations, entrepôts, bureaux
   // Bourgs officiels : un plan de rues dans la case, et leur nom
   for (const t of state.towns) {
     const x = t.x * k, y = t.y * k;
@@ -437,6 +487,8 @@ function renderMap() {
     ctx.textBaseline = 'middle';
     ctx.fillText(OFFICE_TYPES[o.type].short, x + k * 0.17, y + k * 0.18);
   }
+
+  } // fin des bâtiments
 
   // Débarquement
   const L = state.landing;

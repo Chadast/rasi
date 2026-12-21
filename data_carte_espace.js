@@ -87,4 +87,9 @@ const LAYERS = [
   { id: 'flows', name: 'Flux et navires', key: '#9A6A45' },
   { id: 'sites', name: 'Chantiers et camps', key: '#C9A25A' },
   { id: 'defense', name: 'Défense', key: '#7A3E5C' },
+  { id: 'places', name: 'Bâtiments et pistes', key: '#6B4423' },
+  // Calques à thème (revue de l'interface) : cumulables ; éteindre les autres pour ne voir qu'un thème
+  { id: 'jobs', name: 'Emplois et chômeurs', key: '#2F5A7A', title: 'En haut à gauche, les emplois de la case ; en haut à droite, ses chômeurs (la case rougit avec leur nombre).' },
+  { id: 'agri', name: 'Production agricole', key: '#3D7A3D', title: 'Ce que produisent par mois les fermes, palmeraies, ranchs, pêcheries et exploitations forestières de la case, aux prix du marché (en bas à gauche).' },
+  { id: 'output', name: 'Valeur produite', key: '#B08A2E', title: 'Ce que produisent par mois tous les sites de la case, aux prix du marché (en bas à droite).' },
 ];

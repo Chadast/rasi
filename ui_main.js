@@ -324,7 +324,7 @@ function setupUi() {
   // Calques
   const layerBar = document.getElementById('layers');
   for (const l of LAYERS) {
-    layerBar.insertAdjacentHTML('beforeend', `<label><span class="key" style="background:${l.key}"></span>${l.name}<input type="checkbox" role="switch" data-layer="${l.id}" ${layersOn[l.id] ? 'checked' : ''}></label>`);
+    layerBar.insertAdjacentHTML('beforeend', `<label${l.title ? ` title="${l.title}"` : ''}><span class="key" style="background:${l.key}"></span>${l.name}<input type="checkbox" role="switch" data-layer="${l.id}" ${layersOn[l.id] ? 'checked' : ''}></label>`);
   }
   layerBar.addEventListener('change', e => { layersOn[e.target.dataset.layer] = e.target.checked; renderMap(); });
   // La barre des calques est cachée ; le bouton ☰ de la carte l'affiche ou la cache (choix retenu par le navigateur)
