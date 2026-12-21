@@ -864,7 +864,7 @@ function buildQuay(p, kind) {
   d.warehouse = true;
   d.reserve = d.reserve || {};
   d.carts = d.carts || 0;
-  d.name = `Port ${cellName(d)}`;
+  d.name = `Port ${dePlace(cellAt(d.x, d.y))}`;
   state.extraPorts = state.extraPorts || [];
   const NP = { depotId: d.id, quays: 0, unloadTPerWeek: 0, anchorage: findAnchorage(state.cells, d), lastUnloadedT: 0, built: true, wild: kind === 'wild' ? 1 : 0 };
   setQuays(NP, 1);

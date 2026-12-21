@@ -700,7 +700,7 @@ function openRailLine(p) {
   // passent sur la grande ligne et comptent dans le quota de la gare de jonction (13 décembre 2026)
   for (const [x, y] of p.path) {
     let d = state.depots.find(w => w.x === x && w.y === y && w.station) || state.depots.find(w => w.x === x && w.y === y && w.warehouse && !w.lineId);
-    if (!d) { d = { id: state.nextId++, name: `Gare ${cellName(cellAt(x, y))}`, x, y, stock: {}, warehouse: true, reserve: {}, capacity: RAIL.stationCapacityT, carts: 0 }; state.depots.push(d); if (typeof assignWarehouseOwner === 'function') assignWarehouseOwner(d); }
+    if (!d) { d = { id: state.nextId++, name: `Gare ${dePlace(cellAt(x, y))}`, x, y, stock: {}, warehouse: true, reserve: {}, capacity: RAIL.stationCapacityT, carts: 0 }; state.depots.push(d); if (typeof assignWarehouseOwner === 'function') assignWarehouseOwner(d); }
     if (d.lineId && d.lineId !== L.id) { d.lines = [...new Set([...(d.lines || [d.lineId]), L.id])]; L.junctions = [...(L.junctions || []), d.id]; }
     else d.lineId = L.id;
     d.station = true; L.stations.push(d.id);

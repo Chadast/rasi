@@ -399,17 +399,12 @@ function migrateParcsCharrettes() {
 // et « Pêcherie privée F17 » devient « Pêcherie privée de Saba ». Le journal garde les anciens noms.
 function migrateNomsDeLieux() {
   namePlaces();
-  const code = (x, y) => cellName({ x, y });
+  const cellOfCode = (l, n) => cellAt('ABCDEFGHIJKLMNOPQRST'.indexOf(l), Number(n) - 1);
+  const rename = (name, own) => String(name || '').replace(/ ([A-T])(\d{1,2})(?=$| \d| \()/g, (all, l, n) => { const c = cellOfCode(l, n); return c && isLandCell(c) && (!own || c === own) ? ' ' + dePlace(c) : all; });
   let n = 0;
-  for (const d of state.depots || []) {
-    const m = /^Entrepôt ([A-T]\d+)( \d+)?$/.exec(d.name || '');
-    if (m && m[1] === code(d.x, d.y)) { d.name = `Entrepôt ${dePlace(cellAt(d.x, d.y))}${m[2] || ''}`; n++; }
-  }
-  for (const x of state.firms || []) {
-    const f = (state.facilities || []).find(y => y.id === x.facilityId || y.firm === x.id), m = / privée ([A-T]\d+)( \(reprise\))?$/.exec(x.name || '');
-    if (f && m && m[1] === code(f.x, f.y)) { x.name = x.name.replace(/ privée [A-T]\d+/, ` privée ${dePlace(cellAt(f.x, f.y))}`); n++; }
-  }
-  addLog(`Les cases habitées ou bâties reçoivent un nom de lieu${n ? ` ; ${fmt(n)} entrepôts et sociétés prennent le nom du leur` : ''}.`);
+  for (const d of state.depots || []) { const v = rename(d.name, cellAt(d.x, d.y)); if (v !== d.name) { d.name = v; n++; } }
+  for (const x of state.firms || []) { const v = rename(x.name); if (v !== x.name) { x.name = v; n++; } }
+  addLog(`Les cases habitées ou bâties reçoivent un nom de lieu${n ? ` ; ${fmt(n)} entrepôts, ports et sociétés prennent le nom du leur` : ''}.`);
 }
 function migrateNomsAteliers() {
   for (const a of state.ateliers || []) { const F = ATELIERS.founders.find(x => x.id === a.id); if (!F || a.name === F.name) continue; const old = a.name; a.name = F.name; const z = (state.centrales && state.centrales.sites || []).find(s => s.atelier === a.id); if (z) z.name = F.name; addLog(`${old} prend le nom de ${F.name}.`); }

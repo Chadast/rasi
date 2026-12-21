@@ -844,7 +844,7 @@ function ensureMoneyState() {
     if (p.status !== 'done' || !e || !e.jetty || !d || isPortDepot(d)) continue;
     if (d.warehouse) {
       const w = d, share = Math.floor((w.carts || 0) / 2); // le quai prend la moitié des charrettes de l'entrepôt dont il sort
-      d = { id: state.nextId++, name: `Quai sauvage ${cellName(d)}`, x: d.x, y: d.y, stock: {}, carts: share };
+      d = { id: state.nextId++, name: `Quai sauvage ${dePlace(cellAt(d.x, d.y))}`, x: d.x, y: d.y, stock: {}, carts: share };
       w.carts = (w.carts || 0) - share;
       state.depots.push(d);
       p.depotId = d.id;
@@ -868,7 +868,7 @@ function ensureMoneyState() {
     const sites = state.facilities.filter(f => f.depotId === d.id);
     if (sites.length) {
       let s = state.depots.find(x => x.x === d.x && x.y === d.y && !x.mobile && !x.warehouse);
-      if (!s) { s = { id: state.nextId++, name: `Exploitations ${cellName(d)}`, x: d.x, y: d.y, stock: {} }; state.depots.push(s); }
+      if (!s) { s = { id: state.nextId++, name: `Exploitations ${dePlace(cellAt(d.x, d.y))}`, x: d.x, y: d.y, stock: {} }; state.depots.push(s); }
       for (const f of sites) f.depotId = s.id;
     }
     // Un entrepôt bâti sur la case d'un port (annexe des docks) ou avalé par un quai bâti sur sa case redevient un bâtiment à part
@@ -879,7 +879,7 @@ function ensureMoneyState() {
     const sites = state.facilities.filter(f => f.depotId === w.id && bufferedSite(f));
     if (!sites.length) continue;
     let s = state.depots.find(x => x.x === w.x && x.y === w.y && !x.mobile && !x.warehouse);
-    if (!s) { s = { id: state.nextId++, name: `Exploitations ${cellName(w)}`, x: w.x, y: w.y, stock: {} }; state.depots.push(s); }
+    if (!s) { s = { id: state.nextId++, name: `Exploitations ${dePlace(cellAt(w.x, w.y))}`, x: w.x, y: w.y, stock: {} }; state.depots.push(s); }
     for (const f of sites) f.depotId = s.id;
   }
   // Un entrepôt qui n'est pas un port : le premier entrepôt bâti est le dépôt lui-même, les suivants (sans effet autrefois,

@@ -18,7 +18,7 @@ const isWorkshop = def => !!def.crew;
 const crewsOf = (def, staff) => Math.min(...Object.keys(def.crew).map(q => (staff[q] || 0) / def.crew[q]));
 const siteOutputMonth = (def, staff = def.start) => isWorkshop(def) ? def.crewOutputMonth * crewsOf(def, staff) : def.perWorkerMonth * (staff.N || 0);
 const facilitiesAt = c => state.facilities.filter(f => f.x === c.x && f.y === c.y);
-const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLowerCase() : FACILITIES[f.type].name} ${cellName(f)}`;
+const facilityName = f => `${f.ruin ? 'Friche : ' + FACILITIES[f.type].name.toLowerCase() : FACILITIES[f.type].name} ${dePlace(cellAt(f.x, f.y))}`; // « Pêcherie d’Uzola » : le nom du lieu
 // Postes d'un site selon son niveau d'agrandissement
 // Lot R6 : les sites n'ont plus de Q permanent ; les contremaîtres (Q) viennent au-delà de FOREMAN.free ouvriers N, leur nombre possible suit
 // l'effectif maximal en N du site. Les postes d'un site : ses qualifications (N) plus les contremaîtres.

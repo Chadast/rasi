@@ -240,7 +240,7 @@ function staffAdjustMonth() {
     const before = adjStaff(f);
     for (const [q, k] of Object.entries(U)) { if (n2 > n) free[q] -= (n2 - n) * k; f.wanted[q] = n2 * k; }
     const after = adjStaff(f);
-    done.push({ id: f.id, name: `${siteOwnerName(f)} ${cellName(f)}`, before, after, cover, target: target * size, famine });
+    done.push({ id: f.id, name: `${siteOwnerName(f)} ${dePlace(cellAt(f.x, f.y))}`, before, after, cover, target: target * size, famine });
     addLog(`${siteOwnerName(f)} ${cellName(f)} : effectif voulu ${fmtP(target * size)}, effectif ${fmtP(before)} → ${fmtP(after)}${n2 > n ? (famine ? ' ; famine : les fermes embauchent' : ' ; la demande attendue dépasse la production') : ' ; la production dépasse la demande attendue'}.`);
   }
   state.staffAdj = { day: state.day, list: done };

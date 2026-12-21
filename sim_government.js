@@ -647,7 +647,7 @@ const DOSSIER_TYPES = {
     },
     accept: d => {
       const S = railSpec(d.data.a, d.data.b);
-      const p = newProjectRecord({ type: 'railLine', name: `Chemin de fer ${cellName(cellAt(d.data.a.x, d.data.a.y))} – ${cellName(cellAt(d.data.b.x, d.data.b.y))}`, ministry: 'transport',
+      const p = newProjectRecord({ type: 'railLine', name: `Chemin de fer ${placeName(cellAt(d.data.a.x, d.data.a.y))} – ${placeName(cellAt(d.data.b.x, d.data.b.y))}`, ministry: 'transport',
         x: d.data.a.x, y: d.data.a.y, path: S.path, km: S.km, pass: S.pass, materials: S.materials, labor: S.labor });
       state.projects.push(p);
       const err = launchProject(p);

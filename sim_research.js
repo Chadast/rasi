@@ -113,7 +113,7 @@ function researchDepot(create = false) {
   const R = R_(), c = researchCell();
   let d = R.depotId ? depotById(R.depotId) : null;
   if (d && (d.x !== c.x || d.y !== c.y)) d = null; // le Bureau de la recherche est ailleurs : un dépôt là-bas (le stock laissé repart par la logistique)
-  if (!d && create) { d = { id: state.nextId++, name: `Recherche ${cellName(c)}`, x: c.x, y: c.y, stock: {} }; state.depots.push(d); R.depotId = d.id; }
+  if (!d && create) { d = { id: state.nextId++, name: `Recherche ${dePlace(c)}`, x: c.x, y: c.y, stock: {} }; state.depots.push(d); R.depotId = d.id; }
   return d || null;
 }
 function researchStores() {
