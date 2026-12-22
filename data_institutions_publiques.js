@@ -279,7 +279,8 @@ const SCHOOL = {
   toLycee: { lire: 0.3, metier: 0.6, longues: 0.45 }, // part de ceux qui finissent le primaire et vont au lycée, selon le programme
   pass: { lire: 0.7, metier: 0.7, longues: 0.9 },     // part des élèves de l'établissement spécialisé qui sortent T
   wanted: 20,                            // départs voulus par an vers l'établissement spécialisé
-  abroad: { countries: ['bahari', 'irin', 'miji'], years: 4, month: 250, max: 3, relMin: 40, cold: 35, stay: 0.05, stayCold: 0.5 }, // un T part et revient D ; il peut rester
+  abroad: { countries: ['bahari', 'irin', 'miji'], years: 4, max: 3, relMin: 40, cold: 35, stay: 0.05, stayCold: 0.5 }, // un T part et revient D ; il peut rester
+  grant: 0.5,                            // bourse pendant les études : la moitié du salaire du palier précédent (décision de l'auteur) : N au lycée, Q à l'établissement spécialisé, T à l'étranger
   crimeCut: 0.2,                         // crimes en moins si tous les enfants sont à l'école
   askKids: 80, askFrom: 1862,            // la première demande d'école
 };
@@ -685,7 +686,7 @@ const MINISTRY_OPEX = {
   interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
   justice:  { label: 'Ministère, tribunaux, inspections et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
-  school:   { label: 'Ministère, écoles et bourses de l’établissement spécialisé', staff: { Q: 1, N: 1 }, offices: true, training: true, effect: 'Classes tenues', floor: 0 },
+  school:   { label: 'Ministère, écoles et bourses', staff: { Q: 1, N: 1 }, offices: true, training: true, effect: 'Classes tenues', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },

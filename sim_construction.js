@@ -58,7 +58,7 @@ function opexNeed(id) {
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
   if (o.defense) m += defenseOpexMonth(); // lot R13a : salaires des quatre corps, entretien des postes et des chaloupes
-  if (o.training) m += trainingMonthCost(); // bourses de l'établissement spécialisé, payées aux ménages
+  if (o.training) m += trainingMonthCost(); // bourses des lycéens et des futurs techniciens, payées aux ménages
   if (o.camps) m += roadUpkeep(roadKm(null)); // lot D : pistes et routes empierrées hors de tout district (dans un district, c'est sa caisse)
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);

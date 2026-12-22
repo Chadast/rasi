@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/12/2026 · Pendant ses études, chaque élève reçoit la moitié du salaire du palier précédent : celui d’un N au lycée, d’un Q à l’établissement spécialisé, d’un T à l’étranger.
 - 22/12/2026 · L’école ouvre : le primaire mène au lycée, qui forme les ouvriers qualifiés (Q) ; l’établissement spécialisé en fait des techniciens (T), et un technicien peut étudier à l’étranger pour revenir diplômé (D) ; la formation en six mois disparaît (nouveau ministère de l’Instruction publique, loi sur l’école).
 - 22/12/2026 · À partir de 1867, des maisons de commerce étrangères peuvent s’installer au port, trois au plus, si la loi sur la diplomatie l’accepte : chacune a son entrepôt, vend les biens de son pays moins cher que la Société de distribution, achète nos surplus pour son pays dans la limite du quai, verse un loyer, et peut porter une question discrète à son gouvernement (Relations extérieures › Relations par pays › Maisons de commerce).
 - 22/12/2026 · Réfugiés d’Aarin : à chaque grande vague, vous choisissez des camps, les districts ou des terres au nord ; un office des étrangers enregistre les arrivants (aide de la Commission), sinon ils travaillent au noir ; leurs bêtes se vendent ou piétinent les champs ; un camp qui dure devient une ville ; la loi sur les étrangers a un volet de plus.

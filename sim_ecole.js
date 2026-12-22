@@ -16,6 +16,8 @@ const kidsPrimary = () => { let n = 0; for (let a = SCHOOL.primary.from; a <= SC
 const pupilsAged = (a, key = 'in') => { const S = state.school; return S ? DEMOGRAPHY.groups.reduce((t, k) => t + ((S[key][k] || [])[a] || 0), 0) : 0; };
 const pupilsIn = L => { let n = 0; for (let a = L.from; a <= L.to; a++) n += pupilsAged(a); return n; };
 const techCount = () => state.school ? state.school.tech.length : 0;
+// La bourse par mois : la moitié du salaire du palier d'où l'on vient (N, Q ou T)
+const studyGrant = q => WAGES[q] * SCHOOL.grant;
 const schoolAway = () => techCount() + (state.school ? state.school.abroad.length : 0); // ni actifs ni à charge (groupPop : g.trainees)
 
 // ---------- Les classes : combien s'ouvrent, avec qui, à quel prix ----------
@@ -117,7 +119,8 @@ function techWeek() {
   }
   S.tech = S.tech.filter(b => b.end > state.day);
   if (ok || ko) { S.made.T += ok; S.yearT = (S.yearT || 0) + ok; addLog(`Établissement spécialisé : ${fmtP(ok)} technicien${ok > 1 ? 's' : ''} (T) de plus${ko ? `, ${fmtP(ko)} échec${ko > 1 ? 's' : ''}` : ''}.`); }
-  for (const b of S.abroad) { const v = SCHOOL.abroad.month / WEEKS_PER_MONTH; state.pendingForeign += v; extOut('foreign', v); }
+  // La bourse d'un T à l'étranger se dépense là-bas
+  for (const b of S.abroad) { const v = studyGrant('T') / WEEKS_PER_MONTH; state.pendingForeign += v; extOut('foreign', v); }
   for (const b of S.abroad.filter(b => b.end <= state.day)) {
     const g = state.groups[b.group], r = makeRng(state.seed * 1213 + S.no++ * 41)(), stay = r < (relationOf(b.c) < SCHOOL.abroad.cold ? SCHOOL.abroad.stayCold : SCHOOL.abroad.stay); g.trainees = Math.max(0, (g.trainees || 0) - 1);
     if (stay) { S.made.lost++; S.people = S.people.filter(p => p.id !== b.id); removePeople(1); addLog(`${b.name} ne rentre pas : ${MARKETS[b.c].name} l’a gardé.`); pushEvent('abroad', 2, `${b.name}, parti se former à nos frais, est resté à ${MARKETS[b.c].name}.`, goTo('school', 'Écoles', 'Techniciens et diplômés')); continue; }
@@ -129,7 +132,7 @@ function techWeek() {
 const abroadBlocked = c => { const A = SCHOOL.abroad; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique, donc une école.' : schoolState().abroad.length >= A.max ? `Pas plus de ${fmtP(A.max)} à la fois.` : relationOf(c) < A.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${A.relMin}.` : !DEMOGRAPHY.groups.some(k => state.groups[k].actives.T >= 1) ? 'Aucun technicien à envoyer.' : ''; };
 function abroadSend(c) {
   const e = abroadBlocked(c); if (e) return e;
-  if (SCHOOL.abroad.month > spendable()) return NO_MONEY;
+  if (studyGrant('T') > spendable()) return NO_MONEY;
   schoolPeople(); const S = schoolState(), away = new Set(S.abroad.map(b => b.id)), p = S.people.filter(p => p.q === 'T' && !away.has(p.id) && state.groups[p.group].actives.T >= 1).sort((a, b) => b.since - a.since)[0]; if (!p) return 'Aucun technicien à envoyer.';
   const g = state.groups[p.group]; g.actives.T -= 1; g.trainees = (g.trainees || 0) + 1; p.away = c;
   S.abroad.push({ id: p.id, name: p.name, group: p.group, c, start: state.day, end: state.day + Math.round(SCHOOL.abroad.years * 365.25) }); updateLabor();
@@ -207,7 +210,7 @@ Object.assign(AFFAIRS, {
     open: ['{n} enfants ont fini le primaire, ou vont le finir. Rien ne les attend.', 'mes meilleurs élèves demandent ce qu’il y a après. {n} vont sortir, et je n’ai pas de réponse.', 'nous leur avons appris à lire. {n} d’entre eux pourraient apprendre un métier.'],
     cause: () => `Le lycée prend les enfants à ${SCHOOL.lycee.from} ans et rend des ouvriers qualifiés (Q) à ${SCHOOL.lycee.to + 1}. C’est la seule manière d’en former ici.`,
     after: () => [['Dès janvier', 'ils quittent l’école pour les champs, et deviennent manœuvres']],
-    options: () => [affBuild('lycee', 1, { near: schoolTowns(), on: true, text: `Une classe de ${SCHOOL.size} par âge. Chaque classe demande un professeur technicien (T), et le lycée un directeur T.` }),
+    options: () => [affBuild('lycee', 1, { near: schoolTowns(), on: true, text: `Une classe de ${SCHOOL.size} par âge. Chaque classe demande un professeur technicien (T), et le lycée un directeur T. Chaque lycéen reçoit une bourse de ${fmt(studyGrant('N'))} par mois.` }),
       schoolLaw('programme') !== 'metier' && lawLever('ecole', { 'school.programme': 'metier' }, 'Apprendre aussi un métier', 'Deux fois plus d’enfants continueront au lycée.', false)],
   },
   schoolTech: {
@@ -227,7 +230,7 @@ Object.assign(AFFAIRS, {
     open: ['il nous manque des diplômés, et personne ici ne peut en former.', 'un de nos techniciens est prêt à partir. Il reviendra diplômé, si nous payons ses études.', 'postes de diplômé vides : {n}. Nous pouvons en faire venir, ou en faire un des nôtres.'],
     cause: () => `Les études durent ${fmt(SCHOOL.abroad.years)} ans. Pendant ce temps, son poste reste vide. Si la relation se gâte, il peut ne pas revenir.`,
     after: () => [['En attendant', 'des bureaux sans chef, et des chantiers sans plans']],
-    options: () => SCHOOL.abroad.countries.filter(c => !abroadBlocked(c)).sort((a, b) => relationOf(b) - relationOf(a)).slice(0, 3).map((c, i) => ({ id: 'go:' + c, x: 'a', label: `L’envoyer à ${MARKETS[c].name}`, when: `Retour dans ${fmt(SCHOOL.abroad.years)} ans`, month: SCHOOL.abroad.month, on: i === 0, text: `Relation avec ce pays : ${fmtP(relationOf(c))} sur 100.`, run: () => abroadSend(c) })),
+    options: () => SCHOOL.abroad.countries.filter(c => !abroadBlocked(c)).sort((a, b) => relationOf(b) - relationOf(a)).slice(0, 3).map((c, i) => ({ id: 'go:' + c, x: 'a', label: `L’envoyer à ${MARKETS[c].name}`, when: `Retour dans ${fmt(SCHOOL.abroad.years)} ans`, month: studyGrant('T'), on: i === 0, text: `Relation avec ce pays : ${fmtP(relationOf(c))} sur 100.`, run: () => abroadSend(c) })),
   },
 });
 // Partie antérieure (SAVE_VERSION 85) : la formation des N en Q s'arrête, ceux qui l'avaient commencée en sortent qualifiés
