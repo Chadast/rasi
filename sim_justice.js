@@ -220,7 +220,7 @@ Object.assign(AFFAIRS, {
         affBuild('peace', n, { near: far, on: true, text: `Les petites affaires jugées sur place, jusqu’à ${fmtP(JUSTICE.peace.zeroKm)} km. Il y faut un technicien (T) par lieu, pas de diplômé.` }),
         justiceFounded() && justiceOpt('acces') !== 'paix' && lawLever('justice', { 'justice.acces': 'paix' }, 'Permettre des justices de paix', 'La loi ouvre un tribunal par district et, dans les villages, des juges sans diplôme pour les petites affaires.'),
         freeGrads() < (courts().length ? 1 : 2) && gradsLever(!courts().length),
-        b && { id: 'budget', label: 'Budget complet : Justice', when: 'Tout de suite', month: opexNeed('justice') * (1 - budgetShare('justice')), on: true, text: `Financée à ${fmtP(funded('justice') * 100)} % aujourd’hui.`, run: () => { state.budgets.justice = 1; computeCoverage(); return null; } }];
+        b && { id: 'budget', label: 'Budget complet : Justice', when: 'Tout de suite', month: opexNeed('justice') * (1 - budgetShare('justice')), on: true, text: `Financée à ${fmtP(funded('justice') * 100)} % aujourd’hui.`, run: () => { setBudgetFull('justice'); computeCoverage(); return null; } }];
     },
   },
   jail: {

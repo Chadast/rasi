@@ -416,7 +416,7 @@ function merchantsWeek() {
     const expected = (specSales + specMissing) / (rivals.reduce((t, x) => t + x.shops + x.depots, 0) + 1);
     const pays = expected * MERCHANTS.marginRef / (1 + MERCHANTS.marginRef) >= MERCHANTS.entryMarginCover * MARKET.placeRentWeek * WEEKS_PER_MONTH;
     const queue = spec === 'materials' ? m.depotQueue : m.shopQueue;
-    if (top && pays && m.unservedMonth > MERCHANTS.entryUnservedMonth && queue.length < 3 && state.debt.reserve > need * 2 && !queue.some(q => state.day - q.day < 28)) {
+    if (top && pays && m.unservedMonth > MERCHANTS.entryUnservedMonth && queue.length < 3 && poolFree() > need * 2 && !queue.some(q => state.day - q.day < 28)) {
       const cand = newMerchant(m, spec, merchantStartCapital(spec), r);
       state.debt.reserve -= need; state.treasury += MERCHANTS.license; state.wk.licenses = (state.wk.licenses || 0) + MERCHANTS.license;
       cand.day = state.day;

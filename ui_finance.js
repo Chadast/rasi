@@ -15,7 +15,7 @@ function financeSummary() {
     ['Besoin de financement / mois', fmtSigned(financingNeed()), financingNeed() < 0 ? 'neg' : 'pos'],
     ['Flux réel (4 sem.)', `${fmtSigned(cf.flow)}${cf.borrowed >= 1 ? ` dont emprunts ${fmtSigned(cf.borrowed)}` : ''}`, cf.flow < 0 ? 'neg' : 'pos'],
     ['Dette', fmt(bonds + loans)],
-    ['Réserve privée', fmt(state.debt.reserve)],
+    ['Épargne à prêter', fmt(poolFree())],
     ['Autonomie', autonomyText(autonomyMonths()), autonomyMonths() < 6 ? 'neg' : ''],
     ['PIB (12 mois)', fmt(gdpYear())],
     ['Audit de la monnaie', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'écart' : 'juste', state.audit && state.audit.rows.some(r => Math.abs(r.gap) > AUDIT.tolerance) ? 'neg' : 'pos'],
@@ -84,14 +84,15 @@ function financeSummary() {
   if (a.repay) html += line('Remboursement d’obligations', -a.repay);
   html += '</table>' + note('Le personnel de chantier des Travaux publics (corps des ouvriers, techniciens de chantier) est une dépense en capital, même entre deux chantiers : il ne compte jamais au fonctionnement. À l’œuvre sur un chantier, ses salaires sont imputés au projet. Il reste payé sur le budget des Travaux publics (curseur du fonctionnement).');
 
+  html += poolHtml();
   // Dette : encours, échéances, taux
   html += '<h3>Dette</h3>';
   html += state.debt.open
-    ? note(`Marché des obligations ouvert : ${fmt(DEBT.maturityYears)} ans à ${fmt(bondRate() * 100)} %, sur la réserve privée.`)
-    : `<p>Marché des obligations fermé : il ouvre quand la réserve privée atteint trois mois de dépenses récurrentes. En attendant, crédit de trésorerie (${fmt(DEBT.creditRate * 100)} %, ${fmt(DEBT.creditYears)} an) pour le seul déficit courant.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
+    ? note(`Levées possibles : 5 ans à ${fmt(levyRate(5) * 100)} %, 10 ans à ${fmt(levyRate(10) * 100)} %. Bons à un an pour la dépense courante : ${fmt(DEBT.creditRate * 100)} %, encore ${fmt(shortRoom())} possibles.`)
+    : `<p>Les levées ouvrent quand l’épargne commune atteint ${fmt(debtOpenMonths())} mois de dépenses courantes de l’État. En attendant, des bons à un an (${fmt(DEBT.creditRate * 100)} %) pour le seul déficit courant.</p>${bar(Math.min(1, state.debt.reserve / (threshold || 1)), `${fmt(state.debt.reserve)} / ${fmt(threshold)}`)}`;
   if (state.debt.bonds.length || (state.loans || []).length) {
     html += '<table class="grid"><tr><th>Dette</th><th>Encours</th><th>Taux</th><th>Mensualité</th><th>Échéance</th><th>État</th></tr>';
-    for (const b of state.debt.bonds) html += `<tr><td>${b.kind === 'crédit de trésorerie' ? 'Crédit de trésorerie' : 'Obligations'} du ${shortDate(b.issueDay)}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>—</td><td>${shortDate(b.maturityDay)}</td><td>${b.maturityDay - state.day < 120 ? '<span class="warn">bientôt due</span>' : ''}</td></tr>`;
+    for (const b of state.debt.bonds) html += `<tr><td>${b.kind === 'crédit de trésorerie' ? 'Bons à un an' : foreignShare(b) > 0.5 ? 'Levée internationale' : 'Obligations'} du ${shortDate(b.issueDay)}</td><td>${fmt(b.principal)}</td><td>${fmt(b.rate * 100)} %</td><td>—</td><td>${shortDate(b.maturityDay)}</td><td>${b.maturityDay - state.day < 120 ? '<span class="warn">bientôt due</span>' : ''}</td></tr>`;
     for (const l of (state.loans || []).filter(x => x.monthsLeft > 0 || x.defaulted)) {
       const st = l.defaulted ? '<span class="warn">défaut</span>' : l.monthsLeft <= 0 ? 'remboursé' : l.late ? `<span class="warn">${fmt(l.late)} mois de retard (arriérés ${fmt(l.arrears)})${l.stage === 9 ? ', garantie activée' : ''}</span>` : 'à jour';
       html += `<tr><td>Prêt de ${MARKETS[l.lender].name}<br><small>${guaranteeText(l.guarantee)}</small></td><td>${fmt(l.principal)}</td><td>${fmt(l.rate * 100)} %</td><td>${fmt(l.monthly)}</td><td>${shortDate(l.day + Math.round(l.monthsLeft * 30.44) + (state.day - l.day))}</td><td>${st}</td></tr>`;
@@ -122,8 +123,26 @@ function financeSummary() {
   return html;
 }
 
+const foreignShare = b => (b.h || []).filter(x => x.w.startsWith('ext:')).reduce((t, x) => t + x.s, 0);
+// L'épargne commune : ce qu'elle a, à qui elle l'a prêté, ce qu'elle doit ; et les levées
+function poolHtml() {
+  const L = poolLoans(), floor = poolFloor(), have = state.debt.reserve, P = poolState();
+  let html = '<h3>Épargne commune</h3><div class="cols"><table>' + row('En caisse', fmt(have)) + row(`dont réserve de sécurité (${fmt(poolMonths())} mois de revenu${poolRamp() < 1 ? ', en cours de remplissage' : ''})`, `${fmt(Math.min(have, floor))}${have < floor ? ` <span class="warn">sur ${fmt(floor)}</span>` : ''}`) + row('<b>Encore à prêter</b>', `<b>${fmt(poolFree())}</b>`)
+    + row('Prêté à l’État', `${fmt(poolBonds())} <small>(une levée peut encore en prendre ${fmt(poolStateRoom())})</small>`) + row('Prêté aux sociétés', fmt(L.firms)) + row('Prêté aux districts', fmt(L.districts)) + (L.traders >= 1 ? row('Prêté aux commerçants', fmt(L.traders)) : '') + row('Dû aux habitants', fmt(poolOwed())) + (P.yield >= 1 ? row('Intérêts versés aux épargnants', fmt(P.yield)) : '') + '</table>';
+  const V = (state.levies || []).slice(-6).reverse();
+  html += V.length ? `<table class="grid"><tr><th>Levée</th><th>Demandé</th><th>Souscrit</th><th>Taux</th><th>État</th></tr>${V.map(l => `<tr><td>${l.kind === 'intl' ? 'internationale, ' : ''}${fmt(l.years)} ans, ${shortDate(l.day)}</td><td>${fmt(l.amount)}</td><td>${l.status === 'open' ? '—' : fmt(l.got)}</td><td>${fmt(l.rate * 100)} %</td><td>${l.status === 'open' ? 'ouverte jusqu’au ' + shortDate(l.closes) : l.got >= l.amount * 0.99 ? 'remplie' : 'incomplète'}</td></tr>`).join('')}</table></div>` : '</div>' + note('Aucune levée pour l’instant.');
+  return html;
+}
 // Plafond annuel de dépense des Travaux publics (Travaux publics › Secrétariat général) : réglage, plafond, dépensé, reste, exercices passés
 function worksCapHtml() {
+  const V = voteNow();
+  if (V) { // un budget est voté : son montant remplace les trois modes
+    const s = worksCapState().spent, l = V.works - s, H = heldProjects('cap');
+    return '<h3>Travaux publics</h3><table>' + row(`Voté pour ${V.year}`, `<b>${fmt(Math.round(V.works))}</b>${V.renewed ? ' <small>ancien budget reconduit, sans chantier nouveau</small>' : ''}`)
+      + row('Dépensé depuis le 1er janvier', `${fmt(Math.round(s))} ${bar(V.works > 0 ? Math.min(1, s / V.works) : 1, `${fmt(V.works > 0 ? s / V.works * 100 : 100)} %`)}`)
+      + row('Reste', l > 0 ? fmt(Math.round(l)) : '<span class="warn">tout est dépensé : une rallonge se demande au parapheur</span>') + row('Réserve pour imprévus', fmt(Math.round(Math.max(0, V.reserve))))
+      + row('Chantiers arrêtés', H.length ? H.map(p => `<a href="#" data-action="open-project" data-id="${p.id}">${p.name}</a>`).join(', ') : 'aucun') + '</table>' + note('Le montant des chantiers publics se décide en octobre, à la session budgétaire.');
+  }
   const c = worksCapCfg(), W = worksCapState(), cap = W.cap || worksCapAmount(), left = cap - W.spent;
   const weeks = state.history.filter(r => r.gdp !== undefined).length, B = W.base, early = c.mode !== 'absolute' && !B && weeks < WORKS_CAP.minStatWeeks;
   const of = (k, label) => B ? `${fmt(c[k] * 100)} % ${label} de ${B.year}, ${fmt(k === 'publicShare' ? B.publicSpending : B.gdp)}`

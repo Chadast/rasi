@@ -28,6 +28,7 @@ function affPick(block, n) {
 }
 const affFill = (t, d) => t.replace(/\{(\w+)\}/g, (m, k) => d[k] ?? m);
 const AFF_BYE = {
+  budget: ['Les chiffres sont justes. Le choix est à vous.', 'Un budget dit ce qu’un gouvernement préfère.', 'Je peux compter l’argent, pas en inventer.', 'Ce que vous ne tranchez pas, le calendrier le tranchera.', 'Mes services tiendront ce que vous signerez.'],
   diplo: ['Je lui ai offert du café. La réponse vous appartient.', 'Il repartira avec ce que vous lui direz, et le répétera.', 'Un port vaut par ceux qui s’y arrêtent, et par ceux qu’on y laisse s’installer.', 'J’ai été aimable. Je n’ai rien promis.', 'Prenez votre temps, mais pas toute la saison : ses navires attendent.'],
   urgent: ['Ce qui se décide cette semaine comptera plus que ce qui se décidera dans un mois.', 'Je préfère vous déranger trop tôt que trop tard.', 'Mes services sont prêts : il ne manque que votre signature.', 'Nous tiendrons encore un peu. Pas longtemps.', 'Je ne vous écris pas à la légère.', 'Dites-nous seulement par où commencer.', 'Si vous choisissez autre chose, je l’exécuterai ; mais choisissez vite.', 'Le terrain n’attend pas nos bureaux.'],
   pros: ['Rien ne presse, mais rien ne se fera tout seul.', 'C’est maintenant que cela coûte le moins cher.', 'Je vous laisse juge du moment.', 'Un petit pas cette année en évite un grand plus tard.', 'Mes services peuvent commencer dès la signature.', 'Si ce n’est pas la priorité, classez : nous y reviendrons.', 'J’y crois, et je sais ce que valent les croyances d’un ministre.', 'Le pays a les moyens de cette ambition, à condition de s’y prendre tôt.'],
@@ -129,15 +130,18 @@ const AFFAIRS = {
       return (held ? `${fmt(held)} chantier${held > 1 ? 's sont déjà arrêtés' : ' est déjà arrêté'}, faute de fonds. ` : '') + `Nos propres recettes rapportent ${fmt(own)} par mois ; faire marcher l’État en coûte ${fmt(opex)}.${own < opex ? ' La dotation et l’emprunt couvrent le reste.' : ' Ce sont les chantiers qui vident la caisse.'}`;
     },
     worse: false,
-    after: () => [['À caisse vide', 'les chantiers s’arrêtent, ministère par ministère'], ['Puis', 'l’État emprunte pour payer ses propres gens'], ['Enfin', 'chaque emprunt de plus se paie en intérêts, pendant des années']],
+    after: () => [['À caisse vide', 'les chantiers s’arrêtent, ministère par ministère'], ['Puis', 'des bons à un an paient les salaires, trois mois au plus'], ['Enfin', 'les paies prennent du retard']],
     options() {
       const max = Math.min(taxMax(), 0.12), gain = householdEstimate().taxable * WEEKS_PER_MONTH * 0.02 * adminShare() * efficiency('finance'), over = Object.keys(MINISTRY_OPEX).filter(id => ministryActive(id) && budgetShare(id) > 1.05), staff = Object.values(state.corpsStaff || {}).reduce((t, n) => t + n, 0);
       const works = state.projects.some(p => publicWork(p) && (p.status === 'active' || p.status === 'queued')), imp = (state.tradeWeeks || []).reduce((t, w) => t + w.imp, 0) / Math.max(1, (state.tradeWeeks || []).length) * WEEKS_PER_MONTH;
       const loans = state.dossiers.filter(d => d.type === 'visit' && d.data.offer && d.data.offer.kind === 'loan').slice(0, 2).map(d => ({ id: 'loan:' + d.id, x: 'loan', label: `Le prêt ${affDe(MARKETS[d.data.country].name)}`, when: 'Tout de suite', on: false, text: d.effect.charAt(0).toUpperCase() + d.effect.slice(1), run: () => parapheurDecide('dossier', d.id, 'accept') }));
-      return [...loans, state.taxRate + 0.02 <= max + 1e-9 && { id: 'tax', label: `Impôt sur les revenus à ${fmt(state.taxRate * 100 + 2)} %`, when: 'Tout de suite', month: -gain, on: true, text: `Deux points de plus. Les fondateurs s’en plaindront (+10 de mécontentement).`,
+      const held = heldProjects('treasury').reduce((t, p) => t + projectLeft(p), 0), old = (state.arrears || 0) + (state.penaltiesDue || 0) + shortDebt();
+      const lev = state.debt.open && [old > 500 && affLevy(Math.min(old, levyCapacity()), 5, 'refund', { x: 'lev1', on: state.arrears > 1, label: `Une levée pour solder ${state.arrears > 1 ? 'les paies en retard' : 'les bons à un an'} : ${fmt(Math.round(Math.min(old, levyCapacity()) / 500) * 500)}`, text: 'Une dette courte et chère devient une dette longue. Une fois, avec un plan.' }),
+        held > 500 && affLevy(Math.min(held, levyCapacity()), 5, 'works', { x: 'lev2', on: true, label: `Une levée pour finir les chantiers arrêtés : ${fmt(Math.round(Math.min(held, levyCapacity()) / 500) * 500)}` })];
+      return [...loans, ...(lev || []), state.taxRate + 0.02 <= max + 1e-9 && { id: 'tax', label: `Impôt sur les revenus à ${fmt(state.taxRate * 100 + 2)} %`, when: 'Tout de suite', month: -gain, on: true, text: `Deux points de plus. Les fondateurs s’en plaindront (+10 de mécontentement).`,
         run: () => { state.taxRate = Math.min(taxMax(), state.taxRate + 0.02); addDiscontent({ founders: 10 }); state.dossiers = state.dossiers.filter(d => d.type !== 'tax'); state.cooldown.tax = state.day + DOSSIER.cooldownAcceptWeeks * 7; return null; } },
       customsRate() + 0.05 <= customsMax() + 1e-9 && imp > 200 && { id: 'customs', label: `Douane à ${fmt(customsRate() * 100 + 5)} %`, when: 'Dès le prochain navire', month: -imp * 0.05, on: false, text: 'Cinq points de plus sur ce qui entre. Les prix importés montent d’autant.', run: () => { state.customsRate = Math.min(customsMax(), customsRate() + 0.05); return null; } },
-      over.length > 0 && { id: 'over', label: 'Ramener les budgets au besoin', when: 'Tout de suite', month: -over.reduce((t, id) => t + opexNeed(id) * (budgetShare(id) - 1), 0), on: true, text: `${over.map(bureauName).join(', ')} : ${over.length > 1 ? 'ils reçoivent' : 'il reçoit'} plus que le fonctionnement ne demande.`, run: () => { for (const id of over) state.budgets[id] = 1; computeCoverage(); return null; } },
+      over.length > 0 && { id: 'over', label: 'Ramener les budgets au besoin', when: 'Tout de suite', month: -over.reduce((t, id) => t + opexNeed(id) * (budgetShare(id) - 1), 0), on: true, text: `${over.map(bureauName).join(', ')} : ${over.length > 1 ? 'ils reçoivent' : 'il reçoit'} plus que le fonctionnement ne demande.`, run: () => { for (const id of over) setBudgetFull(id); computeCoverage(); return null; } },
       !works && staff > 0 && !state.corpsDismissed && { id: 'corps', label: 'Renvoyer le corps des ouvriers', when: 'Cette semaine', month: -staff * WAGES.N, on: true, text: `${fmtP(staff)} ouvriers payés sans chantier. Ils reviendront avec le prochain.`, run: () => dismissCorps() || null }];
     },
   },
@@ -149,7 +153,7 @@ const AFFAIRS = {
     cause: () => 'Un ministère sous-financé garde ses gens, mais ses services couvrent moins de terrain et ses dossiers traînent.',
     worse: true,
     after: () => [['Chaque mois', 'des services moins présents, donc moins d’impôt rentré']],
-    options() { return Object.keys(MINISTRY_OPEX).filter(id => ministryActive(id) && opexNeed(id) > 0 && funded(id) < 0.9).slice(0, 4).map(id => ({ id: 'bud:' + id, label: `Budget complet : ${bureauName(id)}`, when: 'Tout de suite', month: opexNeed(id) * (1 - budgetShare(id)), on: true, text: `Financé à ${fmt(Math.round(funded(id) * 100))} % aujourd’hui.`, run: () => { state.budgets[id] = 1; computeCoverage(); return null; } })); },
+    options() { return Object.keys(MINISTRY_OPEX).filter(id => ministryActive(id) && opexNeed(id) > 0 && funded(id) < 0.9).slice(0, 4).map(id => ({ id: 'bud:' + id, label: `Budget complet : ${bureauName(id)}`, when: 'Tout de suite', month: opexNeed(id) * (1 - budgetShare(id)), on: true, text: `Financé à ${fmt(Math.round(funded(id) * 100))} % aujourd’hui.`, run: () => { setBudgetFull(id); computeCoverage(); return null; } })); },
   },
   vacant: {
     subject: 'jobs', ministry: 'economy', with: 'interior', sort: a => a.v >= 40 ? 'urgent' : 'pros', absorbs: ['immigration'],
@@ -400,8 +404,9 @@ const AFF_LAWS = {
   cash() {
     const now = affTaxBase(null), cur = chosenOption('finance', 'base'), best = Object.keys(FOUNDING_CHOICES.finance.base.options).filter(o => o !== cur).map(o => [o, affTaxBase(o)]).sort((a, b) => b[1] - a[1])[0], opt = FOUNDING_CHOICES.finance.base.options, m = monthlyExpenses(), e = chosenOption('finance', 'emprunt');
     return [best && best[1] > now * 1.1 && best[1] - now > 100 && ['impots', { 'finance.base': best[0] }, `Changer d’impôt : ${opt[best[0]].name.toLowerCase()}`, `${COUNCIL_SHORT['finance.base'][best[0]]} Les taux repartent de ceux de la nouvelle loi.`, { month: now - best[1] }],
-      !state.debt.open && e !== 'anticipe' && state.debt.reserve >= 2 * m && ['finances', { 'finance.emprunt': 'anticipe' }, 'Emprunter plus tôt', 'L’épargne du pays suffit déjà pour ouvrir le marché des obligations, à un point d’intérêt de plus.'],
-      !state.debt.open && e === 'prudent' && ['finances', { 'finance.emprunt': 'courant' }, 'Trois mois de crédit au lieu d’un', 'L’État pourra emprunter jusqu’à trois mois de dépenses courantes.']];
+      !state.debt.open && e !== 'anticipe' && state.debt.reserve >= 2 * m && ['finances', { 'finance.emprunt': 'anticipe' }, 'Emprunter plus tôt', 'L’épargne du pays suffit déjà pour ouvrir des levées, à un point d’intérêt de plus.'],
+      !state.debt.open && e === 'prudent' && ['finances', { 'finance.emprunt': 'courant' }, 'Trois mois de crédit au lieu d’un', 'L’État pourra emprunter jusqu’à trois mois de dépenses courantes.'],
+      poolFree() < 500 && chosenOption('finance', 'reserve') === 'trois' && ['finances', { 'finance.reserve': 'un' }, 'Garder un mois d’épargne au lieu de trois', 'L’épargne commune pourra prêter davantage. Une mauvaise année la viderait plus vite.']];
   },
   vacant: () => immigPolicy() === 'qualifiee' ? [['nationalite', { 'interior.immigration': 'choisie' }, 'Rouvrir la porte aux non qualifiés', 'La loi n’accepte plus que des ouvriers formés. Vous choisiriez de nouveau, pays par pays.']]
     : immigPolicy() === 'choisie' && IMMIGRATION.countries.filter(o => !countryOpen(o)).length >= 2 && [['nationalite', { 'interior.immigration': 'ouverte' }, 'Ouvrir le pays à tous', 'Tous les canaux d’un coup, avec un effort d’accueil partout. Le Travail craindra pour les places et les salaires.']],
@@ -510,7 +515,7 @@ function affBuildPiece(a) {
   }
   let options = []; try { options = [...K.options(a), ...affLaws(a)].filter(Boolean); } catch (e) { console.warn('Affaire', a.key, e); }
   for (const o of options) if (!o.why && o.cost > 0 && !o.build) o.why = affPay(o.cost);
-  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: (K.byes || AFF_BYE[sort])[a.pick[1] % (K.byes || AFF_BYE[sort]).length], options, none: K.none || '', with: K.with || null, sign: K.sign ? K.sign(a) : '', by: K.by || '', band: K.band || '', head: K.head || '', act: K.act || '', afterTitle: K.afterTitle || '', table: K.table ? K.table(a) : null, empty: K.empty || '', sum: K.sum ? K.sum(a) : null };
+  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: (K.byes || AFF_BYE[sort])[a.pick[1] % (K.byes || AFF_BYE[sort]).length], options, foot: K.foot || '', none: K.none || '', with: K.with || null, sign: K.sign ? K.sign(a) : '', by: K.by || '', band: K.band || '', head: K.head || '', act: K.act || '', afterTitle: K.afterTitle || '', table: K.table ? K.table(a) : null, empty: K.empty || '', sum: K.sum ? K.sum(a) : null };
   affMemo = { stamp, a, out };
   return out;
 }
@@ -574,7 +579,7 @@ function affWorksOptions() {
   const w = affState().works, s = worksSlots(), out = [];
   for (const x of affMissing().slice(0, 2)) out.push(affImport(x.g, x.q, true, `${fmt(x.n)} chantier${x.n > 1 ? 's repartent' : ' repart'}.`));
   if (w.queue > 0 && s.why === 'manque de techniciens') out.push(affTechs(w.queue));
-  if (w.queue > 0 && s.why === 'manque de budget') out.push({ id: 'bud', label: 'Budget complet des Travaux publics', when: 'Tout de suite', month: opexNeed('works') * (1 - budgetShare('works')), on: true, text: 'Tous nos techniciens seraient payés, donc au travail.', run: () => { state.budgets.works = 1; return null; } });
+  if (w.queue > 0 && s.why === 'manque de budget') out.push({ id: 'bud', label: 'Budget complet des Travaux publics', when: 'Tout de suite', month: opexNeed('works') * (1 - budgetShare('works')), on: true, text: 'Tous nos techniciens seraient payés, donc au travail.', run: () => { setBudgetFull('works'); return null; } });
   if (w.queue > 0 && s.why === 'manque d’ouvriers') { const n = crewSize() * 2; out.push({ id: 'corps', label: `${fmtP(n)} ouvriers de plus au corps`, when: 'Au fil des embauches', month: n * WAGES.N, on: true, text: 'De quoi mener deux chantiers de plus.', run: () => { if (state.corpsDismissed) recallCorps(); state.corps.N = (state.corps.N || 0) + n; return null; } }); }
   for (const d of state.dossiers.filter(d => d.type === 'planOverrun' || d.type === 'planBlocked').slice(0, 3)) {
     const p = projectById(d.data.projectId), over = d.type === 'planOverrun';
@@ -586,7 +591,7 @@ function affWorksOptions() {
 // Un rapport par ministère (avec ses portefeuilles), étalés sur septembre : ce qui était prévu au programme de l'année, ce qui est fait après
 // huit à neuf mois, et ce que donnerait le 31 décembre si rien ne change (la pente suivie depuis la validation du programme, prolongée).
 // Pas de rapport une année sans programme. Le 20 janvier, le Cabinet corrige : l'annoncé face au réel, ministère par ministère.
-const AFF_REP = { month: 8, spread: 27, fixDay: 20, rows: 5, keep: 24 };
+const AFF_REP = { month: 8, spread: 0, fixDay: 20, rows: 5, keep: 24 };
 const yearDay = (y, m = 0, d = 1) => Math.round((Date.UTC(y, m, d) - Date.UTC(START.year, 0, 1)) / 86400000);
 const affRound = v => !Number.isFinite(v) ? v : Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
 const reportDesks = P => planDesks().filter(d => { const ms = portfoliosOf(d); return P.objectives.some(o => ms.includes(o.ministry)) || ms.some(m => ((P.budget || {}).by || {})[m]); });

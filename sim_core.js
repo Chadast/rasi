@@ -180,6 +180,7 @@ function tick() {
     ['districtLoansWeek', districtLoansWeek], //  lot A2 : emprunts des districts, sur l'enveloppe de l'épargne, après les dossiers privés
     ['payDividends', payDividends],       //    dividendes du mois
     ['expansionProgramsWeek', expansionProgramsWeek], //  chantiers programmés par les répartitions annuelles, à leur échéance
+    ['leviesWeek', leviesWeek],           //    levées publiques arrivées au bout de leur mois : souscription, obligations
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
   ];
   let cash0 = publicCash();

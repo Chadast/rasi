@@ -85,7 +85,12 @@ function onAction(btn, ev) {
     case 'defense-unit': ui.defUnit = ui.defUnit === btn.dataset.key ? null : btn.dataset.key; break;
     case 'defense-rank': defenseMoveRank(btn.dataset.rank, Number(btn.dataset.dir) || 0); break;
     case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
-    case 'plan-ok': { const err = validatePlanning(); document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au registre'); break; }
+    case 'session-pay': sessionPay(btn.dataset.key, btn.dataset.on === '1'); refreshPlanDialog(); return;
+    case 'session-follow-page': if (state.planning) sessionFollow(state.planning); refreshPlanDialog(); return;
+    case 'session-follow': if (state.planning) { sessionFollow(state.planning); const err = validatePlanning(); toast(err || 'Budget arrêté, selon l’avis des Finances'); } break;
+    case 'session-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 0; } break;
+    case 'plan-later': if (state.planning) { state.planning.show = false; state.planning.later = true; } document.getElementById('planDialog').close(); toast('La session reste au parapheur'); break;
+    case 'plan-ok': { const err = validatePlanning(); if (err) { toast(err); return; } document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au registre'); break; }
     case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
     case 'priv-by': ui.privBy = btn.dataset.by; break; // chantiers privés : la répartition par secteur, case ou propriétaire
     case 'proj-unfilter': ui.projFilter = ''; break;

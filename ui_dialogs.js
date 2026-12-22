@@ -147,10 +147,10 @@ function drawFoundingWizard() {
 }
 // ---------- Objectifs annuels : l'écran du 1er octobre, en quatre pages (objectifs, marche à suivre, programme, districts) ----------
 // La partie est en pause tant que le programme n'est pas validé ; l'écran attend la fin d'une cérémonie de fondation.
-const PLAN_PAGES = ['Objectifs', 'Marche à suivre', 'Programme', 'Districts'];
+const PLAN_PAGES = ['Arbitrage', 'Objectifs', 'Marche à suivre', 'Chantiers payés', 'Districts'];
 function renderPlanDialog() {
   const dlg = document.getElementById('planDialog');
-  if (!dlg || !state.planning || dlg.open || state.founding || document.getElementById('foundingDialog')?.open || document.getElementById('districtDialog')?.open) return;
+  if (!dlg || !state.planning || !state.planning.show || dlg.open || state.founding || document.getElementById('foundingDialog')?.open || document.getElementById('districtDialog')?.open) return;
   if (typeof setSpeed === 'function') setSpeed(0);
   refreshPlanDialog();
   dlg.showModal();
@@ -158,11 +158,11 @@ function renderPlanDialog() {
 function refreshPlanDialog() {
   const pl = state.planning, dlg = document.getElementById('planDialog');
   if (!pl || !dlg) return;
-  document.getElementById('planTitle').textContent = `Objectifs de l’année ${pl.year}`;
+  document.getElementById('planTitle').textContent = `Budget et chantiers de l’année ${pl.year}`;
   const tabs = '<p class="plan-tabs">' + PLAN_PAGES.map((t, i) => i === pl.page ? `<b>${i + 1}. ${t}</b>` : button('plan-page', `${i + 1}. ${t}`, `data-page="${i}" class="small"`)).join(' · ') + '</p>';
-  const body = [planObjectivesHtml, planStepsHtml, planProgramHtml, planDistrictsHtml][pl.page](pl);
-  const nav = `<p class="plan-nav">${pl.page > 0 ? button('plan-page', '← Précédent', `data-page="${pl.page - 1}"`) : ''} `
-    + (pl.page < PLAN_PAGES.length - 1 ? button('plan-page', 'Suivant →', `data-page="${pl.page + 1}"`) : button('plan-ok', `Valider le programme ${pl.year}`)) + '</p>';
+  const body = [sessionHtml, planObjectivesHtml, planStepsHtml, planProgramHtml, planDistrictsHtml][pl.page](pl);
+  const nav = `<p class="plan-nav">${button('plan-later', 'Fermer, y revenir plus tard')}<span style="flex:1"></span>${pl.page > 0 ? button('plan-page', '← Précédent', `data-page="${pl.page - 1}"`) : ''} `
+    + (pl.page < PLAN_PAGES.length - 1 ? button('plan-page', 'Suivant →', `data-page="${pl.page + 1}"`) : button('plan-ok', `Arrêter le budget ${pl.year}`)) + (pl.page === 0 ? button('plan-ok', `Arrêter le budget ${pl.year}`, 'class="act"') : '') + '</p>';
   document.getElementById('planBody').innerHTML = tabs + body + nav;
 }
 // La cible se règle dans l'unité de l'objectif (celle du bien pour une production)
@@ -170,6 +170,18 @@ const planUnit = o => { const u = objDef(o).unit; return u === 'good' ? `${GOODS
 const planStepOf = o => objDef(o).step || Math.max(1, roundTarget((o.target || 0) / 10));
 const matsText = m => Object.entries(m || {}).filter(([, q]) => q > 0).map(([g, q]) => `${qtyLabel(g, q)} ${GOODS[g].name.toLowerCase()}`).join(', ');
 const deskTitle = d => d === 'commission' ? 'Échéances de la commission' : d === 'governor' ? 'Gouverneur' : bureauName(d);
+// L'arbitrage : une ligne par ministère (demandé, avis des Finances, accordé) ; à droite, l'enveloppe qui se vide
+function sessionHtml(pl) {
+  const X = sessionSums(pl), Z = sessionState(pl), rows = Object.values(X.rows).sort((a, b) => b.opex + b.capex - a.opex - a.capex), n = v => fmt(Math.round(v)), kind = sessionCouncil(pl.year - 1);
+  const adv = r => { const g = Z.advice.grant[r.m] || { opex: 0, capex: 0 }, a = r.opex + r.capex, k = a > 0 ? (g.opex + g.capex) / a : 1; return k > 0.98 ? '<b class="st-pour">favorable</b>' : k > 0.5 ? '<b class="st-reserve">à réduire</b>' : '<b class="st-contre">à reporter</b>'; };
+  const inp = (m, f, v, max) => `<input type="number" min="0" max="${Math.round(max)}" step="${max > 20000 ? 1000 : 100}" value="${Math.round(v)}" data-session="${m}" data-f="${f}">`;
+  const drop = r => { const g = Z.grant[r.m]; let left = g.capex; const off = r.list.slice().sort((a, b) => b.rank - a.rank).filter(l => (left -= l.cost) < -1); return off.length ? `<small title="${esc(off.map(l => l.name).join(', '))}">attend : ${esc(off[off.length - 1].name)}${off.length > 1 ? ` et ${fmt(off.length - 1)} autre${off.length > 2 ? 's' : ''}` : ''}</small>` : ''; };
+  const bar = (l, v, c = '') => `<div class="sess-line"><span>${l}</span><b class="${c}">${v}</b></div>`, used = X.envelope > 0 ? clamp(X.given / X.envelope, 0, 1) : 1;
+  return `<div class="sess"><div><table class="grid plan"><tr><th>Ministère</th><th>Fonctionnement demandé</th><th>Accordé</th><th>Chantiers demandés</th><th>Accordé</th><th>Finances</th></tr>${rows.map(r => `<tr><td class="sess-m"><b>${bureauName(r.m)}</b> ${drop(r)}</td><td>${r.opex >= 1 ? n(r.opex) : '—'}</td><td>${r.opex >= 1 ? inp(r.m, 'opex', Z.grant[r.m].opex, r.opex) : ''}</td><td>${r.capex >= 1 ? n(r.capex) : '—'}</td><td>${r.capex >= 1 ? inp(r.m, 'capex', Z.grant[r.m].capex, r.capex) : ''}</td><td>${adv(r)}</td></tr>`).join('')}${X.dAsk >= 1 ? `<tr><td><b>Districts</b></td><td colspan="2">${n(X.dAsk)} de dotations demandées</td><td colspan="2">${n(X.D)} accordés</td><td>${button('plan-page', 'Voir', 'data-page="4" class="small"')}</td></tr>` : ''}</table></div>
+    <aside><h4>L’enveloppe</h4>${bar('Recettes propres', n(X.own))}${bar('Dotation de la Commission', n(X.endowment))}${X.cash >= 1 ? bar('Déjà en caisse', n(X.cash)) : ''}${bar('Échéances de la dette', fmtSigned(-Math.round(X.debt)), 'neg')}${bar('Réserve pour imprévus', fmtSigned(-Math.round(X.reserve)))}<div class="sess-line"><span>Emprunt, en quatre levées</span><input type="number" min="0" max="${Math.round(X.able)}" step="1000" value="${Math.round(X.borrow)}" data-session="borrow" data-f="borrow"></div><small>au plus ${n(X.able)}${X.roll >= 1 ? `, dont ${n(X.roll)} pour rendre d’anciens emprunts` : ''}</small>
+      <div class="sess-line tot"><span>Enveloppe</span><b>${n(X.envelope)}</b></div><div class="sess-bar"><i style="width:${Math.round(used * 100)}%" class="${X.left < -0.5 ? 'over' : ''}"></i></div>${bar('Accordé', n(X.given))}${bar(X.left < -0.5 ? 'Il manque' : 'Reste', n(Math.abs(X.left)), X.left < -0.5 ? 'neg' : 'pos')}
+      <p>${button('session-follow-page', 'Suivre les Finances')}</p><small>${X.left < -0.5 ? 'Tant qu’il manque de l’argent, le budget ne peut pas être arrêté : coupez, ou empruntez. ' : ''}${kind === 'vote' ? 'Le conseil votera le 25 octobre.' : kind === 'avis' ? 'Le conseil donnera son avis le 25 octobre.' : 'Le conseil sera informé.'}</small></aside></div>`;
+}
 function planObjectivesHtml(pl) {
   let html = `<p>Chaque ministre propose ses objectifs pour ${pl.year}, tirés de ses recommandations du moment. Gardez, retirez, changez la cible, ou ajoutez un objectif. Les échéances de la commission entrent d’office.</p>`;
   for (const d of [...new Set(pl.objectives.map(o => o.desk))]) {
@@ -215,18 +227,18 @@ function planStepsHtml(pl) {
   return html;
 }
 function planProgramHtml(pl) {
-  const R = programRows(pl), c = worksCapCfg(), y0 = pl.year - 1;
-  let html = `<p>Les chantiers de tous les ministères, dans l’ordre où ils démarreront à partir du 1er janvier ${pl.year}, selon les équipes et le plafond. En tête, ceux de ${y0} qui ne tiendront pas dans l’année : ils ont été validés d’abord. D’octobre à décembre, la ${DISTRIBUTION.name} commande les matériaux des premiers et le corps des ouvriers recrute.</p>`;
-  html += kpis([[`Plafond ${pl.year} (estimé)`, `${fmt(R.cap)} <small>${WORKS_CAP_MODES[c.mode].toLowerCase()}</small>`], ['Programme', fmt(R.total), R.total > R.cap ? 'neg' : ''],
-    [`Dont reports de ${y0}`, fmt(R.carry)], [`Reste du plafond ${y0}`, fmt(Math.max(0, worksCapLeft()))]]);
+  sessionState(pl);
+  const R = programRows(pl), y0 = pl.year - 1, X = sessionSums(pl), payable = R.rows.filter(r => !r.beyond).reduce((t, r) => t + r.cost, 0);
+  let html = `<p>Les chantiers de tous les ministères, dans l’ordre où ils démarreront à partir du 1er janvier ${pl.year}, selon les équipes. Au-dessus de la ligne, l’argent est là ; en dessous, le chantier attend l’an prochain. Pour en faire passer un de plus, il faut en descendre un autre ou emprunter. D’octobre à décembre, la ${DISTRIBUTION.name} commande les matériaux des premiers et le corps des ouvriers recrute.</p>`;
+  html += kpis([['Accordé aux chantiers', fmt(Math.round(X.gCapex))], ['Chantiers payés', fmt(Math.round(payable))], ['Tout le programme', fmt(Math.round(R.total))], ['Reste de l’enveloppe', fmtSigned(Math.round(X.left)), X.left < -0.5 ? 'neg' : 'pos']]);
   if (!R.rows.length) html += '<p>Aucun chantier au programme.</p>';
   else {
     html += `<table class="grid plan"><tr><th>Rang</th><th>Chantier</th><th>Objectif</th><th>Lieu</th><th>Coût en ${pl.year}</th><th>Cumul</th><th></th></tr>`;
     let crossed = false, i = 0;
     for (const r of R.rows) {
-      if (r.beyond && !crossed) { crossed = true; html += `<tr><td colspan="7"><span class="stamp">Plafond ${pl.year} : ${fmt(R.cap)}</span> au-delà, les chantiers passeront probablement à ${pl.year + 1}</td></tr>`; }
+      if (r.beyond && !crossed) { crossed = true; html += `<tr><td colspan="7"><span class="stamp">L’argent s’arrête ici</span> au-delà, les chantiers attendent ${pl.year + 1}</td></tr>`; }
       const k = pl.order.indexOf(r.key);
-      const mv = r.fixed ? '<small>en cours</small>' : `${button('plan-move', '↑', `data-key="${esc(r.key)}" data-dir="-1" class="small" ${k <= 0 ? 'disabled' : ''}`)} ${button('plan-move', '↓', `data-key="${esc(r.key)}" data-dir="1" class="small" ${k >= pl.order.length - 1 ? 'disabled' : ''}`)}`;
+      const mv = r.fixed ? '<small>en cours</small>' : `${button('plan-move', '↑', `data-key="${esc(r.key)}" data-dir="-1" class="small" ${k <= 0 ? 'disabled' : ''}`)} ${button('plan-move', '↓', `data-key="${esc(r.key)}" data-dir="1" class="small" ${k >= pl.order.length - 1 ? 'disabled' : ''}`)} ${button('session-pay', r.beyond ? 'Payer' : 'Attendre', `data-key="${esc(r.key)}" data-on="${r.beyond ? 1 : 0}" class="small"`)}`;
       html += `<tr class="${r.beyond ? 'plan-beyond' : ''}"><td>${fmt(++i)}</td><td>${r.kind === 'carry' ? `<span class="stamp amber">Report de ${y0}</span> ` : ''}<b>${r.name}</b><br><small>${deskTitle(r.ministry)}</small></td>`
         + `<td>${r.kind === 'step' ? objTitle(r.o) : '—'}</td><td>${r.where}</td><td>${fmt(r.cost)}</td><td>${fmt(r.cum)}</td><td>${mv}</td></tr>`;
     }

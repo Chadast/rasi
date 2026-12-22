@@ -439,7 +439,7 @@ function districtLoansWeek() {
     ensureDistrictFinance(d);
     d.loanTry = key;
     if (districtStop(d)) continue;
-    const rel = releaseState(), floor = PRIVATE.keepReserveMonths * monthlyExpenses();
+    const rel = releaseState(), floor = poolFloor();
     const room = Math.min(PRIVATE.releaseShare * rel.base - rel.spent, PRIVATE.releaseYearShare * projectedYearReserve(rel) - rel.ySpent, state.debt.reserve - floor);
     const unit = privateMonthlyPayment(1, bondRate(), 12 * DISTRICT.loanYears);
     const maxPrincipal = Math.max(0, DISTRICT.loanShare * districtRev12(d) - districtLoanPay(d)) / unit;
@@ -456,18 +456,18 @@ function districtLoansWeek() {
 }
 // Au changement de mois : les mensualités se paient avant tout (l'arriéré d'abord) ; ce que la caisse ne couvre pas passe au mois suivant
 function districtPayLoans(d) {
-  let due = d.arrears || 0;
+  let due = d.arrears || 0, gain = 0;
   for (const l of d.loans) {
     if (!(l.left > 0)) continue;
     const interest = l.bal * l.rate / 12, pay = l.left === 1 ? l.bal + interest : Math.min(l.payment, l.bal + interest);
     l.bal = Math.max(0, l.bal - (pay - interest)); l.left--;
-    due += pay;
+    due += pay; gain += interest;
   }
   d.loans = d.loans.filter(l => l.left > 0);
   if (!(due > 0)) return;
   const paid = Math.min(Math.max(0, d.cash), due), before = d.arrears || 0;
   d.cash -= paid;
-  state.debt.reserve += paid; // capital et intérêts reviennent à l'épargne privée, comme ceux des obligations de l'État
+  state.debt.reserve += paid; creditSavers(Math.min(paid, gain)); // capital et intérêts reviennent à l'épargne commune ; les intérêts enrichissent les épargnants
   districtBook(d, 'loanPaid', paid);
   d.arrears = due - paid < 0.5 ? 0 : due - paid;
   if (d.arrears > 0 && !(before > 0)) addLog(`${d.name} : la caisse ne couvre pas la mensualité (${fmt(d.arrears)} impayés) ; plus de nouveau chantier tant que l’arriéré dure.`);

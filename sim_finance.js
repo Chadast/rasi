@@ -104,11 +104,11 @@ const totalCarts = () => state.depots.reduce((s, d) => s + (d.carts || 0), 0);
 const cartsInService = w => w ? Math.floor((w.carts || 0) * (state.snt ? 1 : funded('transport') * staffed('transport')) + 1e-9) : warehouses().reduce((s, x) => s + cartsInService(x), 0);
 // Ce que l'État peut engager. Une dépense courante (mission, fonctionnement) peut passer à crédit de trésorerie ;
 // une dépense en capital (chantier, matériaux, prospection, dossier d'équipement, recapitalisation) ne se finance que par
-// la trésorerie, les obligations quand le marché local est ouvert, ou un crédit bilatéral déjà encaissé. Pas de court pour du long.
-const spendable = () => state.treasury - state.pendingImports - state.pendingOther + Math.max(0, state.debt.reserve);
-const spendableCapital = () => state.treasury - state.pendingImports - state.pendingOther + (state.debt.open ? Math.max(0, state.debt.reserve) : 0);
+// la trésorerie : ce que les recettes, les levées et les prêts étrangers y ont mis. Pas de court pour du long.
+const spendable = () => state.treasury - state.pendingImports - state.pendingOther + shortRoom();
+const spendableCapital = () => state.treasury - state.pendingImports - state.pendingOther; // l'épargne commune ne paie plus un chantier toute seule : il faut une levée (sim_epargne.js)
 const NO_MONEY = 'Trésorerie et crédit épuisés : l’épargne privée ne peut plus rien prêter.';
-const NO_CAPITAL = 'Dépense en capital impossible : la trésorerie ne suffit pas, et le crédit de trésorerie ne finance que le fonctionnement. Il faut le marché des obligations (encore fermé), un crédit bilatéral (mission « crédit ») ou de la trésorerie.';
+const NO_CAPITAL = 'Dépense en capital impossible : la trésorerie ne suffit pas, et les bons à un an ne paient que le fonctionnement. Il faut une levée, un prêt d’un pays (mission « crédit ») ou de la trésorerie.';
 const debtInterestWeek = () => state.debt.bonds.reduce((s, b) => s + b.principal * b.rate / WEEKS_PER_YEAR, 0);
 
 // Comptes récurrents d'une semaine (montants hebdomadaires = mensuels ÷ 4,33), hors dépenses ponctuelles
@@ -179,21 +179,17 @@ function financeDeficit(a) {
   const monthExp = monthlyExpenses();
   if (!state.debt.open && state.debt.reserve >= debtOpenMonths() * monthExp) {
     state.debt.open = true;
-    addLog(`La réserve privée (épargne des ménages) atteint ${fmt(state.debt.reserve)}, ${fmt(debtOpenMonths())} mois de dépenses récurrentes de l’État : le marché de la dette locale s’ouvre.`);
+    addLog(`La réserve privée (épargne des ménages) atteint ${fmt(state.debt.reserve)}, ${fmt(debtOpenMonths())} mois de dépenses récurrentes de l’État : les levées publiques sont possibles.`);
   }
-  // Trésorerie négative : obligations si le marché est ouvert (elles financent tout) ; sinon crédit de trésorerie,
-  // mais seulement à hauteur du déficit courant de la semaine (fonctionnement, intérêts, pénalités, mensualités)
+  // Trésorerie négative : des bons à un an sur l'épargne commune, à hauteur du déficit courant de la semaine seulement (fonctionnement, intérêts,
+  // pénalités, mensualités), dans la limite de quelques mois de dépenses et de la part de l'État dans le lot. Pour bâtir, il faut une levée
   // la paie avancée aux entreprises publiques en État entrepreneur compte dans le déficit courant (correctif du 24 novembre)
   const currentDeficit = Math.max(0, -(a.own + a.endowment - a.opex - a.interest - (a.penalties || 0) - (a.loanPaid || 0) - (a.wageAdvances || 0)));
   if (state.treasury < 0) {
     // Crédit de trésorerie plafonné : son encours ne dépasse pas quelques mois de dépenses récurrentes
-    const creditOut = state.debt.bonds.filter(b => b.kind === 'crédit de trésorerie').reduce((t, b) => t + b.principal, 0);
-    const capRoom = Math.max(0, fxS('creditCapMonths', DEBT.creditCapMonths) * monthExp - creditOut);
-    const amount = Math.min(-state.treasury, Math.max(0, state.debt.reserve), state.debt.open ? Infinity : Math.min(currentDeficit, capRoom));
+    const amount = Math.min(-state.treasury, currentDeficit, shortRoom());
     if (amount >= 1) {
-      const bond = state.debt.open
-        ? { rate: bondRate(), years: DEBT.maturityYears, kind: 'obligation' }
-        : { rate: DEBT.creditRate, years: DEBT.creditYears, kind: 'crédit de trésorerie' };
+      const bond = { rate: DEBT.creditRate, years: DEBT.creditYears, kind: 'crédit de trésorerie' };
       // Les emprunts d'un même mois s'ajoutent à la même ligne
       const last = state.debt.bonds[state.debt.bonds.length - 1];
       if (last && (last.kind || 'obligation') === bond.kind && dateOf(last.issueDay).getUTCMonth() === gameDate().getUTCMonth() && state.day - last.issueDay < 31) last.principal += amount;
@@ -201,9 +197,7 @@ function financeDeficit(a) {
       state.debt.reserve -= amount;
       state.treasury += amount;
       a.borrowed += amount;
-      if (!(last && state.day - last.issueDay < 31 && last.principal > amount)) addLog(state.debt.open
-        ? `Émission automatique d’obligations à ${fmt(DEBT.maturityYears)} ans : ${fmt(amount)} à ${fmt(bondRate() * 100)} %.`
-        : `Crédit de trésorerie sur l’épargne privée : ${fmt(amount)} à ${fmt(DEBT.creditRate * 100)} %, remboursable dans ${fmt(DEBT.creditYears)} an.`);
+      if (!(last && state.day - last.issueDay < 31 && last.principal > amount)) addLog(`Bons à un an pris par l’épargne commune : ${fmt(amount)} à ${fmt(DEBT.creditRate * 100)} %, pour les dépenses courantes.`);
     }
   }
   // Rien ne finance le trou : les chantiers publics d'un ministère de plus sont suspendus faute de fonds (un par semaine, STOP_ORDER) ;
@@ -215,7 +209,7 @@ function financeDeficit(a) {
     if (id) {
       const list = state.projects.filter(p => p.ministry === id && holdable(p));
       for (const p of list) holdProject(p, 'treasury', 'Trésor vide');
-      addLog(`Trésorerie vide : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} du ministère ${bureauName(id)} suspendu${list.length > 1 ? 's' : ''} faute de fonds (ni ouvriers ni salaires, avancement gardé). Les dépenses en capital ne se financent pas à court terme : il faut ${state.debt.open ? 'que l’épargne privée se reconstitue' : 'le marché des obligations (encore fermé)'}, un crédit bilatéral (mission « crédit » aux Relations extérieures) ou des recettes.`);
+      addLog(`Trésorerie vide : ${fmt(list.length)} chantier${list.length > 1 ? 's' : ''} du ministère ${bureauName(id)} suspendu${list.length > 1 ? 's' : ''} faute de fonds (ni ouvriers ni salaires, avancement gardé). Les dépenses en capital ne se financent pas à court terme : il faut une levée, un prêt d’un pays (mission « crédit » aux Relations extérieures) ou des recettes.`);
     }
   } else resumeHeldProjects('treasury', Math.min(resumeFunds(monthExp), worksCapLeft())); // dans la limite des fonds et du plafond des Travaux publics
 }
@@ -275,6 +269,7 @@ function worksCapState() {
 // Le plafond de l'année selon le mode. Modes relatifs : fixés pour l'année sur l'année close (dépenses publiques ou PIB) ;
 // la première année, faute d'année close, ils suivent les 12 derniers mois (annualisés), et la valeur absolue avant 4 semaines
 function worksCapAmount() {
+  const V = voteNow(); if (V) return V.works; // le montant voté pour les chantiers (session budgétaire)
   const c = worksCapCfg(), b = worksCapState().base;
   if (c.mode === 'absolute') return c.absolute;
   if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
@@ -714,9 +709,11 @@ function payAndCollect() {
   state.pendingImports = state.pendingOther = state.pendingForeign = state.pendingExports = state.pendingCapital = state.pendingSubsidies = state.pendingAdvances = 0;
   // Obligations arrivées à échéance : remboursement du principal
   a.repay = 0;
+  const repaid = [], paidInt = state.debt.bonds.map(b => [b, b.principal * b.rate / WEEKS_PER_YEAR]); // les intérêts de la semaine, obligation par obligation
   state.debt.bonds = state.debt.bonds.filter(b => {
     if (state.day < b.maturityDay) return true;
     a.repay += b.principal;
+    repaid.push(b);
     archive('bonds', b, 'remboursé');
     return false;
   });
@@ -740,7 +737,8 @@ function payAndCollect() {
   // et du crédit de trésorerie à l'épargne privée qui les a prêtés ; la dotation vient de l'étranger
   const toHouseholds = a.opex - a.adminBudget + a.works + a.other;
   toHH('wages', toHouseholds);
-  state.debt.reserve += a.interest + a.repay;
+  for (const [b, v] of paidInt) payBond(b, v, true); // chacun de ses prêteurs : l'épargne commune, des sociétés, des entreprises, des pays
+  for (const b of repaid) payBond(b, b.principal, false);
   extIn('endowment', a.endowment);
   // Or : importations payées à l'étranger (État et commerçants), exportations encaissées
   a.goldOut = (state.wk.goldOutState || 0) + (state.wk.goldOutPrivate || 0);
@@ -748,7 +746,7 @@ function payAndCollect() {
   state.gold.outState += state.wk.goldOutState || 0;
   state.gold.outPrivate += state.wk.goldOutPrivate || 0;
   state.gold.in += a.goldIn;
-  a.borrowed = state.wk.loanIn || 0; // prêts bilatéraux encaissés cette semaine
+  a.borrowed = (state.wk.loanIn || 0) + (state.wk.levied || 0); // levées closes et prêts bilatéraux encaissés cette semaine
   // Pénalités commerciales dues : charge courante (le crédit de trésorerie peut la financer) ; ce que rien ne finance reste dû au partenaire
   const due = state.penaltiesDue || 0;
   state.treasury -= due;
@@ -814,7 +812,7 @@ const AUDIT_STEPS = {
   researchWeek: 'Recherche (programmes, modernisation des sociétés privées)',
   workSites: 'Chantiers (salaires, matériaux, vivres des camps)', settleStateUse: 'Rapprochement des stocks',
   treasuryAdvances: 'Avances du Trésor aux entreprises', firmsOverdraft: 'Découverts des sociétés privées',
-  payDividends: 'Fin de mois (dividendes, sociétés privées, prêts, contrats)', payAndCollect: 'Paiements du Trésor (recettes, dépenses, dette)',
+  payDividends: 'Fin de mois (dividendes, sociétés privées, prêts, contrats)', payAndCollect: 'Paiements du Trésor (recettes, dépenses, dette)', leviesWeek: 'Levées publiques (souscriptions)',
 };
 function ensureMoneyState() {
   if (!state.traders) state.traders = { cash: 0, loan: 0 };

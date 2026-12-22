@@ -378,6 +378,16 @@ const FOUNDING_CHOICES = {
       courant: { name: 'Courante', text: 'Crédit de trésorerie plafonné à 3 mois de dépenses récurrentes ; obligations quand l’épargne du pays atteint 3 mois de ces dépenses.' },
       anticipe:{ name: 'Anticipée', text: 'Obligations dès que l’épargne du pays atteint 2 mois de dépenses récurrentes, à 1 point d’intérêt de plus ; crédit de trésorerie jusqu’à 3 mois.', reserveMonths: 2, bondRate: 0.01 },
     } },
+    reserve: { name: 'Réserve de sécurité', default: 'trois', quiet: true, options: {
+      un:    { name: 'Un mois de revenu', text: 'L’épargne commune garde un mois de revenu des habitants. Plus d’argent à prêter ; une mauvaise année peut vider la caisse.', safetyMonths: 1 },
+      trois: { name: 'Trois mois', text: 'L’épargne commune garde trois mois de revenu des habitants, jamais prêtés.' },
+      six:   { name: 'Six mois', text: 'L’épargne commune garde six mois de revenu des habitants. Leur argent est sûr, les prêts sont rares.', safetyMonths: 6 },
+    } },
+    priorite: { name: 'Qui emprunte à l’épargne', default: 'etat', quiet: true, options: {
+      etat:     { name: 'L’État d’abord', text: 'Une levée de l’État prend au plus la moitié de ce que l’épargne commune a encore à prêter.' },
+      partage:  { name: 'Des parts fixes', text: 'Une levée de l’État prend au plus 35 % de ce que l’épargne commune a encore à prêter ; le reste va aux districts et aux sociétés.', poolStateShare: 0.35 },
+      societes: { name: 'Les sociétés d’abord', text: 'Une levée de l’État ne prend que 20 % de ce que l’épargne commune a encore à prêter.', poolStateShare: 0.2 },
+    } },
   },
   // Travaux publics : la régie seule pour l'instant (adjudication, mixte et prestations en travail arrivent avec les entreprises de travaux)
   foreign: {
@@ -754,6 +764,18 @@ const DEBT = {
   creditCapMonths: 3,         // plafond de l'encours du crédit de trésorerie : 3 mois de dépenses récurrentes
 };
 
+// ---------- L'épargne commune (sim_epargne.js, 22 décembre 2026) ----------
+const POOL = {
+  months: 3,              // réserve de sécurité : mois de revenu des habitants, jamais prêtés (loi sur les finances)
+  rampMonths: 24,         // une partie antérieure la remplit en deux ans
+  stateShare: 0.5,        // ce qu'une levée ou un bon de l'État peut prendre de ce qui reste à prêter, réserve à part (loi)
+  levyDays: 30,           // un mois de souscription
+  longSpread: 0.005,      // une levée de plus de 5 ans : un demi-point de plus
+  idleShare: 0.4,         // part de l'argent qui dort qu'une entreprise ou une société place dans une levée
+  keep: 40,
+  intl: { rate: 0.055, relMin: 45, gdpShare: 0.06 }, // levée internationale : taux, relation minimale, ce que le plus gros prêteur met au plus (part du PIB)
+};
+
 // ---------- Audit de la monnaie (Finances) ----------
 // Chaque semaine et chaque mois : somme des comptes = somme précédente + or entré − or sorti. Au-delà de la tolérance, l'écart s'affiche.
 const AUDIT = { tolerance: 1, months: 24 };
@@ -794,6 +816,21 @@ const BUREAU_TABS =['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
 // Le 1er octobre, la partie s'arrête sur l'écran des objectifs de l'année suivante : chaque ministre propose ses objectifs
 // (tirés de ses recommandations), son ministère la marche à suivre (chantiers et autres étapes), puis vient le programme de
 // l'année face au plafond des Travaux publics. D'octobre à décembre, on prépare ; les chantiers démarrent le 1er janvier.
+// La session budgétaire (sim_session.js) : [mois, jour] ; council : l'année où le conseil commence à donner son avis, puis à voter
+const SESSION = {
+  asks: [8, 1], framing: [8, 5], wanted: [10, 1], councilDay: [9, 25],
+  spare: 0.05,            // réserve pour imprévus, part des recettes et de la dotation
+  growth: 0.03,           // un ministère demande un peu plus que son besoin d'aujourd'hui
+  slack: 0.1,             // un ministère servi en entier peut dépasser son montant de 10 %
+  hurt: 0.2,              // une coupe de plus de 20 % coûte de la loyauté
+  worksMargin: 0.05,      // les chantiers votés, plus 5 %
+  labourShare: 0.35,      // part des salaires dans le coût d'un chantier : le corps des ouvriers ne se compte pas deux fois
+  levyYear: 2,            // l'emprunt de l'année : au plus deux fois ce qu'une levée peut réunir aujourd'hui
+  gesture: 0.1,           // un geste vers le conseil : un dixième des chantiers
+  council: { avis: 1865, vote: 1872 },
+  seats: { terre: { m: ['agriculture'], what: 'les champs' }, atelier: { m: ['industry'], what: 'les ateliers' }, commerce: { m: ['commerce', 'transport'], what: 'le port et les marchés' }, capital: {}, travail: {},
+    savoir: { m: ['school', 'health', 'justice'], what: 'l’école, la santé et la justice' }, foi: { m: ['interior'], what: 'l’accueil des arrivants' }, districts: {}, armee: { m: ['defense'], what: 'les garnisons' } },
+};
 const ANNUAL_PLAN = {
   month: 9,             // octobre (0 = janvier) : trois mois pour commander les matériaux, recruter le corps, mener une mission
   firstYear: 1861,      // premier écran le 1er octobre 1861, pour 1862 ; avant, on lance les chantiers un à un
@@ -843,7 +880,7 @@ const MINISTRIES = {
     ['Trésor', [['Trésorerie', ['Projection sur 5 ans', 'Flux de trésorerie (4 semaines)']], ['Salaires et prix', ['Salaires et prix']]]],
     ['Or et balance des paiements', [['Balance des paiements', ['Balance des paiements']], ['Audit de la monnaie', ['Audit de la monnaie']]]],
     ['Budget', [['Recettes', ['Recettes']], ['Dépenses', ['Dépenses']], ['Fonctionnement', ['@opex']], ['Plafonds annuels', ['@fn:annualCaps']]]],
-    ['Dette', [['Dette', ['Dette', 'Pénalités commerciales']]]],
+    ['Dette', [['Épargne et levées', ['Épargne commune', 'Dette']], ['Pénalités commerciales', ['Pénalités commerciales']]]],
     ['Fiscalité et douanes', [['Taux et droits', ['Taux et droits', '@fn:customs']]]],
   ],
   economy: [
@@ -960,7 +997,7 @@ const COUNCIL_LAWS = [
   { id: 'fonciere', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Qui tient la terre']] },
   { id: 'nationalite', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Qui peut entrer'], ['interior.statut', 'Qui passe d’abord à l’embauche'], ['interior.refugies', 'Où vont les réfugiés']] },
   { id: 'ressources', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'À qui est le sous-sol'], ['agriculture.forets', 'Comment on coupe la forêt'], ['agriculture.peche', 'Comment on pêche']] },
-  { id: 'finances', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Quand l’État emprunte']] },
+  { id: 'finances', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Quand l’État emprunte'], ['finance.reserve', 'Ce que l’épargne garde'], ['finance.priorite', 'Qui emprunte à l’épargne']] },
   { id: 'impots', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
   { id: 'entreprises', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Qui les dirige']] },
   { id: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Qui juge'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Où l’on juge']] },
@@ -986,6 +1023,8 @@ const COUNCIL_SHORT = {
   'agriculture.forets': { libre: 'On coupe ce qu’il faut.', reglees: '15 % de bois en moins, avec des gardes.', reserves: 'Un tiers jamais coupé, avec des gardes.' },
   'agriculture.peche': { libre: 'Chacun prend ce qu’il peut.', quotas: 'Une prise maximale, avec des gardes.', repos: 'La mer fermée en octobre.' },
   'finance.emprunt': { prudent: 'Un mois de dépenses à crédit, pas plus.', courant: 'Trois mois de dépenses à crédit.', anticipe: 'Plus tôt, à un point de plus.' },
+  'finance.reserve': { un: 'Plus de prêts, plus de risque.', trois: 'Trois mois jamais prêtés.', six: 'Solide, mais peu de prêts.' },
+  'finance.priorite': { etat: 'Une levée prend au plus la moitié.', partage: 'Une levée s’arrête à 35 %.', societes: 'Une levée s’arrête à 20 %.' },
   'finance.base': { douanes: 'Tout pèse sur le port.', capitation: 'Trois par mois et par actif.', foncier: 'Les champs et les logements paient.', mixte: 'Revenus et douane, un peu de tout.' },
   'commerce.imports': { cas: 'Chaque demande vous est soumise.', auto: 'Tout est accordé, sans attendre.', strict: 'La moitié de chaque demande passe.' },
   'economy.doctrine': { etat: 'Vous pilotez tout, le Trésor avance la paie.', mixte: 'Elles se gèrent seules.', privee: 'Elles ne grandissent plus, le privé prend le relais.' },
@@ -1058,6 +1097,14 @@ const COUNCIL_STAKES = {
     prudent: { capital: [5, 'L’État ne vit pas à crédit.'], travail: [-3], districts: [-4, 'Moins d’argent pour les pistes et les marchés.'], armee: [-4, 'Les demandes de l’armée attendront.'] },
     courant: {},
     anticipe: { commerce: [2], capital: [-5, 'L’État puise dans l’épargne avant les sociétés.'], travail: [3], districts: [5, 'L’argent arrive plus vite.'], armee: [4, 'Les demandes de l’armée passent plus vite.'] } },
+  'finance.reserve': {
+    un: { commerce: [3], capital: [6, 'Plus d’argent pour bâtir.'], travail: [-5, 'Une mauvaise année, et nos économies ne sont plus là.'], foi: [-4, 'Les économies des familles servent à d’autres.'], districts: [4, 'Il restera de quoi prêter aux districts.'], terre: [-3] },
+    trois: {},
+    six: { terre: [4, 'De quoi passer deux mauvaises récoltes.'], travail: [7, 'Nos économies sont à nous, même en mauvaise année.'], foi: [5, 'L’argent des familles reste aux familles.'], capital: [-8, 'L’argent dort pendant que les ateliers attendent.'], districts: [-5, 'Plus rien à prêter aux districts.'], savoir: [2] } },
+  'finance.priorite': {
+    etat: { capital: [-4, 'L’État se sert avant nous.'], travail: [3], armee: [3] },
+    partage: { capital: [3], districts: [6, 'Une part pour chacun, et la nôtre avec.'], savoir: [3] },
+    societes: { capital: [10, 'L’épargne va enfin à ceux qui produisent.'], atelier: [6, 'Un atelier pourra emprunter.'], commerce: [4], travail: [-3], armee: [-5, 'L’État devra attendre pour nous payer.'], districts: [-2] } },
   'finance.base': {
     douanes: { terre: [3], atelier: [6, 'Les outils étrangers coûtent plus cher que ceux d’ici.'], commerce: [-12, 'Tout pèse sur ce qu’on fait venir.'], capital: [-4, 'Les sociétés paient au port.'], travail: [-4, 'Les prix montent au marché.'] },
     capitation: { terre: [-10, 'Une tête, un impôt, même après une mauvaise récolte.'], commerce: [5, 'Le port respire.'], capital: [8, 'Un riche paie comme un pauvre.'], travail: [-12, 'Un manœuvre paie autant qu’un patron.'], foi: [-8, 'L’impôt frappe des familles qui n’ont rien.'] },

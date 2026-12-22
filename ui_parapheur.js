@@ -17,7 +17,8 @@ function paraMapSvg(x, y) {
 }
 // ---------- Les sortes de pièces : un nom, une couleur (la légende de la page) ----------
 const PF_SORTS = {
-  urgent: { band: 'Dépêche urgente', leg: 'urgence', color: '#b23a2e' }, mensuel: { band: 'Rapport mensuel', leg: 'mensuel', color: '#2f5a7a' }, fonct: { band: 'Rapport de fonctionnement', leg: 'fonctionnement', color: '#3e5a34' },
+  urgent: { band: 'Dépêche urgente', leg: 'urgence', color: '#b23a2e' }, mensuel: { band: 'Rapport mensuel', leg: 'mensuel', color: '#2f5a7a' }, fonct: { band: 'Rapport de fonctionnement', leg: 'ministères', color: '#3e5a34' },
+  budget: { band: 'Budget de l’État', leg: 'budget', color: '#2b2b2b' },
   pros: { band: 'Note de prospective', leg: 'prospective', color: '#8f671f' }, diplo: { band: 'Offre d’un pays', leg: 'diplomatie', color: '#5b3d68' }, courant: { band: 'Affaire courante', leg: 'courant', color: '#4a5260' },
   conseil: { band: 'Conseil local', leg: 'conseil', color: '#7a4a2e' }, tutelle: { band: 'Mandat de la tutelle', leg: 'tutelle', color: '#2f7a74' }, justice: { band: 'Affaire de justice', leg: 'justice', color: '#5b3d68' },
 };
@@ -142,7 +143,7 @@ function pfReport(p) {
   const r = p.r, T = affReportText(r), G = r.goals.slice().sort((a, b) => Object.keys(PF_ST).indexOf(b.st) - Object.keys(PF_ST).indexOf(a.st)).slice(0, AFF_REP.rows + (r.money.length < 2 ? 1 : 0)), n = k => r.goals.filter(g => k.includes(g.st)).length;
   const row3 = (l, a, b, c, st) => `<tr><td>${esc(l)}</td><td>${esc(a)}</td><td>${esc(b)}</td><td>${st ? `<b class="${PF_ST[st][1]}">${esc(c)}</b>` : esc(c)}</td></tr>`;
   return { title: `${r.desk === 'governor' ? 'Le Cabinet' : `Le ministère ${duMinistere(r.desk)}`} rend compte`, date: `janvier – ${dateOf(r.day).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`, sign: pfSign(r.desk),
-    secs: pfSec('Ce que nous avons fait', `<p>Monsieur le Gouverneur, ${esc(T.open)}</p><p>${esc(T.did)}${T.rest ? ' ' + esc(T.rest) : ''}</p>`) + pfSec('Ce qui nous a freinés', `<p>${esc(T.brake)}</p>`) + pfSec('Si rien ne change', `<p>${esc(T.end)}</p>`),
+    secs: pfSec('Ce que nous avons fait', `<p>Monsieur le Gouverneur, ${esc(T.open)}</p><p>${esc(T.did)}${T.rest ? ' ' + esc(T.rest) : ''}</p>`) + pfSec('Ce qui nous a freinés', `<p>${esc(T.brake)}</p>`) + pfSec('Si rien ne change', `<p>${esc(T.end)}</p>`) + pfSec(`Ce que nous demandons pour ${r.year + 1}`, sessionAskHtml(r)),
     head: 'Prévu, fait, et au 31 décembre', choices: `<table class="pf-nego pf-rep"><tr><th></th><th>Prévu</th><th>À ce jour</th><th>Si rien ne change</th></tr>${r.money.map(x => row3(x.l, x.a, x.b, x.c)).join('')}${G.map(g => row3(g.l, g.a, g.b, g.c, g.st)).join('')}</table>`,
     sumTitle: 'L’année en bref', big: '', rows: null, nums: r.goals.length ? [[n(['tenu']), 'tenus'], [n(['en voie']), 'en bonne voie'], [n(['menacé', 'manqué']), 'en danger ou manqués']] : [[r.prog, 'chantiers prévus'], [r.done.length, 'finis'], [r.wait, 'en file']],
     foot: `${goBtn(r.desk === 'governor' ? 'Voir le Cabinet' : 'Voir le ministère', r.desk)}<span></span>${pfButton('para-read', 'Lu', `data-key="${esc(p.key)}"`, true)}` };
@@ -170,7 +171,7 @@ function pfPageHtml(p) {
     return page({ title: A.title, with: A.with, date: !urgent ? shortDate(p.day) : p.day + AFF.answerDays >= state.day ? `à traiter avant le ${shortDate(p.day + AFF.answerDays)}` : `attendue depuis le ${shortDate(p.day + AFF.answerDays)}`, sign: A.sign ? `<footer>« ${esc(A.bye)} »<br>${esc(A.sign)}</footer>` : pfSign(p.ministry, A.bye), band: A.band || undefined, by: A.by ? `${A.by} · ${shortDate(p.day)}` : undefined,
       secs: pfSec(urgent ? 'Ce qui se passe' : 'Le constat', [...A.text, A.cause].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')) + pfSec(A.afterTitle || 'Si on ne fait rien', pfRows(A.after.map(([a, b]) => [a, esc(b)]))),
       head: A.head || (urgent ? 'Ce qu’on peut faire' : 'Les voies possibles'), choices: A.options.length ? pfOptionsHtml(p.key, A.options) : A.table ? pfRows(A.table) : `<p class="pf-none">${A.none || A.empty || 'Aucun levier n’est à portée aujourd’hui. Le ministère écrira de nouveau si la situation dure.'}</p>`, sumTitle: A.sum ? A.sum.title : undefined, rows: A.sum ? A.sum.rows : A.none ? T.rows.slice(-1) : T.rows,
-      foot: `${paraLinkHtml(p)}<span></span>${A.none ? pfButton('para-file', 'Lu', k, true) : pfButton('para-later', 'Reporter', k) + pfButton('para-file', 'Classer', k)}${A.options.length ? button('para-order', `${A.act ? A.act : urgent ? 'Donner l’ordre' : sort === 'justice' ? 'Décider' : 'Engager'}${T.n ? ` (${fmt(T.n)})` : ''}`, `${k} class="pf-main" ${T.n ? '' : 'disabled'}`) : ''}` });
+      foot: A.foot === 'session' ? `<span></span>${pfButton('session-follow', 'Suivre les Finances et arrêter')}${pfButton('session-open', 'Ouvrir l’arbitrage', '', true)}` : `${paraLinkHtml(p)}<span></span>${A.none ? pfButton('para-file', 'Lu', k, true) : pfButton('para-later', 'Reporter', k) + pfButton('para-file', 'Classer', k)}${A.options.length ? button('para-order', `${A.act ? A.act : urgent ? 'Donner l’ordre' : sort === 'justice' ? 'Décider' : 'Engager'}${T.n ? ` (${fmt(T.n)})` : ''}`, `${k} class="pf-main" ${T.n ? '' : 'disabled'}`) : ''}` });
   }
   if (p.kind === 'works') {
     const w = p.w, X = affWorksText(w), O = affWorksOptions(), T = pfTotals(p.key, O);
@@ -294,4 +295,12 @@ function setupParapheur() {
     const el = document.getElementById('parapheur'), v = k => Number(String((el.querySelector(`[data-cf="${k}"]`) || {}).value).replace(',', '.')), put = (k, x) => { const s = el.querySelector(`[data-nego="${k}"]`); if (s) s.textContent = Number.isFinite(x) ? fmt(Math.round(x)) : '—'; };
     put('month', v('price') * v('monthly')); put('all', v('price') * v('monthly') * v('months')); put('loan', loanMonthly(v('amount'), v('rate') / 100, v('years')));
   });
+}
+
+// La demande d'un ministère dans son rapport de septembre : fonctionnement, chantiers, et ce qu'il abandonne s'il reçoit moins
+function sessionAskHtml(r) {
+  const pl = state.planning; if (!pl || pl.year !== r.year + 1) return '';
+  const S = sessionBuild(pl).rows, L = portfoliosOf(r.desk).map(m => S[m]).filter(Boolean), o = L.reduce((t, x) => t + x.opex, 0), c = L.reduce((t, x) => t + x.capex, 0), last = L.flatMap(x => x.list).sort((a, b) => a.rank - b.rank)[0];
+  if (o + c < 1) return '';
+  return `<p>${fmt(Math.round(o))} de fonctionnement${c >= 1 ? ` et ${fmt(Math.round(c))} de chantiers` : ', et aucun chantier'}.${last ? ` S’il faut couper, nous abandonnons d’abord « ${esc(last.name)} ».` : ''}</p>`;
 }

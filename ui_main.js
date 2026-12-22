@@ -30,6 +30,7 @@ function setupUi() {
     if (e.target.dataset.planOgrant) { planSetDistrictOpGrant(Number(e.target.dataset.planOgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.planDgrant) { planSetDistrictGrant(Number(e.target.dataset.planDgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.planDefcap) { planSetDefenseCap(e.target.dataset.planDefcap, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
+    if (e.target.dataset.session) { sessionSet(e.target.dataset.session, e.target.dataset.f, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (!e.target.dataset.planTarget) return;
     planSetTarget(Number(e.target.dataset.planTarget), Number(String(e.target.value).replace(',', '.')));
     refreshPlanDialog();
@@ -104,16 +105,10 @@ function setupUi() {
   drawer.addEventListener('input', e => {
     const k = { spGood: 'spGood', spQty: 'spQty' }[e.target.id];
     if (k) { ui[k] = e.target.value; updateQuotes(); }
-    // Curseur de budget : la valeur s'affiche en direct, l'effet s'applique au relâchement
-    if (e.target.dataset.budget) {
-      state.budgets[e.target.dataset.budget] = Number(e.target.value) / 100;
-      e.target.nextElementSibling.textContent = fmt(Number(e.target.value)) + ' %';
-    }
   });
   drawer.addEventListener('change', e => {
     const choice = describeInput(e.target);
     if (choice) recordChoice(choice[0], choice[1]);
-    if (e.target.dataset.budget) { e.target.blur(); computeCoverage(); render(); return; }
     if (e.target.dataset.orderQty !== undefined) { // quantité d'une ligne du bon de commande, ramenée à ce que la case reçoit
       const p = projectById(Number(e.target.dataset.id)), l = p && orderLines(p)[Number(e.target.dataset.line)];
       if (l) {

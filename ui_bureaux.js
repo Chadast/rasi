@@ -13,7 +13,7 @@ function totalsHtml(id) {
   const spent = projs.reduce((t, p) => t + (p.type === 'road' ? p.segments.reduce((u, x) => u + projectById(x).spent, 0) : p.spent), 0);
   const need = opexNeed(id);
   return `<h3>Budget du ministère</h3><table>`
-    + row('Fonctionnement', need ? `${fmt(opexRunning(id))} / mois pour un besoin de ${fmt(need)} (${fmt(funded(id) * 100)} %) ${goBtn('Régler aux Finances', 'finance', 'Budget', 'Fonctionnement')}` : 'aucun service à financer')
+    + row('Fonctionnement', need ? `${fmt(opexRunning(id))} / mois pour un besoin de ${fmt(need)} (${fmt(funded(id) * 100)} %) ${goBtn('Voir aux Finances', 'finance', 'Budget', 'Fonctionnement')}` : 'aucun service à financer')
     + (id === 'works' ? row('Personnel de chantier (en capital)', `${fmt(worksStaffPaid())} / mois`) : '')
     + row('Chantiers portés', projs.length ? `${fmt(active.length)} en cours ; ${fmt(spent)} engagés sur ${fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0))} prévus ${goBtn('Voir aux Chantiers', 'construction', null, null, 'Projets', 'm:' + id)}` : 'aucun')
     + '</table>';
@@ -230,7 +230,7 @@ function dossiersHtml(ministry, only = null) {
     </div>`).join('') + '</div>';
 }
 
-// OPEX : besoin, alloué (curseur), consommé, effet du financement
+// OPEX : besoin, payé (montant voté), consommé, effet du financement
 function opexLine(id) {
   const o = MINISTRY_OPEX[id];
   const need = opexNeed(id);
@@ -255,7 +255,7 @@ function opexLine(id) {
   return `<tr>
     <td><b>${bureauName(id)}</b><br><small>${o.label} : ${detail}</small></td>
     <td>${fmt(need)}</td>
-    <td><input type="range" min="0" max="${BUDGET.maxShare * 100}" step="5" value="${Math.round(share * 100)}" data-budget="${id}"> <span>${fmt(share * 100)} %</span><br><small>${fmt(need * share)} / mois</small></td>
+    <td>${fmt(share * 100)} %<br><small>${voteNow() && voteNow().by[id] ? `${fmt(Math.round(voteNow().by[id].opex / 12))} / mois votés` : 'en entier, jusqu’au premier budget'}</small></td>
     <td>${fmt(opexConsumed(id))}</td>
     <td>${o.effect} : ${effect}</td></tr>`;
 }
@@ -263,14 +263,14 @@ function opexLine(id) {
 function opexHtml(id) {
   const ids = id === 'finance' ? Object.keys(MINISTRY_OPEX) : MINISTRY_OPEX[id] ? [id] : [];
   if (!ids.length) return note('Ce bureau n’a pas encore de service à faire fonctionner : rien à financer.');
-  let html = '<table class="grid opex"><tr><th>Service</th><th>Besoin / mois</th><th>Alloué</th><th>Consommé</th><th>Effet</th></tr>';
+  let html = '<table class="grid opex"><tr><th>Service</th><th>Besoin / mois</th><th>Payé</th><th>Consommé</th><th>Effet</th></tr>';
   html += ids.map(opexLine).join('');
   if (ids.length > 1) {
     const need = ids.reduce((s, x) => s + opexNeed(x), 0), used = ids.reduce((s, x) => s + opexConsumed(x), 0);
     html += `<tr><td><b>Total</b></td><td><b>${fmt(need)}</b></td><td></td><td><b>${fmt(used)}</b></td><td></td></tr>`;
   }
   html += '</table>';
-  html += note(`Au-delà de 100 %, le surplus n’est pas dépensé. Sous ${fmt(BUDGET.underfundedBelow * 100)} %, la loyauté du ministère baisse chaque semaine.`);
+  html += note(`Le budget voté en octobre fixe le montant de l’année ; une rallonge se demande au parapheur. Sous ${fmt(BUDGET.underfundedBelow * 100)} %, la loyauté du ministère baisse chaque semaine.`);
   return html;
 }
 

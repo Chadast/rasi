@@ -3,7 +3,7 @@
 
 
 // ================= Budget de fonctionnement (OPEX) =================
-const budgetShare = id => state.budgets[id] ?? 1;          // curseur : part du besoin allouée
+const budgetShare = id => votedShare(id) ?? state.budgets[id] ?? 1; // part du besoin payée : le montant voté face au besoin (sim_session.js) ; en entier avant le premier budget
 const funded = id => Math.min(1, budgetShare(id));          // part du besoin effectivement financée
 const bureauName = id => BUREAUS.find(b => b.id === id).name;
 // « des Finances », « de l’Intérieur », « de la Santé », « du Commerce » : le nom d'un ministère après « ministère »

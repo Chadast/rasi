@@ -376,6 +376,7 @@ function computePlanSteps(pl) {
 // ---------- Le programme de l'année face au plafond des Travaux publics ----------
 // Plafond de l'année qui vient, estimé : la valeur absolue, ou la part des dépenses publiques ou du PIB des 12 derniers mois
 function nextCapEstimate() {
+  if (state.planning && state.planning.session) return Object.values(state.planning.session.grant).reduce((t, g) => t + g.capex, 0); // ce que l'arbitrage accorde aux chantiers
   const c = worksCapCfg();
   if (c.mode === 'absolute') return c.absolute;
   return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
@@ -422,7 +423,9 @@ function programRows(pl) {
     if (s && s.keep) rows.push({ kind: 'step', key: k, o, s, name: s.name, cost: s.cost, ministry: s.ministry, where: cellName(cellAt(s.x, s.y)) });
   }
   let cum = 0;
-  for (const r of rows) { cum += r.cost; r.cum = cum; r.beyond = cum > cap + 1e-6; }
+  const paid = pl.session ? sessionPaid(pl, rows) : null;
+  if (paid) rows.sort((a, b) => paid.has(b.key) - paid.has(a.key)); // les chantiers payés d'abord, dans leur ordre
+  for (const r of rows) { cum += r.cost; r.cum = cum; r.beyond = paid ? !paid.has(r.key) : cum > cap + 1e-6; }
   return { rows, cap, total: cum, carry: rows.filter(r => r.kind === 'carry').reduce((t, r) => t + r.cost, 0) };
 }
 // Programme d'expansion estimé d'une entreprise publique, pour l'écran d'octobre : le calcul de enterpriseAnnualPayout sur la
@@ -444,7 +447,7 @@ function openPlanning(year) {
   districtsPresentBudgets(year); // lot A2 : un district qui n'a pas présenté son budget en septembre (partie chargée entre-temps) le présente à l'ouverture de l'écran
   state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false, dgrants: {}, ogrants: {} };
   computePlanSteps(state.planning);
-  addLog(`Objectifs de l’année ${year} : les ministres présentent leurs propositions. La partie attend le programme.`);
+  addLog(`Budget ${year} : les ministères présentent leurs demandes. La note de cadrage des Finances arrive le 5 septembre, la conférence budgétaire se tient le 1er octobre.`);
 }
 // Retirer ou reprendre un objectif (les échéances de la commission restent), changer sa cible, en ajouter un
 function planToggleObjective(id) {
@@ -534,8 +537,11 @@ function validatePlanning() {
   const pl = state.planning;
   if (!pl) return 'Aucun écran des objectifs ouvert.';
   computePlanSteps(pl);
-  const year = pl.year, objs = pl.objectives.filter(o => o.keep), order = [];
+  sessionState(pl);
+  { const X = sessionSums(pl); if (X.left < -Math.max(100, X.envelope * 0.01)) return `Il manque ${fmt(Math.round(-X.left))} : coupez, ou empruntez.`; }
+  const year = pl.year, objs = pl.objectives.filter(o => o.keep), order = [], paid = sessionPaid(pl, programRows(pl).rows), vote = sessionVoteOf(pl);
   for (const k of pl.order) {
+    if (k.startsWith('s:') && !paid.has(k)) continue; // pas d'argent cette année : le ministère le redemandera
     if (k.startsWith('c:')) { const p = projectById(Number(k.slice(2))); if (p && p.status === 'queued') { order.push(p.id); p.carriedTo = year; } continue; }
     const [, oid, ...rest] = k.split(':'), sk = rest.join(':'), o = objs.find(x => x.id === Number(oid)), s = o && (pl.steps[o.id] || []).find(x => x.key === sk);
     if (!s || !s.keep) continue;
@@ -548,7 +554,7 @@ function validatePlanning() {
   const est = programRows(pl);
   est.districtGrants = districtsVote(year, pl.dgrants || {}, pl.ogrants || {}); // lot A2 : dotations accordées aux districts
   state.plans = state.plans || {};
-  state.plans[year] = { year, validatedDay: state.day, launched: false, cap: est.cap, total: est.total, order, budget: planBudget(est, year),
+  state.plans[year] = { year, validatedDay: state.day, launched: false, cap: est.cap, total: est.total, order, vote, budget: planBudget(est, year),
     objectives: objs.map(o => ({ id: o.id, kind: o.kind, arg: o.arg, key: o.key, ministry: o.ministry, desk: o.desk, author: o.author, target: o.target, base: o.base, source: o.source, mandatory: o.mandatory, why: o.why, dueDay: o.dueDay ?? null,
       steps: (pl.steps[o.id] || []).filter(s => s.keep).map(s => ({ key: s.key, kind: s.kind, name: s.name || s.text, where: s.where || null, projectId: s.projectId ?? null, cost: s.cost || 0, dropped: s.dropped || null })) })) };
   state.plans[year].defenseCap = defensePlanCap(pl); // lot R13a : plafond d'effectifs de la Défense
@@ -557,7 +563,7 @@ function validatePlanning() {
   state.planning = null;
   state.planDoneFor = year;
   const n = order.length, gov = ministerOf('governor');
-  addLog(`Programme ${year} arrêté : ${fmt(objs.length)} objectif${objs.length > 1 ? 's' : ''}, ${fmt(n)} chantier${n > 1 ? 's' : ''} (${fmt(est.total)}, plafond estimé ${fmt(est.cap)}). D’octobre à décembre, on prépare ; les chantiers démarrent le 1er janvier.`);
+  addLog(`Programme ${year} arrêté : ${fmt(objs.length)} objectif${objs.length > 1 ? 's' : ''}, ${fmt(n)} chantier${n > 1 ? 's' : ''} (${fmt(vote.works)} votés pour les chantiers, ${fmt(vote.borrow)} d’emprunt). D’octobre à décembre, on prépare ; les chantiers démarrent le 1er janvier.`);
   recordChoice('Objectifs annuels', `programme ${year} : ${objs.map(objTitle).join(' ; ')}`, `${fmt(n)} chantiers, ${fmt(est.total)} pour un plafond estimé de ${fmt(est.cap)}`);
   journalOfficiel('governor', gov ? gov.name : '', `Objectifs de l’année ${year}`, `${fmt(objs.length)} objectifs, ${fmt(n)} chantiers prévus`);
   return null;
@@ -659,6 +665,8 @@ function offProgramImpact(cost) {
 function annualPlanWeek() {
   annualPlanInit();
   const y = planYearNow();
+  sessionApply(y); // le budget voté s'applique, ou l'ancien est reconduit
+  budgetVoteDay();
   const P = planOf(y);
   if (P && !P.launched) launchAnnualPlan(P);
   if (P) planYearWeek(P);
@@ -679,8 +687,9 @@ function annualPlanInit() {
 // L'écran s'ouvre le 1er octobre (vérifié chaque jour par l'horloge, et chaque semaine par sécurité)
 function annualPlanOpen() {
   annualPlanInit();
-  const y = planYearNow(), m = gameDate().getUTCMonth();
-  if (m >= ANNUAL_PLAN.month && y >= ANNUAL_PLAN.firstYear && (state.planDoneFor || 0) < y + 1 && !state.planning) openPlanning(y + 1);
+  const y = planYearNow(), first = y > ANNUAL_PLAN.firstYear || (y === ANNUAL_PLAN.firstYear && gameDate().getUTCMonth() >= SESSION.asks[0]);
+  if (first && state.day >= sessionDay(y, SESSION.asks) && (state.planDoneFor || 0) < y + 1 && !state.planning) openPlanning(y + 1);
+  if (state.planning && !state.planning.show && !state.planning.later && gameDate().getUTCMonth() >= ANNUAL_PLAN.month) state.planning.show = true; // le 1er octobre, la conférence s'ouvre d'elle-même
 }
 
 // ---------- Objectifs annuels, lot 2 : budget prévisionnel et exécuté, bilan du 1er janvier, exceptions en dossiers ----------

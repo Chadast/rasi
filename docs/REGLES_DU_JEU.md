@@ -1437,3 +1437,18 @@ Conception de l'auteur du 23 novembre (`V4_CAPITAL.md`, branche `refonte`) : le 
 - **Lieu d'un investisseur** (`privateSite`) : un atelier dont un intrant est périssable (laiterie, huilerie) se pose au plus près de ses producteurs, plus au plus près d'un entrepôt.
 - **Périssable livré dans la semaine** (`spoilStart`, `bourseSitesPaid`) : ce qu'un atelier a payé cette semaine lui reste pour sa production ; seul se perd ce qui était déjà payé la semaine d'avant, et le vieux stock du dépôt. Avant, le lait ou les noix livrés par un voisin de la même case se perdaient avant de servir.
 - **Marché sans commerçant** (`shop`) : la demande des ménages y compte comme non servie, donc un remplaçant vient. Avant, le dernier commerçant parti, le marché restait mort, même avec des vivres en stock.
+
+## Épargne commune et levées (22 décembre 2026)
+Code : `sim_epargne.js` ; valeurs : `POOL` ; page : Finances › Dette › « Épargne et levées ». L'épargne des habitants (`state.debt.reserve`) est un seul lot que l'État, les sociétés et les districts empruntent.
+- **Réserve de sécurité** (`poolFloor`) : 1, 3 ou 6 mois de revenu des habitants (`safetyMonths`, loi de finances), remplie peu à peu ; ce qui dépasse est à prêter (`poolFree`).
+- **Part de l'État** (`poolStateRoom`) : une levée prend au plus 50, 35 ou 20 % de ce qui reste à prêter (`poolStateShare`, loi de finances). La caisse d'investissement ne puise plus dans l'épargne.
+- **Levée** (`launchLevy`, `leviesWeek`, `closeLevy`) : un montant, une durée, un taux ; souscrite pendant quatre semaines par l'épargne, les entreprises, les sociétés et les pays. Chaque obligation garde ses porteurs (`b.h`) et leur verse intérêts et capital (`payBond`) ; la part de l'épargne va aux épargnants (`creditSavers`). Un déficit ne se comble que par des bons d'un an, dans la limite de `shortRoom`.
+- Pièces : `levy` (une fois par trimestre : le programme d'emprunt voté et les échéances proches), `levyshort` (levée non couverte). Migration 87 (`migratePool`).
+
+## Session budgétaire (22 décembre 2026)
+Code : `sim_session.js` ; valeurs : `SESSION` ; écran : première page « Arbitrage » du dialogue de l'année (`sessionHtml`). Les curseurs des ministères n'existent plus.
+- **1er septembre** : les ministères rendent compte et demandent (`sessionBuild` : fonctionnement + 3 %, chantiers du programme, dotations). **5 septembre** : note de cadrage au parapheur (pièce `session`) avec l'avis des Finances (`sessionAdvise` : fonctionnement, districts, puis chantiers par importance ; l'emprunt ne sert qu'à bâtir et à rendre l'ancien). **1er octobre** : l'écran s'ouvre de lui-même. Un budget qui dépasse l'enveloppe ne s'arrête pas.
+- **Enveloppe** : recettes propres + dotation + caisse + emprunt − échéances − 5 % de réserve pour imprévus.
+- **25 octobre** (`budgetVoteDay`) : le conseil est informé, donne son avis (dès 1865) ou vote (dès 1872). Moins de la moitié des sièges ouverts : pièce `budv` (un geste de 10 % des chantiers, ou le même texte). Refusé deux fois, ou refusé et sans réponse au 1er janvier : l'ancien budget est reconduit sans chantier nouveau, et la Commission le note.
+- **1er janvier** (`sessionApply`) : `state.vote` fixe le fonctionnement de chaque ministère (`votedShare`, lu par `budgetShare`) et le montant des chantiers (`worksCapAmount`). Tout est dépensé : pièce `extra`, une rallonge sur la réserve ou une levée hors programme.
+- Avant le premier budget, tout le fonctionnement est payé en entier. Migration 88 (`migrateSession`).

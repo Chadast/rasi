@@ -122,7 +122,7 @@ function fundPrivateProjectOverrun(p, amount) {
   if (!firm || !(amount > 0) || !F) return 0;
   const own = Math.min(amount, Math.max(0, firm.cash - protectedCash(firm)));
   const wanted = amount - own;
-  const credit = Math.min(wanted, Math.max(0, state.debt.reserve - PRIVATE.keepReserveMonths * monthlyExpenses()));
+  const credit = Math.min(wanted, poolFree());
   if (credit + 1e-7 < wanted) addLog(`${firm.name} : le dépassement du chantier va au-delà de la provision de ${fmt(PRIVATE.expansionOverrunShare * 100)} % ; les fonds disponibles ne couvrent qu’une partie du complément.`);
   if (credit > 0) {
     state.debt.reserve -= credit;
@@ -175,7 +175,7 @@ function processPrivateFinanceQueue() {
   state.privateFinanceQueue = state.privateFinanceQueue.filter(q => q.dueDay > state.day);
   for (const q of due) {
     let result = 'refused', reason = 'conditions non réunies à la date de versement', deferred = false;
-    const floor = PRIVATE.keepReserveMonths * monthlyExpenses();
+    const floor = poolFloor(); // la réserve de sécurité des habitants
     const rel = releaseState();
     // Deux plafonds : par mois (releaseShare de la réserve du mois) et par an (releaseYearShare de la réserve de l'année) ; le premier versement du mois et celui de l'année passent toujours
     const overRelease = a => a > 1e-9 && ((rel.spent > 0 && rel.spent + a > PRIVATE.releaseShare * rel.base) || (rel.ySpent > 0 && rel.ySpent + a > PRIVATE.releaseYearShare * projectedYearReserve(rel)));
@@ -283,7 +283,7 @@ function firmsMonth() {
     const profit = x.monthMargin - interest;
     x.monthMargin = 0;
     x.cash -= interest;
-    state.debt.reserve += interest;
+    state.debt.reserve += interest; creditSavers(interest);
     x.interestPaid = (x.interestPaid || 0) + interest;
     x.lossMonths = inGrace(x) ? 0 : profit < 0 ? (x.lossMonths || 0) + 1 : 0; // le sursis ne compte pas les mois de perte
     // Concessions du sous-sol : une redevance sur les ventes du mois des mines privées, au Trésor
@@ -504,7 +504,7 @@ function firmsOverdraft() {
   for (const x of state.firms.filter(f => !f.closed)) {
     if (x.cash >= 0) continue;
     const need = -x.cash;
-    const lent = Math.min(need, state.debt.reserve);
+    const lent = Math.min(need, poolFree());
     state.debt.reserve -= lent;
     x.loan += lent;
     x.cash += lent;

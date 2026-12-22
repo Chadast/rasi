@@ -138,7 +138,7 @@
   #parapheur[hidden] { display: none; }
   #paraNav i { float: right; font: 700 12px/18px var(--sans); background: var(--accent); color: var(--paper); padding: 0 6px; }
   .pf-top { display: flex; align-items: center; gap: 24px; } .pf-top h2 { margin: 0; font: 400 26px/1.1 var(--display); white-space: nowrap; }
-  .pf-leg { flex: 1; display: flex; gap: 10px; overflow: hidden; white-space: nowrap; margin: 0; font-size: 12px; color: var(--text2); } .pf-leg i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; }
+  .pf-leg { flex: 1; display: flex; gap: 7px; overflow: hidden; white-space: nowrap; margin: 0; font-size: 12px; color: var(--text2); } .pf-leg i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; }
   .pf-nav { display: flex; align-items: center; gap: 8px; font-size: 14.5px; white-space: nowrap; } .pf-nav button { background: var(--paper); }
   .pf-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--ink); } #parapheur .pf-tabs button { border: 1px solid transparent; border-bottom: 0; background: none; padding: 4px 11px 5px; font: 500 15px var(--serif); letter-spacing: 0; color: var(--text2); margin-bottom: -1px; }
   #parapheur .pf-tabs button.active { background: var(--paper); border-color: var(--ink); color: var(--ink); font-weight: 700; } .pf-tabs b { font-weight: inherit; }
@@ -690,7 +690,7 @@
   .compte-row > span { color: var(--muted); }
   .compte-row.total { border-top: 1.5px solid var(--ink); border-bottom: 0; font-weight: 700; }
   /* Objectifs annuels : l'écran du 1er octobre */
-  #planDialog { max-width: 1100px; width: 96vw; max-height: 92vh; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px 20px; background: var(--paper); color: var(--ink); }
+  #planDialog { max-width: 1320px; width: 96vw; max-height: 92vh; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px 20px; background: var(--paper); color: var(--ink); }
   #planDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); letter-spacing: 0.04em; }
   #planDialog h4 { margin: 14px 0 6px; }
   #planDialog::backdrop { background: rgba(30, 36, 48, 0.35); }
@@ -699,6 +699,8 @@
   #planDialog tr.plan-off td { color: var(--muted); text-decoration: line-through; }
   #planDialog tr.plan-off td:last-child { text-decoration: none; }
   #planDialog tr.plan-beyond td { color: var(--muted); }
+  .sess { display: grid; grid-template-columns: 1fr 300px; gap: 22px; align-items: start; } .sess aside { border: 1px solid var(--ink); padding: 10px 14px; } .sess aside h4 { margin: 0 0 6px !important; } .sess td { padding-top: 2px; padding-bottom: 2px; white-space: nowrap; } .sess td.sess-m { max-width: 400px; overflow: hidden; text-overflow: ellipsis; } .sess .st-pour { color: #3e5a34; } .sess .st-reserve { color: #8f671f; } .sess .st-contre { color: #b23a2e; }
+  .sess-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dotted var(--line); } .sess-line.tot { border-top: 2px solid var(--ink); margin-top: 6px; font-size: 17px; } .sess-bar { height: 10px; border: 1px solid var(--ink); margin: 6px 0; } .sess-bar i { display: block; height: 100%; background: var(--ink); } .sess-bar i.over { background: #b23a2e; }
   .found-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
   .found-opt { display: block; border: 1px solid var(--line); padding: 6px 8px; cursor: pointer; }
   .found-opt:has(input:checked) { border: 2px solid var(--ink); background: rgba(0, 0, 0, 0.03); }
@@ -808,7 +810,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261395';
+    const VERSION = '20261396';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -852,9 +854,11 @@
       'sim_alerts.js',
       'sim_journal.js',
       'sim_affaires.js',
+      'sim_epargne.js',
       'sim_justice.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_ecole.js',
       'sim_parapheur.js',
       'sim_plan.js',
+      'sim_session.js',
       'sim_council.js', 'sim_commission.js',
       'sim_cloud.js',
       'ui_clock_view.js',

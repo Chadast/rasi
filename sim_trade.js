@@ -233,7 +233,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
     // Les commerçants paient leur cargaison (douane comprise) ; à court, ils empruntent à l'épargne
     const T = state.traders;
     T.cash -= q.cost;
-    if (T.cash < 0) { const lent = Math.min(-T.cash, state.debt.reserve); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }
+    if (T.cash < 0) { const lent = Math.min(-T.cash, poolFree()); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }
     flow('goldOutPrivate', q.value + q.freight);
   }
   extOut('imports', q.value + q.freight);
@@ -354,7 +354,7 @@ function tradersReceive(s, n) {
   const amount = n * unit * (1 + DISTRIBUTION.margin);
   const T = state.traders;
   T.cash -= amount;
-  if (T.cash < 0) { const lent = Math.min(-T.cash, state.debt.reserve); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }
+  if (T.cash < 0) { const lent = Math.min(-T.cash, poolFree()); state.debt.reserve -= lent; T.cash += lent; T.loan += lent; }
   const snd = state.snd;
   snd.cash += amount;
   for (const k of ['week', 'cum']) { snd[k].sales += amount; snd[k].cogs += n * unit; }
