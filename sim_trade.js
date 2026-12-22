@@ -263,7 +263,7 @@ function licMonthly(key, g) {
     if (f.ruin || licKeyOf(f) !== key) continue;
     const def = FACILITIES[f.type];
     if (g === 'tools') m += siteToolWearMonth(f, Object.values(f.wanted).reduce((s, n) => s + n, 0));
-    const per = isWorkshop(def) && inputsOf(def)[g];
+    const per = isWorkshop(def) && inputsOf(def, f)[g];
     if (per) m += crewsOf(def, f.wanted) * def.crewOutputMonth * per;
   }
   return m;

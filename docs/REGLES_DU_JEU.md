@@ -1452,3 +1452,11 @@ Code : `sim_session.js` ; valeurs : `SESSION` ; écran : première page « Arbit
 - **25 octobre** (`budgetVoteDay`) : le conseil est informé, donne son avis (dès 1865) ou vote (dès 1872). Moins de la moitié des sièges ouverts : pièce `budv` (un geste de 10 % des chantiers, ou le même texte). Refusé deux fois, ou refusé et sans réponse au 1er janvier : l'ancien budget est reconduit sans chantier nouveau, et la Commission le note.
 - **1er janvier** (`sessionApply`) : `state.vote` fixe le fonctionnement de chaque ministère (`votedShare`, lu par `budgetShare`) et le montant des chantiers (`worksCapAmount`). Tout est dépensé : pièce `extra`, une rallonge sur la réserve ou une levée hors programme.
 - Avant le premier budget, tout le fonctionnement est payé en entier. Migration 88 (`migrateSession`).
+
+## Charbon minéral (22 décembre 2026)
+Valeurs : `COAL` (`data_production.js`) ; code : `coalWeek`, `inputsOf` (`sim_production.js`), `stoveFuel` (`sim_households.js`), `railCoal` (`sim_logistics.js`).
+- **Bien** `coal` (22 la tonne au prix mondial) et **mine** `coalMine` (ministère des Mines, sur un gisement confirmé du plateau, 6 t par ouvrier et par mois). Bahari et Agba en vendent ; les autres pays en achètent selon leur profil (`FOREIGN_PROFILE`).
+- **Équivalences** à chaleur égale : 0,9 t de charbon minéral pour 1 t de charbon de bois, 0,47 t pour 1 t de bois.
+- **Ateliers** (forge, briqueterie, savonnerie) : ils changent quand le charbon coûte 10 % de moins, après avoir payé leur grille (une caisse d'outils par niveau) ; ils reviennent au bois s'il manque quatre semaines ou coûte 25 % de plus. Le bas fourneau reste au charbon de bois : le soufre gâte le fer.
+- **Train** : il brûle le moins cher des deux.
+- **Maisons** : quand le charbon chauffe pour moins cher que le bois, les familles qualifiées achètent un poêle (une caisse d'outils pour cinq personnes), puis du charbon chez les marchands de matériaux.

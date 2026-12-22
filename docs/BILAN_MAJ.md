@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/12/2026 · Le charbon minéral existe : une mine s’ouvre sur les gisements du plateau, et les forges, briqueteries, savonneries, trains et poêles des familles le brûlent dès qu’il coûte moins cher que le bois.
 - 22/12/2026 · Le budget se fait en session : en septembre les ministères demandent et les Finances donnent leur avis, vous arbitrez sur une seule page, le conseil se prononce le 25 octobre ; les curseurs ont disparu. L’État emprunte par levées, l’épargne des habitants garde une réserve de sécurité et touche les intérêts.
 - 22/12/2026 · Les produits laitiers portent un seul nom partout, dans le catalogue, le cheptel et la page des pays.
 - 22/12/2026 · La laiterie arrive : elle fait des produits laitiers avec le lait en trop des ranchs, pour les ménages et l’exportation ; un marché que son dernier commerçant a quitté en retrouve un, et le lait ou les noix livrés à un atelier voisin ne se perdent plus avant de servir.

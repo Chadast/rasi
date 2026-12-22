@@ -127,7 +127,7 @@ function projectSections(type, info) {
   const rules = [];
   if (F) {
     rules.push(['Stockage', PROJECTS[eff.facility] && PROJECTS[eff.facility].bufferT ? `parc de ${fmt(PROJECTS[eff.facility].bufferT)} t sur le site (${fmt(SITE_BUFFER.months)} mois de production)` : `${fmt(SITE_STORAGE_T)} t sur place, +25 % par niveau`]);
-    rules.push(['Niveau max', `${fmt((EXPAND.maxLevelByType || {})[eff.facility] || EXPAND.maxLevel)}, puis selon la terre libre de la case${['quarry', 'ironMine', 'clayPit'].includes(eff.facility) ? ' et la taille du gisement' : ''}`]);
+    rules.push(['Niveau max', `${fmt((EXPAND.maxLevelByType || {})[eff.facility] || EXPAND.maxLevel)}, puis selon la terre libre de la case${['quarry', 'ironMine', 'coalMine', 'clayPit'].includes(eff.facility) ? ' et la taille du gisement' : ''}`]);
   }
   if (eff.quay && eff.quay !== 'wild') rules.push(['Entrepôt du port', `${fmt(QUAY.warehouseT)} t par quai ; plein, les navires attendent au mouillage`]);
   if (eff.quay) rules.push(['Côte', 'la côte de la case borne le nombre de quais']);
@@ -180,7 +180,7 @@ const STAMP_MOTIFS = {
   star: '<path d="M12 3l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/>',
   cart: '<path d="M3 13h14v4H3zM17 15h4"/><circle cx="7" cy="19" r="2"/><circle cx="14" cy="19" r="2"/>',
 };
-const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
+const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', coalMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
   charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver', dairyWorks: 'churn',
   cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
   juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',

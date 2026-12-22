@@ -133,7 +133,7 @@ function recObjective(r) {
     case 'prospect': return T('prospect', null, state.cells.filter(c => c.reconned).length + 9);
     case 'study': return T('study', a + ',' + b, null);
     case 'deposit': {
-      const c = cellAt(Number(a), Number(b)), t = c && { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine' }[c.found];
+      const c = cellAt(Number(a), Number(b)), t = c && { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine', coal: 'coalMine' }[c.found];
       return t && facilityTemplate(t) ? T('building', facilityTemplate(t) + '@' + a + ',' + b, null) : null;
     }
   }

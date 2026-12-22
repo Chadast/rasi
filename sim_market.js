@@ -97,12 +97,12 @@ function siteCategoriesWeek(f) {
   const sales = sum('sales'), build = sum('salesBuild'), monthCost = cost / H.length * WEEKS_PER_MONTH;
   const share = { labor: cost > 1e-9 ? wages / cost : 0, mp: cost > 1e-9 ? mp / cost : 0, tech: cost > 1e-9 ? tech / cost : 0, occasional: sales > 1e-9 ? build / sales : 0,
     herd: f.type === 'ranch' && monthCost > 1e-9 ? (f.herd || 0) * marketPrice('cattle') / monthCost : 0 };
-  const def = FACILITIES[f.type], goods = [siteGood(f), ...Object.keys(inputsOf(def))];
+  const def = FACILITIES[f.type], goods = [siteGood(f), ...Object.keys(inputsOf(def, f))];
   const last4 = H.slice(0, 4), cats = new Set(f.cats || []), before = [...cats].sort().join();
   for (const k of ['labor', 'mp', 'tech', 'herd', 'occasional']) { if (cats.has(k) ? share[k] < S[k].out : share[k] >= S[k].in) cats[cats.has(k) ? 'delete' : 'add'](k); }
   if (goods.some(g => GOODS[g] && GOODS[g].perishable)) cats.add('perishable'); else cats.delete('perishable');
   // producteur à flux tendu : un atelier dont le dépôt ne tient pas 2 semaines de ses intrants
-  const inT = isWorkshop(def) ? siteOutputMonth(def, f.wanted || def.start) / WEEKS_PER_MONTH * Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0, dep = depotById(f.depotId);
+  const inT = isWorkshop(def) ? siteOutputMonth(def, f.wanted || def.start) / WEEKS_PER_MONTH * Object.entries(inputsOf(def, f)).reduce((t, [g, per]) => t + per * GOODS[g].tons, 0) : 0, dep = depotById(f.depotId);
   if (inT > 1e-9 && dep && S.tenseProd.weeks * inT > siteStorageT(dep)) cats.add('tenseProd'); else cats.delete('tenseProd');
   // la marge de sécurité : la part des livraisons en retard de ses fournisseurs (contrats en cours)
   const mineC = activeContracts().filter(c => c.siteTo === f.id && c.status !== 'done');
@@ -888,7 +888,7 @@ function goodOutlook(g, e = null) {
       o.cap += siteOutputMonth(def, full(f));
       if (!(f.lastOutput > 1e-9)) { o.stopped++; const why = ((f.blockers || [])[0] || 'sans ouvriers').split(/ : | \(/)[0]; o.causes[why] = (o.causes[why] || 0) + 1; }
     }
-    if (isWorkshop(def) && inputsOf(def)[g]) o.wsFull += def.crewOutputMonth * crewsOf(def, full(f)) * inputsOf(def)[g];
+    if (isWorkshop(def) && inputsOf(def, f)[g]) o.wsFull += def.crewOutputMonth * crewsOf(def, full(f)) * inputsOf(def, f)[g];
   }
   for (const country in state.suppliers || {}) { const s = (state.suppliers[country] || {})[g]; if (s && s.endDay > state.day && s.monthly > 0) o.buy += s.monthly; }
   for (const c of state.contracts || []) if (c.good === g) o.req += requiredVolume(c);

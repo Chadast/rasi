@@ -12,7 +12,7 @@ const CONCESSION = { types: ['palm', 'fishery', 'logging'], refusedWaitWeeks: 13
 const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 'Ports', administration: 'Administration', urbanisme: 'Urbanisme' };
 // Gabarit des cartes (20 décembre 2026, décision de l'auteur) : la production se range en trois lignes, comme les trois compartiments des industries
 const PROJECT_TIERS = {
-  primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'farm', 'fishery', 'palm'] },
+  primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'coalMine', 'farm', 'fishery', 'palm'] },
   intermediate: { name: 'Production intermédiaire', types: ['charcoal', 'bloomery', 'sawpit', 'oilMill', 'ranch'] },
   final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'dairyWorks', 'cartwright'] },
 };
@@ -178,6 +178,16 @@ const PROJECTS = {
     materials: { tools: 20, sawnWood: 25 },
     labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 3, max: 2 } },
     effect: { facility: 'ironMine' },
+  },
+  coalMine: {
+    cat: 'production',
+    name: 'Mine de charbon',
+    ministry: 'mines',
+    description: 'Galeries et boisages sur un gisement de charbon confirmé par une étude détaillée. Le charbon minéral remplace le bois et le charbon de bois dans les forges, les briqueteries, les savonneries, les trains et les poêles.',
+    site: 'coal', repeatable: true,
+    materials: { tools: 20, sawnWood: 25 },
+    labor: { N: { monthMen: 16, max: 8 }, Q: { monthMen: 3, max: 2 } },
+    effect: { facility: 'coalMine' },
   },
   bloomery: {
     cat: 'production',
@@ -488,7 +498,7 @@ for (const t of SITE_BUFFER.types) {
   P.labor.N.monthMen += Math.ceil(P.bufferT / 100 * SITE_BUFFER.laborNPerHundredT);
 }
 // Lot R8, partie 4 : un entrepôt de réserve par bien (catalogue ouvert par l'agence), bâti comme un entrepôt ordinaire, près du port
-const RESERVE_GOODS = ['tools', 'food', 'soap', 'consumerGoods', 'iron', 'sawnWood', 'rawWood', 'limestone', 'bricks', 'palmOil', 'charcoal', 'clay', 'ironOre'].filter(g => GOODS[g]);
+const RESERVE_GOODS = ['tools', 'food', 'soap', 'consumerGoods', 'iron', 'sawnWood', 'rawWood', 'limestone', 'bricks', 'palmOil', 'charcoal', 'coal', 'clay', 'ironOre'].filter(g => GOODS[g]);
 const RESERVE_STORE_TYPES = RESERVE_GOODS.map(g => 'reserveStore_' + g);
 for (const g of RESERVE_GOODS) PROJECTS['reserveStore_' + g] = {
   cat: 'transport', name: `Entrepôt de réserve : ${GOODS[g].name.toLowerCase()}`, ministry: 'commerce', site: 'land', needsAgency: true,

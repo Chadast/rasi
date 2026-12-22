@@ -77,6 +77,7 @@ function techEffects(f) {
     if (e.rotation) r.rotation = Math.min(r.rotation, SPACE.forestRotationYears + (e.rotation - SPACE.forestRotationYears) * y);
     for (const [g, v] of Object.entries(e.inputs || {})) r.inputs[g] = (r.inputs[g] || 1) * (1 + v * y);
   }
+  if (f.coal) r.inputs.coal = r.inputs[COAL.swap[f.type]] || 1; // ce qu'on économisait de l'ancien combustible s'économise aussi sur le charbon minéral
   return r;
 }
 // Facteur de main-d'œuvre atteint par un site (1 sans recherche de main-d'œuvre) : produit de 1 + (F − 1) × pratique

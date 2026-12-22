@@ -195,7 +195,7 @@ function staffTargetUnits(f, o, minU, maxU) {
 // (intrants, charroi, outils, mesurés sur le site ; à défaut, les intrants au prix du marché)
 function workerPays(f, g) {
   const def = FACILITIES[f.type], U = staffUnit(f), s = siteCostSummary(f);
-  const nonWage = s && s.out > 1e-6 ? (s.cost.inputs + s.cost.transport + s.cost.wear) / s.out : Object.entries(inputsOf(def)).reduce((t, [gi, per]) => t + per * marketPrice(gi), 0);
+  const nonWage = s && s.out > 1e-6 ? (s.cost.inputs + s.cost.transport + s.cost.wear) / s.out : Object.entries(inputsOf(def, f)).reduce((t, [gi, per]) => t + per * marketPrice(gi), 0);
   return siteOutputMonth(def, U) * (marketPrice(g) - nonWage) > Object.entries(U).reduce((t, [q, k]) => t + k * WAGES[q], 0);
 }
 function staffAdjustMonth() {
@@ -269,7 +269,7 @@ function siteValueMonth(f) {
   const def = FACILITIES[f.type], n = f.wanted.N || 0;
   if (n < 1) return 0;
   const base = siteOutputMonth(def, { N: n });
-  return Math.max(0, base * marketPrice(def.output) - Object.entries(inputsOf(def)).reduce((t, [g, per]) => t + base * per * marketPrice(g), 0));
+  return Math.max(0, base * marketPrice(def.output) - Object.entries(inputsOf(def, f)).reduce((t, [g, per]) => t + base * per * marketPrice(g), 0));
 }
 function foremenWanted(f) {
   const n = f.wanted.N || 0;

@@ -23,6 +23,8 @@ const GOODS = {
   // Phase 2 : énergie et nouvelles chaînes. localOnly : ne voyage pas par mer (trop pondéreux ou trop fragile pour son prix) ;
   // importPrice sert alors de prix de référence intérieur. Briques : prix de référence 30 les 1 000 (cahier des charges).
   charcoal:  { name: 'Charbon de bois',    unit: 't',          tons: 1,    importPrice: 150 },
+  // Charbon minéral (22 décembre 2026) : 32 MJ par kg, contre 29 pour le charbon de bois et 15 pour le bois ; il remplace les deux à la forge, à la briqueterie, à la savonnerie, au train et dans les poêles (COAL)
+  coal:      { name: 'Charbon minéral',    unit: 't',          tons: 1,    importPrice: 22 },
   ironOre:   { name: 'Minerai de fer',     unit: 't',          tons: 1,    importPrice: 40 },
   clay:      { name: 'Argile',             unit: 't',          tons: 1,    importPrice: 4 },
   bricks:    { name: 'Briques',            unit: 'milliers',   tons: 2.5,  importPrice: 30, fp: true },
@@ -69,6 +71,7 @@ const ENTERPRISES = {
   toolworks: { name: 'Forges publiques' },
   charcoal:  { name: 'Charbonnages publics' },
   ironMine:  { name: 'Mines de fer publiques' },
+  coalMine:  { name: 'Mines de charbon publiques' },
   bloomery:  { name: 'Fonderies publiques' },
   clayPit:   { name: 'Argilières publiques' },
   brickworks: { name: 'Briqueteries publiques' },
@@ -159,7 +162,7 @@ const FRICHE = {
 // forestMinYears an au nouveau niveau (on peut raser la case) ; en coupes réglées ou avec la Sylviculture, ce que la forêt rend
 // sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
 const EXPAND = { maxLevel: 10,
-  maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10,
+  maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10, coalMine: 10,
     bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, oilMill: 10 },
   forestMinYears: 1,
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
@@ -263,6 +266,8 @@ const FACILITIES = {
   charcoal: { name: 'Charbonnerie', short: 'K', color: '#2b2b2b', output: 'charcoal', inputs: { rawWood: 6 },
              crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12 }, start: { N: 4 } },
   // Mine de fer sur un gisement confirmé par étude détaillée : environ 3 t de minerai par ouvrier et par mois
+  // Mine de charbon (22 décembre 2026) : une couche près de la surface, au pic et au panier, environ 6 t par ouvrier et par mois
+  coalMine: { name: 'Mine de charbon', short: 'N', color: '#222222', output: 'coal', perWorkerMonth: 6, max: { N: 12 }, start: { N: 6 } },
   ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 12 }, start: { N: 6 } },
   // Bas fourneau : 2 Q + 4 N, 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre, environ 1,5 t par mois
   bloomery: { name: 'Bas fourneau', short: 'F', color: '#9a3b1b', output: 'iron', inputs: { ironOre: 2.5, charcoal: 6 },
@@ -295,11 +300,16 @@ const FACILITIES = {
   sawpit:  { name: 'Fosse de sciage', short: 'S', color: '#8a5a2b', output: 'sawnWood', input: 'rawWood', inputPerOutput: 1.25,
              crew: { N: 2 }, crewOutputMonth: 15, max: { N: 8 }, start: { N: 4 } },
 };
+// Le charbon minéral à la place du bois (22 décembre 2026). per : tonnes de charbon minéral pour une tonne de l'ancien combustible, à chaleur égale.
+// swap : les ateliers qui peuvent changer, et le combustible qu'ils quittent (le bas fourneau, non : le soufre du charbon gâte le fer). Un atelier change si le charbon
+// coûte 10 % de moins, une fois sa grille payée (une caisse d'outils par niveau) ; il revient au bois si le charbon manque 4 semaines ou coûte 25 % de plus
+const COAL = { per: { charcoal: 0.9, rawWood: 0.47 }, swap: { toolworks: 'charcoal', brickworks: 'rawWood', soapworks: 'charcoal' }, switchAt: 0.9, backAt: 1.25, missWeeks: 4,
+  stoveTools: 1, stovePeople: 5, stoveBudget: 0.05 }; // un poêle : une caisse, pour cinq personnes ; les familles qui en veulent y mettent 5 % de leur budget de bois
 const PRIVATE_TYPE_LIST = PRIVATE.types === 'all' ? Object.keys(FACILITIES) : PRIVATE.types.slice();
 // Tampon des sites primaires (forêts, carrières, mines, argile) : un parc de stockage sur le site, de 3 mois de production à
 // plein effectif (il grandit avec les niveaux). Le site ne s'arrête que si son propre tampon est plein. Le parc est compris
 // dans le coût de construction : par 100 t de tampon, 3 t de planches et 1 mois-homme N de plus (palissade, appentis, aire).
-const SITE_BUFFER = { months: 3, types: ['logging', 'quarry', 'ironMine', 'clayPit'], perHundredT: { sawnWood: 3 }, laborNPerHundredT: 1 };
+const SITE_BUFFER = { months: 3, types: ['logging', 'quarry', 'ironMine', 'coalMine', 'clayPit'], perHundredT: { sawnWood: 3 }, laborNPerHundredT: 1 };
 // Robinet annuel des entreprises publiques (Finances), sur le modèle du plafond des Travaux publics : ce que le Trésor verse sur
 // l'année civile aux entreprises publiques de production (avances de trésorerie, compléments des chantiers programmés ; pas la
 // Société de distribution ni la Société de transport, ni le fonds de roulement d'un site neuf). Mêmes trois modes (WORKS_CAP_MODES).

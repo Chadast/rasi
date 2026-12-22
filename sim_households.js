@@ -236,6 +236,15 @@ function housingState() {
   return { capacity, usable, pop, free: Math.max(0, capacity - pop), precarious, total, risk: pop ? total / pop : 0 };
 }
 const retailPrice = g => marketPrice(g) * (1 + TRADERS.margin);
+// Les poêles à charbon (22 décembre 2026) : les familles qualifiées en achètent quand le charbon minéral chauffe pour moins cher que le bois, chez les marchands de matériaux.
+// state.stoves : les poêles en service ; la part des habitants qu'ils chauffent achète du charbon au lieu du bois
+function stoveFuel(energy) {
+  const out = { spent: 0 }, pop = totalPopulation(); if (!(energy > 0) || !(pop > 0) || !coalAround() || marketRetail('coal') * COAL.per.rawWood > marketRetail('rawWood')) return out;
+  const sum = qs => Object.values(state.groups).reduce((t, g) => t + qs.reduce((u, q) => u + (g.actives[q] || 0), 0), 0), all = sum(['N', 'Q', 'T', 'D']), target = all > 0 ? sum(['Q', 'T', 'D']) / all : 0, cover = Math.min(1, (state.stoves || 0) * COAL.stovePeople / pop);
+  if (cover < target) { const T = shop(['tools'], energy * COAL.stoveBudget, { tools: (target - cover) * pop / COAL.stovePeople * COAL.stoveTools }, false, null); out.spent += T.spent; state.stoves = (state.stoves || 0) + (T.got.tools || 0) / COAL.stoveTools; gflow('tools', 'households', T.got.tools || 0); }
+  if (cover > 0) { const C = shop(['coal'], (energy - out.spent) * cover, null, false, null); out.spent += C.spent; gflow('coal', 'households', C.got.coal || 0); }
+  return out;
+}
 function households() {
   const B = HOUSEHOLDS.basket;
   // Les propriétaires des sociétés privées touchent leurs bénéfices au fil du mois
@@ -340,10 +349,10 @@ function households() {
   // L'indépendant non vendu : sa famille le mange ou le garde (rien ne disparaît en monnaie)
   const indepPaid = { food: 0 }; // le surplus des indépendants qui reste (state.indepSurplus) est vendu aux commerçants de vivres (merchantWeek) ; l'invendu, la famille le mange ou le garde
   // Énergie : bois de chauffe chez les marchands de bois ; à défaut, ramassé et vendu par les indépendants
-  const E = shop(['rawWood'], energy, null, false, 'materials');
+  const S0 = stoveFuel(energy), E = shop(['rawWood'], energy - S0.spent, null, false, 'materials');
   const regieT = E.got.rawWood || 0;
-  traderSales += E.spent;
-  indepPaid.wood = Math.max(0, energy - E.spent);
+  traderSales += E.spent + S0.spent;
+  indepPaid.wood = Math.max(0, energy - E.spent - S0.spent);
   gflow('rawWood', 'households', regieT);
   // Biens : savon (santé), un peu d'huile de palme, biens de consommation
   const goodsBudget = goods;

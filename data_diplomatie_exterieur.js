@@ -50,7 +50,7 @@ const PRODUCTIVITY = {
 };
 // Familles de biens du profil. Bœufs et charbon minéral n'existent pas encore dans le jeu (lot R5) : leurs chiffres sont écrits, sans effet.
 const FOREIGN_FAMILIES = ['food', 'cattle', 'fish', 'rawWood', 'sawnWood', 'charcoal', 'coal', 'limestone', 'bricks', 'ironOre', 'iron', 'tools', 'soap', 'palmOil', 'consumerGoods', 'hides', 'dairy'];
-const FUTURE_GOODS = { coal: 'Charbon minéral' }; // lot R5b : les bœufs s'échangent
+const FUTURE_GOODS = {}; // lot R5b : les bœufs s'échangent
 const GOOD_SECTOR = { food: 'agriculture', cattle: 'livestock', fish: 'fishery', hides: 'livestock', dairy: 'livestock', rawWood: 'forestry', sawnWood: 'forestry', charcoal: 'forestry', coal: 'mining',
   limestone: 'mining', ironOre: 'mining', bricks: 'manufacturing', iron: 'manufacturing', tools: 'manufacturing', soap: 'manufacturing', consumerGoods: 'manufacturing', palmOil: 'cashCrops' };
 // Le profil de chaque pays : son texte (décision de l'auteur, 21 novembre 2026), sa productivité par secteur, et pour chaque famille

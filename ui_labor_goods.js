@@ -236,7 +236,7 @@ const stockCoverText = g => { const w = stockCover(g); return w === null ? '—'
 function goodsBalance() {
   const rows = {}, h = state.goodsHist || [];
   const goods = new Set([...state.facilities.filter(f => !f.ruin && FACILITIES[f.type].output).map(f => FACILITIES[f.type].output), ...Object.keys(state.suppliers || {}).flatMap(c => Object.keys(state.suppliers[c])),
-    ...(state.contracts || []).map(c => c.good), ...state.facilities.filter(f => !f.ruin && isWorkshop(FACILITIES[f.type])).flatMap(f => Object.keys(inputsOf(FACILITIES[f.type]))), ...h.flatMap(w => Object.keys(w))]);
+    ...(state.contracts || []).map(c => c.good), ...state.facilities.filter(f => !f.ruin && isWorkshop(FACILITIES[f.type])).flatMap(f => Object.keys(inputsOf(FACILITIES[f.type], f))), ...h.flatMap(w => Object.keys(w))]);
   for (const g of goods) {
     if (!GOODS[g] || GOODS[g].well || GOODS[g].fleet || GOODS[g].migrants) continue;
     rows[g] = goodOutlook(g); // la perspective du bien : ce que voit le joueur est ce que décident les entreprises

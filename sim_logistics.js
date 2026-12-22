@@ -190,7 +190,7 @@ const localOutput = g => state.facilities.filter(f => !f.ruin && siteGoods(f).in
 // Stock d'intrant visé dans un atelier, pour un bien : quelques semaines de besoins (intrant importé : de quoi tenir aussi
 // pendant la traversée du prochain navire). Sert à la logistique et à la livraison directe des sites qui le produisent.
 function workshopInputNeed(f, g) {
-  const def = FACILITIES[f.type], per = inputsOf(def)[g];
+  const def = FACILITIES[f.type], per = inputsOf(def, f)[g];
   if (!per || !isWorkshop(def) || f.ruin) return 0;
   const weeks = GOODS[g].perishable ? 1 : LOGISTICS.inputBufferWeeks + (localOutput(g) > 0 ? 0 : LOGISTICS.importLeadWeeks); // un intrant périssable : une semaine
   return crewsOf(def, f.wanted) * def.crewOutputMonth / WEEKS_PER_MONTH * per * weeks;
@@ -744,6 +744,9 @@ function railBuy(L, locos, wagons) {
 }
 // Capacité d'une ligne dans un sens, par semaine (t) : trains par semaine × charge d'un train
 // Charbon d'un aller et retour (t), double sur un col
+// Le train brûle du charbon minéral dès qu'il coûte moins cher à chaleur égale ; L.fuelT se compte en tonnes de charbon de bois
+const railCoal = () => coalAround() && coalRatio('charcoal') < 1;
+const railFuelPrice = () => railCoal() ? marketPrice('coal') * COAL.per.charcoal : marketPrice('charcoal');
 const railFuelTrip = L => L.km * 2 / 100 * RAIL.charcoalPer100Km * (L.pass ? 2 : 1);
 function railCapWeek(L, noFuel = false) {
   const sets = L.pass ? Math.floor(L.locos / 2) : L.locos;
@@ -806,7 +809,7 @@ function railShipOn(L, o, from, to, want, probe = false) {
   for (const k of legs) { const key = dir + ':' + k + ':' + i; L.used[key] = (L.used[key] || 0) + t; }
   L.waitT += wantT - t; L.cur.t += t;
   const km = L.cumKm ? Math.abs(L.cumKm[j] - L.cumKm[i]) : Math.abs(j - i) * MAP.cellKm, cartPerT = landCost(o.good, from, to) / Math.max(1e-9, tonsOf(o));
-  const opPerT = ((RAIL.crew.T * WAGES.T + RAIL.crew.Q * WAGES.Q + RAIL.crew.N * WAGES.N) / 30 / RAIL.hoursPerDay * (km / RAIL.kmh) * 2 + km / 100 * RAIL.charcoalPer100Km * marketPrice('charcoal') * 2) * (L.pass ? 2 : 1) / RAIL.trainT;
+  const opPerT = ((RAIL.crew.T * WAGES.T + RAIL.crew.Q * WAGES.Q + RAIL.crew.N * WAGES.N) / 30 / RAIL.hoursPerDay * (km / RAIL.kmh) * 2 + km / 100 * RAIL.charcoalPer100Km * railFuelPrice() * 2) * (L.pass ? 2 : 1) / RAIL.trainT;
   const days = Math.max(1, Math.ceil((km / RAIL.kmh + Math.abs(j - i) * RAIL.stopHours) / RAIL.hoursPerDay));
   return { L, q, fee: t * Math.max(opPerT, cartPerT * L.factor), days };
 }
@@ -828,12 +831,14 @@ function railWeek() {
     const has = g => zd ? Math.max(0, Math.min(zd.stock[g] || 0, ownedBy(z, g))) : 0;
     const buy = (g, q) => { q = Math.min(q, has(g)); if (!(q > 1e-9)) return 0; const h = Math.max(1e-9, ownedBy(z, g)), c = (z.paidCost[g] || 0) * q / h, u = siteUse(z, g, q); zd.stock[g] = Math.max(0, (zd.stock[g] || 0) - u); L.cur.cost += c; plAdd(L, 'inputs', c); gflow(g, 'state', u); return u; };
     const fuelTarget = 2 * railCapWeek(L, true) / RAIL.trainT * railFuelTrip(L);
+    L.fuelT += buy('coal', Math.max(0, fuelTarget - L.fuelT) * COAL.per.charcoal) / COAL.per.charcoal; // d'abord le charbon minéral qu'elle a en stock
     L.fuelT += buy('charcoal', Math.max(0, fuelTarget - L.fuelT));
+    const fuel = railCoal() ? 'coal' : 'charcoal', fuelPer = fuel === 'coal' ? COAL.per.charcoal : 1;
     for (const [g, q] of Object.entries(RAIL.upkeepKmYear)) buy(g, q * L.km / 52);
     // Ses demandes à la bourse : le charbon qui manque à son stock visé, 4 semaines d'entretien ; dans la limite de sa caisse
     z.specs = []; z.bids = {}; let cash = Math.max(0, L.cash);
-    for (const [g, q0] of [['charcoal', fuelTarget], ...Object.entries(RAIL.upkeepKmYear).map(([g, q]) => [g, q * L.km / 52 * 4])]) {
-      let q = Math.max(0, (g === 'charcoal' ? q0 - L.fuelT : q0) - ownedBy(z, g) - contractIncoming(z, g)); if (q * marketPrice(g) > cash) q = cash / Math.max(1e-9, marketPrice(g)); cash -= q * marketPrice(g);
+    for (const [g, q0] of [[fuel, fuelTarget], ...Object.entries(RAIL.upkeepKmYear).map(([g, q]) => [g, q * L.km / 52 * 4])]) {
+      let q = Math.max(0, (g === fuel ? (q0 - L.fuelT) * fuelPer : q0) - ownedBy(z, g) - contractIncoming(z, g)); if (q * marketPrice(g) > cash) q = cash / Math.max(1e-9, marketPrice(g)); cash -= q * marketPrice(g);
       if (q > 0.05) z.specs.push({ g, flowMonthly: q, T: q, kind: 'inputs' });
     }
     // La flotte : ce qui a attendu, d'abord des wagons (10 par train), puis une locomotive (deux sur un col)

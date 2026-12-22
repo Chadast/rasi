@@ -125,7 +125,7 @@ const sumQty = (list, f) => list.filter(f).reduce((s, x) => s + x.qty, 0);
 // « de planches », « d’outils »
 const ofGood = g => (/^[aeiouyéèêàâîôûh]/i.test(GOODS[g].name) ? 'd’' : 'de ') + GOODS[g].name.toLowerCase();
 
-const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine'];
+const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine', 'coalMine'];
 const DISTRICT_ONLY = ['town', 'police', 'dispensary', 'civil']; // lot BV4-11 : sur un territoire de district, c'est le district qui les bâtit
 function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
@@ -175,6 +175,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.effect && tpl.effect.quay && !portHere && coastM(c) < QUAY.lengthM) return 'La côte de cette case est trop courte pour un quai de 100 m.';
   if (tpl.site === 'limestone' && c.found !== 'limestone') return 'Il faut un gisement de calcaire confirmé : faire une étude détaillée d’abord.';
   if (tpl.site === 'iron' && c.found !== 'iron') return 'Il faut un gisement de fer confirmé par une étude détaillée.';
+  if (tpl.site === 'coal' && c.found !== 'coal') return 'Il faut un gisement de charbon confirmé par une étude détaillée.';
   if (tpl.site === 'clay' && c.found !== 'clay') return 'Il faut un gisement d’argile confirmé par une étude détaillée.';
   if (tpl.site === 'forestEdge' && !(c.forest || neighbors4(c).some(n => n.forest))) return 'Il faut une case boisée ou en lisière de forêt.';
   if (tpl.site === 'town' && !townAt(c) && !isCapital(c) && !(state.districts || []).some(d => d.x === c.x && d.y === c.y)) return 'Il faut un bourg officiel, la capitale ou le siège d’un district.';

@@ -71,6 +71,7 @@ const STAMP_ART = {
   logging: '<path d="M30 52V30M30 30l-10 8M30 36l9-7M22 22a8 8 0 1 1 16 0a8 8 0 1 1-16 0" /><path d="M14 56h32"/>',
   quarry: '<path d="M10 54l14-22 8 10 6-8 12 20z"/><path d="M40 14l8 8M44 12l-10 14"/>',
   clayPit: '<path d="M16 30h28l-4 22H20z"/><path d="M20 30c0-6 20-6 20 0"/>',
+  coalMine: '<path d="M12 54V30l18-14 18 14v24"/><path d="M22 54V40h16v14"/><path d="M24 32l6-5 6 5-6 5z"/>',
   ironMine: '<path d="M12 54V30l18-14 18 14v24"/><path d="M22 54V40h16v14"/><circle cx="30" cy="30" r="3"/>',
   farm: '<path d="M30 54V18M30 24l-7-6M30 30l7-6M30 36l-7-6M30 42l7-6"/><path d="M12 54h36"/>',
   palm: '<path d="M32 54c-2-12-2-22 0-30M32 24c-8-6-16-4-20 2M32 24c8-6 16-4 20 2M32 24c-4-8-10-10-16-10M32 24c4-8 10-10 16-10"/>',

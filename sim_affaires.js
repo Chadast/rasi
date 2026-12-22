@@ -447,7 +447,7 @@ function affMissing() {
 // Les intrants dont le pays n'a plus que deux semaines, sans arrivage en vue
 function affShort() {
   const S = {};
-  for (const f of state.facilities) if (!f.ruin) for (const g of Object.keys(inputsOf(FACILITIES[f.type]))) { const w = siteInputWeek(f, g); if (w > 1e-6) { const x = S[g] || (S[g] = { g, week: 0, n: 0 }); x.week += w; x.n++; } }
+  for (const f of state.facilities) if (!f.ruin) for (const g of Object.keys(inputsOf(FACILITIES[f.type], f))) { const w = siteInputWeek(f, g); if (w > 1e-6) { const x = S[g] || (S[g] = { g, week: 0, n: 0 }); x.week += w; x.n++; } }
   return Object.values(S).filter(x => physicalStock(x.g) < x.week * ALERTS.shortageWeeks && !state.ships.some(s => s.good === x.g && s.status !== 'done') && !GOODS[x.g].localOnly && bestRoute(x.g) && x.week * WEEKS_PER_MONTH >= 0.5).map(x => ({ ...x, month: x.week * WEEKS_PER_MONTH })).sort((a, b) => b.n - a.n);
 }
 // Les contrats que la fin du mois ne couvrira pas
@@ -464,7 +464,7 @@ const affFull = () => warehouses().filter(w => !postByDepot(w) && stockTons(w) /
 const affQuays = () => allPorts().filter(P => { const d = depotById(P.depotId); return (P.satWeeks || 0) >= ALERTS.quayWeeks && portQuays(P) < quayLimit(P) && !state.projects.some(p => ['port', 'jetty', 'wildQuay'].includes(p.type) && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status)); });
 // Un chantier déjà commandé passe en tête de la file
 const affFirst = (p, text) => ({ id: 'first:' + p.id, label: `« ${p.name} » en tête de la file`, when: 'Il démarre à la première place libre', on: true, text, run: () => moveInQueue(p, -1, true) || null });
-const affMineOf = c => c.found ? { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine' }[c.found] || null : null;
+const affMineOf = c => c.found ? { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine', coal: 'coalMine' }[c.found] || null : null;
 const affTechs = queued => { const n = clamp(Math.ceil(queued / 8), 1, 4); return { id: 'techs', label: `${fmt(n)} technicien${n > 1 ? 's' : ''} de plus`, when: 'Dès qu’on en trouve', month: n * WAGES.T, on: true, text: `${fmt(n)} chantier${n > 1 ? 's' : ''} de plus menés en même temps. Un technicien reste payé, avec ou sans chantier.`, run: () => { state.worksTechs = (state.worksTechs || 0) + n; updateLabor(); return null; } }; };
 function affRecap(N) {
   const room = Math.max(0, Math.floor(spendableCapital())), amount = Math.min(N.amount, room);

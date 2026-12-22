@@ -150,6 +150,7 @@ function tick() {
     ['foreignVisits', foreignVisits],     //    missions étrangères venues d'elles-mêmes
     ['roadsWeek', roadsWeek],             //    entretien des routes empierrées
     ['unloadPort', unloadPort],           // 3. déchargement au port
+    ['coalWeek', coalWeek],               //    22 décembre 2026 : les ateliers passent au charbon minéral, ou en reviennent
     ['bourseWeek', bourseWeek],           //    lot V4A-1a : bourses de district : annonces des unités de production, appariement, contrats, besoins sans preneur
     ['centralesWeek', centralesWeek],     //    lot V4A-1c : les centrales (achat public, export) livrent, rapprochent leurs stocks, remboursent le Trésor
     ['logistics', logistics],             // 4. logistique automatique : besoins, entrepôts, importations, exportations

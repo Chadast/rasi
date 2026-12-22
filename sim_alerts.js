@@ -56,7 +56,7 @@ function stockOwners(g) {
 }
 // Besoin hebdomadaire d'un intrant pour un site (à l'effectif voulu)
 function siteInputWeek(f, g) {
-  const def = FACILITIES[f.type], per = inputsOf(def)[g] || 0;
+  const def = FACILITIES[f.type], per = inputsOf(def, f)[g] || 0;
   return per * siteOutputMonth(def, f.wanted || def.start) / WEEKS_PER_MONTH;
 }
 // Une ligne par cause (BV4-2) : les alertes qui se répètent portent un groupe { id, noun, name } ; à deux ou plus, elles se fondent en une
@@ -130,8 +130,8 @@ function computeAlerts() {
   for (const p of (state.research && state.research.programs) || []) if (p.paused) add('rpause:' + p.tech, 1, `Recherche bloquée : « ${TECHS[p.tech].name} » (${p.paused}).`, goTo('research', 'Arbres'), { id: 'rpause', noun: 'recherches bloquées', name: TECHS[p.tech].name });
   // Chaînes de production : pénurie imminente d'un intrant (sites et chantiers)
   for (const f of state.facilities) {
-    if (f.ruin || !Object.keys(inputsOf(FACILITIES[f.type])).length) continue;
-    for (const g of Object.keys(inputsOf(FACILITIES[f.type]))) {
+    if (f.ruin || !Object.keys(inputsOf(FACILITIES[f.type], f)).length) continue;
+    for (const g of Object.keys(inputsOf(FACILITIES[f.type], f))) {
       const need = siteInputWeek(f, g);
       if (need <= 1e-6) continue;
       const have = physicalStock(g), weeks = have / need;

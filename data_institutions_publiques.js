@@ -63,7 +63,7 @@ const FISHING = {
 };
 
 // Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
-const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', ranch: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', clayPit: 'primary',
+const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', ranch: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', coalMine: 'primary', clayPit: 'primary',
   charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', cartwright: 'secondary', brickworks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', dairyWorks: 'secondary', oilMill: 'secondary' };
 const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', taxes: 'Impôts sur les produits' };
 // PIB par type de produit (Finances, PIB et ratios, vue par défaut) : une ligne par type, qui se déplie sur les produits qui le forment.
@@ -74,6 +74,7 @@ const GDP_PRODUCT_TYPES = {
   wood:         { name: 'Bois et charbon de bois', sites: ['logging', 'sawpit', 'charcoal'] },
   materials:    { name: 'Matériaux de construction', sites: ['quarry', 'clayPit', 'brickworks'] },
   metal:        { name: 'Fer et outils', sites: ['ironMine', 'bloomery', 'toolworks'] },
+  coal:         { name: 'Charbon minéral', sites: ['coalMine'] },
   oil:          { name: 'Huile de palme et savon', sites: ['palm', 'oilMill', 'soapworks'] },
   construction: { name: 'Construction' },
   trade:        { name: 'Commerce et transport' },
@@ -124,7 +125,7 @@ const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 
 // plafond en valeur par mois (au prix mondial), stock de sécurité au port d'arrivée en semaines de consommation du pays
 const TRADE_FAMILIES = {
   food:      { name: 'Vivres', goods: ['food', 'fish', 'meat', 'milk', 'dairy', 'cattle', 'palmFruit'] },
-  wood:      { name: 'Bois', goods: ['rawWood', 'sawnWood', 'charcoal'] },
+  wood:      { name: 'Bois et charbon', goods: ['rawWood', 'sawnWood', 'charcoal', 'coal'] },
   materials: { name: 'Matériaux de construction', goods: ['limestone', 'bricks', 'clay'] },
   metal:     { name: 'Fer et outils', goods: ['iron', 'tools', 'ironOre'] },
   oil:       { name: 'Huile et savon', goods: ['palmOil', 'soap'] },
@@ -150,6 +151,7 @@ const DIRECTIONS = {
   mines: [
     { id: 'quarries', name: 'Carrières', sites: ['quarry', 'clayPit'] },
     { id: 'iron', name: 'Fer', sites: ['ironMine'] },
+    { id: 'coal', name: 'Charbon', sites: ['coalMine'] },
   ],
   agriculture: [
     { id: 'agroforestry', name: 'Agroforesterie', sites: ['logging', 'palm'] },

@@ -76,7 +76,7 @@ const MERCHANTS = {
   keepWeeks: 1,              // fonds de roulement gardé en caisse avant le réassort : une semaine de frais fixes (place, vendeurs, son salaire)
   expandStockShare: 0.5,     // pour prendre une place de plus, il faut de quoi en remplir la moitié, plus 4 semaines de frais fixes
   negociantExtraWeeks: 2,    // un négociant passe de plus grosses commandes (semaines de stock en plus)
-  specialties: { food: ['food', 'fish', 'meat', 'milk', 'dairy', 'palmOil'], goods: ['consumerGoods', 'soap'], materials: ['rawWood', 'sawnWood', 'limestone', 'bricks', 'clay', 'tools'] },
+  specialties: { food: ['food', 'fish', 'meat', 'milk', 'dairy', 'palmOil'], goods: ['consumerGoods', 'soap'], materials: ['rawWood', 'sawnWood', 'limestone', 'bricks', 'clay', 'tools', 'coal'] },
   specialtyNames: { food: 'vivres', goods: 'biens de consommation', materials: 'bois et matériaux' },
 };
 // Prix intérieurs : un bien produit à Rasi a son propre prix, qui flotte chaque semaine sous la parité import (plafond).
@@ -162,7 +162,7 @@ const PORT_EXPAND = { growFill: 0.8, growWeeks: 8, kind: 'wood' };
 // (en part du débit de base), il lui faut `N` dockers de plus ; les autres biens passent au débit de base. L'équipement est un chantier des Transports (le tiers d'un quai en bois).
 // Le bétail et les passagers gardent le quai des voyageurs (BV4-7) ; les biens frais ne s'échangent pas avec l'étranger.
 const QUAY_CATS = {
-  bulk:    { name: 'Vrac solide',        gear: 'trémies, tombereaux et pelles',  goods: ['ironOre', 'limestone', 'clay', 'charcoal'], gain: 0.5, N: 6 },
+  bulk:    { name: 'Vrac solide',        gear: 'trémies, tombereaux et pelles',  goods: ['ironOre', 'coal', 'limestone', 'clay', 'charcoal'], gain: 0.5, N: 6 },
   stacked: { name: 'Matériaux empilés',  gear: 'chaîne de manutention et aire d’empilage', goods: ['bricks'],                  gain: 0.3, N: 6 },
   timber:  { name: 'Bois et barres',     gear: 'grue à bras et parc à bois',     goods: ['rawWood', 'sawnWood', 'ironBars'],         gain: 0.5, N: 4 },
   liquid:  { name: 'Liquides',           gear: 'cuves, fûts et pompes à bras',   goods: ['palmOil'],                                 gain: 1,   N: 2 },
@@ -197,6 +197,7 @@ const CONTAINERS = {
   rawWood: { name: 'grume', kg: 500, wagon: 'plat' },        sawnWood: { name: 'botte', kg: 100, wagon: 'plat' },
   iron: { name: 'botte', kg: 50, wagon: 'plat' },             limestone: { name: 'vrac', kg: 25, wagon: 'ouvert' },
   clay: { name: 'vrac', kg: 25, wagon: 'ouvert' },            ironOre: { name: 'vrac', kg: 25, wagon: 'ouvert' },
+  coal: { name: 'vrac', kg: 25, wagon: 'ouvert' },
   charcoal: { name: 'sac', kg: 25, wagon: 'couvert' },        bricks: { name: 'charge de 10 briques', kg: 25, wagon: 'ouvert' },
   tools: { name: 'caisse', kg: 50, wagon: 'couvert' },        food: { name: 'sac', kg: 100, wagon: 'couvert' },
   consumerGoods: { name: 'ballot', kg: 50, wagon: 'couvert' }, soap: { name: 'caisse', kg: 25, wagon: 'couvert' },

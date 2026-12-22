@@ -614,7 +614,7 @@ function privateSignals(parts = privateSignalParts()) {
 }
 // Mines et carrières : propriété du sous-sol (choix fondateur de l'Économie). Tous les sites sont ouverts au privé ; le sous-sol
 // retire les mines (domaine de l'État), ou le seul fer (mixte : le fer est réservé à l'État ; concessions : tout est ouvert)
-const MINING_TYPES = ['quarry', 'clayPit', 'ironMine'];
+const MINING_TYPES = ['quarry', 'clayPit', 'ironMine', 'coalMine'];
 const privateTypes = () => { const m = fxS('privateMining', 'mixed'); return PRIVATE_TYPE_LIST.filter(t => (m === 'all' || (m === 'none' ? !MINING_TYPES.includes(t) : t !== 'ironMine')) && !(FACILITIES[t].needsTech && !techDone(FACILITIES[t].needsTech))); };
 // Chaque mois : jusqu'à PRIVATE.decisionsPerMonth dossiers, chacun sur le meilleur signal pas déjà pris
 function privateInvest() {

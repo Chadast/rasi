@@ -13,7 +13,35 @@ const typesOf = g => Object.keys(FACILITIES).filter(t => goodsOfType(t).includes
 const siteOut = (f, g) => siteGood(f) === g ? (f.lastOutput || 0) : ((f.lastAlso || {})[g] || 0); // production de la semaine d'un site, pour un bien
 const ranchCapacity = f => RANCH.density * (f.techs && Object.keys(f.techs).length ? techEffects(f).density : 1) * siteHa('ranch', f.level || 1); // lot BV4-6 : têtes par hectare des recherches d'élevage
 // Intrants d'un atelier : { bien: quantité par unité produite } (la charbonnerie, le bas fourneau, la forge, la briqueterie…)
-const inputsOf = def => def.inputs || (def.input ? { [def.input]: def.inputPerOutput } : {});
+const inputsBase = def => def.inputs || (def.input ? { [def.input]: def.inputPerOutput } : {});
+// f : le site, s'il compte ; un site passé au charbon minéral (f.coal) en brûle à la place de son ancien combustible
+const coalRecipe = {};
+function inputsOf(def, f) {
+  const B = inputsBase(def); if (!f || !f.coal || !COAL.swap[f.type]) return B;
+  if (!coalRecipe[f.type]) { const o = COAL.swap[f.type], R = { ...B, coal: B[o] * COAL.per[o] }; delete R[o]; coalRecipe[f.type] = R; }
+  return coalRecipe[f.type];
+}
+// Le charbon minéral se trouve-t-il ? Une mine du pays, ou un pays voisin qui en vend
+const coalAround = () => localOutput('coal') > 0 || Object.keys(MARKETS).some(c => ((MARKETS[c].sells || {}).coal || [])[1] > 0 && ROUTES[c] && routeOpen(c));
+// Un combustible face au charbon : prix du charbon à chaleur égale ÷ prix de l'ancien
+const coalRatio = old => marketPrice('coal') * COAL.per[old] / Math.max(1e-9, marketPrice(old));
+function coalWeek() {
+  const ok = coalAround();
+  for (const f of state.facilities) {
+    const old = COAL.swap[f.type]; if (!old || f.ruin) continue;
+    const d = depotById(f.depotId);
+    if (f.coal) {
+      f.coalMiss = d && inputStock(f, 'coal', d) < 1e-6 && (f.noInputWeeks || 0) > 0 ? (f.coalMiss || 0) + 1 : 0;
+      if (f.coalMiss >= COAL.missWeeks || coalRatio(old) > COAL.backAt) { f.coal = false; f.coalMiss = 0; addLog(`${facilityName(f)} revient au ${GOODS[old].name.toLowerCase()} : le charbon minéral ${coalRatio(old) > COAL.backAt ? 'coûte trop cher' : 'manque'}.`); }
+      continue;
+    }
+    const want = ok && coalRatio(old) < COAL.switchAt; if (!want) { delete f.hearth; continue; }
+    if (f.grate >= (f.level || 1)) { f.coal = true; continue; }
+    f.hearth = Math.max(1, (f.level || 1) - (f.grate || 0)); // sa grille : les caisses d'outils à recevoir (siteSpecs)
+    const ent = entOf(f);
+    if (d && ent && inputStock(f, 'tools', d) >= f.hearth) { d.stock.tools -= f.hearth; useInput(f, ent, 'tools', f.hearth, 'wear', d); f.grate = f.level || 1; delete f.hearth; f.coal = true; addLog(`${facilityName(f)} passe au charbon minéral : à chaleur égale, il coûte moins cher que le ${GOODS[old].name.toLowerCase()}.`); }
+  }
+}
 const isWorkshop = def => !!def.crew;
 const crewsOf = (def, staff) => Math.min(...Object.keys(def.crew).map(q => (staff[q] || 0) / def.crew[q]));
 const siteOutputMonth = (def, staff = def.start) => isWorkshop(def) ? def.crewOutputMonth * crewsOf(def, staff) : def.perWorkerMonth * (staff.N || 0);
@@ -69,7 +97,7 @@ function landLevelBlock(f, lvl = f.level || 1) {
 }
 // Niveau maximal d'un type de site (EXPAND.maxLevelByType) ; un site sur gisement ne dépasse pas non plus ce que la taille du gisement permet
 const typeMaxLevel = t => EXPAND.maxLevelByType[t] ?? EXPAND.maxLevel;
-const depositMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : Infinity; };
+const depositMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay', 'coal'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : Infinity; };
 // Taille du bâtiment (design v3) : prévu pour 10 niveaux (typeMaxLevel), 5 places de plus par extension bâtie (f.ext)
 const buildingSize = f => typeMaxLevel(f.type) + BUILDING.extensionPlaces * (f.ext || 0);
 const siteMaxLevel = f => Math.min(buildingSize(f), depositMaxLevel(f));
@@ -430,7 +458,7 @@ function produce() {
     if (ent.unpaid && ent.cash > 0) ent.unpaid = false;
     // Chômage technique : un atelier sans intrants depuis 2 semaines a renvoyé ses ouvriers dans la réserve ;
     // ils reviennent quand une semaine d'intrants est sur place, s'ils sont encore disponibles
-    const insMonth = isWorkshop(def) ? Object.entries(inputsOf(def)) : [];
+    const insMonth = isWorkshop(def) ? Object.entries(inputsOf(def, f)) : [];
     const weekNeed = siteOutputMonth(def, f.wanted) / WEEKS_PER_MONTH;
     const inputWeeks = insMonth.length && weekNeed > 0 ? Math.min(...insMonth.map(([g, per]) => inputStock(f, g, d) / per)) / weekNeed : Infinity;
     // Un atelier dont un intrant est périssable repart dès qu'il en a sur place : il produit en proportion de ce qu'il a
@@ -540,7 +568,7 @@ function produce() {
       // Lot BV4-6 : la ration se règle par tête (vivres par tête), le lait par tête ; les vivres d'un litre suivent l'un sur l'autre
       if (f.type === 'slaughterhouse') tk.inputs.cattle = (tk.inputs.cattle || 1) / tk.meatHead; // moins de têtes par kilo de viande
       if (def.special === 'ranch') { tk.inputs.food = (tk.inputs.food || 1) * tk.feed / tk.milk; byLabor *= tk.milk; }
-      const ins = Object.entries(inputsOf(def)).map(([g, per]) => [g, per * (tk.inputs[g] || 1)]);
+      const ins = Object.entries(inputsOf(def, f)).map(([g, per]) => [g, per * (tk.inputs[g] || 1)]);
       const byInput = Math.min(...ins.map(([g, per]) => inputStock(f, g, d) / per));
       // Ranch : le lait vient du cheptel (au prorata des soigneurs) ; les vivres mangés sont ceux du lait produit
       let herdMilk = null;

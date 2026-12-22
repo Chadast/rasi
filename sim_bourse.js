@@ -144,17 +144,17 @@ function demandSpecsRaw(f) {
   if (!f.ruin) {
     if (isWorkshop(def)) {
       const outMonth = siteOutputMonth(def, f.wanted);
-      for (const [g, per] of Object.entries(inputsOf(def))) {
+      for (const [g, per] of Object.entries(inputsOf(def, f))) {
         const flow = outMonth * per;
         if (flow > 1e-6) out.push({ g, flowMonthly: flow, T: workshopInputNeed(f, g), kind: 'inputs' });
       }
     }
     if (def.special === 'ranch' && f.herdOrder && !f.herdOrder.arrived) out.push({ g: 'cattle', flowMonthly: f.herdOrder.qty, T: f.herdOrder.qty, kind: 'inputs' }); // lot V4-B6 : le cheptel de départ
     const crew = Object.values(f.wanted).reduce((s, n) => s + n, 0);
-    if (crew > 0 || siteEquipTools(f) > 0) { // lot V4I-1 : les outils des ouvriers d'abord ; ceux de l'équipement ne sont demandés que quand la réserve des ouvriers est faite (sinon ils les privent de leurs outils)
+    if (crew > 0 || siteEquipTools(f) > 0 || f.hearth) { // lot V4I-1 : les outils des ouvriers d'abord ; ceux de l'équipement ne sont demandés que quand la réserve des ouvriers est faite (sinon ils les privent de leurs outils)
       const wk = siteToolWearMonth(f, crew) - equipWearMonth(f), ok = wk <= 0 || inputStock(f, 'tools', null) + contractIncoming(f, 'tools') >= wk / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks - 1e-9;
       const flow = ok ? siteToolWearMonth(f, crew) : wk;
-      if (flow > 0) out.push({ g: 'tools', flowMonthly: flow, T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks, kind: 'wear' });
+      if (flow > 0 || f.hearth) out.push({ g: 'tools', flowMonthly: flow + (f.hearth || 0), T: flow / WEEKS_PER_MONTH * ENTERPRISE.toolBufferWeeks + (f.hearth || 0), kind: 'wear' });
     }
     out.push(...siteEquipNeeds(f)); // lot V4I-1 : vivres et renouvellement des bœufs de la charrue
   }
@@ -197,13 +197,13 @@ function bidBound(f, g) {
     if (need > 1e-6) return Math.max(p * (f.firm ? BOURSE.noMarginBidFactor : BOURSE.publicBidFactor), lost / need);
   }
   // Un site arrêté faute d'intrant monte son prix maximal de 5 % par semaine d'arrêt (option retenue le 13 décembre 2026), jusqu'à deux fois
-  if (inputsOf(def)[g] && (f.noInputWeeks || 0) > 0) return bidBoundBase(f, g, p, def, S) * Math.min(SUPPLY_RULES.stopBidMax, Math.pow(1 + SUPPLY_RULES.stopBidStep, f.noInputWeeks));
+  if (inputsOf(def, f)[g] && (f.noInputWeeks || 0) > 0) return bidBoundBase(f, g, p, def, S) * Math.min(SUPPLY_RULES.stopBidMax, Math.pow(1 + SUPPLY_RULES.stopBidStep, f.noInputWeeks));
   return bidBoundBase(f, g, p, def, S);
 }
 function bidBoundBase(f, g, p, def, S) {
   // Un gros utilisateur de matières premières, public compris (fiches de décision 2.2) : au plus ce que sa marge permet sur sa matière
-  if (!f.firm && !(siteHasCat(f, 'mp') && inputsOf(def)[g])) return p * BOURSE.publicBidFactor;
-  const per = g === 'tools' ? null : inputsOf(def)[g];
+  if (!f.firm && !(siteHasCat(f, 'mp') && inputsOf(def, f)[g])) return p * BOURSE.publicBidFactor;
+  const per = g === 'tools' ? null : inputsOf(def, f)[g];
   if (!per || !S || S.out < 1e-6) return p * BOURSE.noMarginBidFactor;
   const unitOther = (S.cost.wages + S.cost.transport + S.cost.wear) / S.out; // autres coûts variables par unité, hors intrants
   const room = marketPrice(siteGood(f)) - unitOther;
