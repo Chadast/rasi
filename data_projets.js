@@ -401,6 +401,13 @@ const PROJECTS = {
   hqDefense: { cat: 'administration', name: 'Bureau de la défense', ministry: 'defense', site: 'town', hq: true,
     description: 'Le bureau du ministère de la Défense : état-major de la milice, arsenal et registres. Il fonde le ministère ; l’avant-poste nord et les postes suivent sous sa tutelle.',
     materials: { bricks: 10, sawnWood: 8, limestone: 6, tools: 2 }, labor: { N: { monthMen: 8, max: 6 }, Q: { monthMen: 3, max: 2 } } },
+  // Justice : le premier tribunal fonde le ministère, qui y siège ; la prison sert la loi pénale
+  tribunal: { cat: 'administration', name: 'Tribunal', ministry: 'justice', site: 'town', repeatable: true,
+    description: 'Le premier fonde le ministère de la Justice, qui s’y installe. Une salle d’audience, un greffe et des archives, en briques. Attendu par la commission en 1872.',
+    materials: { bricks: 20, sawnWood: 12, limestone: 12, tools: 4 }, labor: { N: { monthMen: 12, max: 8 }, Q: { monthMen: 4, max: 3 } }, effect: { office: 'tribunal' } },
+  prison: { cat: 'administration', name: 'Prison', ministry: 'justice', site: 'town',
+    description: 'Elle reçoit les condamnés, si la loi pénale prévoit la prison, et ceux qui attendent leur jugement.',
+    materials: { bricks: 30, sawnWood: 10, limestone: 15, tools: 5 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 4, max: 3 } }, effect: { office: 'prison' } },
   dispensary: { cat: 'administration', name: 'Dispensaire', ministry: 'health', site: 'town',
     description: 'Un dispensaire en briques : soins aux alentours, savon consommé chaque mois. Exigé par la commission en l’an 3.',
     materials: { bricks: 15, sawnWood: 10, limestone: 10, tools: 4 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } }, effect: { office: 'dispensary' } },

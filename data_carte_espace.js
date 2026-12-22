@@ -87,6 +87,7 @@ const LAYERS = [
   { id: 'flows', name: 'Flux et navires', key: '#9A6A45' },
   { id: 'sites', name: 'Chantiers et camps', key: '#C9A25A' },
   { id: 'defense', name: 'Défense', key: '#7A3E5C' },
+  { id: 'court', name: 'Justice', key: '#5B3D68', title: 'Où l’on juge : plus la case est foncée, plus le tribunal (ou, sans tribunal, le préfet) est proche.' },
   { id: 'places', name: 'Bâtiments et pistes', key: '#6B4423' },
   // Calques à thème (revue de l'interface) : cumulables ; éteindre les autres pour ne voir qu'un thème
   { id: 'jobs', name: 'Emplois et chômeurs', key: '#2F5A7A', title: 'En haut à gauche, les emplois de la case ; en haut à droite, ses chômeurs (la case rougit avec leur nombre).' },

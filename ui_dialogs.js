@@ -111,7 +111,7 @@ function renderFoundingDialog() {
   const dlg = document.getElementById('foundingDialog');
   if (!dlg || !state.founding || dlg.open || document.getElementById('districtDialog')?.open) return;
   if (typeof setSpeed === 'function') setSpeed(0);
-  const f = state.founding, choices = FOUNDING_CHOICES[f.id] || {};
+  const f = state.founding, choices = Object.fromEntries(Object.entries(FOUNDING_CHOICES[f.id] || {}).filter(([, c]) => !c.quiet));
   if (!WIZ.founding || WIZ.founding.key !== f.id) WIZ.founding = { kind: 'founding', key: f.id, step: 0, cand: 0, choices: Object.fromEntries(Object.entries(choices).map(([k, c]) => [k, c.default])) };
   const gov = f.id === 'governor';
   document.getElementById('foundingTitle').textContent = gov ? 'Fondation : le Gouverneur' : `Fondation du ministère : ${bureauName(f.id)}`;
@@ -121,7 +121,7 @@ function renderFoundingDialog() {
 function drawFoundingWizard() {
   const w = WIZ.founding, f = state.founding;
   if (!f) return;
-  const id = f.id, choices = Object.entries(FOUNDING_CHOICES[id] || {}), hq = PROJECTS[hqType(id)], gov = id === 'governor';
+  const id = f.id, choices = Object.entries(FOUNDING_CHOICES[id] || {}).filter(([, c]) => !c.quiet), hq = PROJECTS[hqType(id)], gov = id === 'governor';
   const steps = ['Le contexte', gov ? 'Le gouverneur' : 'Le ministre', ...choices.map(([, c]) => c.name), 'Récapitulatif'];
   const role = (BUREAUS.find(b => b.id === id) || {}).role || '';
   let html = wizStrip(steps, w.step);
@@ -135,13 +135,13 @@ function drawFoundingWizard() {
   else if (w.step === 1) html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts wiz-col">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === w.cand ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité)</small></label>`).join('') + '</div>';
   else if (w.step < steps.length - 1) {
     const [k, c] = choices[w.step - 2];
-    html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
+    html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen && !c.fresh ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
   } else {
     const L = f.candidates[w.cand];
     html += '<h4>Récapitulatif</h4><div class="cahier"><div class="cahier-col">'
       + `<div class="compte-row"><span>${gov ? 'Gouverneur' : 'Ministre'}</span><b>${esc(L.name)}</b></div>`
       + choices.map(([k, c]) => `<div class="compte-row"><span>${esc(c.name)}</span><b>${esc(c.options[w.choices[k]].name)}</b></div>`).join('')
-      + `</div></div>${choices.length ? '<p><small>Les choix fondateurs ne se refont pas.</small></p>' : ''}`;
+      + `</div></div>${choices.length ? '<p><small>Ces choix deviennent des lois : on pourra les changer au Conseil.</small></p>' : ''}`;
   }
   document.getElementById('foundingBody').innerHTML = html + wizNav(w.step, steps.length - 1, 'Fonder et inscrire au registre');
 }

@@ -235,12 +235,33 @@ const MINISTRY_HQ = {
   limitedProjects: 2,
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
-  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense' },
+  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense', justice: 'tribunal' }, // la Justice siège dans le premier tribunal
+  light: ['justice'], // un portefeuille qui ne charge pas son hôte
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances).
   // Quatre grands ministères : Finances (flux de l'État et d'argent), Économie (flux réels : Industrie, Mines, Veille économique, Recherche,
   // Agriculture), Commerce (flux avec l'extérieur : Transports), Intérieur (territoire : Santé, Défense) ; les Relations extérieures au Gouverneur
-  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', mines: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', foreign: 'governor' },
+  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', mines: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', justice: 'interior', foreign: 'governor' },
   peripheral: { foreign: 'hqForeign', research: 'hqResearch' },
+};
+// ---------- Justice (22 décembre 2026) : tribunal, affaires, crimes et prison (sim_justice.js). Valeurs de départ, à caler en jouant ----------
+const JUSTICE = {
+  fullKm: 10, zeroKm: 25,       // portée d'un tribunal
+  casesMonth: 20,               // affaires jugées par mois et par tribunal, équipe complète (environ 5 000 habitants)
+  prefectMonth: 8,              // sans tribunal, le préfet tranche ce qu'il peut, à portée de la préfecture
+  civilPer1000: 3.2,            // litiges portés par mois pour 1 000 habitants servis
+  crimePer1000: 1,              // crimes par mois pour 1 000 habitants, avant ce qui les fait monter ou baisser
+  crime: { unemployment: 4, hunger: 3, precarious: 1.5, policeCut: 0.5 }, // chômage, faim et abris précaires les multiplient ; un poste de police les réduit de moitié
+  fairMonths: 3, lostMonths: 12, maxMonths: 24, // délai : plein effet jusqu'à 3 mois, plus aucun à 12
+  trust: { gouverneur: 0.7, nommes: 0.9, vie: 1 }, scandal: 0.2, scandalDays: 365, // ce que vaut un jugement selon qui juge ; une affaire où l'on a pesé sur le juge
+  tour: { reach: 0.6, capacity: 0.75, cases: 1.25 }, // juges itinérants et justice gratuite
+  deter: { chatiments: 0.35, prison: 0.4, reparation: 0.25 }, // part des crimes évités là où l'on juge vite
+  detention: { libre: 24, mois: 1, jours: 0.1 }, // garde avant jugement, en mois
+  convicted: 0.6, sentenceMonths: 6, prisonPlaces: 60, cells: 5, // coupables parmi les jugés ; durée moyenne ; cellules par poste de police
+  fine: { reparation: 15, prison: 10 }, // amende moyenne, au Trésor (sous la prison : ceux qui n'y trouvent pas de place)
+  grief: { share: 20, enough: 0.8, crime: 4, crimeFrom: 1.5, crowd: 4 }, // mécontentement : habitants mal jugés, crimes, cellules pleines
+  confidence: { min: 0.6, max: 1.15, ref: 0.64 }, // ce que l'investisseur privé retient d'un projet
+  trialEvery: 120, hearingDays: 60, settle: 0.6, half: 0.5, // procès contre l'État
+  leak: 0.4, lean: 0.4, litigeEvery: 150, litigeDays: 60,
 };
 // ---------- Fondation de l'État (v3, lot 1) ----------
 // Les quatre institutions du noyau (Gouverneur, Finances, Intérieur, Travaux publics) travaillent dès le premier jour, dans des
@@ -254,7 +275,7 @@ const FOUNDING = {
   core: { governor: 0, finance: 2, interior: 4, works: 6 }, // noyau : semaine de la cérémonie de fondation
   plan: { commerce: 3, economy: 6, agriculture: 9, foreign: 12, research: 15 }, // autres ministères : mois de leur fondation
   // Fondés à l'achèvement de leur bâtiment (nomination seulement)
-  onBuilding: ['transport', 'holdings', 'industry', 'mines', 'health', 'defense'],
+  onBuilding: ['transport', 'holdings', 'industry', 'mines', 'health', 'defense', 'justice'],
   // Navires de la commission : les matériaux des bâtiments du noyau, au mouillage dès le débarquement, taillés sur mesure
   commission: ['hqGovernor', 'hqFinance', 'hqInterior', 'hqWorks'],
   commissionShips: ['Bienveillance', 'Tutelle', 'Mandat', 'Charte', 'Protectorat', 'Concorde'],
@@ -351,6 +372,35 @@ const FOUNDING_CHOICES = {
   },
 };
 
+// Justice : la loi sur la justice se choisit à l'ouverture du premier tribunal ; la loi pénale (quiet) part de ses usages de 1860, sans être demandée à la cérémonie
+FOUNDING_CHOICES.justice = {
+  juge: { name: 'Qui juge', default: 'nommes', fresh: true, options: { // fresh : rien de tel n'existait avant la cérémonie
+    gouverneur: { name: 'Le Gouverneur', text: 'Le tribunal instruit, vous tranchez : des litiges arrivent au parapheur. Un jugement ne vaut que 70 % aux yeux des gens, et aucun droit n’est garanti.' },
+    nommes: { name: 'Des juges nommés', text: 'Le tribunal juge seul, sous le ministère. Vous pouvez encore peser sur un procès contre l’État ; si cela se sait, la confiance tombe pour un an.' },
+    vie: { name: 'Des juges nommés à vie', text: 'Personne ne commande au juge : vous recevez ses jugements sans pouvoir y toucher. C’est ce qui rassure le plus ceux qui bâtissent et ceux qui prêtent.' },
+  } },
+  recours: { name: 'Recours contre l’État', default: 'aucun', options: {
+    aucun: { name: 'Aucun', text: 'Personne ne peut attaquer une décision de l’État.' },
+    gouverneur: { name: 'Devant le Gouverneur', text: 'Les plaintes contre l’État vous arrivent : vous donnez raison, et le Trésor paie, ou vous rejetez.' },
+    moitie: { name: 'Au tribunal, moitié payée', text: 'Le tribunal juge l’État. S’il perd, le Trésor paie la moitié de ce qui était demandé.' },
+    entiere: { name: 'Au tribunal, tout payé', text: 'Le tribunal juge l’État. S’il perd, le Trésor paie tout ce qui était demandé, et un refus de licence tombe.' },
+  } },
+  acces: { name: 'Où l’on juge', default: 'capitale', options: {
+    capitale: { name: 'À la capitale', text: `Un seul tribunal, à la capitale. Plein effet jusqu’à ${JUSTICE.fullKm} km, nul à ${JUSTICE.zeroKm} km.` },
+    districts: { name: 'Un tribunal par bourg', text: 'Un tribunal peut se bâtir dans chaque bourg. Chacun demande un diplômé (D).' },
+    itinerants: { name: 'Juges itinérants, gratuits', text: 'Les juges font la tournée : chaque lieu habité est servi à 60 % au moins. Mais un tribunal juge un quart d’affaires de moins, et en reçoit plus. Les bourgs peuvent aussi avoir le leur.' },
+  } },
+  detention: { name: 'Garde avant jugement', default: 'libre', quiet: true, options: {
+    libre: { name: 'Sans limite', text: 'On garde un suspect jusqu’à son jugement : si les juges sont lents, les cellules se remplissent.' },
+    mois: { name: 'Trente jours', text: 'Passé trente jours sans jugement, le suspect sort. Si les juges sont plus lents, la loi fait moins peur.' },
+    jours: { name: 'Trois jours', text: 'Presque personne n’attend en cellule. Si les juges tardent, la loi fait moins peur.' },
+  } },
+  peines: { name: 'Les peines', default: 'chatiments', quiet: true, options: {
+    chatiments: { name: 'Châtiments et corvées', text: 'Le fouet ou la corvée, tout de suite. Aucun bâtiment, mais le droit des personnes n’est jamais reconnu comme appliqué.' },
+    prison: { name: 'Prison, sinon amende', text: `La peine qui fait le plus peur, si la prison existe et a de la place (${JUSTICE.prisonPlaces} places). Sans elle, une amende, deux fois moins dissuasive.` },
+    reparation: { name: 'Amende et réparation', text: 'Le coupable paie. Aucun bâtiment, une petite recette pour le Trésor, mais la loi fait moins peur.' },
+  } },
+};
 // Cahier des charges du mandat (1860-1885) ; check : clé d'un état calculé par le jeu, sinon hors prototype
 const MANDATE = [
   { when: '6 mois', what: 'Liste des 12 membres du conseil' },
@@ -364,6 +414,7 @@ const MANDATE = [
   { when: 'An 5', what: 'La moitié des terres agricoles des zones administrées titrées' },
   { when: 'An 10', what: 'Recettes propres couvrant 70 % du budget ordinaire', check: 'ownRevenue', year: 10 },
   { when: 'Permanent', what: 'Neutralité dans les conflits voisins ; milice seulement' },
+  { when: 'An 13', what: 'Un tribunal qui juge', offices: ['tribunal'] },
   { when: 'De 1866 à 1870', what: 'Réfugiés d’Aarin à la frontière nord : leur nombre suit le calendrier, avec ou sans poste, et il faut les loger et les nourrir' },
   { when: '1880', what: 'Lancement de la constituante' },
 ];
@@ -424,6 +475,9 @@ const OFFICE_TYPES = {
   // Quai des voyageurs (BV4-7) : débarque 200 personnes par semaine au port de sa case (IMMIGRATION.passengerQuay)
   // Cadastre du district (lot C) : service continu du district, sans chantier ; il s'installe dans un bureau de l'état civil de son territoire ; noSite : ni emprise, ni pastille sur la carte
   districtCadastre: { name: 'Cadastre du district', short: 'K', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, noSite: true },
+  // Justice : la portée du tribunal est à part (JUSTICE, c.court) ; il n'administre pas le territoire
+  tribunal: { name: 'Tribunal', short: 'J', ministry: 'justice', opexMonth: 900, staff: { D: 1, Q: 1, N: 2 }, noCoverage: true },
+  prison: { name: 'Prison', short: 'O', ministry: 'justice', opexMonth: 750, staff: { Q: 1, N: 5 }, noCoverage: true },
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
 // Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges
@@ -464,10 +518,10 @@ const ADMIN_PLAN = [
   { months: 6, ministry: 'commerce' }, { months: 9, ministry: 'economy' },
   { months: 12, ministry: 'agriculture' }, { months: 15, ministry: 'foreign' }, { months: 18, ministry: 'research' },
 ];
-const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' },
+const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' }, { year: 13, project: 'tribunal', office: 'tribunal' },
   ...ADMIN_PLAN.map(a => ({ months: a.months, ministry: a.ministry }))];
 // Ce que la commission attend de chaque bureau exigé (page Mandat) : un résultat, pas un chantier
-const MANDATE_WANTS = { cadastre: 'Des terres et des logements enregistrés', civil: 'Des habitants inscrits à l’état civil', dispensary: 'Des soins ouverts à la population', outpost: 'Une présence à la frontière nord' };
+const MANDATE_WANTS = { cadastre: 'Des terres et des logements enregistrés', civil: 'Des habitants inscrits à l’état civil', dispensary: 'Des soins ouverts à la population', outpost: 'Une présence à la frontière nord', tribunal: 'Un tribunal qui juge' };
 // Ce qu'un ministère fusionné ne peut pas faire tant que son portefeuille n'a pas de siège (les fonctions bloquées)
 const BLOCKED_WITHOUT_HQ = {
   works: 'plus de 16 N et 3 Q de personnel de chantier ; les équipes de 6 ouvriers (8 sans siège)',
@@ -489,6 +543,7 @@ const MINISTRY_OPEX = {
   works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
   interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
+  justice:  { label: 'Ministère, tribunaux et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
@@ -537,7 +592,7 @@ const RESERVE = {
 };
 const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
-const STOP_ORDER = ['economy', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'works', 'defense', 'governor', 'interior', 'finance'];
+const STOP_ORDER = ['economy', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'justice', 'works', 'defense', 'governor', 'interior', 'finance'];
 
 // ---------- Dette locale ----------
 const DEBT = {
@@ -579,10 +634,11 @@ const BUREAUS = [
   { id: 'defense', name: 'Défense', group: 'Ministères', role: 'Milice et sécurité.' },
   { id: 'foreign', name: 'Relations extérieures', group: 'Ministères', role: 'Missions et relations avec les voisins.' },
   { id: 'research', name: 'Recherche', group: 'Ministères', role: 'Toutes les améliorations techniques et les programmes de recherche.' },
+  { id: 'justice', name: 'Justice', group: 'Ministères', role: 'Tribunaux, juges et prison.' },
 ];
 // Ordre de la colonne de gauche (lot R14b) : chaque ministère sous celui qui le porte (MINISTRY_HQ.hosts), en retrait ;
 // BUREAUS garde son ordre (le tirage des ministres le suit).
-const MINISTRY_MENU_ORDER = ['finance', 'works', 'economy', 'holdings', 'industry', 'mines', 'agriculture', 'research', 'commerce', 'transport', 'interior', 'health', 'defense', 'foreign'];
+const MINISTRY_MENU_ORDER = ['finance', 'works', 'economy', 'holdings', 'industry', 'mines', 'agriculture', 'research', 'commerce', 'transport', 'interior', 'justice', 'health', 'defense', 'foreign'];
 const BUREAU_TABS =['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
 
 // ================= Objectifs annuels (gouvernement, lot 2 de la consigne v3) =================
@@ -699,6 +755,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
+  justice: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Affaires, crimes et procès', ['Affaires et tribunaux', 'Les droits', 'Crimes et peines', 'Procès contre l’État']]]]],
   health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
   defense: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Parapheur', ['@fn:defenseDocs']], ['État des forces', ['@fn:defenseForces']]]],
@@ -756,6 +813,8 @@ const COUNCIL_LAWS = [
   { id: 'finances', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Quand l’État emprunte']] },
   { id: 'impots', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
   { id: 'entreprises', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Qui les dirige']] },
+  { id: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Qui juge'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Où l’on juge']] },
+  { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Combien de temps garde-t-on un suspect'], ['justice.peines', 'Les peines']] },
 ];
 // Une option en une ligne, pour les cartes ; le texte complet du choix se lit au survol
 const COUNCIL_SHORT = {
@@ -770,6 +829,11 @@ const COUNCIL_SHORT = {
   'finance.base': { douanes: 'Tout pèse sur le port.', capitation: 'Trois par mois et par actif.', foncier: 'Les champs et les logements paient.', mixte: 'Revenus et douane, un peu de tout.' },
   'commerce.imports': { cas: 'Chaque demande vous est soumise.', auto: 'Tout est accordé, sans attendre.', strict: 'La moitié de chaque demande passe.' },
   'economy.doctrine': { etat: 'Vous pilotez tout, le Trésor avance la paie.', mixte: 'Elles se gèrent seules.', privee: 'Elles ne grandissent plus, le privé prend le relais.' },
+  'justice.juge': { gouverneur: 'Vous tranchez vous-même.', nommes: 'Ils jugent, vous pouvez encore peser.', vie: 'Personne ne leur commande.' },
+  'justice.recours': { aucun: 'L’État a toujours raison.', gouverneur: 'Vous jugez les plaintes.', moitie: 'S’il perd, il paie la moitié.', entiere: 'S’il perd, il paie tout.' },
+  'justice.acces': { capitale: 'Les autres font la route.', districts: 'Un diplômé pour chacun.', itinerants: 'Partout, mais plus lentement.' },
+  'justice.detention': { libre: 'Jusqu’au jugement, même lointain.', mois: 'Un mois, puis il sort.', jours: 'Presque personne en cellule.' },
+  'justice.peines': { chatiments: 'Fouet ou corvée.', prison: `Il faut une prison, ${JUSTICE.prisonPlaces} places.`, reparation: 'Le coupable paie.' },
 };
 // Ce que chaque siège gagne (+) ou perd (−) sous chaque option, et pourquoi. L'intérêt compare l'option nouvelle à celle en vigueur.
 const COUNCIL_STAKES = {
@@ -818,6 +882,27 @@ const COUNCIL_STAKES = {
     etat: { commerce: [-4, 'L’État vend avant les marchands.'], capital: [-10, 'L’État fait concurrence aux sociétés avec l’argent du Trésor.'], travail: [8, 'La paie tombe même quand les ventes baissent.'], savoir: [8, 'Des places dans les sites publics.'], armee: [3] },
     mixte: {},
     privee: { commerce: [8, 'Des sociétés privées à servir.'], capital: [15, 'L’État laisse la place, et le crédit.'], travail: [-10, 'Plus d’emploi garanti par l’État.'], savoir: [-8, 'Les sites publics ne grandissent plus.'] } },
+  'justice.juge': {
+    gouverneur: { commerce: [-6, 'Un jugement rendu par celui qui gouverne ne rassure aucun acheteur.'], capital: [-8, 'On n’investit pas là où le Gouverneur est aussi le juge.'], travail: [-3], savoir: [-10, 'Celui qui commande ne devrait pas juger.'], districts: [3], armee: [6, 'Une décision, et l’affaire est close.'] },
+    nommes: { commerce: [3], capital: [3], savoir: [3] },
+    vie: { terre: [2], commerce: [8, 'Un contrat vaut enfin la même chose pour tous.'], capital: [11, 'Un juge qu’on ne peut pas renvoyer protège les biens.'], travail: [3], savoir: [13, 'Un juge ne doit rien à personne.'], foi: [2], districts: [-4, 'Un juge à vie échappe aussi aux chefs de district.'], armee: [-10, 'Des juges que personne ne commande.'] } },
+  'justice.recours': {
+    aucun: { terre: [-6, 'Un champ pris par l’État est perdu.'], commerce: [-6, 'Une licence refusée ne se discute pas.'], savoir: [-6, 'Un État sans juge au-dessus de lui.'], armee: [4, 'Une décision de l’État s’exécute.'] },
+    gouverneur: { terre: [2], commerce: [1], savoir: [-3, 'L’État reste juge et partie.'], foi: [2] },
+    moitie: { terre: [7, 'Un champ pris se défend enfin.'], commerce: [6, 'Un refus peut se plaider.'], capital: [6, 'L’État répond de ses décisions.'], travail: [3], savoir: [8, 'L’État obéit à sa propre loi.'], foi: [4], districts: [-2], armee: [-5, 'Des juges au-dessus des ordres.'] },
+    entiere: { terre: [11, 'Un champ pris se paie en entier.'], commerce: [12, 'Un refus injuste tombe devant le juge.'], capital: [10, 'L’État répond de tout ce qu’il prend.'], travail: [5, 'Un ouvrier peut gagner contre l’État.'], savoir: [10, 'L’État obéit à sa propre loi.'], foi: [6, 'Même un arrivant peut gagner.'], districts: [-6, 'Chaque chantier risquera un procès.'], armee: [-10, 'Des juges au-dessus des ordres.'] } },
+  'justice.acces': {
+    capitale: { terre: [-5, 'Deux jours de marche pour voir un juge.'], foi: [-3], districts: [-8, 'Toute la justice reste au port.'] },
+    districts: { terre: [6, 'Un juge à une heure de marche.'], commerce: [4, 'Un contrat se défend dans chaque bourg.'], capital: [-2], savoir: [4, 'Des places de juge à pourvoir.'], districts: [10, 'Chaque district aura son tribunal.'] },
+    itinerants: { terre: [9, 'Le juge vient jusqu’au village, et sans frais.'], commerce: [-4, 'Les affaires du port attendront le retour du juge.'], capital: [-3], travail: [6, 'Une justice qu’on n’a pas à payer.'], savoir: [2], foi: [9, 'Le juge vient aussi dans les hameaux.'], districts: [2] } },
+  'justice.detention': {
+    libre: { capital: [3], travail: [-6, 'Un ouvrier peut disparaître des mois sans jugement.'], savoir: [-8, 'On enferme avant de juger.'], foi: [-10, 'Les arrivants remplissent les cellules.'], armee: [6, 'On garde un suspect le temps qu’il faut.'] },
+    mois: { travail: [2], savoir: [4, 'Une limite, enfin.'], foi: [3] },
+    jours: { commerce: [-4, 'Des voleurs seront dehors avant l’audience.'], capital: [-5, 'Des voleurs seront dehors avant l’audience.'], travail: [6, 'Trois jours, et un homme sort s’il n’est pas jugé.'], savoir: [8, 'On juge avant d’enfermer.'], foi: [8, 'Trois jours, et un homme sort s’il n’est pas jugé.'], armee: [-8, 'Trois jours ne suffisent à rien.'] } },
+  'justice.peines': {
+    chatiments: { commerce: [3], capital: [4], travail: [-6, 'La corvée est un travail qu’on ne paie pas.'], savoir: [-10, 'Le fouet n’a jamais fait un État.'], foi: [-8, 'On fouette un homme pour un sac de vivres.'], armee: [6, 'La peine tombe tout de suite.'] },
+    prison: { commerce: [5, 'Un voleur enfermé ne vole plus.'], capital: [4], travail: [1], savoir: [4, 'La peine devient une règle, plus une colère.'], armee: [2] },
+    reparation: { terre: [5, 'Le voisin volé est remboursé.'], commerce: [-2], capital: [-5, 'Une amende ne fait peur à personne.'], travail: [6, 'On répare, on ne casse pas un homme.'], savoir: [6, 'On répare avant de punir.'], foi: [10, 'Réparer vaut mieux que punir.'], armee: [-6, 'Une amende ne fait peur à personne.'] } },
 };
 // Les lettres et les conseils, en blocs à variantes (docs du projet : moteur de textes) ; une variante ne revient qu'une fois les autres servies
 const COUNCIL_TEXTS = {

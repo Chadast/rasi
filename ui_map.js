@@ -257,6 +257,8 @@ function renderMap() {
     }
   }
 
+  // Calque Justice : où l'on juge
+  if (layersOn.court) for (const c of state.cells) if (c.court > 0) { ctx.fillStyle = `rgba(91, 61, 104, ${0.08 + 0.42 * c.court})`; ctx.fillRect(c.x * k, c.y * k, k, k); }
   // Calque population
   if (layersOn.population) {
     ctx.textAlign = 'center';

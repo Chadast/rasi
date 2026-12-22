@@ -67,9 +67,9 @@ function mandateItems() {
       continue;
     }
     if (buildingDone(r.project)) continue; // même règle que les objectifs de l'année : un bureau bâti par un district compte aussi
-    const late = mandateYear() > r.year, due = mandateYear() >= r.year;
+    const ry = roadmapYear(r), late = mandateYear() > ry, due = mandateYear() >= ry;
     const m = Object.keys(MINISTRY_HQ.peripheral).find(k => MINISTRY_HQ.peripheral[k] === r.project);
-    items.push({ type: r.project, want: MANDATE_WANTS[r.office] || PROJECTS[r.project].name, dueText: `fin ${START.year + r.year - 1}`, why: `Exigé par la commission en ${START.year + r.year - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: (r.year) * 365 });
+    items.push({ type: r.project, want: MANDATE_WANTS[r.office] || PROJECTS[r.project].name, dueText: `fin ${START.year + ry - 1}`, why: `Exigé par la commission en ${START.year + ry - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: ry * 365 });
   }
   items.sort((a, b) => a.due - b.due);
   for (const id of [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)]) {
@@ -451,6 +451,7 @@ function parapheurDecide(kind, id, choice) {
 
 // ---------- Chaque semaine : numéroter les pièces nouvelles, oublier celles qui n'existent plus, relever les conséquences ----------
 function parapheurWeek() {
+  justiceWeek(); // procès contre l'État, jugements, litiges
   affairsWeek(); // les affaires s'ouvrent, se suivent et s'éteignent
   const P = parapheurState(), keys = new Set(paraList().map(p => p.key));
   for (const k in P.seen) if (!keys.has(k)) delete P.seen[k];

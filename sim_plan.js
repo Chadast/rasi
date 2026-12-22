@@ -181,7 +181,7 @@ function commissionObjectives(year) {
   for (const r of ROADMAP) {
     let type, dueDay;
     if (r.ministry) { if (hqBuilt(r.ministry)) continue; type = hqType(r.ministry); dueDay = Math.round(r.months * 30.44); }
-    else { type = r.project; dueDay = Math.round((Date.UTC(START.year + r.year - 1, 11, 31) - Date.UTC(START.year, 0, 1)) / 86400000) - 1; }
+    else { type = r.project; dueDay = Math.round((Date.UTC(START.year + roadmapYear(r) - 1, 11, 31) - Date.UTC(START.year, 0, 1)) / 86400000) - 1; }
     if (!PROJECTS[type] || dateOf(dueDay).getUTCFullYear() > year) continue;
     const o = mkObjective('building', type, { mandatory: true, source: 'commission', prio: 100, why: `exigé par la commission avant le ${shortDate(dueDay)}` });
     if (objMet(o) || out.some(x => x.key === o.key)) continue;

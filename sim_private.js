@@ -621,7 +621,8 @@ function privateInvest() {
   ensurePrivateFinanceState();
   if (state.privateFinanceQueue.some(q => q.waits)) return; // un dossier attend déjà sous le plafond de déblocage : on n'en dépose pas d'autres
   const slots = () => PRIVATE.maxProjects - privateProjects().length - state.privateFinanceQueue.length;
-  const sig = privateSignals();
+  const sig = privateSignals(), sure = justiceConfidence();
+  for (const t in sig) sig[t] *= sure; // un contrat qui ne se défend pas vaut moins
   let decisions = PRIVATE.decisionsPerMonth;
   // Une société rentable, à plein effectif, dont la demande n'est pas servie : elle embauche d'abord, puis dépose un dossier d'agrandissement
   for (const x of state.firms.filter(f => !f.closed && f.facilityId && (f.lastProfit || 0) > 0 && f.loan < f.borrowed * 0.5)) {

@@ -111,7 +111,7 @@ function councilVotesHtml(short) {
 function councilLawsHtml() {
   const { C, N, law } = councilView(), D = ui.councilDraft && ui.councilDraft.law === law.id ? ui.councilDraft.changes : {}, way = lawWay(law.id), wait = lawWait(law.id);
   const changes = Object.fromEntries(Object.entries(D).filter(([k, o]) => voletCur(k) !== o)), has = Object.keys(changes).length > 0, err = has ? councilBlocked(law.id, changes) : '';
-  let html = councilHead('Lois') + '<div class="co-three laws"><div class="co-left"><div>' + COUNCIL_LAWS.map(L => `<button class="co-subject${L === law ? ' on' : ''}" data-action="council-law" data-law="${L.id}"><b>${L.name}</b>${L.volets.map(([k]) => `<small>${voletWritten(k) ? voletOption(k, voletCur(k)).name : 'à écrire'}</small>`).join('')}</button>`).join('') + '</div></div>';
+  let html = councilHead('Lois') + '<div class="co-three laws"><div class="co-left"><div>' + COUNCIL_LAWS.map(L => `<button class="co-subject${L === law ? ' on' : ''}" data-action="council-law" data-law="${L.id}"><b>${L.name}</b><small>${L.volets.every(([k]) => !voletWritten(k)) ? 'à écrire' : L.volets.map(([k]) => voletWritten(k) ? voletOption(k, voletCur(k)).name : 'à écrire').join(' · ')}</small></button>`).join('') + '</div></div>';
   let foot;
   if (wait) foot = `<small>Cette loi a déjà changé dans l’année. Prochaine modification possible le ${shortDate(wait)}.</small>`;
   else if (way === 'ordonnance') foot = `<small>${has ? 'Appliquée tout de suite. Les sièges que cela blesse s’en souviendront.' : 'Choisissez une option : vous verrez ce qu’en pense chaque siège.'}</small>${button('council-order', 'Signer l’ordonnance', has && !err ? '' : `disabled title="${esc(err || 'Choisissez d’abord une option')}"`)}`;

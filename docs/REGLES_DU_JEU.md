@@ -1316,6 +1316,22 @@ Règle de l'auteur : une société qui livre un service achète elle-même ce qu
 - **Parapheur** (genre `council`) : vœux (avant 1865, sans obligation), lettres des sièges, programme, votes, avis à suivre ou à refuser. Lettre ou vœu sans réponse : −3. Un vœu s'efface devant le suivant ; un avis sans décision s'éteint à la session suivante.
 - **Pages** : Conseil local, Session (à partir de l'avis), Lois, Personnalités (l'annuaire). Migration 78 (`migrateCouncil`). Le conseil ne touche pas à l'économie tant qu'aucune loi ne change.
 
+## Justice : tribunal, lois, crimes et prison (22 décembre 2026)
+
+Code : `sim_justice.js` ; valeurs `JUSTICE` (`data_institutions_publiques.js`), à caler en jouant. Page `justiceSummary` (`ui_summaries.js`).
+
+- **Tribunal** (projet et bureau `tribunal`, 1 D, 1 Q, 2 N, 900 par mois) : le premier se bâtit à la capitale et **fonde le ministère de la Justice**, qui y siège (`MINISTRY_HQ.essential.justice`, 1 D et 1 Q). Avant, l'Intérieur porte la justice sans en être chargé (`MINISTRY_HQ.light`) et le préfet juge jusqu'à 8 affaires par mois près de la préfecture. Attendu par la commission fin 1872 (`ROADMAP`, `roadmapYear` ; partie chargée en 1870 ou après : trois ans de délai).
+- **Où l'on juge** (`justiceCover`, `c.court`, calque « Justice ») : plein à 10 km, nul à 25 km.
+- **Chaque mois** (`justiceMonth`) : litiges (3,2 pour 1 000 habitants servis) et crimes jugés dans la limite de `courtCapacity` (20 par tribunal, × budget, postes et ministre). **Délai** = en attente ÷ capacité : plein effet jusqu'à 3 mois, nul à 12 (`delaySpeed`) ; quand c'est long, on porte moins d'affaires.
+- **Effets** : `justiceConfidence` (0,6 à 1,15) multiplie les signaux d'investissement du privé ; `justiceGrief` s'ajoute au mécontentement visé de tous les groupes (habitants mal jugés sous 80 %, crimes, cellules pleines).
+- **Crimes** : base 1 pour 1 000 et par mois, × chômage, faim, abris précaires, ÷ 2 près de la police, moins la peur de la peine là où l'on juge vite. Pas de perte de biens.
+- **Lois** : justice (qui juge, recours contre l'État, où l'on juge), demandée à la fondation du ministère ; pénale (garde, peines), `quiet` : elle part de ses usages de 1860. Toutes se changent au Conseil. L'ordre public (armée ou police) n'est pas un volet : il n'y a pas de troubles dans le jeu.
+- **Prison** (60 places, une seule, 1 Q et 5 N) : condamnés (si la loi le prévoit, 6 mois en moyenne) et suspects ; sans elle, 5 cellules par poste de police. Les amendes sont payées par les ménages au Trésor avec l'impôt. Les détenus restent comptés parmi les actifs.
+- **Procès contre l'État** (`justiceWeek`, `justiceGrievance`, `justiceVerdict`) : une plainte tous les 4 mois au plus, sur un fait réel (site public ouvert sans indemnité, licence refusée, suspect gardé plus de 6 mois). Transiger, se défendre, ou parler au juge (juges nommés ; 40 % de fuite : confiance −20 points un an, trois sièges −8).
+- **Litiges** : tant que le Gouverneur est le juge, un litige entre deux sièges tous les 5 mois (relation +3 et −3).
+- **Droits** (`justiceRights`) : absent, écrit, appliqué, garanti, pour les biens et la personne ; affichés, pas encore jugés par la commission.
+- Migration 80 (`migrateJustice`).
+
 ## Le parapheur par sujets (22 décembre 2026)
 
 Remplace la pile « À décider / À lire », la page Alertes et les recommandations affichées. Code : `sim_affaires.js` (situations, leviers, textes), `sim_parapheur.js` (la file), `ui_parapheur.js` (la page).

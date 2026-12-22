@@ -9,7 +9,7 @@ const bureauName = id => BUREAUS.find(b => b.id === id).name;
 // « des Finances », « de l’Intérieur », « de la Santé », « du Commerce » : le nom d'un ministère après « ministère »
 const duMinistere = id => { const n = id === 'governor' ? 'Gouverneur' : bureauName(id); return (['finance', 'works', 'transport', 'mines', 'foreign'].includes(id) ? 'des ' : /^[AEIOUÉ]/.test(n) ? 'de l’' : ['commerce', 'governor'].includes(id) ? 'du ' : 'de la ') + n; };
 // « les Finances », « l’Économie », « le Commerce », « le Gouverneur » (les hôtes des portefeuilles)
-const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance' ? 'les Finances' : id === 'holdings' ? 'la Veille économique' : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
+const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance' ? 'les Finances' : id === 'holdings' ? 'la Veille économique' : ['justice', 'health', 'defense', 'research'].includes(id) ? 'la ' + bureauName(id) : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
 
 // ---------- Marché du travail (jalon 8) ----------
 // Réserve de main-d'œuvre : les actifs de chaque qualification, tous groupes confondus.
@@ -117,7 +117,7 @@ function ensureLeaders() {
   const P = state.people = state.people || { ministers: {}, directors: {} };
   const fresh = () => { state.nextId++; return makeLeader(true); }; // chaque tirage a sa graine
   if (!P.governor) P.governor = fresh();
-  for (const b of BUREAUS) if (b.group === 'Ministères' && !P.ministers[b.id]) P.ministers[b.id] = fresh();
+  for (const b of BUREAUS) if (b.group === 'Ministères' && b.id !== 'justice' && !P.ministers[b.id]) P.ministers[b.id] = fresh(); // la Justice : nommé à sa fondation, le tirage des autres ne bouge pas
   for (const m in DIRECTIONS) for (const d of DIRECTIONS[m]) if (!P.directors[m + ':' + d.id]) P.directors[m + ':' + d.id] = fresh();
 }
 // L'annuaire des personnalités du pays : fonction et fiche de chacun

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/12/2026 · La justice arrive : un tribunal à bâtir, qui fonde son ministère, deux lois de plus au Conseil, des procès contre l’État à plaider au parapheur, des crimes qui suivent la faim et le chômage, et une prison.
 - 22/12/2026 · En septembre, chaque ministère remet son rapport (prévu, fait, et ce que donnera l’année si rien ne change), avec un correctif en janvier ; une offre d’un pays se négocie directement dans sa pièce ; le bouton « Pièce suivante » se voit.
 - 22/12/2026 · Correctif : le parapheur s’affiche bien quand un ministère était ouvert, et le journal ne le recouvre plus.
 - 22/12/2026 · Le parapheur est refait : une page qui arrête le temps, rangée par sujets, avec des lettres de ministres qui se règlent sur place ; les alertes et les recommandations y sont regroupées (une pièce par problème), un point des chantiers arrive chaque mois, les camps ne demandent plus de décision, et le reste du bureau du Gouverneur devient le Cabinet.

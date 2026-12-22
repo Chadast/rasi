@@ -48,6 +48,7 @@ function computeCoverage() {
     }
     c.health = h * healthCap(c);
   }
+  justiceCover(); // où l'on juge (sim_justice.js)
 }
 
 const totalPopulation = () => state.cells.reduce((s, c) => s + c.pop, 0);

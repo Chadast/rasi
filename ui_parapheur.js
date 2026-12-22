@@ -19,9 +19,9 @@ function paraMapSvg(x, y) {
 const PF_SORTS = {
   urgent: { band: 'Dépêche urgente', leg: 'urgence', color: '#b23a2e' }, mensuel: { band: 'Rapport mensuel', leg: 'mensuel', color: '#2f5a7a' }, fonct: { band: 'Rapport de fonctionnement', leg: 'fonctionnement', color: '#3e5a34' },
   pros: { band: 'Note de prospective', leg: 'prospective', color: '#8f671f' }, diplo: { band: 'Offre d’un pays', leg: 'diplomatie', color: '#5b3d68' }, courant: { band: 'Affaire courante', leg: 'courant', color: '#4a5260' },
-  conseil: { band: 'Conseil local', leg: 'conseil', color: '#7a4a2e' }, tutelle: { band: 'Mandat de la tutelle', leg: 'tutelle', color: '#2f7a74' },
+  conseil: { band: 'Conseil local', leg: 'conseil', color: '#7a4a2e' }, tutelle: { band: 'Mandat de la tutelle', leg: 'tutelle', color: '#2f7a74' }, justice: { band: 'Affaire de justice', leg: 'justice', color: '#5b3d68' },
 };
-const PF_CODES = { finance: 'Fi', works: 'TP', economy: 'Éc', holdings: 'VÉ', council: 'CL', industry: 'In', mines: 'Mi', agriculture: 'Ag', research: 'Re', commerce: 'Co', transport: 'Tr', interior: 'It', health: 'Sa', defense: 'Dé', foreign: 'RE', governor: 'Ca' };
+const PF_CODES = { finance: 'Fi', works: 'TP', economy: 'Éc', holdings: 'VÉ', council: 'CL', industry: 'In', mines: 'Mi', agriculture: 'Ag', research: 'Re', commerce: 'Co', transport: 'Tr', interior: 'It', health: 'Sa', defense: 'Dé', foreign: 'RE', justice: 'Ju', governor: 'Ca' };
 const pfSortOf = p => p.sort || { works: 'mensuel', brief: 'mensuel', notes: 'fonct', report: 'fonct', correctif: 'fonct', mandate: 'tutelle', council: 'conseil', offer: 'diplo' }[p.kind] || (['country', 'renewal'].includes(p.genre) ? 'diplo' : p.genre === 'defense' ? 'urgent' : 'courant');
 const pfButton = (action, label, attrs = '', main = false) => button(action, label, `${attrs} class="${main ? 'pf-main' : 'pf-btn'}"`);
 const pfSec = (title, html) => html ? `<section><h5>${title}</h5>${html}</section>` : '';
@@ -169,8 +169,8 @@ function pfPageHtml(p) {
     const A = p.aff, T = pfTotals(p.key, A.options), k = `data-key="${esc(p.id)}"`, urgent = sort === 'urgent';
     return page({ title: A.title, with: A.with, date: !urgent ? shortDate(p.day) : p.day + AFF.answerDays >= state.day ? `à traiter avant le ${shortDate(p.day + AFF.answerDays)}` : `attendue depuis le ${shortDate(p.day + AFF.answerDays)}`, sign: pfSign(p.ministry, A.bye),
       secs: pfSec(urgent ? 'Ce qui se passe' : 'Le constat', [...A.text, A.cause].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')) + pfSec('Si on ne fait rien', pfRows(A.after.map(([a, b]) => [a, esc(b)]))),
-      head: urgent ? 'Ce qu’on peut faire' : 'Les voies possibles', choices: A.options.length ? pfOptionsHtml(p.key, A.options) : '<p class="pf-none">Aucun levier n’est à portée aujourd’hui. Le ministère écrira de nouveau si la situation dure.</p>', rows: T.rows,
-      foot: `${paraLinkHtml(p)}<span></span>${pfButton('para-later', 'Reporter', k)}${pfButton('para-file', 'Classer', k)}${A.options.length ? button('para-order', `${urgent ? 'Donner l’ordre' : 'Engager'}${T.n ? ` (${fmt(T.n)})` : ''}`, `${k} class="pf-main" ${T.n ? '' : 'disabled'}`) : ''}` });
+      head: urgent ? 'Ce qu’on peut faire' : 'Les voies possibles', choices: A.options.length ? pfOptionsHtml(p.key, A.options) : `<p class="pf-none">${A.none || 'Aucun levier n’est à portée aujourd’hui. Le ministère écrira de nouveau si la situation dure.'}</p>`, rows: A.none ? T.rows.slice(-1) : T.rows,
+      foot: `${paraLinkHtml(p)}<span></span>${A.none ? pfButton('para-file', 'Lu', k, true) : pfButton('para-later', 'Reporter', k) + pfButton('para-file', 'Classer', k)}${A.options.length ? button('para-order', `${urgent ? 'Donner l’ordre' : sort === 'justice' ? 'Décider' : 'Engager'}${T.n ? ` (${fmt(T.n)})` : ''}`, `${k} class="pf-main" ${T.n ? '' : 'disabled'}`) : ''}` });
   }
   if (p.kind === 'works') {
     const w = p.w, X = affWorksText(w), O = affWorksOptions(), T = pfTotals(p.key, O);

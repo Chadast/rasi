@@ -145,6 +145,21 @@ function offerCard(o) {
   if (ui.counter === o.id && !o.pending && !o.locked) html += `<table>${counterFormHtml(o)}</table>`;
   return html + '</div>';
 }
+// La Justice : le délai d'abord, puis où l'on juge, les droits, les crimes et les procès
+function justiceSummary() {
+  const J = justiceState(), C = courts(), pc = v => `${fmtP(v * 100)} %`, months = d => d < 0.5 ? 'moins d’un mois' : `${fmtP(d)} mois`, law = k => { const o = justiceOpt(k); return FOUNDING_CHOICES.justice[k].options[o].name; };
+  let html = kpis([['Délai de jugement', months(J.delay), J.delay > JUSTICE.fairMonths * 2 ? 'neg' : ''], ['Habitants bien jugés', pc(J.share), J.share < 0.5 ? 'neg' : ''], ['Confiance du privé', pc(justiceConfidence()), justiceConfidence() < 0.9 ? 'neg' : ''],
+    ['Crimes pour 1 000 habitants', `${fmt(Math.round(J.crime * 120) / 10)} par an`, J.crime > 2 ? 'neg' : ''], [prisons().length ? 'Prison' : 'Cellules', `${fmtP(J.held + J.convicts)} pour ${fmtP(J.places ?? policeCells())} places`, J.crowd > 1 ? 'neg' : '']]);
+  html += '<h3>Affaires et tribunaux</h3><table>' + row('Affaires portées', `${fmtP(J.brought || 0)} par mois`) + row('Affaires jugées', `${fmtP(J.judged)} par mois, ${fmtP(courtCapacity())} au plus`) + row('En attente', fmtP(J.pending)) + row('Qui juge', law('juge')) + row('Où l’on juge', law('acces')) + '</table>'
+    + `<ul class="list">${C.length ? C.map(o => `<li>Tribunal ${dePlace(cellAt(o.x, o.y))}</li>`).join('') : '<li>Aucun tribunal : le préfet juge près de la préfecture.</li>'}</ul>`
+    + (state.labor && state.labor.fill.D < 0.95 ? `<p class="warn">Il manque des diplômés : ${pc(state.labor.fill.D)} de leurs postes sont pourvus dans l’administration.</p>` : '')
+    + `<p>${goBtn('Lois', 'council', 'Lois')}</p>`;
+  html += '<h3>Les droits</h3><table>' + justiceRights().map(r => row(r.name, `<b>${RIGHT_STEPS[r.step]}</b><br><small>${r.why}</small>`)).join('') + '</table>';
+  html += '<h3>Crimes et peines</h3><table>' + row('Crimes ce mois-ci', fmtP(J.crimes)) + row('Coupables jugés', `${fmtP(J.guilty || 0)} par mois`) + row('Gardés avant jugement', fmtP(J.held)) + row('Condamnés en prison', prisons().length ? fmtP(J.convicts) : 'pas de prison') + row('Garde avant jugement', law('detention')) + row('Les peines', law('peines')) + row('Amendes', J.fines >= 0.5 ? `${fmt(Math.round(J.fines))} par mois au Trésor` : 'aucune') + '</table>';
+  html += '<h3>Procès contre l’État</h3><table>' + row('Recours', law('recours')) + row('Gagnés par l’État', fmtP(J.won)) + row('Perdus', fmtP(J.lost)) + row('Versé aux plaignants', J.paid ? fmt(J.paid) : 'rien') + (justiceScandal() ? row('Confiance dans les juges', `<span class="warn">entamée jusqu’au ${shortDate(J.scandal + JUSTICE.scandalDays)}</span>`) : '') + '</table>'
+    + (J.trials.length ? `<ul class="list">${J.trials.map(t => `<li>${esc(t.who)}, ${fmt(t.sum)} demandés${t.court ? `, audience le ${shortDate(t.hearing)}` : ', attend votre réponse'}</li>`).join('')}</ul>` : '');
+  return html + note(`Le délai est ce qui compte : jusqu’à ${fmt(JUSTICE.fairMonths)} mois, un jugement vaut tout son poids ; à ${fmt(JUSTICE.lostMonths)}, plus rien. Un tribunal suffit pour environ 5 000 habitants. Mal jugé, le pays voit le privé bâtir moins et le mécontentement monter.`);
+}
 function foreignSummary() {
   let html = kpis([
     ['Envoyés', `${fmtP(freeDiplomats())} libres sur ${fmtP(state.diplomats)}`, freeDiplomats() ? '' : 'neg'],
@@ -295,5 +310,6 @@ const BUREAU_VIEWS = {
   foreign: foreignSummary,
   research: researchSummary,
   health: healthSummary,
+  justice: justiceSummary,
 };
 const BUREAU_REFORMS = { interior: immigrationReforms };

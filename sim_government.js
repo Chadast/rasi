@@ -29,7 +29,7 @@ const ministerFactor = id => { const L = ministerOf(id); return L ? 1 + FOUNDING
 const makeshiftOf = id => founded(id) && !hqBuilt(id) ? FOUNDING.makeshift : 1;
 const deskCapacity = id => makeshiftOf(id) * ministerFactor(id);
 // Grand ministère fusionné : chaque portefeuille en plus le déborde ; tous ses portefeuilles tournent à la même efficacité
-const portfoliosOf = host => [host, ...Object.keys(MINISTRY_HQ.hosts).filter(id => ministryHost(id) === host)];
+const portfoliosOf = host => [host, ...Object.keys(MINISTRY_HQ.hosts).filter(id => ministryHost(id) === host && !MINISTRY_HQ.light.includes(id))];
 const overload = host => 1 / (1 + MINISTRY_HQ.overloadPerPortfolio * (portfoliosOf(host).length - 1));
 const hqFactor = id => { const h = ministryHost(id); return h === 'governor' ? MINISTRY_HQ.limitedEfficiency * deskCapacity('governor') : overload(h || id) * deskCapacity(h || id); };
 const hqStatus = id => {
@@ -146,7 +146,7 @@ function completeFounding(pick = 0, choices = {}) {
   F.choices = C;
   state.fxVersion = (state.fxVersion || 0) + 1;
   state.founding = null;
-  const what = Object.keys(C).map(k => `${FOUNDING_CHOICES[id][k].name.toLowerCase()} : ${FOUNDING_CHOICES[id][k].options[C[k]].name.toLowerCase()}`).join(' ; ');
+  const what = Object.keys(C).filter(k => !FOUNDING_CHOICES[id][k].quiet).map(k => `${FOUNDING_CHOICES[id][k].name.toLowerCase()} : ${FOUNDING_CHOICES[id][k].options[C[k]].name.toLowerCase()}`).join(' ; ');
   recordChoice('Fondation', `${id === 'governor' ? 'Gouverneur' : bureauName(id)} : ${L.name} nommé${what ? ' ; ' + what : ''}`);
   addLog(`Fondation : ${foundingTitle(id)}. ${L.name} est nommé${what ? ` ; ${what}` : ''}. Inscrit au registre.`);
   const nx = nextFounding();

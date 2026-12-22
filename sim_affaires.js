@@ -404,7 +404,7 @@ function affairsWeek() {
     const K = AFFAIRS[x.kind], sort = K.sort(x);
     A.open.push({ ...x, day: state.day, pick: [affPick('open:' + x.kind, K.open.length), affPick('bye:' + sort, AFF_BYE[sort].length), affPick('trend', 3)] });
   };
-  for (const x of fresh.filter(x => AFFAIRS[x.kind].sort(x) === 'urgent')) {
+  for (const x of fresh.filter(x => AFFAIRS[x.kind].sort(x) !== 'pros')) {
     open(x);
     const K = AFFAIRS[x.kind];
     if (K.stop && K.stop(x) && typeof paraStopOn === 'function') paraStopOn('aff:' + x.key, `${K.title(x)} : la partie s’arrête sur la dépêche.`);
@@ -429,7 +429,7 @@ function affBuildPiece(a) {
   }
   let options = []; try { options = K.options(a).filter(Boolean); } catch (e) { console.warn('Affaire', a.key, e); }
   for (const o of options) if (!o.why && o.cost > 0 && !o.build) o.why = affPay(o.cost);
-  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: AFF_BYE[sort][a.pick[1] % AFF_BYE[sort].length], options, with: K.with || null };
+  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: AFF_BYE[sort][a.pick[1] % AFF_BYE[sort].length], options, none: K.none || '', with: K.with || null };
   affMemo = { stamp, a, out };
   return out;
 }
