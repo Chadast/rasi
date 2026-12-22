@@ -111,7 +111,7 @@ function bureauHtml(id) {
 
 // Un seul gabarit pour tous les bureaux : chaque bureau n'apporte que ses données.
 // Résumé exécutif = en-tête commun (indicateurs, dossiers) + vue propre au bureau.
-// Le Conseil, comme annuaire : une carte d'identité par personnalité (visage à gauche, état civil à droite), sa page au clic
+// L'annuaire du Conseil (page Personnalités, ui_council.js) : une carte d'identité par personnalité (visage à gauche, état civil à droite), sa page au clic
 // Un visage générique, toujours le même pour un même nom : une silhouette à l'encre, sans traits
 const PORTRAITS = {
   women: ['Kemi', 'Awa', 'Binta', 'Ifé', 'Oumi', 'Nandi', 'Lindiwe', 'Folami', 'Amina', 'Rehema', 'Mwanaisha', 'Salma', 'Zuhura', 'Wanjiru', 'Achieng', 'Njeri', 'Atieno', 'Wairimu'],
@@ -140,19 +140,10 @@ function portraitSvg(name) {
 const personKey = p => 'person:' + encodeURIComponent(p.role + '|' + p.L.name);
 const COUNCIL_GROUPS = ['Gouvernement', 'Directeurs', 'Chefs de district', 'Entreprises publiques', 'Sociétés privées', 'Négociants'];
 const competenceDots = n => `<span class="dots" title="Compétence ${fmt(n)} sur 5">${'●'.repeat(n)}${'○'.repeat(5 - n)}</span>`;
-function councilHtml() {
-  const list = personalities();
-  let html = '';
-  for (const g of COUNCIL_GROUPS) {
-    const xs = list.filter(x => x.group === g);
-    if (!xs.length) continue;
-    html += `<h3>${g}</h3><div class="people" data-limit="16">` + xs.map(p => { const L = p.L, R = (L.record || []).slice(-1)[0];
-      return `<div class="person" data-card-click="${personKey(p)}" title="Ouvrir sa page">${portraitSvg(L.name)}<div class="person-id"><b>${esc(L.name)}</b><span class="role">${esc(p.role)}</span>`
-        + `<dl><dt>Peuple</dt><dd>${esc(L.ethnicity)}</dd><dt>Âge</dt><dd>${fmt(L.age)} ans</dd><dt>Compétence</dt><dd>${competenceDots(L.competence)}</dd><dt>Fortune</dt><dd>${fmt(L.fortune)}</dd>`
-        + `${R ? `<dt>Objectifs ${R.year}</dt><dd>${fmt(R.met)} sur ${fmt(R.total)}</dd>` : ''}</dl></div></div>`; }).join('') + '</div>';
-  }
-  return html;
-}
+const peopleHtml = xs => '<div class="people" data-limit="12">' + xs.map(p => { const L = p.L, R = (L.record || []).slice(-1)[0];
+  return `<div class="person" data-card-click="${personKey(p)}" title="Ouvrir sa page">${portraitSvg(L.name)}<div class="person-id"><b>${esc(L.name)}</b><span class="role">${esc(p.role)}</span>`
+    + `<dl><dt>Peuple</dt><dd>${esc(L.ethnicity)}</dd><dt>Âge</dt><dd>${fmt(L.age)} ans</dd><dt>Compétence</dt><dd>${competenceDots(L.competence)}</dd><dt>Fortune</dt><dd>${fmt(L.fortune)}</dd>`
+    + `${R ? `<dt>Objectifs ${R.year}</dt><dd>${fmt(R.met)} sur ${fmt(R.total)}</dd>` : ''}</dl></div></div>`; }).join('') + '</div>';
 // La page d'une personne : qui elle est, ce qu'elle dirige, et ce que le jeu a gardé de ses décisions
 function personPageHtml(id) {
   const [role, name] = decodeURIComponent(id).split('|'), p = personalities().find(x => x.role === role && x.L.name === name);

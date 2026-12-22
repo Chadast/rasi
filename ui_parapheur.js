@@ -4,7 +4,7 @@
 const PARA_UI = { discontentRed: 50, mapSpan: 4, curveWeeks: 52 };
 const PARA_STANCE = { pour: ['Pour', 'st-pour'], contre: ['Contre', 'st-contre'], 'réservé': ['Réservé', 'st-reserve'] };
 // Les titres des genres dans la pile
-const PARA_GROUPS = { defense: 'Demandes de la Défense', renewal: 'Renouvellements', dossier: 'Dossiers des ministères', country: 'Offres de pays', concessions: 'Concessions du mois', license: 'Licences d’importation', rec: 'Recommandations' };
+const PARA_GROUPS = { council: 'Conseil local', defense: 'Demandes de la Défense', renewal: 'Renouvellements', dossier: 'Dossiers des ministères', country: 'Offres de pays', concessions: 'Concessions du mois', license: 'Licences d’importation', rec: 'Recommandations' };
 
 // ---------- Bannière : mécontentement par groupe, loyauté par ministère ; les valeurs basses (loyauté) ou hautes (mécontentement) en rouge ----------
 function bannerHtml() {
@@ -50,6 +50,10 @@ function paraDecideHtml(p) {
   const id = `data-id="${p.id}"`;
   if (p.kind === 'conc') return `${button('conc-decide', 'Tout accorder', 'data-id="all" data-choice="accept"')} ${button('conc-decide', 'Tout refuser', 'data-id="all" data-choice="refuse"')}`;
   if (p.kind === 'mandate' || p.kind === 'notes') return button('para-read', 'Lu', `data-key="${esc(p.key)}"`);
+  if (p.kind === 'council') {
+    const act = (label, what) => button('council-paper', label, `${id} data-do="${what}"`);
+    return { lettre: act('Répondre', 'reponse'), voeu: act('Y faire droit', 'oui') + ' ' + act('Refuser', 'non'), avis: act(p.src.ok ? 'Signer la loi' : 'Signer malgré l’avis', 'oui') + ' ' + act('Renoncer', 'non') }[p.src.type] || button('para-read', 'Lu', `data-key="${esc(p.key)}"`);
+  }
   if (p.kind === 'dossier') {
     const d = p.d;
     return `${button('dossier-accept', d.acceptLabel || 'Accepter', id)} ${button('dossier-postpone', `Reporter (${fmt(DOSSIER.postponeWeeks)} sem.)`, id)} ${button('dossier-refuse', d.refuseLabel || 'Refuser', id)}`
@@ -63,6 +67,7 @@ function paraDecideHtml(p) {
 function paraLinkHtml(p) {
   if (p.kind === 'dossier' && SECRETARIATS[p.ministry]) { const sec = DOSSIER_SEC[p.d.type] || 'Secrétariat général'; return button('open-sec', `Ouvrir : ${bureauName(p.ministry)} › ${sec}`, `data-id="${p.ministry}" data-sec="${esc(sec)}" class="small"`); }
   if (p.kind === 'mandate') return goBtn('Voir le Mandat', 'governor', undefined, undefined, 'Mandat');
+  if (p.kind === 'council') return ['lettre', 'programme', 'regle'].includes(p.src.type) ? goBtn('Ouvrir la session', 'council', undefined, undefined, 'Session') : goBtn('Voir les lois', 'council', undefined, undefined, 'Lois');
   if (p.kind === 'license') return goBtn('Voir au Commerce', 'commerce', 'Importations', 'Licences d’importation');
   if (p.kind === 'offer') return goBtn('Voir aux Relations extérieures', 'foreign');
   if (p.kind === 'rec') return goBtn('Voir ' + bureauName(p.ministry), p.ministry);
@@ -80,6 +85,7 @@ function paraExtraHtml(p) {
   let html = '';
   if (p.kind === 'conc') html += '<table class="grid"><tr><th>Demande</th><th>Ministère</th><th></th></tr>' + p.rows.map(r => `<tr><td>${esc(r.title)}</td><td>${esc(bureauName(r.ministry))}</td><td>${button('conc-decide', 'Accorder', `data-id="${r.id}" data-choice="accept" class="small"`)} ${button('conc-decide', 'Refuser', `data-id="${r.id}" data-choice="refuse" class="small"`)}</td></tr>`).join('') + '</table>';
   if (p.kind === 'mandate') html += '<table class="grid"><tr><th>Bâtiment</th><th>Échéance</th><th>État</th></tr>' + p.rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.due)}</td><td>${r.late ? '<b class="late">en retard</b> · ' : ''}${esc(r.state)}</td></tr>`).join('') + '</table>';
+  if (p.kind === 'council' && p.rows) html += '<table class="grid"><tr><th>Texte</th><th>Origine</th><th>Résultat</th></tr>' + p.rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.from)}</td><td><b>${esc(r.status)}</b>${r.count ? `<br><small>${esc(r.count)}</small>` : ''}</td></tr>`).join('') + '</table>';
   // Les notes côte à côte, une carte par ministère : la liasse se lit d'un regard, sans défiler (retour de l'auteur du 1er décembre)
   if (p.kind === 'notes') html += '<div class="para-notes">' + p.sections.map(s => {
     const lines = [...s.goals, ...s.watch.map(w => 'À surveiller : ' + w)];
@@ -117,7 +123,7 @@ function paraPileHtml(q, key) {
     html += '<h3>À décider</h3>';
     for (const g of [...new Set(dec.map(x => x.genre))]) html += group('g:' + g, PARA_GROUPS[g] || PARA_GENRES[g].name, dec.filter(x => x.genre === g));
   }
-  if (rd.length) html += '<h3>À lire</h3>' + group('read', 'Notes et Mandat', rd);
+  if (rd.length) html += '<h3>À lire</h3>' + group('read', 'Notes, Mandat et conseil', rd);
   return html;
 }
 function paraSheetHtml(p, q, i) {

@@ -302,6 +302,60 @@
   .person-list { list-style: none; margin: 0; padding: 0 6px 0 0; max-height: 260px; overflow-y: auto; font-size: 14px; }
   .person-list li { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--folder-edge); }
   .person-list time { color: var(--muted); font-size: 13px; }
+  /* Conseil local : la salle, la session et les lois (ui_council.js) */
+  .co-for { --c: #2f6b45; } .co-lean { --c: #6b7a3a; } .co-hes { --c: #a07a2c; } .co-against { --c: #a5552f; } .co-opp { --c: #b23a2e; } .co-none { --c: var(--folder-edge); }
+  .av { font-weight: 700; font-size: 12.5px; line-height: 1.3; padding: 2px 7px; border: 1.5px solid var(--c); color: var(--c); white-space: nowrap; }
+  #bureau [class^="co-"] h4 { margin: 0 0 5px; font: 600 12.5px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+  #bureau [class^="co-"] p { margin: 0 0 8px; }
+  #bureau .co-room button.co-seat, #bureau .co-line, #bureau .co-subject, #bureau .co-voter, #bureau button.co-opt { font: 400 14px/1.22 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); cursor: pointer; }
+  .co-room, .co-three { display: grid; gap: 14px; }
+  .co-room { grid-template-columns: 1fr 384px; height: calc(100vh - 332px); min-height: 520px; }
+  .co-hemi { position: relative; background: var(--paper); border: 1px solid var(--folder-edge); overflow: hidden; }
+  #bureau .co-seat { position: absolute; width: 112px; margin-left: -56px; padding: 0; background: none; border: none; text-align: center; font-size: 13px; line-height: 1.15; }
+  .co-seat .portrait, .co-void { width: 74px; height: 84px; margin: 0 auto 4px; border: 3px solid var(--c); }
+  .co-seat.on .portrait { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .co-void { display: grid; place-items: center; border: 2px dashed var(--folder-edge); color: var(--muted); }
+  .co-seat b { display: block; font-size: 14.5px; } .co-seat small { color: var(--muted); }
+  .co-table { position: absolute; left: 21%; right: 21%; bottom: 56px; background: #f9f5ea; border: 1px solid var(--folder-edge); padding: 12px 16px; }
+  #bureau .co-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 6px 4px; background: none; border: none; border-bottom: 1px solid var(--folder-edge); text-align: left; font-size: 15px; }
+  #bureau .co-line.on { background: var(--folder); }
+  .co-line small, .co-row small { display: block; color: var(--muted); font-size: 13px; }
+  #bureau .co-table .co-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0 0; }
+  .co-desk { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 250px; text-align: center; border: 1.5px solid var(--ink); border-bottom: none; background: var(--folder); padding: 8px; font: 400 18px var(--display); }
+  .co-sheet { background: #f9f5ea; border: 1px solid var(--folder-edge); padding: 13px 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; overflow-y: auto; }
+  .co-sheet h2, .co-law h2 { margin: 0; font: 400 25px/1.12 var(--display); }
+  #bureau .co-sheet .role { color: var(--muted); border-bottom: 3px double var(--ink); padding-bottom: 7px; margin: 2px 0 0; }
+  .co-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--folder-edge); font-size: 14.5px; } .co-row > span { color: var(--text2); } .co-row b { white-space: nowrap; }
+  .co-gauge { height: 9px; background: #e2d6b5; position: relative; margin: 7px 0 5px; } .co-gauge i { position: absolute; top: -3px; width: 4px; height: 15px; margin-left: -2px; background: var(--ink); } .co-gauge::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+  #bureau .co-sheet .co-op { margin: 0; font-size: 14.5px; line-height: 1.4; }
+  .co-sheet blockquote { margin: 0; border-left: 3px solid var(--accent); padding: 2px 0 2px 12px; font: 400 15.5px/1.38 var(--display); }
+  .co-btns { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+  .co-year { display: grid; grid-template-columns: repeat(12, 1fr); margin-top: 12px; border: 1px solid var(--folder-edge); background: var(--paper); font-size: 13px; text-align: center; }
+  .co-year div { padding: 4px 2px; min-height: 42px; border-right: 1px solid var(--folder-edge); } .co-year div:last-child { border: none; } .co-year b { display: block; } .co-year .t { background: var(--folder); } .co-year .s { background: var(--prussian); color: #fff; } .co-year .now { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .co-three { grid-template-columns: 262px 1fr 366px; height: calc(100vh - 276px); min-height: 560px; }
+  .co-left { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; overflow-y: auto; }
+  #bureau .co-left .co-stage { font-size: 13.5px; color: var(--text2); }
+  #bureau .co-subject { display: block; width: 100%; text-align: left; background: var(--paper); border: 1px solid var(--folder-edge); border-left: 4px solid transparent; padding: 9px 12px; margin-bottom: 7px; }
+  #bureau .co-subject.on { border-left-color: var(--accent); background: #f9f5ea; } .co-subject.add { border-style: dashed !important; }
+  .co-subject b { display: block; font-size: 15.5px; line-height: 1.2; margin: 1px 0 5px; } .co-subject small { display: block; color: var(--muted); font-size: 13px; }
+  .co-subject .av { display: inline-block; }
+  .co-advice { background: var(--paper); border: 1px solid var(--folder-edge); padding: 11px 12px; font-size: 14.5px; line-height: 1.35; }
+  .co-law { background: #f9f5ea; border: 1px solid var(--folder-edge); padding: 14px 18px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; overflow-y: auto; min-width: 0; }
+  .co-law.co-idle { justify-content: center; text-align: center; }
+  .co-law small { color: var(--muted); } .co-law section { border-top: 1px solid var(--folder-edge); padding-top: 9px; flex: 1 1 auto; max-height: 230px; display: flex; flex-direction: column; } .co-law section .co-opts { flex: 1; } .co-law .co-lawfoot { margin-top: auto; }
+  .co-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .co-opts.n2 { grid-template-columns: repeat(2, 1fr); } .co-opts.n4 { grid-template-columns: repeat(4, 1fr); }
+  #bureau .co-opt { display: flex; flex-direction: column; text-align: left; border: 1px solid var(--folder-edge); background: var(--paper); padding: 8px 10px; font-size: 14px; line-height: 1.25; }
+  .co-opt b { font-size: 15px; margin-bottom: 2px; } .co-opt small { margin-top: auto; padding-top: 4px; }
+  #bureau .co-opt.cur { border-style: dashed; border-color: var(--muted); } #bureau .co-opt.pick { border: 2px solid var(--prussian); background: #e8eef0; } #bureau button.co-opt:hover:not(:disabled) { border-color: var(--ink); } #bureau button.co-opt:disabled { opacity: 0.6; cursor: default; }
+  .co-lawfoot { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 3px double var(--ink); padding-top: 10px; } .co-lawfoot { flex-wrap: wrap; } .co-lawfoot > small { flex: 1 1 190px; } .co-lawfoot span { white-space: nowrap; }
+  .co-tally { background: var(--paper); border: 1px solid var(--folder-edge); padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; overflow-y: auto; }
+  .co-score { display: flex; height: 24px; color: #fff; font: 700 13px/24px var(--serif); text-align: center; } .co-score span { background: var(--c); white-space: nowrap; overflow: hidden; }
+  .co-list { display: flex; flex-direction: column; justify-content: space-between; flex: 1; }
+  #bureau .co-voter { display: grid; grid-template-columns: 32px 1fr auto; gap: 9px; align-items: center; width: 100%; flex: 1; max-height: 62px; padding: 3px 4px; background: none; border: none; border-bottom: 1px solid var(--folder-edge); text-align: left; }
+  #bureau .co-voter:hover, #bureau .co-voter.on { background: var(--folder); } .co-voter .portrait { width: 32px; height: 38px; border: none; } .co-voter small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.15; }
+  .co-target { display: block; min-height: 2.5em; color: var(--text2); } .co-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; } #bureau .co-steps button { padding: 7px 4px; font-size: 13px; }
+  .co-votes { width: 100%; }
+  @media (max-width: 1100px) { .co-room, .co-three { grid-template-columns: 1fr; height: auto; } .co-hemi { min-height: 560px; } }
   /* Décisions : la liste de la période à gauche, la pièce choisie à droite */
   .dec-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   .dec-tabs span { width: 14px; }
@@ -765,7 +819,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261379';
+    const VERSION = '20261380';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -810,6 +864,7 @@
       'sim_journal.js',
       'sim_parapheur.js',
       'sim_plan.js',
+      'sim_council.js',
       'sim_cloud.js',
       'ui_clock_view.js',
       'ui_dialogs.js',
@@ -821,6 +876,7 @@
       'ui_bourse.js',
       'ui_bureaux.js',
       'ui_parapheur.js',
+      'ui_council.js',
       'ui_prospection.js',
       'ui_finance.js',
       'ui_economy.js',

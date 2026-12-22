@@ -130,5 +130,6 @@ function newGame(seed = MAP.seed) {
   namePlaces(); // les cases du débarquement reçoivent leur nom de lieu
   updateDistricts(); // lot V4A-0 : le district de la capitale naît le 1er janvier 1860 (sa fenêtre de nommage s'ouvre au premier jour)
   openFounding('governor');
+  councilState(); // conseil local : les sièges dont la couche existe le premier jour
   cloudOnGameLoaded(); // lot BV4-1 : une nouvelle partie reçoit sa ligne en ligne si on est connecté
 }

@@ -131,7 +131,7 @@ function drawFoundingWizard() {
       : 'Le ministère n’est plus un simple portefeuille : il ouvre son propre bureau, avec son budget.',
     role && !gov ? `Sa charge : ${role.charAt(0).toLowerCase() + role.slice(1)}` : '',
     hqBuilt(id) ? `Son bâtiment (${hq.name}) est achevé : il travaille à pleine capacité.` : `Tant que son bâtiment (${hq.name}) n’est pas achevé, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de sa capacité.`,
-    `Il vous revient de nommer ${gov ? 'le gouverneur' : 'son ministre'}${choices.length ? ` et de faire ${choices.length > 1 ? `ses ${fmt(choices.length)} choix fondateurs` : 'son choix fondateur'}, qui ne se refont pas` : ''}.`].filter(Boolean), 'Votre secrétaire');
+    `Il vous revient de nommer ${gov ? 'le gouverneur' : 'son ministre'}${choices.length ? ` et de faire ${choices.length > 1 ? `ses ${fmt(choices.length)} choix fondateurs` : 'son choix fondateur'}. Ce ${choices.length > 1 ? 'seront les premières lois' : 'sera la première loi'} de son domaine : on pourra les changer au Conseil` : ''}.`].filter(Boolean), 'Votre secrétaire');
   else if (w.step === 1) html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts wiz-col">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === w.cand ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité)</small></label>`).join('') + '</div>';
   else if (w.step < steps.length - 1) {
     const [k, c] = choices[w.step - 2];

@@ -563,7 +563,7 @@ const DOSSIER = { postponeWeeks: 4, cooldownAcceptWeeks: 8, cooldownRefuseWeeks:
 const BUREAUS = [
   { id: 'construction', name: 'Chantiers', group: 'Construction', role: 'Toute la construction du territoire.' },
   { id: 'governor', name: 'Gouverneur', group: 'Institutions', role: 'Vue d’ensemble du territoire et alertes.' },
-  { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Conseil des locaux.' },
+  { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Neuf sièges, deux sessions par an.' },
   { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Cahier des charges du mandat.' },
   { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
@@ -707,4 +707,132 @@ const MINISTRIES = {
     ['Gardes forestiers', [['Gardes forestiers', ['@fn:defenseCorps:forest']]]],
     ['Troupes', [['Troupes', ['@fn:defenseCorps:troops']]]],
   ],
+};
+
+// ================= Conseil local et lois (22 décembre 2026) =================
+// Neuf sièges, deux sessions par an ; l'opinion d'un siège = intérêt × situation de sa couche + relation avec le Gouverneur (sim_council.js)
+const COUNCIL = {
+  years: { avis: 1865, vote: 1873 },   // la tutelle exige un avis du conseil, puis son vote
+  // Une session : ouverture des travaux, sortie du programme (texte figé), vote ; [mois de 0 à 11, jour]
+  sessions: [{ label: 'avril', open: [1, 1], prog: [2, 15], vote: [3, 5] }, { label: 'octobre', open: [7, 1], prog: [8, 15], vote: [9, 5] }],
+  steps: 3,                            // démarches par session, tous sujets confondus
+  letters: 4,                          // lettres au plus par sujet
+  termYears: 4,
+  startRel: 65, revokedRel: 20,        // relation d'un siège dont le Gouverneur nomme le membre ; après une révocation
+  rest: 50, restNamed: 70,             // la relation y revient d'un point par mois ; Districts et Armée : vous nommez leurs gens
+  perVolet: 30, perLaw: 40,            // bornes de l'intérêt
+  situation: [1, 1.5, 2], relDiv: 2.5, // calme, tendu, grave ; relation : (relation − 50) ÷ 2,5, soit −20 à +20
+  sure: 25, lean: 8,                   // au-delà de 25 : acquis ou opposé ; de 8 à 25 : plutôt ; en dessous : hésitant
+  rel: { kept: 10, clause: 6, audience: 3, silence: -3, ignored: -6, decree: -10, broken: -20, support: 6, oppose: -6 },
+  move: { audience: 6, pledge: 12 },   // ce qu'une démarche ajoute à l'opinion sur ce sujet
+  pledgeDays: 365, brokenDays: 730, lawDays: 365, askDays: 730,
+  wish: 8,                             // gain à partir duquel un siège demande un changement
+  advised: ['organique', 'fonciere', 'nationalite', 'impots'], // 1865-1872 : les lois qui doivent passer par un avis ; les autres restent à l'ordonnance
+};
+const COUNCIL_SEATS = {
+  terre:     { name: 'Terre', of: 'de la Terre', who: ['cultivateur indépendant', 'cultivateurs indépendants'] },
+  atelier:   { name: 'Atelier', of: 'de l’Atelier', who: ['ouvrier d’atelier', 'ouvriers d’atelier'] },
+  commerce:  { name: 'Commerce', of: 'du Commerce', who: ['commerçant', 'commerçants'] },
+  capital:   { name: 'Capital', of: 'du Capital', who: ['société privée', 'sociétés privées'] },
+  travail:   { name: 'Travail', of: 'du Travail', who: ['ouvrier', 'ouvriers'] },
+  savoir:    { name: 'Savoir', of: 'du Savoir', who: ['technicien ou diplômé', 'techniciens et diplômés'] },
+  foi:       { name: 'Foi', of: 'de la Foi', who: ['arrivant', 'arrivants'] },
+  districts: { name: 'Districts', of: 'des Districts', who: ['chef de district', 'chefs de district'] },
+  armee:     { name: 'Armée', of: 'de l’Armée', who: ['soldat', 'soldats'] },
+};
+const COUNCIL_OPENS = { terre: 'aux premiers cultivateurs indépendants', atelier: 'aux premiers ateliers', commerce: 'aux premiers commerçants', capital: 'à la première société privée', travail: 'aux premiers ouvriers',
+  savoir: 'aux premiers techniciens', foi: 'aux premiers arrivants installés', districts: 'au premier district', armee: 'à la première garnison' };
+// Le seul volet qui n'était pas un choix fondateur : qui fait la loi
+const COUNCIL_MAKER = { name: 'Qui fait la loi', options: {
+  seul: { name: 'Le Gouverneur seul', text: 'Vous changez la loi par ordonnance, quand vous voulez, une fois par an au plus pour chaque loi.' },
+  avis: { name: 'Après avis du conseil', text: 'Le conseil donne son avis sur la loi organique, la terre, les étrangers et l’impôt. Vous pouvez passer outre, il s’en souviendra. Les autres lois restent à l’ordonnance.' },
+  vote: { name: 'Le conseil vote', text: 'Une loi ne change que si le conseil la vote. Entre deux sessions, un décret s’applique tout de suite et tombe si le conseil ne le confirme pas.' } } };
+// Les lois et leurs volets : seulement ce qui a un effet dans le jeu. `key` : ministère.choix (FOUNDING_CHOICES)
+const COUNCIL_LAWS = [
+  { id: 'organique', name: 'Loi organique', ministry: 'interior', volets: [['council.maker', 'Qui fait la loi']] },
+  { id: 'fonciere', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Qui tient la terre']] },
+  { id: 'nationalite', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Qui peut entrer'], ['interior.statut', 'Qui passe d’abord à l’embauche']] },
+  { id: 'ressources', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'À qui est le sous-sol'], ['agriculture.forets', 'Comment on coupe la forêt'], ['agriculture.peche', 'Comment on pêche']] },
+  { id: 'finances', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Quand l’État emprunte']] },
+  { id: 'impots', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
+  { id: 'entreprises', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Qui les dirige']] },
+];
+// Une option en une ligne, pour les cartes ; le texte complet du choix se lit au survol
+const COUNCIL_SHORT = {
+  'council.maker': { seul: 'Par ordonnance, sans attendre personne.', avis: 'On consulte sur la terre, l’impôt et les étrangers.', vote: 'Rien ne change sans une majorité.' },
+  'interior.foncier': { domaine: 'Un site prend la terre sans indemnité.', baux: 'Un site paie 20 par hectare pris.', titres: 'Un site paie 40 par hectare, les récoltes montent de 10 %.' },
+  'interior.immigration': { choisie: 'Vous ouvrez pays par pays.', ouverte: 'Tous les pays, avec un effort d’accueil.', qualifiee: 'Plus de non qualifiés, plus d’entrées à pied.' },
+  'interior.statut': { preference: 'Les fondateurs, puis les autres.', egalite: 'Chaque groupe à sa proportion.' },
+  'economy.sousSol': { etat: 'Aucune mine privée.', mixte: 'Le fer à l’État, le reste ouvert.', concessions: 'Tout ouvert, contre 10 % des ventes.' },
+  'agriculture.forets': { libre: 'On coupe ce qu’il faut.', reglees: '15 % de bois en moins, avec des gardes.', reserves: 'Un tiers jamais coupé, avec des gardes.' },
+  'agriculture.peche': { libre: 'Chacun prend ce qu’il peut.', quotas: 'Une prise maximale, avec des gardes.', repos: 'La mer fermée en octobre.' },
+  'finance.emprunt': { prudent: 'Un mois de dépenses à crédit, pas plus.', courant: 'Trois mois de dépenses à crédit.', anticipe: 'Plus tôt, à un point de plus.' },
+  'finance.base': { douanes: 'Tout pèse sur le port.', capitation: 'Trois par mois et par actif.', foncier: 'Les champs et les logements paient.', mixte: 'Revenus et douane, un peu de tout.' },
+  'commerce.imports': { cas: 'Chaque demande vous est soumise.', auto: 'Tout est accordé, sans attendre.', strict: 'La moitié de chaque demande passe.' },
+  'economy.doctrine': { etat: 'Vous pilotez tout, le Trésor avance la paie.', mixte: 'Elles se gèrent seules.', privee: 'Elles ne grandissent plus, le privé prend le relais.' },
+};
+// Ce que chaque siège gagne (+) ou perd (−) sous chaque option, et pourquoi. L'intérêt compare l'option nouvelle à celle en vigueur.
+const COUNCIL_STAKES = {
+  'council.maker': {
+    seul: { districts: [2], armee: [8, 'Un seul chef, des ordres clairs.'] },
+    avis: { terre: [2], atelier: [2], commerce: [3], capital: [2], travail: [4, 'On écoute les ouvriers avant de décider.'], savoir: [6, 'Les textes sont enfin lus avant d’être signés.'], foi: [3], districts: [2] },
+    vote: { terre: [5, 'La voix des champs compte autant que celle du port.'], atelier: [4, 'La voix des ateliers compte autant que celle du port.'], commerce: [6, 'Plus de taxe décidée sans les commerçants.'], capital: [5, 'Les règles ne changent plus du jour au lendemain.'],
+      travail: [8, 'Les ouvriers votent les lois qui les touchent.'], savoir: [12, 'L’État de droit commence là.'], foi: [5, 'Les arrivants ont une voix.'], districts: [4, 'Les districts pèsent sur la loi.'], armee: [-10, 'Une assemblée marchandera les crédits de l’armée.'] } },
+  'interior.foncier': {
+    domaine: { terre: [-12, 'Un chantier peut prendre un champ sans rien payer.'], capital: [-8, 'On ne bâtit pas sur une terre qu’on peut perdre.'], armee: [5, 'Un terrain se prend sans discuter.'] },
+    baux: { districts: [3] },
+    titres: { terre: [15, 'Le champ appartient à celui qui le cultive, puis à ses enfants.'], commerce: [4, 'Une terre titrée rassure un acheteur.'], capital: [10, 'Une propriété se vend, s’achète et se défend.'], armee: [-3] } },
+  'interior.immigration': {
+    choisie: { capital: [-4, 'Les bras arrivent au compte-gouttes.'], travail: [6, 'Peu d’arrivants, donc des places qui tiennent.'], savoir: [4, 'L’État sait qui entre.'], foi: [-5, 'Des familles restent à la porte.'], armee: [5, 'Chaque entrée est contrôlée.'] },
+    ouverte: { terre: [-4, 'Il faudra partager la terre.'], commerce: [5, 'Des clients de plus à chaque arrivée.'], capital: [10, 'Des bras, enfin.'], travail: [-12, 'Trop de monde pour les mêmes places.'], foi: [15, 'Les familles peuvent venir.'], armee: [-6, 'On ne saura plus qui passe.'] },
+    qualifiee: { terre: [-2], atelier: [3], capital: [-5, 'Plus aucun manœuvre n’arrivera.'], travail: [10, 'Plus de concurrence à l’embauche des manœuvres.'], savoir: [-5, 'Des diplômés étrangers prendront les places.'], foi: [-12, 'Ceux qui viennent à pied sont refusés.'] } },
+  'interior.statut': {
+    preference: { terre: [4, 'Les fils de cultivateurs passent devant à l’embauche.'], capital: [-3], travail: [5, 'Les anciens passent devant à l’embauche.'], foi: [-15, 'Les arrivants sont servis en dernier.'] },
+    egalite: { terre: [-4, 'Les fils de cultivateurs ne passent plus devant.'], capital: [3], travail: [-5, 'Les anciens perdent leur tour.'], foi: [15, 'Un arrivant vaut un fondateur à l’embauche.'] } },
+  'economy.sousSol': {
+    etat: { commerce: [-4, 'Rien à acheter aux mines sans passer par l’État.'], capital: [-12, 'Les mines sont fermées aux sociétés.'], travail: [3], savoir: [4, 'Le sous-sol profite à tout le pays.'], armee: [3] },
+    mixte: {},
+    concessions: { terre: [-6, 'Des mines partout, jusque dans les champs.'], atelier: [3], commerce: [6, 'Du minerai à vendre.'], capital: [15, 'Toutes les mines s’ouvrent aux sociétés, fer compris.'], travail: [-4, 'Le patron de la mine fera la loi.'], savoir: [-4, 'On vend ce qui ne repousse pas.'] } },
+  'agriculture.forets': {
+    libre: { terre: [-2], atelier: [6, 'Du bois sans compter.'], capital: [5, 'Aucune limite aux coupes.'], savoir: [-5, 'La forêt recule chaque année.'] },
+    reglees: { terre: [3], atelier: [-4, 'Moins de bois, donc plus cher.'], capital: [-3], savoir: [5, 'La forêt a le temps de se refaire.'] },
+    reserves: { terre: [2], atelier: [-8, 'Un tiers du bois échappe aux ateliers.'], capital: [-6, 'Un tiers de la forêt est fermé aux coupes.'], savoir: [8, 'Un tiers de la forêt est sauvé.'], districts: [-3] } },
+  'agriculture.peche': {
+    libre: { terre: [3], capital: [2], savoir: [-3] },
+    quotas: { terre: [-6, 'Les pêcheurs en trop resteront à terre.'], savoir: [4, 'Les bancs ont une chance de tenir.'] },
+    repos: { terre: [-2], travail: [-2], savoir: [6, 'Un mois de repos, et la mer se refait.'] } },
+  'finance.emprunt': {
+    prudent: { capital: [5, 'L’État ne vit pas à crédit.'], travail: [-3], districts: [-4, 'Moins d’argent pour les pistes et les marchés.'], armee: [-4, 'Les demandes de l’armée attendront.'] },
+    courant: {},
+    anticipe: { commerce: [2], capital: [-5, 'L’État puise dans l’épargne avant les sociétés.'], travail: [3], districts: [5, 'L’argent arrive plus vite.'], armee: [4, 'Les demandes de l’armée passent plus vite.'] } },
+  'finance.base': {
+    douanes: { terre: [3], atelier: [6, 'Les outils étrangers coûtent plus cher que ceux d’ici.'], commerce: [-12, 'Tout pèse sur ce qu’on fait venir.'], capital: [-4, 'Les sociétés paient au port.'], travail: [-4, 'Les prix montent au marché.'] },
+    capitation: { terre: [-10, 'Une tête, un impôt, même après une mauvaise récolte.'], commerce: [5, 'Le port respire.'], capital: [8, 'Un riche paie comme un pauvre.'], travail: [-12, 'Un manœuvre paie autant qu’un patron.'], foi: [-8, 'L’impôt frappe des familles qui n’ont rien.'] },
+    foncier: { terre: [-15, 'Chaque hectare paie, bon ou mauvais.'], commerce: [6, 'Le port respire.'], capital: [-8, 'Les logements paient.'], travail: [4, 'Le salaire est moins touché.'] },
+    mixte: { commerce: [-3], capital: [-4, 'Les revenus des propriétaires sont imposés.'], travail: [-4, 'Une part du salaire s’en va.'], savoir: [-4, 'Une part du salaire s’en va.'] } },
+  'commerce.imports': {
+    cas: { atelier: [2], commerce: [-3] },
+    auto: { atelier: [-12, 'Les biens étrangers entrent sans limite.'], commerce: [15, 'Plus d’attente, plus de demandes refusées.'], capital: [4, 'Les commandes arrivent sans délai.'], travail: [4, 'Les prix baissent au marché.'] },
+    strict: { atelier: [12, 'Les ateliers d’ici redeviennent les premiers fournisseurs.'], commerce: [-15, 'La moitié de chaque demande est refusée.'], capital: [-4, 'Les commandes n’arrivent qu’à moitié.'], travail: [-6, 'Les prix montent au marché.'], savoir: [-2] } },
+  'economy.doctrine': {
+    etat: { commerce: [-4, 'L’État vend avant les marchands.'], capital: [-10, 'L’État fait concurrence aux sociétés avec l’argent du Trésor.'], travail: [8, 'La paie tombe même quand les ventes baissent.'], savoir: [8, 'Des places dans les sites publics.'], armee: [3] },
+    mixte: {},
+    privee: { commerce: [8, 'Des sociétés privées à servir.'], capital: [15, 'L’État laisse la place, et le crédit.'], travail: [-10, 'Plus d’emploi garanti par l’État.'], savoir: [-8, 'Les sites publics ne grandissent plus.'] } },
+};
+// Les lettres et les conseils, en blocs à variantes (docs du projet : moteur de textes) ; une variante ne revient qu'une fois les autres servies
+const COUNCIL_TEXTS = {
+  hello: { good: ['Monsieur le Gouverneur, vous nous avez écoutés jusqu’ici, et je vous écris sans détour.', 'Monsieur le Gouverneur, on m’a demandé de vous écrire, et je le fais volontiers.', 'Monsieur le Gouverneur, vous savez que notre porte vous est ouverte.'],
+    mid: ['Monsieur le Gouverneur, votre texte est arrivé jusqu’à nous.', 'Monsieur le Gouverneur, je parle ici pour ceux qui m’ont envoyé au conseil.', 'Monsieur le Gouverneur, permettez une lettre sans détour.', 'Monsieur le Gouverneur, on ne parle que de cela depuis une semaine.'],
+    bad: ['Monsieur le Gouverneur, entre vous et nous, la confiance est usée.', 'Monsieur le Gouverneur, je vous écris parce qu’il le faut.', 'Monsieur le Gouverneur, chez nous, on ne croit plus beaucoup aux promesses.'] },
+  pour: ['C’est ce que nous attendions.', 'Nous voterons pour, si rien ne change d’ici là.', 'Tenez bon : ce texte est juste.', 'Vous aurez notre voix.'],
+  contre: ['En l’état, ne comptez pas sur notre voix.', 'Nous voterons contre si le texte reste ainsi.', 'Retirez ce point, ou il faudra passer sans nous.', 'Personne, ici, ne comprendrait que je l’accepte.'],
+  doute: ['Nous n’avons pas encore décidé.', 'Nous pouvons encore pencher d’un côté ou de l’autre.', 'Donnez-nous une raison de vous suivre.'],
+  wish: ['Si vous voulez nous parler, parlons plutôt de ceci : « {o} ».', 'Ce que nous demandons tient en trois mots : « {o} ».', 'Il y a pourtant un point qui nous rapprocherait : « {o} ».'],
+  bye: ['Votre réponse sera lue à voix haute.', 'Nous attendons votre réponse avant la session.', 'Le reste, je préfère vous le dire en face.', 'Croyez que nous vous regardons faire.'],
+  chief: ['Il vous manque {n}. {s} hésite encore : c’est par là que je commencerais.', '{s} n’est pas loin de vous suivre. Il vous manque {n}.', 'Comptez bien : il manque {n}. Une visite à {s}, et tout peut basculer.'],
+  chiefSure: ['Le compte y est. Gardez vos démarches pour autre chose.', 'Vous avez la majorité. Ne touchez plus à rien.'],
+  chiefLost: ['Même en gagnant tous les hésitants, vous n’y arriverez pas. Retirez le texte, ou changez-le.', 'Je ne vois pas de majorité possible. Mieux vaut un texte plus modeste.'],
+  never: ['{s}, n’y pensez pas.', 'Laissez {s} : c’est perdu.'],
+  minister: ['Sur le fond, voyez {s} : {r}', '{s} a de vraies raisons de vous suivre : {r}', 'Je parlerais d’abord avec {s} : {r}'],
+  ministerNone: ['Sur le fond, personne d’autre n’y gagne vraiment. Il faudra céder quelque chose.', 'Je n’ai pas d’argument de plus à vous donner : ce texte ne parle qu’à ceux qui le soutiennent déjà.'],
 };

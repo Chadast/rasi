@@ -16,6 +16,7 @@ const PARA = {
 const PARA_GENRES = {
   defense: { name: 'Demande de la Défense', prio: 10 },
   renewal: { name: 'Renouvellement d’un pays', prio: 15 },
+  council: { name: 'Conseil local', prio: 18 },
   dossier: { name: 'Dossier d’un ministère', prio: 20 },
   country: { name: 'Offre d’un pays', prio: 25 },
   concession: { name: 'Demande de concession', prio: 30 },
@@ -137,6 +138,7 @@ function parapheurRead(key) {
   if (key === 'mandate') { for (const m of paraMandateDue()) P.read['man:' + m.type] = state.day + 1; return; }
   const n = P.notes.find(x => x.key === key);
   if (n) n.read = n.read || state.day + 1;
+  else if (key.startsWith('cou:')) councilPaperDo(Number(key.slice(4)), 'lu');
   else if (key.startsWith('man:')) P.read[key] = state.day + 1;
 }
 // Les concessions du mois : une décision par demande, ou toutes d'un coup ; chacune passe par `parapheurDecide`, comme avant
@@ -178,6 +180,8 @@ function paraList() {
   // Lot BV4-5 : une seule pièce pour les demandes de concession du mois, une par échéance du Mandat proche, une note par ministère et par trimestre
   const cs = concessionsDue();
   if (cs.length) { const day = Math.min(...cs.map(concessionDay)); add('conc:' + day, 'conc', day, 'concessions', 'governor', day, `Demandes de concession du mois : ${fmt(cs.length)} à régler`, false); }
+  // Conseil local : lettres, vœux et avis à trancher, programme et votes à lire
+  for (const c of councilState().papers) { add('cou:' + c.id, 'council', c.id, 'council', 'governor', c.day, c.title, false); const o = out[out.length - 1]; o.read = COUNCIL_READ.includes(c.type); o.urgent = c.type === 'avis'; }
   // Lot BV4-8 : une seule pièce pour les échéances du Mandat proches, une seule liasse par trimestre pour les notes non lues
   const md = paraMandateDue();
   if (md.length) add('mandate', 'mandate', 'mandate', 'mandate', 'governor', Math.max(0, Math.min(...md.map(m => m.due)) - PARA.mandateDays), `Mandat : ${fmt(md.length)} échéance${md.length > 1 ? 's' : ''} à moins de 6 mois`, false);
@@ -187,7 +191,7 @@ function paraList() {
 }
 // La file que le Gouverneur voit : par priorité de genre, puis par numéro
 // À décider d'abord (par priorité de genre, puis par numéro), puis À lire (le Mandat, les notes)
-const paraToRead = p => p.kind === 'mandate' || p.kind === 'notes';
+const paraToRead = p => p.kind === 'mandate' || p.kind === 'notes' || !!p.read;
 const parapheurQueue = () => paraList().filter(p => !p.hidden).sort((a, b) => paraToRead(a) - paraToRead(b) || a.prio - b.prio || a.no - b.no);
 const parapheurCount = () => paraList().filter(p => !p.hidden).length;
 
@@ -356,6 +360,16 @@ function paraBuild(p) {
       proposal: 'Prendre connaissance des échéances et les classer (« Lu »). Le Mandat se suit aussi à sa page, au bureau du Gouverneur.', refusal: '' });
     out.stakes.push({ who: 'Commission de tutelle', kind: 'Tutelle', stance: late ? 'contre' : 'réservé', line: late ? `Attend ${fmt(late)} bâtiment${late > 1 ? 's' : ''} déjà exigé${late > 1 ? 's' : ''}.` : 'Attend ces bâtiments aux dates exigées.', figure: `${fmt(items.length)} échéance${items.length > 1 ? 's' : ''}` });
     out.stakes.push(paraMinistryStake('works', 'Bâtit ce qu’on lui commande.'));
+  } else if (p.kind === 'council') {
+    const c = councilState().papers.find(x => x.id === p.id);
+    if (!c) return null;
+    const L = councilLaw(c.law), S = c.seat && COUNCIL_SEATS[c.seat], m = c.seat && state.council.members[c.seat];
+    Object.assign(out, { src: c, text: c.text, watch: c.type === 'avis' || c.type === 'voeu' ? ['treasury', 'discontent', 'unemp'] : [], rows: c.rows || null, byline: m && c.type !== 'avis' ? `${m.name}, siège ${S.of}` : '',
+      proposal: { lettre: 'Lui répondre, ou aller plus loin à la page Session : une audience, un point cédé, une promesse. Sans réponse avant le vote, il s’en souviendra.', voeu: 'Faire droit au vœu : la loi change tout de suite, par ordonnance. Ou le refuser.',
+        avis: c.ok ? 'Suivre le conseil et signer la loi, ou renoncer.' : 'Renoncer, comme le conseil le demande, ou signer malgré lui : ceux qui s’y opposent s’en souviendront.', programme: 'Prendre connaissance du programme.', votes: 'Prendre connaissance des votes.', regle: 'Prendre connaissance de la nouvelle règle.' }[c.type] });
+    if (c.changes) out.facts = Object.entries(c.changes).map(([k, o]) => [L.volets.find(v => v[0] === k)[1], `${voletOption(k, o).name} (aujourd’hui : ${voletOption(k, voletCur(k)).name.toLowerCase()})`]);
+    if (c.type === 'voeu') out.stakes = councilOpen().map(s => councilOpinion({ from: 'gov', law: c.law, changes: c.changes }, s)).filter(o => Math.abs(o.interest) >= COUNCIL.lean).map(o => ({ who: COUNCIL_SEATS[o.seat].name, kind: 'Conseil', stance: o.interest > 0 ? 'pour' : 'contre', line: o.why, figure: '' }));
+    if (c.type === 'avis') out.stakes = c.against.map(s => ({ who: COUNCIL_SEATS[s].name, kind: 'Conseil', stance: 'contre', line: 'A voté contre.', figure: '' }));
   } else if (p.kind === 'notes') {
     // Lot BV4-8 : la liasse des notes d'un trimestre, une section par ministère
     const ns = (parapheurState().notes || []).filter(x => !x.read && paraNoteQ(x) === p.id);

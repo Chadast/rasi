@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/12/2026 · Le conseil local ouvre : neuf sièges qui ont chacun leur avis et ses raisons, sept lois qu’on peut enfin changer (par ordonnance jusqu’en 1864, après avis du conseil en 1865, par son vote en 1873), deux sessions par an, des audiences et des promesses, et les lettres des sièges au parapheur.
 - 22/12/2026 · Le Conseil devient une galerie de cartes d’identité, avec la page de chaque personne au clic ; le Mandat se lit en lignes courtes ; les décisions se retrouvent par année et trimestre, à part des rapports annuels ; l’ancien Journal officiel s’appelle le Registre ; un bureau bâti par un district compte pour la commission.
 - 22/12/2026 · Fonder un ministère ou un district se fait en étapes, une question par page ; les lieux ont un vrai nom dès leur première installation ; la carte gagne des calques cumulables (population, emplois et chômeurs, production agricole, valeur produite) ; la page Chantiers tient sur deux colonnes, et la barre du haut est allégée.
 - 20/12/2026 · Les projets ont un seul gabarit de carte (timbre, capacité, coût estimé, durée en jours, ROI), le catalogue range la production en trois lignes, les bons de commande et les fiches de suivi passent en deux colonnes, et la piste se commande comme un bâtiment, avec des cases relais par lesquelles le tracé passe.

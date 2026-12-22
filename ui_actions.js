@@ -36,6 +36,7 @@ function onAction(btn, ev) {
   // Depuis la fiche d'une case, ce qui mène ailleurs (bureau, projet, entreprise) la referme
   if (ui.cellView && btn.closest('#cellview') && ['open-bureau', 'open-project', 'open-enterprise', 'open-sec', 'prepare'].includes(btn.dataset.action)) ui.cellView = null;
   if (ui.paraOpen && btn.closest('#parapheur') && ['goto', 'open-sec', 'open-bureau', 'open-enterprise'].includes(btn.dataset.action)) ui.paraOpen = false; // aller voir ailleurs referme le parapheur
+  if (/^(council-|people-group)/.test(btn.dataset.action)) { councilAction(btn); document.activeElement && document.activeElement.blur && document.activeElement.blur(); return render(); }
   switch (btn.dataset.action) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; ui.fullscreen = false; break;
     case 'fullscreen': ui.fullscreen = !ui.fullscreen; break;
