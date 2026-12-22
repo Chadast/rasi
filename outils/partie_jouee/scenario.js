@@ -200,7 +200,7 @@
         const cash0 = state.snd.cash, montant = r.act.amount, t = PJ.clic('recapitalize', { amount: montant });
         pj.recaps = pj.recaps || []; pj.recaps.push({ jour: state.day, voulu: montant, verse: Math.round(state.snd.cash - cash0) });
         PJ.ligne(etape, { action: `Alerte « manque de capital » : recapitaliser la Société de ${fmt(montant)}`, attendu: 'caisse relevée', observe: `${t || 'fait'} ; caisse ${fmt(cash0)} → ${fmt(state.snd.cash)}`, ok: state.snd.cash > cash0 });
-        PJ.clic('rec-done', { id: r.id, outcome: 'suivie' });
+        parapheurDecide('rec', r.id, 'suivie'); // les recommandations ne s'affichent plus (22 décembre 2026)
       }
     }
     if (state.day % 7 === 0 && !pj.fermesLancees && hqBuilt('commerce') && pj.t1 && pj.t1[0].p && pj.t1[0].p.status === 'done') fermes(); // les fermes viennent avec la commande spéciale : le Bureau du commerce d'abord
