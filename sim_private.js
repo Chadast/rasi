@@ -553,7 +553,7 @@ function foodForecastSignal(g) {
   if (!h || !(h.needT > 0)) return 0;
   const share = { fish: HOUSEHOLDS.fishShare, meat: HOUSEHOLDS.meatShare, milk: HOUSEHOLDS.milkShare, dairy: HOUSEHOLDS.dairyShare, palmOil: HOUSEHOLDS.oilShare }[g] ?? 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare - HOUSEHOLDS.dairyShare - HOUSEHOLDS.oilShare;
   const bought = Math.max(0, h.needT - (h.kindT || 0)) * share; // achats des ménages : le besoin moins la récolte mangée en nature
-  let weekly = g === 'milk' ? bought / (HOUSEHOLDS.milkFoodKgPerLitre / 1000) : g === 'dairy' ? bought / (HOUSEHOLDS.dairyFoodKgPerKg / 1000) : qOf(g, bought); // lait et laitages : à leur valeur nourrissante (1 litre = 0,2 kg de vivres, 1 kg de beurre ou de fromage = 1,6 kg)
+  let weekly = g === 'milk' ? bought / (HOUSEHOLDS.milkFoodKgPerLitre / 1000) : g === 'dairy' ? bought / (HOUSEHOLDS.dairyFoodKgPerKg / 1000) : qOf(g, bought); // lait et laitages : à leur valeur nourrissante (1 litre = 0,2 kg de vivres, 1 kg de produits laitiers = 1,6 kg)
   if (g === 'food') for (const p of state.projects) if (p.status === 'active' && p.camp && p.camp.status === 'active') for (const [cg, rate] of campNeeds(p)) if (cg === 'food') weekly += maxWorkers(p) * rate;
   const demand = weekly * m + exportPeakAhead(g);
   const supply = localOutput(g) * m + (g === 'food' ? qOf('food', h.surplusT || 0) * m : 0); // allure actuelle des sites, et surplus des indépendants

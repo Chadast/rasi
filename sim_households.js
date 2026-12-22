@@ -315,7 +315,7 @@ function households() {
   const O1 = shop(['palmOil'], Math.min(Math.max(0, food - F1.spent - M1.spent), oilWantT * marketRetail('palmOil') / GOODS.palmOil.tons * 1.2), { palmOil: qOf('palmOil', oilWantT) }, false, null);
   const K1 = shop(['milk'], Math.min(Math.max(0, food - F1.spent - M1.spent - O1.spent), milkWantQ * marketRetail('milk') * 1.2), { milk: milkWantQ }, false, null);
   const milkEqT = (K1.got.milk || 0) * HOUSEHOLDS.milkFoodKgPerLitre / 1000;
-  // Beurre et fromage : du pays ou importés ; ce qui manque se mange en vivres
+  // Produits laitiers : du pays ou importés ; ce qui manque se mange en vivres
   const dairyWantQ = wantT * HOUSEHOLDS.dairyShare / (HOUSEHOLDS.dairyFoodKgPerKg / 1000);
   const D1 = shop(['dairy'], Math.min(Math.max(0, food - F1.spent - M1.spent - O1.spent - K1.spent), dairyWantQ * marketRetail('dairy') * 1.2), { dairy: dairyWantQ }, false, null);
   const dairyEqT = (D1.got.dairy || 0) * HOUSEHOLDS.dairyFoodKgPerKg / 1000;

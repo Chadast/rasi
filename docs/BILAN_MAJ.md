@@ -111,7 +111,8 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
-- 22/12/2026 · La laiterie arrive : elle fait du beurre et du fromage avec le lait en trop des ranchs, pour les ménages et l’exportation ; un marché que son dernier commerçant a quitté en retrouve un, et le lait ou les noix livrés à un atelier voisin ne se perdent plus avant de servir.
+- 22/12/2026 · Les produits laitiers portent un seul nom partout, dans le catalogue, le cheptel et la page des pays.
+- 22/12/2026 · La laiterie arrive : elle fait des produits laitiers avec le lait en trop des ranchs, pour les ménages et l’exportation ; un marché que son dernier commerçant a quitté en retrouve un, et le lait ou les noix livrés à un atelier voisin ne se perdent plus avant de servir.
 - 22/12/2026 · La Commission de tutelle devient vivante : elle écrit quand un résultat se fait attendre, lit votre rapport en novembre et rend un avis le 15 décembre, qui augmente ou réduit la dotation de l’année suivante (+10 %, −10 %, −25 % après deux avis défavorables de suite).
 - 22/12/2026 · Une pièce du parapheur peut maintenant proposer de changer la loi qui la concerne (impôt, emprunt, licences, terre, sous-sol, immigration, travail, peines, fonction publique), trois notes nouvelles parlent de la mer, de la forêt et des ouvriers sans règle, et l’humeur des sièges du Conseil tient compte des tribunaux, des écoles, des camps, des maisons de commerce et des dotations.
 - 22/12/2026 · Pendant ses études, chaque élève reçoit la moitié du salaire du palier précédent : celui d’un N au lycée, d’un Q à l’établissement spécialisé, d’un T à l’étranger.

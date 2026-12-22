@@ -281,7 +281,7 @@ const PROJECTS = {
     cat: 'production',
     name: 'Laiterie',
     ministry: 'industry',
-    description: 'Fait du beurre et du fromage avec le lait des ranchs à portée : 8 litres pour 1 kg, 5 000 litres par équipe et par mois. Le lait se perd en une semaine ; le beurre et le fromage se gardent, se vendent aux ménages et s’exportent.',
+    description: 'Fait des produits laitiers avec le lait des ranchs à portée : 8 litres pour 1 kg, 5 000 litres par équipe et par mois. Le lait se perd en une semaine ; les produits laitiers se gardent, se vendent aux ménages et s’exportent.',
     site: 'land', repeatable: true,
     materials: { sawnWood: 8, bricks: 6, tools: 4 },
     labor: { N: { monthMen: 5, max: 3 }, Q: { monthMen: 2, max: 1 } },

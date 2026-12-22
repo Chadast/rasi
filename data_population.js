@@ -18,7 +18,7 @@ const HOUSEHOLDS = {
   meatShare: 0.05,                // lot R5 : 5 % du poids de la nourriture en viande (achetée d'abord, même plus chère ; ce qui manque se mange en vivres)
   milkShare: 0.08,                // … et 10 % du besoin en lait et en laitages, comptés à leur valeur nourrissante : 8 % en lait frais (1 litre = 0,2 kg de vivres)…
   milkFoodKgPerLitre: 0.2,
-  dairyShare: 0.02,               // … et 2 % en beurre et fromage (22 décembre 2026) : 1 kg vaut les 8 litres de lait qu'il contient, soit 1,6 kg de vivres
+  dairyShare: 0.02,               // … et 2 % en produits laitiers (22 décembre 2026) : 1 kg vaut les 8 litres de lait qu'il contient, soit 1,6 kg de vivres
   dairyFoodKgPerKg: 1.6,
   oilShare: 0.04,                 // l'huile de palme rouge est une huile alimentaire : 4 % du poids de la nourriture
   independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
