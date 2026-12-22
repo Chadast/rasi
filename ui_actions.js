@@ -191,7 +191,7 @@ function onAction(btn, ev) {
     case 'para-close': paraClose(); return;
     case 'para-nav': paraNav(Number(btn.dataset.dir)); return;
     case 'para-tab': ui.paraTab = btn.dataset.tab; ui.paraKey = null; ui.paraIdx = 0; return render();
-    case 'para-choose': case 'para-order': case 'para-later': case 'para-file': paraAction(btn); break;
+    case 'para-choose': case 'para-order': case 'para-later': case 'para-file': case 'para-counter': case 'para-reread': paraAction(btn); break;
     case 'para-read': parapheurRead(btn.dataset.key); break; // lot BV4-5 : « Lu » classe une note ou une échéance du Mandat
     case 'conc-decide': { // lot BV4-5 : les concessions du mois, une à une ou toutes d'un coup
       const ids = btn.dataset.id === 'all' ? concessionsDue().map(d => d.id) : [id], r = parapheurDecideConcessions(ids, btn.dataset.choice);

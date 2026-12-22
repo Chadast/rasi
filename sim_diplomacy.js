@@ -746,6 +746,7 @@ function answerCounter(o) {
     entry.answer = 'accepte'; entry.verdict = 'accept';
     o.history.push(`Tour ${o.round} : ${name} accepte.`);
     addLog(`Négociation avec ${name} : ${name} accepte notre proposition.`);
+    pushEvent('nego:' + o.id, 2, `${name} a accepté nos conditions : ${askText(o, ask)}.`, goTo('foreign', 'Offres'));
     const err = acceptOffer(o.id);
     if (err) { entry.answer += ` ; signature impossible : ${err}`; addLog(`Négociation avec ${name} : signature impossible (${err}).`); }
     return;
@@ -777,8 +778,8 @@ function counterFormHtml(o) {
     + (o.history && o.history.length ? `<small>${o.history.join(' ')}</small>` : '') + '</td></tr>';
 }
 // Lire le formulaire : les valeurs saisies, aux unités de l'offre
-function readCounterForm(o) {
-  const v = k => { const el = document.querySelector(`[data-cf="${k}"]`); return el ? el.value : null; };
+function readCounterForm(o, root = document) { // root : le parapheur, ou la page des offres
+  const v = k => { const el = root.querySelector(`[data-cf="${k}"]`); return el ? el.value : null; };
   const n = k => Number(String(v(k)).replace(',', '.'));
   if (o.kind === 'buyer') return { price: n('price'), monthly: Math.round(n('monthly')), months: Math.round(n('months')), notice: Math.round(n('notice')) };
   if (o.kind === 'supplier') return { factor: n('factor') / 100, monthly: Math.max(1, Math.round(n('monthly'))), months: Math.round(n('months')) };

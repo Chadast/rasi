@@ -501,6 +501,75 @@ function affWorksOptions() {
   }
   return out.filter(Boolean);
 }
+// ---------- Les rapports de fonctionnement : en septembre, avant le budget ; le correctif en janvier ----------
+// Un rapport par ministère (avec ses portefeuilles), étalés sur septembre : ce qui était prévu au programme de l'année, ce qui est fait après
+// huit à neuf mois, et ce que donnerait le 31 décembre si rien ne change (la pente suivie depuis la validation du programme, prolongée).
+// Pas de rapport une année sans programme. Le 20 janvier, le Cabinet corrige : l'annoncé face au réel, ministère par ministère.
+const AFF_REP = { month: 8, spread: 27, fixDay: 20, rows: 5, keep: 24 };
+const yearDay = (y, m = 0, d = 1) => Math.round((Date.UTC(y, m, d) - Date.UTC(START.year, 0, 1)) / 86400000);
+const affRound = v => !Number.isFinite(v) ? v : Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
+const reportDesks = P => planDesks().filter(d => { const ms = portfoliosOf(d); return P.objectives.some(o => ms.includes(o.ministry)) || ms.some(m => ((P.budget || {}).by || {})[m]); });
+function affReportsDay() {
+  const A = affState(), d = gameDate(), y = d.getUTCFullYear(), dom = d.getUTCDate();
+  A.reports = A.reports || [];
+  if (d.getUTCMonth() === AFF_REP.month) {
+    const P = planOf(y); if (!P || !P.launched || !P.exec) return;
+    const D = reportDesks(P);
+    D.forEach((desk, i) => { if (dom >= 1 + Math.floor(i * AFF_REP.spread / D.length) && !A.reports.some(r => r.year === y && r.desk === desk)) A.reports.push(affReport(desk, P)); });
+    while (A.reports.length > AFF_REP.keep) A.reports.shift();
+  }
+  if (d.getUTCMonth() === 0 && dom === AFF_REP.fixDay) affCorrectif(y - 1);
+}
+function affReport(desk, P) {
+  const ms = portfoliosOf(desk), X = P.exec, end = yearDay(P.year, 11, 31), el = state.day - yearDay(P.year), left = end - state.day, B = (P.budget || {}).by || {}, sum = f => ms.reduce((t, m) => t + (f(m) || 0), 0);
+  const opx = sum(m => X.opex[m]), cap = state.projects.filter(p => !selfBuilt(p) && ms.includes(p.ministry)).reduce((t, p) => t + (p.id in X.base ? (p.spent || 0) - X.base[p.id] : p.id >= X.maxId ? p.spent || 0 : 0), 0);
+  const money = [['Fonctionnement', sum(m => (B[m] || {}).opex), opx, opx + sum(m => opexRunning(m)) * left / 30.44], ['Chantiers', sum(m => (B[m] || {}).capex), cap, el > 0 ? cap * (el + left) / el : cap]].filter(r => r[1] >= 1 || r[2] >= 1).map(r => ({ l: r[0], a: r[1] >= 1 ? fmt(Math.round(r[1])) : 'rien', b: fmt(Math.round(r[2])), c: fmt(Math.round(r[3])) }));
+  const goals = P.objectives.map((o, i) => ({ o, i })).filter(x => ms.includes(x.o.ministry)).map(({ o, i }) => {
+    const v = objValue(o), S = objDef(o), now = !!objMet(o, v);
+    const say = x => S.unit === 'good' ? qtyLabel(o.arg, x) : objFmt(o, x); // le nom du bien est déjà dans le titre
+    let c, st;
+    if (S.sense === 'done') {
+      const ps = (o.steps || []).map(s => projectById(s.projectId)).filter(Boolean), eta = ps.length && ps.every(p => p.eta) ? Math.max(...ps.map(p => p.eta)) : null;
+      st = now ? 'tenu' : eta && eta <= end ? 'en voie' : 'manqué'; c = now ? 'fait' : eta && eta <= end ? 'fait' : 'pas fini';
+    } else {
+      const gone = state.day - (P.validatedDay ?? yearDay(P.year)), u = S.unit;
+      let w = Number.isFinite(v) && Number.isFinite(o.base) && gone > 0 ? v + (v - o.base) / gone * left : v;
+      if (u === '%' || u === 'points') w = clamp(w, 0, 100); else if (u !== 'money') w = Math.max(0, w);
+      const then = !!objMet(o, w); st = then ? now ? 'tenu' : 'en voie' : now ? 'menacé' : 'manqué'; c = say(affRound(w));
+    }
+    return { i, l: objTitle(o), a: S.sense === 'done' ? 'achevé' : `${S.sense === 'max' ? '≤' : '≥'} ${say(o.target)}`, b: say(affRound(v)), c, st, why: st === 'manqué' ? objMissReason(o, false).replace(/^(?!«)/, objTitle(o).toLowerCase() + ' : ') : '' };
+  });
+  const prog = P.order.map(projectById).filter(p => p && ms.includes(p.ministry)), done = prog.filter(p => p.status === 'done'), ok = goals.filter(g => g.st === 'tenu' || g.st === 'en voie').length;
+  const mood = !goals.length ? 'mid' : ok / goals.length >= 0.7 ? 'good' : ok / goals.length >= 0.35 ? 'mid' : 'bad';
+  return { desk, year: P.year, day: state.day, money, goals, ok, prog: prog.length, done: done.map(p => p.name), wait: prog.filter(p => p.status === 'queued').length, stop: prog.filter(p => p.status === 'active' && !p.working).length, mood, pick: [affPick('rep:' + mood, 3), affPick('repdo', 3), affPick('repbrake', 3), affPick('repend', 3)], read: 0 };
+}
+const AFF_REP_T = {
+  good: ['l’année se passe comme prévu, ou presque.', 'je peux vous rendre de bons comptes.', 'mes services ont tenu l’essentiel de ce que nous avions promis.'],
+  mid: ['l’année est inégale : une partie de nos engagements avance, l’autre traîne.', 'je vous dois un tableau honnête, avec ses blancs.', 'nous avons fait la moitié du chemin, et il ne reste qu’un tiers de l’année.'],
+  bad: ['l’année n’est pas bonne, et il vaut mieux le lire ici qu’au 31 décembre.', 'je ne vais pas maquiller ce rapport : nous sommes loin du programme.', 'nous avions trop promis, ou trop peu reçu. Sans doute les deux.'],
+  brake: ['Ce qui nous a retenus : {w}.', 'Le retard a une adresse : {w}.', 'Nous avons buté là-dessus : {w}.'],
+};
+function affReportText(r) {
+  const n = fmt, L = r.done, G = r.goals, miss = G.filter(g => g.st === 'manqué'), risk = G.filter(g => g.st === 'menacé'), months = Math.max(1, Math.round((r.day - yearDay(r.year)) / 30.44));
+  const names = L.slice(0, 3).map(x => `« ${x} »`).join(', ') + (L.length > 3 ? ` et ${n(L.length - 3)} autre${L.length > 4 ? 's' : ''}` : '');
+  const did = !r.prog ? 'Nous n’avions pas de chantier au programme : notre travail a été celui des bureaux et du terrain.' : r.prog === 1 ? L.length ? `Notre chantier du programme est livré : ${names}.` : 'Notre seul chantier du programme n’est pas fini.' : !L.length ? [`En ${n(months)} mois, aucun de nos ${n(r.prog)} chantiers du programme n’est fini.`, `Nous avions ${n(r.prog)} chantier${r.prog > 1 ? 's' : ''} au programme ; aucun n’est achevé à ce jour.`, `Sur ${n(r.prog)} chantier${r.prog > 1 ? 's' : ''} prévu${r.prog > 1 ? 's' : ''}, pas un n’est livré.`][r.pick[1]] : [`En ${n(months)} mois, nous avons fini ${n(L.length)} chantier${L.length > 1 ? 's' : ''} sur ${n(r.prog)} : ${names}.`, `${n(L.length)} des ${n(r.prog)} chantiers du programme ${L.length > 1 ? 'sont livrés' : 'est livré'} : ${names}.`, `Ce qui est debout aujourd’hui : ${names}. Le programme en comptait ${n(r.prog)}.`][r.pick[1]];
+  const rest = r.prog === 1 && !L.length ? r.wait ? 'Il attend encore son tour dans la file.' : r.stop ? 'Il est ouvert, mais arrêté.' : '' : r.wait || r.stop ? `${r.wait ? `${n(r.wait)} attend${r.wait > 1 ? 'ent' : ''} encore ${r.wait > 1 ? 'leur' : 'son'} tour dans la file` : ''}${r.wait && r.stop ? ', ' : ''}${r.stop ? `${n(r.stop)} ${r.stop > 1 ? 'sont ouverts mais arrêtés' : 'est ouvert mais arrêté'}` : ''}.` : '';
+  const why = [...new Set(miss.map(g => g.why).filter(Boolean).flatMap(w => w.split(' ; ')))].slice(0, 2).join(' ; ');
+  const brake = why ? affFill(AFF_REP_T.brake[r.pick[2]], { w: why }) : 'Rien de grave ne nous a arrêtés cette année.';
+  const end = !G.length ? 'Nous n’avions pas d’objectif chiffré cette année.' : `Si rien ne change, nous ${r.ok ? `tiendrons ${n(r.ok)} engagement${r.ok > 1 ? 's' : ''}` : 'ne tiendrons aucun engagement'} sur ${n(G.length)}.${miss.length ? ` ${miss.length > 1 ? 'Seraient manqués' : 'Serait manqué'} : ${miss.slice(0, 3).map(g => g.l.charAt(0).toLowerCase() + g.l.slice(1)).join(', ')}${miss.length > 3 ? ` et ${n(miss.length - 3)} autre${miss.length > 4 ? 's' : ''}` : ''}.` : ''}${risk.length ? ` À surveiller, car tenu aujourd’hui mais en recul : ${risk.slice(0, 2).map(g => g.l.charAt(0).toLowerCase() + g.l.slice(1)).join(', ')}.` : ''}`;
+  return { open: AFF_REP_T[r.mood][r.pick[0]], did, rest, brake, end };
+}
+// Le correctif : ce que les ministères annonçaient en septembre, face au bilan du 31 décembre
+function affCorrectif(year) {
+  const A = affState(), F = ((state.yearReports || {}).plans || []).find(x => x.year === year), R = (A.reports || []).filter(r => r.year === year);
+  if (!F || !R.length) return;
+  const rows = R.map(r => {
+    const G = r.goals.filter(g => F.objectives[g.i]), met = G.filter(g => F.objectives[g.i].met), said = g => g.st === 'tenu' || g.st === 'en voie';
+    return { desk: r.desk, n: G.length, said: G.filter(said).length, real: met.length, lost: G.filter(g => said(g) && !F.objectives[g.i].met).map(g => g.l), won: G.filter(g => !said(g) && F.objectives[g.i].met).map(g => g.l) };
+  }).filter(x => x.n);
+  for (const r of R) r.read = r.read || state.day + 1; // jamais ouverts : ils restent au Cabinet, le correctif les remplace
+  if (rows.length) { A.correctif = { year, day: state.day, rows }; delete parapheurState().seen['aff:correctif']; }
+}
 // Les dossiers que les affaires et le point des chantiers portent déjà : ils ne font plus une pièce à part
 const affHides = d => d.type === 'planOverrun' || d.type === 'planBlocked' || Object.values(AFFAIRS).some(K => (K.absorbs || []).includes(d.type));
 // Partie antérieure (SAVE_VERSION 79) : les camps en attente restent, les affaires se relèvent tout de suite

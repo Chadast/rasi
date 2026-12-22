@@ -22,7 +22,7 @@ const PF_SORTS = {
   conseil: { band: 'Conseil local', leg: 'conseil', color: '#7a4a2e' }, tutelle: { band: 'Mandat de la tutelle', leg: 'tutelle', color: '#2f7a74' },
 };
 const PF_CODES = { finance: 'Fi', works: 'TP', economy: 'Éc', holdings: 'VÉ', council: 'CL', industry: 'In', mines: 'Mi', agriculture: 'Ag', research: 'Re', commerce: 'Co', transport: 'Tr', interior: 'It', health: 'Sa', defense: 'Dé', foreign: 'RE', governor: 'Ca' };
-const pfSortOf = p => p.sort || { works: 'mensuel', brief: 'mensuel', notes: 'fonct', mandate: 'tutelle', council: 'conseil', offer: 'diplo' }[p.kind] || (['country', 'renewal'].includes(p.genre) ? 'diplo' : p.genre === 'defense' ? 'urgent' : 'courant');
+const pfSortOf = p => p.sort || { works: 'mensuel', brief: 'mensuel', notes: 'fonct', report: 'fonct', correctif: 'fonct', mandate: 'tutelle', council: 'conseil', offer: 'diplo' }[p.kind] || (['country', 'renewal'].includes(p.genre) ? 'diplo' : p.genre === 'defense' ? 'urgent' : 'courant');
 const pfButton = (action, label, attrs = '', main = false) => button(action, label, `${attrs} class="${main ? 'pf-main' : 'pf-btn'}"`);
 const pfSec = (title, html) => html ? `<section><h5>${title}</h5>${html}</section>` : '';
 const pfRows = rows => rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl>` : '';
@@ -71,7 +71,6 @@ function pfDecisions(p) {
       + pfChoice('Accorder une part', 'le reste devra se trouver dans le pays', '', `<span class="pf-pct"><input type="text" inputmode="numeric" class="small" value="50" data-lic-pct="${l.id}" aria-label="Part accordée, en %"> % ${button('license', 'Accorder', `data-id="${l.id}" data-pct="" class="pf-btn"`)}</span>`)
       + pfChoice('Refuser', '', p.refusal, button('license', 'Refuser', `data-id="${l.id}" data-share="0" class="pf-btn"`));
   }
-  if (p.kind === 'offer') return pfChoice('Accepter', 'tel quel', p.proposal.split('. ')[0] + '.', pfButton('accept-offer', 'Accepter', id, true)) + pfChoice('Négocier', 'réponse sous une à deux semaines', 'Demander un autre prix, un autre volume ou une autre durée.', goBtn('Négocier', 'foreign', 'Offres').replace('<button', '<button')) + pfChoice('Écarter', '', p.refusal, pfButton('reject-offer', 'Écarter', id));
   if (p.kind === 'council') {
     const act = (label, what, main) => pfButton('council-paper', label, `${id} data-do="${what}"`, main), t = p.src.type, S = p.src.seat && COUNCIL_SEATS[p.src.seat];
     if (t === 'lettre') return pfChoice('Lui répondre', 'sans coût', `Le siège ${S.of} saura que vous l’avez lu.`, act('Répondre', 'reponse', true)) + pfChoice('Aller plus loin', 'une démarche sur trois', 'Une audience, un point cédé ou une promesse, à la page Session.', goBtn('Ouvrir', 'council', undefined, undefined, 'Session'));
@@ -96,10 +95,76 @@ const PF_STANCE = { pour: 'pour', contre: 'contre', 'réservé': 'réservé' };
 const pfAvis = p => pfRows((p.stakes || []).filter(s => s.who !== bureauName(p.ministry)).slice(0, 5).map(s => [s.who, `<b class="${(PARA_STANCE[s.stance] || ['', ''])[1]}">${PF_STANCE[s.stance] || ''}</b> : ${esc(s.line.charAt(0).toLowerCase() + s.line.slice(1))}`]));
 const pfSign = (m, bye = '') => { const L = ministerOf(m) || ministerOf(deskOf(m)); return L ? `<footer>${bye ? `« ${esc(bye)} »<br>` : ''}${esc(L.name)}, ${m === 'governor' ? 'chef de cabinet' : 'ministre ' + duMinistere(ministerOf(m) ? m : deskOf(m))}</footer>` : ''; };
 const pfWho = (p, w) => `${p.ministry === 'governor' ? (p.kind === 'council' ? 'Conseil local' : 'Cabinet') : bureauName(p.ministry)}${w ? `, avec ${bureauName(w)}` : ''} · ${shortDate(p.day)}`;
+// ---------- L'offre d'un pays : leurs conditions, les nôtres, dans la pièce (le moteur de négociation des Relations extérieures) ----------
+// o : l'offre (rapportée par une mission, ou portée par une délégation : dos est alors son dossier)
+function pfOffer(p) {
+  const dos = p.kind === 'dossier' ? p.d : null, o = dos ? dos.data.offer : p.src, t = offerTerms(o), name = MARKETS[o.country].name, G = o.good && GOODS[o.good], K = o.known || {};
+  const inp = (k, v, step = 1, u = '') => `<input type="number" step="${step}" value="${v}" data-cf="${k}">${u ? ` <small>${u}</small>` : ''}`, r1 = v => Math.round(v * 10) / 10;
+  const rows = o.kind === 'buyer' ? [['Prix', fmt(Math.round(t.price)), inp('price', Math.round(t.price))], ['Volume', cargo(o.good, Math.round(t.monthly)), inp('monthly', Math.round(t.monthly), 1, G.unit + ' par mois')], ['Durée', `${fmt(t.months)} mois`, inp('months', t.months, 6, 'mois')], ['Préavis', `${fmt(t.notice)} mois`, inp('notice', t.notice, 1, 'mois')]]
+    : o.kind === 'supplier' ? [['Prix', `${fmt(Math.round(t.factor * 100))} % du prix mondial`, inp('factor', Math.round(t.factor * 100), 1, '%')], ['Volume', cargo(o.good, Math.round(t.monthly || 1)), inp('monthly', Math.round(t.monthly || 1), 1, G.unit + ' par mois')], ['Durée', `${fmt(t.months)} mois`, inp('months', t.months, 6, 'mois')]]
+    : o.kind === 'loan' ? [['Montant', fmt(t.amount), inp('amount', t.amount, 500)], ['Taux', `${fmt(r1(t.rate * 100))} %`, inp('rate', r1(t.rate * 100), 0.1, '% par an')], ['Durée', `${fmt(t.years)} ans`, inp('years', t.years, 1, 'ans')], ['Garantie', esc(guaranteeText(o.guarantee)), `<select data-cf="guarantee">${[['customs', 'part de la douane'], ['export', 'exportation à prix réduit'], ['inKind', 'remboursement en nature']].filter(([k]) => k === 'customs' || Object.keys(MARKETS[o.country].buys).length).map(([k, l]) => `<option value="${k}" ${k === t.guarantee ? 'selected' : ''}>${l}</option>`).join('')}</select>${Object.keys(MARKETS[o.country].buys).length ? ` <select data-cf="good" title="Le bien de la garantie">${Object.keys(MARKETS[o.country].buys).map(g => `<option value="${g}" ${g === t.good ? 'selected' : ''}>${GOODS[g].name.toLowerCase()}</option>`).join('')}</select>` : ''}`]]
+    : o.kind === 'transit' ? [['Droit', `${fmt(r1(t.fee * 100))} %`, inp('fee', r1(t.fee * 100), 0.5, '%')], ['Durée', `${fmt(t.years)} ans`, inp('years', t.years, 1, 'ans')], ['Plafond', t.cap ? `${fmt(t.cap)} t par mois` : 'aucun', inp('cap', t.cap || 0, 10, 't par mois, 0 : sans')]]
+    : [['Durée', `${fmt(t.years)} ans`, inp('years', t.years, 1, 'ans')]];
+  const open = !o.locked && !o.pending, round = (o.round || 0) + 1;
+  // Ce que l'offre pèse, et ce que nous en pensons
+  const weigh = [], think = [];
+  if (o.kind === 'buyer') {
+    const n = contractNeeds(o.good, t.monthly), usual = exportPrice(o.good, o.country), tons = t.monthly * G.tons, quay = nominalQuay() * WEEKS_PER_MONTH;
+    weigh.push(['Production', n.cover >= 1 ? `nous en sortons ${affQ(o.good, n.prod)} par mois : le contrat est couvert` : n.prod < 0.5 ? 'nous n’en produisons presque rien aujourd’hui' : `nous n’en sortons que ${affQ(o.good, n.prod)} par mois`]);
+    if (n.cover < 1 && n.workers) weigh.push(['Travail', `environ ${fmtP(n.workers)} ouvriers pour le servir`]);
+    weigh.push(['Port', quay > 0 ? `${fmt(Math.round(tons))} t par mois, ${fmt(Math.round(tons / quay * 100))} % de nos quais` : 'aucun quai pour charger']);
+    think.push(t.price < usual * 0.95 ? `Le prix est bas : ce pays paie d’ordinaire ce bien autour de ${fmt(Math.round(usual))}.` : t.price > usual * 1.05 ? `Le prix est bon : d’ordinaire, ce pays paie autour de ${fmt(Math.round(usual))}.` : 'Le prix est celui que ce pays paie d’ordinaire.');
+    if (n.cover < 0.8) think.push(`Un mois mal livré coûte une pénalité : demandez moins de volume, ou un préavis plus long, jusqu’à ${fmt(NEGOTIATION.noticeMonths[1])} mois.`);
+  } else if (o.kind === 'supplier') {
+    const land = (G.importPrice * t.factor + ROUTES[o.country].freightPerTon * G.tons) * (1 + customsGood(o.good)), mk = marketPrice(o.good), b = goodMonth(o.good);
+    weigh.push(['Rendu à Rasi', `${fmt(Math.round(land))} l’unité, contre ${fmt(Math.round(mk))} sur notre marché`]); weigh.push(['Besoin', `le pays en consomme ${affQ(o.good, Math.max(b.use, b.imp))} par mois`]);
+    think.push(land < mk * 0.98 ? 'C’est moins cher que ce que nous payons aujourd’hui.' : 'Ce n’est pas moins cher que notre marché : l’intérêt serait la régularité.');
+  } else if (o.kind === 'loan') {
+    const y = gdpYear(); weigh.push(['Mensualité', `${fmt(Math.round(loanMonthly(t.amount, t.rate, t.years)))} pendant ${fmt(t.years * 12)} mois`]); weigh.push(['À la fin', `${fmt(Math.round(loanMonthly(t.amount, t.rate, t.years) * t.years * 12))} rendus en tout`]);
+    if (y > 0) weigh.push(['Dette', `${fmt(Math.round(publicDebt() / y * 100))} % du PIB aujourd’hui, ${fmt(Math.round((publicDebt() + t.amount) / y * 100))} % après`]);
+    think.push(monthlyBalance() < 0 ? 'Nos comptes sont déjà en déficit : cet argent achète du temps, pas une solution.' : 'Nos comptes peuvent porter cette mensualité.');
+  } else weigh.push(['Durée', `${fmt(t.years)} ans`]);
+  const learnt = [K.maxPrice && `ne paiera pas plus de ${fmt(Math.round(K.maxPrice))}`, K.minFactor && `ne descendra pas sous ${fmt(Math.round(K.minFactor * 100))} % du prix mondial`, K.maxVol && `s’arrête à ${affQ(o.good, K.maxVol)} par mois`, K.minRate && `ne prêtera pas sous ${fmt(r1(K.minRate * 100))} %`, K.maxAmount && `ne prêtera pas plus de ${fmt(Math.round(K.maxAmount))}`, K.minFee && `veut au moins ${fmt(r1(K.minFee * 100))} %`].filter(Boolean);
+  if (learnt.length) think.push(`Nous savons maintenant que ${name} ${learnt.join(', et ')}.`);
+  else if (open) think.push((state.relations[o.country] ?? 50) >= 60 ? 'La relation est bonne : il y a de la marge pour demander mieux.' : (state.relations[o.country] ?? 50) < 40 ? 'La relation est froide : demandez peu, il refusera vite.' : 'Demandez un peu mieux, sans excès : au-delà d’un cinquième d’écart, il refuse.');
+  const log = (o.log || []).filter(x => x.answer).map(x => [`Tour ${fmt(x.round)}`, `nous : ${esc(x.ask)}<br>${esc(name)} : ${x.verdict === 'refuse' ? '<b class="st-contre">refuse</b>' : esc(x.answer)}`]);
+  const total = o.kind === 'buyer' ? [['Recette par mois', `<span data-nego="month">${fmt(Math.round(t.price * t.monthly))}</span>`], ['Sur la durée', `<span data-nego="all">${fmt(Math.round(t.price * t.monthly * t.months))}</span>`]] : o.kind === 'loan' ? [['Mensualité', `<span data-nego="loan">${fmt(Math.round(loanMonthly(t.amount, t.rate, t.years)))}</span>`]] : [];
+  const a = `data-id="${o.id}"${dos ? ` data-dos="${dos.id}"` : ''}`, acc = dos ? pfButton('dossier-accept', 'Accepter', `data-id="${dos.id}"`, o.locked) : pfButton('accept-offer', 'Accepter', `data-id="${o.id}"`), rej = dos ? pfButton('dossier-refuse', 'Écarter', `data-id="${dos.id}"`) : pfButton('reject-offer', 'Écarter', `data-id="${o.id}"`);
+  return { band: o.round ? `Réponse de ${name}` : o.renewal ? 'Renouvellement' : 'Offre d’un pays', title: { buyer: `${name} veut acheter : ${G ? G.name.toLowerCase() : ''}`, supplier: `${name} veut vendre : ${G ? G.name.toLowerCase() : ''}`, loan: `${name} propose un prêt`, agreement: `${name} propose un accord`, transit: `${name} ouvre ses routes` }[o.kind], date: o.expiresDay >= state.day ? `valable jusqu’au ${shortDate(o.expiresDay)}` : `attend depuis le ${shortDate(p.day)}`,
+    secs: pfSec('L’offre', `<p>${esc(`Monsieur le Gouverneur, ${dos ? `une délégation de ${name} attend à la résidence` : `notre envoyé rapporte une proposition de ${name}`} : ${offerText(o)}.`)}</p>`) + pfSec('Ce qu’elle pèse', pfRows(weigh.map(([x, y]) => [x, esc(y)]))) + (log.length ? pfSec('Le fil de la négociation', pfRows(log)) : '') + pfSec('Notre avis', think.map(x => `<p>${esc(x)}</p>`).join('')),
+    head: open ? 'Nos conditions' : 'Leurs conditions', choices: `<table class="pf-nego"><tr><th></th><th>Leur offre</th>${open ? '<th>Notre demande</th>' : ''}</tr>${rows.map(([l, x, y]) => `<tr><td>${l}</td><td>${x}</td>${open ? `<td>${y}</td>` : ''}</tr>`).join('')}</table>${o.locked ? `<p class="pf-none">${esc(name)} ne discute plus : c’est à prendre ou à laisser.</p>` : ''}`,
+    rows: [...total, ['Relation', `${fmt(Math.round(state.relations[o.country] ?? DIPLOMACY.relationStart))} sur 100`], ...(open ? [['Tour', `${fmt(round)} sur ${fmt(NEGOTIATION.rounds)}, réponse sous une à deux semaines`]] : [])],
+    foot: `<span></span>${rej}${acc}${open ? button('para-counter', 'Envoyer nos conditions', `${a} class="pf-main"`) : ''}` };
+}
+// ---------- Le rapport de fonctionnement et son correctif ----------
+const PF_ST = { tenu: ['tenu', 'st-pour'], 'en voie': ['en bonne voie', 'st-pour'], 'menacé': ['en recul', 'st-reserve'], 'manqué': ['manqué', 'st-contre'] };
+function pfReport(p) {
+  const r = p.r, T = affReportText(r), G = r.goals.slice().sort((a, b) => Object.keys(PF_ST).indexOf(b.st) - Object.keys(PF_ST).indexOf(a.st)).slice(0, AFF_REP.rows + (r.money.length < 2 ? 1 : 0)), n = k => r.goals.filter(g => k.includes(g.st)).length;
+  const row3 = (l, a, b, c, st) => `<tr><td>${esc(l)}</td><td>${esc(a)}</td><td>${esc(b)}</td><td>${st ? `<b class="${PF_ST[st][1]}">${esc(c)}</b>` : esc(c)}</td></tr>`;
+  return { title: `${r.desk === 'governor' ? 'Le Cabinet' : `Le ministère ${duMinistere(r.desk)}`} rend compte`, date: `janvier – ${dateOf(r.day).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`, sign: pfSign(r.desk),
+    secs: pfSec('Ce que nous avons fait', `<p>Monsieur le Gouverneur, ${esc(T.open)}</p><p>${esc(T.did)}${T.rest ? ' ' + esc(T.rest) : ''}</p>`) + pfSec('Ce qui nous a freinés', `<p>${esc(T.brake)}</p>`) + pfSec('Si rien ne change', `<p>${esc(T.end)}</p>`),
+    head: 'Prévu, fait, et au 31 décembre', choices: `<table class="pf-nego pf-rep"><tr><th></th><th>Prévu</th><th>À ce jour</th><th>Si rien ne change</th></tr>${r.money.map(x => row3(x.l, x.a, x.b, x.c)).join('')}${G.map(g => row3(g.l, g.a, g.b, g.c, g.st)).join('')}</table>`,
+    sumTitle: 'L’année en bref', big: '', rows: null, nums: r.goals.length ? [[n(['tenu']), 'tenus'], [n(['en voie']), 'en bonne voie'], [n(['menacé', 'manqué']), 'en danger ou manqués']] : [[r.prog, 'chantiers prévus'], [r.done.length, 'finis'], [r.wait, 'en file']],
+    foot: `${goBtn(r.desk === 'governor' ? 'Voir le Cabinet' : 'Voir le ministère', r.desk)}<span></span>${pfButton('para-read', 'Lu', `data-key="${esc(p.key)}"`, true)}` };
+}
+function pfCorrectifHtml(p) {
+  const C = p.cor, said = C.rows.reduce((t, x) => t + x.said, 0), real = C.rows.reduce((t, x) => t + x.real, 0), n = C.rows.reduce((t, x) => t + x.n, 0), low = s => s.charAt(0).toLowerCase() + s.slice(1), eng = k => k ? `${fmt(k)} engagement${k > 1 ? 's' : ''} tenu${k > 1 ? 's' : ''}` : 'aucun engagement tenu';
+  const verdict = real < said ? `En septembre, les ministères annonçaient ${eng(said)} sur ${fmt(n)}. L’année s’est finie sur ${fmt(real)}.` : real > said ? `L’année a fini mieux qu’annoncé : ${eng(real)} sur ${fmt(n)}, contre ${fmt(said)} attendus en septembre.` : `Les ministères avaient vu juste : ${eng(real)} sur ${fmt(n)}, comme annoncé en septembre.`;
+  return `<div class="pf wide" style="--c:${PF_SORTS.fonct.color}"><article class="pf-letter"><header><span>Correctif</span><b>année ${C.year}</b></header><div class="pf-in pf-scroll"><div class="pf-title"><span class="pf-stamp">Ca</span><div><h3>Ce que les rapports de septembre annonçaient, et ce qui est arrivé</h3><small>Cabinet · ${shortDate(p.day)}</small></div></div><section><p>Monsieur le Gouverneur, ${esc(low(verdict))}</p></section>`
+    + `<table class="pf-nego pf-cor"><tr><th>Ministère</th><th>Annoncé en septembre</th><th>Au 31 décembre</th><th>Ce qui a changé</th></tr>${C.rows.map(x => `<tr><td>${x.desk === 'governor' ? 'Cabinet' : esc(bureauName(x.desk))}</td><td>${fmt(x.said)} sur ${fmt(x.n)}</td><td><b class="${x.real < x.said ? 'st-contre' : 'st-pour'}">${fmt(x.real)} sur ${fmt(x.n)}</b></td><td>${[x.lost.length ? `manqué : ${esc(x.lost.slice(0, 2).map(low).join(', '))}` : '', x.won.length ? `rattrapé : ${esc(x.won.slice(0, 2).map(low).join(', '))}` : ''].filter(Boolean).join(' ; ') || 'rien'}</td></tr>`).join('')}</table>${pfSign('governor')}</div><div class="pf-foot"><span></span>${pfButton('para-read', 'Lu', 'data-key="aff:correctif"', true)}</div></article></div>`;
+}
+// Cabinet : les rapports de fonctionnement gardés, à relire
+function functioningReportsHtml() {
+  const R = (affState().reports || []).slice().reverse();
+  return '<h3>Rapports de fonctionnement</h3>' + (R.length ? `<table class="grid"><tr><th>Année</th><th>Ministère</th><th>Remis le</th><th>Engagements tenus, si rien ne change</th><th></th></tr>${R.slice(0, 16).map(r => `<tr><td>${r.year}</td><td>${r.desk === 'governor' ? 'Cabinet' : esc(bureauName(r.desk))}</td><td>${shortDate(r.day)}</td><td>${r.goals.length ? `${fmt(r.ok)} sur ${fmt(r.goals.length)}` : '—'}</td><td>${button('para-reread', 'Relire', `data-key="rep:${r.year}:${r.desk}" class="small"`)}</td></tr>`).join('')}</table>` : note('Chaque ministère rend son rapport en septembre, avant le budget : ce qui était prévu, ce qui est fait, et où finira l’année si rien ne change.'));
+}
 // La page d'une pièce : la lettre à gauche ; à droite ce qu'on peut faire, puis les totaux et les boutons
 function pfPageHtml(p) {
   const sort = pfSortOf(p), S = PF_SORTS[sort], page = (o) => `<div class="pf pf-${sort}" style="--c:${S.color}"><article class="pf-letter"><header><span>${o.band || S.band}</span><b>${esc(o.date || '')}</b></header><div class="pf-in pf-scroll"><div class="pf-title"><span class="pf-stamp">${PF_CODES[p.kind === 'council' ? 'council' : p.ministry] || '—'}</span><div><h3>${esc(o.title || p.subject)}</h3><small>${esc(o.by || pfWho(p, o.with))}</small></div></div>${o.big || ''}${o.secs}${o.sign || ''}</div></article>`
-    + `<div class="pf-side"><section class="pf-do"><h4>${o.head}</h4><div class="pf-scroll">${o.choices}</div></section><section class="pf-sum"><h4>${o.sumTitle || 'Totaux'}</h4>${o.rows && o.rows.length ? `<dl class="pf-tot">${o.rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}<div class="pf-foot">${o.foot}</div></section></div></div>`;
+    + `<div class="pf-side"><section class="pf-do"><h4>${o.head}</h4><div class="pf-scroll">${o.choices}</div></section><section class="pf-sum"><h4>${o.sumTitle || 'Totaux'}</h4>${o.rows && o.rows.length ? `<dl class="pf-tot">${o.rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}${o.nums ? `<div class="pf-big pf-nums">${o.nums.map(([v, l]) => `<div><b>${fmt(v)}</b><small>${l}</small></div>`).join('')}</div>` : ''}<div class="pf-foot">${o.foot}</div></section></div></div>`;
+  if (p.kind === 'offer' || (p.kind === 'dossier' && p.d.type === 'visit' && p.d.data.offer)) return page({ ...pfOffer(p), sign: pfSign('foreign') });
+  if (p.kind === 'report') return page(pfReport(p));
+  if (p.kind === 'correctif') return pfCorrectifHtml(p);
   if (p.kind === 'aff') {
     const A = p.aff, T = pfTotals(p.key, A.options), k = `data-key="${esc(p.id)}"`, urgent = sort === 'urgent';
     return page({ title: A.title, with: A.with, date: !urgent ? shortDate(p.day) : p.day + AFF.answerDays >= state.day ? `à traiter avant le ${shortDate(p.day + AFF.answerDays)}` : `attendue depuis le ${shortDate(p.day + AFF.answerDays)}`, sign: pfSign(p.ministry, A.bye),
@@ -143,7 +208,7 @@ function paraHeadHtml(Q, q, i) {
   const tab = (k, label, n, u) => `<button data-action="para-tab" data-tab="${k}" class="${(ui.paraTab || 'all') === k ? 'active' : ''}">${label} · <b${u ? ' class="neg"' : ''}>${fmt(n)}</b></button>`;
   const sorts = [...new Set(Q.map(pfSortOf))];
   return `<div class="pf-top"><h2>Parapheur du Gouverneur</h2><p class="pf-leg">${Object.keys(PF_SORTS).filter(k => sorts.includes(k)).map(k => `<span><i style="background:${PF_SORTS[k].color}"></i>${PF_SORTS[k].leg}</span>`).join('')}</p>`
-    + `<span class="pf-nav">${q.length ? `pièce ${fmt(i + 1)} sur ${fmt(q.length)}` : ''}${button('para-nav', '◀', `data-dir="-1" title="Pièce précédente (←)" aria-label="Pièce précédente" ${i > 0 ? '' : 'disabled'}`)}${button('para-nav', '▶', `data-dir="1" title="Pièce suivante (→)" aria-label="Pièce suivante" ${i < q.length - 1 ? '' : 'disabled'}`)}${button('para-close', '✕', 'title="Fermer (Échap)" aria-label="Fermer"')}</span></div>`
+    + `<span class="pf-nav">${q.length ? `${fmt(i + 1)} sur ${fmt(q.length)}` : ''}${button('para-nav', '◀', `data-dir="-1" title="Pièce précédente (←)" aria-label="Pièce précédente" ${i > 0 ? '' : 'disabled'}`)}${button('para-nav', 'Pièce suivante ▶', `data-dir="1" title="Pièce suivante (→)" class="pf-next" ${i < q.length - 1 ? '' : 'disabled'}`)}${button('para-close', '✕', 'title="Fermer (Échap)" aria-label="Fermer"')}</span></div>`
     + (Q.length ? `<div class="pf-tabs">${tab('all', 'Toutes', Q.length, 0)}${Object.keys(PARA_SUBJECTS).filter(k => by[k]).map(k => tab(k, PARA_SUBJECTS[k], by[k].n, by[k].u)).join('')}</div>` : '');
 }
 function renderParapheur() {
@@ -178,9 +243,21 @@ function paraNav(dir) {
   const at = q.findIndex(x => x.key === ui.paraKey), i = clamp((at < 0 ? ui.paraIdx || 0 : at) + dir, 0, q.length - 1);
   ui.paraKey = q[i].key; ui.paraIdx = i; render();
 }
-// Les boutons des affaires et du point des chantiers
+// Les boutons des affaires, du point des chantiers et des négociations
 function paraAction(btn) {
   const k = btn.dataset.key;
+  if (btn.dataset.action === 'para-reread') { const r = (affState().reports || []).find(x => `rep:${x.year}:${x.desk}` === k); if (r) { r.read = 0; paraOpen(); ui.paraKey = k; } return; }
+  if (btn.dataset.action === 'para-counter') { // nos conditions partent ; une délégation repart avec elles, et son offre rejoint les offres en cours
+    const dos = btn.dataset.dos && state.dossiers.find(d => d.id === Number(btn.dataset.dos)), id = Number(btn.dataset.id), o = dos ? dos.data.offer : state.offers.find(x => x.id === id);
+    if (!o) return toast('Cette offre n’est plus là.');
+    const ask = readCounterForm(o, document.getElementById('parapheur'));
+    if (Object.values(ask).some(v => typeof v === 'number' && (!Number.isFinite(v) || v < 0))) return toast('Une condition n’est pas un nombre.');
+    if (dos) { o.expiresDay = Math.max(o.expiresDay || 0, state.day + DIPLOMACY.offerValidWeeks * 7); state.offers.push(o); state.dossiers = state.dossiers.filter(d => d !== dos); }
+    const msg = counterOffer(o.id, ask);
+    recordChoice('Relations extérieures', `contre-proposition à ${MARKETS[o.country].name} : ${askText(o, ask)}`, msg);
+    toast(msg);
+    return;
+  }
   if (btn.dataset.action === 'para-choose') { pfToggle(k, btn.dataset.o); return; }
   const what = { 'para-order': 'order', 'para-later': 'later', 'para-file': 'file' }[btn.dataset.action], key = 'aff:' + k, sel = what === 'order' ? (ui.paraSel || {})[key] || [] : [];
   const errs = affDecide(k, what, sel);
@@ -211,4 +288,10 @@ function decisionsHtml() {
 function setupParapheur() {
   const b = document.getElementById('parapheurBtn');
   if (b) b.addEventListener('click', paraOpen);
+  // La recette (ou la mensualité) suit nos conditions pendant qu'on les écrit
+  document.getElementById('parapheur').addEventListener('input', e => {
+    if (!e.target.dataset.cf) return;
+    const el = document.getElementById('parapheur'), v = k => Number(String((el.querySelector(`[data-cf="${k}"]`) || {}).value).replace(',', '.')), put = (k, x) => { const s = el.querySelector(`[data-nego="${k}"]`); if (s) s.textContent = Number.isFinite(x) ? fmt(Math.round(x)) : '—'; };
+    put('month', v('price') * v('monthly')); put('all', v('price') * v('monthly') * v('months')); put('loan', loanMonthly(v('amount'), v('rate') / 100, v('years')));
+  });
 }

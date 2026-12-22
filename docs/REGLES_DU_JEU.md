@@ -1327,6 +1327,9 @@ Remplace la pile « À décider / À lire », la page Alertes et les recommandat
 - **Famine avec des vivres invendus** : la pièce ne propose ni importer ni bâtir des fermes, mais de rendre du revenu aux familles (impôt, chantiers).
 - **Point des chantiers** (`affMonth`, `affWorksWeek`) : le 1er du mois, chantiers finis, en file, à l'arrêt, journées perdues par cause, leviers. Il porte aussi les dépassements de coût et les chantiers bloqués du programme (`affHides`).
 - **Ce qu'il faut savoir** : le 1er du mois, les alertes qu'aucune affaire ne porte, une ligne chacune.
+- **Rapports de fonctionnement** (`affReportsDay`, `affReport`, `AFF_REP`) : en septembre, avant le budget d'octobre, chaque ministère remet un rapport sur l'année : prévu, à ce jour, et au 31 décembre si rien ne change (fonctionnement, chantiers, engagements du programme ; projection d'après la pente depuis la validation du programme). Rien les années sans programme. Relisibles au Cabinet (24 gardés).
+- **Correctif** (`affCorrectif`) : le 20 janvier, une pièce compare par ministère ce qui était annoncé en septembre et le résultat au 31 décembre ; les rapports jamais ouverts sont alors rangés au Cabinet.
+- **Négocier depuis la pièce** (`pfOffer`, `para-counter`) : une offre ou une délégation se négocie dans la pièce avec le moteur des Relations extérieures (`counterOffer`, `readCounterForm`), mêmes limites et 3 tours. La pièce s'efface en attendant la réponse, revient avec une contre-offre ou un refus ; un accord accepté se signe seul.
 - **Camps** : le camp d'un chantier public fini reste toujours (plus de dossier) ; un bourg le remplace.
 - **Textes** (`affPick`, `affFill`) : blocs à plusieurs versions tirés sans remise ; la pièce compare avec la lettre précédente sur le même sujet.
 - Migration 79 (`migrateAffaires`). Les recommandations sont encore calculées (l'écran des objectifs d'octobre s'en sert) mais ne s'affichent plus.

@@ -93,8 +93,8 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_space.js` | 138 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
 | `sim_journal.js` | 177 | journal des choix : audit et équilibrage, relevés, bilans annuels, export CSV. |
-| `sim_affaires.js` | 511 | affaires du parapheur : situations, leviers, moteur de textes, point mensuel des chantiers, ce qu'il faut savoir du mois |
-| `sim_parapheur.js` | 431 | parapheur du Gouverneur (lots BV4-4, BV4-5 et BV4-8) : pièces (dossiers, licences, offres, recommandations, concessions du mois, liasse du Mandat, liasse des notes du trimestre), file, décisions, archives et relevés à 3 et 12 mois, positions des parties prenantes, jour du parapheur (1er du trimestre, 15 et 22). |
+| `sim_affaires.js` | 580 | affaires du parapheur : situations, leviers, moteur de textes, point mensuel des chantiers, ce qu'il faut savoir du mois, rapports de septembre et correctif de janvier |
+| `sim_parapheur.js` | 471 | parapheur du Gouverneur (lots BV4-4, BV4-5 et BV4-8) : pièces (dossiers, licences, offres, recommandations, concessions du mois, liasse du Mandat, liasse des notes du trimestre), file, décisions, archives et relevés à 3 et 12 mois, positions des parties prenantes, jour du parapheur (1er du trimestre, 15 et 22). |
 | `sim_council.js` | 498 | conseil local : sièges, opinions, lois, ordonnances et décrets, sessions, démarches, promesses, pièces du conseil au parapheur |
 | `sim_cloud.js` | 391 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
 | `sim_plan.js` | 831 | objectifs annuels : objectifs, marche à suivre, programme, ouverture et validation de l'écran d'octobre, budget, bilan et exceptions. |
@@ -112,7 +112,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_districts.js` | 110 | interface : page Intérieur › Districts (territoire, caisse, taux de l'impôt, marchés et chantiers, budget, emprunts, bilan), page 4 de l'écran des objectifs (`planDistrictsHtml`), dotation de premier établissement du nommage. |
 | `ui_bureaux.js` | 475 | interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, bureau du Gouverneur (Parapheur, Alertes, Mandat, Journal officiel, Archives), rapports annuels. |
 | `ui_council.js` | 167 | interface : Conseil local (hémicycle), Session, Lois, Personnalités ; boutons `council-*` (`councilAction`) |
-| `ui_parapheur.js` | 188 | interface : parapheur du Gouverneur (écran plein : la pile à gauche, la pièce en feuille), bannière du mécontentement et de la loyauté, page Archives (décisions prises). |
+| `ui_parapheur.js` | 297 | interface : parapheur du Gouverneur (écran plein : la pile à gauche, la pièce en feuille), bannière du mécontentement et de la loyauté, page Archives (décisions prises). |
 | `ui_prospection.js` | 149 | interface : prospection (équipe, campagnes, cases à étudier, gisements) et prix intérieurs. |
 | `ui_finance.js` | 451 | interface : Finances (synthèse, plafonds, défaut du Trésor, ventes, audit, PIB, balance des paiements, projections). |
 | `ui_reserve.js` | 45 | interface : Commerce › Réserve stratégique (lot R8). |
@@ -330,7 +330,7 @@ Sections : Journal des choix (audit et équilibrage).
 
 Déclarations : `recordChoice`, `choiceSnapshot`, `offerText`, `describeAction`, `describeInput`, `yearlyChoiceReview`, `choicesCsv`, `exportChoices`.
 
-### `sim_parapheur.js` (431 lignes)
+### `sim_parapheur.js` (471 lignes)
 
 Sections : Les pièces ; Les indicateurs des conséquences ; Le détail d'une pièce ; Décider ; Chaque semaine.
 
@@ -376,7 +376,7 @@ Pages de la Défense (R13b) : `SEC_FN.defenseDocs`, `SEC_FN.defenseCorps`, `defe
 
 Déclarations : `SECRETARIATS`, `PRICE_INDEX_PAGE`, `SEC_RENAMED`, `DOSSIER_SEC`, `viewSections`, `viewCache`, `viewOf`, `WIDE_FN`, `SEC_FN`.
 
-### `ui_parapheur.js` (188 lignes)
+### `ui_parapheur.js` (297 lignes)
 
 Sections : Bannière ; Visualisations ; Boutons de décision ; La pièce, comme une feuille (pile, feuille, visa) ; Archives.
 

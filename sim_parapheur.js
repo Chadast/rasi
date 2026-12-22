@@ -26,6 +26,7 @@ const PARA_GENRES = {
   mandate: { name: 'Échéances du Mandat', prio: 35 },
   affair: { name: 'Affaire d’un ministre', prio: 22 }, // sim_affaires.js : dépêches urgentes et notes de prospective
   works: { name: 'Point des chantiers', prio: 26 },
+  report: { name: 'Rapport de fonctionnement', prio: 45 },
   brief: { name: 'Ce qu’il faut savoir', prio: 55 },
   note: { name: 'Note trimestrielle', prio: 50 },
   notes: { name: 'Notes trimestrielles', prio: 50 }, // lot BV4-8 : les notes non lues d'un trimestre forment une liasse
@@ -128,6 +129,7 @@ function paraQuarterNotes() {
 function parapheurDay() {
   const d = gameDate(), dom = d.getUTCDate();
   if (dom === 1 && d.getUTCMonth() % 3 === 0) paraQuarterNotes();
+  affReportsDay(); // septembre : les rapports de fonctionnement ; janvier : leur correctif
   if (dom === 1) affMonth(); // le point des chantiers et ce qu'il faut savoir du mois
   if (dom === PARA.concDay + PARA.concReadDays && concessionsDue().some(x => concessionDay(x) === state.day - PARA.concReadDays)) {
     const p = paraList().find(x => x.kind === 'conc');
@@ -137,6 +139,8 @@ function parapheurDay() {
 // « Lu » : les notes d'un trimestre (clé `notes:<trimestre>`) ou les échéances du Mandat (clé `mandate`) quittent le parapheur
 function parapheurRead(key) {
   const P = parapheurState();
+  if (key.startsWith('rep:')) { const r = (affState().reports || []).find(x => 'rep:' + x.year + ':' + x.desk === key); if (r) r.read = state.day + 1; return; }
+  if (key === 'aff:correctif') { affState().correctif = null; return; }
   if (key === 'all-notes') { for (const n of P.notes) n.read = n.read || state.day + 1; return; }
   if (key.startsWith('notes:')) { for (const n of P.notes) if (!n.read && paraNoteQ(n) === key.slice(6)) n.read = state.day + 1; return; }
   if (key === 'mandate') { for (const m of paraMandateDue()) P.read['man:' + m.type] = state.day + 1; return; }
@@ -184,6 +188,8 @@ function paraList() {
   const A = affState();
   for (const a of A.open) { const sort = affSort(a), K = AFFAIRS[a.kind]; add('aff:' + a.key, 'aff', a.key, 'affair', affMinistry(a), a.day, K.title(a), false, (sort === 'urgent' ? -12 : 20) + (100 - Math.min(100, a.prio)) / 100); Object.assign(out[out.length - 1], { sort, subj: K.subject, urgent: sort === 'urgent' }); }
   if (A.works) add('aff:works', 'works', 'works', 'works', 'works', A.works.day, affWorksTitle(A.works), false);
+  for (const r of A.reports || []) if (!r.read) { add(`rep:${r.year}:${r.desk}`, 'report', `${r.year}:${r.desk}`, 'report', r.desk, r.day, `Rapport de fonctionnement ${r.year} : ${r.desk === 'governor' ? 'Cabinet' : bureauName(r.desk)}`, false); out[out.length - 1].read = true; }
+  if (A.correctif) { add('aff:correctif', 'correctif', 'correctif', 'report', 'governor', A.correctif.day, `Correctif des rapports de ${A.correctif.year}`, false); out[out.length - 1].read = true; }
   if (A.brief) { add('aff:brief', 'brief', 'brief', 'brief', 'governor', A.brief.day, `Ce qu’il faut savoir, ${A.brief.month}`, false); out[out.length - 1].read = true; }
   // Lot BV4-5 : une seule pièce pour les demandes de concession du mois, une par échéance du Mandat proche, une note par ministère et par trimestre
   const cs = concessionsDue();
@@ -199,9 +205,9 @@ function paraList() {
 }
 // La file que le Gouverneur voit : par priorité de genre, puis par numéro
 // À décider d'abord (par priorité de genre, puis par numéro), puis À lire (le Mandat, les notes)
-const paraToRead = p => p.kind === 'mandate' || p.kind === 'notes' || !!p.read;
+const paraToRead = p => p.kind === 'report' || p.kind === 'correctif' || p.kind === 'mandate' || p.kind === 'notes' || !!p.read;
 // Le sujet d'une pièce (PARA_SUBJECTS) : par affaire, par sorte de pièce, ou par type de dossier
-const PARA_KIND_SUBJ = { license: 'trade', offer: 'trade', conc: 'output', council: 'council', mandate: 'mandate', notes: 'cabinet', brief: 'cabinet', works: 'works' };
+const PARA_KIND_SUBJ = { license: 'trade', offer: 'trade', conc: 'output', council: 'council', mandate: 'mandate', notes: 'cabinet', brief: 'cabinet', works: 'works', report: 'cabinet', correctif: 'cabinet' };
 const PARA_DOS_SUBJ = { visit: 'trade', agreementRenewal: 'trade', reserveImport: 'trade', railLine: 'transport', machineRoad: 'transport', carts: 'transport', police: 'land', defenseCap: 'land', districtGrant: 'land', entLoss: 'output', concession: 'output', planUrgent: 'mandate', tax: 'treasury', immigration: 'jobs' };
 const paraSubject = p => p.subj || PARA_KIND_SUBJ[p.kind] || PARA_DOS_SUBJ[((state.dossiers || []).find(d => d.id === p.id) || {}).type] || 'cabinet';
 const parapheurQueue = () => paraList().filter(p => !p.hidden).sort((a, b) => paraToRead(a) - paraToRead(b) || a.prio - b.prio || a.no - b.no);
@@ -292,6 +298,8 @@ function paraBuild(p) {
   const out = { ...p, genreName: PARA_GENRES[p.genre].name, facts: [], stakes: [], viz: null, text: '', proposal: '', refusal: '', cost: 0, watch: [], decisions: p.kind };
   if (p.kind === 'aff') { const a = affState().open.find(x => x.key === p.id); return a ? { ...out, a, aff: affBuildPiece(a) } : null; }
   if (p.kind === 'works') return affState().works ? { ...out, w: affState().works } : null;
+  if (p.kind === 'report') { const r = (affState().reports || []).find(x => `${x.year}:${x.desk}` === p.id); return r ? { ...out, r } : null; }
+  if (p.kind === 'correctif') return affState().correctif ? { ...out, cor: affState().correctif } : null;
   if (p.kind === 'brief') return affState().brief ? { ...out, brief: affState().brief } : null;
   if (p.kind === 'dossier') {
     const d = state.dossiers.find(x => x.id === p.id);
