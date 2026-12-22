@@ -117,6 +117,8 @@ const councilRel = (seat, d) => { const C = state.council; if (C.rel[seat] !== u
 function councilSituation(seat) {
   const pc = v => fmtP(v * 100) + ' %', lines = [], add = (label, value, lvl, say) => lines.push({ label, value, lvl, say });
   const hh = (state.hh && state.hh.groups) || {}, firms = (state.firms || []).filter(x => !x.closed), step = (v, a, b) => v >= b ? 2 : v >= a ? 1 : 0;
+  // Les institutions nouvelles entrent dans la situation des sièges qu'elles touchent (22 décembre 2026), une fois qu'elles existent
+  const judge = () => { if (justiceFounded()) { const d = justiceState().delay; add('Attente d’un jugement', `${fmtP(d)} mois`, step(d, JUSTICE.fairMonths * 2, JUSTICE.lostMonths), `Une affaire portée au tribunal attend ${fmtP(d)} mois.`); } };
   if (seat === 'terre') {
     let n = 0, inc = 0;
     for (const k in hh) { n += hh[k].indep || 0; inc += (hh[k].independent || 0) * WEEKS_PER_MONTH; }
@@ -129,31 +131,43 @@ function councilSituation(seat) {
     const bad = firms.filter(x => ATELIER_TYPES.includes(x.type) && (x.lossMonths || 0) >= 3).length;
     add('Biens d’atelier importés', prod + imp > 0.01 ? pc(s) : '—', step(s, 0.6, 0.9), `${pc(s)} des biens d’atelier viennent de l’étranger.`);
     add('Ateliers privés en perte', fmtP(bad), bad ? 1 : 0, `${fmtP(bad)} atelier${bad > 1 ? 's perdent' : ' perd'} de l’argent depuis plus de trois mois.`);
+    if (openHouses().length) { const g = houseCraft().sort((x, y) => houseShare(y) - houseShare(x))[0], h = g ? houseShare(g) : 0; add('Vendu par les maisons étrangères', g ? `${pc(h)} (${GOODS[g].name.toLowerCase()})` : 'peu', step(h, HOUSES.craftShare, 0.6), g ? `Les maisons étrangères vendent ${pc(h)} de ce que le pays achète en ${GOODS[g].name.toLowerCase()}.` : ''); }
   } else if (seat === 'commerce') {
     const M = state.merchants || [], bad = M.filter(x => (x.lossMonths || 0) >= 2).length, s = M.length ? bad / M.length : 0;
     const ref = (state.licenses || []).filter(l => l.status === 'refused' && state.day - (l.decidedDay ?? l.day) <= 180).length;
     add('Commerçants en perte', M.length ? `${fmtP(bad)} sur ${fmtP(M.length)}` : '—', step(s, 0.3, 0.6), `${fmtP(bad)} commerçant${bad > 1 ? 's sur ' : ' sur '}${fmtP(M.length)} ${bad > 1 ? 'vendent' : 'vend'} à perte.`);
     add('Licences refusées en six mois', fmtP(ref), step(ref, 2, 5), `${fmtP(ref)} demandes d’importation ont été refusées en six mois.`);
+    judge();
   } else if (seat === 'capital') {
     const bad = firms.filter(x => (x.lossMonths || 0) >= 3).length, s = firms.length ? bad / firms.length : 0;
     add('Sociétés en perte', firms.length ? `${fmtP(bad)} sur ${fmtP(firms.length)}` : '—', step(s, 0.34, 0.67), `${fmtP(bad)} société${bad > 1 ? 's' : ''} sur ${fmtP(firms.length)} ${bad > 1 ? 'perdent' : 'perd'} de l’argent.`);
     add('Impôt sur les bénéfices', pc(state.corporateTaxRate), step(state.corporateTaxRate, 0.25, 0.4), `L’État prend ${pc(state.corporateTaxRate)} de nos bénéfices.`);
+    judge();
   } else if (seat === 'travail') {
     const u = unemploymentRate(), w = realWage('N') / WAGES_BASE.N;
     add('Chômage', pc(u), step(u, 0.08, 0.15), `Un actif sur ${fmtP(1 / Math.max(0.01, u))} n’a pas de travail.`);
     add('Salaire, une fois les prix payés', `${fmtP(realWage('N'))} par mois`, step(1 - w, 0.1, 0.25), `Un ouvrier n’achète plus que pour ${fmtP(realWage('N'))} de ce que ${fmtP(WAGES_BASE.N)} payaient en 1860.`);
+    { const k = Math.round((state.refugees || {}).unreg || 0), n = Math.max(1, laborPool('N')); if (k >= 1) add('Réfugiés qui travaillent au noir', fmtP(k), step(k / n, 0.05, 0.15), `Environ ${fmtP(k)} personnes sans papiers travaillent un quart moins cher que nous.`); }
+    if (labourLaw()) { const l = labourApplied(); add('Emplois visités par l’inspection', pc(l), step(1 - l, 0.5, 0.9), `La loi sur le travail ne vaut que pour ${pc(l)} des emplois.`); }
   } else if (seat === 'savoir') {
     const u = Math.max(unemploymentOf('T'), unemploymentOf('D')), c = coverageShare();
     add('Techniciens et diplômés sans poste', pc(u), step(u, 0.2, 0.4), `${pc(u)} des nôtres n’ont pas de poste.`);
     add('Territoire administré', pc(c), 0, '');
+    if (schoolFounded()) { const s = state.school ? state.school.share : 0, w = schoolWork(SCHOOL.primary); add('Enfants à l’école primaire', pc(s), w < 0.6 ? 2 : w < 0.9 || s < 0.15 ? 1 : 0, w < 0.9 ? 'Des écoles sont ouvertes, et il leur manque un maître ou un directeur.' : `${pc(s)} des enfants seulement vont à l’école.`); }
+    judge();
   } else if (seat === 'foi') {
     const d = Math.max(state.discontent.migrants || 0, state.discontent.contract || 0), u = ['migrants', 'contract'].reduce((t, k) => t + ((hh[k] || {}).unemployed || 0), 0);
     add('Colère des arrivants', `${fmtP(d)} sur 100`, step(d, 40, 70), 'Dans les baraquements, la colère monte.');
     add('Arrivants sans travail', fmtP(u), 0, '');
+    { const T = refugeeTables(), n = T.reduce((t, o) => t + (o.people ?? o.n), 0), f = n ? T.reduce((t, o) => t + (o.people ?? o.n) * (o.fed ?? 1), 0) / n : 1, w = Math.round((state.refugees || {}).wait || 0);
+      if (n >= 20) add('Vivres livrés dans les camps', pc(f), step(1 - f, 0.3, 0.6), `Dans les camps, on ne livre que ${pc(f)} des vivres promis.`);
+      if (w >= 1) add('Réfugiés sans abri à la frontière', fmtP(w), step(w, 50, 300), `${fmtP(w)} personnes attendent un toit à la frontière.`); }
   } else if (seat === 'districts') {
     const D = state.districts || [], low = D.filter(d => (d.cash || 0) < 500).length, closed = (state.offices || []).filter(o => o.district && !o.open).length;
     add('Districts presque sans caisse', `${fmtP(low)} sur ${fmtP(D.length)}`, D.length ? step(low / D.length, 0.34, 0.75) : 0, `${fmtP(low)} district${low > 1 ? 's n’ont' : ' n’a'} presque plus rien en caisse.`);
     add('Services fermés', fmtP(closed), closed ? 1 : 0, `${fmtP(closed)} service${closed > 1 ? 's' : ''} de district ${closed > 1 ? 'ont' : 'a'} fermé.`);
+    { const B = D.map(d => districtBudgetFor(d, gameDate().getUTCFullYear())).filter(b => b && b.voted && (b.ask || 0) + (b.opAsk || 0) > 0), ask = B.reduce((t, b) => t + (b.ask || 0) + (b.opAsk || 0), 0), got = B.reduce((t, b) => t + (b.granted || 0) + (b.opGranted || 0), 0);
+      if (ask > 0) add('Dotations accordées cette année', pc(got / ask), step(1 - got / ask, 0.3, 0.7), `Vous nous avez accordé ${pc(got / ask)} de ce que nous demandions.`); }
   } else {
     const V = (state.defense && state.defense.view && state.defense.view.needs || []).filter(n => n.corps === 'troops'), f = V.length ? V.reduce((t, n) => t + (n.fill || 0), 0) / V.length : 1;
     add('Garnisons au complet', V.length ? pc(f) : '—', step(1 - f, 0.25, 0.5), `Les garnisons ne sont remplies qu’à ${pc(f)}.`);

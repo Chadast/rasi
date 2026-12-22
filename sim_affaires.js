@@ -346,6 +346,85 @@ const AFFAIRS = {
     options() { const r = customsRate(), imp = (state.tradeWeeks || []).reduce((t, w) => t + w.imp, 0) / Math.max(1, (state.tradeWeeks || []).length) * WEEKS_PER_MONTH; return [r >= 0.02 && { id: 'customs', label: `Douane à ${fmt(Math.max(0, r * 100 - 5))} %`, when: 'Dès le prochain navire', month: imp * Math.min(0.05, r), on: true, text: 'Les biens importés baissent ; le Trésor y perd.', run: () => { state.customsRate = Math.max(0, customsRate() - 0.05); return null; } }]; },
   },
 };
+// La mer et la forêt qu'on use plus vite qu'elles ne se refont, les ouvriers sans règle : trois affaires qui se règlent d'abord par une loi
+Object.assign(AFFAIRS, {
+  fish: {
+    subject: 'land', ministry: 'agriculture', with: 'defense', sort: () => 'pros',
+    check() { const C = chosenOption('agriculture', 'peche') === 'libre' ? fishedCells().filter(c => ['overfished', 'collapsed'].includes(fishStatus(c))) : []; if (!C.length) return []; const w = C.slice().sort((a, b) => fishOf(a).stock / fishOf(a).K - fishOf(b).stock / fishOf(b).K)[0], F = fishOf(w); return [{ prio: 54, v: Math.round(F.stock / F.K * 100), d: { de: affDe(cityName(w)), s: fmt(Math.round(F.stock / F.K * 100)), z: fmt(C.length) } }]; },
+    title: () => 'La mer se vide',
+    open: ['les pêcheurs {de} rentrent avec des filets légers : il reste {s} % du poisson.', 'on pêche plus vite que la mer ne se refait. Au large {de}, le banc est à {s} %.', 'les vieux pêcheurs ne reconnaissent plus leur mer. Au large {de}, il reste {s} % du banc.'],
+    cause: () => 'Aucune loi ne limite la pêche : chacun prend ce qu’il peut, avant que le voisin ne le prenne.',
+    worse: false,
+    after: () => [['Sous la moitié du banc', 'chaque filet rapporte moins'], ['Sous le quart', 'le banc s’effondre, et la mer met des années à se refaire']],
+    options: () => [],
+  },
+  woods: {
+    subject: 'land', ministry: 'agriculture', with: 'defense', sort: () => 'pros',
+    check() { const W = affWoods(); return W.length ? [{ prio: 53, v: Math.round(W[0].y * 10) / 10, d: { de: affDe(cityName(W[0].c)), pres: `près ${affDe(cityName(W[0].c))}`, Pres: `Près ${affDe(cityName(W[0].c))}`, y: W[0].y < 1.5 ? 'environ un an' : `environ ${fmtP(W[0].y)} ans`, z: fmt(W.length) } }] : []; },
+    title: () => 'On coupe la forêt plus vite qu’elle ne pousse',
+    open: ['à ce rythme, la forêt {de} sera rasée dans {y}.', 'j’ai marché une heure {pres} sans croiser un grand arbre. Il en reste pour {y}.', 'les bûcherons avancent, la forêt recule. {Pres}, il reste {y} de coupe.'],
+    cause: () => 'La loi laisse couper ce qu’on veut. Une forêt rasée ne donne plus ni planches, ni charbon de bois.',
+    worse: false,
+    after: () => [['Quand il ne restera rien', 'l’exploitation ferme, et ses bûcherons cherchent ailleurs'], ['Ensuite', 'le bois vient de plus loin, donc plus cher']],
+    options: () => [],
+  },
+  workers: {
+    subject: 'jobs', ministry: 'economy', with: 'justice', sort: () => 'pros',
+    check() { const S = justiceFounded() && !labourLaw() && voletWritten('economy.contrat') ? councilSituation('travail') : null; return S && S.lvl > 0 ? [{ prio: 52, v: Math.round(unemploymentRate() * 100), d: { w: fmtP(realWage('N')), u: fmtP(unemploymentRate() * 100) } }] : []; },
+    title: () => 'Aucune loi ne protège un ouvrier',
+    open: ['un ouvrier renvoyé le matin n’a rien le soir. Aucune loi ne dit le contraire.', 'on embauche à la voix et on renvoie d’un geste. Les ouvriers commencent à le dire tout haut.', 'j’ai demandé à voir un contrat de travail. On m’a répondu qu’il n’y en avait pas dans tout le pays.'],
+    cause: a => a.v >= 8 ? `Avec ${a.d.u} % des actifs sans emploi, celui qui se plaint est remplacé dans l’heure.` : realWage('N') < WAGES_BASE.N * 0.95 ? `Un ouvrier n’achète plus que pour ${a.d.w} de ce que ${fmtP(WAGES_BASE.N)} payaient en 1860.` : 'Des gens sans papiers travaillent un quart moins cher, et tout le monde s’aligne sur eux.',
+    after: () => [['Chaque mois', 'la colère monte chez ceux qui travaillent, et chez ceux qui attendent'], ['Au Conseil', 'le siège du Travail s’éloigne de vous']],
+    options: () => [],
+  },
+});
+// Les cases dont la forêt sera rasée dans moins de dix ans au rythme d'aujourd'hui, la plus proche de la fin d'abord : { c, y : années }
+function affWoods() {
+  if (chosenOption('agriculture', 'forets') !== 'libre') return [];
+  const M = new Map();
+  for (const f of state.facilities) if (f.type === 'logging' && !f.ruin && !hasRegrowth(f)) M.set(cellOf(f), (M.get(cellOf(f)) || 0) + ((f.workers || {}).N || 0) * haPerLogger(f));
+  return [...M].filter(([c, ha]) => ha > 0 && forestHa(c) >= 1).map(([c, ha]) => ({ c, y: forestHa(c) / ha })).filter(x => x.y < 10).sort((a, b) => a.y - b.y);
+}
+// ---------- De la pièce à la loi : ce qu'un changement de loi ferait à cette affaire. Un seul texte de loi par pièce ----------
+// Ce que chaque base de l'impôt rapporterait par mois, à l'économie d'aujourd'hui (impôt sur les revenus, capitation, foncier, douane)
+function affTaxBase(o) {
+  const E = householdEstimate(), opt = o ? FOUNDING_CHOICES.finance.base.options[o] : null, part = adminShare() * efficiency('finance'), T = state.tradeWeeks || [], imp = T.reduce((t, w) => t + w.imp, 0) / Math.max(1, T.length) * WEEKS_PER_MONTH, places = Object.values(state.places || {}).reduce((t, v) => t + v, 0);
+  const x = opt || { capitation: fxA('capitation'), landTax: fxA('landTax'), landTaxPlace: fxA('landTaxPlace') }, rate = opt ? opt.taxRate ?? START.taxRate : state.taxRate, duty = opt ? opt.customsRate ?? TRADE_TAX.customs : customsRate();
+  return E.taxable * WEEKS_PER_MONTH * rate * part + ((x.capitation || 0) * E.actives + (x.landTax || 0) * E.independents * indepHa() + (x.landTaxPlace || 0) * places) * part + imp * duty;
+}
+const affLicences = goods => { const m = chosenOption('commerce', 'imports'), n = licPending().filter(l => goods.includes(l.good)).length;
+  return m === 'strict' ? ['impots', { 'commerce.imports': 'cas' }, 'Fin du rationnement des importations', 'Aujourd’hui, seule la moitié de chaque demande passe. Vous jugeriez de nouveau chaque licence.']
+    : m === 'cas' && n ? ['impots', { 'commerce.imports': 'auto' }, 'Des licences sans attendre', `${fmtP(n)} demande${n > 1 ? 's' : ''} pour ces biens ${n > 1 ? 'attendent' : 'attend'} votre signature. Tout passerait d’office ; l’or sortirait sans contrôle.`] : null; };
+const AFF_LAWS = {
+  food: () => chosenOption('interior', 'foncier') !== 'titres' && householdEstimate().independents >= 1 && [['fonciere', { 'interior.foncier': 'titres' }, 'Des titres de propriété', 'Les cultivateurs récoltent 10 % de plus sur une terre à eux. Chaque nouveau site la rachètera 40 par hectare.']],
+  cash() {
+    const now = affTaxBase(null), cur = chosenOption('finance', 'base'), best = Object.keys(FOUNDING_CHOICES.finance.base.options).filter(o => o !== cur).map(o => [o, affTaxBase(o)]).sort((a, b) => b[1] - a[1])[0], opt = FOUNDING_CHOICES.finance.base.options, m = monthlyExpenses(), e = chosenOption('finance', 'emprunt');
+    return [best && best[1] > now * 1.1 && best[1] - now > 100 && ['impots', { 'finance.base': best[0] }, `Changer d’impôt : ${opt[best[0]].name.toLowerCase()}`, `${COUNCIL_SHORT['finance.base'][best[0]]} Les taux repartent de ceux de la nouvelle loi.`, { month: now - best[1] }],
+      !state.debt.open && e !== 'anticipe' && state.debt.reserve >= 2 * m && ['finances', { 'finance.emprunt': 'anticipe' }, 'Emprunter plus tôt', 'L’épargne du pays suffit déjà pour ouvrir le marché des obligations, à un point d’intérêt de plus.'],
+      !state.debt.open && e === 'prudent' && ['finances', { 'finance.emprunt': 'courant' }, 'Trois mois de crédit au lieu d’un', 'L’État pourra emprunter jusqu’à trois mois de dépenses courantes.']];
+  },
+  vacant: () => immigPolicy() === 'qualifiee' ? [['nationalite', { 'interior.immigration': 'choisie' }, 'Rouvrir la porte aux non qualifiés', 'La loi n’accepte plus que des ouvriers formés. Vous choisiriez de nouveau, pays par pays.']]
+    : immigPolicy() === 'choisie' && IMMIGRATION.countries.filter(o => !countryOpen(o)).length >= 2 && [['nationalite', { 'interior.immigration': 'ouverte' }, 'Ouvrir le pays à tous', 'Tous les canaux d’un coup, avec un effort d’accueil partout. Le Travail craindra pour les places et les salaires.']],
+  unemp: () => immigPolicy() === 'ouverte' && [['nationalite', { 'interior.immigration': 'choisie' }, 'Choisir de nouveau qui entre', 'La loi tient tous les canaux ouverts. Sans la changer, aucun ne peut se fermer.']],
+  mats: () => [affLicences(affMissing().map(x => x.g))],
+  input: () => [affLicences(affShort().map(x => x.g))],
+  prices: () => [chosenOption('commerce', 'imports') === 'strict' && affLicences([])],
+  ground(a) {
+    const [, x, y] = a.key.split(':'), c = cellAt(Number(x), Number(y)), now = chosenOption('economy', 'sousSol'); if (!c.found || now === 'concessions') return [];
+    return c.found === 'iron' ? [['ressources', { 'economy.sousSol': 'concessions' }, 'Laisser le privé ouvrir la mine', 'Le fer est réservé à l’État. Une société pourrait l’exploiter avec son argent, contre 10 % de ses ventes.']]
+      : now === 'etat' && [['ressources', { 'economy.sousSol': 'mixte' }, 'Ouvrir le sous-sol au privé', 'Le fer reste à l’État. Pour le reste, une société peut creuser avec son propre argent.']];
+  },
+  fish: () => [['ressources', { 'agriculture.peche': 'repos' }, 'Fermer la mer en octobre', 'Un mois sans prise, pêcheurs payés quand même. Le banc se refait 30 % plus vite, sans gardes.', { on: true }], ['ressources', { 'agriculture.peche': 'quotas' }, 'Des quotas de pêche', 'Une prise maximale par case. Il y faut des gardes-pêche de la Défense, sinon la règle reste un papier.']],
+  woods: () => [['ressources', { 'agriculture.forets': 'reglees' }, 'Des coupes réglées', '15 % de bois en moins, et une forêt qui recule deux fois moins vite. Il y faut des gardes forestiers.', { on: true }], ['ressources', { 'agriculture.forets': 'reserves' }, 'Un tiers de forêt en réserve', 'Un tiers de chaque forêt ne se coupe plus jamais. Il y faut aussi des gardes.']],
+  workers: () => [['travail', { 'economy.contrat': 'ecrit' }, 'Un contrat écrit pour chacun', 'Un mois de salaire dû à l’ouvrier renvoyé. La loi ne vaut que là où passe l’inspection du travail.', { on: true }], ['travail', { 'economy.duree': 'douze' }, 'Douze heures, dès dix ans', 'Les sites inspectés produisent 2 % de moins, et la colère baisse un peu.'], ['travail', { 'economy.contrat': 'ecrit', 'economy.duree': 'douze' }, 'Les deux dans la même loi', 'Le contrat écrit et la journée de douze heures, en un seul texte.']],
+  crime: () => justiceFounded() && prisons().length > 0 && justiceOpt('peines') !== 'prison' && [['penale', { 'justice.peines': 'prison' }, 'Punir par la prison', 'La prison est bâtie, mais la loi ne s’en sert pas. C’est la peine qui retient le plus de voleurs.']],
+  jail: () => justiceOpt('detention') === 'libre' && [['penale', { 'justice.detention': 'mois' }, 'Un mois de garde, pas plus', 'Un suspect sort au bout d’un mois s’il n’est pas jugé. Les cellules se vident.']],
+  graft: () => civil('recrutement') === 'proches' ? [['fonction', { 'interior.recrutement': 'diplome' }, 'Recruter sur diplôme', 'Les ministères cessent d’embaucher leurs proches : moins de corruption, partout et pour longtemps.']] : civil('paie') === 'basse' && [['fonction', { 'interior.paie': 'marche' }, 'Payer les agents comme ailleurs', 'Un agent mal payé se paie lui-même. La paie remonterait au niveau du marché.']],
+};
+function affLaws(a) {
+  const F = AFF_LAWS[a.kind]; if (!F) return [];
+  return (F(a) || []).filter(Boolean).map(([law, ch, label, text, o = {}], i) => { const L = lawLever(law, ch, label, text, !!o.on); return L && { ...L, id: `${L.id}:${i}`, x: 'law', month: o.month }; }).filter(Boolean);
+}
 // ---------- Ce que les situations comptent ----------
 // Les biens qui manquent aux chantiers arrêtés et que personne n'a commandés : { g, q : ce qu'il faut, n : chantiers, ids }
 function affMissing() {
@@ -418,18 +497,18 @@ function affairsWeek() {
 // Ce qu'une affaire dit et propose aujourd'hui ; gardé en mémoire tant que rien ne change (la page se redessine souvent)
 let affMemo = null;
 function affBuildPiece(a) {
-  const stamp = [a.key, state.day, state.projects.length, state.ships.length, Math.round(state.treasury), state.missions.length].join('|');
+  const stamp = [a.key, state.day, state.projects.length, state.ships.length, Math.round(state.treasury), state.missions.length, state.fxVersion || 0].join('|');
   if (affMemo && affMemo.stamp === stamp && affMemo.a === a) return affMemo.out;
   const K = AFFAIRS[a.kind], d = a.d || {}, sort = K.sort(a), last = affState().last[a.key], one = d.n === '1';
   const text = [`Monsieur le Gouverneur, ${affFill(K.openOf ? K.openOf(a, a.pick[0]) : K.open[a.pick[0] % K.open.length], d).replace(/(\S+)\(s\) (sont|n’ont|vont)/, (m, w, v) => one ? `${w} ${{ sont: 'est', 'n’ont': 'n’a', vont: 'va' }[v]}` : `${w}s ${v}`).replace(/\(s\)/g, one ? '' : 's')}`];
   let cause = ''; try { cause = K.cause(a); } catch (e) { cause = ''; }
-  const no = t => t.replace(/ en (\S+) presque rien/g, ' n’en $1 presque rien'); // « nos sites n’en sortent presque rien »
+  const no = t => t.replace(/ en (\S+) presque rien/g, ' n’en $1 presque rien').replace(/ de (?=(?!un |une |onze )[aeiouéè])/g, ' d’'); // « nos sites n’en sortent presque rien »
   text[0] = no(text[0]); cause = no(cause);
   if (last && K.worse !== undefined && state.day - last.day < 900) {
     const diff = (a.v - last.v) * (K.worse ? 1 : -1), rel = Math.abs(diff) / Math.max(1, Math.abs(last.v)), L = rel < 0.05 ? AFF_SAME : diff > 0 ? AFF_WORSE : AFF_BETTER;
     cause += ' ' + L[a.pick[2] % 3].replace('{m}', monthName(last.day)).replace(/ de (?=[ao])/, ' d’');
   }
-  let options = []; try { options = K.options(a).filter(Boolean); } catch (e) { console.warn('Affaire', a.key, e); }
+  let options = []; try { options = [...K.options(a), ...affLaws(a)].filter(Boolean); } catch (e) { console.warn('Affaire', a.key, e); }
   for (const o of options) if (!o.why && o.cost > 0 && !o.build) o.why = affPay(o.cost);
   const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: AFF_BYE[sort][a.pick[1] % AFF_BYE[sort].length], options, none: K.none || '', with: K.with || null };
   affMemo = { stamp, a, out };

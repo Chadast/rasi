@@ -1410,3 +1410,9 @@ Code : `sim_ecole.js` ; valeurs : `SCHOOL` (`data_institutions_publiques.js`) ; 
 - **Élèves gardés pour la partie 2** : `done` (fini le primaire, par âge) et `read` (adultes passés par le primaire).
 - **Liste des T et des D** (`people`, `schoolPeople`) : un nom par personne, tenue à jour avec les actifs.
 - Pièces : `schoolFirst`, `schoolLycee`, `schoolTech`, `schoolAbroad`. Migration 85 (`migrateSchool`) : les stagiaires en cours sortent Q.
+
+## Du parapheur à la loi, et des institutions au Conseil (22 décembre 2026)
+- **Leviers de loi** (`AFF_LAWS`, `affLaws`, sim_affaires.js) : une affaire propose les changements de loi qui la règleraient. Chacun passe par `lawLever` : ordonnance, ou texte porté à la prochaine session ; rien si la loi a changé depuis moins d'un an ou si le programme est sorti. Un seul texte de loi par pièce (groupe exclusif `law`).
+- Vivres : titres de propriété. Trésor : base de l'impôt si une autre rapporterait 10 % de plus aujourd'hui (`affTaxBase`), règle d'emprunt tant que le marché des obligations est fermé. Matériaux et intrants : licences. Postes vacants et chômage : qui peut entrer. Gisement : à qui est le sous-sol. Crimes, cellules, corruption : peines, garde, recrutement et paie des agents.
+- **Trois affaires nouvelles** : `fish` (un banc surpêché ou effondré, pêche libre), `woods` (une forêt rasée dans moins de dix ans au rythme d'aujourd'hui, coupe libre, `affWoods`), `workers` (aucune loi sur le travail et siège du Travail tendu, une fois la Justice fondée).
+- **Situation des sièges** (`councilSituation`) : l'attente d'un jugement (Commerce, Capital, Savoir), la part vendue par les maisons étrangères (Atelier), le travail au noir et l'inspection (Travail), les écoles (Savoir), les vivres des camps et les réfugiés sans abri (Foi), les dotations accordées face aux demandes (Districts). Chaque ligne n'apparaît que si l'institution existe.
