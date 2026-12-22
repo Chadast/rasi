@@ -93,6 +93,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_space.js` | 138 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
 | `sim_journal.js` | 177 | journal des choix : audit et équilibrage, relevés, bilans annuels, export CSV. |
+| `sim_affaires.js` | 511 | affaires du parapheur : situations, leviers, moteur de textes, point mensuel des chantiers, ce qu'il faut savoir du mois |
 | `sim_parapheur.js` | 431 | parapheur du Gouverneur (lots BV4-4, BV4-5 et BV4-8) : pièces (dossiers, licences, offres, recommandations, concessions du mois, liasse du Mandat, liasse des notes du trimestre), file, décisions, archives et relevés à 3 et 12 mois, positions des parties prenantes, jour du parapheur (1er du trimestre, 15 et 22). |
 | `sim_council.js` | 498 | conseil local : sièges, opinions, lois, ordonnances et décrets, sessions, démarches, promesses, pièces du conseil au parapheur |
 | `sim_cloud.js` | 391 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |

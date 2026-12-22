@@ -1,0 +1,511 @@
+'use strict';
+// Rasi – les affaires du parapheur (22 décembre 2026) : ce que les ministres écrivent d'eux-mêmes au Gouverneur.
+// Une affaire remplace les alertes et les recommandations : elle naît d'une situation vraie aujourd'hui, regroupe tout ce qui en parle, et
+// se règle depuis la pièce (`options` : chaque choix appelle une fonction qui existe déjà). Elle s'éteint quand la situation est réglée.
+// Relevé une fois par semaine (`affairsWeek`), sans rien changer à l'économie.
+
+const AFF = {
+  pros: 4,            // notes de prospective ouvertes à la fois
+  prosEvery: 14,      // jours entre deux notes de prospective
+  answerDays: 28,     // délai affiché sur une dépêche urgente
+  quietOrder: 56,     // après un ordre : la même affaire ne revient pas avant 8 semaines…
+  quietLater: 28,     // …4 après un report…
+  quietFiled: 120,    // …4 mois si elle est classée
+  quietPros: 270,     // une note de prospective traitée ou classée : 9 mois
+  build: 5,           // chantiers proposés au plus dans un choix
+};
+const PARA_SUBJECTS = { food: 'Alimentation', jobs: 'Emploi', people: 'Population', treasury: 'Trésor', works: 'Chantiers', output: 'Production', trade: 'Commerce', transport: 'Transports', land: 'Territoire', council: 'Conseil', mandate: 'Tutelle', cabinet: 'Cabinet' };
+const affState = () => { const P = parapheurState(); return P.aff || (P.aff = { open: [], quiet: {}, last: {}, used: {}, n: 0, nextPros: 0, works: null, brief: null, month: {} }); };
+
+// ---------- Le moteur de textes : des blocs à plusieurs versions, tirés sans remise ----------
+function affPick(block, n) {
+  const A = affState(), used = (A.used[block] = (A.used[block] || []).filter(i => i < n));
+  if (used.length >= n) A.used[block] = used.slice(-1);
+  const free = [...Array(n).keys()].filter(i => !A.used[block].includes(i));
+  const i = free.length ? free[Math.floor(makeRng(state.seed * 17 + ++A.n * 613)() * free.length)] : 0;
+  A.used[block].push(i);
+  return i;
+}
+const affFill = (t, d) => t.replace(/\{(\w+)\}/g, (m, k) => d[k] ?? m);
+const AFF_BYE = {
+  urgent: ['Ce qui se décide cette semaine comptera plus que ce qui se décidera dans un mois.', 'Je préfère vous déranger trop tôt que trop tard.', 'Mes services sont prêts : il ne manque que votre signature.', 'Nous tiendrons encore un peu. Pas longtemps.', 'Je ne vous écris pas à la légère.', 'Dites-nous seulement par où commencer.', 'Si vous choisissez autre chose, je l’exécuterai ; mais choisissez vite.', 'Le terrain n’attend pas nos bureaux.'],
+  pros: ['Rien ne presse, mais rien ne se fera tout seul.', 'C’est maintenant que cela coûte le moins cher.', 'Je vous laisse juge du moment.', 'Un petit pas cette année en évite un grand plus tard.', 'Mes services peuvent commencer dès la signature.', 'Si ce n’est pas la priorité, classez : nous y reviendrons.', 'J’y crois, et je sais ce que valent les croyances d’un ministre.', 'Le pays a les moyens de cette ambition, à condition de s’y prendre tôt.'],
+};
+const AFF_WORSE = ['C’est pire qu’en {m}, quand nous vous en avions déjà parlé.', 'En {m}, la situation était moins grave : elle s’est dégradée depuis.', 'Nous vous avions alerté en {m} ; depuis, cela s’est aggravé.'];
+const AFF_BETTER = ['C’est un peu mieux qu’en {m}, mais le compte n’y est pas.', 'Depuis notre lettre de {m}, les choses avancent, trop lentement.', 'Le progrès est réel depuis {m}. Il ne suffit pas.'];
+const AFF_SAME = ['Rien n’a vraiment bougé depuis notre lettre de {m}.', 'Nous en étions au même point en {m}.', 'Depuis {m}, la situation est restée la même.'];
+const monthName = day => dateOf(day).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const affQ = (g, q) => cargo(g, q >= 10 ? Math.round(q) : Math.round(q * 10) / 10);
+const affN = (g, q) => q < 0.5 ? 'presque rien' : qtyLabel(g, q >= 10 ? Math.round(q) : Math.round(q * 10) / 10); // la quantité sans le nom du bien, quand la phrase l'a déjà dit
+const affList = L => L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1] : L[0] || '';
+const affDe = n => (/^[AEIOUÉ]/.test(n) ? 'd’' : 'de ') + n; // « d’Agba », « de Bahari »
+const affWhat = g => GOODS[g].name.toLowerCase();
+const cityName = c => c.place || cellName(c);
+
+// ---------- Les leviers : chacun rend un choix { id, label, when, cost, month, text, on, why, run } ----------
+const affPay = cost => cost > spendableCapital() ? 'Le Trésor ne peut pas payer.' : '';
+function affImport(g, qty, on = true, text = '') {
+  qty = Math.ceil(qty);
+  const G = GOODS[g], ok = qty > 0 && G.importPrice && !G.localOnly && !G.exportOnly && bestRoute(g);
+  if (!ok) return null;
+  const q = importQuote(g, qty), snd = q.cost <= state.snd.cash;
+  return { id: 'imp:' + g, label: `Importer ${cargo(g, qty)}`, when: 'Tout de suite', cost: snd ? 0 : q.cost, on, why: snd ? '' : affPay(q.cost),
+    text: `Arrivée le ${shortDate(q.arriveDay)}. ${snd ? `La Société de distribution paie les ${fmt(Math.round(q.cost))}.` : 'Le Trésor paie : la caisse de la Société de distribution n’y suffit pas.'}${text ? ' ' + text : ''}`,
+    run: () => placeImport(g, qty, false, snd ? 'snd' : 'state') };
+}
+// Des chantiers identiques sur les meilleures cases, les plus proches du port d'abord ; near : les cases à servir d'abord
+function affSites(type, n, near = null) {
+  const tpl = PROJECTS[type], port = cellOf(portDepot()), out = [];
+  const cells = (near || state.cells.filter(isLandCell)).filter(c => !siteError(tpl, c)).sort((a, b) => near ? 0 : travelDays(port, a) - travelDays(port, b));
+  let left = n;
+  for (const c of cells) { if (left < 1) break; const q = Math.min(left, orderCap(type, c).max, near ? 1 : 2); if (q > 0) { out.push({ x: c.x, y: c.y, qty: q }); left -= q; } }
+  return out;
+}
+function affBuild(type, n, o = {}) {
+  const tpl = PROJECTS[type];
+  if (!tpl || (!ministryActive(tpl.ministry) && !tpl.hq)) return null;
+  const L = affSites(type, Math.min(AFF.build, n), o.near), k = L.reduce((t, l) => t + l.qty, 0), name = (o.name || tpl.name).toLowerCase();
+  if (!k) return null;
+  const draft = { type, status: 'draft', x: L[0].x, y: L[0].y, materials: { ...tpl.materials }, labor: tpl.labor }, cost = projectPlan(draft).total * k;
+  const where = L.slice(0, 3).map(l => cityName(cellAt(l.x, l.y))).join(', ');
+  return { id: 'build:' + type + (o.x ? ':' + k : ''), x: o.x, label: k > 1 ? `${fmt(k)} chantiers : ${name}` : tpl.name, when: 'En chantier, à son tour dans la file', cost, on: !!o.on, build: true,
+    text: `${where ? `À ${where}${L.length > 3 ? '…' : ''}. ` : ''}${o.text || ''}`,
+    run: () => {
+      const p = createProject(type); p.order = L.map(l => ({ ...l })); orderSync(p); placeStone(p);
+      const r = launchOrder(p);
+      if (!r.done) state.projects = state.projects.filter(x => x !== p);
+      return r.done ? null : r.fails[0] || 'Aucun chantier n’a pu partir.';
+    } };
+}
+// Remplir les sites publics d'un bien (ou de plusieurs) à leur effectif maximal
+function affStaff(goods, on, text) {
+  if (fxS('entDoctrine') === 'mixte') return null; // les entreprises publiques règlent elles-mêmes leurs effectifs
+  const F = state.facilities.filter(f => !f.firm && !f.ruin && goods.includes(FACILITIES[f.type].output) && maxOf(f, 'N') > (f.wanted.N || 0)), n = F.reduce((t, f) => t + maxOf(f, 'N') - (f.wanted.N || 0), 0);
+  if (n < 3) return null;
+  return { id: 'staff', label: 'Sites publics à effectif plein', when: 'Dans les semaines qui viennent', month: n * WAGES.N, monthBy: 'les entreprises', on: on && unemploymentRate() > 0.02,
+    text: `${fmtP(n)} embauches sur ${fmt(F.length)} site${F.length > 1 ? 's' : ''}, payées par les entreprises publiques. ${text || ''}`, run: () => { setSitesStaff(F.map(f => f.id), 1e6); return null; } };
+}
+const affMission = (c, kind, on, text) => { const free = hqBuilt('foreign') ? freeDiplomats() > 0 : !state.missions.length && kind === 'explore'; return { id: `mission:${c}`, label: `${kind === 'study' ? 'Une étude de marché' : 'Un envoyé'} vers ${MARKETS[c].name}`, when: 'Il part cette semaine', cost: Math.round((MISSIONS[c].cost[0] + MISSIONS[c].cost[1]) / 200) * 100, x: 'envoy', on, why: free ? '' : 'Aucun envoyé n’est libre.', text, run: () => launchMission(c, { kind }) }; };
+
+// ---------- Les situations ----------
+// check() rend les affaires vraies aujourd'hui [{ key, prio, v, d }] ; v : le chiffre suivi d'une lettre à l'autre (up : plus haut = pire) ; d : ce que les textes citent.
+// sort : urgent (dépêche), pros (prospective), diplo. open : les accroches ; cause(a) : pourquoi ; after : si on ne fait rien ; options(a) : les leviers.
+const AFFAIRS = {
+  food: {
+    subject: 'food', ministry: 'agriculture', with: 'commerce', sort: a => a.v < 80 ? 'urgent' : 'pros', stop: a => a.v < HEALTH.famineBelow * 100,
+    check() { const h = state.hh; return h && h.coverage < 0.95 ? [{ prio: 95 - h.coverage * 20, v: Math.round(h.coverage * 100), d: { c: fmt(Math.round(h.coverage * 100)) } }] : []; },
+    title: a => a.v < HEALTH.famineBelow * 100 ? 'La famine est là' : a.v < 80 ? 'Le pays ne mange plus à sa faim' : 'Nourrir le pays',
+    open: ['le pays ne couvre plus que {c} % de ses besoins en vivres.', 'sur dix repas, il en manque : nos greniers ne couvrent que {c} % des besoins.', 'je dois vous parler des marmites. {c} % des besoins sont couverts, pas davantage.', 'les vivres ne suivent plus : {c} % de couverture cette semaine.'],
+    cause() {
+      const F = state.facilities.filter(f => !f.ruin && FACILITIES[f.type].output === 'food'), gap = F.reduce((t, f) => t + Math.max(0, (f.wanted.N || 0) - (f.workers.N || 0)), 0), b = goodMonth('food'), un = Math.max(0, ((state.enterprises.farm || {}).unsold || {}).food || 0);
+      if (un > b.prod && un > 20) return `Le plus dur à entendre : les fermes publiques gardent ${affQ('food', un)} invendus. Les vivres existent, mais les familles n’ont pas de quoi les payer, ou aucun marchand ne les leur porte.`;
+      return gap >= 5 ? `Les champs ne manquent pas, les bras si : ${fmtP(gap)} postes sont vides dans les fermes et les pêcheries.` : `Nos ${fmt(F.length)} fermes et pêcheries sortent ${affQ('food', b.prod)} par mois, pour ${fmtP(totalPopulation())} bouches. La population a grandi plus vite que les champs.`;
+    },
+    worse: false,
+    after: a => [['Dans un mois', a.v < HEALTH.famineBelow * 100 ? 'des morts, et des familles qui repartent' : 'le mécontentement monte dans tous les groupes'], ['Ensuite', `sous ${fmt(HEALTH.famineBelow * 100)} %, les ouvriers affamés produisent moins, partout`], ['À la longue', 'moins de récoltes, moins de recettes, et tout le pays s’enlise']],
+    options() {
+      const h = state.hh, gap = qOf('food', (1 - h.coverage) * h.needT) * WEEKS_PER_MONTH, R = state.reserve && state.reserve.goods && state.reserve.goods.food, per = siteOutputMonth(FACILITIES.farm);
+      const rq = R ? Math.min(R.qty || 0, gap) : 0, un = Math.max(0, ((state.enterprises.farm || {}).unsold || {}).food || 0), q = worksOrder().filter(p => p.status === 'queued').length;
+      if (un > goodMonth('food').prod && un > 20) return [ // les vivres existent : ce sont les revenus qui manquent, importer n'y changerait rien
+        state.taxRate >= 0.02 && { id: 'taxcut', label: `Impôt sur les revenus à ${fmt(state.taxRate * 100 - 2)} %`, when: 'Tout de suite', month: householdEstimate().taxable * WEEKS_PER_MONTH * 0.02 * adminShare() * efficiency('finance'), on: true, text: 'Deux points de moins : autant qui reste aux familles pour acheter à manger.', run: () => { state.taxRate = Math.max(0, state.taxRate - 0.02); addDiscontent({ founders: -2 * TAX.reliefPerPoint, migrants: -TAX.reliefPerPoint }); return null; } },
+        q > 0 && worksSlots().why === 'manque de techniciens' && { ...affTechs(q), text: 'Plus de chantiers menés en même temps, donc plus de salaires versés.' }];
+      return [rq >= 1 && { id: 'reserve', label: 'Ouvrir la réserve', when: 'Tout de suite', on: true, text: `${affQ('food', rq)} mis en vente chez les commerçants.`, run: () => reserveManualRelease('food', rq) },
+        affImport('food', gap * 2, true, 'De quoi tenir deux mois.'), affStaff(['food'], true, 'Plus de vivres dès les prochaines semaines.'),
+        affBuild('farm', Math.max(1, Math.ceil(gap / Math.max(1, per))), { on: h.coverage < 0.8, text: `Pour ne plus revivre cela : environ ${affQ('food', per)} par mois et par ferme.` })];
+    },
+  },
+  cash: {
+    subject: 'treasury', ministry: 'finance', sort: () => 'urgent', stop: a => a.v < 1, absorbs: ['tax'],
+    check() {
+      const spend = monthlyExpenses(), m = autonomyMonths();
+      return spend > 0 && (m < RECOMMENDATIONS.autonomyMonths || state.treasury < spend) ? [{ prio: 90, v: Math.round(Math.min(m, 99) * 10) / 10, d: { t: fmt(Math.round(Math.max(0, state.treasury))), s: fmt(Math.round(spend)), m: m < 0.5 ? 'quelques jours, pas davantage' : autonomyText(m) } }] : [];
+    },
+    title: a => a.v < 1 ? 'Le Trésor est vide' : 'Le Trésor s’épuise',
+    open: ['il reste {t} en caisse, pour {s} de dépenses chaque mois.', 'j’ai refait les comptes deux fois. À ce rythme, le Trésor tient {m}.', 'nous dépensons {s} par mois et il nous reste {t}. Vous voyez où cela mène.', 'la caisse de l’État tient {m}. Je vous dois cette vérité.'],
+    cause() {
+      const held = heldProjects('treasury').length, a = weeklyAccounts(), own = Math.round(a.own * WEEKS_PER_MONTH), opex = Math.round(a.opex * WEEKS_PER_MONTH);
+      return (held ? `${fmt(held)} chantier${held > 1 ? 's sont déjà arrêtés' : ' est déjà arrêté'}, faute de fonds. ` : '') + `Nos propres recettes rapportent ${fmt(own)} par mois ; faire marcher l’État en coûte ${fmt(opex)}.${own < opex ? ' La dotation et l’emprunt couvrent le reste.' : ' Ce sont les chantiers qui vident la caisse.'}`;
+    },
+    worse: false,
+    after: () => [['À caisse vide', 'les chantiers s’arrêtent, ministère par ministère'], ['Puis', 'l’État emprunte pour payer ses propres gens'], ['Enfin', 'chaque emprunt de plus se paie en intérêts, pendant des années']],
+    options() {
+      const max = Math.min(taxMax(), 0.12), gain = householdEstimate().taxable * WEEKS_PER_MONTH * 0.02 * adminShare() * efficiency('finance'), over = Object.keys(MINISTRY_OPEX).filter(id => ministryActive(id) && budgetShare(id) > 1.05), staff = Object.values(state.corpsStaff || {}).reduce((t, n) => t + n, 0);
+      const works = state.projects.some(p => publicWork(p) && (p.status === 'active' || p.status === 'queued')), imp = (state.tradeWeeks || []).reduce((t, w) => t + w.imp, 0) / Math.max(1, (state.tradeWeeks || []).length) * WEEKS_PER_MONTH;
+      const loans = state.dossiers.filter(d => d.type === 'visit' && d.data.offer && d.data.offer.kind === 'loan').slice(0, 2).map(d => ({ id: 'loan:' + d.id, x: 'loan', label: `Le prêt ${affDe(MARKETS[d.data.country].name)}`, when: 'Tout de suite', on: false, text: d.effect.charAt(0).toUpperCase() + d.effect.slice(1), run: () => parapheurDecide('dossier', d.id, 'accept') }));
+      return [...loans, state.taxRate + 0.02 <= max + 1e-9 && { id: 'tax', label: `Impôt sur les revenus à ${fmt(state.taxRate * 100 + 2)} %`, when: 'Tout de suite', month: -gain, on: true, text: `Deux points de plus. Les fondateurs s’en plaindront (+10 de mécontentement).`,
+        run: () => { state.taxRate = Math.min(taxMax(), state.taxRate + 0.02); addDiscontent({ founders: 10 }); state.dossiers = state.dossiers.filter(d => d.type !== 'tax'); state.cooldown.tax = state.day + DOSSIER.cooldownAcceptWeeks * 7; return null; } },
+      customsRate() + 0.05 <= customsMax() + 1e-9 && imp > 200 && { id: 'customs', label: `Douane à ${fmt(customsRate() * 100 + 5)} %`, when: 'Dès le prochain navire', month: -imp * 0.05, on: false, text: 'Cinq points de plus sur ce qui entre. Les prix importés montent d’autant.', run: () => { state.customsRate = Math.min(customsMax(), customsRate() + 0.05); return null; } },
+      over.length > 0 && { id: 'over', label: 'Ramener les budgets au besoin', when: 'Tout de suite', month: -over.reduce((t, id) => t + opexNeed(id) * (budgetShare(id) - 1), 0), on: true, text: `${over.map(bureauName).join(', ')} : ${over.length > 1 ? 'ils reçoivent' : 'il reçoit'} plus que le fonctionnement ne demande.`, run: () => { for (const id of over) state.budgets[id] = 1; computeCoverage(); return null; } },
+      !works && staff > 0 && !state.corpsDismissed && { id: 'corps', label: 'Renvoyer le corps des ouvriers', when: 'Cette semaine', month: -staff * WAGES.N, on: true, text: `${fmtP(staff)} ouvriers payés sans chantier. Ils reviendront avec le prochain.`, run: () => dismissCorps() || null }];
+    },
+  },
+  budgets: {
+    subject: 'treasury', ministry: 'finance', sort: () => 'pros',
+    check() { const U = Object.keys(MINISTRY_OPEX).filter(id => ministryActive(id) && opexNeed(id) > 0 && funded(id) < 0.9); return U.length ? [{ prio: 55, v: U.length, d: { n: fmt(U.length), who: U.map(bureauName).join(', ') } }] : []; },
+    title: () => 'Des ministères tournent au ralenti',
+    open: ['{n} ministère(s) n’ont pas de quoi fonctionner : {who}.', 'vos ministres n’osent pas toujours le dire : l’argent manque chez {who}.', 'un service payé à moitié travaille à moitié. C’est le cas de : {who}.'],
+    cause: () => 'Un ministère sous-financé garde ses gens, mais ses services couvrent moins de terrain et ses dossiers traînent.',
+    worse: true,
+    after: () => [['Chaque mois', 'des services moins présents, donc moins d’impôt rentré']],
+    options() { return Object.keys(MINISTRY_OPEX).filter(id => ministryActive(id) && opexNeed(id) > 0 && funded(id) < 0.9).slice(0, 4).map(id => ({ id: 'bud:' + id, label: `Budget complet : ${bureauName(id)}`, when: 'Tout de suite', month: opexNeed(id) * (1 - budgetShare(id)), on: true, text: `Financé à ${fmt(Math.round(funded(id) * 100))} % aujourd’hui.`, run: () => { state.budgets[id] = 1; computeCoverage(); return null; } })); },
+  },
+  vacant: {
+    subject: 'jobs', ministry: 'economy', with: 'interior', sort: a => a.v >= 40 ? 'urgent' : 'pros', absorbs: ['immigration'],
+    check() { const v = vacancies(); return (state.vacancyWeeks || 0) >= 4 && v.total >= 5 && unemploymentRate() < 0.06 ? [{ prio: 60 + Math.min(20, v.total / 5), v: Math.round(v.total), d: { n: fmtP(v.total), w: fmt(state.vacancyWeeks) } }] : []; },
+    title: () => 'Des postes ne trouvent personne',
+    open: ['{n} postes sont vides depuis des semaines.', 'on embauche partout et personne ne vient : {n} postes attendent.', 'voilà {w} semaines que {n} postes restent sans candidat.'],
+    cause() { const v = vacancies(), L = [['l’administration', v.admin], ['les exploitations', v.sites], ['le corps des ouvriers', v.corps]].sort((a, b) => b[1] - a[1]); return `Le manque se sent d’abord dans ${L[0][0]} (${fmtP(L[0][1])})${L[1][1] >= 1 ? `, puis dans ${L[1][0]} (${fmtP(L[1][1])})` : ''}. Le chômage est à ${fmt(Math.round(unemploymentRate() * 100))} % : le pays n’a presque plus de bras libres.`; },
+    worse: true,
+    after: () => [['Ce trimestre', 'chantiers et services tournent au ralenti'], ['Plus tard', 'les sites qu’on bâtit ouvrent sans personne pour y travailler']],
+    options() {
+      const O = IMMIGRATION.countries, shut = O.filter(o => !countryOpen(o) && !(immigPolicy() === 'qualifiee' && isLandOrigin(o) && o !== 'irin')), open = O.filter(countryOpen).filter(o => effortOf(o) < 80 && IMMIGRATION.origin[o].effortPerHead);
+      return [...shut.slice(0, 3).map((o, i) => ({ id: 'ch:' + o, label: `Ouvrir le canal ${affDe(IMMIGRATION.names[o])}`, when: 'Les premiers arrivent dans quelques mois', on: i === 0, text: `${fmtP(Math.round(originModel(o).year))} arrivants attendus par an. Il faudra les loger.`, run: () => { state.channels[o].open = true; updateLabor(); addLog(`L’Intérieur ouvre le canal ${affDe(IMMIGRATION.names[o])}.`); return null; } })),
+        ...open.slice(0, shut.length ? 1 : 3).map(o => ({ id: 'eff:' + o, label: `Attirer plus de monde ${affDe(IMMIGRATION.names[o])}`, when: 'Au fil des arrivées', month: originModel(o).year / 12 * IMMIGRATION.origin[o].effortPerHead * 0.2, on: !shut.length, text: 'Recruteurs, passages payés et guides : effort relevé de 20 points.', run: () => { state.channels[o].effort = Math.min(100, (state.channels[o].effort || 0) + 20); return null; } }))];
+    },
+  },
+  unemp: {
+    subject: 'jobs', ministry: 'economy', with: 'interior', sort: a => a.v >= 15 ? 'urgent' : 'pros',
+    check() { const u = unemploymentRate(); return u > RECOMMENDATIONS.unemployment ? [{ prio: 50 + u * 100, v: Math.round(u * 100), d: { u: fmt(Math.round(u * 100)) } }] : []; },
+    title: () => 'Trop de gens sans travail',
+    open: ['{u} % des actifs cherchent du travail et n’en trouvent pas.', 'le matin, les hommes attendent devant le port. {u} % des actifs sont sans emploi.', 'le chômage est à {u} %. Cela se voit dans les rues et cela se verra dans les colères.'],
+    cause() { const q = worksOrder().filter(p => p.status === 'queued').length, s = worksSlots(); return q && s.why === 'manque de techniciens' ? `Pourtant, ${fmt(q)} chantiers attendent en file : il manque des techniciens pour les conduire, pas des bras pour les faire.` : 'Les arrivées ont été plus rapides que l’ouverture des sites et des chantiers.'; },
+    worse: true,
+    after: () => [['Ce trimestre', 'le mécontentement monte chez ceux qui n’ont rien'], ['Dans l’année', 'moins d’achats au marché, moins d’impôt rentré']],
+    options() {
+      const q = worksOrder().filter(p => p.status === 'queued').length, s = worksSlots(), best = REC_GEN.substitution('agriculture').concat(REC_GEN.substitution('industry')).sort((a, b) => b.prio - a.prio)[0], t = best && produceFacility(best.key.split(':')[1]), ch = IMMIGRATION.countries.filter(o => state.channels[o].open && immigPolicy() !== 'ouverte').sort((a, b) => originModel(b).year - originModel(a).year)[0];
+      return [q > 0 && s.why === 'manque de techniciens' && affTechs(q), t && affBuild(facilityTemplate(t), 2, { on: true, text: `Des emplois qui durent, et moins ${ofGood(FACILITIES[t].output)} à importer.` }),
+        ch && { id: 'close:' + ch, label: `Fermer le canal ${affDe(IMMIGRATION.names[ch])}`, when: 'Dès le prochain navire', on: false, text: `${fmtP(Math.round(originModel(ch).year))} arrivants de moins par an, le temps que l’emploi suive.`, run: () => { state.channels[ch].open = false; updateLabor(); addLog(`L’Intérieur ferme le canal ${affDe(IMMIGRATION.names[ch])}.`); return null; } }];
+    },
+  },
+  housing: {
+    subject: 'people', ministry: 'interior', with: 'works', sort: () => 'pros',
+    check() { const cs = affTight(); if (!cs.length) return []; return [{ prio: 65, v: Math.max(...cs.map(c => Math.round(c.pop / lotsAt(c) * 100))), d: { where: cs.slice(0, 3).map(cityName).join(', '), p: fmtP(cs.reduce((t, c) => t + c.pop, 0)), l: fmt(cs.reduce((t, c) => t + lotsAt(c), 0)) } }]; },
+    title: () => 'On ne sait plus où loger les gens',
+    open: ['à {where}, il n’y a plus de place : {p} habitants pour {l} lots.', 'les familles se serrent à {where}. {p} personnes y vivent sur {l} lots tracés.', 'j’ai fait compter les lots de {where} : {l}, pour {p} habitants.'],
+    cause: () => 'Tant qu’un nouveau bourg n’est pas tracé, les ménages ne peuvent pas bâtir, même quand ils en ont l’épargne.',
+    worse: true,
+    after: () => [['Dans l’année', 'des abris de fortune et des fièvres'], ['Ensuite', 'les nouveaux arrivants choisissent un autre pays']],
+    options() {
+      const cs = affTight(), far = c => Math.min(...cs.map(t => Math.hypot(c.x - t.x, c.y - t.y))), near = state.cells.filter(c => isLandCell(c) && far(c) <= 4).sort((a, b) => far(a) - far(b)), wait = worksOrder().find(p => p.type === 'town' && p.status === 'queued' && near.some(c => c.x === p.x && c.y === p.y));
+      return wait ? [affFirst(wait, 'Un bourg est déjà commandé tout près : il attend son tour.')] : [affBuild('town', cs.length, { near, on: true, name: 'urbanisme d’un bourg', text: `${fmt(TOWN.housing)} lots tracés par bourg ; les familles y bâtiront.` })];
+    },
+  },
+  care: {
+    subject: 'people', ministry: 'health', sort: () => 'pros',
+    check() { return ministryActive('health') && !state.offices.some(o => o.type === 'dispensary') && !state.projects.some(p => p.type === 'dispensary' && ['active', 'queued', 'planned'].includes(p.status)) && state.towns.length ? [{ prio: 50, v: 1, d: { p: fmtP(totalPopulation()) } }] : []; },
+    title: () => 'Le pays n’a pas de dispensaire',
+    open: ['{p} personnes, et pas un lit de soins.', 'quand la fièvre prend un ouvrier, nous n’avons que de l’eau et des prières.', 'il n’existe aucun dispensaire dans le pays.'],
+    cause: () => `Une fièvre dans un camp coûte des semaines de travail, et des vies. Un dispensaire réduit ce risque de ${fmt(HEALTH.healthCut * 100)} % autour de lui.`,
+    after: () => [['Chaque mois', 'une fièvre possible dans les camps et les hameaux']],
+    options: () => [affBuild('dispensary', 1, { on: true, text: 'Les soins pour les bourgs voisins.' })],
+  },
+  mats: {
+    subject: 'works', ministry: 'works', with: 'commerce', sort: () => 'urgent',
+    check() { const M = affMissing(); return M.length ? [{ prio: 80, v: M.reduce((t, x) => t + x.n, 0), d: { n: fmt(new Set(M.flatMap(x => x.ids)).size), g: M.slice(0, 3).map(x => affWhat(x.g)).join(', ') } }] : []; },
+    title: () => 'Des chantiers attendent leurs matériaux',
+    open: ['{n} chantier(s) sont à l’arrêt : il manque {g}, et rien n’est commandé.', 'nos ouvriers sont sur place, les bras croisés. Il manque : {g}.', 'je ne peux pas bâtir avec du vent : {g} manquent sur {n} chantier(s).'],
+    cause: () => sndCapitalNeed() ? 'La Société de distribution devait commander, mais sa caisse est vide.' : 'Le pays n’en a pas assez en stock, et aucun navire n’en apporte.',
+    worse: true,
+    after: () => [['Chaque semaine', 'des salaires versés pour rien, et la file qui s’allonge'], ['Après quatre semaines', 'le programme de l’année prend du retard']],
+    options() { const N = sndCapitalNeed(); return [...affMissing().slice(0, 3).map(x => affImport(x.g, x.q, true, `${fmt(x.n)} chantier${x.n > 1 ? 's repartent' : ' repart'}.`)), N && affRecap(N)]; },
+  },
+  snd: {
+    subject: 'trade', ministry: 'commerce', sort: () => 'urgent',
+    check() { const N = sndCapitalNeed(); return N && N.value > state.snd.cash && !affMissing().length ? [{ prio: 85, v: Math.round(N.value), d: { v: fmt(Math.round(N.value)), c: fmt(Math.round(Math.max(0, state.snd.cash))), g: N.items.slice(0, 3).map(x => affWhat(x.g)).join(', ') } }] : []; },
+    title: () => 'La Société de distribution ne peut plus commander',
+    open: ['la Société de distribution a {c} en caisse, pour {v} de commandes à passer.', 'des navires ne partiront pas : {v} de commandes attendent, faute d’argent.', 'notre seul importateur est à sec. Il devait commander {g}.'],
+    cause: () => 'Elle importe pour tout le pays et se paie sur ses ventes. Quand les achats vont plus vite que les ventes, sa caisse se vide.',
+    worse: true,
+    after: () => [['Dans deux mois', 'des étals vides et des ateliers sans matières']],
+    options() { const N = sndCapitalNeed(); return [N && affRecap(N)]; },
+  },
+  input: {
+    subject: 'output', ministry: 'industry', with: 'commerce', sort: () => 'urgent',
+    check() { const S = affShort(); return S.length ? [{ prio: 70, v: S.length, d: { g: S.slice(0, 3).map(x => affWhat(x.g)).join(', '), n: fmt(S.reduce((t, x) => t + x.n, 0)) } }] : []; },
+    title: () => 'Des ateliers vont manquer de matières',
+    open: ['{n} site(s) vont s’arrêter : il n’y a presque plus de {g}.', 'dans moins de deux semaines, nos ateliers n’auront plus de {g}.', 'les stocks de {g} touchent le fond, et les machines n’attendront pas.'],
+    cause: () => 'Ce que le pays en produit ne suit pas ce que les ateliers consomment.',
+    worse: true,
+    after: () => [['Dans deux semaines', 'des sites arrêtés et des ouvriers au chômage technique'], ['Ensuite', 'les biens qu’ils fabriquent manquent à leur tour']],
+    options() { return affShort().slice(0, 4).map(x => affImport(x.g, Math.max(1, x.month * 2 - physicalStock(x.g)), true, 'Deux mois de besoins.')); },
+  },
+  contract: {
+    subject: 'trade', ministry: 'commerce', with: 'foreign', sort: () => 'urgent',
+    check() { const C = affContracts(); return C.length ? [{ prio: 72, v: C.length, d: { who: [...new Set(C.map(x => MARKETS[x.c.partner].name))].join(', '), g: [...new Set(C.map(x => affWhat(x.c.good)))].join(', '), q: C.slice(0, 2).map(x => affQ(x.c.good, x.left)).join(' et ') } }] : []; },
+    title: () => 'Un contrat risque de ne pas être tenu',
+    open: ['{who} attend encore {q} ce mois-ci, et nous ne les aurons pas.', 'nous avons promis {q}. Le compte n’y sera pas à la fin du mois.', 'je crains une pénalité : il manque {q} pour {who}.'],
+    cause: () => { const x = affContracts()[0]; return x && x.c.reason ? `Ce qui bloque : ${x.c.reason.split(' (')[0]}.` : 'La production du pays ne couvre pas ce qui a été signé.'; },
+    worse: true,
+    after: () => [['À la fin du mois', 'une pénalité, et une relation qui se dégrade'], ['Au renouvellement', 'moins de volume, à un prix plus bas']],
+    options() { const g = [...new Set(affContracts().map(x => x.c.good))], t = g.map(produceFacility).find(Boolean); return [affStaff(g, true, 'Le moyen le plus rapide de produire plus.'), t && affBuild(facilityTemplate(t), 1, { on: false, text: `Environ ${affQ(FACILITIES[t].output, siteOutputMonth(FACILITIES[t]))} de plus par mois, une fois ouvert.` })]; },
+  },
+  depots: {
+    subject: 'transport', ministry: 'transport', sort: a => a.v >= 97 ? 'urgent' : 'pros',
+    check() { const W = affFull(), Q = affQuays(); return W.length || Q.length ? [{ prio: 62, v: Math.round(Math.max(0, ...W.map(w => stockTons(w) / (capacityOf(w) || 1) * 100), ...Q.map(P => (P.quayUse || 0) * 100))), d: { who: [...W.slice(0, 2).map(w => w.name), ...Q.slice(0, 1).map(P => 'le quai de ' + depotById(P.depotId).name)].join(', ') } }] : []; },
+    title: () => affQuays().length ? 'Le port ne suit plus' : 'Des entrepôts débordent',
+    open: ['plus rien n’entre, ou presque. À bout de place : {who}.', 'nos marchandises attendent dehors. En cause : {who}.', 'il faut de la place, et vite, à commencer par : {who}.'],
+    cause: () => affQuays().length ? 'Les navires attendent au mouillage, et chaque semaine d’attente se paie.' : 'Un entrepôt plein refuse la production des sites et les déchargements.',
+    worse: true,
+    after: () => [['Ce mois-ci', 'des navires au mouillage, des récoltes qui restent sur place'], ['Dans l’année', 'tout ce qu’on importe coûte plus cher et arrive plus tard']],
+    options() { return [...affQuays().slice(0, 2).map(P => ({ id: 'quay:' + P.depotId, label: `Un quai de plus à ${depotById(P.depotId).name}`, when: 'En chantier, à son tour dans la file', on: true, text: 'Un quai en bois, payé par l’autorité du port.', run: () => expandPort(P, 'wood') })), ...affFull().slice(0, 3).map(w => ({ id: 'wh:' + w.id, label: `Agrandir ${w.name}`, when: 'En chantier, à son tour dans la file', on: true, text: `Plein à ${fmt(Math.round(stockTons(w) / (capacityOf(w) || 1) * 100))} %. Son propriétaire paie l’agrandissement.`, run: () => expandWarehouse(w) }))]; },
+  },
+  oxen: {
+    subject: 'transport', ministry: 'transport', with: 'agriculture', sort: () => 'pros',
+    check() { return state.snt && (state.snt.noOxenWeeks || 0) >= 4 ? [{ prio: 70, v: state.snt.noOxenWeeks, d: { w: fmt(state.snt.noOxenWeeks) } }] : []; },
+    title: () => 'Des charrettes sans bœufs',
+    open: ['depuis {w} semaines, nos charrettes n’ont plus d’attelage.', 'on fabrique des charrettes que personne ne tire : pas un bœuf à vendre depuis {w} semaines.'],
+    cause: () => 'Aucun élevage du pays n’en vend, et aucune route ouverte n’en apporte.',
+    worse: true,
+    after: () => [['Dans l’année', 'les charrettes usées ne sont plus remplacées, et tout ralentit']],
+    options: () => [affBuild('ranch', 1, { on: true, text: 'Du bétail pour les attelages, et du lait pour les bourgs.' })],
+  },
+  relation: {
+    subject: 'trade', ministry: 'foreign', sort: () => 'pros',
+    check() { const k = Object.keys(state.relations).filter(c => state.relations[c] < ALERTS.relationBelow && MISSIONS[c] && !state.missions.some(m => m.country === c)).sort((a, b) => state.relations[a] - state.relations[b])[0]; return k ? [{ key: 'relation:' + k, prio: 40, v: Math.round(state.relations[k]), d: { c: MARKETS[k].name, r: fmt(Math.round(state.relations[k])) } }] : []; },
+    title: a => `${a.d.c} nous tourne le dos`,
+    open: ['notre relation avec {c} est tombée à {r} sur 100.', 'à {c}, on ne répond plus à nos lettres. La relation est à {r} sur 100.', '{c} ne nous fait plus confiance : {r} sur 100.'],
+    cause: () => 'Des livraisons manquées et des promesses non tenues laissent des traces. Les offres de ce pays se resserrent.',
+    worse: false,
+    after: () => [['Au prochain contrat', 'moins d’offres, et de moins bonnes']],
+    options(a) { return [affMission(a.key.split(':')[1], 'explore', true, 'Il reprend contact et rapporte ce que le pays accepterait encore. La confiance, elle, revient surtout en tenant les livraisons.')]; },
+  },
+  envoy: {
+    subject: 'trade', ministry: 'foreign', sort: () => 'pros',
+    check() {
+      const free = hqBuilt('foreign') ? freeDiplomats() : 0, U = Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k] && !state.missions.some(m => m.country === k));
+      return free > 0 && U.length && spendableCapital() > 2000 ? [{ prio: 42, v: free, d: { c: U.slice(0, 3).map(k => MARKETS[k].name).join(', ') } }] : [];
+    },
+    title: () => 'Un envoyé attend sa mission',
+    open: ['un de mes envoyés attend à la capitale. On ne sait presque rien de {c}.', 'nous payons un envoyé qui n’a nulle part où aller, et nous ignorons ce qu’achètent {c}.', 'le monde est grand et nos dossiers sont minces : rien, ou presque, sur {c}.'],
+    cause: () => 'Une étude de marché dit ce qu’un pays achète, ce qu’il vend, et à quel prix.',
+    after: () => [['En attendant', 'un salaire pour rien, et des débouchés qu’on ignore']],
+    options() { return Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k] && !state.missions.some(m => m.country === k)).slice(0, 3).map((k, i) => affMission(k, 'study', i === 0, 'Il rapporte un dossier de marché.')); },
+  },
+  subst: {
+    subject: 'output', ministry: a => produceMinistry(a.key.split(':')[1]), sort: () => 'pros',
+    check() { return ['industry', 'agriculture', 'mines'].flatMap(m => REC_GEN.substitution(m)).map(r => { const g = r.key.split(':')[1], b = goodMonth(g), cd = constructionDemand(g), use = Math.max(b.use, b.imp); return { key: r.key, prio: r.prio, v: Math.round(b.imp), ok: !cd || b.prod * 12 < cd.total, d: { g: affWhat(g), de: ofGood(g), use: affQ(g, use), prod: affN(g, b.prod), low: use < 0.5 } }; }).filter(x => x.ok); },
+    openOf: (a, i) => a.d.low ? ['la demande {de} se réveille, et nos sites en sortent {prod} par mois.', 'on nous réclame ce que nous ne savons pas encore fournir. Production {de} : {prod} par mois.', 'il y a des clients pour ce que nous ne fabriquons pas. Nos sites sortent {prod} {de} par mois.'.replace(' {de}', '')][i % 3] : AFFAIRS.subst.open[i % 3],
+    title: a => `Produire plus ${a.d.de}`,
+    open: ['le pays consomme {use} par mois. Nos sites en sortent {prod}.', 'chaque mois, il nous faut {use}. Le pays en donne {prod}.', 'nous pourrions faire ici ce que nous attendons du large. Il nous faut {use} par mois. Production du pays : {prod}.'],
+    cause(a) { const g = a.key.split(':')[1], b = goodMonth(g), cd = constructionDemand(g), v = b.imp * (GOODS[g].importPrice || 0); return cd && cd.cover < CONSTRUCTION_DEMAND.coverLow ? `Les chantiers prévus en demanderont ${affN(g, cd.total)} sur un an ; nos sites, même pleins, en feraient ${affN(g, cd.cap)}.` : v > 50 ? `Le reste vient de l’étranger : environ ${fmt(Math.round(v))} qui sortent du pays chaque mois.` : 'Des acheteurs attendent, chez nous ou à l’étranger, et nous ne pouvons pas les servir.'; },
+    worse: true,
+    after: () => [['Cette année', 'nous continuons d’acheter dehors, au prix des autres']],
+    options(a) {
+      const g = a.key.split(':')[1], t = produceFacility(g); if (!t) return [];
+      const per = siteOutputMonth(FACILITIES[t]), b = goodMonth(g), cd = constructionDemand(g), miss = Math.max(b.imp + exportDemandMonth(g).q, cd ? (cd.total - cd.cap) / 12 : 0), n = clamp(Math.ceil(miss / Math.max(1e-9, per)), 1, AFF.build), type = facilityTemplate(t), needs = Object.keys(inputsOf(FACILITIES[t]));
+      const txt = k => `Environ ${affQ(g, per * k)} par mois une fois ouvert${k > 1 ? 's' : ''}.${needs.length ? ` Il faudra ${affList(needs.map(g => affWhat(g)))}.` : ''}`;
+      return [affBuild(type, 1, { x: n > 1 ? 'n' : undefined, on: n === 1, text: txt(1) }), n > 1 && affBuild(type, n, { x: 'n', on: true, text: txt(n) })];
+    },
+  },
+  export: {
+    subject: 'trade', ministry: 'commerce', with: 'foreign', sort: () => 'pros',
+    check() { return Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].fleet && !GOODS[g].migrants && !(state.hh && state.hh.coverage < 0.95 && g === 'food') && !activeAgreements().some(a => (a.lines || []).some(l => l.good === g)) && !state.missions.some(m => m.mandate && m.mandate.good === g)).map(g => ({ g, s: netSurplus(g) })).filter(x => x.s >= 1 && x.s * (GOODS[x.g].importPrice || 0) > RECOMMENDATIONS.importValueMonth).map(x => ({ key: 'export:' + x.g, prio: 45 + Math.min(20, x.s * GOODS[x.g].importPrice / 200), v: Math.round(x.s), d: { g: affWhat(x.g), q: affQ(x.g, x.s) } })); },
+    title: a => `Vendre à l’étranger : ${a.d.g}`,
+    open: ['le pays produit chaque mois {q} de trop.', 'nos entrepôts se remplissent de {g} que personne n’achète : {q} de plus chaque mois.', '{q} par mois cherchent un acheteur.'],
+    cause: () => 'Ce surplus dort en stock. Vendu dehors, il ferait entrer de l’or.',
+    worse: true,
+    after: () => [['Bientôt', 'les prix baissent, et les producteurs réduisent leurs effectifs']],
+    options(a) {
+      const g = a.key.split(':')[1], P = buyerSearchPlan(g), known = P.countries.slice(0, 3);
+      if (known.length) return known.map((c, i) => ({ ...affMission(c, 'sell', i === 0, `Il propose ${affQ(g, P.monthly)} par mois, à ${fmt(Math.round(P.price))} l’unité.`), label: `Un vendeur vers ${MARKETS[c].name}`, run: () => launchMission(c, { kind: 'sell', good: g, monthly: P.monthly, price: Math.round(P.price) }) }));
+      return Object.keys(MARKETS).filter(k => MISSIONS[k] && !(state.marketFiles || {})[k]).slice(0, 2).map((k, i) => affMission(k, 'study', i === 0, 'Aucun dossier de marché n’achète ce bien : il faut d’abord aller voir.'));
+    },
+  },
+  tech: {
+    subject: 'output', ministry: 'research', sort: () => 'pros',
+    check() { return hqBuilt('research') ? REC_GEN.research().filter(r => hqBuilt(techMinistry(r.key.split(':')[1]))).map(r => { const k = r.key.split(':')[1]; return { key: r.key, prio: 45, v: 0, d: { t: TECHS[k].name, s: FACILITIES[TECHS[k].type].name.toLowerCase(), e: techEffectText(TECHS[k].effect) } }; }) : []; },
+    title: a => `Une amélioration à portée : ${a.d.t}`,
+    open: ['mes chercheurs ont une piste : « {t} ». Effet attendu : {e}.', '« {t} » est à notre portée. {e} : voilà ce que nous pourrions en tirer.', 'on peut faire mieux avec les mêmes bras. « {t} » donnerait : {e}.'],
+    cause: a => `Cela servirait tout de suite à des sites qui tournent déjà (${a.d.s}).`,
+    after: () => [['Sans programme', 'la pratique y mènera peut-être, en bien plus d’années']],
+    options(a) { const k = a.key.split(':')[1]; return [1, 2].filter(n => n <= maxTeams()).map(n => { const P = programPlan(k, n, 'normal'); return { id: 'prog:' + n, x: 'prog', label: n > 1 ? 'Deux équipes' : 'Une équipe', when: `Résultat ${etaWeeksText(P.weeks)}`, cost: 0, month: P.cost / Math.max(1, P.weeks) * WEEKS_PER_MONTH, on: n === 1, text: `Coût estimé en tout : ${fmt(Math.round(P.cost))}.`, run: () => startProgram(k, n, 'normal') }; }); },
+  },
+  ground: {
+    subject: 'land', ministry: 'mines', sort: () => 'pros',
+    check() { const S = prospectState().teams ? studyCandidates() : [], G = state.cells.filter(c => affMineOf(c) && !state.facilities.some(f => f.x === c.x && f.y === c.y && f.type === affMineOf(c) && !f.ruin) && !state.projects.some(p => p.x === c.x && p.y === c.y && p.type === facilityTemplate(affMineOf(c)) && p.status !== 'done')); const c = G[0] || S[0]; return c && ministryActive('mines') ? [{ key: 'ground:' + c.x + ':' + c.y, prio: G.length ? 55 : 45, v: 0, d: { c: cityName(c), m: DEPOSITS[c.found || bestHint(c)[0]].toLowerCase(), f: c.found ? 1 : 0 } }] : []; },
+    title: a => a.d.f ? `Un gisement à ouvrir à ${a.d.c}` : `Le sol de ${a.d.c} mérite une étude`,
+    open: ['à {c}, le sol parle : {m}.', 'mes équipes reviennent de {c} avec des échantillons de {m}.'],
+    cause: a => a.d.f ? 'Le gisement est confirmé, et personne ne l’exploite.' : 'Ce n’est encore qu’un indice : une étude dirait s’il y a un gisement, et sa taille.',
+    after: () => [['En attendant', 'nous achetons dehors ce que nous avons peut-être sous les pieds']],
+    options(a) {
+      const [, x, y] = a.key.split(':'), c = cellAt(Number(x), Number(y));
+      if (c.found) return [affBuild(facilityTemplate(affMineOf(c)), 1, { near: [c], on: true, text: `Gisement ${DEPOSIT_SIZES[c.foundSize || 'medium'].name.toLowerCase()}.` })];
+      const q = studyCost(c); return [{ id: 'study', label: 'Lancer l’étude', when: `${fmt(q.weeks)} semaines de travail`, cost: q.cost, on: true, why: affPay(q.cost), text: 'Une équipe de prospection, un forage, un laboratoire.', run: () => startStudy(c) }];
+    },
+  },
+  prices: {
+    subject: 'trade', ministry: 'commerce', with: 'finance', sort: () => 'pros',
+    check() { const f = inflationYear(); return f !== null && f > HOUSEHOLDS.inflationAlert ? [{ prio: 52, v: Math.round(f * 100), d: { f: fmt(Math.round(f * 100)) } }] : []; },
+    title: () => 'La vie devient plus chère',
+    open: ['en un an, les prix ont pris {f} %.', 'au marché, on ne parle que de cela : {f} % de hausse en un an.', 'une famille paie aujourd’hui {f} % de plus qu’il y a un an pour le même panier.'],
+    cause() { const L = Object.keys(HOUSEHOLDS.cpiBasket).filter(g => GOODS[g]).map(g => ({ g, b: goodMonth(g) })).filter(x => x.b.imp > x.b.prod); return L.length ? `Le panier dépend du large : ${L.slice(0, 3).map(x => affWhat(x.g)).join(', ')} s’y achète${L.length > 1 ? 'nt' : ''} surtout à l’étranger, fret et douane compris.` : 'La demande a grandi plus vite que ce que le pays met sur ses étals.'; },
+    worse: true,
+    after: () => [['Au 1er janvier', 'les salaires ne rattrapent que la moitié de la hausse']],
+    options() { const r = customsRate(), imp = (state.tradeWeeks || []).reduce((t, w) => t + w.imp, 0) / Math.max(1, (state.tradeWeeks || []).length) * WEEKS_PER_MONTH; return [r >= 0.02 && { id: 'customs', label: `Douane à ${fmt(Math.max(0, r * 100 - 5))} %`, when: 'Dès le prochain navire', month: imp * Math.min(0.05, r), on: true, text: 'Les biens importés baissent ; le Trésor y perd.', run: () => { state.customsRate = Math.max(0, customsRate() - 0.05); return null; } }]; },
+  },
+};
+// ---------- Ce que les situations comptent ----------
+// Les biens qui manquent aux chantiers arrêtés et que personne n'a commandés : { g, q : ce qu'il faut, n : chantiers, ids }
+function affMissing() {
+  const M = {};
+  for (const p of state.projects) {
+    if (p.type === 'road' || p.status !== 'active' || p.working || p.hold || !p.blockMat) continue;
+    for (const g of new Set(p.blockMat.map(x => x.good))) {
+      if (GOODS[g].fleet || materialChain(g, depotById(p.depotId), p).stage !== 'none') continue;
+      const x = M[g] || (M[g] = { g, q: 0, n: 0, ids: [] });
+      x.q += Math.max(0, (p.materials[g] || 0) - (p.consumed[g] || 0)); x.n++; x.ids.push(p.id);
+    }
+  }
+  return Object.values(M).map(x => ({ ...x, q: x.q - state.ships.filter(s => s.good === x.g && s.status !== 'done').reduce((t, s) => t + s.qty, 0) })).filter(x => x.q >= 1 && bestRoute(x.g)).sort((a, b) => b.n - a.n);
+}
+// Les intrants dont le pays n'a plus que deux semaines, sans arrivage en vue
+function affShort() {
+  const S = {};
+  for (const f of state.facilities) if (!f.ruin) for (const g of Object.keys(inputsOf(FACILITIES[f.type]))) { const w = siteInputWeek(f, g); if (w > 1e-6) { const x = S[g] || (S[g] = { g, week: 0, n: 0 }); x.week += w; x.n++; } }
+  return Object.values(S).filter(x => physicalStock(x.g) < x.week * ALERTS.shortageWeeks && !state.ships.some(s => s.good === x.g && s.status !== 'done') && !GOODS[x.g].localOnly && bestRoute(x.g) && x.week * WEEKS_PER_MONTH >= 0.5).map(x => ({ ...x, month: x.week * WEEKS_PER_MONTH })).sort((a, b) => b.n - a.n);
+}
+// Les contrats que la fin du mois ne couvrira pas
+function affContracts() {
+  const dom = gameDate().getUTCDate(), w = Math.max(0, (30.44 - dom) / 7), owe = {};
+  if (dom < ALERTS.lateFromDay) return [];
+  for (const c of state.contracts) { const left = requiredVolume(c) - (c.monthDelivered || 0); if (left > 0.5) (owe[c.good] = owe[c.good] || []).push({ c, left }); }
+  return Object.entries(owe).filter(([g, L]) => stockOwners(g).prod + localOutput(g) * w < L.reduce((t, x) => t + x.left, 0)).flatMap(([, L]) => L);
+}
+// Les cases habitées à l'étroit, sans bourg déjà en chantier sur place
+const affTight = () => housingAlerts().map(a => { const [, x, y] = a.key.split(':'); return cellAt(Number(x), Number(y)); }).filter(c => !state.projects.some(p => p.type === 'town' && p.status === 'active' && p.x === c.x && p.y === c.y));
+const affGrowing = w => state.projects.some(p => p.type === 'expand' && p.warehouseId === w.id && ['active', 'queued'].includes(p.status));
+const affFull = () => warehouses().filter(w => !postByDepot(w) && stockTons(w) / (capacityOf(w) || 1) > 0.85 && !affGrowing(w)).sort((a, b) => stockTons(b) / capacityOf(b) - stockTons(a) / capacityOf(a));
+const affQuays = () => allPorts().filter(P => { const d = depotById(P.depotId); return (P.satWeeks || 0) >= ALERTS.quayWeeks && portQuays(P) < quayLimit(P) && !state.projects.some(p => ['port', 'jetty', 'wildQuay'].includes(p.type) && p.x === d.x && p.y === d.y && ['active', 'queued', 'planned'].includes(p.status)); });
+// Un chantier déjà commandé passe en tête de la file
+const affFirst = (p, text) => ({ id: 'first:' + p.id, label: `« ${p.name} » en tête de la file`, when: 'Il démarre à la première place libre', on: true, text, run: () => moveInQueue(p, -1, true) || null });
+const affMineOf = c => c.found ? { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine' }[c.found] || null : null;
+const affTechs = queued => { const n = clamp(Math.ceil(queued / 8), 1, 4); return { id: 'techs', label: `${fmt(n)} technicien${n > 1 ? 's' : ''} de plus`, when: 'Dès qu’on en trouve', month: n * WAGES.T, on: true, text: `${fmt(n)} chantier${n > 1 ? 's' : ''} de plus menés en même temps. Un technicien reste payé, avec ou sans chantier.`, run: () => { state.worksTechs = (state.worksTechs || 0) + n; updateLabor(); return null; } }; };
+function affRecap(N) {
+  const room = Math.max(0, Math.floor(spendableCapital())), amount = Math.min(N.amount, room);
+  return { id: 'recap', label: 'Renflouer la Société de distribution', when: 'Tout de suite', cost: amount || N.amount, on: true, why: amount > 0 ? '' : 'Le Trésor ne peut pas payer.', text: `Du capital, versé par le Trésor.${amount < N.amount && amount > 0 ? ` Il en faudrait ${fmt(N.amount)}.` : ''}`,
+    run: () => { state.snd.cash += amount; state.snd.capital += amount; state.snd.recapitalized += amount; state.pendingCapital += amount; addLog(`Le Trésor recapitalise la ${DISTRIBUTION.name} : +${fmt(amount)}.`); return null; } };
+}
+
+// ---------- Chaque semaine : ouvrir, suivre, éteindre ----------
+const affSort = a => AFFAIRS[a.kind].sort(a);
+const affMinistry = a => { const m = AFFAIRS[a.kind].ministry; return typeof m === 'function' ? m(a) : m; };
+function affairsWeek() {
+  const A = affState(), live = new Map();
+  for (const kind in AFFAIRS) {
+    let xs = [];
+    try { xs = AFFAIRS[kind].check() || []; } catch (e) { console.warn('Affaire', kind, e); }
+    for (const x of xs) live.set(x.key || kind, { ...x, key: x.key || kind, kind });
+  }
+  for (const k in A.quiet) if (A.quiet[k] <= state.day) delete A.quiet[k];
+  A.open = A.open.filter(a => AFFAIRS[a.kind] && (live.has(a.key) || (a.miss = (a.miss || 0) + 1) < 2)); // deux semaines sans la situation : la pièce n'a plus d'objet
+  for (const a of A.open) { const x = live.get(a.key); if (x) { a.miss = 0; a.v = x.v; a.d = x.d; a.prio = x.prio; } }
+  const fresh = [...live.values()].filter(x => !A.quiet[x.key] && !A.open.some(a => a.key === x.key)).sort((a, b) => b.prio - a.prio);
+  const open = x => {
+    const K = AFFAIRS[x.kind], sort = K.sort(x);
+    A.open.push({ ...x, day: state.day, pick: [affPick('open:' + x.kind, K.open.length), affPick('bye:' + sort, AFF_BYE[sort].length), affPick('trend', 3)] });
+  };
+  for (const x of fresh.filter(x => AFFAIRS[x.kind].sort(x) === 'urgent')) {
+    open(x);
+    const K = AFFAIRS[x.kind];
+    if (K.stop && K.stop(x) && typeof paraStopOn === 'function') paraStopOn('aff:' + x.key, `${K.title(x)} : la partie s’arrête sur la dépêche.`);
+  }
+  const pros = () => A.open.filter(a => affSort(a) === 'pros');
+  if (state.day >= A.nextPros) { const x = fresh.find(x => AFFAIRS[x.kind].sort(x) === 'pros' && !pros().some(a => a.kind === x.kind)); if (x && pros().length < AFF.pros) { open(x); A.nextPros = state.day + AFF.prosEvery; } }
+  affWorksWeek();
+}
+// Ce qu'une affaire dit et propose aujourd'hui ; gardé en mémoire tant que rien ne change (la page se redessine souvent)
+let affMemo = null;
+function affBuildPiece(a) {
+  const stamp = [a.key, state.day, state.projects.length, state.ships.length, Math.round(state.treasury), state.missions.length].join('|');
+  if (affMemo && affMemo.stamp === stamp && affMemo.a === a) return affMemo.out;
+  const K = AFFAIRS[a.kind], d = a.d || {}, sort = K.sort(a), last = affState().last[a.key], one = d.n === '1';
+  const text = [`Monsieur le Gouverneur, ${affFill(K.openOf ? K.openOf(a, a.pick[0]) : K.open[a.pick[0] % K.open.length], d).replace(/(\S+)\(s\) (sont|n’ont|vont)/, (m, w, v) => one ? `${w} ${{ sont: 'est', 'n’ont': 'n’a', vont: 'va' }[v]}` : `${w}s ${v}`).replace(/\(s\)/g, one ? '' : 's')}`];
+  let cause = ''; try { cause = K.cause(a); } catch (e) { cause = ''; }
+  const no = t => t.replace(/ en (\S+) presque rien/g, ' n’en $1 presque rien'); // « nos sites n’en sortent presque rien »
+  text[0] = no(text[0]); cause = no(cause);
+  if (last && K.worse !== undefined && state.day - last.day < 900) {
+    const diff = (a.v - last.v) * (K.worse ? 1 : -1), rel = Math.abs(diff) / Math.max(1, Math.abs(last.v)), L = rel < 0.05 ? AFF_SAME : diff > 0 ? AFF_WORSE : AFF_BETTER;
+    cause += ' ' + L[a.pick[2] % 3].replace('{m}', monthName(last.day)).replace(/ de (?=[ao])/, ' d’');
+  }
+  let options = []; try { options = K.options(a).filter(Boolean); } catch (e) { console.warn('Affaire', a.key, e); }
+  for (const o of options) if (!o.why && o.cost > 0 && !o.build) o.why = affPay(o.cost);
+  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: AFF_BYE[sort][a.pick[1] % AFF_BYE[sort].length], options, with: K.with || null };
+  affMemo = { stamp, a, out };
+  return out;
+}
+// Donner l'ordre : chaque choix retenu passe par sa fonction ; reporter ; classer
+function affDecide(key, what, ids = []) {
+  const A = affState(), P = parapheurState();
+  if (key === 'works') { const w = A.works, R = w && affWorksOptions(), errs = [], done = []; if (!w) return ['Cette pièce n’est plus là.']; for (const o of R.filter(o => ids.includes(o.id))) { const e = o.why || o.run(); if (typeof e === 'string') errs.push(e); else done.push(o.label); } affArchive({ no: (P.seen['aff:works'] || {}).no, ministry: 'works', subject: affWorksTitle(w), text: 'Point mensuel des chantiers.', day: w.day }, done, ['treasury', 'balance', 'unemp']); A.works = null; affMemo = null; return errs; }
+  if (key === 'brief') { A.brief = null; return []; }
+  const a = A.open.find(x => x.key === key);
+  if (!a) return ['Cette pièce n’est plus là.'];
+  const B = affBuildPiece(a), errs = [], done = [], pros = B.sort === 'pros';
+  if (what === 'order') {
+    for (const o of B.options.filter(o => ids.includes(o.id))) { const e = o.why || o.run(); if (typeof e === 'string') errs.push(`${o.label} : ${e}`); else done.push(o.label); }
+    affMemo = null;
+    if (!done.length) return errs.length ? errs : ['Aucun choix n’est retenu.'];
+  }
+  A.open = A.open.filter(x => x !== a);
+  A.last[a.key] = { v: a.v, day: a.day };
+  A.quiet[a.key] = state.day + (what === 'later' ? AFF.quietLater : pros ? AFF.quietPros : what === 'order' ? AFF.quietOrder : AFF.quietFiled);
+  if (what !== 'later') affArchive({ no: (P.seen['aff:' + a.key] || {}).no, ministry: affMinistry(a), subject: B.title, text: B.text.join(' ') + ' ' + B.cause, day: a.day }, done, affWatch(a));
+  affMemo = null;
+  return errs;
+}
+const affWatch = a => ({ food: ['food', 'treasury', 'discontent'], cash: ['treasury', 'balance'], vacant: ['vacancies', 'unemp', 'pop'], unemp: ['unemp', 'discontent'], housing: ['pop', 'discontent'], relation: ['relation:' + a.key.split(':')[1]], subst: ['stock:' + a.key.split(':')[1], 'price:' + a.key.split(':')[1]], export: ['stock:' + a.key.split(':')[1], 'treasury'] }[a.kind] || ['treasury', 'balance']);
+function affArchive(p, done, watch) {
+  paraArchive({ ...p, no: p.no || 0, genre: 'affair', proposal: 'Choisir parmi les leviers proposés.', watch }, done.length ? done.join(' ; ') : 'Classée sans suite');
+  recordChoice(bureauName(p.ministry), `parapheur, ${p.subject.toLowerCase()} : ${done.length ? done.join(' ; ').toLowerCase() : 'classée'}`);
+}
+
+// ---------- Le point mensuel des chantiers, et ce qu'il faut savoir du mois ----------
+const AFF_LOST = [[/matér|manque|entrepôt|stock/i, 'les matériaux'], [/ouvrier|bras|main-d|personnel/i, 'le manque d’ouvriers'], [/camp|vivres/i, 'les camps'], [/fonds|trésor|caisse|plafond/i, 'l’argent'], [/machine/i, 'les machines']];
+function affWorksWeek() {
+  const A = affState(), M = A.month;
+  M.lost = M.lost || {}; M.from = M.from ?? state.day;
+  for (const p of state.projects) {
+    if (!publicWork(p) || p.type === 'road' || p.status !== 'active' || p.working) continue;
+    const mats = [...new Set((p.blockMat || []).map(x => x.good))], b = p.hold ? 'fonds' : p.blockers[0] || '', why = mats.length ? affWhat(mats[0]) : (AFF_LOST.find(([re]) => re.test(b)) || [0, 'd’autres causes'])[1];
+    M.lost[why] = (M.lost[why] || 0) + 7;
+  }
+}
+function affMonth() {
+  const A = affState(), M = A.month, from = M.from ?? Math.max(0, state.day - 30), lost = Object.entries(M.lost || {}).sort((a, b) => b[1] - a[1]);
+  const pub = state.projects.filter(p => publicWork(p)), done = state.projects.filter(p => publicWork(p) && p.status === 'done' && p.endDay >= from).length, active = pub.filter(p => p.status === 'active'), queue = worksOrder().filter(p => p.status === 'queued').length;
+  if (done || active.length || queue) { const prev = M.queue; A.works = { day: state.day, month: monthName(state.day - 15), done, active: active.length, stopped: active.filter(p => !p.working && p.type !== 'road').length, queue, dq: prev === undefined ? null : queue - prev, lost, pick: affPick('works', 3) }; delete parapheurState().seen['aff:works']; }
+  // Le reste des alertes, qu'aucune affaire ne porte, en une page à lire
+  const skip = /^(famine|housing|cash|neg|short|pshort|blockmat|blockc|hold|queue|camp|requests|recs|wdos|pile|quay|late|risk|fund|rel|renew|offer|reserve|inflation|outpost|staffadj|export|imp:|unsold|pdrop)/;
+  const L = computeAlerts().filter(a => !skip.test(a.key)).slice(0, 9).map(a => ({ t: a.text, go: a.go, l: a.level }));
+  if (L.length) { A.brief = { day: state.day, month: monthName(state.day - 15), list: L }; delete parapheurState().seen['aff:brief']; }
+  A.month = { lost: {}, from: state.day, queue };
+}
+const affWorksTitle = w => `Point des chantiers, ${w.month}`;
+function affWorksText(w) {
+  const tot = w.lost.reduce((t, x) => t + x[1], 0), top = w.lost[0], s = worksSlots(), n = v => fmt(v);
+  const brake = !tot ? 'Aucun chantier en cours ne s’est arrêté ce mois-ci : c’est assez rare pour être dit.'
+    : [`Nos chantiers ont perdu ${n(tot)} journées ce mois-ci. ${top[1] / tot > 0.5 ? 'Plus de la moitié tient à une seule cause' : 'La première cause'} : ${top[0]}.`, `${n(tot)} journées perdues en un mois, d’abord à cause de : ${top[0]}.`, `Ce qui nous a le plus freinés : ${top[0]} (${n(top[1])} journées sur ${n(tot)} perdues).`][w.pick] + (w.lost[1] ? ` Ensuite : ${w.lost[1][0]}.` : '');
+  const cap = s.why === 'manque de techniciens' && w.queue ? `Nous avons ${n(s.techs)} technicien${s.techs > 1 ? 's' : ''} pour conduire les chantiers, et ${n(w.queue)} attendent leur tour.` : s.why && w.queue ? `${n(w.queue)} chantiers attendent : ${s.why}.` : '';
+  const lead = w.queue === 0 ? 'La file est vide : nous pouvons prendre de nouveaux ouvrages.' : w.dq === null ? `Il reste ${n(w.queue)} chantier${w.queue > 1 ? 's' : ''} en file.` : w.dq > 0 ? 'Nous ouvrons plus de chantiers que nous n’en finissons : la file s’allonge.' : w.dq < 0 ? 'La file se vide : le rythme est le bon.' : 'La file ne bouge pas : ce qui sort est remplacé par ce qui entre.';
+  return { brake, cap, lead };
+}
+function affWorksOptions() {
+  const w = affState().works, s = worksSlots(), out = [];
+  for (const x of affMissing().slice(0, 2)) out.push(affImport(x.g, x.q, true, `${fmt(x.n)} chantier${x.n > 1 ? 's repartent' : ' repart'}.`));
+  if (w.queue > 0 && s.why === 'manque de techniciens') out.push(affTechs(w.queue));
+  if (w.queue > 0 && s.why === 'manque de budget') out.push({ id: 'bud', label: 'Budget complet des Travaux publics', when: 'Tout de suite', month: opexNeed('works') * (1 - budgetShare('works')), on: true, text: 'Tous nos techniciens seraient payés, donc au travail.', run: () => { state.budgets.works = 1; return null; } });
+  if (w.queue > 0 && s.why === 'manque d’ouvriers') { const n = crewSize() * 2; out.push({ id: 'corps', label: `${fmtP(n)} ouvriers de plus au corps`, when: 'Au fil des embauches', month: n * WAGES.N, on: true, text: 'De quoi mener deux chantiers de plus.', run: () => { if (state.corpsDismissed) recallCorps(); state.corps.N = (state.corps.N || 0) + n; return null; } }); }
+  for (const d of state.dossiers.filter(d => d.type === 'planOverrun' || d.type === 'planBlocked').slice(0, 3)) {
+    const p = projectById(d.data.projectId), over = d.type === 'planOverrun';
+    if (p) out.push({ id: 'dos:' + d.id, label: over ? `Finir « ${p.name} » malgré le surcoût` : d.title, when: over ? 'Le chantier continue' : 'Tout de suite', cost: over ? 0 : d.cost || 0, on: false, text: over ? 'Il coûte plus cher que prévu. Sans accord, il attend votre réponse.' : d.effect, run: () => parapheurDecide('dossier', d.id, 'accept') });
+  }
+  return out.filter(Boolean);
+}
+// Les dossiers que les affaires et le point des chantiers portent déjà : ils ne font plus une pièce à part
+const affHides = d => d.type === 'planOverrun' || d.type === 'planBlocked' || Object.values(AFFAIRS).some(K => (K.absorbs || []).includes(d.type));
+// Partie antérieure (SAVE_VERSION 79) : les camps en attente restent, les affaires se relèvent tout de suite
+function migrateAffaires() {
+  for (const p of state.projects) if (p.camp && p.camp.status === 'pending') decideCamp(p, true);
+  state.dossiers = (state.dossiers || []).filter(d => d.type !== 'camp');
+  addLog('Le parapheur est refait : une page par sujet, des dépêches et des notes qui se règlent sur place. Les alertes et les recommandations y sont rassemblées ; un camp de chantier reste jusqu’à ce qu’un bourg le remplace.');
+}

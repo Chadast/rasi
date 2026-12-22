@@ -562,7 +562,7 @@ const DOSSIER = { postponeWeeks: 4, cooldownAcceptWeeks: 8, cooldownRefuseWeeks:
 // role : ce que fait le bureau, affiché en tête de son volet
 const BUREAUS = [
   { id: 'construction', name: 'Chantiers', group: 'Construction', role: 'Toute la construction du territoire.' },
-  { id: 'governor', name: 'Gouverneur', group: 'Institutions', role: 'Vue d’ensemble du territoire et alertes.' },
+  { id: 'governor', name: 'Gouverneur', group: 'Institutions', role: 'Mandat, registre, décisions et rapports.' },
   { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Neuf sièges, deux sessions par an.' },
   { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Cahier des charges du mandat.' },
   { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },

@@ -22,8 +22,7 @@ function catalogCard(key, head, text, foot, full) {
 function cardModalHtml() {
   if (!ui.cardOpen) return '';
   const [kind, id] = ui.cardOpen.split(':');
-  const rec = kind === 'rec' && (state.recs || []).find(r => r.id === Number(id));
-  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, catalogInfo(id), true) : rec ? recCardHtml(rec, true)
+  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, catalogInfo(id), true)
     : kind === 'wh' ? warehouseCardHtml(Number(id))
     : kind === 'person' ? personPageHtml(ui.cardOpen.slice(7))
     : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true)

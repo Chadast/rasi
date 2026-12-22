@@ -815,30 +815,10 @@ function completeProject(p) {
   if (p.type === 'atelierLevel') { const a = firmById(p.firmId); if (a) { a.level++; a.building = null; addLog(`${a.name} ouvre un hall de plus (niveau ${fmt(a.level)}).`); } } // 12 décembre 2026 : la ligne ouvre, ses gares et sa compagnie
   // Le camp d'un chantier privé est démonté par la société elle-même : ce n'est pas un dossier de l'État
   if (p.camp && selfBuilt(p)) p.camp.status = 'dismantled';
-  else if (p.camp) { p.camp.status = 'pending'; campDossier(p); }
-  const msg = 'Chantier achevé.' + (p.camp && !selfBuilt(p) ? ' Le sort du camp est un dossier des Travaux publics : le garder ou le démonter.' : '');
+  else if (p.camp) { p.camp.status = 'pending'; decideCamp(p, true); } // le camp reste (décision de l'auteur, 21 décembre 2026) : il ne disparaît que lorsqu'un bourg le remplace
+  const msg = 'Chantier achevé.' + (p.camp && !selfBuilt(p) ? ' Son camp reste, jusqu’à ce qu’un bourg le remplace.' : '');
   p.history.unshift({ day: state.day, msg });
   addLog(`${p.name} : ${msg}`);
-}
-
-// Le camp d'un chantier fini : dossier des Travaux publics, avec les conséquences des deux choix
-function campDossier(p) {
-  const places = maxWorkers(p);
-  const c = cellAt(p.x, p.y);
-  const town = townAt(c);
-  const upkeep = town ? 0 : places * CAMP.upkeepPerPlaceMonth;
-  const recover = Object.entries(p.campKit || {}).map(([g, q]) => cargo(g, Math.floor(q * CAMP.recoverShare))).filter(s => !s.startsWith('0 ')).join(' et ');
-  state.dossiers.push({
-    id: state.nextId++, type: 'camp', ministry: 'works', day: state.day, until: 0,
-    title: `Camp du chantier « ${p.name} »`,
-    text: `Le chantier est fini en ${cellName(c)}. Son camp de ${fmt(places)} places attend une décision.`,
-    cost: 0, delay: 'immédiat',
-    effect: town ? `Garder : les ouvriers qui restent s’installent au ${town.name.charAt(0).toLowerCase() + town.name.slice(1)}.`
-      : `Garder : entretien de ${fmt(upkeep)} par mois aux Travaux publics ; environ ${fmt(Math.round(places * CAMP.settleShare))} ouvriers restent et forment un hameau non officiel, germe d’un futur bourg.`,
-    refusal: `Démonter : ${recover ? recover + ' récupérés au dépôt' : 'rien à récupérer (camp de tentes)'} ; aucun entretien.`,
-    acceptLabel: 'Garder le camp', refuseLabel: 'Démonter', noPenalty: true,
-    groups: {}, data: { projectId: p.id },
-  });
 }
 
 // Lot V4-L1 : l'équipement achevé spécialise le premier quai libre du port dans sa catégorie

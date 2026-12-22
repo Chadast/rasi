@@ -77,12 +77,14 @@ function setupUi() {
     if (b.group !== group) { group = b.group; nav.insertAdjacentHTML('beforeend', `<h4>${group}</h4>`); }
     const host = MINISTRY_HQ.hosts[b.id]; // en retrait : sous un ministère de tête, sauf Économie et Commerce (têtes de famille) et Relations extérieures
     const sub = b.group === 'Ministères' && host && host !== 'governor' && (host !== 'finance' || b.id === 'works') ? ' class="sub"' : '';
-    nav.insertAdjacentHTML('beforeend', `<button data-bureau="${b.id}"${sub}>${b.name}</button>`);
+    if (b.id === 'governor') nav.insertAdjacentHTML('beforeend', '<button id="paraNav">Gouverneur</button>'); // le Gouverneur, c'est son parapheur ; le reste de son bureau est au Cabinet
+    nav.insertAdjacentHTML('beforeend', `<button data-bureau="${b.id}"${sub}>${b.id === 'governor' ? 'Cabinet' : b.name}</button>`);
   }
   nav.addEventListener('click', e => {
+    if (e.target.closest('#paraNav')) { if (ui.paraOpen) paraClose(); else paraOpen(); return; }
     const id = e.target.dataset && e.target.dataset.bureau;
     if (!id) return;
-    if (ui.bureau === id && !ui.project) { ui.bureau = null; render(); } else openBureau(id);
+    if (ui.bureau === id && !ui.project && !ui.paraOpen) { ui.bureau = null; render(); } else openBureau(id);
   });
 
   // Boutons du panneau et du volet

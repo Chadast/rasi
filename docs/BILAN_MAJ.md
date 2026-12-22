@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/12/2026 · Le parapheur est refait : une page qui arrête le temps, rangée par sujets, avec des lettres de ministres qui se règlent sur place ; les alertes et les recommandations y sont regroupées (une pièce par problème), un point des chantiers arrive chaque mois, les camps ne demandent plus de décision, et le reste du bureau du Gouverneur devient le Cabinet.
 - 22/12/2026 · Le conseil local ouvre : neuf sièges qui ont chacun leur avis et ses raisons, sept lois qu’on peut enfin changer (par ordonnance jusqu’en 1864, après avis du conseil en 1865, par son vote en 1873), deux sessions par an, des audiences et des promesses, et les lettres des sièges au parapheur.
 - 22/12/2026 · Le Conseil devient une galerie de cartes d’identité, avec la page de chaque personne au clic ; le Mandat se lit en lignes courtes ; les décisions se retrouvent par année et trimestre, à part des rapports annuels ; l’ancien Journal officiel s’appelle le Registre ; un bureau bâti par un district compte pour la commission.
 - 22/12/2026 · Fonder un ministère ou un district se fait en étapes, une question par page ; les lieux ont un vrai nom dès leur première installation ; la carte gagne des calques cumulables (population, emplois et chômeurs, production agricole, valeur produite) ; la page Chantiers tient sur deux colonnes, et la barre du haut est allégée.

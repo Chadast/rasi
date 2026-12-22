@@ -8,6 +8,7 @@
 let speed = 0, acc = 0, lastFrame = performance.now();
 
 function setSpeed(s) {
+  if (s > 0 && ui.paraOpen) { ui.paraOpen = false; ui.paraSpeed = null; renderParapheur(); } // relancer le temps referme le parapheur
   speed = s;
   acc = 0;
   document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === s));

@@ -1315,3 +1315,18 @@ Règle de l'auteur : une société qui livre un service achète elle-même ce qu
 - **Décret** (`councilOrder` quand le conseil vote) : appliqué tout de suite, il tombe à la session si le conseil ne le confirme pas. Refusé si un siège a déjà mis cette loi sur la table.
 - **Parapheur** (genre `council`) : vœux (avant 1865, sans obligation), lettres des sièges, programme, votes, avis à suivre ou à refuser. Lettre ou vœu sans réponse : −3. Un vœu s'efface devant le suivant ; un avis sans décision s'éteint à la session suivante.
 - **Pages** : Conseil local, Session (à partir de l'avis), Lois, Personnalités (l'annuaire). Migration 78 (`migrateCouncil`). Le conseil ne touche pas à l'économie tant qu'aucune loi ne change.
+
+## Le parapheur par sujets (22 décembre 2026)
+
+Remplace la pile « À décider / À lire », la page Alertes et les recommandations affichées. Code : `sim_affaires.js` (situations, leviers, textes), `sim_parapheur.js` (la file), `ui_parapheur.js` (la page).
+
+- **La page** (`renderParapheur`, `pfPageHtml`) : une page dans le cadre du jeu, ouverte par « Gouverneur » dans le menu ou par le bouton rouge. Elle arrête le temps (`paraPause`) ; à la fermeture, la vitesse d'avant revient ; relancer le temps la referme. Les pièces se rangent en onglets par sujet (`PARA_SUBJECTS`, `paraSubject`). Le reste du bureau du Gouverneur (mandat, registre, décisions, rapports annuels) s'appelle **Cabinet**.
+- **Sortes de pièces** (`PF_SORTS`) : urgence, rapport mensuel, fonctionnement, prospective, diplomatie, affaire courante, conseil, tutelle ; une couleur chacune.
+- **Affaires** (`AFFAIRS`, `affairsWeek`) : relevées chaque semaine, d'après la situation du jour ; une seule pièce par situation. Dépêche urgente ou note de prospective selon la gravité (`sort`). Une affaire sans objet pendant deux semaines s'éteint. Au plus quatre notes de prospective à la fois, une nouvelle tous les 14 jours. Famine et Trésor vide arrêtent la partie. Le relevé ne change rien à l'économie.
+- **Leviers** (`options`, `affDecide`) : les choix conseillés sont retenus d'avance ; « Donner l'ordre » exécute chacun par la fonction du jeu qui existe déjà (importer, bâtir, embaucher, impôt, douane, canaux, missions…). Un levier impossible dit pourquoi. Après un ordre, l'affaire ne revient pas avant 8 semaines (9 mois pour la prospective) ; reportée, 4 semaines ; classée, 4 mois. Toute décision va aux archives, avec son relevé à 3 et 12 mois.
+- **Famine avec des vivres invendus** : la pièce ne propose ni importer ni bâtir des fermes, mais de rendre du revenu aux familles (impôt, chantiers).
+- **Point des chantiers** (`affMonth`, `affWorksWeek`) : le 1er du mois, chantiers finis, en file, à l'arrêt, journées perdues par cause, leviers. Il porte aussi les dépassements de coût et les chantiers bloqués du programme (`affHides`).
+- **Ce qu'il faut savoir** : le 1er du mois, les alertes qu'aucune affaire ne porte, une ligne chacune.
+- **Camps** : le camp d'un chantier public fini reste toujours (plus de dossier) ; un bourg le remplace.
+- **Textes** (`affPick`, `affFill`) : blocs à plusieurs versions tirés sans remise ; la pièce compare avec la lettre précédente sur le même sujet.
+- Migration 79 (`migrateAffaires`). Les recommandations sont encore calculées (l'écran des objectifs d'octobre s'en sert) mais ne s'affichent plus.

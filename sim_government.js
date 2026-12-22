@@ -548,7 +548,6 @@ function sndCapitalRecWeek() {
   if (waiting) { state.nextId++; Object.assign(waiting, fresh); return; }
   state.recs.unshift({ id: state.nextId++, ...fresh });
   while (state.recs.length > RECOMMENDATIONS.keep) archive('recs', state.recs.pop(), 'ancienne');
-  addLog(`Recommandation (Commerce) : ${fresh.title}.`);
 }
 function issueRecommendation(desk, c) {
   const recent = new Set(state.recs.concat((state.archive || {}).recs || []).filter(r => state.day - r.day < RECOMMENDATIONS.repeatDays).map(r => r.key));
@@ -565,10 +564,9 @@ function issueRecommendation(desk, c) {
   // Lot BV4-8 : une recommandation qui revient met à jour celle qui attend (elle garde son numéro), au lieu de s'empiler
   const waiting = state.recs.find(r => r.key === best.key);
   // (un numéro d'identifiant est quand même consommé : sinon tous les identifiants suivants se décalent et la suite de la partie change, sans rapport avec les recommandations)
-  if (waiting) { state.nextId++; Object.assign(waiting, fresh); addLog(`Recommandation (${desk === 'governor' ? 'Gouverneur' : bureauName(desk)}) : ${best.title} (mise à jour).`); return; }
+  if (waiting) { state.nextId++; Object.assign(waiting, fresh); return; }
   state.recs.unshift({ id: state.nextId++, ...fresh });
   while (state.recs.length > RECOMMENDATIONS.keep) archive('recs', state.recs.pop(), 'ancienne');
-  addLog(`Recommandation (${desk === 'governor' ? 'Gouverneur' : bureauName(desk)}) : ${best.title}.`);
 }
 
 // ================= Dossiers des ministères =================
@@ -740,7 +738,7 @@ const DOSSIER_TYPES = {
       if (!c) return null;
       return {
         title: `Hameau non administré en ${cellName(c)}`,
-        text: `${fmtP(c.pop)} habitants vivent en ${cellName(c)}, hors de toute administration.`,
+        text: `${fmtP(c.pop)} habitant${c.pop >= 2 ? 's vivent' : ' vit'} en ${cellName(c)}, hors de toute administration.`,
         cost: 500, delay: 'immédiat',
         effect: `Ouvrir un poste de police (${fmt(OFFICE_TYPES.police.opexMonth)} par mois) : couverture pleine dans un rayon de ${fmt(OFFICE_TYPES.police.fullKm)} km.`,
         refusal: 'Le hameau vit comme si l’État n’existait pas ; ses habitants s’en détournent.',

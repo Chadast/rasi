@@ -81,7 +81,7 @@ function ministryHtml(host) {
     : secretariatPage(id, cur, page[1], false, cur === 'Secrétariat général' && page === pages[0]);
   return `
     <div class="bureau-head">
-      <h2>${b.name}</h2><span class="sub">Ministère · ${b.role}</span>
+      <h2>${id === 'governor' ? 'Cabinet' : b.name}</h2><span class="sub">Ministère · ${b.role}</span>
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
       ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Le portefeuille en plein écran, tous les secrétariats"')}
       ${button('close', '✕', 'class="close" title="Fermer"')}
@@ -97,15 +97,15 @@ function bureauHtml(id) {
   const tabs = b.group === 'Institutions' ? '' : BUREAU_TABS.map((t, i) =>
     `<button data-action="tab" data-tab="${i}" ${i === 3 && !BUREAU_REFORMS[id] ? 'disabled title="Pas de réforme dans le prototype"' : ''} class="${i === ui.tab ? 'active' : ''}">${t}</button>`).join('');
   if (b.group === 'Institutions') ui.tab = 0;
-  const n = visibleDossiers(id === 'governor' ? null : id).length;
+  const n = id === 'governor' ? 0 : visibleDossiers(id).length;
   return `
     <div class="bureau-head">
-      <h2>${b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
+      <h2>${id === 'governor' ? 'Cabinet' : b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
       ${tabs ? `<div class="tabs">${tabs}</div>` : ''}
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
       ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Ouvrir le bureau en plein écran, toutes les pages à la fois"')}
       ${button('close', '✕', 'class="close" title="Fermer"')}
-    </div>${id === 'governor' ? bannerHtml() : ''}
+    </div>
     <div class="bureau-body">${bureauTabHtml(id, ui.tab)}</div>`;
 }
 
@@ -292,7 +292,7 @@ function kpis(items) {
 }
 
 // Le Mandat de la Commission (lot BV4-5, ex-« missions urgentes ») : les bâtiments exigés par la tutelle et les sièges des ministères,
-// une page fixe du bureau du Gouverneur ; les échéances à moins de 6 mois deviennent des pièces du parapheur (`mandateItems`, sim_parapheur.js)
+// une page fixe du Cabinet ; les échéances à moins de 6 mois deviennent des pièces du parapheur (`mandateItems`, sim_parapheur.js)
 function urgentMissionsHtml() {
   const items = mandateItems();
   let html = '<h3>Mandat</h3>';
@@ -318,36 +318,10 @@ function alertLink(a) {
   const attrs = Object.entries({ id: g.id, sec: g.sec, sub: g.sub, page: g.page, good: g.good, qty: g.qty }).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
   return `<a href="#" data-action="${g.action || 'goto'}" ${attrs}>${a.text}</a>`;
 }
-// Recommandations des ministres : celles d'un portefeuille (ou toutes, chez le Gouverneur)
-// Une recommandation en carte (même format que le catalogue des chantiers) : titre, ministre, résumé court.
-// Un clic l'ouvre en grand, sur fond flou, avec le détail, les chiffres et les actions proposées.
-function recCardHtml(r, full = false) {
-  const head = `${r.status === 'new' ? '<span class="stamp blue">Nouveau</span> ' : ''}<b>${r.title}</b><br><small>${bureauName(r.ministry)} · ${r.author}${full ? `, compétence ${fmt(r.competence)}/5` : ''} · ${shortDate(r.day)}</small>`;
-  const first = (r.text.match(/^.*?\.(\s|$)/) || [r.text])[0]; // la première phrase, au plus 160 signes
-  const summary = first.length > 160 ? first.slice(0, 150).replace(/\s\S*$/, '') + '…' : first;
-  const text = full ? `<p>${r.text}</p>` : `<p>${summary}</p>`;
-  const foot = `${r.act ? recapitalizeButton(r.act.amount) + ' ' : ''}${alertLink({ text: 'Y aller', go: r.go })} ${button('rec-done', 'Suivie', `data-id="${r.id}" data-outcome="suivie" class="small"`)} ${button('rec-done', 'Classer', `data-id="${r.id}" data-outcome="classée" class="small"`)}`;
-  const card = catalogCard('rec:' + r.id, head, text, foot, full);
-  return full ? card : card.replace('<div class="card">', `<div class="card" data-card-click="rec:${r.id}" title="Cliquer pour lire la recommandation en entier">`);
-}
-// Chez un ministre : une ligne et un lien vers les recommandations, qui se lisent au seul Gouverneur
+// Chez un ministre : une ligne et un lien vers ses affaires, qui se règlent au parapheur du Gouverneur
 function recsLineHtml(ministry) {
-  const R = (state.recs || []).filter(r => r.ministry === ministry);
-  if (!R.length) return '';
-  const unread = R.filter(r => r.status === 'new').length;
-  return `<p>${fmt(R.length)} recommandation${R.length > 1 ? 's' : ''} de ce ministère${unread ? ` (${fmt(unread)} à lire)` : ''}, lue${R.length > 1 ? 's' : ''} au parapheur du Gouverneur ${button('para-open', 'Ouvrir le parapheur', 'class="small"')}</p>`;
-}
-function alertsHtml() {
-  const al = computeAlerts();
-  let html = '<h3>Alertes</h3>';
-  if (!al.length) return html + note('Aucune alerte : tout va bien, ou rien n’a encore été lancé.');
-  for (let lv = 0; lv < ALERT_LEVELS.length; lv++) {
-    const xs = al.filter(a => a.level === lv);
-    if (!xs.length) continue;
-    html += `<p class="alert-level"><span class="stamp${lv === 0 ? '' : lv === 1 ? ' amber' : ' blue'}">${ALERT_LEVELS[lv]}</span> ${fmt(xs.length)}</p><ul class="list alerts">`
-      + xs.map(a => `<li>${alertLink(a)} ${button('mute-alert', 'Masquer un mois', `data-key="${esc(a.key)}" class="small"`)}</li>`).join('') + '</ul>';
-  }
-  return html;
+  const n = parapheurQueue().filter(p => p.ministry === ministry).length;
+  return n ? `<p>${fmt(n)} pièce${n > 1 ? 's' : ''} de ce ministère attend${n > 1 ? 'ent' : ''} au parapheur du Gouverneur ${button('para-open', 'Ouvrir le parapheur', 'class="small"')}</p>` : '';
 }
 // Décision sur une licence : tout accorder, une part au choix (case en %, 50 par défaut), ou refuser
 const licenseButtons = l => `${button('license', 'Accorder', `data-id="${l.id}" data-share="1"`)} `
@@ -359,27 +333,15 @@ function licenseContext(g) {
   const prod = goodMonth(g).prod;
   return `${cargo(g, stock)} en stock${prod >= 0.5 ? `, ${cargo(g, prod)} produits par mois` : ''}`;
 }
-// Le bureau du Gouverneur (lot BV4-5) : sous la bannière, six pages dans cet ordre : Parapheur, Alertes, Mandat, Registre, Décisions, Rapports annuels
+// Le Cabinet : le mandat, le registre, les décisions prises et les rapports annuels. Ce qui attend une décision est au parapheur.
 function governorSummary() {
-  return parapheurPageHtml() + alertsHtml() + urgentMissionsHtml() + registreHtml() + decisionsHtml() + annualReportsHtml();
-}
-function parapheurPageHtml() {
-  const L = parapheurQueue(), n = L.length;
-  let html = '<h3>Parapheur</h3>';
-  if (!n) html += note('Le parapheur est vide : rien n’attend de décision ni de lecture.');
-  else {
-    const by = {};
-    for (const x of L) by[x.genre] = (by[x.genre] || 0) + 1;
-    html += `<p><b>${fmt(n)} pièce${n > 1 ? 's' : ''}</b> à décider ou à lire : ${Object.entries(by).map(([g, k]) => `${PARA_GENRES[g].name.toLowerCase()} : ${fmt(k)}`).join(' ; ')}.</p>`;
-  }
-  html += `<p>${button('para-open', n ? 'Ouvrir le parapheur' : 'Ouvrir le parapheur (vide)')}</p>`;
-  // Sans Relations extérieures, une mission de prospection à la fois
-  if (!ministryShown('foreign')) {
+  let html = '';
+  if (!ministryShown('foreign')) { // sans Relations extérieures, une mission de prospection à la fois
     delete viewCache.foreign;
     const v = viewOf('foreign').sections;
-    html += SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
+    html = SEC_FN.govMission() + (v.get('Offres rapportées par les missions') || '') + (v.get('Comptes rendus des missions') || '');
   }
-  return html;
+  return urgentMissionsHtml() + registreHtml() + decisionsHtml() + annualReportsHtml() + html;
 }
 // Fondation de l'État : chaque institution et ministère, sa fondation (faite ou prévue), son responsable, ses bureaux et sa capacité
 function foundingStateHtml() {

@@ -126,75 +126,43 @@
   #journalWin.folded .jw-bar { border-bottom: 0; }
   #journalWin.folded .jw-body { display: none; }
   #journalWin .jw-body { max-height: min(260px, 40vh); overflow-y: auto; padding: 4px 10px 6px; font-family: var(--typed); }
-  /* Parapheur du Gouverneur : écran plein sur la table à dessin ; la pile à gauche, la pièce comme une feuille */
-  #parapheur { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  /* Une page dans le cadre du jeu : le menu à gauche reste, l'horloge s'arrête */
+  body.para-open { grid-template-areas: "top top" "nav para"; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+  body.para-open #mapwrap, body.para-open #bureau { display: none; }
+  #parapheur { grid-area: para; background: var(--bg); padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow: hidden; }
   #parapheur[hidden] { display: none; }
-  #parapheur .para-top { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 3px double var(--ink); flex-wrap: wrap; background: var(--paper); }
-  #parapheur .para-top h2 { margin: 0; font: 400 22px var(--display); letter-spacing: 0.04em; }
-  #parapheur .para-count { flex: 1; font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; }
-  #parapheur .banner { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 4px 14px; border-bottom: 1px solid var(--line); font-size: 12px; background: var(--folder); }
-  #parapheur .banner > div, #bureau .banner > div { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
-  #bureau .banner { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 4px 12px; border-bottom: 1px solid var(--line); font-size: 12px; background: var(--folder); }
-  .banner .ban-title { font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; margin-right: 4px; }
-  .banner .ban-item.neg, .banner .ban-item.neg b { color: var(--neg); }
-  #parapheur .para-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; padding: 12px 14px; }
-  #parapheur .para-pile { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  #parapheur .para-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-  #parapheur .para-pile h3 { margin: 10px 0 4px; font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: 0.12em; border-bottom: 1px solid var(--ink); padding-bottom: 3px; }
-  #parapheur .para-pile h3:first-child { margin-top: 0; }
-  #parapheur .para-gh { display: block; width: 100%; text-align: left; border: 0; padding: 4px 2px; margin-top: 4px; font: 600 12px var(--sans); text-transform: uppercase; letter-spacing: 0.06em; }
-  #parapheur .para-row { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid transparent; padding: 4px 6px; margin: 0; letter-spacing: 0; font-weight: 400; font-size: 14px; line-height: 1.25; }
-  #parapheur .para-row .pr-subject { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #parapheur .para-row small { display: block; font-size: 11.5px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #parapheur .para-row:hover:not(:disabled) { background: rgba(255,255,255,0.45); }
-  #parapheur .para-row.open { background: var(--folder); border-left-color: var(--accent); }
-  #parapheur .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 5px; vertical-align: 1px; }
-  #parapheur .para-page { min-width: 0; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
-  #parapheur .para-sheet { width: 100%; max-width: 680px; min-height: 0; max-height: 100%; display: flex; flex-direction: column; background: #f9f5ea; border: 1px solid var(--folder-edge); box-shadow: 0 2px 10px rgba(30,36,48,0.22); }
-  #parapheur .para-sheet > .para-scroll { padding: 14px 22px 8px; }
-  #parapheur .para-sheet.wide { max-width: 1180px; }
-  #parapheur .para-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 22px; }
-  #parapheur .note-card { min-width: 0; font-size: 12.5px; }
-  #parapheur .note-card table { width: 100%; }
-  #parapheur .note-card .list { margin: 4px 0; padding-left: 16px; }
-  #parapheur .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 4px; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; color: var(--sienna); }
-  #parapheur .tampon { flex: none; color: var(--accent); border: 2px solid var(--accent); padding: 1px 8px; transform: rotate(4deg); font: 700 13px var(--sans); letter-spacing: 0.14em; }
-  #parapheur .para-sheet h3 { margin: 4px 0 8px; font: 400 24px/1.2 var(--display); letter-spacing: 0.02em; }
-  #parapheur .para-sheet h4 { margin: 14px 0 4px; font: 600 12px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; border-bottom: 1px solid var(--folder-edge); padding-bottom: 2px; }
-  #parapheur h4.avis { cursor: help; }
-  #parapheur table { width: 100%; margin: 4px 0 8px; }
-  #parapheur table th { text-align: left; font-weight: 600; padding-right: 10px; vertical-align: top; }
-  #parapheur table.grid th { font-weight: 700; }
-  #parapheur .para-viz { margin: 8px 0; }
-  #parapheur .para-map, #parapheur .para-curve { width: 100%; height: auto; max-height: 36vh; border: 1px solid var(--ink); background: #fff8; }
-  #parapheur .para-cap { font-size: 12px; margin: 4px 0; }
-  #parapheur .late { color: var(--accent); }
-  #parapheur .margin { margin: 4px 0; padding-left: 8px; border-left: 3px solid var(--folder-edge); }
-  #parapheur .stance { display: inline-block; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; border: 1.5px solid currentColor; padding: 0 5px; transform: rotate(-2deg); }
-  #parapheur .st-pour { color: var(--pos); } #parapheur .st-reserve { color: var(--sienna); } #parapheur .st-contre { color: var(--accent); }
-  #parapheur .fig { font-weight: 700; }
-  #parapheur .para-visa { border-top: 3px double var(--ink); padding: 8px 22px 10px; background: #f9f5ea; }
-  #parapheur .para-visa p { margin: 4px 0; }
-  #parapheur .visa-btns button { margin: 2px 4px 2px 0; border-color: var(--prussian); color: var(--prussian); background: transparent; text-transform: uppercase; letter-spacing: 0.08em; }
-  #parapheur .visa-btns button:first-child { background: var(--prussian); color: var(--paper); }
-  #parapheur .visa-btns button:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-  #parapheur .visa-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  #parapheur .para-nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-  #parapheur .para-pos { font: 600 13px var(--sans); white-space: nowrap; }
-  #parapheur .para-empty { padding: 16px 14px; }
+  #paraNav i { float: right; font: 700 12px/18px var(--sans); background: var(--accent); color: var(--paper); padding: 0 6px; }
+  .pf-top { display: flex; align-items: center; gap: 24px; } .pf-top h2 { margin: 0; font: 400 26px/1.1 var(--display); white-space: nowrap; }
+  .pf-leg { flex: 1; display: flex; gap: 10px; overflow: hidden; white-space: nowrap; margin: 0; font-size: 12.5px; color: var(--text2); } .pf-leg i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; }
+  .pf-nav { display: flex; align-items: center; gap: 8px; font-size: 14.5px; white-space: nowrap; } .pf-nav button { background: var(--paper); }
+  .pf-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--ink); } #parapheur .pf-tabs button { border: 1px solid transparent; border-bottom: 0; background: none; padding: 4px 11px 5px; font: 500 15px var(--serif); letter-spacing: 0; color: var(--text2); margin-bottom: -1px; }
+  #parapheur .pf-tabs button.active { background: var(--paper); border-color: var(--ink); color: var(--ink); font-weight: 700; } .pf-tabs b { font-weight: inherit; }
+  .pf { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; } .pf.wide { grid-template-columns: minmax(0, 1fr); }
+  .pf-letter { background: var(--paper); border: 1px solid var(--ink); display: flex; flex-direction: column; min-height: 0; } .pf-urgent .pf-letter { border: 2px solid var(--c); } .pf-diplo .pf-letter { outline: 1px solid var(--c); outline-offset: -5px; }
+  .pf-letter header { display: flex; justify-content: space-between; gap: 12px; padding: 7px 16px; background: var(--c); color: var(--paper); font: 700 14px/1.35 var(--serif); } .pf-letter header span { font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em; }
+  .pf-scroll { overflow-y: auto; min-height: 0; } .pf-in { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 14px 18px 12px; }
+  .pf-pros .pf-in { background: repeating-linear-gradient(0deg, #0000 0 23px, #8f671f1c 23px 24px), repeating-linear-gradient(90deg, #0000 0 23px, #8f671f1c 23px 24px); } .pf-mensuel .pf-in { background: repeating-linear-gradient(0deg, #0000 0 27px, #1e243018 27px 28px); }
+  .pf-title { display: flex; gap: 12px; align-items: flex-start; } .pf-title h3 { margin: 0 0 2px; font: 700 23px/1.18 var(--serif); } .pf-title small, .pf-map small { color: var(--text2); font-size: 13.5px; }
+  .pf-stamp { flex: none; width: 34px; height: 40px; display: grid; place-items: center; border: 2px dotted var(--accent); background: #f5e9c8; font: 700 13px var(--serif); }
+  #parapheur h5 { margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--ink); font: 700 13px var(--serif); text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+  .pf-letter section p { margin: 0 0 6px; font-size: 16px; line-height: 1.4; } .pf-letter dl { margin: 0; display: grid; grid-template-columns: 150px 1fr; gap: 4px 10px; font-size: 15.5px; line-height: 1.35; } .pf-letter dt { color: var(--text2); } .pf-letter dd { margin: 0; }
+  .pf-letter footer { font: italic 400 15.5px/1.4 var(--display); } .pf .st-pour { color: var(--pos); } .pf .st-reserve { color: #8f671f; } .pf .st-contre { color: var(--accent); }
+  .pf-big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .pf-big div { border: 1px solid var(--ink); background: var(--paper); text-align: center; padding: 6px; } .pf-big b { display: block; font: 700 28px/1.1 var(--serif); } .pf-big small { font-size: 14px; }
+  .pf-map { display: flex; align-items: center; gap: 14px; } .pf-map svg { width: 170px; height: 170px; border: 1px solid var(--ink); }
+  .pf-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; } .pf-side > section { background: var(--paper); border: 1px solid var(--ink); padding: 12px 14px; display: flex; flex-direction: column; min-height: 0; } .pf-urgent .pf-side > section { border-color: var(--c); }
+  .pf-do { flex: 0 1 auto; } .pf-sum { flex: 1 0 auto; } .pf-do dl { margin: 0; display: grid; grid-template-columns: 130px 1fr; gap: 9px 10px; font-size: 16px; line-height: 1.35; } .pf-do dt { color: var(--text2); } .pf-do dd { margin: 0; } .pf-side h4 { margin: 0 0 8px; font: 700 19px/1.2 var(--serif); color: var(--c); }
+  .pf-do .pf-scroll { flex: 1; display: flex; flex-direction: column; gap: 9px; } .pf-choice { border: 1px solid var(--ink); background: #f9f5ea; padding: 8px 12px 9px; } .pf-choice.on { box-shadow: inset 3px 0 0 var(--prussian); }
+  .pf-ch { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; } .pf-ch b { font-size: 16.5px; line-height: 1.3; } .pf-choice small { display: block; font-size: 12.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text2); margin: 1px 0 3px; } .pf-choice p { margin: 0; font-size: 15px; line-height: 1.32; } .pf-none { font-size: 16px; line-height: 1.4; margin: 6px 0; }
+  #parapheur .pf-tick { flex: none; background: var(--paper); font: 500 14.5px var(--serif); letter-spacing: 0; padding: 2px 10px; } #parapheur .pf-tick i { display: inline-block; width: 11px; height: 11px; border: 1.5px solid currentColor; margin-right: 7px; vertical-align: -1px; } #parapheur .pf-tick.on { background: var(--prussian); border-color: var(--prussian); color: var(--paper); } #parapheur .pf-tick.on i { background: currentColor; box-shadow: inset 0 0 0 1.5px var(--prussian); }
+  .pf-tot { flex: 1; margin: 0; display: flex; flex-direction: column; justify-content: space-evenly; } .pf-tot div { display: grid; grid-template-columns: 170px 1fr; gap: 10px; padding: 5px 0; border-bottom: 1px dotted var(--line); font-size: 16px; } .pf-tot div:last-child { border: 0; } .pf-tot dt { color: var(--text2); } .pf-tot dd { margin: 0; font-weight: 700; }
+  .pf-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; flex-wrap: wrap; } .pf-foot > span { flex: 1; } #parapheur .pf-foot button { font-size: 14px; padding: 4px 9px; } .pf-letter > .pf-foot { margin: 0; padding: 8px 18px 12px; } #parapheur .pf-main { background: var(--c, var(--prussian)); border-color: var(--c, var(--prussian)); color: var(--paper); text-transform: uppercase; letter-spacing: 0.05em; } #parapheur .pf-main:disabled { background: none; color: var(--dis-text); border-color: var(--dis-border); } #parapheur .pf-main:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); }
+  .pf-pct { white-space: nowrap; } .pf-pct input { width: 3em; }
+  .pf-list { list-style: none; margin: 0; padding: 0; flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; } .pf-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 7px 0 7px 12px; border-left: 3px solid var(--line); border-bottom: 1px dotted var(--line); font-size: 16px; } .pf-list li.l0 { border-left-color: var(--accent); } .pf-list li.l1 { border-left-color: var(--ochre); } .pf-list p { margin: 0; }
+  .para-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 26px; } .note-card { font-size: 13px; } .note-card table { width: 100%; } .note-card th { text-align: left; font-weight: 400; color: var(--text2); } .note-card td { text-align: right; font-weight: 700; } #parapheur .note-card .list { margin: 4px 0 0; padding: 0; list-style: none; line-height: 1.3; } .note-card .list li { padding: 3px 0; }
+  .pf-empty { margin: auto; text-align: center; } .pf-empty h3 { font: 400 28px var(--display); margin: 0 0 6px; }
   @media (max-width: 900px) {
-    #parapheur { overflow-y: auto; }
-    #parapheur .para-top h2 { font-size: 18px; flex: 1; }
-    #parapheur .para-body { display: block; flex: none; padding: 8px; }
-    #parapheur .para-scroll { overflow: visible; }
-    #parapheur .para-pile { margin-bottom: 10px; }
-    #parapheur .para-sheet > .para-scroll { padding: 10px 12px 6px; }
-    #parapheur .para-visa { padding: 8px 12px 10px; }
-    #parapheur .para-map, #parapheur .para-curve { max-height: 30vh; }
-    #parapheur table { width: 100%; }
-    #parapheur .para-page { display: block; }
-    #parapheur .para-sheet { max-width: none; max-height: none; }
-    #parapheur .para-sheet h3 { font-size: 20px; }
+    body.para-open { grid-template-areas: "top" "para" "nav"; grid-template-rows: auto auto auto; height: auto; }
+    #parapheur { overflow: visible; } .pf { grid-template-columns: minmax(0, 1fr); } .pf-scroll { overflow: visible; } .pf-top { flex-wrap: wrap; gap: 8px; } .pf-letter dl { grid-template-columns: 105px 1fr; }
   }
   .pos { color: var(--pos); }
   .neg { color: var(--neg); }
@@ -819,7 +787,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261380';
+    const VERSION = '20261381';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -862,6 +830,7 @@
       'sim_space.js',
       'sim_alerts.js',
       'sim_journal.js',
+      'sim_affaires.js',
       'sim_parapheur.js',
       'sim_plan.js',
       'sim_council.js',

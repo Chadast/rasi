@@ -1,25 +1,10 @@
 'use strict';
-// Rasi – interface : le parapheur du Gouverneur (lots BV4-4 et BV4-8). Un écran plein : la pile à gauche (À décider, À lire), la pièce comme une feuille au centre ; les archives des décisions.
+// Rasi – interface : le parapheur du Gouverneur (refait le 22 décembre 2026). Une page dans le cadre du jeu : les sujets en onglets, la lettre à gauche,
+// ce qu'on peut faire et les totaux à droite ; les archives des décisions.
 
-const PARA_UI = { discontentRed: 50, mapSpan: 4, curveWeeks: 52 };
+const PARA_UI = { mapSpan: 4 };
 const PARA_STANCE = { pour: ['Pour', 'st-pour'], contre: ['Contre', 'st-contre'], 'réservé': ['Réservé', 'st-reserve'] };
-// Les titres des genres dans la pile
-const PARA_GROUPS = { council: 'Conseil local', defense: 'Demandes de la Défense', renewal: 'Renouvellements', dossier: 'Dossiers des ministères', country: 'Offres de pays', concessions: 'Concessions du mois', license: 'Licences d’importation', rec: 'Recommandations' };
-
-// ---------- Bannière : mécontentement par groupe, loyauté par ministère ; les valeurs basses (loyauté) ou hautes (mécontentement) en rouge ----------
-function bannerHtml() {
-  const g = Object.keys(GROUPS).map(k => {
-    const v = state.discontent[k] || 0;
-    return `<span class="ban-item${v >= PARA_UI.discontentRed ? ' neg' : ''}" title="Mécontentement : ${esc(GROUPS[k])}"><small>${esc(GROUPS[k].replace(/ \(.*/, ''))}</small> <b>${fmt(v)}</b></span>`;
-  }).join('');
-  const m = Object.keys(MINISTRY_OPEX).filter(ministryShown).map(id => {
-    const v = loyaltyOf(id);
-    return `<span class="ban-item${v < LOYALTY.warnBelow ? ' neg' : ''}" title="Loyauté du ministère"><small>${esc(bureauName(id))}</small> <b>${fmt(v)}</b></span>`;
-  }).join('');
-  return `<div class="banner"><div><span class="ban-title">Mécontentement</span>${g}</div><div><span class="ban-title">Loyauté</span>${m}</div></div>`;
-}
-
-// ---------- Visualisations (un tiers de l'écran) ----------
+// ---------- La carte des environs d'une case ----------
 function paraMapSvg(x, y) {
   const S = PARA_UI.mapSpan, n = 2 * S + 1, k = 22;
   let s = `<svg viewBox="0 0 ${n * k} ${n * k}" class="para-map" role="img" aria-label="Environs de la case ${esc(cellName({ x, y }))}">`;
@@ -30,142 +15,177 @@ function paraMapSvg(x, y) {
   const px = S * k, py = S * k;
   return s + `<rect x="${px}" y="${py}" width="${k}" height="${k}" fill="none" stroke="#9c2a1f" stroke-width="3"/></svg>`;
 }
-function paraCurveSvg(title, fn) {
-  const h = (state.history || []).slice(-PARA_UI.curveWeeks).map(fn).filter(Number.isFinite);
-  if (h.length < 2) return note('La courbe se dessine après deux semaines.');
-  const W = 300, H = 140, pad = 6, lo = Math.min(...h, 0), hi = Math.max(...h, lo + 1), X = i => pad + i / (h.length - 1) * (W - 2 * pad), Y = v => H - 16 - (v - lo) / (hi - lo) * (H - 28);
-  return `<svg viewBox="0 0 ${W} ${H}" class="para-curve" role="img" aria-label="${esc(title)}"><polyline points="${h.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ')}" fill="none" stroke="#1E2430" stroke-width="1.6"/>`
-    + `<text x="${pad}" y="${H - 3}" font-size="10" fill="#555">${esc(title)} · ${fmt(h.length)} dernières semaines · de ${fmt(Math.min(...h))} à ${fmt(Math.max(...h))}, aujourd’hui ${fmt(h[h.length - 1])}</text></svg>`;
+// ---------- Les sortes de pièces : un nom, une couleur (la légende de la page) ----------
+const PF_SORTS = {
+  urgent: { band: 'Dépêche urgente', leg: 'urgence', color: '#b23a2e' }, mensuel: { band: 'Rapport mensuel', leg: 'mensuel', color: '#2f5a7a' }, fonct: { band: 'Rapport de fonctionnement', leg: 'fonctionnement', color: '#3e5a34' },
+  pros: { band: 'Note de prospective', leg: 'prospective', color: '#8f671f' }, diplo: { band: 'Offre d’un pays', leg: 'diplomatie', color: '#5b3d68' }, courant: { band: 'Affaire courante', leg: 'courant', color: '#4a5260' },
+  conseil: { band: 'Conseil local', leg: 'conseil', color: '#7a4a2e' }, tutelle: { band: 'Mandat de la tutelle', leg: 'tutelle', color: '#2f7a74' },
+};
+const PF_CODES = { finance: 'Fi', works: 'TP', economy: 'Éc', holdings: 'VÉ', council: 'CL', industry: 'In', mines: 'Mi', agriculture: 'Ag', research: 'Re', commerce: 'Co', transport: 'Tr', interior: 'It', health: 'Sa', defense: 'Dé', foreign: 'RE', governor: 'Ca' };
+const pfSortOf = p => p.sort || { works: 'mensuel', brief: 'mensuel', notes: 'fonct', mandate: 'tutelle', council: 'conseil', offer: 'diplo' }[p.kind] || (['country', 'renewal'].includes(p.genre) ? 'diplo' : p.genre === 'defense' ? 'urgent' : 'courant');
+const pfButton = (action, label, attrs = '', main = false) => button(action, label, `${attrs} class="${main ? 'pf-main' : 'pf-btn'}"`);
+const pfSec = (title, html) => html ? `<section><h5>${title}</h5>${html}</section>` : '';
+const pfRows = rows => rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl>` : '';
+// Un choix en carte : ce qu'il fait, quand, ce qu'il coûte ; `act` : son bouton
+const pfChoice = (label, sub, text, act, on = false) => `<div class="pf-choice${on ? ' on' : ''}"><div class="pf-ch"><b>${esc(label)}</b>${act}</div>${sub ? `<small>${esc(sub)}</small>` : ''}${text ? `<p>${esc(text)}</p>` : ''}</div>`;
+const pfMoney = o => [o.when, o.cost >= 1 ? `coût ${fmt(Math.round(o.cost))}` : '', o.month >= 1 ? `${fmt(Math.round(o.month))} par mois${o.monthBy ? ', payés par ' + o.monthBy : ''}` : o.month <= -1 ? `rapporte ${fmt(Math.round(-o.month))} par mois` : ''].filter(Boolean).join(' · ');
+
+// ---------- Les choix retenus : ceux que le ministre conseille au départ, puis ceux du joueur ----------
+function pfPicked(key, options) {
+  const S = ui.paraSel = ui.paraSel || {};
+  if (!S[key]) S[key] = options.filter(o => o.on && !o.why).map(o => o.id);
+  return S[key].filter(id => options.some(o => o.id === id && !o.why));
 }
-function paraVizHtml(p) {
-  const v = p.viz;
-  if (!v) return '';
-  if (v.kind === 'map') return paraMapSvg(v.x, v.y) + `<p class="para-cap">Case ${esc(cellName({ x: v.x, y: v.y }))} et ses environs.</p>`;
-  if (v.kind === 'curve') return v.lines.map(([t, f]) => paraCurveSvg(v.title || t, f)).join('');
-  return `<table class="para-bilan">${v.rows.map(r => row(r[0], r[1])).join('')}</table>`;
+function pfToggle(key, id) {
+  const p = parapheurQueue().find(x => x.key === key), B = p && paraBuild(p), O = B && (B.aff ? B.aff.options : affWorksOptions()), o = O && O.find(x => x.id === id);
+  if (!o || o.why) return;
+  const L = pfPicked(key, O);
+  ui.paraSel[key] = L.includes(id) ? L.filter(x => x !== id) : [...L.filter(x => { const y = O.find(z => z.id === x); return !o.x || y.x !== o.x; }), id]; // un seul choix par groupe exclusif
+}
+function pfOptionsHtml(key, options) {
+  const L = pfPicked(key, options);
+  return options.map(o => pfChoice(o.label, pfMoney(o), o.why ? `${o.text} ${o.why}` : o.text, `<button data-action="para-choose" data-key="${esc(key)}" data-o="${esc(o.id)}" class="pf-tick${L.includes(o.id) ? ' on' : ''}" ${o.why ? 'disabled' : ''} aria-pressed="${L.includes(o.id)}"><i></i>${L.includes(o.id) ? 'Retenu' : o.why ? 'Impossible' : 'Retenir'}</button>`, L.includes(o.id))).join('');
+}
+function pfTotals(key, options) {
+  const L = options.filter(o => pfPicked(key, options).includes(o.id)), sum = (f, k) => L.filter(f).reduce((t, o) => t + (o[k] || 0), 0);
+  const now = sum(o => !o.build, 'cost'), build = sum(o => o.build, 'cost'), month = sum(o => !o.monthBy, 'month'), rows = [['Retenu', L.length ? `${fmt(L.length)} choix` : 'aucun choix']];
+  rows.push(['Tout de suite', now >= 1 ? fmt(Math.round(now)) : 'rien à payer']);
+  if (build >= 1) rows.push(['En chantiers', `${fmt(Math.round(build))}, payés au fil des travaux`]);
+  if (Math.abs(month) >= 1) rows.push(['Chaque mois', month > 0 ? fmt(Math.round(month)) : `${fmt(Math.round(-month))} de mieux`]);
+  rows.push(['En caisse', fmt(Math.round(Math.max(0, state.treasury)))]);
+  return { n: L.length, rows };
 }
 
-// ---------- Les boutons de décision : les actions qui existent déjà ----------
-function paraDecideHtml(p) {
+// ---------- Les pièces d'un seul geste : dossiers, licences, offres, conseil. Chaque décision a sa carte et son bouton ----------
+function pfDecisions(p) {
   const id = `data-id="${p.id}"`;
-  if (p.kind === 'conc') return `${button('conc-decide', 'Tout accorder', 'data-id="all" data-choice="accept"')} ${button('conc-decide', 'Tout refuser', 'data-id="all" data-choice="refuse"')}`;
-  if (p.kind === 'mandate' || p.kind === 'notes') return button('para-read', 'Lu', `data-key="${esc(p.key)}"`);
-  if (p.kind === 'council') {
-    const act = (label, what) => button('council-paper', label, `${id} data-do="${what}"`);
-    return { lettre: act('Répondre', 'reponse'), voeu: act('Y faire droit', 'oui') + ' ' + act('Refuser', 'non'), avis: act(p.src.ok ? 'Signer la loi' : 'Signer malgré l’avis', 'oui') + ' ' + act('Renoncer', 'non') }[p.src.type] || button('para-read', 'Lu', `data-key="${esc(p.key)}"`);
-  }
   if (p.kind === 'dossier') {
-    const d = p.d;
-    return `${button('dossier-accept', d.acceptLabel || 'Accepter', id)} ${button('dossier-postpone', `Reporter (${fmt(DOSSIER.postponeWeeks)} sem.)`, id)} ${button('dossier-refuse', d.refuseLabel || 'Refuser', id)}`
-      + (d.type === 'entLoss' ? ' ' + button('open-enterprise', `Fiche : ${ENTERPRISES[d.data.type].name}`, `data-type="${d.data.type}"`) : '');
+    const d = p.d, loss = d.type === 'entLoss' && d.effect.split(/ (?=Réduire : |Fermer )/); // l'entreprise en perte : un texte par choix
+    return pfChoice(d.acceptLabel || 'Accepter', loss ? 'le Trésor verse' : d.type === 'visit' ? 'la délégation attend votre réponse' : [d.delay, d.cost ? `coût ${fmt(Math.round(d.cost))}` : 'sans coût'].filter(Boolean).join(' · '), loss ? paraUp(loss[0].replace(/^Subventionner : /, '')) : paraUp(d.effect), pfButton('dossier-accept', d.acceptLabel || 'Accepter', id, true))
+      + pfChoice(d.refuseLabel || 'Refuser', d.noPenalty ? '' : `loyauté du ministère −${fmt(LOYALTY.refuse)}`, loss && loss[1] ? paraUp(loss[1].replace(/^Réduire : /, '')) : d.refusal, pfButton('dossier-refuse', d.refuseLabel || 'Refuser', id))
+      + pfChoice('Reporter', `${fmt(DOSSIER.postponeWeeks)} semaines`, loss ? 'La perte continue d’ici là.' : 'Le dossier reviendra tel quel, si la situation n’a pas changé.', pfButton('dossier-postpone', 'Reporter', id));
   }
-  if (p.kind === 'license') return licenseButtons(p.src);
-  if (p.kind === 'offer') return `${button('accept-offer', 'Accepter', id)} ${button('reject-offer', 'Écarter', id)}`;
-  return `${button('rec-done', 'Suivie', `${id} data-outcome="suivie"`)} ${button('rec-done', 'Classer sans suite', `${id} data-outcome="classée"`)}`;
-}
-// Où le ministère traite la pièce, s'il y a une page (le même lien que sur les dossiers)
-function paraLinkHtml(p) {
-  if (p.kind === 'dossier' && SECRETARIATS[p.ministry]) { const sec = DOSSIER_SEC[p.d.type] || 'Secrétariat général'; return button('open-sec', `Ouvrir : ${bureauName(p.ministry)} › ${sec}`, `data-id="${p.ministry}" data-sec="${esc(sec)}" class="small"`); }
-  if (p.kind === 'mandate') return goBtn('Voir le Mandat', 'governor', undefined, undefined, 'Mandat');
-  if (p.kind === 'council') return ['lettre', 'programme', 'regle'].includes(p.src.type) ? goBtn('Ouvrir la session', 'council', undefined, undefined, 'Session') : goBtn('Voir les lois', 'council', undefined, undefined, 'Lois');
-  if (p.kind === 'license') return goBtn('Voir au Commerce', 'commerce', 'Importations', 'Licences d’importation');
-  if (p.kind === 'offer') return goBtn('Voir aux Relations extérieures', 'foreign');
-  if (p.kind === 'rec') return goBtn('Voir ' + bureauName(p.ministry), p.ministry);
+  if (p.kind === 'license') {
+    const l = p.src;
+    return pfChoice('Accorder en entier', `${cargo(l.good, l.qty)} · sortie d’or ${fmt(Math.round(p.cost))}`, 'La Société de distribution importe, livre et facture.', button('license', 'Accorder', `data-id="${l.id}" data-share="1" class="pf-main"`))
+      + pfChoice('Accorder une part', 'le reste devra se trouver dans le pays', '', `<span class="pf-pct"><input type="text" inputmode="numeric" class="small" value="50" data-lic-pct="${l.id}" aria-label="Part accordée, en %"> % ${button('license', 'Accorder', `data-id="${l.id}" data-pct="" class="pf-btn"`)}</span>`)
+      + pfChoice('Refuser', '', p.refusal, button('license', 'Refuser', `data-id="${l.id}" data-share="0" class="pf-btn"`));
+  }
+  if (p.kind === 'offer') return pfChoice('Accepter', 'tel quel', p.proposal.split('. ')[0] + '.', pfButton('accept-offer', 'Accepter', id, true)) + pfChoice('Négocier', 'réponse sous une à deux semaines', 'Demander un autre prix, un autre volume ou une autre durée.', goBtn('Négocier', 'foreign', 'Offres').replace('<button', '<button')) + pfChoice('Écarter', '', p.refusal, pfButton('reject-offer', 'Écarter', id));
+  if (p.kind === 'council') {
+    const act = (label, what, main) => pfButton('council-paper', label, `${id} data-do="${what}"`, main), t = p.src.type, S = p.src.seat && COUNCIL_SEATS[p.src.seat];
+    if (t === 'lettre') return pfChoice('Lui répondre', 'sans coût', `Le siège ${S.of} saura que vous l’avez lu.`, act('Répondre', 'reponse', true)) + pfChoice('Aller plus loin', 'une démarche sur trois', 'Une audience, un point cédé ou une promesse, à la page Session.', goBtn('Ouvrir', 'council', undefined, undefined, 'Session'));
+    if (t === 'voeu') return pfChoice('Y faire droit', 'tout de suite, par ordonnance', 'La loi change et s’inscrit au registre.', act('Accorder', 'oui', true)) + pfChoice('Refuser', '', `Le siège ${S.of} s’en souviendra.`, act('Refuser', 'non'));
+    if (t === 'avis') return pfChoice(p.src.ok ? 'Signer la loi' : 'Signer malgré l’avis', 'tout de suite', p.src.ok ? 'Vous suivez le conseil.' : 'Ceux qui ont voté contre s’en souviendront.', act('Signer', 'oui', p.src.ok)) + pfChoice('Renoncer', '', p.src.ok ? 'La loi ne change pas, et le siège qui la portait le prend mal.' : 'Vous suivez le conseil : la loi ne change pas.', act('Renoncer', 'non', !p.src.ok));
+  }
+  if (p.kind === 'conc') return p.rows.map(r => pfChoice(paraUp(r.title), bureauName(r.ministry), '', `<span>${button('conc-decide', 'Accorder', `data-id="${r.id}" data-choice="accept" class="pf-btn"`)} ${button('conc-decide', 'Refuser', `data-id="${r.id}" data-choice="refuse" class="pf-btn"`)}</span>`)).join('');
   return '';
 }
+// Où le ministère traite la pièce, s'il y a une page
+function paraLinkHtml(p) {
+  if (p.kind === 'dossier' && SECRETARIATS[p.ministry]) { const sec = DOSSIER_SEC[p.d.type] || 'Secrétariat général'; return button('open-sec', `Voir : ${bureauName(p.ministry)}`, `data-id="${p.ministry}" data-sec="${esc(sec)}" class="pf-btn"`); }
+  if (p.kind === 'mandate') return goBtn('Voir le Mandat', 'governor', undefined, undefined, 'Mandat');
+  if (p.kind === 'council') return goBtn('Voir les lois', 'council', undefined, undefined, 'Lois');
+  if (p.kind === 'license') return goBtn('Voir au Commerce', 'commerce', 'Importations', 'Licences d’importation');
+  if (p.kind === 'offer') return goBtn('Voir les offres', 'foreign', 'Offres');
+  if (p.kind === 'works') return goBtn('Voir les chantiers', 'construction', undefined, undefined, 'Projets');
+  if (p.kind === 'aff') return goBtn('Voir ' + (p.ministry === 'governor' ? 'le Cabinet' : 'le ministère'), p.ministry);
+  return '';
+}
+const PF_STANCE = { pour: 'pour', contre: 'contre', 'réservé': 'réservé' };
+const pfAvis = p => pfRows((p.stakes || []).filter(s => s.who !== bureauName(p.ministry)).slice(0, 5).map(s => [s.who, `<b class="${(PARA_STANCE[s.stance] || ['', ''])[1]}">${PF_STANCE[s.stance] || ''}</b> : ${esc(s.line.charAt(0).toLowerCase() + s.line.slice(1))}`]));
+const pfSign = (m, bye = '') => { const L = ministerOf(m) || ministerOf(deskOf(m)); return L ? `<footer>${bye ? `« ${esc(bye)} »<br>` : ''}${esc(L.name)}, ${m === 'governor' ? 'chef de cabinet' : 'ministre ' + duMinistere(ministerOf(m) ? m : deskOf(m))}</footer>` : ''; };
+const pfWho = (p, w) => `${p.ministry === 'governor' ? (p.kind === 'council' ? 'Conseil local' : 'Cabinet') : bureauName(p.ministry)}${w ? `, avec ${bureauName(w)}` : ''} · ${shortDate(p.day)}`;
+// La page d'une pièce : la lettre à gauche ; à droite ce qu'on peut faire, puis les totaux et les boutons
+function pfPageHtml(p) {
+  const sort = pfSortOf(p), S = PF_SORTS[sort], page = (o) => `<div class="pf pf-${sort}" style="--c:${S.color}"><article class="pf-letter"><header><span>${o.band || S.band}</span><b>${esc(o.date || '')}</b></header><div class="pf-in pf-scroll"><div class="pf-title"><span class="pf-stamp">${PF_CODES[p.kind === 'council' ? 'council' : p.ministry] || '—'}</span><div><h3>${esc(o.title || p.subject)}</h3><small>${esc(o.by || pfWho(p, o.with))}</small></div></div>${o.big || ''}${o.secs}${o.sign || ''}</div></article>`
+    + `<div class="pf-side"><section class="pf-do"><h4>${o.head}</h4><div class="pf-scroll">${o.choices}</div></section><section class="pf-sum"><h4>${o.sumTitle || 'Totaux'}</h4>${o.rows && o.rows.length ? `<dl class="pf-tot">${o.rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}<div class="pf-foot">${o.foot}</div></section></div></div>`;
+  if (p.kind === 'aff') {
+    const A = p.aff, T = pfTotals(p.key, A.options), k = `data-key="${esc(p.id)}"`, urgent = sort === 'urgent';
+    return page({ title: A.title, with: A.with, date: !urgent ? shortDate(p.day) : p.day + AFF.answerDays >= state.day ? `à traiter avant le ${shortDate(p.day + AFF.answerDays)}` : `attendue depuis le ${shortDate(p.day + AFF.answerDays)}`, sign: pfSign(p.ministry, A.bye),
+      secs: pfSec(urgent ? 'Ce qui se passe' : 'Le constat', [...A.text, A.cause].filter(Boolean).map(t => `<p>${esc(t)}</p>`).join('')) + pfSec('Si on ne fait rien', pfRows(A.after.map(([a, b]) => [a, esc(b)]))),
+      head: urgent ? 'Ce qu’on peut faire' : 'Les voies possibles', choices: A.options.length ? pfOptionsHtml(p.key, A.options) : '<p class="pf-none">Aucun levier n’est à portée aujourd’hui. Le ministère écrira de nouveau si la situation dure.</p>', rows: T.rows,
+      foot: `${paraLinkHtml(p)}<span></span>${pfButton('para-later', 'Reporter', k)}${pfButton('para-file', 'Classer', k)}${A.options.length ? button('para-order', `${urgent ? 'Donner l’ordre' : 'Engager'}${T.n ? ` (${fmt(T.n)})` : ''}`, `${k} class="pf-main" ${T.n ? '' : 'disabled'}`) : ''}` });
+  }
+  if (p.kind === 'works') {
+    const w = p.w, X = affWorksText(w), O = affWorksOptions(), T = pfTotals(p.key, O);
+    return page({ date: w.month, title: `Point des chantiers`, sign: pfSign('works'), big: `<div class="pf-big">${[[w.done, w.done > 1 ? 'finis' : 'fini'], [w.queue, `en file${w.dq ? ` (${fmtSigned(w.dq)})` : ''}`], [w.stopped, w.stopped > 1 ? 'à l’arrêt' : 'à l’arrêt']].map(([n, l]) => `<div><b>${fmt(n)}</b><small>${l}</small></div>`).join('')}</div>`,
+      secs: pfSec('Ce qui freine', `<p>Monsieur le Gouverneur, ${esc(X.brake.charAt(0).toLowerCase() + X.brake.slice(1))}</p>${X.cap ? `<p>${esc(X.cap)}</p>` : ''}`) + pfSec('Où ça mène', `<p>${esc(X.lead)}</p>`),
+      head: 'Les leviers proposés', choices: O.length ? pfOptionsHtml(p.key, O) : '<p class="pf-none">Rien à régler ce mois-ci : les chantiers suivent leur cours.</p>', rows: T.rows,
+      foot: `${paraLinkHtml(p)}<span></span>${T.n ? pfButton('para-file', 'Lu, rien à faire', 'data-key="works"') : ''}${button('para-order', T.n ? `Lu, appliquer ${fmt(T.n)} levier${T.n > 1 ? 's' : ''}` : 'Lu', 'data-key="works" class="pf-main"')}` });
+  }
+  if (p.kind === 'brief') return `<div class="pf wide" style="--c:${S.color}"><article class="pf-letter"><header><span>Ce qu’il faut savoir</span><b>${esc(p.brief.month)}</b></header><div class="pf-in pf-scroll"><div class="pf-title"><span class="pf-stamp">Ca</span><div><h3>Le mois en quelques lignes</h3><small>Cabinet · ${shortDate(p.day)}</small></div></div><ul class="pf-list">${p.brief.list.map(x => `<li class="l${x.l}"><p>${x.t}</p>${alertLink({ text: 'Voir', go: x.go })}</li>`).join('')}</ul></div><div class="pf-foot"><span></span>${button('para-file', 'Lu', 'data-key="brief" class="pf-main"')}</div></article></div>`;
+  if (p.kind === 'notes') return `<div class="pf wide" style="--c:${S.color}"><article class="pf-letter"><header><span>${S.band}</span><b>${esc(p.subject.replace('Notes du ', ''))}</b></header><div class="pf-in pf-scroll"><div class="pf-title"><span class="pf-stamp">Ca</span><div><h3>${esc(p.subject)}</h3><small>Cabinet · ${shortDate(p.day)}</small></div></div><div class="para-notes">${p.sections.map(s => { const lines = [...s.goals, ...s.watch.map(w => 'À surveiller : ' + w)]; return `<section class="note-card"><h5>${esc(s.title)}</h5><table class="grid">${s.figs.filter((r, i) => i > 2 || !/\(0/.test(r[1])).map(r => row(esc(r[0]), esc(r[1]))).join('')}</table>${lines.length ? `<ul class="list">${lines.slice(0, 2).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</section>`; }).join('')}</div></div><div class="pf-foot"><span></span>${pfButton('para-read', 'Lu', `data-key="${esc(p.key)}"`, true)}</div></article></div>`;
+  // Les autres pièces : la lettre du ministère, ses chiffres, les avis ; une carte par décision
+  const facts = p.facts.filter(f => !['Coût', 'Délai', 'Si refus', 'Autre choix'].includes(f[0])).slice(0, 5), read = p.kind === 'mandate' || p.read, conc = p.kind === 'conc';
+  const table = p.kind === 'mandate' ? pfRows(p.rows.slice(0, 9).map(r => [r.due, `<b>${esc(r.name)}</b> : ${r.late ? '<b class="st-contre">en retard</b>, ' : ''}${esc(r.state)}${r.state === 'à lancer' ? ' ' + button('prepare', 'Commander', `data-type="${r.type}" class="small"`) : ''}`])) : p.kind === 'council' && p.rows ? pfRows(p.rows.map(r => [r.from, `<b>${esc(r.name)}</b> : ${esc(r.status)}${r.count ? ` (${esc(r.count)})` : ''}`])) : '';
+  const act = read ? table || `<p class="pf-none">${esc(p.proposal)}</p>` : pfDecisions(p), map = p.viz && p.viz.kind === 'map' && !read ? paraMapSvg(p.viz.x, p.viz.y) : '';
+  return page({ band: sort === 'courant' ? p.genreName : sort === 'urgent' ? S.band : p.genre === 'renewal' ? 'Renouvellement d’un accord' : S.band, date: p.stamp || (p.kind === 'offer' ? `valable jusqu’au ${shortDate(p.src.expiresDay)}` : shortDate(p.day)), by: p.byline ? `${p.byline} · ${shortDate(p.day)}` : undefined,
+    secs: pfSec(p.kind === 'council' ? 'La lettre' : 'Ce qui se passe', `<p>${esc(p.text)}</p>`) + (read ? '' : pfSec('Les textes', table)) + (map ? `<section class="pf-map">${map}<small>${esc(placeLabel(cellAt(p.viz.x, p.viz.y)))} et ses environs</small></section>` : '') + pfSec('Les avis', pfAvis(p)), sign: p.kind === 'council' ? (p.byline ? `<footer>${esc(p.byline)}</footer>` : '') : pfSign(p.ministry),
+    head: p.kind === 'mandate' ? 'Les échéances' : read ? table ? 'Les textes' : 'À savoir' : 'Ce qu’on peut faire', choices: act, sumTitle: 'En bref', rows: [...facts.map(([a, b]) => [a, esc(String(b))]), ...(facts.length < 3 ? [['Reçue le', shortDate(p.day)], ['Pièce', `n° ${fmt(p.no)}`]] : []), ...(p.cost > 0 ? [['En caisse', fmt(Math.round(Math.max(0, state.treasury)))]] : [])],
+    foot: `${paraLinkHtml(p)}<span></span>${read ? pfButton('para-read', 'Lu', `data-key="${esc(p.key)}"`, true) : ''}${conc && p.rows.length > 1 ? `${button('conc-decide', 'Tout refuser', 'data-id="all" data-choice="refuse" class="pf-btn"')}${button('conc-decide', 'Tout accorder', 'data-id="all" data-choice="accept" class="pf-main"')}` : ''}` });
+}
 
-// ---------- La pièce, comme une feuille ----------
-const PARA_STANCE_HELP = 'Une position se déduit de règles simples : le ministère est réservé sous la loyauté d’alerte, les Finances jugent le coût à la part du capital disponible, les groupes selon le mécontentement qu’un refus ou un accord leur ferait.';
-// Les avis en marge : une ligne par partie prenante, sa position en petit tampon, puis le chiffre
-function paraStakesHtml(p) {
-  return p.stakes.map(s => { const [lab, cls] = PARA_STANCE[s.stance] || ['—', '']; return `<p class="margin"><b>${esc(s.who)}</b> : ${esc(s.line)} <span class="stance ${cls}">${lab}</span>${s.figure ? ` <span class="fig">${esc(s.figure)}</span>` : ''}</p>`; }).join('');
-}
-// Ce que certaines pièces ajoutent au texte : les concessions (une décision chacune), les échéances du Mandat, les sections des notes
-function paraExtraHtml(p) {
-  let html = '';
-  if (p.kind === 'conc') html += '<table class="grid"><tr><th>Demande</th><th>Ministère</th><th></th></tr>' + p.rows.map(r => `<tr><td>${esc(r.title)}</td><td>${esc(bureauName(r.ministry))}</td><td>${button('conc-decide', 'Accorder', `data-id="${r.id}" data-choice="accept" class="small"`)} ${button('conc-decide', 'Refuser', `data-id="${r.id}" data-choice="refuse" class="small"`)}</td></tr>`).join('') + '</table>';
-  if (p.kind === 'mandate') html += '<table class="grid"><tr><th>Bâtiment</th><th>Échéance</th><th>État</th></tr>' + p.rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.due)}</td><td>${r.late ? '<b class="late">en retard</b> · ' : ''}${esc(r.state)}</td></tr>`).join('') + '</table>';
-  if (p.kind === 'council' && p.rows) html += '<table class="grid"><tr><th>Texte</th><th>Origine</th><th>Résultat</th></tr>' + p.rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.from)}</td><td><b>${esc(r.status)}</b>${r.count ? `<br><small>${esc(r.count)}</small>` : ''}</td></tr>`).join('') + '</table>';
-  // Les notes côte à côte, une carte par ministère : la liasse se lit d'un regard, sans défiler (retour de l'auteur du 1er décembre)
-  if (p.kind === 'notes') html += '<div class="para-notes">' + p.sections.map(s => {
-    const lines = [...s.goals, ...s.watch.map(w => 'À surveiller : ' + w)];
-    return `<section class="note-card"><h4>${esc(s.title)}</h4><table class="grid">${s.figs.map(r => row(esc(r[0]), esc(r[1]))).join('')}</table>`
-      + (lines.length ? `<ul class="list">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '')
-      + (s.recs ? `<p class="para-cap">${fmt(s.recs)} recommandation${s.recs > 1 ? 's' : ''} en attente au jour de la note.</p>` : '') + '</section>';
-  }).join('') + '</div>';
-  return html;
-}
+// ---------- La page : la légende, les sujets en onglets, la pièce ----------
+// Le parapheur arrête le temps ; à la fermeture, la vitesse d'avant revient
+function paraPause() { if (ui.paraSpeed == null) ui.paraSpeed = typeof speed === 'undefined' ? 0 : speed; if (speed > 0) setSpeed(0); }
 // Un événement important arrête l'horloge et ouvre le parapheur sur sa pièce (seulement si la partie tourne : rien à arrêter sinon)
 function paraStopOn(key, msg) {
   if (typeof speed === 'undefined' || speed <= 0) return;
-  setSpeed(0);
-  ui.paraKey = key; ui.paraOpen = true; ui.paraHtml = '';
+  paraPause();
+  ui.paraKey = key; ui.paraTab = 'all'; ui.paraOpen = true; ui.paraHtml = '';
   toast(msg);
   render();
 }
-function paraCounts(q) { return { dec: q.filter(x => !paraToRead(x)).length, read: q.filter(paraToRead).length }; }
-function paraTopHtml(q) {
-  const c = paraCounts(q);
-  return `<div class="para-top"><h2>Parapheur du Gouverneur</h2><span class="para-count">${q.length ? `${fmt(c.dec)} à décider · ${fmt(c.read)} à lire` : 'Aucune pièce en attente'}</span>${button('para-close', 'Fermer (Échap)', 'class="close"')}</div>${bannerHtml()}`;
-}
-// La pile : « À décider » (un titre par genre, repliable), puis « À lire » (replié au départ)
-const paraNarrow = () => window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
-const paraFolded = k => { ui.paraFold = ui.paraFold || {}; return ui.paraFold[k] !== undefined ? ui.paraFold[k] : (k === 'read' || paraNarrow()); };
-function paraPileHtml(q, key) {
-  const rowHtml = p => `<button data-action="para-pick" data-key="${esc(p.key)}" class="para-row${p.key === key ? ' open' : ''}" title="${esc(p.subject)}"><span class="pr-subject">${p.urgent ? '<i class="dot" title="Priorité haute"></i>' : ''}${esc(p.subject)}</span><small>${esc(bureauName(p.ministry))} · n° ${fmt(p.no)} · ${shortDate(p.day)}</small></button>`;
-  const group = (k, title, list) => {
-    const folded = paraFolded(k), shown = folded ? list.filter(p => p.key === key) : list;
-    return `<div class="para-group"><button data-action="para-fold" data-key="${esc(k)}" class="para-gh" aria-expanded="${!folded}"><span>${folded ? '▸' : '▾'}</span> ${esc(title)} · ${fmt(list.length)}</button>${shown.map(rowHtml).join('')}</div>`;
-  };
-  const dec = q.filter(x => !paraToRead(x)), rd = q.filter(paraToRead);
-  let html = '';
-  if (dec.length) {
-    html += '<h3>À décider</h3>';
-    for (const g of [...new Set(dec.map(x => x.genre))]) html += group('g:' + g, PARA_GROUPS[g] || PARA_GENRES[g].name, dec.filter(x => x.genre === g));
-  }
-  if (rd.length) html += '<h3>À lire</h3>' + group('read', 'Notes, Mandat et conseil', rd);
-  return html;
-}
-function paraSheetHtml(p, q, i) {
-  const stamp = p.stamp || (p.urgent ? 'Urgent' : '');
-  const head = [bureauName(p.ministry), `pièce n° ${fmt(p.no)}`, shortDate(p.day), p.genreName, p.byline].filter(Boolean).map(esc).join(' · ');
-  const nav = `${button('para-nav', '◀', `data-dir="-1" title="Pièce précédente (←)" aria-label="Pièce précédente" ${i > 0 ? '' : 'disabled'}`)}<span class="para-pos">${fmt(i + 1)} sur ${fmt(q.length)}</span>${button('para-nav', '▶', `data-dir="1" title="Pièce suivante (→)" aria-label="Pièce suivante" ${i < q.length - 1 ? '' : 'disabled'}`)}`;
-  const viz = paraVizHtml(p);
-  return `<article class="para-sheet${p.kind === 'notes' ? ' wide' : ''}"><div class="para-scroll"><div class="sheet-head"><span>${head}</span>${stamp ? `<span class="tampon">${esc(stamp)}</span>` : ''}</div>`
-    + `<h3>${esc(p.subject)}</h3><p>${esc(p.text)}</p>${p.facts.length ? `<table class="facts">${p.facts.map(r => row(r[0], esc(r[1]))).join('')}</table>` : ''}${viz ? `<div class="para-viz">${viz}</div>` : ''}${paraExtraHtml(p)}`
-    + (p.stakes.length ? `<h4 class="avis" title="${esc(PARA_STANCE_HELP)}">Avis</h4>${paraStakesHtml(p)}` : '') + '</div>'
-    + `<div class="para-visa"><p><b>Proposition</b> : ${esc(p.proposal)}</p><p class="visa-btns">${paraDecideHtml(p)}</p><p class="visa-foot">${paraLinkHtml(p)}<span class="para-nav">${nav}</span></p></div></article>`;
-}
-function paraEmptyHtml() {
-  return `${paraTopHtml([])}<div class="para-empty">${note('Le parapheur est vide : aucun dossier, aucune licence, aucune offre ni recommandation n’attend de décision du Gouverneur. Les décisions déjà prises se relisent au bureau du Gouverneur.')}<p>${goBtn('Décisions prises', 'governor', undefined, undefined, 'Décisions')}</p></div>`;
+const paraTabQueue = Q => ui.paraTab && ui.paraTab !== 'all' ? Q.filter(p => paraSubject(p) === ui.paraTab) : Q;
+function paraHeadHtml(Q, q, i) {
+  const by = {}; for (const p of Q) { const k = paraSubject(p), x = by[k] || (by[k] = { n: 0, u: 0 }); x.n++; if (p.urgent) x.u++; }
+  const tab = (k, label, n, u) => `<button data-action="para-tab" data-tab="${k}" class="${(ui.paraTab || 'all') === k ? 'active' : ''}">${label} · <b${u ? ' class="neg"' : ''}>${fmt(n)}</b></button>`;
+  const sorts = [...new Set(Q.map(pfSortOf))];
+  return `<div class="pf-top"><h2>Parapheur du Gouverneur</h2><p class="pf-leg">${Object.keys(PF_SORTS).filter(k => sorts.includes(k)).map(k => `<span><i style="background:${PF_SORTS[k].color}"></i>${PF_SORTS[k].leg}</span>`).join('')}</p>`
+    + `<span class="pf-nav">${q.length ? `pièce ${fmt(i + 1)} sur ${fmt(q.length)}` : ''}${button('para-nav', '◀', `data-dir="-1" title="Pièce précédente (←)" aria-label="Pièce précédente" ${i > 0 ? '' : 'disabled'}`)}${button('para-nav', '▶', `data-dir="1" title="Pièce suivante (→)" aria-label="Pièce suivante" ${i < q.length - 1 ? '' : 'disabled'}`)}${button('para-close', '✕', 'title="Fermer (Échap)" aria-label="Fermer"')}</span></div>`
+    + (Q.length ? `<div class="pf-tabs">${tab('all', 'Toutes', Q.length, 0)}${Object.keys(PARA_SUBJECTS).filter(k => by[k]).map(k => tab(k, PARA_SUBJECTS[k], by[k].n, by[k].u)).join('')}</div>` : '');
 }
 function renderParapheur() {
   const el = document.getElementById('parapheur');
   if (!el) return;
   document.body.classList.toggle('para-open', !!ui.paraOpen);
+  const Q = parapheurQueue(), nb = document.getElementById('paraNav');
+  if (nb) { nb.classList.toggle('active', !!ui.paraOpen); nb.innerHTML = `Gouverneur${Q.length ? `<i>${fmt(Q.length)}</i>` : ''}`; }
+  if (ui.paraOpen) document.querySelectorAll('#bureaus [data-bureau].active').forEach(b => b.classList.remove('active'));
   if (!ui.paraOpen) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; ui.paraHtml = ''; } return; }
-  const q = parapheurQueue();
+  if (ui.paraTab && ui.paraTab !== 'all' && !paraTabQueue(Q).length) ui.paraTab = 'all';
+  const q = paraTabQueue(Q);
   let html;
-  if (!q.length) { ui.paraKey = null; html = paraEmptyHtml(); }
+  if (!q.length) { ui.paraKey = null; html = paraHeadHtml(Q, q, 0) + `<div class="pf-empty"><h3>Le parapheur est vide</h3><p>Aucun ministre n’attend votre signature. Les décisions déjà prises se relisent au Cabinet.</p><p>${goBtn('Décisions prises', 'governor', undefined, undefined, 'Décisions')}</p></div>`; }
   else {
     let i = q.findIndex(x => x.key === ui.paraKey);
     if (i < 0) i = Math.min(ui.paraIdx || 0, q.length - 1);
     ui.paraIdx = i; ui.paraKey = q[i].key;
     const p = paraBuild(q[i]);
-    html = p ? `${paraTopHtml(q)}<div class="para-body"><aside class="para-pile"><div class="para-scroll">${paraPileHtml(q, ui.paraKey)}</div></aside><section class="para-page">${paraSheetHtml({ ...p, urgent: q[i].urgent }, q, i)}</section></div>` : paraEmptyHtml();
+    html = paraHeadHtml(Q, q, i) + (p ? pfPageHtml({ ...p, urgent: q[i].urgent }) : '');
   }
   if (html === ui.paraHtml && !el.hidden) return; // rien n'a changé : on ne touche pas à la page (défilement et saisie conservés)
-  const keep = [...el.querySelectorAll('.para-scroll')].map(x => x.scrollTop), sameKey = ui.paraHtmlKey === ui.paraKey;
+  const keep = [...el.querySelectorAll('.pf-scroll')].map(x => x.scrollTop), sameKey = ui.paraHtmlKey === ui.paraKey;
   el.innerHTML = html; el.hidden = false; ui.paraHtml = html; ui.paraHtmlKey = ui.paraKey;
-  el.querySelectorAll('.para-scroll').forEach((x, n) => { if (n === 0 || sameKey) x.scrollTop = keep[n] || 0; }); // la pile garde son défilement ; la feuille, seulement si c'est la même pièce
+  if (sameKey) el.querySelectorAll('.pf-scroll').forEach((x, n) => { x.scrollTop = keep[n] || 0; });
 }
-function paraOpen() { ui.paraOpen = true; ui.paraHtml = ''; render(); }
-function paraClose() { ui.paraOpen = false; render(); }
+function paraOpen() { paraPause(); ui.paraOpen = true; ui.paraHtml = ''; ui.paraTab = 'all'; ui.paraIdx = 0; ui.paraKey = null; render(); }
+function paraClose() { const s = ui.paraSpeed; ui.paraSpeed = null; ui.paraOpen = false; render(); if (s > 0 && !document.querySelector('dialog[open]')) setSpeed(s); }
 function paraNav(dir) {
-  const q = parapheurQueue();
+  const q = paraTabQueue(parapheurQueue());
   if (!q.length) return;
-  const i = clamp((q.findIndex(x => x.key === ui.paraKey) < 0 ? ui.paraIdx || 0 : q.findIndex(x => x.key === ui.paraKey)) + dir, 0, q.length - 1);
+  const at = q.findIndex(x => x.key === ui.paraKey), i = clamp((at < 0 ? ui.paraIdx || 0 : at) + dir, 0, q.length - 1);
   ui.paraKey = q[i].key; ui.paraIdx = i; render();
+}
+// Les boutons des affaires et du point des chantiers
+function paraAction(btn) {
+  const k = btn.dataset.key;
+  if (btn.dataset.action === 'para-choose') { pfToggle(k, btn.dataset.o); return; }
+  const what = { 'para-order': 'order', 'para-later': 'later', 'para-file': 'file' }[btn.dataset.action], key = 'aff:' + k, sel = what === 'order' ? (ui.paraSel || {})[key] || [] : [];
+  const errs = affDecide(k, what, sel);
+  if (ui.paraSel) delete ui.paraSel[key];
+  toast(errs.length ? errs.join(' ') : what === 'order' ? (sel.length ? 'Ordre donné' : 'Lu') : what === 'later' ? `Reporté de ${fmt(AFF.quietLater / 7)} semaines` : 'Classé');
 }
 
 // ---------- Décisions : on choisit l'année et le trimestre, on fait défiler, et la pièce choisie se lit à droite ----------

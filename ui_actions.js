@@ -22,6 +22,7 @@ function startPick(p) {
 }
 
 function openBureau(id) {
+  ui.paraOpen = false; ui.paraSpeed = null; // le parapheur se referme quand on va au ministère
   ui.project = null;
   ui.enterprise = null;
   if (ui.bureau !== id) { ui.bureau = id; ui.tab = 0; }
@@ -35,7 +36,7 @@ function onAction(btn, ev) {
   ui.lastToast = null;
   // Depuis la fiche d'une case, ce qui mène ailleurs (bureau, projet, entreprise) la referme
   if (ui.cellView && btn.closest('#cellview') && ['open-bureau', 'open-project', 'open-enterprise', 'open-sec', 'prepare'].includes(btn.dataset.action)) ui.cellView = null;
-  if (ui.paraOpen && btn.closest('#parapheur') && ['goto', 'open-sec', 'open-bureau', 'open-enterprise'].includes(btn.dataset.action)) ui.paraOpen = false; // aller voir ailleurs referme le parapheur
+  if (ui.paraOpen && btn.closest('#parapheur') && ['goto', 'open-sec', 'open-bureau', 'open-enterprise', 'open-project', 'sp-preset', 'prepare'].includes(btn.dataset.action)) { ui.paraOpen = false; ui.paraSpeed = null; } // aller voir ailleurs referme le parapheur
   if (/^(council-|people-group)/.test(btn.dataset.action)) { councilAction(btn); document.activeElement && document.activeElement.blur && document.activeElement.blur(); return render(); }
   switch (btn.dataset.action) {
     case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; ui.fullscreen = false; break;
@@ -186,12 +187,11 @@ function onAction(btn, ev) {
     case 'chain-good': ui.chainGood = ui.chainGood === btn.dataset.key ? null : btn.dataset.key; break;
     case 'cost-good': ui.costGood = ui.costGood === btn.dataset.key ? null : btn.dataset.key; break;
     case 'report-year': ui.reportYear = Number(btn.dataset.year); break; // un seul type déplié ; un second clic le referme
-    case 'rec-done': { parapheurDecide('rec', Number(btn.dataset.id), btn.dataset.outcome === 'suivie' ? 'suivie' : 'classée'); if (ui.cardOpen === 'rec:' + btn.dataset.id) ui.cardOpen = null; break; }
     case 'para-open': paraOpen(); return;
     case 'para-close': paraClose(); return;
     case 'para-nav': paraNav(Number(btn.dataset.dir)); return;
-    case 'para-pick': ui.paraKey = btn.dataset.key; return render(); // lot BV4-8 : un clic sur une ligne de la pile ouvre la pièce
-    case 'para-fold': ui.paraFold = ui.paraFold || {}; ui.paraFold[btn.dataset.key] = !paraFolded(btn.dataset.key); return render();
+    case 'para-tab': ui.paraTab = btn.dataset.tab; ui.paraKey = null; ui.paraIdx = 0; return render();
+    case 'para-choose': case 'para-order': case 'para-later': case 'para-file': paraAction(btn); break;
     case 'para-read': parapheurRead(btn.dataset.key); break; // lot BV4-5 : « Lu » classe une note ou une échéance du Mandat
     case 'conc-decide': { // lot BV4-5 : les concessions du mois, une à une ou toutes d'un coup
       const ids = btn.dataset.id === 'all' ? concessionsDue().map(d => d.id) : [id], r = parapheurDecideConcessions(ids, btn.dataset.choice);
@@ -201,8 +201,6 @@ function onAction(btn, ev) {
     }
     case 'arch-open': ui.archNo = Number(btn.dataset.no); break;
     case 'dec-period': ui.decYear = Number(btn.dataset.year); ui.decQ = Number(btn.dataset.q); ui.archNo = null; break;
-    case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
-    case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;
     case 'counter-open': ui.counter = ui.counter === id ? null : id; break;
     case 'research-start': { const k = btn.dataset.tech, c = rsChoice(k); toast(startProgram(k, Number(btn.dataset.teams || c.teams), btn.dataset.pace || c.pace) || 'Programme lancé'); break; }
     case 'research-pick': { const k = btn.dataset.tech; (ui.rs = ui.rs || {})[k] = { teams: Number(btn.dataset.teams), pace: btn.dataset.pace }; break; }
