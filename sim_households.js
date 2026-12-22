@@ -374,7 +374,7 @@ function households() {
     g.precarious = hs.precarious[k];
     if (x.pop > 0) {
       // Le mécontentement monte vers un niveau fixé par la situation du groupe ; il retombe lentement quand elle s'améliore
-      const target = clamp(DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop) + fxA('discontent') + fxGroup(k) + justiceGrief(), 0, 100);
+      const target = clamp(DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop) + fxA('discontent') + fxGroup(k) + justiceGrief() + inspectGrief(), 0, 100);
       const d = state.discontent[k] || 0;
       if (target > d) state.discontent[k] = d + (target - d) * DISCONTENT.rate;
     }

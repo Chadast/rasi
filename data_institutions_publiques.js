@@ -263,6 +263,16 @@ const JUSTICE = {
   trialEvery: 120, hearingDays: 60, settle: 0.6, half: 0.5, // procès contre l'État
   leak: 0.4, lean: 0.4, litigeEvery: 150, litigeDays: 60,
 };
+// Inspection générale (22 décembre 2026) : un bureau à la préfecture, sous la Justice. Il visite les ministères (corruption) et les employeurs (loi sur le travail).
+const INSPECT = {
+  visits: 6, siteYear: 1,       // visites par mois, équipe complète ; une visite par an et par site suffit à faire tenir la loi sur le travail
+  revisit: 120, deter: 0.5, fresh: 365, // jours entre deux visites d'un ministère ; visité dans l'année, il triche moitié moins
+  graft: { from: 1500, per1000: 0.02, sizeMax: 0.12, max: 0.3, step: 0.01, loyal: 70, case: 0.04, big: 0.12 }, // corruption : elle vient avec la taille du pays et la déloyauté
+  caseEvery: 45, leak: 0.35,
+  recruit: { proches: 0, diplome: -0.02, concours: -0.04 }, pay: { marche: 0, haute: -0.04, basse: 0.06 }, open: -0.03,
+  payCost: { marche: 1, haute: 1.15, basse: 0.85 }, examCost: 0.05, examGain: 0.03,
+  minWage: 0.1, relief: { ecrit: 1.5, minimum: 3, douze: 2, dix: 5 }, slow: { aucune: 0, douze: 0.02, dix: 0.06 }, // là où la loi est appliquée
+};
 // ---------- Fondation de l'État (v3, lot 1) ----------
 // Les quatre institutions du noyau (Gouverneur, Finances, Intérieur, Travaux publics) travaillent dès le premier jour, dans des
 // bureaux de fortune ; leur cérémonie de fondation (nomination, choix fondateurs) a lieu une toutes les deux semaines.
@@ -401,6 +411,36 @@ FOUNDING_CHOICES.justice = {
     reparation: { name: 'Amende et réparation', text: 'Le coupable paie. Aucun bâtiment, une petite recette pour le Trésor, mais la loi fait moins peur.' },
   } },
 };
+// Deux lois sans question à la cérémonie : la fonction publique (Intérieur) et le travail (Économie). Leur départ est l'usage de 1860
+Object.assign(FOUNDING_CHOICES.interior, {
+  recrutement: { name: 'Comment on recrute', default: 'proches', quiet: true, options: {
+    proches: { name: 'Par le ministre', text: 'Le ministre prend qui il connaît. C’est simple, et c’est là que la corruption s’installe quand le pays grandit.' },
+    diplome: { name: 'Sur diplôme', text: 'On regarde les papiers avant la famille : deux points de corruption en moins.' },
+    concours: { name: 'Par concours', text: 'Des agents meilleurs (efficacité +3 %) et quatre points de corruption en moins, pour 5 % de dépenses de personnel en plus.' },
+  } },
+  paie: { name: 'La paie des agents', default: 'marche', quiet: true, options: {
+    marche: { name: 'Celle du marché', text: 'Un agent gagne ce que gagnerait un autre.' },
+    haute: { name: 'Au-dessus du marché', text: '15 % de dépenses de personnel en plus, et quatre points de corruption en moins.' },
+    basse: { name: 'En dessous', text: '15 % de dépenses de personnel en moins. Les agents se paient sur les gens : six points de corruption en plus, et du mécontentement.' },
+  } },
+  controle: { name: 'Qui contrôle les ministères', default: 'aucun', quiet: true, options: {
+    aucun: { name: 'Personne', text: 'L’inspection générale, si elle existe, ne visite que les employeurs.' },
+    inspection: { name: 'L’inspection générale', text: 'Elle visite les ministères et vous dit ce qu’elle trouve. Vous seul décidez de la suite.' },
+    public: { name: 'L’inspection, en public', text: 'Ses rapports se lisent sur la place : trois points de corruption en moins, mais plus aucune affaire ne peut être étouffée.' },
+  } },
+});
+Object.assign(FOUNDING_CHOICES.economy, {
+  contrat: { name: 'Contrat et salaire', default: 'libre', quiet: true, options: {
+    libre: { name: 'Libres', text: 'Le patron et l’ouvrier s’arrangent. On renvoie quand on veut.' },
+    ecrit: { name: 'Contrat écrit', text: 'Une société qui renvoie doit un mois de salaire à chaque ouvrier renvoyé. Seulement là où l’inspection passe.' },
+    minimum: { name: 'Salaire minimum', text: 'Le contrat écrit, et un salaire de base relevé de 10 % pour les non qualifiés (N), partout où l’inspection passe : l’État paie aussi.' },
+  } },
+  duree: { name: 'La journée et les enfants', default: 'aucune', quiet: true, options: {
+    aucune: { name: 'Aucune règle', text: 'On travaille du lever au coucher du soleil, enfants compris.' },
+    douze: { name: 'Douze heures, dès dix ans', text: 'Là où l’inspection passe, les sites produisent 2 % de moins et la colère baisse un peu.' },
+    dix: { name: 'Dix heures, dès treize ans', text: 'Là où l’inspection passe, les sites produisent 6 % de moins et la colère baisse nettement.' },
+  } },
+});
 // Cahier des charges du mandat (1860-1885) ; check : clé d'un état calculé par le jeu, sinon hors prototype
 const MANDATE = [
   { when: '6 mois', what: 'Liste des 12 membres du conseil' },
@@ -477,6 +517,8 @@ const OFFICE_TYPES = {
   districtCadastre: { name: 'Cadastre du district', short: 'K', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, noSite: true },
   // Justice : la portée du tribunal est à part (JUSTICE, c.court) ; il n'administre pas le territoire
   tribunal: { name: 'Tribunal', short: 'J', ministry: 'justice', opexMonth: 900, staff: { D: 1, Q: 1, N: 2 }, noCoverage: true },
+  // L'inspection générale : un bureau dans la préfecture, sans chantier ni pastille
+  inspection: { name: 'Inspection générale', short: 'I', ministry: 'justice', opexMonth: 900, staff: { D: 1, T: 2 }, noCoverage: true, noSite: true },
   prison: { name: 'Prison', short: 'O', ministry: 'justice', opexMonth: 750, staff: { Q: 1, N: 5 }, noCoverage: true },
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
@@ -543,7 +585,7 @@ const MINISTRY_OPEX = {
   works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
   interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
-  justice:  { label: 'Ministère, tribunaux et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
+  justice:  { label: 'Ministère, tribunaux, inspection et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
@@ -634,7 +676,7 @@ const BUREAUS = [
   { id: 'defense', name: 'Défense', group: 'Ministères', role: 'Milice et sécurité.' },
   { id: 'foreign', name: 'Relations extérieures', group: 'Ministères', role: 'Missions et relations avec les voisins.' },
   { id: 'research', name: 'Recherche', group: 'Ministères', role: 'Toutes les améliorations techniques et les programmes de recherche.' },
-  { id: 'justice', name: 'Justice', group: 'Ministères', role: 'Tribunaux, juges et prison.' },
+  { id: 'justice', name: 'Justice', group: 'Ministères', role: 'Tribunaux, inspection et prison.' },
 ];
 // Ordre de la colonne de gauche (lot R14b) : chaque ministère sous celui qui le porte (MINISTRY_HQ.hosts), en retrait ;
 // BUREAUS garde son ordre (le tirage des ministres le suit).
@@ -755,7 +797,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
-  justice: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Affaires, crimes et procès', ['Affaires et tribunaux', 'Les droits', 'Crimes et peines', 'Procès contre l’État']]]]],
+  justice: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Affaires, crimes et procès', ['Affaires et tribunaux', 'Les droits', 'Crimes et peines', 'Procès contre l’État']], ['Inspection générale', ['Les ministères', 'Les employeurs']]]]],
   health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
   defense: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Parapheur', ['@fn:defenseDocs']], ['État des forces', ['@fn:defenseForces']]]],
@@ -815,6 +857,8 @@ const COUNCIL_LAWS = [
   { id: 'entreprises', name: 'Loi sur les entreprises publiques', ministry: 'economy', volets: [['economy.doctrine', 'Qui les dirige']] },
   { id: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Qui juge'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Où l’on juge']] },
   { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Combien de temps garde-t-on un suspect'], ['justice.peines', 'Les peines']] },
+  { id: 'fonction', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Comment on recrute'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Qui contrôle les ministères']] },
+  { id: 'travail', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
 ];
 // Une option en une ligne, pour les cartes ; le texte complet du choix se lit au survol
 const COUNCIL_SHORT = {
@@ -834,6 +878,11 @@ const COUNCIL_SHORT = {
   'justice.acces': { capitale: 'Les autres font la route.', districts: 'Un diplômé pour chacun.', itinerants: 'Partout, mais plus lentement.' },
   'justice.detention': { libre: 'Jusqu’au jugement, même lointain.', mois: 'Un mois, puis il sort.', jours: 'Presque personne en cellule.' },
   'justice.peines': { chatiments: 'Fouet ou corvée.', prison: `Il faut une prison, ${JUSTICE.prisonPlaces} places.`, reparation: 'Le coupable paie.' },
+  'interior.recrutement': { proches: 'Il prend qui il connaît.', diplome: 'Moins de corruption.', concours: 'Meilleurs agents, un peu plus chers.' },
+  'interior.paie': { marche: 'Ni plus ni moins qu’ailleurs.', haute: '15 % de plus, moins de tentations.', basse: '15 % de moins, ils se servent.' },
+  'interior.controle': { aucun: 'Chacun se surveille lui-même.', inspection: 'Elle vous rend compte, à vous seul.', public: 'Tout se sait, rien ne s’étouffe.' },
+  'economy.contrat': { libre: 'On renvoie quand on veut.', ecrit: 'Un mois dû à l’ouvrier renvoyé.', minimum: 'Et 10 % de plus pour les manœuvres.' },
+  'economy.duree': { aucune: 'Du lever au coucher du soleil.', douze: 'Production −2 % là où l’on inspecte.', dix: 'Production −6 % là où l’on inspecte.' },
 };
 // Ce que chaque siège gagne (+) ou perd (−) sous chaque option, et pourquoi. L'intérêt compare l'option nouvelle à celle en vigueur.
 const COUNCIL_STAKES = {
@@ -882,6 +931,26 @@ const COUNCIL_STAKES = {
     etat: { commerce: [-4, 'L’État vend avant les marchands.'], capital: [-10, 'L’État fait concurrence aux sociétés avec l’argent du Trésor.'], travail: [8, 'La paie tombe même quand les ventes baissent.'], savoir: [8, 'Des places dans les sites publics.'], armee: [3] },
     mixte: {},
     privee: { commerce: [8, 'Des sociétés privées à servir.'], capital: [15, 'L’État laisse la place, et le crédit.'], travail: [-10, 'Plus d’emploi garanti par l’État.'], savoir: [-8, 'Les sites publics ne grandissent plus.'] } },
+  'interior.recrutement': {
+    proches: { commerce: [-3], capital: [-2], savoir: [-9, 'Un diplôme pèse moins qu’un cousin.'], districts: [6, 'Un chef place ses gens.'] },
+    diplome: { savoir: [6, 'Un diplôme sert enfin à quelque chose.'], commerce: [2], districts: [-2] },
+    concours: { commerce: [3], savoir: [13, 'La même épreuve pour tous.'], foi: [3], travail: [3], capital: [-4, 'Encore des dépenses de bureau.'], districts: [-9, 'Les places échapperont aux chefs de district.'] } },
+  'interior.paie': {
+    marche: {},
+    haute: { savoir: [9, 'Un agent bien payé ne tend pas la main.'], commerce: [3], districts: [4, 'De quoi garder de bons agents.'], capital: [-8, 'Cette paie sortira de nos impôts.'], terre: [-4, 'L’impôt des champs paiera des bureaux.'], armee: [3] },
+    basse: { capital: [5, 'Un État qui coûte moins.'], terre: [-6, 'Chaque papier aura son prix.'], commerce: [-9, 'Il faudra payer deux fois, le Trésor et l’agent.'], savoir: [-11, 'On affame ceux qui font marcher l’État.'], travail: [-3], foi: [-5, 'Les pauvres paieront à chaque guichet.'], armee: [-6, 'Des hommes mal payés gardent mal.'] } },
+  'interior.controle': {
+    aucun: { commerce: [-4, 'Personne ne sait où passe l’argent.'], capital: [-3], travail: [-2], savoir: [-7, 'Un État sans contrôle se sert.'], districts: [4] },
+    inspection: { commerce: [4, 'On compte enfin l’argent public.'], capital: [3], savoir: [6, 'Quelqu’un regarde.'], districts: [-2] },
+    public: { terre: [3], commerce: [6, 'On saura où passe l’impôt.'], capital: [2], travail: [6, 'Ce que l’État fait se lit sur la place.'], savoir: [11, 'Ce qui se sait se corrige.'], foi: [4], districts: [-7, 'Les comptes des chefs seront sur la place.'], armee: [-7, 'Les comptes de l’armée n’ont pas à être lus.'] } },
+  'economy.contrat': {
+    libre: { capital: [4, 'On embauche et on renvoie selon la saison.'], terre: [2], travail: [-9, 'On nous renvoie la veille de la paie.'], foi: [-3] },
+    ecrit: { travail: [7, 'Un renvoi se paie.'], savoir: [4, 'Une parole écrite engage les deux.'], foi: [3], capital: [-5, 'Chaque renvoi coûtera un mois.'], atelier: [-2] },
+    minimum: { travail: [15, 'Un manœuvre pourra nourrir les siens.'], savoir: [3], foi: [7, 'Les arrivants sont les plus mal payés.'], atelier: [-7, 'Les petits ateliers ne pourront pas suivre.'], capital: [-12, 'La main-d’œuvre coûtera un dixième de plus.'], terre: [-6, 'Aux récoltes, il faudra payer plus cher.'] } },
+  'economy.duree': {
+    aucune: { capital: [4, 'Le travail s’arrête quand il est fini.'], terre: [3], travail: [-7, 'Quatorze heures, et les enfants avec.'], savoir: [-4, 'Un enfant au travail n’apprend rien.'], foi: [-5, 'Des enfants portent des sacs plus lourds qu’eux.'] },
+    douze: { travail: [4, 'La nuit redevient à nous.'], savoir: [3], foi: [4, 'Les plus petits restent à la maison.'], capital: [-3] },
+    dix: { travail: [12, 'On vivra aussi en dehors du chantier.'], savoir: [9, 'Un enfant de dix ans a mieux à faire.'], foi: [9, 'Un enfant reste un enfant.'], terre: [-9, 'Aux récoltes, toutes les mains comptent.'], capital: [-10, 'Moins d’heures, pour la même paie.'], atelier: [-5, 'L’atelier ferme avant la fin des commandes.'], armee: [-2] } },
   'justice.juge': {
     gouverneur: { commerce: [-6, 'Un jugement rendu par celui qui gouverne ne rassure aucun acheteur.'], capital: [-8, 'On n’investit pas là où le Gouverneur est aussi le juge.'], travail: [-3], savoir: [-10, 'Celui qui commande ne devrait pas juger.'], districts: [3], armee: [6, 'Une décision, et l’affaire est close.'] },
     nommes: { commerce: [3], capital: [3], savoir: [3] },

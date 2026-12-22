@@ -1332,6 +1332,18 @@ Code : `sim_justice.js` ; valeurs `JUSTICE` (`data_institutions_publiques.js`), 
 - **Droits** (`justiceRights`) : absent, écrit, appliqué, garanti, pour les biens et la personne ; affichés, pas encore jugés par la commission.
 - Migration 80 (`migrateJustice`).
 
+## Inspection générale, corruption, fonction publique et travail (22 décembre 2026)
+
+Code : fin de `sim_justice.js` ; valeurs `INSPECT`. Page : Justice › Inspection générale.
+
+- **L'inspection** (bureau `inspection`, 1 D et 2 T, 900 par mois) s'ouvre à la préfecture, sans chantier (`inspectOffice`), une fois la Justice fondée ; elle se ferme de même. Six visites par mois à équipe complète, partagées entre ministères et employeurs selon la consigne (`inspectFocus`).
+- **Corruption** (`state.inspect.graft`, par ministère, 0 à 30 %) : elle est une part de l'efficacité perdue (`graftKeep`, dans `staffed`) ; aux Finances, l'impôt non perçu reste aux ménages. Cible (`graftTarget`) : 2 points par 1 000 habitants au-delà de 1 500 (12 au plus), plus ou moins les lois, × la déloyauté du ministère, × le caractère du ministre (`ministerLax`, 0,6 à 1,5, tiré de son nom), ÷ 2 s'il a été visité dans l'année. Sous 1 500 habitants, zéro.
+- **Invisible sans visite** : la page montre « ? » ; les bruits qui courent sont une note de prospective (`rumour`).
+- **Affaires** (`graft`, dès 4 %, une tous les 45 jours au plus ; les autres se règlent sur place) : renvoyer les fautifs, le tribunal, remplacer le ministre (dès 12 %, `newMinister`), étouffer (35 % de fuite). Compte rendu chaque janvier (`inspection`).
+- **Loi sur la fonction publique** (Intérieur : recrutement, paie, contrôle) : concours +3 % d'efficacité, +5 % de dépenses de personnel ; paie haute ou basse ±15 % (`civilPay`, personnel des ministères et des bureaux de l'État).
+- **Loi sur le travail** (Économie : contrat, journée) : ne vaut qu'à hauteur de `labourApplied` (une visite par an et par site suffit). Contrat écrit : un mois de salaire par ouvrier renvoyé, payé par la société aux ménages ; salaire minimum : salaire N +10 % (`minWageRise`, pour tous les employeurs) ; journée : production −2 ou −6 % (`dayLoss`), mécontentement en baisse (`inspectGrief`). Le travail obligatoire n'est pas un volet : il n'y a pas de corvée dans le jeu.
+- Quatrième droit suivi : le travail (`justiceRights`). Migration 81 (`migrateInspection`).
+
 ## Le parapheur par sujets (22 décembre 2026)
 
 Remplace la pile « À décider / À lire », la page Alertes et les recommandations affichées. Code : `sim_affaires.js` (situations, leviers, textes), `sim_parapheur.js` (la file), `ui_parapheur.js` (la page).

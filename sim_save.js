@@ -508,7 +508,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 80; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 81; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -607,6 +607,7 @@ function applyState(s) {
   if (fromVersion < 76) addLog('Les compagnies de transport achètent elles-mêmes leurs fournitures (vivres des bœufs, charbon, entretien de la voie, planches des chalands) ; locomotives, wagons et chalands importés viennent par navire.');
   if (fromVersion < 75) { state.snt && (state.snt.walking = state.snt.walking || []); state.sntWants = {}; addLog('Les charrettes vont à pied : du parc à leur entrepôt, et d’un entrepôt à l’autre ; la Société dresse au parc le plus proche ; un Atelier peut bâtir un parc pour lui vendre des charrettes dressées.'); }
   if (fromVersion < 77) migrateNomsDeLieux(); // les cases habitées ou bâties reçoivent un nom de lieu ; entrepôts et sociétés le prennent
+  if (fromVersion < 81) migrateInspection(); // inspection générale : la corruption part de zéro
   if (fromVersion < 80) migrateJustice(); // justice : le préfet juge, un tribunal peut se bâtir
   if (fromVersion < 79) migrateAffaires(); // le parapheur par sujets : camps gardés, affaires au lieu des alertes et des recommandations
   if (fromVersion < 78) migrateCouncil(); // conseil local : les choix fondateurs deviennent des lois

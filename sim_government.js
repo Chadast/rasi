@@ -14,7 +14,7 @@ function updateLabor() {
   state.labor = { posts, total, fill };
 }
 // Part des postes d'un ministère qui sont pourvus (la plus faible de ses qualifications)
-const staffed = id => { const p = (state.labor && state.labor.posts[id]) || {}; return Math.min(1, Math.min(1, ...Object.keys(p).map(q => state.labor.fill[q])) * hqFactor(id)); };
+const staffed = id => { const p = (state.labor && state.labor.posts[id]) || {}; return Math.min(1, Math.min(1, ...Object.keys(p).map(q => state.labor.fill[q])) * hqFactor(id) * examFactor()) * graftKeep(id); }; // concours et corruption : sim_justice.js
 // Sièges des ministères : bâti (ou hérité d'une partie antérieure) ; un essentiel sans siège agit de façon limitée,
 // un périphérique sans siège n'existe pas encore
 const hqType = id => MINISTRY_HQ.essential[id] || MINISTRY_HQ.peripheral[id];
@@ -141,7 +141,7 @@ function completeFounding(pick = 0, choices = {}) {
     if (o.relations) for (const c in state.relations) changeRelation(c, c in o.relations ? o.relations[c] : o.relations.others || 0);
     if (o.taxRate !== undefined) state.taxRate = o.taxRate;
     if (o.customsRate !== undefined) state.customsRate = o.customsRate;
-    journalOfficiel(id, L.name, def.name, o.name);
+    if (!def.quiet) journalOfficiel(id, L.name, def.name, o.name); // une loi de départ qu'on n'a pas demandée ne s'inscrit pas
   }
   F.choices = C;
   state.fxVersion = (state.fxVersion || 0) + 1;

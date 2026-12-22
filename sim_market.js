@@ -627,7 +627,7 @@ const WAGES_BASE = { ...WAGES };
 const basketCost = () => Object.entries(HOUSEHOLDS.cpiBasket).reduce((t, [g, q]) => t + q * (typeof marketRetail === 'function' ? marketRetail(g) : retailPrice(g)), 0);
 // Indice des prix du panier : 1 au départ de la partie
 const priceIndex = () => state.cpiBase ? basketCost() / state.cpiBase : 1;
-function applyWages() { for (const q in WAGES_BASE) WAGES[q] = WAGES_BASE[q] * (state.wageIndex || 1); }
+function applyWages() { for (const q in WAGES_BASE) WAGES[q] = WAGES_BASE[q] * (state.wageIndex || 1) * (q === 'N' ? 1 + minWageRise() : 1); } // salaire minimum (loi sur le travail)
 // Une fois par an, au bilan : les salaires suivent la moitié de la hausse de l'indice des prix sur l'année écoulée,
 // au plus +5 %, jamais à la baisse (pas de boucle prix-salaires ; une baisse des prix devient du pouvoir d'achat)
 function indexWages() {

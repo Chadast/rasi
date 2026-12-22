@@ -49,9 +49,9 @@ function opexNeed(id) {
   if (!o || (!ministryActive(id) && id !== 'defense')) return 0; // la Défense paie ses corps dès 1860, avant son siège
   let m = 0;
   const live = founded(id); // v3 : un ministère non fondé n'a ni personnel ni équipes (il ne paie que ses ouvrages)
-  if (o.staff && live) for (const q in o.staff) m += o.staff[q] * WAGES[q];
+  if (o.staff && live) for (const q in o.staff) m += o.staff[q] * WAGES[q] * civilPay();
   if (o.corps) for (const q in state.corps) m += corpsPayroll(q) * corpsWage(q); // payé au chantier : les seuls appelés
-  if (o.offices) m += state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex');
+  if (o.offices) m += state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex') * civilPay(); // loi sur la fonction publique
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * (portQuays(P) - portWild(P)) + QUAY.wildOpex * portWild(P), 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;

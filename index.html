@@ -311,7 +311,7 @@
   #bureau .co-subject { display: block; width: 100%; text-align: left; background: var(--paper); border: 1px solid var(--folder-edge); border-left: 4px solid transparent; padding: 9px 12px; margin-bottom: 7px; }
   #bureau .co-subject.on { border-left-color: var(--accent); background: #f9f5ea; } .co-subject.add { border-style: dashed !important; }
   .co-subject b { display: block; font-size: 15.5px; line-height: 1.2; margin: 1px 0 5px; } .co-subject small { display: block; color: var(--muted); font-size: 13px; }
-  .co-subject .av { display: inline-block; } #bureau .laws .co-subject { padding: 6px 11px; margin-bottom: 5px; } .laws .co-subject b { font-size: 15px; margin: 0 0 1px; } .laws .co-subject small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .co-subject .av { display: inline-block; } #bureau .laws .co-subject { padding: 5px 11px; margin-bottom: 4px; } .laws .co-subject b { font-size: 15px; margin: 0 0 1px; } .laws .co-subject small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .co-advice { background: var(--paper); border: 1px solid var(--folder-edge); padding: 11px 12px; font-size: 14.5px; line-height: 1.35; }
   .co-law { background: #f9f5ea; border: 1px solid var(--folder-edge); padding: 14px 18px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; overflow-y: auto; min-width: 0; }
   .co-law.co-idle { justify-content: center; text-align: center; }
@@ -792,7 +792,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261384';
+    const VERSION = '20261385';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

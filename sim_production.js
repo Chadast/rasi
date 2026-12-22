@@ -528,7 +528,7 @@ function produce() {
     let out, potential = 0; // potential : ce que les ouvriers d'un site primaire auraient produit sans stock plein, quota, repos ni forêt épuisée
     const tk = techEffects(f);
     const passing = healthFactorFor(f); // causes passagères (avec les outils manquants plus bas) : le coût normal les écarte
-    tk.output *= leaderFactor(ent) * passing * foremanFactor(f); // lot R6 : l'encadrement joue comme les autres facteurs
+    tk.output *= leaderFactor(ent) * passing * foremanFactor(f) * (1 - dayLoss()); // lot R6 : l'encadrement joue comme les autres facteurs ; dayLoss : la journée limitée, là où l'inspection passe
     if (unsupervised(f) > 0) f.blockers.push(`${fmtP(unsupervised(f))} ouvriers N sans contremaître au-delà de ${fmt(FOREMAN.free)} : production −${fmt(Math.min(FOREMAN.floor, FOREMAN.lossPerN * unsupervised(f)) * 100)} %`);
     if (isWorkshop(def)) {
       // Transformation : par équipe type, dans la limite du plus rare des intrants disponibles sur place

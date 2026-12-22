@@ -76,9 +76,11 @@ function justiceRights() {
   const J = justiceState(), fair = justiceFounded() && J.share >= 0.5, sure = fair && judgeBy() === 'vie' && ['moitie', 'entiere'].includes(justiceOpt('recours')) && !justiceScandal();
   const land = chosenOption('interior', 'foncier') !== 'domaine', person = justiceFounded() && justiceOpt('detention') !== 'libre', soft = justiceOpt('peines') !== 'chatiments';
   const why = (written, law, applied) => !written ? law : !fair ? justiceFounded() ? 'Trop de gens sont jugés trop tard, ou trop loin.' : 'Aucun tribunal ne le fait respecter.' : applied ? applied : !sure ? 'Il manque des juges à vie et un recours au tribunal contre l’État.' : 'On peut gagner contre l’État.';
+  const work = labour('contrat') !== 'libre' || labour('duree') !== 'aucune', held = labourApplied() >= 0.5;
   return [
     { name: 'Biens et contrats', step: !land ? 0 : !fair ? 1 : !sure ? 2 : 3, why: why(land, 'La terre est à l’État : la loi foncière ne protège personne.') },
     { name: 'Personne', step: !person ? 0 : !fair || !soft ? 1 : !sure ? 2 : 3, why: why(person, 'Aucune loi ne limite la garde avant jugement.', soft ? '' : 'La loi permet encore les châtiments.') },
+    { name: 'Travail', step: !work ? 0 : !held ? 1 : !sure ? 2 : 3, why: !work ? 'Aucune loi ne protège un ouvrier.' : !held ? 'L’inspection ne passe pas chez assez d’employeurs.' : why(true) },
   ];
 }
 
@@ -260,3 +262,130 @@ function migrateJustice() {
   addLog(`Justice : ${courts().length ? '' : 'le préfet juge encore les affaires du pays. '}Un tribunal peut se bâtir à la capitale ; il fonde le ministère de la Justice. La commission en attend un pour la fin de ${J.dueYear || 1872}.`);
 }
 const roadmapYear = r => r.project === 'tribunal' && state.justice && state.justice.dueYear ? state.justice.dueYear - START.year + 1 : r.year;
+
+// ================= Inspection générale : la corruption des ministères et la loi sur le travail =================
+// Un seul corps, à la préfecture. La corruption (state.inspect.graft, de 0 à 0,3) vient avec la taille du pays et la déloyauté d'un ministère ; elle mange
+// son efficacité. Personne ne la voit tant que l'inspection ne passe pas. La loi sur le travail ne vaut que là où l'inspection passe (`applied`).
+const INSPECT_FOCUS = { both: 'moitié-moitié', offices: 'les ministères', work: 'les employeurs' };
+const inspectState = () => state.inspect || (state.inspect = { graft: {}, known: {}, seen: {}, applied: 0, focus: 'both', cases: [], nextCase: 0, no: 1, report: null, recovered: 0 });
+const inspectors = () => state.offices.find(o => o.type === 'inspection');
+const civil = k => chosenOption('interior', k) || FOUNDING_CHOICES.interior[k].default, labour = k => chosenOption('economy', k) || FOUNDING_CHOICES.economy[k].default;
+const graftOf = id => (state.inspect && state.inspect.graft[deskOf(id)]) || 0;
+const graftKeep = id => 1 - graftOf(id);
+const examFactor = () => civil('recrutement') === 'concours' ? 1 + INSPECT.examGain : 1;
+const civilPay = () => INSPECT.payCost[civil('paie')] + (civil('recrutement') === 'concours' ? INSPECT.examCost : 0);
+const labourApplied = () => state.inspect ? state.inspect.applied || 0 : 0;
+const minWageRise = () => state && state.foundings && labour('contrat') === 'minimum' ? INSPECT.minWage * labourApplied() : 0;
+const dayLoss = () => INSPECT.slow[labour('duree')] * labourApplied();
+const inspectGrief = () => (civil('paie') === 'basse' ? 2 : 0) - labourApplied() * ((INSPECT.relief[labour('contrat')] || 0) + (INSPECT.relief[labour('duree')] || 0));
+const inspectedMinistries = () => Object.keys(MINISTRY_OPEX).filter(id => founded(id) && opexNeed(id) > 0);
+const inspectVisits = () => inspectors() ? INSPECT.visits * funded('justice') * staffed('justice') : 0;
+const inspectSites = () => state.facilities.filter(f => !f.ruin).length;
+function inspectOffice(open) {
+  if (!open) { state.offices = state.offices.filter(o => o.type !== 'inspection'); inspectState().applied = 0; }
+  else {
+    if (!justiceFounded()) return 'Il faut d’abord un ministère de la Justice, donc un tribunal.';
+    if (inspectors()) return 'L’inspection générale existe déjà.';
+    const at = state.offices.find(o => o.type === 'prefecture') || homeCell();
+    state.offices.push({ type: 'inspection', x: at.x, y: at.y });
+  }
+  updateLabor(); applyWages(); computeCoverage();
+  addLog(open ? 'Justice : l’inspection générale ouvre à la préfecture.' : 'Justice : l’inspection générale ferme.');
+  return null;
+}
+function inspectFocus(f) { if (!INSPECT_FOCUS[f]) return 'Consigne inconnue.'; inspectState().focus = f; return null; }
+// Un ministre ferme les yeux plus ou moins : tiré de son nom, il change avec lui (0,6 à 1,5)
+const ministerLax = id => { const L = ministerOf(id), n = L ? [...L.name].reduce((t, c) => (t * 31 + c.charCodeAt(0)) % 1e6, 7) : 0; return L ? 0.6 + 0.9 * makeRng(n)() : 1; };
+function graftTarget(id) {
+  const G = INSPECT.graft, I = inspectState(), size = clamp((totalPopulation() - G.from) / 1000 * G.per1000, 0, G.sizeMax), pub = civil('controle') === 'public' && inspectors() ? INSPECT.open : 0;
+  const base = Math.max(0, size + INSPECT.recruit[civil('recrutement')] + INSPECT.pay[civil('paie')] + pub), loyal = clamp(1 + (G.loyal - loyaltyOf(id)) / G.loyal, 0.6, 2);
+  return Math.min(G.max, base * loyal * ministerLax(id) * (state.day - (I.seen[id] ?? -1e9) < INSPECT.fresh ? INSPECT.deter : 1));
+}
+function inspectMonth() {
+  const I = inspectState(), ids = inspectedMinistries(), v = inspectVisits(), look = civil('controle') !== 'aucun', share = !look ? 0 : { both: 0.5, offices: 1, work: 0 }[I.focus];
+  for (const id of ids) { const g = I.graft[id] || 0, t = graftTarget(id); I.graft[id] = t > g ? Math.min(t, g + INSPECT.graft.step) : Math.max(t, g - INSPECT.graft.step / 2); }
+  // Les ministères : celui qu'on n'a pas vu depuis le plus longtemps d'abord
+  let n = I.left = (I.left || 0) + v * share;
+  for (const id of ids.filter(id => state.day - (I.seen[id] ?? -1e9) >= INSPECT.revisit).sort((a, b) => (I.seen[a] ?? -1) - (I.seen[b] ?? -1))) {
+    if (n < 1) break;
+    n--; I.seen[id] = state.day; I.known[id] = { day: state.day, v: I.graft[id] };
+    if (I.graft[id] < INSPECT.graft.case) continue;
+    if (state.day >= I.nextCase && !I.cases.some(c => c.id === id)) { I.cases.push({ no: I.no++, id, day: state.day, v: I.graft[id] }); I.nextCase = state.day + INSPECT.caseEvery; }
+    else I.graft[id] *= 0.7; // une petite affaire, réglée sur place
+  }
+  I.left = Math.min(n, 2);
+  I.cases = I.cases.filter(c => state.day - c.day < 180);
+  // Les employeurs
+  const need = inspectSites() * INSPECT.siteYear / 12, target = need > 0 ? Math.min(1, v * (1 - share) / need) : 0;
+  I.applied = target > I.applied ? Math.min(target, I.applied + 0.1) : Math.max(target, I.applied - 0.1);
+  applyWages();
+  // Contrat écrit : un mois de salaire à chaque ouvrier renvoyé par une société
+  const due = labour('contrat') !== 'libre' ? I.applied : 0; let paid = 0;
+  for (const x of state.firms || []) {
+    const f = !x.closed && x.facilityId ? facilityById(x.facilityId) : null, now = f && !f.ruin ? (f.wanted.N || 0) + (f.wanted.Q || 0) : 0, off = Math.max(0, (x.crewSeen || 0) - now);
+    x.crewSeen = now;
+    if (off > 0 && due > 0 && x.cash > 0) { const c = Math.min(x.cash, off * WAGES.N * due); x.cash -= c; toHH('profits', c, 'compensation'); paid += c; }
+  }
+  I.severance = paid;
+  if (gameDate().getUTCMonth() === 0 && inspectors()) I.report = { day: state.day, year: gameDate().getUTCFullYear() - 1, rows: ids.filter(id => I.known[id]).map(id => [id, I.known[id].v]), applied: I.applied };
+  if (I.report && state.day - I.report.day > 60) I.report = null;
+}
+const graftWord = v => v < 0.02 ? 'rien de sérieux' : v < 0.06 ? 'des petits arrangements' : v < 0.12 ? 'une habitude' : 'un système';
+const GRAFT_FACTS = {
+  finance: 'Des percepteurs gardent pour eux une part de l’impôt, et rendent des registres sans rature.', works: 'Des chefs de chantier font payer des journées que personne n’a faites.', interior: 'À la préfecture, un papier signé plus vite a son prix, et tout le monde le connaît.',
+  commerce: 'Des commis vendent une place dans la file des licences.', health: 'Du savon et des remèdes sortent par la porte de derrière.', defense: 'Au port, des douaniers ferment les yeux contre quelques pièces.', transport: 'Des agents louent le matériel du service, le soir, pour leur compte.',
+  justice: 'Au greffe, un dossier remonte la pile contre un cadeau.', economy: 'Des places en formation ont été vendues.', foreign: 'Des frais de voyage ont été payés pour des voyages que personne n’a faits.',
+};
+function newMinister(id) {
+  const P = state.people, old = P.ministers[id]; state.nextId++;
+  P.ministers[id] = makeLeader(true); state.loyalty[id] = 60;
+  journalOfficiel(id, P.ministers[id].name, 'Nomination du ministre', `${P.ministers[id].name} (compétence ${fmt(P.ministers[id].competence)}/5)`);
+  addLog(`Gouvernement : ${P.ministers[id].name} remplace ${old ? old.name : 'le ministre'} au ministère ${duMinistere(id)}.`);
+}
+const caseOf = a => inspectState().cases.find(c => c.no === Number(a.key.split(':')[1]));
+Object.assign(AFFAIRS, {
+  rumour: {
+    subject: 'justice', ministry: 'justice', sort: () => 'pros',
+    check() {
+      if (!justiceFounded()) return [];
+      const ids = inspectedMinistries(), g = ids.reduce((t, id) => t + graftOf(id), 0) / Math.max(1, ids.length), law = labour('contrat') !== 'libre' || labour('duree') !== 'aucune';
+      return !inspectors() && (g > 0.03 || law) || inspectors() && civil('controle') === 'aucun' && g > 0.05 ? [{ prio: 53, v: Math.round(g * 100), d: {} }] : [];
+    },
+    title: () => inspectors() ? 'Personne ne contrôle les ministères' : 'Il nous faut des inspecteurs',
+    openOf: (a, i) => inspectors() ? 'nos inspecteurs n’ont pas le droit d’entrer dans les ministères.' : a.v < 3 ? 'nous avons une loi sur le travail, et personne pour aller voir si on la respecte.' : AFFAIRS.rumour.open[i % 3],
+    open: ['on raconte au marché qu’un papier de l’État a deux prix : celui du tarif, et l’autre.', 'des bruits courent sur nos ministères. Je ne peux ni les confirmer, ni les faire taire.', 'l’État travaille moins bien qu’il ne coûte. Je voudrais savoir où cela se perd.'],
+    cause: () => inspectors() ? 'La loi sur la fonction publique ne le prévoit pas : cela se change au Conseil.' : 'Un petit pays se surveille tout seul. Le nôtre ne tient plus dans une rue.',
+    after: () => [['Chaque mois', 'une part du travail des ministères se perd, sans qu’on sache où'], ['Et la loi sur le travail', 'reste un papier']],
+    options: () => [!inspectors() && { id: 'open', label: 'Ouvrir l’inspection générale', when: 'Tout de suite, à la préfecture', month: OFFICE_TYPES.inspection.opexMonth, on: true, text: `Six visites par mois, chez les ministères et les employeurs. ${gradsText(1)} Il faut aussi deux techniciens (T).`, run: () => inspectOffice(true) }, !inspectors() && freeGrads() < 1 && gradsLever(false)],
+  },
+  graft: {
+    subject: 'justice', ministry: 'justice', sort: () => 'justice',
+    check: () => inspectState().cases.map(c => ({ key: 'graft:' + c.no, prio: 74, v: Math.round(c.v * 100), d: {} })),
+    title: a => { const c = caseOf(a); return c ? `Ce que l’inspection a trouvé : ${bureauName(c.id)}` : 'Une affaire close'; },
+    openOf: (a, i) => { const c = caseOf(a); return c ? [`mes inspecteurs sortent du ministère ${duMinistere(c.id)}, et ils n’en sortent pas contents.`, `nous avons ouvert les registres du ministère ${duMinistere(c.id)}. Il fallait bien que quelqu’un le fasse.`, `le ministère ${duMinistere(c.id)} n’aimera pas cette lettre.`][i % 3] : 'l’affaire est close.'; },
+    open: ['', '', ''],
+    cause: a => { const c = caseOf(a); return c ? `${GRAFT_FACTS[c.id] || 'Des agents se servent avant de servir.'} C’est ${graftWord(c.v)} : environ ${fmtP(c.v * 100)} % du travail de ce ministère se perd.` : ''; },
+    after: () => [['Sans suite', 'cela continue, et cela s’apprend'], ['Ailleurs', 'les autres ministères regardent ce que vous faites']],
+    options(a) {
+      const c = caseOf(a), I = inspectState(); if (!c) return [];
+      const end = k => { I.graft[c.id] = (I.graft[c.id] || 0) * k; I.cases.splice(I.cases.indexOf(c), 1); };
+      return [
+        { id: 'fire', x: 'a', label: 'Renvoyer les fautifs', when: 'Tout de suite', on: true, text: 'Le plus gros s’arrête. Le ministre perd ses gens, et vous en veut (loyauté −8).', run: () => { end(0.3); changeLoyalty(c.id, -8); return null; } },
+        { id: 'judge', x: 'a', label: 'Les envoyer au tribunal', when: 'Tout de suite', on: false, text: 'Presque tout s’arrête, et cela se voit : le Savoir et le Travail approuvent. Loyauté du ministère −14, et quelques affaires de plus pour les juges.', run: () => { end(0.1); changeLoyalty(c.id, -14); const J = justiceState(); J.pending += 4; J.pendingCrime += 4; seatRel('savoir', 3); seatRel('travail', 2); return null; } },
+        c.v >= INSPECT.graft.big && { id: 'minister', x: 'a', label: 'Remplacer le ministre', when: 'Tout de suite', on: false, text: 'À ce point, il savait. Un nouveau ministre arrive, avec sa propre compétence, bonne ou mauvaise.', run: () => { end(0.2); newMinister(c.id); return null; } },
+        civil('controle') !== 'public' && { id: 'hush', x: 'a', label: 'Étouffer l’affaire', when: 'Tout de suite', on: false, text: 'Rien ne change, le ministre vous remercie (loyauté +5). Une fois sur trois, cela se sait : le Savoir, le Commerce et le Travail s’en souviendront.',
+          run: () => { end(1); changeLoyalty(c.id, 5); if (makeRng(state.seed * 577 + c.no * 37)() < INSPECT.leak) { for (const s of ['savoir', 'commerce', 'travail']) seatRel(s, -7); addLog(`Justice : on apprend qu’une affaire au ministère ${duMinistere(c.id)} a été étouffée.`); pushEvent('hush:' + c.no, 1, `On sait que l’affaire du ministère ${duMinistere(c.id)} a été étouffée.`, goTo('justice')); } return null; } }];
+    },
+  },
+  inspection: {
+    subject: 'justice', ministry: 'justice', sort: () => 'justice',
+    check() { const R = inspectState().report; return R && (R.rows.length || labour('contrat') !== 'libre' || labour('duree') !== 'aucune') ? [{ key: 'inspection:' + R.year, prio: 40, v: 0, d: {} }] : []; },
+    title: () => `L’année de l’inspection générale${inspectState().report ? ', ' + inspectState().report.year : ''}`,
+    openOf: () => { const R = inspectState().report, W = R ? R.rows.slice().sort((a, b) => b[1] - a[1]) : [], w = W[0]; return !w ? 'nous n’avons visité aucun ministère cette année.' : w[1] < 0.02 ? `nous avons visité ${fmtP(W.length)} ministère${W.length > 1 ? 's' : ''}. Rien de sérieux nulle part.` : `nous avons visité ${fmtP(W.length)} ministère${W.length > 1 ? 's' : ''}. Le plus atteint : ${bureauName(w[0])}, où ${fmtP(w[1] * 100)} % du travail se perdait à notre passage.`; },
+    open: ['', '', ''],
+    cause: () => { const R = inspectState().report; return R ? `Chez les employeurs, la loi sur le travail est tenue dans ${fmtP(R.applied * 100)} % des cas.${R.applied < 0.5 && (labour('contrat') !== 'libre' || labour('duree') !== 'aucune') ? ' Nous ne sommes pas assez nombreux pour aller partout.' : ''}` : ''; },
+    none: 'Un compte rendu : rien à décider. La consigne de l’inspection se règle au ministère de la Justice.',
+    after: () => [], options: () => [],
+  },
+});
+function migrateInspection() { state.inspect = null; inspectState(); addLog('Justice : une inspection générale pourra ouvrir à la préfecture, une fois le tribunal bâti. Deux lois de plus au Conseil : la fonction publique et le travail.'); }
