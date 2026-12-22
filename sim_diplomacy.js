@@ -907,7 +907,10 @@ function livestockOutput(c) {
   const herd = countryHerd(c), coef = buyCoefs(c, 'cattle').coef;
   const beef = herd * DEMAND.herdOfftake * GOODS.cattle.importPrice * coef;
   const milk = herd * DEMAND.herdMilkRatio * RANCH.milkPerHeadMonth * 12 * GOODS.milk.importPrice * coef;
-  return { herd, beef, milk, total: beef + milk };
+  // Les laiteries du pays : ce qu'il mange sans l'importer, au plus ce que donne le lait de son cheptel ; le lait est déjà compté, on n'ajoute que la transformation
+  const dairyKg = Math.min(qOf('dairy', madeOnSite(c, 'dairy')), herd * DEMAND.herdMilkRatio * RANCH.milkPerHeadMonth * 12 / DEMAND.dairyMilkPerKg);
+  const dairy = dairyKg * Math.max(0, GOODS.dairy.importPrice - DEMAND.dairyMilkPerKg * GOODS.milk.importPrice) * coef;
+  return { herd, beef, milk, dairyKg, dairy, total: beef + milk + dairy };
 }
 function foreignMetrics(c) {
   const P = FOREIGN_PROFILE[c], E = P && ensureForeignEconomies()[c];

@@ -64,13 +64,13 @@ const FISHING = {
 
 // Secteur de chaque type de site (vues du PIB) : primaire (terre, mer, mines), secondaire (transformation), tertiaire (services)
 const SITE_SECTOR = { logging: 'primary', quarry: 'primary', farm: 'primary', ranch: 'primary', fishery: 'primary', palm: 'primary', ironMine: 'primary', clayPit: 'primary',
-  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', cartwright: 'secondary', brickworks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', oilMill: 'secondary' };
+  charcoal: 'secondary', sawpit: 'secondary', bloomery: 'secondary', toolworks: 'secondary', cartwright: 'secondary', brickworks: 'secondary', soapworks: 'secondary', slaughterhouse: 'secondary', dairyWorks: 'secondary', oilMill: 'secondary' };
 const SECTOR_NAMES = { primary: 'Primaire', secondary: 'Secondaire', tertiary: 'Tertiaire', taxes: 'Impôts sur les produits' };
 // PIB par type de produit (Finances, PIB et ratios, vue par défaut) : une ligne par type, qui se déplie sur les produits qui le forment.
 // sites : les types de sites (publics et privés) dont la valeur ajoutée va à ce type, un produit par bien fabriqué.
 // Les autres types reçoivent les valeurs ajoutées hors des sites (chantiers, services, commerce, logement, impôts).
 const GDP_PRODUCT_TYPES = {
-  food:         { name: 'Vivres et pêche', sites: ['farm', 'fishery', 'ranch', 'slaughterhouse'] },
+  food:         { name: 'Vivres et pêche', sites: ['farm', 'fishery', 'ranch', 'slaughterhouse', 'dairyWorks'] },
   wood:         { name: 'Bois et charbon de bois', sites: ['logging', 'sawpit', 'charcoal'] },
   materials:    { name: 'Matériaux de construction', sites: ['quarry', 'clayPit', 'brickworks'] },
   metal:        { name: 'Fer et outils', sites: ['ironMine', 'bloomery', 'toolworks'] },
@@ -123,7 +123,7 @@ const LICENSE = { months: 3, longMonths: 4, longLeadWeeks: 6, refusedWaitWeeks: 
 // Politique commerciale par famille de produits (Commerce) : régime d'importation, droit de douane propre (vide = taux général),
 // plafond en valeur par mois (au prix mondial), stock de sécurité au port d'arrivée en semaines de consommation du pays
 const TRADE_FAMILIES = {
-  food:      { name: 'Vivres', goods: ['food', 'fish', 'meat', 'milk', 'cattle', 'palmFruit'] },
+  food:      { name: 'Vivres', goods: ['food', 'fish', 'meat', 'milk', 'dairy', 'cattle', 'palmFruit'] },
   wood:      { name: 'Bois', goods: ['rawWood', 'sawnWood', 'charcoal'] },
   materials: { name: 'Matériaux de construction', goods: ['limestone', 'bricks', 'clay'] },
   metal:     { name: 'Fer et outils', goods: ['iron', 'tools', 'ironOre'] },
@@ -145,7 +145,7 @@ const DIRECTIONS = {
   industry: [
     { id: 'light', name: 'Industrie légère', sites: ['sawpit', 'brickworks', 'soapworks'] },
     { id: 'heavy', name: 'Industrie lourde', sites: ['charcoal', 'bloomery', 'toolworks', 'cartwright'] },
-    { id: 'food', name: 'Transformation alimentaire', sites: ['slaughterhouse', 'oilMill'] },
+    { id: 'food', name: 'Transformation alimentaire', sites: ['slaughterhouse', 'dairyWorks', 'oilMill'] },
   ],
   mines: [
     { id: 'quarries', name: 'Carrières', sites: ['quarry', 'clayPit'] },

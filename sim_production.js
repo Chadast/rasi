@@ -331,15 +331,18 @@ const perishableGoods = () => Object.keys(GOODS).filter(g => GOODS[g].perishable
 function spoilStart() {
   const snap = state.perishSnap || {}, lost = {};
   for (const d of state.depots) for (const g of perishableGoods()) {
-    const q = Math.min(Math.max(0, d.stock[g] || 0), (snap[d.id] || {})[g] || 0);
-    if (q > 1e-9) { d.stock[g] -= q; lost[g] = (lost[g] || 0) + q; bourseSpoilPaid(d, g, q); }
+    // Ce qu'un atelier de la case a payé dans la semaine lui reste pour sa production du jour (22 décembre 2026) : avant, le lait ou les noix livrés par un
+    // voisin du même dépôt se perdaient avant de servir. Se perd : ce qui était déjà payé la semaine dernière, et le reste du vieux stock
+    const S = snap[d.id] || {}, st = Math.max(0, d.stock[g] || 0), old = S['paid:' + g] || 0, paid = bourseSitesPaid(d, g);
+    const lostPaid = Math.min(old, paid, st), q = Math.min(st, lostPaid + Math.min(Math.max(0, st - paid), Math.max(0, (S[g] || 0) - old)));
+    if (q > 1e-9) { d.stock[g] -= q; lost[g] = (lost[g] || 0) + q; bourseSpoilPaid(d, g, lostPaid); }
   }
   spoilReconcile(lost);
   state.perishSnap = {};
 }
 function spoilEnd() {
   const snap = {};
-  for (const d of state.depots) for (const g of perishableGoods()) { const q = d.stock[g] || 0; if (q > 1e-9) (snap[d.id] = snap[d.id] || {})[g] = q; }
+  for (const d of state.depots) for (const g of perishableGoods()) { const q = d.stock[g] || 0; if (q > 1e-9) { const S = snap[d.id] = snap[d.id] || {}, p = bourseSitesPaid(d, g); S[g] = q; if (p > 1e-9) S['paid:' + g] = Math.min(p, q); } }
   state.perishSnap = snap;
 }
 function spoilMerchants() {

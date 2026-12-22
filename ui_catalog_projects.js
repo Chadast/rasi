@@ -155,6 +155,7 @@ const STAMP_MOTIFS = {
   hammer: '<path d="M5 6h9l2 3H5zM10 9l-2 12"/>',
   soap: '<rect x="5" y="11" width="14" height="8" rx="2"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="5" r="1.5"/>',
   bricks: '<path d="M3 8h18v12H3zM3 12h18M3 16h18M9 8v4M15 8v4M6 12v4M12 12v4M18 12v4M9 16v4M15 16v4"/>',
+  churn: '<path d="M8 9h8l2 12H6zM7 13h10M12 9V2M9 2h6"/>',
   cleaver: '<path d="M4 5h11v8H4zM15 9h6"/>',
   wheel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5"/><path d="M12 4v16M4 12h16M6 6l12 12M18 6L6 18"/>',
   anchor: '<circle cx="12" cy="5" r="2"/><path d="M12 7v13M7 11h10M4 14c1 5 15 5 16 0"/>',
@@ -180,7 +181,7 @@ const STAMP_MOTIFS = {
   cart: '<path d="M3 13h14v4H3zM17 15h4"/><circle cx="7" cy="19" r="2"/><circle cx="14" cy="19" r="2"/>',
 };
 const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
-  charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver',
+  charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver', dairyWorks: 'churn',
   cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
   juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
   town: 'houses', road: 'road', reserveAgency: 'star', marketShops: 'stall', marketDepots: 'stall' };

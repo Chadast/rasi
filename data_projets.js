@@ -14,7 +14,7 @@ const PROJECT_CATS = { production: 'Production', transport: 'Transport', ports: 
 const PROJECT_TIERS = {
   primary:      { name: 'Production primaire', types: ['logging', 'quarry', 'clayPit', 'ironMine', 'farm', 'fishery', 'palm'] },
   intermediate: { name: 'Production intermédiaire', types: ['charcoal', 'bloomery', 'sawpit', 'oilMill', 'ranch'] },
-  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'cartwright'] },
+  final:        { name: 'Produits finaux', types: ['toolworks', 'soapworks', 'brickworks', 'slaughterhouse', 'dairyWorks', 'cartwright'] },
 };
 const PROJECTS = {
   // Lot V4-L1 : le port grandit par quais. « jetty » est le quai en bois, « port » le quai en pierre (les noms internes restent) : chacun ajoute un quai
@@ -276,6 +276,16 @@ const PROJECTS = {
     materials: { sawnWood: 10, bricks: 4, tools: 3 },
     labor: { N: { monthMen: 4, max: 3 }, Q: { monthMen: 2, max: 1 } },
     effect: { facility: 'slaughterhouse' },
+  },
+  dairyWorks: {
+    cat: 'production',
+    name: 'Laiterie',
+    ministry: 'industry',
+    description: 'Fait du beurre et du fromage avec le lait des ranchs à portée : 8 litres pour 1 kg, 5 000 litres par équipe et par mois. Le lait se perd en une semaine ; le beurre et le fromage se gardent, se vendent aux ménages et s’exportent.',
+    site: 'land', repeatable: true,
+    materials: { sawnWood: 8, bricks: 6, tools: 4 },
+    labor: { N: { monthMen: 5, max: 3 }, Q: { monthMen: 2, max: 1 } },
+    effect: { facility: 'dairyWorks' },
   },
   oilMill: {
     cat: 'production',

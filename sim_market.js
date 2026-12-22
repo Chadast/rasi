@@ -287,7 +287,7 @@ function merchantWeek(x, m) {
   const cash0 = x.cash; x.cash = Math.max(0, x.cash - keep); const kept = cash0 - x.cash;
   let cashLimited = false; // le réassort a buté sur la caisse (et non sur la place ou l'offre)
   // Lot R5 : le lait, la viande et l'huile d'abord (les ménages les achètent en premier), dans la limite de la demande de la semaine, sans attendre de la place : le stock de vivres ne les bloque pas
-  const PRIO = ['milk', 'meat', 'palmOil'];
+  const PRIO = ['milk', 'meat', 'dairy', 'palmOil'];
   for (const g of [...goods.filter(h => PRIO.includes(h)), ...goods.filter(h => !PRIO.includes(h))]) {
     const demand = (x.lastSold[g] || 0) + (x.lastUnserved[g] || 0);
     const wk = GOODS[g].perishable ? 1 : weeks; // le lait ne se garde pas : une semaine de stock
@@ -529,11 +529,8 @@ function shop(goods, money, want = null, perT = false, cat = null) {
       } else for (const g of goods) recordMarketTrade(m, g, requested[g] || 0, soldBy[g] || 0, revBy[g] || 0);
     };
     const sellers = merchantsAt(m).filter(x => x.shops + x.depots > 0);
-    if (!sellers.length) {
-      // Lot V4-B6 : un bourg sans commerçant n'a plus de comptoir de dépannage : les ménages n'y achètent rien
-      record();
-      continue;
-    }
+    // Lot V4-B6 : un bourg sans commerçant n'a plus de comptoir de dépannage : les ménages n'y achètent rien. Leur demande compte quand même
+    // comme non servie plus bas (22 décembre 2026) : sinon, le dernier commerçant parti, personne ne venait jamais le remplacer
     // Offres des commerçants. Part de marché de chacun : ses places × (prix le plus bas ÷ son prix)^élasticité ;
     // il ne vend pas plus que son stock, et ce qu'il ne peut pas servir se reporte sur les autres au tour suivant
     const offers = [];
@@ -569,7 +566,7 @@ function shop(goods, money, want = null, perT = false, cat = null) {
       if (avail.length) {
         const unserved = budget * avail.length / goods.length;
         // Lot R5 : la viande, le lait et l’huile manquants font restocker les commerçants en place, mais n'appellent pas de nouveaux venus
-        const entry = avail.filter(g => !['meat', 'milk', 'palmOil'].includes(g));
+        const entry = avail.filter(g => !['meat', 'milk', 'dairy', 'palmOil'].includes(g));
         m.unservedWeek = (m.unservedWeek || 0) + unserved * entry.length / avail.length;
         m.unservedGoods = m.unservedGoods || {};
         for (const g of entry) m.unservedGoods[g] = (m.unservedGoods[g] || 0) + unserved / avail.length;
@@ -877,7 +874,7 @@ function projectConstructionDemand(g) {
 // des sites, recommandations, signaux d'investissement privé) et les pages (Bilan par bien, fiche d'un site) la lisent ; aucune ne refait
 // ses calculs. Les montants sont par mois, en unités du bien. Avec un producteur (e), `cover` est sa couverture à lui, en semaines.
 const lazyProp = (o, k, f) => Object.defineProperty(o, k, { get() { const v = f(); Object.defineProperty(o, k, { value: v, enumerable: true }); return v; }, configurable: true, enumerable: true });
-const FOOD_LIKE = ['food', 'fish', 'meat', 'milk', 'palmOil'];
+const FOOD_LIKE = ['food', 'fish', 'meat', 'milk', 'dairy', 'palmOil'];
 function goodOutlook(g, e = null) {
   const m = WEEKS_PER_MONTH, h = state.goodsHist || [], k = h.length ? m / h.length : 0;
   const flow = key => h.reduce((t, w) => t + ((w[g] || {})[key] || 0), 0) * k; // flux du mois : moyenne des dernières semaines

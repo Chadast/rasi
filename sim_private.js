@@ -551,9 +551,9 @@ function commercialStock(g) {
 function foodForecastSignal(g) {
   const h = state.hh, m = WEEKS_PER_MONTH;
   if (!h || !(h.needT > 0)) return 0;
-  const share = { fish: HOUSEHOLDS.fishShare, meat: HOUSEHOLDS.meatShare, milk: HOUSEHOLDS.milkShare, palmOil: HOUSEHOLDS.oilShare }[g] ?? 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare - HOUSEHOLDS.oilShare;
+  const share = { fish: HOUSEHOLDS.fishShare, meat: HOUSEHOLDS.meatShare, milk: HOUSEHOLDS.milkShare, dairy: HOUSEHOLDS.dairyShare, palmOil: HOUSEHOLDS.oilShare }[g] ?? 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare - HOUSEHOLDS.dairyShare - HOUSEHOLDS.oilShare;
   const bought = Math.max(0, h.needT - (h.kindT || 0)) * share; // achats des ménages : le besoin moins la récolte mangée en nature
-  let weekly = g === 'milk' ? bought / (HOUSEHOLDS.milkFoodKgPerLitre / 1000) : qOf(g, bought); // le lait se compte en litres (1 litre = 0,2 kg de vivres)
+  let weekly = g === 'milk' ? bought / (HOUSEHOLDS.milkFoodKgPerLitre / 1000) : g === 'dairy' ? bought / (HOUSEHOLDS.dairyFoodKgPerKg / 1000) : qOf(g, bought); // lait et laitages : à leur valeur nourrissante (1 litre = 0,2 kg de vivres, 1 kg de beurre ou de fromage = 1,6 kg)
   if (g === 'food') for (const p of state.projects) if (p.status === 'active' && p.camp && p.camp.status === 'active') for (const [cg, rate] of campNeeds(p)) if (cg === 'food') weekly += maxWorkers(p) * rate;
   const demand = weekly * m + exportPeakAhead(g);
   const supply = localOutput(g) * m + (g === 'food' ? qOf('food', h.surplusT || 0) * m : 0); // allure actuelle des sites, et surplus des indépendants
@@ -585,7 +585,7 @@ function privateSignalParts() {
     P.marché = o.marketUnmet;
     const cd = o.construction; // matériaux de construction : le manque projeté sur l'année qui vient (moins les invendus), par mois
     if (cd) P.construction = Math.max(0, cd.total - cd.cap - o.stock) / 12 * marketPrice(g);
-    if (['fish', 'meat', 'milk', 'palmOil'].includes(g)) P.vivres = o.foodForecast;
+    if (['fish', 'meat', 'milk', 'dairy', 'palmOil'].includes(g)) P.vivres = o.foodForecast;
     // Contrats d'export à venir : le plus haut volume exigé d'ici l'horizon, moins la capacité déjà en place
     const peak = o.exportPeak;
     if (peak > 1e-9) P.pic = Math.max(0, peak + (cd ? cd.demand / 12 : 0) - capYear(g) / 12 - o.stock / 12) * marketPrice(g);
@@ -679,9 +679,11 @@ function startPrivateSite(type, site) {
 }
 // Le site d'un investisseur : la case valide la plus proche d'un entrepôt, hors des cases déjà visées par un dossier
 function privateSite(tpl) {
-  const ws = warehouses(), asked = state.privateFinanceQueue || [];
+  const asked = state.privateFinanceQueue || [], def = FACILITIES[(tpl.effect || {}).facility], fresh = def ? Object.keys(inputsOf(def)).filter(g => GOODS[g].perishable) : [];
+  // Un atelier qui travaille un périssable (lait, noix de palme) se pose au plus près de ceux qui le produisent ; les autres, au plus près d'un entrepôt
+  const near = fresh.length ? state.facilities.filter(f => !f.ruin && siteGoods(f).some(g => fresh.includes(g))) : [], ws = near.length ? near : warehouses();
   return state.cells.filter(c => isLandCell(c) && !siteError(tpl, c) && !asked.some(q => q.x === c.x && q.y === c.y))
-    .sort((a, b) => Math.min(...ws.map(w => cartDays(cellOf(w), a))) - Math.min(...ws.map(w => cartDays(cellOf(w), b))))[0] || homeCell();
+    .map(c => ({ c, d: Math.min(...ws.map(w => cartDays(cellOf(w), c))) })).sort((a, b) => a.d - b.d).map(x => x.c)[0] || homeCell();
 }
 
 // ================= Les Ateliers et Chantiers (12 décembre 2026) =================

@@ -21,10 +21,11 @@ function herdCounterHtml() {
   const sellable = Math.max(0, growth - sustainable) + surplus / 12;
   const meatMonth = state.facilities.filter(f => f.type === 'slaughterhouse' && !f.ruin).reduce((t, f) => t + f.lastOutput * m, 0);
   const hidesMonth = state.facilities.filter(f => f.type === 'slaughterhouse' && !f.ruin).reduce((t, f) => t + ((f.lastAlso || {}).hides || 0) * m, 0);
+  const dairyMonth = state.facilities.filter(f => f.type === 'dairyWorks' && !f.ruin).reduce((t, f) => t + (f.lastOutput || 0) * m, 0);
   const unsold = sellersOf('cattle').reduce((t, e) => t + Math.max(0, e.unsold.cattle || 0), 0);
   let html = '<h3>Cheptel national</h3>' + kpis([['Cheptel', `${fmt(herd)} têtes sur ${fmt(cap)} de pré`], ['Ranchs', `${fmt(ranches.length)}${waiting ? ` (dont ${fmt(waiting)} en attente de leur cheptel)` : ''}`], ['Croît par mois', fmt(growth)],
-    ['Vendable par mois', `${fmt(sellable)} têtes`], ['Bêtes invendues', fmt(unsold)], ['Viande par mois', `${fmt(meatMonth)} kg`], ['Peaux par mois', fmt(hidesMonth)]]);
-  html += note('Vendable par mois : le croît au-delà de la croissance soutenable (' + fmt((RANCH.keepGrowthYear || 0) * 100) + ' % par an), plus le surplus au-dessus des prés. Le bétail sur pied s’exporte sous contrat, avec les vivres de sa traversée (3 kg par tête et par jour de route, à la charge du producteur) ; la viande et le lait jamais ; les peaux s’exportent. Le secteur est particulier : ce compteur sert à ne pas promettre à l’étranger plus que le cheptel ne le permet.');
+    ['Vendable par mois', `${fmt(sellable)} têtes`], ['Bêtes invendues', fmt(unsold)], ['Viande par mois', `${fmt(meatMonth)} kg`], ['Peaux par mois', fmt(hidesMonth)], ['Beurre et fromage par mois', `${fmt(dairyMonth)} kg`]]);
+  html += note('Vendable par mois : le croît au-delà de la croissance soutenable (' + fmt((RANCH.keepGrowthYear || 0) * 100) + ' % par an), plus le surplus au-dessus des prés. Le bétail sur pied s’exporte sous contrat, avec les vivres de sa traversée (3 kg par tête et par jour de route, à la charge du producteur) ; la viande et le lait frais jamais ; les peaux, le beurre et le fromage s’exportent. Le secteur est particulier : ce compteur sert à ne pas promettre à l’étranger plus que le cheptel ne le permet.');
   if (ranches.length) html += '<table class="grid"><tr><th>Ranch</th><th>Cheptel</th><th>Pré</th><th>État</th></tr>' + ranches.map(f => `<tr><td>${esc(facilityName(f))}</td><td>${fmt(f.herd || 0)}</td><td>${fmt(ranchCapacity(f))}</td><td>${f.herdOrder && !f.herdOrder.arrived ? 'attend son cheptel de départ' : (f.blockers || [])[0] ? esc(f.blockers[0]) : 'en activité'}</td></tr>`).join('') + '</table>';
   return html;
 }
@@ -82,6 +83,7 @@ const STAMP_ART = {
   oilMill: '<path d="M12 48h36M18 48V27h24v21M22 27l8-11 8 11M24 34h12M24 40h12"/><path d="M30 7c-3 5-5 7-5 10a5 5 0 0 0 10 0c0-3-2-5-5-10z"/>',
   ranch: '<path d="M12 46h36M16 46V30l14-10 14 10v16"/><path d="M22 46v-8h8v8M34 34h6"/>',
   slaughterhouse: '<path d="M14 48h32M18 48V28h24v20M18 28l12-10 12 10M30 34v8M26 38h8"/>',
+  dairyWorks: '<path d="M20 22h20l4 30H16zM19 31h22M17 43h26M30 22V6M24 6h12"/>',
   soapworks: '<rect x="18" y="32" width="24" height="18"/><circle cx="24" cy="24" r="4"/><circle cx="34" cy="18" r="3"/><circle cx="40" cy="26" r="2"/>',
 };
 // Le timbre d'une amélioration dans la frise (lot R7) ; un clic ouvre sa carte en grand. L'état se lit à la couleur : au point (plein),

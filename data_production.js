@@ -33,6 +33,8 @@ const GOODS = {
   milk:      { name: 'Lait',               unit: 'litres',     tons: 0.001, importPrice: 0.67, localOnly: true, noTrade: true, perishable: true }, // 13 décembre 2026 (validé) : le lait couvre la ration des bêtes (coût 0,56 + 20 %)
   meat:      { name: 'Viande de bœuf',     unit: 'kg',         tons: 0.001, importPrice: 3.5, localOnly: true, noTrade: true, perishable: true }, // 13 décembre 2026 (décision du 10 décembre) : périssable, vendue en S-2 comme le poisson
   hides:     { name: 'Peaux de bête',      unit: 'peaux',      tons: 0.01,  importPrice: 15, localOnly: true, fp: true },
+  // Produits laitiers (22 décembre 2026 ; conception de l'auteur du 23 novembre) : beurre et fromage, un seul bien ; 8 litres de lait pour 1 kg, il se garde et s'échange, contrairement au lait
+  dairy:     { name: 'Produits laitiers',  unit: 'kg',         tons: 0.001, importPrice: 8 }, // le lait à son plafond (0,67) en coûte déjà 5,4 : une laiterie pleine vit encore, et peut exporter après le fret, le quai et la maison de commerce
   palmFruit: { name: 'Noix de palme',      unit: 't',          tons: 1,     importPrice: 222, localOnly: true, noTrade: true, perishable: true, fp: true }, // premier rang : la palmeraie est rentable (0,55 t par cueilleur, 122 %) ; l'huilerie, de deuxième rang, est limite rentable même à ce plafond (110 %)
   water:     { name: 'Eau',                unit: 't',          tons: 1,    importPrice: 0, well: true },
   // Charronnerie (12 décembre 2026) : le carrosse, corps de la charrette, fabriqué par les charrons ; la charrette = un carrosse et 2 bœufs dressés
@@ -73,6 +75,7 @@ const ENTERPRISES = {
   soapworks: { name: 'Savonneries publiques' },
   ranch:     { name: 'Ranchs publics' },
   slaughterhouse: { name: 'Abattoirs publics' },
+  dairyWorks: { name: 'Laiteries publiques' },
   oilMill:   { name: 'Huileries publiques' },
   cartwright: { name: 'Charronneries publiques' },
 };
@@ -157,7 +160,7 @@ const FRICHE = {
 // sur sa rotation (SPACE.forestRotationYears). Valeurs à calibrer.
 const EXPAND = { maxLevel: 10,
   maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10,
-    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, oilMill: 10 },
+    bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, oilMill: 10 },
   forestMinYears: 1,
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
@@ -281,6 +284,9 @@ const FACILITIES = {
   // Abattoir : une unité = 1 kg de viande ; une tête (1/130 d'unité en entrée) donne 130 kg de viande et une peau. 12 têtes par équipe et par mois
   slaughterhouse: { name: 'Abattoir', short: 'D', color: '#8f2f3f', output: 'meat', inputs: { cattle: 1 / 130, sawnWood: 0.00015 }, byproducts: { hides: 1 / 130 }, also: ['hides'],
              crew: { N: 2 }, crewOutputMonth: 12 * 130, max: { N: 4 }, start: { N: 2 } },
+  // Laiterie (22 décembre 2026) : 2 ouvriers passent 5 000 litres de lait par mois (le lait d'un ranch de 140 têtes) en 625 kg de beurre et de fromage
+  dairyWorks: { name: 'Laiterie', short: 'L', color: '#c9b26a', output: 'dairy', inputs: { milk: 8 },
+             crew: { N: 2 }, crewOutputMonth: 625, max: { N: 4 }, start: { N: 2 } },
   // Huilerie (dès 1860) : 6,67 t de noix (15 % d'huile) et un peu de bois brut par tonne d'huile ; 3 t d'huile par équipe et par mois
   oilMill: { name: 'Huilerie', short: 'U', color: '#d19a2a', output: 'palmOil', inputs: { palmFruit: 6.67, rawWood: 0.5, sawnWood: 0.15 },
              crew: { N: 2 }, crewOutputMonth: 3, max: { N: 4 }, start: { N: 2 } },
