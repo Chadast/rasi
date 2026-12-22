@@ -168,6 +168,7 @@ function ageChildren() {
     kids[0] = 0;
     if (young > 0) { g.actives.N = (g.actives.N || 0) + young; g.dependents -= young; demoNote(k, 'young', young); }
   }
+  schoolYear(); // chacun passe dans la classe suivante (sim_ecole.js)
 }
 // Chaque mois : les mois et l'année se tournent, les enfants vieillissent en janvier, puis naissances et décès ordinaires
 // (en personnes entières, le reste se reporte au mois suivant)

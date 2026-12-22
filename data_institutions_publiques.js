@@ -235,12 +235,12 @@ const MINISTRY_HQ = {
   limitedProjects: 2,
   interimCorps: { N: 16, Q: 3 }, // personnel de chantier engageable tant que les Travaux publics n'ont pas leur siège
   // v3 : le Gouverneur, les Finances et l'Intérieur ont aussi leur bâtiment (sans lui, ils travaillent dans des bureaux de fortune)
-  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense', justice: 'tribunal' }, // la Justice siège dans le premier tribunal
-  light: ['justice'], // un portefeuille qui ne charge pas son hôte
+  essential: { governor: 'hqGovernor', finance: 'hqFinance', interior: 'hqInterior', works: 'hqWorks', commerce: 'hqCommerce', transport: 'hqTransport', economy: 'hqEconomy', holdings: 'hqHoldings', industry: 'hqIndustry', mines: 'hqMines', agriculture: 'hqAgriculture', health: 'hqHealth', defense: 'hqDefense', justice: 'tribunal', school: 'primarySchool' }, // la Justice siège dans le premier tribunal, l'Instruction publique dans la première école
+  light: ['justice', 'school'], // un portefeuille qui ne charge pas son hôte
   // Hôte de chaque ministère sans siège ; si l'hôte n'existe pas lui-même, on remonte au sien (Recherche → Économie → Finances).
   // Quatre grands ministères : Finances (flux de l'État et d'argent), Économie (flux réels : Industrie, Mines, Veille économique, Recherche,
   // Agriculture), Commerce (flux avec l'extérieur : Transports), Intérieur (territoire : Santé, Défense) ; les Relations extérieures au Gouverneur
-  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', mines: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', justice: 'interior', foreign: 'governor' },
+  hosts: { works: 'finance', commerce: 'finance', transport: 'commerce', holdings: 'economy', economy: 'finance', industry: 'economy', mines: 'economy', agriculture: 'economy', research: 'economy', health: 'interior', defense: 'interior', justice: 'interior', school: 'interior', foreign: 'governor' },
   peripheral: { foreign: 'hqForeign', research: 'hqResearch' },
 };
 // ---------- Justice (22 décembre 2026) : tribunal, affaires, crimes et prison (sim_justice.js). Valeurs de départ, à caler en jouant ----------
@@ -266,6 +266,24 @@ const JUSTICE = {
 };
 // Inspection générale (22 décembre 2026) : un bureau à la préfecture, sous la Justice, qui visite les ministères (corruption).
 // Inspection du travail : un bureau par district, à sa capitale, qui visite les employeurs (loi sur le travail).
+// L'école, partie 1 (22 décembre 2026, sim_ecole.js), sans le niveau A. Classes de 20 par âge, un professeur par classe, un directeur par école
+// (décision de l'auteur) ; à l'établissement spécialisé, 8 professeurs D et un directeur D, pour 20 entrées par an (décision de l'auteur). Les autres valeurs sont de départ, à caler en jouant
+const SCHOOL = {
+  size: 20, minClass: 3, minPop: 60,     // élèves par classe ; une classe du primaire n'ouvre pas pour moins ; habitants d'une case pour y bâtir une école
+  primary: { from: 7, to: 12, lastEntry: 9, prof: 'Q', head: 'T', gear: 20, fullKm: 5, zeroKm: 10 }, // âges ; on n'entre plus après 9 ans ; matériel par classe et par mois ; distance à pied
+  lycee: { from: 13, to: 16, prof: 'T', head: 'T', gear: 20 },
+  tech: { years: 3, prof: 'D', head: 'D', profs: 8, gear: 60, fromPosts: 0.2 }, // il n'embauche que des D sans poste, et prend des élèves à proportion de ses professeurs ; au-delà des Q sans poste, au plus un Q sur cinq quitte le sien dans l'année, et seulement s'il manque des T
+  level: null,                           // école → ses réglages (ci-dessous)
+  will: { max: 0.95, aucune: 0.5, garcons: 0.72, tous: 0.95, fees: 0.6, noWork: 1.1 }, // familles qui envoient leurs enfants, selon l'obligation ; × 0,6 si elles paient ; × 1,1 si le travail des enfants est interdit
+  fee: 4,                                // par élève et par mois, quand les familles paient
+  toLycee: { lire: 0.3, metier: 0.6, longues: 0.45 }, // part de ceux qui finissent le primaire et vont au lycée, selon le programme
+  pass: { lire: 0.7, metier: 0.7, longues: 0.9 },     // part des élèves de l'établissement spécialisé qui sortent T
+  wanted: 20,                            // départs voulus par an vers l'établissement spécialisé
+  abroad: { countries: ['bahari', 'irin', 'miji'], years: 4, month: 250, max: 3, relMin: 40, cold: 35, stay: 0.05, stayCold: 0.5 }, // un T part et revient D ; il peut rester
+  crimeCut: 0.2,                         // crimes en moins si tous les enfants sont à l'école
+  askKids: 80, askFrom: 1862,            // la première demande d'école
+};
+SCHOOL.level = { primarySchool: SCHOOL.primary, lycee: SCHOOL.lycee, techSchool: SCHOOL.tech };
 // Maisons de commerce étrangères (22 décembre 2026, sim_maisons.js). Valeurs de départ, à caler en jouant
 const HOUSES = {
   countries: ['visiwani', 'bahari', 'irin', 'aarin', 'miji', 'agba'], // une maison par pays
@@ -321,7 +339,7 @@ const FOUNDING = {
   core: { governor: 0, finance: 2, interior: 4, works: 6 }, // noyau : semaine de la cérémonie de fondation
   plan: { commerce: 3, economy: 6, agriculture: 9, foreign: 12, research: 15 }, // autres ministères : mois de leur fondation
   // Fondés à l'achèvement de leur bâtiment (nomination seulement)
-  onBuilding: ['transport', 'holdings', 'industry', 'mines', 'health', 'defense', 'justice'],
+  onBuilding: ['transport', 'holdings', 'industry', 'mines', 'health', 'defense', 'justice', 'school'],
   // Navires de la commission : les matériaux des bâtiments du noyau, au mouillage dès le débarquement, taillés sur mesure
   commission: ['hqGovernor', 'hqFinance', 'hqInterior', 'hqWorks'],
   commissionShips: ['Bienveillance', 'Tutelle', 'Mandat', 'Charte', 'Protectorat', 'Concorde'],
@@ -436,6 +454,23 @@ const FOUNDING_CHOICES = {
 };
 
 // Justice : la loi sur la justice se choisit à l'ouverture du premier tribunal ; la loi pénale (quiet) part de ses usages de 1860, sans être demandée à la cérémonie
+FOUNDING_CHOICES.school = {
+  obligation: { name: 'Qui doit aller à l’école', default: 'aucune', options: {
+    aucune: { name: 'Qui veut', text: 'Aucune obligation : la moitié des familles qui vivent près d’une école y envoient leurs enfants.' },
+    garcons: { name: 'Les garçons', text: 'Les garçons y vont jusqu’à onze ans, et des filles suivent : environ sept enfants sur dix.' },
+    tous: { name: 'Tous les enfants', text: 'Presque tous les enfants à portée d’une école y vont. Il faut des classes pour eux.' },
+  } },
+  payeur: { name: 'Qui paie l’école primaire', default: 'familles', options: {
+    familles: { name: 'Les familles', text: `Elles versent ${SCHOOL.fee} par élève et par mois ; l’État paie le reste. Quatre familles sur dix renoncent.` },
+    district: { name: 'Le district', text: 'Le district paie ses écoles avec ce qu’il a en caisse ; ce qui manque est à l’État.' },
+    etat: { name: 'L’État', text: 'Le Trésor paie tout. Aucune famille ne renonce à cause du prix.' },
+  } },
+  programme: { name: 'Ce qu’on y apprend', default: 'lire', options: {
+    lire: { name: 'Lire et compter', text: 'Trois enfants sur dix continuent au lycée après le primaire.' },
+    metier: { name: 'Plus un métier', text: 'Six enfants sur dix continuent au lycée : plus d’ouvriers qualifiés (Q).' },
+    longues: { name: 'Plus de longues études', text: 'Un peu plus de lycéens, et neuf élèves sur dix réussissent à l’établissement spécialisé, au lieu de sept.' },
+  } },
+};
 FOUNDING_CHOICES.justice = {
   juge: { name: 'Qui juge', default: 'nommes', fresh: true, options: { // fresh : rien de tel n'existait avant la cérémonie
     gouverneur: { name: 'Le Gouverneur', text: 'Le tribunal instruit, vous tranchez : des litiges arrivent au parapheur. Un jugement ne vaut que 70 % aux yeux des gens, et aucun droit n’est garanti.' },
@@ -579,6 +614,10 @@ const OFFICE_TYPES = {
   strangers: { name: 'Office des étrangers', short: 'É', ministry: 'interior', opexMonth: 570, staff: { T: 1, Q: 2 }, noCoverage: true, noSite: true },
   wicket: { name: 'Guichet des étrangers', short: 'é', ministry: 'interior', opexMonth: 160, staff: { Q: 1 }, noCoverage: true, noSite: true },
   camp: { name: 'Camp de réfugiés', short: 'R', ministry: 'interior', opexMonth: 970, staff: { T: 1, Q: 2, N: 4 }, noCoverage: true },
+  // Écoles : le personnel suit les classes ouvertes (officeStaff, officeOpex, sim_ecole.js) ; ici, une école pleine
+  primarySchool: { name: 'École primaire', short: 'e', ministry: 'school', opexMonth: 1330, staff: { Q: 6, T: 1 }, noCoverage: true },
+  lycee: { name: 'Lycée', short: 'L', ministry: 'school', opexMonth: 1330, staff: { T: 5 }, noCoverage: true },
+  techSchool: { name: 'Établissement spécialisé', short: 'S', ministry: 'school', opexMonth: 3780, staff: { D: 9 }, noCoverage: true },
   prison: { name: 'Prison', short: 'O', ministry: 'justice', opexMonth: 750, staff: { Q: 1, N: 5 }, noCoverage: true },
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
@@ -646,11 +685,12 @@ const MINISTRY_OPEX = {
   interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
   justice:  { label: 'Ministère, tribunaux, inspections et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
+  school:   { label: 'Ministère, écoles et bourses de l’établissement spécialisé', staff: { Q: 1, N: 1 }, offices: true, training: true, effect: 'Classes tenues', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
   agriculture: { label: 'Aucun service propre : les gardes-pêche et les gardes forestiers sont des corps de la Défense', effect: 'Aucun', floor: 0 },
-  economy:  { label: 'Formation des ouvriers qualifiés (bourses et formateurs)', training: true, effect: 'Formation', floor: 0 },
+  economy:  { label: 'Aucun service propre : les ouvriers qualifiés se forment à l’école', effect: 'Aucun', floor: 0 },
   mines:    { label: 'Service des mines : équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
   industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
   holdings: { label: 'Bureau de la veille économique', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
@@ -694,7 +734,7 @@ const RESERVE = {
 };
 const WORKS_CAP_MODES = { absolute: 'Valeur absolue', publicShare: 'Part des dépenses publiques', gdpShare: 'Pourcentage du PIB' };
 // Arrêt des chantiers quand la trésorerie est vide (avant l'ouverture de la dette locale) : du premier au dernier
-const STOP_ORDER = ['economy', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'justice', 'works', 'defense', 'governor', 'interior', 'finance'];
+const STOP_ORDER = ['economy', 'school', 'industry', 'mines', 'holdings', 'agriculture', 'health', 'commerce', 'transport', 'foreign', 'justice', 'works', 'defense', 'governor', 'interior', 'finance'];
 
 // ---------- Dette locale ----------
 const DEBT = {
@@ -737,10 +777,11 @@ const BUREAUS = [
   { id: 'foreign', name: 'Relations extérieures', group: 'Ministères', role: 'Missions et relations avec les voisins.' },
   { id: 'research', name: 'Recherche', group: 'Ministères', role: 'Toutes les améliorations techniques et les programmes de recherche.' },
   { id: 'justice', name: 'Justice', group: 'Ministères', role: 'Tribunaux, inspections et prison.' },
+  { id: 'school', name: 'Instruction publique', group: 'Ministères', role: 'Écoles, techniciens et diplômés.' },
 ];
 // Ordre de la colonne de gauche (lot R14b) : chaque ministère sous celui qui le porte (MINISTRY_HQ.hosts), en retrait ;
 // BUREAUS garde son ordre (le tirage des ministres le suit).
-const MINISTRY_MENU_ORDER = ['finance', 'works', 'economy', 'holdings', 'industry', 'mines', 'agriculture', 'research', 'commerce', 'transport', 'interior', 'justice', 'health', 'defense', 'foreign'];
+const MINISTRY_MENU_ORDER = ['finance', 'works', 'economy', 'holdings', 'industry', 'mines', 'agriculture', 'research', 'commerce', 'transport', 'interior', 'justice', 'school', 'health', 'defense', 'foreign'];
 const BUREAU_TABS =['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
 
 // ================= Objectifs annuels (gouvernement, lot 2 de la consigne v3) =================
@@ -801,7 +842,7 @@ const MINISTRIES = {
   ],
   economy: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
-    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview', '@fn:empSkills']], ['Par employeur et par secteur', ['@fn:empEmployers', '@fn:empSectors']], ['Formation', ['@fn:empTraining']]]],
+    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview', '@fn:empSkills']], ['Par employeur et par secteur', ['@fn:empEmployers', '@fn:empSectors']]]],
     ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Demande de la construction', ['@fn:constructionDemand']], ['Structure des coûts', ['@fn:costStructure']], ['Chaîne de prix', ['@fn:priceChain']]]],
     ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier, alimentation et indice des prix', ['Panier (par mois)', 'Alimentation', 'finance:Indice des prix']]]],
     ['Séries', [['Séries', ['@fn:series']]]],
@@ -858,6 +899,7 @@ const MINISTRIES = {
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
   justice: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Affaires, crimes et procès', ['Affaires et tribunaux', 'Les droits', 'Crimes et peines', 'Procès contre l’État']], ['Inspections', ['Les ministères', 'Les employeurs']]]]],
+  school: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]], ['Écoles', [['Écoles et élèves', ['@fn:schools']], ['Techniciens et diplômés', ['@fn:graduates']]]]],
   health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
   defense: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Parapheur', ['@fn:defenseDocs']], ['État des forces', ['@fn:defenseForces']]]],
@@ -918,6 +960,7 @@ const COUNCIL_LAWS = [
   { id: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Qui juge'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Où l’on juge']] },
   { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Combien de temps garde-t-on un suspect'], ['justice.peines', 'Les peines']] },
   { id: 'fonction', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Comment on recrute'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Qui contrôle les ministères']] },
+  { id: 'ecole', name: 'Loi sur l’école', ministry: 'school', volets: [['school.obligation', 'Qui doit y aller'], ['school.payeur', 'Qui paie le primaire'], ['school.programme', 'Ce qu’on y apprend']] },
   { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Qui peut s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
   { id: 'travail', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
 ];
@@ -927,6 +970,9 @@ const COUNCIL_SHORT = {
   'interior.foncier': { domaine: 'Un site prend la terre sans indemnité.', baux: 'Un site paie 20 par hectare pris.', titres: 'Un site paie 40 par hectare, les récoltes montent de 10 %.' },
   'interior.immigration': { choisie: 'Vous ouvrez pays par pays.', ouverte: 'Tous les pays, avec un effort d’accueil.', qualifiee: 'Plus de non qualifiés, plus d’entrées à pied.' },
   'interior.refugies': { cas: 'Vous choisissez à chaque vague.', camps: 'Abrités et nourris par l’État.', districts: 'Un toit et un emploi comme les autres.', terres: 'Six mois d’aide, puis leur récolte.' },
+  'school.obligation': { aucune: 'La moitié des familles.', garcons: 'Sept enfants sur dix.', tous: 'Presque tous.' },
+  'school.payeur': { familles: `${SCHOOL.fee} par élève et par mois.`, district: 'Sur sa caisse, l’État complète.', etat: 'Tout au Trésor.' },
+  'school.programme': { lire: 'Trois sur dix iront au lycée.', metier: 'Six sur dix iront au lycée.', longues: 'Plus de réussite pour devenir T.' },
   'foreign.presence': { passage: 'Ils négocient et repartent.', maisons: 'Trois maisons au plus, au port.' },
   'foreign.privileges': { aucun: 'Douane, quai et loyer.', douane: 'La moitié de la douane.', terrain: 'Plus de loyer à payer.' },
   'interior.statut': { preference: 'Les fondateurs, puis les autres.', egalite: 'Chaque groupe à sa proportion.' },
@@ -968,6 +1014,18 @@ const COUNCIL_STAKES = {
     camps: { terre: [3, 'Leurs bêtes restent loin des champs.'], capital: [-4, 'Des bras qui attendent derrière une corde.'], travail: [6, 'Ils ne prendront pas notre place à l’embauche.'], foi: [-6, 'On n’élève pas ses enfants sous une tente.'], armee: [8, 'On sait où ils sont.'] },
     districts: { terre: [-6, 'Leurs bêtes sont dans nos champs.'], commerce: [4, 'Des clients de plus à chaque marché.'], capital: [8, 'Des bras, et tout de suite.'], travail: [-12, 'Ils acceptent la moitié de notre paie.'], savoir: [2], foi: [8, 'Ils vivront parmi nous.'], districts: [-6, 'Chaque chef devra leur trouver un toit.'], armee: [-4] },
     terres: { terre: [-10, 'On donne à d’autres la terre de nos fils.'], capital: [-2], travail: [5, 'Ils auront leurs champs, pas nos places.'], savoir: [4, 'Le nord sera enfin habité.'], foi: [12, 'Une terre, et ils sont chez eux.'], districts: [3], armee: [-5, 'Des étrangers en armes à la frontière.'] } },
+  'school.obligation': {
+    aucune: { terre: [6, 'Aux récoltes, il faut toutes les mains.'], savoir: [-7, 'Un pays qui ne lit pas se fait lire ses contrats.'], capital: [-1] },
+    garcons: { terre: [-4, 'On nous prend les fils, juste quand ils servent.'], savoir: [5, 'Un garçon qui lit en vaut deux.'], atelier: [3], foi: [-2], districts: [2] },
+    tous: { terre: [-12, 'Plus personne pour garder les bêtes.'], savoir: [13, 'Tous les enfants, et pas seulement ceux du port.'], travail: [6, 'Nos enfants auront le choix.'], foi: [4, 'Les filles aussi.'], atelier: [4], capital: [3], armee: [3, 'Un soldat qui lit une carte.'] } },
+  'school.payeur': {
+    familles: { terre: [-5, 'On paie pour perdre une paire de bras.'], travail: [-7, 'Il faut choisir entre l’école et le repas.'], foi: [-5, 'Les plus pauvres restent dehors.'], capital: [4, 'Celui qui en profite paie.'], districts: [2] },
+    district: { travail: [3], foi: [3], terre: [2], districts: [-9, 'Encore une charge, et pas un sou avec.'], capital: [1] },
+    etat: { travail: [8, 'L’école ne coûte plus un repas.'], foi: [7, 'Riche ou pauvre, le même banc.'], terre: [3], savoir: [7, 'Enfin une école qui ne dépend de personne.'], districts: [6, 'Des écoles, et la note ailleurs.'], capital: [-8, 'Cette école sortira de nos impôts.'] } },
+  'school.programme': {
+    lire: { foi: [3, 'Lire suffit à qui veut prier.'], terre: [2] },
+    metier: { atelier: [11, 'Des apprentis qui savent déjà tenir un outil.'], capital: [7, 'Des ouvriers formés sans les payer.'], travail: [5, 'Un métier, donc une meilleure paie.'], savoir: [2], terre: [-3] },
+    longues: { savoir: [12, 'Nos propres techniciens, un jour.'], capital: [3], districts: [2], terre: [-3, 'Des années d’école, et des mains blanches.'], atelier: [-2] } },
   'foreign.presence': {
     passage: { atelier: [3], travail: [1], armee: [2] },
     maisons: { atelier: [-12, 'Leurs outils et leurs étoffes arriveront moins chers que les nôtres.'], commerce: [11, 'Des fournisseurs à deux pas, et moins chers.'], capital: [9, 'De l’argent qui entre, et des acheteurs au port.'], terre: [3, 'Un acheteur de plus pour nos récoltes.'], travail: [2], savoir: [2], armee: [-5, 'Des étrangers à demeure voient tout.'] } },

@@ -57,7 +57,7 @@ function financeSummary() {
   html += line('Droits à l’exportation', a.exportDuty || 0);
   html += line('Dividendes des entreprises publiques', a.dividends || 0);
   html += line(`Impôt sur les sociétés (${fmt(state.corporateTaxRate * 100)} %)`, a.corporateTax || 0);
-  if (a.stateSales) html += line('Loyers des maisons de commerce', a.stateSales);
+  if (a.stateSales) html += line('Loyers des maisons de commerce, écoles payées par les districts', a.stateSales);
   if (a.cartage) html += line('Charroi facturé aux entreprises', a.cartage);
   html += line('Dotation de la commission', a.endowment);
   html += row('<b>Total / mois</b>', `<b>${fmt(rec * m)}</b>`) + '</table>' + note('Montants par mois, d’après la semaine écoulée (dividendes et impôt sur les sociétés lissés sur le mois).');

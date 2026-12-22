@@ -367,7 +367,7 @@ function cellElements(c) {
   if (!whs.length && d && Object.values(d.stock).some(q => q >= 0.5)) els.push({ icon: '▤', color: '#8a7a5a', name: d.name, info: Object.entries(d.stock).filter(([g, q]) => q >= 0.5 && !GOODS[g].well).map(([g, q]) => cargo(g, q)).slice(0, 3).join(', ') });
   for (const o of state.offices.filter(atC).filter(x => !OFFICE_TYPES[x.type].noSite)) {
     const t = OFFICE_TYPES[o.type];
-    els.push({ icon: t.short, color: '#3b4a6b', name: t.name, info: `${bureauName(t.ministry)} · ${fmt(t.opexMonth)} par mois`, action: 'open-bureau', attrs: `data-id="${t.ministry}"` });
+    els.push({ icon: t.short, color: '#3b4a6b', name: t.name, info: `${bureauName(t.ministry)} · ${fmt(officeOpex(o))} par mois`, action: 'open-bureau', attrs: `data-id="${t.ministry}"` });
   }
   for (const f of facilitiesAt(c)) {
     const def = FACILITIES[f.type];

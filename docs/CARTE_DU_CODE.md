@@ -98,6 +98,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_justice.js` | 479 | justice (deux niveaux de tribunal), inspection générale (corruption) et inspection du travail par district : tribunaux et préfet, affaires et délai, crimes, prison, procès contre l'État, litiges, leurs pièces au parapheur (après `sim_affaires.js`) |
 | `sim_refugies.js` | 262 | réfugiés d'Aarin : office des étrangers et guichets, camps, terres, travail au noir, troupeaux, aide de la Commission, pièces du parapheur. |
 | `sim_maisons.js` | 327 | maisons de commerce étrangères : prix, installation et départ, offres et achats à la bourse, commandes chez elles, chargement sur le quai, canal discret, pièces du parapheur. |
+| `sim_ecole.js` | 239 | école : classes par âge, lycée (Q), établissement spécialisé (T), études à l'étranger (D), liste des T et des D, pièces du parapheur. |
 | `sim_council.js` | 498 | conseil local : sièges, opinions, lois, ordonnances et décrets, sessions, démarches, promesses, pièces du conseil au parapheur |
 | `sim_cloud.js` | 391 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
 | `sim_plan.js` | 831 | objectifs annuels : objectifs, marche à suivre, programme, ouverture et validation de l'écran d'octobre, budget, bilan et exceptions. |

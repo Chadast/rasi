@@ -137,7 +137,7 @@ function describeInput(t) {
   if (ds.sitesTarget) return ['Économie', `niveau visé pour ${fmtP(ds.sitesTarget.split(',').length)} site(s) de ${ENTERPRISES[ds.type].name} : ${v}`];
   if (ds.sitesStaff) return ['Économie', `${fxS('entDoctrine') === 'mixte' ? 'plancher' : 'effectif N'} de ${fmtP(ds.sitesStaff.split(',').length)} site(s) de ${ENTERPRISES[ds.type].name} : ${v}`];
   if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
-  if (ds.trainingPerMonth) return ['Économie', `départs en formation de Q par mois : ${v}`];
+  if (ds.schoolWanted) return ['Instruction publique', `départs par an vers l’établissement spécialisé : ${v}`];
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];
   if (ds.prospectTeams) return ['Économie', `équipes de prospection : ${v}`];
   if (ds.staff) return ['Économie', `effectif ${ds.q} de ${facilityName(facilityById(Number(ds.staff)))} : ${v}`];

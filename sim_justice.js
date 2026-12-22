@@ -57,7 +57,7 @@ function justiceMonth() {
   let pop = 0, civil = 0, crimes = 0, seen = 0, smallC = 0, smallX = 0;
   for (const c of state.cells) {
     if (!(c.pop > 0)) continue;
-    const n = c.pop / 1000 * K.crimePer1000 * social * (1 - K.crime.policeCut * Math.min(1, c.coverage || 0)) * (1 - fear * c.court * speed);
+    const n = c.pop / 1000 * K.crimePer1000 * social * schoolCalm() * (1 - K.crime.policeCut * Math.min(1, c.coverage || 0)) * (1 - fear * c.court * speed);
     const m = c.pop / 1000 * K.civilPer1000 * c.court * (judgesTour() ? K.tour.cases : 1) * (0.4 + 0.6 * speed), near = c.court > 0 ? Math.min(1, (c.peace || 0) / c.court) : 0; // quand il faut un an, on renonce à se plaindre
     pop += c.pop; crimes += n; seen += n * c.court; civil += m; smallC += m * near * K.peace.civil; smallX += n * c.court * near * K.peace.crime;
   }

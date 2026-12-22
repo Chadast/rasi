@@ -21,7 +21,7 @@ const PF_SORTS = {
   pros: { band: 'Note de prospective', leg: 'prospective', color: '#8f671f' }, diplo: { band: 'Offre d’un pays', leg: 'diplomatie', color: '#5b3d68' }, courant: { band: 'Affaire courante', leg: 'courant', color: '#4a5260' },
   conseil: { band: 'Conseil local', leg: 'conseil', color: '#7a4a2e' }, tutelle: { band: 'Mandat de la tutelle', leg: 'tutelle', color: '#2f7a74' }, justice: { band: 'Affaire de justice', leg: 'justice', color: '#5b3d68' },
 };
-const PF_CODES = { finance: 'Fi', works: 'TP', economy: 'Éc', holdings: 'VÉ', council: 'CL', industry: 'In', mines: 'Mi', agriculture: 'Ag', research: 'Re', commerce: 'Co', transport: 'Tr', interior: 'It', health: 'Sa', defense: 'Dé', foreign: 'RE', justice: 'Ju', governor: 'Ca' };
+const PF_CODES = { finance: 'Fi', works: 'TP', economy: 'Éc', holdings: 'VÉ', council: 'CL', industry: 'In', mines: 'Mi', agriculture: 'Ag', research: 'Re', commerce: 'Co', transport: 'Tr', interior: 'It', health: 'Sa', defense: 'Dé', foreign: 'RE', justice: 'Ju', school: 'IP', governor: 'Ca' };
 const pfSortOf = p => p.sort || { works: 'mensuel', brief: 'mensuel', notes: 'fonct', report: 'fonct', correctif: 'fonct', mandate: 'tutelle', council: 'conseil', offer: 'diplo' }[p.kind] || (['country', 'renewal'].includes(p.genre) ? 'diplo' : p.genre === 'defense' ? 'urgent' : 'courant');
 const pfButton = (action, label, attrs = '', main = false) => button(action, label, `${attrs} class="${main ? 'pf-main' : 'pf-btn'}"`);
 const pfSec = (title, html) => html ? `<section><h5>${title}</h5>${html}</section>` : '';

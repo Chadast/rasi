@@ -132,7 +132,7 @@ function tick() {
     ['foundingWeek', foundingWeek],       //    fondation de l'État : ministères fondés à leur date, cérémonies
     ['openScheduledAdmin', openScheduledAdmin], //   administration prévue par le cahier des charges
     ['updateDistricts', updateDistricts], //    districts : une case de 1 000 habitants prend les cases autour de lui
-    ['trainingWeek', trainingWeek],       //    lot R6 : formations finies (des N deviennent Q), coût de l'année
+    ['techWeek', techWeek],               //    l'école : des Q sortent techniciens, des T rentrent diplômés
     ['defenseWeek', defenseWeek],         //    lot R13a : besoins de la Défense, plafond d'effectifs, recrutement de ses corps
     ['updateLabor', updateLabor],         //    marché du travail : postes de l'administration, actifs libres
     ['localEmployment', localEmployment], //    12 décembre 2026 : l'emploi et le chômage par case

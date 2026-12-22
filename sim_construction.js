@@ -51,14 +51,14 @@ function opexNeed(id) {
   const live = founded(id); // v3 : un ministère non fondé n'a ni personnel ni équipes (il ne paie que ses ouvrages)
   if (o.staff && live) for (const q in o.staff) m += o.staff[q] * WAGES[q] * civilPay();
   if (o.corps) for (const q in state.corps) m += corpsPayroll(q) * corpsWage(q); // payé au chantier : les seuls appelés
-  if (o.offices) m += state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + OFFICE_TYPES[x.type].opexMonth, 0) * fxM('officeOpex') * civilPay(); // loi sur la fonction publique
+  if (o.offices) m += state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).reduce((s, x) => s + officeOpex(x), 0) * fxM('officeOpex') * civilPay(); // loi sur la fonction publique
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * (portQuays(P) - portWild(P)) + QUAY.wildOpex * portWild(P), 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.prospect && founded('economy')) m += (state.prospect ? state.prospect.teams || 0 : 0) * teamWageMonth() * fxM('teamCost'); // équipes de prospection, jamais licenciées (dès que l'Économie, tête de famille, est fondée)
   if (o.defense) m += defenseOpexMonth(); // lot R13a : salaires des quatre corps, entretien des postes et des chaloupes
-  if (o.training) m += trainingMonthCost(); // lot R6 : bourses des stagiaires et formateurs, payés aux ménages
+  if (o.training) m += trainingMonthCost(); // bourses de l'établissement spécialisé, payées aux ménages
   if (o.camps) m += roadUpkeep(roadKm(null)); // lot D : pistes et routes empierrées hors de tout district (dans un district, c'est sa caisse)
   if (o.camps) m += keptCamps().reduce((s, p) => s + maxWorkers(p) * CAMP.upkeepPerPlaceMonth, 0);
   if (o.immigration) m += contractPremiumMonth() + (immigrationOpen() ? Object.entries(IMMIGRATION.officeStaff).reduce((s, [q, n]) => s + n * WAGES[q], 0) : 0);
@@ -179,6 +179,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'forestEdge' && !(c.forest || neighbors4(c).some(n => n.forest))) return 'Il faut une case boisée ou en lisière de forêt.';
   if (tpl.site === 'town' && !townAt(c) && !isCapital(c) && !(state.districts || []).some(d => d.x === c.x && d.y === c.y)) return 'Il faut un bourg officiel, la capitale ou le siège d’un district.';
   if (tpl.effect && ['tribunal', 'peace'].includes(tpl.effect.office)) { const e = courtSiteError(tpl.effect.office, c); if (e) return e; }
+  if (tpl.effect && SCHOOL.level[tpl.effect.office]) { const e = schoolSiteError(tpl.effect.office, c); if (e) return e; }
   if (tpl.effect && tpl.effect.office === 'prison' && !justiceFounded()) return 'Il faut d’abord un tribunal.';
   if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
   if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued', 'planned'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
@@ -759,6 +760,7 @@ function completeProject(p) {
     const o = { type: tpl.effect.office, x: p.x, y: p.y }, dd = TRANSFERRED_OFFICES.includes(o.type) ? districtOf(cellAt(p.x, p.y)) : null;
     state.offices.push(o);
     if (dd) { districtTakeOffice(dd, o); districtStaffRecount(); addLog(`${dd.name} : reçoit de l’État ${districtTakenText([o])} à ${cellName(o)}, chantier de l’État fini sur son territoire.`); } // lot BV4-11
+    if (SCHOOL.level[o.type]) { schoolFill(); updateLabor(); } // ses premières classes ouvrent
     computeCoverage();
   }
   if (tpl && tpl.effect && tpl.effect.market) { const m = ensureMarket(cellAt(p.x, p.y)); m.shops += tpl.effect.market.shops || 0; m.depots += tpl.effect.market.depots || 0; addLog(`${marketName(m)} agrandi : ${fmt(m.shops)} boutiques et ${fmt(m.depots)} dépôts.`); }

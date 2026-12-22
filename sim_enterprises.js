@@ -182,7 +182,7 @@ function payDividends() {
   housesMonth();         // maisons de commerce : bénéfices renvoyés, relations, départs
   refugeesMonth();       // réfugiés : enregistrement, sorties des camps, bêtes vendues
   inspectMonth();        // inspection générale : corruption, loi sur le travail
-  trainingMonth();       // lot R6 : des N commencent une formation de Q s'il y a des postes Q vacants
+  schoolMonth();         // l'école : entrées, classes ouvertes, départs vers l'établissement spécialisé
   state.lastHousingMonth = state.housingMonth || null; state.housingMonth = null;
   checkContractsMonth(); // livraisons du mois écoulé, contrats à terme
   supplierSuppliesMonth(); // fourniture régulière du mois qui vient (contrats d'achat)

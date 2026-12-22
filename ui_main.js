@@ -264,8 +264,8 @@ function setupUi() {
       render();
       return;
     }
-    if (e.target.dataset.trainingPerMonth) {
-      trainingState().perMonth = clamp(Math.floor(Number(e.target.value) || 0), 0, TRAINING.maxPerMonth);
+    if (e.target.dataset.schoolWanted) {
+      schoolState().wanted = clamp(Math.floor(Number(e.target.value) || 0), 0, SCHOOL.size);
       e.target.blur();
       render();
       return;

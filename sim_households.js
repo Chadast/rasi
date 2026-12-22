@@ -67,7 +67,7 @@ function groupIncomes(P = null) {
     const independent = totI > 0 ? P.indep * a.indep / totI : k === 'founders' ? P.indep : 0;
     const profits = k === 'founders' ? P.profits + held : 0;
     const taxable = wages * (k === 'migrants' ? 1 - black : 1) + profits, income = wages + independent + profits;
-    const direct = (fxA('capitation') * a.actives + fxA('landTax') * a.indep * indepHa() + fxA('landTaxPlace') * placesAll * a.pop / popAll) / WEEKS_PER_MONTH * share + justiceFinesWeek() * a.pop / popAll; // et les amendes des tribunaux
+    const direct = (fxA('capitation') * a.actives + fxA('landTax') * a.indep * indepHa() + fxA('landTaxPlace') * placesAll * a.pop / popAll) / WEEKS_PER_MONTH * share + (justiceFinesWeek() + schoolFeesWeek()) * a.pop / popAll; // et les amendes des tribunaux, l'école payée par les familles
     const tax = Math.min(income, taxable * rate + direct); // jamais plus que le revenu
     const dtax = Math.min(Math.max(0, income - tax), taxable * dRate * cover); // lot A1 : l'impôt du district, sur la part de la population qui vit dans un district
     out[k] = { ...a, wages, profits, independent, income, taxable, direct, tax, dtax };
