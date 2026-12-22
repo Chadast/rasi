@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/12/2026 · Deux niveaux de justice : un tribunal par district et des justices de paix dans les villages ; l’inspection du travail a maintenant un bureau par district et visite tous les employeurs ; une pièce peut proposer de changer la loi.
 - 22/12/2026 · L’inspection générale ouvre à la préfecture : elle trouve la corruption qui ralentit les ministères quand le pays grandit, et fait tenir la loi sur le travail ; deux lois de plus au Conseil, la fonction publique et le travail.
 - 22/12/2026 · La justice arrive : un tribunal à bâtir, qui fonde son ministère, deux lois de plus au Conseil, des procès contre l’État à plaider au parapheur, des crimes qui suivent la faim et le chômage, et une prison.
 - 22/12/2026 · En septembre, chaque ministère remet son rapport (prévu, fait, et ce que donnera l’année si rien ne change), avec un correctif en janvier ; une offre d’un pays se négocie directement dans sa pièce ; le bouton « Pièce suivante » se voit.

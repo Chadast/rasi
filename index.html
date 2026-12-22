@@ -314,8 +314,9 @@
   .co-subject .av { display: inline-block; } #bureau .laws .co-subject { padding: 5px 11px; margin-bottom: 4px; } .laws .co-subject b { font-size: 15px; margin: 0 0 1px; } .laws .co-subject small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .co-advice { background: var(--paper); border: 1px solid var(--folder-edge); padding: 11px 12px; font-size: 14.5px; line-height: 1.35; }
   .co-law { background: #f9f5ea; border: 1px solid var(--folder-edge); padding: 14px 18px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; overflow-y: auto; min-width: 0; }
+  .co-law:has(section:nth-of-type(3)) { padding: 9px 18px; gap: 6px; } .co-law:has(section:nth-of-type(3)) section { padding-top: 5px; } #bureau .co-law:has(section:nth-of-type(3)) .co-opt { padding: 4px 9px; font-size: 13px; line-height: 1.18; } .co-law:has(section:nth-of-type(3)) .co-opt b { font-size: 14px; margin-bottom: 0; } .co-law:has(section:nth-of-type(3)) .co-opt small { padding-top: 1px; } .co-law:has(section:nth-of-type(3)) .co-lawfoot { padding-top: 6px; gap: 6px 12px; }
   .co-law.co-idle { justify-content: center; text-align: center; }
-  .co-law small { color: var(--muted); } .co-law section { border-top: 1px solid var(--folder-edge); padding-top: 9px; flex: 1 1 auto; max-height: 230px; display: flex; flex-direction: column; } .co-law section .co-opts { flex: 1; } .co-law .co-lawfoot { margin-top: auto; }
+  .co-law small { color: var(--muted); } .co-law section { border-top: 1px solid var(--folder-edge); padding-top: 9px; flex: 1 1 auto; max-height: 230px; display: flex; flex-direction: column; } .co-law section:only-of-type { max-height: none; flex: 0 1 auto; } .co-law section .co-opts { flex: 1; } .co-law .co-lawfoot { margin-top: auto; }
   .co-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .co-opts.n2 { grid-template-columns: repeat(2, 1fr); } .co-opts.n4 { grid-template-columns: repeat(4, 1fr); }
   #bureau .co-opt { display: flex; flex-direction: column; text-align: left; border: 1px solid var(--folder-edge); background: var(--paper); padding: 8px 10px; font-size: 14px; line-height: 1.25; }
   .co-opt b { font-size: 15px; margin-bottom: 2px; } .co-opt small { margin-top: auto; padding-top: 4px; }
@@ -792,7 +793,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261385';
+    const VERSION = '20261386';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

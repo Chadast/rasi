@@ -4,8 +4,10 @@
 // Sans tribunal, le préfet juge ce qu'il peut : un petit pays n'en souffre pas, un pays qui grandit, si.
 
 const justiceState = () => state.justice || (state.justice = { pending: 0, pendingCrime: 0, judged: 0, delay: 0, share: 1, score: JUSTICE.trust.gouverneur, crime: 0, crimes: 0, convicts: 0, held: 0, crowd: 0, fines: 0, grief: 0, first: true,
-  trials: [], verdict: null, litige: null, sued: {}, won: 0, lost: 0, no: 1, nextTrial: 0, nextLitige: state.day + 240, scandal: null, hist: [] });
+  quick: 0, peace: 0, trials: [], verdict: null, litige: null, sued: {}, won: 0, lost: 0, no: 1, nextTrial: 0, nextLitige: state.day + 240, scandal: null, hist: [] });
 const courts = () => state.offices.filter(o => o.type === 'tribunal');
+const peaces = () => state.offices.filter(o => o.type === 'peace');
+const districtSeat = c => (state.districts || []).some(d => d.x === c.x && d.y === c.y);
 const prisons = () => state.offices.filter(o => o.type === 'prison');
 const justiceOpt = k => chosenOption('justice', k);
 const justiceFounded = () => courts().length > 0 && !!((state.foundings || {}).justice || {}).done;
@@ -14,18 +16,35 @@ const judgesTour = () => justiceFounded() && justiceOpt('acces') === 'itinerants
 const justiceScandal = () => { const s = justiceState().scandal; return s != null && state.day - s < JUSTICE.scandalDays; };
 const justiceTrust = () => Math.max(0.3, JUSTICE.trust[judgeBy()] - (justiceScandal() ? JUSTICE.scandal : 0));
 const delaySpeed = d => clamp(1 - (d - JUSTICE.fairMonths) / (JUSTICE.lostMonths - JUSTICE.fairMonths), 0, 1);
+// La marche d'un service de la Justice : son budget, le ministre, la corruption, et ses seuls postes (il manque un diplômé au tribunal, la justice de paix tourne quand même)
+const justiceWork = qs => funded('justice') * Math.min(1, Math.min(...qs.map(q => ((state.labor || {}).fill || {})[q] ?? 1)) * hqFactor('justice') * examFactor()) * graftKeep('justice');
+// Pourquoi un tribunal ou une justice de paix ne se bâtit pas ici (texte), ou ''
+function courtSiteError(type, c) {
+  const law = justiceFounded() ? justiceOpt('acces') : null;
+  if (type === 'tribunal') return isCapital(c) ? '' : !law ? 'Le premier tribunal se bâtit à la capitale.' : law === 'capitale' ? 'La loi sur la justice n’ouvre de tribunal qu’à la capitale (Conseil › Lois).' : districtSeat(c) ? '' : 'Un tribunal de district se bâtit à la capitale d’un district.';
+  if (!law) return 'Il faut d’abord un tribunal.';
+  if (law !== 'paix') return 'La loi sur la justice ne prévoit pas de justice de paix (Conseil › Lois).';
+  if ((c.pop || 0) < JUSTICE.peace.minPop) return `Il faut une case habitée (${fmtP(JUSTICE.peace.minPop)} habitants au moins).`;
+  if (peaces().some(o => o.x === c.x && o.y === c.y)) return 'Il y a déjà une justice de paix sur cette case.';
+  if (courts().some(o => o.x === c.x && o.y === c.y)) return 'Le tribunal de district juge déjà ici.';
+  const d = districtOf(c);
+  return d && !courts().some(o => districtOf(cellAt(o.x, o.y)) === d) ? `Il faut d’abord un tribunal dans ${districtLabel(d)}.` : ''; // hors de tout district, elle dépend du tribunal le plus proche
+}
+const districtLabel = d => /^district/i.test(d.name || '') ? `le ${d.name.charAt(0).toLowerCase()}${d.name.slice(1)}` : `le district ${/^[AEIOUÉÈ]/.test(d.name || '') ? 'd’' : 'de '}${d.name || 'cette case'}`;
 // Affaires jugées par mois : l'équipe en place, le budget et le ministre
+const peaceCapacity = () => peaces().length * JUSTICE.peace.cases * justiceWork(['T', 'N']);
 function courtCapacity() {
   const n = courts().length;
-  return n ? n * JUSTICE.casesMonth * (judgesTour() ? JUSTICE.tour.capacity : 1) * funded('justice') * staffed('justice') : JUSTICE.prefectMonth * funded('interior') * staffed('interior');
+  return n ? n * JUSTICE.casesMonth * (judgesTour() ? JUSTICE.tour.capacity : 1) * justiceWork(['D', 'Q', 'N']) : JUSTICE.prefectMonth * funded('interior') * staffed('interior');
 }
 // Où l'on juge (c.court, de 0 à 1) : la distance au tribunal, ou à la préfecture tant qu'il n'y en a pas ; calculé avec la couverture (computeCoverage)
 function justiceCover() {
-  const T = courts(), P = OFFICE_TYPES.prefecture, from = T.length ? T : state.offices.filter(o => o.type === 'prefecture'), tour = judgesTour();
+  const T = courts(), P = OFFICE_TYPES.prefecture, near = peaces(), Z = JUSTICE.peace, from = T.length ? T : state.offices.filter(o => o.type === 'prefecture'), tour = judgesTour();
   for (const c of state.cells) {
     let v = 0;
     if (isLandCell(c)) for (const o of from) v = Math.max(v, T.length ? officeReach(JUSTICE.fullKm, JUSTICE.zeroKm, o, c, ROAD.coverageKm) : officeReach(P.fullKm, P.zeroKm, o, c, ROAD.coverageKm));
-    c.court = tour && isLandCell(c) ? Math.max(v, JUSTICE.tour.reach) : v;
+    c.peace = 0; if (isLandCell(c)) for (const o of near) c.peace = Math.max(c.peace, officeReach(Z.fullKm, Z.zeroKm, o, c, ROAD.coverageKm));
+    c.court = Math.max(tour && isLandCell(c) ? Math.max(v, JUSTICE.tour.reach) : v, c.peace);
   }
 }
 // Chaque mois : les affaires portées, jugées, en attente ; les crimes ; les cellules et la prison
@@ -34,20 +53,26 @@ function justiceMonth() {
   justiceCover();
   const pre = h && h.housing && h.housing.precarious ? Object.values(h.housing.precarious).reduce((t, v) => t + v, 0) / Math.max(1, totalPopulation()) : 0;
   const social = 1 + K.crime.unemployment * unemploymentRate() + K.crime.hunger * (1 - (h ? h.coverage : 1)) + K.crime.precarious * Math.min(1, pre);
-  const speed = delaySpeed(J.delay), fear = K.deter[peine] * (peine === 'prison' && (!prison || J.full) ? 0.5 : 1) * (J.delay > limit ? 0.7 : 1);
-  let pop = 0, civil = 0, crimes = 0, seen = 0;
+  const quick = J.quick || 0, speed = quick + (1 - quick) * delaySpeed(J.delay), fear = K.deter[peine] * (peine === 'prison' && (!prison || J.full) ? 0.5 : 1) * (J.delay > limit ? 0.7 : 1);
+  let pop = 0, civil = 0, crimes = 0, seen = 0, smallC = 0, smallX = 0;
   for (const c of state.cells) {
     if (!(c.pop > 0)) continue;
     const n = c.pop / 1000 * K.crimePer1000 * social * (1 - K.crime.policeCut * Math.min(1, c.coverage || 0)) * (1 - fear * c.court * speed);
-    pop += c.pop; crimes += n; seen += n * c.court; civil += c.pop / 1000 * K.civilPer1000 * c.court * (judgesTour() ? K.tour.cases : 1) * (0.4 + 0.6 * speed); // quand il faut un an, on renonce à se plaindre
+    const m = c.pop / 1000 * K.civilPer1000 * c.court * (judgesTour() ? K.tour.cases : 1) * (0.4 + 0.6 * speed), near = c.court > 0 ? Math.min(1, (c.peace || 0) / c.court) : 0; // quand il faut un an, on renonce à se plaindre
+    pop += c.pop; crimes += n; seen += n * c.court; civil += m; smallC += m * near * K.peace.civil; smallX += n * c.court * near * K.peace.crime;
   }
   J.pending += civil + seen; J.pendingCrime += seen;
-  const cap = courtCapacity(), judged = Math.min(J.pending, cap), crimeJudged = J.pending > 0 ? judged * J.pendingCrime / J.pending : 0;
-  J.pending -= judged; J.pendingCrime = Math.max(0, J.pendingCrime - crimeJudged);
+  // La justice de paix d'abord : les petites affaires de son voisinage, puis celles qui attendent au tribunal
+  const small = smallC + smallX, capP = peaceCapacity(), all = civil + seen, here = all > 0 ? small / all : 0, fast = Math.min(small, capP), spare = Math.min(capP - fast, Math.max(0, J.pending - all) * here);
+  const peaceX = (small > 0 ? fast * smallX / small : 0) + (J.pending > all ? spare * Math.max(0, J.pendingCrime - seen) / (J.pending - all) : 0);
+  J.pending -= fast + spare; J.pendingCrime = Math.max(0, J.pendingCrime - peaceX);
+  const cap = courtCapacity(), judged = Math.min(J.pending, cap), crimeJudged = (J.pending > 0 ? judged * J.pendingCrime / J.pending : 0) + peaceX;
+  J.pending -= judged; J.pendingCrime = Math.max(0, J.pendingCrime - crimeJudged + peaceX);
+  J.peace = fast + spare; J.quick = all > 0 ? fast / all : 0; // part des affaires jugées tout de suite, au village
   if (cap > 0.01 && J.pending > cap * K.maxMonths) { J.pendingCrime *= cap * K.maxMonths / J.pending; J.pending = cap * K.maxMonths; } // au-delà de deux ans d'attente, on n'y va plus
   J.delay = cap > 0.01 ? J.pending / cap : J.pending > 0.5 ? K.maxMonths : 0;
   J.judged = judged; J.brought = civil + seen; J.crimes = crimes; J.crime = pop > 0 ? crimes / pop * 1000 : 0;
-  const q = delaySpeed(J.delay);
+  const q = J.quick + (1 - J.quick) * delaySpeed(J.delay);
   J.share = pop > 0 ? state.cells.reduce((t, c) => t + (c.pop > 0 ? c.pop * c.court : 0), 0) / pop * q : 1;
   J.score = J.share * justiceTrust();
   // Ceux qu'on garde avant jugement, puis les condamnés
@@ -153,7 +178,13 @@ const JUSTICE_LITIGES = [
 // ---------- Les pièces du parapheur ----------
 AFF_BYE.justice = ['La salle est pleine chaque matin. On attend de voir ce que vaut la parole de l’État.', 'Quoi que vous décidiez, cela se saura avant ce soir.', 'Je vous donne les faits, pas mon avis.', 'Le dossier est mince. Les gens, eux, attendent.', 'Un mot de vous suffit.'];
 PARA_SUBJECTS.justice = 'Justice';
-const courtTowns = () => state.cells.filter(urbanCell).sort((a, b) => (b.pop || 0) * (1 - (b.court || 0)) - (a.pop || 0) * (1 - (a.court || 0)) || (b.pop || 0) - (a.pop || 0));
+// Changer une loi depuis une pièce : par ordonnance, ou en la portant à la prochaine session du conseil
+function lawLever(law, changes, label, text, on = true) {
+  const way = lawWay(law), C = councilState();
+  if (councilBlocked(law, changes) || way === 'session' && (C.next.stage === 'programme' || C.next.items.some(i => i.law === law))) return null;
+  return { id: 'law:' + law, label, when: way === 'session' ? `À la session d’${C.next.label}` : 'Tout de suite, par ordonnance', on, text: `${text}${way === 'session' && C.next.items.some(i => i.from === 'gov') ? ' Ce texte remplacera celui que vous aviez déposé.' : ''}`, run: () => way === 'session' ? councilPropose(law, changes) : councilOrder(law, changes) };
+}
+const courtTowns = () => state.cells.filter(c => urbanCell(c) || districtSeat(c)).sort((a, b) => (b.pop || 0) * (1 - (b.court || 0)) - (a.pop || 0) * (1 - (a.court || 0)) || (b.pop || 0) - (a.pop || 0));
 // Les diplômés libres, et comment en faire venir : sans eux, un tribunal ralentit toute l'administration
 const freeGrads = () => Math.max(0, Math.floor(laborPool('D') - ((state.labor && state.labor.total.D) || 0) + 1e-6));
 const gradsText = n => { const f = freeGrads(); return f >= n ? `Il y faudra ${fmtP(n)} diplômé${n > 1 ? 's' : ''} (D) ; le pays en a ${fmtP(f)} sans poste.` : `Attention : il y faudra ${fmtP(n)} diplômé${n > 1 ? 's' : ''} (D), et le pays en a ${f ? `seulement ${fmtP(f)}` : 'zéro'} sans poste. Sans eux, toute l’administration ralentit.`; };
@@ -167,23 +198,26 @@ Object.assign(AFFAIRS, {
     subject: 'justice', ministry: () => justiceFounded() ? 'justice' : 'interior', sort: a => a.v >= JUSTICE.lostMonths ? 'urgent' : 'pros',
     check() {
       const J = justiceState(); if (officeAhead('tribunal')) return [];
-      const late = J.delay > JUSTICE.fairMonths * 2, due = !courts().length && gameDate().getUTCFullYear() >= 1870;
-      return late || due ? [{ prio: 58, v: Math.round(J.delay), d: { d: fmtP(J.delay), p: fmtP(J.pending), s: fmtP(J.share * 100) } }] : [];
+      const late = J.delay > JUSTICE.fairMonths * 2, due = !courts().length && gameDate().getUTCFullYear() >= 1870, far = Math.round(state.cells.reduce((t, c) => t + (c.pop || 0) * (1 - (c.court || 0)), 0)), away = courts().length > 0 && far >= 400 && far > totalPopulation() * 0.2;
+      if (officeAhead('peace')) return [];
+      return late || due || away ? [{ prio: 58, v: Math.round(J.delay), d: { d: fmtP(J.delay), p: fmtP(J.pending), f: fmtP(far), far: !late && away } }] : [];
     },
-    title: a => courts().length ? 'Les affaires s’empilent' : 'Il faut un tribunal',
-    openOf: (a, i) => (a.v < 2 ? ['nous n’avons toujours pas de tribunal, et la commission en attend un pour 1872.', 'le préfet juge encore entre deux tournées. La commission veut des juges avant la fin de 1872.', 'un pays qui a des lois et pas de tribunal n’a que du papier. La commission nous attend en 1872.'] : AFFAIRS.court.open)[i % 3],
+    title: a => !courts().length ? 'Il faut un tribunal' : a.d.far ? 'Trop loin du juge' : 'Les affaires s’empilent',
+    openOf: (a, i) => (a.d.far ? ['environ {f} personnes vivent trop loin d’un juge pour en voir un.', 'dans les hameaux, on règle les querelles à coups de bâton. {f} personnes n’ont pas de juge à portée.', 'la loi s’arrête là où s’arrête la route du tribunal : {f} personnes sont au-delà.'] : a.v < 2 ? ['nous n’avons toujours pas de tribunal, et la commission en attend un pour 1872.', 'le préfet juge encore entre deux tournées. La commission veut des juges avant la fin de 1872.', 'un pays qui a des lois et pas de tribunal n’a que du papier. La commission nous attend en 1872.'] : AFFAIRS.court.open)[i % 3],
     open: ['une affaire portée aujourd’hui sera jugée dans {d} mois. {p} dossiers attendent.', '{p} dossiers dorment au greffe. Il faut {d} mois pour voir un juge.', 'les gens ne viennent plus se plaindre : à quoi bon, quand il faut {d} mois ?'],
     cause() {
       const C = courts(), need = OFFICE_TYPES.tribunal.staff.D * C.length + MINISTRY_OPEX.justice.staff.D;
       if (!C.length) return 'Sans tribunal, le préfet tranche ce qu’il peut, près de la préfecture. Le pays a grandi, ses journées non.';
-      return (state.labor && state.labor.fill.D < 0.95 ? `Il manque des diplômés : le ministère en demande ${fmtP(need)}, et le pays n’en a pas assez. ` : `${C.length > 1 ? `Nos ${fmtP(C.length)} tribunaux jugent` : 'Notre tribunal juge'} ${fmtP(courtCapacity())} affaires par mois ; il en arrive ${fmtP(justiceState().brought || 0)}. `) + (justiceOpt('acces') === 'capitale' ? 'La loi n’ouvre de tribunal qu’à la capitale : cela se change au Conseil.' : '');
+      return (state.labor && state.labor.fill.D < 0.95 ? `Il manque des diplômés : le ministère en demande ${fmtP(need)}, et le pays n’en a pas assez. ` : `${C.length > 1 ? `Nos ${fmtP(C.length)} tribunaux jugent` : 'Notre tribunal juge'} ${fmtP(courtCapacity())} affaires par mois ; il en arrive ${fmtP(justiceState().brought || 0)}. `) + (justiceOpt('acces') === 'capitale' ? 'La loi n’ouvre de tribunal qu’à la capitale.' : '');
     },
     worse: true,
     after: () => [['Cette année', 'le privé ouvre moins d’entreprises : un contrat ne se défend plus'], ['Ensuite', 'le mécontentement monte dans tous les groupes'], ['Devant la commission', 'des droits écrits, mais pas appliqués']],
     options() {
-      const b = budgetShare('justice') < 0.95 && justiceFounded();
-      return [affBuild('tribunal', 1, { near: courtTowns(), on: true, text: courts().length ? `Environ ${fmtP(JUSTICE.casesMonth)} affaires de plus par mois. ${gradsText(1)}` : `Le premier fonde le ministère de la Justice et ouvre deux lois : la justice, les peines. ${gradsText(2)}` }),
-        freeGrads() < (courts().length ? 1 : 2) && gradsLever(true),
+      const b = budgetShare('justice') < 0.95 && justiceFounded(), far = state.cells.filter(c => (c.pop || 0) >= JUSTICE.peace.minPop).sort((x, y) => y.pop * (1.2 - (y.court || 0)) - x.pop * (1.2 - (x.court || 0))), n = clamp(Math.ceil(Math.max(0, (justiceState().brought || 0) - courtCapacity() - peaceCapacity()) / JUSTICE.peace.cases), 1, 3);
+      return [affBuild('tribunal', 1, { near: courtTowns(), on: !courts().length, text: courts().length ? `Environ ${fmtP(JUSTICE.casesMonth)} affaires de plus par mois. ${gradsText(1)}` : `Le premier fonde le ministère de la Justice et ouvre deux lois : la justice, les peines. ${gradsText(2)}` }),
+        affBuild('peace', n, { near: far, on: true, text: `Les petites affaires jugées sur place, jusqu’à ${fmtP(JUSTICE.peace.zeroKm)} km. Il y faut un technicien (T) par lieu, pas de diplômé.` }),
+        justiceFounded() && justiceOpt('acces') !== 'paix' && lawLever('justice', { 'justice.acces': 'paix' }, 'Permettre des justices de paix', 'La loi ouvre un tribunal par district et, dans les villages, des juges sans diplôme pour les petites affaires.'),
+        freeGrads() < (courts().length ? 1 : 2) && gradsLever(!courts().length),
         b && { id: 'budget', label: 'Budget complet : Justice', when: 'Tout de suite', month: opexNeed('justice') * (1 - budgetShare('justice')), on: true, text: `Financée à ${fmtP(funded('justice') * 100)} % aujourd’hui.`, run: () => { state.budgets.justice = 1; computeCoverage(); return null; } }];
     },
   },
@@ -263,11 +297,11 @@ function migrateJustice() {
 }
 const roadmapYear = r => r.project === 'tribunal' && state.justice && state.justice.dueYear ? state.justice.dueYear - START.year + 1 : r.year;
 
-// ================= Inspection générale : la corruption des ministères et la loi sur le travail =================
-// Un seul corps, à la préfecture. La corruption (state.inspect.graft, de 0 à 0,3) vient avec la taille du pays et la déloyauté d'un ministère ; elle mange
-// son efficacité. Personne ne la voit tant que l'inspection ne passe pas. La loi sur le travail ne vaut que là où l'inspection passe (`applied`).
-const INSPECT_FOCUS = { both: 'moitié-moitié', offices: 'les ministères', work: 'les employeurs' };
-const inspectState = () => state.inspect || (state.inspect = { graft: {}, known: {}, seen: {}, applied: 0, focus: 'both', cases: [], nextCase: 0, no: 1, report: null, recovered: 0 });
+// ================= Les deux inspections : la générale (corruption des ministères), et celle du travail (un bureau par district) =================
+// La générale siège à la préfecture. La corruption (state.inspect.graft, de 0 à 0,3) vient avec la taille du pays et la déloyauté d'un ministère ; elle mange
+// son efficacité. Personne ne la voit tant que l'inspection ne passe pas. La loi sur le travail ne vaut que dans un district
+// qui a son bureau du travail, à hauteur des employeurs qu'il a le temps de visiter (state.inspect.by, par district ; `applied`, la moyenne du pays pondérée par les emplois).
+const inspectState = () => state.inspect || (state.inspect = { graft: {}, known: {}, seen: {}, applied: 0, by: {}, cases: [], nextCase: 0, no: 1, report: null, recovered: 0 });
 const inspectors = () => state.offices.find(o => o.type === 'inspection');
 const civil = k => chosenOption('interior', k) || FOUNDING_CHOICES.interior[k].default, labour = k => chosenOption('economy', k) || FOUNDING_CHOICES.economy[k].default;
 const graftOf = id => (state.inspect && state.inspect.graft[deskOf(id)]) || 0;
@@ -276,24 +310,50 @@ const examFactor = () => civil('recrutement') === 'concours' ? 1 + INSPECT.examG
 const civilPay = () => INSPECT.payCost[civil('paie')] + (civil('recrutement') === 'concours' ? INSPECT.examCost : 0);
 const labourApplied = () => state.inspect ? state.inspect.applied || 0 : 0;
 const minWageRise = () => state && state.foundings && labour('contrat') === 'minimum' ? INSPECT.minWage * labourApplied() : 0;
-const dayLoss = () => INSPECT.slow[labour('duree')] * labourApplied();
+const labourBy = d => (d && state.inspect && (state.inspect.by || {})[d.id]) || 0, labourAt = o => labourBy(districtOf(cellAt(o.x, o.y)));
+const dayLoss = f => { const s = INSPECT.slow[labour('duree')]; return s ? s * labourAt(f) : 0; };
+const labourLaw = () => labour('contrat') !== 'libre' || labour('duree') !== 'aucune';
 const inspectGrief = () => (civil('paie') === 'basse' ? 2 : 0) - labourApplied() * ((INSPECT.relief[labour('contrat')] || 0) + (INSPECT.relief[labour('duree')] || 0));
 const inspectedMinistries = () => Object.keys(MINISTRY_OPEX).filter(id => founded(id) && opexNeed(id) > 0);
-const inspectVisits = () => inspectors() ? INSPECT.visits * funded('justice') * staffed('justice') : 0;
-const inspectSites = () => state.facilities.filter(f => !f.ruin).length;
+const inspectVisits = () => inspectors() ? INSPECT.visits * justiceWork(['D', 'T']) : 0;
+// Le bureau du travail d'un district, et tous ceux qui y emploient quelqu'un
+const labourOffice = d => state.offices.find(o => o.type === 'labour' && o.dist === d.id);
+const labourVisits = d => labourOffice(d) ? INSPECT.labour.visits * justiceWork(['T', 'Q']) : 0;
+function employersOf(d) {
+  const inside = o => !!o && districtOf(cellAt(o.x, o.y)) === d, n = { sites: 0, chantiers: 0, ateliers: 0, commerçants: 0, transports: 0 };
+  for (const f of state.facilities) if (!f.ruin && inside(f)) n.sites++;
+  for (const p of state.projects) if (p.status === 'active' && p.type !== 'road' && inside(p)) n.chantiers++;
+  for (const a of state.ateliers || []) if (inside(depotById(a.depotId))) n.ateliers++;
+  for (const x of state.merchants || []) if (inside((state.markets || {})[x.market])) n.commerçants++;
+  for (const P of allPorts()) if (inside(depotById(P.depotId))) n.transports++;
+  for (const k of state.cartParks || []) if (inside(depotById(k.depotId))) n.transports++;
+  return { n, all: Object.values(n).reduce((t, v) => t + v, 0), need: (n.sites + n.chantiers + n.ateliers + n.transports) * INSPECT.labour.year + n.commerçants * INSPECT.labour.merchant };
+}
+function labourToggle(id, open) {
+  const d = districtById(Number(id)) || districtById(id);
+  if (!d) return 'Ce district n’existe plus.';
+  if (!open) { state.offices = state.offices.filter(o => !(o.type === 'labour' && o.dist === d.id)); }
+  else {
+    if (!justiceFounded()) return 'Il faut d’abord un ministère de la Justice, donc un tribunal.';
+    if (labourOffice(d)) return 'Ce district a déjà son inspection du travail.';
+    state.offices.push({ type: 'labour', dist: d.id, x: d.x, y: d.y });
+  }
+  updateLabor(); computeCoverage();
+  addLog(`Justice : l’inspection du travail ${open ? 'ouvre' : 'ferme'} dans ${districtLabel(d)}.`);
+  return null;
+}
 function inspectOffice(open) {
-  if (!open) { state.offices = state.offices.filter(o => o.type !== 'inspection'); inspectState().applied = 0; }
+  if (!open) { state.offices = state.offices.filter(o => o.type !== 'inspection'); }
   else {
     if (!justiceFounded()) return 'Il faut d’abord un ministère de la Justice, donc un tribunal.';
     if (inspectors()) return 'L’inspection générale existe déjà.';
     const at = state.offices.find(o => o.type === 'prefecture') || homeCell();
     state.offices.push({ type: 'inspection', x: at.x, y: at.y });
   }
-  updateLabor(); applyWages(); computeCoverage();
+  updateLabor(); computeCoverage();
   addLog(open ? 'Justice : l’inspection générale ouvre à la préfecture.' : 'Justice : l’inspection générale ferme.');
   return null;
 }
-function inspectFocus(f) { if (!INSPECT_FOCUS[f]) return 'Consigne inconnue.'; inspectState().focus = f; return null; }
 // Un ministre ferme les yeux plus ou moins : tiré de son nom, il change avec lui (0,6 à 1,5)
 const ministerLax = id => { const L = ministerOf(id), n = L ? [...L.name].reduce((t, c) => (t * 31 + c.charCodeAt(0)) % 1e6, 7) : 0; return L ? 0.6 + 0.9 * makeRng(n)() : 1; };
 function graftTarget(id) {
@@ -302,10 +362,10 @@ function graftTarget(id) {
   return Math.min(G.max, base * loyal * ministerLax(id) * (state.day - (I.seen[id] ?? -1e9) < INSPECT.fresh ? INSPECT.deter : 1));
 }
 function inspectMonth() {
-  const I = inspectState(), ids = inspectedMinistries(), v = inspectVisits(), look = civil('controle') !== 'aucun', share = !look ? 0 : { both: 0.5, offices: 1, work: 0 }[I.focus];
+  const I = inspectState(), ids = inspectedMinistries(), v = civil('controle') !== 'aucun' ? inspectVisits() : 0;
   for (const id of ids) { const g = I.graft[id] || 0, t = graftTarget(id); I.graft[id] = t > g ? Math.min(t, g + INSPECT.graft.step) : Math.max(t, g - INSPECT.graft.step / 2); }
   // Les ministères : celui qu'on n'a pas vu depuis le plus longtemps d'abord
-  let n = I.left = (I.left || 0) + v * share;
+  let n = I.left = (I.left || 0) + v;
   for (const id of ids.filter(id => state.day - (I.seen[id] ?? -1e9) >= INSPECT.revisit).sort((a, b) => (I.seen[a] ?? -1) - (I.seen[b] ?? -1))) {
     if (n < 1) break;
     n--; I.seen[id] = state.day; I.known[id] = { day: state.day, v: I.graft[id] };
@@ -315,15 +375,24 @@ function inspectMonth() {
   }
   I.left = Math.min(n, 2);
   I.cases = I.cases.filter(c => state.day - c.day < 180);
-  // Les employeurs
-  const need = inspectSites() * INSPECT.siteYear / 12, target = need > 0 ? Math.min(1, v * (1 - share) / need) : 0;
-  I.applied = target > I.applied ? Math.min(target, I.applied + 0.1) : Math.max(target, I.applied - 0.1);
+  // Les employeurs, district par district
+  const D = state.districts || []; I.by = I.by || {};
+  state.offices = state.offices.filter(o => o.type !== 'labour' || D.some(d => d.id === o.dist)); // un district disparu ferme son bureau
+  for (const k in I.by) if (!D.some(d => String(d.id) === k)) delete I.by[k];
+  let held = 0; const jobs = state.cells.reduce((t, c) => t + (c.jobs || 0), 0);
+  for (const d of D) {
+    const need = employersOf(d).need / 12, goal = labourOffice(d) ? need > 0 ? Math.min(1, labourVisits(d) / need) : 1 : 0, now = I.by[d.id] || 0;
+    I.by[d.id] = goal > now ? Math.min(goal, now + 0.1) : Math.max(goal, now - 0.1);
+    held += I.by[d.id] * districtCells(d).reduce((t, c) => t + (c.jobs || 0), 0);
+  }
+  I.applied = jobs > 0 ? Math.min(1, held / jobs) : 0;
   applyWages();
   // Contrat écrit : un mois de salaire à chaque ouvrier renvoyé par une société
-  const due = labour('contrat') !== 'libre' ? I.applied : 0; let paid = 0;
+  const owed = labour('contrat') !== 'libre'; let paid = 0;
   for (const x of state.firms || []) {
     const f = !x.closed && x.facilityId ? facilityById(x.facilityId) : null, now = f && !f.ruin ? (f.wanted.N || 0) + (f.wanted.Q || 0) : 0, off = Math.max(0, (x.crewSeen || 0) - now);
     x.crewSeen = now;
+    const due = owed && f && off > 0 ? labourAt(f) : 0;
     if (off > 0 && due > 0 && x.cash > 0) { const c = Math.min(x.cash, off * WAGES.N * due); x.cash -= c; toHH('profits', c, 'compensation'); paid += c; }
   }
   I.severance = paid;
@@ -348,15 +417,26 @@ Object.assign(AFFAIRS, {
     subject: 'justice', ministry: 'justice', sort: () => 'pros',
     check() {
       if (!justiceFounded()) return [];
-      const ids = inspectedMinistries(), g = ids.reduce((t, id) => t + graftOf(id), 0) / Math.max(1, ids.length), law = labour('contrat') !== 'libre' || labour('duree') !== 'aucune';
-      return !inspectors() && (g > 0.03 || law) || inspectors() && civil('controle') === 'aucun' && g > 0.05 ? [{ prio: 53, v: Math.round(g * 100), d: {} }] : [];
+      const ids = inspectedMinistries(), g = ids.reduce((t, id) => t + graftOf(id), 0) / Math.max(1, ids.length);
+      return g > 0.03 && (!inspectors() || civil('controle') === 'aucun') ? [{ prio: 53, v: Math.round(g * 100), d: {} }] : [];
     },
     title: () => inspectors() ? 'Personne ne contrôle les ministères' : 'Il nous faut des inspecteurs',
-    openOf: (a, i) => inspectors() ? 'nos inspecteurs n’ont pas le droit d’entrer dans les ministères.' : a.v < 3 ? 'nous avons une loi sur le travail, et personne pour aller voir si on la respecte.' : AFFAIRS.rumour.open[i % 3],
+    openOf: (a, i) => inspectors() ? 'nos inspecteurs n’ont pas le droit d’entrer dans les ministères.' : AFFAIRS.rumour.open[i % 3],
     open: ['on raconte au marché qu’un papier de l’État a deux prix : celui du tarif, et l’autre.', 'des bruits courent sur nos ministères. Je ne peux ni les confirmer, ni les faire taire.', 'l’État travaille moins bien qu’il ne coûte. Je voudrais savoir où cela se perd.'],
-    cause: () => inspectors() ? 'La loi sur la fonction publique ne le prévoit pas : cela se change au Conseil.' : 'Un petit pays se surveille tout seul. Le nôtre ne tient plus dans une rue.',
-    after: () => [['Chaque mois', 'une part du travail des ministères se perd, sans qu’on sache où'], ['Et la loi sur le travail', 'reste un papier']],
-    options: () => [!inspectors() && { id: 'open', label: 'Ouvrir l’inspection générale', when: 'Tout de suite, à la préfecture', month: OFFICE_TYPES.inspection.opexMonth, on: true, text: `Six visites par mois, chez les ministères et les employeurs. ${gradsText(1)} Il faut aussi deux techniciens (T).`, run: () => inspectOffice(true) }, !inspectors() && freeGrads() < 1 && gradsLever(false)],
+    cause: () => inspectors() ? 'La loi sur la fonction publique ne le prévoit pas.' : 'Un petit pays se surveille tout seul. Le nôtre ne tient plus dans une rue.',
+    after: () => [['Chaque mois', 'une part du travail des ministères se perd, sans qu’on sache où'], ['À la longue', 'l’impôt rentre moins, et les chantiers traînent']],
+    options: () => [!inspectors() && { id: 'open', label: 'Ouvrir l’inspection générale', when: 'Tout de suite, à la préfecture', month: OFFICE_TYPES.inspection.opexMonth, on: true, text: `Quatre ministères visités par mois. ${gradsText(1)} Il faut aussi un technicien (T).`, run: () => inspectOffice(true) },
+      civil('controle') === 'aucun' && lawLever('fonction', { 'interior.controle': 'inspection' }, 'La laisser entrer dans les ministères', 'Sans ce changement de la loi sur la fonction publique, elle ne peut rien contrôler.'), !inspectors() && freeGrads() < 1 && gradsLever(false)],
+  },
+  labour: {
+    subject: 'jobs', ministry: 'justice', with: 'economy', sort: () => 'pros',
+    check() { const L = justiceFounded() && labourLaw() ? (state.districts || []).filter(d => !labourOffice(d) && employersOf(d).all >= 3) : []; return L.length ? [{ prio: 51, v: L.length, d: { n: fmtP(L.length), e: fmtP(L.reduce((t, d) => t + employersOf(d).all, 0)) } }] : []; },
+    title: () => 'Une loi sur le travail, et personne pour la faire tenir',
+    open: ['{e} employeurs n’ont jamais vu un inspecteur.', 'la loi sur le travail est affichée partout, et suivie nulle part. {e} employeurs attendent leur première visite.', 'un contremaître m’a demandé si la loi était sérieuse. {e} employeurs se posent la question.'],
+    cause: () => 'Chaque district a besoin de son bureau : un inspecteur ne peut pas être partout.',
+    worse: true,
+    after: () => [['Chaque mois', 'la loi reste un papier dans ces districts'], ['Au Conseil', 'le siège du Travail demandera à quoi elle a servi']],
+    options: () => (state.districts || []).filter(d => !labourOffice(d)).map(d => ({ d, e: employersOf(d) })).filter(x => x.e.all > 0).sort((a, b) => b.e.all - a.e.all).slice(0, 4).map((x, i) => ({ id: 'lab:' + x.d.id, label: `Un bureau dans ${districtLabel(x.d)}`, when: 'Tout de suite', month: OFFICE_TYPES.labour.opexMonth, on: i === 0, text: `${fmtP(x.e.all)} employeurs à visiter. Il y faut un technicien (T) et un ouvrier qualifié (Q).`, run: () => labourToggle(x.d.id, true) })),
   },
   graft: {
     subject: 'justice', ministry: 'justice', sort: () => 'justice',
@@ -379,13 +459,21 @@ Object.assign(AFFAIRS, {
   },
   inspection: {
     subject: 'justice', ministry: 'justice', sort: () => 'justice',
-    check() { const R = inspectState().report; return R && (R.rows.length || labour('contrat') !== 'libre' || labour('duree') !== 'aucune') ? [{ key: 'inspection:' + R.year, prio: 40, v: 0, d: {} }] : []; },
+    check() { const R = inspectState().report; return R && (R.rows.length || labourLaw()) ? [{ key: 'inspection:' + R.year, prio: 40, v: 0, d: {} }] : []; },
     title: () => `L’année de l’inspection générale${inspectState().report ? ', ' + inspectState().report.year : ''}`,
     openOf: () => { const R = inspectState().report, W = R ? R.rows.slice().sort((a, b) => b[1] - a[1]) : [], w = W[0]; return !w ? 'nous n’avons visité aucun ministère cette année.' : w[1] < 0.02 ? `nous avons visité ${fmtP(W.length)} ministère${W.length > 1 ? 's' : ''}. Rien de sérieux nulle part.` : `nous avons visité ${fmtP(W.length)} ministère${W.length > 1 ? 's' : ''}. Le plus atteint : ${bureauName(w[0])}, où ${fmtP(w[1] * 100)} % du travail se perdait à notre passage.`; },
     open: ['', '', ''],
-    cause: () => { const R = inspectState().report; return R ? `Chez les employeurs, la loi sur le travail est tenue dans ${fmtP(R.applied * 100)} % des cas.${R.applied < 0.5 && (labour('contrat') !== 'libre' || labour('duree') !== 'aucune') ? ' Nous ne sommes pas assez nombreux pour aller partout.' : ''}` : ''; },
-    none: 'Un compte rendu : rien à décider. La consigne de l’inspection se règle au ministère de la Justice.',
+    cause: () => { const R = inspectState().report; return !R || !labourLaw() ? '' : `La loi sur le travail couvre ${fmtP(R.applied * 100)} % des emplois du pays.${R.applied < 0.5 ? ' Des districts entiers n’ont pas d’inspection du travail, ou pas assez de monde.' : ''}`; },
+    none: 'Un compte rendu : rien à décider.',
     after: () => [], options: () => [],
   },
 });
+// Partie antérieure (SAVE_VERSION 82) : l'inspection se sépare ; un pays qui en avait une garde la loi sur le travail tenue à la capitale
+function migrateTwoCourts() {
+  const I = inspectState(), d = (state.districts || [])[0];
+  I.by = {}; delete I.focus;
+  if (inspectors() && I.applied > 0 && d) { state.offices.push({ type: 'labour', dist: d.id, x: d.x, y: d.y }); I.by[d.id] = I.applied; }
+  computeCoverage();
+  addLog('Justice : la loi peut maintenant ouvrir des justices de paix dans les villages, et chaque district peut avoir son inspection du travail. L’inspection générale garde les ministères.');
+}
 function migrateInspection() { state.inspect = null; inspectState(); addLog('Justice : une inspection générale pourra ouvrir à la préfecture, une fois le tribunal bâti. Deux lois de plus au Conseil : la fonction publique et le travail.'); }

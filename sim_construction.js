@@ -178,7 +178,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'clay' && c.found !== 'clay') return 'Il faut un gisement d’argile confirmé par une étude détaillée.';
   if (tpl.site === 'forestEdge' && !(c.forest || neighbors4(c).some(n => n.forest))) return 'Il faut une case boisée ou en lisière de forêt.';
   if (tpl.site === 'town' && !townAt(c) && !(c.x === state.landing.x && c.y === state.landing.y)) return 'Il faut un bourg officiel (ou la capitale, au débarquement).';
-  if (tpl.effect && tpl.effect.office === 'tribunal' && !isCapital(c) && !(justiceFounded() && justiceOpt('acces') !== 'capitale')) return justiceFounded() ? 'La loi sur la justice n’ouvre de tribunal qu’à la capitale (Conseil › Lois).' : 'Le premier tribunal se bâtit à la capitale.';
+  if (tpl.effect && ['tribunal', 'peace'].includes(tpl.effect.office)) { const e = courtSiteError(tpl.effect.office, c); if (e) return e; }
   if (tpl.effect && tpl.effect.office === 'prison' && !justiceFounded()) return 'Il faut d’abord un tribunal.';
   if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
   if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued', 'planned'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';

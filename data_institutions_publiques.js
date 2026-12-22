@@ -246,7 +246,8 @@ const MINISTRY_HQ = {
 // ---------- Justice (22 décembre 2026) : tribunal, affaires, crimes et prison (sim_justice.js). Valeurs de départ, à caler en jouant ----------
 const JUSTICE = {
   fullKm: 10, zeroKm: 25,       // portée d'un tribunal
-  casesMonth: 20,               // affaires jugées par mois et par tribunal, équipe complète (environ 5 000 habitants)
+  casesMonth: 20,               // affaires jugées par mois et par tribunal de district, équipe complète (environ 5 000 habitants)
+  peace: { cases: 8, fullKm: 5, zeroKm: 10, minPop: 30, civil: 0.8, crime: 0.7 }, // justice de paix : litiges et petits délits seulement (parts des affaires qu'elle peut juger) ; le reste monte au tribunal
   prefectMonth: 8,              // sans tribunal, le préfet tranche ce qu'il peut, à portée de la préfecture
   civilPer1000: 3.2,            // litiges portés par mois pour 1 000 habitants servis
   crimePer1000: 1,              // crimes par mois pour 1 000 habitants, avant ce qui les fait monter ou baisser
@@ -263,9 +264,11 @@ const JUSTICE = {
   trialEvery: 120, hearingDays: 60, settle: 0.6, half: 0.5, // procès contre l'État
   leak: 0.4, lean: 0.4, litigeEvery: 150, litigeDays: 60,
 };
-// Inspection générale (22 décembre 2026) : un bureau à la préfecture, sous la Justice. Il visite les ministères (corruption) et les employeurs (loi sur le travail).
+// Inspection générale (22 décembre 2026) : un bureau à la préfecture, sous la Justice, qui visite les ministères (corruption).
+// Inspection du travail : un bureau par district, à sa capitale, qui visite les employeurs (loi sur le travail).
 const INSPECT = {
-  visits: 6, siteYear: 1,       // visites par mois, équipe complète ; une visite par an et par site suffit à faire tenir la loi sur le travail
+  visits: 4,                    // inspection générale : ministères visités par mois, équipe complète
+  labour: { visits: 8, year: 1, merchant: 0.5 }, // inspection du travail, par bureau de district : visites par mois ; visites par an qu'il faut à un employeur (une demie à un commerçant)
   revisit: 120, deter: 0.5, fresh: 365, // jours entre deux visites d'un ministère ; visité dans l'année, il triche moitié moins
   graft: { from: 1500, per1000: 0.02, sizeMax: 0.12, max: 0.3, step: 0.01, loyal: 70, case: 0.04, big: 0.12 }, // corruption : elle vient avec la taille du pays et la déloyauté
   caseEvery: 45, leak: 0.35,
@@ -397,8 +400,9 @@ FOUNDING_CHOICES.justice = {
   } },
   acces: { name: 'Où l’on juge', default: 'capitale', options: {
     capitale: { name: 'À la capitale', text: `Un seul tribunal, à la capitale. Plein effet jusqu’à ${JUSTICE.fullKm} km, nul à ${JUSTICE.zeroKm} km.` },
-    districts: { name: 'Un tribunal par bourg', text: 'Un tribunal peut se bâtir dans chaque bourg. Chacun demande un diplômé (D).' },
-    itinerants: { name: 'Juges itinérants, gratuits', text: 'Les juges font la tournée : chaque lieu habité est servi à 60 % au moins. Mais un tribunal juge un quart d’affaires de moins, et en reçoit plus. Les bourgs peuvent aussi avoir le leur.' },
+    districts: { name: 'Un tribunal par district', text: 'Un tribunal peut se bâtir à la capitale de chaque district. Chacun demande un diplômé (D).' },
+    paix: { name: 'Justices de paix', text: `Un tribunal par district, et des justices de paix dans les cases habitées : un technicien (T) y juge les querelles et les petits vols, jusqu’à ${JUSTICE.peace.zeroKm} km. Les affaires graves montent au tribunal.` },
+    itinerants: { name: 'Juges itinérants', text: 'Les juges font la tournée : chaque lieu habité est servi à 60 % au moins. Mais un tribunal juge un quart d’affaires de moins, et en reçoit plus. Chaque district peut aussi avoir son tribunal.' },
   } },
   detention: { name: 'Garde avant jugement', default: 'libre', quiet: true, options: {
     libre: { name: 'Sans limite', text: 'On garde un suspect jusqu’à son jugement : si les juges sont lents, les cellules se remplissent.' },
@@ -424,7 +428,7 @@ Object.assign(FOUNDING_CHOICES.interior, {
     basse: { name: 'En dessous', text: '15 % de dépenses de personnel en moins. Les agents se paient sur les gens : six points de corruption en plus, et du mécontentement.' },
   } },
   controle: { name: 'Qui contrôle les ministères', default: 'aucun', quiet: true, options: {
-    aucun: { name: 'Personne', text: 'L’inspection générale, si elle existe, ne visite que les employeurs.' },
+    aucun: { name: 'Personne', text: 'L’inspection générale, si elle existe, n’a pas le droit d’entrer dans les ministères.' },
     inspection: { name: 'L’inspection générale', text: 'Elle visite les ministères et vous dit ce qu’elle trouve. Vous seul décidez de la suite.' },
     public: { name: 'L’inspection, en public', text: 'Ses rapports se lisent sur la place : trois points de corruption en moins, mais plus aucune affaire ne peut être étouffée.' },
   } },
@@ -516,9 +520,11 @@ const OFFICE_TYPES = {
   // Cadastre du district (lot C) : service continu du district, sans chantier ; il s'installe dans un bureau de l'état civil de son territoire ; noSite : ni emprise, ni pastille sur la carte
   districtCadastre: { name: 'Cadastre du district', short: 'K', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, noSite: true },
   // Justice : la portée du tribunal est à part (JUSTICE, c.court) ; il n'administre pas le territoire
-  tribunal: { name: 'Tribunal', short: 'J', ministry: 'justice', opexMonth: 900, staff: { D: 1, Q: 1, N: 2 }, noCoverage: true },
-  // L'inspection générale : un bureau dans la préfecture, sans chantier ni pastille
-  inspection: { name: 'Inspection générale', short: 'I', ministry: 'justice', opexMonth: 900, staff: { D: 1, T: 2 }, noCoverage: true, noSite: true },
+  tribunal: { name: 'Tribunal de district', short: 'J', ministry: 'justice', opexMonth: 900, staff: { D: 1, Q: 1, N: 2 }, noCoverage: true },
+  peace: { name: 'Justice de paix', short: 'j', ministry: 'justice', opexMonth: 400, staff: { T: 1, N: 1 }, noCoverage: true },
+  // L'inspection générale : un bureau dans la préfecture ; l'inspection du travail : un bureau par district (`dist`), chez le chef de district. Ni chantier ni pastille
+  labour: { name: 'Inspection du travail', short: 'I', ministry: 'justice', opexMonth: 450, staff: { T: 1, Q: 1 }, noCoverage: true, noSite: true },
+  inspection: { name: 'Inspection générale', short: 'I', ministry: 'justice', opexMonth: 650, staff: { D: 1, T: 1 }, noCoverage: true, noSite: true },
   prison: { name: 'Prison', short: 'O', ministry: 'justice', opexMonth: 750, staff: { Q: 1, N: 5 }, noCoverage: true },
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
@@ -585,7 +591,7 @@ const MINISTRY_OPEX = {
   works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
   interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
   health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
-  justice:  { label: 'Ministère, tribunaux, inspection et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
+  justice:  { label: 'Ministère, tribunaux, inspections et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
@@ -676,7 +682,7 @@ const BUREAUS = [
   { id: 'defense', name: 'Défense', group: 'Ministères', role: 'Milice et sécurité.' },
   { id: 'foreign', name: 'Relations extérieures', group: 'Ministères', role: 'Missions et relations avec les voisins.' },
   { id: 'research', name: 'Recherche', group: 'Ministères', role: 'Toutes les améliorations techniques et les programmes de recherche.' },
-  { id: 'justice', name: 'Justice', group: 'Ministères', role: 'Tribunaux, inspection et prison.' },
+  { id: 'justice', name: 'Justice', group: 'Ministères', role: 'Tribunaux, inspections et prison.' },
 ];
 // Ordre de la colonne de gauche (lot R14b) : chaque ministère sous celui qui le porte (MINISTRY_HQ.hosts), en retrait ;
 // BUREAUS garde son ordre (le tirage des ministres le suit).
@@ -797,7 +803,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
-  justice: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Affaires, crimes et procès', ['Affaires et tribunaux', 'Les droits', 'Crimes et peines', 'Procès contre l’État']], ['Inspection générale', ['Les ministères', 'Les employeurs']]]]],
+  justice: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Affaires, crimes et procès', ['Affaires et tribunaux', 'Les droits', 'Crimes et peines', 'Procès contre l’État']], ['Inspections', ['Les ministères', 'Les employeurs']]]]],
   health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
   defense: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Parapheur', ['@fn:defenseDocs']], ['État des forces', ['@fn:defenseForces']]]],
@@ -875,7 +881,7 @@ const COUNCIL_SHORT = {
   'economy.doctrine': { etat: 'Vous pilotez tout, le Trésor avance la paie.', mixte: 'Elles se gèrent seules.', privee: 'Elles ne grandissent plus, le privé prend le relais.' },
   'justice.juge': { gouverneur: 'Vous tranchez vous-même.', nommes: 'Ils jugent, vous pouvez encore peser.', vie: 'Personne ne leur commande.' },
   'justice.recours': { aucun: 'L’État a toujours raison.', gouverneur: 'Vous jugez les plaintes.', moitie: 'S’il perd, il paie la moitié.', entiere: 'S’il perd, il paie tout.' },
-  'justice.acces': { capitale: 'Les autres font la route.', districts: 'Un diplômé pour chacun.', itinerants: 'Partout, mais plus lentement.' },
+  'justice.acces': { capitale: 'Les autres font la route.', districts: 'Un diplômé pour chacun.', paix: 'Et un technicien au village.', itinerants: 'Gratuits, partout, plus lents.' },
   'justice.detention': { libre: 'Jusqu’au jugement, même lointain.', mois: 'Un mois, puis il sort.', jours: 'Presque personne en cellule.' },
   'justice.peines': { chatiments: 'Fouet ou corvée.', prison: `Il faut une prison, ${JUSTICE.prisonPlaces} places.`, reparation: 'Le coupable paie.' },
   'interior.recrutement': { proches: 'Il prend qui il connaît.', diplome: 'Moins de corruption.', concours: 'Meilleurs agents, un peu plus chers.' },
@@ -962,7 +968,8 @@ const COUNCIL_STAKES = {
     entiere: { terre: [11, 'Un champ pris se paie en entier.'], commerce: [12, 'Un refus injuste tombe devant le juge.'], capital: [10, 'L’État répond de tout ce qu’il prend.'], travail: [5, 'Un ouvrier peut gagner contre l’État.'], savoir: [10, 'L’État obéit à sa propre loi.'], foi: [6, 'Même un arrivant peut gagner.'], districts: [-6, 'Chaque chantier risquera un procès.'], armee: [-10, 'Des juges au-dessus des ordres.'] } },
   'justice.acces': {
     capitale: { terre: [-5, 'Deux jours de marche pour voir un juge.'], foi: [-3], districts: [-8, 'Toute la justice reste au port.'] },
-    districts: { terre: [6, 'Un juge à une heure de marche.'], commerce: [4, 'Un contrat se défend dans chaque bourg.'], capital: [-2], savoir: [4, 'Des places de juge à pourvoir.'], districts: [10, 'Chaque district aura son tribunal.'] },
+    districts: { terre: [6, 'Un juge à une heure de marche.'], commerce: [4, 'Un contrat se défend dans chaque district.'], capital: [-2], savoir: [4, 'Des places de juge à pourvoir.'], districts: [10, 'Chaque district aura son tribunal.'] },
+    paix: { terre: [9, 'Une querelle de champ se règle au village.'], commerce: [3], travail: [4, 'Une petite affaire ne coûte plus trois jours de marche.'], savoir: [6, 'Des places pour les techniciens.'], foi: [7, 'Un juge dans les hameaux aussi.'], districts: [12, 'Un tribunal, et des juges dans les villages.'], capital: [-5, 'Des bureaux jusque dans les hameaux.'] },
     itinerants: { terre: [9, 'Le juge vient jusqu’au village, et sans frais.'], commerce: [-4, 'Les affaires du port attendront le retour du juge.'], capital: [-3], travail: [6, 'Une justice qu’on n’a pas à payer.'], savoir: [2], foi: [9, 'Le juge vient aussi dans les hameaux.'], districts: [2] } },
   'justice.detention': {
     libre: { capital: [3], travail: [-6, 'Un ouvrier peut disparaître des mois sans jugement.'], savoir: [-8, 'On enferme avant de juger.'], foi: [-10, 'Les arrivants remplissent les cellules.'], armee: [6, 'On garde un suspect le temps qu’il faut.'] },

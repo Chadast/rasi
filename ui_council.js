@@ -58,7 +58,7 @@ function councilLawHtml(L, changes, base, pick, foot) {
     html += `<section><h4>${L.volets.length > 1 ? `${i + 1}. ` : ''}${q}</h4>${written ? '' : `<small>S’écrira à la fondation du ministère ${duMinistere(voletParts(key)[0])}.</small>`}<div class="co-opts n${O.length}">` + O.map(([o, x]) => {
       const lock = voletLocked(key, o), tag = o === cur ? (sel === cur ? 'En vigueur' : 'En vigueur, vous le quittez') : o === sel ? 'Le texte proposé' : lock || '';
       const cls = `co-opt${o === sel && sel !== cur ? ' pick' : ''}${o === cur ? ' cur' : ''}`;
-      const inner = `<b>${x.name}${lock ? ' 🔒' : ''}</b>${L.volets.length === 1 ? x.text : COUNCIL_SHORT[key][o]}${tag ? `<small>${tag}</small>` : ''}`;
+      const inner = `<b>${x.name}${lock ? ' 🔒' : ''}</b>${L.volets.length === 1 && O.every(([, y]) => y.text.length < 260) ? x.text : COUNCIL_SHORT[key][o]}${tag ? `<small>${tag}</small>` : ''}`;
       return pick && written ? `<button class="${cls}" data-action="council-pick" data-key="${key}" data-o="${o}" ${lock ? 'disabled' : ''} title="${esc(x.text)}">${inner}</button>` : `<div class="${cls}" title="${esc(x.text)}">${inner}</div>`;
     }).join('') + '</div></section>';
   });
