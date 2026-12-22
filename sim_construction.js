@@ -177,7 +177,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'iron' && c.found !== 'iron') return 'Il faut un gisement de fer confirmé par une étude détaillée.';
   if (tpl.site === 'clay' && c.found !== 'clay') return 'Il faut un gisement d’argile confirmé par une étude détaillée.';
   if (tpl.site === 'forestEdge' && !(c.forest || neighbors4(c).some(n => n.forest))) return 'Il faut une case boisée ou en lisière de forêt.';
-  if (tpl.site === 'town' && !townAt(c) && !(c.x === state.landing.x && c.y === state.landing.y)) return 'Il faut un bourg officiel (ou la capitale, au débarquement).';
+  if (tpl.site === 'town' && !townAt(c) && !isCapital(c) && !(state.districts || []).some(d => d.x === c.x && d.y === c.y)) return 'Il faut un bourg officiel, la capitale ou le siège d’un district.';
   if (tpl.effect && ['tribunal', 'peace'].includes(tpl.effect.office)) { const e = courtSiteError(tpl.effect.office, c); if (e) return e; }
   if (tpl.effect && tpl.effect.office === 'prison' && !justiceFounded()) return 'Il faut d’abord un tribunal.';
   if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
@@ -347,7 +347,15 @@ function projectPlan(p) {
   for (const q in p.labor) labor += p.labor[q].monthMen * WAGES[q];
   const minWeeks = Math.max(...Object.values(p.labor).map(l => l.monthMen / l.max)) * WEEKS_PER_MONTH;
   const camp = needsCamp(p) ? maxWorkers(p) * qOf('food', CAMP.foodTPerWorkerWeek) * minWeeks * marketPrice('food') : 0;
-  return { lines, materials, labor, camp, total: materials + labor + camp, minWeeks };
+  // Un chantier de district loin des ports : les charrettes y coûtent plus que tout le reste, le devis les compte (22 décembre 2026)
+  const base = materials + labor + camp, haul = p.district ? remoteHaul(all, cellAt(p.x, p.y), base) : 0;
+  return { lines, materials, labor, camp, haul, total: base + haul, minWeeks };
+}
+// Les charrettes depuis le port le moins cher ; 0 tant qu'elles coûtent moins que le reste du devis (le chantier est à portée)
+function remoteHaul(mats, c, base) {
+  let best = Infinity;
+  for (const P of allPorts()) { const d = depotById(P.depotId); if (d && !d.demolished) best = Math.min(best, Object.keys(mats).reduce((t, m) => t + (GOODS[m].well ? 0 : mats[m] * landCost(m, d, c)), 0)); }
+  return isFinite(best) && best > base ? best : 0;
 }
 
 function addTransport(good, qty, from, to, project = null, facility = null) {
@@ -450,18 +458,18 @@ function chantierDemand(p, m) {
   const cs = z ? activeContracts().filter(c => c.siteTo === z.id && c.good === m) : [];
   const flow = cs.reduce((t, c) => t + c.flowMonthly, 0);
   const need = (state.bourseNeeds || []).find(n => z && n.site === z.id && n.good === m);
-  let text;
+  let text, short = null; // short : le même motif en deux mots, pour le tableau des matériaux
   const cash = p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity;
-  if (p.hold) text = 'chantier suspendu faute de fonds : il ne demande rien';
-  else if (want >= 0.5 && cash <= 0) text = p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien';
+  if (p.hold) { text = 'chantier suspendu faute de fonds : il ne demande rien'; short = 'suspendu'; }
+  else if (want >= 0.5 && cash <= 0) { text = p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien'; short = 'caisse vide'; }
   else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
   else if (missing < 0.5) text = 'couvert';
   else if (flow > 0.01) text = 'acheté à la bourse, en route vers le chantier';
-  else if (z && (text = transportTooDear(m, d, bidPrice(z, m)))) { /* le bien est à vendre dans le pays, le transport le rend trop cher */ }
-  else if (need) text = need.noBuy ? 'sans vendeur, et le prix du chantier est sous le prix d’importation : la Société n’importe pas' : 'sans vendeur à la bourse : la Société l’importe, en attente du navire';
-  else if (!GOODS[m].well && !importableGood(m)) text = 'aucun vendeur à la bourse, et ce bien ne s’importe pas';
-  else text = 'demande publiée à la bourse, aucun vendeur ne l’accepte à ce prix';
-  return { want, onSite: w.site, road: w.road, held, mineRoad, others, missing, flow, text };
+  else if (z && (text = transportTooDear(m, d, bidPrice(z, m)))) short = 'transport trop cher'; // le bien est à vendre dans le pays
+  else if (need && (short = need.noBuy ? 'importation trop chère' : 'attend un navire')) text = need.noBuy ? 'sans vendeur, et le prix du chantier est sous le prix d’importation : la Société n’importe pas' : 'sans vendeur à la bourse : la Société l’importe, en attente du navire';
+  else if (!GOODS[m].well && !importableGood(m) && (short = 'sans vendeur')) text = 'aucun vendeur à la bourse, et ce bien ne s’importe pas';
+  else { text = 'demande publiée à la bourse, aucun vendeur ne l’accepte à ce prix'; short = 'sans vendeur'; }
+  return { want, onSite: w.site, road: w.road, held, mineRoad, others, missing, flow, text, short };
 }
 // Le bien est en vente dans le pays (stock de la Société, invendu d'un producteur), mais l'offre la moins chère rendue au dépôt (prix + charrettes)
 // dépasse ce que l'acheteur paie : rend le texte, sinon null

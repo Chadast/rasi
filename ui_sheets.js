@@ -167,17 +167,22 @@ function roadOrderHtml(p) {
 // Une quantité courte : unités entières pour les caisses, sacs, têtes ; une décimale au plus pour le reste ; un tiret pour rien
 const qtyShort = (m, v) => v < 0.05 ? '—' : isWholeGood(m) ? fmt(Math.round(v)) : fmt(Math.round(v * 10) / 10);
 // ---------- Fiche de suivi de projet ----------
-// Lot V4A-1b-chantiers : la demande d'un chantier à la bourse, matériau par matériau
-function lotsHtml(p) {
-  let h = '<h5 class="order-h5">Demandes à la bourse</h5>';
-  // Uniquement ce qui est au chantier (à lui) ; le stock des autres propriétaires du même dépôt est à part : il faut l'acheter (8 décembre 2026)
-  const rows = Object.keys(p.materials).filter(m => p.materials[m] > 0 && p.consumed[m] < p.materials[m] - 1e-6).map(m => {
-    const c = chantierDemand(p, m);
-    return [GOODS[m].name, `besoin ${qtyShort(m, c.want)} · en stock ${qtyShort(m, c.held)} · en livraison ${qtyShort(m, c.mineRoad)} · <span class="${c.missing >= 0.5 ? 'warn' : ''}">manque ${qtyShort(m, c.missing)}</span> · dépôt, autres ${qtyShort(m, c.others)}<br><small>${c.text}</small>`];
+// Un tableau quadrillé : `head` = titres, `rows` = lignes de cellules (la première à gauche, les autres à droite)
+const sheetTable = (head, rows, cls = '') => `<table class="calc ${cls}"><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.join('')}</table>`;
+const sheetRow = (cells, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+// Les matériaux d'un chantier (22 décembre 2026) : un seul tableau, où requis = utilisé + sur place + en route + commission + reste.
+// Seulement ce qui est à lui (8 décembre 2026) ; une ligne rouge dit pourquoi un matériau n'arrive pas.
+function materialsTable(p) {
+  const active = p.status === 'active', goods = Object.keys(p.materials).filter(m => p.materials[m] > 0), given = FOUNDING.commission.includes(p.type), late = [];
+  const rows = goods.map(m => {
+    const need = p.materials[m], used = p.consumed[m] || 0, com = given ? Math.min(need - used, commissionCover(p, m)) : 0;
+    const c = active ? chantierDemand(p, m) : { held: 0, mineRoad: 0, short: null };
+    const left = Math.max(0, need - used - com - c.held - c.mineRoad), stuck = c.short && left >= 0.05;
+    if (stuck) late.push(`<b>${GOODS[m].name}</b> : ${c.text}${c.others >= 0.05 ? ` (au dépôt, ${qtyShort(m, c.others)} à d’autres)` : ''}.`);
+    const state = used >= need - 1e-6 ? 'fini' : stuck ? c.short : left < 0.05 ? (com > 0 && c.held + c.mineRoad < 0.05 ? 'assuré' : c.mineRoad >= 0.05 ? 'en route' : 'tout est là') : !active ? 'pas commencé' : c.flow > 0.01 || c.mineRoad >= 0.05 ? 'en route' : 'assez pour l’instant';
+    return sheetRow([`${GOODS[m].name} <small>${GOODS[m].unit}</small>`, qtyShort(m, need), qtyShort(m, used), qtyShort(m, c.held), qtyShort(m, c.mineRoad), ...(given ? [qtyShort(m, com)] : []), qtyShort(m, left), state], stuck ? 'stuck' : '');
   });
-  if (!rows.length) return h + note('Plus rien à demander : tout est reçu ou consommé.');
-  h += cardRows(rows);
-  return h + note(`Le chantier demande lui-même à la bourse de quoi couvrir ses ${fmt(LOGISTICS.lotCoverWeeks)} prochaines semaines de travaux. Il paie à l’arrivée, sur son financement, et ce qui est arrivé est à lui jusqu’à ce qu’il le consomme ; le transport jusqu’au chantier est à sa charge.`);
+  return sheetTable(['Matériau', 'Requis', 'Utilisé', 'Sur place', 'En route', ...(given ? ['Commission'] : []), 'Reste', 'État'], rows, 'state') + (late.length ? `<p class="warn calc-why">${late.join('<br>')}</p>` : '');
 }
 // Les machines d'un chantier (13 décembre 2026) : les commandes passées, sinon le devis des Ateliers
 function machinesLine(p) {
@@ -215,17 +220,10 @@ function projectSheetHtml(p) {
   if (p.status === 'queued') html += queuedLine(p);
   if (p.status === 'planned') html += plannedLine(p);
   html += '</div>';
-  // Matériaux : une ligne par matériau
-  const byCommission = FOUNDING.commission.includes(p.type); // bâtiment d'institution : la commission en apporte les matériaux
-  html += '<div class="order-box"><h4>Matériaux</h4>' + cardRows(Object.keys(p.materials).map(m => {
-    const c = p.status === 'active' ? chantierDemand(p, m) : { held: 0, mineRoad: 0 }; // seulement ce qui est à lui
-    return [GOODS[m].name, `requis ${qtyLabel(m, p.materials[m])} · utilisé ${qtyShort(m, p.consumed[m] || 0)} · en stock ${qtyShort(m, c.held)} · en livraison ${qtyShort(m, c.mineRoad)}${byCommission ? ` · commission ${qtyShort(m, commissionCover(p, m))}` : ''}`];
-  }));
-  html += note(byCommission ? 'Les navires de la commission apportent les matériaux de ce bâtiment, portés directement sur le chantier, sans rien payer.' : 'Les matériaux viennent de la bourse ; la commission apporte seulement ceux de ses bâtiments.');
-  if (p.status === 'active') html += lotsHtml(p);
+  html += '<div class="order-box"><h4>Matériaux</h4>' + materialsTable(p);
   html += machinesLine(p) + '</div>';
   // Ouvriers et logement
-  html += '<div class="order-box"><h4>Ouvriers et logement</h4>' + cardRows(Object.entries(p.labor).map(([q, l]) => [q, `${fmtP(p.workers[q])} présents (${fmt(l.max)} au plus) · ${fmt(p.laborDone[q])} mois-homme faits sur ${fmt(l.monthMen)}`]));
+  html += '<div class="order-box"><h4>Ouvriers et logement</h4>' + sheetTable(['Ouvriers', 'Présents', 'Au plus', 'Mois de travail faits', 'Prévus'], Object.entries(p.labor).map(([q, l]) => sheetRow([QUALIFICATIONS[q] || q, fmtP(p.workers[q]), fmt(l.max), fmt(p.laborDone[q]), fmt(l.monthMen)])));
   if (p.camp) {
     const cs = { active: 'en service', pending: 'chantier fini, à démonter ou laisser', hamlet: 'laissé : hameau non officiel', dismantled: 'démonté' }[p.camp.status];
     html += cardRows([['Camp d’ouvriers', `${cs} · ${fmtP(p.camp.occupants)} occupants · ${fmt(d ? d.stock.food || 0 : 0)} t de vivres sur place`]]);
@@ -233,7 +231,7 @@ function projectSheetHtml(p) {
   } else html += note('Site dans le rayon de trajet quotidien des logements : pas de camp.');
   html += '</div>';
   // Coûts
-  html += `<div class="order-box order-tot"><h4>Coûts</h4>${cardRows([['Prévu', `${fmt(plan.total)}`], ['dont', `matériaux ${fmt(plan.materials)} · salaires ${fmt(plan.labor)}${plan.camp ? ` · vivres du camp ${fmt(plan.camp)}` : ''}`], ['Engagé à ce jour', fmt(p.spent)]])}</div>`;
+  html += `<div class="order-box"><h4>Coûts</h4>${sheetTable(['Matériaux', 'Salaires', ...(plan.camp ? ['Vivres du camp'] : []), ...(plan.haul ? ['Charrettes'] : []), 'Prévu', 'Engagé à ce jour'], [sheetRow([fmt(plan.materials), fmt(plan.labor), ...(plan.camp ? [fmt(plan.camp)] : []), ...(plan.haul ? [fmt(plan.haul)] : []), `<b>${fmt(plan.total)}</b>`, `<b>${fmt(p.spent)}</b>`])], 'even')}</div>`;
   // Historique : les dernières lignes
   html += `<div class="order-box"><h4>Historique</h4><ul class="journal">${p.history.slice(0, 6).map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('')}</ul></div>`;
   return html + '</div></div>';

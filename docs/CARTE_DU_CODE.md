@@ -76,12 +76,12 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_labor.js` | 249 | travail : budget de fonctionnement des ministères (OPEX), corps des ouvriers, marché du travail, ajustement des effectifs. |
 | `sim_defense.js` | 490 | Défense (lots R13a et R13b) : `coverBases`, `defenseNeeds` (besoins calculés chaque semaine), `defenseWeek` (plafond, rangs, recrutement), `defenseAssign` (agents en poste), `initDefense`, effets (`defenseCover`, `forestRuleHeld`, `customsKept`), dossier du plafond, ligne du plan annuel. Lot R13b : postes frontière dans les besoins, `defenseAssign` (suivi `post`/`march`/`free`, marche à pied), commandants (`commanderOf`, `defenseFactor`), camps (`defenseCampsWeek`), parapheur (`DOC_GENRES`, `defenseDocsWeek`, `defenseDocQueue`, `defenseDocDecide`), `defenseCapRefuse`. |
 | `sim_government.js` | 679 | gouvernement : postes pourvus, fondation des ministères, ministres, sièges, portefeuilles, recommandations, dossiers. |
-| `sim_construction.js` | 674 | construction : file des chantiers des Travaux publics, camps, lancement, avancement, ouvriers et matériaux des chantiers. |
+| `sim_construction.js` | 911 | construction : file des chantiers des Travaux publics, camps, lancement, avancement, ouvriers et matériaux des chantiers. |
 | `sim_roads.js` | 204 | pistes et routes : tracé, segments d'une journée, camps mobiles, fronts de chantier. |
 | `sim_population.js` | 650 | population : santé, fièvres, naissances et décès, immigration par pays (candidats, part captée, chemin, passagers, quai des voyageurs, réfugiés), où vivent les gens. |
 | `sim_households.js` | 394 | ménages : revenus, panier, épargne, indépendants, répartition des actifs, logement et places. |
 | `sim_market.js` | 896 | marchés : ventes par produit, Société nationale de distribution, entreprises publiques (trésorerie, invendus), commerçants, panier et salaires, prix intérieurs, demande projetée des matériaux de construction. |
-| `sim_districts.js` | 402 | districts : territoire coupé au fleuve (rives, `districtTerritory`), caisse et relevés mensuels, impôt du district, extensions de marché bâties par le district, étape `districtsWeek` (lot A1) ; budget de septembre, vote de la dotation, douzièmes, emprunt (`districtLoansWeek`), réserve et arriéré, bilan de janvier (lot A2) ; alertes, migrations 44 et 46 ; services du district (lot B) : `districtServiceNeeds` (où bâtir), `districtBuildServices`, `districtOpenOffice`, `districtServicesMonth` (personnel, salaires, savon, fermeture), `districtOfficeFactor`, `registeredCells`, migration 47 ; bourgs du district et services de l'État reçus (lot BV4-11) : `districtTownMonth`, `districtFullCells`, `districtAskGrant`, `decideDistrictGrant`, `districtTakeStateServices`, `stateOffice`, migration 49 ; cadastre du district et impôt foncier (lot C) : `districtsLandTax` (appelé par `housingWeek`), `districtCadastreHost`, `districtRegisterMonth`, `districtLand12`, migration 50 ; voies du district (lot D) : `districtRoadsMonth` (entretien payé avant les services), `districtBuildRoad`, `districtRoadTarget`, `roadComponent`, `districtRoadCost`, migration 51. |
+| `sim_districts.js` | 891 | districts : territoire coupé au fleuve (rives, `districtTerritory`), caisse et relevés mensuels, impôt du district, extensions de marché bâties par le district, étape `districtsWeek` (lot A1) ; budget de septembre, vote de la dotation, douzièmes, emprunt (`districtLoansWeek`), réserve et arriéré, bilan de janvier (lot A2) ; alertes, migrations 44 et 46 ; services du district (lot B) : `districtServiceNeeds` (où bâtir), `districtBuildServices`, `districtOpenOffice`, `districtServicesMonth` (personnel, salaires, savon, fermeture), `districtOfficeFactor`, `registeredCells`, migration 47 ; bourgs du district et services de l'État reçus (lot BV4-11) : `districtTownMonth`, `districtFullCells`, `districtAskGrant`, `decideDistrictGrant`, `districtTakeStateServices`, `stateOffice`, migration 49 ; cadastre du district et impôt foncier (lot C) : `districtsLandTax` (appelé par `housingWeek`), `districtCadastreHost`, `districtRegisterMonth`, `districtLand12`, migration 50 ; voies du district (lot D) : `districtRoadsMonth` (entretien payé avant les services), `districtBuildRoad`, `districtRoadTarget`, `roadComponent`, `districtRoadCost`, migration 51. |
 | `sim_production.js` | 376 | production locale : sites en régie, ateliers et intrants, tampons, forêts, emprises, production hebdomadaire. |
 | `sim_enterprises.js` | 744 | entreprises publiques : comptes, dividendes, investissement et expansion, répartition annuelle, rapports et comptes annuels, journal de caisse. |
 | `sim_bourse.js` | 370 | bourse de district (lot V4A-1a) : stock par établissement (`siteOwn`, `useInput`, `inputStock`), annonces d'offre et de demande, appariement, contrats, livraison et paiement à l'arrivée, avances du Trésor, migration 52 ; étape `bourseWeek`. |
@@ -123,7 +123,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `ui_labor_goods.js` | 303 | interface : listes de projets, marché du travail, emploi (4 vues), demande de la construction, bilan par bien. |
 | `ui_summaries.js` | 299 | interface : synthèses de l'Intérieur, des Relations extérieures (offres, canaux) et des Chantiers. |
 | `ui_catalog_projects.js` | 284 | interface : cartes de catalogue, spécifications de bâtiments, vue Chantiers, projets privés, journal. |
-| `ui_sheets.js` | 156 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
+| `ui_sheets.js` | 238 | interface : fiche d'une piste (tracé, segments) et fiche de suivi d'un projet. |
 | `ui_cloud.js` | 108 | interface : volet « En ligne » (connexion par lien e-mail, liste de toutes les parties du compte, sauvegardes de la partie choisie). |
 | `ui_bourse.js` | 38 | interface : page « Bourse » (offre, demande, contrats et couloir des prix par produit, par district). |
 | `ui_actions.js` | 206 | interface : actions du joueur (sélection sur la carte, ouverture d'un bureau, onAction, clic sur la carte). |
@@ -251,7 +251,7 @@ Sections : Fondation de l'État (v3, lot 1) ; Recommandations des ministres ; Do
 
 Déclarations : `updateLabor`, `staffed`, `hqType`, `hqBuilt`, `founded`, `ministryActive`, `ministerOf`, `ministerFactor`, `makeshiftOf`, `deskCapacity`, `portfoliosOf`, `overload`, `hqFactor`, … (65 au total).
 
-### `sim_construction.js` (674 lignes)
+### `sim_construction.js` (911 lignes)
 
 Sections : File des chantiers des Travaux publics (maître d'œuvre) ; Chantiers.
 
@@ -437,7 +437,7 @@ Sections : Vue « Chantiers » : toute la construction, quel que soit le minist�
 
 Déclarations : `templateEstimate`, `catalogCard`, `cardModalHtml`, `markCutCards`, `crewText`, `wagesOf`, `buildingSpecs`, `projectCardHtml`, `techCardHtml`, `catalogHtml`, `constructionHtml`, `dirProjectMatch`, `projMatch`, `projFilterOptions`, … (16 au total).
 
-### `ui_sheets.js` (156 lignes)
+### `ui_sheets.js` (238 lignes)
 
 Sections : Fiche de la piste : tracé et segments ; Fiche de suivi de projet.
 

@@ -59,7 +59,7 @@ function renderDistrictDialog() {
   const d = (state.districts || []).find(x => x.id === state.namingDistrict);
   if (!d) { state.namingDistrict = null; return; }
   if (typeof setSpeed === 'function') setSpeed(0);
-  if (!WIZ.district || WIZ.district.key !== d.id) WIZ.district = { kind: 'district', key: d.id, step: 0, name: 0, chief: 0, grant: districtFirstGrantProposal(d) };
+  if (!WIZ.district || WIZ.district.key !== d.id) WIZ.district = { kind: 'district', key: d.id, step: 0, name: 0, chief: 0, grant: districtFirstGrantStart(d) };
   drawDistrictWizard();
   dlg.showModal();
 }
@@ -90,7 +90,7 @@ function drawDistrictWizard() {
         + '<div class="cahier-col"><h4>Fonctionnement</h4>'
         + `<div class="compte-row"><span>Services du district pendant ${fmt(P.months)} mois, avec ${fmt((DISTRICT.serviceMargin - 1) * 100)} % de marge, moins sa caisse</span><b>${fmt(P.op)}</b></div>`
         + `<div class="compte-row total"><span>Dotation proposée</span><b>${fmt(v)}</b></div>`
-        + `<p><label>Dotation accordée<br><input id="districtGrant" type="number" min="0" max="${districtFirstGrantMax(d)}" step="1000" value="${clamp(Math.round(w.grant), 0, districtFirstGrantMax(d))}"></label><br><small>Au plus ${fmt(districtFirstGrantMax(d))}, ce que le Trésor peut dépenser. Au-delà de la proposition, le surplus reste dans la caisse du district.</small></p>`
+        + `<p><label>Dotation accordée<br><input id="districtGrant" type="number" min="0" max="${districtFirstGrantMax(d)}" step="1000" value="${clamp(Math.round(w.grant), 0, districtFirstGrantMax(d))}"></label><br><small>Au plus ${fmt(districtFirstGrantMax(d))}, ce que le Trésor peut dépenser. Au-delà de la proposition, le surplus reste dans la caisse du district.${P.program.items.some(i => i.haul > 0) ? ` Ici, ${fmt(P.program.items.reduce((t, i) => t + (i.haul || 0), 0))} partent en charrettes : le district attendra l’argent, et une route ferait baisser le prix.` : ''}</small></p>`
         + '<h4>Calendrier</h4>'
         + '<div class="compte-row"><span>Versement</span><b>avec les paiements de la semaine</b></div>'
         + `<div class="compte-row"><span>Le fonctionnement est couvert jusqu’au</span><b>${DATE_LONG.format(dateOf(P.until))}</b></div>`

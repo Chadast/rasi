@@ -74,7 +74,7 @@
     border-bottom: 3px double var(--ink);
     font-family: var(--sans);
   }
-  .brand-block { display: flex; align-items: center; gap: 14px; }
+  .brand-block { display: flex; flex-direction: column; gap: 5px; }
   .brand { font-family: var(--display); font-size: 38px; line-height: 1; letter-spacing: 0.14em; }
   .brand-sub { font-size: 14.5px; line-height: 1.3; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
   .hud { display: flex; flex-wrap: wrap; align-items: stretch; }
@@ -87,12 +87,15 @@
   .stat b { font: 400 16px/1.25 var(--serif); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .stat small { font: 11px var(--sans); letter-spacing: 0.06em; color: var(--muted); }
   .stat.date b { min-width: 0; }
-  .speeds { display: flex; align-items: center; gap: 10px; }
+  /* Le parapheur a sa ligne sous les boutons du temps, toujours réservée : la barre garde la même taille avec ou sans pièce (22 décembre 2026) */
+  .speeds { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; gap: 4px 8px; width: 262px; }
   #speeds { display: flex; border: 1.5px solid var(--ink); }
   #speeds button { border: 0; border-right: 1px solid var(--ink); font-size: 16px; letter-spacing: 0; padding: 4px 11px; }
   #speeds button:last-child { border-right: 0; }
   #step { font-size: 14px; padding: 4px 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+  #topbar #parapheurBtn { display: block; grid-column: 1 / -1; width: 100%; height: 27px; padding: 0 6px; font-size: 14px; letter-spacing: 0.06em; white-space: nowrap; } #topbar #parapheurBtn[hidden] { visibility: hidden; }
   #parapheurBtn.off { visibility: hidden; } /* la place reste réservée : la barre ne bouge pas quand une pièce arrive */
+  @media (max-width: 1420px) and (min-width: 1230px) { #topbar { padding: 6px 16px; gap: 6px 10px; } #topbar .brand { font-size: 32px; } #topbar .brand-sub { font-size: 12px; letter-spacing: 0.06em; } #topbar .stat { padding: 0 9px; } #topbar .stat .label { letter-spacing: 0.08em; } }
   .menu { display: flex; flex-wrap: wrap; gap: 4px; }
   .menu button { font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 8px; border-width: 1px; }
   .partie { position: relative; }
@@ -200,6 +203,10 @@
   .road-pick { display: flex; gap: 6px; align-items: center; }
   .order-cols.suivi { align-items: start; } .order-cols.suivi .order-card { justify-content: flex-start; } .order-cols.suivi .order-card .pc-sec { margin-top: 10px; }
   .order-h5 { margin: 10px 0 4px; font: 700 12px var(--sans); text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); }
+  /* Tableau quadrillé des fiches de chantier (22 décembre 2026) */
+  #bureau table.calc { border: 1px solid var(--ink); background: #f9f5ea; font-size: 15px; } #bureau table.calc th, #bureau table.calc td { border: 1px solid var(--line); padding: 4px 8px; text-align: right; white-space: nowrap; }
+  #bureau table.calc th { background: var(--bg); font: 600 12.5px var(--sans); color: var(--ink); letter-spacing: 0; white-space: normal; vertical-align: bottom; } #bureau table.calc th:first-child, #bureau table.calc td:first-child, #bureau table.calc.state th:last-child, #bureau table.calc.state td:last-child { text-align: left; }
+  #bureau table.calc small { color: var(--muted); } #bureau table.calc.even { table-layout: fixed; } #bureau table.calc.even th, #bureau table.calc.even td { text-align: right; } #bureau table.calc tr.stuck td { background: #f4dfd3; } #bureau table.calc tr.stuck td:last-child { color: var(--accent); font-weight: 700; white-space: normal; } #bureau .calc-why { margin: 6px 0 0; font-size: 14px; line-height: 1.35; }
   .road-pick select { width: 7em; }
   .order-sheet .order-h { margin: 14px 0 4px; padding-bottom: 3px; border-bottom: 1px solid var(--ink); font: 700 15px var(--serif); }
   #bureaus button { text-align: left; border: 0; font-weight: 500; font-size: 16.5px; letter-spacing: 0.02em; padding: 3px 8px; }
@@ -793,7 +800,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261386';
+    const VERSION = '20261387';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

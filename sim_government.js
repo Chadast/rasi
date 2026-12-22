@@ -207,14 +207,13 @@ function addDiscontent(groups) {
   for (const g in groups || {}) state.discontent[g] = clamp((state.discontent[g] || 0) + groups[g], 0, 100);
 }
 
-// Districts : un bourg officiel (ou la capitale) qui atteint 1 000 habitants devient un district ; il tient le carré de
+// Districts : une case qui atteint 1 000 habitants, avec ou sans bourg, devient un district (22 décembre 2026) ; il tient le carré de
 // 2 cases autour de lui (10 km), sur la même rive du fleuve (lot A1 : territoire dans sim_districts.js). Une ville qui naît ensuite
 // dans ce territoire en fait partie. Un chef de district à sa tête.
 const districtOf = c => c && (state.districts || []).find(d => inDistrict(d, c));
 function updateDistricts() {
   state.districts = state.districts || [];
-  const seats = state.towns.map(t => ({ x: t.x, y: t.y, name: isCapital(cellAt(t.x, t.y)) ? 'la capitale' : cellName(t) }));
-  if (!townAt(homeCell())) seats.unshift({ x: state.landing.x, y: state.landing.y, name: 'la capitale' });
+  const seats = [{ x: state.landing.x, y: state.landing.y, name: 'la capitale' }, ...state.cells.filter(c => isLandCell(c) && !isCapital(c) && c.pop >= DISTRICT.minPop).sort((a, b) => b.pop - a.pop).map(c => ({ x: c.x, y: c.y, name: cellName(c) }))];
   for (const s of seats) {
     const c = cellAt(s.x, s.y);
     const launch = state.day === 0 && isCapital(c); // lot V4A-0 : la capitale est un district dès le premier jour, sans condition de population
@@ -224,7 +223,7 @@ function updateDistricts() {
     ensureDistrictFinance(d);
     state.districts.push(d);
     const got = districtTakeStateServices(d); // lot BV4-11 : à sa naissance, le district reçoit les services de l'État sur son territoire
-    state.namingDistrict = d.id; // le joueur nomme le district et son chef (fenêtre ; la partie se met en pause)
+    state.namingDistrict = state.namingDistrict || d.id; // un à la fois : le joueur nomme le district et son chef (fenêtre ; la partie se met en pause)
     const towns = state.towns.filter(t => districtOf(cellAt(t.x, t.y)) === d).length;
     addLog(`${d.name} : ${launch ? 'la capitale est un district dès le lancement' : `${cellName(c)} passe ${fmt(DISTRICT.minPop)} habitants et devient un district`} (${fmt(districtTerritory(d).size)} cases, ${fmt(towns)} bourg${towns > 1 ? 's' : ''}). Chef de district proposé : ${d.chief.name}.`);
     if (got.length) addLog(`${d.name} : reçoit de l’État ${districtTakenText(got)} de son territoire ; ils sont désormais à la charge de sa caisse.`);
@@ -265,7 +264,7 @@ function nameDistrict(id, name, governor, grant = 0, chief = null) {
   else if (g) d.chief.name = g;
   delete d.chiefCandidates;
   d.naming = false;
-  state.namingDistrict = null;
+  state.namingDistrict = ((state.districts || []).find(x => x.naming) || { id: null }).id; // le suivant à nommer, s'il y en a un
   addLog(`${d.name} : ${d.chief.name} est nommé chef du district.`);
   const gr = clamp(Math.round(Number(grant) || 0), 0, districtFirstGrantMax(d)); // lot A2 : dotation de premier établissement, versée avec les paiements de la semaine
   if (gr > 0) { const P = districtFirstGrantParts(d), v = Math.max(1, P.inv + P.op); d.firstOp = { monthly: (gr <= v ? gr * P.op / v : P.op) / P.months, until: P.until }; /* au-delà de la proposition, le surplus reste dans la caisse du district */ districtGrantDue(d, gr); addLog(`${d.name} : dotation de premier établissement de ${fmt(gr)} (investissement), versée par le Trésor.`); }

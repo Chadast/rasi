@@ -299,7 +299,7 @@ function districtBuildRoad(d) {
 // Le coût d'une extension de marché au devis du jour (sans créer de chantier)
 function districtQuote(m, type) {
   const tpl = PROJECTS[type];
-  return projectPlan({ type, status: 'draft', x: m.x, y: m.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 }).total;
+  return projectPlan({ type, district: true, status: 'draft', x: m.x, y: m.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 }).total;
 }
 // La croissance de la population sur les 12 derniers mois : celle du district si son relevé remonte à un an, sinon celle du pays
 function districtGrowth(d) {
@@ -402,8 +402,10 @@ function districtFirstGrantParts(d) {
   return { inv: Math.ceil(pr.cost), op, months, until: Math.round((Date.UTC(y, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000), program: pr };
 }
 const districtFirstGrantProposal = d => { const p = districtFirstGrantParts(d); return p.inv + p.op; };
-// Revue de l'interface : le joueur peut donner plus que la proposition, jusqu'à ce que le Trésor peut dépenser
-const districtFirstGrantMax = d => Math.max(districtFirstGrantProposal(d), Math.floor(spendable()));
+// Le joueur peut donner plus ou moins que la proposition, jusqu'à ce que le Trésor peut dépenser
+// La somme écrite d'avance : la proposition, sans dépasser la moitié de ce que le Trésor peut dépenser (un district lointain coûte cher en charrettes)
+const districtFirstGrantStart = d => Math.min(districtFirstGrantProposal(d), Math.max(0, Math.floor(spendable() / 2)));
+const districtFirstGrantMax = () => Math.max(0, Math.floor(spendable()));
 // Ce que la dotation de fonctionnement versée (ou celle du premier établissement) apporte par mois : elle compte avec les recettes propres pour ouvrir et garder les services
 function districtOpSupport(d) {
   const b = districtBudgetFor(d, dateOf(state.day).getUTCFullYear());
@@ -681,11 +683,11 @@ function districtServicesProgram(d) {
       run12 += serviceCost(n.type) * clamp(12 - (at - monthsToJan), 0, 12);
       continue;
     }
-    const tpl = PROJECTS[n.type], q = { type: n.type, status: 'draft', x: n.c.x, y: n.c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 };
+    const tpl = PROJECTS[n.type], q = { type: n.type, district: true, status: 'draft', x: n.c.x, y: n.c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 };
     const plan = projectPlan(q);
     at += 1 + Math.ceil(plan.minWeeks / WEEKS_PER_MONTH);
     const months = clamp(12 - (at - monthsToJan), 0, 12);
-    items.push({ market: `${SERVICE_NAME[n.type]} à ${cellName(n.c)}`, type: n.type, n: 1, unit: plan.total });
+    items.push({ market: `${SERVICE_NAME[n.type]} à ${cellName(n.c)}`, type: n.type, n: 1, unit: plan.total, haul: plan.haul });
     cost += plan.total; run12 += serviceCost(n.type) * months;
   }
   return { items, cost, run12, runMonth };
@@ -704,20 +706,20 @@ function districtTownProgram(d, growth = 1) {
   const tpl = PROJECTS.town, items = [];
   let cost = 0;
   for (const c of districtFullCells(d, growth)) {
-    const unit = projectPlan({ type: 'town', status: 'draft', x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 }).total;
-    items.push({ market: `bourg de ${cellName(c)}`, type: 'town', n: 1, unit });
-    cost += unit;
+    const unit = projectPlan({ type: 'town', district: true, status: 'draft', x: c.x, y: c.y, materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)), consumed: {}, spent: 0 });
+    items.push({ market: `bourg de ${cellName(c)}`, type: 'town', n: 1, unit: unit.total, haul: unit.haul });
+    cost += unit.total;
   }
   return { items, cost };
 }
 // La demande de dotation : une pièce du parapheur (dossier de l'Intérieur) ; une seule par district
 const districtAskDossier = d => d.town.ask && state.dossiers.find(x => x.id === d.town.ask.dossier && x.type === 'districtGrant');
-function districtAskGrant(d, c, need, have) {
+function districtAskGrant(d, c, need, have, haul = 0) {
   const T = d.town, amount = Math.ceil(need - have), per = Math.ceil(amount / DISTRICT.grantInstalments);
   const id = state.nextId++;
   state.dossiers.push({ id, type: 'districtGrant', ministry: 'interior', day: state.day, until: 0, cost: amount, noPenalty: true, groups: {}, data: { districtId: d.id, x: c.x, y: c.y, amount },
     title: `Demande de dotation : bourg de ${cellName(c)} (${d.name})`,
-    text: `${d.name} a une case pleine à ${cellName(c)} (${fmt(c.pop)} habitants pour ${fmt(lotsAt(c))} lots) et veut y tracer un bourg, « Premier urbanisme ». Le devis, avec la marge de sécurité, est de ${fmt(need)} ; sa caisse libre n’en a que ${fmt(have)}. Il demande le manque, ${fmt(amount)}.`,
+    text: `${d.name} a une case pleine à ${cellName(c)} (${fmt(c.pop)} habitants pour ${fmt(lotsAt(c))} lots) et veut y tracer un bourg, « Premier urbanisme ». Le devis, avec la marge de sécurité, est de ${fmt(need)}${haul > 0 ? `, dont ${fmt(haul)} de charrettes : une route le ferait baisser` : ''} ; sa caisse libre n’en a que ${fmt(have)}. Il demande le manque, ${fmt(amount)}.`,
     effect: `Accorder : le Trésor verse ${fmt(amount)} à la caisse du district en ${fmt(DISTRICT.grantInstalments)} fois (environ ${fmt(per)} à chaque changement de mois) ; le chantier part dès que la caisse couvre le devis. Refuser : le district attend d’avoir l’argent et ne redemande pas avant ${fmt(Math.round(DISTRICT.askRefusedDays / 30.44))} mois.`,
     delay: `${fmt(DISTRICT.grantInstalments)} mois`, refusal: 'Le district attend son argent ; les habitants restent mal logés.', acceptLabel: 'Accorder', refuseLabel: 'Refuser' });
   T.ask = { dossier: id, day: state.day, amount };
@@ -764,7 +766,7 @@ function districtTownMonth(d) {
   const wait = (kind, why) => { T.wait = { label, kind, need, have: Math.max(0, free), why: why || null }; T.since = T.since || state.day; };
   if (free < need) {
     wait('cash');
-    if (!open && !(T.grant && T.grant.left > 0) && state.day >= (T.noAskUntil || 0)) districtAskGrant(d, c, need, Math.max(0, free));
+    if (!open && !(T.grant && T.grant.left > 0) && state.day >= (T.noAskUntil || 0)) districtAskGrant(d, c, need, Math.max(0, free), projectPlan(p).haul);
     return;
   }
   state.projects.push(p);

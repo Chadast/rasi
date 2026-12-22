@@ -535,7 +535,7 @@ const ADMIN_SCHEDULE = [
   { year: 3, type: 'civil' },
   { year: 3, type: 'dispensary' },
 ];
-// Districts : un bourg (ou la capitale) de 1 000 habitants devient un district, qui tient les cases à 2 cases (10 km) autour ;
+// Districts : une case de 1 000 habitants, avec ou sans bourg, devient un district, qui tient les cases à 2 cases (10 km) autour ;
 // une ville qui naît ensuite dans ce carré en fait partie. Un chef de district à sa tête.
 // Lot A1 : le carré s'arrête au fleuve (une case est au district si elle est sur la même rive que son siège) ; caisse du district ;
 // impôt sur le revenu de 2 % en plus de celui de l'État ; une boutique de marché pour 100 habitants servis.
