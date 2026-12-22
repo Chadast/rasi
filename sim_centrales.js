@@ -190,6 +190,7 @@ function centralsPrepare() {
   villeSpecs();
   reserveSpecs();
   sntSpecs();
+  houseSpecs(); // ce que les maisons de commerce achètent pour leur pays
 }
 // La Société des charrettes achète elle-même, à la bourse, les carrosses et les bœufs de son parc (13 décembre 2026 : une société qui
 // livre un service achète elle-même ce qui étend sa capacité). Son site d'acheteur est à l'entrepôt de son premier parc ; ses achats
@@ -228,7 +229,7 @@ function centralDemands(bourses, used, demands) {
       const price = bidPrice(z, s.g);
       const a = newAnnonce('demand', { actor: 'cen:' + z.kind, site: z.id, good: s.g, flowMonthly: s.flowMonthly, price, kind: s.kind, week: state.week });
       a.res = Math.max(0, s.flowMonthly - (used.get(z.id + '|' + s.g + '|d') || 0)); a.b = bx; a.f = z; a.depot = d; a.full = s.flowMonthly;
-      weekOfBourse(bx.B, s.g).demandQ += s.flowMonthly;
+      if (!z.house) weekOfBourse(bx.B, s.g).demandQ += s.flowMonthly;
       demands.push(a);
     }
   }
@@ -244,6 +245,7 @@ function centralCover() {
     const bz = k.startsWith('build:') ? centralSites().find(z => z.acct === k) : null, bp = bz && projectById(bz.project);
     if (k === 'snt') { const T = state.snt; T.cash -= need; T.cum.parcBuys = (T.cum.parcBuys || 0) + need; e.cash = 0; continue; } // (le compte de résultat les prend quand ils servent : au parc, ou mangés)
     if (k === 'stf' || k.startsWith('rail:')) { const A = k === 'stf' ? state.stf : railLines().find(L => 'rail:' + L.id === k); if (A) { A.cash -= need; e.cash = 0; continue; } } // une compagnie de transport paie ses achats sur sa caisse // la Société des charrettes paie ses carrosses et ses bœufs sur sa caisse
+    if (houseCountry(k)) { const h = houseOf(houseCountry(k)); if (h) houseMoney(h, need); continue; } // une maison de commerce à découvert : son pays lui envoie de l'argent
     if (k === 'reserve') { flow('stateBuys', need); noteAnnualCapSpend('reserve', need); e.cash = 0; continue; } // lot V4-B5 : un achat de la réserve est une dépense en capital du Trésor
     if (bp) { payProject(bp, need); bp.spent += need; if (!selfBuilt(bp)) noteWorksSpend(need); e.cash = 0; continue; }
     if (!(e.advance > 0)) addLog(`Le Trésor avance à la ${e.name.toLowerCase()} ce que ses achats ont dépassé de sa caisse (${fmt(need)}). L’avance se rembourse sur ses ventes.`);
@@ -453,6 +455,7 @@ function centralesWeek() {
     }
   }
   capWeek();
+  housesWeek();
   chantiersRelease();
   // Remboursement : une caisse qui dépasse un mois de ses achats rembourse l'avance du Trésor
   for (const k in C.accts) {
@@ -497,7 +500,7 @@ function centralesDividend() {
   let total = 0;
   for (const k in C.accts) {
     const e = C.accts[k];
-    if (e.advance > 0 || e.cash <= 0) continue;
+    if (e.advance > 0 || e.cash <= 0 || houseCountry(k)) continue; // la caisse d'une maison de commerce n'est pas à l'État
     const month = C.sites.filter(z => z.acct === k).reduce((t, z) => t + (z.specs || []).reduce((s, x) => s + x.flowMonthly * marketPrice(x.g), 0), 0);
     const pay = e.cash - Math.max(month, 1);
     if (pay < 1) continue;

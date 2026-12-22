@@ -3,14 +3,14 @@
 
 
 // ================= Missions commerciales (jalon 9) =================
-const freeDiplomats = () => state.diplomats - state.missions.length;
+const freeDiplomats = () => state.diplomats - envoyMissions().length; // une question portée par une maison ne prend pas d'envoyé
 const between = (r, [a, b]) => a + (b - a) * r();
 // Une mission part : un envoyé et deux assistants, pour une durée et un coût tirés dans la fourchette de la destination
 // mandate : { kind: 'explore' | 'sell' | 'buy', good, monthly, price } — ce que l'envoyé doit obtenir
 function launchMission(country, mandate = { kind: 'explore' }) {
   const byGovernor = !hqBuilt('foreign'), who = ministryShown('foreign') ? 'Les Relations extérieures, sans leur bâtiment, n’envoient' : 'Le Gouverneur n’envoie';
   if (byGovernor && mandate.kind !== 'explore') return `${who} que des missions de prospection libre : bâtir le ${PROJECTS.hqForeign.name.toLowerCase()} pour les autres mandats.`;
-  if (byGovernor && state.missions.length) return `${who} qu’une mission à la fois : attendre son retour.`;
+  if (byGovernor && envoyMissions().length) return `${who} qu’une mission à la fois : attendre son retour.`;
   if (!byGovernor && freeDiplomats() <= 0) return 'Aucun envoyé libre : recrutez-en un (salaire D permanent) ou attendez un retour.';
   const r = makeRng(state.seed * 7919 + state.nextId);
   const M = MISSIONS[country];
@@ -86,7 +86,8 @@ function progressMissions() {
     m.done = true;
     const offers = m.mandate && m.mandate.kind !== 'explore' ? negotiate(m.country, m.mandate) : makeOffers(m.country);
     archive('missions', m, `${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} rapportée${offers.length > 1 ? 's' : ''}`);
-    addLog(`Retour de la mission de ${MARKETS[m.country].name} : ${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} (${ministryActive('foreign') ? 'Relations extérieures' : 'Gouverneur'}).`);
+    if (m.canal) canalBack(m);
+    addLog(`${m.canal ? 'Canal discret, réponse' : 'Retour de la mission'} ${m.canal ? affDe(MARKETS[m.country].name) : 'de ' + MARKETS[m.country].name} : ${fmt(offers.length)} offre${offers.length > 1 ? 's' : ''} (${ministryActive('foreign') ? 'Relations extérieures' : 'Gouverneur'}).`);
   }
   state.missions = state.missions.filter(m => !m.done);
   // Offres non retenues : elles expirent
@@ -190,7 +191,7 @@ function negotiate(country, M) {
     if (keep) made.push(keep);
   }
   state.reports = [{ day: state.day, country, text: report }, ...(state.reports || [])].slice(0, 12);
-  addLog(`Mission de ${name} : ${report}`);
+  addLog(`${name} répond : ${report}`);
   return made;
 }
 

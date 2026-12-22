@@ -28,6 +28,7 @@ function affPick(block, n) {
 }
 const affFill = (t, d) => t.replace(/\{(\w+)\}/g, (m, k) => d[k] ?? m);
 const AFF_BYE = {
+  diplo: ['Je lui ai offert du café. La réponse vous appartient.', 'Il repartira avec ce que vous lui direz, et le répétera.', 'Un port vaut par ceux qui s’y arrêtent, et par ceux qu’on y laisse s’installer.', 'J’ai été aimable. Je n’ai rien promis.', 'Prenez votre temps, mais pas toute la saison : ses navires attendent.'],
   urgent: ['Ce qui se décide cette semaine comptera plus que ce qui se décidera dans un mois.', 'Je préfère vous déranger trop tôt que trop tard.', 'Mes services sont prêts : il ne manque que votre signature.', 'Nous tiendrons encore un peu. Pas longtemps.', 'Je ne vous écris pas à la légère.', 'Dites-nous seulement par où commencer.', 'Si vous choisissez autre chose, je l’exécuterai ; mais choisissez vite.', 'Le terrain n’attend pas nos bureaux.'],
   pros: ['Rien ne presse, mais rien ne se fera tout seul.', 'C’est maintenant que cela coûte le moins cher.', 'Je vous laisse juge du moment.', 'Un petit pas cette année en évite un grand plus tard.', 'Mes services peuvent commencer dès la signature.', 'Si ce n’est pas la priorité, classez : nous y reviendrons.', 'J’y crois, et je sais ce que valent les croyances d’un ministre.', 'Le pays a les moyens de cette ambition, à condition de s’y prendre tôt.'],
 };
@@ -86,7 +87,7 @@ function affStaff(goods, on, text) {
   return { id: 'staff', label: 'Sites publics à effectif plein', when: 'Dans les semaines qui viennent', month: n * WAGES.N, monthBy: 'les entreprises', on: on && unemploymentRate() > 0.02,
     text: `${fmtP(n)} embauches sur ${fmt(F.length)} site${F.length > 1 ? 's' : ''}, payées par les entreprises publiques. ${text || ''}`, run: () => { setSitesStaff(F.map(f => f.id), 1e6); return null; } };
 }
-const affMission = (c, kind, on, text) => { const free = hqBuilt('foreign') ? freeDiplomats() > 0 : !state.missions.length && kind === 'explore'; return { id: `mission:${c}`, label: `${kind === 'study' ? 'Une étude de marché' : 'Un envoyé'} vers ${MARKETS[c].name}`, when: 'Il part cette semaine', cost: Math.round((MISSIONS[c].cost[0] + MISSIONS[c].cost[1]) / 200) * 100, x: 'envoy', on, why: free ? '' : 'Aucun envoyé n’est libre.', text, run: () => launchMission(c, { kind }) }; };
+const affMission = (c, kind, on, text) => { const free = hqBuilt('foreign') ? freeDiplomats() > 0 : !envoyMissions().length && kind === 'explore'; return { id: `mission:${c}`, label: `${kind === 'study' ? 'Une étude de marché' : 'Un envoyé'} vers ${MARKETS[c].name}`, when: 'Il part cette semaine', cost: Math.round((MISSIONS[c].cost[0] + MISSIONS[c].cost[1]) / 200) * 100, x: 'envoy', on, why: free ? '' : 'Aucun envoyé n’est libre.', text, run: () => launchMission(c, { kind }) }; };
 
 // ---------- Les situations ----------
 // check() rend les affaires vraies aujourd'hui [{ key, prio, v, d }] ; v : le chiffre suivi d'une lettre à l'autre (up : plus haut = pire) ; d : ce que les textes citent.

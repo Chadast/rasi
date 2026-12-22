@@ -121,7 +121,7 @@ function openFounding(id) {
   const candidates = [];
   for (let i = 0; i < n; i++) { state.nextId++; candidates.push(makeLeader(true)); }
   state.founding = { id, candidates, day: state.day };
-  addLog(`Cérémonie de fondation : ${foundingTitle(id)}. Nommer ${id === 'governor' ? 'le gouverneur' : 'le ministre'}${FOUNDING_CHOICES[id] ? ' et faire les choix fondateurs' : ''}.`);
+  addLog(`Cérémonie de fondation : ${foundingTitle(id)}. Nommer ${id === 'governor' ? 'le gouverneur' : 'le ministre'}${Object.values(FOUNDING_CHOICES[id] || {}).some(c => !c.quiet) ? ' et faire les choix fondateurs' : ''}.`);
 }
 const foundingTitle = id => id === 'governor' ? 'le Gouverneur' : `ministère : ${bureauName(id)}`;
 // Clore la cérémonie : le candidat retenu, une option par choix (l'option d'avant la v3 si rien n'est dit)
@@ -473,7 +473,7 @@ const REC_GEN = {
     const out = [];
     for (const k in state.relations) if (state.relations[k] < 40) out.push({ key: 'rel:' + k, prio: 40, title: `Relation dégradée avec ${MARKETS[k].name}`,
       text: `La relation avec ${MARKETS[k].name} est à ${fmt(state.relations[k])} : ses offres se resserrent. Tenir les livraisons promises et y envoyer une mission la rétablirait.`, go: goTo('foreign', 'Relations par pays') });
-    const free = hqBuilt('foreign') ? freeDiplomats() : (state.missions.length ? 0 : 1);
+    const free = hqBuilt('foreign') ? freeDiplomats() : (envoyMissions().length ? 0 : 1);
     const unknown = Object.keys(MARKETS).filter(k => !(state.marketFiles || {})[k] && !state.missions.some(m => m.country === k));
     if (free > 0) out.push({ key: 'free', prio: 40, title: free > 1 ? `${fmt(free)} envoyés sont libres` : 'Un envoyé est libre',
       text: `${free > 1 ? 'Des envoyés attendent' : 'Un envoyé attend'} à la capitale sans mission. ${unknown.length ? `On ne sait presque rien de ${unknown.slice(0, 3).map(k => MARKETS[k].name).join(', ')} : une étude de marché dirait ce qu’ils achètent et vendent.` : 'Une mission de prospection rapporterait des offres.'}`, go: goTo('foreign', 'Missions') });

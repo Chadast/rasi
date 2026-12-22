@@ -149,8 +149,8 @@ function assignWarehouseOwner(d) {
   d.owner = atCapital && !state.depots.some(x => x !== d && x.warehouse && x.owner === 'cap') ? 'cap' : 'snd';
 }
 // Ce que la fiche d'un entrepôt dit de son propriétaire
-const whOwnerText = d => { const o = whOwner(d); return o === 'port' || o === 'border' ? 'zone de transit (stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt)' : 'entrepôt de ' + WH_OWNER_NAME[o]; };
-const whPrivate = d => WH_PRIVATE.includes(whOwner(d));
+const whOwnerText = d => { const o = whOwner(d); return o === 'port' || o === 'border' ? 'zone de transit (stock de la Société de distribution tant qu’elle n’a pas d’autre entrepôt)' : 'entrepôt de ' + (houseCountry(o) ? `la ${houseName(houseCountry(o))}` : WH_OWNER_NAME[o]); };
+const whPrivate = d => WH_PRIVATE.includes(whOwner(d)) || !!houseCountry(whOwner(d));
 const sndHasWarehouse = () => state.depots.some(d => d.warehouse && !d.demolished && whOwner(d) === 'snd');
 // Les entrepôts où la Société de distribution a son stock, et d'où prennent ceux qui lui achètent (commerçants, comptoir, État) : les siens, et les zones de transit
 // (port, poste frontière) où ce qu'elle vient de décharger attend de partir (portTransit) ; son stock d'avance et ses réserves ne vont qu'à ses entrepôts, au port seulement au démarrage
@@ -169,6 +169,7 @@ const freeSpace = d => Math.max(0, capacityOf(d) - stockTons(d) - incomingTons(d
 function haulersOf(o) {
   const f = depotById(o.from), t = depotById(o.to);
   const list = [t, f].filter(w => w.warehouse);
+  if (houseCountry(f.owner) && !list.includes(portDepot())) list.push(portDepot()); // une maison de commerce loue aussi les charrettes du port
   return list.length ? list : [byDistanceFrom(f, warehouses().filter(w => w.carts))[0] || portDepot()];
 }
 const incomingTo = (d, g) => sumQty(state.transports, o => o.to === d.id && o.good === g) + sumQty(state.inTransit, t => t.to === d.id && t.good === g && !t.gift);
@@ -581,6 +582,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     }
     for (const p of load.parts) sellExport(g, p.qty, x.price, true, x.a.country, p.from);
   }
+  housesLoad(quayLeft); // les maisons de commerce chargent ce que l'État laisse de quai
 }
 // Une vente à l'étranger : le vendeur est l'entreprise qui a produit ce bien (son invendu), sinon la Société de distribution
 function sellExport(g, qty, price, floor = false, partner = null, from = null) {
@@ -1194,8 +1196,9 @@ function payDemurrage(s, c) {
   else if (s.owner === 'snd') { state.snd.cash -= c; bookAdd(state.snd, 'demurrage', c); }
   else if (s.owner === 'snt') { state.snt.cash -= c; bookAdd(state.snt, 'demurrage', c); }
   else if (s.owner === 'private') state.traders.cash -= c;
+  else if (houseCountry(s.owner)) houseFee(s.owner, c);
   else return false;
-  flow(s.owner === 'private' ? 'goldOutPrivate' : 'goldOutState', c);
+  flow(s.owner === 'private' || houseCountry(s.owner) ? 'goldOutPrivate' : 'goldOutState', c);
   extOut('demurrage', c);
   const D = demurrageBook(), id = shipPortId(s), y = gameDate().getUTCFullYear();
   D.total += c; s.demurrage = (s.demurrage || 0) + c;
@@ -1238,7 +1241,7 @@ function anchorageWeek() {
       const c = demurrageWeekly(s);
       if (c > 0 && payDemurrage(s, c) && !s.demurrageLogged) {
         s.demurrageLogged = true;
-        addLog(`Le navire ${s.name} attend depuis plus de ${fmt(ANCHORAGE.freeWeeks)} semaines : surestaries de ${fmt(c)} par semaine, payées par ${demurrageLabel[s.owner]} à ${ROUTES[s.route || 'bahari'].name}, tant qu’il n’a pas fini de décharger.`);
+        addLog(`Le navire ${s.name} attend depuis plus de ${fmt(ANCHORAGE.freeWeeks)} semaines : surestaries de ${fmt(c)} par semaine, payées par ${demurrageLabel[s.owner] || `la ${houseName(houseCountry(s.owner))}`} à ${ROUTES[s.route || 'bahari'].name}, tant qu’il n’a pas fini de décharger.`);
       }
     }
     if (s.status === 'anchor' && age >= free && s.owner !== 'private' && !s.autoRedirected && !s.manualRedirected) {
@@ -1337,12 +1340,14 @@ function unloadAt(P) {
     if (s.owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); } // la Société paie son droit de quai
     if (s.owner === 'private') state.traders.cash -= fee; // les commerçants paient le leur
     if (s.owner === 'snt') { state.snt.cash -= fee; bookAdd(state.snt, 'quay', fee); } // la société de transport aussi (ses charrettes)
+    if (houseCountry(s.owner)) houseFee(s.owner, fee); // une maison de commerce
     if (transportOwner(s.owner)) { const A = transportOwner(s.owner); A.cash -= fee; plAdd(A, 'inputs', fee); } // une compagnie de chemin de fer, la Société du fleuve
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet && transportOwner(s.owner)) fleetArrive(s, n); // locomotives, wagons, chalands : en service chez leur compagnie
     else if (g.fleet) { const w = depotById(s.forDepot) || port; w.carts = (w.carts || 0) + n; } // les charrettes rejoignent leur entrepôt
     else if (g.migrants) arrive(g.migrants, n, cellOf(port), s); // les passagers rejoignent leur groupe au port
+    else if (houseCountry(s.owner)) houseReceive(s, n, P); // à une maison de commerce : ses charrettes la portent à son entrepôt
     else if (forRes) reserveReceive(s, n); // cargaison de la réserve stratégique : dans son entrepôt, à son prix d'achat
     else { port.stock[s.good] = (port.stock[s.good] || 0) + n; sndReceive(s.good, n, s.unitCost || importParity(s.good)); }
     if (s.qty <= 1e-6) {

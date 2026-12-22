@@ -798,6 +798,7 @@ const EXT_LABELS = {
   imports: 'Importations (État, Société, commerçants)', loanPaid: 'Prêts étrangers remboursés (principal)', loanInterest: 'Intérêts payés à l’étranger',
   demurrage: 'Surestaries des navires au mouillage',
   penalties: 'Pénalités commerciales', guarantee: 'Douane saisie par un prêteur', foreign: 'Missions et passages subventionnés',
+  investment: 'Capitaux étrangers investis', houseProfit: 'Bénéfices renvoyés par les maisons de commerce',
   departures: 'Épargne emportée au départ', remittances: 'Envois des travailleurs sous contrat',
 };
 const AUDIT_STEPS = {

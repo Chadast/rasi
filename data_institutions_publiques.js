@@ -266,6 +266,23 @@ const JUSTICE = {
 };
 // Inspection générale (22 décembre 2026) : un bureau à la préfecture, sous la Justice, qui visite les ministères (corruption).
 // Inspection du travail : un bureau par district, à sa capitale, qui visite les employeurs (loi sur le travail).
+// Maisons de commerce étrangères (22 décembre 2026, sim_maisons.js). Valeurs de départ, à caler en jouant
+const HOUSES = {
+  countries: ['visiwani', 'bahari', 'irin', 'aarin', 'miji', 'agba'], // une maison par pays
+  via: { irin: 'miji', aarin: 'agba' },  // un pays sans côte passe par le port de son voisin
+  tutor: 'bahari',                       // préside la tutelle : sa maison ne porte pas de question discrète
+  from: 1867, max: 3, relMin: 50, relClose: 35, // première année ; maisons au plus ; relation pour venir, et pour rester
+  openDays: 56, capital: 15000, keep: 25000, reserve: 1500, // ouverture ; capital apporté ; caisse gardée, le reste repart ; fonds pour ses frais
+  rent: 300, staff: { N: 2, Q: 1 },      // loyer du terrain par mois ; ses commis
+  margin: 0.10, minMargin: 0.03,         // marge sur ce qu'elle vend et sur ce qu'elle exporte ; au moins, pour passer sous le prix de la Société
+  dominant: 0.5, step: 0.02, dryCeiling: 1.25, // au-delà de la moitié d'un marché, +2 % par semaine jusqu'au prix de la Société ; si elle est à sec, un quart au-dessus
+  slowWeeks: 6, clear: 0.7, lossMax: 2,  // un stock invendu depuis 6 semaines se solde, 2 % de moins par semaine ; elle part quand son pays y a mis deux fois son capital
+  share: 0.7, minOrder: 300, perOrder: 0.4, // une commande n'engage pas plus de 40 % de sa caisse ; part de ce qu'elle peut espérer vendre qu'elle fait venir ; pas de navire pour moins
+  outWeeks: 2, foodMonths: 1, foodCover: 0.95, // stock visé pour l'exportation ; mois de vivres qui restent au pays ; couverture sous laquelle elle n'achète plus de vivres
+  craftShare: 0.4, barRelation: 3, leaveRelation: 10, refuseRelation: 3, refuseDays: 730, askDays: 365, waitDays: 300, leaveShare: 0.5,
+  dutyCut: 0.5,                          // privilège : moitié de la douane
+  canal: { cost: 500, days: 30, leak: 1 / 7, leakRelation: 10, loans: [10000, 20000, 40000] },
+};
 // Réfugiés d'Aarin (22 décembre 2026) : office des étrangers, camps, terres, troupeaux (sim_refugies.js). Valeurs de départ, à caler en jouant
 const REFUGEES = {
   places: 1000,                 // places d'un camp
@@ -344,6 +361,17 @@ const FOUNDING_CHOICES = {
     } },
   },
   // Travaux publics : la régie seule pour l'instant (adjudication, mixte et prestations en travail arrivent avec les entreprises de travaux)
+  foreign: {
+    presence: { name: 'La présence étrangère', default: 'passage', quiet: true, options: {
+      passage: { name: 'Missions de passage', text: 'Les étrangers viennent, négocient et repartent. Aucun marchand étranger ne s’installe.' },
+      maisons: { name: 'Maisons déclarées', text: `Une maison de commerce par pays, trois au plus, peut s’installer au port avec son entrepôt. Elle importe et exporte avec son argent, et verse ${HOUSES.rent} de loyer par mois.` },
+    } },
+    privileges: { name: 'Les privilèges des maisons', default: 'aucun', quiet: true, options: {
+      aucun: { name: 'Aucun', text: 'Elles paient la douane, le quai et le loyer de leur terrain.' },
+      douane: { name: 'Douane réduite', text: `Elles paient la moitié de la douane : leurs prix baissent, nos recettes aussi.` },
+      terrain: { name: 'Terrain gratuit', text: `Elles ne versent plus les ${HOUSES.rent} de loyer par mois.` },
+    } },
+  },
   interior: {
     refugies: { name: 'Les réfugiés', default: 'cas', quiet: true, options: {
       cas: { name: 'Vague par vague', text: 'Aucune règle : le Gouverneur choisit à chaque grande arrivée. Sans choix, les réfugiés vont où ils peuvent.' },
@@ -822,7 +850,7 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Comptes rendus', ['Comptes rendus des missions']]]],
     ['Missions', [['Préparer une mission', ['Préparer une mission', 'Destinations']], ['Missions', ['Missions en cours', '@fn:archiveMissions']]]],
     ['Offres', [['Offres', ['Offres rapportées par les missions', '@fn:archiveOffers']]]],
-    ['Relations par pays', [['Relations', ['@fn:relations']], ['Fournisseurs et dossiers de marché', ['Fournisseurs trouvés', '@fn:marketFiles']], ['Voisins et transit vers Irin', ['@fn:countries', '@fn:transit']]]],
+    ['Relations par pays', [['Relations', ['@fn:relations']], ['Fournisseurs et dossiers de marché', ['Fournisseurs trouvés', '@fn:marketFiles']], ['Voisins et transit vers Irin', ['@fn:countries', '@fn:transit']], ['Maisons de commerce', ['@fn:houses']]]],
   ],
   agriculture: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]], ...DIRECTIONS.agriculture.map(d => directionEntry('agriculture', d))],
   research: [
@@ -890,6 +918,7 @@ const COUNCIL_LAWS = [
   { id: 'justice', name: 'Loi sur la justice', ministry: 'justice', volets: [['justice.juge', 'Qui juge'], ['justice.recours', 'Peut-on attaquer l’État'], ['justice.acces', 'Où l’on juge']] },
   { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Combien de temps garde-t-on un suspect'], ['justice.peines', 'Les peines']] },
   { id: 'fonction', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Comment on recrute'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Qui contrôle les ministères']] },
+  { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Qui peut s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
   { id: 'travail', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
 ];
 // Une option en une ligne, pour les cartes ; le texte complet du choix se lit au survol
@@ -898,6 +927,8 @@ const COUNCIL_SHORT = {
   'interior.foncier': { domaine: 'Un site prend la terre sans indemnité.', baux: 'Un site paie 20 par hectare pris.', titres: 'Un site paie 40 par hectare, les récoltes montent de 10 %.' },
   'interior.immigration': { choisie: 'Vous ouvrez pays par pays.', ouverte: 'Tous les pays, avec un effort d’accueil.', qualifiee: 'Plus de non qualifiés, plus d’entrées à pied.' },
   'interior.refugies': { cas: 'Vous choisissez à chaque vague.', camps: 'Abrités et nourris par l’État.', districts: 'Un toit et un emploi comme les autres.', terres: 'Six mois d’aide, puis leur récolte.' },
+  'foreign.presence': { passage: 'Ils négocient et repartent.', maisons: 'Trois maisons au plus, au port.' },
+  'foreign.privileges': { aucun: 'Douane, quai et loyer.', douane: 'La moitié de la douane.', terrain: 'Plus de loyer à payer.' },
   'interior.statut': { preference: 'Les fondateurs, puis les autres.', egalite: 'Chaque groupe à sa proportion.' },
   'economy.sousSol': { etat: 'Aucune mine privée.', mixte: 'Le fer à l’État, le reste ouvert.', concessions: 'Tout ouvert, contre 10 % des ventes.' },
   'agriculture.forets': { libre: 'On coupe ce qu’il faut.', reglees: '15 % de bois en moins, avec des gardes.', reserves: 'Un tiers jamais coupé, avec des gardes.' },
@@ -937,6 +968,13 @@ const COUNCIL_STAKES = {
     camps: { terre: [3, 'Leurs bêtes restent loin des champs.'], capital: [-4, 'Des bras qui attendent derrière une corde.'], travail: [6, 'Ils ne prendront pas notre place à l’embauche.'], foi: [-6, 'On n’élève pas ses enfants sous une tente.'], armee: [8, 'On sait où ils sont.'] },
     districts: { terre: [-6, 'Leurs bêtes sont dans nos champs.'], commerce: [4, 'Des clients de plus à chaque marché.'], capital: [8, 'Des bras, et tout de suite.'], travail: [-12, 'Ils acceptent la moitié de notre paie.'], savoir: [2], foi: [8, 'Ils vivront parmi nous.'], districts: [-6, 'Chaque chef devra leur trouver un toit.'], armee: [-4] },
     terres: { terre: [-10, 'On donne à d’autres la terre de nos fils.'], capital: [-2], travail: [5, 'Ils auront leurs champs, pas nos places.'], savoir: [4, 'Le nord sera enfin habité.'], foi: [12, 'Une terre, et ils sont chez eux.'], districts: [3], armee: [-5, 'Des étrangers en armes à la frontière.'] } },
+  'foreign.presence': {
+    passage: { atelier: [3], travail: [1], armee: [2] },
+    maisons: { atelier: [-12, 'Leurs outils et leurs étoffes arriveront moins chers que les nôtres.'], commerce: [11, 'Des fournisseurs à deux pas, et moins chers.'], capital: [9, 'De l’argent qui entre, et des acheteurs au port.'], terre: [3, 'Un acheteur de plus pour nos récoltes.'], travail: [2], savoir: [2], armee: [-5, 'Des étrangers à demeure voient tout.'] } },
+  'foreign.privileges': {
+    aucun: { atelier: [2] },
+    douane: { atelier: [-9, 'On leur ouvre la porte que nous payons.'], commerce: [6, 'Des prix plus bas au port.'], capital: [4, 'Les commandes coûteront moins.'], travail: [2], savoir: [-3, 'Le Trésor perd sa meilleure recette.'], armee: [-2] },
+    terrain: { atelier: [-4, 'Un terrain gratuit pour eux, un loyer pour nous.'], commerce: [2], capital: [2], districts: [-3, 'Un bon terrain qui ne rapporte rien.'] } },
   'interior.statut': {
     preference: { terre: [4, 'Les fils de cultivateurs passent devant à l’embauche.'], capital: [-3], travail: [5, 'Les anciens passent devant à l’embauche.'], foi: [-15, 'Les arrivants sont servis en dernier.'] },
     egalite: { terre: [-4, 'Les fils de cultivateurs ne passent plus devant.'], capital: [3], travail: [-5, 'Les anciens perdent leur tour.'], foi: [15, 'Un arrivant vaut un fondateur à l’embauche.'] } },
