@@ -49,26 +49,28 @@ function mandateItems() {
   const portfolioOf = id => ministryHost(id) === 'governor' ? 'du Gouverneur' : 'des ' + bureauName(ministryHost(id));
   const hqWhy = id => founded(id) ? `${id === 'governor' ? 'le Gouverneur' : 'le ministère ' + bureauName(id)} quitte ses bureaux de fortune (${fmt(hqFactor(id) * 100)} % de capacité aujourd’hui)`
     : `détache le ministère ${bureauName(id)} (aujourd’hui un portefeuille ${portfolioOf(id)})`;
+  // Ce que la commission attend, en quelques mots : installer l'État, pas construire pour construire
+  const wants = id => id === 'governor' ? 'Le Gouverneur dans ses murs' : founded(id) ? `Le ministère ${duMinistere(id)} dans ses murs` : `Un ministère ${duMinistere(id)}`;
   const items = [];
   for (const r of ROADMAP) {
     if (r.ministry) {
       // Siège d'un ministère : échéance en mois depuis le débarquement
       if (hqBuilt(r.ministry)) continue;
       const dueDay = Math.round(r.months * 30.44), left = dueDay - state.day;
-      items.push({ type: hqType(r.ministry), why: `Exigé par la commission avant le ${shortDate(dueDay)} ; ${hqWhy(r.ministry)}`,
-        stamp: left < 0 ? 'En retard' : left <= 61 ? 'Bientôt' : '', due: dueDay });
+      items.push({ type: hqType(r.ministry), want: wants(r.ministry), due: dueDay, why: `Exigé par la commission avant le ${shortDate(dueDay)} ; ${hqWhy(r.ministry)}`,
+        stamp: left < 0 ? 'En retard' : left <= 61 ? 'Bientôt' : '' });
       continue;
     }
-    if (state.offices.some(o => stateOffice(o) && o.type === r.office)) continue;
+    if (buildingDone(r.project)) continue; // même règle que les objectifs de l'année : un bureau bâti par un district compte aussi
     const late = mandateYear() > r.year, due = mandateYear() >= r.year;
     const m = Object.keys(MINISTRY_HQ.peripheral).find(k => MINISTRY_HQ.peripheral[k] === r.project);
-    items.push({ type: r.project, why: `Exigé par la commission en ${START.year + r.year - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: (r.year) * 365 });
+    items.push({ type: r.project, want: MANDATE_WANTS[r.office] || PROJECTS[r.project].name, dueText: `fin ${START.year + r.year - 1}`, why: `Exigé par la commission en ${START.year + r.year - 1}${m ? ` ; ouvre le ministère ${bureauName(m)}` : ''}`, stamp: late ? 'En retard' : due ? 'Cette année' : '', due: (r.year) * 365 });
   }
   items.sort((a, b) => a.due - b.due);
   for (const id of [...Object.keys(MINISTRY_HQ.essential), ...Object.keys(MINISTRY_HQ.peripheral)]) {
     const type = hqType(id);
     if (hqBuilt(id) || roadmapTypes.includes(type)) continue;
-    items.push({ type, why: hqWhy(id).replace(/^./, c => c.toUpperCase()), stamp: '' });
+    items.push({ type, want: wants(id), why: hqWhy(id).replace(/^./, c => c.toUpperCase()), stamp: '' });
   }
   return items;
 }

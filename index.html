@@ -273,10 +273,50 @@
   .ladder td.muted { color: var(--dis-text); }
   .ladder td.pos { color: var(--pos); }
   .kw { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
-  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
-  .person { border: 1px solid var(--folder-edge); background: var(--paper); padding: 6px 9px; font-size: 14.5px; }
-  .person b { display: block; font-size: 15.5px; }
-  .person .role { color: var(--muted); font-size: 13.5px; }
+  /* Cartes d'identité du Conseil : le visage sur la moitié gauche, l'état civil à droite ; la page de la personne au clic */
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
+  .person { display: grid; grid-template-columns: 46% 1fr; border: 1px solid var(--folder-edge); background: var(--paper); font-size: 13.5px; cursor: pointer; min-height: 146px; }
+  .person:hover { border-color: var(--ink); }
+  .portrait { display: block; width: 100%; height: 100%; border-right: 1px solid var(--folder-edge); }
+  .person-id { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 7px 9px; min-width: 0; }
+  .person b { font-size: 15.5px; line-height: 1.15; }
+  .person .role, .person-page .role { color: var(--muted); line-height: 1.2; }
+  .person dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; margin: 0; }
+  .person dt { color: var(--muted); }
+  .person dd { margin: 0; text-align: right; }
+  .dots { letter-spacing: 1px; font-size: 11px; white-space: nowrap; }
+  .card-modal .card.person-page { width: min(860px, 100%); display: grid; grid-template-columns: 230px 1fr; padding: 0; overflow: hidden; }
+  .person-page aside { position: relative; min-height: 290px; }
+  .person-page aside .portrait { position: absolute; inset: 0; }
+  .person-text { display: flex; flex-direction: column; padding: 14px 20px 16px; min-width: 0; max-height: calc(100vh - 40px); overflow-y: auto; }
+  .person-text h2 { margin: 0; font: 400 28px/1.15 var(--display); letter-spacing: 0.02em; padding-right: 30px; }
+  .person-text > .role { margin: 2px 0 8px; padding-bottom: 8px; border-bottom: 3px double var(--ink); }
+  .person-text > p { margin: 0 0 8px; }
+  .person-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 0 0 6px; font-size: 15px; }
+  .person-facts div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--folder-edge); }
+  .person-facts dt { color: var(--muted); }
+  .person-facts dd { margin: 0; text-align: right; }
+  .person-text > .person-link { margin: auto 0 0; padding-top: 12px; }
+  .person-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 22px; }
+  #bureau .person-cols h4 { margin: 8px 0 2px; font: 600 12.5px var(--sans); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .person-list { list-style: none; margin: 0; padding: 0 6px 0 0; max-height: 260px; overflow-y: auto; font-size: 14px; }
+  .person-list li { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--folder-edge); }
+  .person-list time { color: var(--muted); font-size: 13px; }
+  /* Décisions : la liste de la période à gauche, la pièce choisie à droite */
+  .dec-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .dec-tabs span { width: 14px; }
+  .dec-tabs small { margin-left: auto; color: var(--muted); }
+  .dec-split { display: grid; grid-template-columns: minmax(300px, 5fr) 6fr; gap: 16px; height: calc(100vh - 345px); min-height: 340px; }
+  .dec-list, .dec-sheet { overflow-y: auto; min-width: 0; }
+  .dec-list { border: 1px solid var(--folder-edge); background: var(--paper); }
+  #bureau .dec-row { display: grid; grid-template-columns: 92px 1fr; gap: 8px; width: 100%; text-align: left; padding: 6px 10px; background: none; border: none; border-bottom: 1px solid var(--folder-edge); border-left: 3px solid transparent; font: 400 14.5px/1.25 var(--serif); letter-spacing: 0; color: var(--ink); text-transform: none; cursor: pointer; }
+  #bureau .dec-row:hover { background: var(--folder); }
+  #bureau .dec-row.open { background: var(--folder); border-left-color: var(--accent); }
+  .dec-row time { color: var(--muted); font-size: 13px; padding-top: 1px; }
+  .dec-row small { display: block; color: var(--muted); font-size: 13px; }
+  .dec-sheet { background: #f9f5ea; border: 1px solid var(--folder-edge); padding: 12px 16px; }
+  .dec-sheet h4 { margin: 0 0 6px; font: 400 21px/1.2 var(--display); }
+  @media (max-width: 760px) { .dec-split { grid-template-columns: 1fr; height: auto; } .dec-list { max-height: 40vh; } .card-modal .card.person-page, .person-facts { grid-template-columns: 1fr; } .person-page aside { min-height: 220px; } }
   .sec-content { flex: 1; min-width: 0; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 12px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
   .sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 22px; align-items: start; }
   .sec-grid > .sec-wide { grid-column: 1 / -1; }
@@ -315,6 +355,8 @@
   #bureau td { padding: 2px 8px 2px 0; font-variant-numeric: tabular-nums; }
   #bureau tr + tr { border-top: 1px solid var(--line); }
   #bureau table.grid td:not(:first-child), #bureau table.grid th:not(:first-child) { text-align: right; }
+  #bureau table.grid.text td:not(:first-child), #bureau table.grid.text th:not(:first-child) { text-align: left; }
+  #bureau table.grid.text.mandate td:last-child, #bureau table.grid.text.mandate th:last-child { text-align: right; }
   .bureau-body { margin-top: 6px; }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 28px; }
   .kpis { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 6px 0 8px; }
@@ -432,6 +474,7 @@
   .next-tree .stamp-head { font-size: 13px; min-height: 2.6em; }
   .card-modal .card.wide { width: min(860px, 100%); }
   .card-modal .card h5 { margin: 12px 0 4px; font-variant: small-caps; letter-spacing: 0.06em; }
+  .stamp.flat { transform: none; }
   .stamp.amber { border-color: var(--sienna); color: var(--sienna); }
   .stamp.blue { border-color: var(--prussian); color: var(--prussian); }
   ul.alerts li { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }

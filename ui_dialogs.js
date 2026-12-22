@@ -46,7 +46,7 @@ function wizDone(dlg, w) {
     const err = completeFounding(w.cand, w.choices);
     delete WIZ.founding;
     dlg.close();
-    toast(err || 'Fondation inscrite au Journal officiel');
+    toast(err || 'Fondation inscrite au registre');
   }
   render();
 }
@@ -75,10 +75,10 @@ function drawDistrictWizard() {
     'Le district lève ses propres impôts et présente chaque année son budget, au 1er septembre. Le Trésor l’aide à démarrer : c’est la dotation de premier établissement.',
     first ? `Les suivants naîtront de la même façon, chaque fois qu’une ville passera ${fmt(DISTRICT.minPop)} habitants.` : `Rasi compte désormais ${fmt(state.districts.length)} districts.`,
     'Il vous revient de lui donner un nom, un chef et de quoi commencer.'], 'Votre secrétaire');
-  else if (w.step === 1) html += '<h4>Le nom du district</h4><p>Le secrétaire a préparé quatre noms. Celui que vous choisirez sera inscrit au Journal officiel.</p><div class="found-opts wiz-col">'
+  else if (w.step === 1) html += '<h4>Le nom du district</h4><p>Le secrétaire a préparé quatre noms. Celui que vous choisirez sera inscrit au registre.</p><div class="found-opts wiz-col">'
     + names.map((n, i) => `<label class="found-opt"><input type="radio" name="dname" value="${i}"${i === w.name ? ' checked' : ''}> <b>${esc(n.name)}</b><br><small>${n.sense ? `en ${n.lang}, « ${esc(n.sense)} »` : 'le nom du lieu, tel qu’on l’appelle déjà'}</small></label>`).join('') + '</div>';
   else if (w.step === 2) html += '<h4>Le chef du district</h4><p>Trois personnes se sont présentées pour diriger le district.</p><div class="found-opts wiz-col">'
-    + chiefs.map((L, i) => `<label class="found-opt"><input type="radio" name="dchief" value="${i}"${i === w.chief ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
+    + chiefs.map((L, i) => `<label class="found-opt"><input type="radio" name="dchief" value="${i}"${i === w.chief ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans</small></label>`).join('') + '</div>';
   else if (w.step === 3) {
     html += '<h4>Le budget de premier établissement</h4>';
     if (v < 1) html += '<p>Aucune extension de marché ni aucun service n’est nécessaire tout de suite : pas de dotation de premier établissement. Le premier budget du district sera présenté au 1er septembre.</p>';
@@ -132,7 +132,7 @@ function drawFoundingWizard() {
     role && !gov ? `Sa charge : ${role.charAt(0).toLowerCase() + role.slice(1)}` : '',
     hqBuilt(id) ? `Son bâtiment (${hq.name}) est achevé : il travaille à pleine capacité.` : `Tant que son bâtiment (${hq.name}) n’est pas achevé, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de sa capacité.`,
     `Il vous revient de nommer ${gov ? 'le gouverneur' : 'son ministre'}${choices.length ? ` et de faire ${choices.length > 1 ? `ses ${fmt(choices.length)} choix fondateurs` : 'son choix fondateur'}, qui ne se refont pas` : ''}.`].filter(Boolean), 'Votre secrétaire');
-  else if (w.step === 1) html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts wiz-col">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === w.cand ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité) · ${politicsText(L.politics)}</small></label>`).join('') + '</div>';
+  else if (w.step === 1) html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts wiz-col">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === w.cand ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité)</small></label>`).join('') + '</div>';
   else if (w.step < steps.length - 1) {
     const [k, c] = choices[w.step - 2];
     html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
@@ -143,7 +143,7 @@ function drawFoundingWizard() {
       + choices.map(([k, c]) => `<div class="compte-row"><span>${esc(c.name)}</span><b>${esc(c.options[w.choices[k]].name)}</b></div>`).join('')
       + `</div></div>${choices.length ? '<p><small>Les choix fondateurs ne se refont pas.</small></p>' : ''}`;
   }
-  document.getElementById('foundingBody').innerHTML = html + wizNav(w.step, steps.length - 1, 'Fonder et inscrire au Journal officiel');
+  document.getElementById('foundingBody').innerHTML = html + wizNav(w.step, steps.length - 1, 'Fonder et inscrire au registre');
 }
 // ---------- Objectifs annuels : l'écran du 1er octobre, en quatre pages (objectifs, marche à suivre, programme, districts) ----------
 // La partie est en pause tant que le programme n'est pas validé ; l'écran attend la fin d'une cérémonie de fondation.
@@ -253,8 +253,6 @@ const plannedLine = p => {
   const P = planOf(p.planYear), o = P && P.objectives.find(x => x.id === p.objectiveId);
   return `<p><span class="stamp blue">Prévu pour ${p.planYear}</span> au programme${o ? ` (objectif : ${objTitle(o).toLowerCase()})` : ''} : il entre dans la file des Travaux publics le 1er janvier ${p.planYear}. Emplacement : <b>${cellName(p)}</b> ${button('pick-site', 'Changer de lieu…', `data-id="${p.id}"`)} ${button('cancel-project', 'Retirer du programme', `data-id="${p.id}"`)}</p>`;
 };
-// Fiche du ministre : ses bilans annuels (objectifs atteints sur proposés), les manqués au survol
-const recordLine = L => !(L.record || []).length ? '' : '<br><small>Objectifs : ' + L.record.slice(-4).map(r => `<span class="${r.missed.length ? 'kw' : ''}"${r.missed.length ? ` title="Manqués : ${esc(r.missed.join(' ; '))}"` : ''}>${r.year} : ${fmt(r.met)} sur ${fmt(r.total)}</span>`).join(' · ') + '</small>';
 // Bilan d'une année du programme (1er janvier) : objectifs atteints ou manqués et pourquoi ; budget prévu en octobre face à l'exécuté
 function planReviewHtml(rep) {
   let html = `<p class="dossiers-title">Objectifs de l’année ${rep.year} : ${fmt(rep.met)} atteints sur ${fmt(rep.objectives.length)}</p>`;

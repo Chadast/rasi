@@ -349,6 +349,7 @@ function renderDrawer() {
   const f = document.activeElement;
   if (f && el.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'SELECT')) return;
   // Une page qui échoue ne doit pas laisser l'ancienne à l'écran (on croirait avoir cliqué ailleurs) : on le dit
+  const kept = [...el.querySelectorAll('.keep-scroll')].map(x => [x.dataset.scroll, x.scrollTop]); // une liste qui défile garde sa place
   try {
     el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise === 'snd' ? sndSheetHtml() : ui.enterprise === 'snt' && state.snt ? sntSheetHtml() : String(ui.enterprise || '').startsWith('port:') ? portAuthSheetHtml(Number(ui.enterprise.slice(5))) : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
   } catch (e) {
@@ -359,6 +360,7 @@ function renderDrawer() {
   }
   tidyPage(el);
   foldDrawer(el, ui.project ? 'fiche' : ui.enterprise ? 'entreprise' : `${ui.bureau}:${ui.tab}`);
+  for (const [k, top] of kept) { const x = [...el.querySelectorAll('.keep-scroll')].find(v => v.dataset.scroll === k); if (x) x.scrollTop = top; }
   markCutCards(el);
   updateQuotes();
 }
@@ -425,7 +427,7 @@ function foldDrawer(el, scope) {
 function listLimits(el, scope) {
   if (ui.fullscreen) return;
   ui.listPage = ui.listPage || {};
-  [...el.querySelectorAll('table.grid:not(.fold), ul.list, ul.journal')].forEach((t, i) => { // une liste repliable reste courte d'elle-même
+  [...el.querySelectorAll('table.grid:not(.fold), ul.list, ul.journal, .people')].forEach((t, i) => { // une liste repliable reste courte d'elle-même
     const rows = (t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children]).filter(r => !r.hidden);
     const lim = Number(t.dataset.limit) || LIST_LIMIT; // une liste peut demander plus de lignes (data-limit)
     if (rows.length <= lim) return;

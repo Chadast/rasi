@@ -1,5 +1,5 @@
 'use strict';
-// Rasi – interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, Journal officiel, rapports annuels.
+// Rasi – interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, registre, rapports annuels.
 
 // Un lien vers la page où l'information vit (une information, une page ; ailleurs, une ligne et ce lien)
 const goBtn = (label, id, sec, sub, page, filter) => button('goto', label, Object.entries({ id, sec, sub, page, filter })
@@ -111,18 +111,81 @@ function bureauHtml(id) {
 
 // Un seul gabarit pour tous les bureaux : chaque bureau n'apporte que ses données.
 // Résumé exécutif = en-tête commun (indicateurs, dossiers) + vue propre au bureau.
-// Le Conseil, comme annuaire : toutes les personnalités du pays, une petite fiche chacune (sans visage pour l'instant)
+// Le Conseil, comme annuaire : une carte d'identité par personnalité (visage à gauche, état civil à droite), sa page au clic
+// Un visage générique, toujours le même pour un même nom : une silhouette à l'encre, sans traits
+const PORTRAITS = {
+  women: ['Kemi', 'Awa', 'Binta', 'Ifé', 'Oumi', 'Nandi', 'Lindiwe', 'Folami', 'Amina', 'Rehema', 'Mwanaisha', 'Salma', 'Zuhura', 'Wanjiru', 'Achieng', 'Njeri', 'Atieno', 'Wairimu'],
+  back: ['#d9c79b', '#c9cfc4', '#dcc3ad', '#c5cdd4', '#d6cfa8'],
+  hair: { // derrière la tête, puis devant
+    w: [['', '<path d="M30 47c-4-22 6-33 20-33s24 11 20 33c-3-9-9-13-20-13s-17 4-20 13z"/><path d="M36 18c-9-8 4-15 14-10 9-6 23 1 14 10z"/>'],
+      ['<circle cx="50" cy="38" r="26"/>', ''],
+      ['', '<path d="M31 46c-2-17 6-26 19-26s21 9 19 26c-4-8-9-11-19-11s-15 3-19 11z"/><circle cx="50" cy="15" r="8"/>'],
+      ['<path d="M27 40c0-17 9-25 23-25s23 8 23 25l3 34H24z"/>', '']],
+    m: [['', '<path d="M31 43c-2-15 6-23 19-23s21 8 19 23c-4-7-8-9-19-9s-15 2-19 9z"/>'],
+      ['', '<path d="M31 37l2-17c9-5 25-5 34 0l2 17c-10-4-28-4-38 0z"/>'],
+      ['<circle cx="50" cy="38" r="22"/>', ''],
+      ['', '<path d="M28 38c-2-13 9-22 22-22s24 9 22 22c-7-6-14-3-22-8-8 5-15 2-22 8z"/><path d="M33 26c10 4 24 4 34 0" fill="none" stroke="#f1ecdf" stroke-width="1.5"/>']],
+  },
+  dress: ['<path d="M8 130c0-30 14-42 32-46l10 9 10-9c18 4 32 16 32 46z"/><path d="M50 93v37M40 84l10 9 10-9" fill="none" stroke="#f1ecdf" stroke-width="1.6"/>',
+    '<path d="M4 130c0-34 18-44 36-46 4 6 16 6 20 0 18 2 36 12 36 46z"/><path d="M38 86c3 14 21 14 24 0M50 98v18" fill="none" stroke="#f1ecdf" stroke-width="1.6"/>',
+    '<path d="M12 130c0-28 12-40 28-44l10 14 10-14c16 4 28 16 28 44z"/><path d="M40 86l10 30 10-30M50 116v14" fill="none" stroke="#f1ecdf" stroke-width="1.6"/>'],
+};
+function portraitSvg(name) {
+  let h = 7;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const P = PORTRAITS, H = P.hair[P.women.includes(name.split(' ')[0]) ? 'w' : 'm'], [behind, front] = H[h % H.length];
+  return `<svg class="portrait" viewBox="0 0 100 130" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="100" height="130" fill="${P.back[(h >>> 3) % P.back.length]}"/>`
+    + `<g fill="#1e2430">${behind}</g><g fill="#5b4636"><path d="M42 58h16v24l-8 10-8-10z"/><ellipse cx="50" cy="45" rx="17.5" ry="21"/></g><g fill="#1e2430">${front}${P.dress[(h >>> 6) % P.dress.length]}</g></svg>`;
+}
+const personKey = p => 'person:' + encodeURIComponent(p.role + '|' + p.L.name);
+const COUNCIL_GROUPS = ['Gouvernement', 'Directeurs', 'Chefs de district', 'Entreprises publiques', 'Sociétés privées', 'Négociants'];
+const competenceDots = n => `<span class="dots" title="Compétence ${fmt(n)} sur 5">${'●'.repeat(n)}${'○'.repeat(5 - n)}</span>`;
 function councilHtml() {
   const list = personalities();
   let html = '';
-  for (const g of ['Gouvernement', 'Directeurs', 'Chefs de district', 'Entreprises publiques', 'Sociétés privées', 'Négociants']) {
+  for (const g of COUNCIL_GROUPS) {
     const xs = list.filter(x => x.group === g);
     if (!xs.length) continue;
-    html += `<h3>${g}</h3><div class="people">` + xs.map(({ role, L }) => `<div class="person"><b>${L.name}</b><span class="role">${role}</span><br>`
-      + `${L.ethnicity} · ${fmt(L.age)} ans · compétence ${'●'.repeat(L.competence)}${'○'.repeat(5 - L.competence)}<br>`
-      + `fortune ${fmt(L.fortune)} · <span class="kw" title="Axe étatisme ↔ anarchisme : ${fmtSigned(L.politics)}">${politicsText(L.politics)}</span>${recordLine(L)}</div>`).join('') + '</div>';
+    html += `<h3>${g}</h3><div class="people" data-limit="16">` + xs.map(p => { const L = p.L, R = (L.record || []).slice(-1)[0];
+      return `<div class="person" data-card-click="${personKey(p)}" title="Ouvrir sa page">${portraitSvg(L.name)}<div class="person-id"><b>${esc(L.name)}</b><span class="role">${esc(p.role)}</span>`
+        + `<dl><dt>Peuple</dt><dd>${esc(L.ethnicity)}</dd><dt>Âge</dt><dd>${fmt(L.age)} ans</dd><dt>Compétence</dt><dd>${competenceDots(L.competence)}</dd><dt>Fortune</dt><dd>${fmt(L.fortune)}</dd>`
+        + `${R ? `<dt>Objectifs ${R.year}</dt><dd>${fmt(R.met)} sur ${fmt(R.total)}</dd>` : ''}</dl></div></div>`; }).join('') + '</div>';
   }
   return html;
+}
+// La page d'une personne : qui elle est, ce qu'elle dirige, et ce que le jeu a gardé de ses décisions
+function personPageHtml(id) {
+  const [role, name] = decodeURIComponent(id).split('|'), p = personalities().find(x => x.role === role && x.L.name === name);
+  if (!p) return '';
+  const L = p.L, ref = p.ref || {}, facts = [['Peuple', esc(L.ethnicity)], ['Âge', `${fmt(L.age)} ans`], ['Compétence', `${competenceDots(L.competence)} ${fmt(L.competence)} sur 5`], ['Fortune', fmt(L.fortune)]];
+  let intro = '', link = '', cols = '';
+  if (ref.ministry) {
+    const J = (state.journal || []).filter(j => j.minister === L.name), since = J.length ? J[0].day : 0;
+    const mine = J.filter(j => !/^Nomination/.test(j.what)).reverse();
+    const carried = parapheurState().archive.filter(e => e.signed >= since && (e.ministry === ref.ministry || (e.ministry !== 'governor' && ministerOf(e.ministry) === L)));
+    if (J.length) facts.unshift(['En poste depuis', DATE_LONG.format(dateOf(since))]);
+    intro = ref.ministry === 'governor' ? 'Répond du territoire devant la commission de tutelle.' : esc((BUREAUS.find(b => b.id === ref.ministry) || {}).role || '');
+    if (ref.ministry !== 'governor') link = goBtn('Voir le ministère', ref.ministry);
+    const box = (t, rows, empty) => `<section><h4>${t}</h4>${rows.length ? `<ul class="person-list">${rows.map(([d, a, b]) => `<li><time>${shortDate(d)}</time><span>${esc(a)}<br><b>${esc(b)}</b></span></li>`).join('')}</ul>` : note(empty)}</section>`;
+    cols = box('Au registre, en son nom', mine.map(j => [j.day, j.what, j.option]), 'Aucun choix inscrit à son nom.')
+      + (ref.ministry === 'governor' ? '' : box('Venu de son ministère', carried.map(e => [e.signed, e.subject, e.choice]), 'Aucune pièce de son ministère n’a encore été décidée.'));
+    if ((L.record || []).length) cols += `<section><h4>Ses objectifs</h4><ul class="person-list">${L.record.slice().reverse().map(r => `<li><time>${r.year}</time><span><b>${fmt(r.met)} atteints sur ${fmt(r.total)}</b>${r.missed.length ? `<br>Manqués : ${esc(r.missed.join(' ; '))}` : ''}</span></li>`).join('')}</ul></section>`;
+  } else if (ref.district !== undefined) {
+    const d = state.districts.find(x => x.id === ref.district);
+    if (d) { facts.push(['Habitants', fmtP(districtPop(d))], ['Caisse du district', fmt(d.cash || 0)]); intro = 'Dirige l’administration locale : état civil, police, dispensaires, marchés et pistes de son territoire.'; }
+  } else if (ref.enterprise) {
+    const E = state.enterprises[ref.enterprise] || state[ref.enterprise] || {}, sites = state.facilities.filter(f => f.type === ref.enterprise && !f.firm && !f.ruin);
+    facts.push(['Trésorerie', fmt(E.cash || 0)]);
+    intro = `${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100) === '0' ? 'Sa compétence ne change pas la production' : `Sa compétence change la production de ${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100)} %`}.`;
+    if (sites.length) facts.push(['Sites', fmt(sites.length)]);
+    link = button('open-enterprise', 'Voir l’entreprise', `data-type="${ref.enterprise}"`);
+  } else if (ref.firm !== undefined) {
+    const x = state.firms.find(f => f.id === ref.firm), f = x && x.facilityId ? facilityById(x.facilityId) : null;
+    if (x) { facts.push(['Activité', FACILITIES[x.type].name]); if (f) facts.push(['Lieu', esc(placeLabel(cellAt(f.x, f.y)))]); facts.push(['Trésorerie', fmt(x.cash)], ['Prêt à rembourser', x.loan >= 1 ? fmt(x.loan) : 'aucun']); }
+    link = goBtn('Voir le secteur privé', 'economy', 'Secteur privé');
+  }
+  return `<div class="card person-page">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<aside>${portraitSvg(L.name)}</aside>`
+    + `<div class="person-text"><h2>${esc(L.name)}</h2><p class="role">${esc(p.role)}</p>${intro ? `<p>${intro}</p>` : ''}<dl class="person-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${cols ? `<div class="person-cols">${cols}</div>` : ''}${link ? `<p class="person-link">${link}</p>` : ''}</div></div>`;
 }
 const isMinistry = id => BUREAUS.find(b => b.id === id).group === 'Ministères';
 
@@ -242,13 +305,13 @@ function kpis(items) {
 function urgentMissionsHtml() {
   const items = mandateItems();
   let html = '<h3>Mandat</h3>';
-  if (!items.length) return html + note('Tout est bâti.');
-  html += '<table class="grid"><tr><th>Bâtiment</th><th>Pourquoi</th><th>État</th><th></th></tr>';
+  if (!items.length) return html + note('Tout ce que la commission attendait est en place.');
+  html += '<table class="grid text mandate" data-limit="12"><tr><th>Ce que la commission attend</th><th>Avant</th><th>Échéance</th><th>Bâtiment</th><th>État</th><th></th></tr>';
   for (const it of items) {
-    const p = topProjects().find(x => x.type === it.type);
+    const p = topProjects().find(x => x.type === it.type && x.status !== 'done');
     const etat = !p ? 'à lancer' : p.status === 'active' ? `${bar(p.progress)} ${etaText(p)}` : statusText(p);
-    const action = p ? `<a href="#" data-action="open-project" data-id="${p.id}">Fiche</a>` : button('prepare', 'Préparer', `data-type="${it.type}"`);
-    html += `<tr><td><b>${PROJECTS[it.type].name}</b>${it.stamp ? ` <span class="stamp">${it.stamp}</span>` : ''}</td><td>${it.why}</td><td>${etat}</td><td>${action}</td></tr>`;
+    const action = p ? button('open-project', 'Fiche', `data-id="${p.id}" class="small"`) : button('prepare', 'Préparer', `data-type="${it.type}" class="small"`);
+    html += `<tr title="${esc(it.why)}"><td><b>${esc(it.want)}</b></td><td>${it.dueText || (it.due !== undefined ? shortDate(it.due) : '—')}</td><td>${it.stamp ? `<span class="stamp flat${it.stamp === 'En retard' ? '' : ' amber'}">${it.stamp}</span>` : ''}</td><td>${PROJECTS[it.type].name}</td><td>${etat}</td><td>${action}</td></tr>`;
   }
   return html + '</table>';
 }
@@ -305,9 +368,9 @@ function licenseContext(g) {
   const prod = goodMonth(g).prod;
   return `${cargo(g, stock)} en stock${prod >= 0.5 ? `, ${cargo(g, prod)} produits par mois` : ''}`;
 }
-// Le bureau du Gouverneur (lot BV4-5) : sous la bannière, cinq pages dans cet ordre : Parapheur, Alertes, Mandat, Journal officiel, Archives
+// Le bureau du Gouverneur (lot BV4-5) : sous la bannière, six pages dans cet ordre : Parapheur, Alertes, Mandat, Registre, Décisions, Rapports annuels
 function governorSummary() {
-  return parapheurPageHtml() + alertsHtml() + urgentMissionsHtml() + journalOfficielHtml() + archivesHtml();
+  return parapheurPageHtml() + alertsHtml() + urgentMissionsHtml() + registreHtml() + decisionsHtml() + annualReportsHtml();
 }
 function parapheurPageHtml() {
   const L = parapheurQueue(), n = L.length;
@@ -329,27 +392,28 @@ function parapheurPageHtml() {
 }
 // Fondation de l'État : chaque institution et ministère, sa fondation (faite ou prévue), son responsable, ses bureaux et sa capacité
 function foundingStateHtml() {
-  let html = '<h4>Fondation de l’État</h4><table class="grid"><tr><th>Institution</th><th>Fondation</th><th>Responsable</th><th>Bureaux</th><th>Capacité</th></tr>';
+  let html = '<h4>Fondation de l’État</h4><table class="grid text"><tr><th>Institution</th><th>Fondation</th><th>Responsable</th><th>Bureaux</th><th>Capacité</th></tr>';
   for (const id of foundable()) {
     const F = (state.foundings || {})[id], when = foundingDayOf(id), L = ministerOf(id), host = ministryHost(id);
-    const fond = F ? (F.done ? `fondé le ${shortDate(F.doneDay ?? F.day)}` : F.day > state.day ? `cérémonie le ${shortDate(F.day)}` : '<span class="stamp">Cérémonie à faire</span>') : when !== null ? `prévue le ${shortDate(when)}` : `à l’achèvement de ${PROJECTS[hqType(id)].name.toLowerCase()}`;
-    const where = host ? `portefeuille ${host === 'governor' ? 'du Gouverneur' : 'des ' + bureauName(host)}` : hqBuilt(id) ? PROJECTS[hqType(id)].name : 'bureaux de fortune';
+    const fond = F ? (F.done ? `fondé le ${shortDate(F.doneDay ?? F.day)}` : F.day > state.day ? `cérémonie le ${shortDate(F.day)}` : '<span class="stamp">Cérémonie à faire</span>') : when !== null ? `prévue le ${shortDate(when)}` : `à bâtir : ${PROJECTS[hqType(id)].name}`;
+    const where = host ? `${host === 'governor' ? 'chez le Gouverneur' : 'au ministère ' + duMinistere(host)}` : hqBuilt(id) ? PROJECTS[hqType(id)].name : 'bureaux de fortune';
     html += `<tr><td>${id === 'governor' ? 'Gouverneur' : bureauName(id)}</td><td>${fond}</td><td>${F && F.done && L ? esc(L.name) + ` (${fmt(L.competence)}/5)` : '—'}</td><td>${where}</td><td>${Math.round(hqFactor(id) * 100)} %</td></tr>`;
   }
   return html + '</table>' + note(`Le Gouverneur, les Finances, l’Intérieur et les Travaux publics travaillent dès le débarquement, dans des bureaux de fortune (${fmt(FOUNDING.makeshift * 100)} % de capacité) ; leur cérémonie a lieu toutes les deux semaines. Les autres ministères sont fondés au rythme de la commission, ou à l’achèvement de leur bâtiment : avant, ils sont un portefeuille de leur hôte et ne dépensent rien. Un ministère fondé passe à pleine capacité quand son bâtiment est achevé ; la compétence du responsable joue ${fmt(FOUNDING.ministerEffect * 100)} % par point autour de 3, sans dépasser la pleine capacité.`);
 }
-// Journal officiel : chaque nomination et chaque choix fondateur (date, ministère, ministre, option), le plus récent d'abord
-function journalOfficielHtml() {
+// Registre de l'État (ancien « Journal officiel ») : chaque nomination et chaque choix fondateur (date, ministère, ministre, option), le plus récent d'abord.
+// Le vrai Journal officiel, un journal d'articles hebdomadaire, reste à concevoir.
+function registreHtml() {
   const J = state.journal || [];
-  let html = '<h3>Journal officiel</h3>' + foundingStateHtml() + '<h4>Nominations et choix fondateurs</h4>';
-  if (!J.length) return html + note('Rien n’est encore inscrit.');
-  return html + '<table class="grid"><tr><th>Date</th><th>Institution</th><th>Responsable</th><th>Objet</th><th>Décision</th></tr>'
-    + J.slice().reverse().map(j => `<tr><td>${shortDate(j.day)}</td><td>${j.ministry === 'governor' ? 'Gouverneur' : bureauName(j.ministry)}</td><td>${esc(j.minister)}</td><td>${esc(j.what)}</td><td>${esc(j.option)}</td></tr>`).join('') + '</table>';
+  let html = '<h3>Registre</h3><div class="registre">' + foundingStateHtml() + '<h4>Nominations et choix fondateurs</h4>';
+  if (!J.length) return html + note('Rien n’est encore inscrit.') + '</div>';
+  return html + '<table class="grid text"><tr><th>Date</th><th>Institution</th><th>Responsable</th><th>Objet</th><th>Décision</th></tr>'
+    + J.slice().reverse().map(j => `<tr><td>${shortDate(j.day)}</td><td>${j.ministry === 'governor' ? 'Gouverneur' : bureauName(j.ministry)}</td><td>${esc(j.minister)}</td><td>${esc(j.what)}</td><td>${esc(j.option)}</td></tr>`).join('') + '</table></div>';
 }
-// Archives du Gouverneur : les rapports annuels (correctifs avant la v3, lot 5), consultables année par année
+// Rapports annuels du Gouverneur (correctifs avant la v3, lot 5), consultables année par année
 function annualReportsHtml() {
   const R = state.yearReports || { economy: [], enterprises: [] };
-  let html = '<p class="dossiers-title">Rapports annuels</p>';
+  let html = '<h3>Rapports annuels</h3>';
   if (!R.economy.length) return html + note('Le premier rapport paraît au 1er janvier, au bilan de l’année close.');
   const years = R.economy.map(e => e.year), y = years.includes(ui.reportYear) ? ui.reportYear : years[0];
   html += `<p class="gdp-tabs">${years.map(v => `<button data-action="report-year" data-year="${v}" class="${v === y ? 'active' : ''}">${v}</button>`).join(' ')}</p>`;

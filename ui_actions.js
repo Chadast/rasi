@@ -83,7 +83,7 @@ function onAction(btn, ev) {
     case 'defense-unit': ui.defUnit = ui.defUnit === btn.dataset.key ? null : btn.dataset.key; break;
     case 'defense-rank': defenseMoveRank(btn.dataset.rank, Number(btn.dataset.dir) || 0); break;
     case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
-    case 'plan-ok': { const err = validatePlanning(); document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au Journal officiel'); break; }
+    case 'plan-ok': { const err = validatePlanning(); document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au registre'); break; }
     case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
     case 'priv-by': ui.privBy = btn.dataset.by; break; // chantiers privés : la répartition par secteur, case ou propriétaire
     case 'proj-unfilter': ui.projFilter = ''; break;
@@ -198,7 +198,8 @@ function onAction(btn, ev) {
       toast(r.errs.length ? r.errs[0] : n ? `${fmt(n)} concession${n > 1 ? 's' : ''} ${word}${n > 1 ? 's' : ''}` : 'Aucune demande à régler');
       break;
     }
-    case 'arch-open': ui.archNo = ui.archNo === Number(btn.dataset.no) ? null : Number(btn.dataset.no); break;
+    case 'arch-open': ui.archNo = Number(btn.dataset.no); break;
+    case 'dec-period': ui.decYear = Number(btn.dataset.year); ui.decQ = Number(btn.dataset.q); ui.archNo = null; break;
     case 'rec-read': for (const r of (state.recs || []).filter(x => !btn.dataset.ministry || x.ministry === btn.dataset.ministry)) r.status = 'read'; break;
     case 'mute-alert': state.alertMute = state.alertMute || {}; state.alertMute[btn.dataset.key] = state.day + ALERTS.muteDays; break;
     case 'counter-open': ui.counter = ui.counter === id ? null : id; break;

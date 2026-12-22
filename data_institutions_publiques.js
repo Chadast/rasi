@@ -466,6 +466,8 @@ const ADMIN_PLAN = [
 ];
 const ROADMAP = [...ADMIN_SCHEDULE.map(a => ({ year: a.year, project: a.type, office: a.type })), { year: 5, project: 'outpost', office: 'outpost' },
   ...ADMIN_PLAN.map(a => ({ months: a.months, ministry: a.ministry }))];
+// Ce que la commission attend de chaque bureau exigé (page Mandat) : un résultat, pas un chantier
+const MANDATE_WANTS = { cadastre: 'Des terres et des logements enregistrés', civil: 'Des habitants inscrits à l’état civil', dispensary: 'Des soins ouverts à la population', outpost: 'Une présence à la frontière nord' };
 // Ce qu'un ministère fusionné ne peut pas faire tant que son portefeuille n'a pas de siège (les fonctions bloquées)
 const BLOCKED_WITHOUT_HQ = {
   works: 'plus de 16 N et 3 Q de personnel de chantier ; les équipes de 6 ouvriers (8 sans siège)',

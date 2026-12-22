@@ -467,7 +467,7 @@ function defenseDocDecide(id, choice) {
   } else if (d.genre === 'nomination') {
     if (choice === 'approve') {
       const c = d.cand;
-      D.cmd[d.corps] = { name: c.name, age: c.age, ethnicity: c.ethnicity, competence: c.competence, politics: c.politics, fortune: c.fortune, loyalty: LOYALTY.start, since: state.day };
+      D.cmd[d.corps] = { name: c.name, age: c.age, ethnicity: c.ethnicity, competence: c.competence, fortune: c.fortune, loyalty: LOYALTY.start, since: state.day };
       addLog(`Défense : ${c.name} est nommé commandant des ${DEFENSE.corps[d.corps].name} (compétence ${fmt(c.competence)}/5).`);
     } else { // rejeté : un autre candidat est proposé la semaine suivante
       d.cand = newCandidate();

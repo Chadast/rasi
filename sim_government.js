@@ -148,12 +148,12 @@ function completeFounding(pick = 0, choices = {}) {
   state.founding = null;
   const what = Object.keys(C).map(k => `${FOUNDING_CHOICES[id][k].name.toLowerCase()} : ${FOUNDING_CHOICES[id][k].options[C[k]].name.toLowerCase()}`).join(' ; ');
   recordChoice('Fondation', `${id === 'governor' ? 'Gouverneur' : bureauName(id)} : ${L.name} nommé${what ? ' ; ' + what : ''}`);
-  addLog(`Fondation : ${foundingTitle(id)}. ${L.name} est nommé${what ? ` ; ${what}` : ''}. Inscrit au Journal officiel.`);
+  addLog(`Fondation : ${foundingTitle(id)}. ${L.name} est nommé${what ? ` ; ${what}` : ''}. Inscrit au registre.`);
   const nx = nextFounding();
   if (nx) openFounding(nx);
   return null;
 }
-// Journal officiel : chaque nomination et chaque choix fondateur (date, ministère, ministre, option). Tenu par le Gouverneur.
+// Registre de l'État : chaque nomination et chaque choix fondateur (date, ministère, ministre, option). Tenu par le Gouverneur.
 function journalOfficiel(id, minister, what, option) {
   (state.journal = state.journal || []).push({ day: state.day, ministry: id, minister, what, option });
 }

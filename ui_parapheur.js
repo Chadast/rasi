@@ -131,7 +131,7 @@ function paraSheetHtml(p, q, i) {
     + `<div class="para-visa"><p><b>Proposition</b> : ${esc(p.proposal)}</p><p class="visa-btns">${paraDecideHtml(p)}</p><p class="visa-foot">${paraLinkHtml(p)}<span class="para-nav">${nav}</span></p></div></article>`;
 }
 function paraEmptyHtml() {
-  return `${paraTopHtml([])}<div class="para-empty">${note('Le parapheur est vide : aucun dossier, aucune licence, aucune offre ni recommandation n’attend de décision du Gouverneur. Les décisions déjà prises sont aux archives du bureau du Gouverneur.')}<p>${goBtn('Décisions prises (Archives)', 'governor', 'Archives')}</p></div>`;
+  return `${paraTopHtml([])}<div class="para-empty">${note('Le parapheur est vide : aucun dossier, aucune licence, aucune offre ni recommandation n’attend de décision du Gouverneur. Les décisions déjà prises se relisent au bureau du Gouverneur.')}<p>${goBtn('Décisions prises', 'governor', undefined, undefined, 'Décisions')}</p></div>`;
 }
 function renderParapheur() {
   const el = document.getElementById('parapheur');
@@ -162,25 +162,24 @@ function paraNav(dir) {
   ui.paraKey = q[i].key; ui.paraIdx = i; render();
 }
 
-// ---------- Archives : les décisions prises, avec le relevé le jour de la décision, à 3 mois et à 12 mois ----------
-function archivesHtml() {
+// ---------- Décisions : on choisit l'année et le trimestre, on fait défiler, et la pièce choisie se lit à droite ----------
+function decisionsHtml() {
   const A = parapheurState().archive;
-  let html = '<h3>Archives</h3><p class="dossiers-title">Décisions prises</p>';
-  if (!A.length) html += note('Aucune décision n’est encore archivée : chaque décision prise au parapheur, ou sur un dossier, une licence, une offre ou une recommandation, s’y inscrit avec le relevé de ses conséquences à 3 et 12 mois.');
-  else {
-    const open = A.find(e => e.no === ui.archNo) || null;
-    html += '<table class="grid"><tr><th>N°</th><th>Signée le</th><th>Genre</th><th>Objet</th><th>Décision</th><th></th></tr>'
-      + A.slice(0, 40).map(e => `<tr><td>${fmt(e.no)}</td><td>${shortDate(e.signed)}</td><td>${esc((PARA_GENRES[e.genre] || {}).name || '')}</td><td>${esc(e.subject)}</td><td>${esc(e.choice)}</td><td>${button('arch-open', open && open.no === e.no ? 'Refermer' : 'Relevé', `data-no="${e.no}" class="small"`)}</td></tr>`).join('') + '</table>'
-      + (A.length > 40 ? note(`Les 40 plus récentes sur ${fmt(A.length)} décisions gardées.`) : '');
-    if (open) {
-      const day3 = open.signed + PARA.followDays[0], day12 = open.signed + PARA.followDays[1];
-      html += `<p class="dossiers-title">Pièce n° ${fmt(open.no)} : ${esc(open.subject)}</p><p>${esc(open.text)}</p><p><b>Proposition</b> : ${esc(open.proposal)} <b>Décision</b> : ${esc(open.choice)}, le ${shortDate(open.signed)}.${open.note ? ' ' + esc(open.note) : ''}</p>`
-        + `<table class="grid"><tr><th>Indicateur</th><th>Le jour de la décision</th><th>3 mois après${open.r0 ? '' : ` (le ${shortDate(day3)})`}</th><th>12 mois après${open.r1 ? '' : ` (le ${shortDate(day12)})`}</th></tr>`
-        + open.ind.map(([k, v0, v1, v2]) => { const m = paraInd(k); return `<tr><td>${esc(m.label)}</td><td>${paraFmtInd(m.unit, v0)}</td><td>${paraFmtInd(m.unit, v1)}</td><td>${paraFmtInd(m.unit, v2)}</td></tr>`; }).join('') + '</table>'
-        + note('Chaque relevé est celui du jour indiqué ; il ne dit pas ce qui l’a causé : d’autres choses ont changé entre-temps.');
-    }
-  }
-  return html + annualReportsHtml();
+  let html = '<h3>Décisions</h3>';
+  if (!A.length) return html + note('Aucune décision n’est encore archivée : chaque décision prise au parapheur, ou sur un dossier, une licence, une offre ou une recommandation, s’y inscrit avec le relevé de ses conséquences à 3 et 12 mois.');
+  const at = e => { const d = dateOf(e.signed); return [d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) + 1]; };
+  const years = [...new Set(A.map(e => at(e)[0]))], y = years.includes(ui.decYear) ? ui.decYear : years[0], inYear = A.filter(e => at(e)[0] === y);
+  const q = ui.decQ && inYear.some(e => at(e)[1] === ui.decQ) ? ui.decQ : 0, L = q ? inYear.filter(e => at(e)[1] === q) : inYear;
+  const tab = (yy, qq, label, on, n) => `<button data-action="dec-period" data-year="${yy}" data-q="${qq}" class="${on ? 'active' : ''}" ${n ? '' : 'disabled'}>${label}</button>`;
+  html += `<p class="gdp-tabs dec-tabs">${years.map(v => tab(v, 0, v, v === y, 1)).join(' ')}<span></span>${tab(y, 0, 'Toute l’année', !q, 1)} ${['1er', '2e', '3e', '4e'].map((t, k) => tab(y, k + 1, `${t} trimestre`, q === k + 1, inYear.some(e => at(e)[1] === k + 1))).join(' ')}<small>${fmt(L.length)} décision${L.length > 1 ? 's' : ''}</small></p>`;
+  const open = L.find(e => e.no === ui.archNo) || L[0];
+  html += `<div class="dec-split"><div class="dec-list keep-scroll" data-scroll="dec:${y}:${q}">` + L.map(e => `<button data-action="arch-open" data-no="${e.no}" class="dec-row${e === open ? ' open' : ''}"><time>${shortDate(e.signed)}</time><span><b>${esc(e.subject)}</b><small>${esc((PARA_GENRES[e.genre] || {}).name || '')} · ${esc(e.choice)}</small></span></button>`).join('') + '</div>';
+  const day3 = open.signed + PARA.followDays[0], day12 = open.signed + PARA.followDays[1];
+  html += `<article class="dec-sheet"><p class="sub">Pièce n° ${fmt(open.no)} · ${esc(bureauName(open.ministry))}</p><h4>${esc(open.subject)}</h4><p>${esc(open.text)}</p><p><b>Proposition</b> : ${esc(open.proposal)}</p><p><b>Décision</b> : ${esc(open.choice)}, le ${shortDate(open.signed)}.${open.note ? ' ' + esc(open.note) : ''}</p>`
+    + (open.ind.length ? `<table class="grid"><tr><th>Relevé</th><th>Ce jour-là</th><th>3 mois après${open.r0 ? '' : `<br><small>le ${shortDate(day3)}</small>`}</th><th>12 mois après${open.r1 ? '' : `<br><small>le ${shortDate(day12)}</small>`}</th></tr>`
+      + open.ind.map(([k, v0, v1, v2]) => { const m = paraInd(k); return `<tr><td>${esc(m.label)}</td><td>${paraFmtInd(m.unit, v0)}</td><td>${paraFmtInd(m.unit, v1)}</td><td>${paraFmtInd(m.unit, v2)}</td></tr>`; }).join('') + '</table>'
+      + note('Le relevé est celui du jour indiqué ; il ne dit pas ce qui l’a causé.') : '') + '</article></div>';
+  return html;
 }
 
 function setupParapheur() {

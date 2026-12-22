@@ -25,6 +25,7 @@ function cardModalHtml() {
   const rec = kind === 'rec' && (state.recs || []).find(r => r.id === Number(id));
   const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, catalogInfo(id), true) : rec ? recCardHtml(rec, true)
     : kind === 'wh' ? warehouseCardHtml(Number(id))
+    : kind === 'person' ? personPageHtml(ui.cardOpen.slice(7))
     : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true)
     : kind === 'contract' ? (x => x ? contractCard(x, true) : '')(stateContracts().find(x => contractKey(x) === id)) : '';
   if (!html) { ui.cardOpen = null; return ''; }

@@ -6,6 +6,8 @@
 const budgetShare = id => state.budgets[id] ?? 1;          // curseur : part du besoin allouée
 const funded = id => Math.min(1, budgetShare(id));          // part du besoin effectivement financée
 const bureauName = id => BUREAUS.find(b => b.id === id).name;
+// « des Finances », « de l’Intérieur », « de la Santé », « du Commerce » : le nom d'un ministère après « ministère »
+const duMinistere = id => { const n = id === 'governor' ? 'Gouverneur' : bureauName(id); return (['finance', 'works', 'transport', 'mines', 'foreign'].includes(id) ? 'des ' : /^[AEIOUÉ]/.test(n) ? 'de l’' : ['commerce', 'governor'].includes(id) ? 'du ' : 'de la ') + n; };
 // « les Finances », « l’Économie », « le Commerce », « le Gouverneur » (les hôtes des portefeuilles)
 const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance' ? 'les Finances' : id === 'holdings' ? 'la Veille économique' : (/^[AEÉIOU]/.test(bureauName(id)) ? 'l’' : 'le ') + bureauName(id);
 
@@ -102,12 +104,10 @@ function makeLeader(isPublic) {
   const pick = a => a[Math.floor(r() * a.length)];
   const comp = clamp(Math.round(1 + r() * 2 + r() * 2), 1, 5);
   return { name: `${pick(N.first)} ${pick(N.last)}`, age: Math.round(28 + r() * 30), ethnicity, competence: comp,
-    fortune: Math.round((isPublic ? 300 + r() * 1500 : 1500 + r() * 8000) / 50) * 50,
-    politics: Math.round(clamp((isPublic ? -25 : 25) + (r() - 0.5) * 120, -100, 100)) };
+    fortune: Math.round((isPublic ? 300 + r() * 1500 : 1500 + r() * 8000) / 50) * 50 };
 }
 const leaderFactor = ent => ent && ent.leader ? 1 + LEADERS.competenceEffect * (ent.leader.competence - 3) : 1;
-const politicsText = v => v <= -60 ? 'étatiste convaincu' : v <= -20 ? 'plutôt étatiste' : v < 20 ? 'modéré' : v < 60 ? 'plutôt libéral' : 'anarchiste';
-const leaderText = L => L ? `${L.name}, ${fmt(L.age)} ans, ${L.ethnicity} · compétence ${fmt(L.competence)}/5 (${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100)} % de production) · fortune ${fmt(L.fortune)} · ${politicsText(L.politics)} (${fmtSigned(L.politics)} sur l’axe étatisme ↔ anarchisme)` : '—';
+const leaderText = L => L ? `${L.name}, ${fmt(L.age)} ans, ${L.ethnicity} · compétence ${fmt(L.competence)}/5 (${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100)} % de production) · fortune ${fmt(L.fortune)}` : '—';
 function ensureLeaders() {
   for (const t in state.enterprises) if (!state.enterprises[t].leader) state.enterprises[t].leader = makeLeader(true);
   for (const x of state.firms || []) if (!x.leader) x.leader = makeLeader(false);
@@ -123,16 +123,16 @@ function ensureLeaders() {
 // L'annuaire des personnalités du pays : fonction et fiche de chacun
 function personalities() {
   const P = state.people || { ministers: {}, directors: {} }, list = [];
-  if (P.governor) list.push({ group: 'Gouvernement', role: 'Gouverneur de Rasi', L: P.governor });
-  for (const b of BUREAUS) if (b.group === 'Ministères' && P.ministers[b.id] && ministryShown(b.id)) list.push({ group: 'Gouvernement', role: `Ministre : ${b.name}`, L: P.ministers[b.id] });
-  for (const d of state.districts || []) list.push({ group: 'Chefs de district', role: `Chef du ${d.name.replace(/^District/, 'district')}`, L: d.chief });
+  if (P.governor) list.push({ group: 'Gouvernement', role: 'Gouverneur de Rasi', L: P.governor, ref: { ministry: 'governor' } });
+  for (const b of BUREAUS) if (b.group === 'Ministères' && P.ministers[b.id] && ministryShown(b.id)) list.push({ group: 'Gouvernement', role: `Ministre ${duMinistere(b.id)}`, L: P.ministers[b.id], ref: { ministry: b.id } });
+  for (const d of state.districts || []) list.push({ group: 'Chefs de district', role: `Chef du ${d.name.replace(/^District/, 'district')}`, L: d.chief, ref: { district: d.id } });
   for (const m in DIRECTIONS) for (const d of DIRECTIONS[m]) if (P.directors[m + ':' + d.id]) list.push({ group: 'Directeurs', role: `${d.name} (${bureauName(m)})`, L: P.directors[m + ':' + d.id] });
-  for (const t in state.enterprises) if (state.enterprises[t].leader) list.push({ group: 'Entreprises publiques', role: ENTERPRISES[t].name, L: state.enterprises[t].leader });
-  if (state.snd && state.snd.leader) list.push({ group: 'Entreprises publiques', role: DISTRIBUTION.name, L: state.snd.leader });
-  if (state.snt && state.snt.leader) list.push({ group: 'Entreprises publiques', role: 'Société des charrettes de Rasi', L: state.snt.leader });
-  for (const x of state.firms || []) if (x.leader && !x.closed) list.push({ group: 'Sociétés privées', role: x.name, L: x.leader });
+  for (const t in state.enterprises) if (state.enterprises[t].leader) list.push({ group: 'Entreprises publiques', role: ENTERPRISES[t].name, L: state.enterprises[t].leader, ref: { enterprise: t } });
+  if (state.snd && state.snd.leader) list.push({ group: 'Entreprises publiques', role: DISTRIBUTION.name, L: state.snd.leader, ref: { enterprise: 'snd' } });
+  if (state.snt && state.snt.leader) list.push({ group: 'Entreprises publiques', role: 'Société des charrettes de Rasi', L: state.snt.leader, ref: { enterprise: 'snt' } });
+  for (const x of state.firms || []) if (x.leader && !x.closed) list.push({ group: 'Sociétés privées', role: x.name, L: x.leader, ref: { firm: x.id } });
   for (const x of (state.merchants || []).filter(y => y.negociant)) list.push({ group: 'Négociants', role: `Négociant en ${MERCHANTS.specialtyNames[x.specialty]}, ${marketName(state.markets[x.market])}`,
-    L: { name: x.name, ethnicity: x.ethnicity, age: x.age, competence: 3, fortune: Math.round(merchantWealth(x)), politics: 30 } });
+    L: { name: x.name, ethnicity: x.ethnicity, age: x.age, competence: 3, fortune: Math.round(merchantWealth(x)) } });
   return list;
 }
 
