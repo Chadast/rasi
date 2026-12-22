@@ -243,37 +243,18 @@ function housingHtml() {
   return html + note(`Chaque habitant a besoin d’une place. Les ménages bâtissent sur leur épargne, en briques dans les villes (capitale, bourgs) quand les briques, les planches et le calcaire sont à portée, en bois sinon, (celle de la semaine et ${fmt(HOUSING.reserveShareWeek * 100)} % de la réserve privée au plus), jusqu’à ${fmt(HOUSING.maxPlacesPerWeek)} places par semaine, là où l’État est présent (bâtiment public ou couverture) et dans la limite des lots (capitale ${fmt(HOUSING.capitalLots)}, bourg ${fmt(TOWN.housing)}, ailleurs ${fmt(HOUSING.unplannedLots)}). Le bois vient des entrepôts à moins de ${fmt(HOUSING.reachCartDays)} jours de charrette ; l’entretien refait ${fmt(HOUSING.upkeepYear * 100)} % du stock par an. Sans épargne ou sans bois : habitat précaire.`);
 }
 
-// Commission : cahier des charges du mandat et socle obligatoire
-const ordinaryCoverage = () => { const a = weeklyAccounts(); return a.opex > 0 ? a.own / a.opex : 1; }; // recettes propres / budget ordinaire
+// Commission de tutelle : les cinq axes d'aujourd'hui, les cinq membres et leur dernier vote, les demandes en cours, les faits de l'année
 const mandateDeadline = year => `1er janvier ${START.year + year}`;
-
 function commissionSummary() {
-  const year = mandateYear();
-  let html = kpis([
-    ['Année du mandat', `${fmt(year)} sur 25`],
-    ['Dotation', `${fmt(currentEndowment())} / an`],
-    ['Recettes propres / budget ordinaire', fmt(ordinaryCoverage() * 100) + ' %', ordinaryCoverage() < 0.7 ? 'neg' : 'pos'],
-    ['Socle obligatoire', `${fmt(FOUNDATION.filter(foundationDone).length)} sur ${fmt(FOUNDATION.length)}`],
-  ]);
-  html += '<div class="cols"><div><h3>Socle obligatoire</h3><table class="grid"><tr><th>Projet</th><th>État</th><th>Avancement</th></tr>';
-  for (const type of FOUNDATION) {
-    const p = topProjects().find(x => x.type === type);
-    html += `<tr><td>${p ? `<a href="#" data-action="open-project" data-id="${p.id}">${PROJECTS[type].name}</a>` : PROJECTS[type].name}</td><td>${p ? statusText(p) : 'pas lancé'}</td><td>${p && p.status !== 'draft' ? fmt(p.progress * 100) + ' %' : ''}</td></tr>`;
-  }
-  html += '</table>' + note('Les projets du socle se lancent depuis « Chantiers », en haut du menu.') + '</div>';
-  html += '<div><h3>Cahier des charges (1860-1885)</h3><table class="grid"><tr><th>Échéance</th><th>Obligation</th><th>État</th></tr>';
-  for (const o of MANDATE) {
-    let st = '<small>hors prototype</small>';
-    if (o.check === 'outpost') st = foundationDone('outpost') ? '<b class="pos">fait</b>' : year > o.year ? '<span class="warn">en retard</span>' : `à faire avant le ${mandateDeadline(o.year)}`;
-    if (o.offices) st = o.offices.every(t => state.offices.some(x => !x.district && x.type === t)) ? '<b class="pos">fait</b>' : year > Number(o.when.replace(/\D/g, '')) ? '<span class="warn">en retard</span>' : 'à bâtir (Gouverneur, missions urgentes)';
-    if (o.check === 'admin') {
-      const done = ADMIN_PLAN.filter(a => hqBuilt(a.ministry)).length, late = ADMIN_PLAN.filter(a => !hqBuilt(a.ministry) && state.day > a.months * 30.44).length;
-      st = `${fmt(done)} siège${done > 1 ? 's' : ''} sur ${fmt(ADMIN_PLAN.length)}${late ? ` · <span class="warn">${fmt(late)} en retard</span>` : ''}`;
-    }
-    if (o.check === 'ownRevenue') st = `${fmt(ordinaryCoverage() * 100)} % aujourd’hui (objectif 70 % au ${mandateDeadline(o.year)})`;
-    html += `<tr><td>${o.when}</td><td>${o.what}</td><td>${st}</td></tr>`;
-  }
-  html += '</table>' + note('Sanctions en cas de manquement : avertissement, réduction de la dotation de 25 %, commissaire résident, destitution.') + '</div></div>';
+  const T = tutorState(), y = tutorYear(), A = tutorAxes(), o = T.opinions[0], tag = v => `<b class="${tutorMark(v)[1]}">${tutorMark(v)[0]}</b>`, past = state.day >= tutorDate(TUTOR.meet), next = Math.max(TUTOR.first, past ? y + 1 : y);
+  let html = kpis([['Dernier avis', o ? `${paraUp(TUTOR.words[o.verdict])} <small>${o.year}</small>` : 'aucun encore', o ? { favorable: 'pos', defavorable: 'neg' }[o.verdict] || '' : ''],
+    ['Dotation de l’année', `${fmt(currentEndowment())}${tutorFactor(y) === 1 ? '' : ` <small>${fmtSigned(Math.round((tutorFactor(y) - 1) * 100))} %</small>`}`], ['Prochain rapport', shortDate(tutorDate(TUTOR.report, next))], ['Prochain avis', shortDate(tutorDate(TUTOR.meet, next))]]);
+  html += `<div class="tu"><div class="tu-axes"><h4>Ce qu’elle verrait aujourd’hui, et ce qu’elle attend</h4>${A.map(a => `<section><header><b>${a.name}</b>${tag(a.score)}</header><table>${a.lines.map(l => `<tr><td>${l.label}</td><td class="${l.v < TUTOR.fail ? 'neg' : l.v < TUTOR.pass ? 'warn' : ''}">${l.value}</td><td>${l.want}</td></tr>`).join('')}</table></section>`).join('')}</div>`;
+  const V = o ? o.votes : tutorMembers(y).map(([who, look, n]) => ({ who, n, say: null, why: `regarde d’abord : ${TUTOR.axes[look].toLowerCase()}` }));
+  const asks = [...T.asks.map(a => { const K = TUTOR_ASKS[a.kind]; return [K.name, `${K.say(K.now())}, pour ${K.say(a.goal)}`, a.until]; }), ...(T.law ? [['Une loi', `« ${changesText(T.law.changes)} »`, T.law.until]] : [])], facts = T.facts.filter(f => f.day > T.met).slice(0, 5);
+  html += `<div class="tu-side"><section><h4>Les cinq voix${o ? `, en ${o.year}` : ''}</h4>${V.map(v => `<div class="co-row"><span>${v.who}${v.n > 1 ? `, ${fmtP(v.n)} voix` : ''}<small>${esc(v.why)}</small></span>${v.say === null ? '' : `<b class="${v.say > 0 ? 'st-pour' : v.say < 0 ? 'st-contre' : 'st-reserve'}">${v.say > 0 ? 'pour' : v.say < 0 ? 'contre' : 'réservé'}</b>`}</div>`).join('')}</section>`
+    + `<section><h4>Ce qu’elle attend de nous</h4>${asks.length ? asks.map(([n, t, d]) => `<div class="co-row"><span>${n}<small>${t}</small></span><b>${shortDate(d)}</b></div>`).join('') : '<p>Aucune demande en cours.</p>'}<p>${goBtn('Voir les échéances du Mandat', 'governor', undefined, undefined, 'Mandat')}</p></section>`
+    + `<section><h4>Les faits retenus cette année</h4>${facts.length ? facts.map(f => `<div class="co-row"><span>${esc(f.text)}</span><b class="${f.w > 0 ? 'st-pour' : 'st-contre'}">${f.w > 0 ? 'pour nous' : 'contre nous'}</b></div>`).join('') : '<p>Rien pour l’instant.</p>'}</section></div></div>`;
   return html;
 }
 

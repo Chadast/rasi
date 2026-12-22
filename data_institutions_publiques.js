@@ -531,23 +531,28 @@ Object.assign(FOUNDING_CHOICES.economy, {
     dix: { name: 'Dix heures, dès treize ans', text: 'Là où l’inspection passe, les sites produisent 6 % de moins et la colère baisse nettement.' },
   } },
 });
-// Cahier des charges du mandat (1860-1885) ; check : clé d'un état calculé par le jeu, sinon hors prototype
-const MANDATE = [
-  { when: '6 mois', what: 'Liste des 12 membres du conseil' },
-  { when: 'Tous les 6 mois', what: 'Renouvellement du conseil par tiers' },
-  { when: 'Chaque année', what: 'Rapport financier' },
-  { when: 'Mois 3 à 18', what: 'Installation de l’administration : un siège de ministère tous les 3 mois', check: 'admin' },
-  { when: 'An 2', what: 'Bureau du cadastre ouvert', offices: ['cadastre'] },
-  { when: 'An 3', what: 'État civil et dispensaire dans la capitale', offices: ['civil', 'dispensary'] },
-  { when: 'An 5', what: 'Avant-poste nord opérationnel', check: 'outpost', year: 5 },
-  { when: 'An 5', what: 'Surveillance côtière du détroit' },
-  { when: 'An 5', what: 'La moitié des terres agricoles des zones administrées titrées' },
-  { when: 'An 10', what: 'Recettes propres couvrant 70 % du budget ordinaire', check: 'ownRevenue', year: 10 },
-  { when: 'Permanent', what: 'Neutralité dans les conflits voisins ; milice seulement' },
-  { when: 'An 13', what: 'Un tribunal qui juge', offices: ['tribunal'] },
-  { when: 'De 1866 à 1870', what: 'Réfugiés d’Aarin à la frontière nord : leur nombre suit le calendrier, avec ou sans poste, et il faut les loger et les nourrir' },
-  { when: '1880', what: 'Lancement de la constituante' },
-];
+// ================= La Commission de tutelle (22 décembre 2026) =================
+// Cinq axes, un rapport en novembre, un avis le 15 décembre, la dotation de l'année suivante (sim_commission.js). Cibles : grille de la tutelle (1860-1885)
+const TUTOR = {
+  first: 1861,                                   // premier avis
+  report: [10, 15], due: [11, 5], meet: [11, 15], // le rapport se prépare le 15 novembre, part le 5 décembre, se juge le 15 ; [mois de 0 à 11, jour]
+  endow: { favorable: 1.1, reserve: 1, defavorable: 0.9, twice: 0.75 }, aid: 0.05, // la dotation de l'année suivante ; ce que rapporte une demande acceptée
+  words: { favorable: 'favorable', reserve: 'réservé', defavorable: 'défavorable' },
+  pass: 0.65, fail: 0.5,                         // une voix pour, une voix contre ; un axe tenu, un axe manqué
+  look: 0.35, relDiv: 400,                       // ce que pèse l'axe que chaque membre regarde d'abord ; la relation : (relation − 50) ÷ 400
+  front: 0.08, own: 0.08, leak: 1 / 3, hideCost: 0.25, askCost: 0.05, // le rapport : mettre en avant, reconnaître, taire (une fois sur trois, cela se sait), demander plus
+  kept: 0.06, broken: 0.15, unsigned: 0.1, effort: 0.2, // une demande tenue ou manquée, un rapport sans signature, une dette ou un déficit qui baisse
+  maxAsks: 2, askEvery: 75, askDays: 540,        // demandes en cours ; jours entre deux lettres ; avant de redemander la même chose
+  axes: { rights: 'Droits', services: 'Services à la population', finance: 'Finances publiques', diplomacy: 'Diplomatie', defense: 'Frontières' },
+  from: { finance: 1865, diplomacy: 1865, defense: 1863 },
+  rights: [ // la marche attendue, à partir de l'année : 1 écrit, 2 appliqué, 3 garanti
+    ['Biens et contrats', [[1861, 1], [1874, 2]]], ['Travail', [[1868, 1], [1875, 2]]], ['Personne', [[1872, 2], [1879, 3]]], ['Étrangers et réfugiés', [[1866, 1], [1870, 2], [1883, 3]]], ['Voix publique', [[1865, 1], [1873, 2]]]],
+  laws: { // la loi qui ferait monter chaque droit
+    'Biens et contrats': [['fonciere', { 'interior.foncier': 'baux' }]], 'Travail': [['travail', { 'economy.contrat': 'ecrit' }]], 'Personne': [['penale', { 'justice.detention': 'mois' }], ['penale', { 'justice.peines': 'reparation' }]], 'Étrangers et réfugiés': [['nationalite', { 'interior.refugies': 'districts' }]] },
+  services: { years: [1860, 1864, 1870, 1875, 1880, 1884], admin: [0, 50, 25, 60, 80, 95], police: [0, 50, 35, 65, 80, 90], health: [0, 20, 20, 40, 55, 70], roads: [0, 40, 40, 55, 70, 80], school: [0, 5, 5, 15, 30, 40] },
+  finance: [{ to: 1868, debt: 20, deficit: 5, tax: 5 }, { to: 1870, debt: 20, deficit: 7, tax: 5 }, { to: 1875, debt: 30, deficit: 5, tax: 7 }, { to: 1880, debt: 40, deficit: 4, tax: 9 }, { to: 9999, debt: 40, deficit: 3, tax: 10 }], // en % du PIB
+  fifth: [[1863, 'Miji'], [1865, 'Aarin'], [1869, 'Baraka'], [1871, 'Agba'], [1873, 'Ugwu'], [1877, 'Miji'], [1879, 'Visiwani'], [1881, 'Aarin'], [9999, 'Baraka']], // le siège tournant, jusqu'à l'année
+};
 // Socle obligatoire : les quatre projets d'ancrage du territoire
 const FOUNDATION = ['port', 'road', 'outpost', 'town'];
 
@@ -762,7 +767,7 @@ const BUREAUS = [
   { id: 'construction', name: 'Chantiers', group: 'Construction', role: 'Toute la construction du territoire.' },
   { id: 'governor', name: 'Gouverneur', group: 'Institutions', role: 'Mandat, registre, décisions et rapports.' },
   { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Neuf sièges, deux sessions par an.' },
-  { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Cahier des charges du mandat.' },
+  { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Un rapport en novembre, un avis en décembre, la dotation au bout.' },
   { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
   { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Licences, commerçants, marchés et commandes spéciales auprès de la Société nationale.' },

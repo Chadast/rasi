@@ -260,7 +260,7 @@ function canalAsk(c, mandate) {
 }
 function canalBack(m) {
   if (makeRng(state.seed * 7331 + m.id * 13)() >= HOUSES.canal.leak) return;
-  changeRelation(HOUSES.tutor, -HOUSES.canal.leakRelation); houseState().known++;
+  changeRelation(HOUSES.tutor, -HOUSES.canal.leakRelation); houseState().known++; tutorState().canal = { country: m.country, day: state.day };
   const t = `La question portée par la ${houseName(m.country)} s’est sue. ${MARKETS[HOUSES.tutor].name}, qui préside la Commission, n’a pas aimé l’apprendre ainsi : relation −${HOUSES.canal.leakRelation}.`;
   addLog(t); pushEvent('canal', 1, t, goTo('foreign', 'Relations par pays', 'Maisons de commerce'));
 }

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/12/2026 · La Commission de tutelle devient vivante : elle écrit quand un résultat se fait attendre, lit votre rapport en novembre et rend un avis le 15 décembre, qui augmente ou réduit la dotation de l’année suivante (+10 %, −10 %, −25 % après deux avis défavorables de suite).
 - 22/12/2026 · Une pièce du parapheur peut maintenant proposer de changer la loi qui la concerne (impôt, emprunt, licences, terre, sous-sol, immigration, travail, peines, fonction publique), trois notes nouvelles parlent de la mer, de la forêt et des ouvriers sans règle, et l’humeur des sièges du Conseil tient compte des tribunaux, des écoles, des camps, des maisons de commerce et des dotations.
 - 22/12/2026 · Pendant ses études, chaque élève reçoit la moitié du salaire du palier précédent : celui d’un N au lycée, d’un Q à l’établissement spécialisé, d’un T à l’étranger.
 - 22/12/2026 · L’école ouvre : le primaire mène au lycée, qui forme les ouvriers qualifiés (Q) ; l’établissement spécialisé en fait des techniciens (T), et un technicien peut étudier à l’étranger pour revenir diplômé (D) ; la formation en six mois disparaît (nouveau ministère de l’Instruction publique, loi sur l’école).

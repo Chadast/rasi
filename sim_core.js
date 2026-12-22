@@ -104,6 +104,7 @@ function advanceDay() {
   if (gameDate().getUTCDate() === 1 && gameDate().getUTCMonth() === ANNUAL_PLAN.month) annualPlanOpen();
   if (gameDate().getUTCDate() === 1 && gameDate().getUTCMonth() === 0) { const P = planOf(planYearNow()); if (P && !P.launched) launchAnnualPlan(P); }
   parapheurDay();
+  tutorDay(); // Commission de tutelle : demandes, rapport, avis
   councilDay(); // conseil local : sessions, sièges, promesses
   if (state.day % 7 === 0) tick();
   else { renderHud(); renderMap(); }

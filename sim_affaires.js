@@ -510,7 +510,7 @@ function affBuildPiece(a) {
   }
   let options = []; try { options = [...K.options(a), ...affLaws(a)].filter(Boolean); } catch (e) { console.warn('Affaire', a.key, e); }
   for (const o of options) if (!o.why && o.cost > 0 && !o.build) o.why = affPay(o.cost);
-  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: AFF_BYE[sort][a.pick[1] % AFF_BYE[sort].length], options, none: K.none || '', with: K.with || null };
+  const out = { sort, title: K.title(a), text, cause, after: K.after(a), bye: (K.byes || AFF_BYE[sort])[a.pick[1] % (K.byes || AFF_BYE[sort]).length], options, none: K.none || '', with: K.with || null, sign: K.sign ? K.sign(a) : '', by: K.by || '', band: K.band || '', head: K.head || '', act: K.act || '', afterTitle: K.afterTitle || '', table: K.table ? K.table(a) : null, empty: K.empty || '', sum: K.sum ? K.sum(a) : null };
   affMemo = { stamp, a, out };
   return out;
 }

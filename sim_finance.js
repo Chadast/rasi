@@ -73,10 +73,10 @@ const endowmentBaseFor = (year, gdp) => year <= START.year ? ENDOWMENT.initial :
 function currentEndowment() {
   const year = gameDate().getUTCFullYear();
   if (!state.endowBase || state.endowBase.year !== year) state.endowBase = { year, amount: endowmentBaseFor(year, year <= START.year ? 0 : gdpOfYear(year - 1)) };
-  return state.endowBase.amount * fxM('endowment'); // rapport à la tutelle (choix fondateur du Gouverneur)
+  return state.endowBase.amount * fxM('endowment') * tutorFactor(year); // l'avis de la Commission (sim_commission.js) ; rapport à la tutelle (choix fondateur du Gouverneur)
 }
 // Dotation prévue pour une année à venir : le PIB des 12 derniers mois tient lieu de PIB de l'année d'avant
-const endowmentForecast = year => year === gameDate().getUTCFullYear() ? currentEndowment() : endowmentBaseFor(year, gdpYear()) * fxM('endowment');
+const endowmentForecast = year => year === gameDate().getUTCFullYear() ? currentEndowment() : endowmentBaseFor(year, gdpYear()) * fxM('endowment') * tutorFactor(year);
 // Flux de la semaine en cours (douane, quai, dividendes, ventes de l'État, or…)
 const flow = (k, v) => { state.wk[k] = (state.wk[k] || 0) + v; };
 // Un paiement reçu par les ménages (salaires, bénéfices, ventes des indépendants), noté pour le PIB par les revenus

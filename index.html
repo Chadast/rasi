@@ -78,6 +78,7 @@
   .brand { font-family: var(--display); font-size: 38px; line-height: 1; letter-spacing: 0.14em; }
   .brand-sub { font-size: 14.5px; line-height: 1.3; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
   .hud { display: flex; flex-wrap: wrap; align-items: stretch; }
+  @media (min-width: 1421px) and (max-width: 1580px) { #topbar { gap: 6px 12px; } #topbar .stat { padding: 0 9px; } } /* une date longue ne fait plus passer le menu à la ligne */
   /* Revue de l'interface : des chiffres à la taille du reste de la barre, séparés par un filet fin et court (plus de grands traits noirs) */
   .stat { display: flex; flex-direction: column; justify-content: center; padding: 0 14px; line-height: 1.15; position: relative; }
   .stat + .stat::before { content: ""; position: absolute; left: 0; top: 20%; bottom: 20%; border-left: 1px solid var(--line); }
@@ -290,6 +291,12 @@
   #bureau [class^="co-"] p { margin: 0 0 8px; }
   #bureau .co-room button.co-seat, #bureau .co-line, #bureau .co-subject, #bureau .co-voter, #bureau button.co-opt { font: 400 14px/1.22 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); cursor: pointer; }
   .co-room, .co-three { display: grid; gap: 14px; }
+  .tu { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; align-items: start; } .tu h4 { margin: 0 0 6px; }
+  .tu-axes { columns: 2; column-gap: 16px; } .tu-axes h4 { column-span: all; }
+  .tu-axes section, .tu-side section { break-inside: avoid; background: #f9f5ea; border: 1px solid var(--folder-edge); padding: 9px 13px; margin: 0 0 12px; }
+  .tu-axes header { display: flex; justify-content: space-between; border-bottom: 1px solid var(--ink); padding-bottom: 4px; margin-bottom: 4px; }
+  .tu-axes table { width: 100%; font-size: 14px; border-collapse: collapse; } .tu-axes td { padding: 3px 0; vertical-align: top; } .tu-axes td + td { text-align: right; padding-left: 8px; white-space: nowrap; } .tu-axes td:last-child { color: var(--muted); }
+  .tu-side p { margin: 6px 0 0; } #bureau .tu .st-pour { color: var(--pos); } #bureau .tu .st-reserve { color: #8f671f; } #bureau .tu .st-contre { color: var(--accent); }
   .co-room { grid-template-columns: 1fr 384px; height: calc(100vh - 332px); min-height: 520px; }
   .co-hemi { position: relative; background: var(--paper); border: 1px solid var(--folder-edge); overflow: hidden; }
   #bureau .co-seat { position: absolute; width: 112px; margin-left: -56px; padding: 0; background: none; border: none; text-align: center; font-size: 13px; line-height: 1.15; }
@@ -801,7 +808,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261392';
+    const VERSION = '20261393';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -848,7 +855,7 @@
       'sim_justice.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_ecole.js',
       'sim_parapheur.js',
       'sim_plan.js',
-      'sim_council.js',
+      'sim_council.js', 'sim_commission.js',
       'sim_cloud.js',
       'ui_clock_view.js',
       'ui_dialogs.js',
