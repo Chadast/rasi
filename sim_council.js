@@ -171,7 +171,7 @@ const voletOption = (key, o) => voletDef(key).options[o];
 const voletCur = key => { const [m, k] = voletParts(key); return m === 'council' ? councilState().maker : chosenOption(m, k) || FOUNDING_CHOICES[m][k].default; };
 // Une loi s'écrit à la fondation de son ministère ; avant, son volet ne se modifie pas
 const voletWritten = key => { const [m, k] = voletParts(key); if (m === 'council') return true; const F = (state.foundings || {})[m]; return !!(F && F.done && F.choices); };
-const voletLocked = (key, o) => key === 'council.maker' && COUNCIL_RANK[o] < COUNCIL_RANK[councilMinMaker()] ? `La tutelle ne l’accepte plus depuis ${COUNCIL.years[councilMinMaker()]}.` : '';
+const voletLocked = (key, o) => key === 'council.maker' && COUNCIL_RANK[o] < COUNCIL_RANK[councilMinMaker()] ? `La tutelle ne l’accepte plus depuis ${COUNCIL.years[councilMinMaker()]}.` : key === 'interior.refugies' && gameDate().getUTCFullYear() < 1866 ? 'La question ne se pose pas encore.' : '';
 const lawWait = id => { const d = councilState().changed[id]; return d !== undefined && state.day - d < COUNCIL.lawDays ? d + COUNCIL.lawDays : 0; };
 const stakeOf = (key, o, seat) => ((COUNCIL_STAKES[key] || {})[o] || {})[seat] || [0];
 // Comment une loi se change aujourd'hui : 'ordonnance' (vous seul), 'session' (avis ou vote)

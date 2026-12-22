@@ -508,7 +508,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 82; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 83; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -610,6 +610,7 @@ function applyState(s) {
   if (fromVersion < 81) migrateInspection(); // inspection générale : la corruption part de zéro
   if (fromVersion < 80) migrateJustice(); // justice : le préfet juge, un tribunal peut se bâtir
   if (fromVersion < 82) migrateTwoCourts(); // justices de paix, inspection du travail par district (après la justice et l'inspection)
+  if (fromVersion < 83) migrateRefugees(); // office des étrangers, camps ; les réfugiés déjà là sont installés
   if (fromVersion < 79) migrateAffaires(); // le parapheur par sujets : camps gardés, affaires au lieu des alertes et des recommandations
   if (fromVersion < 78) migrateCouncil(); // conseil local : les choix fondateurs deviennent des lois
   if (fromVersion < 66) migratePortsModulaires(); // ports modulaires : plus de vocation

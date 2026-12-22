@@ -96,6 +96,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_affaires.js` | 580 | affaires du parapheur : situations, leviers, moteur de textes, point mensuel des chantiers, ce qu'il faut savoir du mois, rapports de septembre et correctif de janvier |
 | `sim_parapheur.js` | 471 | parapheur du Gouverneur (lots BV4-4, BV4-5 et BV4-8) : pièces (dossiers, licences, offres, recommandations, concessions du mois, liasse du Mandat, liasse des notes du trimestre), file, décisions, archives et relevés à 3 et 12 mois, positions des parties prenantes, jour du parapheur (1er du trimestre, 15 et 22). |
 | `sim_justice.js` | 479 | justice (deux niveaux de tribunal), inspection générale (corruption) et inspection du travail par district : tribunaux et préfet, affaires et délai, crimes, prison, procès contre l'État, litiges, leurs pièces au parapheur (après `sim_affaires.js`) |
+| `sim_refugies.js` | 262 | réfugiés d'Aarin : office des étrangers et guichets, camps, terres, travail au noir, troupeaux, aide de la Commission, pièces du parapheur. |
 | `sim_council.js` | 498 | conseil local : sièges, opinions, lois, ordonnances et décrets, sessions, démarches, promesses, pièces du conseil au parapheur |
 | `sim_cloud.js` | 391 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
 | `sim_plan.js` | 831 | objectifs annuels : objectifs, marche à suivre, programme, ouverture et validation de l'écran d'octobre, budget, bilan et exceptions. |

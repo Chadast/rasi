@@ -243,6 +243,7 @@ function stockTargets() {
     const disp = state.offices.filter(o => o.type === 'dispensary').length;
     if (disp) add(capitalDepot(), 'soap', disp * HEALTH.dispensarySoapKgMonth / 1000 * 2, null, false, false, null, true);
     for (const k in ((state.defense && state.defense.camps) || {})) { const cp = state.defense.camps[k]; add(campDepotFor(cp), 'food', qOf('food', cp.n * DEFENSE.campFoodTPerAgentWeek) * 2, null, false, false, null, true); }
+    for (const o of refugeeTables()) add(campDepotFor(cellAt(o.x, o.y)), 'food', qOf('food', refugeeFoodT(o.people ?? o.n)) * 2, null, false, false, null, true);
     if (state.snt) add(capitalDepot(), 'food', totalCarts() * CART_REAL.oxPerCart * CART_REAL.rationSacsMonth / WEEKS_PER_MONTH * 2, null, false, false, null, true);
   }
   // Recherche : quelques semaines des biens des essais des programmes qui travaillent (plus la traversée s'ils s'importent), à son dépôt

@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 22/12/2026 · Réfugiés d’Aarin : à chaque grande vague, vous choisissez des camps, les districts ou des terres au nord ; un office des étrangers enregistre les arrivants (aide de la Commission), sinon ils travaillent au noir ; leurs bêtes se vendent ou piétinent les champs ; un camp qui dure devient une ville ; la loi sur les étrangers a un volet de plus.
 - 22/12/2026 · Une case de 1 000 habitants devient un district, même sans bourg ; la fiche d’un chantier montre ses matériaux, ses ouvriers et ses coûts dans de vrais tableaux ; le bouton du parapheur passe sous les boutons du temps et la barre du haut ne bouge plus ; un district loin des ports compte les charrettes dans ses devis.
 - 22/12/2026 · Deux niveaux de justice : un tribunal par district et des justices de paix dans les villages ; l’inspection du travail a maintenant un bureau par district et visite tous les employeurs ; une pièce peut proposer de changer la loi.
 - 22/12/2026 · L’inspection générale ouvre à la préfecture : elle trouve la corruption qui ralentit les ministères quand le pays grandit, et fait tenir la loi sur le travail ; deux lois de plus au Conseil, la fonction publique et le travail.

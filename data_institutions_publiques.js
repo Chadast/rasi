@@ -266,6 +266,22 @@ const JUSTICE = {
 };
 // Inspection générale (22 décembre 2026) : un bureau à la préfecture, sous la Justice, qui visite les ministères (corruption).
 // Inspection du travail : un bureau par district, à sa capitale, qui visite les employeurs (loi sur le travail).
+// Réfugiés d'Aarin (22 décembre 2026) : office des étrangers, camps, terres, troupeaux (sim_refugies.js). Valeurs de départ, à caler en jouant
+const REFUGEES = {
+  places: 1000,                 // places d'un camp
+  office: 60, wicket: 70,       // enregistrés par mois : l'office, chaque guichet
+  aid: 3, aidDays: 365, aidFood: 0.5, // aide de la Commission : par mois et par réfugié enregistré pendant un an, et part des vivres livrés par l'État qu'elle paie (à hauteur des enregistrés)
+  ration: 0.6,                  // part du besoin que l'État livre à un camp ou à une famille installée : le lait et les bêtes font le reste
+  black: 0.25,                  // ce qu'un employeur retient sur un salaire au noir
+  herd: 0.25, herdPrice: 0.6, sellMonth: 0.04, sndHerd: 40, tame: 0.02, // têtes de bétail par personne ; vendues à la Société de distribution tant qu'elle en a moins de 40 ; part qui trouve un pré chaque mois
+  trample: 0.05, trampleMax: 0.08, herdCases: 5, // pour mille bêtes errantes : part de récolte perdue, litiges par mois
+  landRows: 6, landCell: 600, landDays: 183, landCost: 3, // terres du nord : rangées de la carte, habitants par hameau, durée de l'aide, installation par personne
+  leave: 0.12, closeUnder: 20,  // part d'un camp qui part chaque mois s'il y a des logements ailleurs ; en dessous, le camp ferme
+  townFrom: 700, longDays: 730, // population à partir de laquelle le camp devient une ville ; camp qui n'en finit pas
+  grief: { camp: 5, long: 15, hunger: 30 }, // mécontentement des migrants, à proportion de ceux qui vivent au camp
+  ways: { camps: 'les arrivants vont dans des camps', districts: 'les arrivants sont répartis dans les districts', terres: 'les arrivants reçoivent des terres au nord' },
+  seats: { camps: { travail: 1, foi: -1 }, districts: { travail: -4, foi: 3, capital: 2 }, terres: { terre: -4, foi: 4, travail: 1 } },
+};
 const INSPECT = {
   visits: 4,                    // inspection générale : ministères visités par mois, équipe complète
   labour: { visits: 8, year: 1, merchant: 0.5 }, // inspection du travail, par bureau de district : visites par mois ; visites par an qu'il faut à un employeur (une demie à un commerçant)
@@ -329,6 +345,12 @@ const FOUNDING_CHOICES = {
   },
   // Travaux publics : la régie seule pour l'instant (adjudication, mixte et prestations en travail arrivent avec les entreprises de travaux)
   interior: {
+    refugies: { name: 'Les réfugiés', default: 'cas', quiet: true, options: {
+      cas: { name: 'Vague par vague', text: 'Aucune règle : le Gouverneur choisit à chaque grande arrivée. Sans choix, les réfugiés vont où ils peuvent.' },
+      camps: { name: 'Dans des camps', text: 'Les réfugiés vont dans les camps bâtis près de la frontière, abrités et nourris par l’État. S’il n’y a plus de place, ils attendent à la frontière.' },
+      districts: { name: 'Dans les districts', text: 'Les réfugiés sont répartis dans les districts, là où il reste le plus de logements. Ils cherchent un emploi comme les autres ; leurs bêtes piétinent des champs.' },
+      terres: { name: 'Sur des terres', text: `Les réfugiés reçoivent des terres au nord : ${REFUGEES.landCost} par personne pour s’installer, six mois de vivres, puis ils vivent de leur récolte.` },
+    } },
     statut: { name: 'Statut des arrivants', default: 'preference', options: {
       preference: { name: 'Préférence aux fondateurs', text: 'Les emplois vont d’abord aux fondateurs, puis aux migrants, puis aux contractuels ; la terre des indépendants aux fondateurs, puis aux migrants.' },
       egalite:    { name: 'Égalité', text: 'Quand les emplois manquent, chaque groupe en reçoit à proportion de ses actifs. La terre des indépendants reste aux fondateurs, puis aux migrants.', jobOrder: 'equal' },
@@ -525,6 +547,10 @@ const OFFICE_TYPES = {
   // L'inspection générale : un bureau dans la préfecture ; l'inspection du travail : un bureau par district (`dist`), chez le chef de district. Ni chantier ni pastille
   labour: { name: 'Inspection du travail', short: 'I', ministry: 'justice', opexMonth: 450, staff: { T: 1, Q: 1 }, noCoverage: true, noSite: true },
   inspection: { name: 'Inspection générale', short: 'I', ministry: 'justice', opexMonth: 650, staff: { D: 1, T: 1 }, noCoverage: true, noSite: true },
+  // Office des étrangers : un bureau dans la préfecture, et un guichet au port et à chaque poste frontière (sans chantier) ; camp de réfugiés : un chantier près de la frontière
+  strangers: { name: 'Office des étrangers', short: 'É', ministry: 'interior', opexMonth: 570, staff: { T: 1, Q: 2 }, noCoverage: true, noSite: true },
+  wicket: { name: 'Guichet des étrangers', short: 'é', ministry: 'interior', opexMonth: 160, staff: { Q: 1 }, noCoverage: true, noSite: true },
+  camp: { name: 'Camp de réfugiés', short: 'R', ministry: 'interior', opexMonth: 970, staff: { T: 1, Q: 2, N: 4 }, noCoverage: true },
   prison: { name: 'Prison', short: 'O', ministry: 'justice', opexMonth: 750, staff: { Q: 1, N: 5 }, noCoverage: true },
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
@@ -789,7 +815,7 @@ const MINISTRIES = {
   interior: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Population', ['Groupes de population']]]],
     ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Districts', ['@fn:districts']], ['Où vivent les gens', ['@fn:residence']], ['Logement', ['Logement']]]],
-    ['Immigration', [['Attractivité', ['Attractivité']], ['Pays', ['@reforms']]]],
+    ['Immigration', [['Attractivité', ['Attractivité']], ['Pays', ['@reforms']], ['Réfugiés', ['@fn:refugees']]]],
     ['Police', [['Police', ['@fn:police']]]],
   ],
   foreign: [
@@ -856,7 +882,7 @@ const COUNCIL_MAKER = { name: 'Qui fait la loi', options: {
 const COUNCIL_LAWS = [
   { id: 'organique', name: 'Loi organique', ministry: 'interior', volets: [['council.maker', 'Qui fait la loi']] },
   { id: 'fonciere', name: 'Loi foncière', ministry: 'interior', volets: [['interior.foncier', 'Qui tient la terre']] },
-  { id: 'nationalite', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Qui peut entrer'], ['interior.statut', 'Qui passe d’abord à l’embauche']] },
+  { id: 'nationalite', name: 'Loi sur les étrangers', ministry: 'interior', volets: [['interior.immigration', 'Qui peut entrer'], ['interior.statut', 'Qui passe d’abord à l’embauche'], ['interior.refugies', 'Où vont les réfugiés']] },
   { id: 'ressources', name: 'Loi sur les ressources naturelles', ministry: 'economy', volets: [['economy.sousSol', 'À qui est le sous-sol'], ['agriculture.forets', 'Comment on coupe la forêt'], ['agriculture.peche', 'Comment on pêche']] },
   { id: 'finances', name: 'Loi sur les finances et la dette', ministry: 'finance', volets: [['finance.emprunt', 'Quand l’État emprunte']] },
   { id: 'impots', name: 'Loi sur les impôts et la douane', ministry: 'finance', volets: [['finance.base', 'Sur quoi repose l’impôt'], ['commerce.imports', 'Les licences d’importation']] },
@@ -871,6 +897,7 @@ const COUNCIL_SHORT = {
   'council.maker': { seul: 'Par ordonnance, sans attendre personne.', avis: 'On consulte sur la terre, l’impôt et les étrangers.', vote: 'Rien ne change sans une majorité.' },
   'interior.foncier': { domaine: 'Un site prend la terre sans indemnité.', baux: 'Un site paie 20 par hectare pris.', titres: 'Un site paie 40 par hectare, les récoltes montent de 10 %.' },
   'interior.immigration': { choisie: 'Vous ouvrez pays par pays.', ouverte: 'Tous les pays, avec un effort d’accueil.', qualifiee: 'Plus de non qualifiés, plus d’entrées à pied.' },
+  'interior.refugies': { cas: 'Vous choisissez à chaque vague.', camps: 'Abrités et nourris par l’État.', districts: 'Un toit et un emploi comme les autres.', terres: 'Six mois d’aide, puis leur récolte.' },
   'interior.statut': { preference: 'Les fondateurs, puis les autres.', egalite: 'Chaque groupe à sa proportion.' },
   'economy.sousSol': { etat: 'Aucune mine privée.', mixte: 'Le fer à l’État, le reste ouvert.', concessions: 'Tout ouvert, contre 10 % des ventes.' },
   'agriculture.forets': { libre: 'On coupe ce qu’il faut.', reglees: '15 % de bois en moins, avec des gardes.', reserves: 'Un tiers jamais coupé, avec des gardes.' },
@@ -905,6 +932,11 @@ const COUNCIL_STAKES = {
     choisie: { capital: [-4, 'Les bras arrivent au compte-gouttes.'], travail: [6, 'Peu d’arrivants, donc des places qui tiennent.'], savoir: [4, 'L’État sait qui entre.'], foi: [-5, 'Des familles restent à la porte.'], armee: [5, 'Chaque entrée est contrôlée.'] },
     ouverte: { terre: [-4, 'Il faudra partager la terre.'], commerce: [5, 'Des clients de plus à chaque arrivée.'], capital: [10, 'Des bras, enfin.'], travail: [-12, 'Trop de monde pour les mêmes places.'], foi: [15, 'Les familles peuvent venir.'], armee: [-6, 'On ne saura plus qui passe.'] },
     qualifiee: { terre: [-2], atelier: [3], capital: [-5, 'Plus aucun manœuvre n’arrivera.'], travail: [10, 'Plus de concurrence à l’embauche des manœuvres.'], savoir: [-5, 'Des diplômés étrangers prendront les places.'], foi: [-12, 'Ceux qui viennent à pied sont refusés.'] } },
+  'interior.refugies': {
+    cas: { savoir: [-2, 'Une règle vaudrait mieux qu’une humeur.'], armee: [2] },
+    camps: { terre: [3, 'Leurs bêtes restent loin des champs.'], capital: [-4, 'Des bras qui attendent derrière une corde.'], travail: [6, 'Ils ne prendront pas notre place à l’embauche.'], foi: [-6, 'On n’élève pas ses enfants sous une tente.'], armee: [8, 'On sait où ils sont.'] },
+    districts: { terre: [-6, 'Leurs bêtes sont dans nos champs.'], commerce: [4, 'Des clients de plus à chaque marché.'], capital: [8, 'Des bras, et tout de suite.'], travail: [-12, 'Ils acceptent la moitié de notre paie.'], savoir: [2], foi: [8, 'Ils vivront parmi nous.'], districts: [-6, 'Chaque chef devra leur trouver un toit.'], armee: [-4] },
+    terres: { terre: [-10, 'On donne à d’autres la terre de nos fils.'], capital: [-2], travail: [5, 'Ils auront leurs champs, pas nos places.'], savoir: [4, 'Le nord sera enfin habité.'], foi: [12, 'Une terre, et ils sont chez eux.'], districts: [3], armee: [-5, 'Des étrangers en armes à la frontière.'] } },
   'interior.statut': {
     preference: { terre: [4, 'Les fils de cultivateurs passent devant à l’embauche.'], capital: [-3], travail: [5, 'Les anciens passent devant à l’embauche.'], foi: [-15, 'Les arrivants sont servis en dernier.'] },
     egalite: { terre: [-4, 'Les fils de cultivateurs ne passent plus devant.'], capital: [3], travail: [-5, 'Les anciens perdent leur tour.'], foi: [15, 'Un arrivant vaut un fondateur à l’embauche.'] } },

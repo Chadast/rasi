@@ -195,6 +195,9 @@ function onAction(btn, ev) {
       const [what, how] = btn.dataset.action.split('-'), open = how === 'open', err = what === 'inspect' ? inspectOffice(open) : labourToggle(btn.dataset.d, open), name = what === 'inspect' ? 'inspection générale' : 'inspection du travail';
       toast(err || `L’${name} ${open ? 'est ouverte' : 'est fermée'}`); if (!err) recordChoice('Justice', `${name} : ${open ? 'ouverte' : 'fermée'}`); render(); break;
     }
+    case 'refugee-open': case 'refugee-close': { const open = btn.dataset.action === 'refugee-open', err = officeToggle(open); toast(err || `L’office des étrangers ${open ? 'est ouvert' : 'est fermé'}`); if (!err) recordChoice('Intérieur', `office des étrangers : ${open ? 'ouvert' : 'fermé'}`); render(); break; }
+    case 'refugee-way': { refugeeChoose(btn.dataset.way); recordChoice('Intérieur', `réfugiés : ${REFUGEES.ways[btn.dataset.way]}`); toast('C’est noté pour cette année'); render(); break; }
+    case 'camp-empty': { const o = refugeeCamps().find(o => o.x === Number(btn.dataset.x) && o.y === Number(btn.dataset.y)), err = o ? campEmpty(o, btn.dataset.way) : 'Ce camp n’existe plus.'; toast(err || 'Les familles sont en route'); if (!err) recordChoice('Intérieur', `camp de réfugiés vidé vers ${btn.dataset.way === 'terres' ? 'des terres' : 'les districts'}`); render(); break; }
     case 'para-choose': case 'para-order': case 'para-later': case 'para-file': case 'para-counter': case 'para-reread': paraAction(btn); break;
     case 'para-read': parapheurRead(btn.dataset.key); break; // lot BV4-5 : « Lu » classe une note ou une échéance du Mandat
     case 'conc-decide': { // lot BV4-5 : les concessions du mois, une à une ou toutes d'un coup

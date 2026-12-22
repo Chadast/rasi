@@ -463,10 +463,10 @@ function refugeesWeek() {
       const post = postCell('aarin');
       if (year <= 1867) {
         addLog(`Aarin : des familles passent la frontière au nord, et le grain y renchérit${post ? ` ; le poste de ${cellName(post)} les voit passer` : ' ; sans poste face à Aarin, on ne sait que ce que disent les caravanes'}.`);
-        pushEvent('refugees:' + year, 1, 'Des familles d’Aarin passent la frontière nord : un filet de réfugiés, et des incidents à la frontière.', goTo('interior', 'Immigration'));
+        pushEvent('refugees:' + year, 1, 'Des familles d’Aarin passent la frontière nord : un filet de réfugiés, et des incidents à la frontière.', goTo('interior', 'Immigration', 'Réfugiés'));
       } else {
-        addLog(`Aarin : la guerre chasse ${fmtP(plan[year])} personnes cette année ; elles passent la frontière nord où elles veulent, avec ou sans poste.`);
-        pushEvent('refugees:' + year, 0, `Réfugiés d’Aarin : environ ${fmtP(plan[year])} personnes passent la frontière nord cette année. Il faut des logements et des vivres.`, goTo('interior', 'Immigration'));
+        addLog(`Aarin : la guerre chasse ${fmtP(plan[year])} personnes cette année ; elles passent la frontière nord, avec ou sans poste.`);
+        pushEvent('refugees:' + year, 0, `Réfugiés d’Aarin : environ ${fmtP(plan[year])} personnes passent la frontière nord cette année. Il faut des logements et des vivres.`, goTo('interior', 'Immigration', 'Réfugiés'));
       }
     }
   }
@@ -474,12 +474,7 @@ function refugeesWeek() {
   const n = Math.floor(R.acc);
   if (n < 1) return;
   R.acc -= n;
-  const cell = refugeeCell(), north = Math.round(n * IMMIGRATION.refugees.staysNorth), south = n - north;
-  const ref = { N: 0.95, Q: 0.05 };
-  const place = (k, c) => { if (k > 0) settle('refugees', { N: Math.round(k * ref.N), Q: k - Math.round(k * ref.N) }, c); };
-  if (north > 0 && !isCapital(cell) && townsAt(cell).length === 0) cell.hamlet = true; // une part reste sur le plateau nord : un hameau
-  place(north, cell);
-  place(south, homeCell());
+  refugeesArrive(n); // où ils vont : la loi, le choix de l'année, ou chacun où il peut (sim_refugies.js)
   R.total += n;
   immigState().log.push({ day: state.day, c: 'refugees', n });
   immigState().note.refugees = (immigState().note.refugees || 0) + n;
@@ -585,7 +580,7 @@ function immigrate() {
 // habitable la plus proche (la sienne, ou une des 8 voisines), les indépendants sur les terres libres des cases habitées
 // (les plus peuplées d'abord, pour bouger le moins possible), avec leur famille ; les autres restent où ils sont. Chaque
 // semaine, une part de l'écart se comble (RESIDENCE) : la population suit l'activité, et avec elle le logement, les marchés.
-const canDwell = c => isCapital(c) || townsAt(c).length > 0 || !!c.hamlet || state.projects.some(p => p.camp && p.camp.status === 'active' && p.x === c.x && p.y === c.y);
+const canDwell = c => isCapital(c) || state.offices.some(o => o.type === 'camp' && o.x === c.x && o.y === c.y) || townsAt(c).length > 0 || !!c.hamlet || state.projects.some(p => p.camp && p.camp.status === 'active' && p.x === c.x && p.y === c.y);
 // Un site se pourvoit s'il y a, sur sa case ou une voisine, un lieu où ses ouvriers peuvent vivre (même encore vide)
 function livableNear(c) {
   const r = SPACE.neighborRadius;

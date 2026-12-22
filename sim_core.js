@@ -162,6 +162,7 @@ function tick() {
     ['researchWeek', researchWeek],       //    recherche : apprentissage, programmes, modernisation des sociétés privées
     ['landWeek', landWeek],               //    espace : poisson qui se reconstitue, indépendants chassés
     ['residenceWeek', residenceWeek],     //    où vivent les gens : chacun va habiter près de son travail
+    ['refugeeCampsWeek', refugeeCampsWeek], //  camps de réfugiés et familles installées : vivres de l'État (avant les ménages)
     ['reserveReleaseWeek', reserveReleaseWeek], //  lot R8 : réserve stratégique : déblocage (rupture, famine) avant les commerçants
     ['merchantsWeek', merchantsWeek],     //    commerçants : places, entrées et sorties, réassort, prix
     ['districtsWeek', districtsWeek],     //    lot A1 : districts : relevé du mois, marchés à bâtir

@@ -124,7 +124,7 @@ function weeklyAccounts(F = state.lastWk || {}, actual = false) {
   const dividends = actual ? F.dividends || 0 : (state.lastDividends || 0) / WEEKS_PER_MONTH;
   const cartage = F.cartage || 0, stateSales = F.stateSales || 0;
   const corporateTax = actual ? F.corporateTax || 0 : (state.lastCorporateTax || 0) / WEEKS_PER_MONTH;
-  const endowment = currentEndowment() / WEEKS_PER_YEAR;
+  const endowment = currentEndowment() / WEEKS_PER_YEAR + refugeeAidMonth() / WEEKS_PER_MONTH; // et l'aide de la Commission aux réfugiés enregistrés
   // Le personnel de chantier (corps et techniciens) est payé sur le budget des Travaux publics mais compté en capital :
   // la part à l'œuvre est imputée aux chantiers (salaires des chantiers), le reste attend entre deux chantiers
   const works = Math.max(state.weekWages, worksStaffPaid() / WEEKS_PER_MONTH);
@@ -803,7 +803,7 @@ const EXT_LABELS = {
 const AUDIT_STEPS = {
   between: 'Décisions du joueur entre deux semaines (commandes, dossiers, prêts, recapitalisations)',
   openScheduledAdmin: 'Ouverture des bureaux', updateDistricts: 'Districts', districtsWeek: 'Districts (relevé du mois, mensualités)', districtLoansWeek: 'Districts (emprunts à l’épargne)', updateLabor: 'Marché du travail', advanceShips: 'Navires en mer',
-  immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', merchantsWeek: 'Commerçants (places, réassort)', landWeek: 'Espace (forêt, poisson, terres)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
+  immigrate: 'Immigration (épargne apportée ou emportée)', progressMissions: 'Missions (frais à l’étranger)', merchantsWeek: 'Commerçants (places, réassort)', landWeek: 'Espace (forêt, poisson, terres)', refugeeCampsWeek: 'Camps de réfugiés (vivres)', negotiationAnswers: 'Réponses des négociations', foreignVisits: 'Missions étrangères',
   roadsWeek: 'Entretien des routes', unloadPort: 'Déchargement (droits de quai)', bourseWeek: 'Bourse de district (avances aux entreprises publiques et aux centrales)', centralesWeek: 'Centrales de la bourse (livraisons, remboursements)', logistics: 'Logistique, importations et exportations',
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société des charrettes de Rasi (salaires, charrettes)', riverWeek: 'Transports fluviaux (bateliers, chalands)', localEmployment: 'Emploi par case', railWeek: 'Chemins de fer (équipes, charbon, matériel)', ateliersWeek: 'Ateliers et Chantiers', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',

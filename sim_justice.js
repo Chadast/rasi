@@ -61,6 +61,7 @@ function justiceMonth() {
     const m = c.pop / 1000 * K.civilPer1000 * c.court * (judgesTour() ? K.tour.cases : 1) * (0.4 + 0.6 * speed), near = c.court > 0 ? Math.min(1, (c.peace || 0) / c.court) : 0; // quand il faut un an, on renonce à se plaindre
     pop += c.pop; crimes += n; seen += n * c.court; civil += m; smallC += m * near * K.peace.civil; smallX += n * c.court * near * K.peace.crime;
   }
+  civil += herdCases() * homeCell().court; // les bêtes des réfugiés dans les champs
   J.pending += civil + seen; J.pendingCrime += seen;
   // La justice de paix d'abord : les petites affaires de son voisinage, puis celles qui attendent au tribunal
   const small = smallC + smallX, capP = peaceCapacity(), all = civil + seen, here = all > 0 ? small / all : 0, fast = Math.min(small, capP), spare = Math.min(capP - fast, Math.max(0, J.pending - all) * here);
@@ -139,7 +140,7 @@ function justiceWeek() {
   // Tant que le Gouverneur est le juge, des litiges montent jusqu'à lui ; sans réponse, le préfet tranche
   if (J.litige && (state.day - J.litige.day > JUSTICE.litigeDays || judgeBy() !== 'gouverneur')) { J.litige = null; J.nextLitige = state.day + JUSTICE.litigeEvery; }
   if (!J.litige && judgeBy() === 'gouverneur' && state.day >= J.nextLitige) {
-    const open = JUSTICE_LITIGES.map((x, i) => i).filter(i => JUSTICE_LITIGES[i].seats.every(s => councilState().members[s]));
+    const open = JUSTICE_LITIGES.map((x, i) => i).filter(i => JUSTICE_LITIGES[i].seats.every(s => councilState().members[s]) && (!JUSTICE_LITIGES[i].when || JUSTICE_LITIGES[i].when()));
     if (open.length) { const left = open.filter(i => !(J.seen || []).includes(i)), from = left.length ? left : open, i = from[Math.floor(makeRng(state.seed * 41 + J.no++ * 97)() * from.length)]; J.seen = left.length ? [...(J.seen || []), i] : [i]; J.litige = { i, id: J.no++, day: state.day }; J.nextLitige = state.day + JUSTICE.litigeEvery; }
   }
   if (J.verdict && state.day - J.verdict.day > 90) J.verdict = null;
@@ -173,6 +174,7 @@ const JUSTICE_LITIGES = [
   { seats: ['terre', 'foi'], names: ['au fondateur', 'aux arrivants'], text: 'Des arrivants cultivent une friche depuis deux saisons. Un fondateur revient et montre la borne de son père. La récolte est encore sur pied.', then: ['Il reprend sa terre, après la récolte.', 'La terre reste à ceux qui l’ont travaillée.'] },
   { seats: ['commerce', 'atelier'], names: ['au marchand', 'à l’atelier'], text: 'Un marchand a payé d’avance vingt caisses d’outils. L’atelier en a livré douze, et dit que le fer est arrivé en retard. Le marchand veut son argent.', then: ['L’atelier rend la part non livrée.', 'Le marchand attendra ses huit caisses.'] },
   { seats: ['districts', 'capital'], names: ['au chef de district', 'à la société'], text: 'Un chef de district veut faire déplacer un dépôt privé, trop près du marché. La société répond qu’elle était là avant les étals.', then: ['Le dépôt recule de cent pas.', 'Le dépôt reste, les étals s’arrangeront.'] },
+  { seats: ['terre', 'foi'], when: () => refugeeHerd() > 50, names: ['au cultivateur', 'à l’éleveur'], text: 'Trente bêtes d’Aarin ont passé la nuit dans un champ mûr. L’éleveur n’a plus que son troupeau, le cultivateur n’a plus de récolte. Aucun des deux n’a tort d’avoir faim.', then: ['L’éleveur donne deux bêtes pour la récolte perdue.', 'Le champ sera clos la saison prochaine, chacun garde le sien.'] },
 ];
 
 // ---------- Les pièces du parapheur ----------

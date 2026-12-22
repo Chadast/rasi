@@ -115,7 +115,7 @@ function landCap0(f, q, n) {
   return n;
 }
 // Où l'on habite : la capitale, un bourg, un hameau, un camp en service (habités)
-const dwelling = c => c.pop > 0 && (isCapital(c) || townsAt(c).length > 0 || c.hamlet || state.projects.some(p => p.camp && p.camp.status === 'active' && p.x === c.x && p.y === c.y));
+const dwelling = c => c.pop > 0 && (isCapital(c) || state.offices.some(o => o.type === 'camp' && o.x === c.x && o.y === c.y) || townsAt(c).length > 0 || c.hamlet || state.projects.some(p => p.camp && p.camp.status === 'active' && p.x === c.x && p.y === c.y));
 function housedNear(c) {
   const r = SPACE.neighborRadius;
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const n = cellAt(c.x + dx, c.y + dy); if (n && dwelling(n)) return true; }

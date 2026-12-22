@@ -38,7 +38,7 @@ function allocateLabor() {
   out.contract.wages += ((out.contract.salaried.N || 0) * WAGES.N + (out.contract.salaried.T || 0) * WAGES.T) * Math.max(0, state.channels.visiwani.wage - 1) / WEEKS_PER_MONTH;
   let slots = independentSlots();
   for (const k of GROUP_ORDER_LAND) {
-    const free = QS.reduce((s, q) => s + (left[k][q] || 0), 0);
+    const free = Math.max(0, QS.reduce((s, q) => s + (left[k][q] || 0), 0) - (k === 'migrants' ? campActives() : 0)); // dans un camp de réfugiés, on n'a pas de champ
     out[k].indep = Math.min(slots, free);
     slots -= out[k].indep;
   }
@@ -60,13 +60,13 @@ function groupIncomes(P = null) {
   // Capitation (par actif) et impôt foncier (hectares des indépendants, places de logement) : base fiscale choisie à la fondation des Finances
   const placesAll = Object.values(state.places || {}).reduce((t, v) => t + v, 0), popAll = Object.values(A).reduce((t, a) => t + a.pop, 0) || 1;
   const totW = Object.values(A).reduce((t, a) => t + a.wages, 0), totI = Object.values(A).reduce((t, a) => t + a.indep, 0);
-  const out = {};
+  const out = {}, black = blackShare(), held = totW > 0 ? P.wages * A.migrants.wages / totW * black * REFUGEES.black : 0; // travail au noir : ce que l'employeur garde
   for (const k in A) {
     const a = A[k];
-    const wages = totW > 0 ? P.wages * a.wages / totW : k === 'founders' ? P.wages : 0;
+    const wages = (totW > 0 ? P.wages * a.wages / totW : k === 'founders' ? P.wages : 0) - (k === 'migrants' ? held : 0);
     const independent = totI > 0 ? P.indep * a.indep / totI : k === 'founders' ? P.indep : 0;
-    const profits = k === 'founders' ? P.profits : 0;
-    const taxable = wages + profits, income = wages + independent + profits;
+    const profits = k === 'founders' ? P.profits + held : 0;
+    const taxable = wages * (k === 'migrants' ? 1 - black : 1) + profits, income = wages + independent + profits;
     const direct = (fxA('capitation') * a.actives + fxA('landTax') * a.indep * indepHa() + fxA('landTaxPlace') * placesAll * a.pop / popAll) / WEEKS_PER_MONTH * share + justiceFinesWeek() * a.pop / popAll; // et les amendes des tribunaux
     const tax = Math.min(income, taxable * rate + direct); // jamais plus que le revenu
     const dtax = Math.min(Math.max(0, income - tax), taxable * dRate * cover); // lot A1 : l'impôt du district, sur la part de la population qui vit dans un district
@@ -217,12 +217,12 @@ function housingWeek() {
 // Logement : les places bâties, puis les camps (en service ou laissés). Les derniers arrivés logent les derniers.
 function housingState() {
   const capacity = Object.values(state.places || {}).reduce((s, n) => s + n, 0)
-    + state.projects.reduce((s, p) => s + (!p.camp ? 0 : p.camp.status === 'hamlet' ? maxWorkers(p) : p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0);
+    + state.projects.reduce((s, p) => s + (!p.camp ? 0 : p.camp.status === 'hamlet' ? maxWorkers(p) : p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0) + campPeople() + landPeople();
   // Une place ne loge que ceux qui vivent sur sa case : les places vides d'une case ne logent pas les habitants d'une autre
   const campsAt = {};
   for (const p of state.projects) if (p.camp && p.camp.status === 'hamlet') { const i = idx(p.x, p.y); campsAt[i] = (campsAt[i] || 0) + maxWorkers(p); }
   let usable = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0);
-  state.cells.forEach((c, i) => { if (c.pop > 0) usable += Math.min(c.pop, placesAt(c) + (campsAt[i] || 0)); });
+  state.cells.forEach((c, i) => { if (c.pop > 0) usable += Math.min(c.pop, placesAt(c) + (campsAt[i] || 0) + refugeeShelter(i)); });
   let left = usable;
   const precarious = {};
   let pop = 0;
@@ -252,11 +252,11 @@ function households() {
     income: sum(x => x.income), taxable: sum(x => x.taxable), tax: sum(x => x.tax), dtax: sum(x => x.dtax || 0), dShares: districtTaxShares(), direct: sum(x => x.direct || 0) };
   const hs = housingState();
   // Besoin alimentaire : les ouvriers des camps mangent au camp
-  const inCamps = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0) + defenseCampAgents(); // les agents des camps de la Défense mangent au camp (R13b)
+  const inCamps = state.projects.reduce((s, p) => s + (p.camp && p.camp.status === 'active' ? p.camp.occupants || 0 : 0), 0) + defenseCampAgents() + refugeesFed(); // les réfugiés nourris par l'État ; les agents des camps de la Défense mangent au camp (R13b)
   const atHome = h.pop > 0 ? Math.max(0, 1 - inCamps / h.pop) : 1;
   // Prix de détail à la tonne (les vivres se comptent en sacs, le poisson en kg)
   const pT = g => retailPrice(g) / GOODS[g].tons;
-  const harvestWeek = indepHa() * HOUSEHOLDS.independentTPerHaMonth * fxM('indepYield') / WEEKS_PER_MONTH; // récolte d'un indépendant
+  const harvestWeek = indepHa() * HOUSEHOLDS.independentTPerHaMonth * fxM('indepYield') * (1 - trampled()) / WEEKS_PER_MONTH; // récolte d'un indépendant
   // Chaque groupe fait son budget : l'alimentation d'abord, selon le besoin réel (unités de consommation) ;
   // les familles d'indépendants mangent leur récolte en nature et vendent le surplus ; le reste du revenu se partage selon le panier
   const G = {};
@@ -374,7 +374,7 @@ function households() {
     g.precarious = hs.precarious[k];
     if (x.pop > 0) {
       // Le mécontentement monte vers un niveau fixé par la situation du groupe ; il retombe lentement quand elle s'améliore
-      const target = clamp(DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop) + fxA('discontent') + fxGroup(k) + justiceGrief() + inspectGrief(), 0, 100);
+      const target = clamp(DISCONTENT.unemployment * g.unemployment + DISCONTENT.hunger * (1 - g.coverage) + DISCONTENT.precarious * (hs.precarious[k] / x.pop) + fxA('discontent') + fxGroup(k) + justiceGrief() + inspectGrief() + refugeeGrief(k), 0, 100);
       const d = state.discontent[k] || 0;
       if (target > d) state.discontent[k] = d + (target - d) * DISCONTENT.rate;
     }

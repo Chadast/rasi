@@ -68,12 +68,13 @@ function affBuild(type, n, o = {}) {
   if (!k) return null;
   const draft = { type, status: 'draft', x: L[0].x, y: L[0].y, materials: { ...tpl.materials }, labor: tpl.labor }, cost = projectPlan(draft).total * k;
   const where = L.slice(0, 3).map(l => cityName(cellAt(l.x, l.y))).join(', ');
-  return { id: 'build:' + type + (o.x ? ':' + k : ''), x: o.x, label: k > 1 ? `${fmt(k)} chantiers : ${name}` : tpl.name, when: 'En chantier, à son tour dans la file', cost, on: !!o.on, build: true,
+  return { id: 'build:' + type + (o.x ? ':' + k : ''), x: o.x, label: k > 1 ? `${fmt(k)} chantiers : ${name}` : tpl.name, when: o.first ? 'En chantier, en tête de la file' : 'En chantier, à son tour dans la file', cost, on: !!o.on, build: true,
     text: `${where ? `À ${where}${L.length > 3 ? '…' : ''}. ` : ''}${o.text || ''}`,
     run: () => {
       const p = createProject(type); p.order = L.map(l => ({ ...l })); orderSync(p); placeStone(p);
       const r = launchOrder(p);
       if (!r.done) state.projects = state.projects.filter(x => x !== p);
+      else if (o.first) for (const q of state.projects.filter(q => q.type === type && q.status === 'queued')) moveInQueue(q, -1, true); // une urgence passe en tête de la file
       return r.done ? null : r.fails[0] || 'Aucun chantier n’a pu partir.';
     } };
 }

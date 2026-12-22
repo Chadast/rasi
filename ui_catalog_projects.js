@@ -78,6 +78,7 @@ function projectWhat(type) {
   if (eff.warehouse) return [`${fmt(WAREHOUSE.capacityT)} t en entrepôt`, ''];
   if (eff.reserveStore) return [`réserve de ${GOODS[eff.reserveStore].name.toLowerCase()}`, ''];
   if (eff.office === 'tribunal') return [`environ ${fmt(JUSTICE.casesMonth)} affaires jugées par mois`, ''];
+  if (eff.office === 'camp') return [`${fmtP(REFUGEES.places)} places`, ''];
   if (eff.office === 'peace') return [`environ ${fmt(JUSTICE.peace.cases)} petites affaires jugées par mois`, ''];
   if (eff.office === 'prison') return [`${fmt(JUSTICE.prisonPlaces)} places`, ''];
   if (eff.office && OFFICE_TYPES[eff.office]) { const O = OFFICE_TYPES[eff.office]; return [O.noCoverage ? 'service sans couverture du territoire' : `couvre ${fmt(O.fullKm)} km autour`, '']; }
@@ -168,6 +169,7 @@ const STAMP_MOTIFS = {
   houses: '<path d="M3 20v-8l5-4 5 4v8zM13 20v-6l4-3 4 3v6M7 20v-4h2v4"/>',
   road: '<path d="M8 3L4 21M16 3l4 18M12 4v3M12 10v3M12 16v3"/>',
   scales: '<path d="M12 3v17M7 20h10M4 6h16M4 6l-2 7h5zM20 6l-3 7h5z"/>',
+  tent: '<path d="M12 4L3 20h18zM12 4v16M12 11l-4 9M12 11l4 9"/>',
   bars: '<path d="M4 4h16v17H4zM8 4v17M12 4v17M16 4v17M4 12h16"/>',
   star: '<path d="M12 3l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L3 10l6-1z"/>',
   cart: '<path d="M3 13h14v4H3zM17 15h4"/><circle cx="7" cy="19" r="2"/><circle cx="14" cy="19" r="2"/>',
@@ -175,7 +177,7 @@ const STAMP_MOTIFS = {
 const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
   charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver',
   cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
-  juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', outpost: 'flag', borderPost: 'barrier',
+  juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
   town: 'houses', road: 'road', reserveAgency: 'star', marketShops: 'stall', marketDepots: 'stall' };
 const tierOf = type => Object.keys(PROJECT_TIERS).find(k => PROJECT_TIERS[k].types.includes(type));
 function stampHtml(type) {

@@ -1364,3 +1364,19 @@ Remplace la pile « À décider / À lire », la page Alertes et les recommandat
 - **Camps** : le camp d'un chantier public fini reste toujours (plus de dossier) ; un bourg le remplace.
 - **Textes** (`affPick`, `affFill`) : blocs à plusieurs versions tirés sans remise ; la pièce compare avec la lettre précédente sur le même sujet.
 - Migration 79 (`migrateAffaires`). Les recommandations sont encore calculées (l'écran des objectifs d'octobre s'en sert) mais ne s'affichent plus.
+
+## Réfugiés d'Aarin : office des étrangers, camps et terres (22 décembre 2026)
+
+Code : `sim_refugies.js` ; valeurs : `REFUGEES` (`data_institutions_publiques.js`) ; calendrier : `IMMIGRATION.refugees.byYear` (5 190 personnes de 1866 à 1870, `refugeesWeek`). Un réfugié est un migrant pour le reste du jeu ; `state.refugees` suit seulement où il vit et s'il est enregistré.
+
+- **La voie** (`refugeeWay`) : la loi sur les étrangers, volet `interior.refugies` (vague par vague, camps, districts, terres ; verrouillé avant 1866), sinon le choix de l'année (`refugeeChoose`, pièce « Où mettre les gens d'Aarin ? » dès 400 arrivants prévus). Sans choix : 25 % restent à la frontière, les autres vont à la capitale, comme avant.
+- **Camp** (projet `refugeeCamp`, bureau `camp`, 1 T, 2 Q, 4 N, 970 par mois) : 1 000 places. Ses habitants n'ont pas de champ (`campActives`), sont abrités (`refugeeShelter`) et nourris à 60 % de leur besoin (`REFUGEES.ration`, le reste vient des bêtes). Sans place, ils attendent à la frontière (`wait`). Chaque mois, au plus 12 % partent, s'il y a des logements libres ailleurs. Il ferme sous 20 personnes, ou quand sa case devient un bourg ; `campEmpty` le vide d'un coup.
+- **Vivres** (`refugeeCampsWeek`, avant les ménages) : la centrale d'achat public d'abord, puis les commerçants (`shop`), avec le portage jusqu'au camp, tant que l'État peut payer.
+- **Terres** (`landFill`) : cases libres des 6 premières rangées, 600 habitants par hameau, 3 par personne, vivres pendant six mois, puis une place bâtie par personne.
+- **Districts** (`districtFill`) : le siège qui a le plus de places libres pour ses habitants.
+- **Office** (bureau `strangers`, 1 T, 2 Q, 570 ; `wicket`, 1 Q, 160, à chaque port et poste frontière), sans chantier : 60 enregistrés par mois, plus 70 par guichet. Un non-enregistré gagne 25 % de moins (gardé par l'employeur) et ne paie pas d'impôt (`blackShare`, `groupIncomes`) ; au-delà de 100, le siège du Travail se fâche chaque trimestre.
+- **Aide de la Commission** (`refugeeAidMonth`, versée avec la dotation) : 3 par mois et par enregistré pendant un an, et la moitié des vivres livrés, à hauteur des enregistrés.
+- **Bêtes** : une pour quatre personnes. Gardées (camps, terres) ou errantes : 5 % de récolte perdue chez les indépendants et 5 litiges par mois pour mille errantes (`trampled`, `herdCases`). La Société de distribution en achète quand elle en a moins de 40.
+- **Pièces** : `refugees`, `strangers`, `campTown` (700 habitants, ou un an), `campFood` (moins de 70 % des vivres). Page Intérieur › Immigration › Réfugiés.
+- Migration 83 (`migrateRefugees`) : les réfugiés déjà là sont comptés comme enregistrés et installés.
+- **Pas encore fait** : le retour selon l'issue de la guerre, et les hommes armés à désarmer (avec la guerre d'Aarin).
