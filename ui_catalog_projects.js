@@ -184,7 +184,7 @@ const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: '
   charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver', dairyWorks: 'churn',
   cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
   juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
-  town: 'houses', road: 'road', reserveAgency: 'star', marketShops: 'stall', marketDepots: 'stall' };
+  waterLink: 'drop', sewerLink: 'drop', waterMain: 'drop', sewerMain: 'drop', town: 'houses', road: 'road', reserveAgency: 'star', marketShops: 'stall', marketDepots: 'stall' };
 const tierOf = type => Object.keys(PROJECT_TIERS).find(k => PROJECT_TIERS[k].types.includes(type));
 function stampHtml(type) {
   const tpl = PROJECTS[type];

@@ -181,6 +181,7 @@ const HEALTH = {
   healthCut: 0.7,             // un dispensaire à portée réduit le risque de 70 %
   soapCut: 0.5,               // du savon pour tous le réduit de 50 %
   feverProductivity: 0.7,     // productivité pendant une fièvre
+  town: { from: 1000, risk: 0.02, per1000: 0.01, max: 0.08, deaths: 0.01 }, // bourgs et capitale, dès 1 000 habitants sur la case : 2 % de risque par mois, plus 1 % par millier d'habitants, 8 % au plus ; 1 % de morts
   feverWeeks: 6,
   feverDeaths: 0.02,          // part des habitants du lieu emportée par une fièvre
   soapKgPerPersonMonth: 0.15, // savon voulu par habitant et par mois

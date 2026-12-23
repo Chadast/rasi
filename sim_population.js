@@ -37,8 +37,17 @@ const feverPlaces = () => {
   for (const p of state.projects) if (p.camp && p.camp.status === 'active' && p.camp.occupants > 0) out.set(idx(p.x, p.y), { c: cellAt(p.x, p.y), n: p.camp.occupants, kind: 'camp' });
   for (const k in ((state.defense || {}).camps || {})) { const x = state.defense.camps[k]; if (!out.has(idx(x.x, x.y))) out.set(idx(x.x, x.y), { c: cellAt(x.x, x.y), n: x.n, kind: 'camp' }); } // lot R13b : les camps des détachements de la Défense
   for (const c of state.cells) if (c.hamlet && c.pop > 0 && !out.has(idx(c.x, c.y))) out.set(idx(c.x, c.y), { c, n: c.pop, kind: 'hameau' });
+  // Les bourgs et la capitale, dès 1 000 habitants : plus c'est peuplé, plus le risque monte ; raccordés aux grandes conduites, il baisse
+  for (const c of state.cells) if (c.pop >= HEALTH.town.from && !c.hamlet && (isCapital(c) || townsAt(c).length)) out.set('t' + idx(c.x, c.y), { c, n: c.pop, kind: 'bourg', town: true });
   return [...out.values()];
 };
+const feverWhere = x => x.town && isCapital(x.c) ? 'la capitale' : `le ${x.kind} de ${cellName(x.c)}`;
+// Le risque d'un lieu par mois : soins, savon, conduites (pour un bourg, la part de ses lots raccordée)
+function feverRisk(x) {
+  const H = HEALTH, T = H.town, base = x.town ? Math.min(T.max, T.risk + T.per1000 * x.n / 1000) : H.feverRiskMonth;
+  const cut = (k, f) => x.town ? 1 - (1 - f) * pipeShare(x.c, k) : x.c[k] ? f : 1;
+  return base * (1 - H.healthCut * (x.c.health || 0)) * (1 - H.soapCut * (state.soapCoverage || 0)) * cut('water', PROG.main.waterFever) * cut('sewer', PROG.main.sewerFever);
+}
 function healthMonth() {
   const H = HEALTH;
   state.deaths = state.deaths || { famine: 0, fever: 0, left: 0 };
@@ -64,17 +73,16 @@ function healthMonth() {
     if (leave > 0) { const n = removeFromGroups(leave, mobile, 'left'); removePeople(n); state.deaths.left += n; }
     addLog(`Famine : les vivres ne couvrent que ${fmt(cov * 100)} % des besoins. Productivité à ${fmt(state.famineFactor * 100)} %, ${fmtP(dead)} morts et ${fmtP(leave)} départs ce mois.`);
   }
-  // Fièvres dans les camps et les hameaux : risque réduit par les dispensaires et le savon
+  // Fièvres dans les camps, les hameaux et les bourgs : risque réduit par les dispensaires et le savon
   for (const x of feverPlaces()) {
     if (x.c.fever && x.c.fever > state.day) continue;
-    const risk = H.feverRiskMonth * (1 - H.healthCut * (x.c.health || 0)) * (1 - H.soapCut * (state.soapCoverage || 0)) * (x.c.water ? PROG.main.waterFever : 1) * (x.c.sewer ? PROG.main.sewerFever : 1); // les grandes conduites
-    if (cellHash(state.seed, x.c.x, x.c.y, 300 + state.week) >= risk) continue;
+    if (cellHash(state.seed, x.c.x, x.c.y, 300 + state.week) >= feverRisk(x)) continue;
     x.c.fever = state.day + H.feverWeeks * 7;
-    const dead = Math.max(1, Math.round(x.n * H.feverDeaths));
+    const dead = Math.max(1, Math.round(x.n * (x.town ? H.town.deaths : H.feverDeaths)));
     const n = removeFromGroups(dead, undefined, 'fever');
     removePeopleAt(x.c, n);
     state.deaths.fever += n;
-    addLog(`Fièvre dans le ${x.kind} de ${cellName(x.c)} : ${fmtP(n)} mort${n > 1 ? 's' : ''}, travail ralenti pendant ${fmt(H.feverWeeks)} semaines. Un dispensaire à portée et du savon réduisent le risque.`);
+    addLog(`Fièvre dans ${feverWhere(x)} : ${fmtP(n)} mort${n > 1 ? 's' : ''}, travail ralenti pendant ${fmt(H.feverWeeks)} semaines. Un dispensaire à portée${x.town ? ', du savon et l’eau raccordée' : ' et du savon'} réduisent le risque.`);
   }
 }
 // Santé (ministère) : couverture, famine, fièvres, savon
@@ -97,8 +105,8 @@ function healthSummary() {
   html += '</table>';
   const places = feverPlaces();
   if (places.length) html += '<table class="grid"><tr><th>Lieu exposé</th><th>Habitants</th><th>Soins</th><th>Risque de fièvre / mois</th></tr>'
-    + places.map(x => `<tr><td>${x.kind} ${cellName(x.c)}</td><td>${fmt(x.n)}</td><td>${fmt((x.c.health || 0) * 100)} %</td><td>${fmt(HEALTH.feverRiskMonth * (1 - HEALTH.healthCut * (x.c.health || 0)) * (1 - HEALTH.soapCut * (state.soapCoverage || 0)) * 100)} %</td></tr>`).join('') + '</table>';
-  return html + note(`Un dispensaire soigne à plein jusqu’à ${fmt(HEALTH.fullKm)} km, plus du tout au-delà de ${fmt(HEALTH.zeroKm)} km. Sous ${fmt(HEALTH.famineBelow * 100)} % de couverture alimentaire : famine (productivité en baisse, morts, départs des contractuels et migrants, mécontentement). Dans les camps et les hameaux, une fièvre par mois a ${fmt(HEALTH.feverRiskMonth * 100)} % de risque sans soins ni savon ; un dispensaire à portée la réduit de ${fmt(HEALTH.healthCut * 100)} %, le savon pour tous de ${fmt(HEALTH.soapCut * 100)} %.`);
+    + places.map(x => `<tr><td>${x.town && isCapital(x.c) ? 'capitale' : x.kind} ${cellName(x.c)}</td><td>${fmt(x.n)}</td><td>${fmt((x.c.health || 0) * 100)} %</td><td>${fmt(feverRisk(x) * 100)} %</td></tr>`).join('') + '</table>';
+  return html + note(`Un dispensaire soigne à plein jusqu’à ${fmt(HEALTH.fullKm)} km, plus du tout au-delà de ${fmt(HEALTH.zeroKm)} km. Sous ${fmt(HEALTH.famineBelow * 100)} % de couverture alimentaire : famine (productivité en baisse, morts, départs des contractuels et migrants, mécontentement). Dans les camps et les hameaux, une fièvre par mois a ${fmt(HEALTH.feverRiskMonth * 100)} % de risque sans soins ni savon ; un dispensaire à portée la réduit de ${fmt(HEALTH.healthCut * 100)} %, le savon pour tous de ${fmt(HEALTH.soapCut * 100)} %. Un bourg y est exposé dès ${fmt(HEALTH.town.from)} habitants, de ${fmt((HEALTH.town.risk + HEALTH.town.per1000) * 100)} à ${fmt(HEALTH.town.max * 100)} % par mois selon sa taille ; raccordé, l’eau sale enlève ${fmt((1 - PROG.main.sewerFever) * 100)} % du risque et l’eau propre ${fmt((1 - PROG.main.waterFever) * 100)} %.`);
 }
 
 // ================= Démographie (lot R6) =================

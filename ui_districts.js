@@ -106,11 +106,19 @@ function districtTownHtml(d) {
   if (T.grant) parts.push(`Dotation accordée : ${fmt(T.grant.total)}, ${fmt(DISTRICT.grantInstalments - T.grant.left)} versement${DISTRICT.grantInstalments - T.grant.left > 1 ? 's' : ''} sur ${fmt(DISTRICT.grantInstalments)} (${fmt(T.grant.per)} par mois).`);
   if (T.noAskUntil > state.day) parts.push(`Pas de nouvelle demande avant le ${shortDate(T.noAskUntil)} (${T.noAskWhy || 'demande refusée'}).`);
   if (!parts.length) parts.push(d.naming ? 'le district n’est pas encore nommé : il ne bâtit pas encore.' : 'rien à tracer pour l’instant.');
-  return `<p><b>Bourgs</b> : ${parts.join(' ')}</p>`;
+  return `<p><b>Bourgs</b> : ${parts.join(' ')}</p>` + districtPipesHtml(d);
+}
+// Les bourgs raccordés aux grandes conduites, le chantier en cours ou ce qu'il attend
+function districtPipesHtml(d) {
+  const L = districtCells(d).filter(isLandCell).flatMap(c => cellTowns(c).map(x => ({ c, x })));
+  if (!L.some(o => o.c.sewer || o.c.water)) return '';
+  const w = districtPipeWork(d), W = (d.pipe || {}).wait, count = k => `${fmt(L.filter(o => pipesOf(o.x.t)[k]).length)} sur ${fmt(L.length)}`;
+  return `<p><b>Raccordés aux grandes conduites</b> : eau sale, ${count('sewer')} ; eau propre, ${count('water')}. ` + (w ? `En chantier : ${esc(w.name)}, ${w.status === 'active' ? `${fmt(w.progress * 100)} %${w.blockers && w.blockers.length ? ` (${w.blockers[0]})` : ''}` : 'en attente'}.`
+    : W ? `<span class="warn">Prochain, ${esc(W.label)} : ${W.kind === 'cash' ? `attend l’argent, ${fmt(W.have)} sur ${fmt(W.need)}` : W.why}.</span>` : '') + '</p>';
 }
 
 // ---------- Lot A2 ----------
-const progText = pr => pr.n ? `${fmt(pr.n)} chantier${pr.n > 1 ? 's' : ''} (${[pr.shops ? `extensions de boutiques : ${fmt(pr.shops)}` : '', pr.depots ? `extensions de dépôts : ${fmt(pr.depots)}` : '', pr.services ? `services : ${fmt(pr.services)}` : '', pr.towns ? `bourgs : ${fmt(pr.towns)}` : '', pr.roads ? `pistes : ${fmt(pr.roads)}` : ''].filter(Boolean).join(', ')}), ${fmt(pr.cost)}` : 'aucun chantier';
+const progText = pr => pr.n ? `${fmt(pr.n)} chantier${pr.n > 1 ? 's' : ''} (${[pr.shops ? `extensions de boutiques : ${fmt(pr.shops)}` : '', pr.depots ? `extensions de dépôts : ${fmt(pr.depots)}` : '', pr.services ? `services : ${fmt(pr.services)}` : '', pr.towns ? `bourgs : ${fmt(pr.towns)}` : '', pr.pipes ? `raccordements à l’eau : ${fmt(pr.pipes)}` : '', pr.roads ? `pistes : ${fmt(pr.roads)}` : ''].filter(Boolean).join(', ')}), ${fmt(pr.cost)}` : 'aucun chantier';
 // Ce que dit le calcul de l'emprunt pour une dotation accordée
 function districtLoanText(d, b, granted) {
   const L = districtLoanCalc(d, b, granted), stop = districtStop(d);

@@ -334,10 +334,13 @@ function districtProgram(d, growth = 1) {
   const tw = districtTownProgram(d, growth); // lot BV4-11 : les bourgs des cases pleines
   items.push(...tw.items);
   cost += tw.cost;
+  const pp = districtPipesProgram(d); // les bourgs à raccorder aux grandes conduites
+  items.push(...pp.items);
+  cost += pp.cost;
   const nx = !districtRoadWork(d) && d.road && d.road.next, monthsToJan = 12 - dateOf(state.day).getUTCMonth(); // lot D : la piste qu'il attend (devis du dernier relevé du mois), son entretien dès son achèvement
   let run12 = sv.run12, runMonth = sv.runMonth;
   if (nx) { items.push({ market: `piste vers ${nx.name}`, type: 'road', n: 1, unit: nx.quote }); cost += nx.quote; run12 += nx.up * clamp(12 - (1 + Math.ceil(nx.weeks / WEEKS_PER_MONTH) - monthsToJan), 0, 12); runMonth += nx.up; }
-  return { items, cost, shops, depots, services: sv.items.length, towns: tw.items.length, roads: nx ? 1 : 0, run12, runMonth, n: shops + depots + sv.items.length + tw.items.length + (nx ? 1 : 0) };
+  return { items, cost, shops, depots, services: sv.items.length, towns: tw.items.length, pipes: pp.items.length, roads: nx ? 1 : 0, run12, runMonth, n: shops + depots + sv.items.length + tw.items.length + pp.items.length + (nx ? 1 : 0) };
 }
 // L'emprunt que permet le budget pour une dotation accordée donnée : le besoin (programme moins caisse, excédent et dotation), plafonné
 // par la règle (mensualités au plus la moitié de l'excédent courant des 12 derniers mois) ; le reste est un programme qui ne sera pas financé
@@ -778,6 +781,70 @@ function districtTownMonth(d) {
   addLog(`${d.name} : ${label} (Premier urbanisme), devis ${fmt(quote)}.`);
 }
 
+// ================= Raccorder les bourgs aux grandes conduites (auteur, 23 décembre 2026) =================
+// L'État bâtit la grande conduite (sim_programmes.js : c.mains sur la case traversée, c.sewer et c.water sur les cases à portée) ; le district raccorde ses
+// bourgs, un à la fois, l'eau sale avant l'eau propre. Un bourg raccordé porte pipes = { sewer, water } ; la capitale, state.capitalPipes.
+const pipesOf = t => (t ? t.pipes : state.capitalPipes) || {};
+const pipeKm = (c, kind) => (c.mains || {})[kind] ? PROG.link.on : PROG.link.near;
+const cellTowns = c => [...(isCapital(c) ? [{ t: null, name: 'la capitale', lots: HOUSING.capitalLots }] : []), ...townsAt(c).map(t => ({ t, name: t.name, lots: t.housing }))];
+// La part des lots d'une case raccordée à une conduite
+const pipeShare = (c, kind) => { const L = cellTowns(c), n = L.reduce((s, x) => s + x.lots, 0); return n > 0 ? L.reduce((s, x) => s + (pipesOf(x.t)[kind] ? x.lots : 0), 0) / n : 0; };
+const pipeMatter = (kind, km) => { const { N, Q, ...m } = PROG.link[kind]; return { materials: Object.fromEntries(Object.entries(m).map(([g, q]) => [g, q * km])), labor: { N: N * km, Q: Q * km } }; };
+// Un bourg neuf à portée d'une conduite : le raccordement est dans son chantier, pour n'ouvrir les rues qu'une fois
+function townPipes(p) {
+  const T = PROJECTS.town, c = cellAt(p.x, p.y), pipes = {};
+  p.materials = { ...T.materials }; p.labor = JSON.parse(JSON.stringify(T.labor));
+  for (const kind of ['sewer', 'water']) if (c && c[kind] && (kind === 'sewer' || c.sewer)) {
+    const M = pipeMatter(kind, pipeKm(c, kind)); pipes[kind] = true;
+    for (const g in M.materials) p.materials[g] = (p.materials[g] || 0) + M.materials[g];
+    for (const q in M.labor) p.labor[q].monthMen += M.labor[q];
+  }
+  if (pipes.sewer || pipes.water) p.pipes = pipes; else delete p.pipes;
+}
+// Ce qu'un district doit encore raccorder : les bourgs les plus peuplés d'abord
+function districtPipeNeeds(d) {
+  const out = [];
+  for (const c of districtCells(d).filter(c => isLandCell(c) && (c.sewer || c.water)).sort((a, b) => b.pop - a.pop)) for (const x of cellTowns(c)) {
+    const P = pipesOf(x.t);
+    if (c.sewer && !P.sewer) out.push({ c, x, kind: 'sewer' });
+    if (c.water && c.sewer && !P.water) out.push({ c, x, kind: 'water' });
+  }
+  return out.sort((a, b) => (a.kind === 'water') - (b.kind === 'water'));
+}
+const pipeRecord = (d, n) => { const T = PROJECTS[n.kind + 'Link'], M = pipeMatter(n.kind, pipeKm(n.c, n.kind)), labor = JSON.parse(JSON.stringify(T.labor)); for (const q in labor) labor[q].monthMen = M.labor[q];
+  return { type: n.kind + 'Link', name: `${T.name} : ${n.x.name}`, ministry: T.ministry, x: n.c.x, y: n.c.y, materials: M.materials, labor, district: d.id, linkTown: n.x.t ? n.x.t.name : '' }; };
+const districtPipeWork = d => districtProjects(d).find(p => ((PROJECTS[p.type] || {}).effect || {}).link);
+function districtPipesProgram(d) {
+  const items = [], work = districtPipeWork(d); let cost = 0;
+  for (const n of districtPipeNeeds(d)) {
+    if (work && work.type === n.kind + 'Link' && work.linkTown === (n.x.t ? n.x.t.name : '')) continue;
+    const q = projectPlan({ ...pipeRecord(d, n), status: 'draft', consumed: {}, spent: 0 }); items.push({ market: n.x.name, type: n.kind + 'Link', n: 1, unit: q.total, haul: q.haul }); cost += q.total;
+  }
+  return { items, cost };
+}
+// Une fois par mois, après les marchés, les bourgs et les services : un raccordement à la fois, si la caisse le couvre
+function districtPipeMonth(d) {
+  const P = d.pipe = d.pipe || {}; P.wait = null;
+  if (districtPipeWork(d)) return;
+  const n = districtPipeNeeds(d)[0]; if (!n) return;
+  const label = `${n.x.name}, ${n.kind === 'sewer' ? 'eau sale' : 'eau propre'}`, stop = districtStop(d);
+  if (stop) { P.wait = { label, kind: 'stop', why: stop }; return; }
+  const before = d.town.wait && d.town.wait.kind === 'cash' ? `le bourg attendu passe avant` : d.services.wait && d.services.wait.kind === 'cash' ? `le service attendu passe avant` : '';
+  if (before) { P.wait = { label, kind: 'stop', why: before }; return; }
+  const p = newProjectRecord(pipeRecord(d, n)), quote = projectPlan(p).total, need = quote * DISTRICT.safetyMargin, free = d.cash - districtReserve(d) - districtCommitted(d);
+  if (free < need) { P.wait = { label, kind: 'cash', need, have: Math.max(0, free) }; return; }
+  state.projects.push(p);
+  const err = launchProject(p);
+  if (err) { state.projects = state.projects.filter(x => x !== p); P.wait = { label, kind: 'err', why: err }; return; }
+  addLog(`${d.name} : ${p.name}, devis ${fmt(quote)}.`);
+}
+function pipeDone(p, kind) {
+  const t = p.linkTown ? state.towns.find(t => t.name === p.linkTown) : null, o = t || (p.linkTown ? null : (state.capitalPipes = state.capitalPipes || {}));
+  if (!o) return;
+  if (t) (t.pipes = t.pipes || {})[kind] = true; else o[kind] = true;
+  addLog(`${t ? t.name : 'La capitale'} : raccordé${t ? '' : 'e'} à la grande conduite d’${kind === 'sewer' ? 'eau sale' : 'eau propre'}. Moins de fièvres à craindre.`);
+}
+
 // ================= Les services de l'État reçus à la naissance du district (lot BV4-11) =================
 // Les bureaux de l'État (état civil, police, dispensaire) sur son territoire deviennent des bureaux du district (aux règles du lot B). Ni la préfecture
 // ni les bureaux des ministères. `fromState` : ils comptent encore comme présents pour les exigences de la commission (le Mandat).
@@ -815,6 +882,7 @@ function districtsWeek() {
       districtBuildMarkets(d);
       districtTownMonth(d); // lot BV4-11 : versement de la dotation d'un bourg, puis le bourg d'une case pleine
       districtBuildServices(d); // lot B : état civil, police, dispensaire, après les marchés
+      districtPipeMonth(d); // un bourg à raccorder à une grande conduite, avec ce qui reste
       districtBuildRoad(d); // lot D : la piste vers le point le plus proche qui n'est pas relié, après les marchés et les services
     }
   }

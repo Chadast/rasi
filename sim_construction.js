@@ -326,6 +326,7 @@ function createProject(type) {
 
 // Coûts prévus : matériaux importés (fret compris), salaires, vivres du camp
 function projectPlan(p) {
+  if (p.type === 'town' && p.status === 'draft' && !p.est) townPipes(p); // près d'une grande conduite, le raccordement est compris dans le bourg
   if (p.type === 'road') {
     // Somme des segments (prévus, ou lancés)
     const segs = p.segments.length ? p.segments.map(projectById)
@@ -371,6 +372,7 @@ function addTransport(good, qty, from, to, project = null, facility = null) {
 // promote : le lancement effectif, par la file (ou un chantier d'entreprise ou privé, qui ne passe pas par la file).
 function launchProject(p, promote = false) {
   const tplL = PROJECTS[p.type];
+  if (p.type === 'town' && !p.progress) townPipes(p);
   placeStone(p); // briques pour un bâtiment, calcaire pour une infrastructure
   { const e = projectDeliveryError(p); if (e) { const c = cellAt(p.x, p.y), M = Object.keys(projectMachines(p)).map(machineOf).filter(Boolean); noteDeliveryNeed(c, Math.max(0, ...M.map(m => m.piece)), p.name); return e; } } // livrabilité des machines lourdes (12 décembre 2026) ; le besoin remonte aux Transports (13 décembre)
   // Les districts et le privé ne lancent pas un chantier dont les machines n'arriveraient pas avant 6 mois (13 décembre 2026, décision de l'auteur)
@@ -795,6 +797,7 @@ function completeProject(p) {
     addLog(`${d.name} agrandi : niveau ${fmt(P.level)}, ${fmt(postCapT(P))} t par semaine, ${fmt(capacityOf(d))} t de transit.`);
   }
   if (tpl && tpl.effect && tpl.effect.town) foundTown(p);
+  if (tpl && tpl.effect && tpl.effect.link) pipeDone(p, tpl.effect.link);
   if (tpl && tpl.effect && tpl.effect.cartPark) { // le parc à charrettes : au propriétaire qui l'a bâti (la Société des charrettes)
     const d = depotById(p.depotId);
     const at = p.private ? ateliers().find(a => a.firmId === p.firmId) : null; // le parc d'un Atelier : il vend ses charrettes dressées
@@ -875,7 +878,7 @@ function foundTown(p) {
   const name = (atLanding ? 'Bourg du débarquement' : c.hamlet ? `Bourg de ${cellName(c)} (ancien hameau)` : `Bourg de ${cellName(c)}`) + (n ? ` (${n + 1})` : '');
   const wasHamlet = !!c.hamlet;
   c.hamlet = false;
-  state.towns.push({ x: c.x, y: c.y, name, housing: TOWN.housing, day: state.day });
+  state.towns.push({ x: c.x, y: c.y, name, housing: TOWN.housing, day: state.day, ...(p.pipes ? { pipes: { ...p.pipes } } : {}) });
   addLog(`${name} : ${wasHamlet ? 'le hameau devient officiel. ' : ''}${fmt(TOWN.housing)} lots tracés : les ménages y bâtiront leurs places.`);
 }
 const townAt = c => state.towns.find(t => t.x === c.x && t.y === c.y);

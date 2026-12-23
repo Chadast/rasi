@@ -28,6 +28,10 @@ const PROG = {
     water: { iron: 40, N: 27, Q: 3 },      // par km : 40 t de fonte (tuyau de 200 mm, 40 kg par mètre)
     sewer: { bricks: 130, N: 30, Q: 3 },   // par km : 130 000 briques (collecteur ovale de 60 sur 90 cm, une demi-brique d'épaisseur)
     waterFever: 0.7, sewerFever: 0.6 },    // risque de fièvre des hameaux et des camps servis
+  // Le raccordement d'un bourg à une grande conduite (auteur, 23 décembre 2026) : payé par le district ; 1 km si la conduite traverse sa case, 5 km depuis la case voisine
+  link: { on: 1, near: 5,                  // kilomètres
+    water: { iron: 18, N: 13.5, Q: 1.5 },  // par km : 18 t de fonte (tuyau de 100 mm)
+    sewer: { bricks: 65, N: 15, Q: 1.5 } }, // par km : 65 000 briques (la moitié du grand collecteur)
   // Le logement : un lot de dix maisons de briques (cinquante places), en crédit-bail sur vingt ans à 6 %
   house: { places: 50, homes: 10, N: 3, Q: 1, years: 20, rate: 0.06 },
   plant: { ha: 400, N: 0.25, tools: 0.02, years: 25 }, // reboiser : hectares par case, travail et outils par hectare, années avant la première coupe
@@ -36,10 +40,14 @@ const PROG = {
 };
 // Une conduite, un lot de maisons, une plantation : des chantiers que seules les agences ouvrent
 Object.assign(PROJECTS, {
-  waterMain: { cat: 'urbanisme', name: 'Conduite d’eau propre', ministry: 'works', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinq kilomètres de tuyaux de fonte, de la prise au fleuve jusqu’aux bourgs. La case traversée et ses deux voisines sont servies.',
+  waterMain: { cat: 'urbanisme', name: 'Conduite d’eau propre', ministry: 'works', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinq kilomètres de tuyaux de fonte, de la prise au fleuve jusqu’aux bourgs. Les bourgs de la case traversée et des cases voisines peuvent s’y raccorder.',
     materials: { iron: PROG.main.water.iron * 5 }, labor: { N: { monthMen: PROG.main.water.N * 5, max: 15 }, Q: { monthMen: PROG.main.water.Q * 5, max: 2 } }, effect: { main: 'water' } },
   sewerMain: { cat: 'urbanisme', name: 'Collecteur d’eaux sales', ministry: 'works', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinq kilomètres de collecteur en briques. Les eaux usées et la pluie y coulent sans pression, jusqu’au fleuve, à la mer ou à la lagune, en aval des prises.',
     materials: { bricks: PROG.main.sewer.bricks * 5 }, labor: { N: { monthMen: PROG.main.sewer.N * 5, max: 15 }, Q: { monthMen: PROG.main.sewer.Q * 5, max: 2 } }, effect: { main: 'sewer' } },
+  sewerLink: { cat: 'urbanisme', name: 'Raccordement à l’eau sale', ministry: 'works', site: 'land', repeatable: true, hidden: true, description: 'Un collecteur de briques, des rues du bourg jusqu’à la grande conduite d’eau sale. Le district le bâtit et le paie.',
+    materials: { bricks: PROG.link.sewer.bricks }, labor: { N: { monthMen: PROG.link.sewer.N, max: 15 }, Q: { monthMen: PROG.link.sewer.Q, max: 2 } }, effect: { link: 'sewer' } },
+  waterLink: { cat: 'urbanisme', name: 'Raccordement à l’eau propre', ministry: 'works', site: 'land', repeatable: true, hidden: true, description: 'Un tuyau de fonte, de la grande conduite d’eau jusqu’aux rues du bourg. Le district le bâtit et le paie.',
+    materials: { iron: PROG.link.water.iron }, labor: { N: { monthMen: PROG.link.water.N, max: 15 }, Q: { monthMen: PROG.link.water.Q, max: 2 } }, effect: { link: 'water' } },
   houseBlock: { cat: 'urbanisme', name: 'Lot de dix maisons', ministry: 'interior', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinquante places dans un bourg, remises à l’office du logement. Les familles les paient chaque mois, et la maison est à elles au dernier paiement.',
     materials: Object.fromEntries(Object.entries(HOUSING.durable.perPlace).map(([g, q]) => [g, Math.ceil(q * PROG.house.places)])), labor: { N: { monthMen: PROG.house.N * PROG.house.homes, max: 15 }, Q: { monthMen: PROG.house.Q * PROG.house.homes, max: 5 } }, effect: { houses: true } },
   plantation: { cat: 'production', name: 'Plantation d’arbres', ministry: 'agriculture', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Des arbres plantés sur des terres vides. La première coupe attend vingt-cinq ans.',
