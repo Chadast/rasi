@@ -156,7 +156,7 @@ function standingObjectives(m) {
   switch (m) {
     case 'agriculture': T('food', null, 100); subst(); break;
     case 'industry': subst(); break;
-    case 'mines': subst(); if (prospectState().teams) T('prospect', null, state.cells.filter(c => c.reconned).length + 9); break;
+    case 'mines': subst(); { const M = prospectState().mission; if (M) T('prospect', null, state.cells.filter(c => c.reconned).length + M.cells.length - M.done); } break;
     case 'finance': T('balance', null, 0); if (isFinite(autonomyMonths())) T('autonomy', null, OBJECTIVES.autonomy.target); break;
     case 'interior': T('coverage', null, coverageTarget()); T('precarious', null, OBJECTIVES.precarious.target); break;
     case 'transport': out.push(mkObjective('quay', null, { target: roundTarget(nominalQuay() + quayNext().gain), prio: 20, why: 'proposition du ministre' })); T('storage', null, OBJECTIVES.storage.target); break;
@@ -346,8 +346,8 @@ function objSteps(o, taken) {
       out.push(actionStep('fin', 'Relever la douane ou l’impôt, différer les chantiers qui ne rapportent rien', 'Finances › Taux et droits')); break;
     case 'relation': out.push(actionStep('rel:' + a, `Une mission auprès de ${MARKETS[a].name}, et des livraisons tenues`, 'Relations extérieures › Missions')); break;
     case 'tech': out.push(actionStep('tech:' + a, `Programme de recherche « ${TECHS[a].name} » : lancé le 1er janvier avec 1 équipe, rythme normal${ministryActive('research') ? '' : ' (il faut d’abord le Bureau de la recherche)'}`, 'Recherche › Arbres')); break;
-    case 'prospect': out.push(actionStep('prospect', `Campagne de reconnaissance${prospectState().teams ? '' : ' (former d’abord une équipe de prospection)'}`, 'Mines › Prospection')); break;
-    case 'study': { const [x, y] = String(a).split(',').map(Number); out.push(actionStep('study:' + a, `Lancer l’étude détaillée de ${cellName(cellAt(x, y))}`, 'Mines › Prospection › Cases à étudier et gisements reconnus')); break; }
+    case 'prospect': out.push(actionStep('prospect', 'Une mission de géologues dans une région de plus', 'Mines › Prospection')); break;
+    case 'study': { const [x, y] = String(a).split(',').map(Number); out.push(actionStep('study:' + a, `Lancer l’étude détaillée de ${cellName(cellAt(x, y))}`, 'Mines › Prospection')); break; }
     case 'building': {
       const b = buildingParts(a), here = p => !b.at || (p.x === b.x && p.y === b.y);
       const busy = state.projects.find(p => p.type === b.type && here(p) && ['active', 'queued', 'planned'].includes(p.status));

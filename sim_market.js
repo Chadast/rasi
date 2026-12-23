@@ -244,7 +244,9 @@ const producerOffer = g => {
   return sellersOf(g).reduce((t, e) => t + sellerOnHand(e, g), 0); // lot V4E : l'invendu d'un producteur est sur ses sites, d'où le commerçant le prend
 };
 const localSupply = g => (state.snd.stock[g] || 0) > 0.01 || producerOffer(g) > 0.01;
-const unservedCounts = (m, g) => localSupply(g) || importableGood(g);
+// Une viande ou un poisson qu'un site du pays sait faire compte aussi, même quand ce site est arrêté : il attend justement qu'on le lui demande
+const stoppedMaker = g => !!GOODS[g].localOnly && !!GOODS[g].perishable && state.facilities.some(f => !f.ruin && siteGood(f) === g);
+const unservedCounts = (m, g) => localSupply(g) || importableGood(g) || stoppedMaker(g);
 // Transport du dépôt jusqu'au marché, au tarif des charrettes (le dépôt le plus proche)
 function haulCostPerT(m) {
   const c = marketCell(m), z = villeSiteOf(m), w = z ? depotById(z.depotId) : byDistanceFrom(c, sndWarehouses())[0]; // lot V4-CV : du dépôt de la centrale de ville

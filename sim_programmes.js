@@ -304,6 +304,7 @@ function agencyStart(a, it) { // lancer un ouvrage ; rend null, ou pourquoi il n
 function surveyWeek(a, it) {
   const pay = v => { a.cash -= v; agencySpent(a, v); toHH('wages', v); }, D = it.target;
   if (it.at < it.cells.length) { if (a.cash < reconFee() + teamWeekCost()) return; pay(teamWeekCost()); if (++it.w >= reconWeeks() / 2) { const c = state.cells[it.cells[it.at++]]; it.w = 0; if (!c.reconned) { pay(reconFee()); reconCell(c); } } return; } // deux équipes
+  if (SURVEY.easy.includes(D)) { it.done = true; return; } // calcaire, argile : la reconnaissance suffit
   if (!it.study) { const c = state.cells.filter(x => (x.hints || {})[D] && !x.found && !x.studied && !studyOf(x)).sort((x, y) => hintRank[y.hints[D]] - hintRank[x.hints[D]])[0]; if (!c || (it.n = (it.n || 0) + 1) > 4) { it.done = true; return; } const q = studyCost(c); it.study = { x: c.x, y: c.y, weeks: q.weeks, cost: q.cost, done: 0 }; }
   const s = it.study, v = s.cost / s.weeks + teamWeekCost(); if (a.cash < v) return; pay(v); if (++s.done >= s.weeks) { finishStudy({ x: s.x, y: s.y }); it.study = null; if (cellAt(s.x, s.y).found === D) it.done = true; }
 }

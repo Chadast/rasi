@@ -334,6 +334,38 @@ Au palier 10 : environ ×4 d’huile par équipe ; environ 27 % de noix (près d
 
 Au palier 10 : environ ×6,7 par équipe ; environ 23 % d’huile en moins par tonne de savon.
 
+## Ajouts du 23 décembre 2026
+
+Arbres proposés avec les règles des autres (paliers 2 à 10), à comparer avec ceux de l’auteur.
+
+### Produits laitiers (ELE-04, laiterie)
+
+| Palier | Technique | Effet |
+|---|---|---|
+| 2 | Récipients ébouillantés, linges propres | 5 % de lait en moins |
+| 3 | Cave fraîche et bassins d’eau | 5 % de lait en moins |
+| 4 | Baratte à manivelle | +15 % par équipe |
+| 5 | Postes réglés : trempe, moulage, égouttage | +10 % par équipe |
+| 6 | Présure dosée | 5 % de lait en moins |
+| 7 | Presse à caillé | +15 % par équipe |
+| 8 | Cave d’affinage | 5 % de lait en moins |
+| 9 | Écrémeuse à bras | +15 % par équipe, 10 % de lait en moins |
+| 10 | Laiterie organisée : collecte, pesée, analyse | +15 % par équipe |
+
+### Charbon minéral (MIN-05, mine de charbon)
+
+| Palier | Technique | Effet |
+|---|---|---|
+| 2 | Chambres et piliers | +10 % par équipe |
+| 3 | Boisage des tailles | +10 % par équipe |
+| 4 | Puits et treuils à bras | +15 % par équipe |
+| 5 | Criblage au carreau | +10 % par équipe |
+| 6 | Fleuret et poudre | +15 % par équipe |
+| 7 | Rails et berlines | +15 % par équipe |
+| 8 | Exhaure : pompes à manège | +10 % par équipe |
+| 9 | Aérage et lampes de sûreté | +10 % par équipe |
+| 10 | Mine organisée : plan des tailles, postes | +10 % par équipe |
+
 ## En attente
 
 **Produits nouveaux** :

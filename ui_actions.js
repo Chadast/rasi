@@ -126,7 +126,7 @@ function onAction(btn, ev) {
     case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); const d = document.getElementById('capDialog'); if (d && d.open) openCapDialog(btn.dataset.kind === 'opex' ? 'entOpex' : 'entCapex'); break; }
     // Finances : mois ou années, cartes des plafonds, fenêtre d'un plafond, rallonge, pause d'un ministère
     case 'fin-per': ui.finPer = btn.dataset.k; break;
-    case 'eco-set': if (['gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
+    case 'eco-set': if (['pxR', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
     case 'hold-act': holdAction(btn); break; // participations de l'État (ui_participations.js)
     case 'cap-page': ui.capPage = Math.max(0, Number(btn.dataset.page) || 0); break;
     case 'cap-open': openCapDialog(btn.dataset.k); return;
@@ -141,14 +141,8 @@ function onAction(btn, ev) {
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'dossier-accept': { const err = parapheurDecide('dossier', id, 'accept'); if (err) toast(err); break; }
     case 'dossier-postpone': parapheurDecide('dossier', id, 'postpone'); break;
-    case 'survey': { const err = startStudy(cellAt(Number(btn.dataset.x), Number(btn.dataset.y))); toast(err || 'Étude détaillée prévue'); break; }
-    case 'study-checked': { const err = startStudies([...document.querySelectorAll('[data-study-pick]:checked')].map(x => state.cells[Number(x.dataset.studyPick)])); toast(err || 'Études détaillées prévues'); break; }
-    case 'camp-start': {
-      const box = btn.closest('[data-camp-box]'); const r = box && box.querySelector('[data-camp-radius]'), t = box && box.querySelector('[data-camp-target]');
-      const err = startCampaign(Number(btn.dataset.x), Number(btn.dataset.y), r ? Number(r.value) : 1, t && t.value ? t.value : null, btn.dataset.district ? Number(btn.dataset.district) : null);
-      toast(err || 'Campagne de reconnaissance lancée'); break;
-    }
-    case 'camp': { const err = setCampaign(id, btn.dataset.op); if (err) toast(err); break; }
+    case 'region-map': { const err = startRegion(btn.dataset.r); toast(err || 'Mission en route'); break; }
+    case 'crew-hire': { const err = crewHire(btn.dataset.id); toast(err || 'Équipe embauchée'); break; }
     case 'dossier-refuse': parapheurDecide('dossier', id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
     case 'camp-remove': decideCamp(projectById(id), false); break;

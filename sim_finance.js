@@ -950,24 +950,7 @@ function ensureMoneyState() {
     if (c.deposit && !c.depositSize) c.depositSize = depositSizeOf(state.seed, c);
     if (c.found && !c.foundSize) c.foundSize = c.depositSize;
   }
-  // Patch 2, lot 3 : les prospections en cours d'une partie antérieure passent à l'équipe permanente
-  {
-    const P = prospectState();
-    for (const s of state.surveys || []) {
-      const c = cellAt(s.x, s.y);
-      if (!c) continue;
-      if (s.kind === 'recon') {
-        const cells = zoneOf(c).filter(z => !z.reconned);
-        if (cells.length) P.campaigns.push({ id: state.nextId++, name: `autour de ${cellName(c)} (rayon 1)`, x: c.x, y: c.y, radius: 1, district: null, target: null,
-          cells: cells.map(z => idx(z.x, z.y)), done: 0, acc: 0, status: 'active', startDay: s.startDay || state.day, spent: s.cost || 0, teamWeeks: 0, hints: 0, strong: 0, why: null });
-      } else if (!P.studies.some(x => x.x === c.x && x.y === c.y)) {
-        const weeks = Math.max(1, Math.ceil(((s.doneDay || state.day) - state.day) / 7));
-        P.studies.push({ id: state.nextId++, x: c.x, y: c.y, weeks, weeksDone: 0, cost: 0, spent: s.cost || 0, startDay: s.startDay || state.day, why: null }); // déjà payée
-      }
-    }
-    if ((state.surveys || []).length) P.teams = Math.max(P.teams || 0, state.surveys.length);
-    delete state.surveys;
-  }
+  delete state.surveys; // les prospections d'avant l'équipe permanente
   for (const d of state.depots || []) if (d.carts) d.carts = Math.round(d.carts);
   // Phase 6 : la société de transport reprend les charrettes d'une partie antérieure (capital versé par le Trésor)
   if (!state.snt && state.depots) { const c = createTransportCompany(); state.treasury -= c; }

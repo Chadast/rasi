@@ -64,12 +64,8 @@ function describeAction(b) {
     case 'dossier-accept': return d && [bureauName(d.ministry), `dossier ${d.acceptLabel ? d.acceptLabel.toLowerCase() : 'accepté'} : ${d.title}`];
     case 'dossier-postpone': return d && [bureauName(d.ministry), `dossier reporté : ${d.title}`];
     case 'dossier-refuse': return d && [bureauName(d.ministry), `dossier ${d.refuseLabel ? d.refuseLabel.toLowerCase() : 'refusé'} : ${d.title}`];
-    case 'survey': return ['Économie', `étude détaillée en ${cellName(cellAt(Number(b.dataset.x), Number(b.dataset.y)))}`];
-    case 'study-checked': return ['Économie', `études détaillées : ${[...document.querySelectorAll('[data-study-pick]:checked')].map(x => cellName(state.cells[Number(x.dataset.studyPick)])).join(', ')}`];
-    case 'camp-start': { const box = b.closest('[data-camp-box]'); const r = box && box.querySelector('[data-camp-radius]'), t = box && box.querySelector('[data-camp-target]');
-      const d = b.dataset.district && (state.districts || []).find(x => x.id === Number(b.dataset.district));
-      return ['Économie', `campagne de reconnaissance ${d ? d.name : `autour de ${cellName(cellAt(Number(b.dataset.x), Number(b.dataset.y)))}, rayon ${r ? r.value : 1}`}${t && t.value ? `, ${DEPOSITS[t.value].toLowerCase()} d’abord` : ''}`]; }
-    case 'camp': { const k = prospectState().campaigns.find(x => x.id === id); return k && ['Économie', `campagne ${k.name} : ${{ pause: 'mise en pause', resume: 'reprise', stop: 'arrêtée' }[b.dataset.op]}`]; }
+    case 'region-map': return ['Mines', `cartographier ${theRegion(b.dataset.r)}`];
+    case 'crew-hire': return [bureauName(b.dataset.id), 'embaucher une équipe'];
     case 'camp-keep': return p && ['Travaux publics', `garder le camp : ${p.name}`];
     case 'camp-remove': return p && ['Travaux publics', `démonter le camp : ${p.name}`];
     case 'special-order': return ['Commerce', `commande spéciale : ${cargo(ui.spGood, Math.floor(Number(ui.spQty)) || 0)}`];
@@ -138,7 +134,6 @@ function describeInput(t) {
   if (ds.corps) return ['Travaux publics', `corps des ouvriers ${ds.corps} : ${v}`];
   if (ds.schoolWanted) return ['Instruction publique', `départs par an vers l’établissement spécialisé : ${v}`];
   if (ds.worksTechs) return ['Travaux publics', `techniciens de chantier : ${v}`];
-  if (ds.prospectTeams) return ['Économie', `équipes de prospection : ${v}`];
   if (ds.staff) return ['Économie', `effectif ${ds.q} de ${facilityName(facilityById(Number(ds.staff)))} : ${v}`];
   if (ds.staffMode) return ['Économie', `effectif de ${facilityName(facilityById(Number(ds.staffMode)))} : ${v === 'fixed' ? 'fixe' : 'automatique'}`];
   if (ds.staffMin) return ['Économie', `plancher d’effectif de ${facilityName(facilityById(Number(ds.staffMin)))} : ${v}`];

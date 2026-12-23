@@ -443,7 +443,7 @@ function renderMap() {
   ctx.font = `bold ${Math.max(9, k * 0.3) | 0}px ${MAP_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const surveyed = [...prospectState().studies.map(s => [s.x, s.y]), ...liveCampaigns().filter(c => c.done < c.cells.length).map(c => { const z = state.cells[c.cells[c.done]]; return [z.x, z.y]; })];
+  const PM = prospectState().mission, surveyed = !PM ? [] : PM.done < PM.cells.length ? PM.cells.slice(PM.done, PM.done + SURVEY.missionTeams).map(i => [state.cells[i].x, state.cells[i].y]) : PM.studies.filter(s => !s.done).slice(0, SURVEY.missionTeams).map(s => [s.x, s.y]);
   for (const [sx, sy] of surveyed) {
     ctx.fillStyle = '#F1ECDF';
     ctx.fillText('?', (sx + 0.25) * k, (sy + 0.75) * k);

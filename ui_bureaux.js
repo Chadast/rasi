@@ -15,6 +15,7 @@ function totalsHtml(id) {
   const need = opexNeed(id);
   return `<h3>Budget du ministère</h3><table>`
     + row('Fonctionnement', need ? `${fmt(opexRunning(id))} / mois pour un besoin de ${fmt(need)} (${fmt(funded(id) * 100)} %) ${goBtn('Finances', 'finance', 'Budget', 'Par ministère')}` : 'aucun service à financer')
+    + (MINISTRY_OPEX[id] && MINISTRIES[id] ? crewHtml(id) : '')
     + (id === 'works' ? row('Personnel de chantier (en capital)', `${fmt(worksStaffPaid())} / mois`) : '')
     + row('Chantiers portés', projs.length ? `${fmt(active.length)} en cours ; ${fmt(spent)} engagés sur ${fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0))} prévus ${goBtn('Voir aux Chantiers', 'construction', null, null, 'Projets', 'm:' + id)}` : 'aucun')
     + '</table>';
@@ -233,7 +234,7 @@ function opexLine(id) {
   const need = opexNeed(id);
   const share = budgetShare(id);
   let detail = '';
-  if (o.staff) detail = Object.entries(o.staff).map(([q, n]) => `${fmt(n)} ${q}`).join(', ');
+  if (founded(id)) detail = Object.entries(crewOf(id)).filter(([, n]) => n > 0).map(([q, n]) => `${fmt(n)} ${q}`).join(', ');
   if (o.corps) detail += '<br>personnel de chantier : ' + Object.keys(state.corps).map(q => `${fmtP(corpsAtWork(q))} ${q} au travail sur ${fmtP(corpsHired(q))} inscrits`).join(', ') + `, ${fmtP(state.worksTechs || 0)} T` + (state.corpsDismissed ? ' (renvoyé)' : '') + ` ; compté en capital (${fmt(worksStaffPaid())} / mois), pas au fonctionnement`;
   if (o.offices) detail = state.offices.filter(x => !x.district && OFFICE_TYPES[x.type].ministry === id).map(x => `${OFFICE_TYPES[x.type].name} (${cellName(x)})`).join(', ');
   if (o.carts) detail = `${fmt(totalCarts())} charretiers, rattachés aux entrepôts`;

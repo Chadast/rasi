@@ -275,6 +275,8 @@ function offerSpecs(f) {
     const avail = Math.max(0, Math.min(O[g] || 0, (d.stock[g] || 0) - promisedFrom(d, g) - held));
     let fc = siteOut(f, g) * WEEKS_PER_MONTH;
     if (!(fc > 0) && g === siteGood(f) && !isWorkshop(def) && !f.techIdle) fc = siteOutputMonth(def, f.workers) * 0.9; // site primaire qui démarre : sa capacité présente
+    // Un périssable ne se produit que vendu d'avance : un site arrêté propose ce qu'une équipe ferait, sinon il ne vend plus rien et ne repart jamais
+    if (!(fc > 1e-6) && g === siteGood(f) && GOODS[g].perishable && !f.techIdle && !f.reducedIdle && Object.values(f.wanted).some(n => n > 0)) { let cap = siteOutputMonth(def, f.wanted) * 0.9; for (const [i, per] of Object.entries(inputsOf(def, f))) if (GOODS[i].perishable !== true && per > 0) cap = Math.min(cap, (inputStock(f, i, null) + contractIncoming(f, i)) / per * WEEKS_PER_MONTH); if (g !== 'milk') fc = Math.max(0, cap); }
     const flow = fc + avail;
     if (flow > 0.01) out.push({ g, flowMonthly: flow, stockAvail: avail });
   }
@@ -337,7 +339,7 @@ function strandedWeek() {
     for (const { f, e, q } of L) {
       let n = Math.floor(Math.min(q, room, (e.unsold || {})[g] || 0)); if (n < 1) continue;
       const debt = entPrivate(e) ? 0 : Math.max(0, e.advance || 0);
-      n = Math.min(n, Math.floor((debt + Math.max(0, snd.cash) * STRANDED_CASH) / price + 1e-9)); if (n < 1) continue;
+      n = Math.min(n, Math.floor((debt + Math.max(0, snd.cash) * (allBourses().some(B => ((B.week[g] || {}).unmetDemandQ || 0) > 1) ? STRANDED_HUNGRY : STRANDED_CASH)) / price + 1e-9)); if (n < 1) continue;
       const v = n * price, swap = Math.min(v, debt), cash = v - swap;
       if (swap > 0) { e.advance -= swap; snd.advance = (snd.advance || 0) + swap; e.week.sales += swap; e.cum.sales += swap; }
       if (cash > 0) { snd.cash -= cash; entSale(e, cash); }
@@ -348,7 +350,8 @@ function strandedWeek() {
     if (sold >= 1) addLog(`La ${DISTRIBUTION.name} achète ${cargo(g, sold)} qui dormaient dans ses entrepôts sans être vendus : ${fmt(val)} aux producteurs.`);
   }
 }
-const STRANDED_CASH = 0.25; // part de sa caisse que la Société y met au plus chaque semaine
+const STRANDED_CASH = 0.25; // part de sa caisse que la Société y met au plus chaque semaine…
+const STRANDED_HUNGRY = 0.9; // … presque toute quand des acheteurs attendent ce bien : elle le revend aussitôt, et sa caisse revient plus grosse
 function bourseHoldCompute() {
   ownHoldCompute();
   const m = new Map();

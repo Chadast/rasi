@@ -8,52 +8,6 @@
 // '@kpis' (en-tête de la vue), '@dossiers', '@totals' (OPEX et CAPEX), '@opex', '@capex', '@reforms', ou une fonction '@fn:nom'.
 // Rien n'est perdu : une section de la vue qui n'est rangée nulle part va au Secrétariat général.
 // Les pages d'une direction qui gère des sites : sites, projets, recherche, statistiques (et la prospection pour les mines)
-// Agriculture › Pêcheries › Bancs de poisson : les repères et la règle de pêche (écrits à l'écran), puis chaque banc qui pêche
-// ou qui a été entamé, les cases qui pêchent d'abord
-// Compteur d'export du ministère de l'Agriculture (direction Élevage) : le cheptel national et ce qui est vendable par mois. Le bétail s'exporte sous
-// contrat (lot R5b, avec ses vivres de voyage) ; la viande ne s'exporte jamais, les peaux oui.
-function herdCounterHtml() {
-  const ranches = state.facilities.filter(f => f.type === 'ranch' && !f.ruin), m = WEEKS_PER_MONTH;
-  const herd = ranches.reduce((t, f) => t + (f.herd || 0), 0), cap = ranches.reduce((t, f) => t + ranchCapacity(f), 0);
-  const waiting = ranches.filter(f => f.herdOrder && !f.herdOrder.arrived).length;
-  const growth = herd * RANCH.growthYear / 12, sustainable = herd * (RANCH.keepGrowthYear || 0) / 12;
-  const surplus = ranches.reduce((t, f) => t + Math.max(0, (f.herd || 0) - ranchCapacity(f)), 0);
-  const sellable = Math.max(0, growth - sustainable) + surplus / 12;
-  const meatMonth = state.facilities.filter(f => f.type === 'slaughterhouse' && !f.ruin).reduce((t, f) => t + f.lastOutput * m, 0);
-  const hidesMonth = state.facilities.filter(f => f.type === 'slaughterhouse' && !f.ruin).reduce((t, f) => t + ((f.lastAlso || {}).hides || 0) * m, 0);
-  const dairyMonth = state.facilities.filter(f => f.type === 'dairyWorks' && !f.ruin).reduce((t, f) => t + (f.lastOutput || 0) * m, 0);
-  const unsold = sellersOf('cattle').reduce((t, e) => t + Math.max(0, e.unsold.cattle || 0), 0);
-  let html = '<h3>Cheptel national</h3>' + kpis([['Cheptel', `${fmt(herd)} têtes sur ${fmt(cap)} de pré`], ['Ranchs', `${fmt(ranches.length)}${waiting ? ` (dont ${fmt(waiting)} en attente de leur cheptel)` : ''}`], ['Croît par mois', fmt(growth)],
-    ['Vendable par mois', `${fmt(sellable)} têtes`], ['Bêtes invendues', fmt(unsold)], ['Viande par mois', `${fmt(meatMonth)} kg`], ['Peaux par mois', fmt(hidesMonth)], ['Produits laitiers par mois', `${fmt(dairyMonth)} kg`]]);
-  html += note('Vendable par mois : le croît au-delà de la croissance soutenable (' + fmt((RANCH.keepGrowthYear || 0) * 100) + ' % par an), plus le surplus au-dessus des prés. Le bétail sur pied s’exporte sous contrat, avec les vivres de sa traversée (3 kg par tête et par jour de route, à la charge du producteur) ; la viande et le lait frais jamais ; les peaux et les produits laitiers s’exportent. Le secteur est particulier : ce compteur sert à ne pas promettre à l’étranger plus que le cheptel ne le permet.');
-  if (ranches.length) html += '<table class="grid"><tr><th>Ranch</th><th>Cheptel</th><th>Pré</th><th>État</th></tr>' + ranches.map(f => `<tr><td>${esc(facilityName(f))}</td><td>${fmt(f.herd || 0)}</td><td>${fmt(ranchCapacity(f))}</td><td>${f.herdOrder && !f.herdOrder.arrived ? 'attend son cheptel de départ' : (f.blockers || [])[0] ? esc(f.blockers[0]) : 'en activité'}</td></tr>`).join('') + '</table>';
-  return html;
-}
-function fishBanksHtml() {
-  const C = FOUNDING_CHOICES.agriculture.peche, opt = C.options[chosenOption('agriculture', 'peche')];
-  const done = ((state.foundings || {}).agriculture || {}).done;
-  let html = `<h3>Bancs de poisson</h3><p>${esc(C.intro)}</p>`
-    + `<p><b>Règle de pêche : ${esc(opt.name)}</b>${done ? '' : ' (fonctionnement de base, jusqu’à la fondation de l’Agriculture)'}. ${esc(opt.text)}</p>`;
-  const fished = fishedCells();
-  if (fxA('fishQuota') > 0) {
-    const bases = ((state.defense && state.defense.view) || { needs: [] }).needs.filter(n => n.corps === 'fishing');
-    html += `<p>Gardes-pêche : ${fmtP(bases.length)} détachement${bases.length > 1 ? 's' : ''} pour ${fmtP(fished.length)} case${fished.length > 1 ? 's' : ''} qui pêche${fished.length > 1 ? 'nt' : ''} ; ${fmtP(bases.filter(n => n.covered).length)} au complet. Le quota n’est tenu que dans les cases couvertes, à proportion des agents en poste (voir ${goBtn('Défense › État des forces', 'defense', 'Secrétariat général', 'État des forces')}).</p>`;
-  }
-  const coast = state.cells.filter(c => seaSides(c)), F0 = c => fishOf(c);
-  const list = coast.filter(c => fished.includes(c) || F0(c).stock < F0(c).K * 0.99)
-    .sort((a, b) => (fished.includes(b) - fished.includes(a)) || (F0(a).stock / F0(a).K - F0(b).stock / F0(b).K));
-  if (!list.length) return html + note(`Aucune pêcherie : les ${fmt(coast.length)} cases côtières ont leur banc intact.`);
-  const quota = fxA('fishQuota') > 0;
-  html += `<table class="grid"><tr><th>Case</th><th>Côtés de mer</th><th>Pêcheries</th><th>Pêcheurs</th><th>Stock (t)</th><th>Équilibre (t)</th><th>La pêche rend</th><th>Prise du mois (t)</th><th>Soutenable (t)</th>${quota ? '<th>Quota (t)</th>' : ''}<th>État</th></tr>`;
-  for (const c of list) {
-    const F = F0(c), st = fishStatus(c), sites = state.facilities.filter(f => f.type === 'fishery' && !f.ruin && f.x === c.x && f.y === c.y);
-    const stamp = st === 'collapsed' ? '<span class="stamp">Effondré</span>' : st === 'overfished' ? `<span class="warn">${FISHING.statusNames[st]}</span>` : FISHING.statusNames[st];
-    html += `<tr><td>${cellLink(c)}</td><td>${fmt(seaSides(c))}</td><td>${fmt(sites.length)}</td><td>${fmtP(sites.reduce((t, f) => t + (f.workers.N || 0), 0))}</td><td>${fmt(F.stock)}</td><td>${fmt(F.K)}</td><td>${fmt(fishYield(c) * 100)} %</td><td>${fmt(F.catchMonth || 0)}</td><td>${fmt(fishMsyMonth(c))}</td>${quota ? `<td>${fmt(fishQuotaMonth(c))}</td>` : ''}<td>${stamp}</td></tr>`;
-  }
-  html += '</table>';
-  const rest = coast.length - list.length;
-  return html + (rest ? note(`${fmt(rest)} autres cases côtières ont leur banc intact.`) : '');
-}
 const directionOf = k => { const [m, id] = k.split(':'); return (DIRECTIONS[m] || []).find(x => x.id === id); };
 // Les pages d'une direction (lot R11) : écrites dans MINISTRIES (data_institutions_publiques.js), jamais découpées ici
 const dirPages = entry => entry[1];
@@ -204,15 +158,6 @@ function researchSectorHtml(i) {
   return `<h3>${sector}</h3>${treeLegend()}${ids.map(treeRowHtml).join('') || note('Aucun arbre pour l’instant.')}`;
 }
 // Les arbres d'une direction de sites : ceux dont une amélioration porte sur ses sites (page « Recherche » de la direction)
-const directionTrees = d => activeTrees().filter(id => Object.values(TECHS).some(T => T.tree === id && (d.sites || []).includes(T.type)));
-function directionResearchHtml(d) {
-  // Lot R11 : une ligne par arbre de la filière et un lien ; la frise vit au ministère de la Recherche
-  const ids = directionTrees(d);
-  return `<h3>Recherche</h3>` + (ids.length ? '<ul class="list">' + ids.map(id => {
-    const tr = RESEARCH_TREES[id], all = Object.keys(TECHS).filter(k => TECHS[k].tree === id), done = all.filter(techDone).length;
-    return `<li>${tr.name} : ${fmt(done)} au point sur ${fmt(all.length)} ${goBtn('Voir l’arbre', 'research', 'Arbres', tr.sector)}</li>`;
-  }).join('') + '</ul>' : note('Aucune amélioration ne relève de cette direction pour l’instant.'));
-}
 // La prochaine marche de chaque arbre : la première amélioration qui n'est pas encore au point (disponible d'abord), un timbre par arbre
 function nextStepsHtml() {
   const cells = activeTrees().map(id => {

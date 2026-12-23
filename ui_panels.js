@@ -252,15 +252,6 @@ function cellProductionHtml(c) {
   if (here.length) html += button('open-enterprise', `Ouvrir l’entreprise : ${ENTERPRISES[here[0].type].name}`, `data-type="${here[0].type}" class="wide"`);
   return html || note('Rien n’est produit sur cette case.');
 }
-// Fiche détaillée, partie « Gisements et prospection »
-// Les trois étapes, l'état de la case, les indices, les équipes, puis la seule action qui vient ensuite
-function cellDepositHtml(c) {
-  const s = prospectStage(c), P = prospectState();
-  let html = prospectStepsHtml(s) + '<table>' + row('État', s.text + (s.why ? ` ${blockStamp([s.why])}` : ''));
-  if (c.hints && Object.keys(c.hints).length && !c.found) html += row('Indices', Object.entries(c.hints).sort((a, b) => hintRank[b[1]] - hintRank[a[1]]).map(([t, l]) => `${DEPOSITS[t].toLowerCase()} ${HINT_NAMES[l]}${c.hintSize && c.hintSize[t] ? ` (probablement ${DEPOSIT_SIZES[c.hintSize[t]].name})` : ''}`).join(', '));
-  if (s.key !== 'found' && s.key !== 'empty') html += row('Équipes', P.teams ? `${fmtP(P.idleTeams ?? prospectTeams())} libre${(P.idleTeams ?? prospectTeams()) > 1 ? 's' : ''} sur ${fmtP(P.teams)}` : '<span class="warn">aucune</span>');
-  return html + '</table>' + prospectCellHtml(c, s) + `<p class="sub">${prospectGo('Prospection', 'Toute la prospection : Mines, Prospection')}</p>`;
-}
 // Ce qui s'est passé sur une case : le journal qui la nomme, et l'historique de ses chantiers
 function cellJournal(c) {
   const name = cellName(c);

@@ -224,13 +224,6 @@ function setupUi() {
       render();
       return;
     }
-    if (e.target.dataset.prospectTeams) {
-      prospectState().teams = clamp(Math.floor(Number(e.target.value) || 0), 0, SURVEY.maxTeams);
-      updateLabor();
-      e.target.blur();
-      render();
-      return;
-    }
     if (e.target.dataset.schoolWanted) {
       schoolState().wanted = clamp(Math.floor(Number(e.target.value) || 0), 0, SCHOOL.size);
       e.target.blur();

@@ -374,17 +374,7 @@ const REC_GEN = {
   },
   mines: () => {
     const out = REC_GEN.substitution('mines');
-    // Prospection : rien de lancé, des indices forts sans étude, des gisements confirmés sans site
-    const recon = state.cells.filter(c => c.reconned).length, mines = { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine', coal: 'coalMine' };
-    if (!recon && !liveCampaigns().length && state.week >= 26) out.push({ key: 'prospect', prio: 40, title: 'Lancer une campagne de reconnaissance',
-      text: `Aucune reconnaissance n’a été menée : on ignore ce que contient le sous-sol (fer dans la chaîne de montagnes, argile, calcaire).${prospectState().teams ? '' : ` Il faut d’abord une équipe permanente de prospection (${fmt(teamWageMonth())} par mois).`} Une équipe reconnaît une zone de 3 × 3 cases en un mois environ.`, go: goTo('mines', 'Prospection', 'Prospection et campagnes') });
-    for (const c of state.cells) {
-      const strong = Object.keys(c.hints || {}).find(k => c.hints[k] === 'strong');
-      if (strong && !c.studied && !c.found && !studyOf(c)) out.push({ key: 'study:' + c.x + ':' + c.y, prio: 50, title: `Étudier l’indice fort en ${cellName(c)}`,
-        text: `La reconnaissance a relevé un indice fort de ${DEPOSITS[strong].toLowerCase()} en ${cellName(c)}. Une étude détaillée confirmerait le gisement et sa taille.`, go: goTo('mines', 'Prospection', 'Cases à étudier et gisements reconnus') });
-      if (c.found && mines[c.found] && !state.facilities.some(f => f.x === c.x && f.y === c.y && f.type === mines[c.found] && !f.ruin)) out.push({ key: 'deposit:' + c.x + ':' + c.y, prio: 55, title: `Exploiter le gisement de ${cellName(c)}`,
-        text: `Gisement de ${DEPOSITS[c.found].toLowerCase()} confirmé en ${cellName(c)} (${DEPOSIT_SIZES[c.foundSize || 'medium'].name}), sans site pour l’exploiter.`, go: goTo('construction') });
-    }
+    // La prospection et les gisements ont leurs propres pièces (AFFAIRS.region, AFFAIRS.ground)
     return out;
   },
   agriculture: () => {

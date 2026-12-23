@@ -20,10 +20,10 @@ const RESEARCH_STAGES = [
 // (HAND_TECHS : leurs caisses d'équipement), un ouvrage à rebâtir (BUILD_TECHS : matériaux et chantier), sinon un savoir-faire ou un intrant
 // (changement de procédé : aucune marchandise, mais la production baisse d'abord avant de monter, courbe en J)
 const HAND_TECHS = ['axes', 'crosscutSaw', 'fellingTools', 'temperedSaws', 'sawSharpening', 'logHandling', 'steelBars', 'hammerDrilling', 'clayAuger', 'clayShovels', 'clayBarrows',
-  'moulds', 'tableMoulding', 'mineDrilling', 'mineAir', 'dies', 'standardPatterns', 'palmHarvest', 'moldedSoap', 'cottonNets', 'beachSeine', 'milkClean', 'milkDairy', 'meatKnives'];
+  'moulds', 'tableMoulding', 'mineDrilling', 'mineAir', 'dies', 'standardPatterns', 'palmHarvest', 'moldedSoap', 'cottonNets', 'beachSeine', 'milkClean', 'milkDairy', 'meatKnives', 'dairyClean', 'dairyChurn', 'coalPowder', 'coalAir'];
 const BUILD_TECHS = ['skidTracks', 'timberSlides', 'sawTrestles', 'airDrying', 'sawShop', 'brickKilns', 'bigKilns', 'kilnBattery', 'clayDrainage', 'clayWeathering',
   'continuousKiln', 'coveredDrying', 'openDryers', 'mineTimbering', 'mineShafts', 'tallShaft', 'brickShaft', 'toolShop', 'smallHydraulics', 'herdWater', 'herdRotation',
-  'milkShelters', 'meatYard', 'meatPen', 'meatOrganized'];
+  'milkShelters', 'meatYard', 'meatPen', 'meatOrganized', 'dairyCool', 'dairyCellar', 'coalTimber', 'coalShaft'];
 const techKind = k => MACHINES[k] ? 'machine' : HAND_TECHS.includes(k) ? 'tools' : BUILD_TECHS.includes(k) ? 'build' : 'process';
 const TECH_KIND_NAMES = { machine: 'machine des Ateliers', tools: 'outils à main', build: 'ouvrage à rebâtir', process: 'changement de procédé' };
 // Les caisses d'outils de la forge du pays durent plus longtemps quand ses procédés progressent (standard du pays) : l'usure par ouvrier baisse
@@ -136,7 +136,7 @@ const TREE_BASE = {
   'CUL-01': [2000, 12], 'ELE-01': [1500, 12], 'ELE-02': [1500, 12], 'ELE-03': [1500, 12], 'PEC-01': [1200, 6],
   'BOI-01': [1200, 4.8], 'BOI-02': [1500, 6], 'BOI-03': [1500, 9], 'BOI-04': [1500, 9],
   'CAR-01': [2500, 9], 'CAR-02': [1500, 12], 'MIN-06': [1200, 6], 'MIN-02': [1500, 6], 'MIN-04': [2500, 12], 'OUT-01': [1500, 9],
-  'PAL-02': [2500, 12], 'PAL-03': [1500, 6],
+  'PAL-02': [2500, 12], 'PAL-03': [1500, 6], 'ELE-04': [1500, 9], 'MIN-05': [1500, 6],
 };
 const addTech = (id, type, tree, stage, name, description, effect) => {
   const [e, m] = TREE_BASE[tree], f = 1 + (stage - 2) * 0.5;
@@ -179,6 +179,16 @@ addTech('meatInspect', 'slaughterhouse', 'ELE-03', 7, 'Inspection des viandes : 
 addTech('meatLine', 'slaughterhouse', 'ELE-03', 8, 'Postes de travail en chaîne', 'Chaque ouvrier tient un poste fixe, la carcasse avance de poste en poste : l’équipe abat bien plus de bêtes.', { output: 0.2 });
 addTech('meatSalt', 'slaughterhouse', 'ELE-03', 9, 'Salage des morceaux invendus : moins de pertes', 'Les morceaux qu’on ne vend pas tout de suite sont salés : presque plus rien ne se perd.', { meatHead: 0.05 });
 addTech('meatOrganized', 'slaughterhouse', 'ELE-03', 10, 'Abattoir organisé : eau, hygiène, évacuation', 'Eau courante, caniveaux et évacuation des déchets : l’abattoir tourne sans arrêt ni souillure.', { output: 0.15 });
+// Produits laitiers (laiterie) : arbre proposé le 23 décembre 2026, à comparer avec celui de l'auteur
+addTech('dairyClean', 'dairyWorks', 'ELE-04', 2, 'Récipients ébouillantés, linges propres', 'Les récipients passent à l’eau bouillante et le lait se filtre sur des linges propres : il en tourne moins avant d’être travaillé.', { inputs: { milk: -0.05 } });
+addTech('dairyCool', 'dairyWorks', 'ELE-04', 3, 'Cave fraîche et bassins d’eau', 'Une cave et des bassins d’eau gardent le lait au frais jusqu’au travail du matin : la crème monte mieux et rien ne se perd.', { inputs: { milk: -0.05 } });
+addTech('dairyChurn', 'dairyWorks', 'ELE-04', 4, 'Baratte à manivelle', 'La baratte à manivelle remplace le bâton : deux ouvriers passent plus de lait dans la journée.', { output: 0.15 });
+addTech('dairyMoulds', 'dairyWorks', 'ELE-04', 5, 'Postes réglés : trempe, moulage, égouttage', 'Chaque étape a sa table et son heure : on ne court plus d’un récipient à l’autre.', { output: 0.1 });
+addTech('dairyRennet', 'dairyWorks', 'ELE-04', 6, 'Présure dosée', 'La présure est dosée selon le lait et la chaleur du jour : le caillé prend bien, il reste moins de matière dans le petit-lait.', { inputs: { milk: -0.05 } });
+addTech('dairyPress', 'dairyWorks', 'ELE-04', 7, 'Presse à caillé', 'Une presse à vis chasse l’eau en quelques heures : le produit est plus ferme et le travail plus court.', { output: 0.15 });
+addTech('dairyCellar', 'dairyWorks', 'ELE-04', 8, 'Cave d’affinage', 'Une cave à l’abri de la chaleur laisse vieillir les pièces : elles voyagent sans se gâter.', { inputs: { milk: -0.05 } });
+addTech('dairySkim', 'dairyWorks', 'ELE-04', 9, 'Écrémeuse à bras', 'Une machine qui tourne sépare la crème en quelques minutes : il faut moins de lait par kilo et moins de bras.', { output: 0.15, inputs: { milk: -0.1 } });
+addTech('dairyPlant', 'dairyWorks', 'ELE-04', 10, 'Laiterie organisée : collecte, pesée, analyse', 'Le lait est pesé et goûté à l’arrivée, travaillé dans l’ordre et payé selon sa qualité : la laiterie tourne sans arrêt.', { output: 0.15 });
 // Pêche côtière
 addTech('beachSeine', 'fishery', 'PEC-01', 6, 'Sennes de plage : filets tirés du rivage', 'De grandes sennes sont tirées du rivage par des équipes entières : on prend les bancs qui longent la plage.', { output: 0.15 });
 addTech('seaCanoes', 'fishery', 'PEC-01', 7, 'Grandes pirogues de mer : bordées, plus de rameurs', 'Des pirogues à bordées et à nombreux rameurs franchissent la barre : on pêche plus loin et on rapporte plus.', { output: 0.15 });
@@ -245,6 +255,15 @@ addTech('openDryers', 'brickworks', 'MIN-06', 8, 'Séchoirs à claire-voie', 'De
 addTech('brickSorting', 'brickworks', 'MIN-06', 9, 'Tri des briques : moins de rebuts', 'Les briques sont triées avant la cuisson : les défauts sont recyclés, il faut moins d’argile neuve.', { inputs: { clay: -0.1 } });
 addTech('brickFlow', 'brickworks', 'MIN-06', 10, 'Briqueterie en flux', 'Malaxage, moulage, séchage et cuisson s’enchaînent sans reprise : la briqueterie sort bien plus par équipe.', { output: 0.15 });
 // Mine de fer
+addTech('coalBenches', 'coalMine', 'MIN-05', 2, 'Chambres et piliers', 'On taille des chambres en laissant des piliers de charbon : le toit tient et les équipes se suivent sans se gêner.', { output: 0.1 });
+addTech('coalTimber', 'coalMine', 'MIN-05', 3, 'Boisage des tailles', 'Les tailles sont étayées de bois : moins d’éboulements, un travail plus régulier.', { output: 0.1 });
+addTech('coalShaft', 'coalMine', 'MIN-05', 4, 'Puits et treuils à bras', 'Un puits et des treuils remontent le charbon tout droit au lieu de le porter dans les galeries.', { output: 0.15 });
+addTech('coalSorting', 'coalMine', 'MIN-05', 5, 'Criblage au carreau', 'Le charbon est criblé et trié au jour : on ne transporte plus de pierre.', { output: 0.1 });
+addTech('coalPowder', 'coalMine', 'MIN-05', 6, 'Fleuret et poudre', 'Le fleuret perce des trous qu’on charge de poudre : le front avance plus vite qu’au pic.', { output: 0.15 });
+addTech('coalRails', 'coalMine', 'MIN-05', 7, 'Rails et berlines', 'Des berlines roulent sur rails de la taille jusqu’au puits.', { output: 0.15 });
+addTech('coalPumps', 'coalMine', 'MIN-05', 8, 'Exhaure : pompes à manège', 'Des pompes à manège vident l’eau des galeries : on descend plus bas.', { output: 0.1 });
+addTech('coalAir', 'coalMine', 'MIN-05', 9, 'Aérage et lampes de sûreté', 'Un puits d’aérage et des lampes de sûreté chassent la peur du grisou : on travaille plus longtemps au fond.', { output: 0.1 });
+addTech('coalPlan', 'coalMine', 'MIN-05', 10, 'Mine organisée : plan des tailles, postes', 'Un plan des tailles et des postes réglés : la mine tourne sans se gêner d’un front à l’autre.', { output: 0.1 });
 addTech('mineTimbering', 'ironMine', 'MIN-02', 3, 'Boisage des galeries', 'Les galeries sont étayées de bois : moins d’éboulements, des mineurs qui travaillent sans craindre le plafond.', { output: 0.1 });
 addTech('mineShafts', 'ironMine', 'MIN-02', 4, 'Puits et treuils à bras', 'Des puits et des treuils à bras remontent le minerai sans le porter dans les galeries.', { output: 0.15 });
 addTech('oreSorting', 'ironMine', 'MIN-02', 5, 'Tri du minerai au carreau', 'Le minerai est trié au carreau de la mine : on ne remonte plus la pierre stérile.', { output: 0.1 });
@@ -302,6 +321,8 @@ const TECH_EQUIP = {
   pugMill: 22, kilnSetting: 3, brickPress: 29, openDryers: 14, brickSorting: 4, brickFlow: 22, mineTimbering: 17, mineShafts: 26, oreSorting: 17,
   mineDrilling: 26, mineRails: 26, mineDrainage: 17, mineAir: 17, minePlan: 17, tallShaft: 41, mannerBlast: 8, brickShaft: 32, tiltHammer: 8,
   richSlag: 4, hotBlast: 49, foundryPlan: 5, tempering: 17, tiltForge: 34, standardPatterns: 25, footGrinding: 17, toolShop: 25, toolSeries: 27,
+  dairyClean: 6, dairyCool: 12, dairyChurn: 14, dairyMoulds: 8, dairyRennet: 6, dairyPress: 14, dairyCellar: 12, dairySkim: 18, dairyPlant: 14,
+  coalBenches: 17, coalTimber: 17, coalShaft: 26, coalSorting: 17, coalPowder: 26, coalRails: 26, coalPumps: 17, coalAir: 17, coalPlan: 17,
   fruitStripper: 184, fruitDigester: 53, settlingTanks: 122, ashLye: 1, moldedSoap: 3,
 };
 for (const k in TECHS) TECHS[k].equip = TECH_EQUIP[k] ?? 0;
@@ -310,7 +331,7 @@ for (const k in TECHS) TECHS[k].equip = TECH_EQUIP[k] ?? 0;
 const MACHINE_TECHS = ['logWinches', 'lightRail', 'frameSaw', 'metalKilns', 'retorts', 'winches', 'quarryRails', 'quarryCranes', 'clayRails', 'clayMill',
   'pugMill', 'brickPress', 'mineRails', 'mineDrainage', 'bellows', 'mannerBlast', 'tiltHammer', 'hotBlast', 'tiltForge', 'footGrinding', 'plough',
   'farmTools', 'threshing', 'palmMech', 'screwPress', 'clarifying', 'millPrep', 'millPress', 'fruitStripper', 'fruitDigester', 'settlingTanks',
-  'millIntegrated', 'millComplex', 'soapKettles', 'soapSemi', 'soapMech', 'soapIndustry', 'sailCanoe', 'seaCanoes', 'meatHoists', 'meatLine'];
+  'millIntegrated', 'millComplex', 'soapKettles', 'soapSemi', 'soapMech', 'soapIndustry', 'sailCanoe', 'seaCanoes', 'meatHoists', 'meatLine', 'dairyPress', 'dairySkim', 'coalRails', 'coalPumps'];
 const equipGood = k => MACHINE_TECHS.includes(k) ? 'machines' : 'tools';
 // La grille des machines (13 décembre 2026, validée par l'auteur) : une machine par niveau, fabriquée par les Ateliers ; sa recette dépend de
 // sa classe (matières, semaines de Q, N et T, poids, pièce la plus lourde) ; son coût se calcule sur sa fabrication, plus sur le gain
@@ -341,6 +362,7 @@ const MACHINES = {
   settlingTanks: ['décanteurs', 'press'], millIntegrated: ['machine à vapeur d’huilerie', 'steam'], millComplex: ['usine à vapeur agro-industrielle', 'steam'],
   soapKettles: ['chaudrons de cuisson', 'press'], soapSemi: ['cuves et mélangeurs à manège', 'heavy'], soapMech: ['machine à vapeur de savonnerie', 'steam', 3],
   soapIndustry: ['savonnerie à vapeur', 'steam', 3], sailCanoe: ['pirogue à voile', 'boat'], seaCanoes: ['grande pirogue de mer', 'boat', 5, 1.5],
+  dairyPress: ['presse à caillé', 'press'], dairySkim: ['écrémeuse à bras', 'light'], coalRails: ['rails et berlines', 'track'], coalPumps: ['pompes d’exhaure à manège', 'manege'],
   meatHoists: ['palans et rails de découpe', 'lift'], meatLine: ['chaîne d’abattage', 'heavy'],
 };
 // La machine d'une amélioration : nom, recette (×1,5 pour la grande pirogue), pièce la plus lourde
@@ -367,6 +389,7 @@ const RESEARCH_TREES = {
   'ELE-01': { sector: 'Cultures et élevage', name: 'Troupeau', start: 'Pâturage libre, bêtes locales' },
   'ELE-02': { sector: 'Cultures et élevage', name: 'Lait', start: 'Traite à la main, veau sous la mère' },
   'ELE-03': { sector: 'Cultures et élevage', name: 'Viande', start: 'Abattage sur aire de terre' },
+  'ELE-04': { sector: 'Cultures et élevage', name: 'Produits laitiers', start: 'Lait reposé en jattes, baratte à bâton' },
   'PEC-01': { sector: 'Pêche', name: 'Pêche côtière', start: 'Pirogue et filets de fibres' },
   'BOI-01': { sector: 'Bois', name: 'Sylviculture et régénération forestière', start: 'Connaissance des peuplements et des sols' },
   'BOI-02': { sector: 'Bois', name: 'Exploitation forestière et débardage', start: 'Abattage et débardage à bras' },
@@ -376,6 +399,7 @@ const RESEARCH_TREES = {
   'CAR-02': { sector: 'Carrières, mines et fer', name: 'Argile', start: 'Pelle et panier' },
   'MIN-06': { sector: 'Carrières, mines et fer', name: 'Briques', start: 'Moulage à la main, cuisson en tas' },
   'MIN-02': { sector: 'Carrières, mines et fer', name: 'Mine de fer', start: 'Exploitation artisanale' },
+  'MIN-05': { sector: 'Carrières, mines et fer', name: 'Charbon minéral', start: 'Grattage à flanc de coteau' },
   'MIN-04': { sector: 'Carrières, mines et fer', name: 'Bas fourneau', start: 'Bas fourneau, réduction directe' },
   'OUT-01': { sector: 'Outils', name: 'Outils (forge)', start: 'Forge et outils traditionnels' },
   'PAL-01': { sector: 'Palmier', name: 'Palmeraie', start: 'Palmeraies naturelles' },

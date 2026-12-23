@@ -23,7 +23,7 @@ const immigrationOpen = () => Object.values(state.channels).some(c => c.open);
 function adminPosts() {
   const by = {};
   const add = (id, q, n) => { by[id] = by[id] || {}; by[id][q] = (by[id][q] || 0) + n; };
-  for (const id in MINISTRY_OPEX) if (founded(id)) for (const q in MINISTRY_OPEX[id].staff || {}) add(id, q, MINISTRY_OPEX[id].staff[q]); // v3 : pas de personnel avant la fondation
+  for (const id in MINISTRY_OPEX) if (founded(id)) for (const q in crewOf(id)) add(id, q, crewOf(id)[q]); // pas de personnel avant la fondation ; l'effectif grandit équipe par équipe (sim_filieres.js)
   for (const o of state.offices) if (!o.district) for (const [q, n] of Object.entries(officeStaff(o))) add(OFFICE_TYPES[o.type].ministry, q, n); // une école : selon ses classes ouvertes
   if (immigrationOpen()) for (const q in IMMIGRATION.officeStaff) add('interior', q, IMMIGRATION.officeStaff[q]);
   add('transport', 'N', totalCarts());
@@ -35,8 +35,6 @@ function adminPosts() {
   for (const P of allPorts()) { for (const [q, n] of Object.entries(QUAY.staff)) add('transport', q, n * (portQuays(P) - portWild(P))); add('transport', 'N', QUAY.wildStaff.N * portWild(P)); for (const c of quayCats(P)) add('transport', 'N', QUAY_CATS[c].N); } // lot V4-L1 : un chef de quai et douze dockers par quai
   if (hqBuilt('foreign')) add('foreign', 'D', state.diplomats); // le corps diplomatique attend le bâtiment des Relations extérieures
   add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
-  const teams = state.prospect ? state.prospect.teams || 0 : 0; // équipes permanentes de prospection de l'Économie
-  if (teams && founded('economy')) for (const [q, n] of Object.entries(SURVEY.team)) add('mines', q, n * teams);
   if (state.defense) for (const c in state.defense.staff) for (const q in state.defense.staff[c]) if (state.defense.staff[c][q]) add('defense', q, state.defense.staff[c][q]); // lot R13a : les corps de la Défense (douane, gardes-pêche, gardes forestiers, troupes)
   return by;
 }
@@ -314,7 +312,7 @@ function localEmployment() {
   for (const L of state.railLines || []) for (const id of L.stations) { const d = depotById(id); if (d) addJ(d.x, d.y, RAIL.stationCrew.Q + RAIL.stationCrew.N); } // le personnel de chaque gare, sur sa case
   // L'administration : le personnel de chaque ministère sur la case de son siège (sinon la capitale), celui des bureaux sur leur case
   const capC = cellOf(capitalDepot() || portDepot());
-  for (const id in MINISTRY_OPEX) if (founded(id)) { const hq = state.projects.find(p => p.type === hqType(id) && p.status === 'done'), n = Object.values(MINISTRY_OPEX[id].staff || {}).reduce((t, v) => t + v, 0); addJ(hq ? hq.x : capC.x, hq ? hq.y : capC.y, n); }
+  for (const id in MINISTRY_OPEX) if (founded(id)) { const hq = state.projects.find(p => p.type === hqType(id) && p.status === 'done'), n = Object.values(crewOf(id)).reduce((t, v) => t + v, 0); addJ(hq ? hq.x : capC.x, hq ? hq.y : capC.y, n); }
   for (const o of state.offices) addJ(o.x, o.y, Object.values(officeStaff(o)).reduce((t, v) => t + v, 0));
   const U = Object.values((state.hh && state.hh.groups) || {}).reduce((t, x) => t + Math.max(0, x.unemployed || 0), 0);
   const popAll = cells.reduce((t, c) => t + (c.pop || 0), 0), E = [...jobs.values()].reduce((t, n) => t + n, 0);

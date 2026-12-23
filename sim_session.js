@@ -112,7 +112,7 @@ function sessionBuild(pl) {
   const D = (state.districts || []).map(d => d.budget).filter(b => b && b.year === pl.year), dAsk = D.reduce((t, b) => t + (b.ask || 0) + (b.opAsk || 0), 0);
   const cash = Math.max(0, state.treasury - monthlyExpenses() * BUDGET.resumeMonths), reserve = SESSION.spare * (own + endowment);
   const rows = {}, row = m => rows[m] = rows[m] || { m, opex: 0, capex: 0, list: [] };
-  for (const m of Object.keys(MINISTRY_OPEX)) { const v = opexNeed(m) * 12 * (1 + SESSION.growth) - (m === 'works' ? Math.min(worksStaffNeed() * 12, R.total * SESSION.labourShare) : 0); if (v > 0.5) { row(m).fair = v; row(m).opex = v * (1 + trustPad(m)); } } // le personnel de chantier est déjà dans le coût des chantiers
+  for (const m of Object.keys(MINISTRY_OPEX)) { const v = opexNeed(m) * 12 * (1 + SESSION.growth) + crewAsk(m) * 12 - (m === 'works' ? Math.min(worksStaffNeed() * 12, R.total * SESSION.labourShare) : 0); if (v > 0.5) { row(m).fair = v; row(m).opex = v * (1 + trustPad(m)); } } // le personnel de chantier est déjà dans le coût des chantiers
   R.rows.forEach((r, i) => { const x = row(r.ministry); x.capex += r.cost; x.list.push({ key: r.key, name: r.name, cost: r.cost, rank: sessionRank(r, i) }); });
   const lines = budgetAsks(), lAsk = Object.values(lines).reduce((t, l) => t + l.ask, 0);
   const progs = agencyBudgetYear(), base = own + endowment + cash - debt - reserve - progs, opex = Object.values(rows).reduce((t, x) => t + x.opex, 0), room = base - opex;

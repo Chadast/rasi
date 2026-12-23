@@ -149,9 +149,7 @@ const DIRECTIONS = {
     { id: 'food', name: 'Transformation alimentaire', sites: ['slaughterhouse', 'dairyWorks', 'oilMill'] },
   ],
   mines: [
-    { id: 'quarries', name: 'Carrières', sites: ['quarry', 'clayPit'] },
-    { id: 'iron', name: 'Fer', sites: ['ironMine'] },
-    { id: 'coal', name: 'Charbon', sites: ['coalMine'] },
+    { id: 'quarries', name: 'Mines et carrières', sites: ['quarry', 'clayPit', 'ironMine', 'coalMine'] }, // une seule direction (23 décembre 2026)
   ],
   agriculture: [
     { id: 'agroforestry', name: 'Agroforesterie', sites: ['logging', 'palm'] },
@@ -212,16 +210,25 @@ const NATIONAL_TRANSPORT = {
 // avec une petite probabilité de passer à côté. Coûts payés à l'équipe (dans le pays) au lancement.
 // Prospection en campagnes (patch 2, lot 3) : l'Économie a une équipe permanente, réglée en nombre d'équipes
 const SURVEY = {
-  team: { T: 1, N: 4 },      // une équipe : 1 technicien et 4 ouvriers, postes de l'administration, payés sur le budget de l'Économie
-  maxTeams: 10,              // équipes au plus
+  team: { T: 1, N: 4 },      // une équipe : 1 technicien et 4 ouvriers
+  missionTeams: 2,           // une mission de région (23 décembre 2026) : deux équipes louées, qui ne prennent aucun poste au pays
+  missionStart: 2000,        // son départ : le voyage des géologues et leurs instruments
+  missionStudies: 3,         // elle étudie au plus trois indices moyens ou forts
+  easy: ['limestone', 'clay'], // le calcaire et l'argile se voient dès que la mission passe
   reconWeeksPerCell: 0.5,    // une équipe reconnaît une case en une demi-semaine (une zone de 3 × 3 en un mois environ)
-  reconCostPerCell: 25,      // frais de terrain par case reconnue (porteurs, vivres, échantillons), payés case par case
-  radiusMax: 4,              // campagne autour d'une case : rayon de 0 à 4 cases (de 1 case à 9 × 9)
+  reconCostPerCell: 60,      // frais de terrain par case reconnue (guides, porteurs, vivres, échantillons) ; 25 avant le 23 décembre 2026
   study: { cost: [1500, 2500], weeks: [9, 13], miss: 0.1 }, // étude détaillée : une équipe pendant 2 à 3 mois, frais de forage et de laboratoire
   sizeHintAccuracy: 0.7,     // la taille probable annoncée par la reconnaissance est juste 7 fois sur 10
   // Indice selon qu'il y a un gisement ou non : probabilités de fort, moyen, faible (le reste : rien)
   hintIfDeposit: { strong: 0.55, medium: 0.3, weak: 0.1 },
   hintIfNone: { strong: 0.02, medium: 0.08, weak: 0.2 },
+};
+// Le personnel d'un ministère (règle de l'auteur, 23 décembre 2026) : un D ministre, un T directeur, et par page un Q et deux N
+const CREW = {
+  page: { Q: 1, N: 2 },
+  perYear: 2,       // équipes de plus demandées chaque octobre, au plus
+  months: 6,        // rien de plus tant que le Trésor n'a pas six mois devant lui
+  lateWeeks: 8,     // sans aucune équipe, une note de prospective s'écrit huit semaines plus tard ; toutes les pages tenues, aussitôt
 };
 // Taille d'un gisement : niveau maximal du site qui l'exploite
 const DEPOSIT_SIZES = { small: { name: 'petit', maxLevel: 2 }, medium: { name: 'moyen', maxLevel: 3 }, large: { name: 'grand', maxLevel: 5 } };
@@ -773,9 +780,9 @@ const MINISTRY_OPEX = {
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
   defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
-  agriculture: { label: 'Aucun service propre : les gardes-pêche et les gardes forestiers sont des corps de la Défense', effect: 'Aucun', floor: 0 },
+  agriculture: { label: 'Ministère (les gardes-pêche et les gardes forestiers sont des corps de la Défense)', effect: 'Notes et rapports', floor: 0 },
   economy:  { label: 'Ministère, et Institut des statistiques', staff: { Q: 2 }, offices: true, effect: 'Relevés de l’Institut', floor: 0 },
-  mines:    { label: 'Service des mines : équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
+  mines:    { label: 'Service des mines', effect: 'Notes et rapports', floor: 0 },
   industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
   holdings: { label: 'Bureau de la veille économique', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
   transport: { label: 'Charretiers, dockers et entretien des ports', carts: true, ports: true, effect: 'Charrettes et quais en service (multiplicateur du quai)', floor: 0 },
@@ -966,9 +973,9 @@ const OBJECTIVES = {
 // le nom de la direction. Une page n'est jamais découpée en plusieurs : pour en ajouter une, l'écrire ici (ui_bureaux.js, secretariatPage, la montre).
 // « Plafonds annuels » est ENT_CAP_PAGE (sim_finance.js) : les liens du jeu l'écrivent par cette constante.
 const MINISTRY_HEAD = ['@kpis', '@dossiers', '@totals'];
-const directionEntry = (m, d) => [d.name, [[d.name, ['@fn:dirSites:' + m + ':' + d.id,
-  ...(d.id === 'fisheries' ? ['@fn:fishBanks'] : []), ...(d.id === 'livestock' ? ['@fn:herdCounter'] : []),
-  '@fn:dirProjects:' + m + ':' + d.id, '@fn:dirResearch:' + m + ':' + d.id]]]];
+// Une branche : ses sites et pourquoi ils s'arrêtent, ce qu'il manque au pays, de quoi bâtir (ui_filieres.js) ; l'Agriculture a une page propre à chaque branche
+const directionEntry = (m, d) => [d.name, [[d.name, [{ agroforestry: '@fn:forestPage', farms: '@fn:farmPage', livestock: '@fn:ranchPage', fisheries: '@fn:fishPage' }[d.id] || '@fn:branchPage:' + m + ':' + d.id]]]];
+const BRANCH_HEAD = ['@fn:branchHead', '@fn:askList', '@fn:branchSummary'];
 const MINISTRIES = {
   finance: [
     ['Secrétariat général', [['Résumé', ['@fn:finRecs', '@dossiers', '@fn:treasuryDefault', '@fn:finSummary']]]],
@@ -1002,11 +1009,11 @@ const MINISTRIES = {
     ['Entrepôts', [['Entrepôts', ['commerce:Entrepôts']], ['Stocks par bien', ['commerce:Stocks par entrepôt']]]],
     ['Transport', [['Charrettes', ['@fn:carts']], ['Flux en cours', ['commerce:Flux en cours']]]],
   ],
-  industry: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d))],
+  industry: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ['Ateliers et Chantiers', [['Ateliers et Chantiers', ['@fn:ateliers']]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d))],
   mines: [
-    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Secrétariat général', [['Résumé', BRANCH_HEAD]]],
     ...DIRECTIONS.mines.map(d => directionEntry('mines', d)),
-    ['Prospection', [['Prospection et campagnes', ['@fn:prospectTeam', '@fn:prospectCampaigns']], ['Cases à étudier et gisements reconnus', ['@fn:prospectStudies', '@fn:deposits']]]],
+    ['Prospection', [['Prospection', ['@fn:prospectPage']]]],
   ],
   holdings: [
     ['Secrétariat général', [['Résumé', ['@fn:holdSummary', '@dossiers']]]],
@@ -1034,7 +1041,7 @@ const MINISTRIES = {
     ['Offres', [['Offres', ['Offres rapportées par les missions', '@fn:archiveOffers']]]],
     ['Relations par pays', [['Relations', ['@fn:relations']], ['Fournisseurs et dossiers de marché', ['Fournisseurs trouvés', '@fn:marketFiles']], ['Voisins et transit vers Irin', ['@fn:countries', '@fn:transit']], ['Maisons de commerce', ['@fn:houses']]]],
   ],
-  agriculture: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]], ...DIRECTIONS.agriculture.map(d => directionEntry('agriculture', d))],
+  agriculture: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ...DIRECTIONS.agriculture.map(d => directionEntry('agriculture', d))],
   research: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],

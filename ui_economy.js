@@ -177,14 +177,6 @@ function commissionSummary() {
 }
 
 // Économie : stratégie et grands choix
-// Industrie et Mines : ce que leurs sites font (le détail est dans leurs directions)
-function sitesKpis(m) {
-  const types = DIRECTIONS[m].flatMap(d => d.sites), sites = state.facilities.filter(f => types.includes(f.type) && !f.ruin);
-  const workers = sites.reduce((t, f) => t + Object.values(f.workers || {}).reduce((a, n) => a + n, 0), 0);
-  const value = sites.reduce((t, f) => t + (f.lastOutput || 0) * WEEKS_PER_MONTH * marketPrice(FACILITIES[f.type].output), 0);
-  const stopped = sites.filter(f => !(f.lastOutput > 1e-9)).length;
-  return [['Sites', fmt(sites.length)], ['Ouvriers', fmtP(workers)], ['Production / mois', fmt(value)], ['Sites à l’arrêt', fmt(stopped), stopped ? 'neg' : '']];
-}
 // Le marché des commandes publiques (12 décembre 2026) : les Ateliers et Chantiers, leurs carnets, les commandes ouvertes
 function ateliersHtml() {
   if (!ateliers().length) return '';
@@ -192,21 +184,16 @@ function ateliersHtml() {
   // Le carnet national (13 décembre 2026) : la capacité, le travail en attente, les mois d'attente ; l'ordre public de priorité
   const capQ = ateliers().reduce((t, a) => t + atelierCapQ(a), 0), backQ = ateliers().reduce((t, a) => t + atelierBacklogWeeks(a) * atelierCapQ(a), 0), full = ateliers().filter(a => atelierBacklogWeeks(a) > ATELIERS.maxBacklogWeeks).length;
   const pr = state.atelierPriority || 0;
-  let h = '<h4>Ateliers et Chantiers : commandes publiques</h4>' + kpis([['Capacité', `${fmt(capQ)} semaines de Q par semaine`], ['Carnet national', `${fmt(backQ)} semaines de Q`], ['Attente moyenne', `${fmt(capQ > 0 ? backQ / capQ / WEEKS_PER_MONTH : 0)} mois`, backQ / Math.max(1e-9, capQ) > ATELIERS.autoMaxWeeks ? 'neg' : ''], ['Ne répondent plus', full ? `${fmt(full)} Atelier${full > 1 ? 's' : ''} (carnet de plus de 6 mois)` : 'aucun']])
-    + `<p>Priorité des commandes : ${ATELIERS.priorities.map((t, k) => `<button class="small${k === pr ? ' on' : ''}" data-action="atelier-priority" data-k="${k}">${t}</button>`).join(' ')} <small>La classe choisie passe avant les autres, puis la date promise. Un carnet plein : Bahari monte sa marge, Irin fait des heures supplémentaires (+25 %, payées 1,5 fois), Visiwani bâtit un hall dès 2 mois ; au-delà de 6 mois, un Atelier ne répond plus. Les districts et le privé attendent quand leurs machines arriveraient après 6 mois.</small></p>`
-    + '<table class="grid"><tr><th>Atelier</th><th>Fondateur</th><th>Niveau</th><th>Caisse</th><th>Carnet</th><th>Marge du jour</th><th>Ouvriers Q / N</th><th>Salaires fixes dans ses prix</th><th>Retard moyen</th></tr>';
-  h += ateliers().map(a => `<tr><td>${a.name}</td><td>${a.origin} : ${PROF[a.profile]}</td><td>${fmt(a.level)}</td><td class="${a.cash < 0 ? 'warn' : ''}">${fmt(a.cash)}</td><td>${fmt(atelierBacklogWeeks(a))} sem.${a.overtime ? ' · heures sup.' : ''}</td><td>${fmt(atelierMargin(a) * 100)} %</td><td>${fmtP(a.staffQ || 0)} / ${fmtP(a.staffN || 0)}</td><td>+${fmt((a.overhead || 0) * 100)} %</td><td>${fmt(a.slip || 0)} sem.</td></tr>`).join('') + '</table>';
+  const oldest = Math.max(0, ...(state.orders || []).filter(o => o.status === 'open').map(o => o.lateWeeks || 0));
+  let h = '<h3>Ateliers et Chantiers : les commandes</h3>' + finTile([['Capacité', `${fmt(capQ)} semaines de Q par semaine`], ['Carnet national', `${fmt(backQ)} semaines de Q`], ['Attente moyenne', `${fmt(capQ > 0 ? backQ / capQ / WEEKS_PER_MONTH : 0)} mois`, backQ / Math.max(1e-9, capQ) > ATELIERS.autoMaxWeeks ? 'neg' : ''], ['Plus gros retard', oldest ? `${fmt(oldest)} semaines` : 'aucun', oldest ? 'neg' : ''], ['Ne répondent plus', full ? `${fmt(full)} Atelier${full > 1 ? 's' : ''} (carnet de plus de 6 mois)` : 'aucun']])
+    + `<h4>Qui passe d’abord</h4><p>${ATELIERS.priorities.map((t, k) => `<button class="small${k === pr ? ' on' : ''}" data-action="atelier-priority" data-k="${k}">${t}</button>`).join(' ')}</p><h4>Les Ateliers</h4>`
+    + '<table class="grid even free"><tr><th>Atelier</th><th>Fondateur</th><th>Niveau</th><th>Caisse</th><th>Carnet</th><th>Marge</th><th>Ouvriers</th><th>Quand son carnet est plein</th></tr>';
+  h += ateliers().map(a => `<tr><td>${a.name}</td><td>${a.origin} : ${PROF[a.profile]}</td><td>${fmt(a.level)}</td><td class="${a.cash < 0 ? 'warn' : ''}">${fmt(Math.round(a.cash))}</td><td>${fmt(atelierBacklogWeeks(a))} sem.${a.overtime ? ' · heures sup.' : ''}</td><td>${fmt(atelierMargin(a) * 100)} %</td><td>${fmtP(a.staffQ || 0)} Q, ${fmtP(a.staffN || 0)} N</td><td>${{ workers: 'il bâtit un hall de plus', margin: 'il monte ses prix', productivity: 'il fait des heures supplémentaires' }[a.profile]}</td></tr>`).join('') + `</table><p class="sub">${ateliers().some(a => a.cash < 0) ? 'Une caisse négative : la maison mère avance l’argent, et l’Atelier ne garde que ses meilleurs ouvriers tant qu’il manque de commandes. ' : ''}Au-delà de six mois de carnet, un Atelier ne répond plus.</p>`;
   const open = (state.orders || []).filter(o => o.status === 'open' || state.day - (o.doneDay || 0) < 60).slice(-8);
-  if (open.length) h += '<table class="grid"><tr><th>Client</th><th>Commande</th><th>Atelier</th><th>Prix</th><th>Livré</th><th>Date promise</th></tr>'
+  h += '<h4>Les commandes</h4>' + (open.length ? '' : '<p class="sub">Aucune commande en cours.</p>');
+  if (open.length) h += '<table class="grid even free"><tr><th>Client</th><th>Commande</th><th>Atelier</th><th>Prix</th><th>Livré</th><th>Date promise</th></tr>'
     + open.map(o => `<tr><td>${orderClientName(o.client)}</td><td>${prodLabel(o.product, o.qty)}</td><td>${(ateliers().find(a => a.id === o.atelier) || {}).name || ''}</td><td>${fmt(o.price)}</td><td>${fmtP(o.done)} / ${fmtP(o.qty)}</td><td class="${o.lateWeeks ? 'warn' : ''}">${shortDate(o.dueDay)}${o.lateWeeks ? ` · ${fmt(o.lateWeeks)} sem. de retard` : ''}</td></tr>`).join('') + '</table>';
   return h;
-}
-function industrySummary() {
-  return ateliersHtml() + kpis(sitesKpis('industry')) + `<p>Production, consommation et stock de leurs biens : ${goBtn('Bilan par bien', 'economy', 'Production et prix', 'Bilan par bien')} · ce que coûte chaque produit : ${goBtn('Structure des coûts', 'economy', 'Production et prix', 'Structure des coûts')}</p>`;
-}
-function minesSummary() {
-  const P = prospectState();
-  return kpis([...sitesKpis('mines'), ['Équipes de prospection', fmt(P.teams || 0)], ['Campagnes en cours', fmt(liveCampaigns().length)], ['Gisements confirmés', fmt(state.cells.filter(c => c.found).length)]]);
 }
 function economySummary() { // deux tables lues ailleurs : les prix au port (Commerce) et l'alimentation (Ménages)
   const hh = state.hh; let html = '';

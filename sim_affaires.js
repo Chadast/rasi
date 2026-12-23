@@ -328,16 +328,22 @@ const AFFAIRS = {
   },
   ground: {
     subject: 'land', ministry: 'mines', sort: () => 'pros',
-    check() { const S = prospectState().teams ? studyCandidates() : [], G = state.cells.filter(c => affMineOf(c) && !state.facilities.some(f => f.x === c.x && f.y === c.y && f.type === affMineOf(c) && !f.ruin) && !state.projects.some(p => p.x === c.x && p.y === c.y && p.type === facilityTemplate(affMineOf(c)) && p.status !== 'done')); const c = G[0] || S[0]; return c && ministryActive('mines') ? [{ key: 'ground:' + c.x + ':' + c.y, prio: G.length ? 55 : 45, v: 0, d: { c: cityName(c), m: DEPOSITS[c.found || bestHint(c)[0]].toLowerCase(), f: c.found ? 1 : 0 } }] : []; },
-    title: a => a.d.f ? `Un gisement à ouvrir à ${a.d.c}` : `Le sol de ${a.d.c} mérite une étude`,
-    open: ['à {c}, le sol parle : {m}.', 'mes équipes reviennent de {c} avec des échantillons de {m}.'],
-    cause: a => a.d.f ? 'Le gisement est confirmé, et personne ne l’exploite.' : 'Ce n’est encore qu’un indice : une étude dirait s’il y a un gisement, et sa taille.',
+    check() { const L = ministryActive('mines') ? openDeposits() : []; if (!L.length || !L.some(d => d.gain > 0)) return []; const R = prospectState().report; return [{ key: 'ground:' + L.length + ':' + idx(L[0].c.x, L[0].c.y), prio: R && state.day - R.day < 120 ? 64 : 50, v: L.length, d: { n: fmt(L.length), one: L.length > 1 ? 0 : 1, m: DEPOSITS[L[0].c.found].toLowerCase(), c: cityName(L[0].c) } }]; },
+    title: a => a.d.one ? `Un gisement à ouvrir à ${a.d.c}` : `${a.d.n} gisements attendent leur mine`,
+    openOf: (a, i) => a.d.one ? ['à {c}, le sol parle : {m}.', 'le gisement de {c} est sûr : {m}. Personne ne l’exploite.'][i % 2] : ['la carte est faite : {n} gisements sont sûrs, et personne ne les exploite.', 'nous savons ce que nous avons sous les pieds. {n} gisements attendent une décision.'][i % 2],
+    open: ['', ''],
+    cause: () => 'Je les ai classés : ce que le site gagnerait par mois, qui achèterait, et combien de jours de charrette le séparent du port.',
     after: () => [['En attendant', 'nous achetons dehors ce que nous avons peut-être sous les pieds']],
-    options(a) {
-      const [, x, y] = a.key.split(':'), c = cellAt(Number(x), Number(y));
-      if (c.found) return [affBuild(facilityTemplate(affMineOf(c)), 1, { near: [c], on: true, text: `Gisement ${DEPOSIT_SIZES[c.foundSize || 'medium'].name.toLowerCase()}.` })];
-      const q = studyCost(c); return [{ id: 'study', label: 'Lancer l’étude', when: `${fmt(q.weeks)} semaines de travail`, cost: q.cost, on: true, why: affPay(q.cost), text: 'Une équipe de prospection, un forage, un laboratoire.', run: () => startStudy(c) }];
-    },
+    options() { return openDeposits().filter(d => d.gain > 0).slice(0, 4).map((d, i) => { const b = affBuild(facilityTemplate(d.t), 1, { near: [d.c] }); return b && { ...b, id: `mine:${d.c.x}:${d.c.y}`, on: i === 0 && d.sold, label: `${FACILITIES[d.t].name} à ${cityName(d.c)}`, month: -d.gain, monthBy: 'le site', text: `Gisement ${DEPOSIT_SIZES[d.c.foundSize || 'medium'].name}, à ${fmt(Math.max(1, Math.round(d.days)))} jour${d.days >= 1.5 ? 's' : ''} du port ; ${d.client}.` }; }).filter(Boolean); },
+  },
+  region: {
+    subject: 'land', ministry: 'mines', sort: () => 'pros',
+    check() { const L = ministryActive('mines') && !prospectState().mission && state.day > 120 && !openDeposits().some(d => d.gain > 0 && d.sold) ? nextRegions() : []; return L.length && (L[0].use.length || !Object.keys(PROG.regions).some(regionMapped)) ? [{ key: 'region:' + L[0].R, prio: L[0].use.length ? 58 : 42, v: L.length, d: { r: theRegion(L[0].R), n: fmt(L.length), may: affList(L[0].may.map(d => DEPOSITS[d].toLowerCase())), use: affList(L[0].use.map(d => DEPOSITS[d].toLowerCase())) } }] : []; },
+    title: a => `Cartographier ${a.d.r}`,
+    open: ['nous bâtissons sur un sol que nous ne connaissons pas. Une mission de géologues peut parcourir {r}, d’un bout à l’autre.', 'personne ne sait ce que cache {r}. Je vous propose d’y envoyer des géologues.'],
+    cause: a => `Le terrain peut donner : ${a.d.may}.${a.d.use ? ` Le pays en a déjà l’usage : ${a.d.use}.` : ''} Le calcaire et l’argile se voient tout de suite ; pour le reste, la mission étudie elle-même les meilleurs indices.`,
+    after: () => [['Une région à la fois', 'les gisements trouvés arrivent ici, classés'], ['Le prix', 'se paie chaque semaine, et s’arrête si rien ne vaut une étude']],
+    options() { return nextRegions().slice(0, 3).map((p, i) => ({ id: 'reg:' + p.R, x: 'region', on: i === 0, cost: Math.round(p.max), label: regionLabel(p.R), when: `${fmt(p.weeks)}${p.hard ? ` à ${fmt(Math.round(p.maxWeeks))}` : ''} semaines`, text: `${fmt(p.n)} cases, de ${fmt(Math.round(p.map))} à ${fmt(Math.round(p.max))}. Peut donner : ${affList(p.may.map(d => DEPOSITS[d].toLowerCase()))}.`, run: () => startRegion(p.R) })); },
   },
   prices: {
     subject: 'trade', ministry: 'commerce', with: 'finance', sort: () => 'pros',
@@ -486,9 +492,10 @@ function affairsWeek() {
   // Un ministre méfiant prévient tard : une dépêche urgente attend, sauf celles qui arrêtent la partie
   A.seen = A.seen || {}; for (const k in A.seen) if (!live.has(k)) delete A.seen[k]; for (const k of live.keys()) A.seen[k] = A.seen[k] ?? state.day;
   const late = x => { const K = AFFAIRS[x.kind], m = affMinistry(x), t = loyaltyOf(m); if (K.sort(x) !== 'urgent' || x.key.includes(':') || (K.stop && K.stop(x)) || !BUREAUS.some(b => b.id === m && b.group === 'Ministères')) return false; return state.day - A.seen[x.key] < (t >= LOYALTY.high ? 0 : t < LOYALTY.low ? LOYALTY.late.low : LOYALTY.late.mid); };
+  const slow = x => { const m = affMinistry(x); return AFFAIRS[x.kind].sort(x) === 'pros' && MINISTRIES[m] && state.day - A.seen[x.key] < (1 - crewShare(m)) * CREW.lateWeeks * 7; }; // le personnel manque : la note s'écrit plus tard
   A.open = A.open.filter(a => AFFAIRS[a.kind] && (live.has(a.key) || (a.miss = (a.miss || 0) + 1) < 2)); // deux semaines sans la situation : la pièce n'a plus d'objet
   for (const a of A.open) { const x = live.get(a.key); if (x) { a.miss = 0; a.v = x.v; a.d = x.d; a.prio = x.prio; } }
-  const fresh = [...live.values()].filter(x => !A.quiet[x.key] && !A.open.some(a => a.key === x.key) && !late(x)).sort((a, b) => b.prio - a.prio);
+  const fresh = [...live.values()].filter(x => !A.quiet[x.key] && !A.open.some(a => a.key === x.key) && !late(x) && !slow(x)).sort((a, b) => b.prio - a.prio);
   const open = x => {
     const K = AFFAIRS[x.kind], sort = K.sort(x);
     A.open.push({ ...x, day: state.day, pick: [affPick('open:' + x.kind, K.open.length), affPick('bye:' + sort, AFF_BYE[sort].length), affPick('trend', 3)] });

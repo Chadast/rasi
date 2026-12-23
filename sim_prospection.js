@@ -1,5 +1,5 @@
 'use strict';
-// Rasi – prospection et administration prévue : équipe permanente, campagnes, études de gisements, bureaux programmés.
+// Rasi – prospection et administration prévue : une région se cartographie en une seule décision (23 décembre 2026), et bureaux programmés.
 
 
 // Administration prévue par le cahier des charges : cadastre en an 2, état civil et dispensaire en an 3
@@ -13,75 +13,29 @@ function openScheduledAdmin() {
   }
 }
 
-// Prospection en campagnes (patch 2, lot 3). L'Économie a une équipe permanente (1 T et 4 N par équipe) : des postes de
-// l'administration, pourvus avant les exploitations, payés sur son budget, jamais licenciés.
-// – Premier tour : une campagne de reconnaissance sur une zone (un district, ou un rayon autour d'une case), éventuellement
-//   pour une ressource cible ; les équipes passent de case en case, les terrains de la ressource cible d'abord, puis les plus
-//   proches. Chaque case reçoit des indices (faible, moyen, fort) et une taille probable, sans certitude.
-// – Second tour : chaque case à indice rejoint la liste des cases à étudier ; l'étude détaillée (même équipe) confirme le
-//   gisement et sa taille, avec une petite chance de passer à côté.
-const prospectState = () => state.prospect = state.prospect || { teams: 0, campaigns: [], studies: [] };
+// La prospection (décisions de l'auteur, 23 décembre 2026). Une mission de géologues cartographie une région entière (PROG.regions), pour un prix et
+// une durée annoncés. Le calcaire et l'argile se voient dès le passage de la mission (validé en novembre, V3_CHOIX_FONDATEURS.md) ; pour le fer,
+// le charbon et le soufre, elle relève des indices, puis étudie d'elle-même les meilleurs. Ce qu'elle trouve arrive au parapheur, classé.
+// La mission est louée : elle ne prend ni technicien ni poste au pays. Son prix se paie semaine après semaine (state.pendingOther).
+const prospectState = () => state.prospect = state.prospect || { teams: 0, campaigns: [], studies: [], mission: null };
 const teamWageMonth = () => Object.entries(SURVEY.team).reduce((t, [q, n]) => t + n * WAGES[q], 0);
-// Équipes au travail : postes pourvus (administration) et payés (budget de l'Économie)
-function prospectTeams() {
-  const P = prospectState();
-  if (!P.teams) return 0;
-  const fill = state.labor ? Math.min(...Object.keys(SURVEY.team).map(q => state.labor.fill[q] ?? 1)) : 1;
-  return Math.floor(P.teams * fill * Math.min(1, funded('mines')) + 1e-9);
-}
-const zoneOf = c => [-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => cellAt(c.x + dx, c.y + dy))).filter(isLandCell);
+const teamWeekCost = () => teamWageMonth() * fxM('teamCost') / WEEKS_PER_MONTH;
+const reconWeeks = () => SURVEY.reconWeeksPerCell / fxM('reconSpeed');
+const reconFee = () => SURVEY.reconCostPerCell * fxM('reconCost');
 const hintRank = { weak: 1, medium: 2, strong: 3 };
 const HINT_NAMES = { weak: 'faible', medium: 'moyen', strong: 'fort' };
 const bestHint = c => Object.entries(c.hints || {}).sort((a, b) => hintRank[b[1]] - hintRank[a[1]])[0] || null;
-const liveCampaigns = () => prospectState().campaigns.filter(k => k.status === 'active' || k.status === 'paused');
-const inCampaign = c => liveCampaigns().some(k => k.cells.slice(k.done).includes(idx(c.x, c.y)));
-// Les cases d'une campagne : la terre pas encore reconnue de la zone ; les terrains de la ressource cible d'abord, puis les plus proches
-function campaignCells(o, radius, target, district = null) {
-  const near = c => Math.hypot(c.x - o.x, c.y - o.y), match = c => target && (DEPOSIT_TERRAINS[target] || []).includes(c.terrain) ? 0 : 1;
-  // Un district : les cases de son territoire (jusqu'au fleuve), pas son carré
-  return state.cells.filter(c => isLandCell(c) && !c.reconned && (district ? inDistrict(district, c) : Math.abs(c.x - o.x) <= radius && Math.abs(c.y - o.y) <= radius) && !inCampaign(c))
-    .sort((a, b) => match(a) - match(b) || near(a) - near(b));
-}
-function startCampaign(x, y, radius = 1, target = null, districtId = null) {
-  const P = prospectState();
-  if (!P.teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Mines, Prospection).';
-  const district = districtId ? (state.districts || []).find(d => d.id === districtId) : null;
-  const c = district ? cellAt(district.x, district.y) : cellAt(x, y);
-  if (!c) return 'Case inconnue.';
-  radius = district ? DISTRICT.radius : clamp(Math.round(Number(radius) || 0), 0, SURVEY.radiusMax);
-  if (!DEPOSIT_TERRAINS[target]) target = null;
-  const cells = campaignCells(c, radius, target, district);
-  if (!cells.length) return 'Toutes les cases de terre de cette zone sont déjà reconnues, ou dans une campagne en cours.';
-  const name = district ? district.name : `autour de ${cellName(c)}${radius ? ` (rayon ${radius})` : ''}`;
-  P.campaigns.push({ id: state.nextId++, name, x: c.x, y: c.y, radius, district: district ? district.id : null, target, cells: cells.map(z => idx(z.x, z.y)),
-    done: 0, acc: 0, status: 'active', startDay: state.day, spent: 0, teamWeeks: 0, hints: 0, strong: 0, why: null });
-  addLog(`Campagne de reconnaissance ${name}${target ? `, ${DEPOSITS[target].toLowerCase()} d’abord` : ''} : ${fmt(cells.length)} case${cells.length > 1 ? 's' : ''}.`);
-  return null;
-}
-// Mettre en pause, reprendre ou arrêter une campagne
-function setCampaign(id, op) {
-  const k = prospectState().campaigns.find(x => x.id === id);
-  if (!k || !(k.status === 'active' || k.status === 'paused')) return 'Cette campagne est terminée.';
-  if (op === 'pause') k.status = 'paused';
-  else if (op === 'resume') k.status = 'active';
-  else if (op === 'stop') { k.status = 'stopped'; k.endDay = state.day; addLog(`Campagne de reconnaissance ${k.name} arrêtée : ${fmt(k.done)} cases sur ${fmt(k.cells.length)}.`); }
-  return null;
-}
-// Coût d'une campagne : frais de terrain et temps des équipes (déjà payé par l'OPEX de l'Économie), engagé et restant estimé
-const teamWeekCost = () => teamWageMonth() * fxM('teamCost') / WEEKS_PER_MONTH;
-// Reconnaissance d'une case : durée et frais selon le mode de prospection choisi à la fondation de l'Économie
-const reconWeeks = () => SURVEY.reconWeeksPerCell / fxM('reconSpeed');
-const reconFee = () => SURVEY.reconCostPerCell * fxM('reconCost');
-const campaignCost = k => ({ spent: k.spent + k.teamWeeks * teamWeekCost(),
-  left: (k.cells.length - k.done) * (reconFee() + reconWeeks() * teamWeekCost()) });
+// Le calcaire et l'argile ne se cachent pas : une case reconnue montre leur gisement et sa taille
+function easyDeposit(z) { if (!SURVEY.easy.includes(z.deposit) || z.found) return false; z.found = z.deposit; z.foundSize = z.depositSize || 'medium'; z.studied = true; return true; }
 // Reconnaissance d'une case : indices par type de gisement (faible, moyen, fort) et taille probable, sans certitude
 function reconCell(z) {
   z.reconned = true;
   z.hints = {};
   z.hintSize = {};
+  if (easyDeposit(z)) return z.hints;
   const sizes = Object.keys(DEPOSIT_SIZES);
   for (const type in DEPOSIT_TERRAINS) {
-    if (!DEPOSIT_TERRAINS[type].includes(z.terrain)) continue;
+    if (SURVEY.easy.includes(type) || !DEPOSIT_TERRAINS[type].includes(z.terrain)) continue;
     const P = z.deposit === type ? SURVEY.hintIfDeposit : SURVEY.hintIfNone;
     const r = cellHash(state.seed, z.x, z.y, 100 + state.week + type.length);
     const level = r < P.strong ? 'strong' : r < P.strong + P.medium ? 'medium' : r < P.strong + P.medium + P.weak ? 'weak' : null;
@@ -97,85 +51,86 @@ function studyCost(c) {
   const T = SURVEY.study, r = cellHash(state.seed, c.x, c.y, 10 + (c.studies || 0));
   return { cost: Math.round(T.cost[0] + (T.cost[1] - T.cost[0]) * r), weeks: Math.round(T.weeks[0] + (T.weeks[1] - T.weeks[0]) * r) };
 }
-const studyOf = c => prospectState().studies.find(s => s.x === c.x && s.y === c.y);
-// Les cases à étudier : un indice de la reconnaissance, ni confirmée ni déjà étudiée, pas encore à l'étude ; les plus forts d'abord
+const studyOf = c => { const M = prospectState().mission; return M ? M.studies.find(s => s.x === c.x && s.y === c.y) : undefined; };
+// Les cases à étudier : un indice de la reconnaissance, ni confirmée ni déjà étudiée ; les plus forts d'abord
 const studyCandidates = () => state.cells.filter(c => bestHint(c) && !c.found && !c.studied && !studyOf(c))
   .sort((a, b) => hintRank[bestHint(b)[1]] - hintRank[bestHint(a)[1]] || a.y - b.y || a.x - b.x);
-function startStudy(c) {
-  if (!c || !isLandCell(c)) return 'Seule la terre se prospecte.';
-  if (c.found) return 'Gisement déjà confirmé.';
-  if (studyOf(c)) return 'Étude déjà prévue ou en cours.';
-  // Toujours dans l'ordre : la reconnaissance d'abord (les indices), l'étude détaillée ensuite
-  if (!c.reconned && !c.studies) return 'Reconnaissez d’abord la case : une campagne de reconnaissance (rayon 0 pour cette case seule) donne les indices, l’étude détaillée vient ensuite.';
-  if (!prospectState().teams) return 'Aucune équipe de prospection : réglez d’abord l’équipe permanente (Mines, Prospection).';
-  const q = studyCost(c);
-  prospectState().studies.push({ id: state.nextId++, x: c.x, y: c.y, weeks: q.weeks, weeksDone: 0, cost: q.cost, spent: 0, startDay: state.day, why: null });
-  addLog(`Étude détaillée prévue en ${cellName(c)} : ${fmt(q.weeks)} semaines d’une équipe, ${fmt(q.cost)} de frais de forage et de laboratoire.`);
-  return null;
-}
-// Plusieurs cases cochées dans la liste
-function startStudies(cells) {
-  let n = 0, err = null;
-  for (const c of cells) { const e = startStudy(c); if (e) err = e; else n++; }
-  return n ? null : err || 'Aucune case cochée.';
-}
-function finishStudy(s) {
+function finishStudy(s, quiet = false) {
   const c = cellAt(s.x, s.y);
   s.done = true;
   c.studied = true;
   c.studies = (c.studies || 0) + 1;
   const missed = cellHash(state.seed, c.x, c.y, 200 + c.studies) < SURVEY.study.miss;
-  const go = goTo('mines', 'Prospection', 'Cases à étudier et gisements reconnus');
-  if (c.deposit && !missed) {
-    c.found = c.deposit;
-    c.foundSize = c.depositSize || 'medium';
-    addLog(`Étude détaillée en ${cellName(c)} : gisement de ${DEPOSITS[c.deposit].toLowerCase()} confirmé, ${DEPOSIT_SIZES[c.foundSize].name} (un site y montera jusqu’au niveau ${fmt(DEPOSIT_SIZES[c.foundSize].maxLevel)}).`);
-    pushEvent('study:' + s.x + ':' + s.y, 2, `Étude détaillée terminée en ${cellName(c)} : gisement de ${DEPOSITS[c.deposit].toLowerCase()} confirmé, ${DEPOSIT_SIZES[c.foundSize].name}.`, go);
-  } else {
-    addLog(`Étude détaillée en ${cellName(c)} : aucun gisement trouvé.`);
-    pushEvent('study:' + s.x + ':' + s.y, 2, `Étude détaillée terminée en ${cellName(c)} : aucun gisement trouvé.`, go);
+  if (c.deposit && !missed) { c.found = c.deposit; c.foundSize = c.depositSize || 'medium'; }
+  if (!quiet) addLog(`Étude du sol à ${cityName(c)} : ${c.found ? `gisement de ${DEPOSITS[c.found].toLowerCase()} confirmé, ${DEPOSIT_SIZES[c.foundSize].name}` : 'aucun gisement'}.`);
+}
+
+// ---------- Une région ----------
+const regionLabel = R => PROG.regions[R];
+const theRegion = R => ({ front: 'le front de mer', barre: 'la zone de barre', ouest: 'la plaine ouest', est: 'la plaine est', plateau: 'le plateau nord', monts: 'les montagnes' }[R]);
+const regionCells = R => state.cells.filter(c => isLandCell(c) && regionOf(c) === R);
+const regionMapped = R => regionCells(R).every(c => c.reconned);
+// Ce que le sol d'une région peut contenir, d'après ses terrains
+const regionMay = R => { const T = new Set(regionCells(R).map(c => c.terrain)); return Object.keys(DEPOSIT_TERRAINS).filter(d => DEPOSIT_TERRAINS[d].some(t => T.has(t))); };
+// Le prix et la durée d'une mission : ses géologues, chaque case parcourue, puis au plus trois études
+function regionPlan(R) {
+  const cells = regionCells(R).filter(c => !c.reconned), hard = regionMay(R).some(d => !SURVEY.easy.includes(d)), weeks = Math.ceil(cells.length * reconWeeks() / SURVEY.missionTeams), S = SURVEY.study;
+  const map = SURVEY.missionStart + cells.length * reconFee() + weeks * SURVEY.missionTeams * teamWeekCost(), w = (S.weeks[0] + S.weeks[1]) / 2, one = (S.cost[0] + S.cost[1]) / 2 + w * teamWeekCost();
+  return { R, n: cells.length, weeks, map, hard, max: map + (hard ? SURVEY.missionStudies * one : 0), maxWeeks: weeks + (hard ? Math.ceil(SURVEY.missionStudies / SURVEY.missionTeams) * w : 0) };
+}
+function startRegion(R) {
+  const P = prospectState(); if (P.mission) return `Une mission travaille déjà : ${theRegion(P.mission.R)}.`;
+  if (!PROG.regions[R] || regionMapped(R)) return 'Cette région est déjà cartographiée.';
+  if (SURVEY.missionStart > spendableCapital()) return NO_CAPITAL;
+  const port = cellOf(portDepot()), cells = regionCells(R).filter(c => !c.reconned).sort((a, b) => Math.hypot(a.x - port.x, a.y - port.y) - Math.hypot(b.x - port.x, b.y - port.y)), plan = regionPlan(R);
+  state.pendingOther += SURVEY.missionStart;
+  P.mission = { R, day: state.day, cells: cells.map(c => idx(c.x, c.y)), done: 0, acc: 0, spent: SURVEY.missionStart, plan: plan.max, studies: [], picked: false, why: null };
+  addLog(`Le Service des mines envoie une mission cartographier ${theRegion(R)} : ${fmt(cells.length)} cases, ${fmt(plan.weeks)} semaines, puis l’étude des meilleurs indices.`);
+  recordChoice('Mines', `cartographier ${theRegion(R)}`, `${fmt(Math.round(plan.map))} à ${fmt(Math.round(plan.max))}`);
+  return null;
+}
+// Chaque semaine : la mission avance de case en case, puis étudie ; sans argent, elle attend
+function prospectWeek() {
+  const P = prospectState(), M = P.mission; if (!M) return;
+  const pay = v => { if (v > spendableCapital()) { M.why = 'le Trésor ne peut pas payer la semaine'; return false; } state.pendingOther += v; M.spent += v; return true; };
+  M.why = null;
+  if (M.done < M.cells.length) {
+    const n = Math.min(M.cells.length - M.done, Math.floor(M.acc + SURVEY.missionTeams / reconWeeks() + 1e-9));
+    if (!pay(SURVEY.missionTeams * teamWeekCost() + n * reconFee())) return;
+    M.acc += SURVEY.missionTeams / reconWeeks() - n;
+    for (let i = 0; i < n; i++) { const c = state.cells[M.cells[M.done++]]; if (!c.reconned) reconCell(c); }
+    return;
+  }
+  if (!M.picked) { // les meilleurs indices de la région, un par sorte de gisement d'abord
+    const L = studyCandidates().filter(c => regionOf(c) === M.R && bestHint(c)[1] !== 'weak'), seen = new Set(), first = L.filter(c => { const t = bestHint(c)[0]; return !seen.has(t) && seen.add(t); });
+    M.studies = [...first, ...L.filter(c => !first.includes(c))].slice(0, SURVEY.missionStudies).map(c => ({ x: c.x, y: c.y, ...studyCost(c), weeksDone: 0 })); M.picked = true;
+  }
+  const open = M.studies.filter(s => !s.done).slice(0, SURVEY.missionTeams);
+  for (const s of open) { if (!pay(s.cost / s.weeks + teamWeekCost())) return; if (++s.weeksDone >= s.weeks) finishStudy(s); }
+  if (M.studies.every(s => s.done)) {
+    const found = regionCells(M.R).filter(c => c.found && !depositBusy(c));
+    P.report = { R: M.R, day: state.day, spent: Math.round(M.spent), n: found.length }; P.mission = null;
+    addLog(`La mission rentre : ${theRegion(P.report.R)}, ${found.length ? `${fmt(found.length)} gisement${found.length > 1 ? 's' : ''} à ouvrir` : 'rien à exploiter'}. Coût : ${fmt(P.report.spent)}.`);
+    pushEvent('region:' + P.report.R, 2, `La carte de la région « ${regionLabel(P.report.R)} » est finie : ${found.length ? `${fmt(found.length)} gisement${found.length > 1 ? 's' : ''} à ouvrir` : 'rien à exploiter'}.`, goTo('mines', 'Prospection'));
   }
 }
-// Chaque semaine : les équipes au travail vont d'abord aux études (une équipe chacune), puis aux campagnes, la plus ancienne d'abord
-function prospectWeek() {
-  const P = prospectState(), S = SURVEY;
-  let teams = prospectTeams();
-  P.activeTeams = teams;
-  for (const s of P.studies) {
-    if (teams < 1) { s.why = P.teams ? 'en attente d’une équipe libre' : 'aucune équipe de prospection'; continue; }
-    const week = s.cost / s.weeks;
-    if (week > spendableCapital()) { s.why = 'frais de forage : trésorerie insuffisante'; continue; }
-    teams--;
-    s.why = null;
-    state.pendingOther += week; s.spent += week; s.weeksDone++;
-    if (s.weeksDone >= s.weeks) finishStudy(s);
-  }
-  P.studies = P.studies.filter(s => !s.done);
-  for (const k of P.campaigns) {
-    if (k.status !== 'active') continue;
-    k.why = null;
-    if (teams < 1) { k.why = P.teams ? 'toutes les équipes sont prises' : 'aucune équipe de prospection'; continue; }
-    const use = Math.min(teams, Math.max(1, Math.ceil((k.cells.length - k.done - k.acc) * reconWeeks())));
-    teams -= use;
-    k.teamWeeks += use;
-    k.acc += use / reconWeeks();
-    while (k.acc >= 1 - 1e-9 && k.done < k.cells.length) {
-      const z = state.cells[k.cells[k.done]];
-      if (!z.reconned) {
-        if (reconFee() > spendableCapital()) { k.why = 'frais de terrain : trésorerie insuffisante'; k.acc = 0; break; }
-        state.pendingOther += reconFee(); k.spent += reconFee();
-        const h = reconCell(z);
-        if (Object.keys(h).length) k.hints++;
-        if (Object.values(h).includes('strong')) k.strong++;
-      }
-      k.done++; k.acc--;
-    }
-    if (k.done >= k.cells.length) {
-      k.status = 'done'; k.endDay = state.day;
-      const msg = `Campagne de reconnaissance ${k.name} terminée : ${fmt(k.cells.length)} case${k.cells.length > 1 ? 's' : ''}, ${k.hints ? `${fmt(k.hints)} avec des indices (dont ${fmt(k.strong)} fort${k.strong > 1 ? 's' : ''}), à étudier` : 'aucun indice'}.`;
-      addLog(msg);
-      pushEvent('camp:' + k.id, 2, msg, goTo('mines', 'Prospection', 'Cases à étudier et gisements reconnus'));
-    }
-  }
-  P.idleTeams = teams;
+
+// ---------- Les gisements connus, du meilleur au moins bon ----------
+const MINE_OF = { limestone: 'quarry', clay: 'clayPit', iron: 'ironMine', coal: 'coalMine' };
+const depositBusy = c => !!MINE_OF[c.found] && (state.facilities.some(f => f.x === c.x && f.y === c.y && f.type === MINE_OF[c.found] && !f.ruin) || state.projects.some(p => p.x === c.x && p.y === c.y && p.type === facilityTemplate(MINE_OF[c.found]) && !['done', 'stopped', 'draft'].includes(p.status)));
+// Un gisement en clair : les jours de charrette jusqu'au port, qui achèterait, ce que le site gagnerait par mois avec son équipe de départ
+function depositView(c) {
+  const t = MINE_OF[c.found]; if (!t) return { c, t: null, gain: 0 };
+  const def = FACILITIES[t], g = def.output, out = siteOutM(t), b = goodMonth(g), port = cellOf(portDepot()), days = cartDays(port, c), haul = Math.hypot(port.x - c.x, port.y - c.y) * MAP.cellKm * GOODS[g].tons * LAND.costPerTonKm * out;
+  const gain = out * marketPrice(g) - Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) - haul, users = [...new Set(state.facilities.filter(f => !f.ruin && Object.keys(inputsOf(FACILITIES[f.type], f)).includes(g)).map(f => FACILITIES[f.type].name.toLowerCase()))];
+  const abroad = Object.keys(MARKETS).filter(k => (MARKETS[k].buys || {})[g]);
+  const client = b.imp > 0.05 ? `au lieu d’importer ${cargo(g, b.imp)} par mois` : users.length ? `pour vos ateliers (${users.slice(0, 2).join(', ')})` : b.use > 0.05 ? 'pour les chantiers' : abroad.length ? `à vendre à l’étranger (${MARKETS[abroad[0]].name})` : 'aucun client pour l’instant';
+  return { c, t, g, days, out, gain, client, sold: b.imp > 0.05 || users.length > 0 || b.use > 0.05, score: gain + (b.imp > 0.05 ? 500 : 0) + (users.length ? 300 : 0) - days * 20 };
+}
+const openDeposits = () => state.cells.filter(c => c.found && MINE_OF[c.found] && !depositBusy(c)).map(depositView).sort((a, b) => b.score - a.score);
+// La région qu'il vaut mieux cartographier d'abord : ce que le pays achète dehors, puis la plus proche du port
+function nextRegions() {
+  const port = cellOf(portDepot()), good = { limestone: 'limestone', clay: 'clay', iron: 'ironOre', coal: 'coal', sulfur: null };
+  return Object.keys(PROG.regions).filter(R => regionCells(R).length && !regionMapped(R)).map(R => { const C = regionCells(R), may = regionMay(R), use = may.filter(d => good[d] && (goodMonth(good[d]).imp > 0.05 || goodMonth(good[d]).use > 0.05 || state.facilities.some(f => !f.ruin && good[d] in inputsOf(FACILITIES[f.type], f)))), km = Math.min(...C.map(c => Math.hypot(c.x - port.x, c.y - port.y))) * MAP.cellKm;
+    return { ...regionPlan(R), may, use, km, score: use.length * 100 + may.length * 10 - km }; }).sort((a, b) => b.score - a.score);
 }
