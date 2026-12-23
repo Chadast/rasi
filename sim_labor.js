@@ -251,7 +251,7 @@ function staffAdjustMonth() {
   }
 }
 // La formation des N en Q en six mois (lot R6) a disparu le 22 décembre 2026 : les Q se forment à l'école (sim_ecole.js)
-const trainingMonthCost = () => state.school ? pupilsIn(SCHOOL.lycee) * studyGrant('N') + techCount() * studyGrant('Q') : 0; // les bourses des lycéens et des futurs techniciens, versées aux familles
+const trainingMonthCost = () => state.school ? pupilsIn(SCHOOL.lycee) * studyGrant('Q') + techCount() * studyGrant('T') : 0; // les bourses des lycéens et des futurs techniciens, versées aux familles
 // Postes Q vacants : administration, sites, corps des ouvriers (ce qu'appellent les chantiers)
 function qVacancies() {
   const admin = adminVacant('Q');

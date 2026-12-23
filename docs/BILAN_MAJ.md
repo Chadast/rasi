@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 23/12/2026 · Pendant ses études, chaque élève reçoit 60 % du salaire du palier qu’il vise : 96 par mois au lycée, 150 à l’établissement spécialisé, 240 à l’étranger, aux salaires de départ.
 - 23/12/2026 · Revue des vingt premiers écrans, rattrapage : les cérémonies de fondation racontent une scène au lieu d’un mode d’emploi, chaque nom de district a son explication, le budget du premier district se lit comme un compte avec son calendrier, la page Chantiers est sur le fond beige avec des lignes courtes et le nom des lieux, les timbres des bâtiments se voient enfin.
 - 23/12/2026 · Les grands programmes : quand un problème dépasse 2 % de ce que le pays produit en un an, un ministère propose une agence avec sa propre caisse, et vous choisissez le moyen puis qui paie. Conduites d’eau, office du logement, bourgs avec eau et évacuation, ensembles par région, huit notes nouvelles ; un port neuf ne se bâtit que sur la plage du sud, et les vivres débarquent avant les matériaux.
 - 22/12/2026 · Le charbon minéral existe : une mine s’ouvre sur les gisements du plateau, et les forges, briqueteries, savonneries, trains et poêles des familles le brûlent dès qu’il coûte moins cher que le bois.
