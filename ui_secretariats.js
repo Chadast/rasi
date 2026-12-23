@@ -34,8 +34,22 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
+  finRecs: () => recsLineHtml('finance'),
+  finSummary: () => finSummaryHtml(),
+  finTreasury: () => finTreasuryHtml(),
+  finBop: () => finBopHtml(),
+  finIn: () => treasuryLedgerHtml('in'),
+  finOut: () => treasuryLedgerHtml('out'),
+  finMinistries: () => finMinistriesHtml(),
+  finDebt: () => finDebtHtml(),
+  poolBilan: () => poolBilanHtml(),
+  poolResult: () => poolResultHtml(),
+  poolAssets: () => poolAssetsHtml(),
+  poolDebts: () => poolDebtsHtml(),
+  wagesPrices: () => wagesPricesHtml(),
+  penalties: () => penaltiesHtml(),
   programmes: () => programmesHtml(),
   housingOffice: () => housingOfficeHtml(),
   refugees: () => refugeesPageHtml(),
@@ -100,13 +114,12 @@ const SEC_FN = {
   },
   dirResearch: (id, k) => directionResearchHtml(directionOf(k)),
   // Travaux publics : la file unique des chantiers commandés par les ministères, dans l'ordre de priorité
-  // Lot R8 : les quatre plafonds annuels se règlent aux Finances ; les Travaux publics gardent une ligne et un lien
+  // Lot R8 : les plafonds annuels se règlent aux Finances ; les Travaux publics gardent une ligne et un lien
   annualCaps: () => annualCapsHtml(),
   reserve: () => reserveHtml(),
   worksCapLink: () => { const W = worksCapState(), cap = W.cap || worksCapAmount();
     return '<h3>Plafond de dépense</h3><table>' + row(`Plafond ${W.year}`, `${fmt(W.spent)} / ${fmt(cap)} ${bar(cap > 0 ? Math.min(1, W.spent / cap) : 1, `${fmt(cap > 0 ? W.spent / cap * 100 : 100)} %`)}`)
-      + row('Réglage', goBtn('Finances › Budget › Plafonds annuels', 'finance', 'Budget', ENT_CAP_PAGE)) + '</table>'
-      + note('Le plafond annuel de dépense des Travaux publics se règle aux Finances, avec les trois autres plafonds annuels (avances aux entreprises publiques, recherche, réserve stratégique).'); },
+      + row('Réglage', goBtn('Finances, plafonds annuels', 'finance', 'Budget', ENT_CAP_PAGE)) + '</table>'; },
   worksQueue: () => {
     const list = worksOrder(), sl = worksSlots(), running = list.filter(p => p.status === 'active').length;
     let html = `<h3>File des chantiers</h3><p><b>${fmt(running)}</b> en cours sur <b>${fmt(sl.n)}</b> à la fois <small>(techniciens : ${fmt(sl.techs)} · budget : ${fmt(sl.budget)} · équipes du corps de ${fmt(crewSize())} ouvriers : ${fmt(sl.crews)})</small></p>`;

@@ -63,7 +63,7 @@ function pfDecisions(p) {
   if (p.kind === 'dossier') {
     const d = p.d, loss = d.type === 'entLoss' && d.effect.split(/ (?=Réduire : |Fermer )/); // l'entreprise en perte : un texte par choix
     return pfChoice(d.acceptLabel || 'Accepter', loss ? 'le Trésor verse' : d.type === 'visit' ? 'la délégation attend votre réponse' : [d.delay, d.cost ? `coût ${fmt(Math.round(d.cost))}` : 'sans coût'].filter(Boolean).join(' · '), loss ? paraUp(loss[0].replace(/^Subventionner : /, '')) : paraUp(d.effect), pfButton('dossier-accept', d.acceptLabel || 'Accepter', id, true))
-      + pfChoice(d.refuseLabel || 'Refuser', d.noPenalty ? '' : `loyauté du ministère −${fmt(LOYALTY.refuse)}`, loss && loss[1] ? paraUp(loss[1].replace(/^Réduire : /, '')) : d.refusal, pfButton('dossier-refuse', d.refuseLabel || 'Refuser', id))
+      + pfChoice(d.refuseLabel || 'Refuser', d.noPenalty ? '' : 'le ministre perdra confiance', loss && loss[1] ? paraUp(loss[1].replace(/^Réduire : /, '')) : d.refusal, pfButton('dossier-refuse', d.refuseLabel || 'Refuser', id))
       + pfChoice('Reporter', `${fmt(DOSSIER.postponeWeeks)} semaines`, loss ? 'La perte continue d’ici là.' : 'Le dossier reviendra tel quel, si la situation n’a pas changé.', pfButton('dossier-postpone', 'Reporter', id));
   }
   if (p.kind === 'license') {

@@ -81,7 +81,7 @@ function mandateItems() {
 }
 // Pour chaque ministère : ses chiffres clés (libellé, valeur, unité). Une valeur illisible est omise.
 const PARA_FIGS = {
-  all: [['Loyauté du ministère', id => loyaltyOf(id), 'n'], ['Fonctionnement financé', id => opexNeed(id) ? funded(id) * 100 : null, '%'],
+  all: [['Confiance du ministre (sur 100)', id => loyaltyOf(id), 'n'], ['Fonctionnement financé', id => opexNeed(id) ? funded(id) * 100 : null, '%'],
     ['Chantiers en cours', id => topProjects().filter(p => p.ministry === id && p.status === 'active').length, 'n']],
   finance: [['Trésorerie', () => state.treasury, 'n'], ['Solde mensuel', () => monthlyBalance(), 's'], ['Capital disponible', () => spendableCapital(), 'n']],
   interior: [['Population', () => totalPopulation(), 'p'], ['Couverture administrative', () => coverageShare() * 100, '%']],
@@ -225,7 +225,7 @@ const PARA_IND = {
   discontent: () => ['Mécontentement moyen', Object.keys(GROUPS).reduce((t, g) => t + (state.discontent[g] || 0), 0) / Object.keys(GROUPS).length, 'n'],
   vacancies: () => ['Postes vacants', vacancies().total, 'p'],
   carts: () => ['Charrettes en service', cartsInService(), 'n'],
-  loyal: m => ['Loyauté du ministère ' + bureauName(m), loyaltyOf(m), 'n'],
+  loyal: m => ['Confiance du ministre, ' + bureauName(m), loyaltyOf(m), 'n'],
   stock: g => [`Stock de ${GOODS[g].name.toLowerCase()}`, nationalStock(g), 'g:' + g],
   price: g => [`Prix de ${GOODS[g].name.toLowerCase()}`, marketPrice(g), 'n'],
   relation: c => ['Relation avec ' + MARKETS[c].name, state.relations[c] ?? DIPLOMACY.relationStart, 'n'],
@@ -270,7 +270,7 @@ function paraWatch(p, src) {
 // Les positions des parties prenantes se déduisent de règles simples (voir REGLES_DU_JEU.md, « Le parapheur du Gouverneur »).
 function paraMinistryStake(m, line) {
   const l = loyaltyOf(m);
-  return { who: bureauName(m), kind: 'Ministère', stance: l < LOYALTY.warnBelow ? 'réservé' : 'pour', line, figure: `loyauté ${fmt(l)}` };
+  return { who: bureauName(m), kind: 'Ministère', stance: l < LOYALTY.warnBelow ? 'réservé' : 'pour', line, figure: `confiance ${trustWord(m)}` };
 }
 function paraTreasuryStake(cost) {
   if (!(cost > 0)) return null;
@@ -305,7 +305,7 @@ function paraBuild(p) {
     const d = state.dossiers.find(x => x.id === p.id);
     if (!d) return null;
     Object.assign(out, { text: d.text, proposal: d.effect, refusal: d.refusal, cost: d.cost || 0, d, watch: paraWatch(p, d) });
-    out.facts = [['Coût', d.cost ? fmt(d.cost) : 'aucun'], ['Délai', d.delay || '—'], [d.noPenalty ? 'Autre choix' : 'Si refus', d.refusal + (Object.keys(d.groups || {}).length ? ` Mécontentement : ${Object.entries(d.groups).map(([g, v]) => `${GROUPS[g].toLowerCase()} +${fmt(v)}`).join(', ')}.` : '') + (d.noPenalty ? '' : ` Loyauté du ministère −${fmt(LOYALTY.refuse)}.`)]];
+    out.facts = [['Coût', d.cost ? fmt(d.cost) : 'aucun'], ['Délai', d.delay || '—'], [d.noPenalty ? 'Autre choix' : 'Si refus', d.refusal + (Object.keys(d.groups || {}).length ? ` Mécontentement : ${Object.entries(d.groups).map(([g, v]) => `${GROUPS[g].toLowerCase()} +${fmt(v)}`).join(', ')}.` : '') + (d.noPenalty ? '' : ' Le ministre perdra confiance.')]];
     out.stakes.push(paraMinistryStake(d.ministry, d.type === 'defenseCap' ? 'Demande le relèvement du plafond d’effectifs de ses corps.' : `Propose : ${d.title.toLowerCase()}.`));
     const tr = paraTreasuryStake(d.cost); if (tr) out.stakes.push(tr);
     out.stakes.push(...paraGroupStakes(d));
@@ -360,7 +360,7 @@ function paraBuild(p) {
     out.cost = 0; out.watch = ['unemp', 'treasury'];
     out.text = `${fmt(cs.length)} demande${cs.length > 1 ? 's' : ''} de concession, déposée${cs.length > 1 ? 's' : ''} par des investisseurs privés, ${cs.length > 1 ? 'sont réglées' : 'est réglée'} ce mois-ci. `
       + (state.day <= stop ? `Lecture jusqu’au ${shortDate(stop)} : ce jour-là, la partie s’arrête et le parapheur s’ouvre sur cette pièce.` : `Le délai de lecture, jusqu’au ${shortDate(stop)}, est écoulé ; les demandes restent à trancher.`);
-    out.proposal = `Accorder ou refuser chaque demande, ou toutes d’un coup. Accordée, l’investisseur emprunte à l’épargne privée, bâtit et embauche lui-même ; refusée, il attend ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander. Un refus ne coûte ni loyauté ni mécontentement.`;
+    out.proposal = `Accorder ou refuser chaque demande, ou toutes d’un coup. Accordée, l’investisseur emprunte à l’épargne privée, bâtit et embauche lui-même ; refusée, il attend ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander. Un refus ne coûte ni confiance ni mécontentement.`;
     out.facts = [['Demandes', fmt(cs.length)], ['Réglées le', shortDate(p.day)], ['Lecture jusqu’au', shortDate(stop)]];
     for (const m of [...new Set(cs.map(d => d.ministry))]) out.stakes.push(paraMinistryStake(m, `Instruit ${fmt(cs.filter(d => d.ministry === m).length)} demande${cs.filter(d => d.ministry === m).length > 1 ? 's' : ''} ; la décision revient au Gouverneur.`));
     out.stakes.push({ who: 'Investisseurs privés', kind: 'Entreprise', stance: 'pour', line: 'Emprunteraient à l’épargne privée pour bâtir et embaucher eux-mêmes.', figure: fmt(cs.length) + ' demande' + (cs.length > 1 ? 's' : '') });
@@ -410,7 +410,7 @@ function paraBuild(p) {
       refusal: 'Classée sans suite, elle ne revient pas avant ' + fmt(RECOMMENDATIONS.repeatDays) + ' jours.' });
     out.byline = `${r.author}, compétence ${fmt(r.competence)}/5`;
     const l = loyaltyOf(r.ministry);
-    out.stakes.push({ who: `${bureauName(r.ministry)}, ${r.author}`, kind: 'Ministère', stance: l < LOYALTY.warnBelow ? 'réservé' : 'pour', line: 'attend la réponse du Gouverneur.', figure: `loyauté ${fmt(l)}` });
+    out.stakes.push({ who: `${bureauName(r.ministry)}, ${r.author}`, kind: 'Ministère', stance: l < LOYALTY.warnBelow ? 'réservé' : 'pour', line: 'attend la réponse du Gouverneur.', figure: `confiance ${trustWord(r.ministry)}` });
   }
   return out;
 }

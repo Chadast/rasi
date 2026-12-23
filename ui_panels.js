@@ -117,7 +117,7 @@ function blockStamp(list) {
     : /stockage/.test(b) ? 'Stock plein' : /salaires/.test(b) ? 'Salaires impayés' : /friche/.test(b) ? 'Friche' : 'Arrêté';
   return `<span class="stamp" title="${list.join(' ; ').replace(/"/g, '&quot;')}">${word}</span>`;
 }
-const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'planned' ? `prévu pour ${p.planYear}` : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.hold ? (p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `en attente de fonds : ${p.hold.cause}`) : p.working ? 'en cours' : 'arrêté';
+const statusText = p => p.status === 'draft' ? 'en préparation' : p.status === 'planned' ? `prévu pour ${p.planYear}` : p.status === 'queued' ? 'en attente' : p.status === 'done' ? 'achevé' : p.hold ? (['plan', 'pause'].includes(p.hold.kind) ? `suspendu : ${p.hold.cause}` : `en attente de fonds : ${p.hold.cause}`) : p.working ? 'en cours' : 'arrêté';
 
 const stockRows = stock => {
   const goods = Object.keys(GOODS).filter(g => (stock[g] || 0) >= 0.5);
@@ -322,7 +322,6 @@ let drawerWasOpen = false;
 function renderDrawer() {
   const el = document.getElementById('bureau');
   const open = !!(ui.bureau || ui.project || ui.enterprise);
-  document.body.classList.toggle('bureau-full', open && !!ui.fullscreen);
   document.body.classList.toggle('drawer-open', open);
   document.body.classList.toggle('picking', !!pick);
   // Hauteur de la barre du haut (pour le plein écran) : suivie par un observateur, sans relire la mise en page à chaque semaine
@@ -367,7 +366,7 @@ function renderDrawer() {
 
 // Sections repliables et listes courtes : chaque titre replie ce qui le suit jusqu'au titre suivant,
 // et une longue liste ne montre que ses premières lignes. Les choix du joueur sont gardés (et retenus par ce navigateur).
-const LIST_LIMIT = 8;
+const LIST_LIMIT = 12;
 try { Object.assign(ui, JSON.parse(localStorage.getItem('rasi-interface') || '{}')); } catch (e) { /* stockage indisponible */ }
 ui.folds = ui.folds || {};
 ui.expanded = ui.expanded || {};
@@ -402,16 +401,6 @@ function foldDrawer(el, scope) {
   if (!body || !pages.length) return listLimits(el, scope);
   const key = scope.split(':')[0];
   const active = pages.find(p => p.title === ui.pages[key]) || pages[0];
-  // Plein écran : toutes les pages à la fois, côte à côte, chacune avec son titre
-  if (ui.fullscreen) {
-    const file = document.createElement('div');
-    file.className = 'folders all';
-    for (const p of pages) { p.page.hidden = false; file.append(p.page); }
-    body.append(file);
-    for (const c of body.querySelectorAll('.cols > div')) if (!c.textContent.trim()) c.remove();
-    for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
-    return listLimits(el, scope);
-  }
   const tabs = document.createElement('nav');
   tabs.className = 'folder-tabs';
   tabs.innerHTML = pages.map(p => `<button data-action="folder-page" data-key="${key}" data-title="${p.title.replace(/"/g, '&quot;')}" class="${p === active ? 'active' : ''}">${p.title}</button>`).join('');
@@ -423,9 +412,8 @@ function foldDrawer(el, scope) {
   for (const c of body.querySelectorAll('.cols')) if (!c.textContent.trim()) c.remove();
   listLimits(el, scope);
 }
-// Les longues listes sont paginées (huit lignes par page) ; « Tout voir » les montre en entier
+// Les longues listes sont paginées, douze lignes par page
 function listLimits(el, scope) {
-  if (ui.fullscreen) return;
   ui.listPage = ui.listPage || {};
   [...el.querySelectorAll('table.grid:not(.fold), ul.list, ul.journal, .people')].forEach((t, i) => { // une liste repliable reste courte d'elle-même
     const rows = (t.tagName === 'TABLE' ? [...t.rows].filter(r => !r.querySelector('th')) : [...t.children]).filter(r => !r.hidden);

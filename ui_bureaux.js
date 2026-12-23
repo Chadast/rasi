@@ -2,8 +2,9 @@
 // Rasi – interface : bureaux et ministères, Conseil, dossiers, recommandations, alertes, registre, rapports annuels.
 
 // Un lien vers la page où l'information vit (une information, une page ; ailleurs, une ligne et ce lien)
-const goBtn = (label, id, sec, sub, page, filter) => button('goto', label, Object.entries({ id, sec, sub, page, filter })
-  .filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ') + ' class="small"');
+// Le nom de l'endroit, en bleu, est le lien (23 décembre 2026) : plus de bouton « Voir… »
+const goBtn = (label, id, sec, sub, page, filter) => { const l = String(label).replace(/^Voir (aux |au |à |le |la |les |l’)?/, ''); return `<a href="#" class="lk" data-action="goto" ${Object.entries({ id, sec, sub, page, filter })
+  .filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${l.charAt(0).toUpperCase() + l.slice(1)}</a>`; };
 // La page du marché du travail (où qu'elle vive)
 const laborLink = label => goBtn(label, 'economy', 'Emploi', 'Vue d’ensemble');
 // Budget d'un ministère, dans son Résumé : le fonctionnement se règle aux Finances, les chantiers se suivent aux Chantiers
@@ -13,7 +14,7 @@ function totalsHtml(id) {
   const spent = projs.reduce((t, p) => t + (p.type === 'road' ? p.segments.reduce((u, x) => u + projectById(x).spent, 0) : p.spent), 0);
   const need = opexNeed(id);
   return `<h3>Budget du ministère</h3><table>`
-    + row('Fonctionnement', need ? `${fmt(opexRunning(id))} / mois pour un besoin de ${fmt(need)} (${fmt(funded(id) * 100)} %) ${goBtn('Voir aux Finances', 'finance', 'Budget', 'Fonctionnement')}` : 'aucun service à financer')
+    + row('Fonctionnement', need ? `${fmt(opexRunning(id))} / mois pour un besoin de ${fmt(need)} (${fmt(funded(id) * 100)} %) ${goBtn('Finances', 'finance', 'Budget', 'Par ministère')}` : 'aucun service à financer')
     + (id === 'works' ? row('Personnel de chantier (en capital)', `${fmt(worksStaffPaid())} / mois`) : '')
     + row('Chantiers portés', projs.length ? `${fmt(active.length)} en cours ; ${fmt(spent)} engagés sur ${fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0))} prévus ${goBtn('Voir aux Chantiers', 'construction', null, null, 'Projets', 'm:' + id)}` : 'aucun')
     + '</table>';
@@ -74,19 +75,16 @@ function ministryHtml(host) {
   const pages = dirPages(secs.find(([x]) => x === cur));
   const subKey = id + '|' + cur;
   const page = pages.find(([x]) => x === (ui.subs || {})[subKey]) || pages[0];
-  const pageTitle = (dir, pg, list) => list.length > 1 ? `${dir} › ${pg}` : dir;
   const subTabs = pages.length > 1 ? `<nav class="sub-tabs">${pages.map(([pn]) => `<button data-action="open-sub" data-key="${subKey}" data-sub="${pn}" class="${pn === page[0] ? 'active' : ''}">${pn}</button>`).join('')}</nav>` : '';
-  const body = ui.fullscreen
-    ? secs.flatMap(e => dirPages(e).map(([pn, parts], i, list) => secretariatPage(id, e[0], parts, true, e[0] === 'Secrétariat général' && i === 0, pageTitle(e[0], pn, list)))).join('')
-    : secretariatPage(id, cur, page[1], false, cur === 'Secrétariat général' && page === pages[0]);
+  const body = secretariatPage(id, cur, page[1], false, cur === 'Secrétariat général' && page === pages[0]);
   return `
     <div class="bureau-head">
       <h2>${id === 'governor' ? 'Cabinet' : b.name}</h2><span class="sub">Ministère · ${b.role}</span>
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
-      ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Le portefeuille en plein écran, tous les secrétariats"')}
+      ${id === host && founded(id) && !hqBuilt(id) ? `<span class="stamp flat amber" title="${esc(hqStatus(id))}">Bureaux de fortune · ${fmtP(hqFactor(id) * 100)} %</span>` : ''}
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>${portTabs}${portNote}
-    <div class="bureau-body binder">${ui.fullscreen ? '' : `<nav class="sec-tabs">${tabs}</nav>${subTabs}`}<div class="sec-content">${body}</div></div>`;
+    <div class="bureau-body binder"><nav class="sec-tabs">${tabs}</nav>${subTabs}<div class="sec-content">${body}</div></div>`;
 }
 
 function bureauHtml(id) {
@@ -103,7 +101,6 @@ function bureauHtml(id) {
       <h2>${id === 'governor' ? 'Cabinet' : b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
       ${tabs ? `<div class="tabs">${tabs}</div>` : ''}
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
-      ${ui.fullscreen ? button('fullscreen', 'Retour à la carte') : button('fullscreen', 'Tout voir', 'title="Ouvrir le bureau en plein écran, toutes les pages à la fois"')}
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">${bureauTabHtml(id, ui.tab)}</div>`;
@@ -194,13 +191,13 @@ function bureauTabHtml(id, tab) {
 function ministryHeader(id) {
   const hq = hqStatus(id);
   const head = ministryHeader_(id);
-  return hq ? head + `<p class="${hqBuilt(id) ? 'note' : 'warn'}">${hq}</p>` : head;
+  return hq && !(founded(id) && !hqBuilt(id) && !ministryHost(id)) ? head + `<p class="note">${hq}</p>` : head; // les bureaux de fortune se lisent au tampon, à côté du nom
 }
 function ministryHeader_(id) {
   const loyal = loyaltyOf(id);
   const need = opexNeed(id);
   const items = [
-    ['Loyauté', fmt(loyal), loyal < LOYALTY.warnBelow ? 'neg' : ''],
+    ['Confiance du ministre', `<span title="${esc(trustWhy(id))}">${trustWord(id)}</span>`, loyal < LOYALTY.warnBelow ? 'neg' : ''],
     ['Fonctionnement', need ? `${fmt(opexRunning(id))} / mois (${fmt(funded(id) * 100)} %)` : 'aucun service', need && funded(id) < 1 ? 'neg' : ''],
     ...(id === 'works' && worksStaffPaid() ? [['Personnel de chantier (en capital)', `${fmt(worksStaffPaid())} / mois`]] : []),
     ['Chantiers', fmt(topProjects().filter(p => p.ministry === id && p.status === 'active').length)],
@@ -208,7 +205,7 @@ function ministryHeader_(id) {
   const held = heldProjects().filter(p => p.ministry === id).length;
   if (held) items.push(['Suspendus : fonds', fmt(held), 'neg']);
   if (id === 'works') { const W = worksCapState(), cap = W.cap || worksCapAmount(); items.push([`Plafond ${W.year}`, `${fmt(W.spent)} / ${fmt(cap)}`, W.spent >= cap ? 'neg' : '']); }
-  if (id === 'holdings') { const E = entCapState(), cap = E.cap || entCapAmount(); items.push([`Robinet ${E.year}`, `${fmt(E.spent)} / ${fmt(cap)}`, E.spent >= cap ? 'neg' : '']); }
+  if (id === 'holdings') { const E = entCapState(), cap = E.cap || entCapAmount(); items.push([`Subventions ${E.year}`, `${fmt(E.spent)} / ${fmt(cap)}`, E.spent >= cap ? 'neg' : '']); }
   return kpis(items);
 }
 
@@ -224,7 +221,7 @@ function dossiersHtml(ministry, only = null) {
         ${row('Proposition', d.effect)}
         ${row('Coût', d.cost ? fmt(d.cost) : 'aucun')}
         ${row('Délai', d.delay)}
-        ${row(d.noPenalty ? 'Autre choix' : 'Si refus', d.refusal + (Object.keys(d.groups || {}).length ? ` Mécontentement : ${Object.entries(d.groups).map(([g, v]) => `${GROUPS[g].toLowerCase()} +${fmt(v)}`).join(', ')}.` : '') + (d.noPenalty ? '' : ` Loyauté du ministère −${fmt(LOYALTY.refuse)}.`))}
+        ${row(d.noPenalty ? 'Autre choix' : 'Si refus', d.refusal + (Object.keys(d.groups || {}).length ? ` Mécontentement : ${Object.entries(d.groups).map(([g, v]) => `${GROUPS[g].toLowerCase()} +${fmt(v)}`).join(', ')}.` : '') + (d.noPenalty ? '' : ' Le ministre perdra confiance.'))}
       </table>
       <p>${button('dossier-accept', d.acceptLabel || 'Accepter', `data-id="${d.id}"`)} ${button('dossier-postpone', `Reporter (${fmt(DOSSIER.postponeWeeks)} sem.)`, `data-id="${d.id}"`)} ${button('dossier-refuse', d.refuseLabel || 'Refuser', `data-id="${d.id}"`)}${d.type === 'entLoss' ? ' ' + button('open-enterprise', `Fiche : ${ENTERPRISES[d.data.type].name} (pour fermer)`, `data-type="${d.data.type}"`) : ''}${SECRETARIATS[d.ministry] ? ' ' + button('open-sec', `Ouvrir : ${bureauName(d.ministry)} › ${DOSSIER_SEC[d.type] || 'Secrétariat général'}`, `data-id="${d.ministry}" data-sec="${DOSSIER_SEC[d.type] || 'Secrétariat général'}"`) : ''}</p>
     </div>`).join('') + '</div>';
@@ -270,7 +267,7 @@ function opexHtml(id) {
     html += `<tr><td><b>Total</b></td><td><b>${fmt(need)}</b></td><td></td><td><b>${fmt(used)}</b></td><td></td></tr>`;
   }
   html += '</table>';
-  html += note(`Le budget voté en octobre fixe le montant de l’année ; une rallonge se demande au parapheur. Sous ${fmt(BUDGET.underfundedBelow * 100)} %, la loyauté du ministère baisse chaque semaine.`);
+  html += note(`Le budget voté en octobre fixe le montant de l’année ; une rallonge se demande au parapheur. Sous ${fmt(BUDGET.underfundedBelow * 100)} %, la confiance du ministre baisse chaque semaine.`);
   return html;
 }
 
@@ -420,21 +417,24 @@ function unemploymentChart(h) {
 
 // Une ou plusieurs séries sur un même graphique, au dessin de la courbe du chômage : aire sous la première, filets de grille,
 // axe à gauche (zéro compris), dates aux deux bouts, dernière valeur de chaque série dans la légende
-function seriesChart(h, lines) {
+function niceStep(span, n) { const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), k = raw / p; return (k <= 1 ? 1 : k <= 2 ? 2 : k <= 2.5 ? 2.5 : k <= 5 ? 5 : 10) * p; }
+function seriesChart(h, lines, o = {}) {
   if (h.length < 2) return note('La courbe se dessine après deux semaines.');
-  const W = 600, H = 180, pad = 54, cls = ['s0', 's1', 's2'];
+  const W = 600, H = 200, pad = 62, cls = ['s0', 's1', 's2'];
   const vals = lines.map(([, f]) => h.map(r => Number(f(r)) || 0));
-  const all = vals.flat(), lo = Math.min(0, ...all), hi = Math.max(...all, lo + 1);
-  const max = hi + (hi - lo) * 0.08, min = lo < 0 ? lo - (hi - lo) * 0.08 : 0;
-  const x = i => pad + i / (h.length - 1) * (W - pad - 4), y = v => H - 18 - (v - min) / (max - min) * (H - 30);
-  const pts = v => v.map((u, i) => `${x(i).toFixed(1)},${y(u).toFixed(1)}`).join(' ');
-  const ticks = [min, (min + max) / 2, max].map(v => `<text x="${pad - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text><line x1="${pad}" x2="${W - 4}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`).join('')
-    + (min < 0 ? `<line x1="${pad}" x2="${W - 4}" y1="${y(0)}" y2="${y(0)}" class="zero"/>` : '');
-  const base = Math.max(min, 0), last = h.length - 1;
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${lines.map(l => l[0]).join(', ')}">${ticks}`
-    + `<polygon points="${pts(vals[0])} ${x(last).toFixed(1)},${y(base).toFixed(1)} ${x(0).toFixed(1)},${y(base).toFixed(1)}" class="fill"/>`
-    + vals.map((v, k) => `<polyline points="${pts(v)}" class="line ${cls[k]}"/>`).join('')
-    + `<text x="${pad}" y="${H - 3}">${shortDate(h[0].day)}</text><text x="${W - 4}" y="${H - 3}" text-anchor="end">${shortDate(h[last].day)}</text></svg>`
+  const all = vals.flat(), low = Math.min(...all), lo = o.min !== undefined ? Math.min(o.min, low) : Math.min(0, low), hi = Math.max(...all, lo + (o.min !== undefined ? 1 : 0.0001));
+  const step = niceStep(Math.max(1e-9, hi - lo), 4), min = o.min !== undefined ? lo : Math.floor(lo / step) * step, max = Math.ceil(hi / step - 1e-9) * step;
+  const d0 = h[0].day, d1 = h[h.length - 1].day, x = i => pad + (d1 > d0 ? (h[i].day - d0) / (d1 - d0) : i / (h.length - 1)) * (W - pad - 14), y = v => H - 24 - (v - min) / (max - min || 1) * (H - 38);
+  const pts = v => v.map((u, i) => `${x(i).toFixed(1)},${y(u).toFixed(1)}`).join(' '), T = [];
+  if (o.min !== undefined) T.push(min);
+  for (let v = Math.ceil(min / step - 1e-9) * step; v <= max + step * 1e-6; v += step) if (!T.length || y(T[0]) - y(v) > 12 || o.min === undefined) T.push(Math.abs(v) < step * 1e-6 ? 0 : v);
+  const ticks = T.map(v => `<text x="${pad - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmt(v)}</text><line x1="${pad}" x2="${W - 14}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="${v === 0 && min < 0 ? 'zero' : 'grid'}"/>`).join('')
+    + `<line x1="${pad}" x2="${pad}" y1="14" y2="${H - 24}" class="axis"/><line x1="${pad}" x2="${W - 14}" y1="${H - 24}" y2="${H - 24}" class="axis"/>`;
+  const last = h.length - 1, n = o.year ? last : Math.min(4, last), marks = [...new Set(Array.from({ length: n + 1 }, (_, k) => Math.round(k * last / n)))], dates = marks.map((i, k) => `<line x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${H - 24}" y2="${H - 20}" class="axis"/><text x="${x(i).toFixed(1)}" y="${H - 7}" text-anchor="${k === marks.length - 1 ? 'end' : k ? 'middle' : 'start'}">${o.year ? (i ? dateOf(h[i].day - 2).getUTCFullYear() : 'auj.') : shortDate(h[i].day)}</text>`).join('');
+  const base = Math.max(min, 0);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${lines.map(l => l[0]).join(', ')}">`
+    + `<polygon points="${pts(vals[0])} ${x(last).toFixed(1)},${y(base).toFixed(1)} ${x(0).toFixed(1)},${y(base).toFixed(1)}" class="fill"/>` + ticks
+    + vals.map((v, k) => `<polyline points="${pts(v)}" class="line ${cls[k]}"/>`).join('') + dates + '</svg>'
     + `<p class="legend">${lines.map(([l], k) => `<span class="k ${cls[k]}"></span> ${l} : <b>${fmt(vals[k][last])}</b>`).join(' ')}</p>`;
 }
 // Institut des statistiques (siège de l'Économie) : séries hebdomadaires
@@ -467,17 +467,10 @@ function priceIndexHtml() {
   return `<h3>Indice des prix</h3><table>${row('Indice du panier', `<b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small>`)}${row('Coût du panier de référence', fmt(basketCost()) + ' par mois')}${row('Indice des salaires', fmt((state.wageIndex || 1) * 100) + ` · salaire N ${fmt(WAGES.N)}`)}</table>`
     + (h.length > 1 ? sparkline(h.map(x => x.v * 100)) : '') + note(`Panier de référence d’un ménage par mois : vivres, bois de chauffe, biens de consommation, savon, aux prix de détail. Chaque janvier, les salaires suivent ${fmt(HOUSEHOLDS.wageIndexShare * 100)} % de la hausse de cet indice sur l’année, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} %, et ne baissent jamais.`);
 }
-// Trésor : salaire réel (salaire ÷ indice des prix) et inflation sur un an
+// Économie › Comptes de la nation : ce que gagne un ouvrier, et ce que cela achète ; la table à gauche, la courbe à droite
 function wagesPricesHtml() {
-  const inf = inflationYear(), inf1 = inflationYear(1), L = state.lastIndexation;
-  const H = (state.cpiHist || []).slice(-25);
-  let html = `<h3>Salaires et prix</h3><table>`
-    + row('Salaire N (indexé)', `${fmt(WAGES.N)} par mois <small>(indice des salaires ${fmt((state.wageIndex || 1) * 100)})</small>`)
-    + row('Indice des prix', fmt(priceIndex() * 100) + ' <small>(100 au départ)</small>')
-    + row('Salaire réel N', `<b>${fmt(realWage('N'))}</b> par mois <small>(salaire ÷ indice des prix, aux prix de 1860)</small>`)
-    + row('Inflation sur un an', inf === null ? '<small>après un an de relevés</small>' : `<b class="${inf > HOUSEHOLDS.inflationAlert ? 'warn' : ''}">${fmtSigned(inf * 100)} %</b>${inf1 !== null ? ` <small>(l’année d’avant : ${fmtSigned(inf1 * 100)} %)</small>` : ''}`)
-    + row('Dernière indexation', L ? `${shortDate(L.day)} : prix ${fmtSigned(L.inflation * 100)} %, salaires ${fmtSigned(L.rise * 100)} %` : 'aucune encore (chaque 1er janvier)')
-    + '</table>';
-  if (H.length > 1) html += `<div class="chart-card"><p class="chart-title"><b>Salaire réel et salaire indexé (N, par mois)</b></p>${seriesChart(H, [['Salaire réel', r => WAGES_BASE.N * (r.w || state.wageIndex || 1) / (r.v || 1)], ['Salaire indexé', r => WAGES_BASE.N * (r.w || state.wageIndex || 1)]])}</div>`;
-  return html + note(`Les salaires ne suivent que ${fmt(HOUSEHOLDS.wageIndexShare * 100)} % de la hausse des prix de l’année, une fois par an, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} %, et ne baissent jamais : une hausse des prix ne relance pas les coûts en boucle, et une baisse (gain de productivité) devient du pouvoir d’achat.`);
+  const inf = inflationYear(), L = state.lastIndexation, H = (state.cpiHist || []).slice(-25), base = START.year, real = r => WAGES_BASE.N * (r.w || state.wageIndex || 1) / (r.v || 1), paid = r => WAGES_BASE.N * (r.w || state.wageIndex || 1), pc = v => `${fmtSigned(v * 100) || '0'} %`;
+  const t = `<table>${row('Salaire payé', `${fmt(WAGES.N)} par mois`)}${row('Salaire réel', `<b>${fmt(realWage('N'))}</b> par mois`)}${row('Indice des prix', fmt(priceIndex() * 100))}${row('Indice des salaires', fmt((state.wageIndex || 1) * 100))}${row('Prix, sur un an', inf === null ? '—' : `<b class="${inf > HOUSEHOLDS.inflationAlert ? 'warn' : ''}">${pc(inf)}</b>`)}${row('Dernière hausse', L ? `${shortDate(L.day)} : prix ${pc(L.inflation)}, salaires ${pc(L.rise)}` : 'le 1er janvier')}</table><p class="sub">${base} = 100. Ouvrier sans qualification.</p>`;
+  const c = H.length > 1 ? `<div class="chart-card"><p class="chart-title"><b>Salaire payé et salaire réel, par mois</b></p>${seriesChart(H, [['Salaire réel', real], ['Salaire payé', paid]], { min: Math.floor(Math.min(...H.map(real), ...H.map(paid))) - 10 })}</div>` : note('La courbe se dessine après deux mois.');
+  return '<h3>Salaires et prix</h3>' + finSplit(t, c) + note(`Les salaires suivent ${fmt(HOUSEHOLDS.wageIndexShare * 100)} % de la hausse des prix de l’année, une fois par an, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} %, et ne baissent jamais.`);
 }

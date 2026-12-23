@@ -300,7 +300,7 @@ function migrateJustice() {
 const roadmapYear = r => r.project === 'tribunal' && state.justice && state.justice.dueYear ? state.justice.dueYear - START.year + 1 : r.year;
 
 // ================= Les deux inspections : la générale (corruption des ministères), et celle du travail (un bureau par district) =================
-// La générale siège à la préfecture. La corruption (state.inspect.graft, de 0 à 0,3) vient avec la taille du pays et la déloyauté d'un ministère ; elle mange
+// La générale siège à la préfecture. La corruption (state.inspect.graft, de 0 à 0,3) vient avec la taille du pays et la méfiance d'un ministre ; elle mange
 // son efficacité. Personne ne la voit tant que l'inspection ne passe pas. La loi sur le travail ne vaut que dans un district
 // qui a son bureau du travail, à hauteur des employeurs qu'il a le temps de visiter (state.inspect.by, par district ; `applied`, la moyenne du pays pondérée par les emplois).
 const inspectState = () => state.inspect || (state.inspect = { graft: {}, known: {}, seen: {}, applied: 0, by: {}, cases: [], nextCase: 0, no: 1, report: null, recovered: 0 });
@@ -409,7 +409,7 @@ const GRAFT_FACTS = {
 };
 function newMinister(id) {
   const P = state.people, old = P.ministers[id]; state.nextId++;
-  P.ministers[id] = makeLeader(true); state.loyalty[id] = 60;
+  P.ministers[id] = makeLeader(true); state.loyalty[id] = LOYALTY.rest; if (state.trustWhy) delete state.trustWhy[id];
   journalOfficiel(id, P.ministers[id].name, 'Nomination du ministre', `${P.ministers[id].name} (compétence ${fmt(P.ministers[id].competence)}/5)`);
   addLog(`Gouvernement : ${P.ministers[id].name} remplace ${old ? old.name : 'le ministre'} au ministère ${duMinistere(id)}.`);
 }
@@ -452,11 +452,11 @@ Object.assign(AFFAIRS, {
       const c = caseOf(a), I = inspectState(); if (!c) return [];
       const end = k => { I.graft[c.id] = (I.graft[c.id] || 0) * k; I.cases.splice(I.cases.indexOf(c), 1); };
       return [
-        { id: 'fire', x: 'a', label: 'Renvoyer les fautifs', when: 'Tout de suite', on: true, text: 'Le plus gros s’arrête. Le ministre perd ses gens, et vous en veut (loyauté −8).', run: () => { end(0.3); changeLoyalty(c.id, -8); return null; } },
-        { id: 'judge', x: 'a', label: 'Les envoyer au tribunal', when: 'Tout de suite', on: false, text: 'Presque tout s’arrête, et cela se voit : le Savoir et le Travail approuvent. Loyauté du ministère −14, et quelques affaires de plus pour les juges.', run: () => { end(0.1); changeLoyalty(c.id, -14); const J = justiceState(); J.pending += 4; J.pendingCrime += 4; seatRel('savoir', 3); seatRel('travail', 2); return null; } },
+        { id: 'fire', x: 'a', label: 'Renvoyer les fautifs', when: 'Tout de suite', on: true, text: 'Le plus gros s’arrête. Le ministre perd ses gens, et vous en veut.', run: () => { end(0.3); changeLoyalty(c.id, -8, 'vous avez renvoyé ses gens'); return null; } },
+        { id: 'judge', x: 'a', label: 'Les envoyer au tribunal', when: 'Tout de suite', on: false, text: 'Presque tout s’arrête, et cela se voit : le Savoir et le Travail approuvent. Le ministre s’en souviendra. Quelques affaires de plus pour les juges.', run: () => { end(0.1); changeLoyalty(c.id, -14, 'ses gens sont passés au tribunal'); const J = justiceState(); J.pending += 4; J.pendingCrime += 4; seatRel('savoir', 3); seatRel('travail', 2); return null; } },
         c.v >= INSPECT.graft.big && { id: 'minister', x: 'a', label: 'Remplacer le ministre', when: 'Tout de suite', on: false, text: 'À ce point, il savait. Un nouveau ministre arrive, avec sa propre compétence, bonne ou mauvaise.', run: () => { end(0.2); newMinister(c.id); return null; } },
-        civil('controle') !== 'public' && { id: 'hush', x: 'a', label: 'Étouffer l’affaire', when: 'Tout de suite', on: false, text: 'Rien ne change, le ministre vous remercie (loyauté +5). Une fois sur trois, cela se sait : le Savoir, le Commerce et le Travail s’en souviendront.',
-          run: () => { end(1); changeLoyalty(c.id, 5); if (makeRng(state.seed * 577 + c.no * 37)() < INSPECT.leak) { for (const s of ['savoir', 'commerce', 'travail']) seatRel(s, -7); addLog(`Justice : on apprend qu’une affaire au ministère ${duMinistere(c.id)} a été étouffée.`); pushEvent('hush:' + c.no, 1, `On sait que l’affaire du ministère ${duMinistere(c.id)} a été étouffée.`, goTo('justice')); } return null; } }];
+        civil('controle') !== 'public' && { id: 'hush', x: 'a', label: 'Étouffer l’affaire', when: 'Tout de suite', on: false, text: 'Rien ne change, le ministre vous remercie. Une fois sur trois, cela se sait : le Savoir, le Commerce et le Travail s’en souviendront.',
+          run: () => { end(1); changeLoyalty(c.id, 5, 'vous avez étouffé une affaire'); if (makeRng(state.seed * 577 + c.no * 37)() < INSPECT.leak) { for (const s of ['savoir', 'commerce', 'travail']) seatRel(s, -7); addLog(`Justice : on apprend qu’une affaire au ministère ${duMinistere(c.id)} a été étouffée.`); pushEvent('hush:' + c.no, 1, `On sait que l’affaire du ministère ${duMinistere(c.id)} a été étouffée.`, goTo('justice')); } return null; } }];
     },
   },
   inspection: {

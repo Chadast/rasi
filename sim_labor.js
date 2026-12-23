@@ -124,7 +124,7 @@ function ensureLeaders() {
 function personalities() {
   const P = state.people || { ministers: {}, directors: {} }, list = [];
   if (P.governor) list.push({ group: 'Gouvernement', role: 'Gouverneur de Rasi', L: P.governor, ref: { ministry: 'governor' } });
-  for (const b of BUREAUS) if (b.group === 'Ministères' && P.ministers[b.id] && ministryShown(b.id)) list.push({ group: 'Gouvernement', role: `Ministre ${duMinistere(b.id)}`, L: P.ministers[b.id], ref: { ministry: b.id } });
+  for (const b of BUREAUS) if (b.group === 'Ministères' && ministerOf(b.id) && ministryShown(b.id)) list.push({ group: 'Gouvernement', role: `Ministre ${duMinistere(b.id)}`, L: P.ministers[b.id], ref: { ministry: b.id } });
   for (const d of state.districts || []) list.push({ group: 'Chefs de district', role: `Chef du ${d.name.replace(/^District/, 'district')}`, L: d.chief, ref: { district: d.id } });
   for (const m in DIRECTIONS) for (const d of DIRECTIONS[m]) if (P.directors[m + ':' + d.id]) list.push({ group: 'Directeurs', role: `${d.name} (${bureauName(m)})`, L: P.directors[m + ':' + d.id] });
   for (const t in state.enterprises) if (state.enterprises[t].leader) list.push({ group: 'Entreprises publiques', role: ENTERPRISES[t].name, L: state.enterprises[t].leader, ref: { enterprise: t } });

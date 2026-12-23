@@ -483,9 +483,12 @@ function affairsWeek() {
     for (const x of xs) live.set(x.key || kind, { ...x, key: x.key || kind, kind });
   }
   for (const k in A.quiet) if (A.quiet[k] <= state.day) delete A.quiet[k];
+  // Un ministre méfiant prévient tard : une dépêche urgente attend, sauf celles qui arrêtent la partie
+  A.seen = A.seen || {}; for (const k in A.seen) if (!live.has(k)) delete A.seen[k]; for (const k of live.keys()) A.seen[k] = A.seen[k] ?? state.day;
+  const late = x => { const K = AFFAIRS[x.kind], m = affMinistry(x), t = loyaltyOf(m); if (K.sort(x) !== 'urgent' || x.key.includes(':') || (K.stop && K.stop(x)) || !BUREAUS.some(b => b.id === m && b.group === 'Ministères')) return false; return state.day - A.seen[x.key] < (t >= LOYALTY.high ? 0 : t < LOYALTY.low ? LOYALTY.late.low : LOYALTY.late.mid); };
   A.open = A.open.filter(a => AFFAIRS[a.kind] && (live.has(a.key) || (a.miss = (a.miss || 0) + 1) < 2)); // deux semaines sans la situation : la pièce n'a plus d'objet
   for (const a of A.open) { const x = live.get(a.key); if (x) { a.miss = 0; a.v = x.v; a.d = x.d; a.prio = x.prio; } }
-  const fresh = [...live.values()].filter(x => !A.quiet[x.key] && !A.open.some(a => a.key === x.key)).sort((a, b) => b.prio - a.prio);
+  const fresh = [...live.values()].filter(x => !A.quiet[x.key] && !A.open.some(a => a.key === x.key) && !late(x)).sort((a, b) => b.prio - a.prio);
   const open = x => {
     const K = AFFAIRS[x.kind], sort = K.sort(x);
     A.open.push({ ...x, day: state.day, pick: [affPick('open:' + x.kind, K.open.length), affPick('bye:' + sort, AFF_BYE[sort].length), affPick('trend', 3)] });
@@ -532,6 +535,7 @@ function affDecide(key, what, ids = []) {
     affMemo = null;
     if (!done.length) return errs.length ? errs : ['Aucun choix n’est retenu.'];
   }
+  { const m = affMinistry(a); if (B.sort === 'urgent' || pros) changeLoyalty(m, what === 'order' ? LOYALTY.follow : what === 'later' ? -LOYALTY.postpone / 2 : -LOYALTY.filed, what === 'order' ? 'vous avez suivi une de ses notes' : what === 'later' ? 'une de ses notes attend' : 'vous avez classé une de ses notes'); }
   A.open = A.open.filter(x => x !== a);
   A.last[a.key] = { v: a.v, day: a.day };
   A.quiet[a.key] = state.day + (what === 'later' ? AFF.quietLater : pros ? AFF.quietPros : what === 'order' ? AFF.quietOrder : AFF.quietFiled);

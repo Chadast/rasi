@@ -326,7 +326,7 @@ const INSPECT = {
   visits: 4,                    // inspection générale : ministères visités par mois, équipe complète
   labour: { visits: 8, year: 1, merchant: 0.5 }, // inspection du travail, par bureau de district : visites par mois ; visites par an qu'il faut à un employeur (une demie à un commerçant)
   revisit: 120, deter: 0.5, fresh: 365, // jours entre deux visites d'un ministère ; visité dans l'année, il triche moitié moins
-  graft: { from: 1500, per1000: 0.02, sizeMax: 0.12, max: 0.3, step: 0.01, loyal: 70, case: 0.04, big: 0.12 }, // corruption : elle vient avec la taille du pays et la déloyauté
+  graft: { from: 1500, per1000: 0.02, sizeMax: 0.12, max: 0.3, step: 0.01, loyal: 55, case: 0.04, big: 0.12 }, // corruption : elle vient avec la taille du pays et la méfiance du ministre
   caseEvery: 45, leak: 0.35,
   recruit: { proches: 0, diplome: -0.02, concours: -0.04 }, pay: { marche: 0, haute: -0.04, basse: 0.06 }, open: -0.03,
   payCost: { marche: 1, haute: 1.15, basse: 0.85 }, examCost: 0.05, examGain: 0.03,
@@ -772,7 +772,7 @@ const MINISTRY_OPEX = {
 const ADMIN_CONSUMPTION = { share: 0.20, goods: { consumerGoods: 0.7, sawnWood: 0.3 } };
 const BUDGET = {
   maxShare: 1.5,              // curseur : de 0 à 150 % du besoin
-  underfundedBelow: 0.8,      // sous ce seuil, la loyauté du ministère baisse chaque semaine
+  underfundedBelow: 0.8,      // sous ce seuil, la confiance du ministre baisse chaque semaine
   loyaltyLossPerWeek: 0.5,
   resumeMonths: 1,            // les chantiers suspendus reprennent quand la trésorerie couvre un mois de dépenses récurrentes (réserve gardée)…
   resumeNeedMonths: 1,        // … et, au-delà de cette réserve, un mois des dépenses du chantier (le plus ancien d'abord)
@@ -829,6 +829,8 @@ const POOL = {
   longSpread: 0.005,      // une levée de plus de 5 ans : un demi-point de plus
   idleShare: 0.4,         // part de l'argent qui dort qu'une entreprise ou une société place dans une levée
   keep: 40,
+  dividend: 0.5,          // part du bénéfice après impôt versée aux épargnants
+  equity: 0.1,            // fonds propres à garder, en part des dépôts : en dessous, pas de dividende
   intl: { rate: 0.055, relMin: 45, gdpShare: 0.06 }, // levée internationale : taux, relation minimale, ce que le plus gros prêteur met au plus (part du PIB)
 };
 
@@ -837,7 +839,14 @@ const POOL = {
 const AUDIT = { tolerance: 1, months: 24 };
 
 // ---------- Loyauté des ministères et mécontentement ----------
-const LOYALTY = { start: 70, refuse: 10, postpone: 2, warnBelow: 30 };
+// La confiance de chaque ministre envers le Gouverneur (23 décembre 2026, à la place de la loyauté), de 0 à 100. Elle revient doucement vers 50.
+// Le joueur ne lit pas de points, mais un avis et sa raison.
+const LOYALTY = { start: 55, commander: 70, refuse: 8, postpone: 2, warnBelow: 30, rest: 50, drift: 0.2,
+  follow: 3, filed: 3, full: 6, goal: 3, goalMax: 9, pause: 4, cut: 8, back: 4, // note suivie, note classée, budget accordé en entier, objectif atteint, chantiers en pause, budget baissé, budget remonté
+  high: 65, low: 35, late: { mid: 7, low: 21 },  // une dépêche urgente : tout de suite, une semaine ou trois semaines après, selon la confiance
+  pad: 0.25, padBelow: 40,                       // sous 40, il gonfle ses demandes, jusqu'à 25 %
+  thinks: 20, quits: 5, vacantDays: 30, vacant: 0.85, talk: 12, talkDays: 365 };
+const TRUST_WORDS = [[70, 'entière'], [55, 'bonne'], [40, 'correcte'], [25, 'fragile'], [0, 'presque perdue']];
 const DOSSIER = { postponeWeeks: 4, cooldownAcceptWeeks: 8, cooldownRefuseWeeks: 12 };
 
 // role : ce que fait le bureau, affiché en tête de son volet
@@ -878,7 +887,7 @@ const SESSION = {
   spare: 0.05,            // réserve pour imprévus, part des recettes et de la dotation
   growth: 0.03,           // un ministère demande un peu plus que son besoin d'aujourd'hui
   slack: 0.1,             // un ministère servi en entier peut dépasser son montant de 10 %
-  hurt: 0.2,              // une coupe de plus de 20 % coûte de la loyauté
+  hurt: 0.2,              // une coupe de plus de 20 % coûte de la confiance
   worksMargin: 0.05,      // les chantiers votés, plus 5 %
   labourShare: 0.35,      // part des salaires dans le coût d'un chantier : le corps des ouvriers ne se compte pas deux fois
   levyYear: 2,            // l'emprunt de l'année : au plus deux fois ce qu'une levée peut réunir aujourd'hui
@@ -886,6 +895,23 @@ const SESSION = {
   council: { avis: 1865, vote: 1872 },
   seats: { terre: { m: ['agriculture'], what: 'les champs' }, atelier: { m: ['industry'], what: 'les ateliers' }, commerce: { m: ['commerce', 'transport'], what: 'le port et les marchés' }, capital: {}, travail: {},
     savoir: { m: ['school', 'health', 'justice'], what: 'l’école, la santé et la justice' }, foi: { m: ['interior'], what: 'l’accueil des arrivants' }, districts: {}, armee: { m: ['defense'], what: 'les garnisons' } },
+};
+// Les budgets votés en octobre à côté des ministères (23 décembre 2026) : chacun a son défenseur. Le montant voté est un plafond : le joueur le baisse et le remonte
+// librement jusqu'au voté ; au-dessus, une rallonge dit d'où vient l'argent.
+const BUDGET_LINES = {
+  works: { name: 'Chantiers publics', ministry: 'works', who: 'Travaux publics', what: 'ce que coûtent les chantiers de tous les ministères' },
+  entOpex: { name: 'Entreprises publiques : exploitation', ministry: 'holdings', who: 'Veille économique', what: 'les subventions aux entreprises en perte' },
+  entCapex: { name: 'Entreprises publiques : agrandissements', ministry: 'holdings', who: 'Veille économique', what: 'ce que le Trésor apporte quand leur caisse ne suffit pas' },
+  research: { name: 'Recherche', ministry: 'research', who: 'Recherche', what: 'les salaires des équipes et les biens des essais' },
+  reserve: { name: 'Réserve stratégique', ministry: 'commerce', who: 'Agence de la réserve', what: 'les stocks achetés, produit par produit' },
+};
+const BUDGET_RULES = {
+  lossMonths: 6,          // exploitation : six mois des pertes d'aujourd'hui
+  round: 500,
+  reserveWeeks: { food: 8, tools: 6 }, reserveDefault: 4, // ce que l'agence vise pour un produit nouveau, en semaines de consommation
+  pauseDays: 30,          // ralentir un ministère : ses chantiers s'arrêtent un mois
+  noteMonths: 9, backMonths: 18, // les Finances proposent de baisser sous 9 mois d'autonomie, de remonter au-dessus de 18
+  cut: 0.3,               // la baisse qu'elles proposent, sur ce qui reste à dépenser
 };
 const ANNUAL_PLAN = {
   month: 9,             // octobre (0 = janvier) : trois mois pour commander les matériaux, recruter le corps, mener une mission
@@ -932,11 +958,12 @@ const directionEntry = (m, d) => [d.name, [[d.name, ['@fn:dirSites:' + m + ':' +
   '@fn:dirProjects:' + m + ':' + d.id, '@fn:dirResearch:' + m + ':' + d.id]]]];
 const MINISTRIES = {
   finance: [
-    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@fn:treasuryDefault', 'Synthèse', '@totals', '@fn:priceIndexLine']]]],
-    ['Trésor', [['Trésorerie', ['Projection sur 5 ans', 'Flux de trésorerie (4 semaines)']], ['Salaires et prix', ['Salaires et prix']]]],
-    ['Or et balance des paiements', [['Balance des paiements', ['Balance des paiements']], ['Audit de la monnaie', ['Audit de la monnaie']]]],
-    ['Budget', [['Recettes', ['Recettes']], ['Dépenses', ['Dépenses']], ['Fonctionnement', ['@opex']], ['Plafonds annuels', ['@fn:annualCaps']]]],
-    ['Dette', [['Épargne et levées', ['Épargne commune', 'Dette']], ['Pénalités commerciales', ['Pénalités commerciales']]]],
+    ['Secrétariat général', [['Résumé', ['@fn:finRecs', '@dossiers', '@fn:treasuryDefault', '@fn:finSummary']]]],
+    ['Trésor', [['Trésorerie', ['@fn:finTreasury']]]],
+    ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
+    ['Budget', [['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
+    ['Dette', [['Dette', ['@fn:finDebt']]]],
+    ['Épargne publique', [['Bilan', ['@fn:poolBilan']], ['Compte de résultat', ['@fn:poolResult']], ['Actifs', ['@fn:poolAssets']], ['Engagements', ['@fn:poolDebts']]]],
     ['Fiscalité et douanes', [['Taux et droits', ['Taux et droits', '@fn:customs']]]],
   ],
   economy: [
@@ -944,7 +971,7 @@ const MINISTRIES = {
     ['Programmes', [['Agences', ['@fn:programmes']], ['Office du logement', ['@fn:housingOffice']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview', '@fn:empSkills']], ['Par employeur et par secteur', ['@fn:empEmployers', '@fn:empSectors']]]],
     ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Demande de la construction', ['@fn:constructionDemand']], ['Structure des coûts', ['@fn:costStructure']], ['Chaîne de prix', ['@fn:priceChain']]]],
-    ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier, alimentation et indice des prix', ['Panier (par mois)', 'Alimentation', 'finance:Indice des prix']]]],
+    ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Salaires et prix', ['@fn:wagesPrices']], ['Panier, alimentation et indice des prix', ['Panier (par mois)', 'Alimentation', 'finance:Indice des prix']]]],
     ['Séries', [['Séries', ['@fn:series']]]],
     ['Secteur privé', [['Secteur privé', ['@fn:privateHealth', '@fn:privateSignals']]]],
   ],
@@ -953,7 +980,7 @@ const MINISTRIES = {
     ['Importations', [['Commande spéciale', ['Commande spéciale']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Stocks de l’État', [['Société nationale', [DISTRIBUTION.name]], ['Réserve stratégique', ['@fn:reserve']]]],
     ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Bourse', ['@fn:bourse']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
-    ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']]]],
+    ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']]]],
   ],
   transport: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],

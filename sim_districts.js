@@ -424,8 +424,9 @@ function districtGrantDue(d, v) {
   state.grantsDue = state.grantsDue || {};
   state.grantsDue[d.id] = (state.grantsDue[d.id] || 0) + v;
 }
-const districtGrantsTotal = () => Object.values(state.grantsDue || {}).reduce((t, v) => t + v, 0);
+const districtGrantsTotal = () => ministryPaused('interior') ? 0 : Object.values(state.grantsDue || {}).reduce((t, v) => t + v, 0);
 function districtsPayGrants() {
+  if (ministryPaused('interior')) return; // l'Intérieur en pause : les dotations attendent le mois suivant
   for (const id in state.grantsDue || {}) {
     const d = districtById(Number(id)), v = state.grantsDue[id];
     if (d && v > 0) { ensureDistrictFinance(d); d.cash += v; districtBook(d, 'grants', v); }
@@ -470,7 +471,7 @@ function districtPayLoans(d) {
   if (!(due > 0)) return;
   const paid = Math.min(Math.max(0, d.cash), due), before = d.arrears || 0;
   d.cash -= paid;
-  state.debt.reserve += paid; creditSavers(Math.min(paid, gain)); // capital et intérêts reviennent à l'épargne commune ; les intérêts enrichissent les épargnants
+  state.debt.reserve += paid; poolEarn('districts', Math.min(paid, gain)); // capital et intérêts reviennent à l'épargne ; les intérêts font son résultat
   districtBook(d, 'loanPaid', paid);
   d.arrears = due - paid < 0.5 ? 0 : due - paid;
   if (d.arrears > 0 && !(before > 0)) addLog(`${d.name} : la caisse ne couvre pas la mensualité (${fmt(d.arrears)} impayés) ; plus de nouveau chantier tant que l’arriéré dure.`);

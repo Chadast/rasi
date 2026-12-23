@@ -134,24 +134,27 @@ function weeklyAccounts(F = state.lastWk || {}, actual = false) {
   const penalties = actual ? F.penalties || 0 : (state.lastPenalties || 0) / WEEKS_PER_MONTH;
   const loanPaid = actual ? F.loanPaid || 0 : loanDueMonth() / WEEKS_PER_MONTH;
   const guarantee = F.guaranteeSeized || 0; // part de la douane saisie par un prêteur
-  const own = tax + customs + quay + exportDuty + dividends + cartage + stateSales + corporateTax - guarantee;
+  const dividendTax = F.dividendTax && actual ? F.dividendTax : 0; // impôt sur le dividende de l'épargne, une fois par an
+  const own = dividendTax + tax + customs + quay + exportDuty + dividends + cartage + stateSales + corporateTax - guarantee;
   const customsLost = F.customsLost || 0; // lot R13a : droits non perçus faute d'agents des Douanes (information : hors des recettes)
-  return { tax, customs, customsLost, quay, exportDuty, dividends, cartage, stateSales, corporateTax, guarantee, own, endowment, opex, works, interest, penalties, loanPaid,
+  return { tax, customs, customsLost, quay, exportDuty, dividends, cartage, stateSales, corporateTax, dividendTax, guarantee, own, endowment, opex, works, interest, penalties, loanPaid,
            net: own + endowment - opex - works - interest - penalties - loanPaid };
 }
 
 // Solde courant (par mois) : recettes moins dépenses de fonctionnement (OPEX et intérêts)
 const currentBalance = () => { const a = weeklyAccounts(); return (a.own + a.endowment - a.opex - a.interest - a.penalties - a.loanPaid) * WEEKS_PER_MONTH; };
 // Dépenses en capital des quatre dernières semaines, par mois : chantiers, achats de matériaux, importations, missions et dossiers, capital et avances
+// Les avances de trésorerie reviennent en quelques semaines : seul leur solde compte (un relevé d'avant le 23 décembre 2026 se corrige par la caisse)
+const capexOf = r => r.adv !== undefined ? r.capex : Math.min(r.capex, Math.max(0, (r.own || 0) + (r.endow || 0) - (r.recurring || 0) - (r.net || 0)));
 function capexMonth() {
   const h = state.history.slice(-4).filter(r => r.capex !== undefined);
-  return h.length ? h.reduce((t, r) => t + r.capex, 0) / h.length * WEEKS_PER_MONTH : 0;
+  return h.length ? h.reduce((t, r) => t + capexOf(r), 0) / h.length * WEEKS_PER_MONTH : 0;
 }
 // Besoin de financement total (par mois) : le solde courant moins les dépenses en capital
 const financingNeed = () => currentBalance() - capexMonth();
-// Autonomie de trésorerie (mois) : trésorerie ÷ besoin de financement mensuel ; illimitée si le budget dégage un excédent
-const autonomyMonths = () => { const need = financingNeed(); return need >= 0 ? Infinity : Math.max(0, state.treasury) / -need; };
-const autonomyText = m => m === Infinity ? 'excédent' : m >= 120 ? '> 10 ans' : `${fmt(m)} mois`;
+// Autonomie (mois) : jusqu'au jour où la projection sur cinq ans vide la caisse ; une seule définition pour tout le jeu
+const autonomyMonths = () => { const P = budgetProjection(); return P.dry === null ? Infinity : Math.max(0, P.dry - state.day) / 30.44; };
+const autonomyText = m => m === Infinity ? 'plus de 5 ans' : m < 24 ? `${fmtP(m)} mois` : `${fmtP(m / 12)} ans`;
 const monthlyBalance = financingNeed;
 // Flux de trésorerie réel des quatre dernières semaines (emprunts compris), et ce qui a été emprunté
 function cashFlow4w() {
@@ -269,7 +272,7 @@ function worksCapState() {
 // Le plafond de l'année selon le mode. Modes relatifs : fixés pour l'année sur l'année close (dépenses publiques ou PIB) ;
 // la première année, faute d'année close, ils suivent les 12 derniers mois (annualisés), et la valeur absolue avant 4 semaines
 function worksCapAmount() {
-  const V = voteNow(); if (V) return V.works; // le montant voté pour les chantiers (session budgétaire)
+  const v = votedLimit('works'); if (v !== null) return v; // le montant voté pour les chantiers, ou moins si le Gouverneur a freiné (sim_session.js)
   const c = worksCapCfg(), b = worksCapState().base;
   if (c.mode === 'absolute') return c.absolute;
   if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
@@ -277,7 +280,7 @@ function worksCapAmount() {
   return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
 }
 const worksCapLeft = () => { const W = worksCapState(); return (W.cap || worksCapAmount()) - W.spent; };
-const noteWorksSpend = v => { if (v > 0) worksCapState().spent += v; };
+const noteWorksSpend = (v, m) => { if (v > 0) { worksCapState().spent += v; if (m) noteMinistry(m, 'capex', v); } };
 // Chaque semaine, avant la file : changement d'exercice (bilan gardé, compteur remis à zéro), puis plafond atteint
 // (chantiers publics en cours suspendus) ou place sous le plafond (chantiers suspendus au plafond repris, le plus ancien d'abord)
 function worksCapWeek() {
@@ -315,13 +318,14 @@ function annualCapState(key) {
   return C[key];
 }
 function annualCapAmount(key) {
+  const v = votedLimit(key); if (v !== null) return v;
   const c = annualCapCfg(key), b = annualCapState(key).base;
   if (c.mode === 'absolute') return c.absolute;
   if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
   if (state.history.filter(r => r.gdp !== undefined).length < WORKS_CAP.minStatWeeks) return c.absolute;
   return c.mode === 'publicShare' ? c.publicShare * publicSpendingYear() : c.gdpShare * gdpYear();
 }
-const annualCapLeft = key => { const S = annualCapState(key); return (S.cap || annualCapAmount(key)) - S.spent; };
+const annualCapLeft = key => { if (ministryPaused(BUDGET_LINES[key].ministry)) return 0; const S = annualCapState(key); return (S.cap || annualCapAmount(key)) - S.spent; };
 const noteAnnualCapSpend = (key, v) => { if (v > 0) annualCapState(key).spent += v; };
 // Chaque semaine : changement d'exercice (bilan gardé, compteur remis à zéro), plafond de l'année
 function annualCapsWeek() {
@@ -349,6 +353,7 @@ function entCapState() {
 }
 // Le plafond de l'année selon le mode (mêmes règles que les Travaux publics : modes relatifs fixés sur l'année close)
 function entCapAmount() {
+  const v = votedLimit('entOpex'); if (v !== null) return v;
   const c = entCapCfg(), b = entCapState().base;
   if (c.mode === 'absolute') return c.absolute;
   if (b) return c.mode === 'publicShare' ? c.publicShare * b.publicSpending : c.gdpShare * b.gdp;
@@ -359,13 +364,13 @@ const entCapLeft = () => { const E = entCapState(); return (E.cap || entCapAmoun
 // Deux robinets (8 décembre 2026, décision de l'auteur) : le premier (ci-dessus) pour l'exploitation (subventions de perte, avances de paie),
 // le second pour les apports aux agrandissements (capex), avec son propre plafond annuel ; un agrandissement ne vide plus le robinet de l'exploitation.
 // Chaque entreprise peut être débranchée de l'un ou de l'autre (entLinked).
-const entCapexCfgAmount = () => state.entCapexCap ?? ENT_CAP.capexAbsolute;
+const entCapexCfgAmount = () => votedLimit('entCapex') ?? state.entCapexCap ?? ENT_CAP.capexAbsolute;
 function entCapexState() {
   const y = gameDate().getUTCFullYear();
   if (!state.entCapex || state.entCapex.year !== y) state.entCapex = { year: y, spent: 0, by: {} };
   return state.entCapex;
 }
-const entCapexLeft = () => entCapexCfgAmount() - entCapexState().spent;
+const entCapexLeft = () => ministryPaused('holdings') ? 0 : entCapexCfgAmount() - entCapexState().spent;
 const entLinked = (t, kind) => !(state.entLinks && state.entLinks[t] && state.entLinks[t][kind] === false);
 function toggleEntLink(t, kind) {
   const L = state.entLinks = state.entLinks || {}, x = L[t] = L[t] || {};
@@ -386,7 +391,7 @@ function entCapWeek() {
   let E = entCapState();
   if (E.year !== y) {
     state.entCapHist = [...(state.entCapHist || []), { year: E.year, spent: E.spent, cap: E.cap, mode: entCapCfg().mode, by: E.by, cuts: E.cuts || 0 }].slice(-40);
-    addLog(`Exercice ${E.year} du robinet des entreprises publiques clos : ${fmt(E.spent)} versés par le Trésor pour un plafond de ${fmt(E.cap)}.`);
+    addLog(`Exercice ${E.year} du budget d’exploitation des entreprises publiques clos : ${fmt(E.spent)} versés par le Trésor pour un plafond de ${fmt(E.cap)}.`);
     E = state.entCap = { year: y, spent: 0, cap: 0, by: {}, cuts: 0, base: worksCapBase(y) };
   }
   E.cap = entCapAmount();
@@ -506,50 +511,59 @@ function gdpFiscal() {
 // Dette publique : obligations, crédit de trésorerie, prêts étrangers, arriérés et pénalités dues
 const publicDebt = () => state.debt.bonds.reduce((t, b) => t + b.principal, 0) + activeLoans().reduce((t, l) => t + l.principal + l.arrears, 0)
   + (state.arrears || 0) + (state.penaltiesDue || 0);
-// Projection du budget sur cinq ans, si rien ne change : recettes propres et fonctionnement au rythme actuel,
-// dotation de la commission (120 000, puis 20 % du PIB de l'année d'avant, plafonnée), investissements engagés (reste à payer des
-// chantiers publics en cours, réparti jusqu'à leur ETA), échéances de la dette. Renvoie les années et la première en difficulté.
+// ---------- Projection du budget sur cinq ans (refaite le 23 décembre 2026) ----------
+// Chaque ligne suit sa cause. Les tendances (habitants, PIB, importations, exportations) se lisent sur les deux dernières années, et s'essoufflent d'année en année.
+// Impôts et dividendes suivent le PIB ; la douane et le quai, les importations ; le droit de sortie, les exportations. Le fonctionnement suit les habitants, les salaires
+// et les bureaux en chantier. Les investissements suivent le budget voté, puis leur part habituelle du PIB. La dotation suit sa règle sur le PIB prévu. Emprunts : seulement ceux qui sont votés.
+const PROJ = { damp: 0.75, popOpex: 0.5, min: -0.15, max: 0.2 };
+function growthOf(f) {
+  const H = state.history.filter(r => r.gdp !== undefined), Y = WEEKS_PER_YEAR, sum = xs => xs.reduce((t, r) => t + (f(r) || 0), 0);
+  if (H.length < 26) return 0;
+  const n = H.length >= 2 * Y ? Y : Math.floor(H.length / 2), a = sum(H.slice(-2 * n, -n)), b = sum(H.slice(-n));
+  return a > 0 && b > 0 ? clamp(Math.pow(b / a, Y / n) - 1, PROJ.min, PROJ.max) : 0;
+}
+let projMemo = null;
 function budgetProjection(years = 5) {
-  const a = weeklyAccounts();
-  const own = a.own * WEEKS_PER_YEAR, opex = (a.opex + a.interest) * WEEKS_PER_YEAR;
-  const idleStaff = Math.max(0, a.works - (state.weekWages || 0)) * WEEKS_PER_YEAR; // personnel de chantier en attente : en capital
-  const y0 = gameDate().getUTCFullYear();
-  const startDay = state.day;
+  const stamp = [state.day, Math.round(state.treasury), state.projects.length, state.debt.bonds.length, state.seed].join('|');
+  if (projMemo && projMemo.stamp === stamp && years === 5) return projMemo.out;
+  const a = weeklyAccounts(), Y = WEEKS_PER_YEAR, y0 = gameDate().getUTCFullYear(), V = voteNow(), gdp0 = gdpYear();
+  const T = { pop: growthOf(r => r.pop), gdp: growthOf(r => r.gdp), imports: growthOf(r => r.goldOut), exports: growthOf(r => r.goldIn) };
   const yearEnd = y => Math.round((Date.UTC(y + 1, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000);
-  const rows = [];
-  for (let i = 0; i < years; i++) rows.push({ year: y0 + i, own: 0, endowment: 0, opex: 0, invest: 0, debt: 0, from: i ? yearEnd(y0 + i - 1) : startDay, to: yearEnd(y0 + i) });
+  const base = { activity: (a.tax + a.corporateTax + a.dividends + a.stateSales + a.cartage) * Y, imports: (a.customs - a.guarantee + a.quay) * Y, exports: a.exportDuty * Y, opex: (a.opex + a.penalties) * Y };
+  const wage = clamp((inflationYear() || 0) * HOUSEHOLDS.wageIndexShare, 0, HOUSEHOLDS.wageIndexCap), H = state.history.slice(-Y).filter(r => r.capex !== undefined);
+  const capexShare = H.length && gdp0 > 0 ? clamp(H.reduce((t, r) => t + capexOf(r), 0) / H.length * Y / gdp0, 0, 0.6) : 0;
+  // Les bureaux et les écoles en chantier : leur personnel s'ajoute à leur ouverture, au rythme de la file des Travaux publics
+  const queue = worksOrder(), slots = Math.max(1, worksSlots().n);
+  const openings = state.projects.filter(p => !p.private && !p.district && ['active', 'queued', 'planned'].includes(p.status) && ((PROJECTS[p.type] || {}).effect || {}).office && OFFICE_TYPES[PROJECTS[p.type].effect.office]).map(p => ({ day: p.eta || state.day + 120 * Math.ceil((queue.indexOf(p) + 1 || queue.length + 1) / slots), v: (OFFICE_TYPES[PROJECTS[p.type].effect.office].opexMonth || 0) * 12 }));
+  // Ce qui reste à payer des chantiers publics ouverts ou en file
+  const committed = state.projects.filter(p => !p.private && !p.entType && !p.district && !p.agency && ['active', 'queued'].includes(p.status) && p.type !== 'segment').reduce((t, p) => t + Math.max(0, projectPlan(p).total - (p.type === 'road' ? p.segments.map(projectById).filter(Boolean).reduce((s, x) => s + (x.spent || 0), 0) : p.spent || 0)), 0);
+  const rows = []; let k = { gdp: 1, imports: 1, exports: 1, pop: 1, wage: 1 }, gdpBefore = gdp0, open = committed;
+  for (let i = 0; i < years; i++) {
+    const y = y0 + i, from = i ? yearEnd(y - 1) : state.day, to = yearEnd(y), share = (to - from) / 365.25, d = Math.pow(PROJ.damp, i);
+    if (i) for (const f of ['gdp', 'imports', 'exports', 'pop']) k[f] *= 1 + T[f] * d;
+    if (i) k.wage *= 1 + wage * d;
+    const r = { year: y, from, to, debt: 0, borrow: 0 };
+    r.own = (base.activity * k.gdp + base.imports * k.imports + base.exports * k.exports) * share;
+    r.endowment = (i ? endowmentBaseFor(y, gdpBefore) * fxM('endowment') * tutorFactor(y) : currentEndowment()) * share;
+    r.opex = base.opex * (1 + (k.pop - 1) * PROJ.popOpex) * k.wage * share + openings.reduce((t, o) => t + o.v * Math.max(0, to - Math.max(from, o.day)) / 365.25, 0);
+    const P = planOf(y), next = i && P && P.vote ? P.vote : null, usual = capexShare * gdp0 * k.gdp * share;
+    if (!i) r.invest = V ? budgetKeys().reduce((t, x) => t + Math.max(0, Math.min(budgetLeft(x), x === 'works' ? Infinity : usual)), 0) : Math.min(open, Math.max(0, worksCapLeft()), Math.max(usual, open * share));
+    else r.invest = next ? next.works + Object.values(next.lines || {}).reduce((t, l) => t + l.given, 0) : usual;
+    open = Math.max(0, open - r.invest);
+    if (!i && V) r.borrow = Math.max(0, (V.borrow || 0) - (V.levied || 0)); else if (next) r.borrow = next.borrow || 0;
+    for (const l of activeLoans()) r.debt += l.monthly * Math.max(0, Math.min(to, state.day + l.monthsLeft * 30.44) - from) / 30.44;
+    for (const b of state.debt.bonds) { r.debt += b.principal * b.rate * Math.max(0, Math.min(to, b.maturityDay) - from) / 365.25; if (b.maturityDay > from && b.maturityDay <= to) r.debt += b.principal; }
+    gdpBefore = gdp0 * k.gdp; rows.push(r);
+  }
+  let cash = state.treasury, dry = cash <= 0 ? state.day : null;
   for (const r of rows) {
-    const share = (r.to - r.from) / 365.25;          // la première année n'est comptée que pour ce qui reste
-    r.own = own * share;
-    r.endowment = endowmentForecast(r.year) * share;
-    r.opex = opex * share;
-    r.invest += idleStaff * share;
-    // Prêts étrangers : mensualités tant qu'il en reste
-    for (const l of activeLoans()) {
-      const endDay = state.day + l.monthsLeft * 30.44;
-      r.debt += l.monthly * Math.max(0, Math.min(r.to, endDay) - r.from) / 30.44;
-    }
-    // Obligations et crédit de trésorerie arrivant à échéance
-    for (const b of state.debt.bonds) if (b.maturityDay > r.from && b.maturityDay <= r.to) r.debt += b.principal;
+    r.balance = r.own + r.endowment + r.borrow - r.opex - r.invest - r.debt;
+    if (dry === null && cash + r.balance < 0) dry = Math.round(r.from + (r.to - r.from) * cash / -r.balance);
+    r.cash = cash += r.balance;
   }
-  // Investissements engagés : reste à payer des chantiers publics, réparti jusqu'à leur ETA
-  for (const p of state.projects) {
-    if (p.private || p.entType || p.district || !['active', 'queued'].includes(p.status) || p.type === 'segment') continue;
-    let left;
-    if (p.type === 'road') left = projectPlan(p).total - p.segments.map(projectById).filter(Boolean).reduce((t, x) => t + (x.spent || 0), 0);
-    else left = projectPlan(p).total - (p.spent || 0);
-    if (!(left > 0)) continue;
-    const end = Math.max(startDay + 7, p.eta || startDay + projectPlan(p).minWeeks * 7);
-    for (const r of rows) r.invest += left * Math.max(0, Math.min(r.to, end) - Math.max(r.from, startDay)) / (end - startDay);
-  }
-  let cash = state.treasury, trouble = null;
-  for (const r of rows) {
-    r.balance = r.own + r.endowment - r.opex - r.invest - r.debt;
-    cash += r.balance;
-    r.cash = cash;
-    if (trouble === null && cash < 0) trouble = r.year;
-  }
-  return { rows, trouble };
+  const out = { rows, dry, trouble: dry === null ? null : dateOf(dry).getUTCFullYear(), trends: T };
+  if (years === 5) projMemo = { stamp, out };
+  return out;
 }
 // Dépenses publiques des 52 dernières semaines (fonctionnement, chantiers, achats, importations, intérêts…), annualisées avant un an
 const publicSpendingYear = () => gdpSum(WEEKS_PER_YEAR, 'expenses');
@@ -651,7 +665,7 @@ function recordStats() {
   state.history.push({
     day: state.day, treasury: state.treasury, net: a.net, imports: a.imports, exports: a.exports, wages: a.works, expenses: a.expenses, recurring: a.recurring,
     debt: state.debt.bonds.reduce((s, b) => s + b.principal, 0), reserve: state.debt.reserve,
-    capex: (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0) + (a.districtGrants || 0), borrowed: a.borrowed || 0,
+    capex: (a.works || 0) + (a.imports || 0) + (a.other || 0) + (a.stateBuys || 0) + (a.capital || 0) + (a.advances || 0) - (a.advanceRepaid || 0) + (a.districtGrants || 0), adv: (a.advances || 0) - (a.advanceRepaid || 0), borrowed: a.borrowed || 0,
     customs: a.customs, own: a.own, endow: a.endowment, dgrants: a.districtGrants || 0, unemployment: unemploymentRate(), ...unemploymentParts(), precarious: state.hh && state.hh.housing ? state.hh.housing.total : 0, food: state.hh ? state.hh.coverage : 1, income: state.hh ? state.hh.income : 0,
     goldOut: a.goldOut, goldIn: a.goldIn, entCash: Object.values(state.enterprises).reduce((s, e) => s + e.cash, 0) + state.snd.cash,
     pop: Math.round(totalPopulation()), kids: Object.values(state.groups).reduce((t, g) => t + childCount(g), 0), actives: Object.values(state.groups).reduce((t, g) => t + groupActives(g), 0),
@@ -780,9 +794,28 @@ function payAndCollect() {
     a.arrearsPaid = pay;
     if (state.arrears < 1) { state.arrears = 0; addLog('Les arriérés de salaires et de fonctionnement sont réglés.'); }
   }
+  ledgerWeek(a);
   state.lastWeek = a;
   state.lastWk = state.wk;
   state.wk = {};       // les flux suivants (décisions du joueur entre deux semaines comprises) comptent pour la semaine qui vient
+}
+
+// ---------- Le registre du Trésor (23 décembre 2026) : recettes et dépenses, mois par mois et année par année, et ce que dépense chaque ministère ----------
+const ledgerState = () => { if (!state.ledger) { state.ledger = { months: [], years: [] }; state.ledgerFrom = Math.max(0, state.day - 7); } return state.ledger; };
+function ledgerRow(list, key, keep) { let r = list[0]; if (!r || r.k !== key) { list.unshift(r = { k: key, in: {}, out: {}, by: {}, borrowed: 0, weeks: 0 }); list.length = Math.min(list.length, keep); } return r; }
+const ledgerYear = () => ledgerRow(ledgerState().years, dateOf(Math.max(0, state.day - 1)).getUTCFullYear(), 40);
+function noteMinistry(m, f, v) { if (!(v > 0)) return; const B = ledgerYear().by, x = B[m] = B[m] || { opex: 0, capex: 0, grants: 0 }; x[f] = (x[f] || 0) + v; }
+function ledgerWeek(a) {
+  const d = dateOf(Math.max(0, state.day - 1)), L = ledgerState();
+  const I = { tax: a.tax + (a.dividendTax || 0), customs: (a.customs || 0) - (a.guarantee || 0), quay: a.quay, exportDuty: a.exportDuty, dividends: a.dividends, corporateTax: a.corporateTax, stateSales: a.stateSales + a.cartage, others: (a.exports || 0) + (a.reserveSales || 0), endowment: a.endowment };
+  const O = { opex: a.opex - (a.adminBudget || 0) + (a.adminBuys || 0), subsidies: a.subsidies, interest: a.interest, penalties: a.penalties, loanPaid: a.loanPaid, works: a.works, stateBuys: a.stateBuys, imports: a.imports, others: a.other, foreign: a.foreign, capital: a.capital || 0, adv: (a.advances || 0) - (a.advanceRepaid || 0), dgrants: a.districtGrants, repay: a.repay };
+  for (const r of [ledgerRow(L.months, d.getUTCFullYear() * 100 + d.getUTCMonth(), 24), ledgerRow(L.years, d.getUTCFullYear(), 40)]) {
+    for (const k in I) if (I[k]) r.in[k] = (r.in[k] || 0) + I[k];
+    for (const k in O) if (O[k]) r.out[k] = (r.out[k] || 0) + O[k];
+    r.borrowed += a.borrowed || 0; r.weeks++;
+  }
+  for (const m in MINISTRY_OPEX) noteMinistry(m, 'opex', opexRunning(m) / WEEKS_PER_MONTH);
+  if (a.districtGrants > 0) noteMinistry('interior', 'grants', a.districtGrants);
 }
 
 // ================= Audit de la monnaie =================
@@ -813,7 +846,7 @@ const AUDIT_STEPS = {
   researchWeek: 'Recherche (programmes, modernisation des sociétés privées)',
   workSites: 'Chantiers (salaires, matériaux, vivres des camps)', settleStateUse: 'Rapprochement des stocks',
   treasuryAdvances: 'Avances du Trésor aux entreprises', firmsOverdraft: 'Découverts des sociétés privées',
-  payDividends: 'Fin de mois (dividendes, sociétés privées, prêts, contrats)', payAndCollect: 'Paiements du Trésor (recettes, dépenses, dette)', leviesWeek: 'Levées publiques (souscriptions)',
+  poolYearWeek: 'Épargne publique (clôture de l’année)', payDividends: 'Fin de mois (dividendes, sociétés privées, prêts, contrats)', payAndCollect: 'Paiements du Trésor (recettes, dépenses, dette)', leviesWeek: 'Levées publiques (souscriptions)',
 };
 function ensureMoneyState() {
   if (!state.traders) state.traders = { cash: 0, loan: 0 };
@@ -980,7 +1013,7 @@ function pendingNet() {
   const F = state.wk || {};
   const tax = state.hh && state.hh.taxPending ? state.hh.tax + (state.hh.dtax || 0) : 0; // l'impôt de l'État et celui des districts, payés ensemble
   const own = tax + (F.customs || 0) + (F.quay || 0) - (F.quayState || 0) + (F.exportDuty || 0) + (F.dividends || 0) + (F.cartage || 0)
-    + (F.stateSales || 0) + (F.corporateTax || 0) - (F.guaranteeSeized || 0);
+    + (F.stateSales || 0) + (F.corporateTax || 0) + (F.dividendTax || 0) - (F.guaranteeSeized || 0);
   return own + (F.advanceRepaid || 0) - (F.stateBuys || 0) - (F.adminBuys || 0) + (F.reserveSales || 0) - (F.penalties || 0) - (F.loanPaid || 0)
     - state.pendingImports - state.pendingOther - (state.pendingForeign || 0) - state.pendingCapital - state.pendingSubsidies - (state.pendingAdvances || 0) + state.pendingExports;
 }
@@ -1010,6 +1043,8 @@ function auditWeek() {
     inK: diffK(end.inK, A.start.inK), outK: diffK(end.outK, A.start.outK),
     negatives: Object.entries(accounts).filter(([, v]) => v < -0.5) };
   A.rows.unshift(row);
+  { const y = dateOf(state.day - 8).getUTCFullYear(), L = state.bopYears = state.bopYears || []; let r = L[0]; if (!r || r.y !== y) L.unshift(r = { y, inK: {}, outK: {}, inflow: 0, outflow: 0 }); L.length = Math.min(L.length, 40);
+    for (const s of ['inK', 'outK']) for (const k in row[s]) r[s][k] = (r[s][k] || 0) + row[s][k]; r.inflow += row.inflow; r.outflow += row.outflow; }
   A.rows.length = Math.min(A.rows.length, AUDIT.months);
   A.totalGap += gap;
   if (Math.abs(gap) > AUDIT.tolerance) {

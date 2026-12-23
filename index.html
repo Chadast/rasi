@@ -372,8 +372,6 @@
   .folders.all .folder { border-radius: 0 4px 4px 4px; }
   #bureau .folders.all .folder > h3 { display: block; position: absolute; top: -18px; left: -1px; margin: 0; padding: 2px 10px 1px; background: var(--folder); border: 1px solid var(--folder-edge); border-bottom: none; border-radius: 5px 5px 0 0; color: var(--ink); }
   /* Plein écran : le bureau prend toute la place sous la barre du haut */
-  body.bureau-full { grid-template-areas: "top top" "bureau bureau"; }
-  body.bureau-full #bureaus { display: none; }
   .folder { position: relative; background: var(--folder); border: 1px solid var(--folder-edge); border-radius: 0 4px 4px 4px; padding: 12px 14px 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); min-width: 0; }
   #bureau .folder > h3 { display: none; }
   .folder.wide { grid-column: span 2; }
@@ -416,6 +414,21 @@
   .kpis div { display: flex; flex-direction: column; }
   .kpis span { font: 13px var(--sans); text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
   .kpis b { font: 400 18px/1.3 var(--serif); font-variant-numeric: tabular-nums; }
+  .kpis.even { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); margin: 4px 0 14px; }
+  .kpis.even div { padding: 7px 12px 8px; border-left: 1px solid var(--line); justify-content: space-between; } .kpis.even div:first-child { border-left: 0; padding-left: 0; }
+  .kpis.even span { font: 13px/1.25 var(--sans); text-transform: none; letter-spacing: 0; } .kpis.even b { font-size: 22px; }
+  #bureau p.sub, #capDialog p.sub { color: var(--muted); font-size: 14px; margin: 4px 0 8px; }
+  a.lk { color: var(--prussian); text-decoration: underline; text-underline-offset: 2px; } a.lk:hover { color: var(--accent); }
+  .fin3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 34px; } .fin2 { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 0 34px; align-items: start; margin-bottom: 10px; } .fin2.wide { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .fin3 table, .fin2 > div > table { width: 100%; } .fin3 table td { text-align: right; font-variant-numeric: tabular-nums; }
+  #bureau table.grid.even { table-layout: fixed; width: 100%; } #bureau table.grid.even th, #bureau table.grid.even td { font-variant-numeric: tabular-nums; vertical-align: bottom; } #bureau table.grid.even tr > :first-child { width: 26%; text-align: left; font-weight: 400; color: inherit; }
+  #bureau table.grid.even.fin-min tr > :first-child { width: 20%; } #bureau table.grid.even.fin-min tr > :last-child { width: 24%; } #bureau table.grid tr.tot > * { border-top: 1px solid var(--ink); } #bureau table.grid tr.sub-row > * { color: var(--muted); } #bureau table.grid tr.sub-row > :first-child { padding-left: 18px; }
+  .pie > div { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; } .pie svg { width: 150px; height: 150px; } .pie ul { list-style: none; margin: 0; padding: 0; font-size: 14px; } .pie li { display: flex; gap: 7px; align-items: baseline; padding: 2px 0; } .pie li i { flex: none; width: 11px; height: 11px; } .pie li span { flex: 1; } .pie li b { font-variant-numeric: tabular-nums; font-weight: 400; }
+  #bureau table.grid.even.proj tr > :first-child { width: 10%; } #bureau table.grid.even.proj td { white-space: nowrap; } #bureau table.grid.even.proj th { font-size: 14px; } #bureau table.grid.even.led tr > :first-child { width: 33%; } .kpis b span { font: inherit; text-transform: none; letter-spacing: 0; color: inherit; }
+  svg.chart .axis { stroke: var(--ink); stroke-width: 1; }
+  .capcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 8px; } .capcard { border: 1px solid var(--ink); background: var(--paper); padding: 12px 16px 14px; display: flex; flex-direction: column; align-items: stretch; } .capcard h4 { margin: 0; min-height: 2.5em; } .capcard .big { font: 400 30px/1.1 var(--serif); font-variant-numeric: tabular-nums; } .capcard small { color: var(--muted); margin-bottom: 8px; } .capcard.low small { color: var(--accent); } .capcard table { width: 100%; margin: 6px 0; } .capcard table td { text-align: right; } .capcard p { margin: 4px 0; } .capcard > button { margin-top: auto; align-self: flex-start; } .capcard .sub:nth-of-type(2) { min-height: 2.6em; }
+  #capDialog { width: 620px; max-width: 94vw; max-height: 90vh; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px 20px; background: var(--paper); color: var(--ink); } #capDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); } #capDialog::backdrop { background: rgba(30, 36, 48, 0.35); } #capDialog table { width: 100%; } #capDialog table td:not(:first-child), #capDialog table th:not(:first-child) { text-align: right; } #capDialog .cap-set { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } #capDialog .cap-set input[type=range] { flex: 1; min-width: 180px; } #capDialog .cap-set b { font: 400 22px var(--serif); min-width: 4.5em; text-align: right; } #capDialog .cap-set input[type=number] { width: 7em; } #capDialog .cap-close { text-align: right; margin: 12px 0 0; }
+  .sess-res { margin-top: 6px; } .sess-res summary { cursor: pointer; } .sess-res > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 26px; padding: 6px 0; } .sess-res label { display: flex; gap: 6px; align-items: baseline; } .sess-res label small { flex: 1; }
   .kpis .pos { color: var(--pos); } .kpis .neg { color: var(--neg); }
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 24px; }
   .stats div { display: flex; flex-direction: column; }
@@ -739,7 +752,6 @@
     #bureau { height: auto; }
     body.drawer-open { grid-template-areas: "top" "bureau" "nav"; grid-template-rows: auto; }
     body.drawer-open.picking { grid-template-areas: "top" "map" "nav"; }
-    body.bureau-full { grid-template-areas: "top" "bureau"; }
     #bureaus { border-right: none; border-top: 1px solid var(--ink); flex-direction: row; flex-wrap: wrap; }
     #bureaus h4 { width: 100%; }
   }
@@ -815,12 +827,13 @@
   <dialog id="districtDialog"><h3>Un nouveau district</h3><div id="districtBody"></div></dialog>
   <dialog id="foundingDialog"><h3 id="foundingTitle">Fondation</h3><div id="foundingBody"></div></dialog>
   <dialog id="planDialog"><h3 id="planTitle">Objectifs de l’année</h3><div id="planBody"></div></dialog>
+  <dialog id="capDialog"><h3 id="capTitle">Plafond</h3><div id="capBody"></div></dialog>
   <dialog id="confirmDialog"><h3 id="confirmTitle">Remplacer la partie ?</h3><p>La partie en cours sera remplacée.</p>
     <div class="choices"><button id="confirmSave" data-action="none">Sauvegarder d’abord</button><button id="confirmGo" data-action="none">Remplacer</button><button id="confirmNo" data-action="none">Annuler</button></div></dialog>
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261403';
+    const VERSION = '20261404';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

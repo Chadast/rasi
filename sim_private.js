@@ -270,7 +270,7 @@ function firmsMonth() {
   ensurePrivateFinanceState();
   let tax = 0, owners = 0;
   // Une société fermée qui vend encore ses restes : l'argent va à ses créanciers (l'épargne)
-  for (const x of state.firms.filter(f => f.closed && f.cash > 0)) { state.debt.reserve += x.cash; x.recovered = (x.recovered || 0) + x.cash; x.cash = 0; }
+  for (const x of state.firms.filter(f => f.closed && f.cash > 0)) { state.debt.reserve += x.cash; poolEarn('recovered', x.cash); x.recovered = (x.recovered || 0) + x.cash; x.cash = 0; }
   frichesMonth();
   for (const x of state.firms.filter(f => !f.closed)) {
     const site = x.facilityId ? facilityById(x.facilityId) : null;
@@ -285,7 +285,7 @@ function firmsMonth() {
     const profit = x.monthMargin - interest;
     x.monthMargin = 0;
     x.cash -= interest;
-    state.debt.reserve += interest; creditSavers(interest);
+    state.debt.reserve += interest; poolEarn('firms', interest);
     x.interestPaid = (x.interestPaid || 0) + interest;
     x.lossMonths = inGrace(x) ? 0 : profit < 0 ? (x.lossMonths || 0) + 1 : 0; // le sursis ne compte pas les mois de perte
     // Concessions du sous-sol : une redevance sur les ventes du mois des mines privées, au Trésor
@@ -396,7 +396,7 @@ function liquidateFirm(x) {
   // La caisse rembourse ce qu'elle peut aux prêteurs ; le reste du prêt est perdu pour l'épargne
   const back = Math.max(0, Math.min(x.cash, x.loan));
   x.cash -= back; state.debt.reserve += back;
-  x.lostLoan = x.loan - back;
+  x.lostLoan = x.loan - back; poolEarn('lost', x.lostLoan);
   x.loan = 0;
   if (f) f.ruin = { since: state.day, firmName: x.name };
   if (f) pushEvent('friche:' + f.id, 1, `Nouvelle friche : ${x.name} a fait faillite en ${cellName(f)} (reprise, démolition ou abandon).`, goTo('holdings', 'Friches'));
@@ -429,7 +429,7 @@ function takeOverPublic(f) {
   const capital = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) * ENTERPRISE.capitalMonths;
   if (price + capital > spendableCapital()) return NO_CAPITAL;
   state.treasury -= price;
-  state.debt.reserve += price; // payé aux créanciers de la société
+  state.debt.reserve += price; poolEarn('recovered', price); // payé aux créanciers de la société
   const name = f.ruin.firmName;
   f.ruin = null; delete f.firm; f.wanted = { ...def.start };
   f.bookTakeover = { cost: price, day: state.day }; // comptes annuels : le prix payé par le Trésor, apporté à l'entreprise

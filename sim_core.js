@@ -140,6 +140,7 @@ function tick() {
     ['localEmployment', localEmployment], //    12 décembre 2026 : l'emploi et le chômage par case
     ['defenseAssign', defenseAssign],     //    lot R13a : agents présents de chaque corps, répartis selon les rangs
     ['corpsWeek', corpsWeek],             //    corps des ouvriers : rappels et recrutements, avec un délai
+    ['pausesWeek', pausesWeek],           //    ministères en pause d'un mois : les chantiers reprennent
     ['worksCapWeek', worksCapWeek],       //    plafond annuel des Travaux publics : exercice, suspensions et reprises
     ['annualCapsWeek', annualCapsWeek],   //    lot R8 : plafonds annuels de la recherche et de la réserve stratégique : exercice
     ['annualPlanWeek', annualPlanWeek],   //    objectifs annuels : écran du 1er octobre, préparation, démarrage du programme au 1er janvier
@@ -184,6 +185,7 @@ function tick() {
     ['expansionProgramsWeek', expansionProgramsWeek], //  chantiers programmés par les répartitions annuelles, à leur échéance
     ['plantationsWeek', plantationsWeek], //  22 décembre 2026 : les jeunes forêts
     ['agenciesWeek', agenciesWeek],       //    22 décembre 2026 : les agences des grands programmes
+    ['poolYearWeek', poolYearWeek],       //    l'épargne publique ferme son année : impôt, dividende, part réinvestie
     ['leviesWeek', leviesWeek],           //    levées publiques arrivées au bout de leur mois : souscription, obligations
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
   ];
@@ -198,7 +200,7 @@ function tick() {
     ['alertsWeek', alertsWeek],           //    suivis des alertes (quai saturé, solde négatif)
     ['treasuryDefaultWeek', treasuryDefaultWeek], // défaut du Trésor : pause et Finances à l'entrée d'un épisode
     ['computeCoverage', computeCoverage], //    la couverture suit le budget de l'Intérieur
-    ['updateMorale', updateMorale],       //    loyauté des ministères, mécontentement
+    ['updateMorale', updateMorale],       //    confiance des ministres, mécontentement
     ['checkThresholds', checkThresholds], // 8. seuils et dossiers des ministères
     ['recommendationsWeek', recommendationsWeek], // rapports spontanés des ministres (selon leur compétence)
     ['sndCapitalRecWeek', sndCapitalRecWeek], // le manque de capital de la Société de distribution (le Commerce)

@@ -122,8 +122,8 @@ function computeAlerts() {
     } }
   // Robinet annuel des entreprises publiques (Finances) : ce que le Trésor leur verse (subventions des dossiers, compléments de chantiers)
   { const E = entCapState(), cap = E.cap || entCapAmount(), go = goTo('finance', 'Budget', ENT_CAP_PAGE);
-    if (cap > 0 && E.spent >= cap) add('entcap', 0, `Robinet des entreprises publiques fermé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus de subvention jusqu’au 1er janvier ${E.year + 1} ; à court de caisse, les ouvriers d’une entreprise passent au chômage technique.`, go);
-    else if (cap > 0 && E.spent >= cap * ENT_CAP.warnShare) add('entcap', 1, `Robinet des entreprises publiques : ${fmt(E.spent / cap * 100)} % du plafond de l’année déjà versés (${fmt(E.spent)} sur ${fmt(cap)}).`, go); }
+    if (cap > 0 && E.spent >= cap) add('entcap', 0, `Budget des entreprises publiques dépensé (${fmt(E.spent)} versés sur ${fmt(cap)}) : plus de subvention jusqu’au 1er janvier ${E.year + 1} ; à court de caisse, les ouvriers d’une entreprise passent au chômage technique.`, go);
+    else if (cap > 0 && E.spent >= cap * ENT_CAP.warnShare) add('entcap', 1, `Budget des entreprises publiques : ${fmt(E.spent / cap * 100)} % du plafond de l’année déjà versés (${fmt(E.spent)} sur ${fmt(cap)}).`, go); }
   // Lot R8 : la réserve stratégique débloque (rupture ou famine) : alerte Urgent, avec un lien vers sa page
   for (const [g, r] of Object.entries(state.reserve ? state.reserve.goods : {})) if (r.lastRel > 0 && state.day <= r.relUntil) add('reserve:' + g, 0, `Réserve débloquée : ${GOODS[g].name.toLowerCase()}, ${r.relWhy} (${qtyLabel(g, r.lastRel)} cette semaine, ${qtyLabel(g, r.qty)} en stock).`, goTo('commerce', 'Stocks de l’État', 'Réserve stratégique'));
   // Recherche bloquée
@@ -196,7 +196,7 @@ function computeAlerts() {
   // Port : quai saturé
   for (const P of allPorts()) if ((P.satWeeks || 0) >= ALERTS.quayWeeks) add('quay:' + P.depotId, 1, `Quai saturé à ${depotById(P.depotId).name} : ${fmt((P.quayUse || 0) * 100)} % de la capacité, ${fmt(P.satWeeks)} semaines de suite (déchargements et chargements).`, goTo('transport', 'Ports et navires'));
   // Chantiers
-  const held = heldProjects();
+  const held = heldProjects().filter(p => p.hold.kind !== 'pause');
   if (held.length) add('hold', 0, `${fmt(held.length)} chantier${held.length > 1 ? 's' : ''} suspendu${held.length > 1 ? 's' : ''} faute de fonds (${[...new Set(held.map(p => p.hold.cause))].join(', ')}) : ${held.map(p => p.name).join(', ')}.`, goTo('finance', 'Secrétariat général', 'Résumé'));
   blockedWorksAlerts(add);
   for (const p of state.projects) if (p.camp && p.camp.status === 'pending') add('camp:' + p.id, 1, `${p.name} : décider du sort du camp (démonter ou laisser).`, { action: 'open-project', id: p.id }, { id: 'camp', noun: 'camps de chantier à trancher', name: p.name });
@@ -240,7 +240,7 @@ function computeAlerts() {
   if ((state.negMonths || 0) >= ALERTS.negativeMonths) add('neg', 0, `Solde courant négatif ${fmt(state.negMonths)} mois de suite (${fmtSigned(currentBalance())} par mois).`, fin);
   for (const id in MINISTRY_OPEX) {
     if (!ministryShown(id) && !MINISTRY_HQ.hosts[id]) continue;
-    if (loyaltyOf(id) < LOYALTY.warnBelow) add('loyal:' + id, 1, `Ministère ${bureauName(id)} : loyauté ${fmt(loyaltyOf(id))}, au bord de la rupture.`, goTo(id), { id: 'loyal', noun: 'ministères au bord de la rupture', name: bureauName(id) });
+    if (loyaltyOf(id) < LOYALTY.warnBelow) add('loyal:' + id, 1, `Le ministre ${duMinistere(id)} ne vous fait presque plus confiance${trustWhy(id) ? ` : ${trustWhy(id)}` : ''}.`, goTo(id), { id: 'loyal', noun: 'ministres prêts à partir', name: bureauName(id) });
     if (opexNeed(id) && funded(id) < BUDGET.underfundedBelow) add('fund:' + id, 1, `Ministère ${bureauName(id)} sous-financé (${fmt(funded(id) * 100)} %).`, goTo('finance', 'Budget'), { id: 'fund', noun: 'ministères sous-financés', name: `${bureauName(id)} (${fmt(funded(id) * 100)} %)` });
   }
   { const n = visibleDossiers(null).length + (state.licenses || []).filter(l => l.status === 'pending').length;
@@ -257,7 +257,7 @@ function computeAlerts() {
   for (const a of districtAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
   // Prix et salaires : inflation sur un an, prix intérieurs qui baissent
   { const inf = inflationYear();
-    if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires n’en suivent que la moitié, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} % par an.`, goTo('finance', 'Trésor'));
+    if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires n’en suivent que la moitié, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} % par an.`, goTo('economy', 'Comptes de la nation', 'Salaires et prix'));
     for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix'), { id: 'pdrop', noun: 'prix intérieurs en forte baisse', name: GOODS[a.key.split(':')[1]].name }); }
   const mute = state.alertMute || {};
   return groupAlerts(A.filter(a => !(mute[a.key] > state.day))).filter(a => !(mute[a.key] > state.day)).sort((a, b) => a.level - b.level);

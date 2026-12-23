@@ -171,7 +171,7 @@ function councilSituation(seat) {
   } else {
     const V = (state.defense && state.defense.view && state.defense.view.needs || []).filter(n => n.corps === 'troops'), f = V.length ? V.reduce((t, n) => t + (n.fill || 0), 0) / V.length : 1;
     add('Garnisons au complet', V.length ? pc(f) : '—', step(1 - f, 0.25, 0.5), `Les garnisons ne sont remplies qu’à ${pc(f)}.`);
-    add('Loyauté de la Défense', fmtP(loyaltyOf('defense')), step(100 - loyaltyOf('defense'), 50, 70), 'Le corps se sent oublié.');
+    add('Confiance de la Défense', trustWord('defense'), step(100 - loyaltyOf('defense'), 62, 78), 'Le corps se sent oublié.');
   }
   const lvl = Math.max(...lines.map(l => l.lvl)), worst = lines.find(l => l.lvl === lvl && l.lvl > 0);
   return { lvl, lines, say: worst ? worst.say : '' };

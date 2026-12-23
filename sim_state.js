@@ -59,7 +59,7 @@ function newGame(seed = MAP.seed) {
     pendingSubsidies: 0,
     month: 0,           // mois de la date courante (pour les dividendes)
     budgets: {},      // curseur d'OPEX par ministère (1 = besoin couvert)
-    loyalty: {},      // loyauté par ministère
+    loyalty: {},      // confiance de chaque ministre (0 à 100), sa dernière raison dans trustWhy
     discontent: { founders: 0, contract: 0, migrants: 0 },
     groups: JSON.parse(JSON.stringify(START_GROUPS)), // population par groupe : actifs, personnes à charge, épargne
     channels: {          // canaux d'immigration (Intérieur, onglet Réformes)

@@ -96,7 +96,7 @@ function knownLimitsText(o) {
 // Lot R14a : l'arrivée d'une délégation de renouvellement met la partie en pause et ouvre l'offre (Relations extérieures, ou le Gouverneur sans elles)
 function renewalAlarm(o) {
   setSpeed(0);
-  ui.project = null; ui.enterprise = null; ui.cellView = null; ui.fullscreen = false;
+  ui.project = null; ui.enterprise = null; ui.cellView = null;
   ui.tab = 0;
   if (ministryShown('foreign')) {
     ui.bureau = 'foreign'; ui.portfolio = ui.portfolio || {}; ui.portfolio.foreign = 'foreign';

@@ -8,6 +8,98 @@ const voteNow = () => state.vote && state.vote.year === gameDate().getUTCFullYea
 const sessionDay = (y, [m, d]) => dayOfDate(y, m, d);
 const sessionMins = () => [...new Set([...Object.keys(MINISTRY_OPEX), ...BUREAUS.map(b => b.id)])].filter(id => id !== 'construction' && BUREAUS.some(b => b.id === id));
 
+// ---------- Les budgets votés : montant voté, limite du moment, dépensé (BUDGET_LINES) ----------
+const budgetKeys = () => Object.keys(BUDGET_LINES);
+const budgetVoted = k => { const V = voteNow(); return !V ? null : k === 'works' ? V.works : V.lines && V.lines[k] ? V.lines[k].given : null; };
+// La limite du moment : le voté, ou moins si le Gouverneur l'a baissée ; null sans vote (les anciens réglages valent)
+const votedLimit = k => { const v = budgetVoted(k); return v === null ? null : Math.min(v, ((voteNow().limits || {})[k]) ?? Infinity); };
+const budgetLimit = k => k === 'works' ? worksCapAmount() : k === 'entOpex' ? entCapAmount() : k === 'entCapex' ? entCapexCfgAmount() : annualCapAmount(k);
+const budgetSpent = k => k === 'works' ? worksCapState().spent : k === 'entOpex' ? entCapState().spent : k === 'entCapex' ? entCapexState().spent : annualCapState(k).spent;
+const budgetLeft = k => budgetLimit(k) - budgetSpent(k);
+// Le compteur de l'année garde sa limite : la mettre à jour tout de suite
+function budgetRefresh(k) { const a = budgetLimit(k); if (k === 'works') worksCapState().cap = a; else if (k === 'entOpex') entCapState().cap = a; else if (k !== 'entCapex') annualCapState(k).cap = a; }
+// Baisser ou remonter une limite, librement jusqu'au voté
+function setBudgetLimit(k, v) {
+  const L = BUDGET_LINES[k], voted = budgetVoted(k), was = budgetLimit(k); if (!L || !isFinite(v)) return 'Montant illisible.';
+  v = Math.max(0, Math.round(v));
+  if (voted === null) { const c = k === 'works' ? worksCapCfg() : k === 'entOpex' ? entCapCfg() : k === 'entCapex' ? null : annualCapCfg(k); if (c) { c.mode = 'absolute'; c.absolute = v; } else state.entCapexCap = v; budgetRefresh(k); return null; }
+  if (v > voted + 0.5) return `Le conseil a voté ${fmt(voted)} : au-dessus, demandez une rallonge.`;
+  if (v > was + 0.5 && state.treasury <= 0) return 'Le Trésor est vide : rien à remonter.';
+  const V = voteNow(); V.limits = V.limits || {}; if (v >= voted - 0.5) delete V.limits[k]; else V.limits[k] = v;
+  budgetRefresh(k);
+  const share = voted > 0 ? (v - was) / voted : 0; if (Math.abs(share) > 0.01) changeLoyalty(L.ministry, share < 0 ? share * LOYALTY.cut : share * LOYALTY.back, share < 0 ? 'son budget a été baissé en cours d’année' : 'son budget a été remonté');
+  addLog(`Budget ${L.name.toLowerCase()} : ${v < was ? 'baissé' : 'remonté'} à ${fmt(v)} sur ${fmt(voted)} votés.`);
+  return null;
+}
+// Ce que la limite arrête aujourd'hui, ou rien
+function budgetBlocked(k) {
+  if (budgetLeft(k) > 0.5 && k !== 'entCapex') return '';
+  if (k === 'works') { const n = heldProjects('cap').length; return n ? `${fmt(n)} chantier${n > 1 ? 's' : ''} à l’arrêt` : ''; }
+  if (k === 'entOpex') { const n = entLossEntries().length; return n ? `${fmt(n)} entreprise${n > 1 ? 's' : ''} en perte sans aide possible` : ''; }
+  if (k === 'entCapex') { const n = state.facilities.filter(f => f.targetLevel && /budget/.test(f.targetWhy || '')).length; return n ? `${fmt(n)} agrandissement${n > 1 ? 's' : ''} en attente` : ''; }
+  if (k === 'research') { const n = R_().programs.length; return n ? `${fmt(n)} programme${n > 1 ? 's' : ''} à l’arrêt` : ''; }
+  const n = Object.values(reserveState().goods).filter(r => /budget/.test(r.status || '')).length; return n ? `${fmt(n)} produit${n > 1 ? 's' : ''} sans achat` : '';
+}
+// Une rallonge : l'argent en plus, et d'où il vient (la réserve pour imprévus, un autre budget, une levée)
+function budgetMore(k, v, from) {
+  const V = voteNow(); if (!V || !(v > 0)) return 'Aucun budget voté cette année.';
+  if (from === 'spare') { if ((V.reserve || 0) < v - 0.5) return 'La réserve pour imprévus ne suffit pas.'; V.reserve -= v; }
+  else if (from && from !== 'levy') { const left = budgetLeft(from), cut = budgetVoted(from); if (left < v - 0.5) return 'Cet autre budget n’a plus assez.'; if (from === 'works') V.works -= v; else V.lines[from].given -= v; if ((V.limits || {})[from] > cut - v) V.limits[from] = cut - v; budgetRefresh(from); if (BUDGET_LINES[from].ministry !== BUDGET_LINES[k].ministry) changeLoyalty(BUDGET_LINES[from].ministry, -LOYALTY.cut * v / Math.max(1, cut), 'une part de son budget est partie ailleurs'); }
+  if (k === 'works') V.works += v; else V.lines[k].given += v;
+  if (V.limits) delete V.limits[k];
+  budgetRefresh(k); state.moreAsk = null;
+  changeLoyalty(BUDGET_LINES[k].ministry, LOYALTY.follow, 'une rallonge lui a été accordée');
+  addLog(`Rallonge de ${fmt(v)} : ${BUDGET_LINES[k].name.toLowerCase()}${from === 'spare' ? ', prise sur la réserve pour imprévus' : from === 'levy' ? ', par une levée' : from ? `, prise sur : ${BUDGET_LINES[from].name.toLowerCase()}` : ''}.`);
+  return null;
+}
+
+// ---------- Ralentir un ministère : ses chantiers et ses versements s'arrêtent un mois ----------
+const ministryPaused = m => ((state.pauses || {})[m] || 0) > state.day;
+function pauseMinistry(m) {
+  state.pauses = state.pauses || {}; if (ministryPaused(m)) return 'Il est déjà en pause.';
+  state.pauses[m] = state.day + BUDGET_RULES.pauseDays;
+  for (const p of state.projects) if (p.ministry === m && p.status === 'active' && p.type !== 'road' && !selfBuilt(p) && !p.agency && !p.hold) holdProject(p, 'pause', `pause d’un mois du ministère ${duMinistere(m)}`);
+  changeLoyalty(m, -LOYALTY.pause, 'ses chantiers ont été mis en pause');
+  addLog(`Ministère ${bureauName(m)} : investissements en pause jusqu’au ${shortDate(state.pauses[m])}.`);
+  return null;
+}
+function resumeMinistry(m) { if (state.pauses) state.pauses[m] = 0; pausesWeek(); return null; }
+function pausesWeek() {
+  for (const p of heldProjects('pause')) if (!ministryPaused(p.ministry)) releaseProject(p, 'fin de la pause');
+  for (const m in state.pauses || {}) if (!ministryPaused(m)) delete state.pauses[m];
+}
+
+// ---------- Ce que demandent les défenseurs des quatre budgets ----------
+const roundUp = v => Math.ceil(v / BUDGET_RULES.round) * BUDGET_RULES.round;
+function reserveAsks() {
+  if (!reserveState().agency) return [];
+  return RESERVE_GOODS.map(g => {
+    const u = reserveWeeklyUse(g), r = reserveState().goods[g], had = !!(r && r.target > 0), weeks = had ? r.target : BUDGET_RULES.reserveWeeks[g] || BUDGET_RULES.reserveDefault; if (!(u > 0)) return null;
+    const gap = Math.max(0, Math.min(weeks * u, reserveCapacityQ(g)) - (r ? r.qty : 0)), loss = (RESERVE.storageLossMonth[g] || 0) * 12 * (r ? r.qty : 0), cost = Math.round((gap + loss) * marketPrice(g)); if (cost < (had ? 1 : 100)) return null;
+    const M = goodMonth(g), imp = M.imp > 0 ? clamp(M.imp / Math.max(1e-9, u * WEEKS_PER_MONTH), 0, 1) : 0, store = !reserveStoreOf(g);
+    return { g, weeks, cost, had, store, storeCost: store ? Math.round(projectPlan({ type: 'reserveStore_' + g, status: 'draft', x: cellOf(portDepot()).x, y: cellOf(portDepot()).y, materials: { ...PROJECTS['reserveStore_' + g].materials }, labor: PROJECTS['reserveStore_' + g].labor }).total) : 0,
+      score: (had ? 120 : g === 'food' ? 110 : 20 + imp * 30) , why: had ? 'réserve ouverte, à remplir' : g === 'food' ? 'le pays ne doit pas dépendre d’une récolte' : imp > 0.5 ? `${fmtP(imp * 100)} % viennent de l’étranger` : 'pour passer une rupture' };
+  }).filter(Boolean).sort((a, b) => b.score - a.score || b.cost - a.cost);
+}
+function budgetAsks() {
+  const pad = m => 1 + trustPad(m), out = {};
+  { const L = Object.keys(state.enterprises).map(t => { const h = (state.enterprises[t].marginHist || []).slice(0, 3), v = h.length ? h.reduce((s, x) => s + x, 0) / h.length : 0; return { t, v: Math.max(0, -v) * BUDGET_RULES.lossMonths }; }).filter(x => x.v >= 1).sort((a, b) => b.v - a.v), fair = Math.max(L.reduce((t, x) => t + x.v, 0), entCapState().spent);
+    if (fair >= 1) out.entOpex = { fair, ask: roundUp(fair * pad('holdings')), why: L.length ? `${fmt(L.length)} entreprise${L.length > 1 ? 's perdent' : ' perd'} de l’argent : ${L.slice(0, 3).map(x => ENTERPRISES[x.t].name).join(', ')}${L.length > 3 ? '…' : ''}` : 'autant que cette année' }; }
+  { let v = 0; const names = [];
+    for (const t in state.enterprises) { const e = state.enterprises[t]; let free = Math.max(0, e.cash - entSafetyReserve(t)), need = 0;
+      const sites = publicSites(t).filter(f => !f.ruin && f.targetLevel > (f.level || 1)), up = sites.length ? sites : entInvestStatus(t).ok && entInvestStatus(t).site ? [entInvestStatus(t).site] : [];
+      for (const f of up) { const g = nextGrowth(f); if (g.kind) need += specCost(g.spec); }
+      if (need > free) { v += need - free; names.push(ENTERPRISES[t].name); } }
+    v = Math.max(v, entCapexState().spent); if (v >= 1) out.entCapex = { fair: v, ask: roundUp(v * pad('holdings')), why: names.length ? `À agrandir : ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}` : 'autant que cette année' }; }
+  if (hqBuilt('research')) {
+    const run = R_().programs.filter(p => techLeft(p.tech) > 0), going = run.reduce((t, p) => t + Math.min(1, 12 / Math.max(1, programPlan(p.tech, p.teams, p.pace).months)) * programCost(p.tech, p.teams, p.pace), 0);
+    const next = Object.keys(TECHS).filter(k => techAvailable(k) && !run.some(p => p.tech === k) && hqBuilt(techMinistry(k))).map(k => ({ k, c: programCost(k, 1) })).sort((a, b) => a.c - b.c).slice(0, 2), fair = going + next.reduce((t, x) => t + x.c, 0);
+    if (fair >= 1) out.research = { fair, ask: roundUp(fair * pad('research')), why: [run.length ? `${fmt(run.length)} programme${run.length > 1 ? 's' : ''} à finir` : '', next.length ? `à ouvrir : ${next.map(x => TECHS[x.k].name.toLowerCase()).join(', ')}` : ''].filter(Boolean).join(' ; ') };
+  }
+  { const items = reserveAsks(); if (items.length) out.reserve = { fair: items.reduce((t, x) => t + x.cost + x.storeCost, 0), ask: items.reduce((t, x) => t + x.cost + x.storeCost, 0), items, why: `${fmt(items.filter(x => x.had).length)} réserve${items.filter(x => x.had).length > 1 ? 's' : ''} à remplir, ${fmt(items.filter(x => !x.had).length)} à créer` }; }
+  return out;
+}
+
 // ---------- Ce que chaque ministère demande, et ce que les Finances en disent ----------
 // Un chantier d'office (échéance de la Commission) ou déjà ouvert passe d'abord ; ensuite, l'importance de son objectif, puis l'ordre du programme
 function sessionRank(r, i) { return r.kind === 'carry' ? 1000 - i : (r.o.mandatory ? 800 : 0) + (r.o.prio || 0) - i / 1000; }
@@ -20,26 +112,37 @@ function sessionBuild(pl) {
   const D = (state.districts || []).map(d => d.budget).filter(b => b && b.year === pl.year), dAsk = D.reduce((t, b) => t + (b.ask || 0) + (b.opAsk || 0), 0);
   const cash = Math.max(0, state.treasury - monthlyExpenses() * BUDGET.resumeMonths), reserve = SESSION.spare * (own + endowment);
   const rows = {}, row = m => rows[m] = rows[m] || { m, opex: 0, capex: 0, list: [] };
-  for (const m of Object.keys(MINISTRY_OPEX)) { const v = opexNeed(m) * 12 * (1 + SESSION.growth) - (m === 'works' ? Math.min(worksStaffNeed() * 12, R.total * SESSION.labourShare) : 0); if (v > 0.5) row(m).opex = v; } // le personnel de chantier est déjà dans le coût des chantiers
+  for (const m of Object.keys(MINISTRY_OPEX)) { const v = opexNeed(m) * 12 * (1 + SESSION.growth) - (m === 'works' ? Math.min(worksStaffNeed() * 12, R.total * SESSION.labourShare) : 0); if (v > 0.5) { row(m).fair = v; row(m).opex = v * (1 + trustPad(m)); } } // le personnel de chantier est déjà dans le coût des chantiers
   R.rows.forEach((r, i) => { const x = row(r.ministry); x.capex += r.cost; x.list.push({ key: r.key, name: r.name, cost: r.cost, rank: sessionRank(r, i) }); });
+  const lines = budgetAsks(), lAsk = Object.values(lines).reduce((t, l) => t + l.ask, 0);
   const progs = agencyBudgetYear(), base = own + endowment + cash - debt - reserve - progs, opex = Object.values(rows).reduce((t, x) => t + x.opex, 0), room = base - opex;
   // L'emprunt possible : ce que l'épargne peut donner en quatre levées, sans dépasser la dette que la Commission accepte
   const cap = levyCapacity(), target = tutorMoney(pl.year).debt / 100 * gdpYear(), able = Math.max(0, Math.min(roll + cap * SESSION.levyYear, Math.max(roll, roll + target - publicDebt())));
-  return { rows, own, endowment, cash, debt, reserve, progs, base, opex, room, able, roll, dAsk, capex: R.total };
+  return { rows, own, endowment, cash, debt, reserve, progs, base, opex, room, able, roll, dAsk, capex: R.total, lines, lAsk };
 }
 // L'avis des Finances : le fonctionnement d'abord, les districts, puis les chantiers par importance tant que l'argent suit ; l'emprunt ne sert qu'à bâtir (et à rendre l'ancien)
 function sessionAdvise(pl) {
   const S = sessionBuild(pl), all = Object.values(S.rows).flatMap(x => x.list.map(l => ({ ...l, m: x.m }))).sort((a, b) => b.rank - a.rank);
   const short = Math.max(0, -S.room), cut = S.opex > 0 ? clamp(1 - Math.max(0, short - S.able) / S.opex, 0.7, 1) : 1;
-  const borrow = Math.min(S.able, Math.max(0, S.dAsk + S.capex - Math.max(0, S.room) + short));
+  const borrow = Math.min(S.able, Math.max(0, S.dAsk + S.capex + S.lAsk - Math.max(0, S.room) + short));
   let left = Math.max(0, S.base - S.opex * cut + borrow); const grants = Math.min(S.dAsk, left); left -= grants;
-  const G = {}; for (const m in S.rows) G[m] = { opex: Math.round(S.rows[m].opex * cut), capex: 0 };
-  for (const l of all) if (l.cost <= left + 1) { left -= l.cost; G[l.m].capex += l.cost; }
+  const G = {}; for (const m in S.rows) G[m] = { opex: Math.round(Math.min(S.rows[m].opex, S.rows[m].fair ?? Infinity) * cut), capex: 0 };
+  // Les quatre budgets passent parmi les chantiers, par importance : les pertes des entreprises, les réserves ouvertes, la recherche, les agrandissements, les réserves nouvelles
+  const lines = {}, pick = {}, give = (k, v) => { lines[k] = (lines[k] || 0) + v; left -= v; };
+  for (const k of ['entOpex', 'research', 'entCapex']) if (S.lines[k]) all.push({ line: k, cost: Math.min(S.lines[k].ask, S.lines[k].fair), rank: { entOpex: 750, research: 45, entCapex: 25 }[k] });
+  if (S.lines.reserve) for (const x of S.lines.reserve.items) if (x.had || x.cost > x.storeCost) all.push({ line: 'reserve', g: x.g, cost: x.cost + x.storeCost, rank: x.had ? 700 : x.g === 'food' ? 60 : x.score / 10 }); // les Finances laissent de côté un produit nouveau qui vaut moins que son entrepôt
+  for (const l of all.sort((a, b) => b.rank - a.rank)) {
+    if (l.g) { if (l.cost <= left + 1) { pick[l.g] = 1; give('reserve', l.cost); } }
+    else if (l.line) { const v = Math.floor(Math.min(l.cost, Math.max(0, left))); if (v >= 1) give(l.line, v); }
+    else if (l.cost <= left + 1) { left -= l.cost; G[l.m].capex += l.cost; }
+  }
+  for (const k in lines) lines[k] = Math.floor(lines[k]);
   for (const m in G) { G[m].capex = Math.floor(G[m].capex); G[m].opex = Math.floor(G[m].opex); }
-  return { grant: G, borrow: Math.ceil(borrow), districts: Math.floor(grants) };
+  return { grant: G, borrow: Math.ceil(borrow), districts: Math.floor(grants), lines, pick };
 }
 function sessionState(pl) {
-  if (!pl.session) { const A = sessionAdvise(pl); pl.session = { advice: A, grant: JSON.parse(JSON.stringify(A.grant)), borrow: A.borrow, touched: {} }; }
+  if (!pl.session) { const A = sessionAdvise(pl); pl.session = { advice: A, grant: JSON.parse(JSON.stringify(A.grant)), borrow: A.borrow, lines: { ...A.lines }, pick: { ...A.pick }, touched: {} }; }
+  if (!pl.session.lines) { const A = sessionAdvise(pl); Object.assign(pl.session, { lines: { ...A.lines }, pick: { ...A.pick } }); Object.assign(pl.session.advice, { lines: A.lines, pick: A.pick }); }
   return pl.session;
 }
 // Les comptes de la page : l'enveloppe, ce qui est accordé, ce qui reste ; un ministère qui n'a pas été touché suit les Finances
@@ -49,10 +152,13 @@ function sessionSums(pl) {
   for (const m in Z.grant) if (!S.rows[m]) delete Z.grant[m];
   const D = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year).reduce((t, d) => t + clamp(pl.dgrants[d.id] ?? d.budget.ask, 0, d.budget.ask) + clamp((pl.ogrants || {})[d.id] ?? d.budget.opAsk ?? 0, 0, d.budget.opAsk || 0), 0);
   const opex = Object.values(Z.grant).reduce((t, g) => t + g.opex, 0), capex = Object.values(Z.grant).reduce((t, g) => t + g.capex, 0), envelope = S.base + Z.borrow;
-  return { ...S, D, given: opex + capex + D, gOpex: opex, gCapex: capex, envelope, left: envelope - opex - capex - D, borrow: Z.borrow };
+  if (S.lines.reserve) Z.lines.reserve = S.lines.reserve.items.filter(x => Z.pick[x.g]).reduce((t, x) => t + x.cost + x.storeCost, 0);
+  for (const k in Z.lines) if (!S.lines[k]) delete Z.lines[k];
+  const L = Object.values(Z.lines).reduce((t, v) => t + v, 0);
+  return { ...S, D, gLines: L, given: opex + capex + D + L, gOpex: opex, gCapex: capex, envelope, left: envelope - opex - capex - D - L, borrow: Z.borrow };
 }
 // Une année où les Finances elles-mêmes ne bouclent pas : leur avis reste possible, et la caisse manquera
-function sessionFloor(pl) { const S = sessionBuild(pl), A = sessionAdvise(pl); return Math.min(0, S.base + A.borrow - A.districts - Object.values(A.grant).reduce((t, g) => t + g.opex + g.capex, 0)); }
+function sessionFloor(pl) { const S = sessionBuild(pl), A = sessionAdvise(pl); return Math.min(0, S.base + A.borrow - A.districts - Object.values(A.lines).reduce((t, v) => t + v, 0) - Object.values(A.grant).reduce((t, g) => t + g.opex + g.capex, 0)); }
 function sessionFollow(pl) {
   pl.session = null; const A = sessionState(pl).advice, ask = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year), tot = ask.reduce((t, d) => t + d.budget.ask + (d.budget.opAsk || 0), 0), k = tot > 0 ? Math.min(1, A.districts / tot) : 1;
   pl.dgrants = {}; pl.ogrants = {};
@@ -61,6 +167,8 @@ function sessionFollow(pl) {
 function sessionSet(m, f, v) {
   const pl = state.planning, Z = pl && sessionState(pl), S = pl && sessionBuild(pl).rows[m]; if (!Z || !isFinite(v)) return;
   if (m === 'borrow') { Z.borrow = clamp(Math.round(v), 0, Math.ceil(sessionBuild(pl).able)); return; }
+  if (f === 'line') { const l = sessionBuild(pl).lines[m]; if (l) Z.lines[m] = clamp(Math.round(v), 0, l.ask); return; }
+  if (f === 'pick') { if (v) Z.pick[m] = 1; else delete Z.pick[m]; return; }
   Z.grant[m] = Z.grant[m] || { opex: 0, capex: 0 }; Z.grant[m][f] = clamp(Math.round(v), 0, Math.round(S ? S[f] : v)); Z.touched[m] = 1;
 }
 // Un chantier est payé si le montant accordé à son ministère le couvre, dans l'ordre du programme
@@ -102,14 +210,14 @@ Object.assign(AFFAIRS, {
   // La note de cadrage : elle ouvre la session, et reste là tant que le budget n'est pas arrêté
   session: {
     subject: 'cabinet', ministry: 'finance', sort: () => 'budget',
-    check() { const pl = state.planning; if (!pl || state.day < sessionDay(pl.year - 1, SESSION.framing)) return []; const X = sessionSums(pl), ask = X.opex + X.capex + X.dAsk; return [{ key: 'session:' + pl.year, prio: 97, v: Math.round(ask), d: { y: String(pl.year), e: fmt(Math.round(X.envelope)), a: fmt(Math.round(ask)) } }]; },
+    check() { const pl = state.planning; if (!pl || state.day < sessionDay(pl.year - 1, SESSION.framing)) return []; const X = sessionSums(pl), ask = X.opex + X.capex + X.dAsk + X.lAsk; return [{ key: 'session:' + pl.year, prio: 97, v: Math.round(ask), d: { y: String(pl.year), e: fmt(Math.round(X.envelope)), a: fmt(Math.round(ask)) } }]; },
     title: () => state.planning ? `Budget ${state.planning.year} : la note de cadrage` : 'La note de cadrage',
     open: ['les ministères demandent {a} pour {y}. Nous pouvons compter sur {e}.', 'j’ai additionné les demandes de {y} : {a}. L’enveloppe est de {e}.'],
     cause() { const pl = state.planning, X = pl && sessionSums(pl); return X ? `Recettes propres ${fmt(Math.round(X.own))}, dotation ${fmt(Math.round(X.endowment))}${X.cash >= 1 ? `, en caisse ${fmt(Math.round(X.cash))}` : ''}, emprunt ${fmt(Math.round(X.borrow))}. Il faut en retirer ${fmt(Math.round(X.debt))} d’échéances et ${fmt(Math.round(X.reserve))} de réserve pour les imprévus.` : ''; },
     after: () => { const y = state.planning ? state.planning.year : 0, k = sessionCouncil(y - 1); return [['1er octobre', 'la conférence arrête les chantiers et leur ordre'], ['25 octobre', k === 'vote' ? 'le conseil vote' : k === 'avis' ? 'le conseil donne son avis' : 'le conseil est informé'], ['1er janvier', 'sans budget arrêté, l’ancien s’applique, sans chantier nouveau, et la Commission le note']]; },
-    table: () => { const pl = state.planning; if (!pl) return []; const X = sessionSums(pl), Z = sessionState(pl); return Object.values(X.rows).sort((a, b) => b.opex + b.capex - a.opex - a.capex).slice(0, 9).map(r => { const g = Z.advice.grant[r.m] || { opex: 0, capex: 0 }, a = r.opex + r.capex, k = a > 0 ? (g.opex + g.capex) / a : 1; return [bureauName(r.m), `${fmt(Math.round(a))} demandés : ${k > 0.98 ? '<b class="st-pour">favorable</b>' : k > 0.5 ? `<b class="st-reserve">à réduire</b> à ${fmt(Math.round(g.opex + g.capex))}` : `<b class="st-contre">à reporter</b>, ${fmt(Math.round(g.opex + g.capex))} cette année`}`]; }); },
+    table: () => { const pl = state.planning; if (!pl) return []; const X = sessionSums(pl), Z = sessionState(pl); return Object.values(X.rows).sort((a, b) => b.opex + b.capex - a.opex - a.capex).slice(0, 8).map(r => { const g = Z.advice.grant[r.m] || { opex: 0, capex: 0 }, a = r.opex + r.capex, k = a > 0 ? (g.opex + g.capex) / a : 1; return [bureauName(r.m), `${fmt(Math.round(a))} demandés : ${k > 0.98 ? '<b class="st-pour">favorable</b>' : k > 0.5 ? `<b class="st-reserve">à réduire</b> à ${fmt(Math.round(g.opex + g.capex))}` : `<b class="st-contre">à reporter</b>, ${fmt(Math.round(g.opex + g.capex))} cette année`}`]; }).concat(X.lAsk >= 1 ? [['Entreprises, recherche, réserve', `${fmt(Math.round(X.lAsk))} demandés, ${fmt(Math.round(Object.values(Z.advice.lines || {}).reduce((t, v) => t + v, 0)))} proposés`]] : []); },
     afterTitle: 'Le calendrier', options: () => [], empty: 'Aucune demande.', head: 'L’avis des Finances, ministère par ministère', keep: true, foot: 'session',
-    sum() { const pl = state.planning; if (!pl) return null; const X = sessionSums(pl); return { title: 'L’enveloppe', rows: [['Enveloppe', fmt(Math.round(X.envelope))], ['Demandé', fmt(Math.round(X.opex + X.capex + X.dAsk))], ['Accordé', fmt(Math.round(X.given))], ['Reste', fmtSigned(Math.round(X.left))]] }; },
+    sum() { const pl = state.planning; if (!pl) return null; const X = sessionSums(pl); return { title: 'L’enveloppe', rows: [['Enveloppe', fmt(Math.round(X.envelope))], ['Demandé', fmt(Math.round(X.opex + X.capex + X.dAsk + X.lAsk))], ['Accordé', fmt(Math.round(X.given))], ['Reste', fmtSigned(Math.round(X.left))]] }; },
   },
   budv: {
     subject: 'council', ministry: 'governor', sort: () => 'budget',
@@ -125,18 +233,65 @@ Object.assign(AFFAIRS, {
         { id: 'keep', x: 'k', label: C.kind === 'vote' ? 'Représenter le même texte' : 'Passer outre', when: 'Tout de suite', on: !pick.length, text: C.kind === 'vote' ? 'Un second refus, et l’ancien budget s’applique.' : 'Le budget reste tel quel. La relation baisse avec ceux qui étaient contre.', run: () => done(false) }];
     },
   },
-  // L'argent voté ne suffit plus : une rallonge, prise sur la réserve pour imprévus ou sur l'emprunt
+  // L'argent voté ne suffit plus, ou le Gouverneur demande plus : une rallonge, et d'où vient l'argent
   extra: {
-    subject: 'works', ministry: 'works', sort: () => 'budget',
-    check() { const V = voteNow(), n = heldProjects('cap').length; return V && n ? [{ key: 'extra:' + V.year, prio: 84, v: n, d: { n: fmt(n), w: fmt(Math.round(V.works)) } }] : []; },
-    title: () => 'Les chantiers ont dépensé ce qui était voté',
-    open: ['les {w} votés pour les chantiers sont dépensés. {n} chantier(s) sont arrêtés.', 'nous avons atteint le montant voté : {w}. {n} chantier(s) sont à l’arrêt.'],
-    cause() { const V = voteNow(); return V ? `Il reste ${fmt(Math.round(Math.max(0, V.reserve)))} dans la réserve pour imprévus.` : ''; },
-    after: () => [['Sans rallonge', 'ils reprendront le 1er janvier, avec le nouveau budget']],
-    options() { const V = voteNow(), need = heldProjects('cap').reduce((t, p) => t + projectLeft(p), 0), a = Math.round(Math.min(need, Math.max(0, V ? V.reserve : 0))); if (!V) return [];
-      return [a >= 100 && { id: 'spare', x: 'k', label: `Une rallonge de ${fmt(a)}`, when: 'Tout de suite', on: true, text: 'Prise sur la réserve pour imprévus, déjà votée.', run: () => { V.reserve -= a; V.works += a; return null; } }, affLevy(need, 5, 'works', { x: 'k', on: a < 100, label: `Une levée hors programme : ${fmt(Math.round(need / 500) * 500)}`, text: 'Elle dépasse le programme d’emprunt : la Commission le notera.' })].filter(Boolean).map(o => o.id.startsWith('levy') ? { ...o, run: () => { const e = launchLevy(Math.round(need / 500) * 500, 5, 'works'); if (!e) { V.works += need; tutorFact('finance', -0.05, 'Une levée hors du budget voté.'); } return e; } } : o); },
+    subject: 'treasury', ministry: a => BUDGET_LINES[a.key.split(':')[2]].ministry, sort: () => 'budget',
+    check() { const V = voteNow(); if (!V) return []; const M = state.moreAsk;
+      return budgetKeys().filter(k => budgetVoted(k) !== null).map(k => { const asked = M && M.k === k, b = budgetBlocked(k); if (!asked && (!b || (V.limits || {})[k] !== undefined)) return null; // une limite baissée exprès n'appelle pas de rallonge
+        return { key: `extra:${V.year}:${k}`, prio: asked ? 95 : 84, v: Math.round(asked ? M.amount : budgetNeed(k)), d: { w: fmt(Math.round(budgetVoted(k))), l: BUDGET_LINES[k].name.toLowerCase(), b: b || 'rien n’est encore à l’arrêt' } }; }).filter(x => x && x.v >= 100); },
+    title: a => `Une rallonge : ${BUDGET_LINES[a.key.split(':')[2]].name.toLowerCase()}`,
+    open: ['le budget « {l} » est de {w} cette année. Aujourd’hui, {b}.', 'on a voté {w} pour « {l} ». Aujourd’hui, {b}.'],
+    cause: a => `Il faudrait ${fmt(a.v)} de plus d’ici décembre. Il reste ${fmt(Math.round(Math.max(0, voteNow() ? voteNow().reserve : 0)))} dans la réserve pour imprévus.`,
+    after: () => [['Sans rallonge', 'tout reprend le 1er janvier, avec le nouveau budget']],
+    options(a) { const V = voteNow(), k = a.key.split(':')[2]; if (!V) return []; const spare = Math.round(Math.min(a.v, Math.max(0, V.reserve))), others = budgetKeys().filter(x => x !== k && budgetVoted(x) !== null && budgetLeft(x) >= 100 && !budgetBlocked(x)).sort((x, y) => budgetLeft(y) - budgetLeft(x)).slice(0, 2);
+      const lv = affLevy(a.v, 5, 'works', { x: 'k', on: false, label: `Une levée hors programme : ${fmt(Math.round(a.v / 500) * 500)}`, text: 'Elle dépasse le programme d’emprunt : la Commission le notera.' });
+      return [spare >= 100 && { id: 'spare', x: 'k', label: `${fmt(spare)} de la réserve pour imprévus`, when: 'Tout de suite', on: true, text: 'Déjà votés, pour ce genre de cas.', run: () => budgetMore(k, spare, 'spare') },
+        ...others.map(x => { const v = Math.round(Math.min(a.v, budgetLeft(x) * 0.5)); return v >= 100 && { id: 'from:' + x, x: 'k', label: `${fmt(v)} pris sur : ${BUDGET_LINES[x].name.toLowerCase()}`, when: 'Tout de suite', on: false, text: `Il lui resterait ${fmt(Math.round(budgetLeft(x) - v))} jusqu’en décembre. Celui qui le défend (${BUDGET_LINES[x].who}) le prendra mal.`, run: () => budgetMore(k, v, x) }; }),
+        lv && { ...lv, run: () => { const e = launchLevy(Math.round(a.v / 500) * 500, 5, 'works'); if (e) return e; tutorFact('finance', -0.05, 'Une levée hors du budget voté.'); return budgetMore(k, a.v, 'levy'); } }]; },
+  },
+  // Les Finances tiennent les plafonds : baisser quand la caisse se vide, remonter quand elle va mieux
+  brake: {
+    subject: 'treasury', ministry: 'finance', sort: () => 'budget',
+    check() { const t = loyaltyOf('finance'), m = autonomyMonths(), lim = t >= LOYALTY.high ? BUDGET_RULES.noteMonths * 1.35 : t < LOYALTY.low ? BUDGET_RULES.noteMonths * 0.55 : BUDGET_RULES.noteMonths; if (!voteNow() || !(m < lim)) return [];
+      return brakeLines().length || pausable().length ? [{ prio: 88, v: Math.round(m * 10) / 10, d: { m: m < 1 ? 'moins d’un mois' : autonomyText(m) } }] : []; },
+    title: () => 'Baisser les plafonds avant qu’il ne soit trop tard',
+    open: ['la caisse tient encore {m}. Je préfère freiner maintenant que tout arrêter plus tard.', 'à ce rythme, nous sommes à sec dans {m}. Voici où je propose de freiner.'],
+    cause() { const P = budgetProjection(), r = P.rows[0]; return `D’ici décembre, il rentre ${fmt(Math.round(r.own + r.endowment + r.borrow))} et il sort ${fmt(Math.round(r.opex + r.invest + r.debt))}. Un plafond baissé se remonte librement jusqu’au montant voté.`; },
+    after: () => [['Sans rien changer', 'le Trésor se vide et les chantiers s’arrêtent tous ensemble']],
+    options() { return [...brakeLines().slice(0, 4).map((x, i) => ({ id: 'cap:' + x.k, label: `${BUDGET_LINES[x.k].name} : ${fmt(x.to)} au lieu de ${fmt(Math.round(budgetLimit(x.k)))}`, when: 'Tout de suite', on: i < 2, text: `${fmt(Math.round(budgetLimit(x.k) - x.to))} de moins à dépenser d’ici décembre. Celui qui le défend (${BUDGET_LINES[x.k].who}) le prendra mal.`, run: () => setBudgetLimit(x.k, x.to) })),
+      ...pausable().slice(0, 2).map(m => ({ id: 'pause:' + m, label: `Un mois de pause : ministère ${duMinistere(m)}`, when: 'Tout de suite', on: false, text: 'Les ouvriers ne sont plus payés sur ces chantiers ; les matériaux déjà commandés arrivent et se paient.', run: () => pauseMinistry(m) }))]; },
+  },
+  quits: {
+    subject: 'cabinet', ministry: a => a.key.split(':')[1], sort: () => 'budget',
+    byes: ['Je reste à mon poste jusqu’à votre réponse.', 'J’aurais préféré vous parler des affaires du pays.'],
+    check() { return Object.keys(state.loyalty).filter(id => founded(id) && ministerOf(id) && id !== 'governor' && loyaltyOf(id) < LOYALTY.thinks).map(id => ({ key: 'quits:' + id, prio: 80, v: Math.round(loyaltyOf(id)), d: { m: duMinistere(id), w: trustWhy(id) || 'rien n’avance depuis des mois' } })); },
+    title: a => `Le ministre ${duMinistere(a.key.split(':')[1])} pense à partir`,
+    open: ['je ne suis pas sûr d’être encore utile ici. La raison : {w}.', 'je vous écris avant de décider. La raison : {w}.'],
+    cause: () => 'Un ministre qui n’a plus confiance gonfle ses demandes, prévient tard et ferme les yeux sur ses gens.',
+    after: () => [['S’il part', 'un mois sans ministre, puis un nouveau à former']],
+    options(a) { const id = a.key.split(':')[1], L = ministerOf(id), last = (state.trustTalk || {})[id] ?? -1e9, wait = state.day - last < LOYALTY.talkDays; return L ? [
+      { id: 'talk', x: 'q', label: 'Le recevoir', when: 'Tout de suite', on: true, why: wait ? 'Vous l’avez déjà reçu cette année.' : '', text: 'Une heure d’entretien. Il repart un peu plus confiant ; une fois par an.', run: () => { state.trustTalk = { ...(state.trustTalk || {}), [id]: state.day }; changeLoyalty(id, LOYALTY.talk, 'vous l’avez reçu'); return null; } },
+      { id: 'fire', x: 'q', label: 'Le remplacer', when: 'Dans un mois', on: false, text: 'Le poste reste vide un mois. Son successeur ne vous connaît pas encore.', run: () => ministerLeaves(id, 'fired') }] : []; },
+  },
+  unbrake: {
+    subject: 'treasury', ministry: 'finance', sort: () => 'budget',
+    check() { const V = voteNow(), n = V ? Object.keys(V.limits || {}).length : 0; return n && autonomyMonths() > BUDGET_RULES.backMonths && gameDate().getUTCMonth() < 11 ? [{ prio: 50, v: n, d: { m: autonomyText(autonomyMonths()) } }] : []; },
+    title: () => 'La caisse va mieux : remonter les plafonds',
+    open: ['la caisse tient de nouveau {m}. Nous pouvons rendre à chacun ce que le budget lui avait promis.', 'le plus dur est passé : {m} devant nous. Je propose de desserrer.'],
+    cause: () => 'Les montants votés n’ont pas changé : seules les limites que vous aviez baissées remontent.',
+    after: () => [['Sans rien changer', 'les limites restent basses jusqu’au 31 décembre']],
+    options() { const V = voteNow(); return V ? Object.keys(V.limits || {}).map(k => ({ id: 'back:' + k, label: `${BUDGET_LINES[k].name} : revenir à ${fmt(Math.round(budgetVoted(k)))}`, when: 'Tout de suite', on: true, text: `Aujourd’hui : ${fmt(Math.round(V.limits[k]))}.`, run: () => setBudgetLimit(k, budgetVoted(k)) })) : []; },
   },
 });
+// Ce qu'il faudrait de plus à un budget d'ici décembre
+function budgetNeed(k) {
+  if (k === 'works') return heldProjects('cap').reduce((t, p) => t + projectLeft(p), 0);
+  if (k === 'research') return R_().programs.reduce((t, p) => t + programCost(p.tech, p.teams, p.pace), 0);
+  const a = budgetAsks()[k]; return a ? k === 'reserve' ? a.items.filter(x => x.had).reduce((t, x) => t + x.cost, 0) : a.fair : 0;
+}
+// Où freiner : les budgets qui ont le plus à dépenser encore, et les ministères qui bâtissent le plus
+const brakeLines = () => budgetKeys().filter(k => budgetVoted(k) !== null && budgetLeft(k) >= 1000).map(k => ({ k, to: Math.round((budgetLimit(k) - budgetLeft(k) * BUDGET_RULES.cut) / 100) * 100, left: budgetLeft(k) })).sort((a, b) => b.left - a.left);
+const pausable = () => { const M = {}; for (const p of state.projects) if (p.status === 'active' && publicWork(p) && !p.agency && !p.hold) M[p.ministry] = (M[p.ministry] || 0) + projectMonthNeed(p); return Object.keys(M).filter(m => !ministryPaused(m)).sort((a, b) => M[b] - M[a]); };
 // Un geste vers des sièges : de l'argent des autres chantiers passe à leurs ministères
 function budgetGesture(P, seats, v) {
   const to = [...new Set(seats.flatMap(s => SESSION.seats[s].m || []))].filter(m => P.vote.by[m]), from = Object.keys(P.vote.by).filter(m => !to.includes(m) && P.vote.by[m].capex > 0), pot = from.reduce((t, m) => t + P.vote.by[m].capex, 0); if (!to.length || !(pot > 0)) return;
@@ -148,7 +303,11 @@ function budgetGesture(P, seats, v) {
 function sessionVoteOf(pl) {
   const X = sessionSums(pl), Z = sessionState(pl), by = {};
   for (const m in Z.grant) { const r = X.rows[m] || { opex: 0, capex: 0 }, g = Z.grant[m]; by[m] = { ask: Math.round(r.opex + r.capex), given: g.opex + g.capex, opex: g.opex, opexAsk: Math.round(r.opex), capex: g.capex }; }
-  return { year: pl.year, by, works: Math.round(X.gCapex * (1 + SESSION.worksMargin)), borrow: Math.round(X.borrow), reserve: Math.round(X.reserve), envelope: Math.round(X.envelope), left: Math.round(X.left), districts: Math.round(X.D), dAsk: Math.round(X.dAsk), levied: 0, council: null, late: state.day > sessionDay(pl.year - 1, SESSION.wanted) };
+  const lines = {}; let stores = 0;
+  for (const k of budgetKeys()) if (k !== 'works') { const l = X.lines[k], items = k === 'reserve' && l ? l.items.filter(x => Z.pick[x.g]).map(x => ({ g: x.g, weeks: x.weeks, cost: x.cost, store: x.store })) : null, st = k === 'reserve' && l ? l.items.filter(x => Z.pick[x.g]).reduce((t, x) => t + x.storeCost, 0) : 0; stores += st;
+    lines[k] = { ask: l ? Math.round(l.ask) : 0, given: Math.round((Z.lines[k] || 0) - st), ...(items ? { items, drop: l.items.filter(x => x.had && !Z.pick[x.g]).map(x => x.g) } : {}) };
+    if (l) { const m = BUDGET_LINES[k].ministry, b = by[m] = by[m] || { ask: 0, given: 0, opex: 0, opexAsk: 0, capex: 0 }; b.ask += Math.round(l.ask); b.given += Math.round(Z.lines[k] || 0); } }
+  return { year: pl.year, by, lines, limits: {}, works: Math.round(X.gCapex * (1 + SESSION.worksMargin) + stores), borrow: Math.round(X.borrow), reserve: Math.round(X.reserve), envelope: Math.round(X.envelope), left: Math.round(X.left), districts: Math.round(X.D), dAsk: Math.round(X.dAsk), levied: 0, council: null, late: state.day > sessionDay(pl.year - 1, SESSION.wanted) };
 }
 // Le 1er janvier : le budget voté, ou l'ancien reconduit sans chantier nouveau
 function sessionApply(y) {
@@ -158,16 +317,24 @@ function sessionApply(y) {
   if (P && P.vote) { budgetVoteDay(P, true); const C = P.vote.council; if (C && C.kind === 'vote' && !C.done) { P.refused = true; C.done = true; } } // refusé et resté sans réponse : pas de budget
   if (P && P.vote && !P.refused) {
     state.vote = P.vote;
-    for (const m of Object.keys(P.vote.by)) { const x = P.vote.by[m], k = x.opexAsk > 0 ? x.opex / x.opexAsk : 1; if (k < 1 - SESSION.hurt) changeLoyalty(m, -Math.round((1 - k) * 20)); }
+    for (const m of Object.keys(P.vote.by)) { const x = P.vote.by[m], k = x.ask > 0 ? x.given / x.ask : 1; if (k < 1 - SESSION.hurt) changeLoyalty(m, -Math.round((1 - k) * 15), 'le budget lui a refusé une bonne part de ses demandes'); else if (k > 0.98 && x.ask > 0) changeLoyalty(m, LOYALTY.full, 'son budget a été accordé en entier'); }
+    reserveFromVote(P.vote);
     if (P.vote.late) tutorFact('finance', -0.05, `Le budget ${y} a été arrêté après le 1er novembre.`);
     return;
   }
   if (!old && !P && !state.planning) return; // les premières années : pas encore de budget
   if (state.planning && state.planning.year === y) { state.planning = null; state.planDoneFor = y; }
-  state.vote = old ? { ...old, year: y, renewed: true, borrow: bondsDue(365), levied: 0, reserve: old.envelope * 0.02, council: null } : null;
+  state.vote = old ? { ...old, year: y, limits: {}, renewed: true, borrow: bondsDue(365), levied: 0, reserve: old.envelope * 0.02, council: null } : null;
   if (P) { const ids = new Set(P.order); state.projects = state.projects.filter(p => !(ids.has(p.id) && p.status === 'planned')); P.order = P.order.filter(id => projectById(id)); }
   tutorFact('finance', -0.15, `Aucun budget ${y} n’a été ${P && P.refused ? 'voté' : 'arrêté'} à temps : l’ancien a été reconduit.`);
   addLog(`Aucun budget ${y} : celui de ${y - 1} s’applique de nouveau, sans chantier nouveau. La Commission le note.`);
+}
+// Le 1er janvier : l'agence suit le vote, produit par produit ; un produit nouveau commande son entrepôt
+function reserveFromVote(V) {
+  const L = V.lines && V.lines.reserve; if (!L || !L.items || !reserveState().agency) return;
+  for (const x of L.items) { reserveGood(x.g).target = x.weeks; if (!reserveStoreOf(x.g) && !state.projects.some(p => p.type === 'reserveStore_' + x.g && p.status !== 'done')) { const b = affBuild('reserveStore_' + x.g, 1); const e = b ? b.run() : 'aucune case'; if (typeof e === 'string') addLog(`Réserve stratégique : pas d’entrepôt possible pour ${GOODS[x.g].name.toLowerCase()} (${e}).`); } }
+  for (const g of L.drop || []) reserveGood(g).target = 0;
+  if (L.items.length) addLog(`Réserve stratégique : le budget paie ${affList(L.items.map(x => GOODS[x.g].name.toLowerCase()))}.`);
 }
 // La part du besoin qu'un ministère reçoit : son montant voté face à son besoin du moment (un peu de marge s'il a eu tout ce qu'il demandait)
 function votedShare(id) {

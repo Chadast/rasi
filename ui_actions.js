@@ -39,8 +39,7 @@ function onAction(btn, ev) {
   if (ui.paraOpen && btn.closest('#parapheur') && ['goto', 'open-sec', 'open-bureau', 'open-enterprise', 'open-project', 'sp-preset', 'prepare'].includes(btn.dataset.action)) { ui.paraOpen = false; ui.paraSpeed = null; } // aller voir ailleurs referme le parapheur
   if (/^(council-|people-group)/.test(btn.dataset.action)) { councilAction(btn); document.activeElement && document.activeElement.blur && document.activeElement.blur(); return render(); }
   switch (btn.dataset.action) {
-    case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; ui.fullscreen = false; break;
-    case 'fullscreen': ui.fullscreen = !ui.fullscreen; break;
+    case 'close': ui.bureau = null; ui.project = null; ui.enterprise = null; break;
     case 'tab': ui.tab = Number(btn.dataset.tab); break;
     case 'open-bureau': return openBureau(btn.dataset.id);
     case 'open-project': ui.project = id; ui.enterprise = null; break;
@@ -124,7 +123,16 @@ function onAction(btn, ev) {
     case 'corps-dismiss': toast(dismissCorps() || 'Personnel de chantier renvoyé'); break;
     case 'corps-recall': toast(recallCorps() || 'Personnel de chantier rappelé'); break;
     case 'license': { const err = parapheurDecide('license', id, licenseShareOf(btn)); toast(err || 'Décision notée'); break; }
-    case 'ent-link': toggleEntLink(btn.dataset.type, btn.dataset.kind); break;
+    case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); const d = document.getElementById('capDialog'); if (d && d.open) openCapDialog(btn.dataset.kind === 'opex' ? 'entOpex' : 'entCapex'); break; }
+    // Finances : mois ou années, cartes des plafonds, fenêtre d'un plafond, rallonge, pause d'un ministère
+    case 'fin-per': ui.finPer = btn.dataset.k; break;
+    case 'cap-page': ui.capPage = Math.max(0, Number(btn.dataset.page) || 0); break;
+    case 'cap-open': openCapDialog(btn.dataset.k); return;
+    case 'cap-close': document.getElementById('capDialog').close(); return;
+    case 'cap-set': { const k = btn.dataset.k, v = Number(document.getElementById('capRange').value), err = setBudgetLimit(k, v); toast(err || `Limite : ${fmt(Math.round(budgetLimit(k)))}`); if (!err) { recordChoice('Finances', `limite, ${BUDGET_LINES[k].name.toLowerCase()}`, fmt(Math.round(budgetLimit(k)))); document.getElementById('capDialog').close(); } break; }
+    case 'cap-more': { const v = Math.round(Number(document.getElementById('capMore').value) || 0); if (!(v >= 100)) { toast('Demandez au moins 100.'); return; } state.moreAsk = { k: btn.dataset.k, amount: v, day: state.day }; affairsWeek(); document.getElementById('capDialog').close(); paraOpen(); { const p = parapheurQueue().find(x => x.key && String(x.key).includes('extra:') && String(x.key).endsWith(btn.dataset.k)); if (p) { ui.paraKey = p.key; render(); } } return; }
+    case 'min-pause': { const m = btn.dataset.id, err = pauseMinistry(m); toast(err || `${bureauName(m)} : un mois de pause`); if (!err) recordChoice('Finances', `pause, ministère ${bureauName(m)}`, 'investissements arrêtés un mois'); break; }
+    case 'min-resume': resumeMinistry(btn.dataset.id); toast(`${bureauName(btn.dataset.id)} : les chantiers reprennent`); break;
     case 'atelier-priority': { const k = +btn.dataset.k; state.atelierPriority = k || 0; toast(k ? `Commandes des Ateliers : ${ATELIERS.priorities[k].toLowerCase()} d’abord` : 'Pas d’ordre de priorité aux Ateliers'); break; }
     case 'transport-decree': { const k = +btn.dataset.k; state.transportDecree = k || null; toast(k ? `Ordre public : ${TRANSPORT_CLASSES[k].toLowerCase()} d’abord` : 'Pas d’ordre public de priorité'); break; }
     case 'recapitalize-ent': { const err = recapitalizeEnt(btn.dataset.type); toast(err || 'Entreprise recapitalisée'); break; }

@@ -14,7 +14,7 @@ function reserveHtml() {
   const cap = annualCapState('reserve'), capV = cap.cap || annualCapAmount('reserve');
   let lostV = 0; for (const g in R.goods) { const y = R.goods[g].year; if (y && y.y === gameDate().getUTCFullYear()) lostV += y.lostValue; }
   html += kpis([['Valeur d’achat de la réserve', fmt(reserveValue())], [`Achats ${cap.year} / plafond`, `${fmt(cap.spent)} / ${fmt(capV)}`, cap.spent >= capV ? 'neg' : ''], ['Pertes de stockage (année)', fmt(lostV)]]);
-  html += `<p>${goBtn('Régler le plafond annuel', 'finance', 'Budget', ENT_CAP_PAGE)}</p>`;
+  html += `<p>${goBtn('Budget de la réserve', 'finance', 'Budget', ENT_CAP_PAGE)}</p>`;
   const goods = Object.keys(R.goods);
   html += '<table class="grid"><tr><th>Bien</th><th>Stock</th><th>Cible (semaines)</th><th>Couverture</th><th>Spread de la bourse</th><th>État</th><th>Achats de l’année</th><th>Ventes et déblocages de l’année</th><th>Déblocage automatique</th><th>Débloquer</th></tr>';
   for (const g of goods) {

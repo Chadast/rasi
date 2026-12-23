@@ -26,6 +26,7 @@ function startQueued() {
     if (p.status !== 'queued') continue;
     if (noFunds) { p.blockers = ['en file d’attente : fonds (Trésor vide, des chantiers suspendus attendent avant lui)']; continue; }
     if (worksCapLeft() <= 0) { p.blockers = [`en file d’attente : plafond annuel des Travaux publics atteint (reprise au 1er janvier ${worksCapState().year + 1})`]; continue; }
+    if (ministryPaused(p.ministry)) { p.blockers = [`en file d’attente : ministère en pause jusqu’au ${shortDate(state.pauses[p.ministry])}`]; continue; }
     if (running >= slots.n) { p.blockers = [`en file d’attente : ${fmt(slots.n)} chantier${slots.n > 1 ? 's' : ''} à la fois (${slots.why || 'toutes les places sont prises'})`]; continue; }
     const err = launchProject(p, true);
     if (err) { p.blockers = [err]; continue; }
@@ -546,9 +547,9 @@ function workSites() {
       for (const q in p.workers) p.workers[q] = 0;
       if (p.camp) p.camp.occupants = 0;
       p.working = false;
-      p.blockers = [p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`];
+      p.blockers = [['plan', 'pause'].includes(p.hold.kind) ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`];
       p.eta = null;
-      p.etaReason = p.hold.kind === 'plan' ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`;
+      p.etaReason = ['plan', 'pause'].includes(p.hold.kind) ? `suspendu : ${p.hold.cause}` : `suspendu : fonds (${p.hold.cause})`;
       continue;
     }
     // Lot A1 : un chantier de district ne travaille que si la caisse du district peut payer sa semaine (la caisse ne descend jamais sous zéro)
@@ -654,7 +655,7 @@ function workSites() {
     p.blockMat = blockMat; // les biens qui manquent, avec leur étape dans la chaîne (alertes par cause)
     p.qBlockedWeeks = blockers.some(b => b.includes('ouvrier Q')) ? (p.qBlockedWeeks || 0) + 1 : 0;
 
-    if (!selfBuilt(p)) noteWorksSpend((p.spent || 0) - spent0);
+    if (!selfBuilt(p)) noteWorksSpend((p.spent || 0) - spent0, p.ministry);
     if (p.type === 'segment') moveFront(p, d);
     if (p.progress >= 1 - 1e-9) completeProject(p);
     else estimateEta(p, d);

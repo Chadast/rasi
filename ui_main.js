@@ -26,7 +26,9 @@ function setupUi() {
   document.getElementById('foundingDialog')?.addEventListener('cancel', e => e.preventDefault()); // la cérémonie va jusqu'au bout
   // Objectifs annuels : l'écran va jusqu'à la validation ; la cible d'un objectif se change dans sa case
   document.getElementById('planDialog')?.addEventListener('cancel', e => e.preventDefault());
+  document.getElementById('capDialog')?.addEventListener('input', e => { if (e.target.dataset.capRange) document.getElementById('capOut').textContent = fmt(Number(e.target.value)); }); // la limite se lit pendant qu'on la règle
   document.getElementById('planDialog')?.addEventListener('change', e => {
+    if (e.target.dataset.pick) { sessionSet(e.target.dataset.pick, 'pick', e.target.checked ? 1 : 0); refreshPlanDialog(); return; }
     if (e.target.dataset.planOgrant) { planSetDistrictOpGrant(Number(e.target.dataset.planOgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.planDgrant) { planSetDistrictGrant(Number(e.target.dataset.planDgrant), Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
     if (e.target.dataset.planDefcap) { planSetDefenseCap(e.target.dataset.planDefcap, Number(String(e.target.value).replace(',', '.'))); refreshPlanDialog(); return; }
@@ -162,43 +164,9 @@ function setupUi() {
       render();
       return;
     }
-    // Robinet annuel des entreprises publiques (Finances) : mode et valeur, comme le plafond des Travaux publics
-    if (e.target.dataset.entCapex) { state.entCapexCap = Math.max(0, Math.round(Number(e.target.value) || 0)); e.target.blur(); render(); return; }
-    if (e.target.dataset.entCap) {
-      const c = entCapCfg(), f = e.target.dataset.entCap;
-      if (f === 'mode') c.mode = WORKS_CAP_MODES[e.target.value] ? e.target.value : 'absolute';
-      else if (f === 'absolute') c.absolute = Math.max(0, Math.round(Number(e.target.value) || 0));
-      else c[f] = clamp((Number(e.target.value) || 0) / 100, 0, 1);
-      entCapState().cap = entCapAmount();
-      e.target.blur();
-      render();
-      return;
-    }
     // Réserve stratégique : cible (semaines de consommation) et déblocage automatique d'un bien
     if (e.target.dataset.reserveTarget) { reserveGood(e.target.dataset.reserveTarget).target = clamp(Math.round(Number(e.target.value) || 0), 0, RESERVE.maxTargetWeeks); e.target.blur(); render(); return; }
     if (e.target.dataset.reserveAuto) { reserveGood(e.target.dataset.reserveAuto).auto = e.target.checked; e.target.blur(); render(); return; }
-    // Plafonds annuels de la recherche et de la réserve stratégique (Finances › Budget › Plafonds annuels)
-    if (e.target.dataset.capKey) {
-      const key = e.target.dataset.capKey, c = annualCapCfg(key), f = e.target.dataset.cap;
-      if (f === 'mode') c.mode = WORKS_CAP_MODES[e.target.value] ? e.target.value : 'absolute';
-      else if (f === 'absolute') c.absolute = Math.max(0, Math.round(Number(e.target.value) || 0));
-      else c[f] = clamp((Number(e.target.value) || 0) / 100, 0, 1);
-      annualCapState(key).cap = annualCapAmount(key);
-      e.target.blur();
-      render();
-      return;
-    }
-    // Plafond annuel des Travaux publics : mode et valeur (appliqués à la semaine suivante)
-    if (e.target.dataset.worksCap) {
-      const c = worksCapCfg(), f = e.target.dataset.worksCap;
-      if (f === 'mode') c.mode = WORKS_CAP_MODES[e.target.value] ? e.target.value : 'absolute';
-      else if (f === 'absolute') c.absolute = Math.max(0, Math.round(Number(e.target.value) || 0));
-      else c[f] = clamp((Number(e.target.value) || 0) / 100, 0, 1);
-      worksCapState().cap = worksCapAmount();
-      e.target.blur();
-      render();
-      return;
-    }
     if (e.target.dataset.rate) {
       const v = Math.max(0, Number(e.target.value) || 0) / 100;
       if (e.target.dataset.rate === 'income') {
@@ -395,7 +363,7 @@ function setupUi() {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     // Dans un bureau ouvert : ← → d'une direction à l'autre (ou d'une page à l'autre d'une institution, des Chantiers),
     // Maj + ← → d'une page à l'autre de la direction ouverte
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ui.paraOpen && ui.bureau && !ui.project && !ui.enterprise && !ui.fullscreen && !ui.cardOpen && !ui.cellView) {
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ui.paraOpen && ui.bureau && !ui.project && !ui.enterprise && !ui.cardOpen && !ui.cellView) {
       const nav = e.shiftKey ? document.querySelector('#bureau .sub-tabs') : document.querySelector('#bureau .sec-tabs') || document.querySelector('#bureau .folder-tabs');
       const btns = nav ? [...nav.querySelectorAll('button')].filter(b => !b.disabled) : [];
       if (btns.length > 1) {

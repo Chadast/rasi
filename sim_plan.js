@@ -720,7 +720,7 @@ function projectMissReason(p, capHit) {
   if (p.status === 'done') return null;
   const n = `« ${p.name} »`;
   if (p.status === 'draft' || p.status === 'planned') return `${n} : n’a pas pu entrer dans la file`;
-  if (p.hold) return `${n} : ${p.hold.kind === 'cap' ? 'plafond' : p.hold.kind === 'plan' ? 'dépassement de coût refusé' : 'fonds'}`;
+  if (p.hold) return `${n} : ${p.hold.kind === 'cap' ? 'plafond' : p.hold.kind === 'plan' ? 'dépassement de coût refusé' : p.hold.kind === 'pause' ? 'ministère en pause' : 'fonds'}`;
   if (p.status === 'queued') return `${n} : jamais démarré (${capHit ? 'plafond' : 'pas de place dans la file'})`;
   const b = (p.blockers || [])[0] || '';
   return `${n} : ${!p.working && /manque|camp/.test(b) ? 'matériaux' : !p.working && /ouvrier|corps|actif/.test(b) ? 'ouvriers' : 'pas fini'} (${fmt(Math.round(p.progress * 100))} %)`;
@@ -758,6 +758,8 @@ function reviewAnnualPlan(Q) {
   const projects = Q.order.map(id => { const p = projectById(id); return { name: p ? p.name : 'chantier retiré', ministry: p ? p.ministry : null, state: !p ? 'retiré' : p.status === 'done' ? 'achevé' : 'reporté' }; });
   const met = objectives.filter(x => x.met).length;
   R.plans = [{ year: Q.year, objectives, met, projects, budget: Q.budget || null, done, partial: !Q.exec }, ...(R.plans || []).filter(x => x.year !== Q.year)].slice(0, 40);
+  // La confiance : un ministre dont les objectifs sont atteints
+  { const M = {}; Q.objectives.forEach((o, i) => { if (objectives[i].met && !o.mandatory) M[o.ministry] = (M[o.ministry] || 0) + LOYALTY.goal; }); for (const m in M) changeLoyalty(m, Math.min(LOYALTY.goalMax, M[m]), `ses objectifs de ${Q.year} ont été atteints`); }
   // Fiche du ministre : objectifs atteints sur proposés, et ceux qu'il a manqués
   const per = new Map();
   Q.objectives.forEach((o, i) => {
@@ -863,7 +865,7 @@ function decidePlanException(d, accept) {
     addLog(`Dossier accepté : ${what}.`);
   } else {
     if (d.type === 'planOverrun') holdProject(p, 'plan', 'reporté au 1er janvier (dépassement de coût refusé)');
-    else changeLoyalty(d.ministry, -LOYALTY.refuse);
+    else changeLoyalty(d.ministry, -LOYALTY.refuse, 'vous avez refusé un de ses dossiers');
     p.history.unshift({ day: state.day, msg: `Dossier refusé : ${what}.` });
     addLog(`Dossier refusé : ${what}.${d.noPenalty ? '' : ` Le ministère ${bureauName(d.ministry)} le prend mal.`}`);
   }

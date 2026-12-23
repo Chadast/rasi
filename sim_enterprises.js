@@ -107,7 +107,7 @@ function entLossDossier(t) {
   state.dossiers.push({ id: state.nextId++, type: 'entLoss', ministry: m, day: state.day, until: 0, cost: 0, noPenalty: true, groups: {}, data: { type: t },
     title: `${name} : perte depuis ${fmt(ent.lossWeeks)} semaines`,
     text: `${name} ne couvre plus ses charges et l’amortissement de ses sites depuis ${fmt(ent.lossWeeks)} semaines : ${fmt(cash)} de pertes de caisse sur la période (caisse actuelle ${fmt(ent.cash)}). Le prix ${ofGood(FACILITIES[t].output)} est sous ce que lui coûte une tonne.`,
-    effect: `Subventionner : le Trésor verse ${fmt(pay)}${pay < cash ? ` (le robinet annuel n’en laisse que ${fmt(left)})` : ''}, imputés au robinet annuel des entreprises publiques. Réduire : ses sites reviennent à leur plancher d’effectif et leurs ouvriers sont au chômage technique ${fmt(ENTERPRISE.reduceWeeks)} semaines (non payés, postes gardés). Fermer se fait depuis la fiche de l’entreprise (Démolir ses sites).`,
+    effect: `Subventionner : le Trésor verse ${fmt(pay)}${pay < cash ? ` (le budget de l’année n’en laisse que ${fmt(left)})` : ''}, pris sur le budget voté pour les entreprises publiques. Réduire : ses sites reviennent à leur plancher d’effectif et leurs ouvriers sont au chômage technique ${fmt(ENTERPRISE.reduceWeeks)} semaines (non payés, postes gardés). Fermer se fait depuis la fiche de l’entreprise (Démolir ses sites).`,
     delay: 'immédiat', refusal: 'Reporter : le dossier revient dans quatre semaines ; la perte continue.', acceptLabel: 'Subventionner', refuseLabel: 'Réduire' });
   addLog(`Dossier du ministère ${bureauName(m)} : ${name} est en perte depuis ${fmt(ent.lossWeeks)} semaines.`);
 }
@@ -120,8 +120,8 @@ function decideEntLoss(d, choice) {
     const left = entLinked(t, 'opex') ? Math.max(0, entCapLeft()) : 0, pay = Math.min(Math.round(ent.lossCash || 0), left); // débranchée : rien
     if (pay > spendableCapital()) { state.dossiers.push(d); d.until = state.day + DOSSIER.postponeWeeks * 7; return NO_CAPITAL + ' Le dossier attendra.'; }
     if (pay > 0) { ent.cash += pay; ent.subsidies = (ent.subsidies || 0) + pay; state.pendingSubsidies += pay; noteEntCap(t, 'subsidy', pay); }
-    addLog(`${name} : le Trésor verse ${fmt(pay)} de subvention (6 mois de pertes${pay < (ent.lossCash || 0) ? ', dans la limite du robinet annuel' : ''}).`);
-    recordChoice('Entreprises publiques', `subvention : ${name}`, `${fmt(pay)} versés par le Trésor, imputés au robinet annuel`);
+    addLog(`${name} : le Trésor verse ${fmt(pay)} de subvention (6 mois de pertes${pay < (ent.lossCash || 0) ? ', dans la limite du budget voté' : ''}).`);
+    recordChoice('Entreprises publiques', `subvention : ${name}`, `${fmt(pay)} versés par le Trésor, pris sur le budget voté`);
   } else {
     for (const f of publicSites(t).filter(x => !x.ruin && x.type !== 'ranch')) { // les soigneurs d'un ranch restent : le cheptel meurt sans eux
       const U = staffUnit(f), minU = Math.ceil(staffMin(f) / unitSize(f) - 1e-9);
@@ -621,7 +621,7 @@ function unlockExpansionSlot(t, s) {
   if (real > s.cost + 0.5) {
     const over = real - s.cost;
     if (entLinked(t, 'capex') && over <= spendableCapital() && over <= entCapexLeft()) { ent.cash += over; ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
-    else addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu ; le Trésor ne peut pas compléter pour l’instant${!entLinked(t, 'capex') ? ' (entreprise débranchée des apports du Trésor)' : over > entCapexLeft() ? ' (robinet des agrandissements atteint)' : ''}.`);
+    else addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu ; le Trésor ne peut pas compléter pour l’instant${!entLinked(t, 'capex') ? ' (entreprise débranchée des apports du Trésor)' : over > entCapexLeft() ? ' (budget des agrandissements dépensé)' : ''}.`);
   }
   s.status = 'launched'; s.projectId = p.id; s.realCost = real;
   ent.expansion.spent += s.cost;
@@ -652,7 +652,7 @@ function entOwnStep(t, f) {
   const room = () => entLinked(t, 'capex') ? Math.min(spendableCapital() - state.pendingCapital, entCapexLeft()) : 0;
   const need = Math.max(0, cost - free);
   if (need > room() + 1e-9) {
-    f.targetWhy = `la caisse de l’entreprise ne suffit pas (${fmt(free)} au-delà de sa réserve, pour ${fmt(cost)}) et le Trésor ne peut pas apporter les ${fmt(need)} qui manquent${!entLinked(t, 'capex') ? ' (entreprise débranchée des apports du Trésor : elle s’agrandit sur sa seule caisse)' : need > entCapexLeft() ? ' (robinet des agrandissements atteint)' : ' (Trésor insuffisant)'}`;
+    f.targetWhy = `la caisse de l’entreprise ne suffit pas (${fmt(free)} au-delà de sa réserve, pour ${fmt(cost)}) et le Trésor ne peut pas apporter les ${fmt(need)} qui manquent${!entLinked(t, 'capex') ? ' (entreprise débranchée des apports du Trésor : elle s’agrandit sur sa seule caisse)' : need > entCapexLeft() ? ' (budget des agrandissements dépensé)' : ' (Trésor insuffisant)'}`;
     return;
   }
   const before = state.projects.length, err = createExpansion(f, true);

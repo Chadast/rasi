@@ -24,8 +24,9 @@ const hqBuilt = id => !hqType(id) || (state.hqGranted || []).includes(id) || sta
 const founded = id => !hqType(id) || !!(state.foundings || {})[id] || hqBuilt(id);
 const ministryActive = id => !MINISTRY_HQ.peripheral[id] || founded(id);
 // Compétence du ministre (ou du gouverneur) : ±3 % d'efficacité par point autour de 3
-const ministerOf = id => { const P = state.people || {}; return id === 'governor' ? P.governor : (P.ministers || {})[id]; };
-const ministerFactor = id => { const L = ministerOf(id); return L ? 1 + FOUNDING.ministerEffect * ((L.competence || 3) - 3) : 1; };
+const ministerVacant = id => ((state.vacant || {})[id] || 0) > state.day; // démission : un mois sans ministre
+const ministerOf = id => { const P = state.people || {}; return ministerVacant(id) ? null : id === 'governor' ? P.governor : (P.ministers || {})[id]; };
+const ministerFactor = id => { const L = ministerOf(id); if (ministerVacant(id)) return LOYALTY.vacant; return L ? 1 + FOUNDING.ministerEffect * ((L.competence || 3) - 3) : 1; };
 const makeshiftOf = id => founded(id) && !hqBuilt(id) ? FOUNDING.makeshift : 1;
 const deskCapacity = id => makeshiftOf(id) * ministerFactor(id);
 // Grand ministère fusionné : chaque portefeuille en plus le déborde ; tous ses portefeuilles tournent à la même efficacité
@@ -190,18 +191,41 @@ function unloadCommission(s, cap) {
   return used;
 }
 
-// Loyauté : un ministère sous-financé se lasse ; le mécontentement retombe lentement
+// La confiance des ministres : elle revient doucement vers 50 ; un ministère sous-financé se lasse ; presque nulle, le ministre démissionne. Le mécontentement retombe lentement
 function updateMorale() {
   for (const id in MINISTRY_OPEX) {
-    if (funded(id) < BUDGET.underfundedBelow) changeLoyalty(id, -BUDGET.loyaltyLossPerWeek);
+    if (funded(id) < BUDGET.underfundedBelow) changeLoyalty(id, -BUDGET.loyaltyLossPerWeek, 'son ministère n’a pas de quoi fonctionner');
+    const t = loyaltyOf(id), d = LOYALTY.rest - t; if (Math.abs(d) > 0.01) state.loyalty[id] = t + clamp(d, -LOYALTY.drift, LOYALTY.drift);
   }
+  ministersWeek();
   for (const g in state.discontent) state.discontent[g] = Math.max(0, state.discontent[g] - 0.2);
 }
 const loyaltyOf = id => state.loyalty[id] ?? LOYALTY.start;
-function changeLoyalty(id, delta) {
+const trustWord = id => ministerVacant(id) ? 'sans ministre' : TRUST_WORDS.find(([v]) => loyaltyOf(id) >= v)[1];
+const trustWhy = id => { const T = (state.trustWhy || {})[id] || [], L = loyaltyOf(id) < LOYALTY.rest - 5 ? T.find(x => x.v < 0) || T[0] : T[0]; // la raison qui explique l'avis du moment
+  return L ? `${L.why} (${shortDate(L.day)})` : ''; };
+const trustPad = id => clamp((LOYALTY.padBelow - loyaltyOf(id)) / LOYALTY.padBelow, 0, 1) * LOYALTY.pad; // un ministre méfiant gonfle ses demandes
+// Une raison par changement : la dernière se lit avec l'avis du ministre
+function changeLoyalty(id, delta, why = '') {
+  if (!BUREAUS.some(b => b.id === id && b.group === 'Ministères') || !delta) return;
   const before = loyaltyOf(id);
   state.loyalty[id] = clamp(before + delta, 0, 100);
-  if (before >= LOYALTY.warnBelow && state.loyalty[id] < LOYALTY.warnBelow) addLog(`Le ministère ${bureauName(id)} est au bord de la rupture (loyauté ${fmt(state.loyalty[id])}).`);
+  if (why) { const T = state.trustWhy = state.trustWhy || {}, L = T[id] = T[id] || []; if (L[0] && L[0].why === why) { L[0].day = state.day; L[0].v += delta; } else L.unshift({ day: state.day, v: delta, why }); L.length = Math.min(L.length, 5); }
+  if (before >= LOYALTY.warnBelow && state.loyalty[id] < LOYALTY.warnBelow) addLog(`Le ministre ${duMinistere(id)} ne vous fait presque plus confiance${why ? ` : ${why}` : ''}.`);
+}
+// Démission : un mois sans ministre, à 85 % de ses moyens, puis un nouveau visage qui part de 50
+function ministerLeaves(id, how) {
+  const L = ministerOf(id); if (!L) return 'Il n’y a déjà plus de ministre.';
+  state.vacant = state.vacant || {}; state.vacant[id] = state.day + LOYALTY.vacantDays;
+  if (state.trustWhy) delete state.trustWhy[id]; state.loyalty[id] = LOYALTY.rest;
+  journalOfficiel(id, L.name, how === 'quit' ? 'Démission du ministre' : 'Fin de fonctions', L.name);
+  addLog(`Gouvernement : ${L.name} ${how === 'quit' ? 'démissionne' : 'est remercié'} (ministère ${duMinistere(id)}). Le poste reste vide un mois.`);
+  if (how === 'quit') pushEvent('quit:' + id + ':' + state.day, 0, `${L.name} démissionne du ministère ${duMinistere(id)} : un mois sans ministre, puis un nouveau est nommé.`, goTo(id));
+  return null;
+}
+function ministersWeek() {
+  for (const id in state.vacant || {}) if (state.vacant[id] <= state.day) { delete state.vacant[id]; newMinister(id); }
+  for (const id in state.loyalty) if (loyaltyOf(id) < LOYALTY.quits && founded(id) && ministerOf(id)) ministerLeaves(id, 'quit');
 }
 function addDiscontent(groups) {
   for (const g in groups || {}) state.discontent[g] = clamp((state.discontent[g] || 0) + groups[g], 0, 100);
@@ -280,7 +304,7 @@ function registeredPop() {
 // Les alertes disent ce qui casse ; les recommandations, ce qu'un ministre propose de lui-même. Chaque ministère
 // (avec ses portefeuilles) écrit un rapport à son rythme, qui dépend de la compétence de son ministre (RECOMMENDATIONS)
 // et de sa charge ; un rapport porte la recommandation la plus importante du moment, qu'il n'a pas faite depuis 3 mois.
-const recAuthor = desk => { const P = state.people || { ministers: {} }; return desk === 'governor' ? P.governor : P.ministers[desk]; };
+const recAuthor = desk => { if (ministerVacant(desk)) return null; const P = state.people || { ministers: {} }; return desk === 'governor' ? P.governor : P.ministers[desk]; };
 function recCadence(desk) {
   const L = recAuthor(desk), base = L ? RECOMMENDATIONS.periodDays[L.competence] || 0 : 0;
   const eff = 1; // la charge du ministère ne ralentit pas ses rapports : la compétence seule fixe le rythme
@@ -824,16 +848,17 @@ function decideDossier(id, choice) {
     const err = t.accept(d);
     if (err) return err;
     addDiscontent(d.acceptGroups);
+    changeLoyalty(d.ministry, LOYALTY.follow, 'vous avez suivi un de ses dossiers');
     state.cooldown[d.type] = state.day + DOSSIER.cooldownAcceptWeeks * 7;
     addLog(`Dossier accepté : ${d.title.toLowerCase()}.`);
   } else if (choice === 'postpone') {
     d.until = state.day + DOSSIER.postponeWeeks * 7;
-    if (!d.noPenalty) changeLoyalty(d.ministry, -LOYALTY.postpone);
+    if (!d.noPenalty) changeLoyalty(d.ministry, -LOYALTY.postpone, 'un dossier attend votre réponse');
     addLog(`Dossier reporté de ${fmt(DOSSIER.postponeWeeks)} semaines : ${d.title.toLowerCase()}.`);
     return null;
   } else {
     if (t.refuse) t.refuse(d);
-    changeLoyalty(d.ministry, -LOYALTY.refuse);
+    changeLoyalty(d.ministry, -LOYALTY.refuse, 'vous avez refusé un de ses dossiers');
     addDiscontent(d.groups);
     state.cooldown[d.type] = state.day + DOSSIER.cooldownRefuseWeeks * 7;
     addLog(`Dossier refusé : ${d.title.toLowerCase()}. Le ministère ${bureauName(d.ministry)} le prend mal.`);

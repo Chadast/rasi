@@ -508,7 +508,17 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-const SAVE_VERSION = 89; // à augmenter quand la forme de l'état change
+// Version 90 (23 décembre 2026) : la confiance remplace la loyauté, l'épargne publique tient ses comptes, le registre du Trésor commence
+function migrateFinances2() {
+  for (const id in state.loyalty || {}) state.loyalty[id] = clamp(LOYALTY.rest + (state.loyalty[id] - 70) * 0.6, 15, 90);
+  state.bopYears = [];
+  for (const r of ((state.audit || {}).rows || []).slice().reverse()) if (r.inK) {
+    const y = dateOf(r.day - 8).getUTCFullYear(), L = state.bopYears; let x = L[0]; if (!x || x.y !== y) L.unshift(x = { y, inK: {}, outK: {}, inflow: 0, outflow: 0 });
+    for (const s of ['inK', 'outK']) for (const k in r[s]) x[s][k] = (x[s][k] || 0) + r[s][k]; x.inflow += r.inflow; x.outflow += r.outflow;
+  }
+  addLog('Finances refaites : quatre budgets de plus se votent en octobre (entreprises publiques, recherche, réserve stratégique) ; l’épargne publique a son bilan et son compte de résultat ; la confiance de chaque ministre remplace la loyauté. Le détail des recettes et des dépenses, mois par mois, commence aujourd’hui.');
+}
+const SAVE_VERSION = 90; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -610,6 +620,7 @@ function applyState(s) {
   if (fromVersion < 81) migrateInspection(); // inspection générale : la corruption part de zéro
   if (fromVersion < 80) migrateJustice(); // justice : le préfet juge, un tribunal peut se bâtir
   if (fromVersion < 82) migrateTwoCourts(); // justices de paix, inspection du travail par district (après la justice et l'inspection)
+  if (fromVersion < 90) migrateFinances2();
   if (fromVersion < 89) migrateProgrammes();
   if (fromVersion < 88) migrateSession(); // la session budgétaire remplace les curseurs
   if (fromVersion < 87) migratePool(); // l'épargne commune garde une réserve ; l'État lève l'argent des chantiers par des levées

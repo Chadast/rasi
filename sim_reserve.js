@@ -116,7 +116,7 @@ function reserveBuyWeek() {
     if (e.spread > -thr) { r.status = `attend : spread de ${fmtSigned(e.spread * 100) || '0'} %, elle n’achète qu’en dessous de −${fmt(thr * 100)} %`; continue; }
     const want = Math.min((-e.spread - thr) * e.demandMonth / WEEKS_PER_MONTH, gap, reserveRoomQ(g));
     const capLeft = annualCapLeft('reserve'), money = Math.min(capLeft, spendableCapital());
-    if (capLeft <= 0) { r.status = `plafond annuel atteint (reprise au 1er janvier ${y.y + 1})`; continue; }
+    if (capLeft <= 0) { r.status = ministryPaused('commerce') ? 'Commerce en pause pour un mois' : `budget de l’année dépensé (reprise au 1er janvier ${y.y + 1})`; continue; }
     if (money <= 1e-6) { r.status = 'trésorerie insuffisante (dépense en capital)'; continue; }
     // Lot V4-B5 : un ordre d'achat à la bourse (reserveSpecs), au coût moyen des producteurs ; ce qui arrive est repris à la collecte de la semaine suivante
     const price = reserveBidPrice(g), q = Math.min(want, money / Math.max(1e-9, price));

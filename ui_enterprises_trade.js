@@ -57,7 +57,7 @@ function entGroupsHtml(t, view) {
   return `<table class="grid"><tr><th>${view === 'niveau' ? 'Niveau' : 'Case'}</th><th>Sites</th><th>Niveaux</th><th>Pourvus / voulus</th><th>Production du mois</th><th>Marge du mois</th><th>Agrandissement</th><th>Actions du groupe</th></tr>`
     + rows.map(list => line(view === 'niveau' ? `Niveau ${fmt(list[0].level || 1)}` : cellName(list[0]), list, false)).join('')
     + line('Total de l’entreprise', sites, true) + '</table>'
-    + note('Les actions d’une ligne s’appliquent à chacun de ses sites. Un agrandissement commandé ici est un chantier de l’entreprise : hors de la file et du plafond des Travaux publics, ouvriers embauchés et payés par elle, sur sa caisse ; ce qui lui manque au-delà de sa réserve de sécurité, le Trésor l’apporte en capital (dans la limite du robinet annuel des entreprises), sinon le site attend et la raison est écrite. Pour régler un site à part (effectif, ajustement, démolition), lisez « site par site ».');
+    + note('Les actions d’une ligne s’appliquent à chacun de ses sites. Un agrandissement commandé ici est un chantier de l’entreprise : hors de la file et du plafond des Travaux publics, ouvriers embauchés et payés par elle, sur sa caisse ; ce qui lui manque au-delà de sa réserve de sécurité, le Trésor l’apporte en capital (dans la limite du budget voté pour les agrandissements), sinon le site attend et la raison est écrite. Pour régler un site à part (effectif, ajustement, démolition), lisez « site par site ».');
 }
 function enterpriseSheetHtml(only) {
   const e = enterpriseAccounts(only), m = WEEKS_PER_MONTH, w = e.week;
@@ -104,7 +104,7 @@ function enterpriseSheetHtml(only) {
       const stock = [...Object.keys(inputsOf(def)), def.output].map(g => cargo(g, d.stock[g] || 0)).join(', ');
       // Doctrine mixte : l'entreprise embauche seule, l'État fixe le plancher ; ailleurs, fixe ou automatique au choix
       const adj = (fxS('entDoctrine') === 'mixte' ? 'automatique <small>(doctrine mixte)</small>' : `<select data-staff-mode="${f.id}"><option value="auto" ${staffMode(f) === 'auto' ? 'selected' : ''}>automatique</option><option value="fixed" ${staffMode(f) === 'fixed' ? 'selected' : ''}>fixe</option></select>`)
-        + `<br><small>plancher</small> <input type="text" inputmode="numeric" value="${staffMin(f)}" data-staff-min="${f.id}" class="small" title="Plancher de l’État : effectif (personnes) que l’ajustement automatique ne franchit jamais, sauf robinet des Finances fermé ; au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site"> <small>≤ ${fmtP(staffFloorMax(f))}</small>`
+        + `<br><small>plancher</small> <input type="text" inputmode="numeric" value="${staffMin(f)}" data-staff-min="${f.id}" class="small" title="Plancher de l’État : effectif (personnes) que l’ajustement automatique ne franchit jamais, sauf budget des Finances dépensé ; au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site"> <small>≤ ${fmtP(staffFloorMax(f))}</small>`
         + `<br><small>couverture ${coverText(f.cover ?? goodOutlook(def.output, entOf(f)).cover)}</small>`;
       html += `<tr><td><b>${facilityName(f)}</b></td><td>${wanted}</td><td>${adj}</td><td>${present}</td><td>${cargo(def.output, f.lastOutput)}</td><td>${stock}</td><td>${outputDestination(f).name}</td><td>${expandCell(f)}</td><td>${f.blockers.length ? `<span class="warn">${f.blockers.join(' ; ')}</span>` : '—'}</td></tr>`;
     }

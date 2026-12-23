@@ -347,15 +347,15 @@ function defenseLoyaltyHit(corpsList, amount) {
   for (const c of corpsList) {
     const L = D.cmd[c];
     if (!L) continue;
-    const before = L.loyalty ?? LOYALTY.start;
+    const before = L.loyalty ?? LOYALTY.commander;
     L.loyalty = clamp(before - amount, 0, 100);
     if (L.loyalty <= 0) {
-      addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, démissionne (loyauté épuisée) : une nomination est à signer au parapheur.`);
+      addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, démissionne (il ne vous fait plus confiance) : une nomination est à signer au parapheur.`);
       D.cmd[c] = null;
-    } else if (L.loyalty < LOYALTY.warnBelow && before >= LOYALTY.warnBelow) addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, est au bord de la rupture (loyauté ${fmt(L.loyalty)}).`);
+    } else if (L.loyalty < LOYALTY.warnBelow && before >= LOYALTY.warnBelow) addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, ne vous fait presque plus confiance.`);
   }
 }
-const defenseCommanderText = c => { const L = commanderOf(c); return L ? `${L.name}, ${fmt(L.age)} ans, ${L.ethnicity} · compétence ${fmt(commanderCompetence(L))}/5 (${fmtSigned(FOUNDING.ministerEffect * (commanderCompetence(L) - 3) * 100)} % sur l’effet du corps) · ${fmt(commanderYears(L))} an${commanderYears(L) >= 2 ? 's' : ''} de commandement · loyauté ${fmt(L.loyalty ?? LOYALTY.start)}` : 'aucun commandant nommé (le corps travaille à la compétence 3)'; };
+const defenseCommanderText = c => { const L = commanderOf(c); return L ? `${L.name}, ${fmt(L.age)} ans, ${L.ethnicity} · compétence ${fmt(commanderCompetence(L))}/5 (${fmtSigned(FOUNDING.ministerEffect * (commanderCompetence(L) - 3) * 100)} % sur l’effet du corps) · ${fmt(commanderYears(L))} an${commanderYears(L) >= 2 ? 's' : ''} de commandement · confiance ${TRUST_WORDS.find(([v]) => (L.loyalty ?? LOYALTY.commander) >= v)[1]}` : 'aucun commandant nommé (le corps travaille à la compétence 3)'; };
 // Le tirage d'un candidat n'use pas la suite des numéros du jeu (le reste de la partie ne change pas) : un numéro à part, hors de sa plage
 const lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1); // « Garnison du poste C1 » → « garnison du poste C1 » (les noms de cases gardent leur majuscule)
 const newCandidate = () => { const keep = state.nextId; state.nextId = 900000 + (state.defense.docNo || 0) * 7 + (state.defense.docs.length || 0); const L = makeLeader(true); state.nextId = keep; return L; };
@@ -467,7 +467,7 @@ function defenseDocDecide(id, choice) {
   } else if (d.genre === 'nomination') {
     if (choice === 'approve') {
       const c = d.cand;
-      D.cmd[d.corps] = { name: c.name, age: c.age, ethnicity: c.ethnicity, competence: c.competence, fortune: c.fortune, loyalty: LOYALTY.start, since: state.day };
+      D.cmd[d.corps] = { name: c.name, age: c.age, ethnicity: c.ethnicity, competence: c.competence, fortune: c.fortune, loyalty: LOYALTY.commander, since: state.day };
       addLog(`Défense : ${c.name} est nommé commandant des ${DEFENSE.corps[d.corps].name} (compétence ${fmt(c.competence)}/5).`);
     } else { // rejeté : un autre candidat est proposé la semaine suivante
       d.cand = newCandidate();
