@@ -548,20 +548,6 @@ function exportPeakAhead(g, months = PRIVATE.lookAheadMonths) {
 function commercialStock(g) {
   return sndWarehouses().reduce((t, w) => t + freeStock(w, g), 0) + sellersOf(g).reduce((t, e) => t + sellerOnHand(e, g), 0) + (state.merchants || []).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
 }
-// Signal d'investissement pour les vivres et le poisson : demande attendue (ménages, camps, contrats d'export) moins la production
-// prévue et le stock commercial
-function foodForecastSignal(g) {
-  const h = state.hh, m = WEEKS_PER_MONTH;
-  if (!h || !(h.needT > 0)) return 0;
-  const share = { fish: HOUSEHOLDS.fishShare, meat: HOUSEHOLDS.meatShare, milk: HOUSEHOLDS.milkShare, dairy: HOUSEHOLDS.dairyShare, palmOil: HOUSEHOLDS.oilShare }[g] ?? 1 - HOUSEHOLDS.fishShare - HOUSEHOLDS.meatShare - HOUSEHOLDS.milkShare - HOUSEHOLDS.dairyShare - HOUSEHOLDS.oilShare;
-  const bought = Math.max(0, h.needT - (h.kindT || 0)) * share; // achats des ménages : le besoin moins la récolte mangée en nature
-  let weekly = g === 'milk' ? bought / (HOUSEHOLDS.milkFoodKgPerLitre / 1000) : g === 'dairy' ? bought / (HOUSEHOLDS.dairyFoodKgPerKg / 1000) : qOf(g, bought); // lait et laitages : à leur valeur nourrissante (1 litre = 0,2 kg de vivres, 1 kg de produits laitiers = 1,6 kg)
-  if (g === 'food') for (const p of state.projects) if (p.status === 'active' && p.camp && p.camp.status === 'active') for (const [cg, rate] of campNeeds(p)) if (cg === 'food') weekly += maxWorkers(p) * rate;
-  const demand = weekly * m + exportPeakAhead(g);
-  const supply = localOutput(g) * m + (g === 'food' ? qOf('food', h.surplusT || 0) * m : 0); // allure actuelle des sites, et surplus des indépendants
-  const stockM = commercialStock(g) / PRIVATE.stockHorizonMonths;
-  return Math.max(0, demand - supply - stockM) * marketPrice(g);
-}
 // Demande des ménages non servie sur les marchés (suivi des échanges, lot R2), par mois et en valeur
 const marketUnmetUnits = (g, weeks = 4) => Object.values(state.markets || {}).reduce((t, m) => t + marketPeriod(m, g, 'unmet', weeks), 0);
 const marketUnmetMonthlyValue = (g, weeks = 4) => marketUnmetUnits(g, weeks) * WEEKS_PER_MONTH / Math.max(1, weeks) * marketRetail(g);
@@ -579,7 +565,7 @@ function privateSignalParts() {
     const total = domestic + ex.q, net = Math.max(0, total - unsold);
     return total > 1e-9 ? net * (domestic * marketPrice(g) + ex.v) / total : 0;
   };
-  const capGap = o => Math.max(0, o.expected - o.cap - o.stock) * marketPrice(o.g); // le manque de capacité face à la demande attendue, par mois, en valeur
+  const capGap = o => Math.max(0, o.expected - (o.cap - o.indep) - o.stock) * marketPrice(o.g); // le manque de capacité face à la demande attendue, par mois, en valeur
   { const o = goodOutlook('food'); parts.farm = { manque: unserved(o, h ? qOf('food', h.supply.importT) * m : 0), vivres: o.foodForecast, marché: o.marketUnmet, capacité: capGap(o) }; }
   for (const type of PRIVATE_TYPE_LIST.filter(t => t !== 'farm')) {
     const g = FACILITIES[type].output, o = goodOutlook(g), P = parts[type] = {};

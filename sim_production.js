@@ -428,6 +428,7 @@ function produce() {
   spoilStart();
   state.weekProdWages = 0;
   state.facilityWorkers = { N: 0, Q: 0 };
+  for (const f of state.facilities) f.open = {}; // les postes que le site voulait pourvoir cette semaine, sans trouver personne
   state.techIdle = {};
   const free = { ...state.workforce };
   // Lot R10, partie 4 : une entreprise publique ne paie ses ouvriers qu'avec sa caisse ; à court, la part qu'elle ne peut pas payer passe au
@@ -529,6 +530,7 @@ function produce() {
       f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(want, maxOf(f, q), free[q] || 0)) + 1e-9);
       free[q] -= f.workers[q];
       state.facilityWorkers[q] += f.workers[q];
+      if (!ent.unpaid && want > f.workers[q]) f.open[q] = Math.min(want, maxOf(f, q)) - f.workers[q];
       if (!ent.unpaid && want > f.workers[q]) f.blockers.push(`${fmtP(want - f.workers[q])} ouvriers ${q} manquent`);
       if (workShare < 1) state.techIdle[q] = (state.techIdle[q] || 0) + Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q)) - want);
     }

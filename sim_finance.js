@@ -653,6 +653,7 @@ function recordStats() {
   state.gdpParts = gdp.parts;
   state.gdpIncome = gdp.income;
   state.gdpViews = gdpViews(gdp);
+  state.gdpRecent = [JSON.parse(JSON.stringify({ v: state.gdpViews, i: gdp.income })), ...(state.gdpRecent || [])].slice(0, 4); // les quatre dernières semaines (le PIB du mois, vu par l'Institut)
   constructionRecord(gdp);
   { // vues du PIB additionnées sur l'année (rapport annuel), à la même date que le relevé
     const y = yearOfRecord({ day: state.day });

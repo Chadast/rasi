@@ -288,6 +288,16 @@ const SCHOOL = {
   crimeCut: 0.2,                         // crimes en moins si tous les enfants sont à l'école
   askKids: 80, askFrom: 1862,            // la première demande d'école
 };
+// L'Institut des statistiques (23 décembre 2026, sim_institut.js), à part du ministère de l'Économie : quatre directions, un chef technicien (T),
+// deux calculateurs (Q) par direction et un enquêteur (Q) par tranche de 2 000 habitants (effectif validé par l'auteur)
+const INSTITUTE = {
+  directions: ['PIB', 'Emploi', 'Production et prix', 'Ménages'], chief: 1, perDirection: 2, popPerAgent: 2000,
+  full: 0.9,        // au-delà de 90 % des Q en poste et payés, avec le chef : un relevé par mois ; sinon un par trimestre
+  lossMonths: 3,    // un bien vendu à perte depuis trois mois : une pièce au parapheur
+  lossShare: 0.03,  // la perte compte au-delà de 3 % du prix
+};
+// L'accès au marché : un indice de 0 à 100, les places par habitant et la distance (demande de l'auteur ; seuils de départ)
+const ACCESS = { places: 12, nearKm: 5, farKm: 25 }; // 12 places pour mille habitants ; entier à 5 km (une heure à pied), nul à 25 km (la journée)
 SCHOOL.level = { primarySchool: SCHOOL.primary, lycee: SCHOOL.lycee, techSchool: SCHOOL.tech };
 // Maisons de commerce étrangères (22 décembre 2026, sim_maisons.js). Valeurs de départ, à caler en jouant
 const HOUSES = {
@@ -671,6 +681,8 @@ const OFFICE_TYPES = {
   strangers: { name: 'Office des étrangers', short: 'É', ministry: 'interior', opexMonth: 570, staff: { T: 1, Q: 2 }, noCoverage: true, noSite: true },
   wicket: { name: 'Guichet des étrangers', short: 'é', ministry: 'interior', opexMonth: 160, staff: { Q: 1 }, noCoverage: true, noSite: true },
   camp: { name: 'Camp de réfugiés', short: 'R', ministry: 'interior', opexMonth: 970, staff: { T: 1, Q: 2, N: 4 }, noCoverage: true },
+  // L'Institut des statistiques : son personnel suit la population et ce qu'il trouve à embaucher (officeStaff, sim_institut.js) ; ici, au départ
+  statistics: { name: 'Institut des statistiques', short: 'i', ministry: 'economy', opexMonth: 1530, staff: { T: 1, Q: 8 }, noCoverage: true },
   // Écoles : le personnel suit les classes ouvertes (officeStaff, officeOpex, sim_ecole.js) ; ici, une école pleine
   primarySchool: { name: 'École primaire', short: 'e', ministry: 'school', opexMonth: 1330, staff: { Q: 6, T: 1 }, noCoverage: true },
   lycee: { name: 'Lycée', short: 'L', ministry: 'school', opexMonth: 1330, staff: { T: 5 }, noCoverage: true },
@@ -741,7 +753,7 @@ const BLOCKED_WITHOUT_HQ = {
   foreign: 'les missions autres que la prospection libre (vente, achat, crédit, accord) ; plus d’une mission à la fois ; le corps diplomatique',
   research: 'les programmes de recherche (seule la pratique fait avancer les améliorations)',
   commerce: 'les commandes spéciales (pas de stock de précaution : on reste fragile) ; les accords commerciaux attendent aussi les Relations extérieures',
-  economy: 'les relevés détaillés de l’Institut des statistiques : bilan par bien (et la couverture de la politique commerciale), structure des coûts, emploi par employeur et par secteur, PIB par vue, revenus et panier des ménages (on avance à l’aveugle)',
+  economy: 'l’Institut des statistiques, donc le bilan par bien, la prévision de la demande, les coûts et les prix, l’emploi par employeur, le détail du PIB et des ménages (on avance à l’aveugle) ; plus de deux chantiers de production à la fois',
   industry: 'les programmes de recherche de ses filières (sciage, briques, savon, charbon de bois, fer, outils)',
   mines: 'les programmes de recherche de ses filières (calcaire, argile, minerai de fer)',
   agriculture: 'les programmes de recherche de ses filières (fermes, palmeraies, pêcheries, forêts)',
@@ -762,7 +774,7 @@ const MINISTRY_OPEX = {
   defense:  { label: 'Corps de la Défense : douanes, gardes-pêche, gardes forestiers, troupes', defense: true, effect: 'Effectifs en poste (le plafond d’effectifs et les besoins sont à l’État des forces)', floor: 0 },
   commerce: { label: 'Bureau des licences et des marchés', staff: { Q: 1 }, effect: 'Licences et marchés', floor: 0 },
   agriculture: { label: 'Aucun service propre : les gardes-pêche et les gardes forestiers sont des corps de la Défense', effect: 'Aucun', floor: 0 },
-  economy:  { label: 'Aucun service propre : les ouvriers qualifiés se forment à l’école', effect: 'Aucun', floor: 0 },
+  economy:  { label: 'Ministère, et Institut des statistiques', staff: { Q: 2 }, offices: true, effect: 'Relevés de l’Institut', floor: 0 },
   mines:    { label: 'Service des mines : équipes permanentes de prospection', prospect: true, effect: 'Prospection', floor: 0 },
   industry: { label: 'Bureau de l’industrie', staff: { Q: 1 }, effect: 'Suivi des ateliers', floor: 0 },
   holdings: { label: 'Bureau de la veille économique', staff: { Q: 1 }, effect: 'Suivi des entreprises publiques', floor: 0 },
@@ -964,22 +976,23 @@ const MINISTRIES = {
     ['Budget', [['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
     ['Dette', [['Dette', ['@fn:finDebt']]]],
     ['Épargne publique', [['Bilan', ['@fn:poolBilan']], ['Compte de résultat', ['@fn:poolResult']], ['Actifs', ['@fn:poolAssets']], ['Engagements', ['@fn:poolDebts']]]],
-    ['Fiscalité et douanes', [['Taux et droits', ['Taux et droits', '@fn:customs']]]],
+    ['Fiscalité et douanes', [['Impôts et douane', ['@fn:finTaxes']]]],
   ],
   economy: [
-    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Secrétariat général', [['Résumé', ['@fn:ecoSummary', '@dossiers']]]],
     ['Programmes', [['Agences', ['@fn:programmes']], ['Office du logement', ['@fn:housingOffice']]]],
-    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview', '@fn:empSkills']], ['Par employeur et par secteur', ['@fn:empEmployers', '@fn:empSectors']]]],
-    ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Demande de la construction', ['@fn:constructionDemand']], ['Structure des coûts', ['@fn:costStructure']], ['Chaîne de prix', ['@fn:priceChain']]]],
-    ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Salaires et prix', ['@fn:wagesPrices']], ['Panier, alimentation et indice des prix', ['Panier (par mois)', 'Alimentation', 'finance:Indice des prix']]]],
-    ['Séries', [['Séries', ['@fn:series']]]],
+    ['PIB', [['Croissance', ['@fn:gdp']], ['Qui le produit', ['@fn:gdpDetail']]]],
+    ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par employeur et par secteur', ['@fn:empEmployers']]]],
+    ['Production et prix', [['Bilan par bien', ['@fn:goodsBalance']], ['Prévision de la demande', ['@fn:forecast']], ['Chaîne de prix', ['@fn:priceChain']], ['Structure des coûts', ['@fn:costStructure']]]],
+    ['Ménages', [['Ce que dépensent les ménages', ['@fn:homes']], ['Salaires et prix', ['@fn:wagesPrices']], ['Alimentation et indice des prix', ['Alimentation', 'finance:Indice des prix']]]],
     ['Secteur privé', [['Secteur privé', ['@fn:privateHealth', '@fn:privateSignals']]]],
+    ['Institut', [['L’Institut des statistiques', ['@fn:institute']], ['Séries', ['@fn:series']]]],
   ],
   commerce: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Importations', [['Commande spéciale', ['Commande spéciale']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Stocks de l’État', [['Société nationale', [DISTRIBUTION.name]], ['Réserve stratégique', ['@fn:reserve']]]],
-    ['Marché intérieur', [['Marchés et commerçants', ['@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Bourse', ['@fn:bourse']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
+    ['Marché intérieur', [['Marchés et commerçants', ['@fn:access', '@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Bourse', ['@fn:bourse']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
     ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']]]],
   ],
   transport: [

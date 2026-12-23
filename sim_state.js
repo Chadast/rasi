@@ -99,7 +99,8 @@ function newGame(seed = MAP.seed) {
     weekProdWages: 0,
     weekWages: 0,
     yearReports: { economy: [], enterprises: [] }, reportBase: {}, // rapports annuels aux archives du Gouverneur (state.reports : comptes rendus des missions)
-    history: [],    // une ligne par semaine pour l'Institut des statistiques (Économie › Séries)
+    history: [],    // une ligne par semaine (Économie › Institut › Séries)
+    monthly: [],    // une ligne par mois depuis 1860 : chômage, PIB, habitants, prix (sim_institut.js)
     nextId: 2,
     log: [],
     lastWeek: null,

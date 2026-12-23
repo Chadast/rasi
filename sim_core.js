@@ -123,7 +123,7 @@ function tick() {
   state.lastYear = year;
   //    les flux de la semaine (douane, quai, ventes…) ont été remis à zéro au dernier paiement
   if (state.gw && Object.keys(state.gw).length) state.goodsHist = [state.gw, ...(state.goodsHist || [])].slice(0, 4);
-  state.gw = {};
+  state.gw = {}; stockRoll();
   rollSales();
   for (const t in state.enterprises) state.enterprises[t].week = emptyAccounts();
   for (const x of state.firms) x.week = emptyAccounts();
@@ -171,6 +171,7 @@ function tick() {
     ['merchantsWeek', merchantsWeek],     //    commerçants : places, entrées et sorties, réassort, prix
     ['districtsWeek', districtsWeek],     //    lot A1 : districts : relevé du mois, marchés à bâtir
     ['households', households],           //    ménages : revenus, panier, achats chez les commerçants
+    ['surveyJobsWeek', surveyJobsWeek],   //    l'Institut compte l'emploi (les mois de relevé)
     ['housingWeek', housingWeek],         //    logement : places bâties et entretenues sur l'épargne, abris du quai
     ['vacancies', () => { state.vacancyWeeks = vacancies().total >= 5 ? (state.vacancyWeeks || 0) + 1 : 0; }],
     ['workSites', workSites],             // 6. chantiers
@@ -196,6 +197,7 @@ function tick() {
     ['auditWeek', auditWeek],             //    audit de la monnaie : la semaine, et le mois quand il change
     ['producerCostsWeek', producerCostsWeek], // coût de revient des producteurs (8 dernières semaines) ; courbe des prix
     ['recordStats', recordStats],         //    statistiques de la semaine
+    ['instituteWeek', instituteWeek],     //    l'Institut : embauches, mémoire des mois, relevé, pertes des producteurs
     ['cloudWeek', cloudWeek],             //    lot BV4-1 : registre de la partie en ligne (lecture seule ; rien sans connexion)
     ['alertsWeek', alertsWeek],           //    suivis des alertes (quai saturé, solde négatif)
     ['treasuryDefaultWeek', treasuryDefaultWeek], // défaut du Trésor : pause et Finances à l'entrée d'un épisode

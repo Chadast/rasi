@@ -6,10 +6,10 @@ const SECRETARIATS = MINISTRIES;
 // Lot R9a : les recommandations des ministres se lisent au seul Gouverneur ; chaque ministère n'en garde qu'une ligne et un lien (recsLineHtml, dans son Résumé)
 // La recherche d'une filière est dans la direction qui gère ses sites ; un ministère sans filière n'a pas de page de veille
 // (toutes les améliorations sont au ministère de la Recherche, et une amélioration au point fait une alerte)
-// La page de l'indice des prix (Économie › Comptes de la nation), où le jeu renvoie
-const PRICE_INDEX_PAGE = 'Panier, alimentation et indice des prix';
+// La page de l'indice des prix (Économie › Ménages), où le jeu renvoie
+const PRICE_INDEX_PAGE = 'Alimentation et indice des prix';
 // Direction retirée par le lot R11 → direction qui l'a reprise (une partie chargée rouverte sur l'ancienne page)
-const SEC_RENAMED = { 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Société nationale': 'Stocks de l’État', 'commerce|Réserve stratégique': 'Stocks de l’État' };
+const SEC_RENAMED = { 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Société nationale': 'Stocks de l’État', 'commerce|Réserve stratégique': 'Stocks de l’État' };
 // Le secrétariat qui traite chaque type de dossier
 const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
@@ -34,7 +34,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
   finRecs: () => recsLineHtml('finance'),
   finSummary: () => finSummaryHtml(),
@@ -59,7 +59,6 @@ const SEC_FN = {
   privateSignals: () => privateSignalsHtml(),
   annualPayouts: () => annualPayoutsHtml(),
   accounts: () => accountsHtml(),
-  constructionDemand: () => constructionDemandHtml(),
   residence: () => residenceHtml(),
   capitalPolicy: () => capitalPolicyHtml(),
   countries: () => countriesHtml(),
@@ -83,13 +82,10 @@ const SEC_FN = {
   holdingsFriches: () => holdingsFrichesHtml(),
   archiveOffers: () => archivedOffersHtml() || '<h3>Archive des offres</h3>' + note('Aucune offre archivée.'),
   archiveMissions: () => archivedMissionsHtml() || '<h3>Archive des missions</h3>' + note('Aucune mission revenue.'),
-  customs: () => `<h3>Douane par produit</h3><table class="grid"><tr><th>Bien</th><th>Route la moins chère</th><th>Taux</th></tr>`
-    + stockGoods().filter(g => !GOODS[g].exportOnly).map(g => { const b = bestRoute(g); return b ? `<tr><td>${GOODS[g].name}</td><td>${ROUTES[b.route].name}</td><td>${fmt(customsFor(b.route, g) * 100)} %</td></tr>` : ''; }).join('') + '</table>'
-    + note('Un accord commercial avec baisse réciproque réduit la douane sur ses produits.'),
   // Directions : les sites qu'elles gèrent (publics et privés)
   dirSites: (id, k) => {
     const d = directionOf(k), sites = state.facilities.filter(f => d.sites.includes(f.type));
-    const links = `<p>Production, consommation, échanges et stock de ses biens : ${button('goto', 'Bilan par bien', `data-id="economy" data-sec="Production et coûts" data-sub="Bilan par bien" data-gfilter="${k}" class="small"`)} · ventes et prix obtenus : ${goBtn('Ventes par produit', 'commerce', 'Marché intérieur', 'Prix')}</p>`;
+    const links = `<p>Production, consommation, échanges et stock de ses biens : ${button('goto', 'Bilan par bien', `data-id="economy" data-sec="Production et prix" data-sub="Bilan par bien" data-gfilter="${k}" class="small"`)} · ventes et prix obtenus : ${goBtn('Ventes par produit', 'commerce', 'Marché intérieur', 'Prix')}</p>`;
     let html = `<h3>Sites</h3>`;
     if (!sites.length) return html + note('Aucun site.') + links;
     html += '<table class="grid"><tr><th>Site</th><th>Exploitant</th><th>Ouvriers</th><th>Production / mois</th><th>État</th></tr>';
@@ -194,20 +190,25 @@ const SEC_FN = {
       + note(`Un camp laissé coûte ${fmt(CAMP.upkeepPerPlaceMonth)} par place et par mois tant qu’il n’est pas un bourg.`);
   },
   empOverview: () => empOverviewHtml(),
-  empSkills: () => empSkillsHtml(),
   empEmployers: () => empEmployersHtml(),
-  empSectors: () => empSectorsHtml(),
   schools: () => schoolsPageHtml(),
   graduates: () => graduatesPageHtml(),
   goodsBalance: () => goodsBalanceHtml(),
   costStructure: () => costStructureHtml(),
   priceChain: () => priceChainHtml(),
   gdp: () => gdpHtml(),
+  gdpDetail: () => gdpDetailHtml(),
+  forecast: () => forecastHtml(),
+  homes: () => homesHtml(),
+  institute: () => instituteHtml(),
+  ecoSummary: () => ecoSummaryHtml(),
+  finTaxes: () => finTaxesHtml(),
+  access: () => accessHtml(),
   series: () => seriesPageHtml(),
   // Finances › Résumé : le défaut du Trésor n'y figure que quand il arrive (lot R11)
   treasuryDefault: () => treasuryDefaultCauses().length || heldProjects().length ? treasuryDefaultHtml() : '',
-  // L'indice des prix vit à l'Économie (Comptes de la nation) : ailleurs, une ligne et un lien
-  priceIndexLine: () => `<h3>Indice des prix</h3><p>Indice du panier : <b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small> ${goBtn('Détail à l’Économie', 'economy', 'Comptes de la nation', PRICE_INDEX_PAGE)}</p>`,
+  // L'indice des prix vit à l'Économie (Ménages) : ailleurs, une ligne et un lien
+  priceIndexLine: () => `<h3>Indice des prix</h3><p>Indice du panier : <b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small> ${goBtn('Détail à l’Économie', 'economy', 'Ménages', PRICE_INDEX_PAGE)}</p>`,
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
     + state.offices.filter(o => !o.district).map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(officeOpex(o))}</td></tr>`).join('') + '</table>'
     + `<p>Couverture du territoire : ${fmt(coverageShare() * 100)} % ; population administrée : ${fmt(adminShare() * 100)} %.</p>`,

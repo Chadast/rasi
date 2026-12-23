@@ -518,7 +518,18 @@ function migrateFinances2() {
   }
   addLog('Finances refaites : quatre budgets de plus se votent en octobre (entreprises publiques, recherche, réserve stratégique) ; l’épargne publique a son bilan et son compte de résultat ; la confiance de chaque ministre remplace la loyauté. Le détail des recettes et des dépenses, mois par mois, commence aujourd’hui.');
 }
-const SAVE_VERSION = 90; // à augmenter quand la forme de l'état change
+// Version 91 (23 décembre 2026) : l'Institut des statistiques se sépare du ministère de l'Économie. Celui qui avait son bâtiment garde les deux :
+// l'Institut s'installe dans les mêmes murs, embauche les qualifiés sans poste, et publie son premier relevé. La mémoire des mois repart de l'historique.
+function migrateInstitute() {
+  const hq = state.projects.find(p => p.type === 'hqEconomy' && p.status === 'done'); state.monthly = [];
+  if (hq) hq.name = PROJECTS.hqEconomy.name;
+  let rows = [], k = null; for (const r of state.history) { const d = dateOf(r.day), m = d.getUTCFullYear() * 12 + d.getUTCMonth(); if (k !== null && m !== k && rows.length) { const last = rows[rows.length - 1], c = (state.cpiHist || []).filter(x => x.day <= last.day + 7).pop(); state.monthly.push(monthRow(rows, last.day, c ? c.v : 1)); rows = []; } k = m; rows.push(r); }
+  if ((hq || (state.hqGranted || []).includes('economy')) && !institute()) {
+    const at = hq || capitalDepot() || portDepot(); state.offices.push({ type: 'statistics', x: at.x, y: at.y, hired: { T: 0, Q: 0 }, legacy: true });
+    addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
+  }
+}
+const SAVE_VERSION = 91; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -620,6 +631,7 @@ function applyState(s) {
   if (fromVersion < 81) migrateInspection(); // inspection générale : la corruption part de zéro
   if (fromVersion < 80) migrateJustice(); // justice : le préfet juge, un tribunal peut se bâtir
   if (fromVersion < 82) migrateTwoCourts(); // justices de paix, inspection du travail par district (après la justice et l'inspection)
+  if (fromVersion < 91) { migrateInstitute(); const A = state.parapheur && state.parapheur.aff; if (A && A.open) A.open = A.open.filter(a => a.kind !== 'extra' || BUDGET_LINES[(a.key || '').split(':')[2]]); } // une rallonge d'avant les budgets par ligne ne désigne plus rien
   if (fromVersion < 90) migrateFinances2();
   if (fromVersion < 89) migrateProgrammes();
   if (fromVersion < 88) migrateSession(); // la session budgétaire remplace les curseurs

@@ -437,7 +437,7 @@ function seriesChart(h, lines, o = {}) {
     + vals.map((v, k) => `<polyline points="${pts(v)}" class="line ${cls[k]}"/>`).join('') + dates + '</svg>'
     + `<p class="legend">${lines.map(([l], k) => `<span class="k ${cls[k]}"></span> ${l} : <b>${fmt(vals[k][last])}</b>`).join(' ')}</p>`;
 }
-// Institut des statistiques (siège de l'Économie) : séries hebdomadaires
+// Économie › Institut › Séries : séries hebdomadaires
 function sparkline(values, color = 'var(--ink)') {
   if (values.length < 2) return '<svg class="spark"></svg>';
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
@@ -467,7 +467,7 @@ function priceIndexHtml() {
   return `<h3>Indice des prix</h3><table>${row('Indice du panier', `<b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small>`)}${row('Coût du panier de référence', fmt(basketCost()) + ' par mois')}${row('Indice des salaires', fmt((state.wageIndex || 1) * 100) + ` · salaire N ${fmt(WAGES.N)}`)}</table>`
     + (h.length > 1 ? sparkline(h.map(x => x.v * 100)) : '') + note(`Panier de référence d’un ménage par mois : vivres, bois de chauffe, biens de consommation, savon, aux prix de détail. Chaque janvier, les salaires suivent ${fmt(HOUSEHOLDS.wageIndexShare * 100)} % de la hausse de cet indice sur l’année, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} %, et ne baissent jamais.`);
 }
-// Économie › Comptes de la nation : ce que gagne un ouvrier, et ce que cela achète ; la table à gauche, la courbe à droite
+// Économie › Ménages : ce que gagne un ouvrier, et ce que cela achète ; la table à gauche, la courbe à droite
 function wagesPricesHtml() {
   const inf = inflationYear(), L = state.lastIndexation, H = (state.cpiHist || []).slice(-25), base = START.year, real = r => WAGES_BASE.N * (r.w || state.wageIndex || 1) / (r.v || 1), paid = r => WAGES_BASE.N * (r.w || state.wageIndex || 1), pc = v => `${fmtSigned(v * 100) || '0'} %`;
   const t = `<table>${row('Salaire payé', `${fmt(WAGES.N)} par mois`)}${row('Salaire réel', `<b>${fmt(realWage('N'))}</b> par mois`)}${row('Indice des prix', fmt(priceIndex() * 100))}${row('Indice des salaires', fmt((state.wageIndex || 1) * 100))}${row('Prix, sur un an', inf === null ? '—' : `<b class="${inf > HOUSEHOLDS.inflationAlert ? 'warn' : ''}">${pc(inf)}</b>`)}${row('Dernière hausse', L ? `${shortDate(L.day)} : prix ${pc(L.inflation)}, salaires ${pc(L.rise)}` : 'le 1er janvier')}</table><p class="sub">${base} = 100. Ouvrier sans qualification.</p>`;

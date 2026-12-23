@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 23/12/2026 · L'Économie est refaite autour d'un Institut des statistiques, une institution à part avec son bâtiment et son personnel : il compte tout le pays le même jour, et chaque page lit ce relevé. Nouveaux : un bilan par bien qui tombe juste, une seule prévision de la demande pour tout le monde, la douane par famille de biens, une pièce quand un bien se vend à perte, l'accès au marché. Une partie enregistrée pendant la session budgétaire se recharge sans blocage.
 - 23/12/2026 · Les Finances sont refaites : quatre budgets de plus se votent en octobre, un ministère peut être mis en pause un mois, l’épargne publique se lit comme une banque et verse un dividende, la projection suit les tendances du pays, et chaque ministre vous fait plus ou moins confiance, jusqu’à démissionner.
 - 23/12/2026 · Une grande conduite ne sert plus les bourgs par magie : chaque district raccorde les siens, un par un, avec ses briques, sa fonte et sa caisse ; et les bourgs de plus de 1 000 habitants peuvent maintenant attraper la fièvre, que l’eau raccordée fait reculer.
 - 23/12/2026 · Envoyer un technicien étudier à l’étranger coûte maintenant le voyage et les études, en plus de la bourse : environ 17 500 à Miji, 21 700 à Irin, 26 700 à Bahari ; chaque départ et chaque retour améliorent la relation avec le pays.

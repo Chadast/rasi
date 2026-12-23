@@ -474,8 +474,8 @@ const demolishPortBtn = P => allPorts().length <= 1 ? '' : ' ' + button('demolis
 // de quoi décider (consommation, production, stock)
 function tradePolicyHtml() {
   // Une liste fixe de familles (lignes groupées par famille) : jamais paginée
-  const seen = hqBuilt('economy');
-  let html = `<h3>Politique commerciale</h3><table class="grid fold"><tr><th>Famille</th><th>Régime</th><th>Plafond par mois (valeur)</th><th>Douane</th><th>Stock de sécurité (semaines)</th><th>Bien</th>${seen ? '<th>Couverture</th>' : ''}<th>État</th></tr>`;
+  const seen = surveyed();
+  let html = `<h3>Politique commerciale</h3><table class="grid fold"><tr><th>Famille</th><th>Régime</th><th>Plafond par mois (valeur)</th><th>${goBtn('Douane', 'finance', 'Fiscalité et douanes')}</th><th>Stock de sécurité (semaines)</th><th>Bien</th>${seen ? '<th>Couverture</th>' : ''}<th>État</th></tr>`;
   for (const f of Object.keys(TRADE_FAMILIES)) {
     const goods = famImports(f);
     if (!goods.length) continue; // huile et savon : rien ne s'importe
@@ -483,7 +483,7 @@ function tradePolicyHtml() {
     const sel = `<select data-policy-regime="${f}">${Object.entries(TRADE_POLICY.regimes).map(([k, n]) => `<option value="${k}" ${k === reg ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
     const cap = reg === 'capped' ? `<input type="number" min="0" step="100" value="${Math.round(P.cap || 0)}" data-policy-cap="${f}" class="small"><br><small>importé ${fmt(famUsed(f))}, reste ${fmt(Math.max(0, (P.cap || 0) - famUsed(f)))}</small>`
       : `—${famUsed(f) ? `<br><small>importé ce mois : ${fmt(famUsed(f))}</small>` : ''}`;
-    const duty = `<input type="number" min="0" max="${Math.round(customsMax() * 100)}" step="1" value="${P.duty == null ? '' : Math.round(P.duty * 100)}" placeholder="${Math.round(customsRate() * 100)}" data-policy-duty="${f}" class="small"> %`;
+    const duty = `${fmt((P.duty == null ? customsRate() : P.duty) * 100)} %`;
     const weeks = `<input type="number" min="0" max="${TRADE_POLICY.maxSafetyWeeks}" step="1" value="${P.safetyWeeks || 0}" data-policy-weeks="${f}" class="small">`;
     goods.forEach((g, i) => {
       const blocked = state.importBlocked && state.importBlocked[g];
@@ -492,7 +492,7 @@ function tradePolicyHtml() {
         + `<td>${GOODS[g].name}</td>${seen ? `<td class="${stockCover(g) !== null && stockCover(g) < 2 ? 'warn' : ''}">${stockCoverText(g)}${safety}</td>` : ''}<td>${blocked ? `<small class="warn">${blocked}</small>` : ''}${seen ? '' : safety}</td></tr>`;
     });
   }
-  return html + '</table>' + note(`Les réglages valent pour toute la famille. Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques de la famille, État compris, tiennent dans une valeur par mois (au prix mondial). Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. Douane vide : le taux général (${fmt(customsRate() * 100)} %), au plus ${fmt(customsMax() * 100)} % ; une douane plus haute relève aussi le plafond du prix intérieur. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays pour chaque bien de la famille, en plus des réserves des entrepôts. Couverture : le stock du pays en semaines de consommation (Économie, Bilan par bien ; il faut le siège de l’Économie).`);
+  return html + '</table>' + note(`Les réglages valent pour toute la famille. Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques de la famille, État compris, tiennent dans une valeur par mois (au prix mondial). Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. La douane de chaque famille se règle aux Finances. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays pour chaque bien de la famille, en plus des réserves des entrepôts. Couverture : le stock du pays en semaines de consommation (Économie, Bilan par bien ; il faut le siège de l’Économie).`);
 }
 // Ce que fait chaque vocation (vérifié dans whAccepts, takesOutput, outputDestination, merchantWarehouses et les sources des transports) :
 // la vocation décide de ce qui ENTRE dans l'entrepôt, pas de qui peut y PRENDRE

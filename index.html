@@ -425,6 +425,7 @@
   #bureau table.grid.even.fin-min tr > :first-child { width: 20%; } #bureau table.grid.even.fin-min tr > :last-child { width: 24%; } #bureau table.grid tr.tot > * { border-top: 1px solid var(--ink); } #bureau table.grid tr.sub-row > * { color: var(--muted); } #bureau table.grid tr.sub-row > :first-child { padding-left: 18px; }
   .pie > div { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; } .pie svg { width: 150px; height: 150px; } .pie ul { list-style: none; margin: 0; padding: 0; font-size: 14px; } .pie li { display: flex; gap: 7px; align-items: baseline; padding: 2px 0; } .pie li i { flex: none; width: 11px; height: 11px; } .pie li span { flex: 1; } .pie li b { font-variant-numeric: tabular-nums; font-weight: 400; }
   #bureau table.grid.even.proj tr > :first-child { width: 10%; } #bureau table.grid.even.proj td { white-space: nowrap; } #bureau table.grid.even.proj th { font-size: 14px; } #bureau table.grid.even.led tr > :first-child { width: 33%; } .kpis b span { font: inherit; text-transform: none; letter-spacing: 0; color: inherit; }
+  .fin2.half { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fin3.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } #bureau table.grid.even.eco tr > :first-child { width: 14%; } #bureau table.grid.even.eco tr:nth-child(2) > th:first-child { width: auto; text-align: right; } #bureau table.grid.even.eco.last tr:first-child > :first-child { width: 13%; } #bureau table.grid.even.eco.last tr:first-child > :last-child { width: 14%; } #bureau table.grid.even.eco td { overflow-wrap: normal; } #bureau table.grid.even.txt tr > :last-child { text-align: left; width: 52%; padding-left: 24px; } #bureau table.grid.even.eco th { font-size: 14px; line-height: 1.2; } #bureau table.grid.even.eco th.grp { text-align: center; border-bottom: 1px solid var(--line); } #bureau table.grid.even.eco3 tr > :first-child { width: 34%; } #bureau table.grid.even.emp tr > :first-child { width: 34%; }
   svg.chart .axis { stroke: var(--ink); stroke-width: 1; }
   .capcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 8px; } .capcard { border: 1px solid var(--ink); background: var(--paper); padding: 12px 16px 14px; display: flex; flex-direction: column; align-items: stretch; } .capcard h4 { margin: 0; min-height: 2.5em; } .capcard .big { font: 400 30px/1.1 var(--serif); font-variant-numeric: tabular-nums; } .capcard small { color: var(--muted); margin-bottom: 8px; } .capcard.low small { color: var(--accent); } .capcard table { width: 100%; margin: 6px 0; } .capcard table td { text-align: right; } .capcard p { margin: 4px 0; } .capcard > button { margin-top: auto; align-self: flex-start; } .capcard .sub:nth-of-type(2) { min-height: 2.6em; }
   #capDialog { width: 620px; max-width: 94vw; max-height: 90vh; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px 20px; background: var(--paper); color: var(--ink); } #capDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); } #capDialog::backdrop { background: rgba(30, 36, 48, 0.35); } #capDialog table { width: 100%; } #capDialog table td:not(:first-child), #capDialog table th:not(:first-child) { text-align: right; } #capDialog .cap-set { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } #capDialog .cap-set input[type=range] { flex: 1; min-width: 180px; } #capDialog .cap-set b { font: 400 22px var(--serif); min-width: 4.5em; text-align: right; } #capDialog .cap-set input[type=number] { width: 7em; } #capDialog .cap-close { text-align: right; margin: 12px 0 0; }
@@ -833,7 +834,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261404';
+    const VERSION = '20261405';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -879,6 +880,7 @@
       'sim_journal.js',
       'sim_affaires.js',
       'sim_epargne.js',
+      'sim_institut.js',
       'sim_justice.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_ecole.js',
       'sim_parapheur.js',
       'sim_plan.js',
@@ -900,6 +902,7 @@
       'ui_prospection.js',
       'ui_finance.js',
       'ui_economy.js',
+      'ui_institut.js',
       'ui_reserve.js',
       'ui_enterprises_trade.js',
       'ui_contracts.js',

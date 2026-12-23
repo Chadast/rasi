@@ -163,9 +163,7 @@ function penaltiesHtml() {
   return '<h3>Pénalités commerciales</h3>' + (pen.length ? '<table class="grid even"><tr><th>Contrat</th><th>Dernier mois</th><th>Depuis la signature</th></tr>' + pen.map(c => `<tr><td>${MARKETS[c.partner].name} · ${GOODS[c.good].name.toLowerCase()}</td><td>${fmt(Math.round(c.lastPenalty || 0))}</td><td>${fmt(Math.round(c.penalties))}</td></tr>`).join('') + '</table>' : note('Aucune pénalité : tous les contrats sont livrés.'));
 }
 // Ce que la vue des Finances garde pour d'autres pages : les taux, l'indice des prix (lu à l'Économie)
-function financeSummary() {
-  return priceIndexHtml() + `<h3>Taux et droits</h3><div class="form">Impôt sur les revenus <input type="number" min="0" max="${fmt(taxMax() * 100)}" step="1" value="${Math.round(state.taxRate * 100)}" data-rate="income" class="small"> % · Douane à l’importation <input type="number" min="0" max="${fmt(customsMax() * 100)}" step="1" value="${Math.round(customsRate() * 100)}" data-rate="customs" class="small"> % · Impôt sur les sociétés <input type="number" min="0" max="50" step="1" value="${Math.round(state.corporateTaxRate * 100)}" data-rate="corporate" class="small"> %</div>`;
-}
+const financeSummary = () => priceIndexHtml();
 // Défaut du Trésor (Finances › Trésor) : ce qui n'est pas payé, les chantiers suspendus faute de fonds, leur reprise, où libérer des ressources
 function treasuryDefaultHtml() {
   const causes = treasuryDefaultCauses(), E = state.defaultEpisode;
@@ -218,16 +216,17 @@ function salesTableHtml() {
   html += '</table>' + note('Ventes des producteurs (entreprises publiques et sociétés privées) : à l’intérieur (chantiers de l’État, Société de distribution, entreprises, commerçants) et à l’étranger. Mois écoulé, ou mois en cours avant la première fin de mois. Une alerte s’affiche (et s’inscrit au journal) quand l’invendu monte six semaines de suite sans presque rien vendre.');
   return html;
 }
-// PIB (Économie › Comptes de la nation) ; les ratios dette/PIB et dépenses/PIB restent aux Finances, dans la Synthèse
+// PIB (Économie › PIB) ; les ratios dette/PIB et dépenses/PIB restent aux Finances, dans la Synthèse
 // PIB : vues public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle (le mois, semaine × 4,33)
 // V : vues du PIB (par défaut celles de la semaine, ramenées au mois) ; le rapport annuel passe les sommes de l'année (m = 1)
-function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois') {
+const GDP_USES = { current: 'Dépenses courantes (ménages et État)', capital: 'Formation de capital (chantiers de l’État)', interest: 'Intérêts', investment: 'Investissement privé (chantiers des sociétés)', netExports: 'Exportations nettes' };
+function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois', bar = true) {
   if (!V) return '';
   const tot = V.total || 1, pc = v => fmt(v / tot * 100) + ' %';
   ui.gdpView = ui.gdpView || 'product';
   const tabs = [['product', 'Par produit'], ['owner', 'Public / privé'], ['sector', 'Par secteur'], ['uses', 'Par emploi'], ['ministry', 'Par ministère de tutelle']]
     .map(([k, l]) => `<button data-action="gdp-view" data-view="${k}" class="${ui.gdpView === k ? 'active' : ''}">${l}</button>`).join(' ');
-  let html = `<p class="gdp-tabs">${tabs}</p>`;
+  let html = bar ? `<p class="gdp-tabs">${tabs}</p>` : '';
   // Par produit (vue par défaut) : une ligne par type ; un clic la déplie sur les produits qui la forment, un seul type à la fois
   if (ui.gdpView === 'product') {
     const P = V.products || {};
@@ -256,12 +255,12 @@ function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois')
       const s = V.sectors[k];
       if (!s) continue;
       html += `<tr class="ent-head"><td><b>${SECTOR_NAMES[k]}</b></td><td><b>${fmt(s.total * m)}</b></td><td>${pc(s.total)}</td></tr>`
-        + s.items.sort((a, b) => b[1] - a[1]).map(([n, v]) => `<tr><td>${n}</td><td>${fmt(v * m)}</td><td>${pc(v)}</td></tr>`).join('');
+        + (I => bar || I.length <= 4 ? I : [...I.slice(0, 3), ['Le reste', I.slice(3).reduce((t, x) => t + x[1], 0)]])([...s.items].sort((a, b) => b[1] - a[1])).map(([n, v]) => `<tr><td>${n}</td><td>${fmt(v * m)}</td><td>${pc(v)}</td></tr>`).join('');
     }
     html += '</table>';
   }
   if (ui.gdpView === 'uses') {
-    const U = V.uses, L = { current: 'Dépenses courantes (ménages et État)', capital: 'Formation de capital (chantiers de l’État)', interest: 'Intérêts', investment: 'Investissement privé (chantiers des sociétés)', netExports: 'Exportations nettes' };
+    const U = V.uses, L = GDP_USES;
     const sumU = Object.values(U).reduce((t, v) => t + v, 0);
     html += `<table class="grid"><tr><th>Emploi</th><th>${per}</th><th>Part</th></tr>` + Object.keys(L).map(k => `<tr><td>${L[k]}</td><td>${fmt(U[k] * m)}</td><td>${pc(U[k])}</td></tr>`).join('')
       + `<tr><td><b>Total des emplois</b></td><td><b>${fmt(sumU * m)}</b></td><td></td></tr><tr><td><small>Écart avec la production (stocks qui varient, récolte mangée en nature, épargne)</small></td><td><small>${fmtSigned((tot - sumU) * m)}</small></td><td></td></tr></table>`;
@@ -269,36 +268,6 @@ function gdpViewsHtml(V = state.gdpViews, m = WEEKS_PER_MONTH, per = 'Par mois')
   if (ui.gdpView === 'ministry') html += `<table class="grid"><tr><th>Ministère de tutelle</th><th>${per}</th><th>Part</th></tr>`
     + Object.entries(V.ministries).sort((a, b) => b[1] - a[1]).map(([id, v]) => `<tr><td>${bureauName(id)}</td><td>${fmt(v * m)}</td><td>${pc(v)}</td></tr>`).join('') + '</table>';
   return html;
-}
-function gdpHtml() {
-  const y = gdpYear(), mo = gdpMonth(), pop = totalPopulation(), yi = gdpYear('gdpIncome');
-  const weeks = state.history.filter(r => r.gdp !== undefined).length;
-  let html = '<h3>Produit intérieur brut</h3><table>';
-  html += row('PIB du mois (4 dernières semaines)', fmt(mo));
-  const F = gdpFiscal(), pct = v => `${fmtSigned(v * 100)} %`;
-  html += row(`PIB en glissement annuel (${weeks >= WEEKS_PER_YEAR ? '12 derniers mois' : `annualisé sur ${fmt(weeks)} semaines`})`,
-    `<b>${fmt(y)}</b>${F.yoy !== null ? ` <small>(${pct(F.yoy)} sur les 12 mois d’avant)</small>` : ''}`);
-  html += row(`PIB de l’année fiscale ${F.year - 1} (close)`, F.prevTotal !== null ? fmt(F.prevTotal) : '<small>pas encore connu</small>');
-  html += row(`Année fiscale ${F.year} à ce jour (${fmt(F.weeks)} semaines)`, `${fmt(F.ytd)}${F.prevSame !== null ? ` <small>· même période en ${F.year - 1} : ${fmt(F.prevSame)}${F.growth !== null ? `, soit ${pct(F.growth)}` : ''}</small>` : ''}`);
-  html += row(`Projection de l’année fiscale ${F.year}`, `<b>${fmt(F.projection)}</b> <small>${F.growth !== null ? `(${F.year - 1} × la croissance à période égale)` : '(annualisée : pas d’année close pour comparer)'}</small>`);
-  html += row('PIB par habitant', fmt(pop ? y / pop : 0) + ' par an');
-  { const ix = priceIndex(); // calculé à l'affichage : le PIB courant divisé par l'indice des prix du jour (1 en 1860)
-    html += row('PIB à prix de 1860 (indice des prix du jour)', `${fmt(mo / ix)} par mois · ${fmt(y / ix)} sur 12 mois <small>(indice des prix ${fmt(ix * 100)} ; le PIB ci-dessus est en prix courants)</small>`); }
-  if (!hqBuilt('economy')) return html + '</table>' + `<p><span class="stamp">Bloqué</span> Ni vérification par les revenus, ni PIB par produit, par secteur ou par ministère tant que l’Économie n’a pas son siège (l’${PROJECTS[hqType('economy')].name}) : on avance à l’aveugle.</p>`;
-  html += row('Vérification par les revenus', `${fmt(yi)} <small>(écart ${fmtSigned(yi - y)} : salaires dus non payés, ou arriérés payés)</small>`);
-  html += row('Ratios des finances publiques', `dette et dépenses publiques en % du PIB ${goBtn('Finances', 'finance', 'Secrétariat général', 'Résumé')}`);
-  html += '</table>';
-  if (state.gdpParts && state.gdpIncome) {
-    const P = state.gdpParts, I = state.gdpIncome, m = WEEKS_PER_MONTH;
-    const pk = Object.keys(GDP_PARTS), ik = Object.keys(GDP_INCOME);
-    html += '<table class="grid"><tr><th>Par la production (semaine × 4,33)</th><th>Par mois</th><th>Par les revenus</th><th>Par mois</th></tr>';
-    for (let i = 0; i < Math.max(pk.length, ik.length); i++) {
-      html += `<tr><td>${pk[i] ? GDP_PARTS[pk[i]] : ''}</td><td>${pk[i] ? fmt(P[pk[i]] * m) : ''}</td><td>${ik[i] ? GDP_INCOME[ik[i]] : ''}</td><td>${ik[i] ? fmt(I[ik[i]] * m) : ''}</td></tr>`;
-    }
-    html += `<tr><td><b>Total</b></td><td><b>${fmt(Object.values(P).reduce((t, v) => t + v, 0) * m)}</b></td><td><b>Total</b></td><td><b>${fmt(Object.values(I).reduce((t, v) => t + v, 0) * m)}</b></td></tr></table>`;
-  }
-  html += gdpViewsHtml();
-  return html + note('Production : valeur de la production au prix du marché moins les achats d’intrants, de transport et d’outils ; salaires des chantiers ; services publics au coût ; marges ; loyers ; transport privé ; l’écart entre le prix de vente d’une exportation (hors droit de sortie) et le prix intérieur compté à la production ; plus douane, droit de sortie et droits de quai. Revenus : salaires réellement reçus, revenu des indépendants (récolte mangée en nature et ventes), excédent des entreprises, marges, loyers et services, impôts sur les produits. Les importations et la dotation de la commission n’en font pas partie.');
 }
 // Or payé à l'étranger pour une unité importée : valeur et fret, sans la douane (qui reste au Trésor)
 const goldPrice = g => { const b = bestRoute(g); if (!b) return GOODS[g].importPrice; const q = importQuote(g, 1, b.route); return q.value + q.freight; };

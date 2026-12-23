@@ -839,6 +839,25 @@ function exportNeedYear(g) {
   for (const c of state.contracts || []) if (c.good === g) for (let k = 0; k < 12; k++) { const d = state.day + k * 30.44; if (d < c.endDay) s += requiredVolume(c, d); }
   return s;
 }
+// Volumes que les accords commerciaux en vigueur nous laissent vendre (lignes d'achat plafonnées, hors de celles qu'un contrat ferme sert déjà), et ce que
+// les contrats d'achat signés nous livreront, sur les douze mois qui viennent
+const monthsLeft = end => clamp((end - state.day) / 30.44, 0, 12);
+function accordNeedYear(g) {
+  let s = 0;
+  for (const a of activeAgreements()) for (const l of a.lines) if (l.good === g && l.side === 'buy' && l.monthly > 0 && l.price > 0 && routeOpen(a.country) && !(state.contracts || []).some(c => c.partner === a.country && c.good === g)) s += l.monthly * monthsLeft(a.endDay);
+  return s;
+}
+function importPlanYear(g) { let s = 0; for (const k in state.suppliers || {}) { const x = (state.suppliers[k] || {})[g]; if (x && x.monthly > 0 && x.endDay > state.day) s += x.monthly * monthsLeft(x.endDay); } return s; }
+// La croissance des habitants sur douze mois (bornée comme celle du PIB) : ce que les ménages prendront en plus
+function popGrowth() {
+  const C = CONSTRUCTION_DEMAND, H = state.history, n = H.length; if (n < C.minWeeks) return 0;
+  const a = H[Math.max(0, n - 1 - WEEKS_PER_YEAR)], b = H[n - 1], years = Math.min(1, (n - 1) / WEEKS_PER_YEAR);
+  return a.pop > 0 ? clamp(Math.pow(b.pop / a.pop, 1 / years) - 1, C.growthMin, C.growthMax) : 0;
+}
+function gdpGrowth() {
+  const C = CONSTRUCTION_DEMAND, H = state.history.slice(-2 * WEEKS_PER_YEAR), last = H.slice(-WEEKS_PER_YEAR), prev = H.slice(0, -WEEKS_PER_YEAR), av = L => L.reduce((t, x) => t + (x.gdp || 0), 0) / Math.max(1, L.length);
+  return prev.length >= C.minWeeks && av(prev) > 0 ? clamp(av(last) / av(prev) - 1, C.growthMin, C.growthMax) : 0;
+}
 // La projection d'un bien (null hors des matériaux de construction, ou avant un trimestre de relevés), gardée le temps d'un jour
 let cdCache = null;
 function constructionDemand(g) {
@@ -864,10 +883,12 @@ function projectConstructionDemand(g) {
     idxI = i > 1e-6 ? clamp(projI / i, C.inputIndexMin, C.inputIndexMax) : projI > 1e-6 ? C.inputIndexMax : 1;
     idx = w * idxC + (1 - w) * idxI; base = c + i;
   }
-  const other = Math.max(0, u - base), demand = other + base * idx;
-  const exportQ = exportNeedYear(g), total = demand + exportQ, cap = capYear(g);
+  const inOther = w === null ? Math.min(ws, Math.max(0, u - base)) : 0; // un bien non hybride : ses intrants d'atelier restent ; ce que prennent les ménages suit les habitants
+  const other = Math.max(0, u - base), rest = (other - inOther) * (1 + popGrowth()), demand = inOther + rest + base * idx;
+  const build = w === null ? base * idx : base * w * idxC, shop = w === null ? inOther : base * (1 - w) * idxI;
+  const exportQ = exportNeedYear(g) + accordNeedYear(g), importQ = importPlanYear(g), total = Math.max(0, demand + exportQ - importQ), cap = capYear(g);
   return { g, weeks: n, Y, V, share: Y > 0 ? V / Y : 0, growth, Y2: Y * idxC, V2: V * idxC, idxC, c, i, ws, res, u, other, base, idxI, w, projI, idx,
-    demand, exportQ, total, cap, cover: total > 1e-6 ? cap / total : cap > 1e-6 ? Infinity : null };
+    demand, build, shop, rest, exportQ, importQ, total, cap, cover: total > 1e-6 ? cap / total : cap > 1e-6 ? Infinity : null };
 }
 // ================= Perspective par bien (lot R10, partie 2) =================
 // Une seule fonction dit où en est un bien : capacité installée, production, stock, demande attendue, couverture. Les règles (effectifs
@@ -905,17 +926,27 @@ function goodOutlook(g, e = null) {
   lazyProp(o, 'exportUnmet', () => exportDemandMonth(g));   // { q, v } : demande d'exportation non servie, par mois
   lazyProp(o, 'exportPeak', () => exportPeakAhead(g));      // volume mensuel le plus haut des contrats d'export à venir
   lazyProp(o, 'marketUnmet', () => marketUnmetMonthlyValue(g)); // demande des ménages non servie sur les marchés, en valeur par mois
-  lazyProp(o, 'foodForecast', () => FOOD_LIKE.includes(g) ? foodForecastSignal(g) : 0); // vivres et poisson : demande attendue moins production prévue, en valeur
+  lazyProp(o, 'foodForecast', () => FOOD_LIKE.includes(g) ? Math.max(0, o.expected - (o.prod - o.indep) - commercialStock(g) / PRIVATE.stockHorizonMonths) * marketPrice(g) : 0); // vivres, poisson, viande… : la prévision moins ce que les sites produisent et le stock, en valeur
   // La famine est une demande de vivres de plus : ce que les ménages n'ont pas pu manger, par mois
   lazyProp(o, 'famine', () => { const hh = state.hh; return g === 'food' && hh && hh.needT > 0 && hh.coverage < 1 ? qOf('food', (1 - hh.coverage) * hh.needT) * m : 0; });
-  // Demande attendue par mois : pour un matériau de construction, la projection de l'année qui vient ; sinon les ventes lissées, la demande d'exportation
-  // non servie, le manque des ménages sur les marchés, la famine et le manque des ateliers à leur rythme
-  lazyProp(o, 'expected', () => {
-    const cd = o.construction;
-    if (cd) return cd.total / 12;
-    const unmetHh = marketRetail(g) > 0 ? o.marketUnmet / marketRetail(g) : 0;
-    return o.salesWeek * m + o.exportUnmet.q + unmetHh + o.famine + Math.max(0, o.wsFull - o.ws);
+  // LA PRÉVISION (23 décembre 2026, décision de l'auteur) : une seule définition pour tous les biens, que lisent les effectifs des sites, les investisseurs,
+  // l'État et les pages. Par mois, en moyenne sur les douze mois qui viennent :
+  //   ménages (ce qu'ils consomment, avec la croissance des habitants, et ce qu'ils n'ont pas trouvé) + ateliers (à leur rythme plein)
+  //   + chantiers, camps et services (avec la croissance du PIB) + contrats d'export signés = la demande ;
+  //   moins les contrats d'achat signés et ce que récoltent les indépendants = ce que les sites du pays ont à fournir (`need`, `expected`).
+  lazyProp(o, 'forecast', () => {
+    const cd = o.construction, gp = popGrowth() / 2, F = { gp: popGrowth(), gy: gdpGrowth(), unmet: 0 };
+    if (cd) { F.sites = cd.build / 12; F.ws = cd.shop / 12; F.hh = cd.rest / 12; F.exp = cd.exportQ / 12; F.imp = cd.importQ / 12; }
+    else {
+      F.unmet = (marketRetail(g) > 0 ? o.marketUnmet / marketRetail(g) : 0);
+      if (g === 'food') F.unmet = Math.max(F.unmet, o.famine); // la faim et l'étal vide disent la même demande
+      F.hh = o.hh * (1 + gp) + F.unmet; F.ws = Math.max(o.ws, o.wsFull); F.sites = (o.sites + o.trip) * (1 + F.gy / 2);
+      F.exp = (exportNeedYear(g) + accordNeedYear(g)) / 12; F.imp = importPlanYear(g) / 12;
+    }
+    F.indep = o.indep; F.total = F.hh + F.ws + F.sites + F.exp; F.need = Math.max(0, F.total - F.imp - F.indep);
+    return F;
   });
+  lazyProp(o, 'expected', () => o.forecast.need);
   // Couverture de la production du pays : stock des producteurs ÷ demande attendue par semaine (null : rien à couvrir)
   lazyProp(o, 'coverCountry', () => { const w = o.expected / m; return w > 1e-6 ? o.stock / w : o.stock > 1e-6 ? Infinity : null; });
   // Couverture d'un producteur, en semaines (patch 2, lot 6) : invendus ÷ ventes lissées ; pour un matériau de construction, invendus ÷ ventes attendues

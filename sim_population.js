@@ -231,9 +231,11 @@ const ETHNICITIES = { founders: 'Adjedji', contract: 'Wavisiwani', migrants: 'Wa
 
 // ================= Immigration (jalon 8) =================
 // Postes vacants : administration, exploitations, corps des Travaux publics
+// Un site en friche, ou dont les ouvriers sont au chômage technique, ne cherche personne : ses places vides ne sont pas des postes à pourvoir
+const sitesVacant = q => state.facilities.reduce((s, f) => s + (f.ruin ? 0 : Math.max(0, (f.open || {})[q] || 0)), 0);
 function vacancies() {
   const admin = QS.reduce((s, q) => s + adminVacant(q), 0);
-  const sites = state.facilities.reduce((s, f) => s + Object.keys(f.wanted).reduce((t, q) => t + Math.max(0, (f.wanted[q] || 0) - (f.workers[q] || 0)), 0), 0);
+  const sites = QS.reduce((s, q) => s + sitesVacant(q), 0);
   const corps = Object.keys(state.corps).reduce((s, q) => s + Math.max(0, corpsWanted(q) - corpsHired(q)), 0);
   return { admin, sites, corps, total: admin + sites + corps };
 }

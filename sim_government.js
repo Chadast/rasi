@@ -403,7 +403,7 @@ const REC_GEN = {
       const b = goodMonth(g), surplus = b.prod - b.use - b.exp;
       if (surplus * (GOODS[g].importPrice || 0) > RECOMMENDATIONS.importValueMonth && !activeAgreements().some(a => (a.lines || []).some(l => l.good === g)))
         out.push({ key: 'export:' + g, prio: 45, title: `Vendre ${ofGood(g).replace(/^de |^d’/, '')} à l’étranger`,
-          text: `Le pays produit ${cargo(g, surplus)} par mois de plus qu’il n’en consomme, sans acheteur à l’étranger. Le bouton « Chercher des acheteurs » du Bilan par bien envoie les missions de vente.`, go: goTo('economy', 'Production et coûts', 'Bilan par bien') });
+          text: `Le pays produit ${cargo(g, surplus)} par mois de plus qu’il n’en consomme, sans acheteur à l’étranger. Le bouton « Chercher des acheteurs » du Bilan par bien envoie les missions de vente.`, go: goTo('economy', 'Production et prix', 'Bilan par bien') });
     }
     { const d = portDepot(), fill = stockTons(d) / (capacityOf(d) || 1);
       if (fill > 0.6) out.push({ key: 'portfill', prio: 55 + fill * 35, title: 'Le port de débarquement se remplit',
@@ -411,7 +411,7 @@ const REC_GEN = {
     { const H = state.cpiHist || [];
       if (H.length >= 4) { const now = H[H.length - 1].v, before = H[H.length - 4].v, up = before ? now / before - 1 : 0;
         if (up > 0.03) out.push({ key: 'cpi', prio: 55, title: 'Les prix montent',
-          text: `L’indice des prix a pris ${fmtSigned(up * 100)} % en trois mois. Ce qui renchérit le plus le panier (vivres, bois de chauffe, biens importés) gagnerait à être produit dans le pays, ou importé à moindre douane.`, go: goTo('economy', 'Comptes de la nation', PRICE_INDEX_PAGE) }); } }
+          text: `L’indice des prix a pris ${fmtSigned(up * 100)} % en trois mois. Ce qui renchérit le plus le panier (vivres, bois de chauffe, biens importés) gagnerait à être produit dans le pays, ou importé à moindre douane.`, go: goTo('economy', 'Ménages', PRICE_INDEX_PAGE) }); } }
     for (const a of marketAlerts()) out.push({ key: a.key, prio: 45, title: 'Places de marché', text: a.text, go: a.go });
     for (const c of state.contracts) if (c.reason) out.push({ key: 'contract:' + c.id, prio: 60, title: `Contrat avec ${MARKETS[c.partner].name} : quelque chose coince`,
       text: `Le contrat de ${GOODS[c.good].name.toLowerCase()} avec ${MARKETS[c.partner].name} bloque : ${c.reason}. Une livraison manquée coûte une pénalité et dégrade la relation.`, go: goTo('commerce', 'Contrats') });

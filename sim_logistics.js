@@ -1139,6 +1139,7 @@ function advanceShips() {
         P.tWeek += t; P.heads += h;
         postCharge(s.route, t, s.owner === 'snd' || s.forTraders ? 'snd' : s.owner); // dédouanement
       }
+      gflow(s.good, 'landed', s.qty);
       if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + s.qty;
       else if (s.forTraders) tradersReceive(s, s.qty);
       else if (GOODS[s.good].fleet && fleetArrive(s, s.qty)) { /* une locomotive, un wagon ou un chaland de sa compagnie */ }
@@ -1348,6 +1349,7 @@ function unloadAt(P) {
     if (s.owner === 'snt') { state.snt.cash -= fee; bookAdd(state.snt, 'quay', fee); } // la société de transport aussi (ses charrettes)
     if (houseCountry(s.owner)) houseFee(s.owner, fee); // une maison de commerce
     if (transportOwner(s.owner)) { const A = transportOwner(s.owner); A.cash -= fee; plAdd(A, 'inputs', fee); } // une compagnie de chemin de fer, la Société du fleuve
+    gflow(s.good, 'landed', n);
     if (s.owner === 'private') state.market.stock[s.good] = (state.market.stock[s.good] || 0) + n;
     else if (s.forTraders) tradersReceive(s, n); // importé par la Société pour les commerçants : livré et facturé
     else if (g.fleet && transportOwner(s.owner)) fleetArrive(s, n); // locomotives, wagons, chalands : en service chez leur compagnie

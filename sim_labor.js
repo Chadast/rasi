@@ -255,7 +255,7 @@ const trainingMonthCost = () => state.school ? pupilsIn(SCHOOL.lycee) * studyGra
 // Postes Q vacants : administration, sites, corps des ouvriers (ce qu'appellent les chantiers)
 function qVacancies() {
   const admin = adminVacant('Q');
-  const sites = state.facilities.reduce((s, f) => s + Math.max(0, (f.wanted.Q || 0) - (f.workers.Q || 0)), 0);
+  const sites = sitesVacant('Q');
   const corps = 'Q' in state.corps ? Math.max(0, Math.min(state.corps.Q || 0, corpsDemand('Q')) - corpsAtWork('Q')) : 0;
   return { admin, sites, corps, total: admin + sites + corps };
 }

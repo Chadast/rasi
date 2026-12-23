@@ -142,7 +142,8 @@ function sessionAdvise(pl) {
 }
 function sessionState(pl) {
   if (!pl.session) { const A = sessionAdvise(pl); pl.session = { advice: A, grant: JSON.parse(JSON.stringify(A.grant)), borrow: A.borrow, lines: { ...A.lines }, pick: { ...A.pick }, touched: {} }; }
-  if (!pl.session.lines) { const A = sessionAdvise(pl); Object.assign(pl.session, { lines: { ...A.lines }, pick: { ...A.pick } }); Object.assign(pl.session.advice, { lines: A.lines, pick: A.pick }); }
+  if (!pl.session.lines) { pl.session.lines = {}; pl.session.pick = pl.session.pick || {}; const A = sessionAdvise(pl); // une session ouverte avant les quatre budgets de plus : vide d'abord, sinon l'avis se redemande sans fin
+    Object.assign(pl.session, { lines: { ...A.lines }, pick: { ...A.pick } }); Object.assign(pl.session.advice, { lines: A.lines, pick: A.pick }); }
   return pl.session;
 }
 // Les comptes de la page : l'enveloppe, ce qui est accordé, ce qui reste ; un ministère qui n'a pas été touché suit les Finances
