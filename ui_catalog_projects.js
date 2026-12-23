@@ -313,7 +313,7 @@ function constructionHtml() {
       <h2>Chantiers</h2><span class="sub">Le tableau de bord de la construction du pays.</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
-    <div class="bureau-body">`;
+    <div class="bureau-body plain">`;
   // Revue de l'interface (écran « Chantiers, résumé ») : deux colonnes comme un cahier ; à gauche les chantiers par état, en vertical,
   // avec entre parenthèses ceux du programme de l'année et ceux lancés hors programme ; à droite le personnel
   const open = list.filter(p => p.status !== 'done');
@@ -353,18 +353,18 @@ function constructionHtml() {
   const doneList = list.filter(p => p.status === 'done');
   if (!live.length) html += note(flt ? 'Aucun projet en cours pour ce choix.' : 'Aucun projet en cours. Choisissez-en un dans « Lancer un projet ».');
   else {
-    html += '<table class="grid" data-limit="12"><tr><th>Rang</th><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th><th></th></tr>';
+    html += '<table class="grid text works" data-limit="12"><tr><th>Rang</th><th>Projet</th><th>Porteur</th><th>Lieu</th><th>État</th><th>Avancement</th><th>ETA</th><th>Prévu</th><th>Engagé</th><th></th></tr>';
     let wait = 0;
     for (const p of live) {
       const i = order.indexOf(p);
       const spent = p.type === 'road' ? p.segments.reduce((t, x) => t + projectById(x).spent, 0) : p.spent;
-      const where = p.type === 'road' ? `${cellName(p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot()))} → ${cellName(p.dest)}` : cellName(p);
+      const where = p.type === 'road' ? `${cellName(p.from ? cellAt(p.from.x, p.from.y) : cellOf(portDepot()))} → ${cellName(p.dest)}` : placeLabel(cellOf(p));
       const block = p.status === 'active' && !p.working && p.blockers.length ? ' ' + blockStamp(p.blockers) : '';
-      const why = p.status === 'queued' ? `<br><small>démarre dès qu’une place se libère : rang n° ${fmt(++wait)}${running >= sl.n ? ` (${sl.why || 'toutes les places sont prises'})` : p.blockers && p.blockers[0] && !/file d’attente/.test(p.blockers[0]) ? ` (${p.blockers[0]})` : ''}</small>`
-        : p.status === 'planned' ? `<br><small>entre dans la file le 1er janvier ${p.planYear}${plannedList.includes(p) ? `, n° ${fmt(plannedList.indexOf(p) + 1)} du programme` : ''}</small>` : '';
-      const off = p.offProgram && p.status !== 'done' ? ' <span class="stamp amber">Hors programme</span>' : '';
+      const why = p.status === 'queued' ? `démarre dès qu’une place se libère : rang n° ${fmt(++wait)}${running >= sl.n ? ` (${sl.why || 'toutes les places sont prises'})` : p.blockers && p.blockers[0] && !/file d’attente/.test(p.blockers[0]) ? ` (${p.blockers[0]})` : ''}`
+        : p.status === 'planned' ? `entre dans la file le 1er janvier ${p.planYear}${plannedList.includes(p) ? `, n° ${fmt(plannedList.indexOf(p) + 1)} du programme` : ''}` : ''; // la raison de l'attente au survol
+      const off = p.offProgram && p.status !== 'done' ? ' <span class="stamp flat amber">Hors programme</span>' : '';
       html += `<tr><td>${i >= 0 ? fmt(i + 1) : '—'}</td><td><a href="#" data-action="open-project" data-id="${p.id}"><b>${p.name}</b></a></td><td>${ownerName(p)}</td><td>${where}</td>`
-        + `<td>${block ? block.trim() : statusText(p)}${off}${why}</td><td>${p.status === 'draft' || p.status === 'planned' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : ''}</td>`
+        + `<td${why ? ` title="${esc(why)}" class="has-why"` : ''}>${block ? block.trim() : statusText(p)}${off}</td><td>${p.status === 'draft' || p.status === 'planned' ? '' : bar(p.progress)}</td><td>${p.status === 'active' ? etaText(p) : ''}</td>`
         + `<td>${fmt(projectPlan(p).total)}</td><td>${fmt(spent)}</td>`
         + `<td>${i >= 0 ? `${button('prio-up', '↑', `data-id="${p.id}" title="Monter d’un rang (Maj + clic ou Ctrl + clic : en tête de file)"${i === 0 ? 'disabled' : ''}`)} ${button('prio-down', '↓', `data-id="${p.id}" title="Descendre" ${i === order.length - 1 ? 'disabled' : ''}`)}` : ''}</td></tr>`;
     }
@@ -427,8 +427,8 @@ function privateProjectsHtml() {
     + (L.length ? Object.entries(parts).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, v]) => `<div class="cahier-row"><span>${esc(String(k))}</span><b>${fmt(Math.round(v / tot * 100))} %</b> <small>${fmt(v)}</small></div>`).join('') : '<p class="muted">Aucun chantier privé encore.</p>')
     + '</div></div>';
   html += '<h4>En cours</h4>';
-  if (live.length) html += '<table class="grid"><tr><th>Propriétaire</th><th>Objet</th><th>Lieu</th><th>Ouvriers</th><th>Avancement</th><th>État</th><th>ETA</th></tr>'
-    + live.map(p => `<tr><td>${owner(p)}</td><td>${obj(p)}</td><td>${cellName(p)}</td><td>${Object.entries(p.workers).filter(([, n]) => n > 0).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ') || '—'}</td>`
+  if (live.length) html += '<table class="grid text works"><tr><th>Propriétaire</th><th>Objet</th><th>Lieu</th><th>Ouvriers</th><th>Avancement</th><th>État</th><th>ETA</th></tr>'
+    + live.map(p => `<tr><td>${owner(p)}</td><td>${obj(p)}</td><td>${placeLabel(cellOf(p))}</td><td>${Object.entries(p.workers).filter(([, n]) => n > 0).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ') || '—'}</td>`
       + `<td>${bar(p.progress)}</td><td>${p.working ? 'en cours' : p.blockers[0] ? blockStamp(p.blockers) : 'arrêté'}</td><td>${etaText(p)}</td></tr>`).join('') + '</table>';
   else html += note('Aucun chantier privé en cours.');
   return html;

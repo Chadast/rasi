@@ -74,8 +74,9 @@ function makeNoise(rng, step) {
 // ================= État =================
 let state = null;
 const dateOf = day => new Date(Date.UTC(START.year, 0, 1 + day));
-const DATE_SHORT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
-const DATE_LONG = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+const frDate = month => { const F = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month, year: 'numeric' }); return { format: t => F.format(t).replace(/^1 /, '1er ') }; }; // « 1er janvier », pas « 1 janvier »
+const DATE_SHORT = frDate('short');
+const DATE_LONG = frDate('long');
 // Une date hors de portée (échéance absurde, valeur manquante) s'affiche « — » au lieu de faire planter la page
 const shortDate = day => { const t = dateOf(day); return isNaN(t.getTime()) ? '—' : DATE_SHORT.format(t); };
 const qtyLabel = (good, q) => `${fmt(q)} ${GOODS[good].unit}`;

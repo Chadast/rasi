@@ -347,6 +347,43 @@ const FOUNDING = {
   commission: ['hqGovernor', 'hqFinance', 'hqInterior', 'hqWorks'],
   commissionShips: ['Bienveillance', 'Tutelle', 'Mandat', 'Charte', 'Protectorat', 'Concorde'],
 };
+// La première page d'une cérémonie : la scène, puis ce qui attend l'institution (lettre du secrétaire)
+const FOUNDING_STORY = {
+  governor: ['La commission de tutelle remet Rasi à un gouverneur : un rivage, quelques centaines d’habitants, des navires au mouillage, et derrière eux un pays où presque tout reste à bâtir.',
+    'Il faudra nourrir ces gens, les loger et ouvrir des chemins vers l’intérieur. Chaque année, la commission demandera ce qui a été fait.'],
+  finance: ['Le coffre du Trésor est descendu du navire avec les premiers habitants. Chaque bâtiment et chaque salaire en sortira.',
+    'La somme paraît grande ; elle ne le restera pas. Il faut dire dès maintenant qui paiera l’impôt, et jusqu’où le pays pourra s’endetter.'],
+  interior: ['Des familles s’installent, d’autres demandent à venir. Quelqu’un doit les inscrire, tenir la police et dire à qui est la terre.',
+    'Ce qui se décide ici dira qui vient vivre à Rasi, et à quelles conditions.'],
+  works: ['Les plans sont déroulés sur une caisse, les outils sont encore dans la paille. Une petite équipe d’ouvriers attend ses premiers ordres.',
+    'Les bras et les techniciens manqueront : il faudra choisir ce qui se bâtit d’abord, et accepter que le reste attende.'],
+  commerce: ['Au port, les marchands demandent ce qu’ils ont le droit de faire entrer. Personne ne leur a encore répondu.',
+    'Une porte trop ouverte gêne nos ateliers ; une porte trop fermée vide les étals. Il faut trouver la mesure.'],
+  economy: ['Des fermes, des ateliers et des sociétés naissent sans que personne ne les compte. Ce ministère tiendra les chiffres et donnera la direction.',
+    'Reste la grande question : qui doit produire, l’État ou les particuliers ?'],
+  agriculture: ['La forêt et la mer nourrissent déjà le pays. On y prend sans compter.',
+    'Elles ne sont pas sans fond. Ce qu’on prend trop vite aujourd’hui manquera à ceux qui viendront après.'],
+  foreign: ['Les pays voisins regardent ce petit territoire neuf. Jusqu’ici, leurs envoyés ne savaient pas à qui parler.',
+    'Il faut une voix à Rasi pour vendre, pour acheter et, parfois, pour refuser.'],
+  research: ['Ici, on apprend en travaillant, lentement, et chacun garde pour soi ce qu’il a compris. Ce ministère rassemblera ces trouvailles.',
+    'On ne peut pas tout apprendre à la fois. Il faudra choisir par quoi commencer.'],
+  transport: ['Quand une caisse attend au quai, un chantier s’arrête plus loin. Ce ministère prend en main le port, les entrepôts et les charrettes.',
+    'Plus le pays s’étend, plus la route est longue. Rien n’arrivera tout seul.'],
+  holdings: ['Les sociétés de l’État gagnent ou perdent de l’argent, chacune de son côté. Ce ministère les suivra toutes.',
+    'Certaines demanderont du capital, d’autres en rendront. Il faudra trancher.'],
+  industry: ['Scier, cuire, forger : c’est dans les ateliers qu’une matière brute devient un bien qu’on peut vendre.',
+    'Il leur faut des bras formés, des outils et des matières qui arrivent à l’heure.'],
+  mines: ['Personne ne sait encore tout ce qui dort sous le pays.',
+    'Chercher coûte cher et ne paie pas toujours. Mais sans pierre ni fer à lui, Rasi les achètera aux autres.'],
+  health: ['Jusqu’ici, on se soignait comme on pouvait. Le pays a désormais un bureau pour s’en occuper.',
+    'Loin d’un dispensaire, un malade n’a toujours personne vers qui se tourner.'],
+  defense: ['La frontière est longue et ceux qui la gardent sont peu nombreux.',
+    'Il faudra tenir la douane, la côte et les forêts avec les hommes qu’on voudra bien donner à ce ministère.'],
+  justice: ['Jusqu’ici, un litige se réglait chez le préfet, ou pas du tout. Le premier tribunal ouvre ses portes.',
+    'Il faut dire qui juge, où l’on juge, et si un habitant peut se plaindre de l’État.'],
+  school: ['La première école ouvre. Chaque enfant assis en classe manque aux champs ou à l’atelier.',
+    'C’est pourtant de là que sortiront les ouvriers qualifiés du pays. Il faut dire qui doit venir, et qui paie.'],
+};
 // Choix fondateurs : pour chaque ministère, ses choix ; pour chaque choix, ses options. default : le fonctionnement d'avant la v3.
 // Design : docs/V3_CHOIX_FONDATEURS.md. Règle : une option ne dit que ce que le jeu fait ; une option dont la mécanique n'existe pas
 // encore n'apparaît pas (elle arrive avec son lot), et un choix qui n'a plus qu'une option n'est pas proposé. Aucune option ne
@@ -661,12 +698,27 @@ const DISTRICT = { minPop: 1000, radius: 2, taxRate: 0.02, peoplePerShop: 100, h
   // Suggestion de nom (lot 7) : syllabes courtes, riches en voyelles, d'inspiration yoruba, swahili, wolof, peule, xhosa
   syllables: { start: ['Ilé', 'Oyo', 'Ama', 'Kilo', 'Ndo', 'Saba', 'Tiwa', 'Lagu', 'Mbo', 'Ewa', 'Uzo', 'Kaya', 'Nali', 'Ifa', 'Sowa'], end: ['ra', 'wé', 'ni', 'la', 'ko', 'dé', 'mba', 'si', 'yé', 'ta', 'no', 'lé'] } };
 // Revue de l'interface (fenêtre du district) : les noms que propose le secrétaire, chacun avec son sens et sa langue (jamais togolais)
+// nom, langue, sens, et ce qu'en dit le secrétaire
 const DISTRICT_NAMES = [
-  ['Amani', 'swahili', 'la paix'], ['Umoja', 'swahili', 'l’unité'], ['Tumaini', 'swahili', 'l’espoir'], ['Baraka', 'swahili', 'la bénédiction'],
-  ['Kesho', 'swahili', 'demain'], ['Njia', 'swahili', 'le chemin'], ['Nguzo', 'swahili', 'le pilier'], ['Jàmm', 'wolof', 'la paix'],
-  ['Teranga', 'wolof', 'l’hospitalité'], ['Ndimbal', 'wolof', 'l’entraide'], ['Alafia', 'yoruba', 'la paix et la santé'], ['Ireti', 'yoruba', 'l’espérance'],
-  ['Ayo', 'yoruba', 'la joie'], ['Ola', 'yoruba', 'l’honneur'], ['Ubuntu', 'xhosa', 'l’humanité partagée'], ['Ithemba', 'xhosa', 'l’espoir'],
-  ['Ilanga', 'xhosa', 'le soleil'], ['Imbewu', 'xhosa', 'la semence'], ['Hakkille', 'peul', 'le bon sens'],
+  ['Amani', 'swahili', 'la paix', 'Un havre de paix, ouvert à ceux qui viennent de loin.'],
+  ['Umoja', 'swahili', 'l’unité', 'Des gens venus de partout, et une seule communauté.'],
+  ['Tumaini', 'swahili', 'l’espoir', 'Pour ceux qui ont tout quitté en espérant mieux.'],
+  ['Baraka', 'swahili', 'la bénédiction', 'Une terre qu’on dit bénie, pour appeler de bonnes récoltes.'],
+  ['Kesho', 'swahili', 'demain', 'On y bâtit pour les enfants d’aujourd’hui.'],
+  ['Njia', 'swahili', 'le chemin', 'On voudrait que toutes les pistes du pays s’y croisent.'],
+  ['Nguzo', 'swahili', 'le pilier', 'Le reste du pays doit pouvoir s’appuyer sur lui.'],
+  ['Jàmm', 'wolof', 'la paix', 'Une promesse de repos après une longue route.'],
+  ['Teranga', 'wolof', 'l’hospitalité', 'On y reçoit l’étranger avant de lui demander son nom.'],
+  ['Ndimbal', 'wolof', 'l’entraide', 'Chacun y prête ses bras à la maison du voisin.'],
+  ['Alafia', 'yoruba', 'la paix et la santé', 'Le souhait qu’on fait à ceux qu’on veut voir vieillir ici.'],
+  ['Ireti', 'yoruba', 'l’espérance', 'On attend beaucoup de cette terre, et on le dit.'],
+  ['Ayo', 'yoruba', 'la joie', 'Un nom de fête, pour donner envie de s’y installer.'],
+  ['Ola', 'yoruba', 'l’honneur', 'Ses habitants auront un nom à défendre.'],
+  ['Ubuntu', 'xhosa', 'l’humanité partagée', 'On n’y est quelqu’un que grâce aux autres.'],
+  ['Ithemba', 'xhosa', 'l’espoir', 'Un nom pour tenir les premières années, les plus dures.'],
+  ['Ilanga', 'xhosa', 'le soleil', 'Le jour se lève sur un pays neuf.'],
+  ['Imbewu', 'xhosa', 'la semence', 'Ce qu’on plante ici doit nourrir le reste du pays.'],
+  ['Hakkille', 'peul', 'le bon sens', 'Une terre qu’on veut gouverner avec mesure.'],
 ];
 // Feuille de route de la tutelle : les bâtiments exigés par la commission, à bâtir (missions urgentes du Gouverneur)
 // Installation de l'administration exigée par la commission : un siège de ministère tous les 3 mois (mois depuis le débarquement)

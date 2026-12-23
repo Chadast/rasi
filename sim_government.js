@@ -250,8 +250,8 @@ function districtChiefCandidates(d) {
 function districtNameChoices(d) {
   const r = makeRng(state.seed * 13 + d.id * 7), used = new Set((state.districts || []).map(x => x.name));
   const free = DISTRICT_NAMES.filter(([n]) => !used.has(`District ${n}`));
-  const out = [{ name: d.name, lang: '', sense: '' }];
-  while (out.length < 4 && free.length) { const [n, lang, sense] = free.splice(Math.floor(r() * free.length), 1)[0]; out.push({ name: `District ${n}`, lang, sense }); }
+  const out = [{ name: d.name, lang: '', sense: '', why: 'Un nom simple, que tout le monde connaît déjà.' }];
+  while (out.length < 4 && free.length) { const [n, lang, sense, why] = free.splice(Math.floor(r() * free.length), 1)[0]; out.push({ name: `District ${n}`, lang, sense, why }); }
   return out;
 }
 function nameDistrict(id, name, governor, grant = 0, chief = null) {

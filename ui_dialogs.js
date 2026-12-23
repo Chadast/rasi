@@ -70,31 +70,35 @@ function drawDistrictWizard() {
   const names = districtNameChoices(d), chiefs = districtChiefCandidates(d), P = districtFirstGrantParts(d), v = P.inv + P.op;
   let html = wizStrip(DISTRICT_STEPS, w.step);
   if (w.step === 0) html += `<h4>${first ? 'Le premier district de Rasi' : `Un district naît autour de ${isCapital(c) ? 'la capitale' : cellName(c)}`}</h4>` + wizLetter([
-    first ? `Rasi ouvre aujourd’hui son premier district. Autour de la capitale, sur ${size} cases jusqu’au fleuve, une administration locale tiendra désormais l’état civil, la police, les dispensaires, les marchés et les pistes.`
+    first ? `Rasi ouvre aujourd’hui son premier district : un premier pas vers un pays qui se gouverne lui-même. Autour de la capitale, sur ${size} cases jusqu’au fleuve, une administration locale tiendra désormais l’état civil, la police, les dispensaires, les marchés et les pistes.`
       : `${isCapital(c) ? 'La capitale' : cellName(c)} vient de passer ${fmt(DISTRICT.minPop)} habitants. Un district naît autour d’elle : ${size} cases, jusqu’au fleuve. Il tiendra l’état civil, la police, les dispensaires, les marchés et les pistes de son territoire.`,
     'Le district lève ses propres impôts et présente chaque année son budget, au 1er septembre. Le Trésor l’aide à démarrer : c’est la dotation de premier établissement.',
     first ? `Les suivants naîtront de la même façon, chaque fois qu’une ville passera ${fmt(DISTRICT.minPop)} habitants.` : `Rasi compte désormais ${fmt(state.districts.length)} districts.`,
     'Il vous revient de lui donner un nom, un chef et de quoi commencer.'], 'Votre secrétaire');
   else if (w.step === 1) html += '<h4>Le nom du district</h4><p>Le secrétaire a préparé quatre noms. Celui que vous choisirez sera inscrit au registre.</p><div class="found-opts wiz-col">'
-    + names.map((n, i) => `<label class="found-opt"><input type="radio" name="dname" value="${i}"${i === w.name ? ' checked' : ''}> <b>${esc(n.name)}</b><br><small>${n.sense ? `en ${n.lang}, « ${esc(n.sense)} »` : 'le nom du lieu, tel qu’on l’appelle déjà'}</small></label>`).join('') + '</div>';
+    + names.map((n, i) => `<label class="found-opt"><input type="radio" name="dname" value="${i}"${i === w.name ? ' checked' : ''}> <b>${esc(n.name)}</b><br><small>${n.sense ? `en ${n.lang}, « ${esc(n.sense)} »` : 'le nom du lieu'}</small>${n.why ? `<br>${esc(n.why)}` : ''}</label>`).join('') + '</div>';
   else if (w.step === 2) html += '<h4>Le chef du district</h4><p>Trois personnes se sont présentées pour diriger le district.</p><div class="found-opts wiz-col">'
     + chiefs.map((L, i) => `<label class="found-opt"><input type="radio" name="dchief" value="${i}"${i === w.chief ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans</small></label>`).join('') + '</div>';
   else if (w.step === 3) {
     html += '<h4>Le budget de premier établissement</h4>';
     if (v < 1) html += '<p>Aucune extension de marché ni aucun service n’est nécessaire tout de suite : pas de dotation de premier établissement. Le premier budget du district sera présenté au 1er septembre.</p>';
     else {
-      const label = it => it.type === 'road' || SERVICE_NAME[it.type] ? it.market.charAt(0).toUpperCase() + it.market.slice(1) : `${it.n > 1 ? `${fmt(it.n)} × ` : ''}${(PROJECTS[it.type] || {}).name || it.type} · ${it.market}`;
+      // Un lieu par son nom : « État civil dans la capitale », « Dispensaire à Kilo »
+      const named = t => t.replace(/ à ([A-T])(\d+)$/, (m, L, n) => { const k = cellAt(L.charCodeAt(0) - 65, Number(n) - 1); return !k ? m : isCapital(k) ? ' dans la capitale' : ` à ${placeLabel(k)}`; });
+      const weeksOf = it => { const e = PROJECTS[it.type] && templateEstimate(PROJECTS[it.type]); return e ? daysText(e.weeks) : 'selon le tracé'; };
+      const label = it => named(it.type === 'road' || SERVICE_NAME[it.type] ? it.market.charAt(0).toUpperCase() + it.market.slice(1) : `${it.n > 1 ? `${fmt(it.n)} × ` : ''}${(PROJECTS[it.type] || {}).name || it.type} · ${it.market}`);
+      const I = P.program.items, haul = I.reduce((t, i) => t + (i.haul || 0), 0), cr = (k, x) => `<div class="compte-row"><span>${k}</span><b>${x}</b></div>`;
+      // À gauche le compte, de haut en bas ; à droite ce qui se passe, dans l'ordre, puis la somme à accorder
       html += '<div class="cahier"><div class="cahier-col"><h4>Investissements</h4>'
-        + (P.program.items.length ? P.program.items.map(it => `<div class="compte-row"><span>${esc(label(it))}</span><b>${fmt(it.n * it.unit)}</b></div>`).join('') : '<p class="muted">Aucun chantier tout de suite.</p>')
-        + `<div class="compte-row total"><span>Total des investissements</span><b>${fmt(P.inv)}</b></div></div>`
-        + '<div class="cahier-col"><h4>Fonctionnement</h4>'
-        + `<div class="compte-row"><span>Services du district pendant ${fmt(P.months)} mois, avec ${fmt((DISTRICT.serviceMargin - 1) * 100)} % de marge, moins sa caisse</span><b>${fmt(P.op)}</b></div>`
-        + `<div class="compte-row total"><span>Dotation proposée</span><b>${fmt(v)}</b></div>`
-        + `<p><label>Dotation accordée<br><input id="districtGrant" type="number" min="0" max="${districtFirstGrantMax(d)}" step="1000" value="${clamp(Math.round(w.grant), 0, districtFirstGrantMax(d))}"></label><br><small>Au plus ${fmt(districtFirstGrantMax(d))}, ce que le Trésor peut dépenser. Au-delà de la proposition, le surplus reste dans la caisse du district.${P.program.items.some(i => i.haul > 0) ? ` Ici, ${fmt(P.program.items.reduce((t, i) => t + (i.haul || 0), 0))} partent en charrettes : le district attendra l’argent, et une route ferait baisser le prix.` : ''}</small></p>`
-        + '<h4>Calendrier</h4>'
-        + '<div class="compte-row"><span>Versement</span><b>avec les paiements de la semaine</b></div>'
-        + `<div class="compte-row"><span>Le fonctionnement est couvert jusqu’au</span><b>${DATE_LONG.format(dateOf(P.until))}</b></div>`
-        + '<div class="compte-row"><span>Premier budget du district</span><b>présenté le 1er septembre</b></div></div></div>';
+        + (I.length ? I.map(it => cr(esc(label(it)), fmt(it.n * it.unit))).join('') : '<p class="muted">Aucun chantier tout de suite.</p>')
+        + `<div class="compte-row total"><span>Total des investissements</span><b>${fmt(P.inv)}</b></div>`
+        + '<h4>Fonctionnement</h4>'
+        + cr(`Services du district, ${fmt(P.months)} mois<br><small>avec ${fmt((DISTRICT.serviceMargin - 1) * 100)} % de marge, moins ce qu’il a en caisse</small>`, fmt(P.op))
+        + `<div class="compte-row total"><span>Dotation proposée</span><b>${fmt(v)}</b></div></div>`
+        + '<div class="cahier-col"><h4>Calendrier</h4>' + cr('Versement de la dotation', 'cette semaine')
+        + I.map(it => cr(esc(label(it)), `${weeksOf(it)}${it.type === 'road' ? '' : ' de chantier'}`)).join('')
+        + cr('Premier budget du district', 'le 1er septembre') + cr('Fonctionnement couvert jusqu’au', DATE_LONG.format(dateOf(P.until)))
+        + `<h4>Dotation accordée</h4><p><input id="districtGrant" type="number" min="0" max="${districtFirstGrantMax(d)}" step="1000" aria-label="Dotation accordée" value="${clamp(Math.round(w.grant), 0, districtFirstGrantMax(d))}"><br><small>Au plus ${fmt(districtFirstGrantMax(d))}, ce que le Trésor peut dépenser. Au-delà de la proposition, le surplus reste dans la caisse du district.${haul > 0 ? ` Ici, ${fmt(haul)} partent en charrettes : le district attendra l’argent, et une route ferait baisser le prix.` : ''}</small></p></div></div>`;
     }
   } else {
     const n = names[w.name], L = chiefs[w.chief];
@@ -125,23 +129,21 @@ function drawFoundingWizard() {
   const steps = ['Le contexte', gov ? 'Le gouverneur' : 'Le ministre', ...choices.map(([, c]) => c.name), 'Récapitulatif'];
   const role = (BUREAUS.find(b => b.id === id) || {}).role || '';
   let html = wizStrip(steps, w.step);
-  if (w.step === 0) html += `<h4>${gov ? 'Le chef du pays prend ses fonctions' : `Le ministère ${bureauName(id)}`}</h4>` + wizLetter([
-    gov ? 'Rasi a désormais un gouvernement. La commission de tutelle remet le territoire à un gouverneur, qui en répond devant elle.'
-      : id in FOUNDING.core ? 'Le ministère travaille depuis le débarquement, avec les moyens du bord. La cérémonie le fonde officiellement.'
-      : 'Le ministère n’est plus un simple portefeuille : il ouvre son propre bureau, avec son budget.',
-    role && !gov ? `Sa charge : ${role.charAt(0).toLowerCase() + role.slice(1)}` : '',
-    hqBuilt(id) ? `Son bâtiment (${hq.name}) est achevé : il travaille à pleine capacité.` : `Tant que son bâtiment (${hq.name}) n’est pas achevé, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de sa capacité.`,
-    `Il vous revient de nommer ${gov ? 'le gouverneur' : 'son ministre'}${choices.length ? ` et de faire ${choices.length > 1 ? `ses ${fmt(choices.length)} choix fondateurs` : 'son choix fondateur'}. Ce ${choices.length > 1 ? 'seront les premières lois' : 'sera la première loi'} de son domaine : on pourra les changer au Conseil` : ''}.`].filter(Boolean), 'Votre secrétaire');
+  const many = choices.length > 1;
+  if (w.step === 0) html += `<h4>${gov ? 'Le chef du pays prend ses fonctions' : `Le ministère ${duMinistere(id)}`}</h4>` + wizLetter([
+    ...(FOUNDING_STORY[id] || [`Sa charge : ${role.charAt(0).toLowerCase() + role.slice(1)}`]),
+    hqBuilt(id) ? '' : `Son bâtiment (${hq.name}) n’est pas encore debout. D’ici là, il travaille dans des bureaux de fortune, à ${fmt(FOUNDING.makeshift * 100)} % de ses moyens.`,
+    `À vous de nommer ${gov ? 'le gouverneur' : 'son ministre'}${!choices.length ? '.' : many ? ` et de fixer ses ${fmt(choices.length)} premières lois. Le Conseil pourra les changer plus tard.` : ' et de fixer sa première loi. Le Conseil pourra la changer plus tard.'}`].filter(Boolean), 'Votre secrétaire');
   else if (w.step === 1) html += `<h4>${gov ? 'Nommer le gouverneur' : 'Nommer le ministre'}</h4><div class="found-opts wiz-col">` + f.candidates.map((L, i) => `<label class="found-opt"><input type="radio" name="fcand" value="${i}"${i === w.cand ? ' checked' : ''}> <b>${esc(L.name)}</b><br><small>${esc(L.ethnicity)}, ${fmt(L.age)} ans · compétence ${fmt(L.competence)}/5 (${fmtSigned(FOUNDING.ministerEffect * (L.competence - 3) * 100)} % d’efficacité)</small></label>`).join('') + '</div>';
   else if (w.step < steps.length - 1) {
     const [k, c] = choices[w.step - 2];
-    html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen && !c.fresh ? ' <small>(fonctionnement actuel)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
+    html += `<h4>${esc(c.name)}</h4>${c.intro ? `<p>${esc(c.intro)}</p>` : ''}<div class="found-opts wiz-col">` + Object.entries(c.options).map(([o, x]) => `<label class="found-opt"><input type="radio" name="fc-${k}" value="${o}"${o === w.choices[k] ? ' checked' : ''}> <b>${esc(x.name)}</b>${o === c.default && !c.keepCurrentUntilChosen && !c.fresh ? ' <small>(l’usage d’aujourd’hui)</small>' : ''}<br><small>${esc(x.text)}</small></label>`).join('') + '</div>';
   } else {
     const L = f.candidates[w.cand];
     html += '<h4>Récapitulatif</h4><div class="cahier"><div class="cahier-col">'
       + `<div class="compte-row"><span>${gov ? 'Gouverneur' : 'Ministre'}</span><b>${esc(L.name)}</b></div>`
       + choices.map(([k, c]) => `<div class="compte-row"><span>${esc(c.name)}</span><b>${esc(c.options[w.choices[k]].name)}</b></div>`).join('')
-      + `</div></div>${choices.length ? '<p><small>Ces choix deviennent des lois : on pourra les changer au Conseil.</small></p>' : ''}`;
+      + `</div></div>${choices.length ? `<p><small>${many ? 'Ces choix deviennent des lois : le Conseil pourra les changer.' : 'Ce choix devient une loi : le Conseil pourra la changer.'}</small></p>` : ''}`;
   }
   document.getElementById('foundingBody').innerHTML = html + wizNav(w.step, steps.length - 1, 'Fonder et inscrire au registre');
 }
