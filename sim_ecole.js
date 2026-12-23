@@ -129,7 +129,8 @@ function techWeek() {
   }
   S.abroad = S.abroad.filter(b => b.end > state.day);
 }
-const abroadBlocked = c => { const A = SCHOOL.abroad; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique, donc une école.' : schoolState().abroad.length >= A.max ? `Pas plus de ${fmtP(A.max)} à la fois.` : relationOf(c) < A.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${A.relMin}.` : !DEMOGRAPHY.groups.some(k => state.groups[k].actives.T >= 1) ? 'Aucun technicien à envoyer.' : ''; };
+const abroadLeft = () => { const y = dateOf(state.day).getUTCFullYear(); return SCHOOL.abroad.perYear - schoolState().abroad.filter(b => dateOf(b.start).getUTCFullYear() === y).length; }; // départs encore possibles cette année
+const abroadBlocked = c => { const A = SCHOOL.abroad; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique, donc une école.' : abroadLeft() <= 0 ? `Déjà ${fmtP(A.perYear)} départs cette année ; les suivants à partir de janvier.` : relationOf(c) < A.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${A.relMin}.` : !DEMOGRAPHY.groups.some(k => state.groups[k].actives.T >= 1) ? 'Aucun technicien à envoyer.' : ''; };
 function abroadSend(c) {
   const e = abroadBlocked(c); if (e) return e;
   if (studyGrant('D') > spendable()) return NO_MONEY;
@@ -225,7 +226,7 @@ Object.assign(AFFAIRS, {
   },
   schoolAbroad: {
     subject: 'school', ministry: 'school', with: 'foreign', sort: () => 'pros',
-    check() { if (!schoolFounded() || schoolState().abroad.length) return []; const n = Math.round(adminVacant('D')) + techMissing(); return n >= 1 && SCHOOL.abroad.countries.some(c => !abroadBlocked(c)) ? [{ prio: 50, v: n, d: { n: fmtP(n) } }] : []; },
+    check() { if (!schoolFounded()) return []; const n = Math.round(adminVacant('D')) + techMissing() - schoolState().abroad.length; /* ceux qui étudient déjà prendront une partie des postes */ return n >= 1 && SCHOOL.abroad.countries.some(c => !abroadBlocked(c)) ? [{ prio: 50, v: n, d: { n: fmtP(n) } }] : []; },
     title: () => 'Envoyer un technicien étudier',
     open: ['il nous manque des diplômés, et personne ici ne peut en former.', 'un de nos techniciens est prêt à partir. Il reviendra diplômé, si nous payons ses études.', 'postes de diplômé vides : {n}. Nous pouvons en faire venir, ou en faire un des nôtres.'],
     cause: () => `Les études durent ${fmt(SCHOOL.abroad.years)} ans. Pendant ce temps, son poste reste vide. Si la relation se gâte, il peut ne pas revenir.`,
