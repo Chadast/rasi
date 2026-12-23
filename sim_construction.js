@@ -153,7 +153,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'palm' && state.facilities.filter(x => x.type === 'palm' && !x.ruin && x.x === c.x && x.y === c.y).reduce((t, x) => t + (x.wanted.N || 0), 0) >= palmMaxWorkers(c)) return 'Les palmiers de cette case sont tous cueillis.';
   if (tpl.site === 'forest' && forestHa(c) < 1) return 'La forêt de cette case est entièrement coupée.';
   { const need = PROJECTS[Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl)] && projectHa({ type: Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) });
-    if (need > 0 && freeHa(c) + (self ? projectHa(self) : 0) < need) return `Pas assez de terre libre : ${fmt(freeHa(c))} ha utiles libres sur la case, il en faut ${fmt(need)}.`; }
+    if (need > 0 && freeHa(c) + (self && self.type ? projectHa(self) : 0) < need) return `Pas assez de terre libre : ${fmt(freeHa(c))} ha utiles libres sur la case, il en faut ${fmt(need)}.`; }
   if (tpl.site === 'border' && c.y !== 0) return 'Il faut une case de la frontière nord.';
   if (tpl.effect && tpl.effect.post) { // poste juxtaposé : sur la case de notre poste frontière, face à un pays qui a signé l'accord de commerce
     const k = borderCountryOf(c), at = k && borderPostCell(k);
@@ -188,12 +188,10 @@ function siteError(tpl, c, self = null) {
   const dist = !!(self && self.district); // lot B : un service du district se bâtit même si l'État a déjà son bureau (un seul par case)
   if (tpl.effect && tpl.effect.office && !tpl.repeatable && !dist && state.offices.some(o => !o.district && o.type === tpl.effect.office)) return 'Ce bureau existe déjà.';
   if (tpl.effect && tpl.effect.office && (tpl.repeatable || dist) && !(dist && OFFICE_TYPES[tpl.effect.office].capacity) && state.offices.some(o => o.type === tpl.effect.office && o.x === c.x && o.y === c.y)) return `Il y a déjà un ${OFFICE_TYPES[tpl.effect.office].name.toLowerCase()} sur cette case.`;
-  // Public et privé bâtissent côte à côte sur une case, dans la limite de la terre libre ; seuls un gisement et une palmeraie
-  // naturelle n'ont qu'un site par case (leur taille fixe déjà ce qu'on en tire)
+  // Public et privé bâtissent côte à côte sur une case, dans la limite de la terre libre ; une palmeraie
+  // naturelle n'a qu'un site par case ; un gisement a ses niveaux, partagés entre ses exploitants
   const kind = tpl.effect && tpl.effect.facility;
-  if (kind && ONE_PER_CELL.includes(kind) && (state.facilities.some(f => f.type === kind && f.x === c.x && f.y === c.y && !f.ruin) ||
-      state.projects.some(p => p !== self && ['active', 'queued', 'planned'].includes(p.status) && PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility === kind && p.x === c.x && p.y === c.y)))
-    return `Il y a déjà une ${FACILITIES[kind].name.toLowerCase()} sur cette case.`;
+  if (kind && MINE_ORE[kind]) { const e = mineSiteError(kind, c, self); if (e) return e; } // les niveaux du gisement, ou de la concession (sim_prospection.js)
   if (!isFinite(travelDays(homeCell(), c))) return 'Site inaccessible à pied.';
   return null;
 }

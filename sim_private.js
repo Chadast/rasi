@@ -184,14 +184,21 @@ function processPrivateFinanceQueue() {
     const spend = a => { rel.spent += a; rel.ySpent += a; };
     if (q.kind === 'new') {
       const site = cellAt(q.x, q.y), tpl = PROJECTS[facilityTemplate(q.type)];
-      if (!privateTypes().includes(q.type)) reason = 'le régime du sous-sol ne l’autorise plus';
-      else if (site && !siteError(tpl, site)) {
+      const G = q.grant ? grantById(q.grant) : null, abroad = G && G.country, who = G ? { type: facilityTemplate(q.type), grant: G.id } : null;
+      if (!abroad && !privateTypes().includes(q.type)) reason = 'le régime du sous-sol ne l’autorise plus';
+      else if (site && !siteError(tpl, site, who)) {
         const p = createProject(facilityTemplate(q.type));
-        p.x = site.x; p.y = site.y;
+        p.x = site.x; p.y = site.y; if (G) p.grant = G.id;
         const def = FACILITIES[q.type];
         const cash = Object.entries(def.start).reduce((t, [r, n]) => t + n * WAGES[r], 0) * wcMonths(q.type) + (q.type === 'ranch' ? startHerdCost() : 0); // le cheptel de départ entre dans le budget du dossier
         const total = projectPlan(p).total + cash;
-        if (overRelease(total)) { state.projects = state.projects.filter(x => x !== p); deferred = true; }
+        if (abroad) { // une société étrangère vient avec son capital : ni prêt, ni épargne du pays
+          const firm = newFirm(q.type, `${def.name} ${affDe(MARKETS[G.country].name)} ${dePlace(cellAt(site.x, site.y))}`, total, 0, { repaid: true }); state.firms.push(firm); p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
+          const err = launchProject(p);
+          if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); reason = err; }
+          else { flow('goldIn', total); extIn('investment', total); result = 'funded'; q.amount = total; reason = `capital venu de l’étranger (${fmt(total)})`; addLog(`${firm.name} s’installe avec ${fmt(total)} venus de l’étranger.`); }
+        }
+        else if (overRelease(total)) { state.projects = state.projects.filter(x => x !== p); deferred = true; }
         else if (state.debt.reserve - total >= floor) {
           const firm = newFirm(q.type, `${def.name} privée ${dePlace(cellAt(site.x, site.y))}`, total, total);
           state.debt.reserve -= total; state.firms.push(firm); spend(total);
@@ -200,7 +207,7 @@ function processPrivateFinanceQueue() {
           if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += total; spend(-total); reason = err; }
           else { result = 'funded'; q.amount = total; reason = `chantier et fonds de roulement versés (${fmt(total)})`; addLog(`${firm.name} reçoit ${fmt(total)} de l’épargne, un mois après son dossier.`); }
         } else { state.projects = state.projects.filter(x => x !== p); reason = `réserve privée insuffisante après maintien du plancher de sécurité (il manque ${fmt(total - (state.debt.reserve - floor))})`; }
-      } else reason = site ? siteError(tpl, site) : 'site devenu indisponible';
+      } else reason = site ? siteError(tpl, site, who) : 'site devenu indisponible';
     } else if (q.kind === 'expansion') {
       const f = facilityById(q.facilityId), firm = firmById(q.firmId);
       if (f && firm && !firm.closed && !f.ruin) {
@@ -261,6 +268,7 @@ function processPrivateFinanceQueue() {
     state.privFin[result === 'funded' ? 'funded' : 'refused']++;
     state.privateFinanceHistory.unshift(q);
     state.privateFinanceHistory = state.privateFinanceHistory.slice(0, 100);
+    if (result !== 'funded' && q.grant) grantBack(q.grant);
     if (result !== 'funded') addLog(`Dossier d’investissement privé refusé (${privateRequestLabel(q)}) : ${reason}.`);
   }
 }
@@ -289,8 +297,9 @@ function firmsMonth() {
     x.interestPaid = (x.interestPaid || 0) + interest;
     x.lossMonths = inGrace(x) ? 0 : profit < 0 ? (x.lossMonths || 0) + 1 : 0; // le sursis ne compte pas les mois de perte
     // Concessions du sous-sol : une redevance sur les ventes du mois des mines privées, au Trésor
-    if (fxA('royalty') > 0 && MINING_TYPES.includes(x.type)) {
-      const sales = (x.cum || {}).sales || 0, r = Math.min(Math.max(0, x.cash), Math.max(0, sales - (x.royaltyBase ?? sales)) * fxA('royalty'));
+    const G = grantOfFirm(x), roy = G ? G.royalty : fxA('royalty'); // chaque concession a sa redevance
+    if (roy > 0 && MINING_TYPES.includes(x.type)) {
+      const sales = (x.cum || {}).sales || 0, r = Math.min(Math.max(0, x.cash), Math.max(0, sales - (x.royaltyBase ?? sales)) * roy);
       x.royaltyBase = sales;
       if (r > 0) { x.cash -= r; x.royaltyPaid = (x.royaltyPaid || 0) + r; tax += r; }
     } else x.royaltyBase = (x.cum && x.cum.sales) || 0;
@@ -368,7 +377,7 @@ function newSiteViability(type, site, buildCost = null) {
 // ---------- Faillite et friches ----------
 // Faillite : les ouvriers retournent au marché du travail, les stocks sont rachetés à prix réduit (Société nationale ;
 // les vivres par les commerçants), la caisse rembourse les créanciers, et le bâtiment devient une friche qui ne bloque plus la case.
-function liquidateFirm(x) {
+function liquidateFirm(x, quiet = false) { // quiet : la fin d'une concession, pas une faillite
   x.closed = true;
   const f = facilityById(x.facilityId);
   if (f) for (const q in f.wanted) f.wanted[q] = 0;
@@ -398,6 +407,7 @@ function liquidateFirm(x) {
   x.cash -= back; state.debt.reserve += back;
   x.lostLoan = x.loan - back; poolEarn('lost', x.lostLoan);
   x.loan = 0;
+  if (quiet) { if (x.cash > 0) { toHH('profits', x.cash, 'compensation'); x.cash = 0; } if (f) f.ruin = { since: state.day, firmName: x.name }; addLog(`${x.name} : sa concession prend fin.`); return; }
   if (f) f.ruin = { since: state.day, firmName: x.name };
   if (f) pushEvent('friche:' + f.id, 1, `Nouvelle friche : ${x.name} a fait faillite en ${cellName(f)} (reprise, démolition ou abandon).`, goTo('holdings', 'Friches'));
   state.bankruptcies = (state.bankruptcies || 0) + 1;
@@ -634,40 +644,44 @@ function privateInvest() {
     if (f && newSiteViability(t, f, 0).ok && queuePrivateFinance({ kind: 'takeover', type: t, facilityId: f.id })) decisions--; // une reprise doit aussi tenir
   }
   const tried = new Set();
-  const waiting = t => CONCESSION.types.includes(t) && !fxS('concessionAuto', false)
+  const waiting = t => CONCESSION.types.includes(t) && !grantOffer(t) && !fxS('concessionAuto', false)
     && (state.dossiers.some(d => d.type === 'concession' && d.data.type === t) || ((state.concessionRefused || {})[t] || 0) > state.day);
   while (decisions > 0 && slots() > 0) {
     const type = privateTypes().filter(t => sig[t] >= PRIVATE.minSignal && !tried.has(t) && !waiting(t)).sort((a, b) => sig[b] - sig[a])
-      .find(t => { const tpl = PROJECTS[facilityTemplate(t)], s = privateSite(tpl); if (siteError(tpl, s)) return false;
+      .find(t => { const tpl = PROJECTS[facilityTemplate(t)], s = privateSite(tpl); if (siteError(tpl, s, offerSelf(t, s))) return false;
         const v = newSiteViability(t, s); if (!v.ok) { tried.add(t); state.privFin.notViable = (state.privFin.notViable || 0) + 1; } return v.ok; }); // filtre d'entrée
     if (!type) return;
     tried.add(type);
     decisions--;
     const tpl = PROJECTS[facilityTemplate(type)];
     const site = privateSite(tpl);
-    // Palmeraie, pêcherie, forêt : il faut l'accord explicite du ministère de tutelle (un dossier, que le joueur tranche)
+    { const g = MINE_ORE[type] && grantOffer(type); // des niveaux mis en concession par l'État : le premier intéressé les prend, sans dossier
+      if (g) { g.status = 'start'; g.offered = true; g.day = state.day; const e = startPrivateSite(type, site, g); if (e) grantBack(g.id); else addLog(`Mines : un investisseur prend la concession de ${fmt(g.n)} niveaux ${dePlace(site)}.`); continue; } }
+    // Palmeraie, pêcherie, forêt, et les mines : il faut l'accord explicite du ministère de tutelle (un dossier, que le joueur tranche)
     if (CONCESSION.types.includes(type) && !fxS('concessionAuto', false)) { // titres privés : la concession est accordée d'office
-      const m = siteMinistry(type);
+      const m = siteMinistry(type), N = MINE_ORE[type] ? grantAsk(type, site) : 0;
       state.dossiers.push({ id: state.nextId++, type: 'concession', ministry: m, day: state.day, until: 0,
-        title: `Demande de concession : ${FACILITIES[type].name.toLowerCase()} en ${cellName(site)}`,
-        text: `Un investisseur privé demande à exploiter ${type === 'palm' ? 'la palmeraie naturelle' : type === 'fishery' ? 'le rivage et le poisson' : 'la forêt'} de la case ${cellName(site)}. Il emprunterait à l’épargne privée pour bâtir et embaucher lui-même.`,
-        effect: `Une ${FACILITIES[type].name.toLowerCase()} privée en ${cellName(site)}, à côté des sites publics ; ${type === 'palm' ? 'les palmiers de la case sont partagés' : type === 'fishery' ? 'le stock de poisson de la case est partagé' : 'la forêt de la case recule plus vite'}.`,
+        title: `Demande de concession : ${FACILITIES[type].name.toLowerCase()} en ${cellName(site)}${N ? `, ${fmt(N)} niveaux` : ''}`,
+        text: N ? `Un investisseur privé demande ${fmt(N)} niveaux du gisement ${dePlace(site)}, qui en porte ${fmt(depositSize(site).levels)} et garde ${tonsText(depositLeft(site))}. Il bâtirait sa mine avec l’argent de l’épargne privée.` : `Un investisseur privé demande à exploiter ${type === 'palm' ? 'la palmeraie naturelle' : type === 'fishery' ? 'le rivage et le poisson' : 'la forêt'} de la case ${cellName(site)}. Il emprunterait à l’épargne privée pour bâtir et embaucher lui-même.`,
+        effect: N ? `Sa mine pourra grandir jusqu’à ${fmt(N)} niveaux, pendant ${fmt(GRANT.years)} ans. Il verse ${fmt(GRANT.royalty * 100)} % de ses ventes au Trésor. ${fmt(depositFree(site) - N)} niveaux restent à l’État.` : `Une ${FACILITIES[type].name.toLowerCase()} privée en ${cellName(site)}, à côté des sites publics ; ${type === 'palm' ? 'les palmiers de la case sont partagés' : type === 'fishery' ? 'le stock de poisson de la case est partagé' : 'la forêt de la case recule plus vite'}.`,
         cost: 0, delay: 'chantier privé, sans file des Travaux publics', refusal: `L’investisseur attend ${fmt(CONCESSION.refusedWaitWeeks)} semaines avant de redemander.`,
-        acceptLabel: 'Accorder la concession', refuseLabel: 'Refuser', noPenalty: true, groups: {}, data: { type, x: site.x, y: site.y } });
+        acceptLabel: 'Accorder la concession', refuseLabel: 'Refuser', noPenalty: true, groups: {}, data: { type, x: site.x, y: site.y, n: N } });
       addLog(`${bureauName(m)} : un investisseur demande une concession (${FACILITIES[type].name.toLowerCase()} en ${cellName(site)}).`);
       continue;
     }
-    startPrivateSite(type, site);
+    startPrivateSite(type, site, MINE_ORE[type] ? grantNew(type, site, grantAsk(type, site)) : null);
   }
 }
 // Un investisseur privé dépose son dossier de site neuf : l'épargne privée décide un mois plus tard (processPrivateFinanceQueue)
-function startPrivateSite(type, site) {
-  const tpl = PROJECTS[facilityTemplate(type)];
-  if (siteError(tpl, site)) return siteError(tpl, site);
-  return queuePrivateFinance({ kind: 'new', type, x: site.x, y: site.y }) ? null : 'Un dossier de financement semblable est déjà en attente.';
+const offerSelf = (t, c) => { const g = MINE_ORE[t] && grantOffer(t); return g && g.x === c.x && g.y === c.y ? { grant: g.id } : null; };
+function startPrivateSite(type, site, g = null) {
+  const tpl = PROJECTS[facilityTemplate(type)], e = siteError(tpl, site, g ? { grant: g.id } : null);
+  if (e) return e;
+  return queuePrivateFinance({ kind: 'new', type, x: site.x, y: site.y, ...(g ? { grant: g.id } : {}) }) ? null : 'Un dossier de financement semblable est déjà en attente.';
 }
 // Le site d'un investisseur : la case valide la plus proche d'un entrepôt, hors des cases déjà visées par un dossier
 function privateSite(tpl) {
+  { const t = (tpl.effect || {}).facility, g = MINE_ORE[t] && grantOffer(t); if (g) return cellAt(g.x, g.y); }
   const asked = state.privateFinanceQueue || [], def = FACILITIES[(tpl.effect || {}).facility], fresh = def ? Object.keys(inputsOf(def)).filter(g => GOODS[g].perishable) : [];
   // Un atelier qui travaille un périssable (lait, noix de palme) se pose au plus près de ceux qui le produisent ; les autres, au plus près d'un entrepôt
   const near = fresh.length ? state.facilities.filter(f => !f.ruin && siteGoods(f).some(g => fresh.includes(g))) : [], ws = near.length ? near : warehouses();

@@ -26,11 +26,11 @@ function officeStaff(o) {
   if (o.type === 'statistics') return { T: (o.hired || {}).T || 0, Q: (o.hired || {}).Q || 0 }; // ceux qu'il a trouvés (sim_institut.js)
   const L = SCHOOL.level[o.type]; if (!L) return (OFFICE_TYPES[o.type] || {}).staff || {};
   if (L.profs) return { [L.prof]: o.hired || 0 };
-  const s = { [L.head]: 1 }; s[L.prof] = (s[L.prof] || 0) + (o.classes || 0); return s;
+  const s = { [L.head]: 1 }; s[L.prof] = (s[L.prof] || 0) + (o.classes || 0); if (o.guestT) s.T = Math.max(0, (s.T || 0) - o.guestT); return s; // les professeurs envoyés par un pays ne sont pas des postes à nous
 }
 const officeOpex = o => { const L = SCHOOL.level[o.type]; if (o.type === 'statistics') return Object.entries(officeStaff(o)).reduce((t, [q, n]) => t + n * WAGES[q], 0); if (!L) return OFFICE_TYPES[o.type].opexMonth; return Object.entries(officeStaff(o)).reduce((t, [q, n]) => t + n * WAGES[q], 0) + (o.classes || 0) * L.gear; };
 // Ce que valent les classes : des professeurs en poste et payés ; sans directeur, une école tourne à moitié
-const schoolWork = L => { const F = (state.labor || {}).fill || {}; return funded('school') * Math.min(1, F[L.prof] ?? 1) * (0.5 + 0.5 * Math.min(1, F[L.head] ?? 1)) * graftKeep('school'); };
+const schoolWork = L => { const F0 = (state.labor || {}).fill || {}, F = L === SCHOOL.lycee ? { ...F0, T: coopFill(F0.T ?? 1) } : F0; return funded('school') * Math.min(1, F[L.prof] ?? 1) * (0.5 + 0.5 * Math.min(1, F[L.head] ?? 1)) * graftKeep('school'); };
 // La part des familles qui envoient leurs enfants : la loi (obligation, qui paie), et le travail des enfants s'il est interdit
 const schoolWill = () => { const L = SCHOOL.will; return Math.min(L.max, L[schoolLaw('obligation')] * (schoolLaw('payeur') === 'familles' ? L.fees : 1) * (chosenOption('economy', 'duree') === 'dix' ? L.noWork : 1)); };
 // Les enfants à portée de chaque école : ceux de sa case, puis des cases voisines ; un enfant n'est compté qu'une fois
@@ -94,11 +94,14 @@ function schoolYear() {
 const techStarted = () => state.school ? state.school.tech.filter(b => state.day - b.start < 365).length : 0;
 // Il embauche les diplômés sans poste, le directeur d'abord : il ne prend personne aux ministères ni aux tribunaux
 const techFull = SCHOOL.tech.profs + 1;
-const techTeachers = () => schoolsOf('techSchool').reduce((t, o) => t + Math.max(0, (o.hired || 0) - 1), 0);
-const techMissing = () => schoolsOf('techSchool').reduce((t, o) => t + techFull - (o.hired || 0), 0);
+const techTeachers = () => schoolsOf('techSchool').reduce((t, o) => t + Math.max(0, (o.hired || 0) + (o.guest || 0) - 1), 0);
+const techMissing = () => schoolsOf('techSchool').reduce((t, o) => t + techFull - (o.hired || 0) - (o.guest || 0), 0);
 function techHire() {
   const L = schoolsOf('techSchool'); let free = Math.floor(laborPool('D') - ((state.labor && state.labor.total.D) || 0) + L.reduce((t, o) => t + (o.counted || 0), 0) + 1e-6);
   for (const o of L) { o.hired = clamp(free, 0, techFull); free -= o.hired; o.counted = o.hired; }
+  // Les nôtres d'abord ; les professeurs envoyés par un pays prennent les chaires qui restent
+  let d = coopHere('D'), t = coopHere('T'); for (const o of L) { o.guest = Math.min(d, techFull - o.hired); d -= o.guest; }
+  for (const o of schoolsOf('lycee')) { o.guestT = Math.min(t, 1 + Math.max(1, o.classes || 0)); t -= o.guestT; }
 }
 function techEnroll() {
   const S = state.school; if (!S || !schoolsOf('techSchool').length) return;
@@ -112,6 +115,7 @@ function techEnroll() {
   if (go) addLog(`Établissement spécialisé : ${fmtP(go)} ouvrier${go > 1 ? 's' : ''} qualifié${go > 1 ? 's' : ''} (Q) ${go > 1 ? 'entrent' : 'entre'} pour ${fmt(SCHOOL.tech.years)} ans d’études.`);
 }
 function techWeek() {
+  coopWeek();
   const S = state.school; if (!S || !(S.tech.length || S.abroad.length)) return;
   let ok = 0, ko = 0; const pass = SCHOOL.pass[schoolLaw('programme')] ?? SCHOOL.pass.lire;
   for (const b of S.tech.filter(b => b.end <= state.day)) {
@@ -149,6 +153,74 @@ function abroadSend(c) {
   abroadPay(abroadStart(c)); changeRelation(c, SCHOOL.abroad.relGo);
   addLog(`${p.name}, technicien, part étudier à ${MARKETS[c].name} pour ${fmt(SCHOOL.abroad.years)} ans. Son poste reste vide.`);
   return null;
+}
+// ---------- La coopération : des professeurs envoyés par un pays (auteur, 23 décembre 2026) ----------
+// state.coops : { id, c, pay, D, T, day, arrive, end, here, late, fav, favDay, next, claim, prime } ; ils logent à l'école, ne comptent pas parmi les habitants, et ne tiennent
+// que des postes de professeur ou de directeur. Rasi les paie chez eux, ou leur pays le fait. L'accord se négocie par une mission (mandat 'coop').
+const coops = () => state.coops || [];
+const coopHere = q => coops().filter(k => k.here).reduce((t, k) => t + k[q], 0);
+const coopMonth = k => (k.D * WAGES.D + k.T * WAGES.T) * SCHOOL.coop.pay[k.pay].k;
+// Les postes T d'un lycée tenus par des coopérants le sont en entier ; les autres suivent ce que le pays a de techniciens
+function coopFill(f) { const L = schoolsOf('lycee'), g = L.reduce((t, o) => t + (o.guestT || 0), 0); if (!g) return f; const all = L.reduce((t, o) => t + 1 + Math.max(1, o.classes || 0), 0); return Math.min(1, (g + Math.max(0, all - g) * f) / all); }
+// Ce que les écoles demandent : les chaires vides, celles des écoles en chantier comprises
+function coopNeed() {
+  const soon = type => state.projects.filter(p => ['active', 'queued'].includes(p.status) && ((PROJECTS[p.type] || {}).effect || {}).office === type).length, f = ((state.labor || {}).fill || {}).T ?? 1, L = schoolsOf('lycee');
+  const coming = q => coops().filter(k => !k.here).reduce((t, k) => t + k[q], 0);
+  return { D: Math.max(0, techMissing() + soon('techSchool') * techFull - coming('D')), T: Math.max(0, Math.ceil(L.reduce((t, o) => t + (5 - (o.guestT || 0)) * (1 - f), 0) + soon('lycee') * 2 * (1 - f) - 1e-6) - coming('T')) };
+}
+const coopSend = pay => { const N = coopNeed(), s = SCHOOL.coop.pay[pay].share; return { D: Math.ceil(N.D * s), T: Math.ceil(N.T * s) }; };
+const coopText = k => [k.D ? `${fmtP(k.D)} diplômé${k.D > 1 ? 's' : ''} (D)` : '', k.T ? `${fmtP(k.T)} technicien${k.T > 1 ? 's' : ''} (T)` : ''].filter(Boolean).join(' et ');
+const coopBlocked = (c, pay) => { const N = coopNeed(), P = SCHOOL.coop.pay[pay]; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique, donc une école.' : !(N.D + N.T) ? 'Aucune chaire n’est vide.' : state.missions.some(m => m.mandate && m.mandate.kind === 'coop') ? 'Une mission en parle déjà.' : coops().some(k => k.c === c) ? 'Ce pays a déjà des professeurs chez nous.' : relationOf(c) < P.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${P.relMin}.` : ''; };
+function coopAsk(c, pay) { return coopBlocked(c, pay) || launchMission(c, { kind: 'coop', pay }); }
+// Le retour de l'envoyé (negotiate, sim_diplomacy.js)
+function coopAnswer(c, pay) {
+  const P = SCHOOL.coop.pay[pay], n = coopSend(pay), name = MARKETS[c].name;
+  if (relationOf(c) < P.relMin) return `${name} n’enverra personne : la relation est trop froide.`;
+  if (!(n.D + n.T)) return `${name} enverrait des professeurs, mais aucune chaire n’est plus vide.`;
+  coopStart(c, pay, n, state.day + P.weeks * 7);
+  return `${name} envoie ${coopText(n)} pour ${fmt(SCHOOL.coop.years)} ans, ${pay === 'none' ? 'à ses frais' : `à ${fmt(Math.round(coopMonth({ ...n, pay })))} par mois`}.`;
+}
+function coopStart(c, pay, n, arrive) { (state.coops = state.coops || []).push({ id: state.nextId++, c, pay, D: n.D, T: n.T, day: state.day, arrive, end: arrive + Math.round(SCHOOL.coop.years * 365.25), here: false, late: 0, favDay: arrive + SCHOOL.coop.favorFirst, fav: null, next: null, claim: null, prime: false }); }
+function coopLeave(k, why, rel = 0) {
+  state.coops = coops().filter(x => x !== k); if (rel) changeRelation(k.c, rel); techHire(); updateLabor();
+  addLog(`Coopération : les professeurs ${affDe(MARKETS[k.c].name)} repartent. ${why}`); pushEvent('coop:' + k.id, 2, `Les professeurs ${affDe(MARKETS[k.c].name)} sont repartis : ${why.charAt(0).toLowerCase() + why.slice(1)}`, goTo('school', 'Écoles', 'Techniciens et diplômés'));
+}
+// La faveur qu'un pays demande quand il paie lui-même : des niveaux dans un gisement qui se vend, une douane réduite, ou notre voix contre Bahari
+function coopFavor(k) {
+  const d = openDeposits().find(d => d.sold && d.gain > 0 && depositFree(d.c) >= SCHOOL.coop.levels), L = [d ? { kind: 'levels', at: idx(d.c.x, d.c.y) } : null, coopDuty(k.c) ? null : { kind: 'duty' }, k.c !== 'bahari' ? { kind: 'voice' } : null].filter(Boolean);
+  return L.length ? L[Math.floor(makeRng(state.seed * 73 + state.day + k.id)() * L.length)] : null;
+}
+const coopDuty = c => ((state.coopDuty || {})[c] || 0) > state.day;
+const coopCut = c => coopDuty(c) ? SCHOOL.coop.dutyCut : 0; // sur nos droits de douane (customsFor)
+function coopGrant(k) {
+  const f = k.fav, C = SCHOOL.coop; if (!f) return null;
+  if (f.kind === 'levels') { const c = state.cells[f.at]; if (depositFree(c) < C.levels) return 'Il ne reste plus assez de niveaux libres.'; grantNew(MINE_OF[c.found], c, C.levels, { status: 'open', royalty: 0, country: k.c }); }
+  if (f.kind === 'duty') (state.coopDuty = state.coopDuty || {})[k.c] = state.day + Math.round(C.dutyYears * 365.25);
+  if (f.kind === 'voice') changeRelation('bahari', -6);
+  changeRelation(k.c, 3); k.fav = null; k.favDay = state.day + C.favorEvery; addLog(`Coopération : Rasi accorde à ${MARKETS[k.c].name} ce qu’il demandait.`); return null;
+}
+const coopRefuse = k => coopLeave(k, 'Leur pays demandait une faveur, et ne l’a pas eue.', SCHOOL.coop.relRefuse);
+const coopTrust = k => { k.claim = 'no'; for (const m in MINISTRY_OPEX) if (founded(m)) changeLoyalty(m, SCHOOL.coop.trust, 'les professeurs étrangers gagnent plus que nos diplômés'); };
+const coopPrime = () => laborPool('D') * WAGES.D * (SCHOOL.coop.pay.over.k - 1); // la même paie pour nos diplômés, par mois
+function coopWeek() {
+  const C = SCHOOL.coop;
+  for (const k of coops().slice()) {
+    const P = C.pay[k.pay];
+    if (!k.here) { if (state.day >= k.arrive) { k.here = true; techHire(); schoolFill(); updateLabor(); addLog(`Coopération : ${coopText(k)} arrivent ${affDe(MARKETS[k.c].name)}.`); } continue; }
+    if (relationOf(k.c) < P.relLeave) { coopLeave(k, 'La relation avec leur pays s’est gâtée.'); continue; }
+    if (P.k) { const v = coopMonth(k) / WEEKS_PER_MONTH; if (v + (state.pendingForeign || 0) > spendable()) { if (++k.late >= C.lateWeeks) { coopLeave(k, 'Leur paie n’arrivait plus.', -3); continue; } } else { k.late = 0; abroadPay(v); k.paid = (k.paid || 0) + v; } }
+    else if (makeRng(state.seed * 59 + state.day + k.id)() < C.recall / WEEKS_PER_YEAR) { coopLeave(k, 'Leur pays les paie : il les a rappelés.'); continue; }
+    if (!P.k && !k.fav && state.day >= k.favDay && k.end - state.day > C.warnDays) { k.fav = coopFavor(k); k.favDay = state.day; if (!k.fav) k.favDay += C.favorEvery; }
+    if (k.fav && state.day - k.favDay > C.answerDays) { coopRefuse(k); continue; }
+    if (k.pay === 'over' && !k.claim && state.day - k.arrive > 60) { k.claim = 'ask'; k.claimDay = state.day; }
+    if (k.claim === 'ask' && state.day - k.claimDay > C.answerDays) coopTrust(k);
+    if (k.prime) { const v = coopPrime() / WEEKS_PER_MONTH; if (v <= spendable()) state.pendingOther += v; }
+    if (state.day >= k.end) {
+      const n = k.next; state.coops = coops().filter(x => x !== k); techHire();
+      if (n && relationOf(k.c) >= C.pay[n].relMin) { const s = coopSend(n); if (s.D + s.T) { coopStart(k.c, n, s, state.day); changeRelation(k.c, C.relEnd); addLog(`Coopération : l’accord avec ${MARKETS[k.c].name} est renouvelé, ${coopText(s)}.`); const w = coops()[coops().length - 1]; w.claim = k.claim === 'yes' && n === 'over' ? 'yes' : null; w.prime = !!w.claim; continue; } }
+      changeRelation(k.c, C.relEnd); techHire(); updateLabor(); addLog(`Coopération : les professeurs ${affDe(MARKETS[k.c].name)} rentrent chez eux, leurs trois ans finis.`);
+    }
+  }
 }
 // ---------- La liste des T et des D : des noms, tenus à jour avec les actifs de chaque groupe ----------
 function schoolPerson(q, group, from) {
@@ -242,6 +314,47 @@ Object.assign(AFFAIRS, {
     cause: () => `Les études durent ${fmt(SCHOOL.abroad.years)} ans. Pendant ce temps, son poste reste vide. Si la relation se gâte, il peut ne pas revenir.`,
     after: () => [['En attendant', 'des bureaux sans chef, et des chantiers sans plans']],
     options: () => SCHOOL.abroad.countries.filter(c => !abroadBlocked(c)).sort((a, b) => relationOf(b) - relationOf(a)).slice(0, 3).map((c, i) => ({ id: 'go:' + c, x: 'a', label: `L’envoyer à ${MARKETS[c].name}`, when: `Retour dans ${fmt(SCHOOL.abroad.years)} ans`, cost: abroadStart(c), month: studyGrant('D'), on: i === 0, text: `Le voyage et la première année d’études se paient au départ, puis ${fmt(abroadYear(c))} chaque année. En tout, environ ${fmt(Math.round(abroadTotal(c)))}. Relation avec ce pays : ${fmtP(relationOf(c))} sur 100 ; elle gagne ${SCHOOL.abroad.relGo} à son départ et ${SCHOOL.abroad.relBack} à son retour.`, run: () => abroadSend(c) })),
+  },
+  schoolCoop: {
+    subject: 'school', ministry: 'school', with: 'foreign', sort: () => 'pros',
+    check() { if (!schoolFounded() || !hqBuilt('foreign')) return []; const N = coopNeed(); return N.D + N.T >= 1 && Object.keys(SCHOOL.coop.pay).some(p => SCHOOL.abroad.countries.some(c => !coopBlocked(c, p))) ? [{ prio: 55, v: N.D + N.T, d: { n: fmtP(N.D + N.T), who: coopText(N) } }] : []; },
+    title: () => 'Des professeurs venus d’ailleurs',
+    open: ['nos écoles ont des murs et des élèves, mais il manque {who}.', 'un pays ami peut nous prêter ses professeurs, le temps que les nôtres soient prêts. Il nous manque {who}.'],
+    cause: () => `L’accord dure ${fmt(SCHOOL.coop.years)} ans. Moins nous payons, plus nous dépendons du pays qui les envoie.`,
+    after: () => [['En attendant', 'des classes fermées, et des élèves qui attendent']],
+    options: () => ['normal', 'over', 'none'].map((p, i) => { const P = SCHOOL.coop.pay[p], c = SCHOOL.abroad.countries.filter(c => !coopBlocked(c, p)).sort((a, b) => relationOf(b) - relationOf(a))[0]; if (!c) return null; const n = coopSend(p), M = MISSIONS[c];
+      return { id: 'coop:' + p, x: 'c', on: i === 0, label: `${P.name}, avec ${MARKETS[c].name}`, when: `L’envoyé revient dans ${fmt(M.months[0])} à ${fmt(M.months[1])} mois`, cost: Math.round((M.cost[0] + M.cost[1]) / 200) * 100, month: coopMonth({ ...n, pay: p }), why: freeDiplomats() > 0 ? '' : 'Aucun envoyé n’est libre.', text: `${coopText(n)}. ${p === 'none' ? 'Leur pays les paie : il demandera une faveur, et peut les rappeler.' : p === 'over' ? 'Ils arrivent avec l’envoyé. Nos propres diplômés demanderont la même paie.' : 'Ils arrivent deux mois après la signature.'}`, run: () => coopAsk(c, p) }; }).filter(Boolean),
+  },
+  coopFavor: {
+    subject: 'school', ministry: 'foreign', with: 'school', sort: () => 'diplo',
+    check() { return coops().filter(k => k.fav).map(k => { const f = k.fav, c = f.kind === 'levels' ? state.cells[f.at] : null; return { key: `coopFavor:${k.id}:${k.favDay}`, prio: 72, v: 0, d: { c: MARKETS[k.c].name, what: f.kind === 'levels' ? `${fmt(SCHOOL.coop.levels)} niveaux du gisement ${dePlace(c)}, sans redevance` : f.kind === 'duty' ? `la moitié de nos droits de douane sur ses marchandises, pendant ${fmt(SCHOOL.coop.dutyYears)} ans` : 'notre voix contre Bahari devant la Commission', n: coopText(k), day: shortDate(k.favDay + SCHOOL.coop.answerDays) } }; }); },
+    title: a => `${a.d.c} demande une faveur`,
+    open: ['{c} paie les professeurs de nos écoles. Il demande en retour {what}.', 'l’envoyé {c} est venu parler d’école. Il a surtout parlé d’autre chose : {what}.'],
+    cause: a => `Nous lui devons ${a.d.n}, et pas un sou.`,
+    after: a => [[`Sans réponse le ${a.d.day}`, 'les professeurs repartent']],
+    options(a) { const k = coops().find(k => k.id === Number(a.key.split(':')[1])); if (!k || !k.fav) return []; const f = k.fav.kind; return [
+      { id: 'yes', x: 'f', on: true, label: 'Accorder', when: 'Tout de suite', cost: 0, text: f === 'levels' ? 'Une société de ce pays viendra avec son argent et ne versera rien au Trésor.' : f === 'duty' ? 'La douane rapportera moins sur ce qui vient de chez lui.' : 'Bahari préside la Commission : il le prendra mal.', run: () => coopGrant(k) },
+      { id: 'no', x: 'f', label: 'Refuser', when: 'Ils repartent', cost: 0, text: 'Nos écoles tourneront avec les professeurs qui restent.', run: () => { coopRefuse(k); return null; } }]; },
+  },
+  coopClaim: {
+    subject: 'school', ministry: 'school', with: 'finance', sort: () => 'pros',
+    check() { return coops().filter(k => k.claim === 'ask').map(k => ({ key: 'coopClaim:' + k.id, prio: 66, v: 0, d: { c: MARKETS[k.c].name } })); },
+    title: () => 'Nos diplômés veulent la même paie',
+    open: ['les professeurs venus de {c} gagnent une fois et demie ce que gagnent les nôtres. Nos diplômés l’ont appris.'],
+    cause: () => 'Un étranger mieux payé pour le même travail, cela se sait vite dans une petite capitale.',
+    after: () => [['Sans réponse', 'les ministres le prennent pour un refus']],
+    options(a) { const k = coops().find(k => k.id === Number(a.key.split(':')[1])); return k ? [
+      { id: 'prime', x: 'p', on: true, label: 'Une prime pour nos diplômés', when: 'Jusqu’à la fin de l’accord', cost: 0, month: coopPrime(), text: `${fmtP(laborPool('D'))} diplômés (D) reçoivent la moitié de leur salaire en plus.`, run: () => { k.claim = 'yes'; k.prime = true; return null; } },
+      { id: 'no', x: 'p', label: 'Refuser', when: 'Tout de suite', cost: 0, text: 'Tous les ministres vous feront moins confiance.', run: () => { coopTrust(k); return null; } }] : []; },
+  },
+  coopEnd: {
+    subject: 'school', ministry: 'school', with: 'foreign', sort: () => 'pros',
+    check() { return coops().filter(k => k.here && !k.next && !k.told && k.end - state.day < SCHOOL.coop.warnDays).map(k => ({ key: 'coopEnd:' + k.id, prio: 61, v: 0, d: { c: MARKETS[k.c].name, n: coopText(k), day: shortDate(k.end) } })); },
+    title: a => `Les professeurs ${affDe(a.d.c)} s’en vont bientôt`,
+    open: ['l’accord avec {c} finit le {day} : {n} rentreront chez eux.'],
+    cause: () => 'Au renouvellement, le pays envoie ce qui manque encore : chaque diplômé formé chez nous est un professeur de moins à demander.',
+    after: a => [[`Le ${a.d.day}`, 'ils rentrent chez eux']],
+    options(a) { const k = coops().find(k => k.id === Number(a.key.split(':')[1])); return k ? [k.pay, ...['normal', 'over', 'none'].filter(p => p !== k.pay)].map((p, i) => { const P = SCHOOL.coop.pay[p]; return { id: 'again:' + p, x: 'n', on: i === 0, label: `Renouveler : ${P.name}`, when: `Le ${shortDate(k.end)}`, cost: 0, month: coopMonth({ D: Math.ceil(k.D * P.share), T: Math.ceil(k.T * P.share), pay: p }), why: relationOf(k.c) < P.relMin ? `Relation trop froide : il faut ${P.relMin}.` : '', text: `Encore ${fmt(SCHOOL.coop.years)} ans.`, run: () => { k.next = p; return null; } }; }).concat([{ id: 'stop', x: 'n', label: 'Les laisser partir', when: `Le ${shortDate(k.end)}`, cost: 0, text: 'Nos propres diplômés prennent la suite.', run: () => { k.told = true; return null; } }]) : []; },
   },
 });
 // Partie antérieure (SAVE_VERSION 85) : la formation des N en Q s'arrête, ceux qui l'avaient commencée en sortent qualifiés

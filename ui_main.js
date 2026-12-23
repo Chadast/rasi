@@ -133,6 +133,7 @@ function setupUi() {
       render();
       return;
     }
+    if (e.target.dataset.grat) { ui.grAt = e.target.value; render(); return; } // le gisement à mettre en concession
     if (e.target.dataset.mission) {
       const k = e.target.dataset.mission, v = e.target.value;
       if (k === 'monthly') ui.mission.monthly = Math.max(1, Math.floor(Number(v) || 1));

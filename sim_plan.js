@@ -156,7 +156,7 @@ function standingObjectives(m) {
   switch (m) {
     case 'agriculture': T('food', null, 100); subst(); break;
     case 'industry': subst(); break;
-    case 'mines': subst(); { const M = prospectState().mission; if (M) T('prospect', null, state.cells.filter(c => c.reconned).length + M.cells.length - M.done); } break;
+    case 'mines': subst(); { const L = prospectState().missions, year = Math.floor(12 / (missionPace() / WEEKS_PER_MONTH)); if (L.length) T('prospect', null, state.cells.filter(c => c.reconned).length + L.reduce((t, M) => t + Math.min(M.cells.length - M.done, year * M.teams), 0)); } break;
     case 'finance': T('balance', null, 0); if (isFinite(autonomyMonths())) T('autonomy', null, OBJECTIVES.autonomy.target); break;
     case 'interior': T('coverage', null, coverageTarget()); T('precarious', null, OBJECTIVES.precarious.target); break;
     case 'transport': out.push(mkObjective('quay', null, { target: roundTarget(nominalQuay() + quayNext().gain), prio: 20, why: 'proposition du ministre' })); T('storage', null, OBJECTIVES.storage.target); break;

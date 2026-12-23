@@ -55,7 +55,7 @@ function setTradePolicy(f, field, raw) {
   return null;
 }
 // Douane d'une importation : le taux du bien (politique commerciale), réduit sur les produits couverts par un accord avec baisse réciproque
-const customsFor = (r, g) => customsGood(g) * (1 - agreementCut(r, g));
+const customsFor = (r, g) => customsGood(g) * (1 - agreementCut(r, g)) * (1 - coopCut(r)); // la faveur accordée à un pays qui nous prête ses professeurs
 // Commerce terrestre (conception V4 du 6 décembre) : l'avant-poste nord est administratif ; Agba, Aarin et Miji s'ouvrent chacun par un poste juxtaposé
 // (state.posts[pays] : dépôt de transit, niveau, débit de la semaine), qui exige un accord de commerce (state.tradeAccords[pays]). Irin garde ses règles : l'avant-poste et l'accord de transit.
 const postOf = r => (state.posts || {})[r] || null;

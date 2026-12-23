@@ -126,7 +126,7 @@ function onAction(btn, ev) {
     case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); const d = document.getElementById('capDialog'); if (d && d.open) openCapDialog(btn.dataset.kind === 'opex' ? 'entOpex' : 'entCapex'); break; }
     // Finances : mois ou années, cartes des plafonds, fenêtre d'un plafond, rallonge, pause d'un ministère
     case 'fin-per': ui.finPer = btn.dataset.k; break;
-    case 'eco-set': if (['pxR', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
+    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
     case 'hold-act': holdAction(btn); break; // participations de l'État (ui_participations.js)
     case 'cap-page': ui.capPage = Math.max(0, Number(btn.dataset.page) || 0); break;
     case 'cap-open': openCapDialog(btn.dataset.k); return;
@@ -142,6 +142,9 @@ function onAction(btn, ev) {
     case 'dossier-accept': { const err = parapheurDecide('dossier', id, 'accept'); if (err) toast(err); break; }
     case 'dossier-postpone': parapheurDecide('dossier', id, 'postpone'); break;
     case 'region-map': { const err = startRegion(btn.dataset.r); toast(err || 'Mission en route'); break; }
+    case 'region-recall': { const err = recallTeam(btn.dataset.r); toast(err || 'Équipe rappelée'); break; }
+    case 'grant-propose': { const err = grantPropose(state.cells[Number(btn.dataset.c)], Number((document.getElementById('grN') || {}).value)); toast(err || 'Niveaux mis en concession'); break; }
+    case 'grant-withdraw': { const err = grantWithdraw(Number(btn.dataset.id)); toast(err || 'Offre retirée'); break; }
     case 'crew-hire': { const err = crewHire(btn.dataset.id); toast(err || 'Équipe embauchée'); break; }
     case 'dossier-refuse': parapheurDecide('dossier', id, 'refuse'); break;
     case 'camp-keep': decideCamp(projectById(id), true); break;
@@ -213,6 +216,7 @@ function onAction(btn, ev) {
     case 'house-bar': { const err = houseBar(btn.dataset.c, btn.dataset.side, btn.dataset.good); toast(err || 'C’est noté'); if (!err) recordChoice('Commerce', `${houseName(btn.dataset.c)}, ${GOODS[btn.dataset.good].name.toLowerCase()} : ${(btn.dataset.side === 'in' ? houseOf(btn.dataset.c).noIn : houseOf(btn.dataset.c).noOut)[btn.dataset.good] ? 'fermé' : 'rouvert'}`); render(); break; }
     case 'canal-ask': { const K = canalForm, P = K.good && buyerSearchPlan(K.good), err = canalAsk(K.c, K.kind === 'credit' ? { kind: 'credit', amount: K.amount } : K.kind === 'agreement' ? { kind: 'agreement' } : { kind: 'sell', good: K.good, monthly: Math.max(1, Math.round((P && P.monthly) || 1)), price: Math.round(houseOutPrice(K.c, K.good) * 1.1) });
       toast(err || 'La question est partie'); if (!err) recordChoice('Relations extérieures', `canal discret vers ${MARKETS[K.c].name}`); render(); break; }
+    case 'coop-ask': { const err = coopAsk(btn.dataset.c, btn.dataset.p); toast(err || 'L’envoyé part cette semaine'); if (!err) recordChoice('Instruction publique', `demander des professeurs à ${MARKETS[btn.dataset.c].name}`, SCHOOL.coop.pay[btn.dataset.p].name.toLowerCase()); break; }
     case 'abroad-send': { const err = abroadSend(btn.dataset.c); toast(err || 'Il part cette semaine'); if (!err) recordChoice('Instruction publique', `un technicien part étudier à ${MARKETS[btn.dataset.c].name}`); render(); break; }
     case 'camp-empty': { const o = refugeeCamps().find(o => o.x === Number(btn.dataset.x) && o.y === Number(btn.dataset.y)), err = o ? campEmpty(o, btn.dataset.way) : 'Ce camp n’existe plus.'; toast(err || 'Les familles sont en route'); if (!err) recordChoice('Intérieur', `camp de réfugiés vidé vers ${btn.dataset.way === 'terres' ? 'des terres' : 'les districts'}`); render(); break; }
     case 'para-choose': case 'para-order': case 'para-later': case 'para-file': case 'para-counter': case 'para-reread': paraAction(btn); break;

@@ -28,6 +28,7 @@ function filieresWeek() {
   if (M.y !== y) { M.last = { y: M.y, from: M.from, q: M.cur }; M.y = y; M.from = yearStartDay(y); M.cur = {}; for (const p of state.projects) if (p.status !== 'done') p.y0 = p.spent || 0; crewsYear(); }
   // Une demande de concession restée un an sans réponse : l'investisseur s'en va
   for (const d of state.dossiers.filter(d => d.type === 'concession' && state.day - d.day > 365)) { state.dossiers = state.dossiers.filter(x => x !== d); addLog(`${d.title} : sans réponse depuis un an, l’investisseur renonce.`); }
+  grantsWeek(); // les concessions des mines (sim_prospection.js)
   const w = (state.goodsHist || [])[0]; if (w) for (const g in w) { const q = (w[g].prod || 0) + (w[g].indep || 0); if (q > 1e-9) M.cur[g] = (M.cur[g] || 0) + q; }
 }
 // Un bien d'une année sur l'autre. Une année commencée en cours de route n'est pas comparée. ahead : la demande prévue face à la production d'aujourd'hui.
@@ -101,6 +102,18 @@ function coastIndex() {
 }
 const settledPlaces = () => state.cells.filter(c => isLandCell(c) && c.pop >= 50);
 
+// Partie antérieure (SAVE_VERSION 94) : les gisements en tonnes, les concessions par niveaux, plusieurs missions
+function migrateGisements() {
+  const P = prospectState(), M = P.mission; delete P.mission; if (M) P.missions = [{ R: M.R, teams: 1, day: M.day, cells: M.cells, done: M.done, acc: 0, spent: M.spent, studies: M.studies || [], picked: !!M.picked, why: null }];
+  for (const f of state.facilities) {
+    if (!MINE_ORE[f.type]) continue; const c = cellOf(f), x = f.firm && ((state.firms || []).find(x => x.id === f.firm) || (state.ateliers || []).find(a => a.firmId === f.firm));
+    c.mined = (c.mined || 0) + (f.totalOutput || 0) * GOODS[FACILITIES[f.type].output].tons;
+    for (const q in f.wanted) if (FACILITIES[f.type].max[q] !== undefined) f.wanted[q] = Math.min(f.wanted[q], maxOf(f, q));
+    if (x && !f.ruin) { grantOpen(f, x, null); const g = grantById(f.grant); g.n = Math.max(f.level || 1, Math.min(10, (f.level || 1) + depositFree(c))); g.royalty = fxA('royalty'); } // ses conditions d'avant restent
+  }
+  for (const p of state.projects) if (p.private && ['active', 'queued', 'planned'].includes(p.status) && MINE_ORE[((PROJECTS[p.type] || {}).effect || {}).facility]) p.grant = grantNew(PROJECTS[p.type].effect.facility, cellAt(p.x, p.y), 5).id;
+  updateLabor();
+}
 // Partie antérieure (SAVE_VERSION 93)
 function migrateFilieres() {
   for (const p of state.projects) if (p.status !== 'done' && (p.startDay || 0) < yearStartDay(gameDate().getUTCFullYear())) p.y0 = p.spent || 0;
@@ -108,7 +121,7 @@ function migrateFilieres() {
   // La prospection : plus d'équipes permanentes ni de campagnes à la case ; une région après l'autre
   const P = prospectState();
   for (const s of P.studies || []) finishStudy(s, true);
-  P.studies = []; P.campaigns = []; P.teams = 0; delete P.activeTeams; delete P.idleTeams; P.mission = null;
+  P.studies = []; P.campaigns = []; P.teams = 0; delete P.activeTeams; delete P.idleTeams; delete P.mission;
   for (const c of state.cells) if (c.reconned) easyDeposit(c);
   if (state.day > 30) addLog('Le Service des mines cartographie désormais le pays région par région. Les ministères embauchent une équipe par page, au rythme du budget.');
 }

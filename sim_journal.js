@@ -65,6 +65,7 @@ function describeAction(b) {
     case 'dossier-postpone': return d && [bureauName(d.ministry), `dossier reporté : ${d.title}`];
     case 'dossier-refuse': return d && [bureauName(d.ministry), `dossier ${d.refuseLabel ? d.refuseLabel.toLowerCase() : 'refusé'} : ${d.title}`];
     case 'region-map': return ['Mines', `cartographier ${theRegion(b.dataset.r)}`];
+    case 'region-recall': return ['Mines', `rappeler une équipe : ${theRegion(b.dataset.r)}`];
     case 'crew-hire': return [bureauName(b.dataset.id), 'embaucher une équipe'];
     case 'camp-keep': return p && ['Travaux publics', `garder le camp : ${p.name}`];
     case 'camp-remove': return p && ['Travaux publics', `démonter le camp : ${p.name}`];

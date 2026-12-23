@@ -271,7 +271,7 @@ function growthCompareText(t, f, gr) {
   const up = gr.kind === 'level'
     ? { cost: lv, what: 'le niveau', text: `monter ${facilityName(f)} au niveau ${fmt(lvl + 1)} coûte ${fmt(lv)} (${fmt(wk(lvS))} sem.${ha > 1e-9 ? `, ${fmt(ha)} ha de plus` : ''})` }
     : { cost: ext + lv, what: 'l’extension et son premier niveau', text: `le bâtiment de ${facilityName(f)} est plein : une extension (${fmt(BUILDING.extensionPlaces)} niveaux de plus) coûte ${fmt(ext)} (${fmt(wk(tpl.extensionSpec))} sem.), puis ${fmt(lv)} par niveau` };
-  const perUp = up.cost / (base * EXPAND.perLevel), perNew = nw / base;
+  const perUp = up.cost / (base * levelShare(t)), perNew = nw / base;
   return `Pour grandir : ${up.text} ; un site neuf ailleurs coûte ${fmt(nw)} (${fmt(wk(tpl))} sem.${haNew > 1e-9 ? `, ${fmt(haNew)} ha` : ''}, une case de plus, et il se bâtit en parallèle). `
     + `Chacun prend une place de chantier des Travaux publics. Par poste gagné, ${perUp <= perNew ? up.what : 'le site neuf'} revient le moins cher (${fmt(Math.min(perUp, perNew))} contre ${fmt(Math.max(perUp, perNew))}).`;
 }

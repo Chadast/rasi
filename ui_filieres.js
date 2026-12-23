@@ -35,7 +35,7 @@ const branchGoods = types => [...new Set(types.map(t => FACILITIES[t].output))];
 function branchPageHtml(k) {
   const d = directionOf(k), X = branchFigures(d.sites), S = branchSites(d.sites).concat(state.facilities.filter(f => d.sites.includes(f.type) && f.ruin)), low = d.sites.length > 3 && S.length < 7; // beaucoup de métiers, peu de sites : la recherche passe sous les sites, la page tient à l'écran
   return finTile([['Ventes par mois', eN(X.sales)], ['Produit par ouvrier', X.perMan === null ? '—' : eN(X.perMan)], ['Marge', X.margin === null ? '—' : fPc(X.margin), X.margin < 0 ? 'neg' : ''], ['Ouvriers', fmtP(X.workers)], ['Sites arrêtés', X.n ? `${fmt(X.stopped)} sur ${fmt(X.n)}` : '—', X.stopped ? 'neg' : '']])
-    + `<div class="fin2 wide-left"><div><h3>${d.name}</h3>${sitesTableHtml(S)}${low ? branchTech(d.sites) : ''}</div><div>${needsHtml(branchGoods(d.sites))}${buildHtml(d.sites)}${low ? '' : branchTech(d.sites)}</div></div>`;
+    + `<div class="fin2 wide-left"><div><h3>${d.name}</h3>${sitesTableHtml(S)}${d.sites.includes('ironMine') ? grantsHtml() : ''}${low ? branchTech(d.sites) : ''}</div><div>${needsHtml(branchGoods(d.sites))}${buildHtml(d.sites)}${low ? '' : branchTech(d.sites)}</div></div>`;
 }
 
 // ---------- Le résumé d'un ministère de production ----------

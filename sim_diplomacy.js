@@ -122,7 +122,7 @@ function makeOffers(country) {
   }
   return made;
 }
-const mandateText = m => m && m.kind === 'study' ? 'étude de marché' : m && m.kind === 'transit' ? 'accord de transit vers Irin' : m && m.kind === 'agreement' ? 'négocier un accord commercial' : m && m.kind === 'credit' ? `obtenir un crédit de ${fmt(m.amount)}` : !m || m.kind === 'explore' ? 'prospection libre'
+const mandateText = m => m && m.kind === 'coop' ? 'des professeurs pour nos écoles' : m && m.kind === 'study' ? 'étude de marché' : m && m.kind === 'transit' ? 'accord de transit vers Irin' : m && m.kind === 'agreement' ? 'négocier un accord commercial' : m && m.kind === 'credit' ? `obtenir un crédit de ${fmt(m.amount)}` : !m || m.kind === 'explore' ? 'prospection libre'
   : m.kind === 'sell' ? `vendre ${cargo(m.good, m.monthly)} par mois à ${fmt(m.price)} l’unité`
   : `acheter ${m.monthly ? `${cargo(m.good, m.monthly)} par mois de ` : ''}${GOODS[m.good].name.toLowerCase()} à ${fmt(m.price * 100)} % du prix mondial`;
 // Mission avec mandat : le pays répond à notre proposition. Il accepte, fait une contre-offre (volume, prix),
@@ -137,7 +137,8 @@ function negotiate(country, M) {
   if (M.kind === 'study') {
     const f = marketStudy(country);
     report = `dossier de marché : ${fmt(f.buys.length)} bien${f.buys.length > 1 ? 's' : ''} achetés, part de Rasi ${fmt(f.share * 100)} % (base ${fmt(f.base * 100)} %). À consulter aux Relations extérieures.`;
-  } else if (M.kind === 'transit') {
+  } else if (M.kind === 'coop') report = coopAnswer(country, M.pay);
+  else if (M.kind === 'transit') {
     if (!TRANSIT.via.includes(country)) report = `${name} n’est pas un pays de passage vers Irin.`;
     else {
       const L = partnerLimits({ kind: 'transit', country });

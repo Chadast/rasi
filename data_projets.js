@@ -2,7 +2,7 @@
 // Rasi – données des projets : concessions, catégories, gabarits de chantiers (PROJECTS), résidence, bourgs.
 
 // Concessions : un investisseur privé qui veut exploiter une palmeraie, une pêcherie ou une forêt en fait la demande au ministère de tutelle
-const CONCESSION = { types: ['palm', 'fishery', 'logging'], refusedWaitWeeks: 13 }; // après un refus, il attend un trimestre
+const CONCESSION = { types: ['palm', 'fishery', 'logging', 'quarry', 'clayPit', 'ironMine', 'coalMine'], refusedWaitWeeks: 13 }; // après un refus, il attend un trimestre
 
 // ---------- Gabarits de projets ----------
 // ministry : ministère porteur (coûts et suivi dans son CAPEX) ; les Travaux publics sont maître d'œuvre de tout

@@ -94,7 +94,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_private.js` | 354 | secteur privé : investisseurs, chantiers privés, sociétés, faillites et friches. |
 | `sim_reserve.js` | 150 | réserve stratégique nationale (lot R8) : stock à part, achats au marché, déblocage en cas de rupture ou de famine, pertes de stockage. |
 | `sim_research.js` | 397 | recherche : améliorations, programmes, équipes, rythmes, essais, adoption par les sites. |
-| `sim_prospection.js` | 136 | prospection par région : mission, reconnaissance, études automatiques, gisements classés. |
+| `sim_prospection.js` | 233 | prospection par région (missions, équipes, études), gisements (réserve, niveaux) et concessions des mines. |
 | `sim_space.js` | 138 | espace : surface utile, emprise des bâtiments, forêt, côte et poisson, palmeraies, places des indépendants. |
 | `sim_alerts.js` | 215 | alertes du Gouverneur : événements, alertes de la semaine et conditions (marché, logement, stocks). |
 | `sim_journal.js` | 177 | journal des choix : audit et équilibrage, relevés, bilans annuels, export CSV. |

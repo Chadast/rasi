@@ -68,8 +68,9 @@ const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].eff
 // Lot BV4-6 : les recherches de main-d'œuvre divisent les postes N du site par leur facteur (laborFactor, au rendement de la pratique) ;
 // la production par ouvrier est multipliée d'autant (techEffects). Lot V4I-1 : un demi-poste s'arrondit vers le haut (55 ÷ 2 = 28), pour que la production
 // du site ne passe jamais sous son niveau d'avant pendant l'adaptation.
+const levelShare = t => MINE_ORE[t] ? EXPAND.mineLevel : EXPAND.perLevel; // ce qu'un niveau de plus ajoute aux postes de départ
 const rawPosts = (f, q, lvl = f.level || 1) => {
-  const n = Math.round(FACILITIES[f.type].max[q] * (1 + EXPAND.perLevel * (lvl - 1)));
+  const n = Math.round(FACILITIES[f.type].max[q] * (1 + levelShare(f.type) * (lvl - 1)));
   return q === 'N' && n > 0 ? Math.max(1, Math.ceil(n / laborFactor(f) - 1e-6)) : n;
 };
 // Un site sans emprise (forêt, palmeraie) est borné par la terre de sa case : la palmeraie par ses cueilleurs possibles, la forêt
@@ -99,7 +100,7 @@ function landLevelBlock(f, lvl = f.level || 1) {
 }
 // Niveau maximal d'un type de site (EXPAND.maxLevelByType) ; un site sur gisement ne dépasse pas non plus ce que la taille du gisement permet
 const typeMaxLevel = t => EXPAND.maxLevelByType[t] ?? EXPAND.maxLevel;
-const depositMaxLevel = f => { const tpl = PROJECTS[facilityTemplate(f.type)], c = cellOf(f); const size = ['limestone', 'iron', 'clay', 'coal'].includes(tpl.site) && (c.foundSize || c.depositSize); return size ? DEPOSIT_SIZES[size].maxLevel : Infinity; };
+const depositMaxLevel = f => MINE_ORE[f.type] ? (f.level || 1) + depositRoom(f) : Infinity; // les niveaux encore libres du gisement, ou de sa concession (sim_prospection.js)
 // Taille du bâtiment (design v3) : prévu pour 10 niveaux (typeMaxLevel), 5 places de plus par extension bâtie (f.ext)
 const buildingSize = f => typeMaxLevel(f.type) + BUILDING.extensionPlaces * (f.ext || 0);
 const siteMaxLevel = f => Math.min(buildingSize(f), depositMaxLevel(f));
@@ -150,7 +151,7 @@ function placeStone(p) {
 // Ce qui vient ensuite pour un site : un niveau (prix fixe), une extension quand le bâtiment est plein, ou rien (et pourquoi)
 function nextGrowth(f) {
   const lvl = f.level || 1, tpl = PROJECTS[facilityTemplate(f.type)], size = buildingSize(f);
-  if (lvl >= depositMaxLevel(f)) return { why: `Le gisement est ${DEPOSIT_SIZES[cellOf(f).foundSize || cellOf(f).depositSize].name} : ce site ne peut pas dépasser le niveau ${fmt(depositMaxLevel(f))}.` };
+  if (lvl >= depositMaxLevel(f)) return { why: depositFull(f) };
   { const why = landLevelBlock(f, lvl); if (why) return { why }; }
   { const extra = siteHa(f.type, lvl + 1) - siteHa(f.type, lvl); if (extra > freeHa(cellOf(f)) + 1e-9) return { why: `Pas assez de terre libre pour agrandir : ${fmt(freeHa(cellOf(f)))} ha libres, il en faut ${fmt(extra)}.` }; }
   if (lvl >= size) return { kind: 'extension', base: tpl.extensionSpec, spec: stoneSpec(tpl.extensionSpec, stoneOfFacility(f)), name: `Extension : ${facilityName(f)} (niveaux ${fmt(size + 1)} à ${fmt(size + BUILDING.extensionPlaces)})` };
@@ -254,6 +255,7 @@ function openFacility(p, type) {
   if (p.firmId) {
     const firm = firmById(p.firmId);
     f.firm = firm.firmId || firm.id;
+    if (MINE_ORE[type]) grantOpen(f, firm, p.grant);
     if (firm.profile) { (firm.plants = firm.plants || []).push(f.id); addLog(`${firm.name} ouvre ${FACILITIES[type].name.toLowerCase()} en ${cellName(f)}, intégrée à sa chaîne.`); return; } // une usine d'un conglomérat (12 décembre 2026)
     firm.facilityId = f.id;
     // Mise en service : les échéances du prêt et le décompte des mois de pertes commencent. Un ranch attend son cheptel : sa période de grâce
@@ -630,6 +632,8 @@ function produce() {
         out = Math.min(out * (held ? fxM('loggingOutput') : 1), open * SPACE.forestTPerHa * tk.forestT / GOODS.rawWood.tons / (held ? fxM('forestDepletion') : 1));
         if (open < 0.01 && forestHa(cf) >= 0.01) f.blockers.push('forêt en réserve : plus rien à couper hors de la réserve');
       }
+      // Le gisement : on n'en tire pas plus que ce qu'il reste
+      if (MINE_ORE[f.type]) { const left = depositLeft(cf) / GOODS[og].tons; if (out > left) { out = left; potential = Math.min(potential, left); } if (left <= 1e-6) f.blockers.push('gisement épuisé'); }
       if (out > room + 1e-9) { full(); out = room; }
       // Lot R10 : deux semaines sans produire une tonne faute de place : chômage technique (le stock du site plein ne se vide pas)
       if (potential > 1e-9 && out <= 1e-9 && room < 1e-9) {
@@ -638,6 +642,7 @@ function produce() {
       } else f.fullWeeks = 0;
       // La ressource : les hectares coupés disparaissent (sans sylviculture), le poisson pris sort du stock
       if (f.type === 'logging' && !hasRegrowth(f)) { cf.forestHa0 = forestHa0(cf); cf.forestHa = forestHa(cf) - out * GOODS.rawWood.tons / (SPACE.forestTPerHa * tk.forestT) * (forestRuleHeld(cf) ? fxM('forestDepletion') : 1); if (cf.forestHa <= 0.01) { cf.forestHa = 0; cf.forest = false; afterMapChange(); addLog(`La forêt de ${cellName(cf)} est entièrement coupée : la case est défrichée.`); } }
+      if (MINE_ORE[f.type] && out > 0) { const was = depositLeft(cf); cf.mined = (cf.mined || 0) + out * GOODS[og].tons; if (was > 0 && depositLeft(cf) <= 1e-6) { addLog(`Le gisement ${dePlace(cf)} est épuisé.`); pushEvent('spent:' + idx(cf.x, cf.y), 2, `Le gisement ${dePlace(cf)} est épuisé : ses mines n’ont plus rien à tirer.`, goTo('mines', 'Mines et carrières')); } }
       if (f.type === 'fishery') { const F = fishOf(cf); F.stock = Math.max(0, F.stock - out * GOODS.fish.tons); F.wk = (F.wk || 0) + out * GOODS.fish.tons; }
     }
     d.stock[og] = (d.stock[og] || 0) + out;

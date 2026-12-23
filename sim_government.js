@@ -813,7 +813,7 @@ function decideDossier(id, choice) {
   if (d.type === 'concession' && choice !== 'postpone') {
     state.dossiers = state.dossiers.filter(x => x !== d);
     if (choice === 'accept') {
-      const err = startPrivateSite(d.data.type, cellAt(d.data.x, d.data.y));
+      const at = cellAt(d.data.x, d.data.y), G = MINE_ORE[d.data.type] ? grantNew(d.data.type, at, Math.max(1, Math.min(d.data.n || 1, depositFree(at)))) : null, err = startPrivateSite(d.data.type, at, G); if (err && G) grantBack(G.id);
       if (err) { addLog(`Concession accordée, mais l’investisseur renonce : ${err}`); return `L’investisseur renonce : ${err}`; }
       addLog(`Concession accordée : ${d.title.replace(/^Demande de concession : /, '')}.`);
     } else {

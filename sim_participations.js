@@ -25,7 +25,7 @@ function groupRefresh(t) {
   e.goods = [...new Set([...S.flatMap(siteGoods), ...Object.keys(e.unsold).filter(g => e.unsold[g] > 0.01)])];
 }
 // Ce que vaut un site bâti : le prix de son chantier et de ses niveaux
-const siteWorth = f => { const k = facilityTemplate(f.type); return (k ? specCost(PROJECTS[k]) : 0) * (1 + ((f.level || 1) - 1) * EXPAND.perLevel); };
+const siteWorth = f => { const k = facilityTemplate(f.type); return (k ? specCost(PROJECTS[k]) : 0) * (1 + ((f.level || 1) - 1) * levelShare(f.type)); };
 // Un site qui fournit un site de la même société est compté au prix du marché, des deux côtés (innerIn) : on juge chacun pour ce qu'il vaut, la société paie toujours le coûtant.
 // Ce qu'un site gagne ou perd par mois : sa production au prix qu'il obtient (transport déduit ; au prix du marché tant qu'il a peu vendu), moins ses charges, sur ses 13 dernières semaines
 function siteResult(f) {

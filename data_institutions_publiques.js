@@ -211,8 +211,7 @@ const NATIONAL_TRANSPORT = {
 // Prospection en campagnes (patch 2, lot 3) : l'Économie a une équipe permanente, réglée en nombre d'équipes
 const SURVEY = {
   team: { T: 1, N: 4 },      // une équipe : 1 technicien et 4 ouvriers
-  missionTeams: 2,           // une mission de région (23 décembre 2026) : deux équipes louées, qui ne prennent aucun poste au pays
-  missionStart: 2000,        // son départ : le voyage des géologues et leurs instruments
+  casePrice: 2500,           // une case cartographiée, tout compris (auteur, 23 décembre 2026) ; autant de missions que le pays a d'équipes libres
   missionWeeksPerCell: 4.35, // un mois par case (réglage de l'auteur, 23 décembre 2026) ; les programmes de prospection des agences gardent reconWeeksPerCell
   missionStudies: 3,         // elle étudie au plus trois indices moyens ou forts
   easy: ['limestone', 'clay'], // le calcaire et l'argile se voient dès que la mission passe
@@ -232,7 +231,12 @@ const CREW = {
   lateWeeks: 8,     // sans aucune équipe, une note de prospective s'écrit huit semaines plus tard ; toutes les pages tenues, aussitôt
 };
 // Taille d'un gisement : niveau maximal du site qui l'exploite
-const DEPOSIT_SIZES = { small: { name: 'petit', maxLevel: 2 }, medium: { name: 'moyen', maxLevel: 3 }, large: { name: 'grand', maxLevel: 5 } };
+// (23 décembre 2026, ordres de grandeur de la refonte) : une réserve en tonnes qui s'épuise, et un nombre de niveaux ouverts en même temps, tous exploitants réunis
+const DEPOSIT_SIZES = { small: { name: 'petit', levels: 20, tons: 0.5e6 }, medium: { name: 'moyen', levels: 60, tons: 5e6 }, large: { name: 'grand', levels: 200, tons: 20e6 } };
+const MINE_ORE = { quarry: 'limestone', clayPit: 'clay', ironMine: 'iron', coalMine: 'coal' }; // la mine, et ce qu'elle creuse
+const DEPOSIT_RICH = { iron: 1, sulfur: 1, coal: 2, limestone: 10, clay: 10 }; // la réserve, selon ce qu'on y trouve
+// Une concession porte sur un nombre de niveaux d'un gisement
+const GRANT = { years: 20, royalty: 0.1, ask: [5, 40], offerDays: 365, startDays: 900, warnDays: 180, more: 365 }; // niveaux demandés ; offre sans preneur ; délai pour ouvrir ; avis avant la fin ; une année de plus faute de réponse
 // Terrains où chaque gisement est géologiquement possible (les fausses pistes aussi)
 const DEPOSIT_TERRAINS = { limestone: ['ridge'], clay: ['plain', 'river', 'lagoon'], iron: ['mountain', 'pass'], coal: ['plateau'], sulfur: ['mountain', 'pass'] };
 
@@ -292,6 +296,10 @@ const SCHOOL = {
   wanted: 20,                            // départs voulus par an vers l'établissement spécialisé
   // fee : études par mois, payées d'avance une année à la fois ; trip : le voyage, pour un sens ; relGo, relBack : la relation gagnée au départ, puis au retour d'un diplômé (auteur, 23 décembre 2026)
   abroad: { countries: ['bahari', 'irin', 'miji'], fee: { bahari: 300, irin: 200, miji: 120 }, trip: { bahari: 400, irin: 300, miji: 100 }, relGo: 2, relBack: 3, years: 4, perYear: 3, relMin: 40, cold: 35, stay: 0.05, stayCold: 0.5 }, // un T part et revient D ; il peut rester ; trois départs par an au plus (auteur, 23 décembre 2026)
+  // La coopération (auteur, 23 décembre 2026) : un pays envoie ses professeurs pour trois ans. pay : × le salaire ; relMin pour signer, relLeave en dessous de quoi
+  // ils repartent ; share : part de ce qu'on demande ; weeks : attente après la signature. Les autres valeurs sont de départ, à caler en jouant
+  coop: { years: 3, warnDays: 180, lateWeeks: 8, answerDays: 60, favorFirst: 180, favorEvery: 365, dutyYears: 3, dutyCut: 0.5, levels: 10, trust: -8, relEnd: 2, relRefuse: -5, recall: 0.1,
+    pay: { none: { name: 'Rasi ne paie rien', k: 0, relMin: 60, relLeave: 45, share: 0.5, weeks: 16 }, normal: { name: 'Le salaire normal', k: 1, relMin: 40, relLeave: 30, share: 1, weeks: 8 }, over: { name: 'Une fois et demie le salaire', k: 1.5, relMin: 30, relLeave: 20, share: 1, weeks: 0 } } },
   grant: 0.6,                            // bourse pendant les études : 60 % du salaire du palier visé (auteur, 23 décembre 2026) : Q au lycée, T à l'établissement spécialisé, D à l'étranger
   crimeCut: 0.2,                         // crimes en moins si tous les enfants sont à l'école
   askKids: 80, askFrom: 1862,            // la première demande d'école
@@ -517,8 +525,8 @@ const FOUNDING_CHOICES = {
     // Prospection : primes et permis de recherche arrivent avec les prospecteurs privés (les équipes de l'État seules en attendant)
     sousSol: { name: 'Propriété du sous-sol', default: 'mixte', options: {
       etat:        { name: 'Domaine de l’État', text: 'Toutes les mines et carrières sont publiques : aucune société privée n’en ouvre.', privateMining: 'none' },
-      mixte:       { name: 'Mixte', text: 'Les carrières de calcaire et d’argile sont ouvertes aux sociétés privées ; le fer est réservé à l’État.' },
-      concessions: { name: 'Concessions', text: 'Toutes les mines s’ouvrent aux sociétés privées, fer compris, contre une redevance de 10 % de leurs ventes au Trésor.', privateMining: 'all', royalty: 0.1 },
+      mixte:       { name: 'Mixte', text: 'Le calcaire, l’argile et le charbon peuvent être concédés à des sociétés privées, contre 10 % de leurs ventes ; le fer est réservé à l’État.' },
+      concessions: { name: 'Concessions', text: 'Toutes les mines peuvent être concédées, fer compris, contre 10 % de leurs ventes au Trésor. Une concession porte sur un nombre de niveaux.', privateMining: 'all', royalty: 0.1 },
     } },
   },
 };

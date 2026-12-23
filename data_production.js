@@ -165,6 +165,7 @@ const EXPAND = { maxLevel: 10,
   maxLevelByType: { farm: 10, logging: 10, palm: 10, fishery: 10, charcoal: 10, sawpit: 10, quarry: 10, clayPit: 10, ironMine: 10, coalMine: 10,
     bloomery: 10, toolworks: 10, cartwright: 10, brickworks: 10, soapworks: 10, ranch: 10, slaughterhouse: 10, dairyWorks: 10, oilMill: 10 },
   forestMinYears: 1,
+  mineLevel: 1,               // une mine ou une carrière : dix ouvriers par niveau (auteur, 23 décembre 2026)
   perLevel: 0.5 };            // un niveau : +50 % des postes de départ ; son coût est fixe (BUILDING), maxLevelByType = la taille du bâtiment
 // Agrandissement des entrepôts : chaque niveau ajoute la capacité de départ (300 t → 600 t → 900 t)
 const WAREHOUSE_EXPAND = { growFill: 0.8, growWeeks: 8, // un entrepôt à propriétaire plein à 80 % pendant 8 semaines de suite : son propriétaire en agrandit un niveau, à ses frais
@@ -277,13 +278,13 @@ const FACILITIES = {
              crew: { N: 1 }, crewOutputMonth: 1, max: { N: 12 }, start: { N: 4 } },
   // Mine de fer sur un gisement confirmé par étude détaillée : environ 3 t de minerai par ouvrier et par mois
   // Mine de charbon (22 décembre 2026) : une couche près de la surface, au pic et au panier, environ 6 t par ouvrier et par mois
-  coalMine: { name: 'Mine de charbon', short: 'N', color: '#222222', output: 'coal', perWorkerMonth: 6, max: { N: 12 }, start: { N: 6 } },
-  ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 12 }, start: { N: 6 } },
+  coalMine: { name: 'Mine de charbon', short: 'N', color: '#222222', output: 'coal', perWorkerMonth: 6, max: { N: 10 }, start: { N: 5 } },
+  ironMine: { name: 'Mine de fer', short: 'M', color: '#7a2e1f', output: 'ironOre', perWorkerMonth: 3, max: { N: 10 }, start: { N: 5 } },
   // Bas fourneau : 2 Q + 4 N, 2,5 t de minerai et 6 t de charbon de bois pour 1 t de fer en barre, environ 1,5 t par mois
   bloomery: { name: 'Bas fourneau', short: 'F', color: '#9a3b1b', output: 'iron', inputs: { ironOre: 2.5, charcoal: 6 },
              crew: { N: 6 }, crewOutputMonth: 1.5, max: { N: 12 }, start: { N: 6 } },
   // Carrière d'argile : environ 10 t par ouvrier et par mois
-  clayPit: { name: 'Carrière d’argile', short: 'A', color: '#b5651d', output: 'clay', perWorkerMonth: 10, max: { N: 8 }, start: { N: 4 } },
+  clayPit: { name: 'Carrière d’argile', short: 'A', color: '#b5651d', output: 'clay', perWorkerMonth: 10, max: { N: 10 }, start: { N: 5 } },
   // Briqueterie : 1 Q + 4 N, 20 000 briques par mois pour environ 40 t d'argile et 15 t de bois brut (combustible)
   brickworks: { name: 'Briqueterie', short: 'Q', color: '#a0442a', output: 'bricks', inputs: { clay: 2, rawWood: 0.75 },
              crew: { N: 5 }, crewOutputMonth: 20, max: { N: 10 }, start: { N: 5 } },
