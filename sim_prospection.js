@@ -21,6 +21,8 @@ const prospectState = () => state.prospect = state.prospect || { teams: 0, campa
 const teamWageMonth = () => Object.entries(SURVEY.team).reduce((t, [q, n]) => t + n * WAGES[q], 0);
 const teamWeekCost = () => teamWageMonth() * fxM('teamCost') / WEEKS_PER_MONTH;
 const reconWeeks = () => SURVEY.reconWeeksPerCell / fxM('reconSpeed');
+const missionPace = () => SURVEY.missionWeeksPerCell / fxM('reconSpeed'); // semaines par case, pour toute la mission
+const spanText = w => { const m = Math.max(1, Math.round(w / WEEKS_PER_MONTH)), y = Math.floor(m / 12), r = m % 12; return m < 24 ? `${fmt(m)} mois` : `${fmt(y)} ans${r ? ` et ${fmt(r)} mois` : ''}`; };
 const reconFee = () => SURVEY.reconCostPerCell * fxM('reconCost');
 const hintRank = { weak: 1, medium: 2, strong: 3 };
 const HINT_NAMES = { weak: 'faible', medium: 'moyen', strong: 'fort' };
@@ -74,9 +76,14 @@ const regionMapped = R => regionCells(R).every(c => c.reconned);
 const regionMay = R => { const T = new Set(regionCells(R).map(c => c.terrain)); return Object.keys(DEPOSIT_TERRAINS).filter(d => DEPOSIT_TERRAINS[d].some(t => T.has(t))); };
 // Le prix et la durée d'une mission : ses géologues, chaque case parcourue, puis au plus trois études
 function regionPlan(R) {
-  const cells = regionCells(R).filter(c => !c.reconned), hard = regionMay(R).some(d => !SURVEY.easy.includes(d)), weeks = Math.ceil(cells.length * reconWeeks() / SURVEY.missionTeams), S = SURVEY.study;
+  const cells = regionCells(R).filter(c => !c.reconned), hard = regionMay(R).some(d => !SURVEY.easy.includes(d)), weeks = Math.ceil(cells.length * missionPace()), S = SURVEY.study;
   const map = SURVEY.missionStart + cells.length * reconFee() + weeks * SURVEY.missionTeams * teamWeekCost(), w = (S.weeks[0] + S.weeks[1]) / 2, one = (S.cost[0] + S.cost[1]) / 2 + w * teamWeekCost();
-  return { R, n: cells.length, weeks, map, hard, max: map + (hard ? SURVEY.missionStudies * one : 0), maxWeeks: weeks + (hard ? Math.ceil(SURVEY.missionStudies / SURVEY.missionTeams) * w : 0) };
+  return { R, n: cells.length, weeks, map, hard, month: (map - SURVEY.missionStart) / Math.max(1, weeks) * WEEKS_PER_MONTH, max: map + (hard ? SURVEY.missionStudies * one : 0), maxWeeks: weeks + (hard ? Math.ceil(SURVEY.missionStudies / SURVEY.missionTeams) * w : 0) };
+}
+// Ce qu'une mission en route peut encore coûter, et le temps qu'il lui reste
+function missionLeft(M) {
+  const n = M.cells.length - M.done, w = n * missionPace(), S = SURVEY.study, one = (S.cost[0] + S.cost[1]) / 2, sw = (S.weeks[0] + S.weeks[1]) / 2, open = M.picked ? M.studies.filter(s => !s.done) : regionMay(M.R).some(d => !SURVEY.easy.includes(d)) ? Array.from({ length: SURVEY.missionStudies }, () => ({ cost: one, weeks: sw, weeksDone: 0 })) : [];
+  return { weeks: w, cost: n * reconFee() + w * SURVEY.missionTeams * teamWeekCost() + open.reduce((t, s) => t + (s.weeks - s.weeksDone) * (s.cost / s.weeks + teamWeekCost()), 0) };
 }
 function startRegion(R) {
   const P = prospectState(); if (P.mission) return `Une mission travaille déjà : ${theRegion(P.mission.R)}.`;
@@ -84,8 +91,8 @@ function startRegion(R) {
   if (SURVEY.missionStart > spendableCapital()) return NO_CAPITAL;
   const port = cellOf(portDepot()), cells = regionCells(R).filter(c => !c.reconned).sort((a, b) => Math.hypot(a.x - port.x, a.y - port.y) - Math.hypot(b.x - port.x, b.y - port.y)), plan = regionPlan(R);
   state.pendingOther += SURVEY.missionStart;
-  P.mission = { R, day: state.day, cells: cells.map(c => idx(c.x, c.y)), done: 0, acc: 0, spent: SURVEY.missionStart, plan: plan.max, studies: [], picked: false, why: null };
-  addLog(`Le Service des mines envoie une mission cartographier ${theRegion(R)} : ${fmt(cells.length)} cases, ${fmt(plan.weeks)} semaines, puis l’étude des meilleurs indices.`);
+  P.mission = { R, day: state.day, cells: cells.map(c => idx(c.x, c.y)), done: 0, acc: 0, spent: SURVEY.missionStart, studies: [], picked: false, why: null };
+  addLog(`Le Service des mines envoie une mission cartographier ${theRegion(R)} : ${fmt(cells.length)} cases, ${spanText(plan.weeks)}, puis l’étude des meilleurs indices.`);
   recordChoice('Mines', `cartographier ${theRegion(R)}`, `${fmt(Math.round(plan.map))} à ${fmt(Math.round(plan.max))}`);
   return null;
 }
@@ -95,9 +102,9 @@ function prospectWeek() {
   const pay = v => { if (v > spendableCapital()) { M.why = 'le Trésor ne peut pas payer la semaine'; return false; } state.pendingOther += v; M.spent += v; return true; };
   M.why = null;
   if (M.done < M.cells.length) {
-    const n = Math.min(M.cells.length - M.done, Math.floor(M.acc + SURVEY.missionTeams / reconWeeks() + 1e-9));
+    const n = Math.min(M.cells.length - M.done, Math.floor(M.acc + 1 / missionPace() + 1e-9));
     if (!pay(SURVEY.missionTeams * teamWeekCost() + n * reconFee())) return;
-    M.acc += SURVEY.missionTeams / reconWeeks() - n;
+    M.acc += 1 / missionPace() - n;
     for (let i = 0; i < n; i++) { const c = state.cells[M.cells[M.done++]]; if (!c.reconned) reconCell(c); }
     return;
   }

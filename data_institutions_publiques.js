@@ -213,6 +213,7 @@ const SURVEY = {
   team: { T: 1, N: 4 },      // une équipe : 1 technicien et 4 ouvriers
   missionTeams: 2,           // une mission de région (23 décembre 2026) : deux équipes louées, qui ne prennent aucun poste au pays
   missionStart: 2000,        // son départ : le voyage des géologues et leurs instruments
+  missionWeeksPerCell: 4.35, // un mois par case (réglage de l'auteur, 23 décembre 2026) ; les programmes de prospection des agences gardent reconWeeksPerCell
   missionStudies: 3,         // elle étudie au plus trois indices moyens ou forts
   easy: ['limestone', 'clay'], // le calcaire et l'argile se voient dès que la mission passe
   reconWeeksPerCell: 0.5,    // une équipe reconnaît une case en une demi-semaine (une zone de 3 × 3 en un mois environ)

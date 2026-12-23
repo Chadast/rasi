@@ -341,9 +341,9 @@ const AFFAIRS = {
     check() { const L = ministryActive('mines') && !prospectState().mission && state.day > 120 && !openDeposits().some(d => d.gain > 0 && d.sold) ? nextRegions() : []; return L.length && (L[0].use.length || !Object.keys(PROG.regions).some(regionMapped)) ? [{ key: 'region:' + L[0].R, prio: L[0].use.length ? 58 : 42, v: L.length, d: { r: theRegion(L[0].R), n: fmt(L.length), may: affList(L[0].may.map(d => DEPOSITS[d].toLowerCase())), use: affList(L[0].use.map(d => DEPOSITS[d].toLowerCase())) } }] : []; },
     title: a => `Cartographier ${a.d.r}`,
     open: ['nous bâtissons sur un sol que nous ne connaissons pas. Une mission de géologues peut parcourir {r}, d’un bout à l’autre.', 'personne ne sait ce que cache {r}. Je vous propose d’y envoyer des géologues.'],
-    cause: a => `Le terrain peut donner : ${a.d.may}.${a.d.use ? ` Le pays en a déjà l’usage : ${a.d.use}.` : ''} Le calcaire et l’argile se voient tout de suite ; pour le reste, la mission étudie elle-même les meilleurs indices.`,
-    after: () => [['Une région à la fois', 'les gisements trouvés arrivent ici, classés'], ['Le prix', 'se paie chaque semaine, et s’arrête si rien ne vaut une étude']],
-    options() { return nextRegions().slice(0, 3).map((p, i) => ({ id: 'reg:' + p.R, x: 'region', on: i === 0, cost: Math.round(p.max), label: regionLabel(p.R), when: `${fmt(p.weeks)}${p.hard ? ` à ${fmt(Math.round(p.maxWeeks))}` : ''} semaines`, text: `${fmt(p.n)} cases, de ${fmt(Math.round(p.map))} à ${fmt(Math.round(p.max))}. Peut donner : ${affList(p.may.map(d => DEPOSITS[d].toLowerCase()))}.`, run: () => startRegion(p.R) })); },
+    cause: a => `Le terrain peut donner : ${a.d.may}.${a.d.use ? ` Le pays en a déjà l’usage : ${a.d.use}.` : ''} Le calcaire et l’argile se voient au passage, case après case ; pour le reste, la mission étudie elle-même les meilleurs indices.`,
+    after: () => [['Une région à la fois', 'les gisements trouvés arrivent ici, classés'], ['Le prix', 'se paie chaque semaine, tant que la mission marche']],
+    options() { return nextRegions().slice(0, 3).map((p, i) => ({ id: 'reg:' + p.R, x: 'region', on: i === 0, cost: SURVEY.missionStart, month: p.month, label: regionLabel(p.R), when: spanText(p.weeks), text: `${fmt(p.n)} cases, un mois par case. En tout : ${fmt(Math.round(p.map))}${p.hard ? ` à ${fmt(Math.round(p.max))}` : ''}. Peut donner : ${affList(p.may.map(d => DEPOSITS[d].toLowerCase()))}.`, run: () => startRegion(p.R) })); },
   },
   prices: {
     subject: 'trade', ministry: 'commerce', with: 'finance', sort: () => 'pros',
