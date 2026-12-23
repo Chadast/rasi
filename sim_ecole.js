@@ -120,23 +120,32 @@ function techWeek() {
   S.tech = S.tech.filter(b => b.end > state.day);
   if (ok || ko) { S.made.T += ok; S.yearT = (S.yearT || 0) + ok; addLog(`Établissement spécialisé : ${fmtP(ok)} technicien${ok > 1 ? 's' : ''} (T) de plus${ko ? `, ${fmtP(ko)} échec${ko > 1 ? 's' : ''}` : ''}.`); }
   // La bourse d'un T à l'étranger se dépense là-bas
-  for (const b of S.abroad) { const v = studyGrant('D') / WEEKS_PER_MONTH; state.pendingForeign += v; extOut('foreign', v); }
+  for (const b of S.abroad) {
+    abroadPay(studyGrant('D') / WEEKS_PER_MONTH);
+    if (b.paid && b.paid < SCHOOL.abroad.years && state.day >= b.start + b.paid * 365.25) { b.paid++; abroadPay(abroadYear(b.c)); } // b.paid : années d'études déjà payées ; absent pour ceux partis avant la version 20261402
+  }
   for (const b of S.abroad.filter(b => b.end <= state.day)) {
     const g = state.groups[b.group], r = makeRng(state.seed * 1213 + S.no++ * 41)(), stay = r < (relationOf(b.c) < SCHOOL.abroad.cold ? SCHOOL.abroad.stayCold : SCHOOL.abroad.stay); g.trainees = Math.max(0, (g.trainees || 0) - 1);
     if (stay) { S.made.lost++; S.people = S.people.filter(p => p.id !== b.id); removePeople(1); addLog(`${b.name} ne rentre pas : ${MARKETS[b.c].name} l’a gardé.`); pushEvent('abroad', 2, `${b.name}, parti se former à nos frais, est resté à ${MARKETS[b.c].name}.`, goTo('school', 'Écoles', 'Techniciens et diplômés')); continue; }
+    if (b.paid) { abroadPay(SCHOOL.abroad.trip[b.c]); changeRelation(b.c, SCHOOL.abroad.relBack); } // le billet du retour
     g.actives.D = (g.actives.D || 0) + 1; S.made.D++; S.yearD = (S.yearD || 0) + 1; const p = S.people.find(p => p.id === b.id); if (p) { p.q = 'D'; p.from = `formé à ${MARKETS[b.c].name}`; p.since = state.day; delete p.away; }
     addLog(`${b.name} rentre de ${MARKETS[b.c].name}, diplômé (D).`); updateLabor();
   }
   S.abroad = S.abroad.filter(b => b.end > state.day);
 }
+const abroadPay = v => { state.pendingForeign = (state.pendingForeign || 0) + v; extOut('foreign', v); };
+const abroadYear = c => SCHOOL.abroad.fee[c] * 12;
+const abroadStart = c => SCHOOL.abroad.trip[c] + abroadYear(c);                                                   // payé le jour du départ : l'aller et la première année
+const abroadTotal = c => { const A = SCHOOL.abroad; return 2 * A.trip[c] + A.years * (abroadYear(c) + 12 * studyGrant('D')); }; // un diplômé, du départ au retour, au salaire d'aujourd'hui
 const abroadLeft = () => { const y = dateOf(state.day).getUTCFullYear(); return SCHOOL.abroad.perYear - schoolState().abroad.filter(b => dateOf(b.start).getUTCFullYear() === y).length; }; // départs encore possibles cette année
 const abroadBlocked = c => { const A = SCHOOL.abroad; return !schoolFounded() ? 'Il faut d’abord un ministère de l’Instruction publique, donc une école.' : abroadLeft() <= 0 ? `Déjà ${fmtP(A.perYear)} départs cette année ; les suivants à partir de janvier.` : relationOf(c) < A.relMin ? `Relation trop froide : ${fmtP(relationOf(c))} sur 100, il en faut ${A.relMin}.` : !DEMOGRAPHY.groups.some(k => state.groups[k].actives.T >= 1) ? 'Aucun technicien à envoyer.' : ''; };
 function abroadSend(c) {
   const e = abroadBlocked(c); if (e) return e;
-  if (studyGrant('D') > spendable()) return NO_MONEY;
+  if (abroadStart(c) + studyGrant('D') + (state.pendingForeign || 0) > spendable()) return NO_MONEY;
   schoolPeople(); const S = schoolState(), away = new Set(S.abroad.map(b => b.id)), p = S.people.filter(p => p.q === 'T' && !away.has(p.id) && state.groups[p.group].actives.T >= 1).sort((a, b) => b.since - a.since)[0]; if (!p) return 'Aucun technicien à envoyer.';
   const g = state.groups[p.group]; g.actives.T -= 1; g.trainees = (g.trainees || 0) + 1; p.away = c;
-  S.abroad.push({ id: p.id, name: p.name, group: p.group, c, start: state.day, end: state.day + Math.round(SCHOOL.abroad.years * 365.25) }); updateLabor();
+  S.abroad.push({ id: p.id, name: p.name, group: p.group, c, start: state.day, end: state.day + Math.round(SCHOOL.abroad.years * 365.25), paid: 1 }); updateLabor();
+  abroadPay(abroadStart(c)); changeRelation(c, SCHOOL.abroad.relGo);
   addLog(`${p.name}, technicien, part étudier à ${MARKETS[c].name} pour ${fmt(SCHOOL.abroad.years)} ans. Son poste reste vide.`);
   return null;
 }
@@ -231,7 +240,7 @@ Object.assign(AFFAIRS, {
     open: ['il nous manque des diplômés, et personne ici ne peut en former.', 'un de nos techniciens est prêt à partir. Il reviendra diplômé, si nous payons ses études.', 'postes de diplômé vides : {n}. Nous pouvons en faire venir, ou en faire un des nôtres.'],
     cause: () => `Les études durent ${fmt(SCHOOL.abroad.years)} ans. Pendant ce temps, son poste reste vide. Si la relation se gâte, il peut ne pas revenir.`,
     after: () => [['En attendant', 'des bureaux sans chef, et des chantiers sans plans']],
-    options: () => SCHOOL.abroad.countries.filter(c => !abroadBlocked(c)).sort((a, b) => relationOf(b) - relationOf(a)).slice(0, 3).map((c, i) => ({ id: 'go:' + c, x: 'a', label: `L’envoyer à ${MARKETS[c].name}`, when: `Retour dans ${fmt(SCHOOL.abroad.years)} ans`, month: studyGrant('D'), on: i === 0, text: `Relation avec ce pays : ${fmtP(relationOf(c))} sur 100.`, run: () => abroadSend(c) })),
+    options: () => SCHOOL.abroad.countries.filter(c => !abroadBlocked(c)).sort((a, b) => relationOf(b) - relationOf(a)).slice(0, 3).map((c, i) => ({ id: 'go:' + c, x: 'a', label: `L’envoyer à ${MARKETS[c].name}`, when: `Retour dans ${fmt(SCHOOL.abroad.years)} ans`, cost: abroadStart(c), month: studyGrant('D'), on: i === 0, text: `Le voyage et la première année d’études se paient au départ, puis ${fmt(abroadYear(c))} chaque année. En tout, environ ${fmt(Math.round(abroadTotal(c)))}. Relation avec ce pays : ${fmtP(relationOf(c))} sur 100 ; elle gagne ${SCHOOL.abroad.relGo} à son départ et ${SCHOOL.abroad.relBack} à son retour.`, run: () => abroadSend(c) })),
   },
 });
 // Partie antérieure (SAVE_VERSION 85) : la formation des N en Q s'arrête, ceux qui l'avaient commencée en sortent qualifiés

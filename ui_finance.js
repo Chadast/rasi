@@ -78,7 +78,7 @@ function financeSummary() {
   html += line('Achats de matériaux et de vivres', -(a.stateBuys || 0));
   html += line('Importations de l’État (charrettes)', -(a.imports || 0));
   html += line('Prospections, dossiers (payés dans le pays)', -(a.other || 0));
-  html += line('Missions et passages subventionnés (payés à l’étranger)', -(a.foreign || 0));
+  html += line('Missions, passages et études (payés à l’étranger)', -(a.foreign || 0));
   html += line('Capital et avances aux entreprises', -((a.capital || 0) + (a.advances || 0)));
   if ((state.history.slice(-4).some(r => r.dgrants)) || (state.districts || []).some(d => d.budget && d.budget.voted && d.budget.granted + (d.budget.opGranted || 0) > 0)) html += line('Dotations aux districts (investissement et fonctionnement, moyenne des 4 dernières semaines)', -(state.history.slice(-4).reduce((t, r) => t + (r.dgrants || 0), 0) / 4));
   if (a.repay) html += line('Remboursement d’obligations', -a.repay);
@@ -408,7 +408,7 @@ const BOP_LINES = [
   ['Prêts étrangers remboursés', r => -(r.outK.loanPaid || 0)],
   ['Intérêts payés à l’étranger', r => -(r.outK.loanInterest || 0)],
   ['Pénalités et garanties', r => -((r.outK.penalties || 0) + (r.outK.guarantee || 0))],
-  ['Missions et passages subventionnés', r => -(r.outK.foreign || 0)],
+  ['Missions, passages et études à l’étranger', r => -(r.outK.foreign || 0)],
 ];
 function bopHtml() {
   const rows = ((state.audit || {}).rows || []).filter(r => r.inK).slice(0, 6);

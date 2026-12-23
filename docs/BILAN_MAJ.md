@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 23/12/2026 · Envoyer un technicien étudier à l’étranger coûte maintenant le voyage et les études, en plus de la bourse : environ 17 500 à Miji, 21 700 à Irin, 26 700 à Bahari ; chaque départ et chaque retour améliorent la relation avec le pays.
 - 23/12/2026 · Trois techniciens par an peuvent partir étudier à l’étranger et revenir diplômés, au lieu de trois à la fois ; le parapheur continue d’en proposer tant qu’il manque des diplômés.
 - 23/12/2026 · Pendant ses études, chaque élève reçoit 60 % du salaire du palier qu’il vise : 96 par mois au lycée, 150 à l’établissement spécialisé, 240 à l’étranger, aux salaires de départ.
 - 23/12/2026 · Revue des vingt premiers écrans, rattrapage : les cérémonies de fondation racontent une scène au lieu d’un mode d’emploi, chaque nom de district a son explication, le budget du premier district se lit comme un compte avec son calendrier, la page Chantiers est sur le fond beige avec des lignes courtes et le nom des lieux, les timbres des bâtiments se voient enfin.

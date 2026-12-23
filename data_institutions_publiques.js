@@ -281,7 +281,8 @@ const SCHOOL = {
   toLycee: { lire: 0.3, metier: 0.6, longues: 0.45 }, // part de ceux qui finissent le primaire et vont au lycée, selon le programme
   pass: { lire: 0.7, metier: 0.7, longues: 0.9 },     // part des élèves de l'établissement spécialisé qui sortent T
   wanted: 20,                            // départs voulus par an vers l'établissement spécialisé
-  abroad: { countries: ['bahari', 'irin', 'miji'], years: 4, perYear: 3, relMin: 40, cold: 35, stay: 0.05, stayCold: 0.5 }, // un T part et revient D ; il peut rester ; trois départs par an au plus (auteur, 23 décembre 2026)
+  // fee : études par mois, payées d'avance une année à la fois ; trip : le voyage, pour un sens ; relGo, relBack : la relation gagnée au départ, puis au retour d'un diplômé (auteur, 23 décembre 2026)
+  abroad: { countries: ['bahari', 'irin', 'miji'], fee: { bahari: 300, irin: 200, miji: 120 }, trip: { bahari: 400, irin: 300, miji: 100 }, relGo: 2, relBack: 3, years: 4, perYear: 3, relMin: 40, cold: 35, stay: 0.05, stayCold: 0.5 }, // un T part et revient D ; il peut rester ; trois départs par an au plus (auteur, 23 décembre 2026)
   grant: 0.6,                            // bourse pendant les études : 60 % du salaire du palier visé (auteur, 23 décembre 2026) : Q au lycée, T à l'établissement spécialisé, D à l'étranger
   crimeCut: 0.2,                         // crimes en moins si tous les enfants sont à l'école
   askKids: 80, askFrom: 1862,            // la première demande d'école
