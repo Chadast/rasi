@@ -1507,3 +1507,9 @@ Code : `sim_programmes.js` ; valeurs : `PROG` et chantiers d'agence (`data_progr
 - **Postes à pourvoir** (`sitesVacant`, `f.open`) : un site en friche ou au chômage technique ne cherche personne. Avant, ses places vides comptaient comme des postes vacants, et pesaient sur l'immigration et les alertes.
 - **Accès au marché** (`marketAccess`, `ACCESS`) : de 0 à 100, la racine de (places pour 1 000 habitants ÷ 12, au plus 1) × (distance : 1 à moins de 5 km, 0 à 25 km), moyenne des habitants. Un indicateur, sans effet sur l'économie.
 - **Version 91** (`migrateInstitute`) : une partie dont le siège de l'Économie était bâti garde l'Institut dans les mêmes murs. Une session budgétaire ouverte avant la version 20261404 ne tourne plus en boucle au chargement (`sessionState`).
+
+## La semaine de comptes et le stock des producteurs (23 décembre 2026, version 20261406)
+
+- **Une semaine de comptes va d’une fermeture à l’autre** (`openWeek`, `weekDone`, `sim_core.js`) : ce qui est livré et payé entre deux semaines (`deliverArrivals`, chaque jour) compte dans la suivante, ventes et achats. Avant, ces montants étaient effacés : le compte de résultat, les mois de pertes, le dividende, le coût de revient et le PIB ne les voyaient pas.
+- **Le stock d’un producteur reste au producteur** (`ownHold`, `freeStockLogi`) : la logistique ne remplit plus un entrepôt chez lui ; il vend à la bourse, et la marchandise part avec le contrat.
+- **Ce qui dormait déjà ailleurs** (`strandedWeek`) : la Société de distribution l’achète au prix du marché. La dette du producteur envers le Trésor passe à la Société à hauteur de l’achat, sans mouvement d’argent ; le reste se paie sur un quart de sa caisse par semaine au plus (`STRANDED_CASH`).

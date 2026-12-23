@@ -312,7 +312,45 @@ function closeContract(B, c, status) {
 // Étape de la semaine, avant la logistique : rapprochement de la propriété, échéances, annonces, appariement, besoins sans preneur
 // Ce que les contrats en vigueur font partir cette semaine de chaque dépôt (clé « dépôt:bien ») : la logistique n'y touche pas
 let bourseHold = new Map();
+// Ce que les producteurs possèdent encore dans chaque dépôt (même clé) : un entrepôt ne se remplit pas chez eux, il achète à la bourse (23 décembre 2026 :
+// la logistique emportait la récolte d'une ferme à l'entrepôt de la Société sans l'acheter, et personne ne pouvait plus la vendre)
+let ownHold = new Map();
+function ownHoldCompute() {
+  const m = new Map();
+  for (const f of state.facilities) if (f.own) for (const g in f.own) if (f.own[g] > 1e-9) { const k = f.depotId + ':' + g; m.set(k, (m.get(k) || 0) + f.own[g]); }
+  ownHold = m;
+}
+// Une marchandise de producteur qui dort dans l'entrepôt d'un autre (parties d'avant cette correction) : la Société de distribution l'achète, au prix du marché.
+// Ce que le producteur doit au Trésor passe d'abord à la Société (aucun argent ne bouge), le reste se paie sur la caisse de la Société, semaine après semaine.
+function strandedWeek() {
+  const snd = state.snd; if (!snd) return;
+  const lots = new Map(); // bien → [{ f, e, q }]
+  for (const f of state.facilities) { const e = entOf(f); if (!e || f.ruin || !f.own) continue;
+    const d = depotById(f.depotId); if (!d) continue;
+    for (const g in f.own) { if (!(f.own[g] > 1) || !GOODS[g]) continue;
+      const all = depotOwnHere(d, g), out = f.own[g] * Math.max(0, 1 - Math.max(0, (d.stock[g] || 0) - depotPaid(d, g)) / all);
+      if (out >= 1) { if (!lots.has(g)) lots.set(g, []); lots.get(g).push({ f, e, q: out }); } } }
+  for (const [g, L] of lots) {
+    // ce qui existe vraiment ailleurs et que personne d'autre ne possède : le stock du pays, moins celui de la Société, des centrales et de ce qui est à sa place
+    let room = state.depots.reduce((t, d) => t + sndOwnAt(d, g), 0) - (snd.stock[g] || 0);
+    const price = marketPrice(g); let sold = 0, val = 0;
+    for (const { f, e, q } of L) {
+      let n = Math.floor(Math.min(q, room, (e.unsold || {})[g] || 0)); if (n < 1) continue;
+      const debt = entPrivate(e) ? 0 : Math.max(0, e.advance || 0);
+      n = Math.min(n, Math.floor((debt + Math.max(0, snd.cash) * STRANDED_CASH) / price + 1e-9)); if (n < 1) continue;
+      const v = n * price, swap = Math.min(v, debt), cash = v - swap;
+      if (swap > 0) { e.advance -= swap; snd.advance = (snd.advance || 0) + swap; e.week.sales += swap; e.cum.sales += swap; }
+      if (cash > 0) { snd.cash -= cash; entSale(e, cash); }
+      snd.week.purchases += v; snd.cum.purchases += v;
+      noteSold(e, g, n); recordSale(g, n, v, 'domestic'); sndReceive(g, n, price); sndDetail('Achats aux producteurs', -cash);
+      e.unsold[g] -= n; f.own[g] -= n; room -= n; sold += n; val += v;
+    }
+    if (sold >= 1) addLog(`La ${DISTRIBUTION.name} achète ${cargo(g, sold)} qui dormaient dans ses entrepôts sans être vendus : ${fmt(val)} aux producteurs.`);
+  }
+}
+const STRANDED_CASH = 0.25; // part de sa caisse que la Société y met au plus chaque semaine
 function bourseHoldCompute() {
+  ownHoldCompute();
   const m = new Map();
   for (const c of activeContracts()) {
     if (c.status === 'done') continue;
@@ -326,6 +364,7 @@ function bourseHoldCompute() {
 function bourseWeek() {
   specCache = null;
   siteOwnSync();
+  strandedWeek();
   const bourses = new Map(); // clé → { B, d }
   for (const f of state.facilities) { const b = bourseOfCell(cellOf(f)); f.bourse = b.key; if (!bourses.has(b.key)) bourses.set(b.key, b); }
   for (const B of allBourses()) { B.week = {}; B.unmet = []; }

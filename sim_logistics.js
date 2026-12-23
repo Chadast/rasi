@@ -182,7 +182,7 @@ function siteHold(d, g) {
   return need; // lot A1 : ce qui est en route ne le remplace pas : arrivé après les commerçants et le chantier de la semaine, il ne le nourrit que la semaine suivante, quand les commerçants auraient déjà tout pris
 }
 // Stock libre au sens de la logistique (le besoin des chantiers y est déjà compté à part, dans `held`)
-const freeStockLogi = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - (bourseHold.get(d.id + ':' + g) || 0) - centralPaidAtAll(d, g)); // lot V4A-1c : la livraison d'une semaine des contrats de la bourse n'est pas au choix de la logistique
+const freeStockLogi = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - Math.max(bourseHold.get(d.id + ':' + g) || 0, ownHold.get(d.id + ':' + g) || 0) - centralPaidAtAll(d, g)); // lot V4A-1c : la livraison d'une semaine des contrats de la bourse n'est pas au choix de la logistique
 const freeStock = (d, g) => (GOODS[g].well && d.id === state.port.depotId) ? Infinity : Math.max(0, (d.stock[g] || 0) - promisedFrom(d, g) - siteHold(d, g) - centralPaidAtAll(d, g)); // lot V4E : jamais ce qu'une centrale possède dans ce dépôt
 const byDistanceFrom = (d, list) => list.sort((a, b) => travelDays(cellOf(d), cellOf(a)) - travelDays(cellOf(d), cellOf(b)));
 const localOutput = g => state.facilities.filter(f => !f.ruin && siteGoods(f).includes(g)).reduce((s, f) => s + siteOut(f, g), 0);

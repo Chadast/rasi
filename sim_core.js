@@ -113,6 +113,13 @@ function advanceDay() {
 
 // Reprise après erreur : l'état d'avant la semaine, et l'étape en cours (lus par l'horloge, dans ui.js)
 let tickStep = null, tickBackup = null;
+// Les comptes d'une nouvelle semaine : ce qui s'est ajouté depuis la fermeture de la précédente (une partie d'avant le 23 décembre 2026 n'a pas de fermeture : zéro)
+function openWeek(x, empty) {
+  const w = x.week || {}, done = x.weekDone;
+  if (done) for (const k in w) if (typeof w[k] === 'number') { const v = w[k] - (done[k] || 0); if (Math.abs(v) > 1e-9) empty[k] = v; }
+  delete x.weekDone;
+  return empty;
+}
 function tick() {
   auditMark('between');  //    ce qui a bougé entre deux semaines (décisions du joueur)
   state.week += 1;     // 1. la date a avancé jour par jour : compter la semaine
@@ -125,9 +132,10 @@ function tick() {
   if (state.gw && Object.keys(state.gw).length) state.goodsHist = [state.gw, ...(state.goodsHist || [])].slice(0, 4);
   state.gw = {}; stockRoll();
   rollSales();
-  for (const t in state.enterprises) state.enterprises[t].week = emptyAccounts();
-  for (const x of state.firms) x.week = emptyAccounts();
-  state.snd.week = { sales: 0, cogs: 0, purchases: 0 };
+  // Une semaine de comptes va d'une fermeture à l'autre : ce qui est livré et payé entre deux semaines (deliverArrivals, chaque jour) compte dans la suivante
+  for (const t in state.enterprises) state.enterprises[t].week = openWeek(state.enterprises[t], emptyAccounts());
+  for (const x of state.firms) x.week = openWeek(x, emptyAccounts());
+  state.snd.week = openWeek(state.snd, { sales: 0, cogs: 0, purchases: 0 });
   // Chaque étape est suivie par l'audit de la monnaie : un écart dit où l'argent apparaît ou disparaît
   const steps = [
     ['namePlaces', namePlaces],           //    les cases habitées ou bâties reçoivent leur nom de lieu
@@ -208,6 +216,7 @@ function tick() {
     ['sndCapitalRecWeek', sndCapitalRecWeek], // le manque de capital de la Société de distribution (le Commerce)
     ['parapheurWeek', parapheurWeek],     //    lot BV4-4 : numéros des pièces, relevés des décisions à 3 et 12 mois
   ]) { tickStep = name; fn(); }
+  for (const x of [...Object.values(state.enterprises), ...state.firms, state.snd]) x.weekDone = { ...x.week }; // les comptes de la semaine sont lus : la suite ira à la suivante (openWeek)
   tickStep = null;     //    la semaine est complète : plus rien à défaire
   tickBackup = null;
   render();            // 9. redessiner
