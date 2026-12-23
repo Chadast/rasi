@@ -1,0 +1,48 @@
+'use strict';
+// Rasi – les grands programmes (22 décembre 2026) : seuils, tailles et montage. Conception : « le catalogue des programmes » (projet Rasi).
+// Un programme naît d'un ratio qui passe son seuil, jamais d'une date. À partir de 2 % du PIB, une agence naît, avec sa propre caisse.
+const PROG = {
+  small: ['vivrier', 'elevage', 'refugies', 'logement', 'port', 'etat', 'sante', 'ecole', 'defense'], // sous la barre, ceux que le ministère ouvre comme de simples chantiers
+  bar: 0.02,              // part du PIB à partir de laquelle un chantier devient un programme
+  minPop: 2000,           // un pays plus petit n'a pas les bras d'une agence : ses ministères ouvrent de simples chantiers
+  freeHands: 0.02,        // il faut au moins 2 % d'actifs libres pour bâtir (sauf moderniser, réfugiés, santé)
+  stallWeeks: 52,         // une agence où rien ne bouge pendant un an ferme et rend sa caisse
+  waitShare: 0.02,        // au-delà de 2 % du PIB attendus par les agences, on n'en propose pas de nouvelle
+  again: 0.1,             // un programme refusé revient quand son ratio s'est aggravé de 10 points
+  siteMax: 24,            // sites d'un même type dans un round, au plus
+  quayWeeks: 5,           // les agences n'ouvrent pas plus d'ouvrages que ce que les quais débarquent en cinq semaines, navires en attente compris
+  foodMin: 0.92,          // sous cette part des vivres servis, plus aucun ouvrage nouveau, sauf ceux qui nourrissent
+  haulMax: 1,             // un ouvrage où les charrettes coûtent plus que le reste attend une route, un quai fluvial ou un rail
+  parallel: 14,           // chantiers d'une agence menés de front
+  tranches: 3, nextAt: 0.8, // l'argent d'un round s'appelle en trois fois, la suivante quand la précédente est dépensée à 80 %
+  staffMonth: 900,        // un directeur (D) et deux techniciens (T), par mois
+  followMonths: 6,        // l'objectif se juge six mois après le dernier chantier
+  grant: 0.25,            // moderniser : 25 % de subvention, 75 % de crédit subordonné
+  creditShare: 0.5,       // ce crédit se rend sur la moitié de ce que la caisse a de trop, après les autres dettes
+  herd: 25, herdYears: 5, // bêtes par ranch vide ; leur valeur se rend par cinquièmes
+  serviceMonths: 24,      // un service public : ses bâtiments et deux ans de salaires
+  // Le montage : ce que chaque source peut donner au plus
+  mount: { budget: 0.3, budgetMix: 0.4, levy: 0.5, foreign: 1.25, partner: 0.4, partnerYears: 15, partnerRel: 45, years: 8 },
+  // Les grandes conduites (Charles, 22 décembre) : 20 km au plus, soit quatre cases ; la case traversée et ses deux voisines sont servies
+  main: { cells: 4, pop: 1000,
+    water: { iron: 40, N: 27, Q: 3 },      // par km : 40 t de fonte (tuyau de 200 mm, 40 kg par mètre)
+    sewer: { bricks: 130, N: 30, Q: 3 },   // par km : 130 000 briques (collecteur ovale de 60 sur 90 cm, une demi-brique d'épaisseur)
+    waterFever: 0.7, sewerFever: 0.6 },    // risque de fièvre des hameaux et des camps servis
+  // Le logement : un lot de dix maisons de briques (cinquante places), en crédit-bail sur vingt ans à 6 %
+  house: { places: 50, homes: 10, N: 3, Q: 1, years: 20, rate: 0.06 },
+  plant: { ha: 400, N: 0.25, tools: 0.02, years: 25 }, // reboiser : hectares par case, travail et outils par hectare, années avant la première coupe
+  townDrains: { iron: 9, bricks: 40 },     // un bourg neuf : 9 t de fonte pour l'eau et les branchements, 40 000 briques pour l'évacuation des rues
+  regions: { front: 'Front de mer', barre: 'Zone de barre', ouest: 'Plaine ouest', est: 'Plaine est', plateau: 'Plateau nord', monts: 'Montagnes' },
+};
+// Une conduite, un lot de maisons, une plantation : des chantiers que seules les agences ouvrent
+Object.assign(PROJECTS, {
+  waterMain: { cat: 'urbanisme', name: 'Conduite d’eau propre', ministry: 'works', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinq kilomètres de tuyaux de fonte, de la prise au fleuve jusqu’aux bourgs. La case traversée et ses deux voisines sont servies.',
+    materials: { iron: PROG.main.water.iron * 5 }, labor: { N: { monthMen: PROG.main.water.N * 5, max: 15 }, Q: { monthMen: PROG.main.water.Q * 5, max: 2 } }, effect: { main: 'water' } },
+  sewerMain: { cat: 'urbanisme', name: 'Collecteur d’eaux sales', ministry: 'works', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinq kilomètres de collecteur en briques. Les eaux usées et la pluie y coulent sans pression, jusqu’au fleuve, à la mer ou à la lagune, en aval des prises.',
+    materials: { bricks: PROG.main.sewer.bricks * 5 }, labor: { N: { monthMen: PROG.main.sewer.N * 5, max: 15 }, Q: { monthMen: PROG.main.sewer.Q * 5, max: 2 } }, effect: { main: 'sewer' } },
+  houseBlock: { cat: 'urbanisme', name: 'Lot de dix maisons', ministry: 'interior', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinquante places dans un bourg, remises à l’office du logement. Les familles les paient chaque mois, et la maison est à elles au dernier paiement.',
+    materials: Object.fromEntries(Object.entries(HOUSING.durable.perPlace).map(([g, q]) => [g, Math.ceil(q * PROG.house.places)])), labor: { N: { monthMen: PROG.house.N * PROG.house.homes, max: 15 }, Q: { monthMen: PROG.house.Q * PROG.house.homes, max: 5 } }, effect: { houses: true } },
+  plantation: { cat: 'production', name: 'Plantation d’arbres', ministry: 'agriculture', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Des arbres plantés sur des terres vides. La première coupe attend vingt-cinq ans.',
+    materials: { tools: Math.ceil(PROG.plant.ha * PROG.plant.tools) }, labor: { N: { monthMen: PROG.plant.ha * PROG.plant.N, max: 40 } }, effect: { plantation: true } },
+});
+{ const T = PROJECTS.town; T.materials = { ...T.materials, ...PROG.townDrains }; T.description = (T.description || '') + ' L’eau, les branchements des maisons et l’évacuation des rues sont posés avec le bourg, pour n’ouvrir les rues qu’une fois.'; }

@@ -267,8 +267,8 @@ function openFacility(p, type) {
   const capital = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) * ENTERPRISE.capitalMonths;
   ent.cash += capital;
   ent.capital += capital;
-  state.pendingCapital += capital;
-  addLog(`${facilityName(f)} ouverte, rattachée à l’entreprise ${ENTERPRISES[type].name} (capital versé par le Trésor : ${fmt(capital)}).`);
+  if (p.agency && agencyById(p.agency)) { agencyById(p.agency).cash -= capital; agencySpent(agencyById(p.agency), capital); } else state.pendingCapital += capital;
+  addLog(`${facilityName(f)} ouverte, rattachée à l’entreprise ${ENTERPRISES[type].name} (capital versé par ${p.agency ? 'son agence' : 'le Trésor'} : ${fmt(capital)}).`);
 }
 // Vocation d'un entrepôt (Transports › Entrepôts) : polyvalent ; collecte (il reçoit la production des sites, sans réserves) ;
 // distribution (ses réserves servent chantiers, camps et ateliers ; il ne reçoit pas la production) ; dédié (les biens cochés seulement).

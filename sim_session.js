@@ -22,10 +22,10 @@ function sessionBuild(pl) {
   const rows = {}, row = m => rows[m] = rows[m] || { m, opex: 0, capex: 0, list: [] };
   for (const m of Object.keys(MINISTRY_OPEX)) { const v = opexNeed(m) * 12 * (1 + SESSION.growth) - (m === 'works' ? Math.min(worksStaffNeed() * 12, R.total * SESSION.labourShare) : 0); if (v > 0.5) row(m).opex = v; } // le personnel de chantier est déjà dans le coût des chantiers
   R.rows.forEach((r, i) => { const x = row(r.ministry); x.capex += r.cost; x.list.push({ key: r.key, name: r.name, cost: r.cost, rank: sessionRank(r, i) }); });
-  const base = own + endowment + cash - debt - reserve, opex = Object.values(rows).reduce((t, x) => t + x.opex, 0), room = base - opex;
+  const progs = agencyBudgetYear(), base = own + endowment + cash - debt - reserve - progs, opex = Object.values(rows).reduce((t, x) => t + x.opex, 0), room = base - opex;
   // L'emprunt possible : ce que l'épargne peut donner en quatre levées, sans dépasser la dette que la Commission accepte
   const cap = levyCapacity(), target = tutorMoney(pl.year).debt / 100 * gdpYear(), able = Math.max(0, Math.min(roll + cap * SESSION.levyYear, Math.max(roll, roll + target - publicDebt())));
-  return { rows, own, endowment, cash, debt, reserve, base, opex, room, able, roll, dAsk, capex: R.total };
+  return { rows, own, endowment, cash, debt, reserve, progs, base, opex, room, able, roll, dAsk, capex: R.total };
 }
 // L'avis des Finances : le fonctionnement d'abord, les districts, puis les chantiers par importance tant que l'argent suit ; l'emprunt ne sert qu'à bâtir (et à rendre l'ancien)
 function sessionAdvise(pl) {
@@ -51,6 +51,8 @@ function sessionSums(pl) {
   const opex = Object.values(Z.grant).reduce((t, g) => t + g.opex, 0), capex = Object.values(Z.grant).reduce((t, g) => t + g.capex, 0), envelope = S.base + Z.borrow;
   return { ...S, D, given: opex + capex + D, gOpex: opex, gCapex: capex, envelope, left: envelope - opex - capex - D, borrow: Z.borrow };
 }
+// Une année où les Finances elles-mêmes ne bouclent pas : leur avis reste possible, et la caisse manquera
+function sessionFloor(pl) { const S = sessionBuild(pl), A = sessionAdvise(pl); return Math.min(0, S.base + A.borrow - A.districts - Object.values(A.grant).reduce((t, g) => t + g.opex + g.capex, 0)); }
 function sessionFollow(pl) {
   pl.session = null; const A = sessionState(pl).advice, ask = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year), tot = ask.reduce((t, d) => t + d.budget.ask + (d.budget.opAsk || 0), 0), k = tot > 0 ? Math.min(1, A.districts / tot) : 1;
   pl.dgrants = {}; pl.ogrants = {};

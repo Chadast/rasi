@@ -104,7 +104,7 @@ const keptCamps = () => state.projects.filter(p => p.camp && p.camp.status === '
 // ================= Chantiers =================
 const projectById = id => byId(state.projects, id);
 const projectAt = c => state.projects.find(p => p.x === c.x && p.y === c.y && p.type !== 'road' && p.status !== 'draft' && p.status !== 'queued' && p.status !== 'planned');
-const ownerName = p => p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay === 'snt' ? `${NATIONAL_TRANSPORT.name} (sur sa caisse)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
+const ownerName = p => p.agency ? (agencyById(p.agency) || { name: 'Agence' }).name : p.district ? (districtById(p.district) || { name: 'District' }).name : p.private ? `Secteur privé (${(firmById(p.firmId) || {}).name || 'société'})` : p.entType ? `${ENTERPRISES[p.entType].name} (sur ses bénéfices)` : p.ownerPay === 'snt' ? `${NATIONAL_TRANSPORT.name} (sur sa caisse)` : p.ownerPay ? `${WH_OWNER_NAME[p.ownerPay] || p.ownerPay} (sur sa caisse)` : bureauName(p.ministry);
 const topProjects = () => state.projects.filter(p => p.type !== 'segment'); // les segments s'affichent dans la fiche de leur piste
 const homeCell = () => cellAt(state.landing.x, state.landing.y); // les colons logent au débarquement
 const neighbors4 = c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => cellAt(c.x + dx, c.y + dy)).filter(Boolean);
@@ -129,7 +129,7 @@ const ONE_PER_CELL = ['quarry', 'clayPit', 'ironMine', 'coalMine'];
 const DISTRICT_ONLY = ['town', 'police', 'dispensary', 'civil']; // lot BV4-11 : sur un territoire de district, c'est le district qui les bâtit
 function siteError(tpl, c, self = null) {
   if (!isLandCell(c)) return 'Le chantier doit être à terre.';
-  if (!(self && self.district) && DISTRICT_ONLY.includes(Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl))) { const dd = districtOf(c); if (dd) return `Territoire de « ${dd.name} » : c’est le district qui bâtit ici.`; }
+  if (!(self && (self.district || self.agency)) && DISTRICT_ONLY.includes(Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl))) { const dd = districtOf(c); if (dd) return `Territoire de « ${dd.name} » : c’est le district qui bâtit ici.`; }
   if (tpl.needsTech && !techDone(tpl.needsTech)) return `Il faut d’abord la recherche « ${TECHS[tpl.needsTech].name} » (${FACILITIES[TECHS[tpl.needsTech].type].name.toLowerCase()}).`;
   if (tpl.site === 'coast' && !isCoast(c)) return 'Ce projet doit être au bord de la mer.';
   if (tpl.site === 'river' && c.terrain !== 'river') return 'Ce projet doit être au bord du fleuve.';
@@ -172,6 +172,7 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'settlement' && !townAt(c) && !state.stages.some(x => x.x === c.x && x.y === c.y)) return 'Il faut un bourg officiel ou une étape de piste.';
   const portHere = allPorts().find(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; });
   if (tpl.effect && tpl.effect.quay && portHere && portQuays(portHere) >= quayLimit(portHere)) return `La côte de cette case ne permet pas d’autre quai (${fmt(quayLimit(portHere))} quai${quayLimit(portHere) > 1 ? 's' : ''} de ${fmt(QUAY.lengthM)} m).`;
+  if (tpl.effect && tpl.effect.quay && !portHere && c.terrain !== 'beach') return 'Un port ne se bâtit que sur la plage du sud.'; // l'auteur, 22 décembre 2026 ; ceux qui existent déjà ailleurs restent
   if (tpl.effect && tpl.effect.quay && !portHere && coastM(c) < QUAY.lengthM) return 'La côte de cette case est trop courte pour un quai de 100 m.';
   if (tpl.site === 'limestone' && c.found !== 'limestone') return 'Il faut un gisement de calcaire confirmé : faire une étude détaillée d’abord.';
   if (tpl.site === 'iron' && c.found !== 'iron') return 'Il faut un gisement de fer confirmé par une étude détaillée.';
@@ -350,7 +351,7 @@ function projectPlan(p) {
   const minWeeks = Math.max(...Object.values(p.labor).map(l => l.monthMen / l.max)) * WEEKS_PER_MONTH;
   const camp = needsCamp(p) ? maxWorkers(p) * qOf('food', CAMP.foodTPerWorkerWeek) * minWeeks * marketPrice('food') : 0;
   // Un chantier de district loin des ports : les charrettes y coûtent plus que tout le reste, le devis les compte (22 décembre 2026)
-  const base = materials + labor + camp, haul = p.district ? remoteHaul(all, cellAt(p.x, p.y), base) : 0;
+  const base = materials + labor + camp, haul = p.district ? remoteHaul(all, cellAt(p.x, p.y), base) : p.agency ? remoteHaul(all, cellAt(p.x, p.y), 0) : 0;
   return { lines, materials, labor, camp, haul, total: base + haul, minWeeks };
 }
 // Les charrettes depuis le port le moins cher ; 0 tant qu'elles coûtent moins que le reste du devis (le chantier est à portée)
@@ -461,7 +462,7 @@ function chantierDemand(p, m) {
   const flow = cs.reduce((t, c) => t + c.flowMonthly, 0);
   const need = (state.bourseNeeds || []).find(n => z && n.site === z.id && n.good === m);
   let text, short = null; // short : le même motif en deux mots, pour le tableau des matériaux
-  const cash = p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity;
+  const cash = p.agency ? (agencyById(p.agency) || { cash: 0 }).cash : p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity;
   if (p.hold) { text = 'chantier suspendu faute de fonds : il ne demande rien'; short = 'suspendu'; }
   else if (want >= 0.5 && cash <= 0) { text = p.district ? 'la caisse du district est vide : le chantier ne signe rien' : 'la caisse de la société est vide : le chantier ne signe rien'; short = 'caisse vide'; }
   else if (want < 0.5) text = 'rien à demander (assez sur place, ou tout reçu)';
@@ -549,11 +550,11 @@ function workSites() {
       continue;
     }
     // Lot A1 : un chantier de district ne travaille que si la caisse du district peut payer sa semaine (la caisse ne descend jamais sous zéro)
-    if (p.district && !districtCanPay(p)) {
+    if (p.district && !districtCanPay(p) || p.agency && !agencyCanPay(p)) {
       for (const q in p.workers) p.workers[q] = 0;
       p.working = false;
-      p.blockers = ['la caisse du district ne couvre pas la semaine'];
-      p.eta = null; p.etaReason = 'la caisse du district ne couvre pas la semaine';
+      p.blockers = [`la caisse ${p.agency ? 'de l’agence' : 'du district'} ne couvre pas la semaine`];
+      p.eta = null; p.etaReason = p.blockers[0];
       continue;
     }
     const spent0 = p.spent || 0; // dépense de la semaine, comptée au plafond des Travaux publics (chantiers publics)
@@ -822,6 +823,7 @@ function completeProject(p) {
     d.carts = (d.carts || 0) + moved;
     addLog(`${d.name} ouvert (${fmt(capacityOf(d))} t) : la production voisine y est livrée, les chantiers voisins s’y servent${moved ? `, ${fmt(moved)} charrettes y sont rattachées` : ' ; il n’a pas encore de charrettes'}. Réserves et flotte se règlent au Commerce.`);
   }
+  if (p.agency) agencyDone(p);
   if (p.type === 'segment') finishSegment(p);
   if (p.type === 'railLine') openRailLine(p);
   if (p.type === 'atelierSite') { const a = firmById(p.firmId); if (a) { (a.sites = a.sites || []).push({ depotId: p.depotId, level: 1, river: cellAt(p.x, p.y).terrain === 'river' }); a.buildingSite = null; addLog(`${a.name} ouvre un nouvel Atelier en ${cellName(cellAt(p.x, p.y))}.`); } }

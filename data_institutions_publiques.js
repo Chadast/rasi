@@ -887,6 +887,7 @@ const MINISTRIES = {
   ],
   economy: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Programmes', [['Agences', ['@fn:programmes']], ['Office du logement', ['@fn:housingOffice']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview', '@fn:empSkills']], ['Par employeur et par secteur', ['@fn:empEmployers', '@fn:empSectors']]]],
     ['Production et coûts', [['Bilan par bien', ['@fn:goodsBalance']], ['Demande de la construction', ['@fn:constructionDemand']], ['Structure des coûts', ['@fn:costStructure']], ['Chaîne de prix', ['@fn:priceChain']]]],
     ['Comptes de la nation', [['PIB', ['@fn:gdp']], ['Ménages', ['Ménages']], ['Panier, alimentation et indice des prix', ['Panier (par mois)', 'Alimentation', 'finance:Indice des prix']]]],

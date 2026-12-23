@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 23/12/2026 · Les grands programmes : quand un problème dépasse 2 % de ce que le pays produit en un an, un ministère propose une agence avec sa propre caisse, et vous choisissez le moyen puis qui paie. Conduites d’eau, office du logement, bourgs avec eau et évacuation, ensembles par région, huit notes nouvelles ; un port neuf ne se bâtit que sur la plage du sud, et les vivres débarquent avant les matériaux.
 - 22/12/2026 · Le charbon minéral existe : une mine s’ouvre sur les gisements du plateau, et les forges, briqueteries, savonneries, trains et poêles des familles le brûlent dès qu’il coûte moins cher que le bois.
 - 22/12/2026 · Le budget se fait en session : en septembre les ministères demandent et les Finances donnent leur avis, vous arbitrez sur une seule page, le conseil se prononce le 25 octobre ; les curseurs ont disparu. L’État emprunte par levées, l’épargne des habitants garde une réserve de sécurité et touche les intérêts.
 - 22/12/2026 · Les produits laitiers portent un seul nom partout, dans le catalogue, le cheptel et la page des pays.

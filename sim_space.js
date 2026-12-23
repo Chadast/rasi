@@ -43,6 +43,7 @@ function occupiedParts(c) {
     else if (d.warehouse) add(d.name, SPACE.warehouseHa * (1 + (d.level || 1)));
     else if (state.border && state.border.depotId === d.id) add(d.name, SPACE.outpostHa);
   }
+  add('jeunes arbres', plantedHa(c));
   const inTown = isCapital(c) || townsAt(c).length > 0;
   for (const o of state.offices.filter(at)) if (!inTown && !OFFICE_TYPES[o.type].noSite) add(OFFICE_TYPES[o.type].name, SPACE.officeHa);
   if (c.road || c.paved) add(c.paved ? 'route empierrée' : 'piste', SPACE.roadHaPerKm * MAP.cellKm);

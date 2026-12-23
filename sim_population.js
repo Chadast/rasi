@@ -67,7 +67,7 @@ function healthMonth() {
   // Fièvres dans les camps et les hameaux : risque réduit par les dispensaires et le savon
   for (const x of feverPlaces()) {
     if (x.c.fever && x.c.fever > state.day) continue;
-    const risk = H.feverRiskMonth * (1 - H.healthCut * (x.c.health || 0)) * (1 - H.soapCut * (state.soapCoverage || 0));
+    const risk = H.feverRiskMonth * (1 - H.healthCut * (x.c.health || 0)) * (1 - H.soapCut * (state.soapCoverage || 0)) * (x.c.water ? PROG.main.waterFever : 1) * (x.c.sewer ? PROG.main.sewerFever : 1); // les grandes conduites
     if (cellHash(state.seed, x.c.x, x.c.y, 300 + state.week) >= risk) continue;
     x.c.fever = state.day + H.feverWeeks * 7;
     const dead = Math.max(1, Math.round(x.n * H.feverDeaths));

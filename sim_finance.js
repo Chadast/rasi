@@ -807,6 +807,7 @@ const AUDIT_STEPS = {
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société des charrettes de Rasi (salaires, charrettes)', riverWeek: 'Transports fluviaux (bateliers, chalands)', localEmployment: 'Emploi par case', railWeek: 'Chemins de fer (équipes, charbon, matériel)', ateliersWeek: 'Ateliers et Chantiers', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
   housingWeek: 'Logement (achats de bois par les ménages, abris du quai)',
+  agenciesWeek: 'Agences des grands programmes', leviesWeek: 'Levées',
   adminWeek: 'Achats de l’administration (biens de consommation et bois scié)',
   reserveReleaseWeek: 'Réserve stratégique (déblocages vendus à la Société nationale)', reserveBuyWeek: 'Réserve stratégique (achats au marché)',
   researchWeek: 'Recherche (programmes, modernisation des sociétés privées)',
@@ -967,11 +968,12 @@ function moneyAccounts() {
     households: (state.hoard || 0) + state.debt.reserve + (P.wages || 0) + (P.profits || 0) + (P.indep || 0) + (state.housingPurse || 0),
     owners: state.ownersCash || 0,
     districts: (state.districts || []).reduce((t, d) => t + (d.cash || 0), 0), // lot A1 : la caisse de chaque district
+    agencies: agencyCash(), // les agences des grands programmes et l'office du logement
     centrales: centralCash(), // lot V4A-1c : les caisses des centrales de la bourse
   };
 }
 const MONEY_LABELS = { treasury: 'Trésor', enterprises: 'Entreprises publiques', snd: DISTRIBUTION.name, snt: NATIONAL_TRANSPORT.name, carriers: 'Fleuve et rail', ateliers: 'Ateliers et Chantiers', firms: 'Sociétés privées', traders: 'Commerçants',
-  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts', centrales: 'Centrales de la bourse' };
+  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts', centrales: 'Centrales de la bourse', agencies: 'Agences des programmes' };
 const moneyTotal = () => Object.values(moneyAccounts()).reduce((t, v) => t + v, 0);
 // Ce que le Trésor a déjà engagé ou gagné dans la semaine sans l'avoir encore payé ou encaissé (réglé au paiement de la semaine)
 function pendingNet() {

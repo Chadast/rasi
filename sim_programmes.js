@@ -1,0 +1,437 @@
+'use strict';
+// Rasi – les grands programmes (22 décembre 2026) : un ratio passe son seuil, le ministère propose un moyen, le Gouverneur choisit, une agence naît avec sa caisse,
+// chaque round se finance à part, les ouvrages vont à ceux qui les exploitent. Valeurs : PROG (data_programmes.js) ; état : state.agencies ; pièces : prog, progm, progn.
+
+// ---------- Les agences ----------
+const agencies = () => state.agencies || [];
+const agencyById = id => agencies().find(a => a.id === id);
+const agencyLive = a => ['montage', 'works', 'follow'].includes(a.status);
+const agencyOf = kind => agencies().find(a => a.kind === kind && agencyLive(a));
+const agencyProjects = a => state.projects.filter(p => p.agency === a.id && p.type !== 'segment' && ['active', 'queued'].includes(p.status));
+const agencyLeft = a => agencyProjects(a).reduce((t, p) => t + (p.type === 'road' ? roadCostLeft(p) : Math.max(0, projectPlan(p).total - (p.spent || 0))), 0);
+const roadCostLeft = p => p.segments.map(projectById).filter(s => s && s.status !== 'done').reduce((t, s) => t + Math.max(0, projectPlan(s).total - (s.spent || 0)), 0);
+const agencyCash = () => agencies().reduce((t, a) => t + a.cash, 0);
+function agencyPay(p, v) { const a = agencyById(p.agency); if (!a || !(v > 0)) return; a.cash -= v; agencySpent(a, v); }
+function agencyRefund(p, v) { const a = agencyById(p.agency); if (a) { a.cash += v; agencySpent(a, -v); } else state.treasury += v; }
+const agencySpent = (a, v) => { a.spent = (a.spent || 0) + v; const R = a.rounds && a.rounds[a.round]; if (R) R.spent = (R.spent || 0) + v; };
+// Ce qu'un chantier peut acheter cette semaine : la caisse se partage entre les chantiers ouverts, pour ne pas la dépenser plusieurs fois
+const agencyShare = p => { const a = agencyById(p.agency); return a ? Math.max(0, a.cash) / Math.max(1, state.projects.filter(q => q.agency === a.id && q.status === 'active' && q.type !== 'road').length) : 0; };
+function agencyCanPay(p) { // comme un district : au moins une semaine de dépense, jamais sous zéro
+  const a = agencyById(p.agency); if (!a) return false;
+  const plan = projectPlan(p), pace = plan.total / Math.max(1, plan.minWeeks); return a.cash >= Math.max(Math.min(Math.max(0, plan.total - (p.spent || 0)), pace * 2), Math.min(pace, 1500));
+}
+
+// ---------- Mesurer : régions, cases, prix ----------
+const riverXAt = y => { const r = state.cells.filter(c => c.y === y && c.terrain === 'river'); return r.length ? r.reduce((t, c) => t + c.x, 0) / r.length : MAP.size / 2; };
+function regionOf(c) {
+  const t = c.terrain === 'river' ? c.bank || 'plain' : c.terrain;
+  return ['beach', 'lagoon'].includes(t) ? 'front' : t === 'ridge' ? 'barre' : t === 'plateau' ? 'plateau' : ['mountain', 'pass'].includes(t) ? 'monts' : c.x <= riverXAt(c.y) ? 'ouest' : 'est';
+}
+const progMemo = { k: '', m: new Map() };
+// Un calcul gardé pour le mois : les programmes regardent la carte entière
+function progOnce(key, f) { const k = state.gameUid + ':' + Math.floor(state.day / 30.44); if (progMemo.k !== k) { progMemo.k = k; progMemo.m.clear(); } if (!progMemo.m.has(key)) progMemo.m.set(key, f()); return progMemo.m.get(key); }
+const progBar = () => PROG.bar * gdpYear();
+const typeCost = t => progOnce('cost:' + t, () => { const T = PROJECTS[t], h = homeCell(), p = newProjectRecord({ type: t, x: h.x, y: h.y, materials: { ...T.materials }, labor: JSON.parse(JSON.stringify(T.labor)) }); state.nextId--; return projectPlan(p).total; });
+const haulOf = (t, c) => progOnce(`haul:${t}:${idx(c.x, c.y)}`, () => remoteHaul(PROJECTS[t].materials || {}, c, 0)); // les charrettes depuis le port le moins cher
+const siteOutM = t => siteOutputMonth(FACILITIES[t]);
+const AG = { agency: -1 }; // une agence bâtit aussi sur le territoire d'un district
+// Les meilleures cases d'un chantier : à portée des repères (marchés et ports, ou ce qu'on veut servir), avec la place qu'il faut
+function progSites(type, n, near = null, ok = null) {
+  const tpl = PROJECTS[type]; if (!tpl || n < 1) return [];
+  const at = (near && near.length ? near : warehouses().map(cellOf)).filter(Boolean), one = ONE_PER_CELL.includes((tpl.effect || {}).facility) || !(tpl.effect || {}).facility, ha = projectHa({ type }), out = []; let left = Math.min(PROG.siteMax, Math.ceil(n));
+  const L = state.cells.filter(c => isLandCell(c) && (!ok || ok(c)) && !siteError(tpl, c, AG) && haulOf(type, c) <= typeCost(type) * PROG.haulMax).map(c => ({ c, d: Math.min(99, ...at.map(a => cartDays(a, c))) })).sort((a, b) => a.d - b.d);
+  for (const { c } of L) { if (left < 1) break; const q = one ? 1 : Math.min(left, 3, ha > 0 ? Math.floor((freeHa(c) + 1e-9) / ha) : 3); for (let i = 0; i < q; i++) out.push({ t: 'p', type, x: c.x, y: c.y }); left -= Math.max(0, q); }
+  return out;
+}
+// La chaîne d'un bien : ses sites, et ceux d'amont que le pays n'a pas déjà
+function progChain(type, n, near = null, depth = 0, ok = null) {
+  const def = FACILITIES[type], out = progSites(facilityTemplate(type), n, near, ok); if (depth > 3 || !out.length) return out;
+  for (const [g, per] of Object.entries(inputsOf(def))) {
+    if (g === 'food' || g === 'cattle' || g === 'tools') continue;
+    const mk = typesOf(g).find(t => FACILITIES[t].output === g); if (!mk) continue;
+    const need = out.length * siteOutM(type) * per, b = goodMonth(g), miss = need - Math.max(0, b.prod - b.use), k = Math.ceil(miss / siteOutM(mk) - 0.2);
+    if (k > 0) out.unshift(...progChain(mk, k, near, depth + 1, ok));
+  }
+  return out;
+}
+// Ce que coûte un ouvrage d'un round
+function itemCost(it) {
+  if (it.cost !== undefined) return it.cost;
+  if (it.t === 'p') { const f = FACILITIES[((PROJECTS[it.type].effect) || {}).facility]; return it.cost = typeCost(it.type) + haulOf(it.type, cellAt(it.x, it.y)) + (f ? Object.entries(f.start).reduce((t, [q, n]) => t + n * WAGES[q], 0) * ENTERPRISE.capitalMonths : 0); } // un site ouvre avec trois mois de salaires d'avance
+  if (it.t === 'road') { const R = { from: it.from, dest: it.dest, via: it.via, paved: it.paved, plan: [], route: [] }; planRoad(R); it.km = R.plan.reduce((t, s) => t + s.km, 0); return it.cost = R.plan.reduce((t, s) => t + Object.entries(s.materials).reduce((u, [g, q]) => u + q * sndPrice(g), 0) + Object.entries(s.labor).reduce((u, [q, l]) => u + l.monthMen * WAGES[q], 0), 0); }
+  if (it.t === 'rail') { const S = railSpec(it.a, it.b); it.km = S.km; return it.cost = RAIL.capital + Object.entries(S.materials).reduce((t, [g, q]) => t + q * importParity(g), 0) + S.labor.N.monthMen * WAGES.N + S.labor.Q.monthMen * WAGES.Q; }
+  if (it.t === 'tech') { const f = facilityById(it.f); return it.cost = f ? modernCost(f, it.k) : 0; }
+  if (it.t === 'herd') { const r = cattleRoute(); it.from = r; return it.cost = it.ids.length * PROG.herd * (GOODS.cattle.importPrice + routeFreight(r) * GOODS.cattle.tons); }
+  if (it.t === 'pay') return it.cost = it.month * PROG.serviceMonths;
+  if (it.t === 'survey') return it.cost = it.cells.length * (reconFee() + reconWeeks() * teamWeekCost()) + 3 * (SURVEY.study.cost[1] + SURVEY.study.weeks[1] * teamWeekCost());
+  if (it.t === 'stoves') return it.cost = it.n * sndPrice('tools');
+  return 0;
+}
+const itemName = it => it.t === 'p' ? it.type === 'town' ? 'Bourg' : PROJECTS[it.type].name : it.t === 'road' ? (it.paved ? 'Route empierrée' : 'Piste') : it.t === 'rail' ? 'Chemin de fer' : it.t === 'tech' ? 'Modernisation' : it.t === 'herd' ? 'Troupeau' : it.t === 'pay' ? 'Deux ans de salaires' : it.t === 'survey' ? 'Reconnaissance et études' : it.t === 'stoves' ? 'Poêles à charbon' : '';
+// Un round en clair : « 6 × Ferme vivrière »
+function itemsCount(items) { const n = {}; for (const it of items) { const k = itemName(it); (n[k] = n[k] || { n: 0, km: 0, c: 0 }); n[k].n += it.t === 'herd' ? it.ids.length : it.t === 'stoves' ? it.n : 1; n[k].c += itemCost(it); n[k].km += it.km || 0; } return Object.entries(n).map(([k, v]) => ({ k, ...v })).sort((a, b) => b.c - a.c); }
+const itemsText = items => itemsCount(items).map(x => x.km ? `${x.k.toLowerCase()} (${fmt(Math.round(x.km))} km)` : x.n > 1 ? `${fmt(x.n)} × ${x.k.toLowerCase()}` : x.k.toLowerCase()).join(', ');
+const itemsRows = (items, n) => { const L = itemsCount(items); return [...L.slice(0, n).map(x => [x.k, x.km ? `${fmt(Math.round(x.km))} km, ${fmt(Math.round(x.c))}` : `${fmt(x.n)}, pour ${fmt(Math.round(x.c))}`]), ...(L.length > n ? [['Le reste', fmt(Math.round(L.slice(n).reduce((t, x) => t + x.c, 0)))]] : [])]; };
+const roundCost = R => R.items.reduce((t, it) => t + itemCost(it), 0);
+// Ce qu'un round achète à l'étranger : les biens que le pays ne fait pas assez
+const roundForeign = R => R.items.reduce((t, it) => t + (it.t === 'herd' || it.t === 'rail' ? itemCost(it) * 0.6 : it.t === 'p' ? Object.entries(PROJECTS[it.type].materials || {}).reduce((u, [g, q]) => u + (goodMonth(g).prod < q ? q * sndPrice(g) : 0), 0) : 0), 0);
+
+// ---------- Les programmes : le problème (check), les moyens (means), les ouvrages (build), l'objectif (goal) ----------
+const importShare = g => { const b = goodMonth(g), u = Math.max(b.use, b.imp); return u > 0 ? clamp(b.imp / u, 0, 1) : 0; };
+const growthYear = () => { const h = state.history.filter(r => r.pop > 0), a = h[Math.max(0, h.length - 1 - WEEKS_PER_YEAR)], b = h[h.length - 1]; return a && b ? clamp(b.pop / a.pop - 1, 0, 0.08) : 0.02; };
+const liveSites = t => state.facilities.filter(f => f.type === t && !f.ruin);
+const techItems = types => state.facilities.filter(f => !f.ruin && types.includes(f.type) && canAdopt(f)).flatMap(f => adoptableTechs(f).filter(k => !deliveryError(f, k)).slice(0, 1).map(k => ({ t: 'tech', f: f.id, k }))).slice(0, PROG.siteMax);
+const localCostOk = g => { const t = typesOf(g).find(x => FACILITIES[x].output === g); if (!t) return false; const def = FACILITIES[t], u = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) / siteOutM(t) + Object.entries(inputsOf(def)).reduce((s, [i, q]) => s + q * marketPrice(i), 0); return u <= importParity(g) * 1.2; };
+const industrial = g => !!GOODS[g] && !GOODS[g].well && !GOODS[g].fleet && !GOODS[g].migrants && !['food', 'cattle', 'fish', 'meat', 'milk', 'palmFruit'].includes(g);
+const settled = () => state.cells.filter(c => c.pop > 0 && (isCapital(c) || townsAt(c).length || c.hamlet));
+const bigCells = n => settled().filter(c => c.pop >= n).sort((a, b) => b.pop - a.pop);
+// Le chemin d'une conduite : la case d'eau la plus proche, à quatre cases au plus ; la prise d'eau propre est au fleuve
+function mainPath(c, kind) {
+  const ok = kind === 'water' ? x => x.terrain === 'river' : x => ['river', 'lagoon'].includes(x.terrain) || isCoast(x); let best = null;
+  if (ok(c)) return [c];
+  for (const w of state.cells) if (isLandCell(w) && ok(w)) { const d = Math.max(Math.abs(w.x - c.x), Math.abs(w.y - c.y)); if (d < PROG.main.cells && (!best || d < best.d || d === best.d && (kind === 'water' ? w.y < best.w.y : w.y > best.w.y))) best = { w, d }; } // la prise en amont (au nord), le rejet en aval
+  if (!best) return null;
+  const P = shortestPath(best.w, c); return P && P.length <= PROG.main.cells ? P.map(([x, y]) => cellAt(x, y)) : null;
+}
+const mainDry = (kind, min = PROG.main.pop) => bigCells(min).filter(c => !c[kind] && mainPath(c, kind));
+const mainItems = (kind, cells) => { const seen = new Set(), out = []; for (const c of cells) { if (seen.has('s' + idx(c.x, c.y))) continue; for (const w of mainPath(c, kind) || []) { for (const n of [w, ...neighbors4(w)]) seen.add('s' + idx(n.x, n.y)); if (!seen.has(idx(w.x, w.y)) && !(w.mains || {})[kind]) { seen.add(idx(w.x, w.y)); out.push({ t: 'p', type: kind + 'Main', x: w.x, y: w.y }); } } } return out; };
+const progDistrictCells = d => state.cells.filter(c => inDistrict(d, c));
+const districtHas = (d, type) => state.offices.some(o => o.type === type && inDistrict(d, cellAt(o.x, o.y))) || state.projects.some(p => p.type === (type === 'dispensary' ? 'dispensaryExtra' : type) && ['active', 'queued', 'planned'].includes(p.status) && inDistrict(d, cellAt(p.x, p.y)));
+const districtHome = d => progDistrictCells(d).sort((a, b) => b.pop - a.pop)[0];
+const serviceItems = types => (state.districts || []).flatMap(d => { const c = districtHome(d), out = []; if (!c) return out; for (const t of types) if (!districtHas(d, t)) { const type = t === 'dispensary' ? 'dispensaryExtra' : t, s = progSites(type, 1, [c], x => inDistrict(d, x)); if (s.length) out.push(...s, { t: 'pay', month: (OFFICE_TYPES[t] || {}).opexMonth || 0, office: t, x: s[0].x, y: s[0].y }); } return out; });
+const homelessRate = () => { const p = totalPopulation(), pl = Object.values(state.places || {}).reduce((t, v) => t + v, 0); return p > 0 ? clamp(1 - pl / p, 0, 1) : 0; };
+const linkRoads = (n = 4) => { const comp = roadComponent(cellOf(portDepot())), from = cellOf(portDepot()); return bigCells(80).filter(c => !comp.has(idx(c.x, c.y)) && (c.x !== from.x || c.y !== from.y) && !state.projects.some(p => p.type === 'road' && p.dest && p.dest.x === c.x && p.dest.y === c.y && ['active', 'queued', 'planned'].includes(p.status))).slice(0, n).map(c => ({ t: 'road', from: { x: from.x, y: from.y }, dest: { x: c.x, y: c.y }, paved: false })); };
+const plantItems = (n, ok = null) => state.cells.filter(c => isLandCell(c) && !c.forest && !isCapital(c) && !(state.plantations || []).some(p => p.x === c.x && p.y === c.y) && freeHa(c) >= PROG.plant.ha * 1.5 && ['plain', 'plateau', 'ridge', 'mountain'].includes(c.terrain) && (!ok || ok(c))).map(c => ({ c, d: Math.min(...warehouses().map(w => cartDays(cellOf(w), c))) })).sort((a, b) => a.d - b.d).slice(0, n).map(({ c }) => ({ t: 'p', type: 'plantation', x: c.x, y: c.y }));
+const forestLoss = () => { const L = liveSites('logging'), cut = L.reduce((t, f) => t + siteOut(f, 'rawWood') * WEEKS_PER_YEAR, 0) + goodMonth('rawWood').use * 0, ha = state.cells.reduce((t, c) => t + (c.forest ? forestHa(c) : 0), 0), grow = L.some(hasRegrowth) ? ha * SPACE.forestTPerHa / 30 : 0; return { cut, grow, ha }; };
+const mineGood = () => ['limestone', 'clay', 'ironOre', 'coal'].map(g => ({ g, b: goodMonth(g), out: Math.max(0, ...Object.keys(MARKETS).map(c => ((MARKETS[c].buys || {})[g] || [])[1] || 0)) })).map(x => ({ ...x, need: Math.max(x.b.imp, x.b.prod < 1 ? x.out : 0), v: 0 })).filter(x => x.need * GOODS[x.g].importPrice > 60 && importShare(x.g) >= (x.b.imp > 0 ? 0.6 : 0)).sort((a, b) => b.need * GOODS[b.g].importPrice - a.need * GOODS[a.g].importPrice)[0];
+const depositOf = g => g === 'ironOre' ? 'iron' : g, mineOf = g => ({ limestone: 'quarry', clay: 'clayPit', ironOre: 'ironMine', coal: 'coalMine' }[g]);
+const P_ = (id, o) => ({ id, ...o });
+const PROGRAMMES = {
+  vivrier: { ministry: 'agriculture', name: 'Le programme vivrier',
+    check() { const h = state.hh; if (!h) return null; const b = goodMonth('food'), r = b.use > 0 ? b.prod / (b.use * Math.pow(1 + growthYear(), 5)) : 2;
+      return h.coverage < 0.65 ? { v: 1 - h.coverage, why: `Seuls ${fmt(h.coverage * 100)} % des vivres nécessaires sont servis.` } : r < 1.05 && h.coverage < 1.5 && b.use > 0 ? { v: 1.05 - r, why: `Dans cinq ans, nos récoltes ne couvriraient que ${fmt(Math.min(1, r) * 100)} % des vivres, au rythme où le pays grandit.` } : null; },
+    goal: { label: 'Vivres faits au pays', get: () => { const b = goodMonth('food'); return b.use > 0 ? b.prod / b.use : 1; }, target: 1.05 },
+    means: { sites: 'De nouveaux champs', modern: 'Des machines dans les fermes', mix: 'Moitié champs, moitié machines' }, advice: () => vacancies().total > 0.05 * groupsActives() ? 'modern' : 'sites',
+    build(m) { const b = goodMonth('food'), miss = Math.max(0, b.use * Math.pow(1 + growthYear(), 5) * 1.05 - b.prod), n = Math.ceil(miss / siteOutM('farm')); return [{ name: 'Semer et récolter', items: [...(m !== 'modern' ? progSites('farm', m === 'mix' ? n / 2 : n) : []), ...(m !== 'sites' ? techItems(['farm']) : [])] }]; } },
+  elevage: { ministry: 'agriculture', name: 'Des clients pour l’élevage',
+    check() { const m = goodMonth('milk'); if (m.prod < 5000) return null; const r = m.use / m.prod; return r < 0.5 ? { v: 0.5 - r, why: `Nous ne vendons que ${fmt(r * 100)} % du lait de nos ranchs. Le reste se perd en une semaine.` } : null; },
+    goal: { label: 'Lait vendu', get: () => { const m = goodMonth('milk'); return m.prod > 0 ? Math.min(1, m.use / m.prod) : 1; }, target: 0.8 }, means: { sites: 'Des laiteries près des ranchs, des abattoirs près des villes' },
+    build() { const m = goodMonth('milk'), n = Math.ceil((m.prod * 0.8 - m.use) / (siteOutM('dairyWorks') * 8)), heads = liveSites('ranch').reduce((t, f) => t + Math.max(0, (f.herd || 0) - RANCH.density * siteHa('ranch', f.level)), 0); return [{ name: 'Laiteries et abattoirs', items: [...progSites('dairyWorks', n, liveSites('ranch').map(cellOf)), ...progSites('slaughterhouse', Math.min(4, heads / 40), bigCells(300))] }]; } },
+  ranchs: { ministry: 'agriculture', name: 'Remplir les ranchs',
+    check() { const R = liveSites('ranch'), E = R.filter(f => !(f.herd > 0)); return R.length >= 4 && E.length / R.length > 0.3 ? { v: E.length / R.length, why: `${fmt(E.length)} ranchs sur ${fmt(R.length)} n’ont pas de troupeau.` } : null; },
+    goal: { label: 'Ranchs avec un troupeau', get: () => { const R = liveSites('ranch'); return R.length ? R.filter(f => f.herd > 0).length / R.length : 1; }, target: 0.9 }, means: { sites: 'Un contrat de bétail, signé par l’agence elle-même' },
+    build() { return [{ name: 'Acheter et distribuer les bêtes', items: [{ t: 'herd', ids: liveSites('ranch').filter(f => !(f.herd > 0)).map(f => f.id) }] }]; } },
+  reboiser: { ministry: 'agriculture', name: 'Le reboisement',
+    check() { const F = forestLoss(); return F.cut > 500 && F.cut > F.grow * 1.05 && F.ha * SPACE.forestTPerHa / F.cut < 60 ? { v: 1 - F.grow / F.cut, why: `Nous coupons ${fmt(Math.round(F.cut))} t de bois par an, et la forêt n’en refait que ${fmt(Math.round(F.grow))}.` } : null; },
+    goal: { label: 'Hectares replantés', get: () => (state.plantations || []).reduce((t, p) => t + p.ha, 0), target: () => forestLoss().cut / SPACE.forestTPerHa * 10, abs: true }, means: { sites: 'Planter sur des terres vides, attendre vingt-cinq ans' },
+    build() { const F = forestLoss(); return [{ name: 'Planter', items: plantItems(clamp(Math.ceil((F.cut - F.grow) / SPACE.forestTPerHa * PROG.plant.years / PROG.plant.ha), 2, PROG.siteMax)) }]; } },
+  refugies: { ministry: 'agriculture', name: 'Le parc des réfugiés',
+    check() { const n = campPeople() + landPeople(); return n >= 1000 ? { v: Math.min(1, n / 5000), why: `${fmtP(n)} réfugiés vivent dans nos camps, presque sans travail.` } : null; },
+    goal: { label: 'Réfugiés encore dans les camps', get: () => campPeople(), target: 300, down: true, abs: true }, means: { sites: 'De quoi manger, travailler et vendre, autour d’un bourg' },
+    build() { const k = Math.min(5, Math.round((campPeople() + landPeople()) / 1000)), at = refugeeCamps().map(o => cellAt(o.x, o.y)), near = at.length ? at : [refugeeCell()]; return [{ name: 'Le bourg et les champs', items: [...progSites('town', Math.max(1, Math.round(k / 2)), near), ...progSites('farm', 7 * k, near), ...progSites('ranch', k, near), ...progSites('logging', k, near)] }, { name: 'Les ateliers et la vente', items: [...progSites('dairyWorks', k, near), ...progSites('slaughterhouse', Math.ceil(k / 2), near), ...progSites('sawpit', k, near)] }]; } },
+
+  importer: { ministry: 'industry', name: 'Fabriquer ce qu’on importe', good: () => Object.keys(GOODS).filter(g => industrial(g) && typesOf(g).some(t => FACILITIES[t].output === g && !MINING_TYPES.includes(t)) && importShare(g) > 0.6 && localCostOk(g)).map(g => ({ g, v: goodMonth(g).imp * GOODS[g].importPrice })).filter(x => x.v > 100).sort((a, b) => b.v - a.v)[0],
+    check() { const x = this.good(); return x ? { v: importShare(x.g), g: x.g, why: `${fmt(importShare(x.g) * 100)} % ${ofGood(x.g)} consommés ici viennent de l’étranger. Cela coûte ${fmt(Math.round(x.v * 12))} par an.` } : null; },
+    goal: { label: 'Part importée', get: a => importShare(a.good), target: 0.5, down: true }, means: { sites: 'De nouvelles usines, avec leurs matières', modern: 'Des machines dans les usines du pays', mix: 'Un peu des deux' },
+    build(m, a) { const g = a.good, t = typesOf(g).find(x => FACILITIES[x].output === g), b = goodMonth(g), n = Math.ceil(Math.max(b.use, b.imp) * 0.5 / siteOutM(t)); return [{ name: `Produire ${GOODS[g].name.toLowerCase()}`, items: [...(m !== 'modern' ? progChain(t, m === 'mix' ? n / 2 : n) : []), ...(m !== 'sites' ? techItems([t]) : [])] }]; } },
+  exporter: { ministry: 'industry', name: 'Une filière d’exportation', // pas de contrat signé, pas de construction
+    good: () => activeAgreements().flatMap(a => (a.lines || []).filter(l => l.side === 'buy').map(l => ({ g: l.good, c: a.country, q: l.monthly || l.qty || 0 }))).concat((state.contracts || []).map(c => ({ g: c.good, c: c.partner, q: requiredVolume(c) }))).filter(x => x.g && GOODS[x.g] && typesOf(x.g).length && x.q > goodMonth(x.g).prod * 0.8).sort((a, b) => b.q * GOODS[b.g].importPrice - a.q * GOODS[a.g].importPrice)[0],
+    check() { const x = this.good(), ex = Object.keys(GOODS).reduce((t, g) => t + goodMonth(g).exp * (GOODS[g].importPrice || 0), 0), im = Object.keys(GOODS).reduce((t, g) => t + goodMonth(g).imp * (GOODS[g].importPrice || 0), 0); return x && ex < im * 0.5 ? { v: 1 - ex / Math.max(1, im), g: x.g, why: `Nos ventes à l’étranger ne paient que ${fmt(ex / Math.max(1, im) * 100)} % de nos achats. ${(MARKETS[x.c] || { name: 'Un pays' }).name} a signé pour ${cargo(x.g, x.q)} par mois.` } : null; },
+    goal: { label: 'Ventes à l’étranger, par mois', get: a => goodMonth(a.good).exp * GOODS[a.good].importPrice, target: a => (a.vol || 1) * GOODS[a.good].importPrice * 0.8, abs: true }, means: { sites: 'Toute la chaîne d’un coup, jusqu’au quai' },
+    build(m, a) { const x = this.good(), g = a.good, t = typesOf(g).find(k => FACILITIES[k].output === g); a.vol = x ? x.q : a.vol || siteOutM(t) * 4; return [{ name: `La chaîne ${ofGood(g)}`, items: progChain(t, Math.ceil(Math.max(0, a.vol - goodMonth(g).prod * 0.5) / siteOutM(t))) }]; } },
+  moderniser: { ministry: 'industry', name: 'Moderniser une filière', type: () => Object.keys(FACILITIES).filter(t => t !== 'farm').map(t => ({ t, n: techItems([t]).length, all: liveSites(t).length })).filter(x => x.all >= 3 && x.n / x.all > 0.5).sort((a, b) => b.n - a.n)[0],
+    check() { const x = this.type(); return x ? { v: x.n / x.all, g: x.t, why: `${fmt(x.n)} sites sur ${fmt(x.all)} (${FACILITIES[x.t].name.toLowerCase()}) travaillent encore sans une technique que le pays connaît.` } : null; },
+    goal: { label: 'Sites en retard d’une technique', get: a => { const L = liveSites(a.good); return L.length ? techItems([a.good]).length / L.length : 0; }, target: 0.2, down: true }, means: { modern: 'Un quart donné, trois quarts prêtés à chaque entreprise' },
+    build(m, a) { return [{ name: 'Équiper les ateliers', items: techItems([a.good]) }]; } },
+
+  bassin: { ministry: 'mines', name: 'Un bassin minier et son client', early: true,
+    check() { const x = mineGood(); return x ? { v: importShare(x.g) || 0.6, g: x.g, why: x.b.imp > 0 ? `${fmt(importShare(x.g) * 100)} % ${ofGood(x.g)} viennent de l’étranger, ${cargo(x.g, x.b.imp)} par mois.` : `Des pays voisins achètent ${cargo(x.g, x.out)} par mois. Nous n’en vendons pas.` } : null; },
+    goal: { label: 'Produit par la mine, par mois', get: a => goodMonth(a.good).prod, target: a => siteOutM(mineOf(a.good)) * 0.8, abs: true }, means: { sites: 'Une agence qui explore, ouvre la mine, puis loge les mineurs' },
+    build(m, a) { const g = a.good, D = depositOf(g), T = DEPOSIT_TERRAINS[D], known = state.cells.filter(c => c.found === D && !facilitiesAt(c).length), blind = state.cells.filter(c => isLandCell(c) && T.includes(c.terrain) && !c.reconned).sort((p, q) => cartDays(cellOf(portDepot()), p) - cartDays(cellOf(portDepot()), q)).slice(0, 14);
+      return [{ name: 'Explorer', survey: D, items: known.length ? [] : [{ t: 'survey', target: D, cells: blind.map(c => idx(c.x, c.y)) }] }, { name: 'Ouvrir la route et la mine', late: 'mine', items: [] }, { name: 'Loger les mineurs', late: 'homes', items: [] }]; } },
+  energie: { ministry: 'mines', name: 'Changer d’énergie',
+    check() { const F = forestLoss(); return coalAround() && F.cut > 500 && F.cut > F.grow * 1.05 && coalRatio('rawWood') < 1.4 && (state.stoves || 0) * COAL.stovePeople < totalPopulation() * 0.5 ? { v: 1 - F.grow / F.cut, why: `La forêt recule à cause du bois brûlé, et le charbon minéral se trouve désormais.` } : null; },
+    goal: { label: 'Habitants chauffés au charbon', get: () => Math.min(1, (state.stoves || 0) * COAL.stovePeople / Math.max(1, totalPopulation())), target: 0.5 }, means: { sites: 'Une mine si le gisement est connu, et un poêle par famille' },
+    build() { const n = Math.ceil((totalPopulation() * 0.6 - (state.stoves || 0) * COAL.stovePeople) / COAL.stovePeople); return [{ name: 'Le charbon, puis les poêles', items: [...progSites('coalMine', localOutput('coal') > 0 ? 0 : 1), { t: 'stoves', n: Math.max(0, n) }] }]; } },
+
+  materiaux: { ministry: 'works', name: 'Les biens de construction', gap: () => ['bricks', 'sawnWood', 'limestone'].map(g => ({ g, need: state.projects.filter(p => ['active', 'queued', 'planned'].includes(p.status) && p.type !== 'road').reduce((t, p) => t + Math.max(0, (p.materials[g] || 0) - ((p.consumed || {})[g] || 0)), 0) + agencies().filter(agencyLive).reduce((t, a) => t + a.rounds.slice(a.round).flatMap(R => R.items).reduce((u, it) => u + (it.t === 'p' && !it.done && !it.p ? (PROJECTS[it.type].materials || {})[g] || 0 : 0), 0), 0) })).map(x => ({ ...x, miss: x.need / 36 - goodMonth(x.g).prod * 0.9 })).filter(x => x.miss > 0.2 * x.need / 36 && x.miss > 1),
+    check() { const L = this.gap(); return L.length ? { v: clamp(Math.max(...L.map(x => x.miss / (x.need / 36))), 0, 1), why: `Les chantiers signés demanderont ${affList(L.map(x => cargo(x.g, x.need)))} en trois ans. Le pays n’en fait pas assez.` } : null; },
+    goal: { label: 'Matériaux importés', get: () => { const L = ['bricks', 'sawnWood', 'limestone'].map(goodMonth), u = L.reduce((t, b) => t + Math.max(b.use, b.imp), 0); return u > 0 ? L.reduce((t, b) => t + b.imp, 0) / u : 0; }, target: 0.1, down: true }, means: { sites: 'De nouveaux sites', modern: 'Des machines dans ceux qui existent', mix: 'Un peu des deux' },
+    build(m) { return [{ name: 'Briques, planches et calcaire', items: [...(m !== 'modern' ? this.gap().flatMap(x => progChain(typesOf(x.g).find(t => FACILITIES[t].output === x.g), Math.min(8, Math.ceil(x.miss * (m === 'mix' ? 0.5 : 1) / siteOutM(typesOf(x.g).find(t => FACILITIES[t].output === x.g)))))) : []), ...(m !== 'sites' ? techItems(['brickworks', 'sawpit', 'quarry', 'clayPit']) : [])] }]; } },
+  travaux: { ministry: 'works', name: 'Les grands travaux', stop: () => unemploymentRate() < 0.05,
+    check() { const u = unemploymentRate(); return u > 0.1 ? { v: u, why: `${fmt(u * 100)} % des actifs sont sans travail.` } : null; },
+    goal: { label: 'Chômage', get: () => unemploymentRate(), target: 0.05, down: true }, means: { sites: 'Des travaux utiles qui demandent beaucoup de bras : pistes, plantations, bourgs' },
+    build() { const n = unemploymentRate() * groupsActives(); return [{ name: 'Des bras au travail', items: [...linkRoads(5), ...progSites('town', Math.min(4, Math.ceil(n / 300)), bigCells(150)), ...plantItems(clamp(Math.ceil(n / 60), 2, 16))] }]; } },
+  logement: { ministry: 'works', name: 'Le logement',
+    check() { const h = homelessRate(); return h > 0.2 ? { v: h, why: `${fmt(h * 100)} % des habitants n’ont pas de place dans une vraie maison.` } : null; },
+    goal: { label: 'Habitants sans vraie maison', get: homelessRate, target: 0.1, down: true }, means: { sites: 'Des bourgs et des maisons, que les familles paient chaque mois' },
+    build() { const t = bigCells(100).filter(c => lotsAt(c) - placesAt(c) >= PROG.house.places && (townsAt(c).length || isCapital(c))), need = homelessRate() * totalPopulation() * 0.5 / PROG.house.places, H = []; for (const c of t) for (let k = Math.floor((lotsAt(c) - placesAt(c)) / PROG.house.places); k > 0 && H.length < Math.min(need, PROG.siteMax); k--) H.push({ t: 'p', type: 'houseBlock', x: c.x, y: c.y });
+      const tw = progSites('town', clamp((need - H.length) / 12, H.length >= need ? 0 : 1, 5), bigCells(150)); return [{ name: 'Les bourgs et les maisons', items: [...tw, ...H] }, { name: 'Les maisons des nouveaux bourgs', items: tw.flatMap(x => Array.from({ length: 6 }, () => ({ t: 'p', type: 'houseBlock', x: x.x, y: x.y }))) }].filter(R => R.items.length); } },
+  eauSale: { ministry: 'works', name: 'L’eau sale', check() { const L = mainDry('sewer'); return L.length ? { v: L.length / Math.max(1, bigCells(PROG.main.pop).length), why: `${fmt(L.length)} ville${L.length > 1 ? 's' : ''} de plus de ${fmt(PROG.main.pop)} habitants rejette${L.length > 1 ? 'nt' : ''} ses eaux sales sans conduite.`.replace('rejettent ses', 'rejettent leurs') } : null; },
+    goal: { label: 'Habitants servis', get: () => servedShare('sewer'), target: 0.5 }, means: { sites: 'Un collecteur en briques, jusqu’au fleuve, à la mer ou à la lagune' }, build() { return [{ name: 'Le collecteur', items: mainItems('sewer', mainDry('sewer').slice(0, 4)) }]; } },
+  eauPropre: { ministry: 'works', name: 'L’eau propre', // jamais avant l'eau sale : amener l'eau à une ville sans évacuation la ferait stagner
+    cells: () => mainDry('water').filter(c => c.sewer || agencyOf('eauSale')), check() { const L = this.cells(); return L.length ? { v: L.length / Math.max(1, bigCells(PROG.main.pop).length), why: `${fmt(L.length)} ville${L.length > 1 ? 's' : ''} de plus de ${fmt(PROG.main.pop)} habitants boi${L.length > 1 ? 'vent' : 't'} encore l’eau de ses puits.`.replace('boivent encore l’eau de ses', 'boivent encore l’eau de leurs') } : null; },
+    goal: { label: 'Habitants servis', get: () => servedShare('water'), target: 0.5 }, means: { sites: 'Une conduite de fonte depuis le fleuve' }, build() { return [{ name: 'La conduite', items: mainItems('water', this.cells().slice(0, 4)) }]; } },
+
+  rail: { ministry: 'transport', name: 'Le chemin de fer', od: () => { const F = state.odFlows; if (!F) return null; return Object.entries(F.last || {}).filter(([, t]) => t >= RAIL.volumeT).sort((a, b) => b[1] - a[1]).map(([k, t]) => { const [a, b] = k.split('>').map(s => { const [x, y] = s.split(',').map(Number); return { x, y }; }); return { a, b, t }; }).find(r => Math.abs(r.a.x - r.b.x) + Math.abs(r.a.y - r.b.y) >= 2 && !railLines().some(L => [r.a, r.b].every(c => L.path.some(([x, y]) => x === c.x && y === c.y)))); },
+    check() { const x = this.od(); return x ? { v: Math.min(1, x.t / 1000), why: `${fmt(Math.round(x.t))} t ont circulé le mois dernier entre ${cityName(cellAt(x.a.x, x.a.y))} et ${cityName(cellAt(x.b.x, x.b.y))}, sur des charrettes.` } : null; },
+    goal: { label: 'Tonnes portées par le rail, par mois', get: () => railLines().reduce((t, L) => t + (L.cur.t || 0), 0), target: 200, abs: true }, means: { sites: 'Une ligne, ses gares et une compagnie publique' }, build() { const x = this.od(); return [{ name: 'La ligne', items: x ? [{ t: 'rail', a: x.a, b: x.b }] : [] }]; } },
+  port: { ministry: 'transport', name: 'Un port neuf', busy: () => allPorts().filter(P => (P.quayUse || 0) > 0.85), check() { const B = this.busy(); return B.length && progSites('port', 1, null, c => !allPorts().some(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; })).length ? { v: Math.max(...B.map(P => P.quayUse)), why: `Le quai travaille à ${fmt(Math.max(...B.map(P => P.quayUse)) * 100)} % de ce qu’il peut faire. Les navires attendent.` } : null; },
+    goal: { label: 'Charge du quai', get: () => Math.max(0, ...allPorts().map(P => P.quayUse || 0)), target: 0.6, down: true }, means: { sites: 'Un second port, sur la plage du sud' },
+    build() { const s = progSites('port', 1, null, c => !allPorts().some(P => { const d = depotById(P.depotId); return d.x === c.x && d.y === c.y; }))[0]; if (!s) return []; const f = cellOf(portDepot()); return [{ name: 'Le port et sa route', items: [s, { ...s }, { t: 'road', from: { x: f.x, y: f.y }, dest: { x: s.x, y: s.y }, paved: true }, ...progSites('warehouse', 1, [cellAt(s.x, s.y)])] }]; } },
+
+  etat: { ministry: 'interior', name: 'L’État dans chaque district', types: ['police', 'civil', 'peace'], check() { const D = state.districts || [], n = D.reduce((t, d) => t + this.types.filter(k => !districtHas(d, k)).length, 0); return D.length && n >= 3 ? { v: n / (D.length * this.types.length), why: `Il manque ${fmt(n)} bureaux dans nos ${fmt(D.length)} districts : police, état civil, juge de paix.` } : null; },
+    goal: { label: 'Bureaux ouverts', get: () => { const D = state.districts || [], T = ['police', 'civil', 'peace']; return D.length ? D.reduce((t, d) => t + T.filter(k => state.offices.some(o => o.type === k && inDistrict(d, cellAt(o.x, o.y)))).length, 0) / (D.length * T.length) : 1; }, target: 0.95 }, means: { sites: 'Les bureaux, et deux ans de salaires' }, build() { return [{ name: 'Les bureaux', items: serviceItems(this.types) }]; } },
+  sante: { ministry: 'health', name: 'La santé pour tous', check() { const h = healthCoverage(); const O = state.offices.filter(o => o.type === 'dispensary'); if (O.length && O.reduce((t, o) => t + (o.district ? districtOfficeFill(o) : ((state.labor || {}).fill || {}).T ?? 1), 0) / O.length < 0.5) return null; /* ceux qui existent n'ont pas leur technicien : en bâtir d'autres ne soignerait personne */ return state.districts && state.districts.length && h < 0.5 ? { v: 1 - h, why: `Seuls ${fmt(h * 100)} % des habitants vivent à portée d’un dispensaire.` } : null; },
+    goal: { label: 'Habitants à portée d’un dispensaire', get: healthCoverage, target: 0.7 }, means: { sites: 'Des dispensaires, et deux ans de salaires' },
+    build() { const n = clamp(Math.ceil((0.75 - healthCoverage()) * totalPopulation() / OFFICE_TYPES.dispensary.capacity), 1, 12), C = settled().filter(c => (c.health || 0) < 0.4).sort((a, b) => b.pop - a.pop).slice(0, n), I = []; for (const c of C) { const s = progSites('dispensaryExtra', 1, [c]); if (s.length && !I.some(i => i.x === s[0].x && i.y === s[0].y)) I.push(...s, { t: 'pay', month: OFFICE_TYPES.dispensary.opexMonth, office: 'dispensary', x: s[0].x, y: s[0].y }); } return [{ name: 'Les dispensaires', items: I }]; } },
+  ecole: { ministry: 'school', name: 'Instruire et former', out: () => { const S = state.school; return Math.max(0, kidsPrimary() * schoolWill() - ((S || {}).seat || 0)); }, check() { const k = kidsPrimary(), n = this.out(); return k > 100 && n / k > 0.3 && ministryActive('school') ? { v: n / k, why: `${fmtP(n)} enfants dont la famille est prête à les envoyer à l’école n’y ont pas de place.` } : null; },
+    goal: { label: 'Enfants à l’école primaire', get: () => (state.school || {}).share || 0, target: 0.5 }, means: { sites: 'Une série d’écoles bâties l’une après l’autre, au rythme des maîtres' },
+    build() { const n = clamp(Math.ceil(this.out() / 120), 1, 18), C = settled().sort((a, b) => b.pop - a.pop), S = progSites('primarySchool', n, C); const cut = [], w = Math.max(1, Math.ceil(S.length / 3)); for (let i = 0; i < S.length; i += w) cut.push(S.slice(i, i + w)); return cut.map((L, i) => ({ name: `Vague ${fmt(i + 1)}`, wave: true, items: L.flatMap(s => [s, { t: 'pay', month: 6 * WAGES.Q + WAGES.T, office: 'primarySchool', x: s.x, y: s.y }]) })); } },
+  defense: { ministry: 'defense', name: 'Défendre le pays', free: () => { const at = borderPostCountries(); return Object.keys(BORDER_COUNTRIES).filter(k => !at[k]); }, check() { const L = this.free(); return state.border && L.length && (state.relations && Object.keys(BORDER_COUNTRIES).some(k => (state.relations[k] ?? 50) < 40) || refugeeState().reg + refugeeState().unreg > 300) ? { v: L.length / 3, why: `Rien ne tient notre frontière face à ${affList(L.map(k => BORDER_COUNTRIES[k].name))}.` } : null; },
+    goal: { label: 'Frontières tenues', get: () => Object.keys(borderPostCountries()).length / 3, target: 0.99 }, means: { sites: 'Des postes, une piste, et deux ans de garnison' }, build() { const I = []; for (const k of this.free()) { const s = progSites('borderPost', 1, null, c => borderCountryOf(c) === k); if (s.length) I.push(...s, { t: 'road', from: { x: cellOf(portDepot()).x, y: cellOf(portDepot()).y }, dest: { x: s[0].x, y: s[0].y }, paved: false }, { t: 'pay', month: 2600, office: 'borderPost', x: s[0].x, y: s[0].y }); } return [{ name: 'Les postes', items: I }]; } },
+};
+const groupsActives = () => Object.values(state.groups).reduce((t, g) => t + groupActives(g), 0);
+const servedShare = kind => { const p = totalPopulation(); return p > 0 ? state.cells.reduce((t, c) => t + (c[kind] ? c.pop : 0), 0) / p : 0; };
+
+// ---------- Les ensembles par région : ce que les cases permettent, trié par les clients et le gain ----------
+const REGION_MAKES = { farm: 'food', logging: 'rawWood', palm: 'palmFruit', oilMill: 'palmOil', soapworks: 'soap', sawpit: 'sawnWood', quarry: 'limestone', clayPit: 'clay', brickworks: 'bricks', ironMine: 'ironOre', coalMine: 'coal', dairyWorks: 'dairy', charcoal: 'charcoal' };
+function regionMix(R) {
+  const ok = c => regionOf(c) === R, out = [];
+  for (const [t, g] of Object.entries(REGION_MAKES)) {
+    const b = goodMonth(g), want = Math.max(0, b.imp) + Math.max(0, ...Object.keys(MARKETS).map(c => ((MARKETS[c].buys || {})[g] || [])[1] || 0)); if (!(want > siteOutM(t) * 0.5)) continue;
+    if (t !== 'farm' && !localCostOk(g)) continue; if (['oilMill', 'soapworks'].includes(t) && !['front'].includes(R)) continue; if (t === 'dairyWorks' && !liveSites('ranch').some(f => ok(cellOf(f)))) continue;
+    const n = clamp(Math.ceil(want * 0.4 / siteOutM(t)), 1, 5), S = progChain(t, n, null, 0, ok); if (!S.some(s => s.type === facilityTemplate(t))) continue; if (t === 'oilMill' && !S.some(s => s.type === 'palm') && goodMonth('palmFruit').prod < 5) continue;
+    const gain = siteOutM(t) * (marketPrice(g) - Object.entries(inputsOf(FACILITIES[t])).reduce((u, [i, q]) => u + q * marketPrice(i), 0)) / (FACILITIES[t].start.N || 1); if (gain > WAGES.N * 1.05) out.push({ t, g, S, gain });
+  }
+  return out.sort((a, b) => b.gain - a.gain).slice(0, 4);
+}
+const regionValue = R => { const C = state.cells.filter(c => isLandCell(c) && regionOf(c) === R), pop = C.reduce((t, c) => t + c.pop, 0), v = state.facilities.filter(f => !f.ruin && regionOf(cellOf(f)) === R).reduce((t, f) => t + (f.lastOutput || 0) * marketPrice(siteGood(f)) * WEEKS_PER_YEAR, 0); return pop > 0 ? v / pop : 0; };
+for (const R in PROG.regions) PROGRAMMES['region_' + R] = { ministry: 'economy', region: R, name: `Un ensemble pour la région « ${PROG.regions[R]} »`,
+  check() { if (state.day < 365 * 6 || agencies().filter(a => agencyLive(a) && a.kind.startsWith('region_')).length >= 6) return null; const M = progOnce('mix:' + R, () => regionMix(R)), C = state.cells.filter(c => regionOf(c) === R && c.pop > 0), pop = C.reduce((t, c) => t + c.pop, 0); return M.length >= 2 && pop >= 200 ? { v: 0.5, why: `${PROG.regions[R]} : ses cases peuvent donner ${affList(M.map(x => GOODS[x.g].name.toLowerCase()))}, et ces biens ont déjà des acheteurs.` } : null; },
+  goal: { label: 'Valeur produite par habitant de la région, par an', get: () => regionValue(R), target: a => (a.start || 0) * 1.5 + 20, abs: true }, means: { sites: 'Le mélange complet', two: 'Les deux produits qui rapportent le plus' }, advice: () => 'sites',
+  build(m) { const M = regionMix(R).slice(0, m === 'two' ? 2 : 4), S = M.flatMap(x => x.S), hub = settled().filter(c => regionOf(c) === R).sort((a, b) => b.pop - a.pop)[0], home = hub || (S[0] && cellAt(S[0].x, S[0].y)); if (!home || !S.length) return []; const f = cellOf(portDepot()), comp = roadComponent(f), out = [];
+    out.push({ name: 'Ouvrir', items: [...(comp.has(idx(home.x, home.y)) ? [] : [{ t: 'road', from: { x: f.x, y: f.y }, dest: { x: home.x, y: home.y }, paved: false }]), ...[...new Set(S.map(s => s.x + ',' + s.y))].map(k => k.split(',').map(Number)).filter(([x, y]) => !cellAt(x, y).road && (x !== home.x || y !== home.y)).slice(0, 3).map(([x, y]) => ({ t: 'road', from: { x: home.x, y: home.y }, dest: { x, y }, paved: false })), ...progSites('warehouse', warehouses().some(w => regionOf(cellOf(w)) === R) ? 0 : 1, [home], c => regionOf(c) === R), ...(home.pop >= PROG.main.pop && !home.sewer && mainPath(home, 'sewer') ? mainItems('sewer', [home]) : [])] });
+    out.push({ name: 'Produire', items: S }); const T = townsAt(home).length || isCapital(home) ? [] : progSites('town', 1, [home]);
+    out.push({ name: 'Habiter', items: [...T, ...((home.health || 0) < 0.3 ? progSites('dispensaryExtra', 1, [home]) : []), ...(ministryActive('school') && !state.offices.some(o => o.type === 'primarySchool' && regionOf(cellAt(o.x, o.y)) === R) ? progSites('primarySchool', 1, [home]) : []), ...Array.from({ length: T.length || lotsAt(home) - placesAt(home) >= 150 ? 3 : 0 }, () => ({ t: 'p', type: 'houseBlock', x: (T[0] || home).x, y: (T[0] || home).y }))] }); return out.filter(x => x.items.length); } };
+
+// ---------- La naissance ----------
+const progName = (k, g) => { const K = PROGRAMMES[k]; return g && GOODS[g] ? `${K.name} : ${GOODS[g].name.toLowerCase()}` : g && FACILITIES[g] ? `${K.name} : ${FACILITIES[g].name.toLowerCase()}` : K.name; };
+const goalTarget = (K, a) => typeof K.goal.target === 'function' ? K.goal.target(a) : K.goal.target;
+const goalText = (K, v) => K.goal.abs ? fmt(Math.round(v)) : `${fmt(v * 100)} %`;
+// Un programme possible aujourd'hui : son problème, ses rounds et leur coût, pour un moyen donné
+function progDraft(k, m) { return progOnce(`draft:${k}:${m}`, () => { const K = PROGRAMMES[k], c = K.check(); if (!c) return null; const a = { good: c.g, means: m }; let R = []; try { R = K.build(m, a); } catch (e) { console.warn('Programme', k, e); } R = R.filter(x => x.items.length || x.late); const cost = R.reduce((t, x) => t + roundCost(x), 0) + (K.early ? 60000 : 0); return { c, a, R, cost }; }); }
+const progPending = k => { const K = PROGRAMMES[k]; return !agencyOf(k) && ministryActive(K.ministry) && !(state.progDay && state.progDay[k] > state.day); };
+function progBirth(k, m) {
+  const K = PROGRAMMES[k], D = progDraft(k, m); if (!D || !D.R.length) return 'Ce programme n’a plus d’objet.';
+  const a = { id: state.nextId++, kind: k, name: progName(k, D.c.g), ministry: K.ministry, good: D.c.g, means: m, round: 0, rounds: JSON.parse(JSON.stringify(D.R)), cash: 0, due: 0, spent: 0, in: {}, status: 'montage', born: state.day, start: K.goal.get(D.a), vol: D.a.vol, still: 0, credits: [] };
+  (state.agencies = state.agencies || []).push(a); if (state.gameUid) progMemo.k = '';
+  addLog(`${a.name} : une agence se prépare, avec sa propre caisse. Il reste à signer son financement.`);
+  if (!a.rounds[0].items.length) { a.round = 1; agencyLate(a); }
+  return null;
+}
+// Sous la barre : le ministère commande les mêmes ouvrages, sans agence
+function progSmall(k, m) {
+  const D = progDraft(k, m); let n = 0, why = ''; if (!D) return 'Ce chantier n’a plus d’objet.';
+  for (const it of D.R.flatMap(R => R.items)) { if (it.t !== 'p' && it.t !== 'road') continue; const p = createProject(it.type || 'road'); Object.assign(p, it.t === 'p' ? { x: it.x, y: it.y } : { from: it.from, dest: it.dest, paved: !!it.paved, x: it.from.x, y: it.from.y }); if (it.t === 'road') planRoad(p); const e = launchProject(p); if (e) { why = e; state.projects = state.projects.filter(x => x !== p); } else n++; }
+  if (n) { (state.progDay = state.progDay || {})[k] = state.day + 365; progMemo.k = ''; } return n ? null : why || 'Aucun chantier n’a pu partir.';
+}
+// Un round dont les ouvrages dépendent du précédent (la mine, une fois le gisement trouvé)
+function agencyLate(a) {
+  const R = a.rounds[a.round]; if (!R || !R.late || R.items.length) return;
+  const D = depositOf(a.good), t = mineOf(a.good), at = state.cells.filter(c => c.found === D && !facilitiesAt(c).some(f => f.type === t)).sort((x, y) => cartDays(cellOf(portDepot()), x) - cartDays(cellOf(portDepot()), y));
+  if (R.late === 'mine') { const c = at[0]; if (!c) { a.status = 'done'; a.end = state.day; a.verdict = 'aucun gisement trouvé'; addLog(`${a.name} : l’exploration n’a rien trouvé, l’agence ferme. Le reste de sa caisse retourne au Trésor.`); agencyEmpty(a); return; }
+    a.at = { x: c.x, y: c.y }; const f = cellOf(portDepot()), use = { clay: 'brickworks', ironOre: 'bloomery' }[a.good];
+    R.items = [...(c.road ? [] : [{ t: 'road', from: { x: f.x, y: f.y }, dest: { x: c.x, y: c.y }, paved: false }]), { t: 'p', type: facilityTemplate(t), x: c.x, y: c.y }, ...(use ? progSites(use, 1, [c]) : [])]; }
+  if (R.late === 'homes') { const c = cellAt(a.at.x, a.at.y), T = townsAt(c).length ? [{ x: c.x, y: c.y }] : progSites('town', 1, [c]); if (T.length) R.items = [...(T[0].t ? T : []), ...[0, 1].map(() => ({ t: 'p', type: 'houseBlock', x: T[0].x, y: T[0].y }))]; }
+}
+
+// ---------- Le montage : qui paie un round ----------
+function roundMount(a) {
+  const R = a.rounds[a.round], cost = roundCost(R) * 1.05 + (R.items.length ? PROG.staffMonth * 6 : 0), M = PROG.mount, free = Math.max(0, (state.vote && voteNow() ? voteNow().works : spendableCapital()) + endowmentForecast(gameDate().getUTCFullYear()) * 0.3), room = Math.max(0, tutorMoney(gameDate().getUTCFullYear()).debt / 100 * gdpYear() - publicDebt());
+  const levy = Math.min(poolFree() * M.levy, room), foreign = Math.min(roundForeign(R) * M.foreign, levyCapacity('intl'), room), partners = Object.keys(LENDERS).filter(c => MARKETS[c] && ((state.relations || {})[c] ?? 0) >= PROG.mount.partnerRel).sort((x, y) => state.relations[y] - state.relations[x]);
+  return { R, cost, levy, foreign, budget: M.budget * Math.max(free, cost * 0.1), partner: partners[0], sells: R.items.some(it => it.t === 'p' && (PROJECTS[it.type].effect || {}).facility || it.t === 'rail') };
+}
+function mountOptions(a) {
+  const X = roundMount(a), c = X.cost, pc = v => Math.round(v * 100), out = [];
+  const mk = (id, label, S, o = {}) => { const tot = Object.values(S).reduce((t, v) => t + v, 0), k = c / tot, parts = Object.fromEntries(Object.entries(S).filter(([, v]) => v > 0.005 * tot).map(([n, v]) => [n, v / tot])), N = { budget: 'le budget', levy: 'une levée au pays', intl: 'une levée à l’étranger', partner: X.partner && MARKETS[X.partner].name };
+    return { id: 'mont:' + id, x: 'mont', label, when: '', cost: 0, on: !!o.on, why: o.why || '', parts, text: `${Object.entries(parts).map(([n, v]) => `${pc(v)} % par ${N[n]} (${fmt(Math.round(c * v))})`).join(', ')}. ${o.text || ''}`, run: () => signRound(a, parts, X) }; };
+  const levyWhy = X.levy < c * 0.3 ? 'L’épargne commune, ou la dette acceptée par la Commission, ne laisse pas assez de place.' : '';
+  out.push(mk('state', 'L’État paie tout', { budget: c }, { on: c <= X.budget, text: 'Pas de dette. L’agence avance au rythme du Trésor.' }));
+  out.push(mk('mix', 'Le budget et une levée', { budget: Math.max(c * PROG.mount.budgetMix, c - X.levy), levy: Math.min(c * (1 - PROG.mount.budgetMix), X.levy) }, { on: c > X.budget && !levyWhy, why: levyWhy, text: `À rendre dans ${fmt(PROG.mount.years)} ans, à ${fmt(levyRate(PROG.mount.years) * 100)} %.` }));
+  const f = X.foreign; if (f > c * 0.1) out.push(mk('intl', 'Avec l’argent de l’étranger', { intl: Math.min(f, c * 0.6), levy: Math.min(X.levy, (c - Math.min(f, c * 0.6)) * 0.5), budget: Math.max(c * 0.1, c - Math.min(f, c * 0.6) - Math.min(X.levy, (c - Math.min(f, c * 0.6)) * 0.5)) }, { text: 'Il paie ce que le programme achète dehors. La Commission regarde cette dette.' }));
+  if (X.partner && X.sells) out.push(mk('partner', `Avec ${MARKETS[X.partner].name}`, { partner: c * PROG.mount.partner, budget: Math.max(c * 0.3, c * (1 - PROG.mount.partner) - X.levy), levy: Math.min(X.levy, c * 0.3) }, { text: `En échange, ce pays prend ${fmt(PROG.mount.partner * 100)} % du gain des sites pendant ${fmt(PROG.mount.partnerYears)} ans.` }));
+  return out;
+}
+function signRound(a, parts, X = roundMount(a)) {
+  const R = a.rounds[a.round]; Object.assign(R, { parts, cost: X.cost, called: 0, spent: 0, signed: state.day }); a.status = 'works';
+  if (parts.partner) a.partner = { c: X.partner, s: parts.partner, until: state.day + PROG.mount.partnerYears * 365 };
+  agencyCall(a); addLog(`${a.name} : financement signé pour « ${R.name.toLowerCase()} », ${fmt(Math.round(X.cost))} en tout.`); return null;
+}
+// Une tranche : chacun verse sa part ; l'étranger tout de suite, l'État et l'épargne quand ils peuvent
+function agencyCall(a) {
+  const R = a.rounds[a.round], v = Math.min(R.cost - R.called, Math.max(R.cost / PROG.tranches, 15000)); if (!(v > 1)) return; R.called += v;
+  for (const [k, s] of Object.entries(R.parts)) { const q = v * s; if (k === 'budget') a.due += q; else if (k === 'partner') { a.cash += q; a.in.partner = (a.in.partner || 0) + q; extIn('investment', q); } else (a.toLevy = a.toLevy || {})[k] = (a.toLevy[k] || 0) + q; }
+}
+
+// ---------- Le quai et les vivres : ce qui freine vraiment ----------
+// Les tonnes qu'un ouvrage fait venir de l'étranger : ce que le pays ne produit pas en un mois
+const importTons = (type, mats = PROJECTS[type].materials || {}, used = {}) => Object.entries(mats).reduce((t, [g, q]) => { const l = Math.max(0, q - (used[g] || 0)); return GOODS[g] && !GOODS[g].well && goodMonth(g).prod < l ? t + l * GOODS[g].tons : t; }, 0);
+const itemTons = it => it.t === 'p' ? importTons(it.type) : it.t === 'rail' ? importTons('railLine', railSpec(it.a, it.b).materials) * 0.2 : it.t === 'road' && it.paved ? itemCost(it) / 40 : 0;
+const quayTons = () => allPorts().reduce((t, P) => t + quayCapacity(P), 0);
+function quayRoom() {
+  const wait = state.ships.filter(s => !s.land && s.status === 'anchor' && !GOODS[s.good].migrants).reduce((t, s) => t + shipTons(s), 0);
+  const open = state.projects.filter(p => p.agency && p.status === 'active' && p.type !== 'road').reduce((t, p) => t + Math.min(400, importTons(p.type, p.materials, p.consumed)), 0);
+  return quayTons() * PROG.quayWeeks - wait - open;
+}
+const FEEDS = ['vivrier', 'refugies', 'ranchs'];
+
+// ---------- Chaque semaine ----------
+function agencyStart(a, it) { // lancer un ouvrage ; rend null, ou pourquoi il ne part pas
+  const mk = (type, o) => newProjectRecord({ type, name: PROJECTS[type].laterName && state.projects.some(x => x.type === type) ? PROJECTS[type].laterName : PROJECTS[type].name, ministry: a.ministry, agency: a.id, x: it.x, y: it.y, materials: { ...(PROJECTS[type].materials || {}) }, labor: JSON.parse(JSON.stringify(PROJECTS[type].labor || {})), ...o });
+  const go = p => { if (PROJECTS[p.type].stoneSwap) { p.stoneT = PROJECTS[p.type].materials[BUILDING.stone.infrastructure] || 0; placeStone(p); } state.projects.push(p); const e = launchProject(p); if (e) { state.projects = state.projects.filter(x => x !== p && x.parent !== p.id); return e; } it.p = p.id; return null; };
+  if (it.t === 'p') { const c = cellAt(it.x, it.y), e = siteError(PROJECTS[it.type], c, AG); if (e) { const s = progSites(it.type, 1, [c])[0]; if (!s) return e; it.x = s.x; it.y = s.y; } return go(mk(it.type, {})); }
+  if (it.t === 'road') { const p = mk('road', { name: it.paved ? 'Route empierrée' : 'Piste', x: it.from.x, y: it.from.y, from: it.from, dest: it.dest, via: it.via, paved: !!it.paved, segments: [], plan: [], route: [], materials: {}, labor: {} }); planRoad(p); if (!p.plan.length) { it.done = true; return null; } return go(p); }
+  if (it.t === 'rail') { const S = railSpec(it.a, it.b); return go(mk('railLine', { name: `Chemin de fer ${placeName(cellAt(it.a.x, it.a.y))} – ${placeName(cellAt(it.b.x, it.b.y))}`, x: it.a.x, y: it.a.y, path: S.path, km: S.km, pass: S.pass, materials: S.materials, labor: S.labor })); }
+  if (it.t === 'tech') { const f = facilityById(it.f), o = f && !f.ruin && entOf(f); if (!o || (f.techs || {})[it.k]) { it.done = true; return null; } const v = modernCost(f, it.k); if (a.cash < v) return 'caisse'; const e = startModernization(f, it.k); if (e) { it.done = true; it.fail = e; return null; } a.cash -= v; agencySpent(a, v); o.cash += v; a.credits.push({ w: f.firm ? 'firm:' + f.firm : 'ent:' + f.type, bal: v * (1 - PROG.grant), of: v * (1 - PROG.grant), day: state.day }); it.done = true; return null; }
+  if (it.t === 'herd') { const v = itemCost(it), n = Math.min(it.ids.length, Math.floor(a.cash / (v / it.ids.length))); if (n < Math.min(4, it.ids.length)) return 'caisse'; const c = v * n / it.ids.length; a.cash -= c; agencySpent(a, c); extOut('imports', c); a.herds = [...(a.herds || []), { ids: it.ids.splice(0, n), day: state.day + (ROUTES[it.from].weeks || 4) * 14 }]; it.cost = v - c; addLog(`${a.name} : ${fmtP(n * PROG.herd)} bœufs achetés en ${MARKETS[it.from].name}, par contrat direct.`); if (!it.ids.length) it.done = true; return null; }
+  if (it.t === 'pay') { it.done = true; (a.pays = a.pays || []).push({ x: it.x, y: it.y, office: it.office, month: it.month, left: PROG.serviceMonths }); return null; }
+  if (it.t === 'stoves') { const u = sndPrice('tools'), want = Math.min(it.n, Math.floor(a.cash / u)), r = publicTake(capitalDepot(), 'tools', Math.min(want, 60)); if (!(r.got >= 1)) return 'poêles'; a.cash -= r.paid; agencySpent(a, r.paid); flow('stateBuys', r.paid); state.treasury += r.paid; gflow('tools', 'state', r.got); state.stoves = (state.stoves || 0) + r.got; it.n -= r.got; it.cost = Math.max(0, it.n) * u; if (it.n < 1) it.done = true; return null; }
+  if (it.t === 'survey') { it.p = -1; it.at = 0; it.w = 0; return null; }
+  it.done = true; return null;
+}
+// L'exploration : une équipe de l'agence reconnaît les cases, puis étudie les trois meilleurs indices
+function surveyWeek(a, it) {
+  const pay = v => { a.cash -= v; agencySpent(a, v); toHH('wages', v); }, D = it.target;
+  if (it.at < it.cells.length) { if (a.cash < reconFee() + teamWeekCost()) return; pay(teamWeekCost()); if (++it.w >= reconWeeks() / 2) { const c = state.cells[it.cells[it.at++]]; it.w = 0; if (!c.reconned) { pay(reconFee()); reconCell(c); } } return; } // deux équipes
+  if (!it.study) { const c = state.cells.filter(x => (x.hints || {})[D] && !x.found && !x.studied && !studyOf(x)).sort((x, y) => hintRank[y.hints[D]] - hintRank[x.hints[D]])[0]; if (!c || (it.n = (it.n || 0) + 1) > 4) { it.done = true; return; } const q = studyCost(c); it.study = { x: c.x, y: c.y, weeks: q.weeks, cost: q.cost, done: 0 }; }
+  const s = it.study, v = s.cost / s.weeks + teamWeekCost(); if (a.cash < v) return; pay(v); if (++s.done >= s.weeks) { finishStudy({ x: s.x, y: s.y }); it.study = null; if (cellAt(s.x, s.y).found === D) it.done = true; }
+}
+const itemOver = it => { if (it.done) return true; if (it.p > 0) { const p = projectById(it.p); if (!p || p.status === 'done' || p.status === 'stopped') { it.done = true; return true; } } return false; };
+function agenciesWeek() {
+  let quay = agencies().some(a => a.status === 'works' || a.kind === 'office') ? quayRoom() : 0; const hungry = state.hh && state.hh.coverage < PROG.foodMin;
+  for (const a of agencies()) {
+    if (a.kind === 'office') { officeWeek(a); continue; }
+    agencyMoney(a);
+    for (const h of a.herds || []) if (!h.in && state.day >= h.day) { h.in = true; let n = 0; for (const id of h.ids) { const f = facilityById(id); if (!f || f.ruin || f.herd > 0) continue; f.herd = PROG.herd; f.herdDay = state.day; f.keepHerd = PROG.herd; f.herdStartMonth = PROG.herd; if (f.herdOrder) f.herdOrder.arrived = true; n++; const v = PROG.herd * marketPrice('cattle'); a.credits.push({ w: f.firm ? 'firm:' + f.firm : 'ent:ranch', bal: v, of: v, day: state.day, herd: true }); const o = entOf(f); if (f.firm && o && o.awaitHerd) { o.awaitHerd = false; o.commissionedDay = o.loanStartDay = state.day; o.loanPayment = privateMonthlyPayment(o.loan); } } addLog(`${a.name} : le bétail est arrivé, ${fmt(n)} ranchs ont leur troupeau.`); }
+    if (a.status === 'montage' && a.round === 0 && state.day - a.born > 365) { a.status = 'done'; a.end = state.day; a.verdict = 'jamais financé'; agencyEmpty(a); (state.progNo = state.progNo || {})[a.kind] = (progCheap(a.kind) || { v: 0.5 }).v; addLog(`${a.name} : un an sans financement, l’agence ferme avant d’avoir commencé.`); }
+    if (a.status !== 'works') continue;
+    const R = a.rounds[a.round], K = PROGRAMMES[a.kind]; if (R.items.some(it => it.p && !it.done)) { const w = Math.min(a.cash, PROG.staffMonth / WEEKS_PER_MONTH); if (w > 0) { /* le bureau ne se paie que les semaines où quelque chose est ouvert */ a.cash -= w; agencySpent(a, w); toHH('wages', w); } }
+    for (const it of R.items) if (it.t === 'survey' && it.p === -1 && !it.done) surveyWeek(a, it);
+    const stop = K.stop && K.stop(a); a.wait = ''; let on = R.items.filter(it => it.p && !itemOver(it)).length, free = a.cash - agencyLeft(a);
+    for (const it of R.items) { if (it.p || itemOver(it)) continue; if (stop) { it.done = true; continue; } if (on >= PROG.parallel) break; const c = itemCost(it), T = itemTons(it); if (hungry && !FEEDS.includes(a.kind) && it.t !== 'pay') { a.wait = 'vivres'; break; } if (T > 5 && T > quay && !(quay > quayTons() * (PROG.quayWeeks - 1))) { a.wait = 'quai'; continue; } if (['tech', 'herd', 'stoves'].includes(it.t) ? a.cash < 200 : on ? free < c * 0.8 : a.cash < Math.min(c * 0.4, 20000)) { a.wait = 'argent'; break; } const e = agencyStart(a, it); if (e === 'caisse' || e === 'poêles') break; if (e) { it.tries = (it.tries || 0) + 1; it.why = e; if (it.tries > 26) { it.done = true; it.fail = e; } continue; } if (it.p > 0) { on++; free -= c; quay -= T; } }
+    if (R.items.every(itemOver)) { roundEnd(a); continue; }
+    { const P = agencyProjects(a), moves = P.some(p => p.working || p.type === 'road' && p.segments.map(projectById).some(s => s && s.working)) || R.items.some(it => it.t === 'survey' && it.p === -1 && !it.done); if (moves) a.still = 0; else if (++a.still > PROG.stallWeeks) { a.status = 'done'; a.end = state.day; a.verdict = 'arrêtée, plus rien n’avançait'; for (const p of P) { p.status = 'stopped'; for (const s of p.segments || []) { const q = projectById(s); if (q && q.status !== 'done') q.status = 'stopped'; } } addLog(`${a.name} : rien n’avance depuis un an. L’agence ferme et rend ${fmt(Math.round(Math.max(0, a.cash)))} au Trésor.`); agencyEmpty(a); continue; } if (!a.wait && P.length && P.every(p => (p.blockers || []).some(b => b.includes('libre à embaucher')))) a.wait = 'bras'; }
+    if (R.called < R.cost - 1 && (R.spent >= R.called * PROG.nextAt || !on && a.due < 1 && !levyOpen('agency:' + a.id))) agencyCall(a);
+    else if (R.called >= R.cost - 1 && a.due < 1 && a.cash < 500 && !Object.values(a.toLevy || {}).some(v => v >= 1000) && !levyOpen('agency:' + a.id)) { const v = Math.max(1000, agencyLeft(a) + R.items.filter(it => !it.p && !it.done).reduce((t, it) => t + itemCost(it), 0)); a.due += v; R.over = (R.over || 0) + v; R.cost += v; R.called += v; if (!R.told) { R.told = true; addLog(`${a.name} : les travaux coûtent plus cher que prévu. L’État paiera ${fmt(Math.round(v))} de plus.`); } }
+  }
+}
+// La caisse : la part de l'État quand le Trésor le peut, les levées, les crédits qui rentrent, le partenaire, les salaires des services ouverts
+function agencyMoney(a) {
+  if (a.due > 0) { const v = Math.min(a.due, Math.max(0, state.treasury + Math.min(0, pendingNet()) - monthlyExpenses() * 0.5)); if (v > 0.5) { a.due -= v; a.cash += v; a.in.budget = (a.in.budget || 0) + v; state.pendingCapital += v; const y = gameDate().getUTCFullYear(); state.progPaid = { y, v: (state.progPaid && state.progPaid.y === y ? state.progPaid.v : 0) + v }; } }
+  const use = 'agency:' + a.id; for (const L of state.levies || []) if (L.use === use && L.status === 'closed' && !L.settled) { L.settled = true; const s = L.amount - (L.got || 0); if (s > L.amount * 0.05 && a.status === 'works') { a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] = (a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] || 0) + s; a.levyWait = state.day + 90; if ((a.short = (a.short || 0) + 1) >= 3) { a.due += s; a.toLevy[L.kind === 'intl' ? 'intl' : 'levy'] -= s; a.short = 0; addLog(`${a.name} : trois levées incomplètes, l’État reprend les ${fmt(Math.round(s))} qui manquent.`); } } }
+  if (!levyOpen(use) && !(a.levyWait > state.day)) for (const k of ['levy', 'intl']) { const v = (a.toLevy || {})[k]; if (v >= 1000) { launchLevy(v, PROG.mount.years, use, { kind: k === 'intl' ? 'intl' : 'local' }); a.toLevy[k] = 0; break; } }
+  const monthly = Math.floor(state.day / 30.44) !== Math.floor((state.day - 7) / 30.44); if (!monthly) return;
+  for (const p of a.pays || []) { if (!(p.left > 0) || !state.offices.some(o => o.type === p.office && o.x === p.x && o.y === p.y)) continue; const v = Math.min(p.month, a.cash); if (v <= 0) break; a.cash -= v; agencySpent(a, v); p.left--; const o = state.offices.find(q => q.type === p.office && q.x === p.x && q.y === p.y), d = o.district && districtById(o.district); if (d) { d.cash += v; districtBook(d, 'grants', v); } else state.treasury += v; }
+  for (const c of a.credits) { if (!(c.bal > 0.5)) continue; const [k, id] = c.w.split(':'), o = k === 'firm' ? firmById(Number(id)) : state.enterprises[id]; if (!o || o.closed) { c.bal = 0; continue; } const keep = k === 'firm' ? protectedCash(o) : entSafetyReserve(id), v = Math.min(c.bal, c.herd ? c.of / PROG.herdYears / 12 : Infinity, Math.max(0, o.cash - keep) * PROG.creditShare); if (v > 0.01) { o.cash -= v; c.bal -= v; if (agencyLive(a)) a.cash += v; else state.treasury += v; a.in.back = (a.in.back || 0) + v; } }
+  if (a.partner && a.partner.until > state.day) { let g = 0; for (const R of a.rounds) for (const it of R.items) if (it.p > 0 && it.t === 'p') { const f = state.facilities.find(x => x.x === it.x && x.y === it.y && !x.firm && !x.ruin && facilityTemplate(x.type) === it.type); if (f) { const W = Object.entries(f.workers).reduce((t, [q, n]) => t + n * WAGES[q], 0), v = Math.max(0, (f.lastOutput || 0) * WEEKS_PER_MONTH * (marketPrice(siteGood(f)) - Object.entries(inputsOf(FACILITIES[f.type], f)).reduce((t, [i, q]) => t + q * marketPrice(i), 0)) - W) * a.partner.s, e = enterpriseFor(f.type), k = Math.min(v, Math.max(0, e.cash - entSafetyReserve(f.type))); e.cash -= k; g += k; } } if (g > 0) { extOut('houseProfit', g); a.partner.paid = (a.partner.paid || 0) + g; } }
+  if (a.status === 'follow' && state.day - a.worksEnd >= PROG.followMonths * 30.44) { const K = PROGRAMMES[a.kind], v = K.goal.get(a), t = goalTarget(K, a), ok = K.goal.down ? v <= t : v >= t; a.status = 'done'; a.end = state.day; a.final = v; a.verdict = ok ? 'objectif atteint' : 'objectif manqué'; tutorFact('services', ok ? 0.05 : -0.03, `${a.name} : ${a.verdict}.`); addLog(`${a.name} : ${a.verdict}. ${K.goal.label} : ${goalText(K, a.start)} au départ, ${goalText(K, v)} aujourd’hui.`); if (!(a.pays || []).some(p => p.left > 0)) agencyEmpty(a); }
+  else if (a.status === 'done' && a.cash > 0.5 && !(a.pays || []).some(p => p.left > 0)) agencyEmpty(a);
+}
+const agencyEmpty = a => { if (a.cash > 0) { state.treasury += a.cash; a.cash = 0; } a.due = 0; a.toLevy = {}; };
+function roundEnd(a) {
+  const R = a.rounds[a.round]; R.end = state.day; a.toLevy = {}; a.due = 0; addLog(`${a.name} : « ${R.name.toLowerCase()} » est fini, pour ${fmt(Math.round(R.spent || 0))}.`);
+  if (a.round < a.rounds.length - 1) { a.round++; a.status = 'montage'; a.asked = state.day; agencyLate(a); if (a.status === 'montage' && !a.rounds[a.round].items.length) roundEnd(a); else if (a.status === 'montage' && a.rounds[a.round].wave && R.parts) signRound(a, R.parts); return; } // une série déjà signée enchaîne ses vagues
+  a.status = 'follow'; a.worksEnd = state.day;
+}
+// Ce que l'État doit encore verser aux agences dans l'année (la session budgétaire le met de côté)
+const agencyBudgetYear = () => Math.min(gdpYear() * 0.05, agencies().filter(a => a.status === 'works').reduce((t, a) => { const R = a.rounds[a.round]; return t + a.due + Math.max(0, R.cost - R.called) * ((R.parts || {}).budget || 0); }, 0)); // au plus 5 % du PIB par an
+
+// ---------- L'office du logement : il reçoit les maisons, les familles les paient, et l'argent en bâtit d'autres ----------
+function housingOffice(make) { let a = agencies().find(x => x.kind === 'office'); if (!a && make) { a = { id: state.nextId++, kind: 'office', name: 'Office du logement', ministry: 'interior', status: 'office', cash: 0, due: 0, spent: 0, in: {}, rounds: [], round: 0, credits: [], leases: [], homes: 0, sold: 0 }; state.agencies.push(a); addLog('L’office du logement est créé. Il reçoit les maisons bâties, les familles les paient chaque mois, et la maison est à elles au dernier paiement.'); } return a; }
+function housesDone(p) { const o = housingOffice(true), H = PROG.house, k = idx(p.x, p.y), v = p.spent || typeCost('houseBlock'), r = H.rate / 52, n = H.years * 52; state.places[k] = (state.places[k] || 0) + H.places; (state.placesDurable = state.placesDurable || {})[k] = (state.placesDurable[k] || 0) + H.places; o.leases.push({ week: v * r / (1 - Math.pow(1 + r, -n)), left: n, x: p.x, y: p.y }); o.homes += H.homes; }
+const leaseDue = () => { const o = housingOffice(); return o ? o.leases.reduce((t, l) => t + (l.left > 0 ? l.week : 0), 0) + (o.late || 0) : 0; };
+// Payé sur le poste logement des familles (housingWeek) ; ce qui manque une semaine est reporté à la suivante
+function leasePay(budget) { const o = housingOffice(); if (!o) return 0; const due = leaseDue(), v = Math.min(budget, due); o.late = due - v; o.cash += v; o.in.leases = (o.in.leases || 0) + v; for (const l of o.leases) if (l.left > 0 && --l.left <= 0) { o.sold += PROG.house.homes; } return v; }
+function officeWeek(o) { if (agencyProjects(o).length >= 2 || quayRoom() < 40 || o.cash < typeCost('houseBlock') * 1.3) return; const c = settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places && c.pop > placesAt(c)).sort((a, b) => b.pop - placesAt(b) - a.pop + placesAt(a))[0]; if (c) agencyStart(o, { t: 'p', type: 'houseBlock', x: c.x, y: c.y }); }
+
+// ---------- Un ouvrage d'agence achevé ----------
+function agencyDone(p) {
+  const e = (PROJECTS[p.type] || {}).effect || {}, c = cellAt(p.x, p.y);
+  if (e.main) { (c.mains = c.mains || {})[e.main] = true; for (const n of [c, ...neighbors4(c)]) if (isLandCell(n)) n[e.main] = true; }
+  if (e.houses) housesDone(p);
+  if (e.plantation) (state.plantations = state.plantations || []).push({ x: c.x, y: c.y, ha: PROG.plant.ha, day: state.day, ready: state.day + PROG.plant.years * 365 });
+}
+const plantedHa = c => (state.plantations || []).reduce((t, p) => t + (p.x === c.x && p.y === c.y && !p.grown ? p.ha : 0), 0);
+function plantationsWeek() { for (const p of state.plantations || []) if (!p.grown && state.day >= p.ready) { p.grown = true; const c = cellAt(p.x, p.y); c.forestHa0 = forestHa0(c) + p.ha; c.forestHa = forestHa(c) + p.ha; c.forest = true; addLog(`La plantation de ${cityName(c)} a grandi : ${fmt(p.ha)} hectares de forêt, à couper par la Régie des forêts ou par une société.`); } }
+
+// ---------- Les pièces ----------
+const progCheap = k => progOnce('chk:' + k, () => { try { return PROGRAMMES[k].check(); } catch (e) { console.warn('Programme', k, e); return null; } });
+// Aucune limite au nombre d'agences ; mais on n'en propose pas une de plus tant qu'une autre attend sa signature ou beaucoup d'argent
+const agencyWaits = () => agencies().reduce((t, a) => t + a.due + Object.values(a.toLevy || {}).reduce((s, v) => s + v, 0), 0);
+const progBusy = () => agencies().some(a => a.status === 'montage' && a.rounds[a.round].items.length && state.day - (a.asked || a.born) < 120) || agencyWaits() > gdpYear() * PROG.waitShare;
+// Pourquoi un programme utile n'est pas proposé aujourd'hui : trop petit pays, pas de bras, pas d'argent ('' : rien ne l'empêche)
+function progBlock(k, D) {
+  if (D.cost < progBar()) return PROG.small.includes(k) && D.cost > 300 ? '' : 'petit';
+  if (totalPopulation() < PROG.minPop) return 'habitants';
+  if (!['moderniser', 'refugies', 'ranchs'].includes(k) && unemploymentRate() < PROG.freeHands) return 'bras';
+  if (!mountOptions({ rounds: D.R, round: 0 }).some(o => o.on)) return 'argent';
+  return '';
+}
+const progBest = k => { const K = PROGRAMMES[k]; return progDraft(k, K.advice ? K.advice() : Object.keys(K.means)[0]); };
+const progList = () => Object.keys(PROGRAMMES).filter(progPending).map(k => ({ k, c: progCheap(k) })).filter(x => x.c && !((state.progNo || {})[x.k] !== undefined && x.c.v < state.progNo[x.k] + PROG.again));
+Object.assign(AFFAIRS, {
+  prog: {
+    subject: 'cabinet', ministry: a => PROGRAMMES[a.key.slice(5)].ministry, sort: () => 'pros',
+    check: () => progBusy() ? [] : progOnce('list', progList).filter(x => progPending(x.k)).map(x => { const D = progBest(x.k); return D && D.R.length && !progBlock(x.k, D) ? { key: 'prog:' + x.k, prio: 50 + x.c.v * 30, v: Math.round(x.c.v * 100), d: { c: fmt(Math.round(D.cost)), p: fmt(D.cost / Math.max(1, gdpYear()) * 100) } } : null; }).filter(Boolean),
+    title: a => { const k = a.key.slice(5), c = progCheap(k); return progName(k, c && c.g); },
+    open: ['nous avons un problème, et de quoi le régler. Cela coûterait {c}, soit {p} % de ce que le pays produit en un an.', 'voici ce que nous proposons. Il faut {c}, {p} % de ce que le pays produit en un an.'],
+    cause: a => { const c = progCheap(a.key.slice(5)), D = progDraft(a.key.slice(5), Object.keys(PROGRAMMES[a.key.slice(5)].means)[0]); return `${(c || {}).why || ''}${D && D.cost < progBar() ? ' À cette taille, un simple chantier du ministère suffit : aucune agence.' : ''}`; },
+    after: a => { const K = PROGRAMMES[a.key.slice(5)], D = progDraft(a.key.slice(5), Object.keys(K.means)[0]); return [['Aujourd’hui', `${K.goal.label.toLowerCase()} : ${goalText(K, K.goal.get(D ? D.a : {}))}`], ['Notre objectif', goalText(K, goalTarget(K, { ...(D ? D.a : {}), start: K.goal.get(D ? D.a : {}) }))]]; }, afterTitle: 'L’objectif',
+    head: 'Les moyens', sum(a) { const k = a.key.slice(5), K = PROGRAMMES[k], D = progDraft(k, K.advice ? K.advice() : Object.keys(K.means)[0]); if (!D) return null; const L = D.R.flatMap(R => R.items); return { title: 'Ce qu’on bâtira', rows: [...itemsRows(L, 5), ...D.R.filter(R => !R.items.length).map(R => [R.name, 'selon ce qu’on trouve']), ['En tout', fmt(Math.round(D.cost))]].slice(0, 7) }; },
+    options(a) { const k = a.key.slice(5), K = PROGRAMMES[k], best = K.advice ? K.advice() : Object.keys(K.means)[0]; return [...Object.entries(K.means).map(([m, label]) => { const D = progDraft(k, m), ok = D && D.R.some(R => R.items.length || R.late) && D.cost > 100 && !(m === 'two' && (progDraft(k, 'sites') || {}).cost === D.cost), big = D && D.cost >= progBar(); return ok ? { id: 'm:' + m, x: 'm', label, when: big ? 'L’agence se prépare, le financement se signe ensuite' : 'En chantier, dans la file des Travaux publics', on: m === best, text: `${D.R.map(R => R.items.length ? `${R.name} : ${itemsText(R.items)}` : R.name).join('. ')}. ${fmt(Math.round(D.cost))} en tout.`, run: () => big ? progBirth(k, m) : progSmall(k, m) } : null; }), { id: 'no', x: 'm', label: 'Non, pas ce programme', when: 'Il revient si le problème s’aggrave nettement', on: false, text: 'Le ministère continue avec son budget ordinaire.', run: () => { (state.progNo = state.progNo || {})[k] = (progCheap(k) || { v: 0 }).v; return null; } }]; },
+  },
+  progm: {
+    subject: 'treasury', ministry: 'finance', sort: () => 'budget',
+    check: () => agencies().filter(a => a.status === 'montage' && a.rounds[a.round].items.length).map(a => { const c = roundMount(a).cost; return { key: `progm:${a.id}:${a.round}`, prio: 82, v: Math.round(c), d: { n: a.name, r: a.rounds[a.round].name.toLowerCase(), c: fmt(Math.round(c)) } }; }),
+    ag: a => agencyById(Number(a.key.split(':')[1])), title(a) { const g = this.ag(a); return g ? `${g.name} : qui paie ?` : 'Qui paie ?'; },
+    open: ['il reste à décider qui paie « {r} ». Il faut {c}.', 'l’agence est prête pour « {r} ». Elle attend {c}, et votre choix.'],
+    cause(a) { const g = this.ag(a); if (!g) return ''; const X = roundMount(g); const T = g.rounds[g.round].items.reduce((t, it) => t + itemTons(it), 0), wk = T / Math.max(1, quayTons()); return `${wk > 3 ? `Il faut débarquer ${fmt(Math.round(T))} t : ${fmt(Math.round(wk))} semaines de tout notre quai. L’agence ouvrira ses chantiers à mesure que le quai se libère. ` : ''}${mountOptions(g).some(o => o.on) ? '' : 'Nous n’avons pas de quoi le payer tout de suite : mieux vaut réduire, ou attendre. '}L’épargne commune peut donner environ ${fmt(Math.round(X.levy))}. ${X.foreign > 500 ? `L’étranger prêterait jusqu’à ${fmt(Math.round(X.foreign))}, pas plus que ce que nous lui achetons et un quart. ` : ''}${g.rounds.length > 1 ? `C’est l’étape ${fmt(g.round + 1)} sur ${fmt(g.rounds.length)} : chacune se signe à part. ` : ''}${agencies().filter(x => x.status === 'works').length ? `${fmt(agencies().filter(x => x.status === 'works').length)} programme(s) déjà en cours attendent encore ${fmt(Math.round(agencies().filter(x => x.status === 'works').reduce((t, x) => t + x.due + Math.max(0, x.rounds[x.round].cost - x.rounds[x.round].called), 0)))}.` : ''}`; },
+    after: () => [['Trois versements', 'le suivant part quand le précédent est dépensé à 80 %'], ['Si l’argent manque', 'l’agence attend : elle ne dépense que ce qu’elle a']], afterTitle: 'Comment l’argent arrive',
+    head: 'Qui paie', sum(a) { const g = this.ag(a); return g ? { title: 'Ce que l’agence bâtira', rows: itemsRows(g.rounds[g.round].items, 6) } : null; },
+    options(a) { const g = this.ag(a); if (!g) return []; return [...mountOptions(g), { id: 'half', x: 'mont', label: 'Réduire de moitié', when: 'Une nouvelle proposition la semaine prochaine', on: false, text: 'Les ouvrages les plus proches des marchés restent.', why: g.rounds[g.round].items.length < 4 ? 'Il n’y a presque rien à retirer.' : '', run: () => { const R = g.rounds[g.round]; R.items = R.items.filter((it, i) => i % 2 === 0 || it.t === 'pay' && R.items.indexOf(it) % 4 === 1); return null; } }, { id: 'stop', x: 'mont', label: g.round ? 'S’arrêter là' : 'Renoncer', when: 'L’agence ferme', on: false, text: g.round ? 'Ce qui est bâti reste.' : '', run: () => { g.status = 'done'; g.end = state.day; g.verdict = 'arrêté'; agencyEmpty(g); (state.progNo = state.progNo || {})[g.kind] = (progCheap(g.kind) || { v: 0.5 }).v; return null; } }]; },
+  },
+});
+// ---------- Les notes de prospection : le budget ordinaire du ministère, sans agence ----------
+// Douze des vingt notes du catalogue existaient déjà au parapheur (intrants, quais et entrepôts, marchés étrangers, tribunal, études à l'étranger, techniques, relations, pêche, forêts, emprunts…) ; voici les huit autres
+const noteRanchs = () => liveSites('ranch').filter(f => f.herd > 0).map(f => ({ f, o: entOf(f), m: Object.entries(f.wanted).reduce((t, [q, n]) => t + n * WAGES[q], 0) + f.herd * RANCH.feed.perHeadMonth * marketPrice(RANCH.feed.good) })).filter(x => x.o && x.f.firm);
+const noteAxis = () => { const far = linkRoads(3).filter(r => itemCost(r) > 300)[0]; if (far) return { ...far, why: 'far' }; const F = state.odFlows; if (!F) return null; const b = Object.entries(F.last || {}).filter(([, t]) => t >= 60).sort((a, c) => c[1] - a[1]).map(([k, t]) => { const [a, c] = k.split('>').map(s => s.split(',').map(Number)); return { t: 'road', from: { x: a[0], y: a[1] }, dest: { x: c[0], y: c[1] }, tons: t, paved: true }; }).find(r => { const P = shortestPath(cellAt(r.from.x, r.from.y), cellAt(r.dest.x, r.dest.y)); return P && P.length > 1 && P.some(([x, y]) => !cellAt(x, y).paved); }); return b ? { ...b, why: 'busy' } : null; };
+const noteRoad = r => ({ id: 'road' + (r.paved ? 'p' : ''), label: `${r.paved ? 'Une route empierrée' : 'Une piste'} jusqu’à ${cityName(cellAt(r.dest.x, r.dest.y))}`, when: 'En chantier, dans la file des Travaux publics', cost: itemCost(r), build: true, on: true, text: `${fmt(Math.round(r.km || 0))} km. ${r.paved ? 'Les charrettes y portent moitié plus, même sous la pluie.' : 'Les charrettes pourront y aller.'}`, run: () => { const p = createProject('road'); Object.assign(p, { from: r.from, dest: r.dest, paved: !!r.paved, x: r.from.x, y: r.from.y }); planRoad(p); const e = launchProject(p); if (e) state.projects = state.projects.filter(x => x !== p); return e; } });
+const noteMarket = () => Object.values(state.markets || {}).filter(m => (m.unservedMonth || 0) > 400).sort((a, b) => b.unservedMonth - a.unservedMonth)[0];
+const noteAlone = () => settled().filter(c => c.pop > 300 && (c.coverage || 0) < 0.2 && !state.projects.some(p => p.type === 'police' && ['active', 'queued', 'planned'].includes(p.status) && Math.abs(p.x - c.x) + Math.abs(p.y - c.y) < 3)).sort((a, b) => b.pop - a.pop)[0];
+const noteVital = () => ['food', 'tools', 'iron'].filter(g => importShare(g) > 0.5 && goodMonth(g).imp * GOODS[g].importPrice > 200)[0];
+Object.assign(AFFAIRS, {
+  noteHerd: { subject: 'food', ministry: 'agriculture', sort: () => 'pros',
+    bad: () => noteRanchs().filter(x => x.o.cash < x.m * 3), check() { const R = noteRanchs(), B = this.bad(); return R.length >= 4 && B.length / R.length > 0.25 ? [{ prio: 54, v: B.length, d: { n: fmt(B.length), t: fmt(R.length) } }] : []; },
+    title: () => 'Des ranchs au bord de la faillite', open: ['{n} ranchs sur {t} ont moins de trois mois d’argent devant eux.', 'le cheptel est en danger : {n} ranchs sur {t} ne tiendront pas trois mois.'], cause: () => 'S’ils ferment, les bêtes sont vendues ou se perdent, et il faudra des années pour refaire le troupeau.',
+    after: () => [['Dans trois mois', 'les premiers ferment']], options() { const B = this.bad(), v = B.reduce((t, x) => t + x.m * 6, 0); return [{ id: 'adv', label: `Six mois d’avance à ${fmt(B.length)} ranch${B.length > 1 ? 's' : ''}`, when: 'Tout de suite', cost: v, on: true, text: 'Un prêt, pas un don : ils rendent quand leur caisse le permet.', run: () => { const a = { id: state.nextId++, kind: 'advance', name: 'Avances aux ranchs', ministry: 'agriculture', status: 'done', verdict: 'avances à rendre', born: state.day, end: state.day, round: 0, rounds: [], cash: 0, due: 0, spent: v, in: { budget: v }, credits: [] }; for (const x of B) { const q = x.m * 6; x.o.cash += q; a.credits.push({ w: 'firm:' + x.f.firm, bal: q, of: q, day: state.day }); } state.pendingCapital += v; (state.agencies = state.agencies || []).push(a); return null; } }, affBuild('dairyWorks', 1, { near: B.map(x => cellOf(x.f)), text: 'Leur lait trouverait un acheteur.' })]; } },
+  noteAxis: { subject: 'transport', ministry: 'works', sort: () => 'pros', at: () => progOnce('axis', noteAxis), check() { const r = this.at(); return r ? [{ prio: 48, v: Math.round(r.tons || 0), d: { a: cityName(cellAt(r.from.x, r.from.y)), b: cityName(cellAt(r.dest.x, r.dest.y)) } }] : []; },
+    title() { const r = this.at(); return r && r.why === 'busy' ? 'Un axe trop chargé' : 'Une ville sans route'; }, open: ['nous devrions nous occuper du chemin entre {a} et {b}.', 'la route entre {a} et {b} mérite des travaux.'], cause() { const r = this.at(); return !r ? '' : r.why === 'busy' ? `${fmt(Math.round(r.tons))} t y sont passées le mois dernier, sur une simple piste.` : `${fmtP(cellAt(r.dest.x, r.dest.y).pop)} habitants y vivent, et aucune piste n’y mène. Tout y coûte plus cher.`; },
+    after: () => [['Sans travaux', 'les charrettes mettent autant de temps, et les prix restent hauts']], options() { const r = this.at(); return r ? [noteRoad(r), r.why === 'busy' && cellAt(r.dest.x, r.dest.y).terrain === 'river' && affBuild('riverPort', 1, { near: [cellAt(r.dest.x, r.dest.y)], text: 'Les chalands portent plus que les charrettes.' })] : []; } },
+  noteRiver: { subject: 'transport', ministry: 'transport', sort: () => 'pros', at: () => state.cells.filter(c => c.terrain === 'river' && !state.depots.some(d => d.riverPort && Math.abs(d.x - c.x) + Math.abs(d.y - c.y) < 3)).map(c => ({ c, n: state.facilities.filter(f => !f.ruin && Math.max(Math.abs(f.x - c.x), Math.abs(f.y - c.y)) <= 1).length })).filter(x => x.n >= 5).sort((a, b) => b.n - a.n)[0],
+    check() { const x = progOnce('river', () => this.at() || null); return x && !state.projects.some(p => p.type === 'riverPort' && ['active', 'queued', 'planned'].includes(p.status)) ? [{ prio: 42, v: x.n, d: { n: fmt(x.n), l: cityName(x.c) } }] : []; }, title: () => 'Le fleuve ne sert pas', open: ['{n} sites travaillent au bord du fleuve, près de {l}, et tout part en charrette.', 'près de {l}, {n} sites voient passer le fleuve sans pouvoir y charger.'], cause: () => 'Un port fluvial coûte moins cher qu’une route, et un chaland porte vingt tonnes.', after: () => [['Sans port', 'les charrettes continuent']],
+    options() { const x = progOnce('river', () => this.at() || null); return x ? [affBuild('riverPort', 1, { near: [x.c], on: true, text: 'Il ouvre la compagnie du fleuve si elle n’existe pas.' })] : []; } },
+  noteServe: { subject: 'trade', ministry: 'commerce', sort: () => 'pros', check() { const m = noteMarket(); return m ? [{ prio: 50, v: Math.round(m.unservedMonth), d: { m: cityName(cellAt(m.x, m.y)), v: fmt(Math.round(m.unservedMonth)) } }] : []; }, title: () => 'Des clients sans marchand', open: ['à {m}, les familles avaient {v} à dépenser le mois dernier, et n’ont rien trouvé.', 'il manque des étals à {m} : {v} de demande n’ont pas été servis en un mois.'],
+    cause() { const m = noteMarket(), G = Object.entries((m || {}).unservedGoods || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => affWhat(x[0])); return G.length ? `Il manque surtout ${affList(G)}.` : 'Les commerçants n’ont ni la place ni le stock.'; }, after: () => [['Sans place de plus', 'les commerçants attendent leur tour']],
+    options() { const m = noteMarket(); return m ? [affBuild('marketShops', 1, { near: [cellAt(m.x, m.y)], on: true, text: 'Dix boutiques de plus, louées aux commerçants qui attendent.' }), affBuild('marketDepots', 1, { near: [cellAt(m.x, m.y)], text: 'Pour les marchands de matériaux.' })] : []; } },
+  noteSupplier: { subject: 'trade', ministry: 'commerce', sort: () => 'pros', check() { const g = noteVital(); return g && !(state.projects.some(p => p.type === 'reserveAgency') && envoyMissions().length) ? [{ prio: 44, v: Math.round(importShare(g) * 100), d: { g: affWhat(g), p: fmt(importShare(g) * 100) } }] : []; }, title: () => 'Trop dépendants de l’étranger', open: ['{p} % de ce que nous consommons ({g}) vient de l’étranger.', 'si la route se ferme, il nous manque aussitôt : {g}, importés à {p} %.'], cause: () => { const g = noteVital(), r = g && bestRoute(g); return r && MARKETS[r.route] ? `Le moins cher passe par ${MARKETS[r.route].name}. Une guerre ou une brouille suffirait.` : 'Une guerre ou une brouille suffirait.'; }, after: () => [['Si la route ferme', 'pas de réserve, et des prix qui montent en quelques semaines']],
+    options() { const g = noteVital(), r = g && bestRoute(g), o = Object.keys(MISSIONS).filter(c => MARKETS[c] && (!r || c !== r.route) && !state.missions.some(m => m.country === c)).sort((a, b) => (state.relations[b] || 0) - (state.relations[a] || 0))[0]; return [!state.projects.some(p => p.type === 'reserveAgency') && affBuild('reserveAgency', 1, { on: true, text: 'Elle garde des mois de stock, et les vend quand la route est fermée.' }), o && affMission(o, 'explore', true, 'Un deuxième fournisseur.')]; } },
+  noteBureau: { subject: 'land', ministry: 'interior', sort: () => 'pros', check() { const c = noteAlone(); return c ? [{ prio: 46, v: Math.round(c.pop), d: { l: cityName(c), n: fmtP(c.pop) } }] : []; }, title: () => 'Une ville sans l’État', open: ['{n} personnes vivent à {l}, et aucun bureau n’y est à portée.', '{l} compte {n} habitants, et ne nous voit jamais.'], cause: () => 'Pas de police, pas d’acte de naissance, pas d’impôt non plus.', after: () => [['Sans bureau', 'ni service ni recette']],
+    options() { const c = noteAlone(); return c ? [affBuild('police', 1, { near: [c], on: true, text: 'Le premier signe de l’État.' }), affBuild('civil', 1, { near: [c], text: 'Il enregistre à dix kilomètres à la ronde.' }), affBuild('dispensaryExtra', 1, { near: [c], text: 'Il lui faudra un technicien.' })] : []; } },
+  noteFever: { subject: 'health', ministry: 'health', sort: () => 'urgent', at: () => feverPlaces().filter(x => x.c.fever > state.day), check() { const L = this.at(); return L.length >= 2 ? [{ prio: 78, v: L.length, d: { n: fmt(L.length), w: affList(L.slice(0, 3).map(x => cityName(x.c))) } }] : []; }, title: () => 'Les fièvres se répandent', open: ['{n} camps et hameaux ont la fièvre en même temps : {w}.', 'la fièvre est à {w}. On y compte des morts.'], cause: () => `Le savon couvre ${fmt((state.soapCoverage || 0) * 100)} % des besoins, et ${fmt(healthCoverage() * 100)} % des habitants vivent à portée d’un dispensaire.`, after: () => [['Sans rien faire', 'la fièvre passe en quelques semaines, et revient']],
+    options() { const L = this.at(); return [affImport('soap', Math.max(1, totalPopulation() * HEALTH.soapKgPerPersonMonth / 1000), true, 'Un mois de savon pour tout le pays.'), affBuild('dispensaryExtra', 1, { near: L.map(x => x.c), text: 'Avec un technicien, il coupe le risque.' }), affBuild('town', 1, { near: L.filter(x => x.kind === 'hameau').map(x => x.c), text: 'Un bourg a l’eau et l’évacuation : la fièvre n’y prend pas.' })]; } },
+  noteTax: { subject: 'treasury', ministry: 'finance', sort: () => 'pros', check() { const r = adminShare(); return state.week > 104 && r < 0.8 ? [{ prio: 45, v: Math.round(r * 100), d: { p: fmt(r * 100) } }] : []; }, title: () => 'L’impôt ne rentre pas partout', open: ['nous ne touchons que {p} % de l’impôt qui nous est dû.', 'l’impôt n’est levé que sur {p} % des revenus.'], cause: () => 'Là où aucun bureau n’est à portée, personne ne paie.', after: () => [['Sans bureau de plus', 'les villes neuves ne paieront rien']],
+    options() { const L = settled().filter(c => (c.coverage || 0) < 0.5).sort((a, b) => b.pop - a.pop).slice(0, 3); return [affBuild('police', Math.min(2, L.length), { near: L, on: true, text: 'Chaque bureau couvre les cases voisines.' }), affBuild('civil', 1, { near: L, text: 'Les habitants enregistrés paient mieux.' })]; } },
+});
+// Partie antérieure (SAVE_VERSION 89) : les bourgs déjà bâtis reçoivent l'eau, les branchements et l'évacuation ; les agences n'existent pas encore
+function migrateProgrammes() { state.agencies = state.agencies || []; addLog('Les grands programmes : quand un problème dépasse 2 % de ce que le pays produit en un an, un ministère propose une agence, avec sa propre caisse. Les bourgs ont désormais l’eau, des maisons branchées et l’évacuation des rues.'); }

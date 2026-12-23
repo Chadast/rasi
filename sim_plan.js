@@ -538,7 +538,7 @@ function validatePlanning() {
   if (!pl) return 'Aucun écran des objectifs ouvert.';
   computePlanSteps(pl);
   sessionState(pl);
-  { const X = sessionSums(pl); if (X.left < -Math.max(100, X.envelope * 0.01)) return `Il manque ${fmt(Math.round(-X.left))} : coupez, ou empruntez.`; }
+  { const X = sessionSums(pl); if (X.left < -Math.max(100, X.envelope * 0.01) && X.left < sessionFloor(pl) - 100) return `Il manque ${fmt(Math.round(-X.left))} : coupez, ou empruntez.`; }
   const year = pl.year, objs = pl.objectives.filter(o => o.keep), order = [], paid = sessionPaid(pl, programRows(pl).rows), vote = sessionVoteOf(pl);
   for (const k of pl.order) {
     if (k.startsWith('s:') && !paid.has(k)) continue; // pas d'argent cette année : le ministère le redemandera

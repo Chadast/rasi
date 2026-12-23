@@ -115,7 +115,7 @@ function chantierSpecs() {
       if (q > 0.05) T[g] = (T[g] || 0) + q;
     }
     const value = Object.entries(T).reduce((t, [g, q]) => t + q * marketPrice(g), 0);
-    const cash = p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity; // ce que son financement couvre
+    const cash = p.agency ? agencyShare(p) : p.district ? (districtById(p.district) || { cash: 0 }).cash : p.private ? (firmById(p.firmId) || { cash: 0 }).cash : Infinity; // ce que son financement couvre
     const k = value > 0 && cash < value ? Math.max(0, cash) / value : 1;
     z.specs = Object.entries(T).filter(([, q]) => q * k > 0.05).map(([g, q]) => ({ g, flowMonthly: q * k, T: q * k, kind: 'inputs' }));
   }

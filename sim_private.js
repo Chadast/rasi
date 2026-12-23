@@ -5,7 +5,7 @@
 // ================= Secteur privé =================
 const privateProjects = () => state.projects.filter(p => p.private && p.status === 'active');
 // Un chantier qui embauche et paie lui-même : celui d'une société privée, ou l'agrandissement financé par une entreprise publique
-const selfBuilt = p => p.private || !!p.entType || !!p.district || !!p.ownerPay; // lot A1 : le district bâtit lui-même, sur sa caisse
+const selfBuilt = p => p.private || !!p.entType || !!p.district || !!p.agency || !!p.ownerPay; // lot A1 : le district bâtit lui-même, sur sa caisse
 // Chantiers privés (correctifs avant la v3, lot 4) : autoconstruction, hors régie ; compteurs depuis le début de la partie
 // Chantiers privés lancés et achevés depuis le début de la partie (les projets achevés restent dans la liste)
 const privateStats = () => ({ started: state.projects.filter(p => p.private).length, done: state.projects.filter(p => p.private && p.status === 'done').length });
@@ -15,6 +15,7 @@ const privateStats = () => ({ started: state.projects.filter(p => p.private).len
 // L'inverse de payProject : un reliquat de chantier racheté rend l'argent à celui qui a payé le chantier
 function refundProject(p, amount) {
   if (!(amount > 0)) return;
+  if (p.agency) return agencyRefund(p, amount);
   if (p.district) { const d = districtById(p.district); if (d) { d.cash += amount; districtBook(d, 'works', -amount); } return; }
   if (p.private) { const firm = firmById(p.firmId); if (firm) firm.cash += amount; else state.snd.cash += amount; return; }
   if (p.entType) { const e = enterpriseFor(p.entType); e.cash += amount; bookAdd(e, 'capex', -amount); plAdd(e, 'capex', -amount); return; }
@@ -24,6 +25,7 @@ function refundProject(p, amount) {
 }
 function payProject(p, cost) {
   if (p.district) return districtPay(p, cost); // lot A1 : la caisse du district
+  if (p.agency) return agencyPay(p, cost); // un grand programme : la caisse de son agence
   if (p.private) {
     const firm = firmById(p.firmId);
     if (!firm) return;

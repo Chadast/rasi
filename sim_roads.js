@@ -115,7 +115,7 @@ function launchRoad(p) {
   p.travelBefore = cartDays(from, cellAt(p.dest.x, p.dest.y));
   p.segments = p.plan.map((s, i) => {
     const seg = newProjectRecord({
-      type: 'segment', parent: p.id, index: i, ministry: p.ministry, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued', paved: !!p.paved, district: p.district,
+      type: 'segment', parent: p.id, index: i, ministry: p.ministry, name: `${p.name}, segment ${i + 1}/${n}`, status: 'queued', paved: !!p.paved, district: p.district, agency: p.agency,
       path: s.path, km: s.km, crossings: s.crossings, x: s.path[0][0], y: s.path[0][1],
       materials: s.materials, labor: s.labor,
     });

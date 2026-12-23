@@ -1460,3 +1460,20 @@ Valeurs : `COAL` (`data_production.js`) ; code : `coalWeek`, `inputsOf` (`sim_pr
 - **Ateliers** (forge, briqueterie, savonnerie) : ils changent quand le charbon coûte 10 % de moins, après avoir payé leur grille (une caisse d'outils par niveau) ; ils reviennent au bois s'il manque quatre semaines ou coûte 25 % de plus. Le bas fourneau reste au charbon de bois : le soufre gâte le fer.
 - **Train** : il brûle le moins cher des deux.
 - **Maisons** : quand le charbon chauffe pour moins cher que le bois, les familles qualifiées achètent un poêle (une caisse d'outils pour cinq personnes), puis du charbon chez les marchands de matériaux.
+
+## Grands programmes et agences (23 décembre 2026)
+Code : `sim_programmes.js` ; valeurs : `PROG` et chantiers d'agence (`data_programmes.js`) ; état : `state.agencies` ; page : Économie › Programmes (`programmesHtml`).
+- **Naissance** (`PROGRAMMES[k].check`) : un ratio passe son seuil, jamais une date. Le ministère propose un ou plusieurs moyens (pièce `prog`) ; le choix fixe les ouvrages et leur coût. À partir de 2 % du PIB (`PROG.bar`), une agence ; en dessous, un simple chantier du ministère (`progSmall`). Refusé, il revient quand le ratio s'aggrave de 10 points.
+- **Pas proposé** (`progBlock`) : moins de 2 000 habitants, moins de 2 % d'actifs libres, aucun financement possible, ou une autre agence qui attend sa signature. La page dit pourquoi.
+- **Vingt et un programmes** (vivrier, élevage, ranchs, reboisement, réfugiés, importer, exporter, moderniser, bassin minier, énergie, matériaux, grands travaux, logement, eau sale, eau propre, rail, port, État, santé, école, défense) et un ensemble par région (`region_…`, `regionMix`) : ce que les cases permettent, trié par les clients et le gain, en trois étapes (ouvrir, produire, habiter).
+- **Montage** (pièce `progm`, `mountOptions`) : budget, levée au pays (la moitié de l'épargne libre, dans la dette acceptée par la Commission), levée à l'étranger (125 % des achats au dehors), partenaire (40 % du coût contre 40 % du gain des sites pendant 15 ans). Chaque étape se signe à part, en trois versements.
+- **Travaux** (`agenciesWeek`) : une agence bâtit elle-même, sur sa caisse (`p.agency`, `agencyPay`). Elle n'ouvre un ouvrage que si son argent, le quai (`quayRoom`, cinq semaines de débarquement) et les vivres (92 % servis) le permettent. Un an sans rien qui avance : elle ferme et rend sa caisse.
+- **Au port, les vivres débarquent avant les matériaux des chantiers.**
+- **Moderniser** : 25 % donnés, 75 % prêtés, rendus sur la moitié de ce que la caisse a de trop. **Ranchs** : contrat direct de l'agence, la valeur des bêtes rendue en cinq ans.
+- **Conduites** (`mainPath`, `agencyDone`) : 20 km au plus ; la case traversée et ses voisines sont servies. Eau propre en fonte, prise au fleuve, 200 t par case ; eau sale en briques, 650 000 par case. L'eau propre attend l'eau sale. Fièvres des camps et hameaux servis : × 0,7 et × 0,6.
+- **Bourgs** : l'eau, les branchements et l'évacuation sont dans le chantier (9 t de fonte, 40 000 briques) ; les bourgs déjà bâtis les ont.
+- **Office du logement** (`housingOffice`) : il reçoit les lots de dix maisons ; les familles les paient vingt ans à 6 % sur leur poste logement (`leasePay`), et il en bâtit d'autres.
+- **Reboisement** : 400 ha par case, forêt à couper après 25 ans.
+- **Port** : un port neuf ne se bâtit que sur la plage du sud.
+- **Notes de prospection** (`note…`) : huit nouvelles (ranchs, axe, fleuve, marché, fournisseur, bureau, fièvres, impôt) ; les autres étaient déjà au parapheur.
+- Migration 89 (`migrateProgrammes`).

@@ -85,6 +85,7 @@ function onAction(btn, ev) {
     case 'defense-unit': ui.defUnit = ui.defUnit === btn.dataset.key ? null : btn.dataset.key; break;
     case 'defense-rank': defenseMoveRank(btn.dataset.rank, Number(btn.dataset.dir) || 0); break;
     case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
+    case 'agency-see': ui.agency = Number(btn.dataset.id); break;
     case 'session-pay': sessionPay(btn.dataset.key, btn.dataset.on === '1'); refreshPlanDialog(); return;
     case 'session-follow-page': if (state.planning) sessionFollow(state.planning); refreshPlanDialog(); return;
     case 'session-follow': if (state.planning) { sessionFollow(state.planning); const err = validatePlanning(); toast(err || 'Budget arrêté, selon l’avis des Finances'); } break;

@@ -810,7 +810,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261397';
+    const VERSION = '20261398';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -823,6 +823,7 @@
       'data_carte_espace.js',
       'data_research.js',
       'data_institutions_publiques.js',
+      'data_programmes.js',
       'data_cloud.js',
       'data_bourse.js',
       'sim_core.js',
@@ -859,6 +860,7 @@
       'sim_parapheur.js',
       'sim_plan.js',
       'sim_session.js',
+      'sim_programmes.js',
       'sim_council.js', 'sim_commission.js',
       'sim_cloud.js',
       'ui_clock_view.js',

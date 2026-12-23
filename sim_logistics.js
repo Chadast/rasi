@@ -698,7 +698,7 @@ function openRailLine(p) {
   const cumKm = [0]; for (let i = 1; i < p.path.length; i++) cumKm.push(cumKm[i - 1] + stepKm(p.path[i - 1], p.path[i]));
   const L = { id: state.nextId++, name: p.name, path: p.path, km: p.km, cumKm, fuelT: 0, pass: !!p.pass, stations: [], cash: RAIL.capital, capital: RAIL.capital,
     locos: 0, wagons: 0, ordered: [], factor: 1, free: {}, used: {}, demand: [], curDemand: {}, quotas: {}, months: [], monthIdx: Math.floor(state.day / 30.44), cur: { t: 0, revenue: 0, cost: 0, cap: 0 }, waitT: 0, openedDay: state.day };
-  state.treasury -= RAIL.capital;
+  if (p.agency && agencyById(p.agency)) { agencyById(p.agency).cash -= RAIL.capital; agencySpent(agencyById(p.agency), RAIL.capital); } else state.treasury -= RAIL.capital;
   // Une gare par case ; une gare déjà là (une autre ligne) devient une gare de jonction : la nouvelle ligne est un embranchement, ses wagons
   // passent sur la grande ligne et comptent dans le quota de la gare de jonction (13 décembre 2026)
   for (const [x, y] of p.path) {
@@ -1303,8 +1303,9 @@ function unloadAt(P) {
   const port = depotById(P.depotId);
   let room = Math.max(0, capacityOf(port) - stockTons(port)); // un entrepôt de port plein : les navires attendent au mouillage
   // Priorité : ce qui bloque un chantier, puis les équipes, les charrettes et les vivres des commerçants, puis les petites cargaisons
+  // 23 décembre 2026 : les vivres passent avant les matériaux des chantiers, même quand ils bloquent un chantier : un grand programme ne doit pas affamer le pays
   // Lot R2c : les lots des chantiers saturent le quai ; les vivres passent en tête (lot V4A-1r : toujours, avant un bien non vital, la place du port étant comptée)
-  const rank = s => commissionShip(s) ? 0 : ((blocksASite(s.good) && s.owner !== 'private' && !s.forTraders) || s.good === 'food' ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
+  const rank = s => commissionShip(s) ? 0 : s.good === 'food' ? 0.1 : ((blocksASite(s.good) && s.owner !== 'private' && !s.forTraders) || s.good === 'food' ? 0 : GOODS[s.good].migrants || GOODS[s.good].fleet || ((s.owner === 'private' || s.forTraders) && s.good === 'food') ? 1 : 2) * 1e6 + s.qty * GOODS[s.good].tons;
   const here = state.ships.filter(s => s.status === 'anchor' && (s.portId || state.port.depotId) === P.depotId);
   // Lot BV4-7 : les passagers. Un quai des voyageurs en débarque jusqu'à 200 par semaine sans prendre la capacité des quais commerciaux ;
   // sans lui, ils débarquent lentement sur les quais commerciaux (25 par semaine et par port, dans la capacité qui reste)

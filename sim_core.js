@@ -181,6 +181,8 @@ function tick() {
     ['districtLoansWeek', districtLoansWeek], //  lot A2 : emprunts des districts, sur l'enveloppe de l'épargne, après les dossiers privés
     ['payDividends', payDividends],       //    dividendes du mois
     ['expansionProgramsWeek', expansionProgramsWeek], //  chantiers programmés par les répartitions annuelles, à leur échéance
+    ['plantationsWeek', plantationsWeek], //  22 décembre 2026 : les jeunes forêts
+    ['agenciesWeek', agenciesWeek],       //    22 décembre 2026 : les agences des grands programmes
     ['leviesWeek', leviesWeek],           //    levées publiques arrivées au bout de leur mois : souscription, obligations
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
   ];
