@@ -505,7 +505,7 @@ function centralesDividend() {
     const pay = e.cash - Math.max(month, 1);
     if (pay < 1) continue;
     e.cash -= pay; e.dividends = (e.dividends || 0) + pay; total += pay;
-    addLog(`${e.name} : le surplus de ${fmt(pay)} au-delà d’un mois d’achats remonte au Trésor.`);
+    if (pay >= 100) addLog(`${e.name} : le surplus de ${fmt(Math.round(pay))} au-delà d’un mois d’achats remonte au Trésor.`);
   }
   return total;
 }

@@ -7,9 +7,9 @@ const SECRETARIATS = MINISTRIES;
 // La recherche d'une filière est dans la direction qui gère ses sites ; un ministère sans filière n'a pas de page de veille
 // (toutes les améliorations sont au ministère de la Recherche, et une amélioration au point fait une alerte)
 // La page de l'indice des prix (Économie › Ménages), où le jeu renvoie
-const PRICE_INDEX_PAGE = 'Alimentation et indice des prix';
+const PRICE_INDEX_PAGE = 'Indice des prix';
 // Direction retirée par le lot R11 → direction qui l'a reprise (une partie chargée rouverte sur l'ancienne page)
-const SEC_RENAMED = { 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Société nationale': 'Stocks de l’État', 'commerce|Réserve stratégique': 'Stocks de l’État' };
+const SEC_RENAMED = { 'holdings|Politique du capital': 'Capital', 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Société nationale': 'Stocks de l’État', 'commerce|Réserve stratégique': 'Stocks de l’État' };
 // Le secrétariat qui traite chaque type de dossier
 const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
@@ -34,7 +34,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['pvtFirms', 'pvtLoans', 'pvtWhere', 'pvtLife', 'food', 'holdSummary', 'restr', 'groupPage', 'shares', 'exState', 'exMarket', 'exInter', 'exMoney', 'ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
   finRecs: () => recsLineHtml('finance'),
   finSummary: () => finSummaryHtml(),
@@ -55,9 +55,15 @@ const SEC_FN = {
   refugees: () => refugeesPageHtml(),
   houses: () => housesPageHtml(),
   tradePolicy: () => tradePolicyHtml(),
-  privateHealth: () => privateHealthHtml(),
-  privateSignals: () => privateSignalsHtml(),
-  annualPayouts: () => annualPayoutsHtml(),
+  pvtFirms: () => pvtFirmsHtml(),
+  pvtLoans: () => pvtLoansHtml(),
+  pvtWhere: () => pvtWhereHtml(),
+  pvtLife: () => pvtLifeHtml(),
+  food: () => foodHtml(),
+  holdSummary: () => holdSummaryHtml(),
+  restr: () => restrHtml(),
+  groupPage: () => groupPageHtml(),
+  shares: () => sharesHtml(),
   accounts: () => accountsHtml(),
   residence: () => residenceHtml(),
   capitalPolicy: () => capitalPolicyHtml(),
@@ -78,7 +84,10 @@ const SEC_FN = {
   herdCounter: () => herdCounterHtml(),
   merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
-  bourse: () => bourseHtml(), // lot V4A-1a : la bourse de district (ui_bourse.js)
+  exState: () => exchangeStateHtml(), // la Bourse, une institution (ui_bourse.js)
+  exMarket: (id, k) => exchangeMarketHtml(k),
+  exInter: () => exchangeInterHtml(),
+  exMoney: () => exchangeMoneyHtml(),
   holdingsFriches: () => holdingsFrichesHtml(),
   archiveOffers: () => archivedOffersHtml() || '<h3>Archive des offres</h3>' + note('Aucune offre archivée.'),
   archiveMissions: () => archivedMissionsHtml() || '<h3>Archive des missions</h3>' + note('Aucune mission revenue.'),
@@ -91,7 +100,7 @@ const SEC_FN = {
     html += '<table class="grid"><tr><th>Site</th><th>Exploitant</th><th>Ouvriers</th><th>Production / mois</th><th>État</th></tr>';
     for (const f of sites) {
       const def = FACILITIES[f.type], firm = f.firm && firmById(f.firm);
-      const who = firm ? firm.name : `<a href="#" data-action="open-enterprise" data-type="${f.type}">${ENTERPRISES[f.type].name}</a>`;
+      const who = firm ? firm.name : `<a href="#" data-action="open-enterprise" data-type="${entKeyOf(f)}">${ENTERPRISES[entKeyOf(f)].name}</a>`;
       const staff = Object.keys(def.max).map(q => `${fmtP(f.workers[q] || 0)}/${fmtP(maxOf(f, q))} ${q}`).join(' · ');
       const state_ = f.ruin ? '<span class="stamp">Friche</span>' : f.techIdle ? '<span class="stamp">Chômage technique</span>' : f.blockers.length ? blockStamp(f.blockers) : 'en activité';
       html += `<tr><td>${facilityName(f)}</td><td>${who}</td><td>${staff}</td><td>${f.lastOutput >= 0.005 ? qtyLabel(def.output, f.lastOutput * WEEKS_PER_MONTH) : '—'}</td><td>${state_}</td></tr>`;

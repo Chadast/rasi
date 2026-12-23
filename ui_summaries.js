@@ -377,7 +377,6 @@ const BUREAU_VIEWS = {
   economy: economySummary,
   commerce: commerceSummary,
   transport: transportSummary,
-  holdings: holdingsSummary,
   industry: industrySummary,
   mines: minesSummary,
   works: worksSummary,

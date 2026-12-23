@@ -419,6 +419,15 @@
   .kpis.even span { font: 13px/1.25 var(--sans); text-transform: none; letter-spacing: 0; } .kpis.even b { font-size: 22px; }
   #bureau p.sub, #capDialog p.sub { color: var(--muted); font-size: 14px; margin: 4px 0 8px; }
   a.lk { color: var(--prussian); text-decoration: underline; text-underline-offset: 2px; } a.lk:hover { color: var(--accent); }
+  /* Participations de l'État (ui_participations.js) */
+  .tick { border: 0; background: none; font-size: 17px; line-height: 1; padding: 2px 4px; cursor: pointer; color: var(--ink); min-width: 0; box-shadow: none; } .tick.on { color: var(--blue, #2f5a7a); }
+  #bureau table.meas td:first-child { width: 30px; text-align: left; } #bureau table.meas td:nth-child(2), #bureau table.co td:nth-child(2) { text-align: left; } #bureau table.meas td { vertical-align: top; } #bureau table.meas tr > td:only-child { width: auto; }
+  #bureau table.co td:first-child, #bureau table.co th:first-child { width: 30px; } #bureau table.hold tr > :first-child, #bureau table.cap tr > :first-child { width: 21%; } input.small.wide { width: 74px; } button.go { background: var(--ink); color: var(--paper, #f4eeda); }
+  #bureau table.grid.even.free { table-layout: auto; } #bureau table.grid.even.free tr > :first-child { width: auto; } #bureau table.grid.even.free tr > * { padding-left: 10px; } #bureau table.grid.even.free tr > :first-child { padding-left: 0; } #bureau table.free.lt tr > :last-child { text-align: left; padding-left: 22px; }
+  .fin3.sheet { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 0.95fr); gap: 0 30px; } #bureau .fin3 table.free td:first-child { text-align: left; } #bureau table.pl td, #bureau table.pl th { padding-top: 3px; padding-bottom: 3px; }
+  #bureau table.free.lt td:not(:first-child):not(:last-child) { white-space: nowrap; }
+  #bureau table.cap tr > :last-child { white-space: nowrap; } #bureau table.meas td:last-child { text-align: right; white-space: nowrap; }
+  .charts.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fin3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 34px; } .fin2 { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 0 34px; align-items: start; margin-bottom: 10px; } .fin2.wide { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
   .fin3 table, .fin2 > div > table { width: 100%; } .fin3 table td { text-align: right; font-variant-numeric: tabular-nums; }
   #bureau table.grid.even { table-layout: fixed; width: 100%; } #bureau table.grid.even th, #bureau table.grid.even td { font-variant-numeric: tabular-nums; vertical-align: bottom; } #bureau table.grid.even tr > :first-child { width: 26%; text-align: left; font-weight: 400; color: inherit; }
@@ -834,7 +843,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261406';
+    const VERSION = '20261407';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -881,6 +890,7 @@
       'sim_affaires.js',
       'sim_epargne.js',
       'sim_institut.js',
+      'sim_participations.js',
       'sim_justice.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_ecole.js',
       'sim_parapheur.js',
       'sim_plan.js',
@@ -903,6 +913,7 @@
       'ui_finance.js',
       'ui_economy.js',
       'ui_institut.js',
+      'ui_participations.js',
       'ui_reserve.js',
       'ui_enterprises_trade.js',
       'ui_contracts.js',

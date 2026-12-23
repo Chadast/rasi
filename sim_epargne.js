@@ -90,7 +90,7 @@ function levyTakers(L) {
     return out.filter(x => x.max >= 1);
   }
   const pool = poolStateRoom(); if (pool >= 1) out.push({ w: 'pool', max: pool });
-  for (const [t, e] of Object.entries(state.enterprises)) { const k = entChargesMonth(t); if (k > 0) { const idle = (e.cash - ANNUAL_PAYOUT.reserveMonths * k) * POOL.idleShare * pull; if (idle >= 50) out.push({ w: 'ent:' + t, max: idle }); } }
+  for (const [t, e] of Object.entries(state.enterprises)) { const k = entChargesMonth(t); if (k > 0) { const idle = (e.cash - IDLE_CASH_MONTHS * k) * POOL.idleShare * pull; if (idle >= 50) out.push({ w: 'ent:' + t, max: idle }); } }
   for (const x of state.firms || []) if (!x.closed) { const idle = (x.cash - 2 * protectedCash(x)) * POOL.idleShare * pull; if (idle >= 50) out.push({ w: 'firm:' + x.id, max: idle }); }
   return out;
 }
@@ -108,7 +108,8 @@ function closeLevy(L) {
   state.debt.bonds.push({ id: state.nextId++, principal: got, rate: L.rate, kind: 'obligation', issueDay: state.day, maturityDay: state.day + Math.round(L.years * 365.25), h, use: L.use });
   const ag = L.use.startsWith('agency:') && typeof agencyById === 'function' && agencyById(Number(L.use.slice(7)));
   if (ag) { ag.cash += got; ag.in.levy = (ag.in.levy || 0) + got; } else { state.treasury += got; state.wk.levied = (state.wk.levied || 0) + got; }
-  if (!L.use.startsWith('agency:')) { const B = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null; if (B) B.levied = (B.levied || 0) + got; }
+  if (L.use.startsWith('debt:')) levyClears(L, got);
+  if (!/^(agency|debt):/.test(L.use)) { const B = state.vote && state.vote.year === gameDate().getUTCFullYear() ? state.vote : null; if (B) B.levied = (B.levied || 0) + got; }
   addLog(`Levée close : ${fmt(got)} souscrits sur ${fmt(L.amount)} (${Object.entries(L.by).map(([k, v]) => `${{ pool: 'épargne des habitants', ent: 'entreprises publiques', firm: 'sociétés', ext: 'pays étrangers' }[k]} ${fmt(v)}`).join(', ')}).`);
 }
 function leviesWeek() { for (const L of state.levies || []) if (L.status === 'open' && state.day >= L.closes) closeLevy(L); }
@@ -146,7 +147,7 @@ Object.assign(AFFAIRS, {
   },
   levyshort: {
     subject: 'treasury', ministry: 'finance', sort: () => 'budget',
-    check() { const L = (state.levies || []).filter(l => l.status === 'closed' && !l.settled && !l.use.startsWith('agency:') && state.day - l.closes < 60 && l.got < l.amount * 0.9)[0]; return L ? [{ key: 'levyshort:' + L.id, prio: 80, v: Math.round(L.amount - L.got), d: { a: fmt(L.amount), g: fmt(Math.round(L.got)) } }] : []; },
+    check() { const L = (state.levies || []).filter(l => l.status === 'closed' && !l.settled && !/^(agency|debt):/.test(l.use) && state.day - l.closes < 60 && l.got < l.amount * 0.9)[0]; return L ? [{ key: 'levyshort:' + L.id, prio: 80, v: Math.round(L.amount - L.got), d: { a: fmt(L.amount), g: fmt(Math.round(L.got)) } }] : []; },
     title: () => 'La levée n’a pas fait le plein',
     open: ['nous demandions {a}, nous avons reçu {g}.', 'la levée s’est arrêtée à {g}, sur {a} demandés.'],
     cause: () => `L’épargne commune ne prête plus sous sa réserve de sécurité, et une levée ne prend pas plus de ${fmt(poolStateShare() * 100)} % de ce qui reste à prêter.`,

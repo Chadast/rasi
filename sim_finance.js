@@ -579,7 +579,7 @@ function unemploymentParts() {
   return { unempTech: tech / h.actives, unempLayoff: layoff / h.actives };
 }
 // Vues du PIB de la semaine : public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle
-const siteMinistry = t => (Object.keys(DIRECTIONS).find(m => DIRECTIONS[m].some(d => (d.sites || []).includes(t)))) || 'industry';
+const siteMinistry = k => { const t = mainType(k); return (Object.keys(DIRECTIONS).find(m => DIRECTIONS[m].some(d => (d.sites || []).includes(t)))) || 'industry'; };
 function gdpViews(gdp) {
   const a = state.lastWeek || {}, hh = state.hh || {}, F = state.lastWk || {};
   const va = e => (e.week.valued || 0) - (e.week.inputs || 0) - (e.week.transport || 0) - (e.week.wear || 0);
@@ -587,7 +587,7 @@ function gdpViews(gdp) {
   // ptype, product : le type de produit (GDP_PRODUCT_TYPES) et le produit dans ce type (vue par produit)
   const add = (name, value, sector, owner, ministry, ptype, product, sub) => { if (Math.abs(value) > 1e-6) E.push({ name, value, sector, owner, ministry, ptype, product: product || name, sub: sub || name }); };
   const goodType = g => Object.keys(GDP_PRODUCT_TYPES).find(k => (GDP_PRODUCT_TYPES[k].sites || []).some(t => FACILITIES[t] && FACILITIES[t].output === g)) || 'trade';
-  const siteType = t => Object.keys(GDP_PRODUCT_TYPES).find(k => (GDP_PRODUCT_TYPES[k].sites || []).includes(t)) || 'materials';
+  const siteType = t => Object.keys(GDP_PRODUCT_TYPES).find(k => (GDP_PRODUCT_TYPES[k].sites || []).includes(mainType(t))) || 'materials';
   const siteGood = t => GOODS[FACILITIES[t].output].name;
   for (const t in state.enterprises) add(ENTERPRISES[t].name, va(state.enterprises[t]), SITE_SECTOR[t] || 'secondary', 'public', siteMinistry(t), siteType(t), siteGood(t), ENTERPRISES[t].name);
   for (const x of state.firms || []) if (!x.closed) add(x.name, va(x), SITE_SECTOR[x.type] || 'secondary', 'private', siteMinistry(x.type), siteType(x.type), siteGood(x.type), `Sociétés privées : ${FACILITIES[x.type].name}`);
@@ -808,7 +808,7 @@ const ledgerYear = () => ledgerRow(ledgerState().years, dateOf(Math.max(0, state
 function noteMinistry(m, f, v) { if (!(v > 0)) return; const B = ledgerYear().by, x = B[m] = B[m] || { opex: 0, capex: 0, grants: 0 }; x[f] = (x[f] || 0) + v; }
 function ledgerWeek(a) {
   const d = dateOf(Math.max(0, state.day - 1)), L = ledgerState();
-  const I = { tax: a.tax + (a.dividendTax || 0), customs: (a.customs || 0) - (a.guarantee || 0), quay: a.quay, exportDuty: a.exportDuty, dividends: a.dividends, corporateTax: a.corporateTax, stateSales: a.stateSales + a.cartage, others: (a.exports || 0) + (a.reserveSales || 0), endowment: a.endowment };
+  const I = { tax: a.tax + (a.dividendTax || 0), customs: (a.customs || 0) - (a.guarantee || 0), quay: a.quay, exportDuty: a.exportDuty, dividends: a.dividends, corporateTax: a.corporateTax, stateSales: a.stateSales + a.cartage, others: (a.exports || 0) + (a.reserveSales || 0) + (state.wk.shares || 0), endowment: a.endowment };
   const O = { opex: a.opex - (a.adminBudget || 0) + (a.adminBuys || 0), subsidies: a.subsidies, interest: a.interest, penalties: a.penalties, loanPaid: a.loanPaid, works: a.works, stateBuys: a.stateBuys, imports: a.imports, others: a.other, foreign: a.foreign, capital: a.capital || 0, adv: (a.advances || 0) - (a.advanceRepaid || 0), dgrants: a.districtGrants, repay: a.repay };
   for (const r of [ledgerRow(L.months, d.getUTCFullYear() * 100 + d.getUTCMonth(), 24), ledgerRow(L.years, d.getUTCFullYear(), 40)]) {
     for (const k in I) if (I[k]) r.in[k] = (r.in[k] || 0) + I[k];
@@ -841,7 +841,7 @@ const AUDIT_STEPS = {
   transportGoods: 'Charroi et cabotage', transportWeek: 'Société des charrettes de Rasi (salaires, charrettes)', riverWeek: 'Transports fluviaux (bateliers, chalands)', localEmployment: 'Emploi par case', railWeek: 'Chemins de fer (équipes, charbon, matériel)', ateliersWeek: 'Ateliers et Chantiers', produce: 'Production (salaires, intrants, charroi des entreprises)',
   households: 'Ménages et commerçants (revenus, panier, impôt, importations privées)', vacancies: 'Postes vacants',
   housingWeek: 'Logement (achats de bois par les ménages, abris du quai)',
-  agenciesWeek: 'Agences des grands programmes', leviesWeek: 'Levées',
+  agenciesWeek: 'Agences des grands programmes', leviesWeek: 'Levées', sharesWeek: 'Ouvertures de capital', exchangeWeek: 'La Bourse (paie, aide du Trésor)',
   adminWeek: 'Achats de l’administration (biens de consommation et bois scié)',
   reserveReleaseWeek: 'Réserve stratégique (déblocages vendus à la Société nationale)', reserveBuyWeek: 'Réserve stratégique (achats au marché)',
   researchWeek: 'Recherche (programmes, modernisation des sociétés privées)',
@@ -1003,11 +1003,12 @@ function moneyAccounts() {
     owners: state.ownersCash || 0,
     districts: (state.districts || []).reduce((t, d) => t + (d.cash || 0), 0), // lot A1 : la caisse de chaque district
     agencies: agencyCash(), // les agences des grands programmes et l'office du logement
+    exchange: (state.exchange || {}).cash || 0, // les commissions de la Bourse
     centrales: centralCash(), // lot V4A-1c : les caisses des centrales de la bourse
   };
 }
 const MONEY_LABELS = { treasury: 'Trésor', enterprises: 'Entreprises publiques', snd: DISTRIBUTION.name, snt: NATIONAL_TRANSPORT.name, carriers: 'Fleuve et rail', ateliers: 'Ateliers et Chantiers', firms: 'Sociétés privées', traders: 'Commerçants',
-  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts', centrales: 'Centrales de la bourse', agencies: 'Agences des programmes' };
+  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts', centrales: 'Centrales de la bourse', exchange: 'La Bourse', agencies: 'Agences des programmes' };
 const moneyTotal = () => Object.values(moneyAccounts()).reduce((t, v) => t + v, 0);
 // Ce que le Trésor a déjà engagé ou gagné dans la semaine sans l'avoir encore payé ou encaissé (réglé au paiement de la semaine)
 function pendingNet() {

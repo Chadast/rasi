@@ -125,7 +125,7 @@ function findContract(id) {
   return null;
 }
 const activeContracts = () => allBourses().flatMap(B => B.contracts);
-const siteLabel = f => f.firm ? ((firmById(f.firm) || {}).name || 'société') : ENTERPRISES[f.type].name;
+const siteLabel = f => f.firm ? ((firmById(f.firm) || {}).name || 'société') : ENTERPRISES[entKeyOf(f)].name;
 
 // ---------- Les annonces d'un établissement ----------
 let specCache = null;
@@ -236,7 +236,7 @@ function askPrice(f, g) {
 function bourseAvgPrice(g) {
   let v = 0, q = 0;
   for (const B of allBourses()) for (const c of [...B.contracts, ...B.closed]) {
-    if (c.good !== g || houseBuyer(c) || c.status === 'failed' || c.endDay < state.day - 31) continue;
+    if (c.good !== g || c.scope === 'inner' || houseBuyer(c) || c.status === 'failed' || c.endDay < state.day - 31) continue;
     v += c.unitPrice * c.flowMonthly; q += c.flowMonthly;
   }
   return q > 0.01 ? v / q : null;
@@ -437,7 +437,7 @@ function bourseWeek() {
   bourseHoldCompute();
   // Résultats de la semaine
   // Le couloir de prix : le prix le plus bas et le plus haut des contrats en vigueur ; sans contrat, la meilleure offre (la moins chère) et la demande la plus offrante
-  for (const B of allBourses()) for (const c of B.contracts) { const w = weekOfBourse(B, c.good); w.inForceQ += c.flowMonthly; notePrice(B, c.good, c.unitPrice); }
+  for (const B of allBourses()) for (const c of B.contracts) { const w = weekOfBourse(B, c.good); w.inForceQ += c.flowMonthly; if (c.scope !== 'inner') notePrice(B, c.good, c.unitPrice); }
   for (const a of offers) { const w = weekOfBourse(a.b.B, a.good); if (a.res > 0.01) w.unmetOfferQ += a.res; w.askLo = Math.min(w.askLo ?? Infinity, a.price); }
   for (const a of demands) {
     if (a.f.house) continue; // ce qu'une maison achète pour l'étranger n'est pas un besoin du pays
@@ -483,9 +483,10 @@ function bourseMatch(offers, demands, scope) {
     for (const dm of demands) {
       if (dm.good !== o.good || dm.res <= 0.01 || dm.site === o.site || (dm.f.house && o.f.house)) continue; // une maison n'achète pas à une autre : elle vient pour les produits du pays
       if (scope === 'local' ? dm.b.key !== o.b.key : dm.b.key === o.b.key) continue;
+      const kin = o.site > 0 && dm.site > 0 && entOf(o.f) === entOf(dm.f); // deux sites d'une même maison : à offre égale, ils se servent d'abord entre eux
       const tc = landCost(o.good, o.depot, dm.depot);
       if (dm.price + 1e-9 < o.price + tc) continue; // prix maximal ≥ prix de l'offre + transport (règle actuelle)
-      cands.push({ dm, tc, rank: dm.price - tc });
+      cands.push({ dm, tc, kin, rank: (dm.price - tc) * (kin ? BOURSE.kinRank : 1) });
     }
     // Un contrat de l'État passe avant une maison de commerce, même si elle offre plus
     { const st = cands.filter(x => x.dm.actor === 'cen:exp'); if (st.length) { const lo = Math.min(...st.map(x => x.rank)); for (const x of cands) if (x.dm.f.house) x.rank = Math.min(x.rank, lo - 1e-6); } }
@@ -505,7 +506,7 @@ function bourseMatch(offers, demands, scope) {
       let q = raw;
       if (isWholeGood(o.good)) { q = Math.ceil(raw - 1e-6); if (q > o.res + 1e-6) q = Math.floor(raw + 1e-6); if (q < 1) continue; }
       if (q <= 0.01) continue;
-      bourseSign(o, x.dm, q, x.tc, scope, offtake);
+      bourseSign(x.kin ? { ...o, price: Math.min(o.price, siteMarginalCost(o.f) ?? o.price) } : o, x.dm, q, x.tc, x.kin ? 'inner' : scope, offtake); // entre soi, à prix coûtant
       o.res -= q; x.dm.res = Math.max(0, x.dm.res - q);
     }
   }
@@ -534,7 +535,7 @@ function bourseSign(o, dm, q, tc, scope, offtake = false) {
   (dm.f.lastPaid = dm.f.lastPaid || {})[o.good] = price;
   B.contracts.push(c); B.signed++;
   const w = weekOfBourse(B, o.good); w.signedQ += q;
-  notePrice(B, o.good, price);
+  if (scope !== 'inner') notePrice(B, o.good, price);
 }
 
 // ---------- L'exécution : la livraison part dès que la production sort ----------
@@ -576,7 +577,7 @@ function bourseShipSite(f) {
       if (r.offer) r.offer.q = Math.max(0, r.offer.q - q);
       y.released += q; y.releasedValue += q * c.unitPrice; gflow(g, 'reserveOut', q);
       ds.stock[g] = (ds.stock[g] || 0) + q;
-    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else if (f.house) { f.paidCost[g] = Math.max(0, (f.paidCost[g] || 0) * (1 - q / f.paid[g])); f.paid[g] -= q; } else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); if (f.wk) { f.wk.sales += q * c.unitPrice; if (fb.kind === 'build') f.wk.salesBuild += q * c.unitPrice; } } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée ; ses ventes de la semaine, dont aux chantiers (catégories)
+    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else if (f.house) { f.paidCost[g] = Math.max(0, (f.paidCost[g] || 0) * (1 - q / f.paid[g])); f.paid[g] -= q; } else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); if (f.wk) { f.wk.sales += q * c.unitPrice; if (g === siteGood(f)) { f.wk.soldQ = (f.wk.soldQ || 0) + q; f.wk.soldV = (f.wk.soldV || 0) + q * (c.unitPrice - (c.sellerPays ? c.transportCost || 0 : 0)); } if (fb.kind === 'build') f.wk.salesBuild += q * c.unitPrice; } } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée ; ses ventes de la semaine, dont aux chantiers (catégories)
     if (ds.id === db.id) { bourseArrive({ contract: c.id, siteTo: fb.id, good: g, qty: q, to: db.id }); continue; }
     state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: ds.id, to: db.id, project: null, facility: null, contract: c.id, siteTo: fb.id, blocked: null });
   }
@@ -598,7 +599,7 @@ function bourseArrive(t) {
   if (!fs || (!seller && !fs.res)) return; // vendeur disparu : la marchandise arrivée n'a plus de propriétaire, le rapprochement des stocks la reprend
   const amount = q * c.unitPrice, fee = t.fee != null ? t.fee : q * c.transportCost, porterFee = t.porterFee || 0; // le charroi se facture au voyage entier (transportGoods)
   const d = (state.districts || []).find(x => x.bourse === B);
-  const comm = d ? amount * BOURSE.commission : 0;
+  const inner = !!seller && seller === buyer, comm = inner ? 0 : amount * exchange().rate; // deux sites d'une même maison ne paient pas de commission
   addDomesticDemand(g, q);
   if (fs.res) { flow('reserveSales', amount); recordSale(g, q, amount, 'domestic'); } // la réserve : recette en capital du Trésor
   else { noteSold(seller, g, q); entSale(seller, amount); recordSale(g, q, amount, 'domestic'); }
@@ -619,12 +620,40 @@ function bourseArrive(t) {
     if (fee > 0) carrierBill(t.carrier, fee);
     if (porterFee > 0) toHH('profits', porterFee, 'services');
   }
-  if (comm > 0) { districtCredit(d, 'bourse', comm); B.commission += comm; }
+  if (!inner) exchangeNote(d ? d.id : 0, amount, comm, c.scope === 'interdistrict'); B.commission += comm;
   const P = sitePaid(fb), C = sitePaidCost(fb);
   P[g] = (P[g] || 0) + q; C[g] = (C[g] || 0) + amount + comm + (c.sellerPays ? 0 : fee + porterFee);
   c.delivered += q; c.paid += amount;
   const w = weekOfBourse(B, g); w.tonsOut += q;
 }
+// ---------- La Bourse, une institution à part (23 décembre 2026) ----------
+// Sa caisse reçoit les commissions et paie ses gens : une direction par marché (1 Q, 1 N), et une direction des échanges entre districts dès le deuxième marché.
+// Ce qui manque à la paie, le Trésor le verse ; ce qu'elle a de trop lui revient le 1er janvier.
+const bourseList = () => [...(state.districts || []).filter(d => d.bourse).map(d => ({ key: d.id, name: d.name, B: d.bourse, d })), ...(state.bourseHD ? [{ key: 0, name: 'Hors district', B: state.bourseHD, d: null }] : [])];
+const exchange = () => state.exchange || (state.exchange = { cash: 0, rate: BOURSE.commission, since: state.day, m: null, staff: {}, now: { comm: 0, trade: 0, wages: 0, aid: 0, by: {} }, hist: [] });
+const exchangeDesks = () => { const L = bourseList().map(x => String(x.key)); return L.length > 1 ? [...L, 'inter'] : L; };
+const exchangeStaff = q => Object.values(exchange().staff).reduce((t, s) => t + (s[q] || 0), 0);
+const exchangeWages = () => Object.keys(BOURSE.desk).reduce((t, q) => t + exchangeStaff(q) * WAGES[q], 0);
+function exchangeNote(key, amount, comm, inter) {
+  const X = exchange(), N = X.now; X.cash += comm; N.comm += comm; N.trade += amount;
+  const b = N.by[key] = N.by[key] || { comm: 0, trade: 0 }; b.comm += comm; b.trade += amount;
+  if (inter) { const i = N.by.inter = N.by.inter || { comm: 0, trade: 0 }; i.comm += comm; i.trade += amount; } // les échanges entre districts, comptés aussi à part
+}
+function exchangeWeek() {
+  const X = exchange(), D = exchangeDesks(), free = { Q: Math.floor(freeActives('Q') + 1e-6), N: Math.floor(freeActives('N') + 1e-6) };
+  for (const k of Object.keys(X.staff)) if (!D.includes(k)) delete X.staff[k];
+  for (const k of D) { const s = X.staff[k] = X.staff[k] || { Q: 0, N: 0 }; for (const q in BOURSE.desk) while (s[q] < BOURSE.desk[q] && free[q] >= 1) { s[q]++; free[q]--; } }
+  const pay = exchangeWages() / WEEKS_PER_MONTH, aid = Math.max(0, pay - X.cash);
+  if (aid > 0) { X.cash += aid; state.pendingSubsidies += aid; X.now.aid += aid; }
+  if (pay > 0) { X.cash -= pay; X.now.wages += pay; toHH('wages', pay); flow('districtServices', pay); }
+  const d = gameDate(), m = d.getUTCFullYear() * 12 + d.getUTCMonth();
+  if (X.m === null || X.m === undefined) X.m = m;
+  if (m === X.m) return;
+  X.hist = [{ day: state.day - 8, ...X.now }, ...X.hist].slice(0, 60); X.now = { comm: 0, trade: 0, wages: 0, aid: 0, by: {} }; X.m = m;
+  const over = X.cash - exchangeWages() * BOURSE.keepMonths;
+  if (d.getUTCMonth() === 0 && over >= 1) { X.cash -= over; X.given = (X.given || 0) + over; flow('dividends', over); addLog(`La Bourse verse au Trésor ${fmt(Math.round(over))}, au-delà de ${fmt(BOURSE.keepMonths)} mois de paie.`); }
+}
+const setExchangeRate = v => { exchange().rate = clamp(v, BOURSE.commissionMin, BOURSE.commissionMax); };
 // ---------- Le spread de volume (lot V4E-2) ----------
 // Chaque semaine, par bien : le volume demandé et le volume offert (flux mensuels), toutes bourses ensemble. La demande compte aussi celle des commerçants (ils achètent
 // aux producteurs hors bourse : sans elle, le spread des vivres ne verrait jamais le manque) ; l'offre, celle des producteurs, avec ce que la réserve a vendu (en plus)

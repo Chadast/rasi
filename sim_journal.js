@@ -124,6 +124,8 @@ function describeInput(t) {
   if (ds.reserveTarget) return ['Commerce', `réserve stratégique : cible ${GOODS[ds.reserveTarget].name.toLowerCase()} : ${v} semaines`];
   if (ds.reserveAuto) return ['Commerce', `réserve stratégique : déblocage automatique ${GOODS[ds.reserveAuto].name.toLowerCase()} : ${v}`];
   if (ds.rate === 'entReserve') return ['Finances', `réserve de sécurité des entreprises publiques : ${v} mois`];
+  if (ds.rate === 'exchange') return ['Bourse', `commission : ${v} %`];
+  if (/^(div|res):/.test(ds.rate || '')) return ['Entreprises publiques', `${ds.rate.startsWith('div') ? 'part du bénéfice versée' : 'mois gardés en caisse'}, ${hName(ds.rate.slice(4))} : ${v}${ds.rate.startsWith('div') ? ' %' : ''}`];
   if (ds.rate) return ['Finances', `${{ income: 'impôt sur les revenus', customs: 'douane à l’importation', dividend: 'dividende des entreprises publiques', corporate: 'impôt sur les sociétés' }[ds.rate] || ds.rate} : ${v} %`];
   if (ds.channel) return ['Intérieur', `canal ${{ bahari: 'colons de Bahari', visiwani: 'contrats de Visiwani', continent: 'migrants du continent' }[ds.channel]}, ${{ open: 'ouvert', subsidized: 'passage subventionné', renew: 'renouvellement', quotaPerYear: 'quota par an', qualPerYear: 'ouvriers qualifiés Q par an', years: 'durée (ans)', wage: 'salaire (%)' }[ds.field] || ds.field} : ${v}`];
   if (ds.carts) return ['Commerce', `charrettes de ${depotById(Number(ds.carts)).name} : ${v}`];
@@ -150,8 +152,7 @@ function describeInput(t) {
 // Bilan de l'année, le 1er janvier ; rappel en 1865, après cinq ans de mandat
 function yearlyChoiceReview(prevYear) {
   recordChoice('Bilan annuel', `fin de l’année ${prevYear}`);
-  annualEnterprisePayouts();
-  annualReports(prevYear); // après la répartition : le dividende de l'année la comprend
+  annualReports(prevYear);
   if (prevYear === 1864) {
     setSpeed(0);
     addLog('1865 : cinq ans de mandat. Le journal des choix est prêt à télécharger (bouton « Journal des choix »).');

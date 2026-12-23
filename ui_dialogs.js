@@ -254,20 +254,6 @@ function planProgramHtml(pl) {
     }
     html += '</table>';
   }
-  // Veille économique : le programme d'expansion des entreprises publiques, en lecture
-  const ents = Object.keys(state.enterprises || {}).map(t => [t, payoutPreview(t)]).filter(([, x]) => x);
-  html += '<h4>Veille économique : programme d’expansion des entreprises publiques (estimé)</h4>';
-  if (!ents.length) html += '<p><small>Aucune entreprise publique n’a encore l’historique ou l’excédent qu’il faut.</small></p>';
-  else {
-    html += '<table class="grid plan"><tr><th>Entreprise</th><th>Trésorerie</th><th>Seuil de sécurité</th><th>Excédent</th><th>Budget d’expansion</th><th>Chantiers</th></tr>';
-    for (const [t, x] of ents) {
-      const nw = x.picked.filter(p => p.kind === 'new').length, ex = x.picked.length - nw; // niveaux et extensions, sites neufs
-      const what = x.toDividend ? 'part en dividende (doctrine industrielle)' : x.picked.length ? [ex ? `${fmt(ex)} agrandissement${ex > 1 ? 's' : ''}` : '', nw ? `${fmt(nw)} nouveau${nw > 1 ? 'x' : ''} site${nw > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') + ` (${fmt(x.spent)})` : '—';
-      html += `<tr><td>${ENTERPRISES[t] ? ENTERPRISES[t].name : t}</td><td>${fmt(x.cash)}</td><td>${fmt(x.threshold)}</td><td>${fmt(x.surplus)}</td><td>${fmt(x.budget)}</td><td>${what}</td></tr>`;
-    }
-    html += '</table>';
-  }
-  html += `<p><small>Fixé au 1er janvier sur la trésorerie du 31 décembre (${fmt(ANNUAL_PAYOUT.dividendShare * 100)} % de dividende, ${fmt((1 - ANNUAL_PAYOUT.dividendShare - ANNUAL_PAYOUT.expansionShare) * 100)} % de réserve, ${fmt(ANNUAL_PAYOUT.expansionShare * 100)} % d’expansion). Ces chantiers sont payés par les entreprises : ils ne comptent pas dans le plafond. Les chantiers privés restent à part.</small></p>`;
   return html;
 }
 // Fiche d'un chantier prévu au programme
@@ -308,24 +294,6 @@ function planReviewHtml(rep) {
 }
 // Comptes annuels des sociétés publiques (Veille économique) : une ligne par société et par année ; un clic ouvre son
 // compte de résultat de l'année et son bilan au 31 décembre
-function accountsHtml() {
-  const A = (state.yearReports || {}).accounts || [];
-  let html = '<h3>Comptes annuels</h3>';
-  if (!A.length) return html + note('Les premiers comptes sont arrêtés au 1er janvier, à la clôture de l’année : pour chaque société publique, le compte de résultat de l’année et le bilan au 31 décembre.');
-  const years = A.map(a => a.year), y = years.includes(ui.accYear) ? ui.accYear : years[0], Y = A.find(a => a.year === y);
-  html += `<p class="gdp-tabs">${years.map(v => `<button data-action="acc-year" data-year="${v}" class="${v === y ? 'active' : ''}">${v}</button>`).join(' ')}</p>`;
-  if (Y.partial) html += note(`Comptes partiels : la partie a été chargée le ${shortDate(Y.partial)} ; cet exercice ne part que de ce jour, et les capitaux propres d’ouverture sont lus au bilan de ce jour-là.`);
-  html += '<table class="grid fold"><tr><th>Société</th><th>Chiffre d’affaires</th><th>Résultat</th><th>Dividendes</th><th>Capitaux propres</th><th>Avance du Trésor</th><th>Trésorerie</th><th>Total du bilan</th></tr>';
-  for (const x of Y.list) {
-    const open = ui.accOpen === x.key;
-    html += `<tr class="fold-head${open ? ' open' : ''}" data-action="acc-open" data-key="${x.key}" title="${open ? 'Replier' : 'Voir le compte de résultat et le bilan'}"><td><span class="fold-mark">${open ? '▾' : '▸'}</span> <b>${x.name}</b></td>`
-      + `<td>${accMoney(x.lines[0][1])}</td><td class="${x.result < -0.5 ? 'neg' : ''}">${accMoney(x.result)}</td><td>${accMoney(x.dividends)}</td><td class="${x.passif.equity < -0.5 ? 'neg' : ''}">${accMoney(x.passif.equity)}</td>`
-      + `<td>${accMoney(x.passif.advance)}</td><td>${accMoney(x.actif.cash)}</td><td>${accMoney(x.actif.total)}</td></tr>`;
-    if (open) html += `<tr class="fold-item"><td colspan="8">${accountDetailHtml(x, y)}</td></tr>`;
-  }
-  html += '</table>';
-  return html + note(`Comptes arrêtés au 1er janvier avec les comptes déjà tenus (ventes, charges, capital, avances, dividendes) ; rien n’est recalculé ensuite. Immobilisations : les chantiers qui ont bâti, agrandi ou étendu les sites (payés par l’État, ils sont apportés à la société : dotation en nature ; payés par elle, ils sortent de sa caisse), les charrettes de la Société de transport ; amortis en ligne droite, ${fmt(ACCOUNTING.siteLifeYears)} ans pour un site, ${fmt(ACCOUNTING.cartLifeYears)} ans pour une charrette. Stocks d’un producteur au plus bas de son coût de revient et du prix du marché ; ceux de la Société nationale à leur coût d’achat moyen. Les capitaux propres se lisent au bilan ; ce que les comptes tenus n’expliquent pas paraît en « autres produits et charges ».`);
-}
 const accMoney = v => { v = Math.round(v); return v < 0 ? fmtSigned(v) : fmt(v); }; // tout nombre affiché est arrondi
 function accountDetailHtml(x, y) {
   const r = (label, v, b) => `<tr><td>${b ? `<b>${label}</b>` : label}</td><td>${b ? `<b>${accMoney(v)}</b>` : accMoney(v)}</td></tr>`;
@@ -398,7 +366,7 @@ function cellElements(c) {
         action: 'open-bureau', attrs: 'data-id="economy"' });
       continue;
     }
-    const owner = f.firm ? (firmById(f.firm) || {}).name : ENTERPRISES[f.type].name;
+    const owner = f.firm ? (firmById(f.firm) || {}).name : ENTERPRISES[entKeyOf(f)].name;
     els.push({ icon: def.short, color: def.color, name: `${def.name}${(f.level || 1) > 1 ? ` (niveau ${fmt(f.level)})` : ''}`,
       info: `${owner} · ${cargo(def.output, f.lastOutput * WEEKS_PER_MONTH)} / mois · ${salesBrief(def.output)}${f.blockers.length ? ' · ' + f.blockers[0] : ''}`, warn: f.blockers.length > 0,
       action: f.firm ? 'open-bureau' : 'open-enterprise', attrs: f.firm ? 'data-id="economy"' : `data-type="${f.type}"` });

@@ -293,17 +293,6 @@ function goldReturn(materials, tpl) {
   return { cost, gain, years, text: `coût en or ≈ ${fmt(cost)} ; rapporte ≈ ${fmt(gain)} par an ${how} ; retour en or ${years === null ? 'jamais' : years < 0.1 ? 'immédiat' : `en ${years < 10 ? years.toFixed(1).replace('.', ',') : fmt(years)} an${years >= 2 ? 's' : ''}`}` };
 }
 
-// Politique du capital des entreprises publiques (Finances) : dividende, réserve de sécurité, agrandissements automatiques
-// Doctrine industrielle (choix fondateur de l'Économie) : qui décide pour les entreprises publiques
-function doctrineLine() {
-  const d = fxS('entDoctrine'), F = (state.foundings || {}).economy;
-  const txt = d === 'etat' ? 'État entrepreneur. Vous choisissez où bâtir les nouveaux sites et quand les agrandir ; vous réglez l’emploi de chaque site à votre guise (fixe par défaut, ou automatique au-dessus d’un plancher). Les entreprises ne bâtissent rien d’elles-mêmes.'
-    : d === 'mixte' ? 'mixte. Sur leurs bénéfices, les entreprises montent leurs sites de niveau, et bâtissent un site neuf là où elles le choisissent quand tous leurs sites sont à leur niveau maximal ; elles embauchent selon leurs ventes, sans descendre sous le plancher que vous fixez à chaque site (au plus la moitié de son effectif maximal). Vous pouvez bâtir de nouveaux sites, pas les agrandir, et vous n’imposez pas leur effectif.'
-    : d === 'privee' ? 'initiative privée. Les sites publics ne grandissent plus et leurs effectifs suivent les ventes ; le privé prend le relais.'
-    : `${F && F.done ? 'celle d’origine (partie commencée avant la v3)' : 'pas encore choisie (cérémonie de l’Économie)'}. Les entreprises embauchent selon leurs ventes et s’agrandissent par niveaux sur leurs bénéfices.`;
-  const E = entCapState(), cap = E.cap || entCapAmount();
-  return `<p><b>Doctrine industrielle</b> : ${txt}</p><p>Garde-fous, quelle que soit la doctrine : une entreprise en perte complète depuis 6 mois ouvre un dossier (subventionner, réduire, reporter), et le budget voté en octobre borne les subventions (${fmt(E.spent)} versés sur ${fmt(cap)} en ${E.year}). ${goBtn('Plafonds annuels', 'finance', 'Budget', ENT_CAP_PAGE)}</p>`;
-}
 // Croissance d'une entreprise publique sur ses bénéfices, lue en direct (la doctrine s'applique dès la cérémonie)
 function growthStatus(t) {
   const e = state.enterprises[t], busy = state.projects.find(p => p.entType === t && p.status === 'active');
@@ -312,48 +301,4 @@ function growthStatus(t) {
   if (!st.ok) return `<small>${st.why}</small>`;
   if (e.investFail) return `<small>${e.investFail}</small>`;
   return st.newSite ? 'nouveau site possible au prochain mois' : `${facilityName(st.site)} : niveau ${fmt((st.site.level || 1) + 1)} possible au prochain mois`;
-}
-function capitalPolicyHtml() {
-  const ents = Object.keys(state.enterprises);
-  const entCash = ents.reduce((t, k) => t + state.enterprises[k].cash, 0) + state.snd.cash;
-  let html = '<h3>Politique du capital</h3>';
-  html += `<div class="form">Dividende <input type="number" min="0" max="100" step="5" value="${Math.round(state.dividendRate * 100)}" data-rate="dividend" class="small"> % des bénéfices de l’année (acomptes trimestriels faibles, le reste en décembre) · Réserve de sécurité <input type="number" min="0" max="24" step="1" value="${entReserveMonths()}" data-rate="entReserve" class="small"> mois de salaires</div>`;
-  html += `<table class="grid"><tr><th>Trésor</th><th>Entreprises publiques (Société comprise)</th><th>Ensemble</th></tr><tr><td>${fmt(state.treasury)}</td><td>${fmt(entCash)}</td><td><b>${fmt(state.treasury + entCash)}</b></td></tr></table>`;
-  if (ents.length) {
-    html += '<table class="grid"><tr><th>Entreprise</th><th>Trésorerie</th><th>Réserve de sécurité</th><th>Disponible pour investir</th><th>Marge (3 derniers mois)</th><th>Croissance sur ses bénéfices</th></tr>';
-    for (const t of ents) {
-      const e = state.enterprises[t], res = entSafetyReserve(t);
-      html += `<tr><td>${ENTERPRISES[t].name}</td><td>${fmt(e.cash)}</td><td>${fmt(res)}</td><td>${fmt(Math.max(0, e.cash - res))}</td><td>${(e.marginHist || []).slice(0, 3).map(v => fmtSigned(v)).join(' · ') || '—'}</td>`
-        + `<td>${growthStatus(t)}</td></tr>`;
-    }
-    html += '</table>';
-  }
-  return html + doctrineLine() + note(`Chaque mois, chaque entreprise publique verse le dividende au Trésor, garde sa réserve de sécurité, et le reste de ses bénéfices finance automatiquement sa croissance (selon la doctrine industrielle : en doctrine mixte, monter un site d’un niveau, ou bâtir un site neuf quand tous sont à leur niveau maximal ; rien en État entrepreneur ni en initiative privée ; avant le choix de la doctrine, l’agrandissement d’un site), aux mêmes conditions que le privé : une marge (avant amortissement) qui rembourse le chantier en ${fmt(GROWTH.paybackYears)} ans, invendu sous ${fmt(ENTERPRISE.maxStockMonths)} mois de production, actifs libres pour les nouveaux postes, matériaux présents dans le pays. L’agrandissement reste un chantier : l’entreprise achète les matériaux et embauche elle-même.`);
-}
-// Répartition annuelle de l'excédent des sociétés publiques (patch v2, Finances) : au bilan, par société, l'excédent de
-// trésorerie au-delà d'un seuil de sécurité (mois de charges) se répartit en dividende, réserve, et programme d'expansion.
-function annualPayoutsHtml() {
-  const explain = note(`Au bilan annuel, l’excédent de trésorerie d’une société publique au-delà de ${fmt(ANNUAL_PAYOUT.reserveMonths)} mois de charges se répartit en dividende (${fmt(ANNUAL_PAYOUT.dividendShare * 100)} % au Trésor), réserve (${fmt(ANNUAL_PAYOUT.reserveShare * 100)} % gardée dans la société) et programme d’expansion (${fmt(ANNUAL_PAYOUT.expansionShare * 100)} %). Le budget d’expansion est bloqué aussitôt et finance autant de chantiers que possible (agrandissements d’abord, puis de nouvelles exploitations), programmés à intervalles réguliers sur l’année qui vient. Si le coût réel d’un chantier dépasse la somme prévue (le prix a monté), le Trésor complète ; si un chantier devient impossible (case indisponible), sa somme reste bloquée.`);
-  const P = state.lastPayouts;
-  let html = '<h3>Répartition annuelle</h3>';
-  if (!P || !P.list.length) { html += note('Rien réparti pour l’instant : au prochain bilan, le 1er janvier.'); }
-  else {
-    html += `<p class="sub">Bilan de ${P.year}.</p>`;
-    html += '<table class="grid"><tr><th>Société</th><th>Charges mensuelles</th><th>Seuil de sécurité</th><th>Excédent</th><th>Dividende</th><th>Réserve</th><th>Budget d’expansion</th><th>Chantiers programmés</th></tr>';
-    for (const info of P.list) html += `<tr><td>${ENTERPRISES[info.type].name}</td><td>${fmt(info.charges)}</td><td>${fmt(info.threshold)}</td><td>${fmt(info.surplus)}</td><td>${fmt(info.dividend)}</td><td>${fmt(info.reserve)}</td><td>${fmt(info.budget)}</td><td>${fmt(info.n)}</td></tr>`;
-    html += '</table>';
-  }
-  // Calendrier des chantiers programmés : toutes les sociétés, tant qu'il reste un programme en cours
-  const items = [];
-  for (const t in state.enterprises) for (const s of ((state.enterprises[t].expansion || {}).schedule || [])) items.push({ t, ...s });
-  html += '<h4>Calendrier des chantiers programmés</h4>';
-  if (!items.length) html += note('Aucun programme d’expansion en cours.');
-  else {
-    html += '<table class="grid"><tr><th>Société</th><th>Échéance</th><th>Genre</th><th>Somme débloquée</th><th>État</th></tr>';
-    for (const s of items.sort((a, b) => a.dueDay - b.dueDay)) html += `<tr><td>${ENTERPRISES[s.t].name}</td><td>${shortDate(s.dueDay)}</td><td>${s.kind === 'expand' ? 'agrandissement' : s.kind === 'extension' ? 'extension du bâtiment' : 'nouvelle exploitation'}</td>`
-      + `<td>${fmt(s.cost)}${s.realCost && s.realCost > s.cost + 0.5 ? ` <small>(réel ${fmt(s.realCost)}, Trésor +${fmt(s.realCost - s.cost)})</small>` : ''}</td>`
-      + `<td>${s.status === 'launched' ? '<span class="stamp blue">Lancé</span>' : s.status === 'impossible' ? `<span class="stamp">Impossible</span> <small>${s.why || ''}</small>` : 'en attente'}</td></tr>`;
-    html += '</table>';
-  }
-  return html + explain;
 }

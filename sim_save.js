@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 91; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 92; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -631,6 +631,7 @@ function applyState(s) {
   if (fromVersion < 81) migrateInspection(); // inspection générale : la corruption part de zéro
   if (fromVersion < 80) migrateJustice(); // justice : le préfet juge, un tribunal peut se bâtir
   if (fromVersion < 82) migrateTwoCourts(); // justices de paix, inspection du travail par district (après la justice et l'inspection)
+  if (fromVersion < 92) migrateParticipations(); // un seul prélèvement, la Bourse à part
   if (fromVersion < 91) { migrateInstitute(); const A = state.parapheur && state.parapheur.aff; if (A && A.open) A.open = A.open.filter(a => a.kind !== 'extra' || BUDGET_LINES[(a.key || '').split(':')[2]]); } // une rallonge d'avant les budgets par ligne ne désigne plus rien
   if (fromVersion < 90) migrateFinances2();
   if (fromVersion < 89) migrateProgrammes();

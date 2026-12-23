@@ -27,6 +27,7 @@ function adminPosts() {
   for (const o of state.offices) if (!o.district) for (const [q, n] of Object.entries(officeStaff(o))) add(OFFICE_TYPES[o.type].ministry, q, n); // une école : selon ses classes ouvertes
   if (immigrationOpen()) for (const q in IMMIGRATION.officeStaff) add('interior', q, IMMIGRATION.officeStaff[q]);
   add('transport', 'N', totalCarts());
+  for (const q in BOURSE.desk) add('commerce', q, exchangeStaff(q)); // les directions de la Bourse
   for (const a of state.ateliers || []) { add('industry', 'Q', a.staffQ || 0); add('industry', 'N', a.staffN || 0); } // les Ateliers et Chantiers
   for (const k of state.cartParks || []) { add('transport', 'Q', CART_PARK.crew.Q); add('transport', 'N', CART_PARK.crew.N); } // les dresseurs et bouviers des parcs à charrettes
   for (const L of state.railLines || []) { add('transport', 'T', L.locos * RAIL.crew.T); add('transport', 'Q', L.locos * RAIL.crew.Q + L.stations.length * RAIL.stationCrew.Q + RAIL.shopCrew.Q); add('transport', 'N', L.locos * RAIL.crew.N + Math.ceil(L.km / RAIL.cantonnierKm) + L.stations.length * RAIL.stationCrew.N); } // équipes des trains, cantonniers, personnel des gares et atelier de la ligne
@@ -156,7 +157,7 @@ function staffMode(f) {
 const staffFloorMax = f => Math.floor(Object.keys(staffUnit(f)).reduce((t, q) => t + maxOf(f, q), 0) * STAFFING.floorMaxShare + 1e-9);
 const staffMin = f => f.firm ? 0 : Math.min(f.staffMin || 0, staffFloorMax(f));
 const freeActives = q => Math.max(0, freeForResearch(q) - ((state.researchStaff || {})[q] || 0));
-const siteOwnerName = f => f.firm ? (firmById(f.firm) || {}).name || 'Société privée' : ENTERPRISES[f.type].name;
+const siteOwnerName = f => f.firm ? (firmById(f.firm) || {}).name || 'Société privée' : ENTERPRISES[entKeyOf(f)].name;
 const coverText = c => c === null || c === undefined ? '—' : c === Infinity || c > 99 ? 'plus de 99 sem.' : `${fmt(c)} sem.`;
 // Parties antérieures (à chaque chargement, sans effet la seconde fois) : le plancher par défaut (l'effectif de départ du site,
 // qui empêchait toute baisse) disparaît, un plancher réglé par le joueur reste ; en doctrine mixte, il n'y a plus d'effectif fixe :

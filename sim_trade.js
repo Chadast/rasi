@@ -248,7 +248,7 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
 // qui ont besoin d'une importation nouvelle la demandent au Commerce : produit, volume, mois de couverture. Le Commerce
 // accorde, refuse ou accorde en partie ; alors seulement la Société importe, livre et facture. Ce qui est déjà en stock
 // s'achète sans licence ; les chantiers de l'État passent sans demande (licence automatique).
-const licKeyOf = f => f.firm ? 'firm:' + f.firm : 'ent:' + f.type;
+const licKeyOf = f => f.firm ? 'firm:' + f.firm : 'ent:' + entKeyOf(f);
 const licKeyOfProject = p => p.district ? null : p.private ? 'firm:' + p.firmId : p.entType ? 'ent:' + p.entType : null;
 function licName(key) {
   if (key === 'traders') return 'Commerçants';

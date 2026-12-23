@@ -35,7 +35,7 @@ function setBudgetLimit(k, v) {
 function budgetBlocked(k) {
   if (budgetLeft(k) > 0.5 && k !== 'entCapex') return '';
   if (k === 'works') { const n = heldProjects('cap').length; return n ? `${fmt(n)} chantier${n > 1 ? 's' : ''} à l’arrêt` : ''; }
-  if (k === 'entOpex') { const n = entLossEntries().length; return n ? `${fmt(n)} entreprise${n > 1 ? 's' : ''} en perte sans aide possible` : ''; }
+  if (k === 'entOpex') { const n = lossEnts().length; return n ? `${fmt(n)} entreprise${n > 1 ? 's' : ''} en perte sans aide possible` : ''; }
   if (k === 'entCapex') { const n = state.facilities.filter(f => f.targetLevel && /budget/.test(f.targetWhy || '')).length; return n ? `${fmt(n)} agrandissement${n > 1 ? 's' : ''} en attente` : ''; }
   if (k === 'research') { const n = R_().programs.length; return n ? `${fmt(n)} programme${n > 1 ? 's' : ''} à l’arrêt` : ''; }
   const n = Object.values(reserveState().goods).filter(r => /budget/.test(r.status || '')).length; return n ? `${fmt(n)} produit${n > 1 ? 's' : ''} sans achat` : '';

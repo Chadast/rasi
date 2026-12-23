@@ -36,13 +36,13 @@ const hqFactor = id => { const h = ministryHost(id); return h === 'governor' ? M
 const hqStatus = id => {
   if (!hqType(id)) return '';
   const name = PROJECTS[hqType(id)].name, h = ministryHost(id);
-  if (hqBuilt(id)) return `${name} : bâti.${portfoliosOf(id).length > 1 ? ` Porte ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} : efficacité ${fmt(hqFactor(id) * 100)} %.` : ''}`;
-  if (!h) return `Bureaux de fortune : ${fmt(hqFactor(id) * 100)} % (${fmt(FOUNDING.makeshift * 100)} % sans bâtiment${portfoliosOf(id).length > 1 ? `, ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} en plus` : ''}). Bâtir ${name.toLowerCase()} pour passer à pleine capacité.`;
+  if (hqBuilt(id)) return `${name} : bâti.${portfoliosOf(id).length > 1 ? ` Porte ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} : efficacité ${fmtP(hqFactor(id) * 100)} %.` : ''}`;
+  if (!h) return `Bureaux de fortune : ${fmtP(hqFactor(id) * 100)} % (${fmt(FOUNDING.makeshift * 100)} % sans bâtiment${portfoliosOf(id).length > 1 ? `, ${fmt(portfoliosOf(id).length - 1)} portefeuille${portfoliosOf(id).length > 2 ? 's' : ''} en plus` : ''}). Bâtir ${name.toLowerCase()} pour passer à pleine capacité.`;
   const when = foundingDayOf(id);
   const due = when !== null ? ` Fondation prévue le ${shortDate(when)}.` : ` Fondé à l’achèvement de son siège (${name}).`;
   const of = h === 'finance' ? 'des Finances, qui en portent' : `${/^[AEÉIOU]/.test(bureauName(h)) ? 'de l’' : 'du '}${bureauName(h)}, qui en porte`;
-  return h === 'governor' ? `Portefeuille du Gouverneur, à ${fmt(hqFactor(id) * 100)} %.${due}`
-    : `Portefeuille ${of} ${fmt(portfoliosOf(h).length)} : efficacité ${fmt(hqFactor(id) * 100)} %.${due}`;
+  return h === 'governor' ? `Portefeuille du Gouverneur, à ${fmtP(hqFactor(id) * 100)} %.${due}`
+    : `Portefeuille ${of} ${fmt(portfoliosOf(h).length)} : efficacité ${fmtP(hqFactor(id) * 100)} %.${due}`;
 };
 // Ministère non fondé : un portefeuille de son hôte (Finances, Intérieur, ou le Gouverneur pour les Relations extérieures) ;
 // si l'hôte n'est pas fondé non plus, on remonte au sien. Le bureau apparaît dans le menu à sa fondation.
@@ -61,7 +61,7 @@ const ministryShown = id => founded(id);
 const FX_MUL = ['endowment', 'officeOpex', 'coverage', 'taxCollect', 'worksProd', 'corpsNWage', 'bahariShip', 'continentFlow', 'bahariSkilled',
   'indepYield', 'indepHa', 'loggingOutput', 'forestDepletion', 'fishRegrowth', 'reconCost', 'reconSpeed', 'teamCost'];
 const FX_SET = ['taxRate', 'customsRate', 'taxMax', 'customsMax', 'creditCapMonths', 'reserveMonths', 'jobOrder', 'licenseMode', 'concessionAuto',
-  'publicLevels', 'expansionToDividend', 'privateMining', 'entDoctrine', 'safetyMonths', 'poolStateShare'];
+  'publicLevels', 'privateMining', 'entDoctrine', 'safetyMonths', 'poolStateShare'];
 let fxCache = null;
 const chosenOption = (m, k) => { const F = (state.foundings || {})[m], C = FOUNDING_CHOICES[m][k], o = F && F.choices && F.choices[k]; return o && C.options[o] ? o : C.keepCurrentUntilChosen ? null : C.default; };
 function fxAll() {
@@ -833,8 +833,6 @@ function decideDossier(id, choice) {
     }
     return null;
   }
-  // Lot R10, partie 5 : une entreprise publique en perte depuis 6 mois : subventionner (accepter) ou réduire (refuser) ; reporter laisse le dossier
-  if (d.type === 'entLoss' && choice !== 'postpone') return decideEntLoss(d, choice);
   if (d.type === 'districtGrant' && choice !== 'postpone') return decideDistrictGrant(d, choice === 'accept'); // lot BV4-11 : dotation d'un bourg de district
   // Le camp d'un chantier fini : deux choix sans pénalité (garder ou démonter)
   if (d.type === 'camp' && choice !== 'postpone') {

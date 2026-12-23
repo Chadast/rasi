@@ -428,20 +428,6 @@ function programRows(pl) {
   for (const r of rows) { cum += r.cost; r.cum = cum; r.beyond = paid ? !paid.has(r.key) : cum > cap + 1e-6; }
   return { rows, cap, total: cum, carry: rows.filter(r => r.kind === 'carry').reduce((t, r) => t + r.cost, 0) };
 }
-// Programme d'expansion estimé d'une entreprise publique, pour l'écran d'octobre : le calcul de enterpriseAnnualPayout sur la
-// trésorerie d'aujourd'hui, sans rien payer ni programmer (fixé au 1er janvier sur la trésorerie du 31 décembre)
-function payoutPreview(t) {
-  const ent = state.enterprises[t], charges = entChargesMonth(t);
-  if (charges === null || !ent) return null;
-  const threshold = ANNUAL_PAYOUT.reserveMonths * charges, surplus = Math.max(0, ent.cash - threshold);
-  const toDividend = fxS('expansionToDividend', false);
-  const budget = surplus < ANNUAL_PAYOUT.minSurplus || toDividend ? 0 : surplus * ANNUAL_PAYOUT.expansionShare;
-  const picked = [];
-  let left = budget;
-  for (const c of expansionCandidates(t)) { if (c.cost > left) continue; picked.push(c); left -= c.cost; }
-  return { cash: ent.cash, threshold, surplus, budget, spent: budget - left, picked, toDividend };
-}
-
 // ---------- L'écran : ouverture, validation, préparation, démarrage ----------
 function openPlanning(year) {
   districtsPresentBudgets(year); // lot A2 : un district qui n'a pas présenté son budget en septembre (partie chargée entre-temps) le présente à l'ouverture de l'écran

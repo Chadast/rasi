@@ -407,7 +407,7 @@ const FOUNDING_STORY = {
 //    forestProtected (part de la forêt de chaque case mise en réserve), fishQuota (1 : quotas tenus par des gardes-pêche), fishRest (1 : repos d'octobre),
 //    privateLoanRate (taux des prêts aux sociétés privées), royalty (redevance des mines privées), bondRate, capitation, landTax, landTaxPlace ;
 //  valeurs : taxRate, customsRate (taux de départ), taxMax, customsMax, creditCapMonths, reserveMonths, jobOrder, licenseMode,
-//    publicLevels, expansionToDividend, privateMining, entDoctrine ; relations (une fois, à la fondation).
+//    publicLevels, privateMining, entDoctrine ; relations (une fois, à la fondation).
 const FOUNDING_CHOICES = {
   governor: {
     // Administration du territoire et missions de l'État : avec les districts. Rapport à la tutelle : la version complète attend la diplomatie.
@@ -502,9 +502,9 @@ const FOUNDING_CHOICES = {
     // Qui décide pour les entreprises publiques : vous (État entrepreneur), elles (mixte), ou le privé prend le relais.
     // keepCurrentUntilChosen : sans cérémonie (avant la fondation de l'Économie, anciennes parties), le fonctionnement actuel, aucune des trois.
     doctrine: { name: 'Doctrine industrielle', default: 'etat', keepCurrentUntilChosen: true, options: {
-      etat:   { name: 'État entrepreneur', text: 'Vous pilotez les entreprises publiques : vous choisissez où bâtir leurs nouveaux sites et quand les agrandir (par niveaux), et vous réglez l’emploi de chaque site à votre guise, effectif fixe ou automatique (selon les ventes, au-dessus du plancher que vous fixez). Leurs sites produisent même quand le prix ne couvre plus leur coût, jusqu’à remplir leur stock, et le Trésor avance leur paie quand leur caisse est vide (il emprunte s’il le faut). Elles ne bâtissent rien d’elles-mêmes : leur budget d’expansion annuel revient au Trésor en dividende.', entDoctrine: 'etat', expansionToDividend: true },
+      etat:   { name: 'État entrepreneur', text: 'Vous pilotez les entreprises publiques : vous choisissez où bâtir leurs nouveaux sites et quand les agrandir (par niveaux), et vous réglez l’emploi de chaque site à votre guise, effectif fixe ou automatique (selon les ventes, au-dessus du plancher que vous fixez). Leurs sites produisent même quand le prix ne couvre plus leur coût, jusqu’à remplir leur stock, et le Trésor avance leur paie quand leur caisse est vide (il emprunte s’il le faut). Elles ne bâtissent rien d’elles-mêmes : l’argent qu’elles gardent se retire quand vous le voulez.', entDoctrine: 'etat' },
       mixte:  { name: 'Mixte', text: 'Les entreprises publiques se gèrent seules : sur leurs bénéfices, elles montent leurs sites de niveau, et bâtissent un site neuf là où elles le choisissent quand tous leurs sites sont à leur niveau maximal ; elles embauchent selon leurs ventes, sans jamais descendre sous le plancher d’effectif que l’État fixe à chaque site (au plus la moitié de son effectif maximal). L’État peut bâtir de nouveaux sites, mais ne les agrandit pas et n’impose pas leur effectif : vous réglez le dividende et les planchers.', entDoctrine: 'mixte' },
-      privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus, ni par niveaux ni par de nouveaux sites (leur budget d’expansion part en dividende) ; leurs effectifs suivent les ventes ; les prêts aux sociétés privées coûtent 1 point de moins : le privé prend le relais.', entDoctrine: 'privee', publicLevels: false, expansionToDividend: true, privateLoanRate: -0.01 },
+      privee: { name: 'Initiative privée', text: 'Les sites publics ne grandissent plus, ni par niveaux ni par de nouveaux sites ; leurs effectifs suivent les ventes ; les prêts aux sociétés privées coûtent 1 point de moins : le privé prend le relais.', entDoctrine: 'privee', publicLevels: false, privateLoanRate: -0.01 },
     } },
     // Prospection : primes et permis de recherche arrivent avec les prospecteurs privés (les équipes de l'État seules en attendant)
     sousSol: { name: 'Propriété du sous-sol', default: 'mixte', options: {
@@ -867,6 +867,7 @@ const BUREAUS = [
   { id: 'governor', name: 'Gouverneur', group: 'Institutions', role: 'Mandat, registre, décisions et rapports.' },
   { id: 'council', name: 'Conseil', group: 'Institutions', role: 'Neuf sièges, deux sessions par an.' },
   { id: 'commission', name: 'Commission', group: 'Institutions', role: 'Un rapport en novembre, un avis en décembre, la dotation au bout.' },
+  { id: 'exchange', name: 'Bourse', group: 'Institutions', role: 'Une direction par marché, payée par la commission.' },
   { id: 'finance', name: 'Finances', group: 'Ministères', role: 'Trésor, recettes et dépenses.' },
   { id: 'economy', name: 'Économie', group: 'Ministères', role: 'Plan et Stratégie : les flux réels du pays.' },
   { id: 'commerce', name: 'Commerce', group: 'Ministères', role: 'Licences, commerçants, marchés et commandes spéciales auprès de la Société nationale.' },
@@ -984,15 +985,15 @@ const MINISTRIES = {
     ['PIB', [['Croissance', ['@fn:gdp']], ['Qui le produit', ['@fn:gdpDetail']]]],
     ['Emploi', [['Vue d’ensemble', ['@fn:empOverview']], ['Par employeur et par secteur', ['@fn:empEmployers']]]],
     ['Production et prix', [['Bilan par bien', ['@fn:goodsBalance']], ['Prévision de la demande', ['@fn:forecast']], ['Chaîne de prix', ['@fn:priceChain']], ['Structure des coûts', ['@fn:costStructure']]]],
-    ['Ménages', [['Ce que dépensent les ménages', ['@fn:homes']], ['Salaires et prix', ['@fn:wagesPrices']], ['Alimentation et indice des prix', ['Alimentation', 'finance:Indice des prix']]]],
-    ['Secteur privé', [['Secteur privé', ['@fn:privateHealth', '@fn:privateSignals']]]],
+    ['Ménages', [['Ce que dépensent les ménages', ['@fn:homes']], ['Salaires et prix', ['@fn:wagesPrices']], ['Alimentation', ['@fn:food']], ['Indice des prix', ['finance:Indice des prix']]]],
+    ['Secteur privé', [['Sociétés', ['@fn:pvtFirms']], ['Demandes de prêt', ['@fn:pvtLoans']], ['Où il veut bâtir', ['@fn:pvtWhere']], ['Créations et faillites', ['@fn:pvtLife']]]],
     ['Institut', [['L’Institut des statistiques', ['@fn:institute']], ['Séries', ['@fn:series']]]],
   ],
   commerce: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
     ['Importations', [['Commande spéciale', ['Commande spéciale']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
     ['Stocks de l’État', [['Société nationale', [DISTRIBUTION.name]], ['Réserve stratégique', ['@fn:reserve']]]],
-    ['Marché intérieur', [['Marchés et commerçants', ['@fn:access', '@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Bourse', ['@fn:bourse']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
+    ['Marché intérieur', [['Marchés et commerçants', ['@fn:access', '@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
     ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']]]],
   ],
   transport: [
@@ -1008,12 +1009,12 @@ const MINISTRIES = {
     ['Prospection', [['Prospection et campagnes', ['@fn:prospectTeam', '@fn:prospectCampaigns']], ['Cases à étudier et gisements reconnus', ['@fn:prospectStudies', '@fn:deposits']]]],
   ],
   holdings: [
-    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Secrétariat général', [['Résumé', ['@fn:holdSummary', '@dossiers']]]],
     ['Entreprises publiques', [['Entreprises publiques', ['@fn:holdings']]]],
     ['Comptes annuels', [['Comptes annuels', ['@fn:accounts']]]],
-    ['Politique du capital', [['Politique du capital', ['@fn:capitalPolicy']], ['Répartition annuelle', ['@fn:annualPayouts']]]],
+    ['Restructuration', [['Diagnostic et mesures', ['@fn:restr']], ['Sociétés de district', ['@fn:groupPage']]]],
+    ['Capital', [['Dividende et caisse', ['@fn:capitalPolicy']], ['Ouverture du capital', ['@fn:shares']]]],
     ['Friches', [['Friches', ['@fn:holdingsFriches']]]],
-    ['Bourse', [['Bourse', ['@fn:bourse']]]],
   ],
   works: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Plafond de dépense', ['@fn:worksCapLink']]]],

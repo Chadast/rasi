@@ -287,7 +287,7 @@ function machineReplacements() {
     for (const [k, a] of Object.entries(f.techs || {})) {
       if (!a.worn || state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && p.replace && !['done', 'stopped'].includes(p.status))) continue;
       if (deliveryError(f, k)) { noteDeliveryNeed(cellOf(f), machineOf(k).piece, facilityName(f)); continue; }
-      const owner = f.firm ? firmById(f.firm) : enterpriseFor(f.type), n = a.machines || f.level || 1;
+      const owner = f.firm ? firmById(f.firm) : enterpriseFor(entKeyOf(f)), n = a.machines || f.level || 1;
       const p = newProjectRecord({ type: 'expand', name: `Remplacement : ${machineOf(k).name} (${facilityName(f)})`, ministry: PROJECTS[facilityTemplate(f.type)].ministry, x: f.x, y: f.y,
         materials: { machines: n }, labor: { N: { monthMen: RESEARCH.modernCrew.N * RESEARCH.modernWeeks / WEEKS_PER_MONTH, max: RESEARCH.modernCrew.N } }, facilityId: f.id, techKey: k, replace: true });
       if (!owner || owner.closed || owner.cash < projectPlan(p).total) continue;

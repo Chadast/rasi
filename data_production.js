@@ -185,16 +185,14 @@ const STAFFING = {
 };
 const ENTERPRISE = {
   capitalMonths: 3,             // fonds de roulement versé à l'ouverture de chaque site
-  dividendRate: 0.25,           // part des bénéfices de l'année qui remonte au Trésor (réglable aux Finances) ; lot R10, partie 5 : acomptes trimestriels, puis dividende final
+  dividendRate: 0.25,           // part des bénéfices de l'année qui remonte au Trésor (réglable société par société, Veille économique › Capital) ; lot R10, partie 5 : acomptes trimestriels, puis dividende final
   interimShare: 0.4,            // l'acompte d'un trimestre (fins de mars, juin et septembre) : cette part du taux, sur les bénéfices du trimestre ; le dividende final de décembre verse le reste
-  exceptionalMonths: 6,         // fonds d'investissement plafonné : trésorerie égale à 6 mois de chiffre d'affaires ; au-delà, le surplus remonte au Trésor (jamais tant que la société a une avance)
-  exceptionalShare: 0.5,        // (ancien réglage : part de la trésorerie versée ; n'est plus lu depuis la partie 5 du lot R10)
-  lossWeeks: 26,                // lot R10, partie 5 : une entreprise publique en perte complète depuis 26 semaines (6 mois) ouvre un dossier (subventionner, réduire, reporter)
+  lossWeeks: 26,                // lot R10, partie 5 : une entreprise publique en perte complète depuis 26 semaines (6 mois) ouvre un dossier (sa restructuration)
   reduceWeeks: 13,              // « Réduire » : sites au plancher, puis au chômage technique pendant 13 semaines
   toolWearPerWorkerMonth: 0.05, // caisses d'outils usées par ouvrier et par mois
   toolBufferWeeks: 4,           // réserve d'outils visée sur chaque site
   noToolsOutput: 0.5,           // rendement sans outils
-  // Politique du capital (réglable aux Finances) : réserve de sécurité gardée en caisse ; au-delà, les bénéfices non distribués
+  // Réglable société par société : réserve de sécurité gardée en caisse ; au-delà, les bénéfices non distribués
   // financent l'agrandissement automatique d'un site, aux mêmes conditions que le privé
   reserveMonths: 3,             // réserve de sécurité : mois de salaires des sites
   maxStockMonths: 2,            // invendu au-delà duquel on n'agrandit pas (mois de production)
@@ -225,16 +223,24 @@ const ACCOUNTING = {
   // Les stocks d'un producteur sont comptés au plus bas de son coût de revient (8 dernières semaines) et du prix du marché ;
   // ceux de la Société nationale à leur coût d'achat moyen
 };
-// Patch v2 : répartition annuelle de l'excédent des sociétés publiques, au bilan (le dividende et l'agrandissement
-// automatique ci-dessus restent mensuels ; ceci vide une fois par an la trésorerie qui dort au-delà de la réserve).
-// Une seule fonction de répartition (enterpriseAnnualPayout) ; ces pourcentages en paramètres pour revoir la politique.
-const ANNUAL_PAYOUT = {
-  reserveMonths: 3,     // seuil de sécurité : mois de charges (salaires, intrants, transport, usure) gardés sans ponction
-  dividendShare: 0.5,   // part de l'excédent versée en dividende au Trésor
-  reserveShare: 0.2,    // part qui reste en réserve dans la société
-  expansionShare: 0.3,  // part réservée au programme d'expansion de l'année suivante (dividendShare + reserveShare + expansionShare = 1)
-  minSurplus: 200,      // sous ce seuil, rien ne bouge (évite une répartition pour une poignée d'unités)
-  maxNewSites: 3,       // nouvelles exploitations proposées au programme, en plus des agrandissements des sites existants
+// Les participations de l'État (23 décembre 2026, sim_participations.js) : un seul prélèvement, le dividende. Réglages à corriger en jouant.
+const IDLE_CASH_MONTHS = 3; // au-delà de trois mois de charges, l'argent d'une entreprise publique dort : elle peut souscrire à une levée
+const RESTR = {
+  keepMonths: 1,       // un retrait de caisse laisse un mois de charges
+  minLoss: 100,        // une perte plus petite par mois ne vaut pas une pièce au parapheur
+  reviewDays: 182,     // une restructuration se juge six mois après
+  lowOutput: 0.75,     // sous 75 % de la production ordinaire de ses ouvriers, le travail est mal organisé
+  stockMonths: 2,      // au-delà de deux mois de production en stock, l'entreprise produit pour rien
+  inputShare: 0.6,     // des intrants au-delà de 60 % de ce qu'elle produit
+  haulShare: 0.15,     // un transport au-delà de 15 %
+  pauseShare: 0.25,    // treize semaines d'arrêt sur un an : un quart de la paie
+};
+// L'ouverture du capital (docs/V4_CAPITAL.md, 22 novembre) : 100 000 actions, un prix annoncé, un mois d'annonce puis deux mois d'offres, et l'État choisit
+const SHARES = {
+  count: 100000, stateMin: 0.51, minValue: 500, buyerMax: 0.25, announceDays: 30, offerDays: 61, decideDays: 60,
+  idle: 0.5,           // un acheteur met au plus la moitié de l'argent qui dort dans sa caisse
+  minBuy: 200,         // et rien sous cette somme
+  per: { farm: 3, fishery: 3, logging: 3, charcoal: 3, sawpit: 3, palm: 4, ranch: 4, slaughterhouse: 4, dairyWorks: 4, quarry: 5, clayPit: 5, ironMine: 5, coalMine: 5, other: 5 }, // bénéfice d'un an × ce nombre
 };
 
 // Patch 2, lot 5 : les sites qui n'emploient que des N ont un poste facultatif de contremaître (Q : 1, non pourvu au départ) ;

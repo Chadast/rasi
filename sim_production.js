@@ -332,7 +332,7 @@ function headAssetValue(f) {
 }
 function ranchNeedsCash(f, ent) {
   if (f.firm) return ent.cash < protectedCash(ent) || (!inGrace(ent) && !ent.awaitHerd && ent.cash < (ent.loanPayment || 0) + protectedCash(ent));
-  return (ent.advance || 0) > 0 || ent.cash < entSafetyReserve(f.type);
+  return (ent.advance || 0) > 0 || ent.cash < entSafetyReserve(entKeyOf(f));
 }
 // Un ranch qui attend son cheptel : le bétail arrivé au port est amené par les charrettes (stockTargets) ; à l'arrivée, le ranch le paie
 function receiveStartHerd(f, d, ent) {
@@ -675,7 +675,7 @@ function produce() {
       gflow(g, 'prod', q); recordOutput(g, q);
       alsoValue += q * marketPrice(g);
     }
-    ent.week.extra = (ent.week.extra || 0) + alsoValue; ent.cum.extra = (ent.cum.extra || 0) + alsoValue;
+    f.wk.extra = alsoValue; ent.week.extra = (ent.week.extra || 0) + alsoValue; ent.cum.extra = (ent.cum.extra || 0) + alsoValue;
     if (insMonth.length && weekNeed > 0) {
       f.noInputWeeks = out > 1e-9 || inputWeeks >= 0.05 ? 0 : (f.noInputWeeks || 0) + 1; // à l'arrêt faute d'intrants (pas faute d'ouvriers)
       if (f.noInputWeeks >= TECH_IDLE_WEEKS) {
@@ -702,9 +702,10 @@ function produce() {
     ent.week.idleWages = (ent.week.idleWages || 0) + f.wk.idle;
     entCost(ent, 'wages', wages);
     toHH('wages', wages); // reçus par les ménages
-    ent.week.output += out;
-    { const r = toolFactor * passing; ent.normalWk = (ent.normalWk || 0) + (r > 1e-6 ? out / r : out); } // ce que le site aurait produit sans les causes passagères
-    ent.cum.output += out;
+    const mainOut = !ent.co || og === FACILITIES[ent.type].output; // une société de district : ses autres biens comptent en valeur
+    if (mainOut) ent.week.output += out; else { ent.week.extra = (ent.week.extra || 0) + out * marketPrice(og); ent.cum.extra = (ent.cum.extra || 0) + out * marketPrice(og); }
+    if (mainOut) { const r = toolFactor * passing; ent.normalWk = (ent.normalWk || 0) + (r > 1e-6 ? out / r : out); } // ce que le site aurait produit sans les causes passagères
+    if (mainOut) ent.cum.output += out;
     ent.week.valued += out * marketPrice(og);
     ent.cum.valued += out * marketPrice(og);
     bourseShipSite(f); // lot V4A-1a : les contrats de la bourse partent, dès que la production sort ; le reste reste sur le site (lot V4E)

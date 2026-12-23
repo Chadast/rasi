@@ -222,34 +222,3 @@ function nextStepsHtml() {
   });
   return `<h3>Prochaine marche</h3>${treeLegend()}<div class="stamps">${cells.join('')}</div>`;
 }
-// Séries de l'Institut des statistiques (Économie › Séries), une page par thème. Chaque graphique reprend le dessin de la courbe
-// du chômage (aire sous la première série, filets de grille) ; les montants hebdomadaires sont ramenés au mois.
-const SERIES_THEMES = [
-  ['Production et revenus', [
-    ['PIB (par mois)', [['PIB', r => (r.gdp || 0) * WEEKS_PER_MONTH]]],
-    ['PIB par habitant (par an)', [['PIB par habitant', r => r.pop ? (r.gdp || 0) * WEEKS_PER_YEAR / r.pop : 0]]],
-    ['Revenu des ménages (par mois)', [['Revenu', r => (r.income || 0) * WEEKS_PER_MONTH]]],
-  ]],
-  ['Finances publiques', [
-    ['Trésorerie', [['Trésorerie', r => r.treasury]]],
-    ['Recettes et dépenses (par mois)', [['Dépenses', r => (r.expenses || 0) * WEEKS_PER_MONTH], ['Recettes propres', r => (r.own || 0) * WEEKS_PER_MONTH], ['dont douane', r => (r.customs || 0) * WEEKS_PER_MONTH]]],
-    ['Solde de la semaine', [['Solde', r => r.net]]],
-    ['Dette locale', [['Dette', r => r.debt || 0]]],
-  ]],
-  ['Or, épargne et entreprises', [
-    ['Or (par mois)', [['Sortie d’or', r => (r.goldOut || 0) * WEEKS_PER_MONTH], ['Entrée d’or', r => (r.goldIn || 0) * WEEKS_PER_MONTH]]],
-    ['Réserve privée (épargne)', [['Réserve', r => r.reserve || 0]]],
-    ['Trésorerie des entreprises publiques', [['Trésorerie', r => r.entCash || 0]]],
-  ]],
-  ['Population et conditions de vie', [
-    ['Population', [['Habitants', r => r.pop]]],
-    ['Actifs et enfants', [['Actifs', r => r.actives || 0], ['Enfants', r => r.kids || 0]]],
-    ['Naissances et décès (par mois)', [['Naissances', r => r.birthsM || 0], ['Décès', r => r.deathsM || 0]]],
-    ['Couvertures (%)', [['Alimentaire', r => (r.food ?? 1) * 100], ['Administrative', r => r.coverage * 100]]],
-    ['Habitat précaire', [['Sans place', r => r.precarious || 0]]],
-  ]],
-  ['Logistique et chantiers', [
-    ['Stocks (t)', [['À terre', r => r.stockT], ['En mer', r => r.sea]]],
-    ['Ouvriers sur les chantiers', [['Ouvriers', r => r.workers]]],
-  ]],
-];

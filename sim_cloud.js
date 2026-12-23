@@ -64,7 +64,7 @@ function cloudMonthlyRows() {
   const soc = {};
   for (const t in state.enterprises) {
     const e = state.enterprises[t];
-    const out = (state.facilities || []).filter(f => !f.firm && !f.ruin && enterpriseFor(f.type) === e).reduce((s, f) => s + (f.lastOutput || 0), 0) * m;
+    const out = (state.facilities || []).filter(f => !f.firm && !f.ruin && entOf(f) === e).reduce((s, f) => s + (f.lastOutput || 0), 0) * m;
     soc['p:' + t] = [cloudR(e.cash), cloudR(e.advance || 0), 0, cloudR(out)];
   }
   for (const x of state.firms || []) {

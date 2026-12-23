@@ -60,7 +60,7 @@ function ministryHtml(host) {
   const n = ports.reduce((t, p) => t + visibleDossiers(p).length, 0);
   const portTabs = ports.length > 1 ? `<nav class="portfolios"><span>Portefeuilles</span>${ports.map(p => { const k = visibleDossiers(p).length + (p === 'commerce' || (p === host && host === 'commerce') ? licPending().length : 0);
     return `<button data-action="open-portfolio" data-id="${host}" data-pid="${p}" class="${p === id ? 'active' : ''}">${bureauName(p)}${k ? ` <span class="badge">${fmt(k)}</span>` : ''}</button>`; }).join('')}`
-    + `<small>${fmt(ports.length)} portefeuilles : efficacité ${fmt(overload(host) * 100)} %. Bâtir un siège en détache un.</small></nav>` : '';
+    + `<small>${fmt(ports.length)} portefeuilles : efficacité ${fmtP(hqFactor(host) * 100)} %. Bâtir un siège en détache un.</small></nav>` : '';
   let portNote = '';
   if (id !== host) {
     const type = hqType(id), p = topProjects().find(x => x.type === type);
@@ -79,7 +79,7 @@ function ministryHtml(host) {
   const body = secretariatPage(id, cur, page[1], false, cur === 'Secrétariat général' && page === pages[0]);
   return `
     <div class="bureau-head">
-      <h2>${id === 'governor' ? 'Cabinet' : b.name}</h2><span class="sub">Ministère · ${b.role}</span>
+      <h2>${id === 'governor' ? 'Cabinet' : b.name}</h2><span class="sub">${b.group === 'Institutions' ? 'Institution' : 'Ministère'} · ${b.role}</span>
       ${n ? `<span class="badge">${fmt(n)} dossier${n > 1 ? 's' : ''}</span>` : ''}
       ${id === host && founded(id) && !hqBuilt(id) ? `<span class="stamp flat amber" title="${esc(hqStatus(id))}">Bureaux de fortune · ${fmtP(hqFactor(id) * 100)} %</span>` : ''}
       ${button('close', '✕', 'class="close" title="Fermer"')}
@@ -162,7 +162,7 @@ function personPageHtml(id) {
     const d = state.districts.find(x => x.id === ref.district);
     if (d) { facts.push(['Habitants', fmtP(districtPop(d))], ['Caisse du district', fmt(d.cash || 0)]); intro = 'Dirige l’administration locale : état civil, police, dispensaires, marchés et pistes de son territoire.'; }
   } else if (ref.enterprise) {
-    const E = state.enterprises[ref.enterprise] || state[ref.enterprise] || {}, sites = state.facilities.filter(f => f.type === ref.enterprise && !f.firm && !f.ruin);
+    const E = state.enterprises[ref.enterprise] || state[ref.enterprise] || {}, sites = publicSites(ref.enterprise).filter(f => !f.ruin);
     facts.push(['Trésorerie', fmt(E.cash || 0)]);
     intro = `${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100) === '0' ? 'Sa compétence ne change pas la production' : `Sa compétence change la production de ${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100)} %`}.`;
     if (sites.length) facts.push(['Sites', fmt(sites.length)]);
@@ -443,21 +443,6 @@ function sparkline(values, color = 'var(--ink)') {
   const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
   const pts = values.map((v, i) => `${(i / (values.length - 1) * 200).toFixed(1)},${(38 - (v - min) / span * 34).toFixed(1)}`).join(' ');
   return `<svg class="spark" viewBox="0 0 200 40" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
-}
-
-// Économie › Séries (lot R11) : une page, le thème se choisit dedans
-function seriesPageHtml() {
-  const i = Math.min(Math.max(0, Math.round(ui.seriesTheme || 0)), SERIES_THEMES.length - 1);
-  return '<nav class="sub-tabs">' + SERIES_THEMES.map(([theme], k) => button('series-theme', theme, `data-i="${k}" class="${k === i ? 'active' : ''}"`)).join('') + '</nav>' + seriesHtml(i);
-}
-function seriesHtml(i) {
-  const h = state.history, [theme, charts] = SERIES_THEMES[i];
-  if (!h.length) return `<h3>${theme}</h3>` + note('Aucune série encore : la première ligne s’écrit à la fin de la première semaine.');
-  const H2 = h.slice(-104);
-  let html = `<h3>${theme}</h3><p class="sub">${fmt(H2.length)} dernières semaines (sur ${fmt(h.length)} relevées)</p><div class="charts">`;
-  if (theme === 'Population et conditions de vie') html += `<div class="chart-card"><p class="chart-title"><b>Chômage (%)</b></p>${unemploymentChart(H2)}</div>`;
-  for (const [title, lines] of charts) html += `<div class="chart-card"><p class="chart-title"><b>${title}</b></p>${seriesChart(H2, lines)}</div>`;
-  return html + '</div>';
 }
 
 // Finances : comptes, réserve des entreprises, dette locale, arrêt en cascade

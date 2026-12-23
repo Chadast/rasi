@@ -64,26 +64,11 @@ function enterpriseSheetHtml(only) {
   let html = `
     <div class="bureau-head">
       ${button('open-bureau', '← Veille économique', 'data-id="holdings"')}
-      <h2>${ENTERPRISES[only].name}</h2><span class="sub">Entreprise publique · ${fmt(e.sites.length)} site${e.sites.length > 1 ? 's' : ''} · ${FACILITIES[only].name.toLowerCase()}</span>
+      <h2>${ENTERPRISES[only].name}</h2><span class="sub">${isGroup(only) ? 'Société de district' : 'Entreprise publique'} · ${fmt(e.sites.length)} site${e.sites.length > 1 ? 's' : ''} · ${[...new Set(e.sites.map(f => FACILITIES[f.type].name.toLowerCase()))].join(', ') || FACILITIES[only].name.toLowerCase()}</span>
       ${button('close', '✕', 'class="close" title="Fermer"')}
     </div>
     <div class="bureau-body">`;
-  html += `<p>${button('recapitalize-ent', `Recapitaliser (+${fmt(ENT_RECAP)} du Trésor)`, `data-type="${only}"`)} <small>caisse ${fmt(enterpriseFor(only).cash)}</small> · ${entLinkButtons(only)}</p>`;
-  html += kpis([
-    ['Ouvriers', `${fmtP(e.workers.N)} N${e.workers.Q ? ' · ' + fmtP(e.workers.Q) + ' Q' : ''}`],
-    ['Production', cargo(FACILITIES[only].output, w.output * m) + ' / mois'],
-    ['Ventes', fmt(w.sales * m) + ' / mois'],
-    ['Marge réalisée', fmtSigned(margin(w) * m) + ' / mois', margin(w) < 0 ? 'neg' : 'pos'],
-    ['Stock invendu', cargo(FACILITIES[only].output, e.unsold)],
-    ...(() => { const g = FACILITIES[only].output, c = recentUnitCost(e.ent), cv = variableUnitCost(e.ent), p = marketPrice(g); return c === null ? [] : [['Marge complète', `${fmtSigned(p - c)} <small>(prix ${fmt(p)} − coût complet ${fmt(c)})</small>`, p < c ? 'neg' : 'pos'], ['Marge variable', `${fmtSigned(p - cv)} <small>(prix ${fmt(p)} − coût d’une tonne de plus ${fmt(cv)})</small>`, p < cv ? 'neg' : 'pos']]; })(),
-    ['Trésorerie', fmt(e.ent.cash), e.ent.cash < 0 ? 'neg' : ''],
-    ['Avance du Trésor', fmt(e.ent.advance || 0), e.ent.advance > 0 ? 'neg' : ''],
-  ]);
-  html += `<p>Chef : ${leaderText(e.ent.leader)}.</p>`;
-  { const techs = [...new Set(publicSites(only).filter(f => !f.ruin).flatMap(f => adoptableTechs(f)))];
-    html += `<p>Modernisation : ${techs.length ? techs.map(k => TECHS[k].name).join(', ') + ' ' + modernizeAction(only) : 'rien à adopter pour l’instant'}.</p>`; }
-  html += `<p>Ventes ${ofGood(FACILITIES[only].output)} : ${salesBrief(FACILITIES[only].output)}. ${button('open-sec', 'Détail au Commerce', `data-id="commerce" data-sec="Marché intérieur"`)}</p>`;
-  html += doctrineLine() + `<p>Politique du capital : réserve de sécurité ${fmt(entSafetyReserve(only))} (${fmt(entReserveMonths())} mois de salaires) ; croissance sur ses bénéfices : ${growthStatus(only)}.</p>`;
+  html += entFinanceHtml(only);
   const view = ui.entView || 'case';
   html += '<h3>Sites</h3><p>Lecture : ' + [['case', 'par case'], ['niveau', 'par niveau'], ['site', 'site par site']].map(([v, t]) => v === view ? `<b>${t}</b>` : button('ent-view', t, `data-view="${v}"`)).join(' · ') + '</p>';
   if (view !== 'site') html += entGroupsHtml(only, view);
@@ -110,7 +95,7 @@ function enterpriseSheetHtml(only) {
     }
     html += '</table>';
   }
-    html += `<div class="cols"><div>${plHtml(e.ent, 'ent')}</div><div>${entUnitCostHtml(only)}</div></div>` + ledgerFold(e.ent);
+    html += ledgerFold(e.ent);
     html += note(`Effectif voulu, chaque mois : la production que le marché attend du site (sa part de la demande attendue du bien, famine comprise, plus la correction du stock des producteurs sur ${fmt(STAFFING.stockDrainMonths)} mois pour viser ${fmt(STAFFING.stockTargetWeeks)} semaines de ventes), divisée par ce que produit un ouvrier, au plus le maximum du site. L’effectif comble ${fmt(STAFFING.targetGap * 100)} % de l’écart chaque mois, à la hausse comme à la baisse ; un ouvrier de plus n’est embauché que s’il rapporte plus que son salaire (sa production au prix du marché, moins intrants, charroi et outils), sauf famine, s’il y a des actifs libres. Quand le prix ne couvre plus ce que coûte une tonne de plus, le site produit au minimum (son plancher) et ses ouvriers sont au chômage technique : non payés, postes gardés. De même quand la caisse de l’entreprise ne paie pas toute la paie. En mode fixe, l’effectif voulu ne bouge pas. Le plancher de l’État n’est jamais franchi (par défaut, aucun : c’est vous qui le fixez, au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site). ${fxS('entDoctrine') === 'etat' ? 'État entrepreneur : chaque site est fixe tant que vous ne le passez pas en automatique.' : fxS('entDoctrine') === 'mixte' ? 'Doctrine mixte : l’entreprise décide de l’effectif et des niveaux de ses sites ; vous réglez le plancher.' : ''}`)
       + note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
@@ -259,55 +244,6 @@ function marketTradeHtml() {
 }
 // Veille économique : toutes les entreprises publiques sur une page ; les leviers sur la ligne de chaque site
 // Résumé de la Veille économique : le portefeuille de l'État en un coup d'œil
-function holdingsSummary() {
-  const ents = Object.keys(state.enterprises).map(t => state.enterprises[t]);
-  const sites = state.facilities.filter(f => !f.firm && !f.ruin).length;
-  const cash = ents.reduce((t, e) => t + e.cash, 0) + state.snd.cash + (state.snt ? state.snt.cash : 0);
-  const adv = ents.reduce((t, e) => t + (e.advance || 0), 0) + (state.snd.advance || 0) + (state.snt ? state.snt.advance || 0 : 0);
-  const div = ents.reduce((t, e) => t + (e.dividends || 0), 0) + (state.snd.dividends || 0) + (state.snt ? state.snt.dividends || 0 : 0);
-  return kpis([
-    ['Entreprises publiques', fmt(ents.filter(e => e.cash || e.dividends).length + 1 + (state.snt ? 1 : 0))],
-    ['Sites en régie', fmt(sites)],
-    ['Trésorerie des entreprises', fmt(cash), cash < 0 ? 'neg' : ''],
-    ['Avances du Trésor', fmt(adv), adv > 0 ? 'neg' : ''],
-    ['Dividendes versés', fmt(div)],
-    ['Dividende', fmt(state.dividendRate * 100) + ' %'],
-    ['Friches', fmt(friches().length), friches().length ? 'neg' : ''],
-  ]);
-}
-function holdingsHtml() {
-  const m = WEEKS_PER_MONTH;
-  let html = '<h3>Entreprises publiques</h3>';
-  html += '<table class="grid"><tr><th>Entreprise</th><th>Sites · ouvriers</th><th>Production / mois</th><th>Ventes / mois</th><th>Marge / mois</th><th>Stock invendu</th><th>Trésorerie</th><th>Caisse ce mois</th><th>Avance du Trésor</th><th>Dividendes versés</th></tr>';
-  const cash = (key, name, e) => {
-    const month = Object.values(((e.ledger || {}).month) || {}).reduce((t, v) => t + v, 0);
-    return `<td class="${e.cash < 0 ? 'warn' : ''}">${fmt(e.cash)}</td><td class="${month < 0 ? 'warn' : ''}">${fmtSigned(month)}</td>`
-      + `<td class="${e.advance > 0 ? 'warn' : ''}">${fmt(e.advance || 0)}</td><td>${fmt(e.dividends || 0)}</td>`;
-  };
-  const link = (key, name) => `<a href="#" data-action="open-enterprise" data-type="${key}"><b>${name}</b></a>`;
-  const snd = state.snd;
-  html += `<tr><td>${link('snd', DISTRIBUTION.name)}<br><small>importe, stocke, revend</small></td><td>—</td><td>—</td><td>${fmt(snd.week.sales * m)}</td><td class="${snd.week.sales < snd.week.cogs ? 'warn' : ''}">${fmtSigned((snd.week.sales - snd.week.cogs) * m)}</td><td>—</td>${cash('snd', DISTRIBUTION.name, snd)}</tr>`;
-  if (state.snt) { const T = state.snt, L = T.lastWeek || { revenue: 0, wages: 0 };
-    html += `<tr><td>${link('snt', NATIONAL_TRANSPORT.name)}<br><small>${fmt(totalCarts())} charrettes</small></td><td>—</td><td>—</td><td>${fmt(L.revenue * m)}</td><td class="${L.revenue < L.wages ? 'warn' : ''}">${fmtSigned((L.revenue - L.wages) * m)}</td><td>—</td>${cash('snt', NATIONAL_TRANSPORT.name, T)}</tr>`; }
-  for (const t of Object.keys(ENTERPRISES).filter(k => state.enterprises[k])) {
-    const e = enterpriseAccounts(t), w = e.week, mg = margin(w);
-    if (!e.sites.length && !e.ent.cash && !e.ent.dividends) continue;
-    html += `<tr><td>${link(t, ENTERPRISES[t].name)}</td><td>${fmt(e.sites.length)} · ${fmtP(e.workers.N)} N${e.workers.Q ? ' ' + fmtP(e.workers.Q) + ' Q' : ''}</td>`
-      + `<td>${cargo(FACILITIES[t].output, w.output * m)}</td><td>${fmt(w.sales * m)}</td>`
-      + `<td class="${mg < 0 ? 'warn' : ''}">${fmtSigned(mg * m)}<br><small>cumul ${fmtSigned(margin(e.cum))}</small></td>`
-      + `<td>${cargo(FACILITIES[t].output, e.unsold)}<br><small>${fmt(e.unsoldValue)}</small></td>${cash(t, ENTERPRISES[t].name, e.ent)}</tr>`;
-  }
-  // Les autorités portuaires (une entreprise publique par port) : droits encaissés, dockers remboursés, résultat du dernier mois complet
-  for (const P of allPorts()) {
-    const d = depotById(P.depotId), a = centralState().accts['port:' + P.depotId] || { cash: 0, advance: 0 }, last = portPlLast(a);
-    const res = (last.dues || 0) + (last.holdFees || 0) + (last.liquidations || 0) - (last.dockers || 0);
-    html += `<tr><td>${link('port:' + P.depotId, 'Autorité portuaire de ' + d.name)}<br><small>quais, droits de port</small></td><td>${fmt(portQuays(P))} quai${portQuays(P) > 1 ? 's' : ''}</td>`
-      + `<td>${fmt((P.lastUnloadedT || 0) * m)} t déchargées</td><td>${fmt((last.dues || 0) + (last.holdFees || 0) + (last.liquidations || 0))}</td><td class="${res < 0 ? 'warn' : ''}">${fmtSigned(res)}</td><td>—</td>`
-      + `<td class="${a.cash < 0 ? 'warn' : ''}">${fmt(a.cash)}</td><td>—</td><td class="${a.advance > 0 ? 'warn' : ''}">${fmt(a.advance || 0)}</td><td>${fmt(portPlSum(a, 'reversed'))} <small>reversés</small></td></tr>`;
-  }
-  html += '</table>';
-  return html + note('Montants par mois, d’après la semaine écoulée. Seules les ventes encaissées sont un revenu (à l’État quand ses chantiers prennent le stock, aux commerçants, à l’export) ; le stock invendu reste à l’entreprise. « Caisse ce mois » : la variation de sa trésorerie depuis le début du mois. Cliquez une entreprise pour sa fiche : comptes détaillés (salaires, intrants, transport, usure), journal de caisse et leviers (effectifs, agrandissement, modernisation). Le dividende et la réserve se règlent à la page « Politique du capital ».');
-}
 const LEDGER_LABELS = {
   between: 'Décisions du joueur (recapitalisation, licences…)', logistics: 'Importations et approvisionnement des dépôts', merchantsWeek: 'Ventes aux commerçants (et rachats de stocks)',
   households: 'Ventes aux ménages', housingWeek: 'Bois du logement et abris du quai', workSites: 'Ventes aux chantiers de l’État et camps',
@@ -328,14 +264,14 @@ const PL_LINES = {
   snt: [['sales', 'Charroi facturé', 1], ['wages', 'Charretiers', -1], ['feed', 'Ration des bœufs', -1], ['=', 'Résultat']],
   port: [['dues', 'Droits de déchargement', 1], ['holdFees', 'Droits d’attente', 1], ['liquidations', 'Marchandises saisies et vendues', 1], ['dockers', 'Dockers (remboursés au Trésor)', -1], ['=', 'Résultat']],
 };
-const PL_BELOW = [['recap', 'Recapitalisation par le Trésor', 1], ['capex', 'Investissements (chantiers sur sa caisse)'], ['dividends', 'Dividendes versés au Trésor'], ['reversed', 'Excédent reversé au Trésor']];
+const PL_BELOW = [['recap', 'Recapitalisation par le Trésor', 1], ['issue', 'Actions vendues', 1], ['capex', 'Investissements (chantiers sur sa caisse)'], ['dividends', 'Dividendes versés au Trésor'], ['reversed', 'Excédent reversé au Trésor']];
 function plHtml(e, kind) {
   const P = e.pl || { month: {}, hist: [] };
   const now = { label: 'Mois en cours', ...P.month, cash: e.cash };
   if (kind === 'ent') { const sv = plStockValue(e); now.stockVar = sv - (P.stockStart ?? sv); }
   const cols = [now, ...(P.hist || []).slice(0, 3)];
-  const cell = (v, strong) => `<td class="${v < -0.5 ? 'warn' : ''}">${strong ? '<b>' : ''}${Math.abs(v) < 0.5 ? '—' : fmtSigned(v)}${strong ? '</b>' : ''}</td>`;
-  let html = '<h3>Compte de résultat</h3><table class="grid"><tr><th></th>' + cols.map(c => `<th>${c.label}</th>`).join('') + '</tr>';
+  const cell = (v, strong) => `<td class="${v < -0.5 ? 'warn' : ''}">${strong ? '<b>' : ''}${Math.abs(v) < 0.5 ? '—' : fmtSigned(Math.round(v))}${strong ? '</b>' : ''}</td>`;
+  let html = '<h3>Compte de résultat</h3><table class="grid even free pl"><tr><th></th>' + cols.map(c => `<th>${c.label}</th>`).join('') + '</tr>';
   const run = cols.map(() => 0);
   for (const [k, name, sign] of PL_LINES[kind]) {
     if (k === '=') { html += `<tr><td><b>${name}</b></td>` + run.map(v => cell(v, true)).join('') + '</tr>'; continue; }
@@ -345,7 +281,7 @@ function plHtml(e, kind) {
   }
   const below = PL_BELOW.filter(([k]) => cols.some(c => Math.abs(c[k] || 0) >= 0.5));
   for (const [k, name, sign = -1] of below) html += `<tr><td><small>${name}</small></td>` + cols.map(c => cell(sign * (c[k] || 0))).join('') + '</tr>';
-  html += '<tr><td>Caisse en fin de mois</td>' + cols.map((c, i) => `<td>${fmt(c.cash || 0)}${i === 0 ? ' <small>(aujourd’hui)</small>' : ''}</td>`).join('') + '</tr></table>';
+  html += '<tr><td>Caisse en fin de mois</td>' + cols.map((c, i) => `<td>${fmt(Math.round(c.cash || 0))}</td>`).join('') + '</tr></table>';
   if (!(P.hist || []).length && !Object.keys(P.month).length) html += note('Le compte se remplit semaine après semaine.');
   return html;
 }
@@ -358,8 +294,8 @@ function entUnitCostHtml(type) {
   const parts = [['wages', 'Salaires du travail'], ['idle', 'Salaires sans travail'], ['inputs', 'Intrants'], ['transport', 'Charroi'], ['wear', 'Usure des outils'], ['amort', 'Amortissement']]
     .map(([k, n]) => [n, S.reduce((t, s) => t + (s.cost[k] || 0), 0) / out]);
   const unit = parts.reduce((t, [, v]) => t + v, 0), p = marketPrice(g);
-  html += `<table class="grid"><tr><th>Poste</th><th>Par ${GOODS[g].unit === 't' ? 'tonne' : GOODS[g].unit.replace(/s$/, '')}</th><th>Part</th></tr>`;
-  for (const [n, v] of parts) if (v >= 0.005) html += `<tr><td>${n}</td><td>${fmt(v)}</td><td>${fmt(unit > 0 ? v / unit * 100 : 0)} %</td></tr>`;
+  html += `<table class="grid even free"><tr><th>Poste</th><th>Par ${GOODS[g].unit === 't' ? 'tonne' : GOODS[g].unit.replace(/s$/, '')}</th><th>Part</th></tr>`;
+  for (const [n, v] of parts) if (v >= 0.005) html += `<tr><td>${n}</td><td>${fmt(v)}</td><td>${fmtP(unit > 0 ? v / unit * 100 : 0)} %</td></tr>`;
   html += `<tr><td><b>Coût complet</b></td><td><b>${fmt(unit)}</b></td><td>100 %</td></tr>`;
   html += `<tr><td>Prix du marché</td><td>${fmt(p)}</td><td></td></tr><tr><td><b>Marge par unité</b></td><td class="${p < unit ? 'warn' : ''}"><b>${fmtSigned(p - unit)}</b></td><td></td></tr></table>`;
   return html + note(`${fmt(S.length)} site${S.length > 1 ? 's' : ''}, ${cargo(g, out)} produits sur les dernières semaines relevées.`);
@@ -442,15 +378,6 @@ function sntSheetHtml() {
   html += typeof transportHtml === 'function' ? transportHtml() : '';
   html += plHtml(T, 'snt') + ledgerFold(T);
   return html + '</div>';
-}
-function holdingsFrichesHtml() {
-  const list = friches();
-  let html = '<h3>Friches à reprendre</h3>';
-  if (!list.length) return html + note('Aucune friche : aucune société privée n’a fait faillite, ou les friches ont été reprises.');
-  html += '<table class="grid"><tr><th>Friche</th><th>Case</th><th>Ruine dans</th><th></th><th></th></tr>';
-  for (const f of list) html += `<tr><td>${FACILITIES[f.type].name} de ${f.ruin.firmName}</td><td>${cellName(f)}</td><td>${fmt(Math.max(0, FRICHE.decayMonths - (state.day - f.ruin.since) / 30.44))} mois</td>`
-    + `<td>${button('friche-takeover', `Reprendre en régie (${fmt(takeoverPrice(f))})`, `data-id="${f.id}"`)}</td><td>${button('friche-demolish', `Démolir (${fmt(FRICHE.demolishCost)})`, `data-id="${f.id}"`)}</td></tr>`;
-  return html + '</table>';
 }
 // Commerce : marchandises, réserves, importations et exportations automatiques, contrats, entrepôts
 const stockGoods = () => Object.keys(GOODS).filter(g => !GOODS[g].fleet && !GOODS[g].migrants && !GOODS[g].well);

@@ -167,6 +167,9 @@ function setupUi() {
     // Réserve stratégique : cible (semaines de consommation) et déblocage automatique d'un bien
     if (e.target.dataset.reserveTarget) { reserveGood(e.target.dataset.reserveTarget).target = clamp(Math.round(Number(e.target.value) || 0), 0, RESERVE.maxTargetWeeks); e.target.blur(); render(); return; }
     if (e.target.dataset.reserveAuto) { reserveGood(e.target.dataset.reserveAuto).auto = e.target.checked; e.target.blur(); render(); return; }
+    if (e.target.dataset.take) { (ui.take = ui.take || {})[e.target.dataset.take] = Math.max(0, Number(e.target.value) || 0); return; }
+    if (e.target.dataset.coName) { ui.coName = e.target.value; return; }
+    if (/^(div|res):/.test(e.target.dataset.rate || '')) { setEntRule(e.target.dataset.rate, Number(e.target.value) || 0); e.target.blur(); render(); return; }
     if (e.target.dataset.rate) {
       const v = Math.max(0, Number(e.target.value) || 0) / 100;
       if (e.target.dataset.rate === 'income') {
@@ -178,6 +181,7 @@ function setupUi() {
       else if (e.target.dataset.rate === 'district') state.districtTaxRate = Math.min(taxMax(), v); // lot A1 : l'impôt du district (la page dit ce qui est appliqué)
       else if (e.target.dataset.rate === 'customs') state.customsRate = Math.min(customsMax(), v);
       else if (e.target.dataset.rate === 'corporate') state.corporateTaxRate = Math.min(0.5, v);
+      else if (e.target.dataset.rate === 'exchange') setExchangeRate(v);
       else if (e.target.dataset.rate === 'entReserve') state.entReserveMonths = clamp(Math.round(v * 100), 0, 24);
       else state.dividendRate = Math.min(1, v);
       e.target.blur();

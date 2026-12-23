@@ -163,6 +163,7 @@ function tick() {
     ['coalWeek', coalWeek],               //    22 décembre 2026 : les ateliers passent au charbon minéral, ou en reviennent
     ['bourseWeek', bourseWeek],           //    lot V4A-1a : bourses de district : annonces des unités de production, appariement, contrats, besoins sans preneur
     ['centralesWeek', centralesWeek],     //    lot V4A-1c : les centrales (achat public, export) livrent, rapprochent leurs stocks, remboursent le Trésor
+    ['exchangeWeek', exchangeWeek],       //    la Bourse paie ses gens sur ses commissions
     ['logistics', logistics],             // 4. logistique automatique : besoins, entrepôts, importations, exportations
     ['transportGoods', transportGoods],   //    les charrettes partent
     ['transportWeek', transportWeek],     //    société de transport : charretiers, achats de charrettes
@@ -195,6 +196,7 @@ function tick() {
     ['plantationsWeek', plantationsWeek], //  22 décembre 2026 : les jeunes forêts
     ['agenciesWeek', agenciesWeek],       //    22 décembre 2026 : les agences des grands programmes
     ['poolYearWeek', poolYearWeek],       //    l'épargne publique ferme son année : impôt, dividende, part réinvestie
+    ['sharesWeek', sharesWeek],           //    ouvertures de capital : les offres arrivent au bout de trois mois
     ['leviesWeek', leviesWeek],           //    levées publiques arrivées au bout de leur mois : souscription, obligations
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
   ];

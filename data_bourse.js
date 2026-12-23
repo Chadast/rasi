@@ -4,7 +4,13 @@
 // transportCost (coût de transport par unité, payé par le receveur), lifeWeeks (durée de vie d'une annonce), commitMonths (durée d'engagement).
 
 const BOURSE = {
-  commission: 0.001,     // part de chaque transaction versée à la caisse du district qui tient la bourse (V4_FLUX_OBJECTIFS.md)
+  commission: 0.01,      // part de chaque transaction versée à la Bourse (décision du 23 décembre 2026) ; elle se règle, et se baisse avec le temps
+  commissionMin: 0.001,  // au moins 1 pour mille
+  commissionMax: 0.02,   // au plus 2 %
+  desk: { Q: 1, N: 1 },  // le personnel d'une direction : un par marché, et un pour les échanges entre districts dès le deuxième marché
+  kinRank: 1.05,         // deux sites d'une même maison : l'acheteur de la maison passe devant un étranger qui n'offre que 5 % de plus
+  keepMonths: 3,         // le 1er janvier, ce que sa caisse a de plus que trois mois de paie va au Trésor
+  richShare: 1.5,        // quand ses commissions dépassent une fois et demie sa paie sur un an, son directeur propose de baisser le taux
   lifeWeeks: 4,          // durée de vie d'une annonce : au-delà, un contrat non livré devient défaillant
   commitMonths: 1,       // durée d'engagement par défaut d'un contrat ; il est resigné à l'échéance tant que le besoin dure
   lateWeeks: 1,          // une livraison due et non partie depuis cette durée met le contrat « en retard »

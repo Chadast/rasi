@@ -251,7 +251,7 @@ function computeAlerts() {
   if (!foundationDone('outpost') && mandateYear() >= 4) add('outpost', 1, `Commission : l’avant-poste nord doit être opérationnel avant le ${mandateDeadline(5)}.`, goTo('construction'));
   // Population
   const hs = state.hh;
-  if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Ménages', PRICE_INDEX_PAGE));
+  if (hs && hs.coverage < HEALTH.famineBelow) add('famine', 0, `Famine : couverture alimentaire à ${fmt(hs.coverage * 100)} % (seuil ${fmt(HEALTH.famineBelow * 100)} %).`, goTo('economy', 'Ménages', 'Alimentation'));
   for (const a of housingAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
   for (const a of marketAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
   for (const a of districtAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
