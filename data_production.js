@@ -240,6 +240,10 @@ const SHARES = {
   count: 100000, stateMin: 0.51, minValue: 500, buyerMax: 0.25, announceDays: 30, offerDays: 61, decideDays: 60,
   idle: 0.5,           // un acheteur met au plus la moitié de l'argent qui dort dans sa caisse
   minBuy: 200,         // et rien sous cette somme
+  voice: 1 / 3,        // à partir d'un tiers des actions, les actionnaires s'opposent à la fermeture d'un site qui rapporte et à un retrait qui laisse moins de trois mois de charges
+  opposeDays: 60,      // sans réponse, l'ordre tombe
+  hurtYears: 3,        // passer outre se paie : pendant trois ans…
+  hurt: 0.12,          // … les acheteurs offrent 12 % de moins
   per: { farm: 3, fishery: 3, logging: 3, charcoal: 3, sawpit: 3, palm: 4, ranch: 4, slaughterhouse: 4, dairyWorks: 4, quarry: 5, clayPit: 5, ironMine: 5, coalMine: 5, other: 5 }, // bénéfice d'un an × ce nombre
 };
 

@@ -26,15 +26,20 @@ function groupRefresh(t) {
 }
 // Ce que vaut un site bâti : le prix de son chantier et de ses niveaux
 const siteWorth = f => { const k = facilityTemplate(f.type); return (k ? specCost(PROJECTS[k]) : 0) * (1 + ((f.level || 1) - 1) * EXPAND.perLevel); };
+// Un site qui fournit un site de la même société est compté au prix du marché, des deux côtés (innerIn) : on juge chacun pour ce qu'il vaut, la société paie toujours le coûtant.
 // Ce qu'un site gagne ou perd par mois : sa production au prix qu'il obtient (transport déduit ; au prix du marché tant qu'il a peu vendu), moins ses charges, sur ses 13 dernières semaines
 function siteResult(f) {
   const H = f.catHist || []; if (!H.length) return null;
   const s = k => H.reduce((t, x) => t + (x[k] || 0), 0), m = WEEKS_PER_MONTH / H.length;
-  const sold = s('soldQ'), price = sold > 0.1 * s('out') && sold > 1e-6 ? s('soldV') / sold : marketPrice(siteGood(f)), made = s('out') * price + s('extra'), cost = s('wages') + s('inputs') + s('transport') + s('wear') + s('amort');
-  return { weeks: H.length, made: made * m, wages: s('wages') * m, idle: s('idle') * m, inputs: s('inputs') * m, transport: s('transport') * m, wear: s('wear') * m, amort: s('amort') * m, out: s('out') * m, cost: cost * m, net: (made - cost) * m };
+  const sold = s('soldQ'), price = sold > 0.1 * s('out') && sold > 1e-6 ? s('soldV') / sold : marketPrice(siteGood(f)), made = s('out') * price + s('extra'), inputs = s('inputs') + s('innerIn'), cost = s('wages') + inputs + s('transport') + s('wear') + s('amort');
+  return { weeks: H.length, made: made * m, wages: s('wages') * m, idle: s('idle') * m, inputs: inputs * m, transport: s('transport') * m, wear: s('wear') * m, amort: s('amort') * m, out: s('out') * m, cost: cost * m, net: (made - cost) * m };
 }
 // Un site change d'entreprise : son stock le suit, avec sa part de la caisse et de la dette (selon la valeur bâtie des sites), et les livres des deux sociétés suivent
 function moveSites(ids, to) {
+  const due = [], brought = ids.map(facilityById).filter(f => f && !f.firm && !f.ruin && entKeyOf(f) !== to), gain = isMixed(state.enterprises[to]) ? [...new Set(brought.map(entKeyOf))].reduce((s, k) => s + sitesValue(k, brought.filter(f => entKeyOf(f) === k)), 0) : 0;
+  for (const k of new Set(brought.map(entKeyOf))) { const e = state.enterprises[k], v = sitesValue(k, brought.filter(f => entKeyOf(f) === k)) * outShare(e); if (v > 0.5) due.push([k, v]); }
+  for (const [k, v] of due) { payHolders(state.enterprises[k], v); addLog(`${ENTERPRISES[k].name} : ses actionnaires reçoivent ${fmt(Math.round(v))} pour les sites que l’État en sort.`); }
+  stateBrings(to, gain);
   const F = ids.map(facilityById).filter(f => f && !f.firm && !f.ruin && entKeyOf(f) !== to), from = [...new Set(F.map(entKeyOf))], dest = enterpriseFor(to), B = state.books;
   for (const k of from) {
     const e = state.enterprises[k], mine = F.filter(f => entKeyOf(f) === k), all = publicSites(k).filter(f => !f.ruin).reduce((t, f) => t + siteWorth(f), 0), w = all > 0 ? mine.reduce((t, f) => t + siteWorth(f), 0) / all : 1;
@@ -48,6 +53,7 @@ function moveSites(ids, to) {
       O.stock -= stock; D.stock += stock2; O.dotations -= net; D.dotations += net; O.reserves -= stock + cash - debt; D.reserves += stock2 + cash - debt;
     }
     if (isGroup(k)) groupRefresh(k);
+    if (e.shares && !publicSites(k).some(f => !f.ruin)) delete e.shares; // plus aucun site : ses actionnaires ont été payés, la société redevient une coquille de l'État
   }
   if (isGroup(to)) groupRefresh(to);
 }
@@ -65,7 +71,8 @@ function createGroup(ids, name) {
   const F = ids.map(facilityById).filter(f => f && !f.firm && !f.ruin); if (F.length < 2) return 'Choisissez au moins deux sites.';
   const d = siteDistrictKey(F[0]); if (F.some(f => siteDistrictKey(f) !== d)) return 'Ses sites doivent être dans le même district.';
   let n = 1; while (state.enterprises['grp' + n]) n++; if (n > 60) return 'Il y a déjà soixante sociétés.';
-  const N = groupNeeds(F), t = 'grp' + n, top = Math.min(N.top, Math.max(0, Math.floor(spendableCapital()))), D = (state.districts || []).find(x => x.id === d);
+  const no = moveRefusal(ids, 'grp' + n); if (no) return no;
+  const N = groupNeeds(F), t = 'grp' + n, top = Math.min(N.top, Math.max(0, Math.floor(roomNow() - moveDue(ids, 'grp' + n)))), D = (state.districts || []).find(x => x.id === d);
   const e = enterpriseFor(t); Object.assign(e, { co: true, main: F[0].type, goods: [], district: d, born: state.day, name: String(name || '').trim().slice(0, 40) || groupName(D) });
   moveSites(F.map(f => f.id), t);
   if (top > 0) { e.cash += top; e.capital += top; state.pendingCapital += top; plAdd(e, 'recap', top); }
@@ -80,6 +87,7 @@ function joinSites(ids, t) {
   const F = ids.map(facilityById).filter(Boolean), e = state.enterprises[t];
   if (e.co && F.some(f => siteDistrictKey(f) !== e.district)) return 'Cette société ne prend que des sites de son district.';
   if (!e.co && F.some(f => f.type !== t)) return `${ENTERPRISES[t].name} ne prennent que leurs propres métiers.`;
+  const no = moveRefusal(ids, t); if (no) return no;
   moveSites(ids, t); addLog(`${ENTERPRISES[t].name} : ${fmt(F.length)} site${F.length > 1 ? 's' : ''} de plus (${[...new Set(F.map(f => FACILITIES[f.type].name.toLowerCase()))].join(', ')}).`);
   return null;
 }
@@ -90,6 +98,43 @@ const innerFlows = t => { const ids = new Set(publicSites(t).map(f => f.id)); re
 const divRateOf = e => e.divRate ?? state.dividendRate;
 const stateShare = e => { const S = e.shares; return S ? 1 - Object.values(S.h).reduce((t, x) => t + x.n, 0) / S.total : 1; };
 // Un dividende se partage entre les actionnaires : la part de l'État va au Trésor, le reste à chacun selon ses actions. Rend la part de l'État.
+// Une société mixte : l'État et d'autres actionnaires (décision du 23 décembre 2026). Elle paie l'impôt sur les bénéfices, l'argent de l'État y devient un prêt ou des actions,
+// un site qui en sort se paie aux actionnaires, et à partir d'un tiers des actions ils peuvent s'opposer (voiceBlocks).
+const isMixed = e => !!e && !!e.shares && stateShare(e) < 1 - 1e-9;
+const outShare = e => isMixed(e) ? 1 - stateShare(e) : 0;
+// L'impôt sur les bénéfices d'une société mixte, au taux des sociétés privées
+function mixedTax(e, profit) {
+  if (!isMixed(e) || !(profit > 0) || !(e.cash > 0)) return 0;
+  const t = Math.min(e.cash, profit * state.corporateTaxRate); e.cash -= t; e.taxPaid = (e.taxPaid || 0) + t; plAdd(e, 'tax', t); bookAdd(e, 'tax', t); return t;
+}
+// L'État apporte de l'argent ou un site à une société mixte : il reçoit des actions neuves, à la valeur d'avant l'apport. inside : l'apport est déjà dans ses livres
+function stateBrings(t, v, inside = false) {
+  const e = state.enterprises[t]; if (!isMixed(e) || !(v > 0.5)) return;
+  const V = entValue(t), base = Math.max(SHARES.minValue, V.v - (inside && !V.per ? v : 0)), was = stateShare(e), n = Math.round(e.shares.total * v / base);
+  e.shares.total += n; const now = stateShare(e);
+  addLog(`${ENTERPRISES[t].name} : l’État apporte ${fmt(Math.round(v))} et reçoit des actions neuves. Sa part passe de ${fmtP(was * 100)} à ${fmtP(now * 100)} %.`);
+}
+// Ce que valent des sites dans leur société : leur part de ce qui est bâti, ou leurs bénéfices s'ils valent plus ; jamais plus que la société entière
+function sitesValue(t, F) {
+  const V = entValue(t).v, all = publicSites(t).filter(f => !f.ruin).reduce((s, f) => s + siteWorth(f), 0), w = all > 0 ? F.reduce((s, f) => s + siteWorth(f), 0) / all : 1, net = F.reduce((s, f) => { const r = siteResult(f); return s + (r ? r.net : 0); }, 0);
+  return Math.max(0, Math.min(V, Math.max(V * w, net * 12 * (1 - state.corporateTaxRate) * (SHARES.per[F[0].type] || SHARES.per.other))));
+}
+// Ce que l'État doit aux actionnaires pour sortir ces sites de leurs sociétés
+function moveDue(ids, to) {
+  const F = ids.map(facilityById).filter(f => f && !f.firm && !f.ruin && entKeyOf(f) !== to);
+  return [...new Set(F.map(entKeyOf))].reduce((s, k) => s + sitesValue(k, F.filter(f => entKeyOf(f) === k)) * outShare(state.enterprises[k]), 0);
+}
+const roomNow = () => Math.max(0, spendableCapital() - (state.pendingCapital || 0));
+const moveRefusal = (ids, to) => { const d = moveDue(ids, to); return d > roomNow() ? `Il faut payer ${fmt(Math.round(d))} aux actionnaires de ces sites, et le Trésor ne le peut pas.` : null; };
+// Le Trésor paie les actionnaires d'une société, chacun selon ses actions
+function payHolders(e, v) { if (!(v > 0.5)) return; shareOut(e, v / outShare(e)); state.pendingCapital += v; }
+// Les actionnaires s'opposent : l'ordre attend, leur lettre arrive au parapheur
+const hasVoice = e => outShare(e) >= SHARES.voice - 1e-9;
+function voiceBlocks(t, o) {
+  const e = state.enterprises[t]; if (!hasVoice(e)) return null;
+  e.oppose = { day: state.day, ...o }; addLog(`${ENTERPRISES[t].name} : les actionnaires s’opposent à ${o.kind === 'take' ? `un retrait de ${fmt(Math.round(o.v))}` : `la fermeture de ${facilityName(facilityById(o.id))}`}.`);
+  return `Les actionnaires (${fmtP(outShare(e) * 100)} %) s’y opposent. Leur lettre arrive au parapheur.`;
+}
 function shareOut(e, v) {
   const S = e.shares; if (!S || !(v > 0)) return v;
   let state_ = v;
@@ -103,10 +148,11 @@ function shareOut(e, v) {
 // Retirer de l'argent d'une caisse : toute l'année, sans descendre sous un mois de charges. Une entreprise endettée rembourse d'abord.
 const entFloor = t => (entChargesMonth(t) || 0) * RESTR.keepMonths;
 const entFreeCash = t => Math.max(0, Math.floor(state.enterprises[t].cash - entFloor(t)));
-function withdrawCash(t, v) {
+function withdrawCash(t, v, force = false) {
   const e = state.enterprises[t]; if (!e) return 'Cette entreprise n’existe plus.';
   v = Math.min(Math.round(v), entFreeCash(t)); if (!(v >= 1)) return 'Rien à retirer : sa caisse ne garde que son mois de charges.';
   const debt = Math.min(v, Math.max(0, e.advance || 0)), rest = v - debt;
+  if (!force && rest > 0 && e.cash - v < (entChargesMonth(t) || 0) * IDLE_CASH_MONTHS - 1) { const no = voiceBlocks(t, { kind: 'take', v }); if (no) return no; }
   e.cash -= v;
   if (debt > 0) { e.advance -= debt; flow('advanceRepaid', debt); }
   if (rest > 0) { e.dividends += rest; plAdd(e, 'dividends', rest); flow('dividends', shareOut(e, rest)); }
@@ -172,7 +218,7 @@ function restrMeasures(t, D = restrDiag(t)) {
   if (D.bad.length) { const G = D.bad.filter(x => !(siteGood(x.f) === 'food' && state.hh && state.hh.coverage < 0.95)), men = G.reduce((a, x) => a + Object.values(x.f.workers).reduce((s, n) => s + n, 0), 0);
     if (G.length) out.push({ id: 'close', on: G.length < D.S.length, gain: G.reduce((a, x) => a + (x.r.cost - x.r.amort - x.r.made), 0), cost: G.length * DEMOLITION.cost, label: `Fermer ${G.length > 1 ? `les ${fmt(G.length)} mauvais sites` : 'le mauvais site'}`, text: `${G.slice(0, 3).map(x => facilityName(x.f)).join(', ')}${G.length > 3 ? '…' : ''}. ${fmtP(men)} ouvriers à recaser.`, say: G.length === D.S.length ? `Alors il ne reste rien de ${name}.` : 'Ils ne couvrent même pas leur paie. Les bons sites payent pour eux.', run: () => { let err = null; for (const x of G) err = demolishBuilding('site', x.f.id) || err; return err; } }); }
   { const v = Math.min(Math.round(e.lossCash || 0), entLinked(t, 'opex') ? Math.max(0, entCapLeft()) : 0);
-    if (v >= 50) out.push({ id: 'aid', on: false, gain: null, cost: v, label: `Payer ses pertes : ${fmt(v)}`, text: 'Pris sur le budget voté pour les entreprises publiques. Cela ne corrige rien, cela donne du temps.', say: 'Sans autre mesure, je reviendrai vous voir dans six mois.', run: () => { if (v > spendableCapital()) return NO_CAPITAL; e.cash += v; e.subsidies = (e.subsidies || 0) + v; state.pendingSubsidies += v; noteEntCap(t, 'subsidy', v); return null; } }); }
+    if (v >= 50) out.push({ id: 'aid', on: false, gain: null, cost: v, label: `Payer ses pertes : ${fmt(v)}`, text: `Pris sur le budget voté pour les entreprises publiques. Cela ne corrige rien, cela donne du temps.${isMixed(e) ? ' L’État reçoit des actions neuves.' : ''}`, say: 'Sans autre mesure, je reviendrai vous voir dans six mois.', run: () => { if (v > spendableCapital()) return NO_CAPITAL; stateBrings(t, v); e.cash += v; e.subsidies = (e.subsidies || 0) + v; state.pendingSubsidies += v; noteEntCap(t, 'subsidy', v); return null; } }); }
   return out;
 }
 function runRestr(t, ids) {
@@ -201,7 +247,7 @@ function clearDebtCash(t) {
 const clearDebtLevy = t => { const a = Math.ceil((state.enterprises[t].advance || 0) / 500) * 500; return a < 500 ? 'Cette dette est trop petite pour une levée.' : launchLevy(a, 5, 'debt:' + t); };
 function levyClears(L, got) {
   const t = L.use.slice(5), e = state.enterprises[t]; if (!e) return;
-  const v = Math.min(got, e.advance || 0); e.advance -= v; e.capital = (e.capital || 0) + v; L.settled = true;
+  const v = Math.min(got, e.advance || 0); stateBrings(t, v); e.advance -= v; e.capital = (e.capital || 0) + v; L.settled = true;
   addLog(`${ENTERPRISES[t].name} : ${fmt(Math.round(v))} de dette effacés. Le Trésor a retrouvé son argent, il devra le rendre à ceux qui ont souscrit.`);
 }
 
@@ -210,7 +256,7 @@ const bookValueOf = t => { if (!state.books) state.books = { base: {}, carts: []
 // La valeur : le bénéfice d'un an fois le multiple du secteur ; en perte ou avant un an, ce que valent les murs, les stocks et la caisse, moins la dette
 function entValue(t) {
   const e = state.enterprises[t], H = e.marginHist || [], year = H.length >= 12 ? H.slice(0, 12).reduce((s, v) => s + v, 0) : null, per = SHARES.per[mainType(t)] || SHARES.per.other;
-  return year > 0 ? { v: year * per, year, per } : { v: Math.max(0, bookValueOf(t)), year, per: null };
+  return year > 0 ? { v: year * (1 - state.corporateTaxRate) * per, year: year * (1 - state.corporateTaxRate), per } : { v: Math.max(0, bookValueOf(t)), year, per: null }; // en perte, aucun impôt
 }
 const sharesOf = e => e.shares || (e.shares = { total: SHARES.count, h: {} });
 const shareOps = () => state.shareOps || (state.shareOps = []);
@@ -241,8 +287,8 @@ function shareBuyers() {
 }
 // Le prix que chacun accepte : une entreprise en bénéfice se vend à sa valeur ou un peu plus ; une entreprise en perte n'attire presque personne
 function shareOffers(op) {
-  const r = makeRng(state.seed * 311 + op.id), e = state.enterprises[op.t], fine = entResultMonth(e) > 0, L = [];
-  for (const b of shareBuyers()) { const k = fine ? 0.97 + 0.18 * r() : 0.6 + 0.45 * r(); if (k < 1) { op.low = (op.low || 0) + 1; continue; } const p = Math.min(SHARES.buyerMax, op.pct, b.free / shareCost(op, 1, k)); if (p >= 0.01) L.push({ name: b.name, who: b.who, w: b.k, k, p: Math.floor(p * 100) / 100 }); }
+  const r = makeRng(state.seed * 311 + op.id), e = state.enterprises[op.t], fine = entResultMonth(e) > 0, hurt = state.holdersHurt && state.day - state.holdersHurt < SHARES.hurtYears * 365 ? SHARES.hurt : 0, L = [];
+  for (const b of shareBuyers()) { const k = (fine ? 0.97 + 0.18 * r() : 0.6 + 0.45 * r()) - hurt; if (k < 1) { op.low = (op.low || 0) + 1; continue; } const p = Math.min(SHARES.buyerMax, op.pct, b.free / shareCost(op, 1, k)); if (p >= 0.01) L.push({ name: b.name, who: b.who, w: b.k, k, p: Math.floor(p * 100) / 100 }); }
   return L.sort((a, b) => b.k - a.k);
 }
 // Ce que coûte une part p du capital final, au prix k fois la valeur : pour des actions neuves, la valeur comprend l'argent apporté
@@ -263,6 +309,7 @@ function takeOffer(op, i) {
   return null;
 }
 function sharesWeek() {
+  for (const t in state.enterprises) { const e = state.enterprises[t], o = e.oppose; if (o && (state.day - o.day > SHARES.opposeDays || !hasVoice(e) || (o.kind === 'close' && !facilityById(o.id)))) { delete e.oppose; if (state.day - o.day > SHARES.opposeDays) addLog(`${ENTERPRISES[t].name} : sans réponse aux actionnaires, l’ordre est abandonné.`); } }
   for (const op of shareOps()) {
     if (op.closed) continue;
     if (!state.enterprises[op.t]) { op.closed = 'gone'; continue; }
@@ -305,6 +352,22 @@ Object.assign(AFFAIRS, {
     after: () => [['Sans réponse d’ici deux mois', 'les offres tombent, le capital reste fermé']],
     options(a) { const op = shareOps().find(o => 'shares:' + o.id === a.key); if (!op) return []; let left = op.pct + 1e-9;
       return op.offers.map((o, i) => { const on = o.p <= left; if (on) left -= o.p; return { id: 'o' + i, label: `${o.name} : ${fmtP(o.p * 100)} % pour ${fmt(Math.round(shareCost(op, o.p, o.k)))}`, on, when: 'Payé à la signature', text: `${o.who.charAt(0).toUpperCase() + o.who.slice(1)}. ${o.k > 1.005 ? `Il paie ${fmtP((o.k - 1) * 100)} % de plus que le prix annoncé. ` : ''}Il touchera sa part de chaque dividende.`, run: () => { op.closed = 'done'; const sold = op.offers.filter(x => x.taken).reduce((s, x) => s + x.p, 0); return sold + o.p > op.pct + 1e-6 ? `Il ne reste pas assez d’actions pour ${o.name}.` : takeOffer(op, i); } }; }); },
+  },
+  // Les actionnaires d'une société mixte s'opposent à un ordre du Gouverneur
+  holders: {
+    subject: 'output', ministry: 'holdings', with: 'finance', sort: () => 'budget',
+    check() { return Object.keys(state.enterprises).filter(t => { const e = state.enterprises[t]; return e.oppose && hasVoice(e); }).map(t => { const e = state.enterprises[t], o = e.oppose, f = o.kind === 'close' && facilityById(o.id), H = Object.values(e.shares.h).sort((a, b) => b.n - a.n), who = H[0] ? H[0].name : 'Les actionnaires'; if (o.kind === 'close' && !f) return null;
+      return { key: `holders:${t}:${o.day}`, prio: 72, v: Math.round(outShare(e) * 100), d: { e: ENTERPRISES[t].name, p: fmtP(outShare(e) * 100), who, what: f ? `fermer le site « ${facilityName(f)} »` : `retirer ${fmt(Math.round(o.v))} de sa caisse` } }; }).filter(Boolean); },
+    title: a => `${a.d.e} : les actionnaires s’opposent`,
+    open: ['vous vouliez {what}. {who} est venu avec les autres actionnaires, qui tiennent {p} % : ils disent non.', '{who} parle pour {p} % des actions, et refuse de vous voir {what}. Ils ont payé pour avoir leur mot à dire.'],
+    cause(a) { const t = a.key.split(':')[1], e = state.enterprises[t], o = e && e.oppose; if (!o) return ''; if (o.kind === 'take') return `Il resterait ${fmt(Math.max(0, Math.round(e.cash - o.v)))} en caisse, moins de ${fmtP(IDLE_CASH_MONTHS)} mois de charges. Au premier mauvais mois, la paie manque.`; const r = siteResult(facilityById(o.id)); return r ? `Ce site laisse ${fmt(Math.round(r.net + r.amort))} par mois à la maison, une fois la paie et les achats réglés.` : ''; },
+    after: () => [['Sans réponse d’ici deux mois', 'votre ordre est abandonné']],
+    options(a) { const t = a.key.split(':')[1], e = state.enterprises[t], o = e && e.oppose; if (!o) return []; const end = () => { delete e.oppose; return null; };
+      const force = { id: 'force', x: 'way', label: 'Passer outre', when: 'Tout de suite', text: `Pendant ${fmtP(SHARES.hurtYears)} ans, ceux qui achètent des actions de l’État offriront ${fmtP(SHARES.hurt * 100)} % de moins. Le siège du Commerce ne l’oubliera pas.`, run: () => { const x = o.kind === 'take' ? withdrawCash(t, o.v, true) : demolishBuilding('site', o.id, true); if (x) return x; state.holdersHurt = state.day; seatRel('commerce', -5); return end(); } };
+      const drop = { id: 'drop', x: 'way', label: 'Renoncer', when: 'Maintenant', text: 'Rien ne change.', run: end };
+      if (o.kind === 'take') { const v = Math.floor(Math.min(entFreeCash(t), e.cash - (entChargesMonth(t) || 0) * IDLE_CASH_MONTHS)); return [...(v >= 1 ? [{ id: 'less', x: 'way', on: true, label: `Retirer ${fmt(v)} seulement`, when: 'Tout de suite', text: `La caisse garde ${fmtP(IDLE_CASH_MONTHS)} mois de charges : ils sont d’accord.`, run: () => withdrawCash(t, v) || end() }] : []), { ...drop, on: v < 1 }, force]; }
+      const f = facilityById(o.id); if (!f) return []; const due = sitesValue(t, [f]) * outShare(e);
+      return [{ id: 'pay', x: 'way', on: true, label: `Fermer et les payer : ${fmt(Math.round(due))}`, cost: due + DEMOLITION.cost, when: 'Tout de suite', text: 'Chacun reçoit sa part de ce que vaut le site.', run: () => { if (due + DEMOLITION.cost > roomNow()) return NO_CAPITAL; const x = demolishBuilding('site', o.id, true); if (x) return x; payHolders(e, due); return end(); } }, drop, force]; },
   },
   // La Bourse gagne plus que sa paie : son taux peut baisser (sim_bourse.js)
   exchangeRate: {

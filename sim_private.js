@@ -326,7 +326,7 @@ function firmsMonth() {
     x.lastProfit = profit;
     if (x.loan < 1 && !x.repaid) { x.loan = 0; x.repaid = true; addLog(`${x.name} a remboursé son prêt : ses propriétaires peuvent réinvestir l’épargne dans une autre affaire.`); }
   }
-  state.lastCorporateTax = tax;
+  state.lastCorporateTax = tax + (state.mixedTaxMonth || 0); // sociétés mixtes comprises (payDividends)
   flow('corporateTax', tax);
   state.privateIncomeMonth = owners; // revenu des propriétaires (fondateurs), versé au mois suivant
 }
@@ -434,7 +434,7 @@ function takeOverPublic(f) {
   f.ruin = null; delete f.firm; f.wanted = { ...def.start };
   f.bookTakeover = { cost: price, day: state.day }; // comptes annuels : le prix payé par le Trésor, apporté à l'entreprise
   const ent = enterpriseFor(f.type);
-  ent.cash += capital; ent.capital += capital; state.pendingCapital += capital;
+  stateBrings(f.type, capital + price, true); ent.cash += capital; ent.capital += capital; state.pendingCapital += capital;
   addLog(`Reprise de la friche de ${name} en ${cellName(f)} par les ${ENTERPRISES[f.type].name} : ${fmt(price)} aux créanciers, ${fmt(capital)} de fonds de roulement.`);
   return null;
 }
@@ -465,7 +465,7 @@ function evacuate(d, held) {
 // Une équipe locale payée par le Trésor (DEMOLITION.cost), tout de suite. Un entrepôt démoli laisse son stock sur place : la
 // logistique le reprend quand on en a besoin ailleurs ; ses charrettes rejoignent l'entrepôt le plus proche ; les navires
 // attendus à un port démoli vont au port d'arrivée (s'il l'était, ce rôle passe à un autre port). Un site démoli rend sa terre et ses ouvriers.
-function demolishBuilding(kind, id) {
+function demolishBuilding(kind, id, force = false) {
   if (kind === 'site') {
     const f = facilityById(id);
     if (!f) return 'Ce site n’existe plus.';
@@ -473,6 +473,7 @@ function demolishBuilding(kind, id) {
     if (f.firm) return 'Ce site appartient à une société privée : elle seule peut le fermer.';
     if (state.projects.some(p => p.facilityId === f.id && p.status !== 'done')) return 'Un agrandissement est en cours sur ce site.';
     if (DEMOLITION.cost > spendableCapital()) return NO_CAPITAL;
+    if (!force) { const r = siteResult(f), no = r && r.net + r.amort > 0 && voiceBlocks(entKeyOf(f), { kind: 'close', id: f.id }); if (no) return no; } // une société mixte : ses actionnaires défendent un site qui rapporte
     state.pendingOther += DEMOLITION.cost;
     const name = facilityName(f);
     removeFacility(f);

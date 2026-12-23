@@ -148,16 +148,17 @@ function payDividends() {
   setTimeout(autoSave, 0); // sauvegarde automatique du mois, après la fin du tick
   loansMonth();          // mensualités des prêts bilatéraux, retards
   // (patch 2, lot 8 : l'échéance d'un accord n'ouvre plus de dossier ; le partenaire envoie une délégation trois mois avant)
-  let total = 0;
+  let total = 0, mixed = 0;
   // Lot R10, partie 5 : un acompte trimestriel faible (fins de mars, juin et septembre), puis le dividende final au 4e trimestre (décembre)
   const ended = (m + 11) % 12, quarterEnd = ended % 3 === 2, finalDue = ended === 11;
   for (const t in state.enterprises) {
     const ent = state.enterprises[t];
-    const profit = ent.monthMargin;
-    ent.monthMargin = 0;
-    ent.marginHist = [profit, ...(ent.marginHist || [])].slice(0, 12);
-    total += dividendStep(ent, profit, quarterEnd, finalDue);
+    const profit = ent.monthMargin, tax = mixedTax(ent, profit);
+    ent.monthMargin = 0; mixed += tax;
+    ent.marginHist = [profit, ...(ent.marginHist || [])].slice(0, 12); // avant impôt : la gestion se juge là
+    total += dividendStep(ent, profit - tax, quarterEnd, finalDue);
   }
+  state.mixedTaxMonth = mixed; if (mixed > 0) flow('corporateTax', mixed);
   // La Société de distribution verse son dividende au même taux
   const snd = state.snd, sp = snd.monthMargin;
   snd.monthMargin = 0;
@@ -399,7 +400,7 @@ function bookFigures(key, B, day) {
   const e = state.enterprises[key], c = e.cum || emptyAccounts(), b = e.book || {};
   return { kind: 'ent', cash: e.cash || 0, advance: e.advance || 0, capital: e.capital || 0, dividends: e.dividends || 0,
     stock: Object.entries(e.unsold || {}).reduce((t, [g, q]) => t + stockWorth(e, g, q), 0), enRoute: 0, assets: entAssets(key),
-    flows: { sales: c.sales || 0, wages: c.wages || 0, inputs: c.inputs || 0, transport: c.transport || 0, wear: c.wear || 0, modern: b.modern || 0 }, capexCum: b.capex || 0 };
+    flows: { sales: c.sales || 0, wages: c.wages || 0, inputs: c.inputs || 0, transport: c.transport || 0, wear: c.wear || 0, modern: b.modern || 0, tax: b.tax || 0 }, capexCum: b.capex || 0 };
 }
 // Ce qui se reporte d'un exercice à l'autre (ouverture du suivant)
 const bookCarry = (F, assets, dotations, reserves, day) => ({ cash: F.cash, advance: F.advance, capital: F.capital, dividends: F.dividends, stock: F.stock, enRoute: F.enRoute,
@@ -443,7 +444,7 @@ function closeBooks(year) {
       lines = [['Recettes du charroi', df('revenue')], ['Salaires des charretiers', -df('wages')], ['Droits de quai', -df('quay')]];
       sub = null;
     } else {
-      lines = [['Chiffre d’affaires', df('sales')], ['Variation des stocks de produits', F.stock - O.stock], ['Salaires', -df('wages')], ['Intrants', -df('inputs')], ['Transport', -df('transport')], ['Usure des outils', -df('wear')], ['Modernisation des sites', -df('modern')]];
+      lines = [['Chiffre d’affaires', df('sales')], ['Variation des stocks de produits', F.stock - O.stock], ['Salaires', -df('wages')], ['Intrants', -df('inputs')], ['Transport', -df('transport')], ['Usure des outils', -df('wear')], ['Modernisation des sites', -df('modern')], ['Impôt sur les bénéfices', -df('tax')]];
       sub = null;
     }
     const ebe = lines.reduce((t, [, v]) => t + v, 0);
@@ -496,7 +497,7 @@ function unlockExpansionSlot(t, s) {
   const real = projectPlan(p).total;
   if (real > s.cost + 0.5) {
     const over = real - s.cost;
-    if (entLinked(t, 'capex') && over <= spendableCapital() && over <= entCapexLeft()) { ent.cash += over; ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
+    if (entLinked(t, 'capex') && over <= spendableCapital() && over <= entCapexLeft()) { stateBrings(t, over); ent.cash += over; ent.capital += over; state.pendingCapital += over; noteEntCap(t, 'topup', over); addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu (${fmt(real)} au lieu de ${fmt(s.cost)}) ; le Trésor complète.`); }
     else addLog(`${ENTERPRISES[t].name} : le chantier programmé coûte ${fmt(over)} de plus que prévu ; le Trésor ne peut pas compléter pour l’instant${!entLinked(t, 'capex') ? ' (entreprise débranchée des apports du Trésor)' : over > entCapexLeft() ? ' (budget des agrandissements dépensé)' : ''}.`);
   }
   s.status = 'launched'; s.projectId = p.id; s.realCost = real;
@@ -536,7 +537,7 @@ function entOwnStep(t, f) {
   const p = state.projects[before];
   p.name += ' (sur ordre, par l’entreprise)';
   const real = projectPlan(p).total, needReal = Math.max(0, real - free), top = needReal <= room() + 1e-9 ? needReal : need;
-  if (top > 0) { ent.cash += top; ent.capital += top; state.pendingCapital += top; noteEntCap(t, 'topup', top); }
+  if (top > 0) { stateBrings(t, top); ent.cash += top; ent.capital += top; state.pendingCapital += top; noteEntCap(t, 'topup', top); }
   f.targetWhy = null;
   addLog(`${ENTERPRISES[t].name} : ${p.name}, financé sur sa caisse${top > 0 ? ` et par ${fmt(top)} de capital du Trésor` : ''} (${fmt(real)} environ).`);
 }
@@ -669,11 +670,13 @@ function sndImportRule(g) {
 const sndStockValue = () => Object.entries(state.snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (state.snd.avg[g] || marketPrice(g)), 0);
 // Recapitalisation d'une entreprise publique de production ou de la Société de transport par le Trésor (ENT_RECAP), décidée par le joueur :
 // capital apporté, payé par le Trésor (pendingCapital), hors du robinet annuel des entreprises. Rend un message d'erreur ou null.
-function recapitalizeEnt(t) {
+function recapitalizeEnt(t, loan = false) {
   const e = t === 'snt' ? state.snt : state.enterprises[t];
   if (!e) return 'Entreprise introuvable.';
   const v = ENT_RECAP;
   if (v > spendableCapital()) return NO_CAPITAL;
+  if (loan) { e.cash += v; e.advance = (e.advance || 0) + v; state.pendingAdvances = (state.pendingAdvances || 0) + v; addLog(`Le Trésor prête ${fmt(v)} : ${ENTERPRISES[t].name}. Elle le rend dès que sa caisse le permet.`); return null; }
+  stateBrings(t, v);
   e.cash += v; e.capital = (e.capital || 0) + v; state.pendingCapital += v; plAdd(e, 'recap', v); // décision du joueur : hors du robinet annuel, qui reste aux avances
   addLog(`Le Trésor recapitalise ${t === 'snt' ? 'la ' + NATIONAL_TRANSPORT.name : ENTERPRISES[t].name} : +${fmt(v)} de capital.`);
   return null;

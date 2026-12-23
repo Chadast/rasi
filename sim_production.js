@@ -265,6 +265,7 @@ function openFacility(p, type) {
   // L'entreprise publique du thème reçoit du Trésor son fonds de roulement : trois mois de salaires du site
   const ent = enterpriseFor(type);
   const capital = Object.entries(def.start).reduce((s, [q, n]) => s + n * WAGES[q], 0) * ENTERPRISE.capitalMonths;
+  stateBrings(type, capital + (p.entType ? 0 : p.spent || siteWorth(f)), true); // une société mixte : le site bâti par l'État se paie en actions
   ent.cash += capital;
   ent.capital += capital;
   if (p.agency && agencyById(p.agency)) { agencyById(p.agency).cash -= capital; agencySpent(agencyById(p.agency), capital); } else state.pendingCapital += capital;

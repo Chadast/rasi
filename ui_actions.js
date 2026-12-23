@@ -137,7 +137,7 @@ function onAction(btn, ev) {
     case 'min-resume': resumeMinistry(btn.dataset.id); toast(`${bureauName(btn.dataset.id)} : les chantiers reprennent`); break;
     case 'atelier-priority': { const k = +btn.dataset.k; state.atelierPriority = k || 0; toast(k ? `Commandes des Ateliers : ${ATELIERS.priorities[k].toLowerCase()} d’abord` : 'Pas d’ordre de priorité aux Ateliers'); break; }
     case 'transport-decree': { const k = +btn.dataset.k; state.transportDecree = k || null; toast(k ? `Ordre public : ${TRANSPORT_CLASSES[k].toLowerCase()} d’abord` : 'Pas d’ordre public de priorité'); break; }
-    case 'recapitalize-ent': { const err = recapitalizeEnt(btn.dataset.type); toast(err || 'Entreprise recapitalisée'); break; }
+    case 'recapitalize-ent': { const err = recapitalizeEnt(btn.dataset.type, !!btn.dataset.loan); toast(err || (btn.dataset.loan ? 'Argent prêté' : 'Entreprise recapitalisée')); break; }
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;
     case 'dossier-accept': { const err = parapheurDecide('dossier', id, 'accept'); if (err) toast(err); break; }
     case 'dossier-postpone': parapheurDecide('dossier', id, 'postpone'); break;

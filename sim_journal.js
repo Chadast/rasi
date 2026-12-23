@@ -84,7 +84,7 @@ function describeAction(b) {
     case 'ent-link': return ['Finances', `${ENTERPRISES[b.dataset.type].name} : ${b.dataset.kind === 'opex' ? 'exploitation' : 'agrandissements'} ${entLinked(b.dataset.type, b.dataset.kind) ? 'débranchés' : 'rebranchés'} du Trésor`];
     case 'atelier-priority': return ['Industrie', +b.dataset.k ? `priorité des commandes aux Ateliers : ${ATELIERS.priorities[+b.dataset.k].toLowerCase()}` : 'priorité des commandes aux Ateliers levée'];
     case 'transport-decree': return ['Transports', +b.dataset.k ? `ordre public de priorité : ${TRANSPORT_CLASSES[+b.dataset.k].toLowerCase()}` : 'ordre public de priorité levé'];
-    case 'recapitalize-ent': return ['Économie', `recapitaliser : ${b.dataset.type === 'snt' ? NATIONAL_TRANSPORT.name : ENTERPRISES[b.dataset.type].name} (+${fmt(ENT_RECAP)})`];
+    case 'recapitalize-ent': return ['Économie', `${b.dataset.loan ? 'prêter' : 'recapitaliser'} : ${b.dataset.type === 'snt' ? NATIONAL_TRANSPORT.name : ENTERPRISES[b.dataset.type].name} (+${fmt(ENT_RECAP)})`];
     case 'recapitalize': {
       const want = Number(b.dataset.amount) > 0 ? Math.round(Number(b.dataset.amount)) : DISTRIBUTION.recapital, room = Math.max(0, Math.floor(spendableCapital())), amount = Math.min(want, room);
       if (!(amount > 0)) { toast(NO_CAPITAL); break; }

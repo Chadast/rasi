@@ -506,7 +506,7 @@ function bourseMatch(offers, demands, scope) {
       let q = raw;
       if (isWholeGood(o.good)) { q = Math.ceil(raw - 1e-6); if (q > o.res + 1e-6) q = Math.floor(raw + 1e-6); if (q < 1) continue; }
       if (q <= 0.01) continue;
-      bourseSign(x.kin ? { ...o, price: Math.min(o.price, siteMarginalCost(o.f) ?? o.price) } : o, x.dm, q, x.tc, x.kin ? 'inner' : scope, offtake); // entre soi, à prix coûtant
+      bourseSign(x.kin ? { ...o, ask: o.price, price: Math.min(o.price, siteMarginalCost(o.f) ?? o.price) } : o, x.dm, q, x.tc, x.kin ? 'inner' : scope, offtake); // entre soi, à prix coûtant
       o.res -= q; x.dm.res = Math.max(0, x.dm.res - q);
     }
   }
@@ -531,6 +531,7 @@ function bourseSign(o, dm, q, tc, scope, offtake = false) {
   const price = (dm.actor === 'cen:exp' ? Math.max(o.price, dm.price - tc) : o.price * (1 - disc)) + tc;
   const c = { id: state.nextId++, scope, buyer: dm.actor, seller: o.actor, siteFrom: o.site, siteTo: dm.site, good: o.good, flowMonthly: q, unitPrice: price,
     offtake: offtake || undefined, discount: disc || undefined, transportCost: tc, sellerPays: true, porterMaxKm: TRANSPORT_MARKET.porterMaxKm, months, period: 'semaine', startDay: state.day, endDay: state.day + Math.round(months * 30.44), delivered: 0, paid: 0, late: 0, status: 'valid', kind: dm.kind, buyerBourse: dm.b.key };
+  if (o.ask !== undefined) c.ask = Math.max(price, o.ask + tc, Math.min(dm.price, marketPrice(o.good) + tc)); // entre soi : le prix du marché, pour juger chaque site (siteResult)
   if (GOODS[o.good].perishable && o.site > 0) { c.startDay += PERISH_SALE.leadDays; c.endDay += PERISH_SALE.leadDays; } // un périssable se vend deux semaines à l'avance (S-2) : la première livraison part dans deux semaines
   (dm.f.lastPaid = dm.f.lastPaid || {})[o.good] = price;
   B.contracts.push(c); B.signed++;
@@ -577,7 +578,7 @@ function bourseShipSite(f) {
       if (r.offer) r.offer.q = Math.max(0, r.offer.q - q);
       y.released += q; y.releasedValue += q * c.unitPrice; gflow(g, 'reserveOut', q);
       ds.stock[g] = (ds.stock[g] || 0) + q;
-    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else if (f.house) { f.paidCost[g] = Math.max(0, (f.paidCost[g] || 0) * (1 - q / f.paid[g])); f.paid[g] -= q; } else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); if (f.wk) { f.wk.sales += q * c.unitPrice; if (g === siteGood(f)) { f.wk.soldQ = (f.wk.soldQ || 0) + q; f.wk.soldV = (f.wk.soldV || 0) + q * (c.unitPrice - (c.sellerPays ? c.transportCost || 0 : 0)); } if (fb.kind === 'build') f.wk.salesBuild += q * c.unitPrice; } } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée ; ses ventes de la semaine, dont aux chantiers (catégories)
+    } else if (f.snd) state.snd.stock[g] = Math.max(0, (state.snd.stock[g] || 0) - q); else if (f.house) { f.paidCost[g] = Math.max(0, (f.paidCost[g] || 0) * (1 - q / f.paid[g])); f.paid[g] -= q; } else { ent.unsold[g] = (ent.unsold[g] || 0) - q; O[g] = Math.max(0, (O[g] || 0) - q); if (f.wk) { f.wk.sales += q * c.unitPrice; if (g === siteGood(f)) { f.wk.soldQ = (f.wk.soldQ || 0) + q; f.wk.soldV = (f.wk.soldV || 0) + q * ((c.ask ?? c.unitPrice) - (c.sellerPays ? c.transportCost || 0 : 0)); } if (fb.kind === 'build') f.wk.salesBuild += q * c.unitPrice; } } // la marchandise appartient désormais à l'acheteur ; il la paie à l'arrivée ; ses ventes de la semaine, dont aux chantiers (catégories)
     if (ds.id === db.id) { bourseArrive({ contract: c.id, siteTo: fb.id, good: g, qty: q, to: db.id }); continue; }
     state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: ds.id, to: db.id, project: null, facility: null, contract: c.id, siteTo: fb.id, blocked: null });
   }
@@ -620,6 +621,7 @@ function bourseArrive(t) {
     if (fee > 0) carrierBill(t.carrier, fee);
     if (porterFee > 0) toHH('profits', porterFee, 'services');
   }
+  if (inner && c.ask > c.unitPrice) fb.innerCost = (fb.innerCost || 0) + q * (c.ask - c.unitPrice);
   if (!inner) exchangeNote(d ? d.id : 0, amount, comm, c.scope === 'interdistrict'); B.commission += comm;
   const P = sitePaid(fb), C = sitePaidCost(fb);
   P[g] = (P[g] || 0) + q; C[g] = (C[g] || 0) + amount + comm + (c.sellerPays ? 0 : fee + porterFee);

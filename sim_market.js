@@ -761,6 +761,7 @@ function producerCostsWeek() {
   // Lot R10 : le compte de chaque site sur ses 8 dernières semaines (ce qu'il a produit, ce que cela a coûté, dont les salaires sans travail)
   for (const f of state.facilities) {
     if (f.ruin || !f.wk) continue;
+    if (f.innerCost) { f.wk.innerIn = f.innerCost; delete f.innerCost; }
     f.ucHist = [f.wk, ...(f.ucHist || [])].slice(0, DOMESTIC_PRICE.costWeeks);
     f.catHist = [f.wk, ...(f.catHist || [])].slice(0, SITE_CATEGORIES.weeks);
     siteCategoriesWeek(f);

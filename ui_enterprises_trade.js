@@ -258,7 +258,7 @@ const entLinkButtons = t => ['opex', 'capex'].map(k => button('ent-link', `${k =
 const PL_LINES = {
   ent: [['sales', 'Ventes encaissées', 1], ['stockVar', 'Variation du stock invendu (au coût)', 1], ['=', 'Production de la période'], ['wages', 'Salaires du travail', -1],
     ['idle', 'Salaires sans travail', -1], ['inputs', 'Intrants', -1], ['transport', 'Charroi', -1], ['wear', 'Usure des outils', -1], ['=', 'Excédent brut d’exploitation'],
-    ['amort', 'Amortissement des sites', -1], ['=', 'Résultat']],
+    ['amort', 'Amortissement des sites', -1], ['tax', 'Impôt sur les bénéfices', -1], ['=', 'Résultat']],
   snd: [['sales', 'Ventes', 1], ['cogs', 'Coût des marchandises vendues', -1], ['=', 'Marge commerciale'], ['quay', 'Déchargement', -1], ['demurrage', 'Surestaries', -1],
     ['transport', 'Charroi', -1], ['cabotage', 'Cabotage', -1], ['lost', 'Stock sorti sans paiement', -1], ['=', 'Résultat']],
   snt: [['sales', 'Charroi facturé', 1], ['wages', 'Charretiers', -1], ['feed', 'Ration des bœufs', -1], ['=', 'Résultat']],
