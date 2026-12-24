@@ -13,21 +13,21 @@ function reserveHtml() {
   }
   const cap = annualCapState('reserve'), capV = cap.cap || annualCapAmount('reserve');
   let lostV = 0; for (const g in R.goods) { const y = R.goods[g].year; if (y && y.y === gameDate().getUTCFullYear()) lostV += y.lostValue; }
-  html += kpis([['Valeur d’achat de la réserve', fmt(reserveValue())], [`Achats ${cap.year} / plafond`, `${fmt(cap.spent)} / ${fmt(capV)}`, cap.spent >= capV ? 'neg' : ''], ['Pertes de stockage (année)', fmt(lostV)]]);
-  html += `<p>${goBtn('Budget de la réserve', 'finance', 'Budget', ENT_CAP_PAGE)}</p>`;
-  const goods = Object.keys(R.goods);
-  html += '<table class="grid"><tr><th>Bien</th><th>Stock</th><th>Cible (semaines)</th><th>Couverture</th><th>Spread de la bourse</th><th>État</th><th>Achats de l’année</th><th>Ventes et déblocages de l’année</th><th>Déblocage automatique</th><th>Débloquer</th></tr>';
+  html = finTile([['Valeur de la réserve', fmt(Math.round(reserveValue()))], [`Dépensé en ${cap.year}`, capV > 0 ? `${fmt(Math.round(cap.spent))} sur ${fmt(Math.round(capV))}` : 'aucun budget', capV <= 0 || cap.spent >= capV ? 'neg' : ''], ['Perdu en stockage cette année', fmt(Math.round(lostV))], ['Budget', goBtn('Plafonds annuels', 'finance', 'Budget', ENT_CAP_PAGE)]]);
+  const goods = Object.keys(R.goods), q = (g, v) => v < 0.05 ? '—' : `${eQ(v)} ${GOODS[g].unit}`;
+  // Ce que dit la bourse, en mots ; le chiffre est au survol (sans demande, il n'a pas de sens)
+  const mood = g => { const e = (state.spread || {})[g], thr = spreadThreshold(g); if (!e || e.spread === null) return '—'; const tip = `Demande moins offre, sur la demande : ${e.spread < -1 ? 'plus de deux fois trop d’offre' : fmtSigned(Math.round(e.spread * 100)) + ' %'}. Elle agit au-delà de ${fmt(thr * 100)} %.`;
+    return `<span title="${esc(tip)}">${e.spread > thr ? 'il en manque : elle vend' : e.spread < -thr ? 'il y en a trop : elle achète' : 'équilibrée : elle attend'}</span>`; };
+  html += '<table class="grid even resv"><tr><th>Bien</th><th>En réserve</th><th title="En semaines de consommation du pays.">Cible</th><th>Elle couvre</th><th>La bourse</th><th>Où elle en est</th><th>Acheté cette année</th><th>Sorti cette année</th><th title="Elle vend seule quand le bien manque ou en cas de famine.">Seule</th><th>Débloquer</th></tr>';
   for (const g of goods) {
     const r = R.goods[g], y = reserveYear(g), st = reserveStoreOf(g), u = reserveWeeklyUse(g);
-    const state_ = !st ? `<span class="warn">pas d’entrepôt de réserve</span> ${prep('reserveStore_' + g)}` : (r.status || '—');
-    html += `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, r.qty)}${st ? `<br><small>sur ${fmt(reserveCapacityQ(g))} (entrepôt de ${fmt(WAREHOUSE.capacityT)} t)</small>` : ''}</td>`
-      + `<td><input type="number" min="0" max="${RESERVE.maxTargetWeeks}" step="1" value="${r.target}" data-reserve-target="${g}" class="small" style="width:4em"></td>`
-      + `<td>${u > 0 ? fmt(r.qty / u) + ' sem.' : '—'}<br><small>consommation : ${fmt(u)} ${GOODS[g].unit} par semaine</small></td>`
-      + `<td>${(() => { const e = (state.spread || {})[g], thr = spreadThreshold(g); if (!e || e.spread === null) return '—'; const sv = fmtSigned(e.spread * 100) || '0'; return `${sv} %<br><small>seuil ±${fmt(thr * 100)} % : ${e.spread > thr ? 'elle vend' : e.spread < -thr ? 'elle achète' : 'elle attend'}</small>`; })()}</td>`
+    const state_ = !st ? `<span class="warn">pas d’entrepôt</span> ${prep('reserveStore_' + g)}` : (r.status || '—').replace(/^budget.*/, capV > 0 ? 'budget dépensé' : 'aucun budget voté');
+    html += `<tr><td>${GOODS[g].name}</td><td title="${st ? esc(`Entrepôt de ${fmt(WAREHOUSE.capacityT)} t, soit ${fmt(reserveCapacityQ(g))} ${GOODS[g].unit}`) : ''}">${r.qty < 0.05 ? 'vide' : q(g, r.qty)}</td>`
+      + `<td><input type="number" min="0" max="${RESERVE.maxTargetWeeks}" step="1" value="${r.target}" data-reserve-target="${g}" class="small" title="semaines"></td>`
+      + `<td title="${esc(`Le pays en consomme ${u > 0 ? q(g, u) : 'rien'} par semaine`)}">${u > 0 ? `${fmtP(r.qty / u)} sem.` : '—'}</td><td>${mood(g)}</td>`
       + `<td>${r.relUntil >= state.day && r.lastRel > 0 ? `<span class="warn">débloquée : ${r.relWhy}</span>` : state_}</td>`
-      + `<td>${fmt(y.bought)} <small>(${fmt(y.boughtValue)})</small></td><td>${fmt(y.released)} <small>(${fmt(y.releasedValue)})</small>${y.lost > 0.005 ? `<br><small>pertes de stockage : ${fmt(y.lost)}</small>` : ''}</td>`
-      + `<td><label><input type="checkbox" data-reserve-auto="${g}"${r.auto ? ' checked' : ''}> oui</label></td>`
-      + `<td><input type="number" min="0" step="1" value="0" id="reserveRel_${g}" class="small" style="width:5em"> ${button('reserve-release', 'Débloquer', `data-good="${g}"`)}</td></tr>`;
+      + `<td>${q(g, y.bought)}</td><td>${q(g, y.released)}</td><td><input type="checkbox" data-reserve-auto="${g}"${r.auto ? ' checked' : ''}></td>`
+      + `<td>${r.qty >= 0.05 ? `<input type="number" min="0" step="1" value="0" id="reserveRel_${g}" class="small"> ${button('reserve-release', 'Vendre', `data-good="${g}"`)}` : '—'}</td></tr>`;
   }
   html += '</table>';
   const addable = RESERVE_GOODS.filter(g => !R.goods[g]);

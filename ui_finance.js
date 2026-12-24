@@ -161,7 +161,7 @@ function poolDebtsHtml() {
 // Commerce › Contrats : les pénalités à suivre
 function penaltiesHtml() {
   const pen = state.contracts.filter(c => c.penalties);
-  return '<h3>Pénalités commerciales</h3>' + (pen.length ? '<table class="grid even"><tr><th>Contrat</th><th>Dernier mois</th><th>Depuis la signature</th></tr>' + pen.map(c => `<tr><td>${MARKETS[c.partner].name} · ${GOODS[c.good].name.toLowerCase()}</td><td>${fmt(Math.round(c.lastPenalty || 0))}</td><td>${fmt(Math.round(c.penalties))}</td></tr>`).join('') + '</table>' : note('Aucune pénalité : tous les contrats sont livrés.'));
+  return '<h3>Pénalités commerciales</h3>' + (pen.length ? '<table class="grid even"><tr><th>Contrat</th><th>Dernier mois</th><th>Depuis la signature</th></tr>' + pen.map(c => `<tr><td>${MARKETS[c.partner].name} · ${GOODS[c.good].name.toLowerCase()}</td><td>${fmt(Math.round(c.lastPenalty || 0))}</td><td>${fmt(Math.round(c.penalties))}</td></tr>`).join('') + '</table>' : '<p>Aucune pénalité : tous les contrats sont livrés.</p>');
 }
 // Ce que la vue des Finances garde pour d'autres pages : les taux, l'indice des prix (lu à l'Économie)
 const financeSummary = () => priceIndexHtml();
@@ -198,24 +198,6 @@ function salesBrief(g) {
   const x = salesOf(g), M = Object.keys(x.lastMonth).length ? x.lastMonth : x.month;
   const dom = M.domesticQ || 0, exp = M.exportQ || 0, unsold = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
   return `vendu ${qtyLabel(g, dom + exp)} ${Object.keys(x.lastMonth).length ? 'le mois dernier' : 'ce mois-ci'}${exp > 0.5 ? ` (dont ${qtyLabel(g, exp)} exportés)` : ''}, recette ${fmt((M.domesticV || 0) + (M.exportV || 0))} ; ${qtyLabel(g, unsold)} invendus${x.piling ? ' — le stock s’accumule' : ''}`;
-}
-const producedGoods = () => [...new Set(Object.keys(FACILITIES).flatMap(goodsOfType))].filter(g => sellersOf(g).length || state.sales && state.sales[g]);
-// Ventes par produit (Commerce) : production, ventes intérieures, exportations par pays, stock, prix obtenu, recettes
-function salesTableHtml() {
-  const goods = producedGoods();
-  if (!goods.length) return '<h3>Ventes par produit</h3>' + note('Aucune production locale pour l’instant.');
-  let html = '<h3>Ventes par produit</h3><table class="grid"><tr><th>Produit</th><th>Production (mois)</th><th>Ventes intérieures (mois)</th><th>Exportations (mois)</th><th>Stock invendu</th><th>Prix obtenu</th><th>Recette (semaine)</th><th>Recette (mois)</th></tr>';
-  for (const g of goods) {
-    const x = salesOf(g), done = Object.keys(x.lastMonth).length > 0, M = done ? x.lastMonth : x.month, W = x.lastWeek;
-    const q = (M.domesticQ || 0) + (M.exportQ || 0), v = (M.domesticV || 0) + (M.exportV || 0);
-    const to = Object.entries(M.by || {}).map(([c, n]) => `${MARKETS[c] ? MARKETS[c].name : c} ${qtyLabel(g, n)}`).join(', ');
-    const unsold = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
-    html += `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, M.prodQ || 0)}</td><td>${qtyLabel(g, M.domesticQ || 0)}</td><td>${qtyLabel(g, M.exportQ || 0)}${to ? `<br><small>${to}</small>` : ''}</td>`
-      + `<td class="${x.piling ? 'warn' : ''}">${qtyLabel(g, unsold)}${x.piling ? '<br><small>s’accumule sans se vendre</small>' : ''}</td><td>${q > 0 ? fmt(v / q) + ' / ' + GOODS[g].unit.replace(/s$/, '') : '—'}</td>`
-      + `<td>${fmt((W.domesticV || 0) + (W.exportV || 0))}</td><td>${fmt(v)}</td></tr>`;
-  }
-  html += '</table>' + note('Ventes des producteurs (entreprises publiques et sociétés privées) : à l’intérieur (chantiers de l’État, Société de distribution, entreprises, commerçants) et à l’étranger. Mois écoulé, ou mois en cours avant la première fin de mois. Une alerte s’affiche (et s’inscrit au journal) quand l’invendu monte six semaines de suite sans presque rien vendre.');
-  return html;
 }
 // PIB (Économie › PIB) ; les ratios dette/PIB et dépenses/PIB restent aux Finances, dans la Synthèse
 // PIB : vues public / privé, par secteur (avec les entités), par emploi, par ministère de tutelle (le mois, semaine × 4,33)

@@ -100,7 +100,6 @@ function onAction(btn, ev) {
     case 'priv-by': ui.privBy = btn.dataset.by; break; // chantiers privés : la répartition par secteur, case ou propriétaire
     case 'proj-unfilter': ui.projFilter = ''; break;
     case 'catalog-filter': ui.catalogFilter = btn.dataset.filter; break;
-    case 'research-filter': ui.researchFilter = btn.dataset.filter; break;
     case 'card-open': ui.cardOpen = btn.dataset.card; break;
     case 'card-close': ui.cardOpen = null; break;
     case 'wh-cat': ui.whCat = btn.dataset.cat; break;
@@ -131,7 +130,7 @@ function onAction(btn, ev) {
     case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); const d = document.getElementById('capDialog'); if (d && d.open) openCapDialog(btn.dataset.kind === 'opex' ? 'entOpex' : 'entCapex'); break; }
     // Finances : mois ou années, cartes des plafonds, fenêtre d'un plafond, rallonge, pause d'un ministère
     case 'fin-per': ui.finPer = btn.dataset.k; break;
-    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
+    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'polFam', 'bookMonth', 'bookKind'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
     case 'hold-act': holdAction(btn); break; // participations de l'État (ui_participations.js)
     case 'cap-page': ui.capPage = Math.max(0, Number(btn.dataset.page) || 0); break;
     case 'cap-open': openCapDialog(btn.dataset.k); return;
@@ -237,8 +236,6 @@ function onAction(btn, ev) {
     case 'counter-open': ui.counter = ui.counter === id ? null : id; break;
     case 'research-start': { const k = btn.dataset.tech, c = rsChoice(k); toast(startProgram(k, Number(btn.dataset.teams || c.teams), btn.dataset.pace || c.pace) || 'Programme lancé'); break; }
     case 'research-pick': { const k = btn.dataset.tech; (ui.rs = ui.rs || {})[k] = { teams: Number(btn.dataset.teams), pace: btn.dataset.pace }; break; }
-    case 'research-stop': { const k = btn.dataset.tech; R_().programs = R_().programs.filter(p => p.tech !== k); addLog(`Programme de recherche « ${TECHS[k].name} » arrêté.`); break; }
-    case 'modernize': toast(modernize(btn.dataset.type) || 'Sites modernisés'); break;
     case 'counter-close': ui.counter = null; break;
     case 'send-counter': { const o = state.offers.find(x => x.id === id); if (o) { const msg = counterOffer(id, readCounterForm(o)); toast(msg); if (o.pending || !state.offers.includes(o) || o.locked) ui.counter = null; } break; }
     case 'reserve-add': { const g = document.getElementById('reserveAddSel')?.value; if (g && RESERVE_GOODS.includes(g)) { reserveGood(g); toast(`${GOODS[g].name} ajouté à la réserve : réglez sa cible et bâtissez son entrepôt.`); } break; }

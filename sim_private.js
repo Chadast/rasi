@@ -21,9 +21,9 @@ function refundProject(p, amount) {
   if (p.btp) return btpPay(p, -amount); // une entreprise de travaux : la caisse de son groupe
   if (p.agency) return agencyRefund(p, amount);
   if (p.district) { const d = districtById(p.district); if (d) { d.cash += amount; districtBook(d, 'works', -amount); } return; }
-  if (p.private) { const firm = firmById(p.firmId); if (firm) firm.cash += amount; else state.snd.cash += amount; return; }
-  if (p.entType) { const e = enterpriseFor(p.entType); e.cash += amount; bookAdd(e, 'capex', -amount); plAdd(e, 'capex', -amount); return; }
-  if (p.ownerPay === 'snt') { state.snt.cash += amount; plAdd(state.snt, 'capex', -amount); return; } // la Société des charrettes
+  if (p.private) { const firm = firmById(p.firmId) || state.snd; firm.cash += amount; txn(firm, 'capex', amount, '', 0, p.name); return; }
+  if (p.entType) { const e = enterpriseFor(p.entType); e.cash += amount; txn(e, 'capex', amount, '', 0, p.name); bookAdd(e, 'capex', -amount); plAdd(e, 'capex', -amount); return; }
+  if (p.ownerPay === 'snt') { state.snt.cash += amount; txn(state.snt, 'capex', amount, '', 0, p.name); plAdd(state.snt, 'capex', -amount); return; } // la Société des charrettes
   if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash += amount; plAdd(a, 'capex', -amount); return; }
   flow('stateBuys', -amount);
 }
@@ -36,7 +36,7 @@ function payProject(p, cost) {
     if (!firm) return;
     const amount = Math.max(0, cost || 0), F = p.privateFunding;
     if (F && amount > Math.max(0, F.remainingBudget) + 1e-7) fundPrivateProjectOverrun(p, amount - Math.max(0, F.remainingBudget));
-    firm.cash -= amount;
+    firm.cash -= amount; txn(firm, 'capex', -amount, '', 0, p.name);
     if (F) {
       const covered = Math.min(amount, Math.max(0, F.remainingBudget));
       let left = covered;
@@ -49,9 +49,9 @@ function payProject(p, cost) {
       firm.committedProjectCash = Math.max(0, (firm.committedProjectCash || 0) - covered);
       if (amount > covered + 1e-7) F.unfundedOverrun = (F.unfundedOverrun || 0) + amount - covered;
     }
-  } else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; bookAdd(e, 'capex', cost); plAdd(e, 'capex', cost); }
-  else if (p.ownerPay === 'snd') { state.snd.cash -= cost; bookAdd(state.snd, 'capex', cost); plAdd(state.snd, 'capex', cost); } // un entrepôt bâti ou agrandi par son propriétaire : la Société…
-  else if (p.ownerPay === 'snt') { state.snt.cash -= cost; state.snt.cum.parks = (state.snt.cum.parks || 0) + cost; plAdd(state.snt, 'capex', cost); } // son parc à charrettes : la Société des charrettes
+  } else if (p.entType) { const e = enterpriseFor(p.entType); e.cash -= cost; txn(e, 'capex', -cost, '', 0, p.name); bookAdd(e, 'capex', cost); plAdd(e, 'capex', cost); }
+  else if (p.ownerPay === 'snd') { state.snd.cash -= cost; txn(state.snd, 'capex', -cost, '', 0, p.name); bookAdd(state.snd, 'capex', cost); plAdd(state.snd, 'capex', cost); } // un entrepôt bâti ou agrandi par son propriétaire : la Société…
+  else if (p.ownerPay === 'snt') { state.snt.cash -= cost; txn(state.snt, 'capex', -cost, '', 0, p.name); state.snt.cum.parks = (state.snt.cum.parks || 0) + cost; plAdd(state.snt, 'capex', cost); } // son parc à charrettes : la Société des charrettes
   else if (p.ownerPay) { const a = ownerAcctOf(p.ownerPay); a.cash -= cost; plAdd(a, 'capex', cost); } // … ou une centrale, sur sa caisse (à découvert, le Trésor lui avance : centralCover)
   else flow('stateBuys', cost);
 }
@@ -119,7 +119,7 @@ function overpayPrivateLoan(firmId, amount) {
   if (!x || x.closed || !Number.isFinite(x.commissionedDay) || !(amount > 0) || !(x.loan > 0)) return 0;
   const paid = Math.min(amount, x.loan, Math.max(0, x.cash - protectedCash(x)));
   if (paid <= 0) return 0;
-  x.cash -= paid; x.loan -= paid; x.extraRepaid = (x.extraRepaid || 0) + paid; state.debt.reserve += paid;
+  x.cash -= paid; txn(x, 'repay', -paid, '', 0, 'Épargne populaire'); x.loan -= paid; x.extraRepaid = (x.extraRepaid || 0) + paid; state.debt.reserve += paid;
   if (x.loan < 1) { x.loan = 0; x.repaid = true; }
   return paid;
 }
@@ -133,7 +133,7 @@ function fundPrivateProjectOverrun(p, amount) {
   if (credit + 1e-7 < wanted) addLog(`${firm.name} : le dépassement du chantier va au-delà de la provision de ${fmt(PRIVATE.expansionOverrunShare * 100)} % ; les fonds disponibles ne couvrent qu’une partie du complément.`);
   if (credit > 0) {
     state.debt.reserve -= credit;
-    firm.cash += credit; firm.loan = (firm.loan || 0) + credit; firm.borrowed = (firm.borrowed || 0) + credit; firm.repaid = false;
+    firm.cash += credit; txn(firm, 'loan', credit, '', 0, 'Épargne populaire'); firm.loan = (firm.loan || 0) + credit; firm.borrowed = (firm.borrowed || 0) + credit; firm.repaid = false;
     refreshLoanPayment(firm);
     F.creditContribution += credit; F.creditRemaining += credit;
   }
@@ -239,7 +239,7 @@ function processPrivateFinanceQueue() {
           } else if (credit <= 1e-9 || state.debt.reserve - credit >= floor && credit <= epRoom(patronById(firm.boss)) + 1) {
             if (credit > 0) {
               state.debt.reserve -= credit; spend(credit);
-              firm.cash += credit; firm.loan = (firm.loan || 0) + credit; firm.borrowed = (firm.borrowed || 0) + credit; firm.repaid = false;
+              firm.cash += credit; txn(firm, 'loan', credit, '', 0, 'Épargne populaire'); firm.loan = (firm.loan || 0) + credit; firm.borrowed = (firm.borrowed || 0) + credit; firm.repaid = false;
               refreshLoanPayment(firm);
             }
             firm.committedProjectCash = committed + budget;
@@ -308,7 +308,7 @@ function firmsMonth() {
     const interest = inGrace(x) ? 0 : x.loan * firmRate(x) / 12; // année de grâce d'un ranch : ni intérêts ni capital
     const profit = x.monthMargin - interest + (x.divIn || 0); // les dividendes reçus d'une autre société se comptent le mois suivant
     x.monthMargin = 0; x.divIn = 0; (x.hist = x.hist || []).push(profit); if (x.hist.length > 12) x.hist.shift();
-    x.cash -= interest;
+    x.cash -= interest; txn(x, 'interest', -interest, '', 0, 'Épargne populaire');
     state.debt.reserve += interest; poolEarn('firms', interest);
     x.interestPaid = (x.interestPaid || 0) + interest;
     x.lossMonths = inGrace(x) ? 0 : profit < 0 ? (x.lossMonths || 0) + 1 : 0; // le sursis ne compte pas les mois de perte
@@ -317,11 +317,11 @@ function firmsMonth() {
     if (roy > 0 && MINING_TYPES.includes(x.type)) {
       const sales = (x.cum || {}).sales || 0, r = Math.min(Math.max(0, x.cash), Math.max(0, sales - (x.royaltyBase ?? sales)) * roy);
       x.royaltyBase = sales;
-      if (r > 0) { x.cash -= r; x.royaltyPaid = (x.royaltyPaid || 0) + r; tax += r; }
+      if (r > 0) { x.cash -= r; txn(x, 'royalty', -r, '', 0, 'Trésor'); x.royaltyPaid = (x.royaltyPaid || 0) + r; tax += r; }
     } else x.royaltyBase = (x.cum && x.cum.sales) || 0;
     // Impôt sur le bénéfice, puis la mensualité fixe : la part de capital due ce mois-ci, payée sur la trésorerie au-delà de ce qui est protégé
     let t = 0;
-    if (profit > 0 && x.cash > 0) { t = profit * state.corporateTaxRate; t -= taxHidden(x, t); x.cash -= t; x.taxPaid = (x.taxPaid || 0) + t; tax += t; }
+    if (profit > 0 && x.cash > 0) { t = profit * state.corporateTaxRate; t -= taxHidden(x, t); x.cash -= t; txn(x, 'tax', -t, '', 0, 'Trésor'); x.taxPaid = (x.taxPaid || 0) + t; tax += t; }
     // Fin du roulement d'une obligation de ranch : le solde devient un crédit classique de 3 ans, au taux normal
     if (ranchBond(x) && Number.isFinite(x.graceUntil) && state.day >= x.graceUntil + Math.round(RANCH.rollMonths * 30.44) && x.loan > 0) {
       x.refinanced = true; x.loanPayment = privateMonthlyPayment(x.loan, privateRate(), RANCH.classicTermMonths);
@@ -330,7 +330,7 @@ function firmsMonth() {
     if (x.loan > 0 && !inGrace(x)) {
       const principalDue = ranchBond(x) || inRespite(x) ? 0 : Math.min(x.loan, Math.max(0, (x.loanPayment || privateMonthlyPayment(x.loan)) - interest)); // obligation : intérêts seuls
       const repay = Math.min(principalDue, Math.max(0, x.cash - protectedCash(x)));
-      x.loan -= repay; x.cash -= repay; state.debt.reserve += repay;
+      x.loan -= repay; x.cash -= repay; txn(x, 'repay', -repay, '', 0, 'Épargne populaire'); state.debt.reserve += repay;
       state.privFin.installments++;
       if (repay >= principalDue - 1e-6) { state.privFin.installmentsPaid++; x.loanMonthsPaid = (x.loanMonthsPaid || 0) + 1; }
       x.lastScheduledPayment = interest + principalDue; x.lastPrincipalPayment = repay; x.paymentShortfall = Math.max(0, principalDue - repay);
@@ -345,7 +345,7 @@ function firmsMonth() {
     if (early > 0) { state.privFin.early++; state.privFin.earlyPaid += early; }
     const sal = patronPay(x, after - early); // le salaire du patron, quand sa première maison gagne
     const paidOut = Math.max(0, Math.min((after - early - sal) * payoutOf(x), x.cash - protectedCash(x)));
-    x.cash -= paidOut;
+    x.cash -= paidOut; txn(x, 'div', -paidOut, '', 0, 'ses propriétaires');
     x.paidOut = (x.paidOut || 0) + paidOut;
     owners += paidOut;
     tax += payShares(x, paidOut); // à chacun selon ses parts ; un étage de plus paie l'impôt
@@ -423,7 +423,7 @@ function liquidateFirm(x, quiet = false) { // quiet : la fin d'une concession, p
       state.snd.cash -= take * price; state.snd.week.purchases += take * price; state.snd.cum.purchases += take * price;
       sndReceive(g, take, price);
     }
-    x.unsold[g] -= take; x.cash += take * price; sold += take * price;
+    x.unsold[g] -= take; x.cash += take * price; txn(x, 'sale', take * price, g, take, 'liquidation'); sold += take * price;
   }
   // La caisse rembourse ce qu'elle peut aux prêteurs ; le reste du prêt est perdu pour l'épargne
   const back = Math.max(0, Math.min(x.cash, x.loan));
@@ -545,7 +545,7 @@ function firmsOverdraft() {
     const lent = Math.min(need, poolFree());
     state.debt.reserve -= lent;
     x.loan += lent;
-    x.cash += lent;
+    x.cash += lent; txn(x, 'loan', lent, '', 0, 'Épargne populaire');
     x.repaid = false;
     refreshLoanPayment(x);
     x.unpaid = x.cash < 0;

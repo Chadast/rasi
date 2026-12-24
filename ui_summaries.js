@@ -382,7 +382,7 @@ const BUREAU_VIEWS = {
   governor: governorSummary,
   commission: commissionSummary,
   finance: financeSummary,
-  economy: economySummary,
+  economy: () => '',
   commerce: commerceSummary,
   transport: transportSummary,
   works: worksSummary,

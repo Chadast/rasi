@@ -117,7 +117,7 @@ function houseClear(h) {
   if (state.transports.some(mine) || state.inTransit.some(t => mine(t) || t.to === h.depotId)) return;
   for (const g in z.paid) {
     const q = Math.min(Math.max(0, z.paid[g] || 0), Math.max(0, d.stock[g] || 0)), unit = marketPrice(g) * HOUSES.leaveShare; if (!(q > 1e-6)) continue;
-    state.snd.cash -= q * unit; a.cash += q * unit; sndReceive(g, q, unit); sndDetail(`Stock d’une maison de commerce racheté : ${GOODS[g].name.toLowerCase()}`, -q * unit);
+    state.snd.cash -= q * unit; a.cash += q * unit; sndReceive(g, q, unit); txn(state.snd, 'buy', -q * unit, g, q, 'maison de commerce');
   }
   if (a.cash > 0) houseMoney(h, -a.cash); else if (a.cash < 0) houseMoney(h, -a.cash);
   d.owner = 'snd'; const C = centralState(); C.sites = C.sites.filter(x => x !== z); delete C.accts[houseKey(h.c)];

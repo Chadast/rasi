@@ -53,8 +53,11 @@ const RESEARCH = {
   trialStockWeeks: 4,     // le dépôt de la recherche vise 4 semaines d'essais en stock, plus la traversée si le bien s'importe (comme un atelier)
   effortFactor: 4,        // effort d'une amélioration : 4 fois sa valeur de base (la charrue attelée : 3 500 → 14 000)
   monthsFactor: 2,        // rythme normal : 2 fois sa durée de base (6 à 18 mois deviennent 12 à 36)
-  programTeam: { D: 1, T: 2, N: 4 }, // une équipe : 1 diplômé, 2 techniciens et 4 ouvriers, pris sur les actifs libres, payés par le Trésor ;
-                          // il travaille avec les équipes qu'on peut pourvoir, et se met en pause s'il n'en pourvoit aucune
+  programTeam: { D: 1, T: 2, N: 4 }, // une équipe : 1 diplômé qui dirige (à défaut un technicien de plus), 2 techniciens et 4 ouvriers, pris sur les actifs libres, payés par le Trésor ;
+                          // on ne lance qu'avec des équipes au complet, et elles restent au programme jusqu'au bout (24 décembre 2026)
+  leadMalus: [{ upTo: 4, loss: 0.25 }, { upTo: 7, loss: 0.35 }, { upTo: 10, loss: 0.45 }], // un T dirige à la place d'un D (équipe ou direction) : ce que la recherche avance en moins, selon le stade
+  idleDays: 61, idlePay: 0.5, // budget épuisé : demi-salaire pendant deux mois, puis l'équipe part
+  publicPerWeek: 2,       // chantiers de modernisation qu'une entreprise publique lance par semaine, au plus
   adoptNeeds: ['T', 'Q'], // pour adopter, le site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
   // Lot V4I-1 : moderniser un site = un petit chantier (les outils d'équipement de la recherche, un dixième des matériaux de base du bâtiment,
   // une petite équipe), payé par le propriétaire, puis une adaptation : la pratique va de 0 à 1 en practiceMonths mois d'activité.
@@ -383,7 +386,7 @@ const HEAVY_PIECE_T = { retorts: 1.5, clayMill: 1.5, millPress: 2.5, millIntegra
 // attend un produit ou un bâtiment nouveau, docs/ARBRES_RECHERCHE.md) ; `start` est ce qu'on sait faire en 1860. Un stade est franchi quand toutes ses améliorations
 // sont au point ; une amélioration n'est disponible que si le stade d'avant de son arbre est franchi (techWaiting, sim_research.js).
 // Un arbre sans stade (pas encore d'amélioration) n'apparaît nulle part.
-const RESEARCH_SECTORS = ['Bois', 'Palmier', 'Cultures et élevage', 'Pêche', 'Carrières, mines et fer', 'Outils'];
+const RESEARCH_SECTORS = ['Bois', 'Palmier', 'Cultures et élevage', 'Pêche', 'Construction', 'Sidérurgie', 'Outils'];
 const RESEARCH_TREES = {
   'CUL-01': { sector: 'Cultures et élevage', name: 'Cultures vivrières', start: 'Houe et semis à la main' },
   'ELE-01': { sector: 'Cultures et élevage', name: 'Troupeau', start: 'Pâturage libre, bêtes locales' },
@@ -395,12 +398,12 @@ const RESEARCH_TREES = {
   'BOI-02': { sector: 'Bois', name: 'Exploitation forestière et débardage', start: 'Abattage et débardage à bras' },
   'BOI-03': { sector: 'Bois', name: 'Sciage', start: 'Sciage de long à la fosse' },
   'BOI-04': { sector: 'Bois', name: 'Charbon de bois', start: 'Meules de terre' },
-  'CAR-01': { sector: 'Carrières, mines et fer', name: 'Calcaire', start: 'Pic et masse' },
-  'CAR-02': { sector: 'Carrières, mines et fer', name: 'Argile', start: 'Pelle et panier' },
-  'MIN-06': { sector: 'Carrières, mines et fer', name: 'Briques', start: 'Moulage à la main, cuisson en tas' },
-  'MIN-02': { sector: 'Carrières, mines et fer', name: 'Mine de fer', start: 'Exploitation artisanale' },
-  'MIN-05': { sector: 'Carrières, mines et fer', name: 'Charbon minéral', start: 'Grattage à flanc de coteau' },
-  'MIN-04': { sector: 'Carrières, mines et fer', name: 'Bas fourneau', start: 'Bas fourneau, réduction directe' },
+  'CAR-01': { sector: 'Construction', name: 'Calcaire', start: 'Pic et masse' },
+  'CAR-02': { sector: 'Construction', name: 'Argile', start: 'Pelle et panier' },
+  'MIN-06': { sector: 'Construction', name: 'Briques', start: 'Moulage à la main, cuisson en tas' },
+  'MIN-02': { sector: 'Sidérurgie', name: 'Mine de fer', start: 'Exploitation artisanale' },
+  'MIN-05': { sector: 'Sidérurgie', name: 'Charbon minéral', start: 'Grattage à flanc de coteau' },
+  'MIN-04': { sector: 'Sidérurgie', name: 'Bas fourneau', start: 'Bas fourneau, réduction directe' },
   'OUT-01': { sector: 'Outils', name: 'Outils (forge)', start: 'Forge et outils traditionnels' },
   'PAL-01': { sector: 'Palmier', name: 'Palmeraie', start: 'Palmeraies naturelles' },
   'PAL-02': { sector: 'Palmier', name: 'Huilerie', start: 'Extraction traditionnelle : foulage' },

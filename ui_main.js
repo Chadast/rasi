@@ -158,13 +158,6 @@ function setupUi() {
       render();
       return;
     }
-    if (e.target.dataset.rs) {
-      const k = e.target.dataset.rs, c = (ui.rs = ui.rs || {})[k] = rsChoice(k);
-      if (e.target.dataset.rsf === 'pace') c.pace = RESEARCH.paces[e.target.value] ? e.target.value : 'normal';
-      else c.teams = Math.min(maxTeams(), Math.max(1, Math.round(Number(e.target.value) || 1)));
-      render();
-      return;
-    }
     // Réserve stratégique : cible (semaines de consommation) et déblocage automatique d'un bien
     if (e.target.dataset.reserveTarget) { reserveGood(e.target.dataset.reserveTarget).target = clamp(Math.round(Number(e.target.value) || 0), 0, RESERVE.maxTargetWeeks); e.target.blur(); render(); return; }
     if (e.target.dataset.reserveAuto) { reserveGood(e.target.dataset.reserveAuto).auto = e.target.checked; e.target.blur(); render(); return; }

@@ -95,7 +95,7 @@ function enterpriseSheetHtml(only) {
     }
     html += '</table>';
   }
-    html += ledgerFold(e.ent);
+    html += cashBookHtml(e.ent);
     html += note(`Effectif voulu, chaque mois : la production que le marché attend du site (sa part de la demande attendue du bien, famine comprise, plus la correction du stock des producteurs sur ${fmt(STAFFING.stockDrainMonths)} mois pour viser ${fmt(STAFFING.stockTargetWeeks)} semaines de ventes), divisée par ce que produit un ouvrier, au plus le maximum du site. L’effectif comble ${fmt(STAFFING.targetGap * 100)} % de l’écart chaque mois, à la hausse comme à la baisse ; un ouvrier de plus n’est embauché que s’il rapporte plus que son salaire (sa production au prix du marché, moins intrants, charroi et outils), sauf famine, s’il y a des actifs libres. Quand le prix ne couvre plus ce que coûte une tonne de plus, le site produit au minimum (son plancher) et ses ouvriers sont au chômage technique : non payés, postes gardés. De même quand la caisse de l’entreprise ne paie pas toute la paie. En mode fixe, l’effectif voulu ne bouge pas. Le plancher de l’État n’est jamais franchi (par défaut, aucun : c’est vous qui le fixez, au plus ${fmt(STAFFING.floorMaxShare * 100)} % de l’effectif maximal du site). ${fxS('entDoctrine') === 'etat' ? 'État entrepreneur : chaque site est fixe tant que vous ne le passez pas en automatique.' : fxS('entDoctrine') === 'mixte' ? 'Doctrine mixte : l’entreprise décide de l’effectif et des niveaux de ses sites ; vous réglez le plancher.' : ''}`)
       + note(`Effectif voulu : réglez-le selon ce qui se vend ; un stock invendu coûte des salaires sans rapporter. Agrandir un site ajoute ${fmt(EXPAND.perLevel * 100)} % de postes par niveau (sans plafond : la terre libre de la case limite ; un gisement, selon sa taille), sur la même case : un chantier comme les autres, porté par le ministère du site.`);
   return html + '</div>';
@@ -163,84 +163,101 @@ function transitHtml() {
   html += '<table class="grid"><tr><th>Par</th><th>Semaines jusqu’à Irin</th><th>Stabilité</th></tr>' + TRANSIT.via.map(v => `<tr><td>${MARKETS[v].name}</td><td>${fmt(ROUTES[v].weeks + TRANSIT.colWeeks)}</td><td>${v === 'aarin' ? `plus court, mais la guerre ferme la route certains mois${aarinOpen() ? '' : ' (fermée en ce moment)'}` : 'plus long, mais stable'}</td></tr>`).join('') + '</table>';
   return html + note(`Termes : droit de ${fmt(TRANSIT.feeRange[0] * 100)} à ${fmt(TRANSIT.feeRange[1] * 100)} % de la valeur, ${fmt(TRANSIT.years[0])} à ${fmt(TRANSIT.years[1])} ans, plafond de tonnage facultatif. La route sert dans les deux sens : exportations vers Irin, importations de fer et d’outils.`);
 }
-// Lot R2b : d'où viennent les achats des commerçants, par bien : la Société nationale, ou le stock des producteurs dans un entrepôt de distribution,
-// polyvalent ou dédié au bien. Un bien dont les producteurs ont du stock mais qu'aucun tel entrepôt n'offre n'atteint pas le marché.
-function supplySourcesHtml() {
-  const goods = [...new Set(Object.values(MERCHANTS.specialties).flat())].filter(g => GOODS[g]);
-  let html = '<h3>Approvisionnement des commerçants, par bien</h3>';
-  html += '<table class="grid"><tr><th>Bien</th><th>Stock de la ' + DISTRIBUTION.name + '</th><th>Invendus des producteurs</th><th>Offerts en entrepôt</th><th>Entrepôts qui en ont</th><th>Ce qui se passe</th></tr>';
-  let blocked = false;
-  for (const g of goods) {
-    const snd = Math.max(0, state.snd.stock[g] || 0), owned = sellersOf(g).reduce((t, e) => t + Math.max(0, e.unsold[g] || 0), 0);
-    const offer = producerOffer(g), whs = state.depots.filter(d => !d.mobile && (d.stock[g] || 0) > 0.01).length, u = GOODS[g].unit;
-    let what = '';
-    if (owned > 0.01 && offer <= 0.01) { blocked = true; what = `<span class="warn">les invendus des producteurs n’atteignent pas le marché : aucun entrepôt de distribution, polyvalent ou dédié ne les offre</span>`; }
-    else if (owned > 0.01) what = 'la centrale de ville achète ce stock à la bourse, pour les commerçants';
-    else if (snd > 0.01) what = 'la centrale de ville l’achète à la Société, à la bourse';
-    else what = importableGood(g) ? 'rien en stock : la centrale de ville demande à la bourse, la Société importe' : 'rien en stock, et ce bien ne s’importe pas';
-    html += `<tr><td>${GOODS[g].name}</td><td>${fmt(snd)} ${u}</td><td>${fmt(owned)} ${u}</td><td class="${owned > 0.01 && offer <= 0.01 ? 'warn' : ''}">${fmt(offer)} ${u}</td><td>${fmt(whs)}</td><td><small>${what}</small></td></tr>`;
+// ---------- Marché intérieur (24 décembre 2026) : la vue par district ----------
+// Le tableau : une ligne par district, les plus mal servis d'abord ; au clic, la page du district (ce qui manque et pourquoi, ses prix, ses vendeurs, ses échanges).
+// Un district sans marché achète au marché le plus proche (marketOf) : sa demande est la part de ses habitants dans celle de ce marché
+const NO_DISTRICT = 0;
+const districtShort = d => d ? d.name.replace(/^District (de la |de l’|du |des |de |d’)/, (m, p) => p === 'de la ' ? 'La ' : p === 'de l’' ? 'L’' : '').replace(/^La capitale$/, 'Capitale') : 'Hors district';
+const placeOfMarket = m => marketName(m).replace(/^marché (de la |de l’|du |des |de |d’)/, '').replace(/^./, c => c.toUpperCase());
+let tradeCache = null;
+function districtTrade() {
+  if (tradeCache && tradeCache.day === state.day && tradeCache.st === state) return tradeCache.R;
+  const pops = marketPops(), D = {}, per = {}, all = state.cells.reduce((t, c) => t + (c.pop || 0), 0) || 1;
+  for (const c of state.cells) if (c.pop > 0) {
+    const d = districtOf(c), id = d ? d.id : NO_DISTRICT, x = D[id] = D[id] || { id, d, pop: 0, km: 0, by: {} }, m = marketOf(c);
+    x.pop += c.pop; if (!m) continue; x.by[m.key] = (x.by[m.key] || 0) + c.pop; x.km += c.pop * Math.hypot(c.x - m.x, c.y - m.y) * MAP.cellKm;
   }
-  html += '</table>';
-  return html + note(`Un commerçant n’achète plus aux producteurs ni à la Société : il passe ses ordres à la centrale d’achat de sa ville, qui achète à la bourse. Un entrepôt de collecte ne vend pas aux commerçants, ni le stock resté sur un site. La ${DISTRIBUTION.name} garde son circuit.`)
-    + (blocked ? `<p>${goBtn('Régler les vocations des entrepôts', 'transport', 'Entrepôts', 'Entrepôts')}</p>` : '');
+  for (const d of state.districts || []) if (!D[d.id]) D[d.id] = { id: d.id, d, pop: 0, km: 0, by: {} };
+  const goods = tradeGoods(), ms = Object.values(state.markets || {});
+  for (const g of goods) per[g] = ms.reduce((t, m) => t + marketPeriod(m, g, 'demand'), 0) * WEEKS_PER_MONTH / 4 / all; // ce que demande un habitant par mois, en moyenne dans le pays
+  const R = Object.values(D).map(x => {
+    const L = Object.entries(x.by).map(([k, n]) => ({ m: state.markets[k], part: n / Math.max(1e-9, pops[k]), w: n / Math.max(1e-9, x.pop) })).sort((a, b) => b.w - a.w);
+    const G = goods.map(g => { const S = f => L.reduce((t, l) => t + marketPeriod(l.m, g, f) * l.part, 0) * WEEKS_PER_MONTH / 4, dem = S('demand'), sold = S('sold'), price = L.length ? shopPriceAt(L[0].m, g) : null; return { g, dem, sold, miss: Math.max(0, dem - sold), price, v: Math.max(0, dem - sold) * (price || marketPrice(g)) }; });
+    const val = f => G.reduce((t, y) => t + y[f] * marketPrice(y.g), 0), own = districtMarketsOf(x.d), worst = G.filter(y => y.dem > 1e-6).sort((a, b) => b.v - a.v)[0];
+    return { ...x, km: x.pop ? x.km / x.pop : 0, L, G, own, served: val('dem') > 0 ? val('sold') / val('dem') : null, worst: worst && worst.miss > 0.02 * worst.dem ? worst : null,
+      basket: L.length ? goods.reduce((t, g) => t + per[g] * (shopPriceAt(L[0].m, g) || importParity(g) || marketPrice(g)), 0) : null };
+  }).filter(x => x.pop >= 1 || x.d).sort((a, b) => (a.served ?? 2) - (b.served ?? 2) || b.pop - a.pop);
+  tradeCache = { day: state.day, st: state, R }; return R;
 }
-// Marchés et commerçants : le tableau des capacités (boutiques et dépôts occupés, libres, files), puis chaque commerçant avec sa zone, sa caisse, son stock, sa marge, ses prix
-function merchantsHtml() {
-  let html = '<h3>Marchés</h3>';
-  const ms = Object.values(state.markets || {});
-  if (!ms.length) return html + note('Aucun marché.');
-  html += '<table class="grid"><tr><th>Marché</th><th>Boutiques (5 t) : occupées / places</th><th>Dépôts (50 t) : occupés / places</th><th>Commerçants</th><th>Files d’attente</th><th>Demande non servie (mois)</th><th>Comptoir de dépannage</th></tr>';
-  const queueText = q => q.length ? q.map(c => `${c.name} (${MERCHANTS.specialtyNames[c.specialty]})`).join(', ') : '—';
-  for (const m of ms) {
-    const us = placesUsedShops(m), ud = placesUsedDepots(m), sq = m.shopQueue || [], dq = m.depotQueue || [];
-    html += `<tr><td>${marketName(m)}</td><td class="${sq.length && us >= (m.shops || 0) ? 'warn' : ''}">${fmt(us)} / ${fmt(m.shops || 0)} <small>(${fmt(Math.max(0, (m.shops || 0) - us))} libres)</small></td>`
-      + `<td class="${dq.length && ud >= (m.depots || 0) ? 'warn' : ''}">${fmt(ud)} / ${fmt(m.depots || 0)} <small>(${fmt(Math.max(0, (m.depots || 0) - ud))} libres)</small></td><td>${fmtP(merchantsAt(m).length)}</td>`
-      + `<td><small>Boutiques : ${queueText(sq)}<br>Dépôts : ${queueText(dq)}</small></td>`
-      + `<td class="${m.unservedMonth > MERCHANTS.entryUnservedMonth ? 'warn' : ''}">${fmt(m.unservedMonth || 0)}</td><td>${merchantsAt(m).length ? '—' : '<span class="warn">personne ne vend</span>'}</td></tr>`;
-  }
-  html += '</table>' + note(`Deux zones au marché : les boutiques (5 t) pour les vivres et les biens de consommation, les dépôts (50 t) pour les matériaux (bois, calcaire, briques, argile, outils), chacune avec sa file de candidats. Places louées ${fmt(MARKET.placeRentWeek)} par semaine au district. Un candidat prend d’abord sa licence de commerçant (le droit d’avoir sa place de marché : droit d’entrée), puis se présente quand la demande non servie d’un marché dépasse ${fmt(MERCHANTS.entryUnservedMonth)} par mois (droit d’entrée ${fmt(MERCHANTS.license)}, capital ${fmt(MERCHANTS.startCapital)} en boutique, ${fmt(MERCHANTS.depotCapital)} au dépôt). Places libres : d’abord les commerçants installés, saturés, solvables et à jour dans leur zone (le plus ancien d’abord, une par semaine, ${fmt(MARKET.maxShare * 100)} % du marché au plus), puis les files. Une extension de marché (Chantiers) ajoute 10 boutiques ou 2 dépôts. Les échanges de chaque marché sont à la page « Échanges par marché ».`);
-  html += supplySourcesHtml();
-  html += '<h3>Commerçants</h3>';
-  const xs = state.merchants || [];
-  if (!xs.length) return html + note('Aucun commerçant.');
-  html += '<table class="grid"><tr><th>Commerçant</th><th>Spécialité</th><th>Places</th><th>Caisse</th><th>Stock</th><th>Épargne</th><th>Marge</th><th>Prix</th><th>Ventes / sem.</th><th>Mois de pertes</th></tr>';
-  for (const x of [...xs].sort((a, b) => merchantWealth(b) - merchantWealth(a))) {
-    const prices = Object.entries(x.price).filter(([g]) => MERCHANTS.specialties[x.specialty].includes(g)).map(([g, p]) => `${GOODS[g].name.toLowerCase()} ${fmt(p)} / ${GOODS[g].unit.replace(/s$/, '')}`).join(' · ');
-    const grace = state.day - x.since < MERCHANTS.graceMonths * 30.44;
-    html += `<tr><td>${x.name}<br><small>${marketName(state.markets[x.market])}, depuis le ${shortDate(x.since)}${grace ? ' · <span class="warn">en grâce</span>' : ''}</small></td><td>${MERCHANTS.specialtyNames[x.specialty]}<br><small>zone des ${merchantZone(x) === 'depots' ? 'dépôts' : 'boutiques'}</small></td><td>${x.shops ? `${fmt(x.shops)} boutique${x.shops > 1 ? 's' : ''}` : ''}${x.shops && x.depots ? ', ' : ''}${x.depots ? `${fmt(x.depots)} dépôt${x.depots > 1 ? 's' : ''}` : ''}${x.unpaid ? ` <span class="warn">${fmt(x.unpaid)} sem. impayées</span>` : ''}</td>`
-      + `<td class="${x.cash < 100 ? 'warn' : ''}">${fmt(x.cash)}</td><td>${fmt(merchantStockValue(x))}<br><small>${fmt(merchantStockT(x))} / ${fmt(merchantCapT(x))} t</small></td><td>${fmt(x.savings || 0)}</td><td>${fmt(x.margin * 100)} %</td><td><small>${prices || '—'}</small></td><td>${fmt(x.lastSalesWeek || 0)}</td><td class="${(x.lossMonths || 0) >= 3 ? 'warn' : ''}">${fmt(x.lossMonths || 0)} / ${fmt(MERCHANTS.lossMonths)}</td></tr>`;
-  }
-  html += '</table>' + note(`Chaque semaine, un commerçant paie sa place, ses vendeurs, se réassortit (auprès de la centrale d’achat de sa ville, au coût rendu plus 2 %, dans la limite de sa caisse ; il n’importe jamais : la Société importe), paie le transport jusqu’au marché, garde le reste en épargne, puis fixe son prix (coût et transport, plus sa marge, qui monte quand le stock part trop vite et baisse quand il en reste). Les ménages achètent chez le moins cher d’abord ; les ménages et les sociétés privées achètent leurs matériaux chez les marchands de matériaux. Aucune sortie pendant les ${fmt(MERCHANTS.graceMonths)} premiers mois ; ensuite un commerçant sort après ${fmt(MERCHANTS.lossMonths)} mois de pertes d’affilée (sa marge du mois ne paie pas ses places, ses vendeurs et ce qu’il a pris pour vivre ; un mois de bénéfice remet le compte à zéro), si son patrimoine passe sous zéro (stock compté à ${fmt(MERCHANTS.exitBuyback * 100)} %) ou s’il ne vend rien pendant ${fmt(MERCHANTS.exitNoSalesWeeks)} semaines. Les négociants sont en pause.`);
-  return html;
+const districtMarketsOf = d => d ? districtMarkets(d) : Object.values(state.markets || {}).filter(m => !districtOf(marketCell(m)));
+// Les biens que les gens et les sociétés achètent aux marchés : ceux des commerçants, plus ceux demandés ce mois-ci
+const tradeGoods = () => [...new Set([...Object.values(MERCHANTS.specialties).flat(), ...Object.values(state.markets || {}).flatMap(m => Object.keys(m.tradeWeek || {}))])].filter(g => GOODS[g]);
+// Le prix au détail d'un marché : ce que les acheteurs ont vraiment payé sur quatre semaines, sinon le prix affiché le plus bas
+function shopPriceAt(m, g) {
+  const q = marketPeriod(m, g, 'sold'); if (q > 1e-6) return marketPeriod(m, g, 'revenue') / q;
+  const P = merchantsAt(m).filter(x => x.price[g] && (x.stock[g] || 0) > 1e-6).map(x => x.price[g]); return P.length ? Math.min(...P) : null;
 }
-// Échanges par marché : pour chaque marché et chaque bien des quatre dernières semaines, la demande, les ventes, la demande non satisfaite, les recettes,
-// et le réassort des commerçants (demandé, reçu, reçu de la centrale de ville, non obtenu)
-function marketTradeHtml() {
-  const ms = Object.values(state.markets || {});
-  if (!ms.length) return '<h3>Échanges par marché</h3>' + note('Aucun marché.');
-  let html = '<h3>Échanges par marché</h3>';
-  const W = 4;
-  const goodsOf = m => [...new Set([...(m.tradeHist || []).slice(0, W - 1), m.tradeWeek || {}].flatMap(w => Object.keys(w)).concat(merchantsAt(m).flatMap(x => MERCHANTS.specialties[x.specialty])))].filter(g => GOODS[g]);
-  for (const m of ms) {
-    html += `<h4>${marketName(m)}</h4>`;
-    for (const zone of ['shops', 'depots']) {
-      const goods = goodsOf(m).filter(g => (specialtyOf(g) === 'materials') === (zone === 'depots') && (merchantsAt(m).some(x => MERCHANTS.specialties[x.specialty].includes(g) && merchantZone(x) === zone) || marketPeriod(m, g, 'demand', W) > 0));
-      const used = zone === 'depots' ? placesUsedDepots(m) : placesUsedShops(m), total = zone === 'depots' ? (m.depots || 0) : (m.shops || 0), q = (zone === 'depots' ? m.depotQueue : m.shopQueue) || [];
-      html += `<p><b>${zone === 'depots' ? 'Dépôts (matériaux)' : 'Boutiques (vivres, biens de consommation)'}</b> : ${fmt(used)} occupé${used > 1 ? 's' : ''} sur ${fmt(total)}, ${fmt(Math.max(0, total - used))} libre${total - used > 1 ? 's' : ''}, ${fmt(q.length)} candidat${q.length > 1 ? 's' : ''} en file.</p>`;
-      if (!goods.length) { html += note('Aucun échange.'); continue; }
-      html += '<table class="grid"><tr><th>Bien</th><th>Demande</th><th>Ventes</th><th>Non satisfaite</th><th>Recettes</th><th>Stock des commerçants</th><th>Couverture</th><th>Ordres à la centrale</th><th>Reçu</th><th>Non obtenu</th></tr>';
-      for (const g of goods) {
-        const dem = marketPeriod(m, g, 'demand', W), sold = marketPeriod(m, g, 'sold', W), unmet = marketPeriod(m, g, 'unmet', W), rev = marketPeriod(m, g, 'revenue', W);
-        const stock = merchantsAt(m).reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0), weekly = sold / W;
-        const cover = weekly > 1e-9 ? stock / weekly : null;
-        const u = GOODS[g].unit;
-        html += `<tr><td>${GOODS[g].name}</td><td>${fmt(dem)} ${u}</td><td>${fmt(sold)} ${u}</td><td class="${unmet > 1e-6 ? 'warn' : ''}">${fmt(unmet)} ${u}</td><td>${fmt(rev)}</td><td>${fmt(stock)} ${u}</td><td>${cover === null ? '—' : fmt(cover) + ' sem.'}</td>`
-          + `<td>${fmt(marketSupplyPeriod(m, g, 'requested', W))}</td><td>${fmt(marketSupplyPeriod(m, g, 'delivered', W))}</td><td class="${marketSupplyPeriod(m, g, 'unfilled', W) > 1e-6 ? 'warn' : ''}">${fmt(marketSupplyPeriod(m, g, 'unfilled', W))}</td></tr>`;
-      }
-      html += '</table>';
-    }
-  }
-  return html + note(`Quatre dernières semaines, en unités du bien. Demande : ce que les ménages et les sociétés privées ont voulu acheter chez les marchands (une demande bloquée faute de stock compte) ; ventes : ce que les marchands ont vendu ; recettes : en monnaie. Ordres : ce que les commerçants ont demandé à la centrale d’achat de leur ville (qui achète à la bourse), ce qu’ils ont reçu et ce qu’ils n’ont pas obtenu (Bourse › centrales de ville). Un lot de boutiques et de dépôts qui manque se règle par une extension de marché (Chantiers).`);
+const pr = v => fmt(v >= 50 ? Math.round(v) : v); // un prix : entier dès 50
+// Le prix en gros d'une bourse : la moyenne de ses contrats du mois, pondérée par les quantités
+function wholesalePrice(B, g) { let v = 0, q = 0; for (const c of B ? [...B.contracts, ...B.closed] : []) if (c.good === g && c.scope !== 'inner' && c.status !== 'failed' && c.endDay >= state.day - 31) { v += c.unitPrice * c.flowMonthly; q += c.flowMonthly; } return q > 0.01 ? v / q : null; }
+// Pourquoi un bien manque à un marché, en peu de mots
+function missingWhy(g, L) {
+  const ms = L.map(l => l.m), M = ms.flatMap(merchantsAt).filter(x => MERCHANTS.specialties[x.specialty].includes(g)), stock = M.reduce((t, x) => t + Math.max(0, x.stock[g] || 0), 0);
+  if (!M.length) return 'aucun commerçant n’en vend';
+  const asked = ms.reduce((t, m) => t + marketSupplyPeriod(m, g, 'requested'), 0), got = ms.reduce((t, m) => t + marketSupplyPeriod(m, g, 'delivered'), 0);
+  const owned = sellersOf(g).reduce((t, e) => t + Math.max(0, (e.unsold || {})[g] || 0), 0);
+  if (asked > 1e-6 && got < 0.02 * asked) return owned > 0.5 && producerOffer(g) <= 0.01 ? 'les invendus dorment dans des entrepôts qui ne vendent pas' : (state.importBlocked || {})[g] && !/^en attente/.test(state.importBlocked[g]) ? state.importBlocked[g].toLowerCase() : !servableGood(g) ? 'pas produit ici, et ne s’importe pas' : 'commandé, rien n’arrive';
+  if (M.every(x => x.cash < 100)) return 'les caisses des commerçants sont vides';
+  if (asked > 1e-6 && got < 0.9 * asked) return `la centrale n’en livre que ${fmtP(got / asked * 100)} %`;
+  return stock > 1e-6 ? 'trop cher pour les acheteurs' : 'commandes trop petites';
+}
+function districtsTradeHtml() {
+  const R = districtTrade(); if (!Object.keys(state.markets || {}).length) return '<p>Aucun marché dans le pays.</p>';
+  const cur = ui.tradeDistrict !== undefined && ui.tradeDistrict !== null && ui.tradeDistrict !== '' ? R.find(x => String(x.id) === String(ui.tradeDistrict)) : null; if (cur) return districtTradePage(cur);
+  const A = marketAccess(), seen = R.filter(x => x.pop >= 1), dem = seen.reduce((t, x) => t + x.G.reduce((s, y) => s + y.dem * marketPrice(y.g), 0), 0), sold = seen.reduce((t, x) => t + x.G.reduce((s, y) => s + y.sold * marketPrice(y.g), 0), 0);
+  const shops = Object.values(state.markets).reduce((t, m) => t + placesTotal(m), 0), used = Object.values(state.markets).reduce((t, m) => t + placesUsed(m), 0);
+  const rows = R.map(x => `<tr class="click" data-action="eco-set" data-k="tradeDistrict" data-v="${x.id}"><td><a href="#" class="lk" data-action="eco-set" data-k="tradeDistrict" data-v="${x.id}">${districtShort(x.d)}</a></td><td>${fmtP(x.pop)}</td><td class="${x.own.reduce((t, m) => t + placesTotal(m), 0) ? '' : 'warn'}">${x.own.reduce((t, m) => t + placesTotal(m), 0) ? fmtP(x.own.reduce((t, m) => t + placesTotal(m), 0)) : 'aucune'}</td>`
+    + `<td>${x.L.length ? `${placeOfMarket(x.L[0].m)}` : '—'}</td><td class="${x.km > ACCESS.farKm ? 'warn' : ''}">${x.L.length ? `${fmtP(x.km)} km` : '—'}</td><td>${x.basket ? fmt(Math.round(x.basket)) : '—'}</td><td class="${x.served !== null && x.served < 0.6 ? 'warn' : ''}"><b>${x.served === null ? '—' : `${fmtP(x.served * 100)} %`}</b></td><td>${x.worst ? `${GOODS[x.worst.g].name.toLowerCase()} <small>(${fmtP(x.worst.sold / x.worst.dem * 100)} % servi)</small>` : '—'}</td></tr>`).join('');
+  return finTile([['Demande servie dans le pays', dem > 0 ? `${fmtP(sold / dem * 100)} %` : '—', dem > 0 && sold / dem < 0.6 ? 'neg' : ''], ['Accès au marché', `${eN(A.index)} sur 100`, A.index < 50 ? 'neg' : ''], ['Places de marché', `${fmtP(used)} prises sur ${fmtP(shops)}`, used >= shops ? 'neg' : ''], ['Commerçants', fmtP((state.merchants || []).length)]])
+    + `<table class="grid even dtrade"><tr><th>District</th><th>Habitants</th><th title="Boutiques et dépôts bâtis dans le district.">Places de marché</th><th>Où ils achètent</th><th title="La distance moyenne d’un habitant à ce marché.">Distance</th><th title="Ce qu’un habitant du pays demande en un mois, aux prix de leur marché.">Panier d’un mois</th><th title="Sur quatre semaines, en valeur.">Demande servie</th><th>Ce qui manque le plus</th></tr>${rows}</table><p class="sub">Les plus mal servis d’abord. Un clic ouvre le district.</p>${((state.archive || {}).merchants || []).length ? `<details><summary>Commerçants sortis (${fmtP(state.archive.merchants.length)})</summary><table class="grid even"><tr><th>Commerçant</th><th>Il vendait</th><th>Installé le</th><th>Sorti le</th><th>Pourquoi</th></tr>${state.archive.merchants.slice(0, 12).map(x => `<tr><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${shortDate(x.archivedDay)}</td><td>${x.outcome}</td></tr>`).join('')}</table></details>` : ''}`;
+}
+function districtTradePage(x) {
+  const R = districtTrade(), B = x.d ? x.d.bourse : state.bourseHD, others = R.filter(y => y !== x && y.d && y.d.bourse), back = `<p class="trail"><a href="#" class="lk" data-action="eco-set" data-k="tradeDistrict" data-v="">Tous les districts</a> › <b>${districtShort(x.d)}</b></p>`;
+  const rows = x.G.filter(y => y.dem > 0.05 || y.sold > 0.05).sort((a, b) => b.v - a.v || b.dem - a.dem).slice(0, 12).map(y => { const here = wholesalePrice(B, y.g), low = others.map(o => ({ o, p: wholesalePrice(o.d.bourse, y.g) })).filter(o => o.p !== null).sort((a, b) => a.p - b.p)[0], imp = GOODS[y.g].localOnly || GOODS[y.g].exportOnly ? null : importParity(y.g), s = y.dem > 0 ? y.sold / y.dem : 1;
+    return `<tr><td>${GOODS[y.g].name} <small>(${GOODS[y.g].unit.replace(/s$/, '')})</small></td><td>${eQ(y.dem)}</td><td class="${s < 0.6 ? 'warn' : ''}">${fmtP(Math.min(1, s) * 100)} %</td><td>${y.price === null ? '—' : pr(y.price)}</td><td>${here === null ? '—' : pr(here)}</td><td>${low && (here === null || low.p < here * 0.98) ? `${pr(low.p)} <small>${districtShort(low.o.d)}</small>` : here !== null && others.length ? '<small>ici</small>' : '—'}</td><td>${imp ? pr(imp) : '—'}</td><td>${s < 0.98 ? missingWhy(y.g, x.L) : ''}</td></tr>`; }).join('');
+  const M = x.L.flatMap(l => merchantsAt(l.m)).sort((a, b) => (b.lastSalesWeek || 0) - (a.lastSalesWeek || 0)), tot = M.reduce((t, m) => t + (m.lastSalesWeek || 0), 0), where = x.L[0];
+  const sellers = M.slice(0, 5).map(m => `<tr><td><a href="#" class="lk" data-action="card-open" data-card="merchant:${m.id}">${m.name}</a></td><td>${MERCHANTS.specialtyNames[m.specialty]}</td><td>${fmtP((m.shops || 0) + (m.depots || 0))}</td><td>${tot > 0 ? `${fmtP((m.lastSalesWeek || 0) / tot * 100)} %` : '—'}</td></tr>`).join('');
+  const T = districtExchanges(x), ex = T.slice(0, 5).map(t => `<tr><td>${districtShort(t.d)}</td><td>${t.in > 0.5 ? `${fmt(Math.round(t.in))} <small>${affList(t.inG.slice(0, 2).map(g => GOODS[g].name.toLowerCase()))}</small>` : '—'}</td><td>${t.out > 0.5 ? `${fmt(Math.round(t.out))} <small>${affList(t.outG.slice(0, 2).map(g => GOODS[g].name.toLowerCase()))}</small>` : '—'}</td></tr>`).join('');
+  return back + finTile([['Habitants', fmtP(x.pop)], ['Demande servie', x.served === null ? '—' : `${fmtP(x.served * 100)} %`, x.served !== null && x.served < 0.6 ? 'neg' : ''], ['Panier d’un mois', x.basket ? fmt(Math.round(x.basket)) : '—'], ['Où ils achètent', where ? `${placeOfMarket(where.m)}${x.km >= 1 ? `, à ${fmtP(x.km)} km` : ''}` : 'nulle part', x.km > ACCESS.farKm ? 'neg' : ''], ['Places de marché ici', x.own.length ? `${fmtP(x.own.reduce((t, m) => t + placesUsed(m), 0))} prises sur ${fmtP(x.own.reduce((t, m) => t + placesTotal(m), 0))}` : 'aucun marché']])
+    + (rows ? `<table class="grid even dtrade"><tr><th>Bien</th><th>Demande par mois</th><th>Servie</th><th title="Ce que les acheteurs paient aux commerçants.">Prix en boutique</th><th title="Le prix des contrats de la bourse du district.">Prix en gros</th><th>Le gros le moins cher</th><th title="Au port, douane payée.">Importé</th><th>Pourquoi il en manque</th></tr>${rows}</table>` : '<p>Personne n’a rien demandé ce mois-ci.</p>')
+    + `<div class="fin2 half"><div><h3>Ses vendeurs${x.own.length ? '' : ' (au marché où ils vont)'}</h3>${sellers ? `<table class="grid even sell"><tr><th>Commerçant</th><th>Il vend</th><th>Places</th><th>Part des ventes</th></tr>${sellers}</table>${M.length > 5 ? `<p class="sub">Et ${fmtP(M.length - 5)} autres.</p>` : ''}` : '<p>Aucun commerçant.</p>'}</div>`
+    + `<div><h3>Ses échanges avec les autres districts, par mois</h3>${ex ? `<table class="grid even"><tr><th>District</th><th>Il en reçoit</th><th>Il lui envoie</th></tr>${ex}</table>` : '<p>Aucun contrat avec un autre district.</p>'}</div></div>`;
+}
+// Les contrats de la bourse entre ce district et les autres, en valeur par mois
+function districtExchanges(x) {
+  const at = id => { const f = siteById(id), c = f && (f.x !== undefined ? cellOf(f) : depotById(f.depotId) && cellOf(depotById(f.depotId))), d = c && districtOf(c); return c ? { id: d ? d.id : NO_DISTRICT, d } : null; }, T = {};
+  for (const c of activeContracts()) { const a = at(c.siteFrom), b = at(c.siteTo); if (!a || !b || a.id === b.id || (a.id !== x.id && b.id !== x.id)) continue;
+    const o = a.id === x.id ? b : a, t = T[o.id] = T[o.id] || { d: o.d, in: 0, out: 0, I: {}, O: {} }, v = c.unitPrice * c.flowMonthly; if (b.id === x.id) { t.in += v; t.I[c.good] = (t.I[c.good] || 0) + v; } else { t.out += v; t.O[c.good] = (t.O[c.good] || 0) + v; } }
+  const top = o => Object.keys(o).sort((a, b) => o[b] - o[a]); return Object.values(T).map(t => ({ ...t, inG: top(t.I), outG: top(t.O) })).sort((a, b) => b.in + b.out - a.in - a.out);
+}
+// La fiche d'un commerçant, au clic
+function merchantCardHtml(id) {
+  const x = (state.merchants || []).find(m => m.id === id); if (!x) return '';
+  const unit = g => GOODS[g].unit.replace(/s$/, ''), P = Object.entries(x.price).filter(([g]) => MERCHANTS.specialties[x.specialty].includes(g));
+  return `<div class="card wide pcard-full">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<div class="pc-head"><h4>${x.name}</h4></div><div class="pc-por">${MERCHANTS.specialtyNames[x.specialty].replace(/^./, c => c.toUpperCase())}, ${marketName(state.markets[x.market])}, depuis le ${shortDate(x.since)}</div><div class="pc-cols"><div>`
+    + cardSection('Son affaire', [['Places', [x.shops ? `${fmtP(x.shops)} boutique${x.shops > 1 ? 's' : ''}` : '', x.depots ? `${fmtP(x.depots)} dépôt${x.depots > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') || 'aucune'], ['Ventes par semaine', fmt(Math.round(x.lastSalesWeek || 0))], ['Marge', `${fmtP(x.margin * 100)} %`], ['Mois de pertes d’affilée', `<span class="${(x.lossMonths || 0) >= 3 ? 'warn' : ''}">${fmtP(x.lossMonths || 0)}</span> <small>il ferme à ${fmtP(MERCHANTS.lossMonths)}</small>`], ...(x.unpaid ? [['Places impayées', `<span class="warn">${fmtP(x.unpaid)} semaines</span>`]] : [])])
+    + cardSection('Son argent', [['Caisse', fmt(Math.round(x.cash))], ['Épargne', fmt(Math.round(x.savings || 0))], ['Stock', `${fmt(Math.round(merchantStockValue(x)))} <small>${eQ(merchantStockT(x))} t sur ${eQ(merchantCapT(x))}</small>`]])
+    + `</div><div class="pc-sec"><h5>Ses rayons</h5><table class="grid"><tr><th>Bien</th><th>En stock</th><th>Son prix</th><th>Lui coûte</th></tr>${P.map(([g, p]) => `<tr><td>${GOODS[g].name}</td><td class="${(x.stock[g] || 0) < 0.05 ? 'warn' : ''}">${(x.stock[g] || 0) < 0.05 ? 'vide' : `${eQ(x.stock[g])} ${GOODS[g].unit}`}</td><td>${fmt(p)}</td><td>${x.cost && x.cost[g] ? fmt(x.cost[g]) : '—'}</td></tr>`).join('')}</table></div></div></div>`;
+}
+// Prix du pays : une ligne par bien ; la courbe du bien choisi est à droite
+function countryPricesHtml() {
+  const L = stockGoods().filter(g => !GOODS[g].noTrade && (state.prices && state.prices[g] || bestRoute(g))), H = (state.priceHist || []).slice(-DOMESTIC_PRICE.histMonths - 1), up = g => { const r = priceYearAgo(g); return r ? marketPrice(g) / r.p[g] - 1 : null; };
+  const home = L.filter(g => state.prices && state.prices[g]), cur = L.includes(ui.priceGood) ? ui.priceGood : home[0] || L[0], rowOf = g => { const b = GOODS[g].exportOnly ? null : bestRoute(g), I = (state.priceInfo || {})[g] || {}, c = avgUnitCost(g), p = marketPrice(g), u = up(g), here = home.includes(g);
+    return `<tr class="${g === cur ? 'on' : ''}"><td><a href="#" class="lk" data-action="eco-set" data-k="priceGood" data-v="${g}">${GOODS[g].name}</a> <small>(${GOODS[g].unit.replace(/s$/, '')})</small></td><td>${b ? pr(b.cost) : '—'}</td><td><b>${here ? pr(p) : '—'}</b></td><td>${c === null || !here ? '—' : `<span class="${c > p ? 'warn' : ''}">${pr(c)}</span>`}</td><td>${here && I.cover !== undefined ? I.cover === Infinity ? 'sans demande' : I.cover > 52 ? 'plus d’un an' : `${fmtP(I.cover)} sem.` : '—'}</td><td>${u === null ? '—' : `${fmtSigned(Math.round(u * 100))} %`}</td></tr>`; };
+  const list = [...home, ...L.filter(g => !home.includes(g))], h = H.filter(r => r.p[cur]);
+  const b = !GOODS[cur].exportOnly && bestRoute(cur), port = b ? cardRows([['Prix chez le vendeur', fmt(GOODS[cur].importPrice * sellsAt(b.route, cur))], ['Fret', fmt(ROUTES[b.route].freightPerTon * GOODS[cur].tons)], ['Douane', fmt(cifAt(b.route, cur) * customsFor(b.route, cur))], ['Rendu ici', `<b>${fmt(b.cost)}</b> <small>par ${ROUTES[b.route].name}</small>`]]) : '<p>Ce bien ne s’importe pas.</p>';
+  return finTile([['Indice des prix (100 au départ)', fmtP(priceIndex() * 100)], ['Biens faits au pays', fmtP(home.length)], ['Vendus sous leur coût', fmtP(home.filter(g => avgUnitCost(g) !== null && avgUnitCost(g) > marketPrice(g)).length), home.some(g => avgUnitCost(g) !== null && avgUnitCost(g) > marketPrice(g)) ? 'neg' : '']])
+    + `<div class="fin2 wide"><div><table class="grid even"><tr><th>Bien</th><th title="Au port, fret et douane payés.">Importé</th><th title="Le prix du bien quand le pays en fait.">Fait au pays</th><th>Il nous coûte</th><th title="Le stock des producteurs, en semaines de demande.">Stock</th><th>En un an</th></tr>${list.map(rowOf).join('')}</table></div><div><h3>${GOODS[cur].name}</h3>${h.length > 1 ? seriesChart(h, [['Prix du pays', r => r.p[cur]], ['Importé', r => r.ceil[cur]], ...(h.some(r => r.c[cur]) ? [['Coût', r => r.c[cur] || 0]] : [])]) : '<p>Pas de courbe : le pays n’en produit pas.</p>'}<h3>D’où vient son prix au port</h3>${port}</div></div>`;
 }
 // Veille économique : toutes les entreprises publiques sur une page ; les leviers sur la ligne de chaque site
 // Résumé de la Veille économique : le portefeuille de l'État en un coup d'œil
@@ -300,25 +317,28 @@ function entUnitCostHtml(type) {
   html += `<tr><td>Prix du marché</td><td>${fmt(p)}</td><td></td></tr><tr><td><b>Marge par unité</b></td><td class="${p < unit ? 'warn' : ''}"><b>${fmtSigned(p - unit)}</b></td><td></td></tr></table>`;
   return html + note(`${fmt(S.length)} site${S.length > 1 ? 's' : ''}, ${cargo(g, out)} produits sur les dernières semaines relevées.`);
 }
-// Le journal de caisse, replié : le détail technique, étape par étape
-const ledgerFold = e => `<details><summary>Journal de caisse (détail par étape de la semaine)</summary>${ledgerHtml(e)}</details>`;
-function ledgerHtml(e) {
-  const L = e.ledger || { month: {}, hist: [] };
-  const cols = [{ label: 'Mois en cours', flows: L.month, detail: L.detail || {} }, ...(L.hist || []).slice(0, 3)];
-  const steps = [...new Set(cols.flatMap(c => Object.keys(c.flows)))];
-  if (!steps.length) return '<h3>Journal de caisse</h3>' + note('Rien encore : le journal se remplit semaine après semaine.');
-  let html = '<h3>Journal de caisse</h3><table class="grid"><tr><th>Où va l’argent</th>' + cols.map(c => `<th>${c.label}</th>`).join('') + '</tr>';
-  for (const s of steps.sort((a, b) => (cols[1] ? (cols[1].flows[a] || 0) : (cols[0].flows[a] || 0)) - (cols[1] ? (cols[1].flows[b] || 0) : (cols[0].flows[b] || 0))))
-    html += `<tr><td>${LEDGER_LABELS[s] || AUDIT_STEPS[s] || s}</td>` + cols.map(c => { const v = c.flows[s] || 0; return `<td class="${v < -0.5 ? 'warn' : ''}">${Math.abs(v) < 0.5 ? '—' : fmtSigned(v)}</td>`; }).join('') + '</tr>';
-  html += '<tr><td><b>Variation de la caisse</b></td>' + cols.map(c => `<td><b>${fmtSigned(Object.values(c.flows).reduce((t, v) => t + v, 0))}</b></td>`).join('') + '</tr>';
-  html += '<tr><td>Caisse en fin de mois</td><td>' + fmt(e.cash) + ' <small>(aujourd’hui)</small></td>' + cols.slice(1).map(c => `<td>${fmt(c.cash)}</td>`).join('') + '</tr>';
-  const details = [...new Set(cols.flatMap(c => Object.keys(c.detail || {})))].filter(k => !/^Importations prévues/.test(k));
-  if (details.length) {
-    html += `<tr><td colspan="${cols.length + 1}"><b>Détail des opérations</b></td></tr>`;
-    for (const k of details) html += `<tr><td>${k}</td>` + cols.map(c => { const v = (c.detail || {})[k] || 0; return `<td class="${/sans paiement/.test(k) && v < -0.5 ? 'warn' : ''}">${Math.abs(v) < 0.5 ? '—' : fmtSigned(v)}</td>`; }).join('') + '</tr>';
-  }
-  return html + '</table>' + note('Chaque ligne est l’écart de la caisse pendant une étape de la semaine : rien ne peut s’y glisser sans être compté. Une caisse qui baisse n’est pas forcément une perte : l’argent peut être devenu du stock ou une cargaison en mer.');
+// ---------- Les comptes d'une entreprise (24 décembre 2026) : ce qui entre et ce qui sort, mois par mois ; au clic, le détail, puis chaque opération ----------
+const BOOK_KINDS = { sale: 'Ventes', wages: 'Salaires', inputs: 'Intrants', wear: 'Outils et usure', transport: 'Transport', capex: 'Chantiers et équipement', import: 'Importations', buy: 'Achats aux producteurs', quay: 'Droits de quai', dues: 'Droits de quai reçus',
+  demurrage: 'Attente des navires', cabotage: 'Transport par mer', tax: 'Impôts', div: 'Dividendes', interest: 'Intérêts', loan: 'Emprunts reçus', repay: 'Emprunts remboursés', royalty: 'Redevance sur le sous-sol', recap: 'Capital apporté', advance: 'Avances du Trésor', advback: 'Avances rendues au Trésor',
+  penalties: 'Pénalités payées', penaltiesIn: 'Pénalités reçues', boss: 'Paie du patron', idle: 'Salaires sans travail' };
+const BOOK_STEPS = { between: 'Décisions du Gouverneur', treasuryAdvances: 'Avances du Trésor, reçues ou rendues', transportWeek: 'Charrettes et parcs', payDividends: 'Dividendes', advanceShips: 'Navires et déchargement', unloadPort: 'Navires et déchargement', centralesWeek: 'Agrandissements', bourseWeek: 'Bourse', firmsWeek: 'Vie de la société' };
+const bookLabel = k => k.startsWith('step:') ? BOOK_STEPS[k.slice(5)] || LEDGER_LABELS[k.slice(5)] || AUDIT_STEPS[k.slice(5)] || 'Autres mouvements' : BOOK_KINDS[k] || 'Autres mouvements';
+function cashBookHtml(e, full = true) {
+  const B = bookOf(e), now = {}; for (const x of B.L) { const t = now[x[1]] = now[x[1]] || [0, 0]; t[x[2] > 0 ? 0 : 1] += x[2]; }
+  const M = [{ label: 'Mois en cours', T: now, cash: e.cash, L: B.L }, ...B.hist], io = m => Object.values(m.T).reduce((t, [a, b]) => [t[0] + a, t[1] - b], [0, 0]), at = clamp(Number(ui.bookMonth) || 0, 0, M.length - 1), cur = M[at], n = v => v >= 0.5 ? fmt(Math.round(v)) : '—';
+  const months = `<table class="grid even book"><tr><th>Mois</th><th>Entrées</th><th>Dépenses</th><th>Reste</th><th>Caisse</th></tr>${M.map((m, i) => { const [a, b] = io(m); return `<tr class="${i === at ? 'on' : ''}"><td><a href="#" class="lk" data-action="eco-set" data-k="bookMonth" data-v="${i}">${m.label.charAt(0).toUpperCase() + m.label.slice(1)}</a></td><td>${n(a)}</td><td>${n(b)}</td><td>${hNeg(a - b)}</td><td>${fmt(Math.round(m.cash))}</td></tr>`; }).join('')}</table>`;
+  const K = {}; for (const k in cur.T) { const l = bookLabel(k), t = K[l] = K[l] || { l, a: 0, b: 0 }; t.a += cur.T[k][0]; t.b -= cur.T[k][1]; }
+  const side = (f, title) => { const L = Object.values(K).filter(x => x[f] >= 0.5).sort((x, y) => y[f] - x[f]), tot = L.reduce((t, x) => t + x[f], 0); return `<div><h4>${title} : ${fmt(Math.round(tot))}</h4>${L.length ? `<table class="grid even kinds">${L.map(x => `<tr class="${ui.bookKind === x.l ? 'on' : ''}"><td><a href="#" class="lk" data-action="eco-set" data-k="bookKind" data-v="${ui.bookKind === x.l ? '' : esc(x.l)}">${x.l}</a></td><td>${n(x[f])}</td><td>${x[f] / tot < 0.005 ? '—' : `${fmtP(x[f] / tot * 100)} %`}</td></tr>`).join('')}</table>` : '<p>Rien.</p>'}</div>`; };
+  const pick = K[ui.bookKind] ? ui.bookKind : '', L = (cur.L || []).filter(x => !pick || bookLabel(x[1]) === pick).slice().sort((a, b) => b[0] - a[0] || Math.abs(b[2]) - Math.abs(a[2]));
+  const ops = !cur.L ? `<p class="sub">Le détail d’un mois se garde ${fmtP(BOOK.detail)} mois.</p>` : L.length ? `<table class="grid even ops"><tr><th>Date</th><th>Opération</th><th>Avec</th><th>Quantité</th><th>Montant</th></tr>${L.map(x => `<tr><td>${shortDate(x[0])}</td><td>${bookLabel(x[1])}${x[3] ? ` <small>${GOODS[x[3]].name.toLowerCase()}</small>` : ''}</td><td>${x[5] ? esc(x[5]) : '—'}</td><td>${x[3] && x[4] ? `${eQ(x[4])} ${GOODS[x[3]].unit}` : '—'}</td><td>${Math.abs(x[2]) < 0.5 ? fmtSigned(Math.round(x[2] * 100) / 100) : hNeg(x[2])}</td></tr>`).join('')}</table>` : '<p>Aucune opération.</p>';
+  return `<h3>Comptes</h3><div class="fin2 acc"><div>${months}</div><div><h4 class="acc-t">${cur.label.charAt(0).toUpperCase() + cur.label.slice(1)}</h4><div class="fin2 half">${side('a', 'Entrées')}${side('b', 'Dépenses')}</div></div></div><h4>${pick || 'Toutes les opérations'}${pick ? ` <a href="#" class="lk" data-action="eco-set" data-k="bookKind" data-v="">tout voir</a>` : ''}</h4>${ops}`;
 }
+// Les comptes d'une société privée, au clic sur son nom
+function firmCardHtml(id) {
+  const x = firmById(id); if (!x) return '';
+  return `<div class="card wide pcard-full bookcard">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<div class="pc-head"><h4>${esc(x.name)}</h4></div><div class="pc-por">${FACILITIES[x.type] ? FACILITIES[x.type].name : ''} · caisse ${fmt(Math.round(x.cash))}${x.loan >= 1 ? ` · doit ${fmt(Math.round(x.loan))}` : ''} · ${ownersText(x)}</div>${cashBookHtml(x).replace('<h3>Comptes</h3>', '')}</div>`;
+}
+const firmLink = x => `<a href="#" class="lk" data-action="card-open" data-card="firm:${x.id}">${esc(x.name)}</a>`;
 // Fiche de la Société nationale de distribution : avoir (caisse, stock, mer), prévision de la demande, journal de caisse
 function sndSheetHtml() {
   const snd = state.snd, sea = state.ships.filter(s => s.owner === 'snd' && s.status !== 'done').reduce((t, s) => t + s.qty * (s.unitCost || marketPrice(s.good)), 0), stock = sndStockValue();
@@ -344,7 +364,7 @@ function sndSheetHtml() {
   html += note(`Elle n’importe plus sur ses ventes. Un bien produit dans le pays : elle n’importe que le manque de la bourse (volume demandé moins volume offert, ramené au volume demandé : le spread), quand il dépasse ${fmt(SPREAD.threshold * 100)} % (${fmt(SPREAD.foodThreshold * 100)} % pour les vivres) depuis ${fmt(SPREAD.importAfterWeeks)} semaines de suite et que la réserve de ce bien est vide ou n’existe pas ; elle commande alors le manque d’un mois et la durée du trajet. Un bien que personne ne produit (les outils) : un flux régulier, le quart de l’écart chaque semaine entre son stock visé (la demande moyenne de la bourse sur 3 mois, pour le délai de ses dernières livraisons plus un mois) et ce qu’elle a, stock et en mer ; la première fois, elle attend un mois pour voir les offres de la bourse. La demande de la bourse compte celle des commerçants.`);
   const rows = Object.entries(snd.stock).filter(([, q]) => q > 0.01).map(([g, q]) => [g, q, q * (snd.avg[g] || marketPrice(g)), weeklyUse(g)]).sort((a, b) => b[2] - a[2]);
   html += '<h3>Stocks</h3>' + (rows.length ? '<table class="grid"><tr><th>Bien</th><th>Quantité</th><th>Valeur (au coût)</th><th>Couverture</th></tr>' + rows.map(([g, q, v, u]) => `<tr><td>${GOODS[g].name}</td><td>${qtyLabel(g, q)}</td><td>${fmt(v)}</td><td>${u > 0 ? fmt(q / u) + ' sem.' : '<span class="warn">rien ne se vend</span>'}${(snd.clearance || {})[g] ? ` <span class="stamp amber">Soldé −${fmt(snd.clearance[g] * 100)} %</span>` : ''}</td></tr>`).join('') + '</table>' + note(`Un stock qui dort (plus de ${fmt(DISTRIBUTION.clearanceWeeks)} semaines de ventes) est soldé : vendu ${fmt(DISTRIBUTION.clearanceDiscount * 100)} % moins cher, pour libérer la caisse.`) : note('Aucun stock.'));
-  html += plHtml(snd, 'snd') + ledgerFold(snd);
+  html += plHtml(snd, 'snd') + cashBookHtml(snd);
   return html + '</div>';
 }
 // Autorité portuaire : le dernier mois complet de son compte de résultat (sinon le mois en cours), et un cumul sur l'historique gardé
@@ -367,7 +387,7 @@ function portAuthSheetHtml(depotId) {
     : use >= PORT_EXPAND.growFill ? `quai saturé depuis ${fmt(P.fillWeeks || 0)} semaine${(P.fillWeeks || 0) > 1 ? 's' : ''} sur ${fmt(PORT_EXPAND.growWeeks)} ; ${a.cash >= cost ? 'la caisse couvre un quai' : `il manque ${fmt(cost - a.cash)} à la caisse`}`
     : `rien à bâtir : le quai tourne sous ${fmt(PORT_EXPAND.growFill * 100)} %`;
   html += `<p>Croissance : ${grow}. Un quai en bois coûte environ ${fmt(cost)}. ${button('open-sec', 'Le port aux Transports', 'data-id="transport" data-sec="Ports et navires"')}</p>`;
-  html += plHtml(a, 'port');
+  html += plHtml(a, 'port') + cashBookHtml(a);
   return html + '</div>';
 }
 // Fiche de la Société nationale de transport
@@ -376,7 +396,7 @@ function sntSheetHtml() {
   let html = `<div class="bureau-head">${button('open-bureau', '← Veille économique', 'data-id="holdings"')}<h2>${NATIONAL_TRANSPORT.name}</h2><span class="sub">Entreprise publique · charrettes, charretiers, charroi facturé</span>${button('close', '✕', 'class="close" title="Fermer"')}</div><div class="bureau-body">`;
   html += `<p>${button('recapitalize-ent', `Recapitaliser (+${fmt(ENT_RECAP)} du Trésor)`, 'data-type="snt"')} <small>caisse ${fmt(T.cash)}</small></p>`;
   html += typeof transportHtml === 'function' ? transportHtml() : '';
-  html += plHtml(T, 'snt') + ledgerFold(T);
+  html += plHtml(T, 'snt') + cashBookHtml(T);
   return html + '</div>';
 }
 // Commerce : marchandises, réserves, importations et exportations automatiques, contrats, entrepôts
@@ -400,27 +420,18 @@ const demolishPortBtn = P => allPorts().length <= 1 ? '' : ' ' + button('demolis
 // Politique commerciale (Commerce) : une ligne par famille de produits qui s'importe, ses réglages, et pour chacun de ses biens
 // de quoi décider (consommation, production, stock)
 function tradePolicyHtml() {
-  // Une liste fixe de familles (lignes groupées par famille) : jamais paginée
-  const seen = surveyed();
-  let html = `<h3>Politique commerciale</h3><table class="grid fold"><tr><th>Famille</th><th>Régime</th><th>Plafond par mois (valeur)</th><th>${goBtn('Douane', 'finance', 'Fiscalité et douanes')}</th><th>Stock de sécurité (semaines)</th><th>Bien</th>${seen ? '<th>Couverture</th>' : ''}<th>État</th></tr>`;
-  for (const f of Object.keys(TRADE_FAMILIES)) {
-    const goods = famImports(f);
-    if (!goods.length) continue; // huile et savon : rien ne s'importe
-    const P = famPolicy(f), reg = P.regime || 'licence', span = goods.length > 1 ? ` rowspan="${goods.length}"` : '';
-    const sel = `<select data-policy-regime="${f}">${Object.entries(TRADE_POLICY.regimes).map(([k, n]) => `<option value="${k}" ${k === reg ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
-    const cap = reg === 'capped' ? `<input type="number" min="0" step="100" value="${Math.round(P.cap || 0)}" data-policy-cap="${f}" class="small"><br><small>importé ${fmt(famUsed(f))}, reste ${fmt(Math.max(0, (P.cap || 0) - famUsed(f)))}</small>`
-      : `—${famUsed(f) ? `<br><small>importé ce mois : ${fmt(famUsed(f))}</small>` : ''}`;
-    const duty = `${fmt((P.duty == null ? customsRate() : P.duty) * 100)} %`;
-    const weeks = `<input type="number" min="0" max="${TRADE_POLICY.maxSafetyWeeks}" step="1" value="${P.safetyWeeks || 0}" data-policy-weeks="${f}" class="small">`;
-    goods.forEach((g, i) => {
-      const blocked = state.importBlocked && state.importBlocked[g];
-      const safety = P.safetyWeeks ? `<br><small>sécurité : ${qtyLabel(g, P.safetyWeeks * weeklyUse(g))} au port</small>` : '';
-      html += '<tr>' + (i ? '' : `<td${span}>${TRADE_FAMILIES[f].name}</td><td${span}>${sel}</td><td${span}>${cap}</td><td${span}>${duty}</td><td${span}>${weeks}</td>`)
-        + `<td>${GOODS[g].name}</td>${seen ? `<td class="${stockCover(g) !== null && stockCover(g) < 2 ? 'warn' : ''}">${stockCoverText(g)}${safety}</td>` : ''}<td>${blocked ? `<small class="warn">${blocked}</small>` : ''}${seen ? '' : safety}</td></tr>`;
-    });
-  }
-  return html + '</table>' + note(`Les réglages valent pour toute la famille. Sous licence : l’État importe pour ses chantiers, camps et réserves ; les entreprises et les commerçants demandent une licence, décidée selon la règle des licences. Libre : leurs licences sont accordées d’office. Plafonné : toutes les importations automatiques de la famille, État compris, tiennent dans une valeur par mois (au prix mondial). Fermé : plus aucune importation automatique, chantiers de l’État compris, qui attendent la production du pays. Les contrats d’achat signés et les commandes spéciales passent toujours. La douane de chaque famille se règle aux Finances. Le stock de sécurité garde au port d’arrivée tant de semaines de consommation du pays pour chaque bien de la famille, en plus des réserves des entrepôts. Couverture : le stock du pays en semaines de consommation (Économie, Bilan par bien ; il faut le siège de l’Économie).`);
+  // Une ligne par famille, ses réglages ; les biens de la famille choisie sont à droite (24 décembre 2026 : les lignes groupées se décalaient)
+  const seen = surveyed(), F = Object.keys(TRADE_FAMILIES).filter(f => famImports(f).length), cur = F.includes(ui.polFam) ? ui.polFam : F[0];
+  const real = g => { const b = (state.importBlocked || {})[g]; return b && !/^en attente/.test(b) ? b : ''; };
+  const rows = F.map(f => { const P = famPolicy(f), reg = P.regime || 'licence', bad = famImports(f).filter(real).length;
+    return `<tr class="${f === cur ? 'on' : ''}"><td><a href="#" class="lk" data-action="eco-set" data-k="polFam" data-v="${f}">${TRADE_FAMILIES[f].name}</a></td><td><select data-policy-regime="${f}">${Object.entries(TRADE_POLICY.regimes).map(([k, n]) => `<option value="${k}" ${k === reg ? 'selected' : ''}>${n}</option>`).join('')}</select></td>`
+      + `<td>${reg === 'capped' ? `<input type="number" min="0" step="100" value="${Math.round(P.cap || 0)}" data-policy-cap="${f}" class="small wide">` : '—'}</td><td>${famUsed(f) ? fmt(Math.round(famUsed(f))) : '—'}</td><td>${fmt((P.duty == null ? customsRate() : P.duty) * 100)} %</td>`
+      + `<td><input type="number" min="0" max="${TRADE_POLICY.maxSafetyWeeks}" step="1" value="${P.safetyWeeks || 0}" data-policy-weeks="${f}" class="small" title="semaines de consommation gardées au port"></td><td>${bad ? `<span class="warn">${fmtP(bad)} bloqué${bad > 1 ? 's' : ''}</span>` : '—'}</td></tr>`; }).join('');
+  const P = famPolicy(cur), goods = famImports(cur).map(g => `<tr><td>${GOODS[g].name}</td><td>${eQ(goodNeed(g).imp)} <small>${GOODS[g].unit}</small></td>${seen ? `<td class="${stockCover(g) !== null && stockCover(g) < 2 ? 'warn' : ''}">${stockCoverText(g)}</td>` : ''}<td>${P.safetyWeeks ? qtyLabel(g, P.safetyWeeks * weeklyUse(g)) : '—'}</td></tr>${real(g) ? `<tr class="sub-row"><td colspan="${seen ? 4 : 3}"><span class="warn">${real(g).replace(/^./, c => c.toUpperCase())}</span></td></tr>` : ''}`).join('');
+  return `<div class="fin2 wide"><div><table class="grid even"><tr><th>Famille</th><th title="${esc(TRADE_REGIME_TIP)}">Régime</th><th title="Valeur importée au plus par mois, au prix mondial.">Plafond</th><th>Importé ce mois</th><th>${goBtn('Douane', 'finance', 'Fiscalité et douanes')}</th><th title="Semaines de consommation du pays gardées au port.">Stock gardé</th><th>État</th></tr>${rows}</table></div>`
+    + `<div><h3>${TRADE_FAMILIES[cur].name}</h3><table class="grid even"><tr><th>Bien</th><th>Importé par mois</th>${seen ? '<th>Le stock tient</th>' : ''}<th>Gardé au port</th></tr>${goods}</table></div></div>`;
 }
+const TRADE_REGIME_TIP = 'Sous licence : les sociétés et les commerçants demandent une licence.\nLibre : accordée d’office.\nPlafonné : une valeur au plus par mois, État compris.\nFermé : plus rien n’entre, sauf contrats signés et commandes spéciales.';
 // Ce que fait chaque vocation (vérifié dans whAccepts, takesOutput, outputDestination, merchantWarehouses et les sources des transports) :
 // la vocation décide de ce qui ENTRE dans l'entrepôt, pas de qui peut y PRENDRE
 const WAREHOUSE_VOCATION_HELP = {

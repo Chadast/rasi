@@ -97,7 +97,7 @@ const techFull = SCHOOL.tech.profs + 1;
 const techTeachers = () => schoolsOf('techSchool').reduce((t, o) => t + Math.max(0, (o.hired || 0) + (o.guest || 0) - 1), 0);
 const techMissing = () => schoolsOf('techSchool').reduce((t, o) => t + techFull - (o.hired || 0) - (o.guest || 0), 0);
 function techHire() {
-  const L = schoolsOf('techSchool'); let free = Math.floor(laborPool('D') - ((state.labor && state.labor.total.D) || 0) + L.reduce((t, o) => t + (o.counted || 0), 0) + 1e-6);
+  const L = schoolsOf('techSchool'); let free = Math.floor(postPool('D') - ((state.labor && state.labor.total.D) || 0) + L.reduce((t, o) => t + (o.counted || 0), 0) + 1e-6);
   for (const o of L) { o.hired = clamp(free, 0, techFull); free -= o.hired; o.counted = o.hired; }
   // Les nôtres d'abord ; les professeurs envoyés par un pays prennent les chaires qui restent
   let d = coopHere('D'), t = coopHere('T'); for (const o of L) { o.guest = Math.min(d, techFull - o.hired); d -= o.guest; }
@@ -281,7 +281,7 @@ Object.assign(AFFAIRS, {
     cause: a => a.d.none ? 'L’école primaire ne forme aucun ouvrier à elle seule : elle ouvre le lycée, qui fera nos qualifiés dans huit à dix ans. D’ici là, elle éloigne les enfants des mauvais coups.' : `Une école a une classe de ${SCHOOL.size} par âge, et on y vient à pied, de ${fmt(SCHOOL.primary.zeroKm)} km au plus.`,
     after: () => [['Dans dix ans', 'nos qualifiés viendront toujours d’ailleurs, au prix des autres']],
     options(a) {
-      const free = Math.floor(laborPool('T') - ((state.labor && state.labor.total.T) || 0) + 1e-6);
+      const free = Math.floor(postPool('T') - ((state.labor && state.labor.total.T) || 0) + 1e-6);
       return [affBuild('primarySchool', 1, { near: schoolSpots(), on: true, text: `${fmtP(SCHOOL.size * 6)} places, ${fmt(primaryCost())} par mois quand les six classes sont pleines. ${free >= 1 ? 'Un technicien (T) libre peut la diriger.' : 'Il y faut un directeur technicien (T), et aucun n’est libre.'}${a.d.none ? ' Elle fonde le ministère de l’Instruction publique et ouvre la loi sur l’école.' : ''}` }),
         schoolFounded() && schoolLaw('payeur') === 'familles' && !a.d.none && lawLever('ecole', { 'school.payeur': 'etat' }, 'L’école payée par l’État', 'Plus de familles enverront leurs enfants. La note passe au Trésor.', false)];
     },

@@ -17,6 +17,9 @@ const theMinistry = id => id === 'governor' ? 'le Gouverneur' : id === 'finance'
 const QS = ['N', 'Q', 'T', 'D'];
 const groupActives = g => QS.reduce((s, q) => s + (g.actives[q] || 0), 0);
 const groupPop = g => groupActives(g) + g.dependents + (g.trainees || 0); // lot R6 : les élèves de l'établissement spécialisé et ceux de l'étranger sont des habitants du groupe, ni actifs ni à charge
+// Les équipes des programmes de recherche sont réservées (24 décembre 2026, demande de l'auteur) : personne d'autre ne peut les prendre
+const researchHeld = q => (state.researchStaff || {})[q] || 0;
+const postPool = q => Math.max(0, laborPool(q) - researchHeld(q));
 const laborPool = q => Object.values(state.groups).reduce((s, g) => s + (g.actives[q] || 0), 0);
 const immigrationOpen = () => Object.values(state.channels).some(c => c.open);
 // Postes de l'administration, par ministère : personnel des ministères, des bureaux, de l'immigration, charretiers
@@ -41,7 +44,7 @@ function adminPosts() {
   if (state.defense) for (const c in state.defense.staff) for (const q in state.defense.staff[c]) if (state.defense.staff[c][q]) add('defense', q, state.defense.staff[c][q]); // lot R13a : les corps de la Défense (douane, gardes-pêche, gardes forestiers, troupes)
   return by;
 }
-const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - laborPool(q)) : 0;
+const adminVacant = q => state.labor ? Math.max(0, (state.labor.total[q] || 0) - postPool(q)) : 0;
 // Actifs libres pour le corps : après l'administration et les exploitations
 const availableLabor = q => Math.max(0, (state.workforce[q] || 0) - (state.facilityWorkers[q] || 0));
 const corpsHired = q => Math.floor(Math.min((state.corpsStaff || state.corps)[q] || 0, availableLabor(q)) + 1e-9); // embauchés (payés), en personnes entières
@@ -54,8 +57,8 @@ const corpsDemand = q => state.projects.reduce((s, p) => { const L = (p.labor ||
 const corpsPayroll = q => Math.min(corpsHired(q), corpsDemand(q));  // le besoin de budget : les appelés
 const corpsAtWork = q => Math.min(corpsSize(q), corpsDemand(q));    // sur les chantiers (payés)
 const corpsIdle = q => Math.max(0, corpsHired(q) - corpsAtWork(q)); // inscrits sans chantier : sans salaire
-// Les autres employeurs qui puisent après le corps à l'œuvre : chantiers privés, commerçants, équipes de recherche
-const corpsRivals = q => ((state.privateBuilders || {})[q] || 0) + merchantJobs(q) + ((state.researchStaff || {})[q] || 0) + districtJobs(q);
+// Les autres employeurs qui puisent après le corps à l'œuvre : chantiers privés, commerçants (les équipes de recherche sont déjà ôtées des actifs, updateLabor)
+const corpsRivals = q => ((state.privateBuilders || {})[q] || 0) + merchantJobs(q) + districtJobs(q);
 // Corps des ouvriers : le personnel de chantier embauché (state.corpsStaff) suit l'effectif maximal voulu (state.corps),
 // par rappel des renvoyés encore disponibles, puis par recrutement, avec un délai. Le personnel administratif est à part (OPEX).
 function corpsWeek() {
@@ -157,7 +160,7 @@ function staffMode(f) {
 // Plancher de l'État : au plus STAFFING.floorMaxShare (50 %) de l'effectif maximal du site, en personnes entières
 const staffFloorMax = f => Math.floor(Object.keys(staffUnit(f)).reduce((t, q) => t + maxOf(f, q), 0) * STAFFING.floorMaxShare + 1e-9);
 const staffMin = f => f.firm ? 0 : Math.min(f.staffMin || 0, staffFloorMax(f));
-const freeActives = q => Math.max(0, freeForResearch(q) - ((state.researchStaff || {})[q] || 0));
+const freeActives = q => freeForResearch(q); // les équipes de recherche sont déjà ôtées (updateLabor)
 const siteOwnerName = f => f.firm ? (firmById(f.firm) || {}).name || 'Société privée' : ENTERPRISES[entKeyOf(f)].name;
 const coverText = c => c === null || c === undefined ? '—' : c === Infinity || c > 99 ? 'plus de 99 sem.' : `${fmt(c)} sem.`;
 // Parties antérieures (à chaque chargement, sans effet la seconde fois) : le plancher par défaut (l'effectif de départ du site,

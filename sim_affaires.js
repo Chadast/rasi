@@ -319,12 +319,12 @@ const AFFAIRS = {
   },
   tech: {
     subject: 'output', ministry: 'research', sort: () => 'pros',
-    check() { return hqBuilt('research') ? REC_GEN.research().filter(r => hqBuilt(techMinistry(r.key.split(':')[1]))).map(r => { const k = r.key.split(':')[1]; return { key: r.key, prio: 45, v: 0, d: { t: TECHS[k].name, s: FACILITIES[TECHS[k].type].name.toLowerCase(), e: techEffectText(TECHS[k].effect) } }; }) : []; },
+    check() { return hqBuilt('research') && teamsPossible() ? REC_GEN.research().filter(r => hqBuilt(techMinistry(r.key.split(':')[1]))).map(r => { const k = r.key.split(':')[1]; return { key: r.key, prio: 45, v: 0, d: { t: TECHS[k].name, s: FACILITIES[TECHS[k].type].name.toLowerCase(), e: techEffectText(TECHS[k].effect) } }; }) : []; },
     title: a => `Une amélioration à portée : ${a.d.t}`,
     open: ['mes chercheurs ont une piste : « {t} ». Effet attendu : {e}.', '« {t} » est à notre portée. {e} : voilà ce que nous pourrions en tirer.', 'on peut faire mieux avec les mêmes bras. « {t} » donnerait : {e}.'],
     cause: a => `Cela servirait tout de suite à des sites qui tournent déjà (${a.d.s}).`,
     after: () => [['Sans programme', 'la pratique y mènera peut-être, en bien plus d’années']],
-    options(a) { const k = a.key.split(':')[1]; return [1, 2].filter(n => n <= maxTeams()).map(n => { const P = programPlan(k, n, 'normal'); return { id: 'prog:' + n, x: 'prog', label: n > 1 ? 'Deux équipes' : 'Une équipe', when: `Résultat ${etaWeeksText(P.weeks)}`, cost: 0, month: P.cost / Math.max(1, P.weeks) * WEEKS_PER_MONTH, on: n === 1, text: `Coût estimé en tout : ${fmt(Math.round(P.cost))}.`, run: () => startProgram(k, n, 'normal') }; }); },
+    options(a) { const k = a.key.split(':')[1]; return [1, 2].filter(n => n <= Math.min(maxTeams(), teamsPossible())).map(n => { const P = programPlan(k, n, 'normal'); return { id: 'prog:' + n, x: 'prog', label: n > 1 ? 'Deux équipes' : 'Une équipe', when: `Résultat ${etaWeeksText(P.weeks)}`, cost: 0, month: P.cost / Math.max(1, P.weeks) * WEEKS_PER_MONTH, on: n === 1, text: `Coût estimé en tout : ${fmt(Math.round(P.cost))}.`, run: () => startProgram(k, n, 'normal') }; }); },
   },
   ground: {
     subject: 'land', ministry: 'mines', sort: () => 'pros',

@@ -53,28 +53,3 @@ function cellDepositHtml(c) {
     + (!c.reconned ? M ? `<p class="sub">Une mission y travaille.</p>` : button('region-map', `Cartographier ${theRegion(R)} (${fmt(Math.round(regionPlan(R).map))} au moins)`, `data-r="${R}" class="wide" ${teamWhy() ? `disabled title="${esc(teamWhy())}"` : ''}`) : '')
     + `<p class="sub">${prospectGo('', 'Toute la prospection')}</p>`;
 }
-// Commerce : prix intérieurs des biens produits à Rasi, sous la parité import ; couverture en semaines de demande
-const coverLabel = I => I.cover === undefined ? '—' : I.cover === Infinity ? 'sans demande' : `${fmt(I.cover)} sem.`;
-function domesticPricesHtml() {
-  const goods = Object.keys(state.prices || {});
-  if (!goods.length) return '<h3>Prix intérieurs</h3>' + note('Aucun bien produit dans le pays : tout se vend à la parité import.');
-  let html = '<h3>Prix intérieurs</h3><table class="grid"><tr><th>Bien</th><th>Prix intérieur</th><th>Parité export</th><th>Plafond (parité import)</th><th>Coût de revient moyen</th><th>Marge unitaire</th><th>Couverture</th><th>Sur un an</th></tr>';
-  for (const g of goods) {
-    const I = (state.priceInfo || {})[g] || priceBand(g), p = marketPrice(g), c = avgUnitCost(g), r = priceYearAgo(g);
-    const D = DOMESTIC_PRICE, cv = I.cover, hi = GOODS[g].perishable ? Math.min(D.coverHigh, PERISHABLE.shelfWeeks) : D.coverHigh, lo = GOODS[g].perishable ? Math.min(D.coverLow, PERISHABLE.shelfWeeks) : D.coverLow;
-    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit === 't' ? 'la t' : GOODS[g].unit === 'sacs' ? 'le sac' : 'l’unité'})</small></td><td><b>${fmt(p)}</b></td>`
-      + `<td>${I.export > 0 ? fmt(I.export) + (p < I.export ? ' <small>(export d’abord)</small>' : '') : '<small>sans débouché</small>'}</td><td>${fmt(I.ceil)}</td>`
-      + `<td>${c === null ? '—' : fmt(c)}</td><td class="${c !== null && p < c ? 'warn' : ''}">${c === null ? '—' : fmtSigned(p - c)}</td>`
-      + `<td class="${cv > hi ? 'warn' : ''}">${coverLabel(I)} <small>${cv > hi ? '(baisse)' : cv < lo ? '(hausse)' : '(stable)'}</small></td>`
-      + `<td>${r ? fmtSigned((p / r.p[g] - 1) * 100) + ' %' : '—'}</td></tr>`;
-  }
-  html += '</table>';
-  const H = (state.priceHist || []).slice(-DOMESTIC_PRICE.histMonths - 1);
-  html += '<div class="charts">';
-  for (const g of goods) {
-    const h = H.filter(x => x.p[g]);
-    html += `<div class="chart-card"><p class="chart-title"><b>${GOODS[g].name} : prix intérieur sur 2 ans</b></p>${seriesChart(h, [['Prix intérieur', r => r.p[g]], ['Plafond', r => r.ceil[g]], ['Coût de revient', r => r.c[g] || 0]])}</div>`;
-  }
-  html += '</div>';
-  return html + note(`Chaque semaine, les invendus des producteurs sont comptés en semaines de demande intérieure (commerçants, chantiers, camps, entreprises, logement ; moyenne des ${fmt(DOMESTIC_PRICE.demandWeeks)} dernières semaines). Entre ${fmt(DOMESTIC_PRICE.coverLow)} et ${fmt(DOMESTIC_PRICE.coverHigh)} semaines, le prix ne bouge pas ; au-delà, il baisse, en deçà, il monte, d’au plus ${fmt(DOMESTIC_PRICE.maxStep * 100)} % par semaine selon l’écart. Un bien périssable (lait, noix de palme) se juge sur une semaine de couverture et son prix bouge jusqu’à ${fmt(PERISHABLE.priceMaxStep * 100)} % par semaine. Le plafond est la parité import ; il n’y a pas de plancher : ce qui arrête la baisse, ce sont les producteurs, qui réduisent leurs effectifs, font faillite, ou vendent d’abord à l’étranger quand un acheteur paie plus que le marché intérieur. Les biens que Rasi ne produit pas gardent la parité import ; les importations de la ${DISTRIBUTION.name} restent vendues à la parité import.`);
-}

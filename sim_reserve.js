@@ -95,7 +95,7 @@ function reserveManualRelease(g, qty) {
 }
 
 // Chaque semaine, après les ménages : sous −seuil de spread (le surplus sans preneur), la réserve l'achète aux producteurs, juste de quoi ramener le spread au seuil,
-// jusqu'à la cible du joueur, à leur coût moyen (lot V4E-2)
+// jusqu'à la cible du joueur (lot V4E-2)
 function reserveBuyWeek() {
   const R = reserveState();
   if (!R.agency) return;
@@ -106,28 +106,29 @@ function reserveBuyWeek() {
     if (!(r.target > 0)) { r.status = r.qty > 0 ? 'cible à 0 : n’achète plus' : ''; r.notFound = 0; continue; }
     if (!reserveStoreOf(g)) { r.status = 'sans entrepôt de réserve'; r.notFound = 0; continue; }
     const u = reserveWeeklyUse(g), targetQ = Math.min(r.target * u, reserveCapacityQ(g)), gap = targetQ - r.qty;
-    if (!(u > 0)) { r.status = 'aucune consommation relevée : rien à viser'; continue; }
+    if (!(u > 0)) { r.status = 'le pays n’en consomme pas'; continue; }
     if (gap <= 1e-6) { r.status = 'pleine'; r.notFound = 0; continue; }
     if (state.day <= r.relUntil) { r.status = `débloquée (${r.relWhy})`; continue; }
     // La réserve ne crée pas la pénurie qu'elle combat : pas d'achat quand le bien manque déjà
     if (reserveFree(g) < RESERVE.shortWeeks * u) { r.notFound++; r.status = `attend : le bien manque déjà dans le pays (${fmt(r.notFound)} sem.)`; continue; }
     const e = (state.spread || {})[g], thr = spreadThreshold(g);
-    if (!e || e.spread === null) { r.status = 'pas de spread : la bourse n’a ni offre ni demande de ce bien'; continue; }
-    if (e.spread > -thr) { r.status = `attend : spread de ${fmtSigned(e.spread * 100) || '0'} %, elle n’achète qu’en dessous de −${fmt(thr * 100)} %`; continue; }
+    if (!e || e.spread === null) { r.status = 'attend : la bourse n’en échange pas'; continue; }
+    if (e.spread > -thr) { r.status = 'attend un surplus'; continue; }
     const want = Math.min((-e.spread - thr) * e.demandMonth / WEEKS_PER_MONTH, gap, reserveRoomQ(g));
     const capLeft = annualCapLeft('reserve'), money = Math.min(capLeft, spendableCapital());
     if (capLeft <= 0) { r.status = ministryPaused('commerce') ? 'Commerce en pause pour un mois' : `budget de l’année dépensé (reprise au 1er janvier ${y.y + 1})`; continue; }
     if (money <= 1e-6) { r.status = 'trésorerie insuffisante (dépense en capital)'; continue; }
-    // Lot V4-B5 : un ordre d'achat à la bourse (reserveSpecs), au coût moyen des producteurs ; ce qui arrive est repris à la collecte de la semaine suivante
+    // Lot V4-B5 : un ordre d'achat à la bourse (reserveSpecs), au prix de la bourse ; ce qui arrive est repris à la collecte de la semaine suivante
     const price = reserveBidPrice(g), q = Math.min(want, money / Math.max(1e-9, price));
-    if (q > 1e-6) { r.bid = { q, price }; r.status = r.qty > 0 ? 'se remplit : ordre d’achat à la bourse' : 'ordre d’achat à la bourse'; }
+    if (q > 1e-6) { r.bid = { q, price }; r.status = 'achète à la bourse'; }
     else r.status = 'trésorerie insuffisante (dépense en capital)';
   }
 }
-// Le prix du bien payé par la réserve : le coût moyen des producteurs du bien (sinon le prix du marché)
+// Le prix payé par la réserve : celui de la bourse, rendu (24 décembre 2026 : elle offrait le coût moyen des producteurs, sous tous les prix demandés, et n'achetait jamais),
+// et jamais moins que ce coût ; sans contrat à la bourse, le prix du marché
 function reserveBidPrice(g) {
   const costs = sellersOf(g).map(sellerUnitCost).filter(x => x > 0);
-  return costs.length ? costs.reduce((t, x) => t + x, 0) / costs.length : marketPrice(g);
+  return Math.max(costs.length ? costs.reduce((t, x) => t + x, 0) / costs.length : 0, (bourseAvgPrice(g) || marketPrice(g)) * RESERVE.bidOver);
 }
 // Ce que la réserve a acheté à la bourse est arrivé dans le dépôt de son entrepôt : elle le reprend dans son stock à part (au prix payé)
 function reserveCollect() {

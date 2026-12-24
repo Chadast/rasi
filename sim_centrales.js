@@ -135,7 +135,7 @@ function chantiersRelease() {
       const q = Math.min(Math.max(0, z.paid[g] || 0), d ? Math.max(0, d.stock[g] || 0) : 0);
       if (!(q > 1e-6) || !p || p.ownerPay === 'snd') continue; // la Société, propriétaire du chantier, garde son reliquat sans se payer elle-même
       const unit = Math.min(marketPrice(g), z.paid[g] > 1e-9 ? (z.paidCost[g] || 0) / z.paid[g] : marketPrice(g)), amount = q * unit;
-      state.snd.cash -= amount; sndReceive(g, q, unit); sndDetail(`Reliquat de chantier racheté : ${GOODS[g].name.toLowerCase()}`, -amount);
+      state.snd.cash -= amount; sndReceive(g, q, unit); txn(state.snd, 'buy', -amount, g, q, 'reliquat de chantier');
       refundProject(p, amount);
     }
     z.paid = {}; z.paidCost = {}; z.out = {}; z.specs = [];
@@ -489,6 +489,13 @@ function capWeek() {
     state.transports.push({ id: state.nextId++, good: g, qty: q, total: q, from: cd.id, to: d.id, project: null, facility: null, payer: z.acct, blocked: null });
     z.paid[g] -= q; z.out[g] = (z.out[g] || 0) + q; z.paidCost[g] = cost; void have;
   }
+}
+// Ce que la centrale d'achat public a livré à un bâtiment public et qui l'attend dans son dépôt (essais de la recherche, camps, dispensaires) : ce n'est pas à la Société
+// nationale, qui le revendait à la bourse (24 décembre 2026)
+function publicHere(d, g) {
+  const z = capSite(); if (!z || d.id === z.depotId || !(z.out[g] > 0)) return 0;
+  const want = (state.capTargets || []).reduce((t, x) => t + (x.depotId === d.id && x.good === g ? x.qty : 0), 0);
+  return Math.min(z.out[g], want);
 }
 const centralPaidAtAll = (d, g) => centralSites().reduce((t, z) => t + (z.depotId === d.id ? Math.max(0, z.paid[g] || 0) : 0), 0);
 const centralCash = () => state.centrales ? Object.values(state.centrales.accts).reduce((t, e) => t + e.cash, 0) : 0;

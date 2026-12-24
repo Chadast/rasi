@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 24/12/2026 · Recherche et Commerce refaits : les programmes gardent leurs équipes et veulent un directeur, une page dit quoi trouver pour fabriquer ce qu’on importe ; le marché se lit district par district ; chaque entreprise a son livre de comptes, opération par opération ; les essais de la recherche et la réserve stratégique, qui n’arrivaient à rien, marchent enfin.
 - 24/12/2026 · Sociétés privées, suite : l’État peut y prendre des parts, aider une société dont la chute menace le pays, ou lui laisser un sursis par la loi ; un groupe peut découper et vendre une partie de ses maisons, négocier sur trois mois, et une société sans majorité élit son directeur.
 - 24/12/2026 · Chaque société privée a un patron, avec son argent, son ambition et sa façon de gérer : ils bâtissent des groupes, se rachètent, font faillite, héritent et passent au tribunal ; l’Épargne populaire prend des parts, des étrangers et un fonds aussi, et une loi sur les sociétés fixe les règles.
 - 24/12/2026 · Une loi permet d’ouvrir les chantiers de l’État à des entreprises de travaux : elles répondent à des appels d’offres, viennent avec leur technicien et leurs ouvriers, et l’État paie en trois fois ; un chantier arrêté monte son prix pour trouver ses matériaux.

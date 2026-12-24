@@ -188,7 +188,7 @@ function lawLever(law, changes, label, text, on = true) {
 }
 const courtTowns = () => state.cells.filter(c => urbanCell(c) || districtSeat(c)).sort((a, b) => (b.pop || 0) * (1 - (b.court || 0)) - (a.pop || 0) * (1 - (a.court || 0)) || (b.pop || 0) - (a.pop || 0));
 // Les diplômés libres, et comment en faire venir : sans eux, un tribunal ralentit toute l'administration
-const freeGrads = () => Math.max(0, Math.floor(laborPool('D') - ((state.labor && state.labor.total.D) || 0) + 1e-6));
+const freeGrads = () => Math.max(0, Math.floor(postPool('D') - ((state.labor && state.labor.total.D) || 0) + 1e-6));
 const gradsText = n => { const f = freeGrads(); return f >= n ? `Il y faudra ${fmtP(n)} diplômé${n > 1 ? 's' : ''} (D) ; le pays en a ${fmtP(f)} sans poste.` : `Attention : il y faudra ${fmtP(n)} diplômé${n > 1 ? 's' : ''} (D), et le pays en a ${f ? `seulement ${fmtP(f)}` : 'zéro'} sans poste. Sans eux, toute l’administration ralentit.`; };
 function gradsLever(on) {
   const o = ['irin', 'bahari'].find(k => !countryOpen(k)); if (!o || immigPolicy() === 'ouverte') return null;

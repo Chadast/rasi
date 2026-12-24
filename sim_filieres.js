@@ -55,7 +55,7 @@ const crewTeams = m => Math.min(crewPages(m), Math.floor(Math.min((crewOf(m).Q |
 // La part de ses pages qu'un ministère tient ; un portefeuille sans fondation vit sur le personnel de son hôte
 const crewShare = m => { const h = founded(m) ? m : ministryHost(m); return h && MINISTRIES[h] ? crewTeams(h) / Math.max(1, crewPages(h)) : 1; };
 const crewCost = need => Object.entries(need).reduce((t, [q, n]) => t + n * WAGES[q], 0) * civilPay();
-const crewFree = q => Math.max(0, laborPool(q) - (state.labor ? state.labor.total[q] || 0 : 0) - (state.facilityWorkers[q] || 0) - corpsHired(q) - corpsRivals(q));
+const crewFree = q => Math.max(0, postPool(q) - (state.labor ? state.labor.total[q] || 0 : 0) - (state.facilityWorkers[q] || 0) - corpsHired(q) - corpsRivals(q));
 // Ce qui manque ensuite : un chef qu'on peut trouver, sinon l'équipe d'une page de plus
 function crewNext(m) {
   if (!founded(m) || !MINISTRY_OPEX[m]) return null;

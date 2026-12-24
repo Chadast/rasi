@@ -36,7 +36,6 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
     if (part === '@capex') { out.push(`<div class="sec-wide"><h3>Chantiers portés (CAPEX)</h3>${capexHtml(id)}</div>`); continue; }
     if (part === '@reforms') { if (BUREAU_REFORMS[id]) out.push(`<div class="sec-wide">${BUREAU_REFORMS[id]()}</div>`); continue; }
     if (part.startsWith('@fn:')) { const [fn, ...arg] = part.slice(4).split(':'), h = SEC_FN[fn](id, arg.join(':')); if (h) out.push(`<div${WIDE_FN.has(fn) ? ' class="sec-wide"' : ''}>${h}</div>`); continue; }
-    if (part === '@watch') { out.push(`<div class="sec-wide">${watchHtml(id)}</div>`); continue; }
     const [src, title] = part.includes(':') ? part.split(/:(.+)/) : [id, part];
     const sec = viewOf(src).sections.get(title);
     if (sec) out.push(`<div class="${/table class="grid"|class="portgrid"/.test(sec) ? 'sec-wide' : ''}">${sec}</div>`);

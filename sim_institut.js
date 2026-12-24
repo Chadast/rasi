@@ -11,7 +11,7 @@ const instituteHas = q => { const o = institute(); return o ? (o.hired || {})[q]
 function instituteHire() {
   const o = institute(); if (!o) return;
   const need = instituteNeed(), H = o.hired = o.hired || {};
-  for (const q in need) { const over = Math.max(0, ((state.labor && state.labor.total[q]) || 0) - laborPool(q)); H[q] = clamp(over > 0 ? (H[q] || 0) - Math.ceil(over) : (H[q] || 0) + Math.floor(freeActives(q) + 1e-6), 0, need[q]); }
+  for (const q in need) { const over = Math.max(0, ((state.labor && state.labor.total[q]) || 0) - postPool(q)); H[q] = clamp(over > 0 ? (H[q] || 0) - Math.ceil(over) : (H[q] || 0) + Math.floor(freeActives(q) + 1e-6), 0, need[q]); }
 }
 // Mois entre deux relevés : 1 au complet, 3 s'il manque du monde ou de l'argent, 0 sans personne
 function surveyEvery() {
@@ -156,7 +156,7 @@ function dutyForCost(g, cost) {
 const LOSS_CAUSES = { wages: 'les salaires', inputs: 'les intrants', transport: 'le transport jusqu’au marché', wear: 'l’usure des outils', idle: 'des ouvriers payés sans travail', amort: 'l’amortissement des bâtiments' };
 // Baisser le coût : ce que l'affaire propose dépend de ce qui pèse le plus
 function lossCuts(g) {
-  const out = [], techs = hqBuilt('research') ? REC_GEN.research().map(r => r.key.split(':')[1]).filter(k => FACILITIES[TECHS[k].type] && FACILITIES[TECHS[k].type].output === g && hqBuilt(techMinistry(k))) : [];
+  const out = [], techs = hqBuilt('research') && teamsPossible() ? REC_GEN.research().map(r => r.key.split(':')[1]).filter(k => FACILITIES[TECHS[k].type] && FACILITIES[TECHS[k].type].output === g && hqBuilt(techMinistry(k))) : [];
   for (const k of techs.slice(0, 1)) { const P = programPlan(k, 1, 'normal'); out.push({ id: 'prog:' + k, x: 'way', label: `Chercher : ${TECHS[k].name}`, when: `Résultat ${etaWeeksText(P.weeks)}`, month: P.cost / Math.max(1, P.weeks) * WEEKS_PER_MONTH, text: `${techEffectText(TECHS[k].effect)}. Coût estimé en tout : ${fmt(Math.round(P.cost))}.`, run: () => startProgram(k, 1, 'normal') }); }
   return out;
 }

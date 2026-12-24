@@ -7,7 +7,7 @@ function updateLabor() {
   for (const id in posts) for (const q in posts[id]) total[q] = (total[q] || 0) + posts[id][q];
   state.workforce = {};
   for (const q of QS) {
-    const pool = laborPool(q);
+    const pool = Math.max(0, laborPool(q) - researchHeld(q)); // les équipes d'un programme de recherche sont à lui jusqu'au bout
     fill[q] = total[q] ? Math.min(1, pool / total[q]) : 1;
     state.workforce[q] = Math.max(0, pool - (total[q] || 0));
   }
@@ -556,7 +556,7 @@ function sndCapitalRecWeek() {
   const snd = state.snd;
   const text = `La ${DISTRIBUTION.name} n’a pas pu commander, faute de caisse : ${N.items.map(x => `${cargo(x.g, x.qty)} (${fmt(x.value)})`).join(', ')}, soit ${fmt(N.value)}. Sa caisse est de ${fmt(snd.cash)}${snd.advance > 0 ? ` et elle doit ${fmt(snd.advance)} d’avance au Trésor` : ''} ; ses charges courantes font environ ${fmt(N.month)} par mois. Recapitaliser la Société de ${fmt(N.amount)} (la valeur des commandes bloquées plus un mois de charges) lui rendrait ses importations.`;
   const fresh = { day: state.day, desk, ministry: 'commerce', author: c.author.name, competence: c.author.competence, key: 'sndcapital', prio: 99, title: 'La Société de distribution manque de capital',
-    text, go: goTo('commerce', 'Stocks de l’État', 'Société nationale'), act: { action: 'recapitalize', amount: N.amount }, status: 'new' };
+    text, go: { action: 'open-enterprise', type: 'snd' }, act: { action: 'recapitalize', amount: N.amount }, status: 'new' };
   const waiting = state.recs.find(r => r.key === 'sndcapital');
   if (waiting) { state.nextId++; Object.assign(waiting, fresh); return; }
   state.recs.unshift({ id: state.nextId++, ...fresh });

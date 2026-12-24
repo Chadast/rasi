@@ -9,7 +9,7 @@ const SECRETARIATS = MINISTRIES;
 // La page de l'indice des prix (Économie › Ménages), où le jeu renvoie
 const PRICE_INDEX_PAGE = 'Indice des prix';
 // Direction retirée par le lot R11 → direction qui l'a reprise (une partie chargée rouverte sur l'ancienne page)
-const SEC_RENAMED = { 'mines|Carrières': 'Mines et carrières', 'mines|Fer': 'Mines et carrières', 'mines|Charbon': 'Mines et carrières', 'holdings|Politique du capital': 'Capital', 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Société nationale': 'Stocks de l’État', 'commerce|Réserve stratégique': 'Stocks de l’État' };
+const SEC_RENAMED = { 'mines|Carrières': 'Mines et carrières', 'mines|Fer': 'Mines et carrières', 'mines|Charbon': 'Mines et carrières', 'holdings|Politique du capital': 'Capital', 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Stocks de l’État': 'Réserve stratégique' };
 // Le secrétariat qui traite chaque type de dossier
 const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Police', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
@@ -34,7 +34,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['branchHead', 'askList', 'branchSummary', 'branchPage', 'forestPage', 'farmPage', 'ranchPage', 'fishPage', 'ateliers', 'prospectPage', 'btpPage', 'pvtFirms', 'pvtLoans', 'pvtWhere', 'pvtLife', 'food', 'holdSummary', 'restr', 'groupPage', 'shares', 'exState', 'exMarket', 'exInter', 'exMoney', 'ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['reserve', 'districtsTrade', 'specialOrder', 'countryPrices', 'researchNext', 'researchSector', 'researchBoard', 'branchHead', 'askList', 'branchSummary', 'branchPage', 'forestPage', 'farmPage', 'ranchPage', 'fishPage', 'ateliers', 'prospectPage', 'btpPage', 'pvtFirms', 'pvtLoans', 'pvtWhere', 'pvtLife', 'food', 'holdSummary', 'restr', 'groupPage', 'shares', 'exState', 'exMarket', 'exInter', 'exMoney', 'ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
   finRecs: () => recsLineHtml('finance'),
   finSummary: () => finSummaryHtml(),
@@ -71,13 +71,12 @@ const SEC_FN = {
   countries: () => countriesHtml(),
   marketFiles: () => marketFilesHtml(),
   transit: () => transitHtml(),
-  merchants: () => merchantsHtml(),
-  marketTrade: () => marketTradeHtml(),
-  domesticPrices: () => domesticPricesHtml(),
+  districtsTrade: () => districtsTradeHtml(),
+  specialOrder: () => specialOrderHtml(),
+  countryPrices: () => countryPricesHtml(),
   defenseForces: () => defenseForcesHtml(),
   defenseDocs: () => defenseDocsHtml(),
   defenseCorps: (id, corps) => defenseCorpsHtml(corps),
-  merchantsArchive: () => { const L = (state.archive || {}).merchants || []; return '<h3>Commerçants sortis</h3>' + (L.length ? '<table class="grid"><tr><th>Date</th><th>Commerçant</th><th>Spécialité</th><th>Installé le</th><th>Issue</th></tr>' + L.map(x => `<tr><td>${shortDate(x.archivedDay)}</td><td>${x.name}</td><td>${MERCHANTS.specialtyNames[x.specialty]}</td><td>${shortDate(x.since)}</td><td>${x.outcome}</td></tr>`).join('') + '</table>' : note('Aucun.')); },
   holdings: () => holdingsHtml(),
   exState: () => exchangeStateHtml(), // la Bourse, une institution (ui_bourse.js)
   exMarket: (id, k) => exchangeMarketHtml(k),
@@ -191,12 +190,10 @@ const SEC_FN = {
   institute: () => instituteHtml(),
   ecoSummary: () => ecoSummaryHtml(),
   finTaxes: () => finTaxesHtml(),
-  access: () => accessHtml(),
   series: () => seriesPageHtml(),
   // Finances › Résumé : le défaut du Trésor n'y figure que quand il arrive (lot R11)
   treasuryDefault: () => treasuryDefaultCauses().length || heldProjects().length ? treasuryDefaultHtml() : '',
   // L'indice des prix vit à l'Économie (Ménages) : ailleurs, une ligne et un lien
-  priceIndexLine: () => `<h3>Indice des prix</h3><p>Indice du panier : <b>${fmt(priceIndex() * 100)}</b> <small>(100 au départ)</small> ${goBtn('Détail à l’Économie', 'economy', 'Ménages', PRICE_INDEX_PAGE)}</p>`,
   offices: () => '<h3>Bureaux et couverture</h3><table class="grid"><tr><th>Bureau</th><th>Case</th><th>Ministère</th><th>Coût / mois</th></tr>'
     + state.offices.filter(o => !o.district).map(o => `<tr><td>${OFFICE_TYPES[o.type].name}</td><td>${cellName(o)}</td><td>${bureauName(OFFICE_TYPES[o.type].ministry)}</td><td>${fmt(officeOpex(o))}</td></tr>`).join('') + '</table>'
     + `<p>Couverture du territoire : ${fmt(coverageShare() * 100)} % ; population administrée : ${fmt(adminShare() * 100)} %.</p>`,
@@ -208,7 +205,8 @@ const SEC_FN = {
       + '<h3>Lieux habités hors administration</h3>' + (unadmin.length ? '<ul class="list">' + unadmin.map(c => `<li>${cellName(c)} : ${fmtP(c.pop)} habitants${c.hamlet ? ' (hameau)' : ''}</li>`).join('') + '</ul>' : note('Aucun.'));
   },
   stateContracts: () => stateContractsHtml(),
-  researchNext: () => nextStepsHtml() + (hqBuilt('research') ? `<p>${researchStaffText()}</p>` : ''),
+  researchNext: () => nextStepsHtml(),
+  researchBoard: () => researchBoardHtml(),
   researchSector: (id, i) => researchSectorHtml(Number(i)),
   transport: () => transportHtml(),
   // Gouverneur (sans Relations extérieures) : une mission de prospection libre à la fois, n'importe où

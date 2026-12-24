@@ -446,7 +446,7 @@ function produce() {
     if (directed && entLinked(t, 'opex') && payroll > 0 && e.cash < payroll) {
       const adv = payroll - e.cash;
       if (!(e.advance > 0)) addLog(`Le Trésor avance la paie des ${ENTERPRISES[t].name} (État entrepreneur) : leur caisse ne la couvre plus. L’avance se rembourse sur leurs ventes ; le Trésor emprunte s’il le faut.`);
-      e.cash += adv; e.advance = (e.advance || 0) + adv;
+      e.cash += adv; txn(e, 'advance', adv, '', 0, 'Trésor'); e.advance = (e.advance || 0) + adv;
       state.pendingAdvances = (state.pendingAdvances || 0) + adv; flow('wageAdvances', adv);
     }
     cashShare.set(e, payroll > 0 ? clamp(Math.max(0, e.cash) / payroll, 0, 1) : 1);
@@ -698,7 +698,7 @@ function produce() {
     for (const q in f.workers) wages += f.workers[q] * WAGES[q] / WEEKS_PER_MONTH * clamp(busy, 0, 1);
     // Une société privée ne paie que ce qu'elle a (ou peut emprunter à l'épargne) : sinon ses ouvriers partent
     if (f.firm) {
-      if (ent.cash < wages && !ent.profile) { const lent = Math.min(wages - Math.max(0, ent.cash), poolFree()); state.debt.reserve -= lent; ent.cash += lent; ent.loan += lent; ent.repaid = false; }
+      if (ent.cash < wages && !ent.profile) { const lent = Math.min(wages - Math.max(0, ent.cash), poolFree()); state.debt.reserve -= lent; ent.cash += lent; txn(ent, 'loan', lent, '', 0, 'Épargne populaire'); ent.loan += lent; ent.repaid = false; }
       const paid = Math.max(0, Math.min(wages, ent.cash));
       if (paid < wages - 1e-6) { ent.unpaid = true; f.blockers.push('salaires impayés : la société n’a plus de trésorerie'); }
       wages = paid;
@@ -708,7 +708,7 @@ function produce() {
     const idleShare = potential > 1e-9 ? Math.max(0, 1 - out / potential) : 0;
     f.wk.idle = wages * idleShare; f.wk.out = out;
     ent.week.idleWages = (ent.week.idleWages || 0) + f.wk.idle;
-    entCost(ent, 'wages', wages);
+    entCost(ent, 'wages', wages, '', 0, facilityName(f));
     toHH('wages', wages); // reçus par les ménages
     const mainOut = !ent.co || og === FACILITIES[ent.type].output; // une société de district : ses autres biens comptent en valeur
     if (mainOut) ent.week.output += out; else { ent.week.extra = (ent.week.extra || 0) + out * marketPrice(og); ent.cum.extra = (ent.cum.extra || 0) + out * marketPrice(og); }

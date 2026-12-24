@@ -70,7 +70,7 @@ function payShares(x, v) {
 }
 const payoutOf = x => { const p = patronById(x.boss); return p ? (PATRONS.amb[p.amb] || {}).payout ?? 0.25 : 1; };
 // Le salaire du patron : celui d'un diplômé, pris sur la maison qu'il dirige, et seulement quand elle gagne
-function patronPay(x, after) { const p = patronById(x.boss); if (!p || p.atelier || leadOf(p) !== x) return 0; const v = Math.min(WAGES.D, after * PATRONS.payShare); x.cash -= v; p.purse += v; p.got = (p.got || 0) + v; return v; }
+function patronPay(x, after) { const p = patronById(x.boss); if (!p || p.atelier || leadOf(p) !== x) return 0; const v = Math.min(WAGES.D, after * PATRONS.payShare); x.cash -= v; txn(x, 'boss', -v, '', 0, p.L.name); p.purse += v; p.got = (p.got || 0) + v; return v; }
 
 // ---------- Ce que vaut une société, et à qui ----------
 const perOf = t => SHARES.per[t] || SHARES.per.other;
@@ -154,14 +154,14 @@ function takeGrads(have, need) { const G = groupState(); let n = have; if (G.gr 
 const entCells = t => new Set(publicSites(t).filter(f => !f.ruin).map(f => f.x + ',' + f.y)).size;
 const entDrag = n => Math.min(PATRONS.pub.max, PATRONS.pub.cell * Math.max(0, n - 1));
 function publicHq() {
-  for (const t in state.enterprises) { const e = state.enterprises[t], n = entCells(t); e.hq = takeGrads(e.hq || 0, n > 1 ? 1 : 0); if (e.hq && e.cash > WAGES.D) { e.cash -= WAGES.D; toHH('wages', WAGES.D); } e.mg = e.hq ? 1 : 1 - entDrag(n); }
+  for (const t in state.enterprises) { const e = state.enterprises[t], n = entCells(t); e.hq = takeGrads(e.hq || 0, n > 1 ? 1 : 0); if (e.hq && e.cash > WAGES.D) { e.cash -= WAGES.D; txn(e, 'wages', -WAGES.D, '', 0, 'directeur au siège'); toHH('wages', WAGES.D); } e.mg = e.hq ? 1 : 1 - entDrag(n); }
 }
 function changeStyle(p, s, why) { p.style = s; p.styleDay = state.day; p.overload = 0; noteDeal(p, `${grpName(p)} : ${p.L.name} ${PATRONS.style[s].turn}${why ? `, ${why}` : ''}.`); }
 function noteDeal(p, t) { const G = groupState(); G.log.unshift({ day: state.day, p: p ? p.id : 0, t }); if (G.log.length > 120) G.log.length = 120; addLog(t); }
 
 // ---------- Chaque mois : le conseil de chaque groupe ----------
 function groupsMonth() {
-  if (!state.patrons) return; groupState().gr = Math.floor(laborPool('D') - ((state.labor && state.labor.total.D) || 0) + 1e-6); groupsRefresh(); stuckSites(); groupsRefresh(); publicHq();
+  if (!state.patrons) return; groupState().gr = Math.floor(postPool('D') - ((state.labor && state.labor.total.D) || 0) + 1e-6); groupsRefresh(); stuckSites(); groupsRefresh(); publicHq();
   for (const p of patrons().slice()) {
     if (p.atelier) { p.k = 1; continue; }
     if (mortal(p)) continue;

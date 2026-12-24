@@ -165,7 +165,7 @@ function computeAlerts() {
     if (!g) continue;
     const prod = state.facilities.filter(f => f.type === t && !f.firm && !f.ruin).reduce((s, f) => s + siteOutputMonth(FACILITIES[t], f.wanted || FACILITIES[t].start), 0);
     const u = Math.max(0, (e.unsold || {})[g] || 0);
-    if (prod > 0 && u > prod * ALERTS.unsoldMonths) add('unsold:' + t, 1, `Excédent invendu : ${ENTERPRISES[t].name} garde ${cargo(g, u)} (plus d’un mois de production).`, goTo('commerce', 'Marché intérieur'), { id: 'unsold', noun: 'producteurs avec un excédent invendu', name: ENTERPRISES[t].name });
+    if (prod > 0 && u > prod * ALERTS.unsoldMonths) add('unsold:' + t, 1, `Excédent invendu : ${ENTERPRISES[t].name} garde ${cargo(g, u)} (plus d’un mois de production).`, goTo('commerce', 'Marché intérieur', 'Prix du pays'), { id: 'unsold', noun: 'producteurs avec un excédent invendu', name: ENTERPRISES[t].name });
   }
   // Contrats : livraison du mois en retard
   const dom = gameDate().getUTCDate();
@@ -258,7 +258,7 @@ function computeAlerts() {
   // Prix et salaires : inflation sur un an, prix intérieurs qui baissent
   { const inf = inflationYear();
     if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires n’en suivent que la moitié, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} % par an.`, goTo('economy', 'Ménages', 'Salaires et prix'));
-    for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix'), { id: 'pdrop', noun: 'prix intérieurs en forte baisse', name: GOODS[a.key.split(':')[1]].name }); }
+    for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix du pays'), { id: 'pdrop', noun: 'prix intérieurs en forte baisse', name: GOODS[a.key.split(':')[1]].name }); }
   const mute = state.alertMute || {};
   return groupAlerts(A.filter(a => !(mute[a.key] > state.day))).filter(a => !(mute[a.key] > state.day)).sort((a, b) => a.level - b.level);
 }

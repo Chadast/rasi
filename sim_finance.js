@@ -309,7 +309,7 @@ function worksCapWeek() {
 // ---------- Plafonds annuels de la recherche et de la réserve stratégique (lot R8), sur le modèle des Travaux publics ----------
 // Les quatre plafonds annuels sont réglés aux Finances (Budget › Plafonds annuels) : Travaux publics, avances aux entreprises
 // publiques, recherche, réserve stratégique. Mêmes trois modes (WORKS_CAP_MODES) ; modes relatifs fixés sur l'année close.
-// Recherche : plafond atteint, plus de nouveau programme, les programmes en cours sont suspendus (équipes rendues), reprise au 1er janvier.
+// Recherche : plafond atteint, plus de nouveau programme avant le 1er janvier ; les équipes passent en chômage technique (idleProgram, sim_research.js).
 const ANNUAL_CAPS = { research: RESEARCH_CAP, reserve: RESERVE_CAP };
 const annualCapCfg = key => { const C = state.capCfg = state.capCfg || {}; return C[key] || (C[key] = { mode: ANNUAL_CAPS[key].mode, absolute: ANNUAL_CAPS[key].absolute, publicShare: ANNUAL_CAPS[key].publicShare, gdpShare: ANNUAL_CAPS[key].gdpShare }); };
 function annualCapState(key) {

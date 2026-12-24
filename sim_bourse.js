@@ -32,7 +32,7 @@ function resSite() {
 }
 const sellerOf = f => f.snd ? state.snd : f.res ? null : entOf(f);
 const fixedBid = f => f.acct && (f.kind === 'exp' || f.kind === 'reserve' || f.kind === 'house'); // un acheteur à prix fixe : la centrale d'export, la réserve, une maison de commerce
-const sndOwnAt = (d, g) => Math.max(0, freeStock(d, g) - depotPaid(d, g) - depotOwnHere(d, g)); // ce que personne d'autre ne possède dans ce dépôt est à la Société (le rapprochement des stocks, settleStateUse)
+const sndOwnAt = (d, g) => Math.max(0, freeStock(d, g) - depotPaid(d, g) - depotOwnHere(d, g) - publicHere(d, g)); // ce que personne d'autre ne possède dans ce dépôt est à la Société (le rapprochement des stocks, settleStateUse)
 // Ce que la Société a de libre dans chaque entrepôt (à elle, ni promis, ni payé par un acheteur, ni à un producteur), au plus son stock comptable
 function sndOfferSpecs() {
   const out = [], snd = state.snd;
@@ -303,7 +303,7 @@ function bourseAdvances(demandsByEnt) {
     const M = (demandsByEnt.get(e) || 0), need = M - Math.max(0, e.cash);
     if (need < 1) continue;
     if (!(e.advance > 0)) addLog(`Le Trésor avance à ${ENTERPRISES[t].name} ses achats d’intrants et d’outils du mois (${fmt(need)}) : sa caisse ne couvre pas ses contrats. L’avance se rembourse sur ses ventes.`);
-    e.cash += need; e.advance = (e.advance || 0) + need;
+    e.cash += need; txn(e, 'advance', need, '', 0, 'Trésor'); e.advance = (e.advance || 0) + need;
     state.pendingAdvances = (state.pendingAdvances || 0) + need; flow('inputAdvances', need);
   }
 }
@@ -344,9 +344,9 @@ function strandedWeek() {
       n = Math.min(n, Math.floor((debt + Math.max(0, snd.cash) * (allBourses().some(B => ((B.week[g] || {}).unmetDemandQ || 0) > 1) ? STRANDED_HUNGRY : STRANDED_CASH)) / price + 1e-9)); if (n < 1) continue;
       const v = n * price, swap = Math.min(v, debt), cash = v - swap;
       if (swap > 0) { e.advance -= swap; snd.advance = (snd.advance || 0) + swap; e.week.sales += swap; e.cum.sales += swap; }
-      if (cash > 0) { snd.cash -= cash; entSale(e, cash); }
+      if (cash > 0) { snd.cash -= cash; txn(snd, 'buy', -cash, g, n, e.type && ENTERPRISES[e.type] && !entPrivate(e) ? ENTERPRISES[e.type].name : e.name || ''); entSale(e, cash, g, n, DISTRIBUTION.name); }
       snd.week.purchases += v; snd.cum.purchases += v;
-      noteSold(e, g, n); recordSale(g, n, v, 'domestic'); sndReceive(g, n, price); sndDetail('Achats aux producteurs', -cash);
+      noteSold(e, g, n); recordSale(g, n, v, 'domestic'); sndReceive(g, n, price);
       e.unsold[g] -= n; f.own[g] -= n; room -= n; sold += n; val += v;
     }
     if (sold >= 1) addLog(`La ${DISTRIBUTION.name} achète ${cargo(g, sold)} qui dormaient dans ses entrepôts sans être vendus : ${fmt(val)} aux producteurs.`);
@@ -609,21 +609,20 @@ function bourseArrive(t) {
   const inner = !!seller && seller === buyer, comm = inner ? 0 : amount * exchange().rate; // deux sites d'une même maison ne paient pas de commission
   addDomesticDemand(g, q);
   if (fs.res) { flow('reserveSales', amount); recordSale(g, q, amount, 'domestic'); } // la réserve : recette en capital du Trésor
-  else { noteSold(seller, g, q); entSale(seller, amount); recordSale(g, q, amount, 'domestic'); }
+  else { noteSold(seller, g, q); entSale(seller, amount, g, q, actorName(fb)); recordSale(g, q, amount, 'domestic'); }
   if (fs.snd) { // la Société encaisse : ventes et coût des ventes comme sndSell
     const snd = state.snd, cogs = q * (snd.avg[g] || marketPrice(g));
-    sndDetail('Ventes', amount); sndDetail('Coût des ventes (au prix d’achat)', -cogs);
     snd.soldWeek = snd.soldWeek || {}; snd.soldWeek[g] = (snd.soldWeek[g] || 0) + q;
     snd.week.cogs += cogs; snd.cum.cogs += cogs;
   }
   if (c.sellerPays) { // le vendeur paie le charroi et les porteurs ; l'acheteur paie le prix rendu et la commission
-    entCost(buyer, c.kind || 'inputs', amount + comm);
+    entCost(buyer, c.kind || 'inputs', amount + comm, g, q, actorName(fs));
     const carriage = fee + porterFee;
-    if (carriage > 0) { if (fs.res) flow('reserveSales', -carriage); else if (fs.snd) { state.snd.cash -= carriage; bookAdd(state.snd, 'transport', carriage); } else if (seller) entCost(seller, 'transport', carriage); }
+    if (carriage > 0) { if (fs.res) flow('reserveSales', -carriage); else if (fs.snd) { state.snd.cash -= carriage; txn(state.snd, 'transport', -carriage, g, 0, NATIONAL_TRANSPORT.name); bookAdd(state.snd, 'transport', carriage); } else if (seller) entCost(seller, 'transport', carriage, g, 0, NATIONAL_TRANSPORT.name); }
     if (fee > 0) carrierBill(t.carrier, fee);
     if (porterFee > 0) toHH('profits', porterFee, 'services');
   } else {
-    entCost(buyer, c.kind || 'inputs', amount + fee + porterFee + comm);
+    entCost(buyer, c.kind || 'inputs', amount + fee + porterFee + comm, g, q, actorName(fs));
     if (fee > 0) carrierBill(t.carrier, fee);
     if (porterFee > 0) toHH('profits', porterFee, 'services');
   }

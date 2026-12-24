@@ -42,7 +42,7 @@ const pctText = v => `${v < 0 ? '−' : '+'}${fmt(Math.abs(v) * 100)} %`;
 const techEffectText = e => [
   e.regrowth ? `la forêt se régénère (rotation de ${fmt(SPACE.forestRotationYears)} ans) ; bûcherons limités à ce qu’elle rend` : '',
   e.output ? `${pctText(e.output)} de production par ouvrier` : '',
-  e.labor ? `postes ÷ ${fmt(e.labor)} : même production avec moins d’ouvriers` : '',
+  e.labor ? `${fmtP((1 - 1 / e.labor) * 100)} % d’ouvriers en moins pour la même production` : '',
   ...Object.entries(e.inputs || {}).map(([g, v]) => `${fmt(v * 100)} % ${ofGood(g)} par unité`),
   e.density ? `${pctText(e.density)} de têtes par hectare` : '',
   e.growth ? `croît ${pctText(e.growth)}` : '',
@@ -95,7 +95,22 @@ const nominalWeeks = k => TECHS[k].months * WEEKS_PER_MONTH;
 const maxTeams = () => RESEARCH.teamTime.length;
 const paceOf = id => RESEARCH.paces[id] || RESEARCH.paces.normal;
 const trialsWeek = k => TECHS[k].effort / nominalWeeks(k);                 // essais d'une équipe au rythme normal, par semaine (valeur au prix mondial)
-const programTeamWageWeek = () => Object.entries(RESEARCH.programTeam).reduce((t, [q, n]) => t + n * WAGES[q], 0) / WEEKS_PER_MONTH;
+// Une équipe : 2 T et 4 N, menés par un diplômé (D), à défaut par un technicien (T) de plus. La direction de la filière a elle aussi son directeur, D ou à défaut T,
+// le temps de ses programmes. Un T à la tête d'une équipe ou d'une direction : l'avancement baisse selon le stade (RESEARCH.leadMalus), et les deux pertes se cumulent.
+const sectorOf = k => (RESEARCH_TREES[TECHS[k].tree] || {}).sector;
+const leadMalus = k => RESEARCH.leadMalus.find(x => (TECHS[k].stage || 2) <= x.upTo).loss;
+const teamCrew = (n, led) => ({ D: led, T: RESEARCH.programTeam.T * n + (n - led), N: RESEARCH.programTeam.N * n });
+const wageWeek = S => Object.entries(S).reduce((t, [q, n]) => t + n * WAGES[q], 0) / WEEKS_PER_MONTH;
+const leadFactor = (k, n, led, head) => n > 0 ? (1 - leadMalus(k) * (n - led) / n) * (head === 'T' ? 1 - leadMalus(k) : 1) : 0;
+// Qui prendrait un programme de n équipes aujourd'hui : le directeur de la direction (s'il en manque un), les diplômés à la tête des équipes, et ce qui manque
+function programCrew(k, n) {
+  const R = R_(), run = R.programs.find(p => p.tech === k), head = (R.heads || {})[sectorOf(k)] || null;
+  if (run) return { n, led: Math.min(n, run.leadD || 0), head: head || 'T', lack: {} };
+  const f = Object.fromEntries(['D', 'T', 'N'].map(q => [q, Math.floor(freeActives(q) + 1e-9)])), newHead = head ? null : f.D > 0 ? 'D' : 'T';
+  const led = Math.min(n, f.D - (newHead === 'D' ? 1 : 0)), need = teamCrew(n, led); if (newHead) need[newHead]++;
+  const lack = Object.fromEntries(Object.entries(need).map(([q, x]) => [q, x - f[q]]).filter(([, x]) => x > 0));
+  return { n, led, head: head || newHead, newHead, need, lack };
+}
 // Salaire d'une équipe par semaine, en part du salaire normal : les heures normales, les heures supplémentaires (le même travail en
 // moins de semaines, payées avec la majoration) et la prime de stress
 const paceWage = P => ({ base: 1, overtime: (1 / P.time - 1) * (1 + RESEARCH.overtimePremium), stress: P.stress });
@@ -124,12 +139,13 @@ function researchStores() {
 const trialPrice = g => priceNear(researchCell(), g); // prix d'aujourd'hui, au plus cher à portée (producteurs ou Société nationale)
 // Avec n équipes et un rythme : semaines jusqu'au bout (la pratique continue d'aider) et ce que cela coûte, poste par poste
 function programPlan(k, n, pace = 'normal') {
-  const P = paceOf(pace), rate = programRate(k, n, pace), weeks = techLeft(k) / Math.max(1e-9, rate + learnRate(k));
-  const W = programTeamWageWeek() * n * weeks, w = paceWage(P);
+  const P = paceOf(pace), C = programCrew(k, n), lead = leadFactor(k, n, C.led, C.head), rate = programRate(k, n, pace) * lead, weeks = techLeft(k) / Math.max(1e-9, rate + learnRate(k));
+  const mates = R_().programs.filter(p => p.tech !== k && sectorOf(p.tech) === sectorOf(k)).length;
+  const W = (wageWeek(teamCrew(n, C.led)) + wageWeek({ [C.head]: 1 }) / (mates + 1)) * weeks, w = paceWage(P);
   const base = W * w.base, overtime = W * w.overtime, stress = W * w.stress, wages = base + overtime + stress;
   const goods = trialGoodsFor(weeks * trialValueWeek(k, n, pace), pace);
   const goodsCost = Object.entries(goods).reduce((t, [g, q]) => t + q * trialPrice(g), 0);
-  return { teams: n, pace, weeks, months: weeks / WEEKS_PER_MONTH, base, overtime, stress, wages, goods, goodsCost,
+  return { teams: n, crew: C, lead, pace, weeks, months: weeks / WEEKS_PER_MONTH, base, overtime, stress, wages, goods, goodsCost,
     bulkCost: goodsCost * P.bulk / (1 + P.bulk), cost: wages + goodsCost };
 }
 const programCost = (k, n, pace) => programPlan(k, n, pace).cost;
@@ -137,12 +153,12 @@ const programCost = (k, n, pace) => programPlan(k, n, pace).cost;
 function techEtaWeeks(k, prog = R_().programs.find(p => p.tech === k)) {
   const left = techLeft(k);
   if (left <= 0) return 0;
-  const rate = learnRate(k) + (prog ? programRate(k, prog.teams, prog.pace) : 0);
+  const rate = learnRate(k) + (prog ? programRate(k, prog.held || prog.teams, prog.pace) * leadFactor(k, prog.held || prog.teams, prog.held ? prog.leadD || 0 : 0, (R_().heads || {})[sectorOf(k)]) : 0);
   return rate > 0 ? left / rate : Infinity;
 }
 const paceLabel = id => paceOf(id).name.toLowerCase();
 // État d'un programme en quelques mots : équipes, rythme, et ce qui le freine (gens, biens des essais)
-const programStatus = prog => prog.paused ? `<span class="warn">arrêté : ${prog.paused}</span>`
+const programStatus = prog => prog.paused ? `<span class="warn">à l’arrêt : ${prog.paused}</span>${prog.idleSince && prog.held ? ` <small>(demi-salaire jusqu’au ${shortDate(prog.idleSince + RESEARCH.idleDays)}, puis l’équipe part)</small>` : ''}`
   : `programme, ${teamsLabel(prog.teams)}, rythme ${paceLabel(prog.pace)}${prog.short ? ` <span class="warn">(${prog.short})</span>` : ''}${prog.waiting ? ` <span class="warn">(${prog.waiting})</span>` : ''}`;
 const teamsLabel = n => `${fmt(n)} équipe${n > 1 ? 's' : ''}`;
 function startProgram(k, teams, pace = 'normal') {
@@ -153,14 +169,29 @@ function startProgram(k, teams, pace = 'normal') {
   const n = Math.round(Number(teams));
   if (!(n >= 1 && n <= maxTeams())) return `Nombre d’équipes invalide : de 1 à ${fmt(maxTeams())}.`;
   if (!RESEARCH.paces[pace]) return 'Rythme inconnu.';
+  const miss = teamMissing(k, n);
+  if (miss) return `Il manque ${miss} pour ${teamsLabel(n)} : un programme ne part qu’avec des équipes au complet, et les garde.`;
   if (annualCapLeft('research') <= 0) if (ministryPaused('research')) return 'La Recherche est en pause pour un mois.'; else return `Budget de la recherche dépensé (${fmt(annualCapState('research').spent)} dépensés sur ${fmt(annualCapState('research').cap)}) : aucun nouveau programme avant le 1er janvier, sauf rallonge (Finances › Budget › Plafonds annuels).`;
   const plan = programPlan(k, n, pace);
-  const p = { id: state.nextId++, tech: k, teams: n, pace, startDay: state.day, spent: 0, cost: plan.cost };
+  if (plan.crew.newHead) (R_().heads = R_().heads || {})[sectorOf(k)] = plan.crew.newHead;
+  const p = { id: state.nextId++, tech: k, teams: n, held: n, leadD: plan.crew.led, pace, startDay: state.day, spent: 0, cost: plan.cost };
   R_().programs.push(p);
+  holdTeams();
   researchDepot(true);
   addLog(`${bureauName(techMinistry(k))} : programme de recherche « ${TECHS[k].name} » lancé avec ${teamsLabel(n)}, rythme ${paceLabel(pace)} (fin estimée ${etaWeeksText(plan.weeks)}, coût estimé ${fmt(plan.cost)}).`);
   return null;
 }
+// Les gens retenus par les programmes en cours et par la tête de leurs directions : comptés ici, ôtés des actifs pour tous les autres employeurs (updateLabor)
+function holdTeams() {
+  const R = R_(), S = state.researchStaff = {}, add = o => { for (const q in o) if (o[q]) S[q] = (S[q] || 0) + o[q]; };
+  for (const h of Object.keys(R.heads || {})) if (!R.programs.some(p => (p.held || 0) > 0 && sectorOf(p.tech) === h)) delete R.heads[h]; // une direction sans programme n'a pas besoin de son directeur
+  for (const p of R.programs) add(teamCrew(p.held || 0, p.leadD || 0));
+  for (const q of Object.values(R.heads || {})) add({ [q]: 1 });
+  updateLabor();
+}
+// Ce qui manque pour lancer n équipes sur une amélioration : « 1 technicien et 2 ouvriers » (vide quand tout le monde est là ; un diplômé ne manque jamais, un technicien le remplace)
+const TEAM_WORDS = { D: 'diplômé', T: 'technicien', Q: 'ouvrier qualifié', N: 'ouvrier' };
+const teamMissing = (k, n) => affList(Object.entries(programCrew(k, n).lack).map(([q, m]) => `${fmtP(m)} ${m > 1 ? TEAM_WORDS[q].split(' ').map(w => w + 's').join(' ') : TEAM_WORDS[q]}`));
 // Programmes d'une partie antérieure : un programme à délai fixé garde son équipe et prend le rythme le plus proche de son délai
 // (l'urgence d'alors) ; à somme fixée, une équipe au rythme normal. Sans effet la seconde fois.
 function migrateResearchPrograms() {
@@ -179,11 +210,56 @@ function migrateResearchPrograms() {
   }
   if (state.research && (state.research.programs || []).length) researchDepot(true);
 }
+// Partie antérieure (SAVE_VERSION 96) : un programme lancé avant la règle des équipes cherche les siennes dès cette semaine, et se ferme au bout de deux mois sans personne ;
+// l'ancien journal par étape des entreprises publiques laisse la place au livre de caisse
+function migrateBooks() {
+  const R = R_(); R.heads = R.heads || {};
+  for (const p of R.programs) { p.held = 0; p.leadD = 0; delete p.alone; }
+  for (const e of [state.snd, state.snt, ...Object.values(state.enterprises || {})]) if (e) delete e.ledger;
+  if (R.programs.length) addLog('Recherche : chaque programme cherche maintenant ses équipes et un directeur, et les garde jusqu’à la fin.');
+}
 const etaWeeksText = w => !isFinite(w) || w > 5200 ? 'jamais à ce rythme' : `le ${shortDate(state.day + Math.round(w * 7))}`;
 // Chaque semaine : l'apprentissage (production du secteur) et les programmes font avancer les améliorations
 // Actifs libres pour l'équipe d'un programme : après l'administration, les exploitations, le corps, les chantiers privés et les commerçants
 const freeForResearch = q => Math.max(0, availableLabor(q) - corpsAtWork(q) - ((state.privateBuilders || {})[q] || 0) - merchantJobs(q) - districtJobs(q));
-const QNAMES_FREE = { D: 'pas de diplômé (D) libre', T: 'pas de technicien (T) libre', Q: 'pas d’ouvrier qualifié (Q) libre', N: 'pas d’ouvrier (N) libre' };
+// Des gens sont partis ou morts : la recherche retient au plus ce que le pays compte (le dernier programme lancé perd d'abord)
+function crewLosses() {
+  const R = R_(); R.heads = R.heads || {}; holdTeams();
+  for (const q of ['D', 'T', 'N']) for (let i = 0; i < 60 && (state.researchStaff[q] || 0) > laborPool(q) + 1e-9; i++) {
+    const L = R.programs.filter(p => (p.held || 0) > 0 && (q !== 'D' || p.leadD > 0)), p = L[L.length - 1];
+    if (p) { p.held--; p.leadD = Math.min(p.held, q === 'D' ? p.leadD - 1 : p.leadD || 0); } else { const h = Object.keys(R.heads).find(x => R.heads[x] === q); if (!h) break; delete R.heads[h]; }
+    holdTeams();
+  }
+}
+// Un programme cherche les équipes et le directeur qui lui manquent ; un diplômé libre prend la place d'un technicien à la tête d'une direction, puis d'une équipe
+function recruitTeams(p) {
+  const R = R_(), h = sectorOf(p.tech), free = q => Math.floor(freeActives(q) + 1e-9);
+  p.held = p.held || 0; p.leadD = p.leadD || 0;
+  while (p.held < p.teams) {
+    const head = R.heads[h] ? null : free('D') > 0 ? 'D' : 'T', led = free('D') - (head === 'D' ? 1 : 0) > 0 ? 1 : 0, need = teamCrew(1, led); if (head) need[head]++;
+    if (Object.keys(need).some(q => need[q] > free(q))) break;
+    if (head) R.heads[h] = head; p.held++; p.leadD += led; holdTeams();
+  }
+  if (p.held > 0 && !R.heads[h]) { R.heads[h] = free('D') > 0 ? 'D' : 'T'; holdTeams(); }
+  if (R.heads[h] === 'T' && free('D') > 0) { R.heads[h] = 'D'; holdTeams(); }
+  if (p.leadD < p.held && free('D') > 0) { p.leadD += Math.min(p.held - p.leadD, free('D')); holdTeams(); }
+}
+const teamMissingNow = p => { const f = q => Math.floor(freeActives(q) + 1e-9), d = f('D') > 0 ? 1 : 0, need = teamCrew(1, d); if (!R_().heads[sectorOf(p.tech)]) need[f('D') > d ? 'D' : 'T']++;
+  return affList(Object.entries(need).filter(([q, x]) => x > f(q)).map(([q, x]) => `${fmtP(x - f(q))} ${q}`)) || 'du monde'; };
+// Chômage technique : demi-salaire pendant deux mois, puis l'équipe part ; ce qui est trouvé reste trouvé
+function idleProgram(p, why) {
+  p.paused = why; p.staffed = false; p.working = 0; p.waiting = null; p.short = null;
+  if (!(p.held > 0)) return;
+  if (!p.idleSince) { p.idleSince = state.day; pushEvent('ridle:' + p.tech, 2, `Recherche « ${TECHS[p.tech].name} » à l’arrêt (${why}) : l’équipe touche un demi-salaire pendant deux mois, puis elle part.`, goTo('research', 'Secrétariat général', 'Résumé')); }
+  if (state.day - p.idleSince >= RESEARCH.idleDays) {
+    const n = Object.values(teamCrew(p.held, p.leadD || 0)).reduce((t, x) => t + x, 0);
+    R_().programs = R_().programs.filter(x => x !== p); holdTeams();
+    addLog(`Recherche : l’équipe de « ${TECHS[p.tech].name} » (${fmtP(n)} personnes) est partie chercher du travail ailleurs, faute de budget. Ce qui est trouvé est gardé : le programme peut se relancer.`); return;
+  }
+  const half = wageWeek(teamCrew(p.held, p.leadD || 0)) * RESEARCH.idlePay;
+  if (half > spendableCapital()) return;
+  state.pendingOther += half; p.spent += half; p.wagesPaid = (p.wagesPaid || 0) + half; p.lastSpend = half; noteAnnualCapSpend('research', half);
+}
 function researchWeek() {
   const R = R_();
   // Apprentissage : une part de la valeur produite par chaque secteur cette semaine
@@ -195,36 +271,40 @@ function researchWeek() {
     // L'apprentissage profite d'abord à la première amélioration disponible du secteur
     if (learnsNow(k)) { const v = learn[TECHS[k].type] || 0; techState(k).points += v; techState(k).learned = (techState(k).learned || 0) + v; }
   }
-  // Chaque programme emploie ses équipes (1 D, 2 T, 4 N chacune), prises sur les actifs libres : il travaille avec celles qu'on
-  // peut pourvoir, et se met en pause s'il n'en pourvoit aucune. Ses essais prennent des outils et des biens de consommation aux
-  // entrepôts à portée du Bureau de la recherche : s'ils manquent, l'équipe attend (payée) et le programme avance d'autant moins.
-  const staff = state.researchStaff = {};
-  const free = Object.fromEntries(QS.map(q => [q, Math.floor(freeForResearch(q) + 1e-9)]));
+  // Chaque programme garde ses gens du lancement à la fin (24 décembre 2026, demande de l'auteur) : ni les ministères, ni les sites, ni les chantiers ne peuvent les
+  // prendre, et il ne s'abandonne pas. Budget voté épuisé, ministère en pause ou Trésor à sec : l'équipe passe en chômage technique (demi-salaire, RESEARCH.idleDays) et une
+  // rallonge est demandée au parapheur (affaire « extra », sim_session.js) ; si rien ne vient, elle part vers d'autres emplois, et l'avancement est gardé.
+  // Les essais prennent des outils et des biens de consommation au dépôt de la recherche : s'ils manquent, l'équipe attend (payée) et le programme avance d'autant moins.
+  crewLosses();
+  const staff = {};
   if (R.programs.length) researchDepot(true);
   const stores = R.programs.length ? researchStores() : [];
   const freeAt = g => stores.reduce((t, w) => t + Math.max(0, freeStock(w, g)), 0);
-  for (const p of R.programs) {
-    const k = p.tech, left = techLeft(k);
+  const noMoney = ministryPaused('research') ? 'ministère en pause d’un mois' : annualCapLeft('research') <= 0 ? 'budget de la recherche épuisé' : '';
+  if (ministryPaused('research') && R.programs.length) annualCapState('research').paused = (annualCapState('research').paused || 0) + 1;
+  for (const p of [...R.programs]) {
+    const k = p.tech, left = techLeft(k), sector = sectorOf(k);
     if (left <= 0) continue;
-    // Lot R8 : plafond annuel de la recherche atteint : le programme est suspendu, ses équipes rendues, jusqu'au 1er janvier
-    if (annualCapLeft('research') <= 0) { p.paused = ministryPaused('research') ? 'ministère en pause d’un mois' : 'budget de l’année dépensé (reprise au 1er janvier)'; p.staffed = false; p.working = 0; p.waiting = null; annualCapState('research').paused = (annualCapState('research').paused || 0) + 1; continue; }
-    const can = Math.min(p.teams, ...Object.entries(RESEARCH.programTeam).map(([q, n]) => Math.floor((free[q] || 0) / n)));
-    const miss = Object.entries(RESEARCH.programTeam).find(([q, n]) => (free[q] || 0) < n * p.teams);
-    p.short = can < p.teams && can > 0 ? `${fmt(can)} équipe${can > 1 ? 's' : ''} sur ${fmt(p.teams)} : ${QNAMES_FREE[miss[0]]}` : null;
-    if (can <= 0) { p.paused = QNAMES_FREE[miss[0]]; p.staffed = false; p.working = 0; p.waiting = null; continue; }
-    const P = paceOf(p.pace), rate = programRate(k, can, p.pace);
+    if (p.held > 0) delete p.alone; else if (state.day - (p.alone = p.alone || state.day) >= RESEARCH.idleDays) { R.programs = R.programs.filter(x => x !== p); addLog(`Recherche : le programme « ${TECHS[k].name} » est fermé, faute d’équipe depuis deux mois. Ce qui est trouvé est gardé.`); continue; }
+    if (noMoney) { idleProgram(p, noMoney); continue; }
+    recruitTeams(p);
+    const can = p.held || 0, crew = teamCrew(can, p.leadD || 0);
+    if (can <= 0) { p.paused = `aucune équipe (il manque ${teamMissingNow(p)})`; p.staffed = false; p.working = 0; p.waiting = null; continue; }
+    p.short = can < p.teams ? `${fmt(can)} équipe${can > 1 ? 's' : ''} sur ${fmt(p.teams)}` : null;
+    const mates = R.programs.filter(x => (x.held || 0) > 0 && sectorOf(x.tech) === sector).length;
+    const P = paceOf(p.pace), rate = programRate(k, can, p.pace) * leadFactor(k, can, p.leadD || 0, R.heads[sector]);
     const share = Math.min(1, left / rate);         // la dernière semaine n'est payée qu'au prorata du travail qui restait
     const need = trialGoodsFor(trialValueWeek(k, can, p.pace) * share, p.pace);
     const avail = Object.fromEntries(Object.keys(need).map(g => [g, freeAt(g)]));
     let got = 1;
     for (const g in need) if (need[g] > 1e-9) got = Math.min(got, avail[g] / need[g]);
-    const wages = can * programTeamWageWeek() * paceWageFactor(P) * share;
+    const wages = (wageWeek(crew) + wageWeek({ [R.heads[sector]]: 1 }) / Math.max(1, mates)) * paceWageFactor(P) * share;
     const estGoods = Object.entries(need).reduce((t, [g, q]) => t + q * got * trialPrice(g), 0);
-    if (estGoods + wages > spendableCapital()) { p.paused = 'trésorerie insuffisante'; p.staffed = false; p.working = 0; p.waiting = null; continue; }
-    p.paused = null;
+    if (estGoods + wages > spendableCapital()) { idleProgram(p, 'trésorerie insuffisante'); continue; }
+    p.paused = null; delete p.idleSince;
     p.staffed = true;
     p.working = can;
-    for (const [q, n] of Object.entries(RESEARCH.programTeam)) { free[q] -= n * can; staff[q] = (staff[q] || 0) + n * can; }
+    for (const q in crew) staff[q] = (staff[q] || 0) + crew[q];
     // Les biens des essais : achetés à leurs propriétaires (producteurs, Société nationale) dans les entrepôts à portée
     let paid = 0;
     for (const g in need) {
@@ -250,6 +330,7 @@ function researchWeek() {
     techState(k).points += points;
     techState(k).funded = (techState(k).funded || 0) + points;
   }
+  if (R.programs.length) holdTeams();
   // Statistique : diplômés et techniciens mobilisés par la recherche (moyenne sur l'année)
   R.staffHist = [{ D: staff.D || 0, T: staff.T || 0 }, ...(R.staffHist || [])].slice(0, 52);
   for (const k in TECHS) {
@@ -263,17 +344,17 @@ function researchWeek() {
     R.programs = R.programs.filter(p => p.tech !== k);
     addLog(`Recherche : « ${TECHS[k].name} » est au point (${techEffectText(TECHS[k].effect)}). Chaque ${FACILITIES[TECHS[k].type].name.toLowerCase()} doit maintenant l’adopter (modernisation).`);
   }
-  // Les sociétés privées modernisent quand le gain de 12 mois dépasse le coût du chantier et que leur caisse le permet
-  // (il leur faut un contremaître (Q) ou un technicien (T) sur le site : lot R6) ; un chantier à la fois par société et par semaine
-  for (const f of state.facilities.filter(x => x.firm && !x.ruin)) {
-    const x = firmById(f.firm);
-    if (!x || x.closed || !adoptableTechs(f).length || !canAdopt(f)) continue;
+  holdTeams(); // les équipes d'une recherche finie sont libres
+  // Les sociétés privées et les entreprises publiques (24 décembre 2026, demande de l'auteur) modernisent d'elles-mêmes : voir adoptBlock. Une société lance un chantier à la fois
+  // par semaine, une entreprise publique au plus RESEARCH.publicPerWeek
+  const pub = {};
+  for (const f of state.facilities) {
+    if (f.ruin) continue; const x = entOf(f), key = f.firm ? null : entKeyOf(f);
+    if (!x || x.closed || (key && (pub[key] || 0) >= RESEARCH.publicPerWeek)) continue;
     for (const k of adoptableTechs(f)) {
-      if (techKind(k) === 'process' && Object.values(f.techs || {}).some(a => a.kind === 'process' && a.practice < 1)) continue; // un changement de procédé à la fois
-      const c = modernCost(f, k) + (techKind(k) === 'process' ? techGainMonth(k, marketPrice) * (f.level || 1) * RESEARCH.processMonths / 8 : 0); // le creux d'un procédé coûte environ 1,5 mois de gain
-      // Le bond technologique d'un conglomérat (13 décembre 2026) : Irin accepte 3 ans de remboursement, Visiwani 2, Bahari 1 (comme une société)
-      const months = x.profile ? { productivity: 36, workers: 24, margin: 12 }[x.profile] : 12;
-      if (techGainMonth(k, marketPrice) * (f.level || 1) * months > c && x.cash > c + (x.wagesMonth || 0)) { if (!startModernization(f, k)) break; }
+      if (adoptBlock(f, k)) continue;
+      const err = startModernization(f, k);
+      if (!err) { if (key) pub[key] = (pub[key] || 0) + 1; break; }
     }
   }
   machineReplacements();
@@ -298,6 +379,21 @@ function machineReplacements() {
       break;
     }
   }
+}
+// Ce qui empêche un site d'adopter une amélioration au point, ou rien : 'crew' (ni Q ni T), 'process' (un changement de procédé à la fois), 'road' (sa machine ne peut pas arriver),
+// 'pay' (un an de gain ne paie pas le chantier), 'cash' (la caisse ne suffit pas, les salaires d'un mois gardés)
+const siteWagesMonth = L => L.reduce((t, f) => t + Object.entries(f.workers || {}).reduce((s, [q, n]) => s + n * (WAGES[q] || 0), 0), 0);
+function adoptBlock(f, k) {
+  if (!canAdopt(f)) return 'crew';
+  const kind = techKind(k);
+  if (kind === 'process' && Object.values(f.techs || {}).some(a => a.kind === 'process' && a.practice < 1)) return 'process';
+  if (((f.refused || {})[k] || {}).until > state.day || deliveryError(f, k)) return 'road';
+  const x = entOf(f), gain = techGainMonth(k, marketPrice) * (f.level || 1);
+  const c = modernCost(f, k) + (kind === 'process' ? gain * RESEARCH.processMonths / 8 : 0); // le creux d'un procédé coûte environ 1,5 mois de gain
+  // Le bond technologique d'un conglomérat (13 décembre 2026) : Irin accepte 3 ans de remboursement, Visiwani 2, Bahari 1 (comme une société)
+  if (gain * (x.profile ? { productivity: 36, workers: 24, margin: 12 }[x.profile] : 12) <= c) return 'pay';
+  const keep = f.firm ? x.wagesMonth || 0 : siteWagesMonth(publicSites(entKeyOf(f))) + state.projects.filter(p => p.type === 'expand' && p.techKey && p.entType === f.type && !p.private && ['active', 'queued'].includes(p.status)).length * c;
+  return x.cash > c + keep ? '' : 'cash';
 }
 // Pour adopter une amélioration, un site doit compter au moins un technicien (T) ou un ouvrier qualifié (Q) dans son effectif
 const canAdopt = f => RESEARCH.adoptNeeds.some(q => (f.workers[q] || 0) >= 1);
@@ -527,12 +623,13 @@ function applyStandards() {
 // Un bâtiment neuf ouvre avec les recherches du standard, à pratique 1
 const adoptStandards = f => { for (const k of standardTechs(f.type)) adoptTech(f, k, true); };
 // Modernisation des sites publics d'une entreprise : un petit chantier par site et par recherche, payé par l'entreprise
-function modernize(type, ids = null) { // ids : les sites d'une ligne de la fiche (lot R14b) ; sans ids, tous les sites de l'entreprise
+function modernize(type, ids = null, only = null) { // ids : les sites d'une ligne de la fiche (lot R14b) ; sans ids, tous les sites de l'entreprise ; only : une seule amélioration
   const ent = enterpriseFor(type);
   let n = 0, noForeman = 0, noRoad = 0, cost = 0, short = null;
   for (const f of publicSites(type).filter(x => !ids || ids.includes(x.id))) {
-    if (adoptableTechs(f).length && !canAdopt(f)) { noForeman++; continue; }
-    for (const k of adoptableTechs(f)) {
+    const todo = adoptableTechs(f).filter(k => !only || k === only);
+    if (todo.length && !canAdopt(f)) { noForeman++; continue; }
+    for (const k of todo) {
       if (deliveryError(f, k)) { noRoad++; noteDeliveryNeed(cellOf(f), machineOf(k).piece, facilityName(f)); continue; } // sa machine ne peut pas arriver : le reste continue
       const c = modernCost(f, k);
       if (ent.cash < cost + c) { short = c; break; }
@@ -548,56 +645,26 @@ function modernize(type, ids = null) { // ids : les sites d'une ligne de la fich
   if (n) return null;
   return short !== null ? `Trésorerie de l’entreprise insuffisante (environ ${fmt(short)} par chantier).` : why || roadWhy || 'Rien à moderniser.';
 }
-// Veille technologique d'un ministère : les améliorations dont il a la tutelle (lancement des programmes ici aussi),
-// et ce qui vient d'aboutir ailleurs dans le pays
-function watchHtml(id) {
-  const mine = Object.keys(TECHS).some(k => techMinistry(k) === id);
-  let html = mine ? researchHtml(id) : '<h3>Veille technologique</h3>' + note('Aucune amélioration ne relève de ce ministère pour l’instant.');
-  const R = R_();
-  const recent = Object.keys(TECHS).filter(techDone).sort((a, b) => techDoneDay(b) - techDoneDay(a)).slice(0, 5);
-  if (!mine) {
-    html += `<p>Dans le pays : ${fmt(Object.keys(TECHS).filter(techDone).length)} améliorations au point sur ${fmt(Object.keys(TECHS).length)}, ${fmt(R.programs.length)} programme${R.programs.length > 1 ? 's' : ''} en cours.</p>`;
-    if (recent.length) html += '<ul class="list">' + recent.map(k => `<li>${TECHS[k].name} (${FACILITIES[TECHS[k].type].name.toLowerCase()}) : au point le ${shortDate(techDoneDay(k))}</li>`).join('') + '</ul>';
-  }
-  return html + `<p>${button('open-bureau', 'Toutes les recherches (ministère de la Recherche)', 'data-id="research"')}</p>`;
-}
 // Diplômés, techniciens et ouvriers libres pour la recherche (après les équipes au travail) : combien d'équipes de plus, et où en trouver
-const teamsPossible = () => Math.max(0, Math.min(...Object.entries(RESEARCH.programTeam).map(([q, n]) => Math.floor(freeActives(q) / n + 1e-9))));
-function researchStaffText() {
-  const B = IMMIGRATION.bahari.mix, f = q => fmtP(Math.floor(freeActives(q) + 1e-9)), n = teamsPossible();
-  return `Libres aujourd’hui : diplômés (D) ${f('D')}, techniciens (T) ${f('T')}, ouvriers (N) ${f('N')} ; de quoi pourvoir ${n ? `${fmt(n)} équipe${n > 1 ? 's' : ''} de plus` : 'aucune équipe de plus'} `
-    + `(une équipe : ${Object.entries(RESEARCH.programTeam).map(([q, k]) => `${fmtP(k)} ${q}`).join(', ')}). Où en trouver : les diplômés n’arrivent qu’avec les colons de Bahari (${fmt(B.D * 100)} % de leurs actifs) ; `
-    + `les techniciens avec eux (${fmt(B.T * 100)} %) et par le quota d’ouvriers qualifiés Q sous contrat de Visiwani (Intérieur › Immigration) ; la politique d’immigration « Qualifiée » (choix fondateur de l’Intérieur) double la part des Q, T et D parmi les colons.`;
-}
+const teamsPossible = () => { const f = q => Math.floor(freeActives(q) + 1e-9); let n = 0; while (n < 50) { const S = teamCrew(n + 1, Math.min(n + 1, f('D'))); if (S.T > f('T') || S.N > f('N')) break; n++; } return n; };
+const researchStaffTip = () => { const B = IMMIGRATION.bahari.mix;
+  return `Une équipe : 1 D qui la dirige, 2 T et 4 N ; chaque direction qui a un programme demande aussi son directeur (D). Sans D, un T dirige, et la recherche avance moins vite. Les diplômés viennent des colons de Bahari (${fmt(B.D * 100)} % de leurs actifs) et des études à l’étranger ; les techniciens, de l’école technique, de Bahari (${fmt(B.T * 100)} %) et des contrats de Visiwani.`; };
 // Ministère de la Recherche : résumé, programmes en cours, améliorations au point
 function researchSummary() {
-  const R = R_(), done = Object.keys(TECHS).filter(techDone);
-  const spentMonth = R.programs.reduce((t, p) => t + (p.lastSpend || 0), 0) * WEEKS_PER_MONTH;
-  let html = kpis([
-    ['Améliorations au point', `${fmt(done.length)} sur ${fmt(Object.keys(TECHS).length)}`],
-    ['Programmes en cours', fmt(R.programs.length)],
-    ['Dépense des programmes', fmt(spentMonth) + ' / mois'],
-    ['Sites modernisés', fmt(state.facilities.filter(f => Object.keys(f.techs || {}).length).length)],
-    ['Équipes de plus possibles', fmt(teamsPossible())],
-  ]);
-  html += `<p>${researchStaffText()}</p>`;
-  // Programmes et améliorations au point : sur la page « Arbres » (une information n'apparaît qu'une fois)
-  return html;
-}
-
-// Ce qui avance, comme la liste des chantiers : programmes payés et apprentissage seul
-function researchRunningTable(keys, showTutelle) {
-  const R = R_();
-  let html = `<table class="grid"><tr><th>Amélioration</th>${showTutelle ? '<th>Tutelle</th>' : ''}<th>État</th><th>Avancement</th><th>Fin</th><th>Apprentissage</th><th>Dépensé</th><th></th></tr>`;
-  for (const k of keys) {
-    const T = TECHS[k], t = techState(k), prog = R.programs.find(p => p.tech === k);
-    const status = prog ? programStatus(prog) : 'apprentissage seul';
-    html += `<tr><td><b>${T.name}</b><br><small>${FACILITIES[T.type].name} · ${techEffectText(T.effect)}</small></td>${showTutelle ? `<td>${bureauName(techMinistry(k))}</td>` : ''}`
-      + `<td>${status}</td><td>${bar(Math.min(1, t.points / T.effort))}</td><td>${etaWeeksText(techEtaWeeks(k, prog || null))}</td>`
-      + `<td>${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois</td><td>${prog ? `${fmt(prog.spent)} sur ${fmt(prog.cost)} prévus` : '—'}</td>`
-      + `<td>${prog ? button('research-stop', 'Arrêter', `data-tech="${k}"`) : ''}</td></tr>`;
-  }
-  return html + '</table>';
+  const R = R_(), done = Object.keys(TECHS).filter(techDone), f = q => Math.floor(freeActives(q) + 1e-9), n = teamsPossible();
+  const N = done.map(techNational), now = N.reduce((t, x) => t + x.now, 0), left = N.reduce((t, x) => t + x.left, 0), sites = state.facilities.filter(x => !x.ruin);
+  return kpis([
+    ['Améliorations au point', `${fmtP(done.length)} sur ${fmtP(Object.keys(TECHS).length)}`],
+    ['Sites équipés', `${fmtP(sites.filter(x => Object.keys(x.techs || {}).length).length)} sur ${fmtP(sites.length)}`],
+    ['Ce qu’elles rapportent', `${fmtSigned(Math.round(now))} / mois`, now > 0 ? 'pos' : ''],
+    ['Encore à prendre', `${fmt(Math.round(left))} / mois`, left > now ? 'warn' : ''],
+    ['Dépense des programmes', fmt(Math.round(R.programs.reduce((t, p) => t + (p.lastSpend || 0), 0) * WEEKS_PER_MONTH)) + ' / mois'],
+  ]) + `<div title="${esc(researchStaffTip())}">${kpis([
+    ['Diplômés libres (D)', fmtP(f('D')), f('D') < RESEARCH.programTeam.D ? 'warn' : ''],
+    ['Techniciens libres (T)', fmtP(f('T')), f('T') < RESEARCH.programTeam.T ? 'warn' : ''],
+    ['Ouvriers libres (N)', fmtP(f('N')), f('N') < RESEARCH.programTeam.N ? 'warn' : ''],
+    ['Équipes de plus possibles', fmtP(n), n ? '' : 'warn'],
+  ])}</div>`;
 }
 
 // Ce que la recherche demande à un site, en clair (lot V4I-1)
@@ -613,58 +680,4 @@ function equipText(k, short = false) {
     : `Changement de procédé : aucune marchandise${ox ? ' (sauf les bœufs de l’attelage)' : ''}, mais la production baisse d’abord (jusqu’à ${pctText(-RESEARCH.processDip * techGainShare(k))}), revient à son niveau en ${fmt(RESEARCH.processMonths / 2)} mois et atteint le gain plein en ${fmt(RESEARCH.processMonths)} mois.`;
   const ramp = kind === 'process' ? '' : ` Ensuite ${fmt(RESEARCH.practiceMonths)} mois d’adaptation (pratique de 0 à 100 %).`;
   return body + ramp + ` Payé par le propriétaire du site.${ox ? ` Chaque bœuf mange ${NUM_FR.format(RESEARCH.oxFoodMonth)} sac de vivres par mois et se renouvelle en ${fmt(RESEARCH.oxLifeYears)} ans (achetés à la bourse) ; sans son troupeau, la charrue ne donne que +${fmt(TECHS[k].effectNoOxen * 100)} %.` : ''}`;
-}
-function standardText(k, sites, adopted) {
-  if (techStandard(k)) return `depuis le ${shortDate(techState(k).standardDay)}`;
-  const share = sites.length ? adopted.length / sites.length : 0;
-  return `le ${shortDate(techDoneDay(k) + RESEARCH.standardYears * 365)}, ou à ${fmt(RESEARCH.standardShare * 100)} % des sites (${fmt(share * 100)} %)`;
-}
-// Améliorations au point : adoption site par site
-function researchDoneTable(keys, showTutelle) {
-  let html = `<table class="grid"><tr><th>Amélioration</th>${showTutelle ? '<th>Tutelle</th>' : ''}<th>Au point le</th><th>Sites</th><th>Pratique</th><th>Standard</th><th></th></tr>`;
-  for (const k of keys) {
-    const T = TECHS[k], sites = state.facilities.filter(f => f.type === T.type && !f.ruin), adopted = sites.filter(f => (f.techs || {})[k]);
-    const canAdopt = publicSites(T.type).some(f => !f.ruin && !(f.techs || {})[k]);
-    html += `<tr><td><b>${T.name}</b><br><small>${FACILITIES[T.type].name} · ${techEffectText(T.effect)}</small></td>${showTutelle ? `<td>${bureauName(techMinistry(k))}</td>` : ''}`
-      + `<td>${shortDate(techDoneDay(k))}</td><td>${fmt(adopted.length)} sur ${fmt(sites.length)}</td>`
-      + `<td>${adopted.length ? adopted.map(f => f.techs[k].practice < 0 ? 'creux' : fmt(f.techs[k].practice * 100) + ' %').join(', ') : '—'}</td><td>${standardText(k, sites, adopted)}</td>`
-      + `<td>${canAdopt ? button('modernize', `Moderniser (un chantier par site : ${equipText(k, true)})`, `data-type="${T.type}"`) : ''}</td></tr>`;
-  }
-  return html + '</table>';
-}
-
-// Page « Recherche » : comme les Chantiers, ce qui est en cours, un catalogue pour lancer un programme, ce qui est au point
-function researchHtml(ministry, title = ministry ? 'Veille technologique' : 'Toutes les améliorations') {
-  const R = R_();
-  const keys = Object.keys(TECHS).filter(k => !ministry || techMinistry(k) === ministry);
-  if (ministry && !ministryActive(ministry)) return `<h3>${title}</h3>` + note('Le ministère n’existe pas encore.');
-  if (!keys.length) return `<h3>${title}</h3>`;
-  const showTutelle = !ministry;
-  const running = keys.filter(k => !techDone(k) && (R.programs.some(p => p.tech === k) || (learnsNow(k) && learnRate(k) > 0)));
-  const done = keys.filter(techDone);
-  const open = keys.filter(k => !techDone(k) && !R.programs.some(p => p.tech === k));
-
-  let html = kpis([
-    ['En cours', fmt(running.length)],
-    ['À lancer', fmt(open.filter(techAvailable).length)],
-    ['Au point', `${fmt(done.length)} sur ${fmt(keys.length)}`],
-  ]);
-  html += '<h3>En cours</h3>' + (running.length ? researchRunningTable(running, showTutelle)
-    : note('Rien n’avance : aucun programme, et aucun secteur ne produit assez pour apprendre seul.'));
-
-  // Catalogue : une carte par amélioration à lancer, filtrable par secteur
-  html += '<h3>Lancer un programme</h3>';
-  if (!open.length) html += note('Toutes les améliorations sont lancées ou au point.');
-  else {
-    const sectors = [...new Set(open.map(k => TECHS[k].type))];
-    const filter = sectors.includes(ui.researchFilter) ? ui.researchFilter : '';
-    html += `<div class="form">Secteur ${button('research-filter', 'tout', `data-filter="" class="${filter ? '' : 'active'}"`)} ${sectors.map(t => button('research-filter', FACILITIES[t].name, `data-filter="${t}" class="${filter === t ? 'active' : ''}"`)).join(' ')}</div>`;
-    if (!hqBuilt('research')) html += note(`Programmes impossibles tant que le ${PROJECTS.hqResearch.name.toLowerCase()} n’est pas bâti ; l’apprentissage continue.`);
-    html += '<div class="catalog">';
-    for (const k of open.filter(k => !filter || TECHS[k].type === filter).sort((a, b) => techAvailable(b) - techAvailable(a))) html += techCardHtml(k, false, showTutelle);
-    html += '</div>';
-  }
-
-  html += '<h3>Au point</h3>' + (done.length ? researchDoneTable(done, showTutelle) : note('Aucune pour l’instant.'));
-  return html + note(`Pas de points de recherche communs : chaque amélioration avance par l’apprentissage (${fmt(RESEARCH.learnShare * 100)} % de la valeur produite par son secteur va à la première amélioration disponible) et par un programme, mené par 1 à ${fmt(maxTeams())} équipes, à un rythme normal, urgent ou très urgent : une équipe seule au rythme normal coûte le moins ; plus d’équipes vont plus vite mais coûtent plus au total (elles refont en partie les mêmes essais), l’urgence aussi (heures supplémentaires, prime de stress, achats massifs). Les essais prennent des outils et des biens de consommation aux entrepôts à portée du Bureau de la recherche. Une amélioration au point s’adopte site par site, selon sa sorte, payée par le propriétaire (l’entreprise pour un site public ; la société pour un site privé, qui s’en charge d’elle-même quand le gain dépasse le coût et que sa caisse le permet) : une machine des Ateliers et son chantier d’installation, puis ${fmt(RESEARCH.practiceMonths)} mois d’adaptation ; des outils à main et un petit chantier ; un ouvrage à rebâtir (${fmt(RESEARCH.rebuildMatShare * 100)} % des matériaux de base du bâtiment, ${fmt(RESEARCH.rebuildWeeks)} semaines) ; ou un changement de procédé, sans marchandise, mais la production baisse d’abord et n’atteint le gain plein qu’en ${fmt(RESEARCH.processMonths)} mois. Une machine a une durée de vie et un entretien en outils et en planches ; les outils à main s’usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an. Une amélioration devient le standard du pays ${fmt(RESEARCH.standardYears)} ans après sa mise au point, ou plus tôt quand ${fmt(RESEARCH.standardShare * 100)} % des sites de son type l’ont adoptée : tout bâtiment neuf lancé ensuite l’a d’emblée, à 100 %, et sa fiche de construction compte ses outils (et les bœufs de la charrue) en plus ; un chantier déjà lancé garde sa fiche.`);
 }

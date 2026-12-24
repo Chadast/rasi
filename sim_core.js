@@ -203,9 +203,9 @@ function tick() {
     ['leviesWeek', leviesWeek],           //    levées publiques arrivées au bout de leur mois : souscription, obligations
     ['payAndCollect', payAndCollect],     // 7. dépenses et recettes, dette, arrêt en cascade
   ];
-  let cash0 = publicCash();
+  ledgerMark('between');
   goodsAuditMark('between');
-  for (const [name, fn] of steps) { tickStep = name; fn(); auditMark(name); goodsAuditMark(name); cash0 = ledgerMark(name, cash0); }
+  for (const [name, fn] of steps) { tickStep = name; fn(); auditMark(name); goodsAuditMark(name); ledgerMark(name); }
   for (const [name, fn] of [
     ['auditWeek', auditWeek],             //    audit de la monnaie : la semaine, et le mois quand il change
     ['producerCostsWeek', producerCostsWeek], // coût de revient des producteurs (8 dernières semaines) ; courbe des prix

@@ -576,10 +576,10 @@ function stateContracts() {
 // En cartes courtes, toutes de la même taille (format du catalogue) ; un clic ouvre le détail en grand.
 // Les plus urgents d'abord (en retard ou en défaut, puis en préavis, puis actifs).
 function stateContractsHtml() {
-  const all = stateContracts(), list = all.filter(x => x.state !== 'expired');
-  let html = '<h3>Contrats en cours</h3><p class="sub">Tous les engagements de Rasi envers l’étranger : livraisons, achats, accords commerciaux et prêts. Cliquez une carte pour le détail.</p>';
+  const all = stateContracts().filter(x => !x.kind.startsWith('Prêt')), list = all.filter(x => x.state !== 'expired'); // les dettes sont aux Finances (24 décembre 2026)
+  let html = '<h3>Contrats en cours</h3>';
   const arch = archivedContractsHtml(all.filter(x => x.state === 'expired'));
-  if (!list.length) return html + note('Aucun contrat en cours. Les missions des Relations extérieures rapportent des offres (livraison, achat, accord, prêt) ; on peut les signer telles quelles ou contre-proposer.') + arch;
+  if (!list.length) return html + `<p>Aucun contrat. Une mission rapporte des offres à signer : ${goBtn('Missions', 'foreign', 'Missions')}.</p>` + arch;
   const order = { late: 0, default: 0, notice: 1, active: 2, expired: 3 };
   html += '<div class="catalog contracts">' + list.sort((a, b) => order[a.state] - order[b.state]).map(x => contractCard(x)).join('') + '</div>';
   return html + arch;
@@ -589,8 +589,7 @@ function archivedContractsHtml(expired) {
   const A = state.archive || {}, rows = [];
   for (const c of A.contracts || []) rows.push([c.archivedDay, 'Livraison', MARKETS[c.partner].name, `${cargo(c.good, c.monthly)} par mois à ${fmt(c.price)}`, c.outcome]);
   for (const x of A.suppliers || []) rows.push([x.archivedDay, 'Achat', MARKETS[x.country].name, `${GOODS[x.good].name.toLowerCase()} à ${fmt(x.factor * 100)} % du prix mondial`, x.outcome]);
-  for (const b of A.bonds || []) rows.push([b.archivedDay, b.kind === 'crédit de trésorerie' ? 'Crédit de trésorerie' : 'Obligations', 'Rasi (épargne privée)', `${fmt(b.principal)} à ${pct1(b.rate)} %`, b.outcome]);
-  for (const x of expired) rows.push([x.end, x.kind, MARKETS[x.partner].name, x.object, x.kind.startsWith('Prêt') ? 'remboursé' : 'arrivé à terme']);
+  for (const x of expired) rows.push([x.end, x.kind, MARKETS[x.partner].name, x.object, 'arrivé à terme']);
   if (!rows.length) return '';
   return '<h3>Archive des contrats</h3><table class="grid"><tr><th>Fin</th><th>Type</th><th>Partie</th><th>Objet</th><th>Issue</th></tr>'
     + rows.sort((a, b) => (b[0] || 0) - (a[0] || 0)).map(r => `<tr><td>${r[0] ? shortDate(r[0]) : '—'}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('') + '</table>';

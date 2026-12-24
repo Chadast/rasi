@@ -88,7 +88,7 @@ function fleetArrive(s, n) {
 function postCharge(k, tons, owner) {
   const P = postOf(k), fee = P ? tons * postFeePerT(P) : 0;
   if (!(fee > 0)) return 0;
-  if (owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); }
+  if (owner === 'snd') { state.snd.cash -= fee; txn(state.snd, 'quay', -fee, '', 0, ''); bookAdd(state.snd, 'quay', fee); }
   else if (transportOwner(owner)) { const A = transportOwner(owner); A.cash -= fee; plAdd(A, 'inputs', fee); }
   else if (owner === 'exp') entCost(centralAcct('exp', CENTRALES.expName), 'transport', fee);
   else return 0; // les autres propriétaires (commission, commerçants en direct) ne paient pas encore
@@ -226,8 +226,8 @@ function placeImport(good, qty, auto = false, owner = 'state', route = null, for
   if (q.customsLost > 0) flow('customsLost', q.customsLost);
   if (!g.migrants) gflow(good, owner === 'private' || (extra && extra.forTraders) ? 'importPrivate' : 'importState', qty);
   if (owner === 'state') { state.pendingImports += q.cost; flow('goldOutState', q.value + q.freight); }
-  else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); sndDetail('Importations (marchandise, fret, douane)', -q.cost); }
-  else if (owner === 'snt') { state.snt.cash -= q.cost; flow('goldOutState', q.value + q.freight); }
+  else if (owner === 'snd') { state.snd.cash -= q.cost; state.snd.week.purchases += q.cost; state.snd.cum.purchases += q.cost; flow('goldOutState', q.value + q.freight); txn(state.snd, 'import', -q.cost, good, qty, ROUTES[q.route].name); }
+  else if (owner === 'snt') { state.snt.cash -= q.cost; txn(state.snt, 'import', -q.cost, good, qty, ROUTES[q.route].name); flow('goldOutState', q.value + q.freight); }
   else if (transportOwner(owner)) { const A = transportOwner(owner); A.cash -= q.cost; plAdd(A, 'capex', q.cost); flow('goldOutState', q.value + q.freight); } // une compagnie de chemin de fer, la Société du fleuve : leurs locomotives, wagons et chalands
   else {
     // Les commerçants paient leur cargaison (douane comprise) ; à court, ils empruntent à l'épargne

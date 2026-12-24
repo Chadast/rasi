@@ -41,7 +41,7 @@ function contractPartsDelivery(x) {
   let detail = '<table>';
   detail += row('Phase', contractPhase(c));
   detail += row('Expéditions par semaine', weeks.length ? weeks.map(w => `${shortDate(w.day)} : ${cargo(g, w.qty)}`).join(' · ') : 'aucune encore');
-  detail += row('Dernier manque', c.lastShort ? `<span class="warn">${c.lastShort.reason}</span> <small>(semaine du ${shortDate(c.lastShort.day)})</small>` : 'aucun');
+  if (!c.lastShort || c.lastShort.reason !== c.reason || left <= 0.5) detail += row('Dernier manque', c.lastShort ? `<span class="warn">${c.lastShort.reason}</span> <small>(semaine du ${shortDate(c.lastShort.day)})</small>` : 'aucun');
   detail += row('Acheminement', `<small>${contractTrack(c)}</small>`);
   detail += row('Renégociation', `<small>${x.renegotiation}</small>`);
   detail += row('Pour honorer', `<small>${needsText(g, c.monthly)}</small>`);
@@ -121,7 +121,6 @@ function contractTrack(c) {
     req ? `reste à livrer ce mois : <b>${cargo(g, left)}</b>` : `préavis jusqu’au ${shortDate(contractStart(c))}`,
   ];
   let html = parts.join(' · ');
-  if (left > 0.5 && c.reason) html += ` · <span class="warn">${c.reason}</span>`;
   if (c.lastMonth) html += `<br>Mois dernier : ${cargo(g, c.lastMonth.delivered)} livrés sur ${fmt(c.lastMonth.required)} exigés${c.lastMonth.from ? `, venus de ${c.lastMonth.from}` : ''}.`;
   return html;
 }
@@ -139,34 +138,23 @@ function transportSummary() {
 }
 function commerceSummary() {
   const port = portDepot();
-  const sea = state.ships.reduce((t, s) => t + s.qty * GOODS[s.good].tons, 0);
   const exportsWeek = state.contracts.reduce((s, c) => s + (c.lastRevenue || 0), 0) + Object.values(state.agreementWeek || {}).reduce((s, r) => s + (r.revenue || 0), 0);
+  const R = districtTrade(), val = f => R.reduce((t, x) => t + x.G.reduce((s, y) => s + y[f] * marketPrice(y.g), 0), 0), dem = val('dem'), served = dem > 0 ? val('sold') / dem : null, late = stateContracts().filter(x => x.kind === 'Livraison' && x.state === 'late').length, imports = (state.tradeWeeks || []).reduce((t, w) => t + w.imp, 0);
   let html = kpis([
-    ['Quai', allPorts().length > 1 ? allPorts().map(P => `${depotById(P.depotId).name} ${fmt(P.unloadTPerWeek)} t`).join(' · ') + ' / sem.' : `${fmt(state.port.unloadTPerWeek)} t / sem. ${state.port.built ? '(à quai)' : '(plage, sans quai)'}`],
-    ['Déchargé la semaine passée', fmt(allPorts().reduce((t, P) => t + (P.lastUnloadedT || 0), 0)) + ' t'],
-    ['Cargaisons en mer', fmt(sea) + ' t'],
-    ['Charrettes', `${fmt(cartsInService())} en service sur ${fmt(totalCarts())} (${fmt(state.cartsUsed)} occupées)`],
-    ['Exportations', fmt(exportsWeek * WEEKS_PER_MONTH) + ' / mois'],
+    ['Demande servie', served === null ? '—' : `${fmtP(served * 100)} %`, served !== null && served < 0.6 ? 'neg' : ''],
+    ['Importations', `${fmt(Math.round(imports))} / mois`],
+    ['Exportations', `${fmt(Math.round(exportsWeek * WEEKS_PER_MONTH))} / mois`],
+    ['Commerçants', fmtP((state.merchants || []).length)],
+    ['Contrats de vente', `${fmtP(state.contracts.filter(c => c.endDay > state.day).length)}${late ? `, ${fmtP(late)} en retard` : ''}`, late ? 'neg' : ''],
   ]);
-  const blocked = Object.entries(state.importBlocked || {});
-  if (blocked.length) html += `<p class="warn">Importations bloquées : ${blocked.map(([g, e]) => `${GOODS[g].name.toLowerCase()} (${e.toLowerCase().replace(/\.$/, '')})`).join(', ')}.</p>`;
-
-  // Société nationale de distribution : trésorerie, stocks, ventes, pénuries
-  {
-    const snd = state.snd, m = WEEKS_PER_MONTH;
-    const stockValue = Object.entries(snd.stock).reduce((t, [g, q]) => t + Math.max(0, q) * (snd.avg[g] || marketPrice(g)), 0);
-    const short = Object.entries(state.importBlocked || {}).filter(([, e]) => /pénurie/.test(e));
-    html += `<h3>${DISTRIBUTION.name}</h3><p>Trésorerie <b class="${snd.cash < 1000 ? 'warn' : ''}">${fmt(snd.cash)}</b>${snd.advance > 0 ? ` <small class="warn">(avance du Trésor : ${fmt(snd.advance)})</small>` : ''} · stocks ${fmt(stockValue)} · ventes ${fmt(snd.week.sales * m)} / mois. `
-      + `${(() => { const N = sndCapitalNeed(); return N ? recapitalizeButton(N.amount) + ' ' : ''; })()}${button('recapitalize', `Recapitaliser (+${fmt(DISTRIBUTION.recapital)} du Trésor)`)} ${button('open-enterprise', 'Fiche de la Société', 'data-type="snd"')}</p>`;
-    if (short.length) html += `<p class="warn">Pénurie : ${short.map(([g]) => GOODS[g].name.toLowerCase()).join(', ')} ne peuvent pas être importés, faute de trésorerie de la Société.</p>`;
-    html += note(`Elle importe ce que l’État commande et ce qui manque sous les réserves des entrepôts (seuils minimaux), détient les stocks du port et des entrepôts, et les revend au coût rendu plus ${fmt(DISTRIBUTION.margin * 100)} % : aux chantiers de l’État, aux entreprises publiques, aux sociétés privées. Sans trésorerie, elle n’importe plus. Les commerçants gardent les biens de consommation des ménages.`);
-  }
+  // Seuls les vrais blocages : un bien qui attend d'être acheminé dans le pays n'en est pas un
+  const blocked = Object.entries(state.importBlocked || {}).filter(([, e]) => !/^en attente/.test(e));
+  if (blocked.length) html += `<p class="warn">Ne peut pas être importé : ${blocked.map(([g, e]) => `${GOODS[g].name.toLowerCase()} (${e.toLowerCase().replace(/\.$/, '')})`).join(', ')}.</p>`;
 
   // Accords commerciaux : les produits couverts s'échangent directement
-  html += salesTableHtml();
   html += '<h3>Accords commerciaux</h3>';
   const ags = (state.agreements || []).filter(a => !a.ended || a.endDay > state.day);
-  if (!ags.length) html += note('Aucun accord. Une mission « accord commercial » aux Relations extérieures en négocie un : ensuite, plus besoin de mission pour échanger les produits couverts.');
+  if (!ags.length) html += `<p>Aucun accord. Une mission en négocie un : ${goBtn('Missions', 'foreign', 'Missions')}.</p>`;
   else html += note(`Produits que le pays achète : chaque semaine, l’excédent par rapport à la demande intérieure (besoins des chantiers, camps et ateliers, réserves des entrepôts, un mois de vivres des ménages) part seul au prix de l’accord, dans la limite du plafond et du quai. Seuls les producteurs vendent (entreprises publiques, sociétés privées), sur leur invendu et jamais sous leur coût de revient ; la ${DISTRIBUTION.name} ne vend qu’à l’intérieur ; le journal annonce la première vente et fait le bilan de chaque mois. Rien n’est exigé, donc pas de pénalité. Un « contrat ferme » garantit au contraire un volume chaque mois (préavis, pénalités si la livraison manque) et prend alors la place de la vente automatique.`);
   for (const a of ags) {
     html += `<p><b>${MARKETS[a.country].name}</b> · jusqu’au ${shortDate(a.endDay)}${a.customsCut ? ` · douane réduite de ${fmt(a.customsCut * 100)} %` : ''}${a.endDay <= state.day ? ' <span class="warn">(expiré)</span>' : ''}</p><table class="grid"><tr><th>Produit</th><th>Sens</th><th>Prix</th><th>Plafond / mois</th><th></th></tr>`;
@@ -188,7 +176,6 @@ function commerceSummary() {
     }
     html += '</table>';
   }
-
   // Ports : une carte par quai (catégorie, débit, occupation, navires, stock au quai, surestaries) (lot V4-L1)
   html += '<h3>Ports</h3><div class="portgrid">';
   for (const P of allPorts()) {
@@ -265,11 +252,7 @@ function commerceSummary() {
   }
   html += '</table>' + note('Chaque entrepôt a sa capacité et sa flotte : ses charrettes livrent les chantiers, camps et ateliers de son rayon, et ramènent la production voisine. Les réserves sont des seuils minimaux que la Société nationale remplit ; celle du port d’arrivée est ce qu’il garde en plus, et ne vend pas. Changer le nombre de charrettes d’un entrepôt les prend au port ou les y rend. De nouveaux entrepôts se lancent depuis « Chantiers », n’importe où à terre.');
   html += warehouseGoodsHtml();
-  const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly && !GOODS[g].noTrade);
-  if (!hqBuilt('commerce')) html += `<h3>Commande spéciale</h3><p><span class="stamp">Bloqué</span> Pas de commande spéciale tant que le Commerce n’a pas son siège (${PROJECTS[hqType('commerce')].name.toLowerCase()}) : pas de stock de précaution.</p></div></div>`;
-  else html += `<h3>Commande spéciale</h3>
-    <div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div>
-    <p class="quote" id="spQuote"></p></div></div>`;
+  html += '</div></div>';
 
   // Navires et flux en cours (automatiques)
   const flows = state.transports;
@@ -277,9 +260,17 @@ function commerceSummary() {
   return html;
 }
 
+// Commerce › Importations › Commande spéciale : ce que l'État commande lui-même, avec ce que le pays a et consomme déjà
+function specialOrderHtml() {
+  if (!hqBuilt('commerce')) return `<h3>Commande spéciale</h3><p><span class="stamp">Bloqué</span> Pas de commande spéciale tant que le Commerce n’a pas son siège (${PROJECTS[hqType('commerce')].name.toLowerCase()}).</p>`;
+  const special = Object.keys(GOODS).filter(g => !GOODS[g].well && !GOODS[g].migrants && !GOODS[g].exportOnly && !GOODS[g].noTrade);
+  return `<h3>Commande spéciale</h3><div class="form"><select id="spGood">${special.map(g => `<option value="${g}" ${g === ui.spGood ? 'selected' : ''}>${GOODS[g].name}</option>`).join('')}</select><input id="spQty" type="number" min="1" step="1" value="${ui.spQty}">${button('special-order', 'Commander')}</div><div id="spStock"></div><p class="quote" id="spQuote"></p>`;
+}
 function updateQuotes() {
   const el = document.getElementById('spQuote');
   if (!el) return;
+  { const box = document.getElementById('spStock'), g = ui.spGood, b = goodNeed(g), stock = physicalStock(g), sea = state.ships.filter(x => x.good === g).reduce((t, x) => t + x.qty, 0), u = GOODS[g].unit;
+    if (box) box.innerHTML = finTile([['En stock dans le pays', stock < 0.05 ? 'rien' : `${eQ(stock)} ${u}`, stock < 0.05 ? 'neg' : ''], ['Consommé par mois', b.need < 0.05 ? 'rien' : `${eQ(b.need)} ${u}`], ['Produit par mois', b.prod < 0.05 ? 'rien' : `${eQ(b.prod)} ${u}`], ['En mer ou en route', sea < 0.05 ? 'rien' : `${eQ(sea)} ${u}`], ['Le stock tient', b.need < 0.05 ? '—' : stock / b.need * WEEKS_PER_MONTH > 52 ? 'plus d’un an' : `${fmtP(stock / b.need * WEEKS_PER_MONTH)} semaines`, b.need >= 0.05 && stock / b.need * WEEKS_PER_MONTH < 4 ? 'neg' : '']]); }
   const qty = Math.floor(Number(ui.spQty));
   if (!(qty > 0)) { el.textContent = 'Quantité invalide.'; return; }
   const q = importQuote(ui.spGood, qty);

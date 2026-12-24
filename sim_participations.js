@@ -75,7 +75,7 @@ function createGroup(ids, name) {
   const N = groupNeeds(F), t = 'grp' + n, top = Math.min(N.top, Math.max(0, Math.floor(roomNow() - moveDue(ids, 'grp' + n)))), D = (state.districts || []).find(x => x.id === d);
   const e = enterpriseFor(t); Object.assign(e, { co: true, main: F[0].type, goods: [], district: d, born: state.day, name: String(name || '').trim().slice(0, 40) || groupName(D) });
   moveSites(F.map(f => f.id), t);
-  if (top > 0) { e.cash += top; e.capital += top; state.pendingCapital += top; plAdd(e, 'recap', top); }
+  if (top > 0) { e.cash += top; txn(e, 'recap', top, '', 0, 'Trésor'); e.capital += top; state.pendingCapital += top; plAdd(e, 'recap', top); }
   addLog(`${e.name} est créée avec ${fmt(F.length)} sites : ${fmt(Math.round(N.cash))} de caisse, ${fmt(Math.round(N.debt))} de dette envers le Trésor${top > 0 ? `, et ${fmt(top)} de fonds de roulement` : ''}.`);
   recordChoice('Entreprises publiques', `nouvelle société : ${e.name}`, `${fmt(F.length)} sites réunis`);
   return null;
@@ -105,7 +105,7 @@ const outShare = e => isMixed(e) ? 1 - stateShare(e) : 0;
 // L'impôt sur les bénéfices d'une société mixte, au taux des sociétés privées
 function mixedTax(e, profit) {
   if (!isMixed(e) || !(profit > 0) || !(e.cash > 0)) return 0;
-  const t = Math.min(e.cash, profit * state.corporateTaxRate); e.cash -= t; e.taxPaid = (e.taxPaid || 0) + t; plAdd(e, 'tax', t); bookAdd(e, 'tax', t); return t;
+  const t = Math.min(e.cash, profit * state.corporateTaxRate); e.cash -= t; txn(e, 'tax', -t, '', 0, 'Trésor'); e.taxPaid = (e.taxPaid || 0) + t; plAdd(e, 'tax', t); bookAdd(e, 'tax', t); return t;
 }
 // L'État apporte de l'argent ou un site à une société mixte : il reçoit des actions neuves, à la valeur d'avant l'apport. inside : l'apport est déjà dans ses livres
 function stateBrings(t, v, inside = false) {
@@ -242,7 +242,7 @@ function noteRestr(t, done, before = entResultMonth(state.enterprises[t])) {
 // La dette d'une entreprise envers le Trésor s'éteint de trois façons : sa caisse, une levée publique (l'argent revient au Trésor, la créance devient du capital), une ouverture de capital
 function clearDebtCash(t) {
   const e = state.enterprises[t], v = Math.min(e.advance || 0, entFreeCash(t)); if (!(v >= 1)) return 'Sa caisse ne dépasse pas son mois de charges.';
-  e.cash -= v; e.advance -= v; flow('advanceRepaid', v); addLog(`${ENTERPRISES[t].name} rembourse ${fmt(Math.round(v))} au Trésor.`); return null;
+  e.cash -= v; txn(e, 'advback', -v, '', 0, 'Trésor'); e.advance -= v; flow('advanceRepaid', v); addLog(`${ENTERPRISES[t].name} rembourse ${fmt(Math.round(v))} au Trésor.`); return null;
 }
 const clearDebtLevy = t => { const a = Math.ceil((state.enterprises[t].advance || 0) / 500) * 500; return a < 500 ? 'Cette dette est trop petite pour une levée.' : launchLevy(a, 5, 'debt:' + t); };
 function levyClears(L, got) {

@@ -243,7 +243,7 @@ Object.assign(AFFAIRS, {
     title: a => `Une rallonge : ${BUDGET_LINES[a.key.split(':')[2]].name.toLowerCase()}`,
     open: ['le budget « {l} » est de {w} cette année. Aujourd’hui, {b}.', 'on a voté {w} pour « {l} ». Aujourd’hui, {b}.'],
     cause: a => `Il faudrait ${fmt(a.v)} de plus d’ici décembre. Il reste ${fmt(Math.round(Math.max(0, voteNow() ? voteNow().reserve : 0)))} dans la réserve pour imprévus.`,
-    after: () => [['Sans rallonge', 'tout reprend le 1er janvier, avec le nouveau budget']],
+    after: a => [['Sans rallonge', a.key.split(':')[2] === 'research' ? 'les équipes touchent un demi-salaire pendant deux mois, puis elles partent ; ce qui est trouvé est gardé' : 'tout reprend le 1er janvier, avec le nouveau budget']],
     options(a) { const V = voteNow(), k = a.key.split(':')[2]; if (!V) return []; const spare = Math.round(Math.min(a.v, Math.max(0, V.reserve))), others = budgetKeys().filter(x => x !== k && budgetVoted(x) !== null && budgetLeft(x) >= 100 && !budgetBlocked(x)).sort((x, y) => budgetLeft(y) - budgetLeft(x)).slice(0, 2);
       const lv = affLevy(a.v, 5, 'works', { x: 'k', on: false, label: `Une levée hors programme : ${fmt(Math.round(a.v / 500) * 500)}`, text: 'Elle dépasse le programme d’emprunt : la Commission le notera.' });
       return [spare >= 100 && { id: 'spare', x: 'k', label: `${fmt(spare)} de la réserve pour imprévus`, when: 'Tout de suite', on: true, text: 'Déjà votés, pour ce genre de cas.', run: () => budgetMore(k, spare, 'spare') },

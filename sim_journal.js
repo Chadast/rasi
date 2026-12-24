@@ -76,8 +76,6 @@ function describeAction(b) {
     case 'reject-offer': return ['Relations extérieures', `offre écartée : ${offerText(o)}`];
     case 'send-counter': return o && ['Relations extérieures', `contre-proposition à ${MARKETS[o.country].name} : ${askText(o, readCounterForm(o))}`];
     case 'research-start': { const k = b.dataset.tech, f = (ui.rs || {})[k] || {}, n = Number(b.dataset.teams || f.teams || 1), pace = b.dataset.pace || f.pace || 'normal'; return ['Recherche', `programme de recherche : ${TECHS[k].name}, ${teamsLabel(n)}, rythme ${paceLabel(pace)} (tutelle : ${bureauName(techMinistry(k))})`]; }
-    case 'research-stop': { const k = b.dataset.tech; return [bureauName(techMinistry(k)), `programme arrêté : ${TECHS[k].name}`]; }
-    case 'modernize': return ['Économie', `moderniser : ${ENTERPRISES[b.dataset.type].name}`];
     case 'ent-link': return ['Finances', `${ENTERPRISES[b.dataset.type].name} : ${b.dataset.kind === 'opex' ? 'exploitation' : 'agrandissements'} ${entLinked(b.dataset.type, b.dataset.kind) ? 'débranchés' : 'rebranchés'} du Trésor`];
     case 'atelier-priority': return ['Industrie', +b.dataset.k ? `priorité des commandes aux Ateliers : ${ATELIERS.priorities[+b.dataset.k].toLowerCase()}` : 'priorité des commandes aux Ateliers levée'];
     case 'transport-decree': return ['Transports', +b.dataset.k ? `ordre public de priorité : ${TRANSPORT_CLASSES[+b.dataset.k].toLowerCase()}` : 'ordre public de priorité levé'];

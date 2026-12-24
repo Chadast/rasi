@@ -23,12 +23,13 @@ function costPlace() {
 }
 const producerType = g => Object.keys(FACILITIES).find(k => FACILITIES[k].output === g);
 // Coût théorique d'une unité, sans transport : main-d'œuvre, usure des outils, intrants (null si aucun site ne le produit)
-function theoCost(g, seen = new Set()) {
+// has : les améliorations comptées (celles au point, par défaut) ; cheap : un intrant se compte au moins cher de sa fabrication et de l'import
+function theoCost(g, seen = new Set(), has = techDone, cheap = false) {
   const type = producerType(g);
   if (!type || seen.has(g)) return null;
   seen.add(g);
   const def = FACILITIES[type];
-  const fx = techEffects({ techs: Object.fromEntries(Object.keys(TECHS).filter(k => TECHS[k].type === type && techDone(k)).map(k => [k, { practice: 1 }])) });
+  const fx = techEffects({ techs: Object.fromEntries(Object.keys(TECHS).filter(k => TECHS[k].type === type && has(k)).map(k => [k, { practice: 1 }])) });
   const out = siteOutputMonth(def) * fx.output;
   if (!(out > 0)) return null;
   const labor = {};
@@ -37,11 +38,42 @@ function theoCost(g, seen = new Set()) {
   const tools = crew * toolWear() * marketPrice('tools') / out;
   const inputs = {};
   for (const [gi, per] of Object.entries(inputsOf(def))) {
-    const sub = theoCost(gi, new Set(seen)), qty = per * (fx.inputs[gi] || 1);
-    inputs[gi] = { qty, unit: sub ? sub.total : marketPrice(gi), own: !!sub };
+    const sub = theoCost(gi, new Set(seen), has, cheap), qty = per * (fx.inputs[gi] || 1);
+    inputs[gi] = { qty, unit: !sub ? marketPrice(gi) : cheap && !GOODS[gi].localOnly && !GOODS[gi].exportOnly ? Math.min(sub.total, importParity(gi)) : sub.total, own: !!sub };
   }
   const laborT = Object.values(labor).reduce((t, v) => t + v, 0), inputsT = Object.values(inputs).reduce((t, x) => t + x.qty * x.unit, 0);
-  return { type, labor, laborT, tools, inputs, inputsT, total: laborT + tools + inputsT, techs: Object.keys(TECHS).filter(k => TECHS[k].type === type && techDone(k)) };
+  return { type, labor, laborT, tools, inputs, inputsT, total: laborT + tools + inputsT, techs: Object.keys(TECHS).filter(k => TECHS[k].type === type && has(k)) };
+}
+// Fabriquer ce qu'on importe (24 décembre 2026) : les améliorations qui manquent, dans tous les arbres de la chaîne, pour qu'un bien fait ici coûte moins que l'import.
+// On prend à chaque pas celle qui baisse le plus le coût pour son prix, avec ce qu'elle attend elle-même ; null si le bien est déjà rentable, ou ne s'importe pas
+const chainTypes = (g, seen = new Set()) => { const t = producerType(g); if (!t || seen.has(t)) return seen; seen.add(t); for (const gi in inputsOf(FACILITIES[t])) chainTypes(gi, seen); return seen; };
+function techNeeds(k, have, out = []) { // une amélioration et tout ce qu'elle attend, dans l'ordre
+  if (have.has(k) || out.includes(k)) return out;
+  const T = TECHS[k], tree = TECHS_OF_TREE[T.tree] || [];
+  for (const j of tree) if (TECHS[j].stage < T.stage) techNeeds(j, have, out);
+  for (const j of T.requires || []) techNeeds(j, have, out);
+  for (const l of RESEARCH_LINKS) if (l.blocking && l.from === T.tree) for (const j of TECHS_OF_TREE[l.to] || []) if (TECHS[j].stage <= l.stage) techNeeds(j, have, out);
+  if (!out.includes(k)) out.push(k); return out;
+}
+let substCache = null;
+function substitutions() {
+  const key = state.day + '|' + Object.keys(TECHS).filter(techDone).length; if (substCache && substCache.key === key && substCache.st === state) return substCache.L;
+  const L = [];
+  for (const g in GOODS) {
+    if (GOODS[g].localOnly || GOODS[g].exportOnly || !producerType(g)) continue;
+    const parity = importParity(g), C = theoCost(g, new Set(), techDone, true); if (!C || !(parity > 0) || C.total <= parity) continue;
+    const types = chainTypes(g), have = new Set(Object.keys(TECHS).filter(techDone)), path = []; let cost = C.total;
+    while (cost > parity && path.length < 60) {
+      let best = null;
+      for (const k in TECHS) { if (have.has(k) || !types.has(TECHS[k].type)) continue;
+        const N = techNeeds(k, have), h = new Set([...have, ...N]), c = theoCost(g, new Set(), j => h.has(j), true).total, v = (cost - c) / N.reduce((t, j) => t + TECHS[j].effort, 0);
+        if (c < cost - 1e-6 && (!best || v > best.v)) best = { v, N, c }; }
+      if (!best) break;
+      for (const j of best.N) { have.add(j); path.push(j); } cost = best.c;
+    }
+    const B = goodNeed(g); L.push({ g, cost: C.total, parity, path, end: cost, ok: cost <= parity, imp: B.imp, need: B.need, sites: state.facilities.some(f => !f.ruin && f.type === C.type) });
+  }
+  substCache = { key, st: state, L }; return L;
 }
 // D'où part le produit : le site du pays le plus proche du lieu ; sans site, le gisement confirmé le plus proche ; sinon sur place
 function costSource(g, place) {
@@ -194,20 +226,6 @@ function ateliersHtml() {
   if (open.length) h += '<table class="grid even free"><tr><th>Client</th><th>Commande</th><th>Atelier</th><th>Prix</th><th>Livré</th><th>Date promise</th></tr>'
     + open.map(o => `<tr><td>${orderClientName(o.client)}</td><td>${prodLabel(o.product, o.qty)}</td><td>${(ateliers().find(a => a.id === o.atelier) || {}).name || ''}</td><td>${fmt(o.price)}</td><td>${fmtP(o.done)} / ${fmtP(o.qty)}</td><td class="${o.lateWeeks ? 'warn' : ''}">${shortDate(o.dueDay)}${o.lateWeeks ? ` · ${fmt(o.lateWeeks)} sem. de retard` : ''}</td></tr>`).join('') + '</table>';
   return h;
-}
-function economySummary() { // deux tables lues ailleurs : les prix au port (Commerce) et l'alimentation (Ménages)
-  const hh = state.hh; let html = '';
-  // Prix du marché intérieur : parité importation
-  html += '<h3>Prix du marché (au port)</h3><table class="grid"><tr><th>Bien</th><th>Prix mondial</th><th>Meilleure route</th><th>Fret</th><th>Douane</th><th>Parité import</th><th>Prix du marché</th></tr>';
-  for (const g of stockGoods().filter(x => !GOODS[x].exportOnly)) {
-    const b = bestRoute(g);
-    if (!b) continue;
-    const cif = cifAt(b.route, g);
-    html += `<tr><td>${GOODS[g].name} <small>(${GOODS[g].unit === 't' ? 'la t' : 'la caisse'})</small></td><td>${fmt(GOODS[g].importPrice * sellsAt(b.route, g))}</td><td>${ROUTES[b.route].name}</td><td>${fmt(ROUTES[b.route].freightPerTon * GOODS[g].tons)}</td><td>${fmt(cif * customsFor(b.route, g))}</td><td>${fmt(b.cost)}</td><td><b>${fmt(marketPrice(g))}</b>${state.prices && state.prices[g] ? ' <small>(prix intérieur)</small>' : ''}</td></tr>`;
-  }
-  html += '</table>' + note(`Les producteurs vendent au prix du marché : le prix intérieur pour un bien produit à Rasi (Commerce, « Prix intérieurs »), sinon la parité import ; elles paient le transport jusque-là (${fmt(LAND.costPerTonKm)} par tonne et par km). Un site mal relié au port peut donc perdre de l’argent.`);
-
-  return html;
 }
 
 // ---------- Économie › Programmes : les agences à gauche, celle qu'on regarde à droite ----------

@@ -22,8 +22,10 @@ function catalogCard(key, head, text, foot, full) {
 function cardModalHtml() {
   if (!ui.cardOpen) return '';
   const [kind, id] = ui.cardOpen.split(':');
-  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id, true) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, catalogInfo(id), true)
+  const html = kind === 'tech' && TECHS[id] ? techCardHtml(id) : kind === 'project' && PROJECTS[id] ? projectCardHtml(id, catalogInfo(id), true)
     : kind === 'wh' ? warehouseCardHtml(Number(id))
+    : kind === 'firm' ? firmCardHtml(Number(id))
+    : kind === 'merchant' ? merchantCardHtml(Number(id))
     : kind === 'person' ? personPageHtml(ui.cardOpen.slice(7))
     : kind === 'channel' && state.channels[id] ? channelCardHtml(id, true)
     : kind === 'contract' ? (x => x ? contractCard(x, true) : '')(stateContracts().find(x => contractKey(x) === id)) : '';
@@ -221,31 +223,23 @@ function projectCardHtml(type, info, full = false) {
     + `<div class="pc-sec"><h5>Possible ici</h5>${S.place ? cardRows(S.place) : '<p class="pc-sent">Aucune case choisie.</p>'}${pickBtn}</div></div>`
     + `<div>${cardSection('Pour tourner', S.run)}${cardSection('Règles', S.rules)}</div></div><p>${action}</p></div>`;
 }
-// Carte d'une amélioration : courte dans le catalogue de la recherche ; en grand (frise des arbres, lot R7), elle porte aussi les étapes
-// du programme et leurs dates, la grille équipes × rythme avec « Lancer », et l'adoption site par site
-function techCardHtml(k, full = false, showTutelle = true) {
-  const T = TECHS[k], t = techState(k), prog = R_().programs.find(p => p.tech === k), done = techDone(k);
-  const canStart = !prog && techAvailable(k) && hqBuilt('research') && hqBuilt(techMinistry(k));
-  let action;
-  if (done) action = `<small>Au point le ${shortDate(techDoneDay(k))}.</small>`;
-  else if (prog) action = '<small>Programme en cours.</small>';
-  else if (!techAvailable(k)) action = `<small class="warn">Attend : ${techWaiting(k).join(', ')}.</small>`;
-  else if (!hqBuilt('research')) action = '<small>Programme impossible pour l’instant.</small>';
-  else if (!hqBuilt(techMinistry(k))) action = `<small>Programme impossible tant que ${bureauName(techMinistry(k))} n’a pas son siège.</small>`;
-  else action = full ? '' : programPicker(k, 'Lancer le programme'); // en grand, la grille de la carte lance le programme
-  const learning = learnsNow(k) && learnRate(k) > 0 ? `Apprentissage : ${fmt(learnRate(k) * WEEKS_PER_MONTH)} / mois ; seul, fin ${etaWeeksText(techEtaWeeks(k, null))}` : 'Pas d’apprentissage pour l’instant : une amélioration à la fois par secteur, et il faut des sites qui produisent.';
-  const head = `<b>${T.name}</b> <small>· ${FACILITIES[T.type].name}${T.tree ? ` · ${RESEARCH_TREES[T.tree].name}, stade ${fmt(T.stage)}` : ''}${showTutelle ? ` · tutelle : ${bureauName(techMinistry(k))}` : ''}</small>`;
-  let text = `<p><b>${techEffectText(T.effect)}</b></p><p>${T.description || ''}</p>`
-    + `<small>Rythme normal : ${fmt(T.months)} mois, soit ${fmt(T.effort)} d’effort${(T.requires || []).length ? `<br>Prérequis : ${T.requires.map(j => TECHS[j].name).join(', ')}` : ''}${techWaiting(k).length && !done && !full ? `<br>Attend : ${techWaiting(k).join(', ')}` : ''}<br>${learning}</small>`;
-  if (full) {
-    text += `<h5>Les étapes</h5>${techStagesTable(k)}`;
-    if (prog) text += `<p>${programStatus(prog)} ; ${fmt(prog.spent)} dépensés sur ${fmt(prog.cost)} prévus. ${button('research-stop', 'Arrêter le programme', `data-tech="${k}"`)}</p>`;
-    else if (!done && techAvailable(k)) text += `<h5>Lancer un programme</h5>${programOptions(k, canStart)}`;
-    text += techAdoptionHtml(k);
-  }
-  const foot = bar(Math.min(1, t.points / T.effort), `${fmt(t.points)} / ${fmt(T.effort)}`) + action;
-  const html = catalogCard('tech:' + k, head, text, foot, full);
-  return full ? html.replace('<div class="card">', '<div class="card wide">') : html;
+// Carte d'une amélioration (24 décembre 2026) : à gauche ce qu'elle apporte et ce qu'elle demande, à droite le programme à lancer ou les sites à équiper ;
+// les règles sont au survol, un manque est en rouge
+function techCardHtml(k) {
+  const T = TECHS[k], G = techNational(k), t = techState(k), one = techGainMonth(k, marketPrice), wait = techWaiting(k);
+  const gives = [['Effet', `<b>${techEffectText(T.effect)}</b>`], ['Gain d’un site', `<b class="pos">${fmtSigned(Math.round(one))} / mois</b> <small>niveau 1, au complet</small>`],
+    ['Gain pour le pays', G.sites.length ? `<b class="pos">${fmtSigned(Math.round(G.all))} / mois</b> <small>${G.sites.length > 1 ? `les ${fmtP(G.sites.length)} sites d’aujourd’hui` : 'le seul site d’aujourd’hui'}</small>` : '<span class="warn">aucun site dans le pays</span>']];
+  const asks = [['Sur chaque site', `<span class="kw" title="${esc(plainText(equipText(k)))}">${equipText(k, true)}</span>`]];
+  let right;
+  if (G.st === 'done') right = `<h5>Sur les sites</h5>${techAdoptionHtml(k)}<p class="pc-sent">Un site s’équipe seul quand un an de gain paie le chantier.</p>`;
+  else if (G.prog) right = `<h5>Programme en cours</h5>${cardRows([['État', programStatus(G.prog)], ['Fin', etaWeeksText(techEtaWeeks(k, G.prog))], ['Dépensé', `${fmt(Math.round(G.prog.spent))} sur ${fmt(Math.round(G.prog.cost))} prévus`], ['Gens réservés', `${Object.entries(teamCrew(G.prog.held || 0, G.prog.leadD || 0)).filter(([, n]) => n).map(([q, n]) => `${fmtP(n)} ${q}`).join(', ') || 'personne'}`]])}`;
+  else if (wait.length) right = `<h5>Pas encore possible</h5><p>Attend : ${wait.join(', ')}.</p>`;
+  else right = `<h5>Lancer un programme</h5>${programOptions(k)}`;
+  return `<div class="card wide pcard-full tcard">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<div class="pc-head">${techStampSvg(k, G.st)}<h4>${T.name}</h4></div>`
+    + `<div class="pc-por">${RESEARCH_TREES[T.tree].name}, stade ${fmt(T.stage)} · ${bureauName(techMinistry(k))}${G.st === 'done' ? ` · au point le ${shortDate(techDoneDay(k))}` : ''}</div>`
+    + `<div class="pc-cols"><div>${cardSection('Ce qu’elle apporte', gives, T.description ? `<p class="pc-sent">${T.description}</p>` : '')}${cardSection('Ce qu’elle demande', asks)}`
+    + `${G.st === 'done' ? '' : `<div class="pc-sec"><h5>Où elle en est</h5>${bar(G.share, `${fmtP(G.share * 100)} %`)}${techStagesHtml(k)}<p class="pc-sent">${G.learning ? `La pratique des sites l’avance seule : fin ${etaWeeksText(techEtaWeeks(k, null))}.` : 'La pratique ne l’avance pas : une seule amélioration à la fois par filière, et il faut des sites qui produisent.'}</p></div>`}</div>`
+    + `<div class="pc-sec">${right}</div></div></div>`;
 }
 
 // Ce que le catalogue sait d'un gabarit : case choisie, déjà engagé, estimation, matériaux, accès depuis l'entrepôt le plus proche

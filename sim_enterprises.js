@@ -42,7 +42,7 @@ function settleStateUse() {
       let missing = -gap;
       const fromSnd = Math.min(missing, state.snd.stock[g] || 0);
       state.snd.stock[g] = (state.snd.stock[g] || 0) - fromSnd;
-      if (fromSnd > 1e-6) { bookAdd(state.snd, 'lost', fromSnd * (state.snd.avg[g] || marketPrice(g))); sndDetail(`Stock sorti sans paiement : ${GOODS[g].name.toLowerCase()}`, -fromSnd * (state.snd.avg[g] || marketPrice(g))); state.sndLoss = state.sndLoss || {}; state.sndLoss[g] = (state.sndLoss[g] || 0) + fromSnd; }
+      if (fromSnd > 1e-6) { bookAdd(state.snd, 'lost', fromSnd * (state.snd.avg[g] || marketPrice(g))); state.sndLoss = state.sndLoss || {}; state.sndLoss[g] = (state.sndLoss[g] || 0) + fromSnd; }
       missing -= fromSnd;
       for (const e of sellersOf(g)) { const k = Math.min(missing, e.unsold[g] || 0); e.unsold[g] = (e.unsold[g] || 0) - k; missing -= k; }
     }
@@ -113,7 +113,7 @@ function dividendStep(x, profit, quarterEnd, finalDue) {
   else want = Math.max(0, x.qMargin) * divRateOf(x) * ENTERPRISE.interimShare;
   x.qMargin = 0;
   const div = blocked ? 0 : Math.min(want, Math.max(0, x.cash - workingReserve(x))); // jamais dans le fonds de roulement
-  if (div > 0) { x.cash -= div; x.dividends = (x.dividends || 0) + div; x.yDivPaid = (x.yDivPaid || 0) + div; plAdd(x, 'dividends', div); }
+  if (div > 0) { x.cash -= div; txn(x, 'div', -div, '', 0, 'Trésor'); x.dividends = (x.dividends || 0) + div; x.yDivPaid = (x.yDivPaid || 0) + div; plAdd(x, 'dividends', div); }
   { const r = noteDividend(x, div); if (finalDue) r.made = x.yMargin; }
   if (finalDue) { x.yMargin = 0; x.yDivPaid = 0; }
   return shareOut(x, div); // la part de l'État ; les autres actionnaires touchent la leur
@@ -576,8 +576,11 @@ function setSitesStaff(ids, n) {
     if (foremenFollow(f)) f.wanted.Q = foremenFor(f, f.wanted.N || 0); // les contremaîtres suivent les N (correctif du 1er décembre)
   }
 }
-// ================= Journal de caisse des entreprises publiques =================
-// La caisse de chaque entreprise publique, par entité (Société de distribution, Société de transport, chaque entreprise)
+// ================= Livre de caisse de chaque entreprise (24 décembre 2026, demande de l'auteur) =================
+// Chaque mouvement de caisse d'une entreprise publique, d'une autorité portuaire ou d'une société privée s'inscrit (txn) : le jour, sa nature, le montant, le bien,
+// la quantité, avec qui. Ce qu'aucun endroit du jeu n'a inscrit est rattrapé après chaque étape de la semaine (ledgerMark) sous le nom de l'étape : le livre tombe
+// toujours juste. Le détail est gardé BOOK.detail mois, les totaux par nature BOOK.months mois.
+const BOOK = { detail: 3, months: 24 };
 function publicEntities() {
   const out = {};
   if (state.snd) out.snd = state.snd;
@@ -585,17 +588,24 @@ function publicEntities() {
   for (const t in state.enterprises) out['ent:' + t] = state.enterprises[t];
   return out;
 }
-const publicCash = () => Object.fromEntries(Object.entries(publicEntities()).map(([k, e]) => [k, e.cash]));
-// Après chaque étape : l'écart de caisse de chaque entité est rangé sous le nom de l'étape (exact, rien n'échappe)
-function ledgerMark(step, before) {
-  const now = publicCash();
-  for (const [k, e] of Object.entries(publicEntities())) {
-    const d = now[k] - (before[k] ?? now[k]);
-    if (Math.abs(d) < 1e-6) continue;
-    const L = e.ledger = e.ledger || { month: {}, hist: [] };
-    L.month[step] = (L.month[step] || 0) + d;
+const bookHolders = () => [...plHolders().map(x => x[1]), ...(state.firms || []).filter(x => !x.closed)];
+const bookOf = (e, before = e.cash) => e.cashBook || (e.cashBook = { L: [], hist: [], at: before, sum: 0 });
+// À appeler juste après le mouvement de caisse
+function txn(e, k, v, g = '', q = 0, w = '') {
+  if (!e || !(Math.abs(v) > 1e-9)) return;
+  const B = bookOf(e, e.cash - v); B.sum += v;
+  for (let i = B.L.length - 1; i >= 0 && B.L[i][0] === state.day; i--) { const x = B.L[i]; if (x[1] === k && x[3] === g && x[5] === w) { x[2] += v; x[4] += q; return; } }
+  B.L.push([state.day, k, v, g, q, w]);
+}
+// Le nom de celui d'en face : une entreprise, une société, une centrale, un chantier, la réserve
+const actorName = f => !f ? '' : f.res ? 'Réserve stratégique' : f.snd ? DISTRIBUTION.name : f.house ? 'Maison de commerce' : f.acct ? ((centralState().accts[f.acct] || {}).name || '') : f.type && FACILITIES[f.type] ? siteLabel(f) : '';
+// Après chaque étape : ce qui a bougé sans être inscrit prend le nom de l'étape
+function ledgerMark(step) {
+  for (const e of bookHolders()) {
+    const B = bookOf(e), d = e.cash - B.at - B.sum;
+    if (Math.abs(d) > 1e-6) txn(e, 'step:' + step, d);
+    B.at = e.cash; B.sum = 0;
   }
-  return now;
 }
 // Les importations de la Société (lot V4E-2). Plus d'importation sur la prévision de ses ventes : elle n'importe que le déficit du marché local lu à la bourse.
 //  - Règle 2, un bien produit dans le pays (une offre de la bourse sur les 4 dernières semaines) : quand le spread dépasse le seuil depuis 8 semaines de suite et que la réserve
@@ -676,9 +686,9 @@ function recapitalizeEnt(t, loan = false) {
   if (!e) return 'Entreprise introuvable.';
   const v = ENT_RECAP;
   if (v > spendableCapital()) return NO_CAPITAL;
-  if (loan) { e.cash += v; e.advance = (e.advance || 0) + v; state.pendingAdvances = (state.pendingAdvances || 0) + v; addLog(`Le Trésor prête ${fmt(v)} : ${ENTERPRISES[t].name}. Elle le rend dès que sa caisse le permet.`); return null; }
+  if (loan) { e.cash += v; txn(e, 'advance', v, '', 0, 'Trésor'); e.advance = (e.advance || 0) + v; state.pendingAdvances = (state.pendingAdvances || 0) + v; addLog(`Le Trésor prête ${fmt(v)} : ${ENTERPRISES[t].name}. Elle le rend dès que sa caisse le permet.`); return null; }
   stateBrings(t, v);
-  e.cash += v; e.capital = (e.capital || 0) + v; state.pendingCapital += v; plAdd(e, 'recap', v); // décision du joueur : hors du robinet annuel, qui reste aux avances
+  e.cash += v; txn(e, 'recap', v, '', 0, 'Trésor'); e.capital = (e.capital || 0) + v; state.pendingCapital += v; plAdd(e, 'recap', v); // décision du joueur : hors du robinet annuel, qui reste aux avances
   addLog(`Le Trésor recapitalise ${t === 'snt' ? 'la ' + NATIONAL_TRANSPORT.name : ENTERPRISES[t].name} : +${fmt(v)} de capital.`);
   return null;
 }
@@ -702,19 +712,15 @@ function ledgerMonth() {
       P.hist = [{ label, ...P.month, cash: e.cash }, ...(P.hist || [])].slice(0, 6);
       P.month = {}; P.stockStart = sv;
     } }
+  // Le livre de caisse : le mois se ferme avec ses totaux par nature et sa caisse
   const label = dateOf(state.day - 8).toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-  for (const [k, e] of Object.entries(publicEntities())) {
-    const L = e.ledger = e.ledger || { month: {}, hist: [] };
-    const stock = k === 'snd' ? sndStockValue() : null;
-    L.hist = [{ label, flows: L.month, cash: e.cash, stock, detail: L.detail || {} }, ...(L.hist || [])].slice(0, 6);
-    L.month = {}; L.detail = {};
+  for (const e of bookHolders()) {
+    const B = bookOf(e), T = {}, first = state.day - (gameDate().getUTCDate() - 1), next = B.L.filter(x => x[0] >= first), later = next.reduce((t, x) => t + x[2], 0); B.L = B.L.filter(x => x[0] < first); // ce qui date déjà du mois neuf y reste
+    for (const x of B.L) { const t = T[x[1]] = T[x[1]] || [0, 0]; t[x[2] > 0 ? 0 : 1] += x[2]; }
+    B.hist = [{ label, T, cash: e.cash - later, L: B.L.map(x => [x[0], x[1], Math.round(x[2] * 100) / 100, x[3], Math.round(x[4] * 100) / 100, x[5]]) }, ...B.hist].slice(0, BOOK.months); B.L = next;
+    for (const m of B.hist.slice(BOOK.detail)) delete m.L;
+    delete e.ledger; // l'ancien journal par étape
   }
-}
-// Détail des opérations de la Société (ventes, achats, importations) par nature, pour le mois en cours
-function sndDetail(key, v) {
-  const L = state.snd.ledger = state.snd.ledger || { month: {}, hist: [] };
-  L.detail = L.detail || {};
-  L.detail[key] = (L.detail[key] || 0) + v;
 }
 
 // Mise à jour « v2 finale » : chaque nouveau champ reçoit sa valeur par défaut dans une partie plus ancienne

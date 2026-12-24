@@ -851,6 +851,7 @@ const RESERVE_CAP = { name: 'Réserve stratégique nationale', mode: 'absolute',
 // Lot R8, partie 4 : la réserve stratégique nationale (docs/RESERVE_STRATEGIQUE.md)
 const RESERVE = {
   maxTargetWeeks: 26,        // cible par bien : de 0 à 26 semaines de consommation du pays
+  bidOver: 1.05,             // elle offre 5 % de plus que la bourse, pour passer avant les autres acheteurs
   shortWeeks: 2,             // un bien manque déjà (pas d'achat, déblocage) sous 2 semaines de consommation libre du pays
   stopWeeks: 2,              // le déblocage s'arrête 2 semaines après la fin de la condition
   notFoundWeeks: 13,         // introuvable 3 mois : dossier d'importation spéciale au Gouverneur
@@ -1004,7 +1005,7 @@ const OBJECTIVES = {
 
 // Lot R11 : les ministères en données. Un ministère = ses directions ; une direction = ses pages ; une page = ses parties, lues l'une sous l'autre
 // comme un dossier. Une partie est le titre d'une section de la vue du ministère, « ministère:titre » (la section d'un autre ministère), ou « @… » :
-// @kpis, @dossiers, @totals, @opex, @capex, @reforms, @watch, ou @fn:nom[:argument] (SEC_FN, ui_secretariats.js). Une direction à une seule page garde
+// @kpis, @dossiers, @totals, @opex, @capex, @reforms, ou @fn:nom[:argument] (SEC_FN, ui_secretariats.js). Une direction à une seule page garde
 // le nom de la direction. Une page n'est jamais découpée en plusieurs : pour en ajouter une, l'écrire ici (ui_bureaux.js, secretariatPage, la montre).
 // « Plafonds annuels » est ENT_CAP_PAGE (sim_finance.js) : les liens du jeu l'écrivent par cette constante.
 const MINISTRY_HEAD = ['@kpis', '@dossiers', '@totals'];
@@ -1033,9 +1034,9 @@ const MINISTRIES = {
   ],
   commerce: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
-    ['Importations', [['Commande spéciale', ['Commande spéciale']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
-    ['Stocks de l’État', [['Société nationale', [DISTRIBUTION.name]], ['Réserve stratégique', ['@fn:reserve']]]],
-    ['Marché intérieur', [['Marchés et commerçants', ['@fn:access', '@fn:merchants', '@fn:merchantsArchive']], ['Échanges par marché', ['@fn:marketTrade']], ['Prix', ['@fn:domesticPrices', 'Ventes par produit', 'economy:Prix du marché (au port)', '@fn:priceIndexLine']]]],
+    ['Importations', [['Commande spéciale', ['@fn:specialOrder']], ['Routes', ['Routes']], ['Licences d’importation', ['@fn:licenses']], ['Politique commerciale', ['@fn:tradePolicy']]]],
+    ['Réserve stratégique', [['Réserve stratégique', ['@fn:reserve']]]],
+    ['Marché intérieur', [['Districts', ['@fn:districtsTrade']], ['Prix du pays', ['@fn:countryPrices']]]],
     ['Contrats', [['Contrats', ['@fn:stateContracts', 'Accords commerciaux']], ['Pénalités', ['@fn:penalties']]]],
   ],
   transport: [
@@ -1079,7 +1080,7 @@ const MINISTRIES = {
   ],
   agriculture: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ...DIRECTIONS.agriculture.map(d => directionEntry('agriculture', d))],
   research: [
-    ['Secrétariat général', [['Résumé', MINISTRY_HEAD]]],
+    ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@fn:researchBoard', '@totals']]]],
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
   justice: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Affaires, crimes et procès', ['Affaires et tribunaux', 'Les droits', 'Crimes et peines', 'Procès contre l’État']], ['Inspections', ['Les ministères', 'Les employeurs']]]]],

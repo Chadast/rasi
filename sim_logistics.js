@@ -64,13 +64,13 @@ function quayBonus(P, c) { const n = quayCats(P).filter(x => x === c).length, r 
 // lui avance, remboursé sur ses droits). La cargaison de l'État ne lui paie rien (l'État se la paie à lui-même).
 const portAcct = P => centralAcct('port:' + P.depotId, 'Autorité portuaire de ' + ((depotById(P.depotId) || {}).name || 'port'));
 const quayStaffWeek = P => { const w = portWild(P), reg = portQuays(P) - w; return (reg * (QUAY.staff.Q * WAGES.Q + QUAY.staff.N * WAGES.N) + w * QUAY.wildStaff.N * WAGES.N + quayCats(P).reduce((t, c) => t + QUAY_CATS[c].N * WAGES.N, 0)) / WEEKS_PER_MONTH; };
-function portDue(P, fee, owner) { if (owner === 'state') { flow('quay', fee); flow('quayState', fee); } else { const a = portAcct(P); a.cash += fee; plAdd(a, 'dues', fee); } }
+function portDue(P, fee, owner) { if (owner === 'state') { flow('quay', fee); flow('quayState', fee); } else { const a = portAcct(P); a.cash += fee; txn(a, 'dues', fee); plAdd(a, 'dues', fee); } }
 function portAuthWeek() {
   for (const P of allPorts()) {
     const a = centralState().accts['port:' + P.depotId];
     if (!a || a.advance > 0) continue; // d'abord rembourser l'avance du Trésor (centralesWeek)
     const wage = quayStaffWeek(P), pay = Math.min(Math.max(0, a.cash), wage);
-    if (pay > 0) { a.cash -= pay; flow('quay', pay); plAdd(a, 'dockers', pay); }
+    if (pay > 0) { a.cash -= pay; txn(a, 'wages', -pay, '', 0, 'dockers'); flow('quay', pay); plAdd(a, 'dockers', pay); }
     const extra = Math.max(0, a.cash - PORT_FEES.authKeepWeeks * wage);
     if (extra > 0) { a.cash -= extra; flow('quay', extra); plAdd(a, 'reversed', extra); }
   }
@@ -897,7 +897,7 @@ Object.defineProperty(GOODS.cart, 'importPrice', { configurable: true, get: () =
 // Facturer un transport : la société encaisse
 function sntBill(amount) {
   if (!state.snt || !(amount > 0)) return;
-  state.snt.cash += amount; state.snt.week.revenue += amount; state.snt.cum.revenue += amount;
+  state.snt.cash += amount; txn(state.snt, 'sale', amount, '', 0, 'transports facturés'); state.snt.week.revenue += amount; state.snt.cum.revenue += amount;
 }
 // Chaque semaine : les charretiers sont payés ; la société achète les charrettes qu'il faut aux entrepôts dont des transports attendent
 function transportWeek() {
@@ -907,7 +907,7 @@ function transportWeek() {
   const busy = warehouses().reduce((t, w) => t + Math.ceil(w.cartsUsed || 0), 0);
   const wages = busy * TRANSPORT.driverWageMonth / WEEKS_PER_MONTH;
   T.busyCarts = busy;
-  T.cash -= wages; T.week.wages += wages; T.cum.wages += wages;
+  T.cash -= wages; txn(T, 'wages', -wages, '', 0, 'charretiers'); T.week.wages += wages; T.cum.wages += wages;
   // Le personnel de ses parcs à charrettes (un dresseur, deux bouviers chacun), payé chaque semaine
   const parks = sntParks(), parkPay = parks.length * (CART_PARK.crew.Q * WAGES.Q + CART_PARK.crew.N * WAGES.N) / WEEKS_PER_MONTH;
   if (parkPay > 0) { T.cash -= parkPay; T.week.wages += parkPay; T.cum.wages += parkPay; toHH('wages', parkPay); }
@@ -1199,8 +1199,8 @@ function demurrageWeekly(s) {
 const demurrageLabel = { state: 'l’État', snd: 'la Société de distribution', snt: 'la Société de transport', private: 'les commerçants' };
 function payDemurrage(s, c) {
   if (s.owner === 'state') state.pendingImports += c;
-  else if (s.owner === 'snd') { state.snd.cash -= c; bookAdd(state.snd, 'demurrage', c); }
-  else if (s.owner === 'snt') { state.snt.cash -= c; bookAdd(state.snt, 'demurrage', c); }
+  else if (s.owner === 'snd') { state.snd.cash -= c; txn(state.snd, 'demurrage', -c, '', 0, ''); bookAdd(state.snd, 'demurrage', c); }
+  else if (s.owner === 'snt') { state.snt.cash -= c; txn(state.snt, 'demurrage', -c, '', 0, ''); bookAdd(state.snt, 'demurrage', c); }
   else if (s.owner === 'private') state.traders.cash -= c;
   else if (houseCountry(s.owner)) houseFee(s.owner, c);
   else return false;
@@ -1344,9 +1344,9 @@ function unloadAt(P) {
     // Droit de quai, payé par le propriétaire de la cargaison (l'État se le paie à lui-même)
     const fee = n * g.tons * quayFeePerT(P); // lot V4-L1 : coût des dockers plus 10 %
     portDue(P, fee, s.owner);
-    if (s.owner === 'snd') { state.snd.cash -= fee; bookAdd(state.snd, 'quay', fee); } // la Société paie son droit de quai
+    if (s.owner === 'snd') { state.snd.cash -= fee; txn(state.snd, 'quay', -fee, '', 0, ''); bookAdd(state.snd, 'quay', fee); } // la Société paie son droit de quai
     if (s.owner === 'private') state.traders.cash -= fee; // les commerçants paient le leur
-    if (s.owner === 'snt') { state.snt.cash -= fee; bookAdd(state.snt, 'quay', fee); } // la société de transport aussi (ses charrettes)
+    if (s.owner === 'snt') { state.snt.cash -= fee; txn(state.snt, 'quay', -fee, '', 0, ''); bookAdd(state.snt, 'quay', fee); } // la société de transport aussi (ses charrettes)
     if (houseCountry(s.owner)) houseFee(s.owner, fee); // une maison de commerce
     if (transportOwner(s.owner)) { const A = transportOwner(s.owner); A.cash -= fee; plAdd(A, 'inputs', fee); } // une compagnie de chemin de fer, la Société du fleuve
     gflow(s.good, 'landed', n);
@@ -1371,7 +1371,7 @@ function unloadAt(P) {
 function payOrderFee(o, fee) {
   const A = o.atelierPays ? ateliers().find(a => a.id === o.atelierPays) : null;
   if (A) { A.cash -= fee; A.cum.transport = (A.cum.transport || 0) + fee; return; }
-  if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else { state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); }
+  if (o.payer) entCost(centralState().accts[o.payer], 'transport', fee); else { state.snd.cash -= fee; txn(state.snd, 'transport', -fee, '', 0, NATIONAL_TRANSPORT.name); bookAdd(state.snd, 'transport', fee); }
 }
 // Le poids d'une unité d'un ordre : celui du bien, ou celui d'une machine (13 décembre 2026 : une charrette entière pour la pièce lourde, indivisible,
 // et le reste compté 1,5 fois, encombrant)
@@ -1395,10 +1395,10 @@ function latePenalty(payer, buyer, amount, why) {
   if (!(amount > 1e-9) || !buyer) return 0;
   if (payer === 'snt') { if (!state.snt) return 0; state.snt.cash -= amount; plAdd(state.snt, 'penalties', amount); }
   else if (payer === 'res') flow('reserveSales', -amount);
-  else if (payer === 'snd') { state.snd.cash -= amount; bookAdd(state.snd, 'penalties', amount); }
-  else if (payer) { payer.cash -= amount; plAdd(payer, 'penalties', amount); }
+  else if (payer === 'snd') { state.snd.cash -= amount; txn(state.snd, 'penalties', -amount, '', 0, ''); bookAdd(state.snd, 'penalties', amount); }
+  else if (payer) { payer.cash -= amount; txn(payer, 'penalties', -amount); plAdd(payer, 'penalties', amount); }
   else return 0;
-  buyer.cash += amount; plAdd(buyer, 'penaltiesIn', amount);
+  buyer.cash += amount; txn(buyer, 'penaltiesIn', amount); plAdd(buyer, 'penaltiesIn', amount);
   state.penaltiesWeek = state.penaltiesWeek || { carrier: 0, seller: 0 }; state.penaltiesWeek[why] += amount;
   return amount;
 }
@@ -1433,7 +1433,7 @@ function transportGoods() {
       if (!well) from.stock[o.good] = available - want;
       o.qty -= want;
       o.blocked = null;
-      state.snd.cash -= cost; bookAdd(state.snd, 'cabotage', cost); // la Société paie le caboteur
+      state.snd.cash -= cost; txn(state.snd, 'cabotage', -cost, '', 0, ''); bookAdd(state.snd, 'cabotage', cost); // la Société paie le caboteur
       flow('cabotage', cost);
       toHH('profits', cost, 'services');      // revenu privé (patrons de barque)
       state.inTransit.push({ order: o.id, project: o.project, facility: o.facility, contract: o.contract, siteTo: o.siteTo, good: o.good, qty: want, total: o.total, to: o.to, arriveDay: state.day + CABOTAGE.weeks * 7, cabotage: true });
@@ -1534,7 +1534,7 @@ function transportGoods() {
     // Les autres trajets (logistique de l'État, collectes, livraisons de chantiers) : la Société de distribution paie la société de transport
     if (o.atelierPays && state.snt) { payOrderFee(o, tripFee); sntBill(tripFee); } // les Ateliers paient le transport de ce qu'ils livrent
     else if (o.payer && state.snt) { const fee = tripFee; entCost(centralState().accts[o.payer], 'transport', fee); sntBill(fee); } // lot V4A-1c : les charrettes d'une centrale sont payées par sa caisse
-    else if (!o.facility && !o.contract && state.snt) { const fee = tripFee; state.snd.cash -= fee; bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
+    else if (!o.facility && !o.contract && state.snt) { const fee = tripFee; state.snd.cash -= fee; txn(state.snd, 'transport', -fee, '', 0, NATIONAL_TRANSPORT.name); bookAdd(state.snd, 'transport', fee); sntBill(fee); } // un contrat de la bourse : le transport est payé par l'acheteur à l'arrivée
   }
   for (const w of warehouses()) {
     w.cartsUsed = cartsInService(w) - (free.get(w.id) || 0);

@@ -81,8 +81,8 @@ const margin = a => a.sales - a.wages - a.inputs - a.transport - a.wear;
 // Une vente encaissée par l'entreprise
 // Ventes en quantité d'un producteur (marché intérieur, État, commerçants, exportations), pour sa couverture
 const noteSold = (e, g, q) => { if (!e || !(q > 0)) return; const w = e.soldWk = e.soldWk || {}; w[g] = (w[g] || 0) + q; };
-function entSale(ent, amount) {
-  ent.cash += amount;
+function entSale(ent, amount, g, q, w) { // g, q, w : le bien, la quantité, l'acheteur (livre de caisse)
+  ent.cash += amount; txn(ent, 'sale', amount, g, q, w);
   ent.week.sales += amount;
   ent.cum.sales += amount;
 }
@@ -119,8 +119,8 @@ function siteCategoriesWeek(f) {
 const siteHasCat = (f, k) => (f.cats || []).includes(k);
 // Lot R10 : pendant la production d'un site, ses charges s'inscrivent aussi à son propre compte de la semaine (f.wk)
 let costSite = null;
-function entCost(ent, kind, amount) {
-  ent.cash -= amount;
+function entCost(ent, kind, amount, g, q, w) {
+  ent.cash -= amount; txn(ent, kind, -amount, g, q, w);
   ent.week[kind] += amount;
   ent.cum[kind] += amount;
   if (costSite && costSite.wk && costSite.wk[kind] !== undefined) costSite.wk[kind] += amount;
