@@ -16,7 +16,7 @@ function totalsHtml(id) {
   const held = heldProjects().filter(p => p.ministry === id).length, hq = hqStatus(id);
   return `<h3>Le ministère</h3><table>`
     + row('Confiance du ministre', `<span title="${esc(trustWhy(id))}">${trustWord(id)}</span>`) + (hq ? row('Siège', hq) : '') + (held ? row('Chantiers sans fonds', `<span class="neg">${fmt(held)}</span>`) : '')
-    + row('Fonctionnement', need ? `${fmt(opexRunning(id))} / mois pour un besoin de ${fmt(need)} (${fmt(funded(id) * 100)} %) ${goBtn('Finances', 'finance', 'Budget', 'Par ministère')}` : 'aucun service à financer')
+    + row('Fonctionnement', need ? `${fmt(opexRunning(id))} par mois <small>${fmt(funded(id) * 100)} % du besoin</small>` : 'aucun service à financer')
     + (MINISTRY_OPEX[id] && MINISTRIES[id] ? crewHtml(id) : '')
     + (id === 'works' ? row('Personnel de chantier (en capital)', `${fmt(worksStaffPaid())} / mois`) : '')
     + row('Chantiers portés', projs.length ? `${fmt(active.length)} en cours ; ${fmt(spent)} engagés sur ${fmt(projs.reduce((t, p) => t + projectPlan(p).total, 0))} prévus ${goBtn('Voir aux Chantiers', 'construction', null, null, 'Projets', 'm:' + id)}` : 'aucun')
@@ -30,7 +30,7 @@ function secretariatPage(id, name, parts, all, general = name === 'Secrétariat 
     if (part === '@kpis') { out.push(`<div class="sec-wide">${recsLineHtml(id)}${v.head}</div>`); continue; }
     if (part === '@dossiers') {
       const mine = visibleDossiers(id).filter(d => general || DOSSIER_SEC[d.type] === name);
-      if (mine.length) out.push(`<div class="sec-wide">${dossiersHtml(id, mine)}</div>`);
+      if (mine.length) out.push(`<div class="sec-wide"><p class="dossiers-title">${button('para-open', `${fmt(mine.length)} demande${mine.length > 1 ? 's' : ''} en attente, au parapheur`)}</p></div>`);
       continue;
     }
     if (part === '@totals') { out.push(`<div>${totalsHtml(id)}</div>`); continue; }

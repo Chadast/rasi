@@ -66,9 +66,9 @@ function councilTied(seat) {
   return null;
 }
 function councilPerson(seat) {
-  const C = state.council, r = makeRng(state.seed * 613 + ++C.n * 131), pick = a => a[Math.floor(r() * a.length)];
+  const C = state.council, r = makeRng(state.seed * 613 + ++C.n * 131);
   const e = seat === 'foi' ? (groupPop(state.groups.migrants) >= groupPop(state.groups.contract) ? 'Wakulima' : 'Wavisiwani') : 'Adjedji', N = LEADERS.names[e];
-  return { name: `${pick(N.first)} ${pick(N.last)}`, ethnicity: e, age: Math.round(30 + r() * 28), tie: null };
+  return { name: freshName(N, r, new Set(Object.values(C.members).filter(Boolean).map(m => lastNameOf(m.name)))), ethnicity: e, age: Math.round(30 + r() * 28), tie: null }; // jamais deux fois la même famille dans la salle
 }
 const councilOpen = () => COUNCIL_IDS.filter(s => state.council.members[s]);
 function councilSeat(seat, rel) {
@@ -482,7 +482,7 @@ function councilVotes() {
         text: `Le conseil rend un ${result} sur ${it.from === 'gov' ? 'votre texte' : `le texte du siège ${COUNCIL_SEATS[it.seat].of}`} : « ${changesText(it.changes)} » (${count}). La décision vous revient.` });
     }
     rows.push({ name: `${L.name} : ${changesText(it.changes).toLowerCase()}`, from: councilItemFrom(it), status: result, count });
-    C.votes.unshift({ day: state.day, session: N.label, law: it.law, name: changesText(it.changes), from: it.from, seat: it.seat || null, votes, pour, contre, result });
+    C.votes.unshift({ day: state.day, session: N.label, law: it.law, name: changesText(it.changes), from: it.from, seat: it.seat || null, votes, pour, contre, maj: T.maj, result });
   }
   C.votes = C.votes.slice(0, 60);
   if (rows.length) {

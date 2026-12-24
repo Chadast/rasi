@@ -31,6 +31,14 @@ function courtSiteError(type, c) {
   return d && !courts().some(o => districtOf(cellAt(o.x, o.y)) === d) ? `Il faut d’abord un tribunal dans ${districtLabel(d)}.` : ''; // hors de tout district, elle dépend du tribunal le plus proche
 }
 const districtLabel = d => /^district/i.test(d.name || '') ? `le ${d.name.charAt(0).toLowerCase()}${d.name.slice(1)}` : `le district ${/^[AEIOUÉÈ]/.test(d.name || '') ? 'd’' : 'de '}${d.name || 'cette case'}`;
+// Les affaires jugées qui ont un nom (24 décembre 2026) : procès contre l'État et litiges tranchés par le Gouverneur ; celles entre groupes sont dans casesState().past
+const justicePast = e => { const J = justiceState(); (J.past = J.past || []).unshift({ day: state.day, ...e }); if (J.past.length > 40) J.past.length = 40; };
+// Où appuyer : crimes, juge et police à portée, par district
+function justiceByDistrict() {
+  const D = (state.districts || []).map(d => ({ d, C: districtCells(d) })), X = new Set(D.flatMap(x => x.C)), rest = state.cells.filter(c => c.pop > 0 && !X.has(c)); if (rest.length) D.push({ d: null, C: rest });
+  return D.map(({ d, C }) => { const pop = C.reduce((t, c) => t + (c.pop || 0), 0), w = f => pop > 0 ? C.reduce((t, c) => t + (c.pop || 0) * Math.min(1, f(c) || 0), 0) / pop : 0; return { d, pop, crimes: C.reduce((t, c) => t + (c.crimes || 0), 0), court: w(c => c.court), police: w(c => c.coverage) }; }).filter(x => x.pop >= 1).sort((a, b) => b.pop - a.pop);
+}
+const jailDraft = c => affBuild('prison', 1, { near: [c], on: true, text: '' });
 // Affaires jugées par mois : l'équipe en place, le budget et le ministre
 const peaceCapacity = () => peaces().length * JUSTICE.peace.cases * justiceWork(['T', 'N']);
 function courtCapacity() {
@@ -59,7 +67,7 @@ function justiceMonth() {
     if (!(c.pop > 0)) continue;
     const n = c.pop / 1000 * K.crimePer1000 * social * schoolCalm() * (1 - K.crime.policeCut * Math.min(1, c.coverage || 0)) * (1 - fear * c.court * speed);
     const m = c.pop / 1000 * K.civilPer1000 * c.court * (judgesTour() ? K.tour.cases : 1) * (0.4 + 0.6 * speed), near = c.court > 0 ? Math.min(1, (c.peace || 0) / c.court) : 0; // quand il faut un an, on renonce à se plaindre
-    pop += c.pop; crimes += n; seen += n * c.court; civil += m; smallC += m * near * K.peace.civil; smallX += n * c.court * near * K.peace.crime;
+    c.crimes = n; pop += c.pop; crimes += n; seen += n * c.court; civil += m; smallC += m * near * K.peace.civil; smallX += n * c.court * near * K.peace.crime;
   }
   civil += herdCases() * homeCell().court; // les bêtes des réfugiés dans les champs
   J.pending += civil + seen; J.pendingCrime += seen;
@@ -136,7 +144,7 @@ function justiceWeek() {
     }
   }
   for (const t of J.trials.slice()) if (t.court && state.day >= t.hearing) justiceVerdict(t);
-    else if (!t.court && state.day - t.day > 120) { J.trials.splice(J.trials.indexOf(t), 1); seatRel(t.seat, -3); addLog(`Justice : la plainte de ${t.who} est restée sans réponse.`); }
+    else if (!t.court && state.day - t.day > 120) { trialDone(t, 'restée sans réponse'); seatRel(t.seat, -3); addLog(`Justice : la plainte de ${t.who} est restée sans réponse.`); }
   // Tant que le Gouverneur est le juge, des litiges montent jusqu'à lui ; sans réponse, le préfet tranche
   if (J.litige && (state.day - J.litige.day > JUSTICE.litigeDays || judgeBy() !== 'gouverneur')) { J.litige = null; J.nextLitige = state.day + JUSTICE.litigeEvery; }
   if (!J.litige && judgeBy() === 'gouverneur' && state.day >= J.nextLitige) {
@@ -156,11 +164,12 @@ function justiceVerdict(t) {
     J.lost++; justicePay(sum, t); seatRel(t.seat, 3); seatRel('savoir', 2);
     if (full && t.lic) { const l = (state.licenses || []).find(x => x.id === t.lic); if (l) l.decidedDay = -1e6; } // le refus tombe : il peut redemander tout de suite
   } else { J.won++; seatRel(t.seat, -1); }
+  justicePast({ kind: t.kind, who: t.who, seat: t.seat, sum: t.sum, paid: sum, text: TRIAL_FACTS[t.kind](t), how: lost ? 'l’État a perdu' : 'l’État a gagné' });
   J.verdict = { id: t.id, day: state.day, lost, sum, who: t.who, seat: t.seat, lic: !!t.lic && full, kind: t.kind, what: t.what };
   addLog(`Justice : ${lost ? `l’État perd contre ${t.who}` : `l’État gagne contre ${t.who}`}.`);
 }
 const trialById = id => justiceState().trials.find(t => t.id === Number(id));
-const trialDone = t => { const J = justiceState(); J.trials.splice(J.trials.indexOf(t), 1); };
+const trialDone = (t, how, paid = 0) => { const J = justiceState(); J.trials.splice(J.trials.indexOf(t), 1); justicePast({ kind: t.kind, who: t.who, seat: t.seat, sum: t.sum, paid, text: TRIAL_FACTS[t.kind](t), how }); };
 const TRIAL_FACTS = {
   terre: t => `À ${t.where}, le chantier (${t.what}) a pris un champ cultivé, sans indemnité. ${t.who} demande ${fmt(t.sum)}.`,
   licence: t => `Sa demande d’importer ${t.what} a été refusée. ${t.who} parle d’une perte de ${fmt(t.sum)}, et réclame cette somme.`,
@@ -231,7 +240,7 @@ Object.assign(AFFAIRS, {
     open: [''],
     cause: () => 'Les postes de police n’ont que quelques cellules, faites pour une nuit.',
     after: () => [['Chaque mois', 'une loi qui fait moins peur, ou des cellules pleines à craquer']],
-    options: () => [affBuild('prison', 1, { near: courtTowns(), on: true, text: `${fmtP(JUSTICE.prisonPlaces)} places. Une seule suffit pour tout le territoire.` })],
+    options: () => [affBuild('prison', 1, { near: courtTowns(), on: true, text: `${fmtP(JUSTICE.prisonPlaces)} places de plus.` })],
   },
   crime: {
     subject: 'justice', ministry: 'interior', sort: a => a.v >= 40 ? 'urgent' : 'pros',
@@ -255,10 +264,10 @@ Object.assign(AFFAIRS, {
       const t = trialById(a.key.split(':')[1]), S = t && COUNCIL_SEATS[t.seat]; if (!t) return [];
       const settle = Math.round(t.sum * JUSTICE.settle);
       if (!t.court) return [
-        { id: 'grant', x: 'a', label: `Donner raison à ${t.who}`, when: 'Tout de suite', cost: t.sum, on: false, text: `Le Trésor paie. Le siège ${S.of} vous en sait gré.`, run: () => { justicePay(t.sum, t); seatRel(t.seat, 4); trialDone(t); return null; } },
-        { id: 'reject', x: 'a', label: 'Rejeter la plainte', when: 'Tout de suite', on: false, text: `Rien à payer. Le siège ${S.of} y verra un État juge et partie.`, run: () => { seatRel(t.seat, -4); trialDone(t); return null; } }];
+        { id: 'grant', x: 'a', label: `Donner raison à ${t.who}`, when: 'Tout de suite', cost: t.sum, on: false, text: `Le Trésor paie. Le siège ${S.of} vous en sait gré.`, run: () => { justicePay(t.sum, t); seatRel(t.seat, 4); trialDone(t, 'vous lui avez donné raison', t.sum); return null; } },
+        { id: 'reject', x: 'a', label: 'Rejeter la plainte', when: 'Tout de suite', on: false, text: `Rien à payer. Le siège ${S.of} y verra un État juge et partie.`, run: () => { seatRel(t.seat, -4); trialDone(t, 'plainte rejetée'); return null; } }];
       return [
-        { id: 'settle', x: 'a', label: 'Transiger avant l’audience', when: 'Tout de suite', cost: settle, on: false, text: `Un peu plus de la moitié, et l’affaire s’arrête là. Le siège ${S.of} apprécie.`, run: () => { justicePay(settle, t); seatRel(t.seat, 3); trialDone(t); return null; } },
+        { id: 'settle', x: 'a', label: 'Transiger avant l’audience', when: 'Tout de suite', cost: settle, on: false, text: `Un peu plus de la moitié, et l’affaire s’arrête là. Le siège ${S.of} apprécie.`, run: () => { justicePay(settle, t); seatRel(t.seat, 3); trialDone(t, 'réglée avant l’audience', settle); return null; } },
         { id: 'defend', x: 'a', label: 'Se défendre', when: `Jugement le ${shortDate(t.hearing)}`, on: true, text: t.merit >= 0.7 ? 'Le dossier est contre nous.' : t.merit >= 0.5 ? 'Le dossier peut tomber d’un côté comme de l’autre.' : 'Le dossier est plutôt pour nous.', run: () => { t.answer = 'defend'; return null; } },
         judgeBy() === 'nommes' && { id: 'lean', x: 'a', label: 'Parler au juge avant l’audience', when: `Jugement le ${shortDate(t.hearing)}`, on: false, text: 'Vos chances montent nettement. Mais quatre fois sur dix, cela se sait : le Commerce, le Capital et le Savoir ne l’oublieront pas, et la confiance dans les juges tombe pour un an.',
           run: () => { t.answer = 'lean'; t.leaned = true; if (makeRng(state.seed * 733 + t.id * 19)() < JUSTICE.leak) { justiceState().scandal = state.day; for (const s of ['commerce', 'capital', 'savoir']) seatRel(s, -8); addLog('Justice : on apprend que le Gouverneur a parlé au juge avant une audience. La confiance dans les tribunaux tombe.'); pushEvent('scandal:' + t.id, 1, 'On sait que vous avez parlé au juge : la confiance dans les tribunaux tombe pour un an.', goTo('justice')); } return null; } }];
@@ -285,7 +294,7 @@ Object.assign(AFFAIRS, {
     options() {
       const J = justiceState(), L = J.litige, X = L && JUSTICE_LITIGES[L.i]; if (!X) return [];
       return [0, 1].map(k => ({ id: 'side' + k, x: 'a', label: `Donner raison ${X.names[k]}`, when: 'Tout de suite', on: false, text: `${X.then[k]} Le siège ${COUNCIL_SEATS[X.seats[k]].of} vous en sait gré, celui ${COUNCIL_SEATS[X.seats[1 - k]].of} non.`,
-        run: () => { seatRel(X.seats[k], 3); seatRel(X.seats[1 - k], -3); J.litige = null; J.nextLitige = state.day + JUSTICE.litigeEvery; addLog(`Justice : le Gouverneur donne raison ${X.names[k]}.`); return null; } }));
+        run: () => { seatRel(X.seats[k], 3); seatRel(X.seats[1 - k], -3); justicePast({ kind: 'litige', who: X.seats.map(s => COUNCIL_SEATS[s].name).join(' et '), sum: 0, paid: 0, text: X.text, how: `vous avez donné raison ${X.names[k]}` }); J.litige = null; J.nextLitige = state.day + JUSTICE.litigeEvery; addLog(`Justice : le Gouverneur donne raison ${X.names[k]}.`); return null; } }));
     },
   },
 });

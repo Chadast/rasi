@@ -46,9 +46,9 @@ function branchInvest(types) {
 }
 
 // ---------- Le personnel d'un ministère (règle de l'auteur, 23 décembre 2026) ----------
-// Un D ministre, un T directeur, puis un Q et deux N par page. On embauche peu à peu : chaque octobre, le ministère demande une ou deux équipes ;
+// Un D ministre, un T directeur, puis un Q et deux N par bureau (CREW.desks). On embauche peu à peu : chaque octobre, le ministère demande une ou deux équipes ;
 // si le budget les vote et que les gens existent, elles arrivent en janvier. Le Gouverneur peut aussi en embaucher une tout de suite.
-const crewPages = m => (MINISTRIES[m] || []).reduce((t, e) => t + (e[1] || []).length, 0);
+const crewPages = m => CREW.desks[m] || 0;
 const crewTarget = m => ({ D: 1, T: 1, Q: crewPages(m) * CREW.page.Q, N: crewPages(m) * CREW.page.N });
 const crewOf = m => (state.crews || {})[m] || (MINISTRY_OPEX[m] || {}).staff || {};
 const crewTeams = m => Math.min(crewPages(m), Math.floor(Math.min((crewOf(m).Q || 0) / CREW.page.Q, (crewOf(m).N || 0) / CREW.page.N) + 1e-9));
@@ -67,11 +67,11 @@ function crewNext(m) {
 }
 const crewWhy = need => { const q = Object.keys(need).find(q => crewFree(q) < need[q]); return q ? `Personne de libre : il manque ${fmtP(need[q] - Math.floor(crewFree(q)))} ${q}.` : null; };
 function crewHire(m, auto = false) {
-  const need = crewNext(m); if (!need) return 'Toutes ses pages ont leur équipe.';
+  const need = crewNext(m); if (!need) return 'Tous ses bureaux ont leur équipe.';
   const why = crewWhy(need); if (why) return why;
   const c = (state.crews = state.crews || {})[m] = { ...crewOf(m) }; for (const q in need) c[q] = (c[q] || 0) + need[q];
   updateLabor();
-  addLog(`${bureauName(m)} : ${Object.entries(need).map(([q, n]) => `${fmtP(n)} ${q}`).join(' et ')} embauché${Object.values(need).reduce((t, n) => t + n, 0) > 1 ? 's' : ''}${auto ? ', prévus au budget' : ''} (${fmtP(crewTeams(m))} page${crewTeams(m) > 1 ? 's' : ''} tenue${crewTeams(m) > 1 ? 's' : ''} sur ${fmtP(crewPages(m))}).`);
+  addLog(`${bureauName(m)} : ${Object.entries(need).map(([q, n]) => `${fmtP(n)} ${q}`).join(' et ')} embauché${Object.values(need).reduce((t, n) => t + n, 0) > 1 ? 's' : ''}${auto ? ', prévus au budget' : ''} (${fmtP(crewTeams(m))} bureau${crewTeams(m) > 1 ? 'x' : ''} au complet sur ${fmtP(crewPages(m))}).`);
   return null;
 }
 // Ce qu'un ministère demande de plus en octobre : rien tant que le Trésor n'a pas six mois devant lui

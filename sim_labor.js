@@ -98,6 +98,18 @@ function recallCorps() {
   addLog(`Travaux publics : rappel du personnel de chantier. Reviennent ceux encore disponibles (${back || 'aucun'}) ; le reste se recrute peu à peu.`);
   return null;
 }
+// Les noms déjà portés par quelqu'un qu'on voit : deux personnalités ne s'appellent plus pareil, et un nom de famille ne revient pas dans la même assemblée (24 décembre 2026)
+function namesTaken() {
+  const P = state.people || {}, D = state.defense || {}, L = [P.governor, ...Object.values(P.ministers || {}), ...Object.values(P.directors || {}), ...Object.values((state.council || {}).members || {}), ...Object.values(D.cmd || {}), ...(state.districts || []).map(d => d.chief), ...patrons().map(p => p.L || p), ...(state.firms || []).map(x => x.leader), ...Object.values(state.enterprises || {}).map(e => e.leader)];
+  return new Set(L.filter(x => x && x.name).map(x => x.name));
+}
+const lastNameOf = n => String(n).split(' ').slice(1).join(' ');
+// Un nom tiré qui n'est à personne ; keep : les noms de famille à éviter en plus
+function freshName(N, r, keep = null) {
+  const pick = a => a[Math.floor(r() * a.length)], T = namesTaken(); let n = '';
+  for (let i = 0; i < 12; i++) { n = `${pick(N.first)} ${pick(N.last)}`; if (!T.has(n) && !(keep && keep.has(lastNameOf(n)))) return n; }
+  return n;
+}
 function makeLeader(isPublic) {
   const r = makeRng(state.seed * 7919 + state.nextId * 31 + state.day);
   // Le chef vient des groupes présents : les fondateurs surtout (plus encore pour une entreprise publique)
@@ -106,9 +118,8 @@ function makeLeader(isPublic) {
   let x = r() * tot, ethnicity = 'Adjedji';
   for (const [e, v] of w) { if (x < v) { ethnicity = e; break; } x -= v; }
   const N = LEADERS.names[ethnicity];
-  const pick = a => a[Math.floor(r() * a.length)];
-  const comp = clamp(Math.round(1 + r() * 2 + r() * 2), 1, 5);
-  return { name: `${pick(N.first)} ${pick(N.last)}`, age: Math.round(28 + r() * 30), ethnicity, competence: comp,
+  const name = freshName(N, r), comp = clamp(Math.round(1 + r() * 2 + r() * 2), 1, 5);
+  return { name, age: Math.round(28 + r() * 30), ethnicity, competence: comp,
     fortune: Math.round((isPublic ? 300 + r() * 1500 : 1500 + r() * 8000) / 50) * 50 };
 }
 const leaderFactor = ent => (ent && ent.leader ? 1 + LEADERS.competenceEffect * (ent.leader.competence - 3) : 1) * mgmtOf(ent); // la gestion du groupe (sim_groupes.js)
@@ -214,6 +225,8 @@ function wagesWeek() {
     const open = sum('vac'), asked = sum('ask4');
     if (heads > p.n) p.w = (p.n * p.w + (heads - p.n) * p.o) / heads; // les nouveaux entrent au salaire proposé
     p.n = heads; p.why = '';
+    // Des ouvriers au repos ne sont pas payés : n'importe qui peut les prendre. À la reprise, l'entreprise réembauche au prix du jour (24 décembre 2026)
+    if (heads && !asked) p.back = true; else if (asked && p.back) { delete p.back; if (usual > p.o) { p.o = usual; p.w = Math.max(p.w, p.o); } }
     if (!heads && !asked) { p.o = Math.max(floor, usual); p.w = p.o; continue; } // plus personne : elle repartira du prix habituel
     const cap = wageCap(sites, q), top = topBid(cap, Math.max(floor, usual), asked - open, open);
     if (open >= 1) { if (top > p.o * (1 + 1e-6)) { p.o = Math.min(top, p.o * (1 + L.step)); p.why = 'postes vides'; } else p.why = 'plafond'; }

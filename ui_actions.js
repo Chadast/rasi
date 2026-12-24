@@ -84,7 +84,8 @@ function onAction(btn, ev) {
     case 'plan-obj': { const err = planToggleObjective(id); if (err) toast(err); refreshPlanDialog(); return; }
     case 'plan-step': planToggleStep(id, btn.dataset.key); refreshPlanDialog(); return;
     case 'plan-add': { const v = document.getElementById('planAdd')?.value, err = v ? planAddObjective(v) : null; if (err) toast(err); refreshPlanDialog(); return; }
-    case 'defense-doc': { const err = defenseDocDecide(id, btn.dataset.choice); if (err) toast(err); break; }
+    case 'defense-name': { const err = defenseName(btn.dataset.corps, Number(btn.dataset.i)); toast(err || 'Commandant nommé'); break; }
+    case 'page-build': { const c = cellAt(Number(btn.dataset.x), Number(btn.dataset.y)), d = affBuild(btn.dataset.type, 1, { near: [c], on: true, text: '' }), err = d ? d.run() : 'Ce lieu n’est plus libre.'; toast(typeof err === 'string' ? err : `${PROJECTS[btn.dataset.type].name} : chantier lancé`); break; } // bâtir depuis une page (école, prison)
     case 'defense-unit': ui.defUnit = ui.defUnit === btn.dataset.key ? null : btn.dataset.key; break;
     case 'defense-rank': defenseMoveRank(btn.dataset.rank, Number(btn.dataset.dir) || 0); break;
     case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
@@ -133,7 +134,7 @@ function onAction(btn, ev) {
     case 'ent-link': { toggleEntLink(btn.dataset.type, btn.dataset.kind); const d = document.getElementById('capDialog'); if (d && d.open) openCapDialog(btn.dataset.kind === 'opex' ? 'entOpex' : 'entCapex'); break; }
     // Finances : mois ou années, cartes des plafonds, fenêtre d'un plafond, rallonge, pause d'un ministère
     case 'fin-per': ui.finPer = btn.dataset.k; break;
-    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
+    case 'eco-set': if (['pxR', 'pxP', 'gdpView', 'costFam', 'costGood', 'dutyFam', 'rsEnt', 'coDist', 'shEnt', 'shKind', 'shPct', 'accCmp', 'frOpen', 'serStep', 'exGood', 'exBuyer', 'tradeDistrict', 'priceGood', 'trPort', 'stDist', 'roadSel', 'hsDist', 'polFam', 'bookMonth', 'bookKind', 'caseSee', 'defNote', 'callSee', 'founderSee', 'votesSee', 'stakeSee'].includes(btn.dataset.k)) ui[btn.dataset.k] = btn.dataset.v; break; // pages de l'Économie : la vue, la famille, le bien choisis
     case 'hold-act': holdAction(btn); break; // participations de l'État (ui_participations.js)
     case 'cap-page': ui.capPage = Math.max(0, Number(btn.dataset.page) || 0); break;
     case 'cap-open': openCapDialog(btn.dataset.k); return;
@@ -143,7 +144,8 @@ function onAction(btn, ev) {
     case 'min-pause': { const m = btn.dataset.id, err = pauseMinistry(m); toast(err || `${bureauName(m)} : un mois de pause`); if (!err) recordChoice('Finances', `pause, ministère ${bureauName(m)}`, 'investissements arrêtés un mois'); break; }
     case 'min-resume': resumeMinistry(btn.dataset.id); toast(`${bureauName(btn.dataset.id)} : les chantiers reprennent`); break;
     case 'road-work': toast(startRoadWork(id, btn.dataset.work) || 'Travaux commandés'); break; // inventaire des voies (ui_secretariats.js)
-    case 'atelier-priority': { const k = +btn.dataset.k; state.atelierPriority = k || 0; toast(k ? `Commandes des Ateliers : ${ATELIERS.priorities[k].toLowerCase()} d’abord` : 'Pas d’ordre de priorité aux Ateliers'); break; }
+    case 'atelier-priority': { const k = +btn.dataset.k; state.atelierPriority = k || 0; state.atelierUntil = k ? state.day + ATELIERS.orderDays : 0; toast(k ? `Pendant six mois : ${lowerFirst(ATELIERS.priorities[k])} d’abord` : 'L’ordre est levé'); break; }
+    case 'founder-see': ui.founderSee = btn.dataset.id; ui.bureau = 'industry'; ui.secs.industry = 'Ateliers et Chantiers'; (ui.subs = ui.subs || {})['industry|Ateliers et Chantiers'] = 'Fondateurs'; break;
     case 'transport-decree': { const k = +btn.dataset.k; state.transportDecree = k || null; toast(k ? `Ordre public : ${TRANSPORT_CLASSES[k].toLowerCase()} d’abord` : 'Pas d’ordre public de priorité'); break; }
     case 'recapitalize-ent': { const err = recapitalizeEnt(btn.dataset.type, !!btn.dataset.loan); toast(err || (btn.dataset.loan ? 'Argent prêté' : 'Entreprise recapitalisée')); break; }
     case 'cancel-project': state.projects = state.projects.filter(p => p.id !== id); ui.project = null; ui.bureau = 'works'; ui.tab = 2; break;

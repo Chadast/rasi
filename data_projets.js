@@ -443,7 +443,7 @@ const PROJECTS = {
   refugeeCamp: { cat: 'administration', name: 'Camp de réfugiés', ministry: 'interior', site: 'land', repeatable: true,
     description: 'Des tentes, des feux et une citerne pour mille personnes. L’État les nourrit. Le camp se vide quand il y a des logements ailleurs, puis il ferme.',
     materials: { sawnWood: 12, tools: 6 }, labor: { N: { monthMen: 8, max: 8 }, Q: { monthMen: 1, max: 1 } }, effect: { office: 'camp' } },
-  prison: { cat: 'administration', name: 'Prison', ministry: 'justice', site: 'town',
+  prison: { cat: 'administration', name: 'Prison', ministry: 'justice', site: 'town', repeatable: true,
     description: 'Elle reçoit les condamnés, si la loi pénale prévoit la prison, et ceux qui attendent leur jugement.',
     materials: { bricks: 30, sawnWood: 10, limestone: 15, tools: 5 }, labor: { N: { monthMen: 14, max: 8 }, Q: { monthMen: 4, max: 3 } }, effect: { office: 'prison' } },
   dispensary: { cat: 'administration', name: 'Dispensaire', ministry: 'health', site: 'town',

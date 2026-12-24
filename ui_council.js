@@ -126,10 +126,17 @@ function councilLawsHtml() {
   return html + `<aside class="co-tally"><h4>Ce que chaque siège voudrait</h4><div class="co-list">${councilOpen().map(s => { const w = councilWish(s); return `<div class="co-voter">${portraitSvg(C.members[s].name)}<span><b>${COUNCIL_SEATS[s].name}</b><small>${w ? `${esc(voletOption(w.key, w.o).name)}. ${esc(w.why)}` : 'Rien à demander pour l’instant.'}</small></span></div>`; }).join('')}</div></aside></div>`;
 }
 
+// ---------- Archives : les sessions passées, texte par texte ----------
+function councilPastHtml() {
+  const V = councilState().votes, key = v => v.session, S = [...new Set(V.map(key))].slice(0, 12); if (!S.length) return councilHead('Archives') + note('Aucune session n’a encore voté.');
+  const cur = S.includes(ui.votesSee) ? ui.votesSee : S[0], L = V.filter(v => key(v) === cur), who = (v, w) => Object.entries(v.votes || {}).filter(([, x]) => x === w).map(([s]) => COUNCIL_SEATS[s].name).join(', ') || '—';
+  return councilHead('Archives') + ecoTabs('votesSee', S.map(s => [s, s.charAt(0).toUpperCase() + s.slice(1)]), cur) + `<table class="grid even free"><tr><th>Loi</th><th>Texte</th><th>Porté par</th><th>Pour</th><th>Contre</th><th>Abstentions</th><th>Il fallait</th><th>Résultat</th></tr>${L.map(v => { const n = Object.keys(v.votes || {}).length, maj = v.maj || Math.floor(n / 2) + 1; return `<tr><td>${esc(councilLaw(v.law).name)}</td><td>${esc(v.name)}</td><td>${v.from === 'gov' ? 'vous' : v.from === 'decree' ? 'votre décret' : v.seat ? `le siège ${COUNCIL_SEATS[v.seat].of}` : '—'}</td><td><b>${fmtP(v.pour)}</b><br><small>${who(v, 1)}</small></td><td><b>${fmtP(v.contre)}</b><br><small>${who(v, -1)}</small></td><td><b>${fmtP(Math.max(0, n - v.pour - v.contre))}</b><br><small>${who(v, 0)}</small></td><td>${fmtP(maj)} sur ${fmtP(n)}</td><td><b>${v.result}</b></td></tr>`; }).join('')}</table>`;
+}
+
 // ---------- Personnalités : l'annuaire en cartes d'identité, un groupe à la fois ----------
 function councilHtml() {
   const list = personalities(), G = COUNCIL_GROUPS.filter(g => list.some(x => x.group === g)), g = G.includes(ui.peopleGroup) ? ui.peopleGroup : G[0];
-  return councilRoomHtml() + councilSessionHtml() + councilLawsHtml() + councilHead('Personnalités') + `<p class="gdp-tabs">${G.map(x => button('people-group', x, `data-group="${esc(x)}" class="${x === g ? 'active' : ''}"`)).join(' ')}</p>` + peopleHtml(list.filter(x => x.group === g));
+  return councilRoomHtml() + councilSessionHtml() + councilLawsHtml() + councilHead('Personnalités') + `<p class="gdp-tabs">${G.map(x => button('people-group', x, `data-group="${esc(x)}" class="${x === g ? 'active' : ''}"`)).join(' ')}</p>` + peopleHtml(list.filter(x => x.group === g)) + councilPastHtml();
 }
 
 // ---------- Les boutons du Conseil (appelé par onAction) ----------

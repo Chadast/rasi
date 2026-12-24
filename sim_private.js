@@ -218,7 +218,7 @@ function processPrivateFinanceQueue() {
           p.private = true; p.firmId = firm.id; p.name = `${tpl.name} (privé)`;
           const err = launchProject(p);
           if (err) { state.projects = state.projects.filter(x => x !== p); state.firms = state.firms.filter(x => x !== firm); state.debt.reserve += lend; spend(-lend); for (const n of firm.notes || []) payHolder(n.k, n.v, false); if (F.vc) state.vc.cash += F.vc; else giveBack(own.sh, own.got); quit(); reason = err; }
-          else { result = 'funded'; q.amount = total; reason = `${fmt(Math.round(own.got))} de ${F.vc ? 'fonds' : F.p.L.name}, ${fmt(Math.round(lend))} prêtés`; addLog(`${F.p.L.name} lance ${firm.name} : ${fmt(Math.round(own.got))} ${F.vc ? 'du fonds des techniciens et des diplômés' : 'de sa poche'}, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire.`); groupsRefresh(); }
+          else { result = 'funded'; q.amount = total; reason = `${fmt(Math.round(own.got))} de ${F.vc ? 'fonds' : F.p.L.name}, ${fmt(Math.round(lend))} prêtés`; epCallNote(firm.name, callTheme(q.type) ? FACILITIES[q.type].output : 'new', 'crédit', lend); addLog(`${F.p.L.name} lance ${firm.name} : ${fmt(Math.round(own.got))} ${F.vc ? 'du fonds des techniciens et des diplômés' : 'de sa poche'}, ${fmt(Math.round(lend))} prêtés par l’Épargne populaire.`); groupsRefresh(); }
           }
         } else { state.projects = state.projects.filter(x => x !== p); reason = `réserve privée insuffisante après maintien du plancher de sécurité (il manque ${fmt(total - (state.debt.reserve - floor))})`; }
       } else reason = site ? siteError(tpl, site, who) : 'site devenu indisponible';
@@ -240,7 +240,7 @@ function processPrivateFinanceQueue() {
             if (credit > 0) {
               state.debt.reserve -= credit; spend(credit);
               firm.cash += credit; txn(firm, 'loan', credit, '', 0, 'Épargne populaire'); firm.loan = (firm.loan || 0) + credit; firm.borrowed = (firm.borrowed || 0) + credit; firm.repaid = false;
-              refreshLoanPayment(firm);
+              refreshLoanPayment(firm); epCallNote(firm.name, callTheme(firm.type) ? FACILITIES[firm.type].output : 'grow', 'crédit', credit);
             }
             firm.committedProjectCash = committed + budget;
             p.privateFunding = { estimate, marginRate: margin, budget, remainingBudget: budget, ownContribution: own, ownRemaining: own, creditContribution: credit, creditRemaining: credit, spent: 0, overrunFinanced: 0, settled: false };
@@ -684,6 +684,7 @@ function privateInvest() {
   const slots = () => PRIVATE.maxProjects - privateProjects().length - state.privateFinanceQueue.length;
   const sig = privateSignals(), sure = justiceConfidence() * natMood() * (state.smallFear > state.day ? 0.9 : 1);
   for (const t in sig) sig[t] *= sure; // un contrat qui ne se défend pas vaut moins
+  for (const t in sig) if (sig[t] >= PRIVATE.minSignal && callTheme(t)) sig[t] *= PATRONS.ep.themeBoost; // un projet qui répond à l'appel de l'Épargne passe devant
   let decisions = PRIVATE.decisionsPerMonth;
   // Une société rentable dont la demande attendue n'est pas servie voit venir : dès 80 % de ses ouvriers (PRIVATE.growFull), elle dépose un dossier d'agrandissement ; en dessous, elle embauche
   for (const x of state.firms.filter(f => !f.closed && f.facilityId && (f.lastProfit || 0) > 0 && f.loan < f.borrowed * 0.5)) {
@@ -822,6 +823,7 @@ function projectMachineQuote(p) {
 }
 // L'ordre public de priorité (ministère de l'Industrie) : une commande de la classe choisie passe d'abord
 function orderPriorityRank(o) {
+  if (state.atelierPriority && state.day >= (state.atelierUntil || 0)) { state.atelierPriority = 0; addLog('Ateliers : l’ordre de priorité a pris fin, chaque commande reprend son rang.'); }
   const k = state.atelierPriority || 0;
   if (!k) return 0;
   const p = orderProject(o.client), ty = p && (p.facilityId ? (facilityById(p.facilityId) || {}).type : PROJECTS[p.type] && PROJECTS[p.type].effect && PROJECTS[p.type].effect.facility);

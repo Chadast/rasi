@@ -15,8 +15,8 @@ const poolFree = () => Math.max(0, state.debt.reserve - poolFloor()); // ce qui 
 const bondShare = (b, who) => b.h ? b.h.filter(x => x.w === who).reduce((t, x) => t + x.s, 0) : who === 'pool' ? 1 : 0;
 const poolBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * bondShare(b, 'pool'), 0);
 const foreignBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * (b.h || []).filter(x => x.w.startsWith('ext:')).reduce((s, x) => s + x.s, 0), 0);
-const poolLoans = () => ({ firms: (state.firms || []).filter(x => !x.closed).reduce((t, x) => t + Math.max(0, x.loan || 0), 0), districts: (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + Math.max(0, l.bal || 0), 0), 0), traders: Math.max(0, (state.traders || {}).loan || 0) });
-const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + epShares(); };
+const poolLoans = () => ({ firms: (state.firms || []).filter(x => !x.closed).reduce((t, x) => t + Math.max(0, x.loan || 0), 0), districts: (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + Math.max(0, l.bal || 0), 0), 0), traders: Math.max(0, (state.traders || {}).loan || 0), office: ((housingOffice() || {}).loans || []).reduce((t, l) => t + l.bal, 0) });
+const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + L.office + epShares(); };
 const poolOwed = () => Object.values(state.groups).reduce((t, g) => t + (g.savings || 0), 0) + (state.merchants || []).reduce((t, x) => t + (x.savings || 0), 0);
 // Ce que l'État peut demander au lot aujourd'hui : sa part (loi) de ce qui reste à prêter ; le reste attend les sociétés et les districts
 const poolStateShare = () => fxS('poolStateShare', POOL.stateShare);
@@ -32,7 +32,7 @@ const shortRoom = () => Math.min(poolStateRoom(), Math.max(0, fxS('creditCapMont
 const poolEquity = () => poolAssets() - poolOwed();
 const poolBook = () => { const P = poolState(), y = dateOf(Math.max(0, state.day - 1)).getUTCFullYear(); if (!P.book) P.book = { y, state: 0, firms: 0, districts: 0, recovered: 0, lost: 0 }; return P.book; };
 const poolEarn = (k, v) => { if (v > 0) { const B = poolBook(); B[k] = (B[k] || 0) + v; } };
-const poolResult = B => (B.state || 0) + (B.firms || 0) + (B.districts || 0) + (B.recovered || 0) + (B.shares || 0) - (B.lost || 0) - (B.cost || 0);
+const poolResult = B => (B.state || 0) + (B.firms || 0) + (B.districts || 0) + (B.office || 0) + (B.recovered || 0) + (B.shares || 0) - (B.lost || 0) - (B.cost || 0);
 // Ce que donnerait la clôture d'une année : impôt, dividende, impôt sur le dividende, part réinvestie
 function poolShare(B, equity = poolEquity(), owed = poolOwed()) {
   const result = poolResult(B), tax = Math.max(0, result) * state.corporateTaxRate, net = result - tax;
@@ -51,6 +51,58 @@ function poolYearWeek() {
   P.book = null; poolBook().y = y;
   if (Math.abs(S.result) >= 1) addLog(`Épargne populaire, exercice ${B.y} : ${S.result >= 0 ? `bénéfice de ${fmt(S.result)}, ${fmt(S.tax)} d’impôt, ${fmt(S.dividend)} de dividende aux épargnants, ${fmt(S.kept)} réinvestis` : `perte de ${fmt(-S.result)}, payée par les fonds propres`}.`);
 }
+// Le résultat d'un mois : ce que l'exercice a gagné depuis le mois d'avant (24 décembre 2026) ; quinze mois gardés
+const POOL_KEYS = ['state', 'firms', 'districts', 'office', 'shares', 'recovered', 'lost', 'cost'];
+function poolMonthClose() {
+  const P = poolState(), B = poolBook(), S = P.snap, d = dateOf(Math.max(0, state.day - 10)), out = { k: d.getUTCFullYear() * 100 + d.getUTCMonth() }, shut = S && S.y !== B.y ? (P.years || []).find(y => y.y === S.y) : null;
+  if (S) { for (const k of POOL_KEYS) out[k] = S.y === B.y ? (B[k] || 0) - (S[k] || 0) : (shut ? (shut[k] || 0) - (S[k] || 0) : 0) + (B[k] || 0); out.result = poolResult(out); if (!(P.months || []).some(m => m.k === out.k)) P.months = [out, ...(P.months || [])].slice(0, 15); }
+  P.snap = { y: B.y, ...Object.fromEntries(POOL_KEYS.map(k => [k, B[k] || 0])) };
+}
+
+// ---------- L'appel à projets de l'année (24 décembre 2026, décision de l'auteur) ----------
+// Chaque mois de mars, l'Épargne annonce une somme et des thèmes, tirés de ce qui manque : logements, halles des districts, biens demandés sans vendeur.
+// Pendant six mois, l'Office du logement, les districts, les groupes et les sociétés y répondent, en crédit ou en parts. Ce qui n'est pas pris reste en caisse.
+const epCall = () => { const c = (poolState().callLog || [])[0]; return c && state.day < c.until ? c : null; };
+const epCallRoom = () => { const c = epCall(); return c ? Math.max(0, Math.min(c.sum - c.spent, poolFree())) : 0; };
+const epCallNote = (who, theme, kind, v) => { const c = epCall(); if (!c || !(v >= 1)) return; const x = c.items.find(i => i.who === who && i.kind === kind); if (x) { x.v += v; x.day = state.day; } else c.items.push({ who, theme, kind, v, day: state.day }); c.spent += v; };
+// Les biens demandés à la bourse sans vendeur, en valeur par mois
+function goodsWanted() {
+  const Q = {}; for (const B of allBourses()) for (const [g, w] of Object.entries(B.week || {})) if (GOODS[g] && !GOODS[g].well) { const q = Math.max(0, (w.demandQ || 0) - (w.offerQ || 0)); if (q > 0) Q[g] = (Q[g] || 0) + q; }
+  return Object.entries(Q).map(([g, q]) => ({ g, v: q * marketPrice(g) })).filter(x => PRIVATE_TYPE_LIST.some(t => FACILITIES[t].output === x.g)).sort((a, b) => b.v - a.v).slice(0, PATRONS.ep.themes);
+}
+const shopsMissing = d => { const pops = marketPops(); return districtMarkets(d).reduce((t, m) => t + Math.max(0, marketTarget(m, pops) - (m.shops || 0) - 10 * marketWorks(m, 'marketShops')), 0); };
+function epCallMonth() {
+  const P = poolState(), K = PATRONS.ep, G = gameDate(), y = G.getUTCFullYear();
+  if (G.getUTCMonth() >= K.callMonth && G.getUTCMonth() < K.callMonth + 6 && P.callYear !== y && poolFree() * K.share >= K.callMin) {
+    const hs = Math.round(housingState().total), sh = (state.districts || []).reduce((t, d) => t + shopsMissing(d), 0), W = goodsWanted(), T = [];
+    if (hs >= PROG.house.places) T.push({ k: 'homes', n: hs }); if (sh >= 5) T.push({ k: 'shops', n: Math.round(sh) }); for (const w of W) T.push({ k: 'good', g: w.g });
+    P.callYear = y; P.call = state.day + K.callDays; P.callLog = [{ y, day: state.day, until: P.call, sum: Math.round(poolFree() * K.share / 100) * 100, spent: 0, themes: T, items: [] }, ...(P.callLog || [])].slice(0, 12);
+    addLog(`L’Épargne populaire lance son appel à projets de ${y} : ${fmt(P.callLog[0].sum)} à placer. Thèmes : ${T.map(callThemeText).join(', ') || 'toute société qui gagne'}.`);
+  }
+  if (!epCall()) return;
+  const has = k => epCall().themes.some(t => t.k === k), o = housingOffice(has('homes')), cost = typeCost('houseBlock');
+  if (has('homes') && o && !(o.lateDue > 0) && officeSpots().length) { // de quoi bâtir quatre lots à la fois ; les familles paient, l'office rend
+    const v = Math.round(Math.min(epCallRoom(), Math.max(0, cost * 1.3 * K.office.houses - o.cash)));
+    if (v >= cost) { state.debt.reserve -= v; o.cash += v; o.in.credit = (o.in.credit || 0) + v; (o.loans = o.loans || []).push({ of: v, bal: v, day: state.day }); epCallNote('Office du logement', 'homes', 'crédit', v); }
+  }
+  if (has('shops')) for (const d of state.districts || []) { // un district qui attend sa caisse pour une halle, et qui peut rendre
+    if (!d.wait || districtStop(d)) continue; ensureDistrictFinance(d); const months = 12 * DISTRICT.loanYears, rate = bondRate(), unit = privateMonthlyPayment(1, rate, months);
+    const v = Math.floor(Math.min(epCallRoom(), Math.max(0, (d.wait.need || 0) - (d.wait.have || 0)), Math.max(0, DISTRICT.loanShare * districtRev12(d) - districtLoanPay(d)) / unit)); if (v < 100) continue;
+    state.debt.reserve -= v; d.cash += v; d.loans.push({ principal: v, bal: v, rate, months, payment: privateMonthlyPayment(v, rate, months), left: months, day: state.day }); districtBook(d, 'drawn', v); epCallNote(d.name, 'shops', 'crédit', v);
+  }
+}
+const callThemeText = t => t.k === 'homes' ? `des maisons (${fmtP(t.n)} personnes sans logement)` : t.k === 'shops' ? `des halles (${fmtP(t.n)} boutiques manquent)` : GOODS[t.g].name.toLowerCase();
+const callTheme = type => { const c = epCall(); return !!c && c.themes.some(t => t.k === 'good' && FACILITIES[type].output === t.g); };
+// Chaque mois, l'Office rend ce qu'il doit, sur ce que paient les familles
+function officeRepay() {
+  const o = housingOffice(), K = PATRONS.ep.office; if (!o || !(o.loans || []).length) return;
+  for (const l of o.loans) {
+    const i = l.bal * K.rate / 12 + (l.late || 0), age = (state.day - l.day) / 30.44, n = K.years * 12 - K.grace, pay = age > K.grace ? Math.max(0, privateMonthlyPayment(l.of, K.rate, n) - l.bal * K.rate / 12) : 0;
+    const a = Math.min(i, Math.max(0, o.cash)); o.cash -= a; state.debt.reserve += a; poolEarn('office', a); l.late = i - a; const b = Math.min(l.bal, pay, Math.max(0, o.cash)); o.cash -= b; state.debt.reserve += b; l.bal -= b; o.paidBack = (o.paidBack || 0) + a + b;
+  }
+  o.loans = o.loans.filter(l => l.bal > 0.5); o.lateDue = o.loans.reduce((t, l) => t + (l.late || 0), 0); if (o.lateDue < 1) o.lateDue = 0;
+}
+
 // Un paiement de l'État sur une obligation, rendu à chacun de ses prêteurs
 function payBond(b, v, interest) {
   if (!(v > 0)) return;

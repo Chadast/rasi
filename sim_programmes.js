@@ -349,12 +349,19 @@ function roundEnd(a) {
 const agencyBudgetYear = () => Math.min(gdpYear() * 0.05, agencies().filter(a => a.status === 'works').reduce((t, a) => { const R = a.rounds[a.round]; return t + a.due + Math.max(0, R.cost - R.called) * ((R.parts || {}).budget || 0); }, 0)); // au plus 5 % du PIB par an
 
 // ---------- L'office du logement : il reçoit les maisons, les familles les paient, et l'argent en bâtit d'autres ----------
-function housingOffice(make) { let a = agencies().find(x => x.kind === 'office'); if (!a && make) { a = { id: state.nextId++, kind: 'office', name: 'Office du logement', ministry: 'interior', status: 'office', cash: 0, due: 0, spent: 0, in: {}, rounds: [], round: 0, credits: [], leases: [], homes: 0, sold: 0 }; state.agencies.push(a); addLog('L’office du logement est créé. Il reçoit les maisons bâties, les familles les paient chaque mois, et la maison est à elles au dernier paiement.'); } return a; }
+function housingOffice(make) { let a = agencies().find(x => x.kind === 'office'); if (!a && make) { a = { id: state.nextId++, kind: 'office', name: 'Office du logement', ministry: 'interior', status: 'office', cash: 0, due: 0, spent: 0, in: {}, rounds: [], round: 0, credits: [], leases: [], homes: 0, sold: 0 }; (state.agencies = state.agencies || []).push(a); addLog('L’office du logement est créé. Il reçoit les maisons bâties, les familles les paient chaque mois, et la maison est à elles au dernier paiement.'); } return a; }
 function housesDone(p) { const o = housingOffice(true), H = PROG.house, k = idx(p.x, p.y), v = p.spent || typeCost('houseBlock'), r = H.rate / 52, n = H.years * 52; state.places[k] = (state.places[k] || 0) + H.places; (state.placesDurable = state.placesDurable || {})[k] = (state.placesDurable[k] || 0) + H.places; o.leases.push({ week: v * r / (1 - Math.pow(1 + r, -n)), left: n, x: p.x, y: p.y }); o.homes += H.homes; }
 const leaseDue = () => { const o = housingOffice(); return o ? o.leases.reduce((t, l) => t + (l.left > 0 ? l.week : 0), 0) + (o.late || 0) : 0; };
 // Payé sur le poste logement des familles (housingWeek) ; ce qui manque une semaine est reporté à la suivante
 function leasePay(budget) { const o = housingOffice(); if (!o) return 0; const due = leaseDue(), v = Math.min(budget, due); o.late = due - v; o.cash += v; o.in.leases = (o.in.leases || 0) + v; for (const l of o.leases) if (l.left > 0 && --l.left <= 0) { o.sold += PROG.house.homes; } return v; }
-function officeWeek(o) { if (agencyProjects(o).length >= 2 || quayRoom() < 40 || o.cash < typeCost('houseBlock') * 1.3) return; const c = settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places && c.pop > placesAt(c)).sort((a, b) => b.pop - placesAt(b) - a.pop + placesAt(a))[0]; if (c) agencyStart(o, { t: 'p', type: 'houseBlock', x: c.x, y: c.y }); }
+function officeWeek(o) {
+  const lent = (o.loans || []).length > 0, K = PATRONS.ep.office, cost = typeCost('houseBlock'); let going = agencyProjects(o).length; // avec un crédit de l'Épargne, plusieurs lots à la fois
+  for (let i = 0; i < (lent ? K.perWeek : 1); i++) {
+    if (going >= (lent ? K.houses : 2) || quayRoom() < 40 || lent && state.hh && state.hh.coverage < K.food || o.cash - agencyLeft(o) < cost * 1.3) return;
+    const c = settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places * (1 + agencyProjects(o).filter(p => p.x === c.x && p.y === c.y).length) && c.pop > placesAt(c)).sort((a, b) => b.pop - placesAt(b) - a.pop + placesAt(a))[0];
+    if (!c || agencyStart(o, { t: 'p', type: 'houseBlock', x: c.x, y: c.y })) return; going++;
+  }
+}
 
 // L'office bâtit où l'on veut (24 décembre 2026) : sur sa caisse, et le Trésor peut la garnir ; ses maisons se rendent chaque mois, l'argent resservira
 const officeSpots = () => settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places).sort((a, b) => (b.pop - placesAt(b)) - (a.pop - placesAt(a)));

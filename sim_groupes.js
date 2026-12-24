@@ -364,16 +364,16 @@ function virginSale(p, x) {
 }
 
 // ================= L'Épargne populaire : elle investit =================
-// Un prêt pour un site neuf ou un rachat, et des parts : 15 % au plus de ce qu'elle peut placer, à l'achat. Quand trop d'argent dort, elle lance un appel à projets.
+// Un prêt pour un site neuf ou un rachat, et des parts : 15 % au plus de ce qu'elle peut placer, à l'achat. Chaque année elle lance un appel à projets (sim_epargne.js).
 const openTo = p => p && !p.country && p.amb !== 'int' && p.style !== 'famille'; // un intégrateur veut tout chez lui, une famille reste chez elle : ils refusent des associés
 const epCallOpen = () => !!(state.pool && state.pool.call > state.day);
 function epMonth() {
-  const P = poolState(), base = epBase(), idle = poolFree() > PATRONS.ep.idle * Math.max(1, poolOwed()); P.idleMonths = idle ? (P.idleMonths || 0) + 1 : 0;
-  if (P.idleMonths >= 12 && !epCallOpen()) { P.call = state.day + PATRONS.ep.callDays; P.idleMonths = 0; P.calls = (P.calls || 0) + 1; if (P.calls % 4 === 1) noteDeal(null, `L’Épargne populaire lance un appel à projets : ${fmt(Math.round(poolFree()))} attendent d’être placés.`); }
+  poolMonthClose(); officeRepay(); epCallMonth(); // le mois de l'Épargne, puis son appel à projets de l'année (sim_epargne.js)
+  const P = poolState(), base = epBase();
   if (epCallOpen()) { // elle entre au capital de sociétés qui gagnent : leur caisse grossit, elles peuvent grandir
-    const room = () => Math.min(epBase() * PATRONS.ep.shares - epShares(), poolFree());
+    const room = () => Math.min(epBase() * PATRONS.ep.shares - epShares(), epCall() ? epCallRoom() : poolFree());
     for (const x of liveFirms().filter(x => siteOfFirm(x) && x.boss && yearProfit(x) > 0 && !(x.lossMonths > 0) && !shareOfK(x, 'ep') && openTo(patronById(x.boss)) && simpleWorth(x) >= PATRONS.ep.minWorth).sort((a, b) => yearProfit(b) - yearProfit(a)).slice(0, 2)) {
-      const s = PATRONS.ep.stake, v = Math.round(Math.max(0, firmWorth(x)) * s / (1 - s)); if (v < 300 || v > room() || v > epRoom(patronById(x.boss))) continue; state.debt.reserve -= v; x.cash += v; for (const h of x.sh) h.s *= 1 - s; x.sh.push({ k: 'ep', s, cost: v }); noteDeal(patronById(x.boss), `L’Épargne populaire entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); }
+      const s = PATRONS.ep.stake, v = Math.round(Math.max(0, firmWorth(x)) * s / (1 - s)); if (v < 300 || v > room() || v > epRoom(patronById(x.boss))) continue; state.debt.reserve -= v; x.cash += v; for (const h of x.sh) h.s *= 1 - s; x.sh.push({ k: 'ep', s, cost: v }); noteDeal(patronById(x.boss), `L’Épargne populaire entre dans ${x.name} : ${fmt(v)} pour ${fmtP(s * 100)} %.`); epCallNote(x.name, 'grow', 'parts', v); }
   }
   const value = liveFirms().reduce((t, x) => t + shareOfK(x, 'ep') * Math.max(0, simpleWorth(x)), 0); if (value > base * PATRONS.ep.sharesMax) { const x = liveFirms().filter(z => shareOfK(z, 'ep') > 0).sort((a, b) => simpleWorth(b) * shareOfK(b, 'ep') - simpleWorth(a) * shareOfK(a, 'ep'))[0]; if (x) sellNote(x, shareOfK(x, 'ep') / 2, 'part', 0.95, 'ep'); }
   // Son siège et ses guichets : ouverts quand ses gains de l'an dernier les paient largement

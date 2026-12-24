@@ -354,7 +354,7 @@ const ATELIERS = {
   // Les districts et le privé ne lancent un chantier que si ses machines arrivent en moins de 6 mois ; sinon ils attendent 6 mois
   autoMaxWeeks: 26,
   // L'ordre public de priorité des commandes (ministère de l'Industrie) : la classe choisie passe avant les autres, puis la date promise
-  priorities: ['Aucune', 'Chantiers de l’État', 'Bâtiments alimentaires', 'Transports'],
+  priorities: ['Aucune', 'Chantiers de l’État', 'Bâtiments alimentaires', 'Transports'], orderDays: 183, // un ordre du Gouverneur, pour six mois
   founders: [
     // 13 décembre 2026 : chacun porte le mot « atelier » dans la langue de son fondateur : swahili (Visiwani), wolof (Bahari), yoruba (Irin, « fer » en yoruba)
     { id: 'visiwani', name: 'Karakana Mwinyi', origin: 'Visiwani', profile: 'workers', margin: 0.05, wage: 1.1, productivity: 1 },

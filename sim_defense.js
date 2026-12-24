@@ -173,7 +173,7 @@ function defenseAssign() {
   }
   v.present = present;
   defenseCampsWeek();
-  defenseDocsWeek();
+  defenseOffice();
 }
 
 // Au départ d'une partie, ou au chargement d'une partie d'avant R13a : le plafond vaut les besoins du moment, tous les postes sont pourvus
@@ -191,8 +191,8 @@ function initDefense() {
 // Lot R13b : suivi des détachements, commandants, parapheur (partie neuve, ou partie d'avant R13b)
 function initDefenseR13b() {
   const D = state.defense;
-  D.cmd = D.cmd || {}; D.docs = D.docs || []; D.docNo = D.docNo || 0; D.archive = D.archive || []; D.camps = D.camps || {};
-  D.seen = D.seen || {}; D.capSent = !!D.capSent; D.capHold = D.capHold || 0; D.capAsk = !!D.capAsk;
+  D.cmd = D.cmd || {}; D.docNo = D.docNo || 0; D.camps = D.camps || {}; D.noms = D.noms || {}; D.notes = D.notes || [];
+  D.capSent = !!D.capSent; D.capHold = D.capHold || 0; delete D.docs; delete D.archive; delete D.seen; delete D.capAsk; // l'ancien parapheur de la Défense
 }
 
 // ---------- Les effets ----------
@@ -270,7 +270,7 @@ function defenseCapAccept() {
   const D = state.defense, v = D && D.view;
   if (!v) return 'La Défense n’a pas encore de besoins connus.';
   D.cap = { Q: Math.max(D.cap.Q, v.demand.Q), N: Math.max(D.cap.N, v.demand.N) };
-  D.capSent = false; D.capAsk = false;
+  D.capSent = false;
   addLog(`Défense : le plafond d’effectifs passe à ${fmtP(D.cap.Q)} Q et ${fmtP(D.cap.N)} N.`);
   return null;
 }
@@ -350,7 +350,7 @@ function defenseLoyaltyHit(corpsList, amount) {
     const before = L.loyalty ?? LOYALTY.commander;
     L.loyalty = clamp(before - amount, 0, 100);
     if (L.loyalty <= 0) {
-      addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, démissionne (il ne vous fait plus confiance) : une nomination est à signer au parapheur.`);
+      addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, démissionne : il ne vous fait plus confiance.`);
       D.cmd[c] = null;
     } else if (L.loyalty < LOYALTY.warnBelow && before >= LOYALTY.warnBelow) addLog(`Défense : ${L.name}, commandant des ${DEFENSE.corps[c].name}, ne vous fait presque plus confiance.`);
   }
@@ -358,26 +358,12 @@ function defenseLoyaltyHit(corpsList, amount) {
 const defenseCommanderText = c => { const L = commanderOf(c); return L ? `${L.name}, ${fmt(L.age)} ans, ${L.ethnicity} · compétence ${fmt(commanderCompetence(L))}/5 (${fmtSigned(FOUNDING.ministerEffect * (commanderCompetence(L) - 3) * 100)} % sur l’effet du corps) · ${fmt(commanderYears(L))} an${commanderYears(L) >= 2 ? 's' : ''} de commandement · confiance ${TRUST_WORDS.find(([v]) => (L.loyalty ?? LOYALTY.commander) >= v)[1]}` : 'aucun commandant nommé (le corps travaille à la compétence 3)'; };
 // Le tirage d'un candidat n'use pas la suite des numéros du jeu (le reste de la partie ne change pas) : un numéro à part, hors de sa plage
 const lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1); // « Garnison du poste C1 » → « garnison du poste C1 » (les noms de cases gardent leur majuscule)
-const newCandidate = () => { const keep = state.nextId; state.nextId = 900000 + (state.defense.docNo || 0) * 7 + (state.defense.docs.length || 0); const L = makeLeader(true); state.nextId = keep; return L; };
+const newCandidate = () => { const keep = state.nextId; state.nextId = 900000 + (state.defense.docNo = (state.defense.docNo || 0) + 1) * 7; const L = makeLeader(true); state.nextId = keep; return L; };
 
-// ---------- Le parapheur de la secrétaire ----------
-// Les documents à traiter, rangés par priorité ; le joueur en traite un, le suivant s'ouvre. Chaque document a ses décisions (Approuvé, Ajourné, Rejeté).
-// Genres : Besoin non couvert, Proposition d'affectation, Demande de relèvement du plafond, Nomination d'un commandant, État de situation mensuel.
-const DOC_GENRES = {
-  uncovered: { name: 'Besoin non couvert', prio: 10 },
-  assign: { name: 'Proposition d’affectation', prio: 8 },
-  cap: { name: 'Demande de relèvement du plafond', prio: 5 },
-  nomination: { name: 'Nomination d’un commandant', prio: 15 },
-  status: { name: 'État de situation mensuel', prio: 30 },
-};
-const DOC_CHOICES = { approve: 'Approuvé', postpone: 'Ajourné', reject: 'Rejeté', file: 'Classé' };
-const DOC_DECISIONS = {
-  uncovered: [['approve', 'Approuvé : demander le relèvement du plafond'], ['postpone', 'Ajourné'], ['reject', 'Rejeté : classer sans suite']],
-  assign: [['approve', 'Approuvé : inverser les deux rangs'], ['postpone', 'Ajourné'], ['reject', 'Rejeté : garder l’ordre']],
-  cap: [['approve', 'Approuvé : transmettre au Gouverneur'], ['postpone', 'Ajourné'], ['reject', 'Rejeté']],
-  nomination: [['approve', 'Approuvé : nommer ce candidat'], ['postpone', 'Ajourné'], ['reject', 'Rejeté : proposer un autre candidat']],
-  status: [['file', 'Classer']],
-};
+// ---------- Effectifs, commandants et notes annuelles (24 décembre 2026, décision de l'auteur) ----------
+// La Défense n'a plus de parapheur à elle. Un besoin sans agents depuis DEFENSE.raiseWeeks : le ministère demande lui-même le relèvement du plafond au Gouverneur.
+// Un corps sans commandant : trois candidats (Ressources humaines militaires) ; sans choix au bout de DEFENSE.nameDays, le ministre nomme le meilleur.
+// Au 1er janvier, chaque corps rend sa note de l'année, gardée DEFENSE.notesKeep ans.
 const defenseUncovered = () => { const v = state.defense && state.defense.view; return v ? v.needs.filter(n => !n.auth) : []; };
 const corpsOfUncovered = () => [...new Set(defenseUncovered().map(n => n.corps))];
 // Ce que coûterait le relèvement du plafond jusqu'aux besoins du moment
@@ -388,101 +374,33 @@ function defenseCapDraft() {
   if (!addQ && !addN) return null;
   return { addQ, addN, month: addQ * WAGES.Q + addN * WAGES.N, unc: v.needs.filter(n => !n.auth) };
 }
-function defenseNewDoc(genre, key, fields) {
-  const D = state.defense, G = DOC_GENRES[genre];
-  D.docNo++;
-  const doc = { id: D.docNo, no: D.docNo, day: state.day, genre, key, prio: G.prio, until: 0, ...fields };
-  D.docs.push(doc);
-  return doc;
-}
-function defenseArchiveDoc(d, how) {
-  const D = state.defense;
-  D.docs = D.docs.filter(x => x !== d);
-  D.archive.unshift({ no: d.no, day: d.day, closed: state.day, genre: d.genre, subject: d.subject, how });
-  while (D.archive.length > DEFENSE.docs.keep) D.archive.pop();
-}
-function defenseDocsWeek() {
-  const D = state.defense, v = D && D.view;
-  if (!v) return;
-  const conds = {}; // clé → fonction qui crée le document
-  const rankIdx = n => D.order.indexOf(n.rankId);
-  const unc = v.needs.filter(n => !n.auth);
-  const staffText = s => [s.Q ? `${fmtP(s.Q)} Q` : '', s.N ? `${fmtP(s.N)} N` : ''].filter(Boolean).join(' et ');
-  const hdr = (genre, key, fields) => defenseNewDoc(genre, key, { from: 'Le secrétaire général', to: 'Le ministre de la Défense', ...fields });
-  // 1. besoins non couverts
-  for (const n of unc) conds['unc:' + n.key] = () => hdr('uncovered', 'unc:' + n.key, {
-    prio: DOC_GENRES.uncovered.prio + rankIdx(n), corps: n.corps, needKey: n.key, from: `Le ministère ${bureauName(DEFENSE.corps[n.corps].ministry)}`,
-    subject: `besoin non couvert, ${lowerFirst(n.label)}`,
-    body: `Le ministère ${bureauName(DEFENSE.corps[n.corps].ministry)} signale que « ${n.label} » n’a personne : il demande ${staffText(n.staff)} (${DEFENSE.corps[n.corps].unit}) et le plafond d’effectifs autorisé (${fmtP(D.cap.Q)} Q, ${fmtP(D.cap.N)} N) est pris par des besoins de rang supérieur. ${n.wait >= DEFENSE.raiseWeeks ? `Le besoin dure depuis ${fmtP(n.wait)} semaines. ` : ''}Je propose de demander au Gouverneur le relèvement du plafond.` });
-  // 2. demande de relèvement du plafond (le dossier du Gouverneur ne s'ouvre qu'une fois ce document approuvé)
-  const draft = defenseCapDraft();
-  if (!D.capSent && D.capHold <= state.day && draft && unc.length && (D.capAsk || unc.some(n => n.wait >= DEFENSE.raiseWeeks)))
-    conds.cap = () => hdr('cap', 'cap', { corps: null, subject: 'relèvement du plafond d’effectifs',
-      body: `${fmt(draft.unc.length)} besoin${draft.unc.length > 1 ? 's' : ''} reste${draft.unc.length > 1 ? 'nt' : ''} sans personne (${draft.unc.slice(0, 4).map(n => lowerFirst(n.label)).join(' ; ')}${draft.unc.length > 4 ? '…' : ''}). Relever le plafond de ${staffText({ Q: draft.addQ, N: draft.addN })} coûterait ${fmt(draft.month)} par mois de salaires et couvrirait ces besoins. Approuvée, la demande part chez le Gouverneur, qui l’accepte ou la refuse ; les agents sont ensuite recrutés à 15 % de l’écart par semaine.` });
-  // 3. deux besoins d'un même corps qui manquent d'agents : proposition d'affectation (inverser les rangs)
+function defenseOffice() {
+  const D = state.defense, v = D && D.view; if (!v) return;
+  const unc = defenseUncovered(), draft = defenseCapDraft();
+  if (!draft || !unc.length) D.capSent = false;
+  else if (!D.capSent && D.capHold <= state.day && unc.some(n => n.wait >= DEFENSE.raiseWeeks)) { D.capSent = true; addLog(`Défense : ${fmt(unc.length)} besoin${unc.length > 1 ? 's' : ''} sans agents, le ministère demande au Gouverneur de relever le plafond.`); }
   for (const c of defenseCorpsIds()) {
-    const short = v.needs.filter(n => n.corps === c && !n.covered).sort((a, b) => rankIdx(a) - rankIdx(b));
-    const A = short[0], B = A && short.find(n => n.rankId !== A.rankId);
-    if (A && B) conds['asg:' + c] = () => hdr('assign', 'asg:' + c, { corps: c, ra: A.rankId, rb: B.rankId,
-      subject: `affectation des agents des ${DEFENSE.corps[c].name.toLowerCase()}`,
-      body: `Les agents des ${DEFENSE.corps[c].name.toLowerCase()} ne suffisent pas à deux besoins à la fois : « ${A.label} » (rang « ${DEFENSE.ranks[A.rankId].name} ») et « ${B.label} » (rang « ${DEFENSE.ranks[B.rankId].name} »). Aujourd’hui les agents vont d’abord au premier. Je propose de placer le rang « ${DEFENSE.ranks[B.rankId].name} » avant le rang « ${DEFENSE.ranks[A.rankId].name} » ; l’ordre vaut pour tous les corps, et l’autre sera servi après.` });
+    if (D.cmd[c] || !v.needs.some(n => n.corps === c)) { delete D.noms[c]; continue; }
+    if (!D.noms[c]) { D.noms[c] = { day: state.day, L: [0, 1, 2].map(newCandidate) }; pushEvent('cmd:' + c, 2, `${DEFENSE.corps[c].name} : trois candidats pour le commandement.`, goTo('defense', 'Ressources humaines militaires')); }
+    else if (state.day - D.noms[c].day >= DEFENSE.nameDays) { const L = D.noms[c].L; defenseName(c, L.indexOf(L.slice().sort((a, b) => b.competence - a.competence)[0]), true); }
   }
-  // 4. nominations des commandants (un corps qui a des besoins et pas de commandant)
-  const candText = cand => `Je propose ${cand.name}, ${fmt(cand.age)} ans, ${cand.ethnicity}, compétence ${fmt(cand.competence)} sur 5 (${fmtSigned(FOUNDING.ministerEffect * (cand.competence - 3) * 100)} % sur l’effet du corps ; un point de plus tous les ${fmt(DEFENSE.commander.yearsPerPoint)} ans de commandement, au plus ${fmt(DEFENSE.commander.maxCompetence)}).`;
-  for (const c of defenseCorpsIds()) if (!D.cmd[c] && v.needs.some(n => n.corps === c))
-    conds['nom:' + c] = () => { const cand = newCandidate(); return hdr('nomination', 'nom:' + c, { corps: c, cand,
-      subject: `nomination du commandant des ${DEFENSE.corps[c].name.toLowerCase()}`, body: `Le corps des ${DEFENSE.corps[c].name.toLowerCase()} n’a pas de commandant. ${candText(cand)}` }); };
-  // 5. l'état de situation du mois
-  const gd = gameDate(), mkey = `${gd.getUTCFullYear()}-${gd.getUTCMonth()}`;
-  conds['sit:' + mkey] = () => {
-    for (const d of D.docs.filter(x => x.genre === 'status')) defenseArchiveDoc(d, 'Classé d’office (nouvel état de situation)');
-    const tot = { Q: 0, N: 0 }; for (const c of defenseCorpsIds()) for (const q of DEF_QS) tot[q] += D.staff[c][q] || 0;
-    const camps = Object.keys(D.camps || {}).length, inc = v.needs.filter(n => n.auth && !n.covered).length;
-    return hdr('status', 'sit:' + mkey, { corps: null, subject: 'état de situation du mois',
-      body: `Effectifs embauchés : ${fmtP(tot.Q)} Q et ${fmtP(tot.N)} N pour un plafond de ${fmtP(D.cap.Q)} Q et ${fmtP(D.cap.N)} N ; ${fmt(v.needs.length)} besoin${v.needs.length > 1 ? 's' : ''}, dont ${fmt(unc.length)} non couvert${unc.length > 1 ? 's' : ''} et ${fmt(inc)} incomplet${inc > 1 ? 's' : ''}. ${fmt(D.march.length)} détachement${D.march.length > 1 ? 's' : ''} en marche, ${fmt(camps)} camp${camps > 1 ? 's' : ''}. Coût des corps : ${fmt(defenseOpexMonth())} par mois. À lire, puis classer.` });
-  };
-  // Les documents dont la condition a disparu sont retirés sans suite ; les conditions nouvelles ouvrent un document
-  for (const d of D.docs.slice()) if (d.genre !== 'status' && !conds[d.key]) defenseArchiveDoc(d, 'Sans objet');
-  for (const k of Object.keys(D.seen)) if (!conds[k]) delete D.seen[k];
-  if (!draft || !unc.length) { D.capSent = false; D.capAsk = false; }
-  for (const k of Object.keys(conds)) if (!D.seen[k] && !D.docs.some(d => d.key === k)) { D.seen[k] = true; conds[k](); }
+  const y = gameDate().getUTCFullYear(); if (D.noteYear === undefined) D.noteYear = y;
+  if (y > D.noteYear) {
+    const row = {}, opex = defenseOpexParts();
+    for (const c of defenseCorpsIds()) { const N = v.needs.filter(n => n.corps === c), s = defenseSum(N); if (N.length || (D.staff[c].Q + D.staff[c].N) > 0) row[c] = { posts: N.length, held: N.filter(n => n.covered).length, need: s, has: { ...D.staff[c] }, cost: opex[c] || 0, cmd: D.cmd[c] ? D.cmd[c].name : null, camps: Object.values(D.camps || {}).filter(x => x.corps === c).length }; }
+    if (Object.keys(row).length) { D.notes.unshift({ y: y - 1, row }); D.notes.length = Math.min(D.notes.length, DEFENSE.notesKeep); pushEvent('defnotes', 2, `Les corps de la Défense rendent leur note de ${y - 1}.`, goTo('defense', 'Secrétariat général', 'Notes annuelles')); }
+    D.noteYear = y;
+  }
 }
-// Les documents à traiter dans l'ordre : par priorité, puis par numéro ; un document ajourné revient à son échéance
-const defenseDocQueue = () => { const D = state.defense; return D ? D.docs.filter(d => d.until <= state.day).sort((a, b) => a.prio - b.prio || a.no - b.no) : []; };
-function defenseDocDecide(id, choice) {
-  const D = state.defense, d = D && D.docs.find(x => x.id === id);
-  if (!d) return 'Ce document n’est plus au parapheur.';
-  if (!(DOC_DECISIONS[d.genre] || []).some(([c]) => c === choice)) return 'Décision impossible pour ce document.';
-  if (choice === 'postpone') { d.until = state.day + DEFENSE.docs.postponeDays; return null; }
-  if (d.genre === 'uncovered') {
-    if (choice === 'approve') { D.capAsk = true; D.capHold = 0; }
-  } else if (d.genre === 'cap') {
-    if (choice === 'approve') { D.capSent = true; addLog('Défense : la demande de relèvement du plafond d’effectifs part chez le Gouverneur (dossier du ministère de la Défense).'); }
-    else { D.capHold = state.day + DEFENSE.docs.rejectWaitDays; D.capAsk = false; defenseLoyaltyHit(corpsOfUncovered(), LOYALTY.refuse); }
-  } else if (d.genre === 'assign') {
-    if (choice === 'approve') {
-      const i = D.order.indexOf(d.ra), j = D.order.indexOf(d.rb);
-      if (i >= 0 && j > i) { D.order.splice(j, 1); D.order.splice(i, 0, d.rb); addLog(`Défense : le rang « ${DEFENSE.ranks[d.rb].name} » passe avant « ${DEFENSE.ranks[d.ra].name} » (proposition d’affectation).`); }
-    }
-  } else if (d.genre === 'nomination') {
-    if (choice === 'approve') {
-      const c = d.cand;
-      D.cmd[d.corps] = { name: c.name, age: c.age, ethnicity: c.ethnicity, competence: c.competence, fortune: c.fortune, loyalty: LOYALTY.commander, since: state.day };
-      addLog(`Défense : ${c.name} est nommé commandant des ${DEFENSE.corps[d.corps].name} (compétence ${fmt(c.competence)}/5).`);
-    } else { // rejeté : un autre candidat est proposé la semaine suivante
-      d.cand = newCandidate();
-      d.body = d.body.replace(/Je propose [^]*$/, `Je propose ${d.cand.name}, ${fmt(d.cand.age)} ans, ${d.cand.ethnicity}, compétence ${fmt(d.cand.competence)} sur 5 (${fmtSigned(FOUNDING.ministerEffect * (d.cand.competence - 3) * 100)} % sur l’effet du corps).`);
-      d.until = state.day + 7;
-      return null;
-    }
-  }
-  defenseArchiveDoc(d, DOC_CHOICES[choice]);
-  return null;
+function defenseName(corps, i, auto = false) {
+  const D = state.defense, N = D && D.noms[corps], c = N && N.L[i]; if (!c) return 'Ce candidat n’est plus libre.';
+  D.cmd[corps] = { name: c.name, age: c.age, ethnicity: c.ethnicity, competence: c.competence, fortune: c.fortune, loyalty: LOYALTY.commander, since: state.day }; delete D.noms[corps];
+  addLog(`Défense : ${c.name} est nommé commandant des ${DEFENSE.corps[corps].name}${auto ? ' par le ministre' : ''} (compétence ${fmt(c.competence)}/5).`); return null;
 }
 // Le Gouverneur refuse : les commandants des corps concernés le prennent mal, une nouvelle demande attend 8 semaines
 function defenseCapRefuse() {
   const D = state.defense;
   if (!D) return;
   defenseLoyaltyHit(corpsOfUncovered(), LOYALTY.refuse);
-  D.capSent = false; D.capAsk = false; D.capHold = state.day + DEFENSE.docs.rejectWaitDays;
+  D.capSent = false; D.capHold = state.day + DEFENSE.rejectWaitDays;
 }

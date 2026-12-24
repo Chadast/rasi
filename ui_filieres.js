@@ -39,12 +39,11 @@ function branchPageHtml(k) {
 }
 
 // ---------- Le résumé d'un ministère de production ----------
-// Le personnel : ce qu'il a, ce qu'il lui faut, et de quoi embaucher
+// Le personnel d'un ministère, en une ligne : présent sur nécessaire ; l'embauche se fait aux Finances (Fonction publique)
 function crewHtml(m) {
-  const host = founded(m) ? null : ministryHost(m); if (host) return row('Personnel', `celui ${duMinistere(host)}, ${fmtP(crewTeams(host))} page${crewTeams(host) > 1 ? 's' : ''} tenue${crewTeams(host) > 1 ? 's' : ''} sur ${fmtP(crewPages(host))}`);
-  const c = crewOf(m), t = crewTarget(m), nx = crewNext(m), why = nx && crewWhy(nx), txt = nx && Object.entries(nx).map(([q, n]) => `${fmtP(n)} ${q}`).join(' et ');
-  return row('Personnel', `${['D', 'T', 'Q', 'N'].map(q => `${fmtP(c[q] || 0)} ${q}`).join(', ')} <small>il en faudrait ${['D', 'T', 'Q', 'N'].map(q => `${fmtP(t[q])} ${q}`).join(', ')}</small>`)
-    + row('Pages tenues', `${fmtP(crewTeams(m))} sur ${fmtP(crewPages(m))}${nx ? ` ${button('crew-hire', `Embaucher ${txt}`, `data-id="${m}" ${why ? 'disabled' : ''}`)} <small>${why || `${fmt(Math.round(crewCost(nx)))} par mois`}</small>` : ''}`);
+  const host = founded(m) ? null : ministryHost(m); if (host) return row('Personnel', `celui ${duMinistere(host)}, ${fmtP(crewHere(host) * 100)} % en poste`);
+  const c = crewOf(m), t = crewTarget(m);
+  return row('Personnel', `${['D', 'T', 'Q', 'N'].map(q => `<span class="${(c[q] || 0) < t[q] ? 'warn' : ''}">${fmtP(c[q] || 0)} sur ${fmtP(t[q])} ${q}</span>`).join(', ')} ${goBtn('Fonction publique', 'finance', 'Fonction publique')}`);
 }
 const branchHeadHtml = id => ministryHeader(id) + recsLineHtml(id);
 // Les demandes en attente : une liste ; la réponse se donne au parapheur

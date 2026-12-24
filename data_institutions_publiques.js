@@ -36,13 +36,13 @@ const DEFENSE = {
     fishing: { name: 'Gardes-pêche', corps: 'fishing' },
     forest: { name: 'Gardes forestiers', corps: 'forest' },
   },
-  raiseWeeks: 8,        // un besoin non couvert depuis 8 semaines : demande de relèvement du plafond au parapheur, puis dossier au Gouverneur
+  raiseWeeks: 8,        // un besoin non couvert depuis 8 semaines : le ministère demande le relèvement du plafond au Gouverneur
   // Lot R13b : le détachement qui change de poste marche (temps de trajet à pied), le camp des détachements loin d'un lieu habitable,
-  // le commandant de chaque corps, le parapheur de la secrétaire
+  // le commandant de chaque corps
   campFoodTPerAgentWeek: 0.005, // vivres d'un agent en camp : comme les ouvriers d'un camp de chantier (CAMP.foodTPerWorkerWeek)
   campWaterTPerAgentWeek: 0.1,  // eau d'un agent en camp, quand la case n'a pas d'eau douce (CAMP.waterTPerWorkerWeek)
   commander: { yearsPerPoint: 5, maxCompetence: 5 }, // un point de compétence tous les 5 ans de commandement, au plus 5
-  docs: { postponeDays: 28, keep: 12, rejectWaitDays: 56, number: 'Ministère de la Défense — Secrétariat général' },
+  rejectWaitDays: 56, nameDays: 60, notesKeep: 12, // après un refus, 8 semaines ; un commandant non choisi en deux mois : le ministre le nomme ; notes annuelles gardées
 };
 // Les trois pays de la frontière nord (rangée y = 0), décidé le 28 novembre : Agba l'ouest (A1 à E1), Aarin le milieu (F1 à M1, le col J–K),
 // Miji de la case du fleuve à l'est (N1 à T1). Un poste frontière fait face au pays de sa case ; un seul poste par pays.
@@ -189,9 +189,9 @@ const HEALTH = {
 const LEADERS = {
   competenceEffect: 0.04,     // chaque point de compétence au-dessus (au-dessous) de 3 : +4 % (−4 %) de production
   names: {
-    Adjedji: { first: ['Ayodé', 'Folami', 'Kemi', 'Tundé', 'Awa', 'Binta', 'Aliou', 'Ifé', 'Oumi', 'Sipho', 'Nandi', 'Amadou', 'Lindiwe', 'Oyé'], last: ['Adéola', 'Bamidé', 'Ndiayé', 'Sowané', 'Kaïré', 'Balo', 'Oyéla', 'Sékou', 'Ayéni', 'Mthembé', 'Dialo', 'Omolé'] },
-    Wavisiwani: { first: ['Juma', 'Bakari', 'Amina', 'Rehema', 'Hamisi', 'Mwanaisha', 'Salma', 'Omari', 'Zuhura', 'Faraji'], last: ['Mbaraka', 'Salim', 'Kombo', 'Shamte', 'Mzee', 'Hamadi', 'Bwana', 'Makame'] },
-    Wakulima: { first: ['Wanjiru', 'Otieno', 'Achieng', 'Mwangi', 'Njeri', 'Kiprono', 'Atieno', 'Kamande', 'Wairimu', 'Ochieng'], last: ['Kamau', 'Odhiambo', 'Wekesa', 'Mutua', 'Njoroge', 'Chepkoech', 'Barasa', 'Owino'] },
+    Adjedji: { first: ['Ayodé', 'Folami', 'Kemi', 'Tundé', 'Awa', 'Binta', 'Aliou', 'Ifé', 'Oumi', 'Sipho', 'Nandi', 'Amadou', 'Lindiwe', 'Oyé', 'Bisi', 'Yétundé', 'Sadé', 'Kunlé', 'Dayo', 'Rémi', 'Fatou', 'Coumba', 'Ndèye', 'Ousmane', 'Mariama', 'Demba', 'Samba', 'Penda', 'Thabo', 'Zanele', 'Themba', 'Nomsa', 'Andilé', 'Bongani'], last: ['Adéola', 'Bamidé', 'Ndiayé', 'Sowané', 'Kaïré', 'Balo', 'Oyéla', 'Sékou', 'Ayéni', 'Mthembé', 'Dialo', 'Omolé', 'Akindé', 'Adéwalé', 'Olaniyi', 'Oguntola', 'Fagbémi', 'Ajibadé', 'Olatundé', 'Ladipo', 'Akanbi', 'Oyéwolé', 'Fayé', 'Thiamé', 'Guèyé', 'Mbodjé', 'Sarré', 'Ndoyé', 'Kébé', 'Badiané', 'Sallé', 'Barryé', 'Kané', 'Diko', 'Boiro', 'Souaré', 'Bandia', 'Dlamini', 'Nkosana', 'Zulané', 'Mabuza', 'Khumalo', 'Ndlovu', 'Sibiya', 'Mokoéna', 'Nxumalo', 'Vilakazi'] },
+    Wavisiwani: { first: ['Juma', 'Bakari', 'Amina', 'Rehema', 'Hamisi', 'Mwanaisha', 'Salma', 'Omari', 'Zuhura', 'Faraji', 'Rashidi', 'Khadija', 'Athumani', 'Saida', 'Mwinyi', 'Tatu', 'Ramadhani', 'Asha', 'Seif', 'Zainabu'], last: ['Mbaraka', 'Salim', 'Kombo', 'Shamte', 'Mzee', 'Hamadi', 'Bwana', 'Makame', 'Khamis', 'Mwinyi', 'Kassim', 'Haji', 'Vuai', 'Ngwali', 'Shehe', 'Mkubwa', 'Ameir', 'Juma', 'Mshindo', 'Pandu', 'Simai', 'Faki', 'Machano', 'Ussi', 'Bakar'] },
+    Wakulima: { first: ['Wanjiru', 'Otieno', 'Achieng', 'Mwangi', 'Njeri', 'Kiprono', 'Atieno', 'Kamande', 'Wairimu', 'Ochieng', 'Wambui', 'Muthoni', 'Kipchoge', 'Jepkosgei', 'Akinyi', 'Onyango', 'Nafula', 'Simiyu', 'Kioko', 'Mumbua'], last: ['Kamau', 'Odhiambo', 'Wekesa', 'Mutua', 'Njoroge', 'Chepkoech', 'Barasa', 'Owino', 'Karanja', 'Kariuki', 'Gitau', 'Macharia', 'Ndungu', 'Omondi', 'Okoth', 'Ouma', 'Wafula', 'Masinde', 'Kiplagat', 'Rotich', 'Cheruiyot', 'Musyoka', 'Kilonzo', 'Nzioka', 'Mwende'] },
   },
 };
 // ---------- Société nationale de transport (phase 6) ----------
@@ -228,6 +228,8 @@ const SURVEY = {
 // Le personnel d'un ministère (règle de l'auteur, 23 décembre 2026) : un D ministre, un T directeur, et par page un Q et deux N
 const CREW = {
   page: { Q: 1, N: 2 },
+  // Les bureaux d'un ministère : un Q et deux N chacun. Un nombre fixe : découper une page à l'écran n'embauche personne (24 décembre 2026)
+  desks: { finance: 13, economy: 20, commerce: 10, transport: 4, industry: 5, mines: 3, holdings: 10, works: 7, interior: 11, foreign: 9, agriculture: 6, research: 9, justice: 3, school: 3, health: 2, defense: 5 },
   perYear: 2,       // équipes de plus demandées chaque octobre, au plus
   months: 6,        // rien de plus tant que le Trésor n'a pas six mois devant lui
   lateWeeks: 8,     // sans aucune équipe, une note de prospective s'écrit huit semaines plus tard ; toutes les pages tenues, aussitôt
@@ -1033,8 +1035,9 @@ const MINISTRIES = {
     ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
     ['Budget', [['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
     ['Dette', [['Dette', ['@fn:finDebt']]]],
-    ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Compte de résultat', ['@fn:poolResult']], ['Actifs', ['@fn:poolAssets']], ['Engagements', ['@fn:poolDebts']]]],
+    ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Compte de résultat', ['@fn:poolResult']], ['Obligations', ['@fn:poolBondsPage']], ['Crédits', ['@fn:poolCredits']], ['Participations', ['@fn:poolStakes']], ['Appel à projets', ['@fn:poolCall']], ['Engagements', ['@fn:poolDebts']]]],
     ['Fiscalité et douanes', [['Impôts et douane', ['@fn:finTaxes']]]],
+    ['Fonction publique', [['Personnel des ministères', ['@fn:civilService']]]],
   ],
   economy: [
     ['Secrétariat général', [['Résumé', ['@fn:ecoSummary', '@dossiers']]]],
@@ -1059,7 +1062,7 @@ const MINISTRIES = {
     ['Navires', [['Navires', ['@fn:shipsPage']]]],
     ['Stocks', [['Stocks', ['@fn:stocksPage']]]],
   ],
-  industry: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ['Ateliers et Chantiers', [['Ateliers et Chantiers', ['@fn:ateliers']]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d))],
+  industry: [['Secrétariat général', [['Résumé', BRANCH_HEAD]]], ['Ateliers et Chantiers', [['Commandes', ['@fn:ateliers']], ['Fondateurs', ['@fn:founders']]]], ...DIRECTIONS.industry.map(d => directionEntry('industry', d))],
   mines: [
     ['Secrétariat général', [['Résumé', BRANCH_HEAD]]],
     ...DIRECTIONS.mines.map(d => directionEntry('mines', d)),
@@ -1087,7 +1090,8 @@ const MINISTRIES = {
     ['Logement', [['Logement', ['@fn:housingStats']]]],
     ['Office du logement', [['Office du logement', ['@fn:housingOffice']]]],
     ['Administration territoriale', [['Bureaux', ['@fn:offices']], ['Camps', ['@fn:camps']]]],
-    ['Immigration', [['Attractivité', ['@fn:attract']], ['Pays', ['@reforms']], ['Réfugiés', ['@fn:refugees']]]],
+    ['Immigration', [['Attractivité', ['@fn:attract']], ['Pays', ['@reforms']]]],
+    ['Réfugiés', [['Où ils vivent', ['@fn:refugeesWhere']], ['Office des étrangers', ['@fn:refugeesOffice']], ['Camps de réfugiés', ['@fn:refugeesCamps']], ['Arrivées', ['@fn:refugeesYears']]]],
   ],
   foreign: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Comptes rendus', ['Comptes rendus des missions']]]],
@@ -1100,11 +1104,24 @@ const MINISTRIES = {
     ['Secrétariat général', [['Résumé', ['@kpis', '@dossiers', '@fn:researchBoard', '@totals']]]],
     ['Arbres', [['Prochaine marche', ['@fn:researchNext']], ...RESEARCH_SECTORS.map((sec, i) => [sec, ['@fn:researchSector:' + i]])]],
   ],
-  justice: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Affaires, crimes et procès', ['Affaires et tribunaux', 'Les droits', 'Crimes et peines', 'Procès contre l’État']], ['Inspections', ['Les ministères', 'Les employeurs']]]]],
-  school: [['Secrétariat général', [['Résumé', MINISTRY_HEAD]]], ['Écoles', [['Écoles et élèves', ['@fn:schools']], ['Techniciens et diplômés', ['@fn:graduates']]]]],
+  justice: [
+    ['Secrétariat général', [['Résumé', ['@fn:justiceSummary', '@dossiers', '@totals']]]],
+    ['Tribunaux', [['Tribunaux', ['@fn:justiceCourts']]]],
+    ['Affaires', [['En cours', ['@fn:justiceOpen']], ['Jugées', ['@fn:justicePast']]]],
+    ['Droits', [['Droits', ['@fn:justiceRights']]]],
+    ['Direction pénitentiaire', [['Prisons et détenus', ['@fn:jail']]]],
+    ['Inspection générale', [['Les ministères', ['@fn:inspectGeneral']]]],
+    ['Inspection du travail', [['Les employeurs', ['@fn:inspectLabour']]]],
+  ],
+  school: [
+    ['Secrétariat général', [['Résumé', ['@fn:schoolSummary', '@dossiers', '@totals']]]],
+    ['Écoles et élèves', [['Classe par classe', ['@fn:schoolClasses']], ['Les écoles', ['@fn:schoolList']], ['Ce qu’il faut bâtir', ['@fn:schoolEfforts']], ['La loi', ['@fn:schoolLawPage']], ['Les promotions', ['@fn:schoolYears']]]],
+    ['Techniciens et diplômés', [['Établissement spécialisé', ['@fn:techSchool']], ['Étudier à l’étranger', ['@fn:abroad']], ['Professeurs envoyés', ['@fn:coop']], ['Le vivier', ['@fn:graduates']]]],
+  ],
   health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
   defense: [
-    ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Parapheur', ['@fn:defenseDocs']], ['État des forces', ['@fn:defenseForces']]]],
+    ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['État des forces', ['@fn:defenseForces']], ['Détachements', ['@fn:defensePosts']], ['Notes annuelles', ['@fn:defenseNotes']]]],
+    ['Ressources humaines militaires', [['Commandants', ['@fn:defenseHr']]]],
     ['Douanes', [['Douanes', ['@fn:defenseCorps:customs']]]],
     ['Gardes-pêche', [['Gardes-pêche', ['@fn:defenseCorps:fishing']]]],
     ['Gardes forestiers', [['Gardes forestiers', ['@fn:defenseCorps:forest']]]],

@@ -28,7 +28,9 @@ const PATRONS = {
   walls: 0.6, minor: 0.25, minDeal: 1500, finBig: 20000, buyLoan: 0.5, saleDays: 92, fixYears: 3, // les murs d'un site valent 60 % du neuf ; un rachat s'emprunte pour moitié au plus
   epGroup: 0.1, epFirst: 15000, salvage: 0.35, // l'Épargne met au plus 10 % de ce qu'elle peut placer dans un même groupe ; un premier site passe toujours
   startPurse: 800,        // une société d'une partie antérieure : ce que son patron a de côté, sorti de l'épargne
-  ep: { idle: 0.5, callDays: 180, callRelease: 3, shares: 0.15, sharesMax: 0.25, stake: 0.2, minWorth: 8000 }, // un appel à projets quand la moitié de l'épargne dort depuis un an
+  ep: { callDays: 180, callRelease: 3, shares: 0.15, sharesMax: 0.25, stake: 0.2, minWorth: 8000,
+    // L'appel à projets (24 décembre 2026, décision de l'auteur) : chaque année en mars (callMonth), share de ce qu'elle peut placer, callMin au moins ; themeBoost : un projet sur un thème passe devant
+    callMonth: 2, share: 0.4, callMin: 10000, themes: 4, themeBoost: 1.2, office: { rate: 0.05, years: 20, grace: 12, houses: 10, perWeek: 2, food: 0.9 } }, // un crédit à l'Office du logement : un an d'intérêts seuls, puis 19 ans d'annuités ; de quoi bâtir 10 lots de dix maisons à la fois, 2 nouveaux par semaine au plus, et rien tant que le pays mange à moins de 90 % (les charrettes et le quai vont d'abord aux vivres)
   notes: { rate: 0.07, years: 6 },
   foreign: { countries: ['bahari', 'irin', 'miji'], from: 1868, rel: 50, purse: 12000 },
   vc: { min: 12, share: 0.06, keep: 6, pays: 0.6, stake: 0.4, searchYears: 2, earn: 0.2 }, // le fonds naît à douze techniciens et diplômés ; ils y mettent 6 % de leur paie

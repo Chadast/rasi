@@ -9,7 +9,7 @@ const SECRETARIATS = MINISTRIES;
 // La page de l'indice des prix (Économie › Ménages), où le jeu renvoie
 const PRICE_INDEX_PAGE = 'Indice des prix';
 // Direction retirée par le lot R11 → direction qui l'a reprise (une partie chargée rouverte sur l'ancienne page)
-const SEC_RENAMED = { 'mines|Carrières': 'Mines et carrières', 'mines|Fer': 'Mines et carrières', 'mines|Charbon': 'Mines et carrières', 'holdings|Politique du capital': 'Capital', 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Stocks de l’État': 'Réserve stratégique', 'transport|Ports et navires': 'Ports', 'transport|Entrepôts': 'Stocks', 'interior|Police': 'Administration territoriale' };
+const SEC_RENAMED = { 'school|Écoles': 'Écoles et élèves', 'mines|Carrières': 'Mines et carrières', 'mines|Fer': 'Mines et carrières', 'mines|Charbon': 'Mines et carrières', 'holdings|Politique du capital': 'Capital', 'economy|Production et coûts': 'Production et prix', 'economy|Comptes de la nation': 'PIB', 'economy|Séries': 'Institut', 'commerce|Politique commerciale': 'Importations', 'commerce|Licences d’importation': 'Importations', 'commerce|Stocks de l’État': 'Réserve stratégique', 'transport|Ports et navires': 'Ports', 'transport|Entrepôts': 'Stocks', 'interior|Police': 'Administration territoriale' };
 // Le secrétariat qui traite chaque type de dossier
 const DOSSIER_SEC = { concession: 'Secrétariat général', camp: 'Camps', visit: 'Offres', agreementRenewal: 'Offres', immigration: 'Immigration', police: 'Administration territoriale', tax: 'Fiscalité et douanes', carts: 'Charroi' };
 
@@ -34,7 +34,7 @@ const viewOf = id => viewCache[id] || (viewCache[id] = viewSections(id === 'cons
 
 // Pages faites pour les secrétariats, à partir de ce qui existe déjà
 // Les pages dont le contenu a besoin de toute la largeur du classeur (tableaux larges, catalogues)
-const WIDE_FN = new Set(['trSummary', 'ports', 'shipsPage', 'stocksPage', 'worksSummary', 'roads', 'waters', 'corps', 'corpsWhere', 'corpsWeeks', 'intSummary', 'popGroups', 'demography', 'housingStats', 'housingOffice', 'camps', 'attract', 'districts', 'district', 'holdTree', 'stakes', 'reforest', 'reserve', 'districtsTrade', 'specialOrder', 'countryPrices', 'researchNext', 'researchSector', 'researchBoard', 'branchHead', 'askList', 'branchSummary', 'branchPage', 'forestPage', 'farmPage', 'ranchPage', 'fishPage', 'ateliers', 'prospectPage', 'btpPage', 'pvtFirms', 'pvtLoans', 'pvtWhere', 'pvtLife', 'food', 'holdSummary', 'restr', 'groupPage', 'shares', 'exState', 'exMarket', 'exInter', 'exMoney', 'ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
+const WIDE_FN = new Set(['refugeesWhere', 'refugeesOffice', 'refugeesCamps', 'refugeesYears', 'justiceSummary', 'justiceCourts', 'justiceOpen', 'justicePast', 'justiceRights', 'jail', 'inspectGeneral', 'inspectLabour', 'schoolSummary', 'schoolClasses', 'schoolList', 'schoolEfforts', 'schoolLawPage', 'schoolYears', 'techSchool', 'abroad', 'coop', 'graduates', 'defensePosts', 'defenseNotes', 'defenseHr', 'defenseForces', 'poolBondsPage', 'poolCredits', 'poolStakes', 'poolCall', 'civilService', 'founders', 'trSummary', 'ports', 'shipsPage', 'stocksPage', 'worksSummary', 'roads', 'waters', 'corps', 'corpsWhere', 'corpsWeeks', 'intSummary', 'popGroups', 'demography', 'housingStats', 'housingOffice', 'camps', 'attract', 'districts', 'district', 'holdTree', 'stakes', 'reforest', 'reserve', 'districtsTrade', 'specialOrder', 'countryPrices', 'researchNext', 'researchSector', 'researchBoard', 'branchHead', 'askList', 'branchSummary', 'branchPage', 'forestPage', 'farmPage', 'ranchPage', 'fishPage', 'ateliers', 'prospectPage', 'btpPage', 'pvtFirms', 'pvtLoans', 'pvtWhere', 'pvtLife', 'food', 'holdSummary', 'restr', 'groupPage', 'shares', 'exState', 'exMarket', 'exInter', 'exMoney', 'ecoSummary', 'gdp', 'gdpDetail', 'forecast', 'homes', 'institute', 'finTaxes', 'access', 'empOverview', 'empEmployers', 'goodsBalance', 'priceChain', 'costStructure', 'finRecs', 'finSummary', 'finTreasury', 'finBop', 'finIn', 'finOut', 'finMinistries', 'annualCaps', 'finDebt', 'poolBilan', 'poolResult', 'poolAssets', 'poolDebts', 'wagesPrices', 'penalties', 'treasuryDefault', 'programmes', 'schools', 'graduates', 'refugees', 'houses', 'tradePolicy', 'accounts', 'residence', 'prospectCampaigns', 'prospectStudies', 'domesticPrices', 'countries', 'marketFiles', 'transit', 'merchants', 'merchantsArchive', 'holdings', 'holdingsFriches', 'bourse', 'researchSector', 'researchNext', 'stateContracts', 'dirResearch', 'dirSites', 'dirProjects', 'worksQueue', 'licenses', 'corps', 'empOverview', 'empSkills', 'empEmployers', 'empSectors', 'council', 'annualPayouts', 'goodsBalance', 'constructionDemand', 'costStructure', 'priceChain', 'deposits', 'capitalPolicy', 'gdp', 'series', 'privateHealth', 'privateSignals']);
 const SEC_FN = {
   finRecs: () => recsLineHtml('finance'),
   finSummary: () => finSummaryHtml(),
@@ -46,13 +46,29 @@ const SEC_FN = {
   finDebt: () => finDebtHtml(),
   poolBilan: () => poolBilanHtml(),
   poolResult: () => poolResultHtml(),
-  poolAssets: () => poolAssetsHtml(),
+  poolBondsPage: () => poolBondsHtml(),
+  poolCredits: () => poolCreditsHtml(),
+  poolStakes: () => poolStakesHtml(),
+  poolCall: () => poolCallHtml(),
+  civilService: () => civilServiceHtml(),
+  founders: () => foundersHtml(),
   poolDebts: () => poolDebtsHtml(),
   wagesPrices: () => wagesPricesHtml(),
   penalties: () => penaltiesHtml(),
   programmes: () => programmesHtml(),
   housingOffice: () => housingOfficeHtml(),
-  refugees: () => refugeesPageHtml(),
+  refugeesWhere: () => refugeesWhereHtml(),
+  refugeesOffice: () => refugeesOfficeHtml(),
+  refugeesCamps: () => refugeesCampsHtml(),
+  refugeesYears: () => refugeesYearsHtml(),
+  justiceSummary: () => justiceSummaryHtml(),
+  justiceCourts: () => justiceCourtsHtml(),
+  justiceOpen: () => casesPageHtml(false),
+  justicePast: () => casesPageHtml(true),
+  justiceRights: () => justiceRightsHtml(),
+  jail: () => jailHtml(),
+  inspectGeneral: () => inspectGeneralHtml(),
+  inspectLabour: () => inspectLabourHtml(),
   houses: () => housesPageHtml(),
   tradePolicy: () => tradePolicyHtml(),
   btpPage: () => btpPageHtml(),
@@ -75,7 +91,7 @@ const SEC_FN = {
   specialOrder: () => specialOrderHtml(),
   countryPrices: () => countryPricesHtml(),
   defenseForces: () => defenseForcesHtml(),
-  defenseDocs: () => defenseDocsHtml(),
+
   defenseCorps: (id, corps) => defenseCorpsHtml(corps),
   holdings: () => holdingsHtml(),
   exState: () => exchangeStateHtml(), // la Bourse, une institution (ui_bourse.js)
@@ -127,8 +143,19 @@ const SEC_FN = {
   stocksPage: () => stocksPageHtml(),
   empOverview: () => empOverviewHtml(),
   empEmployers: () => empEmployersHtml(),
-  schools: () => schoolsPageHtml(),
+  schoolSummary: () => schoolSummaryHtml(),
+  schoolClasses: () => schoolClassesHtml(),
+  schoolList: () => schoolListHtml(),
+  schoolEfforts: () => schoolEffortsHtml(),
+  schoolLawPage: () => schoolLawPageHtml(),
+  schoolYears: () => schoolYearsHtml(),
+  techSchool: () => techSchoolHtml(),
+  abroad: () => abroadHtml(),
+  coop: () => coopHtml(),
   graduates: () => graduatesPageHtml(),
+  defensePosts: () => defensePostsHtml(),
+  defenseNotes: () => defenseNotesHtml(),
+  defenseHr: () => defenseHrHtml(),
   goodsBalance: () => goodsBalanceHtml(),
   costStructure: () => costStructureHtml(),
   priceChain: () => priceChainHtml(),
@@ -266,7 +293,7 @@ function defenseForcesHtml() {
   for (const c of ids) for (const q of DEF_QS) tot[q] += D.staff[c][q] || 0;
   let html = kpis([['Plafond d’effectifs', `${fmtP(D.cap.Q)} Q, ${fmtP(D.cap.N)} N`], ['Embauchés', `${fmtP(tot.Q)} Q, ${fmtP(tot.N)} N`],
     ['Besoins du moment', `${fmtP(v.demand.Q)} Q, ${fmtP(v.demand.N)} N`], ['Besoins non couverts', fmtP(v.needs.filter(n => !n.covered).length), v.needs.some(n => !n.covered) ? 'neg' : '']]);
-  html += `<p>Les besoins se calculent chaque semaine d’après le pays (ports, postes frontière, cases qui pêchent, forêts exploitées). Le plafond fixe les agents que le Gouverneur autorise ; il se relève aux objectifs annuels du 1er octobre ou sur un dossier au Gouverneur.</p>`;
+  html += `<p>Les besoins se calculent chaque semaine d’après le pays (ports, postes frontière, cases qui pêchent, forêts exploitées). Le plafond fixe les agents que le Gouverneur autorise ; il se relève aux objectifs annuels du 1er octobre ou sur demande du ministère au Gouverneur, quand un besoin attend depuis deux mois.</p>`;
   html += '<h3>Effectifs par corps</h3><table class="grid"><tr><th>Corps</th><th>Ministère</th><th>Besoin (Q / N)</th><th>Autorisé (Q / N)</th><th>Embauchés (Q / N)</th><th>En poste (Q / N)</th><th>Fonctionnement / mois</th></tr>';
   const parts = defenseOpexParts();
   for (const c of ids) {
@@ -280,53 +307,29 @@ function defenseForcesHtml() {
     html += `<tr><td>${i + 1}. ${esc(DEFENSE.ranks[r].name)}</td><td>${fmtP(ns.length)}</td><td>${fmtP(s.Q)} / ${fmtP(s.N)}</td><td>${ns.length ? `${fmtP(ok)} sur ${fmtP(ns.length)}` : '—'}</td>`
       + `<td>${i > 0 ? button('defense-rank', '↑', `data-rank="${r}" data-dir="-1" class="small"`) : ''} ${i < D.order.length - 1 ? button('defense-rank', '↓', `data-rank="${r}" data-dir="1" class="small"`) : ''}</td></tr>`;
   });
-  html += '</table><h3>Détachements par lieu</h3>';
-  if (!v.needs.length) return html + '<p>Aucun besoin pour le moment.</p>';
-  html += '<table class="grid"><tr><th>Lieu</th><th>Corps</th><th>Agents requis (Q / N)</th><th>En poste (Q / N)</th><th>En marche</th><th>État</th></tr>';
-  for (const n of v.needs) {
-    const got = n.got || { Q: 0, N: 0 };
-    const st = !n.auth ? `Non couvert : plafond atteint${n.wait ? ` depuis ${fmtP(n.wait)} sem.` : ''}` : n.covered ? 'Au complet' : `Incomplet (${fmt((n.fill || 0) * 100)} %)`;
-    html += `<tr class="${n.covered ? '' : 'warn'}"><td>${esc(n.label)}</td><td>${esc(DEFENSE.corps[n.corps].name)}</td><td>${fmtP(n.staff.Q || 0)} / ${fmtP(n.staff.N || 0)}</td><td>${fmtP(got.Q)} / ${fmtP(got.N)}</td><td>${n.marching && n.marching.Q + n.marching.N ? `${fmtP(n.marching.Q + n.marching.N)} (arrivée le ${esc(shortDate(n.arrive))})` : '—'}</td><td>${st}${(D.camps || {})[n.key] ? ' · camp' : ''}</td></tr>`;
-  }
   return html + '</table>';
 }
 
-// Défense › Secrétariat général › Parapheur (lot R13b) : les documents à traiter rangés par priorité ; le premier est ouvert, le traiter ouvre le suivant
-function defenseDocHtml(d) {
-  const G = DOC_GENRES[d.genre];
-  let html = `<div class="doc" style="border:1px solid #8a7a5a;padding:10px 14px;background:#fbf7ec;margin:8px 0"><p style="margin:0"><small>Ministère de la Défense — Secrétariat général</small></p>`
-    + `<p style="margin:4px 0"><b>N° ${fmt(d.no)}</b> — ${esc(shortDate(d.day))} — <b>${esc(G.name)}</b></p>`
-    + `<p style="margin:2px 0"><b>Objet</b> : ${esc(d.subject)}</p><p style="margin:2px 0"><b>De</b> : ${esc(d.from)} · <b>À</b> : ${esc(d.to)}</p>`
-    + `<p>${esc(d.body)}</p><p>`;
-  for (const [c, label] of DOC_DECISIONS[d.genre]) html += button('defense-doc', label, `data-id="${d.id}" data-choice="${c}"`) + ' ';
-  return html + '</p></div>';
+// Défense › Secrétariat général › Détachements : chaque lieu à tenir
+function defensePostsHtml() {
+  const D = state.defense, v = D && D.view; if (!v) return note('Les corps de la Défense ne sont pas encore organisés.');
+  return '<h3>Détachements, par lieu</h3>' + (v.needs.length ? `<table class="grid even free" data-limit="16"><tr><th>Lieu</th><th>Corps</th><th>Agents (Q / N)</th><th>En marche</th><th>État</th></tr>${v.needs.map(n => { const got = n.got || { Q: 0, N: 0 };
+    const st = !n.auth ? `Sans agents : plafond atteint${n.wait ? ` depuis ${fmtP(n.wait)} sem.` : ''}` : n.covered ? 'Au complet' : `Incomplet (${fmt((n.fill || 0) * 100)} %)`;
+    return `<tr class="${n.covered ? '' : 'warn'}"><td>${esc(n.label)}</td><td>${esc(DEFENSE.corps[n.corps].name)}</td><td>${fmtP(got.Q)} sur ${fmtP(n.staff.Q || 0)} / ${fmtP(got.N)} sur ${fmtP(n.staff.N || 0)}</td><td>${n.marching && n.marching.Q + n.marching.N ? `${fmtP(n.marching.Q + n.marching.N)}, le ${esc(shortDate(n.arrive))}` : '—'}</td><td>${st}${(D.camps || {})[n.key] ? ' · camp' : ''}</td></tr>`; }).join('')}</table>` : note('Rien à garder pour le moment.'));
 }
-function defenseDocsHtml() {
-  const D = state.defense;
-  if (!D || !D.docs) return '<p>Le parapheur n’est pas encore ouvert.</p>';
-  const q = defenseDocQueue(), later = D.docs.filter(d => d.until > state.day).sort((a, b) => a.until - b.until);
-  let html = kpis([['Documents à traiter', fmt(q.length), q.length ? 'neg' : ''], ['Ajournés', fmt(later.length)], ['Traités (récents)', fmt(D.archive.length)]]);
-  html += '<p>La secrétaire range les documents par priorité : le plus urgent est ouvert, et traiter un document ouvre le suivant. Une demande de relèvement du plafond approuvée part chez le Gouverneur (dossier du ministère de la Défense).</p>';
-  if (!q.length) html += '<p><b>Le parapheur est vide.</b></p>';
-  else {
-    html += `<h3>À traiter : ${esc(DOC_GENRES[q[0].genre].name)} n° ${fmt(q[0].no)}</h3>` + defenseDocHtml(q[0]);
-    if (q.length > 1) {
-      html += '<h3>Les suivants, par priorité</h3><table class="grid"><tr><th>N°</th><th>Date</th><th>Genre</th><th>Objet</th></tr>';
-      for (const d of q.slice(1)) html += `<tr><td>${fmt(d.no)}</td><td>${esc(shortDate(d.day))}</td><td>${esc(DOC_GENRES[d.genre].name)}</td><td>${esc(d.subject)}</td></tr>`;
-      html += '</table>';
-    }
-  }
-  if (later.length) {
-    html += '<h3>Ajournés</h3><table class="grid"><tr><th>N°</th><th>Genre</th><th>Objet</th><th>Revient le</th></tr>';
-    for (const d of later) html += `<tr><td>${fmt(d.no)}</td><td>${esc(DOC_GENRES[d.genre].name)}</td><td>${esc(d.subject)}</td><td>${esc(shortDate(d.until))}</td></tr>`;
-    html += '</table>';
-  }
-  if (D.archive.length) {
-    html += '<h3>Derniers documents traités</h3><table class="grid"><tr><th>N°</th><th>Genre</th><th>Objet</th><th>Décision</th><th>Le</th></tr>';
-    for (const a of D.archive) html += `<tr><td>${fmt(a.no)}</td><td>${esc(DOC_GENRES[a.genre].name)}</td><td>${esc(a.subject)}</td><td>${esc(a.how)}</td><td>${esc(shortDate(a.closed))}</td></tr>`;
-    html += '</table>';
-  }
-  return html;
+// Les notes annuelles des corps : l'année choisie, et les autres en onglets
+function defenseNotesHtml() {
+  const N = (state.defense || {}).notes || []; if (!N.length) return '<h3>Notes annuelles</h3>' + note('Chaque corps rend sa note le 1er janvier.');
+  const x = N.find(n => String(n.y) === ui.defNote) || N[0], R = Object.entries(x.row);
+  return `<h3>Notes annuelles</h3>${ecoTabs('defNote', N.map(n => [String(n.y), String(n.y)]), String(x.y))}<table class="grid even free"><tr><th>Corps</th><th>Commandant</th><th>Lieux tenus</th><th>Ouvriers qualifiés (Q)</th><th>Agents (N)</th><th>Camps</th><th>Coût par mois</th></tr>${R.map(([c, r]) => `<tr><td>${esc(DEFENSE.corps[c].name)}</td><td>${r.cmd ? esc(r.cmd) : 'aucun'}</td><td class="${r.held < r.posts ? 'neg' : ''}">${fmtP(r.held)} sur ${fmtP(r.posts)}</td><td>${fmtP(r.has.Q)} sur ${fmtP(r.need.Q)}</td><td>${fmtP(r.has.N)} sur ${fmtP(r.need.N)}</td><td>${r.camps ? fmt(r.camps) : '—'}</td><td>${eN(r.cost)}</td></tr>`).join('')}<tr class="tot"><td><b>Tous</b></td><td></td><td>${fmtP(R.reduce((t, [, r]) => t + r.held, 0))} sur ${fmtP(R.reduce((t, [, r]) => t + r.posts, 0))}</td><td></td><td></td><td></td><td>${eN(R.reduce((t, [, r]) => t + r.cost, 0))}</td></tr></table>`;
+}
+// Ressources humaines militaires : les commandants en place, et les candidats
+function defenseHrHtml() {
+  const D = state.defense; if (!D || !D.cmd) return note('Les corps de la Défense ne sont pas encore organisés.');
+  const eff = L => `${fmtSigned(FOUNDING.ministerEffect * (commanderCompetence(L) - 3) * 100)} %`, C = defenseCorpsIds();
+  let h = `<h3>Les commandants</h3><table class="grid even free"><tr><th>Corps</th><th>Commandant</th><th>Âge</th><th>Compétence</th><th>Effet sur le corps</th><th>Au commandement</th><th>Confiance</th></tr>${C.map(c => { const L = commanderOf(c); return L ? `<tr><td>${esc(DEFENSE.corps[c].name)}</td><td>${esc(L.name)}</td><td>${fmt(L.age)} ans</td><td>${fmt(commanderCompetence(L))} sur 5</td><td>${eff(L)}</td><td>${fmt(commanderYears(L))} an${commanderYears(L) >= 2 ? 's' : ''}</td><td>${TRUST_WORDS.find(([v]) => (L.loyalty ?? LOYALTY.commander) >= v)[1]}</td></tr>` : `<tr><td>${esc(DEFENSE.corps[c].name)}</td><td><span class="warn">aucun</span></td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>`; }).join('')}</table>`;
+  for (const [c, N] of Object.entries(D.noms || {})) h += `<h3>${esc(DEFENSE.corps[c].name)} : trois candidats</h3><table class="grid even free"><tr><th>Nom</th><th>Peuple</th><th>Âge</th><th>Compétence</th><th></th></tr>${N.L.map((L, i) => `<tr><td>${esc(L.name)}</td><td>${esc(L.ethnicity)}</td><td>${fmt(L.age)} ans</td><td>${fmt(L.competence)} sur 5</td><td>${button('defense-name', 'Nommer', `data-corps="${c}" data-i="${i}" class="small"`)}</td></tr>`).join('')}</table><p class="sub">Sans votre choix d’ici le ${shortDate(N.day + DEFENSE.nameDays)}, le ministre nomme le meilleur.</p>`;
+  return h + `<p class="sub">Un commandant gagne un point de compétence tous les ${fmt(DEFENSE.commander.yearsPerPoint)} ans. Un relèvement du plafond refusé lui coûte de la confiance.</p>`;
 }
 
 // Une page par corps : le commandant, la chaîne de commandement, les compagnies, les besoins et les détachements par lieu, avec leur fiche

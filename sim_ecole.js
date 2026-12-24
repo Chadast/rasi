@@ -131,7 +131,7 @@ function techWeek() {
   }
   for (const b of S.abroad.filter(b => b.end <= state.day)) {
     const g = state.groups[b.group], r = makeRng(state.seed * 1213 + S.no++ * 41)(), stay = r < (relationOf(b.c) < SCHOOL.abroad.cold ? SCHOOL.abroad.stayCold : SCHOOL.abroad.stay); g.trainees = Math.max(0, (g.trainees || 0) - 1);
-    if (stay) { S.made.lost++; S.people = S.people.filter(p => p.id !== b.id); removePeople(1); addLog(`${b.name} ne rentre pas : ${MARKETS[b.c].name} l’a gardé.`); pushEvent('abroad', 2, `${b.name}, parti se former à nos frais, est resté à ${MARKETS[b.c].name}.`, goTo('school', 'Écoles', 'Techniciens et diplômés')); continue; }
+    if (stay) { S.made.lost++; S.people = S.people.filter(p => p.id !== b.id); removePeople(1); addLog(`${b.name} ne rentre pas : ${MARKETS[b.c].name} l’a gardé.`); pushEvent('abroad', 2, `${b.name}, parti se former à nos frais, est resté à ${MARKETS[b.c].name}.`, goTo('school', 'Techniciens et diplômés', 'Établissement spécialisé')); continue; }
     if (b.paid) { abroadPay(SCHOOL.abroad.trip[b.c]); changeRelation(b.c, SCHOOL.abroad.relBack); } // le billet du retour
     g.actives.D = (g.actives.D || 0) + 1; S.made.D++; S.yearD = (S.yearD || 0) + 1; const p = S.people.find(p => p.id === b.id); if (p) { p.q = 'D'; p.from = `formé à ${MARKETS[b.c].name}`; p.since = state.day; delete p.away; }
     addLog(`${b.name} rentre de ${MARKETS[b.c].name}, diplômé (D).`); updateLabor();
@@ -183,7 +183,7 @@ function coopAnswer(c, pay) {
 function coopStart(c, pay, n, arrive) { (state.coops = state.coops || []).push({ id: state.nextId++, c, pay, D: n.D, T: n.T, day: state.day, arrive, end: arrive + Math.round(SCHOOL.coop.years * 365.25), here: false, late: 0, favDay: arrive + SCHOOL.coop.favorFirst, fav: null, next: null, claim: null, prime: false }); }
 function coopLeave(k, why, rel = 0) {
   state.coops = coops().filter(x => x !== k); if (rel) changeRelation(k.c, rel); techHire(); updateLabor();
-  addLog(`Coopération : les professeurs ${affDe(MARKETS[k.c].name)} repartent. ${why}`); pushEvent('coop:' + k.id, 2, `Les professeurs ${affDe(MARKETS[k.c].name)} sont repartis : ${why.charAt(0).toLowerCase() + why.slice(1)}`, goTo('school', 'Écoles', 'Techniciens et diplômés'));
+  addLog(`Coopération : les professeurs ${affDe(MARKETS[k.c].name)} repartent. ${why}`); pushEvent('coop:' + k.id, 2, `Les professeurs ${affDe(MARKETS[k.c].name)} sont repartis : ${why.charAt(0).toLowerCase() + why.slice(1)}`, goTo('school', 'Techniciens et diplômés', 'Établissement spécialisé'));
 }
 // La faveur qu'un pays demande quand il paie lui-même : des niveaux dans un gisement qui se vend, une douane réduite, ou notre voix contre Bahari
 function coopFavor(k) {
