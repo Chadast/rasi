@@ -18,7 +18,7 @@
 
 S'y ajoute la note du projet claude.ai `claude/capital-comptes-dette-ppp-rasi.md` (nuit du 23 au 24 décembre) pour le volet capital.
 
-**Statuts.** ✅ fait dans le code ; 🟡 fait en partie ; ❌ pas dans le code. État du code : `main` au commit `999148d` (24 décembre, sociétés privées, version 20261414).
+**Statuts.** ✅ fait dans le code ; 🟡 fait en partie ; ❌ pas dans le code. État du code : `main` au commit `7fd7ae5` (24 décembre, version 20261417 ; audit refait l'après-midi, voir §1.4).
 
 **Marques.** [D] décidé ou validé par Charles. [P] proposé dans la conception, pas contredit, à corriger au besoin. **[Intégration]** : note de ce rapport pour le codage, jamais une décision ; à valider avant de coder.
 
@@ -55,6 +55,18 @@ S'y ajoute la note du projet claude.ai `claude/capital-comptes-dette-ppp-rasi.md
 ### 1.3 Ce qui est déjà fait et sert de base
 
 Fait et en ligne, d'après `docs/BILAN_MAJ.md` et le code : la bourse par district et les centrales (6-7 décembre) ; les catégories calculées des fiches de décision et l'approvisionnement qui en découle (13 décembre) ; l'ouverture à coût + 20 %, les rapports huile 1,8 × vivres, fer 10 × charbon, savon 0,9 × huile, savonnerie à 1,2 t par équipe, fermes et palmeraies refaites en capital contre travail, 10 kg de fer par caisse d'outils (13 décembre) ; poisson et viande périssables (13 décembre) ; laiterie (22 décembre) ; charbon minéral (22 décembre) ; épargne commune et session budgétaire (22 décembre) ; grands programmes (23 décembre) ; participations et société mixte (23 décembre) ; entreprises de travaux, patrons et groupes, sociétés privées (24 décembre).
+
+### 1.4 Audit de l'après-midi du 24 décembre (versions 20261415 à 20261417)
+
+Trois commits sur `main` après ce rapport (`f5a11fc`, `49fbb05`, `7fd7ae5`). Ce qu'ils apportent, et ce que ça change au reste à faire :
+
+| Commit | Ce qui change dans le jeu | Effet sur ce rapport |
+|---|---|---|
+| `f5a11fc` (11 h 10) | Recherche par équipes (1 D, 2 T, 4 N) et directeur par direction, malus si un T dirige ; sites qui s'équipent seuls quand un an de gain paie le chantier ; page « Fabriquer ce qu'on importe » ; Commerce lu district par district (demande, part servie, prix, pourquoi il manque) ; réserve stratégique qui achète vraiment (5 % au-dessus de la bourse) ; livre de caisse de chaque entreprise publique, port et société | Le premier point du volet capital, « lecture des flux financiers » (`V4_CAPITAL.md`, ordre de travail), est fait. La page « Fabriquer ce qu'on importe » compare au prix d'import : elle prendra les prix de A4 quand ils seront là. |
+| `49fbb05` (15 h 28) | Vrai marché du travail : chaque entreprise fixe ses salaires par qualification (± 1 % par mois selon les postes vides et le chômage), plafond à 90 % de ce qu'un ouvrier rapporte, plancher (terre, vivres de la famille, salaire minimum), l'indexation sur les prix disparaît ; le privé s'agrandit dès 80 % d'effectif avant d'ouvrir, n'ouvre plus là où les sites sont vides et va là où sont les chômeurs ; cible de production ou d'emplois proposée à une entreprise publique en doctrine mixte ; conseil « piste d'abord » sur le bon de commande | Le « vrai marché de l'emploi, avec des échelles de salaires » demandé le 24 novembre (`V4_CAPITAL.md`, services ; `V4_PRODUITS_ET_BATIMENTS.md` §6) est fait. A1 se branche dessus (point 5 de son intégration, corrigé). |
+| `7fd7ae5` (15 h 34) | Un site neuf n'ouvre plus équipé : il commande ses machines aux Ateliers, le reste vient par la modernisation | Aucun |
+
+Rien de A1 à A5 ni de B1 à B8 n'a bougé : ménages à parts fixes (`data_population.js`), aucun des biens de A2 dans `GOODS`, pays sur `gdpPerCapita1860`, prix d'import fixes, prêt privé unique (`sim_private.js:427`, chantier et fonds de roulement ensemble), appariement interdistrict toujours provisoire (`sim_bourse.js:438`).
 
 ---
 
@@ -117,7 +129,7 @@ Chaque foyer remplit d'abord un minimum vital, puis monte des étages quand son 
 | Sucre | kg | 3 | 0,5 | 2 | 5 | 10 |
 | Vin de palme | L | 0,2 | 15 | 25 | 30 | 20 |
 | Bière | L | 0,4 | 0 | 5 | 15 | 25 |
-| Rhum | L | 2 | 0 | 0,5 | 1,5 | 2 |
+| Rhum (laissé pour le moment : sa demande va aux spiritueux importés) | L | 2 | 0 | 0,5 | 1,5 | 2 |
 | Spiritueux importés | L | 5 | 0 | 0 | 0,3 | 2 |
 | Cola | kg | 1,5 | 1 | 1,5 | 2 | 2 |
 | Tabac | kg | 3 | 0,5 | 1 | 1,5 | 2 |
@@ -235,7 +247,7 @@ assiette  = tout ce que les villes achètent, et environ un tiers des achats des
 2. **État** : par groupe et par bourg (unité de calcul du bourg, `V4_FLUX.md`) : `level` (réel), `levelTarget`, `stock` des durables, `habit` par produit et par marché (rampe de 12 mois), `housing` (bande et mois au-dessus du seuil).
 3. **Boucle** (`sim_households.js`, `households()`), chaque semaine pour les achats, chaque mois pour les niveaux : coût des repères au prix du jour du marché du bourg ; niveau visé ; niveau réel ; passe 1 (vital, au moins cher, dans l'ordre des catégories) ; passe 2 (étages, interpolés sur le niveau réel) ; substitutions ; ce qui ne trouve pas de produit compte en demande non servie ; le reste à l'épargne. Le système d'achat existant (`shop()` chez les commerçants) reste la voie d'achat.
 4. **Indépendants** : ils mangent leur récolte (`kindT` existe déjà) et achètent le reste comme les autres, au niveau que leur revenu en argent permet.
-5. **Indice des prix** : `cpiBasket` remplacé par l'indice du coût du niveau de vie (coût d'un repère au prix du jour). L'indexation des salaires (`wageIndex*`) se branche dessus.
+5. **Indice des prix** : `cpiBasket` remplacé par l'indice du coût du niveau de vie (coût d'un repère au prix du jour). Depuis la version 20261416, les salaires ne sont plus indexés (marché du travail, §1.4) : l'indice sert à l'affichage et au plancher des salaires (`familyFood`, les vivres d'une famille, se calcule alors sur le panier vital de A1).
 6. **Interface** : niveau de vie moyen par groupe, par district et par bourg ; écart visé / réel ; part en faim ; demande non servie par bien (Économie, et l'Institut des statistiques qui relève déjà tout le pays le même jour).
 7. **Mécontentement** : une baisse du niveau réel sur un an peut s'ajouter au chômage, à la faim et à l'habitat précaire [P].
 8. **Sauvegarde** : migration qui donne à chaque groupe un niveau réel égal au visé calculé à la première semaine.
@@ -274,7 +286,7 @@ La V4 introduit tous les biens de consommation (volet 4 du 10 décembre) [D]. L'
 | Saline | eau de mer (bois au palier 1) | sel | ménages, saloir, tannerie | côte | élagage, chaînes |
 | Saloir-fumoir | poisson frais, sel ou bois | poisson salé ou fumé | ménages de l'intérieur, export | plage | chaînes (activé le 16 décembre) |
 | Plantation de canne | aucun | canne | sucrerie | côte, plaines chaudes | élagage, chaînes |
-| Sucrerie-distillerie | canne, bois | sucre ; rhum (mélasse) | ménages, export | au bord des champs | chaînes (rhum ramené de l'usine alimentaire) |
+| Sucrerie | canne, bois | sucre | ménages, export | au bord des champs | élagage, chaînes (rhum laissé pour le moment, Charles, 24 décembre) |
 | Brasserie | vivres | bière | ménages, accises | bourgs | élagage |
 | Plantation de tabac | aucun | tabac | ménages, accises | plaine | élagage |
 | Caféière | aucun | café | ménages, export | dos d'âne, cols | élagage |
@@ -331,7 +343,7 @@ Gains : égreneuse puis rendements au champ ; rouet, puis métiers et filature a
 
 **Gamme fine** [D] : tenue de fête, 0,4 kg de cotonnade et 0,3 kg de cuir ; environ 9 fois le temps de base ; arbre « haute couture » à part, qui gagne au plus 20 % de temps ; jamais abordable (environ 80 → 40) ; 0,5 à 4 tenues par adulte équipé, gardées 5 ans.
 
-**Sucre et rhum** [P] : canne sur 20 ha, 30 ouvriers au palier 1, 8 au palier 10, 35 à 90 t de canne par ha ; la tonne de canne passe de 69 à 9. Sucrerie : 14 t de canne par t de sucre au palier 1, 9 au palier 10 ; 1,5 t de bois par t de sucre au début ; 0,3 à 4 t de sucre par ouvrier-mois ; le sucre passe de 1,66 à 0,18 le kg. Rhum dans la même sucrerie : 0,4 t de mélasse par t de sucre, environ 140 L de rhum ; 0,9 le litre au palier 1, 0,15 au palier 10 (mélasse comptée pour rien).
+**Sucre** [P] : canne sur 20 ha, 30 ouvriers au palier 1, 8 au palier 10, 35 à 90 t de canne par ha ; la tonne de canne passe de 69 à 9. Sucrerie : 14 t de canne par t de sucre au palier 1, 9 au palier 10 ; 1,5 t de bois par t de sucre au début ; 0,3 à 4 t de sucre par ouvrier-mois ; le sucre passe de 1,66 à 0,18 le kg. Rhum (laissé pour le moment, Charles, 24 décembre ; chiffres gardés en réserve) : 0,4 t de mélasse par t de sucre, environ 140 L de rhum ; 0,9 le litre au palier 1, 0,15 au palier 10.
 
 **Sel** [P] : palier 1, saumure bouillie au bois, 150 kg par ouvrier-mois et 1 kg de bois par kg de sel (0,85 le kg) ; ensuite marais salants au soleil, plus de bois, jusqu'à 4 t par ouvrier-mois au palier 10 (0,05 le kg). Clients : ménages (3 à 3,5 kg par UC et par an), saloir (0,25 kg par kg de poisson salé), tannerie.
 
@@ -694,7 +706,7 @@ Constat technique, pas un ordre imposé :
 # Partie D : points ouverts et écarts
 
 - **Laiterie** : reportée par l'élagage, codée le 22 décembre ; tranché par Charles le 24 décembre : elle reste, comme débouché du ranch.
-- **Rhum** : le 14 décembre (fil élagage), Charles dit « sucrerie = sucre seul » et spiritueux importés en V4 ; la note des chaînes du 16 décembre met le rhum dans la sucrerie. À trancher.
+- **Rhum** : tranché par Charles le 24 décembre : on le laisse pour le moment. La sucrerie fait le sucre seul (comme dit le 14 décembre) ; les spiritueux restent importés. Les chiffres du rhum de la note des chaînes restent en réserve.
 - **Ateliers Karakana Mwinyi** : à Visiwani dans le jeu, à Miji dans la conception.
 - **Prix du fer** : anomalie en révision avec Duet.
 - **Plafond de dette** en marche arrière et montants de la Commission : à confirmer.
