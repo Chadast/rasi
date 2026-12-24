@@ -15,8 +15,9 @@ const poolFree = () => Math.max(0, state.debt.reserve - poolFloor()); // ce qui 
 const bondShare = (b, who) => b.h ? b.h.filter(x => x.w === who).reduce((t, x) => t + x.s, 0) : who === 'pool' ? 1 : 0;
 const poolBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * bondShare(b, 'pool'), 0);
 const foreignBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * (b.h || []).filter(x => x.w.startsWith('ext:')).reduce((s, x) => s + x.s, 0), 0);
-const poolLoans = () => ({ firms: (state.firms || []).filter(x => !x.closed).reduce((t, x) => t + Math.max(0, x.loan || 0), 0), districts: (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + Math.max(0, l.bal || 0), 0), 0), traders: Math.max(0, (state.traders || {}).loan || 0), office: ((housingOffice() || {}).loans || []).reduce((t, l) => t + l.bal, 0) });
-const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + L.office + epShares(); };
+const poolLoans = () => ({ firms: (state.firms || []).filter(x => !x.closed).reduce((t, x) => t + Math.max(0, x.loan || 0), 0), districts: (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + Math.max(0, l.bal || 0), 0), 0), traders: Math.max(0, (state.traders || {}).loan || 0), office: ((housingOffice() || {}).loans || []).reduce((t, l) => t + l.bal, 0), ents: Object.values(state.enterprises).reduce((t, e) => t + epOwes(e), 0) });
+const epOwes = e => (e.epLoans || []).reduce((t, l) => t + l.bal, 0); // ce qu'une entreprise publique doit à l'Épargne
+const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + L.office + L.ents + epShares(); };
 const poolOwed = () => Object.values(state.groups).reduce((t, g) => t + (g.savings || 0), 0) + (state.merchants || []).reduce((t, x) => t + (x.savings || 0), 0);
 // Ce que l'État peut demander au lot aujourd'hui : sa part (loi) de ce qui reste à prêter ; le reste attend les sociétés et les districts
 const poolStateShare = () => fxS('poolStateShare', POOL.stateShare);
@@ -32,7 +33,7 @@ const shortRoom = () => Math.min(poolStateRoom(), Math.max(0, fxS('creditCapMont
 const poolEquity = () => poolAssets() - poolOwed();
 const poolBook = () => { const P = poolState(), y = dateOf(Math.max(0, state.day - 1)).getUTCFullYear(); if (!P.book) P.book = { y, state: 0, firms: 0, districts: 0, recovered: 0, lost: 0 }; return P.book; };
 const poolEarn = (k, v) => { if (v > 0) { const B = poolBook(); B[k] = (B[k] || 0) + v; } };
-const poolResult = B => (B.state || 0) + (B.firms || 0) + (B.districts || 0) + (B.office || 0) + (B.recovered || 0) + (B.shares || 0) - (B.lost || 0) - (B.cost || 0);
+const poolResult = B => (B.state || 0) + (B.firms || 0) + (B.districts || 0) + (B.office || 0) + (B.ents || 0) + (B.recovered || 0) + (B.shares || 0) - (B.lost || 0) - (B.cost || 0);
 // Ce que donnerait la clôture d'une année : impôt, dividende, impôt sur le dividende, part réinvestie
 function poolShare(B, equity = poolEquity(), owed = poolOwed()) {
   const result = poolResult(B), tax = Math.max(0, result) * state.corporateTaxRate, net = result - tax;
@@ -52,7 +53,7 @@ function poolYearWeek() {
   if (Math.abs(S.result) >= 1) addLog(`Épargne populaire, exercice ${B.y} : ${S.result >= 0 ? `bénéfice de ${fmt(S.result)}, ${fmt(S.tax)} d’impôt, ${fmt(S.dividend)} de dividende aux épargnants, ${fmt(S.kept)} réinvestis` : `perte de ${fmt(-S.result)}, payée par les fonds propres`}.`);
 }
 // Le résultat d'un mois : ce que l'exercice a gagné depuis le mois d'avant (24 décembre 2026) ; quinze mois gardés
-const POOL_KEYS = ['state', 'firms', 'districts', 'office', 'shares', 'recovered', 'lost', 'cost'];
+const POOL_KEYS = ['state', 'firms', 'districts', 'office', 'ents', 'shares', 'recovered', 'lost', 'cost'];
 function poolMonthClose() {
   const P = poolState(), B = poolBook(), S = P.snap, d = dateOf(Math.max(0, state.day - 10)), out = { k: d.getUTCFullYear() * 100 + d.getUTCMonth() }, shut = S && S.y !== B.y ? (P.years || []).find(y => y.y === S.y) : null;
   if (S) { for (const k of POOL_KEYS) out[k] = S.y === B.y ? (B[k] || 0) - (S[k] || 0) : (shut ? (shut[k] || 0) - (S[k] || 0) : 0) + (B[k] || 0); out.result = poolResult(out); if (!(P.months || []).some(m => m.k === out.k)) P.months = [out, ...(P.months || [])].slice(0, 15); }
@@ -85,14 +86,63 @@ function epCallMonth() {
     const v = Math.round(Math.min(epCallRoom(), Math.max(0, cost * 1.3 * K.office.houses - o.cash)));
     if (v >= cost) { state.debt.reserve -= v; o.cash += v; o.in.credit = (o.in.credit || 0) + v; (o.loans = o.loans || []).push({ of: v, bal: v, day: state.day }); epCallNote('Office du logement', 'homes', 'crédit', v); }
   }
+  epCallEnts();
   if (has('shops')) for (const d of state.districts || []) { // un district qui attend sa caisse pour une halle, et qui peut rendre
     if (!d.wait || districtStop(d)) continue; ensureDistrictFinance(d); const months = 12 * DISTRICT.loanYears, rate = bondRate(), unit = privateMonthlyPayment(1, rate, months);
     const v = Math.floor(Math.min(epCallRoom(), Math.max(0, (d.wait.need || 0) - (d.wait.have || 0)), Math.max(0, DISTRICT.loanShare * districtRev12(d) - districtLoanPay(d)) / unit)); if (v < 100) continue;
     state.debt.reserve -= v; d.cash += v; d.loans.push({ principal: v, bal: v, rate, months, payment: privateMonthlyPayment(v, rate, months), left: months, day: state.day }); districtBook(d, 'drawn', v); epCallNote(d.name, 'shops', 'crédit', v);
   }
 }
+// Les entreprises publiques répondent aussi (24 décembre 2026, décision de l'auteur) : l'Épargne paie tout le chantier, leur caisse et le Trésor soufflent.
+// Mêmes conditions qu'un chantier sur leurs bénéfices (bras, matériaux, remboursé dans les délais, pas d'avance du Trésor à rendre) ; un chantier à crédit à la fois
+function epCallEnts() {
+  const K = PATRONS.ep.ent, themed = t => callTheme(t), L = Object.keys(state.enterprises).filter(t => ENTERPRISES[t] && !(state.enterprises[t].epLate > 0) && !state.projects.some(p => p.entType === t && p.epCredit && ['active', 'queued'].includes(p.status))).sort((a, b) => themed(b) - themed(a));
+  for (const t of L) {
+    const e = state.enterprises[t], st = entInvestStatus(t); if (!(st.cost > 0) || !(st.ok || st.poor)) continue;
+    const v = Math.round(st.cost * K.margin); if (v > epCallRoom()) continue;
+    const reserve = Math.max(0, entSafetyReserve(t) - e.cash); if (reserve > v) continue; // une caisse trop vide ne tiendrait pas le chantier
+    state.debt.reserve -= v; e.cash += v; e.epLoans = [...(e.epLoans || []), { of: v, bal: v, day: state.day }];
+    const n = state.projects.length, need = Math.max(0, st.cost - (e.cash - entSafetyReserve(t)));
+    if (need > 0 || !enterpriseInvest(t, true)) { state.debt.reserve += v; e.cash -= v; e.epLoans.pop(); continue; } // rien n'est parti : l'argent revient
+    for (const p of state.projects.slice(n)) p.epCredit = true;
+    txn(e, 'loan', v, '', 0, 'Épargne populaire'); epCallNote(ENTERPRISES[t].name, FACILITIES[t] && themed(t) ? FACILITIES[t].output : 'grow', 'crédit', v);
+  }
+}
+// Un chantier commandé par l'État, quand la caisse de l'entreprise ne suffit pas : l'Épargne prête ce qui manque si l'appel est ouvert ; le Trésor n'apporte que le reste
+function entBorrow(t, v) {
+  const e = state.enterprises[t]; v = Math.round(v); if (!e || !(v >= 1) || v > epCallRoom() || e.epLate > 0) return false;
+  state.debt.reserve -= v; e.cash += v; e.epLoans = [...(e.epLoans || []), { of: v, bal: v, day: state.day }]; txn(e, 'loan', v, '', 0, 'Épargne populaire');
+  epCallNote(ENTERPRISES[t].name, callTheme(t) ? FACILITIES[t].output : 'grow', 'crédit', v); return true;
+}
+// État entrepreneur : c'est le Gouverneur qui décide, alors chaque entreprise propose son meilleur chantier, et il accepte à la page de l'appel
+function entCallOffers() {
+  if (!epCall() || fxS('entDoctrine') !== 'etat') return []; const out = [];
+  for (const t of Object.keys(state.enterprises)) {
+    const e = state.enterprises[t]; if (!FACILITIES[t] || isGroup(t) || (e.advance || 0) > 0 || e.epLate > 0) continue;
+    const L = publicSites(t).filter(f => !f.ruin && !f.targetLevel && (f.level || 1) < siteMaxLevel(f) && nextGrowth(f).kind === 'level' && !state.projects.some(p => p.type === 'expand' && p.facilityId === f.id && ['active', 'queued'].includes(p.status)))
+      .map(f => ({ f, cost: specCost(stoneSpec(levelSpecAt(f), stoneOfFacility(f))) })).filter(x => growthPaysBack(e, x.f, x.cost).ok).sort((a, b) => a.cost - b.cost);
+    if (L.length) out.push({ t, f: L[0].f, v: Math.round(L[0].cost * PATRONS.ep.ent.margin), n: L.length });
+  }
+  return out.sort((a, b) => callTheme(b.t) - callTheme(a.t) || a.v - b.v);
+}
+function entCallAccept(t, id) {
+  const o = entCallOffers().find(x => x.t === t && x.f.id === Number(id)); if (!o) return 'Cette proposition n’est plus d’actualité.'; if (o.v > epCallRoom()) return 'L’appel n’a plus assez d’argent.';
+  const n = state.projects.length, err = createExpansion(o.f, true); if (err) return err; entBorrow(t, o.v); const p = state.projects[n]; if (p) { p.entType = t; p.epCredit = true; p.name += ' (à crédit)'; } return null;
+}
+// Chaque mois, elles rendent leur crédit avant leurs bénéfices gardés
+function entsRepay() {
+  const K = PATRONS.ep.ent;
+  for (const e of Object.values(state.enterprises)) {
+    if (!(e.epLoans || []).length) continue;
+    for (const l of e.epLoans) {
+      const now = l.bal * K.rate / 12, i = now + (l.late || 0), a = Math.min(i, Math.max(0, e.cash)); e.cash -= a; state.debt.reserve += a; poolEarn('ents', a); l.late = i - a;
+      const b = Math.min(l.bal, Math.max(0, privateMonthlyPayment(l.of, K.rate, K.years * 12) - now), Math.max(0, e.cash)); e.cash -= b; state.debt.reserve += b; l.bal -= b; if (a + b > 0) txn(e, 'repay', -(a + b), '', 0, 'Épargne populaire');
+    }
+    e.epLoans = e.epLoans.filter(l => l.bal > 0.5); e.epLate = e.epLoans.reduce((t, l) => t + (l.late || 0), 0); if (e.epLate < 1) e.epLate = 0;
+  }
+}
 const callThemeText = t => t.k === 'homes' ? `des maisons (${fmtP(t.n)} personnes sans logement)` : t.k === 'shops' ? `des halles (${fmtP(t.n)} boutiques manquent)` : GOODS[t.g].name.toLowerCase();
-const callTheme = type => { const c = epCall(); return !!c && c.themes.some(t => t.k === 'good' && FACILITIES[type].output === t.g); };
+const callTheme = type => { const c = epCall(); return !!c && !!FACILITIES[type] && c.themes.some(t => t.k === 'good' && FACILITIES[type].output === t.g); };
 // Chaque mois, l'Office rend ce qu'il doit, sur ce que paient les familles
 function officeRepay() {
   const o = housingOffice(), K = PATRONS.ep.office; if (!o || !(o.loans || []).length) return;

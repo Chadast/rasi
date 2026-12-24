@@ -368,7 +368,7 @@ function virginSale(p, x) {
 const openTo = p => p && !p.country && p.amb !== 'int' && p.style !== 'famille'; // un intégrateur veut tout chez lui, une famille reste chez elle : ils refusent des associés
 const epCallOpen = () => !!(state.pool && state.pool.call > state.day);
 function epMonth() {
-  poolMonthClose(); officeRepay(); epCallMonth(); // le mois de l'Épargne, puis son appel à projets de l'année (sim_epargne.js)
+  poolMonthClose(); officeRepay(); entsRepay(); epCallMonth(); // le mois de l'Épargne, puis son appel à projets de l'année (sim_epargne.js)
   const P = poolState(), base = epBase();
   if (epCallOpen()) { // elle entre au capital de sociétés qui gagnent : leur caisse grossit, elles peuvent grandir
     const room = () => Math.min(epBase() * PATRONS.ep.shares - epShares(), epCall() ? epCallRoom() : poolFree());

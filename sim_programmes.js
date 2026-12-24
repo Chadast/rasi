@@ -357,7 +357,7 @@ function leasePay(budget) { const o = housingOffice(); if (!o) return 0; const d
 function officeWeek(o) {
   const lent = (o.loans || []).length > 0, K = PATRONS.ep.office, cost = typeCost('houseBlock'); let going = agencyProjects(o).length; // avec un crédit de l'Épargne, plusieurs lots à la fois
   for (let i = 0; i < (lent ? K.perWeek : 1); i++) {
-    if (going >= (lent ? K.houses : 2) || quayRoom() < 40 || lent && state.hh && state.hh.coverage < K.food || o.cash - agencyLeft(o) < cost * 1.3) return;
+    if (going >= (lent ? K.houses : 2) || quayRoom() < 40 || o.cash - agencyLeft(o) < cost * 1.3) return;
     const c = settled().filter(c => (townsAt(c).length || isCapital(c)) && lotsAt(c) - placesAt(c) >= PROG.house.places * (1 + agencyProjects(o).filter(p => p.x === c.x && p.y === c.y).length) && c.pop > placesAt(c)).sort((a, b) => b.pop - placesAt(b) - a.pop + placesAt(a))[0];
     if (!c || agencyStart(o, { t: 'p', type: 'houseBlock', x: c.x, y: c.y })) return; going++;
   }

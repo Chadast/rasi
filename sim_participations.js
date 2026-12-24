@@ -271,7 +271,7 @@ const bookValueOf = t => { if (!state.books) state.books = { base: {}, carts: []
 // La valeur : le bénéfice d'un an fois le multiple du secteur ; en perte ou avant un an, ce que valent les murs, les stocks et la caisse, moins la dette
 function entValue(t) {
   const e = state.enterprises[t], H = e.marginHist || [], year = H.length >= 12 ? H.slice(0, 12).reduce((s, v) => s + v, 0) : null, per = SHARES.per[mainType(t)] || SHARES.per.other;
-  const kids = subsValue(t); // les filiales qu'elle détient
+  const kids = subsValue(t) - epOwes(e); // les filiales qu'elle détient, moins ce qu'elle doit à l'Épargne
   return year > 0 ? { v: kids + year * (1 - state.corporateTaxRate) * per, year: year * (1 - state.corporateTaxRate), per } : { v: kids + Math.max(0, bookValueOf(t)), year, per: null }; // en perte, aucun impôt
 }
 const sharesOf = e => e.shares || (e.shares = { total: SHARES.count, h: {} });

@@ -85,6 +85,7 @@ function projectWhat(type) {
   if (eff.office === 'primarySchool') return [`${fmtP(SCHOOL.size * 6)} élèves, ${SCHOOL.primary.from} à ${SCHOOL.primary.to} ans`, ''];
   if (eff.office === 'lycee') return [`${fmtP(SCHOOL.size * 4)} lycéens, qui sortent Q`, ''];
   if (eff.office === 'techSchool') return [`${fmtP(SCHOOL.size)} élèves par an, qui sortent T`, ''];
+  if (eff.office === 'arrest') return [`${fmt(JUSTICE.arrestPlaces)} places`, ''];
   if (eff.office === 'prison') return [`${fmt(JUSTICE.prisonPlaces)} places`, ''];
   if (eff.office && OFFICE_TYPES[eff.office]) { const O = OFFICE_TYPES[eff.office]; return [O.noCoverage ? 'service sans couverture du territoire' : `couvre ${fmt(O.fullKm)} km autour`, '']; }
   if (tpl.hq) return [MINISTRY_HQ.peripheral[tpl.ministry] ? `crée le ministère ${bureauName(tpl.ministry)}` : `${bureauName(tpl.ministry)} à pleine capacité`, ''];
@@ -185,7 +186,7 @@ const STAMP_MOTIFS = {
 const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', coalMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
   charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver', dairyWorks: 'churn',
   cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
-  juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
+  juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', arrest: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
   waterLink: 'drop', sewerLink: 'drop', waterMain: 'drop', sewerMain: 'drop', town: 'houses', road: 'road', reserveAgency: 'star', marketShops: 'stall', marketDepots: 'stall' };
 const tierOf = type => Object.keys(PROJECT_TIERS).find(k => PROJECT_TIERS[k].types.includes(type));
 function stampHtml(type) {

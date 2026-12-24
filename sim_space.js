@@ -137,3 +137,25 @@ function landWeek() {
   const slots = independentSlots(), before = state.indepLast || 0;
   if (before > slots + 0.5) addLog(`${fmt(before - slots)} indépendants chassés de leurs terres : un bourg, une ferme ou un chantier a pris les hectares qu’ils cultivaient.`);
 }
+
+// ---------- Les grands moments d'une case (24 décembre 2026, décision de l'auteur) : ils remplacent l'historique des chantiers ----------
+// Chaque mois, ce qui compte et rien d'autre : débarquement, bourg, siège de district, institutions, premiers métiers, rachats, piste, chemin de fer, seuils d'habitants.
+// state.moments : { by: { case: [{ day, t }] }, seen: { clé: 1 } }. Une partie antérieure retrouve ce qui a une date ; le reste commence aujourd'hui.
+const MOMENTS = { pop: [500, 1000, 2000, 5000, 10000, 20000, 50000], keep: 40,
+  offices: { prefecture: 'La Préfecture ouvre', tribunal: 'Le tribunal ouvre', peace: 'Un juge de paix s’installe', prison: 'La prison ouvre', arrest: 'La maison d’arrêt ouvre', primarySchool: 'La première école ouvre', lycee: 'Le lycée ouvre', techSchool: 'L’établissement spécialisé ouvre', dispensary: 'Le dispensaire ouvre',
+    statistics: 'L’Institut des statistiques ouvre', passengerQuay: 'Le quai des voyageurs ouvre', outpost: 'L’avant-poste est bâti', camp: 'Un camp de réfugiés ouvre' } };
+function momentsMonth() {
+  const M = state.moments || (state.moments = { by: {}, seen: {}, first: true }), first = !!M.first, now = state.day;
+  const note = (x, y, key, day, t) => { const i = idx(x, y), k = i + ':' + key; if (M.seen[k]) return; M.seen[k] = 1; if (day === null || day === undefined) return; const L = M.by[i] = M.by[i] || []; L.push({ day, t }); L.sort((a, b) => a.day - b.day); if (L.length > MOMENTS.keep) L.shift(); };
+  const late = first ? null : now, built = {}; if (first) for (const p of state.projects) if (p.status === 'done' && p.history && p.history.length) { const o = ((PROJECTS[p.type] || {}).effect || {}).office; if (o) built[idx(p.x, p.y) + ':' + o] = Math.max(...p.history.map(h => h.day)); }
+  note(state.landing.x, state.landing.y, 'land', 0, 'Les fondateurs débarquent');
+  for (const t of state.towns) note(t.x, t.y, 'town', t.day, 'Le bourg est tracé');
+  for (const d of state.districts || []) note(d.x, d.y, 'dist' + d.id, d.naming ? now : d.day, `Siège du ${lowerFirst(d.name)}`);
+  for (const o of state.offices) if (MOMENTS.offices[o.type]) note(o.x, o.y, 'o:' + o.type, first ? built[idx(o.x, o.y) + ':' + o.type] ?? null : now, MOMENTS.offices[o.type]);
+  for (const f of state.facilities.slice().sort((a, b) => (a.openDay || 0) - (b.openDay || 0))) if (!f.ruin) { const any = M.seen[idx(f.x, f.y) + ':site']; note(f.x, f.y, 'site', null); note(f.x, f.y, 'f:' + f.type, f.openDay ?? late, `${any ? 'Nouveau métier' : 'Premier site'} : ${FACILITIES[f.type].name.toLowerCase()}`); }
+  for (const e of groupState().deals || []) { const x = firmById(e.x), f = x && siteOfFirm(x); if (f && e.to) note(f.x, f.y, `deal:${e.day}:${e.x}`, e.day, `${e.to} rachète ${e.name}`); }
+  for (const d of state.depots) if (d.station) note(d.x, d.y, 'rail', late, 'Le chemin de fer arrive');
+  for (const c of state.cells) { if (!(c.pop >= 1)) continue; if (c.road || c.paved) note(c.x, c.y, 'road', late, 'La piste arrive'); for (const n of MOMENTS.pop) if (c.pop >= n) note(c.x, c.y, 'p' + n, late, `${fmtP(n)} habitants`); }
+  delete M.first;
+}
+const momentsOf = c => ((state.moments || {}).by || {})[idx(c.x, c.y)] || [];

@@ -1696,15 +1696,16 @@ Code : `sim_groupes.js` ; valeurs `PATRONS` (`data_groupes.js`) ; écrans dans `
 - Un producteur dont l'invendu dépasse deux mois de sa pleine production n'a plus de borne basse de coût : il demande au plus le prix du marché, jusqu'à ce que le stock redescende. Les biens périssables n'y sont pas. Avant, une ferme qui ne vendait plus s'arrêtait, son coût par sac montait, et elle demandait encore plus cher.
 - Parties antérieures (`migrateWages98`) : les salaires montés par l'erreur reviennent à ce qu'un ouvrier rapporte, ou au plancher.
 
-## Réfugiés, Justice, Instruction, Défense, fonction publique et Épargne (24 décembre 2026, revue des écrans 101 à 143, version 20261420)
+## Réfugiés, Justice, Instruction, Défense, fonction publique et Épargne (24 décembre 2026, revue des écrans 101 à 143, versions 20261420 et 20261421)
 
 Règle des pages : une page, un concept, une action ; de vraies tables ; un dossier en attente est un nombre qui mène au parapheur ; une archive au fond.
 
 ### L'appel à projets de l'Épargne (`epCallMonth`, `sim_epargne.js`, `PATRONS.ep`)
 
 - **Chaque année en mars** (`callMonth`), l'Épargne annonce 40 % de ce qu'elle peut placer (`share`), si cela fait au moins 10 000 (`callMin`), pour six mois. Les thèmes viennent de ce qui manque : maisons (gens sans logement), halles (boutiques sous la cible), biens demandés à la bourse sans vendeur (`goodsWanted`).
-- **Qui répond** : l'Office du logement (crédit), un district qui attend sa caisse pour une halle et peut rendre (crédit), un groupe qui bâtit ou agrandit (crédit, le dossier passe par `processPrivateFinanceQueue`, trois fois plus ouvert), une société qui gagne (20 % de parts). Un projet sur un thème passe devant (`themeBoost`). Ce qui n'est pas pris reste en caisse. Les entreprises publiques n'y répondent pas encore.
-- **Le crédit à l'Office** (`o.loans`, `officeRepay`) : 5 % sur 20 ans, un an d'intérêts seuls, puis des annuités payées sur ce que versent les familles. Avec ce crédit, l'Office bâtit jusqu'à dix lots de dix maisons à la fois, deux nouveaux par semaine, et rien de neuf tant que le pays mange à moins de 90 % : le quai et les charrettes vont d'abord aux vivres.
+- **Qui répond** : l'Office du logement (crédit), un district qui attend sa caisse pour une halle et peut rendre (crédit), un groupe qui bâtit ou agrandit (crédit, le dossier passe par `processPrivateFinanceQueue`, trois fois plus ouvert), une société qui gagne (20 % de parts). Un projet sur un thème passe devant (`themeBoost`). Ce qui n'est pas pris reste en caisse.
+- **Les entreprises publiques y répondent** (`epCallEnts`, `entBorrow`, `entCallOffers`, `entsRepay`, `PATRONS.ep.ent`), pour soulager leur caisse et le Trésor. Doctrine mixte : elles empruntent seules le prix de leur chantier, un à la fois. État entrepreneur : chacune propose son meilleur agrandissement à la page de l'appel, et le Gouverneur accepte ; pour un agrandissement déjà commandé, l'Épargne prête ce qui manque avant que le Trésor n'apporte du capital. Toujours aux mêmes conditions : le chantier doit se rembourser, et l'entreprise ne doit rien au Trésor. Rendu en cinq ans à 5 %.
+- **Le crédit à l'Office** (`o.loans`, `officeRepay`) : 5 % sur 20 ans, un an d'intérêts seuls, puis des annuités payées sur ce que versent les familles. Avec ce crédit, l'Office bâtit jusqu'à 24 lots de dix maisons à la fois, quatre nouveaux par semaine, sans frein sur les vivres (décision de l'auteur, 24 décembre 2026).
 - **Le résultat du mois** (`poolMonthClose`) : ce que l'exercice a gagné depuis le mois d'avant ; quinze mois gardés (`pool.months`).
 
 ### La fonction publique (Finances, `civilServiceHtml`)
@@ -1718,7 +1719,7 @@ Règle des pages : une page, un concept, une action ; de vraies tables ; un doss
 ### Justice et direction pénitentiaire (`sim_justice.js`, `ui_summaries.js`)
 
 - Une table par district (`justiceByDistrict`) dit où appuyer : juge, police, ou travail et vivres. Les affaires qui ont un nom (procès contre l'État, litiges, affaires entre groupes) ont leur liste, et une archive (`J.past`, 40 au plus).
-- On peut bâtir autant de prisons qu'il en faut (`repeatable`), 60 places chacune, depuis la page.
+- **Deux bâtiments** : la maison d'arrêt (`arrest`, une par district, 30 places, 400 par mois) garde ceux qui attendent leur jugement ; la prison (60 places, autant qu'il en faut, 750 par mois) garde les condamnés. Faute de cellules et de maisons d'arrêt (`heldRoom`), ceux qui attendent prennent la place des condamnés, et des coupables repartent avec une amende.
 - L'inspection générale (fraude dans les ministères) et l'inspection du travail (employeurs) sont deux directions.
 
 ### Instruction (`schoolSummaryHtml`, `schoolEffortsHtml`)
@@ -1733,3 +1734,9 @@ Règle des pages : une page, un concept, une action ; de vraies tables ; un doss
 
 - Conseil › Archives : chaque session passée, avec qui a voté pour, contre, qui s'est abstenu, et la majorité qu'il fallait.
 - Sociétés de district : la page propose les chaînes du district (`districtChains`), du métier final à ceux qui le fournissent sur place.
+
+### La page d'une case (`renderCellView`, `caseMapSvg`, `caseTiles`, `caseLand`, `ui_dialogs.js`)
+
+- Un seul écran. La carte **indique** : la mer du bon côté, le relief, le fleuve, la forêt qui reste, un toit pour 90 habitants (70 au plus), la piste et le rail vers les voisins, un dessin par métier (`CS_DRAW`), un échafaudage s'il y a des travaux.
+- Seize tuiles au plus, une par sorte de bâtiment, puis les chantiers ; un clic ouvre la fiche ou la page. Le détail des terres se lit au survol.
+- **Les grands moments** (`momentsMonth`, `state.moments`, `sim_space.js`) : débarquement, bourg, siège de district, institutions, premiers métiers, rachats, piste, chemin de fer, seuils d'habitants. Ils remplacent l'historique des chantiers. Une partie antérieure (version 100) retrouve ce qui a une date ; les seuils d'habitants se notent à partir d'aujourd'hui.

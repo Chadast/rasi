@@ -276,7 +276,7 @@ const JUSTICE = {
   tour: { reach: 0.6, capacity: 0.75, cases: 1.25 }, // juges itinérants et justice gratuite
   deter: { chatiments: 0.35, prison: 0.4, reparation: 0.25 }, // part des crimes évités là où l'on juge vite
   detention: { libre: 24, mois: 1, jours: 0.1 }, // garde avant jugement, en mois
-  convicted: 0.6, sentenceMonths: 6, prisonPlaces: 60, cells: 5, // coupables parmi les jugés ; durée moyenne ; cellules par poste de police
+  convicted: 0.6, sentenceMonths: 6, prisonPlaces: 60, arrestPlaces: 30, cells: 5, // coupables parmi les jugés ; durée moyenne ; cellules par poste de police
   fine: { reparation: 15, prison: 10 }, // amende moyenne, au Trésor (sous la prison : ceux qui n'y trouvent pas de place)
   grief: { share: 20, enough: 0.8, crime: 4, crimeFrom: 1.5, crowd: 4 }, // mécontentement : habitants mal jugés, crimes, cellules pleines
   confidence: { min: 0.6, max: 1.15, ref: 0.64 }, // ce que l'investisseur privé retient d'un projet
@@ -741,6 +741,7 @@ const OFFICE_TYPES = {
   lycee: { name: 'Lycée', short: 'L', ministry: 'school', opexMonth: 1330, staff: { T: 5 }, noCoverage: true },
   techSchool: { name: 'Établissement spécialisé', short: 'S', ministry: 'school', opexMonth: 3780, staff: { D: 9 }, noCoverage: true },
   prison: { name: 'Prison', short: 'O', ministry: 'justice', opexMonth: 750, staff: { Q: 1, N: 5 }, noCoverage: true },
+  arrest: { name: 'Maison d’arrêt', short: 'A', ministry: 'justice', opexMonth: 400, staff: { Q: 1, N: 2 }, noCoverage: true }, // une par district : ceux qui attendent leur jugement
   passengerQuay: { name: 'Quai des voyageurs', short: 'V', ministry: 'transport', opexMonth: 500, staff: { Q: 1, N: 2 }, noCoverage: true },
 };
 // Administration minimale : active dès 1860 (Trésor, douane, préfecture, police), puis selon le cahier des charges

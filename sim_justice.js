@@ -9,6 +9,9 @@ const courts = () => state.offices.filter(o => o.type === 'tribunal');
 const peaces = () => state.offices.filter(o => o.type === 'peace');
 const districtSeat = c => (state.districts || []).some(d => d.x === c.x && d.y === c.y);
 const prisons = () => state.offices.filter(o => o.type === 'prison');
+const arrests = () => state.offices.filter(o => o.type === 'arrest');
+const arrestIn = d => arrests().find(o => (districtOf(cellAt(o.x, o.y)) || null) === (d || null)) || null; // la maison d'arrêt d'un district (ou de ce qui est hors district)
+const heldRoom = () => policeCells() + arrests().length * JUSTICE.arrestPlaces; // ceux qui attendent : cellules de police et maisons d'arrêt
 const justiceOpt = k => chosenOption('justice', k);
 const justiceFounded = () => courts().length > 0 && !!((state.foundings || {}).justice || {}).done;
 const judgeBy = () => justiceFounded() ? justiceOpt('juge') : 'gouverneur'; // sans ministère, le préfet juge au nom du Gouverneur
@@ -38,7 +41,7 @@ function justiceByDistrict() {
   const D = (state.districts || []).map(d => ({ d, C: districtCells(d) })), X = new Set(D.flatMap(x => x.C)), rest = state.cells.filter(c => c.pop > 0 && !X.has(c)); if (rest.length) D.push({ d: null, C: rest });
   return D.map(({ d, C }) => { const pop = C.reduce((t, c) => t + (c.pop || 0), 0), w = f => pop > 0 ? C.reduce((t, c) => t + (c.pop || 0) * Math.min(1, f(c) || 0), 0) / pop : 0; return { d, pop, crimes: C.reduce((t, c) => t + (c.crimes || 0), 0), court: w(c => c.court), police: w(c => c.coverage) }; }).filter(x => x.pop >= 1).sort((a, b) => b.pop - a.pop);
 }
-const jailDraft = c => affBuild('prison', 1, { near: [c], on: true, text: '' });
+const jailDraft = (c, type = 'prison') => affBuild(type, 1, { near: [c], on: true, text: '' });
 // Affaires jugées par mois : l'équipe en place, le budget et le ministre
 const peaceCapacity = () => peaces().length * JUSTICE.peace.cases * justiceWork(['T', 'N']);
 function courtCapacity() {
@@ -88,10 +91,11 @@ function justiceMonth() {
   J.held = Math.min(J.pendingCrime + seen * 0.25, seen * Math.min(J.delay + 0.25, limit));
   const guilty = crimeJudged * K.convicted, places = prisons().length * K.prisonPlaces;
   J.convicts = Math.max(0, J.convicts * (1 - 1 / K.sentenceMonths));
+  const spill = Math.max(0, J.held - heldRoom()); // faute de cellules et de maisons d'arrêt, ils prennent la place des condamnés
   let jailed = 0;
-  if (peine === 'prison' && prison) { jailed = Math.min(guilty, Math.max(0, places - J.held - J.convicts)); J.full = jailed < guilty - 0.01; J.convicts += jailed; } else J.full = false;
+  if (peine === 'prison' && prison) { jailed = Math.min(guilty, Math.max(0, places - spill - J.convicts)); J.full = jailed < guilty - 0.01; J.convicts += jailed; } else J.full = false;
   J.guilty = guilty; J.fines = peine === 'reparation' ? guilty * K.fine.reparation : peine === 'prison' ? (guilty - jailed) * K.fine.prison : 0;
-  J.places = prison ? places : policeCells();
+  J.places = heldRoom() + places; J.spill = Math.min(spill, places);
   J.crowd = J.places > 0 ? (J.held + J.convicts) / J.places : J.held > 0 ? 2 : 0;
   const G = K.grief;
   J.grief = G.share * Math.max(0, G.enough - J.share) + clamp((J.crime - G.crimeFrom) * G.crime, 0, 8) + clamp((J.crowd - 1) * G.crowd, 0, 6);
@@ -234,13 +238,13 @@ Object.assign(AFFAIRS, {
   },
   jail: {
     subject: 'justice', ministry: 'justice', sort: () => 'pros',
-    check() { const J = justiceState(); return justiceFounded() && !officeAhead('prison') && !prisons().length && ((justiceOpt('peines') === 'prison' && (J.guilty || 0) >= 1) || J.crowd > 1.2) ? [{ prio: 54, v: Math.round(J.held), d: { h: fmtP(J.held), c: fmtP(policeCells()) } }] : []; },
-    title: () => 'Des peines sans prison',
-    openOf: a => justiceOpt('peines') === 'prison' ? 'la loi parle de prison, et nous n’en avons pas. Les condamnés paient une amende et rentrent chez eux.' : `${a.d.h} personnes attendent leur jugement, pour ${a.d.c} places en cellule.`,
+    check() { const J = justiceState(); return justiceFounded() && !officeAhead('prison') && !officeAhead('arrest') && (!prisons().length || J.crowd > 1.2) && ((justiceOpt('peines') === 'prison' && (J.guilty || 0) >= 1) || J.crowd > 1.2) ? [{ prio: 54, v: Math.round(J.held), d: { h: fmtP(J.held), c: fmtP(heldRoom()) } }] : []; },
+    title: () => prisons().length || justiceOpt('peines') !== 'prison' ? 'Trop de monde en cellule' : 'Des peines sans prison',
+    openOf: a => justiceOpt('peines') === 'prison' && !prisons().length ? 'la loi parle de prison, et nous n’en avons pas. Les condamnés paient une amende et rentrent chez eux.' : `${a.d.h} personnes attendent leur jugement, pour ${a.d.c} places en cellule.`,
     open: [''],
     cause: () => 'Les postes de police n’ont que quelques cellules, faites pour une nuit.',
     after: () => [['Chaque mois', 'une loi qui fait moins peur, ou des cellules pleines à craquer']],
-    options: () => [affBuild('prison', 1, { near: courtTowns(), on: true, text: `${fmtP(JUSTICE.prisonPlaces)} places de plus.` })],
+    options: () => [affBuild('arrest', 1, { near: courtTowns().filter(c => !arrestIn(districtOf(c))), on: justiceState().held > heldRoom(), text: `${fmtP(JUSTICE.arrestPlaces)} places pour ceux qui attendent leur jugement, une maison par district.` }), affBuild('prison', 1, { near: courtTowns(), on: justiceOpt('peines') === 'prison', text: `${fmtP(JUSTICE.prisonPlaces)} places de plus pour les condamnés.` })],
   },
   crime: {
     subject: 'justice', ministry: 'interior', sort: a => a.v >= 40 ? 'urgent' : 'pros',

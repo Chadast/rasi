@@ -170,6 +170,7 @@ function payDividends() {
   flow('dividends', total);
   enterpriseInvest();
   firmsMonth();
+  momentsMonth(); // les grands moments de chaque case (sim_space.js)
   groupsStep(); // les patrons et leurs groupes (sim_groupes.js)
   privateInvest();
 }
@@ -252,7 +253,7 @@ function entInvestStatus(t) {
       const m = Object.keys(o.spec.materials).find(g => physicalStock(g) < o.spec.materials[g]);
       if (m) { why = why || `${GOODS[m].name.toLowerCase()} insuffisant${GOODS[m].fp ? 'es' : ''} dans le pays pour ${o.label} (${qtyLabel(m, physicalStock(m))} pour ${qtyLabel(m, o.spec.materials[m])})`; continue; }
       { const pb = growthPaysBack(ent, o.newSite ? { type: t } : o.site, o.cost, !!o.newSite); if (!pb.ok) { why = why || `la marge ne rembourse pas ${o.label} (${fmt(o.cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`; continue; } }
-      if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost };
+      if (free < o.cost) return { ok: false, why: `bénéfices gardés insuffisants pour ${o.label} (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(o.cost)})`, cost: o.cost, poor: true };
       return o.newSite ? { ok: true, newSite: true, cost: o.cost } : { ok: true, site: o.site, cost: o.cost };
     }
     return { ok: false, why: why || 'aucun chantier possible' };
@@ -273,11 +274,14 @@ function entInvestStatus(t) {
   const cost = specCost(spec);
   { const pb = growthPaysBack(ent, f, cost); if (!pb.ok) return { ok: false, why: `la marge ne rembourse pas l’agrandissement (${fmt(cost)}) ${paybackText(pb)}, au-delà de ${fmt(GROWTH.paybackYears)} ans`, cost }; }
   const free = ent.cash - entSafetyReserve(t) - locked;
-  if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost };
+  if (free < cost) return { ok: false, why: `bénéfices gardés insuffisants (${fmt(Math.max(0, free))} au-delà de la réserve, pour ${fmt(cost)})`, cost, poor: true };
   return { ok: true, site: f, cost };
 }
-function enterpriseInvest() {
+// onLoan : le chantier est payé par un crédit de l'Épargne populaire (appel à projets, sim_epargne.js), pas par les bénéfices ; rend vrai si le chantier part
+function enterpriseInvest(only = null, onLoan = false) {
+  let gone = false;
   for (const t in state.enterprises) {
+    if (only && t !== only) continue;
     const st = entInvestStatus(t);
     state.enterprises[t].investWhy = st.ok ? null : st.why;
     state.enterprises[t].investFail = null; // dernier échec du lancement (case indisponible), affiché jusqu'au mois suivant
@@ -289,11 +293,13 @@ function enterpriseInvest() {
     } else if (createExpansion(st.site, true)) continue;
     const p = state.projects[before];
     if (!p) continue;
-    p.entType = t;
-    p.name += ' (sur ses bénéfices)';
+    gone = true; p.entType = t;
+    p.name += onLoan ? ' (à crédit)' : ' (sur ses bénéfices)';
+    if (onLoan) { addLog(`${ENTERPRISES[t].name} : ${st.newSite ? `nouveau site en ${cellName(p)}` : `agrandissement de ${facilityName(st.site)}`}, sur un crédit de l’Épargne populaire (${fmt(st.cost)} environ).`); continue; }
     addLog(st.newSite ? `${ENTERPRISES[t].name} : nouveau site en ${cellName(p)}, emplacement choisi par l’entreprise (près d’un entrepôt, avec des habitants à côté), financé sur ses bénéfices (${fmt(st.cost)} environ), doctrine mixte.`
       : `${ENTERPRISES[t].name} : agrandissement de ${facilityName(st.site)} financé sur ses bénéfices (${fmt(st.cost)} environ)${fxS('entDoctrine') === 'mixte' ? ', choisi par l’entreprise (doctrine mixte)' : ''}.`);
   }
+  return gone;
 }
 
 // Charges mensuelles d'une société : moyenne des coûts hebdomadaires (salaires, intrants, transport, usure) déjà suivis pour
@@ -567,7 +573,9 @@ function entOwnStep(t, f) {
   if (!g.kind) { f.targetWhy = g.why; return; }
   const ent = enterpriseFor(t), cost = specCost(g.spec);
   const locked = ent.expansion ? Math.max(0, ent.expansion.total - ent.expansion.spent) : 0; // réservé au programme d'expansion annuel
-  const free = Math.max(0, ent.cash - entSafetyReserve(t) - locked);
+  const freeNow = () => Math.max(0, ent.cash - entSafetyReserve(t) - locked);
+  if (cost > freeNow() && growthPaysBack(ent, f, cost).ok) entBorrow(t, (cost - freeNow()) * PATRONS.ep.ent.margin); // l'appel à projets passe avant le capital du Trésor
+  const free = freeNow();
   const room = () => entLinked(t, 'capex') ? Math.min(spendableCapital() - state.pendingCapital, entCapexLeft()) : 0;
   const need = Math.max(0, cost - free);
   if (need > room() + 1e-9) {

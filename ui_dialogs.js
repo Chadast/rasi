@@ -338,89 +338,115 @@ function render() {
   renderParapheur();
 }
 
-// ---------- Rapport d'une case (un clic sur la case ouvre cette fiche ; ×, Échap ou un clic ailleurs la ferme) : tout ce qu'elle contient, en grand ----------
-// Les éléments de la case, chacun avec son icône, sa couleur, une ligne d'état et l'action qui ouvre sa fiche
-function cellElements(c) {
-  const els = [];
-  const atC = o => o.x === c.x && o.y === c.y;
-  for (const P of allPorts()) {
-    const d = depotById(P.depotId);
-    if (atC(d)) els.push({ icon: '⚓', color: '#1E2430', name: P === state.port ? (P.built ? 'Port' : 'Débarquement (plage)') : d.name,
-      info: `quai ${fmt(P.unloadTPerWeek)} t / sem. · ${fmt(state.ships.filter(sh => sh.status === 'anchor' && (sh.portId || state.port.depotId) === P.depotId).length)} navire(s) au mouillage`, action: 'open-bureau', attrs: 'data-id="commerce"' });
-  }
-  const d = depotAt(c), whs = state.depots.filter(x => atC(x) && x.warehouse);
-  for (const w of whs) els.push({ icon: '▣', color: '#6b5a3a', name: isPortDepot(w) ? 'Entrepôt du port' : w.name,
-    info: `${fmt(stockTons(w))} / ${fmt(capacityOf(w))} t · ${fmt(w.carts || 0)} charrettes`, fill: stockTons(w) / capacityOf(w), action: 'open-bureau', attrs: 'data-id="transport"' });
-  if (!whs.length && d && Object.values(d.stock).some(q => q >= 0.5)) els.push({ icon: '▤', color: '#8a7a5a', name: d.name, info: Object.entries(d.stock).filter(([g, q]) => q >= 0.5 && !GOODS[g].well).map(([g, q]) => cargo(g, q)).slice(0, 3).join(', ') });
-  for (const o of state.offices.filter(atC).filter(x => !OFFICE_TYPES[x.type].noSite)) {
-    const t = OFFICE_TYPES[o.type];
-    els.push({ icon: t.short, color: '#3b4a6b', name: t.name, info: `${bureauName(t.ministry)} · ${fmt(officeOpex(o))} par mois`, action: 'open-bureau', attrs: `data-id="${t.ministry}"` });
-  }
-  for (const f of facilitiesAt(c)) {
-    const def = FACILITIES[f.type];
-    if (f.ruin) {
-      els.push({ icon: '×', color: '#7a7a7a', name: `Friche (${def.name.toLowerCase()})`, info: `${f.ruin.firmName}, en faillite depuis le ${shortDate(f.ruin.since)} · reprise ${fmt(takeoverPrice(f))} ou démolition (Économie)`, warn: true,
-        action: 'open-bureau', attrs: 'data-id="economy"' });
-      continue;
-    }
-    const owner = f.firm ? (firmById(f.firm) || {}).name : ENTERPRISES[entKeyOf(f)].name;
-    els.push({ icon: def.short, color: def.color, name: `${def.name}${(f.level || 1) > 1 ? ` (niveau ${fmt(f.level)})` : ''}`,
-      info: `${owner} · ${cargo(def.output, f.lastOutput * WEEKS_PER_MONTH)} / mois · ${salesBrief(def.output)}${f.blockers.length ? ' · ' + f.blockers[0] : ''}`, warn: f.blockers.length > 0,
-      action: f.firm ? 'open-bureau' : 'open-enterprise', attrs: f.firm ? 'data-id="economy"' : `data-type="${f.type}"` });
-  }
-  for (const p of state.projects.filter(p => atC(p) && p.status === 'active' && p.type !== 'road')) {
-    els.push({ icon: '⚒', color: '#b07a1a', name: p.name, info: `${fmt(p.progress * 100)} % · ${p.working ? 'en cours' : 'arrêté' + (p.blockers[0] ? ' : ' + p.blockers[0] : '')}`, fill: p.progress, warn: !p.working, action: 'open-project', attrs: `data-id="${p.type === 'segment' ? p.parent : p.id}"` });
-  }
-  for (const p of state.projects.filter(p => atC(p) && p.camp && p.camp.status !== 'dismantled')) {
-    els.push({ icon: '⛺', color: '#7a5a3a', name: p.camp.status === 'hamlet' ? 'Camp laissé (hameau)' : 'Camp d’ouvriers', info: p.camp.status === 'active' ? `${fmtP(p.camp.occupants)} occupants` : p.camp.status === 'pending' ? 'sort à décider' : `${fmtP(maxWorkers(p))} places` });
-  }
-  const town = townAt(c);
-  if (town) els.push({ icon: '⌗', color: '#5a4a3a', name: town.name, info: `${fmt(placesAt(c))} places bâties sur ${fmt(town.housing)} lots · ${fmtP(c.pop)} habitants` });
-  else if (c.pop > 0) els.push({ icon: '⌂', color: '#5a4a3a', name: c.hamlet ? 'Hameau non officiel' : 'Habitations', info: `${fmtP(c.pop)} habitants` });
-  const stage = state.stages.find(atC);
-  if (stage) els.push({ icon: '◈', color: '#6b5a3a', name: `Étape n° ${fmt(stage.n)} de la piste`, info: 'site possible d’un futur bourg' });
-  if (c.found) els.push({ icon: '◆', color: '#4a4a4a', name: `Gisement de ${DEPOSITS[c.found].toLowerCase()}`, info: `${tonsText(depositLeft(c))}, ${fmt(depositOpen(c))} niveaux ouverts sur ${fmt(depositSize(c).levels)}` });
-  else if (c.hints && Object.keys(c.hints).length) els.push({ icon: '?', color: '#6a6a6a', name: 'Indices de gisement', info: hintsText(c) });
-  return els;
+// ================= La page d'une case (refaite le 24 décembre 2026, maquette validée par l'auteur) =================
+// Un seul écran : une carte qui indique au lieu de tout montrer, le résumé, seize tuiles au plus, et les grands moments. Un clic ailleurs, × ou Échap la ferme.
+const CASE = { w: 640, h: 400, ink: '#1e2430', tiles: 16, moments: 8 };
+const csPalm = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})" stroke="#4f6b3a" fill="none" stroke-width="2"><path d="M0 0C2 -10 1 -18 3 -26" stroke="#7a5a3a"/><path d="M3 -26C-6 -34 -13 -30 -16 -24M3 -26C-3 -38 -10 -40 -15 -38M3 -26C9 -36 17 -35 21 -29M3 -26C7 -30 16 -28 18 -19M3 -26C2 -37 6 -42 10 -43"/></g>`;
+const csTree = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0V-8" stroke="#6d4f33" stroke-width="2"/><path d="M-9 -8C-13 -16 -6 -24 0 -23C7 -25 13 -16 9 -8Z" fill="#8a9a62" stroke="#4f6b3a" stroke-width="1.3"/><path d="M-4 -12h5M0 -17h5" stroke="#4f6b3a"/></g>`;
+const csHouse = (x, y, w = 13, h = 9, c = '#c98d6a') => `<g transform="translate(${x} ${y})" stroke="${CASE.ink}"><path d="M0 0V${-h}H${w}V0Z" fill="#f6efdc"/><path d="M-2 ${-h}L${w / 2} ${-h - 7}L${w + 2} ${-h}Z" fill="${c}"/></g>`;
+const csLabel = (x, y, t, a = 'middle') => `<text x="${x}" y="${y}" text-anchor="${a}" class="cs-lab">${esc(t)}</text>`;
+const csRoad = (d, paved) => `<path d="${d}" fill="none" stroke="#7a5a3a" stroke-width="${paved ? 10 : 8}"/><path d="${d}" fill="none" stroke="${paved ? '#d9d2bf' : '#efe0b8'}" stroke-width="${paved ? 7 : 5}"/>`;
+const csRail = d => `<path d="${d}" fill="none" stroke="${CASE.ink}" stroke-width="9" stroke-dasharray="2 7"/><path d="${d}" fill="none" stroke="${CASE.ink}" stroke-width="4.5"/><path d="${d}" fill="none" stroke="#efe6cc" stroke-width="2"/>`;
+// Ce qu'on fait sur la case, un dessin par famille de métiers, centré sur (x, y)
+const CS_KIND = { farm: 'field', ranch: 'herd', logging: 'logs', sawpit: 'logs', sawmill: 'logs', reforest: 'logs', palm: 'palms', fishery: 'nets', quarry: 'pit', clayPit: 'pit', ironMine: 'pit', coalMine: 'pit' };
+const CS_DRAW = {
+  field: (x, y) => { let h = `<g transform="translate(${x} ${y})" stroke="#8a6d2a" fill="none">`; for (const [a, b, c] of [[-62, -34, '#e0c979'], [4, -34, '#cfd08c'], [-62, 4, '#cfd08c'], [4, 4, '#e0c979']]) { h += `<rect x="${a}" y="${b}" width="60" height="32" fill="${c}" stroke="#7a5a3a"/>`; for (let i = 1; i < 6; i++) h += `<path d="M${a + 3} ${b + i * 5.3}H${a + 57}" stroke-width=".9"/>`; } return h + '</g>'; },
+  herd: (x, y, r) => { let h = `<rect x="${x - 72}" y="${y - 40}" width="144" height="78" fill="none" stroke="#7a5a3a" stroke-width="1.6" stroke-dasharray="9 4"/>`; for (let i = 0; i < 11; i++) { const a = x - 58 + r() * 112, b = y - 26 + r() * 52; h += `<g transform="translate(${a.toFixed(0)} ${b.toFixed(0)})" fill="#6d4f33"><ellipse rx="6" ry="3.4"/><circle cx="7" cy="-3" r="2.4"/><path d="M-4 2v5M4 2v5" stroke="#6d4f33" stroke-width="1.4"/></g>`; } return h; },
+  logs: (x, y) => `<g transform="translate(${x - 44} ${y + 8})" stroke="${CASE.ink}" stroke-width="1.3">${[0, 1, 2, 3].map(i => `<circle cx="${i * 15}" cy="0" r="7.5" fill="#c98d6a"/><circle cx="${i * 15}" cy="0" r="3" fill="none"/>`).join('')}${[0, 1, 2].map(i => `<circle cx="${7 + i * 15}" cy="-13" r="7.5" fill="#c98d6a"/><circle cx="${7 + i * 15}" cy="-13" r="3" fill="none"/>`).join('')}<path d="M66 6L112 -16M70 12L116 -10" stroke-width="2.2"/></g>`,
+  palms: (x, y, r) => { let h = ''; for (let i = 0; i < 12; i++) h += csPalm(x - 55 + r() * 110, y - 8 + r() * 44, .65 + r() * .3); return h; },
+  nets: (x, y) => `<g transform="translate(${x} ${y})" stroke="${CASE.ink}" fill="none" stroke-width="1.5"><path d="M-46 4H-4L-12 14H-38Z" fill="#c98d6a"/><path d="M-26 4V-20L-10 0" /><path d="M8 14V-14M48 14V-14M8 -12C20 -2 36 -2 48 -12M8 -4C20 6 36 6 48 -4M8 4C20 14 36 14 48 4M18 -8V8M28 -5V12M38 -8V8"/></g>`,
+  pit: (x, y) => `<g transform="translate(${x} ${y})" stroke="${CASE.ink}" fill="none" stroke-width="1.4"><ellipse rx="56" ry="26" fill="#d9c9a4"/><ellipse rx="40" ry="17" cy="3" fill="#c4b28c"/><ellipse rx="23" ry="9" cy="6" fill="#a8966f"/><path d="M-52 -8l8 6M-30 -22l4 8M0 -26v8M30 -22l-4 8M52 -8l-8 6"/></g>`,
+  works: (x, y) => `<g transform="translate(${x - 34} ${y + 14})" stroke="#b07a1e" fill="none" stroke-width="1.6"><path d="M0 0V-34M22 0V-34M44 0V-34M-4 -10H48M-4 -24H48M0 0L22 -10M22 -10L44 0M0 -24L22 -34"/><path d="M58 0V-50H26M58 -50L70 -40M34 -50V-38" stroke="${CASE.ink}"/><rect x="30" y="-38" width="9" height="7" fill="#c9a25a" stroke="${CASE.ink}"/></g>`,
+  shop: (x, y) => `<g stroke="${CASE.ink}">${csHouse(x - 40, y + 14, 34, 20, '#8b8778')}${csHouse(x, y + 14, 34, 20, '#8b8778')}<path d="M${x + 38} ${y + 14}V${y - 30}H${x + 46}V${y + 14}" fill="#b9775a"/><path d="M${x + 42} ${y - 34}c-6 -8 8 -10 2 -20" fill="none" stroke="#4a5260"/></g>`,
+};
+const csPlural = (type, n) => ({ farm: 'Champs', ranch: n > 1 ? 'Ranchs' : 'Ranch', palm: 'Palmeraie', fishery: 'Pêcheurs' }[type] || FACILITIES[type].name) + (n > 1 && !['farm', 'ranch', 'palm', 'fishery'].includes(type) ? ` × ${fmt(n)}` : '');
+// La carte : la mer du côté où elle est, le relief, le bourg à sa taille, la piste et le rail vers les voisins, ce qu'on fait, les travaux
+function caseMapSvg(c) {
+  const { w: W, h: H, ink } = CASE, r = makeRng(c.x * 977 + c.y * 131 + 7), nb = { e: cellAt(c.x + 1, c.y), w: cellAt(c.x - 1, c.y), s: cellAt(c.x, c.y + 1), n: cellAt(c.x, c.y - 1) }, sea = k => !!nb[k] && nb[k].terrain === 'sea';
+  const label = `role="img" aria-label="Carte de la case ${cellName(c)}"`;
+  const x0 = sea('w') ? 130 : -30, x1 = sea('e') ? W - 130 : W + 30, y0 = sea('n') ? 84 : -30, y1 = sea('s') ? H - 84 : H + 30, P = [], n1 = 6;
+  if (!isLandCell(c)) { let h = ''; for (let i = 0; i < 40; i++) h += `<path d="M${(r() * W).toFixed(0)} ${(r() * H).toFixed(0)}q8 -7 16 0t16 0" fill="none" stroke="#2f5a7a" opacity=".6"/>`; return `<svg viewBox="0 0 ${W} ${H}" ${label}><rect width="${W}" height="${H}" fill="#c9d8dc"/>${h}</svg>`; }
+  const edge = (a, b, m) => { for (let i = 0; i < n1; i++) { const t = i / n1, k = m && i ? (r() - .5) * 46 : 0; P.push([a[0] + (b[0] - a[0]) * t + (a[0] === b[0] ? k : 0), a[1] + (b[1] - a[1]) * t + (a[1] === b[1] ? k * .7 : 0)]); } };
+  edge([x0, y0], [x1, y0], sea('n')); edge([x1, y0], [x1, y1], sea('e')); edge([x1, y1], [x0, y1], sea('s')); edge([x0, y1], [x0, y0], sea('w'));
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], f1 = p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`, land = 'M' + f1(mid(P[P.length - 1], P[0])) + P.map((p, i) => `Q${f1(p)} ${f1(mid(p, P[(i + 1) % P.length]))}`).join('') + 'Z', anySea = ['e', 'w', 's', 'n'].some(sea);
+  const ground = { beach: '#efe6cc', lagoon: '#e6e6cf', plain: '#e6e4c4', river: '#e6e4c4', plateau: '#efe2bd', mountain: '#e6d3b4', ridge: '#ead7b8', pass: '#e8d8b9' }[c.bank] || '#efe6cc';
+  let m = `<rect width="${W}" height="${H}" fill="#c9d8dc"/>`;
+  if (anySea) for (let i = 8; i >= 1; i--) m += `<path d="${land}" fill="none" stroke="#2f5a7a" stroke-opacity="${(.12 + (8 - i) * .07).toFixed(2)}" stroke-width="${i * 26 + 1.8}"/><path d="${land}" fill="none" stroke="#c9d8dc" stroke-width="${i * 26 - 1}"/>`;
+  m += `<path d="${land}" fill="${ground}" stroke="${ink}" stroke-width="${anySea ? 2 : 0}"/>`;
+  const J = [(Math.max(0, x0) + Math.min(W, x1)) / 2 + 10, clamp((Math.max(0, y0) + Math.min(H, y1)) / 2, 185, 215)], end = { e: [W, J[1] - 24], w: [0, J[1] + 20], s: [J[0] + 44, H], n: [J[0] - 26, 0] }, curve = k => { const e = end[k]; return `M${f1(J)}Q${k === 'e' || k === 'w' ? `${((J[0] + e[0]) / 2).toFixed(0)} ${J[1] + (k === 'e' ? 14 : -14)}` : `${J[0] + (k === 's' ? -10 : 14)} ${((J[1] + e[1]) / 2).toFixed(0)}`} ${f1(e)}`; };
+  // Le relief et l'herbe, à la pointe
+  const inside = (x, y) => x > x0 + 24 && x < x1 - 24 && y > y0 + 20 && y < y1 - 14;
+  if (['mountain', 'ridge', 'pass'].includes(c.bank)) for (let i = 0; i < 9; i++) { const x = 60 + r() * (W - 120), y = 40 + r() * 62, s = 16 + r() * 18; if (inside(x, y)) m += `<g stroke="${ink}" fill="none"><path d="M${x - s} ${y + s * .6}Q${x - s * .2} ${y - s} ${x} ${y - s * .7}Q${x + s * .4} ${y - s * .5} ${x + s} ${y + s * .6}" fill="#d8bf98"/><path d="M${x + 3} ${y - s * .5}l${s * .3} ${s * .6}M${x + s * .3} ${y - s * .4}l${s * .3} ${s * .6}M${x + s * .55} ${y - s * .1}l${s * .2} ${s * .4}" stroke-width=".9"/></g>`; }
+  for (let i = 0; i < 46; i++) { const x = r() * W, y = r() * H; if (inside(x, y)) m += `<path d="M${x.toFixed(0)} ${y.toFixed(0)}q4 -6 8 0" stroke="#a5a070" fill="none"/>`; }
+  // Le fleuve entre par ses voisins de fleuve, ou descend du nord
+  const riv = ['n', 's', 'w', 'e'].filter(k => nb[k] && (nb[k].terrain === 'river' || c.terrain === 'river' && nb[k].terrain === 'sea')), river = c.terrain === 'river';
+  if (river) { const q = [Math.max(0, x0) + 96, H * .5], to = { n: [q[0] + 40, 0], s: [q[0] - 20, H], w: [0, q[1] + 40], e: [W, H - 50] }, D = (riv.length ? riv : ['n', 's']).map(k => `M${f1(q)}Q${f1([(q[0] + to[k][0]) / 2 + 26, (q[1] + to[k][1]) / 2 + (k === 'e' ? 90 : 0)])} ${f1(to[k])}`).join(''); m += `<path d="${D}" fill="none" stroke="#2f5a7a" stroke-width="35" stroke-linecap="round"/><path d="${D}" fill="none" stroke="#c9d8dc" stroke-width="32" stroke-linecap="round"/><path d="${D}" fill="none" stroke="#2f5a7a" stroke-width="16" opacity=".5"/><path d="${D}" fill="none" stroke="#c9d8dc" stroke-width="14"/>`; }
+  // Forêt et palmiers, autant qu'il en reste
+  const T = [], wood = forestHa0(c) > 0 ? clamp(forestHa(c) / SPACE.cellHa, 0, 1) : 0, trees = Math.round(wood * 90) || (c.bank === 'plain' ? 6 : 0); for (let i = 0; i < trees; i++) T.push([20 + r() * (W - 40), 40 + r() * (wood > .4 ? H - 50 : 120)]);
+  for (const [x, y] of T.sort((a, b) => a[1] - b[1])) if (inside(x, y) && Math.abs(x - J[0]) + Math.abs(y - 130) > 150) m += csTree(x, y, .75 + r() * .4);
+  // Les voies, puis le rail
+  const lab = [], roads = c.road || c.paved ? ['w', 's', 'n', 'e'].filter(k => nb[k] && !sea(k) && (nb[k].road || nb[k].paved)) : [], rails = ['w', 's', 'n', 'e'].filter(k => nb[k] && (state.railLines || []).some(L => (L.path || []).some(([x, y], i, A) => x === c.x && y === c.y && [A[i - 1], A[i + 1]].some(z => z && z[0] === nb[k].x && z[1] === nb[k].y))));
+  for (const k of roads) m += csRoad(curve(k), c.paved && nb[k].paved);
+  if (rails.length) m += `<g transform="translate(16 16)">${rails.map(k => csRail(curve(k))).join('')}</g>`;
+  for (const k of roads) if (nb[k].place) lab.push({ e: [W - 10, end.e[1] - 14, 'end'], w: [10, end.w[1] - 14, 'start'], s: [end.s[0] + 14, H - 12, 'start'], n: [end.n[0] + 14, 20, 'start'] }[k].concat('Vers ' + nb[k].place));
+  // Le port : une jetée et un navire du côté de la mer
+  const port = allPorts().find(p => { const d = depotById(p.depotId); return d && d.x === c.x && d.y === c.y; }), side = ['w', 'e', 's', 'n'].find(sea);
+  if (port && side) { const v = side === 'w' || side === 'e', x = side === 'w' ? x0 : side === 'e' ? x1 : J[0] - 60, y = v ? J[1] : side === 's' ? y1 : y0, a = side === 'w' ? -1 : 1, b = side === 'n' ? -1 : 1;
+    m += v ? `<g stroke="${ink}" stroke-width="2"><path d="M${x + a * -14} ${y - 6}H${x + a * 62}M${x + a * -14} ${y + 6}H${x + a * 62}"/>${[0, 1, 2, 3, 4].map(i => `<path d="M${x + a * (8 + i * 12)} ${y - 10}V${y + 12}" stroke-width="1.5"/>`).join('')}</g>` : `<g stroke="${ink}" stroke-width="2"><path d="M${x - 6} ${y - b * 12}V${y + b * 40}M${x + 6} ${y - b * 12}V${y + b * 40}"/></g>`;
+    const sx = v ? x + a * 92 : x + 60, sy = v ? y - 12 : y + b * 44; m += `<g transform="translate(${sx} ${sy})" stroke="${ink}" fill="#f6efdc" stroke-width="1.5"><path d="M-26 8H26L18 20H-18Z" fill="#7a5a3a"/><path d="M-8 8V-34M10 8V-28"/><path d="M-22 2C-14 -10 -14 -20 -20 -28L-8 -30V2ZM-5 2C2 -10 2 -20 -4 -28L8 -24V2Z"/></g>`; lab.push([clamp(sx, 40, W - 40), sy + 44, 'middle', 'Port']); if (v) m += csRoad(`M${f1([x + a * -12, y])}L${f1(J)}`); }
+  // Les gens : autant de toits que d'habitants (un pour quatre-vingt-dix, soixante-dix au plus)
+  const homes = c.pop >= 1 ? clamp(Math.round(c.pop / 90), 2, 70) : 0, cols = Math.max(3, Math.min(11, Math.ceil(Math.sqrt(homes * 2)))), town = isCapital(c) || townsAt(c).length > 0, tx = J[0] - cols * 8.5, rows = Math.ceil(homes / cols), ty = Math.max(y0 + 46, J[1] - 12 - rows * 8 - 20);
+  for (let i = 0; i < homes; i++) { const j = Math.floor(i / cols); m += csHouse((tx + (i % cols) * 17 + r() * 3 + (j % 2) * 5).toFixed(1), (ty + j * 17 + r() * 2).toFixed(1), 11 + r() * 3, 8 + r() * 3, town ? (r() > .6 ? '#b9775a' : '#c98d6a') : '#c2a878'); }
+  if (homes) lab.push([J[0], ty - (isCapital(c) ? 56 : 24), 'middle', isCapital(c) ? 'Capitale' : town ? 'Bourg' : 'Hameau']);
+  if (isCapital(c)) m += `<g stroke="${ink}"><path d="M${J[0]} ${ty - 14}V${ty - 48}" stroke-width="2"/><path d="M${J[0]} ${ty - 48}L${J[0] + 26} ${ty - 41}L${J[0]} ${ty - 34}Z" fill="#b23a2e"/></g>`;
+  // Ce qu'on fait ici : les plus grands métiers d'abord, chacun sur un coin de terre ; puis les entrepôts et les travaux
+  const F = {}; for (const f of facilitiesAt(c)) if (!f.ruin) (F[f.type] = F[f.type] || []).push(f);
+  const acts = Object.entries(F).sort((a, b) => b[1].reduce((t, f) => t + (f.level || 1), 0) - a[1].reduce((t, f) => t + (f.level || 1), 0)).map(([t, L]) => ({ k: CS_KIND[t] || 'shop', t: csPlural(t, L.length) })), wh = state.depots.filter(d => d.x === c.x && d.y === c.y && d.warehouse).length, going = state.projects.filter(p => p.x === c.x && p.y === c.y && p.status === 'active' && !['road', 'segment'].includes(p.type));
+  if (c.found && !acts.some(a => a.k === 'pit')) acts.push({ k: 'pit', t: `Gisement : ${DEPOSITS[c.found].toLowerCase()}` }); if (!acts.some(a => a.k === 'palms') && palmHa(c)) acts.push({ k: 'palms', t: 'Palmiers' });
+  if (wh) acts.splice(2, 0, { k: 'wh', t: wh > 1 ? 'Entrepôts' : 'Entrepôt' }); 
+  const spots = [[W - 110, 300], [110, 320], [W - 110, 70], [110, 70], [J[0] - 70, 330], [J[0] + 120, 330]].filter(([x, y]) => x - 76 > x0 && x + 76 < x1 && y - 40 > y0 && y + 52 < y1 && !(river && x < 230)).filter((p, i, A) => A.slice(0, i).every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) > 160)).slice(0, 6), shore = ([x, y]) => Math.min(sea('w') ? x - x0 : 999, sea('e') ? x1 - x : 999, sea('s') ? y1 - y : 999, sea('n') ? y - y0 : 999);
+  { const n = acts.findIndex(a => a.k === 'nets'), s = spots.reduce((b, p, i) => shore(p) < shore(spots[b]) ? i : b, 0); if (n >= 0 && spots.length && s < acts.length) { const t = acts[s]; acts[s] = acts[n]; acts[n] = t; } } // les pêcheurs près de la mer
+  if (going.length && spots.length) acts.splice(Math.min(3, spots.length - 1), 0, { k: 'works', t: going.length > 1 ? `${fmt(going.length)} chantiers` : 'Un chantier' }); // les travaux ont toujours leur place
+  acts.slice(0, spots.length).forEach((a, i) => { const [x, y] = spots[i]; m += a.k === 'wh' ? csHouse(x - 36, y + 4, 26, 13, '#8b8778') + csHouse(x - 2, y + 4, 26, 13, '#8b8778') + (wh > 2 ? csHouse(x - 20, y + 26, 26, 13, '#8b8778') : '') : CS_DRAW[a.k](x, y, r); lab.push([x, y + (a.k === 'wh' && wh <= 2 ? 26 : 56), 'middle', a.t]); });
+  return `<svg viewBox="0 0 ${W} ${H}" ${label}>${m}${lab.map(([x, y, a, t]) => csLabel(x, y, t, a)).join('')}</svg>`;
 }
-
+// Les tuiles : ce qui est bâti, puis ce qui est en chantier ou dans la file, une par sorte
+function caseTiles(c) {
+  const at = o => o.x === c.x && o.y === c.y, B = [], W = [], few = (n, name) => n > 1 ? `${name} × ${fmt(n)}` : name, go = (id, sec, sub) => `data-action="goto" data-id="${id}"${sec ? ` data-sec="${esc(sec)}"` : ''}${sub ? ` data-sub="${esc(sub)}"` : ''}`, by = (L, k) => { const M = new Map(); for (const x of L) { const v = String(k(x)).replace(/ \(.*$/, ''); M.set(v, [...(M.get(v) || []), x]); } return [...M]; };
+  for (const P of allPorts()) if (at(depotById(P.depotId))) B.push({ t: P.built ? 'Port' : 'Débarquement', s: `${fmt(P.unloadTPerWeek)} t par semaine`, a: go('transport', 'Ports') });
+  const wh = state.depots.filter(x => at(x) && x.warehouse); if (wh.length) B.push({ t: few(wh.length, 'Entrepôt'), s: `${eN(wh.reduce((t, w) => t + stockTons(w), 0))} t sur ${eN(wh.reduce((t, w) => t + capacityOf(w), 0))}`, a: go('transport', 'Stocks') });
+  const mk = (state.markets || {})[idx(c.x, c.y)]; if (mk && mk.shops) B.push({ t: 'Marché', s: `${fmt(mk.shops)} boutiques`, a: go('commerce', 'Marché intérieur') });
+  if (placesAt(c) >= 1) B.push({ t: 'Logements', s: `${fmtP(placesAt(c))} places`, a: go('interior', 'Logement') });
+  for (const [k, L] of by(facilitiesAt(c), f => f.type + (f.ruin ? ':r' : f.firm ? ':p' : ''))) { const f = L[0], lv = Math.round(L.reduce((t, x) => t + (x.level || 1), 0) / L.length), stop = L.filter(x => !(x.lastOutput > 0)).length; B.push({ t: few(L.length, FACILITIES[f.type].name), s: f.ruin ? 'en friche' : `${f.firm ? 'privé' + (L.length > 1 ? 's' : '') + ', ' : ''}niveau ${fmt(lv)}${stop ? `, <span class="warn">${stop === L.length ? 'à l’arrêt' : `${fmt(stop)} à l’arrêt`}</span>` : ''}`, a: f.ruin ? go('holdings', 'Friches') : f.firm ? go('economy', 'Secteur privé') : `data-action="open-enterprise" data-type="${entKeyOf(f)}"` }); }
+  for (const [k, L] of by(state.offices.filter(o => at(o) && !OFFICE_TYPES[o.type].noSite), o => OFFICE_TYPES[o.type].name)) B.push({ t: few(L.length, k), s: `${eN(L.reduce((t, o) => t + officeOpex(o), 0))} par mois`, a: go(OFFICE_TYPES[L[0].type].ministry) });
+  const name = p => { const f = p.facilityId && facilityById(p.facilityId); return p.type === 'expand' && f ? `${FACILITIES[f.type].name} : agrandir` : p.type === 'expand' && p.warehouseId ? 'Entrepôt : agrandir' : (PROJECTS[p.type] || {}).name || p.name; };
+  for (const [k, L] of by(state.projects.filter(p => at(p) && ['active', 'queued'].includes(p.status) && !['road', 'segment'].includes(p.type)), name)) { const on = L.filter(p => p.status === 'active'), v = on.length ? on.reduce((t, p) => t + p.progress, 0) / on.length : 0, stop = on.length && on.every(p => !p.working); W.push({ t: few(L.length, k), s: !on.length ? 'dans la file' : `${fmtP(v * 100)} %${stop ? ', <span class="warn">arrêté</span>' : ''}`, w: v, on: on.length, a: `data-action="open-project" data-id="${(on[0] || L[0]).id}"` }); }
+  W.sort((a, b) => b.w - a.w); const room = CASE.tiles, nb = Math.max(0, Math.min(B.length, room - Math.min(W.length, 6))), nw = Math.min(W.length, room - nb), out = [...B.slice(0, nb), ...W.slice(0, nw)], more = B.length + W.length - out.length;
+  if (more > 0) { out.pop(); out.push({ t: `Et ${fmt(more + 1)} autres`, s: [...B.slice(nb), ...W.slice(nw)].map(x => x.t).slice(0, 3).join(', '), a: '' }); }
+  return out;
+}
+// Les grandes parts de la terre ; le détail au survol
+function caseLand(c) {
+  const all = SPACE.cellHa, P = occupiedParts(c), sites = new Set(facilitiesAt(c).map(facilityName)), is = l => l.startsWith('chantier') ? 'Chantiers' : sites.has(l) ? 'Champs et sites' : 'Bâti et voies', G = {}; for (const [l, h] of P) { const k = is(l); (G[k] = G[k] || []).push([l, h]); }
+  const out = Object.entries(G).map(([k, L]) => ({ k, h: L.reduce((t, x) => t + x[1], 0), d: L.slice().sort((a, b) => b[1] - a[1]).slice(0, 12).map(([l, h]) => `${l} : ${fmt(Math.round(h * 10) / 10)} ha`).join('\n') })), wood = forestHa(c) || 0, free = freeHa(c), rest = Math.max(0, all - out.reduce((t, x) => t + x.h, 0) - wood - free);
+  if (wood >= 1) out.push({ k: 'Forêt', h: wood, d: `${fmt(forestHa0(c))} ha à l’origine` }); if (palmHa(c) >= 1 && free >= 1) out.push({ k: 'Libre, dont palmeraie', h: free, d: `palmeraie naturelle : ${fmt(palmHa(c))} ha` }); else if (free >= 1) out.push({ k: 'Libre', h: free, d: 'à prendre par un site, un bourg ou des paysans' }); if (rest >= all * .01) out.push({ k: 'Eau, sable, pente', h: rest, d: 'rien ne s’y bâtit' });
+  return out.map(x => ({ ...x, p: x.h / all }));
+}
+const CS_LAND = { 'Bâti et voies': '#b9775a', 'Champs et sites': '#d9bf72', Chantiers: '#c9a25a', 'Forêt': '#8a9a62', 'Libre': '#efe6cc', 'Libre, dont palmeraie': '#cfd6a4', 'Eau, sable, pente': '#c9d8dc' };
 function renderCellView() {
   const el = document.getElementById('cellview');
   if (!el) return;
   if (!ui.cellView) { el.hidden = true; return; }
-  const fo = document.activeElement; // ne pas reconstruire la fiche pendant une saisie
-  if (!el.hidden && fo && el.contains(fo) && (fo.tagName === 'INPUT' || fo.tagName === 'SELECT')) return;
-  const c = cellAt(ui.cellView.x, ui.cellView.y);
-  const els = cellElements(c);
-  const W = 360;
-  const base = rgb(TERRAINS[c.bank].color, 1.08);
-  let svg = `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="Vue de la case ${cellName(c)}"><rect width="${W}" height="${W}" fill="${base}"/>`;
-  // Décor : forêt, palmiers, fleuve, piste, rues du bourg
-  const r = makeRng(c.x * 977 + c.y * 131 + 7);
-  if (c.forest) for (let i = 0; i < 26; i++) svg += `<circle cx="${(r() * W).toFixed(0)}" cy="${(r() * W).toFixed(0)}" r="${(8 + r() * 8).toFixed(0)}" fill="rgba(52,86,44,0.55)"/>`;
-  if (c.palm) for (let i = 0; i < 14; i++) { const x = r() * W, y = r() * W; svg += `<path d="M${x} ${y} l-10 -6 M${x} ${y} l10 -6 M${x} ${y} l-6 -11 M${x} ${y} l6 -11 M${x} ${y} l0 12" stroke="rgba(70,110,40,0.8)" stroke-width="2" fill="none"/>`; }
-  if (c.terrain === 'river') svg += `<path d="M0 ${W * 0.45} C ${W * 0.3} ${W * 0.3}, ${W * 0.6} ${W * 0.7}, ${W} ${W * 0.55}" stroke="#2F5A7A" stroke-width="34" fill="none" opacity="0.85"/>`;
-  if (c.road) svg += `<path d="M${W * 0.5} 0 L${W * 0.5} ${W}" stroke="#a08458" stroke-width="10" stroke-dasharray="2 0" opacity="0.9"/>`;
-  if (townAt(c)) for (const f of [0.33, 0.66]) svg += `<path d="M${W * f} 8 V${W - 8} M8 ${W * f} H${W - 8}" stroke="#5a4a3a" stroke-width="3" opacity="0.6"/>`;
-  // Les éléments, posés sur une grille
-  const n = els.length, cols = n <= 4 ? 2 : 3, cell = W / cols;
-  els.forEach((e, i) => {
-    const cx = (i % cols + 0.5) * cell, cy = (Math.floor(i / cols) + 0.5) * (W / Math.max(cols, Math.ceil(n / cols)));
-    svg += `<g ${e.action ? `data-action="${e.action}" ${e.attrs} style="cursor:pointer"` : ''}><circle cx="${cx}" cy="${cy - 8}" r="24" fill="${e.color}" stroke="${e.warn ? '#B23A2E' : '#F1ECDF'}" stroke-width="3"/>`
-      + `<text x="${cx}" y="${cy - 1}" text-anchor="middle" font-size="22" fill="#F1ECDF">${e.icon}</text>`
-      + (e.fill !== undefined ? `<rect x="${cx - 26}" y="${cy + 20}" width="52" height="5" fill="rgba(0,0,0,0.35)"/><rect x="${cx - 26}" y="${cy + 20}" width="${(52 * clamp(e.fill, 0, 1)).toFixed(0)}" height="5" fill="#ffb000"/>` : '')
-      + `<text x="${cx}" y="${cy + 38}" text-anchor="middle" font-size="12" fill="#1E2430" font-weight="600" font-family="Archivo Narrow, Arial Narrow, sans-serif">${e.name.length > (cols === 2 ? 26 : 17) ? e.name.slice(0, cols === 2 ? 25 : 16) + '…' : e.name}</text></g>`;
-  });
-  if (!n) svg += `<text x="${W / 2}" y="${W / 2}" text-anchor="middle" font-size="14" fill="#1E2430">Rien de bâti sur cette case</text>`;
-  svg += '</svg>';
-  const list = els.map(e => `<li>${e.action ? `<a href="#" data-action="${e.action}" ${e.attrs}><b>${e.name}</b></a>` : `<b>${e.name}</b>`}<br><small class="${e.warn ? 'warn' : ''}">${e.info || ''}</small></li>`).join('');
-  const log = cellJournal(c);
-  const sec = (title, body) => `<section><h3>${title}</h3>${body}</section>`;
-  const land = isLandCell(c);
-  el.innerHTML = `<div class="cv-card"><div class="cv-head"><b>${c.place ? `${esc(c.place)} · case ${cellName(c)}` : `Case ${cellName(c)}`}</b> <small>${TERRAINS[c.terrain].name}${c.forest ? ', boisée' : ''}${c.palm ? ', palmiers' : ''} · ${fmt(c.alt)} m · ${fmtP(c.pop)} habitants · couverture ${fmt(c.coverage * 100)} %</small>${button('close-cell', '✕', 'class="close" title="Fermer (Échap)"')}</div>`
-    + `<div class="cv-body">${svg}<ul class="list">${list || '<li><small>Aucun élément.</small></li>'}</ul></div>`
-    + `<div class="cv-sections">${sec('Production', cellProductionHtml(c))}${land ? sec('Gisements et prospection', cellDepositHtml(c)) : ''}`
-    + `${land ? sec('Surface, forêt et côte', spaceHtml(c).replace('<h3>Espace</h3>', '')) : ''}${sec('Informations', cellHtml(c))}`
-    + `${sec('Historique', log.length ? '<ul class="journal">' + log.map(e => `<li><span>${shortDate(e.day)}</span> ${e.msg}</li>`).join('') + '</ul>' : note('Rien ne s’est encore passé sur cette case.'))}</div></div>`;
+  const c = cellAt(ui.cellView.x, ui.cellView.y), land = isLandCell(c), d = land ? districtOf(c) : null, km = v => v < 0.05 ? 'sur place' : formatTravel(v), G = {};
+  for (const f of facilitiesAt(c)) if (!f.ruin && f.lastOutput > 0) G[siteGood(f)] = (G[siteGood(f)] || 0) + f.lastOutput * WEEKS_PER_MONTH;
+  const made = Object.entries(G).sort((a, b) => b[1] * marketPrice(b[0]) - a[1] * marketPrice(a[0])).slice(0, 3), mk = (state.markets || {})[idx(c.x, c.y)], roof = Math.max(0, dNoRoof(c)), reach = v => v >= .995 ? 'à portée de tous' : v < .005 ? '<span class="warn">à portée de personne</span>' : `à portée de ${fmtP(v * 100)} %`;
+  const place = [d ? row('District', goBtn(d.name.replace(/^District d(e |u |’)/, ''), 'districts', d.name)) : row('District', 'aucun'), row('Du port', km(cartDays(cellOf(portDepot()), c))), row('De la capitale', km(cartDays(homeCell(), c))), row('Il y passe', c.passAvg >= .5 ? `${eN(c.passAvg)} t par semaine` : 'rien'),
+    ...made.map(([g, q]) => row(GOODS[g].name, `${eN(q)} ${GOODS[g].unit} par mois`)), c.found ? row('Gisement', `${DEPOSITS[c.found].toLowerCase()}, ${tonsText(depositLeft(c))}`) : c.hints && Object.keys(c.hints).length ? row('Indices', hintsText(c)) : '', seaSides(c) && fishOf(c) ? row('Poisson', FISHING.statusNames[fishStatus(c)]) : ''].filter(Boolean).slice(0, 8);
+  const folk = c.pop >= 1 ? [row('Habitants', fmtP(c.pop)), row('Actifs', fmtP(c.actives || 0)), row('Sans travail', c.unemployed >= 1 ? `<span class="warn">${fmtP(c.unemployed)}</span>` : 'personne'), row('Sans logement', roof >= 1 ? `<span class="warn">${fmtP(roof)}</span>` : 'personne'), row('Boutiques', mk && mk.shops ? fmt(mk.shops) : 'aucune'), row('Police', reach(c.coverage || 0)), row('Juge', reach(c.court || 0))] : [];
+  const L = land ? caseLand(c) : [], T = land ? caseTiles(c) : [], M = momentsOf(c).slice(-CASE.moments), ter = `${isCapital(c) ? 'capitale · ' : ''}${TERRAINS[c.terrain].name.toLowerCase()}${c.forest ? ', boisée' : ''}${c.palm ? ', palmiers' : ''} · ${fmt(Math.round(c.alt))} m`;
+  const pad = T.length ? Array(Math.max(0, Math.ceil(T.length / 4) * 4 - T.length)).fill('<div class="cs-t void"></div>').join('') : '';
+  el.innerHTML = `<div class="cv-card"><div class="cv-head"><h2>${esc(c.place || `Case ${cellName(c)}`)}</h2><small>${c.place ? `Case ${cellName(c)} · ` : ''}${ter}</small>${button('close-cell', '✕', 'class="close" title="Fermer (Échap)"')}</div>`
+    + `<div class="cs-top">${caseMapSvg(c)}<div class="cs-sum">${land ? `<div><h3>La case</h3><table>${place.join('')}</table></div><div><h3>Les gens</h3>${folk.length ? `<table>${folk.join('')}</table>` : '<p>Personne n’habite ici.</p>'}</div><div class="cs-land"><h3>Les terres</h3><div class="bar3">${L.map(x => `<b style="width:${(x.p * 100).toFixed(1)}%;background:${CS_LAND[x.k]}" title="${esc(`${x.k}, ${fmt(Math.round(x.h))} ha\n${x.d}`)}"></b>`).join('')}</div><p>${L.map(x => `<span title="${esc(x.d)}"><i style="background:${CS_LAND[x.k]}"></i>${x.k} ${x.p < .01 ? 'moins de 1' : fmtP(x.p * 100)} %</span>`).join('')}</p></div>` : '<p>La mer.</p>'}</div></div>`
+    + (land ? `<div class="cs-low"><div><h3>Bâti et en chantier</h3>${T.length ? `<div class="cs-grid">${T.map(t => `<div class="cs-t${t.w !== undefined ? ' work' : ''}${t.a ? ' go' : ''}" title="${esc(t.t)}" ${t.a}><b>${esc(t.t)}</b><small>${t.s}</small>${t.w ? `<u style="width:${(t.w * 100).toFixed(0)}%"></u>` : ''}</div>`).join('')}${pad}</div>` : '<p>Rien de bâti ici.</p>'}</div><div><h3>Grands moments</h3>${M.length ? `<ul class="cs-mom">${M.map(e => `<li title="${shortDate(e.day)}"><time>${dateOf(e.day).getUTCFullYear()}</time><span>${esc(e.t)}</span></li>`).join('')}</ul>` : '<p>Rien de marquant pour l’instant.</p>'}</div></div>` : '') + '</div>';
   el.hidden = false;
 }

@@ -673,13 +673,20 @@
   .zoombar button.active, .zoombar button.active:hover:not(:disabled) { background: var(--prussian); color: var(--paper); }
   #hoverinfo { padding: 4px 14px; font: 15.5px var(--sans); color: var(--muted); border-bottom: 1px solid var(--ink); background: var(--paper); min-height: 27px; }
 
-  #cellview { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px;
+  #cellview { position: fixed; inset: 0; z-index: 56; display: flex; align-items: center; justify-content: center; padding: 16px;
     background: rgba(40, 32, 20, 0.25); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
   #cellview[hidden] { display: none; }
-  #cellview .cv-card { width: min(1040px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--paper); border: 1.5px solid var(--ink); display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
-  #cellview .cv-card .cv-body { flex: none; overflow: visible; }
-  #cellview .cv-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 18px; padding: 0 12px 12px; }
-  #cellview .cv-sections h3 { margin-top: 8px; }
+  #cellview .cv-card { width: min(1360px, 100%); max-height: calc(100vh - 24px); overflow-y: auto; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 0 10px 40px rgba(0,0,0,0.3); padding: 12px 24px 18px; font-variant-numeric: tabular-nums; }
+  .cs-top { display: grid; grid-template-columns: 600px minmax(0, 1fr); gap: 26px; margin-top: 12px; } .cs-top > svg { width: 600px; height: 375px; border: 1.5px solid var(--ink); display: block; }
+  .cs-lab { font: italic 17px var(--serif); fill: #1e2430; stroke: #efe6cc; stroke-width: 4px; paint-order: stroke; }
+  .cs-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-content: start; } .cs-sum h3, .cs-low h3 { margin: 0 0 4px; font-size: 13.5px; letter-spacing: .12em; text-transform: uppercase; } .cs-sum table { width: 100%; } .cs-sum table th { text-align: left; font-weight: 400; color: var(--muted); white-space: nowrap; } .cs-sum table td { text-align: right; font-weight: 700; }
+  .cs-land { grid-column: 1 / 3; margin-top: 12px; } .bar3 { display: flex; height: 24px; border: 1.5px solid var(--ink); } .bar3 b { display: block; border-right: 1px solid var(--ink); } .bar3 b:last-child { border: 0; } .cs-land p { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 5px 0 0; font-size: 14px; color: var(--muted); } .cs-land i { display: inline-block; width: 11px; height: 11px; border: 1px solid var(--ink); margin-right: 5px; }
+  .cs-low { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 26px; margin-top: 14px; } .cs-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .cs-t { border: 1.5px solid var(--ink); background: var(--folder); height: 66px; padding: 6px 10px; position: relative; overflow: hidden; } .cs-t b { display: block; font-size: 15.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cs-t small { display: block; font-size: 13.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cs-t.go { cursor: pointer; } .cs-t.go:hover { border-color: var(--prussian); box-shadow: 0 0 0 1px var(--prussian); } .cs-t.void { border: 1px dashed var(--line); background: none; }
+  .cs-t.work { border-style: dashed; background: repeating-linear-gradient(135deg, var(--paper) 0 7px, #eadfc2 7px 14px); } .cs-t.work u { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--ochre); text-decoration: none; }
+  .cs-mom { list-style: none; margin: 0; padding: 0; } .cs-mom li { display: flex; gap: 14px; border-bottom: 1px solid var(--line); padding: 5px 0; font-size: 15.5px; } .cs-mom time { color: var(--accent); font-weight: 700; flex: none; width: 44px; }
+  @media (max-width: 1100px) { .cs-top, .cs-low { grid-template-columns: 1fr; } .cs-top > svg { width: 100%; height: auto; } .cs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   /* Prospection : les trois étapes d'une case (faite, en cours, rien trouvé, à venir) */
   .psteps { display: flex; gap: 4px; list-style: none; margin: 4px 0 8px; padding: 0; counter-reset: none; }
   .psteps li { flex: 1 1 0; min-width: 0; text-align: center; padding: 3px 4px; border: 1.5px solid var(--dis-border); color: var(--dis-text); font-variant: small-caps; font-size: 13.5px; line-height: 1.15; hyphens: auto; }
@@ -688,12 +695,8 @@
   .psteps li.none { border-color: var(--accent); color: var(--accent); }
   .catalog.recs .card { height: 210px; cursor: pointer; }
   .catalog.recs .card:hover { border-color: var(--accent, var(--ink)); box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
-  #cellview .cv-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 3px double var(--ink); }
+  #cellview .cv-head { display: flex; align-items: baseline; gap: 14px; padding-bottom: 6px; border-bottom: 3px double var(--ink); } #cellview .cv-head h2 { font: 400 32px var(--display); margin: 0; } #cellview .cv-head small { font-size: 16px; color: var(--muted); }
   #cellview .cv-head .close { margin-left: auto; }
-  #cellview .cv-body { display: flex; gap: 12px; padding: 10px; overflow: auto; flex: 1; min-height: 0; }
-  #cellview svg { width: min(360px, 55%); height: auto; flex: none; align-self: flex-start; border: 1px solid var(--ink); }
-  #cellview .list { flex: 1; min-width: 0; }
-  @media (max-width: 700px) { #cellview .cv-body { flex-direction: column; } #cellview svg { width: 100%; } }
 
   #savesDialog { max-width: 820px; width: 92vw; border: 1.5px solid var(--ink); border-radius: 0; padding: 16px; background: var(--paper); color: var(--ink); }
   #savesDialog h3 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 3px double var(--ink); font: 400 24px var(--display); letter-spacing: 0.04em; }
@@ -844,7 +847,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261420';
+    const VERSION = '20261421';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

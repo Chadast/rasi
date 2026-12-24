@@ -185,7 +185,8 @@ function siteError(tpl, c, self = null) {
   if (tpl.site === 'town' && !townAt(c) && !isCapital(c) && !(state.districts || []).some(d => d.x === c.x && d.y === c.y)) return 'Il faut un bourg officiel, la capitale ou le siège d’un district.';
   if (tpl.effect && ['tribunal', 'peace'].includes(tpl.effect.office)) { const e = courtSiteError(tpl.effect.office, c); if (e) return e; }
   if (tpl.effect && SCHOOL.level[tpl.effect.office]) { const e = schoolSiteError(tpl.effect.office, c); if (e) return e; }
-  if (tpl.effect && tpl.effect.office === 'prison' && !justiceFounded()) return 'Il faut d’abord un tribunal.';
+  if (tpl.effect && ['prison', 'arrest'].includes(tpl.effect.office) && !justiceFounded()) return 'Il faut d’abord un tribunal.';
+  if (tpl.effect && tpl.effect.office === 'arrest' && arrestIn(districtOf(c))) return 'Ce district a déjà sa maison d’arrêt.';
   if (tpl.hq && hqBuilt(tpl.ministry)) return 'Ce bâtiment est déjà construit.';
   if (tpl.hq && state.projects.some(p => p !== self && p.type === Object.keys(PROJECTS).find(k => PROJECTS[k] === tpl) && ['active', 'queued', 'planned'].includes(p.status))) return 'Ce bâtiment est déjà en chantier.';
   const dist = !!(self && self.district); // lot B : un service du district se bâtit même si l'État a déjà son bureau (un seul par case)
