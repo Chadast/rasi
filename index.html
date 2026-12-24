@@ -430,6 +430,11 @@
   #bureau table.free.lt td:not(:first-child):not(:last-child) { white-space: nowrap; }
   #bureau table.cap tr > :last-child { white-space: nowrap; } #bureau table.meas td:last-child { text-align: right; white-space: nowrap; }
   .charts.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bil-tabs { display: flex; gap: 6px; margin: 4px 0 0; flex-wrap: wrap; } .bil-tabs button { border: 1px solid #cdb27a; border-bottom: 0; background: #e6d5a8; padding: 5px 14px; } .bil-tabs button.on { background: var(--folder); font-weight: 700; }
+  .bil { background: var(--folder); border: 1px solid #cdb27a; padding: 11px 16px; } .bil.one { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 22px; font-size: 15px; } .bil article { background: var(--paper); border: 1.5px solid var(--ink); padding: 14px 22px; } .bil article p { margin: 0 0 7px; text-wrap: pretty; line-height: 1.38; } .bil article .big { font: 400 23px/1.22 var(--display); }
+  .bil article footer { border-top: 1px solid #cdc4ae; padding-top: 7px; color: var(--muted); } .bil article footer b { color: var(--ink); } .bil.one > div h4 { margin: 0 0 4px; } .bil.one > div table + h4 { margin-top: 10px; } .bil-t .mid, .bil-t .neg, .bil-t .pos { white-space: nowrap; } .bil-t { width: 100%; border-collapse: collapse; } .bil-t th { font-weight: 400; color: var(--muted); font-size: 13.5px; text-align: right; border-bottom: 1px solid var(--ink); padding: 1px 0 3px 12px; } .bil-t td { text-align: right; border-bottom: 1px solid #dcc994; padding: 2.5px 0 2.5px 12px; line-height: 1.3; font-variant-numeric: tabular-nums; } .bil-t tr > :first-child { text-align: left; padding-left: 0; } .bil-t .neg { color: var(--accent); font-weight: 700; } .bil-t .pos { color: #3e5a34; font-weight: 700; } .bil-t .mid { color: #8f671f; font-weight: 700; }
+  .bil.nine { display: grid; gap: 12px; } .bil.nine.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .bil.nine.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bil.nine section { background: var(--paper); border: 1.5px solid var(--ink); padding: 9px 15px; display: flex; flex-direction: column; } .bil.nine header { display: flex; justify-content: space-between; align-items: baseline; border: 0; padding: 0; } .bil.nine h4 { font: 400 20px var(--display); margin: 0 !important; } .bil.nine header span { border: 1.5px solid; padding: 0 8px; font-weight: 700; font-size: 14px; } .bil.nine small { color: var(--muted); } .bil.nine p { margin: 5px 0 8px; flex: 1; text-wrap: pretty; } .bil.nine dl { display: flex; gap: 24px; margin: 0; border-top: 1px solid #cdc4ae; padding-top: 5px; } .bil.nine dt { color: var(--muted); font-size: 13px; } .bil.nine dd { margin: 0; font-weight: 700; }
+  .bil-nav { display: flex; gap: 8px; margin: 9px 0 0; } .bil-nav span { flex: 1; }
   .med-bars div { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; line-height: 1.55; } .med-bars i { display: block; height: 11px; background: #7b8d5b; } .med-bars .wet i { background: #a5402d; } .med-bars .now span { font-weight: 700; }
   .fin3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 34px; } .fin2 { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 0 34px; align-items: start; margin-bottom: 10px; } .fin2.wide { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
   .fin3 table, .fin2 > div > table { width: 100%; } .fin3 table td { text-align: right; font-variant-numeric: tabular-nums; }
@@ -851,7 +856,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261426';
+    const VERSION = '20261427';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',
@@ -904,7 +909,7 @@
       'sim_sante.js', 'sim_justice.js', 'sim_refugies.js', 'sim_maisons.js', 'sim_ecole.js',
       'sim_parapheur.js',
       'sim_plan.js',
-      'sim_session.js',
+      'sim_session.js', 'sim_bilan.js',
       'sim_programmes.js', 'sim_btp.js', 'sim_groupes.js',
       'sim_council.js', 'sim_commission.js',
       'sim_cloud.js',

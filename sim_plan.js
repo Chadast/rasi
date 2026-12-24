@@ -433,7 +433,8 @@ function openPlanning(year) {
   districtsPresentBudgets(year); // lot A2 : un district qui n'a pas présenté son budget en septembre (partie chargée entre-temps) le présente à l'ouverture de l'écran
   state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false, dgrants: {}, ogrants: {} };
   computePlanSteps(state.planning);
-  addLog(`Budget ${year} : les ministères présentent leurs demandes. La note de cadrage des Finances arrive le 5 septembre, la conférence budgétaire se tient le 1er octobre.`);
+  bilanWrite(year); // les quatre dossiers du 1er septembre (sim_bilan.js)
+  addLog(`Budget ${year} : les quatre groupes remettent leur bilan, et les ministères présentent leurs demandes. La note de cadrage des Finances arrive le 5 septembre, la conférence budgétaire se tient le 1er octobre.`);
 }
 // Retirer ou reprendre un objectif (les échéances de la commission restent), changer sa cible, en ajouter un
 function planToggleObjective(id) {
@@ -667,6 +668,7 @@ function annualPlanInit() {
 }
 // L'écran s'ouvre le 1er octobre (vérifié chaque jour par l'horloge, et chaque semaine par sécurité)
 function annualPlanOpen() {
+  bilanDay();
   annualPlanInit();
   const y = planYearNow(), first = y > ANNUAL_PLAN.firstYear || (y === ANNUAL_PLAN.firstYear && gameDate().getUTCMonth() >= SESSION.asks[0]);
   if (first && state.day >= sessionDay(y, SESSION.asks) && (state.planDoneFor || 0) < y + 1 && !state.planning) openPlanning(y + 1);

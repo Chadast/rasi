@@ -108,6 +108,7 @@ function setupUi() {
     if (k) { ui[k] = e.target.value; updateQuotes(); }
   });
   drawer.addEventListener('change', e => {
+    if ('bilanYear' in e.target.dataset) { ui.bilY = e.target.value; render(); return; }
     const choice = describeInput(e.target);
     if (choice) recordChoice(choice[0], choice[1]);
     if (e.target.dataset.orderQty !== undefined) { // quantité d'une ligne du bon de commande, ramenée à ce que la case reçoit

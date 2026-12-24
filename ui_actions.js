@@ -101,7 +101,10 @@ function onAction(btn, ev) {
     case 'secretary-set': toast(setSecretary(btn.dataset.k, btn.dataset.m) || 'Secrétaire nommé'); break;
     case 'session-follow-page': if (state.planning) sessionFollow(state.planning); refreshPlanDialog(); return;
     case 'session-follow': if (state.planning) { sessionFollow(state.planning); groupOk(null); const err = validatePlanning(); toast(err || 'Budget arrêté, selon l’avis des Finances'); } break;
-    case 'session-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 0; } break;
+    case 'session-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 1; } break;
+    case 'bilans-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 0; ui.bilTwo = false; ui.bilK = null; } break;
+    case 'bilan-open': case 'bilan-page': { if (btn.dataset.k) { ui.bilK = btn.dataset.k; ui.bilTwo = false; } else ui.bilTwo = !!btn.dataset.two; const D = document.getElementById('planDialog'); if (D && D.open) { refreshPlanDialog(); D.scrollTop = 0; return; } break; }
+    case 'bilan-read': { const pl = state.planning; if (!pl) break; bilanRead(pl.year, btn.dataset.k); const next = bilanLeft(pl.year)[0]; ui.bilTwo = false; ui.bilK = next || null; if (!next) pl.page = 1; refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return; }
     case 'plan-later': if (state.planning) { state.planning.show = false; state.planning.later = true; } document.getElementById('planDialog').close(); toast('La session reste au parapheur'); break;
     case 'plan-ok': { const W = state.planning ? groupsLeft(state.planning) : []; if (W.length) { toast(`Reste à valider : ${affList(W.map(k => SECRETARIES[k].name))}.`); return; } const err = validatePlanning(); if (err) { toast(err); return; } document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au registre'); break; }
     case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;

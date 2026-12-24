@@ -149,7 +149,7 @@ function drawFoundingWizard() {
 }
 // ---------- Objectifs annuels : l'écran du 1er octobre, en quatre pages (objectifs, marche à suivre, programme, districts) ----------
 // La partie est en pause tant que le programme n'est pas validé ; l'écran attend la fin d'une cérémonie de fondation.
-const PLAN_PAGES = ['Arbitrage', 'Objectifs', 'Marche à suivre', 'Chantiers payés', 'Districts'];
+const PLAN_PAGES = ['Bilans', 'Arbitrage', 'Objectifs', 'Marche à suivre', 'Chantiers payés', 'Districts'];
 function renderPlanDialog() {
   const dlg = document.getElementById('planDialog');
   if (!dlg || !state.planning || !state.planning.show || dlg.open || state.founding || document.getElementById('foundingDialog')?.open || document.getElementById('districtDialog')?.open) return;
@@ -162,16 +162,38 @@ function refreshPlanDialog() {
   if (!pl || !dlg) return;
   document.getElementById('planTitle').textContent = `Budget et chantiers de l’année ${pl.year}`;
   const tabs = '<p class="plan-tabs">' + PLAN_PAGES.map((t, i) => i === pl.page ? `<b>${i + 1}. ${t}</b>` : button('plan-page', `${i + 1}. ${t}`, `data-page="${i}" class="small"`)).join(' · ') + '</p>';
-  const body = [sessionHtml, planObjectivesHtml, planStepsHtml, planProgramHtml, planDistrictsHtml][pl.page](pl);
+  const body = [bilansHtml, sessionHtml, planObjectivesHtml, planStepsHtml, planProgramHtml, planDistrictsHtml][pl.page](pl);
   const nav = `<p class="plan-nav">${button('plan-later', 'Fermer, y revenir plus tard')}<span style="flex:1"></span>${pl.page > 0 ? button('plan-page', '← Précédent', `data-page="${pl.page - 1}"`) : ''} `
-    + (pl.page < PLAN_PAGES.length - 1 ? button('plan-page', 'Suivant →', `data-page="${pl.page + 1}"`) : button('plan-ok', `Arrêter le budget ${pl.year}`)) + (pl.page === 0 ? button('plan-ok', `Arrêter le budget ${pl.year}`, 'class="act"') : '') + '</p>';
-  document.getElementById('planBody').innerHTML = tabs + body + nav;
+    + (pl.page < PLAN_PAGES.length - 1 ? button('plan-page', 'Suivant →', `data-page="${pl.page + 1}"`) : button('plan-ok', `Arrêter le budget ${pl.year}`)) + (pl.page === 1 ? button('plan-ok', `Arrêter le budget ${pl.year}`, 'class="act"') : '') + '</p>';
+  document.getElementById('planBody').innerHTML = tabs + body + (pl.page === 0 ? '' : nav); // les bilans ont leur propre bas de page
 }
 // La cible se règle dans l'unité de l'objectif (celle du bien pour une production)
 const planUnit = o => { const u = objDef(o).unit; return u === 'good' ? `${GOODS[o.arg].unit} par mois` : u === 'money' ? 'par mois' : u; };
 const planStepOf = o => objDef(o).step || Math.max(1, roundTarget((o.target || 0) / 10));
 const matsText = m => Object.entries(m || {}).filter(([, q]) => q > 0).map(([g, q]) => `${qtyLabel(g, q)} ${GOODS[g].name.toLowerCase()}`).join(', ');
 const deskTitle = d => d === 'commission' ? 'Échéances de la commission' : d === 'governor' ? 'Gouverneur' : bureauName(d);
+// Temps 1 de l'exercice : les bilans. Quatre dossiers de deux pages : le récit de l'année et ses chiffres, puis les ministères un par un (sim_bilan.js)
+const BILAN_TONE = { ac: 'var(--accent)', och: '#8f671f', pos: '#3e5a34' };
+function bilanDocHtml(year, k, two, acts, left = '') {
+  const D = bilanWrite(year), X = D.by[k], mon = d => bCap(dateOf(d).toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', ...(dateOf(d).getUTCFullYear() !== dateOf(D.day).getUTCFullYear() ? { year: 'numeric' } : {}) }));
+  const one = () => `<div class="bil one"><article><p>Monsieur le Gouverneur,</p><p class="big">${esc(X.big)}</p>${X.body.map(t => `<p>${esc(t)}</p>`).join('')}<footer><b>${esc(X.who)}</b>, ${esc(X.role)}</footer></article>
+    <div><h4>Les chiffres de la famille</h4><table class="bil-t"><tr><th></th><th>${D.since === null ? 'Avant' : mon(D.since)}</th><th>${mon(D.day)}</th><th>Écart</th></tr>${X.fig.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="${r[4]}">${r[3] || '='}</td></tr>`).join('')}</table>${D.since === null ? '<small>Premier bilan : la comparaison commence l’an prochain.</small>' : ''}
+      <h4>Le retour sur les programmes</h4>${X.prom.length ? `<table class="bil-t"><tr><th>Promis</th><th>Fait</th><th>Dépensé</th></tr>${X.prom.map(r => `<tr><td>${esc(r[0])}</td><td class="${r[2]}">${esc(r[1])}</td><td>${r[3]}</td></tr>`).join('')}</table>` : '<p>Rien n’avait été promis à ce groupe cette année.</p>'}</div></div>`;
+  const nine = () => `<div class="bil nine n${Math.min(3, X.mins.length)}">${X.mins.map(m => `<section><header><h4>${esc(m.name)}</h4><span style="color:${BILAN_TONE[m.tone]}">${m.word}</span></header><small>${esc(m.who)}</small><p>${esc(m.text)}</p><dl>${m.k.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></section>`).join('')}</div>`;
+  two = two && X.mins.length > 0; return (two ? nine() : one()) + `<p class="bil-nav">${left}${two ? acts('one', '← Le récit de l’année') : ''}<span></span>${two || !X.mins.length ? acts('read', '') : acts('two', `Les ${X.mins.length > 1 ? `${fmt(X.mins.length)} ministères` : 'ministères'} →`)}</p>`;
+}
+function bilansHtml(pl) {
+  const K = Object.keys(SECRETARIES), R = bilanState().read[pl.year] || {}, k = K.includes(ui.bilK) ? ui.bilK : K.find(x => !R[x]) || K[0], next = K.find(x => x !== k && !R[x]);
+  return `<div class="bil-tabs">${K.map(x => button('bilan-open', `${SECRETARIES[x].name}${R[x] ? ' ✓' : ''}`, `data-k="${x}" class="${x === k ? 'on' : ''}"`)).join('')}</div>`
+    + bilanDocHtml(pl.year, k, ui.bilTwo, (a, l) => a === 'read' ? button('bilan-read', next ? `Bilan lu : ${SECRETARIES[next].name} →` : 'Bilans lus : l’arbitrage →', `data-k="${k}" class="act"`) : button('bilan-page', l, `data-two="${a === 'two' ? 1 : ''}" ${a === 'two' ? 'class="act"' : ''}`), button('plan-later', 'Fermer, y revenir plus tard'));
+}
+// Cabinet › Bilans : les dossiers des années passées, tels qu'ils ont été remis
+function bilansArchiveHtml() {
+  const Y = Object.keys(bilanState().docs).map(Number).sort((a, b) => b - a), K = Object.keys(SECRETARIES); if (!Y.length) return '<h3>Bilans</h3><p>Le premier bilan des quatre groupes vient le 1er septembre.</p>';
+  const y = Y.includes(Number(ui.bilY)) ? Number(ui.bilY) : Y[0], k = K.includes(ui.bilK) ? ui.bilK : K[0];
+  return `<h3>Bilans</h3><div class="bil-tabs">${Y.length > 1 ? `<select data-bilan-year>${Y.map(v => `<option value="${v}"${v === y ? ' selected' : ''}>Bilan de ${v - 1}</option>`).join('')}</select>` : ''}${K.map(x => button('bilan-open', SECRETARIES[x].name, `data-k="${x}" class="${x === k ? 'on' : ''}"`)).join('')}</div>`
+    + bilanDocHtml(y, k, ui.bilTwo, (a, l) => a === 'read' ? '' : button('bilan-page', l, `data-two="${a === 'two' ? 1 : ''}"`));
+}
 // L'arbitrage : quatre groupes, chacun proposé par son secrétaire et validé par le Gouverneur ; à droite, l'enveloppe. Un groupe ouvert montre la discussion et le détail
 function sessionHtml(pl) {
   const X = sessionSums(pl), Z = sessionState(pl), n = v => fmt(Math.round(v)), kind = sessionCouncil(pl.year - 1), K = groupsAsking(pl), left = groupsLeft(pl), cur = K.includes(ui.sessGroup) ? ui.sessGroup : null;

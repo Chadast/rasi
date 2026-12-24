@@ -1793,3 +1793,12 @@ Fichier : `sim_sante.js` ; valeurs `MED`, `WARDS`, `WARD_CREW`, `MED_STEPS`, loi
 
 - **Exclusivité** (`sellsAt`, `sim_trade.js`) : un fournisseur exclusif n’écarte les autres que si sa route est ouverte. Partie de 1870 : l’exclusivité des outils signée avec Irin, sans accord de transit, coupait toute importation d’outils ; les trois Ateliers sont restés huit mois sans travailler. Depuis : 3 600 caisses en stock, deux halls de plus, le carnet avance.
 - **Quai** (`loadFromPorts`, `exportSurplus`) : quand un contrat part en partie parce que le quai est trop petit, la fiche du contrat et l’alerte de retard le disent (nom du quai, tonnes par semaine, ce qui attend).
+
+## Les bilans de septembre (24 décembre 2026, version 20261427)
+
+Fichier : `sim_bilan.js` (écriture), pages dans `ui_dialogs.js` (`bilansHtml`, `bilansArchiveHtml`). C’est le temps 1 de l’exercice budgétaire ; le temps 2 (les propositions) reste à concevoir, le temps 3 (l’arbitrage) existait déjà.
+
+- **Le 1er septembre**, à l’ouverture de la session, chacun des quatre groupes remet un dossier (`bilanWrite`) : la lettre du secrétaire, les chiffres de la famille, le retour sur les programmes, puis chaque ministère en un mot, une phrase et deux chiffres (`BILAN_MINS`). Sans secrétaire en poste, les bureaux des Finances écrivent.
+- **La lettre** (`bilanFacts`) part de faits mesurés. Chacun a un poids ; les cinq plus lourds sont retenus, au moins un bon et un mauvais quand ils existent. La première phrase oppose le meilleur au pire, la dernière demande une ou deux choses pour l’an prochain. Un fait que rien ne mesure ne s’écrit pas.
+- **La comparaison** (`bilanSnap`, `state.bilans.snaps`) : un relevé au 1er janvier et un au 1er septembre ; on compare au plus proche d’un an. Une partie antérieure prend son premier relevé au premier changement de mois.
+- **Le dossier est figé** : il ne change plus une fois remis (`state.bilans.docs`, six ans gardés), et se relit au Cabinet, page Bilans. Une pièce du parapheur l’annonce jusqu’à ce que les quatre soient lus ; ne pas les lire ne bloque rien.
