@@ -373,7 +373,18 @@ function spoilStart() {
     if (q > 1e-9) { d.stock[g] -= q; lost[g] = (lost[g] || 0) + q; bourseSpoilPaid(d, g, lostPaid); }
   }
   spoilReconcile(lost);
+  spoilOrders();
   state.perishSnap = {};
+}
+// Un envoi qui attendait une charrette perd ce qui s'est gâté (24 décembre 2026) : sinon l'ordre vide restait pour toujours, l'acheteur le croyait en route et ne
+// commandait plus rien (poisson, lait, noix de palme). Rien n'était payé : un contrat se paie à l'arrivée
+function spoilOrders() {
+  const P = new Set(perishableGoods()), left = new Map();
+  for (const o of state.transports) if (P.has(o.good)) {
+    const k = o.from + '|' + o.good, d = depotById(o.from), has = left.has(k) ? left.get(k) : Math.max(0, d && d.stock[o.good] || 0), q = Math.min(o.qty, has);
+    o.qty = q; if (o.total > q) o.total = q; left.set(k, has - q);
+  }
+  state.transports = state.transports.filter(o => !P.has(o.good) || o.qty > 1e-6);
 }
 function spoilEnd() {
   const snap = {};

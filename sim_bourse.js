@@ -381,6 +381,13 @@ function bourseHoldCompute() {
   }
   bourseHold = m;
 }
+// Ce qui se gâte se vend deux semaines d'avance : un contrat échu laissait trois semaines sans vente, donc sans production, et les pêcheurs partaient ailleurs. Il est reconduit
+// d'un mois au même prix, cinq fois au plus, tant que le prix couvre le coût du vendeur et que l'acheteur en veut encore (24 décembre 2026)
+function perishRenew(c, fs, fb) {
+  if (!GOODS[c.good].perishable || (c.renewed || 0) >= PERISH_SALE.renews || c.siteFrom <= 0 || !entOf(fs) || entOf(fs).closed) return false;
+  if (!demandSpecs(fb).some(s => s.g === c.good) || c.unitPrice < askBounds(fs, c.good).floor * 0.98 || c.unitPrice > bidBound(fb, c.good) * 1.02) return false;
+  c.renewed = (c.renewed || 0) + 1; c.endDay = state.day + 30; return true;
+}
 function bourseWeek() {
   specCache = null;
   siteOwnSync();
@@ -393,6 +400,7 @@ function bourseWeek() {
   for (const B of allBourses()) for (const c of [...B.contracts]) {
     const fs = siteById(c.siteFrom), fb = siteById(c.siteTo);
     if (c.status === 'failed') closeContract(B, c, 'failed');
+    else if (state.day >= c.endDay && fs && fb && !fs.ruin && !fb.ruin && perishRenew(c, fs, fb)) continue;
     else if (state.day >= c.endDay || !fs || !fb || fs.ruin || fb.ruin) closeContract(B, c, 'done');
   }
   // Annonces
@@ -585,7 +593,8 @@ function bourseShipSite(f) {
     // le contrat passe avant les envois ordinaires du même dépôt (vers les entrepôts des commerçants) : seuls les autres contrats sont déjà promis
     const avail = f.res ? Math.max(0, Math.min((state.reserve.goods[g] || {}).qty || 0, freeSpace(ds) / GOODS[g].tons)) : f.snd ? Math.max(0, Math.min(state.snd.stock[g] || 0, sndOwnAt(ds, g))) : f.house ? Math.max(0, Math.min(f.paid[g] || 0, (ds.stock[g] || 0) - promisedFrom(ds, g))) : Math.max(0, Math.min(O[g] || 0, (ds.stock[g] || 0) - sumQty(state.transports, o => o.contract && o.from === ds.id && o.good === g) - held));
     const q = lotDown(g, Math.min(want, cap, avail)); // le vendeur expédie des lots entiers ; la fraction reste chez lui
-    if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) {
+    if (GOODS[g].perishable && (c.late || 0) + 1 >= BOURSE.lifeWeeks && q >= cap * 0.1 && q < want * 0.5 && q < cap * 0.5) { c.flowMonthly = q * WEEKS_PER_MONTH; c.late = 0; c.status = 'valid'; } // il livre, mais trop peu : le contrat est ramené à ce qu'il sort vraiment, au lieu de tomber (24 décembre 2026 : une pêcherie à moitié pourvue perdait son acheteur, donc ses pêcheurs)
+    else if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) {
       c.late = (c.late || 0) + 1; c.status = c.late >= BOURSE.lifeWeeks ? 'failed' : c.late >= BOURSE.lateWeeks ? 'late' : 'valid';
       if (c.late === BOURSE.lifeWeeks && f.firm) brokenDeal(ent, entOf(fb), g, (Math.min(want, cap) - q) * c.unitPrice * BOURSE.lifeWeeks); // l'acheteur peut porter plainte (sim_groupes.js)
       // Rien à charger : le vendeur paie à l'acheteur 2 % de la valeur en retard par semaine, au-delà d'une semaine (12 décembre 2026)

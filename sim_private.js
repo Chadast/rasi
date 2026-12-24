@@ -772,14 +772,17 @@ function ateliersInit() {
   flow('goldIn', total); extIn('investment', total); // l'argent des fondateurs entre dans le pays
   addLog(`Trois Ateliers et Chantiers s'installent au port, chacun avec ${fmt(ATELIERS.capital)} venus de l'étranger : ${state.ateliers.map(a => `${a.name} (${a.origin})`).join(', ')}.`);
 }
-const atelierCapQ = a => (a.level + (a.sites || []).reduce((t, s) => t + s.level, 0)) * ATELIERS.levelQ * a.productivity; // semaines de Q par semaine, tous ses Ateliers
+const hallQOf = a => a.local ? ATELIERS.local.levelQ : ATELIERS.levelQ, hallNOf = a => a.local ? ATELIERS.local.levelN : ATELIERS.levelN, levelsOf = a => a.local ? ATELIERS.local.maxLevel : ATELIERS.maxLevel;
+const atelierCapQ = a => (a.level + (a.sites || []).reduce((t, s) => t + s.level, 0)) * hallQOf(a) * a.productivity; // semaines de Q par semaine, tous ses Ateliers
 // Un chaland se construit sur une cale au bord du fleuve : seul un conglomérat qui y a un Atelier peut répondre
 const atelierRiver = a => { const d = depotById(a.depotId); return (d && (d.riverPort || cellAt(d.x, d.y).terrain === 'river')) || (a.sites || []).some(s => s.river); };
 // Les limites d'un Atelier (13 décembre 2026, validées par l'auteur) : deux commandes en cours par hall ; une commande n'occupe jamais plus d'un hall ;
 // une pièce de plus de 1,5 t demande un hall de niveau 3 au moins (sa grue et sa fonderie de pièces)
 const atelierHalls = a => a.level + (a.sites || []).reduce((t, s) => t + s.level, 0);
 const atelierBigHall = a => Math.max(a.level, ...(a.sites || []).map(s => s.level)) >= 3;
-const canMake = (a, k) => (k !== 'barge' || atelierRiver(a)) && !(prodDef(k) && prodDef(k).piece > 1.5 && !prodDef(k).bySea && !atelierBigHall(a)); // un bateau se construit sur la plage, pas dans un hall
+// Un atelier local fait d'abord le simple : charrues, outils de ferme, carrosses ; au troisième niveau, les treuils, les presses et les manèges
+const localMakes = (a, k) => k === 'carriage' || k.startsWith('m:') && (a.level >= ATELIERS.local.laterLevel ? ATELIERS.local.later : ATELIERS.local.first).includes((machineOf(k.slice(2)) || {}).cls);
+const canMake = (a, k) => (!a.local || localMakes(a, k)) && (k !== 'barge' || atelierRiver(a)) && !(prodDef(k) && prodDef(k).piece > 1.5 && !prodDef(k).bySea && !atelierBigHall(a)); // un bateau se construit sur la plage, pas dans un hall
 const prodLabel = (k, n) => k && k.startsWith('m:') ? `${fmtP(n)} × ${prodDef(k).name}` : `${fmtP(n)} ${prodDef(k).name}${n > 1 ? 's' : ''}`;
 // L'acheteur d'un Atelier à la bourse (13 décembre 2026, décision de l'auteur) : il achète lui-même ses matières ; en face, les producteurs du pays,
 // ou la Société de distribution, qui importe ce qui manque. Un « site » à numéro négatif à son dépôt ; ce qu'il a payé (ou reçu de ses usines) y attend
@@ -807,7 +810,7 @@ const atelierOvertime = a => a.profile === 'productivity' && atelierBacklogWeeks
 function atelierQuote(product, qty, wantWeeks = 8) {
   const able = ateliers().filter(a => canMake(a, product) && atelierBacklogWeeks(a) <= ATELIERS.maxBacklogWeeks);
   if (!able.length) return null;
-  const bids = able.map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + atelierMargin(a)), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + qty * prodDef(product).Q / Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity) + (a.slip || 0)) * 7 }));
+  const bids = able.map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + atelierMargin(a)), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + qty * prodDef(product).Q / (a.local ? atelierCapQ(a) : Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity)) + (a.slip || 0)) * 7 }));
   return bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price - y.price)[0] || bids.sort((x, y) => x.due - y.due)[0];
 }
 // Le devis de toutes les machines d'un chantier : le prix total et la dernière date de livraison (null si une machine ne trouve personne)
@@ -860,9 +863,12 @@ function placeOrder(client, product, qty, wantWeeks) {
   if (!able.length) return null;
   // La date promise (13 décembre 2026) : l'attente des matières, le carnet devant elle, le travail sur un seul hall, et le retard moyen de ses
   // dernières livraisons (a.slip, appris : un Atelier qui promet trop tôt allonge ses dates)
-  const bids = able.map(a => ({ a, price: qty * atelierUnitCost(a, product) * (1 + atelierMargin(a)), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + qty * prodDef(product).Q / Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity) + (a.slip || 0)) * 7 }));
-  const inTime = bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price - y.price);
+  // Un atelier local ne prend que ce qu'il peut finir en trois mois : le client lui confie une part, et le reste part à un autre la semaine suivante
+  const partOf = a => a.local ? clamp(Math.floor(ATELIERS.local.maxOrderWeeks * atelierCapQ(a) / Math.max(0.1, prodDef(product).Q)), 1, qty) : qty;
+  const bids = able.map(a => { const n = partOf(a); return { a, n, price: n * atelierUnitCost(a, product) * (1 + atelierMargin(a)), due: state.day + Math.ceil(atelierMatWait(a, product) + atelierBacklogWeeks(a) + n * prodDef(product).Q / (a.local ? atelierCapQ(a) : Math.min(atelierCapQ(a), ATELIERS.levelQ * a.productivity)) + (a.slip || 0)) * 7 }; });
+  const inTime = bids.filter(b => b.due <= state.day + wantWeeks * 7).sort((x, y) => x.price / x.n - y.price / y.n);
   const win = inTime[0] || bids.sort((x, y) => x.due - y.due)[0];
+  qty = win.n;
   const dep = win.price * ATELIERS.deposit[0];
   if (C && C.cash < dep) return null;
   clientPay(client, dep); win.a.cash += dep;
@@ -965,12 +971,12 @@ function ateliersWeek() {
       cash -= v * k;
       if (q * k > 1e-6) z.specs.push({ g, flowMonthly: q * k, T: q * k * (1 - 1 / WEEKS_PER_MONTH), kind: 'inputs' });
     }
-    atelierParkWeek(a, z, cash);
+    if (!a.local) atelierParkWeek(a, z, cash);
   }
   for (const a of ateliers()) {
     const ot = atelierOvertime(a);
     let budget = atelierCapQ(a) * (1 + ot), usedQ = 0, usedN = 0;
-    const hallQ = ATELIERS.levelQ * a.productivity * (1 + ot);
+    const hallQ = (a.local ? atelierCapQ(a) : ATELIERS.levelQ * a.productivity) * (1 + ot);
     for (const o of orderQueue(a).slice(0, 2 * atelierHalls(a))) {
       const P = prodDef(o.product); let orderQ = hallQ; // une commande n'occupe jamais plus d'un hall
       const z = atelierSite(a), hasA = g => Math.max(0, z.paid[g] || 0) + Math.max(0, z.out[g] || 0);
@@ -1002,9 +1008,11 @@ function ateliersWeek() {
     // Les ouvriers, de façon réaliste (12 décembre 2026, demande de l'auteur) : on n'embauche que pour les commandes ; puis chacun selon son profil.
     // Bahari ne garde que le travail fait. Irin garde ses Q formés (la moitié d'un hall), qu'il ne retrouverait pas. Visiwani garde tout le monde
     // en chômage partiel (payé à moitié) pendant 3 mois sans travail, puis ne garde que son noyau de Q ; il paie 10 % de plus.
-    const fullQ = a.level * ATELIERS.levelQ, fullN = a.level * ATELIERS.levelN, needQ = Math.ceil(usedQ / a.productivity), needN = Math.ceil(usedN / a.productivity);
+    const fullQ = a.level * hallQOf(a), fullN = a.level * hallNOf(a), needQ = Math.ceil(usedQ / a.productivity), needN = Math.ceil(usedN / a.productivity);
     a.idleWeeks = usedQ > 1e-9 ? 0 : (a.idleWeeks || 0) + 1;
-    if (a.profile === 'margin' || a.cash - btpHeld(a) < 0) { a.keptQ = needQ; a.keptN = needN; }
+    if (usedQ > 1e-9) a.workWeeks = (a.workWeeks || 0) + 1;
+    if (a.local) { a.keptQ = Math.max(needQ, 1); a.keptN = needN; } // le patron est à l'établi ; les autres viennent avec le travail
+    else if (a.profile === 'margin' || a.cash - btpHeld(a) < 0) { a.keptQ = needQ; a.keptN = needN; }
     else if (a.profile === 'productivity') { a.keptQ = Math.min(fullQ, Math.max(needQ, Math.min(a.keptQ || 0, Math.ceil(fullQ / 2)), ATELIERS.coreQ)); a.keptN = needN; }
     else if (a.idleWeeks > ATELIERS.shortTimeWeeks || a.cash < 0) { a.keptQ = Math.max(needQ, ATELIERS.coreQ); a.keptN = needN; }
     else { a.keptQ = Math.min(fullQ, Math.max(a.keptQ || 0, needQ)); a.keptN = Math.min(fullN, Math.max(a.keptN || 0, needN)); }
@@ -1025,18 +1033,71 @@ function ateliersWeek() {
       // Ses salaires fixes : la part des salaires du mois payée au-delà du travail fait entre dans ses prix (moyenne glissante ; un mois sans travail ne la change pas)
       if (a.ovWork > 1e-6) { const r = clamp(a.ovPaid / a.ovWork - 1, 0, 3); a.overhead = a.overhead == null ? r : 0.5 * a.overhead + 0.5 * r; }
       a.ovPaid = 0; a.ovWork = 0;
-      atelierDirection(a, wages);
+      a.workLast = a.workWeeks || 0; a.workWeeks = 0;
+      if (a.local) { if (!localMonth(a, wages)) continue; } else atelierDirection(a, wages);
       // Capacité : l'Atelier bâtit son hall comme tout le monde : un chantier à sa charge (matériaux à la bourse, ouvriers du corps)
-      if (!a.building && atelierBacklogWeeks(a) > (ATELIERS.growWeeks[a.profile] ?? ATELIERS.backlogWeeksToGrow) && a.level < ATELIERS.maxLevel && a.cash - btpHeld(a) > ATELIERS.levelCost + wages * WEEKS_PER_MONTH * 3) {
-        const d = depotById(a.depotId) || portDepot();
-        const p = newProjectRecord({ type: 'atelierLevel', name: `${a.name} : hall ${a.level + 1}`, ministry: 'industry', x: d.x, y: d.y, materials: { ...ATELIERS.build.materials }, labor: JSON.parse(JSON.stringify(ATELIERS.build.labor)) });
+      if (!a.building && atelierBacklogWeeks(a) > (ATELIERS.growWeeks[a.profile] ?? ATELIERS.backlogWeeksToGrow) && a.level < levelsOf(a) && (!a.local || (a.slip || 0) <= ATELIERS.local.slip) && a.cash - btpHeld(a) > (a.local ? ATELIERS.local.levelCost : ATELIERS.levelCost) + wages * WEEKS_PER_MONTH * 3) {
+        const d = depotById(a.depotId) || portDepot(), size = a.local ? ATELIERS.local.build : 1, BM = Object.fromEntries(Object.entries(ATELIERS.build.materials).map(([g, q]) => [g, q * size])), BL = Object.fromEntries(Object.entries(ATELIERS.build.labor).map(([q, l]) => [q, { monthMen: l.monthMen * size, max: Math.max(1, Math.ceil(l.max * size)) }]));
+        const p = newProjectRecord({ type: 'atelierLevel', name: a.local ? `${a.name} s’agrandit` : `${a.name} : hall ${a.level + 1}`, ministry: 'industry', x: d.x, y: d.y, materials: BM, labor: BL });
         p.private = true; p.firmId = a.firmId;
         state.projects.push(p);
         const err = launchProject(p);
-        if (err) state.projects = state.projects.filter(x => x !== p); else { a.building = p.id; addLog(`${a.name} lance le chantier d'un hall de plus : son carnet dépasse trois mois.`); }
+        if (err) state.projects = state.projects.filter(x => x !== p); else { a.building = p.id; addLog(a.local ? `${a.name} s’agrandit : il livre à l’heure et son carnet est plein.` : `${a.name} lance le chantier d'un hall de plus : son carnet dépasse trois mois.`); }
       }
     }
   }
+  { const mi = Math.floor(state.day / 30.44); if (state.atelierMonth !== mi) { state.atelierMonth = mi; localBirthMonth(); } }
+}
+// ---------- Les ateliers locaux (validés par l'auteur, 24 décembre 2026) ----------
+// Quand les carnets dépassent trois mois, trois mois de suite, et que les Ateliers travaillent vraiment (pas une panne de matières), un de leurs ouvriers qualifiés part à son compte.
+// Son argent : 30 % de l'épargne de sa famille, le reste avancé par un patron du pays, sinon par l'Épargne populaire. Il s'installe près de ses clients
+const localAteliers = () => ateliers().filter(a => a.local);
+function localBirthMonth() {
+  const K = ATELIERS.local, A = ateliers(); if (!A.length || !state.patrons) return;
+  const back = A.reduce((t, a) => t + atelierBacklogWeeks(a) * atelierCapQ(a), 0) / Math.max(1e-9, A.reduce((t, a) => t + atelierCapQ(a), 0)), busy = A.some(a => (a.workLast || 0) >= 2);
+  state.atelierTight = back > K.tightWeeks && busy ? (state.atelierTight || 0) + 1 : 0;
+  if (state.atelierTight < K.tightMonths || localAteliers().length >= 1 + Math.floor(totalPopulation() / K.perPop)) return;
+  const simple = state.orders.filter(o => o.status === 'open' && o.product.startsWith('m:') && K.first.includes((machineOf(o.product.slice(2)) || {}).cls)); if (!simple.length) return; // il lui faut du travail qu'il sait faire
+  const parent = A.filter(a => !a.local).sort((a, b) => atelierBacklogWeeks(b) - atelierBacklogWeeks(a))[0], need = K.capital * (1 - K.own), rich = patrons().filter(p => !p.atelier && !p.country && !p.admin && p.purse >= need * 2).sort((a, b) => b.purse - a.purse)[0];
+  if (!parent || !rich && poolFree() < need) return;
+  const own = savingsOut(K.capital * K.own); if (own < K.capital * K.own * 0.5) { if (own > 0) savingsIn(own); return; }
+  if (rich) rich.purse -= need; else state.debt.reserve -= need;
+  // Près de ses clients : l'entrepôt le plus proche des chantiers qui attendent ces machines
+  const C = simple.map(o => orderProject(o.client)).filter(Boolean), far = d => C.reduce((t, p) => t + Math.hypot(p.x - d.x, p.y - d.y), 0), all = state.depots.filter(d => d.warehouse && !d.demolished), taken = new Set(localAteliers().map(a => districtOf(cellOf(depotById(a.depotId) || portDepot())))), other = all.filter(d => !taken.has(districtOf(cellOf(d)))), W = other.length ? other : all; // un par district, tant qu'il en reste
+  const d = W.sort((a, b) => far(a) - far(b))[0] || portDepot(), num = state.atelierN = (state.atelierN || 0) + 1, id = 'loc' + num, L = makeLeader(false); L.age = Math.min(L.age, 45);
+  const p = newPatron({ L, atelier: id, amb: 'bat', style: 'seul', from: `ouvrier de ${parent.name}` }), last = L.name.split(' ').slice(1).join(' ') || L.name;
+  state.ateliers.push({ id, local: true, name: `Atelier ${last}${A.some(a => a.name === `Atelier ${last}`) ? ' ' + num : ''}`, origin: 'Rasi', from: parent.name, profile: 'local', margin: K.margin, wage: 1, productivity: K.productivity, siteId: -71000000 - num,
+    firmId: state.nextId++, week: emptyAccounts(), unsold: {}, mat: {}, sites: [], plants: [], stall: {}, stallMonths: {}, costMonths: {}, consMonth: {}, lostLoc: {}, born: state.day, monthIdx: Math.floor(state.day / 30.44), cash: own + need, capital: own, loan: need, loan0: need, lender: rich ? 'p:' + rich.id : 'ep', level: 1, depotId: d.id, staffQ: 1, staffN: 0, keptQ: 1, keptN: 0, idleWeeks: 0, months: [], cum: { sales: 0, wages: 0, inputs: 0, penalties: 0 } });
+  parent.keptQ = Math.max(0, (parent.keptQ || 0) - 1); state.atelierTight = 0; const a = state.ateliers[state.ateliers.length - 1]; a.boss = p.id; a.whole = true;
+  addLog(`${L.name}, ouvrier qualifié de ${parent.name}, part à son compte en ${cellName(d)} : ${a.name} fera des charrues, des outils de ferme et des carrosses. ${rich ? `${rich.L.name} lui avance` : 'L’Épargne populaire lui prête'} ${fmt(need)}.`);
+  pushEvent('atelier:' + id, 1, `${a.name} ouvre en ${cellName(d)} : un ouvrier de ${parent.name} part à son compte.`, goTo('industry', 'Ateliers et Chantiers', 'Fondateurs'));
+}
+// Le mois d'un atelier local : intérêts, remboursement, ce que le patron se verse ; rend false s'il a fermé
+function localMonth(a, wages) {
+  const K = ATELIERS.local, rate = privateRate(), reserve = wages * WEEKS_PER_MONTH * 2 + 800, give = v => { a.cash -= v; payHolder(a.lender, v, false); };
+  if (a.loan > 0) {
+    const i = Math.min(a.loan * rate / 12, Math.max(0, a.cash)); if (i > 0) { a.cash -= i; payHolder(a.lender, i, a.lender !== 'ep'); if (a.lender === 'ep') poolEarn('firms', i); }
+    const back = Math.min(a.loan, a.loan0 / K.loanMonths, Math.max(0, a.cash - reserve)); if (back > 0) { give(back); a.loan -= back; } if (a.loan < 1) { a.loan = 0; addLog(`${a.name} a remboursé son prêt.`); }
+  }
+  else if (a.cash > reserve * 3 + K.levelCost) { const v = (a.cash - reserve * 3 - K.levelCost) * 0.25, p = patronById(a.boss); a.cash -= v; if (p) { p.purse += v; p.got = (p.got || 0) + v; } }
+  { const p = patronById(a.boss); if (p) patronLiving(p); }
+  const open = state.orders.some(o => o.atelier === a.id && o.status === 'open'); a.badMonths = a.cash < 0 || !open && a.idleWeeks > 8 ? (a.badMonths || 0) + 1 : 0;
+  if (a.badMonths < K.closeMonths || a.building) return true;
+  localClose(a); return false;
+}
+// Il ferme : ses matières sont rachetées par la Société, ses commandes retournent aux clients, ce qui reste rembourse son prêt
+function localClose(a) {
+  const z = atelierSite(a), d = depotById(z.depotId);
+  for (const g in z.paid) { const q = Math.min(Math.max(0, z.paid[g] || 0), d ? Math.max(0, d.stock[g] || 0) : 0); if (!(q > 1e-6)) continue; const u = marketPrice(g) * 0.7; state.snd.cash -= q * u; sndReceive(g, q, u); txn(state.snd, 'buy', -q * u, g, q, a.name); a.cash += q * u; }
+  z.paid = {}; z.paidCost = {}; z.specs = [];
+  const O = state.orders.filter(o => o.atelier === a.id && o.status === 'open');
+  for (const o of O) { const left = Math.min(Math.max(0, a.cash), Math.max(0, o.paid - o.price * o.done / o.qty)); if (left > 0) { a.cash -= left; clientReceive(o.client, left); } o.status = 'cancelled'; o.doneDay = state.day; }
+  const back = Math.min(Math.max(0, a.cash), a.loan || 0); if (back > 0) { a.cash -= back; payHolder(a.lender, back, false); a.loan -= back; }
+  if (a.loan > 0 && a.lender === 'ep') poolEarn('lost', a.loan);
+  const p = patronById(a.boss); if (a.cash > 0) { savingsIn(a.cash); a.cash = 0; } else if (a.cash < 0) { state.debt.reserve += a.cash; poolEarn('lost', -a.cash); a.cash = 0; } // ce qu'il devait encore, l'Épargne populaire l'a perdu
+  if (p) { delete p.atelier; retire(p); }
+  state.ateliers = state.ateliers.filter(x => x !== a); centralState().sites = centralState().sites.filter(s => s !== z);
+  addLog(`${a.name} ferme${O.length ? ` : ses ${fmt(O.length)} commandes retournent aux clients` : ', faute de commandes'}.${a.loan > 1 ? ` ${fmt(a.loan)} de son prêt sont perdus.` : ''}`);
 }
 // La direction d'un conglomérat, chaque mois (12 décembre 2026) : un nouvel Atelier (capacité au-delà du niveau 5, ou livrabilité : un marché
 // perdu faute d'être au bord du fleuve) ; une usine d'intrants intégrée à sa source (assurer ses flux, baisser son coût de revient), si sa

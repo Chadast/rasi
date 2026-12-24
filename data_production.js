@@ -102,7 +102,7 @@ const SITE_CATEGORIES = {
   weeks: 13,
 };
 // Les périssables (13 décembre 2026, règle de l'auteur) : le contrat se vend deux semaines à l'avance (S-2) ; le producteur règle sa production sur ce qu'il a vendu
-const PERISH_SALE = { leadDays: 14, margin: 1.05 };
+const PERISH_SALE = { leadDays: 14, margin: 1.05, renews: 5 };
 // Les prix intérieurs (économie unitaire, validée le 13 décembre 2026) : un bien produit dans le pays ouvre à son coût complet + 20 % ; certains
 // suivent une règle, à la tonne : le fer vaut 10 fois le charbon de bois, l'huile 1,8 fois les vivres, le savon 0,9 fois l'huile. Le prix
 // d'un vendeur n'est plus plafonné à la parité d'import : c'est la concurrence des importations qui le borne (l'acheteur prend le moins cher).
@@ -355,6 +355,10 @@ const ATELIERS = {
   autoMaxWeeks: 26,
   // L'ordre public de priorité des commandes (ministère de l'Industrie) : la classe choisie passe avant les autres, puis la date promise
   priorities: ['Aucune', 'Chantiers de l’État', 'Bâtiments alimentaires', 'Transports'], orderDays: 183, // un ordre du Gouverneur, pour six mois
+  // Les ateliers locaux (validés par l'auteur, 24 décembre 2026) : un ouvrier qualifié d'un Atelier part à son compte quand les carnets débordent pour de bon. Il commence avec
+  // deux qualifiés et deux manœuvres, par le simple, et grandit s'il livre à l'heure (atelierLocal…, sim_private.js)
+  local: { levelQ: 2, levelN: 2, maxLevel: 5, capital: 6000, own: 0.3, levelCost: 3000, build: 0.2, margin: 0.12, productivity: 0.9, tightWeeks: 13, tightMonths: 3, perPop: 6000, maxOrderWeeks: 13, slip: 2,
+    first: ['light'], later: ['light', 'lift', 'press', 'manege'], laterLevel: 3, loanMonths: 48, closeMonths: 6 },
   founders: [
     // 13 décembre 2026 : chacun porte le mot « atelier » dans la langue de son fondateur : swahili (Visiwani), wolof (Bahari), yoruba (Irin, « fer » en yoruba)
     { id: 'visiwani', name: 'Karakana Mwinyi', origin: 'Visiwani', profile: 'workers', margin: 0.05, wage: 1.1, productivity: 1 },

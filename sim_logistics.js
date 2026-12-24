@@ -1388,7 +1388,8 @@ const tonsOf = o => o.tonsEach || GOODS[o.good].tons;
 // Marché du transport (12 décembre 2026) : la classe de priorité d'un ordre (1 à 7, TRANSPORT_CLASSES) ; 0 s'il relève de l'ordre public de priorité
 function transportClass(o) {
   const dest = o.siteTo ? siteById(o.siteTo) : o.facility ? facilityById(o.facility) : null;
-  const k = o.good === 'food' ? 1 : (o.project || (dest && dest.kind === 'build')) ? 2 : dest && FOOD_SITES.includes(dest.type) ? 3
+  const k = o.good === 'food' || o.good === 'meat' || GOODS[o.good].perishable ? 1 : // vivres : le poisson, le lait, la viande et les noix de palme en sont aussi (24 décembre 2026 ; ils passaient après les chantiers et se gâtaient à quai)
+    (o.project || (dest && dest.kind === 'build')) ? 2 : dest && FOOD_SITES.includes(dest.type) ? 3
     : dest && BUILD_SITES.includes(dest.type) ? 4 : o.good === 'tools' ? 5
     : (!o.contract && !o.project && !o.facility && !o.siteTo && !o.payer) ? 7 : 6;
   return state.transportDecree && k === state.transportDecree ? 0 : k;
@@ -1426,6 +1427,7 @@ function transportGoods() {
   if (state.stf) { state.stf.free = state.stf.barges; state.stf.cur.cap += state.stf.barges * RIVER.bargeT * 7 / 6; }
   const cls = new Map(state.transports.map(o => [o, transportClass(o)]));
   const byTons = [...state.transports].sort((a, b) => cls.get(a) - cls.get(b)
+    || !!GOODS[b.good].perishable - !!GOODS[a.good].perishable // ce qui se gâte part d'abord
     || (cls.get(a) === 6 ? orderValuePerT(b) - orderValuePerT(a) : a.qty * GOODS[a.good].tons - b.qty * GOODS[b.good].tons));
   for (const o of byTons) {
     o.cls = cls.get(o);

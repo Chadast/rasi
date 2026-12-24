@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 24/12/2026 · Des ateliers locaux ouvrent quand les Ateliers étrangers sont débordés ; le lait et le poisson partent avant de se gâter ; et le menu des constructions sépare les services de proximité, les grands centres de services et l’administration publique.
 - 24/12/2026 · Le 1er septembre, les quatre groupes remettent leur bilan : une lettre qui raconte l’année, les chiffres comparés, ce que les programmes ont donné, et chaque ministère jugé en une phrase ; les anciens bilans se relisent au Cabinet.
 - 24/12/2026 · Une exclusivité signée avec un pays dont la route est fermée ne bloque plus les autres fournisseurs (les outils, donc les machines, reviennent), et un contrat d’export en retard à cause d’un quai trop petit le dit.
 - 24/12/2026 · La santé part des malades : le paludisme monte avec les pluies, tue les petits enfants et coûte des journées de travail ; les dispensaires donnent de la quinine importée, un hôpital ouvre ses services un par un, et une loi dit qui paie les soins.

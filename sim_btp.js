@@ -71,7 +71,7 @@ function btpWeek() {
   aidWeek();
   if (worksOpen() && founded('works')) {
     if (!state.ateliers) ateliersInit();
-    for (const a of ateliers()) if (!a.btp) btpOpen(a);
+    for (const a of ateliers()) if (!a.btp && !a.local) btpOpen(a);
     const Q = worksOrder().filter(p => p.status === 'queued'); state.worksCells = state.worksCells || {};
     if (!state.worksCellsSet) for (const p of Q) { const R = projectRegion(p); if (!worksCells(R)) setCells(R, 1); }
     tendersWeek(Q);
