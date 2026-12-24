@@ -107,6 +107,7 @@ function onAction(btn, ev) {
     case 'order-add': return startPick({ kind: 'site', projectId: id, line: 'new' }); // une case de plus au bon de commande
     case 'order-remove': { const p = projectById(id), L = orderLines(p); if (L.length > 1) L.splice(Number(btn.dataset.line), 1); orderSync(p); placeStone(p); break; }
     case 'catalog-pick': ui.cardOpen = null; return startPick({ kind: 'catalog' });
+    case 'road-first': { const p = projectById(id), R = roadAdvice(p.materials, cellAt(p.x, p.y)); if (!R) { toast('Une piste mène déjà ici.'); break; } const r = createProject('road'); r.from = R.from; r.dest = { x: p.x, y: p.y }; planRoad(r); ui.project = r.id; toast('Le bon de commande du chantier reste aux Chantiers, en préparation'); break; }
     case 'pick-road-end': return startPick({ kind: 'roadEnd', projectId: id });
     case 'pick-road-via': return startPick({ kind: 'roadVia', projectId: id, line: btn.dataset.line });
     case 'road-via-remove': { const p = projectById(id); if (p && p.via) { p.via.splice(Number(btn.dataset.line), 1); planRoad(p); } break; }

@@ -137,6 +137,10 @@ const PRIVATE = {
   maxReleaseWaits: 13,       // un dossier reporté faute de place sous les plafonds attend au plus 13 fois 28 jours (un an), puis il est refusé
   lookAheadMonths: 24,       // horizon des pics d'exportation (signal)
   stockHorizonMonths: 3,     // le stock commercial couvre 3 mois de demande (signal des vivres)
+  openFull: 0.75,            // un site neuf (ou une friche reprise) seulement si chaque site du métier, dans le district, a au moins 75 % de ses ouvriers (24 décembre 2026)
+  fillWeeks: 13,             // … mesurés en moyenne sur trois mois : un site dont les contrats vont et viennent paraît plein une semaine et vide la suivante
+  laborFull: 0.90,           // tous métiers confondus : plus de site neuf quand les emplois du district (le nouveau compris) dépassent 90 % de ses actifs
+  growFull: 0.80,            // … et un site s'agrandit dès 80 % de ses ouvriers, avant d'être plein
   minSignal: 300,            // valeur mensuelle de la demande non servie qui décide un investisseur
   types: 'all',              // tous les sites de FACILITIES sont ouverts au privé (PRIVATE_TYPE_LIST), sous réserve du sous-sol et de la doctrine
   bankruptMonths: 6,         // (ancienne règle, plus utilisée : la faillite vient de la cessation de paiements, defaultMonths)

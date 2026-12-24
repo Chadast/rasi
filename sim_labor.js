@@ -141,6 +141,96 @@ function personalities() {
   return list;
 }
 
+// ================= Le marché du travail : le salaire de chaque entreprise (24 décembre 2026) =================
+// Chaque entreprise a, par qualification, ce qu'elle paie (w, la moyenne de ses salariés) et ce qu'elle propose à un nouveau (o). WAGES est le barème de l'État.
+// Celui qui est en poste ne baisse jamais ; une nouvelle embauche peut se faire moins cher quand il y a des chômeurs. Aucun lien avec l'indice des prix.
+const payOf = (e, q) => { const p = e && e.pay && e.pay[q]; return p ? p.w : WAGES[q]; };
+const offerOf = (e, q) => { const p = e && e.pay && e.pay[q]; return p ? p.o : WAGES[q]; };
+const payrollMonth = (e, staff) => Object.entries(staff || {}).reduce((t, [q, n]) => t + n * payOf(e, q), 0);
+// Le prix moyen des douze derniers mois : une pénurie de deux mois ne fait pas bouger les salaires
+const yearPrice = g => { const H = (state.priceHist || []).slice(-LABOR_MARKET.priceMonths).map(r => r.p && r.p[g]).filter(v => v > 0); return H.length ? H.reduce((t, v) => t + v, 0) / H.length : marketPrice(g); };
+// Ce que gagne un indépendant sur sa terre, récolte mangée comprise, en moyenne sur l'année
+const landNow = () => { const h = state.hh, n = h && h.groups ? Object.values(h.groups).reduce((t, x) => t + (x.indep || 0), 0) : 0; return n >= 1 ? ((h.independent || 0) + (h.kindValue || 0)) * WEEKS_PER_MONTH / n : null; };
+const landIncome = () => state.landPay ?? landNow() ?? 0;
+function landIncomeWeek() {
+  const v = landNow();
+  if (v !== null) { state.landPay = state.landPay === undefined ? v : state.landPay + (v - state.landPay) / WEEKS_PER_YEAR; }
+}
+// Le salaire moyen que paient les entreprises (le barème de l'État si elles n'emploient personne)
+function marketWage(q) {
+  let n = 0, v = 0;
+  for (const f of state.facilities) { const k = f.ruin ? 0 : f.workers[q] || 0; if (k > 0) { n += k; v += k * payOf(entOf(f), q); } }
+  return n >= 1 ? v / n : WAGES[q];
+}
+const familyFood = () => { const F = LABOR_MARKET.family, H = HOUSEHOLDS; return qOf('food', H.foodNeedTPerUCMonth * (F.active * H.ucActive + F.dependents * H.ucDependent)) * yearPrice('food'); };
+const wageFloor = q => q === 'N' ? Math.max(landIncome(), familyFood(), minWageRise() > 0 ? WAGES_BASE.N * (1 + minWageRise()) : 0) : LABOR_MARKET.above * marketWage(QS[QS.indexOf(q) - 1]);
+// Ce qu'un ouvrier rapporte à l'entreprise par mois, au prix de l'année : sa production moins intrants, transport et usure ; une équipe se partage au prorata des salaires
+function wageCap(sites, q) {
+  let best = 0;
+  for (const f of sites) {
+    const def = FACILITIES[f.type], U = staffUnit(f), s = siteCostSummary(f), g = def.output;
+    const other = s && s.out > 1e-6 ? (s.cost.inputs + s.cost.transport + s.cost.wear) / s.out : Object.entries(inputsOf(def, f)).reduce((t, [i, per]) => t + per * marketPrice(i), 0);
+    const per = siteOutputMonth(def, U) * (yearPrice(g) - other) * (techEffects(f).output || 1) / Object.entries(U).reduce((t, [k, n]) => t + n * WAGES_BASE[k], 0);
+    best = Math.max(best, per * WAGES_BASE[q]);
+  }
+  return best * LABOR_MARKET.keepShare;
+}
+const sitesByEnt = () => { const M = new Map(); for (const f of state.facilities) if (!f.ruin) { const e = entOf(f); if (e && !e.closed) { if (!M.has(e)) M.set(e, []); M.get(e).push(f); } } return M; };
+// Chaque mois, chaque entreprise revoit ses salaires
+function wagesMonth() {
+  const L = LABOR_MARKET, U = Object.fromEntries(QS.map(q => [q, unemploymentOf(q)])), floor = Object.fromEntries(QS.map(q => [q, wageFloor(q)]));
+  for (const [e, sites] of sitesByEnt()) for (const q of new Set(sites.flatMap(f => staffKeys(FACILITIES[f.type])))) {
+    const heads = sites.reduce((t, f) => t + (f.wanted[q] || 0), 0), pay = e.pay = e.pay || {}, p = pay[q] = pay[q] || { w: WAGES[q], o: WAGES[q], n: heads };
+    const open = sites.reduce((t, f) => t + ((f.vac || {})[q] || 0), 0), asked = sites.reduce((t, f) => t + ((f.ask4 || {})[q] || 0), 0), vac = asked > 0 ? open / asked : 0;
+    if (heads > p.n) p.w = (p.n * p.w + (heads - p.n) * p.o) / heads; // les nouveaux entrent au salaire proposé
+    p.n = heads; p.why = '';
+    if (!heads && !asked) { p.o = Math.max(floor[q], Math.min(p.o, marketWage(q))); p.w = p.o; continue; } // plus personne : elle repartira du marché
+    const cap = wageCap(sites, q);
+    if (vac > L.vacant) { if (cap > p.o * (1 + 1e-6)) { p.o = Math.min(cap, p.o * (1 + L.step)); p.why = 'postes vides'; } else p.why = 'plafond'; } // un ouvrier de plus coûterait plus qu'il ne rapporte
+    else if (vac < 0.01 && U[q] > L.idle) { p.o *= 1 - L.step; p.why = 'chômage'; }
+    if (p.o > cap && p.o > floor[q]) p.o = Math.max(floor[q], p.o * (1 - L.step));
+    p.o = Math.max(p.o, floor[q]); p.w = Math.max(p.w, p.o); // celui qui est en poste suit la hausse, jamais la baisse
+  }
+  for (const f of state.facilities) { delete f.vac; delete f.ask4; }
+  state.wageIndex = marketWage('N') / WAGES_BASE.N;
+}
+// Une fois par an, en janvier : le barème de l'État rejoint ce que paient les entreprises
+function stateWagesYear() {
+  const L = LABOR_MARKET, was = { ...WAGES }, idx = state.wageIdx = state.wageIdx || {};
+  for (const q of QS) {
+    const n = state.facilities.reduce((t, f) => t + (f.ruin ? 0 : f.workers[q] || 0), 0), rise = clamp(marketWage(q) / WAGES[q] - 1, 0, L.stateMax);
+    if (n >= L.stateHeads && rise > 0.0005) idx[q] = (idx[q] || 1) * (1 + rise);
+  }
+  applyWages();
+  const up = QS.filter(q => WAGES[q] > was[q] + 0.01);
+  state.lastWages = { day: state.day, up: up.map(q => [q, was[q], WAGES[q]]) };
+  addLog(up.length ? `Barème de l’État : il rejoint ce que paient les entreprises (${up.map(q => `${q} ${fmtP(was[q])} → ${fmtP(WAGES[q])}`).join(', ')} par mois).` : `Barème de l’État inchangé : les entreprises ne paient pas mieux (N ${fmtP(WAGES.N)} par mois).`);
+}
+// Partie antérieure (une seule fois, SAVE_VERSION 97) : chaque entreprise part de ce qu'elle payait ; rien ne change le premier jour
+function migrateLaborMarket() {
+  delete state.cpiAtIndex; delete state.lastIndexation;
+  addLog(`Marché du travail : les salaires ne suivent plus l’indice des prix. Chaque entreprise fixe les siens ; elles partent toutes de ${fmtP(WAGES.N)} par mois pour un N.`);
+}
+// Qui travaille où, chaque semaine : chacun garde son poste ; ceux qui cherchent vont au mieux payé, distance comptée ; quelques-uns quittent le moins bien payé
+// pour un poste vide mieux payé. Quand les bras manquent, le moins bien payé perd les siens. Rend ce que chaque site garde pour la semaine (f.hold).
+function allotWorkers(free) {
+  const L = LABOR_MARKET, near = c => { let n = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = cellAt(c.x + x, c.y + y); n += k ? k.unemployed || 0 : 0; } return n; };
+  const sites = state.facilities.filter(f => !f.ruin), kept = {};
+  for (const f of sites) f.hold = {};
+  for (const q of QS) {
+    const S = sites.filter(f => (f.wanted[q] || 0) > 0).map(f => { const want = Math.min(f.wanted[q], maxOf(f, q)), e = entOf(f), o = Math.max(offerOf(e, q), payOf(e, q)); return { f, want, n: Math.floor(Math.min(want, f.workers[q] || 0) + 1e-9), o: offerOf(e, q) * (near(f) > 0 ? 1 : 1 - L.far), w: o }; });
+    let pool = Math.floor((free[q] || 0) + 1e-9) - S.reduce((t, x) => t + x.n, 0);
+    const low = [...S].sort((a, b) => a.w - b.w), high = [...S].sort((a, b) => b.o - a.o);
+    for (const x of low) { if (pool >= 0) break; const k = Math.min(x.n, -pool); x.n -= k; pool += k; }
+    for (const x of high) { if (pool <= 0) break; const k = Math.min(pool, Math.max(0, Math.floor(x.want - x.n + 1e-9))); x.n += k; pool -= k; }
+    let moves = Math.ceil(S.reduce((t, x) => t + x.n, 0) * L.move);
+    for (const x of high) for (const y of low) { if (moves <= 0 || x.want - x.n < 1 || x.o < y.w * (1 + L.gap)) break; const k = Math.min(moves, Math.floor(x.want - x.n + 1e-9), y.n); if (y !== x && k > 0) { x.n += k; y.n -= k; moves -= k; } }
+    for (const x of S) x.f.hold[q] = x.n;
+    kept[q] = S.reduce((t, x) => t + x.n, 0);
+  }
+  return kept;
+}
+
 // ================= Ajustement des effectifs (patch 2, lot 6) =================
 // Ventes hebdomadaires moyennes d'un producteur (4 semaines), exportations comprises
 const avgWeeklySales = (e, g) => { const H = e.soldHist || []; return H.length ? H.reduce((t, h) => t + (h[g] || 0), 0) / H.length : 0; };
@@ -201,9 +291,10 @@ function staffTargetUnits(f, o, minU, maxU) {
 function workerPays(f, g) {
   const def = FACILITIES[f.type], U = staffUnit(f), s = siteCostSummary(f);
   const nonWage = s && s.out > 1e-6 ? (s.cost.inputs + s.cost.transport + s.cost.wear) / s.out : Object.entries(inputsOf(def, f)).reduce((t, [gi, per]) => t + per * marketPrice(gi), 0);
-  return siteOutputMonth(def, U) * (marketPrice(g) - nonWage) > Object.entries(U).reduce((t, [q, k]) => t + k * WAGES[q], 0);
+  return siteOutputMonth(def, U) * (marketPrice(g) - nonWage) > Object.entries(U).reduce((t, [q, k]) => t + k * offerOf(entOf(f), q), 0);
 }
 function staffAdjustMonth() {
+  wagesMonth(); // le salaire proposé d'abord : il décide si un ouvrier de plus rapporte
   const S = STAFFING, done = [];
   const free = Object.fromEntries(QS.map(q => [q, Math.floor(freeActives(q) + 1e-9)]));
   for (const f of state.facilities) {
@@ -231,6 +322,7 @@ function staffAdjustMonth() {
     const minU = Math.ceil(staffMin(f) / size - 1e-9);
     const maxU = Math.floor(Math.min(...Object.entries(U).map(([q, k]) => maxOf(f, q) / k)) + 1e-9);
     let target = staffTargetUnits(f, o, minU, maxU), why = '';
+    { const w = goalUnits(f, maxU); if (w > target) { target = w; f.goalPush = true; } else f.goalPush = false; } // la cible proposée par l'État (doctrine mixte)
     if (target > n) {
       if (f.fishCapped) continue; // pêcherie bridée par le quota ou le repos : le stock bas ne vient pas d'un manque de pêcheurs
       if (!famine && !workerPays(f, g)) { target = n; why = 'un ouvrier de plus ne rapporte pas son salaire'; }
@@ -277,11 +369,11 @@ function siteValueMonth(f) {
   return Math.max(0, base * marketPrice(def.output) - Object.entries(inputsOf(def, f)).reduce((t, [g, per]) => t + base * per * marketPrice(g), 0));
 }
 function foremenWanted(f) {
-  const n = f.wanted.N || 0;
-  if (n <= FOREMAN.free) return 0;
+  const n = f.wanted.N || 0, lead = f.lead && n > 0 ? 1 : 0; // un site ouvert équipé garde le qualifié qui conduit son équipement
+  if (n <= FOREMAN.free) return lead;
   const base = siteValueMonth(f);
-  let k = 0;
-  while (k < maxOf(f, 'Q') && base * (supervisionFactor(n, k + 1) - supervisionFactor(n, k)) > WAGES.Q) k++;
+  let k = lead;
+  while (k < maxOf(f, 'Q') && base * (supervisionFactor(n, k + 1) - supervisionFactor(n, k)) > offerOf(entOf(f), 'Q')) k++;
   return k;
 }
 function foremenMonth() {

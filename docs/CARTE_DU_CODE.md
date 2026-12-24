@@ -259,7 +259,7 @@ Déclarations : `officeReach`, `capacityFactor`, `capacityReach`, `officeWorks`,
 
 ### `sim_labor.js` (249 lignes)
 
-Sections : Budget de fonctionnement (OPEX) ; Marché du travail (jalon 8) ; Ajustement des effectifs (patch 2, lot 6).
+Sections : Budget de fonctionnement (OPEX) ; Marché du travail (jalon 8) ; Le marché du travail : le salaire de chaque entreprise ; Ajustement des effectifs (patch 2, lot 6).
 
 Déclarations : `budgetShare`, `funded`, `bureauName`, `theMinistry`, `QS`, `groupActives`, `groupPop`, `laborPool`, `immigrationOpen`, `adminPosts`, `adminVacant`, `availableLabor`, `corpsHired`, `corpsSize`, … (50 au total).
 

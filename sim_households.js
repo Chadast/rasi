@@ -406,4 +406,5 @@ function households() {
     supply: { indepT, farmT, fishT, meatT, oilT, milkEqT, milkL: F.got.milk || 0, dairyKg: F.got.dairy || 0, importT, regieT, palm, goodsGot },
     traderSales, traderMargin,
   };
+  landIncomeWeek();
 }

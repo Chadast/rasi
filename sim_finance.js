@@ -530,7 +530,7 @@ function budgetProjection(years = 5) {
   const T = { pop: growthOf(r => r.pop), gdp: growthOf(r => r.gdp), imports: growthOf(r => r.goldOut), exports: growthOf(r => r.goldIn) };
   const yearEnd = y => Math.round((Date.UTC(y + 1, 0, 1) - Date.UTC(START.year, 0, 1)) / 86400000);
   const base = { activity: (a.tax + a.corporateTax + a.dividends + a.stateSales + a.cartage) * Y, imports: (a.customs - a.guarantee + a.quay) * Y, exports: a.exportDuty * Y, opex: (a.opex + a.penalties) * Y };
-  const wage = clamp((inflationYear() || 0) * HOUSEHOLDS.wageIndexShare, 0, HOUSEHOLDS.wageIndexCap), H = state.history.slice(-Y).filter(r => r.capex !== undefined);
+  const wage = clamp(marketWage('N') / WAGES.N - 1, 0, LABOR_MARKET.stateMax), H = state.history.slice(-Y).filter(r => r.capex !== undefined);
   const capexShare = H.length && gdp0 > 0 ? clamp(H.reduce((t, r) => t + capexOf(r), 0) / H.length * Y / gdp0, 0, 0.6) : 0;
   // Les bureaux et les écoles en chantier : leur personnel s'ajoute à leur ouverture, au rythme de la file des Travaux publics
   const queue = worksOrder(), slots = Math.max(1, worksSlots().n);

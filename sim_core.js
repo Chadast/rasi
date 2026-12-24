@@ -124,7 +124,7 @@ function tick() {
   auditMark('between');  //    ce qui a bougé entre deux semaines (décisions du joueur)
   state.week += 1;     // 1. la date a avancé jour par jour : compter la semaine
   const year = gameDate().getUTCFullYear();
-  if (state.lastYear && year > state.lastYear) { yearlyChoiceReview(state.lastYear); indexWages(); }
+  if (state.lastYear && year > state.lastYear) { yearlyChoiceReview(state.lastYear); stateWagesYear(); }
   if (!state.cpiBase) state.cpiBase = basketCost();
   if (gameDate().getUTCDate() <= 7) state.cpiHist = [...(state.cpiHist || []), { day: state.day, v: priceIndex(), w: state.wageIndex || 1 }].slice(-120);
   state.lastYear = year;

@@ -384,9 +384,40 @@ function tradeFull(type) {
   const L = liveFirms().filter(x => x.type === type), S = L.filter(siteOfFirm), sick = S.filter(x => (x.hist || []).length >= 3 && yearProfit(x) <= 0 && state.day - x.createdDay > 365).length;
   return sick >= 2 && sick > S.length / 3 || L.length - S.length > Math.max(1, S.length / 4);
 }
+// Grandir avant d'ouvrir (24 décembre 2026) : la part des ouvriers présents sur un site, et la place d'un nouveau venu dans un district
+// (tout ce qui est hors des districts compte comme un seul). Il n'entre que si chaque site du métier y a ses 75 % d'ouvriers, et si aucun ne peut s'agrandir à sa place.
+const siteFillNow = f => (f.workers.N || 0) / (maxOf(f, 'N') || 1), siteFill = f => f.fill ?? siteFillNow(f); // f.fill : la moyenne, tenue chaque semaine
+function siteFillWeek() { for (const f of state.facilities) if (!f.ruin) f.fill = f.fill === undefined ? siteFillNow(f) : f.fill + (siteFillNow(f) - f.fill) / PRIVATE.fillWeeks; }
+function firmCanGrow(x, f = siteOfFirm(x)) {
+  if (!f || x.closed || (f.level || 1) >= siteMaxLevel(f) || !((x.lastProfit || 0) > 0) || !(x.loan < x.borrowed * 0.5) || !(f.type === 'fishery' ? fishLeft(cellOf(f)) : siteFill(f) >= PRIVATE.growFull)) return false;
+  const gr = nextGrowth(f); return !!gr.kind && growthPaysBack(x, f, specCost(gr.spec)).ok; // la marge doit rembourser le chantier en 5 ans
+}
+const tradeSites = (type, c) => { const d = districtOf(c) || null; return state.facilities.filter(f => !f.ruin && f.type === type && (districtOf(cellOf(f)) || null) === d); };
+// La pêche ne se juge pas à ses ouvriers mais à son banc : il reste du poisson à prendre sur la case, et les pêcheries du pays ne suffisent pas déjà à la demande
+function fishLeft(c) {
+  const at = state.facilities.filter(f => f.type === 'fishery' && !f.ruin && f.x === c.x && f.y === c.y), catchT = at.reduce((t, f) => t + maxOf(f, 'N') * FACILITIES.fishery.perWorkerMonth * GOODS.fish.tons, 0);
+  const more = FACILITIES.fishery.max.N / 2 * FACILITIES.fishery.perWorkerMonth, o = goodOutlook('fish'); // un niveau de plus, ou l'équipe de départ
+  return fishStatus(c) === 'healthy' && catchT + more * GOODS.fish.tons <= fishMsyMonth(c) + 1e-9 && o.cap + more <= o.expected + 1e-9;
+}
+// La main-d'œuvre d'un district, tous métiers confondus : ses emplois et ses actifs ; et les chômeurs à une case d'un lieu
+let laborMemo = { day: null, by: new Map() };
+function laborRoom(c) { const d = districtOf(c) || null; if (laborMemo.day !== state.day) laborMemo = { day: state.day, by: new Map() }; if (laborMemo.by.has(d)) return laborMemo.by.get(d);
+  const L = { jobs: 0, actives: 0 }; laborMemo.by.set(d, L); for (const k of state.cells) if ((k.actives || k.jobs) && (districtOf(k) || null) === d) { L.jobs += k.jobs || 0; L.actives += k.actives || 0; } return L; }
+const idleNear = c => { let n = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = cellAt(c.x + x, c.y + y); if (k) n += k.unemployed || 0; } return n; };
+const GROUND_TYPES = [...['quarry', 'clayPit', 'ironMine', 'coalMine'], 'logging']; // liés au sol : ils ouvrent là où est la ressource, et logent leurs ouvriers (le camp du chantier reste, à leurs frais)
+// Pourquoi un nouveau venu n'a pas sa place ici (null : il l'a)
+function newcomerBlock(type, c) {
+  const crew = Object.values(FACILITIES[type].start || {}).reduce((t, n) => t + n, 0), L = laborRoom(c);
+  if (type === 'fishery') { if (!fishLeft(c)) return 'bank'; }
+  else if (!tradeSites(type, c).every(f => { const x = f.firm ? entOf(f) : null; return siteFill(f) >= PRIVATE.openFull && !(x && firmCanGrow(x, f)); })) return 'empty';
+  if (GROUND_TYPES.includes(type)) return null;
+  if (L.jobs + crew > PRIVATE.laborFull * L.actives) return 'labor';
+  return idleNear(c) >= crew ? null : 'crew';
+}
 function newSiteViability(type, site, buildCost = null) {
   const def = FACILITIES[type], g = def.output, out = siteOutputMonth(def);
   if (tradeFull(type)) return { ok: false, full: true };
+  { const why = newcomerBlock(type, site); if (why) return { ok: false, [why]: true }; }
   if (!(out > 0)) return { ok: true };
   const wagesM = Object.entries(def.start || {}).reduce((t, [q, n]) => t + n * (WAGES[q] || 0), 0);
   const inputsU = Object.entries(def.inputs || {}).reduce((t, [i, q]) => t + q * marketPrice(i), 0);
@@ -648,18 +679,19 @@ function privateInvest() {
   const sig = privateSignals(), sure = justiceConfidence() * natMood() * (state.smallFear > state.day ? 0.9 : 1);
   for (const t in sig) sig[t] *= sure; // un contrat qui ne se défend pas vaut moins
   let decisions = PRIVATE.decisionsPerMonth;
-  // Une société rentable, à plein effectif, dont la demande n'est pas servie : elle embauche d'abord, puis dépose un dossier d'agrandissement
+  // Une société rentable dont la demande attendue n'est pas servie voit venir : dès 80 % de ses ouvriers (PRIVATE.growFull), elle dépose un dossier d'agrandissement ; en dessous, elle embauche
   for (const x of state.firms.filter(f => !f.closed && f.facilityId && (f.lastProfit || 0) > 0 && f.loan < f.borrowed * 0.5)) {
     if (decisions <= 0) return;
     const f = facilityById(x.facilityId);
     if (!f || f.ruin || (f.level || 1) >= siteMaxLevel(f) || (sig[x.type] || 0) < PRIVATE.minSignal) continue;
-    if (Object.keys(FACILITIES[f.type].max).some(q => (f.wanted[q] || 0) < maxOf(f, q))) {
+    if (siteFill(f) < PRIVATE.growFull) {
+      if (!Object.keys(FACILITIES[f.type].max).some(q => (f.wanted[q] || 0) < maxOf(f, q))) continue; // il ne lui manque que des bras
       for (const q in FACILITIES[f.type].max) f.wanted[q] = maxOf(f, q); // avant d'agrandir, elle embauche jusqu'au plafond de son site
       decisions--;
       continue;
     }
     if (slots() <= 0 || state.projects.some(p => p.facilityId === f.id && ['active', 'queued'].includes(p.status))) continue;
-    { const gr = nextGrowth(f); if (!gr.kind || !growthPaysBack(x, f, specCost(gr.spec)).ok) continue; } // lot R10 : la marge doit rembourser le chantier en 5 ans
+    if (!firmCanGrow(x, f)) continue;
     if (queuePrivateFinance({ kind: 'expansion', type: x.type, facilityId: f.id, firmId: x.id })) decisions--;
   }
   // Une friche du type demandé se reprend avant de bâtir du neuf (prix réduit)
@@ -710,8 +742,10 @@ function privateSite(tpl) {
   const asked = state.privateFinanceQueue || [], def = FACILITIES[(tpl.effect || {}).facility], fresh = def ? Object.keys(inputsOf(def)).filter(g => GOODS[g].perishable) : [];
   // Un atelier qui travaille un périssable (lait, noix de palme) se pose au plus près de ceux qui le produisent ; les autres, au plus près d'un entrepôt
   const near = fresh.length ? state.facilities.filter(f => !f.ruin && siteGoods(f).some(g => fresh.includes(g))) : [], ws = near.length ? near : warehouses();
-  return state.cells.filter(c => isLandCell(c) && !siteError(tpl, c) && !asked.some(q => q.x === c.x && q.y === c.y))
-    .map(c => ({ c, d: Math.min(...ws.map(w => cartDays(cellOf(w), c))) })).sort((a, b) => a.d - b.d).map(x => x.c)[0] || homeCell();
+  // Parmi les cases où il a sa place et où il gagnerait sa vie, il va là où le plus de gens cherchent du travail (24 décembre 2026) ; à égalité, au plus près
+  const type = (tpl.effect || {}).facility, L = state.cells.filter(c => isLandCell(c) && !siteError(tpl, c) && !asked.some(q => q.x === c.x && q.y === c.y))
+    .map(c => ({ c, d: Math.min(...ws.map(w => cartDays(cellOf(w), c))), idle: def ? idleNear(c) : 0 })).sort((a, b) => (near.length ? 0 : b.idle - a.idle) || a.d - b.d);
+  return ((def && L.find(x => newSiteViability(type, x.c).ok)) || L.sort((a, b) => a.d - b.d)[0] || { c: homeCell() }).c;
 }
 
 // ================= Les Ateliers et Chantiers (12 décembre 2026) =================

@@ -1616,3 +1616,35 @@ Code : `sim_groupes.js` ; valeurs `PATRONS` (`data_groupes.js`) ; écrans dans `
 
 - Chaque entreprise publique, autorité portuaire et société privée inscrit chaque mouvement de sa caisse : jour, nature, montant, bien, quantité, avec qui (`e.cashBook`). Ce qui n'est pas inscrit à la source est rattrapé après chaque étape de la semaine, sous le nom de l'étape : entrées moins dépenses donne toujours la variation de la caisse. Un nouveau mouvement de caisse s'inscrit avec `txn`, juste après.
 - Le détail est gardé trois mois, les totaux par nature deux ans. Onglet « Comptes » d'une entreprise ; carte d'une société au clic sur son nom (Économie › Secteur privé, fiche d'un groupe).
+
+## Marché du travail, sociétés privées et cibles (24 décembre 2026, version 20261416)
+
+### Les salaires (`LABOR_MARKET`, `data_population.js` ; `payOf`, `offerOf`, `wagesMonth`, `stateWagesYear`, `allotWorkers`, `sim_labor.js`)
+
+- **Remplace l'indexation annuelle** (lots 5 et A) : les salaires ne suivent plus l'indice des prix. `WAGES` est le barème de l'État (bureaux, chantiers, ports, chars, commerçants) ; chaque entreprise de production a le sien, par qualification (`e.pay[q]` : `w` payé en moyenne, `o` proposé à un nouveau).
+- **Chaque mois** : plus de 5 % des postes restés vides, elle propose 1 % de plus ; aucun poste vide et plus de 10 % de chômeurs, 1 % de moins. Celui qui est en poste suit la hausse, jamais la baisse ; un nouveau entre au salaire proposé.
+- **Plafond** (`wageCap`) : 90 % de ce qu'un ouvrier rapporte, au prix moyen des douze derniers mois (`yearPrice`) : une pénurie de deux mois ne fait pas monter les salaires. Un vendeur, lui, n'a aucun plafond de prix : la réserve et l'import suffisent.
+- **Plancher** (`wageFloor`) : pour un N, le plus haut de ce qu'il gagnerait sur sa terre (`landIncome`), des vivres de sa famille (`familyFood`) et du salaire minimum de la loi ; un Q, un T et un D ne descendent pas sous 1,2 fois le salaire du dessous.
+- **Janvier** : le barème de l'État rejoint le salaire moyen des entreprises, au plus +5 %, jamais à la baisse (`state.wageIdx`).
+- **Qui travaille où** (chaque semaine, avant la production) : chacun garde son poste ; ceux qui cherchent vont au mieux payé, 5 % de moins si personne n'est sans travail à une case du site ; au plus 2,5 % des salariés partent pour au moins 5 % de mieux ; quand les bras manquent, le moins bien payé perd les siens.
+- `state.wageIndex` est l'indice du salaire que paient les entreprises (N). L'immigration compare au salaire du marché. Page Économie › Ménages › Salaires et prix.
+
+### Ouvrir ou grandir, dans le privé (`newcomerBlock`, `firmCanGrow`, `privateSite`, `sim_private.js` ; `PRIVATE.openFull`, `growFull`, `laborFull`, `fillWeeks`)
+
+- **Un site s'agrandit dès 80 % de ses ouvriers**, en moyenne sur trois mois (`f.fill`), et passe avant un site neuf.
+- **Un site neuf** (ou une friche reprise) n'ouvre dans un district que si chaque site du métier, public ou privé, y a 75 % de ses ouvriers, si les emplois du district (le nouveau compris) ne dépassent pas 90 % de ses actifs, et si l'équipe de départ se trouve parmi les chômeurs à une case. Tout ce qui est hors des districts compte comme un seul.
+- **Mines, carrières et forêts** échappent aux deux dernières règles : elles ouvrent là où est la ressource et logent leurs ouvriers (le camp du chantier, à leurs frais, reste).
+- **Pêche** (`fishLeft`) : c'est le banc qui décide (sain, et encore de la prise soutenable), et la capacité du pays ne doit pas déjà couvrir la demande.
+- **Où** : parmi les lieux où il gagnerait sa vie, l'investisseur va là où le plus de gens cherchent du travail ; un atelier de périssables reste près de ses producteurs.
+
+### Ouvrir équipé (`freshTechs`, `equipFresh`, `sim_research.js`)
+
+- Un chantier de site emporte les améliorations au point qui se remboursent en un an (sauf les machines, qui se commandent), si un ouvrier qualifié est libre. Le site ouvre avec un poste de Q pour les conduire (`f.lead`).
+
+### La cible proposée à une entreprise publique (doctrine mixte ; `setGoal`, `goalUnits`, `goalState`, `goalNeed`, `sim_enterprises.js`)
+
+- Une seule à la fois : production par mois ou emplois, avec une échéance. L'entreprise embauche et s'agrandit vers elle, et s'arrête si un ouvrier de plus lui ferait perdre de l'argent ou si ses stocks s'accumulent. Le Trésor ne paie rien.
+
+### La piste d'abord (`roadAdvice`, `sim_construction.js`)
+
+- Le bon de commande d'un chantier loin de toute piste montre le transport de ses matériaux, aujourd'hui et avec une piste, le prix de cette piste, et un bouton pour la tracer d'abord. Il ne s'affiche que si le transport dépasse le quart du coût.

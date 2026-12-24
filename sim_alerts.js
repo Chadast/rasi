@@ -257,7 +257,7 @@ function computeAlerts() {
   for (const a of districtAlerts()) add(a.key, a.level, a.text, a.go, a.grp);
   // Prix et salaires : inflation sur un an, prix intérieurs qui baissent
   { const inf = inflationYear();
-    if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires n’en suivent que la moitié, au plus +${fmt(HOUSEHOLDS.wageIndexCap * 100)} % par an.`, goTo('economy', 'Ménages', 'Salaires et prix'));
+    if (inf !== null && inf > HOUSEHOLDS.inflationAlert) add('inflation', 1, `Inflation : l’indice des prix a pris ${fmtSigned(inf * 100)} % en un an (seuil ${fmt(HOUSEHOLDS.inflationAlert * 100)} %). Les salaires ne suivent pas les prix : le pouvoir d’achat baisse.`, goTo('economy', 'Ménages', 'Salaires et prix'));
     for (const a of priceDropAlerts()) add(a.key, 2, a.text, goTo('commerce', 'Marché intérieur', 'Prix du pays'), { id: 'pdrop', noun: 'prix intérieurs en forte baisse', name: GOODS[a.key.split(':')[1]].name }); }
   const mute = state.alertMute || {};
   return groupAlerts(A.filter(a => !(mute[a.key] > state.day))).filter(a => !(mute[a.key] > state.day)).sort((a, b) => a.level - b.level);

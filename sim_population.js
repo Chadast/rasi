@@ -302,7 +302,7 @@ function originModel(o, parts = immigrationParts()) {
   let year = 0;
   for (const q of QS) {
     const home = IMMIGRATION.wages[o][q], u = unemploymentOf(q);
-    const hire = WAGES[q] * (o === 'visiwani' ? state.channels.visiwani.wage : 1);
+    const hire = marketWage(q) * (o === 'visiwani' ? state.channels.visiwani.wage : 1);
     const promise = O.lure * hire * (1 - u), ratio = promise / home;
     const push = clamp(1 + P.wageSlope * (ratio - 1), P.min, P.max) + war + fam;
     const att = (2 * clamp((ratio - 0.6) / 1.2, 0, 1) + parts.housing + parts.security) / 4;

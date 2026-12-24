@@ -4,6 +4,21 @@
 
 
 // Salaires mensuels par qualification (N = étalon)
+// Le marché du travail (24 décembre 2026, décision de l'auteur) : plus d'indexation sur les prix. Chaque entreprise fixe ce qu'elle propose, par qualification.
+const LABOR_MARKET = {
+  step: 0.01,        // une proposition bouge d'au plus 1 % par mois
+  vacant: 0.05,      // plus de 5 % des postes restés vides dans le mois : elle propose plus
+  idle: 0.10,        // aucun poste vide et plus de 10 % de chômeurs dans la qualification : elle propose moins aux nouveaux
+  keepShare: 0.9,    // jamais plus que 90 % de ce qu'un ouvrier lui rapporte, au prix moyen des douze derniers mois
+  priceMonths: 12,
+  above: 1.2,        // un Q ne descend pas sous 1,2 fois le salaire d'un N, un T sous 1,2 fois celui d'un Q, un D de même
+  family: { active: 1, dependents: 3 }, // un N ne travaille pas pour moins que les vivres de sa famille, au prix moyen de l'année
+  far: 0.05,         // personne sans travail à une case du site : sa proposition vaut 5 % de moins (il faut déménager)
+  gap: 0.05,         // on ne quitte son poste que pour au moins 5 % de mieux…
+  move: 0.025,       // … et au plus 2,5 % des salariés changent d'employeur dans la semaine
+  stateMax: 0.05,    // l'État (bureaux, chantiers, ports, chars) revoit son barème en janvier : il rejoint le marché, au plus +5 % par an, jamais à la baisse
+  stateHeads: 10,    // … pour une qualification dont les entreprises emploient au moins 10 personnes
+};
 const WAGES = { N: 100, Q: 160, T: 250, D: 400 };
 
 // ---------- Ménages et commerçants (agrégés) ----------
@@ -22,9 +37,6 @@ const HOUSEHOLDS = {
   dairyFoodKgPerKg: 1.6,
   oilShare: 0.04,                 // l'huile de palme rouge est une huile alimentaire : 4 % du poids de la nourriture
   independentTPerHaMonth: 0.05,   // un indépendant récolte 0,6 t par hectare et par an ; la famille mange, le surplus se vend
-  wageIndexMonth: 0,              // les salaires sont indexés une fois par an (janvier) sur l'indice des prix du panier
-  wageIndexShare: 0.5,            // indexation partielle : les salaires ne suivent que 50 % de la hausse de l'indice des prix sur l'année
-  wageIndexCap: 0.05,             // au plus +5 % par an ; jamais à la baisse (le gain de productivité devient du pouvoir d'achat)
   inflationAlert: 0.05,           // alerte « À surveiller » au-delà de 5 % d'inflation sur un an
   cpiBasket: { food: 0.467, rawWood: 0.1, consumerGoods: 1, soap: 0.002 }, // panier de référence d'un ménage par mois (unités de chaque bien)
   independentIncomeMonth: 100,    // revenu d'un indépendant

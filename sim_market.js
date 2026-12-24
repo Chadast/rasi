@@ -626,26 +626,13 @@ const WAGES_BASE = { ...WAGES };
 const basketCost = () => Object.entries(HOUSEHOLDS.cpiBasket).reduce((t, [g, q]) => t + q * (typeof marketRetail === 'function' ? marketRetail(g) : retailPrice(g)), 0);
 // Indice des prix du panier : 1 au départ de la partie
 const priceIndex = () => state.cpiBase ? basketCost() / state.cpiBase : 1;
-function applyWages() { for (const q in WAGES_BASE) WAGES[q] = WAGES_BASE[q] * (state.wageIndex || 1) * (q === 'N' ? 1 + minWageRise() : 1); } // salaire minimum (loi sur le travail)
-// Une fois par an, au bilan : les salaires suivent la moitié de la hausse de l'indice des prix sur l'année écoulée,
-// au plus +5 %, jamais à la baisse (pas de boucle prix-salaires ; une baisse des prix devient du pouvoir d'achat)
-function indexWages() {
-  const H = HOUSEHOLDS, cpi = priceIndex(), ref = state.cpiAtIndex || 1;
-  const inflation = cpi / ref - 1;
-  const rise = clamp(inflation * H.wageIndexShare, 0, H.wageIndexCap);
-  state.cpiAtIndex = cpi;
-  state.lastIndexation = { day: state.day, inflation, rise };
-  if (rise <= 0.0005) { addLog(`Indexation annuelle : prix ${fmtSigned(inflation * 100)} % sur l'année ; les salaires ne bougent pas (salaire N ${fmt(WAGES.N)} par mois).`); return; }
-  state.wageIndex = (state.wageIndex || 1) * (1 + rise);
-  applyWages();
-  addLog(`Indexation annuelle : prix ${fmtSigned(inflation * 100)} % sur l'année, salaires ${fmtSigned(rise * 100)} % (${fmt(H.wageIndexShare * 100)} % de la hausse, au plus ${fmt(H.wageIndexCap * 100)} %) ; salaire N ${fmt(WAGES.N)} par mois.`);
-}
+function applyWages() { for (const q in WAGES_BASE) WAGES[q] = WAGES_BASE[q] * ((state.wageIdx || {})[q] || 1) * (q === 'N' ? 1 + minWageRise() : 1); } // salaire minimum (loi sur le travail)
 // Inflation sur un an (indice relevé chaque mois) ; null tant qu'il n'y a pas un an de relevés. back : années en arrière
 function inflationYear(back = 0) {
   const H = state.cpiHist || [], i = H.length - 1 - back * 12;
   return i - 12 >= 0 && H[i - 12].v ? H[i].v / H[i - 12].v - 1 : null;
 }
-const realWage = (q = 'N') => WAGES[q] / Math.max(1e-9, priceIndex());
+const realWage = (q = 'N') => marketWage(q) / Math.max(1e-9, priceIndex());
 
 // ================= Prix intérieurs (patch « prix intérieurs ») =================
 // Demande intérieure de la semaine : achats voulus par les commerçants (pour leurs clients), les chantiers, les camps,
@@ -738,6 +725,7 @@ function avgUnitCost(g, variable = false) {
 }
 // Fin de semaine : les comptes de la semaine de chaque producteur entrent dans son coût de revient ; chaque mois, un point de courbe
 function producerCostsWeek() {
+  siteFillWeek(); // le remplissage moyen des sites, qui décide des ouvertures et des agrandissements privés
   // Lot R10 : les salaires sans travail et l'amortissement de chaque producteur, tirés du compte de la semaine de ses sites
   const siteWk = new Map();
   for (const f of state.facilities) if (!f.ruin && f.wk) { const e = entOf(f), x = siteWk.get(e) || { idle: 0, amort: 0 }; x.idle += f.wk.idle || 0; x.amort += f.wk.amort || 0; siteWk.set(e, x); }

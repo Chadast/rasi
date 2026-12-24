@@ -622,6 +622,17 @@ function applyStandards() {
 }
 // Un bâtiment neuf ouvre avec les recherches du standard, à pratique 1
 const adoptStandards = f => { for (const k of standardTechs(f.type)) adoptTech(f, k, true); };
+// Ouvrir déjà équipé (24 décembre 2026, décision de l'auteur) : les améliorations au point qui se remboursent en un an, si un ouvrier qualifié est libre pour les conduire
+const freshTechs = type => (state.workforce ? freeActives('Q') : 0) < 1 ? [] : Object.keys(TECHS).filter(k => { const T = TECHS[k];
+  if (T.type !== type || !techDone(k) || techStandard(k) || machineOf(k)) return false; // une machine se commande et s'installe site par site
+  const cost = equipOf(k) * marketPrice('tools') + Object.entries(T.equipGoods || {}).reduce((t, [g, n]) => t + n * marketPrice(g), 0);
+  return techGainMonth(k, marketPrice) * 12 > cost; });
+function equipFresh(p) {
+  const type = ((PROJECTS[p.type] || {}).effect || {}).facility, L = type ? freshTechs(type) : [];
+  if (!L.length) return;
+  p.equip = L;
+  for (const k of L) { if (equipOf(k) > 0) p.materials.tools = (p.materials.tools || 0) + equipOf(k); for (const [g, n] of Object.entries(TECHS[k].equipGoods || {})) p.materials[g] = (p.materials[g] || 0) + n; }
+}
 // Modernisation des sites publics d'une entreprise : un petit chantier par site et par recherche, payé par l'entreprise
 function modernize(type, ids = null, only = null) { // ids : les sites d'une ligne de la fiche (lot R14b) ; sans ids, tous les sites de l'entreprise ; only : une seule amélioration
   const ent = enterpriseFor(type);

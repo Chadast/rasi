@@ -94,12 +94,14 @@ function orderSheetHtml(p) {
         ['Possible', room.err ? `<span class="warn">${room.err}</span>` : `jusqu’à ${fmt(room.max)}`], ['Quantité', `${qty} · coût ${fmt(pl.total * (single ? 1 : l.qty))}`]]) + '</div>';
   });
   if (!single) html += button('order-add', 'Ajouter une case', `data-id="${p.id}"`);
+  { const R = p.district || p.agency ? null : roadAdvice({ ...tot.materials, ...Object.fromEntries(Object.entries(tot.camp).map(([g, q]) => [g, q + (tot.materials[g] || 0)])) }, c0), sure = R && R.now > tot.cost * 0.25; // le transport ne se dit que s'il pèse
+    if (sure) html += `<div class="order-site"><div class="order-site-top"><b>Aucune piste jusqu’ici</b></div>${cardRows([['Transport aujourd’hui', `<span class="warn">${fmt(Math.round(R.now))}</span> · ${fmt(R.days)} jours d’aller`], ['Transport avec une piste', fmt(Math.round(R.after))], ['La piste', `${fmt(Math.round(R.km))} km, environ ${fmt(Math.round(R.cost))}${R.pays ? ' : ce chantier la rembourse à lui seul' : ''}`]])}<p>${button('road-first', 'Tracer la piste d’abord', `data-id="${p.id}"`)}</p></div>`; }
   html += '</div>';
   const off = own ? null : offProgramImpact(tot.cost); // objectifs annuels : une commande hors programme
   const bad = lines.every(l => orderCap(p.type, cellAt(l.x, l.y)).max < 1);
   const label = own ? 'Lancer' + (tot.n > 1 ? ` ${fmt(tot.n)} chantiers` : ' le chantier') : `${off ? 'Commander hors programme' : 'Commander'} ${fmt(tot.n)} chantier${tot.n > 1 ? 's' : ''}`;
   html += `<div class="order-box order-tot"><h4>Totaux</h4>${cardRows([['Chantiers', fmt(tot.n)], ['Coût estimé', fmt(tot.cost)], ['Matériaux', matsText(tot.materials)]]
-      .concat(Object.keys(tot.camp).length ? [['Matériel des camps', `en plus : ${matsText(tot.camp)}`]] : []))}${machinesLine(p)}`
+      .concat(Object.keys(tot.camp).length ? [['Matériel des camps', `en plus : ${matsText(tot.camp)}`]] : []))}${machinesLine(p)}${(p.equip || []).length ? `<p class="sub">Il ouvrira équipé (${p.equip.map(k => TECHS[k].name).join(', ')}), avec un ouvrier qualifié pour conduire l’équipement.</p>` : ''}`
     + (off ? `<p class="warn"><b>Hors programme :</b> une décision lourde, prise sur le plafond ${off.year} des Travaux publics (reste ${fmt(off.capLeft)}) ; les chantiers passent devant ceux du programme encore en file. `
       + (off.bumped.length ? `Passe${off.bumped.length > 1 ? 'nt' : ''} alors à l’année suivante : ${off.bumped.map(n => `« ${n} »`).join(', ')}.` : 'Le programme tient encore sous le plafond.') + '</p>' : '')
     + `<p>${button('launch', label, `data-id="${p.id}" ${bad ? 'disabled' : ''}`)} ${button('cancel-project', 'Abandonner', `data-id="${p.id}"`)}</p></div>`;

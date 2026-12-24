@@ -84,8 +84,8 @@ function newGame(seed = MAP.seed) {
     worksTechs: WORKS.techStart,       // techniciens permanents des Travaux publics (un par chantier)
     corps: { ...CORPS_START },
     indepLast: 0,                       // indépendants de la semaine passée (alerte quand on les chasse)
-    wageIndex: 1,                       // indice des salaires (indexés chaque janvier, à 50 % de la hausse des prix)
-    cpiAtIndex: 1,                      // indice des prix à la dernière indexation
+    wageIndex: 1,                       // indice du salaire que paient les entreprises (N, 1 au départ)
+    wageIdx: { N: 1, Q: 1, T: 1, D: 1 }, // barème de l'État, par qualification (revu chaque janvier, marché du travail)
     prices: {},                         // prix intérieurs des biens produits à Rasi
     priceHist: [],                      // courbe mensuelle des prix intérieurs (2 ans)
     housingPurse: 0,                    // poste logement des ménages de la semaine, dépensé par housingWeek         // corps des ouvriers voulu par les Travaux publics

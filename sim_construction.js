@@ -319,6 +319,7 @@ function createProject(type) {
     p = newProjectRecord({ type, name, ministry: tpl.ministry, x: site.x, y: site.y,
       materials: { ...tpl.materials }, labor: JSON.parse(JSON.stringify(tpl.labor)) });
     if (tpl.stoneSwap) { p.stoneT = tpl.materials[BUILDING.stone.infrastructure] || 0; placeStone(p); } // briques pour un bâtiment, calcaire pour une infrastructure
+    equipFresh(p);
   }
   state.projects.push(p);
   return p;
@@ -354,6 +355,22 @@ function projectPlan(p) {
   // Un chantier de district loin des ports : les charrettes y coûtent plus que tout le reste, le devis les compte (22 décembre 2026)
   const base = materials + labor + camp, haul = p.district ? remoteHaul(all, cellAt(p.x, p.y), base) : p.agency ? remoteHaul(all, cellAt(p.x, p.y), 0) : 0;
   return { lines, materials, labor, camp, haul, total: base + haul, minWeeks };
+}
+// La piste d'abord (24 décembre 2026) : ce que coûte le transport des matériaux d'un chantier depuis l'entrepôt ou le port le moins cher, avec les chemins d'aujourd'hui
+// et si une piste y menait ; road : cette piste (son départ, sa longueur, son prix). null si le chantier est à portée d'une piste
+function roadAdvice(mats, c) {
+  const tons = Object.entries(mats).reduce((t, [g, q]) => t + (GOODS[g].well ? 0 : q * GOODS[g].tons), 0);
+  if (!c || c.road || !(tons > 0.5)) return null;
+  const from = [...warehouses(), portDepot()].filter(Boolean).map(w => cellOf(w)).filter(a => isFinite(cartDays(a, c))).sort((a, b) => landCost('sawnWood', a, c) - landCost('sawnWood', b, c))[0];
+  if (!from || from === c) return null;
+  const now = Object.entries(mats).reduce((t, [g, q]) => t + (GOODS[g].well ? 0 : q * landCost(g, from, c)), 0);
+  const r = { type: 'road', from: { x: from.x, y: from.y }, dest: { x: c.x, y: c.y }, paved: false, segments: [], plan: [], route: [] };
+  planRoad(r);
+  if (!r.plan.length) return null;
+  const T = CART_SURFACE.track, days = r.route.slice(1).reduce((t, [x, y], i) => t + stepKm(r.route[i], [x, y]) / (WALK_KM_PER_DAY * T.speed * (isMountain(cellAt(x, y)) ? 0.7 : 1)), 0);
+  const after = tons * (CART_TARIFF.roundTrip * days + CART_TARIFF.handlingDays) * cartDayCost() * (1 + CART_TARIFF.wear) / T.load;
+  const cost = projectPlan(r).total, km = r.plan.reduce((t, s) => t + s.km, 0);
+  return { now, after, cost, km, days: cartDays(from, c), from: r.from, pays: now - after > cost };
 }
 // Les charrettes depuis le port le moins cher ; 0 tant qu'elles coûtent moins que le reste du devis (le chantier est à portée)
 function remoteHaul(mats, c, base) {

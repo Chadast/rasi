@@ -53,7 +53,7 @@ const siteRank = f => { let n = 1; for (const x of state.facilities) if (x !== f
 // Lot R6 : les sites n'ont plus de Q permanent ; les contremaîtres (Q) viennent au-delà de FOREMAN.free ouvriers N, leur nombre possible suit
 // l'effectif maximal en N du site. Les postes d'un site : ses qualifications (N) plus les contremaîtres.
 const staffKeys = def => (def.max.Q === undefined ? [...Object.keys(def.max), 'Q'] : Object.keys(def.max));
-const foremanCap = f => Math.max(0, Math.ceil((maxOf(f, 'N') - FOREMAN.free) / FOREMAN.span - 1e-9));
+const foremanCap = f => Math.max(f.lead ? 1 : 0, Math.ceil((maxOf(f, 'N') - FOREMAN.free) / FOREMAN.span - 1e-9)); // f.lead : le qualifié d'un site ouvert équipé
 const maxOf = (f, q) => FACILITIES[f.type].max[q] === undefined ? (q === 'Q' ? foremanCap(f) : 0) : landCap(f, q, rawPosts(f, q));
 // Facteur d'encadrement : bonus de management au prorata des N encadrés, moins 1 % par N non encadré au-delà du seuil (au plus 50 %)
 const supervisionFactor = (n, q) => n < 1 ? 1
@@ -61,7 +61,7 @@ const supervisionFactor = (n, q) => n < 1 ? 1
 const foremanFactor = f => supervisionFactor(f.workers.N || 0, f.workers.Q || 0);
 const unsupervised = f => Math.max(0, (f.workers.N || 0) - FOREMAN.free - (f.workers.Q || 0) * FOREMAN.span);
 // Correctif du 1er décembre : en effectif fixe (État entrepreneur), les contremaîtres suivent les N, assez pour les encadrer tous
-const foremenFor = (f, n) => Math.min(maxOf(f, 'Q'), Math.max(0, Math.ceil((n - FOREMAN.free) / FOREMAN.span - 1e-9)));
+const foremenFor = (f, n) => Math.min(maxOf(f, 'Q'), Math.max(f.lead && n > 0 ? 1 : 0, Math.ceil((n - FOREMAN.free) / FOREMAN.span - 1e-9)));
 const foremenFollow = f => FACILITIES[f.type].max.Q === undefined && !f.firm && staffMode(f) === 'fixed';
 const facilityTemplate = type => Object.keys(PROJECTS).find(k => PROJECTS[k].effect && PROJECTS[k].effect.facility === type);
 // Postes d'un site à un niveau donné, avant le plafond de la terre
@@ -249,6 +249,11 @@ function openFacility(p, type) {
   if (d.id !== state.port.depotId && d.id !== (state.border || {}).depotId) d.name = shared ? `Exploitations ${cellName(f)}` : facilityName(f);
   state.facilities.push(f);
   adoptStandards(f); // lot V4I-1 : les recherches du standard du pays, à pratique 1
+  if ((p.equip || []).length) { // il ouvre équipé (24 décembre 2026), avec un qualifié pour conduire son équipement
+    for (const k of p.equip) if (!(f.techs || {})[k]) adoptTech(f, k, true);
+    f.lead = 1; f.wanted.Q = Math.max(1, f.wanted.Q || 0);
+    addLog(`${facilityName(f)} ouvre équipée : ${p.equip.map(k => TECHS[k].name).join(', ')}.`);
+  }
   const comp = siteHa(type) * fxA('compensationPerHa'); // régime foncier (Intérieur) : indemnité aux cultivateurs, par hectare d'emprise
   if (comp > 0) { if (p.firmId) { const x = firmById(p.firmId); x.cash -= comp; toHH('profits', comp, 'compensation'); } else state.pendingOther += comp;
     addLog(`${facilityName(f)} : ${fmt(comp)} d’indemnités versées aux occupants des terres.`); }
@@ -442,7 +447,7 @@ function produce() {
   // (avance remboursée sur les ventes, `treasuryAdvances`) ; le Trésor emprunte s'il le faut (`financeDeficit` compte l'avance dans le déficit courant).
   const cashShare = new Map(), directed = fxS('entDoctrine') === 'etat';
   for (const t in state.enterprises) {
-    const e = state.enterprises[t], payroll = publicSites(t).filter(x => !x.ruin).reduce((a, x) => a + Object.entries(x.wanted).reduce((y, [q, n]) => y + n * WAGES[q], 0), 0) / WEEKS_PER_MONTH;
+    const e = state.enterprises[t], payroll = publicSites(t).filter(x => !x.ruin).reduce((a, x) => a + payrollMonth(e, x.wanted), 0) / WEEKS_PER_MONTH;
     if (directed && entLinked(t, 'opex') && payroll > 0 && e.cash < payroll) {
       const adv = payroll - e.cash;
       if (!(e.advance > 0)) addLog(`Le Trésor avance la paie des ${ENTERPRISES[t].name} (État entrepreneur) : leur caisse ne la couvre plus. L’avance se rembourse sur leurs ventes ; le Trésor emprunte s’il le faut.`);
@@ -451,9 +456,11 @@ function produce() {
     }
     cashShare.set(e, payroll > 0 ? clamp(Math.max(0, e.cash) / payroll, 0, 1) : 1);
   }
+  const kept = allotWorkers(free); // les postes gardés par les sites qui n'ont pas encore eu leur tour (marché du travail)
   for (const f of state.facilities) {
     const def = FACILITIES[f.type];
     const d = depotById(f.depotId);
+    for (const q in f.hold || {}) kept[q] -= f.hold[q];
     if (f.ruin) { for (const q in f.workers) f.workers[q] = 0; f.lastOutput = 0; f.blockers = ['friche : société en faillite']; continue; }
     const ent = entOf(f);
     const og = siteGood(f), unitT = GOODS[og].tons;
@@ -532,10 +539,11 @@ function produce() {
       if (q === 'Q' && foremenFollow(f)) f.wanted.Q = foremenFor(f, f.wanted.N || 0);
       let want = Math.floor((f.wanted[q] || 0) * workShare + 1e-9);
       if (q === 'Q' && foremenFollow(f)) want = Math.min(want, foremenFor(f, f.workers.N || 0));
-      f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(want, maxOf(f, q), free[q] || 0)) + 1e-9);
+      f.workers[q] = ent.unpaid ? 0 : Math.floor(Math.max(0, Math.min(want, maxOf(f, q), (free[q] || 0) - (kept[q] || 0))) + 1e-9);
       free[q] -= f.workers[q];
       state.facilityWorkers[q] += f.workers[q];
       if (!ent.unpaid && want > f.workers[q]) f.open[q] = Math.min(want, maxOf(f, q)) - f.workers[q];
+      if (want > 0) { (f.ask4 = f.ask4 || {})[q] = (f.ask4[q] || 0) + want; (f.vac = f.vac || {})[q] = (f.vac[q] || 0) + (f.open[q] || 0); } // relevé du mois, pour le salaire proposé
       if (!ent.unpaid && want > f.workers[q]) f.blockers.push(`${fmtP(want - f.workers[q])} ouvriers ${q} manquent`);
       if (workShare < 1) state.techIdle[q] = (state.techIdle[q] || 0) + Math.max(0, Math.min(f.wanted[q] || 0, maxOf(f, q)) - want);
     }
@@ -695,7 +703,7 @@ function produce() {
     const busy = def.special === 'ranch' ? (out > 0 ? 1 : 0) : isWorkshop(def) ? (out > 0 ? out / Math.max(1e-9, crewsOf(def, f.workers) * def.crewOutputMonth / WEEKS_PER_MONTH * tk.output) : 0) : 1;
     practiceTechs(f, out > 0);
     let wages = 0;
-    for (const q in f.workers) wages += f.workers[q] * WAGES[q] / WEEKS_PER_MONTH * clamp(busy, 0, 1);
+    for (const q in f.workers) wages += f.workers[q] * payOf(ent, q) / WEEKS_PER_MONTH * clamp(busy, 0, 1);
     // Une société privée ne paie que ce qu'elle a (ou peut emprunter à l'épargne) : sinon ses ouvriers partent
     if (f.firm) {
       if (ent.cash < wages && !ent.profile) { const lent = Math.min(wages - Math.max(0, ent.cash), poolFree()); state.debt.reserve -= lent; ent.cash += lent; txn(ent, 'loan', lent, '', 0, 'Épargne populaire'); ent.loan += lent; ent.repaid = false; }
