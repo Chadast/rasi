@@ -1788,3 +1788,8 @@ Fichier : `sim_sante.js` ; valeurs `MED`, `WARDS`, `WARD_CREW`, `MED_STEPS`, loi
 - **Ce que la médecine apprend** (`medStepStart`) : vaccin (1862), phénol (1870), microscope (1882), moustiquaires (1899). Il faut le service qui l’apprend aux autres, et payer.
 - **Qui paie** (loi sur les soins, `careMoney`, `careFeesWeek`) : l’État (départ), les familles (une sur quatre renonce), le district (il paie aussi l’hôpital, l’État complète), les gros employeurs (2 par ouvrier et par mois dès 20 ouvriers).
 - **Mesure** (partie de 1870, six mois sans joueur, trois dispensaires pour 30 000 habitants) : 181 morts du paludisme, 76 à la naissance, 42 de l’eau, 4 d’accident ; 6 % du travail perdu en juin, 2,8 % en mars.
+
+### Une exclusivité dont la route est fermée, un quai trop petit (24 décembre 2026, version 20261426)
+
+- **Exclusivité** (`sellsAt`, `sim_trade.js`) : un fournisseur exclusif n’écarte les autres que si sa route est ouverte. Partie de 1870 : l’exclusivité des outils signée avec Irin, sans accord de transit, coupait toute importation d’outils ; les trois Ateliers sont restés huit mois sans travailler. Depuis : 3 600 caisses en stock, deux halls de plus, le carnet avance.
+- **Quai** (`loadFromPorts`, `exportSurplus`) : quand un contrat part en partie parce que le quai est trop petit, la fiche du contrat et l’alerte de retard le disent (nom du quai, tonnes par semaine, ce qui attend).

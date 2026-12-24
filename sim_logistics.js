@@ -484,6 +484,7 @@ function loadFromPorts(g, partner, ports, wanted, free, foodKeep, quayLeft) {
       else notes.push(`${from.name} : manque ${cargo('food', Math.max(1, Math.ceil(Math.min(left, avail) * tf - foodFree)))} pour la traversée (${fmt(CATTLE_TRIP.foodKgPerDay)} kg par tête et par jour, ${fmt(ROUTES[partner].weeks * 7)} jours)`);
       continue;
     }
+    if (sea && quay < Math.min(left, avail) - 0.5) { const P = portOf(qd), cap = P ? quayCapacity(P) : 0; notes.unshift(`${depotById(qd).name} ne charge que ${fmt(cap)} t par semaine : ${cargo(g, Math.min(left, avail) - q)} attendent, il faut un quai de plus`); }
     from.stock[g] -= q;
     if (sea) { quayLeft[qd] -= q * unitT; state.quayLoaded[qd] = (state.quayLoaded[qd] || 0) + q * unitT; }
     else if (post) { post.tWeek = (post.tWeek || 0) + q * unitT; postCharge(partner, q * unitT, 'exp'); } // le poste dédouane aussi ce qui sort, facturé à la centrale d'export
@@ -530,6 +531,7 @@ function exportSurplus(held, heldAll = held, targets = []) {
     }
     c.fromId = load.parts[0].from.id;
     c.sentFrom = load.parts.map(x => ({ id: x.from.id, qty: x.qty }));
+    if (qty < wanted * 0.9 && /ne charge que/.test(load.notes[0] || '')) c.reason = load.notes[0]; // une partie seulement est partie : on dit pourquoi
     c.lastQty = qty;
     c.total += qty;
     c.monthDelivered = (c.monthDelivered || 0) + qty;

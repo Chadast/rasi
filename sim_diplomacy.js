@@ -847,7 +847,7 @@ function supplierSuppliesMonth() {
   for (const country in state.suppliers) for (const g in state.suppliers[country]) {
     const s = state.suppliers[country][g];
     if (s.endDay <= state.day || !(s.monthly > 0)) continue;
-    if (!routeOpen(country)) { addLog(`Fourniture mensuelle de ${MARKETS[country].name} (${GOODS[g].name.toLowerCase()}) : pas d’envoi ce mois, la route est fermée${ROUTES[country].mode === 'land' ? ' (poste frontière)' : ''}.`); continue; }
+    if (!routeOpen(country)) { addLog(`Fourniture mensuelle de ${MARKETS[country].name} (${GOODS[g].name.toLowerCase()}) : pas d’envoi ce mois, la route est fermée${ROUTES[country].mode === 'land' ? ' (poste frontière)' : ''}.${s.exclusive ? ' Son exclusivité est suspendue en attendant : on achète ailleurs.' : ''}`); continue; }
     const err = placeImport(g, Math.round(s.monthly), true, 'snd', country, null, null, { supplierKey: country + '|' + g });
     if (err) addLog(`Fourniture mensuelle de ${MARKETS[country].name} (${GOODS[g].name.toLowerCase()}) : commande impossible (${err}).`);
   }

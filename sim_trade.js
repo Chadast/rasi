@@ -9,7 +9,7 @@ const customsRate = () => state.customsRate ?? TRADE_TAX.customs;
 // les autres pays seulement ce qu'une mission y a trouvé (jalon 9). Un fournisseur exclusif ferme les autres routes de ce bien.
 function sellsAt(r, g) {
   if (GOODS[g].well || GOODS[g].exportOnly || GOODS[g].migrants || (GOODS[g].localOnly && !GOODS[g].liveTrade)) return 0;
-  for (const c in state.suppliers) if (c !== r && state.suppliers[c][g] && state.suppliers[c][g].exclusive) return 0;
+  for (const c in state.suppliers) if (c !== r && state.suppliers[c][g] && state.suppliers[c][g].exclusive && routeOpen(c)) return 0; // une exclusivité ne tient pas tant que la route de ce pays est fermée : les autres vendent (24 décembre 2026)
   const s = (state.suppliers[r] || {})[g];
   if (s) return s.factor;
   const line = agreementLine(r, g, 'sell');
