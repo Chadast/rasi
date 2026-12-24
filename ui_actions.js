@@ -92,14 +92,18 @@ function onAction(btn, ev) {
     case 'plan-move': planMove(btn.dataset.key, Number(btn.dataset.dir) || -1); refreshPlanDialog(); return;
     case 'works-cell': state.worksCellsSet = true; setCells(btn.dataset.region, worksCells(btn.dataset.region) + Number(btn.dataset.d)); recordChoice('Travaux publics', `cellules de marchés publics, ${PROG.regions[btn.dataset.region]} : ${fmt(worksCells(btn.dataset.region))}`); break;
     case 'agency-see': ui.agency = Number(btn.dataset.id); if (ui.bureau !== 'economy') { ui.bureau = 'economy'; ui.portfolio = ui.portfolio || {}; if (ministryShown('economy')) ui.portfolio.economy = 'economy'; ui.secs.economy = 'Programmes'; } break;
-    case 'office-build': toast(officeBuild(Number(btn.dataset.x), Number(btn.dataset.y)) || 'Dix maisons commandées'); break;
+    case 'office-build': toast(officeBuild(Number(btn.dataset.x), Number(btn.dataset.y)) || 'Maisons commandées'); break;
     case 'office-fund': toast(officeFund(Number(btn.dataset.v)) || 'Somme versée à l’office'); break;
     case 'session-pay': sessionPay(btn.dataset.key, btn.dataset.on === '1'); refreshPlanDialog(); return;
+    case 'session-group': ui.sessGroup = btn.dataset.k || null; refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return;
+    case 'session-ok': groupOk(btn.dataset.k || null); if (btn.dataset.k) ui.sessGroup = null; refreshPlanDialog(); return;
+    case 'secretary-hire': toast(secHire(btn.dataset.k) || 'Secrétariat ouvert'); break;
+    case 'secretary-set': toast(setSecretary(btn.dataset.k, btn.dataset.m) || 'Secrétaire nommé'); break;
     case 'session-follow-page': if (state.planning) sessionFollow(state.planning); refreshPlanDialog(); return;
-    case 'session-follow': if (state.planning) { sessionFollow(state.planning); const err = validatePlanning(); toast(err || 'Budget arrêté, selon l’avis des Finances'); } break;
+    case 'session-follow': if (state.planning) { sessionFollow(state.planning); groupOk(null); const err = validatePlanning(); toast(err || 'Budget arrêté, selon l’avis des Finances'); } break;
     case 'session-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 0; } break;
     case 'plan-later': if (state.planning) { state.planning.show = false; state.planning.later = true; } document.getElementById('planDialog').close(); toast('La session reste au parapheur'); break;
-    case 'plan-ok': { const err = validatePlanning(); if (err) { toast(err); return; } document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au registre'); break; }
+    case 'plan-ok': { const W = state.planning ? groupsLeft(state.planning) : []; if (W.length) { toast(`Reste à valider : ${affList(W.map(k => SECRETARIES[k].name))}.`); return; } const err = validatePlanning(); if (err) { toast(err); return; } document.getElementById('planDialog').close(); toast(err || 'Programme arrêté : inscrit au registre'); break; }
     case 'catalog-mode': ui.catalogMode = btn.dataset.mode; ui.catalogFilter = ''; break;
     case 'priv-by': ui.privBy = btn.dataset.by; break; // chantiers privés : la répartition par secteur, case ou propriétaire
     case 'proj-unfilter': ui.projFilter = ''; break;

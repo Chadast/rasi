@@ -737,6 +737,9 @@
   #planDialog tr.plan-off td:last-child { text-decoration: none; }
   #planDialog tr.plan-beyond td { color: var(--muted); }
   .sess { display: grid; grid-template-columns: 1fr 300px; gap: 22px; align-items: start; } .sess aside { border: 1px solid var(--ink); padding: 10px 14px; } .sess aside h4 { margin: 0 0 6px !important; } .sess td { padding-top: 2px; padding-bottom: 2px; white-space: nowrap; } .sess td.sess-m { max-width: 400px; overflow: hidden; text-overflow: ellipsis; } .sess .st-pour { color: #3e5a34; } .sess .st-reserve { color: #8f671f; } .sess .st-contre { color: #b23a2e; }
+  .sess-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .sess-card { border: 1px solid var(--ink); padding: 9px 14px; display: flex; flex-direction: column; gap: 5px; min-width: 0; } .sess-card.ok { background: rgba(62, 90, 52, 0.07); } .sess-card header { display: flex; justify-content: space-between; align-items: center; font: 400 19px var(--display); } .sess-card p { margin: 0; } .sess-card blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--line); font-style: italic; } .sess-card footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: auto; }
+  .sess-nums { display: grid; grid-template-columns: repeat(5, auto); gap: 10px; } .sess-nums small { display: block; color: var(--muted); } .sess-nums b { font-size: 17px; } .sess-wait { list-style: none; margin: 0; padding: 0; } .sess-wait li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 2px 0; border-bottom: 1px dotted var(--line); } .sess-wait li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sess-wait.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }
+  .sess-fin { margin: 12px 0 0; } .sess-back { display: flex; gap: 12px; align-items: center; margin: 0 0 8px; } .sess-back b { font: 400 21px var(--display); } .sess-back span:first-of-type { flex: 1; } .sess-talk { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 8px; } .sess-talk > div { border: 1px solid var(--line); border-top: 3px solid var(--ink); padding: 7px 11px; } .sess-talk p { margin: 4px 0; }
   .sess-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dotted var(--line); } .sess-line.tot { border-top: 2px solid var(--ink); margin-top: 6px; font-size: 17px; } .sess-bar { height: 10px; border: 1px solid var(--ink); margin: 6px 0; } .sess-bar i { display: block; height: 100%; background: var(--ink); } .sess-bar i.over { background: #b23a2e; }
   .found-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
   .found-opt { display: block; border: 1px solid var(--line); padding: 6px 8px; cursor: pointer; }
@@ -847,7 +850,7 @@
   <dialog id="savesDialog"><h3>Parties sauvegardées</h3><div id="savesBody"></div><p><button id="savesClose">Fermer</button></p></dialog>
   <script>
     // Une seule version pour tous les scripts (à changer à chaque mise en ligne) ; en local, toujours la dernière.
-    const VERSION = '20261422';
+    const VERSION = '20261423';
     const v = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? Date.now() : VERSION;
     const SCRIPTS = [
       'data_core.js',

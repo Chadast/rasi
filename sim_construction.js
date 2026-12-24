@@ -57,6 +57,7 @@ function opexNeed(id) {
   if (o.carts && !state.snt) m += totalCarts() * TRANSPORT.driverWageMonth; // la société de transport paie ses charretiers
   if (o.ports) m += allPorts().reduce((t, P) => t + QUAY.opexMonth * (portQuays(P) - portWild(P)) + QUAY.wildOpex * portWild(P), 0);
   if (o.diplomats && hqBuilt(id)) m += state.diplomats * WAGES.D;
+  if (id === 'finance') m += secCostNow(); // les secrétariats du Cabinet
   if (id === 'works' && live) m += cellsMonth(); // les cellules de marchés publics
   if (id === 'works') m += (state.worksTechs || 0) * WAGES.T; // techniciens permanents, jamais licenciés
   if (o.defense) m += defenseOpexMonth(); // lot R13a : salaires des quatre corps, entretien des postes et des chaloupes
@@ -570,7 +571,7 @@ function workSites() {
       continue;
     }
     // Lot A1 : un chantier de district ne travaille que si la caisse du district peut payer sa semaine (la caisse ne descend jamais sous zéro)
-    if (p.district && !districtCanPay(p) || p.agency && !agencyCanPay(p)) {
+    if (p.district && !districtCanPay(p) || p.agency && !p.btp && !agencyCanPay(p)) {
       for (const q in p.workers) p.workers[q] = 0;
       p.working = false;
       p.blockers = [`la caisse ${p.agency ? 'de l’agence' : 'du district'} ne couvre pas la semaine`];

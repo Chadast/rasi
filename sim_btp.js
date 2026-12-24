@@ -26,7 +26,7 @@ function cellsLiveIn(R) {
   let left = cellsLive(); const L = Object.keys(PROG.regions).filter(r => worksCells(r)).sort((a, b) => cellLoad(b) - cellLoad(a) || a.localeCompare(b));
   for (const r of L) { const n = Math.min(left, worksCells(r)); if (r === R) return n; left -= n; } return 0;
 }
-const cellLoad = R => state.projects.filter(p => (p.btp && p.status === 'active' || p.tender && p.status === 'queued') && p.type !== 'segment' && projectRegion(p) === R).length;
+const cellLoad = R => state.projects.filter(p => (p.btp && p.status === 'active' || p.tender && p.status === 'queued') && p.type !== 'segment' && !p.agency && projectRegion(p) === R).length;
 const cellRoom = R => cellsLiveIn(R) * BTP.cell.projects - cellLoad(R);
 function setCells(R, n) { (state.worksCells = state.worksCells || {})[R] = clamp(n, 0, BTP.maxCells); updateLabor(); return null; }
 
@@ -57,11 +57,11 @@ function btpOpen(a) {
   addLog(`${a.name} ouvre une entreprise de travaux${v > 1 ? ` ; ses fondateurs y mettent ${fmt(Math.round(v))} venus de l’étranger` : ''}. Elle répondra aux appels d’offres de l’État.`);
 }
 // Une réponse à un appel d'offres, ou pourquoi il n'y en a pas
-function btpBid(a, p, plan, R, n) {
+function btpBid(a, p, plan, R, n, s = 1) { // s : la part du prix versée au fil du chantier ; le reste, l'entreprise l'avance
   const B = a.btp, here = B.regions.includes(R); if (!here && B.regions.length >= Object.keys(PROG.regions).length) return null;
   if (btpSites(a).filter(q => projectRegion(q) === R).length >= BTP.sitesPerT || plan.total > btpMax(a)) return null;
-  const price = Math.round(plan.total * (1 + btpMargin(a, n)) / 10) * 10, free = a.cash - btpHeld(a) - btpSites(a).reduce((t, q) => t + btpNeed(q.btpEst || 0, q.btpPrice || 0), 0);
-  if (free < btpNeed(plan.total, price) + (here ? 0 : WAGES.T * BTP.techPay * 6)) return null;
+  const price = Math.round(plan.total * (1 + btpMargin(a, n)) / 10) * 10, free = a.cash - btpHeld(a) - btpSites(a).reduce((t, q) => t + btpNeed(q.btpEst || 0, (q.btpPrice || 0) * (q.btpShare ?? 1)), 0);
+  if (free < btpNeed(plan.total, price * s) + (here ? 0 : WAGES.T * BTP.techPay * 6)) return null;
   return { a, price, weeks: Math.ceil(plan.minWeeks * BTP.slack + BTP.startWeeks) };
 }
 const btpWhyNone = (p, plan, R) => { const L = btpAll(); return plan.total > Math.max(0, ...L.map(btpMax)) ? 'l’ouvrage est trop gros pour les entreprises d’aujourd’hui' : L.every(a => btpSites(a).filter(q => projectRegion(q) === R).length >= BTP.sitesPerT) ? 'leurs techniciens sont pris dans cette région' : 'aucune n’a la caisse pour l’avancer'; };
@@ -107,8 +107,9 @@ function awardTender(p, win, bids, plan, R) {
 }
 // Un versement de l'État : 30 % à la signature, 30 % à la moitié, 40 % à la livraison (moins les pénalités)
 function contractPay(p, k, cut = 0) {
-  const a = btpBySite(p), v = Math.max(0, p.btpPrice * BTP.pay[k] - cut); p.btpStep = k + 1; if (!a || !(v > 0)) return;
-  a.cash += v; a.btp.sales += v; p.btpPaid += v; p.spent = (p.spent || 0) + v; state.pendingCapital += v; noteWorksSpend(v, p.ministry);
+  const a = btpBySite(p), v = Math.max(0, p.btpPrice * (p.btpShare ?? 1) * BTP.pay[k] - cut); p.btpStep = k + 1; if (!a || !(v > 0)) return;
+  a.cash += v; a.btp.sales += v; p.btpPaid += v; if (p.agency) { agencyPay(p, v); p.spent = (p.spent || 0) + v; return; } // l'Office paie sur sa caisse
+  p.spent = (p.spent || 0) + v; state.pendingCapital += v; noteWorksSpend(v, p.ministry);
 }
 function contractWeek(p) {
   const a = btpBySite(p); if (!a) { p.btp = null; return; }

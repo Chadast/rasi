@@ -112,7 +112,7 @@ function sessionBuild(pl) {
   const D = (state.districts || []).map(d => d.budget).filter(b => b && b.year === pl.year), dAsk = D.reduce((t, b) => t + (b.ask || 0) + (b.opAsk || 0), 0);
   const cash = Math.max(0, state.treasury - monthlyExpenses() * BUDGET.resumeMonths), reserve = SESSION.spare * (own + endowment);
   const rows = {}, row = m => rows[m] = rows[m] || { m, opex: 0, capex: 0, list: [] };
-  for (const m of Object.keys(MINISTRY_OPEX)) { const v = opexNeed(m) * 12 * (1 + SESSION.growth) + crewAsk(m) * 12 - (m === 'works' ? Math.min(worksStaffNeed() * 12, R.total * SESSION.labourShare) : 0); if (v > 0.5) { row(m).fair = v; row(m).opex = v * (1 + trustPad(m)); } } // le personnel de chantier est déjà dans le coût des chantiers
+  for (const m of Object.keys(MINISTRY_OPEX)) { const v = opexNeed(m) * 12 * (1 + SESSION.growth) + crewAsk(m) * 12 + (m === 'finance' ? secAsk() * 12 : 0) - (m === 'works' ? Math.min(worksStaffNeed() * 12, R.total * SESSION.labourShare) : 0); if (v > 0.5) { row(m).fair = v; row(m).opex = v * (1 + trustPad(m)); } } // le personnel de chantier est déjà dans le coût des chantiers
   R.rows.forEach((r, i) => { const x = row(r.ministry); x.capex += r.cost; x.list.push({ key: r.key, name: r.name, cost: r.cost, rank: sessionRank(r, i) }); });
   const lines = budgetAsks(), lAsk = Object.values(lines).reduce((t, l) => t + l.ask, 0);
   const progs = agencyBudgetYear(), base = own + endowment + cash - debt - reserve - progs, opex = Object.values(rows).reduce((t, x) => t + x.opex, 0), room = base - opex;
@@ -141,7 +141,8 @@ function sessionAdvise(pl) {
   return { grant: G, borrow: Math.ceil(borrow), districts: Math.floor(grants), lines, pick };
 }
 function sessionState(pl) {
-  if (!pl.session) { const A = sessionAdvise(pl); pl.session = { advice: A, grant: JSON.parse(JSON.stringify(A.grant)), borrow: A.borrow, lines: { ...A.lines }, pick: { ...A.pick }, touched: {} }; }
+  if (!pl.session) { const A = sessionAdvise(pl); pl.session = { advice: A, grant: JSON.parse(JSON.stringify(A.grant)), borrow: A.borrow, lines: { ...A.lines }, pick: { ...A.pick }, touched: {}, no: {}, ok: {}, env: {} }; for (const k in SECRETARIES) groupPropose(pl, k, groupAdvice(pl, k)); }
+  pl.session.no = pl.session.no || {}; pl.session.ok = pl.session.ok || {}; pl.session.env = pl.session.env || {}; // une session ouverte avant les secrétaires
   if (!pl.session.lines) { pl.session.lines = {}; pl.session.pick = pl.session.pick || {}; const A = sessionAdvise(pl); // une session ouverte avant les quatre budgets de plus : vide d'abord, sinon l'avis se redemande sans fin
     Object.assign(pl.session, { lines: { ...A.lines }, pick: { ...A.pick } }); Object.assign(pl.session.advice, { lines: A.lines, pick: A.pick }); }
   return pl.session;
@@ -160,30 +161,102 @@ function sessionSums(pl) {
 }
 // Une année où les Finances elles-mêmes ne bouclent pas : leur avis reste possible, et la caisse manquera
 function sessionFloor(pl) { const S = sessionBuild(pl), A = sessionAdvise(pl); return Math.min(0, S.base + A.borrow - A.districts - Object.values(A.lines).reduce((t, v) => t + v, 0) - Object.values(A.grant).reduce((t, g) => t + g.opex + g.capex, 0)); }
-function sessionFollow(pl) {
-  pl.session = null; const A = sessionState(pl).advice, ask = (state.districts || []).filter(d => d.budget && d.budget.year === pl.year), tot = ask.reduce((t, d) => t + d.budget.ask + (d.budget.opAsk || 0), 0), k = tot > 0 ? Math.min(1, A.districts / tot) : 1;
-  pl.dgrants = {}; pl.ogrants = {};
-  if (k < 0.999) for (const d of ask) { pl.dgrants[d.id] = Math.round(d.budget.ask * k); pl.ogrants[d.id] = Math.round((d.budget.opAsk || 0) * k); }
-}
+function sessionFollow(pl) { pl.session = null; pl.dgrants = {}; pl.ogrants = {}; sessionState(pl); } // l'enveloppe des Finances, partagée par les secrétaires
 function sessionSet(m, f, v) {
   const pl = state.planning, Z = pl && sessionState(pl), S = pl && sessionBuild(pl).rows[m]; if (!Z || !isFinite(v)) return;
   if (m === 'borrow') { Z.borrow = clamp(Math.round(v), 0, Math.ceil(sessionBuild(pl).able)); return; }
+  if (f === 'env') { const N = groupSums(pl, m); groupPropose(pl, m, clamp(Math.round(v), 0, Math.ceil(N.ask))); return; }
+  { const k = groupOf(f === 'line' ? BUDGET_LINES[m].ministry : f === 'pick' ? 'commerce' : m); if (k) delete Z.ok[k]; }
   if (f === 'line') { const l = sessionBuild(pl).lines[m]; if (l) Z.lines[m] = clamp(Math.round(v), 0, l.ask); return; }
   if (f === 'pick') { if (v) Z.pick[m] = 1; else delete Z.pick[m]; return; }
+  if (f === 'capex' && S) for (const l of S.list) delete Z.no[l.key]; // un montant réglé à la main : l'ordre du programme décide
   Z.grant[m] = Z.grant[m] || { opex: 0, capex: 0 }; Z.grant[m][f] = clamp(Math.round(v), 0, Math.round(S ? S[f] : v)); Z.touched[m] = 1;
 }
 // Un chantier est payé si le montant accordé à son ministère le couvre, dans l'ordre du programme
 function sessionPaid(pl, rows) {
   const Z = sessionState(pl), cum = {}, out = new Set();
-  for (const r of rows) { const g = (Z.grant[r.ministry] || { capex: 0 }).capex; if ((cum[r.ministry] || 0) + r.cost <= g + 1) { cum[r.ministry] = (cum[r.ministry] || 0) + r.cost; out.add(r.key); } }
+  for (const r of rows) { const g = (Z.grant[r.ministry] || { capex: 0 }).capex; if (!(Z.no || {})[r.key] && (cum[r.ministry] || 0) + r.cost <= g + 1) { cum[r.ministry] = (cum[r.ministry] || 0) + r.cost; out.add(r.key); } }
   return out;
 }
 // Prendre un chantier de plus, ou le retirer : le montant de son ministère suit
 function sessionPay(key, on) {
   const pl = state.planning; if (!pl) return; const r = programRows(pl).rows.find(x => x.key === key), Z = sessionState(pl); if (!r) return;
   const g = Z.grant[r.ministry] = Z.grant[r.ministry] || { opex: 0, capex: 0 };
-  g.capex = Math.max(0, Math.round(g.capex + (on ? r.cost : -r.cost))); Z.touched[r.ministry] = 1;
+  g.capex = Math.max(0, Math.round(g.capex + (on ? r.cost : -r.cost))); Z.touched[r.ministry] = 1; if (on) delete Z.no[key]; else Z.no[key] = 1; { const k = groupOf(r.ministry); if (k) delete Z.ok[k]; }
   if (on) { const o = pl.order, i = o.indexOf(key), rows = programRows(pl).rows, paid = sessionPaid(pl, rows), first = rows.find(x => x.ministry === r.ministry && !paid.has(x.key) && x.key !== key); if (first && i > o.indexOf(first.key) && o.indexOf(first.key) >= 0) { o.splice(i, 1); o.splice(o.indexOf(first.key), 0, key); } }
+}
+
+// ---------- Les secrétaires : quatre groupes, quatre propositions ----------
+const groupOf = m => Object.keys(SECRETARIES).find(k => SECRETARIES[k].mins.includes(m)) || null;
+const groupDesks = k => SECRETARIES[k].mins.filter(m => MINISTRY_OPEX[m] || m === 'research').filter(m => founded(m) && ministerOf(m));
+// Le secrétaire garde son ministère : aucun poste de plus. Celui que le Gouverneur a choisi, sinon le plus compétent, puis celui qui a le plus sa confiance
+function secretaryOf(k) {
+  const L = groupDesks(k); if (L.length < SECRETARY.from) return null;
+  const pick = (state.secretaries || {})[k], m = L.includes(pick) ? pick : L.slice().sort((a, b) => (ministerOf(b).competence || 3) - (ministerOf(a).competence || 3) || loyaltyOf(b) - loyaltyOf(a))[0];
+  return { m, L: ministerOf(m), chosen: m === pick, ready: ((state.secOffices || {})[k] || {}).T >= 1 };
+}
+// Le secrétariat : 1 T, 1 Q et 2 N, payés par les Finances. Demandé au budget, embauché en janvier, ou tout de suite par le Gouverneur. Sans son T, il ne propose rien
+const secHave = k => (state.secOffices || {})[k] || {};
+const secCostNow = () => Object.values(state.secOffices || {}).reduce((t, c) => t + crewCost(c), 0);
+function secMissing(k) { if (groupDesks(k).length < SECRETARY.from) return null; const n = {}; for (const q in SECRETARY.crew) { const v = SECRETARY.crew[q] - (secHave(k)[q] || 0); if (v > 0) n[q] = v; } return Object.keys(n).length ? n : null; }
+const secAsk = () => { if (autonomyMonths() < CREW.months) return 0; let t = 0; for (const k in SECRETARIES) { const n = secMissing(k); if (n && !crewWhy(n)) t += crewCost(n); } return t; };
+function secHire(k, auto) {
+  const n = secMissing(k); if (!n) return 'Ce secrétariat a tout son personnel.'; const why = crewWhy(n); if (why) return why;
+  const c = (state.secOffices = state.secOffices || {})[k] = { ...secHave(k) }; for (const q in n) c[q] = (c[q] || 0) + n[q]; updateLabor();
+  addLog(`Le secrétariat ${SECRETARIES[k].short} ouvre au Cabinet : ${affList(Object.entries(n).map(([q, v]) => `${fmtP(v)} ${q}`))}${auto ? ', prévus au budget' : ''}.`); return null;
+}
+function setSecretary(k, m) {
+  if (!SECRETARIES[k] || !groupDesks(k).includes(m)) return 'Ce ministre n’est pas du groupe.';
+  (state.secretaries = state.secretaries || {})[k] = m; const L = ministerOf(m);
+  addLog(`${L.name} devient secrétaire ${SECRETARIES[k].short}, et garde le ministère ${duMinistere(m)}.`); journalOfficiel(m, L.name, 'Nomination d’un secrétaire', SECRETARIES[k].name);
+  if (state.planning && state.planning.session) { const Z = sessionState(state.planning); groupPropose(state.planning, k, groupSums(state.planning, k).given); delete Z.ok[k]; }
+  return null;
+}
+const groupDistricts = pl => (state.districts || []).filter(d => d.budget && d.budget.year === pl.year);
+const groupLines = (S, k) => Object.keys(S.lines).filter(l => groupOf(BUDGET_LINES[l].ministry) === k);
+// Ce que les Finances donneraient au groupe
+function groupAdvice(pl, k) {
+  const S = sessionBuild(pl), A = pl.session.advice; let t = k === 'politics' ? A.districts : 0;
+  for (const m in A.grant) if (groupOf(m) === k) t += A.grant[m].opex + A.grant[m].capex;
+  for (const l of groupLines(S, k)) t += A.lines[l] || 0; return t;
+}
+// Demandé, accordé, et ce qui attend, pour un groupe (k null : les Finances et ce qui n'est d'aucun groupe)
+function groupSums(pl, k) {
+  const S = sessionBuild(pl), Z = sessionState(pl), R = { k, ask: 0, given: 0, opexAsk: 0, opex: 0, rows: [], lines: groupLines(S, k), wait: [], kept: [] };
+  for (const m in S.rows) if (groupOf(m) === k) { const r = S.rows[m], g = Z.grant[m] || { opex: 0, capex: 0 }; R.rows.push(r); R.ask += r.opex + r.capex; R.given += g.opex + g.capex; R.opexAsk += r.opex; R.opex += g.opex; }
+  const prog = programRows(pl).rows; for (const r of R.rows) for (const l of r.list) { const p = prog.find(x => x.key === l.key); (p && !p.beyond ? R.kept : R.wait).push({ ...l, m: r.m, why: p && p.o ? p.o.why : '' }); }
+  for (const l of R.lines) { R.ask += S.lines[l].ask; R.given += l === 'reserve' ? S.lines.reserve.items.filter(x => Z.pick[x.g]).reduce((t, x) => t + x.cost + x.storeCost, 0) : Z.lines[l] || 0; }
+  if (k === 'politics') for (const d of groupDistricts(pl)) { R.dAsk = (R.dAsk || 0) + d.budget.ask + (d.budget.opAsk || 0); R.d = (R.d || 0) + clamp(pl.dgrants[d.id] ?? d.budget.ask, 0, d.budget.ask) + clamp((pl.ogrants || {})[d.id] ?? d.budget.opAsk ?? 0, 0, d.budget.opAsk || 0); }
+  R.ask += R.dAsk || 0; R.given += R.d || 0; R.wait.sort((a, b) => b.rank - a.rank); R.kept.sort((a, b) => b.rank - a.rank); return R;
+}
+// Le partage que propose le secrétaire : le fonctionnement, puis le reste par importance, avec une faveur pour son ministère (d'autant plus forte qu'il est peu compétent)
+function groupPropose(pl, k, E) {
+  const S = sessionBuild(pl), Z = pl.session, s0 = secretaryOf(k), sec = s0 && s0.ready ? s0 : null, rows = Object.values(S.rows).filter(r => groupOf(r.m) === k), fav = sec ? Math.max(0, SECRETARY.bias - SECRETARY.skill * (sec.L.competence || 3)) : 0;
+  const need = rows.reduce((t, r) => t + Math.min(r.opex, r.fair ?? Infinity), 0), cut = need > E ? E / need : 1, all = []; let left = E; Z.no = Z.no || {}; Z.env = Z.env || {}; Z.ok = Z.ok || {};
+  for (const r of rows) { const o = Math.floor(Math.min(r.opex, r.fair ?? Infinity) * cut); Z.grant[r.m] = { opex: o, capex: 0 }; left -= o; for (const l of r.list) all.push({ ...l, m: r.m, rank: l.rank + (sec && sec.m === r.m ? fav : 0) }); }
+  for (const l of groupLines(S, k)) if (l === 'reserve') for (const x of S.lines.reserve.items) { delete Z.pick[x.g]; if (x.had || x.cost > x.storeCost) all.push({ g: x.g, cost: x.cost + x.storeCost, rank: x.had ? 700 : x.g === 'food' ? 60 : x.score / 10 }); } else { Z.lines[l] = 0; all.push({ line: l, cost: Math.min(S.lines[l].ask, S.lines[l].fair), rank: { entOpex: 750, research: 45, entCapex: 25 }[l] }); }
+  const D = k === 'politics' ? groupDistricts(pl) : [], dAsk = D.reduce((t, d) => t + d.budget.ask + (d.budget.opAsk || 0), 0); if (dAsk > 0) all.push({ dist: 1, cost: dAsk, rank: 500 });
+  for (const l of all.sort((a, b) => b.rank - a.rank)) {
+    if (l.dist) { const q = clamp(left / dAsk, 0, 1); left -= q * dAsk; for (const d of D) if (q < 0.999) { pl.dgrants[d.id] = Math.round(d.budget.ask * q); (pl.ogrants = pl.ogrants || {})[d.id] = Math.round((d.budget.opAsk || 0) * q); } else { delete pl.dgrants[d.id]; if (pl.ogrants) delete pl.ogrants[d.id]; } }
+    else if (l.g) { if (l.cost <= left + 1) { Z.pick[l.g] = 1; left -= l.cost; } }
+    else if (l.line) { const v = Math.floor(clamp(l.cost, 0, Math.max(0, left))); Z.lines[l.line] = v; left -= v; }
+    else if (l.cost <= left + 1) { Z.grant[l.m].capex += l.cost; left -= l.cost; delete Z.no[l.key]; } else Z.no[l.key] = 1;
+  }
+  for (const r of rows) Z.grant[r.m].capex = Math.ceil(Z.grant[r.m].capex);
+  Z.env[k] = Math.round(E); delete Z.ok[k];
+}
+const groupsAsking = pl => Object.keys(SECRETARIES).filter(k => groupSums(pl, k).ask >= 1);
+const groupsLeft = pl => { const Z = sessionState(pl); return groupsAsking(pl).filter(k => !Z.ok[k]); };
+function groupOk(k) { const pl = state.planning; if (!pl) return; const Z = sessionState(pl); for (const g of k ? [k] : groupsAsking(pl)) Z.ok[g] = state.day + 1; }
+// La discussion : le secrétaire présente, un ministre servi défend, un ministre qui attend se plaint
+function groupTalk(pl, k) {
+  const N = groupSums(pl, k), s0 = secretaryOf(k), sec = s0 && s0.ready ? s0 : null, n = v => fmt(Math.round(v)), out = [], v = (pl.year + k.length) % 2, who = m => { const L = ministerOf(m); return L ? { name: L.name, role: bureauName(m) } : null; };
+  const short = N.ask - N.given, F = ministerOf('finance');
+  out.push({ ...(sec ? { name: sec.L.name, role: `secrétaire ${SECRETARIES[k].short}` } : { name: F ? F.name : 'Les Finances', role: 'Finances, faute de secrétaire' }), text: short < N.ask * 0.02 ? `Mes ministères demandent ${n(N.ask)}, et tout passe.` : N.given < 1 ? 'Il ne reste rien pour ce groupe cette année. Tout attend.' : v ? `On me demande ${n(N.ask)} et j’en ai ${n(N.given)}. J’ai payé le fonctionnement d’abord, puis ce qui presse.` : `Avec ${n(N.given)} sur ${n(N.ask)} demandés, il fallait choisir. Voici mon partage.` });
+  const good = N.kept.find(l => (!sec || l.m !== sec.m) && who(l.m)) || N.kept.find(l => who(l.m)); if (good) out.push({ ...who(good.m), text: `« ${good.name} » a son argent${good.why ? `. ${good.why.charAt(0).toUpperCase() + good.why.slice(1).replace(/\.$/, '')}` : ''}.` });
+  const bad = N.wait.find(l => who(l.m) && (!good || l.m !== good.m)) || N.wait.find(l => who(l.m)); if (bad) { const mine = sec && N.kept.find(l => l.m === sec.m && l.rank < bad.rank); out.push({ ...who(bad.m), text: `« ${bad.name} » attend encore un an, pour ${n(bad.cost)}.${mine ? ` Et le secrétaire a gardé le sien, « ${mine.name} », qui pressait moins.` : ''}`, key: bad.key }); }
+  else { const cutM = N.rows.find(r => who(r.m) && r.opex > 0 && (sessionState(pl).grant[r.m] || { opex: 0 }).opex < Math.min(r.opex, r.fair ?? r.opex) * 0.95); if (cutM) out.push({ ...who(cutM.m), text: `Il me faut ${n(cutM.opex)} pour tenir mes bureaux. Avec moins, nous travaillerons moins bien.` }); }
+  return out;
 }
 
 // ---------- Le conseil devant le budget ----------
@@ -216,8 +289,8 @@ Object.assign(AFFAIRS, {
     open: ['les ministères demandent {a} pour {y}. Nous pouvons compter sur {e}.', 'j’ai additionné les demandes de {y} : {a}. L’enveloppe est de {e}.'],
     cause() { const pl = state.planning, X = pl && sessionSums(pl); return X ? `Recettes propres ${fmt(Math.round(X.own))}, dotation ${fmt(Math.round(X.endowment))}${X.cash >= 1 ? `, en caisse ${fmt(Math.round(X.cash))}` : ''}, emprunt ${fmt(Math.round(X.borrow))}. Il faut en retirer ${fmt(Math.round(X.debt))} d’échéances et ${fmt(Math.round(X.reserve))} de réserve pour les imprévus.` : ''; },
     after: () => { const y = state.planning ? state.planning.year : 0, k = sessionCouncil(y - 1); return [['1er octobre', 'la conférence arrête les chantiers et leur ordre'], ['25 octobre', k === 'vote' ? 'le conseil vote' : k === 'avis' ? 'le conseil donne son avis' : 'le conseil est informé'], ['1er janvier', 'sans budget arrêté, l’ancien s’applique, sans chantier nouveau, et la Commission le note']]; },
-    table: () => { const pl = state.planning; if (!pl) return []; const X = sessionSums(pl), Z = sessionState(pl); return Object.values(X.rows).sort((a, b) => b.opex + b.capex - a.opex - a.capex).slice(0, 8).map(r => { const g = Z.advice.grant[r.m] || { opex: 0, capex: 0 }, a = r.opex + r.capex, k = a > 0 ? (g.opex + g.capex) / a : 1; return [bureauName(r.m), `${fmt(Math.round(a))} demandés : ${k > 0.98 ? '<b class="st-pour">favorable</b>' : k > 0.5 ? `<b class="st-reserve">à réduire</b> à ${fmt(Math.round(g.opex + g.capex))}` : `<b class="st-contre">à reporter</b>, ${fmt(Math.round(g.opex + g.capex))} cette année`}`]; }).concat(X.lAsk >= 1 ? [['Entreprises, recherche, réserve', `${fmt(Math.round(X.lAsk))} demandés, ${fmt(Math.round(Object.values(Z.advice.lines || {}).reduce((t, v) => t + v, 0)))} proposés`]] : []); },
-    afterTitle: 'Le calendrier', options: () => [], empty: 'Aucune demande.', head: 'L’avis des Finances, ministère par ministère', keep: true, foot: 'session',
+    table: () => { const pl = state.planning; if (!pl) return []; const Z = sessionState(pl); return groupsAsking(pl).map(k => { const N = groupSums(pl, k), r = N.ask > 0 ? N.given / N.ask : 1; return [SECRETARIES[k].name, `${fmt(Math.round(N.ask))} demandés : ${r > 0.98 ? '<b class="st-pour">tout passe</b>' : `<b class="${r > 0.5 ? 'st-reserve' : 'st-contre'}">${fmt(Math.round(N.given))} proposés</b>`}${N.wait.length ? `, ${fmt(N.wait.length)} chantier${N.wait.length > 1 ? 's' : ''} en attente` : ''}${Z.ok[k] ? ', validé' : ''}`]; }); },
+    afterTitle: 'Le calendrier', options: () => [], empty: 'Aucune demande.', head: 'Ce que les quatre groupes demandent, et ce que leurs secrétaires proposent', keep: true, foot: 'session',
     sum() { const pl = state.planning; if (!pl) return null; const X = sessionSums(pl); return { title: 'L’enveloppe', rows: [['Enveloppe', fmt(Math.round(X.envelope))], ['Demandé', fmt(Math.round(X.opex + X.capex + X.dAsk + X.lAsk))], ['Accordé', fmt(Math.round(X.given))], ['Reste', fmtSigned(Math.round(X.left))]] }; },
   },
   budv: {

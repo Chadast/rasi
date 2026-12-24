@@ -191,7 +191,7 @@ function housingWeek() {
   {
     const pop = Object.values(state.groups).reduce((t, g) => t + groupPop(g), 0);
     const tenants = pop > 0 ? (groupPop(state.groups.contract) + groupPop(state.groups.migrants)) / pop : 0;
-    const left = Math.max(0, budget), rentPaid = left * tenants;
+    const left = Math.max(0, budget), rentPaid = left * tenants; state.houseLeft = state.houseLeft === undefined ? left : state.houseLeft * 0.9 + left * 0.1; // ce qui reste du poste logement, lissé : de quoi prendre un crédit
     toHH('profits', rentPaid, 'rent');
     const land = districtsLandTax(rentPaid); // lot C : l'impôt foncier du district, pris sur les loyers des propriétaires
     state.purse.profits -= land;

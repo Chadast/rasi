@@ -83,6 +83,7 @@ function crewAsk(m) {
 function crewsYear() {
   const V = voteNow(); if (!V) return;
   for (const m in MINISTRY_OPEX) for (let i = 0; i < CREW.perYear; i++) { const n = founded(m) && crewNext(m), v = V.by[m]; if (!n || !v || opexNeed(m) + crewCost(n) > v.opex / 12 + 1 || crewHire(m, true)) break; }
+  for (const k in SECRETARIES) { const v = V.by.finance, n = secMissing(k); if (n && v && opexNeed('finance') + crewCost(n) <= v.opex / 12 + 1) secHire(k, true); } // les secrétariats que le budget a votés
 }
 
 // ---------- Les paysans indépendants, la forêt, la côte ----------

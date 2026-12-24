@@ -114,8 +114,8 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_council.js` | 498 | conseil local : sièges, opinions, lois, ordonnances et décrets, sessions, démarches, promesses, pièces du conseil au parapheur |
 | `sim_cloud.js` | 391 | partie en ligne (lot BV4-1) : lignes du registre (hebdomadaires, mensuelles), file d'envoi, connexion, sauvegardes compressées, clics. |
 | `sim_plan.js` | 831 | objectifs annuels : objectifs, marche à suivre, programme, ouverture et validation de l'écran d'octobre, budget, bilan et exceptions. |
-| `sim_session.js` | 188 | session budgétaire : demandes, avis des Finances, arbitrage, conseil, budget voté et reconduit (après `sim_affaires.js`) |
-| `sim_programmes.js` | 437 | grands programmes : agences et leur caisse, déclencheurs, ouvrages, montage, ensembles par région, office du logement, notes de prospection (après `sim_session.js`) |
+| `sim_session.js` | 188 | session budgétaire : demandes, avis des Finances, arbitrage, quatre secrétaires et leurs secrétariats, conseil, budget voté et reconduit (après `sim_affaires.js`) |
+| `sim_programmes.js` | 437 | grands programmes : agences et leur caisse, déclencheurs, ouvrages, montage, ensembles par région, office du logement, maisons du bois à la brique, notes de prospection (après `sim_session.js`) |
 | `sim_btp.js` | 210 | entreprises de travaux : loi sur la construction, cellules par région, appels d’offres, marchés, techniciens prêtés (après `sim_programmes.js`) |
 | `sim_groupes.js` | 587 | patrons, parts, caisse commune, rachats, fermetures, Épargne populaire investisseur, obligations, étrangers, fonds et repreneurs, procès entre privés (après `sim_btp.js`) |
 | `ui_groupes.js` | 40 | page des marchés publics, bloc « Marché » d’un chantier, et les groupes privés (après `ui_participations.js`) |

@@ -978,6 +978,15 @@ const BUDGET_LINES = {
   research: { name: 'Recherche', ministry: 'research', who: 'Recherche', what: 'les salaires des équipes et les biens des essais' },
   reserve: { name: 'Réserve stratégique', ministry: 'commerce', who: 'Agence de la réserve', what: 'les stocks achetés, produit par produit' },
 };
+// Les secrétaires (24 décembre 2026, décision de l'auteur) : le budget se lit en quatre groupes de ministères. Un secrétaire, choisi parmi les ministres du groupe,
+// propose le partage de l'enveloppe de son groupe ; le Gouverneur valide. Les Finances restent à part, pour pouvoir dire non aux quatre.
+const SECRETARIES = {
+  productivity: { name: 'Productivité', short: 'à la Productivité', mins: ['economy', 'industry', 'mines', 'agriculture', 'commerce', 'transport', 'works', 'research', 'holdings', 'exchange'] },
+  human: { name: 'Capital humain', short: 'au Capital humain', mins: ['school', 'health'] },
+  security: { name: 'Sécurité et relations extérieures', short: 'à la Sécurité et aux Relations extérieures', mins: ['defense', 'foreign'] },
+  politics: { name: 'Affaires politiques', short: 'aux Affaires politiques', mins: ['interior', 'justice', 'districts', 'governor', 'council', 'commission'] },
+};
+const SECRETARY = { from: 2, bias: 40, skill: 6, crew: { T: 1, Q: 1, N: 2 } }; // deux ministres au moins dans le groupe ; points de faveur pour son propre ministère, moins sa compétence ; le personnel d'un secrétariat : un T vient toujours avec son Q et ses deux N (auteur)
 const BUDGET_RULES = {
   lossMonths: 6,          // exploitation : six mois des pertes d'aujourd'hui
   round: 500,

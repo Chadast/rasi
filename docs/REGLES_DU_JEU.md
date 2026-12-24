@@ -1749,3 +1749,21 @@ Règle des pages : une page, un concept, une action ; de vraies tables ; un doss
 - La part de chaque groupe dans les vivres de la semaine suit ce qu'il y met, sur ce qui s'est vraiment acheté. Partie de 1870, 104 semaines : couverture de 73,8 % puis 85 % avant, 95 % puis 100 % après ; aucun mort de faim en 1870, prix des vivres un peu plus haut.
 
 - **Prix d'un niveau** (`nextLevelSpec`, `sim_production.js`) : le même calcul sert à l'estimer et à le bâtir, équipement des recherches compris (machines, outils). Avant, l'estimation les oubliait : une ferme de 1873 annonçait 1 456 et payait plus de 7 000.
+
+## Quatre secrétaires, et du bois à la brique (24 décembre 2026, version 20261423)
+
+### Les secrétaires (`SECRETARIES`, `SECRETARY`, `secretaryOf`, `groupPropose`, `sim_session.js`)
+
+- Le budget se lit en quatre groupes de ministères : Productivité, Capital humain, Sécurité et relations extérieures, Affaires politiques (Intérieur, Justice, dotations des districts). Les Finances restent à part.
+- **Le secrétaire** est un ministre du groupe, qui garde son ministère : le plus compétent, ou celui que le Gouverneur nomme (`setSecretary`, Cabinet › Secrétaires). Il en faut deux dans le groupe (`SECRETARY.from`).
+- **Son secrétariat** : 1 T, 1 Q et 2 N (`state.secOffices`), payés par les Finances. Demandé au budget de septembre (`secAsk`), embauché en janvier s'il est voté (`crewsYear`), ou tout de suite (`secHire`). Sans son T, les Finances proposent à sa place. Règle de l'auteur : un T ne vient jamais seul, son équipe est 1 Q et 2 N.
+- **Sa proposition** : l'enveloppe que les Finances donneraient au groupe (`groupAdvice`), le fonctionnement d'abord, puis le reste par importance. Il a une faveur pour son propre ministère : 40 points moins 6 par point de compétence.
+- **Le Gouverneur valide** groupe par groupe (`groupOk`) ; le budget ne s'arrête pas tant qu'un groupe attend. Changer un montant enlève la validation. Chaque chantier refusé reste visible, avec un bouton « Payer » ; un refus est gardé (`session.no`), même s'il reste de l'argent.
+- La discussion (`groupTalk`) : le secrétaire présente, un ministre servi défend, un ministre qui attend se plaint.
+
+### Du bois à la brique (`renewWeek`, `renewDone`, `PROG.renew`, `houseRenew`, `sim_programmes.js`)
+
+- L'Office passe des places en bois à la brique dans les bourgs, sans déloger personne : quatre projets à la fois, de 10 000 au moins. La famille rembourse en dix ans à 7 % ; l'entretien tombe de 5 % à 1 % par an. Le joueur n'a rien à faire.
+- **Qui paie** : l'Office s'il a l'argent, sur appel d'offres (en régie, il bâtit lui-même) ; sinon l'entreprise de travaux d'un groupe avance tout, ou le reste si l'Office met 20 % au moins (société commune) ; sinon un patron prête. Celui qui avance touche sa part des mensualités (`lease.by`, `leaseTo`). Une entreprise qui abandonne le chantier perd ce qu'elle avait avancé.
+- **Limites** : l'Office garde d'abord de quoi bâtir pour ceux qui n'ont pas de toit ; les nouveaux crédits ne dépassent pas la moitié de ce qui reste du poste logement (`state.houseLeft`).
+- Un contrat de l'Office ne prend pas de place dans les cellules de marchés publics (`cellLoad`).

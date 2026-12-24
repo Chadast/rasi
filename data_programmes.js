@@ -35,6 +35,9 @@ const PROG = {
     sewer: { bricks: 65, N: 15, Q: 1.5 } }, // par km : 65 000 briques (la moitié du grand collecteur)
   // Le logement : un lot de dix maisons de briques (cinquante places), en crédit-bail sur vingt ans à 6 %
   house: { places: 50, homes: 10, N: 3, Q: 1, years: 20, rate: 0.06 },
+  // Les places en bois passent à la brique (24 décembre 2026, décision de l'auteur) : la famille prend un crédit, une entreprise fait le travail. L'Office paie s'il a l'argent (appel d'offres) ;
+  // sinon un groupe avance tout, ou le reste (société commune avec l'Office), et se rembourse sur les mensualités
+  renew: { years: 10, rate: 0.07, live: 4, share: 0.5, jv: 0.2 }, // crédit ; projets à la fois ; part de ce qui reste du poste logement que les familles peuvent engager ; part de l'Office au moins dans une société commune
   plant: { ha: 400, N: 0.25, tools: 0.02, years: 25 }, // reboiser : hectares par case, travail et outils par hectare, années avant la première coupe
   townDrains: { iron: 9, bricks: 40 },     // un bourg neuf : 9 t de fonte pour l'eau et les branchements, 40 000 briques pour l'évacuation des rues
   regions: { front: 'Front de mer', barre: 'Zone de barre', ouest: 'Plaine ouest', est: 'Plaine est', plateau: 'Plateau nord', monts: 'Montagnes' },
@@ -51,6 +54,8 @@ Object.assign(PROJECTS, {
     materials: { iron: PROG.link.water.iron }, labor: { N: { monthMen: PROG.link.water.N, max: 15 }, Q: { monthMen: PROG.link.water.Q, max: 2 } }, effect: { link: 'water' } },
   houseBlock: { cat: 'urbanisme', name: 'Lot de dix maisons', ministry: 'interior', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinquante places dans un bourg, remises à l’office du logement. Les familles les paient chaque mois, et la maison est à elles au dernier paiement.',
     materials: Object.fromEntries(Object.entries(HOUSING.durable.perPlace).map(([g, q]) => [g, Math.ceil(q * PROG.house.places)])), labor: { N: { monthMen: PROG.house.N * PROG.house.homes, max: 15 }, Q: { monthMen: PROG.house.Q * PROG.house.homes, max: 5 } }, effect: { houses: true } },
+  houseRenew: { cat: 'urbanisme', name: 'Dix maisons à passer en briques', ministry: 'interior', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Cinquante places en bois rebâties en briques, sans déloger personne. Les familles les remboursent chaque mois.',
+    materials: Object.fromEntries(Object.entries(HOUSING.durable.perPlace).map(([g, q]) => [g, Math.ceil(q * PROG.house.places)])), labor: { N: { monthMen: PROG.house.N * PROG.house.homes, max: 15 }, Q: { monthMen: PROG.house.Q * PROG.house.homes, max: 5 } }, effect: { renew: true } },
   plantation: { cat: 'production', name: 'Plantation d’arbres', ministry: 'agriculture', site: 'land', repeatable: true, hidden: true, agencyOnly: true, description: 'Des arbres plantés sur des terres vides. La première coupe attend vingt-cinq ans.',
     materials: { tools: Math.ceil(PROG.plant.ha * PROG.plant.tools) }, labor: { N: { monthMen: PROG.plant.ha * PROG.plant.N, max: 40 } }, effect: { plantation: true } },
 });
