@@ -479,7 +479,7 @@ const REC_GEN = {
   health: () => {
     const out = [];
     if (!state.offices.some(o => o.type === 'dispensary') && (state.projects.some(p => p.camp && p.status === 'active') || state.towns.length))
-      out.push({ key: 'dispensary', prio: 50, title: 'Bâtir un dispensaire', text: 'Camps et hameaux vivent sans soins : une fièvre y coûte six semaines de travail et des morts. Un dispensaire réduit le risque de 70 %.', go: goTo('construction') });
+      out.push({ key: 'dispensary', prio: 50, title: 'Bâtir un dispensaire', text: 'Le paludisme prend des enfants et des journées de travail à chaque saison des pluies. Un dispensaire donne la quinine et soigne autour de lui.', go: goTo('construction') });
     if (state.hh && state.hh.coverage < HEALTH.famineBelow) out.push({ key: 'famine', prio: 90, title: 'Famine', text: `Couverture alimentaire à ${fmt(state.hh.coverage * 100)} % : productivité en baisse et morts. Importer des vivres sans attendre, puis bâtir des fermes.`, go: goTo('commerce', 'Importations') });
     return out;
   },

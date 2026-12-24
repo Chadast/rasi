@@ -100,7 +100,8 @@ function projectSections(type, info) {
   const [what, start, generic] = projectWhat(type);
   const does = generic ? [] : [[F ? 'Produit' : 'Capacité', what + start]];
   if (tpl.hq && !MINISTRY_HQ.peripheral[tpl.ministry]) does.push(['Sans lui', `le ministère agit à ${fmt(MINISTRY_HQ.limitedEfficiency * 100)} %${tpl.ministry === 'works' ? ` ; avec lui, les équipes de chantier passent de ${fmt(WORKS.crewPerSite)} à ${fmt(WORKS.crewPerSiteHq)} ouvriers` : ''}`]);
-  if (eff.office === 'dispensary') does.push(['Soins', `pleins à ${fmt(HEALTH.fullKm)} km, nuls au-delà de ${fmt(HEALTH.zeroKm)} km ; fièvres −${fmt(HEALTH.healthCut * 100)} %`]);
+  if (eff.office === 'dispensary') does.push(['Soins', `pleins à ${fmt(HEALTH.fullKm)} km, nuls au-delà de ${fmt(HEALTH.zeroKm)} km ; morts du paludisme −${fmt(MED.cut.malaria.disp * 100)} % avec de la quinine`]);
+  if (eff.office === 'hospital') does.push(['Services', `quatre au plus, ouverts un par un ; chacun soigne ${fmt(MED.ward.capacity)} habitants, à ${fmt(MED.ward.zeroKm)} km au plus`]);
   if (['tribunal', 'peace'].includes(eff.office)) { const R = eff.office === 'peace' ? JUSTICE.peace : JUSTICE; does.push(['Portée', `pleine à ${fmt(R.fullKm)} km, nulle à ${fmt(R.zeroKm)} km`]); }
   if (eff.town) does.push(['Ouvriers', 'les chantiers voisins n’ont plus besoin de camp']);
   const cost = [['Coût estimé', est ? fmt(est.cost) : 'selon le tracé'], ['Durée standard', est ? daysText(est.weeks) : 'selon le tracé'], ['Matériaux', mats]];
@@ -186,7 +187,7 @@ const STAMP_MOTIFS = {
 const STAMP_OF = { logging: 'tree', quarry: 'rocks', clayPit: 'pot', ironMine: 'pick', coalMine: 'pick', farm: 'wheat', fishery: 'fish', palm: 'palm', ranch: 'cow',
   charcoal: 'flame', bloomery: 'furnace', sawpit: 'saw', oilMill: 'drop', toolworks: 'hammer', soapworks: 'soap', brickworks: 'bricks', slaughterhouse: 'cleaver', dairyWorks: 'churn',
   cartwright: 'wheel', jetty: 'anchor', port: 'anchor', wildQuay: 'anchor', passengerQuay: 'person', riverPort: 'boat', warehouse: 'crate', cartPark: 'cart',
-  juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', arrest: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
+  juxtaPost: 'barrier', cadastre: 'grid', civil: 'book', police: 'shield', dispensary: 'cross', dispensaryExtra: 'cross', hospital: 'cross', tribunal: 'scales', peace: 'scales', prison: 'bars', arrest: 'bars', primarySchool: 'bell', lycee: 'bell', techSchool: 'compass', refugeeCamp: 'tent', outpost: 'flag', borderPost: 'barrier',
   waterLink: 'drop', sewerLink: 'drop', waterMain: 'drop', sewerMain: 'drop', town: 'houses', road: 'road', reserveAgency: 'star', marketShops: 'stall', marketDepots: 'stall' };
 const tierOf = type => Object.keys(PROJECT_TIERS).find(k => PROJECT_TIERS[k].types.includes(type));
 function stampHtml(type) {

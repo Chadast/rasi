@@ -175,15 +175,50 @@ const HEALTH = {
   famineFoodShield: 0.6,      // fermes vivrières et pêcheries (leurs ouvriers mangent sur place) : 60 % de ce que la famine retire aux autres leur est épargné
   famineDeathMonth: 0.02,     // part de la population qui meurt par mois au pire
   famineLeaveMonth: 0.04,     // part des contractuels et migrants qui repartent par mois au pire
-  feverRiskMonth: 0.15,       // risque mensuel de fièvre dans un camp ou un hameau sans soins ni savon
-  healthCut: 0.7,             // un dispensaire à portée réduit le risque de 70 %
+  feverRiskMonth: 0.06,       // risque mensuel d'épidémie dans un camp sans soins ni savon (le paludisme est à part : MED)
+  healthCut: 0.4,             // un dispensaire à portée réduit le risque d'épidémie de 40 %
   soapCut: 0.5,               // du savon pour tous le réduit de 50 %
   feverProductivity: 0.7,     // productivité pendant une fièvre
-  town: { from: 1000, risk: 0.02, per1000: 0.01, max: 0.08, deaths: 0.01 }, // bourgs et capitale, dès 1 000 habitants sur la case : 2 % de risque par mois, plus 1 % par millier d'habitants, 8 % au plus ; 1 % de morts
+  town: { from: 1000, risk: 0.01, per1000: 0.003, max: 0.04, deaths: 0.01 }, // bourgs et capitale, dès 1 000 habitants sur la case : 1 % de risque d'épidémie par mois, plus 0,3 % par millier d'habitants, 4 % au plus ; 1 % de morts
   feverWeeks: 6,
   feverDeaths: 0.02,          // part des habitants du lieu emportée par une fièvre
   soapKgPerPersonMonth: 0.15, // savon voulu par habitant et par mois
   dispensarySoapKgMonth: 20,  // savon d'un dispensaire par mois (sans lui, ses soins comptent à moitié)
+};
+// ---------- La santé, à partir des malades (24 décembre 2026, décision de l'auteur ; sim_sante.js). Valeurs de départ, à caler en jouant ----------
+// En milieu tropical, le paludisme est la première cause : présent toute l'année, il monte avec les pluies. Taux par habitant ; deaths par an, cases par mois.
+const MED = {
+  // Le paludisme selon le lieu : morts par an sans soins, accès par mois (adultes nés ici, enfants de moins de cinq ans)
+  malaria: { very: { name: 'très fort', death: 0.013, adult: 0.11, kid: 0.30 }, high: { name: 'fort', death: 0.010, adult: 0.08, kid: 0.22 }, mid: { name: 'moyen', death: 0.005, adult: 0.045, kid: 0.12 }, low: { name: 'faible', death: 0.0015, adult: 0.015, kid: 0.04 } },
+  season: [0.5, 0.5, 0.7, 1.2, 1.6, 1.8, 1.5, 0.8, 1.0, 1.2, 0.8, 0.4], // de janvier à décembre, moyenne 1 : grandes pluies d'avril à juillet, petites de septembre à novembre
+  kidAge: 5, kidShare: 0.8,        // moins de cinq ans : quatre morts du paludisme sur cinq
+  fresh: 2, freshMonths: 24,       // un nouveau venu est touché deux fois plus, pendant deux ans
+  days: { malaria: 9, water: 6, accident: 25 }, // jours de travail perdus sans soins
+  drainCut: 0.25,                  // une ville dont les eaux sont évacuées
+  water: { town: { cases: 0.05, death: 0.005 }, land: { cases: 0.02, death: 0.002 }, pipe: 0.6, sewer: 0.5, soap: 0.4 }, // maladies de l'eau ; ce que l'eau propre, l'évacuation et le savon évitent
+  birth: 0.14,                     // enfants perdus à la naissance ou dans les premières semaines, sans soins
+  accident: { year: { ironMine: 0.10, coalMine: 0.12, quarry: 0.08, clayPit: 0.05, logging: 0.07, fishery: 0.05, sawpit: 0.05, bloomery: 0.06, toolworks: 0.05, brickworks: 0.04 }, other: 0.02, works: 0.07, death: 0.08, watch: 0.4 }, // blessés par ouvrier et par an ; morts parmi eux ; ce que l'inspection du travail évite
+  // Ce que chaque soin évite de morts, à pleine portée : dispensaire (disp), puis le service de l'hôpital
+  cut: { malaria: { disp: 0.45, med: 0.25 }, water: { disp: 0.4, med: 0.2 }, birth: { disp: 0.15, mat: 0.5 }, accident: { disp: 0.1, chir: 0.6 }, epidemic: { cont: 0.6 } },
+  healed: 0.5,                     // jours de travail rendus par un soin
+  noQuinine: 0.35,                 // sans quinine, ce qui reste du soin contre le paludisme
+  quinine: { price: 40, dose: 0.008, guard: 0.015, months: 6, low: 4, weeks: 8, from: 'bahari', guardCut: 0.25 }, // par kg ; kg par malade soigné ; kg par personne protégée et par mois ; mois visés et seuil de commande ; semaines de mer ; accès évités chez les protégés
+  ward: { capacity: 10000, fullKm: 10, zeroKm: 30, portKm: 10, quarantine: 0.4 }, // un service d'hôpital ; à portée d'un port, les contagieux tiennent la quarantaine
+  fee: 1, noFee: 0.75, boss: { from: 20, month: 2, others: 0.85 }, // une visite ; familles qui viennent quand il faut payer ; employeurs de 20 ouvriers et plus, par ouvrier et par mois, et ce que les autres familles y perdent
+};
+const WARDS = {
+  med:  { name: 'Médecine', of: 'de médecine', what: 'paludisme et maladies de l’eau' },
+  mat:  { name: 'Maternité', of: 'de maternité', what: 'naissances' },
+  chir: { name: 'Chirurgie', of: 'de chirurgie', what: 'accidents' },
+  cont: { name: 'Contagieux', of: 'des contagieux', what: 'épidémies, et la quarantaine si le port est à moins de 10 km' },
+};
+const WARD_CREW = { T: 1, Q: 1, N: 2 }; // un T vient toujours avec son Q et ses deux N (auteur)
+// Ce que la médecine apprend : une année à partir de laquelle on le sait dans le monde, un service qui l'apprend aux autres, un prix payé à l'étranger (matériel et formation)
+const MED_STEPS = {
+  vaccine:    { name: 'Vaccin contre la variole', from: 1862, cost: 9000, months: 12, ward: 'med', text: 'Une épidémie sur trois n’arrive plus.' },
+  antisepsis: { name: 'Mains et instruments lavés au phénol', from: 1870, cost: 6000, months: 9, ward: 'chir', text: 'La chirurgie et la maternité sauvent un quart de malades en plus.' },
+  parasite:   { name: 'Le paludisme au microscope', from: 1882, cost: 8000, months: 12, ward: 'med', text: 'La quinine va aux vrais malades : il en faut un tiers de moins.' },
+  mosquito:   { name: 'Moustiquaires et mares asséchées', from: 1899, cost: 15000, months: 18, ward: 'med', text: 'On sait enfin que le moustique porte le mal : un accès sur trois n’a plus lieu.' },
 };
 // ---------- Chefs d'entreprise (phase 6) : des données, sans comportement politique pour l'instant ----------
 const LEADERS = {
@@ -579,6 +614,15 @@ FOUNDING_CHOICES.school = {
     longues: { name: 'Plus de longues études', text: 'Un peu plus de lycéens, et neuf élèves sur dix réussissent à l’établissement spécialisé, au lieu de sept.' },
   } },
 };
+// La santé : qui paie les soins. Le départ (l'État) est ce que le jeu faisait déjà
+FOUNDING_CHOICES.health = {
+  payeur: { name: 'Qui paie les soins', default: 'etat', quiet: true, options: {
+    etat: { name: 'L’État', text: 'Personne ne paie à la porte. Le Trésor paie les hôpitaux et la quinine, chaque district ses dispensaires.' },
+    familles: { name: 'Les familles', text: `Une visite coûte ${MED.fee}. Une famille sur quatre ne vient plus.` },
+    district: { name: 'Le district', text: 'Chaque district paie aussi son hôpital, avec ce qu’il a en caisse ; ce qui manque est à l’État.' },
+    employeur: { name: 'Les gros employeurs', text: `Une entreprise de ${MED.boss.from} ouvriers et plus verse ${MED.boss.month} par ouvrier et par mois. Les autres familles passent après : une sur sept renonce.` },
+  } },
+};
 FOUNDING_CHOICES.justice = {
   juge: { name: 'Qui juge', default: 'nommes', fresh: true, options: { // fresh : rien de tel n'existait avant la cérémonie
     gouverneur: { name: 'Le Gouverneur', text: 'Le tribunal instruit, vous tranchez : des litiges arrivent au parapheur. Un jugement ne vaut que 70 % aux yeux des gens, et aucun droit n’est garanti.' },
@@ -720,7 +764,8 @@ const OFFICE_TYPES = {
   // Services sans portée de couverture (administration minimale du cahier des charges)
   cadastre: { name: 'Bureau du cadastre', short: 'K', ministry: 'interior', opexMonth: 720, staff: { D: 1, Q: 2 }, noCoverage: true },
   civil: { name: 'État civil', short: 'E', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, registerCells: 2 }, // enregistre la population à 2 cases (10 km)
-  dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 450, staff: { T: 1, N: 2 }, capacity: 2000, noCoverage: true }, // capacity : habitants soignés (lot B)
+  dispensary: { name: 'Dispensaire', short: '+', ministry: 'health', opexMonth: 610, staff: { T: 1, Q: 1, N: 2 }, capacity: 2000, noCoverage: true }, // capacity : habitants soignés (lot B)
+  hospital: { name: 'Hôpital', short: 'H', ministry: 'health', opexMonth: 400, staff: { D: 1 }, noCoverage: true }, // un médecin, plus une équipe par service ouvert (officeStaff, o.wards)
   // Quai des voyageurs (BV4-7) : débarque 200 personnes par semaine au port de sa case (IMMIGRATION.passengerQuay)
   // Cadastre du district (lot C) : service continu du district, sans chantier ; il s'installe dans un bureau de l'état civil de son territoire ; noSite : ni emprise, ni pastille sur la carte
   districtCadastre: { name: 'Cadastre du district', short: 'K', ministry: 'interior', opexMonth: 260, staff: { Q: 1, N: 1 }, noCoverage: true, noSite: true },
@@ -825,7 +870,7 @@ const MINISTRY_OPEX = {
   finance:  { label: 'Trésor et perception de l’impôt (la douane est une brigade de la Défense)', staff: { D: 1, Q: 1 }, offices: true, effect: 'Perception de l’impôt', floor: 0.7 },
   works:    { label: 'Bureau des ingénieurs, corps des ouvriers et camps laissés', staff: { D: 1, Q: 2 }, corps: true, camps: true, effect: 'Productivité des chantiers', floor: 0.5 },
   interior: { label: 'Préfecture, postes de police, cadastre, état civil et immigration', offices: true, immigration: true, effect: 'Portée de l’administration', floor: 0 },
-  health:   { label: 'Dispensaire', offices: true, effect: 'Soins', floor: 0 },
+  health:   { label: 'Hôpitaux, et dispensaires hors des districts', offices: true, effect: 'Soins', floor: 0 },
   justice:  { label: 'Ministère, tribunaux, inspections et prison', staff: { D: 1, Q: 1 }, offices: true, effect: 'Affaires jugées', floor: 0 },
   school:   { label: 'Ministère, écoles et bourses', staff: { Q: 1, N: 1 }, offices: true, training: true, effect: 'Classes tenues', floor: 0 },
   foreign:  { label: 'Corps diplomatique', diplomats: true, effect: 'Missions', floor: 0 },
@@ -1128,7 +1173,14 @@ const MINISTRIES = {
     ['Écoles et élèves', [['Classe par classe', ['@fn:schoolClasses']], ['Les écoles', ['@fn:schoolList']], ['Ce qu’il faut bâtir', ['@fn:schoolEfforts']], ['La loi', ['@fn:schoolLawPage']], ['Les promotions', ['@fn:schoolYears']]]],
     ['Techniciens et diplômés', [['Établissement spécialisé', ['@fn:techSchool']], ['Étudier à l’étranger', ['@fn:abroad']], ['Professeurs envoyés', ['@fn:coop']], ['Le vivier', ['@fn:graduates']]]],
   ],
-  health: [['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['Santé publique', ['Santé publique']]]]],
+  health: [
+    ['Secrétariat général', [['Résumé', ['@fn:healthSummary', '@dossiers', '@totals']]]],
+    ['Paludisme', [['Où il frappe', ['@fn:malaria']], ['La quinine', ['@fn:quinine']]]],
+    ['Hôpitaux', [['Les hôpitaux', ['@fn:hospitals']]]],
+    ['Dispensaires', [['District par district', ['@fn:dispensaries']]]],
+    ['Médecine', [['Ce qu’on apprend', ['@fn:medSteps']]]],
+    ['Archives', [['Année par année', ['@fn:healthYears']]]],
+  ],
   defense: [
     ['Secrétariat général', [['Résumé', MINISTRY_HEAD], ['État des forces', ['@fn:defenseForces']], ['Détachements', ['@fn:defensePosts']], ['Notes annuelles', ['@fn:defenseNotes']]]],
     ['Ressources humaines militaires', [['Commandants', ['@fn:defenseHr']]]],
@@ -1190,6 +1242,7 @@ const COUNCIL_LAWS = [
   { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Combien de temps garde-t-on un suspect'], ['justice.peines', 'Les peines']] },
   { id: 'fonction', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Comment on recrute'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Qui contrôle les ministères']] },
   { id: 'ecole', name: 'Loi sur l’école', ministry: 'school', volets: [['school.obligation', 'Qui doit y aller'], ['school.payeur', 'Qui paie le primaire'], ['school.programme', 'Ce qu’on y apprend']] },
+  { id: 'soins', name: 'Loi sur les soins', ministry: 'health', volets: [['health.payeur', 'Qui paie les soins']] },
   { id: 'societes', name: 'Loi sur les sociétés', ministry: 'economy', volets: [['economy.etrangers', 'Ce qu’un étranger peut posséder'], ['economy.concurrence', 'Quand un groupe est trop gros'], ['economy.faillite', 'Qui paie une faillite'], ['economy.nationaliser', 'Reprendre une société']] },
   { id: 'construction', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Qui bâtit pour l’État']] },
   { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Qui peut s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
@@ -1202,6 +1255,7 @@ const COUNCIL_SHORT = {
   'interior.immigration': { choisie: 'Vous ouvrez pays par pays.', ouverte: 'Tous les pays, avec un effort d’accueil.', qualifiee: 'Plus de non qualifiés, plus d’entrées à pied.' },
   'interior.refugies': { cas: 'Vous choisissez à chaque vague.', camps: 'Abrités et nourris par l’État.', districts: 'Un toit et un emploi comme les autres.', terres: 'Six mois d’aide, puis leur récolte.' },
   'school.obligation': { aucune: 'La moitié des familles.', garcons: 'Sept enfants sur dix.', tous: 'Presque tous.' },
+  'health.payeur': { etat: 'Gratuit pour tous.', familles: `${MED.fee} par visite ; une famille sur quatre renonce.`, district: 'Sur sa caisse, l’État complète.', employeur: `${MED.boss.month} par ouvrier, dès ${MED.boss.from} ouvriers.` },
   'school.payeur': { familles: `${SCHOOL.fee} par élève et par mois.`, district: 'Sur sa caisse, l’État complète.', etat: 'Tout au Trésor.' },
   'school.programme': { lire: 'Trois sur dix iront au lycée.', metier: 'Six sur dix iront au lycée.', longues: 'Plus de réussite pour devenir T.' },
   'economy.etrangers': { ferme: 'Cinq pour cent au plus.', minoritaire: '49 % au plus.', ouvert: 'Tout peut s’acheter.' },
@@ -1260,6 +1314,11 @@ const COUNCIL_STAKES = {
     familles: { terre: [-5, 'On paie pour perdre une paire de bras.'], travail: [-7, 'Il faut choisir entre l’école et le repas.'], foi: [-5, 'Les plus pauvres restent dehors.'], capital: [4, 'Celui qui en profite paie.'], districts: [2] },
     district: { travail: [3], foi: [3], terre: [2], districts: [-9, 'Encore une charge, et pas un sou avec.'], capital: [1] },
     etat: { travail: [8, 'L’école ne coûte plus un repas.'], foi: [7, 'Riche ou pauvre, le même banc.'], terre: [3], savoir: [7, 'Enfin une école qui ne dépend de personne.'], districts: [6, 'Des écoles, et la note ailleurs.'], capital: [-8, 'Cette école sortira de nos impôts.'] } },
+  'health.payeur': {
+    etat: { travail: [8, 'On se soigne sans compter ses pièces.'], foi: [7, 'Un malade n’a pas à montrer sa bourse.'], terre: [4], savoir: [4], capital: [-6, 'Encore un service pris sur nos impôts.'], districts: [4] },
+    familles: { travail: [-9, 'On attend d’être mourant pour y aller.'], foi: [-7, 'Les plus pauvres meurent chez eux.'], terre: [-5], capital: [5, 'Celui qui se soigne paie.'], savoir: [-3] },
+    district: { districts: [-9, 'L’hôpital, et pas un sou avec.'], travail: [3], foi: [2], capital: [2] },
+    employeur: { travail: [10, 'Il nous use, qu’il nous soigne.'], capital: [-10, 'On nous fait payer la fièvre des autres.'], atelier: [-4, 'Et les maisons de vingt ouvriers ?'], terre: [-2], savoir: [3] } },
   'school.programme': {
     lire: { foi: [3, 'Lire suffit à qui veut prier.'], terre: [2] },
     metier: { atelier: [11, 'Des apprentis qui savent déjà tenir un outil.'], capital: [7, 'Des ouvriers formés sans les payer.'], travail: [5, 'Un métier, donc une meilleure paie.'], savoir: [2], terre: [-3] },

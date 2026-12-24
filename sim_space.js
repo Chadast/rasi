@@ -142,7 +142,7 @@ function landWeek() {
 // Chaque mois, ce qui compte et rien d'autre : débarquement, bourg, siège de district, institutions, premiers métiers, rachats, piste, chemin de fer, seuils d'habitants.
 // state.moments : { by: { case: [{ day, t }] }, seen: { clé: 1 } }. Une partie antérieure retrouve ce qui a une date ; le reste commence aujourd'hui.
 const MOMENTS = { pop: [500, 1000, 2000, 5000, 10000, 20000, 50000], keep: 40,
-  offices: { prefecture: 'La Préfecture ouvre', tribunal: 'Le tribunal ouvre', peace: 'Un juge de paix s’installe', prison: 'La prison ouvre', arrest: 'La maison d’arrêt ouvre', primarySchool: 'La première école ouvre', lycee: 'Le lycée ouvre', techSchool: 'L’établissement spécialisé ouvre', dispensary: 'Le dispensaire ouvre',
+  offices: { prefecture: 'La Préfecture ouvre', tribunal: 'Le tribunal ouvre', peace: 'Un juge de paix s’installe', prison: 'La prison ouvre', arrest: 'La maison d’arrêt ouvre', primarySchool: 'La première école ouvre', lycee: 'Le lycée ouvre', techSchool: 'L’établissement spécialisé ouvre', dispensary: 'Le dispensaire ouvre', hospital: 'L’hôpital ouvre',
     statistics: 'L’Institut des statistiques ouvre', passengerQuay: 'Le quai des voyageurs ouvre', outpost: 'L’avant-poste est bâti', camp: 'Un camp de réfugiés ouvre' } };
 function momentsMonth() {
   const M = state.moments || (state.moments = { by: {}, seen: {}, first: true }), first = !!M.first, now = state.day;

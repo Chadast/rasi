@@ -24,11 +24,12 @@ const schoolAway = () => techCount() + (state.school ? state.school.abroad.lengt
 // Le personnel d'un bureau : fixe, sauf pour une école, où il suit les classes ouvertes
 function officeStaff(o) {
   if (o.type === 'statistics') return { T: (o.hired || {}).T || 0, Q: (o.hired || {}).Q || 0 }; // ceux qu'il a trouvés (sim_institut.js)
+  if (o.type === 'hospital') { const n = wardsOf(o).length, s = { D: 1 }; if (n) for (const q in WARD_CREW) s[q] = WARD_CREW[q] * n; return s; } // un médecin, et une équipe par service ouvert (sim_sante.js)
   const L = SCHOOL.level[o.type]; if (!L) return (OFFICE_TYPES[o.type] || {}).staff || {};
   if (L.profs) return { [L.prof]: o.hired || 0 };
   const s = { [L.head]: 1 }; s[L.prof] = (s[L.prof] || 0) + (o.classes || 0); if (o.guestT) s.T = Math.max(0, (s.T || 0) - o.guestT); return s; // les professeurs envoyés par un pays ne sont pas des postes à nous
 }
-const officeOpex = o => { const L = SCHOOL.level[o.type]; if (o.type === 'statistics') return Object.entries(officeStaff(o)).reduce((t, [q, n]) => t + n * WAGES[q], 0); if (!L) return OFFICE_TYPES[o.type].opexMonth; return Object.entries(officeStaff(o)).reduce((t, [q, n]) => t + n * WAGES[q], 0) + (o.classes || 0) * L.gear; };
+const officeOpex = o => { const L = SCHOOL.level[o.type]; if (o.type === 'statistics' || o.type === 'hospital') return Object.entries(officeStaff(o)).reduce((t, [q, n]) => t + n * WAGES[q], 0); if (!L) return OFFICE_TYPES[o.type].opexMonth; return Object.entries(officeStaff(o)).reduce((t, [q, n]) => t + n * WAGES[q], 0) + (o.classes || 0) * L.gear; };
 // Ce que valent les classes : des professeurs en poste et payés ; sans directeur, une école tourne à moitié
 const schoolWork = L => { const F0 = (state.labor || {}).fill || {}, F = L === SCHOOL.lycee ? { ...F0, T: coopFill(F0.T ?? 1) } : F0; return funded('school') * Math.min(1, F[L.prof] ?? 1) * (0.5 + 0.5 * Math.min(1, F[L.head] ?? 1)) * graftKeep('school'); };
 // La part des familles qui envoient leurs enfants : la loi (obligation, qui paie), et le travail des enfants s'il est interdit

@@ -452,6 +452,9 @@ const PROJECTS = {
   dispensary: { cat: 'administration', name: 'Dispensaire', ministry: 'health', site: 'town',
     description: 'Un dispensaire en briques : soins aux alentours, savon consommé chaque mois. Exigé par la commission en l’an 3.',
     materials: { bricks: 15, sawnWood: 10, limestone: 10, tools: 4 }, labor: { N: { monthMen: 10, max: 6 }, Q: { monthMen: 4, max: 2 } }, effect: { office: 'dispensary' } },
+  hospital: { cat: 'administration', name: 'Hôpital', ministry: 'health', site: 'town', repeatable: true,
+    description: 'Un médecin, et jusqu’à quatre services : médecine, maternité, chirurgie, contagieux. Chaque service demande son équipe. Il reçoit les cas graves des dispensaires, à trente kilomètres au plus.',
+    materials: { bricks: 70, sawnWood: 35, limestone: 30, tools: 14 }, labor: { N: { monthMen: 36, max: 14 }, Q: { monthMen: 12, max: 5 } }, effect: { office: 'hospital' } },
   // Socle obligatoire du mandat
   outpost: {
     cat: 'administration',

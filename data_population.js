@@ -60,7 +60,7 @@ const GROUP_DEFS = {
 // (conjointes, anciens) reste à charge.
 const DEMOGRAPHY = {
   birthRate: 0.04,           // naissances par an, sur la population du groupe
-  deathRate: 0.028,          // décès ordinaires par an, sur tout le groupe (actifs, enfants, adultes à charge)
+  deathRate: 0.011,          // décès de l'âge et du reste, par an ; les maladies, les naissances et les accidents sont comptés à part (MED, sim_sante.js)
   groups: ['founders', 'migrants'],
   adulthoodAge: 18,          // à cet âge, la cohorte devient des actifs N du groupe
   childShare: 2 / 3,         // part des personnes à charge qui sont des enfants (au départ et pour toute famille qui arrive)

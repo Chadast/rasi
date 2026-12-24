@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 24/12/2026 · La santé part des malades : le paludisme monte avec les pluies, tue les petits enfants et coûte des journées de travail ; les dispensaires donnent de la quinine importée, un hôpital ouvre ses services un par un, et une loi dit qui paie les soins.
 - 24/12/2026 · Un site arrêté faute d’acheteur ne demande plus quatre à six fois le prix du marché : les scieries repartent, et les chantiers qui attendaient leurs planches reprennent.
 - 24/12/2026 · Le budget se lit en quatre groupes : un secrétaire propose le partage du sien, avec son secrétariat (1 T, 1 Q, 2 N), et vous validez ; dans les bourgs, les maisons en bois passent à la brique à crédit, payées par l’Office, par un groupe, ou par les deux.
 - 24/12/2026 · Les familles achètent leurs vivres d’avance et mangent dessus la semaine où l’étal est vide ; un projet de l’Office du logement ou de l’appel à projets ne vaut jamais moins de 10 000 (20 maisons à la fois, plusieurs sites par dossier d’entreprise) ; le prix annoncé d’un agrandissement compte enfin ses machines et ses bœufs.

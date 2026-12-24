@@ -202,8 +202,8 @@ const AFFAIRS = {
     check() { return ministryActive('health') && !state.offices.some(o => o.type === 'dispensary') && !state.projects.some(p => p.type === 'dispensary' && ['active', 'queued', 'planned'].includes(p.status)) && state.towns.length ? [{ prio: 50, v: 1, d: { p: fmtP(totalPopulation()) } }] : []; },
     title: () => 'Le pays n’a pas de dispensaire',
     open: ['{p} personnes, et pas un lit de soins.', 'quand la fièvre prend un ouvrier, nous n’avons que de l’eau et des prières.', 'il n’existe aucun dispensaire dans le pays.'],
-    cause: () => `Une fièvre dans un camp coûte des semaines de travail, et des vies. Un dispensaire réduit ce risque de ${fmt(HEALTH.healthCut * 100)} % autour de lui.`,
-    after: () => [['Chaque mois', 'une fièvre possible dans les camps et les hameaux']],
+    cause: () => `Le paludisme prend chaque saison des pluies des enfants et des journées de travail. Avec de la quinine, un dispensaire évite ${fmt(MED.cut.malaria.disp * 100)} % des morts autour de lui.`,
+    after: () => [['D’avril à juillet', 'les grandes pluies, et le plus gros des accès']],
     options: () => [affBuild('dispensary', 1, { on: true, text: 'Les soins pour les bourgs voisins.' })],
   },
   mats: {
