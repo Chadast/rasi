@@ -293,7 +293,7 @@ Importés seulement : spiritueux, mobilier fin, pétrole, tôle au départ, méd
 Produits des Ateliers et Chantiers, côté demande (16 décembre) [P] : chalands et wagons d'après le fret, machines d'après le parc de l'industrie, **locomotives** et **navires** (voilier de 400 t, vapeur de 1 500 t) comme produits nouveaux. Le jeu a déjà les locomotives, wagons et chalands importés ou faits sur commande : reste la demande calculée sur le fret et les navires.
 
 **Écarts entre l'élagage (13 décembre) et le code** :
-- La laiterie était reportée dans la future usine alimentaire ; elle est codée depuis le 22 décembre (version 20261394). Elle reste, mais la demande de produits laitiers de A1 (seulement III et IV, 1,5 t pour 30 000 habitants) est bien plus petite que ce que la laiterie suppose.
+- La laiterie était reportée dans la future usine alimentaire ; elle est codée depuis le 22 décembre (version 20261394). Elle reste [D, 24 décembre] : elle sert de débouché au lait du ranch. La demande de produits laitiers des ménages de A1 reste petite (seulement III et IV, 1,5 t pour 30 000 habitants) : l'export et les pays (déjà codés le 22 décembre) portent le reste.
 - Les Ateliers Karakana Mwinyi sont fondés à Visiwani dans le jeu ; la conception les place à Miji (16 décembre) [P].
 
 ### Règles communes des chaînes [D, 16 décembre]
@@ -693,7 +693,7 @@ Constat technique, pas un ordre imposé :
 
 # Partie D : points ouverts et écarts
 
-- **Laiterie** : reportée par l'élagage, codée le 22 décembre.
+- **Laiterie** : reportée par l'élagage, codée le 22 décembre ; tranché par Charles le 24 décembre : elle reste, comme débouché du ranch.
 - **Rhum** : le 14 décembre (fil élagage), Charles dit « sucrerie = sucre seul » et spiritueux importés en V4 ; la note des chaînes du 16 décembre met le rhum dans la sucrerie. À trancher.
 - **Ateliers Karakana Mwinyi** : à Visiwani dans le jeu, à Miji dans la conception.
 - **Prix du fer** : anomalie en révision avec Duet.
