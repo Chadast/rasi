@@ -1001,7 +1001,7 @@ const BUREAU_TABS =['Résumé exécutif', 'OPEX', 'CAPEX', 'Réformes'];
 // l'année face au plafond des Travaux publics. D'octobre à décembre, on prépare ; les chantiers démarrent le 1er janvier.
 // La session budgétaire (sim_session.js) : [mois, jour] ; council : l'année où le conseil commence à donner son avis, puis à voter
 const SESSION = {
-  asks: [8, 1], framing: [8, 5], wanted: [10, 1], councilDay: [9, 25],
+  asks: [8, 1], framing: [9, 1], wanted: [10, 1], councilDay: [9, 25],
   spare: 0.05,            // réserve pour imprévus, part des recettes et de la dotation
   growth: 0.03,           // un ministère demande un peu plus que son besoin d'aujourd'hui
   slack: 0.1,             // un ministère servi en entier peut dépasser son montant de 10 %

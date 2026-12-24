@@ -101,7 +101,13 @@ function onAction(btn, ev) {
     case 'secretary-set': toast(setSecretary(btn.dataset.k, btn.dataset.m) || 'Secrétaire nommé'); break;
     case 'session-follow-page': if (state.planning) sessionFollow(state.planning); refreshPlanDialog(); return;
     case 'session-follow': if (state.planning) { sessionFollow(state.planning); groupOk(null); const err = validatePlanning(); toast(err || 'Budget arrêté, selon l’avis des Finances'); } break;
-    case 'session-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 1; } break;
+    case 'session-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 2; } break;
+    case 'props-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 1; ui.propK = null; ui.propStep = undefined; } break;
+    case 'prop-open': case 'prop-step': case 'prop-page': case 'prop-pick': case 'prop-prog': case 'prop-row': case 'prop-ok': { const d = btn.dataset, D = document.getElementById('planDialog'), a = d.action;
+      if (a === 'prop-open') { ui.propK = d.k; ui.propStep = undefined; ui.propPage = 0; } else if (a === 'prop-step') { ui.propStep = Number(d.n); ui.propPage = 0; } else if (a === 'prop-page') ui.propPage = Number(d.n);
+      else if (a === 'prop-pick') propsPick(d.k, d.q, Number(d.i)); else if (a === 'prop-prog') propsProg(d.p, d.st); else if (a === 'prop-row') propsToggle(d.keys ? d.keys.split('~') : [], d.on === '1', d.line || null);
+      else { propsOk(d.k); ui.propK = null; ui.propStep = undefined; ui.propPage = 0; if (state.planning && !propsLeft(state.planning).length) state.planning.page = 2; }
+      const y = D.scrollTop; refreshPlanDialog(); D.scrollTop = ['prop-pick', 'prop-prog', 'prop-row'].includes(a) ? y : 0; return; }
     case 'bilans-open': if (state.planning) { state.planning.show = true; state.planning.later = false; state.planning.page = 0; ui.bilTwo = false; ui.bilK = null; } break;
     case 'bilan-open': case 'bilan-page': { if (btn.dataset.k) { ui.bilK = btn.dataset.k; ui.bilTwo = false; } else ui.bilTwo = !!btn.dataset.two; const D = document.getElementById('planDialog'); if (D && D.open) { refreshPlanDialog(); D.scrollTop = 0; return; } break; }
     case 'bilan-read': { const pl = state.planning; if (!pl) break; bilanRead(pl.year, btn.dataset.k); const next = bilanLeft(pl.year)[0]; ui.bilTwo = false; ui.bilK = next || null; if (!next) pl.page = 1; refreshPlanDialog(); document.getElementById('planDialog').scrollTop = 0; return; }

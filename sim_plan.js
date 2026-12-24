@@ -364,10 +364,11 @@ function objSteps(o, taken) {
 function computePlanSteps(pl) {
   const taken = new Set(), removed = pl.removed || {};
   pl.steps = {};
+  const cut = propsCutter(pl); // les orientations de septembre écartent des chantiers (sim_propos.js)
   for (const o of pl.objectives.filter(x => x.keep)) {
     let xs = [];
     try { xs = objSteps(o, taken); } catch (e) { console.warn('Marche à suivre', o.key, e); }
-    for (const s of xs) s.keep = !removed[o.id + '|' + s.key];
+    for (const s of xs) { const k = o.id + '|' + s.key; s.cut = cut(o, s); s.keep = !removed[k] && !(s.cut && !(pl.rescue || {})[k]); }
     pl.steps[o.id] = xs;
   }
   pl.order = programOrder(pl);
@@ -434,7 +435,7 @@ function openPlanning(year) {
   state.planning = { year, day: state.day, page: 0, objectives: proposeObjectives(year), removed: {}, order: null, steps: {}, defenseCap: null, defenseCapEdited: false, dgrants: {}, ogrants: {} };
   computePlanSteps(state.planning);
   bilanWrite(year); // les quatre dossiers du 1er septembre (sim_bilan.js)
-  addLog(`Budget ${year} : les quatre groupes remettent leur bilan, et les ministères présentent leurs demandes. La note de cadrage des Finances arrive le 5 septembre, la conférence budgétaire se tient le 1er octobre.`);
+  addLog(`Budget ${year} : les quatre groupes remettent leur bilan, et les ministères présentent leurs demandes. Leurs propositions viennent le 15 septembre, l’arbitrage le 1er octobre.`);
 }
 // Retirer ou reprendre un objectif (les échéances de la commission restent), changer sa cible, en ajouter un
 function planToggleObjective(id) {
@@ -541,6 +542,7 @@ function validatePlanning() {
       steps: (pl.steps[o.id] || []).filter(s => s.keep).map(s => ({ key: s.key, kind: s.kind, name: s.name || s.text, where: s.where || null, projectId: s.projectId ?? null, cost: s.cost || 0, dropped: s.dropped || null })) })) };
   state.plans[year].defenseCap = defensePlanCap(pl); // lot R13a : plafond d'effectifs de la Défense
   state.plans[year].defenseCapEdited = !!pl.defenseCapEdited;
+  propsVote(pl, state.plans[year]); // les programmes et les missions prévalidés partent le 1er janvier (sim_propos.js)
   for (const y in state.plans) if (Number(y) < year - 10) delete state.plans[y];
   state.planning = null;
   state.planDoneFor = year;
@@ -582,6 +584,7 @@ function launchAnnualPlan(P) {
   P.launched = true;
   defenseApplyPlanCap(P);
   P.launchDay = state.day;
+  if (!P.refused) propsLaunch(P);
   const order = P.order.map(projectById).filter(p => p && (p.status === 'planned' || p.status === 'queued'));
   const others = worksOrder().filter(p => !order.includes(p));
   let rank = Math.max(0, ...others.map(prioOf)) + 1, n = 0;
@@ -672,7 +675,8 @@ function annualPlanOpen() {
   annualPlanInit();
   const y = planYearNow(), first = y > ANNUAL_PLAN.firstYear || (y === ANNUAL_PLAN.firstYear && gameDate().getUTCMonth() >= SESSION.asks[0]);
   if (first && state.day >= sessionDay(y, SESSION.asks) && (state.planDoneFor || 0) < y + 1 && !state.planning) openPlanning(y + 1);
-  if (state.planning && !state.planning.show && !state.planning.later && gameDate().getUTCMonth() >= ANNUAL_PLAN.month) state.planning.show = true; // le 1er octobre, la conférence s'ouvre d'elle-même
+  propsDay();
+  if (state.planning && !state.planning.show && !state.planning.later && gameDate().getUTCMonth() >= ANNUAL_PLAN.month) { state.planning.show = true; if (!bilanLeft(y + 1).length || state.planning.props) state.planning.page = propsLeft(state.planning).length ? 1 : 2; } // le 1er octobre, la conférence s'ouvre d'elle-même
 }
 
 // ---------- Objectifs annuels, lot 2 : budget prévisionnel et exécuté, bilan du 1er janvier, exceptions en dossiers ----------

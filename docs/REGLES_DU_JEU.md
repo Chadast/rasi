@@ -1453,7 +1453,7 @@ Code : `sim_epargne.js` ; valeurs : `POOL` ; pages : Finances › Épargne popul
 
 ## Session budgétaire (22 décembre 2026)
 Code : `sim_session.js` ; valeurs : `SESSION` ; écran : première page « Arbitrage » du dialogue de l'année (`sessionHtml`). Les curseurs des ministères n'existent plus.
-- **1er septembre** : les ministères rendent compte et demandent (`sessionBuild` : fonctionnement + 3 %, chantiers du programme, dotations). **5 septembre** : note de cadrage au parapheur (pièce `session`) avec l'avis des Finances (`sessionAdvise` : fonctionnement, districts, puis chantiers par importance ; l'emprunt ne sert qu'à bâtir et à rendre l'ancien). **1er octobre** : l'écran s'ouvre de lui-même. Un budget qui dépasse l'enveloppe ne s'arrête pas.
+- **1er septembre** : les ministères rendent compte et demandent (`sessionBuild` : fonctionnement + 3 %, chantiers du programme, dotations). **1er octobre (ou dès que les quatre groupes ont prévalidé leurs propositions)** : note de cadrage au parapheur (pièce `session`) avec l'avis des Finances (`sessionAdvise` : fonctionnement, districts, puis chantiers par importance ; l'emprunt ne sert qu'à bâtir et à rendre l'ancien). **1er octobre** : l'écran s'ouvre de lui-même. Un budget qui dépasse l'enveloppe ne s'arrête pas.
 - **Enveloppe** : recettes propres + dotation + caisse + emprunt − échéances − 5 % de réserve pour imprévus.
 - **25 octobre** (`budgetVoteDay`) : le conseil est informé, donne son avis (dès 1865) ou vote (dès 1872). Moins de la moitié des sièges ouverts : pièce `budv` (un geste de 10 % des chantiers, ou le même texte). Refusé deux fois, ou refusé et sans réponse au 1er janvier : l'ancien budget est reconduit sans chantier nouveau, et la Commission le note.
 - **1er janvier** (`sessionApply`) : `state.vote` fixe le fonctionnement de chaque ministère (`votedShare`, lu par `budgetShare`) et le montant des chantiers (`worksCapAmount`). Tout est dépensé : pièce `extra`, une rallonge sur la réserve, sur un autre budget ou par une levée hors programme.
@@ -1796,7 +1796,7 @@ Fichier : `sim_sante.js` ; valeurs `MED`, `WARDS`, `WARD_CREW`, `MED_STEPS`, loi
 
 ## Les bilans de septembre (24 décembre 2026, version 20261427)
 
-Fichier : `sim_bilan.js` (écriture), pages dans `ui_dialogs.js` (`bilansHtml`, `bilansArchiveHtml`). C’est le temps 1 de l’exercice budgétaire ; le temps 2 (les propositions) reste à concevoir, le temps 3 (l’arbitrage) existait déjà.
+Fichier : `sim_bilan.js` (écriture), pages dans `ui_dialogs.js` (`bilansHtml`, `bilansArchiveHtml`). C’est le temps 1 de l’exercice budgétaire ; le temps 2 (les propositions) est dans la section suivante, le temps 3 (l’arbitrage) existait déjà.
 
 - **Le 1er septembre**, à l’ouverture de la session, chacun des quatre groupes remet un dossier (`bilanWrite`) : la lettre du secrétaire, les chiffres de la famille, le retour sur les programmes, puis chaque ministère en un mot, une phrase et deux chiffres (`BILAN_MINS`). Sans secrétaire en poste, les bureaux des Finances écrivent.
 - **La lettre** (`bilanFacts`) part de faits mesurés. Chacun a un poids ; les cinq plus lourds sont retenus, au moins un bon et un mauvais quand ils existent. La première phrase oppose le meilleur au pire, la dernière demande une ou deux choses pour l’an prochain. Un fait que rien ne mesure ne s’écrit pas.
@@ -1813,3 +1813,16 @@ Fichier : `sim_bilan.js` (écriture), pages dans `ui_dialogs.js` (`bilansHtml`, 
 - **Contrat périssable** : un vendeur qui livre trop peu voit son contrat ramené à ce qu’il sort (`bourseShipSite`) au lieu de le perdre ; un contrat échu est reconduit d’un mois au même prix, cinq fois au plus (`perishRenew`).
 - **Mesure** (partie de 1870, 75 semaines sans joueur, avant puis après) : lait vendu en septembre 6 500 puis 33 500 L par mois ; PIB de janvier 1871 12,9 puis 13,4 M ; en mai 1871 les deux versions se rejoignent à 11,6 M. Deux ateliers locaux ouverts en un an et demi. Reste ouvert : le PIB baisse dans les deux versions quand personne ne joue, et les Ateliers attendent souvent des planches.
 - **Catalogue des chantiers** (`PROJECT_CATS`) : la famille « Administration » est coupée en trois : services publics de proximité (police, état civil, cadastre, dispensaires, école primaire, justice de paix), grands centres de services publics (hôpital, lycée, établissement spécialisé, tribunal, prison, maison d’arrêt, camp de réfugiés), administration publique (sièges, Institut, agence de la réserve, postes de frontière).
+
+## Les propositions de septembre (24 décembre 2026, version 20261429)
+
+Fichier : `sim_propos.js` ; page `propsHtml` (`ui_dialogs.js`). C’est le temps 2 de l’exercice budgétaire.
+
+- **Le 15 septembre** (`propsDay`, `propsOpen`), chaque groupe présente trois pages : ses orientations, ses programmes majeurs, les projets de ses ministères. L’arbitrage s’ouvre dès que les quatre groupes sont prévalidés (`propsOk`), au plus tard le 1er octobre. Sans réponse, l’avis du secrétaire (ou des Finances) vaut.
+- **Les orientations** (`propsQuestions`) : trois questions au plus par groupe, nées des faits de l’année, les plus lourdes d’abord. Le secrétaire conseille, un ministre répond, deux ou trois choix. Un secrétaire ne conseille pas un programme qui ne peut pas partir (`can`), et un choix dit quand un programme devra attendre.
+- **Une réponse agit** (`fx`) : elle écarte des chantiers demandés (`propsCutter`), en ajoute (`propsAdd`), règle les programmes et leurs moyens, un budget (`propsLine` : pertes des entreprises, recherche), les dotations des districts (`propsDist`), la quinine, ou une mission de janvier. Changer une réponse refait les chantiers et l’arbitrage (`propsRefresh`).
+- **Les programmes majeurs** (`propProg`) : quatre au plus par groupe. Prévalider, commencer petit (un ouvrage sur deux, `halfOf`) ou l’an prochain (il ne revient pas au parapheur avant le 15 septembre suivant). Sous 2 % du PIB, le ministère bâtit lui-même (`propSmall`) ; au-dessus, une agence, dont le financement se signe ensuite. Un programme sans lien avec une orientation n’est poussé d’office que sous 1 % du PIB.
+- **Les projets** (`propsRows`) : on coche ou décoche. Un projet écarté par une orientation se reprend d’un clic.
+- **L’addition** (`propsSum`) et **ce que le pays peut suivre** (`propsReach`) : les matériaux de tout ce qui est ouvert, commandé ou prévalidé, face au stock et à un an de production ; les gens formés face aux postes.
+- **L’argent** : la part de l’année des programmes prévalidés sort de l’enveloppe (`sessionBuild`, avec les tranches des agences), et ceux du ministère s’ajoutent au budget voté des chantiers (`sessionVoteOf`).
+- **Le 1er janvier** (`propsLaunch`) : programmes et missions partent. Un budget refusé par le conseil les annule.

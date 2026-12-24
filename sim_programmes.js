@@ -222,18 +222,18 @@ const goalText = (K, v) => K.goal.abs ? fmt(Math.round(v)) : `${fmt(v * 100)} %`
 // Un programme possible aujourd'hui : son problème, ses rounds et leur coût, pour un moyen donné
 function progDraft(k, m) { return progOnce(`draft:${k}:${m}`, () => { const K = PROGRAMMES[k], c = K.check(); if (!c) return null; const a = { good: c.g, means: m }; let R = []; try { R = K.build(m, a); } catch (e) { console.warn('Programme', k, e); } R = R.filter(x => x.items.length || x.late); const cost = R.reduce((t, x) => t + roundCost(x), 0) + (K.early ? 60000 : 0); return { c, a, R, cost }; }); }
 const progPending = k => { const K = PROGRAMMES[k]; return !agencyOf(k) && ministryActive(K.ministry) && !(state.progDay && state.progDay[k] > state.day); };
-function progBirth(k, m) {
+function progBirth(k, m, half) { // half : la moitié des ouvrages (sim_propos.js)
   const K = PROGRAMMES[k], D = progDraft(k, m); if (!D || !D.R.length) return 'Ce programme n’a plus d’objet.';
-  const a = { id: state.nextId++, kind: k, name: progName(k, D.c.g), ministry: K.ministry, good: D.c.g, means: m, round: 0, rounds: JSON.parse(JSON.stringify(D.R)), cash: 0, due: 0, spent: 0, in: {}, status: 'montage', born: state.day, start: K.goal.get(D.a), vol: D.a.vol, still: 0, credits: [] };
+  const a = { id: state.nextId++, kind: k, name: progName(k, D.c.g), ministry: K.ministry, good: D.c.g, means: m, round: 0, rounds: JSON.parse(JSON.stringify(half ? halfOf(D.R) : D.R)), cash: 0, due: 0, spent: 0, in: {}, status: 'montage', born: state.day, start: K.goal.get(D.a), vol: D.a.vol, still: 0, credits: [] };
   (state.agencies = state.agencies || []).push(a); if (state.gameUid) progMemo.k = '';
   addLog(`${a.name} : une agence se prépare, avec sa propre caisse. Il reste à signer son financement.`);
   if (!a.rounds[0].items.length) { a.round = 1; agencyLate(a); }
   return null;
 }
 // Sous la barre : le ministère commande les mêmes ouvrages, sans agence
-function progSmall(k, m) {
+function progSmall(k, m, half, year) { // year : prévalidé au programme de l'année
   const D = progDraft(k, m); let n = 0, why = ''; if (!D) return 'Ce chantier n’a plus d’objet.';
-  for (const it of D.R.flatMap(R => R.items)) { if (it.t !== 'p' && it.t !== 'road') continue; const p = createProject(it.type || 'road'); Object.assign(p, it.t === 'p' ? { x: it.x, y: it.y } : { from: it.from, dest: it.dest, paved: !!it.paved, x: it.from.x, y: it.from.y }); if (it.t === 'road') planRoad(p); const e = launchProject(p); if (e) { why = e; state.projects = state.projects.filter(x => x !== p); } else n++; }
+  for (const it of (half ? halfOf(D.R) : D.R).flatMap(R => R.items)) { if (it.t !== 'p' && it.t !== 'road') continue; const p = createProject(it.type || 'road'); if (year) p.planYear = year; Object.assign(p, it.t === 'p' ? { x: it.x, y: it.y } : { from: it.from, dest: it.dest, paved: !!it.paved, x: it.from.x, y: it.from.y }); if (it.t === 'road') planRoad(p); const e = launchProject(p); if (e) { why = e; state.projects = state.projects.filter(x => x !== p); } else n++; }
   if (n) { (state.progDay = state.progDay || {})[k] = state.day + 365; progMemo.k = ''; } return n ? null : why || 'Aucun chantier n’a pu partir.';
 }
 // Un round dont les ouvrages dépendent du précédent (la mine, une fois le gisement trouvé)
