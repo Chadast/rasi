@@ -34,6 +34,7 @@ function adminPosts() {
   if (state.stf) { add('transport', 'N', state.stf.barges * RIVER.crew.N); add('transport', 'Q', state.stf.barges * RIVER.crew.Q); } // bateliers et patrons des chalands
   for (const P of allPorts()) { for (const [q, n] of Object.entries(QUAY.staff)) add('transport', q, n * (portQuays(P) - portWild(P))); add('transport', 'N', QUAY.wildStaff.N * portWild(P)); for (const c of quayCats(P)) add('transport', 'N', QUAY_CATS[c].N); } // lot V4-L1 : un chef de quai et douze dockers par quai
   if (hqBuilt('foreign')) add('foreign', 'D', state.diplomats); // le corps diplomatique attend le bâtiment des Relations extérieures
+  { const n = hqPosts(); if (n) add('industry', 'D', n); const e = epPosts(); for (const q in e) add('finance', q, e[q]); } // les sièges des groupes privés ; l'Épargne populaire (payés par eux)
   { const s = cellStaff(); for (const q in s) if (s[q]) add('works', q, s[q]); } // les cellules de marchés publics
   add('works', 'T', state.worksTechs || 0); // techniciens permanents des chantiers
   { const n = teamsOut(); if (n) for (const q in SURVEY.team) add('mines', q, SURVEY.team[q] * n); } // les équipes de prospection
@@ -107,7 +108,7 @@ function makeLeader(isPublic) {
   return { name: `${pick(N.first)} ${pick(N.last)}`, age: Math.round(28 + r() * 30), ethnicity, competence: comp,
     fortune: Math.round((isPublic ? 300 + r() * 1500 : 1500 + r() * 8000) / 50) * 50 };
 }
-const leaderFactor = ent => ent && ent.leader ? 1 + LEADERS.competenceEffect * (ent.leader.competence - 3) : 1;
+const leaderFactor = ent => (ent && ent.leader ? 1 + LEADERS.competenceEffect * (ent.leader.competence - 3) : 1) * mgmtOf(ent); // la gestion du groupe (sim_groupes.js)
 const leaderText = L => L ? `${L.name}, ${fmt(L.age)} ans, ${L.ethnicity} · compétence ${fmt(L.competence)}/5 (${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100)} % de production) · fortune ${fmt(L.fortune)}` : '—';
 function ensureLeaders() {
   for (const t in state.enterprises) if (!state.enterprises[t].leader) state.enterprises[t].leader = makeLeader(true);
@@ -131,7 +132,7 @@ function personalities() {
   for (const t in state.enterprises) if (state.enterprises[t].leader) list.push({ group: 'Entreprises publiques', role: ENTERPRISES[t].name, L: state.enterprises[t].leader, ref: { enterprise: t } });
   if (state.snd && state.snd.leader) list.push({ group: 'Entreprises publiques', role: DISTRIBUTION.name, L: state.snd.leader, ref: { enterprise: 'snd' } });
   if (state.snt && state.snt.leader) list.push({ group: 'Entreprises publiques', role: 'Société des charrettes de Rasi', L: state.snt.leader, ref: { enterprise: 'snt' } });
-  for (const x of state.firms || []) if (x.leader && !x.closed) list.push({ group: 'Sociétés privées', role: x.name, L: x.leader, ref: { firm: x.id } });
+  list.push(...patronCards()); // les patrons, et ce qu'ils possèdent (ui_groupes.js)
   for (const x of (state.merchants || []).filter(y => y.negociant)) list.push({ group: 'Négociants', role: `Négociant en ${MERCHANTS.specialtyNames[x.specialty]}, ${marketName(state.markets[x.market])}`,
     L: { name: x.name, ethnicity: x.ethnicity, age: x.age, competence: 3, fortune: Math.round(merchantWealth(x)) } });
   return list;

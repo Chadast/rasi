@@ -64,6 +64,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `data_research.js` | 310 | données de la recherche : étapes, réglages, améliorations (TECHS) et arbres de recherche (lot R7). |
 | `data_cloud.js` | 18 | partie en ligne (lot BV4-1) : adresse et clé publique de la base, cadences des envois, clés du navigateur. |
 | `data_bourse.js` | 24 | bourse de district (lot V4A-1a) : réglages `BOURSE` (commission, durée de vie, plafond de livraison), états d'un contrat, gabarits d'une annonce et d'une bourse. |
+| `data_groupes.js` | 37 | patrons et groupes privés : ambitions, façons de gérer, parts, Épargne populaire, fonds, étrangers, procès (`PATRONS`). |
 | `data_institutions_publiques.js` | 638 | données de l'État : plafond des Travaux publics, pêche, secteurs du PIB, alertes, impôts, recommandations, licences, politique commerciale, santé, chefs d'entreprise, transport, fondation, ministères, dette, audit et objectifs annuels ; `MINISTRIES`, les directions et les pages de chaque ministère (lot R11). |
 
 ## Simulation (`sim_*.js`)
@@ -112,6 +113,7 @@ La liste des scripts et leur ordre de chargement sont dans `index.html` (tableau
 | `sim_session.js` | 188 | session budgétaire : demandes, avis des Finances, arbitrage, conseil, budget voté et reconduit (après `sim_affaires.js`) |
 | `sim_programmes.js` | 437 | grands programmes : agences et leur caisse, déclencheurs, ouvrages, montage, ensembles par région, office du logement, notes de prospection (après `sim_session.js`) |
 | `sim_btp.js` | 210 | entreprises de travaux : loi sur la construction, cellules par région, appels d’offres, marchés, techniciens prêtés (après `sim_programmes.js`) |
+| `sim_groupes.js` | 477 | patrons, parts, caisse commune, rachats, fermetures, Épargne populaire investisseur, obligations, étrangers, fonds et repreneurs, procès entre privés (après `sim_btp.js`) |
 | `ui_groupes.js` | 40 | page des marchés publics, bloc « Marché » d’un chantier, et les groupes privés (après `ui_participations.js`) |
 | `data_programmes.js` | 48 | seuils et tailles des programmes, chantiers d'agence (conduites, maisons, plantation) (après `data_institutions_publiques.js`) |
 

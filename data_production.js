@@ -143,7 +143,7 @@ const PRIVATE = {
   // Filtre d'entrée, sursis et défense contre la faillite (8 décembre 2026, décisions de l'auteur)
   entryMargin: 0.10,         // un site neuf ne se finance que si son coût de revient estimé (salaires, intrants, charroi jusqu'à l'acheteur, mensualité) reste 10 % sous le prix du marché
   graceMonths: 6,            // sursis : ni échéance ni intérêts, ni mois de perte comptés, pendant 6 mois à partir de la mise en service
-  defaultMonths: 3,          // cessation de paiements : 3 mois d'affilée sans caisse (moins d'une semaine de salaires) en perte ou en retard d'échéance, alors faillite
+  defaultMonths: 6,          // (six mois depuis le 24 décembre 2026, règle de l'auteur) cessation de paiements : 3 mois d'affilée sans caisse (moins d'une semaine de salaires) en perte ou en retard d'échéance, alors faillite
   fireSaleFloor: 0.85,       // en difficulté, la société vend jusqu'à 85 % de son coût variable pour écouler son stock
 };
 
@@ -153,7 +153,7 @@ const FRICHE = {
   liquidationShare: 0.5,   // stocks rachetés par la Société nationale (les vivres par les commerçants) à 50 % du prix du marché
   takeoverShare: 0.4,      // reprise : 40 % du coût de construction d'origine (par niveau), versés aux créanciers (l'épargne)
   demolishCost: 300,       // démolition (équipe locale, payée par le Trésor)
-  decayMonths: 6,          // sans repreneur, la friche tombe en ruine et la case se libère
+  decayMonths: 3,          // sans repreneur, le bâtiment est démonté et la case se libère (règle de l'auteur, 24 décembre 2026 : trois mois)
 };
 
 // Agrandissement des sites (publics et privés) : +50 % de postes par niveau, jusqu'au niveau 5

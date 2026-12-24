@@ -341,7 +341,7 @@ function renderDrawer() {
   // Une page qui échoue ne doit pas laisser l'ancienne à l'écran (on croirait avoir cliqué ailleurs) : on le dit
   const kept = [...el.querySelectorAll('.keep-scroll')].map(x => [x.dataset.scroll, x.scrollTop]); // une liste qui défile garde sa place
   try {
-    el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise === 'snd' ? sndSheetHtml() : ui.enterprise === 'snt' && state.snt ? sntSheetHtml() : String(ui.enterprise || '').startsWith('port:') ? portAuthSheetHtml(Number(ui.enterprise.slice(5))) : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
+    el.innerHTML = (ui.project ? projectSheetHtml(projectById(ui.project)) : ui.enterprise === 'snd' ? sndSheetHtml() : ui.enterprise === 'snt' && state.snt ? sntSheetHtml() : String(ui.enterprise || '').startsWith('port:') ? portAuthSheetHtml(Number(ui.enterprise.slice(5))) : String(ui.enterprise || '').startsWith('grpp:') ? groupSheetHtml(ui.enterprise.slice(5)) : ui.enterprise ? enterpriseSheetHtml(ui.enterprise) : bureauHtml(ui.bureau)) + cardModalHtml();
   } catch (e) {
     console.error(e);
     el.innerHTML = `<div class="bureau-head"><h2>${ui.bureau ? bureauName(ui.bureau) : 'Fiche'}</h2>${button('close', '✕', 'class="close" title="Fermer"')}</div>`

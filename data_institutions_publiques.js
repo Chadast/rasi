@@ -521,6 +521,25 @@ const FOUNDING_CHOICES = {
     } },
   },
   economy: {
+    etrangers: { name: 'Ce qu’un étranger peut posséder', default: 'minoritaire', quiet: true, options: {
+      ferme: { name: 'Presque rien', text: 'Un étranger ne prend jamais plus de cinq pour cent d’une société.' },
+      minoritaire: { name: 'Une part, jamais la majorité', text: 'Un étranger peut prendre jusqu’à 49 % d’une société. Au-delà de cinq pour cent, les Finances répondent à chaque offre.' },
+      ouvert: { name: 'Tout', text: 'Un étranger peut racheter une société entière. Son argent entre, et ses bénéfices repartent.' },
+    } },
+    concurrence: { name: 'Quand un groupe est trop gros', default: 'aucune', quiet: true, options: {
+      aucune: { name: 'Aucune limite', text: 'Un groupe peut prendre tout un marché.' },
+      haut: { name: 'Au-delà de 65 %', text: 'Un groupe qui vend plus de 65 % d’un bien dans le pays peut être jugé, et cassé si l’État le demande.' },
+      bas: { name: 'Au-delà de la moitié', text: 'Un groupe qui vend plus de la moitié d’un bien dans le pays peut être jugé, et cassé si l’État le demande.' },
+    } },
+    faillite: { name: 'Qui paie une faillite', default: 'biens', quiet: true, options: {
+      biens: { name: 'Le patron, sur ses biens', text: 'Quand sa société tombe, il rend ce qu’il doit avec la moitié de sa poche.' },
+      limitee: { name: 'La société seule', text: 'Il ne perd que ses parts. Ceux qui ont prêté perdent le reste.' },
+    } },
+    nationaliser: { name: 'Reprendre une société', default: 'interdit', quiet: true, options: {
+      interdit: { name: 'Interdit', text: 'L’État ne reprend pas une société privée.' },
+      indemnite: { name: 'À sa valeur', text: 'L’État peut reprendre une société en la payant. Les investisseurs se méfient pendant deux ans.' },
+      sans: { name: 'Sans rien verser', text: 'L’État prend et ne paie pas. Les investisseurs se méfient pendant cinq ans.' },
+    } },
     // Qui décide pour les entreprises publiques : vous (État entrepreneur), elles (mixte), ou le privé prend le relais.
     // keepCurrentUntilChosen : sans cérémonie (avant la fondation de l'Économie, anciennes parties), le fonctionnement actuel, aucune des trois.
     doctrine: { name: 'Doctrine industrielle', default: 'etat', keepCurrentUntilChosen: true, options: {
@@ -998,7 +1017,7 @@ const MINISTRIES = {
     ['Or et balance des paiements', [['Balance des paiements', ['@fn:finBop']]]],
     ['Budget', [['Recettes', ['@fn:finIn']], ['Dépenses', ['@fn:finOut']], ['Par ministère', ['@fn:finMinistries']], ['Plafonds annuels', ['@fn:annualCaps']]]],
     ['Dette', [['Dette', ['@fn:finDebt']]]],
-    ['Épargne publique', [['Bilan', ['@fn:poolBilan']], ['Compte de résultat', ['@fn:poolResult']], ['Actifs', ['@fn:poolAssets']], ['Engagements', ['@fn:poolDebts']]]],
+    ['Épargne populaire', [['Bilan', ['@fn:poolBilan']], ['Compte de résultat', ['@fn:poolResult']], ['Actifs', ['@fn:poolAssets']], ['Engagements', ['@fn:poolDebts']]]],
     ['Fiscalité et douanes', [['Impôts et douane', ['@fn:finTaxes']]]],
   ],
   economy: [
@@ -1125,6 +1144,7 @@ const COUNCIL_LAWS = [
   { id: 'penale', name: 'Loi pénale', ministry: 'justice', volets: [['justice.detention', 'Combien de temps garde-t-on un suspect'], ['justice.peines', 'Les peines']] },
   { id: 'fonction', name: 'Loi sur la fonction publique', ministry: 'interior', volets: [['interior.recrutement', 'Comment on recrute'], ['interior.paie', 'La paie des agents'], ['interior.controle', 'Qui contrôle les ministères']] },
   { id: 'ecole', name: 'Loi sur l’école', ministry: 'school', volets: [['school.obligation', 'Qui doit y aller'], ['school.payeur', 'Qui paie le primaire'], ['school.programme', 'Ce qu’on y apprend']] },
+  { id: 'societes', name: 'Loi sur les sociétés', ministry: 'economy', volets: [['economy.etrangers', 'Ce qu’un étranger peut posséder'], ['economy.concurrence', 'Quand un groupe est trop gros'], ['economy.faillite', 'Qui paie une faillite'], ['economy.nationaliser', 'Reprendre une société']] },
   { id: 'construction', name: 'Loi sur la construction', ministry: 'works', volets: [['works.construction', 'Qui bâtit pour l’État']] },
   { id: 'diplomatie', name: 'Loi sur la diplomatie', ministry: 'foreign', volets: [['foreign.presence', 'Qui peut s’installer'], ['foreign.privileges', 'Ce qu’on leur accorde']] },
   { id: 'travail', name: 'Loi sur le travail', ministry: 'economy', volets: [['economy.contrat', 'Contrat et salaire'], ['economy.duree', 'La journée et les enfants']] },
@@ -1138,6 +1158,10 @@ const COUNCIL_SHORT = {
   'school.obligation': { aucune: 'La moitié des familles.', garcons: 'Sept enfants sur dix.', tous: 'Presque tous.' },
   'school.payeur': { familles: `${SCHOOL.fee} par élève et par mois.`, district: 'Sur sa caisse, l’État complète.', etat: 'Tout au Trésor.' },
   'school.programme': { lire: 'Trois sur dix iront au lycée.', metier: 'Six sur dix iront au lycée.', longues: 'Plus de réussite pour devenir T.' },
+  'economy.etrangers': { ferme: 'Cinq pour cent au plus.', minoritaire: '49 % au plus.', ouvert: 'Tout peut s’acheter.' },
+  'economy.concurrence': { aucune: 'Un seul vendeur peut tout tenir.', haut: 'La Justice s’en mêle.', bas: 'La Justice s’en mêle.' },
+  'economy.faillite': { biens: 'Jusqu’à la moitié de sa poche.', limitee: 'Il ne perd que ses parts.' },
+  'economy.nationaliser': { interdit: 'L’État n’y touche pas.', indemnite: 'Les investisseurs se méfient deux ans.', sans: 'Les investisseurs se méfient cinq ans.' },
   'works.construction': { regie: 'Nos ouvriers, nos techniciens.', mixte: 'La tête de la file à l’État, le reste en appel d’offres.', entreprises: 'Tout en appel d’offres.' },
   'foreign.presence': { passage: 'Ils négocient et repartent.', maisons: 'Trois maisons au plus, au port.' },
   'foreign.privileges': { aucun: 'Douane, quai et loyer.', douane: 'La moitié de la douane.', terrain: 'Plus de loyer à payer.' },
@@ -1194,6 +1218,21 @@ const COUNCIL_STAKES = {
     lire: { foi: [3, 'Lire suffit à qui veut prier.'], terre: [2] },
     metier: { atelier: [11, 'Des apprentis qui savent déjà tenir un outil.'], capital: [7, 'Des ouvriers formés sans les payer.'], travail: [5, 'Un métier, donc une meilleure paie.'], savoir: [2], terre: [-3] },
     longues: { savoir: [12, 'Nos propres techniciens, un jour.'], capital: [3], districts: [2], terre: [-3, 'Des années d’école, et des mains blanches.'], atelier: [-2] } },
+  'economy.etrangers': {
+    ferme: { capital: [-6, 'Des acheteurs en moins pour nos parts.'], atelier: [5, 'Nos maisons restent à nous.'], commerce: [-3], armee: [4, 'Personne ne nous achètera.'] },
+    minoritaire: { capital: [3, 'Leur argent, et nous gardons la main.'], atelier: [1] },
+    ouvert: { capital: [6, 'Le meilleur prix pour qui veut vendre.'], atelier: [-9, 'Ils auront tout, et nous serons leurs employés.'], commerce: [4], travail: [-3, 'Les bénéfices partiront avec eux.'], armee: [-7, 'Un pays vendu ne se défend plus.'] } },
+  'economy.concurrence': {
+    aucune: { capital: [6, 'Rien n’arrête celui qui réussit.'], commerce: [-5, 'Un seul vendeur, et c’est lui qui fait le prix.'] },
+    haut: { commerce: [4, 'Il faut au moins deux vendeurs.'], capital: [-3], savoir: [3] },
+    bas: { commerce: [6, 'Aucun marché à un seul homme.'], capital: [-9, 'On punit ceux qui réussissent.'], savoir: [3], travail: [2] } },
+  'economy.faillite': {
+    biens: { capital: [-4, 'Une mauvaise année, et on perd sa maison.'], travail: [3, 'Celui qui ferme en répond.'], terre: [2] },
+    limitee: { capital: [7, 'On ose, quand on ne risque pas tout.'], commerce: [3], travail: [-4, 'Il ferme, et il rentre dîner.'] } },
+  'economy.nationaliser': {
+    interdit: { capital: [8, 'Ce qu’on bâtit reste à nous.'], travail: [-3] },
+    indemnite: { capital: [-7, 'L’État peut tout reprendre.'], travail: [5, 'Une maison qui ferme peut être sauvée.'], savoir: [2], armee: [3] },
+    sans: { capital: [-20, 'C’est du vol.'], commerce: [-12, 'C’est du vol.'], travail: [8, 'Ce qui sert à tous est à tous.'], armee: [3] } },
   'works.construction': {
     regie: { travail: [6, 'Le corps des ouvriers garde ses chantiers.'], capital: [-8, 'Des millions de travaux, et rien pour les entreprises.'], atelier: [-5, 'Les chantiers de l’État nous sont fermés.'], districts: [-3, 'Nos ouvrages attendent leur tour.'] },
     mixte: { capital: [7, 'Des commandes sûres, payées en trois fois.'], atelier: [8, 'De quoi vivre en attendant les commandes de machines.'], districts: [5, 'Nos ouvrages sortiront enfin de la file.'], travail: [2] },

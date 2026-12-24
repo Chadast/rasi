@@ -170,6 +170,7 @@ function payDividends() {
   flow('dividends', total);
   enterpriseInvest();
   firmsMonth();
+  groupsStep(); // les patrons et leurs groupes (sim_groupes.js)
   privateInvest();
 }
 

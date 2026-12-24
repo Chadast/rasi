@@ -249,7 +249,7 @@ function stoveFuel(energy) {
 function households() {
   const B = HOUSEHOLDS.basket;
   // Les propriétaires des sociétés privées touchent leurs bénéfices au fil du mois
-  const owners = Math.min(state.ownersCash, Math.max((state.privateIncomeMonth || 0) / WEEKS_PER_MONTH, state.ownersCash > 1 ? 1 : 0));
+  const owners = Math.min(state.ownersCash, Math.max((state.privateIncomeMonth || 0) / WEEKS_PER_MONTH, state.ownersCash / 8, state.ownersCash > 1 ? 1 : 0));
   state.ownersCash -= owners;
   toHH('profits', owners, 'dividends');
   // Ce que les ménages ont reçu depuis la semaine dernière : ils le dépensent (ou l'épargnent) cette semaine

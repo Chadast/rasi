@@ -196,7 +196,8 @@ function tick() {
     ['expansionProgramsWeek', expansionProgramsWeek], //  chantiers programmés par les répartitions annuelles, à leur échéance
     ['plantationsWeek', plantationsWeek], //  22 décembre 2026 : les jeunes forêts
     ['agenciesWeek', agenciesWeek],       //    22 décembre 2026 : les agences des grands programmes
-    ['poolYearWeek', poolYearWeek],       //    l'épargne publique ferme son année : impôt, dividende, part réinvestie
+    ['epWeek', epWeek],                   //    l'Épargne populaire paie ses gens
+    ['poolYearWeek', poolYearWeek],       //    l'épargne populaire ferme son année : impôt, dividende, part réinvestie
     ['filieresWeek', filieresWeek],       //    la mémoire des productions, et les embauches votées au 1er janvier
     ['sharesWeek', sharesWeek],           //    ouvertures de capital : les offres arrivent au bout de trois mois
     ['leviesWeek', leviesWeek],           //    levées publiques arrivées au bout de leur mois : souscription, obligations

@@ -508,7 +508,7 @@ function migrateEquipV4I1() {
   updateStandards();
   addLog(`Équipement des recherches (mise à jour) : ${fmtP(sites)} adoption${sites > 1 ? 's' : ''} déjà en place comptent leur équipement comme présent ; les sites s’y usent de ${fmt(RESEARCH.equipWearYear * 100)} % par an, et ${fmtP(ploughs)} ferme${ploughs > 1 ? 's' : ''} à charrue achète${ploughs > 1 ? 'nt' : ''} leurs bœufs à la bourse (+25 % d’ici là). Moderniser est désormais un chantier payé par le propriétaire, suivi de ${fmt(RESEARCH.practiceMonths)} mois d’adaptation.`);
 }
-// Version 90 (23 décembre 2026) : la confiance remplace la loyauté, l'épargne publique tient ses comptes, le registre du Trésor commence
+// Version 90 (23 décembre 2026) : la confiance remplace la loyauté, l'épargne populaire tient ses comptes, le registre du Trésor commence
 function migrateFinances2() {
   for (const id in state.loyalty || {}) state.loyalty[id] = clamp(LOYALTY.rest + (state.loyalty[id] - 70) * 0.6, 15, 90);
   state.bopYears = [];
@@ -516,7 +516,7 @@ function migrateFinances2() {
     const y = dateOf(r.day - 8).getUTCFullYear(), L = state.bopYears; let x = L[0]; if (!x || x.y !== y) L.unshift(x = { y, inK: {}, outK: {}, inflow: 0, outflow: 0 });
     for (const s of ['inK', 'outK']) for (const k in r[s]) x[s][k] = (x[s][k] || 0) + r[s][k]; x.inflow += r.inflow; x.outflow += r.outflow;
   }
-  addLog('Finances refaites : quatre budgets de plus se votent en octobre (entreprises publiques, recherche, réserve stratégique) ; l’épargne publique a son bilan et son compte de résultat ; la confiance de chaque ministre remplace la loyauté. Le détail des recettes et des dépenses, mois par mois, commence aujourd’hui.');
+  addLog('Finances refaites : quatre budgets de plus se votent en octobre (entreprises publiques, recherche, réserve stratégique) ; l’épargne populaire a son bilan et son compte de résultat ; la confiance de chaque ministre remplace la loyauté. Le détail des recettes et des dépenses, mois par mois, commence aujourd’hui.');
 }
 // Version 91 (23 décembre 2026) : l'Institut des statistiques se sépare du ministère de l'Économie. Celui qui avait son bâtiment garde les deux :
 // l'Institut s'installe dans les mêmes murs, embauche les qualifiés sans poste, et publie son premier relevé. La mémoire des mois repart de l'historique.
@@ -529,7 +529,7 @@ function migrateInstitute() {
     addLog('L’Institut des statistiques se sépare du ministère de l’Économie : quatre directions, son propre personnel (un technicien, des ouvriers qualifiés sans poste), un relevé par mois que toutes les pages lisent. S’il lui manque du monde, le relevé sort tous les trois mois.');
   }
 }
-const SAVE_VERSION = 94; // à augmenter quand la forme de l'état change
+const SAVE_VERSION = 95; // à augmenter quand la forme de l'état change
 
 function toast(msg) {
   ui.lastToast = msg;
@@ -632,6 +632,7 @@ function applyState(s) {
   if (fromVersion < 80) migrateJustice(); // justice : le préfet juge, un tribunal peut se bâtir
   if (fromVersion < 82) migrateTwoCourts(); // justices de paix, inspection du travail par district (après la justice et l'inspection)
   if (fromVersion < 93) migrateFilieres(); // la prospection par région, le personnel des ministères
+  if (fromVersion < 95) migrateGroups(); // les patrons et leurs groupes
   if (fromVersion < 94) migrateGisements(); // les gisements en tonnes, les concessions, plusieurs missions
   if (fromVersion < 92) migrateParticipations(); // un seul prélèvement, la Bourse à part
   if (fromVersion < 91) { migrateInstitute(); const A = state.parapheur && state.parapheur.aff; if (A && A.open) A.open = A.open.filter(a => a.kind !== 'extra' || BUDGET_LINES[(a.key || '').split(':')[2]]); } // une rallonge d'avant les budgets par ligne ne désigne plus rien

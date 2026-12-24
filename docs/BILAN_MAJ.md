@@ -111,6 +111,7 @@ Ce fichier suit les mises à jour du jeu depuis le début. À chaque mise à jou
 
 La plus récente en haut. Une ligne par mise à jour poussée : la date, puis ce qui change pour le joueur, en une phrase.
 
+- 24/12/2026 · Chaque société privée a un patron, avec son argent, son ambition et sa façon de gérer : ils bâtissent des groupes, se rachètent, font faillite, héritent et passent au tribunal ; l’Épargne populaire prend des parts, des étrangers et un fonds aussi, et une loi sur les sociétés fixe les règles.
 - 24/12/2026 · Une loi permet d’ouvrir les chantiers de l’État à des entreprises de travaux : elles répondent à des appels d’offres, viennent avec leur technicien et leurs ouvriers, et l’État paie en trois fois ; un chantier arrêté monte son prix pour trouver ses matériaux.
 - 23/12/2026 · Un gisement a une réserve chiffrée, en millions de tonnes, et un nombre de niveaux que l’État et plusieurs sociétés peuvent se partager ; une concession porte sur un nombre de ces niveaux ; on envoie autant d’équipes de prospection qu’on a de techniciens et de manœuvres libres, à 2 500 la case ; et un pays peut prêter ses professeurs à nos écoles, que Rasi les paie, les surpaie ou ne les paie pas (parties antérieures : les mines privées gardent leurs conditions).
 - 23/12/2026 · Une mission de prospection avance d’une case par mois : cartographier une région prend de deux à six ans et coûte bien plus cher ; le calcaire et l’argile apparaissent au fur et à mesure, les cases les plus proches du port d’abord.

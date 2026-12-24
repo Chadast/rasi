@@ -168,10 +168,11 @@ function personPageHtml(id) {
     intro = `${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100) === '0' ? 'Sa compétence ne change pas la production' : `Sa compétence change la production de ${fmtSigned(LEADERS.competenceEffect * (L.competence - 3) * 100)} %`}.`;
     if (sites.length) facts.push(['Sites', fmt(sites.length)]);
     link = button('open-enterprise', 'Voir l’entreprise', `data-type="${ref.enterprise}"`);
-  } else if (ref.firm !== undefined) {
-    const x = state.firms.find(f => f.id === ref.firm), f = x && x.facilityId ? facilityById(x.facilityId) : null;
-    if (x) { facts.push(['Activité', FACILITIES[x.type].name]); if (f) facts.push(['Lieu', esc(placeLabel(cellAt(f.x, f.y)))]); facts.push(['Trésorerie', fmt(x.cash)], ['Prêt à rembourser', x.loan >= 1 ? fmt(x.loan) : 'aucun']); }
-    link = goBtn('Voir le secteur privé', 'economy', 'Secteur privé');
+  } else if (ref.patron !== undefined) {
+    const q = patronById(ref.patron), F = q ? firmsOf(q) : []; if (!q) return '';
+    facts.push(['Argent à lui', fmt(Math.round(q.purse))], ['Maisons', fmt(F.length)]); if (!q.atelier && !q.country) facts.push(['Héritiers', q.heirs ? fmt(q.heirs) : 'aucun']); if (q.country) facts.push(['Venu de', MARKETS[q.country] ? MARKETS[q.country].name : 'l’étranger']); if (q.record) facts.push(['Condamnations', fmt(q.record)]);
+    intro = patronSay(q); link = groupBtn(q);
+    const E = groupState().log.filter(e => e.p === q.id).slice(0, 6); if (E.length) cols = `<section><h4>Son histoire</h4><ul class="person-list">${E.map(e => `<li><time>${shortDate(e.day)}</time><span>${esc(e.t)}</span></li>`).join('')}</ul></section>`;
   }
   return `<div class="card person-page">${button('card-close', '✕', 'class="close" title="Fermer (Échap)"')}<aside>${portraitSvg(L.name)}</aside>`
     + `<div class="person-text"><h2>${esc(L.name)}</h2><p class="role">${esc(p.role)}</p>${intro ? `<p>${intro}</p>` : ''}<dl class="person-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${cols ? `<div class="person-cols">${cols}</div>` : ''}${link ? `<p class="person-link">${link}</p>` : ''}</div></div>`;

@@ -16,7 +16,7 @@ const bondShare = (b, who) => b.h ? b.h.filter(x => x.w === who).reduce((t, x) =
 const poolBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * bondShare(b, 'pool'), 0);
 const foreignBonds = () => state.debt.bonds.reduce((t, b) => t + b.principal * (b.h || []).filter(x => x.w.startsWith('ext:')).reduce((s, x) => s + x.s, 0), 0);
 const poolLoans = () => ({ firms: (state.firms || []).filter(x => !x.closed).reduce((t, x) => t + Math.max(0, x.loan || 0), 0), districts: (state.districts || []).reduce((t, d) => t + (d.loans || []).reduce((s, l) => s + Math.max(0, l.bal || 0), 0), 0), traders: Math.max(0, (state.traders || {}).loan || 0) });
-const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders; };
+const poolAssets = () => { const L = poolLoans(); return state.debt.reserve + poolBonds() + L.firms + L.districts + L.traders + epShares(); };
 const poolOwed = () => Object.values(state.groups).reduce((t, g) => t + (g.savings || 0), 0) + (state.merchants || []).reduce((t, x) => t + (x.savings || 0), 0);
 // Ce que l'État peut demander au lot aujourd'hui : sa part (loi) de ce qui reste à prêter ; le reste attend les sociétés et les districts
 const poolStateShare = () => fxS('poolStateShare', POOL.stateShare);
@@ -25,14 +25,14 @@ const poolStateRoom = () => poolStateShare() * poolFree();
 const shortDebt = () => state.debt.bonds.filter(b => b.kind === 'crédit de trésorerie').reduce((t, b) => t + b.principal, 0);
 const shortRoom = () => Math.min(poolStateRoom(), Math.max(0, fxS('creditCapMonths', DEBT.creditCapMonths) * monthlyExpenses() - shortDebt()));
 
-// ---------- Les comptes de l'épargne publique (23 décembre 2026) : elle se lit comme une banque ----------
+// ---------- Les comptes de l'épargne populaire (23 décembre 2026) : elle se lit comme une banque ----------
 // Bilan : à l'actif la caisse et les prêts, au passif les dépôts et les fonds propres (ce qui n'est à aucun épargnant ; ils paient les prêts perdus).
 // Résultat de l'année : les intérêts reçus moins les prêts perdus. Le 1er janvier : impôt sur les sociétés, puis dividende aux épargnants
 // (POOL.dividend du reste, impôt sur le revenu retenu), tant que les fonds propres gardent POOL.equity des dépôts ; le reste est réinvesti.
 const poolEquity = () => poolAssets() - poolOwed();
 const poolBook = () => { const P = poolState(), y = dateOf(Math.max(0, state.day - 1)).getUTCFullYear(); if (!P.book) P.book = { y, state: 0, firms: 0, districts: 0, recovered: 0, lost: 0 }; return P.book; };
 const poolEarn = (k, v) => { if (v > 0) { const B = poolBook(); B[k] = (B[k] || 0) + v; } };
-const poolResult = B => (B.state || 0) + (B.firms || 0) + (B.districts || 0) + (B.recovered || 0) - (B.lost || 0);
+const poolResult = B => (B.state || 0) + (B.firms || 0) + (B.districts || 0) + (B.recovered || 0) + (B.shares || 0) - (B.lost || 0) - (B.cost || 0);
 // Ce que donnerait la clôture d'une année : impôt, dividende, impôt sur le dividende, part réinvestie
 function poolShare(B, equity = poolEquity(), owed = poolOwed()) {
   const result = poolResult(B), tax = Math.max(0, result) * state.corporateTaxRate, net = result - tax;
@@ -49,7 +49,7 @@ function poolYearWeek() {
   if (pay > 0 && all > 0) for (const g of W) g.savings = (g.savings || 0) + pay * Math.max(0, g.savings || 0) / all;
   P.years = [{ ...B, ...S, deposits: poolOwed(), equity: poolEquity() }, ...(P.years || [])].slice(0, POOL.keep);
   P.book = null; poolBook().y = y;
-  if (Math.abs(S.result) >= 1) addLog(`Épargne publique, exercice ${B.y} : ${S.result >= 0 ? `bénéfice de ${fmt(S.result)}, ${fmt(S.tax)} d’impôt, ${fmt(S.dividend)} de dividende aux épargnants, ${fmt(S.kept)} réinvestis` : `perte de ${fmt(-S.result)}, payée par les fonds propres`}.`);
+  if (Math.abs(S.result) >= 1) addLog(`Épargne populaire, exercice ${B.y} : ${S.result >= 0 ? `bénéfice de ${fmt(S.result)}, ${fmt(S.tax)} d’impôt, ${fmt(S.dividend)} de dividende aux épargnants, ${fmt(S.kept)} réinvestis` : `perte de ${fmt(-S.result)}, payée par les fonds propres`}.`);
 }
 // Un paiement de l'État sur une obligation, rendu à chacun de ses prêteurs
 function payBond(b, v, interest) {

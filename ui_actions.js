@@ -35,7 +35,7 @@ function onAction(btn, ev) {
   const choice = describeAction(btn);
   ui.lastToast = null;
   // Depuis la fiche d'une case, ce qui mène ailleurs (bureau, projet, entreprise) la referme
-  if (ui.cellView && btn.closest('#cellview') && ['open-bureau', 'open-project', 'open-enterprise', 'open-sec', 'prepare'].includes(btn.dataset.action)) ui.cellView = null;
+  if (ui.cellView && btn.closest('#cellview') && ['open-bureau', 'open-project', 'open-enterprise', 'open-group', 'open-sec', 'prepare'].includes(btn.dataset.action)) ui.cellView = null;
   if (ui.paraOpen && btn.closest('#parapheur') && ['goto', 'open-sec', 'open-bureau', 'open-enterprise', 'open-project', 'sp-preset', 'prepare'].includes(btn.dataset.action)) { ui.paraOpen = false; ui.paraSpeed = null; } // aller voir ailleurs referme le parapheur
   if (/^(council-|people-group)/.test(btn.dataset.action)) { councilAction(btn); document.activeElement && document.activeElement.blur && document.activeElement.blur(); return render(); }
   switch (btn.dataset.action) {
@@ -56,6 +56,8 @@ function onAction(btn, ev) {
     case 'sites-grow': toast(setSitesTarget(btn.dataset.ids.split(',').map(Number), null) || 'Ordre donné : un niveau de plus pour chaque site de la ligne'); break;
     case 'sites-modernize': toast(modernize(btn.dataset.type, btn.dataset.ids.split(',').map(Number)) || 'Sites modernisés'); break;
     case 'ent-view': ui.entView = btn.dataset.view; break;
+    case 'open-group': ui.enterprise = 'grpp:' + btn.dataset.id; ui.project = null; ui.cardOpen = null; ui.natAsk = null; break;
+    case 'nationalise': if (ui.natAsk !== id) { ui.natAsk = id; break; } ui.natAsk = null; toast(nationalise(id) || 'La société est à l’État'); break;
     case 'friche-takeover': toast(takeOverPublic(facilityById(id)) || 'Friche reprise en régie'); break;
     case 'friche-demolish': toast(demolish(facilityById(id)) || 'Friche démolie'); break;
     case 'demolish-site': { const f = facilityById(id); if (!f || !confirm(`Démolir ${facilityName(f)} pour ${fmt(DEMOLITION.cost)} ? On ne peut pas revenir en arrière.`)) return; toast(demolishBuilding('site', id) || 'Site démoli'); break; }

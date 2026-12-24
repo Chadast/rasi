@@ -488,7 +488,7 @@ function bourseMatch(offers, demands, scope) {
     for (const dm of demands) {
       if (dm.good !== o.good || dm.res <= 0.01 || dm.site === o.site || (dm.f.house && o.f.house)) continue; // une maison n'achète pas à une autre : elle vient pour les produits du pays
       if (scope === 'local' ? dm.b.key !== o.b.key : dm.b.key === o.b.key) continue;
-      const kin = o.site > 0 && dm.site > 0 && entOf(o.f) === entOf(dm.f); // deux sites d'une même maison : à offre égale, ils se servent d'abord entre eux
+      const kin = o.site > 0 && dm.site > 0 && sameHouse(entOf(o.f), entOf(dm.f)); // deux sites d'une même maison : à offre égale, ils se servent d'abord entre eux
       const tc = landCost(o.good, o.depot, dm.depot);
       if (dm.price + 1e-9 < o.price + tc) continue; // prix maximal ≥ prix de l'offre + transport (règle actuelle)
       cands.push({ dm, tc, kin, rank: (dm.price - tc) * (kin ? BOURSE.kinRank : 1) });
@@ -572,6 +572,7 @@ function bourseShipSite(f) {
     const q = lotDown(g, Math.min(want, cap, avail)); // le vendeur expédie des lots entiers ; la fraction reste chez lui
     if (want > 0.05 && q < want * 0.5 && q < cap * 0.5) {
       c.late = (c.late || 0) + 1; c.status = c.late >= BOURSE.lifeWeeks ? 'failed' : c.late >= BOURSE.lateWeeks ? 'late' : 'valid';
+      if (c.late === BOURSE.lifeWeeks && f.firm) brokenDeal(ent, entOf(fb), g, (Math.min(want, cap) - q) * c.unitPrice * BOURSE.lifeWeeks); // l'acheteur peut porter plainte (sim_groupes.js)
       // Rien à charger : le vendeur paie à l'acheteur 2 % de la valeur en retard par semaine, au-delà d'une semaine (12 décembre 2026)
       if (c.sellerPays && c.late > TRANSPORT_MARKET.franchiseWeeks) latePenalty(f.res ? 'res' : f.snd ? 'snd' : ent, entOf(fb), (Math.min(want, cap) - q) * c.unitPrice * TRANSPORT_MARKET.penaltyWeek, 'seller');
     }

@@ -140,7 +140,7 @@ function shareOut(e, v) {
   let state_ = v;
   for (const [k, x] of Object.entries(S.h)) {
     const q = v * x.n / S.total, [w, id] = k.split(':'), H = w === 'm' ? (state.merchants || []).find(m => String(m.id) === id) : w === 'f' ? firmById(Number(id)) : null;
-    if (H && !H.closed) H.cash += q; else state.ownersCash = (state.ownersCash || 0) + q; // un actionnaire parti : sa famille hérite
+    if (w === 'p') payHolder(k, q); else if (H && !H.closed) H.cash += q; else state.ownersCash = (state.ownersCash || 0) + q; // un actionnaire parti : sa famille hérite
     x.got = (x.got || 0) + q; state_ -= q;
   }
   return state_;
@@ -282,7 +282,7 @@ function shareBuyers() {
   const out = [];
   for (const x of state.merchants || []) out.push({ k: 'm:' + x.id, name: x.name, who: 'commerçant', free: (x.cash - (x.shops || 0) * MERCHANTS.startCapital - (x.depots || 0) * MERCHANTS.depotCapital) * SHARES.idle });
   for (const x of state.firms || []) if (!x.closed) out.push({ k: 'f:' + x.id, name: x.name, who: 'société privée', free: (x.cash - 2 * protectedCash(x)) * SHARES.idle });
-  out.push({ k: 'o', name: 'Les familles des propriétaires', who: 'épargne privée', free: (state.ownersCash || 0) * SHARES.idle });
+  for (const p of patrons()) if (!p.atelier && !p.country) out.push({ k: 'p:' + p.id, name: p.L.name, who: PATRONS.amb[p.amb].name.toLowerCase(), free: p.purse * (p.amb === 'fin' ? 0.8 : 0.3) });
   return out.filter(b => b.free >= SHARES.minBuy);
 }
 // Le prix que chacun accepte : une entreprise en bénéfice se vend à sa valeur ou un peu plus ; une entreprise en perte n'attire presque personne
@@ -296,8 +296,8 @@ const shareCost = (op, p, k) => op.value * k * p / (op.kind === 'raise' ? 1 - op
 function takeOffer(op, i) {
   const o = op.offers[i], e = state.enterprises[op.t]; if (!e || !o || o.taken) return null;
   const v = shareCost(op, o.p, o.k), [w, id] = o.w.split(':'), S = sharesOf(e), H = w === 'm' ? (state.merchants || []).find(m => String(m.id) === id) : w === 'f' ? firmById(Number(id)) : null;
-  if (w === 'o' ? (state.ownersCash || 0) < v : !H || H.closed || H.cash < v) return `${o.name} n’a plus l’argent.`;
-  if (w === 'o') state.ownersCash -= v; else H.cash -= v;
+  if (w === 'p' ? !patronById(id) || patronById(id).purse < v : w === 'o' ? (state.ownersCash || 0) < v : !H || H.closed || H.cash < v) return `${o.name} n’a plus l’argent.`;
+  if (w === 'p') patronById(id).purse -= v; else if (w === 'o') state.ownersCash -= v; else H.cash -= v;
   const n = Math.round(op.kind === 'raise' ? op.base * o.p / (1 - op.pct) : S.total * o.p), h = S.h[o.w] = S.h[o.w] || { n: 0, name: o.name, paid: 0 };
   h.n += n; h.paid += v; h.since = h.since ?? state.day; if (op.kind === 'raise') S.total += n;
   o.taken = true; op.got = (op.got || 0) + v;

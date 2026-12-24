@@ -113,7 +113,7 @@ function renderMap() {
   // Calques à thème (revue de l'interface) : la teinte de chaque case, sous les repères ; les chiffres viennent plus bas
   const theme = mapThemeValues();
   // un voile de papier sur le fond quand un thème est allumé, pour que ses teintes se lisent même avec le relief
-  if (layersOn.jobs || layersOn.agri || layersOn.output) { ctx.fillStyle = 'rgba(241, 236, 223, 0.65)'; ctx.fillRect(0, 0, k * S, k * S); }
+  if (layersOn.jobs || layersOn.agri || layersOn.output || layersOn.owners) { ctx.fillStyle = 'rgba(241, 236, 223, 0.65)'; ctx.fillRect(0, 0, k * S, k * S); }
   for (const [id, hue] of [['agri', '61, 122, 61'], ['output', '176, 138, 46']]) {
     if (!layersOn[id]) continue;
     const vals = theme[id], max = Math.max(1, ...vals.values());
@@ -500,6 +500,9 @@ function renderMap() {
   ctx.strokeStyle = '#1E2430';
   ctx.lineWidth = 2;
   ctx.strokeRect(L.x * k + 2, L.y * k + 2, k - 4, k - 4);
+
+  // Calque « À qui appartient quoi »
+  if (layersOn.owners) { const fs = Math.max(10, k * 0.26) | 0; ctx.font = `bold ${fs}px ${MAP_FONT}`; drawOwners(ctx, k, (x, y, t, color) => { ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(241, 236, 223, 0.92)'; ctx.fillRect(x - 2, y - fs / 2 - 1, ctx.measureText(t).width + 4, fs + 2); ctx.fillStyle = color; ctx.fillText(t, x, y + 1); }); }
 
   // Survol et sélection
   if (selected) {

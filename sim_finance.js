@@ -847,7 +847,7 @@ const AUDIT_STEPS = {
   researchWeek: 'Recherche (programmes, modernisation des sociétés privées)',
   workSites: 'Chantiers (salaires, matériaux, vivres des camps)', settleStateUse: 'Rapprochement des stocks',
   treasuryAdvances: 'Avances du Trésor aux entreprises', firmsOverdraft: 'Découverts des sociétés privées',
-  poolYearWeek: 'Épargne publique (clôture de l’année)', payDividends: 'Fin de mois (dividendes, sociétés privées, prêts, contrats)', payAndCollect: 'Paiements du Trésor (recettes, dépenses, dette)', leviesWeek: 'Levées publiques (souscriptions)',
+  poolYearWeek: 'Épargne populaire (clôture de l’année)', payDividends: 'Fin de mois (dividendes, sociétés privées, prêts, contrats)', payAndCollect: 'Paiements du Trésor (recettes, dépenses, dette)', leviesWeek: 'Levées publiques (souscriptions)',
 };
 function ensureMoneyState() {
   if (!state.traders) state.traders = { cash: 0, loan: 0 };
@@ -983,7 +983,8 @@ function moneyAccounts() {
     traders: ((state.traders || {}).cash || 0) + (state.merchants || []).reduce((t, x) => t + x.cash, 0)
       + Object.values(state.markets || {}).reduce((t, m) => t + merchantQueue(m).reduce((s, c) => s + c.cash, 0), 0),
     households: (state.hoard || 0) + state.debt.reserve + (P.wages || 0) + (P.profits || 0) + (P.indep || 0) + (state.housingPurse || 0),
-    owners: state.ownersCash || 0,
+    owners: (state.ownersCash || 0) + patrons().reduce((t, p) => t + p.purse, 0), // et la poche de chaque patron
+    vc: state.vc ? state.vc.cash : 0, // le fonds des techniciens et des diplômés
     districts: (state.districts || []).reduce((t, d) => t + (d.cash || 0), 0), // lot A1 : la caisse de chaque district
     agencies: agencyCash(), // les agences des grands programmes et l'office du logement
     exchange: (state.exchange || {}).cash || 0, // les commissions de la Bourse
@@ -991,7 +992,7 @@ function moneyAccounts() {
   };
 }
 const MONEY_LABELS = { treasury: 'Trésor', enterprises: 'Entreprises publiques', snd: DISTRIBUTION.name, snt: NATIONAL_TRANSPORT.name, carriers: 'Fleuve et rail', ateliers: 'Ateliers et Chantiers', firms: 'Sociétés privées', traders: 'Commerçants',
-  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Propriétaires (bénéfices à verser)', districts: 'Districts', centrales: 'Centrales de la bourse', exchange: 'La Bourse', agencies: 'Agences des programmes' };
+  households: 'Ménages (épargne, réserve, revenus à dépenser)', owners: 'Patrons et propriétaires', vc: 'Fonds des techniciens et des diplômés', districts: 'Districts', centrales: 'Centrales de la bourse', exchange: 'La Bourse', agencies: 'Agences des programmes' };
 const moneyTotal = () => Object.values(moneyAccounts()).reduce((t, v) => t + v, 0);
 // Ce que le Trésor a déjà engagé ou gagné dans la semaine sans l'avoir encore payé ou encaissé (réglé au paiement de la semaine)
 function pendingNet() {

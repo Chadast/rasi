@@ -90,6 +90,7 @@ const LAYERS = [
   { id: 'court', name: 'Justice', key: '#5B3D68', title: 'Où l’on juge : plus la case est foncée, plus le tribunal (ou, sans tribunal, le préfet) est proche.' },
   { id: 'places', name: 'Bâtiments et pistes', key: '#6B4423' },
   // Calques à thème (revue de l'interface) : cumulables ; éteindre les autres pour ne voir qu'un thème
+  { id: 'owners', name: 'À qui appartient quoi', key: '#7A3E5C', title: 'Bleu : à l’État. Sable : une société seule. Autre couleur : un groupe, avec le nom de son patron.' },
   { id: 'jobs', name: 'Emplois et chômeurs', key: '#2F5A7A', title: 'En haut à gauche, les emplois de la case ; en haut à droite, ses chômeurs (la case rougit avec leur nombre).' },
   { id: 'agri', name: 'Production agricole', key: '#3D7A3D', title: 'Ce que produisent par mois les fermes, palmeraies, ranchs, pêcheries et exploitations forestières de la case, aux prix du marché (au milieu de la case).' },
   { id: 'output', name: 'Valeur produite', key: '#B08A2E', title: 'Ce que produisent par mois tous les sites de la case, aux prix du marché (en bas de la case).' },
