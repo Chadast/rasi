@@ -1767,3 +1767,9 @@ Règle des pages : une page, un concept, une action ; de vraies tables ; un doss
 - **Qui paie** : l'Office s'il a l'argent, sur appel d'offres (en régie, il bâtit lui-même) ; sinon l'entreprise de travaux d'un groupe avance tout, ou le reste si l'Office met 20 % au moins (société commune) ; sinon un patron prête. Celui qui avance touche sa part des mensualités (`lease.by`, `leaseTo`). Une entreprise qui abandonne le chantier perd ce qu'elle avait avancé.
 - **Limites** : l'Office garde d'abord de quoi bâtir pour ceux qui n'ont pas de toit ; les nouveaux crédits ne dépassent pas la moitié de ce qui reste du poste logement (`state.houseLeft`).
 - Un contrat de l'Office ne prend pas de place dans les cellules de marchés publics (`cellLoad`).
+
+### Le prix demandé par un site arrêté (`fullRunCost`, `askBounds`, `BOURSE.fullRunMargin`, `BOURSE.idleAsk`, `sim_bourse.js`)
+
+- Un producteur ne vend jamais sous son coût, mais ce coût est au plus celui d'une unité **à plein régime** (salaires et intrants du jour, plus 10 %). Avant, un site arrêté faute d'acheteur voyait son coût par unité s'envoler et demandait quatre à six fois le prix du marché : des planches à 373 pour 58. Il ne vendait plus, ne repartait plus, et les chantiers attendaient ces planches.
+- Un site arrêté qui a du stock l'offre au plus à 1,2 fois le prix du marché : ce stock est déjà payé. Les biens périssables n'y sont pas.
+- Partie de 1870, un an sans joueur : 219 t de planches par mois au lieu de 30 ; 7 chantiers attendent des planches au lieu de 67 ; PIB plus haut de 6 %.
